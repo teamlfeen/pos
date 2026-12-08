@@ -196,6 +196,7 @@ class PrintTemplates
      */
     public static function fromForm(array $data, string $format): array
     {
+        $data = Letterhead::fromForm($data);
         if (empty($data['layout'])) {
             return $data;
         }
@@ -265,7 +266,7 @@ class PrintTemplates
             'hide' => self::hidden($o['hide'] ?? [], $format),
             'header' => isset(self::HEADERS[$o['header'] ?? '']) ? $o['header'] : array_key_first(self::HEADERS),
             'swap' => $format === 'a4' ? array_values(array_intersect(self::SWAPPABLE, is_string($o['swap'] ?? null) ? explode(',', $o['swap']) : (array) ($o['swap'] ?? []))) : [],
-        ] + self::banner($o, $format);
+        ] + self::banner($o, $format) + ($format === 'a4' ? Letterhead::options($o) : []);
     }
 
     /** خيارات لافتة الإيصال بعد التحقق (الحراري فقط، وفي A4 فارغة) */

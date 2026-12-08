@@ -460,6 +460,13 @@ class ManageController extends Controller
                 'name' => ['required', 'string', 'max:255'],
                 'phone' => ['nullable', 'string', 'max:20'],
                 'whatsapp' => ['nullable', 'string', 'max:20', 'regex:/^\+?[0-9\s-]{8,20}$/'], // زر واتساب في صفحة الفروع (TAS-2917)
+                // بيانات الفرع في ترويسة المستندات (TAS-3230)
+                'contact_info' => ['sometimes', 'nullable', 'array'],
+                'contact_info.name_en' => ['nullable', 'string', 'max:120'],
+                'contact_info.landline' => ['nullable', 'string', 'max:20', 'regex:/^\+?[0-9\s-]{6,20}$/'],
+                'contact_info.email' => ['nullable', 'email', 'max:120'],
+                'contact_info.website' => ['nullable', 'string', 'max:120', 'regex:/^(https?:\/\/)?[^\s\/]+\.[^\s]+$/i'],
+                'contact_info.cr_number' => ['nullable', 'digits_between:7,10'],
                 'site_type' => ['sometimes', 'required', Rule::in(array_keys(Branch::SITE_TYPES)), $this->fitsActivity($request, $estId, $model, (int) $request->input('activity_id', $model?->activity_id))], // محل أو سحابي (TAS-2866)
                 // العنوان الوطني للفرع (اختياري): يظهر في فواتيره ويُرسل للهيئة بدل عنوان المنشأة
                 'address.street' => ['nullable', 'string', 'max:150'],
@@ -558,6 +565,12 @@ class ManageController extends Controller
             'driver.required_if' => __('اختر مزود الربط.'),
             'branch_id.required_if' => __('الحساب النقدي خاص بفرع: اختر الفرع.'),
             'address.short_address.regex' => __('العنوان المختصر 4 حروف إنجليزية ثم 4 أرقام، مثل RRRD2929.'),
+            'contact_info.landline.regex' => __('اكتب الهاتف الثابت بالأرقام، مثل 0112345678.'),
+            'contact_info.website.regex' => __('اكتب الموقع مثل example.com.'),
+            'contact_info.cr_number.digits_between' => __('السجل التجاري أرقام فقط (من 7 إلى 10).'),
+        ], [
+            'contact_info.name_en' => __('اسم الفرع بالإنجليزية'), 'contact_info.landline' => __('الهاتف الثابت'),
+            'contact_info.email' => __('البريد الإلكتروني'), 'contact_info.website' => __('الموقع الإلكتروني'), 'contact_info.cr_number' => __('السجل التجاري للفرع'),
         ]);
         if ($type === 'account') {
             $data['all_branches'] = empty($data['branch_id']) || ($data['type'] !== 'cash' && $request->boolean('all_branches'));
@@ -580,6 +593,9 @@ class ManageController extends Controller
                 $address['short_address'] = strtoupper($address['short_address']);
             }
             $data['address'] = $address ?: null;
+            if (array_key_exists('contact_info', $data)) {
+                $data['contact_info'] = \App\Support\Letterhead::branchInfo($data['contact_info']);
+            }
             // غير المملوك بلا بيانات تملّك، والسحابي بلا مقر
             if (array_key_exists('ownership', $data) && (($cloud = ($data['site_type'] ?? $model?->site_type) === 'cloud') || $data['ownership'] !== 'owned')) {
                 $data = ['ownership' => $cloud ? null : $data['ownership'], 'owned_since' => null, 'property_value' => null, 'deed_number' => null] + $data;

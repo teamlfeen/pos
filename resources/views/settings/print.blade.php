@@ -7,6 +7,7 @@
     $js = fn ($t, $f) => ['key' => $t['key'], 'name' => $t['name'], 'format' => (string) $f, 'options' => $t['options'], 'standard' => ! $t['model'],
         'url' => $t['model'] ? route('print-templates.update', $t['model']) : route('print-templates.standard', (string) $f)];
     $isInvoice = $doc === PT::INVOICE;
+    $hasLh = \App\Support\Letterhead::supports($doc);
     $docName = PT::DOCUMENTS[$doc][0];
     $formats = PT::formatsOf($doc);
     $firstFormat = (string) array_key_first($formats);
@@ -232,7 +233,7 @@
                     <input type="hidden" name="document" value="{{ $doc }}">
                     <div data-tpl-name><label class="label">{{ __('اسم القالب') }}</label><input name="name" class="input" maxlength="80" required placeholder="{{ __('مثل: إيصال مختصر') }}"></div>
                     <div><label class="label">{{ __('نوع الطباعة') }}</label><select name="format" class="input" data-on-open onchange="tplSync()">@foreach ($formats as $f => $l)<option value="{{ $f }}">{{ __($l) }}</option>@endforeach</select></div>
-                    <div><label class="label">{{ __('مكان الشعار') }}</label><select name="logo_place" class="input">@foreach (InvoiceTerms::LOGO_PLACES as $g => $opts)@foreach ($opts as $v => $l)<option value="{{ $v }}" data-g="{{ $g }}">{{ __($l) }}</option>@endforeach @endforeach</select></div>
+                    <div @if ($hasLh) data-lh-logo hidden @endif><label class="label">{{ __('مكان الشعار') }}</label><select name="logo_place" class="input">@foreach (InvoiceTerms::LOGO_PLACES as $g => $opts)@foreach ($opts as $v => $l)<option value="{{ $v }}" data-g="{{ $g }}">{{ __($l) }}</option>@endforeach @endforeach</select></div>
                     <label class="block"><span class="flex items-center justify-between text-sm"><span class="label !mb-0">{{ __('ارتفاع الشعار') }}</span><span class="tabular-nums text-slate-500" dir="ltr"><output data-tpl-size></output> mm</span></span>
                         <input type="range" name="logo_size" step="1" class="mt-2 w-full accent-black dark:accent-white"></label>
                     <div><label class="label">{{ __('مكان رسالة التذييل') }}</label><select name="footer_place" class="input">@foreach ($footerPlaces as $v => $l)<option value="{{ $v }}">{{ $l }}</option>@endforeach</select></div>
@@ -257,6 +258,24 @@
                     </fieldset>
                     <div><label class="label">{{ __('رسالة ختامية خاصة بالقالب') }}</label><input name="closing" class="input" maxlength="300" placeholder="{{ $terms['closing'] }}"><p class="mt-1 text-xs text-slate-500">{{ __('اتركها فارغة لتُطبع الرسالة العامة.') }}</p></div>
                     @else
+                    @if ($hasLh)
+                    {{-- ترويسة المستند (TAS-3230): الشكل، وسطر النشاط، وما يُطبع من بيانات المنشأة والفرع --}}
+                    @php $LH = \App\Support\Letterhead::class; @endphp
+                    <fieldset data-lh class="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                        <legend class="px-1 font-bold">{{ __('الترويسة') }}</legend>
+                        <input type="hidden" name="lh_form" value="1">
+                        <div><label class="label" for="lh-layout">{{ __('شكل الترويسة') }}</label><select id="lh-layout" name="lh_layout" class="input">@foreach ($LH::LAYOUTS as $v => $l)<option value="{{ $v }}">{{ __($l) }}</option>@endforeach</select></div>
+                        <div><label class="label" for="lh-tag">{{ __('سطر النشاط') }}</label><input id="lh-tag" name="lh_tagline" class="input" maxlength="120" placeholder="{{ __('مثل: لتأجير المعدات') }}"></div>
+                        <div><label class="label" for="lh-tag-en">{{ __('سطر النشاط بالإنجليزية') }}</label><input id="lh-tag-en" name="lh_tagline_en" class="input" dir="ltr" maxlength="120" placeholder="Equipment Rental"></div>
+                        <div><span class="label">{{ __('يُطبع في الترويسة') }}</span>
+                            <div class="grid grid-cols-2 gap-1">@foreach ($LH::FIELDS as $v => $l)<label class="flex items-center gap-2 text-sm"><input type="checkbox" name="lh_show[]" value="{{ $v }}" checked> {{ __($l) }}</label>@endforeach</div>
+                            <p class="mt-1 text-xs text-slate-500">{{ __('الجوال والهاتف والبريد والعنوان من بيانات كل فرع (الإعدادات ← الفروع)، ويُطبع في كل عقد ما يخص فرعه، والفارغ لا يظهر.') }}</p></div>
+                        <div class="grid gap-2 sm:grid-cols-2">
+                            <div><label class="label" for="lh-contacts">{{ __('بيانات التواصل') }}</label><select id="lh-contacts" name="lh_contacts" class="input">@foreach ($LH::CONTACTS as $v => $l)<option value="{{ $v }}">{{ __($l) }}</option>@endforeach</select></div>
+                            <div><label class="label" for="lh-rule">{{ __('الخط تحت الترويسة') }}</label><select id="lh-rule" name="lh_rule" class="input">@foreach ($LH::RULES as $v => $l)<option value="{{ $v }}">{{ __($l) }}</option>@endforeach</select></div>
+                        </div>
+                    </fieldset>
+                    @endif
                     <div><label class="label">{{ __('ملاحظة في آخر المستند') }}</label><textarea name="note" class="input" rows="3" maxlength="500" placeholder="{{ __('مثل: شروط التسليم، أو رقم الحساب البنكي، أو تعليمات للمستلم') }}"></textarea><p class="mt-1 text-xs text-slate-500">{{ __('تُطبع في هذا المستند وحده، فوق رسالة التذييل.') }}</p></div>
                     @endif
                 </div>
@@ -269,7 +288,7 @@
             </div>
         </x-form-dialog>
         <script>
-            const TPL = { urls: @js((object) $sample['urls']), invoice: @js($isInvoice), sizes: @js(InvoiceTerms::LOGO_SIZES), store: @js(route('print-templates.store')), copyOf: @js(__('نسخة من :name')), banner: @js(array_keys(PT::banner([], '80'))) };
+            const TPL = { urls: @js((object) $sample['urls']), invoice: @js($isInvoice), lh: @js($hasLh ? array_keys(\App\Support\Letterhead::options([])) : null), sizes: @js(InvoiceTerms::LOGO_SIZES), store: @js(route('print-templates.store')), copyOf: @js(__('نسخة من :name')), banner: @js(array_keys(PT::banner([], '80'))) };
             let tplKey = null, tplTimer = null;
             // t: بيانات البطاقة (التعديل أو النسخ)، وبدونها قالب جديد من القياسي للنوع
             function tplOpen(t, format = null, copy = false) {
@@ -285,6 +304,7 @@
                 form.elements.format.disabled = !!(t && !copy);
                 if (standard) dlg.querySelector('[data-title]').textContent = @js(__('تعديل القالب القياسي')) + ' — ' + form.elements.format.selectedOptions[0].text;
                 if (TPL.invoice) tplLayout(o, f);
+                if (TPL.lh) form.querySelectorAll('input[name="lh_show[]"]').forEach((i) => { i.checked = !(o.lh_hide || []).includes(i.value); });
                 tplSync();
             }
             function tplSync() {
@@ -306,6 +326,10 @@
                 tplTimer = setTimeout(() => {
                     const q = new URLSearchParams({ tpl: tplKey || 'standard' });
                     ['logo_place', 'logo_size', 'footer_place'].concat(TPL.invoice ? ['font', 'closing'] : ['note']).forEach((k) => q.set(`preview[${k}]`, form.elements[k].value));
+                    if (TPL.lh) {
+                        TPL.lh.filter((k) => k !== 'lh_hide').forEach((k) => q.set(`preview[${k}]`, form.elements[k].value));
+                        q.set('preview[lh_hide]', [...form.querySelectorAll('input[name="lh_show[]"]')].filter((i) => !i.checked).map((i) => i.value).join(','));
+                    }
                     if (TPL.invoice) {
                         const list = form.querySelector(`[data-layout="${f === 'a4' ? 'a4' : 'thermal'}"]`), shown = [...list.querySelectorAll('input[name="show[]"]')].filter((i) => i.checked).map((i) => i.value);
                         q.set('preview[order]', [...list.children].map((li) => li.dataset.block).join(','));

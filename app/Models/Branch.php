@@ -84,7 +84,7 @@ class Branch extends Model
 
     protected function casts(): array
     {
-        return ['address' => 'array', 'menu_ordering' => 'array', 'menu_layout' => 'array', 'menu_design' => 'array', 'brand' => 'array', 'is_active' => 'boolean', 'lat' => 'float', 'lng' => 'float', 'owned_since' => DateOnly::class, 'property_value' => 'decimal:2'];
+        return ['address' => 'array', 'contact_info' => 'array', 'menu_ordering' => 'array', 'menu_layout' => 'array', 'menu_design' => 'array', 'brand' => 'array', 'is_active' => 'boolean', 'lat' => 'float', 'lng' => 'float', 'owned_since' => DateOnly::class, 'property_value' => 'decimal:2'];
     }
 
     /**
@@ -172,6 +172,7 @@ class Branch extends Model
 
         return $this->only(['activity_id', 'code', 'name', 'phone', 'whatsapp', 'is_active', 'map_url', 'ownership', 'property_value', 'deed_number']) + ['site_type' => $this->site_type ?? 'store', 'owned_since' => $this->owned_since?->toDateString()]
             + collect(self::ADDRESS_KEYS)->mapWithKeys(fn ($k) => ['address['.$k.']' => $a[$k] ?? ''])->all()
+            + collect(\App\Support\Letterhead::BRANCH_KEYS)->mapWithKeys(fn ($m, $k) => ['contact_info['.$k.']' => ($this->contact_info ?? [])[$k] ?? ''])->all()
             + collect(['on', 'name', 'address', 'note', 'lat', 'lng'])->mapWithKeys(fn ($k) => ['point['.$k.']' => $k === 'on' ? (int) (bool) ($p[$k] ?? false) : ($p[$k] ?? '')])->all();
     }
 

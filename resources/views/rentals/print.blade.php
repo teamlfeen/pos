@@ -19,19 +19,9 @@
     <style>@page { size: A4; margin: 12mm; } body { background: #fff; color: #000; } table.grid-t td, table.grid-t th { border: 1px solid #000; padding: 4px 6px; }</style>
 </head>
 <body class="mx-auto max-w-3xl p-6 font-sans text-[13px]" @unless (request()->has('tpl')) onload="window.print()" @endunless>
-    @include('partials.print-brand', ['doc' => 'rental_contract', 'part' => 'top'])
-    <div class="flex items-start justify-between gap-4 border-b-2 border-black pb-3">
-        <div>
-            <div class="text-lg font-bold">{{ $est->name }}</div>
-            <div>{{ $c->branch->name }}</div>
-            @if ($est->vat_number)<div>الرقم الضريبي: <span dir="ltr">{{ $est->vat_number }}</span></div>@endif
-        </div>
-        <div class="text-end">
-            <div class="text-xl font-bold">عقد إيجار معدات</div>
-            <div class="text-lg font-bold" dir="ltr">{{ $c->number }}</div>
-            <div>{{ $dt($c->created_at) }}</div>
-        </div>
-    </div>
+    @include('partials.print-brand', ['doc' => 'rental_contract', 'part' => 'top', 'letterhead' => true])
+    {{-- الترويسة (TAS-3230): الشعار بجانب الاسم، وسطر النشاط، وبيانات الفرع والسجل والرقم الضريبي حسب قالب العقد --}}
+    @include('partials.letterhead', ['branch' => $c->branch, 'doc' => 'rental_contract', 'part' => 'top', 'title' => 'عقد إيجار معدات', 'number' => $c->number, 'date' => $dt($c->created_at)])
 
     <table class="mt-4 w-full border-collapse [&_td]:py-1 [&_td:nth-child(odd)]:w-28 [&_td:nth-child(odd)]:font-semibold">
         <tr><td>المستأجر</td><td>{{ $c->party->name }}</td><td>الجوال</td><td dir="ltr" class="text-end">{{ $c->party->phone ?: '—' }}</td></tr>
@@ -87,6 +77,7 @@
         <div><div class="border-t border-black pt-1">المستأجر: {{ $c->party->name }} (التوقيع)</div></div>
     </div>
     <div class="mt-6 flex justify-center">{!! \App\Support\Barcode::code128Svg($c->number) !!}</div>
-    @include('partials.print-brand', ['doc' => 'rental_contract', 'part' => 'bottom'])
+    @include('partials.letterhead', ['branch' => $c->branch, 'doc' => 'rental_contract', 'part' => 'bottom'])
+    @include('partials.print-brand', ['doc' => 'rental_contract', 'part' => 'bottom', 'letterhead' => true])
 </body>
 </html>

@@ -5,9 +5,17 @@
     <div><label class="label">{{ __('رمز الفرع') }}</label><input name="code" class="input" required dir="ltr" placeholder="DMM"></div>
     <div class="sm:col-span-2"><label class="label">{{ __('الاسم') }}</label><input name="name" class="input" required></div>
     <div class="sm:col-span-2"><label class="label">{{ __('نوع الفرع') }}</label><select name="site_type" class="input" required>@foreach (\App\Models\Branch::SITE_TYPES as $k => $label)<option value="{{ $k }}">{{ __($label) }}</option>@endforeach</select><p class="mt-1 text-xs text-slate-500">{{ __('المحل والمعرض والمستودع ومركز الصيانة والمكتب والمصنع فروع يزورها العملاء في موقعها. والسحابي فرع بلا محل يبيع عبر الإنترنت أو يبيع منتجات رقمية، مثل المطعم السحابي: فواتيره بعنوان المنشأة، ولا يظهر في «مواقع الفروع». وإن كان للزبائن مكان يستلمون منه فحدده في تبويب «نقطة الاستلام».') }}</p></div>
-    <div><label class="label">{{ __('الهاتف') }}</label><input name="phone" class="input" dir="ltr"></div>
+    <div><label class="label">{{ __('الجوال') }}</label><input name="phone" class="input" dir="ltr" inputmode="tel" placeholder="05XXXXXXXX"></div>
     <div><label class="label">{{ __('واتساب') }}</label><input name="whatsapp" class="input" dir="ltr" inputmode="tel" maxlength="20" placeholder="05XXXXXXXX"><p class="mt-1 text-xs text-slate-500">{{ __('يظهر للعملاء زر «واتساب» برسالة جاهزة في صفحة مواقع الفروع بالمتجر.') }}</p></div>
     <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('مفعّل') }}</label>
+    {{-- بيانات الفرع في ترويسة عقد الإيجار والمستندات الرسمية (TAS-3230) --}}
+    <div class="fd-sec">{{ __('بيانات المستندات') }}</div>
+    <p class="-mt-1 text-xs text-slate-500 sm:col-span-2">{{ __('تظهر في ترويسة عقد الإيجار مع الجوال والواتساب والعنوان. والسجل التجاري يحل محل سجل المنشأة إن كان للفرع سجل فرعي.') }}</p>
+    <div><label class="label" for="br-ci-en">{{ __('اسم الفرع بالإنجليزية') }}</label><input id="br-ci-en" name="contact_info[name_en]" class="input" dir="ltr" maxlength="120" placeholder="Jazan Branch"></div>
+    <div><label class="label" for="br-ci-tel">{{ __('الهاتف الثابت') }}</label><input id="br-ci-tel" name="contact_info[landline]" class="input" dir="ltr" inputmode="tel" maxlength="20" placeholder="0173221100"></div>
+    <div><label class="label" for="br-ci-mail">{{ __('البريد الإلكتروني') }}</label><input id="br-ci-mail" name="contact_info[email]" type="email" class="input" dir="ltr" maxlength="120" placeholder="jazan@example.com"></div>
+    <div><label class="label" for="br-ci-web">{{ __('الموقع الإلكتروني') }}</label><input id="br-ci-web" name="contact_info[website]" class="input" dir="ltr" maxlength="120" placeholder="example.com"></div>
+    <div><label class="label" for="br-ci-cr">{{ __('السجل التجاري للفرع') }}</label><input id="br-ci-cr" name="contact_info[cr_number]" class="input" dir="ltr" inputmode="numeric" maxlength="10" placeholder="5900134504"></div>
     {{-- نقطة استلام الفرع السحابي (طلب حسن #15، TAS-3047): هي نفسها «مكان الاستلام» في إعدادات المنيو --}}
     <div class="fd-sec" data-when="site_type=cloud">{{ __('نقطة الاستلام') }}</div>
     <div class="sm:col-span-2"><label class="label" for="br-pt">{{ __('هل للفرع نقطة استلام يأتي إليها الزبائن؟') }}</label>
