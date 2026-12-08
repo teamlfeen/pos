@@ -37,6 +37,8 @@ class OnlinePaymentsSectionTest extends TestCase
     public function test_page_opens_without_the_online_store_addon_and_creates_a_hidden_payment_account(): void
     {
         $this->assertFalse(\App\Support\Addons::on($this->est->fresh(), 'online_store'));
+        // صفحة طرق الدفع تفتح القسم مباشرة
+        $this->get(route('accounts'))->assertOk()->assertSee('data-online-payments-link', false)->assertSee(route('online-payments.index'), false);
         $this->get(route('online-payments.index'))->assertOk()
             ->assertSee('الدفع الإلكتروني')->assertSee('data-pay-addons', false)
             ->assertDontSee('data-cod-box', false);

@@ -8,7 +8,8 @@
     $accountTypes = ['cash' => 'cash', 'bank' => 'bank', 'wallet' => 'wallet', 'bnpl' => 'bnpl', 'network' => 'card'];
 @endphp
 <x-layouts.app :title="__('طرق الدفع')" :subtitle="__('النوع ثم طرقه: النقد، والشبكة بأجهزتها، والتحويل البنكي ببنوكه، والمحفظة، و«اشترِ الآن وادفع لاحقًا» (تابي وتمارا)، والشيك. لكل طريقة حسابها الذي تُسجَّل عليه الحركة، والحقول والمرفقات التي تطلبها عند الدفع.')">
-    <x-slot:actions>@can('manage-cash')<a href="{{ route('account-transfers.index') }}" class="btn btn-ghost">{{ __('التحويل بين الحسابات') }}</a>@endcan @if ($canOwner)<button type="button" class="btn btn-primary" onclick="openForm('dlg-account', {'req[inherit]': 1})">+ {{ __('طريقة دفع') }}</button>@endif</x-slot:actions>
+    {{-- الدفع الإلكتروني قسم مستقل يُفتح من هنا ومن القائمة (TAS-3233) --}}
+    <x-slot:actions>@can('settings')<a href="{{ route('online-payments.index') }}" class="btn btn-ghost" data-online-payments-link>{{ __('الدفع الإلكتروني') }}</a>@endcan @can('manage-cash')<a href="{{ route('account-transfers.index') }}" class="btn btn-ghost">{{ __('التحويل بين الحسابات') }}</a>@endcan @if ($canOwner)<button type="button" class="btn btn-primary" onclick="openForm('dlg-account', {'req[inherit]': 1})">+ {{ __('طريقة دفع') }}</button>@endif</x-slot:actions>
     <div class="mb-6 grid gap-4 sm:grid-cols-4">
         <x-stat :label="__('إجمالي الأرصدة')" :value="$accounts->sum(fn ($a) => (float) $a->balance)" money />
         <x-stat :label="__('النقدية')" :value="$total('cash')" money />
