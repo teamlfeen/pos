@@ -56,7 +56,7 @@
     @else
         @php $on = collect($settings)->filter(fn ($m) => $m['on'])->keys(); @endphp
         <div class="grid gap-6 xl:grid-cols-[1fr_22rem]">
-            <form method="POST" action="{{ route('menu-settings.update', $branch) }}" class="min-w-0 space-y-4" id="menuForm">
+            <form method="POST" action="{{ route('menu-settings.update', $branch) }}" class="min-w-0 space-y-4" id="menuForm" enctype="multipart/form-data">
                 @csrf @method('PUT')
                 <section class="card">
                     <div class="mb-1 flex flex-wrap items-center gap-2">
@@ -169,29 +169,26 @@
                             <input type="hidden" name="ordering[point][on]" value="0"><input type="checkbox" name="ordering[point][on]" value="1" class="size-5" @checked($ptOn) data-point-toggle>
                         </span>
                     </label>
-                    <div class="mt-3 grid gap-3 border-t border-slate-100 pt-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] dark:border-slate-800" data-point-fields>
-                        <div class="space-y-3">
-                            <div>
-                                <label class="label" for="pName">{{ __('اسم نقطة الاستلام') }}</label>
-                                <input id="pName" name="ordering[point][name]" maxlength="80" class="input" value="{{ old('ordering.point.name', $pt['name'] ?? '') }}" placeholder="{{ __('مثل: بوابة 3 — مجمع المطابخ') }}">
-                            </div>
-                            <div>
-                                <label class="label" for="pNote">{{ __('الوصف وإرشادات الوصول') }}</label>
-                                <textarea id="pNote" name="ordering[point][note]" maxlength="200" rows="2" class="input" placeholder="{{ __('مثل: المدخل الخلفي، اتصل عند الوصول') }}">{{ old('ordering.point.note', $pt['note'] ?? '') }}</textarea>
-                            </div>
-                            <div>
-                                <label class="label" for="pAddr">{{ __('عنوان النقطة (اختياري)') }}</label>
-                                <input id="pAddr" name="ordering[point][address]" maxlength="200" class="input" value="{{ old('ordering.point.address', $pt['address'] ?? '') }}" placeholder="{{ __('مثل: حي الملقا، طريق أنس بن مالك') }}">
-                            </div>
-                            <details class="text-sm" @if (old('ordering.point.map', $pt['map'] ?? null)) open @endif>
-                                <summary class="cursor-pointer text-xs text-slate-500">{{ __('أو الصق رابط الموقع من Google Maps') }}</summary>
-                                <input name="ordering[point][map]" maxlength="500" class="input mt-2" dir="ltr" value="{{ old('ordering.point.map', $pt['map'] ?? '') }}" placeholder="https://maps.google.com/…" aria-label="{{ __('رابط الموقع على الخريطة') }}">
-                            </details>
+                    {{-- أكثر من نقطة استلام (TAS-3234): بطاقة لكل نقطة بخريطتها، والزبون يراها كلها على الخريطة ويختار قبل الطلب --}}
+                    @php
+                        $ptList = old('ordering.points') !== null ? array_values((array) old('ordering.points')) : \App\Services\MenuOrdering::rawPoints($branch);
+                        $ptCenter = $branch->lat !== null ? [(float) $branch->lat, (float) $branch->lng] : null; $ptMax = \App\Services\MenuOrdering::MAX_POINTS;
+                    @endphp
+                    <div class="mt-3 space-y-3 border-t border-slate-100 pt-3 dark:border-slate-800" data-point-fields data-max="{{ $ptMax }}">
+                        <input type="hidden" name="ordering[points_sent]" value="1">
+                        @error('ordering.points')<p class="text-sm font-semibold text-rose-600">{{ $message }}</p>@enderror
+                        <div class="space-y-2" data-points>
+                            @foreach ($ptList as $i => $p)
+                                @include('settings.partials.pickup-point', ['i' => $i, 'p' => (array) $p, 'center' => $ptCenter, 'open' => count($ptList) === 1])
+                            @endforeach
                         </div>
-                        <div>
-                            <p class="label">{{ __('موقع النقطة على الخريطة') }}</p>
-                            @include('partials.place-picker', ['name' => 'ordering[point]', 'lat' => old('ordering.point.lat', $pt['lat'] ?? ''), 'lng' => old('ordering.point.lng', $pt['lng'] ?? ''), 'center' => $branch->lat !== null ? [(float) $branch->lat, (float) $branch->lng] : null])
+                        <p @class(['rounded-xl border border-dashed border-slate-300 p-4 text-center text-sm text-slate-500 dark:border-slate-700', 'hidden' => $ptList]) data-points-empty>{{ __('لا توجد نقاط استلام بعد. أضف أول نقطة وحدد مكانها على الخريطة.') }}</p>
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <button type="button" class="btn btn-ghost border border-slate-300 dark:border-slate-700" data-point-add>+ {{ __('إضافة نقطة استلام') }}</button>
+                            <span class="text-xs text-slate-500" data-points-count data-label="{{ __('النقاط: :n من :max') }}"></span>
                         </div>
+                        <p class="text-xs text-slate-500">{{ __('يرى الزبون كل النقاط الظاهرة على الخريطة مع صورها وأوقاتها، ويختار أقربها قبل أن يطلب. والأولى هي المختارة افتراضيًا.') }}</p>
+                        <template data-point-tpl>@include('settings.partials.pickup-point', ['i' => '__i__', 'p' => [], 'center' => $ptCenter, 'open' => true])</template>
                     </div>
                 </section>
 
@@ -343,6 +340,32 @@
         <script>
             // نقطة الاستلام: حقولها تظهر وهي مفعّلة
             (t => { const f = document.querySelector('#menuForm [data-point-fields]'); const sync = () => f.classList.toggle('hidden', !t.checked); t.addEventListener('change', sync); sync(); })(document.querySelector('#menuForm [data-point-toggle]'));
+            // بطاقات نقاط الاستلام (TAS-3234): إضافة من القالب (تفتح البطاقة وخريطتها)، وحذف، وعنوان البطاقة يتبع الاسم
+            (box => {
+                if (!box) return;
+                const list = box.querySelector('[data-points]'), tpl = box.querySelector('[data-point-tpl]'), add = box.querySelector('[data-point-add]'), max = +box.dataset.max;
+                const count = () => {
+                    const n = list.querySelectorAll('[data-point]').length, c = box.querySelector('[data-points-count]');
+                    c.textContent = c.dataset.label.replace(':n', n).replace(':max', max); add.disabled = n >= max;
+                    box.querySelector('[data-points-empty]').classList.toggle('hidden', n > 0);
+                };
+                const wire = (card) => {
+                    const name = card.querySelector('[data-pt-name]'), title = card.querySelector('[data-pt-title]');
+                    name.addEventListener('input', () => { title.textContent = name.value.trim() || title.dataset.empty; });
+                    card.querySelector('[data-pt-addr]').addEventListener('input', (e) => { card.querySelector('[data-pt-sub]').textContent = e.target.value; });
+                    card.querySelector('[data-pt-on]').addEventListener('change', (e) => card.querySelector('[data-pt-off]').classList.toggle('hidden', e.target.checked));
+                    card.querySelector('[data-pt-file]').addEventListener('change', (e) => { const f = e.target.files?.[0], img = card.querySelector('[data-pt-photo]'); if (f) { img.src = URL.createObjectURL(f); img.classList.remove('hidden'); } });
+                    card.querySelector('[data-pt-remove]').addEventListener('click', () => { if (confirm(__('حذف نقطة الاستلام «:n»؟').replace(':n', name.value.trim() || title.dataset.empty))) { card.remove(); count(); } });
+                };
+                list.querySelectorAll('[data-point]').forEach(wire);
+                add.addEventListener('click', () => {
+                    const i = 'n' + Date.now().toString(36);
+                    list.insertAdjacentHTML('beforeend', tpl.innerHTML.replaceAll('__i__', i));
+                    const card = list.lastElementChild; card.querySelector('[data-pt-name]').required = true; wire(card); count();
+                    window.placePickers?.(card); card.scrollIntoView({ behavior: 'smooth', block: 'start' }); card.querySelector('[data-pt-name]').focus({ preventScroll: true });
+                });
+                count();
+            })(document.querySelector('#menuForm [data-point-fields]'));
             // شروط الطريقة تظهر فقط وهي مفعّلة
             document.querySelectorAll('#menuForm [data-method]').forEach(f => {
                 const t = f.querySelector('[data-toggle]'), c = f.querySelector('[data-conds]');

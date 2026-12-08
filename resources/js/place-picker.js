@@ -117,38 +117,41 @@ export function mapSearch(bar, map, onPick = () => {}) {
     document.addEventListener('click', (e) => { if (!bar.contains(e.target)) close(); });
 }
 
-export const pin = (L) => L.divIcon({ className: '', html: '<span class="absolute left-0 top-0 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-white bg-slate-900 shadow-lg dark:border-slate-900 dark:bg-white"></span>', iconSize: [0, 0] });
 
 async function picker(box) {
-    const [{ default: L }] = await Promise.all([import('leaflet'), import('leaflet/dist/leaflet.css')]);
     const $ = (s) => box.querySelector(s);
     const lat = $('[data-pp-lat]'), lng = $('[data-pp-lng]'), state = $('[data-pp-state]');
     const read = () => (Number.isFinite(parseFloat(lat.value)) && Number.isFinite(parseFloat(lng.value)) ? [parseFloat(lat.value), parseFloat(lng.value)] : null);
     const center = () => read() || JSON.parse(box.dataset.center || 'null') || RIYADH;
-    const map = L.map($('[data-pp-map]')).setView(center(), read() ? 16 : 11);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
-    const mark = L.marker(center(), { draggable: true, icon: pin(L), title: t('اسحب الدبوس إلى المكان الدقيق') });
+    // خرائط Google بمفتاح المنصة، وإلا OpenStreetMap (TAS-3234)
+    const { openMap } = await import('./map-surface.js');
+    const map = await openMap($('[data-pp-map]'), { center: center(), zoom: read() ? 16 : 11 });
+    const mark = map.marker({ at: read(), draggable: true, title: t('اسحب الدبوس إلى المكان الدقيق') });
     const show = () => {
         const p = read();
-        p ? mark.setLatLng(p).addTo(map) : mark.remove();
+        p ? mark.set(p) : mark.remove();
         state.textContent = p ? `${p[0].toFixed(5)}, ${p[1].toFixed(5)}` : t('لم يُحدَّد بعد: انقر المكان على الخريطة.');
         state.dir = p ? 'ltr' : 'auto';
         $('[data-pp-clear]').hidden = !p;
     };
     const set = (la, ln) => { lat.value = (+la).toFixed(7); lng.value = (+ln).toFixed(7); lat.dispatchEvent(new Event('change', { bubbles: true })); show(); };
-    map.on('click', (e) => set(e.latlng.lat, e.latlng.lng));
-    mark.on('dragend', () => { const p = mark.getLatLng(); set(p.lat, p.lng); });
+    map.onClick(set);
+    mark.onDrag(set);
     $('[data-pp-clear]').addEventListener('click', () => { lat.value = lng.value = ''; show(); });
     mapSearch($('[data-map-search]'), map, set);
     show();
     // في نافذة: القيم تتغير عند كل فتح (openForm)، والخريطة كانت بلا أبعاد وهي مخفية
-    const refresh = () => setTimeout(() => { map.invalidateSize(); show(); map.setView(center(), read() ? 16 : 11); });
+    const refresh = () => setTimeout(() => { map.resize(); show(); map.setView(center(), read() ? 16 : 11); });
     new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && refresh()).observe(box);
     const dlg = box.closest('dialog');
     dlg && new MutationObserver(() => dlg.open && refresh()).observe(dlg, { attributes: true, attributeFilter: ['open'] });
 }
 
-document.querySelectorAll('[data-place-picker]').forEach((box) => {
+// تُنشأ الخريطة عند ظهورها. placePickers(root) للمحددات المضافة لاحقًا (بطاقات نقاط الاستلام، TAS-3234)
+const scan = (root = document) => root.querySelectorAll('[data-place-picker]:not([data-pp-on])').forEach((box) => {
+    box.dataset.ppOn = '1';
     const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); picker(box); } });
     io.observe(box);
 });
+window.placePickers = scan;
+scan();

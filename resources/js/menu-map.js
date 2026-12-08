@@ -82,8 +82,36 @@ document.querySelectorAll('[data-point-map]').forEach((box) => {
         if (!es.some((e) => e.isIntersecting)) return;
         if (map) return map.invalidateSize();
         const p = JSON.parse(box.dataset.pointMap);
+        // Google بمفتاح المنصة (TAS-3234)، وإلا OpenStreetMap
+        if (KEY) {
+            map = { invalidateSize: () => {} };
+            gLoad().then(() => {
+                const g = google.maps, dark = document.documentElement.classList.contains('dark');
+                box.classList.add('gm-on');
+                const m = new g.Map(box, { center: { lat: p[0], lng: p[1] }, zoom: 16, disableDefaultUI: true, gestureHandling: 'none', keyboardShortcuts: false, clickableIcons: false });
+                new g.Marker({ map: m, position: { lat: p[0], lng: p[1] }, clickable: false, icon: { path: g.SymbolPath.CIRCLE, scale: 9, fillColor: dark ? '#f8fafc' : '#0f172a', fillOpacity: 1, strokeColor: dark ? '#0f172a' : '#fff', strokeWeight: 3 } });
+                map.invalidateSize = () => g.event.trigger(m, 'resize');
+            }).catch(() => { map = null; });
+            return;
+        }
         map = L.map(box, { zoomControl: false, attributionControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, touchZoom: false, keyboard: false }).setView(p, 16);
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
         L.marker(p, { icon: dot('size-5 border-white bg-slate-900 dark:border-slate-900 dark:bg-white'), interactive: false }).addTo(map);
+    }).observe(box);
+});
+
+// كل نقاط الاستلام على خريطة واحدة (TAS-3234): [data-points-map]='[{id,n,name,lat,lng}]'، والنقر على العلامة يرسل الحدث point بمعرّفها
+document.querySelectorAll('[data-points-map]').forEach((box) => {
+    let map, busy = false;
+    new IntersectionObserver(async (es) => {
+        if (!es.some((e) => e.isIntersecting) || busy) return;
+        if (map) return map.resize();
+        busy = true;
+        const pts = JSON.parse(box.dataset.pointsMap);
+        const { openMap } = await import('./map-surface.js');
+        map = await openMap(box, { center: [pts[0].lat, pts[0].lng], zoom: 14 });
+        pts.forEach((p) => map.marker({ at: [p.lat, p.lng], text: p.n, title: p.name }).onClick(() => box.dispatchEvent(new CustomEvent('point', { detail: p.id, bubbles: true }))));
+        map.fit([], pts.map((p) => [p.lat, p.lng]));
+        busy = false;
     }).observe(box);
 });

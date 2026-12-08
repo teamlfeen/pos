@@ -139,23 +139,65 @@ class MenuOrdering
         ];
     }
 
-    /** نقطة الاستلام للمطعم السحابي (بدل المحل في الاستلام ومن السيارة): null = الاستلام من المحل */
-    public static function point(Branch $branch): ?array
+    /** أقصى عدد لنقاط الاستلام في الفرع (TAS-3234) */
+    public const MAX_POINTS = 10;
+
+    /**
+     * نقاط الاستلام كما حُفظت (TAS-3234): menu_ordering.points، وإلا النقطة القديمة الوحيدة (point) ملفوفة بمعرّف ثابت.
+     * menu_ordering.point يبقى مفتاح التشغيل العام (on) ونسخة من النقطة الأولى للتوافق (موقع المطبخ، ونافذة الفرع، والتطبيق).
+     */
+    public static function rawPoints(Branch $branch): array
     {
-        $p = (array) (($branch->menu_ordering ?? [])['point'] ?? []);
-        if (empty($p['on']) || trim((string) ($p['name'] ?? '')) === '') {
+        $o = (array) ($branch->menu_ordering ?? []);
+        if (isset($o['points']) && is_array($o['points'])) {
+            return array_values(array_filter($o['points'], 'is_array'));
+        }
+        $p = (array) ($o['point'] ?? []);
+
+        return trim((string) ($p['name'] ?? '')) !== '' ? [['id' => 'p1'] + $p + ['on' => true]] : [];
+    }
+
+    /** نقاط الاستلام الفعّالة كما يراها الزبون: الاسم والعنوان والإرشادات والساعات والصورة والموقع ورابط الاتجاهات */
+    public static function points(Branch $branch): array
+    {
+        if (empty((($branch->menu_ordering ?? [])['point'] ?? [])['on'])) {
+            return [];
+        }
+        $out = [];
+        foreach (self::rawPoints($branch) as $p) {
+            if (($p['on'] ?? true) === false || trim((string) ($p['name'] ?? '')) === '') {
+                continue;
+            }
+            $lat = is_numeric($p['lat'] ?? null) ? (float) $p['lat'] : null;
+            $lng = is_numeric($p['lng'] ?? null) ? (float) $p['lng'] : null;
+            // رابط الاتجاهات: الرابط الذي لصقه التاجر، وإلا من الموقع المحدد على الخريطة (TAS-3047)
+            $map = ($p['map'] ?? null) ?: ($lat !== null && $lng !== null ? 'https://www.google.com/maps/dir/?api=1&destination='.$lat.','.$lng : null);
+            $out[] = ['id' => (string) ($p['id'] ?? 'p1'), 'on' => true, 'name' => trim($p['name']), 'address' => $p['address'] ?? null, 'map' => $map, 'note' => $p['note'] ?? null,
+                'hours' => $p['hours'] ?? null, 'photo' => \App\Support\MenuDesign::mediaUrl($p['photo'] ?? null), 'lat' => $lat, 'lng' => $lng];
+        }
+
+        return $out;
+    }
+
+    /** نقطة استلام بمعرّفها، وبلا معرّف الأولى. null = الاستلام من المحل (أو المعرّف غير متاح) */
+    public static function point(Branch $branch, ?string $id = null): ?array
+    {
+        $all = self::points($branch);
+
+        return $id === null ? ($all[0] ?? null) : (collect($all)->firstWhere('id', $id));
+    }
+
+    /** نقطة الطلب المحفوظ: بمعرّفها، وللطلبات القديمة بلا معرّف بالاسم */
+    public static function pointOf(Branch $branch, array $contact): ?array
+    {
+        if (empty($contact['point'])) {
             return null;
         }
 
-        $lat = isset($p['lat']) ? (float) $p['lat'] : null;
-        $lng = isset($p['lng']) ? (float) $p['lng'] : null;
-        // رابط الاتجاهات: الرابط الذي لصقه التاجر، وإلا من الموقع المحدد على الخريطة (TAS-3047)
-        $map = ($p['map'] ?? null) ?: ($lat !== null && $lng !== null ? 'https://www.google.com/maps/dir/?api=1&destination='.$lat.','.$lng : null);
-
-        return ['on' => true, 'name' => trim($p['name']), 'address' => $p['address'] ?? null, 'map' => $map, 'note' => $p['note'] ?? null, 'lat' => $lat, 'lng' => $lng];
+        return ! empty($contact['point_id']) ? self::point($branch, $contact['point_id']) : collect(self::points($branch))->firstWhere('name', $contact['point']);
     }
 
-    /** قواعد نقطة الاستلام بالبادئة (ordering.point في المنيو، وpoint في نافذة الفرع) */
+    /** قواعد نقطة الاستلام بالبادئة (ordering.points.* في المنيو، وpoint في نافذة الفرع) */
     public static function pointRules(string $prefix): array
     {
         return [
@@ -167,6 +209,17 @@ class MenuOrdering
             "$prefix.lat" => ['nullable', 'numeric', 'between:-90,90', "required_with:$prefix.lng"],
             "$prefix.lng" => ['nullable', 'numeric', 'between:-180,180', "required_with:$prefix.lat"],
         ];
+    }
+
+    /** قواعد كل نقطة في قائمة إعداد المنيو: الاسم إجباري، والساعات والصورة اختياريتان */
+    public static function pointsRules(): array
+    {
+        $each = self::pointRules('ordering.points.*');
+        $each['ordering.points.*.name'] = ['required', 'string', 'max:80'];
+
+        return ['ordering.points.*.id' => ['nullable', 'string', 'regex:/^[a-z0-9]{2,12}$/'], 'ordering.points.*.hours' => ['nullable', 'string', 'max:80'],
+            'ordering.points.*.photo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:'.\App\Support\MenuDesign::IMAGE_KB],
+            'ordering.points.*.photo_remove' => ['nullable', 'boolean']] + $each;
     }
 
     /** نقطة الاستلام كما تُحفظ: الموقع من الخريطة أولًا، وإلا من الرابط الملصوق */
@@ -182,10 +235,38 @@ class MenuOrdering
         return $out;
     }
 
-    /** يحفظ نقطة الاستلام وحدها (من نافذة الفرع) دون المساس ببقية إعدادات الطلب */
+    /** قائمة النقاط كما تُحفظ: المعرّف ثابت (أو جديد)، والصورة تُرفع أو تبقى أو تُحذف، والنقطة بلا اسم تُهمل */
+    public static function cleanPoints(Branch $branch, array $in): array
+    {
+        $old = collect(self::rawPoints($branch))->keyBy(fn ($p) => (string) ($p['id'] ?? ''));
+        $out = [];
+        foreach (array_slice(array_values(array_filter($in, 'is_array')), 0, self::MAX_POINTS) as $p) {
+            if (trim((string) ($p['name'] ?? '')) === '') {
+                continue;
+            }
+            $id = preg_match('/^[a-z0-9]{2,12}$/', (string) ($p['id'] ?? '')) && ! isset($out[$p['id']]) ? $p['id'] : \Illuminate\Support\Str::lower(\Illuminate\Support\Str::random(6));
+            $photo = $old->get($id)['photo'] ?? null;
+            if (($p['photo'] ?? null) instanceof \Illuminate\Http\UploadedFile || ! empty($p['photo_remove'])) {
+                $photo && \Illuminate\Support\Facades\Storage::disk('local')->delete($photo);
+                $photo = ($p['photo'] ?? null) instanceof \Illuminate\Http\UploadedFile ? \App\Support\MenuDesign::storeMedia($branch->establishment, $p['photo'], 'photo') : null;
+            }
+            $out[$id] = ['id' => $id] + self::cleanPoint(['on' => $p['on'] ?? true] + $p) + ['hours' => trim((string) ($p['hours'] ?? '')) ?: null, 'photo' => $photo];
+        }
+        // صور النقاط المحذوفة
+        $old->each(fn ($p, $id) => ! isset($out[$id]) && ! empty($p['photo']) && \Illuminate\Support\Facades\Storage::disk('local')->delete($p['photo']));
+
+        return array_values($out);
+    }
+
+    /** يحفظ النقطة الأولى من نافذة الفرع دون المساس ببقية النقاط ولا إعدادات الطلب */
     public static function savePoint(Branch $branch, array $p): void
     {
-        $branch->menu_ordering = array_merge((array) ($branch->menu_ordering ?? []), ['point' => self::cleanPoint($p)]);
+        $point = self::cleanPoint($p);
+        $points = self::rawPoints($branch);
+        if ($point['name'] ?? null) {
+            $points[0] = ['id' => $points[0]['id'] ?? 'p1', 'on' => $points[0]['on'] ?? true] + Arr::except($point, ['on']) + ['hours' => $points[0]['hours'] ?? null, 'photo' => $points[0]['photo'] ?? null];
+        }
+        $branch->menu_ordering = array_merge((array) ($branch->menu_ordering ?? []), ['point' => $point, 'points' => array_values($points)]);
     }
 
     /** مناطق التوصيل الصالحة فقط: دائرة بنصف قطر (كم) حول المحل، أو مضلع بثلاث نقاط على الأقل */
@@ -318,7 +399,11 @@ class MenuOrdering
             'ordering.schedule.hours' => ['nullable', 'boolean'],
             'ordering.lat' => ['nullable', 'numeric', 'between:-90,90'],
             'ordering.lng' => ['nullable', 'numeric', 'between:-180,180'],
-        ] + self::pointRules('ordering.point');
+        ] + ['ordering.points_sent' => ['nullable', 'boolean']] + self::pointsRules() + array_merge(self::pointRules('ordering.point'), [
+            // القائمة الجديدة تُغني عن اسم النقطة الواحدة، وتلزم نقطة واحدة على الأقل متى فُعّل الاستلام من نقطة
+            'ordering.point.name' => ['exclude_with:ordering.points_sent', 'required_if_accepted:ordering.point.on', 'nullable', 'string', 'max:80'],
+            'ordering.points' => ['exclude_without:ordering.points_sent', 'required_if_accepted:ordering.point.on', 'array', 'max:'.self::MAX_POINTS],
+        ]);
     }
 
     /** يحفظ ما أرسله النموذج (الحقول الغائبة = الافتراضي)، وموقع المحل من الخريطة في الفرع نفسه */
@@ -346,7 +431,15 @@ class MenuOrdering
         $sch = array_merge(self::schedule($branch), array_filter((array) ($in['schedule'] ?? []), fn ($v) => $v !== null && $v !== ''));
         $sch['hours'] = (bool) ($in['schedule']['hours'] ?? false);
         $out['schedule'] = array_map('intval', array_intersect_key($sch, array_flip(['slot', 'days', 'lead', 'capacity']))) + ['hours' => $sch['hours']];
-        $out['point'] = self::cleanPoint((array) ($in['point'] ?? []));
+        // نقاط الاستلام (TAS-3234): القائمة من إعداد المنيو (points_sent يميّز القائمة الفارغة)، والصيغة القديمة (point) تعدّل النقطة الأولى
+        $pts = ! empty($in['points_sent']) ? (array) ($in['points'] ?? []) : null;
+        if ($pts === null && trim((string) ($in['point']['name'] ?? '')) !== '') {
+            $pts = [['id' => self::rawPoints($branch)[0]['id'] ?? 'p1', 'on' => true] + Arr::only((array) $in['point'], ['name', 'address', 'map', 'note', 'lat', 'lng'])];
+        }
+        $points = $pts === null ? self::rawPoints($branch) : self::cleanPoints($branch, $pts);
+        $out['points'] = $points;
+        $first = collect($points)->first(fn ($p) => $p['on'] ?? true) ?? [];
+        $out['point'] = ['on' => (bool) ($in['point']['on'] ?? false)] + Arr::only($first, ['name', 'address', 'map', 'note', 'lat', 'lng']);
         $out['customer'] = isset(self::CUSTOMER_MODES[$in['customer'] ?? '']) ? $in['customer'] : self::customerMode($branch, false);
         if ($origin = (($branch->menu_ordering ?? [])['origin'] ?? null)) {
             $out['origin'] = $origin;
@@ -456,6 +549,8 @@ class MenuOrdering
             'customer' => self::customerMode($branch),
             'shop' => self::origin($branch),
             'point' => self::point($branch),
+            // كل نقاط الاستلام الفعّالة (TAS-3234)، والأولى هي الافتراضية
+            'points' => self::points($branch),
             // فرع له محل ونقطة استلام: النقطة مختارة افتراضيًا، والزبون يغيّرها إلى المحل (طلب حسن #15)
             'store_pickup' => self::point($branch) && ! $branch->isCloud() ? ['name' => $branch->name, 'map' => $branch->directionsUrl()] : null,
             'tables' => isset($methods['dine_in']) ? DiningTable::query()->where(['branch_id' => $branch->id, 'is_active' => true])->orderBy('sort')->orderBy('id')
@@ -518,6 +613,7 @@ class MenuOrdering
             'session' => ['nullable', 'in:'.implode(',', array_keys(self::SESSIONS))],
             'when' => ['nullable', 'in:now,scheduled'],
             'place' => ['nullable', 'in:point,shop'], // الاستلام من نقطة الاستلام (الافتراضي) أو من المحل
+            'point_id' => ['nullable', 'string', 'max:12'], // نقطة الاستلام المختارة (TAS-3234)، والافتراضي الأولى
             'at' => ['required_if:when,scheduled', 'nullable', 'date_format:Y-m-d H:i'],
             'time' => ['nullable', 'string', 'regex:/^([01][0-9]|2[0-3]):[0-5][0-9]$/'],
             'car' => ['nullable', 'array'],
@@ -634,13 +730,17 @@ class MenuOrdering
         $car = $method === 'curbside' ? implode(' — ', array_filter([trim((string) ($c['model'] ?? '')), trim((string) ($c['color'] ?? '')),
             trim((string) ($c['plate'] ?? '')) !== '' ? __('لوحة :p', ['p' => trim($c['plate'])]) : null])) : null;
         $map = $method === 'delivery' && isset($data['lat'], $data['lng']) ? 'https://maps.google.com/?q='.round((float) $data['lat'], 6).','.round((float) $data['lng'], 6) : null;
-        $point = in_array($method, ['pickup', 'curbside'], true) && ! (($data['place'] ?? null) === 'shop' && ! $branch->isCloud()) ? self::point($branch) : null;
+        $point = in_array($method, ['pickup', 'curbside'], true) && ! (($data['place'] ?? null) === 'shop' && ! $branch->isCloud()) ? self::point($branch, $data['point_id'] ?? null) : null;
+        if (! $point && ! empty($data['point_id']) && ($data['place'] ?? null) !== 'shop' && in_array($method, ['pickup', 'curbside'], true)) {
+            throw ValidationException::withMessages(['point_id' => __('نقطة الاستلام المختارة لم تعد متاحة. اختر نقطة أخرى.')]);
+        }
         $contact = array_filter([
             'name' => trim($data['name']), 'phone' => $phone, 'at' => $at?->format('Y-m-d H:i'),
             'time' => $at ? self::dayLabel($at, now()->tz(config('app.display_timezone'))).' '.$at->format('H:i') : null, 'car' => $car ?: null,
             'spot' => $method === 'curbside' ? (trim((string) ($data['spot'] ?? '')) ?: null) : null, 'seating' => $seat['seating'] ?? null, 'session' => $seat['session'] ?? null,
             'address' => $method === 'delivery' ? trim($data['address']) : null, 'map' => $map, 'zone' => $zone['name'] ?? null, 'fee' => $fee ?: null,
             'point' => $point['name'] ?? null,
+            'point_id' => $point['id'] ?? null,
             'landmark' => $method === 'delivery' ? (trim((string) ($data['landmark'] ?? '')) ?: null) : null,
             'gift' => $method === 'delivery' ? self::gift($data) : null,
         ], fn ($v) => $v !== null && $v !== '');

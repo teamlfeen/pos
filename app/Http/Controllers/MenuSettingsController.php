@@ -52,6 +52,10 @@ class MenuSettingsController extends Controller
         $data = $request->validate(MenuOrdering::rules(), [], [
             'ordering.delivery.fee' => __('رسوم التوصيل'), 'ordering.delivery.min' => __('الحد الأدنى للطلب'), 'ordering.delivery.area' => __('منطقة التوصيل'),
         ]);
+        // ترتيب نقاط الاستلام كما في النموذج: validate() يبني المصفوفة بترتيب القواعد فتتبدل النقاط التي تختلف حقولها (TAS-3234)
+        if (isset($data['ordering']['points'])) {
+            $data['ordering']['points'] = array_values(array_filter(array_map(fn ($k) => $data['ordering']['points'][$k] ?? null, array_keys((array) $request->input('ordering.points', [])))));
+        }
         MenuOrdering::save($branch, $data['ordering'] ?? []);
         $on = MenuOrdering::enabled($branch->refresh());
 

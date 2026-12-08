@@ -59,7 +59,7 @@ class MenuReceipt
             'branchName' => $branch->name, 'address' => Branch::addressLine($branch->sellerAddress()), 'phone' => $branch->phone,
             'vatNumber' => $est->vat_number,
             // نقطة الاستلام: عنوانها وإرشاداتها ورابط الاتجاهات في خرائط Google
-            'point' => $point = ! empty($c['point']) ? MenuOrdering::point($branch) : null,
+            'point' => $point = MenuOrdering::pointOf($branch, $c),
             'number' => $r->restaurantOrder?->number, 'ref' => self::ref($r), 'state' => $state, 'stateLabel' => $stateLabel,
             'method' => MenuOrdering::requestLabel($r), 'at' => $at ? MenuOrdering::dayLabel($at, $r->created_at->tz($tz)).' '.$at->format('H:i') : null,
             'placed' => $r->created_at->tz($tz),

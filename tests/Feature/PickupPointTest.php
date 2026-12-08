@@ -82,8 +82,8 @@ class PickupPointTest extends TestCase
         $place = mb_strpos($html, 'مكان الاستلام');
         $zones = mb_strpos($html, 'مناطق التوصيل');
         $this->assertTrue($methods < $place && $place < $zones && $zones < mb_strpos($html, 'الطلب المجدول'));
-        $this->assertSame(2, substr_count($html, 'data-map-search>')); // بحث نقطة الاستلام وبحث مناطق التوصيل
-        $this->assertStringContainsString('name="ordering[point][lat]"', $html);
+        $this->assertSame(2, substr_count($html, 'data-map-search>')); // بحث قالب نقطة الاستلام وبحث مناطق التوصيل
+        $this->assertStringContainsString('name="ordering[points][__i__][lat]"', $html);
         $this->assertStringContainsString('data-ms-me', $html);
     }
 
@@ -112,7 +112,7 @@ class PickupPointTest extends TestCase
     public function test_point_is_the_default_and_the_customer_may_pick_the_shop(): void
     {
         $this->enable(['pickup' => ['on' => 1], 'point' => ['on' => 1, 'name' => 'بوابة 3']]);
-        $this->get(route('branch.menu', $this->branch->menu_token))->assertOk()->assertSee('name="fPlace" value="point" checked', false)->assertSee('value="shop"', false);
+        $this->get(route('branch.menu', $this->branch->menu_token))->assertOk()->assertSee('name="fPlace" value="p:p1" checked', false)->assertSee('value="shop"', false);
         $id = $this->order(['method' => 'pickup', 'name' => 'سعد', 'phone' => '0551239990'])->assertCreated()->json('id');
         $this->assertSame('بوابة 3', TableRequest::findOrFail($id)->contact['point']);
         $id = $this->order(['method' => 'pickup', 'name' => 'سعد', 'phone' => '0551239991', 'place' => 'shop'])->assertCreated()->json('id');

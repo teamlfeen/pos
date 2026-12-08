@@ -91,12 +91,13 @@
         @endif
     </script>
     <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
-    @if (! empty($ways['delivery']['zones']))
+    @php $ptsMapped = collect($methods['points'] ?? [])->map(fn ($p, $i) => ['id' => $p['id'], 'n' => $i + 1, 'name' => $p['name'], 'lat' => $p['lat'], 'lng' => $p['lng']])->filter(fn ($p) => $p['lat'] !== null)->values(); @endphp
+    @if (! empty($ways['delivery']['zones']) || $ptsMapped->isNotEmpty())
         @if ($mapsKey = \App\Support\GoogleMaps::key())<meta name="maps-key" content="{{ $mapsKey }}">@endif
         {{-- نصوص شريط البحث في الخريطة فقط (place-picker.js) --}}
         <script>window.I18N = {{ Js::from((object) array_intersect_key((array) \App\Support\JsLang::current(), array_flip(['الموقع من الرابط', 'تعذر تحديد هذا المكان. اختر غيره أو حرّك الخريطة.', 'جارٍ البحث…', 'لا نتائج. جرّب اسم الحي مع المدينة.', 'تعذر البحث الآن. حرّك الخريطة يدويًا.', 'المتصفح لا يدعم تحديد الموقع.', 'تعذر تحديد موقعك. اسمح للمتصفح بالوصول إلى الموقع، أو ابحث بالعنوان.']))) }}; window.__ ??= (s) => (window.I18N && window.I18N[s]) || s;</script>
     @endif
-    @vite(array_merge(['resources/css/app.css'], ! empty($ways['delivery']['zones']) || isset($methods['point']['lat']) ? ['resources/js/menu-map.js'] : []))
+    @vite(array_merge(['resources/css/app.css'], ! empty($ways['delivery']['zones']) || $ptsMapped->isNotEmpty() ? ['resources/js/menu-map.js'] : []))
     @include('partials.surface-theme', ['surface' => 'menu'])
     @if (! empty($branchCss))<style id="branch-brand">{!! $branchCss !!}</style>@endif
     <style id="menu-design">
@@ -238,6 +239,13 @@
                     @endforeach
                 </div>
                 <p id="mWayMeta" class="mt-2 text-center text-xs text-slate-500 empty:hidden"></p>
+                @if (! empty($methods['point']))
+                    {{-- مكان الاستلام تحت الطرق متى اختار الزبون الاستلام (TAS-3234) --}}
+                    <button type="button" class="mx-auto mt-2 hidden max-w-full items-center gap-1.5 rounded-full border border-slate-300 px-3 py-1.5 text-xs font-semibold dark:border-slate-700" data-points-open data-way-points>
+                        <svg class="size-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0114 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                        <span class="min-w-0 truncate">{{ count($methods['points']) > 1 ? __('نقاط الاستلام (:n)', ['n' => count($methods['points'])]) : $methods['point']['name'] }} · <u>{{ __('عرض على الخريطة') }}</u></span>
+                    </button>
+                @endif
                 {{-- التوصيل: العنوان أولًا (TAS-3122)، فيعرف الزبون الرسوم والحد ونطاق التوصيل قبل أن يختار أصنافه --}}
                 @if (! empty($ways['delivery']['zones']))<button type="button" id="mWhere" onclick="M.where()" class="mx-auto mt-2 flex max-w-full items-center gap-2 rounded-full border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900" hidden></button>@endif
             </section>
@@ -612,21 +620,28 @@
                             <p id="fWhenNote" class="mt-1 hidden text-xs text-slate-500"></p>
                         </div>
                         @if ($point)
-                            {{-- نقطة الاستلام بموقعها ورابط الاتجاهات (TAS-3047)، وإن كان للفرع محل يختار الزبون بينهما والنقطة هي الافتراضية --}}
-                            @php $shopPick = $methods['store_pickup'] ?? null; @endphp
-                            <fieldset data-for="pickup curbside" class="space-y-2">
-                                <legend class="label">{{ __('مكان الاستلام') }}</legend>
-                                <label class="flex cursor-pointer gap-3 rounded-xl border border-slate-300 p-3 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white">
-                                    @if ($shopPick)<input type="radio" name="fPlace" value="point" checked class="mt-1 size-4 shrink-0">@endif
-                                    <span class="min-w-0 flex-1">
-                                        <span class="block text-xs text-slate-500">{{ __('نقطة الاستلام') }}</span>
-                                        <b class="block">{{ $point['name'] }}</b>
-                                        @if ($point['address'])<span class="block">{{ $point['address'] }}</span>@endif
-                                        @if ($point['note'])<span class="block text-xs text-slate-500">{{ $point['note'] }}</span>@endif
-                                        @if ($point['lat'] !== null)<span class="mt-2 block h-32 overflow-hidden rounded-lg border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800" data-point-map='@json([$point['lat'], $point['lng']])'></span>@endif
-                                        @if ($point['map'])<a href="{{ $point['map'] }}" target="_blank" rel="noopener" class="mt-2 inline-flex items-center gap-1 text-xs font-semibold underline"><svg class="size-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8z"/></svg>{{ __('الاتجاهات') }}</a>@endif
-                                    </span>
-                                </label>
+                            {{-- نقاط الاستلام بموقعها وصورتها وأوقاتها ورابط الاتجاهات (TAS-3047، TAS-3234). أكثر من نقطة أو محل: يختار الزبون، والأولى هي الافتراضية --}}
+                            @php $shopPick = $methods['store_pickup'] ?? null; $pts = $methods['points'] ?: [$point]; $pick = count($pts) > 1 || $shopPick; @endphp
+                            <fieldset data-for="pickup curbside" class="space-y-2" data-place-list>
+                                <legend class="label flex w-full items-center justify-between gap-2">{{ __('مكان الاستلام') }}
+                                    @if (count($pts) > 1)<button type="button" class="text-xs font-semibold underline" data-points-open>{{ __('عرض الكل على الخريطة') }}</button>@endif</legend>
+                                @foreach ($pts as $pt)
+                                    <label class="group flex cursor-pointer gap-3 rounded-xl border border-slate-300 p-3 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white" data-place="{{ $pt['id'] }}">
+                                        @if ($pick)<input type="radio" name="fPlace" value="p:{{ $pt['id'] }}" @checked($loop->first) class="mt-1 size-4 shrink-0">@endif
+                                        <span class="min-w-0 flex-1">
+                                            @if (count($pts) === 1)<span class="block text-xs text-slate-500">{{ __('نقطة الاستلام') }}</span>@endif
+                                            <b class="block">{{ $pt['name'] }}</b>
+                                            @if ($pt['address'])<span class="block">{{ $pt['address'] }}</span>@endif
+                                            @if ($pt['hours'] ?? null)<span class="block text-xs text-slate-500">{{ $pt['hours'] }}</span>@endif
+                                            <span @class(['mt-2 space-y-2', 'hidden group-has-[:checked]:block' => $pick, 'block' => ! $pick])>
+                                                @if ($pt['note'])<span class="block text-xs text-slate-500">{{ $pt['note'] }}</span>@endif
+                                                @if ($pt['photo'] ?? null)<img src="{{ $pt['photo'] }}" alt="{{ $pt['name'] }}" loading="lazy" class="block aspect-[3/2] w-full rounded-lg object-cover">@endif
+                                                @if ($pt['lat'] !== null)<span class="block h-32 overflow-hidden rounded-lg border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800" data-point-map='@json([$pt['lat'], $pt['lng']])'></span>@endif
+                                                @if ($pt['map'])<a href="{{ $pt['map'] }}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-xs font-semibold underline"><svg class="size-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8z"/></svg>{{ __('الاتجاهات') }}</a>@endif
+                                            </span>
+                                        </span>
+                                    </label>
+                                @endforeach
                                 @if ($shopPick)
                                     <label class="flex cursor-pointer gap-3 rounded-xl border border-slate-300 p-3 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white">
                                         <input type="radio" name="fPlace" value="shop" class="mt-1 size-4 shrink-0">
@@ -749,12 +764,54 @@
                             @if ($k === 'curbside') · {{ __('نوصله إلى سيارتك') }}@endif
                         </span>
                         {{-- مكان الاستلام ظاهر قبل اختيار الطريقة (طلب حسن 06/12) --}}
-                        @if (in_array($k, ['pickup', 'curbside'], true) && ! empty($methods['point']))<span class="mt-1 flex items-center gap-1 text-xs font-semibold"><svg class="size-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0114 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span class="min-w-0 truncate">{{ $methods['point']['name'] }}@if ($methods['point']['address']) — {{ $methods['point']['address'] }}@endif</span></span>@endif
+                        @if (in_array($k, ['pickup', 'curbside'], true) && ! empty($methods['point']))<span class="mt-1 flex items-center gap-1 text-xs font-semibold"><svg class="size-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0114 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span class="min-w-0 truncate">@if (count($methods['points']) > 1){{ __('نقاط الاستلام (:n)', ['n' => count($methods['points'])]) }} — {{ collect($methods['points'])->pluck('name')->implode('، ') }}@else{{ $methods['point']['name'] }}@if ($methods['point']['address']) — {{ $methods['point']['address'] }}@endif @endif</span></span>@endif
                     </span>
                     <span class="text-xl text-slate-400" aria-hidden="true">{{ app()->getLocale() === 'en' ? '›' : '‹' }}</span>
                 </button>
             @endforeach
+            @if (! empty($methods['point']) && (isset($ways['pickup']) || isset($ways['curbside'])))
+                {{-- يرى الزبون مواقع الاستلام على الخريطة قبل أن يطلب (طلب حسن 09/12) --}}
+                <button type="button" class="flex items-center justify-center gap-2 rounded-2xl bg-slate-100 px-4 py-3 text-sm font-semibold hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700" data-points-open>
+                    <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>
+                    {{ count($methods['points']) > 1 ? __('عرض مواقع الاستلام على الخريطة') : __('عرض موقع الاستلام على الخريطة') }}
+                </button>
+            @endif
             <button type="button" class="mt-1 text-sm text-slate-500 hover:underline" onclick="this.closest('dialog').close()">{{ __('تصفح القائمة فقط') }}</button>
+        </div>
+    </dialog>
+    @endif
+
+    @if (! empty($methods['points']))
+    {{-- مواقع الاستلام (TAS-3234): كل النقاط على خريطة واحدة بأرقامها، ولكل نقطة صورتها وعنوانها وأوقاتها والاتجاهات، و«الاستلام من هنا» --}}
+    <dialog id="mPoints" class="m-auto w-full max-w-lg rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/60 max-sm:mb-0 max-sm:max-w-none max-sm:rounded-b-none dark:bg-slate-900 dark:text-slate-100" aria-labelledby="mPointsTitle">
+        <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
+            <h3 id="mPointsTitle" class="text-lg font-bold">{{ count($methods['points']) > 1 ? __('مواقع الاستلام') : __('موقع الاستلام') }}</h3>
+            <button type="button" class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
+        </div>
+        <div class="max-h-[78vh] overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))]">
+            @if ($ptsMapped->isNotEmpty())
+                <div class="isolate h-56 bg-slate-100 dark:bg-slate-800" data-points-map='@json($ptsMapped)'></div>
+            @endif
+            <ol class="space-y-3 px-5 pt-4">
+                @foreach ($methods['points'] as $i => $p)
+                    <li class="rounded-2xl border-2 border-slate-200 p-3 transition data-[on]:border-slate-900 dark:border-slate-700 dark:data-[on]:border-white" data-point-card="{{ $p['id'] }}">
+                        <div class="flex gap-3">
+                            <span class="grid size-7 shrink-0 place-items-center rounded-full bg-slate-900 text-xs font-bold text-white dark:bg-white dark:text-slate-900">{{ $i + 1 }}</span>
+                            <div class="min-w-0 flex-1 space-y-1 text-sm">
+                                <b class="block text-base">{{ $p['name'] }}</b>
+                                @if ($p['address'])<span class="block">{{ $p['address'] }}</span>@endif
+                                @if ($p['hours'])<span class="flex items-center gap-1 text-xs text-slate-500"><svg class="size-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>{{ $p['hours'] }}</span>@endif
+                                @if ($p['note'])<span class="block text-xs text-slate-500">{{ $p['note'] }}</span>@endif
+                            </div>
+                        </div>
+                        @if ($p['photo'])<img src="{{ $p['photo'] }}" alt="{{ $p['name'] }}" loading="lazy" class="mt-3 aspect-[3/2] w-full rounded-xl object-cover">@endif
+                        <div class="mt-3 grid grid-cols-2 gap-2">
+                            @if ($p['map'])<a href="{{ $p['map'] }}" target="_blank" rel="noopener" class="btn btn-ghost justify-center border border-slate-300 dark:border-slate-700"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8z"/></svg>{{ __('الاتجاهات') }}</a>@endif
+                            <button type="button" @class(['btn btn-primary justify-center', 'col-span-2' => ! $p['map']]) data-point-pick="{{ $p['id'] }}">{{ __('الاستلام من هنا') }}</button>
+                        </div>
+                    </li>
+                @endforeach
+            </ol>
         </div>
     </dialog>
     @endif
@@ -858,6 +915,7 @@
                 document.querySelectorAll('[data-way-name]').forEach(e => e.textContent = w ? w.label : (e.dataset.wayEmpty || ''));
                 paintWhere();
                 document.querySelectorAll('#mFields [data-for]').forEach(e => e.classList.toggle('hidden', !e.dataset.for.split(' ').includes(way)));
+                document.querySelectorAll('[data-way-points]').forEach(e => { e.classList.toggle('hidden', !['pickup', 'curbside'].includes(way)); e.classList.toggle('flex', ['pickup', 'curbside'].includes(way)); });
                 const phoneReq = way && way !== 'dine_in';
                 if ($('fPhone')) $('fPhone').required = phoneReq;
                 document.querySelectorAll('[data-car]').forEach(i => { i.required = way === 'curbside' && i.hasAttribute('data-required'); });
@@ -961,6 +1019,22 @@
 
             // طرق الطلب أعلى القائمة (TAS-3046)
             document.querySelectorAll('[data-way-tab]').forEach(b => b.addEventListener('click', () => { if (!WAYS?.[b.dataset.wayTab]) return; way = b.dataset.wayTab; localStorage.setItem(WK, way); paintWay(); if (way === 'delivery' && !zone) where(); }));
+            // مواقع الاستلام (TAS-3234): النقطة المختارة تُحفظ على الجهاز، وتُختار في السلة، ومن نافذة الطريقة تختار الاستلام أيضًا
+            (() => {
+                const dlg = $('mPoints'); if (!dlg) return;
+                const PK = 'menu-point-' + @js($branch->id);
+                const mark = id => { dlg.querySelectorAll('[data-point-card]').forEach(c => c.toggleAttribute('data-on', c.dataset.pointCard === id)); const r = document.querySelector(`[name=fPlace][value="p:${id}"]`); if (r) r.checked = true; };
+                const saved = localStorage.getItem(PK); if (saved && dlg.querySelector(`[data-point-card="${saved}"]`)) mark(saved);
+                document.querySelectorAll('[data-points-open]').forEach(b => b.addEventListener('click', () => { mark(document.querySelector('[name=fPlace]:checked')?.value?.slice(2) || saved || ''); dlg.showModal(); }));
+                dlg.addEventListener('point', e => { mark(e.detail); dlg.querySelector(`[data-point-card="${e.detail}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); });
+                document.querySelectorAll('[name=fPlace]').forEach(r => r.addEventListener('change', () => r.value.startsWith('p:') && localStorage.setItem(PK, r.value.slice(2))));
+                dlg.querySelectorAll('[data-point-pick]').forEach(b => b.addEventListener('click', () => {
+                    const id = b.dataset.pointPick; mark(id); localStorage.setItem(PK, id); dlg.close();
+                    if ($('mWay')?.open) document.querySelector(`[data-way=${WAYS.pickup ? 'pickup' : 'curbside'}]`)?.click();
+                    else if (!['pickup', 'curbside'].includes(way) && WAYS) { way = WAYS.pickup ? 'pickup' : 'curbside'; localStorage.setItem(WK, way); paintWay(); }
+                    toast(@js(__('ستستلم طلبك من «:p».')).replace(':p', b.closest('[data-point-card]').querySelector('b').textContent));
+                }));
+            })();
             document.querySelectorAll('[data-way]').forEach(b => b.addEventListener('click', () => {
                 way = b.dataset.way; localStorage.setItem(WK, way); $('mWay').close(); paintWay();
                 const back = $('mCart')?.dataset.reopen ? () => { delete $('mCart').dataset.reopen; $('mCart').showModal(); } : null;
@@ -1146,7 +1220,8 @@
                             address: way === 'delivery' ? v('fAddress') : undefined, lat: way === 'delivery' ? loc?.lat : undefined, lng: way === 'delivery' ? loc?.lng : undefined,
                             zone_id: way === 'delivery' && v('fStoreZone') ? +v('fStoreZone') : undefined, landmark: way === 'delivery' ? v('fLandmark') || undefined : undefined,
                             gift: gift ? {name: v('fGiftName'), phone: v('fGiftPhone'), card: v('fGiftCard') || undefined, hide_price: $('fGiftHide').checked} : undefined,
-                            place: ['pickup', 'curbside'].includes(way) ? radio('fPlace') : undefined};
+                            place: ['pickup', 'curbside'].includes(way) && radio('fPlace') ? (radio('fPlace') === 'shop' ? 'shop' : 'point') : undefined,
+                            point_id: ['pickup', 'curbside'].includes(way) && radio('fPlace')?.startsWith('p:') ? radio('fPlace').slice(2) : undefined};
                         me = {...me, name: v('fName') || me.name, phone: v('fPhone') || me.phone, ...(way === 'curbside' ? {car: v('fCar'), color: v('fColor'), plate: v('fPlate')} : {}), ...(way === 'delivery' && !gift ? {address: v('fAddress'), landmark: v('fLandmark')} : {})};
                         localStorage.setItem(ME, JSON.stringify(me));
                     }
