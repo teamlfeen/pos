@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\RefreshLoyaltyCards;
+use App\Models\Branch;
 use App\Models\GiftCard;
 use App\Models\Party;
 use App\Models\User;
@@ -9,11 +11,14 @@ use App\Models\WalletDevice;
 use App\Models\WalletPass;
 use App\Services\GiftCardService;
 use App\Services\Loyalty;
+use App\Wallet\ApplePass;
 use App\Wallet\GoogleWallet;
+use App\Wallet\StoreInfo;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -241,5 +246,70 @@ class WalletPassTest extends TestCase
         $this->post($url, ['name' => 'سلمى', 'phone' => '0551230987', 'consent' => 1])->assertOk()->assertSee('أضف إلى Apple Wallet');
         $this->assertTrue(WalletPass::whereHas('party', fn ($q) => $q->where('name', 'سلمى'))->exists());
         $this->post($url, ['name' => 'غيرها', 'phone' => $this->customer->phone, 'consent' => 1])->assertOk()->assertDontSee('أضف إلى Apple Wallet');
+    }
+
+    /** TAS-3218: ظهر البطاقة فيه المتجر وفروعه (العنوان والهاتف والدوام والاتجاهات) وصفحة الفروع والتواصل، ومواقع الفروع لشاشة القفل */
+    public function test_the_back_of_every_card_lists_the_store_branches_links_and_contacts(): void
+    {
+        $est = $this->owner->establishment;
+        Branch::where('establishment_id', $est->id)->where('id', '>', 2)->update(['is_active' => false]);
+        $main = Branch::where('establishment_id', $est->id)->where('is_active', true)->orderBy('id')->firstOrFail();
+        $main->forceFill(['map_url' => null, 'address' => ['building_number' => '7781', 'street' => 'طريق الملك فهد', 'district' => 'العليا', 'city' => 'الرياض'], 'lat' => 24.6907, 'lng' => 46.6853, 'phone' => '0110000000'])->saveQuietly();
+        $est->update(['branches_slug' => 'vip-test', 'settings' => array_replace_recursive($est->settings ?? [], ['branches_page' => [
+            'on' => true, 'title' => 'في آي بي', 'website' => 'https://vip.test', 'email' => 'hi@vip.test', 'social' => ['instagram' => 'https://instagram.com/vip.sa'],
+        ]])]);
+        $card = app(GiftCardService::class)->issuePromo($est, null, ['amount' => 50, 'quantity' => 1, 'expires_on' => now()->addYear()->toDateString()], $this->owner)->first();
+        $pass = WalletPass::for($card);
+
+        $json = json_decode($this->unzip($this->get(route('wallet.apple', $pass->serial))->getContent())['pass.json'], true);
+        $back = collect($json['storeCard']['backFields'])->keyBy('key');
+        $keys = $back->keys()->all();
+        // الترتيب: الرصيد، وطريقة الاستخدام، والمتجر، ثم الفروع، ثم التواصل، ثم رابط التفاصيل أخيرًا
+        $this->assertSame(['balance', 'how', 'store', 'branches'], array_slice($keys, 0, 4));
+        $this->assertSame('link', end($keys));
+        $this->assertLessThan(array_search('c_email', $keys), array_search('br_'.$main->id, $keys));
+        $branch = $back['br_'.$main->id];
+        $this->assertSame($main->name, $branch['label']);
+        $this->assertStringContainsString('طريق الملك فهد', $branch['value']);
+        $this->assertStringContainsString('<a href="tel:0110000000">0110000000</a>', $branch['attributedValue']);
+        $this->assertStringContainsString('الاتجاهات على الخريطة</a>', $branch['attributedValue']);
+        $this->assertStringContainsString('vip-test', $back['branches']['value']);
+        $this->assertStringContainsString('فرعان', $back['branches']['value']);
+        $this->assertSame(['https://vip.test', 'hi@vip.test', '@vip.sa'], [$back['c_website']['value'], $back['c_email']['value'], collect($back['c_instagram']['attributedValue'])->map(fn ($v) => strip_tags($v))->first()]);
+        // الفرع ذو الإحداثيات يظهر على شاشة القفل قربه
+        $this->assertSame([24.6907, 46.6853], [$json['locations'][0]['latitude'], $json['locations'][0]['longitude']]);
+        $this->assertStringContainsString($main->name, $json['locations'][0]['relevantText']);
+
+        // Google: وحدة الفروع، وروابط صفحة الفروع والاتجاهات والتواصل، ومواقع التاجر في الفئة
+        $o = GoogleWallet::objectBody($pass);
+        $branches = collect($o['textModulesData'])->firstWhere('id', 'branches');
+        $this->assertSame('الفروع (2)', $branches['header']);
+        $this->assertStringContainsString($main->name."\n", $branches['body']);
+        $uris = array_column($o['linksModuleData']['uris'], 'id');
+        $this->assertSame(['details', 'branches', 'br_'.$main->id], array_slice($uris, 0, 3));
+        $this->assertContains('c_instagram', $uris);
+        $this->assertSame([['latitude' => 24.6907, 'longitude' => 46.6853]], GoogleWallet::classBody($pass)['merchantLocations']);
+
+        // تعديل الفرع يحدّث البطاقات المحفوظة
+        Queue::fake();
+        $main->update(['phone' => '0119999999']);
+        Queue::assertPushed(RefreshLoyaltyCards::class, fn ($job) => $job->establishmentId === $est->id && $job->kind === null);
+    }
+
+    /** المنشأة بفروع كثيرة: عشرة مفصّلة، والبقية عدد في الملخص */
+    public function test_many_branches_are_capped_on_the_back(): void
+    {
+        $est = $this->owner->establishment;
+        $base = Branch::where('establishment_id', $est->id)->orderBy('id')->firstOrFail();
+        foreach (range(1, 12) as $i) {
+            $base->replicate()->fill(['name' => 'فرع تجربة '.$i, 'code' => 'T'.$i])->save();
+        }
+        $total = Branch::where('establishment_id', $est->id)->where('is_active', true)->where('site_type', '!=', 'cloud')->count();
+        $card = app(GiftCardService::class)->issuePromo($est, null, ['amount' => 20, 'quantity' => 1], $this->owner)->first();
+        $json = ApplePass::json(WalletPass::for($card));
+        $back = collect($json['storeCard']['backFields']);
+        $this->assertCount(StoreInfo::MAX_BRANCHES, $back->filter(fn ($f) => str_starts_with($f['key'], 'br_')));
+        $this->assertStringContainsString((string) $total, $back->firstWhere('key', 'branches')['value']);
+        $this->assertLessThanOrEqual(StoreInfo::MAX_LOCATIONS, count($json['locations'] ?? []));
     }
 }

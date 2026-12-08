@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Casts\DateOnly;
 use App\Jobs\LocateBranch;
+use App\Jobs\RefreshLoyaltyCards;
 use App\Models\Concerns\HasPublicId;
 use App\Support\MapLink;
 use App\Support\StoreDomain;
@@ -42,7 +43,22 @@ class Branch extends Model
             if ($b->lat === null && ($b->wasChanged(['map_url', 'address']) || $b->wasRecentlyCreated) && ($b->map_url || $b->hasOwnAddress())) {
                 LocateBranch::dispatch($b->id)->afterCommit();
             }
+            // بيانات الفرع في ظهر بطاقات المحفظة (TAS-3218): تتحدث البطاقات المحفوظة بعد تغيّرها
+            if ($b->wasRecentlyCreated || $b->wasChanged(self::WALLET_FIELDS)) {
+                self::refreshWalletCards($b);
+            }
         });
+        static::deleted(fn (self $b) => self::refreshWalletCards($b));
+    }
+
+    /** حقول الفرع الظاهرة في ظهر بطاقات المحفظة */
+    private const WALLET_FIELDS = ['name', 'phone', 'whatsapp', 'map_url', 'address', 'lat', 'lng', 'is_active', 'site_type', 'menu_layout'];
+
+    private static function refreshWalletCards(self $b): void
+    {
+        if (WalletPass::where('establishment_id', $b->establishment_id)->exists()) {
+            RefreshLoyaltyCards::dispatch($b->establishment_id, null)->afterCommit();
+        }
     }
 
     /** رابط قائمة الفرع العام (عرض فقط، بلا طاولة)، ويُولَّد الرمز للفرع القديم عند أول طلب */

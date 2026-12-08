@@ -158,7 +158,7 @@ class LoyaltyCardDesignTest extends TestCase
         $this->assertSame([120, $this->customer->name], [$o['loyaltyPoints']['balance']['int'], $o['accountName']]);
         $this->assertArrayNotHasKey('accountId', $o);
         $this->assertArrayNotHasKey('secondaryLoyaltyPoints', $o);
-        $this->assertSame(['credit', 'footer'], array_column($o['textModulesData'], 'id'));
+        $this->assertSame(['credit', 'footer', 'branches'], array_column($o['textModulesData'], 'id'));
 
         // التحديث: تتغير كل البطاقات، وتُحدَّث فئة Google، ثم البطاقات المضافة إلى المحافظ فقط
         $other = WalletPass::for(Party::where(['establishment_id' => $this->owner->establishment_id, 'is_customer' => true])->where('id', '!=', $this->customer->id)->firstOrFail());
@@ -242,9 +242,10 @@ class LoyaltyCardDesignTest extends TestCase
         $this->assertSame(['رصيدك من الحبات', 640], [$o['loyaltyPoints']['label'], $o['loyaltyPoints']['balance']['int']]);
         $this->assertSame(['العضو', $this->customer->name], [$o['secondaryLoyaltyPoints']['label'], $o['secondaryLoyaltyPoints']['balance']['string']]);
         $this->assertSame($this->customer->code, $o['accountId']);
-        $this->assertSame(['credit', 'c_address'], array_values(array_diff(array_column($o['textModulesData'], 'id'), ['tier'])));
-        $this->assertSame(['details', 'c_website', 'c_whatsapp', 'c_instagram'], array_column($o['linksModuleData']['uris'], 'id'));
-        $this->assertSame('https://wa.me/966551234567', $o['linksModuleData']['uris'][2]['uri']);
+        $this->assertSame(['credit', 'branches', 'c_address'], array_values(array_diff(array_column($o['textModulesData'], 'id'), ['tier'])));
+        // التواصل بعد التفاصيل واتجاهات الفروع: المباشر أولًا ثم الحسابات (TAS-3218)
+        $this->assertSame(['details', 'c_whatsapp', 'c_website', 'c_instagram'], array_values(preg_grep('/^br_/', array_column($o['linksModuleData']['uris'], 'id'), PREG_GREP_INVERT)));
+        $this->assertSame('https://wa.me/966551234567', collect($o['linksModuleData']['uris'])->firstWhere('id', 'c_whatsapp')['uri']);
         $this->assertSame(['CODE_128', 'امسح لتجمع'], [$o['barcode']['type'], $o['barcode']['alternateText']]);
 
         // التسمية الإنجليزية في الواجهة الإنجليزية، وبلا رمز لا barcode

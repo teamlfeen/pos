@@ -86,6 +86,11 @@ class GoogleWallet
                 'contentDescription' => ['defaultValue' => ['language' => 'ar', 'value' => $c['title']]]];
         }
 
+        // الفروع ذات الإحداثيات (TAS-3218): يُظهر Google البطاقة قربها
+        if ($points = StoreInfo::locations(StoreInfo::for($pass->establishment, $pass->design())['branches'])) {
+            $body['merchantLocations'] = array_map(fn ($l) => ['latitude' => $l['latitude'], 'longitude' => $l['longitude']], $points);
+        }
+
         if ($pass->kind === 'discount') {
             return $body + ['programName' => $c['store'], 'accountIdLabel' => __('رقم البطاقة'), 'accountNameLabel' => __('حامل البطاقة')];
         }
@@ -114,15 +119,15 @@ class GoogleWallet
         }
         if ($pass->kind === 'discount') {
             // بطاقة الخصم (TAS-2984): الرقم والحامل، والخطة والتوفير وحدتان نصيتان
-            return $body + array_filter(['accountId' => $c['display_code'], 'accountName' => $c['holder'],
-                'textModulesData' => [['id' => 'plan', 'header' => __('العضوية'), 'body' => $c['title']], ['id' => 'saved', 'header' => __('وفّرت'), 'body' => number_format($c['saved'], 2).' '.__('ر.س')]]]);
+            return self::withStore($pass, $body + array_filter(['accountId' => $c['display_code'], 'accountName' => $c['holder'],
+                'textModulesData' => [['id' => 'plan', 'header' => __('العضوية'), 'body' => $c['title']], ['id' => 'saved', 'header' => __('وفّرت'), 'body' => number_format($c['saved'], 2).' '.__('ر.س')]]]));
         }
         if ($pass->kind === 'gift') {
-            return $body + [
+            return self::withStore($pass, $body + [
                 'cardNumber' => $c['display_code'],
                 'balance' => ['micros' => (int) round($c['balance'] * 1_000_000), 'currencyCode' => 'SAR'],
                 'balanceUpdateTime' => ['date' => now()->toIso8601String()],
-            ];
+            ]);
         }
         // الحقول من تصميم البطاقة (TAS-2966): الرئيسي نقاط الولاء، وأول حقل في الرأس بجانبه، والاسم والرقم في مكانيهما،
         // والباقي وحقول الخلف وحدات نصية بالترتيب، وروابط التواصل في وحدة الروابط
@@ -151,16 +156,49 @@ class GoogleWallet
         if (! empty($c['footer'])) {
             $modules[] = ['id' => 'footer', 'header' => $c['title'], 'body' => $c['footer']];
         }
-        foreach ($c['contacts'] as $l) {
+        $body['textModulesData'] = $modules;
+
+        return self::withStore($pass, $body);
+    }
+
+    /** أقصى عدد لروابط «الاتجاهات» حتى لا تزدحم وحدة الروابط (والباقي في صفحة الفروع) */
+    private const MAX_DIRECTIONS = 5;
+
+    /**
+     * بيانات المتجر في تفاصيل البطاقة (TAS-3218): وحدة نصية واحدة للفروع (فرع في كل فقرة)، ثم وحدة لكل تواصل بلا رابط،
+     * وفي وحدة الروابط: صفحة الفروع، واتجاهات كل فرع، والمتجر الإلكتروني، ثم التواصل والحسابات.
+     */
+    private static function withStore(WalletPass $pass, array $body): array
+    {
+        $info = StoreInfo::for($pass->establishment, $pass->design());
+        $modules = $body['textModulesData'] ?? [];
+        $uris = $body['linksModuleData']['uris'];
+        if ($info['branches']) {
+            $count = $info['total'];
+            $more = $count - count($info['branches']);
+            $modules[] = ['id' => 'branches', 'header' => $count > 1 ? __('الفروع').' ('.$count.')' : __('الفرع'),
+                'body' => implode("\n\n", [...array_map(fn ($b) => implode("\n", [$b['name'], ...StoreInfo::branchLines($b)]), $info['branches']),
+                    ...($more > 0 ? [__('وبقية الفروع (:n) في صفحة الفروع.', ['n' => $more])] : [])])];
+        }
+        if ($info['branches_url']) {
+            $uris[] = ['uri' => $info['branches_url'], 'description' => __('كل الفروع على الخريطة'), 'id' => 'branches'];
+        }
+        foreach (array_slice(array_filter($info['branches'], fn ($b) => $b['map']), 0, self::MAX_DIRECTIONS) as $b) {
+            $uris[] = ['uri' => $b['map'], 'description' => __('الاتجاهات').' — '.$b['name'], 'id' => 'br_'.$b['id']];
+        }
+        if ($info['store_url']) {
+            $uris[] = ['uri' => $info['store_url'], 'description' => __('المتجر الإلكتروني'), 'id' => 'online'];
+        }
+        foreach ($info['contacts'] as $l) {
             if ($l['url']) {
-                $body['linksModuleData']['uris'][] = ['uri' => $l['url'], 'description' => $l['label'].' — '.$l['value'], 'id' => 'c_'.$l['key']];
+                $uris[] = ['uri' => $l['url'], 'description' => $l['label'].' — '.$l['value'], 'id' => 'c_'.$l['key']];
             } else {
                 $modules[] = ['id' => 'c_'.$l['key'], 'header' => $l['label'], 'body' => $l['value']];
             }
         }
-        $body['textModulesData'] = $modules;
+        $body['linksModuleData']['uris'] = $uris;
 
-        return $body;
+        return $modules ? ['textModulesData' => $modules] + $body : $body;
     }
 
     /** رمز OAuth لحساب الخدمة (صالح ساعة، يُحفظ 50 دقيقة) */

@@ -55,18 +55,21 @@ class ApplePass
         } else {
             [$header, $primary, $secondary, $auxiliary] = self::memberFields($c, $money);
         }
+        // الخلف بترتيب ثابت (TAS-3218): البطاقة، ثم طريقة الاستخدام، ثم المتجر وفروعه، ثم المتجر الإلكتروني والتواصل، ثم رابط التفاصيل
+        $info = StoreInfo::for($pass->establishment, $pass->design());
         $back = array_values(array_filter([
             ...($c['kind'] === 'member' ? self::memberBack($c, $money) : []),
             $c['kind'] === 'gift' ? ['key' => 'balance', 'label' => __('الرصيد'), 'changeMessage' => __('رصيد البطاقة الآن %@'), ...$money($c['balance'])] : null,
             $c['message'] ? ['key' => 'message', 'label' => __('الرسالة'), 'value' => $c['message']] : null,
             ! empty($c['footer']) ? ['key' => 'footer', 'label' => $c['title'], 'value' => $c['footer']] : null,
-            ['key' => 'store', 'label' => __('المتجر'), 'value' => $c['store']],
-            ['key' => 'link', 'label' => __('تفاصيل البطاقة'), 'value' => $pass->publicUrl()],
             ['key' => 'how', 'label' => __('طريقة الاستخدام'), 'value' => match ($c['kind']) {
                 'gift' => __('اعرض الرمز عند الدفع ليُخصم المبلغ من رصيد البطاقة.'),
                 'discount' => __('اعرض الرمز عند الشريك قبل الدفع ليمسحه ويطبق خصمك.'),
                 default => __('اعرض الرمز عند الدفع لتُحتسب لك النقاط أو تستبدلها.'),
             }],
+            ['key' => 'store', 'label' => __('المتجر'), 'value' => $c['store']],
+            ...self::storeBack($info),
+            self::link('link', __('تفاصيل البطاقة'), $pass->publicUrl(), __('عرض البطاقة ورصيدها')),
         ]));
 
         return array_filter([
@@ -85,6 +88,9 @@ class ApplePass
             'expirationDate' => $c['expires']?->copy()->endOfDay()->toIso8601String(),
             'voided' => $c['voided'] ?: null,
             'barcodes' => self::barcodes($c),
+            // الفروع ذات الإحداثيات: تظهر البطاقة على شاشة القفل قرب الفرع
+            'locations' => array_map(fn ($l) => ['latitude' => $l['latitude'], 'longitude' => $l['longitude'],
+                'relevantText' => __(':branch قريب منك، اعرض البطاقة عند الدفع.', ['branch' => $l['name']])], StoreInfo::locations($info['branches'])) ?: null,
             'storeCard' => ['headerFields' => $header, 'primaryFields' => $primary, 'secondaryFields' => $secondary, 'auxiliaryFields' => $auxiliary, 'backFields' => $back],
         ], fn ($v) => $v !== null);
     }
@@ -119,18 +125,68 @@ class ApplePass
         return [$header, $primary, array_slice($rest, 0, 2), array_slice($rest, 2)];
     }
 
-    /** حقول خلف بطاقة العميل: الحقول المنقولة إلى الخلف، ثم روابط التواصل (يتعرف عليها الآيفون فتُفتح بلمسة) */
+    /** حقول خلف بطاقة العميل المنقولة إليه من تصميمها */
     private static function memberBack(array $c, \Closure $money): array
     {
         $back = [];
         foreach ($c['entries']['back'] as $x) {
             $back[] = ['key' => 'b_'.$x['field'], 'label' => $x['label']] + ($x['type'] === 'money' ? $money((float) $x['value']) : ['value' => $x['value']]);
         }
-        foreach ($c['contacts'] as $l) {
-            $back[] = ['key' => 'c_'.$l['key'], 'label' => $l['label'], 'value' => $l['url'] && ! str_starts_with($l['url'], 'tel:') && ! str_starts_with($l['url'], 'mailto:') ? $l['url'] : $l['value']];
+
+        return $back;
+    }
+
+    /**
+     * بيانات المتجر في الخلف: عدد الفروع ورابط صفحتها، ثم حقل لكل فرع (العنوان والهاتف والدوام والاتجاهات)،
+     * ثم المتجر الإلكتروني، ثم التواصل والحسابات. الروابط نص قصير قابل للمس (attributedValue) والقيمة الخام بديل.
+     */
+    private static function storeBack(array $info): array
+    {
+        $back = [];
+        $count = $info['total'];
+        if ($count > 1 || $info['branches_url']) {
+            $summary = app()->isLocale('en') ? $count.' '.($count === 1 ? 'branch' : 'branches') : ($count === 1 ? 'فرع واحد' : ($count === 2 ? 'فرعان' : $count.' '.($count <= 10 ? 'فروع' : 'فرعًا')));
+            if ($count > count($info['branches'])) {
+                $summary .= ' — '.__('أول :n منها هنا', ['n' => count($info['branches'])]);
+            }
+            $back[] = $info['branches_url']
+                ? self::link('branches', __('الفروع'), $info['branches_url'], __('كل الفروع على الخريطة'), $count ? $summary : null)
+                : ['key' => 'branches', 'label' => __('الفروع'), 'value' => $summary];
+        }
+        $e = fn (string $s) => htmlspecialchars($s, ENT_NOQUOTES);
+        foreach ($info['branches'] as $b) {
+            $lines = StoreInfo::branchLines($b);
+            if (! $lines && ! $b['map']) {
+                continue;
+            }
+            $plain = [...$lines, ...($b['map'] ? [__('الاتجاهات').': '.$b['map']] : [])];
+            $rich = array_map(fn ($l) => $e($l), array_filter([$b['address'], $b['hours'] ? __('الدوام').': '.$b['hours'] : null]));
+            if ($b['phone']) {
+                array_splice($rich, $b['address'] ? 1 : 0, 0, $e(__('الهاتف')).': <a href="tel:'.$e(preg_replace('/[^\d+]/', '', $b['phone'])).'">'.$e($b['phone']).'</a>');
+            }
+            if ($b['map']) {
+                $rich[] = '<a href="'.htmlspecialchars($b['map']).'">'.$e(__('الاتجاهات على الخريطة')).'</a>';
+            }
+            $back[] = ['key' => 'br_'.$b['id'], 'label' => $b['name'], 'value' => implode("\n", $plain), 'attributedValue' => implode("\n", $rich)];
+        }
+        if ($info['store_url']) {
+            $back[] = self::link('online', __('المتجر الإلكتروني'), $info['store_url'], __('تسوّق أونلاين'));
+        }
+        foreach ($info['contacts'] as $l) {
+            $back[] = $l['url'] ? self::link('c_'.$l['key'], $l['label'], $l['url'], $l['value']) : ['key' => 'c_'.$l['key'], 'label' => $l['label'], 'value' => $l['value']];
         }
 
         return $back;
+    }
+
+    /** حقل رابط: نص قصير قابل للمس، والرابط الكامل قيمة بديلة (وقبله سطر اختياري) */
+    private static function link(string $key, string $label, string $url, string $text, ?string $before = null): array
+    {
+        $e = fn (string $s) => htmlspecialchars($s, ENT_NOQUOTES);
+        $plain = in_array(parse_url($url, PHP_URL_SCHEME), ['tel', 'mailto'], true) ? $text : $url;
+
+        return ['key' => $key, 'label' => $label, 'value' => ($before ? $before."\n" : '').$plain,
+            'attributedValue' => ($before ? $e($before)."\n" : '').'<a href="'.htmlspecialchars($url).'">'.$e($text).'</a>'];
     }
 
     /** الرمز: QR أو باركود Code 128 أو بلا رمز (بطاقة العميل)، ونص تحته من التصميم */

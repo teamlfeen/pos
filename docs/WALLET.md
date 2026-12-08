@@ -44,6 +44,13 @@
 - روابط الصور (الشعار والشريط والخلفية) تحمل `?v=` من `WalletPass::designVersion()` فيجلبها Google من جديد بعد أي تعديل. أدوات المساعد: `get_loyalty_card_design` و`update_loyalty_card_design` (والتراجع يحدّث البطاقات أيضًا).
 - Google: الشريط `heroImage` من `/w/{serial}/strip.png`. بعد الحفظ تعمل `RefreshLoyaltyCards`: تغيّر وقت كل البطاقات، وPATCH لفئة loyalty، ثم `RefreshWalletPass` للبطاقات المضافة إلى المحافظ.
 
+## بيانات المتجر في ظهر البطاقة (TAS-3218)
+- كل الأنواع (الهدية والعميل والخصم) من `App\Wallet\StoreInfo::for($est, $design)`: الفروع من `BranchesPage::locations` (المفعّلة غير السحابية، وبإخفاء صفحة الفروع إن كانت مفعّلة)، أول 10 مفصّلة و`total` للعدد، ورابط صفحة الفروع، والمتجر الإلكتروني، والتواصل.
+- التواصل بالترتيب: واتساب، الهاتف، الموقع، البريد، ثم الحسابات. المصدر: تصميم بطاقة العميل، ثم إعداد صفحة الفروع (website وemail وsocial)، ثم ذيل المتجر الإلكتروني (contact وsocial).
+- Apple: الخلف بترتيب ثابت (البطاقة، وطريقة الاستخدام، والمتجر، والفروع وعددها ورابطها، وحقل لكل فرع، والمتجر الإلكتروني، والتواصل، ورابط التفاصيل). الروابط `attributedValue` بنص قصير، و`value` الخام بديل. و`locations` (حتى 10 فروع لها إحداثيات) بنص `relevantText` لشاشة القفل.
+- Google: وحدة نصية `branches` (فرع في كل فقرة)، وروابط: صفحة الفروع، واتجاهات أول 5 فروع، والمتجر الإلكتروني، والتواصل. و`merchantLocations` في الفئة.
+- تعديل فرع (`Branch::WALLET_FIELDS`) أو حذفه، أو حفظ إعداد صفحة الفروع، يشغّل `RefreshLoyaltyCards($est, null)` لكل أنواع البطاقات.
+
 ## الملفات
 - `app/Wallet/ApplePass.php` (pass.json، والتوقيع CMS، والإشعار)، و`GoogleWallet.php` (JWT الحفظ، والتحديث)، و`Images.php` (الأيقونة والشعار من شعار الفاتورة أو شعار المنصة).
 - `app/Models/WalletPass.php` (`for`، و`content`، و`refreshFor`) و`WalletDevice`، والجدولان `wallet_passes` و`wallet_devices`.

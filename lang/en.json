@@ -18447,5 +18447,11 @@
     "امسح الرمز": "Scan me",
     "ملصق فروع :name": ":name branches poster",
     "اطبعه على ورق A4 وضعه في المحل، ويمسح العملاء الرمز بكاميرا الجوال.": "Print it on A4 paper and place it in your shop; customers scan the code with their phone camera.",
-    "المواقع والاتجاهات وساعات الدوام والاتصال وواتساب": "Locations, directions, opening hours, calls and WhatsApp"
+    "المواقع والاتجاهات وساعات الدوام والاتصال وواتساب": "Locations, directions, opening hours, calls and WhatsApp",
+    "الاتجاهات على الخريطة": "Directions on the map",
+    "كل الفروع على الخريطة": "All branches on the map",
+    "عرض البطاقة ورصيدها": "View the card and its balance",
+    ":branch قريب منك، اعرض البطاقة عند الدفع.": ":branch is nearby. Show this card when you pay.",
+    "أول :n منها هنا": "the first :n are listed here",
+    "وبقية الفروع (:n) في صفحة الفروع.": "The other branches (:n) are on the branches page."
 }

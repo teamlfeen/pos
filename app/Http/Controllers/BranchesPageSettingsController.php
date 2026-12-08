@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\RefreshLoyaltyCards;
 use App\Models\Branch;
 use App\Models\OnlineStore;
+use App\Models\WalletPass;
 use App\Services\BranchesPage;
 use App\Services\BranchMenu;
 use App\Services\LfeenMaps;
@@ -97,6 +99,11 @@ class BranchesPageSettingsController extends Controller
         $est->save();
         // خريطة متاجر لفين (TAS-3206) تعرض التغيير فورًا
         LfeenMaps::forget();
+
+        // رابط صفحة الفروع والتواصل في ظهر بطاقات المحفظة (TAS-3218)
+        if (WalletPass::where('establishment_id', $est->id)->exists()) {
+            RefreshLoyaltyCards::dispatch($est->id, null)->afterCommit();
+        }
 
         return back()->with('status', BranchesPage::enabled($est)
             ? __('حُفظت صفحة الفروع، وهي منشورة على :url', ['url' => BranchesPage::url($est)])
