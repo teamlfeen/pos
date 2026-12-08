@@ -108,6 +108,8 @@
     .cam-pad { padding-inline-end: 2.75rem !important; }
     .cam-btn { @apply absolute end-1.5 top-1/2 z-[1] grid size-9 -translate-y-1/2 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white; }
     .cam-btn-top { @apply top-1.5 translate-y-0; }
+    .cam-label { @apply flex flex-wrap items-center gap-x-2 gap-y-1; }
+    .cam-chip { @apply inline-flex items-center gap-1 rounded-full border border-slate-300 bg-white px-2.5 py-0.5 text-xs font-semibold text-slate-700 hover:border-slate-900 hover:text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-white dark:hover:text-white; }
     /* نافذة الكاميرا (TAS-2868): ملء الشاشة على الجوال، وإطار بزوايا يخضرّ عند القراءة، وحلقة التركيز عند اللمس */
     .cam-dlg { @apply m-0 h-dvh max-h-none w-full max-w-none overflow-hidden bg-black p-0 text-white backdrop:bg-black/70 sm:m-auto sm:h-[min(88vh,46rem)] sm:w-[min(100vw-2rem,34rem)] sm:rounded-2xl; }
     .cam-frame { @apply rounded-2xl transition-[box-shadow] duration-150; box-shadow: 0 0 0 100vmax rgb(0 0 0 / .5); }

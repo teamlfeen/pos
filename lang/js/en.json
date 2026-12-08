@@ -1704,5 +1704,6 @@
     "لا توجد عقود مطابقة.": "No matching contracts.",
     "لا توجد عقود مفتوحة على هذا الفرع.": "No open contracts at this branch.",
     "لا توجد عقود.": "No contracts.",
-    "لا يوجد اتصال بالخادم.": "No connection to the server."
+    "لا يوجد اتصال بالخادم.": "No connection to the server.",
+    "مسح الباركود": "Scan barcode"
 }

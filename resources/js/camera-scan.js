@@ -6,7 +6,8 @@
 // طريقة تسليم الرمز للحقل (قيمة data-cam-scan):
 //   enter (الافتراضي) = كأنه قارئ باركود: القيمة ثم Enter (وإن لم يعالجه أحد والحقل في نموذج يُرسل النموذج)
 //   fill = تعبئة الحقل فقط · lines = سطر جديد في textarea
-// data-cam-scan-end="8rem" يزيح الزر عن زر آخر في طرف الحقل. الحقل يحتاج أبًا موضعه relative.
+// data-cam-scan-end="8rem" يزيح الزر عن زر آخر في طرف الحقل (ويبقيه داخله). الحقل يحتاج أبًا موضعه relative.
+// الحقل الذي له label يأخذ زر «مسح الباركود» في سطر العنوان بدل داخله.
 const FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'code_93', 'itf', 'codabar', 'qr_code', 'data_matrix', 'pdf417', 'aztec'];
 const ZOOMS = [1, 2, 3];
 const ICON = '<svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 012-2h2M17 3h2a2 2 0 012 2v2M21 17v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 8v8M10 8v8M13 8v8M17 8v8"/></svg>';
@@ -257,24 +258,36 @@ function done(code, ok, close) {
     status(__('تمت الإضافة: :x — امسح التالي').replace(':x', '\u2068' + code + '\u2069'), 'ok');
 }
 
-// الزر داخل الحقل في طرفه (يسار العربية ويمين الإنجليزية)
+// الحقل الذي له عنوان (label): زر «مسح الباركود» فوقه بجانب العنوان (طلب حسن 09/12: داخل الحقل كان يغطي الرقم).
+// بلا عنوان (خانات البحث): الزر داخل الحقل في طرفه، بجهة الحقل نفسه (الباركود dir="ltr" يبدأ من اليسار فالزر يمينه)
+const labelOf = (input) => (input.id && document.querySelector(`label[for="${CSS.escape(input.id)}"]`))
+    || input.closest('.relative')?.parentElement?.querySelector(':scope > .label') || null;
 function attach(input) {
     if (input.dataset.camReady) return;
     input.dataset.camReady = '1';
     if (!camSupported()) return;
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'cam-btn';
     b.title = __('مسح الباركود بالكاميرا');
     b.setAttribute('aria-label', __('مسح الباركود بالكاميرا'));
     b.dataset.camBtn = '';
+    b.addEventListener('click', (e) => { e.preventDefault(); openScanner(input); });
+    const label = input.dataset.camScanEnd ? null : labelOf(input);
+    if (label) {
+        b.className = 'cam-chip';
+        b.innerHTML = ICON.replace('size-5', 'size-4') + `<span>${__('مسح الباركود')}</span>`;
+        label.classList.add('cam-label');
+        label.append(b);
+        return;
+    }
+    b.className = 'cam-btn';
+    b.dir = getComputedStyle(input).direction; // طرف الزر والفراغ له من جهة واحدة
     b.innerHTML = ICON;
     if (input.dataset.camScanEnd) b.style.insetInlineEnd = input.dataset.camScanEnd;
     if (input.tagName === 'TEXTAREA') b.classList.add('cam-btn-top');
     if (input.dataset.camScanEnd) input.style.setProperty('padding-inline-end', `calc(${input.dataset.camScanEnd} + 2.75rem)`, 'important');
     else input.classList.add('cam-pad');
     input.after(b);
-    b.addEventListener('click', () => openScanner(input));
 }
 
 const scanAll = (root = document) => root.querySelectorAll?.('[data-cam-scan]').forEach(attach);
