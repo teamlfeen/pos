@@ -1,12 +1,12 @@
 @php use App\Support\InvoiceView as V; @endphp
-{{-- شريط البيانات: الرقم وتاريخ الإصدار إلزاميان، والباقي حسب القالب (الاستحقاق يحل محل الكاشير في الآجل) --}}
+{{-- شريط البيانات: الرقم وتاريخ الإصدار إلزاميان، والباقي حسب القالب (الاستحقاق يحل محل مُصدِر الفاتورة في الآجل) --}}
 @php
     $metaCells = array_filter([
         ['رقم الفاتورة', 'Invoice No.', e($invoice->number), true],
         ['تاريخ الإصدار', 'Issue date', $issued->format('Y-m-d H:i'), true],
         $on('supply_date') ? ['تاريخ التوريد', 'Supply date', $issued->format('Y-m-d'), true] : null,
         $invoice->due_date && $due > 0.004 ? ['الاستحقاق', 'Due date', $invoice->due_date->format('Y-m-d'), true]
-            : ($on('cashier') ? ['الكاشير', 'Cashier', e($invoice->user->name), false] : null),
+            : ($on('cashier') ? ['مُصدِر الفاتورة', 'Issued by', e($invoice->user->name), false] : null),
         $on('currency') ? ['العملة', 'Currency', $cur === 'SAR' ? 'ريال سعودي '.V::sar(12, true) : e($cur), false] : null,
     ]);
 @endphp

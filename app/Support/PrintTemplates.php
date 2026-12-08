@@ -97,7 +97,7 @@ class PrintTemplates
     public const FIELDS = [
         'a4' => [
             'supply_date' => ['تاريخ التوريد', 'meta'],
-            'cashier' => ['الكاشير', 'meta'],
+            'cashier' => ['مُصدِر الفاتورة', 'meta'],
             'currency' => ['العملة', 'meta'],
             'seller_cr' => ['السجل التجاري', 'parties'],
             'seller_address' => ['عنوان البائع', 'parties'],

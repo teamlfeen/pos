@@ -100,4 +100,13 @@ class LetterheadTest extends TestCase
         $this->actingAs($this->owner)->post(route('print-templates.store'), ['document' => 'rental_contract', 'name' => 'x', 'format' => 'a4', 'lh_layout' => 'wide'])
             ->assertSessionHasErrors('lh_layout');
     }
+
+    /** TAS-3231: فاتورة A4 تسمّي من أصدرها «مُصدِر الفاتورة» لا «الكاشير» */
+    public function test_a4_invoice_names_the_issuer_not_the_cashier(): void
+    {
+        $html = $this->actingAs($this->owner)->get(route('print-templates.sample', ['invoice', 'a4']))->assertOk()->getContent();
+        $this->assertStringContainsString('مُصدِر الفاتورة', $html);
+        $this->assertStringContainsString('Issued by', $html);
+        $this->assertStringNotContainsString('>Cashier<', $html);
+    }
 }
