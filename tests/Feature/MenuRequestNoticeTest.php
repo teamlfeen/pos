@@ -62,6 +62,8 @@ class MenuRequestNoticeTest extends TestCase
         $this->assertStringNotContainsString('اليوم', $past['when']['label']);
         $this->assertStringContainsString('07/12 14:30', $past['when']['label']);
         $this->assertSame('نقطة الاستلام: سوبر ماركت دبي', $past['details']);
+        // طلب الاستلام من نقطة يُسمّى «استلام من نقطة» لا «استلام من المحل»
+        $this->assertSame(['استلام من نقطة', 'استلام من نقطة'], [$past['table'], $past['service_label']]);
 
         $next = TableRequests::payload($this->request('2026-12-10 13:00', 'سارة'));
         $this->assertSame(['غدًا 13:00', false], [$next['when']['label'], $next['when']['late']]);

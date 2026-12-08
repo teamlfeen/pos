@@ -102,7 +102,7 @@ class MenuAccountController extends Controller
         $menu = TableRequest::query()->with('restaurantOrder')->where(['branch_id' => $branch->id, 'party_id' => $party->id, 'kind' => 'order'])
             ->latest('id')->limit(10)->get()->map(fn (TableRequest $r) => [
                 'ref' => MenuReceipt::ref($r), 'number' => $r->restaurantOrder?->number, 'at' => $r->created_at->tz(config('app.display_timezone'))->format('Y-m-d H:i'),
-                'total' => (float) $r->total, 'state' => MenuReceipt::state($r, TableMenuController::ready($r)), 'method' => MenuOrdering::label($branch, $r->service),
+                'total' => (float) $r->total, 'state' => MenuReceipt::state($r, TableMenuController::ready($r)), 'method' => MenuOrdering::requestLabel($r),
                 'url' => route('branch.menu.receipt', [$branch->menuKey(), $r->public_id], false),
                 'items' => array_map(fn ($i) => ['product_id' => $i['product_id'], 'quantity' => $i['quantity'], 'modifiers' => $i['modifiers'] ?? [], 'note' => $i['note'] ?? null, 'name' => $i['name'] ?? ''], $r->items ?? []),
             ]);

@@ -61,7 +61,7 @@ class MenuReceipt
             // نقطة الاستلام: عنوانها وإرشاداتها ورابط الاتجاهات في خرائط Google
             'point' => $point = ! empty($c['point']) ? MenuOrdering::point($branch) : null,
             'number' => $r->restaurantOrder?->number, 'ref' => self::ref($r), 'state' => $state, 'stateLabel' => $stateLabel,
-            'method' => ! empty($c['point']) ? __('استلام من نقطة') : MenuOrdering::label($branch, $r->service), 'at' => $at ? MenuOrdering::dayLabel($at, $r->created_at->tz($tz)).' '.$at->format('H:i') : null,
+            'method' => MenuOrdering::requestLabel($r), 'at' => $at ? MenuOrdering::dayLabel($at, $r->created_at->tz($tz)).' '.$at->format('H:i') : null,
             'placed' => $r->created_at->tz($tz),
             'table' => $r->diningTable ? \App\Http\Controllers\TableMenuController::tableName($r->diningTable) : null, 'guests' => $r->guests,
             'details' => array_filter([

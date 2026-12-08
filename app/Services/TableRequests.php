@@ -299,7 +299,7 @@ class TableRequests
         if (($c['fee'] ?? 0) > 0) {
             $lines[] = ['product_id' => OnlineOrderService::deliveryProduct($req->establishment_id)->id, 'quantity' => 1, 'price' => (float) $c['fee']];
         }
-        $label = MenuOrdering::label($req->branch, $req->service);
+        $label = MenuOrdering::requestLabel($req);
         $data = [
             'service' => $service, 'guests' => $req->guests, 'items' => $lines, 'total' => (float) $req->total, 'party_id' => $req->party_id,
             'delivery' => $service === 'dine_in' ? null : array_intersect_key($c, array_flip(['name', 'phone', 'time', 'car', 'spot', 'address', 'landmark', 'map', 'gift'])),
@@ -333,8 +333,8 @@ class TableRequests
     {
         return [
             'id' => $r->id, 'key' => $r->public_id, 'kind' => $r->kind, 'kind_label' => $r->kindLabel(), 'table_id' => $r->dining_table_id,
-            'table' => $r->diningTable?->name ?? MenuOrdering::label($r->branch, $r->service),
-            'service' => $r->service, 'service_label' => MenuOrdering::label($r->branch, $r->service),
+            'table' => $r->diningTable?->name ?? MenuOrdering::requestLabel($r),
+            'service' => $r->service, 'service_label' => MenuOrdering::requestLabel($r),
             'contact' => $r->service ? MenuOrdering::line($r) : null, 'scheduled' => $r->contact['at'] ?? null, 'map' => $r->contact['map'] ?? null,
             // بطاقة الطلب بأسطر منفصلة (BUG-3557): الاسم والجوال، والموعد محسوبًا الآن وهل فات، وبقية التفاصيل
             'name' => $r->contact['name'] ?? null, 'phone' => $r->contact['phone'] ?? null, 'when' => $r->service ? MenuOrdering::dueAt($r) : null,

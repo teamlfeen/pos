@@ -51,6 +51,12 @@ class MenuOrdering
         return $method === null ? null : __(self::methods($branch)[$method] ?? self::METHODS[$method] ?? $method);
     }
 
+    /** عنوان طريقة طلب محفوظ: الاستلام من نقطة يُسمّى باسمه حتى في فرع له استلام من المحل (BUG-3559) */
+    public static function requestLabel(\App\Models\TableRequest $r): ?string
+    {
+        return ! empty(($r->contact ?? [])['point']) && $r->service === 'pickup' ? __('استلام من نقطة') : self::label($r->branch, $r->service);
+    }
+
     /** نوع طلب المطعم لكل طريقة */
     public const SERVICE = ['dine_in' => 'dine_in', 'pickup' => 'pickup', 'curbside' => 'pickup', 'delivery' => 'delivery'];
 
