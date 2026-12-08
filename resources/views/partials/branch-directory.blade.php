@@ -113,8 +113,9 @@
     const items = id => document.querySelector(`[data-branch="${id}"]`);
     // تنبيه الموقع: تنبيه المتجر، وفي الصفحات الأخرى التنبيه العائم
     const notify = m => (window.Cart?.toast ?? window.toast ?? alert)(m);
-    let map = null, markers = {}, me = null, bounds = null, popFor = null;
+    let map = null, markers = {}, me = null, popFor = null, shown = null;
     const dists = {};
+    const visible = () => B.filter(b => markers[b.id] && (!shown || shown.has(b.id)));
 
     // التبديل بين العرضين (TAS-2917): الكل، والقائمة، والخريطة، ويُحفظ اختيار العميل
     const switcher = document.querySelector('[data-view-switch]');
@@ -169,6 +170,15 @@
         // من البطاقة: الخريطة تتحرك إلى الفرع وتنبض علامته
         if (map && pan && b?.lat != null) { map.panTo({lat: b.lat, lng: b.lng}); if (map.getZoom() < 14) map.setZoom(15); markers[id]?.pulse(); }
     }
+    // البحث وتصفية المدينة في صفحة الفروع (branches:filter بالفروع الظاهرة): تُخفى علامات الباقي وتقترب الخريطة من الظاهر
+    document.addEventListener('branches:filter', e => {
+        shown = new Set(e.detail.ids);
+        Object.entries(markers).forEach(([k, m]) => m.show(shown.has(+k)));
+        if (popFor !== null && !shown.has(popFor)) closePop();
+        const first = visible()[0];
+        if (first && !shown.has(+document.querySelector('[data-branch][aria-selected=true]')?.dataset.branch)) select(first.id, false);
+        if (map) fit();
+    });
     document.querySelectorAll('[data-branch]').forEach(li => {
         const go = e => { if (e.target.closest('a')) return; select(+li.dataset.branch); };
         li.addEventListener('click', go); li.addEventListener('keydown', e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), go(e)));
@@ -209,8 +219,12 @@
     const DARK = [{elementType: 'geometry', stylers: [{color: '#1f2937'}]}, {elementType: 'labels.text.fill', stylers: [{color: '#cbd5e1'}]}, {elementType: 'labels.text.stroke', stylers: [{color: '#0f172a'}]},
         {featureType: 'road', elementType: 'geometry', stylers: [{color: '#334155'}]}, {featureType: 'water', elementType: 'geometry', stylers: [{color: '#0f172a'}]}, {featureType: 'poi', stylers: [{visibility: 'off'}]}];
     function fit() {
-        const n = Object.keys(markers).length;
-        if (n > 1) map.fitBounds(bounds, {top: 70, bottom: 30, left: 110, right: 110}); else if (n === 1) { map.setCenter(bounds.getCenter()); map.setZoom(15); }
+        const vis = visible();
+        if (vis.length > 1) {
+            const bounds = new google.maps.LatLngBounds();
+            vis.forEach(b => bounds.extend({lat: b.lat, lng: b.lng}));
+            map.fitBounds(bounds, {top: 70, bottom: 30, left: 110, right: 110});
+        } else if (vis.length === 1) { map.setCenter({lat: vis[0].lat, lng: vis[0].lng}); map.setZoom(15); }
     }
     window.initBranchMap = async () => {
         class Pin extends google.maps.OverlayView {
@@ -230,6 +244,7 @@
             draw() { const p = this.getProjection().fromLatLngToDivPixel(new google.maps.LatLng(this.b.lat, this.b.lng)); if (p) { this.el.style.left = p.x + 'px'; this.el.style.top = p.y + 'px'; } }
             onRemove() { this.el.remove(); }
             km(text) { const el = this.el.querySelector('.branch-pin__km'); el.textContent = text; el.hidden = false; }
+            show(on) { this.el.style.display = on ? '' : 'none'; }
             active(on) { this.el.classList.toggle('is-active', on); this.el.style.zIndex = on ? 10 : ''; this.el.setAttribute('aria-pressed', on ? 'true' : 'false'); }
             pulse() { this.el.classList.remove('is-pulse'); void this.el.offsetWidth; this.el.classList.add('is-pulse'); }
         }
@@ -248,11 +263,10 @@
         // الفرع بلا إحداثيات: يُبحث عن عنوانه (للعرض فقط)
         const geocoder = new google.maps.Geocoder();
         await Promise.all(B.filter(b => b.lat == null && b.address).map(b => geocoder.geocode({address: b.address + '، ' + (b.city || '') + '، السعودية'}).then(r => { const l = r.results[0]?.geometry.location; if (l) { b.lat = l.lat(); b.lng = l.lng(); } }).catch(() => {})));
-        bounds = new google.maps.LatLngBounds();
-        B.filter(b => b.lat != null).forEach(b => { const m = new Pin(b); m.setMap(map); markers[b.id] = m; bounds.extend({lat: b.lat, lng: b.lng}); });
+        B.filter(b => b.lat != null).forEach(b => { const m = new Pin(b); m.setMap(map); m.show(!shown || shown.has(b.id)); markers[b.id] = m; });
         map.addListener('click', () => closePop());
         fit();
-        if (Object.keys(markers).length) select(B.find(b => markers[b.id]).id, false);
+        if (visible().length) select(visible()[0].id, false);
         placed(false);
     };
     const s = document.createElement('script');

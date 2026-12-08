@@ -54,12 +54,14 @@
     const norm = s => String(s || '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').trim();
     function apply() {
         const term = norm(q.value);
-        let shown = 0;
+        const ids = [];
         document.querySelectorAll('[data-branch-list] [data-branch]').forEach(li => {
             const ok = (!city || CITY[li.dataset.branch] === city) && (!term || norm(li.textContent).includes(term));
-            li.hidden = !ok; shown += ok;
+            li.hidden = !ok; if (ok) ids.push(+li.dataset.branch);
         });
-        none.classList.toggle('hidden', shown > 0);
+        none.classList.toggle('hidden', ids.length > 0);
+        // الخريطة تعرض الفروع المطابقة فقط (partials.branch-directory)
+        document.dispatchEvent(new CustomEvent('branches:filter', {detail: {ids}}));
     }
     q.addEventListener('input', apply);
     cities?.addEventListener('click', e => {
