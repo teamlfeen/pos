@@ -124,6 +124,8 @@ class PrintTemplatesTest extends TestCase
         $this->actingAs($this->owner)->put(route('print-templates.standard', '80'), $banner)->assertSessionHasNoErrors();
         $o = PrintTemplates::standard($est->fresh(), '80');
         $this->assertSame(['xl', 'double', 'top'], [$o['banner_size'], $o['banner_frame'], $o['banner_place']]);
+        // بلا إطار ما لم يُختر (طلب حسن 08/12: «شيل البوردر»)
+        $this->assertSame('none', PrintTemplates::banner(['banner_title' => 'x'], '80')['banner_frame']);
         $html = $this->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 80]))->assertOk()
             ->assertSeeInOrder(['بالغوا بالدفاع عن وطنكم', 'فالوطن عقيدة', 'فالأوطان لا تحيا إلا بأبنائها', 'المادة الرابعة والثلاثون', 'الدفاع عن الوطن واجب', $est->name])->getContent();
         $this->assertStringContainsString('border:3px double #000', $html);

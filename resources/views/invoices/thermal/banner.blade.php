@@ -1,6 +1,6 @@
 {{-- لافتة الإيصال (TAS-3226): العنوان الكبير والنص والسطر البارز والصندوق المؤطّر، وفي الإطار الشعار حين يجاورها ($bannerLogo) --}}
 @php
-    $bf = $tpl['banner_frame'] ?? 'solid';
+    $bf = $tpl['banner_frame'] ?? 'none';
     $border = ['solid' => '1px solid #000', 'dashed' => '1.5px dashed #000', 'double' => '3px double #000', 'none' => '0'][$bf] ?? '0';
 @endphp
 <div class="banner" style="border:{{ $border }};padding:{{ $bf === 'none' ? '0' : '2.5mm 2mm' }};margin:{{ $tpl['banner_place'] === 'top' ? '0 0 4px' : '6px 0 0' }}">

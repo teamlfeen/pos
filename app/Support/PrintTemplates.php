@@ -148,7 +148,7 @@ class PrintTemplates
     public const BANNER_SCALE = ['md' => 1.5, 'lg' => 2.1, 'xl' => 2.8];
 
     /** الإطار حول اللافتة والشعار معها حين يجاورها */
-    public const BANNER_FRAMES = ['solid' => 'خط متصل', 'dashed' => 'خط متقطع', 'double' => 'خط مزدوج', 'none' => 'بلا إطار'];
+    public const BANNER_FRAMES = ['none' => 'بلا إطار', 'solid' => 'خط متصل', 'dashed' => 'خط متقطع', 'double' => 'خط مزدوج'];
 
     /** مكان اللافتة: أعلى الإيصال فوق الشعار، أو آخره */
     public const BANNER_PLACES = ['top' => 'أعلى الإيصال', 'bottom' => 'آخر الإيصال'];
