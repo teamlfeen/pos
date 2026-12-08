@@ -166,4 +166,15 @@ class PickupPointsTest extends TestCase
         $this->assertStringContainsString('name="ordering[points][__i__][name]"', $html);
         $this->assertStringContainsString('+ إضافة نقطة استلام', $html);
     }
+
+    public function test_ordering_menu_has_one_floating_cart_button_instead_of_the_bottom_bar(): void
+    {
+        $this->save($this->three())->assertSessionHasNoErrors();
+        $this->branch->update(['phone' => '0501112266']);
+        $this->get(route('branch.menu', $this->branch->menu_token))->assertOk()
+            ->assertSee('data-cart-dock', false)->assertSee('id="mCartBtn"', false)->assertSee('عرض السلة')
+            ->assertDontSee('mCartHint', false)->assertDontSee('اختر أصنافك من القائمة')
+            // الاتصال باقٍ في أيقونات التواصل لا في الشريط
+            ->assertSee('data-contact="phone"', false)->assertDontSee('btn btn-ghost shrink-0', false);
+    }
 }

@@ -105,6 +105,9 @@
         .md-img{border-radius:calc(var(--md-r) * .7)}
         .md-chip{border-radius:999px}
         .md-accent{color:var(--md-accent)}
+        .md-cart-fab.flex{animation:mdFab .25s ease-out}.md-cart-fab:active{transform:scale(.98)}
+        @keyframes mdFab{from{opacity:0;transform:translateY(1rem)}}
+        @media (prefers-reduced-motion: reduce){.md-cart-fab.flex{animation:none}}
         /* TAS-3046: أيقونات التواصل، وطريقة الطلب المختارة، والقسم المختار وحده */
         .md-social{color:var(--md-accent);border:1px solid color-mix(in srgb,var(--md-accent) 30%,transparent);background:color-mix(in srgb,var(--md-accent) 7%,transparent)}
         .md-social:hover{background:color-mix(in srgb,var(--md-accent) 16%,transparent)}
@@ -485,14 +488,14 @@
     @if ($app)
         @include('restaurant.partials.menu-app-tabs')
     @elseif (! $table && $ordering)
-        <div class="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95" style="padding-bottom: env(safe-area-inset-bottom)">
-            <div class="mx-auto flex {{ $wrap }} items-center gap-2 px-4 py-3">
-                @if (! empty($contact['phone']))<a href="tel:{{ preg_replace('/[^0-9+]/', '', $contact['phone']) }}" class="btn btn-ghost shrink-0 !px-3 text-sm">{{ __('اتصل بنا') }}</a>@endif
-                @include('partials.branch-location', ['url' => $contact['map'] ?? null, 'title' => $brand.' — '.$branch->name, 'class' => 'btn btn-ghost shrink-0 !px-3 text-sm'])
-                <button type="button" id="mCartBtn" class="btn btn-primary hidden flex-1 justify-between !px-3" onclick="M.cart()">
-                    <span>{{ __('السلة') }} <span id="mCount" class="tabular-nums">0</span></span><b id="mSum" class="tabular-nums"></b>
+        {{-- زر السلة العائم (طلب حسن 09/12): لا شريط والسلة فارغة، والاتصال والموقع في أيقونات التواصل --}}
+        <div class="pointer-events-none fixed inset-x-0 bottom-0 z-30" style="padding-bottom: calc(env(safe-area-inset-bottom) + .75rem)" data-cart-dock>
+            <div class="mx-auto {{ $wrap }} px-4">
+                <button type="button" id="mCartBtn" class="md-cart-fab pointer-events-auto hidden w-full items-center gap-3 rounded-2xl bg-brand-600 px-4 py-3.5 text-on-brand shadow-2xl transition" onclick="M.cart()">
+                    <span id="mCount" class="grid size-8 shrink-0 place-items-center rounded-full bg-white/20 text-sm font-bold tabular-nums">0</span>
+                    <span class="flex-1 text-start font-bold">{{ __('عرض السلة') }}</span>
+                    <b id="mSum" class="tabular-nums"></b>
                 </button>
-                <span id="mCartHint" class="flex-1 text-center text-sm text-slate-500">{{ __('اختر أصنافك من القائمة') }}</span>
             </div>
         </div>
     @elseif (! $table)
