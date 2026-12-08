@@ -18601,5 +18601,12 @@
     "أضف فرعًا وموقعًا للبيع أولًا.": "Add a branch and a sales location first.",
     "الحساب لكل طريقة": "Account per method",
     "الاتجاهات في خرائط Google": "Directions in Google Maps",
-    "استلام من نقطة": "Pickup point"
+    "استلام من نقطة": "Pickup point",
+    "إظهار الاسم": "Show name",
+    "بطاقة بيضاء": "White card",
+    "تملأ الغلاف": "Fill the cover",
+    "تظهر كاملة": "Show in full",
+    "إطار الشعار": "Logo frame",
+    "محاذاة المحتوى": "Content alignment",
+    "«تلقائي» يخفي الاسم حين يظهر الشعار ولم تكتب اسمًا للغلاف، لأن الشعار يحمل الاسم غالبًا. و«بلا إطار» يعرض الشعار بنسبته الأصلية بلا خلفية ولا قص (يُفضّل PNG بخلفية شفافة).": "“Auto” hides the name when the logo is shown and no cover name is written, since the logo usually carries the name. “No frame” shows the logo at its own proportions with no background or cropping (a PNG with a transparent background works best)."
 }

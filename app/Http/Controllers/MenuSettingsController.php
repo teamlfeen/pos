@@ -225,6 +225,9 @@ class MenuSettingsController extends Controller
             'show' => ['array'], 'show.*' => ['boolean'], 'badges' => ['array'], 'badges.*' => ['boolean'],
             // المنيو الإبداعي (TAS-2973)
             'cover.style' => ['nullable', Rule::in(array_keys(MenuDesign::COVER_STYLES))], 'cover.spaced' => ['nullable', 'boolean'],
+            'cover.name' => ['nullable', Rule::in(array_keys(MenuDesign::COVER_NAMES))], 'cover.logo_size' => ['nullable', Rule::in(array_keys(MenuDesign::LOGO_SIZES))],
+            'cover.logo_frame' => ['nullable', Rule::in(array_keys(MenuDesign::LOGO_FRAMES))], 'cover.align' => ['nullable', Rule::in(array_keys(MenuDesign::COVER_ALIGNS))],
+            'cover.fit' => ['nullable', Rule::in(array_keys(MenuDesign::COVER_FITS))],
             'art' => ['array'], 'art.frame' => ['nullable', Rule::in(array_keys(MenuDesign::FRAMES))], 'art.card' => ['nullable', Rule::in(array_keys(MenuDesign::CARD_STYLES))],
             'art.price' => ['nullable', Rule::in(array_keys(MenuDesign::PRICES))], 'art.price_pos' => ['nullable', Rule::in(array_keys(MenuDesign::PRICE_POS))],
             'art.name2' => ['nullable', 'boolean'], 'art.icons' => ['nullable', 'boolean'], 'art.strokes' => ['nullable', 'boolean'],

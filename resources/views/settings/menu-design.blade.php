@@ -104,6 +104,19 @@
                             <input type="hidden" name="cover[spaced]" value="0">
                             <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="cover[spaced]" value="1" @checked($d['cover']['spaced'])> {{ __('العبارة بحروف متباعدة بين خطين') }}</label>
                         </div>
+                        <div class="grid gap-3 sm:grid-cols-2" data-cover-look>
+                            <div><span class="label">{{ __('إظهار الاسم') }}</span>
+                                <div class="grid grid-cols-3 gap-2">@foreach (MenuDesign::COVER_NAMES as $k => $n)<label class="{{ $seg }}"><input type="radio" name="cover[name]" value="{{ $k }}" class="sr-only" @checked($d['cover']['name'] === $k)>{{ __(is_array($n) ? $n[0] : $n) }}</label>@endforeach</div></div>
+                            <div><span class="label">{{ __('حجم الشعار') }}</span>
+                                <div class="grid grid-cols-3 gap-2">@foreach (MenuDesign::LOGO_SIZES as $k => $n)<label class="{{ $seg }}"><input type="radio" name="cover[logo_size]" value="{{ $k }}" class="sr-only" @checked($d['cover']['logo_size'] === $k)>{{ __(is_array($n) ? $n[0] : $n) }}</label>@endforeach</div></div>
+                            <div><span class="label">{{ __('إطار الشعار') }}</span>
+                                <div class="grid grid-cols-3 gap-2">@foreach (MenuDesign::LOGO_FRAMES as $k => $n)<label class="{{ $seg }}"><input type="radio" name="cover[logo_frame]" value="{{ $k }}" class="sr-only" @checked($d['cover']['logo_frame'] === $k)>{{ __(is_array($n) ? $n[0] : $n) }}</label>@endforeach</div></div>
+                            <div><span class="label">{{ __('محاذاة المحتوى') }}</span>
+                                <div class="grid grid-cols-2 gap-2">@foreach (MenuDesign::COVER_ALIGNS as $k => $n)<label class="{{ $seg }}"><input type="radio" name="cover[align]" value="{{ $k }}" class="sr-only" @checked($d['cover']['align'] === $k)>{{ __(is_array($n) ? $n[0] : $n) }}</label>@endforeach</div></div>
+                            <div><span class="label">{{ __('صورة الغلاف') }}</span>
+                                <div class="grid grid-cols-2 gap-2">@foreach (MenuDesign::COVER_FITS as $k => $n)<label class="{{ $seg }}"><input type="radio" name="cover[fit]" value="{{ $k }}" class="sr-only" @checked($d['cover']['fit'] === $k)>{{ __(is_array($n) ? $n[0] : $n) }}</label>@endforeach</div></div>
+                        </div>
+                        <p class="text-xs text-slate-500">{{ __('«تلقائي» يخفي الاسم حين يظهر الشعار ولم تكتب اسمًا للغلاف، لأن الشعار يحمل الاسم غالبًا. و«بلا إطار» يعرض الشعار بنسبته الأصلية بلا خلفية ولا قص (يُفضّل PNG بخلفية شفافة).') }}</p>
                         <div class="grid gap-3 sm:grid-cols-2">
                             <div><label class="label" for="cTitle">{{ __('الاسم على الغلاف') }}</label><input id="cTitle" name="cover[title]" class="input" maxlength="{{ MenuDesign::TEXT_MAX }}" value="{{ $d['cover']['title'] }}" placeholder="{{ auth()->user()->establishment->displayBrand() }}"></div>
                             <div><label class="label" for="cTitleEn">{{ __('الاسم بالإنجليزية') }}</label><input id="cTitleEn" name="cover[title_en]" class="input" dir="ltr" maxlength="{{ MenuDesign::TEXT_MAX }}" value="{{ $d['cover']['title_en'] }}"></div>

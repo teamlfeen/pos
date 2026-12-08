@@ -87,6 +87,21 @@ class MenuDesign
     /** شكل الغلاف: شريط بلون أو صورة، أو الاسم على خلفية الصفحة */
     public const COVER_STYLES = ['banner' => 'شريط بصورة أو لون', 'plain' => 'على خلفية الصفحة'];
 
+    /** الاسم على الغلاف: «تلقائي» يخفيه حين يظهر الشعار ولم يُكتب اسم للغلاف، لأن الشعار يحمل الاسم غالبًا (BUG-3560) */
+    public const COVER_NAMES = ['auto' => 'تلقائي', 'show' => 'إظهار', 'hide' => 'إخفاء'];
+
+    /** حجم الشعار على الغلاف: [الاسم، الارتفاع على الجوال، الارتفاع على الشاشة الكبيرة] بالبكسل */
+    public const LOGO_SIZES = ['sm' => ['صغير', 56, 64], 'md' => ['متوسط', 80, 96], 'lg' => ['كبير', 112, 136]];
+
+    /** إطار الشعار: بلا إطار يعرض الشعار بنسبته الأصلية بلا خلفية ولا قص */
+    public const LOGO_FRAMES = ['none' => 'بلا إطار', 'card' => 'بطاقة بيضاء', 'circle' => 'دائرة'];
+
+    /** محاذاة محتوى الغلاف */
+    public const COVER_ALIGNS = ['center' => 'في الوسط', 'start' => 'في البداية'];
+
+    /** صورة الغلاف: تملأ الشريط (قد يُقص طرفها) أو تظهر كاملة */
+    public const COVER_FITS = ['cover' => 'تملأ الغلاف', 'contain' => 'تظهر كاملة'];
+
     /** إطار صورة الصنف */
     public const FRAMES = ['none' => 'عادي', 'arch' => 'قوس', 'circle' => 'دائرة', 'rounded' => 'زوايا مستديرة'];
 
@@ -222,7 +237,7 @@ class MenuDesign
         'light' => ['bg' => null, 'card' => null, 'text' => null, 'accent' => null],
         'dark' => ['bg' => null, 'card' => null, 'text' => null, 'accent' => null],
         'font' => 'cairo', 'font_head' => 'cairo', 'radius' => 'lg', 'shadow' => 'none',
-        'cover' => ['on' => false, 'image' => null, 'video' => null, 'logo' => true, 'title' => null, 'title_en' => null, 'tagline' => null, 'tagline_en' => null, 'height' => 'md', 'overlay' => 40, 'style' => 'banner', 'spaced' => false],
+        'cover' => ['on' => false, 'image' => null, 'video' => null, 'logo' => true, 'title' => null, 'title_en' => null, 'tagline' => null, 'tagline_en' => null, 'height' => 'md', 'overlay' => 40, 'style' => 'banner', 'spaced' => false, 'name' => 'auto', 'logo_size' => 'md', 'logo_frame' => 'none', 'align' => 'center', 'fit' => 'cover'],
         'cats' => 'chips', 'items' => 'row',
         'show' => ['images' => true, 'desc' => true, 'cal' => true, 'popular_row' => true, 'price_note' => false],
         'badges' => ['new' => true, 'popular' => true, 'spicy' => true, 'other' => true],
@@ -346,7 +361,7 @@ class MenuDesign
     {
         $design = self::clean($design);
         $out = self::preset($template);
-        foreach (['image', 'video', 'title', 'title_en', 'tagline', 'tagline_en'] as $k) {
+        foreach (['image', 'video', 'title', 'title_en', 'tagline', 'tagline_en', 'name', 'logo_size', 'logo_frame', 'align', 'fit'] as $k) {
             $out['cover'][$k] = $design['cover'][$k];
         }
         // هوية التاجر لا تتبع القالب: التواصل والشعار والتنقل
@@ -446,6 +461,11 @@ class MenuDesign
                 'overlay' => max(0, min(80, (int) round(((int) ($c['overlay'] ?? $b['cover']['overlay'])) / 10) * 10)),
                 'style' => $pick($c['style'] ?? null, self::COVER_STYLES, $b['cover']['style']),
                 'spaced' => (bool) ($c['spaced'] ?? false),
+                'name' => $pick($c['name'] ?? null, self::COVER_NAMES, $b['cover']['name']),
+                'logo_size' => $pick($c['logo_size'] ?? null, self::LOGO_SIZES, $b['cover']['logo_size']),
+                'logo_frame' => $pick($c['logo_frame'] ?? null, self::LOGO_FRAMES, $b['cover']['logo_frame']),
+                'align' => $pick($c['align'] ?? null, self::COVER_ALIGNS, $b['cover']['align']),
+                'fit' => $pick($c['fit'] ?? null, self::COVER_FITS, $b['cover']['fit']),
             ],
             'cats' => $pick($d['cats'] ?? null, self::CATS, $b['cats']),
             'items' => $pick($d['items'] ?? null, self::ITEMS, $b['items']),

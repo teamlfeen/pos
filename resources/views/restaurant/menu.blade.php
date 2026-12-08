@@ -13,7 +13,11 @@
     // TAS-3166: الشبكة والبطاقات الأفقية من عائلة البطاقات، والمجلة والقائمة المدمجة أشكال مستقلة
     $wrap = in_array($style, ['card', 'large', 'tile', 'carousel', 'magazine'], true) || $side ? 'max-w-5xl' : 'max-w-3xl';
     $cover = $d['cover']; $coverImg = $cover['on'] ? \App\Support\MenuDesign::mediaUrl($cover['image']) : null; $coverVid = $cover['on'] ? \App\Support\MenuDesign::mediaUrl($cover['video']) : null;
-    $coverTitle = ($en ? $cover['title_en'] : null) ?: $cover['title'] ?: $brand; $coverLine = ($en ? $cover['tagline_en'] : null) ?: ($en && preg_match('/\p{Arabic}/u', (string) $cover['tagline']) ? null : $cover['tagline']);
+    $coverTitle = ($en ? $cover['title_en'] : null) ?: $cover['title'] ?: $brand;
+    // BUG-3560: الشعار بنسبته الأصلية بلا قص، و«تلقائي» يخفي الاسم حين يظهر الشعار ولم يُكتب اسم للغلاف
+    $coverLogo = $cover['logo'] && $logo; $coverName = match ($cover['name']) { 'show' => true, 'hide' => false, default => ! $coverLogo || $cover['title'] || ($en && $cover['title_en']) };
+    [, $logoH, $logoHLg] = \App\Support\MenuDesign::LOGO_SIZES[$cover['logo_size']]; $coverStart = $cover['align'] === 'start';
+    $logoBox = ['none' => 'object-contain drop-shadow', 'card' => 'rounded-2xl bg-white object-contain p-2 shadow-lg', 'circle' => 'aspect-square rounded-full bg-white object-contain p-2.5 shadow-lg'][$cover['logo_frame']]; $coverLine = ($en ? $cover['tagline_en'] : null) ?: ($en && preg_match('/\p{Arabic}/u', (string) $cover['tagline']) ? null : $cover['tagline']);
     $popularIds = array_flip($popularIds ?? []);
     // الشارات المسموحة في التصميم: «الأكثر طلبًا» من المبيعات، ثم وسوم الصنف
     $badgesOf = fn ($p) => array_values(array_filter([
@@ -106,7 +110,7 @@
         .md-way-on{border-color:var(--md-accent)!important;color:var(--md-accent)}
         .md-off{display:none!important}
         .md-leader{flex:1;min-width:1.5rem;border-bottom:2px dotted currentColor;opacity:.3;transform:translateY(-.35em)}
-        .md-cover video,.md-cover img.md-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+        .md-cover video,.md-cover img.md-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}.md-cover img.md-bg-contain{object-fit:contain}.md-cover-logo{height:var(--lh)}@media (min-width:640px){.md-cover-logo{height:var(--lh-lg)}}.md-cover-logo[data-logo-frame=circle]{width:var(--lh)}@media (min-width:640px){.md-cover-logo[data-logo-frame=circle]{width:var(--lh-lg)}}
         /* المنيو الإبداعي (TAS-2973) */
         .md-name2{opacity:.72;letter-spacing:.03em}
         .md-icon{color:var(--md-accent)}
@@ -174,29 +178,25 @@
     @if ($hdrStyle === 'transparent')@include('restaurant.partials.menu-header')@endif
     @if ($cover['on'] && $plainCover)
         {{-- الغلاف على خلفية الصفحة: زخرفة، والاسم بخطه الزخرفي، والعبارة بحروف متباعدة --}}
-        <section class="md-cover-plain px-6 pb-4 pt-8 text-center" data-menu-cover data-cover-style="plain">
+        <section @class(['md-cover-plain px-6 pb-4 pt-8', 'text-center' => ! $coverStart, 'text-start' => $coverStart]) data-menu-cover data-cover-style="plain" data-cover-align="{{ $cover['align'] }}">
             @if ($d['decor']['top'] !== 'none'){{ \App\Support\MenuArt::top($d['decor']['top'], 'md-decor-top mx-auto mb-1 h-12 w-auto sm:h-16') }}@endif
-            @if ($cover['logo'])
-                @if ($logo)<img src="{{ $logo }}" alt="" data-menu-logo class="mx-auto mb-3 size-16 rounded-2xl object-contain sm:size-20">@endif
-            @endif
-            <p class="md-t text-5xl font-bold leading-tight sm:text-6xl">{{ $coverTitle }}</p>
-            @if ($coverLine)<p @class(['mx-auto mt-3 max-w-xl', 'md-spaced' => $cover['spaced'], 'md-spaced-ar' => $cover['spaced'] && preg_match('/\p{Arabic}/u', $coverLine), 'text-sm opacity-80 sm:text-base' => ! $cover['spaced']])><span>{{ $coverLine }}</span></p>@endif
+            @if ($coverLogo)<img src="{{ $logo }}" alt="{{ $coverName ? '' : $coverTitle }}" data-menu-logo data-logo-frame="{{ $cover['logo_frame'] }}" @class(['md-cover-logo mb-3 w-auto max-w-[min(75vw,28rem)]', 'mx-auto' => ! $coverStart, $logoBox]) style="--lh: {{ $logoH }}px; --lh-lg: {{ $logoHLg }}px">@endif
+            @if ($coverName)<p class="md-t text-5xl font-bold leading-tight sm:text-6xl" data-cover-name>{{ $coverTitle }}</p>@endif
+            @if ($coverLine)<p @class(['mt-3 max-w-xl', 'mx-auto' => ! $coverStart, 'md-spaced' => $cover['spaced'], 'md-spaced-ar' => $cover['spaced'] && preg_match('/\p{Arabic}/u', $coverLine), 'text-sm opacity-80 sm:text-base' => ! $cover['spaced']])><span>{{ $coverLine }}</span></p>@endif
         </section>
     @elseif ($cover['on'])
         {{-- الغلاف: صورة أو فيديو قصير بتعتيم، والشعار في الوسط، والاسم والعبارة --}}
-        <section class="md-cover relative isolate grid place-items-center overflow-hidden px-6 py-8 text-center {{ $coverImg || $coverVid ? 'text-white' : 'bg-brand-600 text-on-brand' }}" style="min-height: {{ \App\Support\MenuDesign::COVER_HEIGHTS[$cover['height']][1] }}px" data-menu-cover>
+        <section class="md-cover relative isolate grid overflow-hidden px-6 py-8 {{ $coverStart ? 'place-items-center justify-items-start text-start' : 'place-items-center text-center' }} {{ $coverImg || $coverVid ? 'text-white' : 'bg-brand-600 text-on-brand' }}" style="min-height: {{ \App\Support\MenuDesign::COVER_HEIGHTS[$cover['height']][1] }}px" data-menu-cover data-cover-align="{{ $cover['align'] }}" data-cover-fit="{{ $cover['fit'] }}">
             @if ($coverVid)
                 <video autoplay muted loop playsinline preload="metadata" @if ($coverImg) poster="{{ $coverImg }}" @endif aria-hidden="true" data-cover-video><source src="{{ $coverVid }}"></video>
             @elseif ($coverImg)
-                <img src="{{ $coverImg }}" alt="" class="md-bg" fetchpriority="high" data-cover-image>
+                <img src="{{ $coverImg }}" alt="" @class(['md-bg', 'md-bg-contain' => $cover['fit'] === 'contain']) fetchpriority="high" data-cover-image>
             @endif
             @if ($coverImg || $coverVid)<div class="absolute inset-0 -z-10 bg-black" style="opacity: {{ $cover['overlay'] / 100 }}"></div>@endif
             <div class="max-w-xl">
                 @if ($d['decor']['top'] !== 'none'){{ \App\Support\MenuArt::top($d['decor']['top'], 'mx-auto mb-2 h-10 w-auto opacity-90') }}@endif
-                @if ($cover['logo'])
-                    @if ($logo)<img src="{{ $logo }}" alt="" data-menu-logo class="mx-auto mb-3 size-20 rounded-2xl bg-white object-contain p-1 shadow-lg sm:size-24">@else<div class="mx-auto mb-3 grid size-20 place-items-center rounded-2xl bg-white text-3xl font-bold text-slate-900 shadow-lg">{{ mb_substr($brand, 0, 1) }}</div>@endif
-                @endif
-                <p class="md-t text-3xl font-bold leading-tight sm:text-4xl">{{ $coverTitle }}</p>
+                @if ($coverLogo)<img src="{{ $logo }}" alt="{{ $coverName ? '' : $coverTitle }}" data-menu-logo data-logo-frame="{{ $cover['logo_frame'] }}" @class(['md-cover-logo mb-3 w-auto max-w-[min(75vw,28rem)]', 'mx-auto' => ! $coverStart, $logoBox]) style="--lh: {{ $logoH }}px; --lh-lg: {{ $logoHLg }}px">@endif
+                @if ($coverName)<p class="md-t text-3xl font-bold leading-tight sm:text-4xl" data-cover-name>{{ $coverTitle }}</p>@endif
                 @if ($coverLine)<p @class(['mt-2', 'md-spaced' => $cover['spaced'], 'md-spaced-ar' => $cover['spaced'] && preg_match('/\p{Arabic}/u', $coverLine), 'text-sm opacity-90 sm:text-base' => ! $cover['spaced']])><span>{{ $coverLine }}</span></p>@endif
             </div>
         </section>
