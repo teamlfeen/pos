@@ -2,7 +2,7 @@
     use App\Models\OnlineStore;
     use App\Services\BranchMenu;
     // إعداد صفحة الفروع العامة (TAS-3204): النشر والرابط، والفروع الظاهرة وبيانات كل فرع، والنبذة وحسابات التواصل
-    // نطاق الخرائط (maps.lfeen.com/فروع/، TAS-3206) حين يُضبط، وإلا ‎/b/‎ على نطاق المنصة
+    // نطاق الخرائط (maps.lfeen.com/b/، TAS-3206) حين يُضبط، وإلا ‎/b/‎ على نطاق المنصة
     $host = \App\Support\Brand::host('maps') ? \App\Support\Brand::host('maps').'/'.\App\Support\Brand::MAPS_BRANCHES.'/' : rtrim(preg_replace('#^https?://#', '', url('/')), '/').'/b/';
     $hidden = $settings['hidden'];
     $missing = fn (array $r) => array_keys(array_filter(['الهاتف' => ! $r['model']->phone, 'واتساب' => ! $r['model']->whatsapp, 'العنوان' => ! $r['address'], 'الموقع على الخريطة' => ! $r['map']]));

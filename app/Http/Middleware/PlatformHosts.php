@@ -16,8 +16,8 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 /**
  * نطاقات المنصة (config/brand، TAS-2915)، قبل التوجيه:
  * - store.lfeen.com/{slug}… يفتح المتجر (‎/s/{slug}…‎)، وmenu.lfeen.com/{token}… يفتح قائمة الفرع (‎/m/{token}…‎)،
- * - نطاق الخرائط (TAS-3206): جذره خريطة متاجر لفين (‎/places‎)، وmaps.lfeen.com/فروع/{slug}… صفحة فروع المنشأة (‎/b/{slug}…‎)،
- *   والرابط القديم maps.lfeen.com/{slug}… (TAS-3204) يُحوَّل إليها 301.
+ * - نطاق الخرائط (TAS-3206): جذره خريطة متاجر لفين (‎/places‎)، وmaps.lfeen.com/b/{slug}… صفحة فروع المنشأة،
+ *   والروابط القديمة maps.lfeen.com/{slug}… (TAS-3204) و‎/فروع/{slug}…‎ (TAS-3206) تُحوَّل إليها 301.
  * - كل نطاق يعرض صفحاته فقط، وصفحة GET من غيرها تُحوَّل 301 إلى نطاق غرضها (المتجر والمنيو ولوحة المنصة واللوحة).
  * - النطاق القديم (pos.roydigi.com) يُحوَّل 301 بالمسار نفسه، عدا الواجهات البرمجية وMCP وإشعارات الدفع وكل طلب غير GET،
  *   فتبقى البطاقات وروابط الدفع والمساعدات المربوطة تعمل عليه.
@@ -75,8 +75,8 @@ class PlatformHosts
         if (! $read || $request->has('signature')) {
             return $next($request);
         }
-        // على نطاق الخرائط: الرابط الطويل (‎/b/{slug}‎ و‎/places‎، مثل عودة زر اللغة) إلى المختصر
-        if ($purpose === 'maps' && $request->is('b/*', 'places')) {
+        // على نطاق الخرائط: الرابط الطويل ‎/places‎ (مثل عودة زر اللغة) إلى الجذر
+        if ($purpose === 'maps' && $request->is('places')) {
             return redirect()->away($this->on('maps', $request), 301);
         }
         if ($request->is('/')) {
@@ -134,8 +134,8 @@ class PlatformHosts
     }
 
     /**
-     * مسارات نطاق الخرائط قبل التوجيه: الجذر خريطة المتاجر، و‎/فروع/{slug}…‎ صفحة فروع المنشأة، و‎/sitemap.xml‎ خريطة الموقع،
-     * والرابط القديم ‎/{slug}…‎ و‎/branches/{slug}…‎ يُحوَّلان 301 إلى ‎/فروع/{slug}…‎. null = يكمل الوسيط كالمعتاد.
+     * مسارات نطاق الخرائط قبل التوجيه: الجذر خريطة المتاجر، و‎/b/{slug}…‎ صفحة فروع المنشأة، و‎/sitemap.xml‎ خريطة الموقع،
+     * والروابط القديمة ‎/{slug}…‎ و‎/branches/{slug}…‎ و‎/فروع/{slug}…‎ تُحوَّل 301 إلى ‎/b/{slug}…‎. null = يكمل الوسيط كالمعتاد.
      */
     private function maps(Request $request, Closure $next, bool $read): ?Response
     {
@@ -154,7 +154,7 @@ class PlatformHosts
         if (! $read || $request->has('signature')) {
             return null;
         }
-        $old = $first === 'branches' && $rest !== '' ? '/b/'.$rest : $this->expand('maps', $request);
+        $old = in_array($first, ['branches', Brand::MAPS_BRANCHES_OLD], true) && $rest !== '' ? '/b/'.$rest : $this->expand('maps', $request);
 
         return $old ? redirect()->away($this->on('maps', $this->withPath($request, $old)), 301) : null;
     }

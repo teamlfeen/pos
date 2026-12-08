@@ -95,7 +95,7 @@ class LfeenMapsTest extends TestCase
     {
         config(['brand.hosts' => ['pos' => 'pos.lfeen.com', 'store' => 'store.lfeen.com', 'menu' => 'menu.lfeen.com', 'maps' => 'maps.lfeen.com']]);
         $this->publish();
-        $page = 'https://maps.lfeen.com/'.rawurlencode('فروع').'/morning-coffee';
+        $page = 'https://maps.lfeen.com/b/morning-coffee';
         $this->get('https://maps.lfeen.com/')->assertOk()->assertSee('data-lfeen-maps', false)
             ->assertSee('<link rel="canonical" href="https://maps.lfeen.com/">', false)->assertSee('href="'.$page.'"', false);
         $this->get('https://maps.lfeen.com/places.json')->assertOk()->assertJsonPath('brands.0.url', $page);

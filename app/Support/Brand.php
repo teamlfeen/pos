@@ -6,7 +6,7 @@ namespace App\Support;
  * هوية المنصة ونطاقاتها الافتراضية (config/brand.php، TAS-2915).
  * الأغراض: pos (اللوحة ونقطة البيع)، وadmin (لوحة المنصة)، وstore (المتجر: store.lfeen.com/{slug})،
  * وmenu (المنيو: menu.lfeen.com/{token})، وmcp (خادم المساعدات الذكية)، وmed (بوابة لفين الطبي، TAS-3064)،
- * وpay (النطاق القصير لروابط الدفع: lfn.sa/{رمز}، TAS-3099)، وmaps (خريطة متاجر لفين في الجذر، وصفحة فروع المنشأة: maps.lfeen.com/فروع/{slug}، TAS-3204 وTAS-3206).
+ * وpay (النطاق القصير لروابط الدفع: lfn.sa/{رمز}، TAS-3099)، وmaps (خريطة متاجر لفين في الجذر، وصفحة فروع المنشأة: maps.lfeen.com/b/{slug}، TAS-3204 وTAS-3206).
  * الغرض بلا نطاق يعمل على مضيف الطلب.
  */
 class Brand
@@ -95,18 +95,23 @@ class Brand
         return array_values(array_unique([...array_filter(array_map(self::host(...), self::PURPOSES)), ...self::legacyHosts()]));
     }
 
-    /** بادئة صفحات فروع المنشآت على نطاق الخرائط: maps.lfeen.com/فروع/{slug} (TAS-3206) */
-    public const MAPS_BRANCHES = 'فروع';
+    /**
+     * بادئة صفحات فروع المنشآت على نطاق الخرائط: maps.lfeen.com/b/{slug}. والبادئة العربية القديمة
+     * ‎/فروع/‎ (TAS-3206) تُحوَّل إليها 301، لأن الحروف العربية في الرابط تُنسخ مرمّزة وطويلة.
+     */
+    public const MAPS_BRANCHES = 'b';
+
+    public const MAPS_BRANCHES_OLD = 'فروع';
 
     /**
      * الرابط المختصر على نطاق المتجر أو المنيو أو الخرائط: ‎/s/{slug}/…‎ ← ‎/{slug}/…‎ و‎/m/{token}…‎ ← ‎/{token}…‎،
-     * و‎/b/{slug}…‎ ← ‎/فروع/{slug}…‎ (مرمّزة في الرابط)، و‎/places‎ (خريطة المتاجر) ← الجذر.
+     * و‎/places‎ (خريطة المتاجر) ← الجذر، و‎/b/{slug}…‎ يبقى كما هو.
      * والوسيط PlatformHosts يعيدها إلى مساراتها. غير ذلك يبقى كما هو.
      */
     public static function shortPath(string $purpose, string $path): string
     {
         if ($purpose === 'maps') {
-            return $path === '/places' ? '/' : (str_starts_with($path, '/b/') ? '/'.rawurlencode(self::MAPS_BRANCHES).substr($path, 2) : $path);
+            return $path === '/places' ? '/' : $path;
         }
         $prefix = ['store' => '/s/', 'menu' => '/m/'][$purpose] ?? null;
 

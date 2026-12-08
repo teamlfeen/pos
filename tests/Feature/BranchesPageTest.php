@@ -217,8 +217,8 @@ class BranchesPageTest extends TestCase
         config(['brand.hosts' => ['pos' => 'pos.lfeen.com', 'store' => 'store.lfeen.com', 'menu' => 'menu.lfeen.com', 'maps' => 'maps.lfeen.com']]);
         $this->save()->assertSessionHasNoErrors();
         $est = $this->est->fresh();
-        // صفحة الفروع على maps.lfeen.com/فروع/{slug} (TAS-3206)، مرمّزة في الرابط
-        $page = 'https://maps.lfeen.com/'.rawurlencode('فروع').'/morning-coffee';
+        // صفحة الفروع على maps.lfeen.com/b/{slug}
+        $page = 'https://maps.lfeen.com/b/morning-coffee';
         $this->assertSame($page, BranchesPage::url($est));
         $this->assertSame($page.'/'.$this->jeddah->public_id, BranchesPage::branchUrl($est, $this->jeddah));
         auth()->logout();
@@ -233,9 +233,12 @@ class BranchesPageTest extends TestCase
         $this->get('https://maps.lfeen.com/morning-coffee')->assertRedirect($page)->assertStatus(301);
         $this->get('https://maps.lfeen.com/morning-coffee/'.$this->jeddah->public_id.'?x=1')->assertRedirect($page.'/'.$this->jeddah->public_id.'?x=1')->assertStatus(301);
         $this->get('https://maps.lfeen.com/branches/morning-coffee')->assertRedirect($page)->assertStatus(301);
-        // الرابط الطويل على نطاق الخرائط (عودة زر اللغة) إلى المختصر
-        $this->get($page.'?lang=en')->assertRedirect('https://maps.lfeen.com/b/morning-coffee');
-        $this->get('https://maps.lfeen.com/b/morning-coffee')->assertRedirect($page);
+        // البادئة العربية القديمة ‎/فروع/‎ (TAS-3206) تُحوَّل إلى ‎/b/‎
+        $old = 'https://maps.lfeen.com/'.rawurlencode('فروع').'/morning-coffee';
+        $this->get($old)->assertRedirect($page)->assertStatus(301);
+        $this->get($old.'/'.$this->jeddah->public_id.'?x=1')->assertRedirect($page.'/'.$this->jeddah->public_id.'?x=1')->assertStatus(301);
+        // زر اللغة يعود إلى الصفحة نفسها
+        $this->get($page.'?lang=en')->assertRedirect($page);
         $this->get($page)->assertOk()->assertSee('lang="en"', false);
         // رابط غير معروف لا يفتح صفحة
         $this->get('https://maps.lfeen.com/no-such-page')->assertStatus(301);
