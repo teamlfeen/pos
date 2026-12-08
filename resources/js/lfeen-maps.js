@@ -19,7 +19,7 @@ const toast = m => {
 const ui = {
     q: $('[data-q]'), qClear: $('[data-q-clear]'), city: $('[data-city]'), sector: $('[data-sector]'), open: $('[data-open-now]'), near: $('[data-nearest]'),
     list: $('[data-list]'), scroll: $('[data-scroll]'), more: $('[data-more]'), empty: $('[data-empty]'), count: $('[data-count]'), reset: $('[data-reset]'),
-    results: $('[data-results-view]'), detail: $('[data-detail]'), panel: $('[data-panel]'), handle: $('[data-sheet-handle]'),
+    results: $('[data-results-view]'), detail: $('[data-detail]'), panel: $('[data-panel]'), handle: $('[data-sheet-handle]'), card: $('[data-card]'),
 };
 
 let D = { brands: [], places: [], tz: 'Asia/Riyadh' };
@@ -154,8 +154,39 @@ function showDetail(p) {
     });
 }
 
-function select(p, { pan = false } = {}) {
+// بطاقة عائمة للمتجر المختار من الخريطة على الجوال، بدل رفع الدرج فوق الخريطة
+function showCard(p) {
+    const b = D.brands[p.b];
+    ui.card.innerHTML = `
+        <button type="button" class="absolute end-2 top-2 grid size-9 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-white" data-card-close aria-label="${esc(t('إغلاق'))}">✕</button>
+        <div class="flex items-start gap-3 pe-8">
+            ${logoHtml(b, 'size-12')}
+            <div class="min-w-0">
+                <h2 id="lmCardName" class="truncate text-lg font-extrabold leading-tight">${esc(b.name)}</h2>
+                <p class="truncate text-sm text-slate-600 dark:text-slate-300">${esc(p.name)}${p.kind ? ` · ${esc(p.kind)}` : ''}</p>
+                <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">${openHtml(p)}${p.d != null ? `<span class="font-semibold tabular-nums text-slate-500">${esc(distText(p.d))}</span>` : ''}</div>
+            </div>
+        </div>
+        <div class="mt-3 grid grid-cols-5 gap-1">
+            ${action(p.map, 'dir', t('الاتجاهات'), true, true)}${action(p.phone && 'tel:' + p.phone, 'call', t('اتصال'))}${action(p.wa, 'wa', t('واتساب'), true)}${action(p.menu, 'menu', t('المنيو'))}
+            <button type="button" class="flex flex-col items-center gap-1.5 text-xs font-semibold" data-card-more><span class="grid size-11 place-items-center rounded-full bg-slate-100 dark:bg-slate-800">${svg('page')}</span>${esc(t('التفاصيل'))}</button>
+        </div>`;
+    ui.card.querySelector('[data-card-close]').addEventListener('click', () => select(null));
+    ui.card.querySelector('[data-card-more]').addEventListener('click', () => select(p));
+    ui.card.classList.remove('hidden');
+    document.body.style.setProperty('--card-h', ui.card.offsetHeight + 12 + 'px');
+    ui.card.focus({ preventScroll: true });
+}
+function hideCard() {
+    ui.card.classList.add('hidden'); ui.card.innerHTML = '';
+    document.body.style.removeProperty('--card-h');
+}
+
+function select(p, { pan = false, from = null } = {}) {
     selected = p;
+    const card = !!p && from === 'map' && !lg();
+    if (!card) hideCard();
+    if (!p && ui.panel.dataset.sheet === 'none') setSheet('peek');
     ui.list.querySelectorAll('[data-id]').forEach(el => el.setAttribute('aria-selected', p && el.dataset.id === p.id ? 'true' : 'false'));
     layer.setActive(p);
     ui.results.classList.toggle('hidden', !!p); ui.results.classList.toggle('flex', !p);
@@ -163,8 +194,10 @@ function select(p, { pan = false } = {}) {
     if (p) {
         showDetail(p);
         ui.detail.scrollTop = 0;
-        if (!lg()) setSheet('half');
-        ui.detail.focus({ preventScroll: true });
+        if (card) { setSheet('none'); showCard(p); } else {
+            if (!lg()) setSheet('half');
+            ui.detail.focus({ preventScroll: true });
+        }
         if (pan && mapReady && p.lat != null) {
             map.view(p, Math.max(map.zoom(), 16));
             // على الجوال: الفرع فوق الدرج لا خلفه
@@ -349,7 +382,7 @@ const layer = {
                 el.className = 'lm-pin' + (label ? ' has-label' : '') + (p.open === false ? ' is-closed' : '') + (this.active === p ? ' is-active' : '');
                 el.setAttribute('aria-label', `${br.name} — ${p.name}`);
                 el.innerHTML = `<span class="lm-pin__logo">${br.logo ? `<img src="${esc(br.logo)}" alt="">` : esc(br.name.slice(0, 1))}</span><span class="lm-pin__name">${esc(br.name)}</span>`;
-                el.addEventListener('click', e => { e.stopPropagation(); select(p); });
+                el.addEventListener('click', e => { e.stopPropagation(); select(p, { from: 'map' }); });
                 this.byId.set(p.id, el);
             }
             nodes.push({ el, lat, lng, z: this.active === f.properties.p ? 1000 : 0 });

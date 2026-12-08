@@ -38,6 +38,10 @@
             body { --sheet-h: 9.5rem; }
             body:has([data-sheet=half]) { --sheet-h: 50svh; }
             body:has([data-sheet=full]) { --sheet-h: calc(100svh - 7.5rem); }
+            /* متجر مختار من الخريطة: بطاقة عائمة بدل الدرج (طلب حسن 08/12) */
+            .lm-panel[data-sheet=none] { height: 0 !important; background: transparent; box-shadow: none; }
+            .lm-panel[data-sheet=none] > :not([data-top]) { display: none; }
+            body:has([data-sheet=none]) { --sheet-h: var(--card-h, 0px); }
         }
         .no-scrollbar { scrollbar-width: none; } .no-scrollbar::-webkit-scrollbar { display: none; }
         .lm-pin { position: absolute; transform: translate(-50%, -100%); display: flex; align-items: center; gap: .3rem; max-width: 13rem; padding: 3px; border-radius: 9999px; background: #fff; color: #0f172a; font: 700 12px/1.2 inherit; white-space: nowrap; box-shadow: 0 2px 8px rgb(0 0 0 / .25); border: 0; cursor: pointer; }
@@ -162,6 +166,9 @@
             {{ __('المتاجر التي تعمل بنظام لفين ونشرت صفحة فروعها.') }} <a href="{{ ($r = \App\Support\Brand::root('pos')) ? $r.'/' : url('/') }}" class="font-semibold underline underline-offset-2">{{ __('نظام لفين') }}</a>
         </p>
     </aside>
+
+    {{-- بطاقة المتجر المختار من الخريطة على الجوال: الاسم والحالة وأزرار التواصل، و«التفاصيل» تفتح الدرج --}}
+    <div class="absolute inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 hidden rounded-3xl bg-white p-4 shadow-xl ring-1 ring-black/5 lg:!hidden dark:bg-slate-900 dark:ring-white/10" role="dialog" aria-labelledby="lmCardName" tabindex="-1" data-card></div>
 
     {{-- أزرار الخريطة: موقعي --}}
     <button type="button" class="absolute bottom-6 end-3 z-20 grid size-12 lg:bottom-32 place-items-center rounded-full bg-white shadow-md ring-1 ring-black/5 hover:bg-slate-50 max-lg:bottom-[calc(var(--sheet-h,9rem)+0.75rem)] dark:bg-slate-900 dark:ring-white/10 dark:hover:bg-slate-800" data-locate aria-label="{{ __('موقعي') }}">
