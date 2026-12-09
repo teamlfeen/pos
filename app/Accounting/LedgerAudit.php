@@ -33,11 +33,14 @@ class LedgerAudit
         $add('entries', 'توازن القيود (المدين = الدائن)', null, null,
             $unbalanced->isEmpty() ? __('كل القيود متوازنة.') : __(':count قيد غير متوازن.', ['count' => $unbalanced->count()]), $unbalanced->isEmpty());
 
-        // 2) مستندات مرحّلة بدون قيد
-        $missing = fn (string $table, string $morph, array $where) => DB::table($table)->where('establishment_id', $estId)->where($where)
-            ->whereNotExists(fn ($q) => $q->from('journal_entries')->where('source_type', $morph)->whereColumn('source_id', $table.'.id'))->count();
-        $inv = $missing('invoices', 'invoice', [['status', '=', 'issued']]);
-        $pur = $missing('purchases', 'purchase', [['status', '=', 'received']]);
+        // 2) مستندات مرحّلة بدون قيد (المستند الصفري بلا تكلفة لا قيد له أصلًا، BUG-3571)
+        $missing = fn (string $table, string $morph, array $where, string $items, string $cost) => DB::table($table)->where('establishment_id', $estId)->where($where)
+            ->whereNotExists(fn ($q) => $q->from('journal_entries')->where('source_type', $morph)->whereColumn('source_id', $table.'.id'))
+            ->where(fn ($w) => $w->where($table.'.total', '!=', 0)
+                ->orWhereExists(fn ($q) => $q->from($items)->whereColumn($items.'.'.$morph.'_id', $table.'.id')->whereRaw("ABS({$items}.quantity * {$items}.{$cost}) >= 0.005")))
+            ->count();
+        $inv = $missing('invoices', 'invoice', [['status', '=', 'issued']], 'invoice_items', 'unit_cost');
+        $pur = $missing('purchases', 'purchase', [['status', '=', 'received']], 'purchase_items', 'unit_cost');
         $add('missing', 'مستندات بدون قيد', null, null,
             $inv + $pur ? __(':docs بدون قيد — شغّل إعادة الترحيل.', ['docs' => trim(($inv ? __(':count فاتورة بيع', ['count' => $inv]).' ' : '').($pur ? __(':count فاتورة مشتريات', ['count' => $pur]) : ''))]) : __('كل الفواتير المصدرة والمشتريات المستلمة لها قيود.'), ($inv + $pur) === 0);
 

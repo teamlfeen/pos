@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\CostRevaluation;
 use App\Models\Product;
 use App\Models\StockMovement;
 use App\Models\User;
@@ -78,12 +79,21 @@ class StockService
     public function updateAverageCost(Product $product, float $incomingQty, float $incomingCost): void
     {
         $onHand = (float) DB::table('stock_levels')->where('product_id', $product->id)->sum('quantity');
-        $oldQty = max(0, $onHand - $incomingQty);
+        $before = $onHand - $incomingQty;
+        $oldQty = max(0, $before);
         $total = $oldQty + $incomingQty;
-        if ($total <= 0) {
-            return;
+        $old = (float) $product->cost;
+        if ($total > 0) {
+            // incomingQty سالب = مردود مشتريات بتكلفته يخرج من المتوسط
+            $product->costFromPurchase = true;
+            $product->forceFill(['cost' => max(0, round(($oldQty * $old + $incomingQty * $incomingCost) / $total, 4))])->save();
+            $product->costFromPurchase = false;
         }
-        // incomingQty سالب = مردود مشتريات بتكلفته يخرج من المتوسط
-        $product->forceFill(['cost' => max(0, round(($oldQty * (float) $product->cost + $incomingQty * $incomingCost) / $total, 4))])->save();
+        // شراء على رصيد سالب (BUG-3571): المبيع قبله خرج بالتكلفة القديمة، فيُعاد تقييم الفرق
+        // حتى يساوي حساب المخزون الكمية × المتوسط الجديد
+        if ($before < 0 && $product->type === 'stock') {
+            $new = (float) $product->cost;
+            CostRevaluation::record($product, $onHand, $old, $new, $onHand * $new - $before * $old - $incomingQty * $incomingCost, 'purchase');
+        }
     }
 }

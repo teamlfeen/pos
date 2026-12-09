@@ -3,6 +3,7 @@
 namespace App\Accounting;
 
 use App\Models\CashMovement;
+use App\Models\CostRevaluation;
 use App\Models\DepreciationRun;
 use App\Models\EosRun;
 use App\Models\EosSettlement;
@@ -98,6 +99,7 @@ class Ledger
             $source instanceof LoyaltyTransaction => $source->invoice_id ? $this->enqueue('invoice', (int) $source->invoice_id) : $this->loyalty($source),
             $source instanceof GiftCardTransaction => $this->giftCard($source),
             $source instanceof InsuranceClaim => $this->insuranceClaim($source),
+            $source instanceof CostRevaluation => $this->revaluation($source),
             $source instanceof StockMovement => $source->source_type ? $this->enqueue($source->source_type, (int) $source->source_id) : $this->stock($source),
             default => in_array($type, ['stock_order', 'transfer', 'stock_count', 'stock_batch', 'data_import'], true) ? $this->stock($source) : null,
         };
@@ -140,6 +142,7 @@ class Ledger
                 $run(Party::where('establishment_id', $establishmentId)->where('opening_balance', '!=', 0), fn ($r) => $this->partyOpening($r));
                 $run(LoyaltyTransaction::where('establishment_id', $establishmentId)->whereNull('invoice_id'), fn ($r) => $this->loyalty($r));
                 $run(InsuranceClaim::where('establishment_id', $establishmentId), fn ($r) => $this->insuranceClaim($r));
+                $run(CostRevaluation::where('establishment_id', $establishmentId), fn ($r) => $this->revaluation($r));
                 $run(GiftCardTransaction::where('establishment_id', $establishmentId)->whereNull('invoice_id')->whereNull('cash_movement_id'), fn ($r) => $this->giftCard($r));
                 $locations = DB::table('locations')->join('branches', 'branches.id', '=', 'locations.branch_id')->where('branches.establishment_id', $establishmentId)->pluck('locations.id');
                 $sources = StockMovement::whereIn('location_id', $locations)->whereNotIn('source_type', ['invoice', 'purchase'])
@@ -601,6 +604,15 @@ class Ledger
             $rows->max('at'), $label, $number, $lines, $source->user_id ?? $source->created_by ?? null);
     }
 
+    /** إعادة تقييم الكمية الموجودة عند تغيّر متوسط التكلفة (BUG-3571): المخزون مقابل تسويات المخزون */
+    public function revaluation(CostRevaluation $r): void
+    {
+        $v = (float) $r->value;
+        $this->write($r, 'stock', (int) $r->establishment_id, null, $r->created_at,
+            __(CostRevaluation::REASONS[$r->reason] ?? 'تسوية تقييم المخزون').' — '.($r->product?->name ?? ''), null,
+            [['inventory', $v], ['inventory_adjustment', -$v]], $r->user_id);
+    }
+
     /**
      * المخزون اللي دخل بدون أي حركة (أرصدة قديمة): يتقيّم بحيث رصيد المخزون في الدفاتر
      * = الكمية الحالية × متوسط التكلفة الحالي بعد كل الحركات اللي جت بعده (المتوسط المرجّح
@@ -618,11 +630,13 @@ class Ledger
         // تصحيح كل صنف: (كميات حركاته × المتوسط الحالي) − قيم حركاته الفعلية — يتحمّله فرع أكبر رصيد قديم
         $moves = DB::table('stock_movements')->whereIn('product_id', $open->pluck('product_id')->unique())
             ->groupBy('product_id')->selectRaw('product_id, SUM(quantity) q, SUM(quantity * unit_cost) v')->get()->keyBy('product_id');
+        // إعادة التقييم لها قيودها (BUG-3571)، فلا تُحسب مرتين في التصحيح
+        $revalued = CostRevaluation::whereIn('product_id', $open->pluck('product_id')->unique())->groupBy('product_id')->selectRaw('product_id, SUM(value) v')->pluck('v', 'product_id');
         $values = [];
         foreach ($open->groupBy('product_id') as $productId => $rs) {
             $cost = (float) $rs->first()->cost;
             $m = $moves[$productId] ?? null;
-            $fix = $m ? (float) $m->q * $cost - (float) $m->v : 0.0;
+            $fix = ($m ? (float) $m->q * $cost - (float) $m->v : 0.0) - (float) ($revalued[$productId] ?? 0);
             foreach ($rs as $r) {
                 $values[$r->branch_id] = ($values[$r->branch_id] ?? 0) + (float) $r->qty * $cost;
             }

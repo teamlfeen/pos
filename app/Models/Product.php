@@ -58,7 +58,18 @@ class Product extends Model
         static::addGlobalScope('templates', fn ($q) => $q->where($q->getModel()->qualifyColumn('has_variants'), false));
         // مفتاح البدائل الجنيسة (TAS-2980): المادة الفعالة والتركيز بصيغة موحدة
         static::saving(fn (Product $p) => $p->drug_key = \App\Services\Alternatives::drugKey($p->drug_ingredient, $p->drug_strength));
+        // BUG-3571: تغيير التكلفة يعيد تقييم الكمية الموجودة، فيبقى حساب المخزون = الكمية × التكلفة (الشراء يحسبها في StockService)
+        static::updated(function (Product $p) {
+            if ($p->type === 'stock' && $p->wasChanged('cost') && ! $p->costFromPurchase) {
+                $q = CostRevaluation::onHand($p);
+                $old = (float) $p->getOriginal('cost');
+                CostRevaluation::record($p, $q, $old, (float) $p->cost, $q * ((float) $p->cost - $old), 'manual');
+            }
+        });
     }
+
+    /** التكلفة الجديدة من متوسط الشراء: StockService يسجّل إعادة التقييم بنفسه */
+    public bool $costFromPurchase = false;
 
     public static function withTemplates()
     {
