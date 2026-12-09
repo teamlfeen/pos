@@ -115,7 +115,7 @@ class PosPayLinkTamaraTest extends TestCase
         $this->owner->update(['ui_prefs' => ['locale' => 'en']]);
         $this->actingAs($this->owner->fresh())->get(route('invoices.print', $invoice).'?format=thermal&width=80&copy=reprint')->assertOk()
             ->assertSee('رابط الدفع — تمارا')->assertSee('نسخة — إعادة طباعة')->assertDontSee('Payment link')->assertDontSee('Copy — reprint')
-            ->assertSee('@page { size: 72mm 297mm; margin: 0; }', false)->assertSee("const width = 72;", false)
+            ->assertSee('@page { size: 72mm 297mm; margin: 0; }', false)->assertSee("const width = 80;", false)
             ->assertSee("document.documentElement.dataset.printPage = width + 'x' + mm", false); // تطبيق سطح المكتب يطبع بالمقاس نفسه (TAS-3273)
         $this->get(route('invoices.print', $invoice).'?format=thermal&width=58')->assertSee('@page { size: 48mm 297mm; margin: 0; }', false);
     }
