@@ -68,7 +68,8 @@ class PrintingTest extends TestCase
 
     public function test_printers_page_and_validation(): void
     {
-        $this->actingAs($this->owner)->get(route('printers.index'))->assertOk()->assertSee(__('لا طابعات بعد'));
+        $this->actingAs($this->owner)->get(route('printers.index'))->assertOk()->assertSee(__('لا طابعات بعد'))
+            ->assertSee(__('عند الطباعة من نافذة المتصفح ألغِ «الرؤوس والتذييلات» من «إعدادات إضافية» مرة واحدة على كل جهاز، وإلا طبع المتصفح التاريخ ورقم الفاتورة فوق أعلى الإيصال.'));
         // طابعة الشبكة تحتاج IP، والمحلية اسمها في الجهاز
         $this->actingAs($this->owner)->post(route('printers.store'), ['name' => 'x', 'connection' => 'network', 'paper' => 'thermal80'])->assertSessionHasErrors('host');
         $this->actingAs($this->owner)->post(route('printers.store'), ['name' => 'x', 'connection' => 'local', 'paper' => 'thermal80'])->assertSessionHasErrors('device_name');

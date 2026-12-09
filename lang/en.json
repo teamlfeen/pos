@@ -14099,6 +14099,7 @@
     "وجهة تذاكر المطبخ العام": "Main kitchen ticket destination",
     "حُفظت وجهة تذاكر المطبخ العام.": "Main kitchen ticket destination saved.",
     "برنامج صغير مجاني (QZ Tray) يُثبَّت على جهاز الكاشير أو المطبخ، فيطبع على الطابعة باسمها وعلى طابعات الشبكة دون نافذة المتصفح. أما طابعة الجهاز من المتصفح فلا تحتاجه، وتطبع بلا نافذة إذا شُغّل Chrome بخيار :flag على الجهاز.": "A small free program (QZ Tray) installed on the cashier or kitchen computer. It prints to a printer by name and to network printers without the browser window. The device printer through the browser does not need it, and prints without a window when Chrome runs with the :flag option.",
+    "عند الطباعة من نافذة المتصفح ألغِ «الرؤوس والتذييلات» من «إعدادات إضافية» مرة واحدة على كل جهاز، وإلا طبع المتصفح التاريخ ورقم الفاتورة فوق أعلى الإيصال.": "When printing from the browser window, turn off \"Headers and footers\" under \"More settings\" once on each device; otherwise the browser prints the date and invoice number over the top of the receipt.",
     "أصناف الطلب": "Order items",
     "بدون بصل": "No onion",
     "بدون ثلج": "No ice",

@@ -21,7 +21,9 @@
         <div class="min-w-0 flex-1 basis-72">
             <div class="flex flex-wrap items-center gap-2"><h2 class="font-bold">{{ __('وسيط الطباعة على هذا الجهاز') }}</h2><span class="badge" data-qz-state>{{ __('جارٍ الفحص…') }}</span></div>
             <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">{!! __('برنامج صغير مجاني (QZ Tray) يُثبَّت على جهاز الكاشير أو المطبخ، فيطبع على الطابعة باسمها وعلى طابعات الشبكة دون نافذة المتصفح. أما طابعة الجهاز من المتصفح فلا تحتاجه، وتطبع بلا نافذة إذا شُغّل Chrome بخيار :flag على الجهاز.', ['flag' => '<bdi dir="ltr" class="font-mono text-xs">--kiosk-printing</bdi>']) !!}</p>
-            <a href="https://qz.io/download/" target="_blank" rel="noopener" data-newtab class="mt-2 inline-block text-sm font-semibold underline underline-offset-4">{{ __('تنزيل وسيط الطباعة') }}</a>
+            {{-- Chrome يرسم ترويسته (التاريخ وعنوان الصفحة) فوق الإيصال لأن هامشه صفر، ولا يمنعها CSS الصفحة (TAS-3226، إيصال VIP) --}}
+            <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">{{ __('عند الطباعة من نافذة المتصفح ألغِ «الرؤوس والتذييلات» من «إعدادات إضافية» مرة واحدة على كل جهاز، وإلا طبع المتصفح التاريخ ورقم الفاتورة فوق أعلى الإيصال.') }}</p>
+            < href="https://qz.io/download/" target="_blank" rel="noopener" data-newtab class="mt-2 inline-block text-sm font-semibold underline underline-offset-4">{{ __('تنزيل وسيط الطباعة') }}</a>
         </div>
     </section>
 
