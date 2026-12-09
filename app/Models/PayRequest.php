@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Support\Brand;
 use App\Support\StoreDomain;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -63,6 +64,7 @@ class PayRequest extends Model
             'paid_at' => 'datetime',
             'sent_at' => 'datetime',
             'cancelled_at' => 'datetime',
+            'draft_closed_at' => 'datetime',
             'methods' => 'array',
             'sale' => 'array',
             'amount' => 'decimal:2',
@@ -96,6 +98,26 @@ class PayRequest extends Model
     public function pendingSale(): bool
     {
         return $this->invoice_id === null && $this->appointment_id === null && $this->sale !== null;
+    }
+
+    /**
+     * مسودة «لم يتم الدفع» (TAS-3279): طلب نقطة البيع لم يُدفع (أُلغي رابطه، أو انتهت مهلته، أو رفضه المزود)
+     * فيبقى بسلته حتى يكمل الكاشير دفعه بأي طريقة أو يحذفه. لا فاتورة ولا قيد ولا رفع للهيئة قبل ذلك.
+     */
+    public function isUnpaidDraft(): bool
+    {
+        return $this->pendingSale() && $this->cash_register_id !== null && $this->draft_closed_at === null && in_array($this->state(), ['cancelled', 'expired'], true);
+    }
+
+    public function scopeUnpaidDrafts(Builder $q): Builder
+    {
+        return $q->whereNull('invoice_id')->whereNull('appointment_id')->whereNotNull('sale')->whereNotNull('cash_register_id')->whereNull('draft_closed_at')
+            ->where(fn ($q) => $q->where('status', 'cancelled')->orWhere(fn ($q) => $q->where('status', 'open')->where('expires_at', '<=', now())));
+    }
+
+    public function draftInvoice(): BelongsTo
+    {
+        return $this->belongsTo(Invoice::class, 'draft_invoice_id');
     }
 
     public function register(): BelongsTo

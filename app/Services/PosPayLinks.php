@@ -295,7 +295,7 @@ class PosPayLinks
      *
      * @throws ValidationException
      */
-    public function hold(CashRegister $register, array $data, User $user, array $extra, ?array $food, array $methods, string $phone, ?int $minutes = null): PayRequest
+    public function hold(CashRegister $register, array $data, User $user, array $extra, ?array $food, array $methods, string $phone, ?int $minutes = null, ?array $cart = null): PayRequest
     {
         [$store, $methods] = $this->allowed($register, $methods);
         $preview = app(SaleService::class)->create($register, $data, $user, $extra + ['preview' => true]);
@@ -313,6 +313,7 @@ class PosPayLinks
             'expires_at' => now()->addMinutes(self::minutes($store, $minutes)),
             'sale' => [
                 'client_uuid' => $extra['client_uuid'] ?? null, 'data' => $data, 'extra' => array_diff_key($extra, ['client_uuid' => 1]), 'food' => $food,
+                'cart' => $cart, // سلة نقطة البيع كما كانت، لتُستعاد إن لم يكتمل الدفع (TAS-3279)
                 'session_id' => $register->openSession?->id, 'approved_by' => $preview->discount_approved_by,
                 'subtotal' => (float) $preview->subtotal, 'discount' => (float) $preview->discount, 'vat' => (float) $preview->vat, 'total' => $amount,
                 'lines' => $preview->items->map(fn ($i) => ['name' => $i->name, 'sku' => (string) $i->product_id, 'quantity' => (float) $i->quantity,
@@ -324,7 +325,7 @@ class PosPayLinks
             try {
                 $this->payments->startInStore($req, self::minutes($store, $minutes));
             } catch (\Throwable $e) {
-                $req->update(['status' => 'cancelled', 'cancelled_at' => now()]); // لم تصل العميلَ رسالة: لا طلب معلّق
+                $req->update(['status' => 'cancelled', 'cancelled_at' => now(), 'draft_closed_at' => now()]); // لم تصل العميلَ رسالة: لا طلب معلّق، والسلة ما زالت أمام الكاشير
 
                 throw $e;
             }
@@ -505,7 +506,7 @@ class PosPayLinks
      */
     public function cancel(PayRequest $req): bool
     {
-        if ($req->state() !== 'open') {
+        if ($req->status !== 'open') { // المنتهي يُلغى أيضًا: قد تبقى للعميل جلسة دفع مفتوحة عند البوابة أو المزود
             return true;
         }
         foreach ($this->attempts($req)->whereIn('status', ['initiated', 'pending'])->get() as $p) {
@@ -533,6 +534,51 @@ class PosPayLinks
         $req->update(['status' => 'cancelled', 'cancelled_at' => now()]);
 
         return true;
+    }
+
+    /**
+     * يجهّز مسودة «لم يتم الدفع» ليكمل الكاشير دفعها (TAS-3279): الرابط المفتوح يُلغى أولًا (ومعه جلسة المزود) فلا يدفع العميل بعدها.
+     * false = دفع العميل أو دفعته قيد التأكيد، أو لم تعد مسودة (أُكملت أو حُذفت أو صدرت فاتورتها).
+     */
+    public function resume(PayRequest $req): bool
+    {
+        if (! $req->pendingSale() || $req->draft_closed_at !== null || $req->status === 'paid' || ! $this->cancel($req)) {
+            return false;
+        }
+
+        return $req->fresh()->isUnpaidDraft();
+    }
+
+    /** يحذف المسودة بلا فاتورة ولا أثر (يُلغى رابطها المفتوح أولًا). false = دُفعت أو دفعتها قيد التأكيد */
+    public function discard(PayRequest $req): bool
+    {
+        if (! $this->resume($req)) {
+            return false;
+        }
+        $req->update(['draft_closed_at' => now()]);
+
+        return true;
+    }
+
+    /**
+     * تُغلق المسودة بفاتورتها بعد دفعها بطريقة أخرى (داخل معاملة البيع)، أو بلا فاتورة حين تُرسل برابط جديد.
+     *
+     * @throws ValidationException أُكملت أو حُذفت من جهاز آخر
+     */
+    public static function closeDraft(int $id, ?Invoice $invoice): void
+    {
+        self::checkDraft($id, true)->update(['draft_closed_at' => now(), 'draft_invoice_id' => $invoice?->id]);
+    }
+
+    /** @throws ValidationException لم تعد مسودة مفتوحة للإكمال */
+    public static function checkDraft(int $id, bool $lock = false): PayRequest
+    {
+        $req = PayRequest::whereKey($id)->when($lock, fn ($q) => $q->lockForUpdate())->first();
+        if (! $req || ! $req->isUnpaidDraft() || $req->status !== 'cancelled') { // المسودة تُفتح أولًا (resume) فيُلغى رابطها
+            throw ValidationException::withMessages(['draft_id' => __('أُكملت هذه المسودة أو حُذفت من جهاز آخر.')]);
+        }
+
+        return $req;
     }
 
     /** للعميل دفعة على الرابط وصلت البوابة وتنتظر التأكيد */

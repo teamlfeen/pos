@@ -378,6 +378,16 @@ class PosController extends Controller
         if ($food && ! empty($food['order_id'])) {
             abort_unless(RestaurantOrder::query()->where('branch_id', $register->branch_id)->whereKey($food['order_id'])->exists(), 404);
         }
+        // إكمال مسودة «لم يتم الدفع» (TAS-3279): تُغلق بالفاتورة نفسها، ولقطة السلة تُحفظ مع رابط جديد لتُستعاد إن لم يُدفع
+        $draftId = isset($data['draft_id']) ? (int) $data['draft_id'] : null;
+        $cart = $data['pos_state'] ?? null;
+        unset($data['draft_id'], $data['pos_state']);
+        if ($draftId) {
+            abort_unless(PayRequest::where('establishment_id', $est)->whereKey($draftId)->exists(), 404);
+        }
+        if ($cart !== null && strlen((string) json_encode($cart)) > 200_000) {
+            $cart = null; // سلة ضخمة غير معتادة: تُستعاد من سطور الطلب
+        }
         $link = self::payLink($data, $register, isset($extra['offline_at']));
         if ($link) {
             // رابط الدفع لا يُصدر الفاتورة قبل نجاح الدفع (TAS-3017): الطلب يُحفظ على الرابط ويُصدر عند تأكيد الدفعة
@@ -387,7 +397,9 @@ class PosController extends Controller
                 // «اشترِ الآن وادفع لاحقًا»: المزود يرسل رسالته إلى العميل بنفسه (TAS-3180)، فلا وسيلة إرسال من المتجر
                 $direct = PosPayLinks::isDirect($link['methods']);
                 $direct || PosPayLinks::checkVia(app(PosPayLinks::class)->store($register), $link['via']);
-                $req = app(PosPayLinks::class)->hold($register, $data, $request->user(), $extra, $food, $link['methods'], $link['phone'], $link['minutes']);
+                $draftId && PosPayLinks::checkDraft($draftId);
+                $req = app(PosPayLinks::class)->hold($register, $data, $request->user(), $extra, $food, $link['methods'], $link['phone'], $link['minutes'], $cart);
+                $draftId && DB::transaction(fn () => PosPayLinks::closeDraft($draftId, null)); // المسودة صار لها رابط جديد يحمل سلتها
                 // الإرسال بالوسيلة المختارة (TAS-3016)؛ الطلب محفوظ حتى لو فشلت الرسالة، والكاشير يعيد الإرسال من نافذة الانتظار
                 $sent = $direct ? ['via' => 'provider', 'provider' => $link['methods'][0], 'auto' => true, 'ok' => true] : ($link['via'] ? app(PosPayLinks::class)->deliver($req, $link['via']) : null);
             }
@@ -396,9 +408,10 @@ class PosController extends Controller
         }
         $tickets = [];
         try {
-            $invoice = DB::transaction(function () use ($sales, $register, $data, $request, $extra, $food, &$tickets) {
+            $invoice = DB::transaction(function () use ($sales, $register, $data, $request, $extra, $food, $draftId, &$tickets) {
                 $data['payments'] = app(PaymentMethods::class)->checkAll($register, $data['payments'], $request->user(), isset($extra['offline_at']));
                 $invoice = $sales->create($register, $data, $request->user(), $extra);
+                $draftId && PosPayLinks::closeDraft($draftId, $invoice);
                 Pharmacy::dispensed($invoice);
                 if ($food) {
                     $tickets = app(RestaurantOrders::class)->settle($invoice, $request->user(), $register, $food);
@@ -426,11 +439,14 @@ class PosController extends Controller
 
         return [
             'pending' => $req->invoice_id === null, 'pay_request_id' => $req->id, 'reference' => $req->reference(), 'total' => (float) $req->amount,
+            'draft' => $req->isUnpaidDraft(), // مسودة «لم يتم الدفع» تُكمل من نقطة البيع (TAS-3279)
             'code' => $req->sale['reference'] ?? $req->reference(), // رقم الطلب على الرابط (PL-…) حتى بعد صدور الفاتورة
             'error' => $req->sale['error'] ?? null, 'pay_link' => self::payLinkPayload($req) + ($qr && ! PosPayLinks::direct($req) ? ['qr' => Barcode::qrDataUri($req->shareUrl(), 240)] : []),
             'customer' => $req->party && $req->party->name !== $req->party->phone ? $req->party->name : null,
             'created_at' => $req->created_at?->timezone(config('app.display_timezone'))->format('H:i'),
             'invoice' => $req->invoice ? self::invoicePayload($req->invoice) : null,
+            // المسودة دُفعت بطريقة أخرى من نقطة البيع (TAS-3279): فاتورتها للعرض فقط، بلا تنبيه دفع الرابط
+            'completed' => $req->draft_invoice_id && $req->draftInvoice ? self::invoicePayload($req->draftInvoice) : null,
         ];
     }
 
@@ -447,6 +463,9 @@ class PosController extends Controller
             ->where(fn ($q) => $q->where(fn ($q) => $q->where('status', 'open')->where('expires_at', '>', now()->subHours(2)))
                 ->orWhere('updated_at', '>=', now()->subHours(2)))
             ->latest('id')->limit(30)->get();
+        // ومسودات «لم يتم الدفع» على الصندوق مهما قدمت، حتى تُكمل أو تُحذف (TAS-3279)
+        $links = $links->merge(PayRequest::with('invoice', 'party:id,name,phone')->where('cash_register_id', $register->id)->unpaidDrafts()
+            ->whereNotIn('id', $links->modelKeys())->latest('id')->limit(50)->get())->sortByDesc('id');
 
         return response()->json(['links' => $links->map(fn ($r) => self::pendingPayload($r))->values()]);
     }
@@ -494,6 +513,48 @@ class PosController extends Controller
     }
 
     /**
+     * «إكمال الدفع» لمسودة «لم يتم الدفع» (TAS-3279): يُلغى رابطها المفتوح، وترجع سلتها لتُستعاد في نقطة البيع
+     * وتُدفع بأي طريقة (يرسل البيع draft_id فتُغلق المسودة بفاتورتها).
+     */
+    public function payLinkResume(Request $request, PayRequest $payRequest, PosPayLinks $links): JsonResponse
+    {
+        $this->ownDraft($request, $payRequest);
+        if (! $links->resume($payRequest)) {
+            return response()->json(['message' => $payRequest->fresh()->status === 'open' || PosPayLinks::paying($payRequest)
+                ? __('دفع العميل الآن عبر بوابة الدفع، وننتظر تأكيده، فلا يمكن إكمال الدفع بطريقة أخرى. تصدر الفاتورة فور التأكيد، أو تُسترد الدفعة إن رُفضت.')
+                : __('أُكملت هذه المسودة أو حُذفت من جهاز آخر.')] + self::pendingPayload($payRequest->fresh()), 409);
+        }
+        $req = $payRequest->fresh();
+        $data = $req->sale['data'] ?? [];
+
+        return response()->json(self::pendingPayload($req) + [
+            'cart' => $req->sale['cart'] ?? null,
+            // لعميل بلا لقطة سلة (طلب قديم أو من التطبيق): السطور كما في البيع
+            'items' => collect($data['items'] ?? [])->map(fn ($i) => array_intersect_key($i, array_flip(['product_id', 'quantity', 'unit_id', 'price', 'discount', 'serials'])))->values(),
+            'party_id' => $req->party_id, 'notes' => $data['notes'] ?? null, 'type' => $data['type'] ?? null,
+        ]);
+    }
+
+    /** حذف مسودة «لم يتم الدفع»: لا فاتورة ولا أثر (TAS-3279) */
+    public function payLinkDiscard(Request $request, PayRequest $payRequest, PosPayLinks $links): JsonResponse
+    {
+        $this->ownDraft($request, $payRequest);
+        if (! $links->discard($payRequest)) {
+            return response()->json(['message' => __('لا يمكن حذف هذا الطلب الآن: دُفع أو دفعته قيد التأكيد أو حُذف من قبل.')] + self::pendingPayload($payRequest->fresh()), 409);
+        }
+
+        return response()->json(self::pendingPayload($payRequest->fresh()));
+    }
+
+    /** المسودة لمنشأة المستخدم وعلى صندوق من فروعه، ولمن يبيع */
+    private function ownDraft(Request $request, PayRequest $payRequest): void
+    {
+        $user = $request->user();
+        abort_unless($user->can('sell') && $payRequest->cash_register_id && $payRequest->establishment_id === $user->establishment_id
+            && CashRegister::forUser($user)->whereKey($payRequest->cash_register_id)->exists(), 404);
+    }
+
+    /**
      * «رابط دفع» في نافذة الدفع (TAS-3003): بيع للعميل (المختار، أو الموجود بالجوال، أو جديد به) يغطي الإجمالي كله،
      * ولا تُصدر فاتورته إلا بعد نجاح الدفع (TAS-3017). يرجّع الطرق والجوال، أو null بلا رابط.
      *
@@ -537,7 +598,8 @@ class PosController extends Controller
         $digits = preg_replace('/\D+/', '', (string) preg_replace('/^05/', '9665', (string) $req->phone));
 
         return [
-            'url' => $url, 'phone' => $req->phone, 'amount' => (float) $req->amount, 'text' => $text, 'state' => $req->state(), 'state_label' => $req->stateLabel(),
+            'url' => $url, 'phone' => $req->phone, 'amount' => (float) $req->amount, 'text' => $text, 'state' => $req->state(),
+            'state_label' => $req->isUnpaidDraft() ? __('لم يتم الدفع') : ($req->draft_invoice_id ? __('دُفع بطريقة أخرى') : $req->stateLabel()),
             'via' => $req->sent_via, 'sent_at' => $req->sent_at?->timezone(config('app.display_timezone'))->format('H:i'),
             'expires_at' => $req->expires_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i'),
             // للعدّاد في نافذة الانتظار (TAS-2851)، وpaying = دفعة العميل وصلت البوابة وتنتظر التأكيد فلا يُلغى الرابط
@@ -1103,6 +1165,9 @@ class PosController extends Controller
             'payments.*.gift_card_pin' => ['nullable', 'string', 'max:8'],
             // رابط دفع (TAS-3003): الطرق المسموحة للعميل وجواله، والفاتورة على حسابه حتى يدفع
             'pay_link' => ['nullable', 'array:methods,phone,via,minutes'],
+            // مسودة «لم يتم الدفع» يكملها الكاشير (TAS-3279)، وسلة نقطة البيع تُحفظ مع رابط الدفع لتُستعاد كما هي
+            'draft_id' => ['nullable', 'integer'],
+            'pos_state' => ['nullable', 'array'],
             'pay_link.minutes' => ['nullable', 'integer', Rule::in(LfeenPay::MINUTES)], // صلاحية يختارها الكاشير (TAS-3097)
             'pay_link.via' => ['nullable', Rule::in(LfeenPay::SENDS)], // وسيلة الإرسال (TAS-3016)
             'pay_link.methods' => ['required_with:pay_link', 'array', 'min:1', 'max:5'],

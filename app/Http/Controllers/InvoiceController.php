@@ -66,8 +66,13 @@ class InvoiceController extends Controller
             ->whereNull('invoice_id')->whereNotNull('cash_register_id')->where('status', 'open')->where('expires_at', '>', now())
             ->whereHas('register', fn ($q) => $q->whereIn('branch_id', $user->branchIds()))->latest('id')->limit(20)->get();
 
+        // مسودات «لم يتم الدفع» (TAS-3279): طلبات لم يكتمل دفعها، تُكمل من نقطة البيع أو تُحذف
+        $unpaidDrafts = PayRequest::with('party:id,name,phone', 'register:id,name,branch_id')->where('establishment_id', $user->establishment_id)->unpaidDrafts()
+            ->whereHas('register', fn ($q) => $q->whereIn('branch_id', $user->branchIds()))->latest('id')->limit(30)->get();
+
         return view('invoices.index', [
             'pendingLinks' => $pendingLinks,
+            'unpaidDrafts' => $unpaidDrafts,
             'invoices' => $query->withSum('creditNotes as returned_total', 'total')->latest('issued_at')->latest('id')->paginate(25)->withQueryString(),
             'totals' => $totals,
             'filters' => $filters,

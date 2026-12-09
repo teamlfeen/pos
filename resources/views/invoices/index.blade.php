@@ -27,9 +27,39 @@
             @endforeach
             <script>
                 document.querySelectorAll('[data-cancel-link]').forEach(b => b.addEventListener('click', async () => {
-                    if (!confirm(@js(__('إلغاء رابط الدفع؟ لن تصدر فاتورة لهذا الطلب.')))) return;
+                    if (!confirm(@js(__('إلغاء رابط الدفع؟ يبقى الطلب مسودة «لم يتم الدفع» تكمل دفعها بطريقة أخرى.')))) return;
                     const r = await fetch(b.dataset.cancelLink, {method: 'POST', headers: {'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content, Accept: 'application/json'}});
                     if (r.ok) location.reload(); else window.toast?.(@js(__('تعذّر الإلغاء.')), 'error');
+                }));
+            </script>
+        </section>
+    @endif
+
+    @if ($unpaidDrafts->isNotEmpty())
+        {{-- مسودات «لم يتم الدفع» (TAS-3279): لم تصدر فواتيرها (لا قيد ولا رفع للهيئة) حتى يكمل الكاشير دفعها --}}
+        <section class="card mb-4 space-y-2" data-unpaid-drafts>
+            <div class="flex flex-wrap items-center justify-between gap-2"><h2 class="font-bold">{{ __('مسودات لم يتم دفعها') }} <span class="badge badge-warn">{{ $unpaidDrafts->count() }}</span></h2><p class="text-xs text-slate-500">{{ __('لم يكتمل دفعها بالرابط أو بالتقسيط. أكمل دفعها من نقطة البيع، وتصدر الفاتورة عندها.') }}</p></div>
+            @foreach ($unpaidDrafts as $ud)
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-100 pt-2 text-sm dark:border-slate-800" data-draft-row="{{ $ud->id }}">
+                    <bdi dir="ltr" class="font-semibold tabular-nums">{{ $ud->reference() }}</bdi>
+                    <span class="min-w-0 truncate">@if ($ud->party && $ud->party->name !== $ud->party->phone){{ $ud->party->name }} · @endif<bdi dir="ltr" class="tabular-nums">{{ $ud->phone }}</bdi></span>
+                    <span class="text-xs text-slate-500">{{ $ud->register?->name }} · <bdi dir="ltr" class="tabular-nums">{{ $ud->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</bdi></span>
+                    <span class="badge">{{ __('لم يتم الدفع') }}</span>
+                    <span class="ms-auto font-semibold tabular-nums">{{ number_format((float) $ud->amount, 2) }}</span>
+                    @can('sell')
+                        <span class="flex gap-1.5">
+                            <a href="{{ route('pos', ['register' => $ud->cash_register_id, 'draft' => $ud->id]) }}" class="btn btn-primary !px-3 !py-1 text-xs">{{ __('إكمال الدفع') }}</a>
+                            <button type="button" class="btn btn-ghost !px-3 !py-1 text-xs" data-discard-draft="{{ route('pos.pay-links.discard', $ud) }}">{{ __('حذف') }}</button>
+                        </span>
+                    @endcan
+                </div>
+            @endforeach
+            <script>
+                document.querySelectorAll('[data-discard-draft]').forEach(b => b.addEventListener('click', async () => {
+                    if (!confirm(@js(__('حذف المسودة؟ لن تصدر لها فاتورة.')))) return;
+                    const r = await fetch(b.dataset.discardDraft, {method: 'POST', headers: {'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content, Accept: 'application/json'}});
+                    const x = await r.json().catch(() => ({}));
+                    if (r.ok) location.reload(); else window.toast?.(x.message || @js(__('تعذّر الحذف.')), 'error');
                 }));
             </script>
         </section>

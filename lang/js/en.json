@@ -1711,5 +1711,12 @@
     "أقدم فاتورة على الجهاز بيعت منذ :h ساعة. الهيئة تطلب الإبلاغ عن الفاتورة المبسطة خلال 24 ساعة من البيع، فصِل الجهاز بالإنترنت لرفعها.": "The oldest invoice on this device was sold :h hours ago. ZATCA requires simplified invoices to be reported within 24 hours of the sale, so connect this device to the internet to upload them.",
     "الفاتورة الضريبية": "Tax invoice",
     "سجّل الدخول لرفع :n فاتورة": "Sign in to upload :n invoice(s)",
-    "تم إصدار الفاتورة": "Invoice issued"
+    "تم إصدار الفاتورة": "Invoice issued",
+    "إكمال الدفع": "Complete payment",
+    "بقي مسودة في «روابط الدفع»، أكمل دفعه منها.": "It stays as a draft in “Payment links”; complete its payment from there.",
+    "إكمال دفع ": "Completing payment ",
+    "استُعيدت المسودة :r. اختر طريقة الدفع.": "Draft :r restored. Choose a payment method.",
+    "حذف المسودة؟ لن تصدر لها فاتورة.": "Delete the draft? No invoice will be issued for it.",
+    "حُذفت المسودة.": "Draft deleted.",
+    "إلغاء رابط الدفع؟ يبقى الطلب مسودة «لم يتم الدفع» تكمل دفعها بطريقة أخرى.": "Cancel the payment link? The order stays as a “Not paid” draft that you can pay another way."
 }

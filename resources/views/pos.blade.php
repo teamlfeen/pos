@@ -991,6 +991,8 @@
         <p class="mt-3 text-xs text-slate-500">{{ __('لا تصدر الفاتورة ولا يُخصم المخزون ولا يُطبع شيء إلا بعد نجاح الدفع. تابع البيع، ويصلك تنبيه عند الدفع.') }}</p>
         <div class="mt-4 grid grid-cols-2 gap-2">
             <button type="button" id="lwCancel" class="btn btn-ghost">{{ __('إلغاء الرابط') }}</button>
+            {{-- لم يكتمل الدفع (TAS-3279): الطلب مسودة «لم يتم الدفع» يُكمل دفعها الآن بطريقة أخرى --}}
+            <button type="button" id="lwResume" class="btn btn-ghost hidden" data-draft-resume>{{ __('إكمال الدفع') }}</button>
             <button type="button" class="btn btn-primary col-start-2" onclick="this.closest('dialog').close()">{{ __('متابعة البيع') }} <kbd class="kbd !border-current/40 !bg-transparent !text-current">Esc</kbd></button>
         </div>
     </dialog>
@@ -1001,6 +1003,7 @@
             <h3 id="linksTitle" class="text-lg font-bold">{{ __('روابط الدفع') }}</h3>
             <div class="flex items-center gap-3"><a href="{{ route('invoices.index') }}" class="text-sm text-slate-500 hover:underline">{{ __('الفواتير') }}</a><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
         </div>
+        <p class="mb-3 text-xs text-slate-500">{{ __('الطلب الذي لم يكتمل دفعه يبقى هنا مسودة «لم يتم الدفع» حتى تكمل دفعه أو تحذفه.') }}</p>
         <div id="linksList" class="max-h-[65vh] space-y-2 overflow-y-auto"></div>
     </dialog>
 
@@ -1105,7 +1108,7 @@
         let RST = null; // وضع المطعم (pos/restaurant-js)، وnull في التجزئة
         let soNow = []; // أوامر البيع المؤكدة لفرع الصندوق (requestId = q<id> عند إقفال أحدها)
         const soCur = () => requestId?.startsWith('q') ? soNow.find(o => o.key === requestId) || null : null;
-        let cart = [], pays = [], requestId = null, acceptUrl = null, hold = {}; // requestId = مفتاح الطلب المحمّل (r = موظف، w = أونلاين)، hold = المحجوز له
+        let cart = [], pays = [], requestId = null, acceptUrl = null, hold = {}, draft = null; // draft = مسودة «لم يتم الدفع» يُكمل دفعها (TAS-3279): {id, code} // requestId = مفتاح الطلب المحمّل (r = موظف، w = أونلاين)، hold = المحجوز له
         const $ = id => document.getElementById(id);
         const money = n => (Math.round(n * 100) / 100).toFixed(2);
         // مبلغ برمز الريال (HTML) ونسبة مختصرة للعرض
@@ -2197,7 +2200,7 @@
             render();
         }
 
-        function clear() { if ($('rxNo')) { $('rxNo').value = ''; $('rxDoc').value = ''; } custOk = false; invDisc = null; codePromo = null; tourist = null; approval = null; $('note').value = ''; cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; acceptUrl = null; hold = {}; $('reqBadge').classList.add('hidden'); $('party').value = ''; $('type').value = 'simplified'; if ($('plSel')) $('plSel').value = ''; $('err').classList.add('hidden'); RST?.reset(); syncDeposit(); render(); }
+        function clear() { if ($('rxNo')) { $('rxNo').value = ''; $('rxDoc').value = ''; } custOk = false; invDisc = null; codePromo = null; tourist = null; approval = null; $('note').value = ''; cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; acceptUrl = null; hold = {}; draft = null; $('reqBadge').classList.add('hidden'); $('party').value = ''; $('type').value = 'simplified'; if ($('plSel')) $('plSel').value = ''; $('err').classList.add('hidden'); RST?.reset(); syncDeposit(); render(); }
 
         // ===== الإصدار (ومع انقطاع الشبكة: طابور على الجهاز يتزامن تلقائيًا) =====
         // كل محاولة لها معرّف ثابت client_uuid، فلو الرد ضاع والخادم سجّلها ما تتكرر عند المزامنة
@@ -2370,6 +2373,8 @@
                 restaurant: RST ? RST.payload() : undefined,
                 delivery: shipPayload(),
                 items: saleItems(),
+                draft_id: draft?.id || undefined,
+                pos_state: isLink ? snapshot() : undefined, // تُستعاد السلة كما هي إن لم يكتمل الدفع (TAS-3279)
                 pay_link: isLink ? (isLater ? {methods: [linkDraft.later], phone: linkDraft.phone} : {methods: linkDraft.methods, phone: linkDraft.phone, via: linkDraft.via, minutes: linkDraft.minutes}) : undefined,
                 payments: pays.map(p => ({method: p.method, amount: +p.amount || 0, payment_terminal_id: p.method === 'card' ? p.payment_terminal_id : null, terminal_transaction: p.method === 'card' && p.tx?.amount === (+p.amount || 0) ? p.tx.uuid : null, financial_account_id: p.method === 'transfer' ? p.financial_account_id : null, reference: p.reference || null, due_date: p.method === 'credit' ? (p.due_date || dueDefault()) : null, gift_card: p.gift_card, gift_card_pin: p.gift_card_pin, ...(['cash', 'card', 'transfer'].includes(p.method) ? payExtras(p) : {})})),
             };
@@ -2390,6 +2395,7 @@
                     return;
                 }
                 showDone(data);
+                if (body.draft_id) setTimeout(linkPoll, 300); // أُغلقت المسودة بفاتورتها
                 if (queue().length) syncNow(); // الاتصال شغال: نرسل اللي على الجهاز
             } catch (e) {
                 waWin?.close();
@@ -2443,7 +2449,7 @@
         // فيكمل الكاشير البيع ويصله تنبيه عند الدفع، ثم ما يحدده إعداد المتجر (الفاتورة بخيارات الطباعة، أو طباعة تلقائية، أو تنبيه فقط)
         const LINKS_URL = `{{ route('pos.pay-links.index', ['register' => $register->id]) }}`, LINK_KNOWN = 'plKnown:' + register;
         let links = [], linkCur = null;
-        const linkUrl = (name, id) => ({show: `{{ route('pos.pay-links.show', '__ID__') }}`, send: `{{ route('pos.pay-links.send', '__ID__') }}`, cancel: `{{ route('pos.pay-links.cancel', '__ID__') }}`, expiry: `{{ route('pos.pay-links.expiry', '__ID__') }}`})[name].replace('__ID__', id);
+        const linkUrl = (name, id) => ({show: `{{ route('pos.pay-links.show', '__ID__') }}`, send: `{{ route('pos.pay-links.send', '__ID__') }}`, cancel: `{{ route('pos.pay-links.cancel', '__ID__') }}`, expiry: `{{ route('pos.pay-links.expiry', '__ID__') }}`, resume: `{{ route('pos.pay-links.resume', '__ID__') }}`, discard: `{{ route('pos.pay-links.discard', '__ID__') }}`})[name].replace('__ID__', id);
         const linkKnown = () => { try { return JSON.parse(localStorage.getItem(LINK_KNOWN)) || {}; } catch { return {}; } };
         const viaOf = k => PAY_LINK?.send.find(v => v.key === k);
         const icon = d => `<svg class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="${d}"/></svg>`;
@@ -2488,6 +2494,7 @@
             b.textContent = d.pay_link.paying ? __('قيد تأكيد الدفع') : d.pay_link.state_label; b.className = 'badge shrink-0 ' + (st === 'open' ? 'badge-warn' : st === 'paid' ? 'badge-good' : '');
             $('lwErr').textContent = d.error || ''; $('lwErr').classList.toggle('hidden', !d.error);
             $('lwCancel').classList.toggle('hidden', st !== 'open' || !!d.pay_link.paying);
+            $('lwResume').classList.toggle('hidden', !d.draft); $('lwResume').onclick = () => { $('linkWait').close(); draftResume(d.pay_request_id); };
             linkCountdown(d);
             const exp = st === 'open' && !d.pay_link.paying && !d.pay_link.direct; $('lwExp').classList.toggle('hidden', !exp); $('lwExp').classList.toggle('flex', exp); $('lwExpSel').value = '';
             $('dPayNote').textContent = __('صالح حتى :t. تصدر الفاتورة تلقائيًا بعد نجاح الدفع.').replace(':t', d.pay_link.expires_at);
@@ -2519,7 +2526,7 @@
                 if (r.ok) window.toast?.(__('تغيّرت صلاحية الرابط.'), 'success'); else flash(errText(x || {}), 'error');
             };
             $('lwCancel').onclick = async () => {
-                if (!confirm(__('إلغاء رابط الدفع؟ لن تصدر فاتورة لهذا الطلب.'))) return;
+                if (!confirm(__('إلغاء رابط الدفع؟ يبقى الطلب مسودة «لم يتم الدفع» تكمل دفعها بطريقة أخرى.'))) return;
                 const r = await post(linkUrl('cancel', d.pay_request_id), {});
                 const x = await r.json().catch(() => null);
                 if (r.ok) { linkRemember(x.pay_request_id, x.pay_link.state); linkState(x); linkPoll(); }
@@ -2560,7 +2567,7 @@
                 if (PAY_LINK.after === 'dialog' && (here || (!document.querySelector('dialog[open]') && !cart.length))) { if (here) $('linkWait').close(); showDone(l.invoice, true); }
                 return;
             }
-            flash(`\u2066${l.code}\u2069: ${l.pay_link.state_label}${l.error ? ' — ' + l.error : ''}`, 'warning');
+            flash(`\u2066${l.code}\u2069: ${l.pay_link.state_label}${l.error ? ' — ' + l.error : ''}` + (l.draft ? ' — ' + __('بقي مسودة في «روابط الدفع»، أكمل دفعه منها.') : ''), 'warning');
         }
         async function linkPoll() {
             let data;
@@ -2578,19 +2585,52 @@
             linkRender2();
         }
         function linkRender2() {
-            const open = links.filter(l => !l.invoice && l.pay_link.state === 'open');
+            const open = links.filter(l => !l.invoice && (l.pay_link.state === 'open' || l.draft));
             document.querySelectorAll('[data-link-count]').forEach(b => { b.textContent = open.length; b.classList.toggle('badge-warn', open.length > 0); }); reqTotal();
             $('linksList').innerHTML = links.length ? links.map((l, i) => {
-                const st = l.invoice ? 'paid' : l.pay_link.state, tone = st === 'open' ? 'badge-warn' : st === 'paid' ? 'badge-good' : '';
-                return `<div class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700" data-link-row="${l.pay_request_id}">
-                    <span class="min-w-0"><span class="block font-semibold tabular-nums" dir="ltr">${esc(l.code)}</span><span class="block truncate text-xs text-slate-500">${esc(l.customer || '')}${l.customer ? ' · ' : ''}<bdi dir="ltr">${esc(l.pay_link.phone || '')}</bdi> · ${esc(l.created_at || '')}</span></span>
-                    <span class="flex shrink-0 items-center gap-2"><span class="tabular-nums">${money(l.total)}</span><span class="badge ${tone}">${esc(l.invoice ? __('مدفوع') : l.pay_link.state_label)}</span>
-                    ${l.invoice ? `<button type="button" data-link-inv="${i}" class="btn btn-primary !px-3 !py-1 text-xs">${__('الفاتورة')}</button>` : st === 'open' ? `<button type="button" data-link-open="${i}" class="btn btn-ghost !px-3 !py-1 text-xs">${__('فتح')}</button>` : ''}</span></div>`;
+                const st = l.invoice || l.completed ? 'paid' : l.pay_link.state, tone = st === 'open' ? 'badge-warn' : st === 'paid' ? 'badge-good' : '';
+                return `<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700" data-link-row="${l.pay_request_id}">
+                    <span class="min-w-0"><span class="block whitespace-nowrap font-semibold tabular-nums" dir="ltr">${esc(l.code)}</span><span class="block truncate text-xs text-slate-500">${esc(l.customer || '')}${l.customer ? ' · ' : ''}<bdi dir="ltr">${esc(l.pay_link.phone || '')}</bdi> · ${esc(l.created_at || '')}</span></span>
+                    <span class="ms-auto flex shrink-0 items-center gap-2"><span class="tabular-nums">${money(l.total)}</span><span class="badge ${tone}">${esc(l.invoice ? __('مدفوع') : l.pay_link.state_label)}</span>
+                    ${l.invoice || l.completed ? `<button type="button" data-link-inv="${i}" class="btn btn-primary !px-3 !py-1 text-xs">${__('الفاتورة')}</button>` : st === 'open' ? `<button type="button" data-link-open="${i}" class="btn btn-ghost !px-3 !py-1 text-xs">${__('فتح')}</button>`
+                        : l.draft ? `<button type="button" data-draft-resume="${l.pay_request_id}" class="btn btn-primary !px-3 !py-1 text-xs">${__('إكمال الدفع')}</button><button type="button" data-draft-discard="${l.pay_request_id}" class="btn btn-ghost !px-3 !py-1 text-xs">${__('حذف')}</button>` : ''}</span></div>`;
             }).join('') : `<p class="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500 dark:border-slate-700">${__('لا توجد روابط دفع على هذا الصندوق.')}</p>`;
             $('linksList').querySelectorAll('[data-link-open]').forEach(b => b.onclick = () => { $('linksDlg').close(); linkOpen(links[+b.dataset.linkOpen]); });
-            $('linksList').querySelectorAll('[data-link-inv]').forEach(b => b.onclick = () => { $('linksDlg').close(); showDone(links[+b.dataset.linkInv].invoice, true); });
+            $('linksList').querySelectorAll('[data-link-inv]').forEach(b => b.onclick = () => { $('linksDlg').close(); showDone(links[+b.dataset.linkInv].invoice || links[+b.dataset.linkInv].completed, true); });
+            $('linksList').querySelectorAll('[data-draft-resume]').forEach(b => b.onclick = () => { $('linksDlg').close(); draftResume(+b.dataset.draftResume); });
+            $('linksList').querySelectorAll('[data-draft-discard]').forEach(b => b.onclick = () => draftDiscard(+b.dataset.draftDiscard, b));
+        }
+        // مسودة «لم يتم الدفع» (TAS-3279): يُلغى رابطها، وتعود سلتها كما كانت لتُدفع بأي طريقة (أو برابط جديد)، وتُغلق بفاتورتها
+        function draftBadge(x) { draft = x; $('reqBadge').textContent = __('إكمال دفع ') + x.code; $('reqBadge').classList.remove('hidden'); }
+        async function draftResume(id) {
+            const r = await post(linkUrl('resume', id), {});
+            const x = await r.json().catch(() => null);
+            if (!r.ok) { flash(errText(x || {}), 'error'); linkPoll(); return; }
+            if (cart.length && draft?.id !== id) park(true); // الفاتورة الحالية تُعلّق ولا تضيع
+            if (x.cart?.cart) restoreSnap(x.cart);
+            else loadRequest({key: null, party_id: x.party_id, items: (x.items || []).map(i => ({...i, price: null}))});
+            if (!x.cart?.cart && x.notes) $('note').value = x.notes;
+            requestId = null; acceptUrl = null; hold = {};
+            draftBadge({id, code: x.code});
+            if (PAY_LINK) linkDraft.phone = x.pay_link.phone || ''; // رابط جديد يذهب إلى الجوال نفسه
+            linkRemember(id, x.pay_link.state); linkPoll();
+            window.toast?.(__('استُعيدت المسودة :r. اختر طريقة الدفع.').replace(':r', '\u2066' + x.code + '\u2069'), 'success');
+            focusScan();
+        }
+        async function draftDiscard(id, btn) {
+            if (!confirm(__('حذف المسودة؟ لن تصدر لها فاتورة.'))) return;
+            if (btn) btn.disabled = true;
+            const r = await post(linkUrl('discard', id), {});
+            const x = await r.json().catch(() => null);
+            if (r.ok) { if (draft?.id === id) clear(); window.toast?.(__('حُذفت المسودة.'), 'success'); } else flash(errText(x || {}), 'error');
+            if (btn) btn.disabled = false;
+            linkPoll();
         }
         function payLinks() { linkRender2(); $('linksDlg').open || $('linksDlg').showModal(); linkPoll(); }
+        if (new URLSearchParams(location.search).has('draft')) { // «إكمال الدفع» من صفحة الفواتير
+            const u = new URL(location.href), id = +u.searchParams.get('draft'); u.searchParams.delete('draft'); history.replaceState(history.state, '', u);
+            if (id) draftResume(id);
+        }
         if (PAY_LINK) {
             linkPoll();
             setInterval(() => { if (links.some(l => !l.invoice && l.pay_link.state === 'open') || Object.values(linkKnown()).includes('open')) linkPoll(); }, 5000);
@@ -3001,7 +3041,7 @@
             $('qNote').value = $('note').value; $('qNoteRow').classList.toggle('hidden', !$('note').value.trim()); $('qNoteBtn').classList.toggle('hidden', !!$('note').value.trim());
             if (DLV) { if (!shipOn() && cart.some(l => l.dfee)) { cart.splice(cart.findIndex(l => l.dfee), 1); render(); qRefresh(); } $('qFee').value = cart.find(l => l.dfee) ? money(cart.find(l => l.dfee).price) : ''; shipLoad(); }
             $('payDlg').showModal();
-            qMethod(qDue() <= 0 ? 'cash' : qm === 'credit' && !$('party').value ? 'cash' : qm); qChange();
+            qMethod(qDue() <= 0 ? 'cash' : qm === 'credit' && !$('party').value ? 'cash' : draft && QMx(qm).m === 'link' ? 'cash' : qm); qChange(); // المسودة لم يكتمل دفعها بالرابط: تبدأ بالنقد
         }
         // المطلوب بعد الدفعات المسبقة (عربون/نقاط/بطاقة) وأزرار الفئات
         function qRefresh() {
@@ -3250,7 +3290,7 @@
         // حالة الفاتورة الحالية (للتعليق وتابات الفواتير)
         function snapshot() {
             const party = $('party').selectedOptions[0];
-            return {id: Date.now(), at: new Date().toISOString(), party: $('party').value, partyName: party?.value ? party.textContent.split(' · ')[0] : __('عميل نقدي'), type: $('type').value, pl: $('plSel')?.value || '', total: totals().total, cart: JSON.parse(JSON.stringify(cart)), invDisc, codePromo, approval, note: $('note').value, requestId, acceptUrl, hold, requestNo: $('reqBadge').classList.contains('hidden') ? null : $('reqBadge').textContent, rest: RST?.state()};
+            return {id: Date.now(), at: new Date().toISOString(), party: $('party').value, partyName: party?.value ? party.textContent.split(' · ')[0] : __('عميل نقدي'), type: $('type').value, pl: $('plSel')?.value || '', total: totals().total, cart: JSON.parse(JSON.stringify(cart)), invDisc, codePromo, approval, note: $('note').value, requestId, acceptUrl, hold, requestNo: $('reqBadge').classList.contains('hidden') ? null : $('reqBadge').textContent, rest: RST?.state(), draft};
         }
         function restoreSnap(x) {
             clear(); RST?.restore(x.rest);
@@ -3265,6 +3305,7 @@
                 return {...l, serials: keep, qty: keep.length + l.loose};
             }).filter(l => l.qty > 0);
             if (x.requestId && x.acceptUrl && (document.querySelector(`[data-req="${x.requestId}"]`) || soNow.some(o => o.key === x.requestId))) { requestId = x.requestId; acceptUrl = x.acceptUrl; hold = x.hold || {}; $('reqBadge').textContent = x.requestNo; $('reqBadge').classList.remove('hidden'); }
+            if (x.draft && !requestId) draftBadge(x.draft);
             syncDeposit(); render(); renderHits();
             if (lost.length) flash(__('قطع بِيعت بعد التعليق وحُذفت: ') + lost.join(__('، ')));
         }

@@ -18668,5 +18668,17 @@
     "بدون طباعة": "No printing",
     "افتح التطبيق": "Open the app",
     "التطبيق محمّل على هذا الجهاز: افتح «LFEEN POS» من سطح المكتب أو قائمة ابدأ. التحميل من جديد: Shift مع الضغط.": "The app is downloaded on this device: open \"LFEEN POS\" from the desktop or the Start menu. To download again, Shift-click.",
-    "التطبيق محمّل على هذا الجهاز. افتح «LFEEN POS» من أيقونته على سطح المكتب أو من قائمة ابدأ، وبيع منه لا من المتصفح، فتصل الفواتير إلى الطابعة مباشرة بلا نوافذ.": "The app is downloaded on this device. Open \"LFEEN POS\" from its desktop icon or the Start menu and sell from it, not the browser, so invoices go straight to the printer with no windows."
+    "التطبيق محمّل على هذا الجهاز. افتح «LFEEN POS» من أيقونته على سطح المكتب أو من قائمة ابدأ، وبيع منه لا من المتصفح، فتصل الفواتير إلى الطابعة مباشرة بلا نوافذ.": "The app is downloaded on this device. Open \"LFEEN POS\" from its desktop icon or the Start menu and sell from it, not the browser, so invoices go straight to the printer with no windows.",
+    "لم يتم الدفع": "Not paid",
+    "مسودات لم يتم دفعها": "Unpaid drafts",
+    "لم يكتمل دفعها بالرابط أو بالتقسيط. أكمل دفعها من نقطة البيع، وتصدر الفاتورة عندها.": "Their link or instalment payment was not completed. Complete the payment from the POS, and the invoice is issued then.",
+    "إكمال الدفع": "Complete payment",
+    "حذف المسودة؟ لن تصدر لها فاتورة.": "Delete the draft? No invoice will be issued for it.",
+    "تعذّر الحذف.": "Could not delete.",
+    "الطلب الذي لم يكتمل دفعه يبقى هنا مسودة «لم يتم الدفع» حتى تكمل دفعه أو تحذفه.": "An order whose payment was not completed stays here as a “Not paid” draft until you complete its payment or delete it.",
+    "إلغاء رابط الدفع؟ يبقى الطلب مسودة «لم يتم الدفع» تكمل دفعها بطريقة أخرى.": "Cancel the payment link? The order stays as a “Not paid” draft that you can pay another way.",
+    "أُكملت هذه المسودة أو حُذفت من جهاز آخر.": "This draft was already completed or deleted on another device.",
+    "دفع العميل الآن عبر بوابة الدفع، وننتظر تأكيده، فلا يمكن إكمال الدفع بطريقة أخرى. تصدر الفاتورة فور التأكيد، أو تُسترد الدفعة إن رُفضت.": "The customer has just paid through the payment gateway and we are awaiting confirmation, so the payment cannot be completed another way. The invoice is issued once confirmed, or the payment is refunded if declined.",
+    "لا يمكن حذف هذا الطلب الآن: دُفع أو دفعته قيد التأكيد أو حُذف من قبل.": "This order cannot be deleted now: it was paid, its payment is awaiting confirmation, or it was already deleted.",
+    "دُفع بطريقة أخرى": "Paid another way"
 }
