@@ -74,7 +74,7 @@
 
                 @if ($egs?->last_error && $egs->last_error['step'] !== 'compliance')
                     <div class="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-300">
-                        {{ __('آخر خطأ') }} ({{ $egs->last_error['step'] }}{{ isset($egs->last_error['status']) ? ' · HTTP '.$egs->last_error['status'] : '' }}): {{ $egs->last_error['message'] ?? '' }}
+                        {{ __('آخر خطأ') }} ({{ $egs->last_error['step'] }}{{ isset($egs->last_error['status']) ? ' · HTTP '.$egs->last_error['status'] : '' }}): {{ __($egs->last_error['message'] ?? '') }}
                         @if ($egs->status === 'suspended')<div class="mt-1 text-xs" data-zatca-recheck>{{ __('يُعاد فحص الصلاحية تلقائيًا كل ساعة، وتعود الوحدة فعّالة عند أول فاتورة تقبلها الهيئة. ويمكنك الضغط على «إعادة الإرسال» لفاتورة معلّقة لتفحصها الآن.') }}</div>@endif
                     </div>
                 @endif
@@ -176,9 +176,9 @@
                     <td class="text-sm">{{ $inv->type === 'standard' ? __('ضريبية (اعتماد)') : __('مبسطة (إبلاغ)') }}</td>
                     <td><span class="badge {{ $zc }}">{{ __($zl) }}</span></td>
                     <td class="text-center tabular-nums">{{ $inv->zatca_attempts }}</td>
-                    <td class="max-w-md text-xs text-slate-500" dir="auto" data-zatca-why>
+                    <td class="min-w-56 max-w-md text-xs text-slate-500" dir="auto" data-zatca-why>
                         {{ $why ?? '—' }}
-                        @if ($next)<div class="mt-0.5 tabular-nums" data-zatca-next>{{ __('المحاولة التالية :time', ['time' => $next->isToday() ? $next->format('H:i') : $next->format('Y-m-d H:i')]) }}</div>@endif
+                        @if ($next)<div class="mt-0.5 tabular-nums" data-zatca-next>{{ __('المحاولة التالية :time', ['time' => "\u{2066}".($next->isToday() ? $next->format('H:i') : $next->format('Y-m-d H:i'))."\u{2069}"]) }}</div>@endif
                     </td>
                     <td class="whitespace-nowrap text-sm">
                         <form method="POST" action="{{ route('invoices.zatca-resubmit', $inv) }}" class="inline">@csrf<button class="me-3 text-slate-600 hover:underline dark:text-slate-300">{{ __('إعادة الإرسال') }}</button></form>
