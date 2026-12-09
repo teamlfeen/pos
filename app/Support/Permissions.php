@@ -162,7 +162,7 @@ class Permissions
             ]],
         ]],
         'settings' => ['الإعدادات', [
-            'structure' => ['المنشأة والفروع والوثائق', ['structure', 'manage', 'org-documents', 'branches', 'branch-leases', 'branch-utilities', 'domains', 'branches-page-settings', 'sales-policies', 'payout-account', 'legal-request', 'activity-access'], ['settings']],
+            'structure' => ['المنشأة والفروع والوثائق', ['structure', 'manage', 'org-documents', 'branches', 'branch-leases', 'branch-utilities', 'domains', 'domain-ownership', 'branches-page-settings', 'sales-policies', 'payout-account', 'legal-request', 'activity-access'], ['settings']],
             'registers' => ['الصناديق وأجهزة الشبكة', ['registers'], ['settings']],
             'price-checkers' => ['معاينة الأسعار للعملاء', ['price-checkers'], ['settings']],
             'desktop' => ['تطبيق سطح المكتب', ['desktop'], ['settings']],

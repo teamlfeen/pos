@@ -36,6 +36,8 @@ class RequiredFieldsTest extends TestCase
         '/restaurant/delivery|reason',
         // نافذة دوام الفرع في صفحة الفروع: رابطها يُضبط لكل فرع عند الفتح (TAS-3204)
         '/settings/branches-page|periods.0.from', '/settings/branches-page|periods.0.to',
+        // إثبات ملكية النطاق (TAS-3281): اسم المنصة مع «أخرى» فقط، والوسم مع طريقة Meta فقط (قسماهما يتعطلان مع غيرهما)
+        '/settings/domain-ownership|label', '/settings/domain-ownership|meta_tag',
         '/settings/legal-request|birth_g', '/settings/legal-request|expiry_g', '/settings/legal-request|nationality', '/settings/legal-request|id_image',
     ];
 

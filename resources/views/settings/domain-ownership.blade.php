@@ -163,7 +163,7 @@
             <span class="label">{{ __('الطريقة') }}</span>
             <div class="grid gap-2 sm:grid-cols-3">
                 @foreach (DomainVerification::METHODS as $key => $name)
-                    <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white"><input type="radio" name="method" value="{{ $key }}" @checked($key === 'meta')> {{ __($name) }}</label>
+                    <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white"><input type="radio" name="method" value="{{ $key }}" @checked($key === 'meta') required> {{ __($name) }}</label>
                 @endforeach
             </div>
         </div>
