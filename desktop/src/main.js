@@ -9,6 +9,8 @@ const { app, BrowserWindow, Menu, ipcMain, net, session, shell, dialog, nativeTh
 const store = require('./store');
 const { classify, evaluate, offlineLeftMs, domainMove, newer } = require('./license');
 const { t, pick } = require('./i18n');
+const printing = require('./printing');
+const updater = require('./updater');
 
 const VERSION = app.getVersion();
 const PRELOAD = path.join(__dirname, 'preload.js');
@@ -53,7 +55,10 @@ if (!app.requestSingleInstanceLock()) {
     e.preventDefault();
     flushed = true;
     session.defaultSession.flushStorageData();
-    Promise.race([session.defaultSession.cookies.flushStore(), new Promise((r) => setTimeout(r, 2000))]).finally(() => app.quit());
+    Promise.race([session.defaultSession.cookies.flushStore(), new Promise((r) => setTimeout(r, 2000))]).finally(() => {
+      runInstaller(); // تحديث نُزّل: يُثبَّت بعد خروج التطبيق
+      app.quit();
+    });
   });
 }
 
@@ -97,7 +102,9 @@ function boot() {
   });
   buildMenu();
   if (!license()) {
-    showScreen('welcome');
+    // أول تشغيل (TAS-3273): صفحة الدخول مباشرة، وبعده يُربط الجهاز تلقائيًا. دون اتصال تظهر شاشة الترحيب
+    screen = null;
+    win.loadURL(linkUrl());
   } else {
     showScreen('checking');
     check(true);
@@ -213,6 +220,7 @@ function openApp(url) {
  * فيها العودة إلى نقطة البيع (تعمل دون اتصال من نسختها المحفوظة)، وتُعاد الصفحة تلقائيًا حين يرد الخادم.
  */
 function onFailLoad(_e, code, _desc, url, isMainFrame) {
+  if (isMainFrame && code !== -3 && !screen && !license() && sameOrigin(url)) return showScreen('welcome'); // لم يُربط بعد ولا اتصال
   if (!isMainFrame || code === -3 || screen || !license() || !sameOrigin(url)) return; // -3 = أُلغي التحميل (تنقل آخر)
   failedUrl = url;
   const pos = new URL(url).pathname.replace(/\/+$/, '') === '/pos';
@@ -282,16 +290,38 @@ async function check(initial) {
   return checking;
 }
 
-/** تنبيه بإصدار أحدث مرة واحدة في كل تشغيل، والتحميل من صفحة الإعدادات (رابط موقّع) */
-let updateNotified = false;
+/**
+ * التحديث التلقائي (TAS-3273): إصدار أحدث على الخادم يُنزَّل في الخلفية برمز الجهاز، ثم يُسأل الكاشير مرة واحدة:
+ * «ثبّت الآن» يغلق التطبيق ويثبّت ويعيد فتحه، و«لاحقًا» يثبّت عند الخروج. تعذّر التنزيل يُعاد في الفحص التالي.
+ */
+let updating = false;
+let installOnQuit = null;
 async function notifyUpdate(latest) {
-  if (updateNotified || !newer(latest, VERSION) || PRINT_DRY) return;
-  updateNotified = true;
-  const r = await dialog.showMessageBox(win, {
-    type: 'info', buttons: [t(lang, 'updateNow'), t(lang, 'later')], defaultId: 0, cancelId: 1,
-    message: t(lang, 'updateTitle'), detail: t(lang, 'updateBody', { v: latest, cur: VERSION }),
-  });
-  if (r.response === 0) openApp(`${origin()}/settings/desktop`);
+  if (updating || installOnQuit || !newer(latest, VERSION) || PRINT_DRY || process.env.LFEEN_POS_NO_UPDATE === '1') return;
+  updating = true;
+  try {
+    const file = await updater.download(net.fetch, { origin: origin(), token: license(), platform: process.platform, version: latest, dir: path.join(app.getPath('userData'), 'updates') });
+    if (!file) return;
+    const r = await dialog.showMessageBox(win, {
+      type: 'info', buttons: [t(lang, 'updateNow'), t(lang, 'later')], defaultId: 0, cancelId: 1,
+      message: t(lang, 'updateTitle', { v: latest }), detail: t(lang, 'updateBody', { v: latest, cur: VERSION }),
+    });
+    installOnQuit = file;
+    if (r.response === 0) app.quit(); // before-quit يحفظ الجلسة والطابور ثم يبدأ التثبيت
+  } catch {
+    // لا اتصال أو انقطع التنزيل: يُعاد في الفحص التالي
+  } finally {
+    updating = false;
+  }
+}
+
+function runInstaller() {
+  if (!installOnQuit) return;
+  const file = installOnQuit;
+  installOnQuit = null;
+  try {
+    updater.install({ platform: process.platform, file, execPath: process.execPath, pid: process.pid, openPath: (f) => shell.openPath(f) });
+  } catch {}
 }
 
 function schedule(minutes) {
@@ -426,61 +456,91 @@ function setServer(value) {
 // window.print في أي صفحة أو إطار من البوابة يصل هنا (preload). الصفحة الرئيسية تُطبع مباشرة، والإطار المخفي
 // (إيصال أو تذكرة مطبخ تطبع نفسها) يُحمَّل في نافذة مخفية ويُطبع منها على الطابعة المناسبة دون نافذة الطباعة.
 
-function printOptions(url) {
+// الطابعات المتاحة (تُقرأ عند بناء القائمة، وتُحدَّث قبل الطباعة إن كانت فارغة)
+let printers = [];
+async function loadPrinters() {
+  printers = await win.webContents.getPrintersAsync().catch(() => printers);
+  return printers;
+}
+
+/** طابعة الدور: اختيار الكاشير من قائمة «الطباعة»، وإلا الحرارية تلقائيًا، وإلا طابعة النظام الافتراضية */
+const printerFor = (kind) => printing.choosePrinter(printers, kind, kind === 'kitchen' ? cfg.kitchenPrinter : cfg.receiptPrinter);
+
+function printOptions(url, page) {
   let kitchen = false;
   try {
     kitchen = KITCHEN.test(new URL(url).pathname);
   } catch {}
-  const deviceName = (kitchen ? cfg.kitchenPrinter : cfg.receiptPrinter) || undefined;
-  return { silent: Boolean(cfg.silent), printBackground: true, deviceName, margins: { marginType: 'none' } };
+  return printing.printOptions({ silent: cfg.silent, deviceName: printerFor(kitchen ? 'kitchen' : 'receipt'), page });
 }
 
-ipcMain.on('print', (e) => {
+ipcMain.on('print', async (e, { page } = {}) => {
   const owner = BrowserWindow.fromWebContents(e.sender);
   if (owner && printWindows.has(owner)) return; // نافذة الطباعة المخفية تُطبع بعد تحميلها
   const frame = e.senderFrame;
   if (!frame || !sameOrigin(frame.url)) return;
+  if (!printers.length) await loadPrinters();
   if (PRINT_DRY) {
-    console.log('LFEEN_PRINT ' + JSON.stringify({ url: frame.url, top: frame === e.sender.mainFrame, ...printOptions(frame.url) }));
+    console.log('LFEEN_PRINT ' + JSON.stringify({ url: frame.url, top: frame === e.sender.mainFrame, page: page || null, printers: printers.map((p) => p.name), ...printOptions(frame.url, page) }));
     return;
   }
   if (frame === e.sender.mainFrame) {
-    e.sender.print(printOptions(frame.url));
+    e.sender.print(printOptions(frame.url, page), (ok, why) => ok || printFailed(why));
   } else {
-    printUrl(frame.url, printOptions(frame.url));
+    printUrl(frame.url, page);
   }
 });
 
-function printUrl(url, opts) {
+/** الإطار المخفي (إيصال أو تذكرة تطبع نفسها) يُحمَّل في نافذة مخفية، ويُقرأ مقاسه بعد اكتمال القياس ثم يُطبع */
+function printUrl(url, page) {
   const pw = new BrowserWindow({ show: false, webPreferences: webPreferences() });
   printWindows.add(pw);
   const done = () => !pw.isDestroyed() && pw.destroy();
   setTimeout(done, 60000);
-  pw.webContents.once('did-finish-load', () => setTimeout(() => {
+  pw.webContents.once('did-finish-load', () => setTimeout(async () => {
     if (pw.isDestroyed()) return;
-    pw.webContents.print(opts, () => setTimeout(done, 500));
+    const measured = await pw.webContents.executeJavaScript('document.fonts.ready.then(() => document.documentElement.dataset.printPage || "")').catch(() => '');
+    pw.webContents.print(printOptions(url, measured || page), (ok, why) => {
+      if (!ok) printFailed(why);
+      setTimeout(done, 500);
+    });
   }, 400));
   pw.loadURL(url);
 }
 
-function testPrint(kind) {
-  const html = `<!doctype html><meta charset="utf-8"><body style="font:14px system-ui;width:72mm;margin:0;padding:4mm;direction:${lang === 'ar' ? 'rtl' : 'ltr'}">
-    <h3 style="margin:0 0 6px">${t(lang, 'appName')} — ${t(lang, 'testTitle')}</h3><p>${t(lang, kind === 'kitchen' ? 'kitchenPrinter' : 'receiptPrinter')}</p>
+/** فشل الطباعة (لا ورق، أو الطابعة مفصولة): تنبيه واحد بدل صمت */
+function printFailed(why) {
+  if (!why || /cancel/i.test(why) || !win) return;
+  dialog.showMessageBox(win, { type: 'warning', message: t(lang, 'printFailed'), detail: String(why) });
+}
+
+async function testPrint(kind) {
+  await loadPrinters();
+  const html = `<!doctype html><meta charset="utf-8"><body style="font:14px system-ui;width:72mm;margin:0;padding:4mm;box-sizing:border-box;direction:${lang === 'ar' ? 'rtl' : 'ltr'}">
+    <h3 style="margin:0 0 6px">${t(lang, 'appName')} — ${t(lang, 'testTitle')}</h3><p>${t(lang, kind === 'kitchen' ? 'kitchenPrinter' : 'receiptPrinter')}: ${printerFor(kind) || t(lang, 'defaultPrinter')}</p>
     <p>${t(lang, 'testLine')}</p><p dir="ltr">${new Date().toLocaleString()}</p></body>`;
-  const opts = { silent: Boolean(cfg.silent), printBackground: true, deviceName: (kind === 'kitchen' ? cfg.kitchenPrinter : cfg.receiptPrinter) || undefined };
+  const opts = printing.printOptions({ silent: cfg.silent, deviceName: printerFor(kind), page: '72x60' });
   const pw = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true } });
   printWindows.add(pw);
-  pw.webContents.once('did-finish-load', () => pw.webContents.print(opts, () => setTimeout(() => pw.destroy(), 500)));
+  pw.webContents.once('did-finish-load', () => pw.webContents.print(opts, (ok, why) => {
+    if (!ok) printFailed(why);
+    setTimeout(() => pw.destroy(), 500);
+  }));
   pw.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
 }
 
 // ===== القوائم =====
 
 async function buildMenu() {
-  const printers = await win.webContents.getPrintersAsync().catch(() => []);
+  await loadPrinters();
   const L = (k, v) => t(lang, k, v);
+  // «تلقائي» يعرض الطابعة التي اختارها التطبيق (الحرارية أو طابعة النظام الافتراضية)
+  const autoName = (key) => {
+    const n = printing.choosePrinter(printers, key === 'kitchenPrinter' ? 'kitchen' : 'receipt', null);
+    return n ? (printers.find((p) => p.name === n)?.displayName || n) : L('defaultPrinter');
+  };
   const printerItems = (key) => [
-    { label: L('defaultPrinter'), type: 'radio', checked: !cfg[key], click: () => { cfg[key] = null; persist(); } },
+    { label: L('autoPrinter', { name: autoName(key) }), type: 'radio', checked: !cfg[key], click: () => { cfg[key] = null; persist(); } },
     ...printers.map((p) => ({ label: p.displayName || p.name, type: 'radio', checked: cfg[key] === p.name, click: () => { cfg[key] = p.name; persist(); } })),
     ...(printers.length ? [] : [{ label: L('noPrinters'), enabled: false }]),
   ];
@@ -516,6 +576,8 @@ async function buildMenu() {
       { type: 'separator' },
       { label: `${L('testPrint')} — ${L('receiptPrinter')}`, click: () => testPrint('receipt') },
       { label: `${L('testPrint')} — ${L('kitchenPrinter')}`, click: () => testPrint('kitchen') },
+      { type: 'separator' },
+      { label: L('refreshPrinters'), click: () => buildMenu() },
     ] },
     { label: L('menuDevice'), submenu: [
       { label: L('licenseStatus'), click: status },

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\CashRegister;
 use App\Models\DesktopDevice;
 use App\Models\PlatformAdmin;
 use App\Models\User;
@@ -161,5 +162,68 @@ class DesktopAppTest extends TestCase
         $this->check($token)->assertStatus(410)->assertJson(['reason' => 'platform']);
         $this->delete(route('admin.stores.desktop.revoke-all', $store))->assertRedirect();
         $this->assertSame(0, DesktopDevice::active()->count());
+    }
+
+    private const WIN = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0 Safari/537.36';
+
+    private const MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15';
+
+    private const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+
+    public function test_the_system_is_detected_from_the_browser(): void
+    {
+        $this->assertSame('win32', DesktopLicenses::platformFor(self::WIN));
+        $this->assertSame('darwin', DesktopLicenses::platformFor(self::MAC));
+        $this->assertNull(DesktopLicenses::platformFor(self::IPHONE));
+        $this->assertNull(DesktopLicenses::platformFor('Mozilla/5.0 (Linux; Android 14; SM-T970) AppleWebKit/537.36 Chrome/141.0 Safari/537.36'));
+        $this->assertNull(DesktopLicenses::platformFor('Mozilla/5.0 (X11; Linux x86_64) Chrome/141.0'));
+        $this->assertNull(DesktopLicenses::platformFor(null));
+    }
+
+    public function test_any_cashier_downloads_the_app_for_their_system_from_the_pos_and_the_menu(): void
+    {
+        $cashier = User::where('email', 'cashier@sabeel.test')->firstOrFail();
+        $register = CashRegister::whereHas('openSession')->get()->first(fn ($r) => $cashier->canUseRegister($r) && $r->branch->establishment_id === $cashier->establishment_id);
+        $this->assertNotNull($register);
+        $this->actingAs($cashier);
+        // الكاشير لا يرى إعدادات سطح المكتب، لكنه يحمّل التطبيق
+        $this->get(route('desktop.index'))->assertForbidden();
+        $this->withHeader('User-Agent', self::WIN)->get(route('pos', ['register' => $register->id]))->assertOk()
+            ->assertSee('data-desktop-get="win32"', false)->assertSee(route('desktop-app.download', ['platform' => 'win32']))->assertSee(route('desktop-app'));
+        // ماك بلا ملف مرفوع، والجوال: لا زر في نقطة البيع
+        $this->withHeader('User-Agent', self::MAC)->get(route('pos', ['register' => $register->id]))->assertOk()->assertDontSee('data-desktop-get', false);
+        $this->withHeader('User-Agent', self::IPHONE)->get(route('pos', ['register' => $register->id]))->assertOk()->assertDontSee('data-desktop-get', false);
+
+        // صفحة التحميل: نظام الجهاز أولًا
+        $page = $this->withHeader('User-Agent', self::WIN)->get(route('desktop-app'))->assertOk()
+            ->assertSee('data-desktop-mine', false)->assertSee('data-desktop-download="win32"', false)->assertDontSee('data-desktop-download="darwin"', false);
+        $this->assertLessThan(strpos($page->getContent(), 'data-desktop-platform="darwin"'), strpos($page->getContent(), 'data-desktop-platform="win32"'));
+        $this->withHeader('User-Agent', self::IPHONE)->get(route('desktop-app'))->assertOk()->assertDontSee('data-desktop-mine', false);
+
+        // التحميل: بلا نظام يُكتشف من المتصفح، ونظام بلا ملف أو جوال يذهب إلى الصفحة
+        $this->withHeader('User-Agent', self::WIN)->get(route('desktop-app.download'))->assertOk()->assertDownload('LFEEN-POS-Setup.exe');
+        $this->withHeader('User-Agent', self::MAC)->get(route('desktop-app.download', ['platform' => 'win32']))->assertOk()->assertDownload('LFEEN-POS-Setup.exe');
+        $this->withHeader('User-Agent', self::MAC)->get(route('desktop-app.download'))->assertRedirect(route('desktop-app'));
+        $this->withHeader('User-Agent', self::IPHONE)->get(route('desktop-app.download'))->assertRedirect(route('desktop-app'));
+        auth()->logout();
+        $this->get(route('desktop-app.download', ['platform' => 'win32']))->assertRedirect('/login');
+    }
+
+    public function test_the_installed_app_links_itself_and_downloads_updates_with_its_token(): void
+    {
+        // صفحة الربط ترسل نموذجها وحدها داخل التطبيق
+        $this->actingAs($this->owner)->get(route('desktop-link', ['device' => self::UID, 'platform' => 'win32']))->assertOk()
+            ->assertSee('data-desktop-auto', false)->assertSee('form.submit()', false);
+        $token = $this->link();
+        auth()->logout();
+
+        $this->withToken($token)->get('/api/v1/desktop/update/win32')->assertOk()->assertDownload('LFEEN-POS-Setup.exe')
+            ->assertHeader('X-Desktop-Version', config('desktop.version'));
+        $this->withToken($token)->get('/api/v1/desktop/update/darwin')->assertNotFound();
+        $this->withToken(str_repeat('x', 48))->get('/api/v1/desktop/update/win32')->assertForbidden();
+        $this->flushHeaders()->get('/api/v1/desktop/update/win32')->assertForbidden();
+        // جهاز مُبطل لا يحدَّث
+        DesktopLicenses::revoke(DesktopDevice::sole(), 'merchant', 'x');
+        $this->withToken($token)->get('/api/v1/desktop/update/win32')->assertForbidden();
     }
 }

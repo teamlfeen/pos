@@ -60,6 +60,7 @@ Route::prefix('wallet/apple/v1')->controller(AppleWalletController::class)->midd
 Route::prefix('v1')->group(function () {
     // فحص ترخيص نسخة سطح المكتب (TAS-3110): برمز الجهاز لا بجلسة، فيعمل ولو انتهى الاشتراك ليُبلغ النسخة
     Route::post('/desktop/check', [\App\Http\Controllers\DesktopController::class, 'check'])->middleware('throttle:30,1');
+    Route::get('/desktop/update/{platform}', [\App\Http\Controllers\DesktopController::class, 'update'])->whereIn('platform', ['win32', 'darwin'])->middleware('throttle:6,1');
     Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
     Route::post('/auth/two-factor', [AuthController::class, 'twoFactor'])->middleware('throttle:10,1,api-2fa');
     Route::post('/auth/two-factor/resend', [AuthController::class, 'twoFactorResend'])->middleware('throttle:6,1,api-2fa-send');

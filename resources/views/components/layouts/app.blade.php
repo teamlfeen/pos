@@ -127,6 +127,7 @@
         ],
         'المبيعات' => [
             ['pos', 'نقطة البيع', 'M3 3h18v4H3zM5 7v13h14V7M9 11h6', $u->can('sell')],
+            ['desktop-app', 'تطبيق سطح المكتب', 'M3 4h18v12H3zM8 20h8M12 7v6m-3-3l3 3 3-3', $u->can('sell')],
             ['kitchen.index', 'شاشة المطبخ', 'M7 3v8a2 2 0 002 2v8M5 3v5a2 2 0 002 2M9 3v5a2 2 0 01-2 2M17 21V3c-2 0-4 2-4 6v5h4', $food && $u->can('kitchen')],
             ['restaurant.delivery.index', 'طلبات التطبيقات', 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 100-4 2 2 0 000 4zM17 19a2 2 0 100-4 2 2 0 000 4z', $food && $u->can('sell')],
             ['menu-settings.index', 'المنيو الإلكتروني', 'M6 3h12v18H6zM9 7h6M9 11h6M9 15h3', $food && $u->can('settings')],

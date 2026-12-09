@@ -18,6 +18,8 @@
         for (const y of [...cuts, end]) { longest = Math.max(longest, y - from); from = y; }
         const mm = Math.ceil(longest * 25.4 / 96) + 4;
         style.textContent = '@page { size: ' + width + 'mm ' + mm + 'mm; margin: 0; }';
+        // تطبيق سطح المكتب يرسل المقاس نفسه إلى الطابعة صراحة (TAS-3273)، فلا يعتمد على ورق تعريف الطابعة
+        document.documentElement.dataset.printPage = width + 'x' + mm;
     };
     fit();
     addEventListener('load', fit);

@@ -3,7 +3,7 @@
 // تطبيق سطح المكتب لنقطة البيع (TAS-3110). ملفات التثبيت خارج public حتى لا تُحمَّل إلا برابط موقّع لمتجر باشتراك فعّال.
 return [
     'dir' => env('DESKTOP_DIR', storage_path('app/desktop')),
-    'version' => env('DESKTOP_VERSION', '1.1.0'),
+    'version' => env('DESKTOP_VERSION', '1.2.0'),
     // اسم الملف لكل نظام داخل dir
     'files' => [
         'win32' => 'LFEEN-POS-Setup.exe',

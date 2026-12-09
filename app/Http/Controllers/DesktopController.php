@@ -7,7 +7,6 @@ use App\Platform\DesktopLicenses;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -21,15 +20,8 @@ class DesktopController extends Controller
     public function index(Request $request): View
     {
         $est = $request->user()->establishment;
-        $links = [];
-        foreach (array_keys(DesktopDevice::PLATFORMS) as $p) {
-            $links[$p] = DesktopLicenses::file($p)
-                ? URL::temporarySignedRoute('desktop.download', now()->addMinutes((int) config('desktop.link_minutes')), ['platform' => $p])
-                : null;
-        }
-
         return view('settings.desktop', [
-            'links' => $links,
+            'links' => $this->links(),
             'version' => config('desktop.version'),
             'devices' => DesktopDevice::with('user:id,name')->where('establishment_id', $est->id)
                 ->orderByRaw('CASE WHEN revoked_at IS NULL THEN 0 ELSE 1 END')->orderByDesc('last_seen_at')->limit(100)->get(),
@@ -46,6 +38,55 @@ class DesktopController extends Controller
         return response()->download($path, basename($path), ['Cache-Control' => 'no-store, private']);
     }
 
+    // ===== التحميل لكل مستخدم في المتجر (TAS-3273) =====
+
+    /** صفحة التحميل: نظام الجهاز أولًا، وخطوات التثبيت */
+    public function app(Request $request): View
+    {
+        return view('desktop.app', [
+            'links' => $this->links(),
+            'detected' => DesktopLicenses::platformFor($request->userAgent()),
+            'version' => config('desktop.version'),
+            'allowed' => DesktopLicenses::allowed($request->user()->establishment),
+        ]);
+    }
+
+    /** يحمّل ملف نظام الجهاز (أو النظام المطلوب). نظام غير معروف (جوال، لينكس) يذهب إلى صفحة التحميل */
+    public function get(Request $request, ?string $platform = null): BinaryFileResponse|RedirectResponse
+    {
+        $platform ??= DesktopLicenses::platformFor($request->userAgent());
+        $path = $platform ? DesktopLicenses::file($platform) : null;
+        if (! $path || ! DesktopLicenses::allowed($request->user()->establishment)) {
+            return redirect()->route('desktop-app');
+        }
+
+        return response()->download($path, basename($path), ['Cache-Control' => 'no-store, private']);
+    }
+
+    /** تحديث النسخة المثبتة (من 1.2.0): تحمّل ملف الإصدار الأحدث برمز ترخيصها، بلا جلسة */
+    public function update(Request $request, string $platform): BinaryFileResponse|JsonResponse
+    {
+        if (! DesktopLicenses::deviceFor((string) $request->bearerToken())) {
+            return response()->json(['status' => 'denied'], 403);
+        }
+        $path = DesktopLicenses::file($platform);
+
+        return $path
+            ? response()->download($path, basename($path), ['Cache-Control' => 'no-store, private', 'X-Desktop-Version' => (string) config('desktop.version')])
+            : response()->json(['status' => 'missing'], 404);
+    }
+
+    /** روابط التحميل لكل نظام، وnull لما لم يُرفع ملفه */
+    private function links(): array
+    {
+        $links = [];
+        foreach (array_keys(DesktopDevice::PLATFORMS) as $p) {
+            $links[$p] = DesktopLicenses::file($p) ? route('desktop-app.download', ['platform' => $p]) : null;
+        }
+
+        return $links;
+    }
+
     public function revoke(Request $request, DesktopDevice $device): RedirectResponse
     {
         abort_unless($device->establishment_id === $request->user()->establishment_id, 404);
@@ -56,8 +97,13 @@ class DesktopController extends Controller
 
     // ===== ربط النسخة المثبتة (تفتحه النسخة نفسها بعد الدخول) =====
 
-    public function link(Request $request): View
+    public function link(Request $request): View|RedirectResponse
     {
+        // الربط تلقائي داخل التطبيق (TAS-3273): الصفحة ترسل النموذج وحدها، ومتجر لا يسمح اشتراكه يذهب إلى صفحة الاشتراك
+        if (! DesktopLicenses::allowed($request->user()->establishment)) {
+            return redirect()->route('subscription.show');
+        }
+
         return view('desktop.link', ['device' => $this->deviceInput($request, false), 'store' => $request->user()->establishment->name]);
     }
 

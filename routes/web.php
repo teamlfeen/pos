@@ -820,6 +820,9 @@ Route::middleware('auth')->group(function () {
     // ربط نسخة سطح المكتب بجلسة المتجر (TAS-3110): تفتحه النسخة المثبتة بعد الدخول، لأي مستخدم في متجر باشتراك فعّال
     Route::get('/desktop-link', [DesktopController::class, 'link'])->name('desktop-link');
     Route::post('/desktop-link', [DesktopController::class, 'activate'])->middleware('throttle:10,1')->name('desktop-link.activate');
+    // تحميل التطبيق لكل مستخدم في المتجر (TAS-3273): من نقطة البيع والقائمة، والملف حسب نظام الجهاز
+    Route::get('/desktop-app', [DesktopController::class, 'app'])->name('desktop-app');
+    Route::get('/desktop-app/download/{platform?}', [DesktopController::class, 'get'])->whereIn('platform', ['win32', 'darwin'])->middleware('throttle:10,1')->name('desktop-app.download');
 
     Route::get('/settings/subscription', [SubscriptionController::class, 'show'])->name('subscription.show');
     Route::post('/settings/subscription/request', [SubscriptionController::class, 'request'])->name('subscription.request');

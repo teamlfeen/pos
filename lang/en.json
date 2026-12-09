@@ -18647,5 +18647,21 @@
     "تعديل التكلفة": "Cost change",
     "شراء على رصيد سالب": "Purchase on negative stock",
     "تسوية تقييم المخزون": "Inventory valuation adjustment",
-    "انتهت جلسة الدخول أثناء الانقطاع. الفواتير محفوظة على الجهاز، وتُرفع تلقائيًا بعد تسجيل الدخول.": "Your sign-in session ended during the outage. The invoices are kept on this device and will be uploaded automatically after you sign in."
+    "انتهت جلسة الدخول أثناء الانقطاع. الفواتير محفوظة على الجهاز، وتُرفع تلقائيًا بعد تسجيل الدخول.": "Your sign-in session ended during the outage. The invoices are kept on this device and will be uploaded automatically after you sign in.",
+    "1. حمّل الملف وثبّته": "1. Download and install",
+    "2. ادخل بحسابك": "2. Sign in with your account",
+    "3. بِع واطبع": "3. Sell and print",
+    "أنت تستخدم تطبيق سطح المكتب الآن.": "You are using the desktop app now.",
+    "اشتراك المتجر لا يسمح بالتحميل الآن. جدّد الاشتراك لتحميل التطبيق.": "The store subscription does not allow downloads right now. Renew the subscription to download the app.",
+    "التحميل متاح لكل مستخدمي المتجر من نقطة البيع، والجهاز يُربط تلقائيًا عند أول دخول.": "Every store user can download it from the point of sale, and the device is linked automatically on first sign-in.",
+    "بالبريد وكلمة المرور نفسيهما، ويُربط الجهاز بالمتجر تلقائيًا وتفتح نقطة البيع.": "Use the same email and password. The device is linked to the store automatically and the point of sale opens.",
+    "تحميل تطبيق سطح المكتب لـ:os": "Download the desktop app for :os",
+    "تُختار طابعة الإيصالات تلقائيًا (الحرارية أو الافتراضية)، ويُطبع الإيصال مباشرة بطول الفاتورة. لتغييرها: قائمة «الطباعة» في التطبيق.": "The receipt printer is chosen automatically (the thermal or the default printer), and receipts print directly at the length of the invoice. To change it: the Print menu in the app.",
+    "تُختار طابعة الإيصالات تلقائيًا ويُطبع الإيصال مباشرة بطول الفاتورة، ويمكن تغيير الطابعة من قائمة «الطباعة» في التطبيق.": "The receipt printer is chosen automatically and receipts print directly at the length of the invoice. You can change the printer from the Print menu in the app.",
+    "ثلاث خطوات دون أي إعداد": "Three steps, no setup",
+    "جارٍ ربط الجهاز…": "Linking this device…",
+    "جهازك": "Your device",
+    "في ويندوز: إن ظهر تحذير فاختر «مزيد من المعلومات» ثم «تشغيل على أي حال». في ماك: اسحب التطبيق إلى «التطبيقات» وافتحه أول مرة بزر الفأرة الأيمن ثم «فتح».": "On Windows: if a warning appears, choose “More info” then “Run anyway”. On Mac: drag the app to Applications and open it the first time with a right-click then “Open”.",
+    "نقطة البيع في نافذة مستقلة على ويندوز وماك، تطبع الإيصالات مباشرة بطول الفاتورة.": "The point of sale in its own window on Windows and Mac, printing receipts directly at the length of the invoice.",
+    "يتحدث التطبيق وحده عند صدور إصدار جديد، ويعمل :h ساعة دون اتصال.": "The app updates itself when a new version is released, and works :h hours offline."
 }

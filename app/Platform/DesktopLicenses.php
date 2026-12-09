@@ -86,6 +86,31 @@ class DesktopLicenses
         return ! $sub || $sub->allowsAccess();
     }
 
+    /**
+     * نظام الجهاز من User-Agent (TAS-3273): ويندوز أو ماك، وما عداهما (الجوال، والآيباد، ولينكس) null.
+     * آيباد بوضع سطح المكتب يُعرّف نفسه «Macintosh» فتفرزه الصفحة بلمس الشاشة.
+     */
+    public static function platformFor(?string $ua): ?string
+    {
+        $ua = (string) $ua;
+        if (preg_match('/Android|iPhone|iPad|iPod|Mobile|CrOS/i', $ua)) {
+            return null;
+        }
+        if (preg_match('/Windows NT/i', $ua)) {
+            return 'win32';
+        }
+
+        return preg_match('/Macintosh|Mac OS X/i', $ua) ? 'darwin' : null;
+    }
+
+    /** جهاز مرتبط برمزه ويحق له تحميل التحديث (غير مُبطل، واشتراك متجره يسمح بالدخول)، وإلا null */
+    public static function deviceFor(string $token): ?DesktopDevice
+    {
+        $device = strlen($token) === 48 ? DesktopDevice::with('establishment')->where('token_hash', self::hash($token))->first() : null;
+
+        return $device && ! $device->isRevoked() && $device->establishment && self::allowed($device->establishment) ? $device : null;
+    }
+
     /** ملف التثبيت لنظام، أو null إن لم يُرفع بعد */
     public static function file(string $platform): ?string
     {
@@ -102,7 +127,7 @@ class DesktopLicenses
 
     private static function timing(): array
     {
-        // latest: آخر إصدار منشور، فتنبّه النسخة الأقدم إلى التحديث من «الإعدادات ← تطبيق سطح المكتب»
+        // latest: آخر إصدار منشور، فتحمّله النسخة الأقدم وتثبّته (من 1.2.0: GET /api/v1/desktop/update/{platform} برمزها)
         return ['check_minutes' => (int) config('desktop.check_minutes'), 'offline_hours' => (int) config('desktop.offline_hours'), 'server_time' => now()->toIso8601String(), 'latest' => (string) config('desktop.version')];
     }
 

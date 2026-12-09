@@ -129,6 +129,15 @@
                 </div>
             </details>
         @endif
+        {{-- تحميل تطبيق سطح المكتب لكل مستخدم (TAS-3273): ملف نظام الجهاز مباشرة، ويختفي داخل التطبيق وعلى الآيباد --}}
+        @php $deskOs = \App\Platform\DesktopLicenses::platformFor(request()->userAgent()); @endphp
+        @if ($deskOs && \App\Platform\DesktopLicenses::file($deskOs))
+            <a href="{{ route('desktop-app.download', ['platform' => $deskOs]) }}" id="deskApp" class="btn btn-ghost shrink-0 !py-1.5 text-sm max-sm:hidden" data-desktop-get="{{ $deskOs }}"
+               title="{{ __('تحميل تطبيق سطح المكتب لـ:os', ['os' => __(\App\Models\DesktopDevice::PLATFORMS[$deskOs])]) }}">
+                <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4h18v12H3zM8 20h8M12 7v6m-3-3l3 3 3-3"/></svg><span class="max-xl:hidden">{{ __('تطبيق سطح المكتب') }}</span>
+            </a>
+            <script>(() => { if (window.sabeelDesktop || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform))) document.getElementById('deskApp').remove(); })();</script>
+        @endif
         {{-- وضع ملء الشاشة (TAS-2908): الكاشير وحده بلا قائمة جانبية ولا رأس --}}
         <button type="button" id="focusBtn" class="btn btn-ghost shrink-0 !px-2 !py-1.5 max-lg:hidden" onclick="POS.focusMode()" title="{{ __('ملء الشاشة') }} (Alt+Enter)" aria-pressed="false" aria-label="{{ __('ملء الشاشة') }}">
             <svg class="size-4 [[aria-pressed=true]>&]:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>

@@ -42,7 +42,7 @@ class Permissions
     ];
 
     /** مسارات متاحة لكل مستخدم داخل حسابه (لوحة التحكم، والملف الشخصي، والإشعارات…) */
-    public const OPEN = ['dashboard', 'logout', 'me', 'preferences', 'my-notifications', 'brand', 'settings.home', 'subscription', 'password', 'payment-attachments', 'onboarding', 'print-jobs', 'parties.quick', 'desktop-link', 'icons'];
+    public const OPEN = ['dashboard', 'logout', 'me', 'preferences', 'my-notifications', 'brand', 'settings.home', 'subscription', 'password', 'payment-attachments', 'onboarding', 'print-jobs', 'parties.quick', 'desktop-link', 'desktop-app', 'icons'];
 
     /**
      * القسم ← [التسمية، الصفحات]. الصفحة ← [التسمية، بادئات المسارات، الصلاحيات القديمة (أيٌّ منها؛ null = كل الأدوار)،

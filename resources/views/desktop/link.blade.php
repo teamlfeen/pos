@@ -21,12 +21,24 @@
                 <dt class="text-slate-500">{{ __('النظام') }}</dt><dd>{{ __(\App\Models\DesktopDevice::PLATFORMS[$device['platform']]) }}@if (! empty($device['version'])) · <bdi dir="ltr">{{ $device['version'] }}</bdi>@endif</dd>
             </dl>
             <p class="mt-4 text-sm text-slate-500">{{ __('يعمل الجهاز ما دام اشتراك المتجر فعّالًا، ويظهر في «الإعدادات ← تطبيق سطح المكتب» ويمكن إبطاله منها.') }}</p>
-            <form method="POST" action="{{ route('desktop-link.activate') }}" class="mt-5">
+            <p class="mt-2 hidden text-sm text-slate-500" data-desktop-auto>{{ __('جارٍ ربط الجهاز…') }}</p>
+            <form method="POST" action="{{ route('desktop-link.activate') }}" class="mt-5" id="desktopLinkForm">
                 @csrf
                 @foreach (['device', 'platform', 'version'] as $f)<input type="hidden" name="{{ $f }}" value="{{ $device[$f] ?? '' }}">@endforeach
                 <div class="mb-4 text-start"><label class="label" for="dl-name">{{ __('اسم هذا الجهاز') }}</label><input id="dl-name" name="name" class="input" maxlength="80" required value="{{ $device['name'] }}" placeholder="{{ __('مثل: صندوق 1') }}"></div>
                 <button class="btn btn-primary w-full justify-center" data-desktop-activate>{{ __('ربط الجهاز') }}</button>
             </form>
+            {{-- داخل التطبيق يُربط الجهاز تلقائيًا بعد الدخول (TAS-3273)، والنموذج يبقى ظاهرًا إن لم يُرسل --}}
+            <script>
+                (() => {
+                    if (!window.sabeelDesktop?.activated) return;
+                    document.querySelector('[data-desktop-auto]').classList.remove('hidden');
+                    const form = document.getElementById('desktopLinkForm');
+                    form.classList.add('hidden');
+                    form.submit();
+                    setTimeout(() => form.classList.remove('hidden'), 8000);
+                })();
+            </script>
         @endisset
     </section>
 </x-layouts.app>

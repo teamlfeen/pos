@@ -28,6 +28,7 @@ if (location.protocol === 'file:') {
       },
     });
   }
-  contextBridge.exposeInMainWorld('__lfeenPrint', () => ipcRenderer.send('print'));
+  // مقاس الصفحة الذي كتبه الإيصال (72x183 ملم) يُرسل مع الطلب، فيطبعه التطبيق بالمقاس نفسه (TAS-3273)
+  contextBridge.exposeInMainWorld('__lfeenPrint', () => ipcRenderer.send('print', { page: String(document.documentElement.dataset.printPage || '') }));
   webFrame.executeJavaScript('window.print = function () { window.__lfeenPrint(); };');
 }
