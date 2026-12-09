@@ -994,6 +994,7 @@ class PosController extends Controller
 
         return [
             'id' => $i->id,
+            'key' => $i->public_id, // روابط الطباعة على جهاز الكاشير (TAS-3284)
             'number' => $i->number,
             'kind' => $i->kind,
             'status' => $i->status,

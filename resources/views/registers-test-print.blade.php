@@ -1,4 +1,4 @@
-@php $w = ['thermal58' => '58mm', 'thermal80' => '80mm', 'a4' => '210mm'][$register->printer_type] ?? '80mm'; @endphp
+@php $w = request()->boolean('device') ? '58mm' : (['thermal58' => '58mm', 'thermal80' => '80mm', 'a4' => '210mm'][$register->printer_type] ?? '80mm'); // طابعة الجهاز (TAS-3284) 58 دائمًا @endphp
 <!doctype html>
 <html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
 <head>
@@ -20,7 +20,7 @@
     <hr>
     <table>
         <tr><td>{{ __('الطابعة') }}</td><td class="n">{{ $w }}</td></tr>
-        <tr><td>{{ __('الطباعة') }}</td><td class="n">{{ $register->auto_print ? __('فورية بعد الإصدار') : __('معاينة قبل الطباعة') }}</td></tr>
+        @if (request()->boolean('device'))<tr><td>{{ __('الطباعة') }}</td><td class="n">{{ __('مباشرة من طابعة الجهاز') }}</td></tr>@else<tr><td>{{ __('الطباعة') }}</td><td class="n">{{ $register->auto_print ? __('فورية بعد الإصدار') : __('معاينة قبل الطباعة') }}</td></tr>@endif
         <tr><td>ABCDEFGHIJ 0123456789</td><td class="n">١٢٣٤٥٦٧٨٩٠</td></tr>
     </table>
     <hr>

@@ -1,0 +1,143 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Http\Controllers\PosController as WebPos;
+use App\Models\CashRegister;
+use App\Models\GiftCard;
+use App\Models\Invoice;
+use App\Models\KitchenTicket;
+use App\Models\PaymentTerminal;
+use App\Models\RegisterSession;
+use App\Services\RegisterSessionService;
+use App\Services\SaleService;
+use App\Support\DevicePrint;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * جهاز الكاشير في تطبيق الموظف (TAS-3284): البيع المباشر من الصندوق، وفواتير الوردية وإعادة طباعتها، وفتح الوردية وإغلاقها،
+ * وروابط الطباعة على طابعة الجهاز (DevicePrint). البيع وفواتير الصندوق هي نفسها في نقطة البيع على الموقع (PosController).
+ */
+class PosController extends Controller
+{
+    /** البيع: حقول نقطة البيع نفسها (PosController::saleRules)، والرد بيانات الفاتورة ورابط طباعتها على الجهاز */
+    public function sell(Request $request, SaleService $sales): JsonResponse
+    {
+        $response = app(WebPos::class)->store($request, $sales);
+        $data = $response->getData(true);
+        if (! empty($data['id']) && ($invoice = Invoice::where('establishment_id', $request->user()->establishment_id)->find($data['id']))) {
+            $data['key'] = $invoice->public_id;
+            $data['print'] = DevicePrint::payload($request->user(), 'invoice', $invoice);
+        }
+
+        return response()->json($data, $response->getStatusCode());
+    }
+
+    /** إجمالي السلة كما ستصدر به الفاتورة (قائمة أسعار العميل والعروض والضريبة) قبل الدفع، بلا حفظ */
+    public function total(Request $request, SaleService $sales): JsonResponse
+    {
+        abort_unless($request->user()->can('sell'), 403);
+        $rules = WebPos::saleRules();
+        $data = $request->validate(array_filter($rules, fn ($k) => in_array(strtok($k, '.'), ['cash_register_id', 'party_id', 'promo_code', 'items'], true), ARRAY_FILTER_USE_KEY));
+        $register = CashRegister::forUser($request->user())->findOrFail($data['cash_register_id']);
+        // المعاينة تمر بالتحقق من الدفعات: نقد يغطي أي إجمالي (الزائد باقٍ للعميل) فلا يُرفض قبل حساب الإجمالي
+        $pay = ['payments' => [['method' => 'cash', 'amount' => 9999999]], 'enforce_discount_limit' => true];
+        $invoice = $sales->create($register, $data + $pay, $request->user(), ['preview' => true]);
+
+        // أجهزة الشبكة في فرع الصندوق لاختيار جهاز الدفعة (الدفع بالشبكة يحتاجه). المربوطة آليًا تُدار من نقطة البيع على الموقع
+        $terminals = PaymentTerminal::where('branch_id', $register->branch_id)->where('is_active', true)->orderBy('name')->get()
+            ->reject(fn (PaymentTerminal $t) => $t->isIntegrated())->map(fn ($t) => ['id' => $t->id, 'name' => $t->name])->values();
+
+        return response()->json(['data' => ['total' => round((float) $invoice->total, 2), 'vat' => round((float) $invoice->vat, 2), 'terminals' => $terminals]]);
+    }
+
+    /** فواتير الصندوق: الوردية الحالية (الافتراضي) أو اليوم أو الصندوق كله، والبحث برقم الفاتورة أو العميل */
+    public function invoices(Request $request): JsonResponse
+    {
+        return app(WebPos::class)->invoices($request);
+    }
+
+    /** رابط طباعة على الجهاز: invoice (وcopy=reprint لإعادة الطباعة)، وgift-card، وkitchen، وsession، وtest (الصندوق) */
+    public function print(Request $request, string $kind, string $key): JsonResponse
+    {
+        abort_unless(isset(DevicePrint::KINDS[$kind]), 404);
+        $user = $request->user();
+        $est = $user->establishment_id;
+        $model = match ($kind) {
+            'invoice' => Invoice::where('establishment_id', $est)->where('public_id', $key)->first(),
+            'gift-card' => GiftCard::where('establishment_id', $est)->where('public_id', $key)->first(),
+            'kitchen' => ($t = KitchenTicket::where('public_id', $key)->first()) && $user->canAccessBranch($t->branch_id) ? $t : null,
+            'session' => ($s = RegisterSession::with('cashRegister')->where('public_id', $key)->first()) && $user->canAccessBranch($s->cashRegister?->branch_id) ? $s : null,
+            'test' => CashRegister::forUser($user)->where('public_id', $key)->first(),
+        };
+        abort_unless($model, 404);
+        $copy = $kind === 'invoice' && $request->query('copy') === 'reprint' ? 'reprint' : null;
+
+        return response()->json(['data' => DevicePrint::payload($user, $kind, $model, ['copy' => $copy])]);
+    }
+
+    /** وردية الصندوق المفتوحة وملخصها (النقد المتوقع والمبيعات والمرتجعات)، أو null إن كان مغلقًا */
+    public function session(Request $request, int $register, RegisterSessionService $sessions): JsonResponse
+    {
+        $reg = CashRegister::with('openSession.opener:id,name')->forUser($request->user())->findOrFail($register);
+        $s = $reg->openSession;
+
+        return response()->json(['data' => [
+            'register' => ['id' => $reg->id, 'key' => $reg->public_id, 'name' => $reg->name],
+            'session' => $s ? $this->sessionRow($s) + ['summary' => $sessions->summary($s)] : null,
+            'can_open' => $request->user()->can('open-registers') && $request->user()->canUseRegister($reg),
+        ]]);
+    }
+
+    public function open(Request $request, int $register, RegisterSessionService $sessions): JsonResponse
+    {
+        $user = $request->user();
+        $reg = CashRegister::forUser($user)->findOrFail($register);
+        abort_unless($user->can('open-registers') && $user->canUseRegister($reg), 403, __('فتح الصناديق يحتاج صلاحية «فتح الصناديق وإغلاقها».'));
+        $data = $request->validate(['opening_cash' => ['required', 'numeric', 'min:0', 'max:9999999']], [], ['opening_cash' => __('العهدة النقدية')]);
+        if ($reg->openSession) {
+            throw ValidationException::withMessages(['opening_cash' => __('الوردية مفتوحة على هذا الصندوق.')]);
+        }
+        $s = $sessions->open($reg, (float) $data['opening_cash'], $user);
+
+        return response()->json(['data' => $this->sessionRow($s)], 201);
+    }
+
+    /** إغلاق الوردية بالنقد المعدود، والرد الفرق ورابط تقرير الإغلاق لطابعة الجهاز */
+    public function close(Request $request, string $session, RegisterSessionService $sessions): JsonResponse
+    {
+        $user = $request->user();
+        $s = RegisterSession::with('cashRegister')->where('public_id', $session)->firstOrFail();
+        abort_unless($user->canAccessBranch($s->cashRegister->branch_id), 404);
+        abort_unless($user->can('open-registers'), 403, __('إغلاق الصناديق يحتاج صلاحية «فتح الصناديق وإغلاقها».'));
+        $data = $request->validate([
+            'counted_cash' => ['required', 'numeric', 'min:0', 'max:9999999'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ], [], ['counted_cash' => __('النقد المعدود')]);
+        if (! $s->isOpen()) {
+            throw ValidationException::withMessages(['counted_cash' => __('الوردية مغلقة.')]);
+        }
+        $s = $sessions->close($s, (float) $data['counted_cash'], $user, $data['notes'] ?? null);
+
+        return response()->json(['data' => $this->sessionRow($s) + [
+            'difference' => round((float) ($s->totals['difference'] ?? 0), 2),
+            'print' => DevicePrint::payload($user, 'session', $s),
+        ]]);
+    }
+
+    private function sessionRow(RegisterSession $s): array
+    {
+        $tz = config('app.display_timezone');
+
+        return [
+            'key' => $s->public_id,
+            'opened_at' => $s->opened_at?->timezone($tz)->format('Y-m-d H:i'),
+            'closed_at' => $s->closed_at?->timezone($tz)->format('Y-m-d H:i'),
+            'opened_by' => $s->opener?->name,
+            'opening_cash' => (float) $s->opening_cash,
+        ];
+    }
+}

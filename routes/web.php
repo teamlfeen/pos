@@ -547,6 +547,10 @@ Route::get('/maps/link', MapLinkController::class)->middleware('throttle:20,1,ma
 Route::get('/m/{token}', [TableMenuController::class, 'branch'])->where('token', '[A-Za-z0-9][A-Za-z0-9-]{2,31}')->middleware('throttle:60,1')->name('branch.menu');
 Route::post('/m/{token}/order', [TableMenuController::class, 'branchOrder'])->where('token', '[A-Za-z0-9][A-Za-z0-9-]{2,31}')->middleware('throttle:6,1,menu-order')->name('branch.menu.order');
 Route::get('/m/{token}/status', [TableMenuController::class, 'branchStatus'])->where('token', '[A-Za-z0-9][A-Za-z0-9-]{2,31}')->middleware('throttle:60,1')->name('branch.menu.status');
+// إيصال طابعة الجهاز (TAS-3284): رابط موقّع لعشر دقائق من API v1 (DevicePrint)، يفتحه تطبيق الموظف بلا جلسة ويرسمه للطابعة المدمجة
+Route::get('/device-print/{kind}/{key}', \App\Http\Controllers\DevicePrintController::class)
+    ->whereIn('kind', array_keys(\App\Support\DevicePrint::KINDS))->where('key', '[a-z0-9]{20}')
+    ->middleware(['signed', 'throttle:60,1'])->name('device-print');
 Route::get('/m/{token}/o/{order}', [TableMenuController::class, 'branchReceipt'])->where(['token' => '[A-Za-z0-9][A-Za-z0-9-]{2,31}', 'order' => '[A-Za-z0-9]{20}'])->middleware('throttle:60,1')->name('branch.menu.receipt');
 Route::get('/m/{token}/o/{order}/pdf', [TableMenuController::class, 'branchReceiptPdf'])->where(['token' => '[A-Za-z0-9][A-Za-z0-9-]{2,31}', 'order' => '[A-Za-z0-9]{20}'])->middleware('throttle:20,1')->name('branch.menu.receipt.pdf');
 // منيو التأجير الإلكتروني لكل فرع (TAS-3005)

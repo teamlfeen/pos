@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\DeliveryController;
 use App\Http\Controllers\Api\InvoiceRequestController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PaymentLinkController;
+use App\Http\Controllers\Api\PosController;
 use App\Http\Controllers\Api\PurchaseRequestController;
 use App\Http\Controllers\Api\QuotationController;
 use App\Http\Controllers\Api\RestaurantController;
@@ -141,6 +142,15 @@ Route::prefix('v1')->group(function () {
         Route::post('/restaurant/orders/{order}/cancel', [RestaurantController::class, 'cancel']);
         Route::post('/restaurant/requests/{tableRequest}/accept', [RestaurantController::class, 'acceptRequest']);
         Route::post('/restaurant/requests/{tableRequest}/reject', [RestaurantController::class, 'rejectRequest']);
+
+        // جهاز الكاشير (TAS-3284): البيع من الجهاز، وفواتير الصندوق، والوردية، وروابط الطباعة على طابعة الجهاز (DevicePrint)
+        Route::post('/pos/total', [PosController::class, 'total'])->middleware('throttle:120,1');
+        Route::post('/pos/sales', [PosController::class, 'sell'])->middleware('throttle:60,1');
+        Route::get('/pos/invoices', [PosController::class, 'invoices']);
+        Route::get('/print/{kind}/{key}', [PosController::class, 'print'])->whereIn('kind', array_keys(\App\Support\DevicePrint::KINDS))->where('key', '[a-z0-9]{20}');
+        Route::get('/registers/{register}/session', [PosController::class, 'session'])->whereNumber('register');
+        Route::post('/registers/{register}/session', [PosController::class, 'open'])->whereNumber('register');
+        Route::post('/sessions/{session}/close', [PosController::class, 'close'])->where('session', '[a-z0-9]{20}');
 
         Route::get('/attendance', [AttendanceController::class, 'show']);
         Route::post('/attendance/{action}', [AttendanceController::class, 'punch'])->where('action', 'check-in|check-out');

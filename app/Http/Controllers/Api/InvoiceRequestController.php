@@ -100,6 +100,16 @@ class InvoiceRequestController extends Controller
         }, $r->items);
 
         $inv = $r->invoice;
+        // بعد الإصدار تُعرض أسطر الفاتورة كما صدرت: الكاشير قد يغيّر الأسعار أو يحوّل الطلب إلى أمر شغل، فلا تبقى أسطر الطلب مع إجمالي الفاتورة
+        if ($inv) {
+            $items = $inv->items()->with('product:id,unit')->orderBy('id')->get()->map(fn ($l) => [
+                'below_cost' => null, 'product_id' => $l->product_id, 'name' => $l->name, 'unit_id' => $l->product_unit_id,
+                'unit' => $l->unit_name ?: ($l->product ? Product::unitLabel($l->product->unit) : null),
+                // السعر كما يراه الموظف في الطلب: شامل الضريبة حين أسعار المنشأة شاملة
+                'quantity' => (float) $l->quantity, 'price' => round((float) $l->unit_price * ($est->prices_include_vat ? 1 + (float) $l->vat_rate / 100 : 1), 2), 'discount' => (float) $l->discount,
+                'promotion' => null, 'promotion_discount' => 0.0, 'line_total' => round((float) $l->line_total, 2),
+            ])->all();
+        }
 
         return [
             'id' => $r->id, 'key' => $r->public_id, 'number' => $r->number, 'status' => $r->status, 'status_label' => InvoiceRequest::STATUSES[$r->status] ?? $r->status,
@@ -109,7 +119,7 @@ class InvoiceRequestController extends Controller
             'items' => $items, 'estimated_total' => round($total, 2), 'below_cost_mode' => $belowMode,
             'created_at' => $r->created_at?->toIso8601String(), 'processed_at' => $r->processed_at?->toIso8601String(),
             'invoice' => $inv ? [
-                'id' => $inv->id, 'number' => $inv->number, 'total' => (float) $inv->total, 'vat' => (float) $inv->vat,
+                'id' => $inv->id, 'key' => $inv->public_id, 'number' => $inv->number, 'total' => (float) $inv->total, 'vat' => (float) $inv->vat,
                 'public_url' => \App\Support\StoreDomain::route('invoices.public', $inv->public_token),
                 'pdf_url' => \App\Support\StoreDomain::route('invoices.public.pdf', $inv->public_token),
             ] : null,

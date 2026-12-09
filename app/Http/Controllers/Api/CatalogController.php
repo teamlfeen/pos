@@ -31,7 +31,7 @@ class CatalogController extends Controller
             ->whereIn('branch_id', $request->user()->branchIds())->where('is_active', true)->orderBy('branch_id')->orderBy('code')->get();
 
         return response()->json(['data' => $registers->map(fn ($r) => [
-            'id' => $r->id, 'code' => $r->code, 'name' => $r->name,
+            'id' => $r->id, 'key' => $r->public_id, 'code' => $r->code, 'name' => $r->name,
             'branch' => $r->branch->only(['id', 'code', 'name']),
             'location' => $r->location?->only(['id', 'name']),
             'is_open' => (bool) $r->openSession,

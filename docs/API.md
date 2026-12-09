@@ -91,6 +91,16 @@
 `GET /invoice-requests?status=pending|accepted|rejected|cancelled` ← طلبات المستخدم (20 بالصفحة).
 `GET /invoice-requests/{id}` · `POST /invoice-requests/{id}/cancel` (المعلّق فقط، ولصاحبه).
 
+بعد إصدار الطلب تعرض `items` أسطر الفاتورة كما صدرت (السعر شامل الضريبة حين أسعار المنشأة شاملة)، و`invoice.key` لطباعتها على طابعة الجهاز.
+
+## جهاز الكاشير: البيع من الجهاز والطباعة (صلاحية `sell` — TAS-3284)
+- `POST /pos/total` `{cash_register_id, party_id?, promo_code?, items}` ← `{data: {total, vat, terminals: [{id, name}]}}`: الإجمالي كما ستصدر الفاتورة (قائمة أسعار العميل والعروض) بلا حفظ، وأجهزة الشبكة غير المربوطة آليًا في فرع الصندوق.
+- `POST /pos/sales` بحقول البيع في نقطة البيع نفسها (`cash_register_id`، `client_uuid`، `party_id`، `items`، `payments[{method: cash|card|credit…, amount, payment_terminal_id?, reference?}]`) ← `201` بيانات الفاتورة (`id`، `key`، `number`، `total`، `change_due`…) و`print`. يحتاج وردية مفتوحة، و`client_uuid` نفسه يعيد الفاتورة نفسها (`duplicate: true`).
+- `GET /pos/invoices?register=<id>&scope=shift|today|register&q=&page=` ← `{last, items[{key, number, kind, total, reprints…}], more}`.
+- `GET /print/{invoice|gift-card|kitchen|session|test}/{key}[?copy=reprint]` ← `{data: print}` (test بمفتاح الصندوق `key` من `/registers`).
+- `print` = `{url, dots: 384, mm: 48, expires_at}`: رابط موقّع لعشر دقائق لصفحة الإيصال نفسها في الموقع بعرض 58 ملم (بلا شريط الأدوات). يفتحه التطبيق بلا توكن، ويرسمه بعرض 384 نقطة ويطبعه على الطابعة المدمجة (Sunmi). `copy=reprint` يطبع «نسخة — إعادة طباعة» ويسجلها في الفاتورة.
+- الوردية (صلاحية `open-registers`): `GET /registers/{id}/session` ← `{register, session: {key, opened_at, opened_by, opening_cash, summary}|null, can_open}`، و`POST /registers/{id}/session {opening_cash}` ← `201`، و`POST /sessions/{key}/close {counted_cash, notes?}` ← `{…, difference, print}` (تقرير الإغلاق Z).
+
 ## عروض الأسعار (صلاحية `quote`)
 `POST /quotations`
 ```json

@@ -18769,5 +18769,8 @@
     "تصميم البطاقات الجديدة": "Design of new cards",
     "«حسب النشاط» يختار الرسم من نشاط المنشأة الرئيسي: أكواب للمقهى، وسيارات لمغسلة السيارات، وهكذا. ويمكن تغييره لكل بطاقة عند البيع.": "“By business activity” picks the artwork from the business's main activity: cups for a café, cars for a car wash, and so on. It can be changed for each card when selling.",
     "تم تغيير تصميم البطاقة إلى «:name».": "The card design is now “:name”.",
-    "يظهر التصميم في البطاقة المطبوعة وصفحة الرصيد وبطاقة المحفظة. الرقم والرصيد لا يتغيران.": "The design appears on the printed card, the balance page and the wallet card. The number and balance do not change."
+    "يظهر التصميم في البطاقة المطبوعة وصفحة الرصيد وبطاقة المحفظة. الرقم والرصيد لا يتغيران.": "The design appears on the printed card, the balance page and the wallet card. The number and balance do not change.",
+    "الوردية مفتوحة على هذا الصندوق.": "A shift is already open on this register.",
+    "الوردية مغلقة.": "The shift is closed.",
+    "مباشرة من طابعة الجهاز": "Directly on the device printer"
 }
