@@ -119,7 +119,7 @@
     @endif
     @if (session('print_url'))<script>addEventListener('DOMContentLoaded', () => window.printDialog.open(@js(session('print_url'))))</script>@endif
     <x-form-dialog id="dlg-design" :label="__('تصميم البطاقة')" :action="route('gift-cards.design', $card)" wide>
-        @include('gift-cards.design', ['selected' => $design])
+        @include('gift-cards.design', ['selected' => $design, 'required' => true])
         <p class="text-xs text-slate-500 sm:col-span-2">{{ __('يظهر التصميم في البطاقة المطبوعة وصفحة الرصيد وبطاقة المحفظة. الرقم والرصيد لا يتغيران.') }}</p>
     </x-form-dialog>
 </x-layouts.app>
