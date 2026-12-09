@@ -39,6 +39,7 @@
         @if ($logo)<meta property="og:image" content="{{ $logo }}">@endif
     @endif
     @include('partials.tab-icon', ['est' => $est, 'branch' => $storeBranch])
+    @include('partials.domain-verify-meta', ['est' => $est])
     @php
         // وضع العرض الذي اختاره التاجر (#76): الزر لا يظهر إلا مع «زر للتبديل»، وبدونه لا يُقرأ اختيار العميل السابق
         $look = $store->designed();

@@ -4,6 +4,7 @@
 <html lang="{{ app()->getLocale() }}" dir="{{ $en ? 'ltr' : 'rtl' }}">
 <head>
     @include('partials.auth-head', ['title' => $title])
+    @include('partials.domain-verify-meta', ['est' => $store])
 </head>
 {{-- صفحات الدخول والتسجيل: لوحة العلامة بجانب النموذج على الشاشات الواسعة، والنموذج وحده على الجوال --}}
 {{-- على نطاق متجر خاص (TAS-2727): النموذج وحده بشعار المنشأة وعلامتها، بلا لوحة تسويق المنصة --}}

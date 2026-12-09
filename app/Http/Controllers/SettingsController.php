@@ -36,6 +36,8 @@ class SettingsController extends Controller
                     [[Activity::query()->where(['establishment_id' => $u->establishment_id, 'is_active' => true])->count(), 'نشاط']]],
                 ['domains.index', 'النطاقات', 'نطاق خاص للنظام وللمتجر الإلكتروني وللمنيو الإلكتروني، مع حالة DNS وشهادة الأمان، وتحويل روابط المنصة إليه.', 'M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01', $u->can('settings'),
                     [[$count('establishment_domains'), 'نطاق مربوط']]],
+                ['domain-ownership.index', 'إثبات ملكية النطاق', 'وسم Meta أو ملف في جذر الموقع أو سجل TXT، لتوثيق متجرك في فيسبوك وجوجل وتيك توك وتوثيق المتاجر الإلكترونية وغيرها.', 'M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6zM9 12l2 2 4-4', $u->can('settings'),
+                    [[$count('domain_verifications'), 'تحقق']]],
                 ['sales-policies.index', 'البيع والسياسات', 'قواعد البيع، والحد الأعلى للخصم، ومدة المرتجع والاستبدال، والتقريب، والضمان، وشروط الفاتورة، وسياسات المتجر.', 'M9 12l2 2 4-4M7 3h10l2 2v16H5V5z', $u->can('settings'), []],
                 ['branches.index', 'الفروع', 'الفروع وأقسامها ووثائقها وصناديقها ومواقعها وموظفوها، في معاينة واحدة لكل فرع.', 'M3 21h18M5 21V10l7-5 7 5v11M9 21v-5h6v5M9 12h.01M15 12h.01', $u->can('settings'),
                     [[$branchIds->count(), 'فرع'], [$count('locations'), 'موقع مخزون']]],

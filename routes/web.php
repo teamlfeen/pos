@@ -41,6 +41,7 @@ use App\Http\Controllers\DiscountCardController;
 use App\Http\Controllers\DiscountNetworkController;
 use App\Http\Controllers\DiscountPublicController;
 use App\Http\Controllers\DomainController;
+use App\Http\Controllers\DomainOwnershipController;
 use App\Http\Controllers\EndOfServiceController;
 use App\Http\Controllers\GiftCardController;
 use App\Http\Controllers\GiftingController;
@@ -629,6 +630,11 @@ Route::middleware([StoreLocale::class])->prefix('my-account')->name('customer.')
     Route::get('/sso', 'sso')->middleware('throttle:30,1,store-sso')->name('sso');
     Route::get('/adopt', 'adopt')->middleware('throttle:30,1,store-sso')->name('adopt');
 });
+
+// ملف إثبات ملكية النطاق تحت رابط المتجر على نطاق المنصة (store.lfeen.com/{slug}/google1234.html، TAS-3281):
+// خارج بوابة المتجر لأن المنصات تطلبه ولو كان المتجر مغلقًا أو في الصيانة
+Route::get('/s/{slug}/{verifyFile}', [DomainOwnershipController::class, 'storeFile'])->where(['slug' => '[a-z0-9-]{3,40}', 'verifyFile' => \App\Support\DomainOwnership::FILE_PATTERN])
+    ->middleware('throttle:60,1')->name('store.verify-file');
 
 // المتجر الإلكتروني العام (بدون دخول)
 Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::class, StoreGate::class, TrackStoreVisit::class])->group(function () {
@@ -1882,6 +1888,14 @@ Route::middleware('auth')->group(function () {
         Route::put('/establishment', [ManageController::class, 'establishment'])->name('manage.establishment');
         // النطاقات والبيع والسياسات صفحتان مستقلتان في القائمة (TAS-2769)
         Route::get('/domains', [DomainController::class, 'index'])->middleware('can:settings')->name('domains.index');
+        // إثبات ملكية النطاق للمنصات الخارجية: وسم meta، وملف الجذر، وسجل TXT (TAS-3281)
+        Route::middleware('can:settings')->controller(DomainOwnershipController::class)->group(function () {
+            Route::get('/domain-ownership', 'index')->name('domain-ownership.index');
+            Route::post('/domain-ownership', 'store')->middleware('throttle:30,1')->name('domain-ownership.store');
+            Route::put('/domain-ownership/{verification}', 'update')->wherePublicId('verification')->name('domain-ownership.update');
+            Route::delete('/domain-ownership/{verification}', 'destroy')->wherePublicId('verification')->name('domain-ownership.destroy');
+            Route::post('/domain-ownership/{verification}/check', 'check')->wherePublicId('verification')->middleware('throttle:20,1')->name('domain-ownership.check');
+        });
         // المساعدات الذكية عبر MCP (TAS-2839)
         Route::middleware('can:settings')->controller(AiAssistantController::class)->group(function () {
             Route::get('/ai-assistants', 'index')->name('ai-assistants.index');
@@ -2098,3 +2112,7 @@ Route::middleware('auth')->group(function () {
         Route::delete('/roles/{role}', [UserController::class, 'destroyRole'])->name('roles.destroy');
     });
 });
+
+// ملف إثبات ملكية النطاق في جذر نطاق المنشأة الخاص (shop.mystore.com/google1234.html، TAS-3281)؛ على نطاق المنصة 404
+Route::get('/{verifyFile}', [DomainOwnershipController::class, 'file'])->where('verifyFile', \App\Support\DomainOwnership::FILE_PATTERN)
+    ->middleware('throttle:60,1')->name('domain-verify-file');

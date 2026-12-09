@@ -5,7 +5,9 @@ namespace App\Http\Middleware;
 use App\Models\Branch;
 use App\Models\EstablishmentDomain;
 use App\Models\OnlineStore;
+use App\Services\BranchMenu;
 use App\Support\Addons;
+use App\Support\DomainOwnership;
 use App\Support\StoreDomain;
 use Closure;
 use Illuminate\Http\Request;
@@ -49,9 +51,14 @@ class ResolveStoreDomain
                 $landing = $this->landing($domain);
                 abort_unless($landing, 404);
 
-                return redirect($landing);
+                // وسوم إثبات الملكية تُقرأ من الصفحة الرئيسية نفسها، فتُعرض معها ثم يُنقل الزائر (TAS-3281)
+                return DomainOwnership::metaTags($est)->isNotEmpty()
+                    ? response()->view('store.domain-root', ['est' => $est, 'to' => url($landing)])
+                    : redirect($landing);
             }
-            abort_unless($request->is(...self::PATHS[$domain->purpose], ...self::SHARED), 404);
+            // ملف إثبات الملكية في جذر النطاق (TAS-3281)
+            $verifyFile = preg_match('~^'.DomainOwnership::FILE_PATTERN.'$~', $request->path());
+            abort_unless($verifyFile || $request->is(...self::PATHS[$domain->purpose], ...self::SHARED), 404);
 
             return $next($request);
         }
@@ -77,7 +84,7 @@ class ResolveStoreDomain
         }
         // القائمة لفروع المطاعم، ولفروع التجزئة بإضافة المنيو الإلكتروني (BranchMenu::enabled)
         $token = Branch::with('establishment', 'activity')->where('establishment_id', $domain->establishment_id)->where('is_active', true)->whereNotNull('menu_token')
-            ->orderBy('id')->get()->first(fn ($b) => \App\Services\BranchMenu::enabled($b))?->menuKey();
+            ->orderBy('id')->get()->first(fn ($b) => BranchMenu::enabled($b))?->menuKey();
 
         return $token ? route('branch.menu', $token, false) : null;
     }

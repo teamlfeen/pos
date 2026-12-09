@@ -19,6 +19,7 @@
     <meta name="robots" content="noindex">
     <title>{{ $store->maintenanceText('title') }} — {{ $store->title() }}</title>
     @include('partials.tab-icon', ['est' => $est])
+    @include('partials.domain-verify-meta', ['est' => $est])
     @include('store.theme-init', ['mode' => $store->designed()['style']['mode']])
     <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
     @vite(['resources/css/app.css'])

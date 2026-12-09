@@ -3,6 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Plan;
+use App\Platform\MadeWithLfeen;
+use App\Support\DomainOwnership;
+use App\Support\StoreDomain;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -18,8 +21,10 @@ class PlatformController extends Controller
             return app()->call(DashboardController::class);
         }
         // نطاق المنشأة الخاص: الزائر إلى صفحة الدخول بعلامة المنشأة، لا إلى صفحة المنصة التسويقية
-        if (\App\Support\StoreDomain::current()) {
-            return redirect()->route('login');
+        if ($est = StoreDomain::current()) {
+            // وسوم إثبات ملكية النطاق تُقرأ من الصفحة الرئيسية نفسها، فتُعرض معها ثم يُنقل الزائر (TAS-3281)
+            return DomainOwnership::metaTags($est)->isNotEmpty()
+                ? response()->view('store.domain-root', ['est' => $est, 'to' => route('login')]) : redirect()->route('login');
         }
 
         return $this->welcome($request);
@@ -36,7 +41,7 @@ class PlatformController extends Controller
     public function made(Request $request): View
     {
         $this->useLocale($request);
-        $from = \App\Platform\MadeWithLfeen::visit($request);
+        $from = MadeWithLfeen::visit($request);
         // تُعرض العلامة التجارية التي يراها الزبون فقط، ولا يظهر اسم المنشأة القانوني أبدًا (طلب حسن 07/12)
         $en = app()->getLocale() === 'en';
         $brand = $from ? (trim((string) ($en ? $from->brand_name_en : $from->brand_name)) ?: trim((string) ($en ? $from->brand_name : $from->brand_name_en))) : '';

@@ -175,6 +175,7 @@
                 <li>{{ __('قد يستغرق انتشار السجل من دقائق إلى ساعة.') }}</li>
                 <li>{{ __('يبقى :host يعمل كما هو، والجلسات على نطاقك لمستخدمي متجرك فقط.', ['host' => $platformHost]) }}</li>
             </ul>
+            <a href="{{ route('domain-ownership.index') }}" class="block border-t border-slate-200 pt-4 text-sm font-semibold hover:underline dark:border-slate-800" data-ownership-link>{{ __('إثبات ملكية النطاق لفيسبوك وجوجل وغيرها') }}</a>
         </aside>
     </div>
     {{-- النطاق غير المكتمل يُفحص كل 15 ثانية أثناء فتح الصفحة، وتتحدث الصفحة حين تتغير حالته --}}
