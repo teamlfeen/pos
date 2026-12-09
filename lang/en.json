@@ -18668,5 +18668,16 @@
     "بدون طباعة": "No printing",
     "افتح التطبيق": "Open the app",
     "التطبيق محمّل على هذا الجهاز: افتح «LFEEN POS» من سطح المكتب أو قائمة ابدأ. التحميل من جديد: Shift مع الضغط.": "The app is downloaded on this device: open \"LFEEN POS\" from the desktop or the Start menu. To download again, Shift-click.",
-    "التطبيق محمّل على هذا الجهاز. افتح «LFEEN POS» من أيقونته على سطح المكتب أو من قائمة ابدأ، وبيع منه لا من المتصفح، فتصل الفواتير إلى الطابعة مباشرة بلا نوافذ.": "The app is downloaded on this device. Open \"LFEEN POS\" from its desktop icon or the Start menu and sell from it, not the browser, so invoices go straight to the printer with no windows."
+    "التطبيق محمّل على هذا الجهاز. افتح «LFEEN POS» من أيقونته على سطح المكتب أو من قائمة ابدأ، وبيع منه لا من المتصفح، فتصل الفواتير إلى الطابعة مباشرة بلا نوافذ.": "The app is downloaded on this device. Open \"LFEEN POS\" from its desktop icon or the Start menu and sell from it, not the browser, so invoices go straight to the printer with no windows.",
+    "لا تريد تثبيت التطبيق؟ اطبع مباشرة من Chrome": "Don't want to install the app? Print directly from Chrome",
+    "يمنع Chrome أي موقع من الطباعة دون نافذة، إلا إذا فُتح بخيار الطباعة المباشرة. هذا الملف يضبطه على جهازك مرة واحدة: ينشئ اختصار «LFEEN POS» على سطح المكتب يفتح نقطة البيع، ومنه تذهب الفواتير إلى الطابعة مباشرة بلا نافذة. ولا يتغير Chrome الذي تستخدمه لغير ذلك.": "Chrome does not let any website print without a dialog unless it is opened with direct printing. This file sets that up on your device once: it creates an \"LFEEN POS\" shortcut on the desktop that opens the point of sale, and invoices from it go straight to the printer with no dialog. The Chrome you use for everything else is not changed.",
+    "1. اجعل طابعة الإيصالات الافتراضية": "1. Make the receipt printer the default",
+    "من إعدادات الطابعات في الجهاز، فإليها تذهب الطباعة المباشرة.": "In the device's printer settings: direct printing goes to it.",
+    "2. شغّل الملف مرة واحدة": "2. Run the file once",
+    "في ويندوز: إن ظهر تحذير فاختر «مزيد من المعلومات» ثم «تشغيل على أي حال». في ماك: افتحه بزر الفأرة الأيمن ثم «فتح».": "On Windows: if a warning appears, choose \"More info\" then \"Run anyway\". On Mac: right-click it and choose \"Open\".",
+    "3. افتح «LFEEN POS» من سطح المكتب": "3. Open \"LFEEN POS\" from the desktop",
+    "ادخل بحسابك أول مرة، ثم بِع منه كل يوم. الطباعة من نافذة Chrome العادية تبقى بنافذة.": "Sign in the first time, then sell from it every day. Printing from a regular Chrome window still shows the dialog.",
+    "ملف التجهيز لـ:os": "Setup file for :os",
+    "ملف يضبط Chrome على هذا الجهاز": "A file that sets up Chrome on this device",
+    "الطباعة المباشرة مفعّلة على هذا الجهاز: تذهب الفواتير إلى الطابعة الافتراضية بلا نافذة.": "Direct printing is on for this device: invoices go to the default printer with no dialog."
 }

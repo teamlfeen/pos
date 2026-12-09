@@ -130,6 +130,15 @@
             </details>
         @endif
         {{-- تحميل تطبيق سطح المكتب لكل مستخدم (TAS-3273): ملف نظام الجهاز مباشرة، ويختفي داخل التطبيق وعلى الآيباد --}}
+        {{-- اختصار Chrome للطباعة المباشرة (TAS-3278) يفتح ?print=direct في ملف تعريفه المستقل: يُحفظ فلا يُعرض زر التطبيق --}}
+        <script>(() => {
+            const u = new URL(location.href);
+            if (u.searchParams.get('print') !== 'direct') return;
+            u.searchParams.delete('print'); history.replaceState(history.state, '', u);
+            if (localStorage.getItem('lfeen.print.direct')) return;
+            localStorage.setItem('lfeen.print.direct', Date.now());
+            addEventListener('load', () => window.toast?.(@json(__('الطباعة المباشرة مفعّلة على هذا الجهاز: تذهب الفواتير إلى الطابعة الافتراضية بلا نافذة.')), 'success'));
+        })();</script>
         @php $deskOs = \App\Platform\DesktopLicenses::platformFor(request()->userAgent()); @endphp
         @if ($deskOs && \App\Platform\DesktopLicenses::file($deskOs))
             <a href="{{ route('desktop-app.download', ['platform' => $deskOs]) }}" id="deskApp" class="btn btn-ghost shrink-0 !py-1.5 text-sm max-sm:hidden" data-desktop-get="{{ $deskOs }}"
@@ -140,7 +149,7 @@
                  والتحميل من جديد يبقى بالضغط مع Shift --}}
             <script>(() => {
                 const a = document.getElementById('deskApp'), KEY = 'lfeen.desktop.downloaded';
-                if (window.sabeelDesktop || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform))) return a.remove();
+                if (window.sabeelDesktop || localStorage.getItem('lfeen.print.direct') || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform))) return a.remove();
                 const opened = () => { a.querySelector('span').textContent = @json(__('افتح التطبيق')); a.title = @json(__('التطبيق محمّل على هذا الجهاز: افتح «LFEEN POS» من سطح المكتب أو قائمة ابدأ. التحميل من جديد: Shift مع الضغط.')); };
                 if (localStorage.getItem(KEY)) opened();
                 a.addEventListener('click', e => {

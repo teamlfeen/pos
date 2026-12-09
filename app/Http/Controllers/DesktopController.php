@@ -3,10 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\DesktopDevice;
+use App\Platform\ChromeKiosk;
 use App\Platform\DesktopLicenses;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -61,6 +63,19 @@ class DesktopController extends Controller
         }
 
         return response()->download($path, basename($path), ['Cache-Control' => 'no-store, private']);
+    }
+
+    /** ملف تجهيز Chrome للطباعة المباشرة (TAS-3278): لأي مستخدم، يفتح نقطة البيع في هذا المتجر بلا نافذة الطباعة */
+    public function chrome(Request $request, ?string $platform = null): Response
+    {
+        $platform ??= DesktopLicenses::platformFor($request->userAgent()) ?? 'win32';
+        [$name, $body] = ChromeKiosk::file($platform, route('pos', ['print' => 'direct']));
+
+        return response($body, 200, [
+            'Content-Type' => $platform === 'darwin' ? 'application/zip' : 'application/octet-stream',
+            'Content-Disposition' => 'attachment; filename="'.$name.'"',
+            'Cache-Control' => 'no-store, private',
+        ]);
     }
 
     /** تحديث النسخة المثبتة (من 1.2.0): تحمّل ملف الإصدار الأحدث برمز ترخيصها، بلا جلسة */
