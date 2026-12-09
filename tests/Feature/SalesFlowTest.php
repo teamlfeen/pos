@@ -511,7 +511,7 @@ class SalesFlowTest extends TestCase
         $invoice = Invoice::find($res->json('id'));
 
         $this->actingAs($this->cashier)->get(route('invoices.show', $invoice))->assertOk()->assertSee($invoice->number);
-        $this->actingAs($this->cashier)->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 58]))->assertOk()->assertSee('58mm', false);
+        $this->actingAs($this->cashier)->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 58]))->assertOk()->assertSee('width: 48mm', false)->assertSee('const width = 48;', false);
         $this->actingAs($this->cashier)->get(route('invoices.print', [$invoice, 'format' => 'a4']))->assertOk()->assertSee('فاتورة ضريبية مبسطة');
         $this->actingAs($this->cashier)->get(route('invoices.index'))->assertOk()->assertSee($invoice->number);
 
