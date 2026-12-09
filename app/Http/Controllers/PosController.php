@@ -363,7 +363,8 @@ class PosController extends Controller
         }
         $extra = array_filter([
             'client_uuid' => $data['client_uuid'] ?? null,
-            'offline_at' => ! empty($data['offline_at']) ? Carbon::parse($data['offline_at']) : null,
+            // الجهاز يرسل toISOString() بتوقيت UTC، والقاعدة تحفظ الوقت كما هو بلا منطقة: يُحوَّل إلى توقيت التطبيق وإلا تأخر تاريخ الفاتورة 3 ساعات (BUG-3705)
+            'offline_at' => ! empty($data['offline_at']) ? Carbon::parse($data['offline_at'])->setTimezone(config('app.timezone')) : null,
         ]);
         if (isset($extra['offline_at'])) {
             $extra['issued_at'] = $extra['offline_at']; // تاريخ الفاتورة = وقت البيع الفعلي، والرقم يتسلسل عند المزامنة

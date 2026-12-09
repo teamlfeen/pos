@@ -73,6 +73,18 @@ class PosOfflineTest extends TestCase
         $this->assertEqualsWithDelta(100, (float) $invoice->total, 0.001);
     }
 
+    public function test_offline_time_sent_in_utc_is_stored_in_app_timezone(): void
+    {
+        // الجهاز يرسل new Date().toISOString() (UTC بلاحقة Z)، والفاتورة تُحفظ وتُطبع بوقت البيع الفعلي بتوقيت التطبيق (BUG-3705)
+        $at = now()->subHours(2)->startOfMinute();
+        $res = $this->sale(['client_uuid' => (string) Str::uuid(), 'offline_at' => $at->copy()->utc()->format('Y-m-d\\TH:i:s.v\\Z'), 'expected_total' => 100])->assertCreated();
+
+        $row = DB::table('invoices')->where('id', $res->json('id'))->first();
+        $this->assertSame($at->format('Y-m-d H:i:s'), $row->issued_at);
+        $this->assertSame($at->format('Y-m-d H:i:s'), $row->offline_at);
+        $this->assertTrue(Invoice::findOrFail($res->json('id'))->issued_at->equalTo($at));
+    }
+
     public function test_sync_is_refused_when_total_changed_or_sale_is_too_old(): void
     {
         $count = Invoice::count();
