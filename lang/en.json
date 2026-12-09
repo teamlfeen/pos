@@ -18665,5 +18665,8 @@
     "في ويندوز: إن ظهر تحذير فاختر «مزيد من المعلومات» ثم «تشغيل على أي حال». في ماك: اسحب التطبيق إلى «التطبيقات» وافتحه أول مرة بزر الفأرة الأيمن ثم «فتح».": "On Windows: if a warning appears, choose “More info” then “Run anyway”. On Mac: drag the app to Applications and open it the first time with a right-click then “Open”.",
     "نقطة البيع في نافذة مستقلة على ويندوز وماك، تطبع الإيصالات مباشرة بطول الفاتورة.": "The point of sale in its own window on Windows and Mac, printing receipts directly at the length of the invoice.",
     "يتحدث التطبيق وحده عند صدور إصدار جديد، ويعمل :h ساعة دون اتصال.": "The app updates itself when a new version is released, and works :h hours offline.",
-    "بدون طباعة": "No printing"
+    "بدون طباعة": "No printing",
+    "افتح التطبيق": "Open the app",
+    "التطبيق محمّل على هذا الجهاز: افتح «LFEEN POS» من سطح المكتب أو قائمة ابدأ. التحميل من جديد: Shift مع الضغط.": "The app is downloaded on this device: open \"LFEEN POS\" from the desktop or the Start menu. To download again, Shift-click.",
+    "التطبيق محمّل على هذا الجهاز. افتح «LFEEN POS» من أيقونته على سطح المكتب أو من قائمة ابدأ، وبيع منه لا من المتصفح، فتصل الفواتير إلى الطابعة مباشرة بلا نوافذ.": "The app is downloaded on this device. Open \"LFEEN POS\" from its desktop icon or the Start menu and sell from it, not the browser, so invoices go straight to the printer with no windows."
 }

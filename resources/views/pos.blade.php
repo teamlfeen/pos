@@ -136,7 +136,18 @@
                title="{{ __('تحميل تطبيق سطح المكتب لـ:os', ['os' => __(\App\Models\DesktopDevice::PLATFORMS[$deskOs])]) }}">
                 <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4h18v12H3zM8 20h8M12 7v6m-3-3l3 3 3-3"/></svg><span class="max-xl:hidden">{{ __('تطبيق سطح المكتب') }}</span>
             </a>
-            <script>(() => { if (window.sabeelDesktop || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform))) document.getElementById('deskApp').remove(); })();</script>
+            {{-- بعد تحميله على هذا الجهاز (BUG-3710، «حملته ولسا يجي تحميل»): الزر يذكّر بفتح التطبيق المثبت، فالطباعة المباشرة فيه لا في المتصفح.
+                 والتحميل من جديد يبقى بالضغط مع Shift --}}
+            <script>(() => {
+                const a = document.getElementById('deskApp'), KEY = 'lfeen.desktop.downloaded';
+                if (window.sabeelDesktop || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform))) return a.remove();
+                const opened = () => { a.querySelector('span').textContent = @json(__('افتح التطبيق')); a.title = @json(__('التطبيق محمّل على هذا الجهاز: افتح «LFEEN POS» من سطح المكتب أو قائمة ابدأ. التحميل من جديد: Shift مع الضغط.')); };
+                if (localStorage.getItem(KEY)) opened();
+                a.addEventListener('click', e => {
+                    if (localStorage.getItem(KEY) && !e.shiftKey) { e.preventDefault(); return window.toast?.(@json(__('التطبيق محمّل على هذا الجهاز. افتح «LFEEN POS» من أيقونته على سطح المكتب أو من قائمة ابدأ، وبيع منه لا من المتصفح، فتصل الفواتير إلى الطابعة مباشرة بلا نوافذ.')), 'warning'); }
+                    localStorage.setItem(KEY, Date.now()); setTimeout(opened, 500);
+                });
+            })();</script>
         @endif
         {{-- وضع ملء الشاشة (TAS-2908): الكاشير وحده بلا قائمة جانبية ولا رأس --}}
         <button type="button" id="focusBtn" class="btn btn-ghost shrink-0 !px-2 !py-1.5 max-lg:hidden" onclick="POS.focusMode()" title="{{ __('ملء الشاشة') }} (Alt+Enter)" aria-pressed="false" aria-label="{{ __('ملء الشاشة') }}">
@@ -2654,19 +2665,19 @@
         }
 
         // إيصال مؤقت حراري 80مم (بدون QR زاتكا — الفاتورة الضريبية تصدر عند المزامنة). يُطبع من الصفحة نفسها (عنصر للطباعة فقط)
-        // لا من نافذة منبثقة يحجبها المتصفح (BUG-3705)، وبمقاس الإيصال نفسه: صفحة 80 ملم والمحتوى في شريط داخل رأس الطابعة،
+        // لا من نافذة منبثقة يحجبها المتصفح (BUG-3705)، وبمقاس الإيصال نفسه: صفحة 80 ملم والمحتوى في وسطها داخل رأس الطابعة،
         // وتطبيق سطح المكتب يقرأ المقاس من data-print-page
         function printReceipt(e) {
             if (!e) return;
             const d = new Intl.DateTimeFormat('en-GB', {timeZone: TZ, dateStyle: 'short', timeStyle: 'short'}).format(new Date(e.at));
             document.getElementById('offRcpt')?.remove(); document.getElementById('offRcptCss')?.remove();
             const css = document.createElement('style'); css.id = 'offRcptCss';
-            css.textContent = `#offRcpt{position:absolute;inset-inline-start:-9999px;top:0;width:72mm;box-sizing:border-box;padding:2mm 2.5mm;background:#fff;color:#000;font-family:'Cairo',system-ui,sans-serif;font-size:12px;direction:rtl}
+            css.textContent = `#offRcpt{position:absolute;inset-inline-start:-9999px;top:0;width:72mm;box-sizing:border-box;padding:2mm 4.5mm;background:#fff;color:#000;font-family:'Cairo',system-ui,sans-serif;font-size:12px;direction:rtl}
                 #offRcpt h1{font-size:15px;text-align:center;margin:0} #offRcpt .c{text-align:center} #offRcpt .muted{font-size:11px} #offRcpt table{width:100%;border-collapse:collapse}
                 #offRcpt td{padding:2px 0;vertical-align:top} #offRcpt .n{text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums} #offRcpt hr{border:0;border-top:1px dashed #000;margin:6px 0}
                 #offRcpt .box{border:1px solid #000;padding:4px;text-align:center;font-weight:700;margin:6px 0} #offRcpt .big{font-size:15px;font-weight:700}
                 @media print{html,body{width:80mm!important;min-width:0!important;margin:0!important;background:#fff!important} body>*:not(#offRcpt){display:none!important}
-                #offRcpt{position:static;margin:0 6mm 0 2mm}}`;
+                #offRcpt{position:static;margin:0 4mm}}`;
             const r = document.createElement('div'); r.id = 'offRcpt';
             r.innerHTML = `<h1>${esc(SHOP.name)}</h1><div class="c muted">${esc(SHOP.place)}</div>
                 <div class="box">${__('إيصال مؤقت — بيع بدون اتصال')}</div>
