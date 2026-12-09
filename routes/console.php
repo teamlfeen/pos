@@ -22,7 +22,7 @@ use Illuminate\Support\Str;
 // إرسال الفواتير الموقّعة للهيئة (الإبلاغ خلال 24 ساعة) — يشتغل كل دقيقة
 Artisan::command('zatca:report {--limit=50} {--invoice=}', function (Reporter $reporter) {
     // الشهادات المنتهية توقف التوقيع
-    $expired = ZatcaEgsUnit::where('status', 'active')->where('certificate_expires_at', '<', now())->update(['status' => 'expired']);
+    $expired = ZatcaEgsUnit::whereIn('status', ['active', 'suspended'])->where('certificate_expires_at', '<', now())->update(['status' => 'expired']);
     $r = $reporter->run((int) $this->option('limit'), $this->option('invoice') ? (int) $this->option('invoice') : null);
     $this->info("أُرسلت {$r['sent']}: مقبولة {$r['accepted']}، لم تنجح {$r['failed']}".($expired ? "، وحدات انتهت شهادتها {$expired}" : ''));
 })->purpose('إبلاغ/اعتماد الفواتير المعلقة لدى هيئة الزكاة');

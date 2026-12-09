@@ -75,6 +75,7 @@
                 @if ($egs?->last_error && $egs->last_error['step'] !== 'compliance')
                     <div class="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-300">
                         {{ __('آخر خطأ') }} ({{ $egs->last_error['step'] }}{{ isset($egs->last_error['status']) ? ' · HTTP '.$egs->last_error['status'] : '' }}): {{ $egs->last_error['message'] ?? '' }}
+                        @if ($egs->status === 'suspended')<div class="mt-1 text-xs" data-zatca-recheck>{{ __('يُعاد فحص الصلاحية تلقائيًا كل ساعة، وتعود الوحدة فعّالة عند أول فاتورة تقبلها الهيئة. ويمكنك الضغط على «إعادة الإرسال» لفاتورة معلّقة لتفحصها الآن.') }}</div>@endif
                     </div>
                 @endif
 
@@ -164,14 +165,21 @@
             <thead><tr><th>{{ __('الفاتورة') }}</th><th>{{ __('الفرع') }}</th><th>{{ __('النوع') }}</th><th>{{ __('الحالة') }}</th><th class="text-center">{{ __('المحاولات') }}</th><th>{{ __('رد الهيئة') }}</th><th></th></tr></thead>
             <tbody>
             @forelse ($attention as $inv)
-                @php [$zl, $zc] = $inv->zatcaBadge(); $resp = $inv->zatca_response ?? []; @endphp
+                @php
+                    [$zl, $zc] = $inv->zatcaBadge();
+                    $why = \App\Zatca\Reporter::explain($inv->zatca_response ?? []);
+                    $next = in_array($inv->zatca_status, \App\Zatca\Reporter::PENDING, true) ? $inv->zatca_next_attempt_at?->timezone(config('app.display_timezone')) : null;
+                @endphp
                 <tr>
                     <td><a href="{{ route('invoices.show', $inv) }}" class="font-medium hover:underline">{{ $inv->number }}</a><div class="text-xs text-slate-500">{{ $inv->issued_at?->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</div></td>
                     <td>{{ $inv->branch?->code }}</td>
                     <td class="text-sm">{{ $inv->type === 'standard' ? __('ضريبية (اعتماد)') : __('مبسطة (إبلاغ)') }}</td>
                     <td><span class="badge {{ $zc }}">{{ __($zl) }}</span></td>
                     <td class="text-center tabular-nums">{{ $inv->zatca_attempts }}</td>
-                    <td class="max-w-md text-xs text-slate-500" dir="auto">{{ isset($resp['http']) ? 'HTTP '.$resp['http'].' · ' : '' }}{{ implode(' | ', array_slice($resp['errors'] ?? [], 0, 2)) ?: ($inv->zatca_next_attempt_at ? __('المحاولة التالية :time', ['time' => $inv->zatca_next_attempt_at->timezone(config('app.display_timezone'))->format('H:i')]) : '—') }}</td>
+                    <td class="max-w-md text-xs text-slate-500" dir="auto" data-zatca-why>
+                        {{ $why ?? '—' }}
+                        @if ($next)<div class="mt-0.5 tabular-nums" data-zatca-next>{{ __('المحاولة التالية :time', ['time' => $next->isToday() ? $next->format('H:i') : $next->format('Y-m-d H:i')]) }}</div>@endif
+                    </td>
                     <td class="whitespace-nowrap text-sm">
                         <form method="POST" action="{{ route('invoices.zatca-resubmit', $inv) }}" class="inline">@csrf<button class="me-3 text-slate-600 hover:underline dark:text-slate-300">{{ __('إعادة الإرسال') }}</button></form>
                         <a href="{{ route('invoices.zatca-xml', $inv) }}" class="text-slate-600 hover:underline dark:text-slate-300">XML</a>

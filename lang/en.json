@@ -18636,5 +18636,11 @@
     "بحث في العقود": "Search contracts",
     "تُحفظ في المعدات وتُضاف إلى العقد الحالي.": "Saved to your equipment and added to the current contract.",
     "حفظ وإضافة للعقد": "Save and add to contract",
-    "معدة جديدة": "New equipment"
+    "معدة جديدة": "New equipment",
+    "تعذّر الاتصال ببوابة الهيئة (انقطاع أو انتهاء المهلة).": "Could not reach the ZATCA gateway (connection lost or timed out).",
+    "بوابة الهيئة مزدحمة الآن (429).": "The ZATCA gateway is busy right now (429).",
+    "خلل مؤقت في بوابة الهيئة (:code).": "Temporary ZATCA gateway fault (:code).",
+    "رفضت الهيئة صلاحية الوحدة (:code).": "ZATCA rejected the unit credentials (:code).",
+    "حجبت بوابة الهيئة الطلب مؤقتًا (403).": "The ZATCA gateway blocked the request for now (403).",
+    "يُعاد فحص الصلاحية تلقائيًا كل ساعة، وتعود الوحدة فعّالة عند أول فاتورة تقبلها الهيئة. ويمكنك الضغط على «إعادة الإرسال» لفاتورة معلّقة لتفحصها الآن.": "The credentials are re-checked automatically every hour, and the unit becomes active again with the first invoice ZATCA accepts. You can also press «Resend» on a pending invoice to check now."
 }
