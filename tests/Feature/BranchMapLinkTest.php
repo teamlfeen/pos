@@ -56,12 +56,13 @@ class BranchMapLinkTest extends TestCase
 
     public function test_menu_store_and_tracking_show_directions_and_share(): void
     {
-        // منيو فرع المطعم: الرابط المحفوظ بدل البحث بالعنوان
+        // منيو فرع المطعم: الرابط المحفوظ بدل البحث بالعنوان، في أيقونة الموقع بين أيقونات التواصل
+        // (منيو الطلب بلا شريط سفلي منذ TAS-3234، فلا زرّا «الاتجاهات» و«مشاركة الموقع» فيه)
         $food = User::where('email', 'restaurant@sabeel.test')->first();
         $fb = Branch::where('establishment_id', $food->establishment_id)->orderBy('id')->first();
         $fb->update(['map_url' => self::LINK]);
         $this->get(route('branch.menu', $fb->menu_token ?: tap($fb)->renewMenuToken()->menu_token))->assertOk()
-            ->assertSee('href="'.self::LINK.'"', false)->assertSee('data-share-location', false)->assertSee('data-directions', false);
+            ->assertSee('href="'.self::LINK.'"', false)->assertSee('data-contact="map"', false);
 
         // المتجر الإلكتروني (استلام من الفرع): بلا رابط محفوظ يُبنى رابط بحث من العنوان، ومعه الرابط المحفوظ
         $est = User::where('email', 'admin@sabeel.test')->first()->establishment;
