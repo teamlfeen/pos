@@ -38,7 +38,7 @@ class PrintJobController extends Controller
             'url' => ['required', 'string', 'max:500'],
             'copies' => ['nullable', 'integer', 'between:1,5'],
             'status' => ['required', Rule::in(['printed', 'sent', 'preview', 'fallback', 'failed'])],
-            'via' => ['nullable', Rule::in(['qz', 'network', 'browser', 'dialog'])],
+            'via' => ['nullable', Rule::in(['qz', 'network', 'browser', 'desktop', 'dialog'])],
             'error' => ['nullable', 'string', 'max:500'],
         ]);
         $register = ($data['register'] ?? null) ? CashRegister::forUser($u)->where('public_id', $data['register'])->first() : null;

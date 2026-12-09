@@ -113,8 +113,19 @@ window.lfeenPrint = async (doc, url, opts = {}) => {
         }
     }
     for (let i = 0; i < copies; i++) { if (i) await wait(2500); window.printFrame(withAutoprint(target)); }
-    if (cfg) log(cfg, { ...base, status: 'sent', via: 'browser' });
+    // تطبيق سطح المكتب يطبع مباشرة على طابعته المحفوظة، والمتصفح يعرض نافذته (BUG-3716): يُميَّزان في السجل
+    const desktop = Boolean(window.sabeelDesktop);
+    if (cfg) log(cfg, { ...base, status: 'sent', via: desktop ? 'desktop' : 'browser' });
+    if (!desktop) browserHint();
     return 'sent';
+};
+
+// المتصفح يفرض نافذة اختيار الطابعة في كل طباعة ولا يستطيع موقع تجاوزها: يُشرح ذلك للكاشير مرة كل أسبوع على الجهاز
+const HINT_KEY = 'lfeen.print.browserHint';
+const browserHint = () => {
+    if (!matchMedia('(min-width: 640px)').matches || +localStorage.getItem(HINT_KEY) > Date.now() - 7 * 864e5) return; // التطبيق للحاسب لا للجوال
+    localStorage.setItem(HINT_KEY, String(Date.now()));
+    setTimeout(() => window.toast?.(__('المتصفح يعرض نافذة الطباعة مع كل فاتورة ولا يمكن لأي موقع إخفاؤها. للطباعة المباشرة على الطابعة دون نافذة، بِع من تطبيق LFEEN POS (زر «تطبيق سطح المكتب» أعلى نقطة البيع).'), 'warning'), 1500);
 };
 
 // روابط الطباعة في كل الصفحات: المستندات التي لها إعداد في صندوق الجهاز تتبعه (app.js يسأل قبل فتح المعاينة)

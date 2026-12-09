@@ -459,20 +459,60 @@ function setServer(value) {
 
 // الطابعات المتاحة (تُقرأ عند بناء القائمة، وتُحدَّث قبل الطباعة إن كانت فارغة)
 let printers = [];
+// الفحص الآلي فقط: طابعات وهمية بدل طابعات الجهاز (LFEEN_POS_FAKE_PRINTERS='[{"name":"…"}]')
+const FAKE_PRINTERS = PRINT_DRY && process.env.LFEEN_POS_FAKE_PRINTERS ? JSON.parse(process.env.LFEEN_POS_FAKE_PRINTERS) : null;
 async function loadPrinters() {
+  if (FAKE_PRINTERS) return (printers = FAKE_PRINTERS);
   printers = await win.webContents.getPrintersAsync().catch(() => printers);
   return printers;
 }
 
-/** طابعة الدور: اختيار الكاشير من قائمة «الطباعة»، وإلا الحرارية تلقائيًا، وإلا طابعة النظام الافتراضية */
-const printerFor = (kind) => printing.choosePrinter(printers, kind, kind === 'kitchen' ? cfg.kitchenPrinter : cfg.receiptPrinter);
+/** طابعة الدور: اختيار الكاشير، وإلا الحرارية تلقائيًا، وإلا يُسأل الكاشير مرة واحدة ويُحفظ اختياره (BUG-3716) */
+const ROLE_KEY = { receipt: 'receiptPrinter', kitchen: 'kitchenPrinter' };
+const resolveFor = (kind) => printing.resolvePrinter(printers, kind, cfg[ROLE_KEY[kind]], kind === 'kitchen' ? cfg.receiptPrinter : null);
+const asking = {};
 
-function printOptions(url, page) {
-  let kitchen = false;
+/** اسم الطابعة، أو undefined لطابعة النظام، أو null إن ألغى الكاشير الاختيار (فلا يُطبع شيء) */
+async function printerFor(kind) {
+  if (!printers.length) await loadPrinters();
+  const r = resolveFor(kind);
+  if (!r.ask) return r.name;
+  if (!cfg.silent) return undefined; // نافذة الطباعة ستظهر على أي حال وفيها الاختيار
+  return (asking[kind] ??= askPrinter(kind, r.ask).finally(() => delete asking[kind]));
+}
+
+async function askPrinter(kind, names) {
+  const shown = names.slice(0, 8);
+  const label = (n) => printers.find((p) => p.name === n)?.displayName || n;
+  if (PRINT_DRY) { // الفحص الآلي: يُسجَّل السؤال ويُختار الأول
+    console.log('LFEEN_PRINTER_ASK ' + JSON.stringify({ kind, options: shown }));
+  }
+  const { response } = PRINT_DRY ? { response: 0 } : await dialog.showMessageBox(win, {
+    type: 'question', noLink: true, defaultId: 0, cancelId: shown.length,
+    buttons: [...shown.map(label), t(lang, 'cancel')],
+    title: t(lang, 'appName'),
+    message: t(lang, kind === 'kitchen' ? 'askKitchenPrinter' : 'askReceiptPrinter'),
+    detail: t(lang, 'askPrinterDetail'),
+  });
+  if (response >= shown.length) return null;
+  cfg[ROLE_KEY[kind]] = shown[response];
+  persist();
+  buildMenu();
+  return shown[response];
+}
+
+const kindOf = (url) => {
   try {
-    kitchen = KITCHEN.test(new URL(url).pathname);
-  } catch {}
-  return printing.printOptions({ silent: cfg.silent, deviceName: printerFor(kitchen ? 'kitchen' : 'receipt'), page });
+    return KITCHEN.test(new URL(url).pathname) ? 'kitchen' : 'receipt';
+  } catch {
+    return 'receipt';
+  }
+};
+
+/** خيارات الطباعة لرابط، أو null إن ألغى الكاشير اختيار الطابعة */
+async function printOptions(url, page) {
+  const deviceName = await printerFor(kindOf(url));
+  return deviceName === null ? null : printing.printOptions({ silent: cfg.silent, deviceName, page });
 }
 
 ipcMain.on('print', async (e, { page } = {}) => {
@@ -481,15 +521,13 @@ ipcMain.on('print', async (e, { page } = {}) => {
   const frame = e.senderFrame;
   if (!frame || !sameOrigin(frame.url)) return;
   if (!printers.length) await loadPrinters();
-  if (frame === e.sender.mainFrame && PRINT_DRY) {
-    console.log('LFEEN_PRINT ' + JSON.stringify({ url: frame.url, top: true, page: page || null, printers: printers.map((p) => p.name), ...printOptions(frame.url, page) }));
+  if (frame !== e.sender.mainFrame) return printUrl(frame.url, page);
+  const opts = await printOptions(frame.url, page);
+  if (PRINT_DRY) {
+    console.log('LFEEN_PRINT ' + JSON.stringify({ url: frame.url, top: true, page: page || null, printers: printers.map((p) => p.name), ...opts, cancelled: !opts }));
     return;
   }
-  if (frame === e.sender.mainFrame) {
-    e.sender.print(printOptions(frame.url, page), (ok, why) => ok || printFailed(why));
-  } else {
-    printUrl(frame.url, page);
-  }
+  if (opts) e.sender.print(opts, (ok, why) => ok || printFailed(why));
 });
 
 /** الإطار المخفي (إيصال أو تذكرة تطبع نفسها) يُحمَّل في نافذة مخفية، ويُقرأ مقاسه بعد اكتمال القياس ثم يُطبع */
@@ -497,15 +535,17 @@ function printUrl(url, page) {
   const pw = new BrowserWindow({ show: false, webPreferences: webPreferences() });
   printWindows.add(pw);
   const done = () => !pw.isDestroyed() && pw.destroy();
-  setTimeout(done, 60000);
+  setTimeout(done, 180000); // يتسع لسؤال الكاشير عن الطابعة أول مرة
   pw.webContents.once('did-finish-load', () => setTimeout(async () => {
     if (pw.isDestroyed()) return;
     const measured = await pw.webContents.executeJavaScript('document.fonts.ready.then(() => document.documentElement.dataset.printPage || "")').catch(() => '');
+    const opts = await printOptions(url, measured || page);
     if (PRINT_DRY) { // الفحص الآلي: المسار نفسه دون إرسال للطابعة
-      console.log('LFEEN_PRINT ' + JSON.stringify({ url, top: false, page: measured || page || null, framePage: page || null, ...printOptions(url, measured || page) }));
+      console.log('LFEEN_PRINT ' + JSON.stringify({ url, top: false, page: measured || page || null, framePage: page || null, ...opts, cancelled: !opts }));
       return done();
     }
-    pw.webContents.print(printOptions(url, measured || page), (ok, why) => {
+    if (!opts || pw.isDestroyed()) return done();
+    pw.webContents.print(opts, (ok, why) => {
       if (!ok) printFailed(why);
       setTimeout(done, 500);
     });
@@ -521,10 +561,12 @@ function printFailed(why) {
 
 async function testPrint(kind) {
   await loadPrinters();
+  const device = await printerFor(kind);
+  if (device === null) return;
   const html = `<!doctype html><meta charset="utf-8"><body style="font:14px system-ui;width:72mm;margin:0;padding:4mm;box-sizing:border-box;direction:${lang === 'ar' ? 'rtl' : 'ltr'}">
-    <h3 style="margin:0 0 6px">${t(lang, 'appName')} — ${t(lang, 'testTitle')}</h3><p>${t(lang, kind === 'kitchen' ? 'kitchenPrinter' : 'receiptPrinter')}: ${printerFor(kind) || t(lang, 'defaultPrinter')}</p>
+    <h3 style="margin:0 0 6px">${t(lang, 'appName')} — ${t(lang, 'testTitle')}</h3><p>${t(lang, kind === 'kitchen' ? 'kitchenPrinter' : 'receiptPrinter')}: ${device || t(lang, 'defaultPrinter')}</p>
     <p>${t(lang, 'testLine')}</p><p dir="ltr">${new Date().toLocaleString()}</p></body>`;
-  const opts = printing.printOptions({ silent: cfg.silent, deviceName: printerFor(kind), page: '72x60' });
+  const opts = printing.printOptions({ silent: cfg.silent, deviceName: device, page: '72x60' });
   const pw = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true } });
   printWindows.add(pw);
   pw.webContents.once('did-finish-load', () => pw.webContents.print(opts, (ok, why) => {
@@ -539,10 +581,11 @@ async function testPrint(kind) {
 async function buildMenu() {
   await loadPrinters();
   const L = (k, v) => t(lang, k, v);
-  // «تلقائي» يعرض الطابعة التي اختارها التطبيق (الحرارية أو طابعة النظام الافتراضية)
+  // «تلقائي» يعرض الطابعة التي يختارها التطبيق، أو أنه سيسأل عند أول طباعة
   const autoName = (key) => {
-    const n = printing.choosePrinter(printers, key === 'kitchenPrinter' ? 'kitchen' : 'receipt', null);
-    return n ? (printers.find((p) => p.name === n)?.displayName || n) : L('defaultPrinter');
+    const r = printing.resolvePrinter(printers, key === 'kitchenPrinter' ? 'kitchen' : 'receipt', null, key === 'kitchenPrinter' ? cfg.receiptPrinter : null);
+    if (r.ask) return L('askOnFirstPrint');
+    return r.name ? (printers.find((p) => p.name === r.name)?.displayName || r.name) : L('defaultPrinter');
   };
   const printerItems = (key) => [
     { label: L('autoPrinter', { name: autoName(key) }), type: 'radio', checked: !cfg[key], click: () => { cfg[key] = null; persist(); } },

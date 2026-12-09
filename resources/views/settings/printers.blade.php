@@ -100,9 +100,9 @@
                         <tr data-job="{{ $j->id }}">
                             <td class="whitespace-nowrap text-sm tabular-nums text-slate-500"><bdi dir="ltr">{{ $j->created_at->tz($tz)->format('m-d H:i') }}</bdi></td>
                             <td class="min-w-0"><div class="font-medium">{{ $j->title ?: __(Printing::DOCS[$j->document][0] ?? 'صفحة الاختبار') }}</div>
-                                <div class="text-xs text-slate-500 sm:hidden">{{ $j->printer?->name ?? __('طابعة الجهاز') }}</div>
+                                <div class="text-xs text-slate-500 sm:hidden">{{ $j->printer?->name ?? ($j->via === 'desktop' ? __('تطبيق سطح المكتب') : __('طابعة الجهاز')) }}</div>
                                 @if ($j->error)<div class="max-w-72 text-xs text-rose-600 dark:text-rose-400">{{ $j->error }}</div>@endif</td>
-                            <td class="max-sm:hidden">{{ $j->printer?->name ?? __('طابعة الجهاز') }}</td>
+                            <td class="max-sm:hidden">{{ $j->printer?->name ?? ($j->via === 'desktop' ? __('تطبيق سطح المكتب') : __('طابعة الجهاز')) }}</td>
                             <td class="text-sm max-md:hidden">{{ $j->register?->name ?? '—' }}@if ($j->user)<div class="text-xs text-slate-500">{{ $j->user->name }}</div>@endif</td>
                             <td><span class="{{ PrintJob::BADGES[$j->status] ?? 'badge' }}">{{ __(PrintJob::STATUSES[$j->status] ?? $j->status) }}</span>@if ($j->attempts > 1)<div class="text-xs text-slate-500">{{ __(':n محاولات', ['n' => $j->attempts]) }}</div>@endif</td>
                             <td class="text-end">

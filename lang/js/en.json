@@ -1718,5 +1718,6 @@
     "استُعيدت المسودة :r. اختر طريقة الدفع.": "Draft :r restored. Choose a payment method.",
     "حذف المسودة؟ لن تصدر لها فاتورة.": "Delete the draft? No invoice will be issued for it.",
     "حُذفت المسودة.": "Draft deleted.",
-    "إلغاء رابط الدفع؟ يبقى الطلب مسودة «لم يتم الدفع» تكمل دفعها بطريقة أخرى.": "Cancel the payment link? The order stays as a “Not paid” draft that you can pay another way."
+    "إلغاء رابط الدفع؟ يبقى الطلب مسودة «لم يتم الدفع» تكمل دفعها بطريقة أخرى.": "Cancel the payment link? The order stays as a “Not paid” draft that you can pay another way.",
+    "المتصفح يعرض نافذة الطباعة مع كل فاتورة ولا يمكن لأي موقع إخفاؤها. للطباعة المباشرة على الطابعة دون نافذة، بِع من تطبيق LFEEN POS (زر «تطبيق سطح المكتب» أعلى نقطة البيع).": "The browser shows its print dialog with every invoice, and no website can hide it. To print straight to the printer without a dialog, sell from the LFEEN POS app (the \"Desktop app\" button at the top of the POS)."
 }

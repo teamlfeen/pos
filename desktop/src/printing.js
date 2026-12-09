@@ -34,6 +34,25 @@ function choosePrinter(printers, role, chosen) {
   return (thermal.find((p) => !KITCHEN.test(text(p))) || thermal[0])?.name;
 }
 
+/**
+ * قرار الطباعة لدور (BUG-3716): {name} للطباعة مباشرة، أو {ask: [أسماء]} حين لا تُعرف الطابعة يقينًا، فيسأل التطبيق
+ * الكاشير مرة واحدة ويحفظ اختياره. لا يُرسل تلقائيًا إلى طابعة افتراضية (PDF وOneNote والفاكس) ولا إلى «طابعة النظام
+ * الافتراضية» المجهولة: كانت الإيصالات تذهب إليها بصمت فيعود الكاشير إلى المتصفح ونافذته في كل فاتورة.
+ * fallback = اختيار دور آخر يُستعمل قبل السؤال (المطبخ يأخذ طابعة الإيصالات).
+ */
+function resolvePrinter(printers, role, chosen, fallback) {
+  const list = Array.isArray(printers) ? printers : [];
+  const auto = choosePrinter(list, role, chosen);
+  if (auto) return { name: auto };
+  if (fallback && list.some((p) => p.name === fallback)) return { name: fallback };
+  if (!list.length) return { name: undefined }; // تعذّرت قراءة الطابعات: طابعة النظام
+  const real = list.filter((p) => !VIRTUAL.test(text(p)));
+  if (real.length === 1) return { name: real[0].name };
+  // الطابعات الحقيقية أولًا، والافتراضية للنظام أولها، ثم الافتراضية (PDF) آخرًا
+  const order = (p) => (VIRTUAL.test(text(p)) ? 2 : p.isDefault ? 0 : 1);
+  return { ask: [...list].sort((a, b) => order(a) - order(b)).map((p) => p.name) };
+}
+
 /** "72x183" (ملم) → {width, height} بالميكرون، أو null لقيمة غير صالحة */
 function pageSize(value) {
   const m = /^(\d{2,3}(?:\.\d+)?)x(\d{1,5}(?:\.\d+)?)$/.exec(String(value || '').trim());
@@ -56,4 +75,4 @@ function printOptions({ silent = true, deviceName, page } = {}) {
   };
 }
 
-module.exports = { choosePrinter, pageSize, printOptions, isThermal };
+module.exports = { choosePrinter, resolvePrinter, pageSize, printOptions, isThermal };

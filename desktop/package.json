@@ -1,7 +1,7 @@
 {
   "name": "lfeen-pos-desktop",
   "productName": "LFEEN POS",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "LFEEN point of sale for Windows and macOS (TAS-3110)",
   "author": "RoyDigi",
   "license": "UNLICENSED",

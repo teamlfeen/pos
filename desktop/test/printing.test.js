@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { choosePrinter, pageSize, printOptions } = require('../src/printing');
+const { choosePrinter, resolvePrinter, pageSize, printOptions } = require('../src/printing');
 
 const office = { name: 'HP_LaserJet_M404', displayName: 'HP LaserJet Pro M404', description: '', options: {} };
 const pdf = { name: 'Microsoft Print to PDF', displayName: 'Microsoft Print to PDF', options: {} };
@@ -48,4 +48,22 @@ test('print options: silent by default with an explicit page, else the printer d
   assert.strictEqual(a4.usePrinterDefaultPageSize, true);
   assert.strictEqual(a4.pageSize, undefined);
   assert.strictEqual(a4.deviceName, undefined);
+});
+
+test('an unknown receipt printer is asked once instead of printing silently to the system default or a PDF printer (BUG-3716)', () => {
+  const unnamed = { name: 'Printer_USB', displayName: 'USB Printer', options: {} };
+  const onenote = { name: 'OneNote (Desktop)', displayName: 'OneNote (Desktop)', options: {} };
+  assert.deepStrictEqual(resolvePrinter([office, xp], 'receipt', null), { name: 'XP-80C' });
+  assert.deepStrictEqual(resolvePrinter([pdf, unnamed, office], 'receipt', null), { ask: ['Printer_USB', 'HP_LaserJet_M404', 'Microsoft Print to PDF'] });
+  assert.deepStrictEqual(resolvePrinter([pdf, onenote, unnamed], 'receipt', null), { name: 'Printer_USB' }); // الوحيدة الحقيقية
+  assert.deepStrictEqual(resolvePrinter([pdf, unnamed, office], 'receipt', 'Printer_USB'), { name: 'Printer_USB' }); // المحفوظ لا يُسأل عنه
+  assert.deepStrictEqual(resolvePrinter([pdf, unnamed, office], 'receipt', 'Gone'), { ask: ['Printer_USB', 'HP_LaserJet_M404', 'Microsoft Print to PDF'] });
+  assert.deepStrictEqual(resolvePrinter([], 'receipt', null), { name: undefined });
+});
+
+test('kitchen tickets use the saved receipt printer before asking', () => {
+  const unnamed = { name: 'Printer_USB', displayName: 'USB Printer', options: {} };
+  assert.deepStrictEqual(resolvePrinter([unnamed, office], 'kitchen', null, 'Printer_USB'), { name: 'Printer_USB' });
+  assert.deepStrictEqual(resolvePrinter([unnamed, office], 'kitchen', 'HP_LaserJet_M404', 'Printer_USB'), { name: 'HP_LaserJet_M404' });
+  assert.ok(resolvePrinter([unnamed, office], 'kitchen', null, null).ask);
 });

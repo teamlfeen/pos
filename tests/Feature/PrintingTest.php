@@ -152,6 +152,15 @@ class PrintingTest extends TestCase
         $this->actingAs($this->owner)->get(route('printers.index'))->assertOk()->assertSee('فاتورة 1')->assertSee(__('من نافذة المتصفح'));
     }
 
+    public function test_desktop_app_prints_are_logged_apart_from_the_browser(): void
+    {
+        $this->actingAs($this->owner)->postJson(route('print-jobs.log'), ['register' => $this->register->public_id, 'document' => 'invoice',
+            'title' => 'فاتورة 7', 'url' => '/invoices/abc/print?autoprint=1', 'copies' => 1, 'status' => 'sent', 'via' => 'desktop'])->assertOk();
+        $this->assertSame(['sent', 'desktop'], [PrintJob::latest('id')->value('status'), PrintJob::latest('id')->value('via')]);
+        $this->actingAs($this->owner)->get(route('printers.index'))->assertOk()->assertSee('فاتورة 7')->assertSee(__('تطبيق سطح المكتب'));
+        $this->actingAs($this->owner)->postJson(route('print-jobs.log'), ['document' => 'invoice', 'url' => '/x', 'status' => 'sent', 'via' => 'other'])->assertUnprocessable();
+    }
+
     public function test_station_on_printer_queues_tickets_and_devices_claim_them_once(): void
     {
         $p = $this->addPrinter();
