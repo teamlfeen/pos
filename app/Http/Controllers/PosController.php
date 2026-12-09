@@ -853,8 +853,17 @@ class PosController extends Controller
         // طلبات المتجر الإلكتروني المفتوحة لفرع الصندوق (الشاشة تنبّه على الجديد بدون إعادة تحميل)
         $register = $request->integer('register') && $user->can('sell') ? CashRegister::forUser($user)->find($request->integer('register')) : null;
 
-        return response()->json(['ok' => true, 'csrf' => csrf_token(), 'time' => now()->toIso8601String()] + ($register ? ['online' => self::onlineFor($register), 'orders' => PosOrderController::forRegister($register, $user)] : []))
+        return response()->json(['ok' => true, 'csrf' => csrf_token(), 'time' => now()->toIso8601String(), 'build' => self::build()] + ($register ? ['online' => self::onlineFor($register), 'orders' => PosOrderController::forRegister($register, $user)] : []))
             ->header('Cache-Control', 'no-store');
+    }
+
+    /**
+     * نسخة الواجهة المنشورة (TAS-3278): تتغير مع كل نشر (ملفات Vite أو صفحة نقطة البيع)، فتعرف الصفحة المفتوحة منذ ما قبل النشر
+     * أنها قديمة وتُحدّث نفسها وهي خاملة، فيصل الإصلاح إلى الكاشير دون أن يُطلب منه تحديث الصفحة.
+     */
+    public static function build(): string
+    {
+        return substr(md5((string) @md5_file(public_path('build/manifest.json')).'|'.@filemtime(resource_path('views/pos.blade.php'))), 0, 12);
     }
 
     /** طلبات المتجر المفتوحة لفرع الصندوق: الجاهز أولًا ثم مع المندوب ثم قيد التجهيز ثم الجديد */

@@ -42,22 +42,6 @@
         </ol>
         <p class="mt-3 text-xs text-slate-500">{{ __('يتحدث التطبيق وحده عند صدور إصدار جديد، ويعمل :h ساعة دون اتصال.', ['h' => config('desktop.offline_hours')]) }}</p>
     </section>
-
-    {{-- الطباعة المباشرة من Chrome لمن لا يثبّت التطبيق (TAS-3278) --}}
-    <section class="card mt-6" id="chrome-direct" data-chrome-direct>
-        <h2 class="font-bold">{{ __('لا تريد تثبيت التطبيق؟ اطبع مباشرة من Chrome') }}</h2>
-        <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">{{ __('يمنع Chrome أي موقع من الطباعة دون نافذة، إلا إذا فُتح بخيار الطباعة المباشرة. هذا الملف يضبطه على جهازك مرة واحدة: ينشئ اختصار «LFEEN POS» على سطح المكتب يفتح نقطة البيع، ومنه تذهب الفواتير إلى الطابعة مباشرة بلا نافذة. ولا يتغير Chrome الذي تستخدمه لغير ذلك.') }}</p>
-        <ol class="mt-3 grid gap-3 text-sm sm:grid-cols-3">
-            <li class="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60"><b class="block">{{ __('1. اجعل طابعة الإيصالات الافتراضية') }}</b><span class="text-slate-600 dark:text-slate-300">{{ __('من إعدادات الطابعات في الجهاز، فإليها تذهب الطباعة المباشرة.') }}</span></li>
-            <li class="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60"><b class="block">{{ __('2. شغّل الملف مرة واحدة') }}</b><span class="text-slate-600 dark:text-slate-300">{{ __('في ويندوز: إن ظهر تحذير فاختر «مزيد من المعلومات» ثم «تشغيل على أي حال». في ماك: افتحه بزر الفأرة الأيمن ثم «فتح».') }}</span></li>
-            <li class="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60"><b class="block">{{ __('3. افتح «LFEEN POS» من سطح المكتب') }}</b><span class="text-slate-600 dark:text-slate-300">{{ __('ادخل بحسابك أول مرة، ثم بِع منه كل يوم. الطباعة من نافذة Chrome العادية تبقى بنافذة.') }}</span></li>
-        </ol>
-        <div class="mt-3 flex flex-wrap gap-2">
-            @foreach ($order as $p)
-                <a href="{{ route('desktop-app.chrome', ['platform' => $p]) }}" @class(['btn', 'btn-primary' => $p === ($detected ?? 'win32'), 'btn-ghost border border-slate-300 dark:border-slate-700' => $p !== ($detected ?? 'win32')]) data-chrome-download="{{ $p }}">{{ __('ملف التجهيز لـ:os', ['os' => __(\App\Models\DesktopDevice::PLATFORMS[$p])]) }}</a>
-            @endforeach
-        </div>
-    </section>
     <script>
         (() => {
             const app = window.sabeelDesktop;

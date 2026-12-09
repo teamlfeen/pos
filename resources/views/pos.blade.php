@@ -130,15 +130,6 @@
             </details>
         @endif
         {{-- تحميل تطبيق سطح المكتب لكل مستخدم (TAS-3273): ملف نظام الجهاز مباشرة، ويختفي داخل التطبيق وعلى الآيباد --}}
-        {{-- اختصار Chrome للطباعة المباشرة (TAS-3278) يفتح ?print=direct في ملف تعريفه المستقل: يُحفظ فلا يُعرض زر التطبيق --}}
-        <script>(() => {
-            const u = new URL(location.href);
-            if (u.searchParams.get('print') !== 'direct') return;
-            u.searchParams.delete('print'); history.replaceState(history.state, '', u);
-            if (localStorage.getItem('lfeen.print.direct')) return;
-            localStorage.setItem('lfeen.print.direct', Date.now());
-            addEventListener('load', () => window.toast?.(@json(__('الطباعة المباشرة مفعّلة على هذا الجهاز: تذهب الفواتير إلى الطابعة الافتراضية بلا نافذة.')), 'success'));
-        })();</script>
         @php $deskOs = \App\Platform\DesktopLicenses::platformFor(request()->userAgent()); @endphp
         @if ($deskOs && \App\Platform\DesktopLicenses::file($deskOs))
             <a href="{{ route('desktop-app.download', ['platform' => $deskOs]) }}" id="deskApp" class="btn btn-ghost shrink-0 !py-1.5 text-sm max-sm:hidden" data-desktop-get="{{ $deskOs }}"
@@ -149,7 +140,7 @@
                  والتحميل من جديد يبقى بالضغط مع Shift --}}
             <script>(() => {
                 const a = document.getElementById('deskApp'), KEY = 'lfeen.desktop.downloaded';
-                if (window.sabeelDesktop || localStorage.getItem('lfeen.print.direct') || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform))) return a.remove();
+                if (window.sabeelDesktop || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform))) return a.remove();
                 const opened = () => { a.querySelector('span').textContent = @json(__('افتح التطبيق')); a.title = @json(__('التطبيق محمّل على هذا الجهاز: افتح «LFEEN POS» من سطح المكتب أو قائمة ابدأ. التحميل من جديد: Shift مع الضغط.')); };
                 if (localStorage.getItem(KEY)) opened();
                 a.addEventListener('click', e => {
@@ -4082,7 +4073,18 @@
         }
         async function pollOnline() {
             if (!online || document.hidden) return;
-            try { const r = await fetch(`{{ route('pos.ping') }}?register=${register}`, {headers: {Accept: 'application/json'}, cache: 'no-store'}); if (r.ok) { const d = await r.json(); csrf = d.csrf; if (d.online) renderOnline(d.online); if (d.orders) renderOrders(d.orders); } } catch {}
+            try { const r = await fetch(`{{ route('pos.ping') }}?register=${register}`, {headers: {Accept: 'application/json'}, cache: 'no-store'}); if (r.ok) { const d = await r.json(); csrf = d.csrf; if (d.online) renderOnline(d.online); if (d.orders) renderOrders(d.orders); if (d.build && d.build !== BUILD) stale = true; } } catch {}
+            reloadIfIdle();
+        }
+        // نشر جديد (TAS-3278): الصفحة المفتوحة قبله تعمل بالسكربت القديم (طُبعت فاتورة مرتين بعد نشر إصلاحها لأن الصفحة لم تُحدَّث)،
+        // فتُحدّث نفسها حين تكون خاملة: لا أصناف ولا عميل ولا ملاحظة في أي فاتورة مفتوحة، ولا نافذة ولا طباعة جارية، ولا لمس منذ 30 ثانية
+        const BUILD = @json(\App\Http\Controllers\PosController::build());
+        let stale = false, touched = Date.now();
+        ['pointerdown', 'keydown'].forEach(t => addEventListener(t, () => { touched = Date.now(); }, true));
+        function reloadIfIdle() {
+            if (!stale || Date.now() - touched < 30000 || cart.length || requestId || $('party').value || $('note').value) return;
+            if (tabs.list.some(t => t.snap) || document.querySelector('dialog[open], iframe[src*="autoprint"]') || queue().some(x => x.status === 'pending')) return;
+            location.reload();
         }
         // ===== أوامر البيع: القائمة، ثم بطاقة الأمر لاختيار البنود وكمياتها، ثم السلة بأسعار الأمر المثبتة =====
         function renderOrders(list) {

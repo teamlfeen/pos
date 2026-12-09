@@ -823,8 +823,6 @@ Route::middleware('auth')->group(function () {
     // تحميل التطبيق لكل مستخدم في المتجر (TAS-3273): من نقطة البيع والقائمة، والملف حسب نظام الجهاز
     Route::get('/desktop-app', [DesktopController::class, 'app'])->name('desktop-app');
     Route::get('/desktop-app/download/{platform?}', [DesktopController::class, 'get'])->whereIn('platform', ['win32', 'darwin'])->middleware('throttle:10,1')->name('desktop-app.download');
-    // الطباعة المباشرة من Chrome بلا التطبيق (TAS-3278): ملف يُشغَّل مرة على الجهاز وينشئ اختصار نقطة البيع
-    Route::get('/desktop-app/chrome/{platform?}', [DesktopController::class, 'chrome'])->whereIn('platform', ['win32', 'darwin'])->middleware('throttle:10,1')->name('desktop-app.chrome');
 
     Route::get('/settings/subscription', [SubscriptionController::class, 'show'])->name('subscription.show');
     Route::post('/settings/subscription/request', [SubscriptionController::class, 'request'])->name('subscription.request');
