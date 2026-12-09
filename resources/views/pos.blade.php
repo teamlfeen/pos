@@ -595,6 +595,14 @@
                 </div>
                 <div id="qPartyUse" class="mt-2 hidden flex-wrap gap-1.5 border-t border-slate-100 pt-2 dark:border-slate-800"></div>
             </div>
+            {{-- الطباعة (طلب حسن 09/12، BUG-3705): يختارها الكاشير قبل الإصدار، فتُطبع الفاتورة مرة واحدة ولا تظهر نافذة ثانية بعد البيع.
+                 الاختيار يُحفظ لهذا الصندوق على الجهاز، وأول مرة يتبع إعداد الطباعة التلقائية --}}
+            <div>
+                <span class="label" id="qPrL">{{ __('الطباعة') }}</span>
+                <div id="qPr" class="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800" role="radiogroup" aria-labelledby="qPrL">
+                    @foreach (['thermal' => __('حرارية'), 'a4' => 'A4', 'none' => __('بدون طباعة')] as $k => $l)<button type="button" role="radio" aria-checked="false" data-pk="{{ $k }}" class="rounded-lg px-2 py-1.5 text-xs font-semibold leading-tight text-slate-600 transition aria-checked:bg-white aria-checked:text-slate-900 aria-checked:shadow-sm dark:text-slate-300 dark:aria-checked:bg-slate-950 dark:aria-checked:text-white">{{ $l }}</button>@endforeach
+                </div>
+            </div>
             @if ($restaurant) @include('pos.adjust') @endif
             {{-- نوع الفاتورة: العميل الشركة لمنشأة مسجلة ضريبيًا فاتورته ضريبية (B2B) دائمًا (Tax::invoiceType)، ويظهر هنا مع ما ينقص ملفه. الفرد والعميل النقدي مبسطة --}}
             <div id="qType" class="hidden rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700">
@@ -2402,11 +2410,23 @@
             $('dRel').classList.toggle('hidden', !rel.length && !acc && !dig && !rcp);
             $('dRel').innerHTML = rcp + dig + (rel.length ? `<div class="text-sm font-bold">${__('ورقة فسح')}</div><p class="text-xs text-slate-500">${__('يستلم بها العميل الأصناف من مكان صرفها.')}</p>` + rel.map(r => `<div class="mt-2 flex items-center justify-between gap-2"><span class="min-w-0 text-sm"><b>${esc(r.name)}</b> <span class="text-xs text-slate-500">${esc(r.branch || '')} · ${__('عدد الأصناف :n').replace(':n', r.lines)}</span></span><span class="flex shrink-0 gap-1"><button type="button" data-rel="${esc(r.url)}&format=thermal" class="btn btn-primary !px-3 !py-1 text-xs">${__('حرارية')}</button><a href="${esc(r.url)}&format=a4" target="_blank" class="btn btn-ghost !px-3 !py-1 text-xs">A4</a></span></div>`).join('') + acc : acc);
             if (!fromLink) afterSale(data);
-            $('done').showModal();
             if (SOUNDS) window.prefBeep?.('ok');
-            if (AUTO_PRINT) printSale(data);
-            if (AUTO_PRINT && data.digital_url) setTimeout(() => printFrame(data.digital_url + '?print=1'), 2500);
+            // الطباعة المختارة في نافذة الدفع، مرة واحدة. والنافذة الثانية تظهر فقط حين يلزم ما فيها (ورقة فسح، قسيمة رقمية،
+            // سند استلام، نسخة المحاسبة) أو للفاتورة المدفوعة برابط، وإلا تنبيه بالرقم والباقي ويبدأ البيع التالي (طلب حسن 09/12)
+            const kind = fromLink ? (AUTO_PRINT ? 'thermal' : 'none') : printKind();
+            if (kind === 'thermal') printSale(data);
+            else if (kind === 'a4') printFrame(data.a4_url);
+            if (kind === 'thermal' && data.digital_url) setTimeout(() => printFrame(data.digital_url + '?print=1'), 2500);
+            if (fromLink || rel.length || acc || dig || rcp) return $('done').showModal();
+            window.toast?.(__('تم إصدار الفاتورة') + ' ' + data.number + ' · ' + $('dChange').textContent, 'success');
+            focusScan();
         }
+        // نوع الطباعة لهذا الصندوق على الجهاز (حرارية، A4، بدون)
+        const PK_KEY = 'pos.printKind.' + register;
+        const printKind = () => { const v = localStorage.getItem(PK_KEY); return ['thermal', 'a4', 'none'].includes(v) ? v : (AUTO_PRINT ? 'thermal' : 'none'); };
+        const renderPk = () => document.querySelectorAll('#qPr [data-pk]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.pk === printKind())));
+        $('qPr').addEventListener('click', e => { const b = e.target.closest('[data-pk]'); if (!b) return; localStorage.setItem(PK_KEY, b.dataset.pk); renderPk(); });
+        renderPk();
 
         // رابط الدفع (TAS-3016): نافذة الرابط بوسيلة إرساله، ومتابعة روابط الصندوق كلها في الخلفية حتى تُحسم،
         // فيكمل الكاشير البيع ويصله تنبيه عند الدفع، ثم ما يحدده إعداد المتجر (الفاتورة بخيارات الطباعة، أو طباعة تلقائية، أو تنبيه فقط)

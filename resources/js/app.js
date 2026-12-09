@@ -1225,7 +1225,8 @@ window.printDialog = (() => {
 })();
 document.addEventListener('click', (e) => {
     const a = e.target.closest('a[target="_blank"]');
-    if (!a || a.hasAttribute('data-newtab') || a.hasAttribute('download') || e.ctrlKey || e.metaKey || e.shiftKey || !printable(a.href)) return;
+    // الصفحة تولّت النقرة (زر «طباعة حرارية» في نقطة البيع يطبع بنفسه): لا تُطبع مرة ثانية من هنا (BUG-3705، الفاتورة تُطبع مرتين)
+    if (!a || e.defaultPrevented || a.hasAttribute('data-newtab') || a.hasAttribute('download') || e.ctrlKey || e.metaKey || e.shiftKey || !printable(a.href)) return;
     e.preventDefault();
     if (window.lfeenPrint?.route(a.href)) return; // مستند له إعداد طباعة في صندوق الجهاز (مباشرة أو معاينة)
     window.printDialog.open(a.href);

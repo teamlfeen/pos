@@ -965,6 +965,7 @@ class PosController extends Controller
             'change_due' => (float) $invoice->change_due,
             'show_url' => route('invoices.show', $invoice),
             'print_url' => route('invoices.print', [$invoice, 'autoprint' => 1]),
+            'a4_url' => route('invoices.print', [$invoice, 'format' => 'a4', 'autoprint' => 1]),
             'pdf_url' => route('invoices.pdf', $invoice),
             'release_slips' => ReleaseSlips::links($invoice), // أوراق الفسح للأسطر المصروفة من مستودع أو فرع آخر
             // قسيمة المنتجات الرقمية (TAS-2775): الرموز والتراخيص وQR التحميل، حرارية منفصلة

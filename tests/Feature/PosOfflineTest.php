@@ -69,6 +69,8 @@ class PosOfflineTest extends TestCase
         $this->assertStringStartsWith('INV-', $invoice->number); // الرقم الضريبي من الخادم، مو رقم الجهاز المؤقت
         $this->assertTrue($invoice->issued_at->equalTo($at));
         $this->assertTrue($invoice->offline_at->equalTo($at));
+        $this->assertStringContainsString('format=a4', $res->json('a4_url'));
+        $this->assertStringContainsString('autoprint=1', $res->json('a4_url'));
         $this->assertSame($this->register->openSession->id, $invoice->register_session_id);
         $this->assertEqualsWithDelta(100, (float) $invoice->total, 0.001);
     }
@@ -130,6 +132,9 @@ class PosOfflineTest extends TestCase
             // الإيصال المؤقت يُطبع من الصفحة نفسها بمقاس 80 ملم (BUG-3705)، لا من نافذة منبثقة يحجبها المتصفح
             ->assertSee("r.id = 'offRcpt'", false)->assertSee("root.dataset.printPage = '80x' + h", false)
             ->assertDontSee("window.open('', '_blank', 'width=420,height=640')", false)
+            // نوع الطباعة في نافذة الدفع (حرارية، A4، بدون) يُحفظ للصندوق، والفاتورة تُطبع مرة واحدة بلا نافذة ثانية
+            ->assertSee('data-pk="thermal"', false)->assertSee('data-pk="a4"', false)->assertSee('data-pk="none"', false)
+            ->assertSee("const PK_KEY = 'pos.printKind.' + register", false)
             // تطبيق سطح المكتب: نسخة احتياطية للطابور في ملف، وتنبيه مهلة الإبلاغ للهيئة، وطباعة الفاتورة الضريبية بعد المزامنة
             ->assertSee('window.sabeelDesktop?.queue', false)
             ->assertSee('ZATCA_WARN_H = 12', false)

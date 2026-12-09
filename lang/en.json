@@ -18664,5 +18664,6 @@
     "جهازك": "Your device",
     "في ويندوز: إن ظهر تحذير فاختر «مزيد من المعلومات» ثم «تشغيل على أي حال». في ماك: اسحب التطبيق إلى «التطبيقات» وافتحه أول مرة بزر الفأرة الأيمن ثم «فتح».": "On Windows: if a warning appears, choose “More info” then “Run anyway”. On Mac: drag the app to Applications and open it the first time with a right-click then “Open”.",
     "نقطة البيع في نافذة مستقلة على ويندوز وماك، تطبع الإيصالات مباشرة بطول الفاتورة.": "The point of sale in its own window on Windows and Mac, printing receipts directly at the length of the invoice.",
-    "يتحدث التطبيق وحده عند صدور إصدار جديد، ويعمل :h ساعة دون اتصال.": "The app updates itself when a new version is released, and works :h hours offline."
+    "يتحدث التطبيق وحده عند صدور إصدار جديد، ويعمل :h ساعة دون اتصال.": "The app updates itself when a new version is released, and works :h hours offline.",
+    "بدون طباعة": "No printing"
 }

@@ -161,5 +161,9 @@
     </div>
 @endif
 @if (! empty($public) && ! $forPdf)<x-made-with-lfeen :est="$est" plain />@endif
+{{-- اختيار «A4» في نافذة الدفع (BUG-3705) يطبعها من إطار مخفي كما الحرارية --}}
+@if (! $forPdf && request()->boolean('autoprint'))
+    <script>addEventListener('load', () => setTimeout(() => print(), 200));</script>
+@endif
 </body>
 </html>
