@@ -17,7 +17,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ $v->voucher_number }}</title>
 <style>
-    @page { size: {{ $w == 58 ? 48 : 72 }}mm auto; margin: 0; }
+    @page { size: {{ $w == 58 ? 48 : 72 }}mm 297mm; margin: 0; }
     * { box-sizing: border-box; }
     body { margin: 0; background: #e4e4e7; font-family: 'Cairo', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; color: #000; }
     .r { width: {{ $w == 58 ? 48 : 72 }}mm; margin: 0 auto; background: #fff; padding: 3mm {{ $w == 58 ? 2 : 3 }}mm; font-size: {{ $w == 58 ? 10 : 11.5 }}px; }
@@ -79,5 +79,6 @@
     <div class="c" style="margin-top:4px"><img src="{{ \App\Support\Barcode::code128DataUri($v->voucher_number, 34) }}" style="max-width:100%;height:34px" alt="{{ $v->voucher_number }}"></div>
     @include('partials.print-brand', ['doc' => 'voucher', 'part' => 'bottom', 'fmt' => $width])
 </div>
+@include('partials.thermal-page', ['mm' => $w == 58 ? 48 : 72])
 </body>
 </html>

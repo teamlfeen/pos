@@ -110,7 +110,7 @@ class InvoiceController extends Controller
         ] : [];
         // إعادة طباعة من نقطة البيع (TAS-2892): علامة «نسخة» على المطبوع، وتُسجَّل في سجل الفاتورة (من طبع ومتى وبأي مقاس)
         if ($request->query('copy') === 'reprint') {
-            $accounting = ['copyLabel' => __('نسخة — إعادة طباعة')];
+            $accounting = ['copyLabel' => 'نسخة — إعادة طباعة']; // بالعربية كبقية الفاتورة المطبوعة، لا بلغة واجهة الكاشير (BUG-3685)
             $this->logReprint($request, $invoice);
         }
 

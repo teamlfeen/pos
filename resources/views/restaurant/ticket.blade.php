@@ -8,7 +8,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ __('طلب رقم :n', ['n' => $order->number]) }}</title>
 <style>
-    @page { size: {{ $w == 58 ? 48 : 72 }}mm auto; margin: 0; }
+    @page { size: {{ $w == 58 ? 48 : 72 }}mm 297mm; margin: 0; }
     * { box-sizing: border-box; }
     body { margin: 0; background: #e4e4e7; font-family: 'Cairo', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; color: #000; }
     .r { width: {{ $w == 58 ? 48 : 72 }}mm; margin: 0 auto; background: #fff; padding: 3mm {{ $w == 58 ? 2 : 3 }}mm; font-size: {{ $w == 58 ? 12 : 14 }}px; }
@@ -83,6 +83,7 @@
     <hr>
     <div class="c note">{{ $order->branch->name }}</div>
 </div>
+@include('partials.thermal-page', ['mm' => $w == 58 ? 48 : 72])
 @if (request()->boolean('autoprint'))<script>addEventListener('load', () => setTimeout(() => window.print(), 200))</script>@endif
 </body>
 </html>

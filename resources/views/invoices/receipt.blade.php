@@ -59,7 +59,7 @@
     .foot { border-top: 1px solid #e4e4e7; margin-top: 14px; padding-top: 8px; font-size: 10px; color: #71717a; }
     @media print { body { background: #fff; } .toolbar { display: none; } .page { padding: 0; margin: 0; } }
 @else
-    @page { size: {{ $w == 58 ? 48 : 72 }}mm auto; margin: 0; }
+    @page { size: {{ $w == 58 ? 48 : 72 }}mm 297mm; margin: 0; }
     body { background: #e4e4e7; }
     .r { width: {{ $w == 58 ? 48 : 72 }}mm; margin: 0 auto 8px; background: #fff; padding: 3mm {{ $w == 58 ? 2 : 3 }}mm; font-size: {{ $w == 58 ? 10 : 11.5 }}px; }
     .lg { font-size: 1.35em; }
@@ -194,6 +194,7 @@
         @include('partials.print-brand', ['doc' => 'delivery_receipt', 'part' => 'bottom', 'fmt' => $w])
     </div>
 @endif
+@unless ($a4)@include('partials.thermal-page', ['mm' => $w == 58 ? 48 : 72])@endunless
 @if (request()->boolean('autoprint'))
     <script>addEventListener('load', () => setTimeout(() => print(), 200));</script>
 @endif

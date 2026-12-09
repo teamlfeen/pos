@@ -11,7 +11,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ __('قسيمة رقمية') }} {{ $invoice->number }}</title>
 <style>
-    @page { size: 72mm auto; margin: 0; }
+    @page { size: 72mm 297mm; margin: 0; }
     * { box-sizing: border-box; }
     body { margin: 0; background: #e4e4e7; font-family: 'Cairo', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; color: #000; }
     .toolbar { text-align: center; padding: 10px; }
@@ -58,6 +58,7 @@
         @endforeach
         <div class="item c muted">{{ __('لا تشارك الرمز مع أحد. المنتج الرقمي لا يُسترد بعد استعماله.') }}</div>
     </div>
+    @include('partials.thermal-page', ['mm' => 72])
     @if ($autoprint)<script>addEventListener('load', () => setTimeout(print, 300));</script>@endif
 </body>
 </html>
