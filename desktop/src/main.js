@@ -301,6 +301,7 @@ async function notifyUpdate(latest) {
   updating = true;
   try {
     const file = await updater.download(net.fetch, { origin: origin(), token: license(), platform: process.platform, version: latest, dir: path.join(app.getPath('userData'), 'updates') });
+    console.log('LFEEN_UPDATE ' + JSON.stringify({ latest, file })); // سجل للفحص الآلي (stdout)
     if (!file) return;
     const r = await dialog.showMessageBox(win, {
       type: 'info', buttons: [t(lang, 'updateNow'), t(lang, 'later')], defaultId: 0, cancelId: 1,
@@ -308,8 +309,8 @@ async function notifyUpdate(latest) {
     });
     installOnQuit = file;
     if (r.response === 0) app.quit(); // before-quit يحفظ الجلسة والطابور ثم يبدأ التثبيت
-  } catch {
-    // لا اتصال أو انقطع التنزيل: يُعاد في الفحص التالي
+  } catch (err) {
+    console.log('LFEEN_UPDATE ' + JSON.stringify({ latest, error: String(err).slice(0, 200) })); // لا اتصال أو انقطع التنزيل: يُعاد في الفحص التالي
   } finally {
     updating = false;
   }
