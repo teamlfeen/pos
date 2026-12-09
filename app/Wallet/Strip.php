@@ -81,14 +81,21 @@ class Strip
             imageline($img, 0, $y, $w, $y, imagecolorallocate($img, ...array_map(fn ($a, $b) => (int) round($a + ($b - $a) * $t), $from, $to)));
         }
         [$fr, $fgc, $fb] = $colors ? $rgb($colors['fg']) : [255, 255, 255];
-        $line = imagecolorallocatealpha($img, $fr, $fgc, $fb, 122);
-        imagesetthickness($img, 2 * self::SS);
-        for ($x = -$h; $x < $w; $x += 26 * self::SS) {
-            imageline($img, $x, $h, $x + $h, 0, $line);
+        $art = ! empty($c['art']) ? \App\Support\GiftCardArt::png($c['art'], 'strip') : null;
+        if ($art && ($png = @imagecreatefrompng($art))) {
+            // تصميم بطاقة الهدية حسب النشاط (TAS-3283): نقش ورسم أبيض شفاف في اليسار، والرصيد يبقى في اليمين
+            imagealphablending($img, true);
+            imagecopyresampled($img, $png, 0, 0, 0, 0, $w, $h, imagesx($png), imagesy($png));
+        } else {
+            $line = imagecolorallocatealpha($img, $fr, $fgc, $fb, 122);
+            imagesetthickness($img, 2 * self::SS);
+            for ($x = -$h; $x < $w; $x += 26 * self::SS) {
+                imageline($img, $x, $h, $x + $h, 0, $line);
+            }
+            imagesetthickness($img, 1);
+            // علامة مائية كبيرة تتجاوز حافة الشريط
+            self::riyal($img, (int) (-0.06 * $w), (int) (1.25 * $h), (int) (1.55 * $h), imagecolorallocatealpha($img, $fr, $fgc, $fb, 112));
         }
-        imagesetthickness($img, 1);
-        // علامة مائية كبيرة تتجاوز حافة الشريط
-        self::riyal($img, (int) (-0.06 * $w), (int) (1.25 * $h), (int) (1.55 * $h), imagecolorallocatealpha($img, $fr, $fgc, $fb, 112));
 
         $white = imagecolorallocate($img, 255, 255, 255);
         $grey = imagecolorallocate($img, 161, 161, 170);

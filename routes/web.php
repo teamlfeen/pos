@@ -1522,6 +1522,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/{giftCard}', 'show')->name('show');
         Route::get('/{giftCard}/print', 'print')->name('print');
         Route::post('/{giftCard}/top-up', 'topUp')->name('top-up');
+        Route::post('/{giftCard}/design', 'design')->name('design');
         Route::post('/{giftCard}/extend', 'extend')->name('extend');
         Route::post('/{giftCard}/cancel', 'cancel')->name('cancel');
     });

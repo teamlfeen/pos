@@ -12,6 +12,8 @@
     $logoWhite = $logoBytes && \App\Support\LogoBackground::isMonochrome($logoBytes) && ($inv = \App\Support\LogoBackground::invert($logoBytes))
         ? 'data:image/png;base64,'.base64_encode($inv) : null;
     // رمز الريال بخطه الرسمي في المتصفح، وSAR في ملف PDF (خط mPDF لا يحويه)
+    // جهة رسم التصميم: عكس جهة المبلغ (TAS-3283)
+    $artEnd = \App\Support\Locales::dir() === 'rtl' ? 'left' : 'right';
     $sar = $forPdf ? '<span class="cur">SAR</span>' : '<span class="cur sar" aria-label="'.e(__('ريال سعودي')).'">&#x20C1;</span>';
 @endphp
 <!DOCTYPE html>
@@ -44,7 +46,11 @@
     .sheet { width: 190mm; margin: 0 auto; background: #fff; padding: 6mm; }
     .pair { width: 100%; border-collapse: separate; border-spacing: 4mm 0; margin-bottom: 6mm; page-break-inside: avoid; }
     .face { width: 85.6mm; height: 54mm; border: 1px dashed #a1a1aa; border-radius: 3.5mm; padding: 4.5mm 5mm; vertical-align: top; overflow: hidden; }
-    .front { background: #000; color: #fff; border: 1px solid #000; }
+    .front { background: #000; color: #fff; border: 1px solid #000; position: relative; }
+    .front .art { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .front .fc { position: relative; }
+    .r .hero { margin: 4px 0 2px; }
+    .r .hero svg, .r .hero img { height: {{ $w == 58 ? 14 : 17 }}mm; width: auto; }
     .chip { display: inline-block; background: #fff; border-radius: 1.6mm; padding: .8mm 1.2mm; vertical-align: middle; }
     .chip img { display: block; max-height: 6.5mm; max-width: 20mm; }
     .flogo { max-height: 7.5mm; max-width: 22mm; vertical-align: middle; }
@@ -106,6 +112,7 @@
             @if ($legal)<div class="c legal">{{ $legal }}</div>@endif
             <hr>
             <div class="c" style="margin-top:2px"><span class="kindbar">{{ __(GiftCard::TYPES[$c->type]) }}</span></div>
+            <div class="c hero">@if ($forPdf)<img src="{{ \App\Support\GiftCardArt::pngDataUri($row['design'], 'hero') }}" alt="">@else{{ \App\Support\GiftCardArt::heroSvg($row['design']) }}@endif</div>
             <div class="c ramount"><span class="num">{{ $money($c->balance) }}</span> {!! $sar !!}</div>
             @if ($c->recipient_name)<div class="c">{{ __('إلى:') }} <b>{{ $c->recipient_name }}</b></div>@endif
             @if ($c->message)<div class="c" style="font-style:italic;margin-top:2px">«{{ $c->message }}»</div>@endif
@@ -130,7 +137,9 @@
         @foreach ($cards as $row)
             @php $c = $row['card']; @endphp
             <table class="pair"><tr>
-                <td class="face front" @if ($forPdf) style="height:54mm" @endif>
+                <td class="face front" @if ($forPdf) style="height:54mm;background:#000 url({{ \App\Support\GiftCardArt::pngDataUri($row['design'], 'face-'.$artEnd) }}) no-repeat center;background-image-resize:6" @endif>
+                    @unless ($forPdf){{ \App\Support\GiftCardArt::face($row['design'], $artEnd, 'art') }}@endunless
+                    <div class="fc">
                     {{-- الرأس: الشعار والبراند، ونوع البطاقة في الطرف المقابل --}}
                     <table class="row"><tr>
                         <td>@if ($logoWhite)<img class="flogo" src="{{ $logoWhite }}" alt="" @if ($forPdf) style="height:7mm;width:auto" @endif>&nbsp;@elseif ($logo)<span class="chip"><img src="{{ $logo }}" alt="" @if ($forPdf) style="height:6mm;width:auto" @endif></span>&nbsp;@endif<span class="brand">{{ $brand }}</span></td>
@@ -146,6 +155,7 @@
                         <td><div class="lbl">{{ __('رقم البطاقة') }}</div><div class="code">@if ($forPdf)<bdo dir="ltr">{{ $c->displayCode() }}</bdo>@else{{ $c->displayCode() }}@endif</div></td>
                         <td class="end" style="width:20mm"><div class="lbl">{{ __('صالحة حتى') }}</div><div class="exp num">{{ $c->expires_on?->format('m/y') ?? '—' }}</div></td>
                     </tr></table>
+                    </div>
                 </td>
                 <td class="face back" @if ($forPdf) style="height:54mm" @endif>
                     <table class="row"><tr>

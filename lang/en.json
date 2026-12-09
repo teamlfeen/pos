@@ -18757,5 +18757,17 @@
     "توثيق متجرك في فيسبوك وجوجل وتيك توك وغيرها": "Verify your store with Facebook, Google, TikTok and others",
     "أُضيف": "Added",
     "عُدّل": "Edited",
-    "الصق وسم meta واحدًا فقط فيه الاسم والمحتوى، بلا أي وسم أو نص آخر.": "Paste a single meta tag with a name and content only, with no other tag or text."
+    "الصق وسم meta واحدًا فقط فيه الاسم والمحتوى، بلا أي وسم أو نص آخر.": "Paste a single meta tag with a name and content only, with no other tag or text.",
+    "قهوة وأكواب": "Coffee & cups",
+    "غسيل سيارات": "Car wash",
+    "سيارات وصيانة": "Cars & service",
+    "حلويات ومخبوزات": "Sweets & bakery",
+    "تجميل وعناية": "Beauty & care",
+    "أزياء": "Fashion",
+    "تسوق": "Shopping",
+    "حسب النشاط": "By business activity",
+    "تصميم البطاقات الجديدة": "Design of new cards",
+    "«حسب النشاط» يختار الرسم من نشاط المنشأة الرئيسي: أكواب للمقهى، وسيارات لمغسلة السيارات، وهكذا. ويمكن تغييره لكل بطاقة عند البيع.": "“By business activity” picks the artwork from the business's main activity: cups for a café, cars for a car wash, and so on. It can be changed for each card when selling.",
+    "تم تغيير تصميم البطاقة إلى «:name».": "The card design is now “:name”.",
+    "يظهر التصميم في البطاقة المطبوعة وصفحة الرصيد وبطاقة المحفظة. الرقم والرصيد لا يتغيران.": "The design appears on the printed card, the balance page and the wallet card. The number and balance do not change."
 }

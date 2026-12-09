@@ -10,6 +10,7 @@ use App\Models\Invoice;
 use App\Models\Party;
 use App\Models\User;
 use App\Support\DocumentNumber;
+use App\Support\GiftCardArt;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -35,7 +36,7 @@ class GiftCardService
 
     public static function settings(Establishment $est): array
     {
-        return ['validity_months' => 12, 'require_pin' => false, ...($est->settings['gift_cards'] ?? [])];
+        return ['validity_months' => 12, 'require_pin' => false, 'design' => null, ...($est->settings['gift_cards'] ?? [])];
     }
 
     /** رقم 16 خانة يبدأ بـ 60 وآخره رقم تحقق Luhn (يُقرأ بأي قارئ باركود ويُكشف الخطأ في الإدخال اليدوي) */
@@ -171,6 +172,7 @@ class GiftCardService
             'type' => $type, 'status' => 'active', 'initial_amount' => $amount, 'balance' => $amount,
             'party_id' => $party?->id, 'recipient_name' => $d['recipient_name'] ?? $party?->name, 'recipient_phone' => $d['recipient_phone'] ?? $party?->phone,
             'message' => $d['message'] ?? null,
+            'design' => isset(GiftCardArt::DESIGNS[$d['design'] ?? '']) ? $d['design'] : GiftCardArt::suggest($est),
             'expires_on' => ! empty($d['no_expiry']) ? null : ($d['expires_on'] ?? ($months > 0 ? now($this->tz())->addMonthsNoOverflow($months)->toDateString() : null)),
             'user_id' => $user?->id, ...$extra,
         ]);

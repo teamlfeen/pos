@@ -151,6 +151,7 @@ class WalletPass extends Model
                 'expires' => $card->expires_on, 'voided' => ! $card->usable(),
                 'status' => $card->usable() ? null : __(GiftCard::STATUSES[$card->isExpired() ? 'expired' : $card->status] ?? ''),
                 'message' => $card->message,
+                'art' => \App\Support\GiftCardArt::of($card, $est), // رسم التصميم في الشريط (TAS-3283)
             ];
         }
         if ($this->kind === 'discount') {
