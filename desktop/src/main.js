@@ -480,8 +480,8 @@ ipcMain.on('print', async (e, { page } = {}) => {
   const frame = e.senderFrame;
   if (!frame || !sameOrigin(frame.url)) return;
   if (!printers.length) await loadPrinters();
-  if (PRINT_DRY) {
-    console.log('LFEEN_PRINT ' + JSON.stringify({ url: frame.url, top: frame === e.sender.mainFrame, page: page || null, printers: printers.map((p) => p.name), ...printOptions(frame.url, page) }));
+  if (frame === e.sender.mainFrame && PRINT_DRY) {
+    console.log('LFEEN_PRINT ' + JSON.stringify({ url: frame.url, top: true, page: page || null, printers: printers.map((p) => p.name), ...printOptions(frame.url, page) }));
     return;
   }
   if (frame === e.sender.mainFrame) {
@@ -500,6 +500,10 @@ function printUrl(url, page) {
   pw.webContents.once('did-finish-load', () => setTimeout(async () => {
     if (pw.isDestroyed()) return;
     const measured = await pw.webContents.executeJavaScript('document.fonts.ready.then(() => document.documentElement.dataset.printPage || "")').catch(() => '');
+    if (PRINT_DRY) { // الفحص الآلي: المسار نفسه دون إرسال للطابعة
+      console.log('LFEEN_PRINT ' + JSON.stringify({ url, top: false, page: measured || page || null, framePage: page || null, ...printOptions(url, measured || page) }));
+      return done();
+    }
     pw.webContents.print(printOptions(url, measured || page), (ok, why) => {
       if (!ok) printFailed(why);
       setTimeout(done, 500);
