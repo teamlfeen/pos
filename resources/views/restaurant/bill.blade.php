@@ -16,7 +16,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ __('حساب الطلب رقم :n', ['n' => $order->number]) }}</title>
 <style>
-    @page { size: {{ $w }}mm auto; margin: 0; }
+    @page { size: {{ $w == 58 ? 48 : 72 }}mm auto; margin: 0; }
     * { box-sizing: border-box; }
     body { margin: 0; background: #e4e4e7; font-family: 'Cairo', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; color: #000; }
     .r { width: {{ $w == 58 ? 48 : 72 }}mm; margin: 0 auto; background: #fff; padding: 1.5mm 3mm 3.5mm; font-size: {{ $w == 58 ? 10.5 : 12 }}px; }

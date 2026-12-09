@@ -1,7 +1,7 @@
 @php
     use App\Support\InvoiceView as V;
     $w = $width ?? 80;
-    // الطابعات الحرارية تطبع 72 ملم من ورق 80 (و48 من 58)، فالمحتوى بعرض المنطقة القابلة للطباعة، مع هامش أوسع جهة المبالغ (اليسار)
+    // الطابعات الحرارية تطبع 72 ملم من ورق 80 (و48 من 58)، فالصفحة نفسها بعرض المنطقة القابلة للطباعة: صفحة 80 ملم يبدأها تعريف ويندوز من أول المنطقة القابلة للطباعة فيُقص طرفها الأيمن (BUG-3685)
     $printable = $w == 58 ? 48 : 72;
     $sar = $est->currency === 'SAR';
     // المبلغ ورمز الريال يساره
@@ -19,7 +19,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ $invoice->number }}</title>
 <style>
-    @unless ($forPdf) @page { size: {{ $w }}mm auto; margin: 0; } @endunless
+    @unless ($forPdf) @page { size: {{ $printable }}mm auto; margin: 0; } @endunless
     * { box-sizing: border-box; }
     body { margin: 0; background: {{ $forPdf ? '#fff' : '#e4e4e7' }}; font-family: {!! $forPdf ? 'cairo, dejavusans' : "'Cairo', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif" !!}; color: #000; }
     .r { width: {{ $forPdf ? $w - 4 : $printable }}mm; margin: 0 auto; background: #fff; padding: 3mm {{ $forPdf ? '1mm 3mm 3mm' : '1.5mm 3mm 3.5mm' }}; font-size: {{ round(($w == 58 ? 10.5 : 12) * ($tpl['scale'] ?? 1), 1) }}px; }
@@ -53,6 +53,8 @@
         @isset($backUrl)<a href="{{ $backUrl }}">{{ __('رجوع') }}</a>@endisset
     </div>
 @endunless
+{{-- الإيصال عربي: أسماء طرق الدفع وغيرها بالعربية مهما كانت لغة واجهة الكاشير، والشريط أعلاه بلغته --}}
+@php $uiLocale = app()->getLocale(); app()->setLocale('ar'); @endphp
 <div class="r" style="position:relative">
 @include('invoices.partials.returned-mark', ['thermal' => true])
     @php
@@ -103,5 +105,6 @@
 @if (! $forPdf && request()->boolean('autoprint'))
     <script>addEventListener('load', () => setTimeout(() => print(), 200));</script>
 @endif
+@php app()->setLocale($uiLocale); @endphp
 </body>
 </html>

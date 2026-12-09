@@ -16,10 +16,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ $closed ? __('تقرير Z') : __('تقرير X') }} — {{ __('وردية :name', ['name' => $session->id]) }}</title>
 <style>
-    @unless ($forPdf) @page { size: {{ $w }}mm auto; margin: 0; } @endunless
+    @unless ($forPdf) @page { size: {{ $w == 58 ? 48 : 72 }}mm auto; margin: 0; } @endunless
     * { box-sizing: border-box; }
     body { margin: 0; background: {{ $forPdf ? '#fff' : '#e4e4e7' }}; font-family: {!! $forPdf ? 'cairo, dejavusans' : "'Cairo', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif" !!}; color: #000; }
-    .r { width: {{ $forPdf ? 'auto' : $w.'mm' }}; margin: 0 auto; background: #fff; padding: {{ $forPdf ? '0' : '3mm '.($w == 58 ? 2 : 4).'mm' }}; font-size: {{ $w == 58 ? 10 : 11.5 }}px; }
+    .r { width: {{ $forPdf ? 'auto' : ($w == 58 ? 48 : 72).'mm' }}; margin: 0 auto; background: #fff; padding: {{ $forPdf ? '0' : '3mm '.($w == 58 ? 2 : 3).'mm' }}; font-size: {{ $w == 58 ? 10 : 11.5 }}px; }
     .c { text-align: center; }
     .b { font-weight: bold; }
     .lg { font-size: 1.35em; }

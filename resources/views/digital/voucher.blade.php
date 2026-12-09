@@ -11,12 +11,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ __('قسيمة رقمية') }} {{ $invoice->number }}</title>
 <style>
-    @page { size: 80mm auto; margin: 0; }
+    @page { size: 72mm auto; margin: 0; }
     * { box-sizing: border-box; }
     body { margin: 0; background: #e4e4e7; font-family: 'Cairo', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; color: #000; }
     .toolbar { text-align: center; padding: 10px; }
     .toolbar button, .toolbar a { display: inline-block; padding: 8px 14px; border-radius: 10px; border: 1px solid #a1a1aa; background: #fff; color: #000; text-decoration: none; font: inherit; cursor: pointer; margin: 0 3px; }
-    .paper { width: 80mm; margin: 0 auto 16px; background: #fff; padding: 4mm 4mm 6mm; }
+    .paper { width: 72mm; margin: 0 auto 16px; background: #fff; padding: 4mm 3mm 6mm; }
     .c { text-align: center; }
     h1 { font-size: 13pt; margin: 0; }
     .muted { font-size: 8.5pt; color: #333; }

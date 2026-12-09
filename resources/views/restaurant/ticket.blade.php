@@ -8,10 +8,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ __('طلب رقم :n', ['n' => $order->number]) }}</title>
 <style>
-    @page { size: {{ $w }}mm auto; margin: 0; }
+    @page { size: {{ $w == 58 ? 48 : 72 }}mm auto; margin: 0; }
     * { box-sizing: border-box; }
     body { margin: 0; background: #e4e4e7; font-family: 'Cairo', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; color: #000; }
-    .r { width: {{ $w }}mm; margin: 0 auto; background: #fff; padding: 3mm {{ $w == 58 ? 2 : 4 }}mm; font-size: {{ $w == 58 ? 12 : 14 }}px; }
+    .r { width: {{ $w == 58 ? 48 : 72 }}mm; margin: 0 auto; background: #fff; padding: 3mm {{ $w == 58 ? 2 : 3 }}mm; font-size: {{ $w == 58 ? 12 : 14 }}px; }
     .c { text-align: center; }
     .no { font-size: 2.6em; font-weight: 800; line-height: 1.1; }
     .place { font-size: 1.5em; font-weight: 700; }

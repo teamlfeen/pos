@@ -110,6 +110,13 @@ class PosPayLinkTamaraTest extends TestCase
         $invoice = Invoice::findOrFail($req->fresh()->invoice_id);
         $this->assertSame(['paid', 'paid'], [$req->fresh()->status, $invoice->payment_status]);
         $this->assertSame('tamara', $invoice->payments->sole()->meta['provider']);
+
+        // الإيصال الحراري عربي ولو كانت واجهة الكاشير بالإنجليزية، وصفحته بعرض المنطقة القابلة للطباعة فلا يُقص طرفه
+        $this->owner->update(['ui_prefs' => ['locale' => 'en']]);
+        $this->actingAs($this->owner->fresh())->get(route('invoices.print', $invoice).'?format=thermal&width=80')->assertOk()
+            ->assertSee('رابط الدفع — تمارا')->assertDontSee('Payment link')
+            ->assertSee('@page { size: 72mm auto; margin: 0; }', false);
+        $this->get(route('invoices.print', $invoice).'?format=thermal&width=58')->assertSee('@page { size: 48mm auto; margin: 0; }', false);
     }
 
     public function test_cancelling_voids_the_tamara_session_and_a_decline_closes_the_request(): void
