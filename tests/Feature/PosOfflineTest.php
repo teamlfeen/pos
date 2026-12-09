@@ -115,6 +115,9 @@ class PosOfflineTest extends TestCase
             ->assertSee("register('/pos-sw.js', {scope: '/pos'})", false)
             ->assertSee('id="syncDlg"', false)
             ->assertSee('إيصال مؤقت')
+            // الإيصال المؤقت يُطبع من الصفحة نفسها بمقاس 80 ملم (BUG-3705)، لا من نافذة منبثقة يحجبها المتصفح
+            ->assertSee("r.id = 'offRcpt'", false)->assertSee("root.dataset.printPage = '80x' + h", false)
+            ->assertDontSee("window.open('', '_blank', 'width=420,height=640')", false)
             // تطبيق سطح المكتب: نسخة احتياطية للطابور في ملف، وتنبيه مهلة الإبلاغ للهيئة، وطباعة الفاتورة الضريبية بعد المزامنة
             ->assertSee('window.sabeelDesktop?.queue', false)
             ->assertSee('ZATCA_WARN_H = 12', false)

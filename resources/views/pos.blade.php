@@ -2633,28 +2633,38 @@
             $('offDone').showModal();
         }
 
-        // إيصال مؤقت حراري 80مم (بدون QR زاتكا — الفاتورة الضريبية تصدر عند المزامنة)
+        // إيصال مؤقت حراري 80مم (بدون QR زاتكا — الفاتورة الضريبية تصدر عند المزامنة). يُطبع من الصفحة نفسها (عنصر للطباعة فقط)
+        // لا من نافذة منبثقة يحجبها المتصفح (BUG-3705)، وبمقاس الإيصال نفسه: صفحة 80 ملم والمحتوى في شريط داخل رأس الطابعة،
+        // وتطبيق سطح المكتب يقرأ المقاس من data-print-page
         function printReceipt(e) {
             if (!e) return;
-            const w = window.open('', '_blank', 'width=420,height=640');
-            if (!w) return flash(__('اسمح بالنوافذ المنبثقة للطباعة'));
             const d = new Intl.DateTimeFormat('en-GB', {timeZone: TZ, dateStyle: 'short', timeStyle: 'short'}).format(new Date(e.at));
-            w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${esc(e.ref)}</title><style>
-                @font-face{font-family:'Cairo';src:url('/fonts/cairo/arabic.woff2') format('woff2');font-weight:200 1000;unicode-range:U+0600-06FF,U+FB50-FDFF,U+FE70-FEFC}
-                @page{size:80mm auto;margin:3mm} body{font-family:'Cairo',system-ui,sans-serif;width:74mm;margin:0 auto;font-size:12px;color:#000}
-                h1{font-size:15px;text-align:center;margin:0} .c{text-align:center} .muted{font-size:11px} table{width:100%;border-collapse:collapse}
-                td{padding:2px 0;vertical-align:top} .n{text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums} hr{border:0;border-top:1px dashed #000;margin:6px 0}
-                .box{border:1px solid #000;padding:4px;text-align:center;font-weight:700;margin:6px 0} .big{font-size:15px;font-weight:700}</style></head><body>
-                <h1>${esc(SHOP.name)}</h1><div class="c muted">${esc(SHOP.place)}</div>
+            document.getElementById('offRcpt')?.remove(); document.getElementById('offRcptCss')?.remove();
+            const css = document.createElement('style'); css.id = 'offRcptCss';
+            css.textContent = `#offRcpt{position:absolute;inset-inline-start:-9999px;top:0;width:72mm;box-sizing:border-box;padding:2mm 2.5mm;background:#fff;color:#000;font-family:'Cairo',system-ui,sans-serif;font-size:12px;direction:rtl}
+                #offRcpt h1{font-size:15px;text-align:center;margin:0} #offRcpt .c{text-align:center} #offRcpt .muted{font-size:11px} #offRcpt table{width:100%;border-collapse:collapse}
+                #offRcpt td{padding:2px 0;vertical-align:top} #offRcpt .n{text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums} #offRcpt hr{border:0;border-top:1px dashed #000;margin:6px 0}
+                #offRcpt .box{border:1px solid #000;padding:4px;text-align:center;font-weight:700;margin:6px 0} #offRcpt .big{font-size:15px;font-weight:700}
+                @media print{html,body{width:80mm!important;min-width:0!important;margin:0!important;background:#fff!important} body>*:not(#offRcpt){display:none!important}
+                #offRcpt{position:static;margin:0 6mm 0 2mm}}`;
+            const r = document.createElement('div'); r.id = 'offRcpt';
+            r.innerHTML = `<h1>${esc(SHOP.name)}</h1><div class="c muted">${esc(SHOP.place)}</div>
                 <div class="box">${__('إيصال مؤقت — بيع بدون اتصال')}</div>
                 <div class="c"><b dir="ltr">${esc(e.ref)}</b></div><div class="c muted" dir="ltr">${esc(d)}</div>${e.party ? `<div class="c">${__('العميل:')} ${esc(e.party)}</div>` : ''}<hr>
                 <table>${e.lines.map(l => `<tr><td>${esc(l.n)}<div class="muted" dir="ltr" style="text-align:right">× ${l.q}</div></td><td class="n">${money(l.t)}</td></tr>`).join('')}</table><hr>
                 <table>${TAX_FREE ? '' : `<tr><td>${__('الضريبة (مشمولة)')}</td><td class="n">${money(e.vat)}</td></tr>`}<tr class="big"><td>${__('الإجمالي')}</td><td class="n">${money(e.total)}</td></tr>
                 ${e.pays.map(p => `<tr><td>${PAY_NAMES[p.m] || p.m}${p.r ? ' · ' + esc(p.r) : ''}</td><td class="n">${money(p.a)}</td></tr>`).join('')}
                 ${e.change > 0 ? `<tr><td>${__('الباقي')}</td><td class="n">${money(e.change)}</td></tr>` : ''}</table><hr>
-                <p class="c muted">${__('هذا ليس فاتورة ضريبية. تصدر الفاتورة الضريبية برقمها ورمز QR تلقائيًا عند عودة الاتصال، واطلبها من الفرع بالرقم أعلاه.')}</p>
-                <script>onload=()=>{print();setTimeout(()=>close(),300)}<\/script></body></html>`);
-            w.document.close();
+                <p class="c muted">${__('هذا ليس فاتورة ضريبية. تصدر الفاتورة الضريبية برقمها ورمز QR تلقائيًا عند عودة الاتصال، واطلبها من الفرع بالرقم أعلاه.')}</p>`;
+            document.head.append(css); document.body.append(r);
+            const root = document.documentElement, prevPage = root.dataset.printPage, h = Math.ceil(r.offsetHeight * 25.4 / 96) + 4;
+            css.append(`@page{size:80mm ${h}mm;margin:0}`);
+            root.dataset.printPage = '80x' + h;
+            // التنظيف بعد الطباعة: تطبيق سطح المكتب يطبع الصفحة بعد عودة window.print، فلا يُزال الإيصال قبل afterprint
+            const done = () => { r.remove(); css.remove(); if (prevPage === undefined) delete root.dataset.printPage; else root.dataset.printPage = prevPage; };
+            addEventListener('afterprint', done, {once: true});
+            setTimeout(() => document.getElementById('offRcpt') === r && done(), 120000);
+            window.print();
         }
 
         // ===== حالة الاتصال والمزامنة =====
