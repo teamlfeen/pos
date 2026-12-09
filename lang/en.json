@@ -18646,5 +18646,6 @@
     "بدون تفاصيل": "No details",
     "تعديل التكلفة": "Cost change",
     "شراء على رصيد سالب": "Purchase on negative stock",
-    "تسوية تقييم المخزون": "Inventory valuation adjustment"
+    "تسوية تقييم المخزون": "Inventory valuation adjustment",
+    "انتهت جلسة الدخول أثناء الانقطاع. الفواتير محفوظة على الجهاز، وتُرفع تلقائيًا بعد تسجيل الدخول.": "Your sign-in session ended during the outage. The invoices are kept on this device and will be uploaded automatically after you sign in."
 }

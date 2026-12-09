@@ -1,5 +1,6 @@
 'use strict';
-// الشاشات المحلية: welcome (ربط الجهاز)، checking، locked (اشتراك منتهٍ أو موقوف)، revoked (أُلغي فمُسحت البيانات)، offline (انتهت المهلة دون اتصال)
+// الشاشات المحلية: welcome (ربط الجهاز)، checking، locked (اشتراك منتهٍ أو موقوف)، revoked (أُلغي فمُسحت البيانات)، offline (انتهت المهلة دون اتصال)،
+// noconn (صفحة من البوابة لم تُحمَّل دون اتصال؛ نقطة البيع تعمل من نسختها المحفوظة)
 (async () => {
   const q = new URLSearchParams(location.search);
   const name = q.get('screen') || 'welcome';
@@ -16,11 +17,19 @@
     locked: [s.lockedTitle, q.get('msg') || s.lockedBody, [[s.lockedAction, 'subscription'], [s.retry, 'retry', true]]],
     revoked: [s.revokedTitle, s.revokedBody, [[s.revokedAction, 'link']]],
     offline: [s.offlineTitle, s.offlineBody.replace(':h', q.get('h') || '72'), [[s.retry, 'retry']]],
+    noconn: q.get('pos')
+      ? [s.noconnTitle, s.noconnPosBody, [[s.retry, 'retry']]]
+      : [s.noconnTitle, s.noconnBody, [[s.noconnPos, 'pos'], [s.retry, 'retry', true]]],
   };
   const [title, body, actions] = screens[name] || screens.welcome;
   $('title').textContent = title;
   $('body').textContent = body;
   $('spinner').hidden = name !== 'checking';
+  // فواتير بيعت دون اتصال ولم تصل للخادم بعد: تُرفع تلقائيًا من نقطة البيع حين يعود الاتصال
+  if (info.pending > 0 && name !== 'welcome' && name !== 'checking') {
+    $('pending').hidden = false;
+    $('pending').textContent = s.pendingSales.replace(':n', info.pending);
+  }
   document.body.dataset.screen = name;
   for (const [label, action, ghost] of actions) {
     const b = document.createElement('button');

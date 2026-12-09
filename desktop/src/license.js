@@ -58,4 +58,15 @@ function domainMove(serverOrigin, fromUrl, toUrl) {
   }
 }
 
-module.exports = { classify, evaluate, offlineLeftMs, domainMove, DEFAULT_OFFLINE_HOURS, DEFAULT_CHECK_MINUTES };
+/** إصدار أحدث من الحالي (أرقام مفصولة بنقاط) */
+function newer(latest, current) {
+  const a = String(latest || '').split('.').map(Number), b = String(current || '').split('.').map(Number);
+  if (!a.length || a.some(Number.isNaN)) return false;
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const x = a[i] || 0, y = b[i] || 0;
+    if (x !== y) return x > y;
+  }
+  return false;
+}
+
+module.exports = { newer, classify, evaluate, offlineLeftMs, domainMove, DEFAULT_OFFLINE_HOURS, DEFAULT_CHECK_MINUTES };

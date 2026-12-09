@@ -1705,5 +1705,10 @@
     "لا توجد عقود مفتوحة على هذا الفرع.": "No open contracts at this branch.",
     "لا توجد عقود.": "No contracts.",
     "لا يوجد اتصال بالخادم.": "No connection to the server.",
-    "مسح الباركود": "Scan barcode"
+    "مسح الباركود": "Scan barcode",
+    "أقدمها منذ :h ساعة": "oldest :h h ago",
+    " الفواتير محفوظة على هذا الجهاز، ومعها نسخة احتياطية في التطبيق.": " Invoices are kept on this device, with a backup copy in the app.",
+    "أقدم فاتورة على الجهاز بيعت منذ :h ساعة. الهيئة تطلب الإبلاغ عن الفاتورة المبسطة خلال 24 ساعة من البيع، فصِل الجهاز بالإنترنت لرفعها.": "The oldest invoice on this device was sold :h hours ago. ZATCA requires simplified invoices to be reported within 24 hours of the sale, so connect this device to the internet to upload them.",
+    "الفاتورة الضريبية": "Tax invoice",
+    "سجّل الدخول لرفع :n فاتورة": "Sign in to upload :n invoice(s)"
 }

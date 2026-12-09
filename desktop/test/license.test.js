@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { classify, evaluate, offlineLeftMs, domainMove } = require('../src/license');
+const { classify, evaluate, offlineLeftMs, domainMove, newer } = require('../src/license');
 
 const H = 3600 * 1000;
 const now = Date.UTC(2026, 11, 6, 9, 0);
@@ -42,4 +42,15 @@ test('a same-path redirect from the server to another https domain is a domain m
   assert.strictEqual(domainMove(o, 'https://evil.test/pos', 'https://pos.lfeen.com/pos'), null);
   assert.strictEqual(domainMove(o, 'https://pos.roydigi.com/pos', 'http://pos.lfeen.com/pos'), null);
   assert.strictEqual(domainMove(o, 'https://pos.roydigi.com/login', 'https://pos.roydigi.com/pos'), null);
+});
+
+test('newer: a later published version prompts an update, the same or older does not', () => {
+  assert.equal(newer('1.1.0', '1.0.0'), true);
+  assert.equal(newer('1.10.0', '1.9.3'), true);
+  assert.equal(newer('2', '1.9.9'), true);
+  assert.equal(newer('1.1.0', '1.1.0'), false);
+  assert.equal(newer('1.0.9', '1.1.0'), false);
+  assert.equal(newer('', '1.0.0'), false);
+  assert.equal(newer(undefined, '1.0.0'), false);
+  assert.equal(newer('beta', '1.0.0'), false);
 });

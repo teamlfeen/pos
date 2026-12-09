@@ -18,6 +18,7 @@ details { margin-top: 22px; text-align: start; border-top: 1px solid var(--line)
 summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 form { display: flex; gap: 8px; margin-top: 10px; }
 input { flex: 1; min-width: 0; border: 1px solid var(--line); background: transparent; color: var(--fg); border-radius: 10px; padding: 9px 12px; font: inherit; }
+.note { margin-top: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; color: var(--fg); font-size: 14px; }
 .hint { font-size: 12px; margin-top: 6px; }
 .err { color: #dc2626; }
 .ver { font-size: 12px; margin-top: 26px; }

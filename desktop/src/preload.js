@@ -21,6 +21,11 @@ if (location.protocol === 'file:') {
       version,
       platform: process.platform,
       activated: (token, next) => ipcRenderer.send('activated', { token: String(token), next: String(next || '') }),
+      // نسخة احتياطية لطابور البيع دون اتصال في ملف على الجهاز (main.js)
+      queue: {
+        save: (key, json) => ipcRenderer.send('queue-save', { key: String(key), json: String(json) }),
+        load: (key) => ipcRenderer.invoke('queue-load', String(key)),
+      },
     });
   }
   contextBridge.exposeInMainWorld('__lfeenPrint', () => ipcRenderer.send('print'));

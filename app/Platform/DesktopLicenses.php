@@ -102,7 +102,8 @@ class DesktopLicenses
 
     private static function timing(): array
     {
-        return ['check_minutes' => (int) config('desktop.check_minutes'), 'offline_hours' => (int) config('desktop.offline_hours'), 'server_time' => now()->toIso8601String()];
+        // latest: آخر إصدار منشور، فتنبّه النسخة الأقدم إلى التحديث من «الإعدادات ← تطبيق سطح المكتب»
+        return ['check_minutes' => (int) config('desktop.check_minutes'), 'offline_hours' => (int) config('desktop.offline_hours'), 'server_time' => now()->toIso8601String(), 'latest' => (string) config('desktop.version')];
     }
 
     private static function revokedBody(?DesktopDevice $device): array

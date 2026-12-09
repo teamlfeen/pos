@@ -64,7 +64,7 @@ class DesktopAppTest extends TestCase
         $this->assertSame(DesktopLicenses::hash($token), $device->token_hash);
         $this->assertSame(['win32', 'صندوق 1', $this->owner->id], [$device->platform, $device->name, $device->user_id]);
 
-        $this->check($token)->assertOk()->assertJson(['status' => 'active', 'check_minutes' => 30, 'offline_hours' => 72]);
+        $this->check($token)->assertOk()->assertJson(['status' => 'active', 'check_minutes' => 30, 'offline_hours' => 72, 'latest' => config('desktop.version')]);
         $this->assertSame('1.0.1', $device->fresh()->app_version);
         // رمز غير معروف، أو رمز جهاز آخر
         $this->check(str_repeat('x', 48))->assertStatus(410)->assertJson(['status' => 'revoked']);

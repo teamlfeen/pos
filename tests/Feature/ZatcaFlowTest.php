@@ -175,6 +175,42 @@ class ZatcaFlowTest extends TestCase
         $this->assertSame($a->uuid, $call['uuid']);
     }
 
+    /** بيع دون اتصال (التطبيق أو المتصفح) يصل عند عودة الشبكة: يُوقَّع بوقت البيع الفعلي ويُرفع للهيئة، وإعادة الإرسال لا تكرره */
+    public function test_offline_sale_synced_later_is_signed_with_sale_time_and_reported_once(): void
+    {
+        $this->fakeZatca(['*/invoices/reporting/single' => Http::response(['reportingStatus' => 'REPORTED', 'validationResults' => ['status' => 'PASS', 'warningMessages' => []]])]);
+        $this->onboard();
+        $online = $this->sell();
+
+        $p = Product::first();
+        $at = now()->subHours(5)->startOfMinute();
+        $body = [
+            'cash_register_id' => $this->register->id,
+            'items' => [['product_id' => $p->id, 'quantity' => 1]],
+            'payments' => [['method' => 'cash', 'amount' => 115]],
+            'client_uuid' => (string) \Illuminate\Support\Str::uuid(), 'offline_at' => $at->toIso8601String(), 'expected_total' => 115,
+        ];
+        $res = $this->actingAs($this->owner)->postJson(route('pos.store'), $body)->assertCreated();
+        $off = Invoice::find($res->json('id'));
+
+        $this->assertSame('pending_report', $off->zatca_status);
+        $this->assertSame((int) $online->zatca_icv + 1, (int) $off->zatca_icv); // يكمل السلسلة بترتيب الوصول
+        $this->assertSame($online->zatca_hash, $off->zatca_pih);
+        $ksa = $at->copy()->timezone('Asia/Riyadh');
+        $xml = base64_decode($off->zatca_xml);
+        $this->assertStringContainsString('<cbc:IssueDate>'.$ksa->format('Y-m-d').'</cbc:IssueDate>', $xml);
+        $this->assertStringContainsString('<cbc:IssueTime>'.$ksa->format('H:i:s').'</cbc:IssueTime>', $xml);
+        $this->assertSame($ksa->format('Y-m-d\TH:i:s'), Qr::decode($off->zatca_qr)[3]);
+
+        // الرد ضاع فأعاد الجهاز الإرسال: الفاتورة نفسها، ولا توقيع ثانٍ
+        $this->postJson(route('pos.store'), $body)->assertOk()->assertJson(['duplicate' => true, 'number' => $off->number]);
+        $this->assertSame((int) $off->zatca_icv, (int) ZatcaEgsUnit::first()->invoice_counter);
+
+        $this->artisan('zatca:report')->assertSuccessful();
+        $this->assertSame('reported', $off->refresh()->zatca_status);
+        $this->assertCount(1, Http::recorded(fn (Request $r) => str_contains($r->url(), 'reporting/single') && $r['uuid'] === $off->uuid));
+    }
+
     public function test_credit_note_continues_chain(): void
     {
         $this->fakeZatca();

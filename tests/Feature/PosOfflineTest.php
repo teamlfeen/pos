@@ -114,7 +114,14 @@ class PosOfflineTest extends TestCase
             ->assertSee("'pos.queue.' + register", false)
             ->assertSee("register('/pos-sw.js', {scope: '/pos'})", false)
             ->assertSee('id="syncDlg"', false)
-            ->assertSee('إيصال مؤقت');
+            ->assertSee('إيصال مؤقت')
+            // تطبيق سطح المكتب: نسخة احتياطية للطابور في ملف، وتنبيه مهلة الإبلاغ للهيئة، وطباعة الفاتورة الضريبية بعد المزامنة
+            ->assertSee('window.sabeelDesktop?.queue', false)
+            ->assertSee('ZATCA_WARN_H = 12', false)
+            ->assertSee('id="sZatca"', false)
+            ->assertSee('print: data.print_url', false)
+            ->assertSee('id="sLogin"', false) // الجلسة انتهت أثناء الانقطاع: دخول ثم رفع
+            ->assertSee(route('pos', ['register' => $this->register->id]), false);
         $this->actingAs($this->owner)->getJson(route('pos.ping'))->assertOk()->assertJsonStructure(['ok', 'csrf', 'time'])
             ->assertHeader('Cache-Control', 'no-store, private');
         $this->assertFileExists(public_path('pos-sw.js'));

@@ -857,6 +857,11 @@
     <dialog id="syncDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="sTitle">
         <div class="mb-1 flex items-center justify-between"><h3 id="sTitle" class="text-lg font-bold">{{ __('فواتير على الجهاز') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
         <p id="sState" class="mb-3 text-xs text-slate-500"></p>
+        <div id="sLogin" class="mb-3 hidden rounded-lg border border-slate-300 p-3 text-sm dark:border-slate-600">
+            <p>{{ __('انتهت جلسة الدخول أثناء الانقطاع. الفواتير محفوظة على الجهاز، وتُرفع تلقائيًا بعد تسجيل الدخول.') }}</p>
+            <a href="{{ route('pos', ['register' => $register->id]) }}" class="btn btn-primary mt-2 w-full">{{ __('تسجيل الدخول') }}</a>
+        </div>
+        <p id="sZatca" class="mb-3 hidden rounded-lg bg-rose-50 p-2 text-xs text-rose-700 dark:bg-rose-950 dark:text-rose-300" role="alert"></p>
         <div id="syncList" class="max-h-[55vh] space-y-2 overflow-y-auto"></div>
         <div class="mt-3 flex gap-2">
             <button type="button" id="syncBtn" class="btn btn-primary flex-1" onclick="POS.syncNow()">{{ __('مزامنة الآن') }}</button>
@@ -2587,14 +2592,21 @@
         // ===== الطابور على الجهاز =====
         const QKEY = 'pos.queue.' + register, SKEY = 'pos.offseq.' + register, DKEY = 'pos.synced.' + register;
         const queue = () => { try { return JSON.parse(localStorage.getItem(QKEY) || '[]'); } catch { return []; } };
-        const saveQueue = q => { localStorage.setItem(QKEY, JSON.stringify(q)); renderNet(); };
+        // تطبيق سطح المكتب ينسخ الطابور إلى ملف على الجهاز، ويعيده إن فرغ التخزين المحلي (مسح الكاش أو إعادة الربط)
+        const DESK_Q = window.sabeelDesktop?.queue;
+        const saveQueue = q => { const j = JSON.stringify(q); localStorage.setItem(QKEY, j); DESK_Q?.save(QKEY, j); renderNet(); };
+        // الهيئة تطلب الإبلاغ عن الفاتورة المبسطة خلال 24 ساعة من البيع: تنبيه من 12 ساعة، وتحذير من 20
+        const ZATCA_WARN_H = 12, ZATCA_LATE_H = 20;
+        const oldestHours = q => q.length ? Math.floor((Date.now() - Math.min(...q.map(x => Date.parse(x.at) || Date.now()))) / 3600000) : 0;
         const synced = () => { try { return JSON.parse(localStorage.getItem(DKEY) || '[]'); } catch { return []; } };
         const PAY_NAMES = {cash: __('نقد'), card: __('شبكة'), transfer: __('تحويل'), credit: __('على الحساب')};
         let lastOff = null;
 
         function saveOffline(body) {
             const t = totals(), paid = pays.reduce((s, p) => s + (+p.amount || 0), 0);
-            const seq = (+localStorage.getItem(SKEY) || 0) + 1; localStorage.setItem(SKEY, seq);
+            // العداد قد يضيع مع التخزين المحلي (انقطاع الكهرباء)، فيُكمل من أكبر رقم معروف على الجهاز ولا يتكرر المرجع
+            const seqOf = r => +(String(r).match(/-(\d+)$/)?.[1] || 0);
+            const seq = Math.max(+localStorage.getItem(SKEY) || 0, ...queue().map(x => seqOf(x.ref)), ...synced().map(x => seqOf(x.ref))) + 1; localStorage.setItem(SKEY, seq);
             const entry = {
                 uuid: body.client_uuid, ref: `OFF-${register}-${String(seq).padStart(4, '0')}`, at: new Date().toISOString(),
                 body: {...body, offline_at: new Date().toISOString(), expected_total: Math.round(t.total * 100) / 100},
@@ -2637,19 +2649,33 @@
         }
 
         // ===== حالة الاتصال والمزامنة =====
-        let online = true, syncing = false;
+        // authLost: الخادم يرد لكن الجلسة انتهت (انقطاع طويل أو دخول من جهاز آخر): لا مزامنة حتى يدخل الكاشير من جديد،
+        // والطابور يبقى على الجهاز ويُرفع بعد الدخول (صفحة الدخول تعيده إلى هذا الصندوق)
+        let online = true, syncing = false, authLost = false;
+        function setAuth(v) { if (authLost !== v) { authLost = v; renderNet(); } }
         function setNet(v) { if (online !== v) { online = v; renderNet(); if (v) syncNow(); } }
         function renderNet() {
             const q = queue(), failed = q.filter(x => x.status === 'failed').length, b = $('netBadge');
             if (!b) return;
-            b.className = 'badge items-center gap-1.5 whitespace-nowrap ' + (online && !q.length ? 'hidden ' : 'inline-flex ') + (failed ? ' bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300' : online ? ' bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200' : ' bg-slate-900 text-white dark:bg-white dark:text-slate-900');
-            b.innerHTML = `<span class="size-2 rounded-full ${online ? 'bg-emerald-500' : 'bg-current'} ${syncing ? 'animate-pulse' : ''}"></span>` +
-                (online ? '' : __('بدون اتصال')) + (q.length ? `${online ? '' : ' · '}${syncing ? __('مزامنة') : __('على الجهاز')} ${q.length}` : '') + (failed ? ` · ${failed} ${__('تحتاج مراجعة')}` : '');
+            const age = oldestHours(q), late = age >= ZATCA_LATE_H || (authLost && q.length > 0);
+            b.className = 'badge items-center gap-1.5 whitespace-nowrap ' + (online && !q.length ? 'hidden ' : 'inline-flex ') + (failed || late ? ' bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300' : online ? ' bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200' : ' bg-slate-900 text-white dark:bg-white dark:text-slate-900');
+            const parts = [
+                authLost && q.length ? __('سجّل الدخول لرفع :n فاتورة').replace(':n', q.length) : '',
+                online ? '' : __('بدون اتصال'),
+                q.length && !authLost ? `${syncing ? __('مزامنة') : __('على الجهاز')} ${q.length}` : '',
+                failed ? `${failed} ${__('تحتاج مراجعة')}` : '',
+                age >= ZATCA_WARN_H ? __('أقدمها منذ :h ساعة').replace(':h', age) : '',
+            ];
+            b.innerHTML = `<span class="size-2 rounded-full ${online ? 'bg-emerald-500' : 'bg-current'} ${syncing ? 'animate-pulse' : ''}"></span>` + parts.filter(Boolean).join(' · ');
             if ($('syncDlg').open) renderSync();
         }
         function renderSync() {
             const q = queue(), ok = synced();
-            $('sState').textContent = (online ? __('متصل بالخادم.') : __('لا يوجد اتصال — البيع النقدي والشبكة اليدوية يُحفظ هنا ويتزامن تلقائيًا.')) + __(' الفواتير محفوظة في متصفح هذا الجهاز فقط.');
+            const age = oldestHours(q);
+            $('sState').textContent = (online ? __('متصل بالخادم.') : __('لا يوجد اتصال — البيع النقدي والشبكة اليدوية يُحفظ هنا ويتزامن تلقائيًا.')) + (DESK_Q ? __(' الفواتير محفوظة على هذا الجهاز، ومعها نسخة احتياطية في التطبيق.') : __(' الفواتير محفوظة في متصفح هذا الجهاز فقط.'));
+            $('sZatca').textContent = age >= ZATCA_WARN_H ? __('أقدم فاتورة على الجهاز بيعت منذ :h ساعة. الهيئة تطلب الإبلاغ عن الفاتورة المبسطة خلال 24 ساعة من البيع، فصِل الجهاز بالإنترنت لرفعها.').replace(':h', age) : '';
+            $('sZatca').classList.toggle('hidden', age < ZATCA_WARN_H);
+            $('sLogin').classList.toggle('hidden', !(authLost && q.length));
             $('syncList').innerHTML = (q.length ? q.map((e, i) => `<div class="rounded-xl border p-3 text-sm ${e.status === 'failed' ? 'border-rose-300 dark:border-rose-800' : 'border-slate-200 dark:border-slate-700'}">
                     <div class="flex items-center justify-between gap-2"><b dir="ltr">${esc(e.ref)}</b><span class="tabular-nums font-bold">${money(e.total)}</span></div>
                     <div class="mt-0.5 text-xs text-slate-500"><bdi dir="ltr">${new Intl.DateTimeFormat('en-GB', {timeZone: TZ, dateStyle: 'short', timeStyle: 'short'}).format(new Date(e.at))}</bdi> · ${e.lines.length} ${__('صنف')}${e.party ? ' · ' + esc(e.party) : ''} · ${e.pays.map(p => PAY_NAMES[p.m] || p.m).join(' + ')}</div>
@@ -2657,26 +2683,28 @@
                     <div class="mt-2 flex flex-wrap gap-2"><button type="button" class="btn btn-ghost !px-2 !py-1 text-xs" data-qprint="${i}">${__('إيصال مؤقت')}</button>
                     ${e.status === 'failed' ? `<button type="button" class="btn btn-ghost !px-2 !py-1 text-xs" data-qretry="${i}">${__('إعادة المحاولة')}</button><button type="button" class="btn btn-ghost !px-2 !py-1 text-xs text-rose-600" data-qdel="${i}">${__('حذف من الجهاز')}</button>` : `<span class="self-center text-xs text-slate-500">${__('بانتظار المزامنة')}</span>`}</div>
                 </div>`).join('') : `<p class="py-4 text-center text-sm text-slate-500">${__('لا توجد فواتير بانتظار المزامنة.')}</p>`)
-                + (ok.length ? `<div class="pt-2 text-xs font-medium text-slate-500">${__('تمت مزامنتها مؤخرًا')}</div>` + ok.slice(0, 8).map(x => `<a href="${x.url}" class="flex items-center justify-between rounded-lg px-3 py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-800"><span dir="ltr" class="text-slate-500">${esc(x.ref)}</span><span>←</span><b dir="ltr">${esc(x.number)}</b></a>`).join('') : '');
-            $('syncBtn').disabled = syncing || !q.some(x => x.status === 'pending');
+                + (ok.length ? `<div class="pt-2 text-xs font-medium text-slate-500">${__('تمت مزامنتها مؤخرًا')}</div>` + ok.slice(0, 8).map((x, i) => `<div class="flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-800"><a href="${x.url}" class="flex min-w-0 flex-1 items-center justify-between gap-2"><span dir="ltr" class="text-slate-500">${esc(x.ref)}</span><span aria-hidden="true">←</span><b dir="ltr">${esc(x.number)}</b></a>${x.print ? `<button type="button" class="btn btn-ghost !px-2 !py-1 text-xs" data-sprint="${i}">${__('الفاتورة الضريبية')}</button>` : ''}</div>`).join('') : '');
+            $('syncBtn').disabled = syncing || authLost || !q.some(x => x.status === 'pending');
         }
         $('syncList').addEventListener('click', ev => {
             const q = queue(), t = ev.target.closest('button'); if (!t) return;
             if (t.dataset.qprint) printReceipt(q[+t.dataset.qprint]);
+            // بعد المزامنة: الفاتورة الضريبية برقمها من الخادم ورمز QR الموقّع، بدل الإيصال المؤقت
+            if (t.dataset.sprint) { const x = synced()[+t.dataset.sprint]; if (x?.print) lfeenPrint('invoice', x.print, {title: __('فاتورة :n').replace(':n', x.number)}); }
             if (t.dataset.qretry) { q[+t.dataset.qretry].status = 'pending'; q[+t.dataset.qretry].error = null; saveQueue(q); syncNow(); }
             if (t.dataset.qdel && confirm(__('حذف الفاتورة من الجهاز؟ لن تُسجَّل في النظام — سجّلها يدويًا إذا بِيعت فعلًا.'))) { q.splice(+t.dataset.qdel, 1); saveQueue(q); }
         });
 
         // يرسل الطابور بالترتيب. 422 = تحتاج مراجعة (تبقى وتكمل اللي بعدها)، الشبكة/الخادم = نوقف ونعيد بعدين
         async function syncNow() {
-            if (syncing || !queue().some(x => x.status === 'pending')) return;
+            if (syncing || authLost || !queue().some(x => x.status === 'pending')) return;
             syncing = true; renderNet();
             try {
                 for (const e of queue().filter(x => x.status === 'pending')) {
                     let res;
                     try { res = await post(`{{ route('pos.store') }}`, e.body, 20000); } catch { setNet(false); break; }
                     if (res.status === 419 && await refreshCsrf()) { try { res = await post(`{{ route('pos.store') }}`, e.body, 20000); } catch { setNet(false); break; } }
-                    if (res.status === 401 || res.status === 419) { flash(__('انتهت الجلسة — سجّل الدخول من جديد لإكمال المزامنة')); break; }
+                    if (res.status === 401 || res.status === 419) { setAuth(true); flash(__('انتهت الجلسة — سجّل الدخول من جديد لإكمال المزامنة')); break; }
                     if (res.status >= 500 || res.status === 429) { break; }
                     setNet(true);
                     const data = await res.json().catch(() => ({}));
@@ -2684,23 +2712,33 @@
                     if (k < 0) continue;
                     if (res.ok) {
                         q.splice(k, 1);
-                        localStorage.setItem(DKEY, JSON.stringify([{ref: e.ref, number: data.number, url: data.show_url}, ...synced()].slice(0, 30)));
+                        localStorage.setItem(DKEY, JSON.stringify([{ref: e.ref, number: data.number, url: data.show_url, print: data.print_url}, ...synced()].slice(0, 30)));
                     } else { q[k].status = 'failed'; q[k].error = errText(data); }
                     saveQueue(q);
                 }
             } finally { syncing = false; renderNet(); }
         }
         async function refreshCsrf() {
-            try { const r = await fetch(`{{ route('pos.ping') }}`, {headers: {'Accept': 'application/json'}, cache: 'no-store'}); if (!r.ok) return false; csrf = (await r.json()).csrf; return true; } catch { return false; }
+            try {
+                const r = await fetch(`{{ route('pos.ping') }}`, {headers: {'Accept': 'application/json'}, cache: 'no-store'});
+                if (r.status === 401) { setAuth(true); return false; }
+                if (!r.ok) return false;
+                csrf = (await r.json()).csrf; setAuth(false); return true;
+            } catch { return false; }
         }
         async function ping() {
             if (online && !queue().some(x => x.status === 'pending')) return;
-            const ok = await refreshCsrf(); setNet(ok); if (ok) syncNow();
+            const ok = await refreshCsrf(); setNet(ok || authLost); if (ok) syncNow();
         }
         addEventListener('online', ping);
         addEventListener('offline', () => setNet(false));
         setInterval(ping, 20000);
         addEventListener('beforeunload', ev => { if (queue().some(x => x.status === 'pending') && !online) { ev.preventDefault(); ev.returnValue = ''; } });
+        // الطابور فارغ هنا وله نسخة في تطبيق سطح المكتب: تُستعاد ثم تُزامن (الخادم يرفض التكرار بـ client_uuid)
+        if (DESK_Q && !queue().length) DESK_Q.load(QKEY).then(j => {
+            let b; try { b = JSON.parse(j || '[]'); } catch { return; }
+            if (Array.isArray(b) && b.length && !queue().length) { localStorage.setItem(QKEY, j); renderNet(); ping(); }
+        }).catch(() => {});
         if ('serviceWorker' in navigator) navigator.serviceWorker.register('/pos-sw.js', {scope: '/pos'}).catch(() => {}); // تفتح الشاشة من الكاش لو انقطع الاتصال (https أو localhost فقط)
         $('oPrint').addEventListener('click', () => printReceipt(lastOff));
         const syncDlg = () => { renderSync(); $('syncDlg').showModal(); if (online) syncNow(); else ping(); };

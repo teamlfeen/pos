@@ -3,9 +3,11 @@
 // الإلغاء يمسح بيانات النسخة ويقفلها، والانتهاء يقفلها، وانقطاع الاتصال مسموح حتى offline_hours ثم تتوقف.
 const path = require('node:path');
 const os = require('node:os');
+const fs = require('node:fs');
+const crypto = require('node:crypto');
 const { app, BrowserWindow, Menu, ipcMain, net, session, shell, dialog, nativeTheme, powerMonitor } = require('electron');
 const store = require('./store');
-const { classify, evaluate, offlineLeftMs, domainMove } = require('./license');
+const { classify, evaluate, offlineLeftMs, domainMove, newer } = require('./license');
 const { t, pick } = require('./i18n');
 
 const VERSION = app.getVersion();
@@ -23,9 +25,12 @@ let win = null;
 let screen = null; // الشاشة المحلية المعروضة (welcome/locked/revoked/offline/checking) أو null عند عرض البوابة
 let timer = null;
 let checking = null;
+let failedUrl = null; // آخر صفحة من البوابة تعذّر تحميلها (شاشة noconn)
+let waitTimer = null;
 const printWindows = new WeakSet();
+const CHECK_TIMEOUT_MS = 15000;
 
-// للفحص الآلي فقط: مجلد بيانات منفصل، وتسجيل طلبات الطباعة بدل إرسالها للطابعة
+// للفحص الآلي فقط: مجلد بيانات منفصل، وتسجيل طلبات الطباعة بدل إرسالها للطابعة (ومعه سؤال المغادرة يُسجَّل ويُقبل)
 if (process.env.LFEEN_POS_USERDATA) app.setPath('userData', process.env.LFEEN_POS_USERDATA);
 const PRINT_DRY = process.env.LFEEN_POS_PRINT_DRYRUN === '1';
 
@@ -40,6 +45,16 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.whenReady().then(boot);
   app.on('window-all-closed', () => app.quit());
+  // Electron يكتب الكوكيز وlocalStorage إلى القرص على فترات: يُكتبان قبل الخروج، وإلا عاد التطبيق بجلسة ما قبل الدخول
+  // (ولا دخول دون اتصال، فتتوقف مزامنة فواتير البيع دون اتصال حتى يدخل الكاشير من جديد) وبطابور ناقص
+  let flushed = false;
+  app.on('before-quit', (e) => {
+    if (flushed) return;
+    e.preventDefault();
+    flushed = true;
+    session.defaultSession.flushStorageData();
+    Promise.race([session.defaultSession.cookies.flushStore(), new Promise((r) => setTimeout(r, 2000))]).finally(() => app.quit());
+  });
 }
 
 const origin = () => new URL(cfg.server).origin;
@@ -65,6 +80,21 @@ function boot() {
   persist();
   win = newWindow();
   win.maximize();
+  win.webContents.on('did-fail-load', onFailLoad);
+  // آخر صندوق فُتح: التطبيق يبدأ عليه، فيفتح من نسخته المحفوظة إن بدأ التشغيل دون اتصال
+  win.webContents.on('did-navigate', (_e, url) => {
+    session.defaultSession.cookies.flushStore().catch(() => {}); // جلسة الدخول على القرص فورًا (انقطاع الكهرباء مثلًا)
+    try {
+      const u = new URL(url);
+      const reg = u.searchParams.get('register');
+      if (u.origin !== origin() || u.pathname !== '/pos' || !/^\d+$/.test(reg || '')) return;
+      const last = `${u.origin}/pos?register=${reg}`; // الصندوق وحده، دون طلب أو أمر محمّل
+      if (cfg.lastPos !== last) {
+        cfg.lastPos = last;
+        persist();
+      }
+    } catch {}
+  });
   buildMenu();
   if (!license()) {
     showScreen('welcome');
@@ -84,6 +114,18 @@ function newWindow(opts = {}) {
   });
   w.once('ready-to-show', () => w.show());
   guard(w.webContents);
+  // الصفحة تمنع المغادرة (نقطة البيع دون اتصال وعليها فواتير لم تُرفع): Electron يلغي التنقل بصمت، فيُسأل الكاشير هنا
+  w.webContents.on('will-prevent-unload', (e) => {
+    if (PRINT_DRY) { // الفحص الآلي: يُسجَّل السؤال وتُختار المغادرة
+      console.log('LFEEN_LEAVE_PROMPT');
+      return e.preventDefault();
+    }
+    const r = dialog.showMessageBoxSync(w, {
+      type: 'warning', buttons: [t(lang, 'leave'), t(lang, 'stay')], defaultId: 1, cancelId: 1,
+      message: t(lang, 'leaveTitle'), detail: t(lang, 'leaveBody'),
+    });
+    if (r === 0) e.preventDefault(); // preventDefault هنا = تجاهل المنع والمغادرة
+  });
   return w;
 }
 
@@ -154,13 +196,47 @@ function linkUrl() {
 
 function showScreen(name, extra = {}) {
   screen = name;
-  for (const w of BrowserWindow.getAllWindows()) if (w !== win && !printWindows.has(w)) w.destroy();
+  if (name !== 'noconn') stopWaiting();
+  // انقطاع صفحة واحدة لا يغلق نافذة المطبخ؛ القفل والإلغاء وانتهاء المهلة يغلقون كل النوافذ
+  if (name !== 'noconn') for (const w of BrowserWindow.getAllWindows()) if (w !== win && !printWindows.has(w)) w.destroy();
   win.loadFile(path.join(__dirname, 'ui', 'index.html'), { query: { screen: name, lang, ...extra } });
 }
 
 function openApp(url) {
   screen = null;
-  win.loadURL(url || `${origin()}/pos`);
+  stopWaiting();
+  win.loadURL(url || (sameOrigin(cfg.lastPos) ? cfg.lastPos : `${origin()}/pos`));
+}
+
+/**
+ * صفحة من البوابة لم تُحمَّل (لا إنترنت أو الخادم لا يرد): بدل صفحة خطأ المتصفح تظهر شاشة محلية
+ * فيها العودة إلى نقطة البيع (تعمل دون اتصال من نسختها المحفوظة)، وتُعاد الصفحة تلقائيًا حين يرد الخادم.
+ */
+function onFailLoad(_e, code, _desc, url, isMainFrame) {
+  if (!isMainFrame || code === -3 || screen || !license() || !sameOrigin(url)) return; // -3 = أُلغي التحميل (تنقل آخر)
+  failedUrl = url;
+  const pos = new URL(url).pathname.replace(/\/+$/, '') === '/pos';
+  showScreen('noconn', pos ? { pos: 1 } : {});
+  stopWaiting();
+  waitTimer = setInterval(async () => {
+    if (screen !== 'noconn') return stopWaiting();
+    if (await reachable()) openApp(failedUrl);
+  }, 10000);
+}
+
+function stopWaiting() {
+  clearInterval(waitTimer);
+  waitTimer = null;
+}
+
+/** الخادم يرد (أي رد دون 5xx) */
+async function reachable() {
+  try {
+    const res = await net.fetch(`${origin()}/up`, { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(5000) });
+    return res.status < 500;
+  } catch {
+    return false;
+  }
 }
 
 /** يتحقق من الترخيص ويطبّق النتيجة. initial: أول تشغيل (يفتح نقطة البيع إن نجح) */
@@ -175,6 +251,7 @@ async function check(initial) {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'Accept-Language': lang },
         body: JSON.stringify({ device: cfg.deviceId, version: VERSION }),
+        signal: AbortSignal.timeout(CHECK_TIMEOUT_MS), // شبكة معلّقة لا تُبقي التطبيق على شاشة «جارٍ التحقق»
       });
       result = classify(res.status, await res.json().catch(() => null));
     } catch {
@@ -183,10 +260,14 @@ async function check(initial) {
     const d = evaluate({ lastOk: cfg.lastOk, offlineHours: cfg.offlineHours }, result);
     cfg.lastOk = d.lastOk;
     cfg.offlineHours = d.offlineHours;
-    if (result.kind === 'ok') cfg.store = result.body.store;
+    if (result.kind === 'ok') {
+      cfg.store = result.body.store;
+      notifyUpdate(result.body.latest);
+    }
     if (d.wipe) await wipe();
     persist();
-    schedule(d.checkMinutes);
+    // بعد انتهاء المهلة دون اتصال يُعاد الفحص كل دقيقة، فيعود التطبيق وحده حين يرجع الإنترنت
+    schedule(d.screen === 'offline' ? 1 : d.checkMinutes);
 
     if (d.screen === 'app') {
       if (initial || screen) openApp();
@@ -201,9 +282,21 @@ async function check(initial) {
   return checking;
 }
 
+/** تنبيه بإصدار أحدث مرة واحدة في كل تشغيل، والتحميل من صفحة الإعدادات (رابط موقّع) */
+let updateNotified = false;
+async function notifyUpdate(latest) {
+  if (updateNotified || !newer(latest, VERSION) || PRINT_DRY) return;
+  updateNotified = true;
+  const r = await dialog.showMessageBox(win, {
+    type: 'info', buttons: [t(lang, 'updateNow'), t(lang, 'later')], defaultId: 0, cancelId: 1,
+    message: t(lang, 'updateTitle'), detail: t(lang, 'updateBody', { v: latest, cur: VERSION }),
+  });
+  if (r.response === 0) openApp(`${origin()}/settings/desktop`);
+}
+
 function schedule(minutes) {
   clearInterval(timer);
-  timer = setInterval(() => check(false), Math.max(5, minutes) * 60 * 1000);
+  timer = setInterval(() => check(false), Math.max(1, minutes) * 60 * 1000);
 }
 
 /** مسح بيانات النسخة: الترخيص والجلسة والكاش والتخزين المحلي */
@@ -211,6 +304,7 @@ async function wipe() {
   store.setLicense(cfg, null);
   cfg.lastOk = null;
   cfg.store = null;
+  cfg.lastPos = null;
   await session.defaultSession.clearStorageData();
   await session.defaultSession.clearCache();
   await session.defaultSession.clearAuthCache();
@@ -231,9 +325,13 @@ ipcMain.on('ui', async (e, { action, value } = {}) => {
   if (action === 'link') {
     screen = null;
     win.loadURL(linkUrl());
+  } else if (action === 'retry' && screen === 'noconn' && failedUrl) {
+    openApp(failedUrl);
   } else if (action === 'retry') {
     showScreen('checking');
     await check(true);
+  } else if (action === 'pos') {
+    openApp();
   } else if (action === 'subscription') {
     screen = null;
     win.loadURL(`${origin()}/settings/subscription`);
@@ -242,7 +340,56 @@ ipcMain.on('ui', async (e, { action, value } = {}) => {
   }
 });
 
+// ===== نسخة احتياطية لفواتير البيع دون اتصال =====
+// نقطة البيع تحفظ طابورها في localStorage، وتنسخه هنا إلى ملف في مجلد بيانات التطبيق. الملف يبقى بعد مسح الكاش
+// أو إلغاء الربط، وتُستعاد منه الفواتير إن فرغ التخزين المحلي، فلا تضيع فاتورة لم تصل للخادم والهيئة.
+// الخادم يرفض تكرار الفاتورة نفسها (client_uuid)، فالاستعادة آمنة.
+const QUEUE_KEY = /^pos\.queue\.\d{1,10}$/;
+
+function queueFile(key) {
+  const id = crypto.createHash('sha256').update(`${origin()}|${key}`).digest('hex').slice(0, 24);
+  return path.join(app.getPath('userData'), 'offline-sales', `${id}.json`);
+}
+
+ipcMain.on('queue-save', (e, { key, json } = {}) => {
+  if (!sameOrigin(e.senderFrame?.url) || !QUEUE_KEY.test(String(key)) || typeof json !== 'string' || json.length > 20 * 1024 * 1024) return;
+  try {
+    const f = queueFile(key);
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    if (json === '[]') return fs.rmSync(f, { force: true });
+    fs.writeFileSync(`${f}.tmp`, json, { mode: 0o600 });
+    fs.renameSync(`${f}.tmp`, f); // كتابة كاملة أو لا شيء
+  } catch {}
+  session.defaultSession.flushStorageData(); // الطابور في localStorage على القرص فورًا
+});
+
+ipcMain.handle('queue-load', (e, key) => {
+  if (!sameOrigin(e.senderFrame?.url) || !QUEUE_KEY.test(String(key))) return null;
+  try {
+    return fs.readFileSync(queueFile(key), 'utf8');
+  } catch {
+    return null;
+  }
+});
+
+/** عدد الفواتير المحفوظة على الجهاز ولم تصل للخادم (كل الصناديق) */
+function pendingSales() {
+  try {
+    const dir = path.join(app.getPath('userData'), 'offline-sales');
+    return fs.readdirSync(dir).filter((f) => f.endsWith('.json')).reduce((n, f) => {
+      try {
+        return n + JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')).length;
+      } catch {
+        return n;
+      }
+    }, 0);
+  } catch {
+    return 0;
+  }
+}
+
 ipcMain.handle('ui-info', () => ({
+  pending: pendingSales(),
   lang, server: cfg.server, version: VERSION, left: offlineLeftMs(cfg.lastOk, cfg.offlineHours),
   strings: require('./i18n').dict[lang],
 }));
@@ -337,7 +484,7 @@ async function buildMenu() {
     ...printers.map((p) => ({ label: p.displayName || p.name, type: 'radio', checked: cfg[key] === p.name, click: () => { cfg[key] = p.name; persist(); } })),
     ...(printers.length ? [] : [{ label: L('noPrinters'), enabled: false }]),
   ];
-  const go = (p) => () => license() && !screen ? win.loadURL(`${origin()}${p}`) : null;
+  const go = (p) => () => license() && (!screen || screen === 'noconn') ? openApp(`${origin()}${p}`) : null;
   const template = [
     ...(process.platform === 'darwin' ? [{ label: L('appName'), submenu: [
       { label: L('about'), click: about }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { type: 'separator' }, { label: L('quit'), role: 'quit' },
@@ -347,7 +494,7 @@ async function buildMenu() {
       { label: L('cut'), role: 'cut' }, { label: L('copy'), role: 'copy' }, { label: L('paste'), role: 'paste' }, { label: L('selectAll'), role: 'selectAll' },
     ] },
     { label: L('menuView'), submenu: [
-      { label: L('reload'), accelerator: 'CmdOrCtrl+R', click: () => (screen ? check(true) : win.webContents.reload()) },
+      { label: L('reload'), accelerator: 'CmdOrCtrl+R', click: () => (screen === 'noconn' ? openApp(failedUrl) : screen ? check(true) : win.webContents.reload()) },
       { label: L('fullscreen'), accelerator: process.platform === 'darwin' ? 'Ctrl+Cmd+F' : 'F11', click: () => win.setFullScreen(!win.isFullScreen()) },
       { type: 'separator' },
       { label: L('zoomIn'), role: 'zoomIn' }, { label: L('zoomOut'), role: 'zoomOut' }, { label: L('zoomReset'), role: 'resetZoom' },
@@ -356,7 +503,7 @@ async function buildMenu() {
       { label: L('pos'), accelerator: 'CmdOrCtrl+1', click: go('/pos') },
       { label: L('dashboard'), accelerator: 'CmdOrCtrl+2', click: go('/') },
       { label: L('kitchen'), accelerator: 'CmdOrCtrl+3', click: () => {
-        if (!license() || screen) return;
+        if (!license() || (screen && screen !== 'noconn')) return;
         const k = newWindow({ autoHideMenuBar: true });
         k.loadURL(`${origin()}/kitchen`);
       } },
