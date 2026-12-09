@@ -180,7 +180,7 @@ class DomainOwnershipController extends Controller
     {
         $hosts = DomainOwnership::txtHosts($est);
         if (! $hosts) {
-            $fail('method', __('سجل TXT لنطاقك الخاص فقط. متجرك على نطاق المنصة، فاستخدم وسم Meta أو ملف الجذر، أو اربط نطاقك أولًا.'));
+            $fail('method', __('سجل TXT لنطاقك الخاص فقط. متجرك على نطاق المنصة، فاستخدم وسم HTML أو ملف الجذر، أو اربط نطاقك أولًا.'));
         }
         if (! in_array($data['txt_host'], $hosts, true)) {
             $fail('txt_host', __('اختر نطاقًا من نطاقاتك المربوطة.'));

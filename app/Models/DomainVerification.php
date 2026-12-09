@@ -29,7 +29,7 @@ class DomainVerification extends Model
 
     /** الطريقة => الاسم */
     public const METHODS = [
-        'meta' => 'وسم Meta في الصفحة',
+        'meta' => 'وسم HTML في الصفحة',
         'file' => 'ملف في جذر الموقع',
         'dns' => 'سجل TXT في DNS',
     ];

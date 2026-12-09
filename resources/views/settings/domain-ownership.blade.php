@@ -22,7 +22,7 @@
                     @foreach ($storeUrls as $url)
                         <li class="flex flex-wrap items-center justify-between gap-2 py-2" data-domain-row="platform">
                             <span class="min-w-0 break-all font-semibold" dir="ltr">{{ preg_replace('~^https?://~', '', $url) }}</span>
-                            <span class="text-xs text-slate-500">{{ __('رابط المتجر على نطاق المنصة') }} · {{ __('وسم Meta وملف') }}</span>
+                            <span class="text-xs text-slate-500">{{ __('رابط المتجر على نطاق المنصة') }} · {{ __('وسم HTML وملف') }}</span>
                         </li>
                     @endforeach
                     @foreach ($domains as $d)
@@ -120,7 +120,7 @@
         {{-- الطرق الثلاث --}}
         <aside class="card h-fit space-y-4 text-sm xl:sticky xl:top-20">
             <div>
-                <h2 class="mb-2 font-bold">{{ __('وسم Meta') }}</h2>
+                <h2 class="mb-2 font-bold">{{ __('وسم HTML في الصفحة') }}</h2>
                 <ol class="list-decimal space-y-1 ps-5 text-slate-600 dark:text-slate-300">
                     <li>{{ __('اختر في المنصة طريقة «Meta tag» أو «HTML tag» وانسخ الوسم.') }}</li>
                     <li>{{ __('الصقه هنا كما هو، فيظهر في رأس صفحاتك فورًا.') }}</li>
@@ -170,7 +170,7 @@
 
         <div class="sm:col-span-2" data-when="method=meta">
             <label class="label" for="dv-meta">{{ __('الوسم أو قيمته') }}</label>
-            <textarea id="dv-meta" name="meta_tag" class="input font-mono text-xs" dir="ltr" rows="3" maxlength="600" required placeholder='<meta name="facebook-domain-verification" content="abc123xyz" />'></textarea>
+            <textarea id="dv-meta" name="meta_tag" class="input font-mono text-xs" dir="ltr" rows="3" maxlength="600" required placeholder='<meta name="facebook-domain-verification" content="abc123xyz" />' data-meta-tag></textarea>
         </div>
         <div class="sm:col-span-2" data-when="method=meta">
             <label class="label" for="dv-meta-name">{{ __('اسم الوسم') }} <span class="font-normal text-slate-500">({{ __('اختياري') }})</span></label>
@@ -189,7 +189,7 @@
         </div>
         <div class="sm:col-span-2" data-when="method=file">
             <label class="label" for="dv-file-content">{{ __('محتوى الملف') }}</label>
-            <textarea id="dv-file-content" name="file_content" class="input font-mono text-xs" dir="ltr" rows="3" placeholder="google-site-verification: google1234abcd.html"></textarea>
+            <textarea id="dv-file-content" name="file_content" class="input font-mono text-xs" dir="ltr" rows="3" placeholder="&#x2066;google-site-verification: google1234abcd.html&#x2069;"></textarea>
         </div>
 
         @if ($txtHosts)
@@ -201,15 +201,15 @@
             </div>
             <div data-when="method=dns">
                 <label class="label" for="dv-txt">{{ __('القيمة') }}</label>
-                <input id="dv-txt" name="txt_value" class="input" dir="ltr" maxlength="255" required placeholder="facebook-domain-verification=abc123">
+                <input id="dv-txt" name="txt_value" class="input" dir="ltr" maxlength="255" required placeholder="facebook-domain-verification=abc123" data-txt-value>
             </div>
         @else
-            <p class="text-sm text-amber-700 dark:text-amber-400 sm:col-span-2" data-when="method=dns" data-no-txt>{{ __('سجل TXT لنطاقك الخاص فقط. متجرك على نطاق المنصة، فاستخدم وسم Meta أو ملف الجذر، أو اربط نطاقك أولًا.') }} <a href="{{ route('domains.index') }}" class="underline">{{ __('النطاقات') }}</a></p>
+            <p class="text-sm text-amber-700 dark:text-amber-400 sm:col-span-2" data-when="method=dns" data-no-txt>{{ __('سجل TXT لنطاقك الخاص فقط. متجرك على نطاق المنصة، فاستخدم وسم HTML أو ملف الجذر، أو اربط نطاقك أولًا.') }} <a href="{{ route('domains.index') }}" class="underline">{{ __('النطاقات') }}</a></p>
         @endif
     </x-form-dialog>
 
     <script>
-        // اسم وسم المنصة يظهر مثالًا في حقل الاسم
+        // أمثلة الوسم واسمه وسجل TXT تتبع المنصة المختارة (اسم وسمها المعتاد)
         const DV_NAMES = @json($platformNames);
         function openVerification(values = null, url = null) {
             openForm('dlg-verify', values || {platform: 'meta', method: 'meta'}, url);
@@ -217,7 +217,12 @@
         }
         function dvHint() {
             const form = document.getElementById('dlg-verify').querySelector('form');
-            form.querySelector('[data-meta-name]').placeholder = DV_NAMES[form.elements.platform.value] || 'name';
+            const name = DV_NAMES[form.elements.platform.value];
+            const ltr = t => '\u2066' + t + '\u2069'; // التلميح من اليمين في الواجهة العربية (app.css)، فيُعزل اتجاه المثال كي لا تنقلب رموزه
+            form.querySelector('[data-meta-name]').placeholder = name || 'name';
+            form.querySelector('[data-meta-tag]').placeholder = ltr(`<meta name="${name || 'site-verification'}" content="abc123xyz" />`);
+            const txt = form.querySelector('[data-txt-value]');
+            if (txt) txt.placeholder = ltr(`${name && ! name.includes(':') && ! name.includes('.') ? name : 'site-verification'}=abc123`);
         }
         document.getElementById('dv-platform').addEventListener('change', dvHint);
     </script>
