@@ -111,6 +111,21 @@ class PosUnpaidDraftTest extends TestCase
         $this->actingAs($this->owner)->postJson(route('pos.pay-links.resume', $req))->assertStatus(409);
     }
 
+    public function test_offline_sale_of_a_draft_closed_on_another_device_is_still_recorded(): void
+    {
+        $this->link()->assertCreated();
+        $req = PayRequest::sole();
+        $this->actingAs($this->owner)->postJson(route('pos.pay-links.resume', $req))->assertOk();
+        $total = (float) $req->amount;
+        $this->actingAs($this->owner)->postJson(route('pos.pay-links.discard', $req))->assertOk(); // حُذفت من جهاز آخر في أثناء الانقطاع
+
+        // البيع بلا اتصال دُفع نقدًا فعلًا: يُسجَّل ولا يُرفض، والمسودة تبقى محذوفة
+        $data = $this->sale([['method' => 'cash', 'amount' => $total]], ['draft_id' => $req->id, 'offline_at' => now()->subMinutes(5)->toIso8601String()])
+            ->assertCreated()->json();
+        $this->assertSame('paid', Invoice::where('number', $data['number'])->value('payment_status'));
+        $this->assertNull($req->fresh()->draft_invoice_id);
+    }
+
     public function test_expired_link_becomes_a_draft_and_resuming_it_stops_a_late_payment(): void
     {
         $invoices = Invoice::count();

@@ -563,11 +563,17 @@ class PosPayLinks
     /**
      * تُغلق المسودة بفاتورتها بعد دفعها بطريقة أخرى (داخل معاملة البيع)، أو بلا فاتورة حين تُرسل برابط جديد.
      *
+     * بيع بلا اتصال ($soft) دُفع فعلًا، فلا يُرفض إن أُغلقت المسودة من جهاز آخر في أثناء انقطاعه: يُسجَّل كما هو.
+     *
      * @throws ValidationException أُكملت أو حُذفت من جهاز آخر
      */
-    public static function closeDraft(int $id, ?Invoice $invoice): void
+    public static function closeDraft(int $id, ?Invoice $invoice, bool $soft = false): void
     {
-        self::checkDraft($id, true)->update(['draft_closed_at' => now(), 'draft_invoice_id' => $invoice?->id]);
+        try {
+            self::checkDraft($id, true)->update(['draft_closed_at' => now(), 'draft_invoice_id' => $invoice?->id]);
+        } catch (ValidationException $e) {
+            $soft || throw $e;
+        }
     }
 
     /** @throws ValidationException لم تعد مسودة مفتوحة للإكمال */

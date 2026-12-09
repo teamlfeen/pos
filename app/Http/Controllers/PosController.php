@@ -411,7 +411,7 @@ class PosController extends Controller
             $invoice = DB::transaction(function () use ($sales, $register, $data, $request, $extra, $food, $draftId, &$tickets) {
                 $data['payments'] = app(PaymentMethods::class)->checkAll($register, $data['payments'], $request->user(), isset($extra['offline_at']));
                 $invoice = $sales->create($register, $data, $request->user(), $extra);
-                $draftId && PosPayLinks::closeDraft($draftId, $invoice);
+                $draftId && PosPayLinks::closeDraft($draftId, $invoice, isset($extra['offline_at']));
                 Pharmacy::dispensed($invoice);
                 if ($food) {
                     $tickets = app(RestaurantOrders::class)->settle($invoice, $request->user(), $register, $food);
