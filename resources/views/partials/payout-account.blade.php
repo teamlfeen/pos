@@ -26,7 +26,7 @@
     @if ($payAcc)
         <dl class="mt-4 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
             <div class="min-w-0"><dt class="text-xs text-slate-500">{{ __('الآيبان') }}</dt><dd><bdi dir="ltr" class="font-mono break-all">{{ $payAcc->ibanFormatted() }}</bdi></dd></div>
-            <div><dt class="text-xs text-slate-500">{{ __('البنك') }}</dt><dd>{{ $payAcc->bank_name ? __($payAcc->bank_name) : '—' }}</dd></div>
+            <div><dt class="text-xs text-slate-500">{{ __('البنك') }}</dt><dd><x-bank :iban="$payAcc->iban" :name="$payAcc->bank_name" fallback="—" /></dd></div>
             <div class="min-w-0"><dt class="text-xs text-slate-500">{{ __('صاحب الحساب') }}</dt><dd class="break-words">{{ $payAcc->holder }}</dd></div>
             <div><dt class="text-xs text-slate-500">{{ __('شهادة الآيبان') }}</dt><dd>@if ($payAcc->certificate_path)<a data-preview data-preview-title="{{ __('شهادة الآيبان') }}" class="underline" href="{{ route('payout-account.certificate') }}" target="_blank" rel="noopener">{{ __('عرض الشهادة') }}</a>@else—@endif</dd></div>
         </dl>
@@ -109,7 +109,7 @@
         </x-form-dialog>
         <script>
             (() => {
-                const banks = @json(collect(\App\Models\PartyPaymentMethod::SA_BANKS)->map(fn ($b) => __($b)));
+                const banks = @json(collect(\App\Support\Banks::LIST)->keys()->mapWithKeys(fn ($c) => [$c => ['n' => __(\App\Support\Banks::get($c)['name']), 'logo' => \App\Support\Banks::get($c)['logo']]]));
                 const input = document.querySelector('[data-iban-input]'), out = document.querySelector('[data-iban-bank]'), hint = out?.textContent;
                 const valid = v => {
                     if (!/^SA\d{22}$/.test(v)) return false;
@@ -122,7 +122,14 @@
                     if (!v) { out.textContent = hint; input.setCustomValidity(''); return; }
                     const ok = valid(v), bank = banks[v.slice(4, 6)];
                     input.setCustomValidity(ok || v.length < 24 ? '' : __('الآيبان غير صحيح: يبدأ بـ SA ويليه 22 رقمًا، وتحقّق من الأرقام.'));
-                    out.textContent = ok ? (bank ? __('البنك: :bank').replace(':bank', bank) : __('آيبان صحيح')) : (v.length < 24 ? hint : __('الآيبان غير صحيح: يبدأ بـ SA ويليه 22 رقمًا، وتحقّق من الأرقام.'));
+                    out.textContent = ok ? (bank ? __('البنك: :bank').replace(':bank', bank.n) : __('آيبان صحيح')) : (v.length < 24 ? hint : __('الآيبان غير صحيح: يبدأ بـ SA ويليه 22 رقمًا، وتحقّق من الأرقام.'));
+                    // شعار البنك قبل اسمه فور اكتمال الآيبان (TAS-3357)
+                    if (ok && bank?.logo) {
+                        const box = document.createElement('span'), img = document.createElement('img');
+                        box.className = 'me-2 inline-flex h-5 w-9 shrink-0 items-center justify-center overflow-hidden rounded border border-slate-200 bg-white p-0.5 align-middle dark:border-slate-700';
+                        img.src = bank.logo; img.alt = ''; img.className = 'max-h-full max-w-full object-contain';
+                        box.append(img); out.prepend(box);
+                    }
                 };
                 input?.addEventListener('input', check);
                 input?.addEventListener('change', check);

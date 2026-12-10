@@ -135,7 +135,7 @@
                     </div>
                     <dl class="mt-3 grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-[max-content_1fr_1.5fr_1fr]">
                         <div class="min-w-0"><dt class="text-xs text-slate-500">{{ __('الآيبان') }}</dt><dd><bdi dir="ltr" class="font-mono sm:whitespace-nowrap">{{ $a->ibanFormatted() }}</bdi></dd></div>
-                        <div><dt class="text-xs text-slate-500">{{ __('البنك') }}</dt><dd>{{ $a->bank_name ? __($a->bank_name) : '—' }}</dd></div>
+                        <div><dt class="text-xs text-slate-500">{{ __('البنك') }}</dt><dd><x-bank :iban="$a->iban" :name="$a->bank_name" fallback="—" /></dd></div>
                         <div><dt class="text-xs text-slate-500">{{ __('صاحب الحساب') }}</dt><dd>{{ $a->holder }} @if ($a->holderMatches())<span class="badge badge-good">{{ __('يطابق اسم المنشأة') }}</span>@else<span class="badge badge-warn">{{ __('يختلف عن اسم المنشأة') }}</span>@endif</dd></div>
                         <div><dt class="text-xs text-slate-500">{{ __('شهادة الآيبان') }}</dt><dd>@if ($a->certificate_path)<a data-preview data-preview-title="{{ __('شهادة الآيبان') }}" class="underline" href="{{ route('admin.store-payments.account.certificate', $a->establishment) }}" target="_blank" rel="noopener" data-certificate>{{ __('فتح الشهادة') }}</a>@else<span class="badge badge-warn">{{ __('لم تُرفق') }}</span>@endif</dd></div>
                     </dl>

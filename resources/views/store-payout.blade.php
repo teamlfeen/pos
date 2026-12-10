@@ -28,7 +28,7 @@
             </div>
             <dl class="grid gap-3 text-sm sm:grid-cols-3">
                 <div><dt class="text-slate-500">{{ __('الفترة') }}</dt><dd><bdi dir="ltr">{{ $payout->period_from?->format('Y-m-d') }} → {{ $payout->period_to?->format('Y-m-d') }}</bdi></dd></div>
-                <div><dt class="text-slate-500">{{ __('الحساب المستلم') }}</dt><dd>{{ $payout->holder }} @if ($payout->bank_name)· {{ $payout->bank_name }}@endif<div><bdi dir="ltr" class="font-mono text-xs">{{ $payout->iban }}</bdi></div></dd></div>
+                <div><dt class="text-slate-500">{{ __('الحساب المستلم') }}</dt><dd>{{ $payout->holder }}<x-bank :iban="$payout->iban" :name="$payout->bank_name" size="sm" class="ms-2" /><div><bdi dir="ltr" class="font-mono text-xs">{{ $payout->iban }}</bdi></div></dd></div>
                 <div><dt class="text-slate-500">{{ __('التحويل') }}</dt><dd>@if ($payout->paid_at)<bdi dir="ltr">{{ $payout->paid_at->tz($tz)->format('Y-m-d') }}</bdi> · <bdi dir="ltr" class="font-mono text-xs">{{ $payout->reference }}</bdi>@else{{ __('لم يُنفّذ بعد') }}@endif</dd></div>
             </dl>
             <table class="table text-sm">

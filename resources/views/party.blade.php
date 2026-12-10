@@ -336,7 +336,7 @@
                     @foreach ($party->paymentMethods as $pm)
                         <div @class(['flex flex-col rounded-xl border p-4', 'border-slate-900 dark:border-white' => $pm->is_default, 'border-slate-200 dark:border-slate-800' => ! $pm->is_default])>
                             <div class="flex items-center gap-2">
-                                <div class="min-w-0 flex-1 truncate font-semibold">{{ $pm->typeLabel() }}@if ($pm->provider) · {{ $pm->provider }}@endif</div>
+                                <div class="min-w-0 flex-1 truncate font-semibold">{{ $pm->typeLabel() }}@if ($pm->type === 'bank' && ($pm->iban || $pm->provider)) · <x-bank :iban="$pm->iban" :name="$pm->provider" size="sm" class="font-normal" />@elseif ($pm->provider) · {{ $pm->provider }}@endif</div>
                                 @if ($pm->is_default)<span class="badge">{{ __('الافتراضية') }}</span>@endif
                             </div>
                             @if ($pm->iban)<div class="mt-1 text-sm tabular-nums" dir="ltr">{{ trim(chunk_split($pm->iban, 4, ' ')) }}</div>@endif

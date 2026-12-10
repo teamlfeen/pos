@@ -35,7 +35,7 @@
                         <span class="badge {{ \App\Models\StorePayoutAccount::VERIFY[$ivCheck['status']][2] }}">{{ __(\App\Models\StorePayoutAccount::VERIFY[$ivCheck['status']][1]) }}</span>
                         <bdi dir="ltr" class="font-mono text-xs">{{ \App\Support\Iban::format($ivCheck['iban']) }}</bdi>
                         @if ($ivCheck['name'])<span>{{ __('الاسم لدى البنك:') }} <bdi class="font-medium">{{ $ivCheck['name'] }}</bdi></span>@endif
-                        @if ($ivCheck['bank'] || $ivCheck['bank_local'])<span class="text-xs text-slate-500">{{ $ivCheck['bank'] ?: __($ivCheck['bank_local']) }}</span>@endif
+                        <x-bank :iban="$ivCheck['iban']" :name="$ivCheck['bank']" size="sm" class="text-xs text-slate-500" />
                         @if ($ivCheck['via'] ?? null)<span class="w-full text-xs text-slate-500" data-iv-via>{{ __('تحقق عبر:') }} {!! __('هوية صاحب الوثيقة :n (:store) المنتهية بـ :last', ['n' => '<bdi dir="ltr" class="font-mono">'.e($ivCheck['via']['n']).'</bdi>', 'store' => '<bdi>'.e($ivCheck['via']['store']).'</bdi>', 'last' => '<bdi dir="ltr" class="font-mono">'.e($ivCheck['via']['last']).'</bdi>']) !!}</span>@endif
                         @if ($ivCheck['note'])<span class="text-xs text-slate-500"><bdi dir="ltr">{{ $ivCheck['note'] }}</bdi></span>@endif
                     </div>

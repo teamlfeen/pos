@@ -18886,5 +18886,15 @@
     "لا يوجد متجر بوثيقة العمل الحر :n.": "No store has the freelance document :n.",
     "متجر :store لم يُكمل رقم هوية صاحب الوثيقة في التوثيق.": "Store :store has not completed the document holder's ID number in verification.",
     "هوية صاحب الوثيقة :n (:store) المنتهية بـ :last": "ID of the holder of :n (:store) ending in :last",
-    "تحقق عبر:": "Checked with:"
+    "تحقق عبر:": "Checked with:",
+    "بنك البحرين الوطني": "National Bank of Bahrain",
+    "بنك الكويت الوطني": "National Bank of Kuwait",
+    "بنك مسقط": "Bank Muscat",
+    "دويتشه بنك": "Deutsche Bank",
+    "البنك الوطني الباكستاني": "National Bank of Pakistan",
+    "بنك زراعات": "Ziraat Bankası",
+    "بي إن بي باريبا": "BNP Paribas",
+    "جي بي مورغان تشيس": "JPMorgan Chase Bank",
+    "بنك الخليج الدولي": "Gulf International Bank",
+    "بنك الإمارات دبي الوطني": "Emirates NBD"
 }

@@ -58,6 +58,7 @@
                                             <div class="text-xs text-slate-500">
                                                 @if ($g['type'] === 'card')<span dir="ltr">TID {{ $m->terminal_id }}</span>{{ $m->provider ? ' · '.$m->provider : '' }}{{ $m->isIntegrated() ? ' · '.__('مربوط') : '' }}
                                                 @elseif ($m->custodian_id){{ __('عهدة :name', ['name' => $m->custodian?->name]) }}
+                                                @elseif ($g['type'] === 'bank' && ($m->bank_name || $m->iban))<x-bank :iban="$m->iban" :name="$m->bank_name" size="sm" />
                                                 @else{{ $m->bank_name ?: __($g['label']) }}@endif
                                             </div>
                                         </td>
