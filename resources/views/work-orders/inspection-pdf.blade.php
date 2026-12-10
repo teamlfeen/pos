@@ -17,14 +17,14 @@
     $sign = $order->approved_signature && \Illuminate\Support\Facades\Storage::disk('local')->exists($order->approved_signature)
         ? 'data:image/png;base64,'.base64_encode(\Illuminate\Support\Facades\Storage::disk('local')->get($order->approved_signature)) : null;
 @endphp
-<html dir="rtl">
+<html dir="{{ app()->getLocale() === 'ar' ? 'rtl' : 'ltr' }}">
 <head>
 <style>
     body { font-family: cairo; font-size: 10pt; color: #111; }
     h1 { font-size: 15pt; margin: 0; }
     h2 { font-size: 11pt; margin: 12pt 0 4pt; border-bottom: 1px solid #000; padding-bottom: 2pt; }
     table { width: 100%; border-collapse: collapse; }
-    td, th { padding: 3pt 4pt; vertical-align: top; text-align: right; }
+    td, th { padding: 3pt 4pt; vertical-align: top; text-align: {{ app()->getLocale() === 'ar' ? 'right' : 'left' }}; }
     .grid td { border: 1px solid #ccc; }
     .muted { color: #666; font-size: 8.5pt; }
     .tag { font-weight: bold; }
@@ -35,7 +35,7 @@
 <table>
     <tr>
         <td style="width:65%"><h1>{{ $h['name'] }}</h1><div class="muted">{{ $order->branch->name }}</div></td>
-        <td style="text-align:left">@if ($h['logo'])<img src="{{ $h['logo'] }}" style="max-height:50pt; max-width:120pt">@endif</td>
+        <td style="text-align:{{ app()->getLocale() === 'ar' ? 'left' : 'right' }}">@if ($h['logo'])<img src="{{ $h['logo'] }}" style="max-height:50pt; max-width:120pt">@endif</td>
     </tr>
 </table>
 <h2>{{ __('تقرير الفحص عند الاستلام') }} — <span class="ltr">{{ $order->number }}</span></h2>

@@ -353,6 +353,8 @@ class WorkOrderController extends Controller
     {
         $est = $order->branch->establishment;
         $s = WorkOrderPrint::settings($est, false);
+        // بلغة أوراق أمر الشغل التي اختارها التاجر (كورقة الموافقة)
+        app()->setLocale($s['lang']);
 
         return ['order' => $order, 'est' => $est, 'h' => WorkOrderPrint::head($order, $est, $s), 'photos' => $order->photos->where('stage', 'intake')->values(), 'terms' => WorkOrder::terms($est)];
     }

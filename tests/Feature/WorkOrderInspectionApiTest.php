@@ -110,6 +110,11 @@ class WorkOrderInspectionApiTest extends TestCase
         $pdf = $this->get('/wo/i/'.$token.'/pdf')->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->assertStringStartsWith('%PDF', $pdf->getContent());
         $this->get('/wo/i/'.str_repeat('a', 40))->assertNotFound();
+        // بلغة أوراق أمر الشغل التي اختارها التاجر
+        $est = $this->owner->establishment;
+        $est->update(['settings' => array_replace_recursive($est->settings ?? [], ['work_orders' => ['print' => ['lang' => 'en']]])]);
+        $this->get('/wo/i/'.$token)->assertOk()->assertSee('Check-in inspection report')->assertSee('Inspection checklist')->assertSee('dir="ltr"', false);
+        $this->assertStringStartsWith('%PDF', $this->get('/wo/i/'.$token.'/pdf')->assertOk()->getContent());
     }
 
     public function test_order_page_and_approval_sheet_show_the_checklist_and_drawn_signature(): void
