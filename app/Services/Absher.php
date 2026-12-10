@@ -5,8 +5,8 @@ namespace App\Services;
 use App\Models\AbsherOtp;
 use App\Models\Establishment;
 use App\Models\User;
-use App\Support\SavedIntegration;
 use App\Support\SaudiId;
+use App\Support\SavedIntegration;
 use DOMDocument;
 use DOMXPath;
 use Illuminate\Http\Client\PendingRequest;
@@ -277,8 +277,8 @@ class Absher
         $options = [];
         if (filled($cert)) {
             $options['cert'] = filled(self::value('cert_password')) ? [$cert, (string) self::value('cert_password')] : $cert;
-            // شهادة ‎.p12 أو ‎.pfx (كما في إقامتك) تحتاج نوعها صراحة في curl
-            preg_match('/\.(p12|pfx)$/i', (string) $cert) && $options['curl'] = [CURLOPT_SSLCERTTYPE => 'P12'];
+            // شهادة ‎.p12 أو ‎.pfx تحتاج نوعها صراحة. Guzzle يرفض CURLOPT_SSLCERTTYPE في خيار curl، فيُمرَّر بخياره cert_type (TAS-3355)
+            preg_match('/\.(p12|pfx)$/i', (string) $cert) && $options['cert_type'] = 'P12';
         }
         filled($proxy) && $options['proxy'] = ['http' => $proxy, 'https' => $proxy];
 

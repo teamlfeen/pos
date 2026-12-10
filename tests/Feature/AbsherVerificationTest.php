@@ -5,16 +5,19 @@ namespace Tests\Feature;
 use App\Models\AbsherOtp;
 use App\Models\Establishment;
 use App\Models\PlatformAdmin;
+use App\Models\PlatformSetting;
+use App\Models\StorePayoutAccount;
 use App\Models\User;
 use App\Payments\IbanVerification;
 use App\Services\Absher;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\Cache;
 use Tests\TestCase;
 
 /** التحقق من هوية التاجر برمز أبشر (TAS-3220) كما في إقامتك: SOAP، والرمز يصل إلى الجوال المسجّل في أبشر، والقفل والمهلة، وشرطه قبل التوثيق وحساب التسوية */
@@ -211,7 +214,7 @@ class AbsherVerificationTest extends TestCase
         $this->sendCode()->assertOk();
         $this->enter(AbsherOtp::sole(), (string) $this->sentCode)->assertOk();
         $submit()->assertSessionHasNoErrors();
-        $account = \App\Models\StorePayoutAccount::where('establishment_id', $this->est->id)->sole();
+        $account = StorePayoutAccount::where('establishment_id', $this->est->id)->sole();
         $admin = PlatformAdmin::query()->firstOrFail();
         $this->actingAs($admin, 'platform')->get(route('admin.store-payments.index', ['tab' => 'accounts']))->assertOk()->assertSee('data-verify-identity="absher"', false);
         $this->assertSame('pending', $account->status);
@@ -229,7 +232,7 @@ class AbsherVerificationTest extends TestCase
         $this->actingAs($admin, 'platform')->get(route('admin.absher.edit'))->assertOk()->assertSee('data-absher-enabled="1"', false);
         $this->put(route('admin.absher.update'), ['mode' => 'live', 'ab' => ['client_id' => 'panel-client', 'client_authorization' => 'panel-secret', 'cert_password' => 'pfx-pass'],
             'cert' => UploadedFile::fake()->createWithContent('absher.p12', 'binary-cert')])->assertRedirect(route('admin.absher.edit'));
-        $saved = \App\Models\PlatformSetting::get('absher');
+        $saved = PlatformSetting::get('absher');
         $this->assertStringStartsWith('enc:', $saved['client_authorization']);
         $this->assertStringStartsWith('enc:', $saved['cert_password']);
         $this->assertSame(['panel-client', 'panel-secret'], [Absher::value('client_id'), Absher::value('client_authorization')]);
@@ -246,5 +249,23 @@ class AbsherVerificationTest extends TestCase
 
         $this->put(route('admin.absher.update'), ['mode' => 'mock'])->assertRedirect();
         $this->assertSame('mock', Absher::mode());
+    }
+
+    /** شهادة ‎.pfx تمر عبر curl الفعلي بنوعها (TAS-3355): Http::fake لا يمر بـ Guzzle، فيُرسل الطلب حقيقيًا إلى منفذ مغلق */
+    public function test_pfx_certificate_reaches_curl_with_its_type(): void
+    {
+        $cert = tempnam(sys_get_temp_dir(), 'ab').'.pfx';
+        file_put_contents($cert, 'binary-cert');
+        config(['absher.cert_path' => $cert, 'absher.cert_password' => 'pfx-pass']);
+        $client = (new \ReflectionMethod(Absher::class, 'client'))->invoke(app(Absher::class));
+        $this->assertSame(['cert' => [$cert, 'pfx-pass'], 'cert_type' => 'P12'], array_intersect_key($client->getOptions(), ['cert' => 1, 'cert_type' => 1, 'curl' => 1]));
+        try {
+            $client->timeout(2)->connectTimeout(2)->post('http://127.0.0.1:9/AbsherOTPService');
+            $this->fail('expected a connection error');
+        } catch (ConnectionException $e) {
+            $this->assertStringNotContainsString('not supported', $e->getMessage());
+        } finally {
+            @unlink($cert);
+        }
     }
 }
