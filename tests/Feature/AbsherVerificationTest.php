@@ -257,6 +257,7 @@ class AbsherVerificationTest extends TestCase
         $cert = tempnam(sys_get_temp_dir(), 'ab').'.pfx';
         file_put_contents($cert, 'binary-cert');
         config(['absher.cert_path' => $cert, 'absher.cert_password' => 'pfx-pass']);
+        Http::allowStrayRequests(['http://127.0.0.1:9/*']);
         $client = (new \ReflectionMethod(Absher::class, 'client'))->invoke(app(Absher::class));
         $this->assertSame(['cert' => [$cert, 'pfx-pass'], 'cert_type' => 'P12'], array_intersect_key($client->getOptions(), ['cert' => 1, 'cert_type' => 1, 'curl' => 1]));
         try {
