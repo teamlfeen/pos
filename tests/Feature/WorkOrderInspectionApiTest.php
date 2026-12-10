@@ -150,8 +150,11 @@ class WorkOrderInspectionApiTest extends TestCase
             Sanctum::actingAs($other);
             $this->assertContains($this->getJson('/api/v1/work-orders/'.$o['key'])->status(), [403, 404]);
         }
+        Sanctum::actingAs($this->owner);
+        $this->getJson('/api/v1/me')->assertJsonPath('user.establishment.workshop', true);
         $this->owner->establishment->update(['addons' => ['deposits']]);
         Sanctum::actingAs($this->owner->fresh());
         $this->getJson('/api/v1/work-orders/meta')->assertForbidden();
+        $this->getJson('/api/v1/me')->assertJsonPath('user.establishment.workshop', false);
     }
 }
