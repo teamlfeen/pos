@@ -18879,5 +18879,12 @@
     "محاذاة العنوان": "Title alignment",
     "استبدال الخطوات الحالية بخطوات القالب؟": "Replace the current steps with the template’s steps?",
     "وسم فوق العنوان": "Tag above the title",
-    "حجم رمز QR": "QR code size"
+    "حجم رمز QR": "QR code size",
+    "اكتب الرقم الموحد أو رقم الهوية (10 أرقام)، أو رقم وثيقة العمل الحر مثل FL-393289609.": "Enter the unified number or ID number (10 digits), or a freelance document number such as FL-393289609.",
+    "الرقم الموحد أو الهوية أو وثيقة العمل الحر": "Unified number, ID or freelance document",
+    "محاولات كثيرة — انتظر :seconds ثانية ثم أعد التحقق.": "Too many attempts — wait :seconds seconds, then check again.",
+    "لا يوجد متجر بوثيقة العمل الحر :n.": "No store has the freelance document :n.",
+    "متجر :store لم يُكمل رقم هوية صاحب الوثيقة في التوثيق.": "Store :store has not completed the document holder's ID number in verification.",
+    "هوية صاحب الوثيقة :n (:store) المنتهية بـ :last": "ID of the holder of :n (:store) ending in :last",
+    "تحقق عبر:": "Checked with:"
 }

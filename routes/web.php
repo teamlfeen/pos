@@ -410,7 +410,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/absher/test', [Admin\AbsherSettingsController::class, 'test'])->middleware('throttle:3,1')->name('absher.test');
         Route::get('/iban-verification', [Admin\IbanVerificationController::class, 'edit'])->name('iban-verification.edit');
         Route::put('/iban-verification', [Admin\IbanVerificationController::class, 'update'])->name('iban-verification.update');
-        Route::post('/iban-verification/test', [Admin\IbanVerificationController::class, 'test'])->middleware('throttle:6,1')->name('iban-verification.test');
+        Route::post('/iban-verification/test', [Admin\IbanVerificationController::class, 'test'])->middleware('throttle:60,1')->name('iban-verification.test');
         // روابط إضافة المنصة في ChatGPT وClaude لأزرار الربط (TAS-3061)
         Route::get('/ai-assistants', [Admin\AiAssistantsSettingsController::class, 'edit'])->name('ai-assistants.edit');
         Route::put('/ai-assistants', [Admin\AiAssistantsSettingsController::class, 'update'])->name('ai-assistants.update');

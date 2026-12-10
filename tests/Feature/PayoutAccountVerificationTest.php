@@ -182,4 +182,29 @@ class PayoutAccountVerificationTest extends TestCase
             ->assertSessionHas('iv_check.status', 'unavailable')->assertSessionHas('iv_check.note', 'status 1 — Identity not matched');
         $admin->get(route('admin.iban-verification.edit'))->assertSee('status 1 — Identity not matched');
     }
+    public function test_platform_test_check_accepts_a_freelance_document_and_limits_attempts_with_a_message(): void
+    {
+        $this->fakeProvider(1);
+        $admin = $this->actingAs($this->admin, 'platform');
+        $est = $this->owner->establishment;
+        $est->update(['legal_type' => 'freelance', 'freelance_number' => 'FL-393289609', 'legal_id_number' => '1000000008']);
+
+        // BUG-3833: رقم وثيقة العمل الحر يُتحقق بهوية صاحبها المحفوظة، ويظهر عبر أي رقم
+        $admin->post(route('admin.iban-verification.test'), ['iban' => self::IBAN, 'identity' => 'fl-393289609'])
+            ->assertSessionHasNoErrors()->assertSessionHas('iv_check.status', 'verified');
+        Http::assertSent(fn (Request $r) => $r['reqIBANValidation'][0]['identitynumber'] === '1000000008');
+        $admin->get(route('admin.iban-verification.edit'))->assertSee('data-iv-via', false)->assertSee('FL-393289609')->assertSee('0008')->assertDontSee('1000000008');
+
+        $admin->post(route('admin.iban-verification.test'), ['iban' => self::IBAN, 'identity' => 'FL-111111111'])->assertSessionHasErrors('identity');
+        $est->update(['legal_id_number' => null]);
+        $admin->post(route('admin.iban-verification.test'), ['iban' => self::IBAN, 'identity' => 'FL-393289609'])->assertSessionHasErrors('identity');
+        $admin->post(route('admin.iban-verification.test'), ['iban' => self::IBAN, 'identity' => 'abc'])->assertSessionHasErrors('identity');
+
+        // الحد رسالة في الصفحة لا صفحة 429، والمحاولة المرفوضة محليًا لا تُحسب
+        for ($i = 1; $i < \App\Http\Controllers\Admin\IbanVerificationController::TEST_PER_MINUTE; $i++) {
+            $admin->post(route('admin.iban-verification.test'), ['iban' => self::IBAN, 'identity' => '7001234567'])->assertRedirect();
+        }
+        $admin->post(route('admin.iban-verification.test'), ['iban' => self::IBAN, 'identity' => '7001234567'])
+            ->assertRedirect(route('admin.iban-verification.edit'))->assertSessionHas('error')->assertSessionMissing('iv_check');
+    }
 }

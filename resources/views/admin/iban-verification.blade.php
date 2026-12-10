@@ -17,15 +17,15 @@
 
             <form method="POST" action="{{ route('admin.iban-verification.test') }}" class="card space-y-4" data-iv-test>@csrf
                 <h2 class="font-bold">{{ __('تحقق تجريبي') }}</h2>
-                <div class="grid items-end gap-3 sm:grid-cols-[1fr_12rem_auto]">
+                <div class="grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto]">
                     <div class="min-w-0">
                         <label class="label" for="iv-t-iban">{{ __('الآيبان') }}</label>
                         <input id="iv-t-iban" name="iban" class="input font-mono" dir="ltr" required maxlength="40" value="{{ old('iban') }}" placeholder="SA00 0000 0000 0000 0000 0000">
                         @error('iban')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
                     </div>
                     <div>
-                        <label class="label" for="iv-t-id">{{ __('الرقم الموحد أو رقم الهوية') }}</label>
-                        <input id="iv-t-id" name="identity" class="input font-mono" dir="ltr" required inputmode="numeric" maxlength="12" value="{{ old('identity') }}" placeholder="7000000000">
+                        <label class="label" for="iv-t-id">{{ __('الرقم الموحد أو الهوية أو وثيقة العمل الحر') }}</label>
+                        <input id="iv-t-id" name="identity" class="input font-mono" dir="ltr" required maxlength="20" autocomplete="off" value="{{ old('identity') }}" placeholder="7000000000 / FL-…">
                         @error('identity')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
                     </div>
                     <button class="btn btn-ghost border border-slate-300 dark:border-slate-700" @disabled(! $state['enabled'])>{{ __('تحقق') }}</button>
@@ -36,6 +36,7 @@
                         <bdi dir="ltr" class="font-mono text-xs">{{ \App\Support\Iban::format($ivCheck['iban']) }}</bdi>
                         @if ($ivCheck['name'])<span>{{ __('الاسم لدى البنك:') }} <bdi class="font-medium">{{ $ivCheck['name'] }}</bdi></span>@endif
                         @if ($ivCheck['bank'] || $ivCheck['bank_local'])<span class="text-xs text-slate-500">{{ $ivCheck['bank'] ?: __($ivCheck['bank_local']) }}</span>@endif
+                        @if ($ivCheck['via'] ?? null)<span class="w-full text-xs text-slate-500" data-iv-via>{{ __('تحقق عبر:') }} {!! __('هوية صاحب الوثيقة :n (:store) المنتهية بـ :last', ['n' => '<bdi dir="ltr" class="font-mono">'.e($ivCheck['via']['n']).'</bdi>', 'store' => '<bdi>'.e($ivCheck['via']['store']).'</bdi>', 'last' => '<bdi dir="ltr" class="font-mono">'.e($ivCheck['via']['last']).'</bdi>']) !!}</span>@endif
                         @if ($ivCheck['note'])<span class="text-xs text-slate-500"><bdi dir="ltr">{{ $ivCheck['note'] }}</bdi></span>@endif
                     </div>
                 @elseif (! $state['enabled'])
