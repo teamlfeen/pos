@@ -595,7 +595,8 @@ class SaleService
         $credit = array_sum(array_map(fn ($p) => $p['method'] === 'credit' ? $p['amount'] : 0, $payments));
         $limited = array_sum(array_map(fn ($p) => $p['method'] === 'credit' && empty($p['link']) ? $p['amount'] : 0, $payments));
         if ($credit > 0) {
-            if (! $party) {
+            // رابط برمز QR أو منسوخ بلا جوال (TAS-3361): الآجل هنا معاينة الحجز فقط، والفاتورة تصدر بعد الدفع بتحويل لا يحتاج عميلًا
+            if (! $party && $limited > 0) {
                 throw ValidationException::withMessages(['payments' => __('البيع الآجل يحتاج اختيار عميل.')]);
             }
             if ($limited > 0 && (float) $party->credit_limit > 0 && (float) $party->balance + $limited > (float) $party->credit_limit) {

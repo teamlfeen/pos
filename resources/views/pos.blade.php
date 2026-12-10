@@ -984,6 +984,7 @@
         <div id="dPayLink" class="mt-3 space-y-2 rounded-xl border border-slate-300 p-3 text-start dark:border-slate-600" data-pay-link>
             <div class="text-xs font-semibold text-slate-500">{{ __('أرسل بوسيلة أخرى') }}</div>
             <div id="lwVia" class="flex flex-wrap gap-1.5"></div>
+            <input id="lwTel" type="tel" class="input hidden !py-1 text-sm" dir="ltr" placeholder="05xxxxxxxx" autocomplete="off" aria-label="{{ __('جوال العميل للرسالة أو واتساب') }}">
             <div class="flex gap-1.5"><input id="dPayUrl" class="input !py-1 text-xs" dir="ltr" readonly aria-label="{{ __('رابط الدفع') }}"><button type="button" id="dPayCopy" class="btn btn-ghost shrink-0 !px-3 !py-1 text-xs">{{ __('نسخ') }}</button></div>
             <p id="dPayNote" class="text-xs text-slate-500"></p>
         </div>
@@ -2377,7 +2378,7 @@
                 items: saleItems(),
                 draft_id: draft?.id || undefined,
                 pos_state: isLink ? snapshot() : undefined, // تُستعاد السلة كما هي إن لم يكتمل الدفع (TAS-3279)
-                pay_link: isLink ? (isLater ? {methods: [linkDraft.later], phone: linkDraft.phone} : {methods: linkDraft.methods, phone: linkDraft.phone, via: linkDraft.via, minutes: linkDraft.minutes}) : undefined,
+                pay_link: isLink ? (isLater ? {methods: [linkDraft.later], phone: linkDraft.phone} : {methods: linkDraft.methods, phone: linkNeedsPhone() ? linkDraft.phone : null, via: linkDraft.via, minutes: linkDraft.minutes}) : undefined,
                 payments: pays.map(p => ({method: p.method, amount: +p.amount || 0, payment_terminal_id: p.method === 'card' ? p.payment_terminal_id : null, terminal_transaction: p.method === 'card' && p.tx?.amount === (+p.amount || 0) ? p.tx.uuid : null, financial_account_id: p.method === 'transfer' ? p.financial_account_id : null, reference: p.reference || null, due_date: p.method === 'credit' ? (p.due_date || dueDefault()) : null, gift_card: p.gift_card, gift_card_pin: p.gift_card_pin, ...(['cash', 'card', 'transfer'].includes(p.method) ? payExtras(p) : {})})),
             };
             const url = requestId ? acceptUrl : `{{ route('pos.store') }}`;
@@ -2518,6 +2519,7 @@
             }).catch(() => {});
             $('lwVia').innerHTML = (PAY_LINK?.send || []).map(v => `<button type="button" data-via="${v.key}" class="btn ${v.key === via ? 'btn-primary' : 'btn-ghost'} !px-3 !py-1 text-xs">${esc(v.label)}</button>`).join('');
             $('lwVia').querySelectorAll('[data-via]').forEach(b => b.onclick = () => linkResend(d, b.dataset.via, b));
+            $('lwTel').classList.toggle('hidden', !!d.pay_link.phone); $('lwTel').value = ''; // رابط بلا جوال (QR أو نسخ): يُكتب للرسالة أو واتساب (TAS-3361)
             linkSentLine(d, sent === undefined ? (d.pay_link.via ? {via: d.pay_link.via, ok: true, auto: !!viaOf(d.pay_link.via)?.auto} : null) : sent);
             linkState(d);
             $('lwExpSel').onchange = async e => {
@@ -2538,11 +2540,13 @@
         }
         // إرسال بوسيلة أخرى: واتساب يُفتح فورًا من نقرة الكاشير (قبل الرد) فلا يحجبه المتصفح
         async function linkResend(d, via, btn) {
+            const phone = d.pay_link.phone ? null : $('lwTel').value.trim();
+            if (['sms', 'whatsapp'].includes(via) && !d.pay_link.phone && phone.replace(/\D/g, '').length < 9) { flash(__('اكتب جوال العميل الذي يصله رابط الدفع.'), 'error'); $('lwTel').focus(); return; }
             const win = via === 'whatsapp' ? window.open('', '_blank') : null;
             if (win) win.opener = null;
             btn.disabled = true;
             try {
-                const r = await post(linkUrl('send', d.pay_request_id), {via});
+                const r = await post(linkUrl('send', d.pay_request_id), phone ? {via, phone} : {via});
                 const x = await r.json();
                 if (!r.ok) { win?.close(); throw new Error(errText(x)); }
                 const done = x.sent.ok ? linkAct(x, via, win) : (win?.close(), true);
@@ -2928,17 +2932,19 @@
             if (qm === 'credit') document.querySelector('#payDlg [data-panel="credit"]').innerHTML = `${__('يُسجَّل المبلغ')} <b class="tabular-nums">${money(qDue())}</b> ${__('على حساب')} <b>${esc($('party').selectedOptions[0]?.textContent.split(' · ')[0])}</b>.<label class="mt-2 flex items-center gap-2 text-slate-500">${__('يستحق في')}<input type="date" id="qDueDate" value="${esc(qDraft.due_date || dueDefault())}" min="${todayIso()}" class="input w-40 !py-1 tabular-nums" dir="ltr" data-due oninput="POS.qDueSet(this.value)"></label>`;
             if (panel === 'link') linkRender();
             $('qErr').classList.add('hidden');
-            const f = panel === 'cash' ? $('qTender') : panel === 'card' ? $('qCardAmt') : panel === 'transfer' ? $('qTrAmt') : panel === 'link' && !linkDraft.phone ? $('qLinkPhone') : $('qBtn');
+            const f = panel === 'cash' ? $('qTender') : panel === 'card' ? $('qCardAmt') : panel === 'transfer' ? $('qTrAmt') : panel === 'link' && !linkDraft.phone && $('qLinkPhone') ? $('qLinkPhone') : $('qBtn');
             f.focus(); if (f.select) f.select();
             cast();
         }
-        // رابط الدفع: الطرق المسموحة (كلها مختارة أولًا) وجوال العميل المختار، والمبلغ هو المطلوب كله
+        // الجوال لرسالة أو واتساب أو لمزود «ادفع لاحقًا»؛ رمز QR والنسخ بلا جوال (TAS-3361)
+        const linkNeedsPhone = () => qm === 'later' || !['qr', 'copy'].includes(linkDraft.via);
+        // رابط الدفع: الطرق المسموحة (كلها مختارة أولًا)، ثم وسيلة الإرسال، ثم الجوال إن احتاجته. الصلاحية من إعداد المتجر وتُغيَّر من نافذة الرابط بعد الإرسال
         function linkRender() {
             const ph = $('party').selectedOptions[0]?.dataset.phone || '';
             if (!linkDraft.phone || linkDraft.party !== $('party').value) { linkDraft.phone = ph || (linkDraft.party === $('party').value ? linkDraft.phone : ''); linkDraft.party = $('party').value; }
             const chk = '<svg class="size-3.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m5 12 5 5 9-10"/></svg>';
             const pill = on => `flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold ${on ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' : 'border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300'}`;
-            const newParty = $('party').value ? '' : ' ' + __('(يُنشأ له ملف عميل بجواله)');
+            const newParty = $('party').value || !linkNeedsPhone() ? '' : ' ' + __('(يُنشأ له ملف عميل بجواله)');
             const phoneField = `<div><label class="label" for="qLinkPhone">${__('جوال العميل')}</label><input id="qLinkPhone" type="tel" class="input" dir="ltr" placeholder="05xxxxxxxx" autocomplete="off" value="${esc(linkDraft.phone)}"></div>`;
             if (qm === 'later') {
                 // مزود واحد يرسل رسالة الدفع إلى جوال العميل من واجهته، لا رابط من المتجر (TAS-3180)
@@ -2951,15 +2957,13 @@
             } else {
                 $('qLinkPanel').innerHTML = `<p>${__('يصل العميل رابط لدفع')} <b class="tabular-nums">${money(qDue())}</b>${newParty}. ${__('لا تصدر الفاتورة إلا بعد نجاح الدفع، ثم تصدر تلقائيًا بالطريقة التي دفع بها.')}</p>
                     <fieldset><legend class="label">${__('طرق الدفع المسموحة في الرابط')}</legend><div class="flex flex-wrap gap-1.5">${PAY_LINK.methods.map(m => { const on = linkDraft.methods.includes(m.key); return `<button type="button" role="checkbox" aria-checked="${on}" data-lm="${m.key}" class="${pill(on)}">${on ? chk : ''}${esc(m.label)}</button>`; }).join('')}</div></fieldset>
-                    ${phoneField}
                     <fieldset><legend class="label">${__('أرسل الرابط عبر')}</legend><div class="flex flex-wrap gap-1.5" role="radiogroup">${PAY_LINK.send.map(v => { const on = linkDraft.via === v.key; return `<button type="button" role="radio" aria-checked="${on}" data-lv="${v.key}" class="${pill(on)}">${on ? chk : ''}${esc(v.label)}</button>`; }).join('')}</div>
                         <p class="mt-1 text-xs text-slate-500">${esc({whatsapp: __('يُفتح واتساب بالرسالة جاهزة للعميل.'), sms: viaOf('sms')?.auto ? __('تُرسل الرسالة تلقائيًا إلى جوال العميل.') : __('يُفتح تطبيق الرسائل على الجهاز بالرسالة جاهزة.'), qr: __('يظهر رمز يمسحه العميل بجواله.'), copy: __('يُنسخ الرابط لتلصقه في أي تطبيق.')}[linkDraft.via] || '')}</p></fieldset>
-                    <div><label class="label" for="qLinkHours">${__('صلاحية الرابط')}</label><select id="qLinkHours" class="input">${(PAY_LINK.minutesOptions || []).map(o => `<option value="${o.m}" ${o.m === +linkDraft.minutes ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>
-                        <p class="mt-1 text-xs text-slate-500">${__('تتابع البيع بعد إرساله، ويصلك تنبيه عند الدفع.')}</p></div>`;
+                    ${linkNeedsPhone() ? phoneField : ''}`;
                 $('qLinkPanel').querySelectorAll('[data-lm]').forEach(b => b.onclick = () => { const k = b.dataset.lm; linkDraft.methods = linkDraft.methods.includes(k) ? linkDraft.methods.filter(x => x !== k) : [...linkDraft.methods, k]; linkRender(); });
                 $('qLinkPanel').querySelectorAll('[data-lv]').forEach(b => b.onclick = () => { linkDraft.via = b.dataset.lv; linkRender(); $('qLinkPanel').querySelector(`[data-lv="${b.dataset.lv}"]`)?.focus(); });
-                $('qLinkHours').onchange = e => { linkDraft.minutes = +e.target.value; };
             }
+            if (!$('qLinkPhone')) return;
             $('qLinkPhone').oninput = e => { linkDraft.phone = e.target.value.trim(); };
             $('qLinkPhone').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('payForm').requestSubmit(); } };
         }
@@ -3238,7 +3242,7 @@
             if (x.m === 'link') {
                 if (x.k === 'later' && !LATER.some(m => m.key === linkDraft.later)) return {err: __('اختر مزود «اشترِ الآن وادفع لاحقًا».'), el: $('qLinkPanel').querySelector('[data-ll]')};
                 if (x.k === 'link' && !linkDraft.methods.length) return {err: __('اختر طريقة دفع واحدة على الأقل للرابط.'), el: $('qLinkPanel').querySelector('[data-lm]')};
-                if (String(linkDraft.phone).replace(/\D/g, '').length < 9) return {err: __('اكتب جوال العميل الذي يصله رابط الدفع.'), el: $('qLinkPhone')};
+                if (linkNeedsPhone() && String(linkDraft.phone).replace(/\D/g, '').length < 9) return {err: __('اكتب جوال العميل الذي يصله رابط الدفع.'), el: $('qLinkPhone')};
                 // جوال عميل مسجل: يُختار في الشاشة أولًا لتظهر أسعاره وخصوماته في المطلوب قبل الإصدار (الخادم يستعمله كذلك)
                 const tel = v => String(v || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '').replace(/^(00)?966/, '0').replace(/^5/, '05');
                 const known = !$('party').value && [...$('party').options].find(o => o.value && o.dataset.phone && tel(o.dataset.phone) === tel(linkDraft.phone));

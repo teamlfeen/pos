@@ -18902,5 +18902,6 @@
     "رفضت بوابة الدفع الاسترداد إلى :provider: :message": "The payment gateway declined the refund to :provider: :message",
     "الباقي للرد إلى البطاقة هو :left فقط. اختر طريقة أخرى للفرق.": "Only :left is left to refund to the card. Choose another method for the difference.",
     "رد إلى البطاقة": "Refund to card",
-    "إلى البطاقة": "Original card"
+    "إلى البطاقة": "Original card",
+    "جوال العميل للرسالة أو واتساب": "Customer mobile for SMS or WhatsApp"
 }

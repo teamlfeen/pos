@@ -64,6 +64,7 @@ use App\Services\StorePayments;
 use App\Services\Tax;
 use App\Services\TouristSales;
 use App\Support\Barcode;
+use App\Support\Countries;
 use App\Support\InvoiceTerms;
 use App\Support\RichText;
 use App\Support\ScaleBarcode;
@@ -474,7 +475,11 @@ class PosController extends Controller
     public function payLinkSend(Request $request, PayRequest $payRequest, PosPayLinks $links): JsonResponse
     {
         abort_unless($request->user()->can('sell') && $payRequest->cash_register_id && CashRegister::forUser($request->user())->whereKey($payRequest->cash_register_id)->exists(), 404);
-        $data = $request->validate(['via' => ['required', Rule::in(LfeenPay::SENDS)]]);
+        $data = $request->validate(['via' => ['required', Rule::in(LfeenPay::SENDS)], 'phone' => ['nullable', 'string', 'max:30']]);
+        // رابط صدر برمز QR أو بالنسخ بلا جوال (TAS-3361): الجوال يُكتب عند إرساله برسالة أو واتساب
+        if (filled($data['phone'] ?? null) && $payRequest->state() === 'open') {
+            $payRequest->update(['phone' => PosPayLinks::phone($data['phone'])]);
+        }
         $sent = $links->deliver($payRequest, $data['via']);
 
         return response()->json(self::pendingPayload($payRequest->fresh(), $data['via'] === 'qr') + ['sent' => $sent]);
@@ -558,7 +563,7 @@ class PosController extends Controller
      * «رابط دفع» في نافذة الدفع (TAS-3003): بيع للعميل (المختار، أو الموجود بالجوال، أو جديد به) يغطي الإجمالي كله،
      * ولا تُصدر فاتورته إلا بعد نجاح الدفع (TAS-3017). يرجّع الطرق والجوال، أو null بلا رابط.
      *
-     * @return array{methods: list<string>, phone: string, via: ?string, minutes: ?int}|null
+     * @return array{methods: list<string>, phone: ?string, via: ?string, minutes: ?int}|null
      */
     private static function payLink(array &$data, CashRegister $register, bool $offline): ?array
     {
@@ -578,9 +583,17 @@ class PosController extends Controller
         if (count($links) > 1 || empty($data['pay_link'])) {
             throw ValidationException::withMessages(['pay_link' => __('اختر طرق الدفع في الرابط واكتب جوال العميل.')]);
         }
-        $phone = PosPayLinks::phone($data['pay_link']['phone'] ?? null);
+        // الجوال لما يصل العميل برسالة أو واتساب أو من مزود «ادفع لاحقًا»؛ رمز QR والنسخ لا يحتاجانه (TAS-3361)
+        $via = $data['pay_link']['via'] ?? null;
+        $raw = $data['pay_link']['phone'] ?? null;
+        if (in_array($via, ['qr', 'copy'], true) && ! PosPayLinks::isDirect((array) $data['pay_link']['methods']) && blank($raw)) {
+            $party = empty($data['party_id']) ? null : Party::find($data['party_id']); // جوال العميل المختار يبقى للإرسال لاحقًا
+            $phone = Countries::normalize($party?->phone);
+        } else {
+            $phone = PosPayLinks::phone($raw);
+        }
         $est = $register->branch->establishment_id;
-        if (empty($data['party_id'])) {
+        if (empty($data['party_id']) && $phone) {
             $data['party_id'] = PosPayLinks::customer($est, $phone)->id;
         }
         $today = now(config('app.display_timezone'))->toDateString();
@@ -1173,7 +1186,7 @@ class PosController extends Controller
             'pay_link.via' => ['nullable', Rule::in(LfeenPay::SENDS)], // وسيلة الإرسال (TAS-3016)
             'pay_link.methods' => ['required_with:pay_link', 'array', 'min:1', 'max:5'],
             'pay_link.methods.*' => ['string', Rule::in([...PosPayLinks::CARD_BRANDS, PosPayLinks::CARDS, 'tabby', 'tamara'])],
-            'pay_link.phone' => ['required_with:pay_link', 'nullable', 'string', 'max:30'],
+            'pay_link.phone' => ['nullable', 'string', 'max:30'],
             // فاتورة سائح: بياناته من جوازه (TouristSales::buyer يتحقق منها)
             'tourist' => ['nullable', 'array:name,passport,nationality'],
             'tourist.name' => ['nullable', 'string', 'max:120'],

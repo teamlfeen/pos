@@ -214,6 +214,9 @@ class PosPayLinks
         if (self::direct($req)) {
             throw ValidationException::withMessages(['pay_link' => __('أرسل المزود رسالة الدفع إلى جوال العميل، ولا رابط من المتجر لهذا الطلب.')]);
         }
+        if (in_array($via, ['sms', 'whatsapp'], true) && blank($req->phone)) {
+            throw ValidationException::withMessages(['phone' => __('اكتب جوال العميل الذي يصله رابط الدفع.')]);
+        }
         $auto = $via === 'sms' && self::smsAuto();
         $ok = true;
         if ($auto) {
@@ -295,7 +298,7 @@ class PosPayLinks
      *
      * @throws ValidationException
      */
-    public function hold(CashRegister $register, array $data, User $user, array $extra, ?array $food, array $methods, string $phone, ?int $minutes = null, ?array $cart = null): PayRequest
+    public function hold(CashRegister $register, array $data, User $user, array $extra, ?array $food, array $methods, ?string $phone, ?int $minutes = null, ?array $cart = null): PayRequest
     {
         [$store, $methods] = $this->allowed($register, $methods);
         $preview = app(SaleService::class)->create($register, $data, $user, $extra + ['preview' => true]);

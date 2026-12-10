@@ -48,7 +48,7 @@ class PosPayLinkDeliveryTest extends TestCase
         DB::table('stock_levels')->updateOrInsert(['location_id' => $this->register->location_id, 'product_id' => $this->product->id], ['quantity' => 50]);
     }
 
-    private function sell(?string $via, string $phone = '0551234567')
+    private function sell(?string $via, ?string $phone = '0551234567')
     {
         return $this->actingAs($this->owner)->postJson(route('pos.store'), [
             'cash_register_id' => $this->register->id,
@@ -152,5 +152,34 @@ class PosPayLinkDeliveryTest extends TestCase
         // رابط مدفوع لا يُعاد إرساله، وصندوق لا يملكه المستخدم مرفوض
         $this->actingAs($this->owner)->postJson(route('pos.pay-links.send', $b), ['via' => 'qr'])->assertStatus(422);
         $this->actingAs($this->owner)->getJson(route('pos.pay-links.index', ['register' => 999999]))->assertNotFound();
+    }
+    /** رمز QR والنسخ بلا جوال (TAS-3361): لا ملف عميل، والفاتورة تصدر بعد الدفع، والجوال يُكتب عند الإرسال برسالة أو واتساب */
+    public function test_a_qr_or_copied_link_needs_no_phone_but_sms_and_whatsapp_do(): void
+    {
+        $parties = DB::table('parties')->count();
+        $this->sell('sms', null)->assertStatus(422)->assertJsonValidationErrors('pay_link.phone');
+        $this->sell('whatsapp', '')->assertStatus(422)->assertJsonValidationErrors('pay_link.phone');
+
+        $req = PayRequest::find($this->sell('qr', null)->assertCreated()->json('pay_request_id'));
+        $this->assertNull($req->phone);
+        $this->assertNull($req->party_id);
+        $this->assertSame($parties, DB::table('parties')->count());
+        $copy = PayRequest::find($this->sell('copy', '')->assertCreated()->json('pay_request_id'));
+        $this->assertNull($copy->phone);
+
+        // إرساله لاحقًا برسالة يحتاج الجوال، ويُحفظ على الرابط
+        $this->actingAs($this->owner)->postJson(route('pos.pay-links.send', $copy), ['via' => 'sms'])->assertStatus(422)->assertJsonValidationErrors('phone');
+        $this->actingAs($this->owner)->postJson(route('pos.pay-links.send', $copy), ['via' => 'sms', 'phone' => '0551112222'])->assertOk()->assertJsonPath('sent.via', 'sms');
+        $this->assertSame('0551112222', $copy->fresh()->phone);
+
+        // يدفع العميل من رمز QR: تصدر الفاتورة بلا عميل
+        $this->post(route('store.lfeen.start', $req->token), ['method' => 'card', 'brand' => 'mada'])->assertRedirect();
+        $p = OnlinePayment::sole();
+        $this->postJson('/payments/simulator/'.$p->fresh()->checkout_id, ['number' => '4111 1111 1111 1111', 'month' => '12', 'year' => '2031'])->assertOk();
+        $this->get(route('store.lfeen.result', [$req->token, $p->public_id]))->assertRedirect();
+        $invoice = $req->fresh()->invoice;
+        $this->assertNotNull($invoice);
+        $this->assertNull($invoice->party_id);
+        $this->assertSame('paid', $req->fresh()->state());
     }
 }
