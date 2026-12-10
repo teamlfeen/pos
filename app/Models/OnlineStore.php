@@ -375,6 +375,7 @@ class OnlineStore extends Model
         'new' => 'وصل حديثًا',
         'all' => 'كل الأصناف',
         'payments' => 'طرق دفع متعددة وآمنة', // شعارات طرق الدفع المفعّلة (TAS-2976)، مطفأ افتراضيًا
+        'steps' => 'كيف نعمل؟', // خطوات العمل في خط زمني (TAS-3301)، مطفأ افتراضيًا
     ];
 
     public const MAX_BANNERS = 5;
@@ -711,7 +712,7 @@ class OnlineStore extends Model
 
                 return [
                     'key' => $k,
-                    'on' => (bool) ($s['on'] ?? ! in_array($k, ['announcement', 'featured', 'payments'], true)),
+                    'on' => (bool) ($s['on'] ?? ! in_array($k, ['announcement', 'featured', 'payments', 'steps'], true)),
                     'title' => ($en ? $raw('title_en') : null) ?? $raw('title') ?? __(self::SECTIONS[$k]),
                     'default_title' => __(self::SECTIONS[$k]),
                     'title_ar' => $raw('title'), 'title_en' => $raw('title_en'),
@@ -731,6 +732,7 @@ class OnlineStore extends Model
             // الواجهة الرئيسية وعبارات الخدمات والرأس والخلفية والخطوط (TAS-2923)
             'intro' => StoreLook::intro((array) ($d['intro'] ?? [])),
             'perks' => StoreLook::perks((array) ($d['perks'] ?? [])),
+            'steps' => StoreLook::steps((array) ($d['steps'] ?? [])), // «كيف نعمل؟» (TAS-3301)، مشترك بين الأجهزة
             'header' => StoreLook::header((array) ($d['header'] ?? [])),
             'style' => StoreLook::style((array) ($d['style'] ?? [])),
             'featured' => array_values(array_map('intval', $d['featured'] ?? [])),

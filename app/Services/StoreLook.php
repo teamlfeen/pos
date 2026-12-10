@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\OnlineStore;
 use App\Support\CustomTheme;
+use App\Support\StoreIcons;
 
 /**
  * تحكم التاجر الكامل بشكل المتجر (TAS-2923):
@@ -37,6 +38,19 @@ class StoreLook
     public const MAX_PERKS = 8;
 
     public const PERK_STYLES = ['pill' => 'شارات بإطار', 'plain' => 'نص بفواصل'];
+
+    /** قسم «كيف نعمل؟» (TAS-3301) */
+    public const MAX_STEPS = 8;
+
+    public const STEP_LAYOUTS = ['auto' => 'عمودي في الجوال وأفقي في الشاشات الواسعة', 'vertical' => 'عمودي دائمًا'];
+
+    /** الخطوات حين لا يكتب التاجر خطواته: [الأيقونة، العنوان، الوصف] */
+    public const DEFAULT_STEPS = [
+        ['bag', 'اختر', 'تصفّح المنتجات وأضف ما يناسبك إلى السلة.'],
+        ['card', 'اطلب وادفع', 'أكمل طلبك وادفع بالطريقة التي تناسبك.'],
+        ['box', 'نجهّز', 'نجهّز طلبك ونتابعه معك خطوة بخطوة.'],
+        ['truck', 'استلم', 'استلمه من الفرع أو يصلك إلى بابك.'],
+    ];
 
     public const LOGO_SIZES = ['sm' => 'صغير', 'md' => 'متوسط', 'lg' => 'كبير', 'xl' => 'كبير جدًا'];
 
@@ -155,6 +169,38 @@ class StoreLook
             'style' => self::pick($p, 'style', self::PERK_STYLES, 'pill'),
             'align' => self::pick($p, 'align', self::INTRO_ALIGN, 'start'),
         ];
+    }
+
+    /**
+     * قسم «كيف نعمل؟» (TAS-3301): خطوات مرقّمة بأيقونات في خط زمني، وسطر بارز اختياري (رقم التواصل مثلًا).
+     * مشترك بين الأجهزة، وظهوره وترتيبه من أقسام الرئيسية لكل جهاز. بلا خطوات = خطوات الطلب الافتراضية.
+     */
+    public static function steps(array $s): array
+    {
+        $items = [];
+        foreach (array_slice((array) ($s['items'] ?? []), 0, self::MAX_STEPS) as $it) {
+            if (is_array($it) && ($t = self::text($it, 'title', 40))) {
+                $items[] = ['icon' => StoreIcons::has($it['icon'] ?? null) ? $it['icon'] : 'check', 'title' => $t, 'title_en' => self::text($it, 'title_en', 40),
+                    'text' => self::text($it, 'text', 140), 'text_en' => self::text($it, 'text_en', 140)];
+            }
+        }
+
+        return [
+            'items' => $items,
+            'note' => self::text($s, 'note', 80), 'note_en' => self::text($s, 'note_en', 80),
+            'layout' => self::pick($s, 'layout', self::STEP_LAYOUTS, 'auto'),
+            'numbers' => (bool) ($s['numbers'] ?? true),
+        ];
+    }
+
+    /** الخطوات كما تظهر بلغة الصفحة: خطوات التاجر، وإلا الافتراضية */
+    public static function stepItems(array $steps): array
+    {
+        $en = app()->isLocale('en');
+        $items = $steps['items'] ?: array_map(fn ($d) => ['icon' => $d[0], 'title' => __($d[1]), 'title_en' => null, 'text' => __($d[2]), 'text_en' => null], self::DEFAULT_STEPS);
+
+        return array_map(fn ($i) => ['icon' => $i['icon'], 'title' => $en && $i['title_en'] ? $i['title_en'] : $i['title'],
+            'text' => $en && $i['text_en'] ? $i['text_en'] : $i['text']], $items);
     }
 
     public static function header(array $h): array

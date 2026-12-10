@@ -70,17 +70,18 @@
                     @include('store.lfeen-pay-share')
                 @endif
                 @if (! in_array($order->status, ['cancelled', ...OnlineOrder::UNPAID], true))
-                    <ol class="mt-6 grid gap-3 sm:gap-0" style="grid-template-columns: repeat({{ count($steps) }}, minmax(0, 1fr))" data-steps>
-                        @foreach ($steps as $n => [$key, $label, $at])
-                            @php $on = $reached !== false && $n <= $reached; @endphp
-                            <li class="relative flex flex-col items-center text-center">
-                                @if ($n > 0)<span @class(['absolute top-3.5 h-0.5 w-full -translate-y-1/2 ltr:-translate-x-1/2 rtl:translate-x-1/2', 'bg-slate-900 dark:bg-white' => $on, 'bg-slate-200 dark:bg-slate-700' => ! $on]) aria-hidden="true"></span>@endif
-                                <span @class(['relative z-10 flex h-7 w-7 items-center justify-center rounded-full border-2 text-xs font-bold', 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' => $on, 'border-slate-300 bg-white text-slate-400 dark:border-slate-700 dark:bg-slate-900' => ! $on])>{{ $on ? '✓' : $n + 1 }}</span>
-                                <span @class(['mt-2 text-[11px] leading-4 sm:text-xs', 'font-semibold' => $on, 'text-slate-400' => ! $on])>{{ $label }}</span>
-                                <span class="text-[11px] tabular-nums text-slate-500">{{ $at ? $at->timezone($tz)->format('H:i') : '' }}</span>
-                            </li>
-                        @endforeach
-                    </ol>
+                    {{-- المراحل في خط زمني (TAS-3301): عمودي في الجوال وأفقي في الشاشات الواسعة، ووقت كل مرحلة تحتها --}}
+                    @php
+                        $stepIcons = ['preorder' => 'clock', 'new' => 'receipt', 'accepted' => 'box', 'ready' => 'bag', 'out_for_delivery' => 'truck', 'completed' => 'home'];
+                        $last = count($steps) - 1;
+                    @endphp
+                    <div class="mt-6" data-steps>
+                        @include('store.timeline', ['layout' => 'auto', 'items' => array_map(fn ($n) => [
+                            'icon' => $stepIcons[$steps[$n][0]] ?? 'check', 'title' => $steps[$n][1],
+                            'text' => $steps[$n][2] ? $steps[$n][2]->timezone($tz)->format('H:i') : null,
+                            'state' => $reached === false || $n > $reached ? 'todo' : ($n < $reached || $n === $last ? 'done' : 'current'),
+                        ], array_keys($steps))])
+                    </div>
                 @endif
             </section>
 

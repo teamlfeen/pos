@@ -247,6 +247,20 @@
                 </section>
                 @endif
                 @break
+            @case('steps')
+                {{-- «كيف نعمل؟» (TAS-3301): خطوات التاجر في خط زمني، والسطر البارز تحت العنوان --}}
+                @php $st = $design['steps']; $stNote = app()->isLocale('en') && $st['note_en'] ? $st['note_en'] : $st['note']; @endphp
+                <section class="rounded-3xl border border-slate-200 bg-white px-5 py-7 dark:border-slate-800 dark:bg-slate-900 sm:px-8 sm:py-9" data-section="steps">
+                    <div class="mx-auto mb-7 max-w-xl text-center">
+                        <h2 class="store-h text-2xl font-extrabold">{{ $s['title'] }}</h2>
+                        @if ($s['subtitle'])<p class="mt-2 text-sm leading-7 text-slate-500 dark:text-slate-400" data-sec-sub>{{ $s['subtitle'] }}</p>@endif
+                        @if ($stNote)<p class="mt-4 inline-block rounded-xl bg-slate-900 px-4 py-2 text-base font-bold text-white dark:bg-white dark:text-slate-900" dir="auto" data-steps-note>{{ $stNote }}</p>@endif
+                    </div>
+                    <div @class(['mx-auto max-w-xl' => $st['layout'] === 'vertical'])>
+                        @include('store.timeline', ['items' => \App\Services\StoreLook::stepItems($st), 'layout' => $st['layout'], 'numbers' => $st['numbers']])
+                    </div>
+                </section>
+                @break
         @endswitch
         {{-- مناسبات محل الهدايا الجارية (TAS-2934) بعد أول قسم --}}
         @if ($loop->first && ! empty($occasions))@include('store.occasions')@endif

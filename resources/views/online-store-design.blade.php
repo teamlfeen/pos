@@ -125,6 +125,7 @@
 
             @include('online-store-design-intro')
             @include('online-store-design-hero')
+            @include('online-store-design-steps')
         </div>
         @endif
 

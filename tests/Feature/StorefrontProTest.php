@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\CashRegister;
+use App\Models\CustomerAccount;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
 use App\Models\Party;
@@ -74,7 +75,7 @@ class StorefrontProTest extends TestCase
         $this->assertLessThan(strpos($html, 'data-section="featured"'), strpos($html, 'data-section="all"'));
         // الأقسام غير المحفوظة تأتي بعد المحفوظة بترتيبها الافتراضي
         // والبنرات الإعلانية (TAS-2838) تأتي بعد البنرات مباشرة
-        $this->assertSame(['all', 'announcement', 'featured', 'categories', 'banners', 'promos', 'best', 'new', 'payments'], array_column($this->store->fresh()->designed()['sections'], 'key'));
+        $this->assertSame(['all', 'announcement', 'featured', 'categories', 'banners', 'promos', 'best', 'new', 'payments', 'steps'], array_column($this->store->fresh()->designed()['sections'], 'key'));
     }
 
     public function test_header_shows_the_brand_without_the_establishment_name_and_no_letter_box_without_logo(): void
@@ -153,7 +154,7 @@ class StorefrontProTest extends TestCase
         $this->assertSame('سارة العتيبي', $party->name);
         // الحساب الموحّد (TAS-2926): البريد في الحساب، ولا يصل المتجر إلا مع أول طلب
         $this->assertNull($party->email);
-        $this->assertSame('sara@example.com', \App\Models\CustomerAccount::where('phone', '0551112233')->value('email'));
+        $this->assertSame('sara@example.com', CustomerAccount::where('phone', '0551112233')->value('email'));
 
         $this->get($this->url('checkout'))->assertOk()->assertSee('سارة العتيبي')->assertSee('تأكيد الطلب');
         $number = $this->order(['name' => 'اسم آخر يتجاهله الخادم', 'phone' => '0599999999'])->assertCreated()->json('number');
@@ -298,7 +299,7 @@ class StorefrontProTest extends TestCase
         $this->post($this->url('profile'), ['name' => 'سارة أحمد', 'email' => 'sara@example.com'])->assertRedirect();
         $party = Party::where('phone', '0559998877')->first();
         $this->assertSame('سارة أحمد', $party->name);
-        $this->assertSame('sara@example.com', \App\Models\CustomerAccount::where('phone', '0559998877')->value('email'));
+        $this->assertSame('sara@example.com', CustomerAccount::where('phone', '0559998877')->value('email'));
         $this->post($this->url('profile'), ['name' => 'س', 'email' => 'x'])->assertSessionHasErrors(['name', 'email']);
 
         $this->post($this->url('logout'))->assertRedirect();

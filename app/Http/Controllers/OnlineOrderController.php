@@ -6,36 +6,56 @@ use App\Models\AccountTransfer;
 use App\Models\Branch;
 use App\Models\CashMovement;
 use App\Models\CashRegister;
+use App\Models\Category;
 use App\Models\Cheque;
 use App\Models\FinancialAccount;
+use App\Models\Influencer;
+use App\Models\Location;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
 use App\Models\OnlineStoreZone;
 use App\Models\PaymentTerminal;
 use App\Models\Product;
 use App\Models\StockAlert;
+use App\Models\StoreCart;
+use App\Models\StorePage;
+use App\Models\StoreSubscriber;
 use App\Models\User;
+use App\Services\CategoryTree;
+use App\Services\Influencers;
+use App\Services\LfeenPay;
 use App\Services\OnlineOrderService;
+use App\Services\Outbox;
+use App\Services\PaymentAccount;
+use App\Services\Preorders;
+use App\Services\SaleService;
 use App\Services\StockAlerts;
 use App\Services\StoreCarts;
+use App\Services\StoreLanding;
 use App\Services\StoreLook;
-use App\Models\StoreCart;
+use App\Services\StoreOpenAlerts;
+use App\Services\StorePageBlocks;
+use App\Services\StorePopups;
 use App\Shipping\Carrier;
 use App\Support\Barcode;
+use App\Support\CustomTheme;
 use App\Support\ProductImage;
+use App\Support\Sms;
+use App\Support\SocialBrand;
 use App\Support\StoreDomain;
 use App\Support\StoreIcons;
+use App\Support\StoreMarks;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
-use App\Services\SaleService;
-use App\Services\Preorders;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /** لوحة طلبات المتجر الإلكتروني للفرع: قبول ← تجهيز ← توصيل، والتسليم يصير فاتورة من نقطة البيع */
 class OnlineOrderController extends Controller
@@ -97,7 +117,7 @@ class OnlineOrderController extends Controller
             'sources' => $this->service->sourceOptions($order),
             // LFEEN Pay (TAS-2824): روابط الدفع للطلب وحالتها
             'payRequests' => $order->payRequests()->with('user:id,name')->latest('id')->get(),
-            'lfeenOn' => $order->status === 'pending_payment' && app(\App\Services\LfeenPay::class)->on($order->store),
+            'lfeenOn' => $order->status === 'pending_payment' && app(LfeenPay::class)->on($order->store),
         ]);
     }
 
@@ -275,7 +295,7 @@ class OnlineOrderController extends Controller
             ->paginate(25)->withQueryString();
 
         return view('online-stores-carts', ['all' => $all, 'stores' => $stores, 'store' => $store, 'tab' => $tab, 'days' => $days, 'stats' => $stats, 'counts' => $counts, 'carts' => $carts,
-            'codes' => StoreCarts::codes($est), 'smsOn' => \App\Support\Sms::available()]);
+            'codes' => StoreCarts::codes($est), 'smsOn' => Sms::available()]);
     }
 
     /** إعدادات السلة المتروكة للمتجر: مدة الترك، والتذكير التلقائي، وكود الخصم */
@@ -317,7 +337,7 @@ class OnlineOrderController extends Controller
 
         return StoreCarts::remind($cart, 'sms')
             ? back()->with('status', __('أُرسل التذكير إلى :phone.', ['phone' => $cart->party->phone]))
-            : back()->with('error', \App\Services\Outbox::canSend($cart->store->establishment_id, 'abandoned_cart') ? __('تعذّر إرسال الرسالة. تأكد من ضبط مزوّد الرسائل أو استخدم واتساب.') : __('رصيد الرسائل لا يكفي. اشحن الرصيد من «رصيد الرسائل» أو استخدم واتساب.'));
+            : back()->with('error', Outbox::canSend($cart->store->establishment_id, 'abandoned_cart') ? __('تعذّر إرسال الرسالة. تأكد من ضبط مزوّد الرسائل أو استخدم واتساب.') : __('رصيد الرسائل لا يكفي. اشحن الرصيد من «رصيد الرسائل» أو استخدم واتساب.'));
     }
 
     /** طلبات «نبّهني عند التوفر» (TAS-2781): لكل صنف في كل متجر — المعلّق والمرسَل وآخر طلب والمتاح الآن */
@@ -342,14 +362,14 @@ class OnlineOrderController extends Controller
     }
 
     /** مشتركو العروض من النوافذ المنبثقة (TAS-2833): بحث بالجوال أو الاسم، وتصدير CSV، وإلغاء الاشتراك */
-    public function subscribers(Request $request): View|\Symfony\Component\HttpFoundation\StreamedResponse
+    public function subscribers(Request $request): View|StreamedResponse
     {
         $est = $request->user()->establishment_id;
         $stores = OnlineStore::where('establishment_id', $est)->orderBy('id')->get()->keyBy('id');
         $store = $stores->get((int) $request->query('store'));
         $q = trim((string) $request->query('q'));
         $status = in_array($request->query('status'), ['active', 'off'], true) ? $request->query('status') : 'active';
-        $query = \App\Models\StoreSubscriber::with('party')->whereIn('online_store_id', $store ? [$store->id] : $stores->keys())
+        $query = StoreSubscriber::with('party')->whereIn('online_store_id', $store ? [$store->id] : $stores->keys())
             ->when($status === 'active', fn ($w) => $w->whereNull('unsubscribed_at'), fn ($w) => $w->whereNotNull('unsubscribed_at'))
             ->when($q !== '', fn ($w) => $w->where(fn ($w) => $w->where('phone', 'like', '%'.$q.'%')->orWhereHas('party', fn ($p) => $p->where('name', 'like', '%'.$q.'%'))))
             ->latest('id');
@@ -367,17 +387,17 @@ class OnlineOrderController extends Controller
                 fclose($out);
             }, 'subscribers-'.now()->format('Ymd').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
         }
-        $base = \App\Models\StoreSubscriber::whereIn('online_store_id', $store ? [$store->id] : $stores->keys());
+        $base = StoreSubscriber::whereIn('online_store_id', $store ? [$store->id] : $stores->keys());
 
         return view('online-stores-subscribers', ['stores' => $stores, 'store' => $store, 'q' => $q, 'status' => $status, 'rows' => $query->paginate(50)->withQueryString(),
             'active' => (clone $base)->whereNull('unsubscribed_at')->count(), 'week' => (clone $base)->whereNull('unsubscribed_at')->where('created_at', '>=', now()->subDays(7))->count(),
             'off' => (clone $base)->whereNotNull('unsubscribed_at')->count()]);
     }
 
-    public function unsubscribe(Request $request, \App\Models\StoreSubscriber $subscriber): RedirectResponse
+    public function unsubscribe(Request $request, StoreSubscriber $subscriber): RedirectResponse
     {
         abort_unless($subscriber->store?->establishment_id === $request->user()->establishment_id, 404);
-        \App\Services\StorePopups::unsubscribe($subscriber);
+        StorePopups::unsubscribe($subscriber);
 
         return back()->with('status', __('أُلغي اشتراك :phone.', ['phone' => $subscriber->phone]));
     }
@@ -423,7 +443,7 @@ class OnlineOrderController extends Controller
         }
         // النافذة ترسل المواقع المؤشَّرة (يُباع منها)، والمستثنى = بقية مواقع المنشأة
         if ($request->boolean('stock_included_sent')) {
-            $all = \App\Models\Location::whereIn('branch_id', $est->branches()->pluck('id'))->where('type', '!=', 'service_center')->pluck('id')->map(fn ($id) => (int) $id)->all();
+            $all = Location::whereIn('branch_id', $est->branches()->pluck('id'))->where('type', '!=', 'service_center')->pluck('id')->map(fn ($id) => (int) $id)->all();
             $data['stock_excluded'] = array_values(array_diff($all, array_map('intval', $data['stock_included'] ?? [])));
         }
         unset($data['stock_included']);
@@ -435,9 +455,9 @@ class OnlineOrderController extends Controller
             $data['phone'] = OnlineOrderService::phone($data['phone']) ?? $data['phone'];
         }
         // أول متجر لمنشأة لها «حساب دفع» داخلي (TAS-3233) يأخذ سجله، فتبقى إعدادات الدفع والمحفظة كما هي
-        $store ??= \App\Services\PaymentAccount::hidden($est);
+        $store ??= PaymentAccount::hidden($est);
         $store ? $store->update($data + ['payment_only' => false]) : OnlineStore::create($data + ['establishment_id' => $est->id]);
-        $sent = $store && ! $wasOpen ? \App\Services\StoreOpenAlerts::notify($store) : 0;
+        $sent = $store && ! $wasOpen ? StoreOpenAlerts::notify($store) : 0;
 
         return redirect()->route('online-stores.index')->with('status', $sent ? __('تم حفظ المتجر، وأُبلغ :n ممن طلبوا التنبيه بالافتتاح.', ['n' => $sent]) : __('تم حفظ المتجر.'));
     }
@@ -470,19 +490,19 @@ class OnlineOrderController extends Controller
         $page = [
             'title' => $d['title'] ?? null, 'title_en' => $d['title_en'] ?? null, 'text' => $d['text'] ?? null, 'text_en' => $d['text_en'] ?? null,
             'image' => $old['image'], 'logo' => $request->boolean('logo'), 'countdown' => $request->boolean('countdown'), 'notify' => $request->boolean('notify'),
-            'return_at' => filled($d['return_at'] ?? null) ? \Illuminate\Support\Carbon::parse($d['return_at'])->format('Y-m-d H:i') : null,
+            'return_at' => filled($d['return_at'] ?? null) ? Carbon::parse($d['return_at'])->format('Y-m-d H:i') : null,
             'phone' => filled($d['phone'] ?? null) ? (OnlineOrderService::phone($d['phone']) ?? $d['phone']) : null,
             'whatsapp' => filled($d['whatsapp'] ?? null) ? (OnlineOrderService::phone($d['whatsapp']) ?? $d['whatsapp']) : null,
         ];
         if ($request->hasFile('image') || $request->boolean('remove_image')) {
             if ($old['image']) {
-                \Illuminate\Support\Facades\Storage::disk('local')->delete($old['image']);
+                Storage::disk('local')->delete($old['image']);
             }
-            $page['image'] = $request->hasFile('image') ? \App\Support\ProductImage::storeBanner($store->establishment_id, $request->file('image')) : null;
+            $page['image'] = $request->hasFile('image') ? ProductImage::storeBanner($store->establishment_id, $request->file('image')) : null;
         }
         $wasOpen = $store->state() === 'open';
         $store->update(['maintenance_page' => $page] + OnlineStore::stateFields($d['state']));
-        $sent = ! $wasOpen ? \App\Services\StoreOpenAlerts::notify($store) : 0;
+        $sent = ! $wasOpen ? StoreOpenAlerts::notify($store) : 0;
 
         return redirect()->route('online-stores.maintenance', $store)->with('status', $sent ? __('تم الحفظ، وأُبلغ :n ممن طلبوا التنبيه بالافتتاح.', ['n' => $sent]) : __('تم الحفظ.'));
     }
@@ -502,18 +522,18 @@ class OnlineOrderController extends Controller
         // عدد كل قسم يشمل فروعه (TAS-2788)، والقائمة بترتيب الشجرة مع مسار القسم
         $direct = OnlineOrderService::catalogQuery($store)->whereNotNull('category_id')->selectRaw('category_id, count(distinct coalesce(parent_id, id)) as n')->reorder()->groupBy('category_id')->pluck('n', 'category_id'); // المتغيرات بطاقة واحدة كما في المتجر
         $counts = [];
-        foreach (\App\Services\CategoryTree::ancestorsOf($direct->keys()->all()) as $id => $chain) {
+        foreach (CategoryTree::ancestorsOf($direct->keys()->all()) as $id => $chain) {
             foreach ($chain as $a) {
                 $counts[$a] = ($counts[$a] ?? 0) + $direct[$id];
             }
         }
         $saved = collect($design['catrow']['items'])->keyBy('cat');
-        $cats = \App\Services\CategoryTree::flat($store->establishment_id)
+        $cats = CategoryTree::flat($store->establishment_id)
             ->map(fn ($c) => ['cat' => $c->public_id, 'name' => $c->label(), 'path' => $c->path_label, 'depth' => (int) $c->depth, 'count' => (int) ($counts[$c->id] ?? 0),
                 'image' => $saved[$c->public_id]['image'] ?? null, 'own' => $c->imageUrl(), 'on' => $saved[$c->public_id]['on'] ?? true])
             ->sortBy(fn ($c) => ($i = $saved->keys()->search($c['cat'])) === false ? 1000 : $i)->values();
 
-        return view('online-store-design', ['store' => $store, 'design' => $design, 'cats' => $cats, 'pages' => $store->pages()->get(), 'pageStats' => \App\Services\StoreLanding::stats($store),
+        return view('online-store-design', ['store' => $store, 'design' => $design, 'cats' => $cats, 'pages' => $store->pages()->get(), 'pageStats' => StoreLanding::stats($store),
             'device' => $device, 'panels' => $panels, 'jump' => in_array($request->query('tab'), $panels, true) ? $request->query('tab') : null,
             'branches' => Branch::where('establishment_id', $store->establishment_id)->where('is_active', true)->orderBy('id')->get(['id', 'name']),
             'products' => $products->map(fn ($p) => ['id' => $p->id, 'pid' => $p->public_id, 'name' => $p->parent ? $p->parent->name.' — '.$p->variantLabel() : $p->name])]);
@@ -608,6 +628,7 @@ class OnlineOrderController extends Controller
             // الواجهة الرئيسية وعبارات الخدمات والرأس (لكل جهاز) والخلفية والخطوط (مشتركة) (TAS-2923)
             'intro' => $request->has('intro_form') ? $this->introFrom($request, $store, $data['intro'] ?? []) : ($store->design['intro'] ?? null),
             'perks' => $request->has('perks_form') ? $this->perksFrom($data['perks'] ?? []) : ($store->design['perks'] ?? null),
+            'steps' => $request->has('steps_form') ? StoreLook::steps(['numbers' => $request->boolean('steps.numbers')] + ($data['steps'] ?? [])) : ($store->design['steps'] ?? null),
             'header' => $request->has('header_form') ? StoreLook::header(self::colorsFrom($data['header'] ?? [], ['bg', 'fg', 'bg_dark', 'fg_dark']) + ['name' => $request->boolean('header.name'), 'search' => $request->boolean('header.search')]) : ($store->design['header'] ?? null),
             'style' => $request->has('style_form') ? StoreLook::style(self::colorsFrom($data['style'] ?? [], ['bg', 'bg_dark'])) : ($store->design['style'] ?? null),
             'featured' => ! $request->has('featured_form') && ! $request->has('featured') ? ($store->design['featured'] ?? []) : array_values(array_filter(array_map('intval', $data['featured'] ?? []), fn ($id) => in_array($id, $ids, true))),
@@ -644,6 +665,8 @@ class OnlineOrderController extends Controller
         if ($device) {
             $after = $before;
             $after['devices'][$device] = array_intersect_key($design, array_flip($this->deviceKeys($device)));
+            // خطوات «كيف نعمل؟» مشتركة بين الأجهزة وإن عُدّلت من صفحة جهاز (TAS-3301)
+            $after['steps'] = $design['steps'];
         } else {
             $after = $design + (isset($before['devices']) ? ['devices' => $before['devices']] : []);
         }
@@ -732,6 +755,14 @@ class OnlineOrderController extends Controller
             'perks.items' => ['nullable', 'array', 'max:'.StoreLook::MAX_PERKS],
             'perks.items.*.text' => ['nullable', 'string', 'max:60'], 'perks.items.*.text_en' => ['nullable', 'string', 'max:60'],
             'perks.style' => $in(StoreLook::PERK_STYLES), 'perks.align' => $in(StoreLook::INTRO_ALIGN),
+            // «كيف نعمل؟» (TAS-3301)
+            'steps' => ['nullable', 'array'],
+            'steps.items' => ['nullable', 'array', 'max:'.StoreLook::MAX_STEPS],
+            'steps.items.*.icon' => ['nullable', Rule::in(StoreIcons::keys())],
+            'steps.items.*.title' => ['nullable', 'string', 'max:40'], 'steps.items.*.title_en' => ['nullable', 'string', 'max:40'],
+            'steps.items.*.text' => ['nullable', 'string', 'max:140'], 'steps.items.*.text_en' => ['nullable', 'string', 'max:140'],
+            'steps.note' => ['nullable', 'string', 'max:80'], 'steps.note_en' => ['nullable', 'string', 'max:80'],
+            'steps.layout' => $in(StoreLook::STEP_LAYOUTS), 'steps.numbers' => ['nullable', 'boolean'],
             'header' => ['nullable', 'array'],
             ...$this->colorRules('header', ['bg', 'fg', 'bg_dark', 'fg_dark']),
             'header.logo' => $in(StoreLook::LOGO_SIZES), 'header.logo_at' => $in(StoreLook::LOGO_PLACES), 'header.name' => ['nullable', 'boolean'], 'header.name_size' => $in(StoreLook::NAME_SIZES),
@@ -739,7 +770,7 @@ class OnlineOrderController extends Controller
             'header.name_text' => ['nullable', 'string', 'max:'.StoreLook::NAME_MAX], 'header.name_text_en' => ['nullable', 'string', 'max:'.StoreLook::NAME_MAX],
             'style' => ['nullable', 'array'],
             ...$this->colorRules('style', ['bg', 'bg_dark']),
-            'style.font' => ['nullable', Rule::in(array_keys(\App\Support\CustomTheme::FONTS))],
+            'style.font' => ['nullable', Rule::in(array_keys(CustomTheme::FONTS))],
             'style.scale' => $in(StoreLook::TEXT_SCALES), 'style.heading' => $in(StoreLook::HEADING_SIZES), 'style.head_align' => $in(StoreLook::HEAD_ALIGN), 'style.more_at' => $in(StoreLook::MORE_PLACES), 'style.mode' => $in(StoreLook::THEME_MODES),
         ];
     }
@@ -809,7 +840,7 @@ class OnlineOrderController extends Controller
     /** حقول النوافذ المنبثقة (TAS-2833) */
     private function popupRules(): array
     {
-        $S = \App\Services\StorePopups::class;
+        $S = StorePopups::class;
 
         return [
             'popups' => ['nullable', 'array', 'max:'.$S::MAX],
@@ -842,14 +873,14 @@ class OnlineOrderController extends Controller
     {
         $old = collect($store->designed()['popups'])->keyBy('id');
         $list = [];
-        foreach (array_slice($rows, 0, \App\Services\StorePopups::MAX, true) as $i => $p) {
-            $id = isset($p['id'], $old[$p['id']]) ? $p['id'] : strtolower(\Illuminate\Support\Str::random(8));
+        foreach (array_slice($rows, 0, StorePopups::MAX, true) as $i => $p) {
+            $id = isset($p['id'], $old[$p['id']]) ? $p['id'] : strtolower(Str::random(8));
             $file = $request->file("popups.$i.file");
             $image = $file ? ProductImage::storeBanner($store->establishment_id, $file) : (empty($p['remove_image']) ? $old[$id]['image'] ?? null : null);
             $list[] = ['id' => $id, 'on' => (bool) ($p['on'] ?? false), 'image' => $image] + array_intersect_key($p, array_flip(['name', 'title', 'title_en', 'body', 'body_en', 'note', 'note_en', 'action', 'button', 'button_en', 'link', 'coupon', 'trigger', 'delay', 'repeat', 'days', 'pages', 'devices', 'reopen', 'reopen_en', 'shape', 'audience']))
                 + ['starts_at' => $this->riyadhTime($p['starts_at'] ?? null), 'ends_at' => $this->riyadhTime($p['ends_at'] ?? null)];
         }
-        $list = \App\Services\StorePopups::all($list);
+        $list = StorePopups::all($list);
 
         return $list;
     }
@@ -955,8 +986,8 @@ class OnlineOrderController extends Controller
             'footer.brands.on' => ['nullable', 'boolean'],
             'footer.brands.title' => ['nullable', 'string', 'max:60'],
             'footer.brands.title_en' => ['nullable', 'string', 'max:60'],
-            'footer.brands.layout' => ['nullable', Rule::in(array_keys(\App\Support\StoreMarks::LAYOUTS))],
-            'footer.brands.place' => ['nullable', Rule::in(array_keys(\App\Support\StoreMarks::PLACES))],
+            'footer.brands.layout' => ['nullable', Rule::in(array_keys(StoreMarks::LAYOUTS))],
+            'footer.brands.place' => ['nullable', Rule::in(array_keys(StoreMarks::PLACES))],
             'footer.groups' => ['nullable', 'array', 'max:'.OnlineStore::MAX_LINK_GROUPS],
             'footer.groups.*.title' => ['nullable', 'string', 'max:60'],
             'footer.groups.*.title_en' => ['nullable', 'string', 'max:60'],
@@ -971,7 +1002,7 @@ class OnlineOrderController extends Controller
             'footer.payments.*' => [Rule::in(array_keys(OnlineStore::PAY_LOGOS))],
             'footer.copyright' => ['nullable', 'string', 'max:160'],
             'footer.whatsapp_float' => ['nullable', 'boolean'],
-            'footer.social_style' => ['nullable', Rule::in(array_keys(\App\Support\SocialBrand::STYLES))],
+            'footer.social_style' => ['nullable', Rule::in(array_keys(SocialBrand::STYLES))],
         ];
     }
 
@@ -979,7 +1010,7 @@ class OnlineOrderController extends Controller
     private function saveCatRow(Request $request, OnlineStore $store, array $data): array
     {
         $old = collect($store->designed()['catrow']['items'])->keyBy('cat');
-        $valid = \App\Models\Category::where('establishment_id', $store->establishment_id)->pluck('public_id')->flip();
+        $valid = Category::where('establishment_id', $store->establishment_id)->pluck('public_id')->flip();
         $items = [];
         foreach ($data['catrow'] ?? [] as $i => $row) {
             if (! isset($valid[$row['cat']]) || isset($items[$row['cat']])) {
@@ -1237,7 +1268,7 @@ class OnlineOrderController extends Controller
      * صفحات المتجر (TAS-2785) بالأقسام (TAS-2837): الإنشاء من نافذة «+ صفحة» بعنوان وقالب، ثم المحرر يحفظ الأقسام
      * (blocks نص JSON) وأين تظهر. الحفظ من النافذة القديمة بلا blocks يبقي الأقسام كما هي.
      */
-    public function savePage(Request $request, OnlineStore $store, ?\App\Models\StorePage $page = null): RedirectResponse
+    public function savePage(Request $request, OnlineStore $store, ?StorePage $page = null): RedirectResponse
     {
         abort_if($store->establishment_id !== $request->user()->establishment_id || ($page && $page->online_store_id !== $store->id), 404);
         $data = $request->validate([
@@ -1247,9 +1278,9 @@ class OnlineOrderController extends Controller
             'body_en' => ['nullable', 'string', 'max:20000'],
             'sort' => ['nullable', 'integer', 'min:0', 'max:999'],
             'is_active' => ['nullable', 'boolean'],
-            'template' => ['nullable', Rule::in(array_keys(\App\Services\StorePageBlocks::TEMPLATES))],
+            'template' => ['nullable', Rule::in(array_keys(StorePageBlocks::TEMPLATES))],
             'blocks' => ['nullable', 'string', 'max:200000', 'json'],
-            'show_in' => ['nullable', 'array'], 'show_in.*' => [Rule::in(array_keys(\App\Services\StorePageBlocks::SHOW_IN))],
+            'show_in' => ['nullable', 'array'], 'show_in.*' => [Rule::in(array_keys(StorePageBlocks::SHOW_IN))],
             // صفحة الهبوط (TAS-2977): بلا رأس المتجر وتذييله، ومؤثر يُسند إليه من يدخل بالرابط القصير
             'hide_chrome' => ['nullable', 'boolean'],
             'influencer_id' => ['nullable', 'integer', Rule::exists('influencers', 'id')->where('establishment_id', $store->establishment_id)],
@@ -1259,7 +1290,7 @@ class OnlineOrderController extends Controller
         $template = $data['template'] ?? null;
         unset($data['template']);
         if ($request->has('blocks')) {
-            $data['blocks'] = \App\Services\StorePageBlocks::normalize(json_decode((string) $request->input('blocks'), true));
+            $data['blocks'] = StorePageBlocks::normalize(json_decode((string) $request->input('blocks'), true));
             $data['show_in'] = array_values(array_unique($data['show_in'] ?? [])) ?: null;
             $data['hide_chrome'] = (bool) ($data['hide_chrome'] ?? false);
             $data['influencer_id'] ??= null;
@@ -1268,23 +1299,23 @@ class OnlineOrderController extends Controller
         }
         if (! $page) {
             // الرابط من العنوان الإنجليزي إن وُجد، ثم العربي، ولا يتغير بعد الإنشاء كي لا تنكسر الروابط إليه
-            $base = \Illuminate\Support\Str::limit(\Illuminate\Support\Str::slug($data['title_en'] ?? '') ?: \Illuminate\Support\Str::slug($data['title'], '-', 'ar') ?: 'page', 50, '');
+            $base = Str::limit(Str::slug($data['title_en'] ?? '') ?: Str::slug($data['title'], '-', 'ar') ?: 'page', 50, '');
             $slug = $base;
             for ($n = 2; $store->pages()->where('slug', $slug)->exists(); $n++) {
                 $slug = $base.'-'.$n;
             }
             $data['slug'] = $slug;
-            $data['code'] = \App\Services\StoreLanding::newCode($store);
-            $data['hide_chrome'] = in_array($template, \App\Services\StorePageBlocks::LANDING, true);
+            $data['code'] = StoreLanding::newCode($store);
+            $data['hide_chrome'] = in_array($template, StorePageBlocks::LANDING, true);
             // صفحة جديدة بلا نص: تبدأ بأقسام القالب المختار (فارغة = قسم نص واحد)
             if (blank($data['body'] ?? null) && ! isset($data['blocks'])) {
-                $data['blocks'] = \App\Services\StorePageBlocks::template($template ?? 'blank', $store);
+                $data['blocks'] = StorePageBlocks::template($template ?? 'blank', $store);
                 $data['template'] = $template ?? 'blank';
             }
         }
         $page ? $page->update($data) : $page = $store->pages()->create($data);
         if (isset($data['blocks'])) {
-            \App\Services\StorePageBlocks::pruneImages($store->establishment_id);
+            StorePageBlocks::pruneImages($store->establishment_id);
         }
 
         // من المحرر يعود إليه، ومن الإنشاء يفتح المحرر مباشرة
@@ -1293,27 +1324,27 @@ class OnlineOrderController extends Controller
             : redirect()->route('online-stores.design', [$store, 'device' => 'general'])->with('status', __('تم حفظ الصفحة.'));
     }
 
-    public function deletePage(Request $request, OnlineStore $store, \App\Models\StorePage $page): RedirectResponse
+    public function deletePage(Request $request, OnlineStore $store, StorePage $page): RedirectResponse
     {
         abort_if($store->establishment_id !== $request->user()->establishment_id || $page->online_store_id !== $store->id, 404);
         $page->delete();
-        \App\Services\StorePageBlocks::pruneImages($store->establishment_id);
+        StorePageBlocks::pruneImages($store->establishment_id);
 
         return redirect()->route('online-stores.design', [$store, 'device' => 'general'])->with('status', __('تم حذف الصفحة.'));
     }
 
     /** محرر الصفحة بالأقسام مع المعاينة الفورية (TAS-2837) */
-    public function editPage(Request $request, OnlineStore $store, \App\Models\StorePage $page): View
+    public function editPage(Request $request, OnlineStore $store, StorePage $page): View
     {
         abort_if($store->establishment_id !== $request->user()->establishment_id || $page->online_store_id !== $store->id, 404);
 
         // الصفحات الأقدم من الرابط القصير تأخذ رمزها عند أول فتح للمحرر
-        $page->code ?? $page->forceFill(['code' => \App\Services\StoreLanding::newCode($store)])->save();
+        $page->code ?? $page->forceFill(['code' => StoreLanding::newCode($store)])->save();
 
         return view('online-store-page-builder', ['store' => $store, 'page' => $page, 'blocks' => $page->sections(),
-            'options' => \App\Services\StorePageBlocks::editorOptions($store),
-            'stats' => \App\Services\StoreLanding::stats($store)[$page->id] ?? null,
-            'influencers' => \App\Services\Influencers::on($store->establishment) ? \App\Models\Influencer::where('establishment_id', $store->establishment_id)->orderBy('name')->get(['id', 'name', 'ref', 'is_active']) : collect()]);
+            'options' => StorePageBlocks::editorOptions($store),
+            'stats' => StoreLanding::stats($store)[$page->id] ?? null,
+            'influencers' => Influencers::on($store->establishment) ? Influencer::where('establishment_id', $store->establishment_id)->orderBy('name')->get(['id', 'name', 'ref', 'is_active']) : collect()]);
     }
 
     /** المعاينة: الصفحة بأقسام المحرر قبل حفظها، بلغة المحرر، داخل إطار المحرر */
@@ -1322,8 +1353,8 @@ class OnlineOrderController extends Controller
         abort_if($store->establishment_id !== $request->user()->establishment_id, 404);
         $request->validate(['blocks' => ['required', 'string', 'max:200000', 'json'], 'title' => ['nullable', 'string', 'max:120'], 'title_en' => ['nullable', 'string', 'max:120'], 'lang' => ['nullable', Rule::in(['ar', 'en'])], 'hide_chrome' => ['nullable', 'boolean']]);
         app()->setLocale($request->input('lang', 'ar'));
-        $page = new \App\Models\StorePage(['title' => $request->input('title') ?: __('صفحة'), 'title_en' => $request->input('title_en'), 'slug' => 'preview', 'hide_chrome' => $request->boolean('hide_chrome'),
-            'blocks' => \App\Services\StorePageBlocks::normalize(json_decode((string) $request->input('blocks'), true))]);
+        $page = new StorePage(['title' => $request->input('title') ?: __('صفحة'), 'title_en' => $request->input('title_en'), 'slug' => 'preview', 'hide_chrome' => $request->boolean('hide_chrome'),
+            'blocks' => StorePageBlocks::normalize(json_decode((string) $request->input('blocks'), true))]);
 
         return $front->pageView($store, $page, true);
     }
@@ -1335,7 +1366,7 @@ class OnlineOrderController extends Controller
         $request->validate(['image' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192']]);
         $path = ProductImage::storePageImage($store->establishment_id, $request->file('image'));
 
-        return response()->json(['path' => $path, 'url' => \App\Services\StorePageBlocks::imageUrl($store, $path)]);
+        return response()->json(['path' => $path, 'url' => StorePageBlocks::imageUrl($store, $path)]);
     }
 
     /** منطقة توصيل: رسومها وحدها الأدنى ومجاني فوق ومدتها (الفاضي = شروط المتجر) */
