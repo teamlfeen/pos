@@ -148,6 +148,20 @@ class PrintTemplates
     public const BANNER_SCALE = ['md' => 1.5, 'lg' => 2.1, 'xl' => 2.8];
 
     /** الإطار حول اللافتة والشعار معها حين يجاورها */
+    /** حجم رمز QR في الإيصال الحراري (TAS-3354)، والافتراضي «كبير» ليُقرأ بسهولة */
+    public const QR_SIZES = ['md' => 'عادي', 'lg' => 'كبير', 'xl' => 'كبير جدًا'];
+
+    /** عرض الرمز بالملم لكل حجم: «كبير جدًا» يملأ عرض الكتابة (58: ‏48−6، و80: ‏72−6 بلا حواف) */
+    public const QR_MM = ['58' => ['md' => 28, 'lg' => 36, 'xl' => 42], '80' => ['md' => 32, 'lg' => 44, 'xl' => 56]];
+
+    /** عرض رمز QR بالملم لنوع الإيصال وحجمه */
+    public static function qrMm(string $format, ?string $size): int
+    {
+        $sizes = self::QR_MM[$format] ?? self::QR_MM['80'];
+
+        return $sizes[$size] ?? $sizes['lg'];
+    }
+
     public const BANNER_FRAMES = ['none' => 'بلا إطار', 'solid' => 'خط متصل', 'dashed' => 'خط متقطع', 'double' => 'خط مزدوج'];
 
     /** مكان اللافتة: أعلى الإيصال فوق الشعار، أو آخره */
@@ -260,6 +274,7 @@ class PrintTemplates
             'show_sku' => $bool('show_sku'),
             'show_barcode' => $bool('show_barcode'),
             'font' => isset(self::FONTS[$o['font'] ?? '']) ? $o['font'] : 'md',
+            'qr_size' => isset(self::QR_SIZES[$o['qr_size'] ?? '']) ? $o['qr_size'] : 'lg',
             'closing' => mb_substr(trim((string) ($o['closing'] ?? '')), 0, 300) ?: null,
             'note' => mb_substr(trim((string) ($o['note'] ?? '')), 0, 500) ?: null,
             'order' => self::order($o['order'] ?? [], $format),

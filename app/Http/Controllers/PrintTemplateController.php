@@ -102,7 +102,7 @@ class PrintTemplateController extends Controller
         $inv['logo_size'][$format] = $o['logo_size'];
         $inv['logo_place'][$format] = $o['logo_place'];
         $inv['footer_place'][$format] = $o['footer_place'];
-        $inv['standard'][$format] = array_intersect_key($o, array_flip(['show_terms', 'show_sku', 'show_barcode', 'font', 'closing', 'order', 'hide', 'header', 'swap', ...array_keys(PrintTemplates::banner([], (string) $format))]));
+        $inv['standard'][$format] = array_intersect_key($o, array_flip(['show_terms', 'show_sku', 'show_barcode', 'font', 'qr_size', 'closing', 'order', 'hide', 'header', 'swap', ...array_keys(PrintTemplates::banner([], (string) $format))]));
         $est->update(['settings' => array_merge($est->settings ?? [], ['invoice' => $inv])]);
 
         return back()->with('status', __('تم حفظ القالب القياسي (:format).', ['format' => __(PrintTemplates::FORMATS[$format])]));
@@ -169,6 +169,7 @@ class PrintTemplateController extends Controller
             'footer_place' => ['nullable', Rule::in(array_keys(InvoiceTerms::FOOTER_PLACES))],
             'show_terms' => ['boolean'], 'show_sku' => ['boolean'], 'show_barcode' => ['boolean'],
             'font' => ['nullable', Rule::in(array_keys(PrintTemplates::FONTS))],
+            'qr_size' => ['nullable', Rule::in(array_keys(PrintTemplates::QR_SIZES))],
             'closing' => ['nullable', 'string', 'max:300'],
             'note' => ['nullable', 'string', 'max:500'],
             // تخطيط الفاتورة: الظاهر من الأقسام والحقول، وترتيب الأقسام، وأعمدة رأس A4 (PrintTemplates::fromForm)

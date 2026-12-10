@@ -161,4 +161,24 @@ class PrintTemplatesTest extends TestCase
         $html = $this->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 58]))->assertOk()->getContent();
         $this->assertStringNotContainsString('alt="'.$invoice->number.'"', $html, 'بلا باركود رقم الفاتورة');
     }
+
+    public function test_receipt_qr_is_large_by_default_and_its_size_is_a_template_option(): void
+    {
+        $this->actingAs($this->owner);
+        $invoice = $this->invoice();
+        $qr = fn (int $w, array $q = []) => $this->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => $w] + $q))->assertOk();
+
+        // الافتراضي «كبير» (TAS-3354): كان 28 ملم في 58 و32 في 80
+        $qr(58)->assertSee('width:36mm;height:36mm', false);
+        $qr(80)->assertSee('width:44mm;height:44mm', false);
+        $qr(58, ['preview' => ['qr_size' => 'xl']])->assertSee('width:42mm;height:42mm', false);
+
+        $this->put(route('print-templates.standard', '58'), ['qr_size' => 'md'])->assertSessionHasNoErrors();
+        $this->assertSame('md', PrintTemplates::standard($this->owner->establishment->fresh(), '58')['qr_size']);
+        $qr(58)->assertSee('width:28mm;height:28mm', false);
+
+        $this->post(route('print-templates.store'), ['name' => 'رمز كبير جدًا', 'format' => '80', 'qr_size' => 'xl'])->assertSessionHasNoErrors();
+        $qr(80, ['tpl' => PrintTemplate::where('name', 'رمز كبير جدًا')->value('public_id')])->assertSee('width:56mm;height:56mm', false);
+        $this->post(route('print-templates.store'), ['name' => 'x', 'format' => '80', 'qr_size' => 'huge'])->assertSessionHasErrors('qr_size');
+    }
 }

@@ -239,7 +239,10 @@
                     <div><label class="label">{{ __('مكان رسالة التذييل') }}</label><select name="footer_place" class="input">@foreach ($footerPlaces as $v => $l)<option value="{{ $v }}">{{ $l }}</option>@endforeach</select></div>
                     @if ($isInvoice)
                     @include('settings.print-layout')
-                    <div data-only="thermal"><label class="label">{{ __('حجم الخط') }}</label><select name="font" class="input">@foreach (PT::FONTS as $v => $l)<option value="{{ $v }}">{{ __($l) }}</option>@endforeach</select></div>
+                    <div data-only="thermal" class="grid gap-2 sm:grid-cols-2">
+                        <div><label class="label">{{ __('حجم الخط') }}</label><select name="font" class="input">@foreach (PT::FONTS as $v => $l)<option value="{{ $v }}">{{ __($l) }}</option>@endforeach</select></div>
+                        <div><label class="label">{{ __('حجم رمز QR') }}</label><select name="qr_size" class="input">@foreach (PT::QR_SIZES as $v => $l)<option value="{{ $v }}">{{ __($l) }}</option>@endforeach</select></div>
+                    </div>
                     {{-- لافتة الإيصال (TAS-3226): رسالة بارزة فوق الشعار، ولا تُطبع إن خلت نصوصها --}}
                     <fieldset data-only="thermal" data-banner class="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
                         <legend class="px-1 font-bold">{{ __('لافتة الإيصال') }}</legend>
@@ -338,7 +341,7 @@
                         q.set('preview[show_terms]', shown.includes('terms') ? 1 : 0);
                         ['show_sku', 'show_barcode'].forEach((k) => { if (list.querySelector(`input[value="${k}"]`)) q.set(`preview[${k}]`, shown.includes(k) ? 1 : 0); });
                         if (f === 'a4') q.set('preview[header]', form.elements.header.value);
-                        else TPL.banner.forEach((k) => q.set(`preview[${k}]`, form.elements[k].value));
+                        else TPL.banner.concat('qr_size').forEach((k) => q.set(`preview[${k}]`, form.elements[k].value));
                     }
                     document.querySelector('[data-tpl-wait]').hidden = false;
                     frame.src = base + (base.includes('?') ? '&' : '?') + q;
