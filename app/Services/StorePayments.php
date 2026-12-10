@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Payments\Bnpl;
 use App\Payments\GatewayException;
 use App\Payments\HyperPay;
+use App\Payments\LfeenPayments\LfeenPaymentsException;
 use App\Payments\LfeenPayments\Payments as LfeenGateway;
 use App\Payments\PaymentLinkException;
 use App\Payments\Tabby;
@@ -66,6 +67,9 @@ class StorePayments
 
     /** دورات التسوية التي يختارها التاجر (TAS-3012)، والأسبوعية في يوم المنصة */
     public const CYCLES = ['daily' => 'يومية', 'weekly' => 'أسبوعية', 'monthly' => 'شهرية', 'manual' => 'عند الطلب'];
+
+    /** سبب رفض البوابة لآخر استرداد (رسالتها كما وصلت)، ليُعرض للكاشير (TAS-3358) */
+    public ?string $refundError = null;
 
     public function __construct(private readonly HyperPay $hyperpay) {}
 
@@ -978,7 +982,7 @@ class StorePayments
     public function refundOrder(OnlineOrder $order, string $reason): bool
     {
         $p = $order->paid_online && $order->online_payment_id ? OnlinePayment::find($order->online_payment_id) : null;
-        $left = $p ? $this->refundable($p) : 0.0;
+        $left = $p ? self::refundable($p) : 0.0;
         if (! $p || $p->status !== 'paid' || $left <= 0) {
             return true;
         }
@@ -987,7 +991,7 @@ class StorePayments
     }
 
     /** الباقي للاسترداد: المدفوع ناقص المسترد وناقص المعلّق لدى لفين */
-    private function refundable(OnlinePayment $p): float
+    public static function refundable(OnlinePayment $p): float
     {
         $pending = $p->gateway === 'lfeen' ? LfeenGateway::pendingRefunds($p) : 0.0;
 
@@ -998,7 +1002,7 @@ class StorePayments
     public function refundPart(OnlineOrder $order, float $amount, string $reason): bool
     {
         $p = $order->paid_online && $order->online_payment_id ? OnlinePayment::find($order->online_payment_id) : null;
-        $amount = $p ? round(min($amount, $this->refundable($p)), 2) : 0.0;
+        $amount = $p ? round(min($amount, self::refundable($p)), 2) : 0.0;
         if (! $p || $p->status !== 'paid' || $amount <= 0) {
             return true;
         }
@@ -1010,16 +1014,25 @@ class StorePayments
     public function refundReturn(OnlinePayment $p, float $amount, string $reason): bool
     {
         $amount = round($amount, 2);
-        if ($p->status !== 'paid' || $amount <= 0 || $amount - $this->refundable($p) > 0.004) {
+        if ($p->status !== 'paid' || $amount <= 0 || $amount - self::refundable($p) > 0.004) {
             return false;
         }
 
         return $this->refundPayment($p, $amount, $reason, 'requested_by_customer');
     }
 
+    private function hyperpayRefund(HyperPay $gateway, OnlinePayment $p, float $amount): bool
+    {
+        $ok = $gateway->refund($p, $amount);
+        $this->refundError = $ok ? null : $gateway->refundError;
+
+        return $ok;
+    }
+
     private function refundPayment(OnlinePayment $p, float $amount, string $reason, string $code = 'other'): bool
     {
         $store = self::storeOf($p);
+        $this->refundError = null;
         try {
             // لفين: الاسترداد المعلّق مقبول، وأثره في المحفظة يُسجَّل حين يصل refund.succeeded (settleLfeenRefund)
             $lfeen = $store && $p->gateway === 'lfeen' ? $this->lfeen()->refund($p, $amount, $reason, $code) : null;
@@ -1030,9 +1043,16 @@ class StorePayments
             }
             $ok = $store && match (true) {
                 $lfeen !== null => $lfeen->status === 'succeeded',
-                $p->provider === 'hyperpay' => $this->gateway($store)->refund($p, $amount),
+                $p->provider === 'hyperpay' => $this->hyperpayRefund($this->gateway($store), $p, $amount),
                 default => $this->bnpl($store, $p->provider)->refund($p, $amount, $reason),
             };
+            if ($lfeen && $lfeen->status === 'failed') {
+                $this->refundError = $lfeen->failure_message;
+            }
+        } catch (LfeenPaymentsException $e) {
+            report($e);
+            $ok = false;
+            $this->refundError = $e->getMessage();
         } catch (\Throwable $e) {
             report($e);
             $ok = false;

@@ -435,6 +435,8 @@
                     @php $bnplPaid = \App\Services\ReturnService::bnplPayments($invoice); $bnplName = implode(__(' و'), array_unique(array_column($bnplPaid, 'name'))); @endphp
                     <select name="refund[method]" class="input" required onchange="document.getElementById('rT').hidden=this.value!=='card';document.getElementById('rA').hidden=this.value!=='transfer'">
                         @if ($bnplPaid)<option value="bnpl" selected>{{ __('استرداد عبر :provider', ['provider' => $bnplName]) }}</option>@endif
+                        @php $cardPaid = \App\Services\ReturnService::cardPayments($invoice); $cardLeft = array_sum(array_column($cardPaid, 'left')); @endphp
+                        @if ($cardPaid)<option value="online" @selected(! $bnplPaid) @disabled($cardLeft <= 0)>{{ __('إلى البطاقة') }} — {{ implode(__('، '), array_column($cardPaid, 'name')) }} ({{ __('المتاح') }} {{ number_format($cardLeft, 2) }})</option>@endif
                         <option value="cash">{{ __('استرداد نقدي') }}</option><option value="card">{{ __('استرداد على الشبكة') }}</option><option value="transfer">{{ __('تحويل') }}</option>@if ($invoice->party_id)<option value="credit">{{ __('رصيد للعميل') }}</option>@endif<option value="gift_card">{{ $invoice->payments->contains('method', 'gift_card') ? __('إرجاع لبطاقة الهدية') : __('رصيد استرجاع (قسيمة بالمبلغ)') }}</option>
                     </select>
                     @if ($bnplPaid && \App\Support\SalesPolicy::for($invoice->establishment)['returns']['bnpl_refund'] !== 'any')<p class="text-xs text-slate-500">{{ __('سياسة المنشأة: ما دُفع بـ:provider يُرد عبره تلقائيًا بنسبته، أو استبدال من نقطة البيع.', ['provider' => $bnplName]) }}</p>@endif

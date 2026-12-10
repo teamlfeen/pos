@@ -42,6 +42,9 @@ class InvoicePayment extends Model
 
             return __('رابط الدفع').' — '.$label.(! empty($this->meta['last4']) ? ' •••• '.$this->meta['last4'] : '');
         }
+        if (! empty($this->meta['card_of'])) { // رد مرتجع إلى البطاقة عبر بوابة الدفع (TAS-3358)
+            return __('رد إلى البطاقة').' — '.StorePayments::labelFor($this->meta['provider'] ?? null, $this->meta['brand'] ?? null).(! empty($this->meta['last4']) ? ' •••• '.$this->meta['last4'] : '');
+        }
         if (! empty($this->meta['bnpl_of'])) { // رد مرتجع إلى تابي أو تمارا (TAS-3200)
             return __('استرداد عبر :provider', ['provider' => __((string) ($this->meta['label'] ?? ''))]);
         }

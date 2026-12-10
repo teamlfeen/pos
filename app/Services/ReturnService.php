@@ -23,7 +23,8 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * مرتجع مبيعات = إشعار دائن مرتبط بالفاتورة الأصلية.
- * items: [{invoice_item_id, quantity}] · refund: {method: cash|card|transfer|credit, payment_terminal_id?, financial_account_id?, reference?}
+ * items: [{invoice_item_id, quantity}] · refund: {method: cash|card|transfer|credit|gift_card|bnpl|online, payment_terminal_id?, financial_account_id?, reference?}
+ * online = إلى البطاقة التي دُفعت بها الفاتورة عبر رابط الدفع (TAS-3358)
  */
 class ReturnService
 {
@@ -93,8 +94,12 @@ class ReturnService
         if ($refund['method'] === 'bnpl' && ! $bnpl) {
             throw ValidationException::withMessages(['refund' => __('الفاتورة غير مدفوعة بتابي أو تمارا.')]);
         }
+        $cards = self::cardPayments($original);
+        if ($refund['method'] === 'online' && ! array_filter($cards, fn ($c) => $c['left'] > 0)) {
+            throw ValidationException::withMessages(['refund' => $cards ? __('رُدّ كل ما دُفع بالبطاقة في مرتجعات سابقة.') : __('الفاتورة غير مدفوعة ببطاقة عبر رابط الدفع.')]);
+        }
 
-        return DB::transaction(function () use ($original, $register, $lines, $total, $vat, $refund, $data, $user, $bnpl) {
+        return DB::transaction(function () use ($original, $register, $lines, $total, $vat, $refund, $data, $user, $bnpl, $cards) {
             $note = Invoice::create([
                 'establishment_id' => $original->establishment_id,
                 'branch_id' => $register->branch_id,
@@ -188,7 +193,10 @@ class ReturnService
             $rest = round($total - $pointsBack - $giftBack - $claw, 2);
             $bnplRefunds = $bnpl ? $this->bnplRefunds($original, $bnpl, $total, $rest, $refund['method'], (bool) ($data['exchange'] ?? false)) : [];
             $rest = round($rest - array_sum(array_column($bnplRefunds, 'amount')), 2);
-            if ($refund['method'] === 'bnpl') {
+            // المدفوع ببطاقة عبر رابط الدفع يُرد إلى البطاقة نفسها عبر البوابة (TAS-3358)
+            $cardRefunds = $refund['method'] === 'online' ? $this->cardRefunds($cards, $rest) : [];
+            $rest = round($rest - array_sum(array_column($cardRefunds, 'amount')), 2);
+            if (in_array($refund['method'], ['bnpl', 'online'], true)) {
                 $refund = ['method' => 'cash'];
             }
             $refunds = [
@@ -196,15 +204,20 @@ class ReturnService
                 ['method' => 'gift_card', 'amount' => $giftBack, 'gift_card_id' => $giftCard],
                 ['method' => 'voucher_clawback', 'amount' => $claw],
                 ...$bnplRefunds,
+                ...$cardRefunds,
                 ['amount' => $rest] + $refund,
             ];
             $this->sales->applyPayments($note, $register, $refunds, [], $original->party, $user, 'out', 'sale_return');
             // الاسترداد الآلي من المزود آخر خطوة: إن رفضه المزود يُلغى المرتجع كله
-            foreach ($bnplRefunds as $r) {
+            foreach ([...$bnplRefunds, ...$cardRefunds] as $r) {
                 if ($online = OnlinePayment::find($r['meta']['online_payment_id'] ?? 0)) {
                     $why = 'مرتجع '.$note->number.' من الفاتورة '.$original->number;
-                    if (! app(StorePayments::class)->refundReturn($online, (float) $r['amount'], $why)) {
-                        throw ValidationException::withMessages(['refund' => __('تعذّر الاسترداد عبر :provider الآن. حاول مرة أخرى، أو اختر الاستبدال.', ['provider' => $r['meta']['label']])]);
+                    $gateway = app(StorePayments::class);
+                    if (! $gateway->refundReturn($online, (float) $r['amount'], $why)) {
+                        $label = isset($r['meta']['card_of']) ? StorePayments::labelFor($r['meta']['provider'] ?? null, $r['meta']['brand'] ?? null) : __((string) $r['meta']['label']);
+                        throw ValidationException::withMessages(['refund' => $gateway->refundError
+                            ? __('رفضت بوابة الدفع الاسترداد إلى :provider: :message', ['provider' => $label, 'message' => $gateway->refundError])
+                            : __('تعذّر الاسترداد عبر :provider الآن. حاول مرة أخرى، أو اختر الاستبدال.', ['provider' => $label])]);
                     }
                 }
             }
@@ -260,6 +273,57 @@ class ReturnService
                 'reference' => $p->meta['reference'] ?? $p->reference,
             ];
         })->values()->all();
+    }
+
+    /**
+     * دفعات البطاقة (مدى، فيزا، Apple Pay…) عبر رابط الدفع على الفاتورة (TAS-3358). left = الباقي للاسترداد لدى البوابة
+     * (المدفوع ناقص المسترد وناقص المعلّق لدى لفين)، فيشمل ما رُدّ في مرتجعات سابقة وما استُرد من لوحة المتجر مباشرة.
+     *
+     * @return list<array{online_payment_id:int, name:string, provider:string, brand:?string, last4:?string, account_id:int, amount:float, left:float, reference:?string}>
+     */
+    public static function cardPayments(Invoice $original): array
+    {
+        return OnlinePayment::where('invoice_id', $original->id)->where('status', 'paid')->whereNotIn('provider', array_keys(Bnpl::PROVIDERS))->orderBy('id')->get()
+            ->map(fn (OnlinePayment $p) => [
+                'online_payment_id' => $p->id,
+                'name' => StorePayments::labelFor($p->provider, $p->brand).($p->last4 ? ' •••• '.$p->last4 : ''),
+                'provider' => $p->provider,
+                'brand' => $p->brand,
+                'last4' => $p->last4,
+                'account_id' => StorePayments::account($p)->id,
+                'amount' => (float) $p->amount,
+                'left' => max(0, StorePayments::refundable($p)),
+                'reference' => $p->merchant_reference,
+            ])->values()->all();
+    }
+
+    /** أسطر الرد إلى البطاقة: الباقي كله، بحد ما بقي للاسترداد من دفعات البطاقة بالترتيب */
+    private function cardRefunds(array $cards, float $rest): array
+    {
+        $left = round(array_sum(array_column($cards, 'left')), 2);
+        if ($rest <= 0) {
+            return [];
+        }
+        if ($rest - $left > 0.004) {
+            throw ValidationException::withMessages(['refund' => __('الباقي للرد إلى البطاقة هو :left فقط. اختر طريقة أخرى للفرق.', ['left' => number_format($left, 2)])]);
+        }
+        $out = [];
+        foreach ($cards as $c) {
+            $take = round(min($rest, $c['left']), 2);
+            if ($take <= 0) {
+                continue;
+            }
+            $rest = round($rest - $take, 2);
+            $label = StorePayments::label(OnlinePayment::findOrFail($c['online_payment_id'])); // بالعربية كما يُحفظ في المراجع
+            $out[] = [
+                'method' => 'transfer', 'amount' => $take, 'financial_account_id' => $c['account_id'],
+                'reference' => mb_substr(trim($label.' '.($c['reference'] ?? '')), 0, 100),
+                'meta' => array_filter(['card_of' => $c['online_payment_id'], 'online_payment_id' => $c['online_payment_id'], 'provider' => $c['provider'], 'brand' => $c['brand'],
+                    'last4' => $c['last4'], 'label' => $label, 'refund' => 'auto']),
+            ];
+        }
+
+        return $out;
     }
 
     /**

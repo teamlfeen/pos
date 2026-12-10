@@ -250,7 +250,7 @@ class InvoiceController extends Controller
             'items' => ['required', 'array'],
             'items.*.invoice_item_id' => ['required', 'integer'],
             'items.*.quantity' => ['nullable', 'numeric', 'min:0'],
-            'refund.method' => ['required', Rule::in(['cash', 'card', 'transfer', 'credit', 'gift_card', 'bnpl'])],
+            'refund.method' => ['required', Rule::in(['cash', 'card', 'transfer', 'credit', 'gift_card', 'bnpl', 'online'])],
             'refund.payment_terminal_id' => ['nullable', 'integer'],
             'refund.financial_account_id' => ['nullable', 'integer'],
             'refund.reference' => ['nullable', 'string', 'max:100'],

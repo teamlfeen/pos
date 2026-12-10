@@ -2088,7 +2088,7 @@
                 const res = await fetch(`{{ route('pos.returns.lookup') }}?q=${encodeURIComponent(q)}`, {headers: {'Accept': 'application/json'}});
                 const data = await res.json();
                 if (!res.ok) throw new Error(errText(data));
-                rInv = data; rM = data.bnpl.some(b => b.left > 0) && data.bnpl_refund !== 'any' ? 'bnpl' : 'exchange'; renderReturn(); $('rForm').classList.remove('hidden'); $('rHint').classList.add('hidden');
+                rInv = data; rM = data.bnpl.some(b => b.left > 0) && data.bnpl_refund !== 'any' ? 'bnpl' : data.cards.some(c => c.left > 0) ? 'online' : 'exchange'; renderReturn(); $('rForm').classList.remove('hidden'); $('rHint').classList.add('hidden');
                 $('rItems').querySelector('input[data-rq]:not([disabled])')?.focus();
             } catch (err) { $('rErr').textContent = err.message === 'Failed to fetch' ? __('المرتجع يحتاج إلى اتصال بالخادم.') : err.message; $('rErr').classList.remove('hidden'); $('rForm').classList.add('hidden'); $('rQ').select(); }
         });
@@ -2107,17 +2107,19 @@
             // تابي وتمارا (TAS-3200): الرد عبر المزود، والسياسة تحدد هل يُتاح الاستبدال وغيره
             const bLeft = v.bnpl.reduce((s, b) => s + b.left, 0), bName = [...new Set(v.bnpl.map(b => b.name))].join(__(' و'));
             const bOnly = v.bnpl.length && v.bnpl_refund !== 'any' && v.bnpl.reduce((s, b) => s + b.amount, 0) >= v.total - 0.01;
-            const off = {credit: !v.party, card: !terminals.length, transfer: !accounts.length, bnpl: bLeft <= 0};
+            // رابط الدفع بالبطاقة (TAS-3358): الرد إلى البطاقة نفسها عبر البوابة، وهو الافتراضي
+            const cLeft = v.cards.reduce((s, c) => s + c.left, 0), cName = v.cards.map(c => c.name).join(__('، '));
+            const off = {credit: !v.party, card: !terminals.length, transfer: !accounts.length, bnpl: bLeft <= 0, online: cLeft <= 0};
             if (bOnly) ['cash', 'card', 'transfer', 'credit', 'gift_card', ...(v.bnpl_refund === 'same' ? ['exchange'] : [])].forEach(k => off[k] = 'policy');
-            if (off[rM]) rM = bLeft > 0 ? 'bnpl' : 'exchange';
-            const RMs = v.bnpl.length ? [{k: 'bnpl', n: bName}, ...RM] : RM;
-            $('rMethods').innerHTML = RMs.map(x => `<button type="button" role="tab" data-rm="${x.k}" aria-selected="${x.k === rM}" ${off[x.k] ? 'disabled title="' + (off[x.k] === 'policy' ? __('سياسة المنشأة: يُرد المبلغ عبر :x').replace(':x', bName) : x.k === 'credit' ? __('الفاتورة بدون عميل') : __('غير متاح')) + '"' : ''} class="btn ${x.k === rM ? 'btn-primary' : 'btn-ghost'} !px-2 disabled:opacity-40">${x.n}</button>`).join('');
+            if (off[rM]) rM = bLeft > 0 ? 'bnpl' : cLeft > 0 ? 'online' : 'exchange';
+            const RMs = [...(v.bnpl.length ? [{k: 'bnpl', n: bName}] : []), ...(v.cards.length ? [{k: 'online', n: __('إلى البطاقة')}] : []), ...RM];
+            $('rMethods').innerHTML = RMs.map(x => `<button type="button" role="tab" data-rm="${x.k}" aria-selected="${x.k === rM}" ${off[x.k] ? 'disabled title="' + (off[x.k] === 'policy' ? __('سياسة المنشأة: يُرد المبلغ عبر :x').replace(':x', bName) : x.k === 'credit' ? __('الفاتورة بدون عميل') : x.k === 'online' ? __('رُدّ كل ما دُفع بالبطاقة') : __('غير متاح')) + '"' : ''} class="btn ${x.k === rM ? 'btn-primary' : 'btn-ghost'} !px-2 disabled:opacity-40">${x.n}</button>`).join('');
             $('rCard').classList.toggle('hidden', rM !== 'card'); $('rCard').classList.toggle('grid', rM === 'card');
             $('rTransfer').classList.toggle('hidden', rM !== 'transfer'); $('rTransfer').classList.toggle('grid', rM === 'transfer');
             const pre = v.paid_by.filter(m => ['points', 'gift_card'].includes(m)).map(m => m === 'points' ? __('النقاط') : __('بطاقة الهدية'));
             if (bLeft > 0 && rM !== 'bnpl' && v.bnpl_refund !== 'any' && !(rM === 'exchange' && v.bnpl_refund === 'same_or_exchange')) pre.push(bName);
             const bOnline = v.bnpl.some(b => b.online && b.left > 0);
-            $('rNote').textContent = ({bnpl: bOnline ? __('يُسترد المبلغ آليًا عبر :x، وتُخفَّض أقساط العميل بقدره.').replace(':x', bName) : __('يُسجَّل ردًا على حساب :x. نفّذ الاسترداد من بوابة :x.').replaceAll(':x', bName),exchange: __('يصدر إشعار دائن ويتحول المبلغ رصيدًا يُخصم من السلة الحالية — أضف الأصناف البديلة بعدها. الزيادة يدفعها العميل، والباقي يبقى على قسيمة.'), gift_card: __('يصدر قسيمة رصيد استرجاع بالمبلغ يستخدمها العميل لاحقًا.'), credit: __('يُخصم المبلغ من رصيد العميل.'), cash: __('يُصرف من درج هذا الصندوق.'), card: __('يُسجَّل ردًا على البطاقة من جهاز الشبكة.'), transfer: __('يُسجَّل تحويلًا من الحساب المختار.')}[rM])
+            $('rNote').textContent = ({bnpl: bOnline ? __('يُسترد المبلغ آليًا عبر :x، وتُخفَّض أقساط العميل بقدره.').replace(':x', bName) : __('يُسجَّل ردًا على حساب :x. نفّذ الاسترداد من بوابة :x.').replaceAll(':x', bName),online: __('يُسترد المبلغ آليًا إلى :x عبر بوابة الدفع، بحد أقصى :y، ويصل إلى العميل حسب بنكه.').replace(':x', cName).replace(':y', money(cLeft)), exchange: __('يصدر إشعار دائن ويتحول المبلغ رصيدًا يُخصم من السلة الحالية — أضف الأصناف البديلة بعدها. الزيادة يدفعها العميل، والباقي يبقى على قسيمة.'), gift_card: __('يصدر قسيمة رصيد استرجاع بالمبلغ يستخدمها العميل لاحقًا.'), credit: __('يُخصم المبلغ من رصيد العميل.'), cash: __('يُصرف من درج هذا الصندوق.'), card: __('يُسجَّل ردًا على البطاقة من جهاز الشبكة.'), transfer: __('يُسجَّل تحويلًا من الحساب المختار.')}[rM])
                 + (pre.length ? ' ' + __('ما سُدِّد بـ:x يُردّ إليها تلقائيًا بنسبته.').replace(':x', pre.join(__(' و'))) : '');
             rSum();
         }

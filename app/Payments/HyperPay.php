@@ -22,6 +22,9 @@ class HyperPay
     /** حساب خاص (متجر يربط حسابه لدى HyperPay): token وentities وwebhook_secret وlive، وإلا إعداد المنصة */
     private ?array $own = null;
 
+    /** وصف رفض HyperPay لآخر استرداد (result.description) */
+    public ?string $refundError = null;
+
     /** نسخة تعمل بحساب المتجر الخاص @param array{token?:string, entities?:array, webhook_secret?:string, live?:bool} $creds */
     public function using(array $creds): static
     {
@@ -227,6 +230,7 @@ class HyperPay
     /** استرداد دفعة (RF) بمبلغها أو جزء منه، بالـ entity الذي دُفعت به */
     public function refund(OnlinePayment $p, float $amount): bool
     {
+        $this->refundError = null;
         if (! $p->gateway_id) {
             return false;
         }
@@ -234,8 +238,10 @@ class HyperPay
             'entityId' => $p->entity_id ?: $this->entity($p->method), 'amount' => number_format($amount, 2, '.', ''),
             'currency' => $p->currency, 'paymentType' => 'RF',
         ]);
+        $ok = $res->successful() && self::classify(data_get($res->json(), 'result.code')) === 'paid';
+        $this->refundError = $ok ? null : (data_get($res->json(), 'result.description') ?: null);
 
-        return $res->successful() && self::classify(data_get($res->json(), 'result.code')) === 'paid';
+        return $ok;
     }
 
     /** حذف البطاقة لدى HyperPay (لا يوقف الحذف المحلي إن فشل) */

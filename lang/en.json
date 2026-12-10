@@ -18896,5 +18896,11 @@
     "بي إن بي باريبا": "BNP Paribas",
     "جي بي مورغان تشيس": "JPMorgan Chase Bank",
     "بنك الخليج الدولي": "Gulf International Bank",
-    "بنك الإمارات دبي الوطني": "Emirates NBD"
+    "بنك الإمارات دبي الوطني": "Emirates NBD",
+    "رُدّ كل ما دُفع بالبطاقة في مرتجعات سابقة.": "Everything paid by card has already been refunded in earlier returns.",
+    "الفاتورة غير مدفوعة ببطاقة عبر رابط الدفع.": "This invoice was not paid by card through a payment link.",
+    "رفضت بوابة الدفع الاسترداد إلى :provider: :message": "The payment gateway declined the refund to :provider: :message",
+    "الباقي للرد إلى البطاقة هو :left فقط. اختر طريقة أخرى للفرق.": "Only :left is left to refund to the card. Choose another method for the difference.",
+    "رد إلى البطاقة": "Refund to card",
+    "إلى البطاقة": "Original card"
 }
