@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\CashRegister;
 use App\Models\CustomerMeasurement;
+use App\Models\Establishment;
+use App\Models\InvoiceRequest;
 use App\Models\Location;
 use App\Models\Party;
 use App\Models\Product;
@@ -11,6 +13,7 @@ use App\Models\User;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderPhoto;
 use App\Support\DocumentNumber;
+use App\Support\StoreDomain;
 use App\Support\Tailoring;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -59,7 +62,12 @@ class WorkOrderService
     {
         $fields = collect($data)->only(['report', 'notes', 'estimate', 'promised_on', 'item', 'identifier', 'problem'])->all();
         if (array_key_exists('intake', $data)) {
-            $fields['intake'] = self::intake($data['intake'] ?? [], $order->kind, $order->establishment) ?: null;
+            $in = $data['intake'] ?? [];
+            // نموذج الموقع لا يرسل قائمة الفحص (يعبّئها موظف المعاينة من التطبيق): تبقى كما هي ما لم تُرسل
+            if (! array_key_exists('checks', $in) && ! empty($order->intake['checks'])) {
+                $in['checks'] = $order->intake['checks'];
+            }
+            $fields['intake'] = self::intake($in, $order->kind, $order->establishment) ?: null;
         }
         if (array_key_exists('tasks', $data)) {
             $fields['tasks'] = self::tasks($data['tasks'] ?? []);
@@ -119,7 +127,7 @@ class WorkOrderService
     }
 
     /** طلب فاتورة إلى صندوق الفرع بالقطع والأجور، والكاشير يحصّل ويصدر الفاتورة */
-    public function requestInvoice(WorkOrder $order, int $registerId, User $user): \App\Models\InvoiceRequest
+    public function requestInvoice(WorkOrder $order, int $registerId, User $user): InvoiceRequest
     {
         if (! $order->items && ! ((float) $order->estimate > 0)) {
             throw ValidationException::withMessages(['items' => __('أضف القطع أو الأجور، أو اكتب قيمة الأمر، أولًا.')]);
@@ -185,7 +193,7 @@ class WorkOrderService
     }
 
     /** بيانات الاستلام حسب النوع: العداد والوقود (0–8) للسيارة، والرمز للجهاز، والملحقات والحالة ونقاط الضرر للكل */
-    public static function intake(array $in, string $kind, ?\App\Models\Establishment $est = null): array
+    public static function intake(array $in, string $kind, ?Establishment $est = null): array
     {
         if ($kind === 'tailoring') {
             return self::tailoringIntake($in, $est);
@@ -200,6 +208,10 @@ class WorkOrderService
         if ($kind === 'vehicle') {
             $out['odometer'] = is_numeric($in['odometer'] ?? null) ? (int) min(9999999, max(0, $in['odometer'])) : null;
             $out['fuel'] = is_numeric($in['fuel'] ?? null) ? (int) min(8, max(0, $in['fuel'])) : null;
+            $out['checks'] = collect(is_array($in['checks'] ?? null) ? $in['checks'] : [])
+                ->filter(fn ($c, $k) => isset(WorkOrder::CHECKS[$k]) && isset(WorkOrder::CHECK_STATES[is_array($c) ? ($c['s'] ?? '') : $c]))
+                ->map(fn ($c) => array_filter(['s' => is_array($c) ? $c['s'] : $c, 'note' => is_array($c) ? (mb_substr(trim((string) ($c['note'] ?? '')), 0, 120) ?: null) : null]))
+                ->sortBy(fn ($c, $k) => array_search($k, array_keys(WorkOrder::CHECKS), true))->all();
         }
         if ($kind === 'device') {
             $out['passcode'] = mb_substr(trim((string) ($in['passcode'] ?? '')), 0, 40);
@@ -215,7 +227,7 @@ class WorkOrderService
      * أمر التفصيل: عدد القطع، والمقاس (نسخة من القالب وقيمه وصاحبه، ورقم المقاس المحفوظ إن وُجد)، والتفصيلات من خيارات القالب،
      * والقماش (من المحل أو من العميل، بوصفه وأمتاره)، وموعد البروفة
      */
-    public static function tailoringIntake(array $in, ?\App\Models\Establishment $est): array
+    public static function tailoringIntake(array $in, ?Establishment $est): array
     {
         $tpls = Tailoring::templates($est);
         $m = is_array($in['measure'] ?? null) ? $in['measure'] : [];
@@ -261,15 +273,47 @@ class WorkOrderService
     {
         $order->forceFill(['upload_token' => Str::random(40), 'upload_expires_at' => now()->addHours(2)])->save();
 
-        return \App\Support\StoreDomain::route('work-orders.upload', $order->upload_token);
+        return StoreDomain::route('work-orders.upload', $order->upload_token);
     }
 
     /** توقيع العميل على ورقة الموافقة (أو التراجع عنه) */
-    public function approve(WorkOrder $order, ?string $name, User $user): void
+    public function approve(WorkOrder $order, ?string $name, User $user, ?string $signature = null): void
     {
+        if ($order->approved_signature) {
+            Storage::disk('local')->delete($order->approved_signature);
+        }
         $order->forceFill($name !== null
-            ? ['approved_at' => now(), 'approved_name' => mb_substr($name, 0, 120), 'approved_by' => $user->id]
-            : ['approved_at' => null, 'approved_name' => null, 'approved_by' => null])->save();
+            ? ['approved_at' => now(), 'approved_name' => mb_substr($name, 0, 120), 'approved_by' => $user->id, 'approved_signature' => $signature ? $this->signature($order, $signature) : null]
+            : ['approved_at' => null, 'approved_name' => null, 'approved_by' => null, 'approved_signature' => null])->save();
+    }
+
+    /** توقيع العميل المرسوم (PNG بصيغة data URL أو base64) يُحفظ على القرص الخاص بعد التحقق أنه صورة */
+    private function signature(WorkOrder $order, string $data): string
+    {
+        $bytes = base64_decode(preg_replace('#^data:image/png;base64,#', '', $data), true);
+        $img = $bytes && strlen($bytes) <= 512 * 1024 ? @imagecreatefromstring($bytes) : false;
+        if (! $img) {
+            throw ValidationException::withMessages(['signature' => __('التوقيع غير صالح، وقّع مرة أخرى.')]);
+        }
+        imagesavealpha($img, true);
+        ob_start();
+        imagepng($img, null, 9);
+        $png = ob_get_clean();
+        imagedestroy($img);
+        $path = 'work-orders/'.$order->establishment_id.'/'.$order->id.'-sign-'.Str::lower(Str::random(8)).'.png';
+        Storage::disk('local')->put($path, $png);
+
+        return $path;
+    }
+
+    /** رابط تقرير الفحص للعميل: رمز ثابت للأمر يُنشأ عند أول مشاركة */
+    public function reportLink(WorkOrder $order): string
+    {
+        if (! $order->report_token) {
+            $order->forceFill(['report_token' => Str::random(40)])->save();
+        }
+
+        return $order->reportUrl();
     }
 
     public function deletePhoto(WorkOrderPhoto $photo): void

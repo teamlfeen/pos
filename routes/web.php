@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AbsherController;
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AccountingController;
 use App\Http\Controllers\AccountTransferController;
@@ -35,6 +36,7 @@ use App\Http\Controllers\DeliveryAppController;
 use App\Http\Controllers\DeliveryOrderController;
 use App\Http\Controllers\DeliveryReceiptController;
 use App\Http\Controllers\DesktopController;
+use App\Http\Controllers\DevicePrintController;
 use App\Http\Controllers\DigitalDeliveryController;
 use App\Http\Controllers\DigitalGoodsController;
 use App\Http\Controllers\DiscountCardController;
@@ -58,8 +60,8 @@ use App\Http\Controllers\LabController;
 use App\Http\Controllers\LabelController;
 use App\Http\Controllers\LabelTemplateController;
 use App\Http\Controllers\LabResultController;
-use App\Http\Controllers\LfeenMapsController;
 use App\Http\Controllers\LegalRequestController;
+use App\Http\Controllers\LfeenMapsController;
 use App\Http\Controllers\LfeenPayController;
 use App\Http\Controllers\LfeenPaymentController;
 use App\Http\Controllers\LoyaltyCardController;
@@ -79,9 +81,9 @@ use App\Http\Controllers\MenuSettingsController;
 use App\Http\Controllers\MessageCreditController;
 use App\Http\Controllers\ModifierGroupController;
 use App\Http\Controllers\NafathController;
-use App\Http\Controllers\AbsherController;
 use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\OnlineOrderController;
+use App\Http\Controllers\OnlinePaymentsController;
 use App\Http\Controllers\OrderFileController;
 use App\Http\Controllers\OrgDocumentController;
 use App\Http\Controllers\PartyAddressController;
@@ -171,6 +173,8 @@ use App\Models\Conversation;
 use App\Models\OnlineStore;
 use App\Models\PurchaseRequest;
 use App\Models\TransferRequest;
+use App\Support\DevicePrint;
+use App\Support\DomainOwnership;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -515,6 +519,13 @@ Route::middleware('throttle:60,1')->group(function () {
     // تتبع أمر الشغل للعميل (رابط موقّع في رمز QR بإيصال الاستلام)
     Route::get('/wo/t/{order}', [WorkOrderController::class, 'track'])->wherePublicId('order')->middleware(['signed', 'throttle:30,1'])->name('work-orders.track');
     Route::post('/wo/{token}', [WorkOrderController::class, 'uploadStore'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:30,1')->name('work-orders.upload.store');
+    // تقرير الفحص عند الاستلام للعميل (رابط يرسله موظف المعاينة، TAS-3285): الحالة والأضرار والصور والتوقيع
+    Route::prefix('/wo/i/{token}')->where(['token' => '[A-Za-z0-9]{40}'])->controller(WorkOrderController::class)->middleware('throttle:60,1')->group(function () {
+        Route::get('/', 'inspection')->name('work-orders.inspection');
+        Route::get('/pdf', 'inspectionPdf')->middleware('throttle:10,1')->name('work-orders.inspection.pdf');
+        Route::get('/p/{photo}', 'inspectionPhoto')->wherePublicId('photo')->name('work-orders.inspection.photo');
+        Route::get('/sign', 'inspectionSignature')->name('work-orders.inspection.sign');
+    });
     Route::post('/q/{token}/respond', [QuotationController::class, 'publicRespond'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:10,1')->name('quotations.public.respond');
 });
 
@@ -548,8 +559,8 @@ Route::get('/m/{token}', [TableMenuController::class, 'branch'])->where('token',
 Route::post('/m/{token}/order', [TableMenuController::class, 'branchOrder'])->where('token', '[A-Za-z0-9][A-Za-z0-9-]{2,31}')->middleware('throttle:6,1,menu-order')->name('branch.menu.order');
 Route::get('/m/{token}/status', [TableMenuController::class, 'branchStatus'])->where('token', '[A-Za-z0-9][A-Za-z0-9-]{2,31}')->middleware('throttle:60,1')->name('branch.menu.status');
 // إيصال طابعة الجهاز (TAS-3284): رابط موقّع لعشر دقائق من API v1 (DevicePrint)، يفتحه تطبيق الموظف بلا جلسة ويرسمه للطابعة المدمجة
-Route::get('/device-print/{kind}/{key}', \App\Http\Controllers\DevicePrintController::class)
-    ->whereIn('kind', array_keys(\App\Support\DevicePrint::KINDS))->where('key', '[a-z0-9]{20}')
+Route::get('/device-print/{kind}/{key}', DevicePrintController::class)
+    ->whereIn('kind', array_keys(DevicePrint::KINDS))->where('key', '[a-z0-9]{20}')
     ->middleware(['signed', 'throttle:60,1'])->name('device-print');
 Route::get('/m/{token}/o/{order}', [TableMenuController::class, 'branchReceipt'])->where(['token' => '[A-Za-z0-9][A-Za-z0-9-]{2,31}', 'order' => '[A-Za-z0-9]{20}'])->middleware('throttle:60,1')->name('branch.menu.receipt');
 Route::get('/m/{token}/o/{order}/pdf', [TableMenuController::class, 'branchReceiptPdf'])->where(['token' => '[A-Za-z0-9][A-Za-z0-9-]{2,31}', 'order' => '[A-Za-z0-9]{20}'])->middleware('throttle:20,1')->name('branch.menu.receipt.pdf');
@@ -637,7 +648,7 @@ Route::middleware([StoreLocale::class])->prefix('my-account')->name('customer.')
 
 // ملف إثبات ملكية النطاق تحت رابط المتجر على نطاق المنصة (store.lfeen.com/{slug}/google1234.html، TAS-3281):
 // خارج بوابة المتجر لأن المنصات تطلبه ولو كان المتجر مغلقًا أو في الصيانة
-Route::get('/s/{slug}/{verifyFile}', [DomainOwnershipController::class, 'storeFile'])->where(['slug' => '[a-z0-9-]{3,40}', 'verifyFile' => \App\Support\DomainOwnership::FILE_PATTERN])
+Route::get('/s/{slug}/{verifyFile}', [DomainOwnershipController::class, 'storeFile'])->where(['slug' => '[a-z0-9-]{3,40}', 'verifyFile' => DomainOwnership::FILE_PATTERN])
     ->middleware('throttle:60,1')->name('store.verify-file');
 
 // المتجر الإلكتروني العام (بدون دخول)
@@ -1116,7 +1127,7 @@ Route::middleware('auth')->group(function () {
             'support' => ($cv = Conversation::find($n->data['ref_id'])) && $cv->establishment_id === $request->user()->establishment_id ? route('support.show', $cv) : route('support.index'),
             'store_payments' => ($st = OnlineStore::find($n->data['ref_id'])) && $st->establishment_id === $request->user()->establishment_id ? route('online-stores.payments', $st) : route('dashboard'),
             // طلب المنيو و«الطلب جاهز» (BUG-3557): نقطة البيع على صندوق فرع الطلب (المفتوح أولًا) ونافذة الطاولات والطلبات مفتوحة
-            'table_request', 'restaurant_order' => \App\Http\Controllers\PosController::restaurantUrl($request->user(), $n->data['ref_type'], (int) ($n->data['ref_id'] ?? 0)),
+            'table_request', 'restaurant_order' => PosController::restaurantUrl($request->user(), $n->data['ref_type'], (int) ($n->data['ref_id'] ?? 0)),
             default => route('dashboard'),
         });
     })->whereUuid('id')->name('my-notifications.open');
@@ -1954,7 +1965,7 @@ Route::middleware('auth')->group(function () {
             Route::delete('/devices/{device}', 'revoke')->name('revoke');
         });
         // الدفع الإلكتروني قسم مستقل للمنشأة (TAS-3233): يعمل بلا إضافة المتجر الإلكتروني، والحفظ عبر مسارات صفحة دفع المتجر نفسها
-        Route::middleware('can:settings')->controller(\App\Http\Controllers\OnlinePaymentsController::class)->prefix('online-payments')->name('online-payments.')->group(function () {
+        Route::middleware('can:settings')->controller(OnlinePaymentsController::class)->prefix('online-payments')->name('online-payments.')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::put('/addons/{key}', 'addon')->where('key', '[a-z_]+')->name('addon');
         });
@@ -2119,5 +2130,5 @@ Route::middleware('auth')->group(function () {
 });
 
 // ملف إثبات ملكية النطاق في جذر نطاق المنشأة الخاص (shop.mystore.com/google1234.html، TAS-3281)؛ على نطاق المنصة 404
-Route::get('/{verifyFile}', [DomainOwnershipController::class, 'file'])->where('verifyFile', \App\Support\DomainOwnership::FILE_PATTERN)
+Route::get('/{verifyFile}', [DomainOwnershipController::class, 'file'])->where('verifyFile', DomainOwnership::FILE_PATTERN)
     ->middleware('throttle:60,1')->name('domain-verify-file');

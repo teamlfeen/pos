@@ -13,6 +13,7 @@ use App\Models\WorkOrder;
 use App\Models\WorkOrderPhoto;
 use App\Services\WorkOrderService;
 use App\Support\Addons;
+use App\Support\InvoicePdf;
 use App\Support\Tailoring;
 use App\Support\WorkOrderPrint;
 use Illuminate\Http\RedirectResponse;
@@ -337,6 +338,56 @@ class WorkOrderController extends Controller
         $s = WorkOrderPrint::settings($est, false);
 
         return view('work-orders.track', ['order' => $order, 'est' => $est, 'h' => WorkOrderPrint::head($order, $est, $s)]);
+    }
+
+    private function byReport(string $token): WorkOrder
+    {
+        $order = WorkOrder::with('branch.establishment', 'photos')->where('report_token', $token)->first();
+        abort_unless($order, 404);
+
+        return $order;
+    }
+
+    /** بيانات تقرير الفحص: الهوية التجارية (بلا الاسم القانوني) وصور الاستلام */
+    private function inspectionData(WorkOrder $order): array
+    {
+        $est = $order->branch->establishment;
+        $s = WorkOrderPrint::settings($est, false);
+
+        return ['order' => $order, 'est' => $est, 'h' => WorkOrderPrint::head($order, $est, $s), 'photos' => $order->photos->where('stage', 'intake')->values(), 'terms' => WorkOrder::terms($est)];
+    }
+
+    /** تقرير الفحص عند الاستلام للعميل: بيانات السيارة والعداد والوقود وقائمة الفحص والأضرار والصور والتوقيع */
+    public function inspection(string $token): View
+    {
+        return view('work-orders.inspection', $this->inspectionData($this->byReport($token)));
+    }
+
+    public function inspectionPdf(string $token): Response
+    {
+        $order = $this->byReport($token);
+        $data = $this->inspectionData($order) + ['pdf' => true];
+        $title = __('تقرير الفحص :number', ['number' => $order->number]);
+
+        return response(InvoicePdf::fromHtml(view('work-orders.inspection-pdf', $data)->render(), $title), 200, [
+            'Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="'.$order->number.'.pdf"',
+        ]);
+    }
+
+    public function inspectionPhoto(string $token, WorkOrderPhoto $photo): Response
+    {
+        $order = $this->byReport($token);
+        abort_unless($photo->work_order_id === $order->id && $photo->stage === 'intake' && Storage::disk('local')->exists($photo->path), 404);
+
+        return response(Storage::disk('local')->get($photo->path), 200, ['Content-Type' => 'image/webp', 'Cache-Control' => 'private, max-age=86400']);
+    }
+
+    public function inspectionSignature(string $token): Response
+    {
+        $order = $this->byReport($token);
+        abort_unless($order->approved_signature && Storage::disk('local')->exists($order->approved_signature), 404);
+
+        return response(Storage::disk('local')->get($order->approved_signature), 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'private, max-age=86400']);
     }
 
     /** تسجيل توقيع العميل على الموافقة (name) أو إلغاؤه (undo) */

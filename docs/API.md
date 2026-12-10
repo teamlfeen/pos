@@ -129,6 +129,27 @@
 - `below_cost_mode` إعداد المنشأة للبيع بأقل من التكلفة (`allow` | `warn` | `block`)، و`items[].below_cost` رسالة السطر الذي صافي سعره بعد الخصم أقل من تكلفته (وإلا `null`): يعلّمه التطبيق، ويتصرف الصندوق حسب الإعداد عند التحصيل (TAS-3219).
 - `public_url` رابط الفاتورة للعميل (فيه QR الهيئة)، و`pdf_url` نسخة PDF.
 
+## موظف المعاينة: استلام السيارة وفحصها (إضافة `workshop`، صلاحية `sell` أو `request-invoice` — TAS-3285)
+`GET /work-orders/meta` ← الفروع ومراكز الصيانة، و`kinds`، و`fuel` (0–8)، و`checks` (بنود الفحص بترتيبها)، و`check_states` (`ok` سليم | `attention` يحتاج متابعة | `damaged` تالف)، و`views` (مناظر الرسمة: `view_box` و`svg` لرسمها في التطبيق)، و`accessories` لكل نوع، و`technicians`، و`max_photos`.
+
+`POST /work-orders`
+```json
+{ "branch_id": 1, "location_id": null, "kind": "vehicle", "party_id": null, "customer_name": "سالم", "customer_phone": "0551112233",
+  "item": "تويوتا كامري 2020", "identifier": "أ ب ج 1234", "problem": "صوت في الفرامل",
+  "intake": { "odometer": 85230, "fuel": 3, "accessories": ["الإطار الاحتياطي"], "condition": "…",
+    "damage": [{ "v": "side", "x": 40, "y": 55, "note": "خدش الباب" }],
+    "checks": { "tires": { "s": "attention", "note": "الإطار الأمامي ممسوح" }, "lights": { "s": "ok" } } } }
+```
+- `damage[].x` و`y` نسبة مئوية (0–100) من `view_box` للمنظر `v`. البنود غير المعروفة في `checks` تُهمل، وترتيبها يؤخذ من `meta.checks` لا من الرد.
+- ← `201 {data: {id, key, number, status, next[], customer, item, identifier, intake, photos[], approved, signed, lines[], total, report_url, registers[], …}}`. المسارات التالية بـ `key`.
+
+`GET /work-orders?status=open|new|in_progress|ready|delivered|cancelled&q=&mine=1` · `GET /work-orders/{key}` · `PATCH /work-orders/{key}` (`intake` كاملة تستبدل السابقة، و`report` و`estimate` و`items[]` كالموقع) · `POST /work-orders/{key}/status {status}` (حسب `next`).
+
+- الصور: `POST /work-orders/{key}/photos` (multipart: `photo`، و`caption` مثل «الأمام»، و`stage` الافتراضي `intake`) ← `{id, key, stage, caption, url}`، والعرض `GET` على `url` بالتوكن، والحذف `DELETE /work-orders/{key}/photos/{photoKey}`. الحد 12 صورة، وتُصغَّر إلى 1280 بكسل WebP.
+- التوقيع: `POST /work-orders/{key}/sign {name, signature}` (`signature` صورة PNG بصيغة data URL)، و`{undo: true}` للتراجع.
+- تقرير الفحص للعميل: `POST /work-orders/{key}/share` ← `{url, pdf_url, text, whatsapp_url}`. الرابط `/wo/i/<token>` ثابت للأمر، ويعرض بلا دخول السيارة والعداد والوقود وقائمة الفحص والأضرار على الرسمة وصور الاستلام والتوقيع، بلا أسعار.
+- الفاتورة: `POST /work-orders/{key}/invoice {cash_register_id}` يرسل طلب فاتورة بالقطع والأجور إلى صندوق الفرع، فيُحصَّل من نقطة البيع أو من جهاز الكاشير.
+
 ## التجربة السريعة
 ```bash
 TOKEN=$(curl -s -X POST $BASE/api/v1/auth/login -H 'Accept: application/json' \

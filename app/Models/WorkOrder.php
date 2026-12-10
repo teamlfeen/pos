@@ -3,6 +3,10 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
+use App\Services\Pricing;
+use App\Services\Tax;
+use App\Support\StoreDomain;
+use App\Support\Tailoring;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -46,8 +50,26 @@ class WorkOrder extends Model
     /** مستوى الوقود بالثُّمن (0–8) */
     public const FUEL = ['فارغ', '⅛', '¼', '⅜', '½', '⅝', '¾', '⅞', 'ممتلئ'];
 
+    /** قائمة فحص السيارة عند الاستلام (موظف المعاينة، TAS-3285) */
+    public const CHECKS = [
+        'body' => 'الهيكل والصبغ', 'glass' => 'الزجاج والمرايا', 'lights' => 'الأنوار والإشارات', 'tires' => 'الإطارات والجنوط',
+        'wipers' => 'المساحات', 'brakes' => 'الفرامل', 'engine' => 'المحرك', 'oil' => 'الزيت والسوائل', 'battery' => 'البطارية',
+        'ac' => 'المكيف', 'interior' => 'المقصورة والمقاعد', 'dashboard' => 'لوحة العدادات والتنبيهات',
+    ];
+
+    /** حالة بند الفحص */
+    public const CHECK_STATES = ['ok' => 'سليم', 'attention' => 'يحتاج متابعة', 'damaged' => 'تالف'];
+
     /** مناظر رسمة السيارة */
     public const VIEWS = ['side' => 'الجانب', 'front' => 'الأمام', 'back' => 'الخلف', 'top' => 'الأعلى'];
+
+    /** رسمة السيارة لكل منظر: [viewBox، المسارات] (صفحة الأمر والتقرير وPDF) */
+    public const CAR_SVG = [
+        'side' => ['0 0 240 110', '<path d="M8 78V62q2-9 22-12l40-6q22-22 52-24h34q22 2 38 22l26 5q12 3 12 14v17z"/><path d="M78 44q18-16 42-17h12v17zM138 27h16q14 1 26 17h-42z"/><path d="M134 27v51M70 78V50"/><circle cx="56" cy="80" r="15"/><circle cx="56" cy="80" r="6"/><circle cx="192" cy="80" r="15"/><circle cx="192" cy="80" r="6"/><path d="M222 58h10M8 64h8"/>'],
+        'front' => ['-45 0 240 110', '<path d="M38 18h74l14 32H24z"/><path d="M44 24h62l9 22H35z"/><path d="M14 52h122q6 0 6 8v28H8V60q0-8 6-8z"/><rect x="50" y="64" width="50" height="14" rx="3"/><path d="M16 62h24v8H16zM110 62h24v8h-24z"/><path d="M14 88v14h18V88M118 88v14h18V88"/><path d="M8 52l-6-4M142 52l6-4"/>'],
+        'back' => ['-45 0 240 110', '<path d="M38 18h74l14 32H24z"/><path d="M46 24h58l8 20H38z"/><path d="M14 52h122q6 0 6 8v28H8V60q0-8 6-8z"/><rect x="55" y="68" width="40" height="12" rx="2"/><path d="M14 60h28v10H14zM108 60h28v10h-28z"/><path d="M14 88v14h18V88M118 88v14h18V88"/>'],
+        'top' => ['0 0 240 110', '<rect x="8" y="14" width="224" height="82" rx="36"/><path d="M62 22q-14 33 0 66M178 22q12 33 0 66"/><path d="M78 20h86v70H78z"/><path d="M62 22l16-2M62 88l16 2M178 22l-14-2M178 88l-14 2"/><path d="M30 30q-10 25 0 50"/>'],
+    ];
 
     /** شروط المركز الافتراضية في ورقة الموافقة (تُعدَّل من صفحة أوامر الشغل) */
     public const DEFAULT_TERMS = [
@@ -72,7 +94,7 @@ class WorkOrder extends Model
     {
         return Location::whereHas('branch', fn ($b) => $b->where('establishment_id', $est->id))->where('type', 'service_center')->where('is_active', true)
             ->whereNotNull('service_kind')->orderBy('id')->value('service_kind')
-            ?? (in_array($est->business_kind, \App\Support\Tailoring::KINDS, true) ? 'tailoring' : 'general');
+            ?? (in_array($est->business_kind, Tailoring::KINDS, true) ? 'tailoring' : 'general');
     }
 
     /** رابط رفع الصور من الهاتف ما زال صالحًا */
@@ -85,6 +107,35 @@ class WorkOrder extends Model
     {
         return ['items' => 'array', 'tasks' => 'array', 'intake' => 'array', 'estimate' => 'decimal:2', 'promised_on' => 'date', 'started_at' => 'datetime', 'ready_at' => 'datetime', 'delivered_at' => 'datetime',
             'upload_expires_at' => 'datetime', 'approved_at' => 'datetime'];
+    }
+
+    /** بنود الفحص المحفوظة بترتيب القائمة (MySQL يعيد ترتيب مفاتيح JSON) */
+    public static function orderedChecks(?array $checks): array
+    {
+        return array_intersect_key(array_replace(array_fill_keys(array_keys(self::CHECKS), null), $checks ?? []), $checks ?? []);
+    }
+
+    /** منظر السيارة SVG مستقلًا بنقاط الضرر المرقّمة (للـ PDF، حيث لا يُعتمد SVG المضمَّن) */
+    public static function carSvg(string $view, array $damage): string
+    {
+        [$box, $paths] = self::CAR_SVG[$view];
+        [$x0, $y0, $w, $h] = array_map('floatval', explode(' ', $box));
+        $pts = '';
+        foreach (array_values($damage) as $i => $d) {
+            if (($d['v'] ?? null) === $view) {
+                $cx = $x0 + $d['x'] * $w / 100;
+                $cy = $y0 + $d['y'] * $h / 100;
+                $pts .= '<circle cx="'.$cx.'" cy="'.$cy.'" r="7" fill="#000"/><text x="'.$cx.'" y="'.($cy + 3.2).'" text-anchor="middle" font-size="9" font-weight="700" fill="#fff" font-family="sans-serif">'.($i + 1).'</text>';
+            }
+        }
+
+        return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="'.$box.'" width="480" height="220"><g fill="none" stroke="#333" stroke-width="1.6" stroke-linejoin="round">'.$paths.'</g>'.$pts.'</svg>';
+    }
+
+    /** رابط تقرير الفحص العام للعميل (بالصور وحالة الاستلام)، أو null قبل إنشائه */
+    public function reportUrl(bool $pdf = false): ?string
+    {
+        return $this->report_token ? StoreDomain::route($pdf ? 'work-orders.inspection.pdf' : 'work-orders.inspection', $this->report_token) : null;
     }
 
     /** الموعد الذي استُلمت منه السيارة (TAS-3146) */
@@ -116,13 +167,17 @@ class WorkOrder extends Model
     /** تسمية المعرّف حسب النوع: اللوحة للسيارة، والرقم التسلسلي للجهاز */
     public function identifierLabel(): string
     {
-        return __(match ($this->kind) { 'vehicle' => 'رقم اللوحة', 'device' => 'الرقم التسلسلي / IMEI', default => 'الرقم المميز' });
+        return __(match ($this->kind) {
+            'vehicle' => 'رقم اللوحة', 'device' => 'الرقم التسلسلي / IMEI', default => 'الرقم المميز'
+        });
     }
 
     /** تسمية ما استُلم حسب النوع */
     public function itemLabel(): string
     {
-        return __(match ($this->kind) { 'vehicle' => 'المركبة', 'device' => 'الجهاز', 'tailoring' => 'القطعة', default => 'الجهاز / المركبة' });
+        return __(match ($this->kind) {
+            'vehicle' => 'المركبة', 'device' => 'الجهاز', 'tailoring' => 'القطعة', default => 'الجهاز / المركبة'
+        });
     }
 
     public function isTailoring(): bool
@@ -154,8 +209,8 @@ class WorkOrder extends Model
             }
             $unit = $p->units->firstWhere('id', $i['unit_id'] ?? null);
             $price = isset($i['price']) ? (float) $i['price'] : $p->salePrice($unit, $this->branch_id);
-            $tax = \App\Services\Tax::forSale($p, $est);
-            $calc = \App\Services\Pricing::line((float) $i['quantity'], $price, (float) ($i['discount'] ?? 0), $tax['vat_rate'], (bool) $est->prices_include_vat);
+            $tax = Tax::forSale($p, $est);
+            $calc = Pricing::line((float) $i['quantity'], $price, (float) ($i['discount'] ?? 0), $tax['vat_rate'], (bool) $est->prices_include_vat);
             $lines[] = [
                 'product_id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'part' => $p->isStocked() || $p->isBundle(), 'added' => ! empty($i['added_at']),
                 'quantity' => (float) $i['quantity'], 'unit' => $unit?->name ?? Product::unitLabel($p->unit), 'price' => $price,
@@ -165,8 +220,8 @@ class WorkOrder extends Model
         // قيمة الأمر المكتوبة بلا بنود أعمال = أجرة العمل: سطر خدمة يُرحَّل إلى الفاتورة والقطع فوقه (طلب حسن #18)
         if ((float) $this->estimate > 0 && ! array_filter($lines, fn ($l) => ! $l['part'])) {
             $p = self::labourProduct($est);
-            $tax = \App\Services\Tax::forSale($p, $est);
-            $calc = \App\Services\Pricing::line(1, (float) $this->estimate, 0, $tax['vat_rate'], (bool) $est->prices_include_vat);
+            $tax = Tax::forSale($p, $est);
+            $calc = Pricing::line(1, (float) $this->estimate, 0, $tax['vat_rate'], (bool) $est->prices_include_vat);
             $lines[] = ['product_id' => $p->id, 'name' => __('أجرة العمل'), 'sku' => null, 'part' => false, 'added' => false, 'fee' => true,
                 'quantity' => 1.0, 'unit' => Product::unitLabel($p->unit), 'price' => (float) $this->estimate, 'discount' => 0.0,
                 'net' => $calc['net'], 'vat' => $calc['vat'], 'vat_rate' => (float) $tax['vat_rate'], 'total' => $calc['line_total']];

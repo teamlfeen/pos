@@ -13,21 +13,26 @@ use App\Http\Controllers\Api\PurchaseRequestController;
 use App\Http\Controllers\Api\QuotationController;
 use App\Http\Controllers\Api\RestaurantController;
 use App\Http\Controllers\Api\TransferRequestController;
+use App\Http\Controllers\Api\WorkOrderController;
+use App\Http\Controllers\DeliveryWebhookController;
+use App\Http\Controllers\DesktopController;
 use App\Http\Controllers\PaymentAttachmentController;
 use App\Http\Controllers\ShippingWebhookController;
 use App\Http\Controllers\StoreIntegrationController;
 use App\Http\Controllers\Wallet\AppleWalletController;
+use App\Support\Brand;
+use App\Support\DevicePrint;
 use App\Support\StoreDomain;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 // إشعارات المتاجر الخارجية (زد، سلة): الرمز السري في الرابط
 // Caddy (on_demand_tls ask) يسأل قبل إصدار شهادة: 200 لنطاق مفعّل لمتجر أو لنطاق المنصة (config/brand)، وإلا 404 فلا تُصدر شهادة لنطاق غريب
-Route::get('/caddy/ask', fn (Request $request) => in_array($d = StoreDomain::normalize($request->query('domain')), \App\Support\Brand::hosts(), true) || StoreDomain::establishmentFor($d)
+Route::get('/caddy/ask', fn (Request $request) => in_array($d = StoreDomain::normalize($request->query('domain')), Brand::hosts(), true) || StoreDomain::establishmentFor($d)
     ? response('ok') : response('unknown', 404))->middleware('throttle:120,1')->name('caddy.ask');
 
 // طلبات تطبيقات التوصيل (TAS-3065): رابط لكل حساب منصة في فرع، والتوقيع حسب طريقة الربط
-Route::post('/hooks/delivery/{token}', \App\Http\Controllers\DeliveryWebhookController::class)
+Route::post('/hooks/delivery/{token}', DeliveryWebhookController::class)
     ->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:600,1')->name('delivery.webhook');
 
 Route::post('/hooks/{provider}/{token}', [StoreIntegrationController::class, 'webhook'])
@@ -60,8 +65,8 @@ Route::prefix('wallet/apple/v1')->controller(AppleWalletController::class)->midd
 // API تطبيق الموظف (v1) — التوثيق في docs/API.md
 Route::prefix('v1')->group(function () {
     // فحص ترخيص نسخة سطح المكتب (TAS-3110): برمز الجهاز لا بجلسة، فيعمل ولو انتهى الاشتراك ليُبلغ النسخة
-    Route::post('/desktop/check', [\App\Http\Controllers\DesktopController::class, 'check'])->middleware('throttle:30,1');
-    Route::get('/desktop/update/{platform}', [\App\Http\Controllers\DesktopController::class, 'update'])->whereIn('platform', ['win32', 'darwin'])->middleware('throttle:6,1');
+    Route::post('/desktop/check', [DesktopController::class, 'check'])->middleware('throttle:30,1');
+    Route::get('/desktop/update/{platform}', [DesktopController::class, 'update'])->whereIn('platform', ['win32', 'darwin'])->middleware('throttle:6,1');
     Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
     Route::post('/auth/two-factor', [AuthController::class, 'twoFactor'])->middleware('throttle:10,1,api-2fa');
     Route::post('/auth/two-factor/resend', [AuthController::class, 'twoFactorResend'])->middleware('throttle:6,1,api-2fa-send');
@@ -106,6 +111,22 @@ Route::prefix('v1')->group(function () {
         Route::get('/quotations/{quotation}', [QuotationController::class, 'show']);
         Route::post('/quotations/{quotation}/send', [QuotationController::class, 'send']);
 
+        // موظف المعاينة: استلام السيارة وفحصها وتصويرها وتوقيع العميل وتقرير الفحص (TAS-3285)
+        Route::controller(WorkOrderController::class)->prefix('work-orders')->group(function () {
+            Route::get('/meta', 'meta');
+            Route::get('/', 'index');
+            Route::post('/', 'store')->middleware('throttle:30,1');
+            Route::get('/{order}', 'show')->wherePublicId('order');
+            Route::patch('/{order}', 'update')->wherePublicId('order');
+            Route::post('/{order}/status', 'status')->wherePublicId('order');
+            Route::post('/{order}/photos', 'photo')->wherePublicId('order')->middleware('throttle:60,1');
+            Route::get('/{order}/photos/{photo}', 'photoFile')->wherePublicId('order', 'photo');
+            Route::delete('/{order}/photos/{photo}', 'photoDelete')->wherePublicId('order', 'photo');
+            Route::post('/{order}/sign', 'sign')->wherePublicId('order');
+            Route::post('/{order}/share', 'share')->wherePublicId('order');
+            Route::post('/{order}/invoice', 'invoice')->wherePublicId('order');
+        });
+
         Route::get('/purchase-requests/locations', [PurchaseRequestController::class, 'locations']);
         Route::get('/purchase-requests', [PurchaseRequestController::class, 'index']);
         Route::post('/purchase-requests', [PurchaseRequestController::class, 'store']);
@@ -147,7 +168,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/pos/total', [PosController::class, 'total'])->middleware('throttle:120,1');
         Route::post('/pos/sales', [PosController::class, 'sell'])->middleware('throttle:60,1');
         Route::get('/pos/invoices', [PosController::class, 'invoices']);
-        Route::get('/print/{kind}/{key}', [PosController::class, 'print'])->whereIn('kind', array_keys(\App\Support\DevicePrint::KINDS))->where('key', '[a-z0-9]{20}');
+        Route::get('/print/{kind}/{key}', [PosController::class, 'print'])->whereIn('kind', array_keys(DevicePrint::KINDS))->where('key', '[a-z0-9]{20}');
         Route::get('/registers/{register}/session', [PosController::class, 'session'])->whereNumber('register');
         Route::post('/registers/{register}/session', [PosController::class, 'open'])->whereNumber('register');
         Route::post('/sessions/{session}/close', [PosController::class, 'close'])->where('session', '[a-z0-9]{20}');

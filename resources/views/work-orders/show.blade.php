@@ -130,6 +130,9 @@
                 </div>
                 @if ($order->kind === 'vehicle')
                     <div><div class="label">{{ __('رسمة المركبة') }}</div>@include('work-orders._car', ['damage' => $order->intake['damage'] ?? [], 'editable' => $order->isOpen()])</div>
+                    @if (! empty($order->intake['checks']))
+                        <div><div class="label">{{ __('قائمة الفحص') }}</div>@include('work-orders._checks', ['checks' => $order->intake['checks']])</div>
+                    @endif
                 @endif
                 @if ($order->isOpen())<div class="flex justify-end"><button class="btn btn-primary">{{ $order->isTailoring() ? __('حفظ المقاس والتفصيل') : __('حفظ بيانات الاستلام') }}</button></div>@endif
             </form>
@@ -268,6 +271,7 @@
                     <div class="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
                         {{ __('وقّع :name في :date', ['name' => $order->approved_name, 'date' => $order->approved_at->timezone($tz)->format('Y-m-d H:i')]) }}
                     </div>
+                    @if ($order->reportUrl())<a href="{{ $order->reportUrl() }}" target="_blank" class="text-sm hover:underline">{{ __('تقرير الفحص المرسل للعميل') }}</a>@endif
                     <form method="POST" action="{{ route('work-orders.approve', $order) }}" onsubmit="return confirm('{{ __('إلغاء تسجيل الموافقة؟') }}')">@csrf<input type="hidden" name="undo" value="1"><button class="text-xs text-slate-500 hover:text-rose-600">{{ __('إلغاء التسجيل') }}</button></form>
                 @else
                     <p class="text-sm text-slate-500">{{ __('اختياري: اطبع الورقة بالبنود وشروط المركز ليوقّعها العميل، ثم سجّل اسمه هنا.') }}</p>

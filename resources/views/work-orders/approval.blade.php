@@ -41,6 +41,7 @@
     @endif
     @if ($sec['diagram'] && $order->kind === 'vehicle')
         <div class="wo-sec"><div class="wo-h">{{ __('حالة المركبة عند الاستلام') }}</div>@include('work-orders._car', ['damage' => $in['damage'] ?? []])</div>
+        @if (! empty($in['checks']))<div class="wo-sec"><div class="wo-h">{{ __('قائمة الفحص') }}</div>@include('work-orders._checks', ['checks' => $in['checks']])</div>@endif
     @endif
     @if ($order->estimate)<div class="wo-sec">{{ __('التكلفة التقديرية') }}: <b class="tabular-nums">{{ number_format((float) $order->estimate, 2) }}</b> {{ __('ر.س') }} ({{ __('قبل الفحص النهائي') }})</div>@endif
     @if ($order->notes)<div class="mt-2"><b>{{ __('ملاحظات الاستلام') }}:</b> <span class="whitespace-pre-line">{{ $order->notes }}</span></div>@endif
@@ -53,7 +54,8 @@
         <p class="wo-sec">{{ __('أقرّ أنا الموقّع أدناه بأني اطلعت على البنود والشروط أعلاه، وأوافق على تنفيذ العمل.') }}</p>
         <div class="mt-10 grid grid-cols-3 gap-8 text-center text-xs">
             <div><div class="h-6 font-semibold">{{ $order->approved_name }}</div><div class="border-t border-black pt-1">{{ __('اسم العميل') }}</div></div>
-            <div><div class="h-6"></div><div class="border-t border-black pt-1">{{ __('توقيع العميل') }}</div></div>
+            @php $sig = $order->approved_signature && \Illuminate\Support\Facades\Storage::disk('local')->exists($order->approved_signature) ? base64_encode(\Illuminate\Support\Facades\Storage::disk('local')->get($order->approved_signature)) : null; @endphp
+            <div>@if ($sig)<img src="data:image/png;base64,{{ $sig }}" alt="{{ __('توقيع العميل') }}" class="mx-auto -mb-1 h-12">@else<div class="h-6"></div>@endif<div class="border-t border-black pt-1">{{ __('توقيع العميل') }}</div></div>
             <div><div class="h-6">{{ $order->approved_at?->timezone($tz)->format('Y-m-d') }}</div><div class="border-t border-black pt-1">{{ __('التاريخ') }}</div></div>
         </div>
         <div class="mt-8 w-48 border-t border-black pt-1 text-center text-xs">{{ __('المستلم') }}: {{ $order->user?->name }}</div>
