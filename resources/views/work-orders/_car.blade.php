@@ -1,16 +1,18 @@
-{{-- رسمة السيارة بأربعة مناظر: النقر يضيف نقطة ضرر مرقّمة (x وy نسبة مئوية من المنظر)، ولكل نقطة ملاحظة.
-     $damage: النقاط، و$editable: نقر وحذف وحقول مخفية intake[damage][…]، و$print: بلا تفاعل للطباعة --}}
+{{-- رسمة السيارة أو الجهاز بمناظرها: النقر يضيف نقطة ضرر مرقّمة (x وy نسبة مئوية من المنظر)، ولكل نقطة ملاحظة.
+     $kind: نوع الأمر (vehicle افتراضيًا، وnull = مناظر النوعين بـ data-k لنافذة الأمر الجديد)، و$damage: النقاط، و$editable: نقر وحذف وحقول مخفية intake[damage][…] --}}
 @php
     $damage = array_values($damage ?? []);
     $editable ??= false;
-    $views = \App\Models\WorkOrder::CAR_SVG;
+    $kind = array_key_exists('kind', get_defined_vars()) ? $kind : 'vehicle';
+    $views = $kind ? \App\Models\WorkOrder::svgFor($kind) : array_map(fn ($s) => $s + [2 => 'vehicle'], \App\Models\WorkOrder::CAR_SVG) + array_map(fn ($s) => $s + [2 => 'device'], \App\Models\WorkOrder::DEVICE_SVG);
 @endphp
 <div class="wo-car" @if ($editable) data-car @endif>
     <div class="grid grid-cols-2 gap-2">
-        @foreach ($views as $v => [$box, $paths])
-            <figure class="relative aspect-[2/1] rounded-xl border border-slate-200 p-1.5 pt-4 dark:border-slate-700 {{ $editable ? 'cursor-crosshair' : '' }}">
-                <figcaption class="absolute start-2 top-1 text-[11px] text-slate-500">{{ __(\App\Models\WorkOrder::VIEWS[$v]) }}</figcaption>
-                <svg viewBox="{{ $box }}" class="block h-full w-full text-slate-700 dark:text-slate-300" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" data-view="{{ $v }}" role="img" aria-label="{{ __(\App\Models\WorkOrder::VIEWS[$v]) }}">
+        @foreach ($views as $v => $sv)
+            @php [$box, $paths] = $sv; @endphp
+            <figure @isset($sv[2]) data-k="{{ $sv[2] }}" @endisset class="relative aspect-[2/1] rounded-xl border border-slate-200 p-1.5 pt-4 dark:border-slate-700 {{ $editable ? 'cursor-crosshair' : '' }}">
+                <figcaption class="absolute start-2 top-1 text-[11px] text-slate-500">{{ \App\Models\WorkOrder::viewLabel($v) }}</figcaption>
+                <svg viewBox="{{ $box }}" class="block h-full w-full text-slate-700 dark:text-slate-300" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" data-view="{{ $v }}" role="img" aria-label="{{ \App\Models\WorkOrder::viewLabel($v) }}">
                     {!! $paths !!}
                     <g data-pts>
                         @foreach ($damage as $i => $d)
@@ -30,7 +32,7 @@
         <script type="application/json" data-car-init>@json($damage)</script>
     @elseif ($damage)
         <ol class="mt-2 grid gap-x-4 gap-y-0.5 text-sm sm:grid-cols-2">
-            @foreach ($damage as $i => $d)<li><b class="tabular-nums">{{ $i + 1 }}.</b> {{ __(\App\Models\WorkOrder::VIEWS[$d['v']]) }}@if ($d['note']) — {{ $d['note'] }}@endif</li>@endforeach
+            @foreach ($damage as $i => $d)<li><b class="tabular-nums">{{ $i + 1 }}.</b> {{ \App\Models\WorkOrder::viewLabel($d['v']) }}@if ($d['note']) — {{ $d['note'] }}@endif</li>@endforeach
         </ol>
     @endif
 </div>

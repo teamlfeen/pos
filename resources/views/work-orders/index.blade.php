@@ -67,8 +67,8 @@
         <div class="fd-sec">{{ __('الاستلام') }}</div>
         @include('work-orders._intake', ['p' => 'wo', 'order' => null, 'in' => [], 'templates' => $tailoring ? $templates : []])
 
-        <div class="fd-sec" data-when="kind=vehicle">{{ __('الرسمة') }}</div>
-        <div class="sm:col-span-2" id="wo-car-box">@include('work-orders._car', ['damage' => [], 'editable' => true])</div>
+        <div class="fd-sec" data-when="kind=vehicle|device">{{ __('الرسمة') }}</div>
+        <div class="sm:col-span-2" id="wo-car-box">@include('work-orders._car', ['kind' => null, 'damage' => [], 'editable' => true])</div>
 
         <div class="fd-sec">{{ __('المطلوب') }}</div>
         <div class="sm:col-span-2"><label class="label" for="wo-problem">{{ __('طلب العميل كما وصفه') }}</label><textarea id="wo-problem" name="problem" rows="3" class="input" required maxlength="2000"></textarea></div>

@@ -40,8 +40,8 @@
 </table>
 <h2>{{ __('تقرير الفحص عند الاستلام') }} — <span class="ltr">{{ $order->number }}</span></h2>
 <table class="grid">
-    <tr><th style="width:25%">{{ __('المركبة') }}</th><td>{{ $order->item }}</td><th style="width:20%">{{ __('رقم اللوحة') }}</th><td>{{ $order->identifier ?: '—' }}</td></tr>
-    <tr><th>{{ __('قراءة العداد (كم)') }}</th><td>{{ isset($in['odometer']) ? number_format($in['odometer']) : '—' }}</td><th>{{ __('مستوى الوقود') }}</th><td>{{ isset($in['fuel']) ? __(\App\Models\WorkOrder::FUEL[$in['fuel']]) : '—' }}</td></tr>
+    <tr><th style="width:25%">{{ $order->itemLabel() }}</th><td>{{ $order->item }}</td><th style="width:20%">{{ $order->identifierLabel() }}</th><td>{{ $order->identifier ?: '—' }}</td></tr>
+    @if ($order->kind === 'vehicle')<tr><th>{{ __('قراءة العداد (كم)') }}</th><td>{{ isset($in['odometer']) ? number_format($in['odometer']) : '—' }}</td><th>{{ __('مستوى الوقود') }}</th><td>{{ isset($in['fuel']) ? __(\App\Models\WorkOrder::FUEL[$in['fuel']]) : '—' }}</td></tr>@endif
     <tr><th>{{ __('تاريخ الاستلام') }}</th><td colspan="3">{{ $order->created_at->timezone($tz)->format('Y-m-d H:i') }}</td></tr>
     @if ($order->problem)<tr><th>{{ __('المطلوب') }}</th><td colspan="3">{{ $order->problem }}</td></tr>@endif
 </table>
@@ -49,8 +49,8 @@
 @if (! empty($in['checks']))
     <h2>{{ __('قائمة الفحص') }}</h2>
     <table class="grid">
-        @foreach (\App\Models\WorkOrder::orderedChecks($in['checks']) as $k => $c)
-            <tr><td style="width:40%">{{ __(\App\Models\WorkOrder::CHECKS[$k]) }}</td><td style="width:20%" class="tag">{{ __(\App\Models\WorkOrder::CHECK_STATES[$c['s']]) }}</td><td>{{ $c['note'] ?? '' }}</td></tr>
+        @foreach (\App\Models\WorkOrder::orderedChecks($in['checks'], $order->kind) as $k => $c)
+            <tr><td style="width:40%">{{ \App\Models\WorkOrder::checkLabel($k, $order->kind) }}</td><td style="width:20%" class="tag">{{ __(\App\Models\WorkOrder::CHECK_STATES[$c['s']]) }}</td><td>{{ $c['note'] ?? '' }}</td></tr>
         @endforeach
     </table>
 @endif
@@ -58,16 +58,16 @@
 @if ($damage)
     <h2>{{ __('الخدوش والأضرار') }}</h2>
     <table>
-        @foreach (array_chunk(array_keys(\App\Models\WorkOrder::CAR_SVG), 2) as $pair)
+        @foreach (array_chunk(array_keys(\App\Models\WorkOrder::svgFor($order->kind)), 2) as $pair)
             <tr>
                 @foreach ($pair as $v)
-                    <td style="width:50%; text-align:center"><div class="muted">{{ __(\App\Models\WorkOrder::VIEWS[$v]) }}</div><img src="data:image/svg+xml;base64,{{ base64_encode(\App\Models\WorkOrder::carSvg($v, $damage)) }}" style="width:220pt"></td>
+                    <td style="width:50%; text-align:center"><div class="muted">{{ \App\Models\WorkOrder::viewLabel($v) }}</div><img src="data:image/svg+xml;base64,{{ base64_encode(\App\Models\WorkOrder::carSvg($v, $damage)) }}" style="width:220pt"></td>
                 @endforeach
             </tr>
         @endforeach
     </table>
     <table class="grid">
-        @foreach ($damage as $i => $d)<tr><td style="width:8%" class="tag">{{ $i + 1 }}</td><td style="width:22%">{{ __(\App\Models\WorkOrder::VIEWS[$d['v']]) }}</td><td>{{ $d['note'] ?: '—' }}</td></tr>@endforeach
+        @foreach ($damage as $i => $d)<tr><td style="width:8%" class="tag">{{ $i + 1 }}</td><td style="width:22%">{{ \App\Models\WorkOrder::viewLabel($d['v']) }}</td><td>{{ $d['note'] ?: '—' }}</td></tr>@endforeach
     </table>
 @endif
 
@@ -93,7 +93,7 @@
 
 <h2>{{ __('إقرار العميل') }}</h2>
 @if ($order->approved_at)
-    <p>{{ __('أقرّ :name بحالة المركبة الموضحة أعلاه عند تسليمها للمركز.', ['name' => $order->approved_name]) }}</p>
+    <p>{{ $order->kind === 'vehicle' ? __('أقرّ :name بحالة المركبة الموضحة أعلاه عند تسليمها للمركز.', ['name' => $order->approved_name]) : __('أقرّ :name بحالة الجهاز الموضحة أعلاه عند تسليمه للمركز.', ['name' => $order->approved_name]) }}</p>
     @if ($sign)<img src="{{ $sign }}" style="height:60pt">@endif
     <div class="muted">{{ $order->approved_at->timezone($tz)->format('Y-m-d H:i') }}</div>
 @else

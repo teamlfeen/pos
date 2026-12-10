@@ -70,7 +70,8 @@ class PermissionRegistryTest extends TestCase
         $this->assertGreaterThan(80, $routes->count());
 
         $lost = [];
-        foreach (Role::where('establishment_id', $this->owner->establishment_id)->get() as $role) {
+        // دور «موظف استقبال» جديد (TAS-3286) لا صفحات سابقة له يحافظ عليها
+        foreach (Role::where('establishment_id', $this->owner->establishment_id)->whereNotIn('name', array_keys(Role::WORKSHOP_DEFAULTS))->get() as $role) {
             $user = User::where('role_id', $role->id)->first() ?? $this->userWith($role->permissions, 'نسخة '.$role->name);
             foreach ($routes as $route) {
                 if ($user->canRoute($route->getName())) {

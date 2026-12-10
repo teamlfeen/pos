@@ -24,15 +24,29 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class WorkOrderController extends Controller
 {
+    /** المستخدم الحالي استقبال فقط (صلاحية intake بلا بيع ولا طلب فاتورة): لا يرى الأسعار ولا يطلب الفاتورة ولا يغيّر الحالة */
+    private bool $intakeOnly = false;
+
+    /** ما لا يعدّله موظف الاستقبال */
+    private const PRICED = ['items', 'estimate', 'report', 'technician_id', 'promised_on'];
+
     public function __construct(private readonly WorkOrderService $service) {}
 
     private function guard(Request $request): User
     {
         $u = $request->user();
         abort_unless(Addons::on($u->establishment, 'workshop'), 403, __('إضافة الورشة وأوامر الشغل غير مفعّلة.'));
-        abort_unless($u->can('sell') || $u->can('request-invoice'), 403, __('ليست لديك صلاحية أوامر الشغل.'));
+        $full = $u->can('sell') || $u->can('request-invoice');
+        abort_unless($full || $u->can('intake'), 403, __('ليست لديك صلاحية أوامر الشغل.'));
+        $this->intakeOnly = ! $full;
 
         return $u;
+    }
+
+    /** إجراء لا يملكه موظف الاستقبال */
+    private function full(): void
+    {
+        abort_if($this->intakeOnly, 403, __('هذا الإجراء ليس من صلاحية موظف الاستقبال.'));
     }
 
     private function own(Request $request, WorkOrder $order): User
@@ -48,15 +62,26 @@ class WorkOrderController extends Controller
     {
         $u = $this->guard($request);
         $pairs = fn (array $a) => collect($a)->map(fn ($label, $key) => ['key' => $key, 'label' => __($label)])->values();
+        $views = fn (string $kind) => collect(WorkOrder::svgFor($kind))->map(fn ($s, $v) => ['key' => $v, 'label' => WorkOrder::viewLabel($v), 'view_box' => $s[0], 'svg' => $s[1]])->values();
+        // نموذج الاستلام لكل نوع (TAS-3286): قائمة الفحص والرسمة والملحقات وتسمية المعرّف. checks وviews في الجذر للسيارة (توافق التطبيق 1.2)
+        $byKind = collect(['vehicle', 'device'])->mapWithKeys(fn ($k) => [$k => [
+            'item_label' => __($k === 'vehicle' ? 'المركبة' : 'الجهاز المستلم'),
+            'identifier_label' => __($k === 'vehicle' ? 'رقم اللوحة' : 'الرقم التسلسلي / IMEI'),
+            'checks' => $pairs(WorkOrder::checksFor($k)),
+            'views' => $views($k),
+            'accessories' => array_map(fn ($a) => __($a), WorkOrder::ACCESSORIES[$k]),
+            'odometer' => $k === 'vehicle', 'fuel' => $k === 'vehicle', 'passcode' => $k === 'device',
+        ]]);
 
         return response()->json(['data' => [
+            'by_kind' => $byKind,
             'default_kind' => WorkOrder::defaultKind($u->establishment),
             'kinds' => $pairs(WorkOrder::KINDS),
             'statuses' => $pairs(WorkOrder::STATUSES),
             'fuel' => array_map(fn ($l) => __($l), WorkOrder::FUEL),
             'checks' => $pairs(WorkOrder::CHECKS),
             'check_states' => $pairs(WorkOrder::CHECK_STATES),
-            'views' => collect(WorkOrder::CAR_SVG)->map(fn ($s, $v) => ['key' => $v, 'label' => __(WorkOrder::VIEWS[$v]), 'view_box' => $s[0], 'svg' => $s[1]])->values(),
+            'views' => $views('vehicle'),
             'photo_stages' => $pairs(WorkOrder::PHOTO_STAGES),
             'accessories' => collect(WorkOrder::ACCESSORIES)->map(fn ($l) => array_map(fn ($a) => __($a), $l)),
             'task_types' => $pairs(WorkOrder::TASK_TYPES),
@@ -107,6 +132,9 @@ class WorkOrderController extends Controller
             'technician_id' => ['nullable', 'integer'],
             ...self::intakeRules(),
         ], ['customer_phone.regex' => __('يجب أن يكون الجوال رقمًا سعوديًا (05xxxxxxxx).'), 'customer_name.required_without' => __('اختر العميل أو اكتب اسمه.')]);
+        if ($this->intakeOnly) {
+            $data = array_diff_key($data, array_flip(self::PRICED));
+        }
         $order = $this->service->create($data, $u);
 
         return response()->json(['data' => $this->payload($order->fresh())], 201);
@@ -141,6 +169,9 @@ class WorkOrderController extends Controller
             'items.*.discount' => ['nullable', 'numeric', 'min:0'],
         ]);
         abort_if(! $order->isOpen(), 422, __('الأمر مغلق.'));
+        if ($this->intakeOnly && array_intersect_key($data, array_flip(self::PRICED))) {
+            $this->full();
+        }
         $this->service->update($order, $data, $u);
 
         return response()->json(['data' => $this->payload($order->fresh())]);
@@ -149,6 +180,7 @@ class WorkOrderController extends Controller
     public function status(Request $request, WorkOrder $order): JsonResponse
     {
         $u = $this->own($request, $order);
+        $this->full();
         $data = $request->validate(['status' => ['required', Rule::in(array_keys(WorkOrder::STATUSES))]]);
         $this->service->setStatus($order, $data['status'], $u);
 
@@ -211,7 +243,7 @@ class WorkOrderController extends Controller
         $url = $this->service->reportLink($order);
         $order->loadMissing('branch.establishment', 'party');
         $brand = BranchBrand::name($order->branch, $order->branch->establishment);
-        $text = __('مرحبًا، هذا تقرير فحص :item عند استلامها في :brand (أمر الشغل :number): :url', ['item' => $order->item, 'brand' => $brand, 'number' => $order->number, 'url' => $url]);
+        $text = __($order->kind === 'vehicle' ? 'مرحبًا، هذا تقرير فحص :item عند استلامها في :brand (أمر الشغل :number): :url' : 'مرحبًا، هذا تقرير فحص :item عند استلامه في :brand (أمر الشغل :number): :url',['item' => $order->item, 'brand' => $brand, 'number' => $order->number, 'url' => $url]);
         $phone = $order->phone() ? preg_replace('/^0/', '966', preg_replace('/\D/', '', $order->phone())) : null;
 
         return response()->json(['data' => [
@@ -224,6 +256,7 @@ class WorkOrderController extends Controller
     public function invoice(Request $request, WorkOrder $order): JsonResponse
     {
         $u = $this->own($request, $order);
+        $this->full();
         $data = $request->validate(['cash_register_id' => ['required', 'integer']]);
         $req = $this->service->requestInvoice($order, (int) $data['cash_register_id'], $u);
 
@@ -242,11 +275,11 @@ class WorkOrderController extends Controller
             'intake.accessories' => ['nullable', 'array', 'max:30'],
             'intake.accessories.*' => ['nullable', 'string', 'max:60'],
             'intake.damage' => ['nullable', 'array', 'max:40'],
-            'intake.damage.*.v' => ['required', Rule::in(array_keys(WorkOrder::VIEWS))],
+            'intake.damage.*.v' => ['required', Rule::in(array_keys(WorkOrder::VIEWS + WorkOrder::DEVICE_VIEWS))],
             'intake.damage.*.x' => ['required', 'numeric', 'min:0', 'max:100'],
             'intake.damage.*.y' => ['required', 'numeric', 'min:0', 'max:100'],
             'intake.damage.*.note' => ['nullable', 'string', 'max:120'],
-            'intake.checks' => ['nullable', 'array', 'max:'.count(WorkOrder::CHECKS)],
+            'intake.checks' => ['nullable', 'array', 'max:'.max(count(WorkOrder::CHECKS), count(WorkOrder::DEVICE_CHECKS))],
             'intake.checks.*.s' => ['required', Rule::in(array_keys(WorkOrder::CHECK_STATES))],
             'intake.checks.*.note' => ['nullable', 'string', 'max:120'],
         ];
@@ -262,7 +295,7 @@ class WorkOrderController extends Controller
         $o->loadMissing('party:id,public_id,name,phone', 'branch:id,public_id,code,name', 'invoiceRequest:id,public_id,number,status,invoice_id');
         $base = [
             'id' => $o->id, 'key' => $o->public_id, 'number' => $o->number, 'queue_no' => $o->queue_no, 'kind' => $o->kind,
-            'status' => $o->status, 'status_label' => __(WorkOrder::STATUSES[$o->status] ?? $o->status), 'next' => WorkOrder::NEXT[$o->status] ?? [],
+            'status' => $o->status, 'status_label' => __(WorkOrder::STATUSES[$o->status] ?? $o->status), 'next' => $this->intakeOnly ? [] : (WorkOrder::NEXT[$o->status] ?? []),
             'customer' => ['id' => $o->party_id, 'name' => $o->customerLabel(), 'phone' => $o->phone()],
             'branch' => $o->branch->only(['id', 'code', 'name']),
             'item' => $o->item, 'identifier' => $o->identifier, 'problem' => $o->problem,
@@ -274,18 +307,23 @@ class WorkOrderController extends Controller
             return $base;
         }
         $o->loadMissing('photos', 'technician:id,public_id,name', 'establishment');
+        $intake = [
+            'intake' => (object) ($o->intake ?? []),
+            'approved_name' => $o->approved_name, 'approved_at' => $o->approved_at?->toIso8601String(), 'signed' => (bool) $o->approved_signature,
+            'photos' => $o->photos->map(fn ($p) => $this->photoPayload($o, $p))->values(),
+            'report_url' => $o->reportUrl(), 'report_pdf_url' => $o->reportUrl(true),
+        ];
+        if ($this->intakeOnly) {
+            return $base + $intake + ['notes' => $o->notes, 'can' => ['prices' => false, 'status' => false, 'invoice' => false]];
+        }
         $cost = $o->costing();
 
-        return $base + [
-            'intake' => (object) ($o->intake ?? []),
+        return $base + $intake + ['can' => ['prices' => true, 'status' => true, 'invoice' => true]] + [
             'report' => $o->report, 'notes' => $o->notes, 'estimate' => $o->estimate !== null ? (float) $o->estimate : null,
             'promised_on' => $o->promised_on?->toDateString(),
             'technician' => $o->technician ? ['id' => $o->technician->id, 'name' => $o->technician->name] : null,
-            'approved_name' => $o->approved_name, 'approved_at' => $o->approved_at?->toIso8601String(), 'signed' => (bool) $o->approved_signature,
-            'photos' => $o->photos->map(fn ($p) => $this->photoPayload($o, $p))->values(),
             'lines' => array_map(fn ($l) => array_intersect_key($l, array_flip(['product_id', 'name', 'part', 'quantity', 'unit', 'price', 'discount', 'total'])), $cost['lines']),
             'total' => $cost['total'],
-            'report_url' => $o->reportUrl(), 'report_pdf_url' => $o->reportUrl(true),
             'registers' => CashRegister::where('branch_id', $o->branch_id)->where('is_active', true)->orderBy('id')->get(['id', 'name']),
         ];
     }

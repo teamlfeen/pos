@@ -128,10 +128,10 @@
                 <div class="grid gap-3 sm:grid-cols-2" data-intake data-kind="{{ $order->kind }}">
                     @include('work-orders._intake', ['p' => 'in', 'in' => $order->intake ?? [], 'templates' => $templates, 'party' => $order->party])
                 </div>
-                @if ($order->kind === 'vehicle')
-                    <div><div class="label">{{ __('رسمة المركبة') }}</div>@include('work-orders._car', ['damage' => $order->intake['damage'] ?? [], 'editable' => $order->isOpen()])</div>
+                @if (in_array($order->kind, ['vehicle', 'device'], true))
+                    <div><div class="label">{{ $order->kind === 'vehicle' ? __('رسمة المركبة') : __('رسمة الجهاز') }}</div>@include('work-orders._car', ['kind' => $order->kind, 'damage' => $order->intake['damage'] ?? [], 'editable' => $order->isOpen()])</div>
                     @if (! empty($order->intake['checks']))
-                        <div><div class="label">{{ __('قائمة الفحص') }}</div>@include('work-orders._checks', ['checks' => $order->intake['checks']])</div>
+                        <div><div class="label">{{ __('قائمة الفحص') }}</div>@include('work-orders._checks', ['checks' => $order->intake['checks'], 'kind' => $order->kind])</div>
                     @endif
                 @endif
                 @if ($order->isOpen())<div class="flex justify-end"><button class="btn btn-primary">{{ $order->isTailoring() ? __('حفظ المقاس والتفصيل') : __('حفظ بيانات الاستلام') }}</button></div>@endif

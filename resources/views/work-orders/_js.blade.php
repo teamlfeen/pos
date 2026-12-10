@@ -14,7 +14,7 @@
     // رسمة السيارة: النقر يضيف نقطة (نسبة مئوية من المنظر)، ولكل نقطة وصف وحذف، وتُرسل intake[damage][i][v|x|y|note]
     function woCar(el) {
         if (!el || el.dataset.ready) return; el.dataset.ready = 1;
-        const NS = 'http://www.w3.org/2000/svg', VIEWS = @json(collect(\App\Models\WorkOrder::VIEWS)->map(fn ($l) => __($l)));
+        const NS = 'http://www.w3.org/2000/svg', VIEWS = @json(collect(\App\Models\WorkOrder::VIEWS + \App\Models\WorkOrder::DEVICE_VIEWS)->map(fn ($l) => __($l)));
         let pts = JSON.parse(el.querySelector('[data-car-init]').textContent || '[]');
         const list = el.querySelector('[data-car-list]'), esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
         const draw = () => {
@@ -27,7 +27,7 @@
                     c.innerHTML = `<circle cx="${x}" cy="${y}" r="7" fill="currentColor" stroke="none"/><text x="${x}" y="${y + 3.2}" text-anchor="middle" font-size="9" font-weight="700" fill="#fff" stroke="none">${i + 1}</text>`;
                     g.append(c); });
             });
-            list.innerHTML = pts.map((p, i) => `<li class="flex items-center gap-2"><span class="grid size-6 shrink-0 place-items-center rounded-full bg-rose-600 text-xs font-bold text-white">${i + 1}</span><span class="w-14 shrink-0 text-xs text-slate-500">${esc(VIEWS[p.v])}</span>
+            list.innerHTML = pts.map((p, i) => `<li class="flex items-center gap-2"><span class="grid size-6 shrink-0 place-items-center rounded-full bg-rose-600 text-xs font-bold text-white">${i + 1}</span><span class="w-20 shrink-0 text-xs text-slate-500">${esc(VIEWS[p.v])}</span>
                 <input class="input !py-1 min-w-0 flex-1 text-sm" maxlength="120" name="intake[damage][${i}][note]" value="${esc(p.note)}" placeholder="${__('خدش، صدمة، كسر…')}" data-i="${i}">
                 <input type="hidden" name="intake[damage][${i}][v]" value="${p.v}"><input type="hidden" name="intake[damage][${i}][x]" value="${p.x}"><input type="hidden" name="intake[damage][${i}][y]" value="${p.y}">
                 <button type="button" class="text-slate-400 hover:text-rose-600" data-del="${i}" aria-label="${__('حذف')}">✕</button></li>`).join('');

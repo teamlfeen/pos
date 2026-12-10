@@ -129,8 +129,13 @@
 - `below_cost_mode` إعداد المنشأة للبيع بأقل من التكلفة (`allow` | `warn` | `block`)، و`items[].below_cost` رسالة السطر الذي صافي سعره بعد الخصم أقل من تكلفته (وإلا `null`): يعلّمه التطبيق، ويتصرف الصندوق حسب الإعداد عند التحصيل (TAS-3219).
 - `public_url` رابط الفاتورة للعميل (فيه QR الهيئة)، و`pdf_url` نسخة PDF.
 
-## موظف المعاينة: استلام السيارة وفحصها (إضافة `workshop`، صلاحية `sell` أو `request-invoice` — TAS-3285)
-`GET /work-orders/meta` ← الفروع ومراكز الصيانة، و`kinds`، و`fuel` (0–8)، و`checks` (بنود الفحص بترتيبها)، و`check_states` (`ok` سليم | `attention` يحتاج متابعة | `damaged` تالف)، و`views` (مناظر الرسمة: `view_box` و`svg` لرسمها في التطبيق)، و`accessories` لكل نوع، و`technicians`، و`max_photos`.
+## موظف الاستقبال: استلام السيارة أو الجهاز وفحصه (إضافة `workshop`، صلاحية `sell` أو `request-invoice` أو `intake` — TAS-3285 وTAS-3286)
+`GET /work-orders/meta` ← الفروع ومراكز الصيانة، و`kinds`، و`fuel` (0–8)، و`check_states` (`ok` سليم | `attention` يحتاج متابعة | `damaged` تالف)، و`technicians`، و`max_photos`، و:
+- `by_kind.vehicle` و`by_kind.device`: لكل نوع `item_label` و`identifier_label` (رقم اللوحة، أو الرقم التسلسلي / IMEI)، و`checks` (بنود فحص النوع بترتيبها)، و`views` (مناظر رسمته: `key` و`label` و`view_box` و`svg`)، و`accessories`، وأعلام الحقول `odometer` و`fuel` (السيارة) و`passcode` (رمز قفل الجهاز).
+- مناظر الجهاز: `screen` (الأمام والشاشة)، و`rear` (الخلف)، و`edges` (الأطراف والمنافذ)، و`laptop`. وبنود فحصه: `screen`، `battery`، `charging`، `cameras`، `audio`، `buttons`، `frame`، `back_cover`، `network`، `biometrics`، `liquid`، `power`.
+- `checks` و`views` في الجذر هي قائمة السيارة كما كانت (توافق التطبيق 1.2).
+
+الدور الجاهز «موظف استقبال» (صلاحية `intake` وحدها، ويُنشأ مع تفعيل إضافة الورشة): يفتح الأوامر ويعدّل الاستلام والفحص، ويصوّر، ويأخذ التوقيع، ويرسل تقرير الفحص. لا يرى الأسعار (لا `estimate` ولا `lines` ولا `total` ولا `registers` في الرد، و`next` فارغة)، وتُهمل `estimate` و`technician_id` و`promised_on` في الإنشاء، ويُرفض بـ `403` تعديل `items` أو `estimate` أو `report` أو `technician_id` أو `promised_on`، وتغيير الحالة، وطلب الفاتورة. والرد الكامل فيه `can: {prices, status, invoice}`.
 
 `POST /work-orders`
 ```json
@@ -140,14 +145,14 @@
     "damage": [{ "v": "side", "x": 40, "y": 55, "note": "خدش الباب" }],
     "checks": { "tires": { "s": "attention", "note": "الإطار الأمامي ممسوح" }, "lights": { "s": "ok" } } } }
 ```
-- `damage[].x` و`y` نسبة مئوية (0–100) من `view_box` للمنظر `v`. البنود غير المعروفة في `checks` تُهمل، وترتيبها يؤخذ من `meta.checks` لا من الرد.
+- `damage[].x` و`y` نسبة مئوية (0–100) من `view_box` للمنظر `v`، ويُقبل فقط منظر من رسمة نوع الأمر. البنود غير المعروفة لنوع الأمر في `checks` تُهمل، وترتيبها يؤخذ من `meta.by_kind.<kind>.checks` لا من الرد. وللجهاز `intake.passcode` (رمز القفل، لا يُطبع في الإيصال).
 - ← `201 {data: {id, key, number, status, next[], customer, item, identifier, intake, photos[], approved, signed, lines[], total, report_url, registers[], …}}`. المسارات التالية بـ `key`.
 
 `GET /work-orders?status=open|new|in_progress|ready|delivered|cancelled&q=&mine=1` · `GET /work-orders/{key}` · `PATCH /work-orders/{key}` (`intake` كاملة تستبدل السابقة، و`report` و`estimate` و`items[]` كالموقع) · `POST /work-orders/{key}/status {status}` (حسب `next`).
 
 - الصور: `POST /work-orders/{key}/photos` (multipart: `photo`، و`caption` مثل «الأمام»، و`stage` الافتراضي `intake`) ← `{id, key, stage, caption, url}`، والعرض `GET` على `url` بالتوكن، والحذف `DELETE /work-orders/{key}/photos/{photoKey}`. الحد 12 صورة، وتُصغَّر إلى 1280 بكسل WebP.
 - التوقيع: `POST /work-orders/{key}/sign {name, signature}` (`signature` صورة PNG بصيغة data URL)، و`{undo: true}` للتراجع.
-- تقرير الفحص للعميل: `POST /work-orders/{key}/share` ← `{url, pdf_url, text, whatsapp_url}`. الرابط `/wo/i/<token>` ثابت للأمر، ويعرض بلا دخول السيارة والعداد والوقود وقائمة الفحص والأضرار على الرسمة وصور الاستلام والتوقيع، بلا أسعار.
+- تقرير الفحص للعميل: `POST /work-orders/{key}/share` ← `{url, pdf_url, text, whatsapp_url}`. الرابط `/wo/i/<token>` ثابت للأمر، ويعرض بلا دخول السيارة أو الجهاز (والعداد والوقود للسيارة) وقائمة الفحص والأضرار على الرسمة وصور الاستلام والتوقيع، بلا أسعار.
 - الفاتورة: `POST /work-orders/{key}/invoice {cash_register_id}` يرسل طلب فاتورة بالقطع والأجور إلى صندوق الفرع، فيُحصَّل من نقطة البيع أو من جهاز الكاشير.
 
 ## التجربة السريعة

@@ -71,6 +71,24 @@ class WorkOrder extends Model
         'top' => ['0 0 240 110', '<rect x="8" y="14" width="224" height="82" rx="36"/><path d="M62 22q-14 33 0 66M178 22q12 33 0 66"/><path d="M78 20h86v70H78z"/><path d="M62 22l16-2M62 88l16 2M178 22l-14-2M178 88l-14 2"/><path d="M30 30q-10 25 0 50"/>'],
     ];
 
+    /** قائمة فحص الجهاز عند الاستلام (جوال، لابتوب، جهاز منزلي — TAS-3286) */
+    public const DEVICE_CHECKS = [
+        'screen' => 'الشاشة واللمس', 'battery' => 'البطارية', 'charging' => 'منفذ الشحن', 'cameras' => 'الكاميرات', 'audio' => 'السماعة والميكروفون',
+        'buttons' => 'الأزرار', 'frame' => 'الهيكل والإطار', 'back_cover' => 'الغطاء الخلفي', 'network' => 'الشبكة والاتصال', 'biometrics' => 'البصمة والتعرف على الوجه',
+        'liquid' => 'مؤشر السوائل', 'power' => 'التشغيل',
+    ];
+
+    /** مناظر رسمة الجهاز */
+    public const DEVICE_VIEWS = ['screen' => 'الأمام والشاشة', 'rear' => 'الخلف', 'edges' => 'الأطراف والمنافذ', 'laptop' => 'لابتوب'];
+
+    /** رسمة الجهاز لكل منظر: [viewBox، المسارات]، بنسبة رسمة السيارة نفسها */
+    public const DEVICE_SVG = [
+        'screen' => ['0 0 240 110', '<rect x="94" y="3" width="52" height="104" rx="9"/><rect x="98.5" y="9" width="43" height="92" rx="4"/><rect x="113" y="12" width="14" height="4" rx="2"/><path d="M146 30v12M94 26v8M94 38v12"/>'],
+        'rear' => ['0 0 240 110', '<rect x="94" y="3" width="52" height="104" rx="9"/><rect x="99" y="8" width="22" height="26" rx="6"/><circle cx="105.5" cy="15" r="3.6"/><circle cx="105.5" cy="27" r="3.6"/><circle cx="114.5" cy="21" r="2"/><circle cx="120" cy="64" r="6"/><path d="M146 30v12M94 26v8M94 38v12"/>'],
+        'edges' => ['0 0 240 110', '<rect x="22" y="5" width="9" height="100" rx="4"/><path d="M19 24v10M19 38v10"/><rect x="58" y="5" width="9" height="100" rx="4"/><path d="M70 30v14"/><rect x="96" y="22" width="126" height="9" rx="4"/><circle cx="110" cy="26.5" r="1.4"/><rect x="96" y="79" width="126" height="9" rx="4"/><rect x="151" y="81.5" width="16" height="4" rx="2"/><path d="M128 83.5h2M133 83.5h2M184 83.5h2M189 83.5h2"/>'],
+        'laptop' => ['0 0 240 110', '<rect x="58" y="4" width="124" height="76" rx="5"/><rect x="64" y="10" width="112" height="64" rx="2"/><circle cx="120" cy="7" r="1.2"/><path d="M36 84h168l-10 20H46z"/><path d="M106 96h28"/><path d="M58 84v-4M182 84v-4"/>'],
+    ];
+
     /** شروط المركز الافتراضية في ورقة الموافقة (تُعدَّل من صفحة أوامر الشغل) */
     public const DEFAULT_TERMS = [
         'يوافق العميل على فحص الجهاز وإصلاح البنود المذكورة، وأي عمل إضافي لا يُنفَّذ إلا بعد موافقته.',
@@ -109,16 +127,46 @@ class WorkOrder extends Model
             'upload_expires_at' => 'datetime', 'approved_at' => 'datetime'];
     }
 
-    /** بنود الفحص المحفوظة بترتيب القائمة (MySQL يعيد ترتيب مفاتيح JSON) */
-    public static function orderedChecks(?array $checks): array
+    /** قائمة الفحص حسب النوع: الجهاز له قائمته، وغيره قائمة السيارة */
+    public static function checksFor(?string $kind): array
     {
-        return array_intersect_key(array_replace(array_fill_keys(array_keys(self::CHECKS), null), $checks ?? []), $checks ?? []);
+        return $kind === 'device' ? self::DEVICE_CHECKS : self::CHECKS;
     }
 
-    /** منظر السيارة SVG مستقلًا بنقاط الضرر المرقّمة (للـ PDF، حيث لا يُعتمد SVG المضمَّن) */
+    /** مناظر الرسمة حسب النوع (السيارة والجهاز فقط) */
+    public static function viewsFor(?string $kind): array
+    {
+        return match ($kind) { 'vehicle' => self::VIEWS, 'device' => self::DEVICE_VIEWS, default => [] };
+    }
+
+    /** رسمات المناظر حسب النوع: [view => [viewBox، المسارات]] */
+    public static function svgFor(?string $kind): array
+    {
+        return match ($kind) { 'vehicle' => self::CAR_SVG, 'device' => self::DEVICE_SVG, default => [] };
+    }
+
+    /** اسم المنظر لأي نوع (مفاتيح السيارة والجهاز مختلفة) */
+    public static function viewLabel(string $view): string
+    {
+        return __(self::VIEWS[$view] ?? self::DEVICE_VIEWS[$view] ?? $view);
+    }
+
+    /** اسم بند الفحص حسب النوع */
+    public static function checkLabel(string $key, ?string $kind): string
+    {
+        return __(self::checksFor($kind)[$key] ?? $key);
+    }
+
+    /** بنود الفحص المحفوظة بترتيب قائمة النوع (MySQL يعيد ترتيب مفاتيح JSON) */
+    public static function orderedChecks(?array $checks, ?string $kind = 'vehicle'): array
+    {
+        return array_intersect_key(array_replace(array_fill_keys(array_keys(self::checksFor($kind)), null), $checks ?? []), $checks ?? []);
+    }
+
+    /** منظر السيارة أو الجهاز SVG مستقلًا بنقاط الضرر المرقّمة (للـ PDF، حيث لا يُعتمد SVG المضمَّن) */
     public static function carSvg(string $view, array $damage): string
     {
-        [$box, $paths] = self::CAR_SVG[$view];
+        [$box, $paths] = self::CAR_SVG[$view] ?? self::DEVICE_SVG[$view];
         [$x0, $y0, $w, $h] = array_map('floatval', explode(' ', $box));
         $pts = '';
         foreach (array_values($damage) as $i => $d) {
@@ -176,7 +224,7 @@ class WorkOrder extends Model
     public function itemLabel(): string
     {
         return __(match ($this->kind) {
-            'vehicle' => 'المركبة', 'device' => 'الجهاز', 'tailoring' => 'القطعة', default => 'الجهاز / المركبة'
+            'vehicle' => 'المركبة', 'device' => 'الجهاز المستلم', 'tailoring' => 'القطعة', default => 'الجهاز / المركبة'
         });
     }
 

@@ -19,7 +19,7 @@ class WorkOrderPrint
     public const SECTIONS = [
         'intake' => 'بيانات المركبة أو الجهاز أو القطعة',
         'items' => 'البنود والقطع والخدمات',
-        'diagram' => 'مخطط حالة المركبة',
+        'diagram' => 'مخطط حالة المركبة أو الجهاز',
         'photos' => 'الصور (في تقرير التسليم)',
         'terms' => 'الشروط',
         'signatures' => 'التوقيعات',

@@ -37,7 +37,7 @@
             @if ($order->promised_on)<tr><td>{{ __('موعد التسليم') }}</td><td>{{ $order->promised_on->format('Y-m-d') }}</td></tr>@endif
         </table>
     </div>
-    @if ($sec['diagram'] && $order->kind === 'vehicle' && ! empty($in['damage']))<div class="wo-sec">@include('work-orders._car', ['damage' => $in['damage']])</div>@endif
+    @if ($sec['diagram'] && in_array($order->kind, ['vehicle', 'device'], true) && ! empty($in['damage']))<div class="wo-sec">@include('work-orders._car', ['kind' => $order->kind, 'damage' => $in['damage']])</div>@endif
     <p class="wo-sec text-xs">@if ($order->isTailoring()){{ __('احتفظ بهذا الإيصال للاستلام والبروفة. تُفصَّل القطع حسب المقاسات المذكورة، وأي تعديل بعد البروفة يُتفق عليه.') }}@else{{ __('احتفظ بهذا الإيصال للاستلام. التكلفة التقديرية قابلة للتغيير بعد الفحص، وسنبلغك قبل أي إصلاح إضافي.') }}@endif</p>
     @if ($sec['terms'] && $h['terms'])
         <div class="wo-sec text-xs"><div class="wo-h">{{ __('الشروط') }}</div><ol class="list-decimal space-y-0.5 ps-5">@foreach ($h['terms'] as $t)<li>{{ $t }}</li>@endforeach</ol></div>

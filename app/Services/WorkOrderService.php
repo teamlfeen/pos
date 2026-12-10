@@ -192,32 +192,36 @@ class WorkOrderService
             ->filter(fn ($r) => $r['text'] !== '')->values()->all();
     }
 
-    /** بيانات الاستلام حسب النوع: العداد والوقود (0–8) للسيارة، والرمز للجهاز، والملحقات والحالة ونقاط الضرر للكل */
+    /**
+     * بيانات الاستلام حسب النوع: العداد والوقود (0–8) للسيارة، ورمز القفل للجهاز، وقائمة الفحص ونقاط الضرر على رسمة النوع للسيارة والجهاز،
+     * والملحقات والحالة للكل
+     */
     public static function intake(array $in, string $kind, ?Establishment $est = null): array
     {
         if ($kind === 'tailoring') {
             return self::tailoringIntake($in, $est);
         }
+        $views = WorkOrder::viewsFor($kind);
+        $checks = WorkOrder::checksFor($kind);
         $out = [
             'accessories' => collect($in['accessories'] ?? [])->map(fn ($a) => mb_substr(trim((string) $a), 0, 60))->filter()->unique()->values()->take(30)->all(),
             'condition' => mb_substr(trim((string) ($in['condition'] ?? '')), 0, 1000),
-            'damage' => collect($in['damage'] ?? [])->filter(fn ($d) => isset(WorkOrder::VIEWS[$d['v'] ?? '']) && is_numeric($d['x'] ?? null) && is_numeric($d['y'] ?? null))
+            'damage' => collect($in['damage'] ?? [])->filter(fn ($d) => isset($views[$d['v'] ?? '']) && is_numeric($d['x'] ?? null) && is_numeric($d['y'] ?? null))
                 ->map(fn ($d) => ['v' => $d['v'], 'x' => round(min(100, max(0, (float) $d['x'])), 1), 'y' => round(min(100, max(0, (float) $d['y'])), 1), 'note' => mb_substr(trim((string) ($d['note'] ?? '')), 0, 120)])
                 ->values()->take(40)->all(),
         ];
+        if (in_array($kind, ['vehicle', 'device'], true)) {
+            $out['checks'] = collect(is_array($in['checks'] ?? null) ? $in['checks'] : [])
+                ->filter(fn ($c, $k) => isset($checks[$k]) && isset(WorkOrder::CHECK_STATES[is_array($c) ? ($c['s'] ?? '') : $c]))
+                ->map(fn ($c) => array_filter(['s' => is_array($c) ? $c['s'] : $c, 'note' => is_array($c) ? (mb_substr(trim((string) ($c['note'] ?? '')), 0, 120) ?: null) : null]))
+                ->sortBy(fn ($c, $k) => array_search($k, array_keys($checks), true))->all();
+        }
         if ($kind === 'vehicle') {
             $out['odometer'] = is_numeric($in['odometer'] ?? null) ? (int) min(9999999, max(0, $in['odometer'])) : null;
             $out['fuel'] = is_numeric($in['fuel'] ?? null) ? (int) min(8, max(0, $in['fuel'])) : null;
-            $out['checks'] = collect(is_array($in['checks'] ?? null) ? $in['checks'] : [])
-                ->filter(fn ($c, $k) => isset(WorkOrder::CHECKS[$k]) && isset(WorkOrder::CHECK_STATES[is_array($c) ? ($c['s'] ?? '') : $c]))
-                ->map(fn ($c) => array_filter(['s' => is_array($c) ? $c['s'] : $c, 'note' => is_array($c) ? (mb_substr(trim((string) ($c['note'] ?? '')), 0, 120) ?: null) : null]))
-                ->sortBy(fn ($c, $k) => array_search($k, array_keys(WorkOrder::CHECKS), true))->all();
         }
         if ($kind === 'device') {
             $out['passcode'] = mb_substr(trim((string) ($in['passcode'] ?? '')), 0, 40);
-        }
-        if ($kind !== 'vehicle') {
-            $out['damage'] = [];
         }
 
         return array_filter($out, fn ($v) => $v !== null && $v !== '' && $v !== []);

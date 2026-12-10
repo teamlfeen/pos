@@ -873,11 +873,11 @@ const secTabs = (dlg) => {
         if (k >= 0 && !groups[k].some((el) => el.querySelector(':invalid'))) bar.querySelector(`[data-i="${k}"] [data-err-count]`).classList.add('hidden');
     });
     // تاب مشروط: <div class="fd-sec" data-when="kind=company"> يظهر بس لما الحقل بهالقيمة، وحقوله تتعطل (ما تنرسل ولا تتحقق) لما يختفي
-    // data-when="field=value" أو "field!=value"
+    // data-when="field=value" أو "field!=value"، وعدة قيم بـ | (kind=vehicle|device)
     const conds = secs.map((sec) => { const w = sec.dataset.when; if (!w) return null; const neg = w.includes('!='); return [...w.split(neg ? '!=' : '='), neg]; });
     const applyWhen = () => conds.forEach((c, k) => {
         if (!c) return;
-        const on = (form.elements[c[0]]?.value === c[1]) !== c[2], tab = bar.querySelector(`[data-i="${k}"]`);
+        const on = c[1].split('|').includes(form.elements[c[0]]?.value) !== c[2], tab = bar.querySelector(`[data-i="${k}"]`);
         tab.hidden = !on;
         groups[k].forEach((g) => (g.matches('input,select,textarea') ? [g] : g.querySelectorAll('input,select,textarea')).forEach((el) => (el.disabled = !on)));
         if (!on && tab.classList.contains('tab-on')) show(0);

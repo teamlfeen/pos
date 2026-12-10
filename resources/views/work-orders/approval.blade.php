@@ -39,9 +39,9 @@
             @include('work-orders._sheet-items')
         @endif
     @endif
-    @if ($sec['diagram'] && $order->kind === 'vehicle')
-        <div class="wo-sec"><div class="wo-h">{{ __('حالة المركبة عند الاستلام') }}</div>@include('work-orders._car', ['damage' => $in['damage'] ?? []])</div>
-        @if (! empty($in['checks']))<div class="wo-sec"><div class="wo-h">{{ __('قائمة الفحص') }}</div>@include('work-orders._checks', ['checks' => $in['checks']])</div>@endif
+    @if ($sec['diagram'] && in_array($order->kind, ['vehicle', 'device'], true))
+        <div class="wo-sec"><div class="wo-h">{{ $order->kind === 'vehicle' ? __('حالة المركبة عند الاستلام') : __('حالة الجهاز عند الاستلام') }}</div>@include('work-orders._car', ['kind' => $order->kind, 'damage' => $in['damage'] ?? []])</div>
+        @if (! empty($in['checks']))<div class="wo-sec"><div class="wo-h">{{ __('قائمة الفحص') }}</div>@include('work-orders._checks', ['checks' => $in['checks'], 'kind' => $order->kind])</div>@endif
     @endif
     @if ($order->estimate)<div class="wo-sec">{{ __('التكلفة التقديرية') }}: <b class="tabular-nums">{{ number_format((float) $order->estimate, 2) }}</b> {{ __('ر.س') }} ({{ __('قبل الفحص النهائي') }})</div>@endif
     @if ($order->notes)<div class="mt-2"><b>{{ __('ملاحظات الاستلام') }}:</b> <span class="whitespace-pre-line">{{ $order->notes }}</span></div>@endif

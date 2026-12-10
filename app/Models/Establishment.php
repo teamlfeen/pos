@@ -29,6 +29,21 @@ class Establishment extends Model
         'rejected' => ['لم يُعتمد', 'border border-dashed border-slate-400 text-slate-600 dark:text-slate-300'],
     ];
 
+    /** تفعيل إضافة الورشة (من أي طريق: التسجيل، أو صفحة الإضافات، أو الاشتراك) يُنشئ دور «موظف استقبال» الجاهز (TAS-3286) */
+    protected static function booted(): void
+    {
+        static::saved(function (Establishment $est) {
+            if (! $est->wasChanged('addons') && ! $est->wasRecentlyCreated) {
+                return;
+            }
+            $before = $est->wasRecentlyCreated ? [] : $est->getOriginal('addons');
+            $had = $before === null || in_array('workshop', (array) $before, true);
+            if (! $had && ($est->addons === null || in_array('workshop', $est->addons, true))) {
+                Role::seedWorkshop($est->id);
+            }
+        });
+    }
+
     /** المنشآت الحقيقية: إحصاءات المنصة وإيراداتها لا تحسب المنشأة التجريبية (TAS-3043) */
     public function scopeReal($query)
     {

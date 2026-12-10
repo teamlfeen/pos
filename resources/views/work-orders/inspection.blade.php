@@ -2,7 +2,7 @@
 @php
     $tz = config('app.display_timezone');
     $in = $order->intake ?? [];
-    $checks = \App\Models\WorkOrder::orderedChecks($in['checks'] ?? []);
+    $checks = \App\Models\WorkOrder::orderedChecks($in['checks'] ?? [], $order->kind);
     $badge = ['ok' => 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200', 'attention' => 'border border-slate-900 dark:border-slate-100', 'damaged' => 'wo-bg'];
 @endphp
 <!DOCTYPE html>
@@ -31,8 +31,8 @@
                 <a href="{{ route('work-orders.inspection.pdf', $order->report_token) }}" class="btn-secondary btn-sm">{{ __('تحميل PDF') }}</a>
             </div>
             <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
-                <div class="col-span-2"><dt class="text-xs text-slate-500">{{ __('المركبة') }}</dt><dd class="font-semibold">{{ $order->item }}</dd></div>
-                @if ($order->identifier)<div><dt class="text-xs text-slate-500">{{ __('رقم اللوحة') }}</dt><dd class="font-semibold" dir="auto">{{ $order->identifier }}</dd></div>@endif
+                <div class="col-span-2"><dt class="text-xs text-slate-500">{{ $order->itemLabel() }}</dt><dd class="font-semibold">{{ $order->item }}</dd></div>
+                @if ($order->identifier)<div><dt class="text-xs text-slate-500">{{ $order->identifierLabel() }}</dt><dd class="font-semibold" dir="auto">{{ $order->identifier }}</dd></div>@endif
                 <div><dt class="text-xs text-slate-500">{{ __('تاريخ الاستلام') }}</dt><dd class="tabular-nums">{{ $order->created_at->timezone($tz)->format('Y-m-d H:i') }}</dd></div>
                 @isset($in['odometer'])<div><dt class="text-xs text-slate-500">{{ __('قراءة العداد (كم)') }}</dt><dd class="tabular-nums">{{ number_format($in['odometer']) }}</dd></div>@endisset
                 @isset($in['fuel'])<div><dt class="text-xs text-slate-500">{{ __('مستوى الوقود') }}</dt><dd>{{ __(\App\Models\WorkOrder::FUEL[$in['fuel']]) }}</dd></div>@endisset
@@ -46,7 +46,7 @@
                 <ul class="divide-y divide-slate-100 text-sm dark:divide-slate-800">
                     @foreach ($checks as $k => $c)
                         <li class="flex items-center justify-between gap-3 py-1.5">
-                            <span>{{ __(\App\Models\WorkOrder::CHECKS[$k]) }}@if (! empty($c['note']))<span class="text-slate-500"> — {{ $c['note'] }}</span>@endif</span>
+                            <span>{{ \App\Models\WorkOrder::checkLabel($k, $order->kind) }}@if (! empty($c['note']))<span class="text-slate-500"> — {{ $c['note'] }}</span>@endif</span>
                             <span class="shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $badge[$c['s']] }}">{{ __(\App\Models\WorkOrder::CHECK_STATES[$c['s']]) }}</span>
                         </li>
                     @endforeach
@@ -57,7 +57,7 @@
         @if (! empty($in['damage']))
             <div class="card">
                 <h2 class="mb-2 font-bold">{{ __('الخدوش والأضرار') }}</h2>
-                @include('work-orders._car', ['damage' => $in['damage']])
+                @include('work-orders._car', ['kind' => $order->kind, 'damage' => $in['damage']])
             </div>
         @endif
 
@@ -85,7 +85,7 @@
         <div class="card space-y-2 text-sm">
             <h2 class="font-bold">{{ __('إقرار العميل') }}</h2>
             @if ($order->approved_at)
-                <p>{{ __('أقرّ :name بحالة المركبة الموضحة أعلاه عند تسليمها للمركز.', ['name' => $order->approved_name]) }}</p>
+                <p>{{ $order->kind === 'vehicle' ? __('أقرّ :name بحالة المركبة الموضحة أعلاه عند تسليمها للمركز.', ['name' => $order->approved_name]) : __('أقرّ :name بحالة الجهاز الموضحة أعلاه عند تسليمه للمركز.', ['name' => $order->approved_name]) }}</p>
                 @if ($order->approved_signature)<img src="{{ route('work-orders.inspection.sign', $order->report_token) }}" alt="{{ __('التوقيع') }}" class="h-24 rounded-lg bg-white p-1">@endif
                 <div class="text-xs text-slate-500 tabular-nums">{{ $order->approved_at->timezone($tz)->format('Y-m-d H:i') }}</div>
             @else
