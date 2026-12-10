@@ -100,7 +100,7 @@
                     @foreach ($design['sections'] as $i => $s)
                         <li class="flex flex-wrap items-center gap-3 p-3" data-key="{{ $s['key'] }}">
                             <input type="hidden" data-name="key" value="{{ $s['key'] }}">
-                            <label class="flex min-w-36 items-center gap-2 text-sm font-medium"><input type="hidden" data-name="on" value="0"><input type="checkbox" data-name="on" value="1" @checked($s['on'])> {{ $s['default_title'] }}</label>
+                            <label class="flex min-w-36 items-center gap-2 text-sm font-medium"><input type="hidden" data-name="on" value="0"><input type="checkbox" data-name="on" value="1" @checked($s['on'])> {{ $s['key'] === 'steps' ? __('الخط الزمني') : $s['default_title'] }}</label>
                             @if (! in_array($s['key'], ['announcement', 'banners'], true))
                                 <input data-name="title" value="{{ $s['title_ar'] }}" class="input !w-auto flex-1 !py-1.5 text-sm" maxlength="60" dir="rtl" placeholder="{{ $s['default_title'] }}" aria-label="{{ __('عنوان القسم') }}">
                             @else

@@ -2,7 +2,7 @@
 @php
     $B = \App\Services\StorePageBlocks::class;
     $L = [
-        'title' => __('العنوان'), 'text' => __('النص'), 'button' => __('نص الزر'), 'link' => __('رابط الزر'), 'image' => __('الصورة'), 'height' => __('الارتفاع'),
+        'title' => __('العنوان'), 'text' => __('النص'), 'layout' => __('شكل الخط الزمني'), 'marker' => __('داخل الدائرة'), 'shape' => __('الشكل'), 'size' => __('الحجم'), 'line' => __('الخط بين الخطوات'), 'tone' => __('اللون'), 'tone_hex' => __('لون تختاره'), 'tag' => __('وسم فوق العنوان'), 'button' => __('نص الزر'), 'link' => __('رابط الزر'), 'image' => __('الصورة'), 'height' => __('الارتفاع'),
         'side' => __('مكان الصورة'), 'cols' => __('الأعمدة'), 'items' => __('العناصر'), 'icon' => __('الأيقونة'), 'q' => __('السؤال'), 'a' => __('الجواب'),
         'value' => __('الرقم'), 'label' => __('الوصف'), 'source' => __('المنتجات'), 'category' => __('القسم'), 'products' => __('اختر المنتجات'), 'limit' => __('العدد'),
         'tiers' => __('اعرض المستويات'), 'bg' => __('الخلفية'), 'bg_color' => __('لون الخلفية'), 'color' => __('لون النص'), 'align' => __('المحاذاة'), 'pad' => __('المسافات'),
@@ -148,7 +148,9 @@
             rich: [['title', 'text'], ['text', 'rich']],
             image_text: [['title', 'text'], ['text', 'rich'], ['button', 'text'], ['link', 'link'], ['image', 'image'], ['side', 'select', { start: L.sideStart, end: L.sideEnd }]],
             features: [['title', 'text'], ['text', 'textarea'], ['cols', 'select', { 2: '2', 3: '3', 4: '4' }], ['items', 'items', [['icon', 'icon'], ['title', 'text'], ['text', 'textarea']]]],
-            steps: [['title', 'text'], ['text', 'textarea'], ['items', 'items', [['title', 'text'], ['text', 'textarea']]]],
+            steps: [['title', 'text'], ['text', 'textarea'], ['layout', 'select', O.tl.layout], ['marker', 'select', O.tl.marker], ['shape', 'select', O.tl.shape], ['size', 'select', O.tl.size],
+                ['line', 'select', O.tl.line], ['tone', 'select', O.tl.tone], ['tone_hex', 'hex', null, b => b.tone === 'custom'],
+                ['items', 'items', [['icon', 'icon'], ['tag', 'text'], ['title', 'text'], ['text', 'textarea'], ['link', 'link']]]],
             faq: [['title', 'text'], ['items', 'items', [['q', 'text'], ['a', 'textarea']]]],
             products: [['title', 'text'], ['source', 'select', O.sources], ['category', 'cat'], ['products', 'picked'], ['limit', 'select', { 4: '4', 8: '8', 12: '12' }], ['button', 'text'], ['link', 'link']],
             cta: [['title', 'text'], ['text', 'textarea'], ['button', 'text'], ['link', 'link']],
@@ -165,6 +167,7 @@
             if (F[type].some(f => f[1] === 'items')) b.items = [{}];
             if (type === 'products') Object.assign(b, { source: 'best', limit: 4, products: [] });
             if (type === 'features') b.cols = 3;
+            if (type === 'steps') Object.assign(b, { layout: 'auto', marker: 'icon_number', shape: 'circle', size: 'md', line: 'dashed', tone: 'brand' });
             if (type === 'hero') Object.assign(b, { height: 'md', style: { ...b.style, bg: 'soft' } });
             if (type === 'loyalty') b.tiers = true;
             if (['countdown', 'subscribe', 'testimonials'].includes(type)) b.style.align = 'center';
@@ -190,6 +193,7 @@
                 case 'rich': return `<div class="sm:col-span-2">${label}<textarea id="${id}" class="input font-mono text-sm" rows="7" ${dir} ${data}>${esc(v)}</textarea><p class="mt-1 text-xs text-slate-500">${esc(L.richHint)}</p></div>`;
                 case 'link': return `<div>${label}<input id="${id}" class="input" dir="ltr" list="pgLinks" ${data} value="${esc(v)}" placeholder="/products"><p class="mt-1 text-xs text-slate-500">${esc(L.linkHint)}</p></div>`;
                 case 'select': return `<div>${label}<select id="${id}" class="input" ${data}>${opt(extra).map(([o, t]) => `<option value="${o}" ${String(v) === String(o) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>`;
+                case 'hex': return `<div>${label}<input id="${id}" type="color" class="h-10 w-full cursor-pointer rounded-lg border border-slate-200 dark:border-slate-700" ${data} value="${esc(v || '#0f766e')}"></div>`;
                 case 'datetime': return `<div>${label}<input id="${id}" type="datetime-local" class="input" dir="ltr" ${data} value="${esc(v)}"></div>`;
                 case 'hint': return `<p class="rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600 sm:col-span-2 dark:bg-slate-800 dark:text-slate-300">${esc(extra)}</p>`;
                 case 'product': return `<div class="sm:col-span-2">${label}<select id="${id}" class="input" ${data}><option value="">—</option>${O.products.map(p => `<option value="${p.id}" ${v === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div>`;
@@ -269,7 +273,7 @@
             const obj = target(path);
             obj[el.dataset.key] = el.dataset.multi !== undefined ? [...el.selectedOptions].map(o => o.value) : el.type === 'checkbox' ? el.checked : el.value;
             // حقول تغيّر شكل المحرر نفسه (الخلفية المخصصة، ومصدر المنتجات، والأيقونة)
-            if (['bg', 'source', 'icon', 'after'].includes(el.dataset.key) || el.dataset.multi !== undefined) { render(); }
+            if (['bg', 'source', 'icon', 'after', 'tone'].includes(el.dataset.key) || el.dataset.multi !== undefined) { render(); }
             else if (['title', 'title_en', 'q', 'q_en'].includes(el.dataset.key)) { const s = list.querySelector(`[data-block-row="${blocks[+path.split('.')[0]].id}"] [data-toggle] span span:last-child`); if (s) s.textContent = summary(blocks[+path.split('.')[0]]); }
             changed();
         });

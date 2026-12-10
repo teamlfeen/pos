@@ -6,7 +6,9 @@ use App\Models\Category;
 use App\Models\OnlineStore;
 use App\Models\StorePage;
 use App\Support\Addons;
+use App\Support\StoreDomain;
 use App\Support\StoreIcons;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -60,7 +62,7 @@ class StorePageBlocks
 
     private const ITEM_TEXTS = [
         'features' => ['title' => 120, 'text' => 400],
-        'steps' => ['title' => 120, 'text' => 400],
+        'steps' => ['title' => 120, 'text' => 400, 'tag' => 30],
         'faq' => ['q' => 300, 'a' => 3000],
         'stats' => ['value' => 20, 'label' => 80],
         'testimonials' => ['text' => 600, 'name' => 80],
@@ -140,8 +142,11 @@ class StorePageBlocks
                     $r = (int) ($it['rating'] ?? 5);
                     $row['rating'] = $r >= 1 && $r <= 5 ? $r : 5;
                 }
-                if ($type === 'features') {
+                if ($type === 'features' || $type === 'steps') {
                     $row['icon'] = StoreIcons::has($it['icon'] ?? null) ? $it['icon'] : null;
+                }
+                if ($type === 'steps') {
+                    $row['link'] = self::link($it['link'] ?? null); // الخط الزمني (TAS-3301)
                 }
                 // عنصر بلا أي نص عربي يسقط (والرأي بلا نصه يسقط وإن كان له اسم)
                 if ($type === 'testimonials' ? $row['text'] : array_filter(array_intersect_key($row, self::ITEM_TEXTS[$type]))) {
@@ -172,6 +177,10 @@ class StorePageBlocks
             $out['products'] = array_values(array_slice(array_filter((array) ($b['products'] ?? []), fn ($v) => is_string($v) && preg_match('/^[A-Za-z0-9]{6,40}$/', $v)), 0, self::MAX_ITEMS));
             $limit = (int) ($b['limit'] ?? 4);
             $out['limit'] = in_array($limit, [4, 8, 12], true) ? $limit : 4;
+        }
+        if ($type === 'steps') {
+            // شكل الخط الزمني (TAS-3301)، والأقسام المحفوظة قبله تبقى بالرقم وحده
+            $out += StoreLook::timelineLook($b, 'number');
         }
         if ($type === 'loyalty') {
             $out['tiers'] = (bool) ($b['tiers'] ?? true);
@@ -208,7 +217,7 @@ class StorePageBlocks
     /** نهاية العدّاد طابعًا زمنيًا (الموعد مكتوب بتوقيت الرياض) */
     public static function endsAt(array $b): ?int
     {
-        return $b['ends_at'] ?? null ? \Illuminate\Support\Carbon::parse(str_replace('T', ' ', $b['ends_at']), 'Asia/Riyadh')->timestamp : null;
+        return $b['ends_at'] ?? null ? Carbon::parse(str_replace('T', ' ', $b['ends_at']), 'Asia/Riyadh')->timestamp : null;
     }
 
     private static function hex(mixed $v): ?string
@@ -247,7 +256,7 @@ class StorePageBlocks
 
     public static function imageUrl(OnlineStore $store, ?string $path): ?string
     {
-        return $path ? \App\Support\StoreDomain::route('store.page-image', [$store->slug, basename($path)]) : null;
+        return $path ? StoreDomain::route('store.page-image', [$store->slug, basename($path)]) : null;
     }
 
     /** صور الصفحات المحفوظة لكل متاجر المنشأة: لحذف ما لم يعد مستخدمًا */
@@ -291,7 +300,7 @@ class StorePageBlocks
     public static function editorOptions(OnlineStore $store): array
     {
         $tr = fn (array $a) => array_map(fn ($v) => is_array($v) ? array_map('__', $v) : __($v), $a);
-        $route = fn ($name, $params = []) => \App\Support\StoreDomain::route('store.'.$name, [$store->slug, ...$params]);
+        $route = fn ($name, $params = []) => StoreDomain::route('store.'.$name, [$store->slug, ...$params]);
         $base = rtrim($route('show'), '/');
         $path = fn (string $url) => '/'.ltrim(Str::after($url, $base), '/');
         $links = [['/', __('الرئيسية')], [$path($route('products')), __('كل المنتجات')]];
@@ -305,6 +314,8 @@ class StorePageBlocks
 
         return [
             'types' => $tr(self::TYPES), 'bgs' => $tr(self::BGS), 'aligns' => $tr(self::ALIGNS), 'pads' => $tr(self::PADS), 'sources' => $tr(self::SOURCES), 'reviewSources' => $tr(self::REVIEW_SOURCES), 'afterEnd' => $tr(self::AFTER_END),
+            // خيارات الخط الزمني في قسم «خطوات مرقمة» (TAS-3301)
+            'tl' => ['layout' => $tr(StoreLook::STEP_LAYOUTS), 'marker' => $tr(StoreLook::STEP_MARKERS), 'shape' => $tr(StoreLook::STEP_SHAPES), 'size' => $tr(StoreLook::STEP_SIZES), 'line' => $tr(StoreLook::STEP_LINES), 'tone' => $tr(StoreLook::STEP_COLORS)],
             'icons' => collect(StoreIcons::ALL)->map(fn ($i, $k) => ['key' => $k, 'label' => __($i[1]), 'svg' => $i[2]])->values()->all(),
             'cats' => $cats->map(fn ($c) => ['id' => $c->public_id, 'name' => $c->name])->all(),
             'products' => OnlineOrderService::catalogQuery($store)->whereNull('parent_id')->orderBy('name')->limit(500)->get(['public_id', 'name'])->map(fn ($p) => ['id' => $p->public_id, 'name' => $p->name])->all(),

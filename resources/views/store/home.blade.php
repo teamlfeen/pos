@@ -248,16 +248,23 @@
                 @endif
                 @break
             @case('steps')
-                {{-- «كيف نعمل؟» (TAS-3301): خطوات التاجر في خط زمني، والسطر البارز تحت العنوان --}}
-                @php $st = $design['steps']; $stNote = app()->isLocale('en') && $st['note_en'] ? $st['note_en'] : $st['note']; @endphp
-                <section class="rounded-3xl border border-slate-200 bg-white px-5 py-7 dark:border-slate-800 dark:bg-slate-900 sm:px-8 sm:py-9" data-section="steps">
-                    <div class="mx-auto mb-7 max-w-xl text-center">
+                {{-- الخط الزمني (TAS-3301): خطوات التاجر لأي غرض (طريقة العمل، رحلة الطلب، قصة المتجر…) بشكل يختاره، والسطر البارز تحت العنوان --}}
+                @php
+                    $st = $design['steps'];
+                    $stNote = app()->isLocale('en') && $st['note_en'] ? $st['note_en'] : $st['note'];
+                    $stBase = rtrim(\App\Support\StoreDomain::route('store.show', [$store->slug]), '/');
+                    $stItems = array_map(fn ($i) => ['link' => $i['link'] && str_starts_with($i['link'], '/') ? $stBase.($i['link'] === '/' ? '' : $i['link']) : $i['link']] + $i, \App\Services\StoreLook::stepItems($st));
+                    $stMid = $st['head_align'] === 'center';
+                @endphp
+                <section @class(['rounded-3xl', 'border border-slate-200 bg-white px-5 py-7 dark:border-slate-800 dark:bg-slate-900 sm:px-8 sm:py-9' => $st['card'] === 'plain',
+                    'bg-slate-100 px-5 py-7 dark:bg-slate-800/60 sm:px-8 sm:py-9' => $st['card'] === 'soft', 'py-2' => $st['card'] === 'none']) data-section="steps" data-card="{{ $st['card'] }}">
+                    <div @class(['mb-7', 'mx-auto max-w-xl text-center' => $stMid, 'text-start' => $st['head_align'] === 'start', 'text-end' => $st['head_align'] === 'end'])>
                         <h2 class="store-h text-2xl font-extrabold">{{ $s['title'] }}</h2>
                         @if ($s['subtitle'])<p class="mt-2 text-sm leading-7 text-slate-500 dark:text-slate-400" data-sec-sub>{{ $s['subtitle'] }}</p>@endif
                         @if ($stNote)<p class="mt-4 inline-block rounded-xl bg-slate-900 px-4 py-2 text-base font-bold text-white dark:bg-white dark:text-slate-900" dir="auto" data-steps-note>{{ $stNote }}</p>@endif
                     </div>
-                    <div @class(['mx-auto max-w-xl' => $st['layout'] === 'vertical'])>
-                        @include('store.timeline', ['items' => \App\Services\StoreLook::stepItems($st), 'layout' => $st['layout'], 'numbers' => $st['numbers']])
+                    <div @class(['mx-auto max-w-xl' => $st['layout'] === 'vertical', 'mx-auto max-w-4xl' => $st['layout'] === 'zigzag'])>
+                        @include('store.timeline', ['items' => $stItems, 'look' => $st])
                     </div>
                 </section>
                 @break

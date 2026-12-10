@@ -76,7 +76,7 @@
                         $last = count($steps) - 1;
                     @endphp
                     <div class="mt-6" data-steps>
-                        @include('store.timeline', ['layout' => 'auto', 'items' => array_map(fn ($n) => [
+                        @include('store.timeline', ['items' => array_map(fn ($n) => [
                             'icon' => $stepIcons[$steps[$n][0]] ?? 'check', 'title' => $steps[$n][1],
                             'text' => $steps[$n][2] ? $steps[$n][2]->timezone($tz)->format('H:i') : null,
                             'state' => $reached === false || $n > $reached ? 'todo' : ($n < $reached || $n === $last ? 'done' : 'current'),

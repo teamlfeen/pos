@@ -42,7 +42,60 @@ class StoreLook
     /** قسم «كيف نعمل؟» (TAS-3301) */
     public const MAX_STEPS = 8;
 
-    public const STEP_LAYOUTS = ['auto' => 'عمودي في الجوال وأفقي في الشاشات الواسعة', 'vertical' => 'عمودي دائمًا'];
+    /** شكل الخط الزمني (TAS-3301): مشترك بين قسم الرئيسية وقسم «خطوات مرقمة» في صفحات المتجر */
+    public const STEP_LAYOUTS = ['auto' => 'عمودي في الجوال وأفقي في الشاشات الواسعة', 'vertical' => 'عمودي دائمًا', 'zigzag' => 'متناوب على جانبي الخط'];
+
+    public const STEP_MARKERS = ['icon_number' => 'أيقونة ورقم', 'icon' => 'أيقونة فقط', 'number' => 'رقم فقط'];
+
+    public const STEP_SHAPES = ['circle' => 'دائرة', 'rounded' => 'مربع بحواف مستديرة'];
+
+    public const STEP_SIZES = ['sm' => 'صغير', 'md' => 'متوسط', 'lg' => 'كبير'];
+
+    public const STEP_LINES = ['dashed' => 'متقطع', 'solid' => 'متصل', 'dotted' => 'منقّط', 'none' => 'بلا خط'];
+
+    public const STEP_COLORS = ['brand' => 'لون المتجر', 'accent' => 'اللون الثانوي', 'custom' => 'لون تختاره'];
+
+    /**
+     * قوالب جاهزة تملأ القسم بنقرة ثم يعدّلها التاجر (TAS-3301): العنوان [ar, en]، والشكل، والخطوات [الأيقونة، الوسم، العنوان، الوصف] بالعربية والإنجليزية.
+     * القسم ليس لـ«كيف نعمل؟» وحدها: رحلة الطلب، وقصة المتجر، والصيانة، والحجز، والاستيراد…
+     */
+    public const STEP_PRESETS = [
+        'how' => ['label' => 'كيف نعمل؟', 'title' => ['كيف نعمل؟', 'How it works'], 'look' => ['layout' => 'auto', 'marker' => 'icon_number'], 'items' => [
+            ['bag', null, ['اختر', 'Choose'], ['تصفّح المنتجات وأضف ما يناسبك إلى السلة.', 'Browse the products and add what suits you to the cart.']],
+            ['card', null, ['اطلب وادفع', 'Order and pay'], ['أكمل طلبك وادفع بالطريقة التي تناسبك.', 'Complete your order and pay the way that suits you.']],
+            ['box', null, ['نجهّز', 'We prepare'], ['نجهّز طلبك ونتابعه معك خطوة بخطوة.', 'We prepare your order and keep you updated.']],
+            ['truck', null, ['استلم', 'Receive'], ['استلمه من الفرع أو يصلك إلى بابك.', 'Pick it up from the branch or get it delivered.']],
+        ]],
+        'import' => ['label' => 'الاستيراد والشحن', 'title' => ['كيف نعمل؟', 'How we work'], 'look' => ['layout' => 'vertical', 'marker' => 'icon_number', 'line' => 'dashed'], 'items' => [
+            ['edit', null, ['اطلب', 'Order'], ['أرسل طلبك من المتجر أو واتساب.', 'Send your order from the store or WhatsApp.']],
+            ['warehouse', null, ['نستلم ونفحص', 'We receive and inspect'], ['نستلم من المورد ونفحص ونصوّر.', 'We receive from the supplier, inspect and photograph.']],
+            ['ship', null, ['نشحن', 'We ship'], ['بحرًا أو جوًا حسب اختيارك.', 'By sea or air, as you choose.']],
+            ['document', null, ['نخلّص', 'We clear'], ['تخليص جمركي كامل للمستندات.', 'Full customs clearance.']],
+            ['truck', null, ['نسلّم', 'We deliver'], ['توصيل حتى باب منشأتك.', 'Delivery to your door.']],
+        ]],
+        'story' => ['label' => 'قصتنا (سنوات)', 'title' => ['قصتنا', 'Our story'], 'look' => ['layout' => 'zigzag', 'marker' => 'icon', 'line' => 'solid'], 'items' => [
+            ['sparkles', '2015', ['البداية', 'The beginning'], ['بدأنا بمتجر صغير وفكرة واضحة.', 'We started with a small shop and a clear idea.']],
+            ['store', '2018', ['أول فرع', 'First branch'], ['افتتحنا فرعنا الأول لخدمة عملائنا عن قرب.', 'We opened our first branch to serve you closer.']],
+            ['users', '2021', ['التوسع', 'Growth'], ['فريق أكبر وفروع في مدن أكثر.', 'A bigger team and branches in more cities.']],
+            ['globe', '2024', ['المتجر الإلكتروني', 'Online store'], ['منتجاتنا بين يديك أينما كنت.', 'Our products in your hands, wherever you are.']],
+        ]],
+        'repair' => ['label' => 'الصيانة', 'title' => ['مراحل الصيانة', 'Repair steps'], 'look' => ['layout' => 'auto', 'marker' => 'icon_number'], 'items' => [
+            ['box', null, ['استلام الجهاز', 'Drop-off'], ['نستلم جهازك ونسجّل حالته.', 'We receive your device and record its condition.']],
+            ['search', null, ['الفحص', 'Diagnosis'], ['نفحص العطل ونحدّد السبب.', 'We diagnose the fault and its cause.']],
+            ['chat', null, ['الموافقة', 'Approval'], ['نرسل لك التكلفة وننتظر موافقتك.', 'We send you the cost and wait for your approval.']],
+            ['tools', null, ['الإصلاح', 'Repair'], ['نصلح الجهاز ونختبره.', 'We repair and test the device.']],
+            ['check', null, ['التسليم', 'Pick-up'], ['جهازك جاهز مع ضمان الإصلاح.', 'Your device is ready, with a repair warranty.']],
+        ]],
+        'booking' => ['label' => 'الحجز والمواعيد', 'title' => ['احجز بسهولة', 'Book easily'], 'look' => ['layout' => 'auto', 'marker' => 'number', 'shape' => 'rounded'], 'items' => [
+            ['list', null, ['اختر الخدمة', 'Choose a service'], ['تصفّح خدماتنا واختر ما يناسبك.', 'Browse our services and pick one.']],
+            ['calendar', null, ['حدّد الموعد', 'Pick a time'], ['اختر اليوم والوقت المناسبين.', 'Choose a suitable day and time.']],
+            ['check', null, ['أكّد الحجز', 'Confirm'], ['يصلك تأكيد الحجز فورًا.', 'You get your booking confirmation right away.']],
+            ['heart', null, ['نستقبلك', 'We welcome you'], ['نستقبلك في موعدك بلا انتظار.', 'We welcome you on time, no waiting.']],
+        ]],
+    ];
+
+    /** إطار قسم الرئيسية */
+    public const STEP_CARDS = ['plain' => 'بطاقة بيضاء بإطار', 'soft' => 'خلفية رمادية هادئة', 'none' => 'بلا إطار ولا خلفية'];
 
     /** الخطوات حين لا يكتب التاجر خطواته: [الأيقونة، العنوان، الوصف] */
     public const DEFAULT_STEPS = [
@@ -181,16 +234,45 @@ class StoreLook
         foreach (array_slice((array) ($s['items'] ?? []), 0, self::MAX_STEPS) as $it) {
             if (is_array($it) && ($t = self::text($it, 'title', 40))) {
                 $items[] = ['icon' => StoreIcons::has($it['icon'] ?? null) ? $it['icon'] : 'check', 'title' => $t, 'title_en' => self::text($it, 'title_en', 40),
-                    'text' => self::text($it, 'text', 140), 'text_en' => self::text($it, 'text_en', 140)];
+                    'text' => self::text($it, 'text', 140), 'text_en' => self::text($it, 'text_en', 140),
+                    // وسم قصير فوق العنوان (سنة، أو مدة، أو «اليوم الأول»)، ورابط اختياري للخطوة
+                    'tag' => self::text($it, 'tag', 30), 'tag_en' => self::text($it, 'tag_en', 30), 'link' => self::link($it['link'] ?? null)];
             }
         }
 
         return [
             'items' => $items,
             'note' => self::text($s, 'note', 80), 'note_en' => self::text($s, 'note_en', 80),
+            'card' => self::pick($s, 'card', self::STEP_CARDS, 'plain'),
+            'head_align' => self::pick($s, 'head_align', self::INTRO_ALIGN, 'center'),
+        ] + self::timelineLook($s);
+    }
+
+    /** خيارات شكل الخط الزمني. المحفوظ قبلها بـ numbers=false يصير «أيقونة فقط» */
+    public static function timelineLook(array $s, string $marker = 'icon_number'): array
+    {
+        if (! isset($s['marker']) && array_key_exists('numbers', $s) && ! $s['numbers']) {
+            $s['marker'] = 'icon';
+        }
+        $tone = self::pick($s, 'tone', self::STEP_COLORS, 'brand');
+
+        return [
             'layout' => self::pick($s, 'layout', self::STEP_LAYOUTS, 'auto'),
-            'numbers' => (bool) ($s['numbers'] ?? true),
+            'marker' => self::pick($s, 'marker', self::STEP_MARKERS, $marker),
+            'shape' => self::pick($s, 'shape', self::STEP_SHAPES, 'circle'),
+            'size' => self::pick($s, 'size', self::STEP_SIZES, 'md'),
+            'line' => self::pick($s, 'line', self::STEP_LINES, 'dashed'),
+            'tone' => $tone === 'custom' && ! self::color($s['tone_hex'] ?? null) ? 'brand' : $tone,
+            'tone_hex' => $tone === 'custom' ? self::color($s['tone_hex'] ?? null) : null,
         ];
+    }
+
+    /** لون الكتابة فوق لون مخصص: أبيض على الداكن وأسود على الفاتح */
+    public static function onColor(string $hex): string
+    {
+        [$r, $g, $b] = sscanf($hex, '#%02x%02x%02x');
+
+        return (0.299 * $r + 0.587 * $g + 0.114 * $b) > 160 ? '#0f172a' : '#ffffff';
     }
 
     /** الخطوات كما تظهر بلغة الصفحة: خطوات التاجر، وإلا الافتراضية */
@@ -200,7 +282,7 @@ class StoreLook
         $items = $steps['items'] ?: array_map(fn ($d) => ['icon' => $d[0], 'title' => __($d[1]), 'title_en' => null, 'text' => __($d[2]), 'text_en' => null], self::DEFAULT_STEPS);
 
         return array_map(fn ($i) => ['icon' => $i['icon'], 'title' => $en && $i['title_en'] ? $i['title_en'] : $i['title'],
-            'text' => $en && $i['text_en'] ? $i['text_en'] : $i['text']], $items);
+            'text' => $en && $i['text_en'] ? $i['text_en'] : $i['text'], 'tag' => $en && ($i['tag_en'] ?? null) ? $i['tag_en'] : ($i['tag'] ?? null), 'link' => $i['link'] ?? null], $items);
     }
 
     public static function header(array $h): array

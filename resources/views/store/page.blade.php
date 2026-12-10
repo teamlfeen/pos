@@ -96,19 +96,13 @@
                         </div>
                         @break
                     @case('steps')
+                        {{-- خطوات مرقمة في خط زمني (TAS-3301) بالشكل الذي يختاره التاجر --}}
                         @if ($title)<{{ $h }} class="mb-5 text-xl font-bold sm:text-2xl">{{ $title }}</{{ $h }}>@endif
                         @if ($x = $t($b, 'text'))<p class="-mt-3 mb-5 {{ $muted }}">{{ $x }}</p>@endif
-                        <ol @class(['grid gap-4', 'sm:grid-cols-2 '.$lgCols[min(4, max(1, count($b['items'])))] => count($b['items']) > 1])>
-                            @foreach ($b['items'] as $i => $it)
-                                <li @class(['flex gap-3', 'flex-col items-center' => $s['align'] === 'center']) data-step>
-                                    <span @class(['flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-base font-extrabold tabular-nums', 'bg-brand-600 text-on-brand' => ! in_array($s['bg'], ['brand', 'accent'], true), 'bg-on-brand text-brand-600' => $s['bg'] === 'brand', 'bg-on-accent text-accent-600' => $s['bg'] === 'accent'])>{{ $i + 1 }}</span>
-                                    <div>
-                                        @if ($v = $t($it, 'title'))<div class="font-bold">{{ $v }}</div>@endif
-                                        @if ($v = $t($it, 'text'))<p class="mt-1 text-sm leading-7 {{ $muted }}">{{ $v }}</p>@endif
-                                    </div>
-                                </li>
-                            @endforeach
-                        </ol>
+                        <div @class(['text-start', 'mx-auto max-w-xl' => $b['layout'] === 'vertical', 'mx-auto max-w-4xl' => $b['layout'] === 'zigzag']) data-steps-block>
+                            @include('store.timeline', ['look' => $b, 'items' => array_map(fn ($it) => ['icon' => $it['icon'] ?? 'check', 'title' => $t($it, 'title'), 'text' => $t($it, 'text'),
+                                'tag' => $t($it, 'tag'), 'link' => $href($it['link'] ?? null)], $b['items'])])
+                        </div>
                         @break
                     @case('faq')
                         @if ($title)<{{ $h }} class="mb-4 text-xl font-bold sm:text-2xl">{{ $title }}</{{ $h }}>@endif

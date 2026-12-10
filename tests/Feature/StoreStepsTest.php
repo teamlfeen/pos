@@ -50,7 +50,7 @@ class StoreStepsTest extends TestCase
 
     public function test_owner_writes_the_steps_once_for_both_devices(): void
     {
-        $steps = ['note' => 'للتواصل: 0543431080', 'note_en' => 'Contact: 0543431080', 'layout' => 'vertical', 'numbers' => 1, 'items' => [
+        $steps = ['note' => 'للتواصل: 0543431080', 'note_en' => 'Contact: 0543431080', 'layout' => 'vertical', 'items' => [
             ['icon' => 'edit', 'title' => 'اطلب', 'title_en' => 'Order', 'text' => 'أرسل طلبك من الموقع أو واتساب'],
             ['icon' => 'warehouse', 'title' => 'نستلم في الصين', 'text' => 'نستلم من المورد ونفحص ونصوّر'],
             ['icon' => 'ship', 'title' => '', 'text' => 'خطوة بلا عنوان تُحذف'],
@@ -75,8 +75,59 @@ class StoreStepsTest extends TestCase
         $this->followingRedirects()->get('/s/china?device=desktop&lang=en')->assertSee('How it works')->assertSee('Contact: 0543431080')->assertSee('Order')->assertSee('نستلم في الصين');
 
         // بلا أرقام
-        $this->save(['steps_form' => 1, 'steps' => ['items' => $steps['items'], 'layout' => 'auto']]);
+        $this->save(['steps_form' => 1, 'steps' => ['items' => $steps['items'], 'layout' => 'auto', 'marker' => 'icon']]);
         $this->get('/s/china?device=desktop')->assertDontSee('data-step-no', false)->assertSee('data-timeline="auto"', false);
+    }
+
+    public function test_the_timeline_is_for_any_purpose_with_every_detail_customisable(): void
+    {
+        // قصة المتجر بالسنوات: وسم ورابط لكل خطوة، ومتناوب، ورقم فقط، ومربع، وكبير، وبلا خط، ولون مخصص، وخلفية هادئة، والعنوان في البداية
+        $this->save(['sections' => [['key' => 'steps', 'on' => 1, 'title' => 'قصتنا', 'title_en' => 'Our story']], 'steps_form' => 1, 'steps' => [
+            'layout' => 'zigzag', 'marker' => 'number', 'shape' => 'rounded', 'size' => 'lg', 'line' => 'none', 'tone' => 'custom', 'tone_hex' => '#F5D90A',
+            'card' => 'soft', 'head_align' => 'start', 'items' => [
+                ['icon' => 'sparkles', 'tag' => '2015', 'tag_en' => 'Y2015', 'title' => 'البداية', 'link' => '/products'],
+                ['icon' => 'store', 'tag' => '2018', 'title' => 'أول فرع', 'link' => 'https://example.com/branch'],
+            ]]])->assertSessionHasNoErrors();
+
+        $st = $this->store->fresh()->designed('desktop')['steps'];
+        $this->assertSame(['zigzag', 'number', 'rounded', 'lg', 'none', 'custom', '#f5d90a', 'soft', 'start'],
+            [$st['layout'], $st['marker'], $st['shape'], $st['size'], $st['line'], $st['tone'], $st['tone_hex'], $st['card'], $st['head_align']]);
+        $html = $this->get('/s/china?device=desktop')->assertOk()
+            ->assertSeeInOrder(['قصتنا', '2015', 'البداية', '2018', 'أول فرع'])
+            ->assertSee('data-layout="zigzag"', false)->assertSee('data-shape="rounded"', false)->assertSee('data-size="lg"', false)->assertSee('data-line="none"', false)
+            ->assertSee('--tl:#f5d90a;--tl-on:#0f172a', false)->assertSee('data-card="soft"', false)
+            ->assertSee('href="'.url('/s/china/products').'"', false)->assertSee('href="https://example.com/branch"', false)->assertSee('rel="noopener"', false)
+            ->getContent();
+        $this->assertSame(2, substr_count($html, 'data-step-no>'));
+        $this->assertStringNotContainsString('data-store-icon="sparkles"', $html);
+        $this->followingRedirects()->get('/s/china?device=desktop&lang=en')->assertSee('Our story')->assertSee('Y2015')->assertSee('2018');
+
+        // لون مخصص بلا لون صحيح يعود إلى لون المتجر، ورابط غير آمن مرفوض
+        $this->save(['steps_form' => 1, 'steps' => ['tone' => 'custom', 'items' => [['title' => 'أ']]]])->assertSessionHasNoErrors();
+        $this->assertSame(['brand', null], [$this->store->fresh()->designed()['steps']['tone'], $this->store->fresh()->designed()['steps']['tone_hex']]);
+        $this->save(['steps_form' => 1, 'steps' => ['items' => [['title' => 'أ', 'link' => 'javascript:alert(1)']]]])->assertSessionHasErrors('steps.items.0.link');
+    }
+
+    public function test_editor_offers_ready_templates_for_different_purposes(): void
+    {
+        $this->actingAs($this->owner)->get(route('online-stores.design', [$this->store, 'device' => 'mobile']))->assertOk()
+            ->assertSee('قسم الخط الزمني')->assertSee('data-step-preset="import"', false)->assertSee('data-step-preset="story"', false)
+            ->assertSee('data-step-preset="repair"', false)->assertSee('data-step-preset="booking"', false)->assertSee('الاستيراد والشحن')
+            ->assertSee('name="steps[tone_hex]"', false)->assertSee('name="steps[items][0][tag]"', false);
+    }
+
+    public function test_page_builder_steps_block_uses_the_same_timeline(): void
+    {
+        // قسم محفوظ قبل الخط الزمني: رقم وحده كما كان
+        $old = [['type' => 'steps', 'title' => 'خطوات', 'items' => [['title' => 'أولى'], ['title' => 'ثانية']]]];
+        $this->actingAs($this->owner)->post(route('online-stores.pages.preview', $this->store), ['blocks' => json_encode($old), 'title' => 'ص'])
+            ->assertOk()->assertSee('data-marker="number"', false)->assertSee('data-step-no>2<', false)->assertSeeInOrder(['أولى', 'ثانية']);
+
+        $new = [['type' => 'steps', 'layout' => 'vertical', 'marker' => 'icon_number', 'line' => 'dotted', 'tone' => 'accent', 'items' => [
+            ['icon' => 'calendar', 'tag' => 'اليوم الأول', 'title' => 'الحجز', 'link' => '/products'], ['icon' => 'heart', 'title' => 'الاستقبال']]]];
+        $this->actingAs($this->owner)->post(route('online-stores.pages.preview', $this->store), ['blocks' => json_encode($new), 'title' => 'ص'])
+            ->assertOk()->assertSee('data-layout="vertical"', false)->assertSee('data-line="dotted"', false)->assertSee('--tl:var(--color-accent-600)', false)
+            ->assertSee('data-store-icon="calendar"', false)->assertSeeInOrder(['اليوم الأول', 'الحجز', 'الاستقبال']);
     }
 
     public function test_invalid_icon_and_too_many_steps_are_rejected(): void
