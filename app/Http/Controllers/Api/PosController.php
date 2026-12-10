@@ -8,8 +8,10 @@ use App\Models\CashRegister;
 use App\Models\GiftCard;
 use App\Models\Invoice;
 use App\Models\KitchenTicket;
+use App\Models\PayRequest;
 use App\Models\PaymentTerminal;
 use App\Models\RegisterSession;
+use App\Services\PosPayLinks;
 use App\Services\RegisterSessionService;
 use App\Services\SaleService;
 use App\Support\DevicePrint;
@@ -51,7 +53,46 @@ class PosController extends Controller
         $terminals = PaymentTerminal::where('branch_id', $register->branch_id)->where('is_active', true)->orderBy('name')->get()
             ->reject(fn (PaymentTerminal $t) => $t->isIntegrated())->map(fn ($t) => ['id' => $t->id, 'name' => $t->name])->values();
 
-        return response()->json(['data' => ['total' => round((float) $invoice->total, 2), 'vat' => round((float) $invoice->vat, 2), 'terminals' => $terminals]]);
+        return response()->json(['data' => ['total' => round((float) $invoice->total, 2), 'vat' => round((float) $invoice->vat, 2), 'terminals' => $terminals,
+            // رابط الدفع كما في نقطة البيع على الموقع (TAS-3306): الطرق والصلاحية ووسائل الإرسال، أو null بلا دفع إلكتروني مفعّل
+            'pay_link' => app(PosPayLinks::class)->forPos($register)]]);
+    }
+
+    /** حالة رابط الدفع حتى يُدفع (TAS-3306)، ومعها رابط طباعة الفاتورة على الجهاز بعد صدورها */
+    public function payLink(Request $request, PayRequest $payRequest): JsonResponse
+    {
+        return $this->withPrint($request, app(WebPos::class)->payLinkStatus($request, $payRequest));
+    }
+
+    /** إعادة إرسال الرابط أو إرساله بوسيلة أخرى (واتساب، رسالة نصية، QR، نسخ) */
+    public function payLinkSend(Request $request, PayRequest $payRequest, PosPayLinks $links): JsonResponse
+    {
+        return $this->withPrint($request, app(WebPos::class)->payLinkSend($request, $payRequest, $links));
+    }
+
+    /** إلغاء رابط لم يُدفع: لا فاتورة ولا أثر */
+    public function payLinkCancel(Request $request, PayRequest $payRequest, PosPayLinks $links): JsonResponse
+    {
+        return $this->withPrint($request, app(WebPos::class)->payLinkCancel($request, $payRequest, $links));
+    }
+
+    /** تغيير صلاحية رابط مفتوح */
+    public function payLinkExpiry(Request $request, PayRequest $payRequest, PosPayLinks $links): JsonResponse
+    {
+        return $this->withPrint($request, app(WebPos::class)->payLinkExpiry($request, $payRequest, $links));
+    }
+
+    /** الفاتورة الصادرة من الرابط تأخذ مفتاحها ورابط طباعتها على الجهاز كما في البيع المباشر */
+    private function withPrint(Request $request, JsonResponse $response): JsonResponse
+    {
+        $data = $response->getData(true);
+        $id = $data['invoice']['id'] ?? null;
+        if ($id && ($invoice = Invoice::where('establishment_id', $request->user()->establishment_id)->find($id))) {
+            $data['invoice']['key'] = $invoice->public_id;
+            $data['invoice']['print'] = DevicePrint::payload($request->user(), 'invoice', $invoice);
+        }
+
+        return response()->json($data, $response->getStatusCode());
     }
 
     /** فواتير الصندوق: الوردية الحالية (الافتراضي) أو اليوم أو الصندوق كله، والبحث برقم الفاتورة أو العميل */

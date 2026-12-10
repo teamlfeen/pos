@@ -169,6 +169,11 @@ Route::prefix('v1')->group(function () {
         Route::post('/pos/total', [PosController::class, 'total'])->middleware('throttle:120,1');
         Route::post('/pos/sales', [PosController::class, 'sell'])->middleware('throttle:60,1');
         Route::get('/pos/invoices', [PosController::class, 'invoices']);
+        // رابط الدفع من الجهاز (TAS-3306): يُنشأ بالبيع نفسه (payments[].method=link وpay_link)، ثم حالته وإرساله وإلغاؤه
+        Route::get('/pos/pay-links/{payRequest}', [PosController::class, 'payLink'])->whereNumber('payRequest');
+        Route::post('/pos/pay-links/{payRequest}/send', [PosController::class, 'payLinkSend'])->whereNumber('payRequest')->middleware('throttle:20,1');
+        Route::post('/pos/pay-links/{payRequest}/cancel', [PosController::class, 'payLinkCancel'])->whereNumber('payRequest');
+        Route::post('/pos/pay-links/{payRequest}/expiry', [PosController::class, 'payLinkExpiry'])->whereNumber('payRequest')->middleware('throttle:20,1');
         Route::get('/print/{kind}/{key}', [PosController::class, 'print'])->whereIn('kind', array_keys(DevicePrint::KINDS))->where('key', '[a-z0-9]{20}');
         Route::get('/registers/{register}/session', [PosController::class, 'session'])->whereNumber('register');
         Route::post('/registers/{register}/session', [PosController::class, 'open'])->whereNumber('register');
