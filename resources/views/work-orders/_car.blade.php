@@ -32,7 +32,7 @@
         <script type="application/json" data-car-init>@json($damage)</script>
     @elseif ($damage)
         <ol class="mt-2 grid gap-x-4 gap-y-0.5 text-sm sm:grid-cols-2">
-            @foreach ($damage as $i => $d)<li><b class="tabular-nums">{{ $i + 1 }}.</b> {{ \App\Models\WorkOrder::viewLabel($d['v']) }}@if ($d['note']) — {{ $d['note'] }}@endif</li>@endforeach
+            @foreach ($damage as $i => $d)<li><b class="tabular-nums">{{ $i + 1 }}.</b> {{ \App\Models\WorkOrder::viewLabel($d['v']) }}@if ($d['note']) — <bdi>{{ $d['note'] }}</bdi>@endif</li>@endforeach
         </ol>
     @endif
 </div>

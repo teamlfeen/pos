@@ -37,7 +37,7 @@
                 @isset($in['odometer'])<div><dt class="text-xs text-slate-500">{{ __('قراءة العداد (كم)') }}</dt><dd class="tabular-nums">{{ number_format($in['odometer']) }}</dd></div>@endisset
                 @isset($in['fuel'])<div><dt class="text-xs text-slate-500">{{ __('مستوى الوقود') }}</dt><dd>{{ __(\App\Models\WorkOrder::FUEL[$in['fuel']]) }}</dd></div>@endisset
             </dl>
-            @if ($order->problem)<div class="text-sm"><span class="text-xs text-slate-500">{{ __('المطلوب') }}:</span> {{ $order->problem }}</div>@endif
+            @if ($order->problem)<div class="text-sm"><span class="text-xs text-slate-500">{{ __('المطلوب') }}:</span> <bdi>{{ $order->problem }}</bdi></div>@endif
         </div>
 
         @if ($checks)
@@ -46,7 +46,7 @@
                 <ul class="divide-y divide-slate-100 text-sm dark:divide-slate-800">
                     @foreach ($checks as $k => $c)
                         <li class="flex items-center justify-between gap-3 py-1.5">
-                            <span>{{ \App\Models\WorkOrder::checkLabel($k, $order->kind) }}@if (! empty($c['note']))<span class="text-slate-500"> — {{ $c['note'] }}</span>@endif</span>
+                            <span>{{ \App\Models\WorkOrder::checkLabel($k, $order->kind) }}@if (! empty($c['note']))<span class="text-slate-500"> — <bdi>{{ $c['note'] }}</bdi></span>@endif</span>
                             <span class="shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $badge[$c['s']] }}">{{ __(\App\Models\WorkOrder::CHECK_STATES[$c['s']]) }}</span>
                         </li>
                     @endforeach
@@ -63,8 +63,8 @@
 
         @if (! empty($in['accessories']) || ! empty($in['condition']))
             <div class="card space-y-2 text-sm">
-                @if (! empty($in['accessories']))<div><span class="text-xs text-slate-500">{{ __('الملحقات المستلمة') }}:</span> {{ collect($in['accessories'])->map(fn ($a) => __($a))->join('، ') }}</div>@endif
-                @if (! empty($in['condition']))<div><span class="text-xs text-slate-500">{{ __('الحالة عند الاستلام') }}:</span> {{ $in['condition'] }}</div>@endif
+                @if (! empty($in['accessories']))<div><span class="text-xs text-slate-500">{{ __('الملحقات المستلمة') }}:</span> {{ collect($in['accessories'])->map(fn ($a) => __($a))->join(app()->getLocale() === 'ar' ? '، ' : ', ') }}</div>@endif
+                @if (! empty($in['condition']))<div><span class="text-xs text-slate-500">{{ __('الحالة عند الاستلام') }}:</span> <bdi>{{ $in['condition'] }}</bdi></div>@endif
             </div>
         @endif
 
