@@ -84,13 +84,14 @@ class IbanVerification
             return $out(self::UNAVAILABLE, 'empty');
         }
         $error = trim((string) ($r['error'] ?? ''));
-        // رسالة المزوّد تُسجَّل ولا تُعرض للتاجر: غير مترجمة وقد تكون تقنية
-        $error === '' || Log::info('vIBAN result', ['iban' => $iban, 'status' => $r['status'], 'error' => $error]);
+        // رسالة المزوّد تُسجَّل ولا تُعرض للتاجر (غير مترجمة وقد تكون تقنية)، وتظهر للمنصة في الملاحظة.
+        // بمستوى warning ليبقى سببها في سجل الإنتاج (BUG-3833: رد status 1 ومعه خطأ لم يُعرف نصه)
+        $error === '' || Log::warning('vIBAN result', ['iban' => $iban, 'status' => $r['status'], 'error' => $error]);
 
         return match (true) {
             (int) $r['status'] === 1 && $error === '' => $out(self::VERIFIED, null, $r),
             (int) $r['status'] === 0 => $out(self::MISMATCH, mb_substr($error, 0, 200) ?: null, $r),
-            default => $out(self::UNAVAILABLE, 'status '.$r['status'], $r),
+            default => $out(self::UNAVAILABLE, mb_substr('status '.$r['status'].($error === '' ? '' : ' — '.$error), 0, 200), $r),
         };
     }
 }

@@ -175,5 +175,11 @@ class PayoutAccountVerificationTest extends TestCase
         $admin->get(route('admin.iban-verification.edit'))->assertOk()->assertSee('data-iban-verify="live"', false)->assertSee('data-last-check="ok"', false)->assertDontSee('secret-key');
         $admin->get(route('admin.store-payments.index', ['tab' => 'settings']))->assertOk()->assertSee(route('admin.iban-verification.edit'));
         $admin->get('/admin/store-payments/iban-verification')->assertRedirect('/admin/iban-verification');
+
+        // BUG-3833: رد status 1 ومعه خطأ يبقى غير متحقق (كباك إند لفين)، لكن نص المزوّد يظهر للمنصة بدل «status 1» وحده
+        $this->fakeProvider(1, error: 'Identity not matched');
+        $admin->post(route('admin.iban-verification.test'), ['iban' => self::IBAN, 'identity' => '7001234567'])
+            ->assertSessionHas('iv_check.status', 'unavailable')->assertSessionHas('iv_check.note', 'status 1 — Identity not matched');
+        $admin->get(route('admin.iban-verification.edit'))->assertSee('status 1 — Identity not matched');
     }
 }
