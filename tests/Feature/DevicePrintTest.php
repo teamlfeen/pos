@@ -164,4 +164,15 @@ class DevicePrintTest extends TestCase
         $this->assertEquals(7.5, $data['items'][0]['price']);
         $this->assertEqualsWithDelta((float) $invoice->total, array_sum(array_column($data['items'], 'line_total')), 0.01);
     }
+
+    public function test_the_app_reports_the_device_and_its_print_services_for_support(): void
+    {
+        \Illuminate\Support\Facades\Log::spy();
+        $this->actingAs($this->owner, 'sanctum')->postJson('/api/v1/device-info', [
+            'manufacturer' => 'VSTC', 'brand' => 'VSTC', 'model' => 'V2s', 'android' => '11', 'app_version' => '1.2.0',
+            'sunmi_service' => false, 'printer_packages' => ['net.nyx.printerservice'], 'print_services' => ['net.nyx.printerservice'],
+        ])->assertOk();
+        \Illuminate\Support\Facades\Log::shouldHaveReceived('info')->withArgs(fn ($m, $c) => $m === 'staff-device' && $c['manufacturer'] === 'VSTC' && $c['user_id'] === $this->owner->id)->once();
+        $this->postJson('/api/v1/device-info', ['printer_packages' => 'x'])->assertUnprocessable();
+    }
 }

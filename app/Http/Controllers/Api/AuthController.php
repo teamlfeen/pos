@@ -183,6 +183,25 @@ class AuthController extends Controller
         return response()->json(['message' => __('أُنهيت جلسات الأجهزة الأخرى.'), 'count' => $count]);
     }
 
+    /**
+     * بيانات جهاز تطبيق الموظف وخدمات الطباعة فيه (TAS-3284): تُسجَّل في السجل ليعرف الدعم سبب تعذّر الطباعة على جهاز لا يصل إليه
+     * (الشركة والطراز، وخدمة Sunmi، وخدمات الطابعات، وإضافات الطباعة في أندرويد).
+     */
+    public function deviceInfo(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'manufacturer' => ['nullable', 'string', 'max:80'], 'brand' => ['nullable', 'string', 'max:80'], 'model' => ['nullable', 'string', 'max:80'],
+            'device' => ['nullable', 'string', 'max:80'], 'android' => ['nullable', 'string', 'max:20'], 'app_version' => ['nullable', 'string', 'max:20'],
+            'sunmi_service' => ['nullable', 'boolean'],
+            'printer_packages' => ['nullable', 'array', 'max:20'], 'printer_packages.*' => ['string', 'max:120'],
+            'print_services' => ['nullable', 'array', 'max:20'], 'print_services.*' => ['string', 'max:120'],
+        ]);
+        $u = $request->user();
+        \Illuminate\Support\Facades\Log::info('staff-device', $data + ['user_id' => $u->id, 'establishment_id' => $u->establishment_id]);
+
+        return response()->json(['ok' => true]);
+    }
+
     public static function profile(User $user): array
     {
         $user->loadMissing('establishment', 'branches');

@@ -81,6 +81,7 @@ Route::prefix('v1')->group(function () {
 
     Route::middleware(['auth:sanctum', 'subscribed', 'throttle:120,1'])->group(function () {
         Route::get('/me', [AuthController::class, 'me']);
+        Route::post('/device-info', [AuthController::class, 'deviceInfo'])->middleware('throttle:10,1');
 
         Route::get('/registers', [CatalogController::class, 'registers']);
         Route::get('/categories', [CatalogController::class, 'categories']);
