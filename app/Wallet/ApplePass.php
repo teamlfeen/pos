@@ -126,9 +126,10 @@ class ApplePass
     }
 
     /**
-     * أزرار الإجراءات المميزة (Featured Actions، iOS 27) بالأولوية: تتبّع الطلب المفتوح (order)، ثم المتجر الإلكتروني (shop)،
-     * ثم مزايا الولاء أو العضوية في صفحة البطاقة (membershipBenefits)، ثم الفروع (place). زران على الأكثر.
-     * لا زر addToBalance لأن النظام لا يتيح للعميل شحن رصيده بنفسه بعد (الشحن عند الكاشير)، ولا أزرار للبطاقة الموقوفة.
+     * أزرار الإجراءات المميزة (Featured Actions، iOS 27) بالأولوية: تتبّع الطلب المفتوح (order)،
+     * ثم شحن الرصيد (addToBalance)، ثم المتجر الإلكتروني (shop)، ثم مزايا الولاء أو العضوية في صفحة البطاقة (membershipBenefits)، ثم الفروع (place). زران على الأكثر.
+     * زر الشحن لا يظهر إلا مع رابط شحن ذاتي في محتوى البطاقة (topup_url، من المحفظة الموحدة TAS-3369)، لأن الشحن اليوم عند الكاشير فقط.
+     * ولا أزرار للبطاقة الموقوفة.
      *
      * @return list<array{type: string, label: string, url: string}>
      */
@@ -142,6 +143,7 @@ class ApplePass
 
         return array_slice(array_values(array_filter([
             $c['kind'] === 'member' && $order && $order['open'] && $order['url'] ? ['type' => 'order', 'label' => __('تتبّع الطلب'), 'url' => $order['url']] : null,
+            ! empty($c['topup_url']) ? ['type' => 'addToBalance', 'label' => __('شحن الرصيد'), 'url' => $c['topup_url']] : null,
             $info['store_url'] ? ['type' => 'shop', 'label' => __('المتجر'), 'url' => $info['store_url']] : null,
             ($c['kind'] === 'member' && $c['points'] !== null) || $c['kind'] === 'discount' ? ['type' => 'membershipBenefits', 'label' => __('مزاياي'), 'url' => $pass->publicUrl()] : null,
             $info['branches_url'] ? ['type' => 'place', 'label' => __('الفروع'), 'url' => $info['branches_url']] : null,

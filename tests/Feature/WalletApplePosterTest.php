@@ -119,8 +119,17 @@ class WalletApplePosterTest extends TestCase
         $this->assertStringContainsString($order->public_token, $actions[0]['url']);
         $this->assertCount(ApplePass::MAX_ACTIONS, $actions);
 
-        // بلا متجر ولا ولاء: لا أزرار المتجر والمزايا
+        // رابط شحن ذاتي في محتوى البطاقة (المحفظة الموحدة): شحن الرصيد بعد الطلب ويسبق المتجر، وبلا رابط لا زر
+        $content = $pass->content();
+        $this->assertNotContains('addToBalance', array_column(ApplePass::featuredActions($pass, $content), 'type'));
+        $actions = ApplePass::featuredActions($pass, [...$content, 'topup_url' => 'https://example.test/topup']);
+        $this->assertSame(['order', 'addToBalance'], array_column($actions, 'type'));
+        $this->assertSame(['شحن الرصيد', 'https://example.test/topup'], [$actions[1]['label'], $actions[1]['url']]);
         $order->update(['status' => 'completed']);
+        $pass = $pass->fresh();
+        $this->assertSame(['addToBalance', 'shop'], array_column(ApplePass::featuredActions($pass, [...$pass->content(), 'topup_url' => 'https://example.test/topup']), 'type'));
+
+        // بلا متجر ولا ولاء: لا أزرار المتجر والمزايا
         $this->store->update(['is_active' => false]);
         $est = $this->owner->establishment->fresh();
         $est->update(['settings' => array_merge($est->settings, ['loyalty' => array_merge($est->settings['loyalty'], ['enabled' => false])])]);
