@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Courier\Lockers;
 use App\Courier\Shipments;
 use App\Models\Party;
 use App\Models\ServicePoint;
@@ -139,9 +140,28 @@ class CourierShipmentController extends Controller
 
     public function track(string $token): View
     {
-        $shipment = Shipment::query()->where('token', $token)->with(['establishment', 'type', 'destination', 'events.point', 'run'])->firstOrFail();
+        $shipment = Shipment::query()->where('token', $token)->with(['establishment', 'type', 'destination', 'events.point', 'run', 'compartment'])->firstOrFail();
 
-        return view('courier.track', ['s' => $shipment]);
+        return view('courier.track', ['s' => $shipment, 'lockers' => Lockers::redirectOptions($shipment)]);
+    }
+
+    /** المستلم يمدد حفظ شحنته في الخزانة يومًا (مرة واحدة) */
+    public function extend(string $token): RedirectResponse
+    {
+        $s = Shipment::query()->where('token', $token)->firstOrFail();
+        Lockers::extend($s);
+
+        return back()->with('status', __('مُدّد الحفظ حتى :date.', ['date' => $s->hold_until->timezone(config('app.display_timezone'))->format('Y-m-d H:i')]));
+    }
+
+    /** المستلم يختار خزانة بعد تعذّر التوصيل إلى الباب */
+    public function redirect(Request $request, string $token): RedirectResponse
+    {
+        $s = Shipment::query()->where('token', $token)->with('type')->firstOrFail();
+        $point = ServicePoint::query()->where(['establishment_id' => $s->establishment_id, 'public_id' => (string) $request->input('point')])->firstOrFail();
+        Lockers::redirect($s, $point);
+
+        return back()->with('status', __('ستصل شحنتك إلى «:point»، ويصلك رمز الفتح برسالة حين تُودع.', ['point' => $point->displayName()]));
     }
 
     /** البحث برقم البوليصة وآخر أربعة أرقام من جوال المستلم (حتى لا تُكشف بيانات شحنة برقمها وحده) */

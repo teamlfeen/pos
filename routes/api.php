@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\CatalogController;
 use App\Http\Controllers\Api\CourierController;
 use App\Http\Controllers\Api\CustomerAccountController;
 use App\Http\Controllers\Api\DeliveryController;
+use App\Http\Controllers\Api\LockerDeviceController;
 use App\Http\Controllers\Api\InvoiceRequestController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PaymentLinkController;
@@ -52,6 +53,13 @@ Route::prefix('payments')->where(['token' => '[A-Za-z0-9_-]{43}'])->controller(P
     Route::get('/link/{token}', 'show')->name('api.payments.link');
     Route::post('/checkout/{token}', 'checkout')->middleware('throttle:10,1')->name('api.payments.checkout');
     Route::get('/verify/{token}', 'verify')->name('api.payments.verify');
+});
+
+// جهاز الخزانة الذكية (TAS-3370): بتوكن الجهاز بلا مستخدم. الحالة وطلبات الفتح، وتأكيد الفتح، واستلام المستلم بالرمز أو QR
+Route::prefix('locker')->controller(LockerDeviceController::class)->middleware('throttle:120,1')->group(function () {
+    Route::get('/status', 'status');
+    Route::post('/opened', 'opened');
+    Route::post('/pickup', 'pickup')->middleware('throttle:20,1');
 });
 
 // خدمة تحديث Apple Wallet (webServiceURL = /api/wallet/apple)

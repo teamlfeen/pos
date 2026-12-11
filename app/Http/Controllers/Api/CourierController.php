@@ -100,7 +100,7 @@ class CourierController extends Controller
         $point = ServicePoint::query()->where(['establishment_id' => $request->user()->establishment_id, 'is_active' => true, 'public_id' => $data['point']])->firstOrFail();
         $r = Operations::inbound($request->user()->establishment, $data['code'], $point, $request->user());
 
-        return $this->scanned($r['shipment'], ['scanned' => $r['scanned'], 'total' => $r['total'], 'changed' => $r['changed']]);
+        return $this->scanned($r['shipment'], ['scanned' => $r['scanned'], 'total' => $r['total'], 'changed' => $r['changed'], 'compartment' => $r['compartment'] ?? null]);
     }
 
     /** موظف نقطة الاستلام يمسح بوليصة المستلم ليسلّمها: الشحنة بشروط تسليمها */

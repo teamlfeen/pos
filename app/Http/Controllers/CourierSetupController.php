@@ -2,10 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Courier\Lockers;
 use App\Courier\Network;
+use App\Courier\Operations;
 use App\Courier\Rates;
 use App\Models\Branch;
 use App\Models\LockerCompartment;
+use App\Models\LockerEvent;
 use App\Models\Party;
 use App\Models\RateCard;
 use App\Models\ServicePoint;
@@ -78,6 +81,7 @@ class CourierSetupController extends Controller
             'days' => ['nullable', 'array'],
             'days.*' => ['integer', 'between:0,6'],
             'max_weight' => ['nullable', 'numeric', 'min:0', 'max:10000'],
+            'hold_days' => ['nullable', 'integer', 'min:1', 'max:30'],
             'capacity' => ['nullable', 'integer', 'min:0', 'max:1000000'],
             'counts' => ['nullable', 'array'],
             'counts.*' => ['nullable', 'integer', 'min:0', 'max:200'],
@@ -107,7 +111,7 @@ class CourierSetupController extends Controller
             'services' => array_values($data['services'] ?? []),
             'hours' => $always ? ['always' => true] : ['always' => false, 'open' => $data['open'] ?? null, 'close' => $data['close'] ?? null,
                 'days' => array_map('intval', array_values($data['days'] ?? []))],
-            'max_weight' => $data['max_weight'] ?? null, 'capacity' => $data['capacity'] ?? null,
+            'max_weight' => $data['max_weight'] ?? null, 'capacity' => $data['capacity'] ?? null, 'hold_days' => (int) ($data['hold_days'] ?? 3),
             'is_active' => (bool) ($data['is_active'] ?? false),
             '_counts' => $data['counts'] ?? [], '_cold' => $data['cold'] ?? [],
         ];
@@ -167,7 +171,55 @@ class CourierSetupController extends Controller
         $this->own($request, $point);
         abort_unless($point->type === 'locker', 404);
 
-        return view('courier.locker', ['point' => $point, 'compartments' => $point->compartments()->get()->sortBy('code', SORT_NATURAL)->groupBy('size')]);
+        return view('courier.locker', ['point' => $point,
+            'compartments' => $point->compartments()->with('shipment')->get()->sortBy('code', SORT_NATURAL)->groupBy('size'),
+            'events' => LockerEvent::query()->where('service_point_id', $point->id)->with(['compartment', 'shipment', 'user'])->latest('id')->limit(30)->get()]);
+    }
+
+    private function compartmentOf(Request $request, ServicePoint $point, LockerCompartment $compartment): void
+    {
+        $this->own($request, $point);
+        abort_unless($point->type === 'locker' && $compartment->service_point_id === $point->id, 404);
+    }
+
+    /** إيداع شحنة في الخزانة برقم البوليصة (أو باركود قطعة) من اللوحة */
+    public function deposit(Request $request, ServicePoint $point): RedirectResponse
+    {
+        $this->own($request, $point);
+        abort_unless($point->type === 'locker', 404);
+        $code = $request->validate(['code' => ['required', 'string', 'max:40']])['code'];
+        [$s] = Operations::resolve($request->user()->establishment, $code);
+        $c = Lockers::deposit($s, $point, $request->user());
+
+        return back()->with('status', __('أُودعت الشحنة :number في الخانة :code، ووصل المستلمَ رمز الفتح.', ['number' => $s->number, 'code' => $c->code]));
+    }
+
+    /** فتح خانة يدويًا بسبب يُسجَّل */
+    public function openCompartment(Request $request, ServicePoint $point, LockerCompartment $compartment): RedirectResponse
+    {
+        $this->compartmentOf($request, $point, $compartment);
+        Lockers::open($compartment, $request->validate(['reason' => ['required', 'string', 'max:250']])['reason'], $request->user());
+
+        return back()->with('status', __('طُلب فتح الخانة :code من جهاز الخزانة.', ['code' => $compartment->code]));
+    }
+
+    /** سحب شحنة انتهت مدة حفظها */
+    public function collect(Request $request, ServicePoint $point, LockerCompartment $compartment): RedirectResponse
+    {
+        $this->compartmentOf($request, $point, $compartment);
+        $s = Lockers::collect($compartment, $request->user());
+
+        return back()->with('status', __('سُحبت الشحنة :number من الخانة :code.', ['number' => $s->number, 'code' => $compartment->code]));
+    }
+
+    /** توكن جديد لجهاز الخزانة (يُبطل السابق، ويُعرض مرة واحدة) */
+    public function device(Request $request, ServicePoint $point): RedirectResponse
+    {
+        $this->own($request, $point);
+        abort_unless($point->type === 'locker', 404);
+
+        return back()->with('device_token', Lockers::issueDeviceToken($point, $request->user()))
+            ->with('status', __('أُنشئ توكن جديد لجهاز الخزانة، وأُبطل السابق. انسخه الآن، فلن يظهر مرة أخرى.'));
     }
 
     /** تعطيل خانة معطوبة أو إعادتها للخدمة (المشغولة والمحجوزة لا تتغير من هنا) */

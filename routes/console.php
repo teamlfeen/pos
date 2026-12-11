@@ -37,6 +37,13 @@ Artisan::command('restaurant:release-scheduled', function (\App\Services\Restaur
     }
 })->purpose('إرسال طلبات المنيو المجدولة إلى المطبخ في وقت تحضيرها');
 Schedule::command('restaurant:release-scheduled')->everyMinute()->withoutOverlapping();
+
+// الخزائن الذكية (TAS-3370): تذكير قبل انتهاء الحفظ بيوم، وما انتهت مدته يصير «قيد الإرجاع» حتى سحبه
+Artisan::command('courier:lockers-expire', function () {
+    $r = \App\Courier\Lockers::expire();
+    $this->info("reminded {$r['reminded']}, expired {$r['expired']}");
+})->purpose('الخزائن الذكية: تذكير قبل انتهاء الحفظ، وإرجاع ما انتهت مدته');
+Schedule::command('courier:lockers-expire')->hourly()->withoutOverlapping();
 // النطاقات غير المكتملة كل 5 دقائق، والمكتملة يوميًا (تحديث حالة الشهادة دون زر، TAS-2769)
 Schedule::command('domains:refresh')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('domains:refresh --all')->dailyAt('04:10')->timezone(config('app.display_timezone'));

@@ -19,12 +19,17 @@ class LockerCompartment extends Model
 
     protected function casts(): array
     {
-        return ['is_cold' => 'boolean'];
+        return ['is_cold' => 'boolean', 'open_requested_at' => 'datetime'];
     }
 
     public function point(): BelongsTo
     {
         return $this->belongsTo(ServicePoint::class, 'service_point_id');
+    }
+
+    public function shipment(): BelongsTo
+    {
+        return $this->belongsTo(Shipment::class);
     }
 
     /** هل تتسع الخانة لقطعة بأبعادها (بأي اتجاه)؟ */

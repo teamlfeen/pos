@@ -71,6 +71,14 @@ final class Operations
             throw ValidationException::withMessages(['code' => __('الشحنة :number مع المندوب في جولة. سجّل نتيجتها في الجولة.', ['number' => $s->number])]);
         }
 
+        // الخزانة بلا موظف: المسح فيها إيداع في خانة (يفتحها الجهاز)
+        if ($point->type === 'locker') {
+            $already = $s->status === 'ready_for_pickup' && $s->current_point_id === $point->id && $s->compartment !== null;
+            $c = $already ? $s->compartment : Lockers::deposit($s, $point, $user);
+            self::scan($s, null, $point, $manifest ? 'unload' : 'inbound', $user, $manifest);
+
+            return ['shipment' => $s->refresh(), 'scanned' => $s->pieces_count, 'total' => $s->pieces_count, 'changed' => ! $already, 'compartment' => $c->code];
+        }
         $target = self::arrivalStatus($s, $point);
         $changed = false;
         if ($s->status !== $target || $s->current_point_id !== $point->id) {

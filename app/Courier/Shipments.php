@@ -137,6 +137,10 @@ final class Shipments
                 throw ValidationException::withMessages(['destination_point_id' => __('«:point» تقبل حتى :max كجم للقطعة.', ['point' => $dest->displayName(), 'max' => rtrim(rtrim(number_format($dest->max_weight, 2), '0'), '.')])]);
             }
             if ($method === 'locker') {
+                // لا أحد في الخزانة يحصّل المبلغ: الخزائن للشحنات المدفوعة مسبقًا
+                if ($cod > 0) {
+                    throw ValidationException::withMessages(['cod_amount' => __('الخزائن للشحنات المدفوعة مسبقًا. اختر طريقة تسليم أخرى أو ألغِ مبلغ التحصيل.')]);
+                }
                 self::assertLockerFits($dest, $pieces, $type);
             }
         }
@@ -229,7 +233,10 @@ final class Shipments
         $text = match ($status) {
             'created' => __('شحنتك من :sender لدى :company برقم :number.', ['sender' => $s->sender_name, 'company' => $company, 'number' => $s->number]),
             'out_for_delivery' => __('شحنتك :number خرجت للتوصيل اليوم مع مندوب :company.', ['number' => $s->number, 'company' => $company]).$cod.$code,
-            'ready_for_pickup' => __('شحنتك :number جاهزة للاستلام من «:point».', ['number' => $s->number, 'point' => $s->destination?->displayName()]).$cod.$code,
+            'ready_for_pickup' => $s->locker_compartment_id
+                ? __('شحنتك :number في خزانة «:point» حتى :date. رمز الفتح: :code، أدخله على شاشة الخزانة أو امسح الرمز من رابط التتبع.', ['number' => $s->number,
+                    'point' => $s->destination?->displayName(), 'date' => $s->hold_until?->timezone(config('app.display_timezone'))->format('Y-m-d H:i'), 'code' => $s->delivery_code])
+                : __('شحنتك :number جاهزة للاستلام من «:point».', ['number' => $s->number, 'point' => $s->destination?->displayName()]).$cod.$code,
             'delivered' => __('سُلِّمت شحنتك :number. شكرًا لك.', ['number' => $s->number]),
             'failed' => __('تعذّر تسليم شحنتك :number اليوم، وسنعاود المحاولة.', ['number' => $s->number]),
             default => __('تغيّرت حالة شحنتك :number إلى «:status».', ['number' => $s->number, 'status' => $s->statusLabel()]),

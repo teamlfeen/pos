@@ -8,7 +8,7 @@
         'type' => $p->type, 'code' => $p->code, 'name' => $p->name, 'name_en' => $p->name_en, 'operator' => $p->operator, 'branch_id' => $p->branch_id,
         'hub_id' => $p->hub_id, 'city' => $p->city, 'district' => $p->district, 'national_address' => $p->national_address, 'address' => $p->address,
         'lat' => $p->lat, 'lng' => $p->lng, 'phone' => $p->phone, 'services' => $p->services ?? [], 'always' => ($p->hours['always'] ?? false) ? 1 : 0,
-        'open' => $p->hours['open'] ?? null, 'close' => $p->hours['close'] ?? null, 'days' => $p->hours['days'] ?? [], 'max_weight' => $p->max_weight,
+        'open' => $p->hours['open'] ?? null, 'close' => $p->hours['close'] ?? null, 'days' => $p->hours['days'] ?? [], 'max_weight' => $p->max_weight, 'hold_days' => $p->hold_days,
         'capacity' => $p->capacity, 'is_active' => $p->is_active ? 1 : 0,
         'cold' => $p->type === 'locker' ? $p->compartments->where('is_cold', true)->pluck('size')->unique()->values()->all() : [],
     ] + collect(\App\Models\LockerCompartment::SIZES)->mapWithKeys(fn ($d, $s) => ["counts[$s]" => (int) ($sizes[$p->id] ?? collect())->firstWhere('size', $s)?->n])->all();
@@ -108,6 +108,7 @@
         <div class="sm:col-span-2" data-when="type=branch,hub,point"><span class="label">{{ __('أيام العمل') }}</span>
             <div class="flex flex-wrap gap-3">@foreach (\App\Models\ServicePoint::DAYS as $i => $d)<label class="flex items-center gap-2 text-sm"><input type="checkbox" name="days[]" value="{{ $i }}"> {{ __($d) }}</label>@endforeach</div></div>
         <div><label class="label" for="pt-mw">{{ __('أقصى وزن للقطعة (كجم)') }}</label><input id="pt-mw" name="max_weight" type="number" step="0.1" min="0" class="input tabular-nums"></div>
+        <div data-when="type=locker"><label class="label" for="pt-hold">{{ __('مدة الحفظ في الخزانة (أيام)') }}</label><input id="pt-hold" name="hold_days" type="number" min="1" max="30" class="input tabular-nums" value="3"></div>
         <div data-when="type=branch,hub,point"><label class="label" for="pt-cap">{{ __('السعة (عدد الشحنات)') }}</label><input id="pt-cap" name="capacity" type="number" min="0" class="input tabular-nums"></div>
 
         <div class="fd-sec" data-when="type=locker">{{ __('خانات الخزانة') }}</div>

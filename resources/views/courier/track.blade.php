@@ -28,6 +28,9 @@
                 <div class="text-sm text-slate-500">{{ __('من :sender إلى :receiver في :city', ['sender' => $s->sender_name, 'receiver' => \App\Models\Shipment::maskName($s->receiver_name), 'city' => $s->receiver_city]) }}</div>
             </div>
 
+            @if (session('status'))<div class="rounded-lg border border-slate-300 bg-white p-3 text-sm font-semibold dark:border-slate-600 dark:bg-slate-900" role="status">{{ session('status') }}</div>@endif
+            @if ($errors->any())<div class="rounded-lg border border-slate-300 p-3 text-sm font-semibold dark:border-slate-600" role="alert">{{ $errors->first() }}</div>@endif
+
             <div class="card text-center" data-status="{{ $s->status }}">
                 <div class="text-2xl font-bold">{{ $s->statusLabel() }}</div>
                 <div class="mt-1 text-sm text-slate-500" dir="ltr">{{ $s->status_at?->timezone($tz)->format('Y-m-d H:i') }}</div>
@@ -42,6 +45,34 @@
                     <div class="mt-4 rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-700">{{ __('المبلغ المطلوب عند الاستلام') }}: <b class="tabular-nums">{{ number_format($s->cod_amount, 2) }} {{ __('ر.س') }}</b></div>
                 @endif
             </div>
+
+            @if ($s->status === 'ready_for_pickup' && $s->compartment)
+                {{-- الخزانة: QR يمسحه المستلم على شاشتها (الرابط سري برسالته)، ورمز الفتح، ومدة الحفظ وتمديدها مرة --}}
+                <div class="card space-y-2 text-center text-sm" data-locker>
+                    <div class="font-bold">{{ __('امسح الرمز على شاشة الخزانة') }}</div>
+                    <div class="mx-auto w-44 rounded-lg bg-white p-2 [&_svg]:h-auto [&_svg]:w-full">{!! \App\Support\Barcode::qrSvg($s->token.'.'.$s->delivery_code, 180) !!}</div>
+                    <div>{{ __('أو أدخل رمز الفتح') }}: <b dir="ltr" class="text-lg tracking-widest tabular-nums">{{ $s->delivery_code }}</b></div>
+                    <div class="text-slate-500">{{ __('تُحفظ حتى :date', ['date' => $s->hold_until?->timezone($tz)->format('Y-m-d H:i')]) }}</div>
+                    @if (\App\Courier\Lockers::canExtend($s))
+                        <form method="POST" action="{{ route('shipment.extend', $s->token) }}">@csrf
+                            <button class="btn btn-ghost w-full">{{ __('مدّد الحفظ يومًا') }}</button>
+                        </form>
+                    @endif
+                </div>
+            @endif
+
+            @if (($lockers ?? collect())->isNotEmpty())
+                <form method="POST" action="{{ route('shipment.redirect', $s->token) }}" class="card space-y-2 text-sm">@csrf
+                    <div class="font-bold">{{ __('استلمها من خزانة بدل التوصيل') }}</div>
+                    <div class="text-slate-500">{{ __('تصل شحنتك إلى الخزانة، ويصلك رمز الفتح برسالة، فتستلمها في أي وقت.') }}</div>
+                    <select name="point" class="input w-full" required>
+                        @foreach ($lockers as $l)
+                            <option value="{{ $l->public_id }}">{{ $l->displayName() }}{{ $l->district ? ' — '.$l->district : '' }}</option>
+                        @endforeach
+                    </select>
+                    <button class="btn btn-primary w-full">{{ __('اختر هذه الخزانة') }}</button>
+                </form>
+            @endif
 
             @if ($live)
                 <div class="card space-y-1 text-sm">

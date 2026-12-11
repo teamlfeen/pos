@@ -507,6 +507,8 @@ Route::middleware('throttle:60,1')->group(function () {
     });
     // تتبع شحنة شركة الشحن والتوصيل (TAS-3370): برمز الرابط في رسالة المستلم، أو برقم البوليصة وآخر أربعة أرقام من جواله
     Route::get('/sh/{token}', [CourierShipmentController::class, 'track'])->where('token', '[A-Za-z0-9]{40}')->name('shipment.track');
+    Route::post('/sh/{token}/extend', [CourierShipmentController::class, 'extend'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:10,1')->name('shipment.extend');
+    Route::post('/sh/{token}/redirect', [CourierShipmentController::class, 'redirect'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:10,1')->name('shipment.redirect');
     Route::get('/track', [CourierShipmentController::class, 'lookup'])->middleware('throttle:20,1,track')->name('shipment.lookup');
     Route::get('/g/{token}', [GiftCardController::class, 'public'])->where('token', '[A-Za-z0-9]{32}')->name('gift-cards.public');
     Route::get('/i/{token}/pdf', [InvoiceController::class, 'publicPdf'])->where('token', '[A-Za-z0-9]{40}')->name('invoices.public.pdf');
@@ -1233,6 +1235,10 @@ Route::middleware('auth')->group(function () {
         Route::put('/network/{point}', 'updatePoint')->wherePublicId('point')->name('network.update');
         Route::delete('/network/{point}', 'destroyPoint')->wherePublicId('point')->name('network.destroy');
         Route::put('/network/{point}/compartments/{compartment}', 'compartment')->wherePublicId('point')->whereNumber('compartment')->name('network.compartments.update');
+        Route::post('/network/{point}/deposit', 'deposit')->wherePublicId('point')->name('network.deposit');
+        Route::post('/network/{point}/compartments/{compartment}/open', 'openCompartment')->wherePublicId('point')->whereNumber('compartment')->name('network.compartments.open');
+        Route::post('/network/{point}/compartments/{compartment}/collect', 'collect')->wherePublicId('point')->whereNumber('compartment')->name('network.compartments.collect');
+        Route::post('/network/{point}/device', 'device')->wherePublicId('point')->name('network.device');
         Route::get('/types', 'types')->name('types.index');
         Route::post('/types', 'storeType')->name('types.store');
         Route::put('/types/{type}', 'updateType')->wherePublicId('type')->name('types.update');

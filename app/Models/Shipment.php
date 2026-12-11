@@ -43,7 +43,8 @@ class Shipment extends Model
     {
         return ['price_breakdown' => 'array', 'extra' => 'array', 'status_at' => 'datetime', 'delivered_at' => 'datetime',
             'actual_weight' => 'float', 'volumetric_weight' => 'float', 'chargeable_weight' => 'float', 'declared_value' => 'float',
-            'cod_amount' => 'float', 'price' => 'float', 'pod' => 'array', 'cod_collected' => 'float'];
+            'cod_amount' => 'float', 'price' => 'float', 'pod' => 'array', 'cod_collected' => 'float',
+            'hold_until' => 'datetime', 'hold_extended' => 'boolean', 'reminded_at' => 'datetime'];
     }
 
     public function establishment(): BelongsTo
@@ -94,6 +95,11 @@ class Shipment extends Model
     public function events(): HasMany
     {
         return $this->hasMany(ShipmentEvent::class)->orderBy('id');
+    }
+
+    public function compartment(): BelongsTo
+    {
+        return $this->belongsTo(LockerCompartment::class, 'locker_compartment_id');
     }
 
     public function run(): BelongsTo

@@ -25,11 +25,13 @@ class ServicePoint extends Model
 
     protected $guarded = ['id'];
 
+    protected $hidden = ['device_token'];
+
     protected $attributes = ['is_active' => true];
 
     protected function casts(): array
     {
-        return ['hours' => 'array', 'services' => 'array', 'is_active' => 'boolean', 'lat' => 'float', 'lng' => 'float', 'max_weight' => 'float'];
+        return ['hours' => 'array', 'services' => 'array', 'is_active' => 'boolean', 'lat' => 'float', 'lng' => 'float', 'max_weight' => 'float', 'hold_days' => 'integer'];
     }
 
     /** الاسم بلغة الواجهة: الإنجليزي إن وُجد وكانت الواجهة غير عربية */
