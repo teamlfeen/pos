@@ -54,7 +54,8 @@
                 <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('أقصى % من الفاتورة') }}</dt><dd class="font-medium tabular-nums" dir="ltr">{{ $cashback['max_redeem_pct'] }}%</dd></div>
                 <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('صلاحية الكاش باك') }}</dt><dd class="font-medium">{{ $cashback['expiry_days'] ? __(':n يومًا', ['n' => $cashback['expiry_days']]) : __('لا ينتهي') }}</dd></div>
                 <div class="flex justify-between gap-3 border-t border-slate-100 pt-2 dark:border-slate-800"><dt class="text-slate-500">{{ __('الالتزام القائم (ح/2112)') }}</dt><dd class="font-medium tabular-nums">{{ number_format($cbStats['liability'], 2) }}</dd></div>
-                <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('هذا الشهر') }}</dt><dd class="font-medium tabular-nums">{{ number_format($cbStats['month'], 2) }} · {{ __(':count عميل لديه رصيد', ['count' => $n($cbStats['members'])]) }}</dd></div>
+                <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('مكتسب هذا الشهر') }}</dt><dd class="font-medium tabular-nums">{{ number_format($cbStats['month'], 2) }}</dd></div>
+                <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('عملاء لديهم رصيد') }}</dt><dd class="font-medium tabular-nums">{{ $n($cbStats['members']) }}</dd></div>
             </dl>
         </div>
 
