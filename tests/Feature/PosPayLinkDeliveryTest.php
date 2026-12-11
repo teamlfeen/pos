@@ -79,7 +79,8 @@ class PosPayLinkDeliveryTest extends TestCase
         $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()
             ->assertSee('data-pl-send', false)->assertSee('رمز QR على الشاشة')->assertSee('طباعة الإيصال تلقائيًا');
         $this->actingAs($this->owner)->get(route('pos', ['register' => $this->register->id]))->assertOk()
-            ->assertSee('"after":"print"', false)->assertSee('data-link-count', false)->assertSee('id="linksDlg"', false);
+            ->assertSee('"after":"print"', false)->assertSee('data-link-count', false)->assertSee('id="linksDlg"', false)
+            ->assertDontSee('data-link-expiry', false)->assertDontSee('الصلاحية من الآن'); // الصلاحية من إعداد المتجر فقط، لا تُختار في نافذة الرابط
 
         // لا وسيلة = خطأ، ووسيلة خارج الإعداد ترفض قبل حفظ أي طلب
         $this->actingAs($this->owner)->put(route('online-stores.pos-link.update', $this->store), ['on' => 1, 'methods' => ['mada'], 'minutes' => 1440, 'send' => [], 'after' => 'dialog'])->assertSessionHasErrors('send');

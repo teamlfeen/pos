@@ -965,17 +965,12 @@
         <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
                 <div id="lwTitle" class="text-lg font-bold">{{ __('رابط الدفع') }}</div>
-                <div class="text-sm text-slate-500"><bdi id="lwRef" dir="ltr" class="tabular-nums"></bdi> · <bdi id="lwPhone" dir="ltr" class="tabular-nums"></bdi></div>
+                <div class="text-sm text-slate-500"><bdi id="lwRef" dir="ltr" class="tabular-nums"></bdi><span id="lwPhoneSep"> · </span><bdi id="lwPhone" dir="ltr" class="tabular-nums"></bdi></div>
             </div>
             <span id="lwState" class="badge badge-warn shrink-0" aria-live="polite">{{ __('بانتظار الدفع') }}</span>
         </div>
         <div id="lwAmt" class="mt-3 text-center text-3xl font-bold tabular-nums"></div>
         <p id="lwLeft" class="mt-1 hidden text-center text-sm text-slate-500"><span>{{ __('ينتهي الرابط خلال') }}</span> <bdi dir="ltr" class="font-semibold tabular-nums"></bdi></p>
-        {{-- تغيير الصلاحية من النافذة (TAS-3097): تبدأ المدة المختارة من الآن --}}
-        <div id="lwExp" class="mt-2 hidden items-center justify-center gap-2 text-sm" data-link-expiry>
-            <label for="lwExpSel" class="text-slate-500">{{ __('الصلاحية من الآن') }}</label>
-            <select id="lwExpSel" class="input !w-auto !py-1 text-sm"><option value="">{{ __('اختر مدة') }}</option>@foreach (\App\Services\LfeenPay::MINUTES as $m)<option value="{{ $m }}">{{ \App\Services\LfeenPay::minutesLabel($m) }}</option>@endforeach</select>
-        </div>
         <p id="lwSent" class="mt-3 flex items-center justify-center gap-1.5 rounded-xl bg-slate-100 p-2 text-center text-sm font-semibold dark:bg-slate-800" aria-live="polite"></p>
         <div id="lwQr" class="mt-3 hidden text-center">
             <img alt="{{ __('رمز QR لرابط الدفع') }}" class="mx-auto size-48 rounded-xl border border-slate-200 bg-white p-2 dark:border-slate-700">
@@ -2452,7 +2447,7 @@
         // فيكمل الكاشير البيع ويصله تنبيه عند الدفع، ثم ما يحدده إعداد المتجر (الفاتورة بخيارات الطباعة، أو طباعة تلقائية، أو تنبيه فقط)
         const LINKS_URL = `{{ route('pos.pay-links.index', ['register' => $register->id]) }}`, LINK_KNOWN = 'plKnown:' + register;
         let links = [], linkCur = null;
-        const linkUrl = (name, id) => ({show: `{{ route('pos.pay-links.show', '__ID__') }}`, send: `{{ route('pos.pay-links.send', '__ID__') }}`, cancel: `{{ route('pos.pay-links.cancel', '__ID__') }}`, expiry: `{{ route('pos.pay-links.expiry', '__ID__') }}`, resume: `{{ route('pos.pay-links.resume', '__ID__') }}`, discard: `{{ route('pos.pay-links.discard', '__ID__') }}`})[name].replace('__ID__', id);
+        const linkUrl = (name, id) => ({show: `{{ route('pos.pay-links.show', '__ID__') }}`, send: `{{ route('pos.pay-links.send', '__ID__') }}`, cancel: `{{ route('pos.pay-links.cancel', '__ID__') }}`,resume: `{{ route('pos.pay-links.resume', '__ID__') }}`, discard: `{{ route('pos.pay-links.discard', '__ID__') }}`})[name].replace('__ID__', id);
         const linkKnown = () => { try { return JSON.parse(localStorage.getItem(LINK_KNOWN)) || {}; } catch { return {}; } };
         const viaOf = k => PAY_LINK?.send.find(v => v.key === k);
         const icon = d => `<svg class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="${d}"/></svg>`;
@@ -2499,7 +2494,6 @@
             $('lwCancel').classList.toggle('hidden', st !== 'open' || !!d.pay_link.paying);
             $('lwResume').classList.toggle('hidden', !d.draft); $('lwResume').onclick = () => { $('linkWait').close(); draftResume(d.pay_request_id); };
             linkCountdown(d);
-            const exp = st === 'open' && !d.pay_link.paying && !d.pay_link.direct; $('lwExp').classList.toggle('hidden', !exp); $('lwExp').classList.toggle('flex', exp); $('lwExpSel').value = '';
             $('dPayNote').textContent = __('صالح حتى :t. تصدر الفاتورة تلقائيًا بعد نجاح الدفع.').replace(':t', d.pay_link.expires_at);
             $('dPayLink').classList.toggle('hidden', st !== 'open' || !!d.pay_link.direct);
             $('lwTitle').textContent = d.pay_link.direct ? __('الدفع عبر :name').replace(':name', laterName(d.pay_link.direct)) : __('رابط الدفع'); $('lwCancel').textContent = d.pay_link.direct ? __('إلغاء طلب :name').replace(':name', laterName(d.pay_link.direct)) : __('إلغاء الرابط');
@@ -2507,7 +2501,7 @@
         // نافذة الرابط: من الإصدار (مع نتيجة الإرسال) أو من قائمة «روابط الدفع»
         function linkOpen(d, sent) {
             linkCur = d.pay_request_id;
-            $('lwRef').textContent = d.reference; $('lwPhone').textContent = d.pay_link.phone || ''; $('lwAmt').textContent = money(d.total);
+            $('lwRef').textContent = d.reference; $('lwPhone').textContent = d.pay_link.phone || ''; $('lwPhoneSep').classList.toggle('hidden', !d.pay_link.phone); $('lwAmt').textContent = money(d.total);
             $('dPayUrl').value = d.pay_link.url;
             $('dPayNote').textContent = __('صالح حتى :t. تصدر الفاتورة تلقائيًا بعد نجاح الدفع.').replace(':t', d.pay_link.expires_at);
             $('dPayCopy').onclick = async () => { try { await navigator.clipboard.writeText(d.pay_link.url); } catch { $('dPayUrl').select(); document.execCommand('copy'); } window.toast?.(__('نُسخ رابط الدفع.'), 'success'); };
@@ -2522,13 +2516,6 @@
             $('lwTel').classList.toggle('hidden', !!d.pay_link.phone); $('lwTel').value = ''; // رابط بلا جوال (QR أو نسخ): يُكتب للرسالة أو واتساب (TAS-3361)
             linkSentLine(d, sent === undefined ? (d.pay_link.via ? {via: d.pay_link.via, ok: true, auto: !!viaOf(d.pay_link.via)?.auto} : null) : sent);
             linkState(d);
-            $('lwExpSel').onchange = async e => {
-                if (!e.target.value) return;
-                const r = await post(linkUrl('expiry', d.pay_request_id), {minutes: +e.target.value});
-                const x = await r.json().catch(() => null);
-                if (x?.pay_link) { d.pay_link = x.pay_link; linkState(x); }
-                if (r.ok) window.toast?.(__('تغيّرت صلاحية الرابط.'), 'success'); else flash(errText(x || {}), 'error');
-            };
             $('lwCancel').onclick = async () => {
                 if (!confirm(__('إلغاء رابط الدفع؟ يبقى الطلب مسودة «لم يتم الدفع» تكمل دفعها بطريقة أخرى.'))) return;
                 const r = await post(linkUrl('cancel', d.pay_request_id), {});
