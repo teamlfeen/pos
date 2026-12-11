@@ -97,6 +97,7 @@ class Ledger
             $source instanceof EosRun => $this->eosAccrual($source),
             $source instanceof EosSettlement => $this->eosSettlement($source),
             $source instanceof CodRemittance => $this->codRemittance($source),
+            $source instanceof \App\Models\LfeenSettlement => $this->lfeenSettlement($source),
             $source instanceof FinancialAccount => $this->openingCash($source),
             $source instanceof Party => $this->partyOpening($source),
             $source instanceof LoyaltyTransaction => $source->invoice_id ? $this->enqueue('invoice', (int) $source->invoice_id) : $this->loyalty($source),
@@ -143,6 +144,7 @@ class Ledger
                 $run(EosRun::where('establishment_id', $establishmentId), fn ($r) => $this->eosAccrual($r));
                 $run(EosSettlement::where('establishment_id', $establishmentId), fn ($r) => $this->eosSettlement($r));
                 $run(CodRemittance::where('establishment_id', $establishmentId), fn ($r) => $this->codRemittance($r));
+                $run(\App\Models\LfeenSettlement::where('establishment_id', $establishmentId), fn ($r) => $this->lfeenSettlement($r));
                 $run(FinancialAccount::withTrashed()->where('establishment_id', $establishmentId), fn ($r) => $this->openingCash($r));
                 $run(Party::where('establishment_id', $establishmentId)->where('opening_balance', '!=', 0), fn ($r) => $this->partyOpening($r));
                 $run(LoyaltyTransaction::where('establishment_id', $establishmentId)->whereNull('invoice_id'), fn ($r) => $this->loyalty($r));
@@ -599,6 +601,25 @@ class Ledger
             [$account, -(float) $r->net, 'description' => 'صافي التاجر'],
             ['income_service', -(float) $r->fees, 'description' => 'رسوم الشحن', 'party_id' => null],
         ], $r->user_id);
+    }
+
+    /**
+     * تسوية نقاط لفين الشهرية عند دفعها (TAS-3375): تصفّي «حساب نقاط لفين» بصافي التسوية مقابل الحساب المالي للمتجر.
+     * الصافي الموجب (المستبدل أكثر من الرسوم) يدخل الحساب، والسالب يخرج منه للفين.
+     */
+    public function lfeenSettlement(\App\Models\LfeenSettlement $s): void
+    {
+        $fin = $s->financial_account_id ? FinancialAccount::withTrashed()->find($s->financial_account_id) : null;
+        if ($s->status !== 'paid' || ! $fin || abs((float) $s->net) < 0.005) {
+            $this->remove($s, 'lfeen_settlement');
+
+            return;
+        }
+        $label = 'تسوية نقاط لفين '.$s->number;
+        $this->write($s, 'lfeen_settlement', $s->establishment_id, null, $s->paid_at, $label, $s->reference ?: $s->number, [
+            [Chart::forFinancial($fin)->id, (float) $s->net, 'description' => $label],
+            ['lfeen_points_account', -(float) $s->net, 'description' => $label],
+        ], null);
     }
 
     public function partyOpening(Party $p): void

@@ -2,13 +2,17 @@
 
 namespace App\Services;
 
+use App\Accounting\Ledger;
 use App\Models\CustomerAccount;
 use App\Models\CustomerAccountLink;
+use App\Models\FinancialAccount;
 use App\Models\Invoice;
 use App\Models\LfeenPointTransaction;
+use App\Models\LfeenSettlement;
 use App\Models\Party;
 use App\Models\User;
 use App\Platform\LfeenPoints;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -155,6 +159,77 @@ class LfeenPointsService
             });
 
         return $total;
+    }
+
+    /** الحركات التي تدخل التسوية: رسوم المنح (الكسب وعكسه) وقيمة الاستبدال (الاستبدال ورده) */
+    public const SETTLED = ['earn', 'reverse', 'redeem', 'refund'];
+
+    /**
+     * يُعدّ تسويات شهر (الافتراضي الشهر الماضي) لكل متجر له حركات غير مسوّاة حتى نهايته (أمر lfeen-points:settle).
+     * الحركة المتأخرة عن شهر سابق تدخل أول تسوية مستحقة بعدها. صافي التسوية = قيمة المستبدل − رسوم المنح.
+     *
+     * @return int عدد التسويات التي أُنشئت أو حُدّثت
+     */
+    public function settle(?string $month = null): int
+    {
+        $tz = config('app.display_timezone');
+        $start = $month ? Carbon::createFromFormat('Y-m-d', $month.'-01', $tz)->startOfDay() : now($tz)->subMonthNoOverflow()->startOfMonth();
+        $end = $start->copy()->endOfMonth();
+        $until = $end->copy()->addSecond()->setTimezone(config('app.timezone'));
+        $stores = LfeenPointTransaction::whereNull('lfeen_settlement_id')->whereNotNull('establishment_id')->whereIn('type', self::SETTLED)
+            ->where('created_at', '<', $until)->distinct()->reorder()->pluck('establishment_id');
+        $count = 0;
+        foreach ($stores as $storeId) {
+            DB::transaction(function () use ($storeId, $start, $end, $until, &$count) {
+                $s = LfeenSettlement::lockForUpdate()->firstOrCreate(
+                    ['establishment_id' => $storeId, 'period_start' => $start->toDateString()],
+                    ['period_end' => $end->toDateString(), 'number' => 'LPS-'.$start->format('Ym').'-'.$storeId, 'status' => 'open'],
+                );
+                if ($s->status !== 'open') {
+                    return; // دُفعت: ما يتأخر عنها يدخل تسوية الشهر التالي
+                }
+                LfeenPointTransaction::whereNull('lfeen_settlement_id')->where('establishment_id', $storeId)->whereIn('type', self::SETTLED)
+                    ->where('created_at', '<', $until)->update(['lfeen_settlement_id' => $s->id]);
+                $this->totals($s);
+                $count++;
+            });
+        }
+
+        return $count;
+    }
+
+    /** يعيد حساب مجاميع التسوية من حركاتها */
+    public function totals(LfeenSettlement $s): LfeenSettlement
+    {
+        $t = LfeenPointTransaction::where('lfeen_settlement_id', $s->id)->reorder()
+            ->selectRaw("SUM(CASE WHEN type IN ('earn', 'reverse') THEN points ELSE 0 END) AS ip, SUM(fee) AS fee,
+                SUM(CASE WHEN type IN ('redeem', 'refund') THEN points ELSE 0 END) AS rp, SUM(value) AS val")->first();
+        $fee = round((float) $t->fee, 2);
+        $value = round((float) $t->val, 2);
+        $s->update(['issued_points' => (int) $t->ip, 'issued_fee' => $fee, 'redeemed_points' => -(int) $t->rp, 'redeemed_value' => $value, 'net' => round($value - $fee, 2)]);
+
+        return $s;
+    }
+
+    /**
+     * تسجيل دفع التسوية من إدارة لفين: الصافي الموجب تحوّله لفين للمتجر، والسالب يدفعه المتجر للفين.
+     * في دفتر المتجر يُصفّى «حساب نقاط لفين» مقابل حساب التسوية المعتمد للمتجر (أو أول حساب بنكي فعّال).
+     */
+    public function markPaid(LfeenSettlement $settlement, string $reference, ?int $adminId = null): LfeenSettlement
+    {
+        return DB::transaction(function () use ($settlement, $reference, $adminId) {
+            $s = LfeenSettlement::whereKey($settlement->id)->lockForUpdate()->first();
+            if ($s->status !== 'open') {
+                throw ValidationException::withMessages(['settlement' => __('التسوية ليست مستحقة.')]);
+            }
+            $bank = StorePayments::payoutAccount($s->establishment_id)
+                ?? FinancialAccount::where('establishment_id', $s->establishment_id)->where('type', 'bank')->where('is_active', true)->orderBy('id')->first()
+                ?? FinancialAccount::where('establishment_id', $s->establishment_id)->where('type', 'cash')->where('is_active', true)->orderBy('id')->first();
+            $s->update(['status' => 'paid', 'reference' => $reference, 'paid_at' => now(), 'paid_by_admin_id' => $adminId, 'financial_account_id' => $bank?->id]);
+            Ledger::queue($s);
+
+            return $s;
+        });
     }
 
     private function expiry(array $s): ?string

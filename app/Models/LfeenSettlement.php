@@ -24,8 +24,24 @@ class LfeenSettlement extends Model
         return $this->belongsTo(Establishment::class);
     }
 
+    public function financialAccount(): BelongsTo
+    {
+        return $this->belongsTo(FinancialAccount::class);
+    }
+
     public function transactions(): HasMany
     {
         return $this->hasMany(LfeenPointTransaction::class);
+    }
+
+    public function statusLabel(): string
+    {
+        return __(self::STATUSES[$this->status] ?? $this->status);
+    }
+
+    /** الشهر بالصيغة 2026-11 */
+    public function month(): string
+    {
+        return $this->period_start->format('Y-m');
     }
 }

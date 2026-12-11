@@ -89,6 +89,17 @@ Artisan::command('lfeen-points:expire', function (\App\Services\LfeenPointsServi
 })->purpose('إنهاء دفعات نقاط لفين التي فات تاريخها (TAS-3375)');
 Schedule::command('lfeen-points:expire')->dailyAt('00:23')->timezone(config('app.display_timezone'));
 
+Artisan::command('lfeen-points:settle {month? : الشهر بالصيغة 2026-11، والافتراضي الشهر الماضي}', function (\App\Services\LfeenPointsService $points) {
+    $month = $this->argument('month');
+    if ($month && ! preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month)) {
+        $this->error('الشهر بالصيغة 2026-11.');
+
+        return 1;
+    }
+    $this->info('تسويات نقاط لفين: '.$points->settle($month));
+})->purpose('إعداد تسويات نقاط لفين الشهرية مع المتاجر (TAS-3375)');
+Schedule::command('lfeen-points:settle')->monthlyOn(1, '01:10')->timezone(config('app.display_timezone'));
+
 Artisan::command('discount-cards:renew', function (\App\Services\DiscountCards $cards) {
     $this->info('طلبات تجديد: '.$cards->renewDue());
 })->purpose('طلبات تجديد بطاقات الخصم المتجددة قبل انتهائها بثلاثة أيام (TAS-3374)');

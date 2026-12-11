@@ -367,6 +367,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // مدفوعات المتاجر الإلكترونية وتسوياتها (TAS-2771)
         Route::get('/lfeen-points', [Admin\LfeenPointsController::class, 'index'])->name('lfeen-points.index');
         Route::put('/lfeen-points', [Admin\LfeenPointsController::class, 'update'])->name('lfeen-points.update');
+        Route::post('/lfeen-points/settle', [Admin\LfeenPointsController::class, 'settle'])->middleware('throttle:10,1')->name('lfeen-points.settle');
+        Route::post('/lfeen-points/settlements/{settlement}/pay', [Admin\LfeenPointsController::class, 'pay'])->whereNumber('settlement')->name('lfeen-points.pay');
         Route::get('/store-payments', [Admin\StorePaymentController::class, 'index'])->name('store-payments.index');
         Route::put('/store-payments', [Admin\StorePaymentController::class, 'update'])->name('store-payments.update');
         Route::put('/store-payments/hyperpay', [Admin\StorePaymentController::class, 'hyperpay'])->name('store-payments.hyperpay');
@@ -1653,6 +1655,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/branch-lease-payments/{payment}/pay', 'payLease')->whereNumber('payment')->name('branch-lease-payments.pay');
         Route::post('/branch-utilities/{utility}/bills', 'storeBill')->wherePublicId('utility')->name('branch-utilities.bills.store');
     });
+    Route::get('/accounting/lfeen-points', [\App\Http\Controllers\LfeenPointsStatementController::class, 'index'])->middleware('can:accounting')->name('accounting.lfeen-points');
     Route::prefix('accounting/prepaid')->name('accounting.prepaids')->middleware('can:accounting')->controller(PrepaymentController::class)->group(function () {
         Route::get('/', 'prepaids');
         Route::post('/', 'storePrepaid')->name('.store');

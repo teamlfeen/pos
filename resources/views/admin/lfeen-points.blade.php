@@ -70,4 +70,56 @@
 
         <div class="flex justify-end"><button class="btn btn-primary">{{ __('حفظ') }}</button></div>
     </form>
+
+    <section class="mt-6" id="settlements" data-lfeen-settlements>
+        <div class="flex flex-wrap items-end justify-between gap-3">
+            <div>
+                <h2 class="font-bold">{{ __('التسويات مع المتاجر') }}</h2>
+                <p class="mt-1 text-xs text-slate-500">{{ __('تُعدّ أول كل شهر للشهر الماضي. الصافي الموجب تحوّله لفين للمتجر، والسالب يدفعه المتجر للفين. ويُقيَّد الدفع في دفتر المتجر على «حساب نقاط لفين».') }}</p>
+                @if ((int) $due->n)
+                    <p class="mt-1 text-sm font-semibold">{{ __(':n تسوية مستحقة: للمتاجر :in ريال، وعلى المتاجر :out ريال', ['n' => $due->n, 'in' => $num($due->paid_out), 'out' => $num($due->paid_in)]) }}</p>
+                @endif
+            </div>
+            <form method="POST" action="{{ route('admin.lfeen-points.settle') }}" class="flex items-center gap-2" data-lfeen-settle>@csrf
+                <input type="month" name="month" class="input !w-40" value="{{ old('month', $lastMonth) }}" max="{{ now(config('app.display_timezone'))->format('Y-m') }}" required aria-label="{{ __('الشهر') }}">
+                <button class="btn whitespace-nowrap">{{ __('إعداد التسويات') }}</button>
+            </form>
+        </div>
+        <div class="mt-3 flex flex-wrap gap-2 text-sm">
+            <a href="{{ route('admin.lfeen-points.index') }}#settlements" @class(['chip', 'chip-on' => ! $status])>{{ __('الكل') }}</a>
+            @foreach (\App\Models\LfeenSettlement::STATUSES as $key => $label)
+                <a href="{{ route('admin.lfeen-points.index', ['status' => $key]) }}#settlements" @class(['chip', 'chip-on' => $status === $key])>{{ __($label) }}</a>
+            @endforeach
+        </div>
+        <div class="card mt-3 overflow-x-auto p-0">
+            <table class="table">
+                <thead><tr><th>{{ __('التسوية') }}</th><th>{{ __('المتجر') }}</th><th class="text-end">{{ __('النقاط الممنوحة') }}</th><th class="text-end">{{ __('رسوم المنح') }}</th><th class="text-end">{{ __('النقاط المستبدلة') }}</th><th class="text-end">{{ __('قيمة المستبدل') }}</th><th class="text-end">{{ __('الصافي') }}</th><th>{{ __('الحالة') }}</th><th></th></tr></thead>
+                <tbody>
+                @forelse ($settlements as $s)
+                    <tr class="whitespace-nowrap" data-settlement="{{ $s->id }}">
+                        <td><bdi dir="ltr" class="font-semibold">{{ $s->number }}</bdi><div class="text-xs text-slate-500"><bdi dir="ltr">{{ $s->month() }}</bdi></div></td>
+                        <td>{{ $s->establishment?->name }}</td>
+                        <td class="text-end tabular-nums">{{ number_format($s->issued_points) }}</td>
+                        <td class="text-end tabular-nums">{{ $num($s->issued_fee) }}</td>
+                        <td class="text-end tabular-nums">{{ number_format($s->redeemed_points) }}</td>
+                        <td class="text-end tabular-nums">{{ $num($s->redeemed_value) }}</td>
+                        <td class="text-end font-bold tabular-nums">{{ $num(abs((float) $s->net)) }}<div class="text-xs font-normal text-slate-500">{{ (float) $s->net >= 0 ? __('للمتجر') : __('على المتجر') }}</div></td>
+                        <td><span @class(['badge', 'badge-warn' => $s->status === 'open', 'badge-good' => $s->status === 'paid'])>{{ $s->statusLabel() }}</span>@if ($s->reference)<div class="text-xs text-slate-500"><bdi dir="ltr">{{ $s->reference }}</bdi></div>@endif</td>
+                        <td class="text-end">
+                            @if ($s->status === 'open')
+                                <form method="POST" action="{{ route('admin.lfeen-points.pay', $s) }}" class="flex items-center justify-end gap-1" data-lfeen-settlement-pay>@csrf
+                                    <input name="reference" class="input !w-36 !py-1 text-xs" dir="ltr" required placeholder="{{ __('رقم الحوالة') }}" aria-label="{{ __('رقم الحوالة') }}">
+                                    <button class="btn btn-primary !py-1 text-xs">{{ __('تسجيل الدفع') }}</button>
+                                </form>
+                            @endif
+                        </td>
+                    </tr>
+                @empty
+                    <x-empty-row cols="9" compact :hint="__('تُعدّ أول كل شهر، أو من «إعداد التسويات».')">{{ __('لا توجد تسويات بعد.') }}</x-empty-row>
+                @endforelse
+                </tbody>
+            </table>
+        </div>
+        <div class="mt-3">{{ $settlements->links() }}</div>
+    </section>
 </x-layouts.admin>

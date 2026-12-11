@@ -48,7 +48,7 @@ class LedgerAudit
         $bal = DB::table('journal_lines')->join('journal_entries as e', 'e.id', '=', 'journal_lines.journal_entry_id')
             ->join('ledger_accounts as a', 'a.id', '=', 'journal_lines.ledger_account_id')
             ->where('e.establishment_id', $estId)->where('e.status', 'posted')
-            ->whereIn('a.system_key', ['receivable', 'payable', 'inventory', 'gift_cards', 'customer_deposits', 'cashback_liability'])
+            ->whereIn('a.system_key', ['receivable', 'payable', 'inventory', 'gift_cards', 'customer_deposits', 'cashback_liability', 'lfeen_points_account'])
             ->groupBy('a.system_key')->selectRaw('a.system_key k, SUM(debit) - SUM(credit) b')->pluck('b', 'k')->map(fn ($v) => (float) $v);
 
         // 3) الذمم: صافي حسابي العملاء والموردين = مجموع أرصدة الأطراف (مستحق لنا +)
@@ -73,6 +73,15 @@ class LedgerAudit
         $deposits = (float) DB::table('customer_deposits')->where('establishment_id', $estId)->where('status', 'open')
             ->selectRaw('SUM((amount - used_amount - refunded_amount) * 100.0 / (100 + vat_rate)) v')->value('v');
         $add('deposits', 'التزام العربون', -($bal['customer_deposits'] ?? 0), $deposits, __('حساب العربون مقابل المتبقي من العربون المفتوح (قبل الضريبة).'));
+
+        // نقاط لفين (TAS-3375): رصيد «حساب نقاط لفين» = قيمة المستبدل − رسوم المنح فيما لم تُدفع تسويته (لمتجر له حركات فقط)
+        $lfeen = DB::table('lfeen_point_transactions')->where('establishment_id', $estId)->whereIn('type', ['earn', 'reverse', 'redeem', 'refund'])
+            ->where(fn ($q) => $q->whereNull('lfeen_settlement_id')->orWhereIn('lfeen_settlement_id', DB::table('lfeen_settlements')->where('status', 'open')->select('id')))
+            ->selectRaw('COUNT(*) n, COALESCE(SUM(value), 0) - COALESCE(SUM(fee), 0) v')->first();
+        if ($lfeen->n || abs($bal['lfeen_points_account'] ?? 0) >= 0.005) {
+            $add('lfeen_points', 'حساب نقاط لفين', $bal['lfeen_points_account'] ?? 0, (float) $lfeen->v,
+                __('رصيد الحساب مقابل صافي حركات نقاط لفين التي لم تُدفع تسويتها (المستبدل − رسوم المنح).'));
+        }
 
         return $checks;
     }

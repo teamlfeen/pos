@@ -98,6 +98,7 @@ class AppServiceProvider extends ServiceProvider
             'medical_visit' => \App\Models\MedicalVisit::class,
             'lab_order' => \App\Models\LabOrder::class,
             'cod_remittance' => \App\Models\CodRemittance::class,
+            'lfeen_settlement' => \App\Models\LfeenSettlement::class,
         ]);
 
         // Webhooks الصادرة (TAS-3371): الأحداث بعد حفظ المعاملة
