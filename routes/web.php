@@ -2094,6 +2094,15 @@ Route::middleware('auth')->group(function () {
             Route::post('/{provider}/sync', 'syncStock')->whereIn('provider', ['zid', 'salla'])->middleware('throttle:10,1')->name('sync');
             Route::post('/{provider}/disconnect', 'disconnect')->whereIn('provider', ['zid', 'salla'])->name('disconnect');
         });
+        // الواجهة البرمجية العامة (TAS-3371): مفاتيح المنشأة وسجل الطلبات
+        Route::middleware('can:settings')->controller(\App\Http\Controllers\ApiKeyController::class)->prefix('developers')->name('developers.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/requests', 'requests')->name('requests');
+            Route::post('/keys', 'store')->name('keys.store');
+            Route::put('/keys/{apiKey}', 'update')->wherePublicId('apiKey')->name('keys.update');
+            Route::post('/keys/{apiKey}/rotate', 'rotate')->wherePublicId('apiKey')->name('keys.rotate');
+            Route::post('/keys/{apiKey}/revoke', 'revoke')->wherePublicId('apiKey')->name('keys.revoke');
+        });
         Route::middleware('can:settings')->controller(OnlineOrderController::class)->group(function () {
             Route::get('/online-stores', 'stores')->name('online-stores.index');
             // قسم المتجر في الإعدادات (TAS-2954): نظرة عامة بالحالة والجاهزية وأقسام المتجر

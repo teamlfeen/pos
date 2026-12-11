@@ -891,7 +891,7 @@ class ProductController extends Controller
     }
 
     /** الباركود فريد على مستوى المنشأة: باركودات الأصناف الأخرى ووحداتها */
-    private function assertBarcodesFree(Product $product, $codes): void
+    public static function assertBarcodesFree(Product $product, $codes): void
     {
         if ($codes->isEmpty()) {
             return;
@@ -913,7 +913,7 @@ class ProductController extends Controller
             return ['barcode' => preg_replace('/\s+/', '', $code), 'quantity' => max(1, (float) $qty)];
         })->unique('barcode');
 
-        $this->assertBarcodesFree($product, $rows->pluck('barcode'));
+        self::assertBarcodesFree($product, $rows->pluck('barcode'));
         $dup = $rows->pluck('barcode')->intersect($product->units()->whereNotNull('barcode')->pluck('barcode'));
         if ($dup->isNotEmpty()) {
             throw ValidationException::withMessages(['barcodes' => __('الباركود مستخدم لوحدة من وحدات الصنف: :codes', ['codes' => $dup->join('، ')])]);

@@ -25,7 +25,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // خلف Caddy داخل شبكة Docker الخاصة (deploy/): الثقة بترويسات X-Forwarded-*
         $middleware->trustProxies(at: '*');
         $middleware->validateCsrfTokens(except: ['nafath/callback', 'nafath/lfeen/webhook', 'payments/hyperpay/webhook', 'payments/hyperpay/webhook/*', 'payments/lfeen/webhook', 'payments/tabby/notify', 'payments/tamara/notify', 'payments/tabby/notify/*', 'payments/tamara/notify/*', 'payments/simulator/*/payment','mcp', 'msp', 'oauth/register', 'oauth/token', 'oauth/revoke']);
-        $middleware->alias(['subscribed' => \App\Http\Middleware\EnsureSubscriptionActive::class, 'admin.access' => \App\Http\Middleware\EnsureAdminAccess::class]);
+        $middleware->alias(['subscribed' => \App\Http\Middleware\EnsureSubscriptionActive::class, 'admin.access' => \App\Http\Middleware\EnsureAdminAccess::class,
+            'public.api' => \App\Http\Middleware\PublicApiGate::class, 'public.scope' => \App\Http\Middleware\PublicApiScope::class, 'public.idempotent' => \App\Http\Middleware\PublicApiIdempotency::class]);
         $middleware->redirectGuestsTo(fn (Request $request) => $request->is('admin', 'admin/*') ? route('admin.login') : route('login'));
         $middleware->redirectUsersTo(fn (Request $request) => $request->is('admin', 'admin/*') ? route('admin.dashboard') : route('dashboard'));
     })
@@ -33,6 +34,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+        // الواجهة البرمجية العامة (TAS-3371): كل خطأ بالشكل الموحد {"error": {...}} — قبل معالجات API v1
+        $exceptions->render(fn (\Throwable $e, Request $request) => $request->is('api/public', 'api/public/*') ? \App\PublicApi\Errors::render($e, $request) : null);
         // رابط غير موجود يُعرض قبل الجلسة: لغة صفحة الخطأ من كوكي اللغة.
         // وفي API v1: رسالة مفهومة بلغة الطلب بدل نص Laravel الإنجليزي أو اسم النموذج الداخلي
         $exceptions->render(function (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e, Request $request) {

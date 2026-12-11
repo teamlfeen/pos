@@ -203,3 +203,22 @@ Route::prefix('v1')->group(function () {
         Route::post('/attendance/{action}', [AttendanceController::class, 'punch'])->where('action', 'check-in|check-out');
     });
 });
+
+// الواجهة البرمجية العامة للتكامل (TAS-3371): مفتاح المنشأة بنطاقات وحدود، وأخطاء موحدة، وترقيم بالمؤشر، وIdempotency-Key لكل POST.
+// التوثيق docs/PUBLIC_API.md
+Route::prefix('public/v1')->middleware('public.api')->name('public-api.')->group(function () {
+    Route::get('/me', \App\Http\Controllers\PublicApi\MeController::class)->name('me');
+    Route::middleware('public.scope:products:read')->group(function () {
+        Route::get('/products', [\App\Http\Controllers\PublicApi\ProductController::class, 'index'])->name('products.index');
+        Route::get('/products/{product}', [\App\Http\Controllers\PublicApi\ProductController::class, 'show'])->name('products.show');
+        Route::get('/categories', [\App\Http\Controllers\PublicApi\CategoryController::class, 'index'])->name('categories.index');
+        Route::get('/categories/{category}', [\App\Http\Controllers\PublicApi\CategoryController::class, 'show'])->name('categories.show');
+    });
+    Route::middleware(['public.scope:products:write', 'public.idempotent'])->group(function () {
+        Route::post('/products', [\App\Http\Controllers\PublicApi\ProductController::class, 'store'])->name('products.store');
+        Route::patch('/products/{product}', [\App\Http\Controllers\PublicApi\ProductController::class, 'update'])->name('products.update');
+        Route::post('/categories', [\App\Http\Controllers\PublicApi\CategoryController::class, 'store'])->name('categories.store');
+        Route::patch('/categories/{category}', [\App\Http\Controllers\PublicApi\CategoryController::class, 'update'])->name('categories.update');
+        Route::delete('/categories/{category}', [\App\Http\Controllers\PublicApi\CategoryController::class, 'destroy'])->name('categories.destroy');
+    });
+});
