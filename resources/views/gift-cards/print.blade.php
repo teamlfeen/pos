@@ -98,7 +98,7 @@
 @unless ($forPdf)
     <div class="toolbar">
         <button type="button" onclick="window.print()">{{ __('طباعة') }}</button>
-        @foreach (['card' => 'بطاقة (وجهين)', '80' => 'حراري 80', '58' => 'حراري 58'] as $k => $l)<a href="?format={{ $k }}" @class(['on' => $format === $k])>{{ __($l) }}</a>@endforeach
+        @foreach (['card' => 'بطاقة (وجهين)', '80' => 'حراري 80', '58' => 'حراري 58'] as $k => $l)<a href="?format={{ $k }}" data-pd-format @if ($format === (string) $k) data-pd-active @endif @class(['on' => $format === (string) $k])>{{ __($l) }}</a>@endforeach
         <a href="?format={{ $format }}&pdf=1">PDF</a>
     </div>
 @endunless
