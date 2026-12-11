@@ -68,7 +68,12 @@ class PublicApiPortalTest extends TestCase
         foreach ($ops as $op) {
             $page->assertSee('data-try="'.strtoupper($op['method']).' '.$op['path'].'"', false);
         }
-        $this->get(route('developer-portal', ['lang' => 'en']))->assertOk()->assertSee('Developer portal');
+        $this->get(route('developer-portal', ['lang' => 'en']))->assertOk()->assertSee('Developer portal')
+            ->assertSee('<article id="guide" class="doc" lang="en" dir="ltr">', false);
+
+        // الدليل الإنجليزي ترجمة للعربي بالعناوين نفسها، فلا يتأخر عنه حين يُضاف قسم
+        $headings = fn (string $file) => preg_match_all('/^#{2,3} /m', (string) file_get_contents(base_path($file)));
+        $this->assertSame($headings('docs/PUBLIC_API.md'), $headings('docs/PUBLIC_API.en.md'));
     }
 
     public function test_the_sandbox_is_a_separate_demo_establishment_reached_only_by_test_keys(): void

@@ -28,6 +28,7 @@
         .doc a { text-decoration: underline; }
         .doc code { direction: ltr; unicode-bidi: isolate; font-size: .85em; padding: .05rem .3rem; border-radius: .3rem; background: rgb(148 163 184 / .18); }
         .doc pre { direction: ltr; text-align: left; overflow-x: auto; margin: .75rem 0; padding: .75rem; border-radius: .6rem; border: 1px solid rgb(148 163 184 / .35); font-size: .8rem; line-height: 1.6; }
+        .doc :not(pre) > code { overflow-wrap: anywhere; }
         .doc pre code { background: none; padding: 0; font-size: inherit; }
         .doc table { width: 100%; border-collapse: collapse; margin: .75rem 0; font-size: .9rem; display: block; overflow-x: auto; }
         .doc th, .doc td { border: 1px solid rgb(148 163 184 / .35); padding: .4rem .6rem; text-align: start; vertical-align: top; }
@@ -81,7 +82,7 @@
         </aside>
 
         <div class="min-w-0">
-            <article id="guide" class="doc" lang="ar" dir="rtl">{!! $html !!}</article>
+            <article id="guide" class="doc" lang="{{ $guideEn ? 'en' : 'ar' }}" dir="{{ $guideEn ? 'ltr' : 'rtl' }}">{!! $html !!}</article>
 
             <section id="reference" class="mt-12">
                 <h2 class="mb-1 text-xl font-extrabold">{{ __('المرجع') }}</h2>
@@ -179,7 +180,7 @@ app.post("/lfeen", express.raw({ type: "application/json" }), (req, res) => {
                     <pre class="overflow-x-auto rounded-lg border border-slate-200 p-3 text-xs dark:border-slate-700" dir="ltr">curl {{ route('oauth-apps.token') }} -u "$CLIENT_ID:$CLIENT_SECRET" \
   -d grant_type=authorization_code -d code="$CODE" -d redirect_uri="https://app.example.com/callback" -d code_verifier="$VERIFIER"</pre>
                 </div>
-                <p class="text-sm text-slate-500">{{ __('الأحداث المتاحة:') }} @foreach ($events as $e => $x)<code class="me-1 text-xs" dir="ltr">{{ $e }}</code>@endforeach</p>
+                <div class="flex flex-wrap items-center gap-1.5 text-sm text-slate-500"><span>{{ __('الأحداث المتاحة:') }}</span> @foreach ($events as $e => $x)<code class="text-xs" dir="ltr">{{ $e }}</code> @endforeach</div>
             </section>
         </div>
     </div>

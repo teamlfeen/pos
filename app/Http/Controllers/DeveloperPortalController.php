@@ -19,8 +19,10 @@ class DeveloperPortalController extends Controller
 {
     public function index(Request $request): View
     {
-        app()->setLocale($request->input('lang') === 'en' ? 'en' : 'ar');
-        $path = base_path('docs/PUBLIC_API.md');
+        $en = $request->input('lang') === 'en';
+        app()->setLocale($en ? 'en' : 'ar');
+        // الدليل الإنجليزي ملف مستقل بالعناوين نفسها؛ وإن غاب يُعرض العربي
+        $path = base_path($en && is_file(base_path('docs/PUBLIC_API.en.md')) ? 'docs/PUBLIC_API.en.md' : 'docs/PUBLIC_API.md');
         [$html, $toc] = Cache::remember('dev-portal:'.md5_file($path), now()->addDay(), function () use ($path) {
             $html = Str::markdown((string) file_get_contents($path), ['html_input' => 'strip', 'allow_unsafe_links' => false]);
             $toc = [];
@@ -36,7 +38,7 @@ class DeveloperPortalController extends Controller
             return [$html, $toc];
         });
 
-        return view('developers.portal', ['html' => $html, 'toc' => $toc, 'ops' => collect(OpenApi::operations())->groupBy('tag'),
+        return view('developers.portal', ['html' => $html, 'toc' => $toc, 'guideEn' => str_ends_with($path, '.en.md'), 'ops' => collect(OpenApi::operations())->groupBy('tag'),
             'tags' => OpenApi::TAGS, 'scopes' => Scopes::ALL, 'events' => Webhooks::EVENTS, 'base' => url('/api/public/v1')]);
     }
 

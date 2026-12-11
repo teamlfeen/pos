@@ -423,7 +423,7 @@ $ok = abs(time() - $t) < 300 && hash_equals(hash_hmac('sha256', $t.'.'.file_get_
 - الفشل المتواصل 3 أيام يوقف النقطة (`disabled_reason: failing`) ويُنبَّه مالكو المتجر، وتُفعَّل من الإعدادات أو بـ `PATCH /webhooks/{id}` ‏`{"status": "enabled"}`.
 - **سجل الإرسال** في الإعدادات (30 يومًا): كل محاولة بالبدن ورد الخادم ومدته، وإعادة الإرسال اليدوية (محاولة واحدة فورًا، حتى لنقطة موقوفة).
 
-### إدارة النقاط والأحداث (`webhooks:read` و`webhooks:write`)
+### إدارة النقاط والأحداث (`webhooks:read`، `webhooks:write`)
 
 ```
 GET    /webhooks                 نقاط الاستقبال
