@@ -57,16 +57,21 @@ final class CustomerHub
         return $order && ($order['open'] || $order['at']->gt(now()->subDays(self::CLOSED_DAYS))) ? $order : null;
     }
 
-    /** نص الطلب على البطاقة: الحالة ثم الرقم («جاهز · #1024») */
+    /** نص الطلب على البطاقة: الحالة ثم الرقم («جاهز · #1024»)، والرقم معزول باتجاه LTR (LRI…PDI) لئلا تنقلب # في العربية */
     public static function orderText(?array $order): ?string
     {
-        return $order ? $order['label'].' · #'.ltrim($order['number'], '#') : null;
+        return $order ? $order['label'].' · '.self::isolate('#'.ltrim($order['number'], '#')) : null;
+    }
+
+    public static function isolate(string $ltr): string
+    {
+        return "\u{2066}".$ltr."\u{2069}";
     }
 
     /** رسالة شاشة القفل عند تغيّر حالة الطلب: «طلبك #1024: جاهز» */
     public static function notice(string $number, string $label): string
     {
-        return __('طلبك :n: :status', ['n' => '#'.ltrim($number, '#'), 'status' => $label]);
+        return __('طلبك :n: :status', ['n' => self::isolate('#'.ltrim($number, '#')), 'status' => $label]);
     }
 
     /** بطاقات الهدية والقسائم ورصيد الاسترجاع السارية للعميل، الأقرب انتهاءً أولًا */
@@ -87,7 +92,7 @@ final class CustomerHub
         $est = $party->establishment;
         $links = [];
         if ($order && $order['url']) {
-            $links[] = ['key' => 'track', 'label' => __('تتبّع الطلب'), 'text' => __('طلب :n: :status', ['n' => '#'.ltrim($order['number'], '#'), 'status' => $order['label']]), 'url' => $order['url']];
+            $links[] = ['key' => 'track', 'label' => __('تتبّع الطلب'), 'text' => __('طلب :n: :status', ['n' => self::isolate('#'.ltrim($order['number'], '#')), 'status' => $order['label']]), 'url' => $order['url']];
         }
         if ($order && $order['contact'] && $order['open']) {
             $links[] = ['key' => 'order_contact', 'label' => __('التواصل مع المتجر'), 'text' => __('راسل المتجر بشأن طلبك'), 'url' => $order['contact']];
