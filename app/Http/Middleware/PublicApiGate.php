@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\ApiAppToken;
 use App\Models\ApiKey;
 use App\Models\ApiRequest;
 use App\Models\Subscription;
@@ -26,7 +27,9 @@ class PublicApiGate
         $locale = $request->header('X-Locale') ?: $request->getPreferredLanguage(Locales::BASE);
         app()->setLocale(in_array($locale, Locales::BASE, true) ? $locale : 'ar');
 
-        $key = ApiKey::findActive($request->bearerToken());
+        // مفتاح المنشأة، أو رمز وصول تطبيق OAuth (يقود إلى مفتاح الربط)
+        $bearer = $request->bearerToken();
+        $key = $bearer && str_starts_with($bearer, ApiAppToken::PREFIX['access']) ? ApiAppToken::findValid($bearer, 'access')?->key : ApiKey::findActive($bearer);
         if (! $key) {
             return Errors::response($request, 401, 'authentication_error', 'invalid_api_key',
                 __('مفتاح API مفقود أو غير صالح. أرسله في الترويسة Authorization: Bearer <المفتاح>.'), null, [], ['WWW-Authenticate' => 'Bearer']);

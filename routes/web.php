@@ -837,6 +837,15 @@ Route::controller(McpOAuthController::class)->middleware('throttle:60,1')->group
     });
 });
 // رابط الرفع المؤقت للمساعد الذكي (TAS-2913)
+// OAuth للتطبيقات الخارجية في الواجهة البرمجية العامة (TAS-3371، المرحلة 5): الرموز والإلغاء لخادم التطبيق (بلا CSRF)، والموافقة لمن سجّل دخوله
+Route::controller(\App\Http\Controllers\OAuthAppController::class)->prefix('oauth/apps')->name('oauth-apps.')->group(function () {
+    Route::post('/token', 'token')->middleware('throttle:60,1')->name('token');
+    Route::post('/revoke', 'revoke')->middleware('throttle:60,1')->name('revoke');
+    Route::middleware(['auth', 'throttle:60,1'])->group(function () {
+        Route::get('/authorize', 'authorize')->name('authorize');
+        Route::post('/authorize', 'approve')->name('approve');
+    });
+});
 Route::prefix('u/{token}')->where(['token' => '[A-Za-z0-9]{48}'])->controller(McpUploadController::class)->middleware('throttle:30,1')->name('mcp-upload.')->group(function () {
     Route::get('/', 'show')->name('show');
     Route::post('/', 'store')->name('store');
@@ -2102,6 +2111,15 @@ Route::middleware('auth')->group(function () {
             Route::put('/keys/{apiKey}', 'update')->wherePublicId('apiKey')->name('keys.update');
             Route::post('/keys/{apiKey}/rotate', 'rotate')->wherePublicId('apiKey')->name('keys.rotate');
             Route::post('/keys/{apiKey}/revoke', 'revoke')->wherePublicId('apiKey')->name('keys.revoke');
+        });
+        // التطبيقات: المتصلة بالمنشأة، وتطبيقات المطوّر (TAS-3371، المرحلة 5)
+        Route::middleware('can:settings')->controller(\App\Http\Controllers\ApiAppController::class)->prefix('developers')->name('developers.')->group(function () {
+            Route::get('/apps', 'index')->name('apps.index');
+            Route::post('/apps', 'store')->name('apps.store');
+            Route::put('/apps/{app}', 'update')->wherePublicId('app')->name('apps.update');
+            Route::post('/apps/{app}/secret', 'secret')->wherePublicId('app')->name('apps.secret');
+            Route::delete('/apps/{app}', 'destroy')->wherePublicId('app')->name('apps.destroy');
+            Route::post('/connections/{apiKey}/revoke', 'disconnect')->wherePublicId('apiKey')->name('connections.revoke');
         });
         // Webhooks الصادرة (TAS-3371، المرحلة 3)
         Route::middleware('can:settings')->controller(\App\Http\Controllers\WebhookController::class)->prefix('developers')->name('developers.')->group(function () {

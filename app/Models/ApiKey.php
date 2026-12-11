@@ -50,6 +50,12 @@ class ApiKey extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    /** التطبيق الخارجي إن كان المفتاح ربط OAuth (TAS-3371، المرحلة 5) */
+    public function app(): BelongsTo
+    {
+        return $this->belongsTo(ApiApp::class, 'api_app_id');
+    }
+
     public function requests(): HasMany
     {
         return $this->hasMany(ApiRequest::class);

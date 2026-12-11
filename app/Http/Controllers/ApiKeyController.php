@@ -28,7 +28,7 @@ class ApiKeyController extends Controller
     public function index(Request $request): View
     {
         $estId = $request->user()->establishment_id;
-        $keys = ApiKey::query()->where('establishment_id', $estId)->with('creator:id,name')->orderByRaw('CASE WHEN revoked_at IS NULL THEN 0 ELSE 1 END')->orderByDesc('id')->get();
+        $keys = ApiKey::query()->where('establishment_id', $estId)->whereNull('api_app_id')->with('creator:id,name')->orderByRaw('CASE WHEN revoked_at IS NULL THEN 0 ELSE 1 END')->orderByDesc('id')->get();
         $stats = ApiRequest::query()->where('establishment_id', $estId)->where('created_at', '>=', now()->subDay())
             ->selectRaw('api_key_id, COUNT(*) AS total, SUM(CASE WHEN status >= 400 THEN 1 ELSE 0 END) AS failed')
             ->groupBy('api_key_id')->get()->keyBy('api_key_id');
@@ -83,7 +83,7 @@ class ApiKeyController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $estId = $request->user()->establishment_id;
-        $active = ApiKey::query()->where('establishment_id', $estId)->whereNull('revoked_at')->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))->count();
+        $active = ApiKey::query()->where('establishment_id', $estId)->whereNull('api_app_id')->whereNull('revoked_at')->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))->count();
         if ($active >= self::MAX_KEYS) {
             throw ValidationException::withMessages(['name' => __('وصلت إلى حد المفاتيح الفعّالة (:n). ألغِ مفتاحًا لا تستعمله أولًا.', ['n' => self::MAX_KEYS])]);
         }

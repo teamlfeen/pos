@@ -20,7 +20,8 @@ class MeController extends Controller
             'vat_number' => $est->vat_number, 'timezone' => config('app.display_timezone'),
             'activities' => Activity::query()->where('establishment_id', $est->id)->where('is_active', true)->pluck('mode')->unique()->values()->all(),
             'key' => ['id' => $key->public_id, 'name' => $key->name, 'mode' => $key->mode, 'scopes' => $key->scopes, 'rate_limit' => $key->rate_limit,
-                'expires_at' => $key->expires_at?->toIso8601ZuluString()],
+                'expires_at' => $key->expires_at?->toIso8601ZuluString(), 'auth' => $key->api_app_id ? 'oauth' : 'api_key',
+                'app' => $key->app ? ['client_id' => $key->app->client_id, 'name' => $key->app->name] : null],
         ]);
     }
 }

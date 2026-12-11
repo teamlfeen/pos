@@ -42,7 +42,7 @@ class WebhookController extends Controller
             throw new ApiError(409, 'invalid_request_error', 'webhook_limit', __('وصلت إلى حد نقاط الاستقبال (:n). احذف نقطة لا تستعملها أولًا.', ['n' => ApiWebhook::MAX]));
         }
         $hook = ApiWebhook::create(Webhooks::endpointData($this->input($request)) + ['establishment_id' => $this->est($request)->id,
-            'secret' => ApiWebhook::newSecret(), 'created_by' => $this->key($request)->created_by]);
+            'secret' => ApiWebhook::newSecret(), 'created_by' => $this->key($request)->created_by, 'api_key_id' => $this->key($request)->id]);
         Webhooks::forget();
 
         return $this->json(Webhooks::present($hook) + ['secret' => $hook->secret], 201);

@@ -193,7 +193,7 @@ class Permissions
             'online-stores' => ['المتجر الإلكتروني', ['online-stores'], ['settings']],
             'online-payments' => ['الدفع الإلكتروني', ['online-payments'], ['settings']],
             'integrations' => ['ربط زد وسلة', ['integrations'], ['settings']],
-            'developers' => ['الواجهة البرمجية: المفاتيح وسجل الطلبات', ['developers'], ['settings']],
+            'developers' => ['الواجهة البرمجية: المفاتيح والتطبيقات ونقاط Webhooks وسجل الطلبات', ['developers', 'oauth-apps'], ['settings']],
             'loyalty' => ['برنامج الولاء', ['loyalty', 'parties.loyalty'], ['settings']],
             'imports' => ['استيراد البيانات', ['imports'], null],
             'restaurant' => ['الطاولات وأقسام المطبخ والإضافات والمنيو الإلكتروني', ['restaurant.tables', 'restaurant.stations', 'restaurant.modifiers', 'menu-settings'], ['settings']],
