@@ -709,6 +709,31 @@ class StorefrontController extends Controller
         return OnlineOrder::where('establishment_id', $establishmentId)->where('party_id', $partyId);
     }
 
+    /**
+     * رصيدي ومكافآتي في المتجر (TAS-3369، المرحلة 2): بطاقة العميل من دفاتر المتجر (CustomerWallet::card)، وأهداف الشراء،
+     * وآخر حركات النقاط، وآخر الفواتير، والفروع والتواصل والشروط. عرض فقط، ولا يظهر ما لم يفعّله المتجر.
+     */
+    public function balance(string $slug): View|RedirectResponse
+    {
+        $store = $this->store($slug);
+        $customer = StoreCustomers::current($store->establishment_id);
+        if (! $customer) {
+            return redirect(StoreDomain::route('store.login', [$store->slug, 'next' => 'balance']));
+        }
+        $est = $store->establishment;
+        $customer->setRelation('establishment', $est);
+        $loyalty = \App\Services\Loyalty::enabled($est);
+
+        return view('store.balance', $this->shared($store, null) + [
+            'mine' => \App\Wallet\CustomerWallet::card($customer, $store),
+            'goals' => $loyalty ? array_values(array_filter(\App\Services\CustomerGoals::progressAll($customer, $est), fn ($g) => $g['stamps'] === null && $g['period'] !== 'invoice')) : [],
+            'moves' => $loyalty ? \App\Models\LoyaltyTransaction::where('party_id', $customer->id)->latest()->latest('id')->limit(10)->get(['id', 'type', 'points', 'note', 'created_at']) : collect(),
+            'invoices' => \App\Models\Invoice::where('establishment_id', $est->id)->where('party_id', $customer->id)->where('kind', 'sale')->where('status', 'issued')
+                ->whereNotNull('public_token')->latest()->latest('id')->limit(5)->get(['id', 'number', 'total', 'created_at', 'public_token']),
+            'info' => \App\Wallet\StoreInfo::for($est),
+        ]);
+    }
+
     /** مشترياتي الرقمية (TAS-2775): كل ما سُلِّم للعميل من رموز وتراخيص وملفات */
     public function digital(string $slug): View|RedirectResponse
     {

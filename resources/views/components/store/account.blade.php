@@ -8,6 +8,8 @@
         'orders' => [__('الطلبات'), $r('orders'), '<path d="M21 8 12 3 3 8v8l9 5 9-5V8z"/><path d="m3 8 9 5 9-5M12 13v8"/>', null],
         'pending' => [__('بانتظار الدفع'), $r('orders', ['status' => 'pending']), '<path d="M6 7h12l-1 13H7L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/>', $pending ?: null],
         ...(\App\Services\Messaging::customersOn($store->establishment) ? ['messages' => [__('رسائلي'), $r('messages'), '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8 10h8M8 14h5"/>', \App\Models\Conversation::where('establishment_id', $store->establishment_id)->where('channel', 'customer')->where('party_id', $customer->id)->sum('other_unread') ?: null]] : []),
+        // رصيدي ومكافآتي في المتجر (TAS-3369)
+        'balance' => [__('رصيدي ومكافآتي'), $r('balance'), '<path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.3 6.8 19.1l1-5.8L3.5 9.2l5.9-.9L12 3z"/>', null],
         'favorites' => [__('المفضلة'), $r('favorites'), '<path d="M12 20s-7-4.4-9.2-8.6C1.2 8.3 3 4.5 6.6 4.5c2.1 0 3.5 1.2 5.4 3.2 1.9-2 3.3-3.2 5.4-3.2 3.6 0 5.4 3.8 3.8 6.9C19 15.6 12 20 12 20z"/>', null],
         ...($hasDigital ? ['digital' => [__('مشترياتي الرقمية'), $r('digital'), '<path d="M12 4v11m0 0-4-4m4 4 4-4"/><path d="M5 19h14"/>', null]] : []),
         'addresses' => [__('عناويني'), $r('orders').'#addresses', '<path d="M12 21s-7-7.2-7-12a7 7 0 0 1 14 0c0 4.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>', null],

@@ -666,6 +666,7 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
         Route::get('/cart', [StorefrontController::class, 'cart'])->name('cart');
         Route::get('/checkout', [StorefrontController::class, 'checkout'])->name('checkout');
         Route::get('/orders', [StorefrontController::class, 'orders'])->name('orders');
+        Route::get('/balance', [StorefrontController::class, 'balance'])->name('balance'); // رصيدي ومكافآتي في المتجر (TAS-3369)
         Route::get('/policies', [StorefrontController::class, 'policies'])->name('policies');
         Route::get('/favorites', [StorefrontController::class, 'favorites'])->name('favorites');
         // مقارنة المنتجات و«شوهدت مؤخرًا» (TAS-2936)

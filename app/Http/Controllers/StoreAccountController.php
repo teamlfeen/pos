@@ -240,6 +240,7 @@ class StoreAccountController extends Controller
             'checkout' => StoreDomain::route('store.checkout', $store->slug),
             'orders' => StoreDomain::route('store.orders', $store->slug),
             'digital' => StoreDomain::route('store.digital', $store->slug),
+            'balance' => StoreDomain::route('store.balance', $store->slug),
             'favorites' => StoreDomain::route('store.favorites', $store->slug),
             'messages' => StoreDomain::route('store.messages', $store->slug),
             default => $store->url(),

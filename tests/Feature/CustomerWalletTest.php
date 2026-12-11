@@ -101,6 +101,29 @@ class CustomerWalletTest extends TestCase
         $this->assertSame(['voucher'], array_column($wallet['rewards'], 'type'));
     }
 
+    public function test_the_store_balance_page_shows_this_store_only_and_hides_what_it_did_not_enable(): void
+    {
+        $this->get(route('store.balance', ['shop-a'], false))->assertRedirect();
+        $this->signIn();
+
+        // بلا ولاء ولا رصيد: صفحة فارغة برابط التسوق، والقائمة فيها «رصيدي ومكافآتي»
+        $this->get(route('store.balance', ['shop-a'], false))->assertOk()->assertSee('data-empty', false)->assertSee('رصيدي ومكافآتي')
+            ->assertDontSee('data-points', false)->assertDontSee('data-moves', false)->assertSee('الشروط والسياسات');
+
+        $est = $this->owner->establishment->fresh();
+        $est->update(['settings' => array_merge($est->settings ?? [], ['loyalty' => array_merge($est->settings['loyalty'] ?? [], ['enabled' => true, 'point_value' => 0.1, 'min_redeem' => 100])])]);
+        $party = Party::where('establishment_id', $est->id)->where('phone', '0551112233')->firstOrFail();
+        app(\App\Services\Loyalty::class)->adjust($party, 250, 'ترحيب', $this->owner);
+
+        $this->get(route('store.balance', ['shop-a'], false))->assertOk()->assertDontSee('data-empty', false)
+            ->assertSee('data-points', false)->assertSee('250')->assertSee('تساوي 25.00', false)
+            ->assertSee('data-rewards', false)->assertSee('نقاطك تكفي للاستبدال')
+            ->assertSee('data-moves', false)->assertSee('تعديل يدوي')->assertSee('+250');
+
+        // نقاط متجر ألف لا تظهر في متجر باء
+        $this->get(route('store.balance', ['shop-b'], false))->assertOk()->assertSee('data-empty', false)->assertDontSee('data-points', false);
+    }
+
     public function test_the_wallet_hides_when_no_store_is_linked_and_skips_a_store_whose_customer_was_removed(): void
     {
         $account = $this->signIn();
