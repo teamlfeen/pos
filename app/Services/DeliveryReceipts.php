@@ -160,7 +160,7 @@ class DeliveryReceipts
     }
 
     /** يقبل data:image/png;base64 فقط، بحجم معقول، ويتحقق أنها صورة PNG فعلًا */
-    private static function decodeSignature(string $uri): ?string
+    public static function decodeSignature(string $uri): ?string
     {
         if (! preg_match('#^data:image/png;base64,([A-Za-z0-9+/=]+)$#', $uri, $m) || strlen($m[1]) > 1_400_000) {
             throw ValidationException::withMessages(['signature' => __('صورة التوقيع غير صالحة.')]);

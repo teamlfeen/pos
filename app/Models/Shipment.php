@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
@@ -42,7 +43,7 @@ class Shipment extends Model
     {
         return ['price_breakdown' => 'array', 'extra' => 'array', 'status_at' => 'datetime', 'delivered_at' => 'datetime',
             'actual_weight' => 'float', 'volumetric_weight' => 'float', 'chargeable_weight' => 'float', 'declared_value' => 'float',
-            'cod_amount' => 'float', 'price' => 'float'];
+            'cod_amount' => 'float', 'price' => 'float', 'pod' => 'array', 'cod_collected' => 'float'];
     }
 
     public function establishment(): BelongsTo
@@ -93,6 +94,26 @@ class Shipment extends Model
     public function events(): HasMany
     {
         return $this->hasMany(ShipmentEvent::class)->orderBy('id');
+    }
+
+    public function run(): BelongsTo
+    {
+        return $this->belongsTo(CourierRun::class, 'run_id');
+    }
+
+    public function driver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'driver_id');
+    }
+
+    public function scans(): HasMany
+    {
+        return $this->hasMany(ShipmentScan::class)->orderBy('id');
+    }
+
+    public function manifests(): BelongsToMany
+    {
+        return $this->belongsToMany(Manifest::class)->withPivot('received_at');
     }
 
     public function statusLabel(): string

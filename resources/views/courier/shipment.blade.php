@@ -4,12 +4,16 @@
     $kg = fn ($v) => rtrim(rtrim(number_format((float) $v, 3), '0'), '.');
     $tz = config('app.display_timezone');
     $b = $s->price_breakdown ?? [];
-    $moves = array_values(array_diff($next, ['cancelled']));
+    // التسليم وتعذّره بنافذتيهما (إثبات التسليم والسبب)، والإلغاء بزره
+    $moves = array_values(array_diff($next, ['cancelled', 'delivered', 'failed']));
+    $pod = $s->pod ?? [];
 @endphp
 <x-layouts.app :title="__('الشحنة :number', ['number' => $s->number])">
     <x-slot:actions>
         <a href="{{ route('courier.shipments.label', $s) }}" target="_blank" class="btn btn-ghost">{{ __('طباعة الملصقات') }}</a>
-        @if ($moves)<button type="button" class="btn btn-primary" onclick='openForm("dlg-status", {status: @json($moves[0])})'>{{ __('تغيير الحالة') }}</button>@endif
+        @if ($moves)<button type="button" @class(['btn', 'btn-primary' => ! in_array('delivered', $next, true), 'btn-ghost' => in_array('delivered', $next, true)]) onclick='openForm("dlg-status", {status: @json($moves[0])})'>{{ __('تغيير الحالة') }}</button>@endif
+        @if (in_array('failed', $next, true))<button type="button" class="btn btn-ghost" onclick='failShipment({{ json_encode(route('courier.shipments.fail', $s)) }})'>{{ __('تعذّر التسليم') }}</button>@endif
+        @if (in_array('delivered', $next, true))<button type="button" class="btn btn-primary" onclick='deliverShipment({{ json_encode(\App\Courier\Operations::dialog($s, $cur)) }})'>{{ __('تسليم الشحنة') }}</button>@endif
     </x-slot:actions>
     @include('courier._nav')
 
@@ -74,6 +78,27 @@
                 <p class="border-t border-slate-200 px-5 py-3 text-xs text-slate-500 dark:border-slate-800">{{ __('الوزن الفعلي :a كجم، والحجمي :v كجم، والمحتسب :c كجم.', ['a' => $kg($s->actual_weight), 'v' => $kg($s->volumetric_weight), 'c' => $kg($s->chargeable_weight)]) }}</p>
             </div>
 
+            @if ($s->status === 'delivered' && $pod)
+                <div class="card">
+                    <div class="mb-3 font-bold">{{ __('إثبات التسليم') }}</div>
+                    <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+                        <dt class="text-slate-500">{{ __('المستلم') }}</dt><dd>{{ $pod['name'] ?? '—' }}@if (! empty($pod['relation'])) · {{ __(\App\Courier\Operations::RELATIONS[$pod['relation']] ?? $pod['relation']) }}@endif</dd>
+                        @if (! empty($pod['id_number']))<dt class="text-slate-500">{{ __('رقم الهوية') }}</dt><dd class="tabular-nums"><span dir="ltr">{{ $pod['id_number'] }}</span></dd>@endif
+                        <dt class="text-slate-500">{{ __('رمز التسليم') }}</dt><dd>{{ ! empty($pod['code_ok']) ? __('صحيح') : __('لم يُدخل') }}</dd>
+                        @if ($s->cod_method)<dt class="text-slate-500">{{ __('التحصيل') }}</dt><dd class="tabular-nums">{{ $money($s->cod_collected) }} {{ $cur }} · {{ __(\App\Courier\Operations::COD_METHODS[$s->cod_method] ?? $s->cod_method) }}</dd>@endif
+                        @if (! empty($pod['by']))<dt class="text-slate-500">{{ __('سلّمها') }}</dt><dd>{{ $pod['by'] }}</dd>@endif
+                        <dt class="text-slate-500">{{ __('الوقت') }}</dt><dd class="tabular-nums"><span dir="ltr">{{ $s->delivered_at?->timezone($tz)->format('Y-m-d H:i') }}</span></dd>
+                        @if (isset($pod['lat'], $pod['lng']))<dt class="text-slate-500">{{ __('الموقع') }}</dt><dd><a href="https://www.google.com/maps?q={{ $pod['lat'] }},{{ $pod['lng'] }}" target="_blank" rel="noopener" class="underline">{{ __('على الخريطة') }}</a></dd>@endif
+                    </dl>
+                    @if ($s->pod_signature_path || $s->pod_photo_path)
+                        <div class="mt-3 flex flex-wrap gap-3">
+                            @if ($s->pod_signature_path)<img src="{{ route('courier.shipments.pod', [$s, 'signature']) }}" alt="{{ __('توقيع المستلم') }}" class="h-28 rounded-lg border border-slate-200 bg-white p-1 dark:border-slate-700">@endif
+                            @if ($s->pod_photo_path)<a href="{{ route('courier.shipments.pod', [$s, 'photo']) }}" target="_blank"><img src="{{ route('courier.shipments.pod', [$s, 'photo']) }}" alt="{{ __('صورة عند التسليم') }}" class="h-28 rounded-lg border border-slate-200 object-cover dark:border-slate-700"></a>@endif
+                        </div>
+                    @endif
+                </div>
+            @endif
+
             <div class="card">
                 <div class="mb-3 font-bold">{{ __('سجل الشحنة') }}</div>
                 <ol class="relative space-y-4 border-s border-slate-200 ps-5 dark:border-slate-700">
@@ -114,6 +139,7 @@
                 </div>
                 @if ($s->current)<div class="text-slate-500">{{ __('مكانها الآن: :point', ['point' => $s->current->displayName()]) }}</div>@endif
                 @if ($s->attempts)<div class="text-slate-500">{{ __('محاولات التسليم: :n', ['n' => $s->attempts]) }}</div>@endif
+                @if ($s->run)<div class="text-slate-500">{{ __('مع :name في الجولة', ['name' => $s->driver?->name ?? '—']) }} <a href="{{ route('courier.runs.show', $s->run) }}" class="underline" dir="ltr">{{ $s->run->number }}</a></div>@endif
                 <div class="text-slate-500">{{ __('أنشأها :name', ['name' => $s->creator?->name ?? '—']) }} · <span dir="ltr">{{ $s->created_at->timezone($tz)->format('Y-m-d H:i') }}</span></div>
             </div>
             @if (in_array('cancelled', $next, true))
@@ -124,14 +150,17 @@
         </div>
     </div>
 
+    @if (array_intersect(['delivered', 'failed'], $next))
+        @include('courier._deliver')
+    @endif
     @if ($moves)
         <x-form-dialog id="dlg-status" :label="__('حالة الشحنة')" :action="route('courier.shipments.status', $s)">
             <div class="sm:col-span-2"><label class="label" for="st-status">{{ __('الحالة الجديدة') }}</label>
                 <select id="st-status" name="status" class="input" required>@foreach ($moves as $m)<option value="{{ $m }}">{{ __(\App\Models\Shipment::STATUSES[$m]) }}</option>@endforeach</select></div>
             <div class="sm:col-span-2"><label class="label" for="st-point">{{ __('المحطة') }}</label>
                 <select id="st-point" name="service_point_id" class="input"><option value="">{{ __('بلا محطة') }}</option>@foreach ($points as $p)<option value="{{ $p->id }}">{{ $p->displayName() }} · {{ $p->typeLabel() }}</option>@endforeach</select></div>
-            <div class="sm:col-span-2"><label class="label" for="st-note">{{ __('ملاحظة') }}</label><input id="st-note" name="note" class="input" maxlength="250" placeholder="{{ __('إلزامية عند تعذّر التسليم') }}"></div>
-            <p class="text-xs text-slate-500 sm:col-span-2">{{ __('تصل المستلمَ رسالة عند الخروج للتوصيل، والجاهزية للاستلام، والتسليم، وتعذّر التسليم.') }}</p>
+            <div class="sm:col-span-2"><label class="label" for="st-note">{{ __('ملاحظة') }}</label><input id="st-note" name="note" class="input" maxlength="250"></div>
+            <p class="text-xs text-slate-500 sm:col-span-2">{{ __('تصل المستلمَ رسالة برمز التسليم عند الخروج للتوصيل أو الجاهزية للاستلام، ورسالة عند التسليم وتعذّره.') }}</p>
         </x-form-dialog>
     @endif
 </x-layouts.app>

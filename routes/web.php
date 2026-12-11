@@ -40,6 +40,7 @@ use App\Http\Controllers\DevicePrintController;
 use App\Http\Controllers\DigitalDeliveryController;
 use App\Http\Controllers\DigitalGoodsController;
 use App\Http\Controllers\CourierSetupController;
+use App\Http\Controllers\CourierOpsController;
 use App\Http\Controllers\CourierShipmentController;
 use App\Http\Controllers\DiscountCardController;
 use App\Http\Controllers\DiscountNetworkController;
@@ -1248,6 +1249,33 @@ Route::middleware('auth')->group(function () {
         Route::post('/{shipment}/status', 'status')->wherePublicId('shipment')->name('status');
         Route::post('/{shipment}/cancel', 'cancel')->wherePublicId('shipment')->name('cancel');
         Route::get('/{shipment}/label', 'label')->wherePublicId('shipment')->name('label');
+    });
+    // التشغيل (المرحلة 3): المسح في المحطات وكشوف التحميل (للفرز أو التوصيل، والتحقق في الكونترولر)، والجولات والتسليم (للتوصيل)
+    Route::controller(CourierOpsController::class)->prefix('courier')->name('courier.')->group(function () {
+        Route::get('/scan', 'scan')->name('scan');
+        Route::post('/scan', 'inbound')->name('scan.store');
+        Route::get('/manifests', 'manifests')->name('manifests.index');
+        Route::post('/manifests', 'storeManifest')->name('manifests.store');
+        Route::get('/manifests/{manifest}', 'manifest')->wherePublicId('manifest')->name('manifests.show');
+        Route::post('/manifests/{manifest}/load', 'loadManifest')->wherePublicId('manifest')->name('manifests.load');
+        Route::delete('/manifests/{manifest}/shipments/{shipment}', 'unloadManifest')->wherePublicId('manifest')->wherePublicId('shipment')->name('manifests.unload');
+        Route::post('/manifests/{manifest}/dispatch', 'dispatchManifest')->wherePublicId('manifest')->name('manifests.dispatch');
+        Route::post('/manifests/{manifest}/receive', 'receiveManifest')->wherePublicId('manifest')->name('manifests.receive');
+        Route::post('/manifests/{manifest}/close', 'closeManifest')->wherePublicId('manifest')->name('manifests.close');
+        Route::get('/manifests/{manifest}/print', 'printManifest')->wherePublicId('manifest')->name('manifests.print');
+        Route::middleware('can:deliver')->group(function () {
+            Route::get('/runs', 'runs')->name('runs.index');
+            Route::post('/runs', 'storeRun')->name('runs.store');
+            Route::get('/runs/{run}', 'run')->wherePublicId('run')->name('runs.show');
+            Route::post('/runs/{run}/assign', 'assign')->wherePublicId('run')->name('runs.assign');
+            Route::delete('/runs/{run}/shipments/{shipment}', 'unassign')->wherePublicId('run')->wherePublicId('shipment')->name('runs.unassign');
+            Route::post('/runs/{run}/start', 'startRun')->wherePublicId('run')->name('runs.start');
+            Route::post('/runs/{run}/close', 'closeRun')->wherePublicId('run')->name('runs.close');
+            Route::get('/runs/{run}/print', 'printRun')->wherePublicId('run')->name('runs.print');
+            Route::post('/shipments/{shipment}/deliver', 'deliver')->wherePublicId('shipment')->name('shipments.deliver');
+            Route::post('/shipments/{shipment}/fail', 'fail')->wherePublicId('shipment')->name('shipments.fail');
+            Route::get('/shipments/{shipment}/pod/{kind}', 'pod')->wherePublicId('shipment')->whereIn('kind', ['signature', 'photo'])->name('shipments.pod');
+        });
     });
     // بطاقات الخصم (إضافة discount_cards، TAS-2984): البطاقات للموظف، والشبكة والفئات والخطط للإعدادات، والتقرير
     Route::prefix('discount-cards')->name('discount-cards.')->group(function () {

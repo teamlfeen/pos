@@ -148,7 +148,9 @@ class CourierShipmentTest extends TestCase
         $move('failed')->assertSessionHasErrors('note');
         $move('failed', ['note' => 'الهاتف مغلق'])->assertSessionHasNoErrors();
         $move('out_for_delivery')->assertSessionHasNoErrors();
-        $move('delivered')->assertSessionHasNoErrors();
+        // التسليم بإثباته من نافذته، لا بتغيير الحالة
+        $move('delivered')->assertSessionHasErrors('status');
+        $this->actingAs($this->owner)->post(route('courier.shipments.deliver', $s), ['recipient_name' => 'سارة', 'cod_method' => 'cash'])->assertSessionHasNoErrors();
 
         $s->refresh();
         $this->assertSame('delivered', $s->status);

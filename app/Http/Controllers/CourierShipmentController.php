@@ -11,6 +11,7 @@ use App\Support\Currency;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
@@ -88,7 +89,7 @@ class CourierShipmentController extends Controller
     public function show(Request $request, Shipment $shipment): View
     {
         $this->own($request, $shipment);
-        $shipment->load(['type', 'party', 'origin', 'destination', 'current', 'pieces', 'events.point', 'events.user', 'creator']);
+        $shipment->load(['type', 'party', 'origin', 'destination', 'current', 'pieces', 'events.point', 'events.user', 'creator', 'run', 'driver']);
 
         return view('courier.shipment', [
             's' => $shipment, 'next' => Shipments::next($shipment), 'cur' => Currency::symbol($request->user()->establishment->currency),
@@ -105,6 +106,10 @@ class CourierShipmentController extends Controller
             'note' => ['nullable', 'string', 'max:250'],
         ]);
         abort_if($data['status'] === 'cancelled', 422);
+        // التسليم بإثباته (المستلم والرمز والتوقيع والتحصيل) من «تسليم الشحنة»، لا بتغيير الحالة
+        if ($data['status'] === 'delivered') {
+            throw ValidationException::withMessages(['status' => __('سجّل التسليم من «تسليم الشحنة» باسم المستلم ورمز التسليم.')]);
+        }
         Shipments::advance($shipment, $data['status'], isset($data['service_point_id']) ? ServicePoint::find($data['service_point_id']) : null, $request->user(), $data['note'] ?? null);
 
         return back()->with('status', __('الشحنة :number: :status.', ['number' => $shipment->number, 'status' => $shipment->statusLabel()]));

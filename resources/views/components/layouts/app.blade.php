@@ -184,6 +184,9 @@
         // شركة الشحن والتوصيل (TAS-3370)
         'الشحن والتوصيل' => [
             ['courier.shipments.index', 'الشحنات', 'M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8M7.5 5.5l9 5', $u->can('deliver')],
+            ['courier.scan', 'المسح في المحطات', 'M4 7V5a1 1 0 011-1h2M17 4h2a1 1 0 011 1v2M20 17v2a1 1 0 01-1 1h-2M7 20H5a1 1 0 01-1-1v-2M8 8v8M11 8v8M14 8v8M17 8v8', $u->can('stock') || $u->can('deliver')],
+            ['courier.manifests.index', 'كشوف التحميل', 'M9 5h6M9 3h6a1 1 0 011 1v1h2a1 1 0 011 1v14a1 1 0 01-1 1H6a1 1 0 01-1-1V6a1 1 0 011-1h2V4a1 1 0 011-1zM9 12h6M9 16h4', $u->can('stock') || $u->can('deliver')],
+            ['courier.runs.index', 'جولات المندوبين', 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 100-4 2 2 0 000 4zM17 19a2 2 0 100-4 2 2 0 000 4z', $u->can('deliver')],
             ['courier.network.index', 'الشبكة والخزائن', 'M12 21s-7-6.2-7-11a7 7 0 0114 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z', $u->can('settings')],
             ['courier.types.index', 'أنواع الشحن', 'M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8', $u->can('settings')],
             ['courier.rates.index', 'قوائم الأسعار', 'M7 7h.01M3 11V3h8l10 10-8 8z', $u->can('settings')],

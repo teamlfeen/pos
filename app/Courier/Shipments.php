@@ -38,6 +38,9 @@ final class Shipments
     /** الحالات التي تصل المستلمَ برسالة */
     public const NOTIFY = ['created', 'out_for_delivery', 'ready_for_pickup', 'delivered', 'failed'];
 
+    /** الحالات التي يصل فيها المستلمَ رمز التسليم */
+    public const CODE_STATUSES = ['out_for_delivery', 'ready_for_pickup'];
+
     /** نوع نقطة الوجهة لكل طريقة تسليم غير الباب */
     public const METHOD_POINT = ['point' => 'point', 'locker' => 'locker', 'branch' => 'branch'];
 
@@ -197,6 +200,8 @@ final class Shipments
                 'current_point_id' => $point?->id ?? ($status === 'ready_for_pickup' ? $s->destination_point_id : $s->current_point_id),
                 'attempts' => $s->attempts + ($status === 'failed' ? 1 : 0),
                 'delivered_at' => $status === 'delivered' ? now() : $s->delivered_at,
+                // رمز التسليم يصل المستلمَ مع الخروج للتوصيل أو الجاهزية، ويطلبه المندوب أو موظف النقطة عند التسليم
+                'delivery_code' => in_array($status, self::CODE_STATUSES, true) ? ($s->delivery_code ?? self::newCode()) : $s->delivery_code,
             ])->save();
         });
         self::record($s, $status, $point ?? ($status === 'ready_for_pickup' ? $s->destination : null), $user, $note);
@@ -220,16 +225,23 @@ final class Shipments
     {
         $company = $s->establishment->displayName();
         $cod = $s->cod_amount > 0 ? ' '.__('المبلغ المطلوب عند الاستلام: :amount ر.س.', ['amount' => number_format($s->cod_amount, 2)]) : '';
+        $code = $s->delivery_code ? ' '.__('رمز التسليم: :code، لا تعطه إلا لمن يسلّمك الشحنة.', ['code' => $s->delivery_code]) : '';
         $text = match ($status) {
             'created' => __('شحنتك من :sender لدى :company برقم :number.', ['sender' => $s->sender_name, 'company' => $company, 'number' => $s->number]),
-            'out_for_delivery' => __('شحنتك :number خرجت للتوصيل اليوم مع مندوب :company.', ['number' => $s->number, 'company' => $company]).$cod,
-            'ready_for_pickup' => __('شحنتك :number جاهزة للاستلام من «:point».', ['number' => $s->number, 'point' => $s->destination?->displayName()]).$cod,
+            'out_for_delivery' => __('شحنتك :number خرجت للتوصيل اليوم مع مندوب :company.', ['number' => $s->number, 'company' => $company]).$cod.$code,
+            'ready_for_pickup' => __('شحنتك :number جاهزة للاستلام من «:point».', ['number' => $s->number, 'point' => $s->destination?->displayName()]).$cod.$code,
             'delivered' => __('سُلِّمت شحنتك :number. شكرًا لك.', ['number' => $s->number]),
             'failed' => __('تعذّر تسليم شحنتك :number اليوم، وسنعاود المحاولة.', ['number' => $s->number]),
             default => __('تغيّرت حالة شحنتك :number إلى «:status».', ['number' => $s->number, 'status' => $s->statusLabel()]),
         };
 
         return $text.' '.__('التتبع: :url', ['url' => $s->trackUrl()]);
+    }
+
+    /** رمز تسليم من 4 أرقام */
+    public static function newCode(): string
+    {
+        return str_pad((string) random_int(0, 9999), 4, '0', STR_PAD_LEFT);
     }
 
     /** رقم بوليصة من 12 رقمًا، آخرها رقم تحقق (Luhn) يكشف خطأ الإدخال اليدوي */

@@ -1723,5 +1723,11 @@
     "إلى البطاقة": "Original card",
     "رُدّ كل ما دُفع بالبطاقة": "Everything paid by card has been refunded",
     "يُسترد المبلغ آليًا إلى :x عبر بوابة الدفع، بحد أقصى :y، ويصل إلى العميل حسب بنكه.": "The amount is refunded automatically to :x through the payment gateway, up to :y, and reaches the customer according to their bank's timing.",
-    "لم يستطع العميل الدفع (:t): :r": "The customer couldn't pay (:t): :r"
+    "لم يستطع العميل الدفع (:t): :r": "The customer couldn't pay (:t): :r",
+    ":n من :t قطع — ناقص :m": ":n of :t pieces — :m missing",
+    "اختياري.": "Optional.",
+    "تعذّر المسح.": "Scan failed.",
+    "حصّل :amount": "Collect :amount",
+    "كل القطع (:t)": "All pieces (:t)",
+    "نوع الشحنة يتطلب توقيع المستلم.": "This shipment type requires the receiver's signature."
 }
