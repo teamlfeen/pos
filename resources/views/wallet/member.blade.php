@@ -74,6 +74,16 @@
                 @endforeach
             </div>
         @endif
+        {{-- آخر طلب وحالته (TAS-3364) --}}
+        @if ($c['order'])
+            <div class="card flex items-center justify-between gap-3 !p-4" data-order>
+                <div class="min-w-0">
+                    <div class="text-xs text-slate-500">{{ __('طلبك') }} <bdi dir="ltr">#{{ ltrim($c['order']['number'], '#') }}</bdi></div>
+                    <div class="font-bold">{{ $c['order']['label'] }}</div>
+                </div>
+                @if ($c['order']['url'])<a href="{{ $c['order']['url'] }}" class="btn btn-ghost shrink-0 !py-1.5 text-sm">{{ __('تتبّع الطلب') }}</a>@endif
+            </div>
+        @endif
         @if ($c['barcode'] !== 'none')
             <div class="card flex flex-col items-center gap-2 text-center">
                 <div class="rounded-xl bg-white p-2 text-slate-900">
@@ -85,6 +95,18 @@
         @endif
         @include('wallet.buttons', ['pass' => $pass])
         @if ($pass->party)@include('partials.referral-share', ['party' => $pass->party])@endif
+        {{-- روابط الخدمة (TAS-3364): التتبّع في صندوق الطلب أعلاه --}}
+        @php($links = array_values(array_filter($c['links'], fn ($l) => $l['key'] !== 'track')))
+        @if ($links)
+            <div class="card divide-y divide-slate-200 !p-0 text-sm dark:divide-slate-800" data-links>
+                @foreach ($links as $l)
+                    <a href="{{ $l['url'] }}" class="flex items-center justify-between gap-3 px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-900">
+                        <span class="min-w-0"><span class="block font-medium">{{ $l['label'] }}</span><span class="block truncate text-xs text-slate-500">{{ $l['text'] }}</span></span>
+                        <span aria-hidden="true" class="text-slate-400 rtl:rotate-180">›</span>
+                    </a>
+                @endforeach
+            </div>
+        @endif
         @if ($e['back'] || $c['contacts'] || $c['footer'])
             <div class="card space-y-3 !p-4 text-sm">
                 @if ($c['footer'])<p dir="auto">{{ $c['footer'] }}</p>@endif

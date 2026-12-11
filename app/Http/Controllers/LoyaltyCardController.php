@@ -43,6 +43,9 @@ class LoyaltyCardController extends Controller
                 'value' => round($points * $loyalty['point_value'], 2),
                 'tier' => ($party ? Loyalty::tierFor($party, $est)['name'] ?? null : null) ?? (Loyalty::tiers($est)[0]['name'] ?? __('ذهبي')),
                 'balance' => $party ? round(max(0, -(float) $party->balance), 2) : 35.0,
+                // آخر طلب ورصيد بطاقات الهدية للعميل نفسه (TAS-3364)، وإلا مثال
+                'order' => ($party ? \App\Wallet\CustomerHub::orderText(\App\Wallet\CustomerHub::lastOrder($party)) : null) ?? '#1024 · '.__('قيد التجهيز'),
+                'cards' => ($party ? round((float) \App\Wallet\CustomerHub::cards($party)->sum('balance'), 2) : 0.0) ?: 150.0,
             ],
         ]);
     }
@@ -113,12 +116,14 @@ class LoyaltyCardController extends Controller
         $fields = array_values(array_intersect($order, $data['fields'] ?? []));
         $new = ['template' => $data['template'], 'bg' => $data['bg'] ?? null, 'fg' => $data['fg'] ?? null, 'label' => $data['label'] ?? null,
             'title_color' => $data['title_color'] ?? null, 'bg_style' => $data['bg_style'] ?? 'solid', 'bg2' => $data['bg2'] ?? null,
-            'strip' => $data['strip'], 'strip_text' => $data['strip_text'] ?? null, 'fields' => $fields, 'title' => $data['title'] ?? null, 'footer' => $data['footer'] ?? null,
+            'strip' => $data['strip'], 'strip_text' => $data['strip_text'] ?? null, 'fields' => $fields, 'fields_v' => 2, 'title' => $data['title'] ?? null, 'footer' => $data['footer'] ?? null,
             'logo_place' => $data['logo_place'] ?? 'end', 'logo_size' => $data['logo_size'] ?? 'md',
             'brand' => $request->has('brand') ? $request->boolean('brand') : $old['brand'], 'brand_text' => $data['brand_text'] ?? null, 'branch' => $data['branch'] ?? null, 'font' => $data['font'] ?? 'cairo',
             'places' => $data['places'] ?? [], 'labels' => $data['labels'] ?? [],
             'barcode' => $data['barcode'] ?? 'qr', 'barcode_text' => $data['barcode_text'] ?? 'code', 'barcode_custom' => $data['barcode_custom'] ?? null,
             'contacts' => $data['contacts'] ?? [],
+            'links' => $request->has('links_set') ? $request->boolean('links') : $old['links'], 'notify' => $request->has('links_set') ? $request->boolean('notify') : $old['notify'],
+            'offer' => $request->has('links_set') ? $request->boolean('offer') : $old['offer'],
             'logo' => $request->boolean('remove_logo') ? null : $old['logo'], 'strip_image' => $old['strip_image'],
             'bg_image' => $request->boolean('remove_bg') ? null : $old['bg_image']];
         if ($request->hasFile('logo_file')) {

@@ -86,7 +86,10 @@ class LoyaltyCardDesignTest extends TestCase
         $this->assertSame(['#ffffff', '#09090b', '#0f766e'], [$c['bg'], $c['fg'], $c['label']]);
         // التطبيع يُهمل المفاتيح المجهولة والصور غير الموجودة
         $n = CardDesign::normalize(['template' => 'x', 'fields' => ['code', 'hack'], 'logo' => 'missing.png', 'strip' => 'image', 'title' => str_repeat('أ', 90)]);
-        $this->assertSame(['brand', ['code'], null, 'pattern', 40], [$n['template'], $n['fields'], $n['logo'], $n['strip'], mb_strlen($n['title'])]);
+        // التصميم المحفوظ قبل TAS-3364 (بلا fields_v) يُضاف إليه آخر طلب ورصيد البطاقات مرة واحدة، وبعد حفظه يبقى اختيار التاجر
+        $this->assertSame(['brand', ['code', 'order', 'cards'], null, 'pattern', 40], [$n['template'], $n['fields'], $n['logo'], $n['strip'], mb_strlen($n['title'])]);
+        $this->assertSame(['code'], CardDesign::normalize(['fields' => ['code'], 'fields_v' => 2])['fields']);
+        $this->assertSame(['points', 'order', 'tier', 'cards'], CardDesign::normalize(['fields' => ['points', 'tier']])['fields']);
     }
 
     public function test_uploaded_logo_and_strip_are_stored_and_replaced(): void

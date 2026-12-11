@@ -106,6 +106,21 @@ class AppServiceProvider extends ServiceProvider
         \App\Models\LoyaltyTransaction::created(fn ($t) => \App\Models\WalletPass::refreshFor($t->party));
         \App\Models\GiftCardTransaction::created(fn ($t) => \App\Models\WalletPass::refreshFor($t->card));
         \App\Models\GiftCard::updated(fn ($c) => $c->wasChanged(['status', 'expires_on', 'recipient_name']) ? \App\Models\WalletPass::refreshFor($c) : null);
+        // بطاقة العميل مركز خدمة (TAS-3364): رصيد بطاقاته وحالة آخر طلب ورصيده وآخر فاتورة، ورسالة شاشة القفل عند تغيّر الطلب
+        \App\Models\GiftCardTransaction::created(fn ($t) => \App\Models\WalletPass::refreshFor($t->card?->party));
+        \App\Models\GiftCard::saved(fn ($c) => $c->party_id && ($c->wasRecentlyCreated || $c->wasChanged(['status', 'expires_on', 'party_id'])) ? \App\Models\WalletPass::refreshFor($c->party) : null);
+        \App\Models\Party::updated(fn ($p) => $p->wasChanged('balance') ? \App\Models\WalletPass::refreshFor($p) : null);
+        Invoice::created(fn ($i) => $i->party_id && $i->kind === 'sale' ? \App\Models\WalletPass::refreshFor($i->party) : null);
+        \App\Models\OnlineOrder::saved(function ($o) {
+            if ($o->party_id && ! in_array($o->status, \App\Models\OnlineOrder::UNPAID, true) && ($o->wasRecentlyCreated || $o->wasChanged('status'))) {
+                \App\Models\WalletPass::refreshFor($o->party, \App\Wallet\CustomerHub::notice($o->number, $o->status === 'completed' && $o->fulfilment === 'delivery' ? __('سُلّم') : $o->statusLabel()));
+            }
+        });
+        \App\Models\WorkOrder::saved(function ($o) {
+            if ($o->party_id && ($o->wasRecentlyCreated || $o->wasChanged('status'))) {
+                \App\Models\WalletPass::refreshFor($o->party, \App\Wallet\CustomerHub::notice($o->number, __(\App\Models\WorkOrder::STATUSES[$o->status] ?? $o->status)));
+            }
+        });
 
         // على نطاق متجر خاص لا يُحمَّل سجل من منشأة أخرى (المستخدم يُفحص في EnsureDomainUser لتسجيل خروجه برسالة)
         \Illuminate\Support\Facades\Event::listen('eloquent.retrieved: *', function (string $event, array $models) {

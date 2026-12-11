@@ -40,10 +40,13 @@ class CardDesign
         'balance' => 'الرصيد',
         'name' => 'اسم العميل',
         'code' => 'رقم العميل',
+        // مركز خدمة العميل (TAS-3364)
+        'order' => 'آخر طلب وحالته',
+        'cards' => 'رصيد بطاقات الهدية والقسائم',
     ];
 
     /** التسمية الافتراضية لكل حقل على البطاقة نفسها */
-    public const FIELD_LABELS = ['points' => 'النقاط', 'value' => 'قيمة النقاط', 'tier' => 'المستوى', 'balance' => 'رصيدك', 'name' => 'العميل', 'code' => 'رقم العميل'];
+    public const FIELD_LABELS = ['points' => 'النقاط', 'value' => 'قيمة النقاط', 'tier' => 'المستوى', 'balance' => 'رصيدك', 'name' => 'العميل', 'code' => 'رقم العميل', 'order' => 'طلبك', 'cards' => 'بطاقات الرصيد'];
 
     /** أماكن الحقول (TAS-2966): الرأس بجانب الاسم، والرئيسي بخط كبير على الشريط، والحقول تحته، وخلف البطاقة */
     public const PLACES = ['header' => 'رأس البطاقة', 'primary' => 'الحقل الرئيسي', 'secondary' => 'الحقول الثانوية', 'back' => 'خلف البطاقة'];
@@ -69,7 +72,10 @@ class CardDesign
         'instagram' => ['إنستغرام', 'text'], 'x' => ['إكس (تويتر)', 'text'], 'tiktok' => ['تيك توك', 'text'], 'snapchat' => ['سناب شات', 'text'], 'address' => ['العنوان', 'text'],
     ];
 
-    private const DEFAULT_FIELDS = ['points', 'value', 'tier', 'name', 'code'];
+    private const DEFAULT_FIELDS = ['points', 'order', 'value', 'tier', 'cards', 'name', 'code'];
+
+    /** إصدار قائمة الحقول: التصميم المحفوظ قبل TAS-3364 (بلا fields_v) تُضاف إليه حقول الطلب وبطاقات الرصيد مرة واحدة */
+    private const FIELDS_VERSION = 2;
 
     /**
      * التصميم المحفوظ بعد التطبيع.
@@ -96,6 +102,9 @@ class CardDesign
         // الحقول بترتيب التاجر، بلا تكرار ولا مفاتيح غريبة
         $fields = array_key_exists('fields', $d) && is_array($d['fields'])
             ? array_values(array_unique(array_filter($d['fields'], fn ($f) => is_string($f) && isset(self::FIELDS[$f])))) : self::DEFAULT_FIELDS;
+        if (array_key_exists('fields', $d) && (int) ($d['fields_v'] ?? 1) < self::FIELDS_VERSION) {
+            $fields = array_values(array_unique([...array_slice(array_diff($fields, ['order']), 0, 1), 'order', ...array_slice(array_values(array_diff($fields, ['order'])), 1), 'cards']));
+        }
         $stripImage = $file($d['strip_image'] ?? null);
         $strip = $pick(self::STRIPS, $d['strip'] ?? null, 'pattern');
         $bgImage = $file($d['bg_image'] ?? null);
@@ -104,7 +113,7 @@ class CardDesign
         $places = [];
         foreach (array_keys(self::FIELDS) as $f) {
             $places[$f] = $pick(self::PLACES, $d['places'][$f] ?? null,
-                $f === 'points' || ($f === 'code' && ! in_array('points', $fields, true)) ? 'primary' : 'secondary');
+                $f === 'points' || ($f === 'code' && ! in_array('points', $fields, true)) ? 'primary' : ($f === 'order' ? 'header' : 'secondary'));
         }
         $labels = [];
         foreach (array_keys(self::FIELDS) as $f) {
@@ -134,6 +143,12 @@ class CardDesign
             'strip' => $strip === 'image' && ! $stripImage ? 'pattern' : $strip,
             'strip_image' => $stripImage,
             'fields' => $fields,
+            'fields_v' => self::FIELDS_VERSION,
+            // روابط الخدمة خلف البطاقة (تتبّع الطلب، وطلباتي، والفاتورة، وبطاقات الرصيد) وإشعار شاشة القفل عند تغيّر الطلب (TAS-3364)
+            'links' => (bool) ($d['links'] ?? true),
+            'notify' => (bool) ($d['notify'] ?? true),
+            // عرض «أضف بطاقتك إلى المحفظة» للعميل في حسابه بالمتجر والفاتورة وصفحة الدفع
+            'offer' => (bool) ($d['offer'] ?? true),
             'title' => $text($d['title'] ?? null, 40),
             'footer' => $text($d['footer'] ?? null, 160),
             'bg_style' => $bgStyle === 'image' && ! $bgImage ? 'solid' : $bgStyle,
@@ -170,13 +185,13 @@ class CardDesign
      * حقول البطاقة بقيمها في أماكنها، للمنصات الثلاث (Apple وGoogle والصفحة): الظاهر فقط بترتيب التاجر،
      * والقيمة الفارغة تُهمل، والزائد عن حد المكان ينتقل إلى التالي (الرأس والرئيسي إلى الحقول، والحقول إلى الخلف).
      *
-     * @param  array  $v  القيم: points, value, tier, balance, name, code (null = لا تظهر)
+     * @param  array  $v  القيم: points, value, tier, balance, name, code, order, cards (null = لا تظهر)
      * @return array<string, list<array{field: string, label: string, value: int|float|string, type: string}>>
      */
     public static function entries(array $d, array $v): array
     {
         $out = ['header' => [], 'primary' => [], 'secondary' => [], 'back' => []];
-        $types = ['points' => 'int', 'value' => 'money', 'balance' => 'money', 'tier' => 'text', 'name' => 'text', 'code' => 'text'];
+        $types = ['points' => 'int', 'value' => 'money', 'balance' => 'money', 'tier' => 'text', 'name' => 'text', 'code' => 'text', 'order' => 'text', 'cards' => 'money'];
         foreach ($d['fields'] as $f) {
             if (($v[$f] ?? null) === null || $v[$f] === '') {
                 continue;

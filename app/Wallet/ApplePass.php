@@ -85,7 +85,8 @@ class ApplePass
             'labelColor' => self::rgb($colors['label']),
             'webServiceURL' => url('/api/wallet/apple'),
             'authenticationToken' => $pass->auth_token,
-            'expirationDate' => $c['expires']?->copy()->endOfDay()->toIso8601String(),
+            // بطاقة الرصيد المستنفدة أو الملغاة تنتهي وقت تحديثها الأخير (TAS-3364)، فينقلها iOS إلى «البطاقات المنتهية» مع voided
+            'expirationDate' => ($c['kind'] === 'gift' && $c['voided'] && ! $c['expires']?->isPast() ? $pass->updated_at : $c['expires']?->copy()->endOfDay())?->toIso8601String(),
             'voided' => $c['voided'] ?: null,
             'barcodes' => self::barcodes($c),
             // الفروع ذات الإحداثيات: تظهر البطاقة على شاشة القفل قرب الفرع
@@ -102,10 +103,13 @@ class ApplePass
     private static function memberFields(array $c, \Closure $money): array
     {
         $e = $c['entries'];
-        $field = function (array $x, string $place) use ($money) {
+        $field = function (array $x, string $place) use ($money, $c) {
             $key = ['balance' => 'credit', 'name' => 'holder', 'code' => $place === 'primary' ? 'code' : 'number'][$x['field']] ?? $x['field'];
             $f = ['key' => $key, 'label' => $x['label']] + ($x['type'] === 'money' ? $money((float) $x['value']) : ['value' => $x['value']]);
-            $change = ['points' => __('رصيد نقاطك الآن %@'), 'tier' => __('مستواك الآن %@'), 'balance' => __('رصيدك الآن %@')][$x['field']] ?? null;
+            $change = ['points' => __('رصيد نقاطك الآن %@'), 'tier' => __('مستواك الآن %@'), 'balance' => __('رصيدك الآن %@'),
+                'order' => __('طلبك %@'), 'cards' => __('رصيد بطاقاتك الآن %@')][$x['field']] ?? null;
+            // إشعار شاشة القفل يتبع إعداد التاجر (TAS-3364)
+            $change = ($c['notify'] ?? true) ? $change : null;
 
             return $change ? $f + ['changeMessage' => $change] : $f;
         };
@@ -131,6 +135,10 @@ class ApplePass
         $back = [];
         foreach ($c['entries']['back'] as $x) {
             $back[] = ['key' => 'b_'.$x['field'], 'label' => $x['label']] + ($x['type'] === 'money' ? $money((float) $x['value']) : ['value' => $x['value']]);
+        }
+        // روابط الخدمة (TAS-3364): تتبّع الطلب، والتواصل، وطلباتي، وآخر فاتورة، وبطاقات الرصيد
+        foreach ($c['links'] ?? [] as $l) {
+            $back[] = self::link('l_'.$l['key'], $l['label'], $l['url'], $l['text']);
         }
 
         return $back;

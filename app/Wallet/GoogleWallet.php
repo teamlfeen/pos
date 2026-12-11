@@ -35,14 +35,20 @@ class GoogleWallet
     }
 
     /** تحديث البطاقة المحفوظة (404 = لم يحفظها صاحبها بعد، فلا شيء) */
-    public static function update(WalletPass $pass): bool
+    public static function update(WalletPass $pass, ?string $notice = null): bool
     {
         if (! self::enabled() || ! $pass->google_issued_at) {
             return false;
         }
         $type = self::type($pass);
+        $body = self::objectBody($pass);
+        // رسالة تغيّر الطلب أو الرصيد على شاشة القفل (TAS-3364): TEXT_AND_NOTIFY يُظهرها إشعارًا (Google تحدّها بثلاثة في اليوم)
+        if ($notice !== null && $notice !== '') {
+            $body['messages'] = [['id' => 'n'.now()->format('YmdHis'), 'header' => $pass->content()['store'], 'body' => $notice, 'messageType' => 'TEXT_AND_NOTIFY',
+                'displayInterval' => ['start' => ['date' => now()->toIso8601String()], 'end' => ['date' => now()->addDays(3)->toIso8601String()]]]];
+        }
         $r = Http::withToken(self::token())->timeout(10)
-            ->patch(config('wallet.google.api_url')."/{$type}Object/".self::objectId($pass), self::objectBody($pass));
+            ->patch(config('wallet.google.api_url')."/{$type}Object/".self::objectId($pass), $body);
 
         return $r->successful();
     }
@@ -105,7 +111,7 @@ class GoogleWallet
         $c = $pass->content();
         $body = [
             'id' => self::objectId($pass), 'classId' => self::classId($pass),
-            'state' => $c['voided'] ? ($c['expires']?->isPast() ? 'EXPIRED' : 'INACTIVE') : 'ACTIVE',
+            'state' => self::state($pass, $c),
             'linksModuleData' => ['uris' => [['uri' => $pass->publicUrl(), 'description' => __('تفاصيل البطاقة'), 'id' => 'details']]],
         ];
         // الرمز من تصميم بطاقة العميل: QR أو Code 128 أو بلا رمز، ونص تحته
@@ -113,6 +119,10 @@ class GoogleWallet
         if ($type) {
             $alt = array_key_exists('barcode_text', $c) ? $c['barcode_text'] : $c['display_code'];
             $body['barcode'] = array_filter(['type' => $type, 'value' => $c['code'], 'alternateText' => $alt], fn ($v) => $v !== null);
+        }
+        // روابط الخدمة لبطاقة العميل (TAS-3364) بعد رابط التفاصيل وقبل روابط المتجر
+        foreach ($c['links'] ?? [] as $l) {
+            $body['linksModuleData']['uris'][] = ['uri' => $l['url'], 'description' => $l['label'].': '.$l['text'], 'id' => 'l_'.$l['key']];
         }
         if ($c['expires']) {
             $body['validTimeInterval'] = ['end' => ['date' => $c['expires']->copy()->endOfDay()->toIso8601String()]];
@@ -159,6 +169,23 @@ class GoogleWallet
         $body['textModulesData'] = $modules;
 
         return self::withStore($pass, $body);
+    }
+
+    /**
+     * حالة الكائن حسب إرشادات Google: بطاقة الرصيد المستنفدة COMPLETED، والمنتهية EXPIRED، والملغاة أو الموقوفة INACTIVE.
+     * وكلها تنتقل في المحفظة إلى «البطاقات المنتهية» فلا تبقى بين البطاقات السارية.
+     */
+    private static function state(WalletPass $pass, array $c): string
+    {
+        if (! $c['voided']) {
+            return 'ACTIVE';
+        }
+        if ($c['expires']?->isPast()) {
+            return 'EXPIRED';
+        }
+        $card = $pass->kind === 'gift' ? $pass->giftCard : null;
+
+        return $card && $card->status !== 'cancelled' && ((float) $card->balance <= 0 || $card->status === 'redeemed') ? 'COMPLETED' : 'INACTIVE';
     }
 
     /** أقصى عدد لروابط «الاتجاهات» حتى لا تزدحم وحدة الروابط (والباقي في صفحة الفروع) */

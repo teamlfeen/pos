@@ -7,6 +7,7 @@ use App\Services\Loyalty;
 use App\Support\BranchBrand;
 use App\Support\StoreDomain;
 use App\Wallet\CardDesign;
+use App\Wallet\CustomerHub;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -135,7 +136,7 @@ class WalletPass extends Model
      *
      * @return array{kind: string, title: string, store: string, holder: ?string, code: string, display_code: string, balance: ?float,
      *     points: ?int, points_value: ?float, expires: ?CarbonInterface, voided: bool, status: ?string, message: ?string,
-     *     fields?: list<string>, tier?: ?string, credit?: ?float, footer?: ?string, entries?: array, brand?: ?string, strip_text?: ?string,
+     *     fields?: list<string>, tier?: ?string, credit?: ?float, order?: ?array, notify?: bool, links?: list<array>, footer?: ?string, entries?: array, brand?: ?string, strip_text?: ?string,
      *     barcode?: string, barcode_text?: ?string, contacts?: list<array>}
      */
     public function content(): array
@@ -178,6 +179,12 @@ class WalletPass extends Model
         // الرصيد المستحق للعميل (الرصيد الدائن فقط، فالمديونية لا تظهر على بطاقته)
         $credit = $show('balance') ? round(max(0, -(float) $party->balance), 2) : null;
         $store = ($bb = BranchBrand::cardBranch($est, $d)) ? BranchBrand::name($bb, $est, 'ar') : ($est->brand_name ?: $est->name);
+        // مركز خدمة العميل (TAS-3364): آخر طلب وحالته، ورصيد بطاقات الهدية والقسائم، وروابط الخدمة
+        $party->setRelation('establishment', $est);
+        $order = $show('order') || $d['links'] ? CustomerHub::lastOrder($party) : null;
+        $cards = $show('cards') || $d['links'] ? CustomerHub::cards($party) : collect();
+        $cardsTotal = $show('cards') && $cards->isNotEmpty() ? round((float) $cards->sum('balance'), 2) : null;
+        $orderText = $show('order') ? CustomerHub::orderText($order) : null;
 
         return [
             'kind' => 'member', 'title' => $d['title'] ?? __('بطاقة العميل'), 'store' => $store, 'holder' => $party->name,
@@ -186,7 +193,11 @@ class WalletPass extends Model
             'expires' => null, 'voided' => $party->trashed(), 'status' => $party->trashed() ? __('موقوفة') : null, 'message' => null,
             // من التصميم (TAS-2874، TAS-2966): الحقول بأماكنها وتسمياتها، واسم العلامة، ونص الرمز، والتذييل وروابط التواصل
             'fields' => $d['fields'], 'tier' => $tier, 'credit' => $credit, 'footer' => $d['footer'],
-            'entries' => CardDesign::entries($d, ['points' => $points, 'value' => $pointsValue, 'tier' => $tier, 'balance' => $credit, 'name' => $party->name, 'code' => $party->code]),
+            'entries' => CardDesign::entries($d, ['points' => $points, 'value' => $pointsValue, 'tier' => $tier, 'balance' => $credit, 'name' => $party->name, 'code' => $party->code,
+                'order' => $orderText, 'cards' => $cardsTotal]),
+            'order' => $order ? ['number' => $order['number'], 'label' => $order['label'], 'status' => $order['status'], 'open' => $order['open'], 'url' => $order['url'], 'text' => CustomerHub::orderText($order)] : null,
+            'notify' => $d['notify'],
+            'links' => $d['links'] && ! $party->trashed() ? CustomerHub::links($party, $order, $cards) : [],
             'brand' => $d['brand'] ? ($d['brand_text'] ?? $store) : null,
             'strip_text' => $d['strip_text'],
             'barcode' => $d['barcode'], 'barcode_text' => CardDesign::barcodeText($d, $party->code),
@@ -194,15 +205,30 @@ class WalletPass extends Model
         ];
     }
 
+    /**
+     * رابط «أضف بطاقتك إلى المحفظة» للعميل (TAS-3364): من حسابه في المتجر، والفاتورة، ورابط الدفع بعد السداد.
+     * null للعميل النقدي أو الموقوف، أو إن أوقف التاجر عرضها للعملاء. تُصدر البطاقة عند أول طلب للرابط.
+     */
+    public static function offerUrl(?Party $party): ?string
+    {
+        if (! $party || ! $party->is_customer || $party->trashed() || ! CardDesign::for($party->establishment)['offer']) {
+            return null;
+        }
+
+        return static::for($party)->publicUrl();
+    }
+
     /** تحديث البطاقة على الأجهزة بعد تغيّر مصدرها (بعد إتمام المعاملة) */
-    public static function refreshFor(GiftCard|Party|DiscountCard|null $source): void
+    public static function refreshFor(GiftCard|Party|DiscountCard|null $source, ?string $notice = null): void
     {
         if (! $source) {
             return;
         }
         $pass = static::where(match (true) { $source instanceof GiftCard => 'gift_card_id', $source instanceof DiscountCard => 'discount_card_id', default => 'party_id' }, $source->id)->first();
         if ($pass) {
-            RefreshWalletPass::dispatch($pass->id)->afterCommit();
+            // رسالة شاشة القفل (Google) لبطاقة العميل حسب إعداد التاجر؛ وفي Apple تظهر من changeMessage الحقل المتغيّر
+            $notice = $notice !== null && $pass->kind === 'member' && CardDesign::for($pass->establishment)['notify'] ? $notice : null;
+            RefreshWalletPass::dispatch($pass->id, $notice)->afterCommit();
         }
     }
 }

@@ -183,6 +183,27 @@
                 <p class="text-xs text-slate-500">{{ __('الرصيد هو المستحق للعميل لدى المتجر. والتسمية الفارغة تعني التسمية الافتراضية.') }}</p>
             </section>
 
+            {{-- مركز خدمة العميل (TAS-3364) --}}
+            <section class="card space-y-3">
+                <div>
+                    <div class="font-bold">{{ __('خدمة العميل في البطاقة') }}</div>
+                    <p class="text-xs text-slate-500">{{ __('تتحدث البطاقة في محفظة العميل فور تغيّر حالة طلبه أو رصيده. اختر حقلي «آخر طلب وحالته» و«رصيد بطاقات الهدية والقسائم» من الحقول أعلاه.') }}</p>
+                </div>
+                <input type="hidden" name="links_set" value="1">
+                <label class="flex items-start gap-2 text-sm">
+                    <input type="checkbox" name="offer" value="1" class="mt-1" @checked(old('links_set') ? old('offer') : $design['offer'])>
+                    <span><span class="font-medium">{{ __('اعرض البطاقة على العملاء') }}</span><span class="block text-xs text-slate-500">{{ __('زر «أضف بطاقتك إلى المحفظة» في حساب العميل بالمتجر، وفي الفاتورة، وبعد الدفع برابط.') }}</span></span>
+                </label>
+                <label class="flex items-start gap-2 text-sm">
+                    <input type="checkbox" name="links" value="1" class="mt-1" @checked(old('links_set') ? old('links') : $design['links'])>
+                    <span><span class="font-medium">{{ __('روابط الخدمة خلف البطاقة') }}</span><span class="block text-xs text-slate-500">{{ __('تتبّع الطلب، والتواصل بشأنه، وطلباتي، وآخر فاتورة، وبطاقات الرصيد لإضافتها إلى المحفظة.') }}</span></span>
+                </label>
+                <label class="flex items-start gap-2 text-sm">
+                    <input type="checkbox" name="notify" value="1" class="mt-1" @checked(old('links_set') ? old('notify') : $design['notify'])>
+                    <span><span class="font-medium">{{ __('إشعار على شاشة القفل') }}</span><span class="block text-xs text-slate-500">{{ __('رسالة قصيرة عند تغيّر حالة الطلب أو الرصيد، مثل: «طلبك #1024: جاهز».') }}</span></span>
+                </label>
+            </section>
+
             {{-- الرمز --}}
             <section class="card space-y-3">
                 <div class="font-bold">{{ __('الرمز') }}</div>
@@ -283,8 +304,8 @@
             // الحقول بأماكنها كما في CardDesign::entries: الظاهر بالترتيب، والزائد عن حد المكان ينتقل إلى التالي
             function entries() {
                 const out = {header: [], primary: [], secondary: [], back: []};
-                const values = {points: sample.points, value: sample.value, tier: sample.tier, balance: sample.balance, name: sample.name, code: sample.code};
-                const types = {points: 'int', value: 'money', balance: 'money', tier: 'text', name: 'text', code: 'text'};
+                const values = {points: sample.points, value: sample.value, tier: sample.tier, balance: sample.balance, name: sample.name, code: sample.code, order: sample.order, cards: sample.cards};
+                const types = {points: 'int', value: 'money', balance: 'money', tier: 'text', name: 'text', code: 'text', order: 'text', cards: 'money'};
                 form.querySelectorAll('[data-row]').forEach(r => {
                     const f = r.dataset.row;
                     if (!r.querySelector('[name="fields[]"]').checked || values[f] == null) return;

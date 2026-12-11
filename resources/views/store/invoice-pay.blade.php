@@ -68,6 +68,10 @@
             <section class="card text-center" data-closed>
                 <p class="font-semibold">{{ $closed ?? __('دُفعت هذه الفاتورة، شكرًا لك.') }}</p>
                 @if ($state === 'paid' && $req->paid_at)<p class="mt-1 text-xs text-slate-500">{{ __('دُفع في :time', ['time' => $req->paid_at->timezone($tz)->format('Y-m-d H:i')]) }}</p>@endif
+                {{-- بعد السداد: بطاقة العميل في المحفظة (TAS-3364) --}}
+                @if ($state === 'paid' && ($walletUrl = \App\Models\WalletPass::offerUrl($req->party ?? $invoice?->party)))
+                    <a href="{{ $walletUrl }}" class="btn btn-ghost mt-3 text-sm" data-wallet-offer>{{ __('أضف بطاقتك إلى المحفظة لتتابع طلباتك ورصيدك') }}</a>
+                @endif
             </section>
         @endif
 

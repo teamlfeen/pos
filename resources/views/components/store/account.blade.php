@@ -11,6 +11,8 @@
         'favorites' => [__('المفضلة'), $r('favorites'), '<path d="M12 20s-7-4.4-9.2-8.6C1.2 8.3 3 4.5 6.6 4.5c2.1 0 3.5 1.2 5.4 3.2 1.9-2 3.3-3.2 5.4-3.2 3.6 0 5.4 3.8 3.8 6.9C19 15.6 12 20 12 20z"/>', null],
         ...($hasDigital ? ['digital' => [__('مشترياتي الرقمية'), $r('digital'), '<path d="M12 4v11m0 0-4-4m4 4 4-4"/><path d="M5 19h14"/>', null]] : []),
         'addresses' => [__('عناويني'), $r('orders').'#addresses', '<path d="M12 21s-7-7.2-7-12a7 7 0 0 1 14 0c0 4.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>', null],
+        // بطاقة العميل في المحفظة (TAS-3364): طلباته وحالتها ورصيده بتحديث فوري
+        ...(($walletUrl = \App\Models\WalletPass::offerUrl($customer)) ? ['wallet' => [__('بطاقتي في المحفظة'), $walletUrl, '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 15h2"/>', null]] : []),
         'profile' => [__('بياناتي'), $r('orders').'#profile', '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>', null],
     ];
 @endphp

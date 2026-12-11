@@ -51,6 +51,14 @@
 - Google: وحدة نصية `branches` (فرع في كل فقرة)، وروابط: صفحة الفروع، واتجاهات أول 5 فروع، والمتجر الإلكتروني، والتواصل. و`merchantLocations` في الفئة.
 - تعديل فرع (`Branch::WALLET_FIELDS`) أو حذفه، أو حفظ إعداد صفحة الفروع، يشغّل `RefreshLoyaltyCards($est, null)` لكل أنواع البطاقات.
 
+## بطاقة العميل مركز خدمة (TAS-3364)
+- `App\Wallet\CustomerHub`: آخر طلب للعميل (`lastOrder`: المتجر الإلكتروني بلا pending_payment/unpaid، وأوامر العمل؛ المفتوح دائمًا، والمغلق 14 يومًا)، و`orderText` («‎#1024 · جاهز»، و«سُلّم» للمكتمل الموصَّل)، و`cards` (بطاقات الهدية والقسائم ورصيد الاسترجاع السارية للعميل)، و`links` (تتبّع الطلب، والتواصل بشأنه، وطلباتي، وآخر فاتورة، وبطاقات الرصيد حتى 3).
+- حقلان في التصميم: `order` (مكانه الافتراضي الرأس، وفي Google ‏secondaryLoyaltyPoints) و`cards` (مبلغ). التصميم المحفوظ قبلها (بلا `fields_v`) يُضافان إليه مرة واحدة، وبعد الحفظ (`fields_v`=2) يبقى اختيار التاجر.
+- إعدادات «خدمة العميل في البطاقة»: `links` (روابط الخلف، وفي Google وحدة الروابط، وفي الصفحة العامة قائمة)، و`notify` (رسالة شاشة القفل)، و`offer` (زر «أضف بطاقتك إلى المحفظة»).
+- التحديث: `OnlineOrder`/`WorkOrder` عند الإنشاء أو تغيّر الحالة، و`GiftCard` للعميل وحركاتها، و`Party.balance`، وفاتورة بيع جديدة ← `WalletPass::refreshFor($party, $notice)`. الرسالة في Apple من `changeMessage` للحقل المتغيّر («طلبك %@»)، وفي Google رسالة `TEXT_AND_NOTIFY` مع PATCH (Google تحدّها بثلاث في اليوم).
+- بطاقة الرصيد المستنفدة: Apple ‏`voided` مع `expirationDate` وقت النفاد (فينقلها iOS إلى البطاقات المنتهية)، وGoogle ‏`COMPLETED` (والملغاة INACTIVE، والمنتهية EXPIRED). لا تسمح المنصتان بحذف البطاقة من جهاز العميل عن بُعد.
+- الإضافة: `WalletPass::offerUrl($party)` في قائمة حساب العميل بالمتجر (`x-store.account`)، والفاتورة العامة (ورمز الإيصال يفتحها)، وصفحة رابط الدفع بعد السداد.
+
 ## الملفات
 - `app/Wallet/ApplePass.php` (pass.json، والتوقيع CMS، والإشعار)، و`GoogleWallet.php` (JWT الحفظ، والتحديث)، و`Images.php` (الأيقونة والشعار من شعار الفاتورة أو شعار المنصة).
 - `app/Models/WalletPass.php` (`for`، و`content`، و`refreshFor`) و`WalletDevice`، والجدولان `wallet_passes` و`wallet_devices`.
