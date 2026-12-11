@@ -13,6 +13,9 @@ use ZipArchive;
  */
 class ApplePass
 {
+    /** أقصى عدد لأزرار الإجراءات في وجه البطاقة (Apple) */
+    public const MAX_ACTIONS = 2;
+
     public static function enabled(): bool
     {
         $c = config('wallet.apple');
@@ -93,7 +96,56 @@ class ApplePass
             'locations' => array_map(fn ($l) => ['latitude' => $l['latitude'], 'longitude' => $l['longitude'],
                 'relevantText' => __(':branch قريب منك، اعرض البطاقة عند الدفع.', ['branch' => $l['name']])], StoreInfo::locations($info['branches'])) ?: null,
             'storeCard' => ['headerFields' => $header, 'primaryFields' => $primary, 'secondaryFields' => $secondary, 'auxiliaryFields' => $auxiliary, 'backFields' => $back],
+            // iOS 27 (TAS-3368): يفضّل Wallet نمط Poster Generic عند وجوده، والأجهزة الأقدم تعرض storeCard كما هو
+            'posterGeneric' => self::poster($c, $money, $header, $primary, $secondary, $auxiliary, $back),
+            // صيغة JSON للأزرار لم تنشرها Apple بعد، فلا تُكتب إلا بالإعداد (docs/WALLET.md)
+            'featuredActions' => config('wallet.apple.featured_actions') ? (self::featuredActions($pass, $c, $info) ?: null) : null,
         ], fn ($v) => $v !== null);
+    }
+
+    /**
+     * وجه Poster Generic من حقول storeCard: الرأس الأول، وحتى 4 رئيسية (رصيد بطاقة الهدية أولًا لأن الشريط لا يظهر فيه)،
+     * والتذييل حقلان (بقية الرأس كالطلب، ثم حقول الهدية والخصم المساعدة، ثم ما زاد عن الرئيسية)، والخلف نفسه.
+     */
+    private static function poster(array $c, \Closure $money, array $header, array $primary, array $secondary, array $auxiliary, array $back): array
+    {
+        // بطاقة العميل: كل حقولها رئيسية. الهدية والخصم: الرقم والصلاحية في التذييل، والحالة (ملغاة، منتهية) أولها
+        $member = $c['kind'] === 'member';
+        $main = [
+            ...($c['kind'] === 'gift' ? [['key' => 'p_balance', 'label' => __('الرصيد'), ...$money($c['balance'])]] : []),
+            ...$primary, ...$secondary, ...($member ? $auxiliary : []),
+        ];
+        $foot = $member ? [] : [...array_filter($auxiliary, fn ($f) => $f['key'] === 'status'), ...array_filter($auxiliary, fn ($f) => $f['key'] !== 'status')];
+
+        return [
+            'headerFields' => array_slice($header, 0, 1),
+            'primaryFields' => array_slice($main, 0, 4),
+            'footerFields' => array_values(array_slice([...array_slice($header, 1), ...$foot, ...array_slice($main, 4)], 0, 2)),
+            'backFields' => $back,
+        ];
+    }
+
+    /**
+     * أزرار الإجراءات المميزة (Featured Actions، iOS 27) بالأولوية: تتبّع الطلب المفتوح (order)، ثم المتجر الإلكتروني (shop)،
+     * ثم مزايا الولاء أو العضوية في صفحة البطاقة (membershipBenefits)، ثم الفروع (place). زران على الأكثر.
+     * لا زر addToBalance لأن النظام لا يتيح للعميل شحن رصيده بنفسه بعد (الشحن عند الكاشير)، ولا أزرار للبطاقة الموقوفة.
+     *
+     * @return list<array{type: string, label: string, url: string}>
+     */
+    public static function featuredActions(WalletPass $pass, array $c, ?array $info = null): array
+    {
+        if ($c['voided']) {
+            return [];
+        }
+        $info ??= StoreInfo::for($pass->establishment, $pass->design());
+        $order = $c['order'] ?? null;
+
+        return array_slice(array_values(array_filter([
+            $c['kind'] === 'member' && $order && $order['open'] && $order['url'] ? ['type' => 'order', 'label' => __('تتبّع الطلب'), 'url' => $order['url']] : null,
+            $info['store_url'] ? ['type' => 'shop', 'label' => __('المتجر'), 'url' => $info['store_url']] : null,
+            ($c['kind'] === 'member' && $c['points'] !== null) || $c['kind'] === 'discount' ? ['type' => 'membershipBenefits', 'label' => __('مزاياي'), 'url' => $pass->publicUrl()] : null,
+            $info['branches_url'] ? ['type' => 'place', 'label' => __('الفروع'), 'url' => $info['branches_url']] : null,
+        ])), 0, self::MAX_ACTIONS);
     }
 
     /**
@@ -197,16 +249,23 @@ class ApplePass
             'attributedValue' => ($before ? $e($before)."\n" : '').'<a href="'.htmlspecialchars($url).'">'.$e($text).'</a>'];
     }
 
-    /** الرمز: QR أو باركود Code 128 أو بلا رمز (بطاقة العميل)، ونص تحته من التصميم */
+    /**
+     * الرمز: QR أو باركود Code 128 أو Code 39 أو بلا رمز (بطاقة العميل)، ونص تحته من التصميم.
+     * Code 39 من iOS 27 (TAS-3368)، فيتبعه Code 128 بديلًا: يعرض الجهاز أول رمز يدعمه بترتيب القائمة.
+     */
     private static function barcodes(array $c): ?array
     {
-        $format = ['qr' => 'PKBarcodeFormatQR', 'code128' => 'PKBarcodeFormatCode128'][$c['barcode'] ?? 'qr'] ?? null;
-        if (! $format) {
+        $kind = $c['barcode'] ?? 'qr';
+        if ($kind === 'code39' && ! CardDesign::code39Ok($c['code'])) {
+            $kind = 'code128';
+        }
+        $formats = ['qr' => ['PKBarcodeFormatQR'], 'code128' => ['PKBarcodeFormatCode128'], 'code39' => ['PKBarcodeFormatCode39', 'PKBarcodeFormatCode128']][$kind] ?? [];
+        if (! $formats) {
             return null;
         }
         $alt = array_key_exists('barcode_text', $c) ? $c['barcode_text'] : $c['display_code'];
 
-        return [array_filter(['format' => $format, 'message' => $c['code'], 'messageEncoding' => 'iso-8859-1', 'altText' => $alt], fn ($v) => $v !== null)];
+        return array_map(fn ($f) => array_filter(['format' => $f, 'message' => $c['code'], 'messageEncoding' => 'iso-8859-1', 'altText' => $alt], fn ($v) => $v !== null), $formats);
     }
 
     /** ملف ‎.pkpass: الملفات، وmanifest.json ببصمات SHA-1، وsignature (CMS منفصل بصيغة DER) */

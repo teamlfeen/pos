@@ -59,6 +59,12 @@
 - بطاقة الرصيد المستنفدة: Apple ‏`voided` مع `expirationDate` وقت النفاد (فينقلها iOS إلى البطاقات المنتهية)، وGoogle ‏`COMPLETED` (والملغاة INACTIVE، والمنتهية EXPIRED). لا تسمح المنصتان بحذف البطاقة من جهاز العميل عن بُعد.
 - الإضافة: `WalletPass::offerUrl($party)` في قائمة حساب العميل بالمتجر (`x-store.account`)، والفاتورة العامة (ورمز الإيصال يفتحها)، وصفحة رابط الدفع بعد السداد.
 
+## Apple Wallet في iOS 27 (TAS-3368)
+- **Semantic Boarding Pass** (iOS 26) خاصة ببطاقات صعود الطائرة (boardingPass مع وسوم الرحلة)، فلا تنطبق على بطاقاتنا.
+- **Poster Generic**: مفتاح `posterGeneric` بجوار `storeCard` في pass.json نفسه. يفضّله Wallet في iOS 27، والأجهزة الأقدم تعرض storeCard دون تغيير. الحقول من storeCard (`ApplePass::poster`): الرأس الأول، وحتى 4 رئيسية (النقاط والحقول الثانوية، ورصيد بطاقة الهدية حقل `p_balance` لأن الشريط لا يظهر فيه)، والتذييل حقلان (الطلب، أو الحالة ورقم البطاقة والصلاحية للهدية والخصم)، والخلف نفسه. البطاقات المضافة تتحدث عبر webServiceURL، فلا يعيد العميل إضافتها.
+- **Featured Actions** (زران على الأكثر): `ApplePass::featuredActions` بالأولوية: تتبّع الطلب المفتوح `order`، ثم المتجر الإلكتروني `shop`، ثم مزايا الولاء أو العضوية في صفحة البطاقة `membershipBenefits`، ثم الفروع `place`. لم تنشر Apple صيغة JSON لها بعد، فلا تُكتب في pass.json إلا مع `WALLET_APPLE_FEATURED_ACTIONS=true` (بالشكل `[{type,label,url}]`)، وتُفعّل بعد التحقق من الصيغة على جهاز iOS 27. لا زر `addToBalance` لأن العميل لا يشحن رصيده بنفسه بعد (الشحن عند الكاشير).
+- **الرموز**: خيار «باركود Code 39» في التصميم (`CardDesign::code39Ok`: حروف لاتينية كبيرة وأرقام و`- . $ / + %` والمسافة). في Apple قائمة `barcodes` بالترتيب Code 39 ثم Code 128 (يعرض الجهاز أول رمز يدعمه)، وفي Google `CODE_39`، وفي صفحة البطاقة `Barcode::code39Svg`. الرقم الذي لا يُكتب بـ Code 39 يعود إلى Code 128. ولا EAN-13 لأن أرقام العملاء ليست أرقامًا صرفة.
+
 ## الملفات
 - `app/Wallet/ApplePass.php` (pass.json، والتوقيع CMS، والإشعار)، و`GoogleWallet.php` (JWT الحفظ، والتحديث)، و`Images.php` (الأيقونة والشعار من شعار الفاتورة أو شعار المنصة).
 - `app/Models/WalletPass.php` (`for`، و`content`، و`refreshFor`) و`WalletDevice`، والجدولان `wallet_passes` و`wallet_devices`.

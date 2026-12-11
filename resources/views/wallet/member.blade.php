@@ -87,7 +87,7 @@
         @if ($c['barcode'] !== 'none')
             <div class="card flex flex-col items-center gap-2 text-center">
                 <div class="rounded-xl bg-white p-2 text-slate-900">
-                    @if ($c['barcode'] === 'code128'){!! \App\Support\Barcode::code128Svg($c['code'], 70) !!}@else{!! \App\Support\Barcode::qrSvg($c['code'], 160) !!}@endif
+                    @if ($c['barcode'] === 'code39' && \App\Wallet\CardDesign::code39Ok($c['code'])){!! \App\Support\Barcode::code39Svg($c['code'], 70) !!}@elseif ($c['barcode'] !== 'qr'){!! \App\Support\Barcode::code128Svg($c['code'], 70) !!}@else{!! \App\Support\Barcode::qrSvg($c['code'], 160) !!}@endif
                     @if ($c['barcode_text'])<div @class(['mt-1 text-xs', 'font-mono' => $c['barcode_text'] === $c['code']]) dir="auto">{{ $c['barcode_text'] }}</div>@endif
                 </div>
                 <p class="text-sm text-slate-500">{{ __('اعرض الرمز عند الدفع لتُحتسب لك النقاط أو تستبدلها.') }}</p>

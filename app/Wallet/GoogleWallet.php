@@ -115,7 +115,8 @@ class GoogleWallet
             'linksModuleData' => ['uris' => [['uri' => $pass->publicUrl(), 'description' => __('تفاصيل البطاقة'), 'id' => 'details']]],
         ];
         // الرمز من تصميم بطاقة العميل: QR أو Code 128 أو بلا رمز، ونص تحته
-        $type = ['qr' => 'QR_CODE', 'code128' => 'CODE_128'][$c['barcode'] ?? 'qr'] ?? null;
+        $kind = ($c['barcode'] ?? 'qr') === 'code39' && ! CardDesign::code39Ok($c['code']) ? 'code128' : ($c['barcode'] ?? 'qr');
+        $type = ['qr' => 'QR_CODE', 'code128' => 'CODE_128', 'code39' => 'CODE_39'][$kind] ?? null;
         if ($type) {
             $alt = array_key_exists('barcode_text', $c) ? $c['barcode_text'] : $c['display_code'];
             $body['barcode'] = array_filter(['type' => $type, 'value' => $c['code'], 'alternateText' => $alt], fn ($v) => $v !== null);

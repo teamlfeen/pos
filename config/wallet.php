@@ -12,6 +12,8 @@ return [
         // شهادة Apple WWDR الوسيطة (G4) بصيغة PEM
         'wwdr' => env('WALLET_APPLE_WWDR'),
         'push_url' => env('WALLET_APPLE_PUSH_URL', 'https://api.push.apple.com'),
+        // أزرار Featured Actions في وجه البطاقة (iOS 27، TAS-3368): تُكتب في pass.json فقط بعد أن تنشر Apple صيغتها ونتحقق منها على جهاز
+        'featured_actions' => (bool) env('WALLET_APPLE_FEATURED_ACTIONS', false),
     ],
     'google' => [
         'issuer_id' => env('WALLET_GOOGLE_ISSUER_ID'),

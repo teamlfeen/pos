@@ -62,7 +62,8 @@ class CardDesign
 
     public const LOGO_SIZES = ['sm' => 'صغير', 'md' => 'متوسط', 'lg' => 'كبير'];
 
-    public const BARCODES = ['qr' => 'رمز QR', 'code128' => 'باركود', 'none' => 'بلا رمز'];
+    // Code 39 لأجهزة المسح التي لا تقرأ غيره (TAS-3368): في Apple من iOS 27 وقبله Code 128 بديلًا
+    public const BARCODES = ['qr' => 'رمز QR', 'code128' => 'باركود', 'code39' => 'باركود Code 39', 'none' => 'بلا رمز'];
 
     public const BARCODE_TEXTS = ['code' => 'رقم العميل', 'custom' => 'نص من اختيارك', 'none' => 'بلا نص'];
 
@@ -231,6 +232,12 @@ class CardDesign
         }
 
         return $out;
+    }
+
+    /** هل يُكتب الرقم بباركود Code 39: حروف لاتينية كبيرة وأرقام و- . $ / + % والمسافة */
+    public static function code39Ok(string $code): bool
+    {
+        return (bool) preg_match('~^[0-9A-Z .$/+%-]{1,40}$~', $code);
     }
 
     /** نص تحت الرمز: رقم العميل، أو نص التاجر، أو لا شيء */

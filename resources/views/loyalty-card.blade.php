@@ -326,7 +326,7 @@
                 const kind = val('barcode'), t = val('barcode_text');
                 if (kind === 'none') return '';
                 const alt = t === 'none' ? '' : t === 'custom' ? (text('barcode_custom') || sample.code) : sample.code;
-                return `<div class="inline-block rounded-lg bg-white p-2 text-center text-[10px] text-slate-700 ${size}">${kind === 'code128' ? bar : qr}${alt ? `<div class="mt-0.5 ${alt === sample.code ? 'font-mono' : ''}" dir="auto">${esc(alt)}</div>` : ''}</div>`;
+                return `<div class="inline-block rounded-lg bg-white p-2 text-center text-[10px] text-slate-700 ${size}">${kind !== 'qr' ? bar : qr}${alt ? `<div class="mt-0.5 ${alt === sample.code ? 'font-mono' : ''}" dir="auto">${esc(alt)}</div>` : ''}</div>`;
             }
 
             function render() {
