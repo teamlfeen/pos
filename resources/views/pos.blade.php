@@ -1775,7 +1775,7 @@
             send({type: 'cart', party: opt?.value ? opt.textContent.split(' · ')[0] : '', goal: goalText(), net: t.net, vat: t.vat, total: t.total, paid, rest: t.total - paid,
                 paying: $('payDlg').open, methods,
                 save: cart.reduce((s, l) => s + (l.discount || 0) + (l.idisc || 0) + (promoFor(l)?.d || 0) + (l.listed ? Math.max(0, (l.base + (l.mx || 0) - l.price) * l.qty) : 0), 0),
-                points: LOY && opt?.value ? {balance: pointsOf(), earn: Math.floor(Math.max(0, t.total - byPts) * LOY.earn_rate)} : null,
+                points: LOY && opt?.value ? {balance: pointsOf(), earn: loyEarn(t.total - byPts)} : null,
                 lines: cart.map(l => { const pr = promoFor(l); return {name: l.name + (l.mods?.length ? ' (' + modsText(l.mods) + ')' : ''), unit: l.unit, qty: l.qty, price: l.price, total: line(l).total, promo: pr?.name || null, save: (pr?.d || 0) + (+l.discount || 0)}; })});
         }
         screen2?.addEventListener('message', e => { if (e.data?.type === 'hello') cast(); });
@@ -1942,11 +1942,20 @@
             $('cbBtn').classList.toggle('hidden', cashbackMax() <= 0);
             if (cashbackMax() <= 0 && pays.some(p => p.method === 'cashback')) { pays = pays.filter(p => p.method !== 'cashback'); renderPays(); }
         }
+        // نقاط الفاتورة بحساب Loyalty::forInvoice (TAS-3374): نقاط الصنف ثم التصنيف ثم العامة موزونة بالأسطر، × مضاعف المستوى × أعلى فترة مضاعفة سارية
+        function loyEarn(base) {
+            if (!LOY) return 0;
+            const ls = cart.map(l => [l, line(l).total]), gross = ls.reduce((s, [, v]) => s + v, 0);
+            const rate = gross > 0 ? ls.reduce((s, [l, v]) => s + v * (LOY.products[l.id] ?? LOY.categories[products.find(p => p.id === l.id)?.category_id] ?? LOY.earn_rate), 0) / gross : LOY.earn_rate;
+            const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            const boost = Math.max(1, ...(LOY.boosts || []).filter(b => b.from <= day && day <= b.to && (!b.days.length || b.days.includes(d.getDay()))).map(b => b.multiplier));
+            return Math.floor(Math.round(Math.max(0, base) * rate * (+($('party').selectedOptions[0]?.dataset.tierMult || 1)) * boost * 1e4) / 1e4);
+        }
         function syncPoints() {
             syncCashback();
             if (!LOY) return;
             const box = $('loyInfo'), pts = pointsOf(), byPts = pays.filter(p => p.method === 'points').reduce((s, p) => s + (+p.amount || 0), 0);
-            const po = $('party').selectedOptions[0], earn = Math.floor(Math.max(0, totals().total - byPts) * LOY.earn_rate * (+(po?.dataset.tierMult || 1)));
+            const po = $('party').selectedOptions[0], earn = loyEarn(totals().total - byPts);
             box.classList.toggle('hidden', !$('party').value); box.classList.toggle('flex', !!$('party').value);
             box.innerHTML = (po?.dataset.tier ? `<span class="badge whitespace-nowrap">★ ${esc(po.dataset.tier)}</span>` : '') + `<span class="whitespace-nowrap">${__('رصيد النقاط')} <b class="tabular-nums">${pts.toLocaleString('en')}</b> <span class="text-slate-500">(${money(pts * LOY.point_value)})</span></span><span class="whitespace-nowrap text-slate-500">${__('يكسب')} <b class="tabular-nums text-slate-900 dark:text-white">${earn.toLocaleString('en')}</b> ${__('نقطة')}</span>`;
             $('ptsBtn').classList.toggle('hidden', pointsMax() <= 0);

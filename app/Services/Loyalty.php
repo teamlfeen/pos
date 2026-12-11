@@ -37,7 +37,12 @@ class Loyalty
         'goal_period' => 'month',
         'goal_reward_type' => 'points',
         'goal_reward' => 0,
+        'signup_points' => 0,   // مكافأة أول ربط بالمتجر (0 = بدون)
+        'categories' => [],     // نقاط لكل ريال للتصنيف {category_id: rate}
+        'products' => [],       // نقاط لكل ريال للصنف {product_id: rate}، تغلب التصنيف
     ];
+
+    public const MAX_BOOSTS = 10;
 
     public static function settings(Establishment $est): array
     {
@@ -46,9 +51,13 @@ class Loyalty
         foreach (['earn_rate', 'point_value', 'goal_amount', 'goal_reward'] as $k) {
             $s[$k] = (float) $s[$k];
         }
-        foreach (['min_redeem', 'max_redeem_pct', 'expiry_months', 'birthday_points'] as $k) {
+        foreach (['min_redeem', 'max_redeem_pct', 'expiry_months', 'birthday_points', 'signup_points'] as $k) {
             $s[$k] = (int) $s[$k];
         }
+        foreach (['categories', 'products'] as $k) {
+            $s[$k] = collect((array) $s[$k])->mapWithKeys(fn ($v, $id) => [(int) $id => (float) $v])->all();
+        }
+        $s['boosts'] = self::boosts($est);
 
         return $s;
     }
@@ -70,6 +79,51 @@ class Loyalty
             'key' => (string) $t['key'], 'name' => (string) $t['name'], 'min' => (float) $t['min'],
             'discount' => (float) ($t['discount'] ?? 0), 'multiplier' => max(1, (float) ($t['multiplier'] ?? 1)),
         ])->sortBy('min')->values()->all();
+    }
+
+    /**
+     * فترات مضاعفة النقاط (مثل «أسبوع الافتتاح ×2»): من تاريخ إلى تاريخ، وفي أيام محددة من الأسبوع اختياريًا.
+     *
+     * @return list<array{key: string, name: string, from: string, to: string, multiplier: float, days: list<int>}> مرتبة بالبداية
+     */
+    public static function boosts(Establishment $est): array
+    {
+        return collect($est->settings['loyalty']['boosts'] ?? [])->map(fn ($b) => [
+            'key' => (string) $b['key'], 'name' => (string) $b['name'], 'from' => (string) $b['from'], 'to' => (string) $b['to'],
+            'multiplier' => max(1, (float) ($b['multiplier'] ?? 1)), 'days' => array_values(array_map('intval', (array) ($b['days'] ?? []))),
+        ])->sortBy('from')->values()->all();
+    }
+
+    /** أعلى فترة مضاعفة سارية في هذا الوقت (null = لا شيء) — الأيام 0 = الأحد حتى 6 = السبت */
+    public static function boostAt(array $s, $at = null): ?array
+    {
+        $at = ($at ? \Illuminate\Support\Carbon::parse($at) : now())->tz(config('app.display_timezone'));
+        $date = $at->toDateString();
+
+        return collect($s['boosts'] ?? [])->filter(fn ($b) => $b['multiplier'] > 1 && $b['from'] <= $date && $date <= $b['to']
+            && (! $b['days'] || in_array($at->dayOfWeek, $b['days'], true)))->sortByDesc('multiplier')->first();
+    }
+
+    /** نقاط لكل ريال لهذا السطر: نسبة الصنف، وإلا التصنيف، وإلا العامة */
+    public static function rateFor(array $s, ?int $productId, ?int $categoryId): float
+    {
+        return $s['products'][$productId] ?? $s['categories'][$categoryId] ?? $s['earn_rate'];
+    }
+
+    /**
+     * نقاط الفاتورة (الحساب نفسه في معاينة نقطة البيع والمتجر): متوسط نقاط الريال موزونًا بأسطرها،
+     * على المدفوع بغير النقاط، × مضاعف المستوى × أعلى مضاعف فترة ساري وقت الفاتورة.
+     */
+    public static function forInvoice(Invoice $invoice, Establishment $est, float $tierMultiplier = 1): int
+    {
+        $s = self::settings($est);
+        $items = $invoice->items()->with('product:id,category_id')->get(['id', 'product_id', 'line_total']);
+        $gross = (float) $items->sum('line_total');
+        $rate = $gross > 0 ? $items->sum(fn ($i) => (float) $i->line_total * self::rateFor($s, $i->product_id, $i->product?->category_id)) / $gross : $s['earn_rate'];
+        $byPoints = (float) $invoice->payments()->where('method', 'points')->sum('amount');
+        $boost = self::boostAt($s, $invoice->created_at)['multiplier'] ?? 1;
+
+        return (int) floor(round(max(0, (float) $invoice->total - $byPoints) * $rate * $tierMultiplier * $boost, 4));
     }
 
     /** صافي مشتريات العملاء في آخر 12 شهرًا (المبيعات ناقص المرتجعات) @return array<int, float> */
@@ -164,10 +218,8 @@ class Loyalty
             return 0;
         }
         $s = self::settings($est);
-        $byPoints = (float) $invoice->payments()->where('method', 'points')->sum('amount');
         // مضاعف المستوى بمشتريات ما قبل هذه الفاتورة
-        $mult = self::tierFor($party, $est, $invoice->id)['multiplier'] ?? 1;
-        $points = (int) floor(round(max(0, (float) $invoice->total - $byPoints) * $s['earn_rate'] * $mult, 4));
+        $points = self::forInvoice($invoice, $est, self::tierFor($party, $est, $invoice->id)['multiplier'] ?? 1);
         if ($points <= 0) {
             return 0;
         }
@@ -295,7 +347,20 @@ class Loyalty
         return $count;
     }
 
-    /** هدية عيد الميلاد لهذا العميل في السنة (أو null) */
+    /** مكافأة التسجيل: أول ربط لحساب العميل الموحّد بالمتجر، مرة واحدة لكل عميل (0 = لا شيء) */
+    public function signup(Party $party): int
+    {
+        $est = Establishment::find($party->establishment_id);
+        $s = self::settings($est);
+        if (! self::enabled($est) || $s['signup_points'] <= 0 || ! $party->is_customer
+            || LoyaltyTransaction::where('party_id', $party->id)->where('type', 'signup')->exists()) {
+            return 0;
+        }
+        $this->record($party, 'signup', $s['signup_points'], $s['signup_points'] * $s['point_value'], null, null, $s['point_value'], $this->expiry($s), 'مكافأة التسجيل في المتجر');
+
+        return $s['signup_points'];
+    }
+
     /** مكافأة هدف الشراء بنقاط (بلا فاتورة: قيد مستقل مصروف ولاء ↔ التزام) */
     public function goalPoints(Party $party, int $points, string $note, User $user): LoyaltyTransaction
     {
@@ -341,6 +406,7 @@ class Loyalty
         return $this->record($party, 'cashout', -$points, $value, $user, null, 0, null, $note);
     }
 
+    /** هدية عيد الميلاد لهذا العميل في السنة (أو null) */
     public static function birthdayGift(int $partyId, int $year): ?LoyaltyTransaction
     {
         return LoyaltyTransaction::where('party_id', $partyId)->where('type', 'birthday')->where('note', 'هدية عيد الميلاد '.$year)->first();

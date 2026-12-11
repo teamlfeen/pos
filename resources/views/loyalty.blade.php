@@ -13,7 +13,7 @@
         {{-- قواعد البرنامج: ملخص، والتعديل في نافذة --}}
         @php
             $back = $settings['earn_rate'] * $settings['point_value'] * 100;
-            $rulesForm = collect($settings)->only(['earn_rate', 'point_value', 'min_redeem', 'max_redeem_pct', 'expiry_months', 'birthday_points'])->all() + ['enabled' => (int) $settings['enabled']];
+            $rulesForm = collect($settings)->only(['earn_rate', 'point_value', 'min_redeem', 'max_redeem_pct', 'expiry_months', 'birthday_points', 'signup_points'])->all() + ['enabled' => (int) $settings['enabled']];
         @endphp
         <div class="card space-y-3">
             <div class="flex items-center justify-between gap-2">
@@ -27,6 +27,8 @@
                 <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('أقصى % من الفاتورة') }}</dt><dd class="font-medium tabular-nums" dir="ltr">{{ $settings['max_redeem_pct'] }}%</dd></div>
                 <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('صلاحية النقاط') }}</dt><dd class="font-medium">{{ $settings['expiry_months'] ? __(':n شهرًا', ['n' => $settings['expiry_months']]) : __('لا تنتهي') }}</dd></div>
                 <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('هدية عيد الميلاد') }}</dt><dd class="font-medium">{{ $settings['birthday_points'] ? __(':n نقطة', ['n' => $n($settings['birthday_points'])]) : __('بدون') }}</dd></div>
+                <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('مكافأة التسجيل') }}</dt><dd class="font-medium">{{ $settings['signup_points'] ? __(':n نقطة', ['n' => $n($settings['signup_points'])]) : __('بدون') }}</dd></div>
+                <div class="flex items-center justify-between gap-3" id="rates"><dt class="text-slate-500">{{ __('نقاط خاصة') }}</dt><dd class="flex items-center gap-2 font-medium">{{ __(':c تصنيف · :p صنف', ['c' => count($settings['categories']), 'p' => count($settings['products'])]) }}<button type="button" class="act" title="{{ __('نقاط الأصناف والتصنيفات') }}" aria-label="{{ __('نقاط الأصناف والتصنيفات') }}" onclick='openForm("dlg-rates", {}, "{{ route('loyalty.rates') }}")'><x-icon name="edit" class="size-4" /></button></dd></div>
             </dl>
             <div class="rounded-xl bg-slate-50 p-3 text-sm leading-6 text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
                 {{ __('فاتورة') }} <b>{{ __('100 ريال') }}</b> {{ __('تعطي') }} <b class="tabular-nums">{{ $n(floor(100 * $settings['earn_rate'])) }}</b> {{ __('نقطة =') }} <b class="tabular-nums">{{ number_format($back, 2) }}</b> {{ __('ريال') }}
@@ -83,6 +85,34 @@
                 </div>
             @empty
                 <p class="text-sm text-slate-500">{{ __('لا توجد مستويات. أضف مستويات مثل «فضي» و«ذهبي» يبلغها العميل بمشترياته في آخر 12 شهرًا، فيحصل على خصم تلقائي في نقطة البيع أو نقاط مضاعفة.') }}</p>
+            @endforelse
+        </div>
+
+        {{-- فترات مضاعفة النقاط (TAS-3374): أعلى مضاعف ساري يُضرب في مضاعف المستوى --}}
+        <div class="card space-y-3" id="boosts">
+            <div class="flex items-center justify-between gap-2">
+                <div class="font-bold">{{ __('مضاعفة النقاط') }}</div>
+                @if (count($boosts) < \App\Services\Loyalty::MAX_BOOSTS)<button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm" onclick='openForm("dlg-boost", {multiplier: 2})'>+ {{ __('فترة') }}</button>@endif
+            </div>
+            @php
+                $dayNames = [__('الأحد'), __('الاثنين'), __('الثلاثاء'), __('الأربعاء'), __('الخميس'), __('الجمعة'), __('السبت')];
+                $today = now(config('app.display_timezone'))->toDateString();
+            @endphp
+            @forelse ($boosts as $b)
+                <div class="flex items-start justify-between gap-2 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
+                    <div class="min-w-0">
+                        <div class="font-semibold">{{ $b['name'] }} <span class="badge tabular-nums" dir="ltr">×{{ rtrim(rtrim(number_format($b['multiplier'], 2), '0'), '.') }}</span>
+                            @if ($b['to'] < $today)<span class="badge">{{ __('انتهت') }}</span>@elseif ($b['from'] <= $today)<span class="badge">{{ __('سارية') }}</span>@endif</div>
+                        <div class="mt-0.5 text-slate-500"><span class="tabular-nums">{{ $b['from'] }}</span> — <span class="tabular-nums">{{ $b['to'] }}</span></div>
+                        <div class="mt-0.5 text-xs text-slate-500">{{ $b['days'] ? implode(__('، '), array_map(fn ($d) => $dayNames[$d], $b['days'])) : __('كل الأيام') }}</div>
+                    </div>
+                    <div class="flex shrink-0 gap-1">
+                        <button type="button" class="act" title="{{ __('تعديل') }}" aria-label="{{ __('تعديل') }}" onclick='openForm("dlg-boost", {{ json_encode(['name' => $b['name'], 'from' => $b['from'], 'to' => $b['to'], 'multiplier' => $b['multiplier'], 'days[]' => array_map('strval', $b['days'])], JSON_UNESCAPED_UNICODE) }}, "{{ route('loyalty.boosts.update', $b['key']) }}")'><x-icon name="edit" class="size-4" /></button>
+                        <form method="POST" action="{{ route('loyalty.boosts.destroy', $b['key']) }}" onsubmit="return confirm('{{ __('حذف هذه الفترة؟') }}')">@csrf @method('DELETE')<button class="act act-danger" title="{{ __('حذف') }}" aria-label="{{ __('حذف') }}"><x-icon name="trash" class="size-4" /></button></form>
+                    </div>
+                </div>
+            @empty
+                <p class="text-sm text-slate-500">{{ __('لا توجد فترات. أضف فترة مثل «أسبوع الافتتاح» أو «عطلة نهاية الأسبوع» يكسب فيها العملاء نقاطًا مضاعفة.') }}</p>
             @endforelse
         </div>
 
@@ -292,6 +322,36 @@
             <input name="birthday_points" type="number" min="0" class="input tabular-nums">
             <p class="mt-1 text-xs text-slate-500">{{ __('تُضاف تلقائيًا صباح يوم ميلاد العميل (الأفراد بتاريخ ميلاد)، مرة في السنة') }}. {{ __('اكتب {points} في رسالة التهنئة.') }}</p>
         </div>
+        <div class="sm:col-span-2">
+            <label class="label">{{ __('مكافأة التسجيل (نقاط، 0 = بدون)') }}</label>
+            <input name="signup_points" type="number" min="0" class="input tabular-nums">
+            <p class="mt-1 text-xs text-slate-500">{{ __('تُضاف مرة واحدة حين يسجّل العميل في متجرك الإلكتروني أو يربط حسابه به أول مرة.') }}</p>
+        </div>
+    </x-form-dialog>
+
+    <x-form-dialog id="dlg-rates" :label="__('نقاط الأصناف والتصنيفات')" :action="route('loyalty.rates')">
+        @if ($categories->isNotEmpty())
+        <div class="sm:col-span-2"><label class="label">{{ __('نقاط لكل ريال للتصنيف (فارغ = العامة)') }}</label>
+            <div class="grid max-h-48 gap-1 overflow-y-auto rounded-xl border border-slate-200 p-2 sm:grid-cols-2 dark:border-slate-700">@foreach ($categories as $i => $c)<label class="flex items-center justify-between gap-2 rounded px-1 text-sm"><span class="truncate">{{ $c->name }}</span><input type="hidden" name="categories[{{ $i }}][id]" value="{{ $c->id }}"><input name="categories[{{ $i }}][rate]" type="number" min="0" max="100" step="0.01" value="{{ $settings['categories'][$c->id] ?? '' }}" class="input w-24 !py-1 tabular-nums" placeholder="{{ __('العامة') }}" aria-label="{{ __('نقاط لكل ريال') }}"></label>@endforeach</div></div>
+        @endif
+        <div class="sm:col-span-2"><label class="label">{{ __('نقاط لكل ريال للصنف (تغلب التصنيف)') }}</label>
+            <div class="space-y-1.5">
+                @foreach ([...collect($settings['products'])->map(fn ($r, $id) => ['id' => $id, 'rate' => $r])->values()->all(), ...array_fill(0, 3, ['id' => null, 'rate' => null])] as $i => $row)
+                    <div class="flex gap-2"><select name="products[{{ $i }}][id]" class="input min-w-0 flex-1 !py-1" aria-label="{{ __('الصنف') }}"><option value="">{{ __('— اختر صنفًا —') }}</option>@foreach ($products as $pr)<option value="{{ $pr->id }}" @selected($row['id'] == $pr->id)>{{ $pr->name }}</option>@endforeach</select><input name="products[{{ $i }}][rate]" type="number" min="0" max="100" step="0.01" value="{{ $row['rate'] }}" class="input w-24 !py-1 tabular-nums" placeholder="0" aria-label="{{ __('نقاط لكل ريال') }}"></div>
+                @endforeach
+            </div>
+        </div>
+        <p class="text-xs text-slate-500 sm:col-span-2">{{ __('نقاط الصنف إن حُددت، وإلا نقاط تصنيفه، وإلا النسبة العامة. اكتب 0 لصنف لا يكسب نقاطًا. الحساب نفسه في نقطة البيع والمتجر الإلكتروني، ويُضرب في مضاعف المستوى والفترة.') }}</p>
+    </x-form-dialog>
+
+    <x-form-dialog id="dlg-boost" :label="__('فترة مضاعفة النقاط')" :action="route('loyalty.boosts.store')">
+        <div class="sm:col-span-2"><label class="label">{{ __('اسم الفترة') }}</label><input name="name" class="input" maxlength="40" required placeholder="{{ __('مثل: أسبوع الافتتاح') }}"></div>
+        <div><label class="label">{{ __('من') }}</label><input name="from" type="date" class="input" required></div>
+        <div><label class="label">{{ __('إلى') }}</label><input name="to" type="date" class="input" required></div>
+        <div class="sm:col-span-2"><label class="label">{{ __('مضاعف النقاط') }}</label><input name="multiplier" type="number" min="1.25" max="10" step="0.25" class="input tabular-nums" required></div>
+        <div class="sm:col-span-2"><span class="label">{{ __('الأيام (لا شيء = كل الأيام)') }}</span>
+            <div class="flex flex-wrap gap-2">@foreach ($dayNames as $d => $dn)<label class="flex items-center gap-1.5 text-sm"><input type="checkbox" name="days[]" value="{{ $d }}">{{ $dn }}</label>@endforeach</div></div>
+        <p class="text-xs text-slate-500 sm:col-span-2">{{ __('تُضرب نقاط كل فاتورة في الفترة بأعلى مضاعف ساري، ثم في مضاعف مستوى العميل.') }}</p>
     </x-form-dialog>
 
     <x-form-dialog id="dlg-cashback" :label="__('الكاش باك')" :action="route('loyalty.cashback')">

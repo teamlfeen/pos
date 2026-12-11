@@ -56,6 +56,7 @@ class LoyaltyController extends Controller
             'accounts' => FinancialAccount::where('establishment_id', $est->id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->orderBy('name')->get(),
             'goals' => CustomerGoals::all($est),
             'tiers' => collect($est->settings['loyalty']['tiers'] ?? [])->sortBy('min')->values(),
+            'boosts' => Loyalty::boosts($est),
             'tierCounts' => ($ts = Loyalty::tiers($est)) ? collect(Loyalty::yearSpend($est->id))->map(fn ($v) => Loyalty::tierOf($ts, $v)['key'] ?? null)->filter()->countBy()->all() : [],
             'categories' => Category::where('establishment_id', $est->id)->orderBy('name')->get(['id', 'public_id', 'name']),
             'products' => Product::where('establishment_id', $est->id)->where('is_active', true)->where('is_sellable', true)->orderBy('name')->get(['id', 'public_id', 'name']),
@@ -64,7 +65,7 @@ class LoyaltyController extends Controller
                 'members' => Party::where('establishment_id', $est->id)->where('loyalty_points', '>', 0)->count(),
                 'outstanding' => (int) Party::where('establishment_id', $est->id)->sum('loyalty_points'),
                 'liability' => Loyalty::liability($est->id),
-                'earned_month' => $sum(['earn', 'reverse', 'referral', 'referral_bonus', 'referral_reverse'], $since),
+                'earned_month' => $sum(['earn', 'reverse', 'referral', 'referral_bonus', 'referral_reverse', 'signup'], $since),
                 'redeemed_month' => -$sum(['redeem', 'refund'], $since),
                 'expired' => -$sum(['expire']),
                 'expiring' => (int) (clone $tx)->where('remaining', '>', 0)->whereNotNull('expires_on')->where('expires_on', '<=', $soon)->sum('remaining'),
@@ -85,6 +86,7 @@ class LoyaltyController extends Controller
             'max_redeem_pct' => ['required', 'integer', 'min:1', 'max:100'],
             'expiry_months' => ['required', 'integer', 'min:0', 'max:120'],
             'birthday_points' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'signup_points' => ['nullable', 'integer', 'min:0', 'max:1000000'],
             // الحقول القديمة لهدف واحد (للتوافق): تصير الهدف g1
             'goal_amount' => ['nullable', 'numeric', 'min:0', 'max:10000000'],
             'goal_period' => ['nullable', Rule::in(['month', 'year', 'lifetime'])],
@@ -93,10 +95,11 @@ class LoyaltyController extends Controller
         ], [], [
             'earn_rate' => __('نقاط لكل ريال'), 'point_value' => __('قيمة النقطة'), 'min_redeem' => __('أقل رصيد للاستبدال'),
             'max_redeem_pct' => __('أقصى نسبة من الفاتورة'), 'expiry_months' => __('صلاحية النقاط'),
-            'birthday_points' => __('هدية عيد الميلاد'),
+            'birthday_points' => __('هدية عيد الميلاد'), 'signup_points' => __('مكافأة التسجيل'),
         ]);
         $data['enabled'] = $request->boolean('enabled');
         $data['birthday_points'] = (int) ($data['birthday_points'] ?? 0);
+        $data['signup_points'] = (int) ($data['signup_points'] ?? 0);
         $est = $request->user()->establishment;
         $loyalty = $est->settings['loyalty'] ?? [];
         $loyalty['goals'] = CustomerGoals::all($est); // القواعد لا تمس الأهداف
@@ -275,6 +278,69 @@ class LoyaltyController extends Controller
         $this->storeTiers($est, array_filter($est->settings['loyalty']['tiers'] ?? [], fn ($t) => $t['key'] !== $key));
 
         return redirect()->to(route('loyalty.index').'#tiers')->with('status', __('حُذف المستوى.'));
+    }
+
+    /** نقاط لكل ريال لتصنيفات وأصناف بعينها (TAS-3374)، تغلب النسبة العامة */
+    public function rates(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->can('settings'), 403);
+        $est = $request->user()->establishment;
+        $data = $request->validate([
+            'categories' => ['nullable', 'array', 'max:200'],
+            'categories.*.id' => ['nullable', 'integer', Rule::exists(Category::class, 'id')->where('establishment_id', $est->id)],
+            'categories.*.rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'products' => ['nullable', 'array', 'max:500'],
+            'products.*.id' => ['nullable', 'integer', Rule::exists(Product::class, 'id')->where('establishment_id', $est->id)],
+            'products.*.rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+        ], [], ['categories.*.rate' => __('نقاط لكل ريال'), 'products.*.rate' => __('نقاط لكل ريال')]);
+        // الصف بلا صنف/تصنيف أو بلا قيمة يُهمل، والمكرر يأخذ آخر قيمة
+        $rules = fn (string $k) => collect($data[$k] ?? [])->filter(fn ($r) => ! empty($r['id']) && isset($r['rate']) && $r['rate'] !== '')
+            ->mapWithKeys(fn ($r) => [(int) $r['id'] => (float) $r['rate']])->all();
+        $loyalty = ['categories' => $rules('categories'), 'products' => $rules('products')] + ($est->settings['loyalty'] ?? []);
+        $est->update(['settings' => array_merge($est->settings ?? [], ['loyalty' => $loyalty])]);
+
+        return redirect()->to(route('loyalty.index').'#rates')->with('status', __('تم حفظ نقاط الأصناف والتصنيفات.'));
+    }
+
+    /** إضافة فترة مضاعفة نقاط أو تعديلها ($key) */
+    public function saveBoost(Request $request, ?string $key = null): RedirectResponse
+    {
+        abort_unless($request->user()->can('settings'), 403);
+        $est = $request->user()->establishment;
+        $boosts = $est->settings['loyalty']['boosts'] ?? [];
+        abort_if($key !== null && ! collect($boosts)->contains('key', $key), 404);
+        abort_if($key === null && count($boosts) >= Loyalty::MAX_BOOSTS, 422, __('الحد الأقصى :n فترات.', ['n' => Loyalty::MAX_BOOSTS]));
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:40'],
+            'from' => ['required', 'date_format:Y-m-d'],
+            'to' => ['required', 'date_format:Y-m-d', 'after_or_equal:from'],
+            'multiplier' => ['required', 'numeric', 'gt:1', 'max:10'],
+            'days' => ['nullable', 'array', 'max:7'],
+            'days.*' => ['integer', 'between:0,6'],
+        ], [], ['name' => __('اسم الفترة'), 'from' => __('من'), 'to' => __('إلى'), 'multiplier' => __('مضاعف النقاط'), 'days' => __('الأيام')]);
+        $days = collect($data['days'] ?? [])->map(fn ($d) => (int) $d)->unique()->sort()->values()->all();
+        $boost = ['key' => $key ?? 'b'.((int) collect($boosts)->map(fn ($b) => (int) substr($b['key'], 1))->max() + 1), 'name' => trim($data['name']),
+            'from' => $data['from'], 'to' => $data['to'], 'multiplier' => (float) $data['multiplier'], 'days' => count($days) === 7 ? [] : $days];
+        $boosts = $key === null ? [...$boosts, $boost] : array_map(fn ($b) => $b['key'] === $key ? $boost : $b, $boosts);
+        $this->storeBoosts($est, $boosts);
+
+        return redirect()->to(route('loyalty.index').'#boosts')->with('status', $key ? __('تم تعديل الفترة.') : __('أُضيفت فترة المضاعفة.'));
+    }
+
+    public function destroyBoost(Request $request, string $key): RedirectResponse
+    {
+        abort_unless($request->user()->can('settings'), 403);
+        $est = $request->user()->establishment;
+        $this->storeBoosts($est, array_filter($est->settings['loyalty']['boosts'] ?? [], fn ($b) => $b['key'] !== $key));
+
+        return redirect()->to(route('loyalty.index').'#boosts')->with('status', __('حُذفت الفترة.'));
+    }
+
+    private function storeBoosts($est, array $boosts): void
+    {
+        $loyalty = $est->settings['loyalty'] ?? [];
+        $loyalty['boosts'] = collect($boosts)->sortBy('from')->values()->all();
+        $est->update(['settings' => array_merge($est->settings ?? [], ['loyalty' => $loyalty])]);
     }
 
     private function storeTiers($est, array $tiers): void

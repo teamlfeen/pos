@@ -22,8 +22,11 @@ class ProductProof
         $sold = $d['sold'] ? self::sold($store->establishment_id, $ids) : 0;
         $loyalty = null;
         if ($d['loyalty'] && Loyalty::enabled($store->establishment)) {
+            // نقاط الصنف ثم التصنيف ثم العامة × فترة المضاعفة السارية، بحساب Loyalty::forInvoice نفسه (TAS-3374)
             $s = Loyalty::settings($store->establishment);
-            $loyalty = $s['earn_rate'] > 0 ? ['rate' => $s['earn_rate'], 'value' => $s['point_value']] : null;
+            $product = $ids ? \App\Models\Product::find($ids[0], ['id', 'category_id']) : null;
+            $rate = Loyalty::rateFor($s, $product?->id, $product?->category_id) * (Loyalty::boostAt($s)['multiplier'] ?? 1);
+            $loyalty = $rate > 0 ? ['rate' => $rate, 'value' => $s['point_value']] : null;
         }
 
         return [

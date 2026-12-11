@@ -90,6 +90,7 @@ class CustomerAccounts
                 ]);
             CustomerAccountLink::updateOrCreate(['customer_account_id' => $account->id, 'establishment_id' => $establishmentId], ['party_id' => $party->id, 'consented_at' => now()]);
             self::adoptAddresses($account, $party);
+            app(Loyalty::class)->signup($party); // مكافأة التسجيل (TAS-3374) إن فعّلها المتجر
 
             return $party;
         });

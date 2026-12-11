@@ -162,6 +162,8 @@
                                     $loyalty['min_redeem'] > 0 ? [__('تستبدل من'), __(':n نقطة', ['n' => number_format($loyalty['min_redeem'])])] : null,
                                     [__('صلاحية النقاط'), $loyalty['expiry_months'] > 0 ? __(':n شهرًا', ['n' => $loyalty['expiry_months']]) : __('لا تنتهي')],
                                     $loyalty['birthday_points'] > 0 ? [__('هدية عيد ميلادك'), __(':n نقطة', ['n' => number_format($loyalty['birthday_points'])])] : null,
+                                    ($loyalty['signup_points'] ?? 0) > 0 ? [__('هدية التسجيل'), __(':n نقطة', ['n' => number_format($loyalty['signup_points'])])] : null,
+                                    ! empty($loyalty['boost']) ? [$loyalty['boost']['name'].' · '.__('حتى :date', ['date' => $loyalty['boost']['to']]), __('نقاط ×:x', ['x' => rtrim(rtrim(number_format($loyalty['boost']['multiplier'], 2), '0'), '.')])] : null,
                                 ]);
                             @endphp
                             <div class="grid grid-cols-2 gap-3 text-start sm:grid-cols-3 {{ $lgCols[min(6, count($cards))] }}" data-loyalty-rates>

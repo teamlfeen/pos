@@ -316,7 +316,7 @@ class Ledger
     {
         $signed = $t->points > 0 ? (float) $t->value : -(float) $t->value;
         $this->write($t, 'loyalty', $t->establishment_id, null, $t->created_at,
-            (['expire' => 'انتهاء نقاط ولاء', 'birthday' => 'هدية عيد ميلاد بنقاط الولاء', 'goal' => 'مكافأة هدف الشراء بنقاط الولاء', 'referral' => 'مكافأة إحالة بنقاط الولاء', 'referral_bonus' => 'ترحيب بعميل مُحال بنقاط الولاء', 'referral_reverse' => 'سحب مكافأة إحالة', 'cashout' => 'تحويل نقاط إحالة إلى مال'][$t->type] ?? 'تعديل نقاط ولاء').' — '.($t->party?->name ?? ''), null, [
+            (['expire' => 'انتهاء نقاط ولاء', 'birthday' => 'هدية عيد ميلاد بنقاط الولاء', 'signup' => 'مكافأة التسجيل بنقاط الولاء', 'goal' => 'مكافأة هدف الشراء بنقاط الولاء', 'referral' => 'مكافأة إحالة بنقاط الولاء', 'referral_bonus' => 'ترحيب بعميل مُحال بنقاط الولاء', 'referral_reverse' => 'سحب مكافأة إحالة', 'cashout' => 'تحويل نقاط إحالة إلى مال'][$t->type] ?? 'تعديل نقاط ولاء').' — '.($t->party?->name ?? ''), null, [
                 ['loyalty_expense', $signed, 'description' => $t->note],
                 ['loyalty_liability', -$signed, 'party_id' => $t->party_id],
             ], $t->user_id);

@@ -16,6 +16,7 @@ class LoyaltyTransaction extends Model
         'expire' => 'انتهاء صلاحية',
         'adjust' => 'تعديل يدوي',
         'birthday' => 'هدية عيد الميلاد',
+        'signup' => 'مكافأة التسجيل',
         'referral' => 'طلب من المتجر ببطاقتك',
         'referral_bonus' => 'ترحيب بعميل مُحال',
         'referral_reverse' => 'سحب مكافأة إحالة',

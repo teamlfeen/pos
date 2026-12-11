@@ -2244,6 +2244,10 @@ Route::middleware('auth')->group(function () {
         Route::post('/loyalty/tiers', [LoyaltyController::class, 'saveTier'])->name('loyalty.tiers.store');
         Route::put('/loyalty/tiers/{key}', [LoyaltyController::class, 'saveTier'])->name('loyalty.tiers.update');
         Route::delete('/loyalty/tiers/{key}', [LoyaltyController::class, 'destroyTier'])->name('loyalty.tiers.destroy');
+        Route::put('/loyalty/rates', [LoyaltyController::class, 'rates'])->name('loyalty.rates');
+        Route::post('/loyalty/boosts', [LoyaltyController::class, 'saveBoost'])->name('loyalty.boosts.store');
+        Route::put('/loyalty/boosts/{key}', [LoyaltyController::class, 'saveBoost'])->name('loyalty.boosts.update');
+        Route::delete('/loyalty/boosts/{key}', [LoyaltyController::class, 'destroyBoost'])->name('loyalty.boosts.destroy');
         Route::get('/zatca', [ZatcaController::class, 'index'])->name('zatca.index');
         Route::post('/zatca/branches/{branch}', [ZatcaController::class, 'prepare'])->name('zatca.prepare');
         Route::post('/zatca/egs/{egs}/otp', [ZatcaController::class, 'otp'])->name('zatca.otp');

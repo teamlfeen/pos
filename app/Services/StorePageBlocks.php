@@ -293,6 +293,8 @@ class StorePageBlocks
             // قيمة الريال الواحد من المشتريات بعد تحويلها نقاطًا (نسبة الاسترجاع)
             'back_pct' => round($s['earn_rate'] * $s['point_value'] * 100, 2),
             'tiers' => Loyalty::tiers($est),
+            'signup_points' => $s['signup_points'],
+            'boost' => Loyalty::boostAt($s), // فترة مضاعفة سارية الآن (TAS-3374)
         ];
     }
 
