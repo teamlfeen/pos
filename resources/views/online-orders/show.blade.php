@@ -27,13 +27,14 @@
                     <span class="{{ OnlineOrder::TONES[$order->status] }} !text-sm">{{ $order->statusLabel() }}</span>@if ($order->isLate())<span class="badge badge-bad !text-sm">{{ __('متأخر عن مدة المنطقة') }}</span>@endif
                     <span class="badge">{{ __(OnlineOrder::FULFILMENTS[$order->fulfilment]) }}</span>
                     @if ($order->source)<span class="badge">{{ __(\App\Models\StoreIntegration::PROVIDERS[$order->source] ?? $order->source) }} <bdi>#{{ $order->external_number }}</bdi></span>@endif
-                    <span class="badge {{ $order->paid_online ? 'badge-good' : '' }}" data-order-paid>{{ $order->paid_online && $order->payment_method ? __('مدفوع').' — '.$order->paymentLabel() : ($order->paid_online ? __('مدفوع في :store', ['store' => __(\App\Models\StoreIntegration::PROVIDERS[$order->source] ?? 'المتجر')]) : __('الدفع عند الاستلام')) }}</span>
+                    <span class="badge {{ $order->paid_online || $order->settledUpfront() ? 'badge-good' : '' }}" data-order-paid>{{ $order->paid_online && $order->payment_method ? __('مدفوع').' — '.$order->paymentLabel() : ($order->paid_online ? __('مدفوع في :store', ['store' => __(\App\Models\StoreIntegration::PROVIDERS[$order->source] ?? 'المتجر')]) : ($order->settledUpfront() ? __('مدفوع من الرصيد') : __('الدفع عند الاستلام'))) }}</span>
                     @if ($order->paid_online && $order->payment)
                         {{-- المحفظة التي استقبلت المبلغ (TAS-3067): حساب التاجر لدى المزود مباشرة، أو محفظة المنصة وتسويتها --}}
                         <span class="badge" data-pay-wallet="{{ $order->payment->mode === 'own' ? 'own' : 'platform' }}">{{ $order->payment->mode === 'own' ? __('إلى حسابك لدى المزوّد') : __('محفظة المنصة') }}</span>
                     @endif
                     @if ($order->preorder)<span class="badge" data-order-preorder>{{ __('طلب مسبق') }}@if ($order->preorder_eta) · {{ __('المتوقع :date', ['date' => \App\Services\Preorders::etaLabel($order->preorder_eta)]) }}@endif</span>@endif
-                    @if ($order->pay_amount !== null && $order->paid_online)<span class="badge">{{ __('عربون :x، والباقي :y عند الاستلام', ['x' => number_format((float) $order->pay_amount, 2), 'y' => number_format($order->dueOnDelivery(), 2)]) }}</span>@endif
+                    @if ((float) $order->balance_used > 0)<span class="badge badge-good" data-order-balance>{{ $order->dueOnDelivery() > 0 ? __('من الرصيد المدفوع مسبقًا :x، والباقي :y عند الاستلام', ['x' => number_format((float) $order->balance_used, 2), 'y' => number_format($order->dueOnDelivery(), 2)]) : __('من الرصيد المدفوع مسبقًا :x', ['x' => number_format((float) $order->balance_used, 2)]) }}</span>
+                    @elseif ($order->pay_amount !== null && $order->paid_online)<span class="badge">{{ __('عربون :x، والباقي :y عند الاستلام', ['x' => number_format((float) $order->pay_amount, 2), 'y' => number_format($order->dueOnDelivery(), 2)]) }}</span>@endif
                     @if ($order->invoice)<a href="{{ route('invoices.show', $order->invoice) }}" class="badge badge-good" dir="ltr">{{ $order->invoice->number }}</a>@endif
                     <span class="ms-auto text-sm text-slate-500 tabular-nums">{{ $order->created_at->timezone($tz)->format('Y-m-d H:i') }}</span>
                 </div>

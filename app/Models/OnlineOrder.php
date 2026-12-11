@@ -55,7 +55,7 @@ class OnlineOrder extends Model
             'assigned_at' => 'datetime', 'delivered_at' => 'datetime', 'settled_at' => 'datetime', 'collected_amount' => 'decimal:2',
             'pickup_split' => 'boolean', 'lat' => 'float', 'lng' => 'float', 'weight' => 'float', 'shipment_events' => 'array', 'address_meta' => 'array', 'shipped_at' => 'datetime', 'tracked_at' => 'datetime',
             'accepted_at' => 'datetime', 'ready_at' => 'datetime', 'out_at' => 'datetime', 'arrived_at' => 'datetime', 'completed_at' => 'datetime', 'cancelled_at' => 'datetime', 'removed_items' => 'array', 'customer_notes' => 'array', 'gift' => 'array', 'deliver_on' => 'date',
-            'preorder' => 'boolean', 'preorder_eta' => 'date', 'pay_amount' => 'decimal:2', 'preorder_arrived_at' => 'datetime',
+            'preorder' => 'boolean', 'preorder_eta' => 'date', 'pay_amount' => 'decimal:2', 'balance_used' => 'decimal:2', 'preorder_arrived_at' => 'datetime',
         ];
     }
 
@@ -216,10 +216,16 @@ class OnlineOrder extends Model
         return $this->paid_online ? min((float) $this->total, $this->payNow()) : 0.0;
     }
 
-    /** ما يُحصَّل عند الاستلام */
+    /** ما يُحصَّل عند الاستلام: بعد المدفوع إلكترونيًا والمحجوز من الرصيد المدفوع مسبقًا (TAS-3372) */
     public function dueOnDelivery(): float
     {
-        return round(max(0, (float) $this->total - $this->prepaid()), 2);
+        return round(max(0, (float) $this->total - $this->prepaid() - (float) $this->balance_used), 2);
+    }
+
+    /** دُفع كله قبل التسليم: إلكترونيًا أو من الرصيد أو بهما */
+    public function settledUpfront(): bool
+    {
+        return ($this->paid_online || (float) $this->balance_used > 0) && $this->dueOnDelivery() <= 0;
     }
 
     public function isOpen(): bool

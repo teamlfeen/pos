@@ -48,6 +48,8 @@
         <div id="tSaveRow" class="hidden justify-between text-emerald-700 dark:text-emerald-400"><dt>{{ __('وفّرت بالعروض') }}</dt><dd id="tSave" class="tabular-nums"></dd></div>
         <div id="tDelRow" class="hidden justify-between"><dt class="text-slate-500">{{ __('التوصيل') }}</dt><dd id="tDel" class="tabular-nums"></dd></div>
         <div class="co-grand flex items-baseline justify-between border-t border-slate-200 pt-2 text-lg font-bold dark:border-slate-800"><dt>{{ __('الإجمالي') }}</dt><dd><span id="tTotal" class="tabular-nums">0.00</span> <span class="text-xs font-normal text-slate-500">{{ $cur }}</span></dd></div>
+        <div id="tBalRow" class="hidden justify-between text-emerald-700 dark:text-emerald-400" data-balance-row><dt>{{ __('من رصيدك') }}</dt><dd id="tBal" class="tabular-nums" dir="ltr"></dd></div>
+        <div id="tRestRow" class="hidden justify-between font-semibold"><dt>{{ __('المتبقي') }}</dt><dd id="tRest" class="tabular-nums"></dd></div>
         <div id="tNowRow" class="hidden justify-between font-semibold" data-pay-now><dt>{{ __('تدفع الآن (عربون)') }}</dt><dd id="tNow" class="tabular-nums"></dd></div>
         <div id="tLaterRow" class="hidden justify-between text-slate-500"><dt>{{ __('عند الاستلام') }}</dt><dd id="tLater" class="tabular-nums"></dd></div>
         <div id="tVatRow" class="hidden justify-between text-xs text-slate-500"><dt>{{ __('شامل ضريبة القيمة المضافة') }}</dt><dd id="tVat" class="tabular-nums"></dd></div>

@@ -657,6 +657,7 @@ class StorefrontController extends Controller
             'cardBrands' => app(StorePayments::class)->cardBrands($store),
             'gifting' => self::giftingFor($store),
             'referral' => self::referralFor($store, $customer),
+            'balance' => $customer ? \App\Wallet\Prepaid::available($customer)[1] : 0.0, // الرصيد المدفوع مسبقًا المتاح (TAS-3372)
         ]);
     }
 
@@ -1259,6 +1260,7 @@ class StorefrontController extends Controller
             'address_id' => ['nullable', 'string', 'max:30'],
             'addr' => ['nullable', 'array'],
             'payment' => ['nullable', 'in:on_delivery,lfeen_pay,'.implode(',', array_keys(StorePayments::METHODS))],
+            'use_balance' => ['nullable', 'boolean'],
             'brand' => ['nullable', 'in:'.implode(',', array_keys(HyperPay::BRANDS))],
         ] + ($request->filled('addr') && $request->input('fulfilment') === 'delivery' ? StoreAddresses::rules('addr.') : []),
             ['consent.accepted' => __('وافق على استخدام بياناتك لتنفيذ الطلب.')] + StoreAddresses::messages('addr.'), StoreAddresses::attributes('addr.'));

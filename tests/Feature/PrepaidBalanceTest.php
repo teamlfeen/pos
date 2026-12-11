@@ -173,4 +173,45 @@ class PrepaidBalanceTest extends TestCase
         $this->enable(false);
         $this->assertNull(WalletPass::for($party)->content()['topup_url']);
     }
+
+    public function test_checkout_pays_from_the_balance_and_the_invoice_redeems_it(): void
+    {
+        $this->enable();
+        $party = $this->signIn();
+        $this->topUp(100);
+        $card = GiftCard::where('party_id', $party->id)->sole();
+        $product = Product::where('type', 'stock')->where('track_batches', false)->where('track_serials', false)->where('is_active', true)
+            ->whereIn('id', DB::table('stock_levels')->where('location_id', $this->register->location_id)->where('quantity', '>=', 10)->pluck('product_id'))->firstOrFail();
+        $product->update(['price' => 30]);
+        $this->get(route('store.checkout', ['shop-pp'], false))->assertOk()->assertSee('data-balance-option', false)->assertSee('المتاح 100.00');
+        $order = fn (int $qty, array $more = []) => \App\Models\OnlineOrder::findOrFail(\App\Models\OnlineOrder::where('number', $this->postJson(route('store.order', ['shop-pp'], false),
+            ['fulfilment' => 'pickup', 'consent' => 1, 'use_balance' => 1, 'items' => [['product_id' => $product->id, 'quantity' => $qty]]] + $more)->assertCreated()->json('number'))->value('id'));
+
+        // الرصيد يغطي الطلب كله: لا دفع ولا تحصيل، والمبلغ محجوز لا مخصوم
+        $a = $order(1);
+        $this->assertSame(['new', null, $card->id, $a->total], [$a->status, $a->payment_method, $a->gift_card_id, $a->balance_used]);
+        $this->assertTrue($a->settledUpfront());
+        $this->assertSame('100.00', $card->fresh()->balance);
+        $left = round(100 - (float) $a->total, 2);
+        $this->assertEqualsWithDelta($left, Prepaid::available($party)[1], 0.001);
+
+        // لا يغطي الطلب الثاني: الباقي عند الاستلام
+        $b = $order(3, ['payment' => 'on_delivery']);
+        $this->assertEqualsWithDelta($left, (float) $b->balance_used, 0.001);
+        $this->assertEqualsWithDelta((float) $b->total - $left, $b->dueOnDelivery(), 0.001);
+        $this->assertFalse($b->settledUpfront());
+        $this->assertSame(0.0, Prepaid::available($party)[1]);
+        // نفد المتاح: طلب ثالث بالرصيد لا يحجز شيئًا
+        $this->assertSame('0.00', $order(1, ['payment' => 'on_delivery'])->balance_used);
+
+        // الفوترة تخصم من البطاقة بقيدها: الأول بلا تحصيل، والثاني بالباقي نقدًا
+        $this->actingAs($this->owner)->get(route('online-orders.show', $b))->assertOk()->assertSee('data-order-balance', false);
+        $this->postJson(route('online-orders.invoice', $a), ['cash_register_id' => $this->register->id, 'payments' => [['method' => 'online', 'amount' => (float) $a->total]]])->assertCreated();
+        $this->assertEqualsWithDelta($left, (float) $card->fresh()->balance, 0.001);
+        $this->postJson(route('online-orders.invoice', $b), ['cash_register_id' => $this->register->id,
+            'payments' => [['method' => 'online', 'amount' => $left], ['method' => 'cash', 'amount' => $b->dueOnDelivery()]]])->assertCreated();
+        $this->assertSame(['0.00', 'redeemed'], [$card->fresh()->balance, $card->fresh()->status]);
+        $this->assertSame(['gift_card', 'cash'], \App\Models\Invoice::findOrFail($b->fresh()->invoice_id)->payments()->orderBy('id')->pluck('method')->all());
+        $this->assertBooks();
+    }
 }

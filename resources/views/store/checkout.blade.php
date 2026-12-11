@@ -218,6 +218,11 @@
                     {!! $stepHead('payment', 3, __('كل المعاملات آمنة ومشفّرة.')) !!}
                     <div class="co-step-body mt-4" data-step-body>
                         <div id="preNote" class="mb-3 hidden rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700" data-pre-note></div>
+                        @if (($balance ?? 0) > 0)
+                            {{-- الرصيد المدفوع مسبقًا (TAS-3372): يُخصم أولًا، والباقي بطريقة الدفع المختارة --}}
+                            <label class="ff co-option mb-3 flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm" data-balance-option><input type="checkbox" id="useBalance" class="h-4 w-4 rounded border-slate-300" checked>{!! $ic($I['cash'], 'h-6 w-6 text-slate-500') !!}<span class="min-w-40 flex-1"><b>{{ __('ادفع من رصيدك') }}</b><span class="block text-xs text-slate-500">{{ __('المتاح :x', ['x' => number_format($balance, 2)]) }} {{ $cur }}</span></span></label>
+                            <p id="balanceAll" class="mb-3 hidden text-xs text-slate-500">{{ __('رصيدك يغطي الطلب كله، فلا تحتاج طريقة دفع.') }}</p>
+                        @endif
                         <div class="co-payments grid gap-2" data-pay-options role="radiogroup" aria-label="{{ __('طريقة الدفع') }}">
                             @php
                                 // الطريقة المختارة أولًا: البطاقة، ثم الدفع عند الاستلام إن لم يوقفه التاجر (TAS-3007)، ثم أول طريقة متاحة
@@ -302,7 +307,7 @@
 const CO = (() => {
     const products = {{ Illuminate\Support\Js::from(collect($products)->map(fn ($p) => \Illuminate\Support\Arr::only($p, ['id', 'name', 'group', 'variant', 'thumb', 'price', 'stock', 'digital', 'pre']))) }};
     const ZONES = {{ Illuminate\Support\Js::from($zones->map->payload()->values()) }};
-    const PROMO = 'store.promo.' + @json($store->slug), CART = 'store.cart.' + @json($store->slug), LEFT = 'store.left.' + @json($store->slug), PAY_ERROR = @json(session('pay_error')), ME = 'store.me', LOGGED = @json((bool) $customer), GUIDED = @json($guided);
+    const PROMO = 'store.promo.' + @json($store->slug), CART = 'store.cart.' + @json($store->slug), LEFT = 'store.left.' + @json($store->slug), PAY_ERROR = @json(session('pay_error')), ME = 'store.me', LOGGED = @json((bool) $customer), BALANCE = @json((float) ($balance ?? 0)), GUIDED = @json($guided);
     const $ = id => document.getElementById(id), money = v => (+v).toLocaleString('en', {minimumFractionDigits: 2, maximumFractionDigits: 2});
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
     const csrf = () => document.querySelector('meta[name=csrf-token]').content;
@@ -426,6 +431,11 @@ const CO = (() => {
         $('tLaterRow').classList.toggle('hidden', now === null); $('tLaterRow').classList.toggle('flex', now !== null);
         if (now !== null) { $('tNow').textContent = money(now); $('tLater').textContent = money(total - now); }
         document.querySelectorAll('[data-total-copy]').forEach(el => el.textContent = money(total));
+        // الرصيد المدفوع مسبقًا: يُطرح من الإجمالي، وإن غطّاه كله تختفي طرق الدفع
+        const used = $('useBalance')?.checked ? Math.min(BALANCE, total) : 0, all = used > 0 && used + 0.004 >= total;
+        $('tBalRow').classList.toggle('hidden', !(used > 0)); $('tBalRow').classList.toggle('flex', used > 0); $('tBal').textContent = '−' + money(used);
+        $('tRestRow').classList.toggle('hidden', !(used > 0) || all); $('tRestRow').classList.toggle('flex', used > 0 && !all); $('tRest').textContent = money(total - used);
+        document.querySelector('[data-pay-options]')?.classList.toggle('hidden', all); $('balanceAll')?.classList.toggle('hidden', !all);
         const vat = +(quote?.vat || 0); $('tVat').textContent = money(vat); $('tVatRow').classList.toggle('hidden', !(vat > 0)); $('tVatRow').classList.toggle('flex', vat > 0);
         document.querySelectorAll('[data-inst]').forEach(el => el.textContent = total > 0 ? '· ' + __('الدفعة') + ' ' + money(total / +el.dataset.inst) + ' ' + window.CUR : '');
         // تابي وتمارا غير المتاحتين لهذا الجوال (فحص الأهلية): معطّلتان بسببهما، والمختارة منهما تنتقل إلى أول طريقة متاحة
@@ -478,6 +488,7 @@ const CO = (() => {
             if (res?.ok) { quote = await res.json(); render(); }
         }, 200);
     }
+    $('useBalance')?.addEventListener('change', render);
     $('c-phone')?.addEventListener('change', refresh); // أهلية تابي وتمارا تتبع جوال العميل
     function syncFulfilment() {
         const del = fulfilment() === 'delivery';
@@ -692,6 +703,7 @@ const CO = (() => {
         if (slot.date && slot.window && !DIGITAL) { body.deliver_on = slot.date; body.deliver_window = slot.window; }
         if (APPLE && body.payment === 'card') body.brand = 'applepay';
         if (quote?.code?.ok) body.promo_code = promo;
+        if ($('useBalance')?.checked) body.use_balance = true;
         if (refCode) body.referral_code = refCode;
         btn.disabled = true; btn.textContent = __('جارٍ الإرسال…'); $('err').classList.add('hidden');
         try {

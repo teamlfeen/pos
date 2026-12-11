@@ -2,7 +2,7 @@
 @php
     $b = $order->branch;
     $from = \App\Models\Branch::addressLine($b->sellerAddress());
-    $cod = $order->paid_online ? 0 : (float) $order->total;
+    $cod = $order->dueOnDelivery();
 @endphp
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">

@@ -1634,7 +1634,7 @@ class Tools
         if ($needsFiles && ! OrderDeliverable::where('online_order_id', $o->id)->exists()) {
             throw new RuntimeException(__('في الطلب خدمة تسليمها رقمي: سلّم الملف أو الرابط أولًا بـ deliver_order_file.'));
         }
-        if (! $o->paid_online || $o->dueOnDelivery() > 0) {
+        if (! $o->settledUpfront()) {
             throw new RuntimeException(__('الطلب غير مدفوع بالكامل في المتجر، فيُكمله التاجر من لوحة التحكم بعد التحصيل.'));
         }
         $register = CashRegister::where('branch_id', $o->branch_id)->where('is_active', true)->whereHas('openSession')->orderBy('id')->first()

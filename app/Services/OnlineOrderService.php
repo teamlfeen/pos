@@ -30,6 +30,7 @@ use App\Support\Countries;
 use App\Support\DocumentNumber;
 use App\Support\Gifting;
 use App\Support\Vehicles;
+use App\Wallet\Prepaid;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -89,8 +90,9 @@ class OnlineOrderService
         if ($pay && ! ($pay === 'lfeen_pay' ? app(LfeenPay::class)->forCustomers($store) : in_array($pay, app(StorePayments::class)->methods($store), true))) {
             throw ValidationException::withMessages(['payment' => __('طريقة الدفع غير متاحة الآن.')]);
         }
-        // الدفع عند الاستلام يوقفه التاجر من «الدفع» في المتجر (TAS-3007)
-        if (! $pay && ! app(StorePayments::class)->cod($store)) {
+        // الدفع عند الاستلام يوقفه التاجر من «الدفع» في المتجر (TAS-3007)، إلا إن غطّى الرصيد المدفوع مسبقًا الطلب كله (يُفحص بعد الإجمالي)
+        $noCod = ! $pay && ! app(StorePayments::class)->cod($store);
+        if ($noCod && empty($data['use_balance'])) {
             throw ValidationException::withMessages(['payment' => __('الدفع عند الاستلام غير متاح في هذا المتجر. اختر طريقة دفع أخرى.')]);
         }
 
@@ -173,8 +175,16 @@ class OnlineOrderService
             $fee = $courier['fee'];
         }
         $feeTotal = $fee > 0 ? $this->deliveryLine($est, (int) $store->branch_id, $fee)['line_total'] : 0.0;
+        // الدفع من الرصيد المدفوع مسبقًا (TAS-3372): للعميل المسجّل فقط، يُحجز عند الطلب ويُخصم بقيده عند الفوترة، والباقي بالطريقة المختارة
+        $total = round($subtotal + $feeTotal, 2);
+        $balanceUsed = ! empty($data['use_balance']) && $customer ? min(Prepaid::available($customer)[1], $total) : 0.0;
+        if ($balanceUsed + 0.004 >= $total) {
+            $pay = null; // غطّى الرصيد الطلب كله: لا دفع إلكتروني ولا تحصيل عند الاستلام
+        } elseif ($noCod) {
+            throw ValidationException::withMessages(['payment' => __('رصيدك لا يغطي الطلب، والدفع عند الاستلام غير متاح. اختر طريقة دفع للباقي.')]);
+        }
 
-        return DB::transaction(function () use ($store, $est, $party, $phone, $data, $fulfilment, $zone, $carrier, $courier, $weight, $pin, $items, $lines, $subtotal, $fee, $feeTotal, $code, $pickupBranch, $split, $pay, $pre, $stockLines, $carDeposit, $gift, $deliverOn, $deliverWindow) {
+        return DB::transaction(function () use ($customer, $total, $balanceUsed, $store, $est, $party, $phone, $data, $fulfilment, $zone, $carrier, $courier, $weight, $pin, $items, $lines, $subtotal, $fee, $feeTotal, $code, $pickupBranch, $split, $pay, $pre, $stockLines, $carDeposit, $gift, $deliverOn, $deliverWindow) {
             // الحجز عند الطلب: طلب واحد في كل مرة للمتجر نفسه، ويُعاد فحص المتوفر داخل القفل حتى لا تُباع الكمية نفسها مرتين
             $holds = $store->reserveOn() === 'order' && ! $pre['preorder'];
             if ($holds || $pre['preorder']) {
@@ -189,6 +199,13 @@ class OnlineOrderService
             $loc = $this->fulfilmentLocation($store, $lines, $pickupBranch);
             // الطلب يحجز استخدام العرض (حد الاستخدام)، ويُعاد إذا أُلغي الطلب قبل فوترته
             Promotions::consume(array_column($lines, 'promotion_id'));
+            $card = null;
+            if ($balanceUsed > 0) {
+                [$card, $available] = Prepaid::available($customer, true);
+                if (! $card || $available + 0.004 < $balanceUsed) {
+                    throw ValidationException::withMessages(['use_balance' => __('تغيّر رصيدك المتاح — حدّث الصفحة.')]);
+                }
+            }
             $party ??= Party::create([
                 'establishment_id' => $est->id, 'kind' => 'individual', 'is_customer' => true,
                 'name' => trim($data['name']), 'phone' => $phone, 'notes' => 'من المتجر الإلكتروني',
@@ -226,12 +243,15 @@ class OnlineOrderService
                 'store_page_id' => $data['ref_page_id'] ?? null, // آخر صفحة هبوط زارها العميل (TAS-2977)
                 'subtotal' => $subtotal,
                 'delivery_fee' => $fee,
-                'total' => round($subtotal + $feeTotal, 2),
+                'total' => $total,
+                'gift_card_id' => $card?->id,
+                'balance_used' => $balanceUsed,
                 'status' => $pay ? 'pending_payment' : ($pre['preorder'] ? 'preorder' : 'new'),
                 'payment_method' => $pay,
                 'preorder' => $pre['preorder'],
                 'preorder_eta' => $pre['eta'],
-                'pay_amount' => ($dep = round($pre['deposit'] + $carDeposit, 2)) > 0 && $dep < round($subtotal + $feeTotal, 2) ? $dep : null,
+                // العربون، أو باقي الطلب بعد الرصيد: ما يُدفع إلكترونيًا الآن
+                'pay_amount' => ($dep = round($pre['deposit'] + $carDeposit, 2)) > 0 && $dep < round($total - $balanceUsed, 2) ? $dep : ($pay && $balanceUsed > 0 ? round($total - $balanceUsed, 2) : null),
             ]);
             $this->saveItems($order, $lines, array_column($items, 'note'));
             Vehicles::reserve($order, $lines);
@@ -455,8 +475,8 @@ class OnlineOrderService
      */
     public function deliver(OnlineOrder $order, User $user, string $method, ?int $terminalId = null): Invoice
     {
-        if ($order->paid_online && $order->dueOnDelivery() <= 0) {
-            $method = 'online'; // دفعه العميل في المتجر: لا تحصيل عند التسليم
+        if ($order->settledUpfront()) {
+            $method = 'online'; // دفعه العميل في المتجر (إلكترونيًا أو من رصيده): لا تحصيل عند التسليم
         } elseif (! in_array($method, ['cash', 'card'], true)) {
             throw ValidationException::withMessages(['method' => __('طريقة التحصيل نقد أو شبكة.')]);
         }
@@ -468,7 +488,7 @@ class OnlineOrderService
             throw ValidationException::withMessages(['order' => __('عيّن مندوبًا للطلب أولًا.')]);
         }
         $register = $this->deliveryRegister($order);
-        $payment = ['method' => $method, 'amount' => $order->paid_online ? $order->dueOnDelivery() : (float) $order->total]; // بعد العربون: الباقي فقط
+        $payment = ['method' => $method, 'amount' => $order->dueOnDelivery()]; // بعد العربون أو الرصيد: الباقي فقط
         if ($method === 'card') {
             $payment['payment_terminal_id'] = $terminalId ?: throw ValidationException::withMessages(['payment_terminal_id' => __('اختر جهاز الشبكة.')]);
         }
@@ -696,10 +716,13 @@ class OnlineOrderService
             if ((float) $locked->delivery_fee > 0) {
                 $items[] = ['product_id' => self::deliveryProduct($locked->establishment_id)->id, 'quantity' => 1, 'price' => (float) $locked->delivery_fee];
             }
-            if ($online = StorePayments::invoicePayment($locked)) {
+            // الرصيد المدفوع مسبقًا المحجوز عند الطلب (TAS-3372): دفعة بطاقة تُخصم بقيدها على التزام 2109
+            $balance = (float) $locked->balance_used > 0 && $locked->gift_card_id ? [['method' => 'gift_card', 'amount' => (float) $locked->balance_used, 'gift_card_id' => $locked->gift_card_id]] : [];
+            if (($online = StorePayments::invoicePayment($locked)) || $balance) {
                 // دفعه العميل في المتجر (TAS-2771): على الحساب الوسيط لمدفوعات المنصة أو مستحقات المزود حتى يُحوَّل
-                // والعربون (TAS-2878): الباقي بما حصّله الكاشير أو المندوب
-                $payments = $locked->dueOnDelivery() > 0 ? [$online, ...array_values(array_filter($payments, fn ($p) => ($p['method'] ?? null) !== 'online'))] : [$online];
+                // والعربون (TAS-2878): الباقي بما حصّله الكاشير أو المندوب. والدفعة «online» من الشاشة تحل محلها الدفعات الفعلية
+                $upfront = [...($online ? [$online] : []), ...$balance];
+                $payments = $locked->dueOnDelivery() > 0 ? [...$upfront, ...array_values(array_filter($payments, fn ($p) => ($p['method'] ?? null) !== 'online'))] : $upfront;
             } elseif ($locked->paid_online && ($account = StoreIntegration::where('establishment_id', $locked->establishment_id)->where('provider', $locked->source)->value('settlement_account_id'))) {
                 // دفعه العميل في المتجر الخارجي: المبلغ مستحق على المتجر (زد/سلة) حتى يحوّله
                 $payments = [['method' => 'transfer', 'amount' => (float) $locked->total, 'financial_account_id' => $account, 'reference' => StoreIntegration::PROVIDERS[$locked->source].' '.$locked->external_number]];

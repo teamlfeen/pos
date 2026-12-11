@@ -1475,7 +1475,7 @@ class StorePayments
             'promotion' => $i->promotion_name, 'digital' => (bool) $i->product?->isDigital()])->all();
         $shipping = (float) $order->delivery_fee > 0 ? round((float) $order->total - (float) $order->subtotal, 2) : 0.0;
         if ($order->pay_amount !== null) { // عربون الطلب المسبق (TAS-2878): سطر واحد بمبلغه
-            [$items, $shipping] = [[['name' => 'عربون الطلب المسبق '.$order->number, 'sku' => 'deposit', 'quantity' => 1.0, 'price' => $order->payNow()]], 0.0];
+            [$items, $shipping] = [[['name' => ((float) $order->balance_used > 0 && ! $order->preorder ? 'باقي الطلب بعد الرصيد ' : 'عربون الطلب المسبق ').$order->number, 'sku' => 'deposit', 'quantity' => 1.0, 'price' => $order->payNow()]], 0.0];
         }
 
         return [

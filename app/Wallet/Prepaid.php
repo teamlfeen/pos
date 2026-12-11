@@ -66,6 +66,27 @@ class Prepaid
             ->whereIn('status', ['active', 'redeemed'])->orderBy('id')->first();
     }
 
+    /**
+     * المتاح للدفع في المتجر: رصيد البطاقة ناقص المحجوز للطلبات المفتوحة التي لم تُفوتر (يُخصم بقيده عند الفوترة).
+     * الاستعمال يتبع إضافة بطاقات الهدايا لا إعداد الشحن، فالرصيد المشحون يبقى للعميل ولو أوقف المتجر الشحن.
+     *
+     * @return array{0: ?GiftCard, 1: float}
+     */
+    public static function available(Party $party, bool $lock = false): array
+    {
+        $est = Establishment::find($party->establishment_id);
+        $card = $est && Addons::on($est, 'gift_cards') ? self::card($party) : null;
+        if (! $card || GiftCardService::problem($card)) {
+            return [null, 0.0];
+        }
+        if ($lock) {
+            $card = GiftCard::whereKey($card->id)->lockForUpdate()->first();
+        }
+        $held = (float) \App\Models\OnlineOrder::where('gift_card_id', $card->id)->whereNull('invoice_id')->whereNotIn('status', ['completed', 'cancelled'])->sum('balance_used');
+
+        return [$card, round(max(0, (float) $card->balance - $held), 2)];
+    }
+
     /** رابط دفع الشحن (صفحة /lp/{token} الموحّدة)، ويُلغى رابط شحن مفتوح سابق للعميل */
     public static function request(OnlineStore $store, Party $party, float $amount): PayRequest
     {

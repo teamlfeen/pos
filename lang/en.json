@@ -19865,5 +19865,15 @@
     "أقل مبلغ للشحن": "Minimum top-up",
     "أعلى مبلغ للشحن": "Maximum top-up",
     "يشحن العميل رصيده بنفسه من «رصيدي ومكافآتي» في المتجر الإلكتروني، بالدفع الإلكتروني المفعّل، ويدفع به في المتجر والفروع": "Customers top up their own balance from “My balance and rewards” in the online store using the enabled online payment methods, and pay with it in the store and the branches",
-    "بطاقة رصيد واحدة لكل عميل بلا انتهاء، تُقيَّد على التزام البطاقات (2109). ويظهر زر «شحن الرصيد» في بطاقة العميل على Apple Wallet.": "One non-expiring balance card per customer, posted to the gift card liability (2109). A “Top up balance” button appears on the customer card in Apple Wallet."
+    "بطاقة رصيد واحدة لكل عميل بلا انتهاء، تُقيَّد على التزام البطاقات (2109). ويظهر زر «شحن الرصيد» في بطاقة العميل على Apple Wallet.": "One non-expiring balance card per customer, posted to the gift card liability (2109). A “Top up balance” button appears on the customer card in Apple Wallet.",
+    "رصيدك لا يغطي الطلب، والدفع عند الاستلام غير متاح. اختر طريقة دفع للباقي.": "Your balance does not cover the order, and cash on delivery is unavailable. Choose a payment method for the rest.",
+    "تغيّر رصيدك المتاح — حدّث الصفحة.": "Your available balance has changed — refresh the page.",
+    "من الرصيد :x": "From balance :x",
+    "من الرصيد المدفوع مسبقًا :x، والباقي :y عند الاستلام": "From prepaid balance :x, remaining :y on delivery",
+    "من الرصيد المدفوع مسبقًا :x": "From prepaid balance :x",
+    "مدفوع من الرصيد": "Paid from balance",
+    "ادفع من رصيدك": "Pay from your balance",
+    "المتاح :x": "Available :x",
+    "رصيدك يغطي الطلب كله، فلا تحتاج طريقة دفع.": "Your balance covers the whole order, so no payment method is needed.",
+    "من رصيدك": "From your balance"
 }
