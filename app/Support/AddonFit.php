@@ -43,6 +43,7 @@ final class AddonFit
         'discount_cards' => ['kinds' => ['discount_cards'], 'start' => ['discount_cards']],
         'tourist' => ['sectors' => ['fashion', 'beauty', 'electronics', 'gifts'], 'kinds' => ['dates', 'roastery', 'carpets', 'oud']],
         'price_checker' => ['sectors' => ['general', 'food', 'electronics', 'home', 'building', 'fashion', 'beauty', 'stationery', 'sports', 'gifts', 'pets_agri', 'automotive']],
+        'signage' => ['all' => true, 'start' => ['restaurant', 'cafe', 'bakery', 'sweets']],
         'serials' => ['sectors' => ['electronics'], 'kinds' => ['car_dealer', 'motorcycles', 'tires', 'batteries', 'jewelry', 'watches', 'bicycles', 'tools', 'appliances', 'equipment_rental', 'tools_rental'],
             'start' => ['electronics', 'mobiles', 'computers', 'appliances']],
         'batches' => ['sectors' => ['food', 'pets_agri'], 'kinds' => ['pharmacy', 'medical_supplies', 'cosmetics', 'perfumes', 'minimarket', 'wholesale', 'bakery', 'sweets', 'paints'],

@@ -105,6 +105,7 @@ use App\Http\Controllers\PosController;
 use App\Http\Controllers\PosOrderController;
 use App\Http\Controllers\PosReturnController;
 use App\Http\Controllers\PrepaymentController;
+use App\Http\Controllers\DisplayScreenController;
 use App\Http\Controllers\PriceCheckerController;
 use App\Http\Controllers\PriceListController;
 use App\Http\Controllers\PrinterController;
@@ -479,6 +480,14 @@ Route::middleware('throttle:150,1')->group(function () {
     Route::get('/screen/{secret}', [CustomerScreenController::class, 'screen'])->where('secret', '[A-Za-z0-9]{48}')->name('screens.show');
     Route::get('/screen/{secret}/logo', [CustomerScreenController::class, 'logo'])->where('secret', '[A-Za-z0-9]{48}')->name('screens.logo');
     Route::get('/screen/{secret}/state', [CustomerScreenController::class, 'state'])->where('secret', '[A-Za-z0-9]{48}')->name('screens.state');
+});
+
+// شاشات العرض الإعلانية (TAS-3379) بلا دخول: الصفحة بملء الشاشة، وبياناتها كل 30 ثانية، وعامل الخدمة للعرض دون إنترنت، والشعار
+Route::middleware('throttle:120,1')->where(['token' => '[A-Za-z0-9]{32}'])->controller(DisplayScreenController::class)->name('display.')->group(function () {
+    Route::get('/tv/{token}', 'screen')->name('screen');
+    Route::get('/tv/{token}/data', 'data')->name('data');
+    Route::get('/tv/{token}/sw.js', 'worker')->name('worker');
+    Route::get('/tv/{token}/logo', 'logo')->name('logo');
 });
 
 // جهاز معاينة الأسعار (TAS-2902) بلا دخول: الربط برمز أو رابط QR، ثم الشاشة ونبضها والبحث بالباركود
@@ -2055,6 +2064,20 @@ Route::middleware('auth')->group(function () {
             Route::get('/{printer}/test', 'test')->wherePublicId('printer')->name('test');
             Route::put('/{printer}', 'update')->wherePublicId('printer')->name('update');
             Route::delete('/{printer}', 'destroy')->wherePublicId('printer')->name('destroy');
+        });
+        // شاشات العرض الإعلانية (TAS-3379): الشاشات وشرائحها، والرابط العام وتجديده
+        Route::middleware('can:settings')->controller(DisplayScreenController::class)->prefix('display-screens')->name('display-screens.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->middleware('throttle:20,1')->name('store');
+            Route::get('/{screen}', 'show')->name('show');
+            Route::put('/{screen}', 'update')->name('update');
+            Route::post('/{screen}/renew', 'renew')->name('renew');
+            Route::delete('/{screen}', 'destroy')->name('destroy');
+            Route::post('/{screen}/slides', 'storeSlide')->name('slides.store');
+            Route::put('/{screen}/slides/{slide}', 'updateSlide')->name('slides.update');
+            Route::post('/{screen}/slides/{slide}/toggle', 'toggleSlide')->name('slides.toggle');
+            Route::post('/{screen}/slides/{slide}/move', 'moveSlide')->name('slides.move');
+            Route::delete('/{screen}/slides/{slide}', 'destroySlide')->name('slides.destroy');
         });
         Route::middleware('can:settings')->controller(PriceCheckerController::class)->prefix('price-checkers')->name('price-checkers.')->group(function () {
             Route::get('/', 'index')->name('index');

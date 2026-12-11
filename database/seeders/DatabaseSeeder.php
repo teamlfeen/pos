@@ -860,6 +860,18 @@ class DatabaseSeeder extends Seeder
         // عرض بكود خصم: لا يُطبَّق إلا إذا أدخل الكاشير أو العميل الكود، وله حد استخدام
         Promotion::create($base + ['name' => 'كود العملاء الجدد', 'code' => 'WELCOME10', 'max_uses' => 100, 'type' => 'percent', 'value' => 10, 'scope' => 'all']);
 
+        // شاشة عرض إعلانية للتجربة (TAS-3379): ترحيب، وعرض الإلكترونيات، وقائمة أسعار، ونص ترويجي
+        $branch = Branch::where('establishment_id', $est->id)->orderBy('id')->first();
+        if ($branch) {
+            $screen = \App\Services\DisplayScreens::create($est, $branch, ['name' => 'شاشة الواجهة', 'orientation' => 'landscape', 'lang' => 'both', 'theme' => 'dark']);
+            $promo = Promotion::where('establishment_id', $est->id)->where('name', 'خصم الإلكترونيات 10%')->value('id');
+            $screen->slides()->createMany([
+                ['type' => 'promotion', 'seconds' => 10, 'sort' => 2, 'config' => ['promotion_id' => $promo]],
+                ['type' => 'category', 'seconds' => 12, 'sort' => 3, 'config' => ['category_id' => $cat('إلكترونيات'), 'layout' => 'list', 'per_page' => 12]],
+                ['type' => 'text', 'seconds' => 8, 'sort' => 4, 'config' => ['title' => 'اطلب عبر التطبيق', 'title_en' => 'Order in the app', 'body' => 'واستلم من الفرع خلال 15 دقيقة', 'body_en' => 'Pick up at the branch in 15 minutes', 'bg' => null]],
+            ]);
+        }
+
         $register = CashRegister::whereHas('openSession')->where('branch_id', $cashier->branchIds()->first())->first();
         if ($register) {
             $sales = app(SaleService::class);

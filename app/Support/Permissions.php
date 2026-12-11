@@ -174,6 +174,7 @@ class Permissions
             'structure' => ['المنشأة والفروع والوثائق', ['structure', 'manage', 'org-documents', 'branches', 'branch-leases', 'branch-utilities', 'domains', 'domain-ownership', 'branches-page-settings', 'sales-policies', 'payout-account', 'legal-request', 'activity-access'], ['settings']],
             'registers' => ['الصناديق وأجهزة الشبكة', ['registers'], ['settings']],
             'price-checkers' => ['معاينة الأسعار للعملاء', ['price-checkers'], ['settings']],
+            'display-screens' => ['شاشات العرض الإعلانية', ['display-screens'], ['settings']],
             'desktop' => ['تطبيق سطح المكتب', ['desktop'], ['settings']],
             'pos-favorites' => ['الأصناف المثبتة في نقطة البيع', ['pos-favorites'], ['settings']],
             'financial-accounts' => ['طرق الدفع', ['accounts', 'payment-methods'], ['settings']],
