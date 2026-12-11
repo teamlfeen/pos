@@ -19,7 +19,7 @@
     $radio = fn (string $name, string $value, string $text, $current, bool $required = false) => '<label class="chip cursor-pointer"><input type="radio" name="'.$name.'" value="'.e($value).'" class="sr-only"'.($current === $value ? ' checked' : '').($required ? ' required' : '').'>'.e($text).'</label>';
 @endphp
 <x-layouts.app :title="__('تصميم بطاقة العميل')">
-    <x-slot:subtitle>{{ __('شكل بطاقة العميل في Apple Wallet وGoogle Wallet وفي صفحتها العامة. التصميم الجديد يصل إلى البطاقات المضافة إلى المحافظ تلقائيًا.') }}</x-slot:subtitle>
+    <x-slot:subtitle>{{ __('شكل بطاقة العميل في محافظ الجوال (Apple Wallet، Google Wallet) وفي صفحتها العامة. التصميم الجديد يصل إلى البطاقات المضافة إلى المحافظ تلقائيًا.') }}</x-slot:subtitle>
     <x-slot:actions>
         <a href="{{ route('loyalty.index') }}" class="btn btn-ghost">{{ __('برنامج الولاء') }}</a>
     </x-slot:actions>
