@@ -19213,6 +19213,8 @@
     "أُلغيت": "Cancelled",
     "حالة الشحنة للمستلم": "Shipment status to receiver",
     "الشحنات: الإنشاء والبوليصة والحالة": "Shipments: creation, waybill and status",
+    "الفرز: المسح في المحطات وكشوف التحميل": "Sorting: station scans and loading manifests",
+    "جولات المندوبين والتسليم": "Courier runs and delivery",
     "المستلِم": "Receiver",
     "المرسِل": "Sender",
     ":n شحنة، و:p قطعة، و:w كجم.": ":n shipments, :p pieces, :w kg.",
