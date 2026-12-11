@@ -179,6 +179,24 @@ curl -s $BASE/api/v1/products?q=كيبل -H "Authorization: Bearer $TOKEN" -H 'A
 - تسليم العهدة للصندوق من الويب: الطلبات ← «عهدة المندوبين» (سند تحويل من حساب العهدة لنقدية الصندوق، يدخل في الوردية المفتوحة).
 - إشعار `kind=delivery` (`ref_type=online_order`) يوصل للمندوب عند تعيينه.
 
+## شركة الشحن والتوصيل (إضافة `courier`، صلاحية `stock` أو `deliver`)
+
+تظهر «الشحنات» في التطبيق حين `establishment.courier` في `/me` صحيح (الإضافة مختارة صراحة). المنطق نفسه في لوحة التحكم (`App\Courier\Operations`). المعرّفات `key` هي `public_id`، ورقم البوليصة 12 رقمًا وباركود القطعة `الرقم-01`.
+
+| الطريقة | المسار | الوصف |
+|---|---|---|
+| GET | `/courier` | `data {points[{key, name, type}], run, manifests[]}`. ‏`run` جولتي المفتوحة أو الخارجة (لمن عنده `deliver`) أو null: `{key, number, status (open/out), status_label, point, cod_expected, cod_collected, shipments[]}`، وكل شحنة `{key, number, status, status_label, receiver {name, phone, city, district, national_address, address}, type, pieces, contents, cod_amount, cod_method, note (سبب التعذّر), needs {signature, photo, id_check}}`. ‏`manifests` الكشوف قيد التحميل أو في الطريق `{key, number, status, from, to, count, received}` |
+| POST | `/courier/scan` | استلام قطعة أو شحنة في محطة: `code`، `point` (key المحطة) ← `{number, status, receiver, city, method, pieces, scanned, total, changed}` |
+| POST | `/courier/lookup` | نقطة الاستلام تبحث عن شحنة لتسليمها لمستلمها (صلاحية `deliver`): `code` ← الشحنة مع `deliverable` (جاهزة للاستلام) و`point` نقطة التسليم، ثم التسليم بـ `/courier/shipments/{key}/deliver` مع رمز التسليم |
+| POST | `/courier/manifests/{key}/load` | تحميل بالمسح في كشف قيد التحميل: `code` ← `count` |
+| POST | `/courier/manifests/{key}/receive` | استلام بالمسح في الوجهة لكشف في الطريق: `code` ← `scanned`، `total`، `received`، `count` |
+| POST | `/courier/runs/{key}/start` | المندوب يبدأ جولته (تصل المستلمين رسالة برمز التسليم) ← الجولة |
+| POST | `/courier/shipments/{key}/deliver` | multipart: `recipient_name`، `relation` (self/family/colleague/other)، `code` رمز التسليم (إلزامي في الاستلام من نقطة)، `id_number`، `cod_method` (cash/card إن كان عليها تحصيل)، `signature` (`data:image/png;base64,…`)، `photo` صورة، `lat`/`lng`. التوقيع والصورة والهوية إلزامية حسب نوع الشحن (`needs`) ← الشحنة |
+| POST | `/courier/ping` | التتبع الحي (صلاحية `deliver`، حتى 30 في الدقيقة): `lat`، `lng` ← `tracking` (false = لا جولة خارجة، فيتوقف التطبيق عن الإرسال). يُحفظ آخر موقع فقط، ويظهر للمستلم في صفحة التتبع ما دامت شحنته خرجت للتوصيل ووصل الموقع خلال 15 دقيقة |
+| POST | `/courier/shipments/{key}/fail` | تعذّر التسليم: `note` إلزامي ← الشحنة (تعود إلى المحطة عند إغلاق الجولة) |
+
+- بلا الإضافة = 404، وبلا الصلاحيتين = 403. جولة مندوب آخر أو شحنة فيها = 404. فتح الجولات وإسنادها وإغلاقها بالمبلغ المسلَّم من لوحة التحكم.
+
 ## الحضور والانصراف (حساب مربوط بملف موظف)
 
 | الطريقة | المسار | الوصف |

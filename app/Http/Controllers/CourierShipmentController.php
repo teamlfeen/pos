@@ -139,7 +139,7 @@ class CourierShipmentController extends Controller
 
     public function track(string $token): View
     {
-        $shipment = Shipment::query()->where('token', $token)->with(['establishment', 'type', 'destination', 'events.point'])->firstOrFail();
+        $shipment = Shipment::query()->where('token', $token)->with(['establishment', 'type', 'destination', 'events.point', 'run'])->firstOrFail();
 
         return view('courier.track', ['s' => $shipment]);
     }

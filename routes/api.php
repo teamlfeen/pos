@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AttendanceController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CatalogController;
+use App\Http\Controllers\Api\CourierController;
 use App\Http\Controllers\Api\CustomerAccountController;
 use App\Http\Controllers\Api\DeliveryController;
 use App\Http\Controllers\Api\InvoiceRequestController;
@@ -155,6 +156,17 @@ Route::prefix('v1')->group(function () {
         Route::post('/deliveries/{order}/arrived', [DeliveryController::class, 'arrived']);
         Route::post('/deliveries/{order}/deliver', [DeliveryController::class, 'deliver']);
         Route::post('/deliveries/{order}/receipt', [DeliveryController::class, 'receipt']);
+
+        // شركة الشحن (TAS-3370): المسح في المحطة، وكشوف التحميل، وجولة المندوب والتسليم، ونقطة الاستلام
+        Route::get('/courier', [CourierController::class, 'index']);
+        Route::post('/courier/scan', [CourierController::class, 'scan']);
+        Route::post('/courier/lookup', [CourierController::class, 'lookup']);
+        Route::post('/courier/ping', [CourierController::class, 'ping'])->middleware('throttle:30,1');
+        Route::post('/courier/manifests/{manifest}/load', [CourierController::class, 'load'])->wherePublicId('manifest');
+        Route::post('/courier/manifests/{manifest}/receive', [CourierController::class, 'receive'])->wherePublicId('manifest');
+        Route::post('/courier/runs/{run}/start', [CourierController::class, 'start'])->wherePublicId('run');
+        Route::post('/courier/shipments/{shipment}/deliver', [CourierController::class, 'deliver'])->wherePublicId('shipment');
+        Route::post('/courier/shipments/{shipment}/fail', [CourierController::class, 'fail'])->wherePublicId('shipment');
 
         // وضع النادل: الطاولات وطلباتها، والإرسال للمطبخ (الدفع على الصندوق)
         Route::get('/restaurant', [RestaurantController::class, 'index']);

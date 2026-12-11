@@ -4,6 +4,8 @@
     $tz = config('app.display_timezone');
     $steps = ['created', 'picked_up', 'in_transit', $s?->method === 'door' ? 'out_for_delivery' : 'ready_for_pickup', 'delivered'];
     $reached = $s ? $s->events->pluck('status')->map(fn ($st) => $st === 'at_hub' ? 'in_transit' : $st)->all() : [];
+    // التتبع الحي: آخر موقع للمندوب ما دامت الشحنة معه في جولة خارجة
+    $live = $s?->status === 'out_for_delivery' ? $s->run?->liveLocation() : null;
 @endphp
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ app()->getLocale() === 'ar' ? 'rtl' : 'ltr' }}">
@@ -11,6 +13,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
+    @if ($s?->status === 'out_for_delivery')<meta http-equiv="refresh" content="60">@endif
     <title>{{ $s ? __('تتبع الشحنة :number', ['number' => $s->number]) : __('تتبع شحنة') }}</title>
     <script>if (matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.classList.add('dark');</script>
     <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
@@ -39,6 +42,14 @@
                     <div class="mt-4 rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-700">{{ __('المبلغ المطلوب عند الاستلام') }}: <b class="tabular-nums">{{ number_format($s->cod_amount, 2) }} {{ __('ر.س') }}</b></div>
                 @endif
             </div>
+
+            @if ($live)
+                <div class="card space-y-1 text-sm">
+                    <div class="font-bold">{{ __('المندوب في الطريق إليك') }}</div>
+                    <div class="text-slate-500">{{ __('آخر تحديث لموقعه: :time', ['time' => $live['at']->timezone($tz)->format('H:i')]) }}</div>
+                    <a href="{{ $live['url'] }}" target="_blank" rel="noopener" class="btn btn-ghost mt-2 w-full">{{ __('موقع المندوب على الخريطة') }}</a>
+                </div>
+            @endif
 
             @if ($s->destination && ! $s->isFinal())
                 @php $d = $s->destination; @endphp

@@ -23,7 +23,18 @@ class CourierRun extends Model
 
     protected function casts(): array
     {
-        return ['started_at' => 'datetime', 'closed_at' => 'datetime', 'cod_expected' => 'float', 'cod_collected' => 'float', 'cod_handed' => 'float'];
+        return ['started_at' => 'datetime', 'closed_at' => 'datetime', 'cod_expected' => 'float', 'cod_collected' => 'float', 'cod_handed' => 'float', 'last_lat' => 'float', 'last_lng' => 'float', 'last_ping_at' => 'datetime'];
+    }
+
+    /** آخر موقع للمندوب إن كانت الجولة خارجة ووصل خلال ربع الساعة الأخيرة (للعرض في صفحة التتبع) */
+    public function liveLocation(): ?array
+    {
+        if ($this->status !== 'out' || $this->last_lat === null || ! $this->last_ping_at || $this->last_ping_at->lt(now()->subMinutes(15))) {
+            return null;
+        }
+
+        return ['lat' => $this->last_lat, 'lng' => $this->last_lng, 'at' => $this->last_ping_at,
+            'url' => 'https://www.google.com/maps?q='.$this->last_lat.','.$this->last_lng];
     }
 
     public function establishment(): BelongsTo
