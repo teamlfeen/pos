@@ -139,7 +139,7 @@ class Permissions
             'account-transfers' => ['التحويل بين الحسابات', ['account-transfers'], ['manage-cash']],
         ]],
         'accounting' => ['المحاسبة', [
-            'accounting' => ['النظرة المحاسبية والقوائم المالية', ['accounting.home', 'accounting.income', 'accounting.balance-sheet', 'accounting.trial-balance', 'accounting.statement', 'accounting.rebuild', 'accounting.lock'], ['accounting']],
+            'accounting' => ['النظرة المحاسبية والقوائم المالية', ['accounting.home', 'accounting.income', 'accounting.balance-sheet', 'accounting.trial-balance', 'accounting.statement', 'accounting.rebuild', 'accounting.lock', 'accounting.lfeen-points'], ['accounting']],
             'journal' => ['دفتر اليومية والقيود', ['accounting.journal', 'accounting.entries'], ['accounting']],
             'chart' => ['دليل الحسابات ومراكز التكلفة', ['accounting.chart', 'accounting.accounts', 'accounting.cost-centers'], ['accounting']],
             'budgets' => ['الموازنات', ['accounting.budgets'], ['accounting']],

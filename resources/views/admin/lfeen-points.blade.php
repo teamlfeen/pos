@@ -55,8 +55,8 @@
         <div>
             <h2 class="font-bold">{{ __('المتاجر المشاركة') }}</h2>
             <div class="mt-3 flex flex-wrap gap-4">
-                <label class="flex items-center gap-2 text-sm"><input type="radio" name="stores" value="all" @checked(old('stores', $settings['stores']) === 'all')>{{ __('كل المتاجر') }}</label>
-                <label class="flex items-center gap-2 text-sm"><input type="radio" name="stores" value="selected" @checked(old('stores', $settings['stores']) === 'selected')>{{ __('متاجر مختارة') }}</label>
+                <label class="flex items-center gap-2 text-sm"><input type="radio" name="stores" value="all" required @checked(old('stores', $settings['stores']) === 'all')>{{ __('كل المتاجر') }}</label>
+                <label class="flex items-center gap-2 text-sm"><input type="radio" name="stores" value="selected" required @checked(old('stores', $settings['stores']) === 'selected')>{{ __('متاجر مختارة') }}</label>
             </div>
             <div class="mt-3 grid max-h-72 gap-2 overflow-y-auto rounded-xl border border-slate-200 p-3 sm:grid-cols-2 lg:grid-cols-3 dark:border-slate-800" data-lfeen-points-stores>
                 @forelse ($stores as $store)
