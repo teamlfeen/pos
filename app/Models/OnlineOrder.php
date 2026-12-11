@@ -67,7 +67,7 @@ class OnlineOrder extends Model
     /** الحالة للعرض: «مع شركة الشحن» بدل «مع المندوب» للطلب المشحون */
     public function statusLabel(): string
     {
-        return $this->status === 'out_for_delivery' && $this->shipping_carrier_id ? __('مع شركة الشحن') : __(self::STATUSES[$this->status]);
+        return $this->status === 'out_for_delivery' && $this->shipping_carrier_id ? __('مع شركة الشحن') : __(self::STATUSES[$this->status] ?? (string) $this->status);
     }
 
     public function trackingUrl(): ?string

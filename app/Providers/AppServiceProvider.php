@@ -112,7 +112,7 @@ class AppServiceProvider extends ServiceProvider
         \App\Models\Party::updated(fn ($p) => $p->wasChanged('balance') ? \App\Models\WalletPass::refreshFor($p) : null);
         Invoice::created(fn ($i) => $i->party_id && $i->kind === 'sale' ? \App\Models\WalletPass::refreshFor($i->party) : null);
         \App\Models\OnlineOrder::saved(function ($o) {
-            if ($o->party_id && ! in_array($o->status, \App\Models\OnlineOrder::UNPAID, true) && ($o->wasRecentlyCreated || $o->wasChanged('status'))) {
+            if ($o->party_id && isset(\App\Models\OnlineOrder::STATUSES[$o->status]) && ! in_array($o->status, \App\Models\OnlineOrder::UNPAID, true) && ($o->wasRecentlyCreated || $o->wasChanged('status'))) {
                 \App\Models\WalletPass::refreshFor($o->party, \App\Wallet\CustomerHub::notice($o->number, $o->status === 'completed' && $o->fulfilment === 'delivery' ? __('سُلّم') : $o->statusLabel()));
             }
         });
