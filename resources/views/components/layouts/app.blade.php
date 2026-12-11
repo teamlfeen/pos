@@ -190,6 +190,7 @@
             ['courier.network.index', 'الشبكة والخزائن', 'M12 21s-7-6.2-7-11a7 7 0 0114 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z', $u->can('settings')],
             ['courier.types.index', 'أنواع الشحن', 'M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8', $u->can('settings')],
             ['courier.merchants.index', 'التجار', 'M16 11a4 4 0 10-8 0 4 4 0 008 0zM4 21v-1a6 6 0 0112 0v1', $u->can('settings')],
+            ['courier.remittances.index', 'تسوية التجار', 'M4 7h16v10H4zM12 14a2 2 0 100-4 2 2 0 000 4zM4 10h2M18 14h2', $u->can('settings')],
             ['courier.rates.index', 'قوائم الأسعار', 'M7 7h.01M3 11V3h8l10 10-8 8z', $u->can('settings')],
         ],
         'إيجار المعدات' => [

@@ -95,10 +95,11 @@ class AppServiceProvider extends ServiceProvider
             'insurance_claim' => \App\Models\InsuranceClaim::class,
             'medical_visit' => \App\Models\MedicalVisit::class,
             'lab_order' => \App\Models\LabOrder::class,
+            'cod_remittance' => \App\Models\CodRemittance::class,
         ]);
 
         // الترحيل المحاسبي التلقائي بعد حفظ المعاملة
-        foreach ([Invoice::class, Purchase::class, CashMovement::class, \App\Models\PayrollRun::class, \App\Models\FinancialAccount::class, \App\Models\FixedAsset::class, \App\Models\PrepaidAmortization::class, \App\Models\PurchaseOrderAdvance::class, \App\Models\GiftCardTransaction::class] as $model) {
+        foreach ([Invoice::class, Purchase::class, CashMovement::class, \App\Models\PayrollRun::class, \App\Models\FinancialAccount::class, \App\Models\FixedAsset::class, \App\Models\PrepaidAmortization::class, \App\Models\PurchaseOrderAdvance::class, \App\Models\GiftCardTransaction::class, \App\Models\CodRemittance::class] as $model) {
             $model::saved(fn ($m) => \App\Accounting\Ledger::queue($m));
         }
         \App\Models\StockMovement::created(fn ($m) => \App\Accounting\Ledger::queue($m));

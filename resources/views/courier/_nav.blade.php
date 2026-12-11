@@ -10,6 +10,7 @@
     <a href="{{ route('courier.network.index') }}" data-ws="same" @class(['chip', 'chip-on' => request()->routeIs('courier.network.*')])>{{ __('الشبكة والخزائن') }}</a>
     <a href="{{ route('courier.types.index') }}" data-ws="same" @class(['chip', 'chip-on' => request()->routeIs('courier.types.*')])>{{ __('أنواع الشحن') }}</a>
     <a href="{{ route('courier.merchants.index') }}" data-ws="same" @class(['chip', 'chip-on' => request()->routeIs('courier.merchants.*')])>{{ __('التجار') }}</a>
+    <a href="{{ route('courier.remittances.index') }}" data-ws="same" @class(['chip', 'chip-on' => request()->routeIs('courier.remittances.*')])>{{ __('تسوية التجار') }}</a>
     <a href="{{ route('courier.rates.index') }}" data-ws="same" @class(['chip', 'chip-on' => request()->routeIs('courier.rates.*')])>{{ __('قوائم الأسعار') }}</a>
     @endcan
 </nav>

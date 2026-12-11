@@ -42,6 +42,7 @@ use App\Http\Controllers\DigitalGoodsController;
 use App\Http\Controllers\CourierSetupController;
 use App\Http\Controllers\CourierMerchantController;
 use App\Http\Controllers\CourierOpsController;
+use App\Http\Controllers\CourierRemittanceController;
 use App\Http\Controllers\CourierShipmentController;
 use App\Http\Controllers\DiscountCardController;
 use App\Http\Controllers\DiscountNetworkController;
@@ -1256,6 +1257,14 @@ Route::middleware('auth')->group(function () {
         Route::put('/{link}', 'update')->wherePublicId('link')->name('update');
         Route::post('/{link}/key', 'key')->wherePublicId('link')->name('key');
         Route::delete('/{link}', 'destroy')->wherePublicId('link')->name('destroy');
+    });
+    // تسوية التجار (المرحلة 7): الكشوف ودفعها بقيدها
+    Route::controller(CourierRemittanceController::class)->middleware('can:settings')->prefix('courier/remittances')->name('courier.remittances.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
+        Route::get('/{remittance}', 'show')->wherePublicId('remittance')->name('show');
+        Route::post('/{remittance}/pay', 'pay')->wherePublicId('remittance')->name('pay');
+        Route::delete('/{remittance}', 'destroy')->wherePublicId('remittance')->name('destroy');
     });
     Route::controller(CourierShipmentController::class)->middleware('can:deliver')->prefix('courier/shipments')->name('courier.shipments.')->group(function () {
         Route::get('/', 'index')->name('index');

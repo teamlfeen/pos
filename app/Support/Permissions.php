@@ -109,6 +109,7 @@ class Permissions
             'courier-runs' => ['جولات المندوبين والتسليم', ['courier.runs'], ['deliver']],
             'courier-network' => ['شبكة الشحن: الفروع ومراكز الفرز ونقاط الاستلام والخزائن', ['courier.network'], ['settings']],
             'courier-merchants' => ['التجار: ربط متاجرهم بمفتاح', ['courier.merchants'], ['settings']],
+            'courier-remittances' => ['تسوية التجار: كشوف المحصَّل ودفعها', ['courier.remittances'], ['settings']],
             'courier-setup' => ['أنواع الشحن وقوائم الأسعار', ['courier.types', 'courier.rates'], ['settings']],
         ]],
         'stock' => ['المخزون', [

@@ -6,6 +6,7 @@ use App\Models\CashMovement;
 use App\Models\CostRevaluation;
 use App\Models\DepreciationRun;
 use App\Models\EosRun;
+use App\Models\CodRemittance;
 use App\Models\EosSettlement;
 use App\Models\Establishment;
 use App\Models\FinancialAccount;
@@ -94,6 +95,7 @@ class Ledger
             $source instanceof PrepaidAmortization => $this->amortization($source),
             $source instanceof EosRun => $this->eosAccrual($source),
             $source instanceof EosSettlement => $this->eosSettlement($source),
+            $source instanceof CodRemittance => $this->codRemittance($source),
             $source instanceof FinancialAccount => $this->openingCash($source),
             $source instanceof Party => $this->partyOpening($source),
             $source instanceof LoyaltyTransaction => $source->invoice_id ? $this->enqueue('invoice', (int) $source->invoice_id) : $this->loyalty($source),
@@ -138,6 +140,7 @@ class Ledger
                 $run(VatReturn::where('establishment_id', $establishmentId), fn ($r) => $this->vatReturn($r));
                 $run(EosRun::where('establishment_id', $establishmentId), fn ($r) => $this->eosAccrual($r));
                 $run(EosSettlement::where('establishment_id', $establishmentId), fn ($r) => $this->eosSettlement($r));
+                $run(CodRemittance::where('establishment_id', $establishmentId), fn ($r) => $this->codRemittance($r));
                 $run(FinancialAccount::withTrashed()->where('establishment_id', $establishmentId), fn ($r) => $this->openingCash($r));
                 $run(Party::where('establishment_id', $establishmentId)->where('opening_balance', '!=', 0), fn ($r) => $this->partyOpening($r));
                 $run(LoyaltyTransaction::where('establishment_id', $establishmentId)->whereNull('invoice_id'), fn ($r) => $this->loyalty($r));
@@ -540,6 +543,26 @@ class Ledger
 
     /** الرصيد اللي كان في الحساب قبل أول حركة = قيد افتتاحي مقابل الأرصدة الافتتاحية */
     /** الرصيد الافتتاحي للعميل/المورد: ذمم مدينة أو دائنة مقابل الأرصدة الافتتاحية */
+    /**
+     * كشف تسوية تاجر لدى شركة الشحن (TAS-3370) عند دفعه: المحصَّل من شحناته يدخل الحساب المالي، والصافي يخرج منه للتاجر
+     * (أو يدخله إن كان عليه)، والفرق رسوم الشحن إيراد خدمات.
+     */
+    public function codRemittance(CodRemittance $r): void
+    {
+        $fin = $r->financial_account_id ? FinancialAccount::withTrashed()->find($r->financial_account_id) : null;
+        if ($r->status !== 'paid' || ! $fin) {
+            $this->remove($r, 'cod_remittance');
+
+            return;
+        }
+        $account = Chart::forFinancial($fin)->id;
+        $this->write($r, 'cod_remittance', $r->establishment_id, null, $r->paid_at, 'كشف تسوية '.$r->number.' — '.$r->party()->value('name'), $r->number, [
+            [$account, (float) $r->collected, 'description' => 'المحصَّل عند التسليم'],
+            [$account, -(float) $r->net, 'description' => 'صافي التاجر'],
+            ['income_service', -(float) $r->fees, 'description' => 'رسوم الشحن', 'party_id' => null],
+        ], $r->user_id);
+    }
+
     public function partyOpening(Party $p): void
     {
         $amount = (float) $p->opening_balance;

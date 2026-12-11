@@ -39,6 +39,7 @@ class ReportController extends Controller
         'stock' => ['المخزون', 'M4 7l8-4 8 4-8 4zM4 7v10l8 4 8-4V7M12 11v10'],
         'purchases' => ['المشتريات', 'M3 3h2l2 12h11l2-8H6'],
         'parties' => ['العملاء والموردين', 'M16 11a4 4 0 10-8 0 4 4 0 008 0zM4 21v-1a6 6 0 0112 0v1'],
+        'courier' => ['الشحن والتوصيل', 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 100-4 2 2 0 000 4zM17 19a2 2 0 100-4 2 2 0 000 4z'],
     ];
 
     /** @var list<class-string<Report>> */
@@ -52,6 +53,7 @@ class ReportController extends Controller
         Reports\Stock\StockValuation::class, Reports\Stock\StockMovements::class, Reports\Stock\WasteProduction::class, Reports\Stock\TransfersBetweenLocations::class, Reports\Stock\Reorder::class, Reports\Stock\StockPlanning::class, Reports\Stock\Recalls::class,
         Reports\Purchases\PurchasesBySupplier::class, Reports\Purchases\PurchasesByProduct::class, Reports\Purchases\SupplierPerformance::class,
         Reports\Parties\PartyBalances::class, Reports\Parties\ReceivablesAging::class, Reports\Parties\DepositAging::class, Reports\Parties\GiftCards::class,
+        Reports\Courier\CourierShipments::class, Reports\Courier\CourierDrivers::class, Reports\Courier\CourierFailures::class, Reports\Courier\CourierLockers::class, Reports\Courier\CourierMerchants::class,
     ];
 
     /** الصلاحية الفرعية للتقرير من مجلده: Sales وStock وPurchases وParties، وFinance وTax معًا */
