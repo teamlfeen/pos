@@ -247,7 +247,7 @@
                     <select id="party" class="input" data-picker="customer">
                         <option value="">{{ __('عميل نقدي') }}</option>
                         @foreach ($parties as $p)
-                            <option value="{{ $p->id }}" data-phone="{{ $p->phone }}" data-kind="{{ $p->kind }}" data-vat="{{ $p->vat_number }}" @if ($p->kind === 'company' && ! ($taxFree ?? false)) data-gaps="{{ implode(__('، و'), \App\Services\Tax::buyerGaps($p)) }}" data-file="{{ route('parties.show', $p) }}" @endif data-deposit="{{ (float) $p->deposit_balance }}" data-terms="{{ (int) $p->payment_terms_days }}" data-points="{{ (int) $p->loyalty_points }}" data-pl="{{ $p->price_list_id ?: $p->group_price_list_id }}" @isset($partyTiers[$p->id]) data-tier="{{ $partyTiers[$p->id]['name'] }}" data-tier-pct="{{ $partyTiers[$p->id]['discount'] }}" data-tier-mult="{{ $partyTiers[$p->id]['multiplier'] }}" @endisset>{{ $p->name }}{{ $p->kind === 'company' ? ' ('.__('شركة').')' : '' }}{{ (float) $p->deposit_balance > 0 ? ' · '.__('رصيد').' '.number_format((float) $p->deposit_balance, 2) : '' }}{{ $loyalty && $p->loyalty_points > 0 ? ' · '.number_format($p->loyalty_points).' '.__('نقطة') : '' }}</option>
+                            <option value="{{ $p->id }}" data-phone="{{ $p->phone }}" data-kind="{{ $p->kind }}" data-vat="{{ $p->vat_number }}" @if ($p->kind === 'company' && ! ($taxFree ?? false)) data-gaps="{{ implode(__('، و'), \App\Services\Tax::buyerGaps($p)) }}" data-file="{{ route('parties.show', $p) }}" @endif data-deposit="{{ (float) $p->deposit_balance }}" @if ($p->prepaid_code) data-prepaid="{{ $p->prepaid_code }}" @endif data-terms="{{ (int) $p->payment_terms_days }}" data-points="{{ (int) $p->loyalty_points }}" data-pl="{{ $p->price_list_id ?: $p->group_price_list_id }}" @isset($partyTiers[$p->id]) data-tier="{{ $partyTiers[$p->id]['name'] }}" data-tier-pct="{{ $partyTiers[$p->id]['discount'] }}" data-tier-mult="{{ $partyTiers[$p->id]['multiplier'] }}" @endisset>{{ $p->name }}{{ $p->kind === 'company' ? ' ('.__('شركة').')' : '' }}{{ (float) $p->deposit_balance > 0 ? ' · '.__('رصيد').' '.number_format((float) $p->deposit_balance, 2) : '' }}{{ $loyalty && $p->loyalty_points > 0 ? ' · '.number_format($p->loyalty_points).' '.__('نقطة') : '' }}</option>
                         @endforeach
                     </select>
                     {{-- نوع الفاتورة يُحدَّد في نافذة الدفع: ضريبية (B2B) تلقائيًا للشركة، ومبسطة للفرد والعميل النقدي --}}
@@ -1965,6 +1965,9 @@
         function giftDialog() {
             if (!cart.length) return;
             giftCard = null; $('giftForm').reset(); ['gPinBox', 'gInfo', 'gErr'].forEach(id => $(id).classList.add('hidden'));
+            // بطاقة الرصيد المدفوع مسبقًا للعميل المختار (TAS-3372)
+            const pp = $('party').selectedOptions[0]?.dataset.prepaid;
+            if (pp && !pays.some(p => p.method === 'gift_card' && p.gift_card === pp)) $('gCode').value = pp;
             $('gBtn').textContent = __('تحقق وأضف'); $('giftDlg').showModal(); $('gCode').focus();
         }
         $('giftForm')?.addEventListener('submit', async e => {

@@ -463,6 +463,13 @@ class PosPayLinks
                 default => __('أُلغي رابط الدفع.'),
             };
         }
+        if ($req->isTopup()) {
+            return match ($req->state()) {
+                'paid' => __('شُحن رصيدك، شكرًا لك.'),
+                'expired' => __('انتهت مهلة الدفع. ابدأ الشحن من جديد.'),
+                default => __('أُلغي رابط الدفع.'),
+            };
+        }
 
         return match ($req->state()) {
             'paid' => __('دُفعت هذه الفاتورة، شكرًا لك.'),
@@ -480,6 +487,9 @@ class PosPayLinks
         $req = self::requestOf($p);
         if ($req?->appointment_id) { // عربون موعد (TAS-2981)
             return app(Bookings::class)->paid($req, $p);
+        }
+        if ($req?->isTopup()) { // شحن الرصيد المدفوع مسبقًا (TAS-3372)
+            return \App\Wallet\Prepaid::paid($req, $p);
         }
         if ($req && $req->invoice_id === null) {
             return $req->pendingSale() ? $this->issue($req, $p) : false;

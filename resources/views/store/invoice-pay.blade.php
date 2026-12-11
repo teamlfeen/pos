@@ -84,6 +84,10 @@
                     {{-- عربون موعد (TAS-2981) --}}
                     <h2 class="font-bold">{{ __('عربون الموعد :number', ['number' => '']) }}<bdi dir="ltr" class="tabular-nums">{{ $req->reference() }}</bdi></h2>
                     <a href="{{ \App\Services\Bookings::manageUrl($req->appointment) }}" class="shrink-0 text-xs underline" data-appointment-link>{{ __('عرض موعدك') }}</a>
+                @elseif ($req->isTopup())
+                    {{-- شحن الرصيد المدفوع مسبقًا (TAS-3372) --}}
+                    <h2 class="font-bold">{{ __('شحن الرصيد') }}</h2>
+                    <a href="{{ StoreDomain::route('store.balance', [$store->slug]) }}" class="shrink-0 text-xs underline" data-balance-link>{{ __('رصيدي ومكافآتي') }}</a>
                 @else
                     <h2 class="font-bold">{{ __('الطلب :number', ['number' => '']) }}<bdi dir="ltr" class="tabular-nums">{{ $req->reference() }}</bdi></h2>
                     <span class="shrink-0 text-xs text-slate-500" data-invoice-after>{{ __('تصدر الفاتورة بعد الدفع') }}</span>

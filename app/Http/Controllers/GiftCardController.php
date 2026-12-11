@@ -273,11 +273,17 @@ class GiftCardController extends Controller
         $data = $request->validate([
             'validity_months' => ['required', 'integer', 'min:0', 'max:120'], 'require_pin' => ['nullable', 'boolean'],
             'design' => ['nullable', Rule::in(['auto', ...GiftCardArt::keys()])],
-        ], [], ['validity_months' => __('مدة الصلاحية'), 'design' => __('التصميم')]);
+            // الرصيد المدفوع مسبقًا (TAS-3372)
+            'prepaid_on' => ['nullable', 'boolean'],
+            'prepaid_min' => ['nullable', 'numeric', 'min:1', 'max:'.GiftCardService::MAX_AMOUNT],
+            'prepaid_max' => ['nullable', 'numeric', 'gte:prepaid_min', 'max:'.GiftCardService::MAX_AMOUNT],
+        ], [], ['validity_months' => __('مدة الصلاحية'), 'design' => __('التصميم'), 'prepaid_min' => __('أقل مبلغ للشحن'), 'prepaid_max' => __('أعلى مبلغ للشحن')]);
         $est = $u->establishment;
+        $old = \App\Wallet\Prepaid::settings($est);
         // auto = حسب النشاط الرئيسي (لا يُحفظ مفتاح، فيتبع تغيّر النشاط)
         $design = ($data['design'] ?? 'auto') === 'auto' ? null : $data['design'];
-        $est->update(['settings' => [...($est->settings ?? []), 'gift_cards' => ['validity_months' => (int) $data['validity_months'], 'require_pin' => (bool) ($data['require_pin'] ?? false), 'design' => $design]]]);
+        $est->update(['settings' => [...($est->settings ?? []), 'gift_cards' => ['validity_months' => (int) $data['validity_months'], 'require_pin' => (bool) ($data['require_pin'] ?? false), 'design' => $design,
+            'prepaid' => ['on' => (bool) ($data['prepaid_on'] ?? false), 'min' => round((float) ($data['prepaid_min'] ?? $old['min']), 2), 'max' => round((float) ($data['prepaid_max'] ?? $old['max']), 2)]]]]);
 
         return back()->with('status', __('تم حفظ إعدادات بطاقات الهدايا.'));
     }

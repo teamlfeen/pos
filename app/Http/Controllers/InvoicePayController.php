@@ -172,6 +172,10 @@ class InvoicePayController extends Controller
             return redirect(Bookings::manageUrl($req->appointment))->with('status', __('تم الدفع وحُجز موعدك، شكرًا لك.'));
         }
 
+        if ($req->isTopup() && $p->status === 'paid' && ($store = $req->store)) { // شحن الرصيد (TAS-3372): إلى «رصيدي ومكافآتي»
+            return redirect(StoreDomain::route('store.balance', [$store->slug]))->with('status', __('شُحن رصيدك بـ :amount.', ['amount' => number_format((float) $p->amount, 2)]));
+        }
+
         return match ($p->status) {
             'paid' => $to->with('status', __('تم الدفع، شكرًا لك. سُددت الفاتورة.')),
             'pending' => $to->with('status', __('الدفع قيد التأكيد. تُسدد الفاتورة فور تأكيده.')),
@@ -182,7 +186,7 @@ class InvoicePayController extends Controller
     /** @return array{0: PayRequest, 1: OnlinePayment} */
     private function resolve(string $token, string $payment): array
     {
-        $req = PayRequest::with('store.establishment', 'invoice')->where('token', $token)->where(fn ($q) => $q->whereNotNull('invoice_id')->orWhereNotNull('cash_register_id')->orWhereNotNull('appointment_id'))->firstOrFail();
+        $req = PayRequest::with('store.establishment', 'invoice')->where('token', $token)->where(fn ($q) => $q->whereNotNull('invoice_id')->orWhereNotNull('cash_register_id')->orWhereNotNull('appointment_id')->orWhere('purpose', 'topup'))->firstOrFail();
         $p = OnlinePayment::where('public_id', $payment)->where(fn ($q) => $q->where('pay_request_id', $req->id)->when($req->invoice_id, fn ($q) => $q->orWhere('invoice_id', $req->invoice_id)))->firstOrFail();
 
         return [$req, $p];

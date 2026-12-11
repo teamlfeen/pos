@@ -67,8 +67,9 @@ class CustomerWallet
             'points_value' => $points > 0 ? round($points * $loyalty['point_value'], 2) : null,
             'tier' => $loyalty ? self::tier($party) : null,
             'stamps' => $loyalty ? self::stamps($party) : [],
-            // رصيد بطاقات الهدية والاسترجاع (القسائم في المكافآت)، والرصيد الدائن في حساب العميل
-            'balance' => ($b = round((float) $balances->where('type', '!=', 'promo')->sum('balance'), 2)) > 0 ? $b : null,
+            // رصيد بطاقات الهدية والاسترجاع (القسائم في المكافآت)، والمدفوع مسبقًا منفصلًا (TAS-3372)، والرصيد الدائن في حساب العميل
+            'balance' => ($b = round((float) $balances->whereNotIn('type', ['promo', 'prepaid'])->sum('balance'), 2)) > 0 ? $b : null,
+            'prepaid' => ($pp = round((float) $balances->where('type', 'prepaid')->sum('balance'), 2)) > 0 ? $pp : null,
             'credit' => ($c = round(max(0, -(float) $party->balance), 2)) > 0 ? $c : null,
             'order' => $order ? ['number' => $order['number'], 'label' => $order['label'], 'open' => $order['open'], 'url' => $order['url']] : null,
             'rewards' => $rewards,

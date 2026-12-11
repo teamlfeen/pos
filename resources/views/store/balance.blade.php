@@ -5,7 +5,7 @@
 @php
     $money = fn ($v) => number_format((float) $v, 2);
     $r = fn ($name, $params = []) => \App\Support\StoreDomain::route('store.'.$name, [$store->slug, ...$params]);
-    $empty = ! $mine['points'] && ! $mine['balance'] && ! $mine['credit'] && ! $mine['tier'] && ! $mine['stamps'] && ! $mine['rewards'] && ! $goals;
+    $empty = ! $prepaid && ! $mine['points'] && ! $mine['prepaid'] && ! $mine['balance'] && ! $mine['credit'] && ! $mine['tier'] && ! $mine['stamps'] && ! $mine['rewards'] && ! $goals;
 @endphp
 
 @section('content')
@@ -24,6 +24,7 @@
                 </div>
                 <dl class="mt-4 grid gap-4 sm:grid-cols-3">
                     @if ($mine['points'])<div data-points><dt class="text-xs text-slate-500">{{ __('النقاط') }}</dt><dd class="text-2xl font-bold tabular-nums">{{ number_format($mine['points']) }}</dd><dd class="text-xs text-slate-500">{{ __('تساوي') }} {{ $money($mine['points_value']) }} <x-sar /></dd></div>@endif
+                    @if ($mine['prepaid'])<div data-prepaid><dt class="text-xs text-slate-500">{{ __('الرصيد المدفوع مسبقًا') }}</dt><dd class="text-2xl font-bold tabular-nums">{{ $money($mine['prepaid']) }} <x-sar /></dd></div>@endif
                     @if ($mine['balance'])<div><dt class="text-xs text-slate-500">{{ __('بطاقات الرصيد') }}</dt><dd class="text-2xl font-bold tabular-nums">{{ $money($mine['balance']) }} <x-sar /></dd></div>@endif
                     @if ($mine['credit'])<div><dt class="text-xs text-slate-500">{{ __('رصيدك لدى المتجر') }}</dt><dd class="text-2xl font-bold tabular-nums">{{ $money($mine['credit']) }} <x-sar /></dd></div>@endif
                 </dl>
@@ -32,6 +33,30 @@
                 @endif
                 <a href="{{ $mine['card_url'] }}" class="btn btn-primary mt-4">{{ __('بطاقتي') }}</a>
             </section>
+
+            @if ($prepaid)
+                {{-- شحن الرصيد المدفوع مسبقًا (TAS-3372): بالدفع الإلكتروني المفعّل في المتجر، ويُستعمل هنا وفي الفروع --}}
+                @php
+                    $chips = array_values(array_filter([50, 100, 200, 500], fn ($v) => $v >= $prepaid['min'] && $v <= $prepaid['max']));
+                @endphp
+                <section class="card" id="top-up" data-top-up>
+                    <h2 class="font-bold">{{ __('شحن الرصيد') }}</h2>
+                    <p class="mt-1 text-sm text-slate-500">{{ __('اشحن رصيدك وادفع به مشترياتك من المتجر الإلكتروني ومن الفروع. الرصيد خاص بهذا المتجر.') }}</p>
+                    <form method="POST" action="{{ $r('balance.top-up') }}" class="mt-4 space-y-3">@csrf
+                        @if ($chips)
+                            <div class="flex flex-wrap gap-2">
+                                @foreach ($chips as $v)<button type="button" class="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-semibold tabular-nums hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800" onclick="this.form.amount.value = {{ $v }}">{{ $v }} <x-sar /></button>@endforeach
+                            </div>
+                        @endif
+                        <div class="flex flex-wrap items-end gap-2">
+                            <div class="min-w-40 flex-1"><label class="label" for="top-up-amount">{{ __('المبلغ') }}</label><input id="top-up-amount" name="amount" type="number" inputmode="decimal" step="0.01" min="{{ $prepaid['min'] }}" max="{{ $prepaid['max'] }}" value="{{ old('amount') }}" required class="input" dir="ltr"></div>
+                            <button class="btn btn-primary">{{ __('متابعة الدفع') }}</button>
+                        </div>
+                        <p class="text-xs text-slate-500">{{ __('من :min إلى :max', ['min' => $money($prepaid['min']), 'max' => $money($prepaid['max'])]) }} <x-sar /></p>
+                        @error('amount')<p class="text-sm font-semibold text-rose-700 dark:text-rose-300">{{ $message }}</p>@enderror
+                    </form>
+                </section>
+            @endif
 
             @if ($mine['rewards'] || $mine['stamps'] || $goals)
                 <section class="card" data-rewards>

@@ -19852,5 +19852,18 @@
     "إنشاء بيئة التجربة": "Create sandbox",
     "الدليل والمرجع وتجربة الطلبات في بوابة المطورين:": "Guide, reference and request console in the developer portal:",
     "الإنتاج: بيانات المنشأة (lf_live_)": "Production: business data (lf_live_)",
-    "التجربة: منشأة التجربة (lf_test_)": "Sandbox: the demo business (lf_test_)"
+    "التجربة: منشأة التجربة (lf_test_)": "Sandbox: the demo business (lf_test_)",
+    "رصيد مدفوع مسبقًا": "Prepaid balance",
+    "شحن الرصيد غير متاح الآن.": "Top-up is not available right now.",
+    "مبلغ الشحن بين :min و:max.": "The top-up amount must be between :min and :max.",
+    "شحن الرصيد المدفوع مسبقًا": "Prepaid balance top-up",
+    "شُحن رصيدك، شكرًا لك.": "Your balance has been topped up. Thank you.",
+    "انتهت مهلة الدفع. ابدأ الشحن من جديد.": "The payment time has expired. Start the top-up again.",
+    "شُحن رصيدك بـ :amount.": "Your balance has been topped up by :amount.",
+    "الرصيد المدفوع مسبقًا": "Prepaid balance",
+    "اشحن رصيدك وادفع به مشترياتك من المتجر الإلكتروني ومن الفروع. الرصيد خاص بهذا المتجر.": "Top up your balance and use it to pay in the online store and in the branches. The balance is for this store only.",
+    "أقل مبلغ للشحن": "Minimum top-up",
+    "أعلى مبلغ للشحن": "Maximum top-up",
+    "يشحن العميل رصيده بنفسه من «رصيدي ومكافآتي» في المتجر الإلكتروني، بالدفع الإلكتروني المفعّل، ويدفع به في المتجر والفروع": "Customers top up their own balance from “My balance and rewards” in the online store using the enabled online payment methods, and pay with it in the store and the branches",
+    "بطاقة رصيد واحدة لكل عميل بلا انتهاء، تُقيَّد على التزام البطاقات (2109). ويظهر زر «شحن الرصيد» في بطاقة العميل على Apple Wallet.": "One non-expiring balance card per customer, posted to the gift card liability (2109). A “Top up balance” button appears on the customer card in Apple Wallet."
 }

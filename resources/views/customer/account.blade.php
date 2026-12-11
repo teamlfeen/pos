@@ -81,6 +81,7 @@
                         </div>
                         <dl class="mt-3 grid grid-cols-2 gap-3 text-sm">
                             @if ($c['points'])<div><dt class="text-xs text-slate-500">{{ __('النقاط') }}</dt><dd class="font-bold tabular-nums">{{ number_format($c['points']) }}<span class="block text-xs font-normal text-slate-500">{{ __('تساوي') }} {{ $money($c['points_value']) }} <x-sar /></span></dd></div>@endif
+                            @if ($c['prepaid'])<div data-prepaid><dt class="text-xs text-slate-500">{{ __('الرصيد المدفوع مسبقًا') }}</dt><dd class="font-bold tabular-nums">{{ $money($c['prepaid']) }} <x-sar /></dd></div>@endif
                             @if ($c['balance'])<div><dt class="text-xs text-slate-500">{{ __('بطاقات الرصيد') }}</dt><dd class="font-bold tabular-nums">{{ $money($c['balance']) }} <x-sar /></dd></div>@endif
                             @if ($c['credit'])<div><dt class="text-xs text-slate-500">{{ __('رصيدك لدى المتجر') }}</dt><dd class="font-bold tabular-nums">{{ $money($c['credit']) }} <x-sar /></dd></div>@endif
                         </dl>

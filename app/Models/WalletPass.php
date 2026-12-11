@@ -202,6 +202,8 @@ class WalletPass extends Model
             'strip_text' => $d['strip_text'],
             'barcode' => $d['barcode'], 'barcode_text' => CardDesign::barcodeText($d, $party->code),
             'contacts' => CardDesign::contactLinks($d),
+            // شحن الرصيد المدفوع مسبقًا (TAS-3372): يُظهر زر addToBalance في Apple Wallet
+            'topup_url' => $party->trashed() || ! \App\Wallet\Prepaid::settings($est)['on'] ? null : \App\Wallet\Prepaid::topupUrl($est),
         ];
     }
 

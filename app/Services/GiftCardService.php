@@ -141,6 +141,33 @@ class GiftCardService
         return $card;
     }
 
+    /**
+     * شحن الرصيد المدفوع مسبقًا بدفعة إلكترونية مؤكدة (TAS-3372): بطاقة العميل الوحيدة من نوع prepaid (تُنشأ عند أول شحن بلا انتهاء ولا رمز سري)،
+     * وحركة قبض بالتحويل على حساب مدفوعات المتجر مقابل التزام البطاقات (2109)، خارج الوردية. يُستدعى داخل معاملة الدفع.
+     */
+    public function topUpOnline(Party $party, CashRegister $register, float $amount, array $pay, User $user): GiftCard
+    {
+        $est = $register->branch->establishment;
+        $card = GiftCard::where('establishment_id', $est->id)->where('party_id', $party->id)->where('type', 'prepaid')
+            ->whereIn('status', ['active', 'redeemed'])->lockForUpdate()->orderBy('id')->first();
+        $method = ['method' => 'transfer', 'amount' => $amount] + $pay;
+        if (! $card) {
+            $card = $this->newCard($est, null, 'prepaid', $this->amount($amount), ['party_id' => $party->id, 'no_expiry' => true], $user, ['pin' => null]);
+            $movement = $this->payments->record($register, 'in', $method, 'gift_card', $user, $card, $party->id, 'شحن رصيد مدفوع مسبقًا '.$card->maskedCode().' — '.$party->name);
+            $this->log($card, 'issue', $amount, $user, ['cash_movement_id' => $movement->id, 'branch_id' => $register->branch_id, 'note' => 'شحن من حساب العميل']);
+
+            return $card;
+        }
+        if ((float) $card->balance + $amount > self::MAX_AMOUNT) {
+            throw ValidationException::withMessages(['amount' => __('الحد الأعلى لرصيد البطاقة :max.', ['max' => number_format(self::MAX_AMOUNT)])]);
+        }
+        $movement = $this->payments->record($register, 'in', $method, 'gift_card', $user, $card, $party->id, 'شحن رصيد مدفوع مسبقًا '.$card->maskedCode().' — '.$party->name);
+        $card->update(['balance' => round((float) $card->balance + $amount, 2), 'status' => 'active']);
+        $this->log($card, 'topup', $amount, $user, ['cash_movement_id' => $movement->id, 'branch_id' => $register->branch_id, 'note' => 'شحن من حساب العميل']);
+
+        return $card;
+    }
+
     /** مدد الصلاحية الجاهزة في نافذتي الإصدار (بالأشهر)، ثم «بدون انتهاء» و«تاريخ محدد» */
     public const VALIDITY_MONTHS = [3, 6, 12, 24, 36];
 
@@ -255,7 +282,7 @@ class GiftCardService
 
     public function topUp(GiftCard $card, CashRegister $register, array $d, User $user): GiftCard
     {
-        if ($card->type !== 'gift' || ! in_array($card->status, ['active', 'redeemed'], true) || $card->isExpired()) {
+        if (! in_array($card->type, ['gift', 'prepaid'], true) || ! in_array($card->status, ['active', 'redeemed'], true) || $card->isExpired()) {
             throw ValidationException::withMessages(['amount' => __('الشحن متاح لبطاقات الهدايا السارية فقط.')]);
         }
         $register->loadMissing('branch', 'openSession');
@@ -269,7 +296,7 @@ class GiftCardService
 
         return DB::transaction(function () use ($card, $register, $d, $user, $amount) {
             $card = GiftCard::lockForUpdate()->find($card->id);
-            $movement = $this->payments->record($register, 'in', ['amount' => $amount] + $d, 'gift_card', $user, $card, $card->party_id, 'شحن بطاقة هدية '.$card->maskedCode());
+            $movement = $this->payments->record($register, 'in', ['amount' => $amount] + $d, 'gift_card', $user, $card, $card->party_id, 'شحن '.GiftCard::TYPES[$card->type].' '.$card->maskedCode());
             $card->update(['balance' => round((float) $card->balance + $amount, 2), 'status' => 'active']);
             $this->log($card, 'topup', $amount, $user, ['cash_movement_id' => $movement->id, 'branch_id' => $register->branch_id]);
 

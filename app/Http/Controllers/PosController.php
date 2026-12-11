@@ -219,6 +219,8 @@ class PosController extends Controller
                 ->select(['id', 'public_id', 'name', 'kind', 'phone', 'vat_number', 'cr_number', 'address', 'balance', 'credit_limit', 'loyalty_points', 'price_list_id', 'payment_terms_days'])
                 ->selectSub(CustomerGroup::whereColumn('id', 'parties.customer_group_id')->select('price_list_id'), 'group_price_list_id')
                 ->selectSub(CustomerDeposit::whereColumn('party_id', 'parties.id')->where('status', 'open')->selectRaw('COALESCE(SUM(amount - used_amount - refunded_amount), 0)'), 'deposit_balance')
+                // الرصيد المدفوع مسبقًا (TAS-3372): رقم بطاقة العميل السارية، فتُملأ به نافذة البطاقة عند اختياره
+                ->selectSub(\App\Models\GiftCard::whereColumn('party_id', 'parties.id')->where('type', 'prepaid')->where('status', 'active')->where('balance', '>', 0)->orderBy('id')->limit(1)->select('code'), 'prepaid_code')
                 ->get(),
             // لكل جهاز وحساب حقوله ومرفقاته المطلوبة عند الدفع (req، طرق الدفع TAS-2696)
             'terminals' => $register ? $register->branch->paymentTerminals()->where('is_active', true)

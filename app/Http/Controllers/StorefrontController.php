@@ -731,7 +731,22 @@ class StorefrontController extends Controller
             'invoices' => \App\Models\Invoice::where('establishment_id', $est->id)->where('party_id', $customer->id)->where('kind', 'sale')->where('status', 'issued')
                 ->whereNotNull('public_token')->latest()->latest('id')->limit(5)->get(['id', 'number', 'total', 'created_at', 'public_token']),
             'info' => \App\Wallet\StoreInfo::for($est),
+            'prepaid' => \App\Wallet\Prepaid::enabled($store) ? \App\Wallet\Prepaid::settings($est) + ['card' => \App\Wallet\Prepaid::card($customer)] : null,
         ]);
+    }
+
+    /** شحن الرصيد المدفوع مسبقًا (TAS-3372): رابط دفع بالمبلغ المختار بين حدَّي المتجر، ثم صفحة الدفع الموحّدة */
+    public function topUp(Request $request, string $slug): RedirectResponse
+    {
+        $store = $this->store($slug);
+        $customer = StoreCustomers::current($store->establishment_id);
+        if (! $customer) {
+            return redirect(StoreDomain::route('store.login', [$store->slug, 'next' => 'balance']));
+        }
+        $data = $request->validate(['amount' => ['required', 'numeric', 'gt:0', 'max:50000']], [], ['amount' => __('مبلغ الشحن')]);
+        $req = \App\Wallet\Prepaid::request($store, $customer, (float) $data['amount']);
+
+        return redirect(StoreDomain::route('store.lfeen', $req->token));
     }
 
     /** مشترياتي الرقمية (TAS-2775): كل ما سُلِّم للعميل من رموز وتراخيص وملفات */
