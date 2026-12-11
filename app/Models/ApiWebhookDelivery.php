@@ -12,7 +12,7 @@ class ApiWebhookDelivery extends Model
 {
     use HasPublicId, Prunable;
 
-    public const STATUSES = ['pending' => 'بانتظار الإرسال', 'succeeded' => 'نجح', 'failed' => 'فشل'];
+    public const STATUSES = ['pending' => 'بانتظار إعادة المحاولة', 'succeeded' => 'أُرسل بنجاح', 'failed' => 'فشل الإرسال'];
 
     protected $guarded = ['id'];
 

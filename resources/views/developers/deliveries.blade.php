@@ -20,9 +20,9 @@
                             <td class="whitespace-nowrap text-sm">{{ $r->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i:s') }}@if ($r->manual)<div><span class="badge">{{ __('يدوي') }}</span></div>@endif</td>
                             <td class="min-w-44 text-sm"><span class="font-semibold" dir="ltr">{{ $r->event?->type }}</span>
                                 <div class="text-xs text-slate-500" dir="ltr"><code class="select-all">{{ $r->event?->public_id }}</code></div></td>
-                            <td class="max-w-64 break-all text-xs" dir="ltr">{{ $r->webhook?->url }}</td>
+                            <td class="min-w-52 max-w-72 break-all text-xs" dir="ltr">{{ $r->webhook?->url }}</td>
                             <td class="whitespace-nowrap text-sm"><span @class(['badge', 'font-bold' => $r->status === 'failed'])>{{ __(\App\Models\ApiWebhookDelivery::STATUSES[$r->status] ?? $r->status) }}</span>
-                                <div class="text-xs text-slate-500">{{ trans_choice('{1} محاولة واحدة|[2,*] :count محاولات', $r->attempts, ['count' => $r->attempts]) }}@if ($r->status === 'pending' && $r->next_attempt_at) · {{ __('التالية :t', ['t' => $r->next_attempt_at->diffForHumans()]) }}@endif</div></td>
+                                <div class="text-xs text-slate-500">{{ __('المحاولات: :n', ['n' => $r->attempts]) }}@if ($r->status === 'pending' && $r->next_attempt_at) · {{ $r->next_attempt_at->isFuture() ? __('التالية :t', ['t' => $r->next_attempt_at->diffForHumans()]) : __('التالية قريبًا') }}@endif</div></td>
                             <td class="min-w-40 text-xs">
                                 @if ($r->response_status)<span class="badge" dir="ltr">{{ $r->response_status }}</span>@endif
                                 @if ($r->duration_ms !== null) <span class="tabular-nums">{{ __(':n مللي ثانية', ['n' => $r->duration_ms]) }}</span>@endif
@@ -33,7 +33,7 @@
                                 </details></td>
                             <td class="whitespace-nowrap text-end">
                                 @if ($r->status !== 'pending' && $r->event)
-                                    <form method="POST" action="{{ route('developers.deliveries.resend', $r) }}">@csrf<button class="btn btn-ghost !py-1.5">{{ __('إعادة الإرسال') }}</button></form>
+                                    <form method="POST" action="{{ route('developers.deliveries.resend', $r) }}">@csrf<button class="btn btn-ghost !py-1.5">{{ __('إعادة إرسال الحدث') }}</button></form>
                                 @endif
                             </td>
                         </tr>

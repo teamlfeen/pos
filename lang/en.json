@@ -19622,7 +19622,6 @@
     "نطاقات الوصول": "Scopes",
     ":n بانتظار الإعادة": ":n awaiting retry",
     ":n فشل": ":n failed",
-    "{1} محاولة واحدة|[2,*] :count محاولات": "{1} 1 attempt|[2,*] :count attempts",
     "أُضيفت نقطة الاستقبال. تحقق من التوقيع بسرّها في الخادم المستقبِل.": "Endpoint added. Verify the signature with its secret on your receiving server.",
     "أُعيد الإرسال، ورد الخادم :code.": "Resent. The server responded :code.",
     "أُنشئ سرّ توقيع جديد، والإرسالات التالية موقّعة به.": "A new signing secret was created. Upcoming deliveries are signed with it.",
@@ -19675,5 +19674,10 @@
     "قراءة Webhooks": "Read webhooks",
     "إدارة Webhooks": "Manage webhooks",
     "نقاط الاستقبال وسجل الأحداث.": "Webhook endpoints and the event log.",
-    "إضافة نقاط الاستقبال وتعديلها وإيقافها وحذفها.": "Create, update, disable and delete webhook endpoints."
+    "إضافة نقاط الاستقبال وتعديلها وإيقافها وحذفها.": "Create, update, disable and delete webhook endpoints.",
+    "بانتظار إعادة المحاولة": "Retry pending",
+    "أُرسل بنجاح": "Delivered",
+    "فشل الإرسال": "Failed",
+    "إعادة إرسال الحدث": "Resend event",
+    "التالية قريبًا": "next shortly"
 }
