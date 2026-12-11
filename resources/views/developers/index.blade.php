@@ -21,7 +21,7 @@
                     @forelse ($keys as $k)
                         @php $st = $stats[$k->id] ?? null; $status = $k->status(); @endphp
                         <tr @class(['opacity-60' => in_array($status, ['revoked', 'expired'], true)])>
-                            <td class="min-w-48"><div class="font-semibold">{{ $k->name }}
+                            <td class="min-w-48"><div class="font-semibold">{{ $k->name }} @if ($k->mode === 'test')<span class="badge">{{ __('تجربة') }}</span>@endif
                                     @if ($status === 'revoked')<span class="badge">{{ __('ملغى') }}</span>@elseif ($status === 'expired')<span class="badge">{{ __('منتهٍ') }}</span>@elseif ($status === 'expiring')<span class="badge">{{ __('ينتهي :t', ['t' => $k->expires_at->diffForHumans()]) }}</span>@endif</div>
                                 <div class="text-xs text-slate-500"><span dir="ltr">{{ $k->key_hint }}</span> · {{ __('أنشأه :name :t', ['name' => $k->creator?->name ?? '—', 't' => $k->created_at->diffForHumans()]) }}</div>
                                 @if ($k->allowed_ips)<div class="text-xs text-slate-500">{{ __('من :ips فقط', ['ips' => implode('، ', $k->allowed_ips)]) }}</div>@endif</td>
@@ -45,6 +45,34 @@
         </div>
     </div>
 
+    <div class="card mt-4 space-y-2 text-sm" data-sandbox>
+        <div class="font-bold">{{ __('بيئة التجربة') }}</div>
+        @if ($sandbox)
+            <p class="text-slate-500">{{ __('منشأة تجريبية مستقلة ببيانات جاهزة، ومفاتيح التجربة lf_test_ تعمل عليها وحدها. لا يخرج منها شيء إلى شخص حقيقي: لا رسائل ولا بريد، والدفع فيها محاكاة.') }}</p>
+            <div class="flex flex-wrap gap-2">
+                @foreach ([['products', 'منتج'], ['customers', 'عميل'], ['invoices', 'فاتورة'], ['shipment_types', 'نوع شحن'], ['dining_tables', 'طاولة']] as [$k, $label])
+                    @if ($summary[$k])<span class="badge">{{ $summary[$k] }} {{ __($label) }}</span>@endif
+                @endforeach
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <button type="button" class="btn btn-ghost" onclick='openForm("dlg-key", {rate_limit: 600, mode: "test", scopes: ["products:read"]})'>+ {{ __('مفتاح تجربة') }}</button>
+                <form method="POST" action="{{ route('developers.sandbox.store') }}" class="inline-flex gap-2" onsubmit="return confirm(@js(__('تُحذف بيانات التجربة الحالية ومفاتيحها وتُنشأ بيئة جديدة. متابعة؟')))">@csrf
+                    <label class="sr-only" for="sb-kind2">{{ __('نوع البيئة') }}</label>
+                    <select id="sb-kind2" name="kind" class="input !w-auto" required>@foreach ($kinds as $k => [$label])<option value="{{ $k }}">{{ __($label) }}</option>@endforeach</select>
+                    <button class="btn btn-ghost">{{ __('إعادة الضبط') }}</button></form>
+                <form method="POST" action="{{ route('developers.sandbox.destroy') }}" class="inline" onsubmit="return confirm(@js(__('تُحذف بيئة التجربة بكل بياناتها ومفاتيحها. متابعة؟')))">@csrf @method('DELETE')<button class="btn btn-ghost !text-rose-600">{{ __('حذف البيئة') }}</button></form>
+            </div>
+        @else
+            <p class="text-slate-500">{{ __('جرّب الربط قبل أن يمس بياناتك: تُنشأ منشأة تجريبية ببيانات جاهزة (أصناف بأرصدة، وعملاء، ومبيعات)، ومفاتيح lf_test_ تعمل عليها وحدها.') }}</p>
+            <form method="POST" action="{{ route('developers.sandbox.store') }}" class="flex flex-wrap items-end gap-2">@csrf
+                <div><label class="label" for="sb-kind">{{ __('نوع البيئة') }}</label>
+                    <select id="sb-kind" name="kind" class="input" required>@foreach ($kinds as $k => [$label])<option value="{{ $k }}">{{ __($label) }}</option>@endforeach</select></div>
+                <button class="btn btn-primary">{{ __('إنشاء بيئة التجربة') }}</button>
+            </form>
+        @endif
+        <p class="text-xs text-slate-500">{{ __('الدليل والمرجع وتجربة الطلبات في بوابة المطورين:') }} <a class="underline" href="{{ route('developer-portal') }}" target="_blank" dir="ltr">{{ route('developer-portal') }}</a></p>
+    </div>
+
     <div class="card mt-4 space-y-2 text-sm">
         <div class="font-bold">{{ __('البدء') }}</div>
         <p class="text-slate-500">{{ __('أرسل المفتاح في كل طلب بالترويسة Authorization، وأرسل Idempotency-Key فريدًا مع كل عملية إنشاء. جرّب الربط أولًا بهذا الطلب:') }}</p>
@@ -64,6 +92,10 @@ GET /products?limit=50&amp;starting_after=&lt;id&gt;  →  {"data", "has_more", 
                     <span><span class="font-semibold">{{ __($label) }}</span> <span class="text-xs text-slate-500" dir="ltr">{{ $s }}</span><span class="block text-xs text-slate-500">{{ __($desc) }}</span></span></label>
             @endforeach
         </fieldset>
+        @if ($sandbox)
+        <div class="sm:col-span-2"><label class="label" for="ak-mode">{{ __('البيئة') }}</label>
+            <select id="ak-mode" name="mode" class="input"><option value="live">{{ __('الإنتاج: بيانات المنشأة (lf_live_)') }}</option><option value="test">{{ __('التجربة: منشأة التجربة (lf_test_)') }}</option></select></div>
+        @endif
         <div><label class="label" for="ak-limit">{{ __('حد الطلبات') }}</label>
             <select id="ak-limit" name="rate_limit" class="input" required>@foreach (\App\Models\ApiKey::LIMITS as $n)<option value="{{ $n }}">{{ __(':n/دقيقة', ['n' => $n]) }}</option>@endforeach</select></div>
         <div><label class="label" for="ak-exp">{{ __('ينتهي في') }}</label>

@@ -837,6 +837,9 @@ Route::controller(McpOAuthController::class)->middleware('throttle:60,1')->group
     });
 });
 // رابط الرفع المؤقت للمساعد الذكي (TAS-2913)
+// بوابة المطورين العامة وملف OpenAPI (TAS-3371، المرحلة 6)
+Route::get('/developers', [\App\Http\Controllers\DeveloperPortalController::class, 'index'])->name('developer-portal');
+Route::get('/developers/openapi.json', [\App\Http\Controllers\DeveloperPortalController::class, 'openapi'])->middleware('throttle:60,1')->name('developer-portal.openapi');
 // OAuth للتطبيقات الخارجية في الواجهة البرمجية العامة (TAS-3371، المرحلة 5): الرموز والإلغاء لخادم التطبيق (بلا CSRF)، والموافقة لمن سجّل دخوله
 Route::controller(\App\Http\Controllers\OAuthAppController::class)->prefix('oauth/apps')->name('oauth-apps.')->group(function () {
     Route::post('/token', 'token')->middleware('throttle:60,1')->name('token');
@@ -2111,6 +2114,8 @@ Route::middleware('auth')->group(function () {
             Route::put('/keys/{apiKey}', 'update')->wherePublicId('apiKey')->name('keys.update');
             Route::post('/keys/{apiKey}/rotate', 'rotate')->wherePublicId('apiKey')->name('keys.rotate');
             Route::post('/keys/{apiKey}/revoke', 'revoke')->wherePublicId('apiKey')->name('keys.revoke');
+            Route::post('/sandbox', 'sandbox')->middleware('throttle:6,10')->name('sandbox.store');
+            Route::delete('/sandbox', 'sandboxDestroy')->name('sandbox.destroy');
         });
         // التطبيقات: المتصلة بالمنشأة، وتطبيقات المطوّر (TAS-3371، المرحلة 5)
         Route::middleware('can:settings')->controller(\App\Http\Controllers\ApiAppController::class)->prefix('developers')->name('developers.')->group(function () {
