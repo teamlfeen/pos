@@ -96,8 +96,8 @@ class WalletCustomerHubTest extends TestCase
         $pass = WalletPass::for($this->customer);
         $c = $pass->content();
 
-        $this->assertSame('#'.$order->number.' · قيد التجهيز', $c['order']['text']);
-        $this->assertSame(['order', '#'.$order->number.' · قيد التجهيز'], [$c['entries']['header'][0]['field'], $c['entries']['header'][0]['value']]);
+        $this->assertSame('قيد التجهيز · #'.$order->number, $c['order']['text']);
+        $this->assertSame(['order', 'قيد التجهيز · #'.$order->number], [$c['entries']['header'][0]['field'], $c['entries']['header'][0]['value']]);
         $cards = collect($c['entries'])->flatten(1)->firstWhere('field', 'cards');
         $this->assertSame(120.0, (float) $cards['value']);
         $this->assertSame(['track', 'order_contact', 'my_orders', 'card_'.$card->id], array_column($c['links'], 'key'));
@@ -105,14 +105,14 @@ class WalletCustomerHubTest extends TestCase
         // Apple: حقل الطلب برسالة تغيّر لشاشة القفل، وروابط الخدمة في الخلف
         $json = ApplePass::json($pass);
         $field = collect($json['storeCard']['headerFields'])->firstWhere('key', 'order');
-        $this->assertSame(['#'.$order->number.' · قيد التجهيز', 'طلبك %@'], [$field['value'], $field['changeMessage']]);
+        $this->assertSame(['قيد التجهيز · #'.$order->number, 'طلبك %@'], [$field['value'], $field['changeMessage']]);
         $back = array_column($json['storeCard']['backFields'], 'key');
         foreach (['l_track', 'l_order_contact', 'l_my_orders', 'l_card_'.$card->id] as $k) {
             $this->assertContains($k, $back);
         }
         // Google: الطلب بجانب النقاط، والروابط في وحدة الروابط
         $o = GoogleWallet::objectBody($pass);
-        $this->assertSame('#'.$order->number.' · قيد التجهيز', $o['secondaryLoyaltyPoints']['balance']['string']);
+        $this->assertSame('قيد التجهيز · #'.$order->number, $o['secondaryLoyaltyPoints']['balance']['string']);
         $this->assertContains('l_track', array_column($o['linksModuleData']['uris'], 'id'));
 
         // الصفحة العامة: صندوق الطلب وزر التتبّع وقائمة الروابط
@@ -120,7 +120,7 @@ class WalletCustomerHubTest extends TestCase
 
         // المكتمل الموصَّل «سُلّم» ويبقى أسبوعين، ثم يختفي ولا يُعرض طلب قديم
         $order->update(['status' => 'completed']);
-        $this->assertSame('#'.$order->number.' · سُلّم', $pass->fresh()->content()['order']['text']);
+        $this->assertSame('سُلّم · #'.$order->number, $pass->fresh()->content()['order']['text']);
         $this->travel(15)->days();
         $this->assertNull($pass->fresh()->content()['order']);
         // الطلب الذي لم يُدفع بعد لا يظهر
@@ -174,7 +174,7 @@ class WalletCustomerHubTest extends TestCase
         Http::assertSent(fn (HttpRequest $r) => $r->url() === 'https://apns.test/3/device/tok1');
         Http::assertSent(fn (HttpRequest $r) => $r->method() === 'PATCH' && str_ends_with($r->url(), '/loyaltyObject/'.GoogleWallet::objectId($pass))
             && $r['messages'][0]['messageType'] === 'TEXT_AND_NOTIFY' && $r['messages'][0]['body'] === 'طلبك #'.$order->number.': جاهز'
-            && $r['secondaryLoyaltyPoints']['balance']['string'] === '#'.$order->number.' · جاهز');
+            && $r['secondaryLoyaltyPoints']['balance']['string'] === 'جاهز · #'.$order->number);
     }
 
     public function test_a_depleted_balance_card_is_completed_in_google_and_voided_and_expired_in_apple(): void

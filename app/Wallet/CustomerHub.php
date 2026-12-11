@@ -57,10 +57,10 @@ final class CustomerHub
         return $order && ($order['open'] || $order['at']->gt(now()->subDays(self::CLOSED_DAYS))) ? $order : null;
     }
 
-    /** نص الطلب على البطاقة: الرقم والحالة («#1024 · جاهز») */
+    /** نص الطلب على البطاقة: الحالة ثم الرقم («جاهز · #1024») */
     public static function orderText(?array $order): ?string
     {
-        return $order ? '#'.ltrim($order['number'], '#').' · '.$order['label'] : null;
+        return $order ? $order['label'].' · #'.ltrim($order['number'], '#') : null;
     }
 
     /** رسالة شاشة القفل عند تغيّر حالة الطلب: «طلبك #1024: جاهز» */

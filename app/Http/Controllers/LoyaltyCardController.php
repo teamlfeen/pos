@@ -44,7 +44,7 @@ class LoyaltyCardController extends Controller
                 'tier' => ($party ? Loyalty::tierFor($party, $est)['name'] ?? null : null) ?? (Loyalty::tiers($est)[0]['name'] ?? __('ذهبي')),
                 'balance' => $party ? round(max(0, -(float) $party->balance), 2) : 35.0,
                 // آخر طلب ورصيد بطاقات الهدية للعميل نفسه (TAS-3364)، وإلا مثال
-                'order' => ($party ? \App\Wallet\CustomerHub::orderText(\App\Wallet\CustomerHub::lastOrder($party)) : null) ?? '#1024 · '.__('قيد التجهيز'),
+                'order' => ($party ? \App\Wallet\CustomerHub::orderText(\App\Wallet\CustomerHub::lastOrder($party)) : null) ?? __('قيد التجهيز').' · #1024',
                 'cards' => ($party ? round((float) \App\Wallet\CustomerHub::cards($party)->sum('balance'), 2) : 0.0) ?: 150.0,
             ],
         ]);
