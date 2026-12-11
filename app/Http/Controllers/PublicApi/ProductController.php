@@ -24,7 +24,7 @@ class ProductController extends Controller
             ->when(filled($f['sku'] ?? null), fn ($q) => $q->where('sku', $f['sku']))
             ->when(filled($f['barcode'] ?? null), fn ($q) => $q->whereHas('barcodes', fn ($b) => $b->where('barcode', $f['barcode'])))
             ->when(isset($f['active']), fn ($q) => $q->where('is_active', in_array($f['active'], ['true', '1'], true)))
-            ->when(filled($f['updated_since'] ?? null), fn ($q) => $q->where('updated_at', '>=', Carbon::parse($f['updated_since'])->utc()));
+            ->when(filled($f['updated_since'] ?? null), fn ($q) => $q->where('updated_at', '>=', Carbon::parse($f['updated_since'])->tz(config('app.timezone'))));
 
         return $this->json(Cursor::page($q, $request, fn ($p) => $cat->product($p)));
     }

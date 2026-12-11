@@ -24,6 +24,14 @@ Authorization: Bearer lf_live_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 |---|---|
 | `products:read` | قراءة المنتجات والتصنيفات |
 | `products:write` | إنشاء المنتجات والتصنيفات وتعديلها، وحذف التصنيف الفارغ (يتضمن القراءة) |
+| `inventory:read` | الفروع والمواقع والصناديق وأرصدة المخزون |
+| `inventory:write` | تعديل رصيد صنف في موقع (جرد أو فرق) |
+| `customers:read` | العملاء ومحفظتهم في المنشأة (النقاط والأرصدة) |
+| `customers:write` | إنشاء العملاء وتعديلهم، وإضافة النقاط وخصمها |
+| `sales:read` | الفواتير ومردوداتها، ووسائل الدفع |
+| `sales:write` | إصدار فاتورة بيع من صندوق |
+| `orders:read` | الطلبات الإلكترونية (المتجر وزد وسلة والواجهة البرمجية) |
+| `orders:write` | إنشاء طلب من قناة بيع خارجية وإلغاؤه |
 
 الطلب بلا النطاق المطلوب يُرفض بـ `403 insufficient_scope`، وفي الخطأ `required_scope`.
 
@@ -163,10 +171,112 @@ curl -X POST https://<النطاق>/api/public/v1/products \
 الكائن: `id`، `object` = `category`، `name`، `name_en`، `parent`، `sort`، `icon`، `image_url`، `created_at`، `updated_at`.
 الحقول: `name` (فريد في المنشأة)، `name_en`، `parent`، `sort`. لا يكون التصنيف أبًا لنفسه أو لأحد فروعه. ويُحذف التصنيف الفارغ فقط (بلا فروع ولا منتجات ولا قواعد أسعار)، وإلا `409 category_in_use`.
 
+### الفروع والمواقع والصناديق
+
+| الطريقة | المسار | النطاق |
+|---|---|---|
+| GET | `/branches` | `inventory:read` |
+| GET | `/locations` (`?branch=`) | `inventory:read` |
+| GET | `/registers` | `inventory:read` |
+
+- الفرع: `id`، `code`، `name`، `name_en`، `address`، `phone`، `active`.
+- الموقع (صالة عرض أو مستودع): `id`، `branch`، `code`، `name`، `type`، `sellable`، `active`.
+- الصندوق: `id`، `branch`، `name`، `active`، `session_open` (الفاتورة تصدر من صندوق ورديته مفتوحة).
+
+### المخزون
+
+| الطريقة | المسار | النطاق |
+|---|---|---|
+| GET | `/stock` | `inventory:read` |
+| GET | `/stock/{product}` | `inventory:read` |
+| POST | `/stock/adjustments` | `inventory:write` |
+
+مرشحات القائمة: `location`، `product`، `updated_since` (ما تغيّر رصيده بعد وقت، للمزامنة). القائمة للأصناف المخزنية بلا الأب ذي المتغيرات.
+
+```json
+{ "object": "stock", "product": "a1b2…", "sku": "P00042", "stocked": true, "quantity": 37,
+  "levels": [ { "location": "l9k8…", "quantity": 25, "reorder_level": 5, "updated_at": "2026-12-11T10:00:00Z" } ] }
+```
+
+التعديل: `product` و`location`، ثم `quantity` (الكمية الفعلية بعد الجرد) **أو** `change` (فرق موجب أو سالب)، و`reorder_level` اختياري. يُسجَّل حركة «تعديل يدوي» باسم منشئ المفتاح، والخصم فوق الرصيد `422 insufficient_stock`، والخدمة والأب ذو المتغيرات `422 product_not_stocked`.
+
+### العملاء
+
+| الطريقة | المسار | النطاق |
+|---|---|---|
+| GET | `/customers` | `customers:read` |
+| GET | `/customers/{id}` | `customers:read` |
+| POST | `/customers` | `customers:write` |
+| PATCH | `/customers/{id}` | `customers:write` |
+| POST | `/customers/{id}/points` | `customers:write` |
+
+مرشحات القائمة: `phone` (بأي صيغة، يُوحَّد)، `email`، `search` (الاسم أو الرمز)، `updated_since`.
+
+الكائن: `id`، `code`، `kind` (`individual` أو `company`)، `name`، `phone` (05xxxxxxxx)، `email`، `gender`، `birth_date`، `vat_number`، `cr_number`، `group`، `credit_limit`، `balance` (موجب = على العميل، سالب = له)، `loyalty_points` (null إن لم يُفعَّل الولاء)، `notes`. والعرض والإنشاء والتعديل تضيف `wallet`:
+
+```json
+"wallet": { "points": 300, "points_value": "15.00", "gift_card_balance": "50.00", "voucher_balance": "0.00", "credit": "0.00" }
+```
+
+- الجوال فريد في المنشأة: المكرر `409 phone_taken` وفي الرسالة معرّف العميل الحالي، فابحث بـ `?phone=` قبل الإنشاء.
+- النقاط: `{"points": 300, "note": "تعويض"}` (سالب للخصم، وبحد الرصيد)، ويرد بـ `wallet`. وبلا برنامج ولاء `409 loyalty_disabled`.
+- لا يوجد حذف للعميل لأن له فواتير وقيود.
+
+### الفواتير
+
+| الطريقة | المسار | النطاق |
+|---|---|---|
+| GET | `/invoices` | `sales:read` |
+| GET | `/invoices/{id}` | `sales:read` |
+| GET | `/payment-methods` | `sales:read` |
+| POST | `/invoices` | `sales:write` |
+
+مرشحات القائمة: `customer`، `branch`، `kind` (`sale` أو `credit_note` للمردود)، `created_since`، `created_until`.
+
+الكائن: `id`، `number`، `type` (`simplified` أو `standard`)، `kind`، `status`، `payment_status`، `branch`، `register`، `customer`، `original_invoice` (للمردود)، `order` (الطلب الإلكتروني)، `subtotal`، `discount`، `vat`، `total`، `paid`، `currency`، `items[]` (`product`، `name`، `quantity`، `unit_price` قبل الضريبة، `discount`، `vat_rate`، `vat`، `total`)، `payments[]` (`method`، `amount`، `reference`، `terminal`، `account`)، `notes`، `url` (رابط الفاتورة العام برمز ZATCA)، `issued_at`.
+
+الإصدار يمر بمحرك البيع نفسه في نقطة البيع: الأسعار وقوائم أسعار العميل والعروض والضريبة، وخصم المخزون من موقع الصندوق، والقيود، والإرسال إلى ZATCA، ونقاط الولاء.
+
+```bash
+curl -X POST https://<النطاق>/api/public/v1/invoices \
+  -H "Authorization: Bearer $LFEEN_KEY" -H "Content-Type: application/json" -H "Idempotency-Key: inv-2026-0001" \
+  -d '{"register": "r1…", "customer": "c1…",
+       "items": [ {"product": "a1b2…", "quantity": 2} ],
+       "payments": [ {"method": "cash", "amount": 100} ]}'
+```
+
+- `register` إلزامي وورديته مفتوحة (وإلا `422` على `cash_register_id`). المبيعات باسم منشئ المفتاح.
+- السطر: `product`، `quantity`، و`price` (اختياري، بعرف أسعار المنشأة شاملة الضريبة أو لا) و`discount` (مبلغ).
+- الدفعات (`GET /payment-methods` يعرض المتاح): `cash` (الزائد باقٍ)، و`card` مع `terminal` من فرع الصندوق، و`transfer` مع `account` و`reference`، و`credit` (آجل) مع `customer` وفي حد ائتمانه، و`due_date` اختياري.
+- المردود يُصدر من نقطة البيع، ويظهر هنا بـ `kind=credit_note`.
+
+### الطلبات الإلكترونية
+
+| الطريقة | المسار | النطاق |
+|---|---|---|
+| GET | `/orders` | `orders:read` |
+| GET | `/orders/{id}` | `orders:read` |
+| POST | `/orders` | `orders:write` |
+| POST | `/orders/{id}/cancel` | `orders:write` |
+
+مرشحات القائمة: `status`، `source` (`store` لمتجر لفين، و`zid`، و`salla`، و`api`)، `external_id`، `updated_since`.
+
+الطلب من قناة بيع خارجية (متجرك أو تطبيقك) يدخل **الطلبات الإلكترونية** بحالة `new` ويحجز الكمية، فيقبله الفرع ويجهّزه ويصدر فاتورته كطلبات زد وسلة، وتتابع حالته بـ `GET /orders/{id}` (`new` ← `accepted` ← `ready` ← `out_for_delivery` ← `completed`، أو `cancelled`).
+
+```json
+{ "external_id": "SHOP-1001", "external_number": "1001", "customer_name": "خالد", "customer_phone": "0559876543",
+  "fulfilment": "delivery", "address": "الرياض، حي النخيل", "delivery_fee": 15, "paid": true,
+  "items": [ { "product": "a1b2…", "quantity": 1, "price": 50 } ] }
+```
+
+- `external_id` فريد: تكراره `409 order_exists`. والعميل يُربط بجواله أو يُنشأ.
+- `price` شامل الضريبة كما دفعه العميل (بدونه سعر الصنف)، و`delivery_fee` شامل الضريبة، و`store` اختياري (المتجر الأول).
+- الإلغاء `{"reason": "…"}` لطلبات الواجهة البرمجية قبل فوترتها فقط، وغيرها `409 order_not_cancellable`.
+
 ## سجل الطلبات
 
 كل طلب بمفتاح صحيح يُسجَّل (الطريقة، والمسار، والحالة، والمدة، وعنوان IP، ورمز الخطأ، وIdempotency-Key) ويظهر في **الإعدادات ← الواجهة البرمجية ← سجل الطلبات** 90 يومًا، مع البحث برقم الطلب.
 
 ## القادم
 
-الموارد التالية تُضاف إلى v1 دون كسر ما سبق: المخزون والمواقع، والعملاء والولاء والمحفظة، والفواتير والمدفوعات، والطلبات الإلكترونية، ثم Webhooks الصادرة الموقّعة، وموارد الأنشطة (الحجوزات، وأوامر العمل، والشحنات، والمطعم)، وOAuth للتطبيقات، وبوابة المطورين ببيئة التجربة (مفاتيح `lf_test_`).
+الموارد التالية تُضاف إلى v1 دون كسر ما سبق: Webhooks الصادرة الموقّعة، وموارد الأنشطة (الحجوزات، وأوامر العمل، والشحنات، والمطعم)، وOAuth للتطبيقات، وبوابة المطورين ببيئة التجربة (مفاتيح `lf_test_`).

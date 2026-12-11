@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -10,7 +11,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 /** حساب يستلم أو يصرف الفلوس: نقدية، بنك، محفظة */
 class FinancialAccount extends Model
 {
-    use SoftDeletes;
+    use HasPublicId, SoftDeletes;
 
     /** network: مستحقات أجهزة الشبكة (مدى والبطاقات) حتى تسويتها، وbnpl: مستحقات تابي وتمارا وأمثالهما، وdelivery: مستحقات تطبيقات التوصيل حتى تسويتها (TAS-3065) */
     public const TYPES = ['cash' => 'نقدية', 'bank' => 'بنك', 'wallet' => 'محفظة', 'network' => 'شبكة', 'bnpl' => 'اشتر الآن وادفع لاحقًا', 'delivery' => 'تطبيقات التوصيل'];
@@ -27,6 +28,12 @@ class FinancialAccount extends Model
     public const TRANSFER_TYPES = ['bank', 'wallet', 'bnpl', 'delivery'];
 
     protected $guarded = ['id'];
+
+    /** روابط الصفحات بالرقم كما كانت، وpublic_id للواجهة البرمجية العامة (TAS-3371) */
+    public function getRouteKeyName(): string
+    {
+        return 'id';
+    }
 
     protected static function booted(): void
     {

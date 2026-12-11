@@ -6,8 +6,8 @@ use App\Http\Controllers\Api\CatalogController;
 use App\Http\Controllers\Api\CourierController;
 use App\Http\Controllers\Api\CustomerAccountController;
 use App\Http\Controllers\Api\DeliveryController;
-use App\Http\Controllers\Api\LockerDeviceController;
 use App\Http\Controllers\Api\InvoiceRequestController;
+use App\Http\Controllers\Api\LockerDeviceController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PaymentLinkController;
 use App\Http\Controllers\Api\PosController;
@@ -19,6 +19,12 @@ use App\Http\Controllers\Api\WorkOrderController;
 use App\Http\Controllers\DeliveryWebhookController;
 use App\Http\Controllers\DesktopController;
 use App\Http\Controllers\PaymentAttachmentController;
+use App\Http\Controllers\PublicApi\CategoryController;
+use App\Http\Controllers\PublicApi\CustomerController;
+use App\Http\Controllers\PublicApi\InventoryController;
+use App\Http\Controllers\PublicApi\MeController;
+use App\Http\Controllers\PublicApi\ProductController;
+use App\Http\Controllers\PublicApi\SalesController;
 use App\Http\Controllers\ShippingWebhookController;
 use App\Http\Controllers\StoreIntegrationController;
 use App\Http\Controllers\Wallet\AppleWalletController;
@@ -207,18 +213,56 @@ Route::prefix('v1')->group(function () {
 // الواجهة البرمجية العامة للتكامل (TAS-3371): مفتاح المنشأة بنطاقات وحدود، وأخطاء موحدة، وترقيم بالمؤشر، وIdempotency-Key لكل POST.
 // التوثيق docs/PUBLIC_API.md
 Route::prefix('public/v1')->middleware('public.api')->name('public-api.')->group(function () {
-    Route::get('/me', \App\Http\Controllers\PublicApi\MeController::class)->name('me');
+    Route::get('/me', MeController::class)->name('me');
     Route::middleware('public.scope:products:read')->group(function () {
-        Route::get('/products', [\App\Http\Controllers\PublicApi\ProductController::class, 'index'])->name('products.index');
-        Route::get('/products/{product}', [\App\Http\Controllers\PublicApi\ProductController::class, 'show'])->name('products.show');
-        Route::get('/categories', [\App\Http\Controllers\PublicApi\CategoryController::class, 'index'])->name('categories.index');
-        Route::get('/categories/{category}', [\App\Http\Controllers\PublicApi\CategoryController::class, 'show'])->name('categories.show');
+        Route::get('/products', [ProductController::class, 'index'])->name('products.index');
+        Route::get('/products/{product}', [ProductController::class, 'show'])->name('products.show');
+        Route::get('/categories', [CategoryController::class, 'index'])->name('categories.index');
+        Route::get('/categories/{category}', [CategoryController::class, 'show'])->name('categories.show');
     });
     Route::middleware(['public.scope:products:write', 'public.idempotent'])->group(function () {
-        Route::post('/products', [\App\Http\Controllers\PublicApi\ProductController::class, 'store'])->name('products.store');
-        Route::patch('/products/{product}', [\App\Http\Controllers\PublicApi\ProductController::class, 'update'])->name('products.update');
-        Route::post('/categories', [\App\Http\Controllers\PublicApi\CategoryController::class, 'store'])->name('categories.store');
-        Route::patch('/categories/{category}', [\App\Http\Controllers\PublicApi\CategoryController::class, 'update'])->name('categories.update');
-        Route::delete('/categories/{category}', [\App\Http\Controllers\PublicApi\CategoryController::class, 'destroy'])->name('categories.destroy');
+        Route::post('/products', [ProductController::class, 'store'])->name('products.store');
+        Route::patch('/products/{product}', [ProductController::class, 'update'])->name('products.update');
+        Route::post('/categories', [CategoryController::class, 'store'])->name('categories.store');
+        Route::patch('/categories/{category}', [CategoryController::class, 'update'])->name('categories.update');
+        Route::delete('/categories/{category}', [CategoryController::class, 'destroy'])->name('categories.destroy');
+    });
+    // المرحلة 2: المخزون والعملاء والفواتير والطلبات الإلكترونية
+    Route::controller(InventoryController::class)->group(function () {
+        Route::middleware('public.scope:inventory:read')->group(function () {
+            Route::get('/branches', 'branches')->name('branches.index');
+            Route::get('/locations', 'locations')->name('locations.index');
+            Route::get('/registers', 'registers')->name('registers.index');
+            Route::get('/stock', 'index')->name('stock.index');
+            Route::get('/stock/{product}', 'show')->name('stock.show');
+        });
+        Route::post('/stock/adjustments', 'adjust')->middleware(['public.scope:inventory:write', 'public.idempotent'])->name('stock.adjust');
+    });
+    Route::controller(CustomerController::class)->group(function () {
+        Route::middleware('public.scope:customers:read')->group(function () {
+            Route::get('/customers', 'index')->name('customers.index');
+            Route::get('/customers/{customer}', 'show')->name('customers.show');
+        });
+        Route::middleware(['public.scope:customers:write', 'public.idempotent'])->group(function () {
+            Route::post('/customers', 'store')->name('customers.store');
+            Route::patch('/customers/{customer}', 'update')->name('customers.update');
+            Route::post('/customers/{customer}/points', 'points')->name('customers.points');
+        });
+    });
+    Route::controller(SalesController::class)->group(function () {
+        Route::middleware('public.scope:sales:read')->group(function () {
+            Route::get('/invoices', 'invoices')->name('invoices.index');
+            Route::get('/invoices/{invoice}', 'invoice')->name('invoices.show');
+            Route::get('/payment-methods', 'paymentMethods')->name('payment-methods');
+        });
+        Route::post('/invoices', 'storeInvoice')->middleware(['public.scope:sales:write', 'public.idempotent'])->name('invoices.store');
+        Route::middleware('public.scope:orders:read')->group(function () {
+            Route::get('/orders', 'orders')->name('orders.index');
+            Route::get('/orders/{order}', 'order')->name('orders.show');
+        });
+        Route::middleware(['public.scope:orders:write', 'public.idempotent'])->group(function () {
+            Route::post('/orders', 'storeOrder')->name('orders.store');
+            Route::post('/orders/{order}/cancel', 'cancelOrder')->name('orders.cancel');
+        });
     });
 });

@@ -16,7 +16,7 @@
     <div class="card !p-0">
         <div class="overflow-x-auto">
             <table class="table">
-                <thead><tr><th>{{ __('المفتاح') }}</th><th>{{ __('النطاقات') }}</th><th>{{ __('الحد') }}</th><th>{{ __('آخر استعمال') }}</th><th>{{ __('آخر 24 ساعة') }}</th><th></th></tr></thead>
+                <thead><tr><th>{{ __('المفتاح') }}</th><th>{{ __('نطاقات الوصول') }}</th><th>{{ __('الحد') }}</th><th>{{ __('آخر استعمال') }}</th><th>{{ __('آخر 24 ساعة') }}</th><th></th></tr></thead>
                 <tbody>
                     @forelse ($keys as $k)
                         @php $st = $stats[$k->id] ?? null; $status = $k->status(); @endphp
@@ -58,7 +58,7 @@ GET /products?limit=50&amp;starting_after=&lt;id&gt;  →  {"data", "has_more", 
     <x-form-dialog id="dlg-key" :label="__('مفتاح')" :action="route('developers.keys.store')">
         <div class="sm:col-span-2"><label class="label" for="ak-name">{{ __('الاسم') }}</label>
             <input id="ak-name" name="name" class="input" required maxlength="100" placeholder="{{ __('مثل: نظام المحاسبة') }}"></div>
-        <fieldset class="space-y-2 sm:col-span-2"><legend class="label">{{ __('النطاقات') }}</legend>
+        <fieldset class="grid gap-2 sm:col-span-2 sm:grid-cols-2"><legend class="label">{{ __('نطاقات الوصول') }}</legend>
             @foreach ($scopes as $s => [$label, $desc])
                 <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="scopes[]" value="{{ $s }}" class="mt-1">
                     <span><span class="font-semibold">{{ __($label) }}</span> <span class="text-xs text-slate-500" dir="ltr">{{ $s }}</span><span class="block text-xs text-slate-500">{{ __($desc) }}</span></span></label>
