@@ -212,7 +212,7 @@ class CourierSetupController extends Controller
             'max_weight' => ['required', 'numeric', 'min:0.01', 'max:10000'],
             'max_dims' => ['nullable', 'array'],
             'max_dims.*' => ['nullable', 'numeric', 'min:1', 'max:1000'],
-            'methods' => ['required', 'array', 'min:1'],
+            'methods' => ['nullable', 'array'],
             'methods.*' => [Rule::in(array_keys(ShipmentType::METHODS))],
             'cod' => ['nullable', 'boolean'],
             'signature' => ['nullable', 'boolean'],
@@ -231,6 +231,8 @@ class CourierSetupController extends Controller
             'handling' => ['nullable', 'string', 'max:300'],
         ], ['methods.required' => __('اختر طريقة تسليم واحدة على الأقل.'), 'code.regex' => __('الرمز بحروف لاتينية كبيرة وأرقام فقط.')],
             ['temp_min' => __('أدنى حرارة'), 'temp_max' => __('أعلى حرارة'), 'methods' => __('طرق التسليم'), 'max_weight' => __('أقصى وزن')]);
+        // بلا اختيار: طرق التسليم الافتراضية للفئة
+        $data['methods'] = array_values($data['methods'] ?? []) ?: array_values(array_diff(ShipmentType::DEFAULTS[$data['category']]['methods'] ?? ['door'], ShipmentType::BLOCKED_METHODS[$data['category']] ?? []));
         $blocked = array_intersect($data['methods'], ShipmentType::BLOCKED_METHODS[$data['category']] ?? []);
         if ($blocked) {
             throw ValidationException::withMessages(['methods' => __('لا يُسلَّم «:cat» عبر: :list.', [

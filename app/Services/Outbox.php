@@ -33,6 +33,7 @@ class Outbox
         'appointment' => ['basic', 'تأكيد الموعد وتغييره'],
         'appointment_reminder' => ['secondary', 'تذكير بالموعد'],
         'lab_result' => ['basic', 'رابط نتيجة الفحص للمريض'],
+        'shipment_status' => ['secondary', 'حالة الشحنة للمستلم'],
     ];
 
     /** سبب منع آخر رسالة أو فشلها (no_balance | daily_limit | send_failed)، وnull إن أُرسلت */

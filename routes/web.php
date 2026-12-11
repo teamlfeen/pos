@@ -40,6 +40,7 @@ use App\Http\Controllers\DevicePrintController;
 use App\Http\Controllers\DigitalDeliveryController;
 use App\Http\Controllers\DigitalGoodsController;
 use App\Http\Controllers\CourierSetupController;
+use App\Http\Controllers\CourierShipmentController;
 use App\Http\Controllers\DiscountCardController;
 use App\Http\Controllers\DiscountNetworkController;
 use App\Http\Controllers\DiscountPublicController;
@@ -503,6 +504,9 @@ Route::middleware('throttle:60,1')->group(function () {
         Route::get('/mark.png', 'mark')->name('mark');
         Route::get('/bg.png', 'background')->name('bg');
     });
+    // تتبع شحنة شركة الشحن والتوصيل (TAS-3370): برمز الرابط في رسالة المستلم، أو برقم البوليصة وآخر أربعة أرقام من جواله
+    Route::get('/sh/{token}', [CourierShipmentController::class, 'track'])->where('token', '[A-Za-z0-9]{40}')->name('shipment.track');
+    Route::get('/track', [CourierShipmentController::class, 'lookup'])->middleware('throttle:20,1,track')->name('shipment.lookup');
     Route::get('/g/{token}', [GiftCardController::class, 'public'])->where('token', '[A-Za-z0-9]{32}')->name('gift-cards.public');
     Route::get('/i/{token}/pdf', [InvoiceController::class, 'publicPdf'])->where('token', '[A-Za-z0-9]{40}')->name('invoices.public.pdf');
     Route::get('/q/{token}', [QuotationController::class, 'publicShow'])->where('token', '[A-Za-z0-9]{40}')->name('quotations.public');
@@ -1236,6 +1240,14 @@ Route::middleware('auth')->group(function () {
         Route::post('/rates', 'storeRate')->name('rates.store');
         Route::put('/rates/{rate}', 'updateRate')->wherePublicId('rate')->name('rates.update');
         Route::delete('/rates/{rate}', 'destroyRate')->wherePublicId('rate')->name('rates.destroy');
+    });
+    Route::controller(CourierShipmentController::class)->middleware('can:deliver')->prefix('courier/shipments')->name('courier.shipments.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
+        Route::get('/{shipment}', 'show')->wherePublicId('shipment')->name('show');
+        Route::post('/{shipment}/status', 'status')->wherePublicId('shipment')->name('status');
+        Route::post('/{shipment}/cancel', 'cancel')->wherePublicId('shipment')->name('cancel');
+        Route::get('/{shipment}/label', 'label')->wherePublicId('shipment')->name('label');
     });
     // بطاقات الخصم (إضافة discount_cards، TAS-2984): البطاقات للموظف، والشبكة والفئات والخطط للإعدادات، والتقرير
     Route::prefix('discount-cards')->name('discount-cards.')->group(function () {

@@ -244,6 +244,8 @@
     .tab { @apply -mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent px-3 py-2.5 text-slate-500 outline-none hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-brand-100 dark:hover:text-white; }
     .tab.tab-on { @apply border-slate-900 font-semibold text-slate-900 dark:border-white dark:text-white; }
     .tab-count { @apply rounded-full bg-slate-100 px-1.5 text-xs tabular-nums dark:bg-slate-800; }
+    /* العدد داخل شريحة مختارة: خلفية شفافة فوق لونها (كان أبيض على فاتح) */
+    .chip-on .tab-count { @apply bg-white/20 dark:bg-slate-900/10; }
     /* شريط تابات العمل (layouts/app): الشاشات المفتوحة */
     .wtab { @apply flex h-9 max-w-52 shrink-0 items-center gap-1 rounded-xl border border-transparent ps-3 pe-1 text-sm text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white; }
     .wtab.wtab-on { @apply border-slate-200 bg-slate-100 font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white; }

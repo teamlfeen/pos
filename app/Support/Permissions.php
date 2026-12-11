@@ -104,6 +104,7 @@ class Permissions
             'medical-claims' => ['مطالبات التأمين الطبي وسدادها', ['medical.claims'], ['manage-cash', 'reports']],
         ]],
         'courier' => ['الشحن والتوصيل', [
+            'courier-shipments' => ['الشحنات: الإنشاء والبوليصة والحالة', ['courier.shipments'], ['deliver']],
             'courier-network' => ['شبكة الشحن: الفروع ومراكز الفرز ونقاط الاستلام والخزائن', ['courier.network'], ['settings']],
             'courier-setup' => ['أنواع الشحن وقوائم الأسعار', ['courier.types', 'courier.rates'], ['settings']],
         ]],

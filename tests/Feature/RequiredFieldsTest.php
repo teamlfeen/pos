@@ -38,6 +38,9 @@ class RequiredFieldsTest extends TestCase
         '/settings/branches-page|periods.0.from', '/settings/branches-page|periods.0.to',
         // إثبات ملكية النطاق (TAS-3281): اسم المنصة مع «أخرى» فقط، والوسم مع طريقة Meta فقط (قسماهما يتعطلان مع غيرهما)
         '/settings/domain-ownership|label', '/settings/domain-ownership|meta_tag',
+        // شركة الشحن (TAS-3370): المدينتان مع نطاق «مسار محدد»، والحرارة للمبرد والمجمد، ونقطة التسليم لغير الباب والعنوان الوطني للباب
+        '/courier/rates|from_city', '/courier/rates|to_city', '/courier/types|temp_min', '/courier/types|temp_max',
+        '/courier/shipments|destination_point_id', '/courier/shipments|receiver_national_address',
         '/settings/legal-request|birth_g', '/settings/legal-request|expiry_g', '/settings/legal-request|nationality', '/settings/legal-request|id_image',
     ];
 

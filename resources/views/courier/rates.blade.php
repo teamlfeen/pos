@@ -17,7 +17,7 @@
         <div class="card !p-0">
             <div class="overflow-x-auto">
                 <table class="table">
-                    <thead><tr><th>{{ __('القائمة') }}</th><th>{{ __('النطاق') }}</th><th>{{ __('السعر الأساسي') }}</th><th>{{ __('كل كيلو زائد') }}</th><th>{{ __('الدفع عند الاستلام') }}</th><th></th></tr></thead>
+                    <thead><tr><th>{{ __('قائمة الأسعار') }}</th><th>{{ __('النطاق') }}</th><th>{{ __('السعر الأساسي') }}</th><th>{{ __('كل كيلو زائد') }}</th><th>{{ __('الدفع عند الاستلام') }}</th><th></th></tr></thead>
                     <tbody>
                         @forelse ($cards as $r)
                             <tr @class(['opacity-60' => ! $r->is_active])>
@@ -63,7 +63,7 @@
                 <p class="rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-700">{{ __('لا قائمة أسعار تنطبق على هذه الشحنة.') }}</p>
             @elseif ($quote)
                 <dl class="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 rounded-lg border border-slate-200 p-3 text-sm tabular-nums dark:border-slate-700" data-quote>
-                    <dt class="text-slate-500">{{ __('القائمة') }}</dt><dd>{{ $quote['card']->name }}</dd>
+                    <dt class="text-slate-500">{{ __('قائمة الأسعار') }}</dt><dd>{{ $quote['card']->name }}</dd>
                     <dt class="text-slate-500">{{ __('السعر الأساسي') }}</dt><dd>{{ $money($quote['base']) }}</dd>
                     @if ($quote['extra'])<dt class="text-slate-500">{{ __('الوزن الزائد') }}</dt><dd>{{ $money($quote['extra']) }}</dd>@endif
                     @if ($quote['method'])<dt class="text-slate-500">{{ __('طريقة التسليم') }}</dt><dd><bdi dir="ltr">{{ $quote['method'] > 0 ? '+' : '' }}{{ $money($quote['method']) }}</bdi></dd>@endif
