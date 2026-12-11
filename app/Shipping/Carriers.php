@@ -18,6 +18,8 @@ final class Carriers
         'torod' => ['طرود (شركات شحن متعددة)', Torod::class, ['client_id' => 'معرّف العميل (Client ID)', 'client_secret' => 'المفتاح السري (Client Secret)'], null],
         'spl' => ['سبل (البريد السعودي)', Manual::class, [], 'https://splonline.com.sa/ar/shipment-tracking/?tid={awb}'],
         'jt' => ['جي آند تي إكسبريس', Manual::class, [], 'https://www.jtexpress.sa/trajectoryQuery?waybillNo={awb}'],
+        // شركة شحن تعمل على لفين (TAS-3370): مفتاح الربط من لوحة الشركة، والشحنة تُنشأ في منشأتها مباشرة
+        LfeenCourier::CODE => ['شركة شحن على لفين', LfeenCourier::class, ['link_key' => 'مفتاح الربط من شركة الشحن'], null],
         'test' => ['شركة شحن تجريبية', TestCarrier::class, [], null],
     ];
 

@@ -213,10 +213,53 @@ final class Shipments
         return $s;
     }
 
+    /** الشركات الشريكة للمناطق خارج التغطية: code من Carriers::LIST */
+    public const PARTNERS = ['smsa', 'aramex', 'spl', 'jt', 'torod'];
+
+    /** الحالات التي تُسلَّم فيها الشحنة لشركة شريكة (بعد استلامها وقبل خروجها للتوصيل) */
+    public const HANDOFF = ['picked_up', 'at_hub', 'in_transit'];
+
+    /**
+     * تسليم الشحنة لشركة شريكة توصلها خارج التغطية: رقم بوليصة الشريك ورابط تتبعه في extra.partner، والشحنة «في الطريق»
+     * بملاحظة الشريك، ثم تُحدَّث حالتها يدويًا حتى التسليم.
+     */
+    public static function handOff(Shipment $s, string $code, string $awb, ?User $user = null): Shipment
+    {
+        if (! in_array($code, self::PARTNERS, true)) {
+            throw ValidationException::withMessages(['partner' => __('اختر الشركة الشريكة.')]);
+        }
+        $awb = trim($awb);
+        if (! preg_match('/^[A-Za-z0-9-]{4,60}$/', $awb)) {
+            throw ValidationException::withMessages(['partner_awb' => __('اكتب رقم بوليصة الشركة الشريكة.')]);
+        }
+        if ($s->method !== 'door' || ! in_array($s->status, self::HANDOFF, true) || ! empty($s->extra['partner'])) {
+            throw ValidationException::withMessages(['partner' => __('تُسلَّم لشركة شريكة شحنات التوصيل إلى العنوان بعد استلامها وقبل خروجها للتوصيل، مرة واحدة.')]);
+        }
+        $s->forceFill(['extra' => [...($s->extra ?? []), 'partner' => ['code' => $code, 'awb' => $awb, 'at' => now()->toIso8601String()]]])->save();
+        $note = __('سُلِّمت إلى :name برقم :awb', ['name' => __(\App\Shipping\Carriers::name($code)), 'awb' => $awb]);
+
+        return $s->status === 'in_transit' ? tap($s, fn () => self::record($s, 'in_transit', null, $user, $note)) : self::advance($s, 'in_transit', null, $user, $note);
+    }
+
+    /** الشركة الشريكة للشحنة: الاسم ورقم البوليصة ورابط التتبع لديها */
+    public static function partner(Shipment $s): ?array
+    {
+        $p = $s->extra['partner'] ?? null;
+        if (! $p) {
+            return null;
+        }
+        $tpl = \App\Shipping\Carriers::LIST[$p['code']][3] ?? null;
+
+        return ['name' => __(\App\Shipping\Carriers::name($p['code'])), 'awb' => $p['awb'], 'url' => $tpl ? str_replace('{awb}', rawurlencode($p['awb']), $tpl) : null];
+    }
+
     /** يسجل الحدث، ويرسل للمستلم إن كانت الحالة مما يُبلَّغ به */
     private static function record(Shipment $s, string $status, ?ServicePoint $point, ?User $user, ?string $note): ShipmentEvent
     {
         $event = $s->events()->create(['status' => $status, 'service_point_id' => $point?->id, 'user_id' => $user?->id, 'note' => $note]);
+        if ($s->online_order_id) {
+            Merchants::syncOrder($s);
+        }
         if (in_array($status, self::NOTIFY, true) && Outbox::canSend($s->establishment_id, 'shipment_status')) {
             $event->forceFill(['notified' => Outbox::send($s->establishment_id, $s->receiver_phone, self::message($s, $status), 'shipment_status')])->save();
         }

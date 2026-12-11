@@ -41,6 +41,9 @@
                         @endforeach
                     </ol>
                 @endunless
+                @if (! $s->isFinal() && ($partner = \App\Courier\Shipments::partner($s)))
+                    <div class="mt-4 rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-700" data-partner>{{ __('توصلها :name برقم', ['name' => $partner['name']]) }} @if ($partner['url'])<a class="font-semibold underline" href="{{ $partner['url'] }}" target="_blank" rel="noopener" dir="ltr">{{ $partner['awb'] }}</a>@else<b dir="ltr">{{ $partner['awb'] }}</b>@endif</div>
+                @endif
                 @if ($s->cod_amount > 0 && ! $s->isFinal())
                     <div class="mt-4 rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-700">{{ __('المبلغ المطلوب عند الاستلام') }}: <b class="tabular-nums">{{ number_format($s->cod_amount, 2) }} {{ __('ر.س') }}</b></div>
                 @endif

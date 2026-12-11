@@ -108,6 +108,7 @@ class Permissions
             'courier-sorting' => ['الفرز: المسح في المحطات وكشوف التحميل', ['courier.scan', 'courier.manifests'], ['stock', 'deliver']],
             'courier-runs' => ['جولات المندوبين والتسليم', ['courier.runs'], ['deliver']],
             'courier-network' => ['شبكة الشحن: الفروع ومراكز الفرز ونقاط الاستلام والخزائن', ['courier.network'], ['settings']],
+            'courier-merchants' => ['التجار: ربط متاجرهم بمفتاح', ['courier.merchants'], ['settings']],
             'courier-setup' => ['أنواع الشحن وقوائم الأسعار', ['courier.types', 'courier.rates'], ['settings']],
         ]],
         'stock' => ['المخزون', [

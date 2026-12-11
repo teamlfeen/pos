@@ -40,6 +40,7 @@ use App\Http\Controllers\DevicePrintController;
 use App\Http\Controllers\DigitalDeliveryController;
 use App\Http\Controllers\DigitalGoodsController;
 use App\Http\Controllers\CourierSetupController;
+use App\Http\Controllers\CourierMerchantController;
 use App\Http\Controllers\CourierOpsController;
 use App\Http\Controllers\CourierShipmentController;
 use App\Http\Controllers\DiscountCardController;
@@ -1248,12 +1249,21 @@ Route::middleware('auth')->group(function () {
         Route::put('/rates/{rate}', 'updateRate')->wherePublicId('rate')->name('rates.update');
         Route::delete('/rates/{rate}', 'destroyRate')->wherePublicId('rate')->name('rates.destroy');
     });
+    // التجار (المرحلة 6): ربط متجر التاجر على لفين بمفتاح
+    Route::controller(CourierMerchantController::class)->middleware('can:settings')->prefix('courier/merchants')->name('courier.merchants.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
+        Route::put('/{link}', 'update')->wherePublicId('link')->name('update');
+        Route::post('/{link}/key', 'key')->wherePublicId('link')->name('key');
+        Route::delete('/{link}', 'destroy')->wherePublicId('link')->name('destroy');
+    });
     Route::controller(CourierShipmentController::class)->middleware('can:deliver')->prefix('courier/shipments')->name('courier.shipments.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/', 'store')->name('store');
         Route::get('/{shipment}', 'show')->wherePublicId('shipment')->name('show');
         Route::post('/{shipment}/status', 'status')->wherePublicId('shipment')->name('status');
         Route::post('/{shipment}/cancel', 'cancel')->wherePublicId('shipment')->name('cancel');
+        Route::post('/{shipment}/partner', 'partner')->wherePublicId('shipment')->name('partner');
         Route::get('/{shipment}/label', 'label')->wherePublicId('shipment')->name('label');
     });
     // التشغيل (المرحلة 3): المسح في المحطات وكشوف التحميل (للفرز أو التوصيل، والتحقق في الكونترولر)، والجولات والتسليم (للتوصيل)

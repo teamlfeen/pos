@@ -31,7 +31,8 @@ class CourierShipmentController extends Controller
         $est = $request->user()->establishment;
         $status = isset(Shipment::STATUSES[$request->query('status')]) ? $request->query('status') : null;
         $q = trim((string) $request->query('q'));
-        $base = Shipment::query()->where('establishment_id', $est->id);
+        $party = $request->integer('party') ?: null;
+        $base = Shipment::query()->where('establishment_id', $est->id)->when($party, fn ($x) => $x->where('party_id', $party));
         $shipments = (clone $base)->with(['type', 'destination'])
             ->when($status, fn ($x) => $x->where('status', $status))
             ->when($q !== '', fn ($x) => $x->where(fn ($w) => $w->where('number', 'like', "%$q%")->orWhere('reference', 'like', "%$q%")
@@ -123,6 +124,16 @@ class CourierShipmentController extends Controller
         Shipments::advance($shipment, 'cancelled', null, $request->user(), $note);
 
         return back()->with('status', __('أُلغيت الشحنة :number.', ['number' => $shipment->number]));
+    }
+
+    /** تسليم الشحنة لشركة شريكة توصلها خارج التغطية (المرحلة 6) */
+    public function partner(Request $request, Shipment $shipment): RedirectResponse
+    {
+        $this->own($request, $shipment);
+        $data = $request->validate(['partner' => ['required', 'string'], 'partner_awb' => ['required', 'string', 'max:60']]);
+        Shipments::handOff($shipment, $data['partner'], $data['partner_awb'], $request->user());
+
+        return back()->with('status', __('سُلِّمت الشحنة :number إلى الشركة الشريكة.', ['number' => $shipment->number]));
     }
 
     /** ملصقات القطع (100×150 مم، ملصق لكل قطعة)، أو قطعة واحدة بـ ?piece= */

@@ -7,11 +7,14 @@
     // التسليم وتعذّره بنافذتيهما (إثبات التسليم والسبب)، والإلغاء بزره
     $moves = array_values(array_diff($next, ['cancelled', 'delivered', 'failed']));
     $pod = $s->pod ?? [];
+    $partner = \App\Courier\Shipments::partner($s);
+    $handoff = ! $partner && $s->method === 'door' && in_array($s->status, \App\Courier\Shipments::HANDOFF, true);
 @endphp
 <x-layouts.app :title="__('الشحنة :number', ['number' => $s->number])">
     <x-slot:actions>
         <a href="{{ route('courier.shipments.label', $s) }}" target="_blank" class="btn btn-ghost">{{ __('طباعة الملصقات') }}</a>
         @if ($moves)<button type="button" @class(['btn', 'btn-primary' => ! in_array('delivered', $next, true), 'btn-ghost' => in_array('delivered', $next, true)]) onclick='openForm("dlg-status", {status: @json($moves[0])})'>{{ __('تغيير الحالة') }}</button>@endif
+        @if ($handoff)<button type="button" class="btn btn-ghost" onclick='openForm("dlg-partner")'>{{ __('تسليم لشركة شريكة') }}</button>@endif
         @if (in_array('failed', $next, true))<button type="button" class="btn btn-ghost" onclick='failShipment({{ json_encode(route('courier.shipments.fail', $s)) }})'>{{ __('تعذّر التسليم') }}</button>@endif
         @if (in_array('delivered', $next, true))<button type="button" class="btn btn-primary" onclick='deliverShipment({{ json_encode(\App\Courier\Operations::dialog($s, $cur)) }})'>{{ __('تسليم الشحنة') }}</button>@endif
     </x-slot:actions>
@@ -43,6 +46,7 @@
                         <div class="text-sm">{{ $s->receiver_city }}{{ $s->receiver_district ? '، '.$s->receiver_district : '' }}@if ($s->receiver_national_address) · <span dir="ltr">{{ $s->receiver_national_address }}</span>@endif</div>
                         @if ($s->receiver_address)<div class="text-sm text-slate-500">{{ $s->receiver_address }}</div>@endif
                         @if ($s->destination)<div class="mt-1 text-sm">{{ __('التسليم من: :point', ['point' => $s->destination->displayName()]) }}</div>@endif
+                        @if ($partner)<div class="mt-1 text-sm" data-partner>{{ __('مع :name برقم', ['name' => $partner['name']]) }} @if ($partner['url'])<a class="underline" href="{{ $partner['url'] }}" target="_blank" rel="noopener" dir="ltr">{{ $partner['awb'] }}</a>@else<span dir="ltr">{{ $partner['awb'] }}</span>@endif</div>@endif
                     </div>
                 </div>
                 @if ($s->extra)
@@ -152,6 +156,14 @@
 
     @if (array_intersect(['delivered', 'failed'], $next))
         @include('courier._deliver')
+    @endif
+    @if ($handoff)
+        <x-form-dialog id="dlg-partner" :label="__('تسليم لشركة شريكة')" :title="__('تسليم لشركة شريكة')" :action="route('courier.shipments.partner', $s)" :submit="__('تسليم للشريك')">
+            <div class="sm:col-span-2"><label class="label" for="pt-code">{{ __('الشركة الشريكة') }}</label>
+                <select id="pt-code" name="partner" class="input" required>@foreach (\App\Courier\Shipments::PARTNERS as $code)<option value="{{ $code }}">{{ __(\App\Shipping\Carriers::name($code)) }}</option>@endforeach</select></div>
+            <div class="sm:col-span-2"><label class="label" for="pt-awb">{{ __('رقم بوليصة الشركة الشريكة') }}</label><input id="pt-awb" name="partner_awb" class="input" required maxlength="60" dir="ltr" pattern="[A-Za-z0-9\-]{4,60}"></div>
+            <p class="text-xs text-slate-500 sm:col-span-2">{{ __('للمناطق خارج تغطيتك: أنشئ الشحنة في موقع الشركة الشريكة واكتب رقم بوليصتها هنا. يرى المستلم رابط تتبعها، وتحدّث أنت الحالة حتى التسليم.') }}</p>
+        </x-form-dialog>
     @endif
     @if ($moves)
         <x-form-dialog id="dlg-status" :label="__('حالة الشحنة')" :action="route('courier.shipments.status', $s)">
