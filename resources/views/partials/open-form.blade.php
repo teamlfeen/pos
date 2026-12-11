@@ -13,6 +13,8 @@
         form.action = action || form.dataset.storeAction;
         const editing = !!action && method !== 'POST';
         form.elements._method.value = editing ? 'PUT' : 'POST';
+        // إجباري عند الإضافة فقط (مثل ملف البنر: عند التعديل يبقى الملف الحالي)
+        form.querySelectorAll('[data-required-new]').forEach(el => el.required = !editing);
         for (const [name, value] of Object.entries(values || {})) {
             let el = form.elements[name] ?? form.elements[name + '[]'];
             // مجموعة اختيارات (مثل أيام الإجازة الأسبوعية): القيمة مصفوفة

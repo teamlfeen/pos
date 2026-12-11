@@ -111,7 +111,7 @@ class RestaurantModeTest extends TestCase
 
         $est = $this->owner->establishment;
         $this->assertSame('restaurant', $est->business_mode);
-        $this->assertSame(Addons::STARTER_RESTAURANT, $est->addons);
+        $this->assertSame([...Addons::STARTER_RESTAURANT, 'signage'], $est->addons); // شاشات العرض تبدأ مع المطعم (TAS-3379)
         $this->assertSame('restaurant', $this->register->branch->activity->mode);
         $this->assertSame('touch', $this->register->pos_mode);
         $this->assertSame('الصالة', $this->register->location->name);

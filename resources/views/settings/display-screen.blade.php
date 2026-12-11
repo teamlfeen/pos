@@ -113,15 +113,15 @@
 
     <x-form-dialog id="dlg-sl-media" :label="__('بنر')" :action="route('display-screens.slides.store', $screen)" :multipart="true" :hint="__('صورة (JPG أو PNG أو WebP حتى 6 ميغابايت) أو فيديو (MP4 أو WebM حتى 12 ميغابايت). المقاس الأمثل :size.', ['size' => $portrait ? '1080×1920' : '1920×1080'])">
         <input type="hidden" name="type" value="media">
-        <div class="sm:col-span-2"><label class="label" for="sl-file">{{ __('الصورة أو الفيديو') }}</label><input id="sl-file" name="file" type="file" class="input" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"><p class="mt-1 text-xs text-slate-500">{{ __('عند التعديل اتركه فارغًا ليبقى الملف الحالي.') }}</p></div>
+        <div class="sm:col-span-2"><label class="label" for="sl-file">{{ __('الصورة أو الفيديو') }}</label><input id="sl-file" name="file" type="file" class="input" required data-required-new accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"><p class="mt-1 text-xs text-slate-500">{{ __('عند التعديل اتركه فارغًا ليبقى الملف الحالي.') }}</p></div>
         <div class="sm:col-span-2"><label class="label" for="sl-fit">{{ __('ملاءمة الصورة') }}</label><select id="sl-fit" name="fit" class="input" required><option value="cover">{{ __('تملأ الشاشة (قد يُقص طرفها)') }}</option><option value="contain">{{ __('كاملة داخل الشاشة') }}</option></select></div>
-        @include('settings.partials.display-slide-common', ['hint' => __('الفيديو يُعرض حتى نهايته ثم ينتقل، والمدة للصورة.')])
+        @include('settings.partials.display-slide-common', ['key' => 'media', 'hint' => __('الفيديو يُعرض حتى نهايته ثم ينتقل، والمدة للصورة.')])
     </x-form-dialog>
 
     <x-form-dialog id="dlg-sl-promotion" :label="__('شريحة عرض')" :action="route('display-screens.slides.store', $screen)" :hint="__('تظهر فقط حين يجري العرض في هذا الفرع، بأصنافه وسعرها قبل الخصم وبعده.')">
         <input type="hidden" name="type" value="promotion">
         <div class="sm:col-span-2"><label class="label" for="sl-promo">{{ __('العرض') }}</label><select id="sl-promo" name="promotion_id" class="input" required>@foreach ($promotions as $p)<option value="{{ $p->id }}">{{ $p->name }}@if ($p->state() !== 'active') — {{ __('لا يجري الآن') }}@endif</option>@endforeach</select></div>
-        @include('settings.partials.display-slide-common')
+        @include('settings.partials.display-slide-common', ['key' => 'promotion'])
     </x-form-dialog>
 
     <x-form-dialog id="dlg-sl-category" :label="__('قائمة أسعار')" :action="route('display-screens.slides.store', $screen)" :hint="__('أصناف التصنيف وفروعه بأسعارها الحالية في الفرع، مع العرض الساري. إن زادت عن الصفحة تتبدّل صفحاتها بالمدة نفسها.')">
@@ -129,7 +129,7 @@
         <div class="sm:col-span-2"><label class="label" for="sl-cat">{{ __('التصنيف') }}</label><select id="sl-cat" name="category_id" class="input" required>@foreach ($categories as $cat)<option value="{{ $cat->id }}">{{ $cat->name }}</option>@endforeach</select></div>
         <div><label class="label" for="sl-layout">{{ __('الشكل') }}</label><select id="sl-layout" name="layout" class="input" required>@foreach (DisplaySlide::LAYOUTS as $k => $v)<option value="{{ $k }}">{{ __($v) }}</option>@endforeach</select></div>
         <div><label class="label" for="sl-per">{{ __('عدد الأصناف في الصفحة') }}</label><input id="sl-per" name="per_page" type="number" class="input" min="2" max="24" required inputmode="numeric"></div>
-        @include('settings.partials.display-slide-common')
+        @include('settings.partials.display-slide-common', ['key' => 'category'])
     </x-form-dialog>
 
     <x-form-dialog id="dlg-sl-text" :label="__('نص ترويجي')" :action="route('display-screens.slides.store', $screen)" :hint="__('عنوان كبير ونص قصير على خلفية بلون متجرك أو لون تختاره.')">
@@ -140,6 +140,6 @@
         <div><label class="label" for="sl-body-en">{{ __('النص بالإنجليزية') }}</label><textarea id="sl-body-en" name="body_en" class="input" dir="ltr" rows="3" maxlength="240"></textarea></div>
         <label class="fd-check"><input type="hidden" name="brand_bg" value="0"><input type="checkbox" name="brand_bg" value="1"><span>{{ __('خلفية بلون المتجر') }}</span></label>
         <div><label class="label" for="sl-bg">{{ __('لون الخلفية') }}</label><input id="sl-bg" name="bg" type="color" class="h-10 w-full cursor-pointer rounded-lg border border-slate-300 bg-white p-1 dark:border-slate-600 dark:bg-slate-900"></div>
-        @include('settings.partials.display-slide-common')
+        @include('settings.partials.display-slide-common', ['key' => 'text'])
     </x-form-dialog>
 </x-layouts.app>
