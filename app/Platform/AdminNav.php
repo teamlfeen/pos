@@ -41,6 +41,7 @@ class AdminNav
             'المدفوعات' => [
                 ['admin.payments.index', 'المدفوعات الإلكترونية', 'M3 6h18v12H3zM3 10h18M7 15h3', null],
                 ['admin.store-payments.index', 'مدفوعات المتاجر', 'M12 8c-2 0-3 .9-3 2s1 2 3 2 3 .9 3 2-1 2-3 2m0-8V6m0 10v2M4 4h16v16H4z', 'store_payments'],
+                ['admin.lfeen-points.index', 'نقاط لفين', 'M12 2.5l2.9 5.9 6.6 1-4.8 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.5 9.4l6.6-1z', null],
             ],
             'التكاملات' => [
                 ['admin.shipping.edit', 'الشحن (طرود)', 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 100-4 2 2 0 000 4zm10 0a2 2 0 100-4 2 2 0 000 4z', null],

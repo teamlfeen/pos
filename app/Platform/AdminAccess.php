@@ -33,6 +33,7 @@ class AdminAccess
         ],
         'المدفوعات' => [
             'store_payments' => ['مدفوعات المتاجر', 'اعتماد الدفع الإلكتروني للمتاجر، وحسابات التسوية، والتسويات، ولفين للمدفوعات'],
+            'lfeen_points' => ['نقاط لفين', 'تفعيل نقاط لفين وقواعدها والمتاجر المشاركة، وتسويتها مع المتاجر'],
         ],
         'التكاملات والإعدادات' => [
             'integrations' => ['التكاملات', 'الشحن، والرسائل النصية، والخرائط، ونفاذ، والتحقق من الآيبان، والمساعدات الذكية'],
@@ -59,6 +60,7 @@ class AdminAccess
         'admin.support.' => 'support',
         'admin.data-requests.' => 'data_requests',
         'admin.store-payments.' => 'store_payments',
+        'admin.lfeen-points.' => 'lfeen_points',
         'admin.stores.lfeen.' => 'store_payments',
         'admin.stores.payment-env' => 'store_payments',
         'admin.shipping.' => 'integrations',
@@ -89,7 +91,7 @@ class AdminAccess
             ['مدير المبيعات', 'الباقات والأسعار والمسوقون', ['stores' => 'manage', 'preview_links' => 'manage', 'plans' => 'manage', 'services' => 'manage', 'marketers' => 'manage', 'messaging' => 'manage', 'libraries' => 'view', 'support' => 'view', 'team' => 'view']],
         ]],
         ['المالية', 'التحصيل والاسترداد وتسويات المتاجر وعمولات المسوقين', [
-            ['محاسب', 'التحصيل والاسترداد ومدفوعات المتاجر', ['billing' => 'manage', 'store_payments' => 'manage', 'stores' => 'view', 'marketers' => 'manage', 'messaging' => 'view', 'plans' => 'view']],
+            ['محاسب', 'التحصيل والاسترداد ومدفوعات المتاجر', ['billing' => 'manage', 'store_payments' => 'manage', 'lfeen_points' => 'manage', 'stores' => 'view', 'marketers' => 'manage', 'messaging' => 'view', 'plans' => 'view']],
         ]],
         ['التقنية والتكاملات', 'ربط الخدمات الخارجية وإعدادات المنصة والمحتوى', [
             ['مسؤول التكاملات', 'التكاملات وإعدادات المتاجر ومكتبات المنتجات', ['integrations' => 'manage', 'settings' => 'manage', 'libraries' => 'manage', 'stores' => 'view', 'store_payments' => 'view']],

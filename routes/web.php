@@ -365,6 +365,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/payments/{payment}/invoice', [Admin\OnlinePaymentController::class, 'invoice'])->name('payments.invoice');
         Route::match(['post', 'put'], '/payments/{payment}/refund', [Admin\OnlinePaymentController::class, 'refund'])->middleware('throttle:10,1')->name('payments.refund');
         // مدفوعات المتاجر الإلكترونية وتسوياتها (TAS-2771)
+        Route::get('/lfeen-points', [Admin\LfeenPointsController::class, 'index'])->name('lfeen-points.index');
+        Route::put('/lfeen-points', [Admin\LfeenPointsController::class, 'update'])->name('lfeen-points.update');
         Route::get('/store-payments', [Admin\StorePaymentController::class, 'index'])->name('store-payments.index');
         Route::put('/store-payments', [Admin\StorePaymentController::class, 'update'])->name('store-payments.update');
         Route::put('/store-payments/hyperpay', [Admin\StorePaymentController::class, 'hyperpay'])->name('store-payments.hyperpay');
