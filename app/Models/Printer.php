@@ -9,13 +9,17 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * طابعة في المنشأة (TAS-2886). browser = طابعة الجهاز الافتراضية من المتصفح، local = طابعة باسمها على الجهاز عبر وسيط الطباعة،
- * network = طابعة حرارية على الشبكة (ESC/POS على host:port) يطبع عليها وسيط الطباعة في أي جهاز من الفرع.
+ * network = طابعة حرارية على الشبكة (ESC/POS على host:port) يطبع عليها وسيط الطباعة في أي جهاز من الفرع،
+ * device = طابعة حرارية موصولة بالجهاز (كيبل أو بلوتوث) يطبع عليها المتصفح نفسه بلا نافذة ولا برنامج (TAS-3377)، بعد ربطها مرة في كل جهاز.
  */
 class Printer extends Model
 {
     use HasPublicId;
 
-    public const CONNECTIONS = ['browser' => 'طابعة الجهاز (من المتصفح)', 'local' => 'طابعة على الجهاز باسمها', 'network' => 'طابعة شبكة (IP)'];
+    public const CONNECTIONS = ['device' => 'موصولة بهذا الجهاز (بلا برامج)', 'browser' => 'طابعة الجهاز (من المتصفح)', 'local' => 'طابعة على الجهاز باسمها', 'network' => 'طابعة شبكة (IP)'];
+
+    /** ورق الطابعة الموصولة بالجهاز: حرارية فقط (أوامر ESC/POS) */
+    public const DEVICE_PAPERS = ['thermal80', 'thermal58'];
 
     public const PAPERS = ['thermal80' => 'حراري 80 ملم', 'thermal58' => 'حراري 58 ملم', 'a4' => 'A4', 'label' => 'ملصقات'];
 
@@ -38,10 +42,22 @@ class Printer extends Model
             ->where(fn ($w) => $w->whereNull('branch_id')->orWhereIn('branch_id', $user->branchIds()));
     }
 
-    /** تحتاج وسيط الطباعة على الجهاز (الطباعة بلا نافذة المتصفح) */
+    /** نوع الاتصال: العمود connection (داخل النموذج ‎$this->connection هو اسم اتصال قاعدة البيانات في Eloquent لا العمود) */
+    public function connectionType(): string
+    {
+        return (string) $this->getAttribute('connection');
+    }
+
+    /** تحتاج وسيط الطباعة على الجهاز (QZ Tray) */
     public function needsAgent(): bool
     {
-        return $this->connection !== 'browser';
+        return in_array($this->connectionType(), ['local', 'network'], true);
+    }
+
+    /** تُطبع من الطابور (تذاكر المطبخ وإعادة الطباعة): يأخذها الجهاز الذي فيه الوسيط أو المربوطة به */
+    public function queues(): bool
+    {
+        return $this->connectionType() !== 'browser';
     }
 
     /** متعطلة: آخر محاولة فشلت بعد آخر نجاح */
@@ -59,7 +75,7 @@ class Printer extends Model
     /** ما يحتاجه السكربت للطباعة عليها */
     public function client(): array
     {
-        return ['id' => $this->id, 'name' => $this->name, 'connection' => $this->connection, 'device' => $this->device_name,
+        return ['id' => $this->id, 'name' => $this->name, 'connection' => $this->connectionType(), 'device' => $this->device_name,
             'host' => $this->host, 'port' => $this->port ?: 9100, 'paper' => $this->paper, 'format' => $this->format()];
     }
 }

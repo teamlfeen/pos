@@ -38,7 +38,7 @@ class PrintJobController extends Controller
             'url' => ['required', 'string', 'max:500'],
             'copies' => ['nullable', 'integer', 'between:1,5'],
             'status' => ['required', Rule::in(['printed', 'sent', 'preview', 'fallback', 'failed'])],
-            'via' => ['nullable', Rule::in(['qz', 'network', 'browser', 'desktop', 'dialog'])],
+            'via' => ['nullable', Rule::in(['qz', 'network', 'serial', 'usb', 'browser', 'desktop', 'dialog'])],
             'error' => ['nullable', 'string', 'max:500'],
         ]);
         $register = ($data['register'] ?? null) ? CashRegister::forUser($u)->where('public_id', $data['register'])->first() : null;
@@ -57,9 +57,10 @@ class PrintJobController extends Controller
     public function claim(Request $request): JsonResponse
     {
         $u = $this->user($request);
-        $data = $request->validate(['branch' => ['required', 'integer'], 'local' => ['nullable', 'array', 'max:50'], 'local.*' => ['string', 'max:120']]);
+        $data = $request->validate(['branch' => ['required', 'integer'], 'local' => ['nullable', 'array', 'max:50'], 'local.*' => ['string', 'max:120'],
+            'device' => ['nullable', 'array', 'max:20'], 'device.*' => ['integer'], 'agent' => ['sometimes', 'boolean']]);
         abort_unless(Printing::branchOf((int) $data['branch'], $u), 404);
-        $jobs = Printing::claim($u, (int) $data['branch'], $data['local'] ?? []);
+        $jobs = Printing::claim($u, (int) $data['branch'], $data['local'] ?? [], 5, $data['device'] ?? [], $request->boolean('agent', true));
 
         return response()->json(['jobs' => $jobs->map(fn (PrintJob $j) => [
             'id' => $j->id, 'document' => $j->document, 'title' => $j->title, 'url' => url($j->url), 'copies' => $j->copies,
@@ -71,7 +72,7 @@ class PrintJobController extends Controller
     {
         $u = $this->user($request);
         abort_unless($job->establishment_id === $u->establishment_id && (! $job->branch_id || $u->canAccessBranch($job->branch_id)), 404);
-        $data = $request->validate(['status' => ['required', Rule::in(['printed', 'sent', 'failed'])], 'error' => ['nullable', 'string', 'max:500'], 'via' => ['nullable', Rule::in(['qz', 'network'])]]);
+        $data = $request->validate(['status' => ['required', Rule::in(['printed', 'sent', 'failed'])], 'error' => ['nullable', 'string', 'max:500'], 'via' => ['nullable', Rule::in(['qz', 'network', 'serial', 'usb'])]]);
         $job = Printing::report($job->load('printer'), $data['status'], $data['error'] ?? null, $data['via'] ?? null);
 
         return response()->json(['id' => $job->id, 'status' => $job->status]);

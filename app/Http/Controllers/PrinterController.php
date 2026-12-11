@@ -94,7 +94,7 @@ class PrinterController extends Controller
     public function retry(Request $request, PrintJob $job): RedirectResponse
     {
         abort_unless($job->establishment_id === $request->user()->establishment_id && (! $job->branch_id || $request->user()->canAccessBranch($job->branch_id)), 404);
-        abort_unless($job->printer?->needsAgent(), 422);
+        abort_unless($job->printer?->queues(), 422);
         Printing::requeue($job, $request->user());
 
         return back()->with('status', __('أُعيدت «:title» إلى طابور الطباعة.', ['title' => $job->title ?: __(Printing::DOCS[$job->document][0] ?? 'المستند')]));
@@ -110,7 +110,7 @@ class PrinterController extends Controller
             'device_name' => ['nullable', 'required_if:connection,local', 'string', 'max:120'],
             'host' => ['nullable', 'required_if:connection,network', 'ip'],
             'port' => ['nullable', 'integer', 'between:1,65535'],
-            'paper' => ['required', Rule::in(array_keys(Printer::PAPERS))],
+            'paper' => ['required', Rule::in($request->input('connection') === 'device' ? Printer::DEVICE_PAPERS : array_keys(Printer::PAPERS))],
         ], [], ['device_name' => __('اسم الطابعة في الجهاز'), 'host' => __('عنوان IP'), 'port' => __('المنفذ')]);
         $data['name'] = trim($data['name']);
         $data['device_name'] = $data['connection'] === 'local' ? trim((string) $data['device_name']) : null;

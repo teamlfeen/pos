@@ -4,7 +4,7 @@
     use App\Models\PrintJob;
     use App\Services\Printing;
     $tz = config('app.display_timezone');
-    $connHint = fn (Printer $p) => match ($p->connection) { 'network' => $p->host.':'.($p->port ?: 9100), 'local' => $p->device_name, default => __('الطابعة الافتراضية في الجهاز') };
+    $connHint = fn (Printer $p) => match ($p->connection) { 'network' => $p->host.':'.($p->port ?: 9100), 'local' => $p->device_name, 'device' => __('غير مربوطة بهذا الجهاز'), default => __('الطابعة الافتراضية في الجهاز') };
     $pOpts = $printers->where('is_active', true);
     // قيم نافذة الصندوق: docs[مستند][حقل] كما في النموذج
     $regValues = fn ($r) => collect(Printing::settings($r))->flatMap(fn ($s, $d) => collect($s)->mapWithKeys(fn ($v, $k) => ["docs[$d][$k]" => $v]))->all() + ['auto_print' => $r->auto_print ? 1 : 0];
@@ -14,6 +14,16 @@
         <a href="{{ route('print-templates.index') }}" class="btn btn-ghost">{{ __('الطباعة والقوالب') }}</a>
         <button type="button" class="btn btn-primary" onclick="openPrinter()">+ {{ __('طابعة') }}</button>
     </x-slot:actions>
+
+    {{-- الطباعة الفورية من المتصفح بلا برامج (TAS-3377): طابعة موصولة بالجهاز تُربط مرة واحدة --}}
+    <section class="card mb-4 flex flex-wrap items-start gap-4 !p-4" data-device-box>
+        <div class="grid size-10 shrink-0 place-items-center rounded-xl bg-slate-900 text-white dark:bg-white dark:text-slate-900"><svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 4 14h7l-1 7 9-11h-7l1-7z"/></svg></div>
+        <div class="min-w-0 flex-1 basis-72">
+            <div class="flex flex-wrap items-center gap-2"><h2 class="font-bold">{{ __('طباعة فورية بلا برامج') }}</h2><span class="badge" data-device-support>{{ __('جارٍ الفحص…') }}</span></div>
+            <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">{{ __('أضف طابعة الإيصالات الحرارية بنوع «موصولة بهذا الجهاز»، ثم اضغط «ربط بهذا الجهاز» واخترها مرة واحدة. بعدها يطبع المتصفح الإيصال عليها فورًا دون نافذة الطباعة ودون تثبيت أي برنامج. تعمل في متصفح Chrome أو Edge مع الطابعات الموصولة بكيبل USB أو بالبلوتوث.') }}</p>
+            <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">{{ __('في ويندوز اختر عند الربط «منفذ تسلسلي أو بلوتوث» إذا ظهرت الطابعة منفذ COM (أغلب الطابعات الحرارية تأتي بتعريف منفذ USB تسلسلي). وفي ماك وأندرويد ولينكس اختر «USB».') }}</p>
+        </div>
+    </section>
 
     {{-- حالة وسيط الطباعة على هذا الجهاز --}}
     <section class="card mb-6 flex flex-wrap items-start gap-4 !p-4" data-qz-box>
@@ -51,12 +61,13 @@
                                 <span class="badge shrink-0 {{ $st[0] }}">{{ $st[1] }}</span>
                             </div>
                             <dl class="mt-3 flex-1 space-y-1 text-sm">
-                                <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('الاتصال') }}</dt><dd class="min-w-0 truncate" dir="auto">{{ $connHint($p) }}</dd></div>
+                                <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('الاتصال') }}</dt><dd class="min-w-0 truncate" dir="auto" @if ($p->connection === 'device') data-pair-state="{{ $p->id }}" @endif>{{ $connHint($p) }}</dd></div>
                                 <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('الفرع') }}</dt><dd>{{ $p->branch?->name ?? __('كل الفروع') }}</dd></div>
                                 <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('آخر طباعة ناجحة') }}</dt><dd class="tabular-nums"><bdi dir="ltr">{{ $p->last_ok_at?->tz($tz)->format('Y-m-d H:i') ?? '—' }}</bdi></dd></div>
                                 @if ($p->failing())<div class="rounded-lg bg-rose-50 px-2 py-1.5 text-xs text-rose-700 dark:bg-rose-950 dark:text-rose-300">{{ $p->last_error }} · <bdi dir="ltr">{{ $p->last_error_at->tz($tz)->format('H:i') }}</bdi></div>@endif
                             </dl>
                             <div class="mt-3 flex flex-wrap items-center gap-1 border-t border-slate-100 pt-3 dark:border-slate-800">
+                                @if ($p->connection === 'device')<button type="button" class="btn btn-ghost !px-3 !py-1 text-sm" data-pair='{{ json_encode(['id' => $p->id, 'name' => $p->name]) }}'>{{ __('ربط بهذا الجهاز') }}</button>@endif
                                 <button type="button" class="btn btn-ghost !px-3 !py-1 text-sm" data-test-print='{{ json_encode(['printer' => $p->client(), 'url' => route('printers.test', $p)]) }}'>{{ __('طباعة تجريبية') }}</button>
                                 <button type="button" class="btn btn-ghost !px-3 !py-1 text-sm" onclick='openPrinter({{ json_encode($p->only(['name', 'branch_id', 'connection', 'device_name', 'host', 'port', 'paper']) + ['is_active' => $p->is_active ? '1' : '0']) }}, {{ json_encode(route('printers.update', $p)) }})'>{{ __('تعديل') }}</button>
                                 <form method="POST" action="{{ route('printers.destroy', $p) }}" class="ms-auto" onsubmit="return confirm(@js(__('حذف «:name»؟ المستندات المرتبطة بها تُطبع على طابعة الجهاز.', ['name' => $p->name])))">@csrf @method('DELETE')<button class="act act-danger" title="{{ __('حذف') }}" aria-label="{{ __('حذف') }}"><x-icon name="trash" class="size-4" /></button></form>
@@ -91,7 +102,7 @@
         </section>
 
         <section data-panel="log" role="tabpanel" hidden>
-            <p class="mb-3 text-sm text-slate-500">{{ __('آخر 50 عملية طباعة ونتيجتها. تذاكر الأقسام على طابعات الشبكة تنتظر في الطابور حتى يطبعها جهاز في الفرع فيه وسيط الطباعة، وتُعاد المحاولة تلقائيًا 3 مرات.') }}</p>
+            <p class="mb-3 text-sm text-slate-500">{{ __('آخر 50 عملية طباعة ونتيجتها. تذاكر الأقسام تنتظر في الطابور حتى يطبعها جهاز في الفرع فيه وسيط الطباعة (طابعات الشبكة) أو مربوطة به الطابعة، وتُعاد المحاولة تلقائيًا 3 مرات.') }}</p>
             <div class="overflow-x-auto">
                 <table class="table">
                     <thead><tr><th>{{ __('الوقت') }}</th><th>{{ __('المستند') }}</th><th class="max-sm:hidden">{{ __('الطابعة') }}</th><th class="max-md:hidden">{{ __('الصندوق') }}</th><th>{{ __('الحالة') }}</th><th></th></tr></thead>
@@ -107,7 +118,7 @@
                             <td><span class="{{ PrintJob::BADGES[$j->status] ?? 'badge' }}">{{ __(PrintJob::STATUSES[$j->status] ?? $j->status) }}</span>@if ($j->attempts > 1)<div class="text-xs text-slate-500">{{ __(':n محاولات', ['n' => $j->attempts]) }}</div>@endif</td>
                             <td class="text-end">
                                 @if ($j->document !== 'test' && in_array($j->status, ['failed', 'fallback', 'printed', 'sent'], true))
-                                    @if ($j->printer?->needsAgent())
+                                    @if ($j->printer?->queues())
                                         <form method="POST" action="{{ route('printers.retry', $j->id) }}">@csrf<button class="whitespace-nowrap text-sm underline">{{ __('إعادة الطباعة') }}</button></form>
                                     @else
                                         <button type="button" class="whitespace-nowrap text-sm underline" onclick='lfeenPrint({{ json_encode($j->document) }}, {{ json_encode(url($j->url)) }}, {title: {{ json_encode($j->title) }}})'>{{ __('إعادة الطباعة') }}</button>
@@ -128,7 +139,7 @@
         <div class="sm:col-span-2"><label class="label" for="p-name">{{ __('الاسم') }}</label><input id="p-name" name="name" class="input" required maxlength="60" placeholder="{{ __('طابعة الإيصالات، طابعة المشويات…') }}"></div>
         <fieldset class="sm:col-span-2">
             <legend class="label">{{ __('الاتصال') }}</legend>
-            <div class="grid gap-2 sm:grid-cols-3">
+            <div class="grid gap-2 sm:grid-cols-2">
                 @foreach (Printer::CONNECTIONS as $k => $l)
                     <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-700 dark:has-[:checked]:border-slate-100 dark:has-[:checked]:ring-slate-100">
                         <input type="radio" name="connection" value="{{ $k }}" data-on-open onchange="syncConn(this.form)" @checked($k === 'browser')> {{ __($l) }}
@@ -136,6 +147,7 @@
                 @endforeach
             </div>
         </fieldset>
+        <p class="text-xs text-slate-500 sm:col-span-2" data-conn="device" hidden>{{ __('طابعة حرارية بكيبل USB أو بلوتوث في جهاز الكاشير. يطبع عليها المتصفح مباشرة بلا نافذة ولا برامج، بعد ربطها مرة واحدة في كل جهاز من زر «ربط بهذا الجهاز».') }}</p>
         <div class="sm:col-span-2" data-conn="local" hidden>
             <label class="label" for="p-device">{{ __('اسم الطابعة في الجهاز') }}</label>
             <div class="flex gap-2"><input id="p-device" name="device_name" class="input" maxlength="120" list="qz-printers" dir="auto" placeholder="EPSON TM-T20III"><button type="button" class="btn btn-ghost shrink-0" data-qz-find>{{ __('اكتشاف') }}</button></div>
@@ -150,6 +162,21 @@
         <div><label class="label" for="p-paper">{{ __('الورق') }}</label><select id="p-paper" name="paper" class="input" required>@foreach (Printer::PAPERS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
         <div><label class="label" for="p-branch">{{ __('الفرع') }}</label><select id="p-branch" name="branch_id" class="input"><option value="">{{ __('كل الفروع') }}</option>@foreach ($branches as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach</select></div>
         <div data-edit-only hidden class="sm:col-span-2"><label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('الطابعة تعمل') }}</label></div>
+    </x-form-dialog>
+
+    {{-- ربط الطابعة الموصولة بهذا الجهاز: يُحفظ في المتصفح لا في الخادم --}}
+    <x-form-dialog id="dlg-pair" :label="__('ربط الطابعة')" :title="__('ربط الطابعة بهذا الجهاز')" :action="route('printers.index')" :submit="__('اختيار الطابعة')">
+        <p class="text-sm font-semibold sm:col-span-2" data-pair-name></p>
+        <fieldset class="sm:col-span-2">
+            <legend class="label">{{ __('نوع الاتصال') }}</legend>
+            <div class="grid gap-2">
+                <label class="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-700 dark:has-[:checked]:border-slate-100 dark:has-[:checked]:ring-slate-100"><input type="radio" name="kind" value="serial" class="mt-1" checked onchange="syncPair(this.form)"><span><b>{{ __('منفذ تسلسلي أو بلوتوث') }}</b><span class="block text-xs text-slate-500">{{ __('الطابعة تظهر منفذ COM في ويندوز، أو موصولة بالبلوتوث.') }}</span></span></label>
+                <label class="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-700 dark:has-[:checked]:border-slate-100 dark:has-[:checked]:ring-slate-100"><input type="radio" name="kind" value="usb" class="mt-1" onchange="syncPair(this.form)"><span><b>USB</b><span class="block text-xs text-slate-500">{{ __('ماك وأندرويد ولينكس وكروم بوك. في ويندوز تحتاج تعريف WinUSB.') }}</span></span></label>
+            </div>
+        </fieldset>
+        <div data-pair-baud><label class="label" for="pair-baud">{{ __('سرعة المنفذ') }}</label><select id="pair-baud" name="baud" class="input" dir="ltr">@foreach ([9600, 19200, 38400, 57600, 115200] as $b)<option value="{{ $b }}">{{ $b }}</option>@endforeach</select></div>
+        <p class="text-xs text-slate-500 sm:col-span-2" data-pair-baud>{{ __('اترك 9600 إن لم تعرفها؛ منافذ USB والبلوتوث لا تتأثر بها.') }}</p>
+        <p class="text-xs text-slate-500 sm:col-span-2">{{ __('سيعرض المتصفح قائمة الأجهزة الموصولة: اختر الطابعة ثم «اتصال». تُطبع بعدها صفحة تجريبية.') }}</p>
     </x-form-dialog>
 
     <x-form-dialog id="dlg-reg" :label="__('إعداد الطباعة')" :action="route('printers.index')" size="max-w-4xl">
@@ -187,17 +214,52 @@
             const c = f.querySelector('[name=connection]:checked')?.value || 'browser';
             f.querySelectorAll('[data-conn]').forEach(el => { el.hidden = el.dataset.conn !== c; });
             f.elements.device_name.required = c === 'local'; f.elements.host.required = c === 'network';
+            // الطابعة الموصولة بالجهاز حرارية فقط
+            [...f.elements.paper.options].forEach(o => { o.disabled = c === 'device' && !o.value.startsWith('thermal'); });
+            if (f.elements.paper.selectedOptions[0]?.disabled) f.elements.paper.value = 'thermal80';
         }
+        // الطابعات الموصولة: حالة الربط في هذا الجهاز، ودعم المتصفح
+        const PAIR_LABEL = {serial: __('مربوطة بهذا الجهاز · منفذ تسلسلي'), usb: __('مربوطة بهذا الجهاز · USB')};
+        function showPairs() {
+            document.querySelectorAll('[data-pair-state]').forEach(el => { const p = lfeenPrint.pairing(el.dataset.pairState); el.textContent = p ? PAIR_LABEL[p.kind] : @js(__('غير مربوطة بهذا الجهاز')); });
+            const s = lfeenPrint.deviceSupport(), b = document.querySelector('[data-device-support]');
+            b.textContent = s.serial || s.usb ? __('يدعمها هذا المتصفح') : __('غير مدعومة في هذا المتصفح');
+            b.classList.toggle('badge-good', s.serial || s.usb);
+        }
+        // app.js (ومعه lfeenPrint) يُحمَّل بعد هذا السكربت
+        addEventListener('DOMContentLoaded', showPairs);
+        function syncPair(f) { const usb = f.querySelector('[name=kind]:checked')?.value === 'usb'; f.querySelectorAll('[data-pair-baud]').forEach(el => el.hidden = usb); }
+        let pairing = null, pairBtn = null;
+        document.addEventListener('click', e => {
+            const b = e.target.closest('[data-pair]'); if (!b) return;
+            pairing = JSON.parse(b.dataset.pair); pairBtn = b;
+            const d = document.getElementById('dlg-pair');
+            d.querySelector('[data-pair-name]').textContent = pairing.name;
+            syncPair(d.querySelector('form')); d.showModal();
+        });
+        document.querySelector('#dlg-pair form').addEventListener('submit', async e => {
+            e.preventDefault(); e.stopImmediatePropagation();
+            const f = e.target, kind = f.querySelector('[name=kind]:checked').value;
+            try {
+                await lfeenPrint.pair(pairing.id, kind, f.elements.baud.value);
+            } catch (err) {
+                if (err?.name !== 'NotFoundError') window.toast(String(err?.message || err), 'error'); // NotFoundError = أُغلقت القائمة بلا اختيار
+                return;
+            }
+            f.closest('dialog').close(); showPairs();
+            window.toast(__('رُبطت «:p» بهذا الجهاز. تُطبع صفحة تجريبية الآن.').replace(':p', pairing.name), 'success');
+            pairBtn.closest('article')?.querySelector('[data-test-print]')?.click();
+        }, true);
         const CFG = @js($client);
         // وسيط الطباعة على هذا الجهاز: الحالة، واكتشاف طابعاته
-        (async () => {
+        addEventListener('DOMContentLoaded', async () => {
             const badge = document.querySelector('[data-qz-state]');
             try {
                 const list = await lfeenPrint.probe(CFG);
                 badge.textContent = __('متصل') + (list.length ? ' · ' + __(':n طابعة').replace(':n', list.length) : ''); badge.classList.add('badge-good');
                 document.getElementById('qz-printers').innerHTML = list.map(n => `<option value="${n.replace(/"/g, '&quot;')}"></option>`).join('');
             } catch { badge.textContent = __('غير مثبت أو لا يعمل'); }
-        })();
+        });
         document.querySelector('[data-qz-find]')?.addEventListener('click', () => { const i = document.getElementById('p-device'); i.focus(); i.showPicker?.(); });
         document.addEventListener('click', async e => {
             const b = e.target.closest('[data-test-print]'); if (!b) return;

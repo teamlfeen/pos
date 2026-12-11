@@ -226,6 +226,44 @@ class PrintingTest extends TestCase
         $this->actingAs($this->owner)->postJson(route('print-jobs.claim'), ['branch' => $this->register->branch_id, 'local' => ['Kitchen-80']])->assertJsonCount(1, 'jobs');
     }
 
+    /** TAS-3377: طابعة موصولة بالجهاز يطبع عليها المتصفح بلا وسيط، وتذاكرها لا يأخذها إلا الجهاز المربوطة به */
+    public function test_device_printer_prints_from_the_browser_and_its_jobs_go_only_to_its_device(): void
+    {
+        $this->actingAs($this->owner)->post(route('printers.store'), ['name' => 'x', 'connection' => 'device', 'paper' => 'a4'])->assertSessionHasErrors('paper');
+        $p = $this->addPrinter(['name' => 'الإيصالات', 'connection' => 'device', 'host' => '10.0.0.1', 'paper' => 'thermal58']);
+        $this->assertSame(['device', null, null, '58'], [$p->connection, $p->host, $p->device_name, $p->format()]);
+        $this->assertFalse($p->needsAgent());
+        $this->assertTrue($p->queues());
+        $this->actingAs($this->owner)->get(route('printers.index'))->assertOk()->assertSee('data-pair-state="'.$p->id.'"', false)->assertSee(__('ربط بهذا الجهاز'));
+
+        Printing::save($this->register->loadMissing('branch'), ['invoice' => ['printer_id' => $p->id, 'mode' => 'direct']]);
+        $cfg = Printing::client($this->register, $this->owner);
+        $this->assertSame('device', $cfg['printers'][$p->id]['connection']);
+        $this->assertTrue($cfg['agent']);
+
+        $net = $this->addPrinter(['name' => 'الشبكة']);
+        $this->actingAs($this->owner)->put(route('restaurant.stations.main'), ['receive' => 'printer', 'printer_id' => $p->id])->assertSessionHasNoErrors();
+        $this->send()->assertCreated();
+        PrintJob::create(['establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'printer_id' => $net->id, 'document' => 'kitchen', 'title' => 'n', 'url' => '/x', 'status' => 'queued']);
+        $claim = fn (array $data) => $this->actingAs($this->owner)->postJson(route('print-jobs.claim'), ['branch' => $this->register->branch_id] + $data)->assertOk();
+        // جهاز بلا وسيط ولا طابعة مربوطة لا يأخذ شيئًا، والمربوطة به يأخذ تذكرتها وحدها
+        $claim(['agent' => false])->assertJsonCount(0, 'jobs');
+        $claim(['agent' => false, 'device' => [$p->id + 1000]])->assertJsonCount(0, 'jobs');
+        $mine = $claim(['agent' => false, 'device' => [$p->id]])->assertJsonCount(1, 'jobs');
+        $this->assertSame($p->id, $mine->json('jobs.0.printer.id'));
+        $this->actingAs($this->owner)->postJson($mine->json('jobs.0.result_url'), ['status' => 'printed', 'via' => 'serial'])->assertOk();
+        $job = PrintJob::find($mine->json('jobs.0.id'));
+        $this->assertSame(['printed', 'serial'], [$job->status, $job->via]);
+        $this->assertNotNull($p->fresh()->last_ok_at);
+        // الوسيط يأخذ تذكرة الشبكة فقط
+        $claim([])->assertJsonCount(1, 'jobs')->assertJsonPath('jobs.0.printer.id', $net->id);
+
+        // إعادة الطباعة من السجل تعيدها إلى الطابور، وسجل الطباعة من المتصفح يقبل usb
+        $this->actingAs($this->owner)->post(route('printers.retry', $job->id))->assertRedirect();
+        $this->assertSame(2, PrintJob::where('printer_id', $p->id)->count());
+        $this->actingAs($this->owner)->postJson(route('print-jobs.log'), ['register' => $this->register->public_id, 'printer_id' => $p->id, 'document' => 'invoice', 'title' => 'f', 'url' => '/invoices/1/print', 'copies' => 1, 'status' => 'printed', 'via' => 'usb'])->assertSuccessful();
+    }
+
     public function test_qz_signing_without_platform_key(): void
     {
         $this->actingAs($this->owner)->get(route('print-jobs.qz-cert'))->assertOk()->assertContent('');

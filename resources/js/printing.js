@@ -1,5 +1,6 @@
 // الطباعة الموحّدة (TAS-2886): window.lfeenPrint(مستند، رابط) يطبع حسب إعداد صندوق هذا الجهاز لكل مستند:
 // الطابعة وعدد النسخ والمقاس والطريقة (مباشرة أو معاينة). المباشرة على طابعة محلية أو طابعة شبكة تمر بوسيط الطباعة (QZ Tray)،
+// وعلى طابعة موصولة بالجهاز يطبع المتصفح نفسه بلا نافذة ولا برنامج (Web Serial أو WebUSB، TAS-3377: device-printer.js)،
 // وعلى طابعة الجهاز تمر بالإطار المخفي (صامتة مع Chrome ‎--kiosk-printing). إن فشلت الطباعة المباشرة تُفتح نافذة الطباعة فورًا مع تنبيه،
 // فلا يتأخر الكاشير. وكل نتيجة تُسجَّل في سجل الطباعة. والجهاز الذي فيه الوسيط يطبع طابور تذاكر أقسام المطبخ في فرعه.
 const REG_KEY = 'lfeen.print.register';
@@ -68,6 +69,12 @@ const viaQz = async (cfg, printer, url, copies) => {
     return 'qz';
 };
 
+// الطابعة الموصولة بالجهاز: الوحدة تُحمَّل عند أول طباعة عليها، وربطها محفوظ في هذا الجهاز
+const DEVICE_KEY = 'lfeen.print.device.';
+const device = () => import('./device-printer.js');
+const pairedHere = (cfg) => Object.values(cfg?.printers || {}).filter((p) => p.connection === 'device' && localStorage.getItem(DEVICE_KEY + p.id)).map((p) => p.id);
+const direct = (cfg, printer, url, copies) => (printer.connection === 'device' ? device().then((m) => m.print(printer, url, copies)) : viaQz(cfg, printer, url, copies));
+
 // المقاس في رابط المستند (الفاتورة والسندات تقبل format وwidth)
 const sized = (url, format) => {
     const u = new URL(abs(url));
@@ -101,7 +108,7 @@ window.lfeenPrint = async (doc, url, opts = {}) => {
     }
     if (printer && printer.connection !== 'browser') {
         try {
-            const via = await viaQz(cfg, printer, target, copies);
+            const via = await direct(cfg, printer, target, copies);
             log(cfg, { ...base, status: 'printed', via });
             return 'printed';
         } catch (e) {
@@ -120,12 +127,12 @@ window.lfeenPrint = async (doc, url, opts = {}) => {
     return 'sent';
 };
 
-// المتصفح يفرض نافذة اختيار الطابعة في كل طباعة ولا يستطيع موقع تجاوزها: يُشرح ذلك للكاشير مرة كل أسبوع على الجهاز
+// طابعة الجهاز من المتصفح تمر بنافذة الطباعة دائمًا: يُشرح للكاشير مرة كل أسبوع على الجهاز كيف يطبع دونها
 const HINT_KEY = 'lfeen.print.browserHint';
 const browserHint = () => {
     if (!matchMedia('(min-width: 640px)').matches || +localStorage.getItem(HINT_KEY) > Date.now() - 7 * 864e5) return; // التطبيق للحاسب لا للجوال
     localStorage.setItem(HINT_KEY, String(Date.now()));
-    setTimeout(() => window.toast?.(__('المتصفح يعرض نافذة الطباعة مع كل فاتورة ولا يمكن لأي موقع إخفاؤها. للطباعة المباشرة على الطابعة دون نافذة، بِع من تطبيق LFEEN POS (زر «تطبيق سطح المكتب» أعلى نقطة البيع).'), 'warning'), 1500);
+    setTimeout(() => window.toast?.(__('للطباعة الفورية دون نافذة الطباعة: أضف طابعة الإيصالات في «الطابعات» بنوع «موصولة بهذا الجهاز» واربطها، فيطبع المتصفح عليها مباشرة دون أي برنامج. وتطبيق LFEEN POS خيار آخر.'), 'warning'), 1500);
 };
 
 // روابط الطباعة في كل الصفحات: المستندات التي لها إعداد في صندوق الجهاز تتبعه (app.js يسأل قبل فتح المعاينة)
@@ -149,7 +156,7 @@ window.lfeenPrint.route = (href) => {
 };
 window.lfeenPrint.remember = (register) => { if (register) localStorage.setItem(REG_KEY, register); };
 
-// ===== الطابور: جهاز فيه الوسيط يأخذ تذاكر فرعه على طابعات الشبكة (والمحلية التي عليه) ويطبعها ويرد بالنتيجة =====
+// ===== الطابور: جهاز فيه الوسيط يأخذ تذاكر فرعه على طابعات الشبكة (والمحلية التي عليه)، والجهاز المربوطة به طابعة يأخذ تذاكرها، فيطبعها ويرد بالنتيجة =====
 window.lfeenPrint.agent = (cfg) => {
     if (!cfg?.agent || !cfg.claim_url || window.lfeenPrint.agentOn) return;
     window.lfeenPrint.agentOn = true;
@@ -158,20 +165,22 @@ window.lfeenPrint.agent = (cfg) => {
         if (busy) return;
         busy = true;
         try {
-            const q = await qz(cfg);
-            local ??= await q.printers.find().catch(() => []);
-            const r = await post(cfg.claim_url, { branch: cfg.branch, local: [].concat(local || []) });
+            const needQz = Object.values(cfg.printers || {}).some((p) => p.connection === 'local' || p.connection === 'network');
+            const q = needQz ? await qz(cfg).catch(() => null) : null, devices = pairedHere(cfg);
+            if (!q && !devices.length) throw new Error('idle');
+            if (q) local ??= await q.printers.find().catch(() => []);
+            const r = await post(cfg.claim_url, { branch: cfg.branch, local: [].concat(local || []), device: devices, agent: Boolean(q) });
             const { jobs = [] } = r.ok ? await r.json() : {};
             for (const j of jobs) {
                 let status = 'printed', error = null, via = null;
-                try { via = await viaQz(cfg, j.printer, j.url, j.copies || 1); } catch (e) { status = 'failed'; error = String(e.message || e).slice(0, 400); }
+                try { via = await direct(cfg, j.printer, j.url, j.copies || 1); } catch (e) { status = 'failed'; error = String(e.message || e).slice(0, 400); }
                 await post(j.result_url, { status, error, via }).catch(() => {});
                 if (status === 'failed' && !warned[j.printer?.id]) {
                     warned[j.printer?.id] = true; setTimeout(() => delete warned[j.printer?.id], 60000);
                     window.toast?.(__('تعذرت طباعة «:t» على «:p». ستُعاد المحاولة تلقائيًا.').replace(':t', j.title || '').replace(':p', j.printer?.name || ''), 'error');
                 }
             }
-        } catch { /* لا وسيط على هذا الجهاز: يطبعها جهاز آخر في الفرع */ }
+        } catch { /* لا وسيط ولا طابعة مربوطة على هذا الجهاز: يطبعها جهاز آخر في الفرع */ }
         busy = false;
     };
     tick();
@@ -197,7 +206,7 @@ window.lfeenPrint.test = async (printer, url, cfg) => {
         return { ok: true, message: __('أُرسلت صفحة الاختبار إلى طابعة الجهاز.') };
     }
     try {
-        const via = await viaQz(c, printer, url, 1);
+        const via = await direct(c, printer, url, 1);
         log(c, { ...base, status: 'printed', via });
         return { ok: true, message: __('طُبعت صفحة الاختبار على «:p».').replace(':p', printer.name) };
     } catch (e) {
@@ -205,3 +214,9 @@ window.lfeenPrint.test = async (printer, url, cfg) => {
         return { ok: false, message: String(e.message || e) };
     }
 };
+
+// ربط طابعة موصولة بهذا الجهاز (من ضغطة زر في صفحة الطابعات): kind = serial (منفذ COM أو بلوتوث) أو usb
+window.lfeenPrint.pair = (printerId, kind, baud) => device().then((m) => m.pair(printerId, kind, baud));
+window.lfeenPrint.unpair = (printerId) => device().then((m) => m.unpair(printerId));
+window.lfeenPrint.pairing = (printerId) => JSON.parse(localStorage.getItem(DEVICE_KEY + printerId) || 'null');
+window.lfeenPrint.deviceSupport = () => ({ serial: 'serial' in navigator, usb: 'usb' in navigator });

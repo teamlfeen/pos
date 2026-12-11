@@ -80,8 +80,8 @@ class Printing
         return [
             'register' => $register->public_id, 'branch' => $register->branch_id, 'docs' => $docs,
             'printers' => $printers->mapWithKeys(fn (Printer $p) => [$p->id => $p->client()])->all(),
-            // الجهاز يطبع طابور الفرع متى وُجد فيه طابعة تحتاج الوسيط
-            'agent' => $printers->contains(fn (Printer $p) => $p->needsAgent()),
+            // الجهاز يطبع طابور الفرع متى وُجد فيه طابعة تحتاج الوسيط أو موصولة بجهاز
+            'agent' => $printers->contains(fn (Printer $p) => $p->queues()),
         ] + self::urls();
     }
 
@@ -91,7 +91,7 @@ class Printing
         $printers = Printer::forUser($user)->where('is_active', true)->where(fn ($q) => $q->whereNull('branch_id')->orWhere('branch_id', $branchId))->get();
 
         return ['register' => null, 'branch' => $branchId, 'docs' => [], 'printers' => $printers->mapWithKeys(fn (Printer $p) => [$p->id => $p->client()])->all(),
-            'agent' => $printers->contains(fn (Printer $p) => $p->needsAgent())] + self::urls();
+            'agent' => $printers->contains(fn (Printer $p) => $p->queues())] + self::urls();
     }
 
     public static function urls(): array
@@ -175,13 +175,16 @@ class Printing
     }
 
     /**
-     * جهاز في الفرع يأخذ ما في الطابور ليطبعه (طابعات الشبكة، والطابعات المحلية التي على الجهاز نفسه بأسمائها).
-     * الأخذ ذري: لا يأخذ جهازان العملية نفسها، وما أخذه جهاز ولم يرد بعد دقيقة يعود متاحًا.
+     * جهاز في الفرع يأخذ ما في الطابور ليطبعه: طابعات الشبكة إن كان فيه الوسيط، والطابعات المحلية التي عليه بأسمائها،
+     * والطابعات الموصولة به (أرقامها في $deviceIds). الأخذ ذري: لا يأخذ جهازان العملية نفسها، وما أخذه جهاز ولم يرد بعد دقيقة يعود متاحًا.
      */
-    public static function claim(User $user, int $branchId, array $localNames, int $limit = 5)
+    public static function claim(User $user, int $branchId, array $localNames, int $limit = 5, array $deviceIds = [], bool $agent = true)
     {
+        $deviceIds = array_map('intval', $deviceIds);
         $printers = Printer::forUser($user)->where('is_active', true)->where(fn ($q) => $q->whereNull('branch_id')->orWhere('branch_id', $branchId))
-            ->get()->filter(fn (Printer $p) => $p->connection === 'network' || ($p->connection === 'local' && in_array($p->device_name, $localNames, true)));
+            ->get()->filter(fn (Printer $p) => match ($p->connection) {
+                'network' => $agent, 'local' => $agent && in_array($p->device_name, $localNames, true), 'device' => in_array($p->id, $deviceIds, true), default => false,
+            });
         if ($printers->isEmpty()) {
             return collect();
         }
@@ -220,7 +223,7 @@ class Printing
         return $job;
     }
 
-    /** إعادة طباعة عملية من السجل: نسخة جديدة في الطابور (طابعة تحتاج الوسيط) */
+    /** إعادة طباعة عملية من السجل: نسخة جديدة في الطابور (طابعة تحتاج الوسيط أو موصولة بجهاز) */
     public static function requeue(PrintJob $job, User $user): PrintJob
     {
         return PrintJob::create($job->only(['establishment_id', 'branch_id', 'printer_id', 'cash_register_id', 'kitchen_ticket_id', 'document', 'title', 'url', 'copies'])
