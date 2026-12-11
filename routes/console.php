@@ -243,7 +243,7 @@ Artisan::command('mcp:prune-uploads', function () {
 Schedule::command('mcp:prune-uploads')->dailyAt('04:10')->timezone(config('app.display_timezone'));
 
 // TAS-2924: مرفقات نماذج الطلب التي لم تُربط بطلب خلال يومين تُحذف مع ملفاتها
-Schedule::command('model:prune', ['--model' => [\App\Models\OrderUpload::class, \App\Models\McpCall::class, \App\Models\LfeenPaymentCall::class, \App\Models\NafathCall::class, \App\Models\AbsherOtp::class, \App\Models\ApiSession::class, \App\Models\ApiRequest::class, \App\Models\ApiIdempotencyKey::class]])->dailyAt('04:20')->timezone(config('app.display_timezone'));
+Schedule::command('model:prune', ['--model' => [\App\Models\OrderUpload::class, \App\Models\McpCall::class, \App\Models\LfeenPaymentCall::class, \App\Models\NafathCall::class, \App\Models\AbsherOtp::class, \App\Models\ApiSession::class, \App\Models\ApiRequest::class, \App\Models\ApiIdempotencyKey::class, \App\Models\ApiWebhookDelivery::class, \App\Models\ApiEvent::class]])->dailyAt('04:20')->timezone(config('app.display_timezone'));
 
 // التذكير الآلي للعملاء (TAS-2883): استلام المؤجَّر وإرجاعه برسالة أو اتصال آلي من رصيد الرسائل، وإعادة المحاولات
 Artisan::command('reminders:send', function () {
@@ -296,3 +296,9 @@ Artisan::command('appointments:expire', function () {
     $this->info('المواعيد المحررة: '.app(\App\Services\Bookings::class)->expireUnpaid());
 })->purpose('إلغاء المواعيد التي لم يكتمل دفع عربونها في المهلة');
 Schedule::command('appointments:expire')->everyFiveMinutes()->withoutOverlapping();
+
+// Webhooks الصادرة (TAS-3371): إعادة المحاولات المستحقة وما لم يلتقطه الطابور
+Artisan::command('webhooks:retry', function (\App\PublicApi\Webhooks $webhooks) {
+    $this->info('أُرسل: '.$webhooks->retryDue());
+})->purpose('إعادة إرسال Webhooks المستحقة');
+Schedule::command('webhooks:retry')->everyMinute()->withoutOverlapping();

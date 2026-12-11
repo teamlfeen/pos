@@ -2103,6 +2103,19 @@ Route::middleware('auth')->group(function () {
             Route::post('/keys/{apiKey}/rotate', 'rotate')->wherePublicId('apiKey')->name('keys.rotate');
             Route::post('/keys/{apiKey}/revoke', 'revoke')->wherePublicId('apiKey')->name('keys.revoke');
         });
+        // Webhooks الصادرة (TAS-3371، المرحلة 3)
+        Route::middleware('can:settings')->controller(\App\Http\Controllers\WebhookController::class)->prefix('developers')->name('developers.')->group(function () {
+            Route::get('/webhooks', 'index')->name('webhooks.index');
+            Route::post('/webhooks', 'store')->name('webhooks.store');
+            Route::put('/webhooks/{webhook}', 'update')->wherePublicId('webhook')->name('webhooks.update');
+            Route::delete('/webhooks/{webhook}', 'destroy')->wherePublicId('webhook')->name('webhooks.destroy');
+            Route::post('/webhooks/{webhook}/toggle', 'toggle')->wherePublicId('webhook')->name('webhooks.toggle');
+            Route::post('/webhooks/{webhook}/secret', 'secret')->wherePublicId('webhook')->name('webhooks.secret');
+            Route::post('/webhooks/{webhook}/rotate', 'rotate')->wherePublicId('webhook')->name('webhooks.rotate');
+            Route::post('/webhooks/{webhook}/test', 'test')->wherePublicId('webhook')->middleware('throttle:20,1')->name('webhooks.test');
+            Route::get('/deliveries', 'deliveries')->name('deliveries');
+            Route::post('/deliveries/{delivery}/resend', 'resend')->wherePublicId('delivery')->middleware('throttle:30,1')->name('deliveries.resend');
+        });
         Route::middleware('can:settings')->controller(OnlineOrderController::class)->group(function () {
             Route::get('/online-stores', 'stores')->name('online-stores.index');
             // قسم المتجر في الإعدادات (TAS-2954): نظرة عامة بالحالة والجاهزية وأقسام المتجر

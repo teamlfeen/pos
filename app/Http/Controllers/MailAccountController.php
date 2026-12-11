@@ -196,15 +196,9 @@ class MailAccountController extends Controller
         return $data;
     }
 
-    /** يمنع توجيه الاتصال إلى الشبكة الداخلية للخادم (SSRF): على الإنتاج يجب أن يحل الاسم إلى عناوين عامة فقط */
     private static function publicHost(string $host): bool
     {
-        if (! app()->environment('production')) {
-            return true;
-        }
-        $ips = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : (gethostbynamel($host) ?: []);
-
-        return $ips && collect($ips)->every(fn ($ip) => filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE));
+        return \App\Support\PublicHost::allows($host);
     }
 
     private function own(Request $request, MailAccount $account): void

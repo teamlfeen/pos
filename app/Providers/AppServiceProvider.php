@@ -17,6 +17,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(\App\Accounting\Ledger::class);
+        $this->app->scoped(\App\PublicApi\Webhooks::class);
     }
 
     public function boot(): void
@@ -97,6 +98,9 @@ class AppServiceProvider extends ServiceProvider
             'lab_order' => \App\Models\LabOrder::class,
             'cod_remittance' => \App\Models\CodRemittance::class,
         ]);
+
+        // Webhooks الصادرة (TAS-3371): الأحداث بعد حفظ المعاملة
+        \App\PublicApi\Webhooks::listen();
 
         // الترحيل المحاسبي التلقائي بعد حفظ المعاملة
         foreach ([Invoice::class, Purchase::class, CashMovement::class, \App\Models\PayrollRun::class, \App\Models\FinancialAccount::class, \App\Models\FixedAsset::class, \App\Models\PrepaidAmortization::class, \App\Models\PurchaseOrderAdvance::class, \App\Models\GiftCardTransaction::class, \App\Models\CodRemittance::class] as $model) {

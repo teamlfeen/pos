@@ -25,6 +25,7 @@ use App\Http\Controllers\PublicApi\InventoryController;
 use App\Http\Controllers\PublicApi\MeController;
 use App\Http\Controllers\PublicApi\ProductController;
 use App\Http\Controllers\PublicApi\SalesController;
+use App\Http\Controllers\PublicApi\WebhookController as PublicWebhookController;
 use App\Http\Controllers\ShippingWebhookController;
 use App\Http\Controllers\StoreIntegrationController;
 use App\Http\Controllers\Wallet\AppleWalletController;
@@ -263,6 +264,20 @@ Route::prefix('public/v1')->middleware('public.api')->name('public-api.')->group
         Route::middleware(['public.scope:orders:write', 'public.idempotent'])->group(function () {
             Route::post('/orders', 'storeOrder')->name('orders.store');
             Route::post('/orders/{order}/cancel', 'cancelOrder')->name('orders.cancel');
+        });
+    });
+    // المرحلة 3: نقاط استقبال Webhooks وسجل الأحداث
+    Route::controller(PublicWebhookController::class)->group(function () {
+        Route::middleware('public.scope:webhooks:read')->group(function () {
+            Route::get('/webhooks', 'index')->name('webhooks.index');
+            Route::get('/webhooks/{webhook}', 'show')->name('webhooks.show');
+            Route::get('/events', 'events')->name('events.index');
+            Route::get('/events/{event}', 'event')->name('events.show');
+        });
+        Route::middleware(['public.scope:webhooks:write', 'public.idempotent'])->group(function () {
+            Route::post('/webhooks', 'store')->name('webhooks.store');
+            Route::patch('/webhooks/{webhook}', 'update')->name('webhooks.update');
+            Route::delete('/webhooks/{webhook}', 'destroy')->name('webhooks.destroy');
         });
     });
 });
