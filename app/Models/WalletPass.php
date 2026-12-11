@@ -194,7 +194,8 @@ class WalletPass extends Model
             // من التصميم (TAS-2874، TAS-2966): الحقول بأماكنها وتسمياتها، واسم العلامة، ونص الرمز، والتذييل وروابط التواصل
             'fields' => $d['fields'], 'tier' => $tier, 'credit' => $credit, 'footer' => $d['footer'],
             'entries' => CardDesign::entries($d, ['points' => $points, 'value' => $pointsValue, 'tier' => $tier, 'balance' => $credit, 'name' => $party->name, 'code' => $party->code,
-                'order' => $orderText, 'cards' => $cardsTotal]),
+                'order' => $orderText, 'cards' => $cardsTotal,
+                'cashback' => $show('cashback') && \App\Services\Cashback::enabled($est) && (float) $party->cashback_balance > 0 ? round((float) $party->cashback_balance, 2) : null]),
             'order' => $order ? ['number' => $order['number'], 'label' => $order['label'], 'status' => $order['status'], 'open' => $order['open'], 'url' => $order['url'], 'text' => CustomerHub::orderText($order)] : null,
             'notify' => $d['notify'],
             'links' => $d['links'] && ! $party->trashed() ? CustomerHub::links($party, $order, $cards) : [],

@@ -36,6 +36,28 @@
             </div>
         </div>
 
+        {{-- الكاش باك (TAS-3373): مال مستقل عن النقاط بقيده الخاص (مصروف 5225 ↔ التزام 2112) --}}
+        @php
+            $cbForm = collect($cashback)->only(['rate', 'max_per_invoice', 'max_redeem_pct', 'expiry_days'])->all() + ['enabled' => (int) $cashback['enabled']];
+            $pctOf = fn ($v) => rtrim(rtrim(number_format((float) $v, 2), '0'), '.').'%';
+        @endphp
+        <div class="card space-y-3" id="cashback">
+            <div class="flex items-center justify-between gap-2">
+                <div class="font-bold">{{ __('الكاش باك') }} @unless ($cashback['enabled'])<span class="badge">{{ __('موقوف') }}</span>@endunless</div>
+                <button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm" onclick='openForm("dlg-cashback", {{ json_encode($cbForm) }}, "{{ route('loyalty.cashback') }}")'>{{ __('الإعداد') }}</button>
+            </div>
+            <p class="text-sm text-slate-500">{{ __('نسبة من مشتريات العميل تعود إليه رصيدًا ماليًا يستعمله في نقطة البيع، منفصلًا عن النقاط والقسائم، وفي هذا المتجر فقط.') }}</p>
+            <dl class="space-y-2 text-sm">
+                <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('النسبة العامة') }}</dt><dd class="font-medium tabular-nums" dir="ltr">{{ $pctOf($cashback['rate']) }}</dd></div>
+                <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('نسب خاصة') }}</dt><dd class="font-medium">{{ __(':c تصنيف · :p صنف', ['c' => count($cashback['categories']), 'p' => count($cashback['products'])]) }}</dd></div>
+                <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('الحد الأعلى للفاتورة') }}</dt><dd class="font-medium tabular-nums">{{ $cashback['max_per_invoice'] > 0 ? number_format($cashback['max_per_invoice'], 2).' '.__('ريال') : __('بلا حد') }}</dd></div>
+                <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('أقصى % من الفاتورة') }}</dt><dd class="font-medium tabular-nums" dir="ltr">{{ $cashback['max_redeem_pct'] }}%</dd></div>
+                <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('صلاحية الكاش باك') }}</dt><dd class="font-medium">{{ $cashback['expiry_days'] ? __(':n يومًا', ['n' => $cashback['expiry_days']]) : __('لا ينتهي') }}</dd></div>
+                <div class="flex justify-between gap-3 border-t border-slate-100 pt-2 dark:border-slate-800"><dt class="text-slate-500">{{ __('الالتزام القائم (ح/2112)') }}</dt><dd class="font-medium tabular-nums">{{ number_format($cbStats['liability'], 2) }}</dd></div>
+                <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('هذا الشهر') }}</dt><dd class="font-medium tabular-nums">{{ number_format($cbStats['month'], 2) }} · {{ __(':count عميل لديه رصيد', ['count' => $n($cbStats['members'])]) }}</dd></div>
+            </dl>
+        </div>
+
         {{-- مستويات العملاء: حسب مشتريات آخر 12 شهرًا، بخصم تلقائي ومضاعف نقاط --}}
         <div class="card space-y-3" id="tiers">
             <div class="flex items-center justify-between gap-2">
@@ -269,6 +291,26 @@
             <input name="birthday_points" type="number" min="0" class="input tabular-nums">
             <p class="mt-1 text-xs text-slate-500">{{ __('تُضاف تلقائيًا صباح يوم ميلاد العميل (الأفراد بتاريخ ميلاد)، مرة في السنة') }}. {{ __('اكتب {points} في رسالة التهنئة.') }}</p>
         </div>
+    </x-form-dialog>
+
+    <x-form-dialog id="dlg-cashback" :label="__('الكاش باك')" :action="route('loyalty.cashback')">
+        <label class="fd-check sm:col-span-2"><input type="hidden" name="enabled" value="0"><input type="checkbox" name="enabled" value="1"><span><span class="block font-medium">{{ __('الكاش باك مفعّل') }}</span><span class="text-xs text-slate-500">{{ __('يكسبه العملاء المسجلون من مشترياتهم ويستعملونه في نقطة البيع') }}</span></span></label>
+        <div><label class="label">{{ __('النسبة العامة %') }}</label><input name="rate" type="number" step="0.01" min="0" max="100" class="input tabular-nums" required></div>
+        <div><label class="label">{{ __('الحد الأعلى للفاتورة (ريال، 0 = بلا حد)') }}</label><input name="max_per_invoice" type="number" step="0.01" min="0" class="input tabular-nums"></div>
+        <div><label class="label">{{ __('أقصى % من الفاتورة') }}</label><input name="max_redeem_pct" type="number" min="1" max="100" class="input tabular-nums" required></div>
+        <div><label class="label">{{ __('الصلاحية (أيام، 0 = لا ينتهي)') }}</label><input name="expiry_days" type="number" min="0" max="3650" class="input tabular-nums" required></div>
+        @if ($categories->isNotEmpty())
+        <div class="sm:col-span-2"><label class="label">{{ __('نسبة التصنيف % (فارغ = العامة)') }}</label>
+            <div class="grid max-h-48 gap-1 overflow-y-auto rounded-xl border border-slate-200 p-2 sm:grid-cols-2 dark:border-slate-700">@foreach ($categories as $i => $c)<label class="flex items-center justify-between gap-2 rounded px-1 text-sm"><span class="truncate">{{ $c->name }}</span><input type="hidden" name="categories[{{ $i }}][id]" value="{{ $c->id }}"><input name="categories[{{ $i }}][rate]" type="number" min="0" max="100" step="0.01" value="{{ $cashback['categories'][$c->id] ?? '' }}" class="input w-24 !py-1 tabular-nums" placeholder="{{ __('العامة') }}" aria-label="{{ __('النسبة') }}"></label>@endforeach</div></div>
+        @endif
+        <div class="sm:col-span-2"><label class="label">{{ __('نسبة الصنف % (تغلب نسبة التصنيف)') }}</label>
+            <div class="space-y-1.5">
+                @foreach ([...collect($cashback['products'])->map(fn ($r, $id) => ['id' => $id, 'rate' => $r])->values()->all(), ...array_fill(0, 3, ['id' => null, 'rate' => null])] as $i => $row)
+                    <div class="flex gap-2"><select name="products[{{ $i }}][id]" class="input min-w-0 flex-1 !py-1" aria-label="{{ __('الصنف') }}"><option value="">{{ __('— اختر صنفًا —') }}</option>@foreach ($products as $pr)<option value="{{ $pr->id }}" @selected($row['id'] == $pr->id)>{{ $pr->name }}</option>@endforeach</select><input name="products[{{ $i }}][rate]" type="number" min="0" max="100" step="0.01" value="{{ $row['rate'] }}" class="input w-24 !py-1 tabular-nums" placeholder="%" aria-label="{{ __('النسبة') }}"></div>
+                @endforeach
+            </div>
+        </div>
+        <p class="text-xs text-slate-500 sm:col-span-2">{{ __('يُحسب على المدفوع بغير الكاش باك والنقاط: نسبة الصنف إن حُددت، وإلا نسبة تصنيفه، وإلا النسبة العامة. المرتجع يلغي الكاش باك المكتسب ويعيد المستعمل، وكل دفعة تنتهي بعد مدة الصلاحية.') }}</p>
     </x-form-dialog>
 
     <x-form-dialog id="dlg-tier" :label="__('مستوى عملاء')" :action="route('loyalty.tiers.store')">

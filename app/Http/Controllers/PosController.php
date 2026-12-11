@@ -216,7 +216,7 @@ class PosController extends Controller
             'rxLoad' => $register && $request->filled('rx') && ($visit = MedicalVisit::where('establishment_id', $user->establishment_id)->where('number', (string) $request->query('rx'))->first())
                 ? Pharmacy::posLoad($visit) : null,
             'parties' => Party::where('establishment_id', $user->establishment_id)->where('is_customer', true)->orderBy('name')
-                ->select(['id', 'public_id', 'name', 'kind', 'phone', 'vat_number', 'cr_number', 'address', 'balance', 'credit_limit', 'loyalty_points', 'price_list_id', 'payment_terms_days'])
+                ->select(['id', 'public_id', 'name', 'kind', 'phone', 'vat_number', 'cr_number', 'address', 'balance', 'credit_limit', 'loyalty_points', 'cashback_balance', 'price_list_id', 'payment_terms_days'])
                 ->selectSub(CustomerGroup::whereColumn('id', 'parties.customer_group_id')->select('price_list_id'), 'group_price_list_id')
                 ->selectSub(CustomerDeposit::whereColumn('party_id', 'parties.id')->where('status', 'open')->selectRaw('COALESCE(SUM(amount - used_amount - refunded_amount), 0)'), 'deposit_balance')
                 // الرصيد المدفوع مسبقًا (TAS-3372): رقم بطاقة العميل السارية، فتُملأ به نافذة البطاقة عند اختياره
@@ -270,6 +270,7 @@ class PosController extends Controller
             'allowNegative' => (bool) ($user->establishment->settings['allow_negative_stock'] ?? false),
             'pricesIncludeVat' => (bool) $user->establishment->prices_include_vat,
             'loyalty' => Loyalty::enabled($user->establishment) ? Loyalty::settings($user->establishment) : null,
+            'cashback' => \App\Services\Cashback::enabled($user->establishment) ? \App\Services\Cashback::settings($user->establishment) : null,
             'goalOn' => (bool) CustomerGoals::settings($user->establishment),
             // وضع المطعم: الطاولات والطلبات المفتوحة تُحمَّل من الخادم (يشترك فيها كل أجهزة الفرع والمطبخ)
             // توصيل سطور الفاتورة (TAS-2911): المندوبون وشركات الشحن، وعناوين العميل تُحمَّل عند الحاجة
@@ -1075,6 +1076,8 @@ class PosController extends Controller
             'public_qr' => Barcode::qrDataUri(StoreDomain::route('invoices.public', $invoice->public_token), 240), // لشاشة العميل
             'points_earned' => (int) LoyaltyTransaction::where('invoice_id', $invoice->id)->where('type', 'earn')->sum('points'),
             'points_balance' => $invoice->party_id ? (int) Party::whereKey($invoice->party_id)->value('loyalty_points') : null,
+            'cashback_earned' => round((float) \App\Models\CashbackTransaction::where('invoice_id', $invoice->id)->where('type', 'earn')->sum('amount'), 2),
+            'cashback_balance' => $invoice->party_id ? round((float) Party::whereKey($invoice->party_id)->value('cashback_balance'), 2) : null,
             // مكافآت هدف الشراء التي استحقها العميل بهذه الفاتورة
             'goal_rewards' => ($rw = CustomerGoalReward::with('giftCard:id,public_id,code,public_token')->where('invoice_id', $invoice->id)->get())->isEmpty() ? collect() : $rw
                 ->map(function ($r) use ($invoice) {

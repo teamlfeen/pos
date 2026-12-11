@@ -70,6 +70,8 @@ class CustomerWallet
             // رصيد بطاقات الهدية والاسترجاع (القسائم في المكافآت)، والمدفوع مسبقًا منفصلًا (TAS-3372)، والرصيد الدائن في حساب العميل
             'balance' => ($b = round((float) $balances->whereNotIn('type', ['promo', 'prepaid'])->sum('balance'), 2)) > 0 ? $b : null,
             'prepaid' => ($pp = round((float) $balances->where('type', 'prepaid')->sum('balance'), 2)) > 0 ? $pp : null,
+            // الكاش باك (TAS-3373) مستقل عن النقاط، ويظهر متى فعّله المتجر فقط
+            'cashback' => \App\Services\Cashback::enabled($est) && ($cb = round((float) $party->cashback_balance, 2)) > 0 ? $cb : null,
             'credit' => ($c = round(max(0, -(float) $party->balance), 2)) > 0 ? $c : null,
             'order' => $order ? ['number' => $order['number'], 'label' => $order['label'], 'open' => $order['open'], 'url' => $order['url']] : null,
             'rewards' => $rewards,

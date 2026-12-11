@@ -71,6 +71,7 @@ use App\Http\Controllers\LfeenPayController;
 use App\Http\Controllers\LfeenPaymentController;
 use App\Http\Controllers\LoyaltyCardController;
 use App\Http\Controllers\LoyaltyController;
+use App\Http\Controllers\CashbackController;
 use App\Http\Controllers\MailAccountController;
 use App\Http\Controllers\MailController;
 use App\Http\Controllers\ManageController;
@@ -1011,6 +1012,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/cheques/{cheque}/represent', [ChequeController::class, 'represent'])->name('cheques.represent');
     Route::post('/cheques/{cheque}/bounce', [ChequeController::class, 'bounce'])->name('cheques.bounce');
     Route::post('/parties/{party}/loyalty', [LoyaltyController::class, 'adjust'])->name('parties.loyalty');
+    Route::post('/parties/{party}/cashback', [CashbackController::class, 'adjust'])->name('parties.cashback');
 
     Route::get('/pos', [PosController::class, 'index'])->name('pos');
     Route::post('/pos/sale', [PosController::class, 'store'])->name('pos.store');
@@ -2230,6 +2232,7 @@ Route::middleware('auth')->group(function () {
         });
         Route::get('/loyalty', [LoyaltyController::class, 'index'])->name('loyalty.index');
         Route::put('/loyalty', [LoyaltyController::class, 'update'])->name('loyalty.update');
+        Route::put('/loyalty/cashback', [CashbackController::class, 'update'])->name('loyalty.cashback');
         Route::put('/loyalty/referral', [LoyaltyController::class, 'referral'])->name('loyalty.referral');
         Route::match(['post', 'put'], '/loyalty/cashouts/{cashout}/pay', [LoyaltyController::class, 'payCashout'])->name('loyalty.cashouts.pay');
         Route::match(['post', 'put'], '/loyalty/cashouts/{cashout}/reject', [LoyaltyController::class, 'rejectCashout'])->name('loyalty.cashouts.reject');

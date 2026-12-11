@@ -64,8 +64,9 @@ class InvoiceView
             'zatcaQr' => Barcode::qrDataUri($invoice->zatca_qr ?? '', 200),
             'linkQr' => Barcode::qrDataUri(StoreDomain::route('invoices.public', $invoice->public_token), 160),
             'barcode' => Barcode::code128DataUri($invoice->number, 40),
-            'methods' => CashMovement::METHODS + ['credit' => 'آجل', 'deposit' => 'من العربون', 'points' => 'نقاط الولاء', 'gift_card' => 'بطاقة هدية', 'rental_security' => 'من تأمين الإيجار', 'insurance' => 'حصة شركة التأمين', 'voucher_clawback' => 'خصم قسيمة مستخدمة'],
+            'methods' => CashMovement::METHODS + ['credit' => 'آجل', 'deposit' => 'من العربون', 'points' => 'نقاط الولاء', 'cashback' => 'كاش باك', 'gift_card' => 'بطاقة هدية', 'rental_security' => 'من تأمين الإيجار', 'insurance' => 'حصة شركة التأمين', 'voucher_clawback' => 'خصم قسيمة مستخدمة'],
             'loyalty' => self::loyalty($invoice),
+            'cashback' => self::cashback($invoice),
             'forPdf' => $forPdf,
             'terms' => self::branchLogo(InvoiceTerms::forPrint($invoice->establishment), $invoice),
             // علامة الفرع (TAS-2971) فوق اسم المنشأة القانوني، وnull = لا هوية خاصة
@@ -132,6 +133,24 @@ class InvoiceView
             'earned' => (int) $tx->whereIn('type', ['earn', 'reverse'])->sum('points'),
             'used' => (int) $tx->whereIn('type', ['redeem', 'refund'])->sum('points'),
             'balance' => (int) $tx->last()->balance_after,
+        ];
+    }
+
+    /** كاش باك الفاتورة للطباعة (TAS-3373): المكتسب (أو الملغى بالمرتجع)، والمستعمل، والرصيد بعدها */
+    public static function cashback(Invoice $invoice): ?array
+    {
+        if (! $invoice->exists) {
+            return null;
+        }
+        $tx = \App\Models\CashbackTransaction::where('invoice_id', $invoice->id)->orderBy('id')->get();
+        if ($tx->isEmpty()) {
+            return null;
+        }
+
+        return [
+            'earned' => round((float) $tx->whereIn('type', ['earn', 'reverse'])->sum('amount'), 2),
+            'used' => round((float) $tx->whereIn('type', ['redeem', 'refund'])->sum('amount'), 2),
+            'balance' => (float) $tx->last()->balance_after,
         ];
     }
 

@@ -9,4 +9,7 @@
         @if ($loyalty && $on('loyalty'))
             <tr><td colspan="2" style="padding-top:3px">نقاط الولاء: @if ($loyalty['used']){{ $loyalty['used'] < 0 ? 'مستخدمة' : 'مُرجعة' }} {{ number_format(abs($loyalty['used'])) }} · @endif @if ($loyalty['earned']){{ $loyalty['earned'] > 0 ? 'مكتسبة' : 'ملغاة' }} <bdi dir="ltr">{{ number_format(abs($loyalty['earned'])) }}</bdi> · @endif الرصيد <span dir="ltr">{{ number_format($loyalty['balance']) }}</span></td></tr>
         @endif
+        @if (($cashback ?? null) && $on('loyalty'))
+            <tr><td colspan="2" style="padding-top:3px">كاش باك: @if ($cashback['used']){{ $cashback['used'] < 0 ? 'مستعمل' : 'مُرجع' }} <bdi dir="ltr">{{ number_format(abs($cashback['used']), 2) }}</bdi> · @endif @if ($cashback['earned']){{ $cashback['earned'] > 0 ? 'مكتسب' : 'ملغى' }} <bdi dir="ltr">{{ number_format(abs($cashback['earned']), 2) }}</bdi> · @endif الرصيد <span dir="ltr">{{ number_format($cashback['balance'], 2) }}</span></td></tr>
+        @endif
     </table>

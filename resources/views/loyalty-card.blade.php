@@ -304,8 +304,8 @@
             // الحقول بأماكنها كما في CardDesign::entries: الظاهر بالترتيب، والزائد عن حد المكان ينتقل إلى التالي
             function entries() {
                 const out = {header: [], primary: [], secondary: [], back: []};
-                const values = {points: sample.points, value: sample.value, tier: sample.tier, balance: sample.balance, name: sample.name, code: sample.code, order: sample.order, cards: sample.cards};
-                const types = {points: 'int', value: 'money', balance: 'money', tier: 'text', name: 'text', code: 'text', order: 'text', cards: 'money'};
+                const values = {points: sample.points, value: sample.value, tier: sample.tier, balance: sample.balance, name: sample.name, code: sample.code, order: sample.order, cards: sample.cards, cashback: sample.cashback};
+                const types = {points: 'int', value: 'money', balance: 'money', tier: 'text', name: 'text', code: 'text', order: 'text', cards: 'money', cashback: 'money'};
                 form.querySelectorAll('[data-row]').forEach(r => {
                     const f = r.dataset.row;
                     if (!r.querySelector('[name="fields[]"]').checked || values[f] == null) return;

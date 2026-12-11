@@ -30,7 +30,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * إصدار فاتورة بيع من صندوق:
  * items:    [{product_id, unit_id?, quantity, price?, discount?}] — الكمية بوحدة البيع، والمخزون ينخصم بالوحدة الأساسية (الكمية × المعامل)
- * payments: [{method: cash|card|transfer|credit|deposit|points|gift_card, amount, payment_terminal_id?, financial_account_id?, reference?, gift_card?: رقم البطاقة, gift_card_pin?, meta?: تفاصيل الدفع الإلكتروني}]
+ * payments: [{method: cash|card|transfer|credit|deposit|points|cashback|gift_card, amount, payment_terminal_id?, financial_account_id?, reference?, gift_card?: رقم البطاقة, gift_card_pin?, meta?: تفاصيل الدفع الإلكتروني}]
  * extra:    preview = true يُرجع فاتورة غير محفوظة بأسطرها وإجمالياتها بلا أي أثر (رابط الدفع ينتظر الدفع قبل الإصدار، TAS-3017)،
  *           وregister_session_id لوردية الصندوق حين أُغلقت قبل تأكيد الدفع.
  */
@@ -250,6 +250,7 @@ class SaleService
 
             $this->applyPayments($invoice, $register, $payments, $charged, $party, $user, 'in', 'sale');
             app(Loyalty::class)->earn($invoice, $user);
+            app(Cashback::class)->earn($invoice, $user);
             app(CustomerGoals::class)->check($invoice, $user);
 
             $invoice->zatca_qr = ZatcaQr::forInvoice($invoice->setRelation('establishment', $est));
@@ -517,7 +518,7 @@ class SaleService
     }
 
     /** يتحقق من المجموع: الشبكة والتحويل والآجل ما يزيدون عن الإجمالي، والنقد ممكن يزيد (الباقي للعميل) */
-    public const METHODS = ['cash', 'card', 'transfer', 'credit', 'deposit', 'points', 'gift_card', 'rental_security', 'insurance'];
+    public const METHODS = ['cash', 'card', 'transfer', 'credit', 'deposit', 'points', 'cashback', 'gift_card', 'rental_security', 'insurance'];
 
     /** يتحقق من البطاقة ورصيدها (مجموع المبالغ لو تكررت نفس البطاقة) — الخصم الفعلي بقفل داخل المعاملة */
     private function giftCard(array $p, ?int $establishmentId, array $all): int
@@ -617,6 +618,11 @@ class SaleService
             app(Loyalty::class)->pointsFor($party, $points, $total, $party ? Establishment::find($party->establishment_id) : new Establishment);
         }
 
+        $cashback = array_sum(array_map(fn ($p) => $p['method'] === 'cashback' ? $p['amount'] : 0, $payments));
+        if ($cashback > 0) {
+            app(Cashback::class)->check($party, $cashback, $total, $party ? Establishment::find($party->establishment_id) : new Establishment);
+        }
+
         // الباقي يُخصم من النقد المستلم
         $change = round($cash + $nonCash - $total, 2);
         foreach ($payments as &$p) {
@@ -681,6 +687,10 @@ class SaleService
                 $direction === 'in'
                     ? app(Loyalty::class)->redeem($doc, $party, (float) $p['amount'], $user)
                     : app(Loyalty::class)->refund($doc, $party, (float) $p['amount'], $user);
+            } elseif ($p['method'] === 'cashback') {
+                $direction === 'in'
+                    ? app(Cashback::class)->redeem($doc, $party, (float) $p['amount'], $user)
+                    : app(Cashback::class)->refund($doc, $party, (float) $p['amount'], $user);
             } elseif (isset($charged[$i])) {
                 $movement = CashMovement::find($charged[$i]->cash_movement_id);
                 $movement->update(['source_type' => $doc->getMorphClass(), 'source_id' => $doc->id, 'party_id' => $party?->id, 'category' => $category]);

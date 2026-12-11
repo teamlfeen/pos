@@ -48,7 +48,7 @@ class LedgerAudit
         $bal = DB::table('journal_lines')->join('journal_entries as e', 'e.id', '=', 'journal_lines.journal_entry_id')
             ->join('ledger_accounts as a', 'a.id', '=', 'journal_lines.ledger_account_id')
             ->where('e.establishment_id', $estId)->where('e.status', 'posted')
-            ->whereIn('a.system_key', ['receivable', 'payable', 'inventory', 'gift_cards', 'customer_deposits'])
+            ->whereIn('a.system_key', ['receivable', 'payable', 'inventory', 'gift_cards', 'customer_deposits', 'cashback_liability'])
             ->groupBy('a.system_key')->selectRaw('a.system_key k, SUM(debit) - SUM(credit) b')->pluck('b', 'k')->map(fn ($v) => (float) $v);
 
         // 3) الذمم: صافي حسابي العملاء والموردين = مجموع أرصدة الأطراف (مستحق لنا +)
@@ -64,6 +64,10 @@ class LedgerAudit
         // 5) بطاقات الهدايا: الالتزام = أرصدة البطاقات السارية
         $cards = (float) DB::table('gift_cards')->where('establishment_id', $estId)->where('status', 'active')->sum('balance');
         $add('gift_cards', 'التزام بطاقات الهدايا', -($bal['gift_cards'] ?? 0), $cards, __('حساب الالتزام مقابل أرصدة البطاقات السارية.'));
+
+        // الكاش باك (TAS-3373): الالتزام = مجموع أرصدة العملاء
+        $cashback = (float) DB::table('parties')->where('establishment_id', $estId)->sum('cashback_balance');
+        $add('cashback_liability', 'التزام الكاش باك', -($bal['cashback_liability'] ?? 0), $cashback, __('حساب الالتزام مقابل أرصدة الكاش باك للعملاء.'));
 
         // 6) العربون: الالتزام (بدون الضريبة اللي استحقت وقت القبض) = المتبقي من العربون المفتوح
         $deposits = (float) DB::table('customer_deposits')->where('establishment_id', $estId)->where('status', 'open')

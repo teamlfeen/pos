@@ -1729,5 +1729,8 @@
     "تعذّر المسح.": "Scan failed.",
     "حصّل :amount": "Collect :amount",
     "كل القطع (:t)": "All pieces (:t)",
-    "نوع الشحنة يتطلب توقيع المستلم.": "This shipment type requires the receiver's signature."
+    "نوع الشحنة يتطلب توقيع المستلم.": "This shipment type requires the receiver's signature.",
+    "كاش باك": "Cashback",
+    "الكاش باك": "Cashback",
+    "استخدام الكاش باك حتى": "Use cashback up to"
 }

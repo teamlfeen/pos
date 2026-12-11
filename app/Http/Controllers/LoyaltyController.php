@@ -38,6 +38,13 @@ class LoyaltyController extends Controller
 
         return view('loyalty', [
             'settings' => Loyalty::settings($est),
+            // الكاش باك (TAS-3373): الإعداد والالتزام القائم (ح/2112)
+            'cashback' => \App\Services\Cashback::settings($est),
+            'cbStats' => [
+                'liability' => round((float) Party::where('establishment_id', $est->id)->sum('cashback_balance'), 2),
+                'members' => Party::where('establishment_id', $est->id)->where('cashback_balance', '>', 0)->count(),
+                'month' => round((float) \App\Models\CashbackTransaction::where('establishment_id', $est->id)->whereIn('type', ['earn', 'reverse'])->where('created_at', '>=', $since)->sum('amount'), 2),
+            ],
             'referral' => Referrals::settings($est),
             'referrers' => Referrals::report($est->id),
             'refTotals' => Referrals::totals($est->id),

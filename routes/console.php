@@ -79,6 +79,11 @@ Artisan::command('loyalty:birthday', function (Loyalty $loyalty) {
 })->purpose('إضافة نقاط هدية عيد الميلاد للعملاء اللي عيدهم اليوم');
 Schedule::command('loyalty:birthday')->dailyAt('00:25')->timezone(config('app.display_timezone'));
 
+Artisan::command('cashback:expire', function (\App\Services\Cashback $cashback) {
+    $this->info('كاش باك منتهٍ: '.number_format($cashback->expire(), 2));
+})->purpose('إنهاء دفعات الكاش باك التي فات تاريخها');
+Schedule::command('cashback:expire')->dailyAt('00:22')->timezone(config('app.display_timezone'));
+
 Artisan::command('gift-cards:expire', function (GiftCardService $service) {
     $this->info('بطاقات انتهت: '.$service->expire());
 })->purpose('إنهاء بطاقات الهدايا اللي فات تاريخها وتحويل رصيدها لإيراد');

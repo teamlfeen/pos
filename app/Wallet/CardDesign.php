@@ -43,10 +43,12 @@ class CardDesign
         // مركز خدمة العميل (TAS-3364)
         'order' => 'آخر طلب وحالته',
         'cards' => 'رصيد بطاقات الهدية والقسائم',
+        // الكاش باك (TAS-3373): يظهر متى فعّله المتجر
+        'cashback' => 'الكاش باك',
     ];
 
     /** التسمية الافتراضية لكل حقل على البطاقة نفسها */
-    public const FIELD_LABELS = ['points' => 'النقاط', 'value' => 'قيمة النقاط', 'tier' => 'المستوى', 'balance' => 'رصيدك', 'name' => 'العميل', 'code' => 'رقم العميل', 'order' => 'طلبك', 'cards' => 'بطاقات الرصيد'];
+    public const FIELD_LABELS = ['points' => 'النقاط', 'value' => 'قيمة النقاط', 'tier' => 'المستوى', 'balance' => 'رصيدك', 'name' => 'العميل', 'code' => 'رقم العميل', 'order' => 'طلبك', 'cards' => 'بطاقات الرصيد', 'cashback' => 'كاش باك'];
 
     /** أماكن الحقول (TAS-2966): الرأس بجانب الاسم، والرئيسي بخط كبير على الشريط، والحقول تحته، وخلف البطاقة */
     public const PLACES = ['header' => 'رأس البطاقة', 'primary' => 'الحقل الرئيسي', 'secondary' => 'الحقول الثانوية', 'back' => 'خلف البطاقة'];
@@ -73,10 +75,10 @@ class CardDesign
         'instagram' => ['إنستغرام', 'text'], 'x' => ['إكس (تويتر)', 'text'], 'tiktok' => ['تيك توك', 'text'], 'snapchat' => ['سناب شات', 'text'], 'address' => ['العنوان', 'text'],
     ];
 
-    private const DEFAULT_FIELDS = ['points', 'order', 'value', 'tier', 'cards', 'name', 'code'];
+    private const DEFAULT_FIELDS = ['points', 'order', 'value', 'tier', 'cards', 'cashback', 'name', 'code'];
 
     /** إصدار قائمة الحقول: التصميم المحفوظ قبل TAS-3364 (بلا fields_v) تُضاف إليه حقول الطلب وبطاقات الرصيد مرة واحدة */
-    private const FIELDS_VERSION = 2;
+    public const FIELDS_VERSION = 3;
 
     /**
      * التصميم المحفوظ بعد التطبيع.
@@ -104,7 +106,10 @@ class CardDesign
         $fields = array_key_exists('fields', $d) && is_array($d['fields'])
             ? array_values(array_unique(array_filter($d['fields'], fn ($f) => is_string($f) && isset(self::FIELDS[$f])))) : self::DEFAULT_FIELDS;
         if (array_key_exists('fields', $d) && (int) ($d['fields_v'] ?? 1) < self::FIELDS_VERSION) {
-            $fields = array_values(array_unique([...array_slice(array_diff($fields, ['order']), 0, 1), 'order', ...array_slice(array_values(array_diff($fields, ['order'])), 1), 'cards']));
+            if ((int) ($d['fields_v'] ?? 1) < 2) {
+                $fields = array_values(array_unique([...array_slice(array_diff($fields, ['order']), 0, 1), 'order', ...array_slice(array_values(array_diff($fields, ['order'])), 1), 'cards']));
+            }
+            $fields = array_values(array_unique([...$fields, 'cashback'])); // الإصدار 3: الكاش باك (TAS-3373)
         }
         $stripImage = $file($d['strip_image'] ?? null);
         $strip = $pick(self::STRIPS, $d['strip'] ?? null, 'pattern');
@@ -192,7 +197,7 @@ class CardDesign
     public static function entries(array $d, array $v): array
     {
         $out = ['header' => [], 'primary' => [], 'secondary' => [], 'back' => []];
-        $types = ['points' => 'int', 'value' => 'money', 'balance' => 'money', 'tier' => 'text', 'name' => 'text', 'code' => 'text', 'order' => 'text', 'cards' => 'money'];
+        $types = ['points' => 'int', 'value' => 'money', 'balance' => 'money', 'tier' => 'text', 'name' => 'text', 'code' => 'text', 'order' => 'text', 'cards' => 'money', 'cashback' => 'money'];
         foreach ($d['fields'] as $f) {
             if (($v[$f] ?? null) === null || $v[$f] === '') {
                 continue;

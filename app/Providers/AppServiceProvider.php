@@ -80,6 +80,7 @@ class AppServiceProvider extends ServiceProvider
             'eos_settlement' => \App\Models\EosSettlement::class,
             'customer_deposit' => \App\Models\CustomerDeposit::class,
             'loyalty_transaction' => \App\Models\LoyaltyTransaction::class,
+            'cashback_transaction' => \App\Models\CashbackTransaction::class,
             'prepaid_expense' => \App\Models\PrepaidExpense::class,
             'branch_utility_bill' => \App\Models\BranchUtilityBill::class,
             'purchase_order' => \App\Models\PurchaseOrder::class,
@@ -109,6 +110,7 @@ class AppServiceProvider extends ServiceProvider
         \App\Models\StockMovement::created(fn ($m) => \App\Accounting\Ledger::queue($m));
         // بطاقات المحفظة تتحدث مع كل حركة نقاط أو رصيد، ومع تغيّر حالة بطاقة الهدية أو صلاحيتها
         \App\Models\LoyaltyTransaction::created(fn ($t) => \App\Models\WalletPass::refreshFor($t->party));
+        \App\Models\CashbackTransaction::created(fn ($t) => \App\Models\WalletPass::refreshFor($t->party));
         \App\Models\GiftCardTransaction::created(fn ($t) => \App\Models\WalletPass::refreshFor($t->card));
         \App\Models\GiftCard::updated(fn ($c) => $c->wasChanged(['status', 'expires_on', 'recipient_name']) ? \App\Models\WalletPass::refreshFor($c) : null);
         // بطاقة العميل مركز خدمة (TAS-3364): رصيد بطاقاته وحالة آخر طلب ورصيده وآخر فاتورة، ورسالة شاشة القفل عند تغيّر الطلب

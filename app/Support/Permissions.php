@@ -194,7 +194,7 @@ class Permissions
             'online-payments' => ['الدفع الإلكتروني', ['online-payments'], ['settings']],
             'integrations' => ['ربط زد وسلة', ['integrations'], ['settings']],
             'developers' => ['الواجهة البرمجية: المفاتيح والتطبيقات ونقاط Webhooks وسجل الطلبات', ['developers', 'oauth-apps'], ['settings']],
-            'loyalty' => ['برنامج الولاء', ['loyalty', 'parties.loyalty'], ['settings']],
+            'loyalty' => ['برنامج الولاء', ['loyalty', 'parties.loyalty', 'parties.cashback'], ['settings']],
             'imports' => ['استيراد البيانات', ['imports'], null],
             'restaurant' => ['الطاولات وأقسام المطبخ والإضافات والمنيو الإلكتروني', ['restaurant.tables', 'restaurant.stations', 'restaurant.modifiers', 'menu-settings'], ['settings']],
             'delivery-apps' => ['تطبيقات التوصيل', ['restaurant.delivery-apps'], ['settings']],

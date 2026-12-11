@@ -33,6 +33,14 @@
                             الرصيد <b class="mono">{{ number_format($loyalty['balance']) }}</b>
                         </div>
                     @endif
+                    @if ($cashback ?? null)
+                        <div style="margin-top:6px;padding-top:6px;border-top:1px solid #f4f4f5">
+                            <b>كاش باك</b> <span class="en">Cashback</span><br>
+                            @if ($cashback['used']){{ $cashback['used'] < 0 ? 'مستعمل' : 'مُرجع' }} <b class="mono">{{ number_format(abs($cashback['used']), 2) }}</b> · @endif
+                            @if ($cashback['earned']){{ $cashback['earned'] > 0 ? 'مكتسب' : 'ملغى' }} <b class="mono">{{ number_format(abs($cashback['earned']), 2) }}</b> · @endif
+                            الرصيد <b class="mono">{{ number_format($cashback['balance'], 2) }}</b>
+                        </div>
+                    @endif
                 </td></tr></table>
             @else
                 <table class="cardt"><tr><td style="padding:0">

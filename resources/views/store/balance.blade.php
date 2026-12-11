@@ -5,7 +5,7 @@
 @php
     $money = fn ($v) => number_format((float) $v, 2);
     $r = fn ($name, $params = []) => \App\Support\StoreDomain::route('store.'.$name, [$store->slug, ...$params]);
-    $empty = ! $prepaid && ! $mine['points'] && ! $mine['prepaid'] && ! $mine['balance'] && ! $mine['credit'] && ! $mine['tier'] && ! $mine['stamps'] && ! $mine['rewards'] && ! $goals;
+    $empty = ! $prepaid && ! $mine['points'] && ! $mine['prepaid'] && ! $mine['cashback'] && ! $mine['balance'] && ! $mine['credit'] && ! $mine['tier'] && ! $mine['stamps'] && ! $mine['rewards'] && ! $goals;
 @endphp
 
 @section('content')
@@ -24,6 +24,7 @@
                 </div>
                 <dl class="mt-4 grid gap-4 sm:grid-cols-3">
                     @if ($mine['points'])<div data-points><dt class="text-xs text-slate-500">{{ __('النقاط') }}</dt><dd class="text-2xl font-bold tabular-nums">{{ number_format($mine['points']) }}</dd><dd class="text-xs text-slate-500">{{ __('تساوي') }} {{ $money($mine['points_value']) }} <x-sar /></dd></div>@endif
+                    @if ($mine['cashback'])<div data-cashback><dt class="text-xs text-slate-500">{{ __('الكاش باك') }}</dt><dd class="text-2xl font-bold tabular-nums">{{ $money($mine['cashback']) }} <x-sar /></dd><dd class="text-xs text-slate-500">{{ __('يُستعمل في مشترياتك القادمة') }}</dd></div>@endif
                     @if ($mine['prepaid'])<div data-prepaid><dt class="text-xs text-slate-500">{{ __('الرصيد المدفوع مسبقًا') }}</dt><dd class="text-2xl font-bold tabular-nums">{{ $money($mine['prepaid']) }} <x-sar /></dd></div>@endif
                     @if ($mine['balance'])<div><dt class="text-xs text-slate-500">{{ __('بطاقات الرصيد') }}</dt><dd class="text-2xl font-bold tabular-nums">{{ $money($mine['balance']) }} <x-sar /></dd></div>@endif
                     @if ($mine['credit'])<div><dt class="text-xs text-slate-500">{{ __('رصيدك لدى المتجر') }}</dt><dd class="text-2xl font-bold tabular-nums">{{ $money($mine['credit']) }} <x-sar /></dd></div>@endif

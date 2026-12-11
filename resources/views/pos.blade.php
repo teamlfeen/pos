@@ -247,7 +247,7 @@
                     <select id="party" class="input" data-picker="customer">
                         <option value="">{{ __('عميل نقدي') }}</option>
                         @foreach ($parties as $p)
-                            <option value="{{ $p->id }}" data-phone="{{ $p->phone }}" data-kind="{{ $p->kind }}" data-vat="{{ $p->vat_number }}" @if ($p->kind === 'company' && ! ($taxFree ?? false)) data-gaps="{{ implode(__('، و'), \App\Services\Tax::buyerGaps($p)) }}" data-file="{{ route('parties.show', $p) }}" @endif data-deposit="{{ (float) $p->deposit_balance }}" @if ($p->prepaid_code) data-prepaid="{{ $p->prepaid_code }}" @endif data-terms="{{ (int) $p->payment_terms_days }}" data-points="{{ (int) $p->loyalty_points }}" data-pl="{{ $p->price_list_id ?: $p->group_price_list_id }}" @isset($partyTiers[$p->id]) data-tier="{{ $partyTiers[$p->id]['name'] }}" data-tier-pct="{{ $partyTiers[$p->id]['discount'] }}" data-tier-mult="{{ $partyTiers[$p->id]['multiplier'] }}" @endisset>{{ $p->name }}{{ $p->kind === 'company' ? ' ('.__('شركة').')' : '' }}{{ (float) $p->deposit_balance > 0 ? ' · '.__('رصيد').' '.number_format((float) $p->deposit_balance, 2) : '' }}{{ $loyalty && $p->loyalty_points > 0 ? ' · '.number_format($p->loyalty_points).' '.__('نقطة') : '' }}</option>
+                            <option value="{{ $p->id }}" data-phone="{{ $p->phone }}" data-kind="{{ $p->kind }}" data-vat="{{ $p->vat_number }}" @if ($p->kind === 'company' && ! ($taxFree ?? false)) data-gaps="{{ implode(__('، و'), \App\Services\Tax::buyerGaps($p)) }}" data-file="{{ route('parties.show', $p) }}" @endif data-deposit="{{ (float) $p->deposit_balance }}" @if ($p->prepaid_code) data-prepaid="{{ $p->prepaid_code }}" @endif data-terms="{{ (int) $p->payment_terms_days }}" data-points="{{ (int) $p->loyalty_points }}" @if ($cashback && (float) $p->cashback_balance > 0) data-cashback="{{ (float) $p->cashback_balance }}" @endif data-pl="{{ $p->price_list_id ?: $p->group_price_list_id }}" @isset($partyTiers[$p->id]) data-tier="{{ $partyTiers[$p->id]['name'] }}" data-tier-pct="{{ $partyTiers[$p->id]['discount'] }}" data-tier-mult="{{ $partyTiers[$p->id]['multiplier'] }}" @endisset>{{ $p->name }}{{ $p->kind === 'company' ? ' ('.__('شركة').')' : '' }}{{ (float) $p->deposit_balance > 0 ? ' · '.__('رصيد').' '.number_format((float) $p->deposit_balance, 2) : '' }}{{ $loyalty && $p->loyalty_points > 0 ? ' · '.number_format($p->loyalty_points).' '.__('نقطة') : '' }}</option>
                         @endforeach
                     </select>
                     {{-- نوع الفاتورة يُحدَّد في نافذة الدفع: ضريبية (B2B) تلقائيًا للشركة، ومبسطة للفرد والعميل النقدي --}}
@@ -665,6 +665,7 @@
                 <div class="hidden" aria-hidden="true">
                     @if (\App\Support\Addons::on(auth()->user()->establishment, 'gift_cards'))<button type="button" id="giftBtn" tabindex="-1" onclick="POS.giftDialog()"></button>@endif
                     <button type="button" id="ptsBtn" class="hidden" tabindex="-1" onclick="POS.addPay('points')"></button>
+                    <button type="button" id="cbBtn" class="hidden" tabindex="-1" onclick="POS.addPay('cashback')"></button>
                     <button type="button" id="depBtn" class="hidden" tabindex="-1" onclick="POS.addPay('deposit')"></button>
                 </div>
             </div>
@@ -1027,6 +1028,7 @@
         const REG_LOC = {{ (int) $register->location_id }}; // موقع الصندوق: غيره يُصرف بورقة فسح
         const REG_LOC_NAME = {{ Js::from($register->location?->name ?? __('الصندوق')) }};
         const LOY = @json($loyalty);
+        const CB = @json($cashback); // الكاش باك (TAS-3373): رصيد مالي مستقل عن النقاط
         const LISTS = @json($priceLists);
         const CAN_PRICE = @json($canPriceList); // تعديل سعر السطر (والصنف بلا سعر يكتب سعره أي بائع)
         const BELOW_MODE = @json(\App\Services\BelowCost::mode(auth()->user()->establishment)), BELOW_WARN = BELOW_MODE === 'warn'; // البيع بأقل من التكلفة (TAS-3045)
@@ -1043,6 +1045,7 @@
             credit: '<circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0M17 8h4M19 6v4"/>',
             split: '<path d="M4 6h7l3 6-3 6H4M14 12h6M17 9l3 3-3 3"/>',
             gift: '<rect x="3.5" y="9" width="17" height="11" rx="1.5"/><path d="M12 9v11M3.5 13h17M12 9S10.5 4 8 5s0 4 4 4Zm0 0s1.5-5 4-4 0 4-4 4Z"/>',
+            cashback: '<path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/><path d="M12 8v8M9.5 10.5c0-1 1-1.5 2.5-1.5s2.5.6 2.5 1.6c0 2.4-5 1-5 3.4 0 1 1 1.5 2.5 1.5s2.5-.5 2.5-1.5"/>',
             points: '<path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9L12 3.5Z"/>',
             deposit: '<path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/>',
             later: '<rect x="6.5" y="2.5" width="11" height="19" rx="2"/><path d="M11 18.5h2M9.5 8h5M9.5 11.5h3.5"/>', // رسالة المزود إلى جوال العميل
@@ -1720,11 +1723,11 @@
 
         function renderPays() {
             const opt = (list, sel, label) => list.map(x => `<option value="${x.id}" ${+sel === x.id ? 'selected' : ''}>${esc(label(x))}</option>`).join('');
-            const names = {cash: __('نقد'), card: __('شبكة'), transfer: __('تحويل'), credit: __('على الحساب'), deposit: __('رصيد العميل'), points: __('نقاط'), gift_card: __('بطاقة'), online: __('مدفوع في المتجر'), link: __('رابط دفع')};
+            const names = {cash: __('نقد'), card: __('شبكة'), transfer: __('تحويل'), credit: __('على الحساب'), deposit: __('رصيد العميل'), points: __('نقاط'), cashback: __('كاش باك'), gift_card: __('بطاقة'), online: __('مدفوع في المتجر'), link: __('رابط دفع')};
             const owe = Math.round((totals().total - pays.reduce((s, p) => s + (+p.amount || 0), 0)) * 100) / 100; // المتبقي قبل الرسم: زر «الباقي» يكمّل عليه
             $('pays').innerHTML = pays.map((p, i) => `
                 <div class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 p-2 dark:border-slate-700">
-                    <span class="flex min-w-12 items-center gap-1.5 whitespace-nowrap text-sm font-semibold">${['deposit', 'points', 'gift_card', 'online'].includes(p.method) ? '' : ico(kOf(p), 'size-4 text-slate-500')}${esc(p.method === 'gift_card' && p.label ? p.label : p.k && QMx(p.k).k === p.k ? QMx(p.k).n : names[p.method])}</span>${p.method === 'deposit' ? `<span class="text-xs text-slate-500">${__('المتاح')} ${money(depositOf())}</span>` : ''}${p.method === 'points' ? `<span class="text-xs text-slate-500">${__('الحد')} ${money(pointsMax())}</span>` : ''}${p.method === 'gift_card' ? `<span class="text-xs text-slate-500" dir="ltr">${esc(p.masked)} · ${__('الرصيد')} ${money(p.balance)}</span>` : ''}
+                    <span class="flex min-w-12 items-center gap-1.5 whitespace-nowrap text-sm font-semibold">${['deposit', 'points', 'cashback', 'gift_card', 'online'].includes(p.method) ? '' : ico(kOf(p), 'size-4 text-slate-500')}${esc(p.method === 'gift_card' && p.label ? p.label : p.k && QMx(p.k).k === p.k ? QMx(p.k).n : names[p.method])}</span>${p.method === 'deposit' ? `<span class="text-xs text-slate-500">${__('المتاح')} ${money(depositOf())}</span>` : ''}${p.method === 'points' ? `<span class="text-xs text-slate-500">${__('الحد')} ${money(pointsMax())}</span>` : ''}${p.method === 'cashback' ? `<span class="text-xs text-slate-500">${__('الحد')} ${money(cashbackMax())}</span>` : ''}${p.method === 'gift_card' ? `<span class="text-xs text-slate-500" dir="ltr">${esc(p.masked)} · ${__('الرصيد')} ${money(p.balance)}</span>` : ''}
                     <input type="number" min="0" step="0.01" value="${p.amount}" data-p="${i}" data-f="amount" class="input w-28 !py-1 tabular-nums" ${p.method === 'online' ? 'readonly' : ''}>
                     ${p.method === 'card' && terminals.length > 1 ? `<select data-p="${i}" data-f="payment_terminal_id" class="input w-48 !py-1">${opt(terminals, p.payment_terminal_id, t => t.name + ' · ' + t.terminal_id + (t.integration === 'integrated' ? __(' (مربوط)') : ''))}</select>` : ''}
                     ${p.method === 'transfer' ? (() => { const accs = (p.k && QMx(p.k).accs) || accounts.filter(a => PAY_POL.bnpl || a.type !== 'bnpl'); return accs.length > 1 ? `<select data-p="${i}" data-f="financial_account_id" class="input w-48 !py-1">${opt(accs, p.financial_account_id, a => a.name)}</select>` : `<span class="text-xs text-slate-500">${esc(accs[0]?.name || '')}</span>`; })() : ''}
@@ -1738,7 +1741,7 @@
             cast();
         }
         function payTotals() {
-            const names = {cash: __('نقد'), card: __('شبكة'), transfer: __('تحويل'), credit: __('على الحساب'), deposit: __('رصيد العميل'), points: __('نقاط'), gift_card: __('بطاقة'), online: __('مدفوع في المتجر'), link: __('رابط دفع')};
+            const names = {cash: __('نقد'), card: __('شبكة'), transfer: __('تحويل'), credit: __('على الحساب'), deposit: __('رصيد العميل'), points: __('نقاط'), cashback: __('كاش باك'), gift_card: __('بطاقة'), online: __('مدفوع في المتجر'), link: __('رابط دفع')};
             const t = totals().total, paid = pays.reduce((s, p) => s + (+p.amount || 0), 0);
             $('tPaid').textContent = money(paid);
             // الجانب: ملخص الدفعات لو فيها أكثر من طريقة أو دفعة مسبقة
@@ -1779,7 +1782,7 @@
         // ما يظهر للعميل من الدفع: الدفعات المسجلة فعلًا فقط (الافتراضي «نقد بكامل المبلغ» لا يُعد مدفوعًا)،
         // ومع نافذة الدفع الطريقة المختارة، والنقد بالمبلغ الذي استلمه الكاشير بعد كتابته
         function payName(p) {
-            const names = {cash: __('نقد'), card: __('شبكة'), transfer: __('تحويل'), credit: __('على الحساب'), deposit: __('رصيد العميل'), points: __('نقاط'), gift_card: __('بطاقة هدية'), online: __('مدفوع في المتجر'), link: __('رابط دفع')};
+            const names = {cash: __('نقد'), card: __('شبكة'), transfer: __('تحويل'), credit: __('على الحساب'), deposit: __('رصيد العميل'), points: __('نقاط'), cashback: __('كاش باك'), gift_card: __('بطاقة هدية'), online: __('مدفوع في المتجر'), link: __('رابط دفع')};
             return p.method === 'transfer' ? (accounts.find(a => a.id === +p.financial_account_id)?.name || names.transfer) : (p.method === 'gift_card' && p.label ? p.label : names[p.method]);
         }
         function castPays() {
@@ -1928,7 +1931,19 @@
             if (!LOY || pointsOf() < Math.max(1, LOY.min_redeem)) return 0;
             return Math.floor(Math.min(pointsOf() * LOY.point_value, totals().total * LOY.max_redeem_pct / 100) * 100) / 100;
         }
+        // الكاش باك: الحد = الأقل من الرصيد ونسبة الفاتورة
+        const cashbackOf = () => +($('party').selectedOptions[0]?.dataset.cashback || 0);
+        function cashbackMax() {
+            if (!CB) return 0;
+            return Math.floor(Math.min(cashbackOf(), totals().total * CB.max_redeem_pct / 100) * 100) / 100;
+        }
+        function syncCashback() {
+            if (!CB) return;
+            $('cbBtn').classList.toggle('hidden', cashbackMax() <= 0);
+            if (cashbackMax() <= 0 && pays.some(p => p.method === 'cashback')) { pays = pays.filter(p => p.method !== 'cashback'); renderPays(); }
+        }
         function syncPoints() {
+            syncCashback();
             if (!LOY) return;
             const box = $('loyInfo'), pts = pointsOf(), byPts = pays.filter(p => p.method === 'points').reduce((s, p) => s + (+p.amount || 0), 0);
             const po = $('party').selectedOptions[0], earn = Math.floor(Math.max(0, totals().total - byPts) * LOY.earn_rate * (+(po?.dataset.tierMult || 1)));
@@ -1945,10 +1960,10 @@
 
         function addPay(method) {
             const t = totals().total, paid = pays.reduce((s, p) => s + (+p.amount || 0), 0);
-            if (method === 'deposit' || method === 'points') {
+            if (method === 'deposit' || method === 'points' || method === 'cashback') {
                 if (pays.some(p => p.method === method)) return;
                 // العربون/النقاط أولًا: يحل محل الدفعة التلقائية الوحيدة لو ما انلمست
-                const amount = Math.min(method === 'points' ? pointsMax() : depositOf(), $('payDlg').open ? qDue() : t);
+                const amount = Math.min(method === 'points' ? pointsMax() : method === 'cashback' ? cashbackMax() : depositOf(), $('payDlg').open ? qDue() : t);
                 if (pays.length === 1 && !pays[0].touched) pays[0].amount = money(Math.max(0, t - amount));
                 pays.forEach(p => p.touched = true);
                 pays.unshift({method, amount: money(amount), touched: true});
@@ -2115,7 +2130,7 @@
             $('rMethods').innerHTML = RMs.map(x => `<button type="button" role="tab" data-rm="${x.k}" aria-selected="${x.k === rM}" ${off[x.k] ? 'disabled title="' + (off[x.k] === 'policy' ? __('سياسة المنشأة: يُرد المبلغ عبر :x').replace(':x', bName) : x.k === 'credit' ? __('الفاتورة بدون عميل') : x.k === 'online' ? __('رُدّ كل ما دُفع بالبطاقة') : __('غير متاح')) + '"' : ''} class="btn ${x.k === rM ? 'btn-primary' : 'btn-ghost'} !px-2 disabled:opacity-40">${x.n}</button>`).join('');
             $('rCard').classList.toggle('hidden', rM !== 'card'); $('rCard').classList.toggle('grid', rM === 'card');
             $('rTransfer').classList.toggle('hidden', rM !== 'transfer'); $('rTransfer').classList.toggle('grid', rM === 'transfer');
-            const pre = v.paid_by.filter(m => ['points', 'gift_card'].includes(m)).map(m => m === 'points' ? __('النقاط') : __('بطاقة الهدية'));
+            const pre = v.paid_by.filter(m => ['points', 'cashback', 'gift_card'].includes(m)).map(m => m === 'points' ? __('النقاط') : m === 'cashback' ? __('الكاش باك') : __('بطاقة الهدية'));
             if (bLeft > 0 && rM !== 'bnpl' && v.bnpl_refund !== 'any' && !(rM === 'exchange' && v.bnpl_refund === 'same_or_exchange')) pre.push(bName);
             const bOnline = v.bnpl.some(b => b.online && b.left > 0);
             $('rNote').textContent = ({bnpl: bOnline ? __('يُسترد المبلغ آليًا عبر :x، وتُخفَّض أقساط العميل بقدره.').replace(':x', bName) : __('يُسجَّل ردًا على حساب :x. نفّذ الاسترداد من بوابة :x.').replaceAll(':x', bName),online: __('يُسترد المبلغ آليًا إلى :x عبر بوابة الدفع، بحد أقصى :y، ويصل إلى العميل حسب بنكه.').replace(':x', cName).replace(':y', money(cLeft)), exchange: __('يصدر إشعار دائن ويتحول المبلغ رصيدًا يُخصم من السلة الحالية — أضف الأصناف البديلة بعدها. الزيادة يدفعها العميل، والباقي يبقى على قسيمة.'), gift_card: __('يصدر قسيمة رصيد استرجاع بالمبلغ يستخدمها العميل لاحقًا.'), credit: __('يُخصم المبلغ من رصيد العميل.'), cash: __('يُصرف من درج هذا الصندوق.'), card: __('يُسجَّل ردًا على البطاقة من جهاز الشبكة.'), transfer: __('يُسجَّل تحويلًا من الحساب المختار.')}[rM])
@@ -2156,7 +2171,7 @@
                     if (p.track) p.sn = [...new Set([...p.sn, ...(l.serials || [])])];
                 });
                 renderHits();
-                const names = {cash: __('نقد'), card: __('شبكة'), transfer: __('تحويل'), credit: __('على الحساب'), points: __('نقاط'), gift_card: __('قسيمة')};
+                const names = {cash: __('نقد'), card: __('شبكة'), transfer: __('تحويل'), credit: __('على الحساب'), points: __('نقاط'), cashback: __('كاش باك'), gift_card: __('قسيمة')};
                 $('rForm').classList.add('hidden'); $('rFind').classList.add('hidden');
                 $('rDone').innerHTML = `<div class="text-lg font-bold">${__('تم إصدار إشعار دائن')} <a href="${data.show_url}" target="_blank" dir="ltr" class="underline">${esc(data.number)}</a></div>
                     <div class="mt-1 text-3xl font-bold tabular-nums">${money(data.total)}</div>
@@ -2889,7 +2904,7 @@
         }
 
         // ===== الدفع السريع =====
-        const PRE = ['deposit', 'points', 'gift_card', 'online']; // دفعات محجوزة مسبقًا تبقى كما هي (online = دفعه العميل في المتجر، TAS-2878)
+        const PRE = ['deposit', 'points', 'cashback', 'gift_card', 'online']; // دفعات محجوزة مسبقًا تبقى كما هي (online = دفعه العميل في المتجر، TAS-2878)
         const isPre = p => PRE.includes(p.method) || p.fixed; // fixed = مبلغ جزئي سجّله الكاشير بطريقة، والباقي بطريقة أخرى
         // طرق الدفع المتاحة فعلًا بترتيب أنواع الحسابات: نقد، شبكة (إن وُجد جهاز)، تحويل بنكي، محفظة إلكترونية،
         // ثم زر لكل مزود «اشترِ الآن وادفع لاحقًا» (تابي، تمارا)، ثم الآجل عند اختيار عميل. لا يظهر غير المتاح
@@ -3059,7 +3074,7 @@
             const frac = fracOf(); $('fracBtn').classList.toggle('hidden', !(FRACTION_OK && frac > 0 && invDisc?.type !== 'pct'));
             $('fracBtn').textContent = __('تجاهل الكسور') + ' (' + money(frac) + ')';
             $('qDueL').textContent = pre.length ? __('المتبقي') : __('المطلوب');
-            const names = {deposit: __('رصيد العميل'), points: __('نقاط'), gift_card: __('بطاقة'), cash: __('نقد'), card: __('شبكة'), transfer: __('تحويل'), online: __('مدفوع في المتجر'), link: __('رابط دفع')};
+            const names = {deposit: __('رصيد العميل'), points: __('نقاط'), cashback: __('كاش باك'), gift_card: __('بطاقة'), cash: __('نقد'), card: __('شبكة'), transfer: __('تحويل'), online: __('مدفوع في المتجر'), link: __('رابط دفع')};
             const paidPre = pre.reduce((t, p) => t + (+p.amount || 0), 0);
             $('qPre').innerHTML = pre.length ? `<table class="w-full text-sm"><tbody>${pre.map(p => `<tr class="border-b border-slate-100 dark:border-slate-800">
                     <td class="px-3 py-2 font-medium">${p.method === 'transfer' ? esc(accounts.find(a => a.id === +p.financial_account_id)?.name || names.transfer) : esc(p.method === 'gift_card' && p.label ? p.label : names[p.method])}${p.masked ? ' <span class="text-xs text-slate-500" dir="ltr">' + esc(p.masked) + '</span>' : ''}${p.method === 'card' && terminals.length > 1 ? ' <span class="text-xs text-slate-500">' + esc(terminals.find(t => t.id === +p.payment_terminal_id)?.name || '') + '</span>' : ''}${p.reference ? ' <span class="text-xs text-slate-500" dir="ltr">#' + esc(p.reference) + '</span>' : ''}</td>
@@ -3100,6 +3115,7 @@
         const qExtras = () => [
             ...($('giftBtn') ? [{a: 'gift', n: __('بطاقة هدية'), sub: 'F8'}] : []),
             ...(!$('ptsBtn').classList.contains('hidden') && !pays.some(p => p.method === 'points') ? [{a: 'points', n: __('نقاط الولاء'), sub: __('حتى') + ' ' + money(pointsMax())}] : []),
+            ...(!$('cbBtn').classList.contains('hidden') && !pays.some(p => p.method === 'cashback') ? [{a: 'cashback', n: __('الكاش باك'), sub: __('حتى') + ' ' + money(cashbackMax())}] : []),
             ...(!$('depBtn').classList.contains('hidden') && !pays.some(p => p.method === 'deposit') ? [{a: 'deposit', n: __('رصيد العميل'), sub: __('المتاح') + ' ' + money(depositOf())}] : []),
         ];
         let qOpen = false, qAct = 0;
@@ -3859,11 +3875,11 @@
         function qParty() {
             const o = $('party').selectedOptions[0], on = !!o?.value;
             $('qParty').textContent = on ? o.textContent.split(' · ')[0].trim() : __('عميل نقدي');
-            const meta = on ? [o.dataset.phone ? `<span dir="ltr">${esc(o.dataset.phone)}</span>` : '', LOY && +o.dataset.points ? `${(+o.dataset.points).toLocaleString('en')} ${__('نقطة')}` : '', +o.dataset.deposit ? `${__('الرصيد')} ${money(+o.dataset.deposit)}` : ''].filter(Boolean) : [];
+            const meta = on ? [o.dataset.phone ? `<span dir="ltr">${esc(o.dataset.phone)}</span>` : '', LOY && +o.dataset.points ? `${(+o.dataset.points).toLocaleString('en')} ${__('نقطة')}` : '', +o.dataset.cashback ? `${__('كاش باك')} ${money(+o.dataset.cashback)}` : '', +o.dataset.deposit ? `${__('الرصيد')} ${money(+o.dataset.deposit)}` : ''].filter(Boolean) : [];
             $('qPartyMeta').innerHTML = meta.join(' · '); $('qPartyMeta').classList.toggle('hidden', !meta.length);
             // استخدام النقاط والعربون من هنا مباشرة (حدود الولاء: الحد الأدنى للاستبدال ونسبته من الفاتورة)
             const chip = (act, label, val) => `<button type="button" data-quse="${act}" class="inline-flex items-center gap-1.5 rounded-full border border-slate-300 px-3 py-1 text-xs font-semibold hover:border-slate-500 dark:border-slate-600 dark:hover:border-slate-400">${ico(act, 'size-3.5')} ${label} <span class="tabular-nums text-slate-500">${money(val)}</span></button>`;
-            const use = on ? [pointsMax() > 0 && !pays.some(p => p.method === 'points') ? chip('points', __('استخدام النقاط حتى'), pointsMax()) : '', depositOf() > 0 && !pays.some(p => p.method === 'deposit') ? chip('deposit', __('استخدام رصيد العميل'), depositOf()) : ''].filter(Boolean) : [];
+            const use = on ? [pointsMax() > 0 && !pays.some(p => p.method === 'points') ? chip('points', __('استخدام النقاط حتى'), pointsMax()) : '', cashbackMax() > 0 && !pays.some(p => p.method === 'cashback') ? chip('cashback', __('استخدام الكاش باك حتى'), cashbackMax()) : '', depositOf() > 0 && !pays.some(p => p.method === 'deposit') ? chip('deposit', __('استخدام رصيد العميل'), depositOf()) : ''].filter(Boolean) : [];
             $('qPartyUse').innerHTML = use.join(''); $('qPartyUse').classList.toggle('hidden', !use.length); $('qPartyUse').classList.toggle('flex', !!use.length);
         }
         $('qPartyUse').addEventListener('click', e => { const b = e.target.closest('[data-quse]'); if (!b) return; addPay(b.dataset.quse); if (split) renderPays(); qParty(); qMethod(qm); });

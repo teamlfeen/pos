@@ -46,6 +46,8 @@ class LoyaltyCardController extends Controller
                 // آخر طلب ورصيد بطاقات الهدية للعميل نفسه (TAS-3364)، وإلا مثال
                 'order' => ($party ? \App\Wallet\CustomerHub::orderText(\App\Wallet\CustomerHub::lastOrder($party)) : null) ?? __('قيد التجهيز').' · '.\App\Wallet\CustomerHub::isolate('#1024'),
                 'cards' => ($party ? round((float) \App\Wallet\CustomerHub::cards($party)->sum('balance'), 2) : 0.0) ?: 150.0,
+                // الكاش باك (TAS-3373): لا يظهر في المعاينة ما لم يفعّله المتجر
+                'cashback' => \App\Services\Cashback::enabled($est) ? (($party ? round((float) $party->cashback_balance, 2) : 0.0) ?: 12.5) : null,
             ],
         ]);
     }
@@ -116,7 +118,7 @@ class LoyaltyCardController extends Controller
         $fields = array_values(array_intersect($order, $data['fields'] ?? []));
         $new = ['template' => $data['template'], 'bg' => $data['bg'] ?? null, 'fg' => $data['fg'] ?? null, 'label' => $data['label'] ?? null,
             'title_color' => $data['title_color'] ?? null, 'bg_style' => $data['bg_style'] ?? 'solid', 'bg2' => $data['bg2'] ?? null,
-            'strip' => $data['strip'], 'strip_text' => $data['strip_text'] ?? null, 'fields' => $fields, 'fields_v' => 2, 'title' => $data['title'] ?? null, 'footer' => $data['footer'] ?? null,
+            'strip' => $data['strip'], 'strip_text' => $data['strip_text'] ?? null, 'fields' => $fields, 'fields_v' => CardDesign::FIELDS_VERSION, 'title' => $data['title'] ?? null, 'footer' => $data['footer'] ?? null,
             'logo_place' => $data['logo_place'] ?? 'end', 'logo_size' => $data['logo_size'] ?? 'md',
             'brand' => $request->has('brand') ? $request->boolean('brand') : $old['brand'], 'brand_text' => $data['brand_text'] ?? null, 'branch' => $data['branch'] ?? null, 'font' => $data['font'] ?? 'cairo',
             'places' => $data['places'] ?? [], 'labels' => $data['labels'] ?? [],

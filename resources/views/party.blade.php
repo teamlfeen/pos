@@ -12,6 +12,10 @@
     $loyExpiring = $party->is_customer ? \App\Models\LoyaltyTransaction::where('party_id', $party->id)->where('remaining', '>', 0)->whereNotNull('expires_on')->orderBy('expires_on')->first() : null;
     $partyTier = \App\Services\Loyalty::tierFor($party, $u->establishment);
     $showLoyalty = $party->is_customer && ($loySettings['enabled'] || $loyTx->isNotEmpty() || $partyTier);
+    // الكاش باك (TAS-3373): تبويب مستقل عن النقاط حين يفعّله المتجر أو للعميل حركات سابقة
+    $cbTx = $party->is_customer ? \App\Models\CashbackTransaction::with('invoice:id,public_id,number')->where('party_id', $party->id)->latest('id')->limit(20)->get() : collect();
+    $cbExpiring = $cbTx->isNotEmpty() ? \App\Models\CashbackTransaction::where('party_id', $party->id)->where('remaining', '>', 0)->whereNotNull('expires_on')->orderBy('expires_on')->first() : null;
+    $showCashback = $party->is_customer && (\App\Services\Cashback::enabled($u->establishment) || $cbTx->isNotEmpty());
     $showPerf = $party->is_supplier && ! empty($perf['orders']);
     $stUrl = $party->statementUrl();
     $stPhone = preg_replace('/^05/', '9665', preg_replace('/\D+/', '', (string) $party->phone));
@@ -104,6 +108,7 @@
             @if ($aging)<button type="button" role="tab" class="tab" data-tab="aging">{{ __('أعمار الرصيد') }} <span class="tab-count">{{ count($aging['docs']) }}</span></button>@endif
             @if ($quotes->isNotEmpty() || ($party->is_customer && $u->can('quote')))<button type="button" role="tab" class="tab" data-tab="quotes">{{ __('عروض وأوامر البيع') }} @if ($quotes->isNotEmpty())<span class="tab-count">{{ $quotes->count() }}</span>@endif</button>@endif
             @if ($showLoyalty)<button type="button" role="tab" class="tab" data-tab="loyalty">{{ __('نقاط الولاء') }}</button>@endif
+            @if ($showCashback)<button type="button" role="tab" class="tab" data-tab="cashback">{{ __('الكاش باك') }}</button>@endif
             @if ($showPerf)<button type="button" role="tab" class="tab" data-tab="perf">{{ __('أداء المورد') }}</button>@endif
             @foreach ($addrTabs as $tabKey => [$aKind, $aTitle])<button type="button" role="tab" class="tab" data-tab="{{ $tabKey }}">{{ $aTitle }} <span class="tab-count">{{ $party->addresses->where('kind', $aKind)->count() }}</span></button>@endforeach
             @if ($tailoring)<button type="button" role="tab" class="tab" data-tab="measurements">{{ __('المقاسات') }} <span class="tab-count">{{ $measurements->count() }}</span></button>@endif
@@ -256,6 +261,36 @@
                                     <td dir="ltr" class="whitespace-nowrap text-start">@if ($t->invoice)<a href="{{ route('invoices.show', $t->invoice) }}" class="hover:underline">{{ $t->invoice->number }}</a>@else<span class="text-slate-400">—</span>@endif</td>
                                     <td @class(['text-end font-semibold tabular-nums', 'text-emerald-600 dark:text-emerald-400' => $t->points > 0, 'text-rose-600 dark:text-rose-400' => $t->points < 0])><bdi dir="ltr">{{ ($t->points > 0 ? '+' : '').number_format($t->points) }}</bdi></td>
                                     <td class="text-end tabular-nums"><bdi dir="ltr">{{ number_format($t->balance_after) }}</bdi></td>
+                                </tr>
+                            @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </section>
+        @endif
+
+        @if ($showCashback)
+            <section data-panel="cashback" role="tabpanel" hidden>
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex flex-wrap items-end gap-6">
+                        <div><div class="text-sm text-slate-500">{{ __('رصيد الكاش باك') }}</div><div @class(['text-2xl font-bold tabular-nums', 'text-rose-600' => $party->cashback_balance < 0])>{{ $f($party->cashback_balance) }}</div></div>
+                        @if ($cbExpiring)<div><div class="text-sm text-slate-500">{{ __('أقرب انتهاء') }}</div><div class="text-sm"><span class="tabular-nums">{{ $f($cbExpiring->remaining) }}</span> {{ __('في') }} <span dir="ltr" class="tabular-nums">{{ substr((string) $cbExpiring->expires_on, 0, 10) }}</span></div></div>@endif
+                    </div>
+                    @can('settings')<button type="button" class="btn btn-ghost" onclick='openForm("dlg-cashback", {direction: "add"})'>{{ __('تعديل الكاش باك') }}</button>@endcan
+                </div>
+                @if ($cbTx->isNotEmpty())
+                    <div class="mt-3 overflow-x-auto">
+                        <table class="table min-w-[36rem]">
+                            <thead><tr><th>{{ __('التاريخ') }}</th><th>{{ __('الحركة') }}</th><th>{{ __('المستند') }}</th><th class="text-end">{{ __('المبلغ') }}</th><th class="text-end">{{ __('الرصيد') }}</th></tr></thead>
+                            <tbody>
+                            @foreach ($cbTx as $t)
+                                <tr>
+                                    <td class="whitespace-nowrap tabular-nums text-slate-500">{{ $t->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</td>
+                                    <td>{{ $t->label() }}@if ($t->note)<span class="text-xs text-slate-500"> — {{ $t->note }}</span>@endif @if ($t->amount > 0 && $t->expires_on)<div class="text-xs text-slate-500">{{ __('ينتهي') }} <span dir="ltr">{{ substr((string) $t->expires_on, 0, 10) }}</span>@if ($t->remaining < $t->amount) · {{ __('المتبقي') }} {{ number_format((float) $t->remaining, 2) }}@endif</div>@endif</td>
+                                    <td dir="ltr" class="whitespace-nowrap text-start">@if ($t->invoice)<a href="{{ route('invoices.show', $t->invoice) }}" class="hover:underline">{{ $t->invoice->number }}</a>@else<span class="text-slate-400">—</span>@endif</td>
+                                    <td @class(['text-end font-semibold tabular-nums', 'text-emerald-600 dark:text-emerald-400' => $t->amount > 0, 'text-rose-600 dark:text-rose-400' => $t->amount < 0])><bdi dir="ltr">{{ ($t->amount > 0 ? '+' : '').number_format((float) $t->amount, 2) }}</bdi></td>
+                                    <td class="text-end tabular-nums"><bdi dir="ltr">{{ number_format((float) $t->balance_after, 2) }}</bdi></td>
                                 </tr>
                             @endforeach
                             </tbody>
@@ -418,6 +453,16 @@
         <x-form-dialog id="dlg-points" :label="__('نقاط')" :action="route('parties.loyalty', $party)">
             <div><label class="label">{{ __('العملية') }}</label><select required name="direction" class="input"><option value="add">{{ __('إضافة نقاط') }}</option><option value="deduct">{{ __('خصم نقاط') }}</option></select></div>
             <div><label class="label">{{ __('عدد النقاط') }}</label><input name="points" type="number" min="1" class="input tabular-nums" required></div>
+            <div class="sm:col-span-2"><label class="label">{{ __('السبب') }}</label><input name="note" class="input" required maxlength="200" placeholder="{{ __('مثلًا: تعويض عن تأخير طلب') }}"></div>
+        </x-form-dialog>
+    @endcan
+    @endif
+
+    @if ($showCashback)
+    @can('settings')
+        <x-form-dialog id="dlg-cashback" :label="__('كاش باك')" :action="route('parties.cashback', $party)">
+            <div><label class="label">{{ __('العملية') }}</label><select required name="direction" class="input"><option value="add">{{ __('إضافة كاش باك') }}</option><option value="deduct">{{ __('خصم من الكاش باك') }}</option></select></div>
+            <div><label class="label">{{ __('المبلغ') }}</label><input name="amount" type="number" min="0.01" step="0.01" class="input tabular-nums" required></div>
             <div class="sm:col-span-2"><label class="label">{{ __('السبب') }}</label><input name="note" class="input" required maxlength="200" placeholder="{{ __('مثلًا: تعويض عن تأخير طلب') }}"></div>
         </x-form-dialog>
     @endcan

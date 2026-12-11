@@ -181,16 +181,19 @@ class ReturnService
             // النقاط المستبدلة على الأصل ترجع نقاط بنسبتها، والباقي بطريقة الرد المختارة
             $loyalty = app(Loyalty::class);
             $pointsBack = $original->party ? $loyalty->pointsRefundShare($original, $total) : 0;
+            // وكذلك الكاش باك المستعمل يرجع كاش باك بنسبته (TAS-3373)
+            $cashback = app(Cashback::class);
+            $cashBack = $original->party ? min($cashback->refundShare($original, $total), round($total - $pointsBack, 2)) : 0;
             // المسدَّد ببطاقة هدية يرجع لنفس البطاقة بنسبته (أو رصيد استرجاع لو انتهت)
             $giftCard = app(GiftCardService::class)->paidWith($original);
-            $giftBack = $giftCard ? $this->giftShare($original, $total, $total - $pointsBack) : 0;
+            $giftBack = $giftCard ? $this->giftShare($original, $total, $total - $pointsBack - $cashBack) : 0;
             if ($refund['method'] === 'gift_card') {
                 $refund['gift_card_id'] = $giftCard; // null = رصيد استرجاع جديد
             }
             // قسيمة هدف الشراء الصادرة مع الفاتورة: تُلغى بأول مرتجع، والمستخدم منها يُخصم من الرد
-            $claw = min($this->voucherClawback($original, $user), max(0, round($total - $pointsBack - $giftBack, 2)));
+            $claw = min($this->voucherClawback($original, $user), max(0, round($total - $pointsBack - $cashBack - $giftBack, 2)));
             // المسدَّد بتابي أو تمارا يُرد عبر المزود حسب سياسة المنشأة (TAS-3200)
-            $rest = round($total - $pointsBack - $giftBack - $claw, 2);
+            $rest = round($total - $pointsBack - $cashBack - $giftBack - $claw, 2);
             $bnplRefunds = $bnpl ? $this->bnplRefunds($original, $bnpl, $total, $rest, $refund['method'], (bool) ($data['exchange'] ?? false)) : [];
             $rest = round($rest - array_sum(array_column($bnplRefunds, 'amount')), 2);
             // المدفوع ببطاقة عبر رابط الدفع يُرد إلى البطاقة نفسها عبر البوابة (TAS-3358)
@@ -201,6 +204,7 @@ class ReturnService
             }
             $refunds = [
                 ['method' => 'points', 'amount' => $pointsBack],
+                ['method' => 'cashback', 'amount' => $cashBack],
                 ['method' => 'gift_card', 'amount' => $giftBack, 'gift_card_id' => $giftCard],
                 ['method' => 'voucher_clawback', 'amount' => $claw],
                 ...$bnplRefunds,
@@ -222,6 +226,7 @@ class ReturnService
                 }
             }
             $loyalty->reverseEarned($note, $original, $user);
+            $cashback->reverseEarned($note, $original, $user);
             app(Referrals::class)->reverse($note, $original, $user); // مكافأة الإحالة من صاحب البطاقة نفسه (TAS-2974)
             $note->zatca_qr = ZatcaQr::forInvoice($note->setRelation('establishment', $original->establishment));
             app(Invoicer::class)->issue($note); // المرحلة الثانية لو الفرع مسجّل (يستبدل QR)

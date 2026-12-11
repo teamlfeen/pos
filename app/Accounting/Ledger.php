@@ -18,6 +18,7 @@ use App\Models\Invoice;
 use App\Models\JournalEntry;
 use App\Models\LedgerAccount;
 use App\Models\LoyaltyTransaction;
+use App\Models\CashbackTransaction;
 use App\Models\Party;
 use App\Models\PayrollRun;
 use App\Models\PrepaidAmortization;
@@ -99,6 +100,7 @@ class Ledger
             $source instanceof FinancialAccount => $this->openingCash($source),
             $source instanceof Party => $this->partyOpening($source),
             $source instanceof LoyaltyTransaction => $source->invoice_id ? $this->enqueue('invoice', (int) $source->invoice_id) : $this->loyalty($source),
+            $source instanceof CashbackTransaction => $source->invoice_id ? $this->enqueue('invoice', (int) $source->invoice_id) : $this->cashback($source),
             $source instanceof GiftCardTransaction => $this->giftCard($source),
             $source instanceof InsuranceClaim => $this->insuranceClaim($source),
             $source instanceof CostRevaluation => $this->revaluation($source),
@@ -144,6 +146,7 @@ class Ledger
                 $run(FinancialAccount::withTrashed()->where('establishment_id', $establishmentId), fn ($r) => $this->openingCash($r));
                 $run(Party::where('establishment_id', $establishmentId)->where('opening_balance', '!=', 0), fn ($r) => $this->partyOpening($r));
                 $run(LoyaltyTransaction::where('establishment_id', $establishmentId)->whereNull('invoice_id'), fn ($r) => $this->loyalty($r));
+                $run(CashbackTransaction::where('establishment_id', $establishmentId)->whereNull('invoice_id'), fn ($r) => $this->cashback($r));
                 $run(InsuranceClaim::where('establishment_id', $establishmentId), fn ($r) => $this->insuranceClaim($r));
                 $run(CostRevaluation::where('establishment_id', $establishmentId), fn ($r) => $this->revaluation($r));
                 $run(GiftCardTransaction::where('establishment_id', $establishmentId)->whereNull('invoice_id')->whereNull('cash_movement_id'), fn ($r) => $this->giftCard($r));
@@ -229,6 +232,18 @@ class Ledger
             $lines[] = ['loyalty_liability', $used, 'party_id' => $inv->party_id, 'description' => $used > 0 ? 'سداد بالنقاط' : 'إرجاع نقاط'] + $ctx;
             $lines[] = ['receivable', -$used, 'party_id' => $inv->party_id, 'description' => $used > 0 ? 'سداد بالنقاط' : 'إرجاع نقاط'] + $ctx;
         }
+        // الكاش باك (TAS-3373): مثل النقاط بحسابين مستقلين، الكسب مصروف مقابل التزام، والاستعمال يقفل الالتزام مقابل الذمة
+        $cashback = CashbackTransaction::where('invoice_id', $inv->id)->get();
+        $cbEarned = (float) $cashback->whereIn('type', ['earn', 'reverse'])->sum('amount');
+        if (abs($cbEarned) >= 0.005) {
+            $lines[] = ['cashback_expense', $cbEarned, 'description' => 'كاش باك'] + $ctx;
+            $lines[] = ['cashback_liability', -$cbEarned, 'party_id' => $inv->party_id] + $ctx;
+        }
+        $cbUsed = -(float) $cashback->whereIn('type', ['redeem', 'refund'])->sum('amount');
+        if (abs($cbUsed) >= 0.005) {
+            $lines[] = ['cashback_liability', $cbUsed, 'party_id' => $inv->party_id, 'description' => $cbUsed > 0 ? 'سداد بالكاش باك' : 'إرجاع كاش باك'] + $ctx;
+            $lines[] = ['receivable', -$cbUsed, 'party_id' => $inv->party_id, 'description' => $cbUsed > 0 ? 'سداد بالكاش باك' : 'إرجاع كاش باك'] + $ctx;
+        }
         // بطاقات الهدايا: السداد بها يقفل الالتزام مقابل الذمة، والرد عليها في المرتجع يعيده
         $gift = (float) $inv->payments()->where('method', 'gift_card')->sum('amount');
         if ($gift >= 0.005) {
@@ -285,6 +300,16 @@ class Ledger
                 ['insurance_rejections', $rejected],
                 ['receivable', -$rejected, 'party_id' => $c->company->party_id],
             ], $c->user_id);
+    }
+
+    /** كاش باك بلا فاتورة: تعديل يدوي أو انتهاء صلاحية (الانتهاء يعكس المصروف) */
+    public function cashback(CashbackTransaction $t): void
+    {
+        $this->write($t, 'cashback', $t->establishment_id, null, $t->created_at,
+            ($t->type === 'expire' ? 'انتهاء كاش باك' : 'تعديل كاش باك').' — '.($t->party?->name ?? ''), null, [
+                ['cashback_expense', (float) $t->amount, 'description' => $t->note],
+                ['cashback_liability', -(float) $t->amount, 'party_id' => $t->party_id],
+            ], $t->user_id);
     }
 
     public function loyalty(LoyaltyTransaction $t): void
