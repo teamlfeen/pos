@@ -118,7 +118,7 @@ class LfeenPaymentsCheckoutTest extends TestCase
         $before = Invoice::count();
 
         // البطاقة البنكية خيار واحد بلا حقول بطاقة: تُدخل في صفحة لفين
-        $page = $this->get(route('store.lfeen', $req->token))->assertOk()->assertSee('data-hosted="1"', false)->assertSee('data-hosted-note', false)->getContent();
+        $page = $this->get(route('store.lfeen', [$req->token, 'choose' => 1]))->assertOk()->assertSee('data-hosted="1"', false)->assertSee('data-hosted-note', false)->getContent();
         $this->assertStringNotContainsString('data-card-fields', $page);
 
         $to = $this->post(route('store.lfeen.start', $req->token), ['method' => 'card', 'brand' => 'card'])->assertRedirect()->headers->get('Location');
@@ -156,6 +156,37 @@ class LfeenPaymentsCheckoutTest extends TestCase
         $this->actingAs($this->owner)->get(route('invoices.print', $invoice))->assertOk()->assertSee('(VISA) •••• 1111');
         $this->actingAs($this->owner)->get(route('invoices.print', [$invoice, 'format' => 'a4']))->assertOk()->assertSee('(VISA) •••• 1111')->assertSee($p->merchant_reference);
         $this->actingAs($this->owner)->get(route('invoices.show', $invoice))->assertOk()->assertSee('•••• 1111')->assertSee($p->approval_code)->assertSee($p->merchant_reference);
+    }
+
+    /** رابط بطرق لفين وحدها يفتح صفحة لفين مباشرة (TAS-3362): صفحة واحدة يختار فيها العميل طريقته، ودفعة واحدة مهما فُتح الرابط */
+    public function test_a_link_with_lfeen_methods_only_opens_the_lfeen_page_directly(): void
+    {
+        $req = $this->sellLink(['mada', 'card', 'applepay']);
+        $req->refresh();
+
+        // الرابط المختصر ثم صفحة الرابط ثم صفحة لفين مباشرة، بلا صفحة اختيار عندنا
+        $this->get(route('store.lfeen.short', $req->short_code))->assertRedirect(route('store.lfeen', $req->token));
+        $to = $this->get(route('store.lfeen', $req->token))->assertRedirect()->headers->get('Location');
+        $p = OnlinePayment::sole();
+        $this->assertSame(['lfeen', 'initiated', 'card'], [$p->gateway, $p->status, $p->method]);
+        $this->assertSame($p->redirect_url, $to);
+        $this->assertSame('link', MockPayments::get($p->gateway_id)['channel']);
+
+        // فتحه مرة أخرى (أو معاينة واتساب) يعيد الصفحة نفسها بلا دفعة جديدة
+        $this->get(route('store.lfeen', $req->token))->assertRedirect($p->redirect_url);
+        $this->assertSame(1, OnlinePayment::count());
+
+        // يلغي العميل في صفحة لفين: يرجع إلى صفحتنا برسالة وطرق الدفع، لا إلى لفين مرة أخرى
+        $back = $this->post(route('store.lfp.mock.decide', $p->gateway_id), ['action' => 'cancel'])->assertRedirect()->headers->get('Location');
+        $this->followingRedirects()->get($back)->assertOk()->assertSee('data-hosted="1"', false);
+        $this->assertSame('failed', $p->fresh()->status);
+
+        // ثم يفتح الرابط من جديد: دفعة جديدة وصفحة لفين مباشرة
+        $this->get(route('store.lfeen', $req->token))->assertRedirect();
+        $this->assertSame(2, OnlinePayment::count());
+
+        // ‎?choose=1 يعرض صفحتنا
+        $this->get(route('store.lfeen', [$req->token, 'choose' => 1]))->assertOk()->assertSee('data-hosted="1"', false);
     }
 
     public function test_mada_is_recognised_on_the_lfeen_page_and_apple_pay_keeps_its_brand(): void

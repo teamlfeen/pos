@@ -27,10 +27,13 @@ class InvoicePayController extends Controller
 {
     public function __construct(private readonly PosPayLinks $links, private readonly StorePayments $payments) {}
 
-    public function show(PayRequest $req, ?OnlinePayment $payment = null): View
+    public function show(PayRequest $req, ?OnlinePayment $payment = null): View|RedirectResponse
     {
         if (! $req->opened_at) {
             $req->forceFill(['opened_at' => now()])->save();
+        }
+        if (! $payment && ($url = $this->direct($req))) {
+            return redirect()->away($url);
         }
         $req->loadMissing('invoice.items.product:id,sku', 'invoice.party', 'store.establishment');
         $store = $req->store;
@@ -52,6 +55,35 @@ class InvoicePayController extends Controller
         ]);
     }
 
+    /**
+     * رابط بطرق بوابة لفين وحدها (TAS-3362): يفتح صفحة الدفع النهائية (pay.lfeen.com) مباشرة، ويختار العميل طريقته هناك مرة واحدة.
+     * تبقى صفحتنا عند الرجوع برسالة (إلغاء أو فشل)، وعند ‎?choose=1، وفي غير لفين (تابي وتمارا ونموذج HyperPay).
+     */
+    private function direct(PayRequest $req): ?string
+    {
+        if ($req->state() !== 'open' || request()->boolean('choose') || session()->has('error') || session()->has('status')) {
+            return null;
+        }
+        $keys = array_merge([], ...array_map(fn ($g) => array_map(fn ($c) => $c['brand'] ?? $c['method'], $g['children']), $this->links->tree($req)));
+        if (! $keys || array_diff($keys, array_keys(HyperPay::BRANDS)) || array_filter($keys, fn ($k) => ! $this->payments->viaLfeen($req->store, $k))) {
+            return null;
+        }
+        // دفعة لفين لم تنتهِ مهلتها تُفتح كما هي، فلا يُنشأ طلب دفع جديد عند كل فتح للرابط (ومعاينة الروابط في واتساب)
+        $open = OnlinePayment::where('pay_request_id', $req->id)->where('gateway', 'lfeen')->where('status', 'initiated')->whereNotNull('redirect_url')
+            ->where('link_expires_at', '>', now()->addMinutes(5))->latest('id')->first();
+        if ($open) {
+            return $open->redirect_url;
+        }
+        try {
+            $p = $this->links->start($req, 'card', in_array('card', $keys, true) ? 'card' : $keys[0], request()->ip());
+        } catch (ValidationException|GatewayException) {
+            return null; // صفحتنا تعرض الطرق، ورسالة الخطأ عند اختيار إحداها
+        }
+        Log::info('POS pay link: payer sent straight to the gateway page', ['request' => $req->id, 'payment' => $p->id]);
+
+        return $p->gateway === 'lfeen' ? $p->redirect_url : null;
+    }
+
     /** العميل يختار الطريقة: البطاقة إلى نموذجها في الصفحة، وتابي وتمارا إلى صفحة المزود */
     public function start(Request $request, PayRequest $req, array $data): RedirectResponse
     {
@@ -64,7 +96,8 @@ class InvoicePayController extends Controller
         }
         Log::info('POS pay link: payer started', ['request' => $req->id, 'method' => $p->method]);
 
-        return $p->redirect_url ? redirect()->away(LfeenPaymentController::payUrl($p)) : redirect(StoreDomain::route('store.lfeen.card', [$req->token, $p->public_id]));
+        // صفحة لفين مباشرة بلا ورقة وسيطة على نطاقنا (TAS-3362)
+        return $p->redirect_url ? redirect()->away($p->gateway === 'lfeen' ? $p->redirect_url : LfeenPaymentController::payUrl($p)) : redirect(StoreDomain::route('store.lfeen.card', [$req->token, $p->public_id]));
     }
 
     /** «تأكيد ودفع الآن» بالبطاقة البنكية على رابط فاتورة نقطة البيع (TAS-3015) */

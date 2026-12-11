@@ -33,7 +33,7 @@ class LfeenPayController extends Controller
         return redirect(StoreDomain::route('store.lfeen', $req->token));
     }
 
-    public function show(string $token): View
+    public function show(string $token): View|RedirectResponse
     {
         $req = LfeenPay::byToken($token) ?? abort(404);
         if ($req->forInvoice()) { // رابط فاتورة نقطة البيع (TAS-3003)
