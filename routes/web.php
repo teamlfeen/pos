@@ -39,6 +39,7 @@ use App\Http\Controllers\DesktopController;
 use App\Http\Controllers\DevicePrintController;
 use App\Http\Controllers\DigitalDeliveryController;
 use App\Http\Controllers\DigitalGoodsController;
+use App\Http\Controllers\CourierSetupController;
 use App\Http\Controllers\DiscountCardController;
 use App\Http\Controllers\DiscountNetworkController;
 use App\Http\Controllers\DiscountPublicController;
@@ -1218,6 +1219,23 @@ Route::middleware('auth')->group(function () {
             Route::post('/{appointment}/remind', 'remind')->wherePublicId('appointment')->name('remind');
             Route::post('/{appointment}/receive', 'receive')->wherePublicId('appointment')->name('receive');
         });
+    });
+    // شركة الشحن والتوصيل (إضافة courier، TAS-3370): الشبكة بخانات الخزائن، وأنواع الشحن، وقوائم الأسعار وحاسبتها
+    Route::controller(CourierSetupController::class)->middleware('can:settings')->prefix('courier')->name('courier.')->group(function () {
+        Route::get('/network', 'network')->name('network.index');
+        Route::post('/network', 'storePoint')->name('network.store');
+        Route::get('/network/{point}', 'point')->wherePublicId('point')->name('network.show');
+        Route::put('/network/{point}', 'updatePoint')->wherePublicId('point')->name('network.update');
+        Route::delete('/network/{point}', 'destroyPoint')->wherePublicId('point')->name('network.destroy');
+        Route::put('/network/{point}/compartments/{compartment}', 'compartment')->wherePublicId('point')->whereNumber('compartment')->name('network.compartments.update');
+        Route::get('/types', 'types')->name('types.index');
+        Route::post('/types', 'storeType')->name('types.store');
+        Route::put('/types/{type}', 'updateType')->wherePublicId('type')->name('types.update');
+        Route::delete('/types/{type}', 'destroyType')->wherePublicId('type')->name('types.destroy');
+        Route::get('/rates', 'rates')->name('rates.index');
+        Route::post('/rates', 'storeRate')->name('rates.store');
+        Route::put('/rates/{rate}', 'updateRate')->wherePublicId('rate')->name('rates.update');
+        Route::delete('/rates/{rate}', 'destroyRate')->wherePublicId('rate')->name('rates.destroy');
     });
     // بطاقات الخصم (إضافة discount_cards، TAS-2984): البطاقات للموظف، والشبكة والفئات والخطط للإعدادات، والتقرير
     Route::prefix('discount-cards')->name('discount-cards.')->group(function () {

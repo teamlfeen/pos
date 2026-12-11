@@ -87,7 +87,7 @@ class StoreController extends Controller
             'plan_id' => ['required', Rule::exists('plans', 'id')],
             'cycle' => ['required', Rule::in(array_keys(Subscription::CYCLES))],
             'trial_days' => ['required', 'integer', 'min:0', 'max:365'],
-            'business_mode' => ['nullable', Rule::in(['retail', 'restaurant'])],
+            'business_mode' => ['nullable', Rule::in(array_keys(\App\Models\Activity::MODES))],
             'business_kind' => ['nullable', Rule::in(array_keys(\App\Models\Activity::kinds((string) ($request->input('business_mode') ?: 'retail'))))],
             'demo' => ['boolean'],
         ], ['phone.regex' => __('اكتب رقم الجوال بالصيغة 05XXXXXXXX.')]);

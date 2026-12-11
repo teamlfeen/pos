@@ -48,7 +48,7 @@ class SignupController extends Controller
             'req' => $req,
             'plan' => $plans->firstWhere('code', $request->query('plan'))?->code ?? $req?->plan,
             'cycle' => array_key_exists((string) $request->query('cycle'), Plan::CYCLE_MONTHS) ? $request->query('cycle') : $req?->cycle,
-            'businessMode' => in_array($request->query('type'), ['retail', 'restaurant'], true) ? $request->query('type') : $req?->business_mode,
+            'businessMode' => isset(Activity::MODES[(string) $request->query('type')]) ? $request->query('type') : $req?->business_mode,
         ]);
     }
 
@@ -64,7 +64,7 @@ class SignupController extends Controller
             'phone' => ['required', 'regex:/^05\d{8}$/'],
             'plan' => ['nullable', Rule::exists('plans', 'code')->where('is_active', true)],
             'cycle' => ['nullable', Rule::in(array_keys(Plan::CYCLE_MONTHS))],
-            'business_mode' => ['nullable', Rule::in(['retail', 'restaurant'])],
+            'business_mode' => ['nullable', Rule::in(array_keys(Activity::MODES))],
             'terms' => ['accepted'],
         ], [
             'email.unique' => __('هذا البريد مسجل مسبقًا. سجّل الدخول بدلًا من ذلك.'),
@@ -281,14 +281,14 @@ class SignupController extends Controller
             return $req;
         }
         $data = $request->validate([
-            'business_mode' => ['required', Rule::in(['retail', 'restaurant'])],
+            'business_mode' => ['required', Rule::in(array_keys(Activity::MODES))],
             'business_kind' => ['nullable', Rule::in(array_keys(Activity::kinds((string) $request->input('business_mode'))))],
             'site_type' => ['required', Rule::in(['store', 'cloud'])],
             'plan' => ['required', Rule::exists('plans', 'code')->where('is_active', true)],
             'cycle' => ['required', Rule::in(array_keys(Plan::CYCLE_MONTHS))],
             'description' => ['nullable', 'string', 'max:500'],
         ], [
-            'business_mode.required' => __('اختر فئة النشاط: التجزئة أو المطاعم والمقاهي.'),
+            'business_mode.required' => __('اختر فئة النشاط: التجزئة، أو المطاعم والمقاهي، أو الشحن والتوصيل.'),
             'business_kind.in' => __('اختر نشاطًا من أنواع الفئة المختارة.'),
             'site_type.required' => __('اختر: فرع بمحل أو متجر سحابي.'),
         ], ['business_mode' => __('فئة النشاط'), 'business_kind' => __('النشاط'), 'plan' => __('الباقة'), 'cycle' => __('دورة الدفع')]);

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Courier\Network;
 use App\Models\Activity;
 use App\Models\Branch;
 use App\Models\CashRegister;
@@ -12,18 +13,23 @@ use App\Models\Location;
 use App\Models\PaymentTerminal;
 use App\Models\WorkOrder;
 use App\Payments\Terminals\TerminalManager;
+use App\Platform\ActivityAccess;
 use App\Platform\PlanLimits;
+use App\Platform\PosControls;
 use App\Services\BelowCost;
 use App\Services\LegalVerification;
+use App\Services\MenuOrdering;
 use App\Services\PaymentMethods;
-use App\Platform\ActivityAccess;
 use App\Support\ActivityCatalog;
+use App\Support\Addons;
 use App\Support\InvoiceTerms;
+use App\Support\Letterhead;
 use App\Support\MapLink;
 use App\Support\ScaleBarcode;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -66,7 +72,7 @@ class ManageController extends Controller
         $team = $this->pullTeam($type, $data);
         $model = new (self::MODELS[$type]);
         $primary = $this->pullPrimary($type, $data);
-        $type === 'branch' && isset($data['point']) && \App\Services\MenuOrdering::savePoint($model, (array) \Illuminate\Support\Arr::pull($data, 'point'));
+        $type === 'branch' && isset($data['point']) && MenuOrdering::savePoint($model, (array) Arr::pull($data, 'point'));
         $model->fill($data + $this->ownerColumns($request, $type))->save();
         $team && $model->syncTeam(...$team);
         $primary && $model->makePrimary();
@@ -96,7 +102,7 @@ class ManageController extends Controller
         }
         $team = $this->pullTeam($type, $data);
         $primary = $this->pullPrimary($type, $data);
-        $type === 'branch' && isset($data['point']) && \App\Services\MenuOrdering::savePoint($model, (array) \Illuminate\Support\Arr::pull($data, 'point'));
+        $type === 'branch' && isset($data['point']) && MenuOrdering::savePoint($model, (array) Arr::pull($data, 'point'));
         $model->fill($data)->save();
         $team && $model->syncTeam(...$team);
         $primary && $model->makePrimary();
@@ -313,6 +319,11 @@ class ManageController extends Controller
         if ($mode === 'restaurant' && $est->addons !== null && ! in_array('restaurant', $est->addons, true)) {
             $est->update(['addons' => [...$est->addons, 'restaurant']]);
         }
+        // شركة الشحن (TAS-3370): إضافتها، وتجهيز الشبكة والأنواع والأسعار إن لم تكن
+        if ($mode === 'courier') {
+            $est->addons !== null && ! in_array('courier', $est->addons, true) && $est->update(['addons' => [...$est->addons, 'courier']]);
+            Network::starter($est->fresh(), $activity->branches()->orderBy('id')->first());
+        }
     }
 
     /** ما يمنع إيقاف فئة: فيها النشاط الرئيسي (الحالي أو المختار $primaryId)، أو عليها فروع */
@@ -417,7 +428,7 @@ class ManageController extends Controller
             if ($model && in_array($value, [$model->site_type ?? null, $model->type ?? null], true)) {
                 return;
             }
-            if ($value === 'service_center' && \App\Support\Addons::chosen($request->user()->establishment, 'workshop')) {
+            if ($value === 'service_center' && Addons::chosen($request->user()->establishment, 'workshop')) {
                 return; // فعّل التاجر الورشة وأوامر الشغل
             }
             if ($branchId) { // موقع داخل الفرع: المعرض (صالة البيع) والمستودع لكل نشاط، ومركز الصيانة حسب النشاط
@@ -487,7 +498,7 @@ class ManageController extends Controller
                 'deed_number' => ['sometimes', 'nullable', 'string', 'max:60'],
                 // نقطة استلام الفرع السحابي (طلب حسن #15، TAS-3047): تُحفظ في إعدادات طلب المنيو نفسها
                 'point' => ['sometimes', 'array'],
-                ...\App\Services\MenuOrdering::pointRules('point'),
+                ...MenuOrdering::pointRules('point'),
             ],
             'location' => [
                 'branch_id' => ['required', $branch],
@@ -584,17 +595,17 @@ class ManageController extends Controller
             }
             unset($data['req']);
         }
-        if ($type === 'register' && \App\Platform\PosControls::lock($request->user()->establishment, 'pos_mode')) {
+        if ($type === 'register' && PosControls::lock($request->user()->establishment, 'pos_mode')) {
             unset($data['pos_mode']); // شاشة البيع مثبّتة من المنصة (TAS-3020)
         }
         if ($type === 'branch') {
-            $address =array_filter($data['address'] ?? [], fn ($v) => filled($v));
+            $address = array_filter($data['address'] ?? [], fn ($v) => filled($v));
             if (! empty($address['short_address'])) {
                 $address['short_address'] = strtoupper($address['short_address']);
             }
             $data['address'] = $address ?: null;
             if (array_key_exists('contact_info', $data)) {
-                $data['contact_info'] = \App\Support\Letterhead::branchInfo($data['contact_info']);
+                $data['contact_info'] = Letterhead::branchInfo($data['contact_info']);
             }
             // غير المملوك بلا بيانات تملّك، والسحابي بلا مقر
             if (array_key_exists('ownership', $data) && (($cloud = ($data['site_type'] ?? $model?->site_type) === 'cloud') || $data['ownership'] !== 'owned')) {

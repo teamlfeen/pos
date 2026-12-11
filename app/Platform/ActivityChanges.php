@@ -2,6 +2,7 @@
 
 namespace App\Platform;
 
+use App\Courier\Network;
 use App\Models\Activity;
 use App\Models\DiningTable;
 use App\Models\Establishment;
@@ -41,7 +42,7 @@ class ActivityChanges
             'sector' => (string) ActivityCatalog::sectorOf($kind ?? $activity?->kind), 'kind' => $type === 'stop' ? null : $kind,
             'name' => $type === 'add' && filled($name) ? trim($name) : null, 'reason' => trim($reason),
         ]);
-        $admins = \App\Platform\AdminAccess::recipients('stores'); // القسم المعني (TAS-3177)
+        $admins = AdminAccess::recipients('stores'); // القسم المعني (TAS-3177)
         $admins->isNotEmpty() && rescue(fn () => Notification::send($admins, new PlatformEvent($est, 'طلب '.SectorRequest::TYPES[$type], [
             $req->summary().'.',
             'السبب: '.$req->reason,
@@ -77,6 +78,7 @@ class ActivityChanges
             $activity->update(['kind' => $req->kind, 'mode' => $mode, 'name' => $name]);
         }
         $mode === 'restaurant' && self::restaurant($est, $activity);
+        $mode === 'courier' && self::courier($est, $activity);
         if (ActivityAccess::locked($est) && ! ActivityAccess::allowsKind($est, $req->kind)) {
             ActivityAccess::set($est, true, [...ActivityAccess::sectors($est), ActivityCatalog::sectorOf($req->kind)], $by, __('قبول طلب: :what', ['what' => $req->summary()]));
         }
@@ -96,6 +98,15 @@ class ActivityChanges
         }
 
         return null;
+    }
+
+    /** نشاط صار شركة شحن (TAS-3370): إضافة الشحن، وتجهيز الشبكة والأنواع والأسعار إن لم تكن */
+    private static function courier(Establishment $est, Activity $activity): void
+    {
+        if ($est->addons !== null && ! in_array('courier', $est->addons, true)) {
+            $est->update(['addons' => [...$est->addons, 'courier']]);
+        }
+        Network::starter($est, $activity->branches()->orderBy('id')->first());
     }
 
     /** نشاط صار مطعمًا: إضافة المطعم للمنشأة، وطاولات لفروعه التي لا طاولات فيها (كتجهيز التسجيل) */

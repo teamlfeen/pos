@@ -48,7 +48,7 @@
     <x-form-dialog id="dlg-store" :label="__('متجر')" :action="route('admin.stores.store')" :hint="__('ينشأ المتجر بفرع رئيسي وصندوق ومستخدم مالك.')">
         <div><label class="label">{{ __('اسم المتجر') }}</label><input name="store_name" class="input" required maxlength="120" dir="auto"></div>
         <div><label class="label">{{ __('الاسم باللغة الأخرى (اختياري)') }}</label><input name="store_name_other" class="input" maxlength="120" dir="auto"><p class="mt-1 text-xs text-slate-500">{{ __('يُحفظ الاسم المكتوب بحروف عربية اسمًا عربيًا، والمكتوب بحروف لاتينية اسمًا إنجليزيًا.') }}</p></div>
-        <div><label class="label">{{ __('فئة النشاط') }}</label><select name="business_mode" class="input"><option value="retail">{{ __('التجزئة') }}</option><option value="restaurant">{{ __('المطاعم والمقاهي (طاولات ومطبخ)') }}</option></select></div>
+        <div><label class="label">{{ __('فئة النشاط') }}</label><select name="business_mode" class="input"><option value="retail">{{ __('التجزئة') }}</option><option value="restaurant">{{ __('المطاعم والمقاهي (طاولات ومطبخ)') }}</option><option value="courier">{{ __('الشحن والتوصيل (الشبكة والشحنات)') }}</option></select></div>
         <div><label class="label">{{ __('النشاط') }}</label>@include('partials.business-kind', ['mode' => 'retail'])</div>
         <div><label class="label">{{ __('اسم المالك') }}</label><input name="owner_name" class="input" required maxlength="120"></div>
         <div><label class="label">{{ __('الجوال') }}</label><input name="phone" class="input" dir="ltr" placeholder="05XXXXXXXX" maxlength="10"></div>

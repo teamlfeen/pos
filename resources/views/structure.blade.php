@@ -8,7 +8,8 @@
     // الرئيسي أولًا ثم الفرعية بترتيب الإنشاء
     $activeActs = $est->activities->where('is_active', true)->sortBy(fn ($a) => [$a->is_primary ? 0 : 1, $a->id])->values();
     $primaryAct = $activeActs->firstWhere('is_primary', true) ?? $activeActs->first();
-    $modeDesc = ['retail' => 'بيع الأصناف من المعرض والمستودع: الباركود والميزان والمخزون.', 'restaurant' => 'الطاولات، والمحلي والسفري والتوصيل، وإرسال الطلب إلى المطبخ وشاشته.'];
+    $modeDesc = ['retail' => 'بيع الأصناف من المعرض والمستودع: الباركود والميزان والمخزون.', 'restaurant' => 'الطاولات، والمحلي والسفري والتوصيل، وإرسال الطلب إلى المطبخ وشاشته.',
+        'courier' => 'شبكة الفروع ومراكز الفرز ونقاط الاستلام والخزائن الذكية، وأنواع الشحن وقوائم الأسعار.'];
 @endphp
 <x-layouts.app :title="__('بيانات المنشأة')">
     <div class="card mb-6 min-w-0">

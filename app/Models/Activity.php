@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Activity extends Model
 {
     /** الفئة تحدد السلوك: التجزئة (المعرض والمستودع) أو وضع المطعم (الطاولات والمطبخ) */
-    public const MODES = ['retail' => 'التجزئة', 'restaurant' => 'المطاعم والمقاهي'];
+    public const MODES = ['retail' => 'التجزئة', 'restaurant' => 'المطاعم والمقاهي', 'courier' => 'الشحن والتوصيل'];
 
     /** الأنشطة الفعلية حسب طريقة البيع (من دليل الأنشطة App\Support\ActivityCatalog): [mode => [kind => label]] */
     public static function kinds(?string $mode = null): array

@@ -26,10 +26,11 @@
 
         <fieldset class="sm:col-span-2" data-business-mode>
             <legend class="label">{{ __('فئة النشاط') }}</legend>
-            <div class="grid gap-2 sm:grid-cols-2">
+            <div class="grid gap-2 sm:grid-cols-3">
                 @foreach ([
                     'retail' => ['التجزئة', 'بقالة، سوبر ماركت، قطع غيار، إلكترونيات، ملابس…', 'M3 9l1.5-5h15L21 9M3 9h18M3 9a3 3 0 006 0 3 3 0 006 0 3 3 0 006 0M5 12v8h14v-8M10 20v-5h4v5'],
                     'restaurant' => ['المطاعم والمقاهي', 'مطعم، مقهى، مخبز… بالطاولات والمطبخ والسفري والتوصيل.', 'M7 3v8a2 2 0 002 2v8M5 3v5a2 2 0 002 2M9 3v5a2 2 0 01-2 2M17 21V3c-2 0-4 2-4 6v5h4'],
+                    'courier' => ['الشحن والتوصيل', 'شركة شحن، أو بريد سريع، أو توصيل… بالفروع ونقاط الاستلام والخزائن الذكية.', 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 100-4 2 2 0 000 4zM17 19a2 2 0 100-4 2 2 0 000 4z'],
                 ] as $m => [$name, $desc, $icon])
                     <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:ring-white">
                         <input type="radio" name="business_mode" value="{{ $m }}" class="mt-1" @checked($mode === $m)>

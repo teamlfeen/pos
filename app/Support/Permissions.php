@@ -103,6 +103,10 @@ class Permissions
             'medical-setup' => ['العيادات والأطباء وشركات التأمين وفئاتها', ['medical.setup'], ['settings']],
             'medical-claims' => ['مطالبات التأمين الطبي وسدادها', ['medical.claims'], ['manage-cash', 'reports']],
         ]],
+        'courier' => ['الشحن والتوصيل', [
+            'courier-network' => ['شبكة الشحن: الفروع ومراكز الفرز ونقاط الاستلام والخزائن', ['courier.network'], ['settings']],
+            'courier-setup' => ['أنواع الشحن وقوائم الأسعار', ['courier.types', 'courier.rates'], ['settings']],
+        ]],
         'stock' => ['المخزون', [
             'products' => ['الأصناف', ['products', 'categories', 'pos.products', 'stock-planning'], null, [
                 'stock-cost' => 'رؤية التكلفة والهامش',

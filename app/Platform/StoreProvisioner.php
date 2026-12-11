@@ -3,6 +3,7 @@
 namespace App\Platform;
 
 use App\Accounting\Chart;
+use App\Courier\Network;
 use App\Models\Activity;
 use App\Models\Branch;
 use App\Models\CashRegister;
@@ -21,6 +22,7 @@ use App\Services\MessageCredits;
 use App\Services\UserInvitation;
 use App\Support\ActivityCatalog;
 use App\Support\AddonFit;
+use App\Support\AddonPolicy;
 use App\Support\Addons;
 use App\Support\Gifting;
 use App\Support\Tailoring;
@@ -57,12 +59,13 @@ class StoreProvisioner
 
     public function create(array $data, Plan $plan, string $cycle = 'monthly', ?int $trialDays = null): User
     {
-        $food = ($data['business_mode'] ?? 'retail') === 'restaurant';
-        $mode = $food ? 'restaurant' : 'retail';
+        $mode = in_array($data['business_mode'] ?? null, ['restaurant', 'courier'], true) ? $data['business_mode'] : 'retail';
+        $food = $mode === 'restaurant';
+        $courier = $mode === 'courier'; // شركة شحن وتوصيل (TAS-3370)
         // النشاط الفعلي من أنواع فئته، وإلا النوع الافتراضي للفئة
         $kind = isset(Activity::kinds($mode)[$data['business_kind'] ?? '']) ? $data['business_kind'] : Activity::defaultKind($mode);
 
-        return DB::transaction(function () use ($data, $plan, $cycle, $trialDays, $food, $mode, $kind) {
+        return DB::transaction(function () use ($data, $plan, $cycle, $trialDays, $food, $courier, $mode, $kind) {
             [$name, $nameEn] = self::names($data['store_name'], $data['store_name_other'] ?? null);
             $est = Establishment::create([
                 'name' => $name,
@@ -73,11 +76,11 @@ class StoreProvisioner
                 // المنشأة الجديدة تبدأ بالأساس وتضيف ما تحتاجه من قسم الإضافات
                 // إضافات البداية حسب النشاط، ومعها ما تحدده خريطة الإضافات لنشاطه (TAS-2951)
                 // المنشأة الجديدة لا تبدأ بإضافة أوقفتها المنصة أو قصرتها على المنشآت الحالية (TAS-3074)
-                'addons' => array_values(array_filter(array_unique([...($food ? Addons::STARTER_RESTAURANT
+                'addons' => array_values(array_filter(array_unique([...($food ? Addons::STARTER_RESTAURANT : ($courier ? Addons::STARTER_COURIER
                     : (ActivityCatalog::sectorOf($kind) === 'rental' ? array_values(array_unique([...Addons::STARTER, ...Addons::STARTER_RENTAL]))
                         : (in_array($kind, Tailoring::KINDS, true) ? array_values(array_unique([...Addons::STARTER, ...Addons::STARTER_TAILORING]))
                             : (in_array($kind, Vehicles::KINDS, true) ? Addons::STARTER_VEHICLES
-                                : (in_array($kind, Gifting::KINDS, true) ? Addons::STARTER_GIFTS : Addons::STARTER))))), ...AddonFit::starters($kind)]), fn ($k) => \App\Support\AddonPolicy::of($k)['state'] === 'all')),
+                                : (in_array($kind, Gifting::KINDS, true) ? Addons::STARTER_GIFTS : Addons::STARTER)))))), ...AddonFit::starters($kind)]), fn ($k) => AddonPolicy::of($k)['state'] === 'all')),
             ]);
 
             TaxRate::seedDefaults($est->id);
@@ -103,11 +106,15 @@ class StoreProvisioner
             ]);
             $branch->users()->attach($owner->id, ['role' => 'owner']);
 
-            $showroom = $branch->locations()->create(['type' => 'showroom', 'code' => 'SR1', 'name' => $food ? 'الصالة' : 'المعرض']);
-            $branch->locations()->create(['type' => 'warehouse', 'code' => 'WH1', 'name' => $food ? 'المخزن' : 'المستودع', 'is_sellable' => false]);
-            $department = $branch->departments()->create(['code' => 'D1', 'name' => $food ? 'المطعم' : 'عام', 'location_id' => $showroom->id]);
+            $showroom = $branch->locations()->create(['type' => 'showroom', 'code' => 'SR1', 'name' => $food ? 'الصالة' : ($courier ? 'مكتب الاستقبال' : 'المعرض')]);
+            $branch->locations()->create(['type' => 'warehouse', 'code' => 'WH1', 'name' => $food ? 'المخزن' : ($courier ? 'مستودع الشحنات' : 'المستودع'), 'is_sellable' => false]);
+            $department = $branch->departments()->create(['code' => 'D1', 'name' => $food ? 'المطعم' : ($courier ? 'العمليات' : 'عام'), 'location_id' => $showroom->id]);
             if ($food) {
                 self::diningTables($est, $branch);
+            }
+            // شركة الشحن: الفرع نقطةً في الشبكة، ومركز الفرز، وأنواع الشحن، والأسعار، والأدوار
+            if ($courier) {
+                Network::starter($est, $branch);
             }
             // محل الخياطة: مشغل تُفتح عليه أوامر التفصيل
             if (in_array($kind, Tailoring::KINDS, true)) {
