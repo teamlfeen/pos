@@ -351,9 +351,10 @@ class DiscountNetworkController extends Controller
             'members' => ['required', 'integer', 'min:1', 'max:10'],
             'sort' => ['nullable', 'integer', 'min:0', 'max:100000'],
             'is_active' => ['nullable', 'boolean'],
+            'renewable' => ['nullable', 'boolean'],
         ]);
 
-        return ['sort' => (int) ($data['sort'] ?? 0), 'is_active' => (bool) ($data['is_active'] ?? false)] + $data;
+        return ['sort' => (int) ($data['sort'] ?? 0), 'is_active' => (bool) ($data['is_active'] ?? false), 'renewable' => (bool) ($data['renewable'] ?? false)] + $data;
     }
 
     public function storePlan(Request $request): RedirectResponse

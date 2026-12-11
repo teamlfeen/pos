@@ -26,6 +26,17 @@
         <p class="rounded-2xl border border-slate-200 bg-white p-5 text-center text-sm dark:border-slate-800 dark:bg-slate-900">{{ $state === 'expired' ? __('انتهت البطاقة. جدّدها لتعود مزاياك.') : __('البطاقة ملغاة.') }}</p>
     @endif
 
+    @if ($card->plan->renewable && $card->status === 'active')
+        <section class="rounded-2xl border border-slate-200 bg-white p-5 text-sm dark:border-slate-800 dark:bg-slate-900" id="auto-renew">
+            <div class="flex items-center justify-between gap-3">
+                <div class="min-w-0"><div class="font-bold">{{ __('التجديد التلقائي') }}</div>
+                    <div class="mt-0.5 text-slate-500">{{ $card->auto_renew ? __('يتجدد اشتراكك قبل انتهائه بثلاثة أيام من رصيدك المدفوع مسبقًا، وإن لم يكفِ يصلك رابط الدفع.') : __('التجديد التلقائي موقوف، وتبقى البطاقة سارية حتى نهايتها.') }}</div></div>
+                <form method="POST" action="{{ route('discount.card.auto-renew', $card->token) }}">@csrf<input type="hidden" name="on" value="{{ $card->auto_renew ? 0 : 1 }}"><button class="btn btn-ghost whitespace-nowrap">{{ $card->auto_renew ? __('إيقاف') : __('تشغيل') }}</button></form>
+            </div>
+            @if (session('status'))<p class="mt-3 rounded-lg bg-slate-100 p-2 dark:bg-slate-800" role="status">{{ session('status') }}</p>@endif
+        </section>
+    @endif
+
     <section class="grid grid-cols-2 gap-3">
         <div class="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"><div class="text-xs text-slate-500">{{ __('وفّرت') }}</div><div class="text-lg font-bold tabular-nums">{{ $money($card->saved_total) }} {{ $cur }}</div></div>
         <div class="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"><div class="text-xs text-slate-500">{{ __('مرات الاستخدام') }}</div><div class="text-lg font-bold tabular-nums">{{ $card->uses_count }}</div></div>

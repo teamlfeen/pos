@@ -19,13 +19,14 @@
                         <div class="mt-0.5 flex flex-wrap gap-x-3 text-sm text-slate-500">
                             <span>{{ match (true) { $p->months === 1 => __('شهر'), $p->months === 12 => __('سنة'), $p->months === 24 => __('سنتان'), $p->months <= 10 => __(':n أشهر', ['n' => $p->months]), default => __(':n شهرًا', ['n' => $p->months]) } }}</span>
                             @if ($p->members > 1)<span>{{ __(':n بطاقات في الاشتراك', ['n' => $p->members]) }}</span>@endif
+                            @if ($p->renewable)<span>{{ __('اشتراك متجدد') }}</span>@endif
                             <span>{{ __('السارية: :n', ['n' => $p->active_count]) }}</span><span>{{ __('الكل: :n', ['n' => $p->cards_count]) }}</span>
                             @if ($p->product)<span>{{ __('صنف البيع:') }} <span dir="ltr">{{ $p->product->sku }}</span></span>@endif
                         </div>
                     </div>
                     <div class="font-bold tabular-nums">{{ $money($p->price) }} {{ $cur }}</div>
                     <div class="flex gap-1.5">
-                        <button type="button" class="btn btn-ghost !py-1.5" onclick='openForm("dlg-plan", {{ json_encode($p->only(["name", "name_en", "description", "months", "price", "members", "sort"]) + ["is_active" => $p->is_active ? 1 : 0]) }}, {{ json_encode(route("discount-cards.network.plans.update", $p)) }})'>{{ __('تعديل') }}</button>
+                        <button type="button" class="btn btn-ghost !py-1.5" onclick='openForm("dlg-plan", {{ json_encode($p->only(["name", "name_en", "description", "months", "price", "members", "sort"]) + ["is_active" => $p->is_active ? 1 : 0, "renewable" => $p->renewable ? 1 : 0]) }}, {{ json_encode(route("discount-cards.network.plans.update", $p)) }})'>{{ __('تعديل') }}</button>
                         <form method="POST" action="{{ route('discount-cards.network.plans.destroy', $p) }}" onsubmit="return confirm(@js(__('حذف الخطة؟')))">@csrf @method('DELETE')<button class="btn btn-ghost !py-1.5 !text-rose-600">{{ __('حذف') }}</button></form>
                     </div>
                 </div>
@@ -56,5 +57,6 @@
         <div><label class="label" for="pl-sort">{{ __('الترتيب') }}</label><input id="pl-sort" name="sort" type="number" min="0" class="input tabular-nums"></div>
         <div class="sm:col-span-2"><label class="label" for="pl-desc">{{ __('الوصف') }}</label><input id="pl-desc" name="description" class="input" maxlength="300"></div>
         <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1"> {{ __('متاحة للبيع') }}</label>
+        <label class="fd-check sm:col-span-2"><input type="hidden" name="renewable" value="0"><input type="checkbox" name="renewable" value="1"><span><span class="block font-medium">{{ __('اشتراك متجدد') }}</span><span class="text-xs text-slate-500">{{ __('قبل انتهاء البطاقة بثلاثة أيام يُنشأ طلب تجديد في المتجر، يُدفع من الرصيد المدفوع مسبقًا إن كفى، وإلا يصل العميل رابط الدفع. والعميل يوقف التجديد من صفحة بطاقته.') }}</span></span></label>
     </x-form-dialog>
 </x-layouts.app>

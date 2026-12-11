@@ -19,7 +19,7 @@ class DiscountPlan extends Model
 
     protected function casts(): array
     {
-        return ['price' => 'decimal:2', 'is_active' => 'boolean'];
+        return ['price' => 'decimal:2', 'is_active' => 'boolean', 'renewable' => 'boolean'];
     }
 
     public function product(): BelongsTo

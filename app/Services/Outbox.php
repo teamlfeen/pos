@@ -26,6 +26,7 @@ class Outbox
         'back_in_stock' => ['secondary', 'عودة المنتج إلى المخزون'],
         'review_request' => ['secondary', 'طلب التقييم'],
         'preorder_ready' => ['secondary', 'وصول الطلب المسبق'],
+        'subscription_renewal' => ['secondary', 'تجديد الاشتراك'],
         'store_open' => ['secondary', 'افتتاح المتجر'],
         'chat_reply' => ['secondary', 'إشعار الرد على المحادثة'],
         'rental_pickup' => ['secondary', 'تذكير باستلام المؤجَّر'],

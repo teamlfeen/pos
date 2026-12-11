@@ -162,7 +162,7 @@ class DiscountCards
                 'number' => self::newNumber(), 'token' => Str::random(43),
                 'holder_name' => $first ? (($d['holder_name'] ?? null) ?: $party?->name) : null,
                 'holder_phone' => $first ? (($d['holder_phone'] ?? null) ?: $party?->phone) : null,
-                'starts_on' => $start->toDateString(), 'ends_on' => $end->toDateString(), 'status' => 'active',
+                'starts_on' => $start->toDateString(), 'ends_on' => $end->toDateString(), 'status' => 'active', 'auto_renew' => (bool) $plan->renewable,
                 'source' => $d['source'] ?? 'manual', 'issued_by' => $user?->id, ...$ref,
             ]));
         }
@@ -174,6 +174,12 @@ class DiscountCards
     public function fromSale(Invoice $invoice, InvoiceItem $item, Product $product, ?User $user): Collection
     {
         if (! ($plan = self::planFor($product))) {
+            return collect();
+        }
+        // فاتورة طلب تجديد: البطاقة تتجدد (إن لم تتجدد عند الدفع) ولا تصدر بطاقات جديدة
+        if ($invoice->online_order_id && ($renewal = OnlineOrder::whereKey($invoice->online_order_id)->whereNotNull('renews_discount_card_id')->first())) {
+            $this->applyRenewal($renewal);
+
             return collect();
         }
         if ($invoice->online_order_id) {
@@ -192,6 +198,11 @@ class DiscountCards
     /** طلب المتجر بعد تأكيد الدفع: البطاقة تصل العميل فورًا، وتُربط بفاتورته عند الفوترة */
     public function fromOrder(OnlineOrder $order): Collection
     {
+        if ($order->renews_discount_card_id) {
+            $this->applyRenewal($order);
+
+            return collect();
+        }
         $order->loadMissing('items.product');
         $out = collect();
         foreach ($order->items as $item) {
@@ -234,6 +245,114 @@ class DiscountCards
         $this->refreshPass($card);
 
         return $card;
+    }
+
+    // ───────────────────────── الاشتراكات المتجددة (TAS-3374) ─────────────────────────
+
+    public const RENEW_DAYS = 3;
+
+    /** بطاقات الاشتراك الواحد (الخطة العائلية): من الإصدار نفسه وبالنهاية نفسها */
+    public static function siblings(DiscountCard $card): Collection
+    {
+        if (! $card->invoice_item_id && ! $card->online_order_item_id) {
+            return collect([$card]);
+        }
+
+        return DiscountCard::where('discount_plan_id', $card->discount_plan_id)->where('party_id', $card->party_id)->whereDate('ends_on', $card->ends_on->toDateString())
+            ->when($card->invoice_item_id, fn ($q) => $q->where('invoice_item_id', $card->invoice_item_id), fn ($q) => $q->where('online_order_item_id', $card->online_order_item_id))
+            ->orderBy('id')->get();
+    }
+
+    /** طلب التجديد المفتوح لهذه البطاقة (لم يُلغَ ولم يُطبَّق بعد) */
+    public static function openRenewal(DiscountCard $card): ?OnlineOrder
+    {
+        return $card->renewal_order_id ? OnlineOrder::whereKey($card->renewal_order_id)->whereNull('renewed_at')->whereNotIn('status', ['cancelled', 'unpaid'])->first() : null;
+    }
+
+    /**
+     * طلب تجديد في المتجر بصنف الخطة باسم العميل: يُدفع من رصيده المدفوع مسبقًا إن كفى فتتجدد البطاقة فورًا،
+     * وإلا ينتظر الدفع الإلكتروني (رابط الطلب يصل العميل)، أو الدفع عند الاستلام إن لم يكن في المتجر دفع إلكتروني.
+     * الفاتورة والقيود من مسار طلبات المتجر نفسه.
+     */
+    public function requestRenewal(DiscountCard $card): OnlineOrder
+    {
+        $card->loadMissing('plan', 'party');
+        $plan = $card->plan;
+        if (! $plan?->renewable || ! $plan->is_active || ! $plan->product_id || $card->status !== 'active' || ! $card->party?->phone) {
+            throw ValidationException::withMessages(['card' => __('هذه البطاقة لا تتجدد تلقائيًا.')]);
+        }
+        if ($open = self::openRenewal($card)) {
+            return $open;
+        }
+        $store = \App\Models\OnlineStore::with('establishment', 'branch')->where('establishment_id', $card->establishment_id)->where('is_active', true)->orderBy('id')->get()
+            ->first(fn ($s) => $s->offersPickup());
+        if (! $store) {
+            throw ValidationException::withMessages(['card' => __('التجديد يحتاج متجرًا إلكترونيًا نشطًا يقبل الاستلام.')]);
+        }
+        $party = $card->party;
+        $order = app(OnlineOrderService::class)->place($store, [
+            'name' => $party->name, 'phone' => $party->phone, 'fulfilment' => 'pickup',
+            'items' => [['product_id' => $plan->product_id, 'quantity' => 1]],
+            'use_balance' => \App\Wallet\Prepaid::available($party)[1] > 0,
+            'payment' => app(StorePayments::class)->methods($store)[0] ?? null,
+            'notes' => __('تجديد بطاقة الخصم :number', ['number' => $card->displayNumber()]),
+        ], $party);
+        $order->update(['renews_discount_card_id' => $card->id]);
+        DiscountCard::whereIn('id', self::siblings($card)->pluck('id'))->update(['renewal_order_id' => $order->id]);
+        if ($order->status !== 'pending_payment' && (float) $order->balance_used + 0.004 >= (float) $order->total) {
+            $this->applyRenewal($order);
+        } else {
+            $url = \App\Support\StoreDomain::route('store.track', $order->public_token, true, $store->establishment);
+            rescue(fn () => Outbox::send($order->establishment_id, $party->phone, __('حان تجديد اشتراك :plan في :store. ادفع :amount لتجديده: :url', [
+                'plan' => $plan->name, 'store' => $store->name, 'amount' => number_format((float) $order->total - (float) $order->balance_used, 2), 'url' => $url]), 'subscription_renewal'));
+        }
+
+        return $order->fresh();
+    }
+
+    /** يطبّق طلب تجديد مدفوعًا: كل بطاقات الاشتراك تمتد مدة الخطة، مرة واحدة لكل طلب */
+    public function applyRenewal(OnlineOrder $order): void
+    {
+        DB::transaction(function () use ($order) {
+            $order = OnlineOrder::whereKey($order->id)->lockForUpdate()->first();
+            $card = $order?->renews_discount_card_id ? DiscountCard::with('plan')->find($order->renews_discount_card_id) : null;
+            if (! $card || $order->renewed_at) {
+                return;
+            }
+            foreach (self::siblings($card) as $c) {
+                $this->renew($c->setRelation('plan', $card->plan));
+                $c->update(['renewal_order_id' => null]);
+            }
+            $order->update(['renewed_at' => now()]);
+        });
+    }
+
+    /** أمر discount-cards:renew يوميًا: البطاقات المتجددة التي تنتهي خلال RENEW_DAYS أيام، اشتراكًا واحدًا لكل مجموعة */
+    public function renewDue(?int $establishmentId = null): int
+    {
+        $today = CarbonImmutable::now(config('app.display_timezone'));
+        $done = [];
+        $count = 0;
+        DiscountCard::with('plan', 'party')->where('status', 'active')->where('auto_renew', true)->whereNotNull('party_id')
+            ->whereHas('plan', fn ($q) => $q->where('renewable', true)->where('is_active', true))
+            ->whereDate('ends_on', '>=', $today->toDateString())->whereDate('ends_on', '<=', $today->addDays(self::RENEW_DAYS)->toDateString())
+            ->when($establishmentId, fn ($q) => $q->where('establishment_id', $establishmentId))->orderBy('id')->get()
+            ->each(function (DiscountCard $card) use (&$done, &$count) {
+                if (isset($done[$card->id]) || self::openRenewal($card) || ! self::on($card->establishment()->first())) {
+                    return;
+                }
+                foreach (self::siblings($card) as $c) {
+                    $done[$c->id] = true;
+                }
+                try {
+                    $this->requestRenewal($card);
+                    $count++;
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('discount-cards:renew', ['card' => $card->id, 'error' => $e->getMessage()]);
+                }
+            });
+
+        return $count;
     }
 
     private function refreshPass(DiscountCard $card): void

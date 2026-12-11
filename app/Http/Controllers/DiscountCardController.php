@@ -82,7 +82,7 @@ class DiscountCardController extends Controller
     public function show(Request $request, DiscountCard $card): View
     {
         $this->own($request->user(), $card);
-        $card->load('plan', 'party', 'invoice:id,number', 'uses.partner:id,name', 'uses.benefit:id,title', 'uses.branch:id,name');
+        $card->load('plan', 'party', 'invoice:id,public_id,number', 'uses.partner:id,name', 'uses.benefit:id,title', 'uses.branch:id,name');
 
         return view('discount-cards.show', ['card' => $card, 'pass' => WalletPass::for($card),
             'parties' => Party::where('establishment_id', $card->establishment_id)->where('is_customer', true)->orderBy('name')->limit(2000)->get(['id', 'name', 'phone'])]);
@@ -110,6 +110,21 @@ class DiscountCardController extends Controller
         $this->cards->renew($card, $data['months'] ?? null);
 
         return back()->with('status', __('جُددت البطاقة حتى :d.', ['d' => $card->ends_on->format('Y-m-d')]));
+    }
+
+    /** التجديد التلقائي للاشتراك (TAS-3374): تشغيل أو إيقاف، أو طلب التجديد الآن */
+    public function autoRenew(Request $request, DiscountCard $card): RedirectResponse
+    {
+        $this->own($request->user(), $card);
+        abort_unless($card->plan?->renewable, 404);
+        if ($request->boolean('now')) {
+            $order = $this->cards->requestRenewal($card);
+
+            return back()->with('status', $order->renewed_at ? __('تجدد الاشتراك من الرصيد المدفوع مسبقًا (الطلب :n).', ['n' => $order->number]) : __('أُنشئ طلب التجديد :n وأُرسل رابط الدفع للعميل.', ['n' => $order->number]));
+        }
+        DiscountCard::whereIn('id', DiscountCards::siblings($card)->pluck('id'))->update(['auto_renew' => $request->boolean('on')]);
+
+        return back()->with('status', $request->boolean('on') ? __('شُغّل التجديد التلقائي.') : __('أُوقف التجديد التلقائي.'));
     }
 
     public function cancel(Request $request, DiscountCard $card): RedirectResponse

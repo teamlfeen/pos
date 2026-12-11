@@ -84,6 +84,11 @@ Artisan::command('cashback:expire', function (\App\Services\Cashback $cashback) 
 })->purpose('إنهاء دفعات الكاش باك التي فات تاريخها');
 Schedule::command('cashback:expire')->dailyAt('00:22')->timezone(config('app.display_timezone'));
 
+Artisan::command('discount-cards:renew', function (\App\Services\DiscountCards $cards) {
+    $this->info('طلبات تجديد: '.$cards->renewDue());
+})->purpose('طلبات تجديد بطاقات الخصم المتجددة قبل انتهائها بثلاثة أيام (TAS-3374)');
+Schedule::command('discount-cards:renew')->dailyAt('09:00')->timezone(config('app.display_timezone'));
+
 Artisan::command('gift-cards:expire', function (GiftCardService $service) {
     $this->info('بطاقات انتهت: '.$service->expire());
 })->purpose('إنهاء بطاقات الهدايا اللي فات تاريخها وتحويل رصيدها لإيراد');

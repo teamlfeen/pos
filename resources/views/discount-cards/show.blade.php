@@ -20,6 +20,15 @@
                 <div class="flex justify-between gap-2"><span class="text-slate-500">{{ __('المصدر') }}</span><span>{{ __(\App\Models\DiscountCard::SOURCES[$card->source] ?? '') }}@if ($card->invoice) · <a href="{{ route('invoices.show', $card->invoice) }}" class="underline" dir="ltr">{{ $card->invoice->number }}</a>@endif</span></div>
                 @if ($card->party)<div class="flex justify-between gap-2"><span class="text-slate-500">{{ __('العميل') }}</span><span>{{ $card->party->name }}</span></div>@endif
                 @if ($ph = $card->holder_phone ?: $card->party?->phone)<div class="flex justify-between gap-2"><span class="text-slate-500">{{ __('الجوال') }}</span><span dir="ltr">{{ $ph }}</span></div>@endif
+                @if ($card->plan->renewable && $card->status === 'active')
+                    <div class="flex items-center justify-between gap-2"><span class="text-slate-500">{{ __('التجديد التلقائي') }}</span>
+                        <form method="POST" action="{{ route('discount-cards.auto-renew', $card) }}">@csrf<input type="hidden" name="on" value="{{ $card->auto_renew ? 0 : 1 }}"><button class="btn btn-ghost !px-2 !py-1 text-xs">{{ $card->auto_renew ? __('مفعّل · إيقاف') : __('موقوف · تشغيل') }}</button></form></div>
+                    @if ($renewal = \App\Services\DiscountCards::openRenewal($card))
+                        <div class="flex justify-between gap-2"><span class="text-slate-500">{{ __('طلب تجديد مفتوح') }}</span><a href="{{ route('online-orders.show', $renewal) }}" class="underline">{{ $renewal->number }}</a></div>
+                    @elseif ($card->party?->phone)
+                        <form method="POST" action="{{ route('discount-cards.auto-renew', $card) }}" onsubmit="return confirm(@js(__('إنشاء طلب تجديد الآن؟ يُدفع من الرصيد المدفوع مسبقًا إن كفى، وإلا يصل العميل رابط الدفع.')))">@csrf<input type="hidden" name="now" value="1"><button class="btn btn-ghost w-full !py-1.5 text-sm">{{ __('طلب التجديد الآن') }}</button></form>
+                    @endif
+                @endif
                 <div class="flex justify-between gap-2"><span class="text-slate-500">{{ __('مرات الاستخدام') }}</span><span class="tabular-nums">{{ $card->uses_count }}</span></div>
                 <div class="flex justify-between gap-2"><span class="text-slate-500">{{ __('التوفير') }}</span><span class="tabular-nums">{{ number_format((float) $card->saved_total, 2) }} {{ $cur }}</span></div>
                 @if ($card->status === 'cancelled')<div class="rounded-lg bg-slate-100 p-2 dark:bg-slate-800">{{ __('أُلغيت في :d: :r', ['d' => $card->cancelled_at?->timezone($tz)->format('Y-m-d'), 'r' => $card->cancel_reason]) }}</div>@endif

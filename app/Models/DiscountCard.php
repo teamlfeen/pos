@@ -24,7 +24,7 @@ class DiscountCard extends Model
 
     protected function casts(): array
     {
-        return ['starts_on' => 'date', 'ends_on' => 'date', 'cancelled_at' => 'datetime', 'saved_total' => 'decimal:2'];
+        return ['starts_on' => 'date', 'ends_on' => 'date', 'cancelled_at' => 'datetime', 'saved_total' => 'decimal:2', 'auto_renew' => 'boolean'];
     }
 
     public function establishment(): BelongsTo

@@ -107,6 +107,17 @@ class DiscountPublicController extends Controller
             'uses' => $card->uses()->with('partner:id,name,name_en')->whereNull('voided_at')->limit(10)->get(), 'cur' => Currency::symbol($est->currency)]);
     }
 
+    /** العميل يشغّل التجديد التلقائي لاشتراكه أو يوقفه من صفحة بطاقته (TAS-3374) */
+    public function autoRenew(Request $request, string $token): RedirectResponse
+    {
+        $card = DiscountCard::with('plan')->where('token', $token)->firstOrFail();
+        abort_unless($card->plan?->renewable && $card->status === 'active', 404);
+        $on = $request->boolean('on');
+        DiscountCard::whereIn('id', DiscountCards::siblings($card)->pluck('id'))->update(['auto_renew' => $on]);
+
+        return back()->with('status', $on ? __('سيتجدد اشتراكك تلقائيًا قبل انتهائه.') : __('أوقفت التجديد التلقائي، وتبقى البطاقة سارية حتى نهايتها.'));
+    }
+
     // ───────────────────────── التحقق عند الشريك ─────────────────────────
 
     private function verifier(string $token): DiscountPartner

@@ -630,6 +630,7 @@ Route::middleware([StoreLocale::class])->name('discount.')->group(function () {
     Route::get('/dn/{establishment}/{slug}', [DiscountPublicController::class, 'partnerPage'])->whereAlphaNumeric('establishment')->where('slug', '[a-z0-9-]{1,60}')->middleware('throttle:60,1')->name('partner');
     Route::get('/dn/{establishment}/{slug}/logo', [DiscountPublicController::class, 'logo'])->whereAlphaNumeric('establishment')->where('slug', '[a-z0-9-]{1,60}')->middleware('throttle:120,1')->name('logo');
     Route::get('/dc/{token}', [DiscountPublicController::class, 'card'])->where('token', '[A-Za-z0-9]{43}')->middleware('throttle:60,1')->name('card');
+    Route::post('/dc/{token}/auto-renew', [DiscountPublicController::class, 'autoRenew'])->where('token', '[A-Za-z0-9]{43}')->middleware('throttle:10,1')->name('card.auto-renew');
     Route::prefix('dv/{token}')->where(['token' => '[A-Za-z0-9]{43}'])->group(function () {
         Route::get('/', [DiscountPublicController::class, 'verify'])->middleware('throttle:60,1')->name('verify');
         Route::post('/', [DiscountPublicController::class, 'record'])->middleware('throttle:30,1')->name('record');
@@ -1353,6 +1354,7 @@ Route::middleware('auth')->group(function () {
                 Route::get('/', 'show')->name('show');
                 Route::put('/', 'update')->name('update');
                 Route::post('/renew', 'renew')->name('renew');
+                Route::post('/auto-renew', 'autoRenew')->name('auto-renew');
                 Route::post('/cancel', 'cancel')->name('cancel');
                 Route::get('/whatsapp', 'whatsapp')->name('whatsapp');
                 Route::post('/uses/{use}/void', 'voidUse')->whereNumber('use')->middleware('can:settings')->name('uses.void');
