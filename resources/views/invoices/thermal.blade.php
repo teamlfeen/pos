@@ -104,7 +104,7 @@
 </div>
 @include('partials.thermal-page', ['mm' => $printable])
 @if (! $forPdf && request()->boolean('autoprint'))
-    <script>addEventListener('load', () => setTimeout(() => print(), 200));</script>
+    <script>addEventListener('load', () => (document.fonts?.ready ?? Promise.resolve()).then(() => print()));</script>
 @endif
 @php app()->setLocale($uiLocale); @endphp
 </body>

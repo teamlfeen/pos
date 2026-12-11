@@ -84,6 +84,6 @@
     @include('partials.print-brand', ['doc' => 'restaurant_bill', 'part' => 'bottom', 'fmt' => $w])
 </div>
 @include('partials.thermal-page', ['mm' => $w == 58 ? 48 : 72])
-@if (request()->boolean('autoprint'))<script>addEventListener('load', () => setTimeout(() => window.print(), 200))</script>@endif
+@if (request()->boolean('autoprint'))<script>addEventListener('load', () => (document.fonts?.ready ?? Promise.resolve()).then(() => print()))</script>@endif
 </body>
 </html>

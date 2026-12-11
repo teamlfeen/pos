@@ -35,6 +35,6 @@
     <div class="bar">@for ($i = 0; $i < 16; $i++)<span></span>@endfor</div>
     <hr>
     <div class="c">{{ __('إذا ظهرت هذه الورقة كاملة وواضحة فالطابعة جاهزة.') }}</div>
-    @if (request()->boolean('autoprint'))<script>addEventListener('load', () => setTimeout(() => print(), 150));</script>@endif
+    @if (request()->boolean('autoprint'))<script>addEventListener('load', () => (document.fonts?.ready ?? Promise.resolve()).then(() => print()));</script>@endif
 </body>
 </html>

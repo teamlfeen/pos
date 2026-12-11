@@ -196,7 +196,7 @@
 @endif
 @unless ($a4)@include('partials.thermal-page', ['mm' => $w == 58 ? 48 : 72])@endunless
 @if (request()->boolean('autoprint'))
-    <script>addEventListener('load', () => setTimeout(() => print(), 200));</script>
+    <script>addEventListener('load', () => (document.fonts?.ready ?? Promise.resolve()).then(() => print()));</script>
 @endif
 </body>
 </html>

@@ -59,6 +59,6 @@
         <div class="item c muted">{{ __('لا تشارك الرمز مع أحد. المنتج الرقمي لا يُسترد بعد استعماله.') }}</div>
     </div>
     @include('partials.thermal-page', ['mm' => 72])
-    @if ($autoprint)<script>addEventListener('load', () => setTimeout(print, 300));</script>@endif
+    @if ($autoprint)<script>addEventListener('load', () => (document.fonts?.ready ?? Promise.resolve()).then(() => print()));</script>@endif
 </body>
 </html>

@@ -25,6 +25,6 @@
     </table>
     <hr>
     <div class="c">{{ __('إذا ظهرت هذه الورقة كاملة وواضحة فالطابعة جاهزة.') }}</div>
-    <script>addEventListener('load', () => setTimeout(() => print(), 150));</script>
+    <script>addEventListener('load', () => (document.fonts?.ready ?? Promise.resolve()).then(() => print()));</script>
 </body>
 </html>

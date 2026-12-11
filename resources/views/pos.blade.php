@@ -2097,7 +2097,9 @@
             }
         }
         window.posPrintSale = printSale;
-        function ivPrint(url, number) { lfeenPrint('invoice', url, {title: __('فاتورة :n').replace(':n', number)}).then(st => { if (st !== 'preview' && st !== 'fallback') window.toast?.(__('أُرسلت نسخة الفاتورة :n إلى الطابعة.').replace(':n', number), 'success'); }); }
+        // التأكيد فقط حين تطبع الطابعة فعلًا دون نافذة (الوسيط أو تطبيق سطح المكتب). في المتصفح نافذة الطباعة نفسها هي التأكيد،
+        // وكان التنبيه يسبقها فيبدو أن الطباعة تمت ثم تأتي النافذة متأخرة (BUG-3858)
+        function ivPrint(url, number) { lfeenPrint('invoice', url, {title: __('فاتورة :n').replace(':n', number)}).then(st => { if (st === 'printed' || (st === 'sent' && window.sabeelDesktop)) window.toast?.(__('أُرسلت نسخة الفاتورة :n إلى الطابعة.').replace(':n', number), 'success'); }); }
         async function reprintLast() {
             try {
                 const d = await ivFetch(`{{ route('pos.invoices') }}?` + new URLSearchParams({register, scope: 'register', page: 1}));

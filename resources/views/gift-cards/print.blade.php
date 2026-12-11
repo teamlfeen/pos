@@ -180,6 +180,6 @@
         @endforeach
     </div>
 @endif
-@if ($autoprint && ! $forPdf)<script>addEventListener('load', () => setTimeout(() => window.print(), 300))</script>@endif
+@if ($autoprint && ! $forPdf)<script>addEventListener('load', () => (document.fonts?.ready ?? Promise.resolve()).then(() => print()))</script>@endif
 </body>
 </html>
