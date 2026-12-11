@@ -98,7 +98,7 @@ class WalletApplePosterTest extends TestCase
         $this->assertSame(['status', 'number'], array_column(ApplePass::json(WalletPass::for($card->fresh()))['posterGeneric']['footerFields'], 'key'));
     }
 
-    public function test_featured_actions_follow_the_priority_with_two_at_most_and_stay_out_of_the_pass_until_enabled(): void
+    public function test_featured_actions_follow_apple_format_and_priority_with_two_at_most(): void
     {
         $pass = WalletPass::for($this->customer);
         $storeUrl = $this->store->url();
@@ -107,7 +107,8 @@ class WalletApplePosterTest extends TestCase
         $actions = ApplePass::featuredActions($pass, $pass->content());
         $this->assertSame(['shop', 'membershipBenefits'], array_column($actions, 'type'));
         $this->assertSame([$storeUrl, $pass->publicUrl()], array_column($actions, 'url'));
-        $this->assertSame('مزاياي', $actions[1]['label']);
+        // صيغة Apple: identifier وtype وurl فقط
+        $this->assertSame(['identifier' => 'membershipBenefits', 'type' => 'membershipBenefits', 'url' => $pass->publicUrl()], $actions[1]);
 
         // طلب مفتوح: تتبّعه أولًا، والحد زران
         $order = OnlineOrder::create(['establishment_id' => $this->store->establishment_id, 'online_store_id' => $this->store->id, 'branch_id' => $this->store->branch_id,
@@ -124,7 +125,7 @@ class WalletApplePosterTest extends TestCase
         $this->assertNotContains('addToBalance', array_column(ApplePass::featuredActions($pass, $content), 'type'));
         $actions = ApplePass::featuredActions($pass, [...$content, 'topup_url' => 'https://example.test/topup']);
         $this->assertSame(['order', 'addToBalance'], array_column($actions, 'type'));
-        $this->assertSame(['شحن الرصيد', 'https://example.test/topup'], [$actions[1]['label'], $actions[1]['url']]);
+        $this->assertSame('https://example.test/topup', $actions[1]['url']);
         $order->update(['status' => 'completed']);
         $pass = $pass->fresh();
         $this->assertSame(['addToBalance', 'shop'], array_column(ApplePass::featuredActions($pass, [...$pass->content(), 'topup_url' => 'https://example.test/topup']), 'type'));
@@ -139,12 +140,13 @@ class WalletApplePosterTest extends TestCase
         $this->assertNotContains('membershipBenefits', $types);
         $this->assertNotContains('order', $types);
 
-        // الصيغة لم تنشرها Apple بعد: لا تُكتب في pass.json إلا بالإعداد
+        // تُكتب في pass.json افتراضيًا، والإعداد يوقفها
         $this->store->update(['is_active' => true]);
         $pass = $pass->fresh();
+        $this->assertSame([['identifier' => 'shop', 'type' => 'shop', 'url' => $storeUrl]], ApplePass::json($pass)['featuredActions']);
+        config(['wallet.apple.featured_actions' => false]);
         $this->assertArrayNotHasKey('featuredActions', ApplePass::json($pass));
         config(['wallet.apple.featured_actions' => true]);
-        $this->assertSame(['shop'], array_column(ApplePass::json($pass)['featuredActions'], 'type'));
 
         // البطاقة الموقوفة بلا أزرار
         $this->customer->delete();

@@ -199,6 +199,20 @@ class WalletPassTest extends TestCase
             && $r['loyaltyPoints']['balance']['int'] === (int) $this->customer->fresh()->loyalty_points && $r->hasHeader('Authorization', 'Bearer g-token'));
     }
 
+    public function test_refresh_command_renews_passes_and_notifies_registered_devices(): void
+    {
+        Http::fake(['apns.test/*' => Http::response('', 200)]);
+        $pass = WalletPass::for($this->customer);
+        $pass->devices()->create(['device_id' => 'dev1', 'push_token' => 'tok1']);
+        $before = $pass->fresh()->updated_at;
+        $this->travel(2)->seconds();
+
+        $this->artisan('wallet:refresh')->expectsOutputToContain('devices notified 1')->assertSuccessful();
+
+        $this->assertTrue($pass->fresh()->updated_at->gt($before));
+        Http::assertSent(fn (HttpRequest $r) => $r->url() === 'https://apns.test/3/device/tok1');
+    }
+
     public function test_gift_card_page_offers_the_wallet_and_a_cancelled_card_is_voided(): void
     {
         Http::fake(['apns.test/*' => Http::response('', 410)]);

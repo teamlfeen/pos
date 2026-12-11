@@ -98,7 +98,7 @@ class ApplePass
             'storeCard' => ['headerFields' => $header, 'primaryFields' => $primary, 'secondaryFields' => $secondary, 'auxiliaryFields' => $auxiliary, 'backFields' => $back],
             // iOS 27 (TAS-3368): يفضّل Wallet نمط Poster Generic عند وجوده، والأجهزة الأقدم تعرض storeCard كما هو
             'posterGeneric' => self::poster($c, $money, $header, $primary, $secondary, $auxiliary, $back),
-            // صيغة JSON للأزرار لم تنشرها Apple بعد، فلا تُكتب إلا بالإعداد (docs/WALLET.md)
+            // أزرار وجه البطاقة في iOS 27 بصيغة Apple {identifier,type,url}، وتُوقف بالإعداد عند الحاجة (docs/WALLET.md)
             'featuredActions' => config('wallet.apple.featured_actions') ? (self::featuredActions($pass, $c, $info) ?: null) : null,
         ], fn ($v) => $v !== null);
     }
@@ -127,11 +127,13 @@ class ApplePass
 
     /**
      * أزرار الإجراءات المميزة (Featured Actions، iOS 27) بالأولوية: تتبّع الطلب المفتوح (order)،
-     * ثم شحن الرصيد (addToBalance)، ثم المتجر الإلكتروني (shop)، ثم مزايا الولاء أو العضوية في صفحة البطاقة (membershipBenefits)، ثم الفروع (place). زران على الأكثر.
+     * ثم شحن الرصيد (addToBalance)، ثم المتجر الإلكتروني (shop)، ثم مزايا الولاء أو العضوية في صفحة البطاقة (membershipBenefits). زران على الأكثر.
+     * الصيغة من Apple (WWDC26، الجلسة 209): identifier فريد وtype وurl، والنص والأيقونة يضعهما Wallet حسب النوع.
+     * لا زر place: يفتح الخرائط على موقع واحد بمعرّف مكان لم تنشر Apple مفتاحه، والفروع في ظهر البطاقة.
      * زر الشحن لا يظهر إلا مع رابط شحن ذاتي في محتوى البطاقة (topup_url): حين يفعّل المتجر الرصيد المدفوع مسبقًا (TAS-3372).
      * ولا أزرار للبطاقة الموقوفة.
      *
-     * @return list<array{type: string, label: string, url: string}>
+     * @return list<array{identifier: string, type: string, url: string}>
      */
     public static function featuredActions(WalletPass $pass, array $c, ?array $info = null): array
     {
@@ -141,12 +143,13 @@ class ApplePass
         $info ??= StoreInfo::for($pass->establishment, $pass->design());
         $order = $c['order'] ?? null;
 
+        $action = fn (string $type, string $url) => ['identifier' => $type, 'type' => $type, 'url' => $url];
+
         return array_slice(array_values(array_filter([
-            $c['kind'] === 'member' && $order && $order['open'] && $order['url'] ? ['type' => 'order', 'label' => __('تتبّع الطلب'), 'url' => $order['url']] : null,
-            ! empty($c['topup_url']) ? ['type' => 'addToBalance', 'label' => __('شحن الرصيد'), 'url' => $c['topup_url']] : null,
-            $info['store_url'] ? ['type' => 'shop', 'label' => __('المتجر'), 'url' => $info['store_url']] : null,
-            ($c['kind'] === 'member' && $c['points'] !== null) || $c['kind'] === 'discount' ? ['type' => 'membershipBenefits', 'label' => __('مزاياي'), 'url' => $pass->publicUrl()] : null,
-            $info['branches_url'] ? ['type' => 'place', 'label' => __('الفروع'), 'url' => $info['branches_url']] : null,
+            $c['kind'] === 'member' && $order && $order['open'] && $order['url'] ? $action('order', $order['url']) : null,
+            ! empty($c['topup_url']) ? $action('addToBalance', $c['topup_url']) : null,
+            $info['store_url'] ? $action('shop', $info['store_url']) : null,
+            ($c['kind'] === 'member' && $c['points'] !== null) || $c['kind'] === 'discount' ? $action('membershipBenefits', $pass->publicUrl()) : null,
         ])), 0, self::MAX_ACTIONS);
     }
 
