@@ -104,7 +104,8 @@ class WalletPass extends Model
      */
     public function colors(): array
     {
-        return $this->kind === 'member' ? CardDesign::colors($this->establishment) : CardDesign::brandColors($this->establishment);
+        // ألوان القالب الذي اختاره التاجر لكل بطاقات المحفظة (العميل والهدية والخصم)، و«هوية المتجر» قالب منها (بلاغ حسن 11/12: اختار الأسود فظهرت بطاقة الهدية بلون المتجر)
+        return CardDesign::colors($this->establishment);
     }
 
     /** تصميم بطاقة العميل (null لبطاقة الهدية) */

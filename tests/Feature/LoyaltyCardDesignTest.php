@@ -71,7 +71,10 @@ class LoyaltyCardDesignTest extends TestCase
         $d = $this->design();
         $this->assertSame(['gold', ['points', 'tier'], 'بطاقة الذهب', 'قهوة مجانية كل 1000 نقطة', 'pattern'], [$d['template'], $d['fields'], $d['title'], $d['footer'], $d['strip']]);
         $this->assertSame(['bg' => '#1c1917', 'fg' => '#fef3c7', 'label' => '#d4a017'], CardDesign::colors($this->owner->establishment->fresh()));
-        Queue::assertPushed(RefreshLoyaltyCards::class, fn ($j) => $j->establishmentId === $this->owner->establishment_id);
+        // كل أنواع البطاقات تتحدث (kind = null)، وبطاقة الهدية بألوان القالب نفسه لا بلون المتجر (بلاغ حسن 11/12)
+        Queue::assertPushed(RefreshLoyaltyCards::class, fn ($j) => $j->establishmentId === $this->owner->establishment_id && $j->kind === null);
+        $gift = (new WalletPass(['kind' => 'gift']))->setRelation('establishment', $this->owner->establishment->fresh());
+        $this->assertSame(['bg' => '#1c1917', 'fg' => '#fef3c7', 'label' => '#d4a017'], $gift->colors());
 
         // قيم غير صالحة: قالب مجهول ولون ليس سداسيًا يُرفضان، والمخصص يحتاج خلفية
         $this->save(['template' => 'neon'])->assertSessionHasErrors('template');

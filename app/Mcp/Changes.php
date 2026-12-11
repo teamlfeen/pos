@@ -347,7 +347,7 @@ class Changes
                 $est->save();
                 // تصميم بطاقة العميل: تتحدث البطاقات المضافة إلى المحافظ (وعند التراجع أيضًا)
                 if (array_key_exists('settings.loyalty.card', (array) $state)) {
-                    RefreshLoyaltyCards::dispatch($est->id)->afterCommit();
+                    RefreshLoyaltyCards::dispatch($est->id, null)->afterCommit();
                 }
 
                 return;

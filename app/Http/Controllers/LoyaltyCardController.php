@@ -153,8 +153,8 @@ class LoyaltyCardController extends Controller
         $loyalty = $est->settings['loyalty'] ?? [];
         $loyalty['card'] = $design;
         $est->update(['settings' => array_merge($est->settings ?? [], ['loyalty' => $loyalty])]);
-        // البطاقات المضافة إلى المحافظ تتحدث بالتصميم الجديد
-        RefreshLoyaltyCards::dispatch($est->id)->afterCommit();
+        // البطاقات المضافة إلى المحافظ تتحدث بالتصميم الجديد، وبطاقات الهدية والخصم بألوانه
+        RefreshLoyaltyCards::dispatch($est->id, null)->afterCommit();
 
         $back = redirect()->route('loyalty.card')->with('status', __('حُفظ تصميم البطاقة، وستتحدث بطاقات العملاء في محافظهم خلال دقائق.'));
 
