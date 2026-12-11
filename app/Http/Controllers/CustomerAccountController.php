@@ -33,7 +33,7 @@ class CustomerAccountController extends Controller
 
         return view('customer.account', [
             'account' => $account, 'enabled' => true, 'links' => $links, 'stores' => $stores, 'orders' => $orders,
-            'addresses' => $account->addresses()->get(),
+            'addresses' => $account->addresses()->get(), 'wallet' => \App\Wallet\CustomerWallet::for($account, $links),
         ]);
     }
 

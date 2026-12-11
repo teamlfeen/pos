@@ -18927,5 +18927,13 @@
     "اعرض البطاقة على العملاء": "Offer the card to customers",
     "زر «أضف بطاقتك إلى المحفظة» في حساب العميل بالمتجر، وفي الفاتورة، وبعد الدفع برابط.": "An “Add your card to your wallet” button in the customer’s store account, on the invoice, and after paying by link.",
     "باركود Code 39": "Code 39 barcode",
-    "مزاياي": "My benefits"
+    "مزاياي": "My benefits",
+    "محفظتي": "My wallet",
+    "مكافآت جاهزة": "Rewards ready",
+    "قسيمة شرائية": "Shopping voucher",
+    "نقاطك تكفي للاستبدال": "Your points are ready to redeem",
+    "رصيدك لدى المتجر": "Your store credit",
+    ":have من :of": ":have of :of",
+    "باقي :amount لمستوى :tier": ":amount to reach :tier",
+    "تساوي": "Worth"
 }

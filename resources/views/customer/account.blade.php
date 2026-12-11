@@ -45,6 +45,66 @@
         <p class="mt-1 text-sm text-slate-500">{{ __('حساب واحد تدخل به كل المتاجر. المتجر يرى اسمك ورقم جوالك فقط، وما يحتاجه كل طلب لتنفيذه.') }}</p>
     </div>
 
+    {{-- «محفظتي» الموحدة (TAS-3369): الآن، والمكافآت الجاهزة، وبطاقة لكل متجر بما فعّله فقط (بلا أصفار) --}}
+    @if ($wallet['cards'])
+        <section class="mb-6 space-y-4" id="wallet">
+            <h2 class="text-lg font-bold">{{ __('محفظتي') }}</h2>
+            @if ($wallet['now'])
+                <div class="rounded-2xl border border-slate-900 bg-slate-950 p-4 text-white dark:border-white dark:bg-white dark:text-slate-950" data-now>
+                    <b class="text-sm">{{ __('الآن') }}</b>
+                    <ul class="mt-2 space-y-2">
+                        @foreach ($wallet['now'] as $n)
+                            <li><a href="{{ $n['url'] }}" class="flex items-center justify-between gap-3 hover:underline"><span class="min-w-0 truncate">{{ $n['store'] }} · <span dir="ltr">{{ $n['number'] }}</span></span><b class="shrink-0 text-sm">{{ $n['label'] }}</b></a></li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
+            @if ($wallet['rewards'])
+                <div class="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900" data-rewards>
+                    <b class="text-sm">{{ __('مكافآت جاهزة') }}</b>
+                    <ul class="mt-2 divide-y divide-slate-100 dark:divide-slate-800">
+                        @foreach ($wallet['rewards'] as $r)
+                            <li class="flex items-center justify-between gap-3 py-2 text-sm">
+                                <span class="min-w-0"><span class="block truncate font-semibold">{{ $r['label'] }}</span><span class="block text-xs text-slate-500">{{ $r['store'] }}@if ($r['expires']) · {{ __('حتى :date', ['date' => $r['expires']->translatedFormat('j M Y')]) }}@endif</span></span>
+                                @if ($r['url'])<a href="{{ $r['url'] }}" class="shrink-0 font-bold tabular-nums hover:underline">{{ $money($r['amount']) }} <x-sar /></a>@else<b class="shrink-0 tabular-nums">{{ $money($r['amount']) }} <x-sar /></b>@endif
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
+            <div class="grid gap-4 sm:grid-cols-2">
+                @foreach ($wallet['cards'] as $c)
+                    <article class="flex flex-col rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900" data-card="{{ $c['establishment_id'] }}">
+                        <div class="flex items-start justify-between gap-3">
+                            <b class="min-w-0 truncate">{{ $c['store'] }}</b>
+                            @if ($c['tier']['name'] ?? null)<span class="shrink-0 rounded-full bg-slate-950 px-2.5 py-0.5 text-xs font-semibold text-white dark:bg-white dark:text-slate-950">{{ $c['tier']['name'] }}</span>@endif
+                        </div>
+                        <dl class="mt-3 grid grid-cols-2 gap-3 text-sm">
+                            @if ($c['points'])<div><dt class="text-xs text-slate-500">{{ __('النقاط') }}</dt><dd class="font-bold tabular-nums">{{ number_format($c['points']) }}<span class="block text-xs font-normal text-slate-500">{{ __('تساوي') }} {{ $money($c['points_value']) }} <x-sar /></span></dd></div>@endif
+                            @if ($c['balance'])<div><dt class="text-xs text-slate-500">{{ __('بطاقات الرصيد') }}</dt><dd class="font-bold tabular-nums">{{ $money($c['balance']) }} <x-sar /></dd></div>@endif
+                            @if ($c['credit'])<div><dt class="text-xs text-slate-500">{{ __('رصيدك لدى المتجر') }}</dt><dd class="font-bold tabular-nums">{{ $money($c['credit']) }} <x-sar /></dd></div>@endif
+                        </dl>
+                        @foreach ($c['stamps'] as $s)
+                            <div class="mt-3 text-sm" data-stamps>
+                                <span class="block text-xs text-slate-500">{{ $s['label'] }} · {{ $s['reward'] }}</span>
+                                <span class="mt-1 flex flex-wrap gap-1" aria-label="{{ __(':have من :of', ['have' => $s['have'], 'of' => $s['of']]) }}">
+                                    @for ($i = 0; $i < $s['of']; $i++)<span class="size-4 rounded-full border border-slate-400 {{ $i < $s['have'] ? 'bg-slate-950 dark:bg-white' : '' }}"></span>@endfor
+                                </span>
+                            </div>
+                        @endforeach
+                        @if ($c['tier']['next'] ?? null)
+                            <p class="mt-3 text-xs text-slate-500" data-next-tier>{{ __('باقي :amount لمستوى :tier', ['amount' => $money($c['tier']['remaining']).' '.__('ر.س'), 'tier' => $c['tier']['next']]) }}</p>
+                        @endif
+                        <div class="mt-auto flex flex-wrap gap-2 pt-4 text-xs font-semibold">
+                            <a href="{{ $c['card_url'] }}" class="rounded-lg bg-slate-950 px-3 py-1.5 text-white hover:opacity-90 dark:bg-white dark:text-slate-950">{{ __('البطاقة') }}</a>
+                            @if ($c['store_url'])<a href="{{ $c['store_url'] }}" class="rounded-lg border border-slate-200 px-3 py-1.5 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800">{{ __('تسوّق') }}</a>@endif
+                        </div>
+                    </article>
+                @endforeach
+            </div>
+        </section>
+    @endif
+
     <div class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
         <div class="space-y-5">
             <section class="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900" id="profile">
