@@ -20,7 +20,8 @@ return new class extends Migration
             $t->foreignId('renewal_order_id')->nullable()->after('online_order_item_id')->constrained('online_orders')->nullOnDelete();
         });
         Schema::table('online_orders', function (Blueprint $t) {
-            $t->foreignId('renews_discount_card_id')->nullable()->constrained('discount_cards')->nullOnDelete();
+            // مؤشر بلا قيد: discount_cards.renewal_order_id يقيّد الاتجاه الآخر، وقيد من online_orders إلى discount_cards يصنع دورة في ترتيب نسخ القاعدة (invoices قبل invoice_items)
+            $t->unsignedBigInteger('renews_discount_card_id')->nullable()->index();
             $t->timestamp('renewed_at')->nullable();
         });
     }
@@ -28,8 +29,8 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('online_orders', function (Blueprint $t) {
-            $t->dropConstrainedForeignId('renews_discount_card_id');
-            $t->dropColumn('renewed_at');
+            $t->dropIndex(['renews_discount_card_id']);
+            $t->dropColumn(['renews_discount_card_id', 'renewed_at']);
         });
         Schema::table('discount_cards', function (Blueprint $t) {
             $t->dropConstrainedForeignId('renewal_order_id');

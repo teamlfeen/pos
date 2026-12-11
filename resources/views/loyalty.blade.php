@@ -350,7 +350,7 @@
         <div><label class="label">{{ __('إلى') }}</label><input name="to" type="date" class="input" required></div>
         <div class="sm:col-span-2"><label class="label">{{ __('مضاعف النقاط') }}</label><input name="multiplier" type="number" min="1.25" max="10" step="0.25" class="input tabular-nums" required></div>
         <div class="sm:col-span-2"><span class="label">{{ __('الأيام (لا شيء = كل الأيام)') }}</span>
-            <div class="flex flex-wrap gap-2">@foreach ($dayNames as $d => $dn)<label class="flex items-center gap-1.5 text-sm"><input type="checkbox" name="days[]" value="{{ $d }}">{{ $dn }}</label>@endforeach</div></div>
+            <div class="flex flex-wrap gap-1.5">@foreach ($dayNames as $d => $dn)<label class="flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-slate-100"><input type="checkbox" name="days[]" value="{{ $d }}" class="rounded"> {{ $dn }}</label>@endforeach</div></div>
         <p class="text-xs text-slate-500 sm:col-span-2">{{ __('تُضرب نقاط كل فاتورة في الفترة بأعلى مضاعف ساري، ثم في مضاعف مستوى العميل.') }}</p>
     </x-form-dialog>
 
