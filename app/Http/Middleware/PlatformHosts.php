@@ -10,6 +10,8 @@ use App\Support\Brand;
 use App\Support\StoreDomain;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Route;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -110,19 +112,42 @@ class PlatformHosts
         return $to && parse_url($to, PHP_URL_HOST) !== $host ? redirect()->away($to, 301) : $next($request);
     }
 
+    /**
+     * جذر الرابط المولَّد (URL::formatHostUsing، BUG-3857): صفحة GET لا يخدمها نطاق المنصة الحالي تُبنى بجذر نطاق غرضها،
+     * فرابط المسوّق المنسوخ من لوحة المنصة يكون pos.lfeen.com/r/… لا adminpos.lfeen.com/r/…
+     * وصفحات النطاق نفسه والمشتركة والنماذج (غير GET) تبقى على نطاق الطلب حتى لا تنقطع الجلسة.
+     */
+    public static function linkRoot(string $root, mixed $route): string
+    {
+        $purpose = Brand::purposeOf((string) parse_url($root, PHP_URL_HOST));
+        if (! $purpose || ! isset(self::PATHS[$purpose]) || ! $route instanceof Route || $route->getDomain() || ! in_array('GET', $route->methods(), true)) {
+            return $root;
+        }
+        $path = trim($route->uri(), '/');
+        if (Str::is([...self::PATHS[$purpose], ...self::SHARED], $path)) {
+            return $root;
+        }
+
+        return Brand::root(self::purposeFor(fn (string ...$p) => Str::is($p, $path))) ?? Brand::root('pos') ?? $root;
+    }
+
+    /** غرض الصفحة من مسارها: $is يطابق أنماط المسار */
+    private static function purposeFor(Closure $is): string
+    {
+        return match (true) {
+            $is('admin', 'admin/*') => 'admin',
+            $is('s/*', 'c/*') => 'store', // محادثة العميل مع المتجر (‎/c/{رمز}‎) على نطاق المتجر وحده، حتى لا يختلف نطاق الصفحة عن نموذجها
+            $is('m/*') => 'menu',
+            $is('b/*', 'places') && Brand::root('maps') => 'maps',
+            $is(...Brand::MED_PATHS) && Brand::root('med') => 'med',
+            default => 'pos',
+        };
+    }
+
     /** الرابط المقابل على نطاق غرض الصفحة */
     private function target(Request $request): ?string
     {
-        $purpose = match (true) {
-            $request->is('admin', 'admin/*') => 'admin',
-            $request->is('s/*', 'c/*') => 'store', // محادثة العميل مع المتجر (‎/c/{رمز}‎) على نطاق المتجر وحده، حتى لا يختلف نطاق الصفحة عن نموذجها
-            $request->is('m/*') => 'menu',
-            $request->is('b/*', 'places') && Brand::root('maps') => 'maps',
-            $request->is(...Brand::MED_PATHS) && Brand::root('med') => 'med',
-            default => 'pos',
-        };
-
-        return $this->on($purpose, $request) ?? $this->on('pos', $request);
+        return $this->on(self::purposeFor($request->is(...)), $request) ?? $this->on('pos', $request);
     }
 
     private function on(string $purpose, Request $request): ?string

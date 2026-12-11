@@ -133,4 +133,36 @@ class PlatformHostsTest extends TestCase
         $this->get('https://pos.lfeen.com/login')->assertOk()->assertSee('brand/favicon.png', false)->assertSee('lfeen.com')->assertDontSee('roydigi');
         $this->get('https://pos.lfeen.com/')->assertOk()->assertDontSee('RoyDigi')->assertDontSee('roydigi');
     }
+
+    public function test_links_built_on_the_admin_host_use_the_host_of_their_page(): void
+    {
+        // BUG-3857: رابط المسوّق المنسوخ من لوحة المنصة كان adminpos.lfeen.com/r/…
+        \Illuminate\Support\Facades\URL::forceRootUrl('https://adminpos.lfeen.com');
+        \Illuminate\Support\Facades\URL::forceScheme('https');
+        try {
+            $this->assertSame('https://pos.lfeen.com/r/OM1', route('marketer.ref', 'OM1'));
+            $this->assertSame('https://pos.lfeen.com/signup?type=restaurant', route('signup', ['type' => 'restaurant']));
+            $this->assertSame('https://store.lfeen.com/s/pro-shop', route('store.show', 'pro-shop'));
+            // صفحات لوحة المنصة والمشتركة والنماذج تبقى على نطاقها
+            $this->assertSame('https://adminpos.lfeen.com/admin/marketers', route('admin.marketers.index'));
+            $this->assertSame('https://adminpos.lfeen.com/terms', route('terms'));
+            $this->assertSame('https://adminpos.lfeen.com/admin/marketers', route('admin.marketers.store'));
+        } finally {
+            \Illuminate\Support\Facades\URL::forceRootUrl(null);
+            \Illuminate\Support\Facades\URL::forceScheme(null);
+        }
+        // على نطاق اللوحة (pos) وعلى غير نطاقات المنصة لا يتغير شيء
+        \Illuminate\Support\Facades\URL::forceRootUrl('https://pos.lfeen.com');
+        $this->assertSame('http://pos.lfeen.com/r/OM1', route('marketer.ref', 'OM1'));
+        \Illuminate\Support\Facades\URL::forceRootUrl(null);
+        $this->assertSame('http://localhost:8000/r/OM1', route('marketer.ref', 'OM1'));
+    }
+
+    public function test_admin_marketer_page_shows_the_referral_link_on_the_pos_host(): void
+    {
+        $m = \App\Models\Marketer::create(['name' => 'Omar', 'phone' => '0555777111', 'code' => 'OM1', 'status' => 'approved']);
+        $admin = \App\Models\PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $this->actingAs($admin, 'platform')->get('https://adminpos.lfeen.com/admin/marketers/'.$m->public_id)->assertOk()
+            ->assertSee('https://pos.lfeen.com/r/OM1')->assertDontSee('adminpos.lfeen.com/r/');
+    }
 }

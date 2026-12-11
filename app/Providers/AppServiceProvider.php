@@ -22,6 +22,9 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // الروابط المولَّدة على نطاق منصة (لوحة المنصة، المتجر…) لصفحة لا يخدمها تُبنى بنطاق غرضها (BUG-3857)
+        \Illuminate\Support\Facades\URL::formatHostUsing(\App\Http\Middleware\PlatformHosts::linkRoot(...));
+
         // حساب التجربة (TAS-3182): إشعارات مستخدميه تبقى داخل النظام، ولا يخرج منها بريد ولا رسالة
         \Illuminate\Support\Facades\Event::listen(\Illuminate\Notifications\Events\NotificationSending::class,
             fn ($e) => $e->channel === 'database' || ! ($e->notifiable instanceof User && \App\Platform\Sandbox::user($e->notifiable)) ? null : false);
