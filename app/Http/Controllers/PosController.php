@@ -618,6 +618,7 @@ class PosController extends Controller
             // للعدّاد في نافذة الانتظار (TAS-2851)، وpaying = دفعة العميل وصلت البوابة وتنتظر التأكيد فلا يُلغى الرابط
             'expires_ts' => $req->expires_at->getTimestamp(), 'now_ts' => now()->getTimestamp(),
             'paying' => $req->state() === 'open' && PosPayLinks::paying($req),
+            'failed' => $req->state() === 'open' ? PosPayLinks::lastFailure($req) : null, // العميل لم يستطع الدفع، وسببه (TAS-3361)
             'direct' => PosPayLinks::direct($req) ? $req->methods[0] : null, // رسالة تابي أو تمارا للعميل، لا رابط من المتجر (TAS-3180)
             'whatsapp' => 'https://wa.me/'.$digits.'?text='.rawurlencode($text),
             'sms' => 'sms:'.($digits ? '+'.$digits : '').'?&body='.rawurlencode($text),

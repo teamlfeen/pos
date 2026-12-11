@@ -71,8 +71,17 @@ class InvoicePayController extends Controller
         // دفعة لفين لم تنتهِ مهلتها تُفتح كما هي، فلا يُنشأ طلب دفع جديد عند كل فتح للرابط (ومعاينة الروابط في واتساب)
         $open = OnlinePayment::where('pay_request_id', $req->id)->where('gateway', 'lfeen')->where('status', 'initiated')->whereNotNull('redirect_url')
             ->where('link_expires_at', '>', now()->addMinutes(5))->latest('id')->first();
-        if ($open) {
+        if ($open && ($open = $this->payments->verify($open))->status === 'initiated') {
             return $open->redirect_url;
+        }
+        if ($open && $req->refresh()->state() !== 'open') {
+            return null; // دُفعت للتو: صفحتنا تعرض النتيجة
+        }
+        // رفضها البنك قبل قليل: صفحة لفين تنتهي عندها، فتعرض صفحتنا السبب والطرق ليحاول العميل مرة أخرى (TAS-3361)
+        if (($f = PosPayLinks::lastFailure($req)) && $f['ts'] >= now()->subMinutes(30)->getTimestamp()) {
+            session()->now('error', $f['reason']);
+
+            return null;
         }
         try {
             $p = $this->links->start($req, 'card', in_array('card', $keys, true) ? 'card' : $keys[0], request()->ip());

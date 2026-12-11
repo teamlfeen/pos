@@ -2490,7 +2490,7 @@
         function linkState(d) {
             const st = d.pay_link.state, b = $('lwState');
             b.textContent = d.pay_link.paying ? __('قيد تأكيد الدفع') : d.pay_link.state_label; b.className = 'badge shrink-0 ' + (st === 'open' ? 'badge-warn' : st === 'paid' ? 'badge-good' : '');
-            $('lwErr').textContent = d.error || ''; $('lwErr').classList.toggle('hidden', !d.error);
+            const err = d.error || linkFailText(d); $('lwErr').textContent = err; $('lwErr').classList.toggle('hidden', !err);
             $('lwCancel').classList.toggle('hidden', st !== 'open' || !!d.pay_link.paying);
             $('lwResume').classList.toggle('hidden', !d.draft); $('lwResume').onclick = () => { $('linkWait').close(); draftResume(d.pay_request_id); };
             linkCountdown(d);
@@ -2562,6 +2562,17 @@
             }
             flash(`\u2066${l.code}\u2069: ${l.pay_link.state_label}${l.error ? ' — ' + l.error : ''}` + (l.draft ? ' — ' + __('بقي مسودة في «روابط الدفع»، أكمل دفعه منها.') : ''), 'warning');
         }
+        // العميل لم يستطع الدفع (رفض البنك أو البوابة) والرابط ما زال صالحًا (TAS-3361)
+        const linkFailText = l => l.pay_link?.failed ? __('لم يستطع العميل الدفع (:t): :r').replace(':t', l.pay_link.failed.at).replace(':r', l.pay_link.failed.reason) : '';
+        function linkFailNotify(l) {
+            const f = l.pay_link?.failed; if (!f) return;
+            const seen = JSON.parse(localStorage.getItem('plFails') || '{}');
+            if (seen[f.id]) return;
+            seen[f.id] = 1; localStorage.setItem('plFails', JSON.stringify(Object.fromEntries(Object.entries(seen).slice(-50))));
+            if (Date.now() / 1000 - f.ts > 1800) return; // رفض قديم: لا تنبيه عند فتح الشاشة
+            if (SOUNDS) beep();
+            flash(`⁦${l.code}⁩: ${linkFailText(l)}`, 'warning');
+        }
         async function linkPoll() {
             let data;
             try { const r = await fetch(LINKS_URL, {headers: {Accept: 'application/json'}}); if (!r.ok) return; data = await r.json(); } catch { return; }
@@ -2570,6 +2581,7 @@
             for (const l of links) {
                 const st = l.invoice ? 'paid' : l.pay_link.state;
                 next[l.pay_request_id] = st;
+                if (st === 'open') linkFailNotify(l);
                 if (known[l.pay_request_id] === 'open' && st !== 'open') linkSettled(l);
                 if ($('linkWait').open && linkCur === l.pay_request_id) linkState(l);
             }

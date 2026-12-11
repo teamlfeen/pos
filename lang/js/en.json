@@ -1722,5 +1722,6 @@
     "المتصفح يعرض نافذة الطباعة مع كل فاتورة ولا يمكن لأي موقع إخفاؤها. للطباعة المباشرة على الطابعة دون نافذة، بِع من تطبيق LFEEN POS (زر «تطبيق سطح المكتب» أعلى نقطة البيع).": "The browser shows its print dialog with every invoice, and no website can hide it. To print straight to the printer without a dialog, sell from the LFEEN POS app (the \"Desktop app\" button at the top of the POS).",
     "إلى البطاقة": "Original card",
     "رُدّ كل ما دُفع بالبطاقة": "Everything paid by card has been refunded",
-    "يُسترد المبلغ آليًا إلى :x عبر بوابة الدفع، بحد أقصى :y، ويصل إلى العميل حسب بنكه.": "The amount is refunded automatically to :x through the payment gateway, up to :y, and reaches the customer according to their bank's timing."
+    "يُسترد المبلغ آليًا إلى :x عبر بوابة الدفع، بحد أقصى :y، ويصل إلى العميل حسب بنكه.": "The amount is refunded automatically to :x through the payment gateway, up to :y, and reaches the customer according to their bank's timing.",
+    "لم يستطع العميل الدفع (:t): :r": "The customer couldn't pay (:t): :r"
 }

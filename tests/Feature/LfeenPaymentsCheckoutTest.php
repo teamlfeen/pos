@@ -189,6 +189,35 @@ class LfeenPaymentsCheckoutTest extends TestCase
         $this->get(route('store.lfeen', [$req->token, 'choose' => 1]))->assertOk()->assertSee('data-hosted="1"', false);
     }
 
+    public function test_a_declined_payment_on_the_lfeen_page_reaches_the_cashier_and_the_link_shows_why(): void
+    {
+        $req = $this->sellLink(['mada', 'card']);
+        $this->get(route('store.lfeen', $req->token))->assertRedirect();
+        $p = OnlinePayment::sole();
+        $this->assertNull($this->actingAs($this->owner)->getJson(route('pos.pay-links.show', $req))->json('pay_link.failed'));
+
+        // يرفض البنك البطاقة وتنتهي صفحة لفين عندها، فلا يرجع العميل إلينا
+        $this->get($this->payAtLfeen($p, 'pay', '4000 0000 0000 9995'));
+        $p->forceFill(['status' => 'initiated', 'result_code' => null, 'result_message' => null])->save();
+
+        // الكاشير يرى أن العميل لم يستطع الدفع وسببه، بسؤال لفين (بلا انتظار الـ webhook ولا رجوع العميل)
+        $this->travel(21)->seconds();
+        $this->actingAs($this->owner)->getJson(route('pos.pay-links.show', $req))->assertOk()
+            ->assertJsonPath('pay_link.failed.id', $p->id)->assertJsonPath('pay_link.failed.reason', 'رصيد البطاقة لا يكفي. جرّب بطاقة أخرى.');
+        $this->assertSame('failed', $p->fresh()->status);
+        auth()->logout();
+
+        // يفتح الرابط مرة أخرى: صفحتنا بسبب الرفض وطرق الدفع، لا صفحة لفين المنتهية ولا دفعة جديدة
+        $this->get(route('store.lfeen', $req->token))->assertOk()->assertSee('data-pay-error', false)->assertSee('رصيد البطاقة لا يكفي. جرّب بطاقة أخرى.');
+        $this->assertSame(1, OnlinePayment::count());
+
+        // بعد نصف ساعة يعود الرابط إلى صفحة لفين مباشرة بدفعة جديدة، ويزول التنبيه
+        $this->travel(31)->minutes();
+        $this->get(route('store.lfeen', $req->token))->assertRedirect();
+        $this->assertSame(2, OnlinePayment::count());
+        $this->assertNull($this->actingAs($this->owner)->getJson(route('pos.pay-links.show', $req))->json('pay_link.failed'));
+    }
+
     public function test_mada_is_recognised_on_the_lfeen_page_and_apple_pay_keeps_its_brand(): void
     {
         $req = $this->sellLink(['mada', 'card', 'applepay']);

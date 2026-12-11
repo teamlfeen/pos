@@ -13,6 +13,7 @@ use App\Payments\GatewayException;
 use App\Support\Countries;
 use App\Support\Sms;
 use App\Support\StoreDomain;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use App\Models\Establishment;
@@ -594,6 +595,25 @@ class PosPayLinks
     public static function paying(PayRequest $req): bool
     {
         return OnlinePayment::where('status', 'pending')->where(fn ($q) => $q->where('pay_request_id', $req->id)->when($req->invoice_id, fn ($q) => $q->orWhere('invoice_id', $req->invoice_id)))->exists();
+    }
+
+    /**
+     * آخر محاولة رفضها البنك أو البوابة على الرابط، ما لم تتبعها محاولة أحدث: {id, reason, at, ts}.
+     * تنبّه الكاشير بأن العميل لم يستطع الدفع، وتعرض صفحة الرابط سببها بدل فتح صفحة لفين مباشرة (TAS-3361)
+     */
+    public static function lastFailure(PayRequest $req): ?array
+    {
+        $p = OnlinePayment::where(fn ($q) => $q->where('pay_request_id', $req->id)->when($req->invoice_id, fn ($q) => $q->orWhere('invoice_id', $req->invoice_id)))->latest('id')->first();
+        // صفحة لفين لا تعيد العميل بعد الرفض، فتُسأل لفين عن المحاولة المفتوحة مرة كل 20 ثانية، احتياطًا مع الـ webhook
+        if ($p && $p->gateway === 'lfeen' && $p->gateway_id && $p->status === 'initiated' && Cache::add('pl-verify:'.$p->id, 1, 20)) {
+            $p = app(StorePayments::class)->verify($p);
+        }
+        if (! $p || $p->status !== 'failed' || $p->result_message === 'cancelled') {
+            return null;
+        }
+
+        return ['id' => $p->id, 'reason' => StorePayments::failure($p) ?? __('لم تكتمل عملية الدفع.'),
+            'at' => $p->updated_at->timezone(config('app.display_timezone'))->format('H:i'), 'ts' => $p->updated_at->getTimestamp()];
     }
 
     /** محاولات الدفع على الرابط (على طلبه قبل الإصدار، أو على فاتورته) */
