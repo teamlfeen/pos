@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
 /**
- * Google Wallet: رابط «الحفظ في Google Wallet» (JWT موقّع بمفتاح حساب الخدمة يحمل الفئة والبطاقة معًا)،
+ * Google Wallet: رابط «الحفظ في Google Wallet» (JWT موقّع بمفتاح حساب الخدمة يحمل معرّف البطاقة بعد إنشائها عبر الواجهة)،
  * وتحديث البطاقة المحفوظة بطلب PATCH عند تغيّر الرصيد. الفئة لكل منشأة ونوع: <issuer>.est<id>-gift|member.
  */
 class GoogleWallet
@@ -22,10 +22,15 @@ class GoogleWallet
     {
         $account = self::account() ?? throw new RuntimeException('Google Wallet is not configured.');
         $type = self::type($pass);
+        // الفئة والبطاقة تُنشآن أولًا عبر الواجهة، فيحمل الرابط معرّف البطاقة فقط: الرابط بالجسمين كاملين
+        // (الوحدات والروابط والفروع) يتجاوز حد رؤوس nginx فيُرجع 502، ويتجاوز طول الرابط عند Google (بلاغ حسن 11/12)
+        $payload = self::upsert($pass)
+            ? [$type.'Objects' => [['id' => self::objectId($pass), 'classId' => self::classId($pass)]]]
+            : [$type.'Classes' => [self::classBody($pass)], $type.'Objects' => [self::objectBody($pass)]];
         $jwt = self::jwt([
             'iss' => $account['client_email'], 'aud' => 'google', 'typ' => 'savetowallet', 'iat' => time(),
             'origins' => [rtrim(config('app.url'), '/')],
-            'payload' => [$type.'Classes' => [self::classBody($pass)], $type.'Objects' => [self::objectBody($pass)]],
+            'payload' => $payload,
         ], $account['private_key']);
         if (! $pass->google_issued_at) {
             $pass->forceFill(['google_issued_at' => now()])->saveQuietly();
@@ -64,6 +69,32 @@ class GoogleWallet
             ->patch(config('wallet.google.api_url')."/{$type}Class/".self::classId($pass), self::classBody($pass));
 
         return $r->successful();
+    }
+
+    /** إنشاء الفئة والبطاقة أو تحديثهما (409 = موجودة فتُحدَّث). false = تعذّر الاتصال، فيحمل الرابط الجسمين كاملين */
+    private static function upsert(WalletPass $pass): bool
+    {
+        try {
+            $type = self::type($pass);
+            $api = config('wallet.google.api_url');
+            foreach (["{$type}Class" => [self::classId($pass), self::classBody($pass)], "{$type}Object" => [self::objectId($pass), self::objectBody($pass)]] as $res => [$id, $body]) {
+                $r = Http::withToken(self::token())->timeout(10)->post("$api/$res", $body);
+                if ($r->status() === 409) {
+                    $r = Http::withToken(self::token())->timeout(10)->patch("$api/$res/$id", $body);
+                }
+                if (! $r->successful()) {
+                    report(new RuntimeException("Google Wallet $res upsert failed: ".$r->status().' '.mb_substr($r->body(), 0, 300)));
+
+                    return false;
+                }
+            }
+
+            return true;
+        } catch (\Throwable $e) {
+            report($e);
+
+            return false;
+        }
     }
 
     public static function objectId(WalletPass $pass): string

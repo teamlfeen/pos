@@ -158,8 +158,31 @@ class WalletPassTest extends TestCase
         $this->assertSame(0, WalletDevice::count());
     }
 
-    public function test_google_save_link_is_a_signed_jwt_with_class_and_object(): void
+    public function test_google_save_link_creates_class_and_object_first_and_carries_only_the_object_id(): void
     {
+        // بلاغ حسن 11/12: الرابط بالجسمين كاملين تجاوز حد رؤوس nginx (502)، فتُنشأ الفئة والبطاقة عبر الواجهة أولًا
+        Http::fake([
+            'oauth2.googleapis.com/*' => Http::response(['access_token' => 'g-token', 'expires_in' => 3600]),
+            'wallet.test/v1/loyaltyClass' => Http::response(['error' => ['code' => 409]], 409),
+            'wallet.test/v1/loyaltyClass/*' => Http::response(['id' => 'c']),
+            'wallet.test/v1/loyaltyObject' => Http::response(['id' => 'o']),
+        ]);
+        $pass = WalletPass::for($this->customer);
+        $location = $this->get(route('wallet.google', $pass->serial))->assertRedirect()->headers->get('Location');
+        $this->assertLessThan(1500, strlen($location));
+        [, $p] = explode('.', substr($location, strlen('https://pay.google.com/gp/v/save/')));
+        $claims = json_decode(base64_decode(strtr($p, '-_', '+/')), true);
+        $this->assertSame(['loyaltyObjects' => [['id' => GoogleWallet::objectId($pass), 'classId' => '3388000000012345678.est'.$pass->establishment_id.'-member']]], $claims['payload']);
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && $r->url() === 'https://wallet.test/v1/loyaltyObject'
+            && $r['id'] === GoogleWallet::objectId($pass) && $r['barcode']['value'] === $this->customer->code && $r->hasHeader('Authorization', 'Bearer g-token'));
+        // الفئة موجودة (409): تُحدَّث بدل الإنشاء
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'PATCH' && $r->url() === 'https://wallet.test/v1/loyaltyClass/3388000000012345678.est'.$pass->establishment_id.'-member');
+    }
+
+    public function test_google_save_link_falls_back_to_a_signed_jwt_with_class_and_object(): void
+    {
+        // تعذّر إنشاء البطاقة عبر الواجهة: يحمل الرابط الجسمين كاملين كما كان
+        Http::fake(['*' => Http::response('', 500)]);
         $pass = WalletPass::for($this->customer);
         $location = $this->get(route('wallet.google', $pass->serial))->assertRedirect()->headers->get('Location');
         $this->assertStringStartsWith('https://pay.google.com/gp/v/save/', $location);
