@@ -28,6 +28,7 @@ class Chart
         $expenses[] = ['5223', 'مصروف برنامج الولاء', 'Loyalty program expense', 'expense', false, 'loyalty_expense'];
         $expenses[] = ['5224', 'مصروف قسائم ترويجية', 'Promotional vouchers expense', 'expense', false, 'gift_card_promo'];
         $expenses[] = ['5225', 'مصروف الكاش باك', 'Cashback expense', 'expense', false, 'cashback_expense'];
+        $expenses[] = ['5226', 'رسوم نقاط لفين', 'LFEEN Points fees', 'expense', false, 'lfeen_points_expense'];
         $incomes = [];
         $n = 1;
         foreach (CashMovement::INCOME_TYPES as $key => $label) {
@@ -78,6 +79,7 @@ class Chart
                     ['2110', 'شيكات صادرة مؤجلة الدفع', 'Post-dated cheques payable', 'liability', true, 'group_cheque_out'],
                     ['2111', 'تأمينات الإيجار المستردة', 'Rental security deposits', 'liability', false, 'rental_security'],
                     ['2112', 'التزام الكاش باك', 'Cashback liability', 'liability', false, 'cashback_liability'],
+                    ['2113', 'حساب نقاط لفين', 'LFEEN Points account', 'liability', false, 'lfeen_points_account'],
                 ]],
                 ['22', 'الخصوم طويلة الأجل', 'Long-term liabilities', 'liability', true, null, [
                     ['2201', 'قروض طويلة الأجل', 'Long-term loans', 'liability', false, null],

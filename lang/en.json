@@ -19986,5 +19986,7 @@
     "حُفظت نقاط لفين، والبرنامج مفعّل.": "LFEEN Points saved. The program is on.",
     "حُفظت نقاط لفين، والبرنامج معطّل.": "LFEEN Points saved. The program is off.",
     "نقاط لفين من فاتورة": "LFEEN Points from an invoice",
-    "تعديل من إدارة لفين": "Adjustment by LFEEN"
+    "تعديل من إدارة لفين": "Adjustment by LFEEN",
+    "نقاط لفين غير متاحة لهذا العميل.": "LFEEN Points are not available for this customer.",
+    "أقصى ما يُسدّد بنقاط لفين في هذه الفاتورة :max.": "The most you can pay with LFEEN Points on this invoice is :max."
 }

@@ -220,6 +220,8 @@ class PosController extends Controller
                 ->selectSub(CustomerGroup::whereColumn('id', 'parties.customer_group_id')->select('price_list_id'), 'group_price_list_id')
                 ->selectSub(CustomerDeposit::whereColumn('party_id', 'parties.id')->where('status', 'open')->selectRaw('COALESCE(SUM(amount - used_amount - refunded_amount), 0)'), 'deposit_balance')
                 // الرصيد المدفوع مسبقًا (TAS-3372): رقم بطاقة العميل السارية، فتُملأ به نافذة البطاقة عند اختياره
+                ->selectSub(\App\Models\CustomerAccount::join('customer_account_links', 'customer_account_links.customer_account_id', '=', 'customer_accounts.id')
+                    ->whereColumn('customer_account_links.party_id', 'parties.id')->limit(1)->select('customer_accounts.lfeen_points'), 'lfeen_points')
                 ->selectSub(\App\Models\GiftCard::whereColumn('party_id', 'parties.id')->where('type', 'prepaid')->where('status', 'active')->where('balance', '>', 0)->orderBy('id')->limit(1)->select('code'), 'prepaid_code')
                 ->get(),
             // لكل جهاز وحساب حقوله ومرفقاته المطلوبة عند الدفع (req، طرق الدفع TAS-2696)
@@ -271,6 +273,8 @@ class PosController extends Controller
             'pricesIncludeVat' => (bool) $user->establishment->prices_include_vat,
             'loyalty' => Loyalty::enabled($user->establishment) ? Loyalty::settings($user->establishment) : null,
             'cashback' => \App\Services\Cashback::enabled($user->establishment) ? \App\Services\Cashback::settings($user->establishment) : null,
+            // نقاط لفين (TAS-3375): تظهر فقط حين يفعّلها لفين والمتجر مشارك
+            'lfeenPoints' => \App\Platform\LfeenPoints::participates($user->establishment) ? \Illuminate\Support\Arr::only(\App\Platform\LfeenPoints::settings(), ['point_value', 'min_redeem', 'max_redeem_pct', 'earn_rate']) : null,
             'goalOn' => (bool) CustomerGoals::settings($user->establishment),
             // وضع المطعم: الطاولات والطلبات المفتوحة تُحمَّل من الخادم (يشترك فيها كل أجهزة الفرع والمطبخ)
             // توصيل سطور الفاتورة (TAS-2911): المندوبون وشركات الشحن، وعناوين العميل تُحمَّل عند الحاجة

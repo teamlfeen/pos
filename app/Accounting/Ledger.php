@@ -244,6 +244,19 @@ class Ledger
             $lines[] = ['cashback_liability', $cbUsed, 'party_id' => $inv->party_id, 'description' => $cbUsed > 0 ? 'سداد بالكاش باك' : 'إرجاع كاش باك'] + $ctx;
             $lines[] = ['receivable', -$cbUsed, 'party_id' => $inv->party_id, 'description' => $cbUsed > 0 ? 'سداد بالكاش باك' : 'إرجاع كاش باك'] + $ctx;
         }
+        // نقاط لفين (TAS-3375): الرصيد على المنصة لا في دفتر المتجر. رسوم المنح مصروف مستحق للفين، والاستبدال مستحق من لفين
+        // مقابل الذمة، وكلاهما في «حساب نقاط لفين» الذي تصفّيه التسوية الشهرية
+        $lfeen = \App\Models\LfeenPointTransaction::where('invoice_id', $inv->id)->get();
+        $lpFee = (float) $lfeen->whereIn('type', ['earn', 'reverse'])->sum('fee');
+        if (abs($lpFee) >= 0.005) {
+            $lines[] = ['lfeen_points_expense', $lpFee, 'description' => 'رسوم نقاط لفين'] + $ctx;
+            $lines[] = ['lfeen_points_account', -$lpFee, 'description' => 'رسوم نقاط لفين'] + $ctx;
+        }
+        $lpUsed = (float) $lfeen->whereIn('type', ['redeem', 'refund'])->sum('value');
+        if (abs($lpUsed) >= 0.005) {
+            $lines[] = ['lfeen_points_account', $lpUsed, 'description' => $lpUsed > 0 ? 'سداد بنقاط لفين' : 'إرجاع نقاط لفين'] + $ctx;
+            $lines[] = ['receivable', -$lpUsed, 'party_id' => $inv->party_id, 'description' => $lpUsed > 0 ? 'سداد بنقاط لفين' : 'إرجاع نقاط لفين'] + $ctx;
+        }
         // بطاقات الهدايا: السداد بها يقفل الالتزام مقابل الذمة، والرد عليها في المرتجع يعيده
         $gift = (float) $inv->payments()->where('method', 'gift_card')->sum('amount');
         if ($gift >= 0.005) {

@@ -251,6 +251,7 @@ class SaleService
             $this->applyPayments($invoice, $register, $payments, $charged, $party, $user, 'in', 'sale');
             app(Loyalty::class)->earn($invoice, $user);
             app(Cashback::class)->earn($invoice, $user);
+            app(LfeenPointsService::class)->earn($invoice, $user);
             app(CustomerGoals::class)->check($invoice, $user);
 
             $invoice->zatca_qr = ZatcaQr::forInvoice($invoice->setRelation('establishment', $est));
@@ -518,7 +519,7 @@ class SaleService
     }
 
     /** يتحقق من المجموع: الشبكة والتحويل والآجل ما يزيدون عن الإجمالي، والنقد ممكن يزيد (الباقي للعميل) */
-    public const METHODS = ['cash', 'card', 'transfer', 'credit', 'deposit', 'points', 'cashback', 'gift_card', 'rental_security', 'insurance'];
+    public const METHODS = ['cash', 'card', 'transfer', 'credit', 'deposit', 'points', 'cashback', 'lfeen_points', 'gift_card', 'rental_security', 'insurance'];
 
     /** يتحقق من البطاقة ورصيدها (مجموع المبالغ لو تكررت نفس البطاقة) — الخصم الفعلي بقفل داخل المعاملة */
     private function giftCard(array $p, ?int $establishmentId, array $all): int
@@ -623,6 +624,11 @@ class SaleService
             app(Cashback::class)->check($party, $cashback, $total, $party ? Establishment::find($party->establishment_id) : new Establishment);
         }
 
+        $lfeen = array_sum(array_map(fn ($p) => $p['method'] === 'lfeen_points' ? $p['amount'] : 0, $payments));
+        if ($lfeen > 0) {
+            app(LfeenPointsService::class)->check($party, $lfeen, $total);
+        }
+
         // الباقي يُخصم من النقد المستلم
         $change = round($cash + $nonCash - $total, 2);
         foreach ($payments as &$p) {
@@ -691,6 +697,10 @@ class SaleService
                 $direction === 'in'
                     ? app(Cashback::class)->redeem($doc, $party, (float) $p['amount'], $user)
                     : app(Cashback::class)->refund($doc, $party, (float) $p['amount'], $user);
+            } elseif ($p['method'] === 'lfeen_points') {
+                $direction === 'in'
+                    ? app(LfeenPointsService::class)->redeem($doc, $party, (float) $p['amount'], $user)
+                    : app(LfeenPointsService::class)->refund($doc, $party, (float) $p['amount'], $user);
             } elseif (isset($charged[$i])) {
                 $movement = CashMovement::find($charged[$i]->cash_movement_id);
                 $movement->update(['source_type' => $doc->getMorphClass(), 'source_id' => $doc->id, 'party_id' => $party?->id, 'category' => $category]);

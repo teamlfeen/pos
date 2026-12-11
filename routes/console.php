@@ -84,6 +84,11 @@ Artisan::command('cashback:expire', function (\App\Services\Cashback $cashback) 
 })->purpose('إنهاء دفعات الكاش باك التي فات تاريخها');
 Schedule::command('cashback:expire')->dailyAt('00:22')->timezone(config('app.display_timezone'));
 
+Artisan::command('lfeen-points:expire', function (\App\Services\LfeenPointsService $points) {
+    $this->info('نقاط لفين منتهية: '.number_format($points->expire()));
+})->purpose('إنهاء دفعات نقاط لفين التي فات تاريخها (TAS-3375)');
+Schedule::command('lfeen-points:expire')->dailyAt('00:23')->timezone(config('app.display_timezone'));
+
 Artisan::command('discount-cards:renew', function (\App\Services\DiscountCards $cards) {
     $this->info('طلبات تجديد: '.$cards->renewDue());
 })->purpose('طلبات تجديد بطاقات الخصم المتجددة قبل انتهائها بثلاثة أيام (TAS-3374)');
