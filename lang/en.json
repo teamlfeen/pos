@@ -20023,5 +20023,12 @@
     ":n تسوية مستحقة: للمتاجر :in ريال، وعلى المتاجر :out ريال": "Settlements due: :n (:in SAR to stores, :out SAR owed by stores)",
     "تظهر هنا بعد أول تسوية.": "They appear here after the first settlement.",
     "تظهر هنا حركات الكسب والاستبدال حتى تدخل تسوية الشهر.": "Earn and redeem transactions appear here until they enter the monthly settlement.",
-    "تُعدّ أول كل شهر، أو من «إعداد التسويات».": "Prepared on the first of each month, or from “Prepare settlements”."
+    "تُعدّ أول كل شهر، أو من «إعداد التسويات».": "Prepared on the first of each month, or from “Prepare settlements”.",
+    "لفين — في المتاجر المشاركة": "LFEEN — at participating stores",
+    "نقاط لفين تكفي للاستبدال": "Your LFEEN Points are ready to redeem",
+    "تكسبها وتستبدلها في كل متجر مشارك": "Earn and redeem them at every participating store",
+    "اطلب من الكاشير السداد بنقاط لفين في أي متجر مشارك.": "Ask the cashier to pay with LFEEN Points at any participating store.",
+    "تستبدلها حين يبلغ رصيدك :min نقطة.": "You can redeem them once your balance reaches :min points.",
+    "اكسب :rate نقطة عن كل ريال في المتاجر المشاركة.": "Earn :rate points for every riyal at participating stores.",
+    ":points نقطة تنتهي في :date": ":points points expire on :date"
 }

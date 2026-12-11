@@ -46,7 +46,7 @@
     </div>
 
     {{-- «محفظتي» الموحدة (TAS-3369): الآن، والمكافآت الجاهزة، وبطاقة لكل متجر بما فعّله فقط (بلا أصفار) --}}
-    @if ($wallet['cards'])
+    @if ($wallet['cards'] || $wallet['lfeen'])
         <section class="mb-6 space-y-4" id="wallet">
             <h2 class="text-lg font-bold">{{ __('محفظتي') }}</h2>
             @if ($wallet['now'])
@@ -58,6 +58,37 @@
                         @endforeach
                     </ul>
                 </div>
+            @endif
+            @if ($lf = $wallet['lfeen'])
+                {{-- بطاقة لفين الأساسية (TAS-3375): نقاط المنصة على حسابك، تُستعمل في كل متجر مشارك --}}
+                <article class="rounded-2xl border-2 border-slate-950 bg-white p-4 dark:border-white dark:bg-slate-900" data-lfeen-card>
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="min-w-0"><b>{{ __('نقاط لفين') }}</b><span class="block text-xs text-slate-500">{{ __('تكسبها وتستبدلها في كل متجر مشارك') }}</span></div>
+                        <div class="shrink-0 text-end"><b class="text-2xl tabular-nums">{{ number_format($lf['points']) }}</b><span class="block text-xs text-slate-500">{{ __('تساوي') }} {{ $money($lf['value']) }} <x-sar /></span></div>
+                    </div>
+                    <p class="mt-3 text-xs text-slate-500">
+                        @if ($lf['can_redeem'])
+                            {{ __('اطلب من الكاشير السداد بنقاط لفين في أي متجر مشارك.') }}
+                        @elseif ($lf['points'] > 0)
+                            {{ __('تستبدلها حين يبلغ رصيدك :min نقطة.', ['min' => number_format($lf['min_redeem'])]) }}
+                        @else
+                            {{ __('اكسب :rate نقطة عن كل ريال في المتاجر المشاركة.', ['rate' => rtrim(rtrim(number_format($lf['earn_rate'], 2), '0'), '.')]) }}
+                        @endif
+                    </p>
+                    @if ($lf['expiring'])
+                        <p class="mt-1 text-xs font-semibold" data-lfeen-expiring>{{ __(':points نقطة تنتهي في :date', ['points' => number_format($lf['expiring']['points']), 'date' => $lf['expiring']['on']->translatedFormat('j M Y')]) }}</p>
+                    @endif
+                    @if ($lf['history'])
+                        <details class="mt-3 text-sm">
+                            <summary class="cursor-pointer text-xs font-semibold">{{ __('آخر الحركات') }}</summary>
+                            <ul class="mt-2 divide-y divide-slate-100 dark:divide-slate-800">
+                                @foreach ($lf['history'] as $h)
+                                    <li class="flex items-center justify-between gap-3 py-1.5"><span class="min-w-0"><span class="block truncate">{{ $h['type'] }}</span><span class="block text-xs text-slate-500">@if ($h['store']){{ $h['store'] }} · @endif<bdi dir="ltr">{{ $h['at']->timezone(config('app.display_timezone'))->format('Y-m-d') }}</bdi></span></span><b class="shrink-0 tabular-nums" dir="ltr">{{ $h['points'] > 0 ? '+' : '' }}{{ number_format($h['points']) }}</b></li>
+                                @endforeach
+                            </ul>
+                        </details>
+                    @endif
+                </article>
             @endif
             @if ($wallet['rewards'])
                 <div class="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900" data-rewards>

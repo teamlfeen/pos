@@ -3,9 +3,11 @@
 namespace App\Wallet;
 
 use App\Models\CustomerAccount;
+use App\Models\LfeenPointTransaction;
 use App\Models\OnlineStore;
 use App\Models\Party;
 use App\Models\WalletPass;
+use App\Platform\LfeenPoints;
 use App\Services\CustomerGoals;
 use App\Services\Loyalty;
 use Illuminate\Support\Collection;
@@ -19,7 +21,7 @@ class CustomerWallet
 {
     /**
      * @param  Collection<int, \App\Models\CustomerAccountLink>  $links  روابط الحساب مع establishment
-     * @return array{cards: list<array>, now: list<array>, rewards: list<array>}
+     * @return array{lfeen: ?array, cards: list<array>, now: list<array>, rewards: list<array>}
      */
     public static function for(CustomerAccount $account, Collection $links): array
     {
@@ -41,7 +43,45 @@ class CustomerWallet
             array_push($rewards, ...array_map(fn ($r) => ['store' => $card['store'], ...$r], $card['rewards']));
         }
 
-        return ['cards' => $cards, 'now' => $now, 'rewards' => $rewards];
+        $lfeen = self::lfeen($account, $links, array_column($cards, 'store', 'establishment_id'));
+        if ($lfeen && $lfeen['can_redeem']) {
+            array_unshift($rewards, ['store' => __('لفين — في المتاجر المشاركة'), 'type' => 'lfeen_points', 'label' => __('نقاط لفين تكفي للاستبدال'), 'amount' => $lfeen['value'], 'expires' => null, 'url' => null]);
+        }
+
+        return ['lfeen' => $lfeen, 'cards' => $cards, 'now' => $now, 'rewards' => $rewards];
+    }
+
+    /**
+     * بطاقة لفين الأساسية (TAS-3375): نقاط المنصة على الحساب الموحّد، تُستعمل في كل متجر مشارك.
+     * لا تظهر إلا حين تفعّل إدارة لفين البرنامج، ولمن له رصيد أو ارتباط بمتجر مشارك.
+     */
+    public static function lfeen(CustomerAccount $account, Collection $links, array $names = []): ?array
+    {
+        if (! LfeenPoints::enabled()) {
+            return null;
+        }
+        $points = (int) $account->lfeen_points;
+        $stores = $links->filter(fn ($l) => $l->establishment && LfeenPoints::participates($l->establishment))->count();
+        if ($points <= 0 && ! $stores) {
+            return null;
+        }
+        $s = LfeenPoints::settings();
+        $soon = LfeenPointTransaction::where('customer_account_id', $account->id)->where('remaining', '>', 0)->whereNotNull('expires_on')
+            ->where('expires_on', '<=', now(config('app.display_timezone'))->addDays(30)->toDateString())->reorder()
+            ->selectRaw('COALESCE(SUM(remaining), 0) n, MIN(expires_on) d')->first();
+
+        return [
+            'points' => max(0, $points),
+            'value' => LfeenPoints::value(max(0, $points)),
+            'earn_rate' => $s['earn_rate'],
+            'min_redeem' => $s['min_redeem'],
+            'can_redeem' => $points > 0 && $points >= max(1, $s['min_redeem']),
+            'expiring' => (int) $soon->n > 0 ? ['points' => (int) $soon->n, 'on' => \Illuminate\Support\Carbon::parse($soon->d)] : null,
+            'stores' => $stores,
+            'history' => LfeenPointTransaction::where('customer_account_id', $account->id)->latest()->latest('id')->limit(5)->get()
+                ->map(fn ($t) => ['type' => __(LfeenPointTransaction::TYPES[$t->type] ?? $t->type), 'points' => (int) $t->points, 'at' => $t->created_at,
+                    'store' => $names[$t->establishment_id] ?? null])->all(), // اسم المتجر الظاهر للجمهور من بطاقته
+        ];
     }
 
     /** بطاقة متجر واحد: كل حقل null حين لا يفعّله المتجر أو قيمته صفر */

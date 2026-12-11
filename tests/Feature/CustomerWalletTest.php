@@ -5,11 +5,13 @@ namespace Tests\Feature;
 use App\Models\CashRegister;
 use App\Models\CustomerAccount;
 use App\Models\CustomerAccountLink;
+use App\Models\LfeenPointTransaction;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
 use App\Models\Party;
 use App\Models\Plan;
 use App\Models\User;
+use App\Platform\LfeenPoints;
 use App\Platform\StoreProvisioner;
 use App\Services\GiftCardService;
 use App\Wallet\CustomerWallet;
@@ -99,6 +101,41 @@ class CustomerWalletTest extends TestCase
         $partyA->update(['loyalty_points' => 50]);
         $wallet = CustomerWallet::for($account, $account->links()->with('establishment')->get());
         $this->assertSame(['voucher'], array_column($wallet['rewards'], 'type'));
+    }
+
+    public function test_the_lfeen_card_shows_platform_points_only_when_lfeen_enables_the_program(): void
+    {
+        $account = $this->signIn();
+        $account->update(['lfeen_points' => 300]);
+        $links = fn () => $account->links()->with('establishment')->get();
+
+        // معطّل (الافتراضي): لا بطاقة ولا مكافأة، ولو كان للحساب رصيد
+        $this->assertNull(CustomerWallet::for($account, $links())['lfeen']);
+        $this->get(route('customer.account'))->assertOk()->assertDontSee('data-lfeen-card', false);
+
+        // مفعّل لمتجر ألف وحده: البطاقة برصيد الحساب الموحّد، ومكافأة جاهزة أولًا، وتنبيه بما ينتهي خلال 30 يومًا
+        LfeenPoints::save(['enabled' => true, 'stores' => 'selected', 'store_ids' => [$this->owner->establishment_id], 'point_value' => 0.05, 'min_redeem' => 100]);
+        $partyA = Party::where('establishment_id', $this->owner->establishment_id)->where('phone', '0551112233')->firstOrFail();
+        LfeenPointTransaction::create(['customer_account_id' => $account->id, 'establishment_id' => $this->owner->establishment_id, 'party_id' => $partyA->id,
+            'type' => 'earn', 'points' => 300, 'remaining' => 120, 'expires_on' => now()->addDays(10)->toDateString(), 'balance_after' => 300]);
+        $wallet = CustomerWallet::for($account, $links());
+        $lf = $wallet['lfeen'];
+        $this->assertSame([300, 15.0, true, 1, 120], [$lf['points'], $lf['value'], $lf['can_redeem'], $lf['stores'], $lf['expiring']['points']]);
+        $this->assertSame($this->a->title(), $lf['history'][0]['store']); // اسم المتجر الظاهر لا الاسم القانوني
+        $this->assertSame(['lfeen_points', 15.0], [$wallet['rewards'][0]['type'], $wallet['rewards'][0]['amount']]);
+        (new \ReflectionProperty(\App\Services\CustomerAccounts::class, 'memo'))->setValue(null, []); // الحساب محفوظ في ذاكرة ثابتة بين طلبات الاختبار
+        $this->get(route('customer.account'))->assertOk()->assertSee('data-lfeen-card', false)->assertSee('نقاط لفين تكفي للاستبدال')->assertSee('+300')->assertSee('data-lfeen-expiring', false);
+
+        // تحت الحد: البطاقة بلا مكافأة
+        $account->update(['lfeen_points' => 40]);
+        $wallet = CustomerWallet::for($account, $links());
+        $this->assertFalse($wallet['lfeen']['can_redeem']);
+        $this->assertNotContains('lfeen_points', array_column($wallet['rewards'], 'type'));
+
+        // لا رصيد ولا متجر مشارك مرتبط: لا بطاقة
+        LfeenPoints::save(['store_ids' => [$this->b->establishment_id + 1000]]);
+        $account->update(['lfeen_points' => 0]);
+        $this->assertNull(CustomerWallet::for($account, $links())['lfeen']);
     }
 
     public function test_the_store_balance_page_shows_this_store_only_and_hides_what_it_did_not_enable(): void
