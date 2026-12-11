@@ -19,6 +19,7 @@ use App\Http\Controllers\Api\WorkOrderController;
 use App\Http\Controllers\DeliveryWebhookController;
 use App\Http\Controllers\DesktopController;
 use App\Http\Controllers\PaymentAttachmentController;
+use App\Http\Controllers\PublicApi\ActivityController;
 use App\Http\Controllers\PublicApi\CategoryController;
 use App\Http\Controllers\PublicApi\CustomerController;
 use App\Http\Controllers\PublicApi\InventoryController;
@@ -265,6 +266,49 @@ Route::prefix('public/v1')->middleware('public.api')->name('public-api.')->group
             Route::post('/orders', 'storeOrder')->name('orders.store');
             Route::post('/orders/{order}/cancel', 'cancelOrder')->name('orders.cancel');
         });
+    });
+    // المرحلة 4: موارد الأنشطة — الحجوزات، وأوامر العمل، والشحنات، والمطعم
+    Route::controller(ActivityController::class)->group(function () {
+        Route::middleware('public.scope:bookings:read')->group(function () {
+            Route::get('/booking-services', 'bookingServices')->name('booking-services.index');
+            Route::get('/booking-services/{service}', 'bookingService')->name('booking-services.show');
+            Route::get('/booking-services/{service}/availability', 'availability')->name('booking-services.availability');
+            Route::get('/bookings', 'bookings')->name('bookings.index');
+            Route::get('/bookings/{booking}', 'booking')->name('bookings.show');
+        });
+        Route::middleware(['public.scope:bookings:write', 'public.idempotent'])->group(function () {
+            Route::post('/bookings', 'storeBooking')->name('bookings.store');
+            Route::post('/bookings/{booking}/cancel', 'cancelBooking')->name('bookings.cancel');
+            Route::post('/bookings/{booking}/reschedule', 'rescheduleBooking')->name('bookings.reschedule');
+            Route::post('/bookings/{booking}/status', 'bookingStatus')->name('bookings.status');
+        });
+        Route::middleware('public.scope:work_orders:read')->group(function () {
+            Route::get('/work-orders', 'workOrderIndex')->name('work-orders.index');
+            Route::get('/work-orders/{workOrder}', 'workOrder')->name('work-orders.show');
+        });
+        Route::middleware(['public.scope:work_orders:write', 'public.idempotent'])->group(function () {
+            Route::post('/work-orders', 'storeWorkOrder')->name('work-orders.store');
+            Route::patch('/work-orders/{workOrder}', 'updateWorkOrder')->name('work-orders.update');
+            Route::post('/work-orders/{workOrder}/status', 'workOrderStatus')->name('work-orders.status');
+        });
+        Route::middleware('public.scope:shipments:read')->group(function () {
+            Route::get('/shipment-types', 'shipmentTypes')->name('shipment-types.index');
+            Route::get('/service-points', 'servicePoints')->name('service-points.index');
+            Route::get('/shipping-rates', 'shippingRates')->name('shipping-rates');
+            Route::get('/shipments', 'shipments')->name('shipments.index');
+            Route::get('/shipments/{shipment}', 'shipment')->name('shipments.show');
+        });
+        Route::middleware(['public.scope:shipments:write', 'public.idempotent'])->group(function () {
+            Route::post('/shipments', 'storeShipment')->name('shipments.store');
+            Route::post('/shipments/{shipment}/status', 'shipmentStatus')->name('shipments.status');
+        });
+        Route::middleware('public.scope:restaurant:read')->group(function () {
+            Route::get('/dining-tables', 'tables')->name('dining-tables.index');
+            Route::get('/restaurant-orders', 'restaurantOrders')->name('restaurant-orders.index');
+            Route::get('/restaurant-orders/{order}', 'restaurantOrder')->name('restaurant-orders.show');
+            Route::get('/kitchen-tickets', 'kitchenTickets')->name('kitchen-tickets.index');
+        });
+        Route::post('/kitchen-tickets/{ticket}/advance', 'advanceTicket')->middleware(['public.scope:restaurant:write', 'public.idempotent'])->name('kitchen-tickets.advance');
     });
     // المرحلة 3: نقاط استقبال Webhooks وسجل الأحداث
     Route::controller(PublicWebhookController::class)->group(function () {

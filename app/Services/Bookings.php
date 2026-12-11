@@ -264,7 +264,7 @@ class Bookings
                 'customer_phone' => $phone ?: (string) $party?->phone, 'customer_email' => $data['customer_email'] ?? null,
                 'mode' => $mode, 'units' => $units, 'starts_at' => $at->timezone(config('app.timezone')), 'ends_at' => $at->addMinutes((int) $service->duration)->timezone(config('app.timezone')),
                 'vehicles' => $vehicles ? $vehicles->map(fn ($v) => ['make' => $v['make'], 'plate' => $v['plate'], 'service_id' => $v['service']->id, 'service' => $v['service']->name, 'price' => (float) $v['service']->price, 'note' => $v['note']])->all() : null,
-                'status' => $pending ? 'pending_payment' : 'booked', 'source' => $user ? 'staff' : 'online',
+                'status' => $pending ? 'pending_payment' : 'booked', 'source' => $data['source'] ?? ($user ? 'staff' : 'online'),
                 'price' => $vehicles ? round($vehicles->sum(fn ($v) => (float) $v['service']->price), 2) : $service->price, 'pay_amount' => $payNow, 'hold_until' => $pending ? now()->addMinutes($s['pay_minutes']) : null,
                 'meeting_url' => $mode === 'remote' ? $this->meetingUrl($est, $provider) : null,
                 'token' => rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '='),

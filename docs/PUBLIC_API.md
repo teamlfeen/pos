@@ -32,6 +32,14 @@ Authorization: Bearer lf_live_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 | `sales:write` | إصدار فاتورة بيع من صندوق |
 | `orders:read` | الطلبات الإلكترونية (المتجر وزد وسلة والواجهة البرمجية) |
 | `orders:write` | إنشاء طلب من قناة بيع خارجية وإلغاؤه |
+| `bookings:read` | خدمات الحجز ومقدموها والأوقات المتاحة والمواعيد |
+| `bookings:write` | حجز موعد وإعادة جدولته وتغيير حالته وإلغاؤه |
+| `work_orders:read` | أوامر العمل بحالاتها وقطعها |
+| `work_orders:write` | فتح أمر عمل وتعديله ونقله بين الحالات |
+| `shipments:read` | أنواع الشحن ونقاط الخدمة والتسعير والشحنات |
+| `shipments:write` | إنشاء الشحنات ونقلها بين الحالات |
+| `restaurant:read` | الطاولات وطلبات المطعم وتذاكر المطبخ |
+| `restaurant:write` | نقل تذكرة المطبخ بين حالاتها |
 | `webhooks:read` | نقاط استقبال Webhooks وسجل الأحداث |
 | `webhooks:write` | إضافة نقاط الاستقبال وتعديلها وإيقافها وحذفها |
 
@@ -275,6 +283,98 @@ curl -X POST https://<النطاق>/api/public/v1/invoices \
 - `price` شامل الضريبة كما دفعه العميل (بدونه سعر الصنف)، و`delivery_fee` شامل الضريبة، و`store` اختياري (المتجر الأول).
 - الإلغاء `{"reason": "…"}` لطلبات الواجهة البرمجية قبل فوترتها فقط، وغيرها `409 order_not_cancellable`.
 
+### الحجوزات
+
+| الطريقة | المسار | النطاق |
+|---|---|---|
+| GET | `/booking-services` | `bookings:read` |
+| GET | `/booking-services/{id}` | `bookings:read` |
+| GET | `/booking-services/{id}/availability?date=YYYY-MM-DD` | `bookings:read` |
+| GET | `/bookings` | `bookings:read` |
+| GET | `/bookings/{id}` | `bookings:read` |
+| POST | `/bookings` | `bookings:write` |
+| POST | `/bookings/{id}/reschedule` | `bookings:write` |
+| POST | `/bookings/{id}/status` | `bookings:write` |
+| POST | `/bookings/{id}/cancel` | `bookings:write` |
+
+الخدمة فيها مدتها وسعرها وأنواعها (`in_person`، `remote`) ومقدموها. و`availability` تعيد بدايات المواعيد المتاحة لكل مقدم خدمة بتوقيت المنشأة (`timezone`)، ومرشحاتها `provider` و`branch` و`mode`.
+
+```json
+{ "service": "k2…", "provider": "p7…", "date": "2026-12-14", "time": "10:00", "mode": "in_person",
+  "customer_name": "خالد العتيبي", "customer_phone": "0551234567", "note": "أول زيارة" }
+```
+
+- بلا `provider` يُختار أول مقدم متاح في الوقت (ومعه `branch` لفرع محدد). والعميل `customer` بمعرّفه، أو بالاسم والجوال فيُربط بعميل بالجوال نفسه إن وُجد.
+- ورش السيارات: `vehicles` حتى 10 سيارات `[{"make": "كامري 2022", "plate": "ABC 1234", "service": "…", "note": "…"}]`، وكل سيارة تشغل وحدة من سعة مقدم الخدمة.
+- الوقت المحجوز `422` على `time`. والحجز من الواجهة البرمجية لا يطلب دفعًا مسبقًا، ومصدره `api`، ويصل العميلَ تأكيده كحجز الموظف.
+- `reschedule` ‏`{"date", "time"}`، و`status` ‏`{"status": "booked|arrived|no_show"}`، و`cancel` ‏`{"reason"}` للموعد المفتوح.
+- مرشحات القائمة: `status` (`pending_payment`، `booked`، `arrived`، `no_show`، `cancelled`)، `service`، `branch`، `customer`، `starts_since`، `starts_until`، `updated_since`.
+
+### أوامر العمل
+
+| الطريقة | المسار | النطاق |
+|---|---|---|
+| GET | `/work-orders` | `work_orders:read` |
+| GET | `/work-orders/{id}` | `work_orders:read` |
+| POST | `/work-orders` | `work_orders:write` |
+| PATCH | `/work-orders/{id}` | `work_orders:write` |
+| POST | `/work-orders/{id}/status` | `work_orders:write` |
+
+أمر عمل لصيانة سيارة أو جهاز أو خياطة أو عمل عام (`kind`: `vehicle`، `device`، `tailoring`، `general`).
+
+```json
+{ "branch": "b1…", "kind": "device", "item": "آيفون 15", "identifier": "356789…", "problem": "الشاشة مكسورة",
+  "customer_name": "ماجد", "customer_phone": "0551234567", "estimate": 450, "promised_on": "2026-12-15",
+  "tasks": [ { "type": "repair", "text": "تغيير الشاشة" } ], "items": [ { "product": "a1…", "quantity": 1 } ] }
+```
+
+- `service_center` موقع مركز صيانة في الفرع (من `/locations`)، و`items` القطع والأجور بأصناف المنشأة (`price` للصنف الذي بلا سعر).
+- `PATCH` يعدّل `report` (تقرير الفني)، و`notes`، و`estimate`، و`promised_on`، و`item`، و`identifier`، و`problem`، و`tasks`، و`items` للأمر المفتوح.
+- الحالات: `new` ← `in_progress` ← `ready` ← `delivered`، أو `cancelled`. و«جاهز» يحتاج تقرير الفني (`422` على `report`)، و«مُسلَّم» يحتاج تحصيل فاتورة القطع من الصندوق.
+- مرشحات القائمة: `status`، `kind`، `branch`، `customer`، `updated_since`.
+
+### الشحنات (شركات الشحن والتوصيل)
+
+| الطريقة | المسار | النطاق |
+|---|---|---|
+| GET | `/shipment-types` | `shipments:read` |
+| GET | `/service-points` | `shipments:read` |
+| GET | `/shipping-rates` | `shipments:read` |
+| GET | `/shipments` | `shipments:read` |
+| GET | `/shipments/{id}` | `shipments:read` |
+| POST | `/shipments` | `shipments:write` |
+| POST | `/shipments/{id}/status` | `shipments:write` |
+
+للمنشأة التي نشاطها شركة شحن: أنواع الشحن بطرق تسليمها وحدودها، ونقاط الخدمة (`branch`، `hub`، `point`، `locker`)، والتسعير قبل الإنشاء:
+`GET /shipping-rates?type=PARCEL&from=الرياض&to=جدة&weight=12&cod_amount=100&method=door` (الوزن المحتسب: الفعلي أو الحجمي، الأكبر).
+
+```json
+{ "type": "PARCEL", "method": "door", "reference": "ORD-77", "cod_amount": 100,
+  "sender": { "name": "متجر الورد", "phone": "0551112233", "city": "الرياض" },
+  "receiver": { "name": "سارة", "phone": "0559876543", "city": "جدة", "national_address": "RRRD2929" },
+  "pieces": [ { "weight": 3, "length": 50, "width": 40, "height": 30 }, { "weight": 2 } ] }
+```
+
+- `type` رمز النوع أو معرّفه. والعنوان الوطني المختصر للمستلم إلزامي في التوصيل إلى العنوان (`door`)، و`destination_point` إلزامي لـ`point` و`locker` و`branch`، والخزائن للشحنات المدفوعة مسبقًا.
+- الرد فيه رقم الشحنة `number` وباركود كل قطعة والسعر ورابط التتبع العام `tracking_url`. و`/shipments/{id}` يقبل المعرّف أو رقم الشحنة، ومعه `pieces` و`events` (سجل الحالات).
+- `status` ‏`{"status", "point", "note"}` بالانتقالات المسموحة فقط (`422` على `status`)، والتعذّر `failed` يحتاج `note`. ويصل المستلمَ إشعار كل حالة كما في اللوحة.
+- مرشحات القائمة: `status`، `reference`، `customer`، `created_since`، `updated_since`.
+
+### المطعم
+
+| الطريقة | المسار | النطاق |
+|---|---|---|
+| GET | `/dining-tables` | `restaurant:read` |
+| GET | `/restaurant-orders` | `restaurant:read` |
+| GET | `/restaurant-orders/{id}` | `restaurant:read` |
+| GET | `/kitchen-tickets` | `restaurant:read` |
+| POST | `/kitchen-tickets/{id}/advance` | `restaurant:write` |
+
+- الطاولة فيها `occupied` و`open_order` (الطلب المفتوح عليها).
+- طلب المطعم: النوع `service` (`dine_in`، `takeaway`، `pickup`، `delivery`)، والطاولة، والأصناف بملاحظة المطبخ والإضافات، و`kitchen_tickets` (`new` ← `preparing` ← `ready` ← `served`). والحالة `open` أو `paid` أو `cancelled`.
+- `advance` ينقل التذكرة إلى حالتها التالية، أو إلى `{"status"}` محددة، لشاشة مطبخ خارجية، ويبلّغ الصندوق والزبون بالجاهزية كما في شاشة المطبخ.
+- طلبات الزبائن من قناة خارجية تُرسل إلى `POST /orders` فتصل المطبخ كطلبات المتجر.
+
 ## Webhooks
 
 بدل أن يسأل نظامك الواجهة البرمجية كل دقيقة، أضف **نقطة استقبال** (رابط HTTPS في نظامك) من **الإعدادات ← الواجهة البرمجية ← Webhooks** أو بالواجهة البرمجية، واختر أحداثها. يصلها طلب `POST` بصيغة JSON بعد كل حدث بثوانٍ.
@@ -287,6 +387,11 @@ curl -X POST https://<النطاق>/api/public/v1/invoices \
 | `invoice.created` | إصدار فاتورة بيع أو مردود (`type`) |
 | `order.created` | طلب إلكتروني جديد (بعد دفعه إن كان مدفوعًا إلكترونيًا) |
 | `order.updated` | تغيّر حالة الطلب، وفي `previous_attributes.status` الحالة السابقة |
+| `booking.created` / `booking.updated` | حجز جديد، أو تغيّر حالته أو موعده (`previous_attributes.status` و`starts_at`) |
+| `work_order.created` / `work_order.updated` | أمر عمل جديد، أو تغيّر حالته |
+| `shipment.created` / `shipment.updated` | شحنة جديدة، أو تغيّر حالتها (والكائن معه سجل الحالات) |
+| `restaurant_order.created` / `restaurant_order.updated` | طلب مطعم جديد، أو دفعه أو إلغاؤه |
+| `kitchen_ticket.created` / `kitchen_ticket.updated` | تذكرة مطبخ جديدة، أو تغيّر حالتها (قيد التحضير، جاهز، قُدّم) |
 | `ping` | الحدث التجريبي من زر «إرسال حدث تجريبي» |
 
 `*` تعني كل الأحداث، ومنها ما يُضاف لاحقًا. والتغييرات المتعددة للكائن في العملية نفسها حدث واحد بحالته النهائية، والعملية التي تفشل لا تُرسل شيئًا.
@@ -338,4 +443,4 @@ GET    /events/{id}
 
 ## القادم
 
-الموارد التالية تُضاف إلى v1 دون كسر ما سبق: موارد الأنشطة (الحجوزات، وأوامر العمل، والشحنات، والمطعم)، وOAuth للتطبيقات، وبوابة المطورين ببيئة التجربة (مفاتيح `lf_test_`).
+الموارد التالية تُضاف إلى v1 دون كسر ما سبق: OAuth للتطبيقات، وبوابة المطورين ببيئة التجربة (مفاتيح `lf_test_`).

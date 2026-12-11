@@ -6,16 +6,22 @@ use App\Jobs\DeliverWebhook;
 use App\Models\ApiEvent;
 use App\Models\ApiWebhook;
 use App\Models\ApiWebhookDelivery;
+use App\Models\Appointment;
 use App\Models\Establishment;
 use App\Models\Invoice;
+use App\Models\KitchenTicket;
 use App\Models\OnlineOrder;
 use App\Models\Party;
 use App\Models\Product;
+use App\Models\RestaurantOrder;
+use App\Models\Shipment;
 use App\Models\StockMovement;
 use App\Models\User;
+use App\Models\WorkOrder;
 use App\Notifications\StaffUpdate;
 use App\Support\PublicHost;
 use Closure;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Validator;
@@ -44,9 +50,20 @@ class Webhooks
         'invoice.created' => ['إصدار فاتورة أو مردود', 'sales'],
         'order.created' => ['طلب إلكتروني جديد', 'orders'],
         'order.updated' => ['تغيّر حالة طلب', 'orders'],
+        'booking.created' => ['حجز جديد', 'bookings'],
+        'booking.updated' => ['تغيّر حالة حجز أو موعده', 'bookings'],
+        'work_order.created' => ['أمر عمل جديد', 'work_orders'],
+        'work_order.updated' => ['تغيّر حالة أمر عمل', 'work_orders'],
+        'shipment.created' => ['شحنة جديدة', 'shipments'],
+        'shipment.updated' => ['تغيّر حالة شحنة', 'shipments'],
+        'restaurant_order.created' => ['طلب مطعم جديد', 'restaurant'],
+        'restaurant_order.updated' => ['تغيّر حالة طلب مطعم', 'restaurant'],
+        'kitchen_ticket.created' => ['تذكرة مطبخ جديدة', 'restaurant'],
+        'kitchen_ticket.updated' => ['تغيّر حالة تذكرة مطبخ', 'restaurant'],
     ];
 
-    public const GROUPS = ['products' => 'المنتجات', 'inventory' => 'المخزون', 'customers' => 'العملاء', 'sales' => 'الفواتير', 'orders' => 'الطلبات الإلكترونية'];
+    public const GROUPS = ['products' => 'المنتجات', 'inventory' => 'المخزون', 'customers' => 'العملاء', 'sales' => 'الفواتير', 'orders' => 'الطلبات الإلكترونية',
+        'bookings' => 'الحجوزات', 'work_orders' => 'أوامر العمل', 'shipments' => 'الشحنات', 'restaurant' => 'المطعم'];
 
     /** الدقائق قبل كل إعادة محاولة: 8 محاولات خلال نحو 28 ساعة */
     public const BACKOFF = [1, 5, 30, 120, 300, 600, 600];
@@ -117,6 +134,24 @@ class Webhooks
                 self::emit($o->establishment_id, 'order.updated', $o->id, $build(['previous_attributes' => ['status' => $before]]));
             }
         }));
+        // المرحلة 4: الحجوزات وأوامر العمل والشحنات والمطعم — الإنشاء وتغيّر الحالة (ومعه previous_attributes)
+        $status = function (string $class, string $prefix, Closure $present, array $watch = []) use ($guard) {
+            $class::saved($guard(function ($m) use ($prefix, $present, $watch, $class) {
+                $changed = array_values(array_filter(['status', ...$watch], fn ($c) => $m->wasChanged($c)));
+                if (! $m->wasRecentlyCreated && ! $changed) {
+                    return;
+                }
+                $prev = $m->wasRecentlyCreated ? [] : collect($changed)->mapWithKeys(fn ($c) => [$c => $m->getRawOriginal($c)])->all();
+                $prev = collect($prev)->map(fn ($v, $c) => $v && str_ends_with($c, '_at') ? Carbon::parse($v, config('app.timezone'))->toIso8601ZuluString() : $v)->all();
+                self::emit($m->establishment_id, $prefix.($m->wasRecentlyCreated ? '.created' : '.updated'), $m->id,
+                    fn (Establishment $est) => ($fresh = $class::find($m->id)) ? ['object' => $present($est, $fresh)] + ($prev ? ['previous_attributes' => $prev] : []) : null);
+            }));
+        };
+        $status(Appointment::class, 'booking', fn ($est, $m) => (new Appointments($est))->present($m), ['starts_at']);
+        $status(WorkOrder::class, 'work_order', fn ($est, $m) => (new WorkOrders($est))->present($m));
+        $status(Shipment::class, 'shipment', fn ($est, $m) => (new Shipping($est))->present($m, true));
+        $status(RestaurantOrder::class, 'restaurant_order', fn ($est, $m) => (new Restaurant($est))->order($m));
+        $status(KitchenTicket::class, 'kitchen_ticket', fn ($est, $m) => (new Restaurant($est))->ticket($m));
     }
 
     /** بيانات نقطة الاستقبال من الإعدادات أو الواجهة البرمجية: رابط https عام، وحدث واحد على الأقل (* = كلها) */
