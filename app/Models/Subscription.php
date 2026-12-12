@@ -12,14 +12,14 @@ class Subscription extends Model
 {
     protected $guarded = ['id'];
 
-    public const STATUSES = ['pending' => 'بانتظار الدفع', 'trial' => 'مهلة', 'active' => 'فعال', 'suspended' => 'موقوف', 'cancelled' => 'ملغى'];
+    public const STATUSES = ['pending' => 'بانتظار الدفع', 'trial' => 'تجربة مجانية', 'active' => 'فعال', 'suspended' => 'موقوف', 'cancelled' => 'ملغى'];
 
     public const CYCLES = ['monthly' => 'شهري', 'yearly' => 'سنوي', 'biennial' => 'سنتان'];
 
     /** الحالة الفعلية بعد مقارنة التواريخ */
     public const STATES = [
         'pending' => ['بانتظار الدفع', 'badge-warn'],
-        'trial' => ['مهلة قبل الدفع', 'badge-warn'],
+        'trial' => ['تجربة مجانية', 'badge-warn'],
         'active' => ['فعال', 'badge-good'],
         'grace' => ['مهلة السداد', 'badge-warn'],
         'expired' => ['منتهٍ', 'badge-bad'],
@@ -43,6 +43,7 @@ class Subscription extends Model
             'trial_ends_at' => 'datetime',
             'ends_at' => 'datetime',
             'reminded_for' => 'datetime',
+            'ended_notified_for' => 'datetime',
             'requested_at' => 'datetime',
             'pay_by' => 'datetime',
             'started_at' => 'datetime',

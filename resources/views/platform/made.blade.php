@@ -53,7 +53,7 @@
             <button type="button" onclick="toggleTheme()" class="grid size-9 place-items-center rounded-full border border-slate-200 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800" title="{{ __('الوضع الفاتح/الداكن') }}" aria-label="{{ __('الوضع الفاتح/الداكن') }}">
                 <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg>
             </button>
-            <a href="{{ $signup }}" class="btn btn-primary whitespace-nowrap" data-made-cta="header">{{ __('اشترك الآن') }}</a>
+            <a href="{{ $signup }}" class="btn btn-primary whitespace-nowrap" data-made-cta="header">{{ __('جرّب مجانًا') }}</a>
         </div>
     </div>
 </header>
@@ -71,11 +71,11 @@
         @endif
         <p class="mx-auto mt-5 max-w-2xl text-base text-slate-600 sm:text-lg dark:text-slate-300">{{ $type === 'restaurant' ? __('منيو إلكتروني يطلب منه زبائنك ويدفعون، وشاشة مطبخ، ونقطة بيع، وفواتير متوافقة مع الهيئة، في اشتراك واحد.') : __('متجر إلكتروني باسمك، ونقطة بيع، ومخزون واحد، ودفع إلكتروني بالتقسيط، وفواتير متوافقة مع الهيئة، في اشتراك واحد.') }}</p>
         <div class="mt-8 flex flex-wrap justify-center gap-3">
-            <a href="{{ $signup }}" class="btn btn-primary px-6 py-3 text-base" data-made-cta="hero">{{ $type === 'restaurant' ? __('ابدأ مطعمك الآن') : __('ابدأ متجرك الآن') }}</a>
+            <a href="{{ $signup }}" class="btn btn-primary px-6 py-3 text-base" data-made-cta="hero">{{ $type === 'restaurant' ? __('ابدأ مطعمك مجانًا') : __('ابدأ متجرك مجانًا') }}</a>
             <a href="{{ $to('welcome') }}#pricing" class="btn btn-ghost px-6 py-3 text-base">{{ __('اطّلع على الأسعار') }}</a>
         </div>
         <ul class="mx-auto mt-8 flex max-w-2xl flex-wrap justify-center gap-x-5 gap-y-2 text-sm text-slate-600 dark:text-slate-300">
-            @foreach ([__('ضمان استرداد كامل لمدة شهر'), __('جاهز فور التسجيل'), __('تلغي متى شئت'), __('دعم فني محلي')] as $point)
+            @foreach ([__('تجربة مجانية :days', ['days' => $trialText]), __('ضمان استرداد كامل لمدة شهر'), __('جاهز فور التسجيل'), __('تلغي متى شئت'), __('دعم فني محلي')] as $point)
                 <li class="inline-flex items-center gap-1.5"><svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>{{ $point }}</li>
             @endforeach
         </ul>
@@ -117,8 +117,8 @@
     <section class="px-4 pb-16">
         <div class="mx-auto max-w-4xl rounded-3xl bg-slate-900 px-6 py-12 text-center text-white dark:bg-white dark:text-slate-900">
             <h2 class="text-2xl font-extrabold sm:text-3xl">{{ __('جاهز لتبدأ؟') }}</h2>
-            <p class="mx-auto mt-2 max-w-xl opacity-80">{{ __('سجّل في دقيقة، وأصدر أول فاتورة اليوم. وإن لم يعجبك النظام خلال شهر من أول دفعة، تسترد كامل ما دفعته.') }}</p>
-            <a href="{{ $signup }}" class="mt-6 inline-flex rounded-xl bg-white px-6 py-3 font-bold text-slate-900 hover:bg-slate-100 dark:bg-slate-900 dark:text-white dark:hover:bg-slate-800" data-made-cta="footer">{{ __('اشترك الآن') }}</a>
+            <p class="mx-auto mt-2 max-w-xl opacity-80">{{ __('سجّل في دقيقة وجرّب النظام مجانًا :days. وإن اشتركت ولم يعجبك خلال شهر من أول دفعة، تسترد كامل ما دفعته.', ['days' => $trialText]) }}</p>
+            <a href="{{ $signup }}" class="mt-6 inline-flex rounded-xl bg-white px-6 py-3 font-bold text-slate-900 hover:bg-slate-100 dark:bg-slate-900 dark:text-white dark:hover:bg-slate-800" data-made-cta="footer">{{ __('ابدأ تجربتك المجانية') }}</a>
         </div>
     </section>
 </main>

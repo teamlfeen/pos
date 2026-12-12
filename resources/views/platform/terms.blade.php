@@ -8,7 +8,8 @@
     $sections = $en ? [
         ['subscription', 'Subscription and payment', [
             "{$app} is offered as one subscription that includes every feature of the system, paid monthly, yearly or every two years; the longer the period, the lower the monthly price. Prices are in Saudi riyals and exclude VAT.",
-            "There is no free trial. Your store is ready as soon as you register, and you complete the first payment within {$paymentDays} days, online (mada, Visa or Mastercard); access stops after that if no payment is confirmed.",
+            "A store registered on the website starts with a free trial of {$trialText} from the moment of registration, with every feature and no payment. We remind you one day before it ends; when it ends, access stops until you pay the subscription online (mada, Visa or Mastercard), and your data stays saved. The free trial is offered once per establishment.",
+            'If you pay before the trial ends, the paid period starts when the trial ends, so you lose none of it.',
             'Each payment extends the subscription for the period you chose, starting from the end of the current period.',
         ]],
         ['renewal', 'Online payment and automatic renewal', [
@@ -51,7 +52,8 @@
     ] : [
         ['subscription', 'الاشتراك والدفع', [
             "يُقدَّم {$app} اشتراكًا واحدًا يشمل كل مزايا النظام، ويُدفع شهريًا أو سنويًا أو كل سنتين، وكلما طالت المدة قلّ سعر الشهر. والأسعار بالريال السعودي ولا تشمل ضريبة القيمة المضافة.",
-            "لا توجد تجربة مجانية. يُجهَّز متجرك فور التسجيل، وتكمل الدفعة الأولى خلال {$paymentDays} أيام، إلكترونيًا (مدى أو فيزا أو ماستركارد)، ويتوقف الدخول بعدها إن لم يُؤكَّد الدفع.",
+            "يبدأ المتجر الذي يُسجَّل من الموقع بتجربة مجانية مدتها {$trialText} من لحظة التسجيل، بكل المزايا ودون دفع. نذكّرك قبل نهايتها بيوم، وعند نهايتها يتوقف الدخول حتى تدفع الاشتراك إلكترونيًا (مدى أو فيزا أو ماستركارد)، وتبقى بياناتك محفوظة. والتجربة المجانية مرة واحدة لكل منشأة.",
+            'إن دفعت قبل نهاية التجربة تبدأ الفترة المدفوعة عند نهايتها، فلا يضيع منها شيء.',
             'كل دفعة تمدّد الاشتراك للمدة التي اخترتها، بدءًا من نهاية الفترة الحالية.',
         ]],
         ['renewal', 'الدفع الإلكتروني والتجديد التلقائي', [

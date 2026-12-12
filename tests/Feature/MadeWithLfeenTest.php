@@ -4,15 +4,18 @@ namespace Tests\Feature;
 
 use App\Models\CashRegister;
 use App\Models\Establishment;
+use App\Models\Invoice;
 use App\Models\OnlineStore;
 use App\Models\Plan;
 use App\Models\PlatformAdmin;
+use App\Models\Product;
 use App\Models\User;
 use App\Platform\MadeWithLfeen;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /** TAS-3191: شارة «صُنع بحب في لفين» أسفل كل متجر، وصفحتها للاشتراك، ونسب المشترك إلى المتجر الذي جاء منه */
@@ -49,13 +52,13 @@ class MadeWithLfeenTest extends TestCase
     public function test_the_public_invoice_link_shows_the_badge_but_the_staff_print_does_not(): void
     {
         $register = CashRegister::whereHas('openSession')->firstOrFail();
-        $p = \App\Models\Product::first();
+        $p = Product::first();
         $p->update(['price' => 115]);
-        \Illuminate\Support\Facades\DB::table('stock_levels')->where(['location_id' => $register->location_id, 'product_id' => $p->id])->update(['quantity' => 10]);
+        DB::table('stock_levels')->where(['location_id' => $register->location_id, 'product_id' => $p->id])->update(['quantity' => 10]);
         $cashier = User::where('email', 'cashier@sabeel.test')->firstOrFail();
         $res = $this->actingAs($cashier)->postJson(route('pos.store'), ['cash_register_id' => $register->id,
             'items' => [['product_id' => $p->id, 'quantity' => 1]], 'payments' => [['method' => 'cash', 'amount' => 115]]])->assertSuccessful();
-        $invoice = \App\Models\Invoice::findOrFail($res->json('id'));
+        $invoice = Invoice::findOrFail($res->json('id'));
         auth()->logout();
 
         $this->get(route('invoices.public', $invoice->public_token))->assertOk()
@@ -77,7 +80,7 @@ class MadeWithLfeenTest extends TestCase
         $this->get(route('made', ['from' => $this->est->id, 'type' => 'restaurant']))->assertOk()
             ->assertDontSee('data-made-from', false)
             ->assertDontSee($this->est->name)
-            ->assertSee('ابدأ مطعمك الآن')
+            ->assertSee('ابدأ مطعمك مجانًا')
             ->assertSee(e(route('signup', ['type' => 'restaurant'])), false)
             ->assertCookie(MadeWithLfeen::COOKIE, (string) $this->est->id);
         $this->assertSame(1, $this->est->fresh()->badge_clicks);
@@ -88,7 +91,7 @@ class MadeWithLfeenTest extends TestCase
 
         // زائر جديد بلا متجر، وبالإنجليزية
         $this->defaultCookies = [];
-        $this->get(route('made.en'))->assertOk()->assertSee('Start your store now')->assertDontSee('data-made-from', false);
+        $this->get(route('made.en'))->assertOk()->assertSee('Start your store free')->assertDontSee('data-made-from', false);
         $this->get(route('made', ['from' => 999999]))->assertOk()->assertDontSee('data-made-from', false);
     }
 

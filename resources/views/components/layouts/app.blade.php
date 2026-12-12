@@ -323,7 +323,7 @@
                         @if ($platformSub->state() === 'pending')
                             {{ __('اشتراكك بانتظار الدفع: أكمل التحويل قبل :date ليستمر الدخول، ومعه ضمان استرداد كامل لمدة شهر من أول دفعة.', ['date' => $platformSub->pay_by->timezone(config('app.display_timezone'))->format('d/m/Y')]) }}
                         @elseif ($platformSub->state() === 'trial')
-                            {{ __('مهلة اشتراك «:plan» قبل الدفع: المتبقي :days.', ['plan' => $platformSub->plan->name, 'days' => app()->isLocale('en') ? trans_choice(':count day|:count days', max(1, $platformSub->daysLeft()), ['count' => max(1, $platformSub->daysLeft())]) : \App\Models\Subscription::daysText($platformSub->daysLeft())]) }}
+                            {{ __('تجربتك المجانية مستمرة، والمتبقي :days. ادفع الاشتراك قبل نهايتها ليستمر العمل دون انقطاع، ومعه ضمان استرداد كامل لمدة شهر.', ['days' => app()->isLocale('en') ? trans_choice(':count day|:count days', max(1, $platformSub->daysLeft()), ['count' => max(1, $platformSub->daysLeft())]) : \App\Models\Subscription::daysText($platformSub->daysLeft())]) }}
                         @else
                             {{ __('انتهت الفترة المدفوعة في :date. جدّد الاشتراك قبل إيقاف الدخول.', ['date' => $platformSub->ends_at->timezone(config('app.display_timezone'))->format('d/m/Y')]) }}
                         @endif

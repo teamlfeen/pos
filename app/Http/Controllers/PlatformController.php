@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Plan;
+use App\Models\Subscription;
 use App\Platform\MadeWithLfeen;
 use App\Support\DomainOwnership;
 use App\Support\StoreDomain;
@@ -66,6 +67,9 @@ class PlatformController extends Controller
             'guaranteeDays' => (int) config('platform.guarantee_days'),
             'paymentDays' => (int) config('platform.payment_days'),
             'refundDays' => (int) config('platform.refund_days'),
+            // التجربة المجانية عند التسجيل (TAS-3386) بصيغة اللغة: «3 أيام» / «3 days»
+            'trialDays' => $trial = (int) config('platform.signup_trial_days'),
+            'trialText' => Subscription::daysText($trial),
         ];
     }
 

@@ -13,6 +13,8 @@ use App\Models\Plan;
 use App\Models\SignupRequest;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Services\Outbox;
+use App\Support\Brand;
 use App\Support\Sms;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -136,7 +138,7 @@ class Signup
             throw ValidationException::withMessages(['code' => __('طلبت رموزًا كثيرة — حاول بعد ساعة.')]);
         }
         $code = (string) random_int(100000, 999999);
-        if (! \App\Services\Outbox::send(null, $req->phone, __('رمز التحقق لتسجيل متجرك في :app: :code', ['app' => \App\Support\Brand::name(), 'code' => $code]), 'signup')) {
+        if (! Outbox::send(null, $req->phone, __('رمز التحقق لتسجيل متجرك في :app: :code', ['app' => Brand::name(), 'code' => $code]), 'signup')) {
             throw ValidationException::withMessages(['code' => __('تعذر إرسال الرمز — حاول بعد قليل.')]);
         }
         $req->forceFill([
@@ -268,7 +270,7 @@ class Signup
                 // كلمة المرور محفوظة مشفّرة في الطلب، والتحويل hashed لا يعيد تشفيرها
                 'password' => $req->getAttributes()['password'],
                 'business_mode' => $setup['business_mode'], 'business_kind' => $setup['business_kind'] ?? null,
-            ], $plan, $setup['cycle']);
+            ], $plan, $setup['cycle'], (int) config('platform.signup_trial_days') ?: null); // تجربة مجانية بلا دفع (TAS-3386)
             if (($setup['site_type'] ?? 'store') === 'cloud') {
                 Branch::query()->where('establishment_id', $owner->establishment_id)->update(['site_type' => 'cloud']);
             }

@@ -81,7 +81,9 @@
                 @if (\App\Platform\PlanPricing::extraUnit($plan, 'monthly') > 0 || \App\Platform\PlanPricing::extraUnit($plan, 'yearly') > 0)
                     <p class="mt-2 text-xs text-slate-500" data-extra-activity>{{ __('السعر يشمل نشاطًا واحدًا، وكل نشاط تضيفه لاحقًا بـ :monthly ريال شهريًا أو :yearly ريال سنويًا.', ['monthly' => $fmtN(\App\Platform\PlanPricing::extraUnit($plan, 'monthly')), 'yearly' => $fmtN(\App\Platform\PlanPricing::extraUnit($plan, 'yearly'))]) }}</p>
                 @endif
-                <p class="mt-2 text-xs text-slate-500">{{ __('متجرك جاهز فور التسجيل، وتكمل الدفع إلكترونيًا خلال :days أيام بمدى أو فيزا أو ماستركارد. الأسعار لا تشمل ضريبة القيمة المضافة.', ['days' => $paymentDays]) }}</p>
+                <p class="mt-2 text-xs text-slate-500">{{ $trialDays > 0
+                    ? __('متجرك جاهز فور التسجيل بتجربة مجانية :days دون دفع، وعند نهايتها تدفع إلكترونيًا بمدى أو فيزا أو ماستركارد لتستمر. الأسعار لا تشمل ضريبة القيمة المضافة.', ['days' => $trialText])
+                    : __('متجرك جاهز فور التسجيل، وتكمل الدفع إلكترونيًا خلال :days أيام بمدى أو فيزا أو ماستركارد. الأسعار لا تشمل ضريبة القيمة المضافة.', ['days' => $paymentDays]) }}</p>
             </div>
         @else
             <div class="sm:col-span-2">
@@ -107,7 +109,7 @@
 
         <div class="flex flex-col-reverse gap-3 sm:col-span-2 sm:flex-row sm:items-center sm:justify-between">
             <a href="{{ route('signup.method') }}" class="text-center text-sm text-slate-500 underline underline-offset-4">{{ __('تغيير طريقة الإعداد') }}</a>
-            <button class="btn btn-primary w-full py-3 sm:w-auto sm:px-10">{{ __('إنشاء المتجر') }}</button>
+            <button class="btn btn-primary w-full py-3 sm:w-auto sm:px-10">{{ $trialDays > 0 ? __('إنشاء المتجر وبدء التجربة المجانية') : __('إنشاء المتجر') }}</button>
         </div>
     </form>
     <script>

@@ -9,7 +9,7 @@
         <x-slot:actions>
             <button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-renew').showModal()" data-renew-open>
                 <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.6-4.5L4 8m0-4v4h4M4 13a8 8 0 0 0 14.6 4.5L20 16m0 4v-4h-4"/></svg>
-                {{ $sub->status === 'pending' ? __('ادفع الاشتراك') : __('تجديد') }}
+                {{ in_array($sub->status, ['pending', 'trial'], true) ? __('ادفع الاشتراك') : __('تجديد') }}
             </button>
         </x-slot:actions>
     @endif
@@ -38,10 +38,18 @@
                     <span class="badge {{ $sub->stateBadge() }}" data-sub-state="{{ $sub->state() }}">{{ __($sub->stateLabel()) }}</span>
                 </div>
                 <dl class="mt-5 grid gap-3 text-sm sm:grid-cols-2">
-                    <div><dt class="text-slate-500">{{ ['pending' => __('آخر موعد للدفع'), 'trial' => __('نهاية المهلة')][$sub->status] ?? __('نهاية الفترة المدفوعة') }}</dt><dd class="font-bold"><bdi>{{ $fmt($sub->endsOn()) ?? __('بلا نهاية') }}</bdi></dd></div>
+                    <div><dt class="text-slate-500">{{ ['pending' => __('آخر موعد للدفع'), 'trial' => __('نهاية التجربة المجانية')][$sub->status] ?? __('نهاية الفترة المدفوعة') }}</dt><dd class="font-bold"><bdi>{{ $fmt($sub->endsOn()) ?? __('بلا نهاية') }}</bdi></dd></div>
                     @if ($sub->daysLeft() !== null)<div><dt class="text-slate-500">{{ __('الأيام المتبقية') }}</dt><dd class="font-bold">{{ $sub->daysLeft() }}</dd></div>@endif
                     @if ($sub->state() === 'suspended' && $sub->suspend_reason)<div class="sm:col-span-2"><dt class="text-slate-500">{{ __('سبب الإيقاف') }}</dt><dd class="font-bold">{{ $sub->suspend_reason }}</dd></div>@endif
                 </dl>
+                {{-- التجربة المجانية (TAS-3386): الدفع قبل نهايتها لا يضيّع ما بقي منها، وبعدها يعود الدخول بالدفع --}}
+                @if ($sub->status === 'trial')
+                    <p class="mt-4 rounded-xl bg-slate-100 p-3 text-sm dark:bg-slate-800" data-trial-note>
+                        {{ $sub->state() === 'trial'
+                            ? __('أنت في التجربة المجانية. ادفع الاشتراك متى شئت قبل نهايتها، وتبدأ الفترة المدفوعة عند نهاية التجربة فلا يضيع منها شيء.')
+                            : __('انتهت تجربتك المجانية. ادفع الاشتراك لتعود إلى العمل فورًا، وبياناتك محفوظة كما هي.') }}
+                    </p>
+                @endif
                 <div class="mt-5 grid gap-3 sm:grid-cols-3">
                     @foreach (\App\Models\Plan::LIMIT_LABELS as $key => $label)
                         @php $max = $sub->plan->limit($key); $used = $usage[$key]; @endphp
@@ -181,7 +189,7 @@
             <dialog id="dlg-renew" @class(['m-auto w-full overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100', 'max-w-4xl' => $plans->count() > 1, 'max-w-md' => $plans->count() <= 1]) aria-labelledby="pay">
                 <div class="max-h-[90dvh] overflow-y-auto p-6">
                     <div class="flex items-start justify-between gap-3">
-                        <h2 id="pay" class="text-lg font-bold">{{ $plans->count() > 1 ? __('التجديد أو تغيير الباقة') : ($sub->status === 'pending' ? __('دفع الاشتراك') : __('تجديد الاشتراك')) }}</h2>
+                        <h2 id="pay" class="text-lg font-bold">{{ $plans->count() > 1 ? __('التجديد أو تغيير الباقة') : (in_array($sub->status, ['pending', 'trial'], true) ? __('دفع الاشتراك') : __('تجديد الاشتراك')) }}</h2>
                         <button type="button" class="grid size-8 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
                     </div>
                     {{-- رمز مسوّق المنصة (TAS-2975): قبل أول اشتراك مدفوع، والخصم يظهر في الأسعار --}}

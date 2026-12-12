@@ -4,10 +4,13 @@ namespace Tests\Feature;
 
 use App\Models\Plan;
 use App\Models\PlatformAdmin;
+use App\Models\PlatformSetting;
 use App\Models\Subscription;
+use App\Models\SubscriptionPayment;
 use App\Models\User;
 use App\Notifications\PlatformEvent;
 use App\Notifications\SubscriptionEnding;
+use App\Payments\Billing;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
@@ -33,23 +36,24 @@ class PlatformRemindersTest extends TestCase
         return Subscription::where('establishment_id', $owner->establishment_id)->first();
     }
 
-    public function test_owner_is_reminded_once_three_days_before_trial_ends(): void
+    public function test_owner_is_reminded_once_a_day_before_trial_ends(): void
     {
         Notification::fake();
         $owner = $this->trialOwner();
         $sub = $this->sub($owner);
-        $sub->update(['status' => 'trial', 'trial_ends_at' => now()->addDays(5)]);
+        // التجربة قصيرة (3 أيام، TAS-3386)، فتذكيرها قبل نهايتها بيوم لا عند التسجيل
+        $sub->update(['status' => 'trial', 'trial_ends_at' => now()->addDays(3)]);
 
         $this->artisan('platform:remind')->assertSuccessful();
         Notification::assertNotSentTo($owner, SubscriptionEnding::class);
 
-        $sub->update(['trial_ends_at' => now()->addDays(3)]);
+        $sub->update(['trial_ends_at' => now()->addHours(20)]);
         $this->artisan('platform:remind')->assertSuccessful();
         Notification::assertSentTo($owner, SubscriptionEnding::class, function (SubscriptionEnding $n, array $channels) use ($owner) {
             $mail = $n->toMail($owner);
 
             return $channels === ['mail', 'database']
-                && str_contains($n->title(), 'فترة التجربة') && str_contains($n->title(), '3 أيام')
+                && str_contains($n->title(), 'فترة التجربة') && str_contains($n->title(), 'غدًا')
                 && str_contains($mail->subject, 'تنتهي') && $mail->actionUrl === route('subscription.show');
         });
 
@@ -83,7 +87,7 @@ class PlatformRemindersTest extends TestCase
         $owner = $this->trialOwner();
         $sub = $this->sub($owner);
 
-        foreach ([['status' => 'active', 'ends_at' => null], ['status' => 'suspended', 'ends_at' => now()->addDay()], ['status' => 'trial', 'trial_ends_at' => now()->subDay()]] as $state) {
+        foreach ([['status' => 'active', 'ends_at' => null], ['status' => 'suspended', 'ends_at' => now()->addDay()], ['status' => 'trial', 'trial_ends_at' => now()->subWeeks(2)]] as $state) {
             $sub->update($state);
             $this->artisan('platform:remind');
         }
@@ -122,13 +126,13 @@ class PlatformRemindersTest extends TestCase
             $mail = $n->toMail($admin);
 
             return $n->store->name === 'متجر التنبيه' && str_contains(implode(' ', $mail->introLines), 'alert@store.test')
-                && str_contains(implode(' ', $mail->introLines), 'ينتظر الدفع الأول')
+                && str_contains(implode(' ', $mail->introLines), 'بتجربة مجانية حتى')
                 && $mail->actionUrl === route('admin.stores.show', $n->store);
         });
 
         $plan = Plan::create(['code' => 'pro', 'name' => 'المتقدمة', 'price_monthly' => 199, 'price_yearly' => 1990]);
         config(['hyperpay.mode' => 'test', 'hyperpay.token' => null]); // الطلب بالتحويل حين لا تعمل البوابة (TAS-3030)
-        \App\Models\PlatformSetting::put(\App\Payments\Billing::SETTING, (array) \App\Models\PlatformSetting::get(\App\Payments\Billing::SETTING) + ['bnpl' => ['tabby' => ['on' => false], 'tamara' => ['on' => false]]]); // ولا تقسيط بحساب المنصة (TAS-3178)
+        PlatformSetting::put(Billing::SETTING, (array) PlatformSetting::get(Billing::SETTING) + ['bnpl' => ['tabby' => ['on' => false], 'tamara' => ['on' => false]]]); // ولا تقسيط بحساب المنصة (TAS-3178)
         $this->post(route('subscription.request'), ['plan_id' => $plan->id, 'cycle' => 'yearly'])->assertRedirect();
         Notification::assertSentToTimes($admin, PlatformEvent::class, 2);
         Notification::assertSentTo($admin, PlatformEvent::class, fn (PlatformEvent $n) => str_contains(implode(' ', $n->toMail($admin)->introLines), $plan->name));
@@ -143,7 +147,7 @@ class PlatformRemindersTest extends TestCase
         $this->assertSame('pending', $sub->status);
         $sub->update(['pay_by' => now()->addDays(2)]);
         $this->artisan('platform:remind')->assertSuccessful();
-        Notification::assertSentTo($owner, \App\Notifications\SubscriptionEnding::class, fn ($n) => $n->title() === 'تنتهي مهلة دفع الاشتراك بعد يومين' && str_contains($n->body(), 'أكمل الدفع'));
+        Notification::assertSentTo($owner, SubscriptionEnding::class, fn ($n) => $n->title() === 'تنتهي مهلة دفع الاشتراك بعد يومين' && str_contains($n->body(), 'أكمل الدفع'));
     }
 
     public function test_admins_are_told_about_a_guarantee_cancellation(): void
@@ -152,13 +156,13 @@ class PlatformRemindersTest extends TestCase
         $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->first();
         $owner = $this->trialOwner();
         $sub = $this->sub($owner);
-        \App\Models\SubscriptionPayment::create(['establishment_id' => $owner->establishment_id, 'plan_id' => $sub->plan_id, 'cycle' => 'yearly', 'amount' => 990, 'period_from' => now(), 'period_to' => now()->addYear()]);
+        SubscriptionPayment::create(['establishment_id' => $owner->establishment_id, 'plan_id' => $sub->plan_id, 'cycle' => 'yearly', 'amount' => 990, 'period_from' => now(), 'period_to' => now()->addYear()]);
         $sub->update(['status' => 'active', 'ends_at' => now()->addYear(), 'started_at' => now()]);
         $this->actingAs($owner)->post(route('subscription.cancel'), ['reason' => 'غالٍ', 'confirm' => '1'])->assertSessionHasNoErrors();
         Notification::assertSentTo($admin, PlatformEvent::class, fn (PlatformEvent $n) => str_contains(implode(' ', $n->toMail($admin)->introLines), '990.00'));
         // ولا يُذكَّر المالك بانتهاء اشتراك ألغاه
         $sub->update(['ends_at' => now()->addDays(2)]);
         $this->artisan('platform:remind')->assertSuccessful();
-        Notification::assertNotSentTo($owner, \App\Notifications\SubscriptionEnding::class);
+        Notification::assertNotSentTo($owner, SubscriptionEnding::class);
     }
 }

@@ -20,7 +20,12 @@ class SubscriptionBilling
     {
         return DB::transaction(function () use ($sub, $data, $recordedBy, $onlinePaymentId) {
             $sub = Subscription::whereKey($sub->id)->lockForUpdate()->first();
-            $from = $sub->status === 'active' && $sub->ends_at && $sub->ends_at->isFuture() ? $sub->ends_at->copy() : now();
+            // الدفع أثناء التجربة المجانية لا يُضيّع ما بقي منها: الفترة المدفوعة تبدأ عند نهايتها (TAS-3386)
+            $from = match (true) {
+                $sub->status === 'active' && $sub->ends_at && $sub->ends_at->isFuture() => $sub->ends_at->copy(),
+                $sub->status === 'trial' && $sub->trial_ends_at && $sub->trial_ends_at->isFuture() => $sub->trial_ends_at->copy(),
+                default => now(),
+            };
             $to = $from->copy()->addMonthsNoOverflow(Plan::CYCLE_MONTHS[$data['cycle']] * (int) $data['periods']);
             // تفصيل السعر (TAS-3164): من الدفعة الإلكترونية، أو يُحسب للدفعة اليدوية بشروط الاشتراك
             $plan = Plan::query()->find($data['plan_id']);
@@ -37,7 +42,7 @@ class SubscriptionBilling
             $sub->update([
                 'plan_id' => $data['plan_id'], 'cycle' => $data['cycle'], 'status' => 'active', 'ends_at' => $to, 'pay_by' => null,
                 'suspend_reason' => null, 'requested_plan_id' => null, 'requested_cycle' => null, 'requested_at' => null,
-                'started_at' => $sub->started_at ?? ($data['method'] !== 'free' ? $from : null),
+                'started_at' => $sub->started_at ?? ($data['method'] !== 'free' ? ($sub->status === 'trial' ? now() : $from) : null), // الضمان من لحظة أول دفعة ولو بدأت الفترة بعد التجربة
                 'renew_attempts' => 0, 'next_renew_at' => null, 'renew_error' => null,
                 // الشروط المحفوظة تبقى حتى موعد التغيير المعلن، وبعده (أو بتغيير الباقة أو المدة) تصير شروط هذه الدفعة
                 ...(isset($q['base']) && ! (! empty($q['kept']) && $sub->price_change_at?->isFuture()) ? ['price_terms' => PlanPricing::terms($q), 'price_change_at' => null] : []),

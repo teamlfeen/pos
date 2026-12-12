@@ -5,8 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\Activity;
 use App\Models\Plan;
 use App\Models\SignupRequest;
+use App\Models\Subscription;
+use App\Platform\MadeWithLfeen;
+use App\Platform\Marketing;
 use App\Platform\Signup;
 use App\Platform\StoreProvisioner;
+use App\Support\Brand;
 use App\Support\Sms;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -14,6 +18,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
@@ -78,7 +83,7 @@ class SignupController extends Controller
         $data['locale'] = app()->getLocale();
         try {
             [$req] = Signup::start($data, $request->ip());
-        } catch (\Illuminate\Validation\ValidationException $e) {
+        } catch (ValidationException $e) {
             // تعذّر إرسال رمز: الطلب محفوظ، وصفحة التحقق تعرض الخطأ وزر إعادة الإرسال
             return redirect()->route('signup.verification')->withErrors($e->errors());
         }
@@ -186,7 +191,7 @@ class SignupController extends Controller
         }
         try {
             Signup::changeContact($req, $field, $value);
-        } catch (\Illuminate\Validation\ValidationException $e) {
+        } catch (ValidationException $e) {
             return redirect()->route('signup.verification')->withErrors($e->errors());
         }
 
@@ -257,6 +262,8 @@ class SignupController extends Controller
                 'cycle' => $req->cycle && $plan && in_array($req->cycle, $plan->cycles(), true) ? $req->cycle : ($plan && in_array('yearly', $plan->cycles(), true) ? 'yearly' : $plan?->cycles()[0]),
                 'suggestion' => $suggestion,
                 'paymentDays' => (int) config('platform.payment_days'),
+                'trialDays' => $trial = (int) config('platform.signup_trial_days'),
+                'trialText' => Subscription::daysText($trial),
             ];
         });
     }
@@ -294,21 +301,21 @@ class SignupController extends Controller
         ], ['business_mode' => __('فئة النشاط'), 'business_kind' => __('النشاط'), 'plan' => __('الباقة'), 'cycle' => __('دورة الدفع')]);
         $plan = Plan::query()->where('code', $data['plan'])->firstOrFail();
         if (! in_array($data['cycle'], $plan->cycles(), true)) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['cycle' => __('هذه المدة غير متاحة لهذا الاشتراك.')]);
+            throw ValidationException::withMessages(['cycle' => __('هذه المدة غير متاحة لهذا الاشتراك.')]);
         }
         if (filled($data['description'] ?? null)) {
             $req->forceFill(['description' => $data['description']])->save();
         }
         $owner = Signup::complete($req, $data, $provisioner);
         // رابط مسوّق المنصة (TAS-2975): يُنسب المتجر له، ورمز غير صالح لا يوقف التسجيل
-        if ($code = \App\Platform\Marketing::fromCookie($request)) {
+        if ($code = Marketing::fromCookie($request)) {
             try {
-                \App\Platform\Marketing::attach($owner->establishment, $code, $owner);
-            } catch (\Illuminate\Validation\ValidationException) {
+                Marketing::attach($owner->establishment, $code, $owner);
+            } catch (ValidationException) {
             }
         }
         // شارة «صُنع بحب في لفين» (TAS-3191): المتجر الجديد يُنسب إلى المتجر الذي جاء منه صاحبه
-        \App\Platform\MadeWithLfeen::attach($owner->establishment, $request);
+        MadeWithLfeen::attach($owner->establishment, $request);
         $request->session()->forget([Signup::SESSION, 'signup_debug_code', 'signup_debug_email_code']);
         Auth::login($owner);
         $request->session()->regenerate();
@@ -316,7 +323,10 @@ class SignupController extends Controller
         $owner->forceFill(['last_login_at' => now(), 'ui_prefs' => ['locale' => $req->locale] + ($owner->ui_prefs ?? [])])->save();
         $request->session()->put('locale', $req->locale);
         app()->setLocale($req->locale);
-        $status = __('مرحبًا بك في :app. متجرك جاهز، وأكمل دفع الاشتراك خلال :days أيام ليستمر الدخول.', ['app' => \App\Support\Brand::name(), 'days' => config('platform.payment_days')]);
+        $trial = $owner->establishment->subscription?->status === 'trial' ? $owner->establishment->subscription : null;
+        $status = $trial
+            ? __('مرحبًا بك في :app. متجرك جاهز، وتجربتك المجانية مستمرة :days. ادفع الاشتراك قبل نهايتها ليستمر الدخول.', ['app' => Brand::name(), 'days' => Subscription::daysText((int) config('platform.signup_trial_days'))])
+            : __('مرحبًا بك في :app. متجرك جاهز، وأكمل دفع الاشتراك خلال :days أيام ليستمر الدخول.', ['app' => Brand::name(), 'days' => config('platform.payment_days')]);
 
         // بالذكاء الاصطناعي: صفحة ربط المساعد ليكمل الأصناف والإعدادات، واليدوي: معالج الإعداد (TAS-2976)
         return $req->setup_method === 'ai'
@@ -326,7 +336,7 @@ class SignupController extends Controller
 
     /** صفحة خطوة: الطلب في خطوتها (أو بعدها لخطوة طريقة الإعداد)، وإلا يعود إلى خطوته */
     /** البريد له متجر من قبل: إلى الدخول ببريده، مع «نسيت كلمة المرور» إن لم يتذكرها */
-    private function toLogin(\App\Models\SignupRequest $req): RedirectResponse
+    private function toLogin(SignupRequest $req): RedirectResponse
     {
         return redirect()->route('login')->withInput(['email' => $req->email])
             ->with('warning', __('هذا البريد له متجر مسجّل من قبل، فلم يعد رابط التسجيل صالحًا. سجّل الدخول، وإن نسيت كلمة المرور فاختر «نسيت كلمة المرور».'));

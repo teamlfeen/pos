@@ -31,12 +31,12 @@
         [__('الصلاحيات والفروع'), __('أدوار مخصصة لكل موظف، وموافقة المشرف على الخصومات، وتقارير لكل فرع وقسم وصندوق.'), 'M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z'],
     ];
     $faq = [
-        [__('لماذا لا توجد تجربة مجانية؟'), __('لأن الضمان أقوى من أي تجربة: اشترك واستخدم النظام في متجرك فعلًا، وإن لم يعجبك خلال شهر من أول دفعة، ألغِ اشتراكك واسترد كامل ما دفعته.')],
+        [__('هل توجد تجربة مجانية؟'), __('نعم، :days مجانًا من لحظة التسجيل، بكل المزايا ودون دفع. نذكّرك قبل نهايتها بيوم، وعند نهايتها تدفع الاشتراك من صفحة «الاشتراك» لتستمر. وإن لم تدفع يتوقف الدخول، وتبقى بياناتك محفوظة.', ['days' => $trialText])],
         [__('كيف يعمل ضمان الاسترداد؟'), __('اطلب الإلغاء من صفحة الاشتراك داخل النظام، واذكر السبب، فنحوّل لك كامل رسوم الاشتراك التي دفعتها خلال :days يوم عمل. الضمان مرة واحدة لكل منشأة، وتفاصيله في الشروط والأحكام.', ['days' => $refundDays])],
         [__('هل يمكنني الإلغاء بعد انتهاء الضمان؟'), __('نعم، في أي وقت ودون رسوم. يبقى اشتراكك فعالًا حتى نهاية الفترة المدفوعة ثم يتوقف دون تجديد.')],
         [__('هل النظام متوافق مع هيئة الزكاة والضريبة والجمارك؟'), __('نعم. يصدر النظام فواتير المرحلة الثانية (الربط والتكامل) مع رمز QR، ويرسلها إلى الهيئة تلقائيًا بعد تسجيل الفرع.')],
-        [__('كيف أدفع الاشتراك؟'), __('إلكترونيًا بمدى أو فيزا أو ماستركارد. متجرك جاهز فور التسجيل وتكمل الدفع خلال :days أيام، ولك أن تحفظ البطاقة ليتجدد الاشتراك تلقائيًا، وتوقف التجديد متى شئت.', ['days' => $paymentDays])],
-        [__('هل تبقى بياناتي إذا انتهى الاشتراك؟'), __('نعم. يتوقف الدخول إلى النظام فقط، وتعود بياناتك كاملة بعد التجديد.')],
+        [__('كيف أدفع الاشتراك؟'), __('إلكترونيًا بمدى أو فيزا أو ماستركارد، عند نهاية التجربة المجانية أو قبلها، وتبدأ الفترة المدفوعة عند نهاية التجربة فلا يضيع منها شيء. ولك أن تحفظ البطاقة ليتجدد الاشتراك تلقائيًا، وتوقف التجديد متى شئت.')],
+        [__('هل تبقى بياناتي إذا انتهت التجربة أو الاشتراك؟'), __('نعم. يتوقف الدخول إلى النظام فقط، وتعود بياناتك كاملة بعد الدفع.')],
     ];
     $limit = fn ($v, string $label) => __($label).': '.($v ?? __('بلا حد'));
     $to = fn (string $name, array $params = []) => route($en ? $name.'.en' : $name, $params);
@@ -62,7 +62,7 @@
                 <a href="{{ route('dashboard') }}" class="btn btn-primary whitespace-nowrap">{{ __('لوحة التحكم') }}</a>
             @else
                 <a href="{{ app()->getLocale() === 'en' ? route('login.en') : route('login') }}" class="btn btn-ghost whitespace-nowrap">{{ __('دخول') }}</a>
-                <a href="{{ $to('signup') }}" class="btn btn-primary whitespace-nowrap">{{ __('اشترك الآن') }}</a>
+                <a href="{{ $to('signup') }}" class="btn btn-primary whitespace-nowrap">{{ __('جرّب مجانًا') }}</a>
             @endauth
         </div>
     </div>
@@ -70,11 +70,11 @@
 
 <main>
     <section class="mx-auto max-w-6xl px-4 pb-16 pt-14 text-center sm:pt-20">
-        <span class="badge">{{ __('اشتراك واحد بكل المزايا · ضمان استرداد كامل لمدة شهر') }}</span>
+        <span class="badge">{{ __('تجربة مجانية :days · اشتراك واحد بكل المزايا · ضمان استرداد لمدة شهر', ['days' => $trialText]) }}</span>
         <h1 class="mx-auto mt-5 max-w-3xl text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl">{{ __('نظام واحد لإدارة متجرك: البيع والمخزون والمحاسبة') }}</h1>
         <p class="mx-auto mt-5 max-w-2xl text-base text-slate-600 sm:text-lg dark:text-slate-300">{{ __('نقطة بيع سريعة، وفواتير متوافقة مع هيئة الزكاة والضريبة والجمارك، ومخزون لكل فرع، وتقارير تعرف منها ربحك الحقيقي كل يوم.') }}</p>
         <div class="mt-8 flex flex-wrap justify-center gap-3">
-            <a href="{{ $to('signup') }}" class="btn btn-primary px-6 py-3 text-base">{{ __('سجّل متجرك الآن') }}</a>
+            <a href="{{ $to('signup') }}" class="btn btn-primary px-6 py-3 text-base" data-trial-cta>{{ __('ابدأ تجربتك المجانية :days', ['days' => $trialText]) }}</a>
             <a href="#pricing" class="btn btn-ghost px-6 py-3 text-base">{{ __('اطّلع على الأسعار') }}</a>
         </div>
         <dl class="mx-auto mt-14 grid max-w-3xl grid-cols-2 gap-4 sm:grid-cols-4">
@@ -109,10 +109,10 @@
         <div class="mx-auto max-w-6xl px-4">
             @if ($plans->count() === 1)
                 <h2 class="text-center text-2xl font-extrabold sm:text-3xl">{{ __('اشتراك واحد بكل المزايا') }}</h2>
-                <p class="mx-auto mt-2 max-w-2xl text-center text-slate-500">{{ __('بلا باقات ولا حدود ولا رسوم مخفية. اشترك، وإن لم يعجبك النظام خلال شهر من أول دفعة استرد كامل ما دفعته.') }}</p>
+                <p class="mx-auto mt-2 max-w-2xl text-center text-slate-500">{{ __('بلا باقات ولا حدود ولا رسوم مخفية. جرّب النظام مجانًا :days، ثم اشترك، وإن لم يعجبك خلال شهر من أول دفعة استرد كامل ما دفعته.', ['days' => $trialText]) }}</p>
             @else
                 <h2 class="text-center text-2xl font-extrabold sm:text-3xl">{{ __('باقات واضحة تناسب حجم متجرك') }}</h2>
-                <p class="mt-2 text-center text-slate-500">{{ __('كل اشتراك معه ضمان استرداد كامل لمدة شهر من أول دفعة.') }}</p>
+                <p class="mt-2 text-center text-slate-500">{{ __('ابدأ بتجربة مجانية :days، وكل اشتراك معه ضمان استرداد كامل لمدة شهر من أول دفعة.', ['days' => $trialText]) }}</p>
             @endif
             @php
                 $ref = $plans->first();
@@ -175,7 +175,7 @@
                                 <li class="flex gap-2"><svg class="mt-0.5 size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12l5 5L20 7"/></svg><span>{{ $feature }}</span></li>
                             @endforeach
                         </ul>
-                        <a href="{{ $to('signup', ['plan' => $plan->code]) }}" data-signup-link="{{ $plan->code }}" @class(['btn mt-6 w-full', 'btn-primary' => $plan->is_featured, 'btn-ghost border border-slate-300 dark:border-slate-700' => ! $plan->is_featured])>{{ __('اشترك الآن') }}</a>
+                        <a href="{{ $to('signup', ['plan' => $plan->code]) }}" data-signup-link="{{ $plan->code }}" @class(['btn mt-6 w-full', 'btn-primary' => $plan->is_featured, 'btn-ghost border border-slate-300 dark:border-slate-700' => ! $plan->is_featured])>{{ __('ابدأ تجربتك المجانية') }}</a>
                         <div class="mt-4 flex items-start gap-3 rounded-xl bg-slate-100 p-3 text-sm dark:bg-slate-800/70" data-guarantee>
                             <svg class="mt-0.5 size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg>
                             <span><b>{{ __('ضمان استرداد كامل لمدة شهر.') }}</b> {{ __('ألغِ في أي وقت، واسترد كامل ما دفعته إن ألغيت خلال شهر من أول دفعة.') }} <a href="{{ $to('terms') }}#refund" class="underline">{{ __('الشروط والأحكام') }}</a></span>
@@ -206,8 +206,8 @@
     <section class="py-16">
         <div class="mx-auto max-w-4xl rounded-3xl bg-slate-900 px-6 py-12 text-center text-white dark:bg-white dark:text-slate-900">
             <h2 class="text-2xl font-extrabold sm:text-3xl">{{ __('جاهز لتبدأ؟') }}</h2>
-            <p class="mt-2 opacity-80">{{ __('سجّل متجرك في دقيقة، وأصدر أول فاتورة اليوم، ومعك ضمان استرداد كامل لمدة شهر.') }}</p>
-            <a href="{{ $to('signup') }}" class="mt-6 inline-flex rounded-xl bg-white px-6 py-3 font-bold text-slate-900 hover:bg-slate-100 dark:bg-slate-900 dark:text-white dark:hover:bg-slate-800">{{ __('اشترك الآن') }}</a>
+            <p class="mt-2 opacity-80">{{ __('سجّل متجرك في دقيقة وجرّبه مجانًا :days، وأصدر أول فاتورة اليوم. وبعد الاشتراك معك ضمان استرداد كامل لمدة شهر.', ['days' => $trialText]) }}</p>
+            <a href="{{ $to('signup') }}" class="mt-6 inline-flex rounded-xl bg-white px-6 py-3 font-bold text-slate-900 hover:bg-slate-100 dark:bg-slate-900 dark:text-white dark:hover:bg-slate-800">{{ __('ابدأ تجربتك المجانية') }}</a>
         </div>
     </section>
 </main>

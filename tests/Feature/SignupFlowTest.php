@@ -3,9 +3,14 @@
 namespace Tests\Feature;
 
 use App\Mail\SignupVerify;
+use App\Models\Category;
+use App\Models\DiningTable;
+use App\Models\Establishment;
+use App\Models\ModifierGroup;
 use App\Models\Plan;
 use App\Models\SignupRequest;
 use App\Models\User;
+use App\Platform\SetupAdvisor;
 use App\Platform\Signup;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -98,7 +103,7 @@ class SignupFlowTest extends TestCase
         $this->assertSame('0551234567', $owner->phone);
         $est = $owner->establishment;
         $this->assertSame(['خياط الأناقة', 'retail', 'tailoring'], [$est->name, $est->business_mode, $est->business_kind]);
-        $this->assertSame('yearly', $est->subscription->requested_cycle);
+        $this->assertSame(['trial', 'yearly'], [$est->subscription->status, $est->subscription->cycle]);
         $this->assertNotNull($orig->refresh()->completed_at);
         $this->assertSame($owner->id, $orig->user_id);
     }
@@ -187,7 +192,7 @@ class SignupFlowTest extends TestCase
         $this->post('/signup', self::DETAILS);
         $first = $this->req();
         $link = $this->legacyLink($first);
-        User::query()->create(['name' => 'سعد', 'email' => 'Saad@Tailor.test', 'password' => 'Secret123', 'role' => 'owner', 'establishment_id' => \App\Models\Establishment::query()->value('id')]);
+        User::query()->create(['name' => 'سعد', 'email' => 'Saad@Tailor.test', 'password' => 'Secret123', 'role' => 'owner', 'establishment_id' => Establishment::query()->value('id')]);
 
         $this->flushSession();
         $this->get($link)->assertRedirect(route('login'))->assertSessionHas('warning')->assertSessionHasInput('email', 'saad@tailor.test');
@@ -260,9 +265,9 @@ class SignupFlowTest extends TestCase
         $est = User::where('email', 'saad@tailor.test')->firstOrFail()->establishment;
         $this->assertContains('deposits', $est->addons);
         $this->assertContains('online_store', $est->addons);
-        $this->assertSame(0, \App\Models\DiningTable::where('establishment_id', $est->id)->count());
-        $this->assertSame(['الكوكيز'], \App\Models\Category::where('establishment_id', $est->id)->pluck('name')->all());
-        $group = \App\Models\ModifierGroup::where('establishment_id', $est->id)->where('name', 'طريقة التقديم')->firstOrFail();
+        $this->assertSame(0, DiningTable::where('establishment_id', $est->id)->count());
+        $this->assertSame(['الكوكيز'], Category::where('establishment_id', $est->id)->pluck('name')->all());
+        $group = ModifierGroup::where('establishment_id', $est->id)->where('name', 'طريقة التقديم')->firstOrFail();
         $this->assertSame(['ساخن', 'مفرزن'], $group->options()->orderBy('sort')->pluck('name')->all());
         $this->assertStringContainsString('أكمل الإعداد معي', $est->settings['onboarding']['brief']);
         $this->get(route('ai-assistants.index'))->assertOk()->assertSee('أكمل الإعداد مع مساعدك الذكي')->assertSee('الكوكيز')->assertSee('data-ai-prompt', false); // الموجز داخل نص الإعداد (TAS-3049)
@@ -273,7 +278,7 @@ class SignupFlowTest extends TestCase
         $this->signupStore(self::DETAILS + ['password' => 'Secret123', 'password_confirmation' => 'Secret123', 'method' => 'manual', 'until' => 'setup'])->assertOk();
         $this->post(route('signup.complete'), ['business_mode' => 'restaurant', 'business_kind' => 'sweets', 'site_type' => 'store', 'plan' => Plan::SINGLE, 'cycle' => 'monthly']);
         $est = User::where('email', 'saad@tailor.test')->firstOrFail()->establishment;
-        $this->assertSame(10, \App\Models\DiningTable::where('establishment_id', $est->id)->count());
+        $this->assertSame(10, DiningTable::where('establishment_id', $est->id)->count());
         $this->assertNull($est->settings['onboarding']['brief'] ?? null);
     }
 
@@ -292,7 +297,7 @@ class SignupFlowTest extends TestCase
     {
         // TAS-3102: الوصف الإنجليزي يُفهم كالعربي (أسماء الأنشطة بالإنجليزية، والجمع، وtyres البريطانية)
         foreach (['I sell car tyres and batteries in a shop' => 'tires', 'grocery store' => 'grocery', 'I sell perfumes' => 'perfumes', 'coffee shop' => 'cafe', 'محل لبيع إطارات وبطاريات السيارات' => 'tires'] as $text => $kind) {
-            $r = \App\Platform\SetupAdvisor::analyze($text);
+            $r = SetupAdvisor::analyze($text);
             $this->assertTrue($r['matched'], $text);
             $this->assertSame($kind, $r['kind'], $text);
         }
