@@ -194,7 +194,7 @@ class PlatformHosts
         $ok = match ($purpose) {
             'menu' => preg_match('/^[A-Za-z0-9]{32}$/', $seg) || (preg_match('/^[a-z0-9-]{3,30}$/', $seg) && Branch::query()->where('menu_slug', $seg)->exists()),
             'maps' => preg_match('/^[a-z0-9-]{3,40}$/', $seg) && Establishment::query()->where('branches_slug', $seg)->exists(),
-            default => preg_match('/^[a-z0-9-]{3,40}$/', $seg) && OnlineStore::query()->where('slug', $seg)->exists(),
+            default => preg_match('/^[a-z0-9-]{3,40}$/', $seg) && OnlineStore::query()->where(['slug' => $seg, 'payment_only' => false])->exists(),
         };
 
         return $ok ? (['menu' => '/m/', 'maps' => '/b/'][$purpose] ?? '/s/').ltrim($request->path(), '/') : null;

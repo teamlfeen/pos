@@ -86,4 +86,20 @@ class OnlinePaymentsSectionTest extends TestCase
         $this->assertStringContainsString(route('online-payments.index'), $html);
         $this->assertStringNotContainsString(route('online-stores.payouts'), $html);
     }
+
+    public function test_the_hidden_payment_account_has_no_public_store_page_and_is_not_listed_as_a_store(): void
+    {
+        $this->get(route('online-payments.index'));
+        $acc = PaymentAccount::store($this->est);
+        // رابطه ليس متجرًا: لا صفحة عامة له على المسار ولا على نطاق المتاجر (طلب حسن 12/12)
+        auth()->logout();
+        $this->get(route('store.show', $acc->slug))->assertNotFound();
+        $this->get(route('store.show', $acc->slug).'/products')->assertNotFound();
+        // ولا يظهر في «المتاجر الإلكترونية» بسجل التاجر في لوحة المنصة
+        $admin = \App\Models\PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $this->actingAs($admin, 'platform')->get(route('admin.stores.show', $this->est))->assertOk()
+            ->assertSee('data-record-stores="0"', false)->assertDontSee($acc->slug);
+        auth('platform')->logout();
+        $this->get('https://store.lfeen.com/'.$acc->slug)->assertNotFound();
+    }
 }

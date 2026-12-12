@@ -26,6 +26,7 @@ class StoreGate
             return $next($request);
         }
         $store = OnlineStore::with('establishment')->where('slug', $slug)->first();
+        abort_if($store?->payment_only, 404); // حساب الدفع الداخلي (TAS-3233) ليس متجرًا: لا صفحة عامة له
         $page = $request->boolean('maintenance') && $request->routeIs('store.show'); // التاجر يفتح صفحة الصيانة ليرى ما يراه العميل
         if (! $store || (! $store->maintenance && ! $page)) {
             return $next($request);

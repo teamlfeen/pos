@@ -49,7 +49,7 @@ class MerchantRecord
         $now = now();
 
         return [
-            'stores' => OnlineStore::query()->where('establishment_id', $store->id)->with('branch:id,name')->orderBy('id')->get()
+            'stores' => OnlineStore::query()->where(['establishment_id' => $store->id, 'payment_only' => false])->with('branch:id,name')->orderBy('id')->get()
                 ->map(fn (OnlineStore $s) => [
                     'store' => $s,
                     'url' => StoreDomain::route('store.show', $s->slug, true, $store),
