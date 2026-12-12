@@ -102,7 +102,9 @@ class MenuPaymentsTest extends TestCase
         // لا يصل الكاشير قبل الدفع، والإيصال يعرض «أكمل الدفع»
         $this->assertSame([], $this->actingAs($this->owner)->getJson(route('restaurant.orders', ['register' => $this->register->id]))->json('requests'));
         auth()->logout();
-        $this->get($res->json('receipt'))->assertOk()->assertSee('بانتظار الدفع')->assertSee('data-pay-now', false);
+        // TAS-3397: سطر الدفع حسب الوسيلة، والمنشأة بلا رقم ضريبي فلا عبارات ضريبية
+        $this->get($res->json('receipt'))->assertOk()->assertSee('بانتظار الدفع')->assertSee('data-pay-now', false)
+            ->assertSee('بانتظار الدفع الإلكتروني')->assertDontSee('عند الاستلام')->assertDontSee('ضريب');
         $this->get(route('store.lfeen', $pay->token))->assertOk()->assertSee('مدى');
 
         $p = $this->payByCard($pay);
@@ -110,7 +112,11 @@ class MenuPaymentsTest extends TestCase
         $this->assertSame(['paid', 'pending'], [$p->status, $req->status]);
         $this->assertNotNull($req->paid_at);
         $this->assertSame('paid', $pay->fresh()->status);
-        $this->get($res->json('receipt'))->assertOk()->assertSee('مدفوع إلكترونيًا')->assertDontSee('data-pay-now', false);
+        $this->get($res->json('receipt'))->assertOk()->assertSee('مدفوع إلكترونيًا — مدى')->assertDontSee('data-pay-now', false)
+            ->assertDontSee('عند الاستلام')->assertDontSee('ضريب')->assertSee('هذا إيصال طلب وليس فاتورة. تصدر الفاتورة عند تأكيد المطعم للطلب.');
+        $this->withHeader('Accept-Language', 'en-US,en;q=0.9')->get($res->json('receipt'))->assertOk()->assertSee('Paid online')
+            ->assertSee('This is an order receipt, not an invoice.')->assertDontSee('VAT')->assertDontSee('Tax')->assertDontSee('on receipt');
+        $this->withHeader('Accept-Language', 'ar-SA,ar;q=0.9');
 
         // الكاشير يرى «مدفوع»، والقبول يصدر الفاتورة بالدفعة الإلكترونية ويغلق طلب المطعم بعد إرساله للمطبخ
         $this->actingAs($this->owner);
@@ -131,7 +137,12 @@ class MenuPaymentsTest extends TestCase
             ->where('ledger_accounts.financial_account_id', $line->financial_account_id)->sum('debit');
         $this->assertEqualsWithDelta(60, (float) $gateway, 0.001);
         auth()->logout();
-        $this->get($res->json('receipt'))->assertOk()->assertSee('الفاتورة الضريبية');
+        $this->get($res->json('receipt'))->assertOk()->assertSee('>الفاتورة</a>', false)->assertDontSee('الفاتورة الضريبية');
+        // منشأة مسجلة: «الفاتورة الضريبية» وعبارة الأسعار شاملة الضريبة
+        $this->owner->establishment->update(['vat_number' => '311111111100003']);
+        $this->get($res->json('receipt'))->assertOk()->assertSee('الفاتورة الضريبية')->assertSee('الأسعار شاملة ضريبة القيمة المضافة.')
+            ->assertSee('مدفوع إلكترونيًا — مدى')->assertSee('تصدر الفاتورة الضريبية عند تأكيد المطعم للطلب.');
+        $this->owner->establishment->update(['vat_number' => null]);
 
         // المرتجع يرد إلى البطاقة نفسها
         $this->actingAs($this->owner)->getJson(route('pos.returns.lookup', ['q' => $invoice->number]))->assertOk()->assertJsonPath('cards.0.left', fn ($v) => abs($v - 60) < 0.001);

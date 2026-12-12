@@ -46,8 +46,9 @@
     <table>
         <tr><td>{{ __('مجموع الأصناف') }}</td><td class="n">{{ $f($subtotal) }}</td></tr>
         @if ($fee > 0)<tr><td>{{ __('رسوم التوصيل') }}</td><td class="n">{{ $f($fee) }}</td></tr>@endif
-        @if ($vat > 0)<tr><td class="m">{{ __('ضريبة القيمة المضافة (مشمولة)') }}</td><td class="n m">{{ $f($vat) }}</td></tr>@endif
+        @if ($taxed && $vat > 0)<tr><td class="m">{{ __('ضريبة القيمة المضافة (مشمولة)') }}</td><td class="n m">{{ $f($vat) }}</td></tr>@endif
         <tr><td class="b lg">{{ __('الإجمالي') }}</td><td class="n b lg">{{ $f($total) }} {{ __('ر.س') }}</td></tr>
+        <tr><td>{{ __('الدفع') }}</td><td class="n b">{{ $payLine }}</td></tr>
     </table>
     @if ($gift || $notes)
         <div class="hr"></div>
@@ -59,6 +60,6 @@
     <div class="c m">{{ __('امسح الرمز لمتابعة الطلب.') }}</div>
     <div class="c m">{{ $brand }}</div>
     @if ($phone)<div class="c m">{{ $phone }}</div>@endif
-    <div class="c m">{{ ($paidLabel ?? null) ? __('هذا إيصال طلب وليس فاتورة ضريبية. تصدر الفاتورة الضريبية عند تأكيد المطعم للطلب.') : __('هذا إيصال طلب وليس فاتورة ضريبية. تصدر الفاتورة الضريبية عند الدفع.') }}</div>
+    <div class="c m">{{ \App\Support\MenuReceipt::invoiceNote($taxed, $paidLabel ?? null) }}</div>
 </body>
 </html>

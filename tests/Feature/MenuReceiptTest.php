@@ -72,7 +72,10 @@ class MenuReceiptTest extends TestCase
             // صفحة عامة (BUG-3559): العلامة التجارية والرقم الضريبي، بلا السجل التجاري
             ->assertSee('311111111100003')->assertDontSee('1010999888')->assertDontSee('السجل التجاري')->assertSee('مطعم الإيصال')
             ->assertSee('<svg', false)->assertSee('طباعة')->assertSee('تحميل PDF')->assertSee($receipt.'/pdf?dl=1', false)
-            ->assertSee('هذا إيصال طلب وليس فاتورة ضريبية');
+            ->assertSee('هذا إيصال طلب وليس فاتورة ضريبية')
+            // TAS-3397: سطر الدفع حسب الوسيلة (لم يختر الزبون دفعًا إلكترونيًا)، والضريبة لمنشأة مسجلة
+            ->assertSee('data-pay-line', false)->assertSee('يُدفع عند التوصيل')->assertSee('الأسعار شاملة ضريبة القيمة المضافة.')
+            ->assertDontSee('ما لم يُتفق على غير ذلك')->assertDontSee('مدفوع إلكترونيًا');
 
         $order = RestaurantOrder::findOrFail($this->actingAs($this->owner)->postJson(route('restaurant.requests.accept', $req), ['register' => $this->register->id])->assertOk()->json('order.id'));
         auth()->logout();
@@ -101,6 +104,31 @@ class MenuReceiptTest extends TestCase
         $this->assertSame(1, substr_count($page->getContent(), 'سوبر ماركت دبي'));
         $page->assertSee('data-point', false)->assertSee('سوبر ماركت دبي')->assertSee('حي الملقا')->assertSee('اتصل عند الوصول')
             ->assertSee('google.com/maps/dir/?api=1&amp;destination=16.87372,42.63765', false)->assertSee('الاتجاهات في خرائط Google');
+    }
+
+    /** TAS-3397: منشأة غير مسجلة في ضريبة القيمة المضافة: لا عبارة ضريبية ولا «فاتورة ضريبية» في الإيصال ولا في PDF، بالعربية والإنجليزية */
+    public function test_receipt_of_an_establishment_without_vat_number_has_no_tax_wording(): void
+    {
+        $this->owner->establishment->update(['vat_number' => null]);
+        $req = TableRequest::findOrFail($this->deliveryOrder()->json('id'));
+        $url = route('branch.menu.receipt', [$this->token(), $req->public_id]);
+        $this->get($url)->assertOk()->assertSee('يُدفع عند التوصيل')->assertSee('70.00')
+            ->assertSee('هذا إيصال طلب وليس فاتورة. تصدر الفاتورة عند الدفع.')->assertDontSee('ضريب')->assertDontSee('311111111100003');
+        $this->withHeader('Accept-Language', 'en-US,en;q=0.9')->get($url)->assertOk()->assertSee('Pay on delivery')
+            ->assertSee('This is an order receipt, not an invoice. The invoice is issued on payment.')->assertDontSee('VAT')->assertDontSee('tax invoice');
+
+        // نص ملف PDF من القالب نفسه
+        app()->setLocale('ar');
+        $req->refresh();
+        $html = view('restaurant.menu-receipt-pdf', \App\Support\MenuReceipt::data($req, [], false) + ['qr' => ''])->render();
+        $this->assertStringContainsString('يُدفع عند التوصيل', $html);
+        $this->assertStringContainsString('هذا إيصال طلب وليس فاتورة. تصدر الفاتورة عند الدفع.', $html);
+        $this->assertStringNotContainsString('ضريب', $html);
+
+        $this->owner->establishment->update(['vat_number' => '311111111100003']);
+        $html = view('restaurant.menu-receipt-pdf', \App\Support\MenuReceipt::data($req->fresh(), [], false) + ['qr' => ''])->render();
+        $this->assertStringContainsString('هذا إيصال طلب وليس فاتورة ضريبية. تصدر الفاتورة الضريبية عند الدفع.', $html);
+        $this->assertStringContainsString('311111111100003', $html);
     }
 
     public function test_receipt_downloads_as_pdf_and_prints(): void

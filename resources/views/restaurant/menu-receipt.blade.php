@@ -74,7 +74,7 @@
             <div><div class="text-xs text-slate-500 dark:text-slate-400">{{ __('طريقة الاستلام') }}</div><div class="font-semibold">{{ $method }}</div></div>
             <div><div class="text-xs text-slate-500 dark:text-slate-400">{{ __('الموعد') }}</div><div class="font-semibold">{{ $at ?: __('في أقرب وقت') }}</div></div>
             <div><div class="text-xs text-slate-500 dark:text-slate-400">{{ __('وقت الطلب') }}</div><div class="font-semibold tabular-nums" dir="ltr">{{ $placed->format('Y-m-d H:i') }}</div></div>
-            @if ($paidLabel)<div class="col-span-2"><div class="text-xs text-slate-500 dark:text-slate-400">{{ __('الدفع') }}</div><div class="font-semibold" data-paid>{{ $paidLabel }}</div></div>@endif
+            <div class="col-span-2" data-pay-line><div class="text-xs text-slate-500 dark:text-slate-400">{{ __('الدفع') }}</div><div class="font-semibold" @if ($paidLabel) data-paid @endif>{{ $payLine }}</div></div>
             @if ($table)<div><div class="text-xs text-slate-500 dark:text-slate-400">{{ __('الطاولة') }}</div><div class="font-semibold">{{ $table }}</div></div>@endif
             @if ($guests)<div><div class="text-xs text-slate-500 dark:text-slate-400">{{ __('عدد الأشخاص') }}</div><div class="font-semibold tabular-nums">{{ $guests }}</div></div>@endif
         </div>
@@ -117,9 +117,9 @@
         <dl class="space-y-1 border-b border-dashed border-slate-300 py-3 text-sm dark:border-slate-700">
             <div class="flex justify-between"><dt>{{ __('مجموع الأصناف') }}</dt><dd class="tabular-nums">{{ $f($subtotal) }} ⃁</dd></div>
             @if ($fee > 0)<div class="flex justify-between"><dt>{{ __('رسوم التوصيل') }}</dt><dd class="tabular-nums">{{ $f($fee) }} ⃁</dd></div>@endif
-            @if ($vat > 0)<div class="flex justify-between text-slate-500 dark:text-slate-400"><dt>{{ __('ضريبة القيمة المضافة (مشمولة)') }}</dt><dd class="tabular-nums">{{ $f($vat) }} ⃁</dd></div>@endif
+            @if ($taxed && $vat > 0)<div class="flex justify-between text-slate-500 dark:text-slate-400"><dt>{{ __('ضريبة القيمة المضافة (مشمولة)') }}</dt><dd class="tabular-nums">{{ $f($vat) }} ⃁</dd></div>@endif
             <div class="flex justify-between pt-1 text-lg font-bold"><dt>{{ __('الإجمالي') }}</dt><dd class="tabular-nums">{{ $f($total) }} ⃁</dd></div>
-            <p class="text-xs text-slate-500 dark:text-slate-400">{{ $paidLabel ? __('الأسعار شاملة ضريبة القيمة المضافة، ودُفع الطلب إلكترونيًا.') : __('الأسعار شاملة ضريبة القيمة المضافة، والدفع عند الاستلام ما لم يُتفق على غير ذلك.') }}</p>
+            @if ($taxed && $pricesIncludeVat)<p class="text-xs text-slate-500 dark:text-slate-400">{{ __('الأسعار شاملة ضريبة القيمة المضافة.') }}</p>@endif
         </dl>
 
         @if ($gift || $notes)
@@ -139,11 +139,11 @@
                 <p>{{ __('امسح الرمز لمتابعة الطلب.') }}</p>
             </div>
         </footer>
-        <p class="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500 dark:bg-slate-800 dark:text-slate-400">{{ $paidLabel ? __('هذا إيصال طلب وليس فاتورة ضريبية. تصدر الفاتورة الضريبية عند تأكيد المطعم للطلب.') : __('هذا إيصال طلب وليس فاتورة ضريبية. تصدر الفاتورة الضريبية عند الدفع.') }}</p>
+        <p class="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500 dark:bg-slate-800 dark:text-slate-400">{{ \App\Support\MenuReceipt::invoiceNote($taxed, $paidLabel) }}</p>
     </article>
 
     <nav class="mt-4 grid grid-cols-2 gap-2 print:hidden">
-        @if ($invoiceUrl)<a href="{{ $invoiceUrl }}" class="btn btn-primary col-span-2 justify-center">{{ __('الفاتورة الضريبية') }}</a>@endif
+        @if ($invoiceUrl)<a href="{{ $invoiceUrl }}" class="btn btn-primary col-span-2 justify-center">{{ $taxed ? __('الفاتورة الضريبية') : __('الفاتورة') }}</a>@endif
         <button type="button" onclick="print()" class="btn btn-ghost justify-center bg-white dark:bg-slate-900">{{ __('طباعة') }}</button>
         <a href="{{ $pdfUrl }}?dl=1" download class="btn btn-ghost justify-center bg-white dark:bg-slate-900">{{ __('تحميل PDF') }}</a>
         <button type="button" id="rcShare" class="btn btn-ghost justify-center bg-white dark:bg-slate-900">{{ __('مشاركة الرابط') }}</button>

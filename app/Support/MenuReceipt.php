@@ -79,7 +79,35 @@ class MenuReceipt
             'invoiceUrl' => $invoice?->public_token ? StoreDomain::route('invoices.public', $invoice->public_token) : null,
             // الدفع الإلكتروني (TAS-3389): رابط الدفع ما دام مفتوحًا، ووسيلة الدفع بعد تأكيده
             'payUrl' => $state === 'unpaid' && ($pay = \App\Models\PayRequest::find($r->pay_request_id)) && $pay->state() === 'open' ? StoreDomain::route('store.lfeen', $pay->token) : null,
-            'paidLabel' => \App\Services\MenuPayments::paidLabel($r),
+            'paidLabel' => $paid = \App\Services\MenuPayments::paidLabel($r),
+            // TAS-3397: عبارات الضريبة و«الفاتورة الضريبية» لمنشأة لها رقم ضريبي فقط، وسطر الدفع حسب الوسيلة الفعلية
+            'taxed' => (bool) $est->vat_number,
+            'payLine' => self::payLine($r, $state, $paid),
         ];
+    }
+
+    /** حالة الدفع كما يراها الزبون: مدفوع إلكترونيًا بوسيلته، أو بانتظار الدفع، أو في المطعم/عند الاستلام */
+    public static function payLine(TableRequest $r, string $state, ?string $paidLabel): string
+    {
+        return match (true) {
+            $paidLabel !== null => $paidLabel,
+            $state === 'unpaid' => __('بانتظار الدفع الإلكتروني'),
+            $state === 'rejected' && $r->pay_request_id && ! $r->paid_at => __('لم يكتمل الدفع'),
+            $state === 'paid' => __('مدفوع'),
+            $r->service === 'dine_in' => __('يُدفع في المطعم'),
+            $r->service === 'delivery' => __('يُدفع عند التوصيل'),
+            default => __('يُدفع عند الاستلام'),
+        };
+    }
+
+    /** ملاحظة أسفل الإيصال: إيصال وليس فاتورة، ومتى تصدر الفاتورة (الضريبية لمنشأة مسجلة فقط) */
+    public static function invoiceNote(bool $taxed, ?string $paidLabel): string
+    {
+        return match (true) {
+            $taxed && $paidLabel !== null => __('هذا إيصال طلب وليس فاتورة ضريبية. تصدر الفاتورة الضريبية عند تأكيد المطعم للطلب.'),
+            $taxed => __('هذا إيصال طلب وليس فاتورة ضريبية. تصدر الفاتورة الضريبية عند الدفع.'),
+            $paidLabel !== null => __('هذا إيصال طلب وليس فاتورة. تصدر الفاتورة عند تأكيد المطعم للطلب.'),
+            default => __('هذا إيصال طلب وليس فاتورة. تصدر الفاتورة عند الدفع.'),
+        };
     }
 }

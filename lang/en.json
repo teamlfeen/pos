@@ -20368,5 +20368,12 @@
     "حدد لكل طريقة مبلغ الطلب الذي تظهر عنده، مثل تابي للطلبات من 200 ⃁، والطريقة المختارة مسبقًا لعملائك. الطريقة خارج حدودها تظهر معطّلة مع السبب، ويرفضها الخادم.": "Set the order amount at which each method appears, such as Tabby for orders from 200 ⃁, and the method preselected for your customers. Outside its limits a method is shown disabled with the reason, and the server rejects it.",
     "لا تظهر الآن": "Not shown now",
     "حفظ القواعد": "Save rules",
-    "بلا افتراضية (الترتيب المعتاد)": "No default (usual order)"
+    "بلا افتراضية (الترتيب المعتاد)": "No default (usual order)",
+    "بانتظار الدفع الإلكتروني": "Awaiting online payment",
+    "الأسعار شاملة ضريبة القيمة المضافة.": "Prices include VAT.",
+    "هذا إيصال طلب وليس فاتورة. تصدر الفاتورة عند تأكيد المطعم للطلب.": "This is an order receipt, not an invoice. The invoice is issued when the restaurant confirms the order.",
+    "هذا إيصال طلب وليس فاتورة. تصدر الفاتورة عند الدفع.": "This is an order receipt, not an invoice. The invoice is issued on payment.",
+    "يُدفع عند التوصيل": "Pay on delivery",
+    "يُدفع عند الاستلام": "Pay on pickup",
+    "يُدفع في المطعم": "Pay at the restaurant"
 }
