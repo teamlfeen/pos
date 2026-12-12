@@ -214,9 +214,9 @@
                     }).join('')}</div>`).join('')
                     : `<p class="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500 dark:border-slate-700">${__('لا توجد طاولات في هذا الفرع.')} ${CFG.tables ? `<a class="font-semibold underline" href="${CFG.tables}">${__('أضف الطاولات')}</a>` : ''}</p>`;
                 const others = data.orders.filter(o => o.service !== 'dine_in' || !o.table_id);
-                $('rOthers').innerHTML = others.length ? others.map(o => o.prepaid ? prepaidRow(o) : `<button type="button" data-ro="${o.id}" class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-start hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800 ${st.order?.id === o.id ? 'ring-2 ring-slate-900 dark:ring-white' : ''}">
+                $('rOthers').innerHTML = others.length ? others.map(o => o.prepaid ? prepaidRow(o) : (o.menu_change ? `<div class="flex flex-col gap-2">` : '') + `<button type="button" data-ro="${o.id}" class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-start hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800 ${st.order?.id === o.id ? 'ring-2 ring-slate-900 dark:ring-white' : ''}">
                         <span class="min-w-0"><span class="block font-semibold">#${o.number} · ${esc(o.service_label)}${o.scheduled ? ` <span class="badge badge-warn">${esc(__('مجدول: :t').replace(':t', o.scheduled))}</span>` : o.held ? ` <span class="badge">${__('بانتظار الدفع')}</span>` : ''}${o.waiting ? ` <span class="badge badge-warn">${__('بانتظار الإرسال')}</span>` : ''}</span><span class="block truncate text-xs text-slate-500">${esc([o.delivery?.name || o.party || (o.delivery?.phone ? '' : __('بدون عميل')), o.delivery?.phone].filter(Boolean).join(' · '))} · ${o.items.length} ${__('صنف')} · ${ago(o.minutes)}</span></span>
-                        <b class="shrink-0 tabular-nums">${money(o.total)}</b></button>`).join('')
+                        <b class="shrink-0 tabular-nums">${money(o.total)}</b></button>` + (o.menu_change ? changeStrip(o) + '</div>' : '')).join('')
                     : `<p class="text-sm text-slate-500 sm:col-span-2">${__('لا توجد طلبات سفري أو توصيل مفتوحة.')}</p>`;
             }
             // مدفوع من المنيو بانتظار التسليم (TAS-3398): لا يُفتح في السلة، والتسليم يصدر فاتورته بالدفعة الإلكترونية
@@ -224,8 +224,78 @@
                 return `<div class="flex flex-col gap-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
                     <div class="flex items-center justify-between gap-3"><span class="min-w-0"><span class="block font-semibold">#${o.number} · ${esc(o.service_label)} <span class="badge badge-good">${esc(__('مدفوع — بانتظار التسليم'))}</span>${o.scheduled ? ` <span class="badge badge-warn">${esc(__('مجدول: :t').replace(':t', o.scheduled))}</span>` : ''}</span><span class="block truncate text-xs text-slate-500" title="${esc(o.prepaid)}">${esc([o.delivery?.name || o.party, o.delivery?.phone].filter(Boolean).join(' · '))} · ${o.items.length} ${__('صنف')} · ${ago(o.minutes)}</span></span>
                     <b class="shrink-0 tabular-nums">${money(o.total)}</b></div>
-                    <div class="flex gap-2"><button type="button" data-rdeliver="${o.id}" class="btn btn-primary flex-1 !py-1.5 text-sm" ${o.scheduled ? 'disabled' : ''}>${__('تسليم وإصدار الفاتورة')}</button><button type="button" data-rrefund="${o.id}" class="btn btn-ghost !py-1.5 text-sm">${__('إلغاء واسترداد')}</button></div></div>`;
+                    <div class="flex gap-2"><button type="button" data-rdeliver="${o.id}" class="btn btn-primary flex-1 !py-1.5 text-sm" ${o.scheduled ? 'disabled' : ''}>${__('تسليم وإصدار الفاتورة')}</button><button type="button" data-rrefund="${o.id}" class="btn btn-ghost !py-1.5 text-sm">${__('إلغاء واسترداد')}</button></div>${o.menu_change ? changeStrip(o) : ''}</div>`;
             }
+            // تعديل المجدول من المنيو (TAS-3403): «اقتراح تعديل»، أو عرض التاجر بانتظار العميل، أو طلب العميل بقبول ورفض
+            function changeStrip(o) {
+                const c = o.menu_change, x = c.open;
+                if (!x) return `<button type="button" data-chg-new="${o.id}" class="btn btn-ghost !py-1.5 text-sm">${__('اقتراح تعديل')}</button>`;
+                const mine = x.by === 'merchant';
+                return `<div class="rounded-lg border border-slate-900 p-2 text-sm dark:border-white" data-chg="${o.id}">
+                    <div class="flex items-center justify-between gap-2"><b>${mine ? (x.status === 'awaiting_payment' ? __('بانتظار دفع العميل للفرق') : __('اقتراحك بانتظار موافقة العميل')) : __('طلب تعديل من العميل')}</b>
+                    <span class="badge tabular-nums">${x.diff > 0 ? '+' : ''}${money(x.diff)}</span></div>
+                    <p class="mt-1 text-xs text-slate-600 dark:text-slate-300">${esc(x.summary)}${x.reason ? ' — ' + esc(x.reason) : ''}</p>
+                    <div class="mt-2 flex gap-2">${mine ? `<button type="button" data-chg-act="cancel" class="btn btn-ghost !py-1 text-sm">${__('سحب الاقتراح')}</button>`
+                        : `<button type="button" data-chg-act="accept" class="btn btn-primary flex-1 !py-1 text-sm">${__('قبول التعديل')}</button><button type="button" data-chg-act="reject" class="btn btn-ghost !py-1 text-sm">${__('رفض')}</button>`}</div></div>`;
+            }
+            async function changeAct(o, act) {
+                if (act === 'reject' && !confirm(__('رفض طلب العميل؟ يبقى الطلب الأصلي كما هو.'))) return;
+                if (act === 'cancel' && !confirm(__('سحب اقتراح التعديل؟ يبقى الطلب الأصلي كما هو.'))) return;
+                try {
+                    const r = await post(o.menu_change.decide_url.replace('ACTION', act), {register});
+                    const d = await r.json().catch(() => ({}));
+                    if (!r.ok) throw new Error(errText(d));
+                    window.toast?.(act === 'accept' ? __('قُبل تعديل العميل على الطلب رقم :n.').replace(':n', o.number) : act === 'reject' ? __('رُفض طلب التعديل، ويبقى الطلب الأصلي.') : __('سُحب اقتراح التعديل.'), 'success');
+                    refresh();
+                } catch (e) { window.toast?.(e.message, 'error'); }
+            }
+            const chg = {o: null, lines: [], products: [], from: 0};
+            function chgPaint() {
+                $('rChgItems').innerHTML = chg.lines.map((l, i) => `<li class="flex items-center gap-3 px-3 py-2 ${l.quantity ? '' : 'opacity-50'}"><span class="min-w-0 flex-1 truncate">${esc(l.name)}${l.mods ? `<span class="block truncate text-xs text-slate-500">${esc(l.mods)}</span>` : ''}</span>
+                    <span class="inline-flex items-center rounded-full border border-slate-300 dark:border-slate-700"><button type="button" class="size-8" data-cq="${i}" data-d="-1" aria-label="${__('إنقاص')}">−</button><b class="w-8 text-center tabular-nums">${l.quantity}</b><button type="button" class="size-8" data-cq="${i}" data-d="1" aria-label="${__('زيادة')}">+</button></span></li>`).join('');
+                const to = chg.lines.reduce((t, l) => t + l.unit * l.quantity, 0) + chg.fee;
+                $('rChgFrom').textContent = money(chg.from); $('rChgTo').textContent = money(to);
+            }
+            async function changeNew(o) {
+                try {
+                    const r = await fetch(o.menu_change.form_url + '?register=' + register, {headers: {Accept: 'application/json'}});
+                    const d = await r.json();
+                    if (!r.ok) throw new Error(errText(d));
+                    if (d.blocker) throw new Error(d.blocker);
+                    chg.o = o; chg.from = d.current.total; chg.fee = d.current.fee || 0; chg.products = d.products;
+                    chg.lines = d.current.items.map(i => ({product_id: i.product_id, name: i.name, mods: i.mods || '', modifiers: i.modifiers || [], note: i.note || null, quantity: +i.quantity, unit: i.total / Math.max(0.001, +i.quantity)}));
+                    $('rChgTitle').textContent = __('اقتراح تعديل على الطلب رقم :n').replace(':n', o.number);
+                    $('rChgAdd').innerHTML = d.products.map(p => `<option value="${p.id}">${esc(p.name)} — ${money(p.price)}</option>`).join('');
+                    const at = d.current.at, slots = d.slots.flatMap(g => g.slots.map(s => ({at: s.at, label: g.label + ' ' + s.time})));
+                    if (!slots.some(s => s.at === at)) slots.unshift({at, label: d.current.time || at});
+                    $('rChgAt').innerHTML = slots.map(s => `<option value="${s.at}" ${s.at === at ? 'selected' : ''}>${esc(s.label)}</option>`).join('');
+                    $('rChgNotes').value = d.current.notes || ''; $('rChgReason').value = '';
+                    chgPaint(); $('rChgDlg').showModal();
+                } catch (e) { window.toast?.(e.message, 'error'); }
+            }
+            $('rChgItems').addEventListener('click', e => {
+                const b = e.target.closest('[data-cq]'); if (!b) return;
+                const l = chg.lines[+b.dataset.cq]; l.quantity = Math.max(0, Math.min(500, l.quantity + +b.dataset.d)); chgPaint();
+            });
+            $('rChgAddBtn').addEventListener('click', () => {
+                const p = chg.products.find(x => x.id === +$('rChgAdd').value); if (!p) return;
+                const l = chg.lines.find(x => x.product_id === p.id && !x.modifiers.length);
+                l ? l.quantity++ : chg.lines.push({product_id: p.id, name: p.name, mods: '', modifiers: [], note: null, quantity: 1, unit: p.price});
+                chgPaint();
+            });
+            $('rChgForm').addEventListener('submit', async e => {
+                e.preventDefault();
+                const items = chg.lines.filter(l => l.quantity > 0).map(l => ({product_id: l.product_id, quantity: l.quantity, modifiers: l.modifiers, note: l.note}));
+                if (!items.length) return window.toast?.(__('أبقِ صنفًا واحدًا على الأقل، أو ألغِ الطلب.'), 'warning');
+                try {
+                    const r = await post(chg.o.menu_change.propose_url, {register, items, at: $('rChgAt').value, notes: $('rChgNotes').value, reason: $('rChgReason').value});
+                    const d = await r.json().catch(() => ({}));
+                    if (!r.ok) throw new Error(errText(d));
+                    $('rChgDlg').close();
+                    window.toast?.(__('أُرسل اقتراح التعديل إلى العميل، ويبقى الطلب الأصلي حتى يرد.'), 'success');
+                    refresh();
+                } catch (e2) { window.toast?.(e2.message, 'error'); }
+            });
             async function deliver(o) {
                 if (!confirm(__('تسليم الطلب رقم :n؟ تصدر فاتورته الآن بالدفعة الإلكترونية.').replace(':n', o.number))) return;
                 try {
@@ -256,6 +326,9 @@
             $('rTablesDlg').addEventListener('click', e => {
                 const ok = e.target.closest('[data-rq-ok]'), no = e.target.closest('[data-rq-no]');
                 if (ok || no) return handleReq(+(ok || no).dataset[ok ? 'rqOk' : 'rqNo'], !!ok);
+                const cn = e.target.closest('[data-chg-new]'), ca = e.target.closest('[data-chg-act]');
+                if (cn) { const o = data.orders.find(x => x.id === +cn.dataset.chgNew); return o && changeNew(o); }
+                if (ca) { const o = data.orders.find(x => x.id === +ca.closest('[data-chg]').dataset.chg); return o && changeAct(o, ca.dataset.chgAct); }
                 const dv = e.target.closest('[data-rdeliver]'), rf = e.target.closest('[data-rrefund]');
                 if (dv || rf) { const o = data.orders.find(x => x.id === +(dv || rf).dataset[dv ? 'rdeliver' : 'rrefund']); return o && (dv ? deliver(o) : refundOrder(o)); }
                 const t = e.target.closest('[data-rt]'), o = e.target.closest('[data-ro]');

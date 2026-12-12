@@ -603,6 +603,9 @@ Route::get('/device-print/{kind}/{key}', DevicePrintController::class)
     ->middleware(['signed', 'throttle:60,1'])->name('device-print');
 Route::get('/m/{token}/o/{order}', [TableMenuController::class, 'branchReceipt'])->where(['token' => '[A-Za-z0-9][A-Za-z0-9-]{2,31}', 'order' => '[A-Za-z0-9]{20}'])->middleware('throttle:60,1')->name('branch.menu.receipt');
 Route::get('/m/{token}/o/{order}/pdf', [TableMenuController::class, 'branchReceiptPdf'])->where(['token' => '[A-Za-z0-9][A-Za-z0-9-]{2,31}', 'order' => '[A-Za-z0-9]{20}'])->middleware('throttle:20,1')->name('branch.menu.receipt.pdf');
+// تعديل الطلب المجدول من إيصاله (TAS-3403): طلب العميل، وقراره على عرض المطعم
+Route::post('/m/{token}/o/{order}/change', [TableMenuController::class, 'branchChange'])->where(['token' => '[A-Za-z0-9][A-Za-z0-9-]{2,31}', 'order' => '[A-Za-z0-9]{20}'])->middleware('throttle:10,1')->name('branch.menu.change');
+Route::post('/m/{token}/o/{order}/change/{change}/{action}', [TableMenuController::class, 'branchChangeDecide'])->where(['token' => '[A-Za-z0-9][A-Za-z0-9-]{2,31}', 'order' => '[A-Za-z0-9]{20}', 'change' => '[0-9]+', 'action' => 'accept|reject|cancel'])->middleware('throttle:20,1')->name('branch.menu.change.decide');
 // منيو التأجير الإلكتروني لكل فرع (TAS-3005)
 Route::prefix('rent/{token}')->where(['token' => '[A-Za-z0-9]{32}'])->controller(RentalMenuController::class)->group(function () {
     Route::get('/', 'show')->middleware('throttle:60,1')->name('rental.menu');
@@ -1092,6 +1095,10 @@ Route::middleware('auth')->group(function () {
         Route::post('/sold-out', 'soldOut')->name('sold-out');
         Route::post('/requests/{tableRequest}/accept', 'acceptRequest')->wherePublicId('tableRequest')->name('requests.accept');
         Route::post('/requests/{tableRequest}/reject', 'rejectRequest')->wherePublicId('tableRequest')->name('requests.reject');
+        // تعديل الطلبات المجدولة من المنيو (TAS-3403)
+        Route::get('/requests/{tableRequest}/change', 'changeForm')->wherePublicId('tableRequest')->name('requests.change.form');
+        Route::post('/requests/{tableRequest}/change', 'proposeChange')->wherePublicId('tableRequest')->middleware('throttle:30,1')->name('requests.change');
+        Route::post('/changes/{change}/{action}', 'decideChange')->whereNumber('change')->whereIn('action', ['accept', 'reject', 'cancel'])->name('changes.decide');
         Route::get('/tickets/{ticket}/print', 'ticket')->name('tickets.print');
     });
     // طلبات تطبيقات التوصيل (TAS-3065): شاشة واحدة لكل المنصات في الفرع

@@ -2,14 +2,20 @@
 
 namespace App\Services;
 
+use App\Http\Controllers\TableMenuController;
 use App\Models\Branch;
 use App\Models\DiningTable;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
 use App\Models\Party;
 use App\Models\TableRequest;
+use App\Support\MapLink;
+use App\Support\MenuDesign;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -52,7 +58,7 @@ class MenuOrdering
     }
 
     /** عنوان طريقة طلب محفوظ: الاستلام من نقطة يُسمّى باسمه حتى في فرع له استلام من المحل (BUG-3559) */
-    public static function requestLabel(\App\Models\TableRequest $r): ?string
+    public static function requestLabel(TableRequest $r): ?string
     {
         return ! empty(($r->contact ?? [])['point']) && $r->service === 'pickup' ? __('استلام من نقطة') : self::label($r->branch, $r->service);
     }
@@ -183,7 +189,7 @@ class MenuOrdering
             // رابط الاتجاهات: الرابط الذي لصقه التاجر، وإلا من الموقع المحدد على الخريطة (TAS-3047)
             $map = ($p['map'] ?? null) ?: ($lat !== null && $lng !== null ? 'https://www.google.com/maps/dir/?api=1&destination='.$lat.','.$lng : null);
             $out[] = ['id' => (string) ($p['id'] ?? 'p1'), 'on' => true, 'name' => trim($p['name']), 'address' => $p['address'] ?? null, 'map' => $map, 'note' => $p['note'] ?? null,
-                'hours' => $p['hours'] ?? null, 'photo' => \App\Support\MenuDesign::mediaUrl($p['photo'] ?? null), 'lat' => $lat, 'lng' => $lng];
+                'hours' => $p['hours'] ?? null, 'photo' => MenuDesign::mediaUrl($p['photo'] ?? null), 'lat' => $lat, 'lng' => $lng];
         }
 
         return $out;
@@ -228,7 +234,7 @@ class MenuOrdering
         $each['ordering.points.*.name'] = ['required', 'string', 'max:80'];
 
         return ['ordering.points.*.id' => ['nullable', 'string', 'regex:/^[a-z0-9]{2,12}$/'], 'ordering.points.*.hours' => ['nullable', 'string', 'max:80'],
-            'ordering.points.*.photo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:'.\App\Support\MenuDesign::IMAGE_KB],
+            'ordering.points.*.photo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:'.MenuDesign::IMAGE_KB],
             'ordering.points.*.photo_remove' => ['nullable', 'boolean']] + $each;
     }
 
@@ -238,7 +244,7 @@ class MenuOrdering
         $out = ['on' => (bool) ($p['on'] ?? false)] + array_map(fn ($v) => trim((string) $v) ?: null, array_intersect_key($p, array_flip(['name', 'address', 'map', 'note'])));
         if (is_numeric($p['lat'] ?? null) && is_numeric($p['lng'] ?? null)) {
             [$out['lat'], $out['lng']] = [round((float) $p['lat'], 7), round((float) $p['lng'], 7)];
-        } elseif (! empty($p['map']) && ($c = \App\Support\MapLink::coords($p['map']))) {
+        } elseif (! empty($p['map']) && ($c = MapLink::coords($p['map']))) {
             [$out['lat'], $out['lng']] = $c;
         }
 
@@ -254,16 +260,16 @@ class MenuOrdering
             if (trim((string) ($p['name'] ?? '')) === '') {
                 continue;
             }
-            $id = preg_match('/^[a-z0-9]{2,12}$/', (string) ($p['id'] ?? '')) && ! isset($out[$p['id']]) ? $p['id'] : \Illuminate\Support\Str::lower(\Illuminate\Support\Str::random(6));
+            $id = preg_match('/^[a-z0-9]{2,12}$/', (string) ($p['id'] ?? '')) && ! isset($out[$p['id']]) ? $p['id'] : Str::lower(Str::random(6));
             $photo = $old->get($id)['photo'] ?? null;
-            if (($p['photo'] ?? null) instanceof \Illuminate\Http\UploadedFile || ! empty($p['photo_remove'])) {
-                $photo && \Illuminate\Support\Facades\Storage::disk('local')->delete($photo);
-                $photo = ($p['photo'] ?? null) instanceof \Illuminate\Http\UploadedFile ? \App\Support\MenuDesign::storeMedia($branch->establishment, $p['photo'], 'photo') : null;
+            if (($p['photo'] ?? null) instanceof UploadedFile || ! empty($p['photo_remove'])) {
+                $photo && Storage::disk('local')->delete($photo);
+                $photo = ($p['photo'] ?? null) instanceof UploadedFile ? MenuDesign::storeMedia($branch->establishment, $p['photo'], 'photo') : null;
             }
             $out[$id] = ['id' => $id] + self::cleanPoint(['on' => $p['on'] ?? true] + $p) + ['hours' => trim((string) ($p['hours'] ?? '')) ?: null, 'photo' => $photo];
         }
         // صور النقاط المحذوفة
-        $old->each(fn ($p, $id) => ! isset($out[$id]) && ! empty($p['photo']) && \Illuminate\Support\Facades\Storage::disk('local')->delete($p['photo']));
+        $old->each(fn ($p, $id) => ! isset($out[$id]) && ! empty($p['photo']) && Storage::disk('local')->delete($p['photo']));
 
         return array_values($out);
     }
@@ -414,6 +420,8 @@ class MenuOrdering
             'ordering.schedule.lead' => ['nullable', 'integer', 'min:0', 'max:1440'],
             'ordering.schedule.capacity' => ['nullable', 'integer', 'min:0', 'max:500'],
             'ordering.schedule.hours' => ['nullable', 'boolean'],
+            'ordering.changes' => ['nullable', 'array'], 'ordering.changes.customer' => ['nullable', 'boolean'],
+            'ordering.changes.until' => ['nullable', 'integer', 'min:0', 'max:1440'],
             'ordering.lat' => ['nullable', 'numeric', 'between:-90,90'],
             'ordering.lng' => ['nullable', 'numeric', 'between:-180,180'],
         ] + ['ordering.points_sent' => ['nullable', 'boolean']] + self::pointsRules() + array_merge(self::pointRules('ordering.point'), [
@@ -463,6 +471,9 @@ class MenuOrdering
         $first = collect($points)->first(fn ($p) => $p['on'] ?? true) ?? [];
         $out['point'] = ['on' => (bool) ($in['point']['on'] ?? false)] + Arr::only($first, ['name', 'address', 'map', 'note', 'lat', 'lng']);
         $out['customer'] = isset(self::CUSTOMER_MODES[$in['customer'] ?? '']) ? $in['customer'] : self::customerMode($branch, false);
+        // تعديل العميل لطلبه المجدول (TAS-3403): مسموح أم لا، وحتى كم دقيقة قبل الموعد
+        $chg = MenuOrderChanges::settings($branch);
+        $out['changes'] = isset($in['changes']) ? ['customer' => (bool) ($in['changes']['customer'] ?? false), 'until' => max(0, min(1440, (int) ($in['changes']['until'] ?? $chg['until'])))] : $chg;
         if ($origin = (($branch->menu_ordering ?? [])['origin'] ?? null)) {
             $out['origin'] = $origin;
         }
@@ -578,7 +589,7 @@ class MenuOrdering
             // فرع له محل ونقطة استلام: النقطة مختارة افتراضيًا، والزبون يغيّرها إلى المحل (طلب حسن #15)
             'store_pickup' => self::point($branch) && ! $branch->isCloud() ? ['name' => $branch->name, 'map' => $branch->directionsUrl()] : null,
             'tables' => isset($methods['dine_in']) ? DiningTable::query()->where(['branch_id' => $branch->id, 'is_active' => true])->orderBy('sort')->orderBy('id')
-                ->get(['id', 'name', 'area'])->map(fn ($t) => ['id' => $t->id, 'name' => \App\Http\Controllers\TableMenuController::tableName($t), 'area' => $t->area ? __($t->area) : null])->all() : [],
+                ->get(['id', 'name', 'area'])->map(fn ($t) => ['id' => $t->id, 'name' => TableMenuController::tableName($t), 'area' => $t->area ? __($t->area) : null])->all() : [],
         ];
     }
 
@@ -692,7 +703,9 @@ class MenuOrdering
         $pay = $mp->choose($branch, $data['method'], $data['pay'] ?? null, round($sub + $fee, 2), $mp->retailOptions($branch, $data['method'], $store));
 
         return app(OnlineOrderService::class)->place($store, [
-            'payment' => match ($pay) { 'cards' => 'card', 'venue' => null, default => $pay },
+            'payment' => match ($pay) {
+                'cards' => 'card', 'venue' => null, default => $pay
+            },
             'fulfilment' => $data['method'], 'name' => $data['name'], 'phone' => $data['phone'],
             'address' => $data['address'] ?? null, 'lat' => $data['lat'] ?? null, 'lng' => $data['lng'] ?? null, 'zone_id' => $data['zone_id'] ?? null,
             'notes' => mb_substr(collect(['من المنيو الإلكتروني', filled($data['landmark'] ?? null) ? __('علامة مميزة: :m', ['m' => trim($data['landmark'])]) : null,
@@ -868,7 +881,8 @@ class MenuOrdering
     {
         $c = (array) $r->contact;
         unset($c['time'], $c['name'], $c['phone']);
-        $copy = $r->replicate(); $copy->contact = $c;
+        $copy = $r->replicate();
+        $copy->contact = $c;
 
         return self::line($copy);
     }

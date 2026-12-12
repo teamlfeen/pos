@@ -175,7 +175,9 @@ class InvoicePayController extends Controller
 
         if ($req->table_request_id && in_array($p->status, ['paid', 'pending'], true) && ($r = $req->tableRequest)) { // طلب المنيو (TAS-3389): إلى صفحة الطلب وإيصاله
             return redirect(StoreDomain::route('branch.menu.receipt', [$r->branch->menuKey(), $r->public_id]))
-                ->with('status', $p->status === 'paid' ? __('تم الدفع ووصل طلبك إلى المطعم، شكرًا لك.') : __('الدفع قيد التأكيد. يصل طلبك إلى المطعم فور تأكيده.'));
+                ->with('status', $req->purpose === 'menu_change' // فرق تعديل الطلب المجدول (TAS-3403)
+                    ? ($p->status === 'paid' ? __('دُفع الفرق وعُدّل طلبك، شكرًا لك.') : __('الدفع قيد التأكيد. يُعدَّل طلبك فور تأكيده.'))
+                    : ($p->status === 'paid' ? __('تم الدفع ووصل طلبك إلى المطعم، شكرًا لك.') : __('الدفع قيد التأكيد. يصل طلبك إلى المطعم فور تأكيده.')));
         }
 
         // دفع طلب المنيو لم يكتمل (TAS-3389): إلى سلة المنيو نفسها، لا إلى صفحة LFEEN Pay

@@ -1788,5 +1788,19 @@
     "تسليم الطلب رقم :n؟ تصدر فاتورته الآن بالدفعة الإلكترونية.": "Deliver order #:n? Its invoice is issued now against the online payment.",
     "سُلّم الطلب رقم :n وصدرت الفاتورة :i.": "Order #:n delivered and invoice :i issued.",
     "إلغاء الطلب رقم :n؟ يُرد المبلغ إلى وسيلة دفع الزبون بلا فاتورة، ويُبلَّغ المطبخ.": "Cancel order #:n? The amount is refunded to the customer’s payment method with no invoice, and the kitchen is notified.",
-    "أُلغي الطلب رقم :n، ويُرد المبلغ إلى الزبون.": "Order #:n cancelled; the amount is being refunded to the customer."
+    "أُلغي الطلب رقم :n، ويُرد المبلغ إلى الزبون.": "Order #:n cancelled; the amount is being refunded to the customer.",
+    "اقتراح تعديل": "Propose a change",
+    "طلب تعديل من العميل": "Change request from the customer",
+    "بانتظار دفع العميل للفرق": "Awaiting the customer's difference payment",
+    "اقتراحك بانتظار موافقة العميل": "Your proposal awaits the customer",
+    "أُرسل اقتراح التعديل إلى العميل، ويبقى الطلب الأصلي حتى يرد.": "The proposal was sent to the customer; the original order stays until they reply.",
+    "رفض طلب العميل؟ يبقى الطلب الأصلي كما هو.": "Reject the customer's request? The original order stays as it is.",
+    "أبقِ صنفًا واحدًا على الأقل، أو ألغِ الطلب.": "Keep at least one item, or cancel the order.",
+    "سحب اقتراح التعديل؟ يبقى الطلب الأصلي كما هو.": "Withdraw the proposal? The original order stays as it is.",
+    "قُبل تعديل العميل على الطلب رقم :n.": "The customer's change to order :n was accepted.",
+    "اقتراح تعديل على الطلب رقم :n": "Propose a change to order :n",
+    "رُفض طلب التعديل، ويبقى الطلب الأصلي.": "The change request was rejected; the original order stays.",
+    "سُحب اقتراح التعديل.": "The proposal was withdrawn.",
+    "قبول التعديل": "Accept the change",
+    "سحب الاقتراح": "Withdraw"
 }

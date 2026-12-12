@@ -53,6 +53,12 @@ class RestaurantOrder extends Model
     }
 
     /** طلب المنيو المدفوع إلكترونيًا الذي أنشأ هذا الطلب (TAS-3389) */
+    /** طلب المنيو الذي أنشأ هذا الطلب (مدفوعًا أو لا) */
+    public function menuRequest(): HasOne
+    {
+        return $this->hasOne(TableRequest::class)->whereNotNull('service');
+    }
+
     public function prepaidRequest(): HasOne
     {
         return $this->hasOne(TableRequest::class)->whereNotNull('paid_at');

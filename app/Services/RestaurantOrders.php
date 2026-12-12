@@ -2,9 +2,9 @@
 
 namespace App\Services;
 
+use App\Delivery\DeliveryApps;
 use App\Models\Branch;
 use App\Models\CashRegister;
-use App\Delivery\DeliveryApps;
 use App\Models\DeliveryOrder;
 use App\Models\DiningTable;
 use App\Models\Invoice;
@@ -15,11 +15,14 @@ use App\Models\Product;
 use App\Models\RestaurantOrder;
 use App\Models\SoldOutItem;
 use App\Models\StoreIntegration;
+use App\Models\TableRequest;
 use App\Models\User;
 use App\Notifications\StaffUpdate;
 use App\Support\Addons;
+use App\Support\MenuReceipt;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -60,7 +63,9 @@ class RestaurantOrders
     /** أين تُطبع تذاكر الإرسال: always = عند الكاشير دائمًا، device = حسب خيار جهاز الكاشير، none = لا يطبعها الكاشير */
     public static function printAt(Branch $branch): string
     {
-        return match (self::flow($branch)) { 'single' => 'always', 'printer' => 'none', default => 'device' };
+        return match (self::flow($branch)) {
+            'single' => 'always', 'printer' => 'none', default => 'device'
+        };
     }
 
     /**
@@ -78,7 +83,9 @@ class RestaurantOrders
         $source = $online->source ? (StoreIntegration::PROVIDERS[$online->source] ?? $online->source).' '.$online->external_number : null;
         $order = new RestaurantOrder([
             'establishment_id' => $online->establishment_id, 'branch_id' => $online->branch_id, 'number' => $last + 1, 'user_id' => $user?->id, 'status' => 'open',
-            'service' => $service = match ($online->fulfilment) { 'delivery' => 'delivery', 'pickup' => 'pickup', default => 'takeaway' },
+            'service' => $service = match ($online->fulfilment) {
+                'delivery' => 'delivery', 'pickup' => 'pickup', default => 'takeaway'
+            },
             'party_id' => $online->party_id, 'online_order_id' => $online->id,
             'delivery' => in_array($service, RestaurantOrder::CONTACT, true) ? array_filter(['name' => $online->customer_name, 'phone' => $online->customer_phone !== '-' ? $online->customer_phone : null,
                 'address' => $service === 'delivery' ? $online->address : null]) ?: null : null,
@@ -175,6 +182,7 @@ class RestaurantOrders
                 $order = RestaurantOrder::query()->lockForUpdate()->findOrFail($order->id);
                 $this->assertOpen($order, $data['revision'] ?? null);
                 $this->assertLocal($order);
+                $this->assertNotScheduledMenu($order, $data['items'] ?? []);
             }
             $order ??= $this->newOrder($register, $user);
             $this->fill($order, $register, $data);
@@ -206,6 +214,45 @@ class RestaurantOrders
 
             return [$order, $hold ? [] : $this->ticket($order, $ticketLines, $user)];
         });
+    }
+
+    /**
+     * TAS-3403: يستبدل أصناف الطلب المجدول المحجوز وموعده ونصوصه بعد قبول تعديله. لم يصل المطبخ بعد، فلا تذاكر.
+     * $data من TableRequests::menuOrderData.
+     */
+    public function reschedule(RestaurantOrder $order, array $data): RestaurantOrder
+    {
+        $order = RestaurantOrder::query()->with('branch')->lockForUpdate()->findOrFail($order->id);
+        $this->assertOpen($order, null);
+        if (! $order->held) {
+            throw ValidationException::withMessages(['change' => __('وصل الطلب إلى المطبخ، فلا يُعدَّل.')]);
+        }
+        $register = CashRegister::with('branch.establishment')->find($order->cash_register_id)
+            ?? CashRegister::with('branch.establishment')->where('branch_id', $order->branch_id)->orderBy('id')->firstOrFail();
+        $this->fill($order, $register, $data);
+        [$items] = $this->diff($order->establishment_id, [], $data['items']);
+        $order->fill(['items' => $items, 'total' => round((float) $data['total'], 2), 'revision' => $order->revision + 1]
+            + (array_key_exists('release_at', $data) ? ['release_at' => $data['release_at']] : []))->save();
+
+        return $order;
+    }
+
+    /** أصناف طلب مجدول من المنيو لم يصل المطبخ تُعدَّل باقتراح يوافق عليه العميل (TAS-3403)، لا من السلة مباشرة */
+    private function assertNotScheduledMenu(RestaurantOrder $order, array $lines): void
+    {
+        if (! $order->held || ! $order->release_at?->isFuture()) {
+            return;
+        }
+        $req = TableRequest::query()->where('restaurant_order_id', $order->id)->whereNotNull('service')->first();
+        if (! $req || ! (($req->contact ?? [])['at'] ?? null)) {
+            return;
+        }
+        $key = fn (array $l) => $l['product_id'].':'.round((float) $l['quantity'], 3).':'.implode(',', array_map('intval', (array) (isset($l['modifiers'][0]['id']) ? array_column($l['modifiers'], 'id') : ($l['modifiers'] ?? []))));
+        $old = collect($order->items ?? [])->map($key)->sort()->values()->all();
+        $new = collect($lines)->map($key)->sort()->values()->all();
+        if ($old !== $new) {
+            throw ValidationException::withMessages(['items' => __('الطلب رقم :n مجدول من المنيو. عدّل أصنافه أو موعده من «اقتراح تعديل» ليوافق عليه العميل.', ['n' => $order->number])]);
+        }
     }
 
     /**
@@ -332,7 +379,7 @@ class RestaurantOrders
             [, $ticketLines] = $this->diff($order->establishment_id, $order->items, []);
             $order->update(['status' => 'cancelled', 'closed_at' => now(), 'revision' => $order->revision + 1]);
             if ($prepaid) { // المدفوع من المنيو قبل تسليمه (TAS-3398): يُرد المبلغ إلى الوسيلة نفسها، بلا فاتورة ولا مرتجع
-                app(MenuPayments::class)->refund($prepaid, __('أُلغي طلب المنيو :ref قبل تسليمه', ['ref' => \App\Support\MenuReceipt::ref($prepaid)]));
+                app(MenuPayments::class)->refund($prepaid, __('أُلغي طلب المنيو :ref قبل تسليمه', ['ref' => MenuReceipt::ref($prepaid)]));
             }
 
             return $order->held ? [] : $this->ticket($order, $ticketLines, $user); // المحجوز لم يصل المطبخ
@@ -390,7 +437,7 @@ class RestaurantOrders
             try {
                 $this->deliver($order, $actor);
             } catch (ValidationException $e) {
-                \Illuminate\Support\Facades\Log::info('Prepaid menu order not invoiced on serve', ['order' => $order->id, 'error' => collect($e->errors())->flatten()->first()]);
+                Log::info('Prepaid menu order not invoiced on serve', ['order' => $order->id, 'error' => collect($e->errors())->flatten()->first()]);
             }
         }
 

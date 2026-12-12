@@ -4,11 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\Branch;
 use App\Models\DiningTable;
+use App\Models\MenuOrderChange;
 use App\Models\OnlineStore;
 use App\Models\Product;
 use App\Models\TableRequest;
 use App\Services\BranchMenu;
 use App\Services\Loyalty;
+use App\Services\MenuOrderChanges;
 use App\Services\MenuOrdering;
 use App\Services\MenuPayments;
 use App\Services\MenuSlug;
@@ -29,6 +31,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -105,6 +108,7 @@ class TableMenuController extends Controller
             'menuUrl' => $branch->menuUrl(), 'statusUrl' => route('branch.menu.status', $token, false),
             'pdfUrl' => route('branch.menu.receipt.pdf', [$token, $order], false), 'selfUrl' => route('branch.menu.receipt', [$token, $order]),
             'embed' => $embed = $request->boolean('embed'),
+            'changes' => MenuOrderChanges::forReceipt($req, $token), // TAS-3403
             // داخل المنيو يتبع مظهره الحالي (?theme=light|dark)، والصفحة المستقلة تتبع إعداد تصميم المنيو
             'theme' => $embed && in_array($request->query('theme'), ['light', 'dark'], true) ? $request->query('theme') : MenuDesign::for($branch)['mode'],
         ]);
@@ -124,6 +128,32 @@ class TableMenuController extends Controller
             'Content-Disposition' => ($request->boolean('dl') ? 'attachment' : 'inline').'; filename="receipt-'.$data['ref'].'.pdf"',
             'Cache-Control' => 'private, no-store',
         ]);
+    }
+
+    /** طلب العميل تعديل طلبه المجدول من إيصاله (TAS-3403): إن سمح الفرع وقبل المهلة، ويقرره المطعم */
+    public function branchChange(Request $request, string $token, string $order, MenuOrderChanges $changes): JsonResponse
+    {
+        [, $req] = $this->receiptRequest($token, $order);
+        if (! MenuOrderChanges::settings($req->branch)['customer']) {
+            throw ValidationException::withMessages(['change' => __('المطعم لا يتيح تعديل الطلب من المنيو. تواصل معه.')]);
+        }
+        $c = $changes->propose($req, 'customer', $request->validate(MenuOrderChanges::rules(), [], MenuOrdering::orderAttributes()));
+
+        return response()->json(['ok' => true, 'change' => MenuOrderChanges::payload($c)]);
+    }
+
+    /** قرار العميل على عرض المطعم (قبول أو رفض)، أو سحب طلبه. القبول قد يُرجع رابط دفع الفرق */
+    public function branchChangeDecide(string $token, string $order, string $change, string $action, MenuOrderChanges $changes): JsonResponse
+    {
+        [, $req] = $this->receiptRequest($token, $order);
+        $c = MenuOrderChange::where('table_request_id', $req->id)->findOrFail((int) $change);
+        $pay = match ($action) {
+            'accept' => $changes->accept($c, 'customer'),
+            'reject' => $changes->reject($c, 'customer'),
+            default => $changes->cancel($c, 'customer'),
+        };
+
+        return response()->json(['ok' => true, 'pay_url' => $pay ?: null]);
     }
 
     /** @return array{0: Branch, 1: TableRequest} */

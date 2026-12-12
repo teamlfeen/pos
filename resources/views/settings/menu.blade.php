@@ -278,6 +278,17 @@
                         </div>
                     </div>
                     <label class="mt-3 flex items-center gap-2 text-sm"><input type="hidden" name="ordering[schedule][hours]" value="0"><input type="checkbox" name="ordering[schedule][hours]" value="1" @checked(old('ordering.schedule.hours', $sch['hours']))> {{ __('المواعيد داخل ساعات عمل الفرع فقط') }} <a href="{{ route('menu-settings.layout', ['branch' => $branch->id]) }}" class="text-xs underline">{{ __('ساعات الطلب') }}</a></label>
+                    {{-- تعديل الطلب المجدول (TAS-3403): المطعم يقترح دائمًا، والعميل يطلب تعديلًا إن سُمح له وقبل المهلة --}}
+                    @php $chg = \App\Services\MenuOrderChanges::settings($branch); @endphp
+                    <div class="mt-4 border-t border-slate-200 pt-3 dark:border-slate-800" data-changes>
+                        <label class="flex items-center gap-2 text-sm font-semibold"><input type="hidden" name="ordering[changes][customer]" value="0"><input type="checkbox" name="ordering[changes][customer]" value="1" @checked(old('ordering.changes.customer', $chg['customer']))> {{ __('يطلب العميل تعديل طلبه المجدول من إيصاله') }}</label>
+                        <div class="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                            <label for="sChgUntil">{{ __('حتى') }}</label>
+                            <input id="sChgUntil" type="number" min="0" max="1440" name="ordering[changes][until]" class="input !w-24" dir="ltr" inputmode="numeric" value="{{ old('ordering.changes.until', $chg['until']) }}">
+                            <span>{{ __('دقيقة قبل الموعد، ويصل الطلب إليك لتقبله أو ترفضه.') }}</span>
+                        </div>
+                        <p class="mt-1 text-xs text-slate-500">{{ __('ولك دائمًا أن تقترح تعديلًا من «الطاولات» في نقطة البيع، فيقبله العميل أو يرفضه، والرفض يلغي الطلب ويرد المبلغ.') }}</p>
+                    </div>
                 </section>
 
                 @if ($errors->any())<p class="text-sm text-red-600">{{ $errors->first() }}</p>@endif

@@ -2,9 +2,14 @@
 
 namespace App\Support;
 
+use App\Http\Controllers\TableMenuController;
 use App\Models\Branch;
+use App\Models\PayRequest;
 use App\Models\TableRequest;
+use App\Services\MenuOrderChanges;
 use App\Services\MenuOrdering;
+use App\Services\MenuPayments;
+use Illuminate\Support\Carbon;
 
 /**
  * إيصال طلب المنيو للزبون (TAS-3140): رقم الطلب وحالته، وطريقة الاستلام والموعد، والأصناف والرسوم والضريبة،
@@ -19,7 +24,7 @@ class MenuReceipt
 
         return match (true) {
             // انتهت مهلة رابط الدفع (TAS-3401): لا يبقى «بانتظار الدفع» وقد صار الدفع غير ممكن
-            $r->status === \App\Services\MenuPayments::UNPAID => self::payOpen($r) ? ['unpaid', __('بانتظار الدفع')] : ['expired', __('انتهت مهلة الدفع')],
+            $r->status === MenuPayments::UNPAID => self::payOpen($r) ? ['unpaid', __('بانتظار الدفع')] : ['expired', __('انتهت مهلة الدفع')],
             $r->status === 'rejected' && ! $r->handled_by && $r->pay_request_id => ['rejected', __('لم يكتمل الدفع')],
             $r->status === 'rejected' || $o?->status === 'cancelled' => ['rejected', __('اعتذر المطعم عن الطلب')],
             $o?->status === 'paid' => ['paid', __('مدفوع ومكتمل')],
@@ -41,7 +46,7 @@ class MenuReceipt
         if (in_array($state, ['rejected', 'expired', 'paid'], true)) {
             return 'past';
         }
-        $at = ! empty($r->contact['at']) ? \Illuminate\Support\Carbon::parse($r->contact['at'], config('app.display_timezone')) : null;
+        $at = ! empty($r->contact['at']) ? Carbon::parse($r->contact['at'], config('app.display_timezone')) : null;
         if ($state === 'held' || ($at?->isFuture() && $state !== 'ready')) {
             return 'upcoming';
         }
@@ -49,22 +54,36 @@ class MenuReceipt
         return $r->created_at->lt(now()->subHours(12)) ? 'past' : 'current';
     }
 
+    /** تعديل مفتوح على الطلب المجدول (TAS-3403) كما يراه العميل في «طلباتي» */
+    public static function changeLabel(TableRequest $r): ?string
+    {
+        $c = $r->service && ($r->contact['at'] ?? null) ? MenuOrderChanges::open($r) : null;
+
+        return match (true) {
+            ! $c => null,
+            $c->status === 'awaiting_payment' => __('ادفع فرق التعديل'),
+            $c->proposed_by === 'merchant' => __('تعديل بانتظار موافقتك'),
+            default => __('تعديلك بانتظار المطعم'),
+        };
+    }
+
     /** صف الطلب في المنيو (TAS-3399، TAS-3401): المرجع والوقت والحالة وتبويبها والمبلغ، ورابط الإيصال ورابط إكمال الدفع */
     public static function row(TableRequest $r, string $key, bool $ready): array
     {
         [$state, $label] = self::state($r, $ready);
         $tz = config('app.display_timezone');
-        $at = ! empty($r->contact['at']) ? \Illuminate\Support\Carbon::parse($r->contact['at'], $tz) : null;
+        $at = ! empty($r->contact['at']) ? Carbon::parse($r->contact['at'], $tz) : null;
 
         return ['id' => $r->id, 'when' => $at ? MenuOrdering::dayLabel($at, now($tz)).' '.$at->format('H:i') : null, 'kind' => 'order', 'service' => $r->service, 'status' => $r->status, 'number' => $r->restaurantOrder?->number, 'ready' => $ready,
             'ref' => self::ref($r), 'state' => $state, 'state_label' => $label, 'group' => self::group($r, $state), 'way' => MenuOrdering::requestLabel($r),
             'total' => (float) $r->total, 'placed' => $r->created_at->toIso8601String(),
-            'receipt' => $r->public_id ? route('branch.menu.receipt', [$key, $r->public_id], false) : null, 'pay_url' => self::payUrl($r, $state)];
+            'receipt' => $r->public_id ? route('branch.menu.receipt', [$key, $r->public_id], false) : null, 'pay_url' => self::payUrl($r, $state),
+            'change' => self::changeLabel($r)];
     }
 
     private static function payOpen(TableRequest $r): bool
     {
-        return ($pay = \App\Models\PayRequest::find($r->pay_request_id)) && $pay->state() === 'open';
+        return ($pay = PayRequest::find($r->pay_request_id)) && $pay->state() === 'open';
     }
 
     /** مرجع قصير يذكره الزبون قبل أن يصدر رقم الطلب */
@@ -88,7 +107,7 @@ class MenuReceipt
         $invoice = $r->restaurantOrder?->invoice;
         $tz = config('app.display_timezone');
         // الموعد يُحفظ نصًا بالعربية ومعه وقته، فيُعاد بناؤه بلغة الصفحة
-        $at = ! empty($c['at']) ? \Illuminate\Support\Carbon::parse($c['at'], $tz) : null;
+        $at = ! empty($c['at']) ? Carbon::parse($c['at'], $tz) : null;
 
         return [
             'request' => $r, 'branch' => $branch, 'est' => $est,
@@ -101,7 +120,7 @@ class MenuReceipt
             'number' => $r->restaurantOrder?->number, 'ref' => self::ref($r), 'state' => $state, 'stateLabel' => $stateLabel,
             'method' => MenuOrdering::requestLabel($r), 'at' => $at ? MenuOrdering::dayLabel($at, $r->created_at->tz($tz)).' '.$at->format('H:i') : null,
             'placed' => $r->created_at->tz($tz),
-            'table' => $r->diningTable ? \App\Http\Controllers\TableMenuController::tableName($r->diningTable) : null, 'guests' => $r->guests,
+            'table' => $r->diningTable ? TableMenuController::tableName($r->diningTable) : null, 'guests' => $r->guests,
             'details' => array_filter([
                 __('الاسم') => $c['name'] ?? null, __('الجوال') => $c['phone'] ?? null,
                 __('الجلوس') => implode(' · ', array_filter([$c['seating'] ?? null, $c['session'] ?? null])) ?: null,
@@ -115,7 +134,7 @@ class MenuReceipt
             'invoiceUrl' => $invoice?->public_token ? StoreDomain::route('invoices.public', $invoice->public_token) : null,
             // الدفع الإلكتروني (TAS-3389): رابط الدفع ما دام مفتوحًا، ووسيلة الدفع بعد تأكيده
             'payUrl' => self::payUrl($r, $state),
-            'paidLabel' => $paid = \App\Services\MenuPayments::paidLabel($r),
+            'paidLabel' => $paid = MenuPayments::paidLabel($r),
             // TAS-3397: عبارات الضريبة و«الفاتورة الضريبية» لمنشأة لها رقم ضريبي فقط، وسطر الدفع حسب الوسيلة الفعلية
             'taxed' => (bool) $est->vat_number,
             'payLine' => self::payLine($r, $state, $paid),
@@ -125,7 +144,7 @@ class MenuReceipt
     /** رابط إكمال الدفع ما دام الطلب بانتظار الدفع ورابطه مفتوحًا */
     public static function payUrl(TableRequest $r, string $state): ?string
     {
-        return $state === 'unpaid' && ($pay = \App\Models\PayRequest::find($r->pay_request_id)) && $pay->state() === 'open' ? StoreDomain::route('store.lfeen', $pay->token) : null;
+        return $state === 'unpaid' && ($pay = PayRequest::find($r->pay_request_id)) && $pay->state() === 'open' ? StoreDomain::route('store.lfeen', $pay->token) : null;
     }
 
     /** حالة الدفع كما يراها الزبون: مدفوع إلكترونيًا بوسيلته، أو بانتظار الدفع، أو في المطعم/عند الاستلام */

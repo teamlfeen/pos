@@ -18,7 +18,7 @@
         </div>
         <div id="rTables"></div>
         <h4 class="mb-2 mt-5 text-sm font-semibold text-slate-500">{{ __('السفري والتوصيل') }}</h4>
-        <div id="rOthers" class="grid gap-2 sm:grid-cols-2"></div>
+        <div id="rOthers" class="grid items-start gap-2 sm:grid-cols-2"></div>
     </div>
     <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3 text-sm dark:border-slate-800 dark:bg-slate-900/60">
         <label class="flex items-center gap-2"><input type="checkbox" id="rPrint"> {{ __('طباعة تذكرة المطبخ عند الإرسال') }}</label>
@@ -113,6 +113,38 @@
                 <span class="text-sm text-slate-500">{{ __('الإجمالي') }} <b id="rItemSum" class="text-base text-slate-900 tabular-nums dark:text-white"></b></span>
                 <button type="submit" class="btn btn-primary">{{ __('حفظ') }}</button>
             </div>
+        </div>
+    </form>
+</dialog>
+{{-- اقتراح تعديل طلب مجدول من المنيو (TAS-3403): الأصناف والموعد والملاحظة بسبب، ويوافق عليه العميل من إيصاله --}}
+<dialog id="rChgDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="rChgTitle">
+    <form method="dialog" id="rChgForm">
+        <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
+            <div class="min-w-0">
+                <h3 id="rChgTitle" class="text-lg font-bold">{{ __('اقتراح تعديل على الطلب') }}</h3>
+                <p class="text-xs text-slate-500">{{ __('يصل العميل ليقبله أو يرفضه، والرفض يلغي الطلب ويرد المبلغ المدفوع.') }}</p>
+            </div>
+            <button type="button" class="grid size-8 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
+        </div>
+        <div class="max-h-[65vh] space-y-4 overflow-y-auto px-5 py-4">
+            <section>
+                <h4 class="mb-2 text-sm font-semibold text-slate-500">{{ __('الأصناف') }}</h4>
+                <ul id="rChgItems" class="divide-y divide-slate-200 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-700"></ul>
+                <div class="mt-2 flex gap-2">
+                    <select id="rChgAdd" class="input min-w-0 flex-1" aria-label="{{ __('إضافة صنف') }}"></select>
+                    <button type="button" id="rChgAddBtn" class="btn btn-ghost shrink-0">{{ __('إضافة') }}</button>
+                </div>
+            </section>
+            <section class="grid gap-3 sm:grid-cols-2">
+                <label class="block text-sm font-semibold">{{ __('الموعد') }}<select id="rChgAt" class="input mt-1 w-full"></select></label>
+                <div class="text-sm"><div class="font-semibold">{{ __('الإجمالي') }}</div><div class="mt-2 tabular-nums"><span id="rChgFrom"></span> ← <b id="rChgTo"></b></div></div>
+            </section>
+            <label class="block text-sm font-semibold">{{ __('ملاحظة الطلب') }}<textarea id="rChgNotes" rows="2" maxlength="300" class="input mt-1 w-full"></textarea></label>
+            <label class="block text-sm font-semibold">{{ __('سبب التعديل') }}<input id="rChgReason" required maxlength="300" class="input mt-1 w-full" placeholder="{{ __('مثال: نفد صنف، أو الموعد ممتلئ') }}"></label>
+        </div>
+        <div class="flex gap-2 border-t border-slate-200 px-5 py-3 dark:border-slate-800">
+            <button type="submit" class="btn btn-primary flex-1 justify-center">{{ __('أرسل الاقتراح إلى العميل') }}</button>
+            <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('إلغاء') }}</button>
         </div>
     </form>
 </dialog>

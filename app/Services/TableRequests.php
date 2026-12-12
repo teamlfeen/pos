@@ -13,9 +13,11 @@ use App\Models\RestaurantOrder;
 use App\Models\SoldOutItem;
 use App\Models\TableRequest;
 use App\Models\User;
-use App\Support\RichText;
 use App\Notifications\StaffUpdate;
+use App\Support\MenuReceipt;
+use App\Support\RichText;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -162,7 +164,7 @@ class TableRequests
     /** @return list<int> الأكثر طلبًا في الفرع آخر 30 يومًا (فواتير البيع، بلا المرتجعات) */
     public static function popular(Branch $branch, int $limit = 8): array
     {
-        return \Illuminate\Support\Facades\Cache::remember('menu.popular.'.$branch->id, 600, fn () => DB::table('invoice_items')
+        return Cache::remember('menu.popular.'.$branch->id, 600, fn () => DB::table('invoice_items')
             ->join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')
             ->where('invoices.branch_id', $branch->id)->where('invoices.status', 'issued')->whereNull('invoices.original_invoice_id')
             ->where('invoices.issued_at', '>=', now()->subDays(30))
@@ -294,6 +296,15 @@ class TableRequests
      */
     private function acceptMenu(TableRequest $req, ?User $user, CashRegister $register, bool $cashier = true): array
     {
+        [$order, $tickets] = $this->orders->save($user, $register, $this->menuOrderData($req), null, $cashier);
+        $this->close($req, 'accepted', $user, $order->id);
+
+        return [$order, $tickets];
+    }
+
+    /** بيانات طلب المطعم من طلب المنيو: الأصناف والرسوم وبيانات الزبون والموعد (وتُعاد بعد تعديل المجدول، TAS-3403) */
+    public function menuOrderData(TableRequest $req): array
+    {
         $c = (array) $req->contact;
         $service = MenuOrdering::SERVICE[$req->service] ?? 'takeaway';
         $lines = array_map(fn ($i) => ['product_id' => $i['product_id'], 'quantity' => $i['quantity'], 'note' => $i['note'] ?? null, 'modifiers' => $i['modifiers'] ?? []], $req->items ?? []);
@@ -319,10 +330,8 @@ class TableRequests
             $data['notes'] = mb_substr(MenuPayments::paidLabel($req).' — '.$data['notes'], 0, 500);
             $data['prepaid'] = true;
         }
-        [$order, $tickets] = $this->orders->save($user, $register, $data, null, $cashier);
-        $this->close($req, 'accepted', $user, $order->id);
 
-        return [$order, $tickets];
+        return $data;
     }
 
     /** ما لا تحمله بيانات التوصيل في طلب المطعم: الموعد المجدول، ونقطة الاستلام، ومنطقة التوصيل */
@@ -338,7 +347,7 @@ class TableRequests
             $req = $this->pending($req, $register);
             $this->close($req, 'rejected', $user);
             // المدفوع إلكترونيًا (TAS-3389): يُرد المبلغ إلى الوسيلة نفسها
-            app(MenuPayments::class)->refund($req, __('اعتذر المطعم عن طلب المنيو :ref', ['ref' => \App\Support\MenuReceipt::ref($req)]));
+            app(MenuPayments::class)->refund($req, __('اعتذر المطعم عن طلب المنيو :ref', ['ref' => MenuReceipt::ref($req)]));
         });
     }
 

@@ -2,16 +2,18 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\PrintJob;
 use App\Models\Branch;
 use App\Models\CashRegister;
 use App\Models\DiningTable;
 use App\Models\KitchenTicket;
+use App\Models\MenuOrderChange;
 use App\Models\Party;
+use App\Models\PrintJob;
 use App\Models\Product;
 use App\Models\RestaurantOrder;
 use App\Models\SoldOutItem;
 use App\Models\TableRequest;
+use App\Services\MenuOrderChanges;
 use App\Services\MenuPayments;
 use App\Services\RestaurantOrders;
 use App\Services\SaleService;
@@ -35,7 +37,7 @@ class RestaurantController extends Controller
     {
         abort_unless($request->user()->can('sell'), 403);
         $register = $this->register($request, $request->integer('register'));
-        $orders = RestaurantOrder::with('diningTable:id,public_id,name', 'user:id,public_id,name', 'party:id,public_id,name', 'prepaidRequest')
+        $orders = RestaurantOrder::with('diningTable:id,public_id,name', 'user:id,public_id,name', 'party:id,public_id,name', 'prepaidRequest', 'menuRequest')
             ->where(['branch_id' => $register->branch_id, 'status' => 'open'])->whereNull('online_order_id')->whereNull('delivery_order_id')->orderBy('created_at')->get();
 
         return response()->json([
@@ -65,6 +67,43 @@ class RestaurantController extends Controller
         abort_unless($request->user()->can('sell'), 403);
         $register = $this->register($request, (int) $request->validate(['register' => ['required', 'integer']])['register']);
         $service->reject($tableRequest, $request->user(), $register);
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** بيانات نافذة «اقتراح تعديل» لطلب مجدول من المنيو (TAS-3403) */
+    public function changeForm(Request $request, TableRequest $tableRequest): JsonResponse
+    {
+        abort_unless($request->user()->can('sell'), 403);
+        $register = $this->register($request, (int) $request->validate(['register' => ['required', 'integer']])['register']);
+        abort_unless($tableRequest->branch_id === $register->branch_id, 404);
+
+        return response()->json(MenuOrderChanges::form($tableRequest));
+    }
+
+    /** التاجر يقترح تعديل طلب مجدول (الأصناف أو الموعد أو الملاحظة) بسبب، ويقبله العميل أو يرفضه من إيصاله */
+    public function proposeChange(Request $request, TableRequest $tableRequest, MenuOrderChanges $changes): JsonResponse
+    {
+        abort_unless($request->user()->can('sell'), 403);
+        $data = $request->validate(['register' => ['required', 'integer']] + MenuOrderChanges::rules(true), [], ['reason' => __('سبب التعديل')]);
+        $register = $this->register($request, (int) $data['register']);
+        abort_unless($tableRequest->branch_id === $register->branch_id, 404);
+        $c = $changes->propose($tableRequest, 'merchant', $data, $request->user());
+
+        return response()->json(['ok' => true, 'change' => MenuOrderChanges::payload($c)]);
+    }
+
+    /** قرار التاجر على طلب تعديل من العميل (قبول أو رفض)، أو سحب عرضه */
+    public function decideChange(Request $request, MenuOrderChange $change, string $action, MenuOrderChanges $changes): JsonResponse
+    {
+        abort_unless($request->user()->can('sell'), 403);
+        $register = $this->register($request, (int) $request->validate(['register' => ['required', 'integer']])['register']);
+        abort_unless($change->establishment_id === $register->branch->establishment_id && $change->tableRequest?->branch_id === $register->branch_id, 404);
+        match ($action) {
+            'accept' => $changes->accept($change, 'merchant', $request->user()),
+            'reject' => $changes->reject($change, 'merchant', $request->user(), $request->string('reason')->trim()->value() ?: null),
+            default => $changes->cancel($change, 'merchant'),
+        };
 
         return response()->json(['ok' => true]);
     }
@@ -218,7 +257,7 @@ class RestaurantController extends Controller
             'order' => $order, 'est' => $est, 'lines' => $lines, 'total' => $total,
             'net' => round(array_sum(array_column($lines, 'net')), 2), 'vat' => round(array_sum(array_column($lines, 'vat')), 2),
             'saving' => round(array_sum(array_map(fn ($l) => (float) $l['discount'], $lines)), 2),
-            'terms' => \App\Support\InvoiceTerms::for($est), 'width' => in_array($request->integer('width'), [58, 80], true) ? $request->integer('width') : 80,
+            'terms' => InvoiceTerms::for($est), 'width' => in_array($request->integer('width'), [58, 80], true) ? $request->integer('width') : 80,
         ]);
     }
 
@@ -290,6 +329,23 @@ class RestaurantController extends Controller
             // مدفوع من المنيو بانتظار التسليم (TAS-3398): لا يُفتح في السلة، ويُسلَّم فتصدر فاتورته
             'prepaid' => $o->awaitsDelivery() ? MenuPayments::paidLabel($o->prepaidRequest) : null,
             'deliver_url' => route('restaurant.orders.deliver', $o),
+            'menu_change' => self::menuChange($o),
+        ];
+    }
+
+    /** المجدول من المنيو قبل وصوله المطبخ (TAS-3403): «اقتراح تعديل»، والعرض المفتوح من التاجر أو العميل */
+    private static function menuChange(RestaurantOrder $o): ?array
+    {
+        $req = $o->held && $o->release_at?->isFuture() ? $o->menuRequest : null;
+        if (! $req || ! (($req->contact ?? [])['at'] ?? null)) {
+            return null;
+        }
+        $open = MenuOrderChanges::open($req);
+
+        return [
+            'form_url' => route('restaurant.requests.change.form', $req), 'propose_url' => route('restaurant.requests.change', $req),
+            'decide_url' => $open ? route('restaurant.changes.decide', [$open->id, 'ACTION']) : null,
+            'open' => $open ? MenuOrderChanges::payload($open) : null,
         ];
     }
 

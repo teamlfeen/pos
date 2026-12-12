@@ -70,6 +70,8 @@
         @if ($payUrl && ! ($embed ?? false))<a href="{{ $payUrl }}" class="btn btn-primary mt-3 w-full justify-center" data-pay-now>{{ __('أكمل الدفع') }}</a>@endif
     </section>
 
+    @isset($changes)@include('restaurant.partials.menu-order-change')@endisset
+
     {{-- الإيصال --}}
     <article class="rc-card rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-5">
         <header class="flex items-center gap-3 border-b border-dashed border-slate-300 pb-3 dark:border-slate-700">
@@ -173,13 +175,13 @@
         });
         @if ($live)
         // تحديث الحالة كل 15 ثانية حتى يصبح الطلب جاهزًا أو يُعتذر عنه
-        const id = @js($request->id), was = @js([$request->status, $number, $state === 'ready']);
+        const id = @js($request->id), was = @js([$request->status, $number, $state === 'ready', \App\Support\MenuReceipt::changeLabel($request)]);
         setInterval(async () => {
             if (document.hidden) return;
             try {
                 const r = await fetch(@js($statusUrl) + '?ids=' + id, {headers: {Accept: 'application/json'}, cache: 'no-store'});
                 const x = (await r.json()).requests?.[0];
-                if (x && (x.status !== was[0] || x.number !== was[1] || x.ready !== was[2])) location.reload();
+                if (x && (x.status !== was[0] || x.number !== was[1] || x.ready !== was[2] || (x.change ?? null) !== was[3])) location.reload();
             } catch {}
         }, 15000);
         @endif

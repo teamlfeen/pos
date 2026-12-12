@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Http\Controllers\LfeenPaymentController;
 use App\Models\Branch;
 use App\Models\CashRegister;
 use App\Models\Invoice;
@@ -50,7 +51,9 @@ class MenuPayments
     /** عنوان «الدفع لاحقًا» حسب طريقة الطلب */
     public static function venueLabel(string $method): string
     {
-        return match ($method) { 'dine_in' => __('الدفع في المطعم'), 'delivery' => __('الدفع عند الاستلام'), default => __('الدفع عند استلام الطلب') };
+        return match ($method) {
+            'dine_in' => __('الدفع في المطعم'), 'delivery' => __('الدفع عند الاستلام'), default => __('الدفع عند استلام الطلب')
+        };
     }
 
     /**
@@ -277,7 +280,7 @@ class MenuPayments
             throw ValidationException::withMessages(['pay' => $msg]);
         }
 
-        return $p->redirect_url ? ($p->gateway === 'lfeen' ? $p->redirect_url : \App\Http\Controllers\LfeenPaymentController::payUrl($p)) : StoreDomain::route('store.lfeen', $pay->token);
+        return $p->redirect_url ? ($p->gateway === 'lfeen' ? $p->redirect_url : LfeenPaymentController::payUrl($p)) : StoreDomain::route('store.lfeen', $pay->token);
     }
 
     /**
@@ -325,7 +328,10 @@ class MenuPayments
      */
     public function invoice(TableRequest $req, RestaurantOrder $order, ?User $user, CashRegister $register): Invoice
     {
-        $p = self::payment($req) ?? throw ValidationException::withMessages(['request' => __('لم يُعثر على دفعة الطلب.')]);
+        self::payment($req) ?? throw ValidationException::withMessages(['request' => __('لم يُعثر على دفعة الطلب.')]);
+        // الدفعة الأصلية ودفعات فرق التعديل (TAS-3403)، كل منها بصافيها بعد ما رُد منها
+        $paid = OnlinePayment::whereIn('pay_request_id', PayRequest::where('table_request_id', $req->id)->select('id'))->where('status', 'paid')->orderBy('id')->get()
+            ->map(fn (OnlinePayment $p) => [$p, StorePayments::refundable($p)])->filter(fn ($x) => $x[1] > 0.004)->values();
         $user ??= User::where('establishment_id', $req->establishment_id)->where('role', 'owner')->orderBy('id')->firstOrFail();
         $c = (array) $req->contact;
         $items = array_map(fn ($i) => array_filter(['product_id' => $i['product_id'], 'quantity' => $i['quantity'], 'modifiers' => $i['modifiers'] ?? null], fn ($v) => $v !== null), $req->items ?? []);
@@ -333,14 +339,15 @@ class MenuPayments
             $items[] = ['product_id' => OnlineOrderService::deliveryProduct($req->establishment_id)->id, 'quantity' => 1, 'price' => (float) $c['fee']];
         }
         $invoice = app(SaleService::class)->create($register, [
-            'items' => $items, 'party_id' => $req->party_id, 'expected_total' => (float) $p->amount,
+            'items' => $items, 'party_id' => $req->party_id, 'expected_total' => round($paid->sum(fn ($x) => $x[1]), 2),
             'notes' => mb_substr(__('طلب من المنيو (:m) :ref', ['m' => MenuOrdering::requestLabel($req), 'ref' => MenuReceipt::ref($req)]), 0, 250),
-            'payments' => [[
-                'method' => 'transfer', 'amount' => (float) $p->amount, 'financial_account_id' => StorePayments::account($p)->id,
-                'reference' => Str::limit(StorePayments::label($p).' '.$p->merchant_reference, 100, ''), 'meta' => ['channel' => 'menu'] + PosPayLinks::paymentMeta($p),
-            ]],
+            'payments' => $paid->map(fn ($x) => [
+                'method' => 'transfer', 'amount' => $x[1], 'financial_account_id' => StorePayments::account($x[0])->id,
+                'reference' => Str::limit(StorePayments::label($x[0]).' '.$x[0]->merchant_reference, 100, ''), 'meta' => ['channel' => 'menu'] + PosPayLinks::paymentMeta($x[0]),
+            ])->all(),
         ], $user);
-        $p->update(['invoice_id' => $invoice->id]);
+        $paid->each(fn ($x) => $x[0]->update(['invoice_id' => $invoice->id]));
+        $p = $paid->first()[0] ?? self::payment($req);
         PayRequest::whereKey($req->pay_request_id)->update(['invoice_id' => $invoice->id]);
         app(RestaurantOrders::class)->closePaid($order, $invoice);
         Log::info('Menu order invoiced from its online payment', ['request' => $req->id, 'invoice' => $invoice->id, 'payment' => $p->id]);
@@ -354,6 +361,9 @@ class MenuPayments
      */
     public function abandon(PayRequest $pay, OnlinePayment $p): ?string
     {
+        if ($pay->purpose === 'menu_change') { // فرق التعديل لم يُدفع (TAS-3403): يبقى الطلب الأصلي، والعودة إلى إيصاله
+            return MenuOrderChanges::receiptUrl($pay);
+        }
         $req = $pay->tableRequest;
         if (! $req || $req->status !== self::UNPAID || $req->paid_at) {
             return null;

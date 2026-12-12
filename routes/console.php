@@ -31,6 +31,8 @@ Schedule::command('zatca:report')->everyMinute()->withoutOverlapping();
 
 // طلبات المنيو المجدولة تصل المطبخ قبل موعدها بمدة التحضير (TAS-2965)
 Artisan::command('restaurant:release-scheduled', function (\App\Services\RestaurantOrders $orders) {
+    // عروض التعديل التي انتهت مهلتها تُغلق أولًا فيصل الطلب الأصلي في موعده (TAS-3403)
+    app(\App\Services\MenuOrderChanges::class)->expire();
     $n = $orders->releaseScheduled();
     if ($n) {
         $this->info("أُرسل إلى المطبخ {$n} طلب مجدول");

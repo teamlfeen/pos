@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\CashRegister;
+use App\Models\Establishment;
 use App\Models\Invoice;
 use App\Models\OnlinePayment;
 use App\Models\OnlineStore;
@@ -10,14 +11,13 @@ use App\Models\Party;
 use App\Models\PayRequest;
 use App\Models\User;
 use App\Payments\GatewayException;
+use App\Platform\PosControls;
 use App\Support\Countries;
 use App\Support\Sms;
-use App\Support\StoreDomain;
+use App\Wallet\Prepaid;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use App\Models\Establishment;
-use App\Platform\PosControls;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -61,7 +61,7 @@ class PosPayLinks
 
         return [
             // المنصة تسمح بالرابط أو تمنعه لكل المنشأة (TAS-3020)
-            'on' => (bool) \App\Platform\PosControls::value($store->establishment, 'pay_link', (bool) $s['on']),
+            'on' => (bool) PosControls::value($store->establishment, 'pay_link', (bool) $s['on']),
             'methods' => array_values(array_intersect(self::METHODS, (array) $s['methods'])),
             'minutes' => LfeenPay::normalizeMinutes($raw, $lp['minutes']),
             'send' => array_values(array_intersect(LfeenPay::SENDS, (array) $s['send'])) ?: LfeenPay::SENDS,
@@ -497,7 +497,10 @@ class PosPayLinks
             return app(Bookings::class)->paid($req, $p);
         }
         if ($req?->isTopup()) { // شحن الرصيد المدفوع مسبقًا (TAS-3372)
-            return \App\Wallet\Prepaid::paid($req, $p);
+            return Prepaid::paid($req, $p);
+        }
+        if ($req?->purpose === 'menu_change') { // فرق تعديل طلب مجدول من المنيو (TAS-3403)
+            return app(MenuOrderChanges::class)->paid($req, $p);
         }
         if ($req?->table_request_id) { // طلب المنيو الإلكتروني (TAS-3389)
             return app(MenuPayments::class)->paid($req, $p);
