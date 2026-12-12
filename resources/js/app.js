@@ -1142,7 +1142,18 @@ window.printDialog = (() => {
         dlg.querySelector('[data-pd-close]').onclick = () => dlg.close();
         dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
         dlg.addEventListener('close', () => { frame.src = 'about:blank'; clearInterval(poll); clearTimeout(slow); });
-        dlg.querySelector('[data-pd-print]').onclick = () => { try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch { window.open(frame.src, '_blank'); } };
+        dlg.querySelector('[data-pd-print]').onclick = async () => {
+            // المستند نفسه بمقاسه المعروض، على طابعته المضبوطة في صندوق الجهاز إن وُجدت (TAS-2886)، وإلا من المتصفح
+            let url = frame.src;
+            try { url = frame.contentWindow.location.href; } catch {}
+            const via = await window.lfeenPrint?.printerFor?.(url).catch(() => null);
+            if (via) {
+                const st = await window.lfeenPrint(via.doc, url, { mode: 'direct', printer: via.printer, asIs: true });
+                if (st === 'printed') window.toast?.(__('أُرسل المستند إلى الطابعة «:p».').replace(':p', via.printer.name), 'success');
+                return;
+            }
+            try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch { window.open(frame.src, '_blank'); }
+        };
         frame.addEventListener('load', ready);
     };
     // تجهيز الصفحة في الإطار مرة لكل مستند: عند اكتمال بنائها (DOMContentLoaded) لا عند تحميل كل مواردها،

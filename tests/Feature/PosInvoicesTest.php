@@ -98,6 +98,34 @@ class PosInvoicesTest extends TestCase
         $this->getJson(route('pos.invoices', ['register' => $this->register->id]))->assertJsonPath('last.reprints', 2);
     }
 
+    /** TAS-3387: A4 والعرض في نوافذ منبثقة داخل نقطة البيع: معاينة الطباعة بمقاساتها وPDF، والتفاصيل بنافذة الفاتورة */
+    public function test_a4_and_view_open_in_dialogs_inside_the_pos(): void
+    {
+        $invoice = $this->sell();
+        $html = $this->actingAs($this->owner)->get(route('pos', ['register' => $this->register->id]))->assertOk()->getContent();
+        $this->assertStringContainsString("window.printDialog.open(v.a4_url)", $html);
+        $this->assertStringContainsString("window.peek.open(v.show_url)", $html);
+        $this->assertStringContainsString('data-do="show"', $html);
+        $this->assertStringNotContainsString("window.open(v.a4_url", $html);
+        $this->assertStringNotContainsString('href="${esc(v.show_url)}" target="_blank"', $html);
+
+        $row = collect($this->getJson(route('pos.invoices', ['register' => $this->register->id]))->assertOk()->json('items'))->firstWhere('id', $invoice->id);
+        $this->assertSame(route('invoices.print', [$invoice, 'format' => 'a4', 'copy' => 'reprint']), $row['a4_url']);
+        $this->assertStringNotContainsString('autoprint', $row['a4_url']); // المعاينة لا تطبع نفسها عند الفتح
+
+        // صفحة الطباعة فيها شريط النافذة: المقاسات الثلاثة وتحميل PDF
+        $print = $this->get($row['a4_url'])->assertOk()->getContent();
+        $this->assertStringContainsString('data-pd-toolbar', $print);
+        $this->assertSame(3, substr_count($print, 'data-pd-format'));
+        $this->assertStringContainsString('data-pd-pdf', $print);
+        $this->assertStringContainsString('format=thermal&amp;width=80&amp;copy=reprint', $print);
+
+        // «عرض» يأخذ جزء النافذة لا الصفحة كاملة
+        $peek = $this->get($row['show_url'], ['X-Peek' => '1'])->assertOk()->getContent();
+        $this->assertStringContainsString($invoice->number, $peek);
+        $this->assertStringNotContainsString('<html', $peek);
+    }
+
     public function test_cashier_without_sell_permission_cannot_list(): void
     {
         $user = User::factory()->create(['establishment_id' => $this->owner->establishment_id]);

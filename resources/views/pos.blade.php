@@ -2070,7 +2070,7 @@
                 <div class="flex shrink-0 flex-wrap gap-1.5">
                     <button type="button" class="${ivBtn}" data-iv="${i}" data-do="thermal">${__('حراري')}</button>
                     <button type="button" class="${ivBtn}" data-iv="${i}" data-do="a4">A4</button>
-                    <a class="${ivBtn}" href="${esc(v.show_url)}" target="_blank" rel="noopener">${__('عرض')}</a>
+                    <button type="button" class="${ivBtn}" data-iv="${i}" data-do="show">${__('عرض')}</button>
                     <button type="button" class="${ivBtn}" data-iv="${i}" data-do="wa">${__('واتساب')}</button>
                     ${v.can_return ? `<button type="button" class="${ivBtn}" data-iv="${i}" data-do="ret">${__('مرتجع')}</button>` : ''}
                 </div></div>`;
@@ -2124,7 +2124,9 @@
             const v = ivRows[+b.dataset.iv];
             if (b.dataset.do === 'print') return ivPrint(v.print_url, v.number);
             if (b.dataset.do === 'thermal') return ivPrint(v.thermal_url, v.number);
-            if (b.dataset.do === 'a4') return window.open(v.a4_url, '_blank', 'noopener');
+            // A4 والعرض في نافذة منبثقة فوق «الفواتير» دون مغادرة نقطة البيع (TAS-3387): المعاينة بمقاساتها وPDF، والتفاصيل في نافذة الفاتورة
+            if (b.dataset.do === 'a4') return window.printDialog.open(v.a4_url);
+            if (b.dataset.do === 'show') return window.peek.open(v.show_url);
             if (b.dataset.do === 'wa') return window.open(`https://wa.me/${v.wa.phone}?text=${encodeURIComponent(v.wa.text)}`, '_blank', 'noopener');
             if (b.dataset.do === 'ret') { $('invDlg').close(); returns(v.number); }
         });

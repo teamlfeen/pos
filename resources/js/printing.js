@@ -91,6 +91,7 @@ const DOC_NAMES = { invoice: 'الفاتورة', refund: 'المرتجع', vouch
 /**
  * lfeenPrint(doc, url, {title, printer, copies, mode, fallback}) → Promise<status>.
  * بلا إعداد صندوق على الجهاز: fallback = 'frame' (الإطار المخفي كما كان) أو 'dialog' (المعاينة كما كانت، الافتراضي).
+ * asIs: الرابط بمقاسه كما هو (المقاس الذي اختاره المستخدم في نافذة المعاينة) لا مقاس إعداد المستند.
  */
 window.lfeenPrint = async (doc, url, opts = {}) => {
     const cfg = await config();
@@ -98,7 +99,7 @@ window.lfeenPrint = async (doc, url, opts = {}) => {
     const printer = opts.printer || (s.printer_id ? cfg?.printers?.[s.printer_id] : null);
     const copies = Math.max(1, Math.min(5, +(opts.copies || s.copies || 1)));
     const mode = opts.mode || s.mode || (opts.fallback === 'frame' ? 'direct' : 'preview');
-    const target = s.format && cfg?.docs?.[doc] ? sized(url, s.format) : abs(url);
+    const target = s.format && cfg?.docs?.[doc] && !opts.asIs ? sized(url, s.format) : abs(url);
     const title = opts.title || __(DOC_NAMES[doc] || 'المستند');
     const base = { printer_id: printer?.id || null, document: doc, title, url: target, copies };
     if (mode === 'preview') {
@@ -153,6 +154,15 @@ window.lfeenPrint.route = (href) => {
     if (!doc || !(window.PRINT_CFG || localStorage.getItem(REG_KEY))) return false;
     window.lfeenPrint(doc, href);
     return true;
+};
+// زر «طباعة» في نافذة المعاينة (TAS-3387): طابعة المستند المضبوطة في صندوق الجهاز إن ناسبت مقاس المعاينة
+// (A4 على طابعة A4، والحراري على الحرارية)، وإلا null فيطبع المتصفح الإطار نفسه
+window.lfeenPrint.printerFor = async (href) => {
+    const doc = window.lfeenPrint.docOf(href), cfg = doc ? await config() : null;
+    const s = cfg?.docs?.[doc], printer = s?.printer_id ? cfg?.printers?.[s.printer_id] : null;
+    if (!printer || printer.connection === 'browser' || printer.paper === 'label') return null;
+    const a4 = new URL(abs(href)).searchParams.get('format') === 'a4';
+    return (printer.paper === 'a4') === a4 ? { doc, printer } : null;
 };
 window.lfeenPrint.remember = (register) => { if (register) localStorage.setItem(REG_KEY, register); };
 

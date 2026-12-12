@@ -1780,5 +1780,6 @@
     "حدّد طابعة الإيصالات أولًا، فالدرج يُفتح منها.": "Set the receipt printer first; the drawer opens from it.",
     "موصول بطابعة «:p» ويُفتح منها.": "Connected to «:p» and opens from it.",
     "تم اكتشاف القارئ": "Scanner detected",
-    "قُرئ الرمز: :c": "Code read: :c"
+    "قُرئ الرمز: :c": "Code read: :c",
+    "أُرسل المستند إلى الطابعة «:p».": "The document was sent to the printer “:p”."
 }
