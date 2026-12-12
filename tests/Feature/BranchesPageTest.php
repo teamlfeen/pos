@@ -166,7 +166,8 @@ class BranchesPageTest extends TestCase
         $this->put($url, ['on' => 1, 'days' => $all, 'periods' => [['from' => '08:00', 'to' => '12:00'], ['from' => '20:00', 'to' => '09:00']]])->assertSessionHasErrors('periods');
         $this->put($url, ['on' => 1, 'days' => $all, 'periods' => [['from' => '16:00', 'to' => '01:00'], ['from' => '07:00', 'to' => '12:00']]])->assertSessionHasNoErrors();
         $h = $this->jeddah->fresh()->menu_layout['hours'];
-        $this->assertSame([['from' => '07:00', 'to' => '12:00'], ['from' => '16:00', 'to' => '01:00']], $h['periods'], 'مرتبة بالبداية');
+        // assertEquals: عمود JSON في MySQL يعيد ترتيب مفاتيح الكائن (to قبل from)، وترتيب الفترات نفسها محفوظ
+        $this->assertEquals([['from' => '07:00', 'to' => '12:00'], ['from' => '16:00', 'to' => '01:00']], $h['periods'], 'مرتبة بالبداية');
         $this->assertSame(['07:00', '12:00'], [$h['from'], $h['to']]);
 
         auth()->logout();

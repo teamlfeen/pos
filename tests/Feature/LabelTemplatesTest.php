@@ -95,7 +95,7 @@ class LabelTemplatesTest extends TestCase
         $form = $this->form(['show' => ['name', 'price', 'sku'], 'order' => ['name', 'price', 'sku'], 'aligns' => ['name' => 'right', 'price' => 'left', 'sku' => 'right', 'bogus' => 'left']]);
         $this->post(route('label-templates.store'), $form)->assertSessionHasNoErrors();
         $tpl = PrintTemplate::where(['document' => LabelTemplates::DOCUMENT, 'name' => 'ملصق الرفوف'])->firstOrFail();
-        $this->assertSame(['name' => 'right', 'price' => 'left', 'sku' => 'right'], $tpl->options['aligns']);
+        $this->assertEquals(['name' => 'right', 'price' => 'left', 'sku' => 'right'], $tpl->options['aligns']); // MySQL يعيد ترتيب مفاتيح JSON
         $this->assertSame('center', LabelTemplates::alignOf($tpl->options, 'barcode')); // بلا اختيار = المحاذاة العامة
 
         // السعر يسارًا والرمز يمينًا في السطر نفسه، والاسم يمينًا

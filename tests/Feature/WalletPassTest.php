@@ -330,7 +330,9 @@ class WalletPassTest extends TestCase
     public function test_the_back_of_every_card_lists_the_store_branches_links_and_contacts(): void
     {
         $est = $this->owner->establishment;
-        Branch::where('establishment_id', $est->id)->where('id', '>', 2)->update(['is_active' => false]);
+        // أول فرعين للمنشأة يبقيان فعّالين (بلا أرقام id ثابتة: تختلف على MySQL)
+        $keep = Branch::where('establishment_id', $est->id)->orderBy('id')->limit(2)->pluck('id');
+        Branch::where('establishment_id', $est->id)->whereNotIn('id', $keep)->update(['is_active' => false]);
         $main = Branch::where('establishment_id', $est->id)->where('is_active', true)->orderBy('id')->firstOrFail();
         $main->forceFill(['map_url' => null, 'address' => ['building_number' => '7781', 'street' => 'طريق الملك فهد', 'district' => 'العليا', 'city' => 'الرياض'], 'lat' => 24.6907, 'lng' => 46.6853, 'phone' => '0110000000'])->saveQuietly();
         $est->update(['branches_slug' => 'vip-test', 'settings' => array_replace_recursive($est->settings ?? [], ['branches_page' => [

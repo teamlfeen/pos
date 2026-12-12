@@ -140,7 +140,8 @@ class WalletApplePosterTest extends TestCase
         $this->assertNotContains('membershipBenefits', $types);
         $this->assertNotContains('order', $types);
 
-        // تُكتب في pass.json افتراضيًا، والإعداد يوقفها
+        // تُكتب في pass.json حين يكون الإعداد مفعّلًا، والإعداد يوقفها (‎.env.example يوقفها، وCI ينسخه)
+        config(['wallet.apple.featured_actions' => true]);
         $this->store->update(['is_active' => true]);
         $pass = $pass->fresh();
         $this->assertSame([['identifier' => 'shop', 'type' => 'shop', 'url' => $storeUrl]], ApplePass::json($pass)['featuredActions']);
