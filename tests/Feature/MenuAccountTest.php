@@ -151,7 +151,9 @@ class MenuAccountTest extends TestCase
         $orders = $this->getJson(route('branch.menu.account', $this->token()))->assertOk()->json('orders');
         $this->assertCount(1, $orders);
         $this->assertSame($this->burger->id, $orders[0]['items'][0]['product_id']);
-        $this->assertStringContainsString('/o/'.$req->public_id, $orders[0]['url']);
+        $this->assertStringContainsString('/o/'.$req->public_id, $orders[0]['receipt']);
+        // صف «طلباتي» نفسه في المنيو (TAS-3401): الحالة وتبويبها
+        $this->assertSame(['accepted', 'current', $req->id], [$orders[0]['state'], $orders[0]['group'], $orders[0]['id']]);
 
         // الخروج يعيده زائرًا
         $this->postJson(route('branch.menu.account.logout', $this->token()))->assertOk()->assertJson(['customer' => null]);

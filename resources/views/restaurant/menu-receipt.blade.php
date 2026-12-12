@@ -3,7 +3,7 @@
     $title = $number ? __('طلب رقم :n', ['n' => $number]) : __('تم إرسال طلبك');
     $tone = match ($state) {
         'rejected' => 'border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300',
-        'pending', 'unpaid' => 'border-slate-300 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200',
+        'pending', 'unpaid', 'expired' => 'border-slate-300 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200',
         default => 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900',
     };
     $live = in_array($state, ['unpaid', 'pending', 'accepted', 'held'], true);
@@ -16,11 +16,20 @@
     <meta name="robots" content="noindex">
     @if ($embed ?? false)<base target="_top">@endif
     <title>{{ $brand }} — {{ $title }}</title>
+    @if ($theme === 'toggle')
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#0f172a" media="(prefers-color-scheme: dark)">
+    @else
+    <meta name="theme-color" content="{{ $theme === 'dark' ? '#0f172a' : '#ffffff' }}">
+    @endif
     <link rel="icon" href="{{ route('branch.menu.logo', $branch->menuKey()) }}">
     <script>
+        {{-- مظهر المنيو نفسه (TAS-3401): الفاتح دائمًا لا يتحول داكنًا مع الجهاز، وداخل المنيو يتبع مظهره الحالي --}}
+        @if ($theme === 'dark')
+        document.documentElement.classList.add('dark');
+        @elseif ($theme === 'toggle')
         if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark');
+        @endif
     </script>
     <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
     @vite(['resources/css/app.css'])
@@ -36,25 +45,28 @@
         }
     </style>
 </head>
-<body class="min-h-dvh bg-slate-100 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100 print:bg-white">
+<body class="min-h-dvh {{ ($embed ?? false) ? 'bg-white dark:bg-slate-900' : 'bg-slate-100 dark:bg-slate-950' }} text-slate-900 antialiased dark:text-slate-100 print:bg-white">
 <main class="mx-auto max-w-md px-3 {{ ($embed ?? false) ? 'py-4' : 'py-5 sm:py-8' }}">
     {{-- التأكيد --}}
     <section class="mb-3 text-center print:hidden">
         <div class="mx-auto mb-2 grid size-14 place-items-center rounded-full border {{ $tone }}">
             @if ($state === 'rejected')
                 <svg class="size-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-            @elseif ($state === 'pending')
-                <svg class="size-7 animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            @elseif ($state === 'expired')
+                <svg class="size-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg>
+            @elseif ($state === 'pending' || $state === 'unpaid')
+                <svg class="size-7 {{ $state === 'pending' ? 'animate-pulse' : '' }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
             @else
                 <svg class="size-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>
             @endif
         </div>
-        <h1 class="text-xl font-bold">{{ $state === 'pending' ? __('تم إرسال طلبك') : $title }}</h1>
+        <h1 class="text-xl font-bold">{{ match ($state) { 'pending' => __('تم إرسال طلبك'), 'unpaid' => __('أكمل الدفع لإرسال طلبك'), 'expired' => __('لم يُرسل طلبك'), default => $title } }}</h1>
         <p id="rcState" class="mt-1 inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 text-sm font-semibold {{ $tone }}">
             @if ($state === 'pending')<span class="size-2 animate-pulse rounded-full bg-current"></span>@endif{{ $stateLabel }}
         </p>
         @if ($state === 'pending')<p class="mt-2 text-sm text-slate-500 dark:text-slate-400">{{ __('يصدر رقم الطلب بعد تأكيد المطعم، وتتحدث هذه الصفحة تلقائيًا.') }}</p>@endif
-        @if ($state === 'unpaid')<p class="mt-2 text-sm text-slate-500 dark:text-slate-400">{{ $payUrl ? __('يصل طلبك إلى المطعم بعد إتمام الدفع.') : __('انتهت مهلة الدفع. أرسل الطلب من المنيو من جديد.') }}</p>@endif
+        @if ($state === 'unpaid')<p class="mt-2 text-sm text-slate-500 dark:text-slate-400">{{ __('يصل طلبك إلى المطعم بعد إتمام الدفع.') }}</p>@endif
+        @if ($state === 'expired')<p class="mt-2 text-sm text-slate-500 dark:text-slate-400">{{ __('انتهت مهلة الدفع. أرسل الطلب من المنيو من جديد.') }}</p>@endif
         @if ($payUrl && ! ($embed ?? false))<a href="{{ $payUrl }}" class="btn btn-primary mt-3 w-full justify-center" data-pay-now>{{ __('أكمل الدفع') }}</a>@endif
     </section>
 

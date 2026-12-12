@@ -867,6 +867,22 @@
     </dialog>
     @endif
     @if ($ways)
+    {{-- طلباتي (TAS-3401): تبويبات الحالية والقادمة والسابقة، وكل طلب يفتح إيصاله --}}
+    <dialog id="mOrd" class="m-auto w-full max-w-md overflow-hidden rounded-2xl bg-slate-50 p-0 shadow-xl backdrop:bg-black/50 max-sm:mb-0 max-sm:max-w-none max-sm:rounded-b-none dark:bg-slate-950 dark:text-slate-100" aria-labelledby="mOrdTitle">
+        <div class="border-b border-slate-200 bg-white px-5 pt-3 pb-3 dark:border-slate-800 dark:bg-slate-900">
+            <div class="flex items-center justify-between gap-3">
+                <h3 id="mOrdTitle" class="text-lg font-bold">{{ __('طلباتي') }}</h3>
+                <button type="button" class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
+            </div>
+            <div id="mOrdTabs" role="tablist" class="mt-3 grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800"></div>
+        </div>
+        <div class="max-h-[65dvh] overflow-y-auto px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <div id="mOrdList" role="tabpanel"></div>
+            @if ($acct)
+            <button type="button" id="mOrdLogin" class="mt-4 hidden w-full rounded-xl border border-dashed border-slate-300 px-4 py-3 text-center text-sm text-slate-600 hover:border-slate-400 dark:border-slate-700 dark:text-slate-300" data-acc-login>{{ __('سجّل دخولك لترى طلباتك من أجهزتك الأخرى') }}</button>
+            @endif
+        </div>
+    </dialog>
     {{-- إيصال الطلب في نافذة سفلية داخل المنيو (TAS-3399) --}}
     <dialog id="mRc" class="m-auto w-full max-w-md overflow-hidden rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/50 max-sm:mb-0 max-sm:max-w-none max-sm:rounded-b-none dark:bg-slate-900 dark:text-slate-100" aria-labelledby="mRcTitle">
         <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
@@ -879,7 +895,7 @@
                 <button type="button" class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
             </span>
         </div>
-        <iframe id="mRcFrame" class="block h-[72dvh] w-full bg-slate-100 dark:bg-slate-950" title="{{ __('الإيصال') }}"></iframe>
+        <iframe id="mRcFrame" class="block h-[72dvh] w-full bg-white dark:bg-slate-900" title="{{ __('الإيصال') }}"></iframe>
         <div id="mRcPay" class="hidden border-t border-slate-200 px-5 pt-3 pb-[max(.75rem,env(safe-area-inset-bottom))] dark:border-slate-800"><a href="#" class="btn btn-primary w-full justify-center">{{ __('أكمل الدفع') }}</a></div>
     </dialog>
     @endif
@@ -893,7 +909,9 @@
                 : ($ways ? ['order' => route('branch.menu.order', $branch->menu_token, false), 'status' => route('branch.menu.status', $branch->menu_token, false)] : null));
             const WAYS = @js($ways ?: null), ICONS = @js($wayIcons);
             const WT = @js([
-                'orders' => __('طلباتك'), 'orders_all' => __('عرض كل الطلبات (:n)'), 'orders_less' => __('عرض أحدث طلبين فقط'), 'order_n' => __('طلب رقم :n'), 'order_ref' => __('طلب :r'),
+                'order_n' => __('طلب رقم :n'), 'order_ref' => __('طلب :r'), 'active_1' => __('طلبك النشط'), 'active_n' => __('طلباتك النشطة (:n)'), 'view' => __('عرض'), 'when_at' => __('الموعد :t'),
+                'tab_current' => __('الحالية'), 'tab_upcoming' => __('القادمة'), 'tab_past' => __('السابقة'), 'none_current' => __('لا توجد طلبات حالية.'), 'none_upcoming' => __('لا توجد طلبات مجدولة.'), 'none_past' => __('لا توجد طلبات سابقة.'),
+                'receipt' => __('الإيصال'), 'track' => __('المتابعة'), 'pay' => __('أكمل الدفع'), 'again' => __('أعد الطلب'),
                 'ready_in' => __('جاهز خلال :n دقيقة تقريبًا'), 'arrive_in' => __('يصل خلال :n دقيقة تقريبًا'), 'fee' => __('رسوم التوصيل'), 'free' => __('توصيل مجاني'), 'by_loc' => __('تُحسب بعد تحديد الموقع'), 'sub' => __('الأصناف'), 'total' => __('الإجمالي'),
                 'min' => __('الحد الأدنى لطلب التوصيل :m ⃁. أضف أصنافًا أخرى.'), 'loc' => __('حُدد موقعك ✓'), 'loc_err' => __('تعذّر تحديد الموقع. اكتب العنوان.'), 'pick_way' => __('اختر طريقة الطلب أولًا.'), 'choose' => __('اختر طريقة الطلب'),
                 'need' => __('أكمل: :f'), 'name' => __('الاسم'), 'phone' => __('الجوال'), 'car' => __('بيانات السيارة'), 'address' => __('العنوان'),
@@ -1364,12 +1382,13 @@
             // الحالة: طلبات هذا الجهاز في آخر 4 ساعات، وأصناف طلب الطاولة المفتوح
             async function status() {
                 if (!URL) return;
-                mine = mine.filter(x => Date.now() - x.at < 4 * 3600e3);
+                // طلبات المنيو بإيصالها تبقى 7 أيام لتظهر في «السابقة» (TAS-3401)، والنداءات وطلبات الطاولة 4 ساعات
+                mine = mine.filter(x => Date.now() - x.at < (WAYS && x.kind === 'order' && x.receipt ? 7 * 86400e3 : 4 * 3600e3));
                 // طلب منيو التجزئة طلب إلكتروني: رابط متابعته بدل حالة الكاشير
                 const tracked = mine.filter(x => x.track).slice(-3).map(x => `<a href="${esc(x.track)}" class="flex items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold dark:border-slate-700 dark:bg-slate-900"><span>${esc(G.track.replace(':n', x.number))}</span><span aria-hidden="true">›</span></a>`);
-                if (tracked.length && !mine.some(x => x.id)) { $('mStatus').innerHTML = tracked.join(''); $('mStatus').classList.remove('hidden'); save(); return; }
+                if (tracked.length && !mine.some(x => x.id)) { if (WAYS) paintOrders([], tracked); else { $('mStatus').innerHTML = tracked.join(''); $('mStatus').classList.remove('hidden'); } save(); return; }
                 let d;
-                try { const r = await fetch(URL.status + '?ids=' + mine.filter(x => x.id).map(x => x.id).join(','), {headers: {Accept: 'application/json'}, cache: 'no-store'}); if (!r.ok) return; d = await r.json(); } catch { return; }
+                try { const r = await fetch(URL.status + '?ids=' + mine.filter(x => x.id).slice(-20).map(x => x.id).join(','), {headers: {Accept: 'application/json'}, cache: 'no-store'}); if (!r.ok) return; d = await r.json(); } catch { return; }
                 const st = Object.fromEntries(d.requests.map(x => [x.id, x]));
                 if (WAYS) { paintOrders(mine.filter(x => x.kind === 'order' && st[x.id]?.state).map(x => st[x.id]).reverse(), tracked); save(); return; }
                 const rows = mine.filter(x => st[x.id] && !(x.kind !== 'order' && st[x.id].status !== 'pending') && !(x.kind === 'order' && st[x.id].status === 'accepted' && Date.now() - x.at > 1800e3)).slice(-3).map(x => {
@@ -1383,46 +1402,84 @@
                 $('mStatus').innerHTML = rows.join(''); $('mStatus').classList.toggle('hidden', !rows.length);
                 save();
             }
-            // طلبات الزبون أعلى المنيو (TAS-3399): صف لكل طلب (الرقم أو المرجع، والوقت، والحالة، والمبلغ) يفتح إيصاله في نافذة سفلية،
-            // والأحدث أولًا، وما بعد الطلب الثاني يُطوى تحت «عرض كل الطلبات»
-            let shown = [], shownExtra = [], allOrders = false, rcId = null;
+            // طلبات الزبون (TAS-3399، TAS-3401): شريط «طلباتك النشطة» أعلى المنيو بعددها وآخر حالة، يفتح «طلباتي» بتبويبات
+            // الحالية والقادمة والسابقة. القائمة تجمع طلبات هذا الجهاز وطلبات حساب العميل الداخل، والأحدث أولًا، وكل طلب يفتح إيصاله في نافذة سفلية
+            let devOrders = [], devExtra = [], ordTab = null, rcId = null;
             const TONE = {rejected: 'border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300', pending: 'border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300',
                 accepted: 'border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200', ready: 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900'};
-            TONE.unpaid = TONE.pending; TONE.held = TONE.accepted; TONE.paid = TONE.ready;
+            Object.assign(TONE, {unpaid: TONE.pending, expired: TONE.pending, held: TONE.accepted, paid: TONE.ready, completed: TONE.ready, cancelled: TONE.rejected, new: TONE.pending});
             const hm = iso => {
                 const t = new Date(iso), loc = (document.documentElement.lang || 'ar') + '-u-nu-latn';
-                return (t.toDateString() === new Date().toDateString() ? '' : t.toLocaleDateString(loc, {day: 'numeric', month: 'short'}) + ' ') + t.toLocaleTimeString(loc, {hour: 'numeric', minute: '2-digit'});
+                return (t.toDateString() === new Date().toDateString() ? '' : t.toLocaleDateString(loc, {day: 'numeric', month: 'short'}) + ' · ') + t.toLocaleTimeString(loc, {hour: 'numeric', minute: '2-digit'});
             };
-            const rcName = o => o.number ? '#' + o.number : o.ref;
-            function paintOrders(list, extra) {
-                shown = list; shownExtra = extra;
-                const row = (o, i) => `<button type="button" data-rc="${i}" class="flex w-full items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-start text-sm shadow-sm hover:border-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-slate-500">
-                    <span class="shrink-0 font-bold tabular-nums" dir="ltr">${esc(rcName(o))}</span><span class="shrink-0 text-xs tabular-nums text-slate-500 dark:text-slate-400">${esc(hm(o.placed))}</span>
-                    <span class="flex min-w-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${TONE[o.state] || TONE.accepted}">${o.state === 'pending' || o.state === 'unpaid' ? '<span class="size-1.5 shrink-0 animate-pulse rounded-full bg-current"></span>' : ''}<span class="truncate">${esc(o.state_label)}</span></span>
-                    <span class="ms-auto shrink-0 font-bold tabular-nums">${money(o.total)}</span></button>`;
-                const more = list.length > 2 ? `<button type="button" data-rc-all class="w-full py-1 text-center text-xs font-semibold text-slate-600 hover:underline dark:text-slate-300" aria-expanded="${allOrders}">${esc(allOrders ? WT.orders_less : WT.orders_all.replace(':n', list.length))}</button>` : '';
-                const rows = list.length ? [`<p class="px-1 text-xs font-semibold text-slate-500 dark:text-slate-400">${esc(WT.orders)}</p>`, ...(allOrders ? list : list.slice(0, 2)).map(row), more] : [];
-                rows.push(...extra);
+            const rcName = o => o.number ? WT.order_n.replace(':n', o.number) : WT.order_ref.replace(':r', o.ref);
+            const badge = o => `<span class="inline-flex max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${TONE[o.state] || TONE.accepted}">${o.state === 'pending' || o.state === 'unpaid' ? '<span class="size-1.5 shrink-0 animate-pulse rounded-full bg-current"></span>' : ''}<span class="truncate">${esc(o.state_label)}</span></span>`;
+            function allOrders() {
+                const seen = new Set(), out = [];
+                [...(acc?.customer ? acc.orders || [] : []), ...devOrders].forEach(o => { const k = (o.kind || 'order') + o.id; if (!seen.has(k)) { seen.add(k); out.push(o); } });
+                return out.sort((x, y) => new Date(y.placed) - new Date(x.placed));
+            }
+            function paintOrders(list, extra) { devOrders = list; devExtra = extra; paintActive(); }
+            function paintActive() {
+                if (!WAYS) return;
+                const all = allOrders(), act = all.filter(o => o.group !== 'past'), o = act.find(x => x.group === 'current') || act[0];
+                const bar = o ? `<button type="button" data-ord-open class="flex w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white px-3.5 py-3 text-start shadow-sm hover:border-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-slate-500" data-active-orders="${act.length}">
+                    <span class="relative grid size-10 shrink-0 place-items-center rounded-full bg-brand-600 text-on-brand"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>
+                        <span class="absolute -top-1 -end-1 grid min-w-5 place-items-center rounded-full border-2 border-white bg-slate-900 px-1 text-[11px] font-bold leading-4 text-white tabular-nums dark:border-slate-900 dark:bg-white dark:text-slate-900">${act.length}</span></span>
+                    <span class="min-w-0 flex-1"><b class="block text-sm">${esc(act.length > 1 ? WT.active_n.replace(':n', act.length) : WT.active_1)}</b>
+                        <span class="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400"><span class="shrink-0 font-semibold text-slate-700 dark:text-slate-200">${esc(rcName(o))}</span><span aria-hidden="true">·</span><span class="truncate">${esc(o.state_label)}</span></span></span>
+                    <span class="flex shrink-0 items-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300">${esc(WT.view)}<svg class="size-4 rtl:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>` : '';
+                const rows = [bar, ...devExtra].filter(Boolean);
                 $('mStatus').innerHTML = rows.join(''); $('mStatus').classList.toggle('hidden', !rows.length);
-                // النافذة المفتوحة تتبع حالة طلبها: يظهر «أكمل الدفع» أو يختفي
-                const open = $('mRc')?.open && list.find(o => o.id === rcId);
+                if ($('mOrd')?.open) paintOrd();
+                // نافذة الإيصال المفتوحة تتبع حالة طلبها: يظهر «أكمل الدفع» أو يختفي
+                const open = $('mRc')?.open && all.find(x => x.id === rcId);
                 if (open) rcPay(open);
+            }
+            const GROUPS = ['current', 'upcoming', 'past'];
+            function paintOrd() {
+                const all = allOrders(), by = Object.fromEntries(GROUPS.map(g => [g, all.filter(o => (o.group || 'current') === g)]));
+                if (!ordTab) ordTab = GROUPS.find(g => by[g].length) || 'current';
+                $('mOrdTabs').innerHTML = GROUPS.map(g => `<button type="button" role="tab" data-ord-tab="${g}" aria-selected="${g === ordTab}" class="flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-sm font-semibold text-slate-500 aria-selected:bg-white aria-selected:text-slate-900 aria-selected:shadow-sm dark:text-slate-400 dark:aria-selected:bg-slate-900 dark:aria-selected:text-white">${esc(WT['tab_' + g])}${by[g].length ? `<span class="rounded-full bg-slate-200 px-1.5 text-[11px] leading-4 tabular-nums text-slate-700 dark:bg-slate-700 dark:text-slate-200">${by[g].length}</span>` : ''}</button>`).join('');
+                const card = o => `<li class="rounded-2xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900" data-ord-card="${esc(o.ref)}">
+                    <button type="button" data-ord-rc="${esc((o.kind || 'order') + o.id)}" class="block w-full px-4 pt-3.5 pb-2 text-start">
+                        <span class="flex items-baseline justify-between gap-3"><b class="truncate">${esc(rcName(o))}</b><b class="shrink-0 tabular-nums">${money(o.total)}</b></span>
+                        <span class="mt-1 block truncate text-xs text-slate-500 dark:text-slate-400">${esc([o.when && o.group === 'upcoming' ? WT.when_at.replace(':t', o.when) : hm(o.placed), o.way].filter(Boolean).join(' · '))}</span></button>
+                    <div class="flex items-center justify-between gap-2 border-t border-slate-100 px-4 py-2.5 dark:border-slate-800">${badge(o)}
+                        <span class="flex shrink-0 items-center gap-2">${o.pay_url ? `<a href="${esc(o.pay_url)}" class="btn btn-primary !px-3 !py-1.5 text-xs">${esc(WT.pay)}</a>` : ''}${ordTab === 'past' && o.items?.length && $('mCartBtn') ? `<button type="button" class="btn btn-ghost !px-3 !py-1.5 text-xs" data-again="${esc((o.kind || 'order') + o.id)}">${esc(WT.again)}</button>` : ''}
+                        <button type="button" data-ord-rc="${esc((o.kind || 'order') + o.id)}" class="flex items-center gap-0.5 text-xs font-semibold text-slate-600 hover:underline dark:text-slate-300">${esc(o.kind === 'store' ? WT.track : WT.receipt)}<svg class="size-3.5 rtl:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></span></div></li>`;
+                const list = by[ordTab];
+                $('mOrdList').innerHTML = list.length ? `<ul class="space-y-2.5">${list.map(card).join('')}</ul>`
+                    : `<div class="py-10 text-center"><span class="mx-auto mb-3 grid size-12 place-items-center rounded-full bg-slate-100 text-slate-400 dark:bg-slate-800"><svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg></span><p class="text-sm text-slate-500 dark:text-slate-400">${esc(WT['none_' + ordTab])}</p></div>`;
+                // الزائر: الدخول يُظهر طلباته من أجهزته الأخرى
+                const login = $('mOrdLogin');
+                if (login) login.classList.toggle('hidden', !acc?.login || !!acc?.customer);
+            }
+            function openOrders() {
+                if (!$('mOrd')) return;
+                ordTab = null; paintOrd(); if (!$('mOrd').open) $('mOrd').showModal();
+                if (typeof loadAcc === 'function') loadAcc();
             }
             const rcPay = o => { $('mRcPay').classList.toggle('hidden', !o.pay_url); $('mRcPay').querySelector('a').href = o.pay_url || '#'; };
             function openRc(o) {
-                if (!o?.receipt || !$('mRc')) return;
+                if (!o?.receipt) return;
+                if (o.kind === 'store' || !$('mRc')) { location.href = o.receipt; return; }
                 rcId = o.id;
-                $('mRcTitle').textContent = o.number ? WT.order_n.replace(':n', o.number) : WT.order_ref.replace(':r', o.ref);
+                $('mRcTitle').textContent = rcName(o);
                 $('mRcSub').textContent = o.state_label + ' · ' + hm(o.placed);
                 $('mRcOpen').href = o.receipt;
-                const f = $('mRcFrame'), src = o.receipt + '?embed=1';
+                // الإيصال بمظهر المنيو الحالي، فلا يظهر داكنًا داخل منيو فاتح
+                const f = $('mRcFrame'), src = o.receipt + '?embed=1&theme=' + (document.documentElement.classList.contains('dark') ? 'dark' : 'light');
                 if (f.dataset.src !== src) { f.dataset.src = src; f.src = src; }
                 rcPay(o); $('mRc').showModal();
             }
-            $('mStatus')?.addEventListener('click', e => {
-                const b = e.target.closest('[data-rc]');
-                if (b) return openRc(shown[+b.dataset.rc]);
-                if (e.target.closest('[data-rc-all]')) { allOrders = !allOrders; paintOrders(shown, shownExtra); }
+            const findOrd = k => allOrders().find(o => (o.kind || 'order') + o.id === k);
+            $('mStatus')?.addEventListener('click', e => { if (e.target.closest('[data-ord-open]')) openOrders(); });
+            $('mOrd')?.addEventListener('click', e => {
+                const t = e.target.closest('[data-ord-tab]');
+                if (t) { ordTab = t.dataset.ordTab; paintOrd(); return; }
+                const r = e.target.closest('[data-ord-rc]');
+                if (r) openRc(findOrd(r.dataset.ordRc));
             });
             // عرض القسم المختار وحده (TAS-3046): الشريحة أو بطاقة القسم تُظهره وتخفي البقية
             const secs = [...document.querySelectorAll('main section[id^=c]')];
@@ -1494,7 +1551,7 @@
                 if (!AURL) return;
                 try { const r = await fetch(AURL, {headers: {Accept: 'application/json'}, cache: 'no-store'}); if (r.ok) setAcc(await r.json()); } catch {}
             }
-            function setAcc(d) { acc = d; paintWho(); paintPts(); paintHdrAcct(); if ($('mAcct')?.open) paintAcct(); }
+            function setAcc(d) { acc = d; paintWho(); paintPts(); paintHdrAcct(); paintActive(); if ($('mAcct')?.open) paintAcct(); }
             // زر الحساب في الشريط العلوي (TAS-3392): «دخول» للزائر، والاسم الأول للعميل الداخل
             function paintHdrAcct() { const l = document.querySelector('[data-acct-label]'); if (l) l.textContent = acc?.customer ? acc.customer.name.split(' ')[0] : AT.signin; }
             function paintPts() {
@@ -1522,8 +1579,8 @@
                 return `${why ? `<p class="mb-4 text-sm text-slate-500">${esc(why)}</p>` : ''}<form id="aForm" novalidate>${f}<p id="aErr" class="mt-2 hidden text-sm font-semibold text-rose-600" role="alert"></p><p id="aDebug" class="mt-2 text-center text-xs text-slate-400" dir="ltr"></p></form>`;
             };
             const orderCard = (o, i) => `<li class="rounded-xl border border-slate-200 p-3 dark:border-slate-700" data-acc-order>
-                <div class="flex items-start justify-between gap-2"><div class="min-w-0"><b class="block">${esc(o.number ? AT.order_n.replace(':n', o.number) : AT.order_ref.replace(':r', o.ref))}</b><span class="text-xs text-slate-500" dir="ltr">${esc(o.at)}</span>${o.method ? `<span class="text-xs text-slate-500"> · ${esc(o.method)}</span>` : ''}</div><b class="shrink-0 tabular-nums">${money(o.total)}</b></div>
-                <div class="mt-2 flex items-center justify-between gap-2"><span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold dark:bg-slate-800">${esc(o.state[1])}</span><span class="flex gap-2">${o.url ? `<a href="${esc(o.url)}" class="btn btn-ghost !px-3 !py-1 text-xs">${esc(o.items.length ? AT.receipt : AT.track)}</a>` : ''}${o.items.length && $('mCartBtn') ? `<button type="button" class="btn btn-primary !px-3 !py-1 text-xs" data-again="${i}">${esc(AT.again)}</button>` : ''}</span></div></li>`;
+                <div class="flex items-start justify-between gap-2"><div class="min-w-0"><b class="block">${esc(o.number ? AT.order_n.replace(':n', o.number) : AT.order_ref.replace(':r', o.ref))}</b><span class="text-xs text-slate-500" dir="ltr">${esc(o.at)}</span>${o.way ? `<span class="text-xs text-slate-500"> · ${esc(o.way)}</span>` : ''}</div><b class="shrink-0 tabular-nums">${money(o.total)}</b></div>
+                <div class="mt-2 flex items-center justify-between gap-2"><span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold dark:bg-slate-800">${esc(o.state_label)}</span><span class="flex gap-2">${o.receipt ? `<a href="${esc(o.receipt)}" class="btn btn-ghost !px-3 !py-1 text-xs">${esc(o.items.length ? AT.receipt : AT.track)}</a>` : ''}${o.items.length && $('mCartBtn') ? `<button type="button" class="btn btn-primary !px-3 !py-1 text-xs" data-again="${esc((o.kind || 'order') + o.id)}">${esc(AT.again)}</button>` : ''}</span></div></li>`;
             function paintAcct() {
                 const v = aView, c = acc?.customer, body = $('mAcctBody');
                 $('mAcctTitle').textContent = AT[v] || AT.login;
@@ -1547,10 +1604,11 @@
             }
             function tab(t) {
                 document.querySelectorAll('[data-tab]').forEach(b => b.dataset.tab === t ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
-                if (t === 'home') { $('mAcct')?.close(); window.scrollTo({top: 0, behavior: 'smooth'}); return; }
-                openAcct(t);
+                if (t === 'home') { $('mAcct')?.close(); $('mOrd')?.close(); window.scrollTo({top: 0, behavior: 'smooth'}); return; }
+                if (t === 'orders' && $('mOrd')) { $('mAcct')?.close(); openOrders(); return; }
+                $('mOrd')?.close(); openAcct(t);
             }
-            $('mAcct')?.addEventListener('close', () => document.querySelectorAll('[data-tab]').forEach(b => b.dataset.tab === 'home' ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
+            [$('mAcct'), $('mOrd')].forEach(d => d?.addEventListener('close', () => { if (!$('mAcct')?.open && !$('mOrd')?.open) document.querySelectorAll('[data-tab]').forEach(b => b.dataset.tab === 'home' ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')); }));
             const aurl = s => AURL + '/' + s;
             $('mAcct')?.addEventListener('submit', async e => {
                 if (e.target.id !== 'aForm') return;
@@ -1573,20 +1631,23 @@
             });
             document.addEventListener('click', async e => {
                 const t = e.target.closest('[data-acc-login], [data-acc-out], [data-a-step], [data-a-resend], [data-again]'); if (!t) return;
-                if (t.hasAttribute('data-acc-login')) { const back = $('mCart')?.open; if (back) $('mCart').close(); openAcct('login', back ? () => { paintCart(); $('mCart').showModal(); } : null); }
+                if (t.hasAttribute('data-acc-login')) {
+                    const back = $('mCart')?.open, ord = $('mOrd')?.open; if (back) $('mCart').close(); if (ord) $('mOrd').close();
+                    openAcct('login', back ? () => { paintCart(); $('mCart').showModal(); } : ord ? openOrders : null);
+                }
                 else if (t.hasAttribute('data-acc-out')) { try { setAcc(await post(aurl('logout'), {})); } catch (err) { toast(err.message); } }
                 else if (t.dataset.aStep) { aStep = t.dataset.aStep; paintAcct(); }
                 else if (t.hasAttribute('data-a-resend')) { try { const d = await post(aurl('code'), {phone: aPhone}); toast(AT.sent.replace(':p', aPhone)); if (d.debug_code) $('aDebug').textContent = 'DEV: ' + d.debug_code; } catch (err) { toast(err.message); } }
                 else if (t.dataset.again !== undefined) {
                     // أعد الطلب: الأصناف المتاحة بإضافاتها وملاحظاتها، والنافد أو المحذوف يُتجاوز
-                    const o = acc.orders[+t.dataset.again]; let added = 0;
+                    const o = (acc?.orders || []).find(x => (x.kind || 'order') + x.id === t.dataset.again); if (!o) return; let added = 0;
                     o.items.forEach(i => {
                         const p = MENU[i.product_id]; if (!p || p.out) return;
                         const all = (p.mods || []).flatMap(g => g.options), mods = (i.modifiers || []).map(id => all.find(x => x.id === id)).filter(Boolean).map(x => ({id: x.id, name: x.name, price: x.price}));
                         const key = p.id + '|' + mods.map(x => x.id).sort().join(',') + '|' + (i.note || ''), same = cart.find(l => l.key === key), q = clampQ(p.id, +i.quantity);
                         same ? same.qty = clampQ(p.id, same.qty + q) : cart.push({key, id: p.id, qty: q, mods, note: i.note || ''}); added++;
                     });
-                    save(); paintCart(); $('mAcct').close();
+                    save(); paintCart(); $('mAcct')?.close(); $('mOrd')?.close();
                     toast(!added ? AT.again_none : added < o.items.length ? AT.again_some : AT.again_done);
                     if (added) { paintCart(); $('mCart').showModal(); }
                 }

@@ -104,7 +104,9 @@ class TableMenuController extends Controller
         return view('restaurant.menu-receipt', MenuReceipt::data($req, $this->orderLines($branch, $req->items ?? []), self::ready($req)) + [
             'menuUrl' => $branch->menuUrl(), 'statusUrl' => route('branch.menu.status', $token, false),
             'pdfUrl' => route('branch.menu.receipt.pdf', [$token, $order], false), 'selfUrl' => route('branch.menu.receipt', [$token, $order]),
-            'embed' => $request->boolean('embed'),
+            'embed' => $embed = $request->boolean('embed'),
+            // داخل المنيو يتبع مظهره الحالي (?theme=light|dark)، والصفحة المستقلة تتبع إعداد تصميم المنيو
+            'theme' => $embed && in_array($request->query('theme'), ['light', 'dark'], true) ? $request->query('theme') : MenuDesign::for($branch)['mode'],
         ]);
     }
 
@@ -141,15 +143,9 @@ class TableMenuController extends Controller
         $ids = array_slice(array_filter(array_map('intval', explode(',', (string) $request->query('ids')))), 0, 20);
 
         return response()->json([
-            // صف الطلب أعلى المنيو (TAS-3399): المرجع والوقت والحالة كما في الإيصال والمبلغ، ورابط الإيصال ورابط إكمال الدفع
+            // صف الطلب في المنيو (TAS-3399، TAS-3401): المرجع والوقت والحالة وتبويبها والمبلغ، ورابط الإيصال ورابط إكمال الدفع
             'requests' => $ids ? TableRequest::with('restaurantOrder')->where('branch_id', $branch->id)->whereNotNull('service')->whereIn('id', $ids)->get()
-                ->map(function ($r) use ($token) {
-                    [$state, $label] = MenuReceipt::state($r, $ready = self::ready($r));
-
-                    return ['id' => $r->id, 'kind' => 'order', 'service' => $r->service, 'status' => $r->status, 'number' => $r->restaurantOrder?->number, 'ready' => $ready,
-                        'ref' => MenuReceipt::ref($r), 'state' => $state, 'state_label' => $label, 'total' => (float) $r->total, 'placed' => $r->created_at->toIso8601String(),
-                        'receipt' => $r->public_id ? route('branch.menu.receipt', [$token, $r->public_id], false) : null, 'pay_url' => MenuReceipt::payUrl($r, $state)];
-                })->values() : [],
+                ->map(fn ($r) => MenuReceipt::row($r, $token, self::ready($r)))->values() : [],
         ]);
     }
 

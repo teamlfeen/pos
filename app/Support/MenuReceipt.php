@@ -18,7 +18,8 @@ class MenuReceipt
         $o = $r->restaurantOrder;
 
         return match (true) {
-            $r->status === \App\Services\MenuPayments::UNPAID => ['unpaid', __('بانتظار الدفع')],
+            // انتهت مهلة رابط الدفع (TAS-3401): لا يبقى «بانتظار الدفع» وقد صار الدفع غير ممكن
+            $r->status === \App\Services\MenuPayments::UNPAID => self::payOpen($r) ? ['unpaid', __('بانتظار الدفع')] : ['expired', __('انتهت مهلة الدفع')],
             $r->status === 'rejected' && ! $r->handled_by && $r->pay_request_id => ['rejected', __('لم يكتمل الدفع')],
             $r->status === 'rejected' || $o?->status === 'cancelled' => ['rejected', __('اعتذر المطعم عن الطلب')],
             $o?->status === 'paid' => ['paid', __('مدفوع ومكتمل')],
@@ -29,6 +30,41 @@ class MenuReceipt
             $o?->held => ['held', __('مؤكد ومجدول')],
             default => ['accepted', __('مؤكد وقيد التحضير')],
         };
+    }
+
+    /**
+     * تبويب الطلب في «طلباتي» (TAS-3401): الحالية (يتابعها الزبون الآن)، والقادمة (مجدولة لموعد لم يحن)، والسابقة (انتهت).
+     * الطلب المفتوح منذ أكثر من 12 ساعة يُعد سابقًا، فلا يبقى معلقًا في الحالية.
+     */
+    public static function group(TableRequest $r, string $state): string
+    {
+        if (in_array($state, ['rejected', 'expired', 'paid'], true)) {
+            return 'past';
+        }
+        $at = ! empty($r->contact['at']) ? \Illuminate\Support\Carbon::parse($r->contact['at'], config('app.display_timezone')) : null;
+        if ($state === 'held' || ($at?->isFuture() && $state !== 'ready')) {
+            return 'upcoming';
+        }
+
+        return $r->created_at->lt(now()->subHours(12)) ? 'past' : 'current';
+    }
+
+    /** صف الطلب في المنيو (TAS-3399، TAS-3401): المرجع والوقت والحالة وتبويبها والمبلغ، ورابط الإيصال ورابط إكمال الدفع */
+    public static function row(TableRequest $r, string $key, bool $ready): array
+    {
+        [$state, $label] = self::state($r, $ready);
+        $tz = config('app.display_timezone');
+        $at = ! empty($r->contact['at']) ? \Illuminate\Support\Carbon::parse($r->contact['at'], $tz) : null;
+
+        return ['id' => $r->id, 'when' => $at ? MenuOrdering::dayLabel($at, now($tz)).' '.$at->format('H:i') : null, 'kind' => 'order', 'service' => $r->service, 'status' => $r->status, 'number' => $r->restaurantOrder?->number, 'ready' => $ready,
+            'ref' => self::ref($r), 'state' => $state, 'state_label' => $label, 'group' => self::group($r, $state), 'way' => MenuOrdering::requestLabel($r),
+            'total' => (float) $r->total, 'placed' => $r->created_at->toIso8601String(),
+            'receipt' => $r->public_id ? route('branch.menu.receipt', [$key, $r->public_id], false) : null, 'pay_url' => self::payUrl($r, $state)];
+    }
+
+    private static function payOpen(TableRequest $r): bool
+    {
+        return ($pay = \App\Models\PayRequest::find($r->pay_request_id)) && $pay->state() === 'open';
     }
 
     /** مرجع قصير يذكره الزبون قبل أن يصدر رقم الطلب */
@@ -100,7 +136,7 @@ class MenuReceipt
             $paidLabel !== null && $state === 'rejected' => __('أُلغي الطلب ويُرد المبلغ إلى وسيلة الدفع نفسها'),
             $paidLabel !== null => $paidLabel,
             $state === 'unpaid' => __('بانتظار الدفع الإلكتروني'),
-            $state === 'rejected' && $r->pay_request_id && ! $r->paid_at => __('لم يكتمل الدفع'),
+            ($state === 'rejected' || $state === 'expired') && $r->pay_request_id && ! $r->paid_at => __('لم يكتمل الدفع'),
             $state === 'paid' => __('مدفوع'),
             $r->service === 'dine_in' => __('يُدفع في المطعم'),
             $r->service === 'delivery' => __('يُدفع عند التوصيل'),

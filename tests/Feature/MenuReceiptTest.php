@@ -185,9 +185,53 @@ class MenuReceiptTest extends TestCase
         $this->withHeader('Accept-Language', 'ar-SA,ar;q=0.9');
 
         // المنيو فيه النافذة السفلية، والإيصال المضمّن بلا زر العودة ولا التذييل، وروابطه تفتح في المنيو نفسه
-        $this->get('/m/'.$this->token())->assertOk()->assertSee('id="mRc"', false)->assertSee('id="mRcFrame"', false)->assertSee('طلباتك')->assertSee('عرض كل الطلبات (:n)')->assertSee('أكمل الدفع');
+        $this->get('/m/'.$this->token())->assertOk()->assertSee('id="mRc"', false)->assertSee('id="mRcFrame"', false)->assertSee('id="mOrd"', false)->assertSee('طلباتك النشطة (:n)')->assertSee('أكمل الدفع');
         $this->get($receipt.'?embed=1')->assertOk()->assertSee('<base target="_top">', false)->assertSee('#'.$order->number)
             ->assertDontSee('العودة إلى القائمة')->assertSee('تحميل PDF');
         $this->get($receipt)->assertOk()->assertDontSee('<base target="_top">', false)->assertSee('العودة إلى القائمة');
+    }
+
+    /** TAS-3401: كل طلب في تبويب من «طلباتي» (الحالية، والقادمة المجدولة، والسابقة)، وانتهاء مهلة الدفع حالة سابقة لا «بانتظار الدفع» */
+    public function test_menu_orders_are_grouped_into_current_upcoming_and_past(): void
+    {
+        $req = TableRequest::findOrFail($this->deliveryOrder()->json('id'));
+        $row = fn () => $this->getJson(route('branch.menu.status', ['token' => $this->token(), 'ids' => $req->id]))->assertOk()->json('requests.0');
+
+        $this->assertSame(['pending', 'current'], [$row()['state'], $row()['group']]);
+        $this->assertNotEmpty($row()['way']);
+
+        // مجدول لموعد لم يحن
+        $req->update(['contact' => ['at' => now(config('app.display_timezone'))->addHours(3)->format('Y-m-d H:i')] + $req->contact]);
+        $this->assertSame('upcoming', $row()['group']);
+        $req->update(['contact' => array_diff_key($req->contact, ['at' => 1])]);
+
+        // مفتوح منذ أكثر من 12 ساعة: سابق
+        $req->forceFill(['created_at' => now()->subHours(13)])->save();
+        $this->assertSame('past', $row()['group']);
+        $req->forceFill(['created_at' => now()])->save();
+
+        // بانتظار الدفع ولا رابط دفع مفتوح: انتهت المهلة
+        $req->update(['status' => \App\Services\MenuPayments::UNPAID, 'pay_request_id' => null]);
+        $this->assertSame(['expired', 'انتهت مهلة الدفع', 'past', null], [$row()['state'], $row()['state_label'], $row()['group'], $row()['pay_url']]);
+        $this->get(route('branch.menu.receipt', [$this->token(), $req->public_id]))->assertOk()->assertSee('لم يُرسل طلبك')->assertSee('انتهت مهلة الدفع. أرسل الطلب من المنيو من جديد.')->assertDontSee('data-pay-now', false);
+
+        $req->update(['status' => 'rejected']);
+        $this->assertSame(['rejected', 'past'], [$row()['state'], $row()['group']]);
+    }
+
+    /** TAS-3401: الإيصال بمظهر المنيو: الفاتح دائمًا لا يتحول داكنًا مع الجهاز، وداخل المنيو يتبع مظهره الحالي */
+    public function test_receipt_follows_the_menu_theme(): void
+    {
+        $req = TableRequest::findOrFail($this->deliveryOrder()->json('id'));
+        $url = route('branch.menu.receipt', [$this->token(), $req->public_id]);
+
+        $this->register->branch->forceFill(['menu_design' => ['mode' => 'light']])->save();
+        $this->get($url)->assertOk()->assertDontSee("classList.add('dark')", false)->assertSee('<meta name="theme-color" content="#ffffff">', false);
+        $this->get($url.'?embed=1&theme=dark')->assertOk()->assertSee("classList.add('dark')", false);
+        $this->get($url.'?theme=dark')->assertOk()->assertDontSee("classList.add('dark')", false);
+        $this->get($url.'?embed=1&theme=light')->assertOk()->assertDontSee("classList.add('dark')", false)->assertSee('bg-white dark:bg-slate-900 text-slate-900', false);
+
+        $this->register->branch->forceFill(['menu_design' => ['mode' => 'toggle']])->save();
+        $this->get($url)->assertOk()->assertSee('prefers-color-scheme: dark', false);
     }
 }

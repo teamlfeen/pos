@@ -96,25 +96,24 @@ class MenuAccountController extends Controller
         return $out;
     }
 
-    /** آخر 10 طلبات للعميل من منيو هذا الفرع: طلب المطعم بإيصاله وأصنافه لإعادته، وطلب التجزئة برابط متابعته */
+    /** آخر 20 طلبًا للعميل من منيو هذا الفرع: طلب المطعم بإيصاله وأصنافه لإعادته، وطلب التجزئة برابط متابعته */
     private function orders(Branch $branch, Party $party): array
     {
         $menu = TableRequest::query()->with('restaurantOrder')->where(['branch_id' => $branch->id, 'party_id' => $party->id, 'kind' => 'order'])
-            ->latest('id')->limit(10)->get()->map(fn (TableRequest $r) => [
-                'ref' => MenuReceipt::ref($r), 'number' => $r->restaurantOrder?->number, 'at' => $r->created_at->tz(config('app.display_timezone'))->format('Y-m-d H:i'),
-                'total' => (float) $r->total, 'state' => MenuReceipt::state($r, TableMenuController::ready($r)), 'method' => MenuOrdering::requestLabel($r),
-                'url' => route('branch.menu.receipt', [$branch->menuKey(), $r->public_id], false),
+            ->latest('id')->limit(20)->get()->map(fn (TableRequest $r) => MenuReceipt::row($r, $branch->menuKey(), TableMenuController::ready($r)) + [
+                'at' => $r->created_at->tz(config('app.display_timezone'))->format('Y-m-d H:i'),
                 'items' => array_map(fn ($i) => ['product_id' => $i['product_id'], 'quantity' => $i['quantity'], 'modifiers' => $i['modifiers'] ?? [], 'note' => $i['note'] ?? null, 'name' => $i['name'] ?? ''], $r->items ?? []),
             ]);
         $store = MenuOrdering::store($branch);
         $retail = $store ? OnlineOrder::query()->where(['online_store_id' => $store->id, 'party_id' => $party->id])->latest('id')->limit(10)->get()
             ->map(fn (OnlineOrder $o) => [
-                'ref' => $o->number, 'number' => $o->number, 'at' => $o->created_at->tz(config('app.display_timezone'))->format('Y-m-d H:i'),
-                'total' => (float) $o->total, 'state' => [$o->status, __(OnlineOrder::STATUSES[$o->status] ?? $o->status)], 'method' => null,
-                'url' => StoreDomain::route('store.track', $o->public_token), 'items' => [],
+                'id' => 'o'.$o->id, 'kind' => 'store', 'ref' => $o->number, 'number' => $o->number, 'at' => $o->created_at->tz(config('app.display_timezone'))->format('Y-m-d H:i'),
+                'placed' => $o->created_at->toIso8601String(), 'total' => (float) $o->total, 'state' => $o->status, 'state_label' => $o->statusLabel(), 'way' => null,
+                'group' => match ($o->status) { 'completed', 'cancelled', 'unpaid' => 'past', 'preorder' => 'upcoming', default => 'current' },
+                'receipt' => StoreDomain::route('store.track', $o->public_token), 'pay_url' => null, 'items' => [],
             ]) : collect();
 
-        return $menu->concat($retail)->sortByDesc('at')->take(10)->values()->all();
+        return $menu->concat($retail)->sortByDesc('placed')->take(20)->values()->all();
     }
 
     private function branch(string $token): Branch
