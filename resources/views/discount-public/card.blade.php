@@ -2,10 +2,12 @@
 @extends('discount-public.layout', ['est' => $est, 'title' => __('بطاقة الخصم'), 'noindex' => true])
 @php $state = $card->state(); $money = fn ($v) => number_format((float) $v, 2); @endphp
 @section('content')
-    <section class="overflow-hidden rounded-3xl bg-slate-900 p-6 text-white shadow-xl dark:bg-white dark:text-slate-900">
+    {{-- ألوان بطاقات المحفظة التي اختارها المتجر (BUG-3859)، كما تظهر في Apple Wallet وGoogle Wallet --}}
+    @php($col = \App\Wallet\CardDesign::colors($est))
+    <section class="overflow-hidden rounded-3xl p-6 shadow-xl ring-1 ring-black/10 dark:ring-white/15" style="background: {{ $col['bg'] }}; color: {{ $col['fg'] }}" data-card-face>
         <div class="flex items-start justify-between gap-3">
             <div><div class="text-xs opacity-70">{{ \App\Services\DiscountCards::title($est) }}</div><div class="text-lg font-bold">{{ $card->plan->displayName() }}</div></div>
-            <span @class(['rounded-full px-3 py-1 text-xs font-bold', 'bg-white text-slate-900 dark:bg-slate-900 dark:text-white' => $state === 'active', 'bg-white/20 dark:bg-slate-900/10' => $state !== 'active'])>{{ __(\App\Models\DiscountCard::STATUSES[$state]) }}</span>
+            <span @class(['rounded-full px-3 py-1 text-xs font-bold', 'border border-current opacity-80' => $state !== 'active']) @if ($state === 'active') style="background: {{ $col['fg'] }}; color: {{ $col['bg'] }}" @endif>{{ __(\App\Models\DiscountCard::STATUSES[$state]) }}</span>
         </div>
         <div class="mt-8 text-xl font-bold tracking-widest tabular-nums" dir="ltr">{{ $card->displayNumber() }}</div>
         <div class="mt-4 flex items-end justify-between gap-3 text-sm">

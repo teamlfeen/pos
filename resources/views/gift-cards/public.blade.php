@@ -22,7 +22,9 @@
 <body class="min-h-screen bg-slate-100 p-4 font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100">
     <div class="mx-auto max-w-sm space-y-4 py-6">
         <div class="text-center text-sm font-semibold">{{ $est->displayBrand() }}</div>
-        <div class="relative aspect-[1.586] overflow-hidden rounded-2xl bg-slate-900 p-5 text-white shadow-xl dark:bg-white dark:text-slate-900">
+        {{-- ألوان بطاقات المحفظة التي اختارها المتجر (BUG-3859)، كما تظهر في Apple Wallet وGoogle Wallet --}}
+        @php($col = \App\Wallet\CardDesign::colors($est))
+        <div class="relative aspect-[1.586] overflow-hidden rounded-2xl p-5 shadow-xl ring-1 ring-black/10 dark:ring-white/15" style="background: {{ $col['bg'] }}; color: {{ $col['fg'] }}" data-card-face>
             {{ \App\Support\GiftCardArt::face($design, \App\Support\Locales::dir() === 'rtl' ? 'left' : 'right', 'pointer-events-none absolute inset-0 h-full w-full') }}
             <div class="relative flex items-start justify-between">
                 <div class="text-lg font-bold">{{ __(GiftCard::TYPES[$card->type]) }}</div>

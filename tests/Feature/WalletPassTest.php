@@ -132,6 +132,47 @@ class WalletPassTest extends TestCase
         $this->get(route('wallet.member', str_repeat('a', 32)))->assertNotFound();
     }
 
+    /** BUG-3859: زر محفظة الجهاز وحدها يُختار في الخادم، ومنه أندرويد بوضع سطح المكتب (وكيل جهاز حسن من سجل الإنتاج) */
+    public function test_each_device_sees_only_its_own_wallet_button(): void
+    {
+        $url = route('wallet.member', WalletPass::for($this->customer)->serial);
+        $shown = function (string $ua, array $headers = []) use ($url): array {
+            $html = $this->flushHeaders()->withHeaders(['User-Agent' => $ua] + $headers)->get($url)->assertOk()->getContent();
+            preg_match_all('/data-wallet="(apple|google)" class="([^"]*)"/', $html, $m, PREG_SET_ORDER);
+            $more = preg_match('/data-wallet-more class="([^"]*)"/', $html, $b) ? ! str_contains($b[1], 'hidden') : null;
+
+            return [collect($m)->reject(fn ($x) => str_contains($x[2], 'hidden'))->pluck(1)->all(), $more];
+        };
+
+        $this->assertSame([['google'], true], $shown('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36'));
+        $this->assertSame([['google'], true], $shown('Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0 Mobile Safari/537.36'));
+        $this->assertSame([['google'], true], $shown('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/160.0', ['Sec-CH-UA-Platform' => '"Android"']));
+        $this->assertSame([['google'], true], $shown('Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) Chrome/160.0 Safari/537.36'));
+        $this->assertSame([['apple'], true], $shown('Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6 Mobile/15E148 Safari/604.1'));
+        $this->assertSame([['apple'], true], $shown('Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148'));
+        // الحاسب: الزران بلا «جهاز آخر؟» (iPad بوضع سطح المكتب يميّزه سكربت الصفحة باللمس)
+        $this->assertSame([['apple', 'google'], false], $shown('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15'));
+        $this->assertSame([['apple', 'google'], false], $shown('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/160.0'));
+
+        // منصة واحدة مضبوطة: زرها ظاهر على كل جهاز، فلا يبقى صاحب الجهاز الآخر بلا زر
+        config(['wallet.google.issuer_id' => null]);
+        $this->assertSame([['apple'], null], $shown('Mozilla/5.0 (Linux; Android 14; Pixel 7) Chrome/160.0 Mobile Safari/537.36'));
+    }
+
+    /** BUG-3859: وجه بطاقة الهدية في صفحتها العامة (وبطاقة الخصم بالطريقة نفسها) بألوان بطاقات المحفظة المختارة، لا بلون ثابت ولا بهوية المتجر */
+    public function test_public_gift_card_page_uses_the_chosen_card_colors(): void
+    {
+        $est = $this->owner->establishment;
+        $est->update(['settings' => array_merge($est->settings ?? [], ['loyalty' => ['card' => ['template' => 'custom', 'bg' => '#1d4ed8']]])]);
+        $card = app(GiftCardService::class)->issuePromo($est, null, ['amount' => 100, 'quantity' => 1], $this->owner)->first();
+        $this->get(route('gift-cards.public', $card->public_token))->assertOk()
+            ->assertSee('style="background: #1d4ed8; color: #ffffff" data-card-face', false);
+
+        $est->update(['settings' => array_merge($est->fresh()->settings, ['loyalty' => ['card' => ['template' => 'midnight']]])]);
+        $this->get(route('gift-cards.public', $card->public_token))->assertOk()
+            ->assertSee('style="background: '.\App\Wallet\CardDesign::TEMPLATES['midnight']['bg'].';', false);
+    }
+
     public function test_apple_web_service_registers_devices_and_serves_updates(): void
     {
         $pass = WalletPass::for($this->customer);
