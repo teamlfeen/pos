@@ -8,6 +8,7 @@ use App\Payments\GatewayException;
 use App\Payments\HyperPay;
 use App\Payments\PaymentLinkException;
 use App\Services\Bookings;
+use App\Services\MenuPayments;
 use App\Services\PosPayLinks;
 use App\Services\StorePayments;
 use App\Support\Currency;
@@ -175,6 +176,11 @@ class InvoicePayController extends Controller
         if ($req->table_request_id && in_array($p->status, ['paid', 'pending'], true) && ($r = $req->tableRequest)) { // طلب المنيو (TAS-3389): إلى صفحة الطلب وإيصاله
             return redirect(StoreDomain::route('branch.menu.receipt', [$r->branch->menuKey(), $r->public_id]))
                 ->with('status', $p->status === 'paid' ? __('تم الدفع ووصل طلبك إلى المطعم، شكرًا لك.') : __('الدفع قيد التأكيد. يصل طلبك إلى المطعم فور تأكيده.'));
+        }
+
+        // دفع طلب المنيو لم يكتمل (TAS-3389): إلى سلة المنيو نفسها، لا إلى صفحة LFEEN Pay
+        if ($req->table_request_id && ! in_array($p->status, ['paid', 'pending'], true) && ($back = app(MenuPayments::class)->abandon($req, $p))) {
+            return redirect($back);
         }
 
         if ($req->isTopup() && $p->status === 'paid' && ($store = $req->store)) { // شحن الرصيد (TAS-3372): إلى «رصيدي ومكافآتي»

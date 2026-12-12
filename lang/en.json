@@ -20315,5 +20315,7 @@
     "البطاقات، Apple Pay": "Cards and Apple Pay",
     "الأسعار شاملة ضريبة القيمة المضافة، ودُفع الطلب إلكترونيًا.": "Prices include VAT, and the order was paid online.",
     "هذا إيصال طلب وليس فاتورة ضريبية. تصدر الفاتورة الضريبية عند تأكيد المطعم للطلب.": "This is an order receipt, not a tax invoice. The tax invoice is issued when the restaurant confirms the order.",
-    "الدفع عند استلام الطلب": "Pay when you collect"
+    "الدفع عند استلام الطلب": "Pay when you collect",
+    "أُلغي الدفع ولم يُرسل طلبك. اختر طريقة دفع أخرى أو أعد المحاولة.": "The payment was cancelled and your order was not sent. Choose another payment method or try again.",
+    "لم يكتمل الدفع ولم يُرسل طلبك. اختر طريقة دفع أخرى أو أعد المحاولة.": "The payment did not go through and your order was not sent. Choose another payment method or try again."
 }

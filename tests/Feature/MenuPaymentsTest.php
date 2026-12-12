@@ -141,6 +141,28 @@ class MenuPaymentsTest extends TestCase
         $this->assertEqualsWithDelta(60, (float) $p->fresh()->refunded_amount, 0.001);
     }
 
+    /** طلب حسن: إلغاء الدفع أو رفضه يعيد الزبون إلى سلة المنيو (لا صفحة LFEEN Pay)، ويُلغى الطلب المعلّق ورابطه */
+    public function test_a_cancelled_payment_returns_to_the_menu_cart_and_drops_the_unpaid_order(): void
+    {
+        $this->account();
+        $this->enable(['pickup' => ['on' => 1, 'minutes' => 15]]);
+        $branch = $this->register->branch->fresh();
+        $this->order(['method' => 'pickup', 'name' => 'أحمد', 'phone' => '0551234567', 'pay' => 'cards'])->assertCreated();
+        $pay = PayRequest::sole();
+        $this->post(route('store.lfeen.start', $pay->token), ['method' => 'card', 'brand' => 'mada'])->assertRedirect();
+        $p = OnlinePayment::where('pay_request_id', $pay->id)->latest('id')->firstOrFail();
+        $p->update(['status' => 'failed', 'result_message' => 'cancelled']);
+
+        $to = $this->get(route('store.lfeen.result', [$pay->token, $p->public_id]))->assertRedirect()->headers->get('Location');
+        $req = TableRequest::sole();
+        $this->assertStringContainsString('/m/'.$branch->menuKey().'?repay=cancelled&r='.$req->public_id, $to);
+        $this->assertSame(['rejected', 'cancelled'], [$req->status, $pay->fresh()->status]);
+        $this->get($to)->assertOk()->assertSee("q.get('repay')", false)->assertSee('أُلغي الدفع ولم يُرسل طلبك');
+
+        // الطلب الذي أُلغي لا يُعالج مرة ثانية (رجوع مكرر إلى صفحة النتيجة)
+        $this->assertNull(app(MenuPayments::class)->abandon($pay->fresh(), $p->fresh()));
+    }
+
     public function test_rejecting_a_paid_order_refunds_it_and_a_late_payment_after_cancel_is_refunded(): void
     {
         $this->account();

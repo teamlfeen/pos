@@ -253,6 +253,25 @@ class MenuPayments
         return $invoice;
     }
 
+    /**
+     * دفع لم يكتمل (أُلغي أو رُفض) على طلب المنيو: يُلغى الطلب ورابطه فلا يبقى معلّقًا، ويعود الزبون إلى سلة المنيو
+     * ليختار طريقة أخرى (طلب حسن على TAS-3389). يُرجع رابط المنيو، أو null إن لم يعد الطلب ينتظر الدفع.
+     */
+    public function abandon(PayRequest $pay, OnlinePayment $p): ?string
+    {
+        $req = $pay->tableRequest;
+        if (! $req || $req->status !== self::UNPAID || $req->paid_at) {
+            return null;
+        }
+        DB::transaction(function () use ($pay, $req) {
+            $pay->status === 'open' && $pay->update(['status' => 'cancelled', 'cancelled_at' => now()]);
+            $req->update(['status' => 'rejected', 'handled_at' => now()]);
+        });
+
+        // الإلغاء: «cancelled» من تابي وتمارا وبوابة لفين، و«Cancelled by user» من HyperPay
+        return StoreDomain::route('branch.menu', [$req->branch->menuKey()]).'?'.http_build_query(['repay' => stripos((string) $p->result_message, 'cancel') !== false ? 'cancelled' : 'failed', 'r' => $req->public_id]);
+    }
+
     /** رفض الطلب المدفوع: يُرد المبلغ إلى الوسيلة نفسها */
     public function refund(TableRequest $req, string $reason): void
     {

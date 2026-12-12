@@ -1253,6 +1253,8 @@
                     }
                     const d = await post(URL.order, body);
                     if (way === 'delivery') keepAddr();
+                    // السلة تُحفظ حتى يكتمل الدفع: إن أُلغي أو رُفض عاد الزبون إليها (?repay)
+                    if (d.pay_url) localStorage.setItem(CK + '.pay', JSON.stringify({cart, id: d.id}));
                     mine.push(d.track ? {id: null, track: d.track, number: d.number, kind: 'order', way, at: Date.now()} : {id: d.id, receipt: d.receipt, kind: 'order', way, at: Date.now()}); cart = []; save(); paintCart();
                     // الدفع الإلكتروني (TAS-3389) ثم الإيصال، وإلا صفحة التأكيد والإيصال (TAS-3140)
                     if (d.pay_url) { location.href = d.pay_url; return; }
@@ -1462,6 +1464,21 @@
             if (WAYS && !way && Object.keys(WAYS).length === 1) way = Object.keys(WAYS)[0];
             paintCart(); paintWay(); status(); loadAcc();
             // الموقع المحفوظ: المنطقة تُحسب بعد تحميل وحدة الخريطة (menu-map.js وحدة مؤجلة)
+            // الرجوع من دفع لم يكتمل (TAS-3389): تعود السلة كما كانت وتُفتح مع السبب، ويُحذف الطلب الملغى من «طلباتي»
+            document.addEventListener('DOMContentLoaded', () => {
+                const q = new URLSearchParams(location.search), why = q.get('repay');
+                if (!why) return;
+                try {
+                    const held = JSON.parse(localStorage.getItem(CK + '.pay') || 'null');
+                    localStorage.removeItem(CK + '.pay');
+                    if (held?.cart?.length) cart = held.cart.filter(l => MENU[l.id] && !MENU[l.id].out);
+                    mine = mine.filter(m => !m.id || m.id !== held?.id); save(); paintCart();
+                } catch {}
+                q.delete('repay'); q.delete('r'); history.replaceState(null, '', location.pathname + (q.size ? '?' + q : ''));
+                if (cart.length && $('mCartBtn')) M.cart();
+                const e = $('mCartErr');
+                if (e) { e.textContent = why === 'cancelled' ? @js(__('أُلغي الدفع ولم يُرسل طلبك. اختر طريقة دفع أخرى أو أعد المحاولة.')) : @js(__('لم يكتمل الدفع ولم يُرسل طلبك. اختر طريقة دفع أخرى أو أعد المحاولة.')); e.classList.remove('hidden'); }
+            });
             document.addEventListener('DOMContentLoaded', () => { try { const l = JSON.parse(localStorage.getItem(LK) || 'null'); if (l && WAYS?.delivery?.zones?.length) pickLoc(l.lat, l.lng); } catch {} });
             if (WAYS && !way && !document.querySelector('[data-way-tab]') && @js($d['ways_pos'] === 'page')) $('mWay').showModal(); // «تُختار عند إتمام الطلب»: تُسأل عند الإرسال فقط
             setInterval(() => { if (!document.hidden) status(); }, 15000);
