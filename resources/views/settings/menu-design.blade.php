@@ -102,7 +102,7 @@
                             <input type="hidden" name="cover[logo]" value="0">
                             <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="cover[logo]" value="1" @checked($d['cover']['logo'])> {{ __('الشعار في وسط الغلاف') }}</label>
                             <input type="hidden" name="cover[spaced]" value="0">
-                            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="cover[spaced]" value="1" @checked($d['cover']['spaced'])> {{ __('العبارة بحروف متباعدة بين خطين') }}</label>
+                            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="cover[spaced]" value="1" @checked($d['cover']['spaced'])> {{ __('العبارة في الغلاف بحروف متباعدة بين خطين') }}</label>
                         </div>
                         <div class="grid gap-3 sm:grid-cols-2" data-cover-look>
                             <div><span class="label">{{ __('إظهار الاسم') }}</span>
@@ -120,8 +120,6 @@
                         <div class="grid gap-3 sm:grid-cols-2">
                             <div><label class="label" for="cTitle">{{ __('الاسم على الغلاف') }}</label><input id="cTitle" name="cover[title]" class="input" maxlength="{{ MenuDesign::TEXT_MAX }}" value="{{ $d['cover']['title'] }}" placeholder="{{ auth()->user()->establishment->displayBrand() }}"></div>
                             <div><label class="label" for="cTitleEn">{{ __('الاسم بالإنجليزية') }}</label><input id="cTitleEn" name="cover[title_en]" class="input" dir="ltr" maxlength="{{ MenuDesign::TEXT_MAX }}" value="{{ $d['cover']['title_en'] }}"></div>
-                            <div><label class="label" for="cLine">{{ __('العبارة') }}</label><input id="cLine" name="cover[tagline]" class="input" maxlength="{{ MenuDesign::TAGLINE_MAX }}" value="{{ $d['cover']['tagline'] }}" placeholder="{{ __('مثال: نكهات البيت منذ 1998') }}"></div>
-                            <div><label class="label" for="cLineEn">{{ __('العبارة بالإنجليزية') }}</label><input id="cLineEn" name="cover[tagline_en]" class="input" dir="ltr" maxlength="{{ MenuDesign::TAGLINE_MAX }}" value="{{ $d['cover']['tagline_en'] }}"></div>
                         </div>
                         <div class="grid gap-3 sm:grid-cols-2">
                             <div><span class="label">{{ __('ارتفاع الغلاف') }}</span>
@@ -129,6 +127,26 @@
                             <div><label class="label" for="cOverlay">{{ __('تعتيم الصورة') }} <span class="tabular-nums text-slate-500" data-overlay-out>{{ $d['cover']['overlay'] }}%</span></label>
                                 <input id="cOverlay" type="range" name="cover[overlay]" required min="0" max="80" step="10" value="{{ $d['cover']['overlay'] }}" class="w-full" oninput="this.form.querySelector('[data-overlay-out]').textContent = this.value + '%'"></div>
                         </div>
+                    </div>
+                </section>
+
+                {{-- العبارة (TAS-3392): نصها ومكانها وشكلها، مستقلة عن الغلاف --}}
+                <section class="card space-y-4" data-tagline-section>
+                    <h2 class="font-bold">{{ __('العبارة') }}</h2>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <div><label class="label" for="cLine">{{ __('العبارة') }}</label><input id="cLine" name="cover[tagline]" class="input" maxlength="{{ MenuDesign::TAGLINE_MAX }}" value="{{ $d['cover']['tagline'] }}" placeholder="{{ __('مثال: نكهات البيت منذ 1998') }}"></div>
+                        <div><label class="label" for="cLineEn">{{ __('العبارة بالإنجليزية') }}</label><input id="cLineEn" name="cover[tagline_en]" class="input" dir="ltr" maxlength="{{ MenuDesign::TAGLINE_MAX }}" value="{{ $d['cover']['tagline_en'] }}"></div>
+                    </div>
+                    <div><span class="label">{{ __('مكان العبارة') }}</span>
+                        <div class="grid grid-cols-2 gap-2 sm:grid-cols-5" data-tagline-pos>@foreach (MenuDesign::TAGLINE_POS as $k => $n)<label class="{{ $seg }} !px-2 text-center"><input type="radio" name="tagline[pos]" value="{{ $k }}" class="sr-only" @checked($d['tagline']['pos'] === $k)>{{ __($n) }}</label>@endforeach</div>
+                        <p class="mt-1 text-xs text-slate-500">{{ __('«تلقائي» يضعها في الغلاف إن كان فيه شعار أو اسم أو صورة، وإلا شريطًا أعلى الصفحة. و«في الغلاف» تحتاج إظهار الغلاف.') }}</p></div>
+                    <div class="grid gap-3 sm:grid-cols-2" data-tagline-look>
+                        <div><span class="label">{{ __('شكل الشريط') }}</span>
+                            <div class="grid grid-cols-2 gap-2">@foreach (MenuDesign::TAGLINE_STYLES as $k => $n)<label class="{{ $seg }} !px-2 text-center"><input type="radio" name="tagline[style]" value="{{ $k }}" class="sr-only" @checked($d['tagline']['style'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
+                        <div><span class="label">{{ __('عرض الشريط') }}</span>
+                            <div class="grid grid-cols-2 gap-2">@foreach (MenuDesign::TAGLINE_SHAPES as $k => $n)<label class="{{ $seg }} !px-2 text-center"><input type="radio" name="tagline[shape]" value="{{ $k }}" class="sr-only" @checked($d['tagline']['shape'] === $k)>{{ __($n) }}</label>@endforeach</div>
+                            <input type="hidden" name="tagline[icon]" value="0">
+                            <label class="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" name="tagline[icon]" value="1" @checked($d['tagline']['icon'])> {{ __('نجمة قبل العبارة') }}</label></div>
                     </div>
                 </section>
 
@@ -165,6 +183,24 @@
                         <div><span class="label">{{ __('ظل البطاقات') }}</span>
                             <div class="grid grid-cols-3 gap-1.5">@foreach (MenuDesign::SHADOWS as $k => [$n])<label class="{{ $seg }}"><input type="radio" name="shadow" required value="{{ $k }}" class="sr-only" @checked($d['shadow'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
                     </div>
+                </section>
+
+                {{-- الأزرار والحقول (TAS-3392): مثل تصميم المتجر الإلكتروني --}}
+                <section class="card space-y-4" data-ui-section>
+                    <h2 class="font-bold">{{ __('الأزرار والحقول') }}</h2>
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div><span class="label">{{ __('شكل الأزرار') }}</span>
+                            <div class="grid grid-cols-3 gap-2">@foreach (MenuDesign::BUTTON_SHAPES as $k => $n)<label class="{{ $seg }} !px-2 text-center"><input type="radio" name="ui[buttons]" value="{{ $k }}" class="sr-only" @checked($d['ui']['buttons'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
+                        <div><span class="label">{{ __('نمط الأزرار الأساسية') }}</span>
+                            <div class="grid grid-cols-3 gap-2">@foreach (MenuDesign::BUTTON_STYLES as $k => $n)<label class="{{ $seg }} !px-2 text-center"><input type="radio" name="ui[btn_style]" value="{{ $k }}" class="sr-only" @checked($d['ui']['btn_style'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
+                        <div><span class="label">{{ __('شرائح الأقسام') }}</span>
+                            <div class="grid grid-cols-3 gap-2">@foreach (MenuDesign::CHIP_STYLES as $k => $n)<label class="{{ $seg }} !px-2 text-center"><input type="radio" name="ui[chips]" value="{{ $k }}" class="sr-only" @checked($d['ui']['chips'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
+                        <div><span class="label">{{ __('حقول الإدخال (الجوال والاسم ورمز التحقق)') }}</span>
+                            <div class="grid grid-cols-3 gap-2">@foreach (MenuDesign::FIELD_STYLES as $k => $n)<label class="{{ $seg }} !px-2 text-center"><input type="radio" name="ui[fields]" value="{{ $k }}" class="sr-only" @checked($d['ui']['fields'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
+                        <div class="sm:col-span-2"><span class="label">{{ __('زر اللغة') }}</span>
+                            <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">@foreach (MenuDesign::LANG_STYLES as $k => $n)<label class="{{ $seg }} !px-2 text-center"><input type="radio" name="ui[lang]" value="{{ $k }}" class="sr-only" @checked($d['ui']['lang'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
+                    </div>
+                    <p class="text-xs text-slate-500">{{ __('زر السلة العائم يبقى بلون العلامة ليبقى واضحًا. وزر الدخول يظهر في الشريط العلوي حين تختاره في «الشريط العلوي» ويكون حساب العميل مفعّلًا.') }}</p>
                 </section>
 
                 {{-- شكل الأقسام والأصناف --}}
@@ -337,7 +373,13 @@
                                     </li>
                                 @endforeach
                             </ol>
-                            <div class="mt-2 grid gap-2 sm:grid-cols-3">@foreach (MenuDesign::HEADER_STYLES as $k => $n)<label class="{{ $seg }} !px-2 text-center"><input type="radio" name="header[style]" value="{{ $k }}" class="sr-only" @checked($d['header']['style'] === $k)>{{ __($n) }}</label>@endforeach</div>
+                            <div class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4" data-header-style>@foreach (MenuDesign::HEADER_STYLES as $k => $n)<label class="{{ $seg }} !px-2 text-center"><input type="radio" name="header[style]" value="{{ $k }}" class="sr-only" @checked($d['header']['style'] === $k)>{{ __($n) }}</label>@endforeach</div>
+                            <div class="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-800" data-header-custom @if ($d['header']['style'] !== 'custom') hidden @endif>
+                                <label class="flex items-center gap-2">{{ __('الخلفية') }} <input type="color" name="header[bg]" value="{{ $d['header']['bg'] ?? '#1e5aa0' }}" class="h-8 w-12 cursor-pointer rounded-lg border border-slate-300 bg-white p-0.5 dark:border-slate-600 dark:bg-slate-900"></label>
+                                <label class="flex items-center gap-2"><input type="checkbox" name="header[text_on]" value="1" @checked($d['header']['text'])> {{ __('لون النص') }}</label>
+                                <input type="color" name="header[text]" value="{{ $d['header']['text'] ?? '#ffffff' }}" class="h-8 w-12 cursor-pointer rounded-lg border border-slate-300 bg-white p-0.5 dark:border-slate-600 dark:bg-slate-900" aria-label="{{ __('لون نص الشريط') }}">
+                                <span class="text-xs text-slate-500">{{ __('بلا لون للنص يُختار الأبيض أو الأسود حسب الخلفية.') }}</span>
+                            </div>
                             <span class="label mt-3">{{ __('إطار الشعار في الشريط') }}</span>
                             <div class="grid gap-2 sm:grid-cols-3" data-header-logo-frame>@foreach (MenuDesign::HEADER_LOGO_FRAMES as $k => $n)<label class="{{ $seg }} !px-2 text-center"><input type="radio" name="header[logo_frame]" value="{{ $k }}" class="sr-only" @checked($d['header']['logo_frame'] === $k)>{{ __($n) }}</label>@endforeach</div>
                             <p class="mt-1 text-xs text-slate-500">{{ __('الترتيب من بداية الشريط. طريقة الطلب والسلة تظهران حين يكون الطلب مفعّلًا في الفرع، والنقاط في نمط تطبيقات الطلب فقط، و«شفاف فوق الغلاف» يحتاج غلافًا بصورة أو لون.') }}</p></div>
@@ -572,6 +614,12 @@
             form.querySelectorAll('[data-color-field]').forEach(f => { paintColor(f); f.querySelector('[data-color-on]').addEventListener('change', () => paintColor(f)); });
             const paintCover = () => form.querySelector('[data-cover-fields]').classList.toggle('opacity-50', !form.querySelector('[data-cover-on]').checked);
             form.querySelector('[data-cover-on]').addEventListener('change', paintCover); paintCover();
+            // اللون المخصص للشريط العلوي يظهر مع اختياره (TAS-3392)
+            const paintHdr = () => { form.querySelector('[data-header-custom]').hidden = form.querySelector('[name="header[style]"]:checked')?.value !== 'custom'; };
+            form.querySelectorAll('[name="header[style]"]').forEach(r => r.addEventListener('change', paintHdr));
+            // شكل الشريط يخص العبارة شريطًا فقط
+            const paintTag = () => { const p = form.querySelector('[name="tagline[pos]"]:checked')?.value; form.querySelector('[data-tagline-look]').classList.toggle('opacity-50', p === 'off' || p === 'cover' || p === 'header'); };
+            form.querySelectorAll('[name="tagline[pos]"]').forEach(r => r.addEventListener('change', paintTag)); paintTag();
 
             // القالب: يملأ الحقول بإعداداته، ونصوص الغلاف ووسائطه تبقى
             const set = (name, v) => form.querySelectorAll(`[name="${name}"]`).forEach(el => {

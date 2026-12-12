@@ -267,6 +267,12 @@ class MenuSettingsController extends Controller
             'art.image' => ['nullable', Rule::in(array_keys(MenuDesign::CARD_IMAGES))], 'art.add_pos' => ['nullable', Rule::in(array_keys(MenuDesign::ADD_POS))],
             'header' => ['nullable', 'array'], 'header.items' => ['nullable', 'array'], 'header.items.*' => [Rule::in(array_keys(MenuDesign::HEADER_ITEMS))],
             'header.style' => ['nullable', Rule::in(array_keys(MenuDesign::HEADER_STYLES))], 'header.logo_frame' => ['nullable', Rule::in(array_keys(MenuDesign::HEADER_LOGO_FRAMES))],
+            // العبارة والهوية والأزرار والحقول (TAS-3392)
+            'header.bg' => $color, 'header.text' => $color, 'header.text_on' => ['nullable', 'boolean'],
+            'tagline' => ['nullable', 'array'], 'tagline.pos' => ['nullable', Rule::in(array_keys(MenuDesign::TAGLINE_POS))], 'tagline.style' => ['nullable', Rule::in(array_keys(MenuDesign::TAGLINE_STYLES))],
+            'tagline.shape' => ['nullable', Rule::in(array_keys(MenuDesign::TAGLINE_SHAPES))], 'tagline.icon' => ['nullable', 'boolean'],
+            'ui' => ['nullable', 'array'], 'ui.buttons' => ['nullable', Rule::in(array_keys(MenuDesign::BUTTON_SHAPES))], 'ui.btn_style' => ['nullable', Rule::in(array_keys(MenuDesign::BUTTON_STYLES))],
+            'ui.chips' => ['nullable', Rule::in(array_keys(MenuDesign::CHIP_STYLES))], 'ui.lang' => ['nullable', Rule::in(array_keys(MenuDesign::LANG_STYLES))], 'ui.fields' => ['nullable', Rule::in(array_keys(MenuDesign::FIELD_STYLES))],
             'tab_icons' => ['nullable', 'array'], 'tab_icons.*' => ['nullable', MenuArt::iconRule()], 'tabs_style' => ['nullable', Rule::in(array_keys(MenuDesign::TABS_STYLES))],
             'slides' => ['nullable', 'array'], 'slides.shape' => ['nullable', Rule::in(array_keys(MenuDesign::SLIDE_SHAPES))],
             'slides.items' => ['nullable', 'array', 'max:'.MenuDesign::SLIDES_MAX], 'slides.items.*.image' => ['nullable', 'string', 'max:80'], 'slides.items.*.remove' => ['nullable', 'boolean'],
@@ -320,6 +326,9 @@ class MenuSettingsController extends Controller
         // الشريط العلوي بلا عناصر مختارة يبقى فارغًا (لا يعود إلى الافتراضي)، والعروض بلا أصناف كذلك
         if ($request->has('header')) {
             $data['header']['items'] = $data['header']['items'] ?? [];
+            // لون نص الشريط بلا اختيار = تلقائي حسب الخلفية
+            $data['header']['text'] = ! empty($data['header']['text_on']) ? ($data['header']['text'] ?? null) : null;
+            unset($data['header']['text_on']);
         }
         if ($request->has('offers')) {
             $data['offers']['ids'] = $data['offers']['ids'] ?? [];

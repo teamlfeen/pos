@@ -37,6 +37,14 @@
     $imgLarge = $imgs && ! $sideImg; $cornerAdd = $addPos === 'corner' && $imgLarge;
     $badge = $cardish && $art['price'] !== 'plain'; $open = $cardish && $art['card'] === 'open';
     $plainCover = $cover['style'] === 'plain'; $creative = $plainCover || $d['decor']['top'] !== 'none';
+    // العبارة (TAS-3392): «تلقائي» في الغلاف إن كان فيه ما يحملها، وإلا شريطًا أعلى الصفحة. والغلاف بلا محتوى لا يُرسم
+    $tg = $d['tagline']; $coverHas = $coverLogo || $coverName || $coverImg || $coverVid || $d['decor']['top'] !== 'none';
+    $tagPos = ! $coverLine ? 'off' : match ($tg['pos']) {
+        'auto' => $cover['on'] ? ($coverHas ? 'cover' : 'bar') : 'off',
+        'cover' => $cover['on'] ? 'cover' : 'off',
+        default => $tg['pos'],
+    };
+    $showCover = $cover['on'] && ($coverHas || $tagPos === 'cover');
     // خيارات الشراء (TAS-3046): البطاقة بأقل سعر لخياراتها، و«من» قبله إن اختلفت الأسعار
     $from = fn ($p) => ! empty($p['from']) ? __('من').' ' : '';
     // التنقل والتواصل (TAS-3046): البحث في الشريط العلوي أو في الصفحة، والأقسام بالتمرير أو قسمًا واحدًا
@@ -48,9 +56,10 @@
     $tabs = $app ? array_values(array_filter($d['tabs'], fn ($t) => $t !== 'points' || ($loyalty ?? false))) : [];
     // الشريط العلوي (TAS-3166): العناصر بترتيب التاجر، والشفاف فوق الغلاف يحتاج غلافًا بشريط
     $hdr = $d['header']['items']; $hdrStyle = $d['header']['style'];
-    if ($hdrStyle === 'transparent' && ! ($cover['on'] && ! $plainCover)) { $hdrStyle = 'solid'; }
+    if ($hdrStyle === 'transparent' && ! ($showCover && ! $plainCover)) { $hdrStyle = 'solid'; }
     $hdrClass = match ($hdrStyle) {
         'accent' => 'md-hdr-accent border-transparent',
+        'custom' => 'md-hdr-custom border-transparent',
         'transparent' => 'md-hdr-clear border-transparent',
         default => 'border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95',
     };
@@ -170,6 +179,10 @@
         .md-hdr-accent .input{border-color:transparent}
         .md-hdr-accent .bg-brand-600{background:var(--md-bgc);color:var(--md-accent);border-color:var(--md-bgc)}
         .md-hdr-clear{background:transparent;color:#fff}
+        /* زر الدخول في السلة (TAS-3392): بطاقة بلون العلامة بدل زر شفاف */
+        .md-login{border-radius:calc(var(--md-r) * .5 + 8px);border-color:color-mix(in srgb,var(--md-accent) 45%,transparent);background:color-mix(in srgb,var(--md-accent) 7%,transparent)}
+        .md-login:hover{background:color-mix(in srgb,var(--md-accent) 13%,transparent)}
+        .md-login-ic{background:var(--md-accent);color:var(--md-bgc)}
         .md-hdr-clear.md-hdr-on{color:inherit;box-shadow:0 1px 0 rgb(0 0 0/.08);backdrop-filter:blur(8px)}
         html:not(.dark) .md-hdr-clear.md-hdr-on{background:rgb(255 255 255/.95);color:#1e293b}
         html.dark .md-hdr-clear.md-hdr-on{background:rgb(15 23 42/.95);color:#f1f5f9}
@@ -180,16 +193,23 @@
 </head>
 <body class="md md-{{ $d['template'] }} min-h-screen bg-slate-100 {{ $table || $contact || $ordering || $app ? 'pb-[calc(7rem+env(safe-area-inset-bottom))]' : 'pb-8' }} font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100" data-menu-design="{{ $d['template'] }}" data-items="{{ $style }}" data-cats="{{ $d['cats'] }}" data-cats-mode="{{ $d['cats_mode'] }}">
     @include('partials.brand-loader', ['est' => $est, 'logo' => $logo, 'name' => $brand, 'color' => 'var(--md-accent)'])
+    @if ($tagPos === 'bar')
+        {{-- العبارة شريطًا بلون العلامة أو بلون خفيف منها أو بإطار (TAS-3392) --}}
+        <p @class(['md-tag', 'md-tag-'.$tg['style'], 'md-tag-inset' => $tg['shape'] === 'inset']) data-menu-tagline="bar">
+            @if ($tg['icon'])<svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.2 6.1 6.3.4-4.9 4 1.6 6.2L12 15.7l-5.2 3.5 1.6-6.2-4.9-4 6.3-.4z"/></svg>@endif
+            <span>{{ $coverLine }}</span>
+        </p>
+    @endif
     @if ($hdrStyle === 'transparent')@include('restaurant.partials.menu-header')@endif
-    @if ($cover['on'] && $plainCover)
+    @if ($showCover && $plainCover)
         {{-- الغلاف على خلفية الصفحة: زخرفة، والاسم بخطه الزخرفي، والعبارة بحروف متباعدة --}}
         <section @class(['md-cover-plain px-6 pb-4 pt-8', 'text-center' => ! $coverStart, 'text-start' => $coverStart]) data-menu-cover data-cover-style="plain" data-cover-align="{{ $cover['align'] }}">
             @if ($d['decor']['top'] !== 'none'){{ \App\Support\MenuArt::top($d['decor']['top'], 'md-decor-top mx-auto mb-1 h-12 w-auto sm:h-16') }}@endif
             @if ($coverLogo)<img src="{{ $logo }}" alt="{{ $coverName ? '' : $coverTitle }}" data-menu-logo data-logo-frame="{{ $cover['logo_frame'] }}" @class(['md-cover-logo mb-3 w-auto max-w-[min(75vw,28rem)]', 'mx-auto' => ! $coverStart, $logoBox]) style="--lh: {{ $logoH }}px; --lh-lg: {{ $logoHLg }}px">@endif
             @if ($coverName)<p class="md-t text-5xl font-bold leading-tight sm:text-6xl" data-cover-name>{{ $coverTitle }}</p>@endif
-            @if ($coverLine)<p @class(['mt-3 max-w-xl', 'mx-auto' => ! $coverStart, 'md-spaced' => $cover['spaced'], 'md-spaced-ar' => $cover['spaced'] && preg_match('/\p{Arabic}/u', $coverLine), 'text-sm opacity-80 sm:text-base' => ! $cover['spaced']])><span>{{ $coverLine }}</span></p>@endif
+            @if ($tagPos === 'cover')<p data-menu-tagline="cover" @class(['mt-3 max-w-xl', 'mx-auto' => ! $coverStart, 'md-spaced' => $cover['spaced'], 'md-spaced-ar' => $cover['spaced'] && preg_match('/\p{Arabic}/u', $coverLine), 'text-sm opacity-80 sm:text-base' => ! $cover['spaced']])><span>{{ $coverLine }}</span></p>@endif
         </section>
-    @elseif ($cover['on'])
+    @elseif ($showCover)
         {{-- الغلاف: صورة أو فيديو قصير بتعتيم، والشعار في الوسط، والاسم والعبارة --}}
         <section class="md-cover relative isolate grid overflow-hidden px-6 py-8 {{ $coverStart ? 'place-items-center justify-items-start text-start' : 'place-items-center text-center' }} {{ $coverImg || $coverVid ? 'text-white' : 'bg-brand-600 text-on-brand' }}" style="min-height: {{ \App\Support\MenuDesign::COVER_HEIGHTS[$cover['height']][1] }}px" data-menu-cover data-cover-align="{{ $cover['align'] }}" data-cover-fit="{{ $cover['fit'] }}">
             @if ($coverVid)
@@ -202,7 +222,7 @@
                 @if ($d['decor']['top'] !== 'none'){{ \App\Support\MenuArt::top($d['decor']['top'], 'mx-auto mb-2 h-10 w-auto opacity-90') }}@endif
                 @if ($coverLogo)<img src="{{ $logo }}" alt="{{ $coverName ? '' : $coverTitle }}" data-menu-logo data-logo-frame="{{ $cover['logo_frame'] }}" @class(['md-cover-logo mb-3 w-auto max-w-[min(75vw,28rem)]', 'mx-auto' => ! $coverStart, $logoBox]) style="--lh: {{ $logoH }}px; --lh-lg: {{ $logoHLg }}px">@endif
                 @if ($coverName)<p class="md-t text-3xl font-bold leading-tight sm:text-4xl" data-cover-name>{{ $coverTitle }}</p>@endif
-                @if ($coverLine)<p @class(['mt-2', 'md-spaced' => $cover['spaced'], 'md-spaced-ar' => $cover['spaced'] && preg_match('/\p{Arabic}/u', $coverLine), 'text-sm opacity-90 sm:text-base' => ! $cover['spaced']])><span>{{ $coverLine }}</span></p>@endif
+                @if ($tagPos === 'cover')<p data-menu-tagline="cover" @class(['mt-2', 'md-spaced' => $cover['spaced'], 'md-spaced-ar' => $cover['spaced'] && preg_match('/\p{Arabic}/u', $coverLine), 'text-sm opacity-90 sm:text-base' => ! $cover['spaced']])><span>{{ $coverLine }}</span></p>@endif
             </div>
         </section>
     @endif
@@ -583,9 +603,9 @@
                     <div class="mt-3 space-y-3 border-t border-slate-100 pt-3 dark:border-slate-800" id="mFields">
                         <button type="button" onclick="M.way()" class="flex w-full items-center justify-between rounded-xl bg-slate-100 px-3 py-2 text-sm dark:bg-slate-800"><span><span class="text-slate-500">{{ __('طريقة الطلب') }}:</span> <b data-way-name></b></span><span class="font-semibold">{{ __('تغيير') }}</span></button>
                         @if ($custMode !== 'guest')<div id="mWho" class="space-y-2" data-who="{{ $custMode }}"></div>@endif
-                        <div class="grid grid-cols-2 gap-3" id="mGuest">
+                        <div class="grid gap-3 sm:grid-cols-2" id="mGuest">
                             <div><label class="label" for="fName">{{ __('الاسم') }}</label><input id="fName" class="input" maxlength="60" autocomplete="name" required></div>
-                            <div data-for="pickup curbside delivery dine_in"><label class="label" for="fPhone">{{ __('الجوال') }}</label><input id="fPhone" type="tel" class="input" dir="ltr" maxlength="16" autocomplete="tel" inputmode="tel" placeholder="05xxxxxxxx"></div>
+                            <div data-for="pickup curbside delivery dine_in"><label class="label" for="fPhone">{{ __('الجوال') }}</label><div class="md-tel" dir="ltr"><span class="md-tel-cc" dir="ltr" aria-hidden="true"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg><span class="md-tel-flag">🇸🇦</span></span><input id="fPhone" type="tel" class="input" dir="ltr" maxlength="16" autocomplete="tel" inputmode="tel" placeholder="05xxxxxxxx"></div></div>
                         </div>
                         @php $din = $ways['dine_in'] ?? null; $car = $ways['curbside']['fields'] ?? []; $point = $methods['point'] ?? null; @endphp
                         <div data-for="dine_in" class="grid grid-cols-3 gap-3">
@@ -675,7 +695,7 @@
                             <div id="fGiftBox" class="hidden space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
                                 <div class="grid grid-cols-2 gap-2">
                                     <div><label class="label" for="fGiftName">{{ __('اسم المستلم') }}</label><input id="fGiftName" class="input" dir="auto" maxlength="60" autocomplete="off"></div>
-                                    <div><label class="label" for="fGiftPhone">{{ __('جوال المستلم') }}</label><input id="fGiftPhone" type="tel" class="input" dir="ltr" maxlength="16" inputmode="tel" autocomplete="off" placeholder="05xxxxxxxx"></div>
+                                    <div><label class="label" for="fGiftPhone">{{ __('جوال المستلم') }}</label><div class="md-tel" dir="ltr"><span class="md-tel-cc" dir="ltr" aria-hidden="true"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg><span class="md-tel-flag">🇸🇦</span></span><input id="fGiftPhone" type="tel" class="input" dir="ltr" maxlength="16" inputmode="tel" autocomplete="off" placeholder="05xxxxxxxx"></div></div>
                                 </div>
                                 <div><label class="label" for="fGiftCard">{{ __('رسالة البطاقة') }} <span class="text-xs font-normal text-slate-500">({{ __('اختياري') }})</span></label><textarea id="fGiftCard" rows="2" class="input" dir="auto" maxlength="200" placeholder="{{ __('تُكتب على بطاقة ترافق الطلب') }}"></textarea></div>
                                 <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="fGiftHide" class="size-4" checked>{{ __('أخفِ السعر عن المستلم') }}</label>
@@ -1348,7 +1368,7 @@
             const AURL = @js($acct ? route('branch.menu.account', $branch->menuKey(), false) : null), CMODE = @js($custMode);
             const AT = @js(! $acct ? [] : [
                 'home' => __('الرئيسية'), 'orders' => __('طلباتي'), 'points' => __('النقاط'), 'account' => __('حسابي'), 'login' => __('تسجيل الدخول'),
-                'as' => __('تطلب باسم :n'), 'switch' => __('حساب آخر'), 'login_need' => __('سجّل دخولك برقم جوالك لإرسال الطلب'), 'login_opt' => __('سجّل دخولك لتحفظ طلباتك ونقاطك'),
+                'as' => __('تطلب باسم :n'), 'switch' => __('حساب آخر'), 'login_need' => __('سجّل دخولك برقم جوالك لإرسال الطلب'), 'login_opt' => __('سجّل دخولك لتحفظ طلباتك ونقاطك'), 'login_sub' => __('برقم جوالك ورمز تحقق يصلك فورًا'), 'phone_hint' => __('يصلك رمز التحقق برسالة نصية على هذا الرقم.'), 'signin' => __('دخول'),
                 'or_guest' => __('أو أكمل كعميل سريع بالاسم والجوال:'), 'phone' => __('رقم الجوال'), 'send' => __('أرسل رمز التحقق'), 'code' => __('رمز التحقق'),
                 'sent' => __('أرسلنا رمزًا من 4 أرقام إلى :p'), 'sent_sandbox' => __('منيو تجريبي، فلا تُرسل رسالة إلى :p'), 'sandbox' => __('حساب تجربة — رمز التحقق دائمًا :code'), 'verify' => __('تحقق'), 'resend' => __('إعادة إرسال الرمز'), 'change_phone' => __('تغيير الرقم'),
                 'name' => __('الاسم'), 'email' => __('البريد الإلكتروني (اختياري)'), 'finish' => __('إنشاء الحساب'), 'welcome' => __('أهلًا :n'),
@@ -1364,7 +1384,9 @@
                 if (!AURL) return;
                 try { const r = await fetch(AURL, {headers: {Accept: 'application/json'}, cache: 'no-store'}); if (r.ok) setAcc(await r.json()); } catch {}
             }
-            function setAcc(d) { acc = d; paintWho(); paintPts(); if ($('mAcct')?.open) paintAcct(); }
+            function setAcc(d) { acc = d; paintWho(); paintPts(); paintHdrAcct(); if ($('mAcct')?.open) paintAcct(); }
+            // زر الحساب في الشريط العلوي (TAS-3392): «دخول» للزائر، والاسم الأول للعميل الداخل
+            function paintHdrAcct() { const l = document.querySelector('[data-acct-label]'); if (l) l.textContent = acc?.customer ? acc.customer.name.split(' ')[0] : AT.signin; }
             function paintPts() {
                 const b = $('mAppPts'), p = acc?.points; if (!b) return;
                 b.classList.toggle('hidden', !p); b.classList.toggle('flex', !!p);
@@ -1379,12 +1401,12 @@
                 if ($('fPhone')) $('fPhone').required = !hide && !!way && way !== 'dine_in';
                 box.innerHTML = c
                     ? `<div class="flex items-center gap-3 rounded-xl bg-slate-100 px-3 py-2 text-sm dark:bg-slate-800"><span class="grid size-9 shrink-0 place-items-center rounded-full bg-brand-600 font-bold text-on-brand">${esc(c.name.slice(0, 1))}</span><span class="min-w-0 flex-1"><b class="block truncate">${esc(AT.as.replace(':n', c.name))}</b><span class="text-xs text-slate-500" dir="ltr">${esc(c.phone || '')}</span></span><button type="button" class="shrink-0 text-xs font-semibold underline" data-acc-out>${esc(AT.switch)}</button></div>`
-                    : acc && !acc.login ? '' : `<button type="button" class="btn ${CMODE === 'login' ? 'btn-primary' : 'btn-ghost'} w-full" data-acc-login>${esc(CMODE === 'login' ? AT.login_need : AT.login_opt)}</button>${CMODE === 'both' ? `<p class="text-center text-xs text-slate-500">${esc(AT.or_guest)}</p>` : ''}`;
+                    : acc && !acc.login ? '' : `<button type="button" class="md-login flex w-full items-center gap-3 border-2 px-3 py-3 text-start" data-acc-login><span class="md-login-ic grid size-10 shrink-0 place-items-center rounded-full"><svg class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/></svg></span><span class="min-w-0 flex-1"><b class="block text-sm">${esc(CMODE === 'login' ? AT.login_need : AT.login_opt)}</b><span class="block text-xs opacity-70">${esc(AT.login_sub)}</span></span><svg class="size-4 shrink-0 opacity-60 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>${CMODE === 'both' ? `<p class="text-center text-xs text-slate-500">${esc(AT.or_guest)}</p>` : ''}`;
                 if (acc && !acc.login && !c) $('mGuest')?.classList.remove('hidden');
             }
             const loginForm = why => {
                 if (acc && !acc.login) return `<p class="rounded-xl bg-slate-100 p-4 text-center text-sm dark:bg-slate-800">${esc(AT.unavailable)}</p>`;
-                const f = aStep === 'phone' ? `<label class="label" for="aPhone">${esc(AT.phone)}</label><input id="aPhone" type="tel" class="input" dir="ltr" maxlength="16" inputmode="tel" autocomplete="tel" placeholder="05xxxxxxxx" value="${esc(aPhone || me.phone || '')}" required><button class="btn btn-primary mt-3 w-full">${esc(AT.send)}</button>`
+                const f = aStep === 'phone' ? `<label class="label" for="aPhone">${esc(AT.phone)}</label><div class="md-tel" dir="ltr"><span class="md-tel-cc" dir="ltr" aria-hidden="true"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg><span class="md-tel-flag">🇸🇦</span></span><input id="aPhone" type="tel" class="input" dir="ltr" maxlength="16" inputmode="tel" autocomplete="tel" placeholder="05xxxxxxxx" value="${esc(aPhone || me.phone || '')}" required></div><p class="mt-1.5 text-xs text-slate-500">${esc(AT.phone_hint)}</p><button class="btn btn-primary mt-3 w-full">${esc(AT.send)}</button>`
                     : aStep === 'code' ? `<p class="mb-2 text-sm">${esc((aSandbox ? AT.sent_sandbox : AT.sent).replace(':p', aPhone))}</p><label class="label" for="aCode">${esc(AT.code)}</label><input id="aCode" class="input text-center text-2xl tracking-[.5em]" dir="ltr" maxlength="${aLen}" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{${aLen}}" required><button class="btn btn-primary mt-3 w-full">${esc(AT.verify)}</button><div class="mt-2 flex justify-between text-sm"><button type="button" class="underline" data-a-step="phone">${esc(AT.change_phone)}</button><button type="button" class="underline" data-a-resend>${esc(AT.resend)}</button></div>`
                     : `<label class="label" for="aName">${esc(AT.name)}</label><input id="aName" class="input" maxlength="60" autocomplete="name" value="${esc(me.name || '')}" required><label class="label mt-3" for="aEmail">${esc(AT.email)}</label><input id="aEmail" type="email" class="input" dir="ltr" maxlength="190" autocomplete="email"><button class="btn btn-primary mt-3 w-full">${esc(AT.finish)}</button>`;
                 return `${why ? `<p class="mb-4 text-sm text-slate-500">${esc(why)}</p>` : ''}<form id="aForm" novalidate>${f}<p id="aErr" class="mt-2 hidden text-sm font-semibold text-rose-600" role="alert"></p><p id="aDebug" class="mt-2 text-center text-xs text-slate-400" dir="ltr"></p></form>`;

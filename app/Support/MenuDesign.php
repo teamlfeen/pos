@@ -176,9 +176,10 @@ class MenuDesign
     public const TABS_STYLES = ['both' => 'أيقونة واسم', 'icons' => 'أيقونات فقط', 'labels' => 'أسماء فقط'];
 
     /** الشريط العلوي (TAS-3166): ما يظهر فيه بالترتيب، وشكله */
-    public const HEADER_ITEMS = ['logo' => 'الشعار', 'name' => 'الاسم', 'ways' => 'طريقة الطلب', 'search' => 'البحث', 'cart' => 'السلة', 'points' => 'النقاط', 'lang' => 'اللغة والوضع الداكن'];
+    public const HEADER_ITEMS = ['logo' => 'الشعار', 'name' => 'الاسم', 'ways' => 'طريقة الطلب', 'search' => 'البحث', 'cart' => 'السلة', 'points' => 'النقاط', 'account' => 'تسجيل الدخول والحساب', 'lang' => 'اللغة والوضع الداكن'];
 
-    public const HEADER_STYLES = ['solid' => 'ثابت بلون الصفحة', 'transparent' => 'شفاف فوق الغلاف', 'accent' => 'بلون التمييز'];
+    /** custom (TAS-3392): خلفية الشريط ونصه بلونين يختارهما التاجر */
+    public const HEADER_STYLES = ['solid' => 'ثابت بلون الصفحة', 'transparent' => 'شفاف فوق الغلاف', 'accent' => 'بلون التمييز', 'custom' => 'لون تختاره'];
 
     /** شكل بطاقة الصنف (TAS-3166): الصورة وموضع زر الإضافة. auto = حسب شكل الأصناف */
     public const CARD_IMAGES = ['auto' => 'حسب شكل الأصناف', 'large' => 'صورة كبيرة', 'side' => 'صورة جانبية', 'none' => 'بلا صورة'];
@@ -192,6 +193,35 @@ class MenuDesign
 
     /** أزرار طريقة الطلب (طلب حسن 12/12): في الصفحة بترتيبها، أو بلا أزرار فيختارها الزبون عند إتمام الطلب */
     public const WAYS_POS = ['page' => 'أزرار في الصفحة بترتيبها', 'off' => 'تُختار عند إتمام الطلب'];
+
+    /**
+     * العبارة (TAS-3392): مكانها وشكلها. «تلقائي» يضعها في الغلاف إن كان فيه شعار أو اسم أو صورة، وإلا شريطًا أعلى الصفحة،
+     * فلا تبقى سطرًا رماديًا معزولًا فوق الشريط العلوي. والشريط يأخذ لون العلامة أو لونًا خفيفًا منها أو إطارًا.
+     */
+    public const TAGLINE_POS = ['auto' => 'تلقائي', 'bar' => 'شريط أعلى الصفحة', 'header' => 'في الشريط العلوي تحت الاسم', 'cover' => 'في الغلاف', 'off' => 'مخفية'];
+
+    public const TAGLINE_STYLES = ['brand' => 'بلون العلامة', 'soft' => 'لون خفيف من العلامة', 'outline' => 'بإطار', 'plain' => 'نص فقط'];
+
+    public const TAGLINE_SHAPES = ['full' => 'بعرض الشاشة', 'inset' => 'كبسولة بهامش'];
+
+    /**
+     * الهوية والأزرار والحقول (TAS-3392)، كما في تصميم المتجر الإلكتروني: شكل الأزرار ونمطها، وشرائح الأقسام،
+     * وزر اللغة، وحقول الإدخال (الجوال ورمز التحقق والاسم)، ولون الشريط العلوي المخصص.
+     */
+    public const BUTTON_SHAPES = ['pill' => 'كبسولة', 'rounded' => 'زوايا مستديرة', 'square' => 'زوايا حادة'];
+
+    /** نصف قطر كل شكل بالبكسل */
+    public const BUTTON_RADII = ['pill' => 999, 'rounded' => 12, 'square' => 4];
+
+    public const BUTTON_STYLES = ['fill' => 'ممتلئ بلون العلامة', 'soft' => 'لون خفيف', 'outline' => 'بإطار'];
+
+    public const CHIP_STYLES = ['outline' => 'بإطار', 'soft' => 'خلفية خفيفة', 'underline' => 'خط تحت المختار'];
+
+    public const LANG_STYLES = ['pill' => 'كبسولة بأيقونة ورمز اللغة', 'full' => 'أيقونة واسم اللغة', 'icon' => 'أيقونة فقط', 'text' => 'رمز اللغة فقط'];
+
+    public const FIELD_STYLES = ['boxed' => 'صندوق بإطار واضح', 'filled' => 'خلفية بلا إطار', 'line' => 'خط سفلي'];
+
+    public const UI = ['buttons' => 'pill', 'btn_style' => 'fill', 'chips' => 'outline', 'lang' => 'pill', 'fields' => 'boxed'];
 
     /** إطار شعار الشريط العلوي: بلا إطار يعرض الشعار بلا خلفية (طلب حسن 12/12) */
     public const HEADER_LOGO_FRAMES = ['none' => 'بلا إطار', 'card' => 'مربع أبيض', 'circle' => 'دائرة بيضاء'];
@@ -260,7 +290,10 @@ class MenuDesign
         'layout' => 'page', 'tabs' => ['home', 'orders', 'points', 'account'],
         // TAS-3166
         'tab_icons' => self::TAB_ICONS, 'tabs_style' => 'both',
-        'header' => ['items' => ['logo', 'name', 'ways', 'search', 'cart', 'points', 'lang'], 'style' => 'solid', 'logo_frame' => 'none'],
+        'header' => ['items' => ['logo', 'name', 'ways', 'search', 'cart', 'points', 'account', 'lang'], 'style' => 'solid', 'logo_frame' => 'none', 'bg' => null, 'text' => null],
+        // TAS-3392
+        'tagline' => ['pos' => 'auto', 'style' => 'brand', 'shape' => 'full', 'icon' => true],
+        'ui' => self::UI,
         'slides' => ['items' => [], 'shape' => 'wide'],
         'offers' => ['title' => null, 'title_en' => null, 'ids' => []],
         'block_style' => ['popular' => 'row', 'offers' => 'row'],
@@ -371,7 +404,7 @@ class MenuDesign
             $out['cover'][$k] = $design['cover'][$k];
         }
         // هوية التاجر لا تتبع القالب: التواصل والشعار والتنقل
-        foreach (['contact', 'logo', 'cats_mode', 'search', 'add_button', 'tabs', 'tab_icons', 'tabs_style', 'header', 'slides', 'offers', 'block_style'] as $k) {
+        foreach (['contact', 'logo', 'cats_mode', 'search', 'add_button', 'tabs', 'tab_icons', 'tabs_style', 'header', 'slides', 'offers', 'block_style', 'tagline', 'ui'] as $k) {
             $out[$k] = $design[$k];
         }
         // البحث في الشريط العلوي جزء من نمط التطبيقات
@@ -552,6 +585,26 @@ class MenuDesign
             'items' => isset($h['items']) && is_array($h['items']) ? array_values(array_unique(array_filter($h['items'], fn ($k) => is_string($k) && isset(self::HEADER_ITEMS[$k])))) : $b['header']['items'],
             'style' => $pick($h['style'] ?? null, self::HEADER_STYLES, $b['header']['style']),
             'logo_frame' => $pick($h['logo_frame'] ?? null, self::HEADER_LOGO_FRAMES, $b['header']['logo_frame']),
+            'bg' => $color($h['bg'] ?? null), 'text' => $color($h['text'] ?? null),
+        ];
+        // اللون المخصص بلا خلفية يعود إلى الثابت
+        if ($out['header']['style'] === 'custom' && ! $out['header']['bg']) {
+            $out['header']['style'] = 'solid';
+        }
+        $tg = (array) ($d['tagline'] ?? []);
+        $out['tagline'] = [
+            'pos' => $pick($tg['pos'] ?? null, self::TAGLINE_POS, 'auto'),
+            'style' => $pick($tg['style'] ?? null, self::TAGLINE_STYLES, 'brand'),
+            'shape' => $pick($tg['shape'] ?? null, self::TAGLINE_SHAPES, 'full'),
+            'icon' => (bool) ($tg['icon'] ?? true),
+        ];
+        $ui = (array) ($d['ui'] ?? []);
+        $out['ui'] = [
+            'buttons' => $pick($ui['buttons'] ?? null, self::BUTTON_SHAPES, 'pill'),
+            'btn_style' => $pick($ui['btn_style'] ?? null, self::BUTTON_STYLES, 'fill'),
+            'chips' => $pick($ui['chips'] ?? null, self::CHIP_STYLES, 'outline'),
+            'lang' => $pick($ui['lang'] ?? null, self::LANG_STYLES, 'pill'),
+            'fields' => $pick($ui['fields'] ?? null, self::FIELD_STYLES, 'boxed'),
         ];
         $sl = (array) ($d['slides'] ?? []);
         $out['slides'] = [
@@ -735,8 +788,60 @@ class MenuDesign
         if ($d['radius'] === 'none') {
             $out[] = '.md-chip{border-radius:0}';
         }
+        $out[] = self::uiCss($d);
 
         return implode("\n", $out);
+    }
+
+    /** الهوية والأزرار والحقول (TAS-3392): متغيرات على .md وقواعد حسب اختيار التاجر */
+    private static function uiCss(array $d): string
+    {
+        $ui = $d['ui'];
+        $mix = fn (int $pct, string $to = 'transparent') => "color-mix(in srgb,var(--md-accent) {$pct}%,$to)";
+        $out = ['.md{--md-btn-r:'.self::BUTTON_RADII[$ui['buttons']].'px}'];
+        // الأزرار: الشكل لكل زر، والنمط للأزرار الأساسية وزر الإضافة (زر السلة العائم يبقى ممتلئًا ليبقى واضحًا)
+        $out[] = '.md :is(.btn,[data-add],[data-lang-btn],[data-hdr-acct],#mCartBtn,[data-hdr-cart]){border-radius:var(--md-btn-r)}';
+        $btn = '.md :is(.btn-primary,[data-add])';
+        $out[] = match ($ui['btn_style']) {
+            'soft' => "$btn{background:{$mix(14)}!important;color:var(--md-accent)!important;border-color:transparent!important;box-shadow:none}",
+            'outline' => "$btn{background:transparent!important;color:var(--md-accent)!important;border-color:transparent!important;box-shadow:inset 0 0 0 2px var(--md-accent)}",
+            default => '',
+        };
+        // شرائح الأقسام في الشريط العلوي
+        $out[] = match ($ui['chips']) {
+            'soft' => '.md .md-chip{border-color:transparent;background:color-mix(in srgb,currentColor 9%,transparent)}',
+            'underline' => '.md .md-chip{border-width:0 0 2px;border-color:transparent;border-radius:0!important;padding-inline:.4rem}.md .md-chip[aria-current=true]{background:transparent!important;color:inherit!important;border-color:currentColor!important}',
+            default => '',
+        };
+        // الحقول: كبيرة واضحة (16px تمنع تكبير iOS)، وحد بلون العلامة عند الكتابة. البحث له شكله
+        $f = '.md .input:not(#mQ)';
+        $out[] = "$f{min-height:3rem;font-size:1rem;padding-inline:.9rem}$f:focus{border-color:var(--md-accent)!important;box-shadow:0 0 0 3px {$mix(18)}!important}";
+        $out[] = match ($ui['fields']) {
+            'filled' => "$f{border-color:transparent;background:color-mix(in srgb,currentColor 6%,transparent)}$f:focus{background:transparent}",
+            'line' => "$f{border-width:0 0 2px;border-radius:0;background:transparent;padding-inline:.25rem}$f:focus{box-shadow:none!important}",
+            default => "$f{border-width:1.5px;border-radius:calc(var(--md-r) * .5 + 8px)}",
+        };
+        // حقل الجوال: أيقونة ورمز الدولة قبل الرقم
+        $out[] = '.md-tel{position:relative}.md-tel>.input{padding-left:4.25rem!important;padding-right:.9rem!important;direction:ltr;text-align:left;letter-spacing:.04em;font-weight:600}.md-tel-cc{position:absolute;inset-block:0;left:.85rem;display:flex;align-items:center;gap:.35rem;font-size:.85rem;font-weight:700;opacity:.75;pointer-events:none;padding-right:.6rem;border-right:1px solid color-mix(in srgb,currentColor 25%,transparent);margin-block:.7rem}.md-tel-flag{font-size:1.05rem;line-height:1}';
+        // الشريط العلوي بلون مخصص
+        if ($d['header']['style'] === 'custom') {
+            $tx = $d['header']['text'] ?? (self::light($d['header']['bg']) ? '#111111' : '#ffffff');
+            $out[] = ".md-hdr-custom{background:{$d['header']['bg']};color:$tx}.md-hdr-custom .input{border-color:transparent}";
+        }
+        // العبارة شريطًا (TAS-3392)
+        $out[] = '.md-tag{display:flex;align-items:center;justify-content:center;gap:.5rem;padding:.55rem 1rem;text-align:center;font-size:.875rem;font-weight:600;line-height:1.5}';
+        $out[] = '.md-tag-brand{background:var(--md-accent);color:var(--md-bgc)}.md-tag-soft{background:'.$mix(13, 'var(--md-bgc)').';color:var(--md-accent)}.md-tag-outline{color:var(--md-accent);box-shadow:inset 0 0 0 1px '.$mix(40).'}.md-tag-plain{opacity:.85}';
+        $out[] = '.md-tag-inset{margin:.6rem auto 0;width:fit-content;max-width:calc(100% - 2rem);border-radius:var(--md-btn-r);padding-inline:1.1rem}';
+
+        return implode("\n", $out);
+    }
+
+    /** لون فاتح؟ (لاختيار نص داكن أو فاتح فوقه) */
+    private static function light(string $hex): bool
+    {
+        [$r, $g, $b] = sscanf($hex, '#%02x%02x%02x');
+
+        return (0.299 * $r + 0.587 * $g + 0.114 * $b) > 160;
     }
 
     private static function fontFaces(string $key): string

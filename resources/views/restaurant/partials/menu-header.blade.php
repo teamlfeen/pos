@@ -1,6 +1,9 @@
 {{-- الشريط العلوي (TAS-3166): عناصره بترتيب التاجر وشكله (ثابت، أو شفاف فوق الغلاف، أو بلون التمييز). في نمط تطبيقات الطلب (TAS-3157) فيه طريقة الطلب والنقاط والسلة --}}
 @php
-    $grow = false; $tail = ['points', 'cart', 'lang'];
+    $grow = false; $tail = ['points', 'cart', 'account', 'lang'];
+    // العبارة في الشريط (TAS-3392): تحت الاسم، أو سطر تحت الشريط إن لم يظهر الاسم
+    $tagHere = ($tagPos ?? 'off') === 'header'; $nameShown = in_array('name', $hdr, true) && ! ($ways && ! $table && in_array('ways', $hdr, true) && $app);
+    $ui = $d['ui']; $acctBtn = ($acct ?? false) && ! in_array('account', $tabs, true);
     $wayBtn = $ways && ! $table && in_array('ways', $hdr, true);
     $hdrFrame = $d['header']['logo_frame'] ?? 'none';
 @endphp
@@ -18,6 +21,7 @@
                 @php $grow = true; @endphp
                 <div class="min-w-0 flex-1">
                     <h1 class="md-h truncate text-lg font-bold leading-6">{{ $brand }}</h1>
+                    @if ($tagHere)<p class="truncate text-xs leading-5 opacity-80" data-menu-tagline="header">{{ $coverLine }}</p>@endif
                     @if ($switch && ! $app)
                         {{-- تبديل الفرع (TAS-2947): لكل فرع منيوه ورابطه --}}
                         <label class="sr-only" for="mBranch">{{ __('الفرع') }}</label>
@@ -33,7 +37,7 @@
             @elseif ($item === 'ways' && $wayBtn)
                 @php $full = $app || ! in_array('name', $hdr, true); $grow = $grow || $full; @endphp
                 <button type="button" onclick="M.way()" @if (! $full) title="{{ __('طريقة الطلب') }}" @endif @class(['min-w-0 text-start', 'flex-1' => $full, 'shrink-0 rounded-full border border-current/20 px-3 py-1.5' => ! $full]) data-app-way>
-                    @if ($full)<span class="block truncate text-[11px] leading-4 opacity-70">{{ $brand }}</span>@endif
+                    @if ($full)<span class="block truncate text-xs leading-5 opacity-75">{{ $brand }}</span>@endif
                     <span class="flex min-w-0 items-center gap-1 {{ $full ? 'font-bold leading-5' : 'text-xs font-semibold' }}">
                         <svg class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0114 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
                         <span @class(['truncate', 'max-sm:sr-only' => ! $full]) data-way-name data-way-empty="{{ __('اختر طريقة الطلب') }}">{{ __('اختر طريقة الطلب') }}</span>
@@ -57,13 +61,29 @@
                         <span class="absolute -end-1 -top-1 hidden min-w-5 rounded-full bg-rose-600 px-1 text-center text-[11px] font-bold leading-5 text-white tabular-nums" data-cart-n>0</span>
                     </button>
                 @endif
+            @elseif ($item === 'account' && $acctBtn)
+                {{-- الدخول والحساب (TAS-3392): زر واضح بأيقونة، ويصير الحرف الأول من اسم العميل بعد دخوله --}}
+                <button type="button" onclick="M.tab('account')" class="flex h-10 shrink-0 items-center gap-1.5 border border-current/25 px-3 text-sm font-bold" aria-label="{{ __('حسابي') }}" data-hdr-acct>
+                    <svg class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/></svg>
+                    <span class="max-sm:sr-only" data-acct-label>{{ __('دخول') }}</span>
+                </button>
             @elseif ($item === 'lang')
-                <a href="{{ request()->url() }}?lang={{ $en ? 'ar' : 'en' }}" class="btn btn-ghost shrink-0 !px-3 text-sm font-bold !text-current" lang="{{ $en ? 'ar' : 'en' }}" hreflang="{{ $en ? 'ar' : 'en' }}">{{ $en ? 'عربي' : 'EN' }}</a>
+                {{-- زر اللغة (TAS-3392): كبسولة بأيقونة ورمز اللغة، أو باسمها، أو أيقونة فقط، أو الرمز وحده --}}
+                @php $lng = $ui['lang']; $to = $en ? 'ar' : 'en'; @endphp
+                <a href="{{ request()->url() }}?lang={{ $to }}" lang="{{ $to }}" hreflang="{{ $to }}" @if ($lng === 'icon') aria-label="{{ $en ? 'العربية' : 'English' }}" @endif data-lang-btn="{{ $lng }}"
+                   @class(['flex h-10 shrink-0 items-center justify-center gap-1 text-sm font-bold', 'border border-current/25 px-2.5' => $lng === 'pill' || $lng === 'full', 'w-10 border border-current/25' => $lng === 'icon', 'px-2 hover:opacity-80' => $lng === 'text'])>
+                    @if ($lng !== 'text')<svg class="size-[1.15rem] shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>@endif
+                    @if ($lng === 'full')<span class="max-sm:hidden">{{ $en ? 'العربية' : 'English' }}</span><span class="sm:hidden">{{ $en ? 'عربي' : 'EN' }}</span>
+                    @elseif ($lng !== 'icon')<span>{{ $en ? 'عربي' : 'EN' }}</span>@endif
+                </a>
                 <button type="button" @class(['btn btn-ghost shrink-0 !px-3 !text-current', 'hidden' => $d['mode'] !== 'toggle']) onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'" aria-label="{{ __('الوضع الداكن') }}">◐</button>
             @endif
         @endforeach
         @if (! $grow)<span class="flex-1"></span>@endif
     </div>
+    @if ($tagHere && ! $nameShown)
+        <p class="mx-auto {{ $wrap }} -mt-1 truncate px-4 pb-2 text-xs font-semibold opacity-80" data-menu-tagline="header">{{ $coverLine }}</p>
+    @endif
     @if ($d['search'] === 'header')
         <div class="mx-auto {{ $wrap }} px-4 pb-2">
             <label class="sr-only" for="mQ">{{ __('ابحث في القائمة') }}</label>
