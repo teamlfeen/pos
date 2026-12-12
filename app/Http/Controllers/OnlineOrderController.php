@@ -40,6 +40,7 @@ use App\Shipping\Carrier;
 use App\Support\Barcode;
 use App\Support\CustomTheme;
 use App\Support\ProductImage;
+use App\Support\SaudiCities;
 use App\Support\Sms;
 use App\Support\SocialBrand;
 use App\Support\StoreDomain;
@@ -1377,7 +1378,11 @@ class OnlineOrderController extends Controller
     public function saveZone(Request $request, OnlineStore $store, ?OnlineStoreZone $zone = null): RedirectResponse
     {
         abort_if($store->establishment_id !== $request->user()->establishment_id || ($zone && $zone->online_store_id !== $store->id), 404);
+        // المدن من القائمة (TAS-3388)، والاسم اختياري: الفارغ = أسماء المدن
+        $request->merge(['name' => trim((string) $request->input('name')) ?: implode('، ', array_slice(array_values(array_intersect(array_keys(SaudiCities::LIST), (array) $request->input('cities', []))), 0, 6))]);
         $data = $request->validate([
+            'cities' => ['required', 'array', 'min:1', 'max:60'],
+            'cities.*' => ['string', 'distinct', Rule::in(array_keys(SaudiCities::LIST))],
             'name' => ['required', 'string', 'max:120', Rule::unique('online_store_zones', 'name')->where('online_store_id', $store->id)->ignore($zone?->id)],
             'areas' => ['nullable', 'string', 'max:500'],
             'fee' => ['nullable', 'numeric', 'min:0', 'max:1000'],
@@ -1385,7 +1390,8 @@ class OnlineOrderController extends Controller
             'free_over' => ['nullable', 'numeric', 'min:0'],
             'eta_minutes' => ['nullable', 'integer', 'min:0', 'max:1440'],
             'sort' => ['nullable', 'integer', 'min:0', 'max:999'],
-        ], ['name.unique' => __('توجد منطقة بنفس الاسم في هذا المتجر.')]);
+        ], ['name.unique' => __('توجد منطقة بنفس الاسم في هذا المتجر.'), 'cities.required' => __('اختر مدينة واحدة على الأقل.')]);
+        $data['cities'] = array_values(array_intersect(array_keys(SaudiCities::LIST), $data['cities'])); // ترتيب القائمة
         $data['fee'] = (float) ($data['fee'] ?? 0);
         $data['sort'] = (int) ($data['sort'] ?? ($zone?->sort ?? $store->zones()->max('sort') + 1));
         $data['is_active'] = $request->boolean('is_active');

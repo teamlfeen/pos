@@ -44,7 +44,7 @@ class AdminNav
                 ['admin.lfeen-points.index', 'نقاط لفين', 'M12 2.5l2.9 5.9 6.6 1-4.8 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.5 9.4l6.6-1z', null],
             ],
             'التكاملات' => [
-                ['admin.shipping.edit', 'الشحن (طرود)', 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 100-4 2 2 0 000 4zm10 0a2 2 0 100-4 2 2 0 000 4z', null],
+                ['admin.shipping.edit', 'الشحن عبر المنصة', 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 100-4 2 2 0 000 4zm10 0a2 2 0 100-4 2 2 0 000 4z', null],
                 ['admin.sms.edit', 'الرسائل النصية', 'M4 5h16v11H8l-4 4z', null],
                 ['admin.maps.edit', 'الخرائط', 'M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14', null],
                 ['admin.nafath.edit', 'نفاذ', 'M3 5h18v14H3zM7 10a2 2 0 104 0 2 2 0 00-4 0M5.5 16c.5-1.7 1.8-2.5 3.5-2.5s3 .8 3.5 2.5M14 9h5M14 12h5M14 15h3', null],

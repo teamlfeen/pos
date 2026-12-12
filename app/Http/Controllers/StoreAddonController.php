@@ -6,8 +6,10 @@ use App\Models\AddonEvent;
 use App\Models\OnlineStore;
 use App\Models\PaymentCard;
 use App\Models\ShippingCarrier;
-use App\Payments\Bnpl;
 use App\Payments\Billing;
+use App\Payments\Bnpl;
+use App\Platform\PaymentEnv;
+use App\Platform\PosControls;
 use App\Services\LfeenPay;
 use App\Services\PosPayLinks;
 use App\Services\StoreApproval;
@@ -16,10 +18,13 @@ use App\Shipping\Carriers;
 use App\Shipping\PlatformTorod;
 use App\Shipping\ShippingException;
 use App\Shipping\Torod;
+use App\Support\AddonPolicy;
 use App\Support\Addons;
+use App\Support\SaudiCities;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -79,7 +84,7 @@ class StoreAddonController extends Controller
         abort_unless(isset(Addons::STORE[$key]), 404);
         $on = $request->boolean('on');
         $name = __(Addons::name($key));
-        if ($on && ! \App\Support\AddonPolicy::offered($store->establishment, $key)) { // سياسة المنصة (TAS-3074)
+        if ($on && ! AddonPolicy::offered($store->establishment, $key)) { // سياسة المنصة (TAS-3074)
             return back()->with('error', __('«:name» غير متاحة لمنشأتك الآن.', ['name' => $name]));
         }
         if ($on && ! Addons::STORE[$key][4]) {
@@ -95,22 +100,26 @@ class StoreAddonController extends Controller
         return back()->with('status', $on ? __('فُعّلت «:name» في :store.', ['name' => $name, 'store' => $store->name]) : __('أُوقفت «:name» في :store.', ['name' => $name, 'store' => $store->name]));
     }
 
+    /**
+     * شركة شحن للمتجر (TAS-3388): الشركة الفعلية فقط، وطريقة الربط (حساب المتجر لديها، أو عبر حساب المنصة بلا عقد،
+     * والمزود الوسيط يُختار خلف الكواليس)، والسعر (الفعلي + هامش، أو جدول ثابت)، ومدن التغطية.
+     * الربط السابق («كل شركات الشحن المتاحة» وحساب المتجر لدى طرود) يُعدَّل ولا يُضاف جديدًا.
+     */
     public function saveCarrier(Request $request, OnlineStore $store, ?ShippingCarrier $carrier = null): RedirectResponse
     {
         $this->own($request, $store);
         abort_if($carrier && $carrier->online_store_id !== $store->id, 404);
         $code = $carrier?->code ?? (string) $request->input('code');
-        $platform = $code === PlatformTorod::CODE;
-        if ($platform && ! $carrier && ! PlatformTorod::enabled()) {
-            return back()->with('error', __('شحن لفين غير متاح الآن — تواصل مع دعم المنصة.'));
+        $sabeel = $code === PlatformTorod::CODE;
+        $via = isset(Carriers::MATCH[$code]) && $request->input('settings.via') === 'platform' ? 'platform' : 'own';
+        if ($via === 'platform' && ! Carriers::platformReady($code) && ! $carrier?->viaPlatform()) {
+            return back()->with('error', __('الشحن عبر حساب المنصة غير متاح الآن — اختر «حسابي لدى الشركة» أو تواصل مع دعم المنصة.'));
         }
-        if ($code === 'torod' && ! $carrier && ! PlatformTorod::ownAllowed()) {
-            return back()->with('error', __('أوقفت المنصة ربط طرود بحسابات المتاجر — تواصل مع دعم المنصة.'));
-        }
+        $live = $sabeel || ($via === 'platform' && $request->input('settings.pricing', 'live') === 'live');
         $data = $request->validate([
-            'code' => [$carrier ? 'exclude' : 'required', Rule::in(array_keys(Carriers::LIST)), Rule::unique('shipping_carriers', 'code')->where('online_store_id', $store->id)],
+            'code' => [$carrier ? 'exclude' : 'required', Rule::in(array_keys(Carriers::companies())), Rule::unique('shipping_carriers', 'code')->where('online_store_id', $store->id)],
             'label' => ['nullable', 'string', 'max:80'],
-            'base_fee' => [$platform ? 'nullable' : 'required', 'numeric', 'min:0', 'max:10000'],
+            'base_fee' => [$live ? 'nullable' : 'required', 'numeric', 'min:0', 'max:10000'],
             'base_weight' => ['nullable', 'numeric', 'min:0', 'max:1000'],
             'per_kg' => ['nullable', 'numeric', 'min:0', 'max:1000'],
             'item_weight' => ['nullable', 'numeric', 'min:0.001', 'max:1000'],
@@ -119,18 +128,31 @@ class StoreAddonController extends Controller
             'sort' => ['nullable', 'integer', 'min:0', 'max:999'],
             'credentials' => ['nullable', 'array'],
             'credentials.*' => ['nullable', 'string', 'max:255'],
+            'settings.via' => ['nullable', Rule::in(['own', 'platform'])],
+            'settings.pricing' => ['nullable', Rule::in(['live', 'fixed'])],
             'settings.courier' => ['nullable', Rule::in(array_keys(Torod::COURIER))],
             'settings.type' => ['nullable', Rule::in(array_keys(Torod::TYPES))],
             'settings.margin' => ['nullable', 'numeric', 'min:-1000', 'max:1000'],
-        ], ['code.unique' => __('الشركة مضافة لهذا المتجر — عدّلها من القائمة.')]);
-        // الحقول السرية الفارغة عند التعديل تُبقي القيمة المحفوظة
+            'cities' => ['nullable', 'array', 'max:100'],
+            'cities.*' => ['string', 'distinct', Rule::in(array_keys(SaudiCities::LIST))],
+        ], ['code.unique' => __('الشركة مضافة لهذا المتجر — عدّلها من القائمة.'), 'code.in' => __('اختر شركة الشحن من القائمة.')]);
+        // الحقول السرية الفارغة عند التعديل تُبقي القيمة المحفوظة، وعبر المنصة لا مفاتيح للمتجر
         $creds = $carrier?->credentials ?? [];
-        foreach (array_keys(Carriers::LIST[$code][2]) as $k) {
+        foreach ($via === 'own' ? array_keys(Carriers::LIST[$code][2]) : [] as $k) {
             $v = trim((string) ($data['credentials'][$k] ?? ''));
             if ($v !== '') {
                 $creds[$k] = $v;
             }
         }
+        $keep = array_intersect_key($carrier?->settings ?? [], ['warehouses' => 1, 'partners' => 1, 'checked_at' => 1, 'platform_stopped' => 1]);
+        $cities = array_values(array_intersect(array_keys(SaudiCities::LIST), $data['cities'] ?? []));
+        $settings = match (true) {
+            // «كل شركات الشحن المتاحة» (ربط سابق): هامش المتجر على سعر الشركة ونوع الشحنة
+            $sabeel => ['margin' => round((float) ($data['settings']['margin'] ?? 0), 2), 'type' => $data['settings']['type'] ?? 'normal'],
+            $code === 'torod' => ['courier' => $data['settings']['courier'] ?? 'cheapest', 'type' => $data['settings']['type'] ?? 'normal'],
+            $via === 'platform' => ['via' => 'platform', 'pricing' => $live ? 'live' : 'fixed', 'margin' => round((float) ($data['settings']['margin'] ?? 0), 2), 'type' => $data['settings']['type'] ?? 'normal'],
+            default => ['via' => 'own'] + array_diff_key($carrier?->settings ?? [], ['via' => 1, 'pricing' => 1, 'margin' => 1, 'cities' => 1]),
+        } + ['cities' => $cities] + $keep;
         $data = [
             'label' => $data['label'] ?? null,
             'base_fee' => (float) ($data['base_fee'] ?? 0),
@@ -141,21 +163,16 @@ class StoreAddonController extends Controller
             'eta' => $data['eta'] ?? null,
             'sort' => (int) ($data['sort'] ?? 0),
             'credentials' => $creds ?: null,
-            // طرود: طريقة اختيار شركة الشحن ونوع الشحنة، مع إبقاء عناوين الاستلام المسجّلة لديها
-            // شحن لفين: هامش المتجر على سعر الشركة (سالب = يتحمل جزءًا عن العميل) ونوع الشحنة
-            'settings' => $platform ? ['margin' => round((float) ($data['settings']['margin'] ?? 0), 2), 'type' => $data['settings']['type'] ?? 'normal']
-                + array_intersect_key($carrier?->settings ?? [], ['warehouses' => 1, 'platform_stopped' => 1])
-                : ($code === 'torod' ? ['courier' => $data['settings']['courier'] ?? 'cheapest', 'type' => $data['settings']['type'] ?? 'normal']
-                + array_intersect_key($carrier?->settings ?? [], ['warehouses' => 1, 'partners' => 1, 'checked_at' => 1, 'platform_stopped' => 1]) : $carrier?->settings),
-            'test_mode' => ! $platform && $request->boolean('test_mode'),
+            'settings' => $settings,
+            'test_mode' => ! $sabeel && $via === 'own' && $request->boolean('test_mode'),
             'is_active' => $request->boolean('is_active'),
         ];
         $carrier
             ? $carrier->update($data)
             : $store->shippingCarriers()->create($data + ['establishment_id' => $store->establishment_id, 'code' => $code]);
 
-        return redirect()->route('online-stores.shipping', $store)->with('status', $platform && ! $carrier
-            ? __('فُعّل شحن لفين: يرى عملاؤك شركات الشحن بأسعارها عند إتمام الطلب، وتُخصم تكلفة كل شحنة من محفظة مدفوعاتك.') : __('تم حفظ شركة الشحن.'));
+        return redirect()->route('online-stores.shipping', $store)->with('status', $via === 'platform' && ! $carrier
+            ? __('أُضيفت :name عبر حساب المنصة: تُخصم تكلفة كل شحنة من محفظة مدفوعاتك.', ['name' => $data['label'] ?: __(Carriers::name($code))]) : __('تم حفظ شركة الشحن.'));
     }
 
     /** فحص ربط الشركة بمفاتيحها (طرود: الدخول وقائمة المدن) */
@@ -200,7 +217,7 @@ class StoreAddonController extends Controller
         $data = $request->validate(['mode' => ['required', Rule::in(['platform', 'own'])]]
             + collect([...$secrets, ...$plain])->mapWithKeys(fn ($k) => [$k => ['nullable', 'string', in_array($k, $secrets, true) ? 'max:4096' : 'max:600']])->all()); // رمز تمارا (JWT) يتجاوز 600 حرف
         $old = StorePayments::setting($store, $method);
-        $new = ['on' => $request->boolean('on'), 'mode' => $data['mode'], 'live' => ! \App\Platform\PaymentEnv::choosable($store->establishment) || $request->boolean('live')]; // الاختيار لحساب تجريبي أُتيحت له البيئتان فقط
+        $new = ['on' => $request->boolean('on'), 'mode' => $data['mode'], 'live' => ! PaymentEnv::choosable($store->establishment) || $request->boolean('live')]; // الاختيار لحساب تجريبي أُتيحت له البيئتان فقط
         foreach ($plain as $k) {
             data_set($new, $k, trim((string) data_get($data, $k)) ?: null);
         }
@@ -209,7 +226,7 @@ class StoreAddonController extends Controller
         }
         if ($method === 'tabby' && $new['mode'] === 'own') {
             // سرّ يرسله تابي مع كل إشعار إلى رابط المتجر (TAS-3011)، يُولَّد مرة ويُسجَّل لدى تابي عند «تحقق من المفاتيح»
-            $new['webhook_secret'] = $old['webhook_secret'] ?? \Illuminate\Support\Str::random(48);
+            $new['webhook_secret'] = $old['webhook_secret'] ?? Str::random(48);
             $new['webhook_id'] = $old['webhook_id'] ?? null;
         }
         if ($method === 'tamara') {
@@ -260,7 +277,7 @@ class StoreAddonController extends Controller
             : $back->with('error', $r['message']);
     }
 
-        /** تفعيل الدفع عند الاستلام في المتجر أو إيقافه (TAS-3007) */
+    /** تفعيل الدفع عند الاستلام في المتجر أو إيقافه (TAS-3007) */
     public function saveCod(Request $request, OnlineStore $store): RedirectResponse
     {
         $this->own($request, $store);
@@ -298,7 +315,7 @@ class StoreAddonController extends Controller
     {
         $this->own($request, $store);
         // المثبّت من المنصة (TAS-3020) يُطبَّق بدل هذا الاختيار، فيبقى المحفوظ ليعود عند فتح القفل
-        $on = \App\Platform\PosControls::lock($store->establishment, 'pay_link') ? (bool) (((array) ($store->payment_settings ?? []))['pos_link']['on'] ?? true) : $request->boolean('on');
+        $on = PosControls::lock($store->establishment, 'pay_link') ? (bool) (((array) ($store->payment_settings ?? []))['pos_link']['on'] ?? true) : $request->boolean('on');
         $request->merge(['on' => $on]);
         $data = $request->validate([
             'on' => ['required', 'boolean'],

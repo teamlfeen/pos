@@ -416,6 +416,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::put('/shipping', [Admin\ShippingSettingsController::class, 'update'])->name('shipping.update');
         Route::post('/shipping/check', [Admin\ShippingSettingsController::class, 'check'])->middleware('throttle:10,1')->name('shipping.check');
         Route::put('/shipping/own', [Admin\ShippingSettingsController::class, 'own'])->name('shipping.own');
+        Route::put('/shipping/oto', [Admin\ShippingSettingsController::class, 'oto'])->name('shipping.oto');
+        Route::post('/shipping/oto/check', [Admin\ShippingSettingsController::class, 'otoCheck'])->middleware('throttle:10,1')->name('shipping.oto-check');
         Route::post('/shipping/carriers/{carrier}/toggle', [Admin\ShippingSettingsController::class, 'toggle'])->wherePublicId('carrier')->name('shipping.toggle');
         // حجز الكمية لطلبات المتاجر (TAS-2879)
         Route::get('/store-settings', [Admin\StoreSettingsController::class, 'edit'])->name('store-settings.edit');

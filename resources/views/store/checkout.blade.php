@@ -150,8 +150,8 @@
                                     @continue
                                     @endif
                                     <label class="ff co-option co-carrier flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm" data-carrier="{{ $c->code }}"><input type="radio" name="carrier_id" value="{{ $c->id }}" class="sr-only" @checked($last?->shipping_carrier_id === $c->id || (! $ownDelivery && $loop->first && ! $last?->shipping_carrier_id))><span class="co-radio" aria-hidden="true"></span>
-                                        <span class="co-carrier-logo grid h-11 w-14 shrink-0 place-items-center rounded-lg bg-slate-100 px-1 text-center text-[11px] font-extrabold uppercase leading-tight tracking-tight dark:bg-slate-800" dir="ltr">{{ ['smsa' => 'SMSA', 'aramex' => 'aramex', 'spl' => 'SPL', 'jt' => 'J&T', 'test' => 'TEST'][$c->code] ?? mb_substr($c->displayName(), 0, 6) }}</span>
-                                        <span class="min-w-0 flex-1"><b class="block" data-carrier-name>{{ $c->displayName() }}</b><span class="text-xs text-slate-500">{{ $c->eta ? __('التوصيل خلال :eta', ['eta' => $c->eta]) : __('شحن إلى عنوانك') }}</span></span>
+                                        <span class="co-carrier-logo grid h-11 w-14 shrink-0 place-items-center rounded-lg bg-slate-100 px-1 text-center text-[11px] font-extrabold uppercase leading-tight tracking-tight dark:bg-slate-800" dir="ltr">{{ ['smsa' => 'SMSA', 'aramex' => 'aramex', 'spl' => 'SPL', 'jt' => 'J&T', 'test' => 'TEST'][$c->code] ?? mb_substr($c->publicName(), 0, 6) }}</span>
+                                        <span class="min-w-0 flex-1"><b class="block" data-carrier-name>{{ $c->publicName() }}</b><span class="text-xs text-slate-500">{{ $c->eta ? __('التوصيل خلال :eta', ['eta' => $c->eta]) : __('شحن إلى عنوانك') }}</span></span>
                                         <span class="co-price text-end text-sm font-semibold tabular-nums" data-fee="{{ $c->id }}">{{ (float) $c->base_fee ? $f($c->base_fee).' '.$cur : __('مجاني') }}</span></label>
                                 @endforeach
                             </div>
@@ -386,7 +386,7 @@ const CO = (() => {
         $('preNote').classList.remove('hidden');
     }
     const carrier = () => fulfilment() === 'delivery' ? (document.querySelector('[name=carrier_id]:checked')?.value || '') : '';
-    // شحن لفين: الشركة الفعلية المختارة (رقمها لدى طرود)
+    // الشركة الفعلية المختارة من الأسعار (رقم الخيار)
     const courier = () => carrier() ? (document.querySelector('[name=carrier_id]:checked')?.dataset.courier || '') : '';
     let courierPick = {{ Illuminate\Support\Js::from($last?->courier_id) }};
     function liveCarriers() {
@@ -464,6 +464,14 @@ const CO = (() => {
         $('tDel').textContent = needZone ? __('اختر المنطقة') : quote && quote.delivery > 0 ? money(quote.delivery) : __('مجاني');
         // سعر كل شركة شحن: المجاني يظهر بجانب السعر الأصلي مشطوبًا
         liveCarriers();
+        // مدن تغطية الشركة (TAS-3388): لا تظهر لعنوان خارجها
+        const city = String(addrs.find(x => x.id === pick)?.city || '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').toLowerCase().replace(/^(ال|al[ -]?)/, '').replace(/[^\p{L}\p{N}]+/gu, '');
+        (quote?.carriers || []).forEach(c => {
+            const r = document.querySelector(`[name=carrier_id][value="${c.id}"]:not([data-courier])`), lb = r?.closest('label');
+            if (!lb) return;
+            const out = !!city && c.cities?.length > 0 && !c.cities.some(x => String(x).replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').toLowerCase().replace(/^(ال|al[ -]?)/, '').replace(/[^\p{L}\p{N}]+/gu, '') === city);
+            lb.hidden = out; if (out && r.checked) { r.checked = false; syncFulfilment(); }
+        });
         (quote?.carriers || []).forEach(c => { const el = document.querySelector(`[data-fee="${c.id}"]`); if (el) el.innerHTML = c.fee > 0 ? money(c.fee) + ' ' + esc(CUR) : (c.base > 0 ? `<s class="me-1 text-xs font-normal text-slate-400">${money(c.base)}</s>` : '') + `<span class="rounded-md bg-emerald-600 px-2 py-0.5 text-xs text-white">${__('مجاني')}</span>`; });
         const hints = [];
         if (quote && quote.min_order > sub) hints.push(__('أقل طلب :min — أضف :amount').replace(':min', money(quote.min_order) + ' ' + CUR).replace(':amount', money(quote.min_order - sub)));
@@ -534,7 +542,11 @@ const CO = (() => {
         if (!a || !sel) return;
         const norm = t => String(t || '').replace(/^حي\s+/, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').trim().toLowerCase();
         const keys = [a.district, a.city].map(norm).filter(Boolean);
-        const z = keys.map(k => ZONES.find(z => norm(z.name + ' ' + (z.areas || '')).includes(k))).find(Boolean);
+        // الحي في أحياء المنطقة أولًا، ثم المدينة في مدنها (TAS-3388)، ثم الاسم كما كان
+        const nc = t => norm(t).replace(/^(ال|al[ -]?)/, '').replace(/[^\p{L}\p{N}]+/gu, '');
+        const z = (a.district && ZONES.find(z => norm(z.areas || '').includes(norm(a.district)) && (!z.cities?.length || z.cities.some(c => nc(c) === nc(a.city)))))
+            || ZONES.find(z => z.cities?.some(c => nc(c) === nc(a.city)))
+            || keys.map(k => ZONES.find(z => norm(z.name + ' ' + (z.areas || '')).includes(k))).find(Boolean);
         if (z && +sel.value !== z.id) { sel.value = z.id; zoneInfo(); refresh(); }
     }
     function zoneInfo() {

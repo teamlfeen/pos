@@ -119,19 +119,19 @@ class PlatformShippingTest extends TestCase
 
     public function test_store_enables_sabeel_shipping_with_one_click_and_no_keys(): void
     {
-        // قبل مفاتيح المنصة: لا عرض ولا تفعيل
-        $this->get(route('online-stores.shipping', $this->store))->assertOk()->assertDontSee('data-sabeel-offer', false);
-        $this->post(route('online-stores.carriers.store', $this->store), ['code' => PlatformTorod::CODE, 'is_active' => 1])->assertSessionHas('error');
+        // قبل مفاتيح المنصة: لا عرض. و«شحن لفين» لا يُضاف جديدًا (TAS-3388): المتجر يضيف الشركة الفعلية عبر حساب المنصة
+        $this->get(route('online-stores.shipping', $this->store))->assertOk()->assertDontSee('data-platform-hint', false);
+        $this->post(route('online-stores.carriers.store', $this->store), ['code' => PlatformTorod::CODE, 'is_active' => 1])->assertSessionHasErrors('code');
         $this->assertFalse($this->store->shippingCarriers()->exists());
 
         $this->platformKeys();
         PlatformSetting::put('torod', PlatformTorod::settings() + ['partners' => [['id' => '18', 'name' => 'Najiz', 'name_ar' => 'ناجز إكسبرس', 'logo' => null, 'eta' => null, 'eta_ar' => null, 'pickup' => true]]]);
-        $this->get(route('online-stores.shipping', $this->store))->assertSee('data-sabeel-offer', false)->assertSee('تفعيل شحن لفين')->assertSee('ناجز إكسبرس');
-        $this->post(route('online-stores.carriers.store', $this->store), ['code' => PlatformTorod::CODE, 'is_active' => 1, 'item_weight' => 0.5])
-            ->assertSessionHasNoErrors()->assertSessionHas('status', fn ($s) => str_contains($s, 'فُعّل شحن لفين'));
-        $c = $this->store->shippingCarriers()->firstOrFail();
-        $this->assertSame([PlatformTorod::CODE, null, false], [$c->code, $c->credentials, $c->test_mode]);
-        $this->get(route('online-stores.shipping', $this->store))->assertDontSee('data-sabeel-offer', false)->assertSee('حساب المنصة')->assertSee('شركات الشحن المتاحة عبر');
+        $this->get(route('online-stores.shipping', $this->store))->assertSee('data-platform-hint', false)->assertDontSee('تفعيل شحن لفين')->assertDontSee('data-sabeel-offer', false);
+        $this->post(route('online-stores.carriers.store', $this->store), ['code' => PlatformTorod::CODE, 'is_active' => 1, 'item_weight' => 0.5])->assertSessionHasErrors('code');
+        // الربط السابق يبقى يعمل ويُعدَّل
+        $c = $this->store->shippingCarriers()->create(['establishment_id' => $this->store->establishment_id, 'code' => PlatformTorod::CODE, 'is_active' => true, 'item_weight' => 0.5, 'base_fee' => 0]);
+        $this->assertSame([PlatformTorod::CODE, null, false], [$c->code, $c->credentials, (bool) $c->test_mode]);
+        $this->get(route('online-stores.shipping', $this->store))->assertDontSee('data-platform-hint', false)->assertSee('حساب المنصة')->assertSee('شركات الشحن المتاحة لـ')->assertSee('كل شركات الشحن المتاحة');
 
         // الهامش من التعديل، وعناوين الاستلام المسجّلة تبقى
         $c->forceFill(['settings' => ['warehouses' => ['test' => [1 => 'WH-1']]]])->save();
@@ -278,7 +278,7 @@ class PlatformShippingTest extends TestCase
         $this->put(route('admin.shipping.own'), ['own' => 0])->assertSessionHas('status');
         $this->assertSame([$sabeel->id], $ids());
         $own->delete();
-        $this->actingAs($this->owner)->post(route('online-stores.carriers.store', $this->store), ['code' => 'torod', 'base_fee' => 20, 'credentials' => ['client_id' => 'a', 'client_secret' => 'b']])->assertSessionHas('error');
+        $this->actingAs($this->owner)->post(route('online-stores.carriers.store', $this->store), ['code' => 'torod', 'base_fee' => 20, 'credentials' => ['client_id' => 'a', 'client_secret' => 'b']])->assertSessionHasErrors('code');
         $this->assertFalse($this->store->shippingCarriers()->where('code', 'torod')->exists());
         $this->actingAs($admin, 'platform')->put(route('admin.shipping.own'), ['own' => 1]);
         $this->assertTrue(PlatformTorod::ownAllowed());

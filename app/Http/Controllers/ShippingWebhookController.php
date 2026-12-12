@@ -42,7 +42,8 @@ class ShippingWebhookController extends Controller
             return response()->json(['ok' => false], 401);
         }
 
-        return $this->apply($request, ShippingCarrier::where('code', PlatformTorod::CODE)->pluck('id')->all());
+        // «كل شركات الشحن» والشركات عبر حساب المنصة (TAS-3388)
+        return $this->apply($request, ShippingCarrier::get(['id', 'code', 'settings'])->filter(fn ($c) => $c->code === PlatformTorod::CODE || $c->viaPlatform())->pluck('id')->all());
     }
 
     private static function authorized(Request $request, string $secret): bool

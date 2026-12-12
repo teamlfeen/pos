@@ -3,7 +3,7 @@
     $partners = $settings['partners'] ?? [];
     $tz = config('app.display_timezone', 'Asia/Riyadh');
 @endphp
-<x-layouts.admin title="الشحن (طرود)" subtitle="مفاتيح حساب طرود للمنصة (Client ID وClient Secret): يفعّل المتجر الشحن بضغطة دون مفاتيح، ويرى العميل شركات الشحن الفعلية بأسعارها، وتُخصم تكلفة كل شحنة من محفظة مدفوعات المتجر.">
+<x-layouts.admin title="الشحن عبر المنصة" subtitle="حسابات المنصة لدى المزودين الوسطاء (طرود، OTO): يضيف المتجر الشركة الفعلية «عبر حساب المنصة» دون عقد، ويُختار أرخص مزود لكل شحنة خلف الكواليس، ولا يرى التاجر ولا العميل إلا الشركة. تكلفة كل شحنة تُخصم من محفظة مدفوعات المتجر.">
     <div class="grid gap-5 lg:grid-cols-3">
         <form method="POST" action="{{ route('admin.shipping.update') }}" class="card space-y-4 lg:col-span-2" data-torod-account>
             @csrf @method('PUT')
@@ -67,6 +67,35 @@
         </div>
     </div>
 
+    @php $otoKeys = filled($oto['refresh_token'] ?? null); @endphp
+    <form method="POST" action="{{ route('admin.shipping.oto') }}" class="card mt-5 space-y-4" data-oto-account>
+        @csrf @method('PUT')
+        <div class="flex flex-wrap items-center gap-2">
+            <h2 class="font-bold">{{ __('حساب OTO للمنصة') }}</h2>
+            <span class="badge {{ $otoOn ? 'badge-good' : 'badge-warn' }}">{{ $otoOn ? __('متاح للمتاجر') : ($otoKeys ? __('موقوف') : __('بلا مفاتيح')) }}</span>
+            @if ($otoOn && ($oto['test_mode'] ?? true))<span class="badge badge-warn">{{ __('تجربة') }}</span>@endif
+            @if (! empty($oto['checked_at']))<span class="text-xs text-slate-500">{{ __('آخر فحص: :t', ['t' => \Illuminate\Support\Carbon::parse($oto['checked_at'])->timezone($tz)->format('Y-m-d H:i')]) }}@if (! empty($oto['cities'])) · {{ __(':n مدينة', ['n' => $oto['cities']]) }}@endif</span>@endif
+        </div>
+        <div>
+            <label class="label" for="o-token">{{ __('مفتاح التحديث (Refresh Token)') }}</label>
+            <input id="o-token" name="refresh_token" type="password" class="input font-mono" dir="ltr" autocomplete="new-password" @required(! $otoKeys) placeholder="{{ $otoKeys ? __('•••••••• محفوظ') : '' }}">
+            @error('refresh_token')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
+        </div>
+        <div class="flex flex-wrap gap-5 text-sm">
+            <label class="flex items-center gap-2"><input type="checkbox" name="test_mode" value="1" @checked($oto['test_mode'] ?? true)> {{ __('بيئة التجربة (staging-api.tryoto.com)') }}</label>
+            <label class="flex items-center gap-2"><input type="checkbox" name="active" value="1" @checked($oto['active'] ?? true)> {{ __('متاح للمتاجر') }}</label>
+        </div>
+        <ul class="list-disc space-y-1 ps-5 text-xs leading-5 text-slate-500">
+            <li>{{ __('من لوحة OTO: الإعدادات ← تكاملات API ← ربط. يُحفظ مشفّرًا ولا يُعرض بعد الحفظ، والحقل الفارغ يُبقي المحفوظ.') }}</li>
+            <li>{{ __('مع طرود يُقارن سعر الشركة لدى المزودين لكل طلب ويُشحن بالأرخص. وعنوان استلام كل فرع يُسجَّل في حساب OTO تلقائيًا أول مرة.') }}</li>
+        </ul>
+        <div class="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
+            @if ($otoKeys)<button form="o-check" class="btn btn-ghost">{{ __('فحص الربط') }}</button>@endif
+            <button class="btn btn-primary">{{ __('حفظ') }}</button>
+        </div>
+    </form>
+    <form id="o-check" method="POST" action="{{ route('admin.shipping.oto-check') }}" class="hidden">@csrf</form>
+
     <section class="card mt-5" data-platform-partners>
         <div class="mb-3 flex items-center gap-2"><h2 class="font-bold">{{ __('شركات الشحن في حساب المنصة') }}</h2>@if ($partners)<span class="badge">{{ count($partners) }}</span>@endif</div>
         @if ($partners)
@@ -104,16 +133,16 @@
     </section>
 
     <section class="card mt-5 overflow-x-auto p-0" data-platform-stores>
-        <h2 class="p-4 pb-2 font-bold">{{ __('المتاجر التي تشحن عبر طرود') }}</h2>
+        <h2 class="p-4 pb-2 font-bold">{{ __('المتاجر التي تشحن عبر حساب المنصة') }}</h2>
         <p class="px-4 pb-3 text-xs text-slate-500">{{ __('الإيقاف يخفي الطريقة عن عملاء المتجر فورًا، ولا يستطيع المتجر إعادتها بنفسه. والشحنات القائمة تكمل تتبعها.') }}</p>
         <table class="table">
             <thead><tr><th>{{ __('المتجر') }}</th><th>{{ __('الطريقة') }}</th><th>{{ __('هامش المتجر') }}</th><th>{{ __('مجاني فوق') }}</th><th>{{ __('الحالة') }}</th><th></th></tr></thead>
             <tbody>
             @forelse ($stores as $c)
-                @php $sb = $c->code === \App\Shipping\PlatformTorod::CODE; $stopped = $c->settings['platform_stopped'] ?? false; @endphp
+                @php $sb = $c->code !== 'torod'; $stopped = $c->settings['platform_stopped'] ?? false; @endphp
                 <tr class="whitespace-nowrap" data-store-carrier="{{ $c->public_id }}">
                     <td class="font-semibold">{{ $c->store?->name ?? '—' }}</td>
-                    <td>{{ $sb ? __('شحن لفين (حساب المنصة)') : __('تكامل طرود (حساب المتجر)') }}</td>
+                    <td>{{ $c->viaPlatform() ? __(':name عبر حساب المنصة', ['name' => $c->displayName()]) : ($sb ? __('شحن لفين (حساب المنصة)') : __('تكامل طرود (حساب المتجر)')) }}</td>
                     <td class="tabular-nums">{{ $sb ? $f($c->settings['margin'] ?? 0) : '—' }}</td>
                     <td class="tabular-nums">{{ $c->free_over !== null ? $f($c->free_over) : '—' }}</td>
                     <td>
@@ -125,7 +154,7 @@
                     <td class="text-end"><form method="POST" action="{{ route('admin.shipping.toggle', $c) }}" @unless ($stopped) onsubmit="return confirm(@js(__('إيقاف :what في :store؟ لن يظهر لعملائه.', ['what' => $sb ? __('شحن لفين') : __('تكامل طرود'), 'store' => (string) $c->store?->name])))" @endunless>@csrf<button class="btn {{ $stopped ? 'btn-primary' : 'btn-ghost text-red-600' }} !py-1.5 text-sm">{{ $stopped ? __('إعادة التشغيل') : __('إيقاف') }}</button></form></td>
                 </tr>
             @empty
-                <x-empty-row cols="6" compact>{{ __('لا يشحن أي متجر عبر طرود بعد.') }}</x-empty-row>
+                <x-empty-row cols="6" compact>{{ __('لا يشحن أي متجر عبر حساب المنصة بعد.') }}</x-empty-row>
             @endforelse
             </tbody>
         </table>

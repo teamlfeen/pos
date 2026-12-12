@@ -24,6 +24,7 @@
                                     <li @class(['flex flex-wrap items-start gap-x-3 gap-y-1 py-2', 'opacity-50' => ! $z->is_active])>
                                         <div class="min-w-0 flex-1">
                                             <div class="font-medium">{{ $z->name }}@unless ($z->is_active) <span class="badge">{{ __('متوقفة') }}</span>@endunless</div>
+                                            @if ($z->cities)<div class="mt-0.5 flex flex-wrap gap-1" data-zone-cities>@foreach ($z->cityNames() as $cn)<span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-slate-800">{{ $cn }}</span>@endforeach</div>@else<div class="text-xs text-amber-700 dark:text-amber-300">{{ __('بلا مدينة: عدّلها واختر مدنها.') }}</div>@endif
                                             @if ($z->areas)<div class="truncate text-xs text-slate-500" title="{{ $z->areas }}">{{ $z->areas }}</div>@endif
                                             <div class="mt-1 flex flex-wrap gap-x-3 text-xs text-slate-500">
                                                 <span>{{ __('الرسوم') }} <b class="tabular-nums text-slate-800 dark:text-slate-100">{{ (float) $z->fee ? $f($z->fee) : __('مجاني') }}</b></span>
@@ -33,7 +34,7 @@
                                             </div>
                                         </div>
                                         <div class="flex shrink-0 items-center gap-3 text-xs">
-                                            <button type="button" class="underline" onclick="openForm('dlg-zone', {{ json_encode($z->only(['name', 'areas', 'eta_minutes', 'sort']) + ['fee' => (float) $z->fee, 'min_order' => $z->min_order, 'free_over' => $z->free_over, 'is_active' => $z->is_active]) }}, '{{ route('online-stores.zones.update', [$s, $z]) }}')">{{ __('تعديل') }}</button>
+                                            <button type="button" class="underline" onclick="openForm('dlg-zone', {{ json_encode($z->only(['name', 'areas', 'eta_minutes', 'sort']) + ['cities' => $z->cities ?? [], 'fee' => (float) $z->fee, 'min_order' => $z->min_order, 'free_over' => $z->free_over, 'is_active' => $z->is_active]) }}, '{{ route('online-stores.zones.update', [$s, $z]) }}')">{{ __('تعديل') }}</button>
                                             <form method="POST" action="{{ route('online-stores.zones.destroy', [$s, $z]) }}" onsubmit="return confirm('{{ __('حذف منطقة :name؟', ['name' => $z->name]) }}')">@csrf @method('DELETE')<button class="text-rose-600 underline">{{ __('حذف') }}</button></form>
                                         </div>
                                     </li>
@@ -45,8 +46,9 @@
 </section>
 
     <x-form-dialog id="dlg-zone" :label="__('منطقة توصيل')" :action="'#'">
-        <div class="sm:col-span-2"><label class="label" for="z-name">{{ __('اسم المنطقة') }}</label><input id="z-name" name="name" class="input" required maxlength="120" placeholder="{{ __('مثال: شمال الرياض') }}"></div>
-        <div class="sm:col-span-2"><label class="label" for="z-areas">{{ __('الأحياء') }}</label><input id="z-areas" name="areas" class="input" maxlength="500" placeholder="{{ __('الملقا، الياسمين، النرجس، حطين') }}"><div class="mt-1 text-xs text-slate-500">{{ __('تظهر للعميل تحت المنطقة ليعرف منطقته.') }}</div></div>
+        @include('partials.city-picker', ['id' => 'z-cities', 'label' => __('المدن'), 'empty' => __('لم تُختر مدينة بعد.'), 'hint' => __('العميل الذي عنوانه في إحدى هذه المدن تُختار له المنطقة تلقائيًا.')])
+        <div class="sm:col-span-2"><label class="label" for="z-areas">{{ __('الأحياء (اختياري)') }}</label><input id="z-areas" name="areas" class="input" maxlength="500" placeholder="{{ __('الملقا، الياسمين، النرجس، حطين') }}"><div class="mt-1 text-xs text-slate-500">{{ __('لتقسيم المدينة الواحدة إلى مناطق برسوم مختلفة. تظهر للعميل تحت المنطقة.') }}</div></div>
+        <div class="sm:col-span-2"><label class="label" for="z-name">{{ __('اسم المنطقة (اختياري)') }}</label><input id="z-name" name="name" class="input" maxlength="120" placeholder="{{ __('يُكتب تلقائيًا من المدن، مثل: شمال الرياض') }}"></div>
         <div><label class="label" for="z-fee">{{ __('رسوم التوصيل') }}</label><input id="z-fee" name="fee" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="{{ __('0 = مجاني') }}"></div>
         <div><label class="label" for="z-eta">{{ __('مدة التوصيل (دقيقة)') }}</label><input id="z-eta" name="eta_minutes" type="number" min="0" max="1440" class="input" dir="ltr" placeholder="{{ __('بعد التجهيز') }}"></div>
         <div><label class="label" for="z-min">{{ __('أقل قيمة للطلب') }}</label><input id="z-min" name="min_order" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="{{ __('حد المتجر') }}"></div>

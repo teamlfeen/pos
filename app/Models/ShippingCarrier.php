@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\HasPublicId;
 use App\Shipping\Carriers;
 use App\Shipping\PlatformTorod;
+use App\Support\SaudiCities;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -35,6 +36,12 @@ class ShippingCarrier extends Model
         return $this->label ?: __(Carriers::name($this->code));
     }
 
+    /** الاسم للعميل: الربط السابق بحساب المتجر لدى مجمِّع لا يظهر باسمه (TAS-3388) */
+    public function publicName(): string
+    {
+        return $this->label ?: ($this->code === 'torod' ? __('شركة شحن') : $this->displayName());
+    }
+
     /**
      * موقوفة من المنصة (TAS-2858): أوقفها مشرف المنصة لهذا المتجر، أو أوقف ربط طرود بحسابات المتاجر كلها،
      * أو شحن لفين غير متاح الآن. لا تظهر للعميل حتى تعود، والشحنات القائمة تكمل.
@@ -43,7 +50,20 @@ class ShippingCarrier extends Model
     {
         return (bool) ($this->settings['platform_stopped'] ?? false)
             || ($this->code === 'torod' && ! PlatformTorod::ownAllowed())
-            || ($this->code === PlatformTorod::CODE && ! PlatformTorod::enabled());
+            || ($this->code === PlatformTorod::CODE && ! PlatformTorod::enabled())
+            || ($this->viaPlatform() && ! Carriers::providers());
+    }
+
+    /** تُشحن عبر حساب المنصة (طرود أو OTO خلف الكواليس) لا بحساب المتجر لدى الشركة (TAS-3388) */
+    public function viaPlatform(): bool
+    {
+        return ($this->settings['via'] ?? 'own') === 'platform' && isset(Carriers::MATCH[$this->code]);
+    }
+
+    /** مدن تغطيتها (فارغ = كل المدن) */
+    public function covers(?string $city): bool
+    {
+        return SaudiCities::covers($this->settings['cities'] ?? null, $city);
     }
 
     /** وزن تقديري للطلب بعدد القطع */
@@ -66,6 +86,6 @@ class ShippingCarrier extends Model
     /** للعميل في صفحة الإتمام */
     public function payload(float $subtotal, float $pieces): array
     {
-        return ['id' => $this->id, 'code' => $this->code, 'name' => $this->displayName(), 'fee' => $this->rateFor($subtotal, $this->weightFor($pieces)), 'base' => (float) $this->base_fee, 'eta' => $this->eta];
+        return ['id' => $this->id, 'code' => $this->code, 'name' => $this->publicName(), 'cities' => array_values(array_merge($this->settings['cities'] ?? [], array_map(fn ($c) => SaudiCities::LIST[$c][1] ?? $c, $this->settings['cities'] ?? []))), 'fee' => $this->rateFor($subtotal, $this->weightFor($pieces)), 'base' => (float) $this->base_fee, 'eta' => $this->eta];
     }
 }

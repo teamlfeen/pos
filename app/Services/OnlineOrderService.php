@@ -69,6 +69,10 @@ class OnlineOrderService
         if ($carrier && blank($data['city'] ?? null)) {
             throw ValidationException::withMessages(['city' => __('اكتب المدينة لشركة الشحن.')]);
         }
+        // مدن تغطية الشركة كما حددها المتجر (TAS-3388)
+        if ($carrier && ! $carrier->covers($data['city'] ?? null)) {
+            throw ValidationException::withMessages(['carrier_id' => __('«:name» لا تصل إلى «:city» — اختر طريقة توصيل أخرى.', ['name' => $carrier->publicName(), 'city' => trim((string) $data['city'])])]);
+        }
         $zone = $carrier ? null : $store->zoneFor($fulfilment, $data['zone_id'] ?? null);
         $pin = null;
         if ($fulfilment === 'delivery') {
@@ -169,7 +173,7 @@ class OnlineOrderService
         // شحن لفين (TAS-2858): شركة الشحن الفعلية التي اختارها العميل بسعرها الآن (لا يُقبل سعر من المتصفح)
         $courier = null;
         if ($carrier && Carriers::live($carrier)) {
-            $q = PlatformTorod::quote($carrier->setRelation('store', $store), $data['city'] ?? null, array_sum(array_column($items, 'quantity')), $subtotal, ! $pay);
+            $q = Carriers::quote($carrier->setRelation('store', $store), $data['city'] ?? null, array_sum(array_column($items, 'quantity')), $subtotal, ! $pay);
             $courier = collect($q['options'])->firstWhere('id', (string) ($data['courier_id'] ?? ''))
                 ?? throw ValidationException::withMessages(['courier_id' => $q['error'] ?? __('اختر شركة الشحن.')]);
             $fee = $courier['fee'];
@@ -184,7 +188,7 @@ class OnlineOrderService
             throw ValidationException::withMessages(['payment' => __('رصيدك لا يغطي الطلب، والدفع عند الاستلام غير متاح. اختر طريقة دفع للباقي.')]);
         }
 
-        return DB::transaction(function () use ($customer, $total, $balanceUsed, $store, $est, $party, $phone, $data, $fulfilment, $zone, $carrier, $courier, $weight, $pin, $items, $lines, $subtotal, $fee, $feeTotal, $code, $pickupBranch, $split, $pay, $pre, $stockLines, $carDeposit, $gift, $deliverOn, $deliverWindow) {
+        return DB::transaction(function () use ($customer, $total, $balanceUsed, $store, $est, $party, $phone, $data, $fulfilment, $zone, $carrier, $courier, $weight, $pin, $items, $lines, $subtotal, $fee, $code, $pickupBranch, $split, $pay, $pre, $stockLines, $carDeposit, $gift, $deliverOn, $deliverWindow) {
             // الحجز عند الطلب: طلب واحد في كل مرة للمتجر نفسه، ويُعاد فحص المتوفر داخل القفل حتى لا تُباع الكمية نفسها مرتين
             $holds = $store->reserveOn() === 'order' && ! $pre['preorder'];
             if ($holds || $pre['preorder']) {
@@ -230,7 +234,7 @@ class OnlineOrderService
                 'zone_name' => $zone?->name,
                 'eta_minutes' => $zone?->eta_minutes,
                 'shipping_carrier_id' => $carrier?->id,
-                'carrier_name' => $courier ? mb_substr($courier['name'], 0, 80) : $carrier?->displayName(),
+                'carrier_name' => $courier ? mb_substr($courier['name'], 0, 80) : $carrier?->publicName(),
                 'courier_id' => $courier['id'] ?? null,
                 'city' => $carrier ? trim((string) $data['city']) : null,
                 'weight' => $weight,
@@ -310,7 +314,7 @@ class OnlineOrderService
             $o->shipment_events = [['at' => now()->toIso8601String(), 'text' => Carrier::STATUSES['created']]];
             $o->ready_at ??= now();
             $o->out_at = $o->shipped_at = $o->tracked_at = now();
-            if ($o->carrier?->code === PlatformTorod::CODE) {
+            if (Carriers::billed($o->carrier)) {
                 PlatformTorod::charge($o, (float) ($res['cost'] ?? 0));
             }
         });
@@ -355,7 +359,7 @@ class OnlineOrderService
 
     private function clearShipment(OnlineOrder $order, string $note): void
     {
-        if ($order->carrier?->code === PlatformTorod::CODE) {
+        if (Carriers::billed($order->carrier)) {
             PlatformTorod::refund($order);
         }
         if ($order->label_path && ! str_starts_with($order->label_path, 'https://')) {

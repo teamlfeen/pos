@@ -103,7 +103,7 @@ class StoreSettingsSectionTest extends TestCase
         // مناطق التوصيل انتقلت إلى «الشحن والتوصيل»، وحفظها يعود إليها
         $this->store->update(['delivery' => true]);
         $this->get(route('online-stores.shipping', $this->store))->assertOk()->assertSee('data-zones', false)->assertSee('dlg-zone', false)->assertSee('data-need-addon', false);
-        $this->post(route('online-stores.zones.store', $this->store), ['name' => 'شمال المدينة', 'fee' => 15, 'is_active' => 1])->assertRedirect(route('online-stores.shipping', $this->store));
+        $this->post(route('online-stores.zones.store', $this->store), ['name' => 'شمال المدينة', 'cities' => ['المدينة المنورة'], 'fee' => 15, 'is_active' => 1])->assertRedirect(route('online-stores.shipping', $this->store));
         $this->get(route('online-stores.shipping', $this->store))->assertSee('شمال المدينة');
         $this->get(route('online-stores.index'))->assertOk()->assertDontSee('dlg-zone', false)->assertSee(route('online-stores.shipping', $this->store), false);
     }

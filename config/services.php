@@ -69,6 +69,11 @@ return [
         'url' => env('TOROD_API_URL', 'https://torod.co/en/api'),
         'sandbox' => env('TOROD_SANDBOX_URL', 'https://demo.stage.torod.co/en/api'),
     ],
+    // OTO (TAS-3388): مزود وسيط ثانٍ بحساب المنصة، والمفتاح (refresh token) من لوحة المنصة
+    'oto' => [
+        'url' => env('OTO_API_URL', 'https://api.tryoto.com/rest/v2'),
+        'sandbox' => env('OTO_SANDBOX_URL', 'https://staging-api.tryoto.com/rest/v2'),
+    ],
 
     // وسيط الطباعة QZ Tray (TAS-2886): شهادة المنصة ومفتاحها الخاص (نص PEM أو مسار ملف) لتوقيع طلبات الطباعة،
     // فيطبع الجهاز بلا سؤال «السماح لهذا الموقع». بلا شهادة يعمل الوسيط ويسأل الكاشير عند أول طباعة.

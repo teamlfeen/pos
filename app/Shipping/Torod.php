@@ -274,6 +274,7 @@ class Torod extends Carrier
 
         return array_values(array_map(fn ($p) => [
             'id' => (string) $p['id'], 'name' => (string) (($ar ? ($p['title_arabic'] ?? null) : null) ?: ($p['title'] ?? $p['method'] ?? $p['id'])),
+            'key' => trim(($p['title'] ?? '').' '.($p['title_arabic'] ?? '').' '.($p['method'] ?? '')), // مطابقة الشركة الفعلية (TAS-3388)
             'rate' => (float) ($p['rate'] ?? 0), 'cod_fee' => (float) ($p['cod_fee'] ?? 0),
             'eta' => ($ar ? ($p['approximate_delivery_time_arabic'] ?? null) : null) ?: ($p['approximate_delivery_time'] ?? null),
             'logo' => is_string($p['carrier_logo'] ?? null) && str_starts_with($p['carrier_logo'], 'https://') ? $p['carrier_logo'] : null, 'is_own' => (int) ($p['is_own'] ?? 0),

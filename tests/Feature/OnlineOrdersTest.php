@@ -331,9 +331,9 @@ class OnlineOrdersTest extends TestCase
 
     public function test_delivery_zones_set_fee_minimum_and_eta(): void
     {
-        $this->actingAs($this->owner)->post(route('online-stores.zones.store', $this->store), ['name' => 'شمال الرياض', 'areas' => 'الملقا، الياسمين', 'fee' => 25, 'min_order' => 100, 'free_over' => 150, 'eta_minutes' => 45, 'is_active' => 1])->assertRedirect();
-        $this->post(route('online-stores.zones.store', $this->store), ['name' => 'الحي القريب', 'fee' => 0, 'is_active' => 1])->assertRedirect();
-        $this->post(route('online-stores.zones.store', $this->store), ['name' => 'الحي القريب', 'fee' => 5])->assertSessionHasErrors('name');
+        $this->actingAs($this->owner)->post(route('online-stores.zones.store', $this->store), ['name' => 'شمال الرياض', 'cities' => ['الرياض'], 'areas' => 'الملقا، الياسمين', 'fee' => 25, 'min_order' => 100, 'free_over' => 150, 'eta_minutes' => 45, 'is_active' => 1])->assertRedirect();
+        $this->post(route('online-stores.zones.store', $this->store), ['name' => 'الحي القريب', 'cities' => ['الرياض'], 'fee' => 0, 'is_active' => 1])->assertRedirect();
+        $this->post(route('online-stores.zones.store', $this->store), ['name' => 'الحي القريب', 'cities' => ['الرياض'], 'fee' => 5])->assertSessionHasErrors('name');
         [$north, $near] = [$this->store->zones()->where('name', 'شمال الرياض')->first(), $this->store->zones()->where('name', 'الحي القريب')->first()];
         auth()->logout();
 

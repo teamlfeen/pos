@@ -6,6 +6,8 @@ use App\Http\Middleware\StoreGate;
 use App\Models\Category;
 use App\Models\DigitalDelivery;
 use App\Models\Influencer;
+use App\Models\Invoice;
+use App\Models\LoyaltyTransaction;
 use App\Models\McpChange;
 use App\Models\OnlineOrder;
 use App\Models\OnlinePayment;
@@ -23,9 +25,11 @@ use App\Payments\HyperPay;
 use App\Services\Alternatives;
 use App\Services\CategoryTree;
 use App\Services\CustomerAccounts;
+use App\Services\CustomerGoals;
 use App\Services\DigitalGoods;
 use App\Services\Influencers;
 use App\Services\LfeenPay;
+use App\Services\Loyalty;
 use App\Services\Modifiers;
 use App\Services\OnlineOrderService;
 use App\Services\OrderForms;
@@ -52,7 +56,6 @@ use App\Services\StorePopups;
 use App\Services\StoreStats;
 use App\Services\Tax;
 use App\Shipping\Carriers;
-use App\Shipping\PlatformTorod;
 use App\Support\Addons;
 use App\Support\Barcode;
 use App\Support\Currency;
@@ -65,6 +68,9 @@ use App\Support\SearchMatch;
 use App\Support\StoreDomain;
 use App\Support\StoreMarks;
 use App\Support\Vehicles;
+use App\Wallet\CustomerWallet;
+use App\Wallet\Prepaid;
+use App\Wallet\StoreInfo;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -657,7 +663,7 @@ class StorefrontController extends Controller
             'cardBrands' => app(StorePayments::class)->cardBrands($store),
             'gifting' => self::giftingFor($store),
             'referral' => self::referralFor($store, $customer),
-            'balance' => $customer ? \App\Wallet\Prepaid::available($customer)[1] : 0.0, // الرصيد المدفوع مسبقًا المتاح (TAS-3372)
+            'balance' => $customer ? Prepaid::available($customer)[1] : 0.0, // الرصيد المدفوع مسبقًا المتاح (TAS-3372)
         ]);
     }
 
@@ -723,16 +729,16 @@ class StorefrontController extends Controller
         }
         $est = $store->establishment;
         $customer->setRelation('establishment', $est);
-        $loyalty = \App\Services\Loyalty::enabled($est);
+        $loyalty = Loyalty::enabled($est);
 
         return view('store.balance', $this->shared($store, null) + [
-            'mine' => \App\Wallet\CustomerWallet::card($customer, $store),
-            'goals' => $loyalty ? array_values(array_filter(\App\Services\CustomerGoals::progressAll($customer, $est), fn ($g) => $g['stamps'] === null && $g['period'] !== 'invoice')) : [],
-            'moves' => $loyalty ? \App\Models\LoyaltyTransaction::where('party_id', $customer->id)->latest()->latest('id')->limit(10)->get(['id', 'type', 'points', 'note', 'created_at']) : collect(),
-            'invoices' => \App\Models\Invoice::where('establishment_id', $est->id)->where('party_id', $customer->id)->where('kind', 'sale')->where('status', 'issued')
+            'mine' => CustomerWallet::card($customer, $store),
+            'goals' => $loyalty ? array_values(array_filter(CustomerGoals::progressAll($customer, $est), fn ($g) => $g['stamps'] === null && $g['period'] !== 'invoice')) : [],
+            'moves' => $loyalty ? LoyaltyTransaction::where('party_id', $customer->id)->latest()->latest('id')->limit(10)->get(['id', 'type', 'points', 'note', 'created_at']) : collect(),
+            'invoices' => Invoice::where('establishment_id', $est->id)->where('party_id', $customer->id)->where('kind', 'sale')->where('status', 'issued')
                 ->whereNotNull('public_token')->latest()->latest('id')->limit(5)->get(['id', 'number', 'total', 'created_at', 'public_token']),
-            'info' => \App\Wallet\StoreInfo::for($est),
-            'prepaid' => \App\Wallet\Prepaid::enabled($store) ? \App\Wallet\Prepaid::settings($est) + ['card' => \App\Wallet\Prepaid::card($customer)] : null,
+            'info' => StoreInfo::for($est),
+            'prepaid' => Prepaid::enabled($store) ? Prepaid::settings($est) + ['card' => Prepaid::card($customer)] : null,
         ]);
     }
 
@@ -745,7 +751,7 @@ class StorefrontController extends Controller
             return redirect(StoreDomain::route('store.login', [$store->slug, 'next' => 'balance']));
         }
         $data = $request->validate(['amount' => ['required', 'numeric', 'gt:0', 'max:50000']], [], ['amount' => __('مبلغ الشحن')]);
-        $req = \App\Wallet\Prepaid::request($store, $customer, (float) $data['amount']);
+        $req = Prepaid::request($store, $customer, (float) $data['amount']);
 
         return redirect(StoreDomain::route('store.lfeen', $req->token));
     }
@@ -1163,7 +1169,7 @@ class StorefrontController extends Controller
             $cod = ! in_array($data['payment'] ?? 'on_delivery', [...array_keys(StorePayments::METHODS), 'lfeen_pay'], true);
             foreach ($store->carriers() as $c) {
                 if (Carriers::live($c)) {
-                    $couriers[$c->id] = PlatformTorod::quote($c, $data['city'] ?? null, $pieces, $subtotal, $cod);
+                    $couriers[$c->id] = Carriers::quote($c, $data['city'] ?? null, $pieces, $subtotal, $cod);
                 }
             }
         }
