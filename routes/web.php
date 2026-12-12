@@ -34,6 +34,7 @@ use App\Http\Controllers\CustomReportController;
 use App\Http\Controllers\DataImportController;
 use App\Http\Controllers\DeliveryAppController;
 use App\Http\Controllers\DeliveryOrderController;
+use App\Http\Controllers\DeviceSetupController;
 use App\Http\Controllers\DeliveryReceiptController;
 use App\Http\Controllers\DesktopController;
 use App\Http\Controllers\DevicePrintController;
@@ -249,6 +250,9 @@ Route::get('/en/made-with-lfeen', [PlatformController::class, 'made'])->defaults
 Route::get('/.well-known/apple-developer-merchantid-domain-association', [Admin\StorePaymentController::class, 'applePayFile'])->name('applepay.domain-file');
 Route::get('/en/terms', [PlatformController::class, 'terms'])->defaults('locale', 'en')->name('terms.en');
 // سياسة الخصوصية والكوكيز وطلب حذف البيانات
+// خطوات تركيب أجهزة نقطة البيع (TAS-3383): عامة، يفتحها رمز QR على جوال الكاشير
+Route::get('/devices-guide', [DeviceSetupController::class, 'guide'])->name('devices.guide');
+Route::get('/en/devices-guide', [DeviceSetupController::class, 'guide'])->defaults('locale', 'en')->name('devices.guide.en');
 Route::get('/privacy', [PrivacyController::class, 'privacy'])->name('privacy');
 Route::get('/en/privacy', [PrivacyController::class, 'privacy'])->defaults('locale', 'en')->name('privacy.en');
 Route::get('/cookies', [PrivacyController::class, 'cookies'])->name('cookies');
@@ -1059,6 +1063,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/pos/{register}/library/{item}', [PosController::class, 'libraryProduct'])->middleware('throttle:60,1')->name('pos.library');
     Route::post('/pos/{register}/products', [PosController::class, 'quickProduct'])->middleware('throttle:30,1')->name('pos.products.quick');
     Route::get('/pos/ping', [PosController::class, 'ping'])->name('pos.ping');
+    // إعداد الأجهزة على هذا الجهاز (TAS-3383): عند أول فتح لنقطة البيع ومن قائمتها، وصفحة اختبار الطابعة لمن يبيع
+    Route::get('/pos/devices', [DeviceSetupController::class, 'index'])->name('pos.devices');
+    Route::get('/pos/devices/test/{printer}', [DeviceSetupController::class, 'test'])->wherePublicId('printer')->name('pos.devices.test');
     Route::get('/pos/parties/{party:id}/addresses', [PosController::class, 'addresses'])->name('pos.addresses');
     Route::post('/pos/parties/{party:id}/addresses', [PosController::class, 'addressStore'])->middleware('throttle:30,1')->name('pos.addresses.store');
     // وضع المطعم: طلبات الطاولات والسفري والتوصيل من نقطة البيع، وتذكرة المطبخ، وشاشة المطبخ

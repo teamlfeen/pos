@@ -215,6 +215,49 @@ window.lfeenPrint.test = async (printer, url, cfg) => {
     }
 };
 
+// ===== درج النقود (TAS-3383): يُفتح بنبضة ESC p من طابعة الإيصالات الموصول بها =====
+// يعمل على الطابعة الموصولة بالجهاز (Web Serial أو WebUSB) وعلى المحلية والشبكة عبر الوسيط. طابعة الجهاز من المتصفح
+// وتطبيق سطح المكتب لا يرسلان أوامر خامًا، فيُفتح الدرج هناك من خيار «فتح الدرج» في تعريف الطابعة نفسها.
+const DRAWER_KICK = [0x1b, 0x70, 0x00, 0x19, 0xfa];
+const DRAWER_AUTO = 'lfeen.drawer.auto';
+window.lfeenPrint.drawerPrinter = (cfg) => {
+    const id = cfg?.docs?.invoice?.printer_id;
+    return id ? cfg.printers?.[id] || null : null;
+};
+window.lfeenPrint.drawerSupported = (printer) => Boolean(printer) && printer.connection !== 'browser';
+window.lfeenPrint.drawerAuto = (on) => {
+    if (on !== undefined) on ? localStorage.setItem(DRAWER_AUTO, '1') : localStorage.removeItem(DRAWER_AUTO);
+    return localStorage.getItem(DRAWER_AUTO) === '1';
+};
+/** فتح الدرج: يُرجع {ok, message}، ولا يرمي خطأ */
+window.lfeenPrint.drawer = async (cfgIn) => {
+    const cfg = cfgIn || (await config());
+    const printer = window.lfeenPrint.drawerPrinter(cfg);
+    if (!printer) return { ok: false, message: __('حدّد طابعة للفواتير في هذا الصندوق أولًا، فالدرج يُفتح من الطابعة الموصول بها.') };
+    if (!window.lfeenPrint.drawerSupported(printer)) return { ok: false, message: __('طابعة الجهاز من المتصفح لا تفتح الدرج. فعّل «فتح الدرج» في تعريف الطابعة، أو أضفها بنوع «موصولة بهذا الجهاز».') };
+    try {
+        if (printer.connection === 'device') await device().then((m) => m.raw(printer.id, Uint8Array.from(DRAWER_KICK)));
+        else {
+            const q = await qz(cfg);
+            const c = printer.connection === 'network' ? q.configs.create({ host: printer.host, port: +printer.port || 9100 }) : q.configs.create(printer.device);
+            await q.print(c, [{ type: 'raw', format: 'command', flavor: 'plain', data: String.fromCharCode(...DRAWER_KICK) }]);
+        }
+        return { ok: true, message: __('أُرسل أمر فتح الدرج إلى «:p».').replace(':p', printer.name) };
+    } catch (e) {
+        return { ok: false, message: String(e.message || e) };
+    }
+};
+// حالة طابعة على هذا الجهاز: paired (مربوطة)، online (موصولة الآن أو الوسيط متصل)
+window.lfeenPrint.status = async (printer, cfg) => {
+    if (!printer) return { state: 'none' };
+    if (printer.connection === 'browser') return { state: window.sabeelDesktop ? 'desktop' : 'browser' };
+    if (printer.connection === 'device') {
+        if (!localStorage.getItem(DEVICE_KEY + printer.id)) return { state: 'unpaired' };
+        return { state: (await device().then((m) => m.present(printer.id)).catch(() => false)) ? 'online' : 'offline' };
+    }
+    try { await qz(cfg); return { state: 'online' }; } catch { return { state: 'agent' }; }
+};
+
 // ربط طابعة موصولة بهذا الجهاز (من ضغطة زر في صفحة الطابعات): kind = serial (منفذ COM أو بلوتوث) أو usb
 window.lfeenPrint.pair = (printerId, kind, baud) => device().then((m) => m.pair(printerId, kind, baud));
 window.lfeenPrint.unpair = (printerId) => device().then((m) => m.unpair(printerId));

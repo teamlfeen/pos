@@ -204,6 +204,29 @@ export const print = async (printer, url, copies = 1) => {
     return kind === 'usb' ? 'usb' : 'serial';
 };
 
+/** أوامر خام على الطابعة المربوطة، مثل فتح درج النقود الموصول بمنفذها (TAS-3383) */
+export const raw = async (printerId, bytes) => {
+    const conn = await connect(printerId);
+    try {
+        await conn.write(bytes);
+    } catch (e) {
+        await conn.drop?.(); delete open[printerId];
+        throw e;
+    }
+};
+
+/** الطابعة المربوطة موصولة بالجهاز الآن (بلا طلب إذن): لحالة الطابعة في شاشة إعداد الأجهزة */
+export const present = async (printerId) => {
+    const p = pairing(printerId);
+    if (!p) return false;
+    if (p.kind === 'usb') {
+        const list = (await navigator.usb?.getDevices?.()) || [];
+        return list.some((x) => x.vendorId === p.vendor && x.productId === p.product && (!p.serial || x.serialNumber === p.serial));
+    }
+    const ports = (await navigator.serial?.getPorts?.()) || [];
+    return ports.some((x) => { const i = x.getInfo(); return p.bt ? i.bluetoothServiceClassId === p.bt : i.usbVendorId === (p.vendor ?? undefined) && i.usbProductId === (p.product ?? undefined); }) || ports.length === 1;
+};
+
 // فصل الطابعة يُسقط الاتصال المحفوظ
 navigator.usb?.addEventListener?.('disconnect', () => { for (const k of Object.keys(open)) if (pairing(k)?.kind === 'usb') delete open[k]; });
 navigator.serial?.addEventListener?.('disconnect', () => { for (const k of Object.keys(open)) if (pairing(k)?.kind === 'serial') delete open[k]; });

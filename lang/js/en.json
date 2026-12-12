@@ -1766,5 +1766,19 @@
     "طابعة حرارية بكيبل USB أو بلوتوث في جهاز الكاشير. يطبع عليها المتصفح مباشرة بلا نافذة ولا برامج، بعد ربطها مرة واحدة في كل جهاز من زر «ربط بهذا الجهاز».": "A thermal printer on the cashier's computer by USB cable or Bluetooth. The browser prints on it directly with no dialog and no software, once it is connected on each device with “Connect to this device”.",
     "رُبطت «:p» بهذا الجهاز. تُطبع صفحة تجريبية الآن.": "“:p” is connected to this device. Printing a test page now.",
     "آخر 50 عملية طباعة ونتيجتها. تذاكر الأقسام تنتظر في الطابور حتى يطبعها جهاز في الفرع فيه وسيط الطباعة (طابعات الشبكة) أو مربوطة به الطابعة، وتُعاد المحاولة تلقائيًا 3 مرات.": "The last 50 print jobs and their results. Station tickets wait in the queue until a device in the branch prints them: one with the print agent (network printers) or one the printer is connected to. Failed jobs are retried 3 times automatically.",
-    "اترك 9600 إن لم تعرفها؛ منافذ USB والبلوتوث لا تتأثر بها.": "Leave 9600 if you are not sure; USB and Bluetooth ports ignore it."
+    "اترك 9600 إن لم تعرفها؛ منافذ USB والبلوتوث لا تتأثر بها.": "Leave 9600 if you are not sure; USB and Bluetooth ports ignore it.",
+    "حدّد طابعة للفواتير في هذا الصندوق أولًا، فالدرج يُفتح من الطابعة الموصول بها.": "Set an invoice printer for this register first; the drawer opens from the printer it is connected to.",
+    "طابعة الجهاز من المتصفح لا تفتح الدرج. فعّل «فتح الدرج» في تعريف الطابعة، أو أضفها بنوع «موصولة بهذا الجهاز».": "The device printer from the browser cannot open the drawer. Enable «Open cash drawer» in the printer driver, or add it as «Connected to this device».",
+    "أُرسل أمر فتح الدرج إلى «:p».": "The open-drawer command was sent to «:p».",
+    "غير مُعد": "Not set up",
+    "عبر نافذة الطباعة": "Through the print dialog",
+    "من تطبيق سطح المكتب": "From the desktop app",
+    "غير متصل": "Not connected",
+    "وسيط الطباعة غير متصل": "Print agent not connected",
+    "رُبطت «:p» بهذا الجهاز.": "«:p» is linked to this device.",
+    "طابعة الإيصالات هنا تطبع عبر نافذة الطباعة، فيُفتح الدرج من خيار «فتح الدرج» في تعريف الطابعة.": "The receipt printer here prints through the print dialog, so the drawer opens from the «Open cash drawer» option in the printer driver.",
+    "حدّد طابعة الإيصالات أولًا، فالدرج يُفتح منها.": "Set the receipt printer first; the drawer opens from it.",
+    "موصول بطابعة «:p» ويُفتح منها.": "Connected to «:p» and opens from it.",
+    "تم اكتشاف القارئ": "Scanner detected",
+    "قُرئ الرمز: :c": "Code read: :c"
 }

@@ -104,6 +104,8 @@
                     @can('return')<button type="button" role="menuitem" class="{{ $mi }}" onclick="this.closest('details').open = false; POS.returns()"><span>{{ __('مرتجع / استبدال') }}</span><kbd class="kbd">F10</kbd></button>@endcan
                     @can('manage-cash')<button type="button" role="menuitem" class="{{ $mi }}" onclick="this.closest('details').open = false; POS.cashDlg()"><span>{{ __('حركة نقدية') }}</span><kbd class="kbd">F12</kbd></button>@endcan
                     <button type="button" role="menuitem" class="{{ $mi }}" onclick="this.closest('details').open = false; POS.screens()"><span>{{ __('شاشة العميل') }}</span><span id="scrBadge" class="{{ $remoteScreens ? '' : 'hidden' }} badge badge-good">{{ __('مربوطة') }}</span></button>
+                    @can('manage-cash')<button type="button" role="menuitem" class="{{ $mi }}" onclick="this.closest('details').open = false; lfeenPrint.drawer().then(r => window.toast?.(r.message, r.ok ? 'success' : 'error'))"><span>{{ __('فتح الدرج') }}</span></button>@endcan
+                    <a role="menuitem" href="{{ route('pos.devices', ['register' => $register->id]) }}" class="{{ $mi }}">{{ __('إعداد الأجهزة') }}</a>
                 </div>
             </details>
             {{-- الصندوق وحالة الوردية شارة واحدة، ومنها تفاصيل الوردية وإغلاقها وتغيير الصندوق --}}
@@ -1064,6 +1066,10 @@
         let TOUCH = @json(($up['pos_mode'] === 'register' ? \App\Platform\PosControls::registerMode($register) : $up['pos_mode']) === 'touch');
         // إعداد الطباعة لهذا الصندوق (TAS-2886): الطابعة والنسخ والمقاس والطريقة لكل مستند، وطابور الفرع
         window.PRINT_CFG = {{ \Illuminate\Support\Js::from(\App\Services\Printing::client($register, auth()->user())) }};
+        // أول فتح لنقطة البيع على هذا الجهاز (TAS-3383): شاشة إعداد الأجهزة مرة واحدة حتى «إنهاء» أو «لاحقًا». لا على الجوال ولا دون اتصال
+        if (!localStorage.getItem('lfeen.devices.setup') && navigator.onLine && matchMedia('(min-width: 640px)').matches && !new URLSearchParams(location.search).has('order')) {
+            location.replace({{ \Illuminate\Support\Js::from(route('pos.devices', ['register' => $register->id, 'first' => 1])) }} + '&next=' + encodeURIComponent(location.pathname + location.search));
+        }
         const AUTO_PRINT = @json($up['pos_auto_print'] === 'register' ? (bool) $register->auto_print : $up['pos_auto_print'] === 'on');
         const SOUNDS = @json($up['pos_sounds']); // أصوات نقطة البيع: طلب جديد، وإتمام البيع، والرمز غير الموجود
         function focusScan() { if (!TOUCH) $('scan').focus(); } // في اللمس ما نفتح كيبورد الشاشة بدون طلب
@@ -2097,6 +2103,8 @@
             }
         }
         window.posPrintSale = printSale;
+        // درج النقود مع البيع النقدي إن فُعّل على هذا الجهاز من «إعداد الأجهزة»، والفشل تنبيه لا يوقف البيع
+        function cashDrawer() { if (lfeenPrint.drawerAuto()) lfeenPrint.drawer().then(r => { if (!r.ok) window.toast?.(r.message, 'warning'); }); }
         // التأكيد فقط حين تطبع الطابعة فعلًا دون نافذة (الوسيط أو تطبيق سطح المكتب). في المتصفح نافذة الطباعة نفسها هي التأكيد،
         // وكان التنبيه يسبقها فيبدو أن الطباعة تمت ثم تأتي النافذة متأخرة (BUG-3858)
         function ivPrint(url, number) { lfeenPrint('invoice', url, {title: __('فاتورة :n').replace(':n', number)}).then(st => { if (st === 'printed' || (st === 'sent' && window.sabeelDesktop)) window.toast?.(__('أُرسلت نسخة الفاتورة :n إلى الطابعة.').replace(':n', number), 'success'); }); }
@@ -2468,6 +2476,7 @@
             const rcp = data.receipt ? `<div class="mb-3 flex items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-700" data-delivery-receipt><span class="min-w-0 text-sm"><b>${__('سند استلام العميل')}</b> <span class="text-xs text-slate-500">${__('يوقّعه العميل عند الاستلام')}</span></span><span class="flex shrink-0 gap-1"><a href="${esc(data.receipt.sign_url)}" target="_blank" data-newtab class="btn btn-primary !px-3 !py-1 text-xs">${__('توقيع العميل')}</a><button type="button" data-rel="${esc(data.receipt.print_url)}&format=thermal" class="btn btn-ghost !px-3 !py-1 text-xs">${__('حرارية')}</button><a href="${esc(data.receipt.print_url)}&format=a4" target="_blank" class="btn btn-ghost !px-3 !py-1 text-xs">A4</a></span></div>` : '';
             $('dRel').classList.toggle('hidden', !rel.length && !acc && !dig && !rcp);
             $('dRel').innerHTML = rcp + dig + (rel.length ? `<div class="text-sm font-bold">${__('ورقة فسح')}</div><p class="text-xs text-slate-500">${__('يستلم بها العميل الأصناف من مكان صرفها.')}</p>` + rel.map(r => `<div class="mt-2 flex items-center justify-between gap-2"><span class="min-w-0 text-sm"><b>${esc(r.name)}</b> <span class="text-xs text-slate-500">${esc(r.branch || '')} · ${__('عدد الأصناف :n').replace(':n', r.lines)}</span></span><span class="flex shrink-0 gap-1"><button type="button" data-rel="${esc(r.url)}&format=thermal" class="btn btn-primary !px-3 !py-1 text-xs">${__('حرارية')}</button><a href="${esc(r.url)}&format=a4" target="_blank" class="btn btn-ghost !px-3 !py-1 text-xs">A4</a></span></div>`).join('') + acc : acc);
+            if (!fromLink && pays.some(p => p.method === 'cash' && +p.amount > 0)) cashDrawer();
             if (!fromLink) afterSale(data);
             if (SOUNDS) window.prefBeep?.('ok');
             // الطباعة المختارة في نافذة الدفع، مرة واحدة. والنافذة الثانية تظهر فقط حين يلزم ما فيها (ورقة فسح، قسيمة رقمية،
@@ -2747,6 +2756,7 @@
             const q = queue(); q.push(entry);
             try { saveQueue(q); } catch { const box = $('payDlg').open ? $('qErr') : $('err'); box.textContent = __('ذاكرة الجهاز ممتلئة — لم تُحفظ الفاتورة.'); box.classList.remove('hidden'); return; }
             lastOff = entry;
+            if (entry.pays.some(p => p.m === 'cash')) cashDrawer();
             afterSale({number: entry.ref, total: entry.total, change_due: entry.change});
             $('oNum').textContent = entry.ref;
             $('oChange').textContent = entry.change > 0 ? __('الباقي للعميل: ') + money(entry.change) : __('الإجمالي ') + money(entry.total);
