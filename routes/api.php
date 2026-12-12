@@ -213,6 +213,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/pos/pay-links/{payRequest}/send', [PosController::class, 'payLinkSend'])->whereNumber('payRequest')->middleware('throttle:20,1');
         Route::post('/pos/pay-links/{payRequest}/cancel', [PosController::class, 'payLinkCancel'])->whereNumber('payRequest');
         Route::post('/pos/pay-links/{payRequest}/expiry', [PosController::class, 'payLinkExpiry'])->whereNumber('payRequest')->middleware('throttle:20,1');
+        Route::get('/printers', [PosController::class, 'printers']);
         Route::get('/print/{kind}/{key}', [PosController::class, 'print'])->whereIn('kind', array_keys(DevicePrint::KINDS))->where('key', '[a-z0-9]{20}');
         Route::get('/registers/{register}/session', [PosController::class, 'session'])->whereNumber('register');
         Route::post('/registers/{register}/session', [PosController::class, 'open'])->whereNumber('register');

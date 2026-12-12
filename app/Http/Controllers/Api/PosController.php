@@ -8,8 +8,9 @@ use App\Models\CashRegister;
 use App\Models\GiftCard;
 use App\Models\Invoice;
 use App\Models\KitchenTicket;
-use App\Models\PayRequest;
 use App\Models\PaymentTerminal;
+use App\Models\PayRequest;
+use App\Models\Printer;
 use App\Models\RegisterSession;
 use App\Services\PosPayLinks;
 use App\Services\RegisterSessionService;
@@ -117,7 +118,20 @@ class PosController extends Controller
         abort_unless($model, 404);
         $copy = $kind === 'invoice' && $request->query('copy') === 'reprint' ? 'reprint' : null;
 
-        return response()->json(['data' => DevicePrint::payload($user, $kind, $model, ['copy' => $copy])]);
+        return response()->json(['data' => DevicePrint::payload($user, $kind, $model, ['copy' => $copy], DevicePrint::size($kind, $request->query('size')))]);
+    }
+
+    /** طابعات الشبكة الفعّالة في فروع المستخدم (TAS-3385): يختار منها الجهاز طابعته ويطبع عليها مباشرة (ESC/POS) */
+    public function printers(Request $request): JsonResponse
+    {
+        $printers = Printer::forUser($request->user())->with('branch:id,name')
+            ->where('is_active', true)->where('connection', 'network')->whereNotNull('host')
+            ->orderBy('name')->get();
+
+        return response()->json(['data' => $printers->map(fn (Printer $p) => [
+            'id' => $p->id, 'name' => $p->name, 'host' => $p->host, 'port' => $p->port ?: 9100,
+            'paper' => $p->paper, 'branch' => $p->branch?->name,
+        ])->values()]);
     }
 
     /** وردية الصندوق المفتوحة وملخصها (النقد المتوقع والمبيعات والمرتجعات)، أو null إن كان مغلقًا */

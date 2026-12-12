@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Support\DevicePrint;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
@@ -30,9 +31,9 @@ class DevicePrintController extends Controller
             'session' => app(RegisterSessionController::class)->report($request, $model),
             'test' => app(RegisterSessionController::class)->testPrint($request, $model),
         };
-        $html = $page instanceof \Illuminate\Contracts\View\View ? $page->render() : (string) $page->getContent();
+        $html = $page instanceof View ? $page->render() : (string) $page->getContent();
 
-        return response(DevicePrint::html($html))
+        return response(DevicePrint::html($html, DevicePrint::size($kind, $request->query('size'))))
             ->header('Cache-Control', 'no-store')
             ->header('X-Robots-Tag', 'noindex');
     }

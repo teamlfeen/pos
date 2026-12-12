@@ -33,38 +33,79 @@ class DevicePrint
 
     public const MINUTES = 10;
 
+    /**
+     * مقاسات الطباعة من التطبيق (TAS-3385): 58 لطابعة الجهاز وطابعات الشبكة الصغيرة، و80 لطابعات الإيصالات على الشبكة
+     * (المنطقة المطبوعة 72 ملم = 576 نقطة)، وa4 لـ AirPrint وطباعة النظام. المقاس ← [النقاط، عرض المنطقة المطبوعة بالملم]
+     */
+    public const SIZES = ['58' => [self::DOTS, self::MM], '80' => [576, 72], 'a4' => [0, 210]];
+
+    /** القوالب التي لها A4؛ الباقي (تذكرة المطبخ، وتقرير الوردية، والورقة التجريبية) يُطبع بعرض 80 */
+    public const A4_KINDS = ['invoice', 'gift-card'];
+
+    /** المقاس الذي يُطبع به النوع: المطلوب إن كان للقالب، وإلا 80، وبلا طلب 58 */
+    public static function size(string $kind, ?string $size): string
+    {
+        $size = isset(self::SIZES[(string) $size]) ? (string) $size : '58';
+
+        return $size === 'a4' && ! in_array($kind, self::A4_KINDS, true) ? '80' : $size;
+    }
+
+    /** خيارات صفحة الطباعة للنوع بالمقاس */
+    public static function options(string $kind, string $size): array
+    {
+        if ($size === '58') {
+            return self::KINDS[$kind][1];
+        }
+
+        return match ($kind) {
+            'invoice' => $size === 'a4' ? ['format' => 'a4'] : ['format' => 'thermal', 'width' => 80],
+            'gift-card' => ['format' => $size],
+            'test' => ['device' => 1, 'width' => 80],
+            default => ['width' => 80],
+        } + ['size' => $size];
+    }
+
     /** رابط صفحة الطباعة باسم المستخدم: الصفحة تتحقق من صلاحيته كما لو فتحها من الموقع. copy=reprint لإعادة طباعة الفاتورة */
-    public static function url(User $user, string $kind, Model $model, array $query = []): string
+    public static function url(User $user, string $kind, Model $model, array $query = [], string $size = '58'): string
     {
         return URL::temporarySignedRoute('device-print', now()->addMinutes(self::MINUTES), [
             'kind' => $kind, 'key' => $model->getRouteKey(), 'u' => $user->public_id,
-        ] + self::KINDS[$kind][1] + array_filter($query, fn ($v) => $v !== null && $v !== ''));
+        ] + self::options($kind, $size) + array_filter($query, fn ($v) => $v !== null && $v !== ''));
     }
 
     /** ما يرسله الخادم للتطبيق: الرابط ومقاس الرسم */
-    public static function payload(User $user, string $kind, Model $model, array $query = []): array
+    public static function payload(User $user, string $kind, Model $model, array $query = [], string $size = '58'): array
     {
+        [$dots, $mm] = self::SIZES[$size];
+
         return [
-            'url' => self::url($user, $kind, $model, $query),
-            'dots' => self::DOTS,
-            'mm' => self::MM,
+            'url' => self::url($user, $kind, $model, $query, $size),
+            'dots' => $dots,
+            'mm' => $mm,
+            'size' => $size,
             'expires_at' => now()->addMinutes(self::MINUTES)->toIso8601String(),
         ];
     }
 
     /**
      * صفحة الطباعة كما تُرسم على الجهاز: بلا شريط الأدوات ولا الطباعة التلقائية للمتصفح، وخلفية بيضاء،
-     * والإيصال من أول الصفحة بعرض المنطقة المطبوعة (48 ملم) فيرسمه التطبيق كما هو.
+     * والإيصال من أول الصفحة بعرض المنطقة المطبوعة (48 أو 72 ملم) فيرسمه التطبيق كما هو، وصفحة A4 كما هي.
      */
-    public static function html(string $html): string
+    public static function html(string $html, string $size = '58'): string
     {
         $head = '<script>window.print = function () {};</script>';
-        $style = '<style id="device-print">'
-            .'html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; width: '.self::MM.'mm !important; }'
-            .'.toolbar, [data-pd-toolbar], .cutline { display: none !important; }'
-            .'.r, .paper { width: '.self::MM.'mm !important; margin: 0 !important; box-shadow: none !important; }'
-            .'body:not(:has(.r, .paper)) { padding: 0 2mm !important; box-sizing: border-box; }' // الصفحات بلا إطار إيصال (الورقة التجريبية) بهامش جانبي
-            .'</style>';
+        if ($size === 'a4') {
+            // A4 لنافذة الطباعة في الجهاز: الصفحة كما هي بلا شريط الأدوات
+            $style = '<style id="device-print">.toolbar, [data-pd-toolbar], .cutline { display: none !important; } html, body { background: #fff !important; }</style>';
+        } else {
+            $mm = self::SIZES[$size][1] ?? self::MM;
+            $style = '<style id="device-print">'
+                .'html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; width: '.$mm.'mm !important; }'
+                .'.toolbar, [data-pd-toolbar], .cutline { display: none !important; }'
+                .'.r, .paper { width: '.$mm.'mm !important; margin: 0 !important; box-shadow: none !important; }'
+                .'body:not(:has(.r, .paper)) { padding: 0 2mm !important; box-sizing: border-box; }' // الصفحات بلا إطار إيصال (الورقة التجريبية) بهامش جانبي
+                .'</style>';
+        }
         $html = preg_replace('/<head(\s[^>]*)?>/i', '$0'.$head, $html, 1) ?? $html;
 
         return str_ireplace('</head>', $style.'</head>', $html);

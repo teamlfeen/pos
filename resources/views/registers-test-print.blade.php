@@ -1,4 +1,4 @@
-@php $w = request()->boolean('device') ? '58mm' : (['thermal58' => '58mm', 'thermal80' => '80mm', 'a4' => '210mm'][$register->printer_type] ?? '80mm'); // طابعة الجهاز (TAS-3284) 58 دائمًا @endphp
+@php $w = request()->boolean('device') ? (request()->integer('width') === 80 ? '80mm' : '58mm') : (['thermal58' => '58mm', 'thermal80' => '80mm', 'a4' => '210mm'][$register->printer_type] ?? '80mm'); // طابعة الجهاز (TAS-3284) 58، وطابعة الشبكة من التطبيق 80 (TAS-3385) @endphp
 <!doctype html>
 <html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
 <head>
