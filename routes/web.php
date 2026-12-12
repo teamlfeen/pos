@@ -249,6 +249,8 @@ Route::middleware('guest')->group(function () {
 Route::get('/', [PlatformController::class, 'home'])->name('dashboard');
 Route::get('/welcome', [PlatformController::class, 'welcome'])->name('welcome');
 Route::get('/en', [PlatformController::class, 'welcome'])->defaults('locale', 'en')->name('welcome.en');
+// /en/welcome يحوّل إلى /en، الصفحة الأساسية بالإنجليزية (TAS-3386)
+Route::permanentRedirect('/en/welcome', '/en');
 Route::get('/terms', [PlatformController::class, 'terms'])->name('terms');
 // شارة «صُنع بحب في لفين» أسفل كل متجر (TAS-3191): صفحة تعرّف بلفين وتدعو الزائر للاشتراك، وتحفظ المتجر الذي جاء منه
 Route::get('/made-with-lfeen', [PlatformController::class, 'made'])->middleware('throttle:60,1')->name('made');

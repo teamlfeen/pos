@@ -45,7 +45,7 @@
 <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90">
     <div class="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
         <a href="{{ $to('welcome') }}" class="flex items-center gap-2 font-bold">
-            <x-lfeen-logo class="h-7 w-auto text-slate-950 dark:text-white" />
+            <x-lfeen-logo class="h-6 w-auto text-slate-950 sm:h-7 dark:text-white" />
             <span class="sr-only">{{ \App\Support\Brand::name() }}</span>
         </a>
         <nav class="ms-6 hidden gap-5 text-sm text-slate-600 md:flex dark:text-slate-300">
@@ -53,9 +53,9 @@
             <a href="#pricing" class="hover:text-slate-900 dark:hover:text-white">{{ __('الأسعار') }}</a>
             <a href="#faq" class="hover:text-slate-900 dark:hover:text-white">{{ __('الأسئلة الشائعة') }}</a>
         </nav>
-        <div class="ms-auto flex items-center gap-2">
+        <div class="ms-auto flex items-center gap-1.5 sm:gap-2">
             <a href="{{ $en ? route('welcome') : route('welcome.en') }}" hreflang="{{ $en ? 'ar' : 'en' }}" lang="{{ $en ? 'ar' : 'en' }}" class="whitespace-nowrap rounded-full px-2 py-1.5 text-sm font-medium sm:px-3 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">{{ $en ? 'العربية' : 'English' }}</a>
-            <button type="button" onclick="toggleTheme()" class="grid size-9 place-items-center rounded-full border border-slate-200 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800" title="{{ __('الوضع الفاتح/الداكن') }}" aria-label="{{ __('الوضع الفاتح/الداكن') }}">
+            <button type="button" onclick="toggleTheme()" class="grid size-9 max-sm:hidden place-items-center rounded-full border border-slate-200 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800" title="{{ __('الوضع الفاتح/الداكن') }}" aria-label="{{ __('الوضع الفاتح/الداكن') }}">
                 <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg>
             </button>
             @auth

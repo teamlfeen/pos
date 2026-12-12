@@ -136,6 +136,7 @@ class SignupTrialTest extends TestCase
             ->assertSee('هل توجد تجربة مجانية؟')->assertDontSee('لماذا لا توجد تجربة مجانية');
         $this->get(route('welcome.en'))->assertOk()->assertSee('Start your free trial — 3 days')->assertSee('Is there a free trial?')
             ->assertSee('Free trial: 3 days')->assertDontSee('Why is there no free trial');
+        $this->get('/en/welcome')->assertStatus(301)->assertRedirect('/en');
         $this->get('/terms')->assertOk()->assertSee('بتجربة مجانية مدتها 3 أيام')->assertDontSee('لا توجد تجربة مجانية');
         $this->get('/en/terms')->assertOk()->assertSee('free trial of 3 days')->assertDontSee('There is no free trial');
         $this->get('/made-with-lfeen')->assertOk()->assertSee('تجربة مجانية 3 أيام')->assertSee('ابدأ متجرك مجانًا');
