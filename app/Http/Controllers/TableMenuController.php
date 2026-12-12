@@ -159,13 +159,17 @@ class TableMenuController extends Controller
     }
 
     /** شعار المنشأة مربعًا (PNG) برابط عام: لرأس القائمة ولمعاينة الرابط عند مشاركته (og:image) */
-    public function logo(string $token): Response
+    public function logo(Request $request, string $token): Response
     {
         $branch = MenuSlug::find($token) ?? abort(404);
 
         // شعار هوية الفرع إن كانت له (TAS-2971)، وإلا شعار المنشأة
         // والشعار الخاص بالمنيو إن اختاره التاجر (TAS-3046)
-        return response(Images::square($branch->establishment, 600, MenuDesign::logoPath($branch)), 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=86400']);
+        // ‎?clear=1 لرأس الصفحة: بلا لوحة بيضاء فيبقى الشعار الشفاف شفافًا، ومعاينة الرابط (og:image) على الأبيض
+        $logo = MenuDesign::logoPath($branch);
+        $png = $request->boolean('clear') ? Images::clear($branch->establishment, 600, $logo) : Images::square($branch->establishment, 600, $logo);
+
+        return response($png, 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=86400']);
     }
 
     /** صورة غلاف المنيو أو الفيديو (TAS-2963): عامة، والاسم فيه رمز عشوائي فتُخزّن سنة، والفيديو يدعم الطلب الجزئي (Range) */
@@ -212,7 +216,7 @@ class TableMenuController extends Controller
             // العروض المختارة (TAS-3166): بترتيب التاجر، والمتغير يظهر ببطاقة أصله
             'offers' => collect($design['offers']['ids'])->map(fn ($id) => $byId[$id] ?? null)->filter()->unique('id')->values()->all(),
             'design' => $design, 'popular' => $design['show']['popular_row'] ? $popular->all() : [], 'popularIds' => $design['badges']['popular'] ? $popular->pluck('id')->all() : [],
-            'table' => $table, 'tableName' => $table ? self::tableName($table) : null, 'branch' => $branch, 'est' => $est, 'brandName' => BranchBrand::name($branch, $est), 'branchCss' => BranchBrand::css($branch), 'logo' => $logo && Storage::disk('local')->exists($logo) ? $logoUrl : null, 'shareImage' => $logoUrl, 'address' => $address,
+            'table' => $table, 'tableName' => $table ? self::tableName($table) : null, 'branch' => $branch, 'est' => $est, 'brandName' => BranchBrand::name($branch, $est), 'branchCss' => BranchBrand::css($branch), 'logo' => $logo && Storage::disk('local')->exists($logo) ? $logoUrl.'&clear=1' : null, 'shareImage' => $logoUrl, 'address' => $address,
             'closed' => $open ? null : BranchMenu::hoursText($branch), 'preview' => $layout !== null,
             'switch' => $table || $preview ? [] : (count($sib = BranchMenu::siblings($branch)) > 1 ? $sib : []),
             'retail' => ! $table && ! RestaurantOrders::branchOn($branch), 'allergens' => collect(Product::ALLERGENS)->map(fn ($a) => [__($a[0]), $a[1]])->all(),

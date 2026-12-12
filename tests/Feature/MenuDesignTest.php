@@ -444,4 +444,28 @@ class MenuDesignTest extends TestCase
         // بلا أزرار: لا كتلة في الصفحة ولا نافذة عند الفتح، والطريقة تُسأل عند الإرسال
         $this->menu($this->riyadh)->assertOk()->assertSee('data-logo-frame="card"', false)->assertDontSee('data-way-tab=', false)->assertSee('id="mWay"', false);
     }
+
+    public function test_header_logo_keeps_a_transparent_logo_transparent_and_the_share_image_stays_on_white(): void
+    {
+        Storage::fake('local');
+        $img = imagecreatetruecolor(200, 100);
+        imagesavealpha($img, true);
+        imagealphablending($img, false);
+        imagefill($img, 0, 0, imagecolorallocatealpha($img, 0, 0, 0, 127));
+        imagefilledrectangle($img, 60, 20, 140, 80, imagecolorallocate($img, 200, 30, 30));
+        ob_start();
+        imagepng($img);
+        Storage::disk('local')->put('logos/clear.png', (string) ob_get_clean());
+        $est = $this->owner->establishment;
+        $est->settings = ['invoice' => ['logo' => 'logos/clear.png']] + ($est->settings ?? []);
+        $est->save();
+        auth()->logout();
+        $page = $this->menu($this->riyadh)->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/data-menu-logo[^>]*>|src="[^"]*clear=1"/', $page);
+        $this->assertStringContainsString('clear=1', $page);
+        $token = $this->riyadh->fresh()->menu_token;
+        $corner = fn (string $png) => imagecolorsforindex($i = imagecreatefromstring($png), imagecolorat($i, 2, 2));
+        $this->assertSame(127, $corner($this->get(route('branch.menu.logo', ['token' => $token, 'clear' => 1]))->assertOk()->getContent())['alpha']);
+        $this->assertSame(['red' => 255, 'green' => 255, 'blue' => 255, 'alpha' => 0], $corner($this->get(route('branch.menu.logo', ['token' => $token]))->assertOk()->getContent()));
+    }
 }

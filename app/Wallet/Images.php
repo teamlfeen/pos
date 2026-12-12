@@ -95,6 +95,12 @@ class Images
         return (string) ob_get_clean();
     }
 
+    /** الشعار مربعًا بلا خلفية (رأس المنيو): الشفاف يبقى شفافًا، ولا لوحة بيضاء كما في البطاقة ومعاينة الرابط */
+    public static function clear(Establishment $est, int $size, ?string $logo = null): string
+    {
+        return self::transparentFit(self::source($est, true, $logo), $size);
+    }
+
     /** الشعار في وسط مربع شفاف بنسبة أبعاده */
     private static function transparentFit(string $bytes, int $size): string
     {

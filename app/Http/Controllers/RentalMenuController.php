@@ -46,7 +46,7 @@ class RentalMenuController extends Controller
         return view('rentals.menu', [
             'branch' => $branch, 'est' => $est, 'token' => $token, 's' => $s,
             'brand' => \App\Support\BranchBrand::name($branch, $est), 'branchCss' => \App\Support\BranchBrand::css($branch),
-            'logo' => $logo && Storage::disk('local')->exists($logo) ? route('branch.menu.logo', ['token' => $token, 'v' => substr(md5((string) $logo), 0, 8)]) : null,
+            'logo' => $logo && Storage::disk('local')->exists($logo) ? route('branch.menu.logo', ['token' => $token, 'v' => substr(md5((string) $logo), 0, 8), 'clear' => 1]) : null,
             'items' => RentalMenu::catalog($est),
             'services' => array_map(fn ($x) => ['key' => $x['key'], 'name' => Rentals::serviceName($x), 'price' => $x['price']], Rentals::services($est)),
             'identity' => $s['ask_identity'] ? RentalIdentity::visible($est) : [],
