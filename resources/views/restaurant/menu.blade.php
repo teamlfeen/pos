@@ -674,7 +674,7 @@
                                             <span @class(['mt-2 space-y-2', 'hidden group-has-[:checked]:block' => $pick, 'block' => ! $pick])>
                                                 @if ($pt['note'])<span class="block text-xs text-slate-500">{{ $pt['note'] }}</span>@endif
                                                 @if ($pt['photo'] ?? null)<img src="{{ $pt['photo'] }}" alt="{{ $pt['name'] }}" loading="lazy" class="block aspect-[3/2] w-full rounded-lg object-cover">@endif
-                                                @if ($pt['lat'] !== null)<span class="block h-32 overflow-hidden rounded-lg border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800" data-point-map='@json([$pt['lat'], $pt['lng']])'></span>@endif
+                                                @if ($pt['lat'] !== null)<span class="block h-32 overflow-hidden rounded-lg border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800" data-point-map='@json([$pt['lat'], $pt['lng']])' @if ($logo) data-pin-logo="{{ $logo }}" @endif></span>@endif
                                                 @if ($pt['map'])<a href="{{ $pt['map'] }}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-xs font-semibold underline"><svg class="size-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8z"/></svg>{{ __('الاتجاهات') }}</a>@endif
                                             </span>
                                         </span>
@@ -830,7 +830,7 @@
         </div>
         <div class="max-h-[78vh] overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))]">
             @if ($ptsMapped->isNotEmpty())
-                <div class="isolate h-56 bg-slate-100 dark:bg-slate-800" data-points-map='@json($ptsMapped)'></div>
+                <div class="isolate h-56 bg-slate-100 dark:bg-slate-800" data-points-map='@json($ptsMapped)' @if ($logo) data-pin-logo="{{ $logo }}" @endif></div>
             @endif
             <ol class="space-y-3 px-5 pt-4">
                 @foreach ($methods['points'] as $i => $p)

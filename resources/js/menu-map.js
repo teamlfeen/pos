@@ -4,6 +4,10 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { mapSearch, KEY, gLoad, RIYADH } from './place-picker';
+import { logoPinHtml, logoPinUrl } from './map-surface';
+
+// لون دبوس الشعار (TAS-3396): لون علامة المنيو، وإلا الحبر
+const pinColor = (el) => getComputedStyle(el).getPropertyValue('--md-accent').trim() || (document.documentElement.classList.contains('dark') ? '#f8fafc' : '#0f172a');
 
 const dot = (cls) => L.divIcon({ className: '', html: `<span class="absolute left-0 top-0 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] shadow-lg ${cls}"></span>`, iconSize: [0, 0] });
 
@@ -89,14 +93,15 @@ document.querySelectorAll('[data-point-map]').forEach((box) => {
                 const g = google.maps, dark = document.documentElement.classList.contains('dark');
                 box.classList.add('gm-on');
                 const m = new g.Map(box, { center: { lat: p[0], lng: p[1] }, zoom: 16, disableDefaultUI: true, gestureHandling: 'none', keyboardShortcuts: false, clickableIcons: false });
-                new g.Marker({ map: m, position: { lat: p[0], lng: p[1] }, clickable: false, icon: { path: g.SymbolPath.CIRCLE, scale: 9, fillColor: dark ? '#f8fafc' : '#0f172a', fillOpacity: 1, strokeColor: dark ? '#0f172a' : '#fff', strokeWeight: 3 } });
+                const mk = new g.Marker({ map: m, position: { lat: p[0], lng: p[1] }, clickable: false, icon: { path: g.SymbolPath.CIRCLE, scale: 9, fillColor: dark ? '#f8fafc' : '#0f172a', fillOpacity: 1, strokeColor: dark ? '#0f172a' : '#fff', strokeWeight: 3 } });
+                if (box.dataset.pinLogo) logoPinUrl(box.dataset.pinLogo, pinColor(box)).then((url) => url && mk.setIcon({ url, scaledSize: new g.Size(56, 66), anchor: new g.Point(28, 62) }));
                 map.invalidateSize = () => g.event.trigger(m, 'resize');
             }).catch(() => { map = null; });
             return;
         }
         map = L.map(box, { zoomControl: false, attributionControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, touchZoom: false, keyboard: false }).setView(p, 16);
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
-        L.marker(p, { icon: dot('size-5 border-white bg-slate-900 dark:border-slate-900 dark:bg-white'), interactive: false }).addTo(map);
+        L.marker(p, { icon: box.dataset.pinLogo ? L.divIcon({ className: '', iconSize: [0, 0], html: logoPinHtml(box.dataset.pinLogo, pinColor(box)) }) : dot('size-5 border-white bg-slate-900 dark:border-slate-900 dark:bg-white'), interactive: false }).addTo(map);
     }).observe(box);
 });
 
@@ -110,7 +115,8 @@ document.querySelectorAll('[data-points-map]').forEach((box) => {
         const pts = JSON.parse(box.dataset.pointsMap);
         const { openMap } = await import('./map-surface.js');
         map = await openMap(box, { center: [pts[0].lat, pts[0].lng], zoom: 14 });
-        pts.forEach((p) => map.marker({ at: [p.lat, p.lng], text: p.n, title: p.name }).onClick(() => box.dispatchEvent(new CustomEvent('point', { detail: p.id, bubbles: true }))));
+        // دبوس بشعار المطعم، ورقم النقطة شارة فيه عند تعدد النقاط فقط (TAS-3396)
+        pts.forEach((p) => map.marker({ at: [p.lat, p.lng], text: pts.length > 1 ? p.n : '', title: p.name, logo: box.dataset.pinLogo || '', color: pinColor(box) }).onClick(() => box.dispatchEvent(new CustomEvent('point', { detail: p.id, bubbles: true }))));
         map.fit([], pts.map((p) => [p.lat, p.lng]));
         busy = false;
     }).observe(box);

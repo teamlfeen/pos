@@ -113,6 +113,8 @@ class PickupPointsTest extends TestCase
             ->assertSee('name="fPlace" value="p:'.$a['id'].'" checked', false)->assertSee('value="p:'.$b['id'].'"', false)
             ->assertDontSee('محطة الياسمين')->getContent();
         $this->assertStringContainsString('نقاط الاستلام (2)', $html);
+        // دبوس الشعار على الخريطة (TAS-3396) يتبع شعار المنيو: بلا شعار تبقى العلامة المرقمة
+        $this->assertSame(\App\Support\MenuDesign::logoPath($this->branch) ? 2 : 0, substr_count($html, 'data-pin-logo='));
 
         $id = $this->order(['place' => 'point', 'point_id' => $b['id']])->assertCreated()->json('id');
         $c = TableRequest::findOrFail($id)->contact;
