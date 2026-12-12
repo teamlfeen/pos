@@ -258,3 +258,17 @@ curl -s $BASE/api/v1/products?q=كيبل -H "Authorization: Bearer $TOKEN" -H 'A
 - `410` ‏`{status: "revoked", reason: "subscription_cancelled"|"merchant"|"platform"|"replaced"|null, message}`: تمسح النسخة بياناتها.
 
 التفاصيل في docs/DESKTOP.md.
+
+## تطبيق «لفين — التاجر» (`/api/v1/merchant`، TAS-3384)
+الدخول نفسه (`/auth/login` والتحقق بخطوتين والتجديد). كل نقطة تحترم صلاحيات الدور وفروعه كما في الويب، و`branch_id` خارج فروع المستخدم ← 403.
+
+| الطريقة | المسار | الوصف |
+|---|---|---|
+| GET | `/merchant/home` | المنشأة (الاسم والشعار)، والفروع، والفترات (`today`، `yesterday`، `week`، `7d`، `30d`، `month`)، والتبويبات المتاحة `tabs.{dashboard,sales,stock}`، وعدد الإشعارات غير المقروءة |
+| GET | `/merchant/dashboard?range&from&to&branch_id` | `current` و`previous` (net، sales، returns، count، avg، vat، net_ex_vat، gross، margin، expenses، income، net_profit) و`previous_range`، و`target`، و`stock`، و`methods`، و`top_products`، و`by_branch`، و`open_sessions`، و`pending_requests`، و`receivables`/`payables`. الأرقام من `App\Services\DashboardFigures` التي تبني لوحة الويب نفسها |
+| GET | `/merchant/sales?range&from&to&branch_id&q&kind` | فواتير البيع والمرتجع في الفترة (30 في الصفحة) و`summary` بأرقام اللوحة، وكل فاتورة برابط صفحتها في الويب `url` |
+| GET | `/merchant/stock?branch_id&q&filter=all\|low\|out` | الأصناف المخزنية بكمياتها في مواقع الفروع (40 في الصفحة)، و`status` ‏ok/low/out، و`summary` (العدد، والنافد، والمنخفض، وقيمة المخزون) |
+| GET | `/merchant/menu` | أقسام قائمة الويب وعناصرها كما يراها المستخدم (`main`، و`settings` لمن له دخول الإعدادات)، وكل عنصر `{label, icon, url}` أو `{heading}`. المصدر `App\Support\Navigation` المشترك مع القائمة الجانبية |
+| POST | `/merchant/web-session` `{url}` | رابط لمرة واحدة (دقيقة) `/app/enter/{token}` يفتح صفحة الويب داخل التطبيق بجلسة المستخدم، والصفحة بلا قائمة جانبية ولا رأس (`html.in-frame.in-app`). الروابط الخارجية ← 422، ويُسجَّل الدخول في سجل الدخول بقناة `app` |
+
+الإشعارات من `/notifications` المعروضة أعلاه.

@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\CustomerAccountController;
 use App\Http\Controllers\Api\DeliveryController;
 use App\Http\Controllers\Api\InvoiceRequestController;
 use App\Http\Controllers\Api\LockerDeviceController;
+use App\Http\Controllers\Api\MerchantController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PaymentLinkController;
 use App\Http\Controllers\Api\PosController;
@@ -160,6 +161,16 @@ Route::prefix('v1')->group(function () {
         Route::post('/transfer-requests/{transferRequest}/dispatch', [TransferRequestController::class, 'dispatch']);
         Route::post('/transfer-requests/{transferRequest}/reject', [TransferRequestController::class, 'reject']);
         Route::post('/transfer-requests/{transferRequest}/receive', [TransferRequestController::class, 'receive']);
+
+        // تطبيق «لفين — التاجر» (TAS-3384)
+        Route::controller(MerchantController::class)->prefix('merchant')->group(function () {
+            Route::get('/home', 'home');
+            Route::get('/dashboard', 'dashboard');
+            Route::get('/sales', 'sales');
+            Route::get('/stock', 'stock');
+            Route::get('/menu', 'menu');
+            Route::post('/web-session', 'webSession')->middleware('throttle:30,1');
+        });
 
         Route::get('/notifications', [NotificationController::class, 'index']);
         Route::get('/notifications/count', [NotificationController::class, 'count']);

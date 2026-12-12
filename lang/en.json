@@ -20185,5 +20185,7 @@
     "إكمال الإعداد لاحقًا": "Finish setup later",
     "إنهاء الإعداد": "Finish setup",
     "تركيب أجهزة نقطة البيع": "Setting up POS devices",
-    "خطوات تركيب كل جهاز وتجربته مع نظام لفين.": "Steps to set up and try each device with LFEEN System."
+    "خطوات تركيب كل جهاز وتجربته مع نظام لفين.": "Steps to set up and try each device with LFEEN System.",
+    "الرابط ليس من صفحات النظام.": "The link is not a page of the system.",
+    "انتهت صلاحية الرابط. افتح الصفحة من التطبيق مرة أخرى.": "This link has expired. Open the page from the app again."
 }

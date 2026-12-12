@@ -8,6 +8,8 @@ use App\Http\Controllers\ActivityAccessController;
 use App\Http\Controllers\AddonController;
 use App\Http\Controllers\Admin;
 use App\Http\Controllers\AiAssistantController;
+use App\Http\Controllers\ApiAppController;
+use App\Http\Controllers\ApiKeyController;
 use App\Http\Controllers\AppearanceController;
 use App\Http\Controllers\AppointmentController;
 use App\Http\Controllers\Auth\DemoLoginController;
@@ -23,8 +25,14 @@ use App\Http\Controllers\BranchCostController;
 use App\Http\Controllers\BranchesPageController;
 use App\Http\Controllers\BranchesPageSettingsController;
 use App\Http\Controllers\BudgetController;
+use App\Http\Controllers\CashbackController;
 use App\Http\Controllers\CashMovementController;
 use App\Http\Controllers\ChequeController;
+use App\Http\Controllers\CourierMerchantController;
+use App\Http\Controllers\CourierOpsController;
+use App\Http\Controllers\CourierRemittanceController;
+use App\Http\Controllers\CourierSetupController;
+use App\Http\Controllers\CourierShipmentController;
 use App\Http\Controllers\CustomerAccountController;
 use App\Http\Controllers\CustomerGroupController;
 use App\Http\Controllers\CustomerJoinController;
@@ -36,18 +44,15 @@ use App\Http\Controllers\DeliveryAppController;
 use App\Http\Controllers\DeliveryOrderController;
 use App\Http\Controllers\DeliveryReceiptController;
 use App\Http\Controllers\DesktopController;
+use App\Http\Controllers\DeveloperPortalController;
 use App\Http\Controllers\DevicePrintController;
 use App\Http\Controllers\DeviceSetupController;
 use App\Http\Controllers\DigitalDeliveryController;
 use App\Http\Controllers\DigitalGoodsController;
-use App\Http\Controllers\CourierSetupController;
-use App\Http\Controllers\CourierMerchantController;
-use App\Http\Controllers\CourierOpsController;
-use App\Http\Controllers\CourierRemittanceController;
-use App\Http\Controllers\CourierShipmentController;
 use App\Http\Controllers\DiscountCardController;
 use App\Http\Controllers\DiscountNetworkController;
 use App\Http\Controllers\DiscountPublicController;
+use App\Http\Controllers\DisplayScreenController;
 use App\Http\Controllers\DomainController;
 use App\Http\Controllers\DomainOwnershipController;
 use App\Http\Controllers\EndOfServiceController;
@@ -70,9 +75,9 @@ use App\Http\Controllers\LegalRequestController;
 use App\Http\Controllers\LfeenMapsController;
 use App\Http\Controllers\LfeenPayController;
 use App\Http\Controllers\LfeenPaymentController;
+use App\Http\Controllers\LfeenPointsStatementController;
 use App\Http\Controllers\LoyaltyCardController;
 use App\Http\Controllers\LoyaltyController;
-use App\Http\Controllers\CashbackController;
 use App\Http\Controllers\MailAccountController;
 use App\Http\Controllers\MailController;
 use App\Http\Controllers\ManageController;
@@ -85,9 +90,11 @@ use App\Http\Controllers\MedicalController;
 use App\Http\Controllers\MedicalSetupController;
 use App\Http\Controllers\MenuAccountController;
 use App\Http\Controllers\MenuSettingsController;
+use App\Http\Controllers\MerchantWebController;
 use App\Http\Controllers\MessageCreditController;
 use App\Http\Controllers\ModifierGroupController;
 use App\Http\Controllers\NafathController;
+use App\Http\Controllers\OAuthAppController;
 use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\OnlineOrderController;
 use App\Http\Controllers\OnlinePaymentsController;
@@ -106,7 +113,6 @@ use App\Http\Controllers\PosController;
 use App\Http\Controllers\PosOrderController;
 use App\Http\Controllers\PosReturnController;
 use App\Http\Controllers\PrepaymentController;
-use App\Http\Controllers\DisplayScreenController;
 use App\Http\Controllers\PriceCheckerController;
 use App\Http\Controllers\PriceListController;
 use App\Http\Controllers\PrinterController;
@@ -171,6 +177,7 @@ use App\Http\Controllers\UserPreferenceController;
 use App\Http\Controllers\VehicleController;
 use App\Http\Controllers\Wallet\WalletController;
 use App\Http\Controllers\WarrantyController;
+use App\Http\Controllers\WebhookController;
 use App\Http\Controllers\WorkOrderController;
 use App\Http\Controllers\ZatcaController;
 use App\Http\Middleware\StoreGate;
@@ -857,11 +864,13 @@ Route::controller(McpOAuthController::class)->middleware('throttle:60,1')->group
     });
 });
 // رابط الرفع المؤقت للمساعد الذكي (TAS-2913)
+// صفحات الويب داخل تطبيق «لفين — التاجر» (TAS-3384): رابط لمرة واحدة يدخل بجلسة المستخدم ويفتح الصفحة
+Route::get('/app/enter/{token}', [MerchantWebController::class, 'enter'])->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:30,1')->name('merchant.web-enter');
 // بوابة المطورين العامة وملف OpenAPI (TAS-3371، المرحلة 6)
-Route::get('/developers', [\App\Http\Controllers\DeveloperPortalController::class, 'index'])->name('developer-portal');
-Route::get('/developers/openapi.json', [\App\Http\Controllers\DeveloperPortalController::class, 'openapi'])->middleware('throttle:60,1')->name('developer-portal.openapi');
+Route::get('/developers', [DeveloperPortalController::class, 'index'])->name('developer-portal');
+Route::get('/developers/openapi.json', [DeveloperPortalController::class, 'openapi'])->middleware('throttle:60,1')->name('developer-portal.openapi');
 // OAuth للتطبيقات الخارجية في الواجهة البرمجية العامة (TAS-3371، المرحلة 5): الرموز والإلغاء لخادم التطبيق (بلا CSRF)، والموافقة لمن سجّل دخوله
-Route::controller(\App\Http\Controllers\OAuthAppController::class)->prefix('oauth/apps')->name('oauth-apps.')->group(function () {
+Route::controller(OAuthAppController::class)->prefix('oauth/apps')->name('oauth-apps.')->group(function () {
     Route::post('/token', 'token')->middleware('throttle:60,1')->name('token');
     Route::post('/revoke', 'revoke')->middleware('throttle:60,1')->name('revoke');
     Route::middleware(['auth', 'throttle:60,1'])->group(function () {
@@ -1671,7 +1680,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/branch-lease-payments/{payment}/pay', 'payLease')->whereNumber('payment')->name('branch-lease-payments.pay');
         Route::post('/branch-utilities/{utility}/bills', 'storeBill')->wherePublicId('utility')->name('branch-utilities.bills.store');
     });
-    Route::get('/accounting/lfeen-points', [\App\Http\Controllers\LfeenPointsStatementController::class, 'index'])->middleware('can:accounting')->name('accounting.lfeen-points');
+    Route::get('/accounting/lfeen-points', [LfeenPointsStatementController::class, 'index'])->middleware('can:accounting')->name('accounting.lfeen-points');
     Route::prefix('accounting/prepaid')->name('accounting.prepaids')->middleware('can:accounting')->controller(PrepaymentController::class)->group(function () {
         Route::get('/', 'prepaids');
         Route::post('/', 'storePrepaid')->name('.store');
@@ -2147,7 +2156,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/{provider}/disconnect', 'disconnect')->whereIn('provider', ['zid', 'salla'])->name('disconnect');
         });
         // الواجهة البرمجية العامة (TAS-3371): مفاتيح المنشأة وسجل الطلبات
-        Route::middleware('can:settings')->controller(\App\Http\Controllers\ApiKeyController::class)->prefix('developers')->name('developers.')->group(function () {
+        Route::middleware('can:settings')->controller(ApiKeyController::class)->prefix('developers')->name('developers.')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::get('/requests', 'requests')->name('requests');
             Route::post('/keys', 'store')->name('keys.store');
@@ -2158,7 +2167,7 @@ Route::middleware('auth')->group(function () {
             Route::delete('/sandbox', 'sandboxDestroy')->name('sandbox.destroy');
         });
         // التطبيقات: المتصلة بالمنشأة، وتطبيقات المطوّر (TAS-3371، المرحلة 5)
-        Route::middleware('can:settings')->controller(\App\Http\Controllers\ApiAppController::class)->prefix('developers')->name('developers.')->group(function () {
+        Route::middleware('can:settings')->controller(ApiAppController::class)->prefix('developers')->name('developers.')->group(function () {
             Route::get('/apps', 'index')->name('apps.index');
             Route::post('/apps', 'store')->name('apps.store');
             Route::put('/apps/{app}', 'update')->wherePublicId('app')->name('apps.update');
@@ -2167,7 +2176,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/connections/{apiKey}/revoke', 'disconnect')->wherePublicId('apiKey')->name('connections.revoke');
         });
         // Webhooks الصادرة (TAS-3371، المرحلة 3)
-        Route::middleware('can:settings')->controller(\App\Http\Controllers\WebhookController::class)->prefix('developers')->name('developers.')->group(function () {
+        Route::middleware('can:settings')->controller(WebhookController::class)->prefix('developers')->name('developers.')->group(function () {
             Route::get('/webhooks', 'index')->name('webhooks.index');
             Route::post('/webhooks', 'store')->name('webhooks.store');
             Route::put('/webhooks/{webhook}', 'update')->wherePublicId('webhook')->name('webhooks.update');
