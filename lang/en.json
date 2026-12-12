@@ -20381,5 +20381,9 @@
     "الطلب رقم :n مجدول ولم يصل المطبخ بعد.": "Order #:n is scheduled and has not reached the kitchen yet.",
     "افتح وردية على صندوق في الفرع لتصدر فاتورة الطلب رقم :n.": "Open a shift on a register in the branch to issue the invoice for order #:n.",
     "هذا إيصال طلب وليس فاتورة ضريبية. صدرت الفاتورة الضريبية عند تسليم الطلب.": "This is an order receipt, not a tax invoice. The tax invoice was issued when the order was delivered.",
-    "هذا إيصال طلب وليس فاتورة. صدرت الفاتورة عند تسليم الطلب.": "This is an order receipt, not an invoice. The invoice was issued when the order was delivered."
+    "هذا إيصال طلب وليس فاتورة. صدرت الفاتورة عند تسليم الطلب.": "This is an order receipt, not an invoice. The invoice was issued when the order was delivered.",
+    "طلباتك": "Your orders",
+    "عرض كل الطلبات (:n)": "Show all orders (:n)",
+    "عرض أحدث طلبين فقط": "Show only the latest two",
+    "فتح الإيصال في صفحة مستقلة": "Open the receipt in its own page"
 }

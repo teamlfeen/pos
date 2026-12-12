@@ -99,6 +99,10 @@ class MenuPaymentsTest extends TestCase
         $this->assertSame([MenuPayments::UNPAID, $pay->id, '60.00'], [$req->status, $req->pay_request_id, $pay->amount]);
         $this->assertSame(route('store.lfeen', $pay->token), $res->json('pay_url'));
         $this->assertSame(['mada', 'card', 'applepay'], $pay->methods);
+        // صف الطلب أعلى المنيو بانتظار الدفع ومعه رابط إكماله (TAS-3399)
+        $row = $this->getJson(route('branch.menu.status', ['token' => $branch->menu_token, 'ids' => $req->id]))->assertOk()->json('requests.0');
+        $this->assertSame(['unpaid', 'بانتظار الدفع', route('store.lfeen', $pay->token), 60.0], [$row['state'], $row['state_label'], $row['pay_url'], (float) $row['total']]);
+        $this->get(route('branch.menu.receipt', [$branch->menu_token, $req->public_id]).'?embed=1')->assertOk()->assertDontSee('data-pay-now', false)->assertSee('يصل طلبك إلى المطعم بعد إتمام الدفع.');
         // لا يصل الكاشير قبل الدفع، والإيصال يعرض «أكمل الدفع»
         $this->assertSame([], $this->actingAs($this->owner)->getJson(route('restaurant.orders', ['register' => $this->register->id]))->json('requests'));
         auth()->logout();

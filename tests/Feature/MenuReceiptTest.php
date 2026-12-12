@@ -162,4 +162,32 @@ class MenuReceiptTest extends TestCase
         $req->update(['branch_id' => $other->id]);
         $this->get(route('branch.menu.receipt', [$this->token(), $req->public_id]))->assertNotFound();
     }
+
+    /** TAS-3399: كل طلب صف أعلى المنيو (المرجع ثم الرقم، والوقت، والحالة كما في الإيصال، والمبلغ) يفتح إيصاله في نافذة سفلية */
+    public function test_menu_order_rows_carry_time_state_and_total_and_open_the_receipt_in_a_sheet(): void
+    {
+        $req = TableRequest::findOrFail($this->deliveryOrder()->json('id'));
+        $receipt = route('branch.menu.receipt', [$this->token(), $req->public_id], false);
+        $status = fn () => $this->getJson(route('branch.menu.status', ['token' => $this->token(), 'ids' => $req->id]))->assertOk()->json('requests.0');
+
+        $row = $status();
+        $this->assertSame([strtoupper(substr($req->public_id, -8)), 'pending', 'بانتظار تأكيد المطعم', 70.0, $receipt, null, null],
+            [$row['ref'], $row['state'], $row['state_label'], (float) $row['total'], $row['receipt'], $row['pay_url'], $row['number']]);
+        $this->assertSame($req->created_at->toIso8601String(), $row['placed']);
+
+        $order = RestaurantOrder::findOrFail($this->actingAs($this->owner)->postJson(route('restaurant.requests.accept', $req), ['register' => $this->register->id])->assertOk()->json('order.id'));
+        auth()->logout();
+        $this->assertSame([$order->number, 'accepted', 'مؤكد وقيد التحضير'], [$status()['number'], $status()['state'], $status()['state_label']]);
+        KitchenTicket::where('restaurant_order_id', $order->id)->update(['status' => 'ready']);
+        $this->assertSame(['ready', 'جاهز وفي الطريق إليك'], [$status()['state'], $status()['state_label']]);
+        $this->withHeader('Accept-Language', 'en-US,en;q=0.9');
+        $this->assertSame('Ready and on its way to you', $this->getJson(route('branch.menu.status', ['token' => $this->token(), 'ids' => $req->id]))->json('requests.0.state_label'));
+        $this->withHeader('Accept-Language', 'ar-SA,ar;q=0.9');
+
+        // المنيو فيه النافذة السفلية، والإيصال المضمّن بلا زر العودة ولا التذييل، وروابطه تفتح في المنيو نفسه
+        $this->get('/m/'.$this->token())->assertOk()->assertSee('id="mRc"', false)->assertSee('id="mRcFrame"', false)->assertSee('طلباتك')->assertSee('عرض كل الطلبات (:n)')->assertSee('أكمل الدفع');
+        $this->get($receipt.'?embed=1')->assertOk()->assertSee('<base target="_top">', false)->assertSee('#'.$order->number)
+            ->assertDontSee('العودة إلى القائمة')->assertSee('تحميل PDF');
+        $this->get($receipt)->assertOk()->assertDontSee('<base target="_top">', false)->assertSee('العودة إلى القائمة');
+    }
 }

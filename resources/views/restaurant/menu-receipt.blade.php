@@ -14,6 +14,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="robots" content="noindex">
+    @if ($embed ?? false)<base target="_top">@endif
     <title>{{ $brand }} — {{ $title }}</title>
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#0f172a" media="(prefers-color-scheme: dark)">
@@ -36,7 +37,7 @@
     </style>
 </head>
 <body class="min-h-dvh bg-slate-100 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100 print:bg-white">
-<main class="mx-auto max-w-md px-3 py-5 sm:py-8">
+<main class="mx-auto max-w-md px-3 {{ ($embed ?? false) ? 'py-4' : 'py-5 sm:py-8' }}">
     {{-- التأكيد --}}
     <section class="mb-3 text-center print:hidden">
         <div class="mx-auto mb-2 grid size-14 place-items-center rounded-full border {{ $tone }}">
@@ -54,7 +55,7 @@
         </p>
         @if ($state === 'pending')<p class="mt-2 text-sm text-slate-500 dark:text-slate-400">{{ __('يصدر رقم الطلب بعد تأكيد المطعم، وتتحدث هذه الصفحة تلقائيًا.') }}</p>@endif
         @if ($state === 'unpaid')<p class="mt-2 text-sm text-slate-500 dark:text-slate-400">{{ $payUrl ? __('يصل طلبك إلى المطعم بعد إتمام الدفع.') : __('انتهت مهلة الدفع. أرسل الطلب من المنيو من جديد.') }}</p>@endif
-        @if ($payUrl)<a href="{{ $payUrl }}" class="btn btn-primary mt-3 w-full justify-center" data-pay-now>{{ __('أكمل الدفع') }}</a>@endif
+        @if ($payUrl && ! ($embed ?? false))<a href="{{ $payUrl }}" class="btn btn-primary mt-3 w-full justify-center" data-pay-now>{{ __('أكمل الدفع') }}</a>@endif
     </section>
 
     {{-- الإيصال --}}
@@ -146,8 +147,8 @@
         @if ($invoiceUrl)<a href="{{ $invoiceUrl }}" class="btn btn-primary col-span-2 justify-center">{{ $taxed ? __('الفاتورة الضريبية') : __('الفاتورة') }}</a>@endif
         <button type="button" onclick="print()" class="btn btn-ghost justify-center bg-white dark:bg-slate-900">{{ __('طباعة') }}</button>
         <a href="{{ $pdfUrl }}?dl=1" download class="btn btn-ghost justify-center bg-white dark:bg-slate-900">{{ __('تحميل PDF') }}</a>
-        <button type="button" id="rcShare" class="btn btn-ghost justify-center bg-white dark:bg-slate-900">{{ __('مشاركة الرابط') }}</button>
-        <a href="{{ $menuUrl }}" class="btn btn-ghost justify-center bg-white dark:bg-slate-900">{{ __('العودة إلى القائمة') }}</a>
+        <button type="button" id="rcShare" class="btn btn-ghost justify-center bg-white dark:bg-slate-900 {{ ($embed ?? false) ? 'col-span-2' : '' }}">{{ __('مشاركة الرابط') }}</button>
+        @unless ($embed ?? false)<a href="{{ $menuUrl }}" class="btn btn-ghost justify-center bg-white dark:bg-slate-900">{{ __('العودة إلى القائمة') }}</a>@endunless
     </nav>
     <p class="mt-3 text-center text-xs text-slate-500 dark:text-slate-400 print:hidden">{{ __('احفظ هذا الرابط لتعود إلى الطلب في أي وقت.') }}</p>
 </main>
@@ -172,6 +173,6 @@
         @endif
     })();
 </script>
-<x-made-with-lfeen :est="$est" type="restaurant" class="text-slate-500" />
+@unless ($embed ?? false)<x-made-with-lfeen :est="$est" type="restaurant" class="text-slate-500" />@endunless
 </body>
 </html>

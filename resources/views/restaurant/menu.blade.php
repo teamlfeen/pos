@@ -866,6 +866,23 @@
         <div id="mAcctBody" class="max-h-[70vh] overflow-y-auto px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]"></div>
     </dialog>
     @endif
+    @if ($ways)
+    {{-- إيصال الطلب في نافذة سفلية داخل المنيو (TAS-3399) --}}
+    <dialog id="mRc" class="m-auto w-full max-w-md overflow-hidden rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/50 max-sm:mb-0 max-sm:max-w-none max-sm:rounded-b-none dark:bg-slate-900 dark:text-slate-100" aria-labelledby="mRcTitle">
+        <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
+            <div class="min-w-0">
+                <h3 id="mRcTitle" class="truncate text-lg font-bold"></h3>
+                <p id="mRcSub" class="text-xs text-slate-500 dark:text-slate-400"></p>
+            </div>
+            <span class="flex shrink-0 items-center gap-1">
+                <a id="mRcOpen" href="#" target="_blank" rel="noopener" class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" title="{{ __('فتح الإيصال في صفحة مستقلة') }}" aria-label="{{ __('فتح الإيصال في صفحة مستقلة') }}"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a>
+                <button type="button" class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
+            </span>
+        </div>
+        <iframe id="mRcFrame" class="block h-[72dvh] w-full bg-slate-100 dark:bg-slate-950" title="{{ __('الإيصال') }}"></iframe>
+        <div id="mRcPay" class="hidden border-t border-slate-200 px-5 pt-3 pb-[max(.75rem,env(safe-area-inset-bottom))] dark:border-slate-800"><a href="#" class="btn btn-primary w-full justify-center">{{ __('أكمل الدفع') }}</a></div>
+    </dialog>
+    @endif
     <div id="mToast" class="pointer-events-none fixed inset-x-4 top-4 z-50 mx-auto hidden max-w-sm rounded-xl bg-slate-900 px-4 py-3 text-center text-sm font-semibold text-white shadow-lg dark:bg-white dark:text-slate-900" role="status"></div>
 
     <script>
@@ -876,9 +893,8 @@
                 : ($ways ? ['order' => route('branch.menu.order', $branch->menu_token, false), 'status' => route('branch.menu.status', $branch->menu_token, false)] : null));
             const WAYS = @js($ways ?: null), ICONS = @js($wayIcons);
             const WT = @js([
-                'accepted' => __('أكّد المطعم طلبك رقم :n، ويُحضَّر الآن'), 'pending' => __('طلبك بانتظار تأكيد المطعم'), 'rejected' => __('اعتذر المطعم عن طلبك. اتصل بنا للتفاصيل.'),
-                'ready' => ['dine_in' => __('طلبك رقم :n جاهز ويُقدَّم إليك'), 'pickup' => __('طلبك رقم :n جاهز. استلمه من الكاونتر'), 'curbside' => __('طلبك رقم :n جاهز، ويوصله الموظف إلى سيارتك'), 'delivery' => __('طلبك رقم :n جاهز وفي طريقه إليك')],
-                'receipt' => __('الإيصال'), 'ready_in' => __('جاهز خلال :n دقيقة تقريبًا'), 'arrive_in' => __('يصل خلال :n دقيقة تقريبًا'), 'fee' => __('رسوم التوصيل'), 'free' => __('توصيل مجاني'), 'by_loc' => __('تُحسب بعد تحديد الموقع'), 'sub' => __('الأصناف'), 'total' => __('الإجمالي'),
+                'orders' => __('طلباتك'), 'orders_all' => __('عرض كل الطلبات (:n)'), 'orders_less' => __('عرض أحدث طلبين فقط'), 'order_n' => __('طلب رقم :n'), 'order_ref' => __('طلب :r'),
+                'ready_in' => __('جاهز خلال :n دقيقة تقريبًا'), 'arrive_in' => __('يصل خلال :n دقيقة تقريبًا'), 'fee' => __('رسوم التوصيل'), 'free' => __('توصيل مجاني'), 'by_loc' => __('تُحسب بعد تحديد الموقع'), 'sub' => __('الأصناف'), 'total' => __('الإجمالي'),
                 'min' => __('الحد الأدنى لطلب التوصيل :m ⃁. أضف أصنافًا أخرى.'), 'loc' => __('حُدد موقعك ✓'), 'loc_err' => __('تعذّر تحديد الموقع. اكتب العنوان.'), 'pick_way' => __('اختر طريقة الطلب أولًا.'), 'choose' => __('اختر طريقة الطلب'),
                 'need' => __('أكمل: :f'), 'name' => __('الاسم'), 'phone' => __('الجوال'), 'car' => __('بيانات السيارة'), 'address' => __('العنوان'),
                 'closed' => __('المطعم مغلق الآن. أقرب موعد :t.'), 'closed_none' => __('المطعم مغلق الآن، ولا مواعيد متاحة قريبًا.'), 'when' => __('الموعد'), 'seating' => __('نوع الجلوس'), 'session' => __('الجلسة'),
@@ -1355,20 +1371,59 @@
                 let d;
                 try { const r = await fetch(URL.status + '?ids=' + mine.filter(x => x.id).map(x => x.id).join(','), {headers: {Accept: 'application/json'}, cache: 'no-store'}); if (!r.ok) return; d = await r.json(); } catch { return; }
                 const st = Object.fromEntries(d.requests.map(x => [x.id, x]));
-                const rows = mine.filter(x => st[x.id] && !(x.kind !== 'order' && st[x.id].status !== 'pending') && !(x.kind === 'order' && st[x.id].status === 'accepted' && Date.now() - x.at > (WAYS ? 7200e3 : 1800e3))).slice(-3).map(x => {
-                    const s = st[x.id].status, n = st[x.id].number;
-                    const text = WAYS ? (s === 'accepted' ? (st[x.id].ready ? WT.ready[st[x.id].service] : WT.accepted).replace(':n', n) : WT[s])
-                        : x.kind === 'order' ? (s === 'accepted' && d.order?.held ? T.held : T[s]) : T[x.kind];
-                    const tag = x.receipt ? 'a' : 'div';
-                    return `<${tag} ${x.receipt ? `href="${esc(x.receipt)}"` : ''} class="flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold ${s === 'rejected' ? 'border-rose-300 text-rose-700 dark:border-rose-800 dark:text-rose-300' : 'border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900'}">${s === 'pending' ? '<span class="size-2 shrink-0 animate-pulse rounded-full bg-current"></span>' : ''}<span class="flex-1">${esc(text)}</span>${x.receipt ? `<span class="text-xs font-normal underline">${esc(WT.receipt)}</span>` : ''}</${tag}>`;
+                if (WAYS) { paintOrders(mine.filter(x => x.kind === 'order' && st[x.id]?.state).map(x => st[x.id]).reverse(), tracked); save(); return; }
+                const rows = mine.filter(x => st[x.id] && !(x.kind !== 'order' && st[x.id].status !== 'pending') && !(x.kind === 'order' && st[x.id].status === 'accepted' && Date.now() - x.at > 1800e3)).slice(-3).map(x => {
+                    const s = st[x.id].status;
+                    const text = x.kind === 'order' ? (s === 'accepted' && d.order?.held ? T.held : T[s]) : T[x.kind];
+                    return `<div class="flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold ${s === 'rejected' ? 'border-rose-300 text-rose-700 dark:border-rose-800 dark:text-rose-300' : 'border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900'}">${s === 'pending' ? '<span class="size-2 shrink-0 animate-pulse rounded-full bg-current"></span>' : ''}<span class="flex-1">${esc(text)}</span></div>`;
                 });
                 const o = d.order;
-                if (WAYS) { rows.push(...tracked); $('mStatus').innerHTML = rows.join(''); $('mStatus').classList.toggle('hidden', !rows.length); save(); return; }
                 if (o?.items?.length) rows.push(`<details class="rounded-xl bg-white px-3 py-2 text-sm dark:bg-slate-900"><summary class="flex cursor-pointer items-center justify-between font-semibold"><span>${esc(T.table.replace(':n', o.number))}</span><span class="tabular-nums">${esc(T.total)}: ${money(o.total)}</span></summary>
                     <ul class="mt-2 space-y-1 text-slate-600 dark:text-slate-300">${o.items.map(i => `<li>${+i.quantity} × ${esc(i.name)}${i.mods ? ` <span class="text-xs text-slate-500">(${esc(i.mods)})</span>` : ''}</li>`).join('')}</ul></details>`);
                 $('mStatus').innerHTML = rows.join(''); $('mStatus').classList.toggle('hidden', !rows.length);
                 save();
             }
+            // طلبات الزبون أعلى المنيو (TAS-3399): صف لكل طلب (الرقم أو المرجع، والوقت، والحالة، والمبلغ) يفتح إيصاله في نافذة سفلية،
+            // والأحدث أولًا، وما بعد الطلب الثاني يُطوى تحت «عرض كل الطلبات»
+            let shown = [], shownExtra = [], allOrders = false, rcId = null;
+            const TONE = {rejected: 'border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300', pending: 'border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300',
+                accepted: 'border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200', ready: 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900'};
+            TONE.unpaid = TONE.pending; TONE.held = TONE.accepted; TONE.paid = TONE.ready;
+            const hm = iso => {
+                const t = new Date(iso), loc = (document.documentElement.lang || 'ar') + '-u-nu-latn';
+                return (t.toDateString() === new Date().toDateString() ? '' : t.toLocaleDateString(loc, {day: 'numeric', month: 'short'}) + ' ') + t.toLocaleTimeString(loc, {hour: 'numeric', minute: '2-digit'});
+            };
+            const rcName = o => o.number ? '#' + o.number : o.ref;
+            function paintOrders(list, extra) {
+                shown = list; shownExtra = extra;
+                const row = (o, i) => `<button type="button" data-rc="${i}" class="flex w-full items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-start text-sm shadow-sm hover:border-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-slate-500">
+                    <span class="shrink-0 font-bold tabular-nums" dir="ltr">${esc(rcName(o))}</span><span class="shrink-0 text-xs tabular-nums text-slate-500 dark:text-slate-400">${esc(hm(o.placed))}</span>
+                    <span class="flex min-w-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${TONE[o.state] || TONE.accepted}">${o.state === 'pending' || o.state === 'unpaid' ? '<span class="size-1.5 shrink-0 animate-pulse rounded-full bg-current"></span>' : ''}<span class="truncate">${esc(o.state_label)}</span></span>
+                    <span class="ms-auto shrink-0 font-bold tabular-nums">${money(o.total)}</span></button>`;
+                const more = list.length > 2 ? `<button type="button" data-rc-all class="w-full py-1 text-center text-xs font-semibold text-slate-600 hover:underline dark:text-slate-300" aria-expanded="${allOrders}">${esc(allOrders ? WT.orders_less : WT.orders_all.replace(':n', list.length))}</button>` : '';
+                const rows = list.length ? [`<p class="px-1 text-xs font-semibold text-slate-500 dark:text-slate-400">${esc(WT.orders)}</p>`, ...(allOrders ? list : list.slice(0, 2)).map(row), more] : [];
+                rows.push(...extra);
+                $('mStatus').innerHTML = rows.join(''); $('mStatus').classList.toggle('hidden', !rows.length);
+                // النافذة المفتوحة تتبع حالة طلبها: يظهر «أكمل الدفع» أو يختفي
+                const open = $('mRc')?.open && list.find(o => o.id === rcId);
+                if (open) rcPay(open);
+            }
+            const rcPay = o => { $('mRcPay').classList.toggle('hidden', !o.pay_url); $('mRcPay').querySelector('a').href = o.pay_url || '#'; };
+            function openRc(o) {
+                if (!o?.receipt || !$('mRc')) return;
+                rcId = o.id;
+                $('mRcTitle').textContent = o.number ? WT.order_n.replace(':n', o.number) : WT.order_ref.replace(':r', o.ref);
+                $('mRcSub').textContent = o.state_label + ' · ' + hm(o.placed);
+                $('mRcOpen').href = o.receipt;
+                const f = $('mRcFrame'), src = o.receipt + '?embed=1';
+                if (f.dataset.src !== src) { f.dataset.src = src; f.src = src; }
+                rcPay(o); $('mRc').showModal();
+            }
+            $('mStatus')?.addEventListener('click', e => {
+                const b = e.target.closest('[data-rc]');
+                if (b) return openRc(shown[+b.dataset.rc]);
+                if (e.target.closest('[data-rc-all]')) { allOrders = !allOrders; paintOrders(shown, shownExtra); }
+            });
             // عرض القسم المختار وحده (TAS-3046): الشريحة أو بطاقة القسم تُظهره وتخفي البقية
             const secs = [...document.querySelectorAll('main section[id^=c]')];
             const SINGLE = document.body.dataset.catsMode === 'single' && secs.length > 1;

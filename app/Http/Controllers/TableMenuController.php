@@ -93,14 +93,18 @@ class TableMenuController extends Controller
         return response()->json(['id' => $req->id, 'number' => MenuReceipt::ref($req), 'receipt' => route('branch.menu.receipt', [$token, $req->public_id], false), 'pay_url' => $pay], 201);
     }
 
-    /** صفحة تأكيد الطلب وإيصاله (TAS-3140): رابط دائم برمز الطلب العشوائي، فيه رمز QR للمتابعة والطباعة والتحميل */
-    public function branchReceipt(string $token, string $order): View
+    /**
+     * صفحة تأكيد الطلب وإيصاله (TAS-3140): رابط دائم برمز الطلب العشوائي، فيه رمز QR للمتابعة والطباعة والتحميل.
+     * و?embed=1 لعرضه في النافذة السفلية داخل المنيو (TAS-3399): بلا زر العودة، والروابط تفتح في المنيو نفسه.
+     */
+    public function branchReceipt(Request $request, string $token, string $order): View
     {
         [$branch, $req] = $this->receiptRequest($token, $order);
 
         return view('restaurant.menu-receipt', MenuReceipt::data($req, $this->orderLines($branch, $req->items ?? []), self::ready($req)) + [
             'menuUrl' => $branch->menuUrl(), 'statusUrl' => route('branch.menu.status', $token, false),
             'pdfUrl' => route('branch.menu.receipt.pdf', [$token, $order], false), 'selfUrl' => route('branch.menu.receipt', [$token, $order]),
+            'embed' => $request->boolean('embed'),
         ]);
     }
 
@@ -137,8 +141,15 @@ class TableMenuController extends Controller
         $ids = array_slice(array_filter(array_map('intval', explode(',', (string) $request->query('ids')))), 0, 20);
 
         return response()->json([
-            'requests' => $ids ? TableRequest::with('restaurantOrder:id,number,status')->where('branch_id', $branch->id)->whereNotNull('service')->whereIn('id', $ids)->get()
-                ->map(fn ($r) => ['id' => $r->id, 'kind' => 'order', 'service' => $r->service, 'status' => $r->status, 'number' => $r->restaurantOrder?->number, 'ready' => self::ready($r)])->values() : [],
+            // صف الطلب أعلى المنيو (TAS-3399): المرجع والوقت والحالة كما في الإيصال والمبلغ، ورابط الإيصال ورابط إكمال الدفع
+            'requests' => $ids ? TableRequest::with('restaurantOrder')->where('branch_id', $branch->id)->whereNotNull('service')->whereIn('id', $ids)->get()
+                ->map(function ($r) use ($token) {
+                    [$state, $label] = MenuReceipt::state($r, $ready = self::ready($r));
+
+                    return ['id' => $r->id, 'kind' => 'order', 'service' => $r->service, 'status' => $r->status, 'number' => $r->restaurantOrder?->number, 'ready' => $ready,
+                        'ref' => MenuReceipt::ref($r), 'state' => $state, 'state_label' => $label, 'total' => (float) $r->total, 'placed' => $r->created_at->toIso8601String(),
+                        'receipt' => $r->public_id ? route('branch.menu.receipt', [$token, $r->public_id], false) : null, 'pay_url' => MenuReceipt::payUrl($r, $state)];
+                })->values() : [],
         ]);
     }
 

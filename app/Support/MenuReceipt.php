@@ -78,12 +78,18 @@ class MenuReceipt
             'pricesIncludeVat' => (bool) $est->prices_include_vat,
             'invoiceUrl' => $invoice?->public_token ? StoreDomain::route('invoices.public', $invoice->public_token) : null,
             // الدفع الإلكتروني (TAS-3389): رابط الدفع ما دام مفتوحًا، ووسيلة الدفع بعد تأكيده
-            'payUrl' => $state === 'unpaid' && ($pay = \App\Models\PayRequest::find($r->pay_request_id)) && $pay->state() === 'open' ? StoreDomain::route('store.lfeen', $pay->token) : null,
+            'payUrl' => self::payUrl($r, $state),
             'paidLabel' => $paid = \App\Services\MenuPayments::paidLabel($r),
             // TAS-3397: عبارات الضريبة و«الفاتورة الضريبية» لمنشأة لها رقم ضريبي فقط، وسطر الدفع حسب الوسيلة الفعلية
             'taxed' => (bool) $est->vat_number,
             'payLine' => self::payLine($r, $state, $paid),
         ];
+    }
+
+    /** رابط إكمال الدفع ما دام الطلب بانتظار الدفع ورابطه مفتوحًا */
+    public static function payUrl(TableRequest $r, string $state): ?string
+    {
+        return $state === 'unpaid' && ($pay = \App\Models\PayRequest::find($r->pay_request_id)) && $pay->state() === 'open' ? StoreDomain::route('store.lfeen', $pay->token) : null;
     }
 
     /** حالة الدفع كما يراها الزبون: مدفوع إلكترونيًا بوسيلته، أو بانتظار الدفع، أو في المطعم/عند الاستلام */
