@@ -185,7 +185,7 @@
         @endfragment
     </div>
 
-    <x-form-dialog id="dlg-product" :label="__('صنف')" :action="route('products.store')" :hint="__('الاسم والرمز والوحدة والسعر تكفي للبيع — الباقي اختياري.')" wide tabs>
+    <x-form-dialog id="dlg-product" :label="__('صنف')" :action="route('products.store')" :hint="__('الاسم والرمز والوحدة والسعر تكفي للبيع — الباقي اختياري.')" wide tabs side>
         <div class="fd-sec">{{ __('التعريف') }}</div>
         {{-- نوع الصنف أولًا (TAS-2887): بطاقات اختيار، وكل نوع تظهر حقوله فقط --}}
         <fieldset class="min-w-0 sm:col-span-2" data-type-cards>
@@ -308,6 +308,7 @@
                 @include('partials.product-allergens')
             @endif
             @if ($sections['video'] === 'menu') @include('partials.product-video') @endif
+            @include('products._sizes')
         @endif
         @if ($groceryOn)
             {{-- البقالة والسوبرماركت (TAS-2970): الحجم، وكمية الطلب، والمسببات، والقيمة الغذائية — لأنشطة الأغذية فقط (TAS-3048) --}}
@@ -354,20 +355,7 @@
             <input type="hidden" name="store_form" value="1">
             @if ($sections['video'] === 'store') @include('partials.product-video') @endif
             @include('products._specs-gallery')
-            {{-- خيارات المنتج وخدماته الإضافية في صفحته (TAS-2786): مجموعات «إضافات الأصناف» باختيار واحد أو متعدد وأسعارها (0 = مجانًا) --}}
-            <fieldset class="sm:col-span-2 min-w-0" data-mod-groups>
-                <legend class="label">{{ __('الخيارات والخدمات الإضافية') }}</legend>
-                @if ($modifierGroups->isNotEmpty())
-                    <div class="grid gap-2 sm:grid-cols-2">
-                        @foreach ($modifierGroups as $g)
-                            <label class="fd-check"><input type="checkbox" name="modifier_groups[]" value="{{ $g->id }}"><span><span class="block font-medium">{{ $g->name }}@unless ($g->is_active) <span class="text-xs font-normal text-slate-400">({{ __('موقوفة') }})</span>@endunless</span><span class="text-xs text-slate-500">{{ $g->ruleLabel() }} · {{ $g->options->map(fn ($o) => $o->name.((float) $o->price > 0 ? ' +'.number_format((float) $o->price, 2) : ' ('.__('مجانًا').')'))->join(__('، ')) }}</span></span></label>
-                        @endforeach
-                    </div>
-                @else
-                    <p class="text-xs text-slate-500">{{ __('لا توجد مجموعات خيارات بعد.') }}</p>
-                @endif
-                <p class="mt-1 text-xs text-slate-500">{{ __('يختار منها العميل في صفحة المنتج، والسعر الإضافي يُضاف إلى سعر المنتج.') }} <a href="{{ route('restaurant.modifiers.index') }}" class="underline" target="_blank">{{ __('إدارة مجموعات الخيارات') }}</a></p>
-            </fieldset>
+            @unless ($menuOn) @include('products._modifier-groups') @endunless
             {{-- الشراء المسبق (TAS-2878): يُطلب قبل وصوله، والطلب ينتظر «وصل المنتج» في الطلبات الإلكترونية --}}
             <label class="fd-check sm:col-span-2"><input type="hidden" name="preorder" value="0"><input type="checkbox" name="preorder" value="1"><span><span class="block font-medium">{{ __('شراء مسبق') }}</span><span class="text-xs text-slate-500">{{ __('منتج لم يصل بعد: يظهر في المتجر بزر «اطلب مسبقًا» بدل «أضف للسلة»، ولا يحتاج إلى رصيد') }}</span></span></label>
             <fieldset class="hidden min-w-0 rounded-xl border border-slate-200 p-3 sm:col-span-2 dark:border-slate-700 [form:has([name=preorder]:checked)_&]:block" data-preorder-fields>
@@ -631,6 +619,7 @@
             f.querySelector('[data-type-cards]').hidden = !!values.has_variants;
             f.querySelector('[data-units]').closest('fieldset').hidden = !!values.has_variants;
             f.querySelector('[data-branch]').closest('fieldset').hidden = !!values.has_variants;
+            if (window.renderSizes) renderSizes(values, action);
         }
         // جدول المواصفات (TAS-2887): الأسماء تُعاد ترقيمها بعد كل سحب أو حذف فيصل الترتيب كما يظهر
         const SPEC_TPL = @json(collect(\App\Models\Product::SPEC_TEMPLATES)->map(fn ($t) => $t[1]));

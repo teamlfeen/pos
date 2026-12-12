@@ -60,13 +60,15 @@ class TableRequests
         $est = $branch->establishment;
         $out = SoldOutItem::ids($branch->id);
         $incl = (bool) $est->prices_include_vat;
-        $products = Product::with('branchPrices', 'taxRate', 'parent:id,name,name_en,description,description_en,gallery,option_images', 'modifierGroups', 'brand:id,name')
+        $products = Product::with('branchPrices', 'taxRate', 'parent:id,name,name_en,description,description_en,gallery,option_images,variant_options', 'modifierGroups', 'brand:id,name')
             ->where(['establishment_id' => $est->id, 'is_active' => true, 'is_sellable' => true])->orderBy('name')->get();
         $cats = Category::query()->where('establishment_id', $est->id)->orderBy('sort')->orderBy('name')->get(['id', 'public_id', 'name', 'name_en', 'image_path', 'icon'])->keyBy('id');
         // الأسماء بلغة القائمة: الإنجليزي إن كُتب، وإلا العربي
         $en = app()->getLocale() === 'en';
         $tr = fn ($m, string $f = 'name') => $en && filled($m->{$f.'_en'}) ? $m->{$f.'_en'} : $m->{$f};
         $gross = fn (float $price, float $vat) => Pricing::line(1, $price, 0, $vat, $incl)['line_total'];
+        // اسم الخيار بلغة القائمة (TAS-3404): الحجم باسمه الإنجليزي إن كُتب، وعنوان القسم («الحجم») مترجمًا
+        $optLabel = fn (Product $p) => $en && filled($p->variant_en) ? $p->variant_en : $p->variantLabel();
 
         // «يُطلب معه» (TAS-3125): المكملة من الصنف أو من أصله، والأصل (قالب المتغيرات) يُستبدل بأول متغير له في المنيو
         $firstVariant = $products->whereNotNull('parent_id')->groupBy('parent_id')->map(fn ($v) => $v->first()->id);
@@ -85,7 +87,7 @@ class TableRequests
             }
             $cid = $p->category_id && isset($cats[$p->category_id]) ? (int) $p->category_id : 0;
             $groups[$cid][] = [
-                'id' => $p->id, 'name' => $p->parent_id ? trim(($p->parent ? $tr($p->parent) : '').' — '.$p->variantLabel(), ' —') : $tr($p),
+                'id' => $p->id, 'name' => $p->parent_id ? trim(($p->parent ? $tr($p->parent) : '').' — '.$optLabel($p), ' —') : $tr($p),
                 'desc' => ($d = RichText::plain($tr($p, 'description'))) !== '' ? mb_substr($d, 0, 240) : null, 'img' => $p->imageUrl(), 'thumb' => $p->thumbUrl(), 'price' => $price, 'out' => in_array($p->id, $out, true),
                 'tags' => array_values(array_intersect(array_keys(Product::MENU_TAGS), $p->menu_tags ?? [])), 'cal' => $p->calories,
                 // المنيو الإبداعي (TAS-2973): الاسم باللغة الأخرى تحت الاسم، وأيقونة الصنف
@@ -98,7 +100,7 @@ class TableRequests
                 ]),
                 'q' => $p->orderRules(),
                 // خيارات الشراء (TAS-3046): المتغير يُجمع تحت أصله في بطاقة واحدة
-                ...($p->parent_id ? ['parent' => $p->parent_id, 'opt' => $p->variantLabel(), 'odesc' => RichText::plain($tr($p, 'variant_desc')) ?: null, 'sort' => (int) $p->variant_sort,
+                ...($p->parent_id ? ['parent' => $p->parent_id, 'opt' => $optLabel($p), 'otitle' => collect((array) $p->parent?->variant_options)->pluck('name')->map(fn ($n) => __((string) $n))->join(' / ') ?: null, 'odesc' => RichText::plain($tr($p, 'variant_desc')) ?: null, 'sort' => (int) $p->variant_sort,
                     'pname' => $p->parent ? $tr($p->parent) : null, 'pdesc' => ($d = $p->parent ? RichText::plain($tr($p->parent, 'description')) : '') !== '' ? mb_substr($d, 0, 240) : null] : []),
                 'mods' => $p->modifierGroups->filter(fn ($g) => $g->options->isNotEmpty())->map(fn ($g) => [
                     'id' => $g->id, 'name' => $tr($g), 'min' => (int) $g->min_select, 'max' => $g->max_select ? (int) $g->max_select : null,
@@ -136,7 +138,7 @@ class TableRequests
         foreach ($items as $i) {
             $pid = $i['parent'] ?? null;
             if (! $pid || ! $by->has($pid)) {
-                $out[] = array_diff_key($i, array_flip(['parent', 'opt', 'odesc', 'sort', 'pname', 'pdesc']));
+                $out[] = array_diff_key($i, array_flip(['parent', 'opt', 'odesc', 'sort', 'pname', 'pdesc', 'otitle']));
 
                 continue;
             }
@@ -152,7 +154,7 @@ class TableRequests
                 'img' => $opts->firstWhere('img')['img'] ?? null, 'thumb' => $opts->firstWhere('img')['thumb'] ?? null,
                 'price' => (float) ($prices->min() ?? $opts->min('price')), 'from' => $prices->unique()->count() > 1,
                 'out' => $opts->every(fn ($o) => $o['out']),
-                'opts' => $opts->map(fn ($o) => ['id' => $o['id'], 'name' => $o['opt'], 'desc' => $o['odesc'], 'price' => $o['price'], 'out' => $o['out'], 'q' => $o['q'], 'mods' => $o['mods'], 'img' => $o['img'], 'thumb' => $o['thumb'] ?? $o['img'],
+                'otitle' => $first['otitle'] ?? null, 'opts' => $opts->map(fn ($o) => ['id' => $o['id'], 'name' => $o['opt'], 'desc' => $o['odesc'], 'price' => $o['price'], 'out' => $o['out'], 'q' => $o['q'], 'mods' => $o['mods'], 'img' => $o['img'], 'thumb' => $o['thumb'] ?? $o['img'],
                     // صور الخيار نفسه وفيديوه (null يمحو معرض الخيار الأول عند التبديل)، وما يُطلب معه
                     'gallery' => $o['gallery'] ?? null, 'video' => $o['video'] ?? null, 'rel' => $o['rel'] ?? null])->all(),
             ] + $first, array_flip(['parent', 'opt', 'odesc', 'sort', 'pname', 'pdesc']));

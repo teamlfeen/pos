@@ -304,6 +304,13 @@
     .fd-off { display: none !important; }
     .fd-tabs { @apply shrink-0 px-4; scrollbar-width: none; }
     .fd-tabs .tab { @apply px-2.5; }
+    /* نافذة بأقسام في شريط جانبي (x-form-dialog side): الشريط يتمرر وحده، والمحتوى بجانبه */
+    .fd-side-wrap { @apply flex min-h-0 flex-1 flex-col md:flex-row; }
+    .fd-side-wrap > [data-fd-body] { @apply min-w-0 flex-1; }
+    .fd-side { @apply md:static md:w-52 md:self-stretch md:overflow-y-auto md:border-e md:border-slate-200 md:p-3 md:dark:border-slate-800; }
+    .fd-side .tab { @apply md:justify-start md:whitespace-normal md:text-start; }
+    .fd-side .tab .tab-count { @apply md:ms-auto; }
+    .fd-side .tab.tab-on .tab-num { @apply md:border-white md:bg-white md:text-slate-900 md:dark:border-slate-900 md:dark:bg-slate-900 md:dark:text-white; }
     .pos-head-actions > .btn, .pos-head-actions > a.btn { @apply shrink-0 whitespace-nowrap !px-3 !py-1.5 text-sm; }
     .pos-head-actions > .badge { @apply shrink-0 whitespace-nowrap; }
     .pos-head-actions .kbd { @apply hidden 2xl:inline-flex; }

@@ -157,7 +157,7 @@ class PosController extends Controller
             // شكل التصنيف في شرائح اللمس وعمود المطعم (TAS-2914): الصورة أو الأيقونة
             $catArt = $cats->filter(fn ($c) => $c->image_path || $c->icon)->mapWithKeys(fn ($c) => [$c->id => $c->image_path ? ['img' => $c->imageUrl()] : ['svg' => (string) $c->iconSvg('size-5 shrink-0')]])->all();
             $alts = Alternatives::posMap($user->establishment_id); // البدائل والمشابهة (TAS-2980)
-            $products = Product::with('barcodes:id,product_id,barcode,quantity,price', 'units', 'branchPrices', 'category:id,public_id,name', 'taxRate', 'parent:id,name,image_path,gallery,option_images', 'components:id,public_id,name', 'brand:id,name', 'modifierGroups')
+            $products = Product::with('barcodes:id,product_id,barcode,quantity,price', 'units', 'branchPrices', 'category:id,public_id,name', 'taxRate', 'parent:id,name,image_path,gallery,option_images,variant_options', 'components:id,public_id,name', 'brand:id,name', 'modifierGroups')
                 ->where('establishment_id', $user->establishment_id)->where('is_active', true)->where('is_sellable', true)->orderBy('name')->get()
                 ->tap(fn ($all) => CategoryTree::ancestorsOf($all->pluck('category_id')->all())) // أسلاف كل التصنيفات باستعلام واحد
                 ->map(fn (Product $p) => [
@@ -169,6 +169,8 @@ class PosController extends Controller
                     'en' => $p->name_en, 'brand' => $p->brand?->name, // يُبحث بهما في نقطة البيع
                     // المتغيرات تتجمع في الشاشة تحت بطاقة صنفها الأب
                     'parent_id' => $p->parent_id, 'group' => $p->parent?->name, 'variant' => $p->parent_id ? $p->variantLabel() : null, 'vsort' => $p->variant_sort,
+                    // الأحجام (TAS-3404): متغيرات بخيار واحد تُختار في نافذة الإضافات نفسها، باسم القسم واسم الحجم بالإنجليزية
+                    ...($p->parent_id && count((array) $p->parent?->variant_options) === 1 ? ['vtitle' => (string) ($p->parent->variant_options[0]['name'] ?? ''), 'ven' => $p->variant_en] : []),
                     'units' => $p->units->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor, 'price' => $p->salePrice($u, $branchId), 'code' => $u->barcode])->values(),
                     'vat' => Tax::forSale($p, $est)['vat_rate'], 'tfx' => isset($touristOut[$p->id]),
                     'category' => $p->category?->name, 'category_id' => $p->category_id,

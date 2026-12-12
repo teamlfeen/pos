@@ -1483,11 +1483,26 @@
         const modsText = m => (m || []).map(o => o.name).join(__('، '));
         let modCtx = null;
         // نافذة الاختيار: خيار واحد = أزرار اختيار، وأكثر = مربعات؛ والإجباري لا يُحفظ قبل اختياره. l = سطر يُعدَّل
-        function pickMods(p, l, done) {
-            const chosen = new Set((l ? l.mods || [] : p.mods.flatMap(g => g.options.filter(o => o.def).map(o => o))).map(o => o.id));
-            modCtx = {p, l, done};
-            $('modTitle').textContent = p.name;
-            $('modBody').innerHTML = p.mods.map(g => {
+        // sizes (TAS-3404): أحجام الصنف قسم أول بأزرار اختيار وأسعارها، وتبديل الحجم يعيد رسم إضافاته ويبقي ما اختير منها
+        function pickMods(p, l, done, sizes = null) {
+            const chosen = new Set((l ? l.mods || [] : (p.mods || []).flatMap(g => g.options.filter(o => o.def).map(o => o))).map(o => o.id));
+            modCtx = {p, l, done, sizes};
+            $('modTitle').textContent = sizes ? p.group : p.name;
+            modRender(chosen);
+            $('modErr').classList.add('hidden');
+            modPaint();
+            $('modDlg').showModal();
+            ($('modBody').querySelector('input:checked') || $('modBody').querySelector('input'))?.focus(); // لوحة المفاتيح: الأسهم والمسافة ثم Enter للإضافة
+        }
+        const sizeName = v => document.documentElement.lang === 'en' && v.ven ? v.ven : v.variant;
+        function modRender(chosen) {
+            const {p, sizes} = modCtx;
+            const sizeBox = sizes ? `<fieldset data-msize class="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                    <legend class="px-1 text-sm font-bold">${esc(sizes[0].vtitle ? __(sizes[0].vtitle) : __('الحجم'))} <span class="ms-1 text-xs font-normal text-rose-600">${__('إجباري')} · ${__('خيار واحد')}</span></legend>
+                    <div class="grid gap-2 sm:grid-cols-3">${sizes.map(v => { const out = v.out || (v.stocked && v.stock <= 0); return `<label class="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 has-[:checked]:border-slate-900 has-[:checked]:bg-slate-100 dark:border-slate-700 dark:has-[:checked]:border-slate-100 dark:has-[:checked]:bg-slate-800 ${out ? 'opacity-60' : ''}">
+                        <input type="radio" name="msize" value="${v.id}" ${v.id === p.id ? 'checked' : ''} ${v.out ? 'disabled' : ''}>
+                        <span class="min-w-0 flex-1 font-semibold">${esc(sizeName(v))}</span><span class="whitespace-nowrap text-sm tabular-nums" dir="ltr">${money(v.price)}</span></label>`; }).join('')}</div></fieldset>` : '';
+            $('modBody').innerHTML = sizeBox + (p.mods || []).map(g => {
                 const one = g.max === 1, rule = [g.min > 0 ? (g.min > 1 ? __('إجباري (:n على الأقل)').replace(':n', g.min) : __('إجباري')) : __('اختياري'), one ? __('خيار واحد') : g.max ? __('حتى :n').replace(':n', g.max) : ''].filter(Boolean).join(' · ');
                 return `<fieldset data-mg="${g.id}" class="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
                     <legend class="px-1 text-sm font-bold">${esc(g.name)} <span class="ms-1 text-xs font-normal ${g.min > 0 ? 'text-rose-600' : 'text-slate-500'}">${rule}</span></legend>
@@ -1495,14 +1510,10 @@
                         <input type="${one ? 'radio' : 'checkbox'}" name="mg${g.id}" value="${o.id}" ${chosen.has(o.id) ? 'checked' : ''} class="${one ? '' : 'rounded'}">
                         <span class="min-w-0 flex-1">${esc(o.name)}</span>${o.price ? `<span class="whitespace-nowrap text-sm tabular-nums text-slate-500" dir="ltr">+${money(o.price)}</span>` : ''}</label>`).join('')}</div></fieldset>`;
             }).join('');
-            $('modErr').classList.add('hidden');
-            modPaint();
-            $('modDlg').showModal();
-            ($('modBody').querySelector('input:checked') || $('modBody').querySelector('input'))?.focus(); // لوحة المفاتيح: الأسهم والمسافة ثم Enter للإضافة
         }
         function modRead() {
             const out = [];
-            modCtx.p.mods.forEach(g => g.options.forEach(o => { if ($('modBody').querySelector(`[name="mg${g.id}"][value="${o.id}"]`)?.checked) out.push({id: o.id, name: o.name, price: o.price}); }));
+            (modCtx.p.mods || []).forEach(g => g.options.forEach(o => { if ($('modBody').querySelector(`[name="mg${g.id}"][value="${o.id}"]`)?.checked) out.push({id: o.id, name: o.name, price: o.price}); }));
             return out;
         }
         function modPaint() {
@@ -1511,16 +1522,23 @@
             $('modOk').textContent = (l ? __('حفظ') : __('إضافة')) + ' · ' + money(base + modsExtra(modRead()));
         }
         $('modBody').addEventListener('change', e => {
+            if (e.target.name === 'msize') {
+                const keep = new Set(modRead().map(o => o.id));
+                modCtx.p = products.find(x => x.id === +e.target.value) || modCtx.p;
+                modRender(keep); $('modErr').classList.add('hidden'); modPaint();
+                $('modBody').querySelector('[name=msize]:checked')?.focus();
+                return;
+            }
             // الحد الأعلى للمربعات: لا يزيد الاختيار عن حد المجموعة
-            const fs = e.target.closest('[data-mg]'), g = modCtx.p.mods.find(x => x.id === +fs?.dataset.mg);
+            const fs = e.target.closest('[data-mg]'), g = (modCtx.p.mods || []).find(x => x.id === +fs?.dataset.mg);
             if (g?.max > 1 && e.target.checked && fs.querySelectorAll(':checked').length > g.max) { e.target.checked = false; $('modErr').textContent = __('«:g»: :n خيارات على الأكثر.').replace(':g', g.name).replace(':n', g.max); $('modErr').classList.remove('hidden'); }
             modPaint();
         });
         $('modForm').addEventListener('submit', e => {
             e.preventDefault();
-            const m = modRead(), miss = modCtx.p.mods.find(g => m.filter(o => g.options.some(x => x.id === o.id)).length < g.min);
+            const m = modRead(), miss = (modCtx.p.mods || []).find(g => m.filter(o => g.options.some(x => x.id === o.id)).length < g.min);
             if (miss) { $('modErr').textContent = __('اختر «:g».').replace(':g', miss.name); $('modErr').classList.remove('hidden'); return; }
-            const {done} = modCtx; $('modDlg').close(); done(m);
+            const {done, p} = modCtx; $('modDlg').close(); done(m, p);
         });
         $('modDlg').addEventListener('close', () => { modCtx = null; focusScan(); });
         // تعديل إضافات سطر في السلة: السعر يتبع الإضافات الجديدة (إلا السعر المعدّل يدويًا)
@@ -3705,6 +3723,11 @@
         document.addEventListener('click', e => { if (!e.target.closest('#hits, #scan')) $('hits').classList.add('hidden'); });
         function pickVariant(parentId) {
             const vs = products.filter(p => p.parent_id === parentId).sort((a, b) => a.vsort - b.vsort);
+            // أحجام الصنف (TAS-3404): الحجم والإضافات في نافذة واحدة، والسطر بالحجم المختار نفسه
+            if (vs.length && vs.every(v => v.vtitle !== undefined)) {
+                const first = vs.find(v => !v.out && !(v.stocked && v.stock <= 0)) || vs.find(v => !v.out) || vs[0];
+                return pickMods(first, null, (m, size) => add(size, 1, null, null, null, size.mods?.length ? m : null), vs);
+            }
             $('vTitle').textContent = vs[0]?.group ?? '';
             $('vList').innerHTML = vs.map(v => `
                 <button type="button" data-v="${v.id}" class="rounded-xl border border-slate-200 p-3 text-start transition hover:border-brand-500 dark:border-slate-700 ${v.stocked && v.stock <= 0 ? 'opacity-60' : ''}">

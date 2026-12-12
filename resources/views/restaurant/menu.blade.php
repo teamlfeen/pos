@@ -46,7 +46,7 @@
     };
     $showCover = $cover['on'] && ($coverHas || $tagPos === 'cover');
     // خيارات الشراء (TAS-3046): البطاقة بأقل سعر لخياراتها، و«من» قبله إن اختلفت الأسعار
-    $from = fn ($p) => ! empty($p['from']) ? __('من').' ' : '';
+    $from = fn ($p) => ! empty($p['from']) ? __('يبدأ من').' ' : '';
     // التنقل والتواصل (TAS-3046): البحث في الشريط العلوي أو في الصفحة، والأقسام بالتمرير أو قسمًا واحدًا
     $links ??= []; $contactPos = $table ? 'off' : $d['contact']['pos']; $brandIcons = ($d['contact']['style'] ?? 'brand') === 'brand';
     $wayList = $ways ?: ($previewWays ?? []);
@@ -561,7 +561,7 @@
     @endif
 
     {{-- الصنف: الإضافات والكمية والملاحظة --}}
-    <dialog id="mItem" class="m-auto w-full max-w-md overflow-hidden rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/50 max-sm:mb-0 max-sm:max-w-none max-sm:rounded-b-none dark:bg-slate-900 dark:text-slate-100" aria-labelledby="mItemName">
+    <dialog id="mItem" class="m-auto w-full max-w-md overflow-hidden sm:has-[#mNav:not(:empty)]:max-w-xl rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/50 max-sm:mb-0 max-sm:max-w-none max-sm:rounded-b-none dark:bg-slate-900 dark:text-slate-100" aria-labelledby="mItemName">
         {{-- عمود بطول الشاشة: الصورة بنسبتها حتى 40٪، والخيارات تتمرر، وزر الإضافة ظاهر دائمًا (BUG-3296) --}}
         <form method="dialog" id="mItemForm" class="flex max-h-[calc(100dvh-1rem)] flex-col">
             {{-- معرض الصنف (TAS-3125): الفيديو (TAS-2970) ثم الصور شرائح تُسحب بنقاط تحتها وأسهم على الشاشة الكبيرة، والصورة بنسبتها دون قص، والضغط عليها يكبّرها --}}
@@ -579,8 +579,16 @@
             </div>
             <div id="mItemBody" class="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
                 <div id="mInfo" class="space-y-3 text-sm empty:hidden"></div>
-                <div id="mOpts" class="empty:hidden"></div>
-                <div id="mMods" class="space-y-4"></div>
+                {{-- أقسام الصنف (TAS-3404): الحجم ثم مجموعات الإضافات، وشريط جانبي بها حين تكون قسمين فأكثر: ✓ للمكتمل و«إجباري» لما ينقصه،
+                     والضغط ينقل إلى القسم والتمرير يحدّث النشط. وتحت 360px يصير الشريط أفقيًا ثابتًا أعلى المحتوى --}}
+                <div class="has-[#mNav:not(:empty)]:grid has-[#mNav:not(:empty)]:grid-cols-[6.75rem_minmax(0,1fr)] has-[#mNav:not(:empty)]:gap-4 max-[360px]:!block">
+                    <nav id="mNav" data-sec-nav class="sticky top-0 z-10 flex flex-col gap-1 self-start empty:hidden max-[360px]:-mx-5 max-[360px]:mb-3 max-[360px]:flex-row max-[360px]:overflow-x-auto max-[360px]:border-b max-[360px]:border-slate-200 max-[360px]:bg-white max-[360px]:px-5 max-[360px]:pb-2 dark:max-[360px]:border-slate-800 dark:max-[360px]:bg-slate-900" aria-label="{{ __('أقسام الصنف') }}"></nav>
+                    <div class="min-w-0 space-y-4">
+                        <div id="mResetBar" class="flex justify-end empty:hidden"></div>
+                        <div id="mOpts" class="empty:hidden"></div>
+                        <div id="mMods" class="space-y-4"></div>
+                    </div>
+                </div>
                 <div id="mRel" class="empty:hidden"></div>
                 <div @class(['hidden' => ! $ordering])><label class="label" for="mNote">{{ __('ملاحظة على الصنف (اختياري)') }}</label><input id="mNote" class="input" maxlength="120" placeholder="{{ __('أي طلب خاص بهذا الصنف') }}"></div>
                 <p id="mItemErr" class="hidden text-sm font-semibold text-rose-600" role="alert"></p>
@@ -928,7 +936,7 @@
             const T = @js([
                 'pending' => __('طلبك بانتظار تأكيد الموظف'), 'accepted' => __('وصل طلبك إلى المطبخ ويُحضَّر الآن'), 'rejected' => __('اعتذر المطعم عن طلبك. اسأل النادل.'),
                 'waiter' => __('أُبلغ النادل، وسيأتيك قريبًا'), 'bill' => __('طلبت الحساب، وسيحضره النادل'), 'sent' => $direct ? __('وصل طلبك إلى المطبخ') : __('أُرسل طلبك'), 'called' => __('وصل طلبك إلى الموظفين'),
-                'opt_title' => __('اختر الخيار'), 'with' => __('يُطلب معه'), 'add_x' => __('أضف «:x»'), 'pick' => __('اختر «:g».'), 'max' => __('«:g»: :n على الأكثر.'), 'one' => __('اختر واحدًا'), 'upto' => __('حتى :n'), 'req' => __('إجباري'), 'opt' => __('اختياري'),
+                'opt_title' => __('اختر الخيار'), 'reset' => __('إعادة تعيين'), 'done' => __('مكتمل'), 'with' => __('يُطلب معه'), 'add_x' => __('أضف «:x»'), 'pick' => __('اختر «:g».'), 'max' => __('«:g»: :n على الأكثر.'), 'one' => __('اختر واحدًا'), 'upto' => __('حتى :n'), 'req' => __('إجباري'), 'opt' => __('اختياري'),
                 'table' => __('طلب الطاولة رقم :n'), 'total' => __('الإجمالي حتى الآن'), 'remove' => __('حذف'), 'net' => __('تعذّر الاتصال. أعد المحاولة.'),
                 'empty' => __('السلة فارغة.'), 'cal' => __(':n سعرة'), 'out' => __('نفد اليوم'), 'ask' => $table ? __('اطلبه من النادل') : (empty($contact['store']) ? __('اطلبه عند الصندوق') : __('اطلبه أونلاين أو عند الصندوق')), 'held' => __('سُجّل طلبك على الطاولة، ويصل المطبخ بعد الدفع عند الصندوق.'),
             ]);
@@ -1185,26 +1193,63 @@
                 $('mItemCal').textContent = cur.cal && SHOW.cal ? T.cal.replace(':n', cur.cal) : '';
                 if ($('mViewHint')) $('mViewHint').textContent = cur.out ? T.out : T.ask;
                 $('mNote').value = ''; $('mItemErr').classList.add('hidden');
-                paintMedia(); paintInfo(); paintOpts(); paintMods(); paintRel();
+                $('mNav').innerHTML = '';
+                paintMedia(); paintInfo(); paintOpts(); paintMods(); paintRel(); paintNav();
                 $('mItemBody').classList.toggle('hidden', !cur.mods.length && !cur.opts && !$('mCartBtn') && !$('mRel').innerHTML); // العرض فقط بلا خيارات: لا شيء يُختار
                 paintItem(); $('mItemBody').scrollTop = 0; if (!$('mItem').open) $('mItem').showModal();
             }
             // خيارات الشراء (TAS-3046): اختيار واحد إجباري، لكل خيار اسمه ووصفه وسعره، والنافد معطّل
             function paintOpts() {
-                $('mOpts').innerHTML = cur.opts ? `<fieldset><legend class="mb-1.5 flex w-full items-center justify-between text-sm font-bold"><span>${esc(T.opt_title)}</span><span class="text-xs font-normal text-slate-500">${T.req} · ${T.one}</span></legend><div class="space-y-1.5">
+                $('mOpts').innerHTML = cur.opts ? `<fieldset data-sec="opt" class="scroll-mt-3"><legend class="mb-1.5 flex w-full items-center justify-between text-sm font-bold"><span>${esc(cur.otitle || T.opt_title)}</span><span class="text-xs font-normal text-slate-500">${T.req} · ${T.one}</span></legend><div class="space-y-1.5">
                     ${cur.opts.map(o => `<label class="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 px-3 py-2.5 has-[:checked]:border-slate-900 has-[:disabled]:cursor-default has-[:disabled]:opacity-50 dark:border-slate-700 dark:has-[:checked]:border-white"><input type="radio" name="opt" value="${o.id}" ${o.id === cur.id ? 'checked' : ''} ${o.out ? 'disabled' : ''} class="size-4 shrink-0"><span class="min-w-0 flex-1"><span class="block font-semibold">${esc(o.name)}</span>${o.desc ? `<span class="block text-xs text-slate-500">${esc(o.desc)}</span>` : ''}</span><b class="shrink-0 text-sm tabular-nums">${o.out ? esc(T.out) : money(o.price)}</b></label>`).join('')}</div></fieldset>` : '';
             }
             $('mOpts').addEventListener('change', e => {
                 if (e.target.name !== 'opt') return;
                 const keep = [...$('mMods').querySelectorAll(':checked')].map(i => i.value);
                 cur = MENU[+e.target.value]; qty = clampQ(cur.id, qty);
-                paintMods(keep); paintMedia(); paintInfo(); paintRel(); paintItem();
+                paintMods(keep); paintMedia(); paintInfo(); paintRel(); paintItem(); paintNav();
+            });
+            // شريط الأقسام: قسم لكل اختيار (الحجم ثم كل مجموعة إضافات) حين تكون قسمين فأكثر
+            const navSecs = () => [...(cur.opts ? [{id: 'opt', name: cur.otitle || T.opt_title, min: 1}] : []), ...cur.mods.map(g => ({id: 'g' + g.id, name: g.name, min: g.min, max: g.max}))];
+            const secCount = id => id === 'opt' ? 1 : $('mMods').querySelectorAll(`[name=${id}]:checked`).length;
+            function paintNav() {
+                const secs = navSecs(), on = $('mNav').querySelector('[aria-current=true]')?.dataset.nav;
+                $('mNav').innerHTML = secs.length > 1 ? secs.map((s, k) => {
+                    const n = secCount(s.id), ok = n >= s.min && (!s.max || n <= s.max), full = ok && (s.min > 0 || n > 0);
+                    return `<button type="button" data-nav="${s.id}" aria-current="${(on ? on === s.id : !k) ? 'true' : 'false'}" class="flex w-full shrink-0 items-start gap-1.5 rounded-lg px-2 py-1.5 text-start text-xs leading-snug text-slate-600 aria-[current=true]:bg-slate-100 aria-[current=true]:font-bold aria-[current=true]:text-slate-900 max-[360px]:w-auto dark:text-slate-300 dark:aria-[current=true]:bg-slate-800 dark:aria-[current=true]:text-white">
+                        <span class="min-w-0 flex-1 break-words">${esc(s.name)}${!full && s.min ? `<span class="mt-0.5 block w-fit rounded-full border border-current px-1.5 text-[10px] font-semibold leading-4">${esc(T.req)}</span>` : ''}</span>${full ? `<span class="grid size-4 shrink-0 place-items-center rounded-full bg-slate-900 text-[10px] text-white dark:bg-white dark:text-slate-900" aria-label="${esc(T.done)}">✓</span>` : ''}</button>`;
+                }).join('') : '';
+                $('mResetBar').innerHTML = secs.length ? `<button type="button" id="mReset" class="text-xs font-semibold text-slate-500 underline-offset-2 hover:underline">↺ ${esc(T.reset)}</button>` : '';
+            }
+            $('mNav').addEventListener('click', e => {
+                const b = e.target.closest('[data-nav]'), sec = b && $('mItemBody').querySelector(`[data-sec="${b.dataset.nav}"]`);
+                if (!sec) return;
+                $('mNav').querySelectorAll('[data-nav]').forEach(x => x.setAttribute('aria-current', x === b ? 'true' : 'false'));
+                navLock = Date.now(); sec.scrollIntoView({block: 'start', behavior: 'smooth'});
+            });
+            // التمرير يحدّث القسم النشط (إلا لحظة الانتقال بالضغط)
+            let navLock = 0;
+            $('mItemBody').addEventListener('scroll', () => {
+                if (!$('mNav').children.length || Date.now() - navLock < 600) return;
+                const top = $('mItemBody').getBoundingClientRect().top + 24, secs = [...$('mItemBody').querySelectorAll('[data-sec]')];
+                const body = $('mItemBody'), end = body.scrollTop + body.clientHeight >= body.scrollHeight - 4;
+                const act = end ? secs[secs.length - 1] : secs.filter(s => s.getBoundingClientRect().top <= top).pop() || secs[0];
+                $('mNav').querySelectorAll('[data-nav]').forEach(x => { const on = x.dataset.nav === act?.dataset.sec; x.setAttribute('aria-current', on ? 'true' : 'false'); if (on) x.scrollIntoView({block: 'nearest', inline: 'nearest'}); });
+            }, {passive: true});
+            // «إعادة تعيين»: الحجم الأول المتاح والإضافات الافتراضية والكمية الدنيا
+            $('mResetBar').addEventListener('click', e => {
+                if (!e.target.closest('#mReset')) return;
+                const first = (cur.opts || []).find(o => !o.out) || null;
+                if (first && first.id !== cur.id) cur = MENU[first.id];
+                qty = Q(cur.id).min;
+                paintOpts(); paintMods(); paintMedia(); paintInfo(); paintRel(); paintItem(); paintNav();
+                $('mItemErr').classList.add('hidden'); $('mItemBody').scrollTo({top: 0, behavior: 'smooth'});
             });
             // الإضافات: كل مجموعة بخياراتها، وما اختاره الزبون يبقى عند تبديل خيار الشراء إن وُجد فيه
             function paintMods(keep = null) {
                 $('mMods').innerHTML = cur.mods.map(g => {
                     const single = g.max === 1;
-                    return `<fieldset data-g="${g.id}"><legend class="mb-1.5 flex w-full items-center justify-between text-sm font-bold"><span>${esc(g.name)}</span><span class="text-xs font-normal text-slate-500">${g.min ? T.req : T.opt}${single ? ' · ' + T.one : g.max ? ' · ' + T.upto.replace(':n', g.max) : ''}</span></legend>
+                    return `<fieldset data-g="${g.id}" data-sec="g${g.id}" class="scroll-mt-3"><legend class="mb-1.5 flex w-full items-center justify-between text-sm font-bold"><span>${esc(g.name)}</span><span class="text-xs font-normal text-slate-500">${g.min ? T.req : T.opt}${single ? ' · ' + T.one : g.max ? ' · ' + T.upto.replace(':n', g.max) : ''}</span></legend>
                         ${g.options.map(o => `<label class="flex items-center gap-3 rounded-lg px-1 py-1.5"><input type="${single ? 'radio' : 'checkbox'}" name="g${g.id}" value="${o.id}" ${(keep ? keep.includes(String(o.id)) : o.def) ? 'checked' : ''} class="size-4"><span class="flex-1">${esc(o.name)}</span>${o.price ? `<span class="text-sm tabular-nums text-slate-500">+${money(o.price)}</span>` : ''}</label>`).join('')}</fieldset>`;
                 }).join('');
             }
@@ -1288,13 +1333,13 @@
                 $('mQty').textContent = fmtQ(cur.id, qty);
                 $('mItemSum').textContent = money((cur.price + picked().reduce((s, o) => s + o.price, 0)) * qty);
             }
-            $('mMods').addEventListener('change', paintItem);
+            $('mMods').addEventListener('change', () => { paintItem(); paintNav(); });
             $('mItem').addEventListener('click', e => { const b = e.target.closest('[data-q]'); if (b) { qty = clampQ(cur.id, qty + +b.dataset.q * Q(cur.id).step); paintItem(); } });
             $('mItemForm').addEventListener('submit', e => {
                 for (const g of cur.mods) {
                     const n = $('mMods').querySelectorAll(`[name=g${g.id}]:checked`).length;
                     const err = n < g.min ? T.pick.replace(':g', g.name) : g.max && n > g.max ? T.max.replace(':g', g.name).replace(':n', g.max) : '';
-                    if (err) { e.preventDefault(); $('mItemErr').textContent = err; $('mItemErr').classList.remove('hidden'); return; }
+                    if (err) { e.preventDefault(); $('mItemErr').textContent = err; $('mItemErr').classList.remove('hidden'); $('mMods').querySelector(`[data-sec="g${g.id}"]`)?.scrollIntoView({block: 'start', behavior: 'smooth'}); return; }
                 }
                 addLine(cur.id, qty, picked().map(o => ({id: o.id, name: o.name, price: o.price})), $('mNote').value.trim());
             });

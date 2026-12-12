@@ -1802,5 +1802,13 @@
     "رُفض طلب التعديل، ويبقى الطلب الأصلي.": "The change request was rejected; the original order stays.",
     "سُحب اقتراح التعديل.": "The proposal was withdrawn.",
     "قبول التعديل": "Accept the change",
-    "سحب الاقتراح": "Withdraw"
+    "سحب الاقتراح": "Withdraw",
+    "أُضيفت صورة الحجم.": "Size image added.",
+    "إزالة الإضافات من الصنف وكل أحجامه؟": "Remove the add-ons from this item and all its sizes?",
+    "احفظ الصنف أولًا ثم أضف الصورة": "Save the item first, then add the image",
+    "تعذر رفع الصورة. احفظ اسم الحجم أولًا ثم أعد المحاولة.": "The image could not be uploaded. Save the size name first, then try again.",
+    "صورة الحجم": "Size image",
+    "لإلغاء الأحجام أوقف كل حجم من صفحة المتغيرات.": "To remove sizes, deactivate each size on the variants page.",
+    "مثال: كبير": "e.g. Large",
+    "الحجم": "Size"
 }

@@ -297,6 +297,11 @@ class Product extends Model
             'relations_url' => $this->id ? route('products.relations', $this) : null, // صفوف البدائل تُجلب عند فتح النافذة
             ...$this->only(['drug_ingredient', 'drug_strength', 'drug_form', 'drug_maker', 'sfda_no', 'rx_required', 'sbs_code', 'nphies_type']),
             'modifier_groups' => $this->id ? $this->modifierGroupLinks->pluck('id')->all() : [],
+            // أحجام الصنف (TAS-3404): null = ليس بأحجام، وmulti = متغيرات بأكثر من خيار تُدار من صفحة المتغيرات
+            'sizes' => $this->id ? \App\Services\VariantService::sizeRows($this) : null,
+            'size_option' => (array) $this->variant_options ? ($this->variant_options[0]['name'] ?? null) : null,
+            'multi_variants' => count((array) $this->variant_options) > 1,
+            'variants_url' => $this->id && $this->has_variants ? route('products.variants', $this) : null,
             'storage' => $this->storage ?: 'ambient', 'storage_public' => $this->storage_public,
             'fulfilments' => $this->fulfilments ?: array_keys(self::FULFILMENTS),
             'spec_rows' => array_values((array) ($this->specs ?? [])),

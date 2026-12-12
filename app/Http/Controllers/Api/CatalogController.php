@@ -112,12 +112,13 @@ class CatalogController extends Controller
         $register = $this->register($request);
         $this->usePriceList($request, $register);
         $template = Product::withoutGlobalScope('templates')->where('establishment_id', $request->user()->establishment_id)->where('has_variants', true)->where('public_id', $parent)->firstOrFail();
-        $variants = Product::with('units', 'branchPrices', 'barcodes:id,product_id,barcode', 'category:id,public_id,name', 'taxRate', 'parent:id,image_path,gallery,option_images')
+        $variants = Product::with('units', 'branchPrices', 'barcodes:id,product_id,barcode', 'category:id,public_id,name', 'taxRate', 'parent:id,image_path,gallery,option_images', 'modifierGroups')
             ->where('parent_id', $template->id)->where('is_active', true)->orderBy('variant_sort')->orderBy('id')->get();
         $stock = DB::table('stock_levels')->where('location_id', $register->location_id)->whereIn('product_id', $variants->pluck('id'))->pluck('quantity', 'product_id');
 
         return response()->json([
-            'parent' => ['id' => $template->id, 'key' => $template->public_id, 'name' => $template->name, 'options' => array_values((array) $template->variant_options)],
+            // sizes (TAS-3404): متغيرات بخيار واحد (الحجم) تُختار مع إضافاتها في نافذة واحدة
+            'parent' => ['id' => $template->id, 'key' => $template->public_id, 'name' => $template->name, 'options' => array_values((array) $template->variant_options), 'sizes' => count((array) $template->variant_options) === 1],
             'data' => $variants->map(fn ($p) => $this->product($p, $register, $stock[$p->id] ?? 0))->values(),
         ]);
     }
@@ -189,7 +190,7 @@ class CatalogController extends Controller
             'id' => $p->id, 'key' => $p->public_id, 'sku' => $p->sku, 'name' => $p->name, 'name_en' => $p->name_en, 'image' => $p->imageUrl(),
             'category' => $p->category?->only(['id', 'name']),
             'type' => $p->type, 'unit' => Product::unitLabel($p->unit),
-            'parent_id' => $p->parent_id, 'variant' => $p->parent_id ? $p->variant_values : null,
+            'parent_id' => $p->parent_id, 'variant' => $p->parent_id ? $p->variant_values : null, 'variant_en' => $p->parent_id ? $p->variant_en : null,
             'price' => $price(null),
             'base_price' => $list ? $p->salePrice(null, $branchId) : null, // سعر التجزئة لو فيه قائمة أسعار للعميل
             'vat_rate' => Tax::forSale($p, $register->branch->establishment)['vat_rate'],

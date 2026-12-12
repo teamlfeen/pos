@@ -153,7 +153,7 @@ class ProductController extends Controller
             // المطعم (بلا نشاط تجزئة فعّال): الصنف الجديد «يُحضَّر عند البيع» افتراضيًا
             'defaultType' => Activity::where(['establishment_id' => $est->id, 'is_active' => true])->pluck('mode')->unique()->values()->all() === ['restaurant'] ? 'made' : 'stock',
             'storeOn' => $storeOn = Addons::on($est, 'online_store'),
-            'modifierGroups' => $storeOn ? ModifierGroup::with('options')->where('establishment_id', $est->id)->orderBy('sort')->orderBy('id')->get() : collect(),
+            'modifierGroups' => $storeOn || ProductSections::for($est)['menu'] ? ModifierGroup::with('options')->where('establishment_id', $est->id)->orderBy('sort')->orderBy('id')->get() : collect(),
             // أقسام النافذة حسب النشاط (TAS-3048): قائمة الطعام للمطعم، وتفاصيل الأغذية لأنشطة الأغذية، ومكان المسببات والفيديو
             'sections' => $sections = ProductSections::for($est),
             'menuOn' => $sections['menu'],
@@ -237,10 +237,11 @@ class ProductController extends Controller
             if (($product->isBundle() || $product->isMade()) && array_key_exists('components', $data)) {
                 $this->bundleComponents($product, $data, $product->isBundle());
             }
+            $this->syncSizes($request, $product, $data);
 
             return $product;
         });
-        if ($request->boolean('with_variants') && $product->type === 'stock') {
+        if ($request->boolean('with_variants') && $product->type === 'stock' && ! $product->has_variants) {
             return redirect()->route('products.variants', $product)->with('status', __('تمت إضافة «:name» — حدد الخيارات (اللون، المقاس…) لتوليد المتغيرات.', ['name' => $data['name']]));
         }
 
@@ -304,10 +305,12 @@ class ProductController extends Controller
         abort_unless($request->user()->can('stock') && $product->establishment_id === $request->user()->establishment_id, 403);
         $data = $this->validated($request, $product);
         if ($product->has_variants) {
-            $data['type'] = 'stock'; // القالب يبقى مخزني، والوحدات والباركود على المتغيرات
+            // القالب يبقى مخزني، والوحدات والباركود على المتغيرات، وصنف الأحجام المحضَّر أو الخدمة يبقى بنوعه (TAS-3404)
+            $data['type'] = in_array($product->type, ['made', 'service'], true) && count((array) $product->variant_options) === 1 ? $product->type : 'stock';
         }
         DB::transaction(function () use ($request, $data, $product) {
             $product->update($this->attributes($request, $data, $product));
+            $this->syncSizes($request, $product, $data);
             $this->syncWholesale($request, $product, $data);
             $this->syncModifierGroups($request, $product, $data);
             $this->syncRelations($request, $product, $data);
@@ -635,6 +638,14 @@ class ProductController extends Controller
             'preorder_limit' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'modifier_groups' => ['nullable', 'array', 'max:30'],
             'modifier_groups.*' => ['integer'],
+            // أحجام الصنف (TAS-3404): لكل حجم اسمه وسعره ورمزه واسمه بالإنجليزية، بترتيب الصفوف
+            'sizes' => ['nullable', 'array', 'max:20'],
+            'sizes.*.id' => ['nullable', 'integer'],
+            'sizes.*.name' => ['nullable', 'string', 'max:40'],
+            'sizes.*.name_en' => ['nullable', 'string', 'max:60'],
+            'sizes.*.price' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+            'sizes.*.sku' => ['nullable', 'alpha_dash', 'max:50'],
+            'size_option' => ['nullable', 'string', 'max:30'],
             'brand' => ['nullable', 'string', 'max:100'],
             'sku' => ['required', 'alpha_dash', 'max:50', Rule::unique('products', 'sku')->where('establishment_id', $estId)->ignore($product?->id)],
             'category_id' => ['nullable', Rule::exists('categories', 'id')->where('establishment_id', $estId)],
@@ -725,10 +736,26 @@ class ProductController extends Controller
         }
     }
 
-    /** مجموعات الخيارات من قسم «المتجر الإلكتروني» في النافذة (TAS-2786): للصنف، ولكل متغيراته إن كان صنفًا بمتغيرات */
+    /**
+     * «له أحجام متغيرة» في النافذة (TAS-3404): الأحجام متغيرات بخيار واحد على VariantService. المفتاح المطفأ لا يحذف أحجامًا قائمة
+     * (إلغاؤها بإيقاف كل حجم من صفحة المتغيرات)، فالصنف القائم بأحجام يُحفظ جدوله دائمًا.
+     */
+    private function syncSizes(Request $request, Product $product, array $data): void
+    {
+        if (! $request->has('sizes_form') || ! ($request->boolean('has_sizes') || ($product->has_variants && $request->has('sizes')))) {
+            return;
+        }
+        if (! in_array($product->type, ['stock', 'made', 'service'], true)) {
+            throw ValidationException::withMessages(['sizes' => __('الأحجام للصنف المخزني أو المحضَّر عند البيع أو الخدمة.')]);
+        }
+        app(VariantService::class)->saveSizes($product, array_values($data['sizes'] ?? []), $data['size_option'] ?? null);
+        $product->refresh();
+    }
+
+    /** مجموعات الخيارات من قسم «المتجر الإلكتروني» أو «الأحجام والإضافات» في النافذة (TAS-2786، TAS-3404): للصنف، ولكل متغيراته إن كان صنفًا بمتغيرات */
     private function syncModifierGroups(Request $request, Product $product, array $data): void
     {
-        if (! $request->has('store_form')) {
+        if (! $request->has('store_form') && ! $request->has('mods_form')) {
             return;
         }
         $ids = ModifierGroup::where('establishment_id', $product->establishment_id)->whereIn('id', array_map('intval', $data['modifier_groups'] ?? []))->pluck('id')->all();
@@ -766,7 +793,7 @@ class ProductController extends Controller
     private function attributes(Request $request, array $data, ?Product $product = null): array
     {
         return [
-            ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price', 'online_price', 'opening_qty', 'opening_location_id', 'components', 'specs', 'storage', 'storage_public', 'fulfilments', 'store_note', 'store_gift', 'preorder', 'preorder_eta', 'preorder_pay', 'preorder_deposit', 'preorder_limit', 'modifier_groups', 'digital_max_downloads', 'digital_link_days', 'digital_low_at', 'digital_pattern', 'digital_instructions', 'allergens', 'net_amount', 'net_unit', 'pack_count', 'order_step', 'order_min', 'order_max', ...array_map(fn ($k) => 'nutrition_'.$k, array_keys(Product::NUTRIENTS)), 'relations', ...self::DRUG_FIELDS])->all(),
+            ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price', 'online_price', 'opening_qty', 'opening_location_id', 'components', 'specs', 'storage', 'storage_public', 'fulfilments', 'store_note', 'store_gift', 'preorder', 'preorder_eta', 'preorder_pay', 'preorder_deposit', 'preorder_limit', 'modifier_groups', 'sizes', 'size_option', 'digital_max_downloads', 'digital_link_days', 'digital_low_at', 'digital_pattern', 'digital_instructions', 'allergens', 'net_amount', 'net_unit', 'pack_count', 'order_step', 'order_min', 'order_max', ...array_map(fn ($k) => 'nutrition_'.$k, array_keys(Product::NUTRIENTS)), 'relations', ...self::DRUG_FIELDS])->all(),
             ...$this->digitalAttributes($data, $product),
             // بيانات الدواء من قسمها في النافذة (نشاط الصيدلية)، وإلا تبقى كما هي
             ...($request->has('drug_section') ? collect(self::DRUG_FIELDS)->mapWithKeys(fn ($k) => [$k => $k === 'rx_required' ? $request->boolean('rx_required') : (trim((string) ($data[$k] ?? '')) ?: null)])->all() : []),

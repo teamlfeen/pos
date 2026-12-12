@@ -818,6 +818,14 @@ const secTabs = (dlg) => {
     const req = groups.map((els) => els.some((el) => el.matches('[required]') || el.querySelector('[required]')));
     bar.innerHTML = secs.map((s, i) => `<button type="button" role="tab" class="tab" data-i="${i}"><span class="tab-num">${(i + 1).toLocaleString(document.documentElement.lang === 'ar' ? 'ar-SA-u-nu-latn' : 'en')}</span>${s.textContent.trim()}${req[i] ? '<span class="text-rose-500" aria-hidden="true">*</span>' : ''}<span class="tab-count hidden" data-err-count></span></button>`).join('');
     body.before(bar);
+    // شريط جانبي (data-sec-side، TAS-3404): الأقسام عمودًا بجانب المحتوى على الشاشة الواسعة، وتابات أفقية على الجوال
+    if (dlg.hasAttribute('data-sec-side')) {
+        const wrap = document.createElement('div');
+        wrap.className = 'fd-side-wrap';
+        bar.classList.add('side-tabs', 'fd-side');
+        bar.setAttribute('aria-orientation', 'vertical');
+        bar.before(wrap); wrap.append(bar, body);
+    }
     const show = (i) => {
         bar.querySelectorAll('[role=tab]').forEach((t) => { const on = +t.dataset.i === i; t.classList.toggle('tab-on', on); t.setAttribute('aria-selected', on); });
         groups.forEach((els, k) => els.forEach((el) => el.classList.toggle('fd-off', k !== i)));
