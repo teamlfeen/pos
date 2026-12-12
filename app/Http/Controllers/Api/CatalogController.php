@@ -141,7 +141,8 @@ class CatalogController extends Controller
                 'parent_id' => (int) $parentId, 'parent_key' => $parents[$parentId]->public_id ?? null, 'name' => $parents[$parentId]->name ?? '', 'count' => $list->count(),
                 'image' => $parents[$parentId]?->imageUrl() ?? $list->map(fn ($p) => $p->imageUrl())->filter()->first(),
                 'price_min' => (float) $prices->min(), 'price_max' => (float) $prices->max(),
-                'stock' => round((float) $list->sum(fn ($p) => $stock[$p->id] ?? 0), 3),
+                // null = لا يتتبع المخزون (أحجام صنف يُحضَّر عند البيع أو خدمة) كما في الصنف المفرد، فلا يظهر «نفد»
+                'stock' => $list->contains(fn ($p) => $p->isStocked()) ? round((float) $list->filter(fn ($p) => $p->isStocked())->sum(fn ($p) => $stock[$p->id] ?? 0), 3) : null,
             ];
         })->all();
     }

@@ -228,4 +228,15 @@ class ProductSizesTest extends TestCase
         // صفحة نقطة البيع تحمل اسم القسم والاسم الإنجليزي للحجم لنافذة الاختيار
         $this->get(route('pos', ['register' => $this->register->id]))->assertOk()->assertSee('"vtitle":"\\u0627\\u0644\\u062d\\u062c\\u0645"', false)->assertSee('"ven":"Medium"', false);
     }
+
+    public function test_staff_app_groups_sizes_of_a_made_item_without_stock_so_it_is_not_shown_out_of_stock(): void
+    {
+        $burger = $this->createBurger();
+        \Laravel\Sanctum\Sanctum::actingAs($this->owner, ['*']);
+        $group = collect($this->getJson('/api/v1/products?grouped=1&per_page=100&register_id='.$this->register->id)->assertOk()->json('data'))
+            ->firstWhere('parent_id', $burger->id)['group'];
+        $this->assertSame([3, 20.0, 30.0], [$group['count'], (float) $group['price_min'], (float) $group['price_max']]);
+        $this->assertNull($group['stock'], 'الأحجام لا تتتبع المخزون كالصنف المفرد');
+        $this->assertTrue($this->getJson('/api/v1/products/'.$burger->public_id.'/variants?register_id='.$this->register->id)->assertOk()->json('parent.sizes'));
+    }
 }
