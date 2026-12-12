@@ -122,6 +122,14 @@
         .md-social{color:var(--md-accent);border:1px solid color-mix(in srgb,var(--md-accent) 30%,transparent);background:color-mix(in srgb,var(--md-accent) 7%,transparent)}
         .md-social:hover{background:color-mix(in srgb,var(--md-accent) 16%,transparent)}
         .md-way-on{border-color:var(--md-accent)!important;color:var(--md-accent)}
+        /* طرق الدفع في السلة: قائمة متصلة، وكل وسيلة صف واحد بشعارات مصغّرة متلاصقة */
+        #fPayList [data-pay-icons]{gap:3px;flex-wrap:nowrap}
+        #fPayList [data-pay-icons]>span{height:1.25rem;min-width:1.9rem;padding:0 .2rem;border-radius:.25rem;box-shadow:inset 0 0 0 1px rgb(15 23 42/.1)}
+        #fPayList [data-pay-icons]>span img{height:.7rem}
+        #fPayList [data-pay-icons]>span[aria-label=Mastercard] img{height:.95rem}
+        #fPayList [data-pay-icons]>span svg{height:.6rem}
+        #fPayList [data-pay-icons]>span:is([aria-label=tabby],[aria-label=tamara]){padding:0;min-width:0;box-shadow:none}
+        #fPayList [data-pay-icons]>span:is([aria-label=tabby],[aria-label=tamara]) img{height:1.25rem;border-radius:.25rem}
         .md-off{display:none!important}
         .md-leader{flex:1;min-width:1.5rem;border-bottom:2px dotted currentColor;opacity:.3;transform:translateY(-.35em)}
         .md-cover video,.md-cover img.md-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}.md-cover img.md-bg-contain{object-fit:contain}.md-cover-logo{height:var(--lh)}@media (min-width:640px){.md-cover-logo{height:var(--lh-lg)}}.md-cover-logo[data-logo-frame=circle]{width:var(--lh)}@media (min-width:640px){.md-cover-logo[data-logo-frame=circle]{width:var(--lh-lg)}}
@@ -721,7 +729,7 @@
                         </div>
                         <div><label class="label" for="mNotes">{{ __('ملاحظة (اختياري)') }}</label><input id="mNotes" class="input" maxlength="300"></div>
                         {{-- طريقة الدفع (TAS-3389): المسموح لطريقة الطلب من حساب الدفع للمنشأة، ويُرسم في paintPay --}}
-                        <fieldset id="fPay" class="hidden space-y-2" data-pay><legend class="label">{{ __('طريقة الدفع') }}</legend><div id="fPayList" class="grid gap-2"></div></fieldset>
+                        <fieldset id="fPay" class="hidden space-y-2" data-pay><legend class="label">{{ __('طريقة الدفع') }}</legend><div id="fPayList" class="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-300 dark:divide-slate-800 dark:border-slate-700"></div></fieldset>
                         <dl class="space-y-1 text-sm" id="mTotals"></dl>
                     </div>
                     <p class="mt-3 text-xs text-slate-500">{{ $retail ? __('يصل طلبك إلى المتجر فيجهّزه، وتتابع حالته من رابط الطلب.') : __('يصل طلبك إلى المطعم ويؤكده الموظف، ثم يُحضَّر.') }} <span id="mPayNote"></span></p>
@@ -735,7 +743,7 @@
                 <p id="mCartErr" class="mt-2 hidden text-sm font-semibold text-rose-600" role="alert"></p>
             </div>
             <div class="border-t border-slate-200 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-slate-800">
-                <button id="mSend" class="btn btn-primary w-full justify-between"><span id="mSendLabel">{{ __('إرسال الطلب') }}</span><b id="mCartSum" class="tabular-nums"></b></button>
+                <button id="mSend" class="btn btn-primary min-h-14 w-full justify-between px-5 text-base"><span id="mSendLabel">{{ __('إرسال الطلب') }}</span><b id="mCartSum" class="tabular-nums"></b></button>
             </div>
         </form>
     </dialog>
@@ -957,8 +965,8 @@
             }
             // طريقة الدفع لطريقة الطلب (TAS-3389): الإلكتروني يُدفع قبل وصول الطلب، والاختيار الأخير محفوظ في الجهاز
             const PAY_ICON = {cards: '<svg class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/></svg>', venue: '<svg class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>'};
-            // الشعارات تحت العنوان تغني عن قائمة أنواع البطاقات، ويبقى وصف التقسيط وحد المبلغ
-            const payHint = o => [o.key === 'cards' && o.icons ? null : o.hint, o.limit].filter(Boolean).join(' · ');
+            // كل وسيلة صف واحد: الشعارات تغني عن الوصف، فيبقى حد المبلغ فقط (والوصف للوسيلة بلا شعار)
+            const payHint = o => [o.icons ? null : o.hint, o.limit].filter(Boolean).join(' · ');
             const payFits = o => (o.min == null || payAmt + 0.005 >= o.min) && (o.max == null || payAmt - 0.005 <= o.max);
             function paintPay() {
                 const box = $('fPay'); if (!box) return;
@@ -966,8 +974,8 @@
                 const none = all.length > 0 && !opts.length;
                 box.classList.toggle('hidden', !none && (!opts.length || (opts.length === 1 && opts[0].key === 'venue')));
                 // الشعارات (icons) من الخادم كما في المتجر الإلكتروني، ونص الحد للوسيلة المحدودة
-                $('fPayList').innerHTML = none ? `<p class="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200" data-pay-none>${esc(WT.pay_none)}</p>`
-                    : opts.map(o => `<label class="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-300 px-3 py-2.5 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white"><input type="radio" name="fPay" value="${esc(o.key)}" class="size-4 shrink-0"><span class="min-w-0 flex-1"><b class="block">${esc(o.label)}</b>${payHint(o) ? `<span class="block text-xs text-slate-500">${esc(payHint(o))}</span>` : ''}${o.icons ? `<span class="mt-1.5 block">${o.icons}</span>` : ''}</span>${o.icons ? '' : PAY_ICON[o.key] || ''}</label>`).join('');
+                $('fPayList').innerHTML = none ? `<p class="bg-amber-50 px-3 py-2.5 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200" data-pay-none>${esc(WT.pay_none)}</p>`
+                    : opts.map(o => `<label class="flex min-h-12 cursor-pointer items-center gap-2.5 px-3 py-2 text-sm has-[:checked]:bg-slate-100 dark:has-[:checked]:bg-slate-800/70" data-pay-row><input type="radio" name="fPay" value="${esc(o.key)}" class="size-4 shrink-0"><span class="flex min-w-0 flex-1 items-baseline gap-1.5"><b class="shrink-0">${esc(o.label)}</b>${payHint(o) ? `<span class="truncate text-xs text-slate-500">${esc(payHint(o))}</span>` : ''}</span>${o.icons ? `<span class="shrink-0">${o.icons}</span>` : PAY_ICON[o.key] || ''}</label>`).join('');
                 const pick = opts.find(o => o.key === keep) || opts.find(o => o.default) || opts[0];
                 if (pick) document.querySelector(`[name=fPay][value="${pick.key}"]`).checked = true;
                 payNote();
