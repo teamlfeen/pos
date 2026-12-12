@@ -14,12 +14,14 @@
 <x-layouts.app :title="__('أمر شغل :number', ['number' => $order->number])">
     <x-slot:actions>
         <a href="{{ route('work-orders.print', $order) }}" target="_blank" class="btn btn-ghost">{{ __('إيصال الاستلام') }}</a>
+        @if ($order->isTailoring())<a href="{{ route('work-orders.tailor', $order) }}" target="_blank" class="btn btn-ghost">{{ __('بطاقة الخياط') }}</a>@endif
         <a href="{{ route('work-orders.label', $order) }}" target="_blank" class="btn btn-ghost">{{ __('ملصق باركود') }}</a>
         <a href="{{ route('work-orders.approval', $order) }}" target="_blank" class="btn btn-ghost">{{ __('ورقة الموافقة') }}</a>
+        @if (in_array($order->status, ['ready', 'delivered'], true))<a href="{{ route('work-orders.report', $order) }}" target="_blank" class="btn btn-ghost">{{ __('تقرير التسليم') }}</a>@endif
         @if ($wa)
             <a class="btn btn-ghost" target="_blank" rel="noopener" href="https://wa.me/{{ $wa }}?text={{ rawurlencode($order->status === 'ready'
-                ? __('السلام عليكم :name، :item جاهز للاستلام من :store (أمر الشغل :number).', ['name' => $order->customerLabel(), 'item' => $order->item, 'store' => auth()->user()->establishment->name, 'number' => $order->number])
-                : __('السلام عليكم :name، استلمنا :item في :store برقم أمر الشغل :number، وسنبلغك عند الانتهاء.', ['name' => $order->customerLabel(), 'item' => $order->item, 'store' => auth()->user()->establishment->name, 'number' => $order->number])) }}">{{ __('واتساب العميل') }}</a>
+                ? __('السلام عليكم :name، :item جاهز للاستلام من :store (أمر الشغل :number).', ['name' => $order->customerLabel(), 'item' => $order->item, 'store' => auth()->user()->establishment->displayBrand(), 'number' => $order->number])
+                : __('السلام عليكم :name، استلمنا :item في :store برقم أمر الشغل :number، وسنبلغك عند الانتهاء.', ['name' => $order->customerLabel(), 'item' => $order->item, 'store' => auth()->user()->establishment->displayBrand(), 'number' => $order->number])) }}">{{ __('واتساب العميل') }}</a>
         @endif
     </x-slot:actions>
 
@@ -41,7 +43,7 @@
         <dl class="grid gap-x-6 gap-y-4 px-5 py-4 sm:grid-cols-2 lg:grid-cols-4">
             <div class="min-w-0"><dt class="text-xs text-slate-500">{{ __('العميل') }}</dt><dd class="font-semibold">@if ($order->party)<a class="hover:underline" href="{{ route('parties.show', $order->party) }}">{{ $order->party->name }}</a>@else{{ $order->customerLabel() }}@endif</dd>@if ($phone)<dd class="text-sm text-slate-500" dir="ltr">{{ $phone }}</dd>@endif</div>
             <div class="min-w-0"><dt class="text-xs text-slate-500">{{ __(\App\Models\WorkOrder::KINDS[$order->kind] ?? 'عام') }}</dt><dd class="font-semibold">{{ $order->item }}</dd>@if ($order->identifier)<dd class="text-sm text-slate-500" dir="auto">{{ $order->identifierLabel() }}: {{ $order->identifier }}</dd>@endif</div>
-            <div class="min-w-0"><dt class="text-xs text-slate-500">{{ __('الفني') }}</dt><dd class="font-semibold">{{ $order->technician?->name ?? '—' }}</dd></div>
+            <div class="min-w-0"><dt class="text-xs text-slate-500">{{ $order->isTailoring() ? __('الخياط') : __('الفني') }}</dt><dd class="font-semibold">{{ $order->technician?->name ?? '—' }}</dd></div>
             <div class="min-w-0"><dt class="text-xs text-slate-500">{{ __('موعد التسليم المتوقع') }}</dt><dd class="font-semibold tabular-nums">{{ $order->promised_on?->format('Y-m-d') ?? '—' }}</dd></div>
             <div class="sm:col-span-2 lg:col-span-4"><dt class="text-xs text-slate-500">{{ __('طلب العميل كما وصفه') }}</dt><dd class="whitespace-pre-line">{{ $order->problem }}</dd></div>
         </dl>
@@ -78,6 +80,10 @@
 
     <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div class="min-w-0 space-y-4">
+            @if ($order->isTailoring())
+                @include('work-orders._tailor-summary')
+            @endif
+
             {{-- بنود الأمر كما ستصدر في الفاتورة: القطع والأعمال بالكمية والسعر والضريبة --}}
             <div class="card !p-0 overflow-hidden" id="lines">
                 <div class="flex flex-wrap items-center justify-between gap-2 px-5 py-4">
@@ -118,18 +124,21 @@
             {{-- بيانات الاستلام: حسب النوع، ورسمة المركبة للسيارات --}}
             <form method="POST" action="{{ route('work-orders.update', $order) }}" class="card space-y-3" id="intake">
                 @csrf @method('PUT') <input type="hidden" name="intake_form" value="1">
-                <div class="font-bold">{{ __('بيانات الاستلام') }}</div>
+                <div class="font-bold">{{ $order->isTailoring() ? __('المقاس والتفصيل') : __('بيانات الاستلام') }}</div>
                 <div class="grid gap-3 sm:grid-cols-2" data-intake data-kind="{{ $order->kind }}">
-                    @include('work-orders._intake', ['p' => 'in', 'in' => $order->intake ?? []])
+                    @include('work-orders._intake', ['p' => 'in', 'in' => $order->intake ?? [], 'templates' => $templates, 'party' => $order->party])
                 </div>
-                @if ($order->kind === 'vehicle')
-                    <div><div class="label">{{ __('رسمة المركبة') }}</div>@include('work-orders._car', ['damage' => $order->intake['damage'] ?? [], 'editable' => $order->isOpen()])</div>
+                @if (in_array($order->kind, ['vehicle', 'device'], true))
+                    <div><div class="label">{{ $order->kind === 'vehicle' ? __('رسمة المركبة') : __('رسمة الجهاز') }}</div>@include('work-orders._car', ['kind' => $order->kind, 'damage' => $order->intake['damage'] ?? [], 'editable' => $order->isOpen()])</div>
+                    @if (! empty($order->intake['checks']))
+                        <div><div class="label">{{ __('قائمة الفحص') }}</div>@include('work-orders._checks', ['checks' => $order->intake['checks'], 'kind' => $order->kind])</div>
+                    @endif
                 @endif
-                @if ($order->isOpen())<div class="flex justify-end"><button class="btn btn-primary">{{ __('حفظ بيانات الاستلام') }}</button></div>@endif
+                @if ($order->isOpen())<div class="flex justify-end"><button class="btn btn-primary">{{ $order->isTailoring() ? __('حفظ المقاس والتفصيل') : __('حفظ بيانات الاستلام') }}</button></div>@endif
             </form>
 
             {{-- بنود العمل: لكل بند نوع وشرح --}}
-            <form method="POST" action="{{ route('work-orders.update', $order) }}" class="card space-y-3" id="tasks">
+            <form method="POST" action="{{ route('work-orders.update', $order) }}" class="card space-y-3" id="tasks" @if ($order->isTailoring() && ! $order->tasks) hidden @endif>
                 @csrf @method('PUT') <input type="hidden" name="task_rows" value="1">
                 <div class="flex items-center justify-between gap-2"><div class="font-bold">{{ __('بنود العمل') }}</div><span class="text-xs text-slate-500">{{ __('فحص، أو إصلاح، أو تركيب، أو صيانة دورية، ولكل بند شرحه.') }}</span></div>
                 @error('tasks')<p class="text-sm text-rose-600">{{ $message }}</p>@enderror
@@ -143,13 +152,14 @@
             {{-- تقرير الفني --}}
             <form method="POST" action="{{ route('work-orders.update', $order) }}" class="card space-y-3">
                 @csrf @method('PUT')
-                <div class="font-bold">{{ __('تقرير الفني') }}</div>
+                <div class="font-bold">{{ $order->isTailoring() ? __('الخياط والموعد') : __('تقرير الفني') }}</div>
                 <div class="grid gap-3 sm:grid-cols-3">
-                    <div><label class="label" for="wo-tech">{{ __('الفني') }}</label><select id="wo-tech" name="technician_id" class="input"><option value="">—</option>@foreach ($technicians as $t)<option value="{{ $t->id }}" @selected($order->technician_id === $t->id)>{{ $t->name }}</option>@endforeach</select></div>
+                    <div><label class="label" for="wo-tech">{{ $order->isTailoring() ? __('الخياط') : __('الفني') }}</label><select id="wo-tech" name="technician_id" class="input"><option value="">—</option>@foreach ($technicians as $t)<option value="{{ $t->id }}" @selected($order->technician_id === $t->id)>{{ $t->name }}</option>@endforeach</select></div>
                     <div><label class="label" for="wo-date">{{ __('موعد التسليم المتوقع') }}</label><input id="wo-date" name="promised_on" type="date" class="input" value="{{ $order->promised_on?->format('Y-m-d') }}"></div>
-                    <div><label class="label" for="wo-est">{{ __('التكلفة التقديرية') }}</label><input id="wo-est" name="estimate" type="number" min="0" step="0.01" class="input tabular-nums" dir="ltr" value="{{ $order->estimate }}"></div>
+                    <div><label class="label" for="wo-est">{{ __('قيمة أمر الشغل') }}</label><input id="wo-est" name="estimate" type="number" min="0" step="0.01" class="input tabular-nums" dir="ltr" value="{{ $order->estimate }}">
+                        <p class="mt-1 text-xs text-slate-500">{{ __('بلا بنود أعمال تُرحَّل إلى الفاتورة «أجرة العمل» والقطع فوقها، ومع بنود الأعمال تبقى تقديرًا للمقارنة.') }}</p></div>
                 </div>
-                <div><label class="label" for="wo-report">{{ __('الفحص وما تم إصلاحه') }}</label><textarea id="wo-report" name="report" rows="4" class="input" maxlength="5000" placeholder="{{ __('السبب، والقطع المستبدلة، والاختبار بعد الإصلاح…') }}">{{ old('report', $order->report) }}</textarea></div>
+                <div><label class="label" for="wo-report">{{ $order->isTailoring() ? __('ما تم (القص، والبروفة، والتعديلات)') : __('الفحص وما تم إصلاحه') }}</label><textarea id="wo-report" name="report" rows="4" class="input" maxlength="5000" placeholder="{{ __('السبب، والقطع المستبدلة، والاختبار بعد الإصلاح…') }}">{{ old('report', $order->report) }}</textarea></div>
                 <div><label class="label" for="wo-notes">{{ __('ملاحظات') }}</label><textarea id="wo-notes" name="notes" rows="2" class="input" maxlength="2000">{{ old('notes', $order->notes) }}</textarea></div>
                 <div class="flex justify-end"><button class="btn btn-primary">{{ __('حفظ') }}</button></div>
             </form>
@@ -201,7 +211,7 @@
                     <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
                         @foreach ($group as $ph)
                             <figure class="group relative overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700">
-                                <a href="{{ route('work-orders.photos.show', [$order, $ph]) }}" target="_blank"><img src="{{ route('work-orders.photos.show', [$order, $ph]) }}" alt="{{ $ph->caption ?? __('صورة') }}" class="aspect-square w-full object-cover" loading="lazy"></a>
+                                <a href="{{ route('work-orders.photos.show', [$order, $ph]) }}" target="_blank" data-preview="image" data-preview-group="wo-photos" data-preview-title="{{ __(\App\Models\WorkOrder::PHOTO_STAGES[$ph->stage] ?? $ph->stage) }}{{ $ph->caption ? ' · '.$ph->caption : '' }}" data-preview-name="{{ $order->number }}-{{ $loop->parent->iteration }}-{{ $loop->iteration }}.webp"><img src="{{ route('work-orders.photos.show', [$order, $ph]) }}" alt="{{ $ph->caption ?? __('صورة') }}" class="aspect-square w-full object-cover" loading="lazy"></a>
                                 <figcaption class="px-2 py-1.5 text-xs"><span class="block truncate">{{ $ph->caption ?? '—' }}</span><span class="text-slate-500">{{ $ph->user->name }} · {{ $ph->created_at->timezone($tz)->format('m-d H:i') }}</span></figcaption>
                                 <form method="POST" action="{{ route('work-orders.photos.destroy', [$order, $ph]) }}" class="absolute end-1.5 top-1.5" onsubmit="return confirm('{{ __('حذف الصورة؟') }}')">@csrf @method('DELETE')<button class="grid size-7 place-items-center rounded-full bg-black/60 text-xs text-white opacity-80 hover:opacity-100" aria-label="{{ __('حذف الصورة') }}">✕</button></form>
                             </figure>
@@ -221,14 +231,15 @@
                 @php
                     $actual = $invoice ? (float) $invoice->total : $cost['total'];
                     $paid = $invoice ? (float) $invoice->paid : 0.0;
-                    $diff = $order->estimate !== null ? $actual - (float) $order->estimate : null;
+                    $fee = collect($cost['lines'])->contains('fee', true);
+                    $diff = $order->estimate !== null && ! $fee ? $actual - (float) $order->estimate : null;
                 @endphp
                 <dl class="space-y-1.5 text-sm">
                     <div class="flex justify-between"><dt class="text-slate-500">{{ __('الأعمال') }}</dt><dd class="tabular-nums">{{ number_format($cost['services'], 2) }}</dd></div>
                     <div class="flex justify-between"><dt class="text-slate-500">{{ __('قطع الغيار') }}</dt><dd class="tabular-nums">{{ number_format($cost['parts'], 2) }}</dd></div>
                     @if ($cost['vat'] > 0)<div class="flex justify-between"><dt class="text-slate-500">{{ __('منها الضريبة') }}</dt><dd class="tabular-nums">{{ number_format($cost['vat'], 2) }}</dd></div>@endif
                     <div class="flex justify-between border-t border-slate-200 pt-1.5 font-bold dark:border-slate-800"><dt>{{ __('الفعلي') }}</dt><dd class="tabular-nums">{{ number_format($actual, 2) }} <x-sar class="text-[0.85em] opacity-70" /></dd></div>
-                    @if ($order->estimate !== null)
+                    @if ($diff !== null)
                         <div class="flex justify-between"><dt class="text-slate-500">{{ __('التقديري') }}</dt><dd class="tabular-nums">{{ number_format((float) $order->estimate, 2) }}</dd></div>
                         <div class="flex justify-between"><dt class="text-slate-500">{{ __('الفرق عن التقدير') }}</dt><dd @class(['tabular-nums', 'text-rose-600' => $diff > 0.004, 'text-emerald-600' => $diff < -0.004]) dir="ltr">{{ ($diff > 0.004 ? '+' : '').number_format($diff, 2) }}</dd></div>
                     @endif
@@ -260,6 +271,7 @@
                     <div class="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
                         {{ __('وقّع :name في :date', ['name' => $order->approved_name, 'date' => $order->approved_at->timezone($tz)->format('Y-m-d H:i')]) }}
                     </div>
+                    @if ($order->reportUrl())<a href="{{ $order->reportUrl() }}" target="_blank" class="text-sm hover:underline">{{ __('تقرير الفحص المرسل للعميل') }}</a>@endif
                     <form method="POST" action="{{ route('work-orders.approve', $order) }}" onsubmit="return confirm('{{ __('إلغاء تسجيل الموافقة؟') }}')">@csrf<input type="hidden" name="undo" value="1"><button class="text-xs text-slate-500 hover:text-rose-600">{{ __('إلغاء التسجيل') }}</button></form>
                 @else
                     <p class="text-sm text-slate-500">{{ __('اختياري: اطبع الورقة بالبنود وشروط المركز ليوقّعها العميل، ثم سجّل اسمه هنا.') }}</p>
@@ -284,12 +296,15 @@
         </aside>
     </div>
 
+    @if ($depositOn)
+        @include('work-orders._deposit')
+    @endif
     @include('work-orders._js')
     <script>
         const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
         const woEditor = woLines(document.getElementById('woItems'), @json($order->items ?? []), {products: @json($products), canPrice: @json($canPrice), locked: @json($locked), total: document.getElementById('woTotal')});
-        (() => { const f = document.querySelector('[data-intake]'); woKind(f, f.dataset.kind); woCar(document.querySelector('#intake [data-car]'));
-            @unless ($order->isOpen()) document.querySelectorAll('#intake input, #intake textarea').forEach((el) => (el.disabled = true)); @endunless })();
+        (() => { const f = document.querySelector('[data-intake]'); woKind(f, f.dataset.kind); woCar(document.querySelector('#intake [data-car]')); woTailor(f.querySelector('[data-tailor]'));
+            @unless ($order->isOpen()) document.querySelectorAll('#intake input, #intake textarea, #intake select').forEach((el) => (el.disabled = true)); @endunless })();
         const woTypes = @json(collect(\App\Models\WorkOrder::TASK_TYPES)->map(fn ($l) => __($l))), woTaskRows = @json($order->tasks ?? []);
         let woT = 0;
         function woEdit(on) { const f = document.getElementById('woEditForm'); f.hidden = !on; if (on) { if (!document.querySelector('#woItems [data-line]')) woEditor.add(); f.scrollIntoView({behavior: 'smooth', block: 'start'}); } }

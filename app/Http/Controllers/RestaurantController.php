@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\PrintJob;
 use App\Models\Branch;
 use App\Models\CashRegister;
 use App\Models\DiningTable;
@@ -25,13 +26,16 @@ use Illuminate\View\View;
 /** وضع المطعم: الطاولات وطلباتها المفتوحة من نقطة البيع، وطباعة تذكرة المطبخ، وإدارة الطاولات */
 class RestaurantController extends Controller
 {
+    /** الطلب من نقطة البيع يرسله الكاشير؛ وتطبيق الموظف (الصنف الفرعي) طلب نادل */
+    protected bool $cashier = true;
+
     /** خريطة الطاولات والطلبات المفتوحة لفرع الصندوق (نافذة «الطاولات» في نقطة البيع) */
     public function orders(Request $request): JsonResponse
     {
         abort_unless($request->user()->can('sell'), 403);
         $register = $this->register($request, $request->integer('register'));
         $orders = RestaurantOrder::with('diningTable:id,public_id,name', 'user:id,public_id,name', 'party:id,public_id,name')
-            ->where(['branch_id' => $register->branch_id, 'status' => 'open'])->whereNull('online_order_id')->orderBy('created_at')->get();
+            ->where(['branch_id' => $register->branch_id, 'status' => 'open'])->whereNull('online_order_id')->whereNull('delivery_order_id')->orderBy('created_at')->get();
 
         return response()->json([
             'tables' => DiningTable::query()->where(['branch_id' => $register->branch_id, 'is_active' => true])->orderBy('sort')->orderBy('id')
@@ -49,7 +53,7 @@ class RestaurantController extends Controller
     {
         abort_unless($request->user()->can('sell'), 403);
         $register = $this->register($request, (int) $request->validate(['register' => ['required', 'integer']])['register']);
-        [$order, $tickets] = $service->accept($tableRequest, $request->user(), $register);
+        [$order, $tickets] = $service->accept($tableRequest, $request->user(), $register, $this->cashier);
         $order?->load('diningTable:id,public_id,name', 'user:id,public_id,name', 'party:id,public_id,name');
 
         return response()->json(['ok' => true, 'order' => $order ? self::payload($order) : null] + self::ticketUrls($tickets));
@@ -71,12 +75,12 @@ class RestaurantController extends Controller
         $est = $branch->establishment;
         // ?menu=1: بطاقة قائمة الفرع (بلا طاولة) للواجهة والكاونتر ووسائل التواصل
         if ($request->boolean('menu')) {
-            $cards = collect([['name' => __('قائمة الطعام'), 'area' => $branch->name, 'qr' => Barcode::qrDataUri($branch->menuUrl(), 320), 'hint' => __('امسح الرمز لعرض القائمة'), 'small' => __('الأسعار والإضافات والأصناف المتاحة اليوم')]]);
+            $cards = collect([['name' => __('قائمة الطعام'), 'area' => $branch->name, 'qr' => Barcode::qrDataUri($branch->menuUrl(), 320, true), 'hint' => __('امسح الرمز لعرض القائمة'), 'small' => __('الأسعار والإضافات والأصناف المتاحة اليوم')]]);
         } else {
             $tables = $branch->diningTables()->where('is_active', true)->when($request->integer('table'), fn ($q, $id) => $q->whereKey($id))->orderBy('sort')->orderBy('id')->get();
             abort_if($tables->isEmpty(), 404);
             $hint = TableRequests::ordering($branch) ? __('امسح الرمز لتطلب من القائمة') : __('امسح الرمز لعرض القائمة');
-            $cards = $tables->map(fn ($t) => ['name' => $t->name, 'area' => $t->area, 'qr' => Barcode::qrDataUri($t->menuUrl(), 320), 'hint' => $hint, 'small' => __('وتستدعي النادل أو تطلب الحساب من جوالك')]);
+            $cards = $tables->map(fn ($t) => ['table' => true, 'name' => $t->name, 'area' => $t->area, 'qr' => Barcode::qrDataUri($t->menuUrl(), 320, true), 'hint' => $hint, 'small' => __('وتستدعي النادل أو تطلب الحساب من جوالك')]);
         }
 
         return view('restaurant.qr', ['branch' => $branch, 'est' => $est, 'logo' => InvoiceTerms::for($est)['logo'], 'cards' => $cards]);
@@ -145,7 +149,7 @@ class RestaurantController extends Controller
         abort_unless($request->user()->can('sell'), 403);
         $data = $this->validated($request);
         $register = $this->register($request, (int) $data['cash_register_id']);
-        [$order, $tickets] = $service->save($request->user(), $register, $data);
+        [$order, $tickets] = $service->save($request->user(), $register, $data, null, $this->cashier);
 
         return $this->saved($order, $tickets, 201);
     }
@@ -156,7 +160,7 @@ class RestaurantController extends Controller
         $data = $this->validated($request);
         $register = $this->register($request, (int) $data['cash_register_id']);
         abort_unless($order->branch_id === $register->branch_id, 404);
-        [$order, $tickets] = $service->save($request->user(), $register, $data, $order);
+        [$order, $tickets] = $service->save($request->user(), $register, $data, $order, $this->cashier);
 
         return $this->saved($order, $tickets);
     }
@@ -264,7 +268,9 @@ class RestaurantController extends Controller
             'id' => $o->id, 'key' => $o->public_id, 'number' => $o->number, 'service' => $o->service, 'service_label' => $o->serviceLabel(), 'place' => $o->place(),
             'table_id' => $o->dining_table_id, 'guests' => $o->guests, 'party_id' => $o->party_id, 'party' => $o->party?->name,
             'delivery' => $o->contact(),
-            'notes' => $o->notes, 'items' => $o->items, 'held' => (bool) $o->held, 'total' => (float) $o->total, 'paid' => (float) $o->paid, 'revision' => (int) $o->revision,
+            'notes' => $o->notes, 'items' => $o->items, 'held' => (bool) $o->held,
+            // المجدول من المنيو: محجوز حتى وقت تحضيره، ويظهر بموعده
+            'scheduled' => $o->held && $o->release_at?->isFuture() ? ($o->delivery['time'] ?? $o->release_at->tz(config('app.display_timezone'))->format('H:i')) : null, 'waiting' => $o->awaitsCashier(), 'total' => (float) $o->total, 'paid' => (float) $o->paid, 'revision' => (int) $o->revision,
             'user' => $o->user?->name, 'minutes' => (int) $o->created_at->diffInMinutes(now()),
             'update_url' => route('restaurant.orders.update', $o), 'cancel_url' => route('restaurant.orders.cancel', $o),
             'bill_url' => route('restaurant.orders.bill', $o),
@@ -274,9 +280,14 @@ class RestaurantController extends Controller
     /** روابط طباعة التذاكر (واحدة لكل قسم مطبخ)، وticket_url أولها */
     public static function ticketUrls(array $tickets): array
     {
+        // تذاكر الأقسام التي تستلم على طابعة في طابور الفرع (TAS-2886)، فلا يطبعها الكاشير مرة ثانية
+        $queued = $tickets ? PrintJob::query()->whereIn('kitchen_ticket_id', array_map(fn ($t) => $t->id, $tickets))->pluck('kitchen_ticket_id')->all() : [];
+        $tickets = array_values(array_filter($tickets, fn ($t) => ! in_array($t->id, $queued, true)));
         $urls = array_map(fn ($t) => route('restaurant.tickets.print', [$t, 'autoprint' => 1]), $tickets);
+        $branch = $tickets ? Branch::find($tickets[0]->branch_id) : null;
 
-        return ['ticket_url' => $urls[0] ?? null, 'ticket_urls' => $urls];
+        // kitchen_print: أين تُطبع حسب طريقة الفرع (always | device | none)
+        return ['ticket_url' => $urls[0] ?? null, 'ticket_urls' => $urls, 'kitchen_print' => $branch ? RestaurantOrders::printAt($branch) : 'device'];
     }
 
     private function saved(RestaurantOrder $order, array $tickets, int $status = 200): JsonResponse
@@ -299,6 +310,9 @@ class RestaurantController extends Controller
             'delivery.name' => ['nullable', 'string', 'max:120'],
             'delivery.phone' => ['nullable', 'string', 'max:30'],
             'delivery.address' => ['nullable', 'string', 'max:300'],
+            'delivery.landmark' => ['nullable', 'string', 'max:150'],
+            'delivery.lat' => ['nullable', 'numeric', 'between:-90,90', 'required_with:delivery.lng'],
+            'delivery.lng' => ['nullable', 'numeric', 'between:-180,180', 'required_with:delivery.lat'],
             'delivery.time' => ['nullable', 'date_format:H:i'],
             'total' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'revision' => ['nullable', 'integer'],

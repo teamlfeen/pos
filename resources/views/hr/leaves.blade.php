@@ -32,7 +32,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="7" class="py-10 text-center text-slate-500">{{ __('لا توجد إجازات.') }}</td></tr>
+                <x-empty-row cols="7">{{ __('لا توجد إجازات.') }}</x-empty-row>
             @endforelse
             </tbody>
         </table>

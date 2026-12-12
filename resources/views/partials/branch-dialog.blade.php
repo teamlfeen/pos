@@ -1,12 +1,31 @@
 {{-- نافذة الفرع (يحتاج \$est): openForm('dlg-branch', \$branch->formValues(), route('manage.update', ['branch', \$branch->id])) --}}
 <x-form-dialog id="dlg-branch" :label="__('فرع')" :action="route('manage.store', 'branch')" wide :tabs="true">
     <div class="fd-sec">{{ __('البيانات') }}</div>
-    <div><label class="label">{{ __('النشاط') }}</label><select name="activity_id" class="input">@foreach ($est->activities->where('is_active', true)->groupBy('mode') as $mode => $acts)<optgroup label="{{ __(\App\Models\Activity::MODES[$mode] ?? $mode) }}">@foreach ($acts as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach</optgroup>@endforeach</select></div>
+    <div><label class="label">{{ __('النشاط') }}</label><select name="activity_id" class="input" data-on-open onchange="const s = (this.selectedOptions[0]?.dataset.sites || '').split(','), t = this.form.elements.site_type; [...t.options].forEach((o) => { o.hidden = o.disabled = !s.includes(o.value) && o.value !== t.value; });">@foreach ($est->activities->where('is_active', true)->groupBy('mode') as $mode => $acts)<optgroup label="{{ __(\App\Models\Activity::MODES[$mode] ?? $mode) }}">@foreach ($acts as $a)<option value="{{ $a->id }}" data-sites="{{ implode(',', array_unique([...\App\Support\ActivityCatalog::siteTypes(\App\Models\Branch::SITE_TYPES, [$a->kind]), ...(\App\Support\Addons::chosen($est, 'workshop') ? ['service_center'] : [])])) }}">{{ $a->name }}</option>@endforeach</optgroup>@endforeach</select></div>
     <div><label class="label">{{ __('رمز الفرع') }}</label><input name="code" class="input" required dir="ltr" placeholder="DMM"></div>
     <div class="sm:col-span-2"><label class="label">{{ __('الاسم') }}</label><input name="name" class="input" required></div>
-    <div><label class="label">{{ __('الهاتف') }}</label><input name="phone" class="input" dir="ltr"></div>
+    <div class="sm:col-span-2"><label class="label">{{ __('نوع الفرع') }}</label><select name="site_type" class="input" required>@foreach (\App\Models\Branch::SITE_TYPES as $k => $label)<option value="{{ $k }}">{{ __($label) }}</option>@endforeach</select><p class="mt-1 text-xs text-slate-500">{{ __('المحل والمعرض والمستودع ومركز الصيانة والمكتب والمصنع فروع يزورها العملاء في موقعها. والسحابي فرع بلا محل يبيع عبر الإنترنت أو يبيع منتجات رقمية، مثل المطعم السحابي: فواتيره بعنوان المنشأة، ولا يظهر في «مواقع الفروع». وإن كان للزبائن مكان يستلمون منه فحدده في تبويب «نقطة الاستلام».') }}</p></div>
+    <div><label class="label">{{ __('الجوال') }}</label><input name="phone" class="input" dir="ltr" inputmode="tel" placeholder="05XXXXXXXX"></div>
+    <div><label class="label">{{ __('واتساب') }}</label><input name="whatsapp" class="input" dir="ltr" inputmode="tel" maxlength="20" placeholder="05XXXXXXXX"><p class="mt-1 text-xs text-slate-500">{{ __('يظهر للعملاء زر «واتساب» برسالة جاهزة في صفحة مواقع الفروع بالمتجر.') }}</p></div>
     <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('مفعّل') }}</label>
-    <div class="fd-sec">{{ __('العنوان الوطني') }}</div>
+    {{-- بيانات الفرع في ترويسة عقد الإيجار والمستندات الرسمية (TAS-3230) --}}
+    <div class="fd-sec">{{ __('بيانات المستندات') }}</div>
+    <p class="-mt-1 text-xs text-slate-500 sm:col-span-2">{{ __('تظهر في ترويسة عقد الإيجار مع الجوال والواتساب والعنوان. والسجل التجاري يحل محل سجل المنشأة إن كان للفرع سجل فرعي.') }}</p>
+    <div><label class="label" for="br-ci-en">{{ __('اسم الفرع بالإنجليزية') }}</label><input id="br-ci-en" name="contact_info[name_en]" class="input" dir="ltr" maxlength="120" placeholder="Jazan Branch"></div>
+    <div><label class="label" for="br-ci-tel">{{ __('الهاتف الثابت') }}</label><input id="br-ci-tel" name="contact_info[landline]" class="input" dir="ltr" inputmode="tel" maxlength="20" placeholder="0173221100"></div>
+    <div><label class="label" for="br-ci-mail">{{ __('البريد الإلكتروني') }}</label><input id="br-ci-mail" name="contact_info[email]" type="email" class="input" dir="ltr" maxlength="120" placeholder="jazan@example.com"></div>
+    <div><label class="label" for="br-ci-web">{{ __('الموقع الإلكتروني') }}</label><input id="br-ci-web" name="contact_info[website]" class="input" dir="ltr" maxlength="120" placeholder="example.com"></div>
+    <div><label class="label" for="br-ci-cr">{{ __('السجل التجاري للفرع') }}</label><input id="br-ci-cr" name="contact_info[cr_number]" class="input" dir="ltr" inputmode="numeric" maxlength="10" placeholder="5900134504"></div>
+    {{-- نقطة استلام الفرع السحابي (طلب حسن #15، TAS-3047): هي نفسها «مكان الاستلام» في إعدادات المنيو --}}
+    <div class="fd-sec" data-when="site_type=cloud">{{ __('نقطة الاستلام') }}</div>
+    <div class="sm:col-span-2"><label class="label" for="br-pt">{{ __('هل للفرع نقطة استلام يأتي إليها الزبائن؟') }}</label>
+        <select id="br-pt" name="point[on]" class="input"><option value="0">{{ __('لا: البيع بالتوصيل أو الشحن فقط') }}</option><option value="1">{{ __('نعم: يستلم الزبون طلبه من نقطة محددة') }}</option></select></div>
+    <div data-pt><label class="label" for="br-pt-name">{{ __('اسم نقطة الاستلام') }}</label><input id="br-pt-name" name="point[name]" class="input" maxlength="80" placeholder="{{ __('مثل: بوابة 3 — مجمع المطابخ') }}"></div>
+    <div data-pt><label class="label" for="br-pt-addr">{{ __('عنوان النقطة (اختياري)') }}</label><input id="br-pt-addr" name="point[address]" class="input" maxlength="200"></div>
+    <div data-pt class="sm:col-span-2"><label class="label" for="br-pt-note">{{ __('الوصف وإرشادات الوصول') }}</label><input id="br-pt-note" name="point[note]" class="input" maxlength="200" placeholder="{{ __('مثل: المدخل الخلفي، اتصل عند الوصول') }}"></div>
+    <div data-pt class="sm:col-span-2"><p class="label">{{ __('موقع النقطة على الخريطة') }}</p>@include('partials.place-picker', ['name' => 'point'])
+        <p class="mt-1 text-xs text-slate-500">{{ __('يراها الزبون في المنيو والمتجر مع رابط الاتجاهات، وتعدّلها لاحقًا من هنا أو من إعدادات المنيو.') }}</p></div>
+    <div class="fd-sec" data-when="site_type!=cloud">{{ __('العنوان الوطني') }}</div>
     <p class="-mt-1 text-xs text-slate-500 sm:col-span-2">{{ __('اختياري: يظهر في فواتير الفرع ويُرسل إلى هيئة الزكاة بدل عنوان المنشأة. اتركه فارغًا ليُستخدم عنوان المنشأة.') }}</p>
     <div><label class="label">{{ __('المدينة') }}</label><input name="address[city]" class="input"></div>
     <div><label class="label">{{ __('الحي') }}</label><input name="address[district]" class="input"></div>
@@ -16,4 +35,26 @@
     <div><label class="label">{{ __('الرمز البريدي') }}</label><input name="address[postal_code]" class="input" dir="ltr" inputmode="numeric" maxlength="5" placeholder="12214"></div>
     <div><label class="label">{{ __('العنوان المختصر') }}</label><input name="address[short_address]" class="input uppercase" dir="ltr" maxlength="8" placeholder="RRRD2929"></div>
     <div class="sm:col-span-2"><label class="label">{{ __('وصف العنوان (اختياري)') }}</label><input name="address[note]" class="input" maxlength="200" placeholder="{{ __('مثل: مجمع الياسمين، بجوار البنك الأهلي، الدور الأرضي') }}"><p class="mt-1 text-xs text-slate-500">{{ __('يظهر تحت العنوان في الفاتورة.') }}</p></div>
+    <div class="sm:col-span-2"><label class="label">{{ __('الموقع على الخريطة (اختياري)') }}</label><input name="map_url" class="input" dir="ltr" maxlength="500" placeholder="https://maps.app.goo.gl/…"><p class="mt-1 text-xs text-slate-500">{{ __('الصق رابط «مشاركة» من Google Maps أو Apple Maps، أو اكتب الإحداثيات مثل 24.7136, 46.6753. يظهر للعملاء زرّا «الاتجاهات» و«مشاركة الموقع» في المنيو والمتجر الإلكتروني.') }}</p></div>
+    {{-- ملكية المقر (طلب حسن #117): الملك ببياناته، وعقد الإيجار ودفعاته والخدمات في تبويبات الفرع (TAS-2865) --}}
+    <div class="fd-sec" data-when="site_type!=cloud">{{ __('الملكية والخدمات') }}</div>
+    <div class="sm:col-span-2"><label class="label" for="br-own">{{ __('ملكية المقر') }}</label>
+        <select id="br-own" name="ownership" class="input"><option value="">{{ __('لم تُحدَّد') }}</option>@foreach (\App\Models\Branch::OWNERSHIP as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+    <div data-owned><label class="label" for="br-since">{{ __('تاريخ التملك') }}</label><input id="br-since" name="owned_since" type="date" class="input" dir="ltr"></div>
+    <div data-owned><label class="label" for="br-value">{{ __('قيمة العقار') }}</label><input id="br-value" name="property_value" type="number" min="0" step="0.01" class="input tabular-nums" dir="ltr"></div>
+    <div data-owned class="sm:col-span-2"><label class="label" for="br-deed">{{ __('رقم الصك') }}</label><input id="br-deed" name="deed_number" class="input" dir="ltr" maxlength="60"></div>
+    <p class="rounded-xl bg-slate-50 p-3 text-sm text-slate-600 sm:col-span-2 dark:bg-slate-800/60 dark:text-slate-300">{{ __('عقد الإيجار ودفعاته وتنبيهات استحقاقه، والخدمات (الكهرباء والماء والاتصالات) وفواتيرها الشهرية، والربح والخسارة: افتح الفرع من القائمة، ثم تبويبات «الملكية والإيجار» و«الخدمات» و«الربح والخسارة».') }}</p>
 </x-form-dialog>
+<script>
+    // بيانات التملك تظهر للمقر المملوك فقط (وتتعطل فلا تُرسل لغيره)، ونقطة الاستلام بحقولها مع «نعم»
+    (() => {
+        const dlg = document.getElementById('dlg-branch'), sel = document.getElementById('br-own');
+        const sync = () => dlg.querySelectorAll('[data-owned]').forEach((d) => { d.hidden = sel.value !== 'owned'; d.querySelectorAll('input').forEach((i) => { if (!sel.disabled) i.disabled = d.hidden; }); });
+        // حقول نقطة الاستلام تظهر مع «نعم»، وتبقى قيمها لو أُغلقت مؤقتًا
+        const pt = document.getElementById('br-pt');
+        const syncPt = () => dlg.querySelectorAll('[data-pt]').forEach((d) => { d.hidden = pt.value !== '1'; d.querySelector('[name="point[name]"]')?.toggleAttribute('required', !d.hidden && !pt.disabled); });
+        sel.addEventListener('change', sync);
+        pt.addEventListener('change', syncPt);
+        new MutationObserver(() => dlg.open && setTimeout(() => { sync(); syncPt(); })).observe(dlg, { attributes: true, attributeFilter: ['open'] });
+    })();
+</script>

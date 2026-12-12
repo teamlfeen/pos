@@ -12,6 +12,7 @@ use App\Models\Party;
 use App\Models\PaymentTerminal;
 use App\Services\GiftCardService;
 use App\Support\Barcode;
+use App\Support\GiftCardArt;
 use App\Support\InvoicePdf;
 use App\Support\InvoiceTerms;
 use Illuminate\Http\JsonResponse;
@@ -73,6 +74,7 @@ class GiftCardController extends Controller
                 'breakage_year' => round(-(float) (clone $tx)->where('counter', 'gift_card_breakage')->where('created_at', '>=', now($this->tz())->startOfYear()->tz(config('app.timezone')))->sum('amount'), 2),
             ],
             'settings' => GiftCardService::settings($est),
+            'suggested' => GiftCardArt::suggest($est),
             'parties' => Party::where('establishment_id', $est->id)->where('is_customer', true)->orderBy('name')->get(['id', 'public_id', 'name', 'phone']),
             'branches' => $est->branches()->whereIn('id', $u->branchIds())->get(['id', 'code', 'name']),
             ...$this->payOptions($request),
@@ -133,6 +135,7 @@ class GiftCardController extends Controller
         return view('gift-cards.show', [
             'card' => $giftCard->load('party', 'branch', 'user', 'invoice'),
             'transactions' => $giftCard->transactions()->with('invoice:id,public_id,number,kind', 'movement.financialAccount', 'movement.terminal', 'user:id,public_id,name', 'branch:id,public_id,code')->get(),
+            'design' => GiftCardArt::of($giftCard),
             'publicUrl' => \App\Support\StoreDomain::route('gift-cards.public', $giftCard->public_token),
             ...$this->payOptions($request),
         ]);
@@ -145,6 +148,16 @@ class GiftCardController extends Controller
         $this->service->topUp($giftCard, $this->register($data), $data, $request->user());
 
         return back()->with('status', __('تم شحن البطاقة بـ :amount.', ['amount' => number_format((float) $data['amount'], 2)]));
+    }
+
+    /** تغيير تصميم بطاقة قائمة (قبل طباعتها أو لإعادة طباعتها بشكل آخر) */
+    public function design(Request $request, GiftCard $giftCard): RedirectResponse
+    {
+        $this->authorizeCard($request, $giftCard);
+        $data = $request->validate(['design' => ['required', Rule::in(GiftCardArt::keys())]], [], ['design' => __('التصميم')]);
+        $giftCard->update(['design' => $data['design']]);
+
+        return back()->with('status', __('تم تغيير تصميم البطاقة إلى «:name».', ['name' => GiftCardArt::options()[$data['design']]]));
     }
 
     public function extend(Request $request, GiftCard $giftCard): RedirectResponse
@@ -218,6 +231,7 @@ class GiftCardController extends Controller
         $data = [
             'cards' => $cards->map(fn (GiftCard $c) => [
                 'card' => $c,
+                'design' => GiftCardArt::of($c, $est),
                 'barcode' => Barcode::code128DataUri($c->code, 46),
                 'qr' => Barcode::qrDataUri(\App\Support\StoreDomain::route('gift-cards.public', $c->public_token), 150),
             ]),
@@ -242,9 +256,12 @@ class GiftCardController extends Controller
     {
         $card = GiftCard::where('public_token', $token)->firstOrFail();
 
+        $est = Establishment::find($card->establishment_id);
+
         return view('gift-cards.public', [
             'card' => $card,
-            'est' => Establishment::find($card->establishment_id),
+            'est' => $est,
+            'design' => GiftCardArt::of($card, $est),
             'uses' => $card->transactions()->whereIn('type', ['issue', 'redeem', 'refund', 'topup', 'expire'])->latest('id')->limit(10)->get(),
         ]);
     }
@@ -253,9 +270,20 @@ class GiftCardController extends Controller
     {
         $u = $request->user();
         abort_unless($u->can('settings'), 403);
-        $data = $request->validate(['validity_months' => ['required', 'integer', 'min:0', 'max:120'], 'require_pin' => ['nullable', 'boolean']], [], ['validity_months' => __('مدة الصلاحية')]);
+        $data = $request->validate([
+            'validity_months' => ['required', 'integer', 'min:0', 'max:120'], 'require_pin' => ['nullable', 'boolean'],
+            'design' => ['nullable', Rule::in(['auto', ...GiftCardArt::keys()])],
+            // الرصيد المدفوع مسبقًا (TAS-3372)
+            'prepaid_on' => ['nullable', 'boolean'],
+            'prepaid_min' => ['nullable', 'numeric', 'min:1', 'max:'.GiftCardService::MAX_AMOUNT],
+            'prepaid_max' => ['nullable', 'numeric', 'gte:prepaid_min', 'max:'.GiftCardService::MAX_AMOUNT],
+        ], [], ['validity_months' => __('مدة الصلاحية'), 'design' => __('التصميم'), 'prepaid_min' => __('أقل مبلغ للشحن'), 'prepaid_max' => __('أعلى مبلغ للشحن')]);
         $est = $u->establishment;
-        $est->update(['settings' => [...($est->settings ?? []), 'gift_cards' => ['validity_months' => (int) $data['validity_months'], 'require_pin' => (bool) ($data['require_pin'] ?? false)]]]);
+        $old = \App\Wallet\Prepaid::settings($est);
+        // auto = حسب النشاط الرئيسي (لا يُحفظ مفتاح، فيتبع تغيّر النشاط)
+        $design = ($data['design'] ?? 'auto') === 'auto' ? null : $data['design'];
+        $est->update(['settings' => [...($est->settings ?? []), 'gift_cards' => ['validity_months' => (int) $data['validity_months'], 'require_pin' => (bool) ($data['require_pin'] ?? false), 'design' => $design,
+            'prepaid' => ['on' => (bool) ($data['prepaid_on'] ?? false), 'min' => round((float) ($data['prepaid_min'] ?? $old['min']), 2), 'max' => round((float) ($data['prepaid_max'] ?? $old['max']), 2)]]]]);
 
         return back()->with('status', __('تم حفظ إعدادات بطاقات الهدايا.'));
     }
@@ -277,6 +305,7 @@ class GiftCardController extends Controller
             'message' => ['nullable', 'string', 'max:255'],
             'validity' => ['nullable', Rule::in([...array_map('strval', GiftCardService::VALIDITY_MONTHS), 'none', 'custom'])],
             'expires_on' => ['nullable', 'date', 'after:today', 'required_if:validity,custom'],
+            'design' => ['nullable', Rule::in(GiftCardArt::keys())],
         ];
     }
 

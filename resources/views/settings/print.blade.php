@@ -7,6 +7,7 @@
     $js = fn ($t, $f) => ['key' => $t['key'], 'name' => $t['name'], 'format' => (string) $f, 'options' => $t['options'], 'standard' => ! $t['model'],
         'url' => $t['model'] ? route('print-templates.update', $t['model']) : route('print-templates.standard', (string) $f)];
     $isInvoice = $doc === PT::INVOICE;
+    $hasLh = \App\Support\Letterhead::supports($doc);
     $docName = PT::DOCUMENTS[$doc][0];
     $formats = PT::formatsOf($doc);
     $firstFormat = (string) array_key_first($formats);
@@ -23,33 +24,13 @@
             <button type="button" role="tab" class="tab" data-tab="templates">{{ __('القوالب') }} <span class="tab-count">{{ $counts->sum() }}</span></button>
             <button type="button" role="tab" class="tab" data-tab="devices">{{ __('الأجهزة') }} <span class="tab-count">{{ $registers->count() }}</span></button>
             <button type="button" role="tab" class="tab" data-tab="content">{{ __('محتوى الفاتورة') }} <span class="tab-count">{{ count($terms['terms']) }}</span></button>
+            <button type="button" role="tab" class="tab" data-tab="receipt">{{ __('سند استلام العميل') }}</button>
         </div>
 
         {{-- كل المستندات المطبوعة يمينًا (مجمّعة)، وقوالب المستند المختار لكل نوع: القياسي أولًا ثم قوالب العميل، والافتراضي عليه شارة --}}
         <section data-panel="templates" role="tabpanel" hidden>
             <div class="grid gap-5 lg:grid-cols-[15rem_1fr]">
-                <nav aria-label="{{ __('المستندات المطبوعة') }}" class="min-w-0">
-                    <select class="input lg:hidden" aria-label="{{ __('المستند') }}" onchange="location.href = this.value">
-                        @foreach (PT::GROUPS as $g => $gl)
-                            <optgroup label="{{ __($gl) }}">@foreach (PT::DOCUMENTS as $k => [$n, $dg])@continue($dg !== $g)<option value="{{ route('print-templates.index', ['doc' => $k]) }}" @selected($k === $doc)>{{ __($n) }}</option>@endforeach</optgroup>
-                        @endforeach
-                    </select>
-                    <div class="hidden space-y-4 lg:block">
-                        @foreach (PT::GROUPS as $g => $gl)
-                            <div>
-                                <div class="mb-1 px-2 text-xs font-bold text-slate-500">{{ __($gl) }}</div>
-                                <ul class="space-y-0.5">
-                                    @foreach (PT::DOCUMENTS as $k => [$n, $dg])
-                                        @continue($dg !== $g)
-                                        <li><a href="{{ route('print-templates.index', ['doc' => $k]) }}" @if ($k === $doc) aria-current="page" @endif
-                                            class="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-sm {{ $k === $doc ? 'bg-slate-900 font-bold text-white dark:bg-white dark:text-slate-900' : 'hover:bg-slate-100 dark:hover:bg-slate-800' }}">
-                                            <span class="truncate">{{ __($n) }}</span>@if ($counts[$k] ?? 0)<span class="text-xs tabular-nums opacity-70">{{ $counts[$k] }}</span>@endif</a></li>
-                                    @endforeach
-                                </ul>
-                            </div>
-                        @endforeach
-                    </div>
-                </nav>
+                @include('settings.print-nav')
                 <div class="min-w-0 space-y-6">
                     <div>
                         <h2 class="text-lg font-bold">{{ __($docName) }}</h2>
@@ -86,6 +67,7 @@
                                                 <li class="flex flex-wrap gap-1 pt-1">
                                                     @forelse ($off as $l)<span class="chip !py-0.5 text-xs line-through opacity-60">{{ __($l) }}</span>@empty<span class="text-xs text-slate-500">{{ __('كل العناصر ظاهرة') }}</span>@endforelse
                                                     @if (PT::isThermal((string) $f))<span class="chip !py-0.5 text-xs">{{ __('الخط') }}: {{ __(PT::FONTS[$o['font']]) }}</span>@endif
+                                                    @if (PT::hasBanner($o))<span class="chip !py-0.5 text-xs">{{ __('لافتة الإيصال') }}: {{ Str::limit($o['banner_title'] ?? $o['banner_tagline'] ?? $o['banner_text'] ?? $o['banner_box_title'] ?? $o['banner_box_text'], 30) }}</span>@endif
                                                 </li>
                                             @elseif ($o['note'])
                                                 <li class="line-clamp-2 text-xs text-slate-500">{{ __('ملاحظة') }}: {{ $o['note'] }}</li>
@@ -191,6 +173,56 @@
                 </div>
             </form>
         </section>
+
+        {{-- سند استلام العميل (TAS-2757): متى يُنشأ تلقائيًا، ونص الإقرار --}}
+        <section data-panel="receipt" role="tabpanel" hidden>
+            @php $dr = \App\Services\DeliveryReceipts::settings($est); $drOpts = \App\Http\Controllers\DeliveryReceiptController::options($est->id); @endphp
+            <form method="POST" action="{{ route('manage.delivery-receipt') }}" class="space-y-4" id="receiptSettingsForm">
+                @csrf @method('PUT')
+                <fieldset @disabled(! $isOwner) class="space-y-4">
+                <p class="text-sm text-slate-500">{{ __('سند يوقّعه العميل عند استلام البضاعة: الأصناف والكميات والأرقام التسلسلية والضمان، وبيانات المستلم، وإقرار بالاستلام بحالة سليمة، وتوقيعه وختم المنشأة. يُطبع مع الفاتورة أو وحده، ويُوقَّع على الشاشة أو تُرفع صورته بعد التوقيع الورقي.') }}</p>
+                <label class="flex items-center gap-2 font-bold"><input type="hidden" name="enabled" value="0"><input type="checkbox" name="enabled" value="1" @checked($dr['enabled'])> {{ __('إنشاء السند تلقائيًا للفواتير التالية') }}</label>
+                <div class="grid gap-4 md:grid-cols-2">
+                    <div><label class="label" for="drMin">{{ __('فاتورة بمبلغ') }}</label><div class="flex items-center gap-2"><input id="drMin" name="min_total" type="number" step="0.01" min="0" class="input" dir="ltr" value="{{ $dr['min_total'] }}" placeholder="5000"><span class="shrink-0 text-sm text-slate-500">{{ __('ريال فأكثر') }}</span></div><p class="mt-1 text-xs text-slate-500">{{ __('اتركه فارغًا إن لم ترد شرط المبلغ.') }}</p></div>
+                    <div>
+                        <label class="flex items-center gap-2 text-sm font-bold"><input type="hidden" name="courier" value="0"><input type="checkbox" name="courier" value="1" @checked($dr['courier'])> {{ __('طلبات المتجر الإلكتروني التي يسلّمها المندوب') }}</label>
+                        <p class="mt-1 text-xs text-slate-500">{{ __('يوقّع العميل للمندوب عند التسليم من تطبيق الموظف أو من صفحة الفاتورة.') }}</p>
+                    </div>
+                    <div>
+                        <span class="label">{{ __('تصنيفات تتطلب سند استلام') }}</span>
+                        <div class="max-h-56 space-y-1 overflow-y-auto rounded-xl border border-slate-200 p-2 dark:border-slate-800">
+                            @forelse ($drOpts['categories'] as $c)
+                                <label class="flex items-center gap-2 text-sm" style="padding-inline-start: {{ $c->depth * 1.25 }}rem"><input type="checkbox" name="category_ids[]" value="{{ $c->id }}" @checked(in_array($c->id, $dr['category_ids'], true))> {{ $c->label() }}</label>
+                            @empty
+                                <p class="text-sm text-slate-500">{{ __('لا توجد تصنيفات.') }}</p>
+                            @endforelse
+                        </div>
+                        <p class="mt-1 text-xs text-slate-500">{{ __('التصنيف يشمل تصنيفاته الفرعية.') }}</p>
+                    </div>
+                    <div>
+                        <span class="label">{{ __('أصناف تتطلب سند استلام') }} <span class="text-xs font-normal text-slate-500" data-dr-count></span></span>
+                        <input type="search" class="input mb-2" placeholder="{{ __('ابحث بالاسم أو الرمز') }}" data-dr-search>
+                        <div class="max-h-44 space-y-1 overflow-y-auto rounded-xl border border-slate-200 p-2 dark:border-slate-800" data-dr-products>
+                            @foreach ($drOpts['products']->sortByDesc(fn ($p) => in_array($p->id, $dr['product_ids'], true))->values() as $p)
+                                <label class="flex items-center gap-2 text-sm" data-dr-item="{{ mb_strtolower($p->name.' '.$p->sku) }}"><input type="checkbox" name="product_ids[]" value="{{ $p->id }}" @checked(in_array($p->id, $dr['product_ids'], true))> <span class="min-w-0 flex-1 truncate">{{ $p->name }}</span> @if ($p->sku)<bdi dir="ltr" class="text-xs text-slate-500">{{ $p->sku }}</bdi>@endif</label>
+                            @endforeach
+                        </div>
+                    </div>
+                    <div class="md:col-span-2"><label class="label" for="drAck">{{ __('نص الإقرار') }}</label><textarea id="drAck" name="ack" class="input" rows="3" maxlength="600" placeholder="{{ __(\App\Services\DeliveryReceipts::DEFAULT_ACK) }}">{{ $est->settings['delivery_receipt']['ack'] ?? '' }}</textarea></div>
+                </div>
+                <p class="text-xs text-slate-500">{{ __('وفي كل فاتورة بيع زر «إنشاء سند استلام» في قائمة الطباعة لأي فاتورة أخرى. وشكل السند (الشعار والتذييل والملاحظة) من قالب «سند استلام العميل» في تبويب القوالب.') }}</p>
+                </fieldset>
+                @if ($isOwner)<div class="flex flex-wrap justify-end gap-2"><a href="{{ route('reports.show', 'unsigned-receipts') }}" class="btn btn-ghost">{{ __('تقرير السندات غير الموقّعة') }}</a><button class="btn btn-primary">{{ __('حفظ إعداد سند الاستلام') }}</button></div>@endif
+            </form>
+            <script>
+                (() => {
+                    const box = document.querySelector('[data-dr-products]'), q = document.querySelector('[data-dr-search]'), n = document.querySelector('[data-dr-count]');
+                    const count = () => { const c = box.querySelectorAll('input:checked').length; n.textContent = c ? '(' + c + ')' : ''; };
+                    q.addEventListener('input', () => { const v = q.value.trim().toLowerCase(); box.querySelectorAll('[data-dr-item]').forEach(l => { l.hidden = v && !l.dataset.drItem.includes(v); }); });
+                    box.addEventListener('change', count); count();
+                })();
+            </script>
+        </section>
     </div>
 
     @if ($isOwner)
@@ -201,15 +233,52 @@
                     <input type="hidden" name="document" value="{{ $doc }}">
                     <div data-tpl-name><label class="label">{{ __('اسم القالب') }}</label><input name="name" class="input" maxlength="80" required placeholder="{{ __('مثل: إيصال مختصر') }}"></div>
                     <div><label class="label">{{ __('نوع الطباعة') }}</label><select name="format" class="input" data-on-open onchange="tplSync()">@foreach ($formats as $f => $l)<option value="{{ $f }}">{{ __($l) }}</option>@endforeach</select></div>
-                    <div><label class="label">{{ __('مكان الشعار') }}</label><select name="logo_place" class="input">@foreach (InvoiceTerms::LOGO_PLACES as $g => $opts)@foreach ($opts as $v => $l)<option value="{{ $v }}" data-g="{{ $g }}">{{ __($l) }}</option>@endforeach @endforeach</select></div>
+                    <div @if ($hasLh) data-lh-logo hidden @endif><label class="label">{{ __('مكان الشعار') }}</label><select name="logo_place" class="input">@foreach (InvoiceTerms::LOGO_PLACES as $g => $opts)@foreach ($opts as $v => $l)<option value="{{ $v }}" data-g="{{ $g }}">{{ __($l) }}</option>@endforeach @endforeach</select></div>
                     <label class="block"><span class="flex items-center justify-between text-sm"><span class="label !mb-0">{{ __('ارتفاع الشعار') }}</span><span class="tabular-nums text-slate-500" dir="ltr"><output data-tpl-size></output> mm</span></span>
                         <input type="range" name="logo_size" step="1" class="mt-2 w-full accent-black dark:accent-white"></label>
                     <div><label class="label">{{ __('مكان رسالة التذييل') }}</label><select name="footer_place" class="input">@foreach ($footerPlaces as $v => $l)<option value="{{ $v }}">{{ $l }}</option>@endforeach</select></div>
                     @if ($isInvoice)
                     @include('settings.print-layout')
-                    <div data-only="thermal"><label class="label">{{ __('حجم الخط') }}</label><select name="font" class="input">@foreach (PT::FONTS as $v => $l)<option value="{{ $v }}">{{ __($l) }}</option>@endforeach</select></div>
+                    <div data-only="thermal" class="grid gap-2 sm:grid-cols-2">
+                        <div><label class="label">{{ __('حجم الخط') }}</label><select name="font" class="input">@foreach (PT::FONTS as $v => $l)<option value="{{ $v }}">{{ __($l) }}</option>@endforeach</select></div>
+                        <div><label class="label">{{ __('حجم رمز QR') }}</label><select name="qr_size" class="input">@foreach (PT::QR_SIZES as $v => $l)<option value="{{ $v }}">{{ __($l) }}</option>@endforeach</select></div>
+                    </div>
+                    {{-- لافتة الإيصال (TAS-3226): رسالة بارزة فوق الشعار، ولا تُطبع إن خلت نصوصها --}}
+                    <fieldset data-only="thermal" data-banner class="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                        <legend class="px-1 font-bold">{{ __('لافتة الإيصال') }}</legend>
+                        <p class="text-xs text-slate-500">{{ __('رسالة بارزة فوق الشعار، مثل تهنئة بمناسبة أو حملة أو عرض. اترك النصوص فارغة لإخفائها.') }}</p>
+                        <div><label class="label">{{ __('عنوان اللافتة') }}</label><textarea name="banner_title" class="input" rows="2" maxlength="120" placeholder="{{ __('مثل: كل عام وأنتم بخير') }}"></textarea></div>
+                        <div><label class="label">{{ __('نص اللافتة') }}</label><textarea name="banner_text" class="input" rows="3" maxlength="600"></textarea></div>
+                        <div><label class="label">{{ __('سطر بارز') }}</label><input name="banner_tagline" class="input" maxlength="160"></div>
+                        <div><label class="label">{{ __('عنوان الصندوق') }}</label><input name="banner_box_title" class="input" maxlength="120"></div>
+                        <div><label class="label">{{ __('نص الصندوق') }}</label><textarea name="banner_box_text" class="input" rows="2" maxlength="400"></textarea><p class="mt-1 text-xs text-slate-500">{{ __('يُطبع داخل إطار بزوايا مستديرة تحت السطر البارز.') }}</p></div>
+                        <div class="grid gap-2 sm:grid-cols-3">
+                            <div><label class="label">{{ __('حجم العنوان') }}</label><select name="banner_size" class="input">@foreach (PT::BANNER_SIZES as $v => $l)<option value="{{ $v }}">{{ __($l) }}</option>@endforeach</select></div>
+                            <div><label class="label">{{ __('الإطار') }}</label><select name="banner_frame" class="input">@foreach (PT::BANNER_FRAMES as $v => $l)<option value="{{ $v }}">{{ __($l) }}</option>@endforeach</select></div>
+                            <div><label class="label">{{ __('مكان اللافتة') }}</label><select name="banner_place" class="input">@foreach (PT::BANNER_PLACES as $v => $l)<option value="{{ $v }}">{{ __($l) }}</option>@endforeach</select></div>
+                        </div>
+                        <p class="text-xs text-slate-500">{{ __('إذا كان الشعار في مكان اللافتة نفسه، يُطبع داخل إطارها تحت الرسالة.') }}</p>
+                    </fieldset>
                     <div><label class="label">{{ __('رسالة ختامية خاصة بالقالب') }}</label><input name="closing" class="input" maxlength="300" placeholder="{{ $terms['closing'] }}"><p class="mt-1 text-xs text-slate-500">{{ __('اتركها فارغة لتُطبع الرسالة العامة.') }}</p></div>
                     @else
+                    @if ($hasLh)
+                    {{-- ترويسة المستند (TAS-3230): الشكل، وسطر النشاط، وما يُطبع من بيانات المنشأة والفرع --}}
+                    @php $LH = \App\Support\Letterhead::class; @endphp
+                    <fieldset data-lh class="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                        <legend class="px-1 font-bold">{{ __('الترويسة') }}</legend>
+                        <input type="hidden" name="lh_form" value="1">
+                        <div><label class="label" for="lh-layout">{{ __('شكل الترويسة') }}</label><select id="lh-layout" name="lh_layout" class="input">@foreach ($LH::LAYOUTS as $v => $l)<option value="{{ $v }}">{{ __($l) }}</option>@endforeach</select></div>
+                        <div><label class="label" for="lh-tag">{{ __('سطر النشاط') }}</label><input id="lh-tag" name="lh_tagline" class="input" maxlength="120" placeholder="{{ __('مثل: لتأجير المعدات') }}"></div>
+                        <div><label class="label" for="lh-tag-en">{{ __('سطر النشاط بالإنجليزية') }}</label><input id="lh-tag-en" name="lh_tagline_en" class="input" dir="ltr" maxlength="120" placeholder="Equipment Rental"></div>
+                        <div><span class="label">{{ __('يُطبع في الترويسة') }}</span>
+                            <div class="grid grid-cols-2 gap-1">@foreach ($LH::FIELDS as $v => $l)<label class="flex items-center gap-2 text-sm"><input type="checkbox" name="lh_show[]" value="{{ $v }}" checked> {{ __($l) }}</label>@endforeach</div>
+                            <p class="mt-1 text-xs text-slate-500">{{ __('الجوال والهاتف والبريد والعنوان من بيانات كل فرع (الإعدادات ← الفروع)، ويُطبع في كل عقد ما يخص فرعه، والفارغ لا يظهر.') }}</p></div>
+                        <div class="grid gap-2 sm:grid-cols-2">
+                            <div><label class="label" for="lh-contacts">{{ __('بيانات التواصل') }}</label><select id="lh-contacts" name="lh_contacts" class="input">@foreach ($LH::CONTACTS as $v => $l)<option value="{{ $v }}">{{ __($l) }}</option>@endforeach</select></div>
+                            <div><label class="label" for="lh-rule">{{ __('الخط تحت الترويسة') }}</label><select id="lh-rule" name="lh_rule" class="input">@foreach ($LH::RULES as $v => $l)<option value="{{ $v }}">{{ __($l) }}</option>@endforeach</select></div>
+                        </div>
+                    </fieldset>
+                    @endif
                     <div><label class="label">{{ __('ملاحظة في آخر المستند') }}</label><textarea name="note" class="input" rows="3" maxlength="500" placeholder="{{ __('مثل: شروط التسليم، أو رقم الحساب البنكي، أو تعليمات للمستلم') }}"></textarea><p class="mt-1 text-xs text-slate-500">{{ __('تُطبع في هذا المستند وحده، فوق رسالة التذييل.') }}</p></div>
                     @endif
                 </div>
@@ -222,7 +291,7 @@
             </div>
         </x-form-dialog>
         <script>
-            const TPL = { urls: @js((object) $sample['urls']), invoice: @js($isInvoice), sizes: @js(InvoiceTerms::LOGO_SIZES), store: @js(route('print-templates.store')), copyOf: @js(__('نسخة من :name')) };
+            const TPL = { urls: @js((object) $sample['urls']), invoice: @js($isInvoice), lh: @js($hasLh ? array_keys(\App\Support\Letterhead::options([])) : null), sizes: @js(InvoiceTerms::LOGO_SIZES), store: @js(route('print-templates.store')), copyOf: @js(__('نسخة من :name')), banner: @js(array_keys(PT::banner([], '80'))) };
             let tplKey = null, tplTimer = null;
             // t: بيانات البطاقة (التعديل أو النسخ)، وبدونها قالب جديد من القياسي للنوع
             function tplOpen(t, format = null, copy = false) {
@@ -238,12 +307,13 @@
                 form.elements.format.disabled = !!(t && !copy);
                 if (standard) dlg.querySelector('[data-title]').textContent = @js(__('تعديل القالب القياسي')) + ' — ' + form.elements.format.selectedOptions[0].text;
                 if (TPL.invoice) tplLayout(o, f);
+                if (TPL.lh) form.querySelectorAll('input[name="lh_show[]"]').forEach((i) => { i.checked = !(o.lh_hide || []).includes(i.value); });
                 tplSync();
             }
             function tplSync() {
                 const form = document.querySelector('#dlg-tpl form'), f = form.elements.format.value, g = f === 'a4' ? 'a4' : 'thermal';
                 // عناصر النوع غير الظاهر لا تُرسل
-                form.querySelectorAll('[data-only]').forEach((el) => { el.hidden = el.dataset.only !== g; el.querySelectorAll('input, select').forEach((i) => { i.disabled = el.hidden || i.hasAttribute('data-locked'); }); });
+                form.querySelectorAll('[data-only]').forEach((el) => { el.hidden = el.dataset.only !== g; el.querySelectorAll('input, select, textarea').forEach((i) => { i.disabled = el.hidden || i.hasAttribute('data-locked'); }); });
                 const place = form.elements.logo_place;
                 [...place.options].forEach((o) => { o.hidden = o.dataset.g !== g; });
                 if (place.selectedOptions[0]?.dataset.g !== g) place.value = [...place.options].find((o) => o.dataset.g === g).value;
@@ -259,6 +329,10 @@
                 tplTimer = setTimeout(() => {
                     const q = new URLSearchParams({ tpl: tplKey || 'standard' });
                     ['logo_place', 'logo_size', 'footer_place'].concat(TPL.invoice ? ['font', 'closing'] : ['note']).forEach((k) => q.set(`preview[${k}]`, form.elements[k].value));
+                    if (TPL.lh) {
+                        TPL.lh.filter((k) => k !== 'lh_hide').forEach((k) => q.set(`preview[${k}]`, form.elements[k].value));
+                        q.set('preview[lh_hide]', [...form.querySelectorAll('input[name="lh_show[]"]')].filter((i) => !i.checked).map((i) => i.value).join(','));
+                    }
                     if (TPL.invoice) {
                         const list = form.querySelector(`[data-layout="${f === 'a4' ? 'a4' : 'thermal'}"]`), shown = [...list.querySelectorAll('input[name="show[]"]')].filter((i) => i.checked).map((i) => i.value);
                         q.set('preview[order]', [...list.children].map((li) => li.dataset.block).join(','));
@@ -267,6 +341,7 @@
                         q.set('preview[show_terms]', shown.includes('terms') ? 1 : 0);
                         ['show_sku', 'show_barcode'].forEach((k) => { if (list.querySelector(`input[value="${k}"]`)) q.set(`preview[${k}]`, shown.includes(k) ? 1 : 0); });
                         if (f === 'a4') q.set('preview[header]', form.elements.header.value);
+                        else TPL.banner.concat('qr_size').forEach((k) => q.set(`preview[${k}]`, form.elements[k].value));
                     }
                     document.querySelector('[data-tpl-wait]').hidden = false;
                     frame.src = base + (base.includes('?') ? '&' : '?') + q;

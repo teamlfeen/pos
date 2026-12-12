@@ -5,9 +5,9 @@
     $noAll = ['group_by', 'view', 'pricing_view', 'collection_view', 'cheque_view', 'void_view', 'plan_view', 'plan_days', 'plan_target'];
     $exportQuery = request()->query();
 @endphp
-<x-layouts.app :title="$report::title()">
+<x-layouts.app :title="$report->name()">
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <div class="flex items-center gap-2 text-sm text-slate-500"><a href="{{ route('reports.index') }}" class="hover:underline">{{ __('التقارير') }}</a><span>/</span><span>{{ __(App\Http\Controllers\ReportController::GROUPS[$report::group()][0]) }}</span></div>
+        <div class="flex items-center gap-2 text-sm text-slate-500"><a href="{{ route('reports.index') }}" class="hover:underline">{{ __('التقارير') }}</a><span>/</span><span>{{ $report->groupLabel() }}</span></div>
         <div class="flex flex-wrap gap-2">
             @foreach ($report->actions($ctx) as $a)
                 @if (($a[2] ?? 'get') === 'post')
@@ -16,14 +16,21 @@
                     <a href="{{ $a[1] }}" class="btn btn-primary">{{ __($a[0]) }}</a>
                 @endif
             @endforeach
-            <a href="{{ route('reports.export', [$report::key(), 'xlsx'] + $exportQuery) }}" class="btn btn-ghost">{{ __('تصدير Excel') }}</a>
-            <a href="{{ route('reports.export', [$report::key(), 'pdf'] + $exportQuery) }}" target="_blank" class="btn btn-ghost">PDF</a>
+            @if ($report instanceof App\Reports\Custom\CustomReport)
+                @if ($report->definition->editableBy(auth()->user()))
+                    <a href="{{ route('reports.index', ['edit' => $report->definition->public_id]) }}" class="btn btn-ghost">{{ __('تعديل التقرير') }}</a>
+                @endif
+            @elseif (isset(App\Reports\Custom\Sources::PRESETS[$report::key()]))
+                <a href="{{ route('reports.index', ['copy' => $report::key()]) }}" class="btn btn-ghost" title="{{ __('تقرير جديد في «تقاريري» يبدأ من إعدادات هذا التقرير') }}">{{ __('نسخ وتعديل') }}</a>
+            @endif
+            <a href="{{ $report->exportUrl('xlsx', $exportQuery) }}" class="btn btn-ghost">{{ __('تصدير Excel') }}</a>
+            <a href="{{ $report->exportUrl('pdf', $exportQuery) }}" target="_blank" class="btn btn-ghost">PDF</a>
             <button type="button" onclick="window.print()" class="btn btn-primary">{{ __('طباعة') }}</button>
         </div>
     </div>
-    <p class="mb-4 text-sm text-slate-500 print:hidden">{{ $report::description() }}</p>
+    @if ($report->about())<p class="mb-4 text-sm text-slate-500 print:hidden">{{ $report->about() }}</p>@endif
     <div class="mb-4 hidden print:block">
-        <div class="text-lg font-bold">{{ $report::title() }}</div>
+        <div class="text-lg font-bold">{{ $report->name() }}</div>
         <div class="text-sm">{{ auth()->user()->establishment->name }} @if ($report->usesRange()) · {{ $ctx->range->label() }} @endif</div>
     </div>
 
@@ -47,6 +54,10 @@
         </div>
     @endif
 
+    @if ($chart ?? null)
+        @include('reports.chart', ['chart' => $chart])
+    @endif
+
     <div class="card overflow-x-auto !p-0">
         <table class="table" id="reportTable">
             <thead class="sticky top-0 bg-white dark:bg-slate-900">
@@ -65,7 +76,7 @@
                         @endforeach
                     </tr>
                 @empty
-                    <tr><td colspan="{{ count($columns) }}" class="py-10 text-center text-slate-500">{{ __('لا توجد بيانات مطابقة لخيارات التصفية.') }}</td></tr>
+                    <x-empty-row :cols="count($columns)">{{ __('لا توجد بيانات مطابقة لخيارات التصفية.') }}</x-empty-row>
                 @endforelse
             </tbody>
             @if ($totals)

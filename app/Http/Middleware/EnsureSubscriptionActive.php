@@ -28,9 +28,12 @@ class EnsureSubscriptionActive
             return $next($request);
         }
 
-        $message = $sub->state() === 'suspended'
-            ? __('تم إيقاف حساب المتجر. تواصل مع الدعم الفني.')
-            : __('انتهى اشتراك المتجر. جدّد الاشتراك لمتابعة العمل.');
+        $message = match (true) {
+            $sub->state() === 'suspended' => __('تم إيقاف حساب المتجر. تواصل مع الدعم الفني.'),
+            // نهاية التجربة المجانية: طلب الدفع بدل «انتهى الاشتراك» (TAS-3386)
+            $sub->status === 'trial' => __('انتهت تجربتك المجانية. ادفع الاشتراك لتتابع العمل، وبياناتك محفوظة كما هي.'),
+            default => __('انتهى اشتراك المتجر. جدّد الاشتراك لمتابعة العمل.'),
+        };
         if ($request->expectsJson() || $request->is('api/*')) {
             return response()->json(['message' => $message, 'code' => 'SUBSCRIPTION_'.strtoupper($sub->state())], 402);
         }

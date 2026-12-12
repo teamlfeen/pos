@@ -2,6 +2,7 @@
 
 namespace App\Reports\Stock;
 
+use App\Models\Category;
 use App\Reports\Report;
 use App\Reports\ReportContext;
 use Illuminate\Support\Collection;
@@ -10,15 +11,30 @@ use Illuminate\Support\Facades\DB;
 /** تقييم المخزون الحالي بالتكلفة وبسعر البيع، لكل صنف أو لكل موقع */
 class StockValuation extends Report
 {
-    public static function key(): string { return 'stock-valuation'; }
+    public static function key(): string
+    {
+        return 'stock-valuation';
+    }
 
-    public static function title(): string { return __('تقييم المخزون'); }
+    public static function title(): string
+    {
+        return __('تقييم المخزون');
+    }
 
-    public static function group(): string { return 'stock'; }
+    public static function group(): string
+    {
+        return 'stock';
+    }
 
-    public static function description(): string { return __('الكميات الحالية وقيمتها بالتكلفة وبسعر البيع والربح المتوقع، لكل صنف أو لكل موقع.'); }
+    public static function description(): string
+    {
+        return __('الكميات الحالية وقيمتها بالتكلفة وبسعر البيع والربح المتوقع، لكل صنف أو لكل موقع.');
+    }
 
-    public function filters(): array { return ['branch', 'location', 'category', 'stock_view']; }
+    public function filters(): array
+    {
+        return ['branch', 'location', 'category', 'stock_view'];
+    }
 
     private function byLocation(ReportContext $ctx): bool
     {
@@ -41,7 +57,7 @@ class StockValuation extends Report
             ->where('products.establishment_id', $ctx->estId)->whereNull('products.deleted_at')->where('products.type', 'stock')
             ->whereIn('locations.branch_id', $ctx->branchIds)->where('stock_levels.quantity', '!=', 0)
             ->when($ctx->int('location'), fn ($q, $v) => $q->where('stock_levels.location_id', $v))
-            ->when($ctx->int('category'), fn ($q, $v) => $q->where('products.category_id', $v));
+            ->when($ctx->int('category'), fn ($q, $v) => $q->whereIn('products.category_id', Category::subtree($v)));
         $agg = 'SUM(stock_levels.quantity) qty, SUM(stock_levels.quantity * products.cost) cost, SUM(stock_levels.quantity * products.price) retail';
         $rows = $this->byLocation($ctx)
             ? $q->groupBy('locations.id')->selectRaw("MAX(locations.name) name, MAX(branches.name) branch, COUNT(*) items, $agg")->get()

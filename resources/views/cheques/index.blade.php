@@ -132,7 +132,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="7" class="py-8 text-center text-slate-500">{{ $status === 'all' ? __('لا توجد شيكات.') : __('لا توجد شيكات «:status».', ['status' => __($labels[$status] ?? '')]) }} {{ __('الشيك يُسجل من سند قبض أو صرف بطريقة «شيك».') }}</td></tr>
+                <x-empty-row cols="7">{{ $status === 'all' ? __('لا توجد شيكات.') : __('لا توجد شيكات «:status».', ['status' => __($labels[$status] ?? '')]) }} {{ __('الشيك يُسجل من سند قبض أو صرف بطريقة «شيك».') }}</x-empty-row>
             @endforelse
             </tbody>
         </table>

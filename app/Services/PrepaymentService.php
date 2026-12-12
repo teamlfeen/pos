@@ -21,8 +21,9 @@ use Illuminate\Validation\ValidationException;
 /**
  * المقبوضات والمدفوعات المقدمة:
  * - عربون العميل: قبض بالصندوق ← 2107 دفعات مقدمة من العملاء، ويُخصم من فواتيره (طريقة دفع «deposit») أو يُرد.
- *   المنشأة المسجلة في الضريبة: العربون الخاضع (دفعة على مبيعات) تصدر له فاتورة دفعة مقدمة ضريبية (زاتكا 386)
- *   والضريبة تستحق وقت القبض؛ الفاتورة النهائية تخصمه بسطر مرجعي، والرد إشعار دائن عليها. التأمين المسترد غير خاضع.
+ *   الأصل سند قبض فقط، وتصدر الفاتورة الضريبية عند البيع ويُخصم العربون منها كطريقة دفع (TAS-3032).
+ *   المنشأة المسجلة التي فعّلت «فاتورة الدفعة المقدمة» (establishments.prepayment_invoice): العربون الخاضع تصدر له فاتورة
+ *   دفعة مقدمة ضريبية (زاتكا 386) والضريبة تستحق وقت القبض؛ الفاتورة النهائية تخصمه بسطر مرجعي، والرد إشعار دائن عليها.
  * - المصروف المقدم: دفع بالصندوق ← 1150، ويُطفأ شهريًا على حساب نوع المصروف (قيد لكل شهر).
  */
 class PrepaymentService
@@ -55,7 +56,7 @@ class PrepaymentService
                 'received_on' => now($this->tz())->toDateString(), 'amount' => $amount,
                 'taxable' => $rate > 0, 'vat_rate' => $rate, 'vat' => $rate > 0 ? round($amount * $rate / (100 + $rate), 2) : 0,
                 'purpose' => $d['purpose'] ?? null, 'expires_on' => $d['expires_on'] ?? null, 'user_id' => $user->id, 'status' => 'open',
-                'quotation_id' => $d['quotation_id'] ?? null,
+                'quotation_id' => $d['quotation_id'] ?? null, 'work_order_id' => $d['work_order_id'] ?? null,
             ]);
             $movement = $this->payments->record($register, 'in', $d, 'customer_deposit', $user, $deposit, $party->id,
                 'عربون '.$deposit->number.' — '.$party->name.(! empty($d['purpose']) ? ' — '.$d['purpose'] : ''));
@@ -68,10 +69,10 @@ class PrepaymentService
         });
     }
 
-    /** العربون خاضع للضريبة لو المنشأة مسجلة وما اختار المستخدم «تأمين مسترد» */
+    /** فاتورة دفعة مقدمة ضريبية: المنشأة مسجلة وفعّلتها، وما اختار المستخدم «تأمين مسترد» */
     private function taxable($est, array $d): bool
     {
-        return (bool) $est->vat_number && filter_var($d['taxable'] ?? true, FILTER_VALIDATE_BOOLEAN);
+        return (bool) $est->vat_number && $est->prepayment_invoice && filter_var($d['taxable'] ?? true, FILTER_VALIDATE_BOOLEAN);
     }
 
     /** النسبة الأساسية للمنشأة (الضريبة الافتراضية لو كانت خاضعة) */
@@ -184,16 +185,18 @@ class PrepaymentService
 
     // ───────────────────────── المصروف المقدم ─────────────────────────
 
-    /** @param array{expense_type:string, description:string, amount:float, months:int, start_month:string, method:string, department_id?:int, party_id?:int, reference?:string} $d */
+    /** @param array{expense_type:string, description:string, amount:float, months:int, start_month:string, method:string, branch_id?:int, department_id?:int, party_id?:int, reference?:string} $d */
     public function createPrepaid(CashRegister $register, array $d, User $user): PrepaidExpense
     {
         $register->loadMissing('branch');
-        $dept = ! empty($d['department_id']) && Department::where('branch_id', $register->branch_id)->whereKey($d['department_id'])->exists()
-            ? (int) $d['department_id'] : $register->department_id;
+        // فرع المصروف: فرع الصندوق، أو فرع آخر يُدفع عنه (إيجار فرع من صندوق الإدارة — TAS-2865)
+        $branchId = (int) ($d['branch_id'] ?? $register->branch_id);
+        $dept = ! empty($d['department_id']) && Department::where('branch_id', $branchId)->whereKey($d['department_id'])->exists()
+            ? (int) $d['department_id'] : ($branchId === $register->branch_id ? $register->department_id : null);
 
-        $prepaid = DB::transaction(function () use ($register, $d, $user, $dept) {
+        $prepaid = DB::transaction(function () use ($register, $d, $user, $dept, $branchId) {
             $p = PrepaidExpense::create([
-                'establishment_id' => $user->establishment_id, 'branch_id' => $register->branch_id, 'department_id' => $dept,
+                'establishment_id' => $user->establishment_id, 'branch_id' => $branchId, 'department_id' => $dept,
                 'cash_register_id' => $register->id, 'party_id' => $d['party_id'] ?? null,
                 'number' => DocumentNumber::next($user->establishment_id, null, 'prepaid_expense'),
                 'expense_type' => $d['expense_type'], 'description' => $d['description'], 'amount' => round((float) $d['amount'], 2),

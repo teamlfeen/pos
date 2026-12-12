@@ -1,0 +1,202 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CashRegister;
+use App\Models\EstablishmentDomain;
+use App\Models\Invoice;
+use App\Models\OnlineStore;
+use App\Models\OrgDocument;
+use App\Models\Product;
+use App\Models\User;
+use App\Services\PosApprovalService;
+use App\Support\InvoiceView;
+use App\Support\SalesPolicy;
+use App\Support\StoreDomain;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+/** TAS-2769: الوثائق داخل بطاقة المنشأة، وصفحتا «النطاقات» و«البيع والسياسات» وما تفرضه السياسات */
+class SalesPoliciesTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    private User $cashier;
+
+    private CashRegister $register;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $this->register = CashRegister::whereHas('openSession')->first();
+    }
+
+    protected function tearDown(): void
+    {
+        StoreDomain::$resolver = null;
+        StoreDomain::$sslProbe = null;
+        parent::tearDown();
+    }
+
+    private function sale(): Invoice
+    {
+        $product = Product::where('type', 'stock')->where('track_serials', false)->where('track_batches', false)->first();
+        $product->update(['price' => 50]);
+        DB::table('stock_levels')->where(['location_id' => $this->register->location_id, 'product_id' => $product->id])->update(['quantity' => 20]);
+        $id = $this->actingAs($this->owner)->postJson(route('pos.store'), [
+            'cash_register_id' => $this->register->id,
+            'items' => [['product_id' => $product->id, 'quantity' => 2]],
+            'payments' => [['method' => 'cash', 'amount' => 100]],
+        ])->assertCreated()->json('id');
+
+        return Invoice::findOrFail($id);
+    }
+
+    private function returnAs(User $user, Invoice $invoice, string $method = 'cash')
+    {
+        return $this->actingAs($user)->postJson(route('pos.returns.store'), [
+            'cash_register_id' => $this->register->id, 'invoice_id' => $invoice->id,
+            'items' => [['invoice_item_id' => $invoice->items->first()->id, 'quantity' => 1]],
+            'refund' => ['method' => $method],
+        ]);
+    }
+
+    public function test_structure_page_holds_documents_in_the_card_and_links_the_new_pages(): void
+    {
+        OrgDocument::create(['establishment_id' => $this->owner->establishment_id, 'type' => 'cr', 'number' => '1010999888', 'expires_on' => now()->subDay(), 'alert_days' => 30]);
+        $html = $this->actingAs($this->owner)->get(route('structure'))->assertOk()
+            ->assertSee('data-documents', false)->assertSee('1010999888')->assertSee('data-doc-alerts', false)
+            ->assertSee(route('domains.index'), false)->assertSee(route('sales-policies.index'), false)
+            ->assertDontSee('data-tabs="structure"', false)->assertDontSee('dlg-sales', false)->getContent();
+        // الوثائق داخل بطاقة المنشأة نفسها: بعد النشاط وقبل روابط الصفحتين
+        $this->assertLessThan(strpos($html, 'data-link="domains"'), strpos($html, 'data-documents'));
+        $this->assertLessThan(strpos($html, 'data-documents'), strpos($html, 'data-activities'));
+        // الرابطان في القائمة الجانبية للإعدادات
+        $this->actingAs($this->owner)->get(route('settings.home'))->assertOk()->assertSee(route('domains.index'), false)->assertSee(route('sales-policies.index'), false);
+    }
+
+    public function test_sales_policies_page_shows_every_section_and_only_the_owner_edits(): void
+    {
+        $this->actingAs($this->owner)->get(route('sales-policies.index'))->assertOk()
+            ->assertSee('data-policy="rules"', false)->assertSee('data-policy="discount"', false)->assertSee('data-policy="returns"', false)
+            ->assertSee('data-policy="rounding"', false)->assertSee('data-policy="warranty"', false)->assertSee('data-policy="terms"', false)
+            ->assertSee('data-policy="store"', false)->assertSee('كاشير');
+        $this->actingAs($this->cashier)->get(route('sales-policies.index'))->assertForbidden();
+        $manager = User::where('email', 'manager@sabeel.test')->first();
+        if ($manager->can('settings')) {
+            $this->actingAs($manager)->put(route('sales-policies.update', 'discount'), ['discount_cap' => 5])->assertForbidden();
+        }
+        $this->actingAs($this->owner)->put(route('sales-policies.update', 'returns'), ['enabled' => 1, 'days' => 500])->assertSessionHasErrors('days');
+    }
+
+    public function test_establishment_discount_cap_limits_every_role(): void
+    {
+        $this->assertSame(10.0, PosApprovalService::limit($this->cashier));
+        $this->actingAs($this->owner)->put(route('sales-policies.update', 'discount'), ['discount_cap' => 5])
+            ->assertRedirect(route('sales-policies.index').'#discount');
+        $this->cashier->unsetRelation('establishment');
+        $this->assertSame(5.0, PosApprovalService::limit($this->cashier->fresh()), 'الأقل بين حد الدور (10) وحد المنشأة (5)');
+        $this->assertNull(PosApprovalService::limit($this->owner->fresh()), 'المالك بلا حد');
+
+        $this->actingAs($this->owner)->put(route('sales-policies.update', 'discount'), ['discount_cap' => '']);
+        $this->assertSame(10.0, PosApprovalService::limit($this->cashier->fresh()));
+    }
+
+    public function test_return_and_exchange_periods_are_enforced_unless_approved(): void
+    {
+        $invoice = $this->sale();
+        $invoice->forceFill(['issued_at' => now()->subDays(10)])->save();
+        $this->actingAs($this->owner)->put(route('sales-policies.update', 'returns'), ['enabled' => 1, 'days' => 7, 'exchange_days' => 14, 'conditions' => 'بحالته الأصلية', 'print' => 1])->assertSessionHasNoErrors();
+
+        // الاسترجاع بعد 7 أيام مرفوض للكاشير، والاستبدال (14 يومًا) مقبول
+        $this->returnAs($this->cashier->fresh(), $invoice)->assertUnprocessable()->assertJsonValidationErrors('invoice');
+        $this->returnAs($this->cashier->fresh(), $invoice->fresh(), 'exchange')->assertCreated();
+        // صاحب صلاحية الموافقة يتجاوز المدة
+        $this->returnAs($this->owner->fresh(), $invoice->fresh())->assertCreated();
+
+        // إيقاف المرتجع يمنعه كله عن الكاشير
+        $fresh = $this->sale();
+        $this->actingAs($this->owner)->put(route('sales-policies.update', 'returns'), ['enabled' => 0]);
+        $this->returnAs($this->cashier->fresh(), $fresh)->assertUnprocessable();
+    }
+
+    public function test_returns_policy_prints_on_the_invoice_and_shows_in_the_store(): void
+    {
+        $est = $this->owner->establishment;
+        $this->actingAs($this->owner)->put(route('sales-policies.update', 'returns'), ['enabled' => 1, 'days' => 3, 'conditions' => 'بحالته الأصلية', 'print' => 1]);
+        $this->actingAs($this->owner)->put(route('sales-policies.update', 'store'), ['show' => 1, 'shipping' => 'التوصيل خلال يومين', 'warranty' => '', 'privacy' => '']);
+        $text = SalesPolicy::returnsText($est->fresh());
+        $this->assertStringContainsString('خلال 3 أيام', $text);
+        $this->assertStringContainsString('بحالته الأصلية', $text);
+
+        $invoice = $this->sale();
+        $terms = InvoiceView::data($invoice->fresh())['terms']['terms'] ?? null;
+        $this->assertNotNull($terms);
+        $this->assertSame('الاسترجاع والاستبدال', collect($terms)->last()['title']);
+
+        $store = OnlineStore::where('establishment_id', $est->id)->first()
+            ?? OnlineStore::create(['establishment_id' => $est->id, 'branch_id' => $est->branches()->value('id'), 'location_id' => $est->locations()->value('locations.id'), 'name' => 'المتجر', 'slug' => 'shop-'.$est->id, 'is_active' => true]);
+        auth()->logout();
+        $this->get(route('store.policies', $store->slug))->assertOk()->assertSee('data-store-policy="returns"', false)
+            ->assertSee('التوصيل خلال يومين')->assertDontSee('data-store-policy="warranty"', false);
+        $this->get(route('store.show', $store->slug))->assertOk()->assertSee('data-store-policies', false);
+
+        $this->actingAs($this->owner)->put(route('sales-policies.update', 'store'), ['show' => 0]);
+        auth()->logout();
+        $this->get(route('store.policies', $store->slug))->assertNotFound();
+    }
+
+    public function test_rounding_policy_hides_the_fraction_button(): void
+    {
+        $this->actingAs($this->owner)->get(route('pos', ['register' => $this->register->id]))->assertOk()->assertSee('const FRACTION_OK = true', false);
+        $this->actingAs($this->owner)->put(route('sales-policies.update', 'rounding'), ['fraction' => 0])->assertSessionHasNoErrors();
+        $this->owner->unsetRelation('establishment');
+        $this->actingAs($this->owner->fresh())->get(route('pos', ['register' => $this->register->id]))->assertOk()->assertSee('const FRACTION_OK = false', false);
+    }
+
+    public function test_domains_page_tracks_ssl_and_redirects_platform_links(): void
+    {
+        config(['platform.domain_ip' => '203.0.113.10', 'platform.domain_cname' => null, 'platform.reserved_suffix' => 'platform.test']);
+        StoreDomain::$resolver = fn ($d) => [['type' => 'A', 'ip' => '203.0.113.10']];
+        $ssl = false;
+        StoreDomain::$sslProbe = function () use (&$ssl) {
+            return $ssl ? ['ok' => true, 'error' => null] : ['ok' => false, 'error' => 'لم تصدر الشهادة'];
+        };
+        $est = $this->owner->establishment;
+        $est->forceFill(['addons' => null])->save();
+        $store = OnlineStore::where('establishment_id', $est->id)->where('is_active', true)->first()
+            ?? OnlineStore::create(['establishment_id' => $est->id, 'branch_id' => $est->branches()->value('id'), 'location_id' => $est->locations()->value('locations.id'), 'name' => 'المتجر', 'slug' => 'shop-'.$est->id, 'is_active' => true]);
+
+        $this->actingAs($this->owner)->put(route('manage.domain'), ['purpose' => 'store', 'custom_domain' => 'shop.mystore.test'])->assertSessionHas('status');
+        $d = EstablishmentDomain::where('domain', 'shop.mystore.test')->firstOrFail();
+        $this->assertNotNull($d->verified_at);
+        $this->assertNull($d->ssl_ok_at);
+        $this->assertSame('لم تصدر الشهادة', $d->ssl_error);
+        $this->actingAs($this->owner)->get(route('domains.index'))->assertOk()->assertSee('data-domain-overview', false)
+            ->assertSee('data-step="ssl"', false)->assertSee('الشهادة قيد الإصدار');
+
+        $ssl = true;
+        $this->actingAs($this->owner)->post(route('manage.domain.verify', $d))->assertSessionHas('status');
+        $this->assertNotNull($d->fresh()->ssl_ok_at);
+        $this->actingAs($this->owner)->get(route('domains.index'))->assertSee('مفعّل وآمن');
+
+        // التحويل: صفحات المتجر على نطاق المنصة تُحوَّل إلى نطاقه، والطلبات POST لا
+        $this->get('http://localhost/s/'.$store->slug)->assertOk();
+        $this->actingAs($this->owner)->put(route('manage.domain.redirect', $d), ['redirect' => 1])->assertSessionHas('status');
+        auth()->logout();
+        $this->get('http://localhost/s/'.$store->slug.'/products?q=x')->assertStatus(301)->assertRedirect('https://shop.mystore.test/s/'.$store->slug.'/products?q=x');
+        $this->actingAs($this->owner)->put(route('manage.domain.redirect', $d), ['redirect' => 0]);
+        auth()->logout();
+        $this->get('http://localhost/s/'.$store->slug)->assertOk();
+
+        // النطاق الأساسي لا تحويل له، وغير المالك لا يغيّره
+        $this->actingAs($this->cashier)->put(route('manage.domain.redirect', $d), ['redirect' => 1])->assertForbidden();
+    }
+}

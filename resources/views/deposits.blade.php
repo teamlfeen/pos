@@ -43,7 +43,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="10" class="py-8 text-center text-slate-500">{{ $status === 'open' ? __('لا يوجد عربون قائم.') : __('لا يوجد عربون.') }}</td></tr>
+                <x-empty-row cols="10">{{ $status === 'open' ? __('لا يوجد عربون قائم.') : __('لا يوجد عربون.') }}</x-empty-row>
             @endforelse
             </tbody>
         </table>
@@ -57,7 +57,7 @@
         <div><label class="label" for="dp-amount">{{ __('المبلغ') }}</label><input id="dp-amount" name="amount" type="number" step="0.01" min="0.01" class="input text-lg" required dir="ltr" value="{{ old('amount') }}"></div>
         <div><label class="label" for="dp-exp">{{ __('صالح حتى (اختياري)') }}</label><input id="dp-exp" name="expires_on" type="date" class="input" min="{{ now(config('app.display_timezone'))->toDateString() }}" value="{{ old('expires_on') }}"></div>
         <div class="sm:col-span-2"><label class="label" for="dp-purpose">{{ __('الغرض') }}</label><input id="dp-purpose" name="purpose" class="input" maxlength="255" placeholder="{{ __('مثال: حجز جوال آيفون 17 برو ماكس — يُستلم الأسبوع القادم') }}" value="{{ old('purpose') }}"></div>
-        @if ($vatRegistered)
+        @if ($prepaymentInvoice)
             <div class="sm:col-span-2"><label class="label" for="dp-taxable">{{ __('نوع المبلغ') }}</label>
                 <select id="dp-taxable" name="taxable" class="input">
                     <option value="1" @selected(old('taxable', '1') === '1')>{{ __('دفعة مقدمة على مبيعات — تصدر فاتورة ضريبية (الضريبة مستحقة وقت القبض)') }}</option>
@@ -65,7 +65,7 @@
                 </select></div>
         @endif
         @include('partials.pay-fields', ['prefix' => 'dp'])
-        <p class="text-xs text-slate-500 sm:col-span-2">{{ __('يدخل المبلغ الصندوق ويُقيَّد التزامًا على حساب العميل (2107)') }}@if ($vatRegistered){{ __('، والدفعة المقدمة تصدر لها فاتورة ضريبية تُبلَّغ للهيئة وتُخصم ضريبتها من الفاتورة النهائية') }}@endif. {{ __('عند البيع اختر العميل في نقطة البيع ثم «من العربون».') }}</p>
+        <p class="text-xs text-slate-500 sm:col-span-2">{{ __('يدخل المبلغ الصندوق ويُقيَّد التزامًا على حساب العميل (2107)') }}@if ($prepaymentInvoice){{ __('، والدفعة المقدمة تصدر لها فاتورة ضريبية تُبلَّغ للهيئة وتُخصم ضريبتها من الفاتورة النهائية') }}@else{{ __('، ويُصدر له سند قبض فقط. وتصدر الفاتورة الضريبية عند البيع ويُخصم العربون منها') }}@endif. {{ __('عند البيع اختر العميل في نقطة البيع ثم «من العربون».') }}</p>
     </x-form-dialog>
 
     <x-form-dialog id="dlg-refund" :label="__('رد عربون')" :action="'#'" wide>
@@ -75,5 +75,7 @@
         @include('partials.pay-fields', ['prefix' => 'rf'])
     </x-form-dialog>
     @if ($errors->any() && old('party_id'))<script>addEventListener('DOMContentLoaded', () => document.getElementById('dlg-deposit').showModal())</script>@endif
+    {{-- من ملف العميل (TAS-2950): «إضافة رصيد مقدم» يفتح السند والعميل محدد --}}
+    @if (! $errors->any() && ($newFor = $parties->firstWhere('id', (int) request('new'))))<script>addEventListener('DOMContentLoaded', () => openForm('dlg-deposit', {party_id: {{ $newFor->id }}}))</script>@endif
     @if (session('print'))<script>addEventListener('DOMContentLoaded', () => window.printDialog.open(@js(route('deposits.voucher', session('print'), false))))</script>@endif
 </x-layouts.app>

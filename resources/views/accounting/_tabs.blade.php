@@ -2,8 +2,11 @@
 @php
     $tabs = [
         'accounting.home' => 'نظرة عامة', 'accounting.journal' => 'دفتر اليومية', 'accounting.chart' => 'دليل الحسابات',
-        'accounting.statement' => 'كشف حساب', 'accounting.trial-balance' => 'ميزان المراجعة', 'accounting.income' => 'قائمة الدخل', 'accounting.balance-sheet' => 'الميزانية', 'accounting.cost-centers' => 'مراكز التكلفة', 'accounting.budgets' => 'الموازنات', 'accounting.assets' => 'الأصول الثابتة', 'accounting.prepaids' => 'المصروفات المقدمة', 'accounting.vat' => 'الضريبة', 'accounting.years' => 'إقفال السنة',
+        'accounting.statement' => 'كشف حساب', 'accounting.trial-balance' => 'ميزان المراجعة', 'accounting.income' => 'قائمة الدخل', 'accounting.balance-sheet' => 'الميزانية', 'accounting.cost-centers' => 'مراكز التكلفة', 'accounting.branch-profit' => 'ربح الفروع', 'accounting.budgets' => 'الموازنات', 'accounting.assets' => 'الأصول الثابتة', 'accounting.prepaids' => 'المصروفات المقدمة', 'accounting.vat' => 'الضريبة', 'accounting.years' => 'إقفال السنة',
     ];
+    if (\App\Http\Controllers\LfeenPointsStatementController::visible((int) auth()->user()->establishment_id)) {
+        $tabs['accounting.lfeen-points'] = 'نقاط لفين';
+    }
     $keep = request()->only(['branch', 'from', 'to']);
 @endphp
 <div class="print:hidden mb-4 flex flex-wrap items-center justify-between gap-2">

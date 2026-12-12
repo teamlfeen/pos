@@ -10,15 +10,16 @@
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
 <head>
+    @include('partials.pd-frame')
 <meta charset="utf-8">
     @include('partials.print-fonts')
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ $closed ? __('تقرير Z') : __('تقرير X') }} — {{ __('وردية :name', ['name' => $session->id]) }}</title>
 <style>
-    @unless ($forPdf) @page { size: {{ $w }}mm auto; margin: 0; } @endunless
+    @unless ($forPdf) @page { size: {{ $w == 58 ? 48 : 72 }}mm 297mm; margin: 0; } @endunless
     * { box-sizing: border-box; }
     body { margin: 0; background: {{ $forPdf ? '#fff' : '#e4e4e7' }}; font-family: {!! $forPdf ? 'cairo, dejavusans' : "'Cairo', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif" !!}; color: #000; }
-    .r { width: {{ $forPdf ? 'auto' : $w.'mm' }}; margin: 0 auto; background: #fff; padding: {{ $forPdf ? '0' : '3mm '.($w == 58 ? 2 : 4).'mm' }}; font-size: {{ $w == 58 ? 10 : 11.5 }}px; }
+    .r { width: {{ $forPdf ? 'auto' : ($w == 58 ? 48 : 72).'mm' }}; margin: 0 auto; background: #fff; padding: {{ $forPdf ? '0' : '3mm '.($w == 58 ? 2 : 3).'mm' }}; font-size: {{ $w == 58 ? 10 : 11.5 }}px; }
     .c { text-align: center; }
     .b { font-weight: bold; }
     .lg { font-size: 1.35em; }
@@ -29,7 +30,7 @@
     .n { text-align: {{ app()->getLocale() === 'ar' ? 'left' : 'right' }}; direction: ltr; white-space: nowrap; }
     .box { border: 1.5px solid #000; padding: 3px 5px; margin: 4px 0; }
     .toolbar { text-align: center; padding: 10px; }
-    .toolbar button, .toolbar a { padding: 8px 14px; border-radius: 10px; border: 1px solid #a1a1aa; background: #fff; color: #000; text-decoration: none; font: inherit; cursor: pointer; margin: 0 3px; }
+    .toolbar button, .toolbar a { display: inline-block; padding: 8px 14px; border-radius: 10px; border: 1px solid #a1a1aa; background: #fff; color: #000; text-decoration: none; font: inherit; cursor: pointer; margin: 0 3px; }
     @media print { body { background: #fff; } .toolbar { display: none; } }
 </style>
 </head>
@@ -126,5 +127,6 @@
     </table>
     @include('partials.print-brand', ['doc' => 'z_report', 'part' => 'bottom', 'fmt' => $w])
 </div>
+@include('partials.thermal-page', ['mm' => $w == 58 ? 48 : 72, 'forPdf' => $forPdf])
 </body>
 </html>

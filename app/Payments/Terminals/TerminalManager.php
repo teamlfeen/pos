@@ -26,7 +26,7 @@ class TerminalManager
     /** المزودون المتاحون في هذه البيئة @return array<string, string> */
     public static function available(): array
     {
-        return app()->environment('local', 'testing') ? self::DRIVERS : array_diff_key(self::DRIVERS, array_flip(self::SIMULATORS));
+        return (app()->environment('local', 'testing') || config('platform.sandbox')) ? self::DRIVERS : array_diff_key(self::DRIVERS, array_flip(self::SIMULATORS));
     }
 
     /**

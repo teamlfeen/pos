@@ -28,6 +28,8 @@ class CashMovement extends Model
         'transfer' => 'تحويل بين حسابات',
         'customer_deposit' => 'عربون عميل',
         'customer_deposit_refund' => 'رد عربون عميل',
+        'rental_security' => 'تأمين عقد إيجار',
+        'rental_security_refund' => 'رد تأمين عقد إيجار',
         'prepaid_expense' => 'مصروف مدفوع مقدمًا',
         'customer_payment' => 'سند قبض من عميل',
         'supplier_payment' => 'سند صرف لمورد',
@@ -40,6 +42,7 @@ class CashMovement extends Model
         'cash_over_short' => 'عجز/زيادة الصندوق',
         'gift_card' => 'بيع/شحن بطاقة هدية',
         'gift_card_refund' => 'استرداد رصيد بطاقة هدية',
+        'loyalty_cashout' => 'صرف نقاط إحالة نقدًا',
     ];
 
     /** أنواع المصروفات والدخل اليدوي (لتقرير الأقسام) */
@@ -71,7 +74,13 @@ class CashMovement extends Model
 
     protected function casts(): array
     {
-        return ['amount' => 'decimal:2', 'allocations' => 'array', 'cancelled_at' => 'datetime'];
+        return ['amount' => 'decimal:2', 'allocations' => 'array', 'cancelled_at' => 'datetime', 'details' => 'array'];
+    }
+
+    /** مرفقات الدفعة (إيصال التحويل، صورة الشيك…) — طرق الدفع TAS-2696 */
+    public function attachments(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(PaymentAttachment::class);
     }
 
     public function department(): BelongsTo

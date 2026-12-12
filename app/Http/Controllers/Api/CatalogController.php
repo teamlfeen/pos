@@ -10,13 +10,17 @@ use App\Models\Party;
 use App\Models\PriceList;
 use App\Models\Product;
 use App\Models\ProductUnit;
+use App\Services\CategoryTree;
 use App\Services\GiftCardService;
 use App\Services\PriceLists;
 use App\Services\RestaurantOrders;
 use App\Services\Tax;
+use App\Support\CategoryIcons;
+use App\Support\ProductImage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 /** بيانات البيع في التطبيق: الصناديق، الأصناف بوحداتها وسعر فرع الصندوق ورصيد معرضه، والعملاء */
 class CatalogController extends Controller
@@ -27,7 +31,7 @@ class CatalogController extends Controller
             ->whereIn('branch_id', $request->user()->branchIds())->where('is_active', true)->orderBy('branch_id')->orderBy('code')->get();
 
         return response()->json(['data' => $registers->map(fn ($r) => [
-            'id' => $r->id, 'code' => $r->code, 'name' => $r->name,
+            'id' => $r->id, 'key' => $r->public_id, 'code' => $r->code, 'name' => $r->name,
             'branch' => $r->branch->only(['id', 'code', 'name']),
             'location' => $r->location?->only(['id', 'name']),
             'is_open' => (bool) $r->openSession,
@@ -37,7 +41,42 @@ class CatalogController extends Controller
 
     public function categories(Request $request): JsonResponse
     {
-        return response()->json(['data' => Category::where('establishment_id', $request->user()->establishment_id)->orderBy('sort')->orderBy('name')->get(['id', 'public_id', 'name'])]);
+        // مرتبة شجريًا: parent_id وdepth لبناء الشجرة، وimage (TAS-2798). الفلترة بـ category_id في products تشمل الفروع
+        return response()->json(['data' => CategoryTree::flat($request->user()->establishment_id)->map(fn (Category $c) => [
+            'id' => $c->id, 'public_id' => $c->public_id, 'name' => $c->name, 'name_en' => $c->name_en, 'parent_id' => $c->parent_id, 'depth' => $c->depth, 'path' => $c->path_label, 'image' => $c->imageUrl(),
+            // الأيقونة (TAS-2914): المفتاح وSVG جاهز للعرض، والصورة أولى منها
+            'icon' => $c->icon, 'icon_svg' => $c->icon ? (string) $c->iconSvg('') : null,
+        ])->values()]);
+    }
+
+    /** تعديل التصنيف من التطبيق (TAS-2914): الاسم والأيقونة، والأيقونة تحل محل الصورة. صلاحية المخزون */
+    public function updateCategory(Request $request, Category $category): JsonResponse
+    {
+        abort_unless($request->user()->can('stock') && $category->establishment_id === $request->user()->establishment_id, 404);
+        $data = $request->validate([
+            'name' => ['sometimes', 'required', 'string', 'max:100', Rule::unique('categories', 'name')->where('establishment_id', $category->establishment_id)->ignore($category->id)],
+            'name_en' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'icon' => ['sometimes', 'nullable', CategoryIcons::rule()],
+        ]);
+        DB::transaction(function () use ($category, $data) {
+            $category->update($data);
+            if ($category->icon && $category->image_path) {
+                ProductImage::deleteCategoryImage($category->image_path);
+                $category->forceFill(['image_path' => null])->saveQuietly();
+            }
+        });
+
+        return response()->json(['data' => ['id' => $category->id, 'public_id' => $category->public_id, 'name' => $category->name, 'name_en' => $category->name_en,
+            'image' => $category->imageUrl(), 'icon' => $category->icon, 'icon_svg' => $category->icon ? (string) $category->iconSvg('') : null]]);
+    }
+
+    /** مكتبة أيقونات التصنيفات بمجموعاتها */
+    public function categoryIcons(): JsonResponse
+    {
+        $all = CategoryIcons::all();
+
+        return response()->json(['data' => collect(CategoryIcons::GROUPS)->map(fn ($g, $key) => ['group' => $key, 'name' => __($g[0]),
+            'icons' => collect($g[1])->map(fn ($k) => ['key' => $k, 'name' => __($all[$k][0]), 'svg' => (string) CategoryIcons::svg($k, '')])->all()])->values()]);
     }
 
     public function products(Request $request): JsonResponse
@@ -45,11 +84,11 @@ class CatalogController extends Controller
         $register = $this->register($request);
         $this->usePriceList($request, $register);
         $q = trim((string) $request->query('q'));
-        $page = Product::with('units', 'branchPrices', 'barcodes:id,product_id,barcode', 'category:id,public_id,name', 'taxRate', 'parent:id,image_path', 'components', 'modifierGroups')
+        $page = Product::with('units', 'branchPrices', 'barcodes:id,product_id,barcode', 'category:id,public_id,name', 'taxRate', 'parent:id,image_path,gallery,option_images', 'components', 'modifierGroups')
             ->where('establishment_id', $request->user()->establishment_id)->where('is_active', true)->where('is_sellable', true)
             ->when($q !== '', fn ($w) => $w->where(fn ($s) => $s->where('name', 'like', "%{$q}%")->orWhere('name_en', 'like', "%{$q}%")->orWhere('sku', $q)
                 ->orWhereHas('barcodes', fn ($b) => $b->where('barcode', $q))->orWhereHas('units', fn ($b) => $b->where('barcode', $q))))
-            ->when($request->query('category_id'), fn ($w, $v) => $w->where('category_id', $v))
+            ->when($request->query('category_id'), fn ($w, $v) => $w->whereIn('category_id', Category::subtree((int) $v)))
             // ids=1,2,3: أصناف السلة بعينها (لإعادة تسعيرها عند تغيير العميل)
             ->when($request->query('ids'), fn ($w, $v) => $w->whereIn('id', array_slice(array_map('intval', explode(',', (string) $v)), 0, 100)))
             // grouped=1 بدون بحث: كل صنف بمتغيرات يظهر مرة وحدة (أول متغير يمثله) والتطبيق يفتح اختيار المتغير
@@ -73,7 +112,7 @@ class CatalogController extends Controller
         $register = $this->register($request);
         $this->usePriceList($request, $register);
         $template = Product::withoutGlobalScope('templates')->where('establishment_id', $request->user()->establishment_id)->where('has_variants', true)->where('public_id', $parent)->firstOrFail();
-        $variants = Product::with('units', 'branchPrices', 'barcodes:id,product_id,barcode', 'category:id,public_id,name', 'taxRate', 'parent:id,image_path')
+        $variants = Product::with('units', 'branchPrices', 'barcodes:id,product_id,barcode', 'category:id,public_id,name', 'taxRate', 'parent:id,image_path,gallery,option_images')
             ->where('parent_id', $template->id)->where('is_active', true)->orderBy('variant_sort')->orderBy('id')->get();
         $stock = DB::table('stock_levels')->where('location_id', $register->location_id)->whereIn('product_id', $variants->pluck('id'))->pluck('quantity', 'product_id');
 
@@ -99,7 +138,7 @@ class CatalogController extends Controller
 
             return [
                 'parent_id' => (int) $parentId, 'parent_key' => $parents[$parentId]->public_id ?? null, 'name' => $parents[$parentId]->name ?? '', 'count' => $list->count(),
-                'image' => $parents[$parentId]?->imageUrl() ?? $list->first(fn ($p) => $p->image_path)?->imageUrl(),
+                'image' => $parents[$parentId]?->imageUrl() ?? $list->map(fn ($p) => $p->imageUrl())->filter()->first(),
                 'price_min' => (float) $prices->min(), 'price_max' => (float) $prices->max(),
                 'stock' => round((float) $list->sum(fn ($p) => $stock[$p->id] ?? 0), 3),
             ];
@@ -115,7 +154,7 @@ class CatalogController extends Controller
         $productId = $unitRow->product_id
             ?? DB::table('product_barcodes')->where('establishment_id', $estId)->where('barcode', $code)->value('product_id')
             ?? Product::where('establishment_id', $estId)->where('sku', $code)->value('id');
-        $product = $productId ? Product::with('units', 'branchPrices', 'barcodes:id,product_id,barcode', 'category:id,public_id,name', 'taxRate', 'parent:id,image_path')->where('is_active', true)->find($productId) : null;
+        $product = $productId ? Product::with('units', 'branchPrices', 'barcodes:id,product_id,barcode', 'category:id,public_id,name', 'taxRate', 'parent:id,image_path,gallery,option_images')->where('is_active', true)->find($productId) : null;
         abort_unless($product, 404, __('الباركود غير معروف.'));
         $stock = DB::table('stock_levels')->where(['location_id' => $register->location_id, 'product_id' => $product->id])->value('quantity') ?? 0;
 

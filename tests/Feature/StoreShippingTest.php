@@ -1,0 +1,288 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CashRegister;
+use App\Models\OnlineOrder;
+use App\Models\OnlineStore;
+use App\Models\Product;
+use App\Models\ShippingCarrier;
+use App\Models\User;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+/** متجر إضافات المتجر الإلكتروني وشركات الشحن (TAS-2741) */
+class StoreShippingTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    private OnlineStore $store;
+
+    private CashRegister $register;
+
+    private Product $product;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        $this->withoutMiddleware(ThrottleRequests::class);
+        Http::preventStrayRequests();
+        Storage::fake('local');
+        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->register = CashRegister::whereHas('openSession')->firstOrFail();
+        $this->store = OnlineStore::create(['require_login' => false, 'establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id,
+            'slug' => 'ship-shop', 'name' => 'متجر الشحن', 'is_active' => true, 'pickup' => true, 'delivery' => true]);
+        $this->product = Product::where('establishment_id', $this->owner->establishment_id)->where('type', 'stock')->where('track_serials', false)->where('track_batches', false)
+            ->where('has_variants', false)->whereNull('parent_id')->firstOrFail();
+        $this->product->update(['price' => 50, 'tax_rate_id' => null, 'vat_rate' => null]);
+        DB::table('stock_levels')->updateOrInsert(['location_id' => $this->store->location_id, 'product_id' => $this->product->id], ['quantity' => 100]);
+    }
+
+    private function enableShipping(): void
+    {
+        $this->actingAs($this->owner)->put(route('online-stores.addons.update', [$this->store, 'store_shipping']), ['on' => 1])->assertRedirect();
+        $this->store->refresh();
+    }
+
+    private function carrier(string $code, array $extra = []): ShippingCarrier
+    {
+        return $this->store->shippingCarriers()->create($extra + ['establishment_id' => $this->store->establishment_id, 'code' => $code,
+            'base_fee' => 20, 'base_weight' => 1, 'per_kg' => 5, 'item_weight' => 0.5, 'test_mode' => true, 'is_active' => true]);
+    }
+
+    private function placeOrder(ShippingCarrier $c, float $qty = 1, array $extra = [])
+    {
+        return $this->postJson(route('store.order', $this->store->slug), $extra + [
+            'name' => 'سارة', 'phone' => '0551112233', 'fulfilment' => 'delivery', 'consent' => 1, 'carrier_id' => $c->id,
+            'city' => 'جدة', 'address' => 'حي الروضة، شارع الأمير سلطان',
+            'items' => [['product_id' => $this->product->id, 'quantity' => $qty]],
+        ]);
+    }
+
+    private function acceptedOrder(ShippingCarrier $c): OnlineOrder
+    {
+        $this->placeOrder($c)->assertCreated();
+        $order = OnlineOrder::latest('id')->first();
+        $this->actingAs($this->owner)->post(route('online-orders.action', [$order, 'accept']))->assertSessionHasNoErrors();
+
+        return $order->fresh();
+    }
+
+    public function test_store_addons_page_lists_addons_and_toggles_per_store(): void
+    {
+        $this->actingAs($this->owner)->get(route('online-stores.addons', $this->store))->assertOk()
+            ->assertSee('شركات الشحن')->assertSee('كوبونات الخصم')->assertDontSee('قريبًا');
+        $this->assertSame(['store_coupons'], \App\Support\Addons::storeEnabled($this->store));
+
+        $this->enableShipping();
+        $this->assertTrue(\App\Support\Addons::storeOn($this->store, 'store_shipping'));
+        $this->get(route('online-stores.shipping', $this->store))->assertSee('+ شركة شحن', false);
+
+        // المدفوعة تحتاج اشتراكًا
+        \App\Models\AddonPrice::create(['addon_key' => 'store_coupons', 'model' => 'recurring', 'price_monthly' => 30, 'price_yearly' => 0]);
+        \Illuminate\Support\Once::flush();
+        $this->put(route('online-stores.addons.update', [$this->store, 'store_coupons']), ['on' => 0]);
+        $this->put(route('online-stores.addons.update', [$this->store, 'store_coupons']), ['on' => 1])->assertSessionHas('error');
+        $this->assertFalse(\App\Support\Addons::storeOn($this->store->fresh(), 'store_coupons'));
+    }
+
+    public function test_carrier_credentials_are_encrypted_and_kept_when_blank(): void
+    {
+        $this->enableShipping();
+        $this->post(route('online-stores.carriers.store', $this->store), ['code' => 'smsa', 'base_fee' => 25, 'per_kg' => 4, 'is_active' => 1, 'test_mode' => 1, 'credentials' => ['api_key' => 'secret-key-1']])
+            ->assertRedirect(route('online-stores.shipping', $this->store));
+        $c = ShippingCarrier::where('online_store_id', $this->store->id)->firstOrFail();
+        $this->assertSame('secret-key-1', $c->credentials['api_key']);
+        $this->assertStringNotContainsString('secret-key-1', (string) DB::table('shipping_carriers')->value('credentials'));
+        $this->get(route('online-stores.shipping', $this->store))->assertDontSee('secret-key-1');
+
+        $this->put(route('online-stores.carriers.update', [$this->store, $c]), ['base_fee' => 30, 'is_active' => 1, 'credentials' => ['api_key' => '']])->assertSessionHasNoErrors();
+        $this->assertSame('secret-key-1', $c->fresh()->credentials['api_key']);
+        $this->assertSame(30.0, (float) $c->fresh()->base_fee);
+
+        // الشركة نفسها مرة ثانية مرفوضة، ومتجر منشأة أخرى غير متاح
+        $this->post(route('online-stores.carriers.store', $this->store), ['code' => 'smsa', 'base_fee' => 1])->assertSessionHasErrors('code');
+        $other = User::factory()->create();
+        $this->actingAs($other)->get(route('online-stores.addons', $this->store))->assertForbidden();
+    }
+
+    public function test_checkout_prices_shipping_by_weight_and_saves_carrier(): void
+    {
+        $this->enableShipping();
+        $c = $this->carrier('test');
+        // 6 قطع × 0.5 = 3 كجم: الأساسي 20 يشمل 1 كجم، و2 كجم × 5
+        $q = $this->postJson(route('store.quote', $this->store->slug), ['fulfilment' => 'delivery', 'carrier_id' => $c->id, 'items' => [['product_id' => $this->product->id, 'quantity' => 6]]])->assertOk();
+        $this->assertSame(30.0, (float) $q->json('carriers.0.fee'));
+        $this->assertFalse($q->json('zone_required'));
+        $this->assertEqualsWithDelta(30, $q->json('delivery'), 0.01);
+
+        $this->get(route('store.checkout', $this->store->slug))->assertOk()->assertSee('طريقة التوصيل')->assertSee('شركة شحن تجريبية');
+
+        $this->placeOrder($c, 1, ['city' => ''])->assertStatus(422)->assertJsonValidationErrors('city');
+        $this->placeOrder($c, 6)->assertCreated();
+        $o = OnlineOrder::latest('id')->first();
+        $this->assertSame($c->id, $o->shipping_carrier_id);
+        $this->assertSame('جدة', $o->city);
+        $this->assertSame(30.0, (float) $o->delivery_fee);
+        $this->assertSame(3.0, $o->weight);
+
+        // مجاني فوق الحد
+        $c->update(['free_over' => 100]);
+        $this->assertSame(0.0, (float) $this->postJson(route('store.quote', $this->store->slug), ['fulfilment' => 'delivery', 'carrier_id' => $c->id, 'items' => [['product_id' => $this->product->id, 'quantity' => 3]]])->json('delivery'));
+    }
+
+    public function test_product_page_does_not_promise_free_delivery_when_only_carriers_deliver(): void
+    {
+        $url = route('store.product', [$this->store->slug, $this->product->public_id]);
+        $this->get($url)->assertOk()->assertSee('توصيل مجاني');
+
+        // التوصيل بشركات الشحن وحدها بلا مندوب المتجر (TAS-3091): رسومه من الشركة عند إتمام الطلب، لا «توصيل مجاني»
+        $this->enableShipping();
+        $this->carrier('test');
+        $this->store->update(['own_delivery' => false]);
+        auth()->logout();
+        $this->get($url)->assertOk()->assertDontSee('توصيل مجاني')->assertSee('توصيل بشركة شحن، ورسومه تظهر عند إتمام الطلب')
+            ->assertSee('التوصيل بشركة شحن، ورسومه ومدته تظهر عند إتمام الطلب.');
+    }
+
+    public function test_carrier_is_rejected_when_shipping_addon_is_off(): void
+    {
+        $c = $this->carrier('test');
+        $this->placeOrder($c)->assertStatus(422)->assertJsonValidationErrors('carrier_id');
+        $this->assertSame([], $this->postJson(route('store.quote', $this->store->slug), ['fulfilment' => 'delivery', 'carrier_id' => $c->id, 'items' => [['product_id' => $this->product->id, 'quantity' => 1]]])->json('carriers'));
+    }
+
+    public function test_store_without_own_delivery_requires_a_carrier(): void
+    {
+        $this->enableShipping();
+        $this->carrier('test');
+        $this->store->update(['own_delivery' => false]);
+        $this->postJson(route('store.order', $this->store->slug), ['name' => 'سارة', 'phone' => '0551112233', 'fulfilment' => 'delivery', 'consent' => 1, 'address' => 'الرياض',
+            'items' => [['product_id' => $this->product->id, 'quantity' => 1]]])->assertStatus(422)->assertJsonValidationErrors('carrier_id');
+    }
+
+    public function test_smsa_creates_waybill_with_label_and_tracks_delivery(): void
+    {
+        $this->enableShipping();
+        $c = $this->carrier('smsa', ['credentials' => ['api_key' => 'k-123']]);
+        $order = $this->acceptedOrder($c);
+        Http::fake([
+            '*/api/shipment/b2c/new' => Http::response(['sawb' => 'S1', 'waybills' => [['awb' => '231200021000', 'awbFile' => base64_encode('%PDF-1.4 label')]]]),
+            '*/api/track/single/231200021000' => Http::response(['AWB' => '231200021000', 'Scans' => [
+                ['ScanType' => 'PU', 'ScanDescription' => 'Picked Up', 'ScanDateTime' => '2026-12-01T09:00:00', 'City' => 'Riyadh'],
+                ['ScanType' => 'DL', 'ScanDescription' => 'Delivered', 'ScanDateTime' => '2026-12-02T12:00:00', 'City' => 'Jeddah'],
+            ]]),
+        ]);
+
+        // الاستلام بمندوب المتجر غير متاح لطلب الشحن
+        $this->post(route('online-orders.action', [$order, 'dispatch']))->assertSessionHasErrors('order');
+        $this->post(route('online-orders.action', [$order, 'ship']))->assertSessionHasNoErrors();
+        $order->refresh();
+        $this->assertSame('231200021000', $order->awb);
+        $this->assertSame('out_for_delivery', $order->status);
+        $this->assertSame('created', $order->shipment_status);
+        Storage::disk('local')->assertExists($order->label_path);
+        Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), 'sandbox') && $r->header('apikey')[0] === 'k-123' && $r['CODAmount'] == (float) $order->total && $r['ConsigneeAddress']['City'] === 'جدة');
+
+        $this->get(route('online-orders.shipping-label', $order))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->get(route('online-orders.show', $order))->assertOk()->assertSee('231200021000')->assertSee('مع شركة الشحن');
+
+        $this->post(route('online-orders.action', [$order, 'track']))->assertSessionHasNoErrors();
+        $order->refresh();
+        $this->assertSame('delivered', $order->shipment_status);
+        $this->assertCount(2, $order->shipment_events);
+        $this->get(route('store.track', $order->public_token))->assertOk()->assertSee('231200021000')->assertSee('سجل الشحنة')->assertSee('smsaexpress.com', false);
+
+        // الفاتورة بعد التحصيل من نقطة البيع، والرسوم سطر توصيل
+        $this->postJson(route('online-orders.invoice', $order), ['cash_register_id' => $this->register->id, 'payments' => [['method' => 'cash', 'amount' => (float) $order->total]]])->assertCreated();
+        $this->assertSame('completed', $order->fresh()->status);
+    }
+
+    public function test_smsa_error_is_shown_and_order_stays(): void
+    {
+        $this->enableShipping();
+        $order = $this->acceptedOrder($this->carrier('smsa', ['credentials' => ['api_key' => 'k']]));
+        Http::fake(['*' => Http::response(['errors' => [['message' => 'Invalid City']]], 400)]);
+        $this->post(route('online-orders.action', [$order, 'ship']))->assertSessionHasErrors(['awb' => 'رفضت سمسا إنشاء الشحنة: Invalid City']);
+        $this->assertNull($order->fresh()->awb);
+        $this->assertSame('accepted', $order->fresh()->status);
+    }
+
+    public function test_aramex_creates_shipment_and_maps_tracking(): void
+    {
+        $this->enableShipping();
+        $c = $this->carrier('aramex', ['test_mode' => false, 'credentials' => ['username' => 'u', 'password' => 'p', 'account_number' => '123', 'account_pin' => '999', 'account_entity' => 'RUH', 'account_country' => 'SA']]);
+        $order = $this->acceptedOrder($c);
+        Http::fake([
+            'ws.aramex.net/*/CreateShipments' => Http::response(['HasErrors' => false, 'Shipments' => [['ID' => '44012345678', 'HasErrors' => false, 'ShipmentLabel' => ['LabelURL' => 'https://ws.aramex.net/label/44012345678.pdf']]]]),
+            'ws.aramex.net/*/TrackShipments' => Http::response(['HasErrors' => false, 'TrackingResults' => [['Key' => '44012345678', 'Value' => [
+                ['UpdateCode' => 'SH003', 'UpdateDescription' => 'Out for Delivery', 'UpdateDateTime' => '/Date(1764576000000+0300)/', 'UpdateLocation' => 'Jeddah'],
+            ]]]]),
+        ]);
+        $this->actingAs($this->owner)->post(route('online-orders.action', [$order, 'ship']))->assertSessionHasNoErrors();
+        $order->refresh();
+        $this->assertSame('44012345678', $order->awb);
+        Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), 'CreateShipments') && $r['ClientInfo']['AccountNumber'] === '123' && $r['Shipments'][0]['Details']['Services'] === 'CODS');
+        $this->get(route('online-orders.shipping-label', $order))->assertRedirect('https://ws.aramex.net/label/44012345678.pdf');
+
+        $this->post(route('online-orders.action', [$order, 'track']))->assertSessionHasNoErrors();
+        $this->assertSame('out_for_delivery', $order->fresh()->shipment_status);
+
+        // بيانات ناقصة: رسالة واضحة بلا اتصال
+        $c->update(['credentials' => ['username' => 'u']]);
+        $this->post(route('online-orders.action', [$order, 'track']))->assertSessionHasErrors(['awb' => 'أكمل بيانات حساب أرامكس في إعداد الشركة.']);
+    }
+
+    public function test_manual_carrier_takes_typed_waybill_and_manual_status(): void
+    {
+        $this->enableShipping();
+        $order = $this->acceptedOrder($this->carrier('spl'));
+        $this->post(route('online-orders.action', [$order, 'ship']), ['awb' => ''])->assertSessionHasErrors('awb');
+        $this->post(route('online-orders.action', [$order, 'ship']), ['awb' => 'SPL-778899'])->assertSessionHasNoErrors();
+        $this->assertSame('SPL-778899', $order->fresh()->awb);
+        // بلا ملف من الشركة: ملصق من النظام
+        $this->get(route('online-orders.shipping-label', $order))->assertOk()->assertSee('SPL-778899')->assertSee('جدة')->assertSee('onload="window.print()"', false);
+        // زر الطباعة يفتح معاينة في صفحة الطلب، ولا تبدأ الطباعة تلقائيًا داخلها
+        $this->get(route('online-orders.show', $order))->assertOk()->assertSee('data-label-open', false)->assertSee('data-label-dialog', false)
+            ->assertSee('shipping-label?preview=1', false);
+        $this->get(route('online-orders.shipping-label', $order).'?preview=1')->assertOk()->assertSee('SPL-778899')->assertDontSee('window.print()', false);
+        $this->post(route('online-orders.action', [$order, 'track']), ['status' => 'in_transit'])->assertSessionHasNoErrors();
+        $this->assertSame('in_transit', $order->fresh()->shipment_status);
+        Http::assertNothingSent();
+    }
+
+    public function test_tracking_command_advances_test_carrier_until_delivered(): void
+    {
+        $this->enableShipping();
+        $order = $this->acceptedOrder($this->carrier('test'));
+        $this->post(route('online-orders.action', [$order, 'ship']))->assertSessionHasNoErrors();
+        $this->assertStringStartsWith('TST', $order->fresh()->awb);
+        foreach (['picked_up', 'in_transit', 'out_for_delivery', 'delivered'] as $expected) {
+            OnlineOrder::whereKey($order->id)->update(['tracked_at' => now()->subHours(2)]);
+            $this->artisan('shipping:track')->assertSuccessful();
+            $this->assertSame($expected, $order->fresh()->shipment_status);
+        }
+        // الشحنة المكتملة لا تُتتبع مرة أخرى
+        OnlineOrder::whereKey($order->id)->update(['tracked_at' => now()->subHours(2)]);
+        $this->artisan('shipping:track')->assertSuccessful();
+        $this->assertCount(5, $order->fresh()->shipment_events);
+    }
+
+    public function test_coupons_addon_off_hides_and_ignores_promo_code(): void
+    {
+        \App\Models\Promotion::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'كود الشتاء', 'type' => 'percent', 'value' => 10, 'code' => 'WIN10', 'is_active' => true]);
+        $this->get(route('store.checkout', $this->store->slug))->assertSee('كود الخصم');
+        $this->store->update(['addons' => []]);
+        $this->get(route('store.checkout', $this->store->slug))->assertDontSee('كود الخصم');
+        $this->assertNull($this->postJson(route('store.quote', $this->store->slug), ['promo_code' => 'WIN10', 'items' => [['product_id' => $this->product->id, 'quantity' => 1]]])->json('code'));
+    }
+}

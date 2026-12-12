@@ -261,6 +261,15 @@ class GiftCardsTest extends TestCase
         $this->get(route('gift-cards.print', [$card, 'format' => '80']))->assertOk()
             ->assertSeeInOrder(['<img class="logo" src="'.$logo.'"', 'سبيل', $est->name, __(GiftCard::TYPES[$card->type])], false);
         $this->get(route('gift-cards.print', [$card, 'format' => 'card', 'pdf' => 1]))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+
+        // أزرار المقاس في نافذة المعاينة: الثلاثة كلها، والمحدد هو المقاس المعروض فعلًا (لا «حراري 80» فوق البطاقة)
+        $bar = fn ($html) => preg_replace('/\s+/', ' ', $html);
+        $html = $bar($this->get(route('gift-cards.print', $card))->assertOk()->getContent());
+        $this->assertMatchesRegularExpression('/href="\?format=card" data-pd-format data-pd-active /', $html);
+        $this->assertDoesNotMatchRegularExpression('/href="\?format=80" data-pd-format data-pd-active /', $html);
+        $html = $bar($this->get(route('gift-cards.print', [$card, 'format' => '80']))->assertOk()->getContent());
+        $this->assertMatchesRegularExpression('/href="\?format=80" data-pd-format data-pd-active /', $html);
+        $this->assertDoesNotMatchRegularExpression('/href="\?format=card" data-pd-format data-pd-active /', $html);
     }
 
     public function test_monochrome_logo_is_white_on_the_black_face_and_colored_logo_keeps_its_chip(): void

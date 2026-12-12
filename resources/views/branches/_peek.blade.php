@@ -3,40 +3,87 @@
     $isOwner = auth()->user()->isOwner();
     $act = $branch->activity;
     $tabs = [
-        'basic' => [__('البيانات الأساسية'), null],
         'departments' => [__('الأقسام'), $branch->departments->count()],
+        'property' => [__('الملكية والإيجار'), null],
+        'utilities' => [__('الخدمات'), $branch->utilities->count()],
         'documents' => [__('الوثائق'), $documents->count()],
         'registers' => [__('الصناديق والأجهزة'), $branch->cashRegisters->count() + $branch->paymentTerminals->count()],
         'locations' => [__('المواقع والمخازن'), $branch->locations->count()],
         'staff' => [__('الموظفون'), $staff->count()],
     ];
+    if ($branch->isCloud()) {
+        unset($tabs['property']); // الفرع السحابي بلا مقر (TAS-2866)
+    }
+    if ($profit) {
+        $tabs['profit'] = [__('الربح والخسارة'), null];
+    }
+    // هوية الفرع (TAS-2971): لمنشأة منحتها المنصة الميزة فقط
+    $bbEnabled = \App\Support\BranchBrand::enabled($est);
+    if ($bbEnabled) {
+        $tabs = ['brand' => [__('هوية الفرع'), null]] + $tabs;
+    }
+    $canPay = auth()->user()->can('accounting');
+    $lease = $branch->currentLease();
+    $oldLeases = $branch->leases->reject(fn ($l) => $l->is($lease));
+    $money = fn ($v) => '<bdi dir="ltr">'.number_format((float) $v, 2).'</bdi>';
+    $leaseAlerts = $branch->leases->where('status', 'active')->sum(fn ($l) => $l->payments->filter(fn ($p) => in_array($p->state()[0], ['late', 'soon'], true))->count() + ($l->state()[0] === 'soon' || $l->state()[0] === 'expired' ? 1 : 0));
+    $billsDue = $branch->utilities->where('is_active', true)->filter(fn ($u) => ! $u->bills->contains('period', $expectedPeriod))->count();
     $docAlerts = $documents->filter(fn ($d) => in_array($d->state()[0], ['expired', 'soon'], true))->count();
-    $row = fn ($label, $value) => '<div class="flex justify-between gap-3 py-1.5"><dt class="text-slate-500">'.e($label).'</dt><dd class="text-end font-medium">'.$value.'</dd></div>';
+    $ownAddress = $branch->hasOwnAddress();
+    $address = \App\Models\Branch::addressLine($ownAddress ? (array) $branch->address : (array) ($est->address ?? []));
+    $cell = fn ($label, $value, $wide = false) => '<div class="min-w-0 bg-white px-3 py-2.5 dark:bg-slate-900'.($wide ? ' col-span-full' : '').'"><dt class="text-xs text-slate-500">'.e($label).'</dt><dd class="mt-0.5 break-words text-sm font-semibold">'.$value.'</dd></div>';
     $empty = fn ($text) => '<p class="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700">'.e($text).'</p>';
 @endphp
-<x-peek :title="$branch->name" :subtitle="collect([$branch->code, $act ? $act->categoryLabel().' › '.$act->name : __('بدون نشاط')])->join(' · ')"
-        :badge="$branch->is_active ? __('يعمل') : __('موقوف')" :tone="$branch->is_active ? 'good' : 'bad'">
-    <div data-btabs data-branch-peek="{{ route('branches.show', $branch, false) }}">
-        <div class="tabs -mx-5 -mt-4 mb-4 px-5" role="tablist" aria-label="{{ __('أقسام الفرع') }}">
+<x-peek :title="$branch->name" wide :badge="$branch->is_active ? __('يعمل') : __('موقوف')" :tone="$branch->is_active ? 'good' : 'bad'">
+    <section aria-label="{{ __('البيانات الأساسية') }}">
+        <dl class="grid grid-cols-2 gap-px sm:grid-cols-4 overflow-hidden rounded-xl border border-slate-200 bg-slate-200 dark:border-slate-800 dark:bg-slate-800">
+            {!! $cell(__('رمز الفرع'), '<span class="font-mono" dir="ltr">'.e($branch->code).'</span>') !!}
+            {!! $cell(__('الهاتف'), $branch->phone ? '<span dir="ltr">'.e($branch->phone).'</span>' : '<span class="font-normal text-slate-400">—</span>') !!}
+            {!! $cell(__('فئة النشاط'), e($act?->categoryLabel() ?? '—')) !!}
+            {!! $cell(__('النشاط'), $act ? e($act->name) : '<span class="font-normal text-slate-400">'.e(__('بدون نشاط')).'</span>') !!}
+            {!! $cell(__('العنوان الوطني'), ($address !== '' ? e($address) : '<span class="font-normal text-slate-400">'.e(__('لم يُكتب بعد')).'</span>')
+                .($ownAddress ? '' : '<span class="ms-1 text-xs font-normal text-slate-500">('.e($branch->isCloud() ? __('فرع سحابي: عنوان المنشأة') : __('عنوان المنشأة')).')</span>')
+                .(filled($branch->address['note'] ?? null) ? '<span class="mt-0.5 block text-xs font-normal text-slate-500">'.e($branch->address['note']).'</span>' : ''), true) !!}
+        </dl>
+    </section>
+
+    <div data-btabs data-branch-peek="{{ route('branches.show', $branch, false) }}" class="md:flex md:items-start md:gap-6">
+        <div class="tabs side-tabs -mx-5 mb-4 px-5" role="tablist" aria-label="{{ __('أقسام الفرع') }}">
             @foreach ($tabs as $key => [$label, $count])
-                <button type="button" role="tab" class="tab whitespace-nowrap" data-btab="{{ $key }}">{{ $label }}@if ($count !== null) <span @class(['tab-count', '!bg-rose-600 !text-white' => $key === 'documents' && $docAlerts])>{{ $key === 'documents' && $docAlerts ? $docAlerts : $count }}</span>@endif</button>
+                <button type="button" role="tab" class="tab whitespace-nowrap" data-btab="{{ $key }}">{{ $label }}@if ($key === 'utilities' && $billsDue)<span class="tab-count !bg-amber-500 !text-white" title="{{ __('فواتير لم تُسجَّل') }}">{{ $billsDue }}</span>@elseif ($count !== null) <span @class(['tab-count', '!bg-rose-600 !text-white' => $key === 'documents' && $docAlerts])>{{ $key === 'documents' && $docAlerts ? $docAlerts : $count }}</span>@elseif ($key === 'property' && $leaseAlerts)<span class="tab-count !bg-rose-600 !text-white">{{ $leaseAlerts }}</span>@endif</button>
             @endforeach
         </div>
 
-        <section data-bpanel="basic" role="tabpanel">
-            <dl class="divide-y divide-slate-100 text-sm dark:divide-slate-800">
-                {!! $row(__('اسم الفرع'), e($branch->name)) !!}
-                {!! $row(__('رمز الفرع'), '<span class="font-mono" dir="ltr">'.e($branch->code).'</span>') !!}
-                {!! $row(__('فئة النشاط'), e($act?->categoryLabel() ?? '—')) !!}
-                {!! $row(__('النشاط'), e($act ? $act->name : __('بدون نشاط'))) !!}
-                {!! $row(__('الهاتف'), $branch->phone ? '<span dir="ltr">'.e($branch->phone).'</span>' : '—') !!}
-                {!! $row(__('العنوان الوطني'), e($branch->hasOwnAddress() ? \App\Models\Branch::addressLine((array) $branch->address) : __('عنوان المنشأة'))) !!}
-                @if (filled($branch->address['note'] ?? null)){!! $row(__('وصف العنوان'), e($branch->address['note'])) !!}@endif
-                {!! $row(__('الحالة'), e($branch->is_active ? __('يعمل') : __('موقوف'))) !!}
-            </dl>
-        </section>
+        @if ($bbEnabled)
+            @php
+                $bb = \App\Support\BranchBrand::get($branch);
+                $bbOwn = $bb['on'];
+                $bbLogo = \App\Support\InvoiceTerms::logoUri(\App\Support\BranchBrand::logoPath($branch, false, $est));
+                $bbDark = \App\Support\InvoiceTerms::logoUri(\App\Support\BranchBrand::logoPath($branch, true, $est));
+            @endphp
+            <section class="min-w-0 md:flex-1" data-bpanel="brand" role="tabpanel" hidden>
+                <div class="mb-3 flex items-center justify-between gap-2">
+                    <p class="text-xs text-slate-500">{{ $bbOwn ? __('لهذا الفرع هوية خاصة تظهر لعملائه.') : __('يتبع الفرع هوية المنشأة.') }}</p>
+                    <button type="button" class="btn btn-ghost shrink-0 !px-3 !py-1 text-sm" onclick='openBranchBrand(@json(\App\Support\BranchBrand::formValues($branch)), @json(route('branches.brand', $branch)))'>{{ __('تعديل الهوية') }}</button>
+                </div>
+                <div class="flex flex-wrap items-center gap-4 rounded-xl border border-slate-200 p-4 dark:border-slate-800">
+                    <div class="grid size-20 shrink-0 place-items-center overflow-hidden rounded-xl border border-slate-200 bg-white p-2 dark:border-slate-700">
+                        @if ($bbLogo)<img src="{{ $bbLogo }}" alt="" class="max-h-full max-w-full object-contain">@else<span class="text-2xl font-bold">{{ mb_substr(\App\Support\BranchBrand::name($branch, $est), 0, 1) }}</span>@endif
+                    </div>
+                    @if ($bbOwn && $bb['logo_dark'])
+                        <div class="grid size-20 shrink-0 place-items-center overflow-hidden rounded-xl border border-slate-700 bg-slate-900 p-2"><img src="{{ $bbDark }}" alt="" class="max-h-full max-w-full object-contain"></div>
+                    @endif
+                    <dl class="min-w-0 flex-1 space-y-1 text-sm">
+                        <div><dt class="inline text-slate-500">{{ __('العلامة') }}:</dt> <dd class="inline font-semibold">{{ \App\Support\BranchBrand::name($branch, $est, 'ar') }}</dd></div>
+                        <div><dt class="inline text-slate-500">{{ __('بالإنجليزية') }}:</dt> <dd class="inline font-semibold" dir="ltr">{{ \App\Support\BranchBrand::name($branch, $est, 'en') }}</dd></div>
+                        <div class="flex items-center gap-2"><dt class="text-slate-500">{{ __('لون الفرع') }}:</dt>
+                            <dd>@if ($bbOwn && $bb['color'])<span class="inline-flex items-center gap-1.5"><span class="size-4 rounded-full border border-slate-300 dark:border-slate-600" style="background: {{ $bb['color'] }}"></span><span dir="ltr" class="font-mono text-xs">{{ $bb['color'] }}</span></span>@else<span class="text-slate-500">{{ __('ألوان المنشأة') }}</span>@endif</dd></div>
+                    </dl>
+                </div>
+            </section>
+        @endif
 
-        <section data-bpanel="departments" role="tabpanel" hidden>
+        <section class="min-w-0 md:flex-1" data-bpanel="departments" role="tabpanel" hidden>
             <div class="mb-3 flex items-center justify-between gap-2">
                 <p class="text-xs text-slate-500">{{ __('كل قسم يبيع من مكانه، وله مدير وفريق من الموظفين.') }}</p>
                 <button type="button" class="btn btn-ghost shrink-0 !px-3 !py-1 text-sm" onclick='openForm("dlg-department", {branch_id: {{ $branch->id }}, type: "sales", is_active: 1})'>+ {{ __('قسم') }}</button>
@@ -55,10 +102,12 @@
             </div>
         </section>
 
-        <section data-bpanel="documents" role="tabpanel" hidden>
+        @include('branches._costs')
+
+        <section class="min-w-0 md:flex-1" data-bpanel="documents" role="tabpanel" hidden>
             <div class="mb-3 flex items-center justify-between gap-2">
                 <p class="text-xs text-slate-500">{{ __('السجل التجاري الفرعي، ورخصة البلدية، والدفاع المدني… مع تنبيه قبل الانتهاء.') }}</p>
-                <a href="{{ route('structure', ['doc_owner' => $branch->id]) }}#tab-documents" class="btn btn-ghost shrink-0 !px-3 !py-1 text-sm">{{ __('إدارة الوثائق') }}</a>
+                <a href="{{ route('structure', ['doc_owner' => $branch->id]) }}#documents" class="btn btn-ghost shrink-0 !px-3 !py-1 text-sm">{{ __('إدارة الوثائق') }}</a>
             </div>
             @if ($documents->isEmpty())
                 {!! $empty(__('لا توجد وثائق لهذا الفرع بعد.')) !!}
@@ -76,7 +125,7 @@
             @endif
         </section>
 
-        <section data-bpanel="registers" role="tabpanel" hidden>
+        <section class="min-w-0 md:flex-1" data-bpanel="registers" role="tabpanel" hidden>
             <div class="mb-3 flex items-center justify-between gap-2">
                 <span class="text-sm font-semibold">{{ __('الصناديق') }}</span>
                 <a href="{{ route('registers') }}" class="btn btn-ghost shrink-0 !px-3 !py-1 text-sm">{{ __('إدارة الصناديق والأجهزة') }}</a>
@@ -110,7 +159,7 @@
             @endif
         </section>
 
-        <section data-bpanel="locations" role="tabpanel" hidden>
+        <section class="min-w-0 md:flex-1" data-bpanel="locations" role="tabpanel" hidden>
             <div class="mb-3 flex items-center justify-between gap-2">
                 <p class="text-xs text-slate-500">{{ __('المعرض يُباع منه، والمستودع للتخزين، ومركز الصيانة يستقبل أوامر الشغل.') }}</p>
                 <button type="button" class="btn btn-ghost shrink-0 !px-3 !py-1 text-sm" onclick='openForm("dlg-location", {branch_id: {{ $branch->id }}, type: "warehouse", is_sellable: 0, is_active: 1})'>+ {{ __('موقع') }}</button>
@@ -132,7 +181,7 @@
             @endif
         </section>
 
-        <section data-bpanel="staff" role="tabpanel" hidden>
+        <section class="min-w-0 md:flex-1" data-bpanel="staff" role="tabpanel" hidden>
             @if ($staff->isEmpty())
                 {!! $empty(__('لا يوجد موظفون نشطون في هذا الفرع.')) !!}
             @else

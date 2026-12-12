@@ -36,7 +36,7 @@
                             <td class="whitespace-nowrap"><span class="{{ $a->statusBadge() }}">{{ __($a->statusLabel()) }}</span></td>
                         </tr>
                     @empty
-                        <tr><td colspan="8" class="py-10 text-center text-slate-500">{{ __('لا توجد أصول. أضف الأثاث والأجهزة والسيارات والديكورات لكي تُحتسب في الميزانية ويُوزَّع إهلاكها على الأقسام.') }}</td></tr>
+                        <x-empty-row cols="8">{{ __('لا توجد أصول. أضف الأثاث والأجهزة والسيارات والديكورات لكي تُحتسب في الميزانية ويُوزَّع إهلاكها على الأقسام.') }}</x-empty-row>
                     @endforelse
                     </tbody>
                 </table>

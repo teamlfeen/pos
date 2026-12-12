@@ -24,7 +24,7 @@ class ScaleAddonTest extends TestCase
         $p = Product::create(['establishment_id' => $est->id, 'name' => 'جبن موزون', 'sku' => 'CH-KG', 'type' => 'stock', 'unit' => 'kg', 'price' => 40, 'cost' => 25, 'is_weighed' => true, 'scale_code' => '77']);
 
         $this->assertFalse(ScaleBarcode::settings($est->fresh())['enabled']);
-        $this->actingAs($owner)->get(route('structure'))->assertOk()->assertDontSee('باركود الميزان')->assertDontSee('name="scale[prefix]"', false);
+        $this->actingAs($owner)->get(route('sales-policies.index'))->assertOk()->assertDontSee('باركود الميزان')->assertDontSee('name="scale[prefix]"', false);
         $this->get(route('products'))->assertOk()->assertDontSee('name="is_weighed"', false);
         $register = CashRegister::whereHas('openSession')->first();
         $this->get(route('pos', ['register' => $register->id]))->assertOk()->assertSee('"enabled":false', false);
@@ -35,7 +35,7 @@ class ScaleAddonTest extends TestCase
 
         $est->update(['addons' => ['promotions', 'scale']]);
         $this->assertTrue(ScaleBarcode::settings($est->fresh())['enabled']);
-        $this->get(route('structure'))->assertOk()->assertSee('باركود الميزان')->assertSee('name="scale[prefix]"', false);
+        $this->get(route('sales-policies.index'))->assertOk()->assertSee('باركود الميزان')->assertSee('name="scale[prefix]"', false);
         $this->get(route('products'))->assertOk()->assertSee('name="is_weighed"', false);
     }
 }

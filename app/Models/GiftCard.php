@@ -14,7 +14,8 @@ class GiftCard extends Model
 {
     use HasPublicId;
 
-    public const TYPES = ['gift' => 'بطاقة هدية', 'promo' => 'قسيمة ترويجية', 'credit' => 'رصيد استرجاع'];
+    /** prepaid (TAS-3372): رصيد يشحنه العميل بنفسه من حسابه في المتجر، بطاقة واحدة لكل عميل بلا انتهاء ولا رمز سري */
+    public const TYPES = ['gift' => 'بطاقة هدية', 'promo' => 'قسيمة ترويجية', 'credit' => 'رصيد استرجاع', 'prepaid' => 'رصيد مدفوع مسبقًا'];
 
     public const STATUSES = ['active' => 'سارية', 'redeemed' => 'مستخدمة بالكامل', 'expired' => 'منتهية', 'cancelled' => 'ملغاة'];
 

@@ -74,7 +74,7 @@
                         <td><span class="badge {{ $tone[$imp->status] ?? '' }}">{{ $imp->status === 'completed' ? __('منفّذ') : __('بانتظار التنفيذ') }}</span></td>
                     </tr>
                 @empty
-                    <tr><td colspan="10" class="py-8 text-center text-slate-500">{{ __('لا يوجد استيراد سابق.') }}</td></tr>
+                    <x-empty-row cols="10">{{ __('لا يوجد استيراد سابق.') }}</x-empty-row>
                 @endforelse
                 </tbody>
             </table>

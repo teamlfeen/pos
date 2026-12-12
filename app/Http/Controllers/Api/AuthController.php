@@ -6,36 +6,137 @@ use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\ApiSessions;
+use App\Services\LoginSecurity;
+use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
-/** دخول تطبيق الموظف: توكن Sanctum لكل جهاز */
+/** دخول تطبيق الموظف: جلسة لكل جهاز بأكسس توكن قصير ورفرش يُستبدل مع كل تجديد (TAS-3066، ApiSessions) */
 class AuthController extends Controller
 {
+    /**
+     * الدخول بالبريد أو الجوال (TAS-3101). إن كان على الحساب تحقق بخطوتين يُرسل الرمز ويُرد 422 بـ code=TWO_FACTOR_REQUIRED
+     * ومعه two_factor (challenge ووصفه)، ثم POST /auth/two-factor ينشئ الجلسة. النسخ القديمة تعرض message فقط.
+     * الجوال بلا password (TAS-3199): يُرسل رمز إلى الجوال بالرد نفسه (two_factor.passwordless=true)، وأخطاؤه على حقل phone.
+     */
     public function login(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'email' => ['required', 'email'],
-            'password' => ['required', 'string'],
-            'device_name' => ['required', 'string', 'max:100'],
+            'email' => ['required_without:phone', 'nullable', 'email'],
+            'phone' => ['required_without:email', 'nullable', 'string', 'max:20'],
+            'password' => ['required_with:email', 'nullable', 'string'],
+            ...self::DEVICE,
         ]);
-        $user = User::where('email', $data['email'])->first();
-        if (! $user || ! Hash::check($data['password'], $user->password)) {
-            throw ValidationException::withMessages(['email' => __('البريد أو كلمة المرور غير صحيحة.')]);
+        $field = ! empty($data['email']) ? 'email' : 'phone';
+        $device = ['device_name' => $data['device_name'], 'device_id' => $data['device_id'] ?? null, 'platform' => $data['platform'] ?? null];
+        if ($field === 'phone' && empty($data['password'])) { // الجوال وحده (TAS-3199): رمز على الجوال يكمل الدخول
+            return self::challengeResponse(LoginSecurity::phoneLogin($data['phone'], $request, 'api', $device));
         }
-        if (! $user->is_active) {
-            throw ValidationException::withMessages(['email' => __('الحساب موقوف.')]);
+        try {
+            $user = LoginSecurity::check(User::class, $data[$field], $data['password'], $request, $field, 'api');
+        } catch (ValidationException $e) {
+            // رسالة النسخ السابقة على حقل email
+            throw ValidationException::withMessages(['email' => [$e->errors()[$field][0] === __('بيانات الدخول غير صحيحة.') ? __('البريد أو كلمة المرور غير صحيحة.') : $e->errors()[$field][0]]]);
         }
-        // توكن واحد لكل جهاز: الدخول من نفس الجهاز يلغي توكنه القديم
-        $user->tokens()->where('name', $data['device_name'])->delete();
+        if ($method = LoginSecurity::method($user)) {
+            return self::challengeResponse(LoginSecurity::begin($user, $method, 'api', $device));
+        }
+
+        return $this->open($request, $user, $device, null);
+    }
+
+    /** 422 بـ code=TWO_FACTOR_REQUIRED ومعه two_factor (challenge ووصفه)، والتطبيق يعرض شاشة الرمز */
+    private static function challengeResponse(string $token): JsonResponse
+    {
+        $c = LoginSecurity::describe(LoginSecurity::challenge($token));
 
         return response()->json([
-            'token' => $user->createToken($data['device_name'])->plainTextToken,
-            'token_type' => 'Bearer',
-            'user' => self::profile($user),
-        ]);
+            'message' => self::codePrompt($c), 'code' => 'TWO_FACTOR_REQUIRED',
+            'two_factor' => ['challenge' => $token, 'expires_in' => LoginSecurity::CHALLENGE_MINUTES * 60] + $c,
+        ], 422);
+    }
+
+    /** رمز التحقق (أو رمز استرداد) لإكمال الدخول ← نفس رد الدخول */
+    public function twoFactor(Request $request): JsonResponse
+    {
+        $data = $request->validate(['challenge' => ['required', 'string', 'max:100'], 'code' => ['required', 'string', 'max:20']]);
+        $c = LoginSecurity::challenge($data['challenge']);
+        if (! $c || $c['channel'] !== 'api') {
+            return response()->json(['message' => __('انتهت مهلة التحقق — سجّل الدخول من جديد.'), 'code' => 'TWO_FACTOR_EXPIRED'], 401);
+        }
+        try {
+            $user = LoginSecurity::verify($data['challenge'], $data['code'], $request);
+        } catch (ValidationException $e) {
+            if (! LoginSecurity::challenge($data['challenge'])) {
+                return response()->json(['message' => $e->errors()['code'][0], 'code' => 'TWO_FACTOR_EXPIRED'], 401);
+            }
+            throw $e;
+        }
+        if ($next = LoginSecurity::afterPasswordless($user, $c, $request)) { // بعد رمز الجوال: تطبيق المصادقة لمن اختاره
+            return self::challengeResponse($next);
+        }
+        $device = $c['context'];
+        unset($device['passwordless']);
+
+        return $this->open($request, $user, $device, $c['method']);
+    }
+
+    /** إعادة إرسال الرمز، أو طريقة أخرى (method: sms|email|totp) ← وصف التحدي */
+    public function twoFactorResend(Request $request): JsonResponse
+    {
+        $data = $request->validate(['challenge' => ['required', 'string', 'max:100'], 'method' => ['nullable', 'in:sms,email,totp']]);
+        $c = LoginSecurity::challenge($data['challenge']);
+        if (! $c || $c['channel'] !== 'api') {
+            return response()->json(['message' => __('انتهت مهلة التحقق — سجّل الدخول من جديد.'), 'code' => 'TWO_FACTOR_EXPIRED'], 401);
+        }
+        $c = LoginSecurity::describe(LoginSecurity::resend($data['challenge'], $data['method'] ?? null));
+
+        return response()->json(['message' => self::codePrompt($c), 'two_factor' => ['challenge' => $data['challenge']] + $c]);
+    }
+
+    private const DEVICE = [
+        'device_name' => ['required', 'string', 'max:100'],
+        'device_id' => ['nullable', 'string', 'max:64'],
+        'platform' => ['nullable', 'string', 'in:android,ios,web,windows,macos,linux'],
+    ];
+
+    private static function codePrompt(array $c): string
+    {
+        return match ($c['method']) {
+            'totp' => __('اكتب الرمز الظاهر في تطبيق المصادقة.'),
+            'email' => __('أرسلنا رمز التحقق إلى بريدك :dest.', ['dest' => $c['destination']]),
+            default => __('أرسلنا رمز التحقق إلى جوالك :dest.', ['dest' => $c['destination']]),
+        };
+    }
+
+    /** جلسة لكل جهاز: الدخول من الجهاز نفسه يغلق جلسته السابقة */
+    private function open(Request $request, User $user, array $device, ?string $method): JsonResponse
+    {
+        [, $tokens] = ApiSessions::open($user, $request, $device['device_name'], $device['device_id'] ?? null, $device['platform'] ?? null);
+        $user->forceFill(['last_login_at' => now()])->save();
+        LoginSecurity::log('web', $user, 'login', $request, 'api', $method);
+
+        return response()->json($tokens + ['user' => self::profile($user)]);
+    }
+
+    /** تجديد الأكسس توكن بالرفرش (يُستبدل الاثنان). الرفض 401 برمز في code، والتطبيق يعود إلى شاشة الدخول */
+    public function refresh(Request $request): JsonResponse
+    {
+        $data = $request->validate(['refresh_token' => ['required', 'string', 'max:200']]);
+        try {
+            [, $tokens] = ApiSessions::refresh($data['refresh_token'], $request);
+        } catch (DomainException $e) {
+            return response()->json(['message' => match ($e->getMessage()) {
+                ApiSessions::EXPIRED => __('انتهت مدة الجلسة، سجّل الدخول من جديد.'),
+                ApiSessions::REUSED => __('أُنهيت الجلسة لحمايتها لأن رمز التجديد استُخدم مرتين. سجّل الدخول من جديد.'),
+                ApiSessions::INACTIVE => __('الحساب موقوف.'),
+                default => __('الجلسة غير صالحة، سجّل الدخول من جديد.'),
+            }, 'code' => $e->getMessage()], 401);
+        }
+
+        return response()->json($tokens);
     }
 
     public function me(Request $request): JsonResponse
@@ -43,11 +144,62 @@ class AuthController extends Controller
         return response()->json(['user' => self::profile($request->user())]);
     }
 
+    /** يغلق جلسة هذا الجهاز (أكسس ورفرش) */
     public function logout(Request $request): JsonResponse
     {
-        $request->user()->currentAccessToken()->delete();
+        $session = ApiSessions::current($request);
+        $session ? ApiSessions::revoke($session, 'logout') : $request->user()->currentAccessToken()->delete();
 
         return response()->json(['message' => __('تم تسجيل الخروج.')]);
+    }
+
+    /** الأجهزة المتصلة بحساب المستخدم في التطبيق */
+    public function sessions(Request $request): JsonResponse
+    {
+        $current = ApiSessions::current($request)?->id;
+
+        return response()->json(['data' => ApiSessions::list($request->user())->map(fn ($s) => [
+            'id' => $s->public_id, 'device_name' => $s->device_name, 'platform' => $s->platform, 'ip' => $s->ip,
+            'last_used_at' => $s->seen_at?->toIso8601String(), 'created_at' => $s->created_at->toIso8601String(),
+            'expires_at' => $s->expires_at->toIso8601String(), 'current' => $s->id === $current,
+        ])->all()]);
+    }
+
+    /** إنهاء جلسة جهاز من جلسات المستخدم نفسه */
+    public function endSession(Request $request, string $session): JsonResponse
+    {
+        $row = $request->user()->apiSessions()->where('public_id', $session)->active()->firstOrFail();
+        ApiSessions::revoke($row, 'user');
+
+        return response()->json(['message' => __('أُنهيت جلسة الجهاز.')]);
+    }
+
+    /** إنهاء جلسات الأجهزة الأخرى، ويبقى هذا الجهاز */
+    public function endOtherSessions(Request $request): JsonResponse
+    {
+        $token = $request->user()->currentAccessToken();
+        $count = ApiSessions::revokeAll($request->user(), 'user', $token->api_session_id, $token->id);
+
+        return response()->json(['message' => __('أُنهيت جلسات الأجهزة الأخرى.'), 'count' => $count]);
+    }
+
+    /**
+     * بيانات جهاز تطبيق الموظف وخدمات الطباعة فيه (TAS-3284): تُسجَّل في السجل ليعرف الدعم سبب تعذّر الطباعة على جهاز لا يصل إليه
+     * (الشركة والطراز، وخدمة Sunmi، وخدمات الطابعات، وإضافات الطباعة في أندرويد).
+     */
+    public function deviceInfo(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'manufacturer' => ['nullable', 'string', 'max:80'], 'brand' => ['nullable', 'string', 'max:80'], 'model' => ['nullable', 'string', 'max:80'],
+            'device' => ['nullable', 'string', 'max:80'], 'android' => ['nullable', 'string', 'max:20'], 'app_version' => ['nullable', 'string', 'max:20'],
+            'sunmi_service' => ['nullable', 'boolean'],
+            'printer_packages' => ['nullable', 'array', 'max:20'], 'printer_packages.*' => ['string', 'max:120'],
+            'print_services' => ['nullable', 'array', 'max:20'], 'print_services.*' => ['string', 'max:120'],
+        ]);
+        $u = $request->user();
+        \Illuminate\Support\Facades\Log::info('staff-device', $data + ['user_id' => $u->id, 'establishment_id' => $u->establishment_id]);
+
+        return response()->json(['ok' => true]);
     }
 
     public static function profile(User $user): array
@@ -61,7 +213,11 @@ class AuthController extends Controller
             'email' => $user->email,
             'role' => $user->roleName(),
             'permissions' => array_values(array_filter(Role::keys(), fn ($p) => $user->can($p))),
-            'establishment' => ['id' => $est->id, 'name' => $est->name, 'vat_number' => $est->vat_number, 'prices_include_vat' => (bool) $est->prices_include_vat, 'currency' => 'SAR'],
+            'establishment' => ['id' => $est->id, 'name' => $est->name, 'name_en' => $est->name_en, 'brand' => $est->displayBrand(), 'vat_number' => $est->vat_number, 'prices_include_vat' => (bool) $est->prices_include_vat, 'currency' => 'SAR',
+                // إضافة الورشة: يظهر «استلام السيارات» لموظف المعاينة في التطبيق (TAS-3285)
+                'workshop' => \App\Support\Addons::on($est, 'workshop'),
+                // شركة الشحن: تظهر «الشحنات» في التطبيق (TAS-3370)
+                'courier' => \App\Support\Addons::chosen($est, 'courier') && \App\Support\Addons::on($est, 'courier')],
             'branches' => Branch::whereIn('id', $user->branchIds())->orderBy('code')->get(['id', 'public_id', 'code', 'name'])->toArray(),
         ];
     }

@@ -27,7 +27,7 @@
                         <td @class(['text-end font-semibold tabular-nums', 'text-rose-600 dark:text-rose-400' => $p->kind === 'purchase_return'])><bdi dir="ltr">{{ $p->kind === 'purchase_return' ? '-' : '' }}{{ number_format((float) $p->total, 2) }}</bdi></td>
                     </tr>
                 @empty
-                    <tr><td colspan="6" class="py-6 text-center text-slate-500">{{ __('لا توجد مشتريات مطابقة للتصفية.') }}</td></tr>
+                    <x-empty-row cols="6">{{ __('لا توجد مشتريات بعد') }}</x-empty-row>
                 @endforelse
                 </tbody>
             </table>

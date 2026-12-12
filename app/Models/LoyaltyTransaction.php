@@ -16,6 +16,11 @@ class LoyaltyTransaction extends Model
         'expire' => 'انتهاء صلاحية',
         'adjust' => 'تعديل يدوي',
         'birthday' => 'هدية عيد الميلاد',
+        'signup' => 'مكافأة التسجيل',
+        'referral' => 'طلب من المتجر ببطاقتك',
+        'referral_bonus' => 'ترحيب بعميل مُحال',
+        'referral_reverse' => 'سحب مكافأة إحالة',
+        'cashout' => 'تحويل النقاط إلى مال',
     ];
 
     protected $guarded = [];
@@ -33,6 +38,11 @@ class LoyaltyTransaction extends Model
     public function invoice(): BelongsTo
     {
         return $this->belongsTo(Invoice::class);
+    }
+
+    public function onlineOrder(): BelongsTo
+    {
+        return $this->belongsTo(OnlineOrder::class);
     }
 
     public function user(): BelongsTo

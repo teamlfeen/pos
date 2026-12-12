@@ -101,17 +101,32 @@ class OnlinePaymentTest extends TestCase
         return $p->fresh();
     }
 
-    public function test_subscription_page_offers_online_methods_beside_the_bank_transfer(): void
+    public function test_subscription_page_pays_online_only_from_the_renew_dialog(): void
     {
+        // طلبات حسن #103 و#104 (TAS-3030): لا تحويل بنكي مع البوابة، والتجديد نافذة من زر الرأس، والتجديد التلقائي بجوار الباقة
         $this->actingAs($this->owner())->get('/settings/subscription')->assertOk()
-            ->assertSee('ادفع الآن')->assertSee('سأحوّل بنكيًا')->assertSee('mada')->assertSee('Apple Pay')
-            ->assertSee('احفظ البطاقة للتجديد التلقائي')->assertSee('أو الدفع بالتحويل البنكي');
+            ->assertSee('data-renew-open', false)->assertSee('id="dlg-renew"', false)
+            ->assertSee('ادفع الآن')->assertSee('mada')->assertSee('Apple Pay')->assertSee('احفظ البطاقة للتجديد التلقائي')
+            ->assertSee('data-auto-renew', false)->assertSee('لا توجد بطاقة محفوظة.')
+            ->assertDontSee('سأحوّل بنكيًا')->assertDontSee('الدفع بالتحويل البنكي')->assertDontSee(config('platform.bank.iban'));
+        $this->post('/settings/subscription/request', ['plan_id' => Plan::current()->id, 'cycle' => 'yearly'])->assertNotFound();
     }
 
-    public function test_without_keys_only_the_bank_transfer_is_offered(): void
+    public function test_auto_renew_status_shows_the_card_and_the_next_charge(): void
+    {
+        $this->payByCard();
+        $this->actingAs($this->owner())->get('/settings/subscription')->assertOk()
+            ->assertSee('data-next-charge', false)->assertSee('الخصم القادم')->assertSee('إيقاف التجديد التلقائي')->assertSee('حذف البطاقة');
+    }
+
+    public function test_without_keys_there_is_no_bank_transfer_only_a_notice(): void
     {
         config(['hyperpay.token' => null]);
-        $this->actingAs($this->owner())->get('/settings/subscription')->assertOk()->assertDontSee('ادفع الآن')->assertSee('الدفع بالتحويل البنكي');
+        // ولا تقسيط بحساب المنصة (TAS-3178)
+        \App\Models\PlatformSetting::put(\App\Payments\Billing::SETTING, (array) \App\Models\PlatformSetting::get(\App\Payments\Billing::SETTING) + ['bnpl' => ['tabby' => ['on' => false], 'tamara' => ['on' => false]]]);
+        // الدفع إلكتروني فقط (طلب حسن 05/12): لا تحويل ولا طلب يدوي، بل تنبيه وزر معطّل
+        $this->actingAs($this->owner())->get('/settings/subscription')->assertOk()->assertSee('data-pay-off', false)
+            ->assertDontSee('الدفع بالتحويل البنكي')->assertDontSee('data-bank-transfer', false)->assertDontSee(config('platform.bank.iban'))->assertDontSee('طلب التجديد')->assertDontSee('طلب هذه الباقة');
         $this->post('/settings/subscription/pay', ['purpose' => 'subscription', 'plan_id' => Plan::current()->id, 'cycle' => 'monthly', 'method' => 'card'])->assertNotFound();
     }
 
@@ -127,7 +142,8 @@ class OnlinePaymentTest extends TestCase
             ->assertSee('https://eu-test.oppwa.com/v1/paymentWidgets.js?checkoutId='.$p->checkout_id, false)
             ->assertSee('integrity="sha384-abc"', false)->assertSee('data-brands="VISA MASTER"', false)->assertSee('150.00');
 
-        $this->get("/settings/subscription/pay/{$p->public_id}/result?id={$p->checkout_id}")->assertOk()->assertSee('تم الدفع بنجاح')->assertSee('حُفظت البطاقة');
+        $this->get("/settings/subscription/pay/{$p->public_id}/result?id={$p->checkout_id}")->assertOk()->assertSee('تم الدفع بنجاح')->assertSee('حُفظت البطاقة')
+            ->assertSee('فيزا')->assertDontSee('فيزا وماستركارد'); // نوع البطاقة الفعلي لا اسم الطريقة العام
         Http::assertSent(fn (HttpRequest $r) => $r->method() === 'GET' && str_contains($r->url(), "/v1/checkouts/{$p->checkout_id}/payment?entityId=ENT-CARD"));
 
         $sub = $this->sub();
@@ -156,15 +172,15 @@ class OnlinePaymentTest extends TestCase
         $this->get('/settings/subscription')->assertSee('التجديد التلقائي')->assertSee('•••• 1111')->assertSee('سجل الدفع الإلكتروني')->assertSee($p->merchant_reference);
     }
 
-    public function test_mada_and_apple_pay_use_their_own_entities_and_apple_pay_is_not_saved(): void
+    public function test_mada_uses_its_own_entity_and_apple_pay_is_not_offered_for_subscriptions(): void
     {
         $this->startPayment('mada');
         Http::assertSent(fn (HttpRequest $r) => $r->url() === 'https://eu-test.oppwa.com/v1/checkouts' && $r['entityId'] === 'ENT-MADA' && $r['testMode'] === 'INTERNAL');
-        $p = $this->startPayment('applepay', 'yearly');
-        $this->assertFalse($p->save_card);
-        $this->assertEquals(1500, (float) $p->amount);
-        Http::assertSent(fn (HttpRequest $r) => $r->url() === 'https://eu-test.oppwa.com/v1/checkouts' && $r['entityId'] === 'ENT-APPLE' && ! isset($r['createRegistration']) && ! isset($r['customParameters[3DS2_enrolled]']));
-        $this->get("/settings/subscription/pay/{$p->public_id}")->assertSee('data-brands="APPLEPAY"', false);
+        // اشتراكات المنصة بلا Apple Pay (TAS-3067) رغم وجود معرّفه في مفاتيح HyperPay
+        $this->assertNotContains('applepay', app(\App\Payments\Billing::class)->methods());
+        $this->actingAs($this->owner())->post('/settings/subscription/pay', ['purpose' => 'subscription', 'plan_id' => Plan::current()->id, 'cycle' => 'yearly', 'method' => 'applepay'])
+            ->assertSessionHasErrors('method');
+        Http::assertNotSent(fn (HttpRequest $r) => ($r['entityId'] ?? null) === 'ENT-APPLE');
     }
 
     public function test_declined_payment_changes_nothing_and_explains_why(): void

@@ -6,7 +6,7 @@
     <link rel="apple-touch-icon" href="{{ asset('brand/apple-touch-icon.png') }}">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ config('app.name') }} — {{ __('نظام نقاط البيع والمخزون للمتاجر') }}</title>
+    <title>{{ \App\Support\Brand::name() }} — {{ __('نظام نقاط البيع والمخزون للمتاجر') }}</title>
     <meta name="description" content="{{ __('نظام سحابي لنقاط البيع والمخزون والمحاسبة، متوافق مع الفوترة الإلكترونية لهيئة الزكاة والضريبة والجمارك.') }}">
     <script>
         if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
@@ -31,12 +31,12 @@
         [__('الصلاحيات والفروع'), __('أدوار مخصصة لكل موظف، وموافقة المشرف على الخصومات، وتقارير لكل فرع وقسم وصندوق.'), 'M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z'],
     ];
     $faq = [
-        [__('لماذا لا توجد تجربة مجانية؟'), __('لأن الضمان أقوى من أي تجربة: اشترك واستخدم النظام في متجرك فعلًا، وإن لم يعجبك خلال سنتين من أول دفعة، ألغِ اشتراكك واسترد كامل ما دفعته.')],
+        [__('هل توجد تجربة مجانية؟'), __('نعم، :days مجانًا من لحظة التسجيل، بكل المزايا ودون دفع. نذكّرك قبل نهايتها بيوم، وعند نهايتها تدفع الاشتراك من صفحة «الاشتراك» لتستمر. وإن لم تدفع يتوقف الدخول، وتبقى بياناتك محفوظة.', ['days' => $trialText])],
         [__('كيف يعمل ضمان الاسترداد؟'), __('اطلب الإلغاء من صفحة الاشتراك داخل النظام، واذكر السبب، فنحوّل لك كامل رسوم الاشتراك التي دفعتها خلال :days يوم عمل. الضمان مرة واحدة لكل منشأة، وتفاصيله في الشروط والأحكام.', ['days' => $refundDays])],
         [__('هل يمكنني الإلغاء بعد انتهاء الضمان؟'), __('نعم، في أي وقت ودون رسوم. يبقى اشتراكك فعالًا حتى نهاية الفترة المدفوعة ثم يتوقف دون تجديد.')],
         [__('هل النظام متوافق مع هيئة الزكاة والضريبة والجمارك؟'), __('نعم. يصدر النظام فواتير المرحلة الثانية (الربط والتكامل) مع رمز QR، ويرسلها إلى الهيئة تلقائيًا بعد تسجيل الفرع.')],
-        [__('كيف أدفع الاشتراك؟'), (app(\App\Payments\HyperPay::class)->enabled() ? __('إلكترونيًا بمدى أو فيزا أو ماستركارد أو Apple Pay، أو بالتحويل البنكي. متجرك جاهز فور التسجيل وتكمل الدفع خلال :days أيام، ولك أن تحفظ البطاقة ليتجدد الاشتراك تلقائيًا، وتوقف التجديد متى شئت.', ['days' => $paymentDays]) : __('بالتحويل البنكي حاليًا. متجرك جاهز فور التسجيل، وتكمل التحويل خلال :days أيام، ويُفعَّل الاشتراك للفترة التي اخترتها بعد تأكيده.', ['days' => $paymentDays]))],
-        [__('هل تبقى بياناتي إذا انتهى الاشتراك؟'), __('نعم. يتوقف الدخول إلى النظام فقط، وتعود بياناتك كاملة بعد التجديد.')],
+        [__('كيف أدفع الاشتراك؟'), __('إلكترونيًا بمدى أو فيزا أو ماستركارد، عند نهاية التجربة المجانية أو قبلها، وتبدأ الفترة المدفوعة عند نهاية التجربة فلا يضيع منها شيء. ولك أن تحفظ البطاقة ليتجدد الاشتراك تلقائيًا، وتوقف التجديد متى شئت.')],
+        [__('هل تبقى بياناتي إذا انتهت التجربة أو الاشتراك؟'), __('نعم. يتوقف الدخول إلى النظام فقط، وتعود بياناتك كاملة بعد الدفع.')],
     ];
     $limit = fn ($v, string $label) => __($label).': '.($v ?? __('بلا حد'));
     $to = fn (string $name, array $params = []) => route($en ? $name.'.en' : $name, $params);
@@ -45,24 +45,24 @@
 <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90">
     <div class="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
         <a href="{{ $to('welcome') }}" class="flex items-center gap-2 font-bold">
-            <x-brand-mark class="grid size-9 place-items-center rounded-xl bg-brand-600 text-lg text-on-brand" />
-            <span class="max-sm:hidden">{{ config('app.name') }}</span>
+            <x-lfeen-logo class="h-6 w-auto text-slate-950 sm:h-7 dark:text-white" />
+            <span class="sr-only">{{ \App\Support\Brand::name() }}</span>
         </a>
         <nav class="ms-6 hidden gap-5 text-sm text-slate-600 md:flex dark:text-slate-300">
             <a href="#features" class="hover:text-slate-900 dark:hover:text-white">{{ __('المزايا') }}</a>
             <a href="#pricing" class="hover:text-slate-900 dark:hover:text-white">{{ __('الأسعار') }}</a>
             <a href="#faq" class="hover:text-slate-900 dark:hover:text-white">{{ __('الأسئلة الشائعة') }}</a>
         </nav>
-        <div class="ms-auto flex items-center gap-2">
+        <div class="ms-auto flex items-center gap-1.5 sm:gap-2">
             <a href="{{ $en ? route('welcome') : route('welcome.en') }}" hreflang="{{ $en ? 'ar' : 'en' }}" lang="{{ $en ? 'ar' : 'en' }}" class="whitespace-nowrap rounded-full px-2 py-1.5 text-sm font-medium sm:px-3 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">{{ $en ? 'العربية' : 'English' }}</a>
-            <button type="button" onclick="toggleTheme()" class="grid size-9 place-items-center rounded-full border border-slate-200 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800" title="{{ __('الوضع الفاتح/الداكن') }}" aria-label="{{ __('الوضع الفاتح/الداكن') }}">
+            <button type="button" onclick="toggleTheme()" class="grid size-9 max-sm:hidden place-items-center rounded-full border border-slate-200 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800" title="{{ __('الوضع الفاتح/الداكن') }}" aria-label="{{ __('الوضع الفاتح/الداكن') }}">
                 <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg>
             </button>
             @auth
                 <a href="{{ route('dashboard') }}" class="btn btn-primary whitespace-nowrap">{{ __('لوحة التحكم') }}</a>
             @else
                 <a href="{{ app()->getLocale() === 'en' ? route('login.en') : route('login') }}" class="btn btn-ghost whitespace-nowrap">{{ __('دخول') }}</a>
-                <a href="{{ $to('signup') }}" class="btn btn-primary whitespace-nowrap">{{ __('اشترك الآن') }}</a>
+                <a href="{{ $to('signup') }}" class="btn btn-primary whitespace-nowrap">{{ __('جرّب مجانًا') }}</a>
             @endauth
         </div>
     </div>
@@ -70,11 +70,11 @@
 
 <main>
     <section class="mx-auto max-w-6xl px-4 pb-16 pt-14 text-center sm:pt-20">
-        <span class="badge">{{ __('اشتراك واحد بكل المزايا · ضمان استرداد كامل لمدة سنتين') }}</span>
+        <span class="badge">{{ __('تجربة مجانية :days · اشتراك واحد بكل المزايا · ضمان استرداد لمدة شهر', ['days' => $trialText]) }}</span>
         <h1 class="mx-auto mt-5 max-w-3xl text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl">{{ __('نظام واحد لإدارة متجرك: البيع والمخزون والمحاسبة') }}</h1>
         <p class="mx-auto mt-5 max-w-2xl text-base text-slate-600 sm:text-lg dark:text-slate-300">{{ __('نقطة بيع سريعة، وفواتير متوافقة مع هيئة الزكاة والضريبة والجمارك، ومخزون لكل فرع، وتقارير تعرف منها ربحك الحقيقي كل يوم.') }}</p>
         <div class="mt-8 flex flex-wrap justify-center gap-3">
-            <a href="{{ $to('signup') }}" class="btn btn-primary px-6 py-3 text-base">{{ __('سجّل متجرك الآن') }}</a>
+            <a href="{{ $to('signup') }}" class="btn btn-primary px-6 py-3 text-base" data-trial-cta>{{ __('ابدأ تجربتك المجانية :days', ['days' => $trialText]) }}</a>
             <a href="#pricing" class="btn btn-ghost px-6 py-3 text-base">{{ __('اطّلع على الأسعار') }}</a>
         </div>
         <dl class="mx-auto mt-14 grid max-w-3xl grid-cols-2 gap-4 sm:grid-cols-4">
@@ -109,10 +109,10 @@
         <div class="mx-auto max-w-6xl px-4">
             @if ($plans->count() === 1)
                 <h2 class="text-center text-2xl font-extrabold sm:text-3xl">{{ __('اشتراك واحد بكل المزايا') }}</h2>
-                <p class="mx-auto mt-2 max-w-2xl text-center text-slate-500">{{ __('بلا باقات ولا حدود ولا رسوم مخفية. اشترك، وإن لم يعجبك النظام خلال سنتين استرد كامل ما دفعته.') }}</p>
+                <p class="mx-auto mt-2 max-w-2xl text-center text-slate-500">{{ __('بلا باقات ولا حدود ولا رسوم مخفية. جرّب النظام مجانًا :days، ثم اشترك، وإن لم يعجبك خلال شهر من أول دفعة استرد كامل ما دفعته.', ['days' => $trialText]) }}</p>
             @else
                 <h2 class="text-center text-2xl font-extrabold sm:text-3xl">{{ __('باقات واضحة تناسب حجم متجرك') }}</h2>
-                <p class="mt-2 text-center text-slate-500">{{ __('كل باقة معها ضمان استرداد كامل لمدة سنتين.') }}</p>
+                <p class="mt-2 text-center text-slate-500">{{ __('ابدأ بتجربة مجانية :days، وكل اشتراك معه ضمان استرداد كامل لمدة شهر من أول دفعة.', ['days' => $trialText]) }}</p>
             @endif
             @php
                 $ref = $plans->first();
@@ -128,26 +128,41 @@
                 </div>
             </div>
             <p class="mt-3 text-center text-sm text-slate-500">{{ __('كلما طالت المدة قلّ سعر الشهر، والضمان نفسه في كل المدد.') }}</p>
+            @php $sectorTables = $plans->mapWithKeys(fn ($p) => [$p->id => \App\Platform\PlanPricing::table($p)]); @endphp
+            @if ($sectorTables->filter()->isNotEmpty())
+                {{-- سعر حسب فئة النشاط (TAS-3164): يظهر فقط إن حددت المنصة سعرًا خاصًا لفئة --}}
+                <div class="mt-4 flex flex-wrap items-center justify-center gap-2 text-sm">
+                    <label for="sector-pick" class="text-slate-500">{{ __('نشاطك') }}</label>
+                    <select id="sector-pick" class="input w-auto" data-sector-pick>
+                        <option value="">{{ __('كل الأنشطة') }}</option>
+                        @foreach (\App\Support\ActivityCatalog::SECTORS as $key => $sector)<option value="{{ $key }}">{{ __($sector['label']) }}</option>@endforeach
+                    </select>
+                </div>
+            @endif
             <div @class(['mt-10 grid gap-5', 'lg:grid-cols-3' => $plans->count() > 1, 'mx-auto max-w-3xl' => $plans->count() === 1])>
                 @forelse ($plans as $plan)
                     @php $single = $plans->count() === 1; @endphp
-                    <div @class(['flex flex-col rounded-2xl border p-6', 'sm:p-8' => $single, 'border-slate-900 shadow-xl ring-1 ring-slate-900 dark:border-white dark:ring-white' => $plan->is_featured, 'border-slate-200 dark:border-slate-800' => ! $plan->is_featured])>
+                    <div data-sector-table="{{ json_encode((object) ($sectorTables[$plan->id] ?? [])) }}" @class(['flex flex-col rounded-2xl border p-6', 'sm:p-8' => $single, 'border-slate-900 shadow-xl ring-1 ring-slate-900 dark:border-white dark:ring-white' => $plan->is_featured, 'border-slate-200 dark:border-slate-800' => ! $plan->is_featured])>
                         <div class="flex items-center justify-between gap-2">
                             <h3 class="text-lg font-bold">{{ $plan->label('name') }}</h3>
                             @if ($plan->is_featured)<span class="badge">{{ __('الأكثر طلبًا') }}</span>@endif
                         </div>
                         @if ($plan->label('tagline'))<p class="mt-1 text-sm text-slate-500">{{ $plan->label('tagline') }}</p>@endif
                         @foreach ($plan->cycles() as $c)
-                            <div class="mt-5 hidden" data-price="{{ $c }}">
+                            @php $fmtN = fn ($v) => number_format($v, $v == floor($v) ? 0 : 2); $months = \App\Models\Plan::CYCLE_MONTHS[$c]; @endphp
+                            <div class="mt-5 hidden" data-price="{{ $c }}" data-months="{{ $months }}" data-base="{{ json_encode([$plan->price($c), $plan->perMonth($c), $plan->savingPct($c), (float) $plan->price_monthly]) }}">
                                 <div class="flex flex-wrap items-baseline gap-x-2">
-                                    <span class="text-4xl font-extrabold"><bdi>{{ number_format($plan->perMonth($c), $plan->perMonth($c) == floor($plan->perMonth($c)) ? 0 : 2) }}</bdi></span>
+                                    <span class="text-4xl font-extrabold"><bdi data-v="pm">{{ $fmtN($plan->perMonth($c)) }}</bdi></span>
                                     <span class="text-sm text-slate-500"><x-sar /> {{ __('/ شهريًا') }}</span>
-                                    @if ($c !== 'monthly' && $plan->savingPct($c) > 0)<s class="text-sm text-slate-400"><bdi>{{ number_format($plan->price_monthly) }}</bdi></s><span class="badge">{{ __('وفّر :pct%', ['pct' => $plan->savingPct($c)]) }}</span>@endif
+                                    @if ($c !== 'monthly')<s @class(['text-sm text-slate-400', 'hidden' => $plan->savingPct($c) <= 0]) data-v="was-wrap"><bdi data-v="was">{{ $fmtN((float) $plan->price_monthly) }}</bdi></s><span @class(['badge', 'hidden' => $plan->savingPct($c) <= 0]) data-v="pct-wrap">{!! str_replace(':pct', '<span data-v="pct">'.$plan->savingPct($c).'</span>', e(__('وفّر :pct%'))) !!}</span>@endif
                                 </div>
                                 <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">
                                     @if ($c === 'monthly'){{ __('يُدفع كل شهر، وتلغي متى شئت.') }}
-                                    @else{{ __(':total ريال تُدفع مرة واحدة :per، وتوفّر :amount ريال.', ['total' => number_format($plan->price($c)), 'per' => $c === 'yearly' ? __('كل سنة') : __('كل سنتين'), 'amount' => number_format($plan->price_monthly * \App\Models\Plan::CYCLE_MONTHS[$c] - $plan->price($c))]) }}@endif
+                                    @else{!! strtr(e(__(':total ريال تُدفع مرة واحدة :per، وتوفّر :amount ريال.', ['per' => $c === 'yearly' ? __('كل سنة') : __('كل سنتين')])), [':total' => '<bdi data-v="total">'.$fmtN($plan->price($c)).'</bdi>', ':amount' => '<bdi data-v="save">'.$fmtN($plan->price_monthly * $months - $plan->price($c)).'</bdi>']) !!}@endif
                                 </p>
+                                @if (($extra = \App\Platform\PlanPricing::extraUnit($plan, $c)) > 0)
+                                    <p class="mt-1 text-xs text-slate-500" data-extra-activity>{{ __('النشاط الأول مشمول، وكل نشاط إضافي بـ :amount ريال :per.', ['amount' => $fmtN($extra), 'per' => ['monthly' => __('شهريًا'), 'yearly' => __('سنويًا'), 'biennial' => __('كل سنتين')][$c]]) }}</p>
+                                @endif
                             </div>
                         @endforeach
                         <ul @class(['mt-5 border-y border-slate-200 py-4 text-sm dark:border-slate-800', 'flex flex-wrap gap-x-6 gap-y-1' => $single, 'space-y-1' => ! $single])>
@@ -160,10 +175,10 @@
                                 <li class="flex gap-2"><svg class="mt-0.5 size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12l5 5L20 7"/></svg><span>{{ $feature }}</span></li>
                             @endforeach
                         </ul>
-                        <a href="{{ $to('signup', ['plan' => $plan->code]) }}" data-signup-link="{{ $plan->code }}" @class(['btn mt-6 w-full', 'btn-primary' => $plan->is_featured, 'btn-ghost border border-slate-300 dark:border-slate-700' => ! $plan->is_featured])>{{ __('اشترك الآن') }}</a>
+                        <a href="{{ $to('signup', ['plan' => $plan->code]) }}" data-signup-link="{{ $plan->code }}" @class(['btn mt-6 w-full', 'btn-primary' => $plan->is_featured, 'btn-ghost border border-slate-300 dark:border-slate-700' => ! $plan->is_featured])>{{ __('ابدأ تجربتك المجانية') }}</a>
                         <div class="mt-4 flex items-start gap-3 rounded-xl bg-slate-100 p-3 text-sm dark:bg-slate-800/70" data-guarantee>
                             <svg class="mt-0.5 size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg>
-                            <span><b>{{ __('ضمان استرداد كامل لمدة سنتين.') }}</b> {{ __('ألغِ في أي وقت، واسترد كامل ما دفعته إن ألغيت خلال سنتين من أول دفعة.') }} <a href="{{ $to('terms') }}#refund" class="underline">{{ __('الشروط والأحكام') }}</a></span>
+                            <span><b>{{ __('ضمان استرداد كامل لمدة شهر.') }}</b> {{ __('ألغِ في أي وقت، واسترد كامل ما دفعته إن ألغيت خلال شهر من أول دفعة.') }} <a href="{{ $to('terms') }}#refund" class="underline">{{ __('الشروط والأحكام') }}</a></span>
                         </div>
                     </div>
                 @empty
@@ -191,8 +206,8 @@
     <section class="py-16">
         <div class="mx-auto max-w-4xl rounded-3xl bg-slate-900 px-6 py-12 text-center text-white dark:bg-white dark:text-slate-900">
             <h2 class="text-2xl font-extrabold sm:text-3xl">{{ __('جاهز لتبدأ؟') }}</h2>
-            <p class="mt-2 opacity-80">{{ __('سجّل متجرك في دقيقة، وأصدر أول فاتورة اليوم، ومعك ضمان استرداد كامل لمدة سنتين.') }}</p>
-            <a href="{{ $to('signup') }}" class="mt-6 inline-flex rounded-xl bg-white px-6 py-3 font-bold text-slate-900 hover:bg-slate-100 dark:bg-slate-900 dark:text-white dark:hover:bg-slate-800">{{ __('اشترك الآن') }}</a>
+            <p class="mt-2 opacity-80">{{ __('سجّل متجرك في دقيقة وجرّبه مجانًا :days، وأصدر أول فاتورة اليوم. وبعد الاشتراك معك ضمان استرداد كامل لمدة شهر.', ['days' => $trialText]) }}</p>
+            <a href="{{ $to('signup') }}" class="mt-6 inline-flex rounded-xl bg-white px-6 py-3 font-bold text-slate-900 hover:bg-slate-100 dark:bg-slate-900 dark:text-white dark:hover:bg-slate-800">{{ __('ابدأ تجربتك المجانية') }}</a>
         </div>
     </section>
 </main>
@@ -218,6 +233,21 @@
             });
         };
         sw.addEventListener('click', e => { const b = e.target.closest('[data-cycle]'); if (b) set(b.dataset.cycle); });
+        // سعر فئة النشاط المختارة (TAS-3164): الفئة بلا سعر خاص تعرض السعر الموحد
+        const pick = document.querySelector('[data-sector-pick]');
+        const fmt = (v) => Number(v).toLocaleString('en-US', {maximumFractionDigits: Number(v) % 1 ? 2 : 0, minimumFractionDigits: Number(v) % 1 ? 2 : 0});
+        pick?.addEventListener('change', () => {
+            document.querySelectorAll('[data-sector-table]').forEach(card => {
+                const table = JSON.parse(card.dataset.sectorTable || '{}')[pick.value] || {};
+                card.querySelectorAll('[data-price]').forEach(box => {
+                    const base = JSON.parse(box.dataset.base), c = box.dataset.price, months = +box.dataset.months;
+                    const [price, pm, pct] = table[c] || base, monthly = (table.monthly || [base[3]])[0];
+                    const put = (k, v) => box.querySelectorAll(`[data-v="${k}"]`).forEach(e => e.textContent = v);
+                    put('pm', fmt(pm)); put('total', fmt(price)); put('pct', pct); put('was', fmt(monthly)); put('save', fmt(Math.max(0, monthly * months - price)));
+                    box.querySelectorAll('[data-v="was-wrap"],[data-v="pct-wrap"]').forEach(e => e.classList.toggle('hidden', pct <= 0));
+                });
+            });
+        });
         set(sw.dataset.default || 'monthly');
     })();
 </script>

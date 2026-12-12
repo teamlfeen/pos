@@ -16,6 +16,9 @@ use Illuminate\Http\Request;
  */
 class RestaurantController extends PosRestaurantController
 {
+    /** طلب النادل: في الإرسال اليدوي والطباعة الواحدة ينتظر أن يرسله الكاشير (TAS-2969) */
+    protected bool $cashier = false;
+
     public function index(Request $request): JsonResponse
     {
         abort_unless($request->user()->can('sell'), 403);

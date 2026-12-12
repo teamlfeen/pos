@@ -1,0 +1,278 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Mail\DigitalDelivered;
+use App\Models\CashRegister;
+use App\Models\DigitalCode;
+use App\Models\DigitalDelivery;
+use App\Models\Invoice;
+use App\Models\OnlineOrder;
+use App\Models\OnlinePayment;
+use App\Models\OnlineStore;
+use App\Models\Party;
+use App\Models\Product;
+use App\Models\User;
+use App\Services\DigitalGoods;
+use App\Support\Alerts;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Database\QueryException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+/** المنتجات الرقمية: الرموز ومخزونها، والملف والترخيص، ونقطة البيع، والمتجر بعد الدفع، والمرتجع (TAS-2775) */
+class DigitalGoodsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    private CashRegister $register;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        $this->withoutMiddleware(ThrottleRequests::class);
+        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->register = CashRegister::with('openSession')->whereHas('openSession')->first();
+    }
+
+    private function product(string $kind, array $extra = []): Product
+    {
+        $sku = 'DG-'.Str::upper(Str::random(5));
+        $this->actingAs($this->owner)->post(route('products.store'), $extra + [
+            'name' => 'بطاقة شحن '.$sku, 'sku' => $sku, 'type' => 'digital', 'digital_kind' => $kind, 'unit' => 'حبة', 'price' => 50, 'cost' => 0, 'is_active' => 1,
+        ])->assertSessionHasNoErrors();
+
+        return Product::where('sku', $sku)->firstOrFail();
+    }
+
+    private function sell(Product $p, float $qty, ?int $party = null)
+    {
+        return $this->actingAs($this->owner)->postJson(route('pos.store'), [
+            'cash_register_id' => $this->register->id, 'party_id' => $party,
+            'items' => [['product_id' => $p->id, 'quantity' => $qty]],
+            'payments' => [['method' => 'cash', 'amount' => $qty * 60]],
+        ]);
+    }
+
+    private function import(Product $p, string $codes, array $extra = [])
+    {
+        return $this->actingAs($this->owner)->post(route('digital.import', $p), ['codes' => $codes] + $extra);
+    }
+
+    public function test_codes_are_imported_encrypted_without_duplicates_and_counted_as_stock(): void
+    {
+        $p = $this->product('codes', ['digital_low_at' => 2]);
+        $this->assertTrue($p->isDigital());
+        $this->assertFalse($p->isStocked());
+        $this->import($p, "AAAA-1111\nBBBB-2222\naaaa-1111\nCCCC-3333", ['cost' => 40])->assertSessionHas('status');
+        $this->assertSame(3, DigitalGoods::stockOf($p));
+        $this->assertSame(1, DigitalCode::where('product_id', $p->id)->where('hint', '2222')->count());
+        // مشفّر في القاعدة، ولا يظهر في الصفحة إلا آخر أربعة أحرف
+        $this->assertStringNotContainsString('BBBB-2222', (string) DB::table('digital_codes')->where('hint', '2222')->value('code'));
+        $this->actingAs($this->owner)->get(route('digital.product', $p))->assertOk()->assertSee('•••• 2222')->assertDontSee('BBBB-2222');
+        // كلها مكررة = خطأ، ومن ملف CSV أول عمود
+        $this->import($p, "BBBB-2222")->assertSessionHasErrors('codes');
+        $csv = UploadedFile::fake()->createWithContent('codes.csv', "code,value\nDDDD-4444,50\nEEEE-5555,50\n");
+        $this->actingAs($this->owner)->post(route('digital.import', $p), ['file' => $csv])->assertSessionHasNoErrors();
+        $this->assertSame(5, DigitalGoods::stockOf($p));
+        $code = DigitalCode::where('product_id', $p->id)->where('hint', '4444')->first();
+        $this->actingAs($this->owner)->getJson(route('digital.reveal', $code->id))->assertOk()->assertJson(['code' => 'DDDD-4444'])->assertJsonPath('logs.0.action', 'مستورد');
+        // منتهي الصلاحية لا يُحسب
+        $this->import($p, "OLD1-0000")->assertSessionHasNoErrors();
+        DigitalCode::where('hint', '0000')->update(['expires_on' => now()->subDay()->toDateString()]);
+        $this->assertSame(5, DigitalGoods::stockOf($p));
+    }
+
+    public function test_pos_sale_hands_out_distinct_codes_once_and_never_more_than_available(): void
+    {
+        $p = $this->product('codes');
+        $this->import($p, "AAAA-1111\nBBBB-2222\nCCCC-3333", ['cost' => 40]);
+        $res = $this->sell($p, 2)->assertCreated();
+        $invoice = Invoice::findOrFail($res->json('id'));
+        $this->assertSame(route('invoices.digital', $invoice), $res->json('digital_url'));
+        $this->assertSame(2, $res->json('digital_count'));
+        $d = DigitalDelivery::where('invoice_id', $invoice->id)->get();
+        $this->assertCount(2, $d->pluck('digital_code_id')->unique());
+        $this->assertSame(['sold', 'sold'], DigitalCode::whereIn('id', $d->pluck('digital_code_id'))->pluck('status')->all());
+        // تكلفة الرموز على السطر، والقيد مثل البيع العادي (إيراد وضريبة)
+        $this->assertEqualsWithDelta(40, (float) $invoice->items()->first()->unit_cost, 0.001);
+        $this->assertSame(1, DigitalGoods::stockOf($p));
+        // القسيمة الحرارية فيها الرمزان وQR
+        $codes = $d->map(fn ($x) => $x->secret())->all();
+        $this->actingAs($this->owner)->get(route('invoices.digital', $invoice))->assertOk()->assertSee($codes[0])->assertSee($codes[1])->assertSee('data:image', false)->assertSee('wa.me', false);
+        // طلب أكثر من المتاح: يُرفض ولا يُصرف شيء
+        $this->sell($p, 2)->assertUnprocessable()->assertJsonValidationErrors('items');
+        $this->assertSame(1, DigitalGoods::stockOf($p));
+        $this->assertSame(2, DigitalDelivery::where('product_id', $p->id)->count());
+        $this->sell($p, 1)->assertCreated();
+        $this->sell($p, 1)->assertUnprocessable();
+        $this->assertSame(3, DigitalDelivery::where('product_id', $p->id)->distinct()->count('digital_code_id'));
+        // الكمية الكسرية مرفوضة
+        $this->import($p, 'ZZZZ-9999');
+        $this->sell($p, 0.5)->assertUnprocessable();
+    }
+
+    public function test_a_code_cannot_be_delivered_twice_even_if_two_sales_race(): void
+    {
+        $p = $this->product('codes');
+        $this->import($p, 'ONLY-0001');
+        $code = DigitalCode::where('product_id', $p->id)->sole();
+        // البيع الأول يأخذ الرمز
+        $this->sell($p, 1)->assertCreated();
+        // بيع ثانٍ قرأ الرمز قبل التحديث: التحديث المشروط والقيد الفريد يمنعانه
+        $this->assertSame(0, DigitalCode::whereKey($code->id)->where('status', 'available')->update(['status' => 'sold']));
+        $this->expectException(QueryException::class);
+        DigitalDelivery::create(['establishment_id' => $p->establishment_id, 'product_id' => $p->id, 'kind' => 'codes', 'digital_code_id' => $code->id, 'token' => Str::random(40)]);
+    }
+
+    public function test_return_voids_the_code_unless_restocked_and_opened_codes_never_come_back(): void
+    {
+        $p = $this->product('codes');
+        $this->import($p, "AAAA-1111\nBBBB-2222\nCCCC-3333");
+        $inv = Invoice::findOrFail($this->sell($p, 3)->json('id'));
+        $item = $inv->items()->first();
+        $rows = DigitalDelivery::where('invoice_id', $inv->id)->orderBy('id')->get();
+        // العميل فتح الرمز الأول من صفحة التسليم
+        $this->postJson(route('digital.open', $rows[0]->token))->assertOk()->assertJson(['secret' => $rows[0]->secret()]);
+        $return = fn (int $qty, bool $restock) => $this->actingAs($this->owner)->post(route('invoices.returns', $inv), [
+            'cash_register_id' => $this->register->id, 'items' => [['invoice_item_id' => $item->id, 'quantity' => $qty]], 'refund' => ['method' => 'cash'], 'restock_codes' => $restock ? 1 : 0,
+        ])->assertSessionHasNoErrors();
+        $return(1, false); // آخر تسليم: يُلغى
+        $this->assertSame('void', $rows[2]->fresh()->code->status);
+        $this->assertNotNull($rows[2]->fresh()->revoked_at);
+        $return(2, true); // الثاني يعود، والأول فُتح فيُلغى
+        $this->assertSame('available', DigitalCode::where('hint', '2222')->value('status'));
+        $this->assertSame('void', DigitalCode::where('hint', '1111')->value('status'));
+        $this->assertSame(1, DigitalGoods::stockOf($p));
+        $this->get(route('digital.show', $rows[0]->token))->assertOk()->assertSee('ملغى');
+        $this->assertTrue(DigitalCode::where('hint', '2222')->first()->logs->pluck('action')->contains('restocked'));
+    }
+
+    public function test_file_product_delivers_a_signed_limited_download_and_refuses_return_after_use(): void
+    {
+        Storage::fake('local');
+        $p = $this->product('file', ['digital_max_downloads' => 1, 'digital_link_days' => 3]);
+        $this->actingAs($this->owner)->post(route('digital.upload', $p), ['file' => UploadedFile::fake()->createWithContent('guide.pdf', '%PDF-1.4 test')])->assertSessionHasNoErrors();
+        $p->refresh();
+        Storage::disk('local')->assertExists($p->digital['file']);
+        $this->assertSame('guide.pdf', $p->digital['file_name']);
+        $inv = Invoice::findOrFail($this->sell($p, 1)->json('id'));
+        $d = DigitalDelivery::where('invoice_id', $inv->id)->sole();
+        $this->assertSame([1, true], [$d->max_downloads, $d->expires_at->isFuture()]);
+        $page = $this->get(route('digital.show', $d->token))->assertOk()->assertSee('تحميل')->assertSee('guide.pdf', false);
+        // بلا توقيع = مرفوض
+        $this->get(route('digital.download', $d->token))->assertForbidden();
+        $url = URL::temporarySignedRoute('digital.download', now()->addMinutes(10), ['token' => $d->token]);
+        $this->get($url)->assertOk()->assertDownload('guide.pdf');
+        $this->assertSame(1, $d->fresh()->downloads);
+        $this->get($url)->assertRedirect(route('digital.show', $d->token));
+        $this->assertSame(1, $d->fresh()->downloads);
+        // حُمِّل: لا مرتجع
+        $this->actingAs($this->owner)->post(route('invoices.returns', $inv), [
+            'cash_register_id' => $this->register->id, 'items' => [['invoice_item_id' => $inv->items()->first()->id, 'quantity' => 1]], 'refund' => ['method' => 'cash'],
+        ])->assertSessionHasErrors('items');
+        $this->assertSame(0, Invoice::where('original_invoice_id', $inv->id)->count());
+    }
+
+    public function test_license_product_generates_keys_from_the_pattern(): void
+    {
+        $p = $this->product('license', ['digital_pattern' => 'SBL-XXXX-9999']);
+        $inv = Invoice::findOrFail($this->sell($p, 2)->json('id'));
+        $keys = DigitalDelivery::where('invoice_id', $inv->id)->get()->map->secret();
+        $this->assertCount(2, $keys->unique());
+        $keys->each(fn ($k) => $this->assertMatchesRegularExpression('/^SBL-[A-Z2-9]{4}-\d{4}$/', $k));
+        $this->assertNull(DB::table('digital_deliveries')->where('invoice_id', $inv->id)->where('license_key', 'like', 'SBL-%')->first()); // مشفّر
+        $this->actingAs($this->owner)->post(route('products.store'), ['name' => 'x', 'sku' => 'LX', 'type' => 'digital', 'digital_kind' => 'license', 'digital_pattern' => 'abc', 'unit' => 'حبة', 'price' => 5])->assertSessionHasErrors('digital_pattern');
+        $this->actingAs($this->owner)->post(route('products.store'), ['name' => 'x', 'sku' => 'LY', 'type' => 'digital', 'unit' => 'حبة', 'price' => 5])->assertSessionHasErrors('digital_kind');
+    }
+
+    public function test_store_order_of_digital_items_is_delivered_after_payment_and_email_and_invoice_follow(): void
+    {
+        Mail::fake();
+        config(['hyperpay.mode' => 'simulator', 'hyperpay.token' => null, 'hyperpay.entities' => ['mada' => null, 'card' => null, 'applepay' => null]]);
+        $store = OnlineStore::create(['require_login' => false, 'establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id,
+            'slug' => 'digi-shop', 'name' => 'متجر رقمي', 'is_active' => true, 'pickup' => true, 'delivery' => false, 'addons' => ['store_online_payment'], 'payments_status' => 'approved']);
+        DB::table('addon_prices')->where('addon_key', 'store_online_payment')->delete();
+        $p = $this->product('codes');
+        $p->update(['tax_rate_id' => null, 'vat_rate' => null]);
+        $this->import($p, "AAAA-1111\nBBBB-2222");
+        $customer = Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'individual', 'is_customer' => true, 'name' => 'نورة', 'phone' => '0551112299', 'email' => 'noura@example.com']);
+        // الكتالوج يعرض الرصيد والسلة كلها رقمية
+        $this->get(route('store.checkout', $store->slug))->assertOk()->assertSee('\u0022digital\u0022:true', false);
+        $this->postJson(route('store.order', $store->slug), ['name' => 'نورة', 'phone' => '0551112299', 'fulfilment' => 'pickup', 'consent' => 1, 'items' => [['product_id' => $p->id, 'quantity' => 3]], 'payment' => 'card'])
+            ->assertUnprocessable()->assertJsonValidationErrors('items'); // أكثر من الرموز المتاحة
+        $res = $this->postJson(route('store.order', $store->slug), ['name' => 'نورة', 'phone' => '0551112299', 'fulfilment' => 'pickup', 'consent' => 1, 'items' => [['product_id' => $p->id, 'quantity' => 1]], 'payment' => 'card'])->assertCreated();
+        $order = OnlineOrder::latest('id')->first();
+        $this->assertSame(['digital', $customer->id], [$order->fulfilment, $order->party_id]);
+        $this->assertSame(0, DigitalDelivery::count()); // لا تسليم قبل الدفع
+        $this->confirmCard($order);
+        $pay = OnlinePayment::where('online_order_id', $order->id)->sole();
+        $this->get($res->json('url'))->assertOk();
+        $this->postJson('/payments/simulator/'.$pay->checkout_id, ['number' => '4111 1111 1111 1111', 'month' => '12', 'year' => '2031'])->assertOk();
+        $this->get(route('store.pay.result', [$order->public_token, $pay->public_id]));
+        $d = DigitalDelivery::where('online_order_id', $order->id)->sole();
+        $this->assertSame('reserved', $d->code->status);
+        Mail::assertSent(DigitalDelivered::class, fn ($m) => $m->hasTo('noura@example.com') && $m->items[0]['secret'] === $d->secret()
+            && str_contains($m->render(), 'made-with-lfeen?from='.$d->establishment_id));
+        $this->get(route('store.track', $order->public_token))->assertOk()->assertSee('منتجاتك الرقمية')->assertSee($d->url(), false)->assertDontSee(route('store.cancel', $order->public_token));
+        // العميل لا يلغي بعد التسليم
+        $this->post(route('store.cancel', $order->public_token))->assertSessionHas('error');
+        $this->assertNotSame('cancelled', $order->fresh()->status);
+        // صفحة «مشترياتي الرقمية» للعميل المسجّل
+        $this->get(route('store.digital', $store->slug))->assertRedirect();
+        $this->withSession(['store_customer.'.$store->establishment_id.'.id' => $customer->id])->get(route('store.digital', $store->slug))->assertOk()->assertSee($p->name)->assertSee($d->url(), false);
+        // الفاتورة تنقل الرمز نفسه إلى «مباع» بلا رمز جديد
+        $this->actingAs($this->owner)->post(route('online-orders.action', [$order, 'accept']))->assertSessionHasNoErrors();
+        $this->actingAs($this->owner)->postJson(route('online-orders.invoice', $order), ['cash_register_id' => $this->register->id, 'payments' => [['method' => 'cash', 'amount' => (float) $order->total]]])->assertCreated();
+        $inv = Invoice::where('online_order_id', $order->id)->sole();
+        $this->assertSame([$inv->id, 'sold'], [$d->fresh()->invoice_id, $d->fresh()->code->status]);
+        $this->assertSame(1, DigitalDelivery::where('product_id', $p->id)->count());
+        $this->assertSame(1, DigitalGoods::stockOf($p));
+    }
+
+    public function test_cancelling_a_paid_store_order_returns_unopened_codes(): void
+    {
+        $p = $this->product('codes');
+        $this->import($p, 'AAAA-1111');
+        $store = OnlineStore::create(['establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id,
+            'slug' => 'digi-two', 'name' => 'متجر', 'require_login' => false, 'is_active' => true, 'pickup' => true, 'delivery' => false]);
+        $this->postJson(route('store.order', $store->slug), ['name' => 'ليان', 'phone' => '0551112277', 'fulfilment' => 'pickup', 'consent' => 1, 'items' => [['product_id' => $p->id, 'quantity' => 1]]])->assertCreated();
+        $order = OnlineOrder::latest('id')->first();
+        app(DigitalGoods::class)->deliverOrder($order);
+        $this->assertSame(0, DigitalGoods::stockOf($p));
+        $this->actingAs($this->owner)->post(route('online-orders.action', [$order, 'cancel']), ['reason' => 'طلب العميل'])->assertSessionHasNoErrors();
+        $this->assertSame(1, DigitalGoods::stockOf($p));
+        $this->assertNotNull(DigitalDelivery::where('online_order_id', $order->id)->value('revoked_at'));
+    }
+
+    public function test_pages_report_and_low_stock_alert(): void
+    {
+        $p = $this->product('codes', ['digital_low_at' => 1]);
+        $this->import($p, "AAAA-1111\nBBBB-2222");
+        $this->assertNotContains('digital_low', array_column(Alerts::for($this->owner->fresh()), 'key'));
+        $this->sell($p, 1)->assertCreated();
+        Alerts::forget($this->owner);
+        $this->assertContains('digital_low', array_column(Alerts::for($this->owner->fresh()), 'key'));
+        $this->actingAs($this->owner)->get(route('digital.index'))->assertOk()->assertSee($p->name)->assertSee('قاربت على النفاد');
+        $this->actingAs($this->owner)->get(route('reports.show', 'sales-digital'))->assertOk()->assertSee($p->name);
+        $code = DigitalCode::where('product_id', $p->id)->where('status', 'available')->sole();
+        $this->actingAs($this->owner)->post(route('digital.void', $code->id), ['note' => 'تالف'])->assertSessionHasNoErrors();
+        $this->assertSame('void', $code->fresh()->status);
+        $this->assertSame(0, DigitalGoods::stockOf($p));
+        // الصنف الرقمي لا يُرى لمنشأة أخرى
+        $other = User::where('establishment_id', '!=', $this->owner->establishment_id)->first();
+        if ($other) {
+            $this->actingAs($other)->get(route('digital.product', $p))->assertNotFound();
+        }
+    }
+}

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Branch;
 use App\Models\CashMovement;
 use App\Models\CashRegister;
 use App\Models\Establishment;
@@ -51,16 +52,19 @@ class WebPagesTest extends TestCase
         $this->actingAs($this->owner());
 
         $this->get('/')->assertOk()->assertSee('صافي المبيعات');
-        $this->get('/settings')->assertOk()->assertSee('التجزئة')->assertSee('data-tab="documents"', false);
+        $this->get('/settings')->assertOk()->assertSee('التجزئة')->assertSee('data-documents', false);
+        $this->get('/settings/domains')->assertOk()->assertSee('data-domain-purpose="main"', false);
+        $this->get('/settings/sales-policies')->assertOk()->assertSee('data-policy="returns"', false);
         $this->get('/settings/branches')->assertOk()->assertSee('الفرع الرئيسي - العليا');
-        $main = \App\Models\Branch::where('name', 'الفرع الرئيسي - العليا')->firstOrFail();
+        $main = Branch::where('name', 'الفرع الرئيسي - العليا')->firstOrFail();
         $this->get('/settings/branches/'.$main->public_id, ['X-Peek' => '1'])->assertOk()->assertSee('مستودع المرتجعات')->assertSee('إلكترونيات');
         $this->get('/settings/registers')->assertOk()->assertSee('60000001')->assertSee('مصرف الراجحي - الحساب الجاري');
         $this->get('/cash?method=card')->assertOk()->assertSee('845.50');
         $found = $this->get('/products?q='.urlencode('شاحن'))->assertOk()->assertSee('شاحن سريع')->viewData('products');
         $this->assertSame(['شاحن سريع 25 واط'], $found->pluck('name')->all());
         $this->get('/customers?tab=companies')->assertOk()->assertSee('شركة الأفق')->assertDontSee('محمد العتيبي');
-        $this->get('/settings/accounts')->assertOk()->assertSee('البنك الأهلي - المبيعات')->assertSee('data-cols="accounts"', false)->assertSee('الآيبان / الرقم'); // جدول لا بطاقات
+        $this->get('/settings/accounts')->assertRedirect('/settings/payment-methods'); // الرابط القديم للحسابات المالية
+        $this->get('/settings/payment-methods')->assertOk()->assertSee('البنك الأهلي - المبيعات')->assertSee('id="pm-bank"', false)->assertSee('الآيبان / الرقم'); // جدول لكل نوع
         $this->get('/settings/roles')->assertOk()->assertSee('أمين مستودع');
         $this->get('/settings/users')->assertOk()->assertSee('cashier@sabeel.test');
     }
@@ -109,7 +113,7 @@ class WebPagesTest extends TestCase
     {
         $cashier = User::where('email', 'cashier@sabeel.test')->first();
         $this->actingAs($cashier)->get('/')->assertOk()->assertDontSee('الإعدادات');
-        foreach (['/settings', '/settings/home', '/settings/registers', '/settings/accounts', '/settings/users', '/settings/roles'] as $url) {
+        foreach (['/settings', '/settings/home', '/settings/registers', '/settings/payment-methods', '/settings/users', '/settings/roles'] as $url) {
             $this->get($url)->assertForbidden();
         }
     }

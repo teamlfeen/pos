@@ -17,7 +17,7 @@
                         <td class="whitespace-nowrap"><span class="badge {{ $r->statusBadge() }}">{{ __(PayrollRun::STATUSES[$r->status]) }}</span></td>
                     </tr>
                 @empty
-                    <tr><td colspan="8" class="py-10 text-center text-slate-500">{{ __('لا توجد مسيرات بعد. أنشئ مسير الشهر من اليسار.') }}</td></tr>
+                    <x-empty-row cols="8">{{ __('لا توجد مسيرات بعد. أنشئ مسير الشهر من اليسار.') }}</x-empty-row>
                 @endforelse
                 </tbody>
             </table>

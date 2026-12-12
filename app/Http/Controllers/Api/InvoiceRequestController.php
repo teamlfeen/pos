@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CashRegister;
 use App\Models\InvoiceRequest;
 use App\Models\Product;
+use App\Services\BelowCost;
 use App\Services\InvoiceRequestService;
 use App\Services\PriceLists;
 use App\Services\Pricing;
@@ -28,7 +29,7 @@ class InvoiceRequestController extends Controller
 
         return response()->json([
             'data' => $page->getCollection()->map(fn ($r) => $this->payload($r))->values(),
-            'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],
+            'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'per_page' => $page->perPage(), 'total' => $page->total()],
         ]);
     }
 
@@ -78,7 +79,8 @@ class InvoiceRequestController extends Controller
         $total = 0;
         $running = Promotions::running($est->id, (int) $register->branch_id);
         $list = PriceLists::resolve($est->id, $r->party, (int) $register->branch_id);
-        $items = array_map(function ($i) use ($products, $register, $est, $running, $list, &$total) {
+        $belowMode = BelowCost::mode($est);
+        $items = array_map(function ($i) use ($products, $register, $est, $running, $list, $belowMode, &$total) {
             $p = $products[$i['product_id']] ?? null;
             $unit = $p && ! empty($i['unit_id']) ? $p->units->firstWhere('id', (int) $i['unit_id']) : null;
             $price = $p ? $p->salePrice($unit, (int) $register->branch_id) : 0;
@@ -89,22 +91,35 @@ class InvoiceRequestController extends Controller
             $promoDiscount = round(min($promo['discount'], max(0, (float) $i['quantity'] * $price - (float) ($i['discount'] ?? 0))), 2);
             $line = $p ? Pricing::line((float) $i['quantity'], $price, (float) ($i['discount'] ?? 0) + $promoDiscount, Tax::forSale($p, $est)['vat_rate'], (bool) $est->prices_include_vat) : ['line_total' => 0];
             $total += $line['line_total'];
+            // السعر بعد الخصم أقل من التكلفة (TAS-3219): يعلّمه التطبيق قبل الإرسال، ويتصرف الصندوق حسب الإعداد
+            $below = $p && $belowMode !== 'allow' ? (BelowCost::lines([['name' => $p->name, 'quantity' => (float) $i['quantity'], 'net' => $line['net'], 'line_total' => $line['line_total'],
+                'discount' => $line['discount'], 'vat' => $line['vat'], 'unit_cost' => (float) $p->cost * ($unit ? (float) $unit->factor : 1.0)]])[0] ?? null) : null;
 
-            return ['product_id' => $i['product_id'], 'name' => $p?->name, 'unit_id' => $i['unit_id'] ?? null, 'unit' => $unit?->name ?? ($p ? Product::unitLabel($p->unit) : null),
+            return ['below_cost' => $below ? BelowCost::message($below) : null, 'product_id' => $i['product_id'], 'name' => $p?->name, 'unit_id' => $i['unit_id'] ?? null, 'unit' => $unit?->name ?? ($p ? Product::unitLabel($p->unit) : null),
                 'quantity' => (float) $i['quantity'], 'price' => $price, 'discount' => (float) ($i['discount'] ?? 0), 'promotion' => $promoDiscount > 0 ? $promo['promotion']->name : null, 'promotion_discount' => $promoDiscount, 'line_total' => round($line['line_total'], 2)];
         }, $r->items);
 
         $inv = $r->invoice;
+        // بعد الإصدار تُعرض أسطر الفاتورة كما صدرت: الكاشير قد يغيّر الأسعار أو يحوّل الطلب إلى أمر شغل، فلا تبقى أسطر الطلب مع إجمالي الفاتورة
+        if ($inv) {
+            $items = $inv->items()->with('product:id,unit')->orderBy('id')->get()->map(fn ($l) => [
+                'below_cost' => null, 'product_id' => $l->product_id, 'name' => $l->name, 'unit_id' => $l->product_unit_id,
+                'unit' => $l->unit_name ?: ($l->product ? Product::unitLabel($l->product->unit) : null),
+                // السعر كما يراه الموظف في الطلب: شامل الضريبة حين أسعار المنشأة شاملة
+                'quantity' => (float) $l->quantity, 'price' => round((float) $l->unit_price * ($est->prices_include_vat ? 1 + (float) $l->vat_rate / 100 : 1), 2), 'discount' => (float) $l->discount,
+                'promotion' => null, 'promotion_discount' => 0.0, 'line_total' => round((float) $l->line_total, 2),
+            ])->all();
+        }
 
         return [
             'id' => $r->id, 'key' => $r->public_id, 'number' => $r->number, 'status' => $r->status, 'status_label' => InvoiceRequest::STATUSES[$r->status] ?? $r->status,
             'cash_register' => ['id' => $register->id, 'name' => $register->name, 'branch' => $register->branch->only(['id', 'code', 'name'])],
             'party' => $r->party?->only(['id', 'name']),
             'notes' => $r->notes, 'reject_reason' => $r->reject_reason,
-            'items' => $items, 'estimated_total' => round($total, 2),
+            'items' => $items, 'estimated_total' => round($total, 2), 'below_cost_mode' => $belowMode,
             'created_at' => $r->created_at?->toIso8601String(), 'processed_at' => $r->processed_at?->toIso8601String(),
             'invoice' => $inv ? [
-                'id' => $inv->id, 'number' => $inv->number, 'total' => (float) $inv->total, 'vat' => (float) $inv->vat,
+                'id' => $inv->id, 'key' => $inv->public_id, 'number' => $inv->number, 'total' => (float) $inv->total, 'vat' => (float) $inv->vat,
                 'public_url' => \App\Support\StoreDomain::route('invoices.public', $inv->public_token),
                 'pdf_url' => \App\Support\StoreDomain::route('invoices.public.pdf', $inv->public_token),
             ] : null,

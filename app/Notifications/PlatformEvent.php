@@ -24,6 +24,6 @@ class PlatformEvent extends Notification
             $mail->line($line);
         }
 
-        return $mail->action(__('فتح المتجر في لوحة المنصة'), route('admin.stores.show', $this->store))->salutation(config('app.name'));
+        return $mail->action(__('فتح المتجر في لوحة المنصة'), route('admin.stores.show', $this->store))->salutation(\App\Support\Brand::name());
     }
 }

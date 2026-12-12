@@ -4,12 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\Category;
 use App\Models\Location;
+use App\Models\Product;
 use App\Models\StockCount;
 use App\Services\StockCountService;
 use App\Support\DateRange;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /** جرد المخزون: قائمة الجلسات، العد بالباركود، الاعتماد كتسوية، وطباعة ورقة الجرد وتقرير الفروقات */
@@ -51,8 +53,9 @@ class StockCountController extends Controller
         abort_unless($user->can('stock-count'), 403);
         $data = $request->validate([
             'location_id' => ['required', 'integer'],
-            'scope' => ['required', 'in:full,category'],
+            'scope' => ['required', 'in:full,category,storage'],
             'category_id' => ['nullable', 'required_if:scope,category', 'integer'],
+            'storage' => ['nullable', 'required_if:scope,storage', Rule::in(array_keys(Product::STORAGE))],
             'blind' => ['nullable', 'boolean'],
             'notes' => ['nullable', 'string', 'max:500'],
         ]);

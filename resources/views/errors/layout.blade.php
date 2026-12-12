@@ -23,7 +23,7 @@
     <link rel="apple-touch-icon" href="{{ asset('brand/apple-touch-icon.png') }}">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ $title }} — {{ config('app.name') }}</title>
+    <title>{{ $title }} — {{ \App\Support\Brand::name() }}</title>
     <script>
         if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
             document.documentElement.classList.add('dark');
@@ -41,9 +41,9 @@
         @if ($code === 419 || $code === 429)
             <a href="{{ url()->current() }}" class="btn btn-primary">{{ __('إعادة المحاولة') }}</a>
         @elseif ($code === 401)
-            <a href="{{ route('login') }}" class="btn btn-primary">{{ __('تسجيل الدخول') }}</a>
+            <a href="{{ request()->is('admin', 'admin/*') ? route('admin.login') : route('login') }}" class="btn btn-primary">{{ __('تسجيل الدخول') }}</a>
         @endif
-        <a href="{{ url('/') }}" @class(['btn', 'btn-primary' => ! in_array($code, [401, 419, 429]), 'btn-ghost border border-slate-300 dark:border-slate-700' => in_array($code, [401, 419, 429])])>{{ __('الصفحة الرئيسية') }}</a>
+        <a href="{{ request()->is('admin', 'admin/*') ? route('admin.dashboard') : url('/') }}" @class(['btn', 'btn-primary' => ! in_array($code, [401, 419, 429]), 'btn-ghost border border-slate-300 dark:border-slate-700' => in_array($code, [401, 419, 429])])>{{ __('الصفحة الرئيسية') }}</a>
     </div>
 </main>
 </body>

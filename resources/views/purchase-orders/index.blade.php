@@ -49,7 +49,7 @@
                         <td><span class="badge {{ PO::TONES[$o->status] }} whitespace-nowrap">{{ __(PO::STATUSES[$o->status]) }}</span></td>
                     </tr>
                 @empty
-                    <tr><td colspan="7" class="py-10 text-center text-slate-500">{{ $tab !== 'all' ? __('لا توجد أوامر هنا.') : __('لا توجد أوامر.') }} {{ __('أنشئ أمر شراء، أرسله للمورد برابط أو PDF، واستلم البضاعة على دفعات — كل استلام يصبح فاتورة مشتريات ويدخل المخزون.') }}</td></tr>
+                    <x-empty-row cols="7">{{ $tab !== 'all' ? __('لا توجد أوامر هنا.') : __('لا توجد أوامر.') }} {{ __('أنشئ أمر شراء، أرسله للمورد برابط أو PDF، واستلم البضاعة على دفعات — كل استلام يصبح فاتورة مشتريات ويدخل المخزون.') }}</x-empty-row>
                 @endforelse
             </tbody>
         </table>

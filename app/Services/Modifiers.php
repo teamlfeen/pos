@@ -90,6 +90,7 @@ class Modifiers
     /** نص الخيارات تحت اسم الصنف: «كبير، + جبن إضافي» */
     public static function text(?array $picked): string
     {
-        return implode(__('، '), array_map(fn ($m) => $m['name'], $picked ?? []));
+        // سطر «طلب مستعجل» من نموذج الطلب (TAS-2924) نصه ثابت فيُترجم عند العرض
+        return implode(__('، '), array_map(fn ($m) => ($m['form'] ?? null) === 'rush' ? __($m['name']) : $m['name'], $picked ?? []));
     }
 }

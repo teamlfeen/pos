@@ -70,7 +70,8 @@ class PermissionRegistryTest extends TestCase
         $this->assertGreaterThan(80, $routes->count());
 
         $lost = [];
-        foreach (Role::where('establishment_id', $this->owner->establishment_id)->get() as $role) {
+        // دور «موظف استقبال» جديد (TAS-3286) لا صفحات سابقة له يحافظ عليها
+        foreach (Role::where('establishment_id', $this->owner->establishment_id)->whereNotIn('name', array_keys(Role::WORKSHOP_DEFAULTS))->get() as $role) {
             $user = User::where('role_id', $role->id)->first() ?? $this->userWith($role->permissions, 'نسخة '.$role->name);
             foreach ($routes as $route) {
                 if ($user->canRoute($route->getName())) {
@@ -134,9 +135,24 @@ class PermissionRegistryTest extends TestCase
         $this->assertNotContains('sell', $old);
     }
 
+    public function test_pos_offers_quick_add_only_with_the_create_product_action(): void
+    {
+        // طلب حسن #122: من يملك «المخزون» دون «إضافة صنف» لا يرى زر الإضافة السريعة الذي يرفضه الحفظ
+        $pos = route('pos', ['register' => \App\Models\CashRegister::whereIn('branch_id', Branch::where('establishment_id', $this->owner->establishment_id)->pluck('id'))->value('id')]);
+        $editor = $this->userWith(Permissions::compile(['pos.view', 'products.view', 'products.edit']), 'محرر أصناف');
+        $this->assertTrue($editor->can('stock'));
+        $this->actingAs($editor)->get($pos)->assertOk()->assertSee('CAN_ADD = false', false);
+        $this->post(route('products.quick'), ['name' => 'صنف سريع', 'price' => 7])->assertForbidden();
+
+        $creator = $this->userWith(Permissions::compile(['pos.view', 'products.view', 'products.create']), 'منشئ أصناف');
+        $this->actingAs($creator)->get($pos)->assertOk()->assertSee('CAN_ADD = true', false);
+    }
+
     public function test_owner_saves_a_custom_role_from_the_tree_editor(): void
     {
-        $this->actingAs($this->owner)->get(route('roles.index'))->assertOk()->assertSee('data-perm-tree', false)->assertSee(__('نسخ كدور خاص'));
+        $this->actingAs($this->owner)->get(route('roles.index'))->assertOk()->assertSee('data-perm-tree', false)->assertSee(__('نسخ كدور خاص'))
+            // جدول لا بطاقات: الأساسية أولًا ثم الخاصة
+            ->assertSeeInOrder(['<table class="table">', 'الدور', 'النوع', 'المستخدمون', 'الإجراءات المسموحة', 'حد الخصم', 'الأقسام المتاحة', 'data-role-row'], false);
 
         $this->actingAs($this->owner)->post(route('roles.store'), ['name' => 'مراجع مشتريات', 'permissions' => ['purchases.view', 'purchases.print', 'purchase-orders.view']])
             ->assertSessionHasNoErrors();

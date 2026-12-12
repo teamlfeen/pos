@@ -53,6 +53,19 @@ class InvoiceA4Test extends TestCase
         $this->assertStringStartsWith('%PDF', $pdf->getContent());
     }
 
+    /** BUG-3858: الصفحة تطبع نفسها فور اكتمال تحميلها وخطوطها، بلا انتظار ثابت يؤخر نافذة الطباعة */
+    public function test_autoprint_pages_print_as_soon_as_loaded(): void
+    {
+        $invoice = $this->sell(null);
+
+        foreach (['thermal', 'a4'] as $format) {
+            $this->get(route('invoices.print', [$invoice, 'format' => $format, 'autoprint' => 1]))->assertOk()
+                ->assertSee("addEventListener('load', () => (document.fonts?.ready ?? Promise.resolve()).then(() => print()))", false)
+                ->assertDontSee('setTimeout(() => print()', false);
+            $this->get(route('invoices.print', [$invoice, 'format' => $format]))->assertOk()->assertDontSee('.then(() => print())', false);
+        }
+    }
+
     public function test_public_link_shows_simplified_invoice_for_walk_in_customer(): void
     {
         $invoice = $this->sell(null);

@@ -3,6 +3,9 @@
 namespace App\Services;
 
 use App\Models\CashRegister;
+use App\Models\CustomerMeasurement;
+use App\Models\Establishment;
+use App\Models\InvoiceRequest;
 use App\Models\Location;
 use App\Models\Party;
 use App\Models\Product;
@@ -10,6 +13,8 @@ use App\Models\User;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderPhoto;
 use App\Support\DocumentNumber;
+use App\Support\StoreDomain;
+use App\Support\Tailoring;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -33,11 +38,11 @@ class WorkOrderService
             : null;
         $kind = isset(WorkOrder::KINDS[$data['kind'] ?? '']) ? $data['kind'] : ($center?->service_kind ?? 'general');
 
-        return WorkOrder::create([
+        $order = WorkOrder::create([
             'establishment_id' => $user->establishment_id, 'branch_id' => $branch->id, 'location_id' => $center?->id, 'kind' => $kind,
             'number' => DocumentNumber::next($user->establishment_id, $branch->id, 'work_order', $branch->code),
             'queue_no' => $this->nextQueue($branch->id, $center?->id),
-            'intake' => self::intake($data['intake'] ?? [], $kind) ?: null,
+            'intake' => self::intake($data['intake'] ?? [], $kind, $user->establishment) ?: null,
             'items' => $this->items($user, $data['items'] ?? []) ?: null,
             'party_id' => $party?->id,
             'customer_name' => $party ? null : ($data['customer_name'] ?? null),
@@ -47,6 +52,9 @@ class WorkOrderService
             'technician_id' => $this->technician($user, $data['technician_id'] ?? null),
             'status' => 'new', 'user_id' => $user->id,
         ]);
+        $this->saveMeasure($order, $data['intake'] ?? [], $user);
+
+        return $order;
     }
 
     /** تحديث تقرير الفني والملاحظات والقطع والأجور (قبل طلب الفاتورة فقط) */
@@ -54,7 +62,12 @@ class WorkOrderService
     {
         $fields = collect($data)->only(['report', 'notes', 'estimate', 'promised_on', 'item', 'identifier', 'problem'])->all();
         if (array_key_exists('intake', $data)) {
-            $fields['intake'] = self::intake($data['intake'] ?? [], $order->kind) ?: null;
+            $in = $data['intake'] ?? [];
+            // نموذج الموقع لا يرسل قائمة الفحص (يعبّئها موظف المعاينة من التطبيق): تبقى كما هي ما لم تُرسل
+            if (! array_key_exists('checks', $in) && ! empty($order->intake['checks'])) {
+                $in['checks'] = $order->intake['checks'];
+            }
+            $fields['intake'] = self::intake($in, $order->kind, $order->establishment) ?: null;
         }
         if (array_key_exists('tasks', $data)) {
             $fields['tasks'] = self::tasks($data['tasks'] ?? []);
@@ -69,8 +82,26 @@ class WorkOrderService
             $fields['items'] = $this->markAdded($order, $this->items($user, $data['items'] ?? []));
         }
         $order->update($fields);
+        if (array_key_exists('intake', $data)) {
+            $this->saveMeasure($order, $data['intake'] ?? [], $user);
+        }
 
         return $order;
+    }
+
+    /** «احفظ المقاس في ملف العميل»: يحدّث المقاس المختار إن كان للعميل نفسه وبالقالب نفسه، وإلا يضيف مقاسًا جديدًا، ويربطه بالأمر */
+    private function saveMeasure(WorkOrder $order, array $in, User $user): void
+    {
+        $m = $order->intake['measure'] ?? null;
+        if (! $order->isTailoring() || ! $order->party_id || empty($in['save_measure']) || empty($m['values']) || empty($m['template'])) {
+            return;
+        }
+        $row = ['person' => $m['person'] ?? null, 'template' => $m['template'], 'template_label' => $m['title'], 'measures' => $m['values'], 'notes' => $m['notes'] ?? null, 'user_id' => $user->id];
+        $saved = ! empty($m['id']) ? CustomerMeasurement::where('party_id', $order->party_id)->where('template', $m['template'])->find($m['id']) : null;
+        $saved ? $saved->update($row) : ($saved = CustomerMeasurement::create($row + ['establishment_id' => $order->establishment_id, 'party_id' => $order->party_id]));
+        $intake = $order->intake;
+        $intake['measure']['id'] = $saved->id;
+        $order->forceFill(['intake' => $intake])->save();
     }
 
     public function setStatus(WorkOrder $order, string $status, User $user): WorkOrder
@@ -78,7 +109,7 @@ class WorkOrderService
         if (! in_array($status, WorkOrder::NEXT[$order->status] ?? [], true)) {
             throw ValidationException::withMessages(['status' => __('لا يمكن نقل الأمر من «:from» إلى «:to».', ['from' => __(WorkOrder::STATUSES[$order->status]), 'to' => __(WorkOrder::STATUSES[$status] ?? $status)])]);
         }
-        if ($status === 'ready' && ! trim((string) $order->report)) {
+        if ($status === 'ready' && ! $order->isTailoring() && ! trim((string) $order->report)) {
             throw ValidationException::withMessages(['report' => __('اكتب تقرير الفني (ما تم إصلاحه) قبل أن يصير جاهزًا.')]);
         }
         if ($status === 'delivered' && $order->items && $order->invoiceRequest?->status !== 'accepted') {
@@ -96,10 +127,10 @@ class WorkOrderService
     }
 
     /** طلب فاتورة إلى صندوق الفرع بالقطع والأجور، والكاشير يحصّل ويصدر الفاتورة */
-    public function requestInvoice(WorkOrder $order, int $registerId, User $user): \App\Models\InvoiceRequest
+    public function requestInvoice(WorkOrder $order, int $registerId, User $user): InvoiceRequest
     {
-        if (! $order->items) {
-            throw ValidationException::withMessages(['items' => __('أضف القطع أو الأجور أولًا.')]);
+        if (! $order->items && ! ((float) $order->estimate > 0)) {
+            throw ValidationException::withMessages(['items' => __('أضف القطع أو الأجور، أو اكتب قيمة الأمر، أولًا.')]);
         }
         if ($order->invoice_request_id && in_array($order->invoiceRequest?->status, ['pending', 'accepted'], true)) {
             throw ValidationException::withMessages(['items' => __('أُرسل طلب الفاتورة مسبقًا (:number).', ['number' => $order->invoiceRequest->number])]);
@@ -108,8 +139,13 @@ class WorkOrderService
 
         // السعر يُثبَّت من الأمر (السعر المكتوب أو سعر الصنف الآن)، فإجمالي الفاتورة = إجمالي الأمر بلا عروض تلقائية
         $order->loadMissing('establishment');
-        $prices = array_column($order->costing()['lines'], 'price');
-        $items = array_map(fn ($i, $k) => ['price' => $prices[$k] ?? ($i['price'] ?? null)] + $i, $order->items, array_keys($order->items));
+        $lines = $order->costing()['lines'];
+        $prices = array_column($lines, 'price');
+        $items = array_map(fn ($i, $k) => ['price' => $prices[$k] ?? ($i['price'] ?? null)] + $i, $order->items ?? [], array_keys($order->items ?? []));
+        // أجرة العمل من قيمة الأمر (WorkOrder::costing) سطرًا في الطلب
+        if ($fee = collect($lines)->firstWhere('fee', true)) {
+            $items[] = ['product_id' => $fee['product_id'], 'unit_id' => null, 'quantity' => 1, 'price' => $fee['price'], 'discount' => 0, 'desc' => $order->workSummary()];
+        }
 
         return DB::transaction(function () use ($order, $register, $user, $items) {
             $req = $this->requests->submit($register, [
@@ -156,16 +192,30 @@ class WorkOrderService
             ->filter(fn ($r) => $r['text'] !== '')->values()->all();
     }
 
-    /** بيانات الاستلام حسب النوع: العداد والوقود (0–8) للسيارة، والرمز للجهاز، والملحقات والحالة ونقاط الضرر للكل */
-    public static function intake(array $in, string $kind): array
+    /**
+     * بيانات الاستلام حسب النوع: العداد والوقود (0–8) للسيارة، ورمز القفل للجهاز، وقائمة الفحص ونقاط الضرر على رسمة النوع للسيارة والجهاز،
+     * والملحقات والحالة للكل
+     */
+    public static function intake(array $in, string $kind, ?Establishment $est = null): array
     {
+        if ($kind === 'tailoring') {
+            return self::tailoringIntake($in, $est);
+        }
+        $views = WorkOrder::viewsFor($kind);
+        $checks = WorkOrder::checksFor($kind);
         $out = [
             'accessories' => collect($in['accessories'] ?? [])->map(fn ($a) => mb_substr(trim((string) $a), 0, 60))->filter()->unique()->values()->take(30)->all(),
             'condition' => mb_substr(trim((string) ($in['condition'] ?? '')), 0, 1000),
-            'damage' => collect($in['damage'] ?? [])->filter(fn ($d) => isset(WorkOrder::VIEWS[$d['v'] ?? '']) && is_numeric($d['x'] ?? null) && is_numeric($d['y'] ?? null))
+            'damage' => collect($in['damage'] ?? [])->filter(fn ($d) => isset($views[$d['v'] ?? '']) && is_numeric($d['x'] ?? null) && is_numeric($d['y'] ?? null))
                 ->map(fn ($d) => ['v' => $d['v'], 'x' => round(min(100, max(0, (float) $d['x'])), 1), 'y' => round(min(100, max(0, (float) $d['y'])), 1), 'note' => mb_substr(trim((string) ($d['note'] ?? '')), 0, 120)])
                 ->values()->take(40)->all(),
         ];
+        if (in_array($kind, ['vehicle', 'device'], true)) {
+            $out['checks'] = collect(is_array($in['checks'] ?? null) ? $in['checks'] : [])
+                ->filter(fn ($c, $k) => isset($checks[$k]) && isset(WorkOrder::CHECK_STATES[is_array($c) ? ($c['s'] ?? '') : $c]))
+                ->map(fn ($c) => array_filter(['s' => is_array($c) ? $c['s'] : $c, 'note' => is_array($c) ? (mb_substr(trim((string) ($c['note'] ?? '')), 0, 120) ?: null) : null]))
+                ->sortBy(fn ($c, $k) => array_search($k, array_keys($checks), true))->all();
+        }
         if ($kind === 'vehicle') {
             $out['odometer'] = is_numeric($in['odometer'] ?? null) ? (int) min(9999999, max(0, $in['odometer'])) : null;
             $out['fuel'] = is_numeric($in['fuel'] ?? null) ? (int) min(8, max(0, $in['fuel'])) : null;
@@ -173,11 +223,43 @@ class WorkOrderService
         if ($kind === 'device') {
             $out['passcode'] = mb_substr(trim((string) ($in['passcode'] ?? '')), 0, 40);
         }
-        if ($kind !== 'vehicle') {
-            $out['damage'] = [];
-        }
 
         return array_filter($out, fn ($v) => $v !== null && $v !== '' && $v !== []);
+    }
+
+    /**
+     * أمر التفصيل: عدد القطع، والمقاس (نسخة من القالب وقيمه وصاحبه، ورقم المقاس المحفوظ إن وُجد)، والتفصيلات من خيارات القالب،
+     * والقماش (من المحل أو من العميل، بوصفه وأمتاره)، وموعد البروفة
+     */
+    public static function tailoringIntake(array $in, ?Establishment $est): array
+    {
+        $tpls = Tailoring::templates($est);
+        $m = is_array($in['measure'] ?? null) ? $in['measure'] : [];
+        $key = isset($tpls[$m['template'] ?? '']) ? $m['template'] : null;
+        $values = Tailoring::measures(is_array($m['values'] ?? null) ? $m['values'] : []);
+        $measure = $key || $values ? array_filter([
+            'template' => $key, 'title' => $key ? $tpls[$key]['label'] : null,
+            'person' => mb_substr(trim((string) ($m['person'] ?? '')), 0, 80) ?: null,
+            'values' => $values, 'notes' => mb_substr(trim((string) ($m['notes'] ?? '')), 0, 1000) ?: null,
+            'id' => is_numeric($m['id'] ?? null) ? (int) $m['id'] : null,
+        ], fn ($v) => $v !== null && $v !== []) : null;
+        $styles = $key ? ($tpls[$key]['styles'] ?? []) : [];
+        $style = collect(is_array($in['style'] ?? null) ? $in['style'] : [])
+            ->filter(fn ($v, $k) => isset($styles[$k]) && is_string($v) && trim($v) !== '')->map(fn ($v) => mb_substr(trim($v), 0, 60))->all();
+        $f = is_array($in['fabric'] ?? null) ? $in['fabric'] : [];
+        $fabric = array_filter([
+            'source' => isset(WorkOrder::FABRIC_SOURCES[$f['source'] ?? '']) ? $f['source'] : null,
+            'text' => mb_substr(trim((string) ($f['text'] ?? '')), 0, 150) ?: null,
+            'meters' => is_numeric($f['meters'] ?? null) && (float) $f['meters'] > 0 ? round(min(999, (float) $f['meters']), 2) : null,
+        ], fn ($v) => $v !== null);
+        $fitting = ! empty($in['fitting_on']) && strtotime((string) $in['fitting_on']) ? date('Y-m-d', strtotime((string) $in['fitting_on'])) : null;
+
+        return array_filter([
+            'pieces' => is_numeric($in['pieces'] ?? null) ? (int) min(999, max(1, $in['pieces'])) : null,
+            'measure' => $measure, 'style' => $style,
+            'style_notes' => mb_substr(trim((string) ($in['style_notes'] ?? '')), 0, 1000) ?: null,
+            'fabric' => $fabric, 'fitting_on' => $fitting,
+        ], fn ($v) => $v !== null && $v !== '' && $v !== []);
     }
 
     /** رقم الدور اليومي لكل مركز (أو للفرع) */
@@ -195,15 +277,47 @@ class WorkOrderService
     {
         $order->forceFill(['upload_token' => Str::random(40), 'upload_expires_at' => now()->addHours(2)])->save();
 
-        return \App\Support\StoreDomain::route('work-orders.upload', $order->upload_token);
+        return StoreDomain::route('work-orders.upload', $order->upload_token);
     }
 
     /** توقيع العميل على ورقة الموافقة (أو التراجع عنه) */
-    public function approve(WorkOrder $order, ?string $name, User $user): void
+    public function approve(WorkOrder $order, ?string $name, User $user, ?string $signature = null): void
     {
+        if ($order->approved_signature) {
+            Storage::disk('local')->delete($order->approved_signature);
+        }
         $order->forceFill($name !== null
-            ? ['approved_at' => now(), 'approved_name' => mb_substr($name, 0, 120), 'approved_by' => $user->id]
-            : ['approved_at' => null, 'approved_name' => null, 'approved_by' => null])->save();
+            ? ['approved_at' => now(), 'approved_name' => mb_substr($name, 0, 120), 'approved_by' => $user->id, 'approved_signature' => $signature ? $this->signature($order, $signature) : null]
+            : ['approved_at' => null, 'approved_name' => null, 'approved_by' => null, 'approved_signature' => null])->save();
+    }
+
+    /** توقيع العميل المرسوم (PNG بصيغة data URL أو base64) يُحفظ على القرص الخاص بعد التحقق أنه صورة */
+    private function signature(WorkOrder $order, string $data): string
+    {
+        $bytes = base64_decode(preg_replace('#^data:image/png;base64,#', '', $data), true);
+        $img = $bytes && strlen($bytes) <= 512 * 1024 ? @imagecreatefromstring($bytes) : false;
+        if (! $img) {
+            throw ValidationException::withMessages(['signature' => __('التوقيع غير صالح، وقّع مرة أخرى.')]);
+        }
+        imagesavealpha($img, true);
+        ob_start();
+        imagepng($img, null, 9);
+        $png = ob_get_clean();
+        imagedestroy($img);
+        $path = 'work-orders/'.$order->establishment_id.'/'.$order->id.'-sign-'.Str::lower(Str::random(8)).'.png';
+        Storage::disk('local')->put($path, $png);
+
+        return $path;
+    }
+
+    /** رابط تقرير الفحص للعميل: رمز ثابت للأمر يُنشأ عند أول مشاركة */
+    public function reportLink(WorkOrder $order): string
+    {
+        if (! $order->report_token) {
+            $order->forceFill(['report_token' => Str::random(40)])->save();
+        }
+
+        return $order->reportUrl();
     }
 
     public function deletePhoto(WorkOrderPhoto $photo): void

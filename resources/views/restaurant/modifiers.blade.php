@@ -33,7 +33,7 @@
                     <div class="mt-3 flex items-center gap-3 text-sm">
                         <button type="button" class="text-slate-600 underline-offset-4 hover:underline dark:text-slate-300" onclick='openMod({{ json_encode([
                             'name' => $g->name, 'name_en' => $g->name_en, 'required' => $g->min_select > 0 ? '1' : '0', 'max_select' => $g->max_select, 'is_active' => $g->is_active ? '1' : '0',
-                            'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'name' => $o->name, 'name_en' => $o->name_en, 'price' => (float) $o->price, 'is_default' => $o->is_default, 'product_id' => $o->product_id, 'quantity' => $o->product_id ? (float) $o->quantity : null])->values(),
+                            'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'image_url' => $o->imageUrl(), 'name' => $o->name, 'name_en' => $o->name_en, 'price' => (float) $o->price, 'is_default' => $o->is_default, 'product_id' => $o->product_id, 'quantity' => $o->product_id ? (float) $o->quantity : null])->values(),
                             'products' => $g->products->pluck('id')->values(),
                         ]) }}, "{{ route('restaurant.modifiers.update', $g) }}")'>{{ __('تعديل') }}</button>
                         <form method="POST" action="{{ route('restaurant.modifiers.destroy', $g) }}" onsubmit="return confirm(@js(__('حذف «:name»؟ لا تتأثر الفواتير السابقة.', ['name' => $g->name])))">@csrf @method('DELETE')<button class="text-rose-600 underline-offset-4 hover:underline">{{ __('حذف') }}</button></form>
@@ -43,7 +43,7 @@
         </div>
     @endif
 
-    <x-form-dialog id="dlg-mod" :label="__('مجموعة إضافات')" :action="route('restaurant.modifiers.store')" :wide="true" :tabs="true">
+    <x-form-dialog id="dlg-mod" :label="__('مجموعة إضافات')" :action="route('restaurant.modifiers.store')" :wide="true" :tabs="true" :multipart="true">
         <div class="fd-sec">{{ __('المجموعة والخيارات') }}</div>
         <div><label class="label" for="m-name">{{ __('اسم المجموعة') }}</label><input id="m-name" name="name" class="input" required maxlength="80" placeholder="{{ __('الحجم، الإضافات، بدون…') }}"></div>
         <div><label class="label" for="m-name-en">{{ __('الاسم بالإنجليزي') }}</label><input id="m-name-en" name="name_en" class="input" maxlength="80" dir="ltr" placeholder="Size, Extras…"></div>
@@ -101,6 +101,10 @@
             const n = mRow++, div = document.createElement('div');
             div.className = 'rounded-lg border border-slate-200 p-2 dark:border-slate-700';
             div.innerHTML = `<div class="flex items-center gap-2"><input type="hidden" name="options[${n}][id]" value="${o.id || ''}">
+                <label class="relative grid h-10 w-10 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-lg border border-dashed border-slate-300 text-slate-400 hover:border-slate-500 dark:border-slate-600" title="${__('صورة الخيار (تظهر في المتجر)')}" data-opt-img>
+                    ${o.image_url ? `<img src="${mEsc(o.image_url)}" alt="" class="h-full w-full object-cover">` : '<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-8 7"/></svg>'}
+                    <input type="file" name="options[${n}][image]" accept="image/*" class="sr-only" aria-label="${__('صورة الخيار (تظهر في المتجر)')}">
+                    <input type="hidden" name="options[${n}][remove_image]" value="0"></label>
                 <input name="options[${n}][name]" class="input min-w-0 flex-1" maxlength="80" placeholder="${__('اسم الخيار')}" aria-label="${__('اسم الخيار')}">
                 <input name="options[${n}][price]" type="number" min="0" step="0.01" class="input w-24 tabular-nums" placeholder="0.00" aria-label="${__('السعر الإضافي')}" dir="ltr">
                 <label class="flex shrink-0 items-center gap-1 text-xs text-slate-600 dark:text-slate-300" title="${__('مختار مسبقًا في نقطة البيع')}"><input type="checkbox" name="options[${n}][is_default]" value="1" class="rounded">${__('افتراضي')}</label>
@@ -123,6 +127,10 @@
             part.value = o.product_id || ''; qty.value = o.product_id && o.quantity ? +o.quantity : '';
             const sync = () => { qty.disabled = !part.value; qty.required = !!part.value; if (part.value && !qty.value) qty.value = 1; if (!part.value) qty.value = ''; div.querySelector('[data-unit-label]').textContent = part.selectedOptions[0]?.dataset.unit || ''; };
             part.addEventListener('change', sync); sync();
+            // معاينة الصورة المختارة، والنقر المزدوج يزيل الحالية
+            const img = div.querySelector('[data-opt-img]'), file = img.querySelector('[type=file]');
+            file.addEventListener('change', () => { const f = file.files[0]; if (!f) return; img.querySelector('img,svg')?.remove(); img.insertAdjacentHTML('afterbegin', `<img src="${URL.createObjectURL(f)}" alt="" class="h-full w-full object-cover">`); img.querySelector('[name$="[remove_image]"]').value = '0'; });
+            img.addEventListener('dblclick', e => { e.preventDefault(); if (!img.querySelector('img')) return; img.querySelector('img').remove(); file.value = ''; img.querySelector('[name$="[remove_image]"]').value = '1'; img.insertAdjacentHTML('afterbegin', '<span class="text-lg">+</span>'); });
             div.querySelector('[data-del]').addEventListener('click', () => { div.remove(); if (!mOpts.children.length) mAddRow(); });
             mOpts.append(div);
         }

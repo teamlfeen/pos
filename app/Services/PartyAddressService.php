@@ -13,19 +13,24 @@ class PartyAddressService
     {
         return [
             'label' => ['required', 'string', 'max:100'],
+            'short_address' => ['nullable', 'regex:/^[A-Za-z]{4}\d{4}$/'],
+            'region' => ['nullable', 'string', 'max:60'],
             'city' => ['nullable', 'string', 'max:100'],
             'district' => ['nullable', 'string', 'max:100'],
             'street' => ['nullable', 'string', 'max:150'],
             'building' => ['nullable', 'string', 'max:20'],
+            'additional_number' => ['nullable', 'digits:4'],
             'postal_code' => ['nullable', 'digits:5'],
             'details' => ['nullable', 'string', 'max:255'],
             'phone' => ['nullable', 'regex:/^(\+?966|0)?5\d{8}$/'],
             'contact_name' => ['nullable', 'string', 'max:100'],
             'is_default' => ['nullable', 'boolean'],
+            'lat' => ['nullable', 'numeric', 'between:-90,90', 'required_with:lng'],
+            'lng' => ['nullable', 'numeric', 'between:-180,180', 'required_with:lat'],
         ];
     }
 
-    public const MESSAGES = ['phone.regex' => 'يجب أن يكون رقم الجوال سعوديًا (05xxxxxxxx).'];
+    public const MESSAGES = ['phone.regex' => 'يجب أن يكون رقم الجوال سعوديًا (05xxxxxxxx).', 'short_address.regex' => 'العنوان المختصر 4 أحرف متبوعة بـ 4 أرقام، مثل ABCD1234.'];
 
     public function save(Party $party, string $kind, array $data, ?PartyAddress $address = null): PartyAddress
     {
@@ -33,6 +38,14 @@ class PartyAddressService
             $row = collect($data)->only(PartyAddress::FIELDS)->map(fn ($v) => $v === '' ? null : $v)->all();
             if (! empty($row['phone'])) {
                 $row['phone'] = preg_replace('/^(\+?966)/', '0', $row['phone']);
+            }
+            if (! empty($row['short_address'])) {
+                $row['short_address'] = strtoupper($row['short_address']);
+            }
+            foreach (['lat', 'lng'] as $k) {
+                if (isset($row[$k])) {
+                    $row[$k] = round((float) $row[$k], 7);
+                }
             }
             $first = ! $party->addresses()->where('kind', $kind)->whereKeyNot($address?->id)->exists();
             $default = $first || ! empty($data['is_default']) || ($address?->is_default && ! array_key_exists('is_default', $data));

@@ -21,7 +21,7 @@
                 <a href="{{ route('purchase-requests.index', array_filter(['tab' => $k, 'q' => request('q')])) }}" @class(['whitespace-nowrap rounded-lg px-3 py-1', 'bg-white font-semibold shadow-sm dark:bg-slate-950' => $tab === $k, 'text-slate-500' => $tab !== $k])>{{ __($l) }} <span class="text-xs tabular-nums text-slate-400">{{ $k === 'all' ? $counts->sum() : ($counts[$k] ?? 0) }}</span></a>
             @endforeach
         </div>
-        <form class="flex gap-2"><input type="hidden" name="tab" value="{{ $tab }}"><input name="q" value="{{ request('q') }}" class="input !w-44 !py-1.5 text-sm" placeholder="{{ __('رقم الطلب') }}"></form>
+        <form class="flex gap-2"><input type="hidden" name="tab" value="{{ $tab }}"><input name="q" value="{{ request('q') }}" class="input !w-44 !py-1.5 text-sm" placeholder="{{ __('ابحث برقم الطلب') }}"></form>
     </div>
 
     <form method="GET" action="{{ route('purchase-orders.create') }}" id="pr-merge">
@@ -49,7 +49,7 @@
                             <td><span class="badge {{ PR::TONES[$r->status] }} whitespace-nowrap">{{ __(PR::STATUSES[$r->status]) }}</span>@if ($r->purchaseOrder)<div class="text-xs"><a href="{{ route('purchase-orders.show', $r->purchaseOrder) }}" class="text-slate-500 hover:underline" dir="ltr">{{ $r->purchaseOrder->number }}</a></div>@endif</td>
                         </tr>
                     @empty
-                        <tr><td colspan="7" class="py-10 text-center text-slate-500">{{ $tab !== 'all' ? __('لا توجد طلبات هنا.') : __('لا توجد طلبات.') }} {{ __('يطلب الموظف الأصناف التي يحتاجها فرعه (من هنا أو من التطبيق)، ويعتمدها مسؤول المشتريات ويحوّلها إلى أمر شراء للمورد.') }}</td></tr>
+                        <x-empty-row cols="7">{{ $tab !== 'all' ? __('لا توجد طلبات هنا.') : __('لا توجد طلبات.') }} {{ __('يطلب الموظف الأصناف التي يحتاجها فرعه (من هنا أو من التطبيق)، ويعتمدها مسؤول المشتريات ويحوّلها إلى أمر شراء للمورد.') }}</x-empty-row>
                     @endforelse
                 </tbody>
             </table>

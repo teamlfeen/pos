@@ -52,7 +52,7 @@
                     <td class="whitespace-nowrap text-sm"><a href="{{ route('gift-cards.print', $c) }}" target="_blank" class="act" title="{{ __('طباعة') }}" aria-label="{{ __('طباعة') }}"><x-icon name="print" class="size-4" /></a></td>
                 </tr>
             @empty
-                <tr><td colspan="9" class="py-10 text-center text-slate-500">{{ request('q') ? __('لا توجد بطاقات تطابق البحث.') : __('لا توجد بطاقات.') }}</td></tr>
+                <x-empty-row cols="9">{{ request('q') ? __('لا توجد بطاقات تطابق البحث.') : __('لا توجد بطاقات.') }}</x-empty-row>
             @endforelse
             </tbody>
         </table>
@@ -68,6 +68,8 @@
             </div></div>
         <div><label class="label" for="sl-qty">{{ __('عدد البطاقات') }}</label><input id="sl-qty" name="quantity" type="number" min="1" max="100" value="{{ old('quantity', 1) }}" class="input" dir="ltr"><div class="mt-1 text-xs text-slate-500">{{ __('أكثر من بطاقة = إصدار واحد يُطبع معًا (هدايا موظفين، شركات).') }}</div></div>
         @include('gift-cards.validity', ['px' => 'sl'])
+        <div class="fd-sec">{{ __('التصميم') }}</div>
+        @include('gift-cards.design', ['selected' => $suggested])
         <div class="fd-sec">{{ __('المُهدى إليه') }}</div>
         @include('gift-cards.holder', ['px' => 'sl'])
         <div class="fd-sec">{{ __('الدفع') }}</div>
@@ -83,6 +85,8 @@
             <div><label class="label" for="pr-branch">{{ __('الفرع') }}</label><select id="pr-branch" name="branch_id" class="input"><option value="">{{ __('كل الفروع (المنشأة)') }}</option>@foreach ($branches as $b)<option value="{{ $b->id }}">{{ $b->code }} · {{ $b->name }}</option>@endforeach</select></div>
             @include('gift-cards.validity', ['px' => 'pr'])
             <div class="sm:col-span-2"><label class="label" for="pr-note">{{ __('سبب الإصدار') }}</label><input id="pr-note" name="note" class="input" required maxlength="255" placeholder="{{ __('مثال: حملة اليوم الوطني، تعويض عميل عن تأخير طلب') }}"></div>
+            <div class="fd-sec">{{ __('التصميم') }}</div>
+            @include('gift-cards.design', ['selected' => $suggested])
             <div class="fd-sec">{{ __('المُهدى إليه') }}</div>
             @include('gift-cards.holder', ['px' => 'pr'])
             <p class="text-xs text-slate-500 sm:col-span-2">{{ __('بدون قبض: تُقيَّد مصروف قسائم ترويجية (5224) مقابل الالتزام. القسيمة التي تنتهي دون استخدام تعكس المصروف، ولا يُرد رصيدها نقدًا.') }}</p>
@@ -90,11 +94,24 @@
     @endcan
 
     @can('settings')
-        <dialog id="dlg-gc-settings" class="m-auto w-full max-w-md rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl backdrop:bg-black/50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+        <dialog id="dlg-gc-settings" class="m-auto w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl backdrop:bg-black/50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
             <form method="POST" action="{{ route('gift-cards.settings') }}" class="space-y-4 p-6">@csrf @method('PUT')
                 <h3 class="text-lg font-bold">{{ __('إعدادات بطاقات الهدايا') }}</h3>
-                <div><label class="label" for="st-months">{{ __('مدة الصلاحية الافتراضية (شهر)') }}</label><input id="st-months" name="validity_months" type="number" min="0" max="120" value="{{ $settings['validity_months'] }}" class="input" dir="ltr"><div class="mt-1 text-xs text-slate-500">{{ __('0 = بدون انتهاء. الرصيد المنتهي يتحول لإيراد (4221) تلقائيًا كل ليلة.') }}</div></div>
+                <div><label class="label" for="st-months">{{ __('مدة الصلاحية الافتراضية (شهر)') }}</label><input required id="st-months" name="validity_months" type="number" min="0" max="120" value="{{ $settings['validity_months'] }}" class="input" dir="ltr"><div class="mt-1 text-xs text-slate-500">{{ __('0 = بدون انتهاء. الرصيد المنتهي يتحول لإيراد (4221) تلقائيًا كل ليلة.') }}</div></div>
                 <label class="flex items-start gap-2 text-sm"><input type="hidden" name="require_pin" value="0"><input type="checkbox" name="require_pin" value="1" @checked($settings['require_pin']) class="mt-1"> {{ __('رمز سري من 4 أرقام لكل بطاقة جديدة (يُطلب عند الاستخدام، ويُطبع تحت طبقة الخدش أو يُرسل للحامل)') }}</label>
+                @php($pp = \App\Wallet\Prepaid::settings(auth()->user()->establishment))
+                <fieldset class="space-y-3 rounded-xl border border-slate-200 p-4 dark:border-slate-800" data-prepaid-settings>
+                    <legend class="px-1 text-sm font-bold">{{ __('الرصيد المدفوع مسبقًا') }}</legend>
+                    <label class="flex items-start gap-2 text-sm"><input type="hidden" name="prepaid_on" value="0"><input type="checkbox" name="prepaid_on" value="1" @checked($pp['on']) class="mt-1"> {{ __('يشحن العميل رصيده بنفسه من «رصيدي ومكافآتي» في المتجر الإلكتروني، بالدفع الإلكتروني المفعّل، ويدفع به في المتجر والفروع') }}</label>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <div><label class="label" for="st-pmin">{{ __('أقل مبلغ للشحن') }}</label><input id="st-pmin" name="prepaid_min" type="number" min="1" step="0.01" value="{{ $pp['min'] }}" class="input" dir="ltr"></div>
+                        <div><label class="label" for="st-pmax">{{ __('أعلى مبلغ للشحن') }}</label><input id="st-pmax" name="prepaid_max" type="number" min="1" step="0.01" value="{{ $pp['max'] }}" class="input" dir="ltr"></div>
+                    </div>
+                    <div class="text-xs text-slate-500">{{ __('بطاقة رصيد واحدة لكل عميل بلا انتهاء، تُقيَّد على التزام البطاقات (2109). ويظهر زر «شحن الرصيد» في بطاقة العميل على Apple Wallet.') }}</div>
+                </fieldset>
+                <div><div class="label">{{ __('تصميم البطاقات الجديدة') }}</div>
+                    @include('gift-cards.design', ['selected' => $settings['design'] ?? 'auto', 'auto' => true])
+                    <div class="mt-1 text-xs text-slate-500">{{ __('«حسب النشاط» يختار الرسم من نشاط المنشأة الرئيسي: أكواب للمقهى، وسيارات لمغسلة السيارات، وهكذا. ويمكن تغييره لكل بطاقة عند البيع.') }}</div></div>
                 <div class="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('إلغاء') }}</button><button class="btn btn-primary">{{ __('حفظ') }}</button></div>
             </form>
         </dialog>

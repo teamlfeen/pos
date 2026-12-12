@@ -32,14 +32,14 @@
 <x-layouts.app :title="__('الفروع')">
     <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
         <p class="max-w-2xl text-sm text-slate-500">{{ __('اضغط على الفرع لمعاينة بياناته وأقسامه ووثائقه وصناديقه ومواقعه وموظفيه.') }}</p>
-        @if ($isOwner)<button type="button" class="btn btn-primary" onclick='openForm("dlg-branch", {is_active: 1})'>+ {{ __('فرع') }}</button>@endif
+        @if ($isOwner)<button type="button" class="btn btn-primary" onclick='openForm("dlg-branch", {is_active: 1, site_type: "store"})'>+ {{ __('فرع') }}</button>@endif
     </div>
 
     <div class="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <x-stat :label="__('الفروع')" :value="$branches->count()" :hint="__(':n يعمل', ['n' => $branches->where('is_active', true)->count()])" />
         <x-stat :label="__('الصناديق')" :value="$branches->sum(fn ($b) => $b->cashRegisters->count())" :href="route('registers')" />
         <x-stat :label="__('الموظفون')" :value="$employeeCounts->sum()" :hint="__('النشطون في الفروع')" />
-        <x-stat :label="__('الوثائق')" :value="$docCounts->sum()" :href="route('structure').'#tab-documents'" />
+        <x-stat :label="__('الوثائق')" :value="$docCounts->sum()" :href="route('structure').'#documents'" />
     </div>
 
     <div class="card min-w-0">
@@ -75,7 +75,7 @@
                     @forelse ($rows as $r)
                         @php $b = $r['b']; @endphp
                         <tr class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40" data-branch-row="{{ $b->id }}" data-peek="{{ route('branches.show', $b) }}">
-                            <td><div class="font-semibold">{{ $b->name }}</div>@if ($b->phone)<div class="text-xs text-slate-500" dir="ltr" style="text-align:start">{{ $b->phone }}</div>@endif</td>
+                            <td><div class="font-semibold">{{ $b->name }}@if (($b->site_type ?? 'store') !== 'store') <span class="badge ms-1 align-middle" data-site-type="{{ $b->site_type }}">{{ $b->siteTypeLabel() }}</span>@endif</div>@if ($b->phone)<div class="text-xs text-slate-500" dir="ltr" style="text-align:start">{{ $b->phone }}</div>@endif</td>
                             <td class="font-mono text-sm" dir="ltr" style="text-align:start">{{ $b->code }}</td>
                             <td>{{ $r['city'] ?: '—' }}@if ($r['city'] && ! $r['own_city'])<div class="text-xs text-slate-500">{{ __('عنوان المنشأة') }}</div>@endif</td>
                             <td>@if ($r['activity'])<div class="whitespace-nowrap font-medium">{{ $r['activity']->name }}</div><div class="text-xs text-slate-500">{{ $r['activity']->categoryLabel() }}</div>@else<span class="badge badge-warn">{{ __('بدون نشاط') }}</span>@endif</td>
@@ -91,7 +91,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="11" class="py-8 text-center text-sm text-slate-500">{{ $filtered ? __('لا توجد فروع تطابق الفلتر.') : __('لا توجد فروع بعد.') }}</td></tr>
+                        <x-empty-row cols="11" compact>{{ $filtered ? __('لا توجد فروع تطابق الفلتر.') : __('لا توجد فروع بعد.') }}</x-empty-row>
                     @endforelse
                 </tbody>
             </table>
@@ -99,6 +99,7 @@
     </div>
 
     @include('branches._dialogs')
+    @if (\App\Support\BranchBrand::enabled($establishment))@include('branches._brand-dialog')@endif
     <script>
         // تبويبات نافذة المعاينة: يُحفظ آخر تبويب، وبعد حفظ نافذة فُتحت من المعاينة تعود المعاينة نفسها على التبويب نفسه
         document.addEventListener('click', (e) => {
@@ -113,7 +114,6 @@
             const root = document.querySelector('.pv-dlg [data-btabs]:not([data-ready])');
             if (! root) return;
             root.dataset.ready = '1';
-            root.closest('.pv-dlg').style.width = 'min(58rem, 100vw)'; // ستة تبويبات تتسع بلا تمرير
             (root.querySelector(`[data-btab="${sessionStorage.branchTab}"]`) || root.querySelector('[data-btab]'))?.click();
         }).observe(document.body, { childList: true, subtree: true });
         document.addEventListener('submit', () => {

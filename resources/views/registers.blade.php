@@ -3,6 +3,7 @@
     $printers = ['thermal58' => 'حراري 58mm', 'thermal80' => 'حراري 80mm', 'a4' => 'A4'];
     $cashAccounts = $accounts->where('type', 'cash');
     $canOwner = auth()->user()->isOwner();
+    $pmLock = \App\Platform\PosControls::lock(auth()->user()->establishment, 'pos_mode'); // شاشة البيع المثبّتة من المنصة (TAS-3020)
 @endphp
 <x-layouts.app :title="__('الصناديق وأجهزة الشبكة')">
     @foreach ($branches as $branch)
@@ -10,8 +11,8 @@
             <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h2 class="text-lg font-bold">{{ $branch->name }}</h2>
                 <div class="flex gap-2">
-                    <button type="button" class="btn btn-ghost" onclick='openForm("dlg-register", {branch_id: {{ $branch->id }}, printer_type: "thermal80", pos_mode: "keys", auto_print: 0, is_active: 1})'>{{ __('+ صندوق') }}</button>
-                    <button type="button" class="btn btn-ghost" onclick='openForm("dlg-terminal", {branch_id: {{ $branch->id }}, integration: "manual", is_active: 1})'>{{ __('+ جهاز شبكة') }}</button>
+                    <button type="button" class="btn btn-ghost" onclick='openForm("dlg-register", {branch_id: {{ $branch->id }}, printer_type: "thermal80", pos_mode: "{{ $pmLock['value'] ?? 'keys' }}", cat_layout: "side", auto_print: 0, is_active: 1})'>{{ __('+ صندوق') }}</button>
+                    <button type="button" class="btn btn-ghost" onclick='openForm("dlg-terminal", {branch_id: {{ $branch->id }}, integration: "manual", receipt_print: "terminal", is_active: 1})'>{{ __('+ جهاز شبكة') }}</button>
                 </div>
             </div>
 
@@ -26,15 +27,15 @@
                                 @else
                                     <span class="badge bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">{{ __('مغلق') }}</span>
                                 @endif
-                                <button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-register", {{ json_encode($register->only(["branch_id", "department_id", "location_id", "cash_account_id", "code", "name", "printer_type", "pos_mode", "auto_print", "is_active"])) }}, "{{ route('manage.update', ['register', $register->id]) }}")'>{{ __('تعديل') }}</button>
+                                <button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-register", {{ json_encode(['pos_mode' => \App\Platform\PosControls::registerMode($register)] + $register->only(["branch_id", "department_id", "location_id", "cash_account_id", "code", "name", "printer_type", "pos_mode", "cat_layout", "auto_print", "is_active"])) }}, "{{ route('manage.update', ['register', $register->id]) }}")'>{{ __('تعديل') }}</button>
                             </div>
                         </div>
                         <dl class="mt-3 grid grid-cols-2 gap-y-1 text-sm">
                             <dt class="text-slate-500">{{ __('يبيع من') }}</dt><dd>{{ $register->location?->name }}</dd>
                             <dt class="text-slate-500">{{ __('حساب النقدية') }}</dt><dd>{{ $register->cashAccount->name }}</dd>
                             <dt class="text-slate-500">{{ __('الطابعة') }}</dt><dd>{{ __($printers[$register->printer_type] ?? $register->printer_type) }}</dd>
-                            <dt class="text-slate-500">{{ __('الطباعة') }}</dt><dd>{{ $register->auto_print ? __('فورية بعد الإصدار') : __('معاينة قبل الطباعة') }} · <button type="button" class="text-brand-600 hover:underline" onclick="printFrame('{{ route('registers.test-print', $register) }}')">{{ __('اختبار الطباعة') }}</button></dd>
-                            <dt class="text-slate-500">{{ __('شاشة البيع') }}</dt><dd>{{ $register->pos_mode === 'touch' ? __('شاشة لمس') : __('لوحة مفاتيح وماسح') }}</dd>
+                            <dt class="text-slate-500">{{ __('الطباعة') }}</dt><dd>{{ $register->auto_print ? __('فورية بعد الإصدار') : __('معاينة قبل الطباعة') }} · <button type="button" class="text-brand-600 hover:underline" onclick="printFrame('{{ route('registers.test-print', $register) }}')">{{ __('اختبار الطباعة') }}</button> · <a href="{{ route('printers.index') }}#tab-registers" class="text-brand-600 hover:underline">{{ __('إعداد الطباعة') }}</a></dd>
+                            <dt class="text-slate-500">{{ __('شاشة البيع') }}</dt><dd>{{ \App\Platform\PosControls::registerMode($register) === 'touch' ? __('شاشة لمس') : __('لوحة مفاتيح وماسح') }}</dd>
                             @if ($register->openSession)
                                 <dt class="text-slate-500">{{ __('فتحها') }}</dt><dd>{{ $register->openSession->opener->name }} · {{ $register->openSession->opened_at->format('H:i') }}</dd>
                                 <dt class="text-slate-500">{{ __('رصيد الفتح') }}</dt><dd class="tabular-nums">{{ number_format($register->openSession->opening_cash, 2) }}</dd>
@@ -74,7 +75,7 @@
                                     <div class="mt-1 text-xs text-slate-500">{{ __('يُدخل الكاشير المبلغ في الجهاز ويسجّل رقم الموافقة.') }}</div>
                                 @endif
                             </td>
-                            <td><button type="button" class="act" title="{{ __('تعديل') }}" aria-label="{{ __('تعديل') }}" onclick='openForm("dlg-terminal", {{ json_encode($terminal->only(["branch_id", "cash_register_id", "settlement_account_id", "name", "terminal_id", "merchant_id", "provider", "serial_number", "fee_percent", "integration", "driver", "is_active"]) + ["connection[host]" => $terminal->connection["host"] ?? null, "connection[port]" => $terminal->connection["port"] ?? null, "connection[secure]" => (bool) ($terminal->connection["secure"] ?? false)]) }}, "{{ route('manage.update', ['terminal', $terminal->id]) }}")'><x-icon name="edit" class="size-4" /></button></td>
+                            <td><button type="button" class="act" title="{{ __('تعديل') }}" aria-label="{{ __('تعديل') }}" onclick='openForm("dlg-terminal", {{ json_encode($terminal->only(["branch_id", "cash_register_id", "settlement_account_id", "name", "terminal_id", "merchant_id", "provider", "serial_number", "fee_percent", "integration", "receipt_print", "driver", "is_active"]) + ["connection[host]" => $terminal->connection["host"] ?? null, "connection[port]" => $terminal->connection["port"] ?? null, "connection[secure]" => (bool) ($terminal->connection["secure"] ?? false)]) }}, "{{ route('manage.update', ['terminal', $terminal->id]) }}")'><x-icon name="edit" class="size-4" /></button></td>
                         </tr>
                         @if ($terminal->transactions->isNotEmpty())
                             <tr>
@@ -91,7 +92,7 @@
                             </tr>
                         @endif
                     @empty
-                        <tr><td colspan="9" class="py-6 text-center text-slate-500">{{ __('لا توجد أجهزة.') }}</td></tr>
+                        <x-empty-row cols="9">{{ __('لا توجد أجهزة.') }}</x-empty-row>
                     @endforelse
                     </tbody>
                 </table>
@@ -102,7 +103,7 @@
     {{-- النوافذ --}}
     <x-form-dialog id="dlg-register" :label="__('صندوق')" :action="route('manage.store', 'register')" wide :tabs="true">
         <div class="fd-sec">{{ __('البيانات') }}</div>
-        <div><label class="label">{{ __('الفرع') }}</label><select name="branch_id" class="input" data-on-open onchange="filterByBranch(this)">@foreach ($branches as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach</select></div>
+        <div><label class="label">{{ __('الفرع') }}</label><select required name="branch_id" class="input" data-on-open onchange="filterByBranch(this)">@foreach ($branches as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('الرمز') }}</label><input name="code" class="input" required dir="ltr" placeholder="POS3"></div>
         <div class="sm:col-span-2"><label class="label">{{ __('الاسم') }}</label><input name="name" class="input" required></div>
         <div><label class="label">{{ __('القسم') }}</label><select name="department_id" class="input"><option value="">—</option>@foreach ($branches as $b)@foreach ($b->departments as $d)<option value="{{ $d->id }}" data-branch="{{ $b->id }}">{{ $d->name }}</option>@endforeach @endforeach</select></div>
@@ -110,14 +111,17 @@
         <div class="fd-sec">{{ __('البيع والطباعة') }}</div>
         <div><label class="label">{{ __('يبيع من (معرض)') }}</label><select name="location_id" class="input" required>@foreach ($branches as $b)@foreach ($b->locations as $l)<option value="{{ $l->id }}" data-branch="{{ $b->id }}">{{ $l->name }}</option>@endforeach @endforeach</select></div>
         <div><label class="label">{{ __('حساب النقدية') }}</label><select name="cash_account_id" class="input" required>@foreach ($cashAccounts as $a)<option value="{{ $a->id }}" data-branch="{{ $a->branch_id }}">{{ $a->name }}</option>@endforeach</select></div>
-        <div><label class="label">{{ __('الطابعة') }}</label><select name="printer_type" class="input">@foreach ($printers as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
-        <div><label class="label">{{ __('شاشة البيع') }}</label><select name="pos_mode" class="input"><option value="keys">{{ __('لوحة مفاتيح وماسح') }}</option><option value="touch">{{ __('شاشة لمس (شبكة أصناف ولوحة أرقام)') }}</option></select></div>
+        <div><label class="label">{{ __('الطابعة') }}</label><select required name="printer_type" class="input">@foreach ($printers as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+        <div><label class="label">{{ __('شاشة البيع') }}</label>            <select required name="pos_mode" class="input" @disabled($pmLock)><option value="keys">{{ __('لوحة مفاتيح وماسح') }}</option><option value="touch">{{ __('شاشة لمس (شبكة أصناف ولوحة أرقام)') }}</option></select>
+            @if ($pmLock)<x-platform-lock :lock="$pmLock" control="pos_mode" class="mt-1" /><p class="mt-0.5 text-xs text-slate-500">{{ __('كل الصناديق: :v', ['v' => $pmLock['value'] === 'touch' ? __('شاشة لمس') : __('لوحة مفاتيح وماسح')]) }}</p>@endif</div>
+        <div><label class="label">{{ __('تصنيفات المطعم') }}</label><select required name="cat_layout" class="input"><option value="side">{{ __('عمود جانبي') }}</option><option value="top">{{ __('صف أعلى الأصناف') }}</option></select>
+            <p class="mt-0.5 text-xs text-slate-500">{{ __('موضع التصنيفات في نقطة بيع المطعم والمقهى.') }}</p></div>
         <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="hidden" name="auto_print" value="0"><input type="checkbox" name="auto_print" value="1"> {{ __('طباعة فورية بعد إصدار الفاتورة (بدون معاينة)') }}</label>
     </x-form-dialog>
 
     <x-form-dialog id="dlg-terminal" :label="__('جهاز شبكة')" :action="route('manage.store', 'terminal')" wide :tabs="true">
         <div class="fd-sec">{{ __('الجهاز') }}</div>
-        <div><label class="label">{{ __('الفرع') }}</label><select name="branch_id" class="input" data-on-open onchange="filterByBranch(this)">@foreach ($branches as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach</select></div>
+        <div><label class="label">{{ __('الفرع') }}</label><select required name="branch_id" class="input" data-on-open onchange="filterByBranch(this)">@foreach ($branches as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('اسم الجهاز') }}</label><input name="name" class="input" required placeholder="{{ __('جهاز مدى 3') }}"></div>
         <div><label class="label">{{ __('رقم الجهاز TID') }}</label><input name="terminal_id" class="input" required dir="ltr"></div>
         <div><label class="label">{{ __('رقم التاجر MID') }}</label><input name="merchant_id" class="input" dir="ltr"></div>
@@ -128,8 +132,10 @@
         <div><label class="label">{{ __('الحساب التابع له (التسوية)') }}</label><select name="settlement_account_id" class="input" required>@foreach ($accounts->where('type', '!=', 'cash') as $a)<option value="{{ $a->id }}" @if ($a->branch_id && ! $a->all_branches) data-branch="{{ $a->branch_id }}" @endif>{{ $a->name }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('مربوط بصندوق') }}</label><select name="cash_register_id" class="input"><option value="">—</option>@foreach ($branches as $b)@foreach ($b->cashRegisters as $r)<option value="{{ $r->id }}" data-branch="{{ $b->id }}">{{ $r->name }}</option>@endforeach @endforeach</select></div>
         <div><label class="label">{{ __('عمولة البنك %') }}</label><input name="fee_percent" type="number" step="0.001" min="0" max="10" class="input" dir="ltr"></div>
+        <div><label class="label">{{ __('إيصال الشبكة') }}</label><select required name="receipt_print" class="input"><option value="terminal">{{ __('يطبعه جهاز الشبكة') }}</option><option value="pos">{{ __('من طابعة الفواتير الحرارية بعد الفاتورة') }}</option></select>
+            <p class="mt-1 text-xs text-slate-500">{{ __('برقم الموافقة والبطاقة ورقم الجهاز، بنسختين للعميل والتاجر. أوقف طباعة الإيصال في جهاز الشبكة إن اخترت طابعة الفواتير.') }}</p></div>
         <div class="fd-sec">{{ __('الربط') }}</div>
-        <div><label class="label">{{ __('طريقة الربط') }}</label><select name="integration" class="input" data-on-open onchange="this.form.querySelectorAll('[data-integrated]').forEach(e => e.hidden = this.value !== 'integrated')"><option value="manual">{{ __('يدوي (يُدخل الكاشير المبلغ)') }}</option><option value="integrated">{{ __('مربوط بالصندوق (ECR)') }}</option></select></div>
+        <div><label class="label">{{ __('طريقة الربط') }}</label><select required name="integration" class="input" data-on-open onchange="this.form.querySelectorAll('[data-integrated]').forEach(e => e.hidden = this.value !== 'integrated')"><option value="manual">{{ __('يدوي (يُدخل الكاشير المبلغ)') }}</option><option value="integrated">{{ __('مربوط بالصندوق (ECR)') }}</option></select></div>
         <div data-integrated><label class="label">{{ __('مزود الربط') }}</label><select name="driver" class="input"><option value="">—</option>@foreach (TerminalManager::available() as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
         <div data-integrated><label class="label">{{ __('IP الجهاز') }}</label><input name="connection[host]" class="input" dir="ltr" placeholder="127.0.0.1"><p class="mt-1 text-xs text-slate-500">{{ __('جيديا: عنوان وكيل WebECR على جهاز الكاشير (127.0.0.1). نيوليب: عنوان الجهاز في شبكة المحل إذا كان يدعم wss، وإلا فعنوان الوكيل المحلي.') }}</p></div>
         <div data-integrated><label class="label">{{ __('المنفذ') }}</label><input name="connection[port]" type="number" class="input" dir="ltr" placeholder="6000"></div>

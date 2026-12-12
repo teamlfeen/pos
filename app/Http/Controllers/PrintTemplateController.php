@@ -6,6 +6,7 @@ use App\Models\CashRegister;
 use App\Models\PrintTemplate;
 use App\Support\InvoiceTerms;
 use App\Support\InvoiceView;
+use App\Support\Letterhead;
 use App\Support\SampleInvoice;
 use App\Support\Samples\SampleDocuments;
 use App\Support\PrintSamples;
@@ -92,7 +93,8 @@ class PrintTemplateController extends Controller
         $o = PrintTemplates::normalize(PrintTemplates::fromForm($request->validate($this->optionRules()), $format), $format);
         $inv = $est->settings['invoice'] ?? [];
         if ($doc !== PrintTemplates::INVOICE) {
-            $inv['docs'][$doc][$format] = array_intersect_key($o, array_flip(['logo_place', 'logo_size', 'footer_place', 'note']));
+            $keys = ['logo_place', 'logo_size', 'footer_place', 'note', ...(Letterhead::supports($doc) ? array_keys(Letterhead::options([])) : [])];
+            $inv['docs'][$doc][$format] = array_intersect_key($o, array_flip($keys));
             $est->update(['settings' => array_merge($est->settings ?? [], ['invoice' => $inv])]);
 
             return back()->with('status', __('تم حفظ القالب القياسي (:format).', ['format' => __(PrintTemplates::FORMATS[$format])]));
@@ -100,7 +102,7 @@ class PrintTemplateController extends Controller
         $inv['logo_size'][$format] = $o['logo_size'];
         $inv['logo_place'][$format] = $o['logo_place'];
         $inv['footer_place'][$format] = $o['footer_place'];
-        $inv['standard'][$format] = array_intersect_key($o, array_flip(['show_terms', 'show_sku', 'show_barcode', 'font', 'closing', 'order', 'hide', 'header', 'swap']));
+        $inv['standard'][$format] = array_intersect_key($o, array_flip(['show_terms', 'show_sku', 'show_barcode', 'font', 'qr_size', 'closing', 'order', 'hide', 'header', 'swap', ...array_keys(PrintTemplates::banner([], (string) $format))]));
         $est->update(['settings' => array_merge($est->settings ?? [], ['invoice' => $inv])]);
 
         return back()->with('status', __('تم حفظ القالب القياسي (:format).', ['format' => __(PrintTemplates::FORMATS[$format])]));
@@ -167,6 +169,7 @@ class PrintTemplateController extends Controller
             'footer_place' => ['nullable', Rule::in(array_keys(InvoiceTerms::FOOTER_PLACES))],
             'show_terms' => ['boolean'], 'show_sku' => ['boolean'], 'show_barcode' => ['boolean'],
             'font' => ['nullable', Rule::in(array_keys(PrintTemplates::FONTS))],
+            'qr_size' => ['nullable', Rule::in(array_keys(PrintTemplates::QR_SIZES))],
             'closing' => ['nullable', 'string', 'max:300'],
             'note' => ['nullable', 'string', 'max:500'],
             // تخطيط الفاتورة: الظاهر من الأقسام والحقول، وترتيب الأقسام، وأعمدة رأس A4 (PrintTemplates::fromForm)
@@ -175,7 +178,17 @@ class PrintTemplateController extends Controller
             'order' => ['nullable', 'array', 'max:20'], 'order.*' => ['string', 'max:24'],
             'header' => ['nullable', Rule::in(array_keys(PrintTemplates::HEADERS))],
             'swap' => ['nullable', 'array'], 'swap.*' => [Rule::in(PrintTemplates::SWAPPABLE)],
-        ];
+            // لافتة الإيصال الحراري (TAS-3226)
+            'banner_size' => ['nullable', Rule::in(array_keys(PrintTemplates::BANNER_SIZES))],
+            'banner_frame' => ['nullable', Rule::in(array_keys(PrintTemplates::BANNER_FRAMES))],
+            'banner_place' => ['nullable', Rule::in(array_keys(PrintTemplates::BANNER_PLACES))],
+            // ترويسة المستندات الرسمية (TAS-3230)
+            'lh_form' => ['nullable', 'boolean'],
+            'lh_layout' => ['nullable', Rule::in(array_keys(Letterhead::LAYOUTS))],
+            'lh_contacts' => ['nullable', Rule::in(array_keys(Letterhead::CONTACTS))],
+            'lh_rule' => ['nullable', Rule::in(array_keys(Letterhead::RULES))],
+            'lh_show' => ['nullable', 'array'], 'lh_show.*' => [Rule::in(array_keys(Letterhead::FIELDS))],
+        ] + collect(PrintTemplates::BANNER_TEXTS + Letterhead::TEXTS)->map(fn ($max) => ['nullable', 'string', 'max:'.$max])->all();
     }
 
     /** المستند من الطلب (document)، والافتراضي الفاتورة */

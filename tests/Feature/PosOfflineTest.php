@@ -69,8 +69,22 @@ class PosOfflineTest extends TestCase
         $this->assertStringStartsWith('INV-', $invoice->number); // الرقم الضريبي من الخادم، مو رقم الجهاز المؤقت
         $this->assertTrue($invoice->issued_at->equalTo($at));
         $this->assertTrue($invoice->offline_at->equalTo($at));
+        $this->assertStringContainsString('format=a4', $res->json('a4_url'));
+        $this->assertStringContainsString('autoprint=1', $res->json('a4_url'));
         $this->assertSame($this->register->openSession->id, $invoice->register_session_id);
         $this->assertEqualsWithDelta(100, (float) $invoice->total, 0.001);
+    }
+
+    public function test_offline_time_sent_in_utc_is_stored_in_app_timezone(): void
+    {
+        // الجهاز يرسل new Date().toISOString() (UTC بلاحقة Z)، والفاتورة تُحفظ وتُطبع بوقت البيع الفعلي بتوقيت التطبيق (BUG-3705)
+        $at = now()->subHours(2)->startOfMinute();
+        $res = $this->sale(['client_uuid' => (string) Str::uuid(), 'offline_at' => $at->copy()->utc()->format('Y-m-d\\TH:i:s.v\\Z'), 'expected_total' => 100])->assertCreated();
+
+        $row = DB::table('invoices')->where('id', $res->json('id'))->first();
+        $this->assertSame($at->format('Y-m-d H:i:s'), $row->issued_at);
+        $this->assertSame($at->format('Y-m-d H:i:s'), $row->offline_at);
+        $this->assertTrue(Invoice::findOrFail($res->json('id'))->issued_at->equalTo($at));
     }
 
     public function test_sync_is_refused_when_total_changed_or_sale_is_too_old(): void
@@ -114,7 +128,20 @@ class PosOfflineTest extends TestCase
             ->assertSee("'pos.queue.' + register", false)
             ->assertSee("register('/pos-sw.js', {scope: '/pos'})", false)
             ->assertSee('id="syncDlg"', false)
-            ->assertSee('إيصال مؤقت');
+            ->assertSee('إيصال مؤقت')
+            // الإيصال المؤقت يُطبع من الصفحة نفسها بمقاس 80 ملم (BUG-3705)، لا من نافذة منبثقة يحجبها المتصفح
+            ->assertSee("r.id = 'offRcpt'", false)->assertSee("root.dataset.printPage = '80x' + h", false)
+            ->assertDontSee("window.open('', '_blank', 'width=420,height=640')", false)
+            // نوع الطباعة في نافذة الدفع (حرارية، A4، بدون) يُحفظ للصندوق، والفاتورة تُطبع مرة واحدة بلا نافذة ثانية
+            ->assertSee('data-pk="thermal"', false)->assertSee('data-pk="a4"', false)->assertSee('data-pk="none"', false)
+            ->assertSee("const PK_KEY = 'pos.printKind.' + register", false)
+            // تطبيق سطح المكتب: نسخة احتياطية للطابور في ملف، وتنبيه مهلة الإبلاغ للهيئة، وطباعة الفاتورة الضريبية بعد المزامنة
+            ->assertSee('window.sabeelDesktop?.queue', false)
+            ->assertSee('ZATCA_WARN_H = 12', false)
+            ->assertSee('id="sZatca"', false)
+            ->assertSee('print: data.print_url', false)
+            ->assertSee('id="sLogin"', false) // الجلسة انتهت أثناء الانقطاع: دخول ثم رفع
+            ->assertSee(route('pos', ['register' => $this->register->id]), false);
         $this->actingAs($this->owner)->getJson(route('pos.ping'))->assertOk()->assertJsonStructure(['ok', 'csrf', 'time'])
             ->assertHeader('Cache-Control', 'no-store, private');
         $this->assertFileExists(public_path('pos-sw.js'));

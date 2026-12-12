@@ -13,16 +13,22 @@ use App\Models\Category;
 use App\Models\ChequeBook;
 use App\Models\CustomerGroup;
 use App\Models\CustomField;
+use App\Models\Department;
+use App\Models\DiningTable;
 use App\Models\Employee;
 use App\Models\Establishment;
 use App\Models\FinancialAccount;
 use App\Models\Invoice;
+use App\Models\KitchenStation;
 use App\Models\Location;
 use App\Models\LoyaltyTransaction;
+use App\Models\ModifierGroup;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
 use App\Models\Party;
 use App\Models\PaymentTerminal;
+use App\Models\Plan;
+use App\Models\PlatformAdmin;
 use App\Models\PosApproval;
 use App\Models\PosVoid;
 use App\Models\PriceList;
@@ -33,13 +39,17 @@ use App\Models\RegisterSession;
 use App\Models\Role;
 use App\Models\SalesTarget;
 use App\Models\StockBatch;
+use App\Models\Subscription;
+use App\Models\SubscriptionPayment;
 use App\Models\TaxRate;
 use App\Models\User;
 use App\Models\WarrantyAgent;
+use App\Platform\StoreProvisioner;
 use App\Services\AccountTransferService;
 use App\Services\AdvanceService;
 use App\Services\ChequeService;
 use App\Services\CustomerCollection;
+use App\Services\DigitalGoods;
 use App\Services\EndOfServiceService;
 use App\Services\FixedAssetService;
 use App\Services\GiftCardService;
@@ -47,6 +57,8 @@ use App\Services\HrService;
 use App\Services\InvoiceRequestService;
 use App\Services\Loyalty;
 use App\Services\OnlineOrderService;
+use App\Services\StoreCarts;
+use App\Support\Addons;
 use App\Services\PartyAddressService;
 use App\Services\PartyVoucherService;
 use App\Services\PosApprovalService;
@@ -56,6 +68,7 @@ use App\Services\PurchaseRequestService;
 use App\Services\PurchaseService;
 use App\Services\QuotationService;
 use App\Services\RegisterSessionService;
+use App\Services\RestaurantOrders;
 use App\Services\SaleService;
 use App\Services\StockCountService;
 use App\Services\StockOrderService;
@@ -63,18 +76,25 @@ use App\Services\StockService;
 use App\Services\StockTransferService;
 use App\Services\TransferRequestService;
 use App\Services\VariantService;
+use App\Services\WorkOrderService;
+use App\Support\HijriSeasons;
 use Carbon\Carbon;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 /** بيانات تجريبية لعرض النظام */
 class DatabaseSeeder extends Seeder
 {
+    /** في الاختبارات تُبنى بيانات مختصرة؛ true = بيانات التجربة كاملة (اختبار فحص النماذج) */
+    public static bool $full = false;
+
     public function run(): void
     {
         $est = Establishment::create([
-            'name' => 'مؤسسة سبيل التجارية',
-            'name_en' => 'Sabeel Trading Est.',
+            'name' => 'مؤسسة لفين التجارية',
+            'name_en' => 'Lfeen Trading Est.',
             'business_kind' => 'supermarket',
             'vat_number' => '300000000000003',
             'cr_number' => '1010000000',
@@ -212,7 +232,7 @@ class DatabaseSeeder extends Seeder
         $this->seedPurchasesAndExpenses($est, $owner);
         $this->seedTodayMovements($est, $owner);
 
-        if (! app()->runningUnitTests()) {
+        if (! $this->brief()) {
             $this->seedSalesHistory($cashier);
             $this->seedTransfers($owner);
             $this->seedAccountTransfers($owner);
@@ -235,8 +255,13 @@ class DatabaseSeeder extends Seeder
             $this->seedImportedSalesHistory($est);
             $this->seedBundles($est, $cashier);
             $this->seedGiftCards($est, $owner, $cashier);
+            $this->seedDigital($est, $owner);
             $this->seedOnlineStore($est, $cashier);
             $this->seedWorkOrders($est, $owner, $cashier);
+            $this->seedRentals($est, $owner);
+            $this->seedInfluencers($est, $owner);
+            $this->seedStoreBanners($est);
+            $this->seedStoreStats($est);
         }
         // الماركات (المتغيرات تاخذ ماركة الأب)
         foreach (['1001' => 'Anker', '1002' => 'Anker', '1003' => 'Baseus', 'KIT-CHARGE' => 'Anker', '1004' => 'Philips', 'PHONE-A15' => 'Samsung', 'SHOE' => 'Adidas', 'DATES-1KG' => 'تمور القصيم'] as $sku => $brand) {
@@ -262,7 +287,7 @@ class DatabaseSeeder extends Seeder
         $tzNow = now(config('app.display_timezone'));
         Party::where('establishment_id', $est->id)->where('is_customer', true)->where('kind', 'individual')->whereNotNull('phone')->where('name', 'not like', 'عميل نقدي%')->orderBy('id')->limit(3)->get()
             ->each(fn ($c, $i) => $c->update(['birth_date' => $tzNow->copy()->addDays([0, 3, 20][$i])->subYears([29, 35, 41][$i])->toDateString()]));
-        app()->runningUnitTests() || app(Loyalty::class)->birthdayGifts($est->id); // عميل اليوم ياخذ هدية الولاء (قيدها ينبني مع rebuild تحت)
+        $this->brief() || app(Loyalty::class)->birthdayGifts($est->id); // عميل اليوم ياخذ هدية الولاء (قيدها ينبني مع rebuild تحت)
 
         // حقول إضافية تجريبية: بلد المنشأ للأصناف، ومصدر العميل، ومندوب المورد
         $origin = CustomField::create(['establishment_id' => $est->id, 'entity' => 'product', 'label' => 'بلد المنشأ', 'type' => 'select', 'options' => ['الصين', 'السعودية', 'ألمانيا', 'كوريا', 'فيتنام'], 'show_in_list' => true, 'sort' => 1]);
@@ -274,16 +299,21 @@ class DatabaseSeeder extends Seeder
         Party::where('establishment_id', $est->id)->where('is_customer', true)->orderBy('id')->limit(4)->get()
             ->each(fn ($c, $i) => $c->update(['custom_fields' => [$source->id => $source->options[$i % 5]]]));
 
+        // مكتبات المنتجات الجاهزة (TAS-2978)، ومكتبة البقالة مفعّلة للمتجر التجريبي
+        $this->call(ProductLibrarySeeder::class);
+        app(\App\Services\ProductLibrary::class)->enable($est->refresh(), \App\Models\ProductLibrary::where('key', 'grocery')->firstOrFail());
+
         // القيود التلقائية + المخزون الافتتاحي (أرصدة أُضيفت بدون حركات)
         app(Ledger::class)->rebuild($est->id);
-        if (! app()->runningUnitTests()) {
+        if (! $this->brief()) {
             $this->seedBudget($est, $owner);
+            $this->seedDiscountCards($est, $owner);
         }
 
         $this->seedPlatform($est);
 
         // حساب الفحص الآلي (سكربتات اللقطات)، حتى لا يتغير حساب المدير الذي يجرب به صاحب المشروع
-        if (! app()->runningUnitTests()) {
+        if (! $this->brief()) {
             $qa = User::create(['establishment_id' => $est->id, 'name' => 'حساب الفحص', 'email' => 'qa@sabeel.test', 'role' => 'owner', 'password' => 'Qa@12345']);
             Branch::where('establishment_id', $est->id)->get()->each(fn ($b) => $b->users()->attach($qa->id, ['role' => 'owner']));
         }
@@ -292,27 +322,82 @@ class DatabaseSeeder extends Seeder
     /** المنصة: المنشأة التجريبية على الاشتراك الكامل (سنوي مدفوع، والضمان ساري)، ومتجر جديد بانتظار الدفع، ومشرف للمنصة */
     private function seedPlatform(Establishment $est): void
     {
-        \App\Models\Plan::seedDefaults();
-        $plan = \App\Models\Plan::current();
-        \App\Models\Subscription::query()->updateOrCreate(['establishment_id' => $est->id], [
+        Plan::seedDefaults();
+        $plan = Plan::current();
+        Subscription::query()->updateOrCreate(['establishment_id' => $est->id], [
             'plan_id' => $plan->id, 'status' => 'active', 'cycle' => 'yearly', 'ends_at' => now()->addYear(), 'started_at' => now(),
         ]);
-        \App\Models\SubscriptionPayment::create([
+        SubscriptionPayment::create([
             'establishment_id' => $est->id, 'plan_id' => $plan->id, 'cycle' => 'yearly', 'periods' => 1, 'amount' => $plan->price_yearly,
             'method' => 'transfer', 'reference' => 'TRX-1001', 'period_from' => now(), 'period_to' => now()->addYear(),
         ]);
-        app(\App\Platform\StoreProvisioner::class)->create([
+        app(StoreProvisioner::class)->create([
             'store_name' => 'بقالة النخيل', 'owner_name' => 'سعد الحربي', 'email' => 'trial@sabeel.test', 'phone' => '0551234567',
             'password' => 'Trial@123', 'city' => 'جدة',
         ], $plan);
-        \App\Models\PlatformAdmin::query()->firstOrCreate(['email' => 'platform@sabeel.test'], ['name' => 'مشرف المنصة', 'password' => 'Platform@123']);
+        PlatformAdmin::query()->firstOrCreate(['email' => 'platform@sabeel.test'], ['name' => 'مشرف المنصة', 'password' => 'Platform@123']);
         $this->seedRestaurant($plan);
+        if (! app()->runningUnitTests()) {
+            $this->seedAddonPricing($est); // الاختبارات تفترض الإضافات مجانية
+        }
+    }
+
+    /**
+     * نماذج تسعير الإضافات (TAS-2882): الموارد البشرية لمرة واحدة، ومعاينة الأسعار شهري/سنوي مع تجربة، والمحاسبة سنوي،
+     * والسياحة شهري بتجربة 7 أيام. والمنشأة الرئيسية اشترت ما يلزمها، فتبقى كل شاشاتها، وتظهر في السجل وتقرير الإيراد.
+     */
+    private function seedAddonPricing(Establishment $est): void
+    {
+        foreach ([
+            'hr' => ['model' => 'once', 'price_once' => 990],
+            'price_checker' => ['model' => 'recurring', 'price_monthly' => 49, 'price_yearly' => 490, 'trial_days' => 14],
+            'accounting' => ['model' => 'recurring', 'price_yearly' => 1200],
+            'tourist' => ['model' => 'recurring', 'price_monthly' => 29, 'trial_days' => 7],
+        ] as $key => $row) {
+            \App\Models\AddonPrice::query()->updateOrCreate(['addon_key' => $key], $row + ['price_once' => 0, 'price_monthly' => 0, 'price_yearly' => 0, 'trial_days' => 0]);
+        }
+        $n = 0;
+        $pay = function (string $key, string $cycle, float $amount, $at, string $source = 'owner') use ($est, &$n) {
+            $n++;
+
+            return \App\Models\OnlinePayment::create([
+                'establishment_id' => $est->id, 'purpose' => 'addon', 'addon_key' => $key, 'cycle' => $cycle, 'amount' => $amount, 'currency' => 'SAR',
+                'method' => 'card', 'recurring' => $source === 'renewal', 'merchant_reference' => 'ADD-DEMO-'.str_pad((string) $n, 4, '0', STR_PAD_LEFT),
+                'gateway_id' => 'DEMO'.$n, 'status' => 'paid', 'result_code' => '000.100.110', 'brand' => 'VISA', 'last4' => '1111',
+                'source' => $source, 'paid_at' => $at, 'created_at' => $at, 'updated_at' => $at,
+            ]);
+        };
+        $sub = fn (string $key, array $row) => \App\Models\AddonSubscription::query()->updateOrCreate(['establishment_id' => $est->id, 'addon_key' => $key], $row);
+        $log = fn (string $key, string $event, array $x) => \App\Models\AddonEvent::create(['establishment_id' => $est->id, 'addon_key' => $key, 'event' => $event] + $x);
+
+        $p = $pay('hr', 'once', 990, now()->subDays(75));
+        $sub('hr', ['cycle' => 'once', 'price' => 990, 'started_at' => $p->paid_at, 'ends_at' => null, 'auto_renew' => false]);
+        $log('hr', 'purchased', ['cycle' => 'once', 'amount' => 990, 'online_payment_id' => $p->id, 'created_at' => $p->paid_at]);
+
+        $start = now()->subDays(80);
+        $log('price_checker', 'trial', ['cycle' => 'trial', 'ends_at' => $start->copy()->addDays(14), 'created_at' => $start]);
+        foreach ([0, 1, 2] as $i) {
+            $at = $start->copy()->addDays(14)->addMonthsNoOverflow($i);
+            $p = $pay('price_checker', 'monthly', 49, $at, $i ? 'renewal' : 'owner');
+            $log('price_checker', $i ? 'renewed' : 'subscribed', ['cycle' => 'monthly', 'amount' => 49, 'ends_at' => $at->copy()->addMonthNoOverflow(), 'online_payment_id' => $p->id, 'created_at' => $at]);
+        }
+        $sub('price_checker', ['cycle' => 'monthly', 'price' => 49, 'started_at' => $start->copy()->addDays(14), 'ends_at' => $at->copy()->addMonthNoOverflow(), 'trial_ends_at' => $start->copy()->addDays(14), 'auto_renew' => true]);
+
+        $p = $pay('accounting', 'yearly', 1200, now()->subDays(40));
+        $sub('accounting', ['cycle' => 'yearly', 'price' => 1200, 'started_at' => $p->paid_at, 'ends_at' => $p->paid_at->copy()->addYear(), 'auto_renew' => true]);
+        $log('accounting', 'subscribed', ['cycle' => 'yearly', 'amount' => 1200, 'ends_at' => $p->paid_at->copy()->addYear(), 'online_payment_id' => $p->id, 'created_at' => $p->paid_at]);
+
+        $sub('tourist', ['cycle' => 'trial', 'price' => 0, 'started_at' => now()->subDays(5), 'ends_at' => now()->addDays(2), 'trial_ends_at' => now()->addDays(2), 'auto_renew' => false]);
+        $log('tourist', 'trial', ['cycle' => 'trial', 'ends_at' => now()->addDays(2), 'created_at' => now()->subDays(5)]);
+
+        $sub('loyalty', ['cycle' => 'free', 'price' => 0, 'started_at' => now()->subDays(90)]);
+        $log('loyalty', 'activated', ['cycle' => 'free', 'created_at' => now()->subDays(90)]);
     }
 
     /** مطعم للتجربة (restaurant@sabeel.test): قائمة طعام، وطلب مفتوح على طاولة 3 وطلب سفري في المطبخ */
-    private function seedRestaurant(\App\Models\Plan $plan): void
+    private function seedRestaurant(Plan $plan): void
     {
-        $owner = app(\App\Platform\StoreProvisioner::class)->create([
+        $owner = app(StoreProvisioner::class)->create([
             'store_name' => 'مطعم الديرة', 'owner_name' => 'ماجد العتيبي', 'email' => 'restaurant@sabeel.test', 'phone' => '0559876543',
             'password' => 'Food@1234', 'business_mode' => 'restaurant',
         ], $plan, 'yearly', 365);
@@ -357,7 +442,7 @@ class DatabaseSeeder extends Seeder
         }
         // أقسام المطبخ: المشروبات والحلويات لكل منهما تذكرة وشاشة، والباقي للمطبخ العام
         foreach (['المشروبات' => ['المشروبات الساخنة', 'المشروبات الباردة'], 'الحلويات' => ['الحلويات']] as $n => $cats) {
-            $st = \App\Models\KitchenStation::create(['establishment_id' => $est->id, 'name' => $n, 'sort' => count($cats)]);
+            $st = KitchenStation::create(['establishment_id' => $est->id, 'name' => $n, 'sort' => count($cats)]);
             Category::where('establishment_id', $est->id)->whereIn('name', $cats)->update(['kitchen_station_id' => $st->id]);
         }
         // خامات مخزنية لا تُباع وحدها، يخصمها خيارا «جبن شيدر» و«لحم إضافي» عن كل برجر
@@ -371,7 +456,7 @@ class DatabaseSeeder extends Seeder
             ['حجم المشروب', 1, 1, [['صغير', 0, true, 'Small'], ['وسط', 3, false, 'Medium'], ['كبير', 5, false, 'Large']], ['قهوة عربية', 'كابتشينو', 'لاتيه'], 'Drink size'],
             ['إضافات البرجر', 0, 3, [['جبن شيدر', 3, false, 'Cheddar cheese'], ['لحم إضافي', 8, false, 'Extra patty'], ['صوص حار', 1, false, 'Hot sauce'], ['بدون بصل', 0, false, 'No onion']], ['برجر لحم', 'برجر دجاج'], 'Burger extras'],
         ] as $n => [$name, $min, $max, $opts, $for, $nameEn]) {
-            $g = \App\Models\ModifierGroup::create(['establishment_id' => $est->id, 'name' => $name, 'name_en' => $nameEn, 'min_select' => $min, 'max_select' => $max, 'sort' => $n + 1]);
+            $g = ModifierGroup::create(['establishment_id' => $est->id, 'name' => $name, 'name_en' => $nameEn, 'min_select' => $min, 'max_select' => $max, 'sort' => $n + 1]);
             foreach ($opts as $k => $o) {
                 $mods[$o[0]] = $g->options()->create(['name' => $o[0], 'name_en' => $o[3] ?? null, 'price' => $o[1], 'is_default' => $o[2] ?? false, 'sort' => $k + 1,
                     'product_id' => ($parts[$o[0]] ?? null)?->id, 'quantity' => isset($parts[$o[0]]) ? 1 : null])->id;
@@ -380,14 +465,29 @@ class DatabaseSeeder extends Seeder
         }
         $register = CashRegister::whereHas('branch', fn ($q) => $q->where('establishment_id', $est->id))->first();
         foreach ($parts as $part) {
-            app(\App\Services\StockService::class)->move($register->location_id, $part, 200, 'manual_fill', null, $owner, (float) $part->cost);
+            app(StockService::class)->move($register->location_id, $part, 200, 'manual_fill', null, $owner, (float) $part->cost);
         }
-        $table = \App\Models\DiningTable::where(['branch_id' => $register->branch_id, 'name' => 'طاولة 3'])->first();
-        $orders = app(\App\Services\RestaurantOrders::class);
+        // المنيو الإلكتروني بطرق الطلب الأربع
+        \App\Services\MenuOrdering::save($register->branch, [
+            'dine_in' => ['on' => true, 'minutes' => 15, 'timing' => 'now', 'seating' => ['families', 'individuals'], 'sessions' => ['open', 'private'], 'guests' => true, 'max_guests' => 12],
+            'pickup' => ['on' => true, 'minutes' => 20, 'timing' => 'both'],
+            'curbside' => ['on' => true, 'minutes' => 20, 'timing' => 'now', 'fields' => ['model' => 'required', 'color' => 'required', 'plate' => 'required', 'spot' => 'optional']],
+            'delivery' => ['on' => true, 'minutes' => 45, 'timing' => 'both', 'fee' => 15, 'min' => 40, 'area' => 'أحياء شمال الرياض', 'zones' => [
+                ['name' => 'القريبة', 'shape' => 'circle', 'radius' => 4, 'fee' => 10],
+                ['name' => 'شمال الرياض', 'shape' => 'polygon', 'points' => [[24.80, 46.58], [24.86, 46.58], [24.86, 46.72], [24.80, 46.72]], 'fee' => 20, 'min' => 60],
+            ]],
+            'schedule' => ['slot' => 30, 'days' => 3, 'lead' => 30, 'capacity' => 6, 'hours' => true],
+            'lat' => 24.7743, 'lng' => 46.6389,
+        ]);
+        $table = DiningTable::where(['branch_id' => $register->branch_id, 'name' => 'طاولة 3'])->first();
+        $orders = app(RestaurantOrders::class);
         $orders->save($owner, $register, ['service' => 'dine_in', 'table_id' => $table->id, 'guests' => 4, 'total' => 159, 'items' => [
             ['product_id' => $ids['مندي لحم'], 'quantity' => 1], ['product_id' => $ids['برجر لحم'], 'quantity' => 2, 'modifiers' => [$mods['جبن شيدر'], $mods['بدون بصل']]], ['product_id' => $ids['عصير برتقال'], 'quantity' => 2],
         ]]);
         $orders->save($owner, $register, ['service' => 'takeaway', 'total' => 53, 'items' => [['product_id' => $ids['شاورما عربي'], 'quantity' => 2], ['product_id' => $ids['بطاطس مقلية'], 'quantity' => 1]]]);
+        if (! $this->brief()) {
+            $this->seedDeliveryApps($owner, $register, $ids);
+        }
     }
 
     /** سجل مبيعات مستورد لـ 24 شهرًا (حتى الشهر الماضي) بأنماط موسمية مختلفة — لتجربة موسمية المبيعات */
@@ -417,7 +517,7 @@ class DatabaseSeeder extends Seeder
                 // نمو بسيط سنويًا + تفاوت ±12%
                 $q = $base * ($factors[(int) $d->format('n')] ?? 1) * (1 + $i * 0.006) * (0.88 + mt_rand(0, 24) / 100);
                 if ($name === 'تمر سكري 1 كجم') {
-                    $q *= 1 + 1.6 * \App\Support\HijriSeasons::share('ramadan', $d->format('Y-m'));
+                    $q *= 1 + 1.6 * HijriSeasons::share('ramadan', $d->format('Y-m'));
                 }
                 $rows[] = ['establishment_id' => $est->id, 'product_id' => $ids[$name], 'location_id' => null, 'month' => $d->format('Y-m'),
                     'quantity' => round($q), 'created_at' => now(), 'updated_at' => now()];
@@ -703,6 +803,8 @@ class DatabaseSeeder extends Seeder
         if ($c = $cat('أغذية')) {
             $wholesale->items()->create(['category_id' => $c, 'min_quantity' => 1, 'adjust_pct' => -12]);
         }
+        // وضع السائح: الأغذية تُستهلك داخل المملكة فتبقى عليها الضريبة
+        Category::query()->where('establishment_id', $est->id)->where('name', 'أغذية')->update(['tourist_excluded' => true]);
         if ($shoe = Product::withTemplates()->where('establishment_id', $est->id)->where('sku', 'SHOE')->first()) {
             $wholesale->items()->create(['product_id' => $shoe->id, 'min_quantity' => 6, 'price' => 199]); // كل المتغيرات من 6 أزواج
         }
@@ -757,6 +859,18 @@ class DatabaseSeeder extends Seeder
             'starts_at' => now()->subMonths(2)->startOfMonth(), 'ends_at' => now()->subMonths(2)->startOfMonth()->addDays(3)]);
         // عرض بكود خصم: لا يُطبَّق إلا إذا أدخل الكاشير أو العميل الكود، وله حد استخدام
         Promotion::create($base + ['name' => 'كود العملاء الجدد', 'code' => 'WELCOME10', 'max_uses' => 100, 'type' => 'percent', 'value' => 10, 'scope' => 'all']);
+
+        // شاشة عرض إعلانية للتجربة (TAS-3379): ترحيب، وعرض الإلكترونيات، وقائمة أسعار، ونص ترويجي
+        $branch = Branch::where('establishment_id', $est->id)->orderBy('id')->first();
+        if ($branch) {
+            $screen = \App\Services\DisplayScreens::create($est, $branch, ['name' => 'شاشة الواجهة', 'orientation' => 'landscape', 'lang' => 'both', 'theme' => 'dark']);
+            $promo = Promotion::where('establishment_id', $est->id)->where('name', 'خصم الإلكترونيات 10%')->value('id');
+            $screen->slides()->createMany([
+                ['type' => 'promotion', 'seconds' => 10, 'sort' => 2, 'config' => ['promotion_id' => $promo]],
+                ['type' => 'category', 'seconds' => 12, 'sort' => 3, 'config' => ['category_id' => $cat('إلكترونيات'), 'layout' => 'list', 'per_page' => 12]],
+                ['type' => 'text', 'seconds' => 8, 'sort' => 4, 'config' => ['title' => 'اطلب عبر التطبيق', 'title_en' => 'Order in the app', 'body' => 'واستلم من الفرع خلال 15 دقيقة', 'body_en' => 'Pick up at the branch in 15 minutes', 'bg' => null]],
+            ]);
+        }
 
         $register = CashRegister::whereHas('openSession')->where('branch_id', $cashier->branchIds()->first())->first();
         if ($register) {
@@ -874,7 +988,7 @@ class DatabaseSeeder extends Seeder
             $e->joinPrimaryDepartment();
             if ($e->department_id && preg_match('/مشرف|مدير/u', (string) $e->job_title)) {
                 $e->departments()->updateExistingPivot($e->department_id, ['role' => 'manager']);
-                \App\Models\Department::whereKey($e->department_id)->update(['manager_id' => $e->user_id]);
+                Department::whereKey($e->department_id)->update(['manager_id' => $e->user_id]);
             }
         }
         $tech = collect($employees)->firstWhere('job_title', 'فني صيانة');
@@ -1119,7 +1233,10 @@ class DatabaseSeeder extends Seeder
     private function seedCatalog(Establishment $est): void
     {
         $catalog = [
-            'إلكترونيات' => [['سماعة بلوتوث', 149], ['شاحن سريع 25 واط', 79], ['كيبل USB-C', 29]],
+            // التصنيفات الفرعية بمسار «أب/فرع» (TAS-2798)
+            'إلكترونيات/صوتيات' => [['سماعة بلوتوث', 149]],
+            'إلكترونيات/الشحن/شواحن' => [['شاحن سريع 25 واط', 79]],
+            'إلكترونيات/الشحن/كيبلات' => [['كيبل USB-C', 29]],
             'أدوات منزلية' => [['غلاية كهربائية', 119], ['طقم أكواب 6 قطع', 59]],
             'ملابس' => [['تيشيرت قطن', 45], ['شماغ', 120]],
         ];
@@ -1127,7 +1244,10 @@ class DatabaseSeeder extends Seeder
         $sku = 1000;
 
         foreach ($catalog as $categoryName => $items) {
-            $category = Category::create(['establishment_id' => $est->id, 'name' => $categoryName]);
+            $category = null;
+            foreach (explode('/', $categoryName) as $part) {
+                $category = Category::firstOrCreate(['establishment_id' => $est->id, 'name' => $part], ['parent_id' => $category?->id]);
+            }
             foreach ($items as [$name, $price]) {
                 $product = Product::create([
                     'establishment_id' => $est->id, 'category_id' => $category->id, 'sku' => (string) ++$sku,
@@ -1185,6 +1305,7 @@ class DatabaseSeeder extends Seeder
             'name' => 'حذاء رياضي', 'price' => 239, 'cost' => 130, 'unit' => 'زوج',
         ]);
         app(VariantService::class)->saveOptions($shoe, [['name' => 'اللون', 'values' => ['أسود', 'أبيض', 'رمادي']], ['name' => 'المقاس', 'values' => ['40', '41', '42', '43', '44']]]);
+        $shoe->forceFill(['size_guide' => \App\Support\OptionPresets::guide('shoes')])->save(); // دليل المقاسات (TAS-2872)
         foreach ($shoe->variants()->get() as $i => $v) {
             $v->barcodes()->create(['establishment_id' => $est->id, 'barcode' => '62820000'.str_pad((string) ($i + 1), 5, '0', STR_PAD_LEFT)]);
             if ($v->variant_values['المقاس'] === '44') {
@@ -1284,6 +1405,22 @@ class DatabaseSeeder extends Seeder
         }
     }
 
+    /** المنتجات الرقمية (TAS-2775): بطاقة شحن برموز مستوردة، وترخيص يُولَّد، ودليل PDF للتحميل */
+    private function seedDigital(Establishment $est, User $owner): void
+    {
+        $cat = Category::firstOrCreate(['establishment_id' => $est->id, 'name' => 'منتجات رقمية']);
+        $card = Product::create(['establishment_id' => $est->id, 'category_id' => $cat->id, 'sku' => 'DG-TOPUP50', 'type' => 'digital', 'digital_kind' => 'codes',
+            'digital' => ['low_at' => 5, 'instructions' => 'افتح المتجر ← استرداد بطاقة، ثم أدخل الرمز.'], 'name' => 'بطاقة شحن متجر الألعاب 50 ريال', 'name_en' => 'Game store top-up card 50 SAR', 'price' => 50, 'cost' => 38, 'unit' => 'بطاقة']);
+        app(DigitalGoods::class)->import($card, collect(range(1, 12))->map(fn ($i) => 'SBL-'.strtoupper(substr(md5('topup'.$i), 0, 4)).'-'.strtoupper(substr(md5('code'.$i), 0, 4)).'-'.str_pad((string) $i, 4, '0', STR_PAD_LEFT))->join("\n"), 38, null, $owner);
+        Product::create(['establishment_id' => $est->id, 'category_id' => $cat->id, 'sku' => 'DG-LIC', 'type' => 'digital', 'digital_kind' => 'license',
+            'digital' => ['pattern' => 'SBL-XXXX-XXXX-9999', 'instructions' => 'فعّل البرنامج من الإعدادات ← الترخيص.'], 'name' => 'ترخيص برنامج المحاسبة (سنة)', 'name_en' => 'Accounting software license (1 year)', 'price' => 299, 'unit' => 'ترخيص']);
+        $guide = Product::create(['establishment_id' => $est->id, 'category_id' => $cat->id, 'sku' => 'DG-GUIDE', 'type' => 'digital', 'digital_kind' => 'file',
+            'digital' => ['max_downloads' => 3, 'link_days' => 7], 'name' => 'دليل التصوير بالجوال (PDF)', 'name_en' => 'Mobile photography guide (PDF)', 'price' => 39, 'unit' => 'ملف']);
+        $path = 'digital/'.$est->id.'/'.$guide->id.'-sample.pdf';
+        Storage::disk(DigitalGoods::DISK)->put($path, "%PDF-1.4\n% Lfeen sample guide\n");
+        $guide->update(['digital' => $guide->digital + ['file' => $path, 'file_name' => 'mobile-photography-guide.pdf', 'file_size' => 2_480_000]]);
+    }
+
     /** بطاقة هدية مستخدمة جزئيًا، بطاقة شركة بإصدار جماعي، وقسائم ترويجية */
     private function seedGiftCards(Establishment $est, User $owner, User $cashier): void
     {
@@ -1315,7 +1452,7 @@ class DatabaseSeeder extends Seeder
             return;
         }
         $labour = Product::create(['establishment_id' => $est->id, 'sku' => 'SRV-LAB', 'name' => 'أجرة الفحص والإصلاح', 'type' => 'service', 'price' => 0, 'cost' => 0, 'is_active' => true]);
-        $wo = app(\App\Services\WorkOrderService::class);
+        $wo = app(WorkOrderService::class);
         $line = fn ($p, $q = 1, $price = null) => ['product_id' => $p->id, 'quantity' => $q] + ($price ? ['price' => $price] : []);
 
         $a = $wo->create(['branch_id' => $register->branch_id, 'kind' => 'vehicle', 'customer_name' => 'سالم العتيبي', 'customer_phone' => '0551112233', 'item' => 'تويوتا كامري 2020', 'identifier' => 'أ ب ج 1234',
@@ -1331,7 +1468,7 @@ class DatabaseSeeder extends Seeder
         $wo->update($b, ['report' => 'استُبدل منفذ الشحن، واختُبر الشحن السريع.', 'items' => [$line($labour, 1, 90), $line($parts[1], 1)]], $owner);
         $wo->setStatus($b, 'ready', $owner);
         $req = $wo->requestInvoice($b, $register->id, $owner);
-        app(\App\Services\InvoiceRequestService::class)->accept($req, [['method' => 'cash', 'amount' => 100000]], $cashier);
+        app(InvoiceRequestService::class)->accept($req, [['method' => 'cash', 'amount' => 100000]], $cashier);
     }
 
     /** متجر الفرع الرئيسي + طلبات بكل الحالات */
@@ -1343,7 +1480,7 @@ class DatabaseSeeder extends Seeder
         }
         $store = OnlineStore::create([
             'establishment_id' => $est->id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id,
-            'slug' => 'sabeel-'.strtolower($register->branch->code), 'name' => 'متجر '.$register->branch->name, 'tagline' => 'اطلب من الجوال واستلم من الفرع خلال 30 دقيقة',
+            'slug' => 'lfeen-'.strtolower($register->branch->code), 'name' => 'متجر '.$register->branch->name, 'tagline' => 'اطلب من الجوال واستلم من الفرع خلال 30 دقيقة',
             'notice' => 'نستقبل الطلبات يوميًا من 9 صباحًا إلى 11 مساءً — التوصيل داخل المدينة', 'is_active' => true, 'pickup' => true, 'delivery' => true,
             'delivery_fee' => 15, 'free_delivery_over' => 400, 'min_order' => 20, 'prep_minutes' => 30, 'phone' => '0500000000',
         ]);
@@ -1359,6 +1496,13 @@ class DatabaseSeeder extends Seeder
         if ($ids->count() < 6) {
             return;
         }
+        // تصميم الرئيسية: شريط إعلان، وأصناف مميزة، ومواصفات لأول صنفين
+        $store->update(['design' => [
+            'sections' => collect(array_keys(OnlineStore::SECTIONS))->map(fn ($k) => ['key' => $k, 'on' => true, 'title' => null])->all(),
+            'announcement' => ['text' => 'توصيل مجاني للطلبات فوق 400 ريال داخل الرياض', 'link' => null],
+            'featured' => $ids->take(4)->all(),
+        ]]);
+        Product::whereIn('id', $ids->take(2))->each(fn (Product $p) => $p->update(['specs' => [['label' => 'بلد الصنع', 'value' => 'المملكة العربية السعودية'], ['label' => 'التغليف', 'value' => 'عبوة محكمة الإغلاق']]]));
         $svc = app(OnlineOrderService::class);
         $place = fn (string $name, string $phone, string $how, array $lines, array $more = []) => $svc->place($store, ['name' => $name, 'phone' => $phone, 'fulfilment' => $how,
             'items' => array_map(fn ($l) => ['product_id' => $ids[$l[0]], 'quantity' => $l[1]], $lines)] + $more);
@@ -1390,6 +1534,34 @@ class DatabaseSeeder extends Seeder
         $place('عبدالله المطيري', '0547771122', 'delivery', [[5, 2]], $address + ['notes' => 'اتصل قبل الوصول']);
         $place('خالد الغامدي', '0501234987', 'pickup', [[1, 1], [2, 1], [3, 1]]);
         $svc->cancel($place('منى الحربي', '0596665544', 'pickup', [[3, 1]]), 'طلبت بالغلط');
+        // صفحة المنتج (TAS-2786): وصف منسّق، وخيارات التغليف (اختيار واحد) وخدمات إضافية (متعدد، منها المجاني)، والملاحظة والإهداء، وطلب هدية بها
+        $gift = Product::find($ids[0]);
+        $gift->update(['store_note' => true, 'store_gift' => true, 'description' => trim($gift->description ?? '') !== '' ? $gift->description : "منتج **مختار بعناية** من أفضل المصادر، يصلك بحالة ممتازة ومغلفًا بإحكام.\n\n# المميزات\n- جودة عالية تدوم\n- مناسب للاستخدام اليومي وللإهداء\n- يُحفظ في مكان جاف بعيدًا عن الشمس\n\nللاستفسار عن الكميات الكبيرة تواصل معنا عبر واتساب."]);
+        $wrap = ModifierGroup::create(['establishment_id' => $est->id, 'name' => 'التغليف', 'name_en' => 'Wrapping', 'min_select' => 0, 'max_select' => 1, 'sort' => 20]);
+        $wrap->options()->createMany([['name' => 'تغليف هدية', 'name_en' => 'Gift wrap', 'price' => 10, 'sort' => 1], ['name' => 'تغليف فاخر بصندوق', 'name_en' => 'Luxury box', 'price' => 25, 'sort' => 2]]);
+        $more = ModifierGroup::create(['establishment_id' => $est->id, 'name' => 'خدمات إضافية', 'name_en' => 'Add-on services', 'min_select' => 0, 'max_select' => 2, 'sort' => 21]);
+        $more->options()->createMany([['name' => 'بطاقة إهداء مكتوبة', 'name_en' => 'Written gift card', 'price' => 5, 'sort' => 1], ['name' => 'شريطة ملونة', 'name_en' => 'Coloured ribbon', 'price' => 0, 'sort' => 2], ['name' => 'باقة ورد صغيرة', 'name_en' => 'Small bouquet', 'price' => 35, 'sort' => 3]]);
+        $gift->modifierGroups()->sync([$wrap->id, $more->id]);
+        $svc->place($store, ['name' => 'هيا السبيعي', 'phone' => '0552227788', 'fulfilment' => 'pickup', 'items' => [['product_id' => $gift->id, 'quantity' => 1,
+            'modifiers' => [$wrap->options[1]->id, $more->options[0]->id, $more->options[1]->id], 'note' => 'اكتبوا على البطاقة: مبروك التخرج']],
+            'gift' => ['name' => 'نورة', 'phone' => '0558889900', 'message' => 'مبروك التخرج يا نورة، فخورون بك', 'hide_price' => true]]);
+        // السلة المتروكة (TAS-2754): متروكتان (إحداهما ذُكّرت بواتساب)، ومستعادة بطلب، ونشطة الآن
+        $store->update(['addons' => [...Addons::STORE_DEFAULT, StoreCarts::ADDON], 'cart_recovery' => ['delay' => 60, 'auto' => 1, 'second' => 24, 'code' => null]]);
+        $cust = fn (string $name, string $phone) => Party::firstOrCreate(['establishment_id' => $est->id, 'phone' => $phone, 'is_customer' => true], ['kind' => 'individual', 'name' => $name, 'code' => 'C-'.substr($phone, -5)]);
+        $cart = function (Party $p, array $lines, int $hoursAgo, array $more = []) use ($store, $ids) {
+            $c = StoreCarts::sync($store, $p, array_map(fn ($l) => ['product_id' => $ids[$l[0]], 'quantity' => $l[1]], $lines));
+            $at = now()->subHours($hoursAgo);
+            $c->forceFill(['last_activity_at' => $at, 'created_at' => $at] + $more)->save();
+
+            return $c;
+        };
+        $cart($cust('ريم القحطاني', '0553334411'), [[0, 1], [2, 2]], 5, ['abandoned_at' => now()->subHours(4)]);
+        $cart($cust('فهد الدوسري', '0507778822'), [[1, 3]], 30, ['abandoned_at' => now()->subHours(29), 'reminders' => 1, 'last_reminded_at' => now()->subHours(26), 'last_reminder_via' => 'whatsapp']);
+        $back = $cust('لمى الشهري', '0564449911');
+        $c = $cart($back, [[3, 2]], 50, ['abandoned_at' => now()->subHours(49), 'reminders' => 1, 'last_reminded_at' => now()->subHours(48), 'last_reminder_via' => 'sms', 'restored_at' => now()->subHours(30)]);
+        $o = $svc->place($store, ['name' => $back->name, 'phone' => $back->phone, 'fulfilment' => 'pickup', 'items' => [['product_id' => $ids[3], 'quantity' => 2]]], $back);
+        $c->update(['online_order_id' => $o->id, 'recovered_at' => now()->subHours(30), 'recovered_total' => $o->total]);
+        $cart($cust('عبدالله المالكي', '0598881133'), [[4, 1]], 0);
         // تحصيل المندوب من شركة الأفق (نقد في عهدته لين يسلّمه للكاشير)
         if ($company = Party::where('establishment_id', $est->id)->where('balance', '>', 300)->where('kind', 'company')->orderBy('id')->first()) {
             $col = app(CustomerCollection::class);
@@ -1514,5 +1686,326 @@ class DatabaseSeeder extends Seeder
                 'description' => $description, 'user_id' => $owner->id,
             ]);
         }
+    }
+
+    /** زيارات المتجر لآخر 60 يومًا (TAS-2885) لتظهر لوحة المتجر ببيانات معقولة: المصادر والأجهزة والساعات والقمع والبحث */
+    private function seedStoreStats(Establishment $est): void
+    {
+        $store = OnlineStore::where('establishment_id', $est->id)->orderBy('id')->first();
+        if (! $store || app()->runningUnitTests()) {
+            return;
+        }
+        mt_srand(2885);
+        $products = OnlineOrderService::catalogQuery($store)->orderBy('id')->limit(12)->pluck('public_id')->all();
+        $pick = fn (array $weights) => (function () use ($weights) {
+            $r = mt_rand(1, array_sum($weights));
+            foreach ($weights as $k => $w) {
+                if (($r -= $w) <= 0) {
+                    return (string) $k;
+                }
+            }
+        })();
+        $rows = [];
+        for ($d = 59; $d >= 0; $d--) {
+            $day = now()->subDays($d)->toDateString();
+            $weekend = in_array(now()->subDays($d)->dayOfWeek, [4, 5], true); // الخميس والجمعة أعلى
+            $sessions = (int) round(mt_rand(70, 130) * ($weekend ? 1.4 : 1) * (1 + (59 - $d) / 120));
+            $tally = [];
+            $add = function (string $m, string $k = '', int $n = 1) use (&$tally) {
+                $tally[$m."\0".$k] = ($tally[$m."\0".$k] ?? 0) + $n;
+            };
+            for ($i = 0; $i < $sessions; $i++) {
+                $add('sessions');
+                $add('source', $src = $pick(['direct' => 38, 'social' => 30, 'search' => 18, 'campaign' => 10, 'referral' => 4]));
+                $src === 'social' && $add('referrer', $pick(['instagram.com' => 5, 'snapchat.com' => 4, 'x.com' => 2, 'tiktok.com' => 3]));
+                $src === 'search' && $add('referrer', 'google.com');
+                $add('device', $pick(['mobile' => 78, 'desktop' => 17, 'tablet' => 5]));
+                $add('hour', $pick([9 => 2, 10 => 3, 11 => 3, 12 => 4, 13 => 5, 14 => 3, 15 => 3, 16 => 4, 17 => 5, 18 => 6, 19 => 7, 20 => 9, 21 => 10, 22 => 8, 23 => 4, 0 => 2]));
+                $pages = mt_rand(1, 6);
+                $add('visits', '', $pages);
+                if ($products && mt_rand(1, 100) <= 64) {
+                    $add('funnel_product');
+                    $add('pview', $products[min(count($products) - 1, (int) floor(count($products) * (mt_rand(0, 100) / 100) ** 2))], max(1, $pages - 1));
+                    if (mt_rand(1, 100) <= 34) {
+                        $add('funnel_cart');
+                        if (mt_rand(1, 100) <= 55) {
+                            $add('funnel_checkout');
+                            mt_rand(1, 100) <= 58 && $add('funnel_order');
+                        }
+                    }
+                }
+                if (mt_rand(1, 100) <= 12) {
+                    $q = $pick(['قهوة' => 9, 'شاحن' => 7, 'سماعة' => 6, 'تمر' => 5, 'حليب' => 4, 'كيبل' => 3, 'ماء قلوي' => 2, 'كيك' => 2, 'قهوة مختصة مطحونة' => 1]);
+                    $add('search', $q);
+                    in_array($q, ['ماء قلوي', 'كيك', 'قهوة مختصة مطحونة'], true) && $add('search_none', $q);
+                }
+            }
+            $visitors = (int) round($sessions * 0.82);
+            $add('visitors', 'new', (int) round($visitors * 0.63));
+            $add('visitors', 'returning', $visitors - (int) round($visitors * 0.63));
+            foreach ($tally as $key => $n) {
+                [$m, $k] = explode("\0", $key);
+                $rows[] = ['online_store_id' => $store->id, 'day' => $day, 'metric' => $m, 'dim' => $k, 'hits' => $n];
+            }
+        }
+        collect($rows)->chunk(500)->each(fn ($c) => DB::table('store_stats')->insert($c->all()));
+    }
+
+    /**
+     * تطبيقات التوصيل (TAS-3065) في مطعم التجربة: هنقرستيشن وجاهز وكيتا عن طريق Deliverect ونينجا بالربط المباشر (حسابات تجربة لا تتصل بالمنصات)،
+     * وطلبات بكل الحالات: جديد، وجديد بصنف غير مربوط، وقيد التحضير في المطبخ، وجاهز، ومستلمة بفواتيرها على حسابات المستحقات.
+     */
+    private function seedDeliveryApps(User $owner, CashRegister $register, array $ids): void
+    {
+        $apps = app(\App\Delivery\DeliveryApps::class);
+        if (! $register->openSession) {
+            app(\App\Services\RegisterSessionService::class)->open($register, 0, $owner);
+            $register->load('openSession');
+        }
+        $channels = [];
+        foreach ([['hungerstation', 'deliverect', 'CL-HS-0412', 20, false], ['jahez', 'deliverect', 'CL-JZ-0412', 18, false], ['keeta', 'deliverect', 'CL-KT-0412', 15, false], ['ninja', 'direct', 'NJ-7781', 17, true]] as [$platform, $connector, $ref, $rate, $auto]) {
+            $account = FinancialAccount::create(['establishment_id' => $owner->establishment_id, 'type' => 'delivery', 'name' => 'مستحقات '.\App\Models\DeliveryChannel::PLATFORMS[$platform], 'is_active' => true]);
+            $channels[$platform] = \App\Models\DeliveryChannel::create([
+                'establishment_id' => $owner->establishment_id, 'branch_id' => $register->branch_id, 'platform' => $platform, 'connector' => $connector, 'store_ref' => $ref,
+                'credentials' => ['demo' => true] + ($connector === 'direct' ? ['secret' => \Illuminate\Support\Str::random(40)] : ['client_id' => 'demo-client', 'account_id' => 'demo-account', 'location_id' => 'demo-location', 'sandbox' => true]),
+                'financial_account_id' => $account->id, 'commission_rate' => $rate, 'prep_minutes' => 20, 'auto_accept' => $auto, 'last_order_at' => now(),
+            ]);
+        }
+        $n = 0;
+        $order = function (string $platform, string $display, string $customer, array $lines, string $state, int $ago, float $discount = 0) use ($apps, $channels, $owner, $register, &$n) {
+            $c = $channels[$platform];
+            $items = $apps->map($c, array_map(fn ($l) => ['external_id' => $l[0], 'name' => $l[1], 'quantity' => (float) $l[2], 'price' => (float) $l[3], 'remark' => $l[4] ?? null], $lines));
+            $subtotal = array_sum(array_map(fn ($l) => $l[2] * $l[3], $lines));
+            $o = \App\Models\DeliveryOrder::create([
+                'establishment_id' => $c->establishment_id, 'branch_id' => $c->branch_id, 'delivery_channel_id' => $c->id, 'platform' => $platform,
+                'external_id' => 'demo-'.(++$n), 'display_id' => $display, 'customer_name' => $customer, 'address' => 'حي الملقا، الرياض', 'items' => $items,
+                'subtotal' => $subtotal, 'discount' => $discount, 'total' => $subtotal - $discount, 'paid' => true,
+            ]);
+            $o->forceFill(['created_at' => now()->subMinutes($ago), 'updated_at' => now()->subMinutes($ago)])->save();
+            if ($state !== 'new') {
+                $apps->accept($o, $owner, 20);
+            }
+            if ($state === 'ready') {
+                $apps->ready($o->fresh(), $owner);
+            }
+            if ($state === 'completed') {
+                $apps->complete($o->fresh(), $owner, $register);
+            }
+            // أوقات واقعية: القبول بعد دقيقتين، والتحضير 14 إلى 22 دقيقة
+            if ($state !== 'new') {
+                $at = $o->created_at;
+                $o->refresh()->forceFill(['accepted_at' => $at->copy()->addMinutes(2), 'pickup_at' => $at->copy()->addMinutes(22)] + (in_array($state, ['ready', 'completed'], true)
+                    ? ['ready_at' => $at->copy()->addMinutes(14 + $n * 2)] : []) + ($state === 'completed' ? ['completed_at' => $at->copy()->addMinutes(25 + $n * 2)] : []))->save();
+            }
+        };
+        $order('hungerstation', 'H-4821', 'ريم', [['5003', 'مندي لحم', 1, 65], ['5014', 'Fresh orange juice', 2, 12]], 'completed', 140, 6.5);
+        $order('jahez', '77310', 'عبدالله', [['5005', 'شاورما عربي', 3, 22], ['5006', 'بطاطس مقلية', 2, 9]], 'completed', 110);
+        $order('keeta', 'K9A2', 'سارة', [['5001', 'برجر لحم', 2, 34, 'جبن شيدر'], ['5011', 'قهوة عربية', 1, 8]], 'completed', 95);
+        $order('ninja', '30551', 'فيصل', [['5004', 'كبسة دجاج', 2, 40]], 'completed', 80);
+        $order('keeta', 'K9F7', 'منيرة', [['5004', 'كبسة دجاج', 1, 40], ['5007', 'حمص', 1, 12]], 'accepted', 12);
+        $order('ninja', '30618', 'تركي', [['5002', 'برجر دجاج', 2, 30, 'بدون بصل'], ['5006', 'بطاطس مقلية', 1, 9]], 'ready', 18);
+        $order('hungerstation', 'H-4907', 'نورة', [['5001', 'برجر لحم', 2, 34], ['5006', 'بطاطس مقلية', 2, 9]], 'new', 2);
+        $order('jahez', '77402', 'خالد', [['JZ-FAM-4', 'وجبة عائلية (4 أشخاص)', 1, 129], ['5008', 'سلطة فتوش', 1, 15]], 'new', 1);
+    }
+
+    /** بطاقات الخصم (TAS-2984): الفئات الجاهزة، وخطتان، وشركاء بفروع في الرياض وجدة ومزايا متنوعة، وبطاقات واستخدامات */
+    private function seedDiscountCards(Establishment $est, User $owner): void
+    {
+        $svc = app(\App\Services\DiscountCards::class);
+        $svc->starter($est);
+        $cat = fn (string $name) => \App\Models\DiscountCategory::where('establishment_id', $est->id)->where('name', $name)->value('id');
+        $plans = collect([['فردية', 'Single', 12, 199, 1], ['عائلية', 'Family', 12, 449, 4]])->map(function ($p, $i) use ($est, $svc) {
+            $plan = \App\Models\DiscountPlan::create(['establishment_id' => $est->id, 'name' => $p[0], 'name_en' => $p[1], 'months' => $p[2], 'price' => $p[3], 'members' => $p[4], 'sort' => $i]);
+            $svc->syncProduct($plan);
+
+            return $plan;
+        });
+        $partners = [
+            ['عيادات الابتسامة لطب الأسنان', 'Smile Dental Clinics', 'الأسنان', 'حتى 30%', 'تنظيف وتبييض وتقويم بأحدث التقنيات، وأطباء استشاريون.', [['العليا', 'الرياض', 'العليا', 24.6909, 46.6855], ['التحلية', 'جدة', 'الأندلس', 21.5433, 39.1586]],
+                [['خصم 20% على الكشف والعلاج', 'percent', 20, 'all', null, null, 300], ['تنظيف الأسنان بسعر خاص', 'offer', 0, 'item', 'تنظيف الأسنان', 350, null]]],
+            ['بصريات الرؤية', 'Vision Optics', 'البصريات', '25%', 'نظارات طبية وشمسية وعدسات لاصقة، وفحص نظر مجاني.', [['الملقا', 'الرياض', 'الملقا', 24.8106, 46.6236]],
+                [['خصم 25% على النظارات الطبية', 'percent', 25, 'category', 'النظارات الطبية', null, null], ['فحص النظر مجانًا', 'offer', 0, 'item', 'فحص النظر', 100, null]]],
+            ['صيدلية الشفاء', 'Al Shifa Pharmacy', 'الصيدليات', '10%', 'أدوية ومستلزمات طبية ومنتجات عناية.', [['النرجس', 'الرياض', 'النرجس', 24.8402, 46.6738], ['الصفا', 'جدة', 'الصفا', 21.5869, 39.2163]],
+                [['خصم 10% على منتجات العناية', 'percent', 10, 'category', 'منتجات العناية', null, 100]]],
+            ['مطعم بيت المندي', 'Mandi House', 'المطاعم والمقاهي', '15%', 'مندي ومظبي ومشويات على الطريقة اليمنية.', [['الياسمين', 'الرياض', 'الياسمين', 24.8233, 46.6464]],
+                [['خصم 15% على الفاتورة', 'percent', 15, 'all', null, null, 75]]],
+            ['مركز النخبة للياقة', 'Elite Fitness', 'اللياقة والرياضة', '50 ر.س', 'نادٍ رياضي بأجهزة حديثة ومدربين معتمدين.', [['الصحافة', 'الرياض', 'الصحافة', 24.8045, 46.6378]],
+                [['خصم 50 ر.س على الاشتراك الشهري', 'amount', 50, 'item', 'الاشتراك الشهري', 300, null]]],
+            ['مغسلة اللمعة للسيارات', 'Shine Car Wash', 'السيارات', '20%', 'غسيل وتلميع وحماية للسيارات.', [['الروضة', 'جدة', 'الروضة', 21.5612, 39.1592]],
+                [['خصم 20% على التلميع', 'percent', 20, 'category', 'التلميع', null, null]]],
+        ];
+        $made = [];
+        foreach ($partners as $i => [$name, $en, $category, $headline, $about, $branches, $benefits]) {
+            $p = \App\Models\DiscountPartner::create(['establishment_id' => $est->id, 'discount_category_id' => $cat($category), 'name' => $name, 'name_en' => $en,
+                'slug' => \App\Services\DiscountCards::slug($est->id, $en), 'headline' => $headline, 'description' => $about, 'phone' => '05'.str_pad((string) (50000000 + $i * 1111111), 8, '0', STR_PAD_LEFT),
+                'is_featured' => $i < 2, 'sort' => $i]);
+            foreach ($branches as [$bn, $city, $district, $lat, $lng]) {
+                $p->branches()->create(['name' => 'فرع '.$bn, 'city' => $city, 'district' => $district, 'lat' => $lat, 'lng' => $lng, 'hours' => 'يوميًا 9 ص – 11 م']);
+            }
+            foreach ($benefits as $j => [$title, $type, $value, $scope, $text, $orig, $max]) {
+                $p->benefits()->create(['title' => $title, 'type' => $type, 'value' => $value, 'scope' => $scope, 'scope_text' => $text, 'original_price' => $orig, 'max_discount' => $max,
+                    'limit_count' => $type === 'offer' ? 1 : null, 'limit_period' => $type === 'offer' ? 'year' : null, 'sort' => $j]);
+            }
+            $made[] = $p->load('benefits', 'branches');
+        }
+        $parties = Party::where('establishment_id', $est->id)->where('is_customer', true)->orderBy('id')->limit(4)->get();
+        foreach ($parties as $k => $party) {
+            $cards = $svc->issue($plans[$k === 0 ? 1 : 0], 1, ['party_id' => $party->id, 'starts_on' => now()->subMonths(3 - $k)->toDateString()], $owner);
+            foreach ($made as $m => $p) {
+                if (($m + $k) % 2 === 0 && ($b = $p->benefits->firstWhere('type', '!=', 'offer'))) {
+                    $svc->record($p, $cards->first(), ['benefit' => $b->public_id, 'bill' => 150 + 40 * $m, 'branch' => $p->branches->first()?->public_id, 'reference' => 'B-'.(1000 + $m * 10 + $k)]);
+                }
+            }
+        }
+    }
+
+    private function brief(): bool
+    {
+        return app()->runningUnitTests() && ! static::$full;
+    }
+
+    /** إيجار المعدات (TAS-2755): معدات بالكمية وبالأرقام التسلسلية، وعقود محجوزة ومؤجَّرة ومتأخرة ومُرجعة بفاتورتها */
+    /** المؤثرون (TAS-2848): مؤثران بكود ورابط، وحملتان (ناجحة وغير ناجحة)، وإسناد بعض فواتير الأسبوع وزيارات */
+    /** بنرات إعلانية تجريبية (TAS-2838): صور متدرجة بالأبيض والأسود والنص فوقها، في كل مكان */
+    private function seedStoreBanners(Establishment $est): void
+    {
+        $store = OnlineStore::where('establishment_id', $est->id)->orderBy('id')->first();
+        // الاختبارات تشغّل السيدر كثيرًا: لا تكتب صورًا على القرص فيها
+        if (! $store || ! function_exists('imagewebp') || app()->runningUnitTests()) {
+            return;
+        }
+        $image = function (int $w, int $h, array $from, array $to) use ($est) {
+            $im = imagecreatetruecolor($w, $h);
+            for ($x = 0; $x < $w; $x++) {
+                $t = $x / max(1, $w - 1);
+                imageline($im, $x, 0, $x, $h, imagecolorallocate($im, ...array_map(fn ($a, $b) => (int) round($a + ($b - $a) * $t), $from, $to)));
+            }
+            for ($i = 0; $i < 6; $i++) { // دوائر زخرفية خفيفة
+                imagefilledellipse($im, (int) ($w * (0.55 + $i * 0.08)), (int) ($h * ($i % 2 ? 0.3 : 0.75)), (int) ($h * 0.6), (int) ($h * 0.6), imagecolorallocatealpha($im, 255, 255, 255, 112));
+            }
+            ob_start();
+            imagewebp($im, null, 82);
+            $path = 'store-banners/'.$est->id.'/'.Str::lower(Str::random(16)).'.webp';
+            Storage::disk('local')->put($path, ob_get_clean());
+
+            return $path;
+        };
+        $dark = [[15, 23, 42], [71, 85, 105]];
+        $light = [[226, 232, 240], [148, 163, 184]];
+        $cat = Category::where('establishment_id', $est->id)->whereNull('parent_id')->whereHas('products')->orderBy('id')->first();
+        $product = OnlineOrderService::catalogQuery($store)->whereNotNull('category_id')->orderBy('id')->first();
+        $promo = Promotion::where('establishment_id', $est->id)->where('is_active', true)->whereNull('code')->orderBy('id')->first();
+        $rows = [
+            ['name' => 'عرض نهاية الأسبوع', 'placement' => 'home', 'target_type' => $promo ? 'promotion' : 'none', 'target_id' => $promo?->id, 'image' => $image(1600, 500, ...$dark), 'image_mobile' => $image(900, 900, ...$dark),
+                'title' => 'عروض نهاية الأسبوع', 'title_en' => 'Weekend deals', 'subtitle' => 'خصومات على أصناف مختارة حتى الأحد', 'subtitle_en' => 'Discounts on selected items until Sunday', 'button' => 'تسوّق العرض', 'button_en' => 'Shop the deal'],
+            ['name' => 'وصل حديثًا', 'placement' => 'home', 'target_type' => $cat ? 'category' : 'none', 'target_id' => $cat?->id, 'image' => $image(1600, 500, ...$light),
+                'title' => $cat ? 'جديد '.$cat->name : 'وصل حديثًا', 'subtitle' => 'اكتشف أحدث المنتجات', 'subtitle_en' => 'Discover the newest products', 'button' => 'اكتشف', 'button_en' => 'Explore'],
+            ['name' => 'بنر القسم', 'placement' => 'category_top', 'category_id' => $cat?->id, 'target_type' => $product ? 'product' : 'none', 'target_id' => $product?->id, 'image' => $image(1600, 360, ...$dark),
+                'title' => $product ? 'الأكثر طلبًا: '.$product->name : 'الأكثر طلبًا', 'button' => 'اطلبه الآن', 'button_en' => 'Order now'],
+            ['name' => 'بين المنتجات', 'placement' => 'category_grid', 'after_row' => 1, 'target_type' => 'none', 'image' => $image(1600, 300, ...$light),
+                'title' => 'توصيل مجاني فوق 400 ر.س', 'title_en' => 'Free delivery over SAR 400', 'subtitle' => 'داخل الرياض', 'subtitle_en' => 'Within Riyadh'],
+            ['name' => 'صفحة المنتج', 'placement' => 'product', 'target_type' => $cat ? 'category' : 'none', 'target_id' => $cat?->id, 'image' => $image(1600, 400, ...$dark),
+                'title' => 'أكمل طلبك بأصناف مشابهة', 'title_en' => 'Complete your order', 'button' => 'تصفّح', 'button_en' => 'Browse'],
+            ['name' => 'السلة', 'placement' => 'cart', 'target_type' => 'none', 'image' => $image(1600, 260, ...$light), 'title' => 'أضف 50 ر.س واحصل على توصيل مجاني', 'title_en' => 'Add SAR 50 for free delivery'],
+        ];
+        foreach ($rows as $i => $r) {
+            \App\Models\StoreBanner::create($r + ['online_store_id' => $store->id, 'sort' => $i, 'impressions' => 120 + $i * 37, 'clicks' => 9 + $i * 3]);
+        }
+    }
+
+    private function seedInfluencers(Establishment $est, User $owner): void
+    {
+        $tz = config('app.display_timezone');
+        $make = function (string $name, string $code, float $pct, string $type, float $value, array $accounts) use ($est, $owner) {
+            $promo = \App\Models\Promotion::create(['establishment_id' => $est->id, 'name' => 'كود المؤثر '.$name, 'code' => $code, 'type' => 'percent', 'value' => $pct, 'scope' => 'all', 'is_active' => true, 'created_by' => $owner->id]);
+
+            return \App\Models\Influencer::create(['establishment_id' => $est->id, 'name' => $name, 'phone' => '0550000'.random_int(100, 999), 'accounts' => $accounts,
+                'ref' => strtolower($code), 'promotion_id' => $promo->id, 'commission_type' => $type, 'commission_value' => $value, 'is_active' => true]);
+        };
+        $noura = $make('نورة القحطاني', 'NOURA10', 10, 'percent', 8, ['snapchat' => '@noura.q', 'instagram' => '@noura.q']);
+        $fahad = $make('فهد العتيبي', 'FAHAD5', 5, 'fixed', 10, ['tiktok' => '@fahad.reviews']);
+        $start = now($tz)->subDays(6)->toDateString();
+        $noura->campaigns()->create(['name' => 'سناب الأسبوع', 'starts_on' => $start, 'ends_on' => now($tz)->addDay()->toDateString(), 'ad_cost' => 300, 'target_roas' => 2]);
+        $fahad->campaigns()->create(['name' => 'مراجعة تيك توك', 'starts_on' => $start, 'ends_on' => now($tz)->toDateString(), 'ad_cost' => 5000, 'target_roas' => 3]);
+        $ids = \App\Models\Invoice::where('establishment_id', $est->id)->where('kind', 'sale')->where('status', 'issued')
+            ->where('issued_at', '>=', now()->subDays(6))->orderBy('id')->pluck('id');
+        \App\Models\Invoice::whereIn('id', $ids->filter(fn ($id, $k) => $k % 4 === 0))->update(['influencer_id' => $noura->id]);
+        \App\Models\Invoice::whereIn('id', $ids->filter(fn ($id, $k) => $k % 9 === 1))->update(['influencer_id' => $fahad->id]);
+        foreach (range(0, 6) as $d) {
+            DB::table('influencer_visits')->insert([
+                ['influencer_id' => $noura->id, 'day' => now($tz)->subDays($d)->toDateString(), 'visits' => 20 + $d * 7],
+                ['influencer_id' => $fahad->id, 'day' => now($tz)->subDays($d)->toDateString(), 'visits' => 6 + $d],
+            ]);
+        }
+        $noura->payouts()->create(['amount' => 50, 'paid_on' => now($tz)->subDay()->toDateString(), 'reference' => 'TRX-2024', 'created_by' => $owner->id]);
+    }
+
+    private function seedRentals(Establishment $est, User $owner): void
+    {
+        $register = CashRegister::whereHas('openSession')->whereIn('branch_id', $owner->branchIds())->orderBy('id')->first();
+        $customers = Party::where('establishment_id', $est->id)->where('is_customer', true)->whereNotNull('phone')->where('name', 'not like', 'عميل نقدي%')->orderBy('id')->take(4)->get();
+        if (! $register || $customers->count() < 4) {
+            return;
+        }
+        $rentals = app(\App\Services\Rentals::class);
+        // كل معدة صنف في المخزون (TAS-3019): بطاقة بوصف ومواصفات، والملحقات المقترحة تُربط بعد الإنشاء
+        $item = function (array $d, array $serials = [], ?string $desc = null, array $specs = []) use ($est, $rentals) {
+            $i = \App\Models\RentalItem::create($d + ['establishment_id' => $est->id, 'tracking' => $serials ? 'serial' : 'quantity', 'quantity' => $serials ? count($serials) : ($d['quantity'] ?? 1)]);
+            foreach ($serials as $s) {
+                $i->units()->create(['serial' => $s]);
+            }
+            $rentals->productFor($i);
+            \App\Services\RentalCatalog::card($i)->update(['description' => $desc, 'specs' => \App\Models\Product::cleanSpecs(array_map(fn ($r) => ['label' => $r[0], 'value' => $r[1], 'label_en' => $r[2] ?? '', 'value_en' => $r[3] ?? ''], $specs))]);
+
+            return $i;
+        };
+        $scaffold = $item(['name' => 'سقالة حديد 2م', 'name_en' => '2 m steel scaffold', 'category' => 'سقالات وقوالب', 'quantity' => 60, 'rate_day' => 15, 'rate_week' => 75, 'rate_month' => 250, 'deposit' => 40, 'replacement_value' => 350], [],
+            'إطار سقالة مجلفن بارتفاع مترين، يُركّب بالتعشيق دون أدوات، للتشطيبات والدهان والواجهات.',
+            [['الارتفاع', '2 م', 'Height', '2 m'], ['العرض', '1.2 م', 'Width', '1.2 m'], ['الحمولة', '250 كغ', 'Load', '250 kg'], ['الخامة', 'حديد مجلفن', 'Material', 'Galvanized steel']]);
+        $gen = $item(['name' => 'مولد كهربائي 20 كيلوواط', 'name_en' => '20 kW generator', 'category' => 'مولدات وكهرباء', 'rate_hour' => 45, 'rate_day' => 250, 'rate_week' => 1400, 'rate_month' => 4500, 'deposit' => 2000, 'replacement_value' => 18000], ['GEN-0001', 'GEN-0002', 'GEN-0003'],
+            'مولد ديزل صامت للمواقع والمناسبات، بلوحة تحكم رقمية وخزان يكفي يوم عمل كاملًا.',
+            [['القدرة', '20 كيلوواط', 'Power', '20 kW'], ['الوقود', 'ديزل', 'Fuel', 'Diesel'], ['الخزان', '60 لترًا', 'Tank', '60 L'], ['الضوضاء', '68 ديسيبل', 'Noise', '68 dB'], ['الوزن', '480 كغ', 'Weight', '480 kg']]);
+        $mixer = $item(['name' => 'خلاطة خرسانة', 'name_en' => 'Concrete mixer', 'category' => 'معدات خفيفة', 'rate_day' => 120, 'rate_week' => 650, 'deposit' => 800, 'replacement_value' => 6500], ['MIX-0001', 'MIX-0002'],
+            'خلاطة خرسانة كهربائية على عجلات لأعمال الصب الصغيرة والمتوسطة.', [['السعة', '350 لترًا', 'Capacity', '350 L'], ['المحرك', '2.2 كيلوواط', 'Motor', '2.2 kW']]);
+        $cable = $item(['name' => 'كابل تمديد 25م', 'name_en' => '25 m extension cable', 'category' => 'مولدات وكهرباء', 'quantity' => 12, 'rate_day' => 15, 'rate_week' => 60, 'deposit' => 50, 'replacement_value' => 250], [],
+            'كابل نحاسي مقاوم للماء ببكرة ومقابس صناعية.', [['الطول', '25 م', 'Length', '25 m'], ['المقطع', '3×2.5 مم²', 'Cross-section', '3×2.5 mm²']]);
+        \App\Services\RentalCatalog::syncAccessories($gen, [$cable->id]);
+        \App\Services\RentalCatalog::syncAccessories($mixer, [$cable->id]);
+        $tent = $item(['name' => 'خيمة مناسبات 10×20م', 'name_en' => '10×20 m event tent', 'category' => 'خيام ومظلات', 'quantity' => 6, 'rate_day' => 900, 'rate_week' => 5000, 'deposit' => 1500, 'replacement_value' => 22000]);
+        $item(['name' => 'كرسي أفراح مذهّب', 'name_en' => 'Gold banquet chair', 'category' => 'كراسي وطاولات', 'quantity' => 400, 'rate_day' => 6, 'rate_week' => 30, 'deposit' => 10, 'replacement_value' => 120]);
+
+        $tz = config('app.display_timezone');
+        $at = fn ($c) => $c->copy()->timezone($tz)->format('Y-m-d H:i');
+        $pay = ['cash_register_id' => $register->id, 'method' => 'cash'];
+        $base = now()->startOfHour();
+        $make = function ($party, $from, $to, array $lines, array $extra = []) use ($rentals, $owner, $register, $at) {
+            return $rentals->create($extra + ['branch_id' => $register->branch_id, 'party_id' => $party->id, 'starts_at' => $at($from), 'ends_at' => $at($to), 'fulfilment' => 'pickup', 'lines' => $lines], $owner);
+        };
+        try {
+            // مُرجَع: 5 أيام قبل أسبوعين، ومولد عاد سليمًا، وسقالتان ناقصتان
+            \Illuminate\Support\Carbon::setTestNow($base->copy()->subDays(14));
+            $done = $make($customers[0], $base->copy()->subDays(14), $base->copy()->subDays(9), [['item_id' => $scaffold->id, 'quantity' => 20], ['item_id' => $gen->id]],
+                ['fulfilment' => 'delivery', 'delivery_address' => 'حي الملقا، الرياض', 'delivery_fee' => 200]);
+            $rentals->pickup($done, $pay, $owner);
+            \Illuminate\Support\Carbon::setTestNow($base->copy()->subDays(9)->addHours(5));
+            $done->refresh();
+            $sl = $done->lines()->where('rental_item_id', $scaffold->id)->first();
+            $rentals->return($done, $pay + ['use_security' => true, 'payments' => [['method' => 'cash', 'amount' => 100000]], 'lines' => [$sl->id => ['condition' => 'missing', 'missing_qty' => 2]]], $owner);
+
+            // متأخر: خلاطة كان موعدها أمس
+            \Illuminate\Support\Carbon::setTestNow($base->copy()->subDays(6));
+            $late = $make($customers[1], $base->copy()->subDays(6), $base->copy()->subDay(), [['item_id' => $mixer->id]]);
+            $rentals->pickup($late, $pay, $owner);
+
+            // مؤجَّر: مولد وسقالات لأسبوع
+            \Illuminate\Support\Carbon::setTestNow($base->copy()->subDays(3));
+            $active = $make($customers[2], $base->copy()->subDays(3), $base->copy()->addDays(4), [['item_id' => $gen->id], ['item_id' => $scaffold->id, 'quantity' => 30]]);
+            $rentals->pickup($active, $pay, $owner);
+        } finally {
+            \Illuminate\Support\Carbon::setTestNow();
+        }
+        // محجوز: خيام لحفل بعد يومين بعربون
+        $make($customers[3], $base->copy()->addDays(2)->setTime(14, 0), $base->copy()->addDays(3)->setTime(2, 0), [['item_id' => $tent->id, 'quantity' => 2]],
+            ['fulfilment' => 'delivery', 'delivery_address' => 'قاعة الياسمين، حي النرجس', 'delivery_fee' => 350, 'down_payment' => ['amount' => 500] + $pay, 'notes' => 'التركيب قبل الحفل بست ساعات']);
     }
 }

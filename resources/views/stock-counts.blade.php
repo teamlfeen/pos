@@ -21,7 +21,7 @@
                     <td dir="ltr" class="whitespace-nowrap text-start"><a href="{{ route('stock-counts.show', $c) }}" class="font-medium hover:underline">{{ $c->number }}</a></td>
                     <td class="whitespace-nowrap tabular-nums text-slate-500">{{ $c->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</td>
                     <td class="whitespace-nowrap">{{ $c->location->branch->name }} · {{ $c->location->name }}</td>
-                    <td class="whitespace-nowrap">{{ $c->scope === 'category' ? __('تصنيف: :name', ['name' => $c->category?->name]) : __('كامل') }}@if ($c->blind)<span class="badge ms-1">{{ __('أعمى') }}</span>@endif</td>
+                    <td class="whitespace-nowrap">{{ $c->scopeLabel() }}@if ($c->blind)<span class="badge ms-1">{{ __('أعمى') }}</span>@endif</td>
                     <td class="min-w-32"><div class="flex items-center gap-2"><div class="h-1.5 flex-1 rounded-full bg-slate-100 dark:bg-slate-800"><div class="h-1.5 rounded-full bg-brand-600" style="width: {{ $pct }}%"></div></div><span class="text-xs tabular-nums text-slate-500">{{ $c->counted_count }}/{{ $c->items_count }}</span></div></td>
                     <td><span @class(['badge whitespace-nowrap', 'badge-warn' => $c->status === 'open', 'badge-good' => $c->status === 'approved', 'badge-bad' => $c->status === 'cancelled'])>{{ __(\App\Models\StockCount::STATUSES[$c->status]) }}</span></td>
                     <td class="whitespace-nowrap text-end tabular-nums {{ $c->shortage_value > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400' }}">{{ $c->status === 'approved' ? $f($c->shortage_value) : '—' }}</td>
@@ -34,7 +34,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="10" class="py-6 text-center text-slate-500">{{ __('لا توجد جلسات جرد في الفترة.') }}</td></tr>
+                <x-empty-row cols="10">{{ __('لا توجد جلسات جرد في الفترة.') }}</x-empty-row>
             @endforelse
             </tbody>
         </table>
@@ -43,7 +43,8 @@
 
     <x-form-dialog id="dlg-count" :label="__('جرد')" :action="route('stock-counts.store')">
         <div class="sm:col-span-2"><label class="label">{{ __('الموقع') }}</label><select name="location_id" class="input" required>@foreach ($locations as $l)<option value="{{ $l->id }}" @selected(old('location_id') == $l->id)>{{ $l->branch->name }} · {{ $l->name }} ({{ __(\App\Models\Location::TYPES[$l->type] ?? $l->type) }})</option>@endforeach</select></div>
-        <div><label class="label">{{ __('النطاق') }}</label><select name="scope" class="input" data-on-open onchange="document.getElementById('cCat').classList.toggle('hidden', this.value !== 'category')"><option value="full">{{ __('جرد كامل للموقع') }}</option><option value="category" @selected(old('scope') === 'category')>{{ __('تصنيف واحد') }}</option></select></div>
+        <div><label class="label">{{ __('النطاق') }}</label><select required name="scope" class="input" data-on-open onchange="document.getElementById('cCat').classList.toggle('hidden', this.value !== 'category'); document.getElementById('cStore').classList.toggle('hidden', this.value !== 'storage')"><option value="full">{{ __('جرد كامل للموقع') }}</option><option value="category" @selected(old('scope') === 'category')>{{ __('تصنيف واحد') }}</option><option value="storage" @selected(old('scope') === 'storage')>{{ __('ظروف تخزين واحدة') }}</option></select></div>
+        <div id="cStore" class="{{ old('scope') === 'storage' ? '' : 'hidden' }}"><label class="label">{{ __('ظروف التخزين') }}</label><select name="storage" class="input"><option value="">{{ __('اختر…') }}</option>@foreach (App\Models\Product::STORAGE as $k => [$sLabel])<option value="{{ $k }}" @selected(old('storage') === $k)>{{ __($sLabel) }}</option>@endforeach</select><p class="mt-1 text-xs text-slate-500">{{ __('مثل جرد الثلاجة أو المجمّد وحده') }}</p></div>
         <div id="cCat" class="{{ old('scope') === 'category' ? '' : 'hidden' }}"><label class="label">{{ __('التصنيف') }}</label><select name="category_id" class="input"><option value="">{{ __('اختر…') }}</option>@foreach ($categories as $cat)<option value="{{ $cat->id }}" @selected(old('category_id') == $cat->id)>{{ $cat->name }}</option>@endforeach</select></div>
         <label class="sm:col-span-2 flex items-start gap-2 text-sm"><input type="checkbox" name="blind" value="1" class="mt-1" @checked(old('blind'))> <span>{{ __('جرد أعمى') }} <span class="block text-xs text-slate-500">{{ __('تختفي الكمية الدفترية عن العدّاد وورقة الجرد حتى الاعتماد، ليكون العد مستقلًا.') }}</span></span></label>
         <div class="sm:col-span-2"><label class="label">{{ __('ملاحظات') }}</label><input name="notes" class="input" maxlength="500" placeholder="{{ __('مثال: جرد نهاية الشهر') }}" value="{{ old('notes') }}"></div>

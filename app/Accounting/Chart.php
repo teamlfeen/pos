@@ -27,6 +27,8 @@ class Chart
         $expenses[] = ['5222', 'مصروف مكافأة نهاية الخدمة', 'End of service expense', 'expense', false, 'eos_expense'];
         $expenses[] = ['5223', 'مصروف برنامج الولاء', 'Loyalty program expense', 'expense', false, 'loyalty_expense'];
         $expenses[] = ['5224', 'مصروف قسائم ترويجية', 'Promotional vouchers expense', 'expense', false, 'gift_card_promo'];
+        $expenses[] = ['5225', 'مصروف الكاش باك', 'Cashback expense', 'expense', false, 'cashback_expense'];
+        $expenses[] = ['5226', 'رسوم نقاط لفين', 'LFEEN Points fees', 'expense', false, 'lfeen_points_expense'];
         $incomes = [];
         $n = 1;
         foreach (CashMovement::INCOME_TYPES as $key => $label) {
@@ -46,6 +48,7 @@ class Chart
                     ['1105', 'شيكات تحت التحصيل', 'Cheques under collection', 'asset', true, 'group_cheque_in'],
                     ['1106', 'مستحقات الشبكة (مدى والبطاقات)', 'Card settlements receivable', 'asset', true, 'group_network'],
                     ['1107', 'مستحقات اشتر الآن وادفع لاحقًا', 'BNPL receivables', 'asset', true, 'group_bnpl'],
+                    ['1108', 'مستحقات تطبيقات التوصيل', 'Delivery apps receivables', 'asset', true, 'group_delivery'],
                     ['1110', 'العملاء (ذمم مدينة)', 'Accounts receivable', 'asset', false, 'receivable'],
                     ['1120', 'المخزون', 'Inventory', 'asset', false, 'inventory'],
                     ['1130', 'ضريبة القيمة المضافة — المدخلات', 'VAT input', 'asset', false, 'vat_input'],
@@ -74,6 +77,9 @@ class Chart
                     ['2108', 'التزام نقاط الولاء', 'Loyalty points liability', 'liability', false, 'loyalty_liability'],
                     ['2109', 'التزام بطاقات الهدايا والقسائم', 'Gift cards liability', 'liability', false, 'gift_cards'],
                     ['2110', 'شيكات صادرة مؤجلة الدفع', 'Post-dated cheques payable', 'liability', true, 'group_cheque_out'],
+                    ['2111', 'تأمينات الإيجار المستردة', 'Rental security deposits', 'liability', false, 'rental_security'],
+                    ['2112', 'التزام الكاش باك', 'Cashback liability', 'liability', false, 'cashback_liability'],
+                    ['2113', 'حساب نقاط لفين', 'LFEEN Points account', 'liability', false, 'lfeen_points_account'],
                 ]],
                 ['22', 'الخصوم طويلة الأجل', 'Long-term liabilities', 'liability', true, null, [
                     ['2201', 'قروض طويلة الأجل', 'Long-term loans', 'liability', false, null],
@@ -90,6 +96,8 @@ class Chart
                 ['41', 'إيرادات النشاط', 'Operating revenue', 'revenue', true, null, [
                     ['4101', 'المبيعات', 'Sales', 'revenue', false, 'sales'],
                     ['4102', 'مردودات المبيعات', 'Sales returns', 'revenue', false, 'sales_returns'],
+                    ['4103', 'إيرادات تأجير المعدات', 'Equipment rental revenue', 'revenue', false, 'rental_revenue'],
+                    ['4190', 'مرفوضات مطالبات التأمين الطبي', 'Medical insurance claim rejections', 'revenue', false, 'insurance_rejections'],
                 ]],
                 ['42', 'إيرادات أخرى', 'Other income', 'revenue', true, null, $incomes],
             ]],

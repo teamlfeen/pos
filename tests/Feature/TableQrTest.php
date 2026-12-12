@@ -37,10 +37,10 @@ class TableQrTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->post('/signup', [
+        $this->signupStore([
             'store_name' => 'مطعم الرمز', 'owner_name' => 'سالم', 'email' => 'qr@food.test', 'phone' => '0501112255',
             'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'plan' => Plan::SINGLE, 'cycle' => 'monthly', 'terms' => '1', 'business_mode' => 'restaurant',
-        ])->assertRedirect(route('subscription.show'));
+        ])->assertRedirect(route('onboarding', 'identity'));
         auth()->logout();
         $this->owner = User::where('email', 'qr@food.test')->first();
         $this->register = CashRegister::whereHas('branch', fn ($q) => $q->where('establishment_id', $this->owner->establishment_id))->first();
@@ -89,6 +89,8 @@ class TableQrTest extends TestCase
         $this->assertSame(10, DiningTable::where('branch_id', $this->register->branch_id)->distinct()->count('qr_token'));
         $this->get('/t/'.$t->qr_token)->assertOk()->assertSee('طاولة 1')->assertSee('برجر لحم')->assertSee('الحجم')->assertSee('استدعاء النادل')->assertSee('إرسال الطلب');
         $this->get('/t/'.str_repeat('x', 32))->assertNotFound();
+        // سطر العملة مخفي افتراضيًا (طلب حسن #44)، ويُظهره التاجر من تصميم المنيو (MenuDesignTest)
+        $this->get('/t/'.$t->qr_token)->assertOk()->assertDontSee('data-price-note', false)->assertDontSee('الأسعار بالريال السعودي');
         $t->update(['is_active' => false]);
         $this->get('/t/'.$t->qr_token)->assertNotFound();
     }
@@ -252,7 +254,7 @@ class TableQrTest extends TestCase
 
         // مستخدم من منشأة أخرى لا يصل إلى طلبات هذه الطاولة
         $req = TableRequest::firstOrFail();
-        $this->post('/signup', [
+        $this->signupStore([
             'store_name' => 'مطعم آخر', 'owner_name' => 'خالد', 'email' => 'other@food.test', 'phone' => '0501112266',
             'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'plan' => Plan::SINGLE, 'cycle' => 'monthly', 'terms' => '1', 'business_mode' => 'restaurant',
         ]);
@@ -269,7 +271,10 @@ class TableQrTest extends TestCase
         $t = $this->table();
         $old = $t->qr_token;
         $this->actingAs($this->owner)->get(route('restaurant.tables.index'))->assertOk()->assertSee('طباعة رموز QR')->assertSee($t->menuUrl(), false);
-        $this->actingAs($this->owner)->get(route('restaurant.tables.qr', ['branch' => $this->register->branch_id]))->assertOk()->assertSee('طاولة 10')->assertSee('data:image/svg+xml', false);
+        $this->actingAs($this->owner)->get(route('restaurant.tables.qr', ['branch' => $this->register->branch_id]))->assertOk()->assertSee('طاولة 10')->assertSee('data:image/svg+xml', false)
+            ->assertSee('class="mark"', false); // الشعار في وسط الرمز (طلب حسن #119)
+        $qr = \App\Support\Barcode::qrSvg('https://example.test/t/abc', 320, true);
+        $this->assertGreaterThan(strlen(\App\Support\Barcode::qrSvg('https://example.test/t/abc', 320)), strlen($qr)); // تصحيح عالٍ = وحدات أكثر
         $this->actingAs($this->owner)->get(route('restaurant.tables.qr', ['branch' => $this->register->branch_id, 'table' => $t->id]))->assertOk()->assertSee('طاولة 1')->assertDontSee('طاولة 2');
         $this->actingAs($this->owner)->post(route('restaurant.tables.qr.renew', $t))->assertRedirect();
         $this->assertNotSame($old, $t->fresh()->qr_token);

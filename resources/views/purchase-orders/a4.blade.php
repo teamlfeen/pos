@@ -6,6 +6,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+    @include('partials.pd-frame')
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>أمر شراء {{ $po->number }} — {{ $est->name }}</title>
@@ -142,5 +143,6 @@
     <div class="muted" style="margin-top:14px">يرجى ذكر رقم أمر الشراء <b dir="ltr">{{ $po->number }}</b> في الفاتورة ومستند التسليم.</div>
     @include('partials.print-brand', ['doc' => 'purchase_order', 'part' => 'bottom'])
 </div>
+@if (! empty($public) && ! $forPdf)<x-made-with-lfeen :est="$est" plain />@endif
 </body>
 </html>

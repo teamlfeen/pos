@@ -68,10 +68,11 @@ class InvoiceRequestController extends Controller
             'type' => ['nullable', 'in:simplified,standard'],
             // أرقام القطع اللي اختارها الكاشير للأصناف المتتبَّعة
             'items' => ['nullable', 'array'], 'items.*.product_id' => ['nullable', 'integer'], 'items.*.serials' => ['nullable', 'array'], 'items.*.serials.*' => ['string', 'max:60'],
-            ...array_intersect_key(PosController::saleRules(), array_flip(['payments', 'payments.*.method', 'payments.*.amount', 'payments.*.payment_terminal_id', 'payments.*.terminal_transaction', 'payments.*.financial_account_id', 'payments.*.reference'])),
+            ...array_intersect_key(PosController::saleRules(), array_flip(['below_cost_ok', 'payments', 'payments.*.method', 'payments.*.amount', 'payments.*.payment_terminal_id', 'payments.*.terminal_transaction', 'payments.*.financial_account_id', 'payments.*.reference', 'payments.*.due_date', 'payments.*.details', 'payments.*.details.*', 'payments.*.attachments', 'payments.*.attachments.*'])),
         ]);
+        $data['payments'] = app(\App\Services\PaymentMethods::class)->checkAll($invoiceRequest->cashRegister, $data['payments'], $user);
         $invoice = $this->service->accept($invoiceRequest, $data['payments'], $user, array_filter(['party_id' => $data['party_id'] ?? null, 'type' => $data['type'] ?? null,
-            'serials' => collect($data['items'] ?? [])->filter(fn ($i) => ! empty($i['serials']))->mapWithKeys(fn ($i) => [(int) $i['product_id'] => $i['serials']])->all()]));
+            'serials' => collect($data['items'] ?? [])->filter(fn ($i) => ! empty($i['serials']))->mapWithKeys(fn ($i) => [(int) $i['product_id'] => $i['serials']])->all()]) + array_intersect_key($data, ['below_cost_ok' => 1]));
 
         return response()->json(PosController::invoicePayload($invoice), 201);
     }

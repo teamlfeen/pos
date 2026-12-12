@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -10,10 +11,10 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 /** حساب يستلم أو يصرف الفلوس: نقدية، بنك، محفظة */
 class FinancialAccount extends Model
 {
-    use SoftDeletes;
+    use HasPublicId, SoftDeletes;
 
-    /** network: مستحقات أجهزة الشبكة (مدى والبطاقات) حتى تسويتها، وbnpl: مستحقات تابي وتمارا وأمثالهما */
-    public const TYPES = ['cash' => 'نقدية', 'bank' => 'بنك', 'wallet' => 'محفظة', 'network' => 'شبكة', 'bnpl' => 'اشتر الآن وادفع لاحقًا'];
+    /** network: مستحقات أجهزة الشبكة (مدى والبطاقات) حتى تسويتها، وbnpl: مستحقات تابي وتمارا وأمثالهما، وdelivery: مستحقات تطبيقات التوصيل حتى تسويتها (TAS-3065) */
+    public const TYPES = ['cash' => 'نقدية', 'bank' => 'بنك', 'wallet' => 'محفظة', 'network' => 'شبكة', 'bnpl' => 'اشتر الآن وادفع لاحقًا', 'delivery' => 'تطبيقات التوصيل'];
 
     /** مزودو «اشتر الآن وادفع لاحقًا» المقترحون */
     public const BNPL_PROVIDERS = ['تابي', 'تمارا'];
@@ -24,13 +25,24 @@ class FinancialAccount extends Model
     public const LABELS = self::TYPES + self::CHEQUE_TYPES;
 
     /** حسابات التحويل (بنك ومحفظة، واشتر الآن وادفع لاحقًا يُختار عند البيع به) */
-    public const TRANSFER_TYPES = ['bank', 'wallet', 'bnpl'];
+    public const TRANSFER_TYPES = ['bank', 'wallet', 'bnpl', 'delivery'];
 
     protected $guarded = ['id'];
 
+    /** روابط الصفحات بالرقم كما كانت، وpublic_id للواجهة البرمجية العامة (TAS-3371) */
+    public function getRouteKeyName(): string
+    {
+        return 'id';
+    }
+
+    protected static function booted(): void
+    {
+        static::saved(fn (self $a) => PaymentTerminal::ensureManualFor($a));
+    }
+
     protected function casts(): array
     {
-        return ['balance' => 'decimal:2', 'is_active' => 'boolean', 'all_branches' => 'boolean'];
+        return ['balance' => 'decimal:2', 'is_active' => 'boolean', 'all_branches' => 'boolean', 'requirements' => 'array'];
     }
 
     /** حساب الشيكات الوسيط للمنشأة (مستلمة in / صادرة out) */

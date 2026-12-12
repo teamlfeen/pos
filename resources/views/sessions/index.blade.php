@@ -28,7 +28,7 @@
                     <td><a class="text-brand-600" href="{{ route('sessions.show', $s) }}">{{ __('التفاصيل') }}</a></td>
                 </tr>
             @empty
-                <tr><td colspan="8" class="py-6 text-center text-slate-500">{{ __('لا توجد ورديات.') }}</td></tr>
+                <x-empty-row cols="8">{{ __('لا توجد ورديات.') }}</x-empty-row>
             @endforelse
             </tbody>
         </table>

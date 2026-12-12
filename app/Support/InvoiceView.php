@@ -3,8 +3,12 @@
 namespace App\Support;
 
 use App\Models\CashMovement;
+use App\Models\CustomerGoalReward;
+use App\Models\GiftCard;
 use App\Models\Invoice;
 use App\Models\LoyaltyTransaction;
+use App\Models\OnlinePayment;
+use App\Services\StorePayments;
 
 /** بيانات العرض المشتركة بين A4 والحراري وPDF والرابط العام */
 class InvoiceView
@@ -49,22 +53,36 @@ class InvoiceView
                 $invoice->kind === 'prepayment' => $std ? 'فاتورة ضريبية — دفعة مقدمة' : 'فاتورة ضريبية مبسطة — دفعة مقدمة',
                 $invoice->kind === 'prepayment_refund' => $std ? 'إشعار دائن ضريبي — رد دفعة مقدمة' : 'إشعار دائن مبسط — رد دفعة مقدمة',
                 $isCredit => $std ? 'إشعار دائن ضريبي' : 'إشعار دائن مبسط',
+                $invoice->tourist() !== null => 'فاتورة ضريبية مبسطة — سائح',
                 default => $std ? 'فاتورة ضريبية' : 'فاتورة ضريبية مبسطة',
             },
-            'titleEn' => $invoice->kind === 'prepayment' ? 'Prepayment Invoice' : ($isCredit ? 'Credit Note' : ($taxFree ? 'Invoice' : ($std ? 'Tax Invoice' : 'Simplified Tax Invoice'))),
+            'titleEn' => $invoice->kind === 'prepayment' ? 'Prepayment Invoice' : ($isCredit ? 'Credit Note' : ($taxFree ? 'Invoice' : ($std ? 'Tax Invoice' : 'Simplified Tax Invoice'.($invoice->tourist() ? ' — Tourist' : '')))),
             'originalLabel' => $invoice->kind === 'prepayment_refund' ? 'عن فاتورة الدفعة المقدمة' : 'مرتجع للفاتورة',
             'prepaid' => $prepaid,
             'prepaidTotal' => round((float) $prepaid->sum('amount'), 2),
-            'publicUrl' => \App\Support\StoreDomain::route('invoices.public', $invoice->public_token),
+            'publicUrl' => StoreDomain::route('invoices.public', $invoice->public_token),
             'zatcaQr' => Barcode::qrDataUri($invoice->zatca_qr ?? '', 200),
-            'linkQr' => Barcode::qrDataUri(\App\Support\StoreDomain::route('invoices.public', $invoice->public_token), 160),
+            'linkQr' => Barcode::qrDataUri(StoreDomain::route('invoices.public', $invoice->public_token), 160),
             'barcode' => Barcode::code128DataUri($invoice->number, 40),
-            'methods' => CashMovement::METHODS + ['credit' => 'آجل', 'deposit' => 'من العربون', 'points' => 'نقاط الولاء', 'gift_card' => 'بطاقة هدية', 'voucher_clawback' => 'خصم قسيمة مستخدمة'],
+            'methods' => CashMovement::METHODS + ['credit' => 'آجل', 'deposit' => 'من العربون', 'points' => 'نقاط الولاء', 'cashback' => 'كاش باك', 'lfeen_points' => 'نقاط لفين', 'gift_card' => 'بطاقة هدية', 'rental_security' => 'من تأمين الإيجار', 'insurance' => 'حصة شركة التأمين', 'voucher_clawback' => 'خصم قسيمة مستخدمة'],
             'loyalty' => self::loyalty($invoice),
+            'cashback' => self::cashback($invoice),
             'forPdf' => $forPdf,
-            'terms' => InvoiceTerms::for($invoice->establishment),
+            'terms' => self::branchLogo(InvoiceTerms::forPrint($invoice->establishment), $invoice),
+            // علامة الفرع (TAS-2971) فوق اسم المنشأة القانوني، وnull = لا هوية خاصة
+            'branchBrand' => BranchBrand::active($invoice->branch) ? BranchBrand::name($invoice->branch, $invoice->establishment, 'ar') : null,
             'coupons' => self::coupons($invoice),
         ];
+    }
+
+    /** شعار هوية الفرع بدل شعار المنشأة في الفاتورة (TAS-2971)، والبيانات الضريبية للمنشأة كما هي */
+    private static function branchLogo(array $terms, Invoice $invoice): array
+    {
+        if (BranchBrand::ownLogo($invoice->branch)) {
+            $terms['logo'] = InvoiceTerms::logoUri(BranchBrand::logoPath($invoice->branch)) ?? $terms['logo'];
+        }
+
+        return $terms;
     }
 
     /**
@@ -77,8 +95,8 @@ class InvoiceView
         if (! $invoice->exists) {
             return []; // فاتورة العيّنة (SampleInvoice)
         }
-        $ids = \App\Models\CustomerGoalReward::where('invoice_id', $invoice->id)->where('reward_type', 'voucher')->whereNotNull('gift_card_id')->pluck('gift_card_id');
-        $cards = \App\Models\GiftCard::where('establishment_id', $invoice->establishment_id)
+        $ids = CustomerGoalReward::where('invoice_id', $invoice->id)->where('reward_type', 'voucher')->whereNotNull('gift_card_id')->pluck('gift_card_id');
+        $cards = GiftCard::where('establishment_id', $invoice->establishment_id)
             ->where(fn ($q) => $q->whereIn('id', $ids)->orWhere(fn ($c) => $c->where('invoice_id', $invoice->id)->where('type', 'credit')))
             ->where('status', '!=', 'cancelled')->orderBy('id')->get();
 
@@ -90,7 +108,7 @@ class InvoiceView
             'pin' => $c->pin,
             'expires' => $c->expires_on?->format('Y-m-d'),
             'barcode' => Barcode::code128DataUri($c->code, 40),
-            'qr' => Barcode::qrDataUri(\App\Support\StoreDomain::route('gift-cards.public', $c->public_token), 140),
+            'qr' => Barcode::qrDataUri(StoreDomain::route('gift-cards.public', $c->public_token), 140),
         ])->values()->all();
     }
 
@@ -118,6 +136,24 @@ class InvoiceView
         ];
     }
 
+    /** كاش باك الفاتورة للطباعة (TAS-3373): المكتسب (أو الملغى بالمرتجع)، والمستعمل، والرصيد بعدها */
+    public static function cashback(Invoice $invoice): ?array
+    {
+        if (! $invoice->exists) {
+            return null;
+        }
+        $tx = \App\Models\CashbackTransaction::where('invoice_id', $invoice->id)->orderBy('id')->get();
+        if ($tx->isEmpty()) {
+            return null;
+        }
+
+        return [
+            'earned' => round((float) $tx->whereIn('type', ['earn', 'reverse'])->sum('amount'), 2),
+            'used' => round((float) $tx->whereIn('type', ['redeem', 'refund'])->sum('amount'), 2),
+            'balance' => (float) $tx->last()->balance_after,
+        ];
+    }
+
     /** رمز الريال صورةً (SVG من خط SaudiRiyal) حتى يظهر في mPDF أيضًا؛ $px = الارتفاع */
     public static function sar(int $px = 11, bool $bold = false, string $color = '#18181b'): string
     {
@@ -126,6 +162,72 @@ class InvoiceView
         $data = base64_encode(str_replace('#18181b', $color, $svg[$bold]));
 
         return '<img src="data:image/svg+xml;base64,'.$data.'" alt="ر.س" style="height:'.$px.'px;width:'.round($px * 0.9).'px;vertical-align:middle">';
+    }
+
+    /**
+     * تفصيل الخصم قبل الضريبة حسب الأصول: الإجمالي قبل الخصم، والخصم (خصم السطر والعروض وخصم الفاتورة)، والإجمالي بعده = subtotal.
+     * سعر الوحدة محفوظ قبل الضريبة، فالإجمالي قبل الخصم = مجموع الكمية × سعر الوحدة. null إن لم يكن هناك خصم.
+     *
+     * @return array{before: float, discount: float, after: float}|null
+     */
+    public static function discountSplit(Invoice $invoice): ?array
+    {
+        $before = round((float) $invoice->items->sum(fn ($i) => (float) $i->quantity * (float) $i->unit_price), 2);
+        $discount = round($before - (float) $invoice->subtotal, 2);
+
+        return $discount >= 0.01 ? ['before' => $before, 'discount' => $discount, 'after' => (float) $invoice->subtotal] : null;
+    }
+
+    /**
+     * دفعات الفاتورة لصفحتها (TAS-3017): لكل دفعة اسم طريقتها الفعلية وتفاصيلها. الآجل الذي سُدّد بعد الإصدار يظهر بطريقة سداده:
+     * رابط الدفع بتفاصيل العملية (الروابط قبل TAS-3017)، أو سند قبض، والباقي آجل على العميل.
+     *
+     * @return list<array{label: string, amount: float, details: list<array>, movement: ?CashMovement, kind: string}>
+     */
+    public static function payments(Invoice $invoice, array $methods): array
+    {
+        $rows = [];
+        $credit = 0.0;
+        foreach ($invoice->payments as $p) {
+            if ($p->method === 'credit') {
+                $credit += (float) $p->amount;
+
+                continue;
+            }
+            $rows[] = ['label' => $p->methodLabel($methods), 'amount' => (float) $p->amount, 'details' => $p->details(), 'movement' => $p->movement, 'kind' => $p->isLink() ? 'link' : 'paid'];
+        }
+        if ($credit <= 0.004) {
+            return $rows;
+        }
+        $settled = min((float) $invoice->allocated, $credit);
+        $tz = config('app.display_timezone');
+        if ($settled > 0.004) {
+            foreach (OnlinePayment::where('invoice_id', $invoice->id)->where('status', 'paid')->orderBy('id')->get() as $o) {
+                $take = min((float) $o->amount, $settled);
+                if ($take <= 0.004) {
+                    break;
+                }
+                $rows[] = ['label' => __('رابط الدفع').' — '.StorePayments::labelFor($o->provider, $o->brand).($o->last4 ? ' •••• '.$o->last4 : ''), 'amount' => $take, 'movement' => null, 'kind' => 'link',
+                    'details' => array_values(array_filter([
+                        $o->paid_at ? [__('وقت الدفع'), $o->paid_at->timezone($tz)->format('Y-m-d H:i'), true] : null,
+                        $o->gateway_id ? [__('رقم العملية'), $o->gateway_id, true] : null,
+                        $o->approval_code ? [__('رقم الموافقة'), $o->approval_code, true] : null,
+                        [__('المرجع'), $o->merchant_reference, true],
+                    ]))];
+                $settled = round($settled - $take, 2);
+                $credit = round($credit - $take, 2);
+            }
+            if ($settled > 0.004) {
+                $rows[] = ['label' => __('سند قبض بعد الإصدار'), 'amount' => $settled, 'details' => [], 'movement' => null, 'kind' => 'paid'];
+                $credit = round($credit - $settled, 2);
+            }
+        }
+        if ($credit > 0.004) {
+            $rows[] = ['label' => __('آجل على العميل'), 'amount' => $credit, 'movement' => null, 'kind' => 'credit',
+                'details' => $invoice->due_date ? [[__('تاريخ الاستحقاق'), $invoice->due_date->format('Y-m-d'), true]] : []];
+        }
+
+        return $rows;
     }
 
     public static function money($v): string

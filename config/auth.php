@@ -41,11 +41,14 @@ return [
         'web' => [
             'driver' => 'session',
             'provider' => 'users',
+            // «تذكرني» بالدقائق، ويتمدد مع كل عودة (RenewRememberCookie)
+            'remember' => (int) env('AUTH_REMEMBER_DAYS', 90) * 1440,
         ],
         // مشرفو المنصة (/admin)
         'platform' => [
             'driver' => 'session',
             'provider' => 'platform_admins',
+            'remember' => (int) env('AUTH_REMEMBER_DAYS', 90) * 1440,
         ],
     ],
 
@@ -129,5 +132,22 @@ return [
     */
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
+
+    /*
+    | جلسات API v1 لتطبيق الموظف (TAS-3066): أكسس توكن ساعة، ورفرش توكن يُستبدل مع كل تجديد.
+    | الجلسة 90 يومًا من آخر تجديد: من يفتح التطبيق خلالها يبقى داخلًا، ومن يغيب أكثر منها يدخل من جديد.
+    */
+    'api' => [
+        'access_minutes' => (int) env('API_ACCESS_MINUTES', 60),
+        'refresh_days' => (int) env('API_REFRESH_DAYS', 90),
+    ],
+
+    /*
+    | التحقق بخطوتين (TAS-3101): إجباري على المالك ومشرف المنصة (رمز على الجوال، وإلا البريد).
+    | الاختبارات تطفئه (phpunit.xml) إلا اختباراته التي تفعّله بنفسها.
+    */
+    'two_factor' => [
+        'default' => (bool) env('TWO_FACTOR_DEFAULT', true),
+    ],
 
 ];

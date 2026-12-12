@@ -106,8 +106,8 @@ class XmlBuilder
             $p = $invoice->party;
             $pa = (array) ($p->address ?? []);
             $x .= ($p->cr_number ?? null ? '<cac:PartyIdentification><cbc:ID schemeID="CRN">'.$e($p->cr_number).'</cbc:ID></cac:PartyIdentification>' : '')
-                .'<cac:PostalAddress>'.$el('StreetName', $pa['street'] ?? null).$el('BuildingNumber', $pa['building'] ?? $pa['building_number'] ?? null)
-                .$el('CitySubdivisionName', $pa['district'] ?? null).$el('CityName', $pa['city'] ?? null).$el('PostalZone', $pa['postal_code'] ?? null)
+                .'<cac:PostalAddress>'.$el('StreetName', $pa['street'] ?? null).$el('BuildingNumber', $pa['building'] ?? $pa['building_number'] ?? null).$el('PlotIdentification', $pa['additional_number'] ?? null)
+                .$el('CitySubdivisionName', $pa['district'] ?? null).$el('CityName', $pa['city'] ?? null).$el('PostalZone', $pa['postal_code'] ?? null).$el('CountrySubentity', $pa['region'] ?? null)
                 .'<cac:Country><cbc:IdentificationCode>SA</cbc:IdentificationCode></cac:Country></cac:PostalAddress>'
                 .($p->vat_number ? '<cac:PartyTaxScheme>'.$el('CompanyID', $p->vat_number).'<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>' : '')
                 .'<cac:PartyLegalEntity>'.$el('RegistrationName', $p->name).'</cac:PartyLegalEntity>';

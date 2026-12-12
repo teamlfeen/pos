@@ -70,7 +70,7 @@ class ManagementTest extends TestCase
         }
         $this->assertContains('bnpl', FinancialAccount::TRANSFER_TYPES);
 
-        $this->get(route('accounts'))->assertOk()->assertSee('خاص بهذا الفرع')->assertSee('اشتر الآن وادفع لاحقًا')->assertSee('مشترك مع كل الفروع');
+        $this->get(route('accounts'))->assertOk()->assertSee('خاص بهذا الفرع')->assertSee('اشترِ الآن وادفع لاحقًا (تابي وتمارا)')->assertSee('مشترك مع كل الفروع');
     }
 
     public function test_owner_builds_branch_with_locations_register_terminal_and_account(): void
@@ -199,6 +199,15 @@ class ManagementTest extends TestCase
         $this->actingAs($this->owner)->put(route('users.update', $salem), ['name' => 'سالم', 'email' => 'salem@sabeel.test', 'role_id' => $role->id, 'branches' => [$branch->id], 'is_active' => 0])->assertSessionHasNoErrors();
         $this->assertFalse($salem->fresh()->can('stock'));
         $this->actingAs($this->owner)->get(route('users.index'))->assertOk()->assertSee('مشرف مستودع');
+    }
+
+    public function test_owner_edits_own_details_without_a_role(): void
+    {
+        // نافذة المستخدم تعرف المالك فتخفي الدور والفروع والصناديق (#22)، والحفظ بلا دور ولا فروع يمر
+        $this->actingAs($this->owner)->get(route('users.index'))->assertOk()->assertSee('data-staff-only', false)->assertSee('"owner":true')->assertSee('فلا يُحدَّد له دور');
+        $this->put(route('users.update', $this->owner), ['name' => 'مالك سبيل', 'email' => $this->owner->email, 'phone' => '0555000111'])->assertSessionHasNoErrors();
+        $this->assertSame(['مالك سبيل', '0555000111'], [$this->owner->fresh()->name, $this->owner->fresh()->phone]);
+        $this->assertTrue($this->owner->fresh()->isOwner());
     }
 
     public function test_employee_can_be_bound_to_specific_registers(): void

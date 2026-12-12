@@ -3,13 +3,19 @@
 namespace App\Http\Controllers;
 
 use App\Models\CashRegister;
+use App\Models\FinancialAccount;
 use App\Models\Location;
 use App\Models\Party;
+use App\Models\PaymentTerminal;
 use App\Models\Product;
 use App\Models\User;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderPhoto;
 use App\Services\WorkOrderService;
+use App\Support\Addons;
+use App\Support\InvoicePdf;
+use App\Support\Tailoring;
+use App\Support\WorkOrderPrint;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -58,6 +64,8 @@ class WorkOrderController extends Controller
             'branches' => $u->establishment->branches()->whereIn('id', $u->branchIds())->orderBy('id')->get(['id', 'public_id', 'name']),
             'centers' => Location::whereIn('branch_id', $u->branchIds())->where('type', 'service_center')->where('is_active', true)->orderBy('id')->get(['id', 'public_id', 'branch_id', 'name', 'service_kind']),
             'kind' => WorkOrder::defaultKind($u->establishment),
+            'tailoring' => Tailoring::on($u->establishment),
+            'templates' => Tailoring::templates($u->establishment),
             'products' => $this->productList($u),
             'canPrice' => $u->can('price-override'),
             'parties' => Party::where('establishment_id', $u->establishment_id)->where('is_customer', true)->orderBy('name')->get(['id', 'public_id', 'name', 'phone']),
@@ -93,10 +101,11 @@ class WorkOrderController extends Controller
             'intake.accessories' => ['nullable', 'array', 'max:30'],
             'intake.accessories.*' => ['nullable', 'string', 'max:60'],
             'intake.damage' => ['nullable', 'array', 'max:40'],
-            'intake.damage.*.v' => ['required', Rule::in(array_keys(WorkOrder::VIEWS))],
+            'intake.damage.*.v' => ['required', Rule::in(array_keys(WorkOrder::VIEWS + WorkOrder::DEVICE_VIEWS))],
             'intake.damage.*.x' => ['required', 'numeric', 'min:0', 'max:100'],
             'intake.damage.*.y' => ['required', 'numeric', 'min:0', 'max:100'],
             'intake.damage.*.note' => ['nullable', 'string', 'max:120'],
+            ...self::tailoringRules(),
             'items' => ['sometimes', 'nullable', 'array', 'max:50'],
             'items.*.product_id' => ['nullable', 'integer'],
             'items.*.unit_id' => ['nullable', 'integer'],
@@ -121,6 +130,13 @@ class WorkOrderController extends Controller
             'canPrice' => $u->can('price-override'),
             'technicians' => User::where('establishment_id', $u->establishment_id)->where('is_active', true)->orderBy('name')->get(['id', 'public_id', 'name']),
             'registers' => CashRegister::with('openSession')->where('branch_id', $order->branch_id)->where('is_active', true)->orderBy('id')->get(),
+            // أمر التفصيل: القوالب، والعربون المقبوض عليه وحقول قبضه
+            'templates' => $order->isTailoring() ? Tailoring::templates($order->establishment) : [],
+            'deposits' => $order->isTailoring() ? $order->deposits()->latest('id')->get() : collect(),
+            'depositOn' => $order->isTailoring() && $order->party_id && Addons::on($order->establishment, 'deposits') && ($u->can('sell') || $u->can('manage-cash')),
+            'payRegisters' => CashRegister::with('branch', 'openSession')->forUser($u)->where('is_active', true)->get(),
+            'terminals' => PaymentTerminal::whereIn('branch_id', $u->branchIds())->where('is_active', true)->orderBy('name')->get(),
+            'accounts' => FinancialAccount::where('establishment_id', $u->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->orderBy('name')->get(),
         ]);
     }
 
@@ -146,10 +162,11 @@ class WorkOrderController extends Controller
             'intake.accessories' => ['nullable', 'array', 'max:30'],
             'intake.accessories.*' => ['nullable', 'string', 'max:60'],
             'intake.damage' => ['nullable', 'array', 'max:40'],
-            'intake.damage.*.v' => ['required', Rule::in(array_keys(WorkOrder::VIEWS))],
+            'intake.damage.*.v' => ['required', Rule::in(array_keys(WorkOrder::VIEWS + WorkOrder::DEVICE_VIEWS))],
             'intake.damage.*.x' => ['required', 'numeric', 'min:0', 'max:100'],
             'intake.damage.*.y' => ['required', 'numeric', 'min:0', 'max:100'],
             'intake.damage.*.note' => ['nullable', 'string', 'max:120'],
+            ...self::tailoringRules(),
             'items' => ['sometimes', 'nullable', 'array', 'max:50'],
             'items.*.product_id' => ['nullable', 'integer'],
             'items.*.unit_id' => ['nullable', 'integer'],
@@ -259,11 +276,120 @@ class WorkOrderController extends Controller
     /** ورقة الموافقة: بيانات الأمر وبنوده وشروط المركز وخانة توقيع العميل */
     public function approval(Request $request, WorkOrder $order): View
     {
-        $this->own($request, $order);
-        $order->load('party', 'branch', 'location', 'technician:id,public_id,name', 'user:id,public_id,name');
-        $est = $request->user()->establishment;
+        return $this->sheet($request, $order, 'approval');
+    }
 
-        return view('work-orders.approval', ['order' => $order, 'est' => $est, 'terms' => WorkOrder::terms($est)]);
+    /** تقرير التسليم: ما تم والقطع والصور وتوقيع الاستلام */
+    public function report(Request $request, WorkOrder $order): View
+    {
+        return $this->sheet($request, $order, 'report');
+    }
+
+    /**
+     * يعرض ورقة من أوراق الأمر بإعدادات التاجر (WorkOrderPrint) وهوية المنشأة أو الفرع، وبلغة الورقة المختارة.
+     */
+    private function sheet(Request $request, WorkOrder $order, string $view): View
+    {
+        $this->own($request, $order);
+        $order->load('party', 'branch', 'location', 'technician:id,public_id,name', 'user:id,public_id,name', 'deposits', 'photos');
+        $est = $request->user()->establishment;
+        $s = WorkOrderPrint::settings($est);
+        app()->setLocale($s['lang']);
+
+        return view('work-orders.'.$view, ['order' => $order, 'est' => $est, 's' => $s, 'h' => WorkOrderPrint::head($order, $est, $s), 'terms' => WorkOrder::terms($est)]);
+    }
+
+    /** صفحة إعدادات أوراق أمر الشغل مع معاينة حية على آخر أمر */
+    public function printSettings(Request $request): View
+    {
+        $u = $this->guard($request);
+        abort_unless($u->can('settings'), 403);
+        $est = $u->establishment;
+        $sample = WorkOrder::where('establishment_id', $est->id)->whereIn('branch_id', $u->branchIds())->latest('id')->first();
+
+        return view('work-orders.print-settings', ['s' => WorkOrderPrint::settings($est, false), 'sample' => $sample, 'defaultColor' => WorkOrderPrint::color(['color' => null], $sample?->branch, $est)]);
+    }
+
+    /** حفظ إعدادات أوراق أمر الشغل */
+    public function printSettingsSave(Request $request): RedirectResponse
+    {
+        $u = $this->guard($request);
+        abort_unless($u->can('settings'), 403);
+        $max = WorkOrderPrint::TEXT_MAX;
+        $data = $request->validate([
+            'sections' => ['nullable', 'array'], 'sections.*' => ['nullable', 'boolean'],
+            'header' => ['nullable', 'string', 'max:'.$max], 'header_en' => ['nullable', 'string', 'max:'.$max],
+            'footer' => ['nullable', 'string', 'max:'.$max], 'footer_en' => ['nullable', 'string', 'max:'.$max],
+            'terms' => ['nullable', 'string', 'max:5000'], 'terms_en' => ['nullable', 'string', 'max:5000'],
+            'paper' => ['required', Rule::in(array_keys(WorkOrderPrint::PAPERS))],
+            'lang' => ['required', Rule::in(array_keys(WorkOrderPrint::LANGS))],
+            'color' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+        ]);
+        WorkOrderPrint::save($u->establishment, $data);
+
+        return back()->with('status', __('حُفظت إعدادات أوراق أمر الشغل.'));
+    }
+
+    /** صفحة تتبع الأمر للعميل (رابط موقّع في رمز QR بالإيصال): الحالة والموعد فقط، بلا أسعار ولا بيانات شخصية */
+    public function track(WorkOrder $order): View
+    {
+        $order->load('branch.establishment');
+        $est = $order->branch->establishment;
+        $s = WorkOrderPrint::settings($est, false);
+
+        return view('work-orders.track', ['order' => $order, 'est' => $est, 'h' => WorkOrderPrint::head($order, $est, $s)]);
+    }
+
+    private function byReport(string $token): WorkOrder
+    {
+        $order = WorkOrder::with('branch.establishment', 'photos')->where('report_token', $token)->first();
+        abort_unless($order, 404);
+
+        return $order;
+    }
+
+    /** بيانات تقرير الفحص: الهوية التجارية (بلا الاسم القانوني) وصور الاستلام */
+    private function inspectionData(WorkOrder $order): array
+    {
+        $est = $order->branch->establishment;
+        $s = WorkOrderPrint::settings($est, false);
+        // بلغة أوراق أمر الشغل التي اختارها التاجر (كورقة الموافقة)
+        app()->setLocale($s['lang']);
+
+        return ['order' => $order, 'est' => $est, 'h' => WorkOrderPrint::head($order, $est, $s), 'photos' => $order->photos->where('stage', 'intake')->values(), 'terms' => WorkOrder::terms($est)];
+    }
+
+    /** تقرير الفحص عند الاستلام للعميل: بيانات السيارة والعداد والوقود وقائمة الفحص والأضرار والصور والتوقيع */
+    public function inspection(string $token): View
+    {
+        return view('work-orders.inspection', $this->inspectionData($this->byReport($token)));
+    }
+
+    public function inspectionPdf(string $token): Response
+    {
+        $order = $this->byReport($token);
+        $data = $this->inspectionData($order) + ['pdf' => true];
+        $title = __('تقرير الفحص :number', ['number' => $order->number]);
+
+        return response(InvoicePdf::fromHtml(view('work-orders.inspection-pdf', $data)->render(), $title), 200, [
+            'Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="'.$order->number.'.pdf"',
+        ]);
+    }
+
+    public function inspectionPhoto(string $token, WorkOrderPhoto $photo): Response
+    {
+        $order = $this->byReport($token);
+        abort_unless($photo->work_order_id === $order->id && $photo->stage === 'intake' && Storage::disk('local')->exists($photo->path), 404);
+
+        return response(Storage::disk('local')->get($photo->path), 200, ['Content-Type' => 'image/webp', 'Cache-Control' => 'private, max-age=86400']);
+    }
+
+    public function inspectionSignature(string $token): Response
+    {
+        $order = $this->byReport($token);
+        abort_unless($order->approved_signature && Storage::disk('local')->exists($order->approved_signature), 404);
+
+        return response(Storage::disk('local')->get($order->approved_signature), 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'private, max-age=86400']);
     }
 
     /** تسجيل توقيع العميل على الموافقة (name) أو إلغاؤه (undo) */
@@ -275,6 +401,39 @@ class WorkOrderController extends Controller
         $this->service->approve($order, $request->boolean('undo') ? null : $data['name'], $u);
 
         return back()->with('status', $request->boolean('undo') ? __('أُلغي تسجيل الموافقة.') : __('سُجّلت موافقة العميل.'));
+    }
+
+    /** حقول أمر التفصيل (تُنظَّف في WorkOrderService::tailoringIntake) */
+    private static function tailoringRules(): array
+    {
+        return [
+            'intake.pieces' => ['nullable', 'integer', 'min:1', 'max:999'],
+            'intake.measure' => ['nullable', 'array'],
+            'intake.measure.template' => ['nullable', 'string', 'max:40'],
+            'intake.measure.id' => ['nullable', 'integer'],
+            'intake.save_measure' => ['nullable', 'boolean'],
+            'intake.measure.values' => ['nullable', 'array', 'max:40'],
+            'intake.measure.values.*' => ['nullable', 'string', 'max:10'],
+            'intake.measure.person' => ['nullable', 'string', 'max:80'],
+            'intake.measure.notes' => ['nullable', 'string', 'max:1000'],
+            'intake.style' => ['nullable', 'array', 'max:20'],
+            'intake.style.*' => ['nullable', 'string', 'max:60'],
+            'intake.style_notes' => ['nullable', 'string', 'max:1000'],
+            'intake.fabric.source' => ['nullable', Rule::in(array_keys(WorkOrder::FABRIC_SOURCES))],
+            'intake.fabric.text' => ['nullable', 'string', 'max:150'],
+            'intake.fabric.meters' => ['nullable', 'numeric', 'min:0', 'max:999'],
+            'intake.fitting_on' => ['nullable', 'date'],
+        ];
+    }
+
+    /** بطاقة الخياط: المقاسات والتفصيلات والقماش بخط كبير، بلا أسعار */
+    public function tailorCard(Request $request, WorkOrder $order): View
+    {
+        $this->own($request, $order);
+        abort_unless($order->isTailoring(), 404);
+        $order->load('party', 'branch', 'technician:id,public_id,name');
+
+        return view('work-orders.tailor', ['order' => $order, 'est' => $request->user()->establishment]);
     }
 
     /** شروط المركز في ورقة الموافقة */
@@ -301,18 +460,12 @@ class WorkOrderController extends Controller
     /** ملصق الجهاز: باركود رقم الأمر والعميل والجهاز (يُلصق على الجهاز أو مفتاح السيارة) */
     public function label(Request $request, WorkOrder $order): View
     {
-        $this->own($request, $order);
-        $order->load('party', 'branch');
-
-        return view('work-orders.label', ['order' => $order, 'est' => $request->user()->establishment]);
+        return $this->sheet($request, $order, 'label');
     }
 
     /** إيصال استلام للعميل (A5/حراري) */
     public function print(Request $request, WorkOrder $order): View
     {
-        $this->own($request, $order);
-        $order->load('party', 'branch', 'location', 'technician:id,public_id,name');
-
-        return view('work-orders.print', ['order' => $order, 'est' => $request->user()->establishment]);
+        return $this->sheet($request, $order, 'print');
     }
 }

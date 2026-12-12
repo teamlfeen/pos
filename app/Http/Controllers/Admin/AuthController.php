@@ -2,34 +2,42 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Auth\CompletesLogin;
 use App\Http\Controllers\Controller;
+use App\Models\PlatformAdmin;
+use App\Services\LoginSecurity;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class AuthController extends Controller
 {
+    use CompletesLogin;
+
     public function show(): View
     {
         return view('admin.login');
     }
 
+    /** البريد أو الجوال مع كلمة المرور، ثم رمز التحقق (إجباري على المشرفين، TAS-3101) */
     public function login(Request $request): RedirectResponse
     {
-        $credentials = $request->validate(['email' => ['required', 'email'], 'password' => ['required', 'string']]);
-        if (! Auth::guard('platform')->attempt([...$credentials, 'is_active' => true], $request->boolean('remember'))) {
-            throw ValidationException::withMessages(['email' => 'بيانات الدخول غير صحيحة.']);
-        }
-        $request->session()->regenerate();
-        Auth::guard('platform')->user()->forceFill(['last_login_at' => now()])->save();
+        $via = $request->input('via') === 'phone' ? 'phone' : 'email';
+        $data = $request->validate([
+            $via => $via === 'phone' ? ['required', 'string', 'max:20'] : ['required', 'email'],
+            'password' => ['required', 'string'],
+        ], [], ['phone' => __('رقم الجوال')]);
+        $admin = LoginSecurity::check(PlatformAdmin::class, $data[$via], $data['password'], $request, $via);
 
-        return redirect()->intended(route('admin.dashboard'));
+        return $this->proceed($request, $admin, $request->boolean('remember'));
     }
 
     public function logout(Request $request): RedirectResponse
     {
+        if ($admin = Auth::guard('platform')->user()) {
+            LoginSecurity::log('platform', $admin, 'logout', $request);
+        }
         Auth::guard('platform')->logout();
         $request->session()->regenerateToken();
 

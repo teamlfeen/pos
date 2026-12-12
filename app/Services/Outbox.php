@@ -1,0 +1,120 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Establishment;
+use App\Models\MessageLog;
+use App\Support\Calls;
+use App\Support\Sms;
+
+/**
+ * نقطة إرسال رسائل العملاء (TAS-2883). كل رسالة لها نوع، والنوع يحدد فئتها:
+ * - أساسية (الدخول، والتحقق، وروابط الدفع): على المنصة حتى الحد اليومي للمنشأة، وما زاد عليه يُخصم من رصيدها.
+ * - ثانوية (التذكير، والتنبيه، وطلب التقييم…): تُخصم من رصيد المنشأة، ولا تُرسل إن لم يكفِ.
+ * رسائل المنصة نفسها (تسجيل متجر، ودخول المسوقين) بلا منشأة، فتُسجَّل على المنصة.
+ */
+class Outbox
+{
+    /** النوع => [الفئة، التسمية] */
+    public const KINDS = [
+        'login_code' => ['basic', 'رمز الدخول'],
+        'verify_phone' => ['basic', 'تأكيد الجوال'],
+        'pay_link' => ['basic', 'رابط الدفع'],
+        'signup' => ['basic', 'تسجيل متجر'],
+        'marketer_login' => ['basic', 'دخول المسوقين'],
+        'abandoned_cart' => ['secondary', 'تذكير السلة المتروكة'],
+        'back_in_stock' => ['secondary', 'عودة المنتج إلى المخزون'],
+        'review_request' => ['secondary', 'طلب التقييم'],
+        'preorder_ready' => ['secondary', 'وصول الطلب المسبق'],
+        'subscription_renewal' => ['secondary', 'تجديد الاشتراك'],
+        'store_open' => ['secondary', 'افتتاح المتجر'],
+        'chat_reply' => ['secondary', 'إشعار الرد على المحادثة'],
+        'rental_pickup' => ['secondary', 'تذكير باستلام المؤجَّر'],
+        'rental_return' => ['secondary', 'تذكير بإرجاع المؤجَّر'],
+        'appointment' => ['basic', 'تأكيد الموعد وتغييره'],
+        'appointment_reminder' => ['secondary', 'تذكير بالموعد'],
+        'lab_result' => ['basic', 'رابط نتيجة الفحص للمريض'],
+        'shipment_status' => ['secondary', 'حالة الشحنة للمستلم'],
+    ];
+
+    /** سبب منع آخر رسالة أو فشلها (no_balance | daily_limit | send_failed)، وnull إن أُرسلت */
+    public static ?string $lastReason = null;
+
+    public const TIERS = ['basic' => 'أساسية', 'secondary' => 'ثانوية'];
+
+    public const REASONS = ['no_balance' => 'الرصيد لا يكفي', 'daily_limit' => 'تجاوزت الحد اليومي والرصيد لا يكفي', 'send_failed' => 'تعذّر الإرسال'];
+
+    public static function tier(string $kind): string
+    {
+        return self::KINDS[$kind][0] ?? 'secondary';
+    }
+
+    /** هل تُرسل رسالة من هذا النوع الآن: مزوّد متاح، والأساسية في حدها اليومي أو الرصيد يكفي */
+    public static function canSend(Establishment|int|null $est, string $kind, string $channel = 'sms'): bool
+    {
+        if (! self::transportOn($channel)) {
+            return false;
+        }
+        $estId = $est instanceof Establishment ? $est->id : $est;
+        if (! $estId || (self::tier($kind) === 'basic' && MessageCredits::basicToday($estId) < MessageCredits::settings()['basic_daily'])) {
+            return true;
+        }
+
+        return MessageCredits::balance($estId) + 0.0005 >= MessageCredits::price($channel);
+    }
+
+    /** القناة متاحة: مزوّد الرسائل للنصية، ومزوّد الاتصال الآلي للمكالمات */
+    public static function transportOn(string $channel): bool
+    {
+        return $channel === 'call' ? Calls::available() : Sms::available();
+    }
+
+    private static function deliver(string $channel, string $phone, string $text): bool
+    {
+        return $channel === 'call' ? Calls::call($phone, $text) : Sms::send($phone, $text);
+    }
+
+    /** يرسل الرسالة ويسجلها، ويرجع نجاح الإرسال (false إن مُنعت لنفاد الرصيد أو فشل المزوّد) */
+    public static function send(Establishment|int|null $est, string $phone, string $text, string $kind, string $channel = 'sms'): bool
+    {
+        $estId = $est instanceof Establishment ? $est->id : $est;
+        $tier = self::tier($kind);
+        $s = MessageCredits::settings();
+        $log = function (string $status, float $cost = 0, ?string $reason = null) use ($estId, $kind, $tier, $channel, $phone, $s): void {
+            self::$lastReason = $reason;
+            MessageLog::create([
+                'establishment_id' => $estId, 'kind' => $kind, 'tier' => $tier, 'channel' => $channel, 'phone' => mb_substr($phone, 0, 20),
+                'cost' => $cost, 'platform_cost' => $status === 'sent' ? $s['cost'][$channel] ?? 0 : 0, 'status' => $status, 'reason' => $reason, 'created_at' => now(),
+            ]);
+        };
+
+        // حساب التجربة (TAS-3182): لا يصل شيء إلى رقم حقيقي ولا يُخصم رصيد، ويبقى في السجل
+        if (\App\Platform\Sandbox::on($estId)) {
+            $log('sandbox', 0, 'sandbox');
+
+            return true;
+        }
+
+        // على المنصة: رسائلها، والأساسية حتى الحد اليومي للمنشأة
+        if (! $estId || ($tier === 'basic' && MessageCredits::basicToday($estId) < $s['basic_daily'])) {
+            $ok = self::deliver($channel, $phone, $text);
+            $log($ok ? 'sent' : 'failed', 0, $ok ? null : 'send_failed');
+
+            return $ok;
+        }
+
+        $price = $s['price'][$channel] ?? 0.0;
+        if (! MessageCredits::charge($estId, $price)) {
+            $log('blocked', 0, $tier === 'basic' ? 'daily_limit' : 'no_balance');
+
+            return false;
+        }
+        $ok = self::deliver($channel, $phone, $text);
+        if (! $ok) {
+            MessageCredits::refund($estId, $price);
+        }
+        $log($ok ? 'sent' : 'failed', $ok ? $price : 0, $ok ? null : 'send_failed');
+
+        return $ok;
+    }
+}

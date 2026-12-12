@@ -1,0 +1,110 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Product;
+use App\Models\Role;
+use App\Platform\PosControls;
+use App\Support\Addons;
+use App\Support\InvoiceTerms;
+use App\Support\SalesPolicy;
+use App\Support\ScaleBarcode;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+
+/**
+ * صفحة «البيع والسياسات» (TAS-2769): قواعد البيع والميزان (تُحفظ في manage.sales-settings)، والحد الأعلى للخصم،
+ * والمرتجع والاستبدال، والتقريب، والضمان، وشروط الفاتورة (تُحرَّر في «الطباعة والقوالب»)، وسياسات المتجر الإلكتروني.
+ * كل قسم يُحفظ من نافذته وحده، والتعديل لمالك المنشأة.
+ */
+class SalesPolicyController extends Controller
+{
+    public function index(Request $request): View
+    {
+        $est = $request->user()->establishment;
+
+        return view('settings.sales-policies', [
+            'est' => $est,
+            'isOwner' => $request->user()->isOwner(),
+            'policy' => SalesPolicy::for($est),
+            'scale' => ScaleBarcode::settings($est),
+            'scaleOn' => Addons::on($est, 'scale'),
+            'roles' => Role::query()->where('establishment_id', $est->id)->orderBy('id')->get(['id', 'name', 'max_discount_percent', 'permissions']),
+            'terms' => InvoiceTerms::for($est),
+            'warrantyOn' => Addons::on($est, 'warranty'),
+            'warrantyProducts' => Product::query()->where('establishment_id', $est->id)->where('warranty_months', '>', 0)->count(),
+            'storeOn' => Addons::on($est, 'online_store'),
+            'locks' => PosControls::locks($est),
+        ]);
+    }
+
+    public function update(Request $request, string $section): RedirectResponse
+    {
+        abort_unless($request->user()->isOwner(), 403);
+        $est = $request->user()->establishment;
+        $policies = $est->settings['policies'] ?? [];
+
+        switch ($section) {
+            case 'discount':
+                $data = $request->validate(['discount_cap' => ['nullable', 'numeric', 'min:0', 'max:100']]);
+                // المثبّت من المنصة (TAS-3020) لا يتغير من هنا، ويبقى المحفوظ ليعود عند فتح القفل
+                PosControls::lock($est, 'discount_cap') || $policies['discount_cap'] = $data['discount_cap'] === null ? null : round((float) $data['discount_cap'], 2);
+                $msg = __('تم حفظ الحد الأعلى للخصم.');
+                break;
+            case 'returns':
+                $data = $request->validate([
+                    'enabled' => ['boolean'],
+                    'days' => ['nullable', 'integer', 'min:0', 'max:365'],
+                    'exchange_days' => ['nullable', 'integer', 'min:0', 'max:365'],
+                    'conditions' => ['nullable', 'string', 'max:600'],
+                    'print' => ['boolean'],
+                    'bnpl_refund' => ['nullable', Rule::in(array_keys(SalesPolicy::BNPL_REFUNDS))],
+                ]);
+                $policies['returns'] = [
+                    'enabled' => (bool) ($data['enabled'] ?? false),
+                    'days' => $data['days'] ?? null,
+                    'exchange_days' => $data['exchange_days'] ?? null,
+                    'conditions' => trim((string) ($data['conditions'] ?? '')) ?: null,
+                    'print' => (bool) ($data['print'] ?? false),
+                    'bnpl_refund' => $data['bnpl_refund'] ?? 'same_or_exchange',
+                ];
+                $msg = __('تم حفظ سياسة المرتجع والاستبدال.');
+                break;
+            case 'rounding':
+                $data = $request->validate(['fraction' => ['boolean']]);
+                $policies['rounding'] = ['fraction' => (bool) ($data['fraction'] ?? false)];
+                $msg = __('تم حفظ إعدادات التقريب.');
+                break;
+            case 'pos':
+                $data = $request->validate([
+                    'credit' => ['boolean'],
+                    'bnpl' => ['boolean'],
+                    'customer_prompt' => ['required', Rule::in(array_keys(SalesPolicy::CUSTOMER_PROMPTS))],
+                    'customer_prompt_min' => ['nullable', 'required_if:customer_prompt,above', 'numeric', 'min:0', 'max:9999999'],
+                    'credit_days' => ['nullable', 'integer', 'min:0', 'max:365'],
+                ], ['customer_prompt_min.required_if' => __('اكتب المبلغ الذي يبدأ عنده التنبيه.')], ['credit_days' => __('مدة السداد الافتراضية')]);
+                $saved = SalesPolicy::for($est, raw: true)['pos'];
+                $policies['pos'] = [
+                    'credit' => PosControls::lock($est, 'credit') ? $saved['credit'] : (bool) ($data['credit'] ?? false),
+                    'bnpl' => PosControls::lock($est, 'bnpl') ? $saved['bnpl'] : (bool) ($data['bnpl'] ?? false),
+                    'customer_prompt' => $data['customer_prompt'],
+                    'customer_prompt_min' => $data['customer_prompt'] === 'above' ? round((float) $data['customer_prompt_min'], 2) : null,
+                    'credit_days' => isset($data['credit_days']) ? (int) $data['credit_days'] : null,
+                ];
+                $msg = __('تم حفظ إعدادات الدفع في نقطة البيع.');
+                break;
+            default: // store
+                $rules = ['show' => ['boolean']] + collect(SalesPolicy::STORE_TEXTS)->map(fn () => ['nullable', 'string', 'max:2000'])->all();
+                $data = $request->validate($rules);
+                $policies['store'] = ['show' => (bool) ($data['show'] ?? false)]
+                    + collect(SalesPolicy::STORE_TEXTS)->map(fn ($l, $k) => trim((string) ($data[$k] ?? '')) ?: null)->all();
+                $msg = __('تم حفظ سياسات المتجر.');
+        }
+
+        $est->update(['settings' => array_merge($est->settings ?? [], ['policies' => $policies])]);
+
+        return redirect(route('sales-policies.index').'#'.$section)->with('status', $msg);
+    }
+}

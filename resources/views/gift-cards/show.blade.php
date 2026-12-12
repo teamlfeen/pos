@@ -18,12 +18,13 @@
         <div class="space-y-4">
             {{-- البطاقة كما تُطبع --}}
             <div class="relative aspect-[1.586] overflow-hidden rounded-2xl bg-slate-900 p-5 text-white shadow-lg dark:bg-white dark:text-slate-900">
-                <div class="flex items-start justify-between">
+                {{ \App\Support\GiftCardArt::face($design, \App\Support\Locales::dir() === 'rtl' ? 'left' : 'right', 'pointer-events-none absolute inset-0 h-full w-full') }}
+                <div class="relative flex items-start justify-between">
                     <div><div class="text-xs opacity-60">{{ $u->establishment->name }}</div><div class="mt-0.5 text-lg font-bold">{{ __(GiftCard::TYPES[$card->type]) }}</div></div>
                     <span class="rounded-full border border-current px-2 py-0.5 text-xs opacity-80">{{ __(GiftCard::STATUSES[$card->status]) }}</span>
                 </div>
                 <div class="absolute inset-x-5 bottom-5">
-                    <div class="text-3xl font-bold tabular-nums" dir="ltr">{{ $f($card->balance) }} <span class="text-sm font-normal opacity-60">SAR</span></div>
+                    <div class="text-3xl font-bold tabular-nums"><bdi dir="ltr">{{ $f($card->balance) }} <span class="text-sm font-normal opacity-60">SAR</span></bdi></div>
                     <div class="mt-2 flex items-end justify-between gap-2 text-sm">
                         <span class="font-mono tracking-widest" dir="ltr">{{ $card->displayCode() }}</span>
                         <span class="text-xs opacity-60">@if ($card->expires_on){{ __('حتى') }} <bdi dir="ltr">{{ $card->expires_on->format('Y-m') }}</bdi>@else {{ __('بدون انتهاء') }} @endif</span>
@@ -32,6 +33,7 @@
             </div>
 
             <div class="card space-y-2 text-sm">
+                <div class="flex items-center justify-between"><span class="text-slate-500">{{ __('التصميم') }}</span><span>{{ \App\Support\GiftCardArt::options()[$design] }} <button type="button" class="ms-1 text-xs underline" onclick="document.getElementById('dlg-design').showModal()">{{ __('تغيير') }}</button></span></div>
                 <div class="flex justify-between"><span class="text-slate-500">{{ __('القيمة الأصلية') }}</span><b class="tabular-nums">{{ $f($card->initial_amount) }}</b></div>
                 <div class="flex justify-between"><span class="text-slate-500">{{ __('المستخدم') }}</span><span class="tabular-nums">{{ $f(-$transactions->where('type', 'redeem')->sum('amount') - $transactions->where('type', 'refund')->sum('amount')) }}</span></div>
                 <div class="flex justify-between"><span class="text-slate-500">{{ __('الرصيد') }}</span><b class="text-lg tabular-nums">{{ $f($card->balance) }}</b></div>
@@ -116,4 +118,8 @@
         <script>addEventListener('DOMContentLoaded', () => document.getElementById('cn-refund')?.dispatchEvent(new Event('change')))</script>
     @endif
     @if (session('print_url'))<script>addEventListener('DOMContentLoaded', () => window.printDialog.open(@js(session('print_url'))))</script>@endif
+    <x-form-dialog id="dlg-design" :label="__('تصميم البطاقة')" :action="route('gift-cards.design', $card)" wide>
+        @include('gift-cards.design', ['selected' => $design, 'required' => true])
+        <p class="text-xs text-slate-500 sm:col-span-2">{{ __('يظهر التصميم في البطاقة المطبوعة وصفحة الرصيد وبطاقة المحفظة. الرقم والرصيد لا يتغيران.') }}</p>
+    </x-form-dialog>
 </x-layouts.app>

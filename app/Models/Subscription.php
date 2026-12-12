@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Platform\DesktopLicenses;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,14 +12,14 @@ class Subscription extends Model
 {
     protected $guarded = ['id'];
 
-    public const STATUSES = ['pending' => 'بانتظار الدفع', 'trial' => 'مهلة', 'active' => 'فعال', 'suspended' => 'موقوف', 'cancelled' => 'ملغى'];
+    public const STATUSES = ['pending' => 'بانتظار الدفع', 'trial' => 'تجربة مجانية', 'active' => 'فعال', 'suspended' => 'موقوف', 'cancelled' => 'ملغى'];
 
     public const CYCLES = ['monthly' => 'شهري', 'yearly' => 'سنوي', 'biennial' => 'سنتان'];
 
     /** الحالة الفعلية بعد مقارنة التواريخ */
     public const STATES = [
         'pending' => ['بانتظار الدفع', 'badge-warn'],
-        'trial' => ['مهلة قبل الدفع', 'badge-warn'],
+        'trial' => ['تجربة مجانية', 'badge-warn'],
         'active' => ['فعال', 'badge-good'],
         'grace' => ['مهلة السداد', 'badge-warn'],
         'expired' => ['منتهٍ', 'badge-bad'],
@@ -26,12 +27,23 @@ class Subscription extends Model
         'cancelled' => ['ملغى', 'badge-bad'],
     ];
 
+    /** الإلغاء من أي مسار (المالك، أو استرداد المشرف، أو تعديله المباشر) يُبطل نسخ سطح المكتب أولًا ثم يُحفظ (TAS-3110) */
+    protected static function booted(): void
+    {
+        static::saving(function (Subscription $sub) {
+            if ($sub->status === 'cancelled' && ($sub->isDirty('status') || ! $sub->exists) && $sub->establishment_id) {
+                DesktopLicenses::revokeAll(Establishment::findOrFail($sub->establishment_id), 'subscription_cancelled');
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return [
             'trial_ends_at' => 'datetime',
             'ends_at' => 'datetime',
             'reminded_for' => 'datetime',
+            'ended_notified_for' => 'datetime',
             'requested_at' => 'datetime',
             'pay_by' => 'datetime',
             'started_at' => 'datetime',
@@ -42,6 +54,8 @@ class Subscription extends Model
             'cancelled_at' => 'datetime',
             'auto_renew' => 'boolean',
             'next_renew_at' => 'datetime',
+            'price_terms' => 'array',
+            'price_change_at' => 'datetime',
         ];
     }
 
@@ -108,10 +122,18 @@ class Subscription extends Model
         };
     }
 
-    /** نهاية ضمان الاسترداد الكامل (من أول فترة مدفوعة) */
+    /**
+     * نهاية ضمان الاسترداد الكامل: يبدأ من أول دفعة ولا يتجاوز الفترة المدفوعة،
+     * وحده الأقصى platform.guarantee_days (شهر من أول دفعة، TAS-3179) — طلب حسن #18
+     */
     public function guaranteeEndsOn(): ?CarbonInterface
     {
-        return $this->started_at?->copy()->addDays((int) config('platform.guarantee_days'));
+        if (! $this->started_at) {
+            return null;
+        }
+        $max = $this->started_at->copy()->addDays((int) config('platform.guarantee_days'));
+
+        return $this->ends_at && $this->ends_at->lt($max) ? $this->ends_at->copy() : $max;
     }
 
     /** يحق للمالك استرداد كامل ما دفعه: الضمان ساري، ولم يُستخدم من قبل */

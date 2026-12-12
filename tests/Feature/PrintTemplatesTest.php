@@ -112,6 +112,43 @@ class PrintTemplatesTest extends TestCase
         $this->assertSame(PrintTemplates::STANDARD, PrintTemplates::defaultKey($this->owner->establishment->fresh(), '80'));
     }
 
+    public function test_receipt_banner_prints_above_the_logo_in_thermal_only(): void
+    {
+        $est = $this->owner->establishment;
+        $est->update(['settings' => array_merge($est->settings ?? [], ['invoice' => array_merge($est->settings['invoice'] ?? [], ['logo' => null])])]);
+        $invoice = $this->invoice();
+        $banner = ['banner_title' => 'بالغوا بالدفاع عن وطنكم', 'banner_text' => "فالوطن عقيدة\nوكرامة", 'banner_tagline' => 'فالأوطان لا تحيا إلا بأبنائها',
+            'banner_box_title' => 'المادة الرابعة والثلاثون', 'banner_box_text' => 'الدفاع عن الوطن واجب', 'banner_size' => 'xl', 'banner_frame' => 'double'];
+
+        // القياسي 80: تُحفظ في إعدادات المنشأة وتُطبع أول الإيصال قبل اسم المتجر
+        $this->actingAs($this->owner)->put(route('print-templates.standard', '80'), $banner)->assertSessionHasNoErrors();
+        $o = PrintTemplates::standard($est->fresh(), '80');
+        $this->assertSame(['xl', 'double', 'top'], [$o['banner_size'], $o['banner_frame'], $o['banner_place']]);
+        // بلا إطار ما لم يُختر (طلب حسن 08/12: «شيل البوردر»)
+        $this->assertSame('none', PrintTemplates::banner(['banner_title' => 'x'], '80')['banner_frame']);
+        $html = $this->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 80]))->assertOk()
+            ->assertSeeInOrder(['بالغوا بالدفاع عن وطنكم', 'فالوطن عقيدة', 'فالأوطان لا تحيا إلا بأبنائها', 'المادة الرابعة والثلاثون', 'الدفاع عن الوطن واجب', $est->name])->getContent();
+        $this->assertStringContainsString('border:3px double #000', $html);
+        $this->assertStringContainsString('font-size:2.8em', $html);
+
+        // 58 وA4 بلا لافتة
+        $this->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 58]))->assertDontSee('بالغوا بالدفاع');
+        $this->get(route('invoices.print', [$invoice, 'format' => 'a4']))->assertDontSee('بالغوا بالدفاع');
+        $this->assertNull(PrintTemplates::normalize($banner, 'a4')['banner_title']);
+
+        // قالب مخصّص: اللافتة آخر الإيصال، والمعاينة الحية تغيّرها قبل الحفظ، والحدود والقيم غير المعروفة
+        $this->post(route('print-templates.store'), ['name' => 'رمضان', 'format' => '80', 'banner_title' => 'رمضان كريم', 'banner_place' => 'bottom'])->assertSessionHasNoErrors();
+        $tpl = PrintTemplate::where('name', 'رمضان')->firstOrFail();
+        $this->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 80, 'tpl' => $tpl->public_id]))->assertSeeInOrder([$est->name, 'رمضان كريم']);
+        $this->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 80, 'tpl' => $tpl->public_id, 'preview' => ['banner_title' => 'عيد مبارك']]))->assertSee('عيد مبارك')->assertDontSee('رمضان كريم');
+        $this->post(route('print-templates.store'), ['name' => 'x', 'format' => '80', 'banner_frame' => 'wavy', 'banner_title' => str_repeat('ب', 121)])->assertSessionHasErrors(['banner_frame', 'banner_title']);
+
+        // تفريغ النصوص يخفي اللافتة
+        $this->put(route('print-templates.standard', '80'), ['banner_title' => '', 'banner_text' => ''])->assertSessionHasNoErrors();
+        $this->assertFalse(PrintTemplates::hasBanner(PrintTemplates::standard($est->fresh(), '80')));
+        $this->get(route('print-templates.index'))->assertOk()->assertSee('لافتة الإيصال')->assertSee('رمضان كريم');
+    }
+
     public function test_standard_template_options_are_kept_in_the_establishment_settings(): void
     {
         $this->actingAs($this->owner)->put(route('print-templates.standard', '58'), ['logo_place' => 'bottom', 'logo_size' => 20, 'footer_place' => 'top', 'show_terms' => 0, 'show_barcode' => 0, 'font' => 'sm'])->assertSessionHasNoErrors();
@@ -123,5 +160,25 @@ class PrintTemplatesTest extends TestCase
         $invoice = $this->invoice();
         $html = $this->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 58]))->assertOk()->getContent();
         $this->assertStringNotContainsString('alt="'.$invoice->number.'"', $html, 'بلا باركود رقم الفاتورة');
+    }
+
+    public function test_receipt_qr_is_large_by_default_and_its_size_is_a_template_option(): void
+    {
+        $this->actingAs($this->owner);
+        $invoice = $this->invoice();
+        $qr = fn (int $w, array $q = []) => $this->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => $w] + $q))->assertOk();
+
+        // الافتراضي «كبير» (TAS-3354): كان 28 ملم في 58 و32 في 80
+        $qr(58)->assertSee('width:36mm;height:36mm', false);
+        $qr(80)->assertSee('width:44mm;height:44mm', false);
+        $qr(58, ['preview' => ['qr_size' => 'xl']])->assertSee('width:42mm;height:42mm', false);
+
+        $this->put(route('print-templates.standard', '58'), ['qr_size' => 'md'])->assertSessionHasNoErrors();
+        $this->assertSame('md', PrintTemplates::standard($this->owner->establishment->fresh(), '58')['qr_size']);
+        $qr(58)->assertSee('width:28mm;height:28mm', false);
+
+        $this->post(route('print-templates.store'), ['name' => 'رمز كبير جدًا', 'format' => '80', 'qr_size' => 'xl'])->assertSessionHasNoErrors();
+        $qr(80, ['tpl' => PrintTemplate::where('name', 'رمز كبير جدًا')->value('public_id')])->assertSee('width:56mm;height:56mm', false);
+        $this->post(route('print-templates.store'), ['name' => 'x', 'format' => '80', 'qr_size' => 'huge'])->assertSessionHasErrors('qr_size');
     }
 }

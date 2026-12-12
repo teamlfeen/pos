@@ -17,7 +17,7 @@ class RefreshWalletPass implements ShouldQueue
 
     public int $backoff = 60;
 
-    public function __construct(public int $passId) {}
+    public function __construct(public int $passId, public ?string $notice = null) {}
 
     public function handle(): void
     {
@@ -27,6 +27,6 @@ class RefreshWalletPass implements ShouldQueue
         }
         $pass->touch();
         ApplePass::push($pass);
-        GoogleWallet::update($pass);
+        GoogleWallet::update($pass, $this->notice);
     }
 }

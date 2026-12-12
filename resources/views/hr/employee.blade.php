@@ -86,7 +86,7 @@
                 <div class="flex justify-between"><dt class="text-slate-500">{{ __('التأمينات على الموظف') }}</dt><dd class="tabular-nums">− {{ number_format($gosiEmp, 2) }}</dd></div>
                 <div class="flex justify-between"><dt class="text-slate-500">{{ __('التأمينات على المنشأة') }}</dt><dd class="tabular-nums">{{ number_format($gosiEst, 2) }}</dd></div>
                 <div class="flex justify-between"><dt class="text-slate-500">{{ __('تكلفة الموظف على المنشأة') }}</dt><dd class="tabular-nums font-semibold">{{ number_format($e->gross() + $gosiEst, 2) }}</dd></div>
-                @if ($e->iban)<div class="flex justify-between pt-1"><dt class="text-slate-500">{{ $e->bank_name ?? __('الآيبان') }}</dt><dd dir="ltr" class="text-xs tabular-nums">{{ $e->iban }}</dd></div>@endif
+                @if ($e->iban)<div class="flex justify-between pt-1"><dt class="min-w-0 text-slate-500"><x-bank :iban="$e->iban" :name="$e->bank_name" size="sm" :fallback="__('الآيبان')" /></dt><dd dir="ltr" class="text-xs tabular-nums">{{ $e->iban }}</dd></div>@endif
             </dl>
             </div>
             @endcan

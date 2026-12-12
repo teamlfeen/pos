@@ -11,15 +11,16 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+    @include('partials.pd-frame')
 <meta charset="utf-8">
     @include('partials.print-fonts')
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ $v->voucher_number }}</title>
 <style>
-    @page { size: {{ $w }}mm auto; margin: 0; }
+    @page { size: {{ $w == 58 ? 48 : 72 }}mm 297mm; margin: 0; }
     * { box-sizing: border-box; }
     body { margin: 0; background: #e4e4e7; font-family: 'Cairo', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; color: #000; }
-    .r { width: {{ $w }}mm; margin: 0 auto; background: #fff; padding: 3mm {{ $w == 58 ? 2 : 4 }}mm; font-size: {{ $w == 58 ? 10 : 11.5 }}px; }
+    .r { width: {{ $w == 58 ? 48 : 72 }}mm; margin: 0 auto; background: #fff; padding: 3mm {{ $w == 58 ? 2 : 3 }}mm; font-size: {{ $w == 58 ? 10 : 11.5 }}px; }
     .c { text-align: center; }
     .b { font-weight: bold; }
     .lg { font-size: 1.35em; }
@@ -29,12 +30,12 @@
     .n { text-align: left; direction: ltr; white-space: nowrap; }
     .box { border: 2px solid #000; padding: 4px; margin: 5px 0; }
     .toolbar { text-align: center; padding: 10px; }
-    .toolbar button, .toolbar a { padding: 8px 14px; border-radius: 10px; border: 1px solid #a1a1aa; background: #fff; color: #000; text-decoration: none; font: inherit; cursor: pointer; margin: 0 3px; }
+    .toolbar button, .toolbar a { display: inline-block; padding: 8px 14px; border-radius: 10px; border: 1px solid #a1a1aa; background: #fff; color: #000; text-decoration: none; font: inherit; cursor: pointer; margin: 0 3px; }
     @media print { body { background: #fff; } .toolbar { display: none; } }
 </style>
 </head>
 <body>
-<div class="toolbar">
+<div class="toolbar" dir="{{ \App\Support\Locales::dir() }}">
     <button type="button" onclick="window.print()">{{ __('طباعة') }}</button>
     <a href="?format=thermal&width=58">58 {{ __('ملم') }}</a><a href="?format=thermal&width=80">80 {{ __('ملم') }}</a>
     <a href="{{ $links['a4'] }}">A4</a>
@@ -78,5 +79,6 @@
     <div class="c" style="margin-top:4px"><img src="{{ \App\Support\Barcode::code128DataUri($v->voucher_number, 34) }}" style="max-width:100%;height:34px" alt="{{ $v->voucher_number }}"></div>
     @include('partials.print-brand', ['doc' => 'voucher', 'part' => 'bottom', 'fmt' => $width])
 </div>
+@include('partials.thermal-page', ['mm' => $w == 58 ? 48 : 72])
 </body>
 </html>

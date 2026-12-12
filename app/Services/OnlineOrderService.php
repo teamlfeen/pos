@@ -3,20 +3,37 @@
 namespace App\Services;
 
 use App\Models\AccountTransfer;
+use App\Models\Branch;
 use App\Models\CashMovement;
 use App\Models\CashRegister;
+use App\Models\DigitalDelivery;
+use App\Models\Establishment;
 use App\Models\FinancialAccount;
 use App\Models\Invoice;
+use App\Models\Location;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
+use App\Models\OnlineStoreZone;
+use App\Models\OrderUpload;
 use App\Models\Party;
 use App\Models\Product;
+use App\Models\ShippingCarrier;
 use App\Models\StoreIntegration;
 use App\Models\User;
 use App\Notifications\StaffUpdate;
+use App\Shipping\Carrier;
+use App\Shipping\Carriers;
+use App\Shipping\PlatformTorod;
+use App\Shipping\ShippingException;
 use App\Support\Alerts;
+use App\Support\Countries;
 use App\Support\DocumentNumber;
+use App\Support\Gifting;
+use App\Support\Vehicles;
+use App\Wallet\Prepaid;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -31,18 +48,32 @@ class OnlineOrderService
     public function __construct(private readonly SaleService $sales) {}
 
     /** @param array{name:string, phone:string, fulfilment:string, address?:?string, notes?:?string, items:list<array{product_id:int, quantity:float}>} $data */
-    public function place(OnlineStore $store, array $data): OnlineOrder
+    /** $customer = عميل المتجر المسجّل (حسابه بجواله المتحقق منه)، وإلا يُربط بالجوال أو يُنشأ */
+    public function place(OnlineStore $store, array $data, ?Party $customer = null): OnlineOrder
     {
         $store->loadMissing('establishment', 'branch');
         $est = $store->establishment;
         if (! $store->is_active || ! $store->branch?->is_active) {
             throw ValidationException::withMessages(['store' => __('المتجر لا يستقبل طلبات الآن.')]);
         }
-        $fulfilment = $data['fulfilment'];
-        if (! ($fulfilment === 'pickup' ? $store->pickup : $store->delivery)) {
+        // السلة كلها منتجات رقمية (TAS-2775): لا استلام ولا توصيل، وتُسلَّم بعد الدفع في صفحة الطلب وبالبريد
+        $fulfilment = self::allDigital($store->establishment_id, $data['items'] ?? []) ? 'digital' : $data['fulfilment'];
+        if ($fulfilment !== 'digital' && ! ($fulfilment === 'pickup' ? $store->offersPickup() : $store->delivery)) {
             throw ValidationException::withMessages(['fulfilment' => __('طريقة الاستلام غير متاحة في هذا المتجر.')]);
         }
-        $zone = $store->zoneFor($fulfilment, $data['zone_id'] ?? null);
+        // التوصيل بشركة شحن (إضافة store_shipping) أو بمندوب المتجر حسب مناطقه
+        $carrier = $fulfilment === 'delivery' && filled($data['carrier_id'] ?? null) ? $store->carrierFor($data['carrier_id']) : null;
+        if ($fulfilment === 'delivery' && ! $carrier && ! $store->ownDelivery()) {
+            throw ValidationException::withMessages(['carrier_id' => __('اختر شركة الشحن.')]);
+        }
+        if ($carrier && blank($data['city'] ?? null)) {
+            throw ValidationException::withMessages(['city' => __('اكتب المدينة لشركة الشحن.')]);
+        }
+        // مدن تغطية الشركة كما حددها المتجر (TAS-3388)
+        if ($carrier && ! $carrier->covers($data['city'] ?? null)) {
+            throw ValidationException::withMessages(['carrier_id' => __('«:name» لا تصل إلى «:city» — اختر طريقة توصيل أخرى.', ['name' => $carrier->publicName(), 'city' => trim((string) $data['city'])])]);
+        }
+        $zone = $carrier ? null : $store->zoneFor($fulfilment, $data['zone_id'] ?? null);
         $pin = null;
         if ($fulfilment === 'delivery') {
             $pin = isset($data['lat'], $data['lng']) && abs((float) $data['lat']) <= 90 && abs((float) $data['lng']) <= 180
@@ -52,16 +83,44 @@ class OnlineOrderService
                 throw ValidationException::withMessages(['address' => __('اكتب عنوان التوصيل أو حدّد موقعك.')]);
             }
         }
-        $phone = self::phone($data['phone']) ?? throw ValidationException::withMessages(['phone' => __('يجب أن يكون رقم الجوال سعوديًا (05xxxxxxxx).')]);
+        $phone = self::phone($data['phone']) ?? throw ValidationException::withMessages(['phone' => Countries::invalidMessage()]);
+        // محل الهدايا والورد (TAS-2934): موعد التسليم من نوافذ التاجر، وإجباري لطلب الهدية حسب الإعداد
+        $gift = self::gift($data['gift'] ?? null, $est);
+        [$deliverOn, $deliverWindow] = $fulfilment !== 'digital' && Gifting::on($est)
+            ? Gifting::slot($est, $store->id, $data['deliver_on'] ?? null, $data['deliver_window'] ?? null, $gift !== null)
+            : [null, null];
+        // الدفع الإلكتروني (TAS-2771): الطلب ينتظر الدفع ولا يصل التاجر حتى يتأكد. وLFEEN Pay (TAS-2824): يدفعه شخص آخر من رابط يرسله العميل
+        $pay = in_array($data['payment'] ?? null, [...array_keys(StorePayments::METHODS), 'lfeen_pay'], true) ? $data['payment'] : null;
+        if ($pay && ! ($pay === 'lfeen_pay' ? app(LfeenPay::class)->forCustomers($store) : in_array($pay, app(StorePayments::class)->methods($store), true))) {
+            throw ValidationException::withMessages(['payment' => __('طريقة الدفع غير متاحة الآن.')]);
+        }
+        // الدفع عند الاستلام يوقفه التاجر من «الدفع» في المتجر (TAS-3007)، إلا إن غطّى الرصيد المدفوع مسبقًا الطلب كله (يُفحص بعد الإجمالي)
+        $noCod = ! $pay && ! app(StorePayments::class)->cod($store);
+        if ($noCod && empty($data['use_balance'])) {
+            throw ValidationException::withMessages(['payment' => __('الدفع عند الاستلام غير متاح في هذا المتجر. اختر طريقة دفع أخرى.')]);
+        }
 
+        // السطر = المنتج بخياراته وملاحظته (TAS-2786): المنتج نفسه بخيارات مختلفة سطران، والخيارات تُفرض بحدودها (Modifiers::resolve)
         $items = [];
         foreach ($data['items'] ?? [] as $i) {
             $id = (int) ($i['product_id'] ?? 0);
             $qty = round((float) ($i['quantity'] ?? 0), 3);
+            $mods = array_values(array_unique(array_map('intval', (array) ($i['modifiers'] ?? []))));
+            sort($mods);
+            $note = mb_substr(trim(strip_tags((string) ($i['note'] ?? ''))), 0, 300) ?: null;
+            // نموذج الطلب (TAS-2924): الحقول الإلزامية تُفرض هنا، والمرفقات تُقبل فقط مما رفعه هذا العميل ولم يُربط بطلب
+            $form = is_array($i['form'] ?? null) ? $i['form'] : null;
+            $key = $id.'|'.implode(',', $mods).'|'.$note.'|'.($form ? md5(json_encode($form)) : '');
             if ($id && $qty > 0) {
-                $items[$id] = ['product_id' => $id, 'quantity' => ($items[$id]['quantity'] ?? 0) + $qty];
+                $items[$key] = ['product_id' => $id, 'quantity' => ($items[$key]['quantity'] ?? 0) + $qty, 'modifiers' => $mods, 'note' => $note, 'form' => $form, 'form_strict' => true];
             }
         }
+        $tokens = OrderForms::tokens($items);
+        $files = OrderUpload::allowed($store, $customer, $tokens);
+        foreach ($items as &$it) {
+            $it['form_files'] = $files;
+        }
+        unset($it);
         if (! $items) {
             throw ValidationException::withMessages(['items' => __('السلة فارغة.')]);
         }
@@ -71,29 +130,86 @@ class OnlineOrderService
         $items = array_values($items);
         // يظهر في المتجر فقط: الأصناف المفعّلة اللي ما هي «أب» لمتغيرات ولا تحتاج دفعة/رقم تسلسلي يحدده العميل
         $sellable = self::catalogQuery($store)->whereIn('id', array_column($items, 'product_id'))->pluck('id')->all();
-        if (count($sellable) !== count($items)) {
+        if (count($sellable) !== count(array_unique(array_column($items, 'product_id')))) {
             throw ValidationException::withMessages(['items' => __('بعض الأصناف لم تعد متاحة — حدّث الصفحة.')]);
         }
 
-        $party = Party::where('establishment_id', $est->id)->where('is_customer', true)->where('phone', $phone)->first();
+        $party = $customer ?? Party::where('establishment_id', $est->id)->where('is_customer', true)->where('phone', $phone)->first();
         $code = Promotions::normalize($data['promo_code'] ?? null);
         if ($code && ($err = Promotions::byCode($est->id, (int) $store->branch_id, $code)[1])) {
             throw ValidationException::withMessages(['promo_code' => $err]);
         }
         $lines = $this->sales->priceLines($est, $items, (int) $store->branch_id, PriceLists::resolve($est->id, $party, (int) $store->branch_id) ?? PriceLists::forStore($est->id, (int) $store->branch_id), null, $code);
-        $this->assertStock($store->location_id, $lines);
+        // خطوة الكمية وحدّاها كالمنيو (TAS-3072): الحبة بالعدد الصحيح، والموزون بخطوته، ولو عُدّلت السلة في المتصفح
+        foreach ($lines as $l) {
+            $l['product']->assertOrderQuantity((float) $l['quantity']);
+        }
+        // الشراء المسبق (TAS-2878): المنتج المسبق لا يُفحص مخزونه بل حده، والطلب ينتظر وصوله
+        $pre = Preorders::check($store, $lines, $pay);
+        // حجز السيارة بعربون (TAS-2931): يُدفع العربون إلكترونيًا إن اختار العميل الدفع، وإلا يُحجز رقم الهيكل ويُحصَّل العربون في المعرض
+        $carDeposit = $pay ? Vehicles::orderDeposit($est, $lines) : 0.0;
+        // السيارة برقم الهيكل (TAS-2931) لا يُفحص مخزون فرع المتجر لها: الحجز يأخذ رقمًا متاحًا من أي فرع فتُنقل إليه
+        $cars = array_map(fn ($l) => $l['product']->id, Vehicles::carLines($est, $lines));
+        $stockLines = array_values(array_filter($lines, fn ($l) => ! Preorders::on($l['product']) && ! in_array($l['product']->id, $cars, true)));
+        if ($stockLines) {
+            $this->assertStock($store, $stockLines);
+        }
+        // فرع الاستلام الذي اختاره العميل: يغطي الطلب، أو يقبل العميل تجهيزه من أكثر من فرع
+        // فرع المتجر السحابي لا يُستلم منه (TAS-2866): يختار العميل فرعًا له محل
+        if ($fulfilment === 'pickup' && blank($data['pickup_branch_id'] ?? null) && $store->branch->isCloud()) {
+            throw ValidationException::withMessages(['pickup_branch_id' => __('اختر فرع الاستلام.')]);
+        }
+        [$pickupBranch, $split] = $fulfilment === 'pickup' && filled($data['pickup_branch_id'] ?? null)
+            ? $this->pickupBranch($store, $lines, (int) $data['pickup_branch_id'], (bool) ($data['split'] ?? false))
+            : [null, false];
 
         $subtotal = round(array_sum(array_column($lines, 'line_total')), 2);
         $min = $store->minOrderFor($zone);
         if ($subtotal + 0.004 < $min) {
             throw ValidationException::withMessages(['items' => ($zone ? __('أقل قيمة للطلب في :zone :min ر.س.', ['zone' => $zone->name, 'min' => number_format($min, 2)]) : __('أقل قيمة للطلب :min ر.س.', ['min' => number_format($min, 2)]))]);
         }
-        $fee = $fulfilment === 'delivery' ? $store->deliveryFeeFor($subtotal, $zone) : 0.0;
+        $weight = $carrier?->weightFor(array_sum(array_column($items, 'quantity')));
+        $fee = $fulfilment === 'delivery' ? ($carrier ? $carrier->rateFor($subtotal, $weight) : $store->deliveryFeeFor($subtotal, $zone)) : 0.0;
+        // شحن لفين (TAS-2858): شركة الشحن الفعلية التي اختارها العميل بسعرها الآن (لا يُقبل سعر من المتصفح)
+        $courier = null;
+        if ($carrier && Carriers::live($carrier)) {
+            $q = Carriers::quote($carrier->setRelation('store', $store), $data['city'] ?? null, array_sum(array_column($items, 'quantity')), $subtotal, ! $pay);
+            $courier = collect($q['options'])->firstWhere('id', (string) ($data['courier_id'] ?? ''))
+                ?? throw ValidationException::withMessages(['courier_id' => $q['error'] ?? __('اختر شركة الشحن.')]);
+            $fee = $courier['fee'];
+        }
         $feeTotal = $fee > 0 ? $this->deliveryLine($est, (int) $store->branch_id, $fee)['line_total'] : 0.0;
+        // الدفع من الرصيد المدفوع مسبقًا (TAS-3372): للعميل المسجّل فقط، يُحجز عند الطلب ويُخصم بقيده عند الفوترة، والباقي بالطريقة المختارة
+        $total = round($subtotal + $feeTotal, 2);
+        $balanceUsed = ! empty($data['use_balance']) && $customer ? min(Prepaid::available($customer)[1], $total) : 0.0;
+        if ($balanceUsed + 0.004 >= $total) {
+            $pay = null; // غطّى الرصيد الطلب كله: لا دفع إلكتروني ولا تحصيل عند الاستلام
+        } elseif ($noCod) {
+            throw ValidationException::withMessages(['payment' => __('رصيدك لا يغطي الطلب، والدفع عند الاستلام غير متاح. اختر طريقة دفع للباقي.')]);
+        }
 
-        return DB::transaction(function () use ($store, $est, $party, $phone, $data, $fulfilment, $zone, $pin, $lines, $subtotal, $fee, $feeTotal, $code) {
+        return DB::transaction(function () use ($customer, $total, $balanceUsed, $store, $est, $party, $phone, $data, $fulfilment, $zone, $carrier, $courier, $weight, $pin, $items, $lines, $subtotal, $fee, $code, $pickupBranch, $split, $pay, $pre, $stockLines, $carDeposit, $gift, $deliverOn, $deliverWindow) {
+            // الحجز عند الطلب: طلب واحد في كل مرة للمتجر نفسه، ويُعاد فحص المتوفر داخل القفل حتى لا تُباع الكمية نفسها مرتين
+            $holds = $store->reserveOn() === 'order' && ! $pre['preorder'];
+            if ($holds || $pre['preorder']) {
+                OnlineStore::whereKey($store->id)->lockForUpdate()->first();
+                if ($holds && $stockLines) {
+                    $this->assertStock($store, $stockLines);
+                }
+                if ($pre['preorder']) {
+                    Preorders::check($store, $lines, $pay); // حد الكمية داخل القفل
+                }
+            }
+            $loc = $this->fulfilmentLocation($store, $lines, $pickupBranch);
             // الطلب يحجز استخدام العرض (حد الاستخدام)، ويُعاد إذا أُلغي الطلب قبل فوترته
             Promotions::consume(array_column($lines, 'promotion_id'));
+            $card = null;
+            if ($balanceUsed > 0) {
+                [$card, $available] = Prepaid::available($customer, true);
+                if (! $card || $available + 0.004 < $balanceUsed) {
+                    throw ValidationException::withMessages(['use_balance' => __('تغيّر رصيدك المتاح — حدّث الصفحة.')]);
+                }
+            }
             $party ??= Party::create([
                 'establishment_id' => $est->id, 'kind' => 'individual', 'is_customer' => true,
                 'name' => trim($data['name']), 'phone' => $phone, 'notes' => 'من المتجر الإلكتروني',
@@ -101,41 +217,194 @@ class OnlineOrderService
             $order = OnlineOrder::create([
                 'establishment_id' => $est->id,
                 'online_store_id' => $store->id,
-                'branch_id' => $store->branch_id,
-                'location_id' => $store->location_id,
+                'branch_id' => $loc->branch_id,
+                'location_id' => $loc->id,
                 'party_id' => $party->id,
                 'number' => DocumentNumber::next($est->id, $store->branch_id, 'online_order', $store->branch->code),
+                'holds_stock' => $holds,
                 'customer_name' => trim($data['name']),
                 'customer_phone' => $phone,
                 'fulfilment' => $fulfilment,
+                'pickup_split' => $split,
                 'address' => $fulfilment === 'delivery' ? (trim((string) ($data['address'] ?? '')) ?: 'الموقع المحدد على الخريطة') : null,
+                'address_meta' => $fulfilment === 'delivery' && ! empty($data['address_meta']) ? $data['address_meta'] : null,
                 'lat' => $pin[0] ?? null,
                 'lng' => $pin[1] ?? null,
                 'zone_id' => $zone?->id,
                 'zone_name' => $zone?->name,
                 'eta_minutes' => $zone?->eta_minutes,
+                'shipping_carrier_id' => $carrier?->id,
+                'carrier_name' => $courier ? mb_substr($courier['name'], 0, 80) : $carrier?->publicName(),
+                'courier_id' => $courier['id'] ?? null,
+                'city' => $carrier ? trim((string) $data['city']) : null,
+                'weight' => $weight,
                 'notes' => filled($data['notes'] ?? null) ? trim($data['notes']) : null,
+                'gift' => $gift,
+                'deliver_on' => $deliverOn,
+                'deliver_window' => $deliverWindow,
                 'promo_code' => $code && in_array(true, array_map(fn ($l) => $l['promotion_id'] !== null, $lines), true) ? $code : null,
+                'influencer_id' => Influencers::attribute($est, $code, $data['ref_influencer_id'] ?? null),
+                'store_page_id' => $data['ref_page_id'] ?? null, // آخر صفحة هبوط زارها العميل (TAS-2977)
                 'subtotal' => $subtotal,
                 'delivery_fee' => $fee,
-                'total' => round($subtotal + $feeTotal, 2),
+                'total' => $total,
+                'gift_card_id' => $card?->id,
+                'balance_used' => $balanceUsed,
+                'status' => $pay ? 'pending_payment' : ($pre['preorder'] ? 'preorder' : 'new'),
+                'payment_method' => $pay,
+                'preorder' => $pre['preorder'],
+                'preorder_eta' => $pre['eta'],
+                // العربون، أو باقي الطلب بعد الرصيد: ما يُدفع إلكترونيًا الآن
+                'pay_amount' => ($dep = round($pre['deposit'] + $carDeposit, 2)) > 0 && $dep < round($total - $balanceUsed, 2) ? $dep : ($pay && $balanceUsed > 0 ? round($total - $balanceUsed, 2) : null),
             ]);
-            foreach ($lines as $l) {
-                $order->items()->create([
-                    'product_id' => $l['product_id'], 'product_unit_id' => $l['product_unit_id'], 'name' => $l['name'], 'unit_name' => $l['unit_name'],
-                    'quantity' => $l['quantity'], 'unit_factor' => $l['unit_factor'], 'price' => $l['list_price'],
-                    'discount' => round($l['discount'], 2), 'promotion_name' => $l['promotion_name'], 'promotion_id' => $l['promotion_id'], 'line_total' => $l['line_total'],
-                ]);
+            $this->saveItems($order, $lines, array_column($items, 'note'));
+            Vehicles::reserve($order, $lines);
+            Referrals::attach($order, $party, $data['referral_code'] ?? null, $est); // الإحالة بالعمولة (TAS-2974)
+            // المرفقات المستعملة في الأسطر تُربط بالطلب (فلا تُحذف ولا تُستعمل في طلب آخر)
+            $used = collect($lines)->flatMap(fn ($l) => collect($l['form']['fields'] ?? [])->flatMap(fn ($f) => array_column($f['files'] ?? [], 'token')))->unique()->values()->all();
+            if ($used) {
+                OrderUpload::where('online_store_id', $store->id)->whereNull('online_order_id')->whereIn('token', $used)->update(['online_order_id' => $order->id]);
             }
 
             return $order;
         });
     }
 
+    /**
+     * شحن الطلب بشركته: البوليصة من واجهة الشركة (أو رقمها يكتبه الموظف للشركات بلا ربط)، وملصقها يُحفظ،
+     * والطلب يصير «مع شركة الشحن». التحصيل والفاتورة بعد ذلك من نقطة البيع كباقي الطلبات.
+     */
+    public function ship(OnlineOrder $order, User $user, ?string $awb = null, ?string $service = null): OnlineOrder
+    {
+        $carrier = $order->carrier ?? throw ValidationException::withMessages(['order' => __('الطلب لا يُشحن عبر شركة.')]);
+        if ($order->awb) {
+            throw ValidationException::withMessages(['order' => __('للطلب بوليصة رقم :awb.', ['awb' => $order->awb])]);
+        }
+        if (! in_array($order->status, ['accepted', 'ready'], true)) {
+            throw ValidationException::withMessages(['order' => __('اقبل الطلب وجهّزه قبل شحنه.')]);
+        }
+        $driver = Carriers::driver($carrier)->choose($service ?? $order->courier_id);
+        if ($driver->automatic()) {
+            try {
+                $res = $driver->create($order);
+            } catch (ShippingException|ConnectionException $e) {
+                throw ValidationException::withMessages(['awb' => $e instanceof ShippingException ? $e->getMessage() : __('تعذّر الاتصال بشركة الشحن — حاول بعد قليل.')]);
+            }
+        } else {
+            $awb = trim((string) $awb);
+            if (! preg_match('/^[A-Za-z0-9-]{4,60}$/', $awb)) {
+                throw ValidationException::withMessages(['awb' => __('اكتب رقم البوليصة من موقع :name.', ['name' => $carrier->displayName()])]);
+            }
+            $res = ['awb' => $awb];
+        }
+        $label = null;
+        if (! empty($res['label'])) {
+            $label = 'shipping-labels/'.$order->public_id.'.pdf';
+            Storage::disk('local')->put($label, $res['label']);
+        } elseif (! empty($res['label_url']) && str_starts_with($res['label_url'], 'https://')) {
+            $label = $res['label_url'];
+        }
+
+        return $this->move($order, ['accepted', 'ready'], 'out_for_delivery', $user, function (OnlineOrder $o) use ($res, $label) {
+            $o->awb = $res['awb'];
+            $o->carrier_service = isset($res['service']) ? mb_substr($res['service'], 0, 80) : null;
+            $o->shipping_cost = $res['cost'] ?? null;
+            $o->label_path = $label;
+            $o->shipment_status = 'created';
+            $o->shipment_events = [['at' => now()->toIso8601String(), 'text' => Carrier::STATUSES['created']]];
+            $o->ready_at ??= now();
+            $o->out_at = $o->shipped_at = $o->tracked_at = now();
+            if (Carriers::billed($o->carrier)) {
+                PlatformTorod::charge($o, (float) ($res['cost'] ?? 0));
+            }
+        });
+    }
+
+    /** أسعار شركات الشحن للطلب لدى المجمِّع (طرود) قبل إنشاء البوليصة */
+    public function shippingQuotes(OnlineOrder $order): array
+    {
+        $carrier = $order->carrier ?? throw ValidationException::withMessages(['order' => __('الطلب لا يُشحن عبر شركة.')]);
+        try {
+            return Carriers::driver($carrier)->quotes($order) ?? [];
+        } catch (ShippingException|ConnectionException $e) {
+            throw ValidationException::withMessages(['awb' => $e instanceof ShippingException ? $e->getMessage() : __('تعذّر الاتصال بشركة الشحن — حاول بعد قليل.')]);
+        }
+    }
+
+    /**
+     * إلغاء الشحنة لدى الشركة قبل أن تستلمها: تُحذف البوليصة ويعود الطلب «جاهزًا» لشحنه من جديد (بالشركة نفسها أو غيرها).
+     */
+    public function cancelShipment(OnlineOrder $order, User $user): OnlineOrder
+    {
+        $carrier = $order->carrier;
+        if (! $carrier || ! $order->awb || $order->status !== 'out_for_delivery') {
+            throw ValidationException::withMessages(['order' => __('لا توجد شحنة مفتوحة لهذا الطلب.')]);
+        }
+        if (! in_array($order->shipment_status, [null, 'created'], true)) {
+            throw ValidationException::withMessages(['order' => __('استلمت شركة الشحن الطلب، فلا تُلغى الشحنة من هنا — تواصل معها.')]);
+        }
+        $driver = Carriers::driver($carrier);
+        if (! $driver->cancellable()) {
+            throw ValidationException::withMessages(['order' => __('إلغاء الشحنة غير متاح لدى هذه الشركة — ألغها من موقعها.')]);
+        }
+        try {
+            $driver->cancel($order);
+        } catch (ShippingException|ConnectionException $e) {
+            throw ValidationException::withMessages(['awb' => $e instanceof ShippingException ? $e->getMessage() : __('تعذّر الاتصال بشركة الشحن — حاول بعد قليل.')]);
+        }
+        $this->clearShipment($order, __('أُلغيت الشحنة :awb', ['awb' => $order->awb]));
+
+        return $this->move($order, ['out_for_delivery'], 'ready', $user, fn (OnlineOrder $o) => $o->out_at = null);
+    }
+
+    private function clearShipment(OnlineOrder $order, string $note): void
+    {
+        if (Carriers::billed($order->carrier)) {
+            PlatformTorod::refund($order);
+        }
+        if ($order->label_path && ! str_starts_with($order->label_path, 'https://')) {
+            Storage::disk('local')->delete($order->label_path);
+        }
+        $order->forceFill([
+            'awb' => null, 'carrier_ref' => null, 'carrier_service' => null, 'shipping_cost' => null, 'label_path' => null, 'shipment_status' => null, 'shipped_at' => null,
+            'shipment_events' => [...($order->shipment_events ?? []), ['at' => now()->toIso8601String(), 'text' => $note]],
+        ])->save();
+    }
+
+    /** تحديث حالة الشحنة: من واجهة الشركة، أو يدويًا ($status) للشركات بلا ربط */
+    public function track(OnlineOrder $order, ?string $status = null): OnlineOrder
+    {
+        $carrier = $order->carrier;
+        if (! $carrier || ! $order->awb) {
+            throw ValidationException::withMessages(['order' => __('لا توجد شحنة لهذا الطلب.')]);
+        }
+        $driver = Carriers::driver($carrier);
+        if ($status !== null || ! $driver->automatic()) {
+            if (! isset(Carrier::STATUSES[(string) $status])) {
+                throw ValidationException::withMessages(['status' => __('اختر حالة الشحنة.')]);
+            }
+            $res = ['status' => $status, 'events' => [...($order->shipment_events ?? []), ['at' => now()->toIso8601String(), 'text' => Carrier::STATUSES[$status]]]];
+        } else {
+            try {
+                $res = $driver->track($order->awb);
+            } catch (ShippingException|ConnectionException $e) {
+                $order->forceFill(['tracked_at' => now()])->save();
+                throw ValidationException::withMessages(['awb' => $e instanceof ShippingException ? $e->getMessage() : __('تعذّر الاتصال بشركة الشحن — حاول بعد قليل.')]);
+            }
+        }
+        $order->forceFill([
+            'shipment_status' => $res['status'] ?? $order->shipment_status,
+            'shipment_events' => $res['events'] ?: $order->shipment_events,
+            'tracked_at' => now(),
+        ])->save();
+
+        return $order;
+    }
+
     public function accept(OnlineOrder $order, User $user): OnlineOrder
     {
         return $this->move($order, ['new'], 'accepted', $user, function (OnlineOrder $o) use ($user) {
-            $this->assertStock($o->location_id, $this->orderLines($o), $o->id);
+            $this->assertStock($o->store, $this->orderLines($o), $o->id, $o->location_id);
             $o->accepted_at = now();
             app(RestaurantOrders::class)->fromOnline($o, $user); // فرع مطعم: يصل المطبخ عند القبول
         });
@@ -144,8 +413,11 @@ class OnlineOrderService
     public function ready(OnlineOrder $order, User $user): OnlineOrder
     {
         return $this->move($order, ['new', 'accepted'], 'ready', $user, function (OnlineOrder $o) use ($user) {
+            // التجهيز فعلي: الكمية لازم تكون في موقع الطلب نفسه (لا يكفي مجموع الفروع)
+            if ($o->status === 'new' || $o->store->pooledStock()) {
+                $this->assertStock($o->store, $this->orderLines($o), $o->id, $o->location_id, true);
+            }
             if ($o->status === 'new') {
-                $this->assertStock($o->location_id, $this->orderLines($o), $o->id);
                 $o->accepted_at = now();
                 app(RestaurantOrders::class)->fromOnline($o, $user);
             }
@@ -157,6 +429,9 @@ class OnlineOrderService
     {
         if ($order->fulfilment !== 'delivery') {
             throw ValidationException::withMessages(['order' => __('الطلب للاستلام من الفرع، ولا يشمل التوصيل.')]);
+        }
+        if ($order->shipping_carrier_id) {
+            throw ValidationException::withMessages(['order' => __('الطلب يُشحن عبر :name — أنشئ البوليصة.', ['name' => $order->carrier_name])]);
         }
         $driver = $driverId ? $this->driver($order, $driverId) : null;
 
@@ -204,7 +479,9 @@ class OnlineOrderService
      */
     public function deliver(OnlineOrder $order, User $user, string $method, ?int $terminalId = null): Invoice
     {
-        if (! in_array($method, ['cash', 'card'], true)) {
+        if ($order->settledUpfront()) {
+            $method = 'online'; // دفعه العميل في المتجر (إلكترونيًا أو من رصيده): لا تحصيل عند التسليم
+        } elseif (! in_array($method, ['cash', 'card'], true)) {
             throw ValidationException::withMessages(['method' => __('طريقة التحصيل نقد أو شبكة.')]);
         }
         if ($order->status !== 'out_for_delivery') {
@@ -215,7 +492,7 @@ class OnlineOrderService
             throw ValidationException::withMessages(['order' => __('عيّن مندوبًا للطلب أولًا.')]);
         }
         $register = $this->deliveryRegister($order);
-        $payment = ['method' => $method, 'amount' => (float) $order->total];
+        $payment = ['method' => $method, 'amount' => $order->dueOnDelivery()]; // بعد العربون أو الرصيد: الباقي فقط
         if ($method === 'card') {
             $payment['payment_terminal_id'] = $terminalId ?: throw ValidationException::withMessages(['payment_terminal_id' => __('اختر جهاز الشبكة.')]);
         }
@@ -223,8 +500,9 @@ class OnlineOrderService
         return DB::transaction(function () use ($order, $register, $payment, $method, $driver, $user) {
             $custody = $method === 'cash' ? self::custodyAccount($driver, (int) $order->branch_id) : null;
             $invoice = $this->invoice($order, $register, [$payment], $driver, $custody ? ['custody_account_id' => $custody->id] : []);
-            OnlineOrder::whereKey($order->id)->update(['delivered_at' => now(), 'collected_method' => $method, 'collected_amount' => $invoice->total,
+            OnlineOrder::whereKey($order->id)->update(['delivered_at' => now(), 'collected_method' => $method === 'online' ? null : $method, 'collected_amount' => $method === 'online' ? 0 : $invoice->total,
                 'processed_by' => $user->id]);
+            DeliveryReceipts::auto($invoice, 'courier'); // يوقّع العميل عند المندوب إن فُعّل (TAS-2757)
 
             return $invoice;
         });
@@ -294,21 +572,134 @@ class OnlineOrderService
     private function notifyDriver(OnlineOrder $order, User $driver, User $by): void
     {
         StaffUpdate::send($driver, $by, new StaffUpdate('delivery', 'توصيل جديد '.$order->number,
-            $order->customer_name.($order->zone_name ? ' — '.$order->zone_name : '').' · حصّل '.number_format((float) $order->total, 2).' ر.س', 'online_order', $order->id, 'warn'));
+            $order->customer_name.($order->zone_name ? ' — '.$order->zone_name : '').' · حصّل '.number_format($order->dueOnDelivery(), 2).' ر.س', 'online_order', $order->id, 'warn'));
     }
 
     public function cancel(OnlineOrder $order, string $reason, ?User $user = null, bool $external = false): OnlineOrder
     {
         // العميل يلغي قبل أن يبدأ التجهيز فقط، أما الإلغاء من المتجر الخارجي (زد/سلة) فيسري على أي طلب لم يُفوتر
-        $from = $user || $external ? ['new', 'accepted', 'ready', 'out_for_delivery'] : ['new'];
+        $from = $user || $external ? ['new', 'preorder', 'accepted', 'ready', 'out_for_delivery'] : ['new', 'preorder', 'pending_payment'];
+        // الطلب الذي لم يُدفع بعد ليس التزامًا على المتجر، فيلغيه العميل أيًّا كانت السياسة
+        if (! $user && ! $external && $order->status !== 'pending_payment' && ! $order->store->customer_cancel_order) {
+            throw ValidationException::withMessages(['order' => __('سياسة المتجر لا تسمح بإلغاء الطلب من هنا — تواصل مع المتجر.')]);
+        }
+        if (! $user && ! $external && DigitalDelivery::where('online_order_id', $order->id)->whereNull('revoked_at')->exists()) {
+            throw ValidationException::withMessages(['order' => __('سُلِّمت المنتجات الرقمية في هذا الطلب، فلا يُلغى من المتجر — تواصل مع المتجر.')]);
+        }
 
-        return $this->move($order, $from, 'cancelled', $user, function (OnlineOrder $o) use ($reason, $user) {
+        $order = $this->move($order, $from, 'cancelled', $user, function (OnlineOrder $o) use ($reason, $user) {
             Promotions::release($o->items()->pluck('promotion_id')->all());
+            Vehicles::release($o);
             app(RestaurantOrders::class)->cancelOnline($o, $user);
+            app(DigitalGoods::class)->cancelOrder($o, $user);
             $o->cancel_reason = $reason;
             $o->cancelled_by = $user ? 'store' : 'customer';
             $o->cancelled_at = now();
+            LfeenPay::closed($o);
         });
+        // شحنة لم تستلمها الشركة بعد تُلغى لديها آليًا (طرود)؛ إن تعذّر يبقى ظاهرًا للتاجر
+        if ($order->awb && $order->carrier && in_array($order->shipment_status, [null, 'created'], true) && ($driver = Carriers::driver($order->carrier))->cancellable()) {
+            try {
+                $driver->cancel($order);
+                $this->clearShipment($order, __('أُلغيت الشحنة :awb', ['awb' => $order->awb]));
+            } catch (ShippingException|ConnectionException) {
+                $order->forceFill(['notes' => trim(($order->notes ? $order->notes.' — ' : '').'تعذّر إلغاء الشحنة لدى شركة الشحن، ألغها من لوحتها.')])->save();
+            }
+        }
+        // المدفوع إلكترونيًا يُسترد آليًا من المزود (TAS-2771)؛ إن تعذّر يبقى ظاهرًا للتاجر ليسترده يدويًا
+        if ($order->paid_online && $order->online_payment_id && ! app(StorePayments::class)->refundOrder($order, 'إلغاء الطلب '.$order->number.': '.$reason)) {
+            $order->forceFill(['notes' => trim(($order->notes ? $order->notes.' — ' : '').'تعذّر استرداد المبلغ آليًا، استرده من لوحة المزود.')])->save();
+        }
+
+        return $order;
+    }
+
+    /**
+     * إلغاء بعض المنتجات من الطلب (TAS-2783): العميل يلغي سطورًا أو جزءًا من كمياتها ما دام الطلب «جديدًا» لم يبدأ تجهيزه.
+     * يُعاد تسعير الباقي بأسعار وعروض وقت الطلب نفسه (وكود الخصم)، ثم الحد الأدنى ورسوم التوصيل، ولا يرتفع الإجمالي أبدًا،
+     * ويُسترد الفرق آليًا إن كان مدفوعًا إلكترونيًا. $cancel = [رقم السطر => الكمية الملغاة].
+     *
+     * @return array{order: OnlineOrder, refund: float, refunded: bool}
+     */
+    public function removeItems(OnlineOrder $order, array $cancel): array
+    {
+        [$order, $refund, $reason] = DB::transaction(function () use ($order, $cancel) {
+            $o = OnlineOrder::with('items', 'store.establishment', 'store.branch', 'party')->whereKey($order->id)->lockForUpdate()->firstOrFail();
+            if ($o->status !== 'new' || $o->invoice_id) {
+                throw ValidationException::withMessages(['items' => __('بدأ الفرع تجهيز طلبك — للتعديل تواصل مع الفرع.')]);
+            }
+            if ($o->source) {
+                throw ValidationException::withMessages(['items' => __('عدّل الطلب من المتجر الذي طلبت منه.')]);
+            }
+            if (! $o->store->customer_cancel_items) {
+                throw ValidationException::withMessages(['items' => __('سياسة المتجر لا تسمح بإلغاء بعض المنتجات — تواصل مع المتجر.')]);
+            }
+            $delivered = DigitalDelivery::where('online_order_id', $o->id)->whereNull('revoked_at')->pluck('product_id')->all();
+            $keep = $removed = [];
+            foreach ($o->items as $i) {
+                $c = min((float) $i->quantity, round(max(0, (float) ($cancel[$i->id] ?? 0)), 3));
+                if ($c > 0) {
+                    if (in_array($i->product_id, $delivered, true)) {
+                        throw ValidationException::withMessages(['items' => __('سُلِّم «:name» رقميًا، فلا يُلغى.', ['name' => $i->name])]);
+                    }
+                    $removed[] = ['name' => $i->name, 'product_id' => $i->product_id, 'quantity' => $c, 'amount' => round((float) $i->line_total * $c / (float) $i->quantity, 2), 'at' => now()->toIso8601String()];
+                }
+                if (($left = round((float) $i->quantity - $c, 3)) > 0) {
+                    $keep[] = ['product_id' => $i->product_id, 'unit_id' => $i->product_unit_id, 'quantity' => $left, 'note' => $i->note] + ($i->modifiers || $i->form ? ['modifier_lines' => $i->modifiers ?? [], 'form_snapshot' => $i->form] : []);
+                }
+            }
+            if (! $removed) {
+                throw ValidationException::withMessages(['items' => __('اختر منتجًا واحدًا على الأقل لإلغائه.')]);
+            }
+            if (! $keep) {
+                throw ValidationException::withMessages(['items' => __('لإلغاء كل المنتجات ألغِ الطلب كله.')]);
+            }
+
+            $store = $o->store;
+            $est = $store->establishment;
+            $branch = (int) $store->branch_id;
+            $lines = $this->sales->priceLines($est, $keep, $branch, PriceLists::resolve($est->id, $o->party, $branch) ?? PriceLists::forStore($est->id, $branch), $o->created_at, $o->promo_code);
+            $subtotal = round(array_sum(array_column($lines, 'line_total')), 2);
+            $zone = $o->zone_id ? OnlineStoreZone::find($o->zone_id) : null;
+            $min = $store->minOrderFor($zone);
+            if ($subtotal + 0.004 < $min) {
+                throw ValidationException::withMessages(['items' => __('بعد الإلغاء يقل طلبك عن الحد الأدنى (:min) — أبقِ منتجات أكثر أو ألغِ الطلب كله.', ['min' => number_format($min, 2)])]);
+            }
+            $carrier = $o->shipping_carrier_id ? ShippingCarrier::find($o->shipping_carrier_id) : null;
+            $weight = $carrier?->weightFor(array_sum(array_column($keep, 'quantity')));
+            $fee = $o->fulfilment === 'delivery' ? ($carrier ? $carrier->rateFor($subtotal, $weight) : $store->deliveryFeeFor($subtotal, $zone)) : 0.0;
+            if ($carrier && Carriers::live($carrier)) {
+                $fee = (float) $o->delivery_fee; // سعر شركة الشحن المختارة عند الطلب
+            }
+            $total = round($subtotal + ($fee > 0 ? $this->deliveryLine($est, $branch, $fee)['line_total'] : 0.0), 2);
+            if ($total > (float) $o->total + 0.004) {
+                throw ValidationException::withMessages(['items' => __('بعد الإلغاء يزيد إجمالي طلبك (تغيّر العرض أو رسوم التوصيل) — للتعديل تواصل مع المتجر.')]);
+            }
+
+            // العروض: يُعاد ما لم يعد مستخدمًا، ويُحجز الجديد إن ظهر
+            $was = array_filter($o->items->pluck('promotion_id')->all());
+            $now = array_filter(array_column($lines, 'promotion_id'));
+            Promotions::release(array_diff($was, $now));
+            Promotions::consume(array_diff($now, $was));
+
+            $o->items()->delete();
+            $this->saveItems($o, $lines, array_column($keep, 'note'));
+            $refund = round((float) $o->total - $total, 2);
+            $o->forceFill([
+                'subtotal' => $subtotal, 'delivery_fee' => $fee, 'total' => $total, 'weight' => $weight ?? $o->weight,
+                'promo_code' => $now ? $o->promo_code : null,
+                'removed_items' => [...($o->removed_items ?? []), ...$removed],
+            ])->save();
+
+            return [$o, $refund, 'تعديل الطلب '.$o->number.': ألغى العميل '.implode('، ', array_column($removed, 'name'))];
+        });
+
+        $refunded = true;
+        if ($refund > 0 && $order->paid_online && $order->online_payment_id && ! ($refunded = app(StorePayments::class)->refundPart($order, $refund, $reason))) {
+            $order->forceFill(['notes' => trim(($order->notes ? $order->notes.' — ' : '').'تعذّر استرداد '.number_format($refund, 2).' آليًا بعد إلغاء العميل بعض المنتجات، استرده من لوحة المزود.')])->save();
+        }
+
+        return ['order' => $order->load('items'), 'refund' => $refund, 'refunded' => $refunded];
     }
 
     /** التسليم: فاتورة من صندوق الفرع بنفس بنود الطلب وأسعاره + رسوم التوصيل، والطلب يكتمل */
@@ -323,11 +714,20 @@ class OnlineOrderService
             if (! in_array($locked->status, ['new', ...OnlineOrder::HOLDING], true) || $locked->invoice_id) {
                 throw ValidationException::withMessages(['order' => __('الطلب :status — لا يمكن إصدار فاتورته.', ['status' => __(OnlineOrder::STATUSES[$locked->status])])]);
             }
+            // أرقام الهيكل المحجوزة بعربون (TAS-2931) هي المباعة ما لم يختر الكاشير غيرها
+            $overrides['serials'] = ($overrides['serials'] ?? []) + Vehicles::reservedSerials($locked);
             $items = array_map(fn ($i) => isset($overrides['serials'][$i['product_id']]) ? $i + ['serials' => $overrides['serials'][$i['product_id']]] : $i, $locked->saleItems());
             if ((float) $locked->delivery_fee > 0) {
                 $items[] = ['product_id' => self::deliveryProduct($locked->establishment_id)->id, 'quantity' => 1, 'price' => (float) $locked->delivery_fee];
             }
-            if ($locked->paid_online && ($account = StoreIntegration::where('establishment_id', $locked->establishment_id)->where('provider', $locked->source)->value('settlement_account_id'))) {
+            // الرصيد المدفوع مسبقًا المحجوز عند الطلب (TAS-3372): دفعة بطاقة تُخصم بقيدها على التزام 2109
+            $balance = (float) $locked->balance_used > 0 && $locked->gift_card_id ? [['method' => 'gift_card', 'amount' => (float) $locked->balance_used, 'gift_card_id' => $locked->gift_card_id]] : [];
+            if (($online = StorePayments::invoicePayment($locked)) || $balance) {
+                // دفعه العميل في المتجر (TAS-2771): على الحساب الوسيط لمدفوعات المنصة أو مستحقات المزود حتى يُحوَّل
+                // والعربون (TAS-2878): الباقي بما حصّله الكاشير أو المندوب. والدفعة «online» من الشاشة تحل محلها الدفعات الفعلية
+                $upfront = [...($online ? [$online] : []), ...$balance];
+                $payments = $locked->dueOnDelivery() > 0 ? [...$upfront, ...array_values(array_filter($payments, fn ($p) => ($p['method'] ?? null) !== 'online'))] : $upfront;
+            } elseif ($locked->paid_online && ($account = StoreIntegration::where('establishment_id', $locked->establishment_id)->where('provider', $locked->source)->value('settlement_account_id'))) {
                 // دفعه العميل في المتجر الخارجي: المبلغ مستحق على المتجر (زد/سلة) حتى يحوّله
                 $payments = [['method' => 'transfer', 'amount' => (float) $locked->total, 'financial_account_id' => $account, 'reference' => StoreIntegration::PROVIDERS[$locked->source].' '.$locked->external_number]];
             }
@@ -338,11 +738,13 @@ class OnlineOrderService
                 'items' => $items,
                 'payments' => $payments,
                 'notes' => trim('طلب إلكتروني '.$locked->number.($locked->fulfilment === 'delivery' ? ' — توصيل'.($locked->zone_name ? ' ('.$locked->zone_name.')' : '').': '.$locked->address : ' — استلام من الفرع').($locked->notes ? ' — '.$locked->notes : '')),
-            ], $cashier, ['online_order_id' => $locked->id] + array_intersect_key($overrides, ['custody_account_id' => 1]));
+            ], $cashier, ['online_order_id' => $locked->id] + array_filter(['influencer_id' => $locked->influencer_id]) + array_intersect_key($overrides, ['custody_account_id' => 1]));
 
             $locked->update(['status' => 'completed', 'invoice_id' => $invoice->id, 'completed_at' => now(), 'processed_by' => $cashier->id,
                 'accepted_at' => $locked->accepted_at ?? now()]);
             app(RestaurantOrders::class)->closeOnline($locked, $invoice, $cashier);
+            app(Referrals::class)->reward($locked, $cashier); // مكافأة المحيل عند الاكتمال لا عند الطلب
+            app(StorePayments::class)->released($locked);
             Alerts::forget($cashier);
 
             return $invoice;
@@ -377,6 +779,7 @@ class OnlineOrderService
         $notes = collect([$label.' #'.$o['number'], $unmapped ? 'أصناف بلا SKU مطابق: '.implode('، ', $unmapped) : null])->filter()->implode(' — ');
 
         return DB::transaction(function () use ($store, $est, $source, $o, $lines, $subtotal, $fee, $feeTotal, $phone, $notes) {
+            $loc = $this->fulfilmentLocation($store, $lines);
             $party = $phone !== '-' ? Party::where('establishment_id', $est->id)->where('is_customer', true)->where('phone', $phone)->first() : null;
             $party ??= $phone !== '-' ? Party::create([
                 'establishment_id' => $est->id, 'kind' => 'individual', 'is_customer' => true,
@@ -388,8 +791,8 @@ class OnlineOrderService
                 'source' => $source,
                 'external_id' => $o['id'],
                 'external_number' => mb_substr($o['number'], 0, 40),
-                'branch_id' => $store->branch_id,
-                'location_id' => $store->location_id,
+                'branch_id' => $loc->branch_id,
+                'location_id' => $loc->id,
                 'party_id' => $party?->id,
                 'number' => DocumentNumber::next($est->id, $store->branch_id, 'online_order', $store->branch->code),
                 'customer_name' => mb_substr(trim($o['customer_name']), 0, 120),
@@ -415,6 +818,53 @@ class OnlineOrderService
     }
 
     /** صنف خدمة «رسوم التوصيل» للمنشأة (ينشأ أول مرة) */
+    /** أصناف السلة كلها رقمية؟ */
+    /** أسطر الطلب من أسطر التسعير: نسخة الخيارات وقت الطلب وملاحظة العميل على كل سطر (بترتيب الأسطر نفسه) */
+    private function saveItems(OnlineOrder $order, array $lines, array $notes): void
+    {
+        foreach (array_values($lines) as $n => $l) {
+            $order->items()->create([
+                'product_id' => $l['product_id'], 'product_unit_id' => $l['product_unit_id'], 'name' => $l['name'], 'unit_name' => $l['unit_name'],
+                'quantity' => $l['quantity'], 'unit_factor' => $l['unit_factor'], 'price' => $l['list_price'],
+                'discount' => round($l['discount'], 2), 'promotion_name' => $l['promotion_name'], 'promotion_id' => $l['promotion_id'], 'line_total' => $l['line_total'],
+                'modifiers' => $l['modifiers'] ?: null, 'note' => $notes[$n] ?? null, 'form' => $l['form'] ?? null,
+            ]);
+        }
+    }
+
+    /**
+     * «أرسل كهدية» (TAS-2786): اسم المستلم وجواله ورسالة اختيارية، أو null إن لم يُطلب.
+     * ومع إضافة الهدايا والورد (TAS-2934): اسم المرسل على البطاقة أو «مجهول»، وقالب البطاقة، والمناسبة.
+     */
+    public static function gift(?array $gift, ?Establishment $est = null): ?array
+    {
+        $name = trim(strip_tags((string) ($gift['name'] ?? '')));
+        if ($name === '') {
+            return null;
+        }
+        $phone = filled($gift['phone'] ?? null) ? (self::phone((string) $gift['phone']) ?? throw ValidationException::withMessages(['gift.phone' => __('يجب أن يكون جوال المستلم سعوديًا (05xxxxxxxx).')])) : null;
+
+        $card = [];
+        if (Gifting::on($est)) {
+            $set = Gifting::settings($est);
+            $card = [
+                'from' => mb_substr(trim(strip_tags((string) ($gift['from'] ?? ''))), 0, 80) ?: null,
+                'anonymous' => $set['anonymous'] && ! empty($gift['anonymous']),
+                'card' => in_array($gift['card'] ?? null, $set['cards'], true) ? $gift['card'] : $set['cards'][0],
+                'occasion' => ($o = Gifting::occasion($est, (string) ($gift['occasion'] ?? ''))) ? $o['key'] : null,
+            ];
+        }
+
+        return array_filter(['name' => mb_substr($name, 0, 120), 'phone' => $phone, 'message' => mb_substr(trim(strip_tags((string) ($gift['message'] ?? ''))), 0, 300) ?: null, 'hide_price' => ! empty($gift['hide_price'])] + $card, fn ($v) => $v !== null && $v !== false);
+    }
+
+    public static function allDigital(int $establishmentId, array $items): bool
+    {
+        $ids = array_unique(array_filter(array_map(fn ($i) => (int) ($i['product_id'] ?? 0), $items)));
+
+        return $ids && Product::where('establishment_id', $establishmentId)->whereIn('id', $ids)->where('type', 'digital')->count() === count($ids);
+    }
+
     public static function deliveryProduct(int $establishmentId): Product
     {
         return Product::firstOrCreate(['establishment_id' => $establishmentId, 'sku' => 'DELIVERY'], ['name' => 'رسوم التوصيل', 'name_en' => 'Delivery fee', 'type' => 'service', 'unit' => 'pcs', 'price' => 0]);
@@ -428,15 +878,10 @@ class OnlineOrderService
     }
 
     /** 05xxxxxxxx من أي صيغة (+9665، 9665، 5، مسافات) */
-    public static function phone(string $raw): ?string
+    /** الجوال بصيغة واحدة (TAS-2831): السعودي 05xxxxxxxx، ودول المنصة المفعّلة ‎+<رمز><رقم> */
+    public static function phone(string $raw, ?string $country = null): ?string
     {
-        $d = preg_replace('/\D+/', '', strtr($raw, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']));
-        $d = preg_replace('/^(00966|966)/', '0', $d);
-        if (preg_match('/^5\d{8}$/', $d)) {
-            $d = '0'.$d;
-        }
-
-        return preg_match('/^05\d{8}$/', $d) ? $d : null;
+        return Countries::normalize($raw, $country);
     }
 
     /** $to null = نفس الحالة (تعديل بدون انتقال) */
@@ -470,28 +915,138 @@ class OnlineOrderService
         return $o->items->map(fn ($i) => ['product' => $i->product, 'quantity' => (float) $i->quantity, 'unit_factor' => (float) $i->unit_factor, 'name' => $i->name])->all();
     }
 
-    /** الكمية متوفرة في موقع المتجر بعد المحجوز لغيره (إلا لو المنشأة تسمح بالسالب) */
-    private function assertStock(int $locationId, array $lines, ?int $exceptOrderId = null): void
+    /**
+     * الكمية متوفرة بعد المحجوز لغير الطلب (إلا لو المنشأة تسمح بالسالب): في مصدر مخزون المتجر كله،
+     * أو في موقع الطلب وحده ($here) عند التجهيز.
+     */
+    private function assertStock(OnlineStore $store, array $lines, ?int $exceptOrderId = null, ?int $orderLocation = null, bool $here = false): void
     {
-        $est = $lines[0]['product']->establishment;
-        if ($est->settings['allow_negative_stock'] ?? false) {
+        app(DigitalGoods::class)->assertAvailable($lines);
+        $need = $this->need($lines);
+        if (! $need || ($lines[0]['product']->establishment->settings['allow_negative_stock'] ?? false)) {
             return;
         }
+        $pool = $here ? [$orderLocation] : array_values(array_unique(array_filter([...$store->stockLocationIds(), $orderLocation])));
+        $avail = array_fill_keys(array_keys($need), 0.0);
+        foreach ($store->stockByLocation(array_keys($need), $exceptOrderId, $pool) as $loc) {
+            foreach ($loc as $id => $qty) {
+                $avail[$id] += $qty;
+            }
+        }
+        foreach ($need as $id => $qty) {
+            if ($qty - $avail[$id] > 0.0001) {
+                $name = collect($lines)->first(fn ($l) => $l['product']->id === $id)['product']->label();
+                $msg = __('«:name»: المتوفر :qty فقط.', ['name' => $name, 'qty' => Reservations::fmt(max(0, $avail[$id]))]);
+                if ($here && $store->pooledStock()) {
+                    $msg .= ' '.__('حوّل الطلب إلى موقع يغطيه، أو انقل الكمية إلى هذا الموقع بتحويل مخزون.');
+                }
+                throw ValidationException::withMessages(['items' => $msg]);
+            }
+        }
+    }
+
+    /** الكمية المطلوبة بالوحدة الأساسية لكل صنف مخزني */
+    private function need(array $lines): array
+    {
         $need = [];
         foreach ($lines as $l) {
             if ($l['product']->isStocked()) {
                 $need[$l['product']->id] = ($need[$l['product']->id] ?? 0) + $l['quantity'] * $l['unit_factor'];
             }
         }
-        if (! $need) {
-            return;
+
+        return $need;
+    }
+
+    /**
+     * موقع تجهيز الطلب من مصدر المخزون: موقع المتجر إن غطّى الطلب كله، وإلا الموقع الذي يغطيه بأكبر رصيد،
+     * وإن لم يغطه موقع وحده فالأكثر تغطية (ويُحوَّل الطلب أو المخزون من صفحة الطلب).
+     */
+    private function fulfilmentLocation(OnlineStore $store, array $lines, ?int $branchId = null): Location
+    {
+        $need = $this->need($lines);
+        $id = (int) $store->location_id;
+        // فرع استلام غير فرع المتجر: مواقع ذلك الفرع فقط من مصدر المخزون
+        $ids = $branchId ? Location::whereIn('id', $store->stockLocationIds())->where('branch_id', $branchId)->orderBy('id')->pluck('id')->map(fn ($l) => (int) $l)->all() : null;
+        if ($ids && ! in_array($id, $ids, true)) {
+            $id = $ids[0];
         }
-        $avail = Reservations::available($locationId, array_keys($need), null, $exceptOrderId);
+        if ($store->pooledStock() && ($need || $ids)) {
+            $best = null;
+            foreach ($store->stockByLocation(array_keys($need), null, $ids) as $loc => $avail) {
+                $cover = array_sum(array_map(fn ($pid) => min($need[$pid], max(0, $avail[$pid])), array_keys($need)));
+                $full = abs($cover - array_sum($need)) < 0.0001 ? 1 : 0;
+                $score = [$full, $full && $loc === $id ? 1 : 0, $cover, array_sum(array_map(fn ($q) => max(0, $q), $avail))];
+                if ($best === null || $score > $best[0]) {
+                    $best = [$score, $loc];
+                }
+            }
+            $id = $best[1];
+        }
+
+        return Location::findOrFail($id);
+    }
+
+    /**
+     * يتحقق من فرع الاستلام المختار: من فروع مصدر المخزون الظاهرة، ويغطي الطلب كله، أو وافق العميل
+     * على تجهيزه من أكثر من فرع (المتاح في المصدر كله تحقق منه assertStock). — [فرع، هل يُجهَّز من أكثر من فرع]
+     */
+    private function pickupBranch(OnlineStore $store, array $lines, int $branchId, bool $split): array
+    {
+        $need = $this->need($lines);
+        $stock = $store->pickupStock(array_keys($need));
+        if (! isset($stock[$branchId]) || ! Branch::whereKey($branchId)->where('is_active', true)->exists()) {
+            throw ValidationException::withMessages(['pickup_branch_id' => __('فرع الاستلام غير متاح — اختر فرعًا آخر.')]);
+        }
+        if ($lines && ($lines[0]['product']->establishment->settings['allow_negative_stock'] ?? false)) {
+            return [$branchId, false];
+        }
         foreach ($need as $id => $qty) {
-            if ($qty - $avail[$id]['available'] > 0.0001) {
-                $name = collect($lines)->first(fn ($l) => $l['product']->id === $id)['product']->name;
-                throw ValidationException::withMessages(['items' => __('«:name»: المتوفر :qty فقط.', ['name' => $name, 'qty' => Reservations::fmt(max(0, $avail[$id]['available']))])]);
+            if ($qty - $stock[$branchId][$id] > 0.0001) {
+                if ($split) {
+                    return [$branchId, true];
+                }
+                $name = collect($lines)->first(fn ($l) => $l['product']->id === $id)['product']->label();
+                throw ValidationException::withMessages(['pickup_branch_id' => __('«:name»: المتوفر في فرع الاستلام :qty فقط. اختر فرعًا آخر، أو وافق على تجهيز الطلب من أكثر من فرع.', ['name' => $name, 'qty' => Reservations::fmt($stock[$branchId][$id])])]);
             }
         }
+
+        return [$branchId, false];
+    }
+
+    /** مواقع مصدر المخزون لطلب مفتوح، وهل يغطي كل موقع الطلب كله (لنافذة التحويل) */
+    public function sourceOptions(OnlineOrder $order): array
+    {
+        $order->loadMissing('store');
+        if (! $order->store?->pooledStock() || ! in_array($order->status, ['new', 'accepted'], true) || $order->invoice_id) {
+            return [];
+        }
+        $need = $this->need($this->orderLines($order->load('items.product'))); // الصنف بكل أعمدته (نوعه)
+        $ids = array_values(array_unique([(int) $order->location_id, ...$order->store->stockLocationIds()]));
+        $stock = $need ? $order->store->stockByLocation(array_keys($need), $order->id, $ids) : [];
+        $locations = Location::with('branch:id,name')->whereIn('id', $ids)->get()->keyBy('id');
+
+        return collect($ids)->filter(fn ($id) => $locations->has($id))->map(function ($id) use ($locations, $need, $stock) {
+            $short = collect($need)->filter(fn ($q, $pid) => $q - ($stock[$id][$pid] ?? 0) > 0.0001)->count();
+
+            return ['id' => $id, 'name' => $locations[$id]->name, 'branch' => $locations[$id]->branch?->name, 'short' => $short];
+        })->values()->all();
+    }
+
+    /** تحويل طلب لم يُجهَّز بعد إلى موقع آخر من مصدر مخزون المتجر (فرعه يصير فرع الطلب) */
+    public function relocate(OnlineOrder $order, User $user, int $locationId): OnlineOrder
+    {
+        return $this->move($order, ['new', 'accepted'], null, $user, function (OnlineOrder $o) use ($locationId) {
+            if (! in_array($locationId, $o->store->stockLocationIds(), true)) {
+                throw ValidationException::withMessages(['location_id' => __('هذا الموقع ليس من مصدر مخزون المتجر.')]);
+            }
+            $loc = Location::with('branch')->findOrFail($locationId);
+            if ($o->driver_id && $o->branch_id !== $loc->branch_id && ! $o->driver?->canAccessBranch($loc->branch_id)) {
+                $o->driver_id = null;
+                $o->assigned_at = null;
+            }
+            $o->location_id = $loc->id;
+            $o->branch_id = $loc->branch_id;
+        });
     }
 }

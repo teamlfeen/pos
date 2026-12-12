@@ -37,7 +37,7 @@ class ProductModifiersTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->post('/signup', [
+        $this->signupStore([
             'store_name' => 'مطعم الإضافات', 'owner_name' => 'سالم', 'email' => 'mods@food.test', 'phone' => '0501112255',
             'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'plan' => Plan::SINGLE, 'cycle' => 'monthly', 'terms' => '1', 'business_mode' => 'restaurant',
         ])->assertRedirect();

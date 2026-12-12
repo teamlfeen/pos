@@ -9,6 +9,7 @@ use App\Models\InvoiceItem;
 use App\Models\Party;
 use App\Models\Product;
 use App\Models\User;
+use App\Support\StoreDomain;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -130,7 +131,7 @@ class CustomerGoals
     {
         return match ($g['scope']) {
             'products' => $q->whereIn('invoice_items.product_id', $g['ids'] ?: [0]),
-            'categories' => $q->whereIn('invoice_items.product_id', Product::whereIn('category_id', $g['ids'] ?: [0])->select('id')),
+            'categories' => $q->whereIn('invoice_items.product_id', Product::whereIn('category_id', DB::table('category_closure')->select('descendant_id')->whereIn('ancestor_id', $g['ids'] ?: [0]))->select('id')),
             default => $q,
         };
     }
@@ -247,7 +248,7 @@ class CustomerGoals
                     : __('مبروك! اكتملت بطاقة أختامك (:goal)، وهذه هديتك.', ['goal' => self::amountLabel($g)])], $user)->first();
             CustomerGoalReward::create($row + ['amount' => $g['reward'], 'gift_card_id' => $card->id]);
 
-            return ['type' => 'voucher', 'amount' => $g['reward'], 'code' => $card->code, 'url' => \App\Support\StoreDomain::route('gift-cards.public', $card->public_token)];
+            return ['type' => 'voucher', 'amount' => $g['reward'], 'code' => $card->code, 'url' => StoreDomain::route('gift-cards.public', $card->public_token)];
         }
         app(Loyalty::class)->goalPoints($party, (int) $g['reward'], $note, $user);
         CustomerGoalReward::create($row + ['points' => (int) $g['reward']]);

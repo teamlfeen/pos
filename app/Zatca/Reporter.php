@@ -9,11 +9,15 @@ use Illuminate\Support\Facades\DB;
 /**
  * يرسل الفواتير الموقّعة للهيئة بالترتيب (ICV): المبسطة إبلاغ، والضريبية اعتماد.
  * المؤقت (انقطاع/429/5xx) يعاد بعد 1د، 5د، 15د، 1س، 3س، 6س ثم «مرفوض للمراجعة»؛
- * 401/403 يوقف الوحدة ويعيد الفحص بعد 6 ساعات؛ 303 في الاعتماد = الاعتماد متوقف فتُبلَّغ بدلًا منه.
+ * 401، أو 403 بردّ من الهيئة، يوقف الوحدة، ويُعاد فحصها كل ساعة بأقدم فاتورة معلّقة فتعود فعّالة عند أول قبول؛
+ * و403 بلا ردّ من الهيئة (حجب مؤقت من البوابة وقت الضغط) مؤقت لا يوقفها.
+ * 303 في الاعتماد = الاعتماد متوقف فتُبلَّغ بدلًا منه.
  */
 class Reporter
 {
     public const BACKOFF_MINUTES = [1, 5, 15, 60, 180, 360];
+
+    public const AUTH_RETRY_MINUTES = 60;
 
     public const PENDING = ['pending_report', 'pending_clearance'];
 
@@ -44,7 +48,8 @@ class Reporter
     public function submit(Invoice $invoice): ?string
     {
         $egs = ZatcaEgsUnit::find($invoice->zatca_egs_unit_id);
-        if (! $egs || ! in_array($egs->status, ['active', 'deactivated'], true)) {
+        // الموقوفة تُرسل أيضًا: موعد فواتيرها كل ساعة، فهو فحص للصلاحية
+        if (! $egs || ! in_array($egs->status, ['active', 'deactivated', 'suspended'], true)) {
             $invoice->forceFill(['zatca_next_attempt_at' => now()->addHours(6)])->save();
 
             return null;
@@ -75,6 +80,11 @@ class Reporter
             switch ($outcome) {
                 case 'accepted':
                     $fill += ['zatca_status' => ($clearance ? 'cleared' : 'reported').($warnings ? '_warnings' : ''), 'zatca_reported_at' => now(), 'zatca_next_attempt_at' => null];
+                    if ($egs->status === 'suspended') {
+                        // عادت الصلاحية: تعود الوحدة، وتُرسل فواتيرها المؤجلة الآن
+                        $egs->forceFill(['status' => 'active', 'last_error' => null])->save();
+                        Invoice::where('zatca_egs_unit_id', $egs->id)->whereKeyNot($invoice->id)->whereIn('zatca_status', self::PENDING)->update(['zatca_next_attempt_at' => now()]);
+                    }
                     if ($clearance && ! empty($json['clearedInvoice'])) {
                         // الهيئة ترجع الفاتورة المعتمدة بختمها وQR جديد
                         $fill['zatca_xml'] = $json['clearedInvoice'];
@@ -88,7 +98,12 @@ class Reporter
                     if ($egs->status !== 'deactivated') {
                         $egs->forceFill(['status' => 'suspended', 'last_error' => ['step' => 'report', 'status' => $status, 'message' => Onboarding::message($json)]])->save();
                     }
-                    $fill += ['zatca_next_attempt_at' => now()->addHours(6)];
+                    // فاتورة واحدة تفحص الصلاحية كل ساعة، لا كل فواتير الوحدة
+                    $retry = now()->addMinutes(self::AUTH_RETRY_MINUTES);
+                    Invoice::where('zatca_egs_unit_id', $egs->id)->whereKeyNot($invoice->id)->whereIn('zatca_status', self::PENDING)
+                        ->where(fn ($w) => $w->whereNull('zatca_next_attempt_at')->orWhere('zatca_next_attempt_at', '<', $retry))
+                        ->update(['zatca_next_attempt_at' => $retry->copy()->addMinute()]);
+                    $fill += ['zatca_next_attempt_at' => $retry];
                     break;
                 case 'transient':
                     $fill += $attempts >= count(self::BACKOFF_MINUTES)
@@ -114,8 +129,15 @@ class Reporter
         if ($clearance && $status === 303) {
             return 'switched_off';
         }
-        if ($status === 401 || $status === 403) {
+        // الهيئة تؤكد أنها استلمتها من قبل (REPORTED_SUCCESSFULLY_EARLIER): ضاع ردّها في انقطاع سابق
+        if ($status === 409 && str_starts_with($state, $clearance ? 'CLEARED' : 'REPORTED') && str_contains($state, 'EARLIER')) {
+            return 'accepted';
+        }
+        if ($status === 401 || ($status === 403 && self::fromZatca($json))) {
             return 'auth_failed';
+        }
+        if ($status === 403) {
+            return 'transient';
         }
         if ($status === 0 || $status === 429 || $status >= 500) {
             return 'transient';
@@ -126,6 +148,31 @@ class Reporter
         }
 
         return 'rejected';
+    }
+
+    /** رد الهيئة المحفوظ (summary) بعبارة يفهمها التاجر: أخطاء التحقق كما هي، وأعطال البوابة والشبكة بوصفها */
+    public static function explain(array $resp): ?string
+    {
+        if (! isset($resp['http'])) {
+            return null;
+        }
+        $http = (int) $resp['http'];
+        $errors = array_slice($resp['errors'] ?? [], 0, 2);
+
+        return match (true) {
+            $http === 0 => __('تعذّر الاتصال ببوابة الهيئة (انقطاع أو انتهاء المهلة).'),
+            $http === 429 => __('بوابة الهيئة مزدحمة الآن (429).'),
+            $http >= 500 => __('خلل مؤقت في بوابة الهيئة (:code).', ['code' => $http]),
+            $http === 401 || ($http === 403 && $errors) => __('رفضت الهيئة صلاحية الوحدة (:code).', ['code' => $http]),
+            $http === 403 => __('حجبت بوابة الهيئة الطلب مؤقتًا (403).'),
+            default => 'HTTP '.$http.($errors ? ' · '.implode(' | ', $errors) : ''),
+        };
+    }
+
+    /** ردّ JSON فيه رسالة من الهيئة، لا صفحة فارغة أو HTML من البوابة */
+    private static function fromZatca(array $json): bool
+    {
+        return (bool) array_intersect_key($json, array_flip(['errorMessages', 'validationResults', 'errors', 'message', 'code', 'reportingStatus', 'clearanceStatus']));
     }
 
     /** QR من XML معتمد (AdditionalDocumentReference ID=QR) */

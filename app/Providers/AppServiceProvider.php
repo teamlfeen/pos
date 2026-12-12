@@ -17,21 +17,49 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(\App\Accounting\Ledger::class);
+        $this->app->scoped(\App\PublicApi\Webhooks::class);
     }
 
     public function boot(): void
     {
+        // الروابط المولَّدة على نطاق منصة (لوحة المنصة، المتجر…) لصفحة لا يخدمها تُبنى بنطاق غرضها (BUG-3857)
+        \Illuminate\Support\Facades\URL::formatHostUsing(\App\Http\Middleware\PlatformHosts::linkRoot(...));
+
+        // حساب التجربة (TAS-3182): إشعارات مستخدميه تبقى داخل النظام، ولا يخرج منها بريد ولا رسالة
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Notifications\Events\NotificationSending::class,
+            fn ($e) => $e->channel === 'database' || ! ($e->notifiable instanceof User && \App\Platform\Sandbox::user($e->notifiable)) ? null : false);
+
+        // قواعد التاريخ المقارنة باليوم: رسالة واضحة بدل «… مساويًا لـ today أو قبله» (TAS-3072)
+        foreach (['before' => 'يجب أن يكون :attribute قبل اليوم.', 'before_or_equal' => 'يجب ألا يكون :attribute بعد اليوم.', 'after' => 'يجب أن يكون :attribute بعد اليوم.', 'after_or_equal' => 'يجب ألا يكون :attribute قبل اليوم.'] as $rule => $today) {
+            \Illuminate\Support\Facades\Validator::replacer($rule, function (string $message, string $attribute, string $r, array $parameters, $validator) use ($today) {
+                $date = $parameters[0] ?? '';
+                if ($date === 'today') {
+                    return __($today, ['attribute' => $validator->getDisplayableAttribute($attribute)]);
+                }
+
+                return str_replace(':date', strtotime($date) ? $date : $validator->getDisplayableAttribute($date), $message);
+            });
+        }
+        // توكن تطبيق الموظف لا يعمل لمستخدم موقوف (TAS-3066)
+        \Laravel\Sanctum\Sanctum::authenticateAccessTokensUsing(fn ($token, bool $valid) => $valid && ($token->tokenable?->is_active ?? true));
         // الهندية والبنغالية: النص غير المترجم يُعرض بالإنجليزية لا بالعربية
         // معاملات المسار المربوطة بالمعرّف العام (HasPublicId) بدل whereNumber
         \Illuminate\Routing\Route::macro('wherePublicId', function (string ...$names) {
             /** @var \Illuminate\Routing\Route $this */
             return $this->where(array_fill_keys($names, '[a-z0-9]{20}'));
         });
+        // صفحة قديمة من ذاكرة المتصفح تطلب ملفات بناء سابق: إن فشل تحميل التنسيق أو السكربت يُعاد تحميل الصفحة مرة واحدة كل دقيقة
+        $retry = "var k='vite-retry',t=+sessionStorage.getItem(k)||0;if(Date.now()-t>60000){sessionStorage.setItem(k,Date.now());location.reload()}";
+        \Illuminate\Support\Facades\Vite::useStyleTagAttributes(['onerror' => $retry]);
+        \Illuminate\Support\Facades\Vite::useScriptTagAttributes(['onerror' => $retry]);
         \Illuminate\Support\Facades\Lang::handleMissingKeysUsing(fn ($key, $replace, $locale) => in_array($locale, ['hi', 'bn'], true) ? __($key, [], 'en') : $key);
         // المتجر الإلكتروني العام: التصفح وحساب السلة بحد واسع، وإرسال الطلب بحد ضيق — كل واحد بمفتاحه
         \Illuminate\Support\Facades\RateLimiter::for('store', fn ($r) => \Illuminate\Cache\RateLimiting\Limit::perMinute(120)->by('store|'.$r->ip()));
+        // فحص بطاقة العميل في صفحة الدفع (TAS-2974): حد مستقل لا يزاحم إرسال الطلب، ويمنع تخمين الأرقام
+        \Illuminate\Support\Facades\RateLimiter::for('store-referral', fn ($r) => \Illuminate\Cache\RateLimiting\Limit::perMinute(15)->by('store-referral|'.$r->ip()));
         \Illuminate\Support\Facades\RateLimiter::for('store-order', fn ($r) => \Illuminate\Cache\RateLimiting\Limit::perMinute(6)->by('store-order|'.$r->ip()));
         Relation::enforceMorphMap([
+            'rental_contract' => \App\Models\RentalContract::class,
             'invoice' => Invoice::class,
             'purchase' => Purchase::class,
             'transfer' => StockTransfer::class,
@@ -55,26 +83,55 @@ class AppServiceProvider extends ServiceProvider
             'eos_settlement' => \App\Models\EosSettlement::class,
             'customer_deposit' => \App\Models\CustomerDeposit::class,
             'loyalty_transaction' => \App\Models\LoyaltyTransaction::class,
+            'cashback_transaction' => \App\Models\CashbackTransaction::class,
             'prepaid_expense' => \App\Models\PrepaidExpense::class,
+            'branch_utility_bill' => \App\Models\BranchUtilityBill::class,
             'purchase_order' => \App\Models\PurchaseOrder::class,
             'purchase_order_advance' => \App\Models\PurchaseOrderAdvance::class,
             'prepaid_amortization' => \App\Models\PrepaidAmortization::class,
             'gift_card' => \App\Models\GiftCard::class,
+            'point_cashout' => \App\Models\PointCashout::class,
             'gift_card_transaction' => \App\Models\GiftCardTransaction::class,
             'user' => User::class,
             'party' => \App\Models\Party::class,
             'data_import' => \App\Models\DataImport::class,
+            'cost_revaluation' => \App\Models\CostRevaluation::class,
+            'quotation' => \App\Models\Quotation::class,
+            'insurance_claim' => \App\Models\InsuranceClaim::class,
+            'medical_visit' => \App\Models\MedicalVisit::class,
+            'lab_order' => \App\Models\LabOrder::class,
+            'cod_remittance' => \App\Models\CodRemittance::class,
+            'lfeen_settlement' => \App\Models\LfeenSettlement::class,
         ]);
 
+        // Webhooks الصادرة (TAS-3371): الأحداث بعد حفظ المعاملة
+        \App\PublicApi\Webhooks::listen();
+
         // الترحيل المحاسبي التلقائي بعد حفظ المعاملة
-        foreach ([Invoice::class, Purchase::class, CashMovement::class, \App\Models\PayrollRun::class, \App\Models\FinancialAccount::class, \App\Models\FixedAsset::class, \App\Models\PrepaidAmortization::class, \App\Models\PurchaseOrderAdvance::class, \App\Models\GiftCardTransaction::class] as $model) {
+        foreach ([Invoice::class, Purchase::class, CashMovement::class, \App\Models\PayrollRun::class, \App\Models\FinancialAccount::class, \App\Models\FixedAsset::class, \App\Models\PrepaidAmortization::class, \App\Models\PurchaseOrderAdvance::class, \App\Models\GiftCardTransaction::class, \App\Models\CodRemittance::class] as $model) {
             $model::saved(fn ($m) => \App\Accounting\Ledger::queue($m));
         }
         \App\Models\StockMovement::created(fn ($m) => \App\Accounting\Ledger::queue($m));
         // بطاقات المحفظة تتحدث مع كل حركة نقاط أو رصيد، ومع تغيّر حالة بطاقة الهدية أو صلاحيتها
         \App\Models\LoyaltyTransaction::created(fn ($t) => \App\Models\WalletPass::refreshFor($t->party));
+        \App\Models\CashbackTransaction::created(fn ($t) => \App\Models\WalletPass::refreshFor($t->party));
         \App\Models\GiftCardTransaction::created(fn ($t) => \App\Models\WalletPass::refreshFor($t->card));
         \App\Models\GiftCard::updated(fn ($c) => $c->wasChanged(['status', 'expires_on', 'recipient_name']) ? \App\Models\WalletPass::refreshFor($c) : null);
+        // بطاقة العميل مركز خدمة (TAS-3364): رصيد بطاقاته وحالة آخر طلب ورصيده وآخر فاتورة، ورسالة شاشة القفل عند تغيّر الطلب
+        \App\Models\GiftCardTransaction::created(fn ($t) => \App\Models\WalletPass::refreshFor($t->card?->party));
+        \App\Models\GiftCard::saved(fn ($c) => $c->party_id && ($c->wasRecentlyCreated || $c->wasChanged(['status', 'expires_on', 'party_id'])) ? \App\Models\WalletPass::refreshFor($c->party) : null);
+        \App\Models\Party::updated(fn ($p) => $p->wasChanged('balance') ? \App\Models\WalletPass::refreshFor($p) : null);
+        Invoice::created(fn ($i) => $i->party_id && $i->kind === 'sale' ? \App\Models\WalletPass::refreshFor($i->party) : null);
+        \App\Models\OnlineOrder::saved(function ($o) {
+            if ($o->party_id && isset(\App\Models\OnlineOrder::STATUSES[$o->status]) && ! in_array($o->status, \App\Models\OnlineOrder::UNPAID, true) && ($o->wasRecentlyCreated || $o->wasChanged('status'))) {
+                \App\Models\WalletPass::refreshFor($o->party, \App\Wallet\CustomerHub::notice($o->number, $o->status === 'completed' && $o->fulfilment === 'delivery' ? __('سُلّم') : $o->statusLabel()));
+            }
+        });
+        \App\Models\WorkOrder::saved(function ($o) {
+            if ($o->party_id && ($o->wasRecentlyCreated || $o->wasChanged('status'))) {
+                \App\Models\WalletPass::refreshFor($o->party, \App\Wallet\CustomerHub::notice($o->number, __(\App\Models\WorkOrder::STATUSES[$o->status] ?? $o->status)));
+            }
+        });
 
         // على نطاق متجر خاص لا يُحمَّل سجل من منشأة أخرى (المستخدم يُفحص في EnsureDomainUser لتسجيل خروجه برسالة)
         \Illuminate\Support\Facades\Event::listen('eloquent.retrieved: *', function (string $event, array $models) {

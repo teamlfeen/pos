@@ -17,7 +17,7 @@ class UserInvitation extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
-        $store = $this->store ?: config('app.name');
+        $store = $this->store ?: \App\Support\Brand::name();
         $pending = $notifiable->password_set_at === null;
 
         return (new MailMessage)
@@ -30,6 +30,6 @@ class UserInvitation extends Notification
             ->action($pending ? __('تفعيل الحساب وتعيين كلمة المرور') : __('تعيين كلمة المرور'), $this->url)
             ->line(__('الرابط صالح 7 أيام ولمرة واحدة.'))
             ->line(__('إذا لم تكن تتوقع هذه الرسالة، فتجاهلها، ولن يتغير شيء.'))
-            ->salutation(__('فريق :app', ['app' => config('app.name')]));
+            ->salutation(__('فريق :app', ['app' => \App\Support\Brand::name()]));
     }
 }

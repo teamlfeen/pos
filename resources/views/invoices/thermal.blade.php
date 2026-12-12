@@ -1,7 +1,7 @@
 @php
     use App\Support\InvoiceView as V;
     $w = $width ?? 80;
-    // الطابعات الحرارية تطبع 72 ملم من ورق 80 (و48 من 58)، فالمحتوى بعرض المنطقة القابلة للطباعة، مع هامش أوسع جهة المبالغ (اليسار)
+    // الطابعات الحرارية تطبع 72 ملم من ورق 80 (و48 من 58)، فالصفحة نفسها بعرض المنطقة القابلة للطباعة: صفحة 80 ملم يبدأها تعريف ويندوز من أول المنطقة القابلة للطباعة فيُقص طرفها الأيمن (BUG-3685)
     $printable = $w == 58 ? 48 : 72;
     $sar = $est->currency === 'SAR';
     // المبلغ ورمز الريال يساره
@@ -13,12 +13,13 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+    @include('partials.pd-frame')
 <meta charset="utf-8">
     @include('partials.print-fonts')
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ $invoice->number }}</title>
 <style>
-    @unless ($forPdf) @page { size: {{ $w }}mm auto; margin: 0; } @endunless
+    @unless ($forPdf) @page { size: {{ $printable }}mm 297mm; margin: 0; } @endunless
     * { box-sizing: border-box; }
     body { margin: 0; background: {{ $forPdf ? '#fff' : '#e4e4e7' }}; font-family: {!! $forPdf ? 'cairo, dejavusans' : "'Cairo', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif" !!}; color: #000; }
     .r { width: {{ $forPdf ? $w - 4 : $printable }}mm; margin: 0 auto; background: #fff; padding: 3mm {{ $forPdf ? '1mm 3mm 3mm' : '1.5mm 3mm 3.5mm' }}; font-size: {{ round(($w == 58 ? 10.5 : 12) * ($tpl['scale'] ?? 1), 1) }}px; }
@@ -35,24 +36,35 @@
     .grand td { font-size: 1.3em; font-weight: bold; border-top: 1px solid #000; padding-top: 4px; }
     .grand.first td { border-top: 0; padding-top: 0; }
     .toolbar { text-align: center; padding: 10px; }
-    .toolbar button, .toolbar a { padding: 8px 14px; border-radius: 10px; border: 1px solid #a1a1aa; background: #fff; color: #000; text-decoration: none; font: inherit; cursor: pointer; margin: 0 3px; }
+    .toolbar button, .toolbar a { display: inline-block; padding: 8px 14px; border-radius: 10px; border: 1px solid #a1a1aa; background: #fff; color: #000; text-decoration: none; font: inherit; cursor: pointer; margin: 0 3px; }
     .toolbar a.on { border-color: #000; font-weight: bold; }
     @media print { body { background: #fff; } .toolbar { display: none; } }
+    /* إيصال الشبكة (TAS-3113): الأرقام بخط ثابت العرض كإيصال الجهاز */
+    .cslip .n, .cslip .mono { font-family: 'Courier New', ui-monospace, monospace; letter-spacing: .5px; }
 </style>
 </head>
 <body>
 @unless ($forPdf)
     {{-- نافذة المعاينة (printDialog) تنقل المقاسات وتحميل PDF إلى رأسها وتخفي هذا الشريط --}}
-    <div class="toolbar" data-pd-toolbar>
+    <div class="toolbar" data-pd-toolbar dir="{{ \App\Support\Locales::dir() }}">
         <button type="button" onclick="window.print()">{{ __('طباعة') }}</button>
         @forelse ($formats ?? [] as $f)<a href="{{ $f['url'] }}" data-pd-format @class(['on' => $f['active']]) @if ($f['active']) data-pd-active @endif>{{ $f['label'] }}</a>@empty<a href="{{ request()->fullUrlWithQuery(['width' => 58]) }}">{{ __('58 ملم') }}</a><a href="{{ request()->fullUrlWithQuery(['width' => 80]) }}">{{ __('80 ملم') }}</a>@endforelse
         @isset($pdfUrl)<a href="{{ $pdfUrl }}" data-pd-pdf download>{{ __('تحميل PDF') }}</a>@endisset
         @isset($backUrl)<a href="{{ $backUrl }}">{{ __('رجوع') }}</a>@endisset
     </div>
 @endunless
-<div class="r">
-    @php $place = ['logo' => $terms['logo_place'][(string) $w] ?? 'top', 'footer' => $terms['footer_place'][(string) $w] ?? 'bottom']; @endphp
-    @if ($terms['logo'] && $place['logo'] === 'top')<div class="c" style="margin-bottom:3px"><img class="logo" src="{{ $terms['logo'] }}" alt=""></div>@endif
+{{-- الإيصال عربي: أسماء طرق الدفع وغيرها بالعربية مهما كانت لغة واجهة الكاشير، والشريط أعلاه بلغته --}}
+@php $uiLocale = app()->getLocale(); app()->setLocale('ar'); @endphp
+<div class="r" style="position:relative">
+@include('invoices.partials.returned-mark', ['thermal' => true])
+    @php
+        $place = ['logo' => $terms['logo_place'][(string) $w] ?? 'top', 'footer' => $terms['footer_place'][(string) $w] ?? 'bottom'];
+        // لافتة القالب (TAS-3226) في مكانها، والشعار المجاور لها داخل إطارها تحتها
+        $banner = isset($tpl) && \App\Support\PrintTemplates::hasBanner($tpl) ? $tpl['banner_place'] : null;
+        $bannerLogo = $banner && $terms['logo'] && $place['logo'] === $banner;
+    @endphp
+    @if ($banner === 'top')@include('invoices.thermal.banner')
+    @elseif ($terms['logo'] && $place['logo'] === 'top')<div class="c" style="margin-bottom:3px"><img class="logo" src="{{ $terms['logo'] }}" alt=""></div>@endif
     {{-- الأقسام بترتيب القالب (PrintTemplates::BLOCKS) بخط متقطع بينها، إلا العنوان مع البيانات والرمز مع الرسالة الختامية --}}
     @php $prevBlock = null; $glued = ['title|meta', 'meta|title', 'qr|closing', 'closing|qr']; @endphp
     @foreach ($tpl['order'] ?? \App\Support\PrintTemplates::order([], (string) $w) as $block)
@@ -61,6 +73,7 @@
         @include('invoices.thermal.'.$block)
         @php $prevBlock = $block; @endphp
     @endforeach
+    @if ($banner === 'bottom')@include('invoices.thermal.banner')@endif
     @isset($releaseGroups)@include('invoices.partials.accounting-release', ['thermal' => true])@endisset
     {{-- القسائم الصادرة مع الفاتورة: كل قسيمة في صفحة مستقلة بعد الفاتورة، فتقصّها الطابعة الحرارية تلقائيًا (ضبط القص بعد كل صفحة)، وخط القص للطابعات التي لا تقص --}}
     @foreach ($coupons ?? [] as $cp)
@@ -78,9 +91,21 @@
             <div class="c" style="font-size:.85em">تُستخدم كطريقة دفع في فروعنا، ولا تُستبدل نقدًا. امسح الرمز لمعرفة الرصيد.</div>
         </div>
     @endforeach
+    {{-- إيصال الشبكة من طابعة الفواتير (TAS-3113): لكل دفعة بطاقة جهازها مضبوط على «طابعة الفواتير»، نسخة العميل ثم نسخة التاجر، كل نسخة في صفحة تقصّها الطابعة --}}
+    @unless (request()->query('slip') === '0' || request()->query('copy') === 'accounting')
+        @foreach ($invoice->payments as $p)
+            @php $slip = $p->cardSlip(); @endphp
+            @continue(! $slip || $slip['receipt_print'] !== 'pos')
+            @foreach (['نسخة العميل' => 'CUSTOMER COPY', 'نسخة التاجر' => 'MERCHANT COPY'] as $copyAr => $copyEn)
+                @include('invoices.thermal.card-slip')
+            @endforeach
+        @endforeach
+    @endunless
 </div>
+@include('partials.thermal-page', ['mm' => $printable])
 @if (! $forPdf && request()->boolean('autoprint'))
-    <script>addEventListener('load', () => setTimeout(() => print(), 200));</script>
+    <script>addEventListener('load', () => (document.fonts?.ready ?? Promise.resolve()).then(() => print()));</script>
 @endif
+@php app()->setLocale($uiLocale); @endphp
 </body>
 </html>

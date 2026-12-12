@@ -48,7 +48,8 @@ class InvoiceRequestService
                 'unit_id' => ! empty($i['unit_id']) ? (int) $i['unit_id'] : null,
                 'quantity' => (float) $i['quantity'],
                 'discount' => isset($i['discount']) ? (float) $i['discount'] : 0,
-            ] + ($withPrices && isset($i['price']) ? ['price' => (float) $i['price']] : []), $data['items']),
+            ] + ($withPrices && isset($i['price']) ? ['price' => (float) $i['price']] : [])
+              + ($withPrices && filled($i['desc'] ?? null) ? ['desc' => mb_substr((string) $i['desc'], 0, 600)] : []), $data['items']), // وصف السطر (أجرة أمر الشغل: الفحص والملاحظات)
             'notes' => $data['notes'] ?? null,
         ]);
     }
@@ -68,7 +69,8 @@ class InvoiceRequestService
                 'items' => array_map(fn ($i) => isset($overrides['serials'][(int) $i['product_id']]) ? $i + ['serials' => $overrides['serials'][(int) $i['product_id']]] : $i, $locked->items),
                 'payments' => $payments,
                 'notes' => $work ? null : $locked->notes, // أمر الشغل يظهر سطرًا رئيسيًا فلا يتكرر في الملاحظة
-            ], $cashier, ['invoice_request_id' => $locked->id] + ($work ? ['meta' => ['work_order' => $work->invoiceMeta()]] : []));
+                // تأكيد الكاشير للبيع بأقل من التكلفة (TAS-3219)، كما في البيع المباشر
+            ] + (array_key_exists('below_cost_ok', $overrides) ? ['below_cost_ok' => (bool) $overrides['below_cost_ok']] : []), $cashier, ['invoice_request_id' => $locked->id] + ($work ? ['meta' => ['work_order' => $work->invoiceMeta()]] : []));
 
             $locked->update(['status' => 'accepted', 'processed_by' => $cashier->id, 'processed_at' => now(), 'invoice_id' => $invoice->id]);
             StaffUpdate::send($locked->requester, $cashier, new StaffUpdate('invoice_request.accepted', 'تم تحصيل طلب الفاتورة '.$locked->number,

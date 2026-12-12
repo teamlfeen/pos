@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\Branch;
 use App\Models\CashRegister;
+use App\Delivery\DeliveryApps;
+use App\Models\DeliveryOrder;
 use App\Models\DiningTable;
 use App\Models\Invoice;
 use App\Models\KitchenTicket;
@@ -38,6 +40,30 @@ class RestaurantOrders
     }
 
     /**
+     * طريقة وصول الطلب إلى المطبخ لكل فرع (TAS-2969):
+     * single = طباعة واحدة عند الكاشير بلا تذاكر أقسام، manual = يرسله الكاشير بنفسه ويطبع التذاكر عنده،
+     * printer = يصل مباشرة ويطبعه جهاز كل قسم على طابعته، screen = يصل مباشرة إلى شاشة المطبخ (الافتراضي كما كان).
+     */
+    public const FLOWS = ['single', 'manual', 'printer', 'screen'];
+
+    public static function flow(Branch $branch): string
+    {
+        return in_array($branch->kitchen_flow, self::FLOWS, true) ? $branch->kitchen_flow : 'screen';
+    }
+
+    /** الطباعة اليدوية والطباعة الواحدة: طلب النادل والضيف ينتظر أن يرسله الكاشير */
+    public static function cashierSends(Branch $branch): bool
+    {
+        return in_array(self::flow($branch), ['single', 'manual'], true);
+    }
+
+    /** أين تُطبع تذاكر الإرسال: always = عند الكاشير دائمًا، device = حسب خيار جهاز الكاشير، none = لا يطبعها الكاشير */
+    public static function printAt(Branch $branch): string
+    {
+        return match (self::flow($branch)) { 'single' => 'always', 'printer' => 'none', default => 'device' };
+    }
+
+    /**
      * طلب المتجر الإلكتروني (أو تطبيق توصيل) يُقبل في فرع مطعم: طلب مطعم مربوط به (استلام أو توصيل ببيانات العميل)
      * وتذكرة مطبخ بكل أصنافه. لا يظهر في «الطاولات» لأن تحصيله من شاشة الطلبات الإلكترونية.
      */
@@ -67,6 +93,46 @@ class RestaurantOrders
         return $order;
     }
 
+    /**
+     * طلب منصة توصيل مقبول (TAS-3065): طلب مطعم «توصيل» بمصدر المنصة ورقمها، وتذكرة مطبخ بأصنافه المربوطة.
+     * لا يظهر في «الطاولات» لأن متابعته وتحصيله من شاشة طلبات التطبيقات.
+     */
+    public function fromDelivery(DeliveryOrder $delivery, ?User $user): ?RestaurantOrder
+    {
+        $delivery->loadMissing('branch.establishment', 'branch.activity', 'channel');
+        if (! self::branchOn($delivery->branch) || RestaurantOrder::query()->where('delivery_order_id', $delivery->id)->exists()) {
+            return null;
+        }
+        $from = Carbon::now(config('app.display_timezone'))->startOfDay()->tz(config('app.timezone'));
+        $last = (int) RestaurantOrder::query()->where('branch_id', $delivery->branch_id)->where('created_at', '>=', $from)->lockForUpdate()->max('number');
+        $remarks = array_filter(array_map(fn ($i) => ! empty($i['remark']) ? $i['name'].': '.$i['remark'] : null, $delivery->items ?? []));
+        $order = new RestaurantOrder([
+            'establishment_id' => $delivery->establishment_id, 'branch_id' => $delivery->branch_id, 'number' => $last + 1, 'user_id' => $user?->id, 'status' => 'open',
+            'service' => 'delivery', 'delivery_order_id' => $delivery->id,
+            'delivery' => array_filter(['name' => $delivery->customer_name, 'phone' => $delivery->customer_phone, 'address' => $delivery->address]) ?: null,
+            'notes' => mb_substr(implode(' — ', array_filter([$delivery->channel->label().' #'.$delivery->display_id, $delivery->notes, ...$remarks])), 0, 500),
+            'total' => (float) $delivery->total, 'revision' => 1,
+        ]);
+        $lines = array_values(array_map(fn ($i) => ['product_id' => (int) $i['product_id'], 'quantity' => (float) $i['quantity']], array_filter($delivery->items ?? [], fn ($i) => ! empty($i['product_id']))));
+        [$items, $ticketLines] = $this->diff($delivery->establishment_id, [], $lines);
+        $order->items = $items;
+        $order->save();
+        $this->ticket($order, $ticketLines, $user);
+
+        return $order;
+    }
+
+    /** فاتورة طلب المنصة تُغلق طلب المطعم المربوط به */
+    public function closeDelivery(DeliveryOrder $delivery, Invoice $invoice): void
+    {
+        $order = RestaurantOrder::query()->where('delivery_order_id', $delivery->id)->lockForUpdate()->first();
+        if (! $order || $order->status !== 'open') {
+            return;
+        }
+        $order->fill(['status' => 'paid', 'invoice_id' => $invoice->id, 'paid' => (float) $invoice->total, 'total' => (float) $invoice->total, 'closed_at' => now(), 'revision' => $order->revision + 1])->save();
+        $this->stamp($invoice, $order);
+    }
+
     /** فاتورة الطلب الإلكتروني تُغلق طلب المطعم المربوط به (وإن فُوتر قبل قبوله يصل المطبخ الآن) */
     public function closeOnline(OnlineOrder $online, Invoice $invoice, ?User $user): void
     {
@@ -87,10 +153,15 @@ class RestaurantOrders
         }
     }
 
-    /** حفظ الطلب (جديد أو تعديل) وإرسال الفرق إلى المطبخ. المستخدم null = الضيف من رمز QR الطاولة @return array{0: RestaurantOrder, 1: list<KitchenTicket>} */
-    public function save(?User $user, CashRegister $register, array $data, ?RestaurantOrder $order = null): array
+    /**
+     * حفظ الطلب (جديد أو تعديل) وإرسال الفرق إلى المطبخ. المستخدم null = الضيف من رمز QR الطاولة،
+     * و$cashier = false لطلب النادل من تطبيق الموظف (ينتظر الكاشير في الطريقتين اليدوية والطباعة الواحدة)
+     *
+     * @return array{0: RestaurantOrder, 1: list<KitchenTicket>}
+     */
+    public function save(?User $user, CashRegister $register, array $data, ?RestaurantOrder $order = null, bool $cashier = true): array
     {
-        return DB::transaction(function () use ($user, $register, $data, $order) {
+        return DB::transaction(function () use ($user, $register, $data, $order, $cashier) {
             if ($order) {
                 $order = RestaurantOrder::query()->lockForUpdate()->findOrFail($order->id);
                 $this->assertOpen($order, $data['revision'] ?? null);
@@ -101,8 +172,22 @@ class RestaurantOrders
             // «الدفع قبل التحضير» لنوع الطلب: يُحفظ ولا يصل المطبخ حتى يُدفع (ما وصل المطبخ قبلها لا يُحجز)
             $wasHeld = (bool) $order->held;
             $hold = RestaurantOrder::payFirst($register->branch->establishment, $order->service) && ($wasHeld || ! $order->exists || ! $order->tickets()->exists());
+            // الطلب المجدول من المنيو: يُحجز حتى موعد إرساله إلى المطبخ (الموعد ناقص مدة التحضير)
+            if (array_key_exists('release_at', $data)) {
+                $order->release_at = $data['release_at'];
+            }
+            $hold = $hold || ($order->release_at && $order->release_at->isFuture() && ($wasHeld || ! $order->exists));
             [$items, $ticketLines] = $this->diff($register->branch->establishment_id, $wasHeld ? [] : ($order->items ?? []), $data['items']);
             $this->assertAvailable($register->branch_id, $ticketLines);
+            if (! $hold && $ticketLines && ! $cashier && self::cashierSends($register->branch)) {
+                // الإرسال اليدوي: ما يضيفه النادل يُحفظ في الطلب بكمية «المرسل» السابقة، فيرسل الكاشير الفرق وحده
+                if (array_filter($ticketLines, fn ($t) => ! empty($t['void']))) {
+                    throw ValidationException::withMessages(['items' => __('إنقاص ما وصل المطبخ أو حذفه يكون من الكاشير في هذا الفرع.')]);
+                }
+                $prev = array_column($order->items ?? [], null, 'key');
+                $items = array_map(fn ($i) => ['sent' => (float) ($prev[$i['key']]['sent'] ?? $prev[$i['key']]['quantity'] ?? 0)] + $i, $items);
+                $ticketLines = [];
+            }
             $order->items = $items;
             $order->held = $hold;
             $order->total = round((float) ($data['total'] ?? 0), 2);
@@ -111,6 +196,39 @@ class RestaurantOrders
 
             return [$order, $hold ? [] : $this->ticket($order, $ticketLines, $user)];
         });
+    }
+
+    /**
+     * يرسل إلى المطبخ الطلبات المجدولة التي حان وقت تحضيرها (الأمر restaurant:release-scheduled كل دقيقة).
+     * المحجوز حتى الدفع يبقى محجوزًا حتى يُدفع.
+     *
+     * @return int عدد الطلبات المرسلة
+     */
+    public function releaseScheduled(): int
+    {
+        $n = 0;
+        RestaurantOrder::query()->with('branch.establishment')->where(['status' => 'open', 'held' => true])->whereNotNull('release_at')
+            ->where('release_at', '<=', now())->orderBy('release_at')->limit(200)->get()
+            ->each(function (RestaurantOrder $o) use (&$n) {
+                if (RestaurantOrder::payFirst($o->branch->establishment, $o->service)) {
+                    return;
+                }
+                DB::transaction(function () use ($o, &$n) {
+                    $order = RestaurantOrder::query()->lockForUpdate()->find($o->id);
+                    if (! $order || ! $order->held || $order->status !== 'open') {
+                        return;
+                    }
+                    $lines = array_map(fn ($i) => array_filter(['product_id' => $i['product_id'], 'unit_id' => $i['unit_id'] ?? null, 'quantity' => $i['quantity'],
+                        'price' => $i['price'] ?? null, 'discount' => $i['discount'] ?? null, 'note' => $i['note'] ?? null,
+                        'modifiers' => isset($i['modifiers']) ? array_column($i['modifiers'], 'id') : null], fn ($v) => $v !== null), $order->items ?? []);
+                    [$items, $ticketLines] = $this->diff($order->establishment_id, [], $lines);
+                    $order->fill(['items' => $items, 'held' => false, 'revision' => $order->revision + 1])->save();
+                    $this->ticket($order, $ticketLines, null);
+                    $n++;
+                });
+            });
+
+        return $n;
     }
 
     /** بعد إصدار فاتورة البيع: يُغلق الطلب ويُرسل إلى المطبخ ما لم يُرسل (السفري المدفوع مباشرة يصل المطبخ هنا) @return list<KitchenTicket> */
@@ -222,6 +340,10 @@ class RestaurantOrders
         $ticket->save();
         if ($to === 'ready' && $was !== 'ready') {
             $this->notifyReady($ticket, $actor);
+            // طلب منصة توصيل: «جاهز للاستلام» يصل المنصة حين تجهز كل تذاكره
+            if ($ticket->order?->delivery_order_id) {
+                app(DeliveryApps::class)->kitchenReady($ticket->order, $actor);
+            }
         }
 
         return $ticket;
@@ -253,9 +375,36 @@ class RestaurantOrders
         ]);
     }
 
+    /**
+     * أنواع الطلب المتاحة في الفرع (TAS-2997): الفرع السحابي (مطعم أو متجر سحابي) بلا صالة ولا شباك،
+     * فيه التوصيل فقط، والاستلام إن فعّله الفرع في طرق الطلب (نقطة الاستلام). وغيره كل الأنواع.
+     *
+     * @return list<string>
+     */
+    public static function services(Branch $branch): array
+    {
+        if (! $branch->isCloud()) {
+            return array_keys(RestaurantOrder::SERVICES);
+        }
+
+        return ['delivery', ...(MenuOrdering::settings($branch)['pickup']['on'] ? ['pickup'] : [])];
+    }
+
+    /** إعداد خريطة عنوان التوصيل في نقطة البيع: موقع الفرع ومناطق توصيله (نفس حساب المنيو) */
+    public static function mapConfig(Branch $branch): array
+    {
+        return ['shop' => MenuOrdering::origin($branch),
+            'zones' => MenuOrdering::settings($branch)['delivery']['zones']];
+    }
+
     private function fill(RestaurantOrder $order, CashRegister $register, array $data): void
     {
-        $service = $data['service'] ?? $order->service ?? 'dine_in';
+        $allowed = self::services($register->branch);
+        $service = $data['service'] ?? $order->service ?? $allowed[0];
+        // الطلب القائم يبقى بنوعه (مثل طلب وصل من المتجر)، والجديد أو المتغير بالأنواع المتاحة في الفرع فقط
+        if ($service !== $order->service && ! in_array($service, $allowed, true)) {
+            throw ValidationException::withMessages(['service' => __('نوع الطلب «:s» غير متاح في هذا الفرع.', ['s' => __(RestaurantOrder::SERVICES[$service] ?? $service)])]);
+        }
         $tableId = $service === 'dine_in' && ! empty($data['table_id']) ? (int) $data['table_id'] : null;
         if ($tableId) {
             $table = DiningTable::query()->where(['branch_id' => $register->branch_id, 'is_active' => true])->find($tableId)
@@ -271,7 +420,7 @@ class RestaurantOrders
             'party_id' => $data['party_id'] ?? $order->party_id,
             'notes' => array_key_exists('notes', $data) ? ($data['notes'] ?: null) : $order->notes,
         ]);
-        $order->delivery = in_array($service, RestaurantOrder::CONTACT, true) ? $this->delivery($order, $data, $service) : null;
+        $order->delivery = in_array($service, RestaurantOrder::CONTACT, true) ? $this->delivery($order, $data, $service, $register->branch) : null;
         if ($service === 'pickup' && ! ($order->delivery['phone'] ?? null)) {
             throw ValidationException::withMessages(['delivery.phone' => __('اكتب جوال الزبون لطلب الاستلام.')]);
         }
@@ -281,11 +430,17 @@ class RestaurantOrders
      * بيانات التوصيل: ما كتبه الكاشير، وما تُرك فارغًا يُكمل من ملف العميل (جواله وعنوان التوصيل الافتراضي).
      * الطلب المحفوظ يحتفظ ببياناته إذا لم تُرسل من جديد (تطبيق النادل لا يرسلها).
      */
-    private function delivery(RestaurantOrder $order, array $data, string $service = 'delivery'): ?array
+    private function delivery(RestaurantOrder $order, array $data, string $service, Branch $branch): ?array
     {
         $in = array_key_exists('delivery', $data) ? (array) $data['delivery'] : ($order->delivery ?? []);
-        $keys = $service === 'pickup' ? ['name', 'phone', 'time'] : ['name', 'phone', 'address'];
-        $d = array_map(fn ($k) => is_string($in[$k] ?? null) ? (trim($in[$k]) ?: null) : null, array_combine($keys, $keys));
+        // car وspot للاستلام من السيارة، وmap موقع الزبون، وlandmark العلامة المميزة، وzone منطقة التوصيل (تُحسب هنا لا من الطلب)
+        $keys = $service === 'pickup' ? ['name', 'phone', 'time', 'car', 'spot'] : ['name', 'phone', 'address', 'landmark', 'map', 'time'];
+        $d = array_map(fn ($k) => is_string($in[$k] ?? null) ? (mb_substr(trim($in[$k]), 0, 300) ?: null) : null, array_combine($keys, $keys));
+        if ($service === 'delivery') {
+            $d = array_merge($d, $this->location($in, $branch)); // الموقع من الخريطة يستبدل رابط الموقع السابق
+            // الهدية من المنيو (TAS-3122) تبقى عند تعديل الطلب في نقطة البيع (لا يرسلها الكاشير)
+            $d['gift'] = MenuOrdering::gift(['gift' => $in['gift'] ?? $order->delivery['gift'] ?? null]);
+        }
         $party = $order->party_id ? Party::query()->with('deliveryAddresses')->find($order->party_id) : null;
         if ($party) {
             $addr = $party->deliveryAddresses->first();
@@ -297,6 +452,32 @@ class RestaurantOrders
         }
 
         return array_filter($d) ?: null;
+    }
+
+    /**
+     * موقع التوصيل من الخريطة (TAS-2997): lat وlng، والمنطقة من مناطق توصيل الفرع (الأقل رسومًا عند التداخل)،
+     * والموقع خارجها مرفوض إذا عرّف الفرع مناطق. بلا موقع يبقى العنوان النصي وحده كما كان.
+     *
+     * @return array{lat?: float, lng?: float, zone?: string, map?: string}
+     */
+    private function location(array $in, Branch $branch): array
+    {
+        $lat = $in['lat'] ?? null;
+        $lng = $in['lng'] ?? null;
+        if (! is_numeric($lat) || ! is_numeric($lng)) {
+            return [];
+        }
+        [$lat, $lng] = [round((float) $lat, 6), round((float) $lng, 6)];
+        if (abs($lat) > 90 || abs($lng) > 180) {
+            throw ValidationException::withMessages(['delivery.lat' => __('موقع التوصيل غير صالح. حدده من الخريطة مرة أخرى.')]);
+        }
+        $zones = MenuOrdering::settings($branch)['delivery']['zones'];
+        $zone = $zones ? MenuOrdering::zoneFor($branch, $zones, $lat, $lng) : null;
+        if ($zones && ! $zone) {
+            throw ValidationException::withMessages(['delivery.lat' => __('موقع العميل خارج مناطق توصيل الفرع. اختر موقعًا داخلها أو غيّر نوع الطلب.')]);
+        }
+
+        return array_filter(['lat' => $lat, 'lng' => $lng, 'zone' => $zone['name'] ?? null, 'map' => 'https://maps.google.com/?q='.$lat.','.$lng], fn ($v) => $v !== null);
     }
 
     /** ما يُرسل للمطبخ من جديد لا يكون صنفًا نفد في الفرع (الملغى والمطلوب قبل نفاده يمرّان) */
@@ -396,14 +577,15 @@ class RestaurantOrders
         $route = Product::query()->whereIn('products.id', array_unique(array_column($lines, 'pid')))
             ->leftJoin('categories', 'categories.id', '=', 'products.category_id')
             ->leftJoin('kitchen_stations', fn ($j) => $j->on('kitchen_stations.id', '=', 'categories.kitchen_station_id')->where('kitchen_stations.is_active', true))
-            ->get(['products.id', 'categories.skip_kitchen', 'kitchen_stations.id as station_id', 'kitchen_stations.sort as station_sort'])->keyBy('id');
+            ->get(['products.id', 'products.sku', 'categories.skip_kitchen', 'kitchen_stations.id as station_id', 'kitchen_stations.sort as station_sort'])->keyBy('id');
+        $single = self::flow($order->branch) === 'single'; // طباعة واحدة: تذكرة واحدة بلا أقسام
         $groups = [];
         foreach ($lines as $l) {
             $r = $route[$l['pid']] ?? null;
-            if ($r?->skip_kitchen) {
+            if ($r?->skip_kitchen || $r?->sku === 'DELIVERY') { // رسوم التوصيل ليست صنفًا يُحضَّر
                 continue;
             }
-            $sid = $r?->station_id ? (int) $r->station_id : 0;
+            $sid = ! $single && $r?->station_id ? (int) $r->station_id : 0;
             $groups[$sid]['sort'] = $sid ? [0, (int) $r->station_sort, $sid] : [1, 0, 0];
             $groups[$sid]['items'][] = array_diff_key($l, ['pid' => 1]);
         }
@@ -416,6 +598,7 @@ class RestaurantOrders
                 'kitchen_station_id' => $sid ?: null, 'seq' => $seq, 'items' => $g['items'], 'user_id' => $user?->id,
             ]);
         }
+        Printing::queueTickets($tickets, $user); // الأقسام التي تستلم على طابعة: طابور الفرع (TAS-2886)
 
         return $tickets;
     }

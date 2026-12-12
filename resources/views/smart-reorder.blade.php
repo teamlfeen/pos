@@ -51,9 +51,9 @@
                 <summary class="cursor-pointer list-none px-4 py-2.5 font-medium">⚙ {{ __('التشغيل التلقائي:') }} <span class="text-slate-500">{{ __(SR::MODES[$settings['mode']]) }}</span></summary>
                 <form method="POST" action="{{ route('smart-reorder.settings') }}" class="space-y-2 border-t border-slate-200 p-4 dark:border-slate-700">@csrf
                     @foreach (SR::MODES as $k => $l)
-                        <label class="flex items-center gap-2"><input type="radio" name="mode" value="{{ $k }}" @checked($settings['mode'] === $k)> {{ __($l) }}</label>
+                        <label class="flex items-center gap-2"><input required type="radio" name="mode" value="{{ $k }}" @checked($settings['mode'] === $k)> {{ __($l) }}</label>
                     @endforeach
-                    <div class="flex items-end gap-2 pt-1"><div><label class="label">{{ __('الكمية تكفي') }}</label><select name="target" class="input !py-1.5">@foreach (SP::TARGETS as $d => $l)<option value="{{ $d }}" @selected($settings['target'] === $d)>{{ __($l) }}</option>@endforeach</select></div>
+                    <div class="flex items-end gap-2 pt-1"><div><label class="label">{{ __('الكمية تكفي') }}</label><select required name="target" class="input !py-1.5">@foreach (SP::TARGETS as $d => $l)<option value="{{ $d }}" @selected($settings['target'] === $d)>{{ __($l) }}</option>@endforeach</select></div>
                         <button class="btn btn-primary">{{ __('حفظ') }}</button></div>
                     <p class="text-xs text-slate-500">{{ __('يعمل يوميًا الساعة 7 صباحًا. لا تتكرر المسودات إذا كان على الصنف أمر مفتوح.') }}</p>
                 </form>

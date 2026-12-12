@@ -20,7 +20,7 @@ class PrintTemplates
     public const INVOICE = 'invoice';
 
     /** مجموعات المستندات في صفحة القوالب */
-    public const GROUPS = ['sales' => 'المبيعات', 'purchases' => 'المشتريات والمخزون', 'finance' => 'السندات والمالية', 'hr' => 'الموارد البشرية', 'services' => 'الصيانة'];
+    public const GROUPS = ['sales' => 'المبيعات', 'purchases' => 'المشتريات والمخزون', 'finance' => 'السندات والمالية', 'hr' => 'الموارد البشرية', 'services' => 'الصيانة والإيجار'];
 
     /**
      * المستندات المطبوعة: [الاسم، المجموعة، أنواع الطباعة]. الفاتورة لها خيارات كاملة (FLAGS والخط والرسالة الختامية)،
@@ -30,6 +30,7 @@ class PrintTemplates
         'invoice' => ['الفاتورة الضريبية', 'sales', ['a4', '80', '58']],
         'quotation' => ['عرض السعر وأمر البيع', 'sales', ['a4']],
         'release_slip' => ['إذن الاستلام', 'sales', ['a4', '80', '58']],
+        'delivery_receipt' => ['سند استلام العميل', 'sales', ['a4', '80', '58']],
         'restaurant_bill' => ['فاتورة الطاولة قبل الدفع', 'sales', ['80', '58']],
         'price_list' => ['قائمة الأسعار', 'sales', ['a4']],
         'purchase_order' => ['أمر الشراء', 'purchases', ['a4']],
@@ -47,6 +48,7 @@ class PrintTemplates
         'eos' => ['مخالصة نهاية الخدمة', 'hr', ['a4']],
         'payslip' => ['قسائم الرواتب', 'hr', ['a4']],
         'work_order' => ['أمر الشغل', 'services', ['a4']],
+        'rental_contract' => ['عقد إيجار المعدات', 'services', ['a4']],
     ];
 
     public const FORMATS = InvoiceTerms::FORMATS;
@@ -95,7 +97,7 @@ class PrintTemplates
     public const FIELDS = [
         'a4' => [
             'supply_date' => ['تاريخ التوريد', 'meta'],
-            'cashier' => ['الكاشير', 'meta'],
+            'cashier' => ['مُصدِر الفاتورة', 'meta'],
             'currency' => ['العملة', 'meta'],
             'seller_cr' => ['السجل التجاري', 'parties'],
             'seller_address' => ['عنوان البائع', 'parties'],
@@ -133,6 +135,37 @@ class PrintTemplates
         'title,qr,logo' => 'العنوان يمينًا، والرمز وسطًا، والشعار يسارًا',
         'logo,qr,title' => 'الشعار يمينًا، والرمز وسطًا، والعنوان يسارًا',
     ];
+
+    /**
+     * لافتة الإيصال الحراري (TAS-3226): رسالة بارزة فوق الشعار (تهنئة، حملة، عرض…) بعنوان كبير ونص وسطر بارز وصندوق مؤطّر.
+     * النصوص في banner_* بحدودها، والفارغة لا تُطبع، واللافتة كلها لا تُطبع بلا نص.
+     */
+    public const BANNER_TEXTS = ['banner_title' => 120, 'banner_text' => 600, 'banner_tagline' => 160, 'banner_box_title' => 120, 'banner_box_text' => 400];
+
+    /** حجم عنوان اللافتة: معامل حجم الخط */
+    public const BANNER_SIZES = ['md' => 'عادي', 'lg' => 'كبير', 'xl' => 'كبير جدًا'];
+
+    public const BANNER_SCALE = ['md' => 1.5, 'lg' => 2.1, 'xl' => 2.8];
+
+    /** الإطار حول اللافتة والشعار معها حين يجاورها */
+    /** حجم رمز QR في الإيصال الحراري (TAS-3354)، والافتراضي «كبير» ليُقرأ بسهولة */
+    public const QR_SIZES = ['md' => 'عادي', 'lg' => 'كبير', 'xl' => 'كبير جدًا'];
+
+    /** عرض الرمز بالملم لكل حجم: «كبير جدًا» يملأ عرض الكتابة (58: ‏48−6، و80: ‏72−6 بلا حواف) */
+    public const QR_MM = ['58' => ['md' => 28, 'lg' => 36, 'xl' => 42], '80' => ['md' => 32, 'lg' => 44, 'xl' => 56]];
+
+    /** عرض رمز QR بالملم لنوع الإيصال وحجمه */
+    public static function qrMm(string $format, ?string $size): int
+    {
+        $sizes = self::QR_MM[$format] ?? self::QR_MM['80'];
+
+        return $sizes[$size] ?? $sizes['lg'];
+    }
+
+    public const BANNER_FRAMES = ['none' => 'بلا إطار', 'solid' => 'خط متصل', 'dashed' => 'خط متقطع', 'double' => 'خط مزدوج'];
+
+    /** مكان اللافتة: أعلى الإيصال فوق الشعار، أو آخره */
+    public const BANNER_PLACES = ['top' => 'أعلى الإيصال', 'bottom' => 'آخر الإيصال'];
 
     /** أقسام A4 ذات الجهتين التي يعكسها القالب: البائع والمشتري، والدفع والإجماليات */
     public const SWAPPABLE = ['parties', 'summary'];
@@ -177,6 +210,7 @@ class PrintTemplates
      */
     public static function fromForm(array $data, string $format): array
     {
+        $data = Letterhead::fromForm($data);
         if (empty($data['layout'])) {
             return $data;
         }
@@ -240,13 +274,37 @@ class PrintTemplates
             'show_sku' => $bool('show_sku'),
             'show_barcode' => $bool('show_barcode'),
             'font' => isset(self::FONTS[$o['font'] ?? '']) ? $o['font'] : 'md',
+            'qr_size' => isset(self::QR_SIZES[$o['qr_size'] ?? '']) ? $o['qr_size'] : 'lg',
             'closing' => mb_substr(trim((string) ($o['closing'] ?? '')), 0, 300) ?: null,
             'note' => mb_substr(trim((string) ($o['note'] ?? '')), 0, 500) ?: null,
             'order' => self::order($o['order'] ?? [], $format),
             'hide' => self::hidden($o['hide'] ?? [], $format),
             'header' => isset(self::HEADERS[$o['header'] ?? '']) ? $o['header'] : array_key_first(self::HEADERS),
             'swap' => $format === 'a4' ? array_values(array_intersect(self::SWAPPABLE, is_string($o['swap'] ?? null) ? explode(',', $o['swap']) : (array) ($o['swap'] ?? []))) : [],
+        ] + self::banner($o, $format) + ($format === 'a4' ? Letterhead::options($o) : []);
+    }
+
+    /** خيارات لافتة الإيصال بعد التحقق (الحراري فقط، وفي A4 فارغة) */
+    public static function banner(array $o, string $format): array
+    {
+        $thermal = self::isThermal($format);
+        $out = [];
+        foreach (self::BANNER_TEXTS as $k => $max) {
+            $out[$k] = $thermal ? (mb_substr(trim(str_replace("\r\n", "\n", (string) ($o[$k] ?? ''))), 0, $max) ?: null) : null;
+        }
+        $pick = fn (array $opts, string $k) => isset($opts[$o[$k] ?? '']) ? $o[$k] : array_key_first($opts);
+
+        return $out + [
+            'banner_size' => $pick(self::BANNER_SIZES, 'banner_size'),
+            'banner_frame' => $pick(self::BANNER_FRAMES, 'banner_frame'),
+            'banner_place' => $pick(self::BANNER_PLACES, 'banner_place'),
         ];
+    }
+
+    /** في اللافتة نص يُطبع */
+    public static function hasBanner(array $o): bool
+    {
+        return collect(self::BANNER_TEXTS)->keys()->contains(fn ($k) => filled($o[$k] ?? null));
     }
 
     /** قوالب المنشأة مع القياسي أولًا لكل نوع: [format => [['key', 'name', 'options', 'model'], …]] */

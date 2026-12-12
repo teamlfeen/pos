@@ -9,6 +9,7 @@
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
 <head>
+    @include('partials.pd-frame')
 <meta charset="utf-8">
     @include('partials.print-fonts')
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -148,5 +149,6 @@
     <div class="muted" style="margin-top:14px">{{ __('الرصيد الموجب مستحق لـ :name. لأي استفسار عن الكشف تواصل معنا', ['name' => $est->name]) }}@if ($contact) {{ __('على') }} <span dir="ltr">{{ $contact }}</span>@endif.</div>
     @include('partials.print-brand', ['doc' => 'statement', 'part' => 'bottom'])
 </div>
+@if (empty($forPdf))<x-made-with-lfeen :est="$est" plain />@endif
 </body>
 </html>

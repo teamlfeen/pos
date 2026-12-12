@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\RefreshLoyaltyCards;
+use App\Models\Branch;
 use App\Models\GiftCard;
 use App\Models\Party;
 use App\Models\User;
@@ -9,11 +11,14 @@ use App\Models\WalletDevice;
 use App\Models\WalletPass;
 use App\Services\GiftCardService;
 use App\Services\Loyalty;
+use App\Wallet\ApplePass;
 use App\Wallet\GoogleWallet;
+use App\Wallet\StoreInfo;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -127,6 +132,47 @@ class WalletPassTest extends TestCase
         $this->get(route('wallet.member', str_repeat('a', 32)))->assertNotFound();
     }
 
+    /** BUG-3859: زر محفظة الجهاز وحدها يُختار في الخادم، ومنه أندرويد بوضع سطح المكتب (وكيل جهاز حسن من سجل الإنتاج) */
+    public function test_each_device_sees_only_its_own_wallet_button(): void
+    {
+        $url = route('wallet.member', WalletPass::for($this->customer)->serial);
+        $shown = function (string $ua, array $headers = []) use ($url): array {
+            $html = $this->flushHeaders()->withHeaders(['User-Agent' => $ua] + $headers)->get($url)->assertOk()->getContent();
+            preg_match_all('/data-wallet="(apple|google)" class="([^"]*)"/', $html, $m, PREG_SET_ORDER);
+            $more = preg_match('/data-wallet-more class="([^"]*)"/', $html, $b) ? ! str_contains($b[1], 'hidden') : null;
+
+            return [collect($m)->reject(fn ($x) => str_contains($x[2], 'hidden'))->pluck(1)->all(), $more];
+        };
+
+        $this->assertSame([['google'], true], $shown('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36'));
+        $this->assertSame([['google'], true], $shown('Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0 Mobile Safari/537.36'));
+        $this->assertSame([['google'], true], $shown('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/160.0', ['Sec-CH-UA-Platform' => '"Android"']));
+        $this->assertSame([['google'], true], $shown('Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) Chrome/160.0 Safari/537.36'));
+        $this->assertSame([['apple'], true], $shown('Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6 Mobile/15E148 Safari/604.1'));
+        $this->assertSame([['apple'], true], $shown('Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148'));
+        // الحاسب: الزران بلا «جهاز آخر؟» (iPad بوضع سطح المكتب يميّزه سكربت الصفحة باللمس)
+        $this->assertSame([['apple', 'google'], false], $shown('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15'));
+        $this->assertSame([['apple', 'google'], false], $shown('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/160.0'));
+
+        // منصة واحدة مضبوطة: زرها ظاهر على كل جهاز، فلا يبقى صاحب الجهاز الآخر بلا زر
+        config(['wallet.google.issuer_id' => null]);
+        $this->assertSame([['apple'], null], $shown('Mozilla/5.0 (Linux; Android 14; Pixel 7) Chrome/160.0 Mobile Safari/537.36'));
+    }
+
+    /** BUG-3859: وجه بطاقة الهدية في صفحتها العامة (وبطاقة الخصم بالطريقة نفسها) بألوان بطاقات المحفظة المختارة، لا بلون ثابت ولا بهوية المتجر */
+    public function test_public_gift_card_page_uses_the_chosen_card_colors(): void
+    {
+        $est = $this->owner->establishment;
+        $est->update(['settings' => array_merge($est->settings ?? [], ['loyalty' => ['card' => ['template' => 'custom', 'bg' => '#1d4ed8']]])]);
+        $card = app(GiftCardService::class)->issuePromo($est, null, ['amount' => 100, 'quantity' => 1], $this->owner)->first();
+        $this->get(route('gift-cards.public', $card->public_token))->assertOk()
+            ->assertSee('style="background: #1d4ed8; color: #ffffff" data-card-face', false);
+
+        $est->update(['settings' => array_merge($est->fresh()->settings, ['loyalty' => ['card' => ['template' => 'midnight']]])]);
+        $this->get(route('gift-cards.public', $card->public_token))->assertOk()
+            ->assertSee('style="background: '.\App\Wallet\CardDesign::TEMPLATES['midnight']['bg'].';', false);
+    }
+
     public function test_apple_web_service_registers_devices_and_serves_updates(): void
     {
         $pass = WalletPass::for($this->customer);
@@ -153,8 +199,31 @@ class WalletPassTest extends TestCase
         $this->assertSame(0, WalletDevice::count());
     }
 
-    public function test_google_save_link_is_a_signed_jwt_with_class_and_object(): void
+    public function test_google_save_link_creates_class_and_object_first_and_carries_only_the_object_id(): void
     {
+        // بلاغ حسن 11/12: الرابط بالجسمين كاملين تجاوز حد رؤوس nginx (502)، فتُنشأ الفئة والبطاقة عبر الواجهة أولًا
+        Http::fake([
+            'oauth2.googleapis.com/*' => Http::response(['access_token' => 'g-token', 'expires_in' => 3600]),
+            'wallet.test/v1/loyaltyClass' => Http::response(['error' => ['code' => 409]], 409),
+            'wallet.test/v1/loyaltyClass/*' => Http::response(['id' => 'c']),
+            'wallet.test/v1/loyaltyObject' => Http::response(['id' => 'o']),
+        ]);
+        $pass = WalletPass::for($this->customer);
+        $location = $this->get(route('wallet.google', $pass->serial))->assertRedirect()->headers->get('Location');
+        $this->assertLessThan(1500, strlen($location));
+        [, $p] = explode('.', substr($location, strlen('https://pay.google.com/gp/v/save/')));
+        $claims = json_decode(base64_decode(strtr($p, '-_', '+/')), true);
+        $this->assertSame(['loyaltyObjects' => [['id' => GoogleWallet::objectId($pass), 'classId' => '3388000000012345678.est'.$pass->establishment_id.'-member']]], $claims['payload']);
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && $r->url() === 'https://wallet.test/v1/loyaltyObject'
+            && $r['id'] === GoogleWallet::objectId($pass) && $r['barcode']['value'] === $this->customer->code && $r->hasHeader('Authorization', 'Bearer g-token'));
+        // الفئة موجودة (409): تُحدَّث بدل الإنشاء
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'PATCH' && $r->url() === 'https://wallet.test/v1/loyaltyClass/3388000000012345678.est'.$pass->establishment_id.'-member');
+    }
+
+    public function test_google_save_link_falls_back_to_a_signed_jwt_with_class_and_object(): void
+    {
+        // تعذّر إنشاء البطاقة عبر الواجهة: يحمل الرابط الجسمين كاملين كما كان
+        Http::fake(['*' => Http::response('', 500)]);
         $pass = WalletPass::for($this->customer);
         $location = $this->get(route('wallet.google', $pass->serial))->assertRedirect()->headers->get('Location');
         $this->assertStringStartsWith('https://pay.google.com/gp/v/save/', $location);
@@ -168,7 +237,7 @@ class WalletPassTest extends TestCase
         $this->assertSame($claims['payload']['loyaltyClasses'][0]['id'], $object['classId']);
         $this->assertSame($this->customer->code, $object['barcode']['value']);
         $this->assertSame((int) $this->customer->loyalty_points, $object['loyaltyPoints']['balance']['int']);
-        $this->assertSame(route('wallet.logo', $pass->serial), $claims['payload']['loyaltyClasses'][0]['programLogo']['sourceUri']['uri']);
+        $this->assertSame(route('wallet.logo', [$pass->serial, 'v' => $pass->designVersion()]), $claims['payload']['loyaltyClasses'][0]['programLogo']['sourceUri']['uri']);
         $this->assertNotNull($pass->fresh()->google_issued_at);
         $this->get(route('wallet.logo', $pass->serial))->assertOk()->assertHeader('Content-Type', 'image/png');
     }
@@ -192,6 +261,20 @@ class WalletPassTest extends TestCase
         Http::assertSent(fn (HttpRequest $r) => $r->url() === 'https://apns.test/3/device/tok1' && $r->hasHeader('apns-topic', 'pass.test.pos'));
         Http::assertSent(fn (HttpRequest $r) => $r->method() === 'PATCH' && str_ends_with($r->url(), '/loyaltyObject/'.GoogleWallet::objectId($pass))
             && $r['loyaltyPoints']['balance']['int'] === (int) $this->customer->fresh()->loyalty_points && $r->hasHeader('Authorization', 'Bearer g-token'));
+    }
+
+    public function test_refresh_command_renews_passes_and_notifies_registered_devices(): void
+    {
+        Http::fake(['apns.test/*' => Http::response('', 200)]);
+        $pass = WalletPass::for($this->customer);
+        $pass->devices()->create(['device_id' => 'dev1', 'push_token' => 'tok1']);
+        $before = $pass->fresh()->updated_at;
+        $this->travel(2)->seconds();
+
+        $this->artisan('wallet:refresh')->expectsOutputToContain('devices notified 1')->assertSuccessful();
+
+        $this->assertTrue($pass->fresh()->updated_at->gt($before));
+        Http::assertSent(fn (HttpRequest $r) => $r->url() === 'https://apns.test/3/device/tok1');
     }
 
     public function test_gift_card_page_offers_the_wallet_and_a_cancelled_card_is_voided(): void
@@ -241,5 +324,70 @@ class WalletPassTest extends TestCase
         $this->post($url, ['name' => 'سلمى', 'phone' => '0551230987', 'consent' => 1])->assertOk()->assertSee('أضف إلى Apple Wallet');
         $this->assertTrue(WalletPass::whereHas('party', fn ($q) => $q->where('name', 'سلمى'))->exists());
         $this->post($url, ['name' => 'غيرها', 'phone' => $this->customer->phone, 'consent' => 1])->assertOk()->assertDontSee('أضف إلى Apple Wallet');
+    }
+
+    /** TAS-3218: ظهر البطاقة فيه المتجر وفروعه (العنوان والهاتف والدوام والاتجاهات) وصفحة الفروع والتواصل، ومواقع الفروع لشاشة القفل */
+    public function test_the_back_of_every_card_lists_the_store_branches_links_and_contacts(): void
+    {
+        $est = $this->owner->establishment;
+        Branch::where('establishment_id', $est->id)->where('id', '>', 2)->update(['is_active' => false]);
+        $main = Branch::where('establishment_id', $est->id)->where('is_active', true)->orderBy('id')->firstOrFail();
+        $main->forceFill(['map_url' => null, 'address' => ['building_number' => '7781', 'street' => 'طريق الملك فهد', 'district' => 'العليا', 'city' => 'الرياض'], 'lat' => 24.6907, 'lng' => 46.6853, 'phone' => '0110000000'])->saveQuietly();
+        $est->update(['branches_slug' => 'vip-test', 'settings' => array_replace_recursive($est->settings ?? [], ['branches_page' => [
+            'on' => true, 'title' => 'في آي بي', 'website' => 'https://vip.test', 'email' => 'hi@vip.test', 'social' => ['instagram' => 'https://instagram.com/vip.sa'],
+        ]])]);
+        $card = app(GiftCardService::class)->issuePromo($est, null, ['amount' => 50, 'quantity' => 1, 'expires_on' => now()->addYear()->toDateString()], $this->owner)->first();
+        $pass = WalletPass::for($card);
+
+        $json = json_decode($this->unzip($this->get(route('wallet.apple', $pass->serial))->getContent())['pass.json'], true);
+        $back = collect($json['storeCard']['backFields'])->keyBy('key');
+        $keys = $back->keys()->all();
+        // الترتيب: الرصيد، وطريقة الاستخدام، والمتجر، ثم الفروع، ثم التواصل، ثم رابط التفاصيل أخيرًا
+        $this->assertSame(['balance', 'how', 'store', 'branches'], array_slice($keys, 0, 4));
+        $this->assertSame('link', end($keys));
+        $this->assertLessThan(array_search('c_email', $keys), array_search('br_'.$main->id, $keys));
+        $branch = $back['br_'.$main->id];
+        $this->assertSame($main->name, $branch['label']);
+        $this->assertStringContainsString('طريق الملك فهد', $branch['value']);
+        $this->assertStringContainsString('<a href="tel:0110000000">0110000000</a>', $branch['attributedValue']);
+        $this->assertStringContainsString('الاتجاهات على الخريطة</a>', $branch['attributedValue']);
+        $this->assertStringContainsString('vip-test', $back['branches']['value']);
+        $this->assertStringContainsString('فرعان', $back['branches']['value']);
+        $this->assertSame(['https://vip.test', 'hi@vip.test', '@vip.sa'], [$back['c_website']['value'], $back['c_email']['value'], collect($back['c_instagram']['attributedValue'])->map(fn ($v) => strip_tags($v))->first()]);
+        // الفرع ذو الإحداثيات يظهر على شاشة القفل قربه
+        $this->assertSame([24.6907, 46.6853], [$json['locations'][0]['latitude'], $json['locations'][0]['longitude']]);
+        $this->assertStringContainsString($main->name, $json['locations'][0]['relevantText']);
+
+        // Google: وحدة الفروع، وروابط صفحة الفروع والاتجاهات والتواصل، ومواقع التاجر في الفئة
+        $o = GoogleWallet::objectBody($pass);
+        $branches = collect($o['textModulesData'])->firstWhere('id', 'branches');
+        $this->assertSame('الفروع (2)', $branches['header']);
+        $this->assertStringContainsString($main->name."\n", $branches['body']);
+        $uris = array_column($o['linksModuleData']['uris'], 'id');
+        $this->assertSame(['details', 'branches', 'br_'.$main->id], array_slice($uris, 0, 3));
+        $this->assertContains('c_instagram', $uris);
+        $this->assertSame([['latitude' => 24.6907, 'longitude' => 46.6853]], GoogleWallet::classBody($pass)['merchantLocations']);
+
+        // تعديل الفرع يحدّث البطاقات المحفوظة
+        Queue::fake();
+        $main->update(['phone' => '0119999999']);
+        Queue::assertPushed(RefreshLoyaltyCards::class, fn ($job) => $job->establishmentId === $est->id && $job->kind === null);
+    }
+
+    /** المنشأة بفروع كثيرة: عشرة مفصّلة، والبقية عدد في الملخص */
+    public function test_many_branches_are_capped_on_the_back(): void
+    {
+        $est = $this->owner->establishment;
+        $base = Branch::where('establishment_id', $est->id)->orderBy('id')->firstOrFail();
+        foreach (range(1, 12) as $i) {
+            $base->replicate()->fill(['name' => 'فرع تجربة '.$i, 'code' => 'T'.$i])->save();
+        }
+        $total = Branch::where('establishment_id', $est->id)->where('is_active', true)->where('site_type', '!=', 'cloud')->count();
+        $card = app(GiftCardService::class)->issuePromo($est, null, ['amount' => 20, 'quantity' => 1], $this->owner)->first();
+        $json = ApplePass::json(WalletPass::for($card));
+        $back = collect($json['storeCard']['backFields']);
+        $this->assertCount(StoreInfo::MAX_BRANCHES, $back->filter(fn ($f) => str_starts_with($f['key'], 'br_')));
+        $this->assertStringContainsString((string) $total, $back->firstWhere('key', 'branches')['value']);
+        $this->assertLessThanOrEqual(StoreInfo::MAX_LOCATIONS, count($json['locations'] ?? []));
     }
 }

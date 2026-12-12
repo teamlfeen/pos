@@ -28,7 +28,7 @@ class CustomerCollection
         $payment = ['method' => $data['method'], 'amount' => round((float) $data['amount'], 2), 'reference' => $data['reference'] ?? null,
             'payment_terminal_id' => $data['payment_terminal_id'] ?? null, 'financial_account_id' => $data['financial_account_id'] ?? null,
             'cheque_number' => $data['cheque_number'] ?? null, 'cheque_bank' => $data['cheque_bank'] ?? null, 'due_date' => $data['due_date'] ?? null,
-            'allocations' => $data['allocations'] ?? []];
+            'allocations' => $data['allocations'] ?? [], 'details' => $data['details'] ?? null, 'attachments' => $data['attachments'] ?? null];
         if ($data['method'] === 'cash') {
             $limit = $user->custody_limit === null ? null : (float) $user->custody_limit;
             if ($limit !== null && $user->custodyBalance() + $payment['amount'] > $limit + 0.001) {
@@ -62,7 +62,7 @@ class CustomerCollection
             .$m->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i').".\n"
             .($bal > 0 ? 'الرصيد المتبقي: '.number_format($bal, 2).' ر.س.' : ($bal < 0 ? 'رصيدكم الدائن: '.number_format(-$bal, 2).' ر.س.' : 'تم سداد الحساب بالكامل.'))
             .($m->voucher_token ? "\nالسند: ".$m->voucherPublicUrl() : '')
-            .($party->statement_token ? "\nكشف الحساب: ".$party->statementUrl() : '')."\nشكرًا لكم — ".$party->establishment->name;
+            .($party->statement_token ? "\nكشف الحساب: ".$party->statementUrl() : '')."\nشكرًا لكم — ".$party->establishment->displayBrand('ar');
 
         return 'https://wa.me/'.$phone.'?text='.rawurlencode($text);
     }

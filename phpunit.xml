@@ -18,7 +18,7 @@
         </include>
     </source>
     <php>
-        <ini name="memory_limit" value="512M"/>
+        <ini name="memory_limit" value="1024M"/>
         <env name="APP_ENV" value="testing"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
@@ -28,10 +28,16 @@
         <env name="DB_DATABASE" value=":memory:"/>
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
+        <!-- الدفع الإلكتروني بالمحاكي في كل بيئة (CI يأخذ .env.example بلا مفاتيح فيتعطل الدفع) -->
+        <env name="HYPERPAY_MODE" value="simulator"/>
+        <env name="BILLING_ONLINE" value="true"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <env name="NAFATH_MODE" value="off"/>
+        <env name="IBAN_VERIFY_MODE" value="off"/>
+        <env name="TWO_FACTOR_DEFAULT" value="false"/>
     </php>
 </phpunit>

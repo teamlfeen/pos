@@ -16,7 +16,7 @@ use Illuminate\Support\Collection;
 use Laravel\Sanctum\HasApiTokens;
 
 #[Fillable(['establishment_id', 'name', 'email', 'phone', 'role', 'role_id', 'is_active', 'password', 'custody_limit', 'pos_pin', 'cash_register_ids'])]
-#[Hidden(['password', 'remember_token', 'pos_pin'])]
+#[Hidden(['password', 'remember_token', 'pos_pin', 'two_factor_secret', 'two_factor_recovery'])]
 class User extends Authenticatable
 {
     use HasPublicId;
@@ -49,6 +49,7 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'phone_verified_at' => 'datetime',
             'password' => 'hashed',
             'ui_prefs' => 'array',
             'pos_pin' => 'hashed',
@@ -58,6 +59,9 @@ class User extends Authenticatable
             'cash_register_ids' => 'array',
             'password_set_at' => 'datetime',
             'invited_at' => 'datetime',
+            'two_factor_secret' => 'encrypted',
+            'two_factor_recovery' => 'encrypted:array',
+            'two_factor_confirmed_at' => 'datetime',
         ];
     }
 
@@ -69,6 +73,28 @@ class User extends Authenticatable
                 $user->password_set_at = now();
             }
         });
+        // المستخدم الموقوف يخرج من تطبيق الموظف على كل أجهزته (TAS-3066)
+        static::updated(function (User $user) {
+            if ($user->wasChanged('is_active') && ! $user->is_active) {
+                \App\Services\ApiSessions::revokeAll($user, 'deactivated');
+            }
+        });
+    }
+
+    public function apiSessions(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(ApiSession::class);
+    }
+
+    /** مدة بقاء الإشعار في الجرس بعد فتحه (TAS-3235) */
+    public const BELL_READ_HOURS = 24;
+
+    /** إشعارات الجرس: غير المقروء أولًا، ثم ما فُتح خلال آخر 24 ساعة، والأحدث أولًا */
+    public function bellNotifications(int $limit = 8): \Illuminate\Support\Collection
+    {
+        return $this->notifications()->reorder()
+            ->where(fn ($q) => $q->whereNull('read_at')->orWhere('read_at', '>=', now()->subHours(self::BELL_READ_HOURS)))
+            ->orderByRaw('CASE WHEN read_at IS NULL THEN 0 ELSE 1 END')->latest()->limit($limit)->get();
     }
 
     /** مدعو لم يعيّن كلمة مروره بعد */

@@ -63,7 +63,8 @@ class PrintDocumentsTest extends TestCase
             }
             foreach (PrintSamples::for($this->est, $doc)['urls'] as $f => $url) {
                 // القياسي: الشعار كما في الفاتورة، وبلا رسالة تذييل
-                $this->get($url)->assertOk()->assertSee('class="pb-logo"', false)->assertDontSee('رسالة التذييل للتجربة');
+                // أوراق أمر الشغل برأسها الخاص (WorkOrderPrint، TAS-3145): الشعار في الرأس
+                $this->get($url)->assertOk()->assertSee(match ($doc) { 'work_order' => 'src="data:image/png;base64', 'rental_contract' => 'class="lh-logo"', default => 'class="pb-logo"' }, false)->assertDontSee('رسالة التذييل للتجربة');
             }
         }
         // مستند غير معروف يرجع للفاتورة

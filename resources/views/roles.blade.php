@@ -11,49 +11,57 @@
             <button type="button" class="btn btn-primary" onclick="openRole()">+ {{ __('دور خاص') }}</button>
         </div>
 
-        @foreach ([__('الأدوار الأساسية') => $roles->where('is_system', true), __('الأدوار الخاصة') => $roles->where('is_system', false)] as $title => $list)
-            <h2 class="mb-2 mt-6 text-sm font-semibold text-slate-500 first:mt-0">{{ $title }}</h2>
-            @if ($list->isEmpty())
-                <div class="card !p-4 text-sm text-slate-500">{{ __('لا توجد أدوار خاصة بعد — أنشئ دورًا جديدًا أو انسخ دورًا أساسيًا.') }}</div>
-            @endif
-            <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                @foreach ($list as $r)
-                    @php
-                        $perms = Permissions::normalize($r->permissions);
-                        $count = count(array_filter($perms, fn ($k) => str_contains($k, '.')));
-                        $payload = ['name' => $r->is_system ? __('نسخة من :name', ['name' => $r->name]) : $r->name, 'max_discount_percent' => $fmt($r->max_discount_percent)];
-                    @endphp
-                    <div class="card flex flex-col !p-4">
-                        <div class="flex items-start justify-between gap-2">
-                            <div>
-                                <div class="font-semibold">{{ $r->name }}
-                                    @if ($r->is_system)<span class="badge ms-1 border border-slate-200 !py-0 text-slate-500 dark:border-slate-700" title="{{ __('دور أساسي لا يُعدَّل') }}"><svg class="inline size-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 11h12v9H6zM8 11V7a4 4 0 018 0v4"/></svg> {{ __('أساسي') }}</span>@endif
+        <div class="card relative overflow-x-auto !p-0">
+            <table class="table">
+                <thead><tr><th>{{ __('الدور') }}</th><th>{{ __('النوع') }}</th><th class="text-center">{{ __('المستخدمون') }}</th><th class="text-center">{{ __('الإجراءات المسموحة') }}</th><th>{{ __('حد الخصم') }}</th><th>{{ __('الأقسام المتاحة') }}</th><th class="w-px"><span class="sr-only">{{ __('إجراءات') }}</span></th></tr></thead>
+                <tbody>
+                    @foreach ($roles->sortBy(fn ($r) => [$r->is_system ? 0 : 1, $r->name]) as $r)
+                        @php
+                            $perms = Permissions::normalize($r->permissions);
+                            $count = count(array_filter($perms, fn ($k) => str_contains($k, '.')));
+                            $copy = ['name' => __('نسخة من :name', ['name' => $r->name]), 'max_discount_percent' => $fmt($r->max_discount_percent)];
+                        @endphp
+                        <tr data-role-row>
+                            <td class="whitespace-nowrap font-semibold">{{ $r->name }}</td>
+                            <td>@if ($r->is_system)<span class="badge border border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300" title="{{ __('دور أساسي لا يُعدَّل') }}"><svg class="inline size-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 11h12v9H6zM8 11V7a4 4 0 018 0v4"/></svg> {{ __('أساسي') }}</span>@else<span class="badge bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">{{ __('خاص') }}</span>@endif</td>
+                            <td class="text-center tabular-nums">{{ $r->users_count }}</td>
+                            <td class="text-center tabular-nums">{{ $count }}</td>
+                            <td class="whitespace-nowrap text-sm">
+                                @if (! in_array('discount', $perms, true))
+                                    <span class="text-slate-400">{{ __('لا يخصم') }}</span>
+                                @elseif ($r->max_discount_percent === null)
+                                    {{ __('بدون حد') }}
+                                @else
+                                    <span title="{{ __('ما يتجاوزه يحتاج موافقة مدير برمزه') }}">{{ __(':pct% على السطر', ['pct' => $fmt($r->max_discount_percent)]) }}</span>
+                                @endif
+                            </td>
+                            <td class="min-w-[24rem]">
+                                <div class="flex flex-wrap gap-1">
+                                    @foreach ($tree as $section)
+                                        @php $on = $section['pages']->filter(fn ($p) => in_array($p.'.view', $perms, true) || array_intersect(array_map(fn ($a) => $p.'.'.$a, Permissions::actionsOf($p)), $perms)); @endphp
+                                        @if ($on->isNotEmpty())
+                                            <span class="badge border border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300" title="{{ $on->map(fn ($p) => __($pages[$p]['label']))->join(' · ') }}">{{ __($section['label']) }}<span class="ms-1 text-slate-400">{{ $on->count() }}/{{ $section['pages']->count() }}</span></span>
+                                        @endif
+                                    @endforeach
                                 </div>
-                                <div class="text-xs text-slate-500">{{ __(':count مستخدم', ['count' => $r->users_count]) }} · {{ __(':count إجراء', ['count' => $count]) }}</div>
-                            </div>
-                            <div class="flex shrink-0 gap-3 text-sm">
+                            </td>
+                            <td class="whitespace-nowrap text-end">
                                 @unless ($r->is_system)
-                                    <button type="button" class="text-slate-500 hover:text-brand-600" onclick='openRole(@json($payload), @json($perms), "{{ route('roles.update', $r) }}")'>{{ __('تعديل') }}</button>
+                                    <button type="button" class="act" title="{{ __('تعديل') }}" aria-label="{{ __('تعديل') }}" onclick='openRole(@json(['name' => $r->name, 'max_discount_percent' => $fmt($r->max_discount_percent)]), @json($perms), "{{ route('roles.update', $r) }}")'><x-icon name="edit" class="size-4" /></button>
                                 @endunless
-                                <button type="button" class="text-slate-500 hover:text-brand-600" onclick='openRole(@json(['name' => __('نسخة من :name', ['name' => $r->name]), 'max_discount_percent' => $fmt($r->max_discount_percent)]), @json($perms))'>{{ $r->is_system ? __('نسخ كدور خاص') : __('نسخ') }}</button>
+                                <button type="button" class="act" title="{{ $r->is_system ? __('نسخ كدور خاص') : __('نسخ') }}" aria-label="{{ $r->is_system ? __('نسخ كدور خاص') : __('نسخ') }}" onclick='openRole(@json($copy), @json($perms))'><x-icon name="copy" class="size-4" /></button>
                                 @if (! $r->is_system && ! $r->users_count)
-                                    <form method="POST" action="{{ route('roles.destroy', $r) }}" onsubmit="return confirm(@js(__('حذف الدور «:name»؟', ['name' => $r->name])))">@csrf @method('DELETE')<button class="text-red-600 hover:underline">{{ __('حذف') }}</button></form>
+                                    <form method="POST" action="{{ route('roles.destroy', $r) }}" class="inline" onsubmit="return confirm(@js(__('حذف الدور «:name»؟', ['name' => $r->name])))">@csrf @method('DELETE')<button class="act act-danger" title="{{ __('حذف') }}" aria-label="{{ __('حذف') }}"><x-icon name="trash" class="size-4" /></button></form>
                                 @endif
-                            </div>
-                        </div>
-                        @if (in_array('discount', $perms, true))<div class="mt-1 text-xs text-slate-500">{{ __('حد الخصم:') }} {{ $r->max_discount_percent === null ? __('بدون حد') : __(':pct% على السطر — وما يتجاوزه يحتاج موافقة مدير', ['pct' => $fmt($r->max_discount_percent)]) }}</div>@endif
-                        <div class="mt-2 flex flex-wrap gap-1">
-                            @foreach ($tree as $section)
-                                @php $on = $section['pages']->filter(fn ($p) => in_array($p.'.view', $perms, true) || array_intersect(array_map(fn ($a) => $p.'.'.$a, Permissions::actionsOf($p)), $perms)); @endphp
-                                @if ($on->isNotEmpty())
-                                    <span class="badge border border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300" title="{{ $on->map(fn ($p) => __($pages[$p]['label']))->join(' · ') }}">{{ __($section['label']) }} <span class="text-slate-400">{{ $on->count() }}/{{ $section['pages']->count() }}</span></span>
-                                @endif
-                            @endforeach
-                        </div>
-                    </div>
-                @endforeach
-            </div>
-        @endforeach
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+        @if ($roles->where('is_system', false)->isEmpty())
+            <p class="mt-3 text-sm text-slate-500">{{ __('لا توجد أدوار خاصة بعد — أنشئ دورًا جديدًا أو انسخ دورًا أساسيًا.') }}</p>
+        @endif
     </div>
 
     <x-form-dialog id="dlg-role" :label="__('دور')" :action="route('roles.store')" wide :tabs="true" size="max-w-4xl">

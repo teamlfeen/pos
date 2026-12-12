@@ -1,0 +1,137 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CashRegister;
+use App\Models\KitchenTicket;
+use App\Models\Plan;
+use App\Models\Product;
+use App\Models\RestaurantOrder;
+use App\Models\TableRequest;
+use App\Models\User;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/** صفحة تأكيد طلب المنيو وإيصاله (TAS-3140): رقم الطلب وحالته، والأصناف والرسوم والضريبة، والطباعة والتحميل والرابط الدائم */
+class MenuReceiptTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    private CashRegister $register;
+
+    private Product $burger;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        $this->signupStore([
+            'store_name' => 'مطعم الإيصال', 'owner_name' => 'سالم', 'email' => 'receipt@food.test', 'phone' => '0501112277',
+            'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'plan' => Plan::SINGLE, 'cycle' => 'monthly', 'terms' => '1', 'business_mode' => 'restaurant',
+        ])->assertRedirect(route('onboarding', 'identity'));
+        $this->owner = User::where('email', 'receipt@food.test')->first();
+        $this->owner->establishment->update(['vat_number' => '311111111100003', 'cr_number' => '1010999888']);
+        $this->register = CashRegister::whereHas('branch', fn ($q) => $q->where('establishment_id', $this->owner->establishment_id))->first();
+        $this->actingAs($this->owner)->post(route('products.store'), ['name' => 'برجر لحم', 'sku' => 'B1', 'type' => 'service', 'unit' => 'حبة', 'price' => 30, 'is_active' => 1])->assertSessionHasNoErrors();
+        $this->burger = Product::where(['establishment_id' => $this->owner->establishment_id, 'sku' => 'B1'])->first();
+        $this->put(route('menu-settings.update', $this->register->branch), ['ordering' => [
+            'pickup' => ['on' => 1, 'minutes' => 15], 'delivery' => ['on' => 1, 'fee' => 10],
+        ]])->assertSessionHasNoErrors();
+        auth()->logout();
+        $this->withHeader('Accept-Language', 'ar-SA,ar;q=0.9');
+    }
+
+    private function token(): string
+    {
+        return $this->register->branch->fresh()->menuKey();
+    }
+
+    private function deliveryOrder()
+    {
+        return $this->postJson(route('branch.menu.order', $this->token()), [
+            'method' => 'delivery', 'name' => 'أحمد', 'phone' => '0551234567', 'address' => 'حي النرجس، شارع 12', 'notes' => 'بدون بصل',
+            'items' => [['product_id' => $this->burger->id, 'quantity' => 2, 'note' => 'مستوي جيدًا']],
+        ])->assertCreated();
+    }
+
+    public function test_order_returns_a_permanent_receipt_link_that_follows_the_order_until_it_is_ready(): void
+    {
+        $res = $this->deliveryOrder();
+        $req = TableRequest::findOrFail($res->json('id'));
+        $receipt = route('branch.menu.receipt', [$this->token(), $req->public_id], false);
+        $res->assertJsonPath('receipt', $receipt)->assertJsonPath('number', strtoupper(substr($req->public_id, -8)));
+        $this->assertGreaterThan(0, $req->items[0]['vat']);
+
+        $this->get($receipt)->assertOk()
+            ->assertSee('تم إرسال طلبك')->assertSee('بانتظار تأكيد المطعم')->assertSee(strtoupper(substr($req->public_id, -8)))
+            ->assertSee('برجر لحم')->assertSee('مستوي جيدًا')->assertSee('بدون بصل')->assertSee('توصيل')->assertSee('حي النرجس، شارع 12')
+            ->assertSee('رسوم التوصيل')->assertSee('70.00')->assertSee('ضريبة القيمة المضافة (مشمولة)')->assertSee(number_format($req->items[0]['vat'], 2))
+            // صفحة عامة (BUG-3559): العلامة التجارية والرقم الضريبي، بلا السجل التجاري
+            ->assertSee('311111111100003')->assertDontSee('1010999888')->assertDontSee('السجل التجاري')->assertSee('مطعم الإيصال')
+            ->assertSee('<svg', false)->assertSee('طباعة')->assertSee('تحميل PDF')->assertSee($receipt.'/pdf?dl=1', false)
+            ->assertSee('هذا إيصال طلب وليس فاتورة ضريبية');
+
+        $order = RestaurantOrder::findOrFail($this->actingAs($this->owner)->postJson(route('restaurant.requests.accept', $req), ['register' => $this->register->id])->assertOk()->json('order.id'));
+        auth()->logout();
+        $this->get($receipt)->assertOk()->assertSee('طلب رقم '.$order->number)->assertSee('#'.$order->number)->assertSee('مؤكد وقيد التحضير');
+
+        KitchenTicket::where('restaurant_order_id', $order->id)->update(['status' => 'ready']);
+        $this->get($receipt)->assertSee('جاهز وفي الطريق إليك');
+        $order->update(['status' => 'cancelled']);
+        $this->get($receipt)->assertSee('اعتذر المطعم عن الطلب');
+    }
+
+    /** BUG-3559: طلب الاستلام من نقطة يعرض اسمها وعنوانها وإرشاداتها وزر الاتجاهات في خرائط Google */
+    public function test_pickup_point_receipt_shows_the_point_and_directions(): void
+    {
+        $this->actingAs($this->owner)->put(route('menu-settings.update', $this->register->branch), ['ordering' => [
+            'pickup' => ['on' => 1, 'minutes' => 15],
+            'point' => ['on' => 1, 'name' => 'سوبر ماركت دبي', 'address' => 'حي الملقا', 'note' => 'اتصل عند الوصول', 'lat' => 16.87372, 'lng' => 42.63765],
+        ]])->assertSessionHasNoErrors();
+        auth()->logout();
+        $res = $this->postJson(route('branch.menu.order', $this->token()), ['method' => 'pickup', 'name' => 'حسن', 'phone' => '0594468637',
+            'items' => [['product_id' => $this->burger->id, 'quantity' => 1]]])->assertCreated();
+        $req = TableRequest::findOrFail($res->json('id'));
+        $page = $this->get(route('branch.menu.receipt', [$this->token(), $req->public_id]))->assertOk();
+        // الطريقة «استلام من نقطة»، واسم النقطة يظهر مرة واحدة في قسمها
+        $page->assertSee('استلام من نقطة')->assertDontSee('استلام من المحل');
+        $this->assertSame(1, substr_count($page->getContent(), 'سوبر ماركت دبي'));
+        $page->assertSee('data-point', false)->assertSee('سوبر ماركت دبي')->assertSee('حي الملقا')->assertSee('اتصل عند الوصول')
+            ->assertSee('google.com/maps/dir/?api=1&amp;destination=16.87372,42.63765', false)->assertSee('الاتجاهات في خرائط Google');
+    }
+
+    public function test_receipt_downloads_as_pdf_and_prints(): void
+    {
+        $req = TableRequest::findOrFail($this->deliveryOrder()->json('id'));
+        $pdf = route('branch.menu.receipt.pdf', [$this->token(), $req->public_id]);
+
+        $res = $this->get($pdf.'?dl=1')->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF', $res->getContent());
+        $this->assertStringStartsWith('attachment; filename="receipt-', $res->headers->get('Content-Disposition'));
+        $this->assertStringStartsWith('inline', $this->get($pdf)->assertOk()->headers->get('Content-Disposition'));
+    }
+
+    public function test_receipt_is_in_english_and_menu_lines_link_to_it(): void
+    {
+        $req = TableRequest::findOrFail($this->deliveryOrder()->json('id'));
+        $this->withHeader('Accept-Language', 'en-US,en;q=0.9')->get(route('branch.menu.receipt', [$this->token(), $req->public_id]))->assertOk()
+            ->assertSee('Your order has been sent')->assertSee('Awaiting restaurant confirmation')->assertSee('Order reference')->assertSee('Download PDF')
+            ->assertSee('VAT (included)')->assertSee('dir="ltr"', false);
+        $this->get('/m/'.$this->token())->assertOk()->assertSee('Receipt');
+    }
+
+    public function test_receipt_needs_the_exact_order_token_of_this_branch(): void
+    {
+        $req = TableRequest::findOrFail($this->deliveryOrder()->json('id'));
+        $this->get(route('branch.menu.receipt', [$this->token(), str_repeat('a', 20)]))->assertNotFound();
+        $this->get('/m/'.$this->token().'/o/'.$req->id)->assertNotFound();
+
+        // طلب من فرع آخر لا يُفتح من منيو هذا الفرع
+        $other = tap($this->register->branch->replicate(['menu_token', 'menu_slug', 'public_id'])->fill(['code' => 'B2']))->save();
+        $req->update(['branch_id' => $other->id]);
+        $this->get(route('branch.menu.receipt', [$this->token(), $req->public_id]))->assertNotFound();
+    }
+}

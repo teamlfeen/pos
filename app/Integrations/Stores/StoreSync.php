@@ -6,7 +6,6 @@ use App\Models\OnlineOrder;
 use App\Models\Product;
 use App\Models\StoreIntegration;
 use App\Services\OnlineOrderService;
-use App\Services\Reservations;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
@@ -161,8 +160,8 @@ class StoreSync
         if ($products->isEmpty()) {
             return 0;
         }
-        $avail = Reservations::available((int) $integration->store->location_id, $products->pluck('id')->all());
-        $items = $products->map(fn ($p) => ['sku' => $p->sku, 'quantity' => max(0, (float) ($avail[$p->id]['available'] ?? 0))])->values()->all();
+        $avail = $integration->store->stockAvailable($products->pluck('id')->all()); // حسب مصدر مخزون المتجر
+        $items = $products->map(fn ($p) => ['sku' => $p->sku, 'quantity' => max(0, (float) ($avail[$p->id] ?? 0))])->values()->all();
 
         try {
             $this->ensureFresh($integration);

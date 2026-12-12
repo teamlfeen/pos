@@ -3,18 +3,22 @@
 namespace App\Accounting;
 
 use App\Models\CashMovement;
+use App\Models\CostRevaluation;
 use App\Models\DepreciationRun;
 use App\Models\EosRun;
+use App\Models\CodRemittance;
 use App\Models\EosSettlement;
 use App\Models\Establishment;
 use App\Models\FinancialAccount;
 use App\Models\FixedAsset;
 use App\Models\GiftCard;
 use App\Models\GiftCardTransaction;
+use App\Models\InsuranceClaim;
 use App\Models\Invoice;
 use App\Models\JournalEntry;
 use App\Models\LedgerAccount;
 use App\Models\LoyaltyTransaction;
+use App\Models\CashbackTransaction;
 use App\Models\Party;
 use App\Models\PayrollRun;
 use App\Models\PrepaidAmortization;
@@ -92,10 +96,15 @@ class Ledger
             $source instanceof PrepaidAmortization => $this->amortization($source),
             $source instanceof EosRun => $this->eosAccrual($source),
             $source instanceof EosSettlement => $this->eosSettlement($source),
+            $source instanceof CodRemittance => $this->codRemittance($source),
+            $source instanceof \App\Models\LfeenSettlement => $this->lfeenSettlement($source),
             $source instanceof FinancialAccount => $this->openingCash($source),
             $source instanceof Party => $this->partyOpening($source),
             $source instanceof LoyaltyTransaction => $source->invoice_id ? $this->enqueue('invoice', (int) $source->invoice_id) : $this->loyalty($source),
+            $source instanceof CashbackTransaction => $source->invoice_id ? $this->enqueue('invoice', (int) $source->invoice_id) : $this->cashback($source),
             $source instanceof GiftCardTransaction => $this->giftCard($source),
+            $source instanceof InsuranceClaim => $this->insuranceClaim($source),
+            $source instanceof CostRevaluation => $this->revaluation($source),
             $source instanceof StockMovement => $source->source_type ? $this->enqueue($source->source_type, (int) $source->source_id) : $this->stock($source),
             default => in_array($type, ['stock_order', 'transfer', 'stock_count', 'stock_batch', 'data_import'], true) ? $this->stock($source) : null,
         };
@@ -134,9 +143,14 @@ class Ledger
                 $run(VatReturn::where('establishment_id', $establishmentId), fn ($r) => $this->vatReturn($r));
                 $run(EosRun::where('establishment_id', $establishmentId), fn ($r) => $this->eosAccrual($r));
                 $run(EosSettlement::where('establishment_id', $establishmentId), fn ($r) => $this->eosSettlement($r));
+                $run(CodRemittance::where('establishment_id', $establishmentId), fn ($r) => $this->codRemittance($r));
+                $run(\App\Models\LfeenSettlement::where('establishment_id', $establishmentId), fn ($r) => $this->lfeenSettlement($r));
                 $run(FinancialAccount::withTrashed()->where('establishment_id', $establishmentId), fn ($r) => $this->openingCash($r));
                 $run(Party::where('establishment_id', $establishmentId)->where('opening_balance', '!=', 0), fn ($r) => $this->partyOpening($r));
                 $run(LoyaltyTransaction::where('establishment_id', $establishmentId)->whereNull('invoice_id'), fn ($r) => $this->loyalty($r));
+                $run(CashbackTransaction::where('establishment_id', $establishmentId)->whereNull('invoice_id'), fn ($r) => $this->cashback($r));
+                $run(InsuranceClaim::where('establishment_id', $establishmentId), fn ($r) => $this->insuranceClaim($r));
+                $run(CostRevaluation::where('establishment_id', $establishmentId), fn ($r) => $this->revaluation($r));
                 $run(GiftCardTransaction::where('establishment_id', $establishmentId)->whereNull('invoice_id')->whereNull('cash_movement_id'), fn ($r) => $this->giftCard($r));
                 $locations = DB::table('locations')->join('branches', 'branches.id', '=', 'locations.branch_id')->where('branches.establishment_id', $establishmentId)->pluck('locations.id');
                 $sources = StockMovement::whereIn('location_id', $locations)->whereNotIn('source_type', ['invoice', 'purchase'])
@@ -180,7 +194,7 @@ class Ledger
         $ctx = ['branch_id' => $inv->branch_id, 'department_id' => $inv->department_id];
         $lines = [
             ['receivable', $s * $total, 'party_id' => $inv->party_id] + $ctx,
-            [$kind === 'sale' ? 'sales' : 'sales_returns', -$s * ($total - $vat)] + $ctx,
+            [$kind === 'sale' ? (isset($inv->meta['rental']) ? 'rental_revenue' : 'sales') : 'sales_returns', -$s * ($total - $vat)] + $ctx,
             ['vat_output', -$s * $vat] + $ctx,
         ];
         // الجزء المسدد من عربون العميل: يقفل الالتزام مقابل الذمة
@@ -188,6 +202,19 @@ class Ledger
         if ($deposit >= 0.005) {
             $lines[] = ['customer_deposits', $deposit, 'party_id' => $inv->party_id, 'description' => 'خصم من العربون'] + $ctx;
             $lines[] = ['receivable', -$deposit, 'party_id' => $inv->party_id, 'description' => 'سداد من العربون'] + $ctx;
+        }
+        // الجزء المسدد من تأمين عقد الإيجار: يقفل التزام التأمين مقابل الذمة
+        $security = $kind === 'sale' ? (float) $inv->payments()->where('method', 'rental_security')->sum('amount') : 0;
+        if ($security >= 0.005) {
+            $lines[] = ['rental_security', $security, 'party_id' => $inv->party_id, 'description' => 'خصم من تأمين الإيجار'] + $ctx;
+            $lines[] = ['receivable', -$security, 'party_id' => $inv->party_id, 'description' => 'سداد من تأمين الإيجار'] + $ctx;
+        }
+        // حصة شركة التأمين (TAS-2979): تنتقل الذمة من المريض إلى حساب الشركة حتى تُسدد المطالبة أو يُرفض جزء منها
+        if ($kind === 'sale') {
+            foreach ($inv->payments()->where('method', 'insurance')->get() as $ins) {
+                $lines[] = ['receivable', (float) $ins->amount, 'party_id' => $ins->meta['payer_party_id'] ?? null, 'description' => 'حصة شركة التأمين'] + $ctx;
+                $lines[] = ['receivable', -(float) $ins->amount, 'party_id' => $inv->party_id, 'description' => 'حصة شركة التأمين'] + $ctx;
+            }
         }
         // ضريبة الدفعات المقدمة المخصومة: استُحقت وقت القبض، فترجع من المخرجات للعربون (الفاتورة فيها الضريبة كاملة)
         $prepaidVat = $kind === 'sale' ? (float) $inv->depositUses()->sum('vat') : 0;
@@ -206,6 +233,31 @@ class Ledger
         if (abs($used) >= 0.005) {
             $lines[] = ['loyalty_liability', $used, 'party_id' => $inv->party_id, 'description' => $used > 0 ? 'سداد بالنقاط' : 'إرجاع نقاط'] + $ctx;
             $lines[] = ['receivable', -$used, 'party_id' => $inv->party_id, 'description' => $used > 0 ? 'سداد بالنقاط' : 'إرجاع نقاط'] + $ctx;
+        }
+        // الكاش باك (TAS-3373): مثل النقاط بحسابين مستقلين، الكسب مصروف مقابل التزام، والاستعمال يقفل الالتزام مقابل الذمة
+        $cashback = CashbackTransaction::where('invoice_id', $inv->id)->get();
+        $cbEarned = (float) $cashback->whereIn('type', ['earn', 'reverse'])->sum('amount');
+        if (abs($cbEarned) >= 0.005) {
+            $lines[] = ['cashback_expense', $cbEarned, 'description' => 'كاش باك'] + $ctx;
+            $lines[] = ['cashback_liability', -$cbEarned, 'party_id' => $inv->party_id] + $ctx;
+        }
+        $cbUsed = -(float) $cashback->whereIn('type', ['redeem', 'refund'])->sum('amount');
+        if (abs($cbUsed) >= 0.005) {
+            $lines[] = ['cashback_liability', $cbUsed, 'party_id' => $inv->party_id, 'description' => $cbUsed > 0 ? 'سداد بالكاش باك' : 'إرجاع كاش باك'] + $ctx;
+            $lines[] = ['receivable', -$cbUsed, 'party_id' => $inv->party_id, 'description' => $cbUsed > 0 ? 'سداد بالكاش باك' : 'إرجاع كاش باك'] + $ctx;
+        }
+        // نقاط لفين (TAS-3375): الرصيد على المنصة لا في دفتر المتجر. رسوم المنح مصروف مستحق للفين، والاستبدال مستحق من لفين
+        // مقابل الذمة، وكلاهما في «حساب نقاط لفين» الذي تصفّيه التسوية الشهرية
+        $lfeen = \App\Models\LfeenPointTransaction::where('invoice_id', $inv->id)->get();
+        $lpFee = (float) $lfeen->whereIn('type', ['earn', 'reverse'])->sum('fee');
+        if (abs($lpFee) >= 0.005) {
+            $lines[] = ['lfeen_points_expense', $lpFee, 'description' => 'رسوم نقاط لفين'] + $ctx;
+            $lines[] = ['lfeen_points_account', -$lpFee, 'description' => 'رسوم نقاط لفين'] + $ctx;
+        }
+        $lpUsed = (float) $lfeen->whereIn('type', ['redeem', 'refund'])->sum('value');
+        if (abs($lpUsed) >= 0.005) {
+            $lines[] = ['lfeen_points_account', $lpUsed, 'description' => $lpUsed > 0 ? 'سداد بنقاط لفين' : 'إرجاع نقاط لفين'] + $ctx;
+            $lines[] = ['receivable', -$lpUsed, 'party_id' => $inv->party_id, 'description' => $lpUsed > 0 ? 'سداد بنقاط لفين' : 'إرجاع نقاط لفين'] + $ctx;
         }
         // بطاقات الهدايا: السداد بها يقفل الالتزام مقابل الذمة، والرد عليها في المرتجع يعيده
         $gift = (float) $inv->payments()->where('method', 'gift_card')->sum('amount');
@@ -248,11 +300,38 @@ class Ledger
     }
 
     /** نقاط بدون فاتورة: منح/خصم يدوي أو انتهاء صلاحية (الانتهاء يرجّع المصروف) */
+    /** المرفوض من مطالبة التأمين: يخفض الإيراد (مرفوضات التأمين) ويقفل ذمة الشركة بقدره. السداد سند قبض عادي */
+    public function insuranceClaim(InsuranceClaim $c): void
+    {
+        $rejected = (float) $c->rejected;
+        if ($rejected < 0.005 || in_array($c->status, ['draft', 'submitted'], true)) {
+            $this->remove($c, 'insurance_claim');
+
+            return;
+        }
+        $c->loadMissing('company');
+        $this->write($c, 'insurance_claim', $c->establishment_id, null, $c->responded_at ?? $c->updated_at,
+            'مرفوضات مطالبة التأمين '.$c->number.' — '.$c->company->name, $c->number, [
+                ['insurance_rejections', $rejected],
+                ['receivable', -$rejected, 'party_id' => $c->company->party_id],
+            ], $c->user_id);
+    }
+
+    /** كاش باك بلا فاتورة: تعديل يدوي أو انتهاء صلاحية (الانتهاء يعكس المصروف) */
+    public function cashback(CashbackTransaction $t): void
+    {
+        $this->write($t, 'cashback', $t->establishment_id, null, $t->created_at,
+            ($t->type === 'expire' ? 'انتهاء كاش باك' : 'تعديل كاش باك').' — '.($t->party?->name ?? ''), null, [
+                ['cashback_expense', (float) $t->amount, 'description' => $t->note],
+                ['cashback_liability', -(float) $t->amount, 'party_id' => $t->party_id],
+            ], $t->user_id);
+    }
+
     public function loyalty(LoyaltyTransaction $t): void
     {
         $signed = $t->points > 0 ? (float) $t->value : -(float) $t->value;
         $this->write($t, 'loyalty', $t->establishment_id, null, $t->created_at,
-            (['expire' => 'انتهاء نقاط ولاء', 'birthday' => 'هدية عيد ميلاد بنقاط الولاء', 'goal' => 'مكافأة هدف الشراء بنقاط الولاء'][$t->type] ?? 'تعديل نقاط ولاء').' — '.($t->party?->name ?? ''), null, [
+            (['expire' => 'انتهاء نقاط ولاء', 'birthday' => 'هدية عيد ميلاد بنقاط الولاء', 'signup' => 'مكافأة التسجيل بنقاط الولاء', 'goal' => 'مكافأة هدف الشراء بنقاط الولاء', 'referral' => 'مكافأة إحالة بنقاط الولاء', 'referral_bonus' => 'ترحيب بعميل مُحال بنقاط الولاء', 'referral_reverse' => 'سحب مكافأة إحالة', 'cashout' => 'تحويل نقاط إحالة إلى مال'][$t->type] ?? 'تعديل نقاط ولاء').' — '.($t->party?->name ?? ''), null, [
                 ['loyalty_expense', $signed, 'description' => $t->note],
                 ['loyalty_liability', -$signed, 'party_id' => $t->party_id],
             ], $t->user_id);
@@ -338,7 +417,10 @@ class Ledger
             'sale', 'sale_return' => $m->source_type || $m->party_id ? 'receivable' : ($m->category === 'sale' ? 'sales' : 'sales_returns'),
             'customer_payment' => 'receivable',
             'customer_deposit', 'customer_deposit_refund' => 'customer_deposits',
+            'rental_security', 'rental_security_refund' => 'rental_security',
             'gift_card', 'gift_card_refund' => 'gift_cards',
+            // صرف نقاط الإحالة (TAS-2974): حركة النقاط تعكس المصروف بقيمتها في الالتزام، والدفع يعيده بالمبلغ المدفوع
+            'loyalty_cashout' => 'loyalty_expense',
             'prepaid_expense' => 'prepaid_expenses',
             'supplier_advance', 'supplier_advance_refund' => 'supplier_advances',
             'advance' => 'employee_advances',
@@ -356,7 +438,7 @@ class Ledger
             default => 'owner_current',
         };
         $ctx = ['branch_id' => $m->branch_id, 'department_id' => $m->department_id];
-        $party = in_array($counter, ['receivable', 'payable', 'customer_deposits', 'supplier_advances'], true) ? $m->party_id : null;
+        $party = in_array($counter, ['receivable', 'payable', 'customer_deposits', 'supplier_advances', 'rental_security'], true) ? $m->party_id : null;
         $this->write($m, 'cash', $m->establishment_id, $m->branch_id, $m->created_at,
             (CashMovement::CATEGORIES[$m->category] ?? $m->category).($m->description ? ' — '.$m->description : ''), $m->reference, [
                 [Chart::forFinancial($fin)->id, $signed] + $ctx,
@@ -501,6 +583,45 @@ class Ledger
 
     /** الرصيد اللي كان في الحساب قبل أول حركة = قيد افتتاحي مقابل الأرصدة الافتتاحية */
     /** الرصيد الافتتاحي للعميل/المورد: ذمم مدينة أو دائنة مقابل الأرصدة الافتتاحية */
+    /**
+     * كشف تسوية تاجر لدى شركة الشحن (TAS-3370) عند دفعه: المحصَّل من شحناته يدخل الحساب المالي، والصافي يخرج منه للتاجر
+     * (أو يدخله إن كان عليه)، والفرق رسوم الشحن إيراد خدمات.
+     */
+    public function codRemittance(CodRemittance $r): void
+    {
+        $fin = $r->financial_account_id ? FinancialAccount::withTrashed()->find($r->financial_account_id) : null;
+        if ($r->status !== 'paid' || ! $fin) {
+            $this->remove($r, 'cod_remittance');
+
+            return;
+        }
+        $account = Chart::forFinancial($fin)->id;
+        $this->write($r, 'cod_remittance', $r->establishment_id, null, $r->paid_at, 'كشف تسوية '.$r->number.' — '.$r->party()->value('name'), $r->number, [
+            [$account, (float) $r->collected, 'description' => 'المحصَّل عند التسليم'],
+            [$account, -(float) $r->net, 'description' => 'صافي التاجر'],
+            ['income_service', -(float) $r->fees, 'description' => 'رسوم الشحن', 'party_id' => null],
+        ], $r->user_id);
+    }
+
+    /**
+     * تسوية نقاط لفين الشهرية عند دفعها (TAS-3375): تصفّي «حساب نقاط لفين» بصافي التسوية مقابل الحساب المالي للمتجر.
+     * الصافي الموجب (المستبدل أكثر من الرسوم) يدخل الحساب، والسالب يخرج منه للفين.
+     */
+    public function lfeenSettlement(\App\Models\LfeenSettlement $s): void
+    {
+        $fin = $s->financial_account_id ? FinancialAccount::withTrashed()->find($s->financial_account_id) : null;
+        if ($s->status !== 'paid' || ! $fin || abs((float) $s->net) < 0.005) {
+            $this->remove($s, 'lfeen_settlement');
+
+            return;
+        }
+        $label = 'تسوية نقاط لفين '.$s->number;
+        $this->write($s, 'lfeen_settlement', $s->establishment_id, null, $s->paid_at, $label, $s->reference ?: $s->number, [
+            [Chart::forFinancial($fin)->id, (float) $s->net, 'description' => $label],
+            ['lfeen_points_account', -(float) $s->net, 'description' => $label],
+        ], null);
+    }
+
     public function partyOpening(Party $p): void
     {
         $amount = (float) $p->opening_balance;
@@ -565,6 +686,15 @@ class Ledger
             $rows->max('at'), $label, $number, $lines, $source->user_id ?? $source->created_by ?? null);
     }
 
+    /** إعادة تقييم الكمية الموجودة عند تغيّر متوسط التكلفة (BUG-3571): المخزون مقابل تسويات المخزون */
+    public function revaluation(CostRevaluation $r): void
+    {
+        $v = (float) $r->value;
+        $this->write($r, 'stock', (int) $r->establishment_id, null, $r->created_at,
+            __(CostRevaluation::REASONS[$r->reason] ?? 'تسوية تقييم المخزون').' — '.($r->product?->name ?? ''), null,
+            [['inventory', $v], ['inventory_adjustment', -$v]], $r->user_id);
+    }
+
     /**
      * المخزون اللي دخل بدون أي حركة (أرصدة قديمة): يتقيّم بحيث رصيد المخزون في الدفاتر
      * = الكمية الحالية × متوسط التكلفة الحالي بعد كل الحركات اللي جت بعده (المتوسط المرجّح
@@ -582,11 +712,13 @@ class Ledger
         // تصحيح كل صنف: (كميات حركاته × المتوسط الحالي) − قيم حركاته الفعلية — يتحمّله فرع أكبر رصيد قديم
         $moves = DB::table('stock_movements')->whereIn('product_id', $open->pluck('product_id')->unique())
             ->groupBy('product_id')->selectRaw('product_id, SUM(quantity) q, SUM(quantity * unit_cost) v')->get()->keyBy('product_id');
+        // إعادة التقييم لها قيودها (BUG-3571)، فلا تُحسب مرتين في التصحيح
+        $revalued = CostRevaluation::whereIn('product_id', $open->pluck('product_id')->unique())->groupBy('product_id')->selectRaw('product_id, SUM(value) v')->pluck('v', 'product_id');
         $values = [];
         foreach ($open->groupBy('product_id') as $productId => $rs) {
             $cost = (float) $rs->first()->cost;
             $m = $moves[$productId] ?? null;
-            $fix = $m ? (float) $m->q * $cost - (float) $m->v : 0.0;
+            $fix = ($m ? (float) $m->q * $cost - (float) $m->v : 0.0) - (float) ($revalued[$productId] ?? 0);
             foreach ($rs as $r) {
                 $values[$r->branch_id] = ($values[$r->branch_id] ?? 0) + (float) $r->qty * $cost;
             }
