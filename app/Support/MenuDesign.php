@@ -190,6 +190,12 @@ class MenuDesign
     /** موضع البحث: ثابت في الشريط العلوي، أو كتلة في الصفحة بترتيبها، أو بلا بحث */
     public const SEARCH_POS = ['header' => 'في الشريط العلوي', 'page' => 'في الصفحة بترتيبها', 'off' => 'بلا بحث'];
 
+    /** أزرار طريقة الطلب (طلب حسن 12/12): في الصفحة بترتيبها، أو بلا أزرار فيختارها الزبون عند إتمام الطلب */
+    public const WAYS_POS = ['page' => 'أزرار في الصفحة بترتيبها', 'off' => 'تُختار عند إتمام الطلب'];
+
+    /** إطار شعار الشريط العلوي: بلا إطار يعرض الشعار بلا خلفية (طلب حسن 12/12) */
+    public const HEADER_LOGO_FRAMES = ['none' => 'بلا إطار', 'card' => 'مربع أبيض', 'circle' => 'دائرة بيضاء'];
+
     /** موضع أيقونات التواصل */
     public const CONTACT_POS = ['page' => 'في الصفحة بترتيبها', 'footer' => 'أسفل المنيو', 'off' => 'مخفية'];
 
@@ -250,11 +256,11 @@ class MenuDesign
         'note' => ['text' => null, 'text_en' => null],
         'order' => ['ways', 'search', 'contact', 'slides', 'features', 'popular', 'offers', 'cats', 'note', 'menu'],
         // TAS-3046
-        'cats_mode' => 'scroll', 'search' => 'header', 'add_button' => 'add',
+        'cats_mode' => 'scroll', 'search' => 'header', 'add_button' => 'add', 'ways_pos' => 'page',
         'layout' => 'page', 'tabs' => ['home', 'orders', 'points', 'account'],
         // TAS-3166
         'tab_icons' => self::TAB_ICONS, 'tabs_style' => 'both',
-        'header' => ['items' => ['logo', 'name', 'ways', 'search', 'cart', 'points', 'lang'], 'style' => 'solid'],
+        'header' => ['items' => ['logo', 'name', 'ways', 'search', 'cart', 'points', 'lang'], 'style' => 'solid', 'logo_frame' => 'none'],
         'slides' => ['items' => [], 'shape' => 'wide'],
         'offers' => ['title' => null, 'title_en' => null, 'ids' => []],
         'block_style' => ['popular' => 'row', 'offers' => 'row'],
@@ -529,6 +535,7 @@ class MenuDesign
         $out['order'] = $order;
         $out['cats_mode'] = $pick($d['cats_mode'] ?? null, self::CAT_MODES, $b['cats_mode']);
         $out['search'] = $pick($d['search'] ?? null, self::SEARCH_POS, $b['search']);
+        $out['ways_pos'] = $pick($d['ways_pos'] ?? null, self::WAYS_POS, $b['ways_pos']);
         $out['add_button'] = $pick($d['add_button'] ?? null, self::ADD_BUTTONS, $b['add_button']);
         $out['layout'] = $pick($d['layout'] ?? null, self::LAYOUTS, $b['layout']);
         $tabs = isset($d['tabs']) && is_array($d['tabs']) ? $d['tabs'] : $b['tabs'];
@@ -544,6 +551,7 @@ class MenuDesign
         $out['header'] = [
             'items' => isset($h['items']) && is_array($h['items']) ? array_values(array_unique(array_filter($h['items'], fn ($k) => is_string($k) && isset(self::HEADER_ITEMS[$k])))) : $b['header']['items'],
             'style' => $pick($h['style'] ?? null, self::HEADER_STYLES, $b['header']['style']),
+            'logo_frame' => $pick($h['logo_frame'] ?? null, self::HEADER_LOGO_FRAMES, $b['header']['logo_frame']),
         ];
         $sl = (array) ($d['slides'] ?? []);
         $out['slides'] = [

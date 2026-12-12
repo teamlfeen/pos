@@ -1892,10 +1892,10 @@ class Tools
                 'art.frame' => array_keys(MenuDesign::FRAMES), 'art.card' => array_keys(MenuDesign::CARD_STYLES), 'art.price' => array_keys(MenuDesign::PRICES), 'art.price_pos' => array_keys(MenuDesign::PRICE_POS),
                 'decor.top' => array_keys(MenuArt::TOP), 'decor.bottom' => array_keys(MenuArt::BOTTOM), 'bg.kind' => array_keys(MenuDesign::BACKGROUNDS),
                 'icons' => MenuArt::iconKeys(), 'order' => array_keys(MenuDesign::BLOCKS),
-                'cats_mode' => array_keys(MenuDesign::CAT_MODES), 'search' => array_keys(MenuDesign::SEARCH_POS), 'add_button' => array_keys(MenuDesign::ADD_BUTTONS), 'layout' => array_keys(MenuDesign::LAYOUTS), 'tabs' => array_keys(MenuDesign::TABS), 'contact.pos' => array_keys(MenuDesign::CONTACT_POS), 'contact.style' => array_keys(MenuDesign::CONTACT_STYLES),
+                'cats_mode' => array_keys(MenuDesign::CAT_MODES), 'search' => array_keys(MenuDesign::SEARCH_POS), 'add_button' => array_keys(MenuDesign::ADD_BUTTONS), 'ways_pos' => array_keys(MenuDesign::WAYS_POS), 'layout' => array_keys(MenuDesign::LAYOUTS), 'tabs' => array_keys(MenuDesign::TABS), 'contact.pos' => array_keys(MenuDesign::CONTACT_POS), 'contact.style' => array_keys(MenuDesign::CONTACT_STYLES),
                 'contact' => array_keys(MenuDesign::CONTACTS), 'logo.src' => array_keys(MenuDesign::LOGO_SOURCES),
                 // TAS-3166
-                'layout_sets' => MenuDesign::LAYOUT_SETS, 'header.items' => array_keys(MenuDesign::HEADER_ITEMS), 'header.style' => array_keys(MenuDesign::HEADER_STYLES),
+                'layout_sets' => MenuDesign::LAYOUT_SETS, 'header.items' => array_keys(MenuDesign::HEADER_ITEMS), 'header.style' => array_keys(MenuDesign::HEADER_STYLES), 'header.logo_frame' => array_keys(MenuDesign::HEADER_LOGO_FRAMES),
                 'tabs_style' => array_keys(MenuDesign::TABS_STYLES), 'art.image' => array_keys(MenuDesign::CARD_IMAGES), 'art.add_pos' => array_keys(MenuDesign::ADD_POS),
                 'block_style' => array_fill_keys(MenuDesign::STYLED_BLOCKS, array_keys(MenuDesign::BLOCK_STYLES)), 'slides.shape' => array_keys(MenuDesign::SLIDE_SHAPES),
             ],

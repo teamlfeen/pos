@@ -20283,5 +20283,12 @@
     "ريد بوكس": "RedBox",
     "كل شركات الشحن المتاحة": "All available shipping companies",
     "شركات شحن متعددة بحسابك": "Multiple shipping companies on your account",
-    "حسابات المنصة لدى المزودين الوسطاء (طرود، OTO): يضيف المتجر الشركة الفعلية «عبر حساب المنصة» دون عقد، ويُختار أرخص مزود لكل شحنة خلف الكواليس، ولا يرى التاجر ولا العميل إلا الشركة. تكلفة كل شحنة تُخصم من محفظة مدفوعات المتجر.": "Platform accounts with intermediary providers (Torod, OTO): a store adds the actual company “via the platform account” without a contract, the cheapest provider is chosen for each shipment behind the scenes, and the merchant and customer only see the company. Each shipment’s cost is deducted from the store’s payments wallet."
+    "حسابات المنصة لدى المزودين الوسطاء (طرود، OTO): يضيف المتجر الشركة الفعلية «عبر حساب المنصة» دون عقد، ويُختار أرخص مزود لكل شحنة خلف الكواليس، ولا يرى التاجر ولا العميل إلا الشركة. تكلفة كل شحنة تُخصم من محفظة مدفوعات المتجر.": "Platform accounts with intermediary providers (Torod, OTO): a store adds the actual company “via the platform account” without a contract, the cheapest provider is chosen for each shipment behind the scenes, and the merchant and customer only see the company. Each shipment’s cost is deducted from the store’s payments wallet.",
+    "أزرار في الصفحة بترتيبها": "Buttons on the page, in order",
+    "تُختار عند إتمام الطلب": "Chosen at checkout",
+    "مربع أبيض": "White square",
+    "دائرة بيضاء": "White circle",
+    "إطار الشعار في الشريط": "Logo frame in the bar",
+    "اختيار طريقة الطلب": "Choosing the order type",
+    "بلا أزرار في الصفحة يختار الزبون الطريقة (محلي، استلام، توصيل…) عند إرسال الطلب، أو من الشريط العلوي إن أضفتها إليه.": "Without page buttons, the customer picks the order type (dine-in, pickup, delivery…) when sending the order, or from the top bar if you add it there."
 }

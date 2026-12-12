@@ -2,6 +2,7 @@
 @php
     $grow = false; $tail = ['points', 'cart', 'lang'];
     $wayBtn = $ways && ! $table && in_array('ways', $hdr, true);
+    $hdrFrame = $d['header']['logo_frame'] ?? 'none';
 @endphp
 <header @class(['sticky top-0 z-20 border-b transition-colors', $hdrClass]) @if ($app) data-menu-app @endif @if ($hdrStyle === 'transparent') data-hdr-clear @endif data-hdr="{{ $hdrStyle }}">
     <div class="mx-auto flex {{ $wrap }} items-center gap-2 px-4 {{ $app ? 'pt-3 pb-2' : 'py-3' }}">
@@ -9,7 +10,7 @@
             @if (! $grow && in_array($item, $tail, true))<span class="flex-1"></span>@php $grow = true; @endphp@endif
             @if ($item === 'logo')
                 @if ($logo)
-                    <img src="{{ $logo }}" alt="" data-menu-logo class="size-10 shrink-0 rounded-xl bg-white object-contain p-0.5">
+                    <img src="{{ $logo }}" alt="" data-menu-logo data-logo-frame="{{ $hdrFrame }}" @class(['size-10 shrink-0 object-contain', ['none' => '', 'card' => 'rounded-xl bg-white p-0.5', 'circle' => 'rounded-full bg-white p-1'][$hdrFrame]])>
                 @else
                     <div class="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-600 text-lg font-bold text-on-brand">{{ mb_substr($brand, 0, 1) }}</div>
                 @endif

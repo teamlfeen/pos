@@ -423,4 +423,25 @@ class MenuDesignTest extends TestCase
         auth()->logout();
         $this->menu($this->riyadh)->assertOk()->assertSee('--bl-c: var(--md-accent)', false)->assertSee('data-brand-loader-logo', false);
     }
+
+    public function test_header_logo_has_no_white_box_by_default_and_the_order_type_buttons_can_move_to_checkout(): void
+    {
+        $this->riyadh->forceFill(['menu_ordering' => ['pickup' => ['on' => true], 'curbside' => ['on' => true]]])->save();
+        Storage::fake('local');
+        $png = UploadedFile::fake()->image('l.png', 200, 200);
+        Storage::disk('local')->put('logos/brand.png', (string) file_get_contents($png->getRealPath()));
+        $est = $this->owner->establishment;
+        $est->update(['settings' => array_replace_recursive($est->settings ?? [], ['invoice' => ['logo' => 'logos/brand.png']])]);
+        // الشعار في الشريط بلا مربع أبيض، وأزرار طريقة الطلب في الصفحة (طلب حسن 12/12)
+        $this->menu($this->riyadh)->assertOk()->assertSee('data-logo-frame="none"', false)->assertSee('data-way-tab="pickup"', false);
+
+        $this->actingAs($this->owner)->get(route('menu-settings.design'))->assertOk()->assertSee('data-header-logo-frame', false)->assertSee('data-ways-pos', false);
+        $this->put(route('menu-settings.design.save'), $this->form(['header' => ['set' => 1, 'items' => ['logo', 'name', 'search'], 'logo_frame' => 'card'], 'ways_pos' => 'off']))->assertSessionHasNoErrors();
+        $d = MenuDesign::defaults($this->owner->establishment->fresh());
+        $this->assertSame(['card', 'off'], [$d['header']['logo_frame'], $d['ways_pos']]);
+        $this->put(route('menu-settings.design.save'), $this->form(['ways_pos' => 'top', 'header' => ['logo_frame' => 'square']]))->assertSessionHasErrors(['ways_pos', 'header.logo_frame']);
+        auth()->logout();
+        // بلا أزرار: لا كتلة في الصفحة ولا نافذة عند الفتح، والطريقة تُسأل عند الإرسال
+        $this->menu($this->riyadh)->assertOk()->assertSee('data-logo-frame="card"', false)->assertDontSee('data-way-tab=', false)->assertSee('id="mWay"', false);
+    }
 }

@@ -230,7 +230,7 @@
 
         @foreach ($d['order'] as $block)
             @if ($block === 'ways')
-        @if ($wayList)
+        @if ($wayList && $d['ways_pos'] === 'page')
             {{-- طرق الطلب أعلى القائمة (TAS-3046): يختار الزبون الطريقة بضغطة، ووقتها ورسومها تحتها --}}
             <section class="mb-5" aria-labelledby="mWaysTitle" data-menu-ways>
                 <h2 id="mWaysTitle" class="sr-only">{{ __('طريقة الطلب') }}</h2>
@@ -1439,7 +1439,7 @@
             paintCart(); paintWay(); status(); loadAcc();
             // الموقع المحفوظ: المنطقة تُحسب بعد تحميل وحدة الخريطة (menu-map.js وحدة مؤجلة)
             document.addEventListener('DOMContentLoaded', () => { try { const l = JSON.parse(localStorage.getItem(LK) || 'null'); if (l && WAYS?.delivery?.zones?.length) pickLoc(l.lat, l.lng); } catch {} });
-            if (WAYS && !way && !document.querySelector('[data-way-tab]')) $('mWay').showModal();
+            if (WAYS && !way && !document.querySelector('[data-way-tab]') && @js($d['ways_pos'] === 'page')) $('mWay').showModal(); // «تُختار عند إتمام الطلب»: تُسأل عند الإرسال فقط
             setInterval(() => { if (!document.hidden) status(); }, 15000);
             return {tab, cart: () => { paintCart(); $('mCart').showModal(); }, way: () => $('mWay').showModal(), where: () => { const c = $('mCart')?.open; if (c) $('mCart').close(); where(c ? () => $('mCart').showModal() : null); }};
         })();

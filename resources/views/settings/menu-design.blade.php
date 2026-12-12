@@ -338,6 +338,8 @@
                                 @endforeach
                             </ol>
                             <div class="mt-2 grid gap-2 sm:grid-cols-3">@foreach (MenuDesign::HEADER_STYLES as $k => $n)<label class="{{ $seg }} !px-2 text-center"><input type="radio" name="header[style]" value="{{ $k }}" class="sr-only" @checked($d['header']['style'] === $k)>{{ __($n) }}</label>@endforeach</div>
+                            <span class="label mt-3">{{ __('إطار الشعار في الشريط') }}</span>
+                            <div class="grid gap-2 sm:grid-cols-3" data-header-logo-frame>@foreach (MenuDesign::HEADER_LOGO_FRAMES as $k => $n)<label class="{{ $seg }} !px-2 text-center"><input type="radio" name="header[logo_frame]" value="{{ $k }}" class="sr-only" @checked($d['header']['logo_frame'] === $k)>{{ __($n) }}</label>@endforeach</div>
                             <p class="mt-1 text-xs text-slate-500">{{ __('الترتيب من بداية الشريط. طريقة الطلب والسلة تظهران حين يكون الطلب مفعّلًا في الفرع، والنقاط في نمط تطبيقات الطلب فقط، و«شفاف فوق الغلاف» يحتاج غلافًا بصورة أو لون.') }}</p></div>
 
                         <div><span class="label">{{ __('التبويبات السفلية') }}</span>
@@ -376,6 +378,9 @@
                         <div><span class="label">{{ __('عرض الأقسام') }}</span>
                             <div class="grid gap-2">@foreach (MenuDesign::CAT_MODES as $k => $n)<label class="{{ $seg }}"><input type="radio" name="cats_mode" value="{{ $k }}" class="sr-only" @checked($d['cats_mode'] === $k)>{{ __($n) }}</label>@endforeach</div>
                             <p class="mt-1 text-xs text-slate-500">{{ __('في «القسم المختار وحده» يرى الزبون أصناف القسم الذي يضغط شريحته فقط.') }}</p></div>
+                        <div><span class="label">{{ __('اختيار طريقة الطلب') }}</span>
+                            <div class="grid gap-2" data-ways-pos>@foreach (MenuDesign::WAYS_POS as $k => $n)<label class="{{ $seg }}"><input type="radio" name="ways_pos" value="{{ $k }}" class="sr-only" @checked($d['ways_pos'] === $k)>{{ __($n) }}</label>@endforeach</div>
+                            <p class="mt-1 text-xs text-slate-500">{{ __('بلا أزرار في الصفحة يختار الزبون الطريقة (محلي، استلام، توصيل…) عند إرسال الطلب، أو من الشريط العلوي إن أضفتها إليه.') }}</p></div>
                         <div><span class="label">{{ __('موضع البحث') }}</span>
                             <div class="grid gap-2">@foreach (MenuDesign::SEARCH_POS as $k => $n)<label class="{{ $seg }}"><input type="radio" name="search" value="{{ $k }}" class="sr-only" @checked($d['search'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
                         <div><span class="label">{{ __('زر + على الصنف') }}</span>
