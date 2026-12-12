@@ -155,6 +155,12 @@ class ProductSizesTest extends TestCase
         $this->assertSame('الحجم', $card['otitle']);
         $this->assertSame(['عادي', 'وسط', 'كبير'], array_column($card['opts'], 'name'));
         $this->assertSame($this->extras->id, $card['opts'][2]['mods'][0]['id']);
+        $this->assertNull($card['img']);
+
+        // الحجم بلا صورة خاصة يأخذ صورة الصنف الأب في البطاقة والنافذة
+        $burger->forceFill(['image_path' => 'product-images/'.$burger->establishment_id.'/'.$burger->id.'-abcdefghij.webp'])->save();
+        $card = collect(app(TableRequests::class)->menu($this->branch->fresh()))->pluck('items')->flatten(1)->firstWhere('name', 'برجر دجاج');
+        $this->assertStringEndsWith('/media/products/'.$burger->id.'-abcdefghij.webp', $card['img']);
 
         app()->setLocale('en');
         $card = collect(app(TableRequests::class)->menu($this->branch->fresh()))->pluck('items')->flatten(1)->firstWhere('name', 'Chicken burger');

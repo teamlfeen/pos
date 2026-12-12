@@ -60,7 +60,7 @@ class TableRequests
         $est = $branch->establishment;
         $out = SoldOutItem::ids($branch->id);
         $incl = (bool) $est->prices_include_vat;
-        $products = Product::with('branchPrices', 'taxRate', 'parent:id,name,name_en,description,description_en,gallery,option_images,variant_options', 'modifierGroups', 'brand:id,name')
+        $products = Product::with('branchPrices', 'taxRate', 'parent:id,name,name_en,description,description_en,image_path,gallery,option_images,variant_options', 'modifierGroups', 'brand:id,name')
             ->where(['establishment_id' => $est->id, 'is_active' => true, 'is_sellable' => true])->orderBy('name')->get();
         $cats = Category::query()->where('establishment_id', $est->id)->orderBy('sort')->orderBy('name')->get(['id', 'public_id', 'name', 'name_en', 'image_path', 'icon'])->keyBy('id');
         // الأسماء بلغة القائمة: الإنجليزي إن كُتب، وإلا العربي

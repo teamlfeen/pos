@@ -570,8 +570,8 @@
                 <button type="button" data-gs="-1" class="absolute start-2 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-slate-900 shadow max-sm:hidden" aria-label="{{ __('السابقة') }}"><svg class="size-4 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
                 <button type="button" data-gs="1" class="absolute end-2 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-slate-900 shadow max-sm:hidden" aria-label="{{ __('التالية') }}"><svg class="size-4 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button>
                 <div id="mDots" class="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center gap-1.5"></div>
-                {{-- الإغلاق أعلى الصورة حين يكون للصنف صورة أو فيديو --}}
-                <button type="button" class="absolute end-3 top-3 z-10 grid size-9 place-items-center rounded-full bg-black/55 text-white shadow backdrop-blur-sm hover:bg-black/70" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}" data-gal-close>✕</button>
+                {{-- الإغلاق أعلى الصورة حين يكون للصنف صورة أو فيديو: 44px ومنطقة لمس أوسع حوله، والضغط عليه لا يصل إلى الصورة فلا يكبّرها (TAS-3404) --}}
+                <button type="button" class="absolute end-2.5 top-2.5 z-20 grid size-11 place-items-center rounded-full bg-black/60 text-white shadow-lg ring-1 ring-white/30 backdrop-blur-sm before:absolute before:-inset-2 before:content-[''] hover:bg-black/75" onclick="event.stopPropagation(); this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}" data-gal-close><svg class="size-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
             </div>
             <div class="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
                 <div class="min-w-0"><h3 id="mItemName" class="text-lg font-bold"></h3><div id="mItemTags" class="mt-1 flex flex-wrap gap-1 empty:hidden"></div><p id="mItemDesc" class="text-sm text-slate-500"></p><p id="mItemCal" class="mt-0.5 text-xs text-slate-500"></p></div>
@@ -1299,6 +1299,12 @@
                 if (on) { box.scrollLeft = fx * img.offsetWidth - box.clientWidth / 2; box.scrollTop = fy * img.offsetHeight - box.clientHeight / 2; }
             });
             $('mZoom').addEventListener('close', () => { $('zSlides').innerHTML = ''; });
+            // الضغط على الخلفية المعتمة فوق النافذة يغلقها (TAS-3404)، إذا بدأ الضغط وانتهى عليها لا عند سحب من داخل النافذة
+            document.querySelectorAll('dialog:not(#mZoom)').forEach(d => {
+                let down = false;
+                d.addEventListener('pointerdown', e => { down = e.target === d; });
+                d.addEventListener('click', e => { if (down && e.target === d) d.close(); down = false; });
+            });
             // «يُطلب معه» (TAS-3125): المكملة المتاحة في المنيو تُضاف بضغطة، وما فيه اختيار إجباري (خيار شراء أو إضافة) يُفتح
             function paintRel() {
                 const list = (cur.rel || []).map(id => MENU[id]).filter(p => p && !p.out), order = !!$('mCartBtn');
