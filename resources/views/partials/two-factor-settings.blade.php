@@ -5,7 +5,7 @@
 @php
     $tz = config('app.display_timezone');
     $labels = ['sms' => __('رمز على الجوال'), 'email' => __('رمز على البريد'), 'totp' => __('تطبيق المصادقة')];
-    $events = ['login' => __('دخول ناجح'), 'failed' => __('كلمة مرور خاطئة'), 'code_failed' => __('رمز تحقق خاطئ')];
+    $events = ['login' => __('دخول ناجح'), 'failed' => __('كلمة مرور خاطئة'), 'code_failed' => __('رمز تحقق خاطئ'), 'logout' => __('تسجيل خروج'), 'remember_rejected' => __('انتهى «تذكرني» على جهاز')];
 @endphp
 <section class="card space-y-4 lg:col-span-2" id="two-factor" data-two-factor>
     <div class="flex flex-wrap items-start justify-between gap-2">

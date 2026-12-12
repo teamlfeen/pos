@@ -35,6 +35,9 @@ class AuthController extends Controller
 
     public function logout(Request $request): RedirectResponse
     {
+        if ($admin = Auth::guard('platform')->user()) {
+            LoginSecurity::log('platform', $admin, 'logout', $request);
+        }
         Auth::guard('platform')->logout();
         $request->session()->regenerateToken();
 

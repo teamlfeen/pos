@@ -39,6 +39,9 @@ class LoginController extends Controller
 
     public function logout(Request $request): RedirectResponse
     {
+        if ($user = Auth::user()) {
+            LoginSecurity::log('web', $user, 'logout', $request);
+        }
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
