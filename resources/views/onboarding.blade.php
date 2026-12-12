@@ -265,7 +265,7 @@
                     @case('sale')
                         @if ($cloud && $restaurant && $branch)
                             {{-- المطعم السحابي: أول طلب من المنيو الإلكتروني، يصل إلى نقطة البيع وشاشة المطبخ (طلب حسن 06/12) --}}
-                            <p class="text-sm">{{ __('شارك رابط منيوك في حساباتك وواتساب. كل طلب يصلك في نقطة البيع وشاشة المطبخ لتؤكده، وتُصدر فاتورته عند الدفع.') }}</p>
+                            <p class="text-sm">{{ __('شارك رابط منيوك في حساباتك وواتساب. كل طلب يصلك في نقطة البيع وشاشة المطبخ لتؤكده، وتُصدر فاتورته عند تسليمه.') }}</p>
                             <div class="mt-4 flex flex-wrap gap-2">
                                 <a href="{{ $branch->menuUrl() }}" target="_blank" rel="noopener" class="btn btn-primary">{{ __('افتح منيوك') }} ↗</a>
                                 @if ($u = $link('menu-settings.index'))<a href="{{ $u }}" class="btn btn-ghost">{{ __('طرق الطلب في المنيو') }}</a>@endif
@@ -274,7 +274,7 @@
                         @endif
                         @if ($cloud)
                             {{-- المتجر السحابي: أول بيع طلب من المتجر، يصل إلى «الطلبات الإلكترونية» --}}
-                            <p class="text-sm">{{ __('شارك رابط متجرك في حساباتك وواتساب. كل طلب يصلك في «الطلبات الإلكترونية»، وتُصدر فاتورته عند تأكيده.') }}</p>
+                            <p class="text-sm">{{ __('شارك رابط متجرك في حساباتك وواتساب. كل طلب يصلك في «الطلبات الإلكترونية»، وتُصدر فاتورته عند تسليمه.') }}</p>
                             <div class="mt-4 flex flex-wrap gap-2">
                                 @if ($store)<a href="{{ $store->url() }}" target="_blank" rel="noopener" class="btn btn-primary">{{ __('افتح متجرك') }} ↗</a>
                                 @elseif ($u = $link('online-stores.index'))<a href="{{ $u }}" class="btn btn-primary">{{ __('أنشئ متجرك') }}</a>

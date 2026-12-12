@@ -60,6 +60,6 @@
     <div class="c m">{{ __('امسح الرمز لمتابعة الطلب.') }}</div>
     <div class="c m">{{ $brand }}</div>
     @if ($phone)<div class="c m">{{ $phone }}</div>@endif
-    <div class="c m">{{ \App\Support\MenuReceipt::invoiceNote($taxed, $paidLabel ?? null) }}</div>
+    <div class="c m">{{ \App\Support\MenuReceipt::invoiceNote($taxed, $paidLabel ?? null, (bool) ($invoiceUrl ?? null)) }}</div>
 </body>
 </html>

@@ -113,21 +113,21 @@ class MenuReceiptTest extends TestCase
         $req = TableRequest::findOrFail($this->deliveryOrder()->json('id'));
         $url = route('branch.menu.receipt', [$this->token(), $req->public_id]);
         $this->get($url)->assertOk()->assertSee('يُدفع عند التوصيل')->assertSee('70.00')
-            ->assertSee('هذا إيصال طلب وليس فاتورة. تصدر الفاتورة عند الدفع.')->assertDontSee('ضريب')->assertDontSee('311111111100003');
+            ->assertSee('هذا إيصال طلب وليس فاتورة. تصدر الفاتورة عند تسليم الطلب.')->assertDontSee('ضريب')->assertDontSee('311111111100003');
         $this->withHeader('Accept-Language', 'en-US,en;q=0.9')->get($url)->assertOk()->assertSee('Pay on delivery')
-            ->assertSee('This is an order receipt, not an invoice. The invoice is issued on payment.')->assertDontSee('VAT')->assertDontSee('tax invoice');
+            ->assertSee('This is an order receipt, not an invoice. The invoice is issued when the order is delivered.')->assertDontSee('VAT')->assertDontSee('tax invoice');
 
         // نص ملف PDF من القالب نفسه
         app()->setLocale('ar');
         $req->refresh();
         $html = view('restaurant.menu-receipt-pdf', \App\Support\MenuReceipt::data($req, [], false) + ['qr' => ''])->render();
         $this->assertStringContainsString('يُدفع عند التوصيل', $html);
-        $this->assertStringContainsString('هذا إيصال طلب وليس فاتورة. تصدر الفاتورة عند الدفع.', $html);
+        $this->assertStringContainsString('هذا إيصال طلب وليس فاتورة. تصدر الفاتورة عند تسليم الطلب.', $html);
         $this->assertStringNotContainsString('ضريب', $html);
 
         $this->owner->establishment->update(['vat_number' => '311111111100003']);
         $html = view('restaurant.menu-receipt-pdf', \App\Support\MenuReceipt::data($req->fresh(), [], false) + ['qr' => ''])->render();
-        $this->assertStringContainsString('هذا إيصال طلب وليس فاتورة ضريبية. تصدر الفاتورة الضريبية عند الدفع.', $html);
+        $this->assertStringContainsString('هذا إيصال طلب وليس فاتورة ضريبية. تصدر الفاتورة الضريبية عند تسليم الطلب.', $html);
         $this->assertStringContainsString('311111111100003', $html);
     }
 

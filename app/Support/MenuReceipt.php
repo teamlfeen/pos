@@ -90,6 +90,8 @@ class MenuReceipt
     public static function payLine(TableRequest $r, string $state, ?string $paidLabel): string
     {
         return match (true) {
+            // أُلغي المدفوع قبل تسليمه (TAS-3398): يُرد المبلغ إلى وسيلة الدفع نفسها
+            $paidLabel !== null && $state === 'rejected' => __('أُلغي الطلب ويُرد المبلغ إلى وسيلة الدفع نفسها'),
             $paidLabel !== null => $paidLabel,
             $state === 'unpaid' => __('بانتظار الدفع الإلكتروني'),
             $state === 'rejected' && $r->pay_request_id && ! $r->paid_at => __('لم يكتمل الدفع'),
@@ -100,14 +102,14 @@ class MenuReceipt
         };
     }
 
-    /** ملاحظة أسفل الإيصال: إيصال وليس فاتورة، ومتى تصدر الفاتورة (الضريبية لمنشأة مسجلة فقط) */
-    public static function invoiceNote(bool $taxed, ?string $paidLabel): string
+    /** ملاحظة أسفل الإيصال: إيصال وليس فاتورة، والفاتورة (الضريبية لمنشأة مسجلة فقط) تصدر عند تسليم الطلب أيًّا كان الدفع (TAS-3398) */
+    public static function invoiceNote(bool $taxed, ?string $paidLabel = null, bool $issued = false): string
     {
         return match (true) {
-            $taxed && $paidLabel !== null => __('هذا إيصال طلب وليس فاتورة ضريبية. تصدر الفاتورة الضريبية عند تأكيد المطعم للطلب.'),
-            $taxed => __('هذا إيصال طلب وليس فاتورة ضريبية. تصدر الفاتورة الضريبية عند الدفع.'),
-            $paidLabel !== null => __('هذا إيصال طلب وليس فاتورة. تصدر الفاتورة عند تأكيد المطعم للطلب.'),
-            default => __('هذا إيصال طلب وليس فاتورة. تصدر الفاتورة عند الدفع.'),
+            $issued && $taxed => __('هذا إيصال طلب وليس فاتورة ضريبية. صدرت الفاتورة الضريبية عند تسليم الطلب.'),
+            $issued => __('هذا إيصال طلب وليس فاتورة. صدرت الفاتورة عند تسليم الطلب.'),
+            $taxed => __('هذا إيصال طلب وليس فاتورة ضريبية. تصدر الفاتورة الضريبية عند تسليم الطلب.'),
+            default => __('هذا إيصال طلب وليس فاتورة. تصدر الفاتورة عند تسليم الطلب.'),
         };
     }
 }

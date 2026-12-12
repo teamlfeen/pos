@@ -7,6 +7,7 @@ use App\Services\MenuOrdering;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * طلب المطعم: يُفتح من نقطة البيع (طاولة أو سفري أو توصيل)، ويُرسل إلى المطبخ على دفعات،
@@ -49,6 +50,18 @@ class RestaurantOrder extends Model
     public function awaitsCashier(): bool
     {
         return ! $this->held && collect($this->items ?? [])->contains(fn ($i) => (float) $i['quantity'] - (float) ($i['sent'] ?? $i['quantity']) > 0.0005);
+    }
+
+    /** طلب المنيو المدفوع إلكترونيًا الذي أنشأ هذا الطلب (TAS-3389) */
+    public function prepaidRequest(): HasOne
+    {
+        return $this->hasOne(TableRequest::class)->whereNotNull('paid_at');
+    }
+
+    /** مدفوع مسبقًا من المنيو وبانتظار التسليم (TAS-3398): الفاتورة تصدر عند تسليمه لا عند الدفع */
+    public function awaitsDelivery(): bool
+    {
+        return $this->status === 'open' && ! $this->invoice_id && $this->prepaidRequest !== null;
     }
 
     public function branch(): BelongsTo

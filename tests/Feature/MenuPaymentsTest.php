@@ -23,7 +23,7 @@ use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
-/** الدفع الإلكتروني في المنيو (TAS-3389): من حساب الدفع للمنشأة، والطلب يصل الكاشير مدفوعًا وتصدر فاتورته عند قبوله */
+/** الدفع الإلكتروني في المنيو (TAS-3389): من حساب الدفع للمنشأة، والطلب يصل الكاشير مدفوعًا وتصدر فاتورته عند تسليمه (TAS-3398) */
 class MenuPaymentsTest extends TestCase
 {
     use RefreshDatabase;
@@ -85,7 +85,7 @@ class MenuPaymentsTest extends TestCase
         return $p->fresh();
     }
 
-    public function test_card_payment_reaches_the_cashier_paid_and_the_invoice_is_issued_on_accept(): void
+    public function test_card_payment_reaches_the_cashier_paid_and_the_invoice_is_issued_on_delivery(): void
     {
         $this->account();
         $this->enable(['pickup' => ['on' => 1, 'minutes' => 15]]);
@@ -113,20 +113,37 @@ class MenuPaymentsTest extends TestCase
         $this->assertNotNull($req->paid_at);
         $this->assertSame('paid', $pay->fresh()->status);
         $this->get($res->json('receipt'))->assertOk()->assertSee('مدفوع إلكترونيًا — مدى')->assertDontSee('data-pay-now', false)
-            ->assertDontSee('عند الاستلام')->assertDontSee('ضريب')->assertSee('هذا إيصال طلب وليس فاتورة. تصدر الفاتورة عند تأكيد المطعم للطلب.');
+            ->assertDontSee('عند الاستلام')->assertDontSee('ضريب')->assertSee('هذا إيصال طلب وليس فاتورة. تصدر الفاتورة عند تسليم الطلب.');
         $this->withHeader('Accept-Language', 'en-US,en;q=0.9')->get($res->json('receipt'))->assertOk()->assertSee('Paid online')
             ->assertSee('This is an order receipt, not an invoice.')->assertDontSee('VAT')->assertDontSee('Tax')->assertDontSee('on receipt');
         $this->withHeader('Accept-Language', 'ar-SA,ar;q=0.9');
 
-        // الكاشير يرى «مدفوع»، والقبول يصدر الفاتورة بالدفعة الإلكترونية ويغلق طلب المطعم بعد إرساله للمطبخ
+        // الكاشير يرى «مدفوع»، والقبول يرسله إلى المطبخ بلا فاتورة (TAS-3398): يبقى مفتوحًا «مدفوع — بانتظار التسليم»
         $this->actingAs($this->owner);
         $list = $this->getJson(route('restaurant.orders', ['register' => $this->register->id]))->json('requests');
         $this->assertTrue($list[0]['paid']);
         $this->assertStringStartsWith('مدفوع إلكترونيًا', $list[0]['paid_label']);
         $this->postJson(route('restaurant.requests.accept', $req), ['register' => $this->register->id])->assertOk();
         $order = RestaurantOrder::findOrFail($req->fresh()->restaurant_order_id);
+        $this->assertSame(['open', null, 'accepted', null], [$order->status, $order->invoice_id, $req->fresh()->status, $p->fresh()->invoice_id]);
+        $this->assertSame(0, Invoice::where('establishment_id', $this->owner->establishment_id)->count());
+        $this->assertSame(0, DB::table('journal_lines')->join('ledger_accounts', 'ledger_accounts.id', '=', 'journal_lines.ledger_account_id')
+            ->where('ledger_accounts.financial_account_id', StorePayments::account($p)->id)->count());
+        $open = collect($this->getJson(route('restaurant.orders', ['register' => $this->register->id]))->json('orders'))->firstWhere('id', $order->id);
+        $this->assertStringStartsWith('مدفوع إلكترونيًا', $open['prepaid']);
+        auth()->logout();
+        $this->get($res->json('receipt'))->assertOk()->assertSee('مؤكد وقيد التحضير')->assertDontSee('>الفاتورة</a>', false)->assertSee('تصدر الفاتورة عند تسليم الطلب.');
+        $this->actingAs($this->owner);
+        // لا يُعدَّل ولا يُدفع مرة أخرى من نقطة البيع
+        $this->putJson($open['update_url'], ['cash_register_id' => $this->register->id, 'service' => 'pickup', 'total' => 90, 'revision' => $open['revision'],
+            'delivery' => ['name' => 'أحمد', 'phone' => '0551234567'], 'items' => [['product_id' => $this->burger->id, 'quantity' => 3]]])->assertUnprocessable()->assertJsonValidationErrors('order');
+        // التسليم يصدر الفاتورة بالدفعة الإلكترونية ويغلق الطلب
+        $done = $this->postJson($open['deliver_url'], ['register' => $this->register->id, 'revision' => $open['revision']])->assertOk();
+        $order->refresh();
         $invoice = Invoice::findOrFail($order->invoice_id);
+        $this->assertSame($invoice->number, $done->json('invoice.number'));
         $this->assertSame(['paid', 'accepted'], [$order->status, $req->fresh()->status]);
+        $this->postJson($open['deliver_url'], ['register' => $this->register->id])->assertUnprocessable(); // مرة واحدة
         $this->assertSame(['issued', '60.00'], [$invoice->status, $invoice->total]);
         $line = $invoice->payments->sole();
         $this->assertSame(['transfer', StorePayments::account($p)->id, $p->id, 'menu'], [$line->method, $line->financial_account_id, $line->meta['online_payment_id'], $line->meta['channel']]);
@@ -137,11 +154,11 @@ class MenuPaymentsTest extends TestCase
             ->where('ledger_accounts.financial_account_id', $line->financial_account_id)->sum('debit');
         $this->assertEqualsWithDelta(60, (float) $gateway, 0.001);
         auth()->logout();
-        $this->get($res->json('receipt'))->assertOk()->assertSee('>الفاتورة</a>', false)->assertDontSee('الفاتورة الضريبية');
+        $this->get($res->json('receipt'))->assertOk()->assertSee('>الفاتورة</a>', false)->assertDontSee('الفاتورة الضريبية')->assertSee('صدرت الفاتورة عند تسليم الطلب.');
         // منشأة مسجلة: «الفاتورة الضريبية» وعبارة الأسعار شاملة الضريبة
         $this->owner->establishment->update(['vat_number' => '311111111100003']);
         $this->get($res->json('receipt'))->assertOk()->assertSee('الفاتورة الضريبية')->assertSee('الأسعار شاملة ضريبة القيمة المضافة.')
-            ->assertSee('مدفوع إلكترونيًا — مدى')->assertSee('تصدر الفاتورة الضريبية عند تأكيد المطعم للطلب.');
+            ->assertSee('مدفوع إلكترونيًا — مدى')->assertSee('صدرت الفاتورة الضريبية عند تسليم الطلب.');
         $this->owner->establishment->update(['vat_number' => null]);
 
         // المرتجع يرد إلى البطاقة نفسها
@@ -232,7 +249,7 @@ class MenuPaymentsTest extends TestCase
         $this->assertSame(['tabby'], PayRequest::sole()->methods);
     }
 
-    public function test_a_paid_scheduled_order_is_invoiced_on_accept_and_reaches_the_kitchen_at_its_time(): void
+    public function test_a_paid_scheduled_order_reaches_the_kitchen_at_its_time_and_is_invoiced_when_served(): void
     {
         $this->travelTo(\Illuminate\Support\Carbon::create(2026, 12, 1, 12, 0, 0, config('app.display_timezone')));
         $this->account();
@@ -243,12 +260,72 @@ class MenuPaymentsTest extends TestCase
         $this->payByCard(PayRequest::sole());
         $this->actingAs($this->owner)->postJson(route('restaurant.requests.accept', $req), ['register' => $this->register->id])->assertOk();
         $order = RestaurantOrder::findOrFail($req->fresh()->restaurant_order_id);
-        // الفاتورة صادرة، والطلب محجوز حتى وقت تحضيره ثم يصل المطبخ ويُغلق
-        $this->assertNotNull($order->invoice_id);
+        // بلا فاتورة (TAS-3398)، والطلب محجوز حتى وقت تحضيره ولا يُسلَّم قبله
+        $this->assertNull($order->invoice_id);
         $this->assertSame(['open', true, 0], [$order->status, $order->held, DB::table('kitchen_tickets')->where('restaurant_order_id', $order->id)->count()]);
+        $this->postJson(route('restaurant.orders.deliver', $order), ['register' => $this->register->id])->assertUnprocessable();
         $this->travelTo(\Illuminate\Support\Carbon::createFromFormat('Y-m-d H:i', $at, config('app.display_timezone'))->subMinutes(19));
         $this->artisan('restaurant:release-scheduled')->assertSuccessful();
         $order->refresh();
-        $this->assertSame(['paid', false, 1], [$order->status, $order->held, DB::table('kitchen_tickets')->where('restaurant_order_id', $order->id)->count()]);
+        $this->assertSame(['open', false, null], [$order->status, $order->held, $order->invoice_id]);
+        // «قُدّم» في شاشة المطبخ = تسليم: تصدر الفاتورة بالدفعة الإلكترونية ويُغلق الطلب
+        $ticket = \App\Models\KitchenTicket::where('restaurant_order_id', $order->id)->sole();
+        $this->postJson(route('kitchen.tickets.update', $ticket), ['status' => 'ready'])->assertOk();
+        $this->assertNull($order->fresh()->invoice_id);
+        $this->postJson(route('kitchen.tickets.update', $ticket), ['status' => 'served'])->assertOk();
+        $order->refresh();
+        $this->assertSame('paid', $order->status);
+        $this->assertSame(['issued', '60.00'], [$order->invoice->status, $order->invoice->total]);
+        $this->artisan('accounting:check')->assertSuccessful();
+    }
+
+    /** TAS-3398: إلغاء المدفوع قبل تسليمه يرد المبلغ إلى الوسيلة نفسها بلا فاتورة ولا مرتجع، والإيصال يقول ذلك */
+    public function test_cancelling_a_paid_order_before_delivery_refunds_it_without_an_invoice(): void
+    {
+        $this->account();
+        // «الدفع قبل التحضير» للاستلام: المدفوع لا يُحجز بانتظار دفع آخر
+        $est = $this->owner->establishment->fresh();
+        $est->settings = ['restaurant_pay' => ['pickup' => 'before']] + ($est->settings ?? []);
+        $est->save();
+        $this->enable(['pickup' => ['on' => 1, 'minutes' => 15]]);
+        $res = $this->order(['method' => 'pickup', 'name' => 'ريم', 'phone' => '0551239999', 'pay' => 'cards'])->assertCreated();
+        $req = TableRequest::sole();
+        $p = $this->payByCard(PayRequest::sole());
+        $this->actingAs($this->owner)->postJson(route('restaurant.requests.accept', $req), ['register' => $this->register->id])->assertOk();
+        $order = RestaurantOrder::findOrFail($req->fresh()->restaurant_order_id);
+        $this->assertSame(['open', false, 1], [$order->status, $order->held, DB::table('kitchen_tickets')->where('restaurant_order_id', $order->id)->count()]);
+        // ولا يُدفع من نقطة البيع
+        $this->postJson(route('pos.store'), ['cash_register_id' => $this->register->id, 'items' => [['product_id' => $this->burger->id, 'quantity' => 2]],
+            'payments' => [['method' => 'cash', 'amount' => 60]], 'restaurant' => ['order_id' => $order->id, 'service' => 'pickup', 'revision' => $order->revision,
+                'items' => [['product_id' => $this->burger->id, 'quantity' => 2]]]])->assertUnprocessable();
+        $this->postJson(route('restaurant.orders.cancel', $order), ['revision' => $order->revision])->assertOk();
+        $this->assertSame('cancelled', $order->fresh()->status);
+        $this->assertEqualsWithDelta(60, (float) $p->fresh()->refunded_amount, 0.001);
+        $this->assertSame(0, Invoice::where('establishment_id', $this->owner->establishment_id)->count());
+        $this->postJson(route('restaurant.orders.deliver', $order), ['register' => $this->register->id])->assertUnprocessable();
+        auth()->logout();
+        $this->get($res->json('receipt'))->assertOk()->assertSee('اعتذر المطعم عن الطلب')->assertSee('أُلغي الطلب ويُرد المبلغ إلى وسيلة الدفع نفسها');
+        $this->artisan('accounting:check')->assertSuccessful();
+    }
+
+    /** TAS-3398: الدفع عند الاستلام كما هو، والفاتورة تصدر حين يدفع الزبون عند الاستلام */
+    public function test_pay_on_pickup_orders_are_invoiced_when_paid_at_the_counter(): void
+    {
+        $this->enable(['pickup' => ['on' => 1, 'minutes' => 15]]);
+        $res = $this->order(['method' => 'pickup', 'name' => 'خالد', 'phone' => '0551238888'])->assertCreated();
+        $req = TableRequest::sole();
+        $this->get($res->json('receipt'))->assertOk()->assertSee('يُدفع عند الاستلام')->assertSee('تصدر الفاتورة عند تسليم الطلب.');
+        $this->actingAs($this->owner)->postJson(route('restaurant.requests.accept', $req), ['register' => $this->register->id])->assertOk();
+        $order = RestaurantOrder::findOrFail($req->fresh()->restaurant_order_id);
+        $open = collect($this->getJson(route('restaurant.orders', ['register' => $this->register->id]))->json('orders'))->firstWhere('id', $order->id);
+        $this->assertNull($open['prepaid']);
+        $this->assertSame(0, Invoice::where('establishment_id', $this->owner->establishment_id)->count());
+        $this->postJson(route('restaurant.orders.deliver', $order), ['register' => $this->register->id])->assertUnprocessable(); // ليس مدفوعًا مسبقًا
+        $this->postJson(route('pos.store'), ['cash_register_id' => $this->register->id, 'items' => [['product_id' => $this->burger->id, 'quantity' => 2]],
+            'payments' => [['method' => 'cash', 'amount' => 60]], 'restaurant' => ['order_id' => $order->id, 'service' => 'pickup', 'revision' => $order->fresh()->revision,
+                'delivery' => ['name' => 'خالد', 'phone' => '0551238888'], 'items' => [['product_id' => $this->burger->id, 'quantity' => 2]]]])->assertSuccessful();
+        $this->assertSame('paid', $order->fresh()->status);
+        $this->assertNotNull($order->fresh()->invoice_id);
+        $this->artisan('accounting:check')->assertSuccessful();
     }
 }

@@ -1782,5 +1782,11 @@
     "تم اكتشاف القارئ": "Scanner detected",
     "قُرئ الرمز: :c": "Code read: :c",
     "أُرسل المستند إلى الطابعة «:p».": "The document was sent to the printer “:p”.",
-    "رفض طلب «:t» المدفوع؟ يُرد المبلغ إلى وسيلة الدفع نفسها، ويظهر للضيف أن المطعم اعتذر عنه.": "Decline the paid order “:t”? The amount is refunded to the same payment method, and the guest sees that the restaurant declined it."
+    "رفض طلب «:t» المدفوع؟ يُرد المبلغ إلى وسيلة الدفع نفسها، ويظهر للضيف أن المطعم اعتذر عنه.": "Decline the paid order “:t”? The amount is refunded to the same payment method, and the guest sees that the restaurant declined it.",
+    "مدفوع — بانتظار التسليم": "Paid — awaiting delivery",
+    "إلغاء واسترداد": "Cancel and refund",
+    "تسليم الطلب رقم :n؟ تصدر فاتورته الآن بالدفعة الإلكترونية.": "Deliver order #:n? Its invoice is issued now against the online payment.",
+    "سُلّم الطلب رقم :n وصدرت الفاتورة :i.": "Order #:n delivered and invoice :i issued.",
+    "إلغاء الطلب رقم :n؟ يُرد المبلغ إلى وسيلة دفع الزبون بلا فاتورة، ويُبلَّغ المطبخ.": "Cancel order #:n? The amount is refunded to the customer’s payment method with no invoice, and the kitchen is notified.",
+    "أُلغي الطلب رقم :n، ويُرد المبلغ إلى الزبون.": "Order #:n cancelled; the amount is being refunded to the customer."
 }

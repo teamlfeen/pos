@@ -1087,6 +1087,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/orders', 'store')->middleware('throttle:120,1')->name('orders.store');
         Route::put('/orders/{order}', 'update')->middleware('throttle:120,1')->name('orders.update');
         Route::post('/orders/{order}/cancel', 'cancel')->name('orders.cancel');
+        Route::post('/orders/{order}/deliver', 'deliver')->name('orders.deliver');
         Route::get('/orders/{order}/bill', 'bill')->name('orders.bill');
         Route::post('/sold-out', 'soldOut')->name('sold-out');
         Route::post('/requests/{tableRequest}/accept', 'acceptRequest')->wherePublicId('tableRequest')->name('requests.accept');

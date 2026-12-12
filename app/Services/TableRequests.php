@@ -315,12 +315,11 @@ class TableRequests
             $data['notes'] = mb_substr(__('الطاولة: :t', ['t' => $req->diningTable->name]).' — '.$data['notes'], 0, 500);
         }
         if ($req->paid_at) {
+            // TAS-3398: المدفوع لا يُحجز بقاعدة «الدفع قبل التحضير»، وفاتورته تصدر عند تسليمه لا عند قبوله
             $data['notes'] = mb_substr(MenuPayments::paidLabel($req).' — '.$data['notes'], 0, 500);
+            $data['prepaid'] = true;
         }
         [$order, $tickets] = $this->orders->save($user, $register, $data, null, $cashier);
-        if ($req->paid_at) { // الفاتورة تصدر تلقائيًا بالدفعة الإلكترونية
-            app(MenuPayments::class)->invoice($req, $order->refresh(), $user, $register);
-        }
         $this->close($req, 'accepted', $user, $order->id);
 
         return [$order, $tickets];

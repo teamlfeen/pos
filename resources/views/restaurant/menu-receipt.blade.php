@@ -139,7 +139,7 @@
                 <p>{{ __('امسح الرمز لمتابعة الطلب.') }}</p>
             </div>
         </footer>
-        <p class="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500 dark:bg-slate-800 dark:text-slate-400">{{ \App\Support\MenuReceipt::invoiceNote($taxed, $paidLabel) }}</p>
+        <p class="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500 dark:bg-slate-800 dark:text-slate-400">{{ \App\Support\MenuReceipt::invoiceNote($taxed, $paidLabel, (bool) $invoiceUrl) }}</p>
     </article>
 
     <nav class="mt-4 grid grid-cols-2 gap-2 print:hidden">

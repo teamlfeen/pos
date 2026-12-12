@@ -144,7 +144,7 @@ class RestaurantOrders
         $this->stamp($invoice, $order);
     }
 
-    /** طلب المنيو المدفوع إلكترونيًا (TAS-3389): فاتورته تُغلق طلب المطعم بعد إرساله إلى المطبخ (المجدول يبقى محجوزًا حتى موعده) */
+    /** طلب المنيو المدفوع إلكترونيًا (TAS-3389): فاتورته عند تسليمه (TAS-3398) تُغلق طلب المطعم */
     public function closePaid(RestaurantOrder $order, Invoice $invoice): void
     {
         // المجدول المحجوز يبقى مفتوحًا بفاتورته حتى يصل المطبخ في موعده (releaseScheduled يغلقه)
@@ -180,7 +180,8 @@ class RestaurantOrders
             $this->fill($order, $register, $data);
             // «الدفع قبل التحضير» لنوع الطلب: يُحفظ ولا يصل المطبخ حتى يُدفع (ما وصل المطبخ قبلها لا يُحجز)
             $wasHeld = (bool) $order->held;
-            $hold = RestaurantOrder::payFirst($register->branch->establishment, $order->service) && ($wasHeld || ! $order->exists || ! $order->tickets()->exists());
+            // والمدفوع مسبقًا من المنيو (TAS-3398) دُفع فلا يُحجز لهذا
+            $hold = empty($data['prepaid']) && RestaurantOrder::payFirst($register->branch->establishment, $order->service) && ($wasHeld || ! $order->exists || ! $order->tickets()->exists());
             // الطلب المجدول من المنيو: يُحجز حتى موعد إرساله إلى المطبخ (الموعد ناقص مدة التحضير)
             if (array_key_exists('release_at', $data)) {
                 $order->release_at = $data['release_at'];
@@ -219,7 +220,8 @@ class RestaurantOrders
         RestaurantOrder::query()->with('branch.establishment')->where(['status' => 'open', 'held' => true])->whereNotNull('release_at')
             ->where('release_at', '<=', now())->orderBy('release_at')->limit(200)->get()
             ->each(function (RestaurantOrder $o) use (&$n) {
-                if (! $o->invoice_id && RestaurantOrder::payFirst($o->branch->establishment, $o->service)) { // المدفوع مسبقًا من المنيو يصل في موعده
+                // المحجوز حتى الدفع ينتظر، والمدفوع مسبقًا من المنيو يصل في موعده (فاتورته عند التسليم، TAS-3398)
+                if (! $o->invoice_id && RestaurantOrder::payFirst($o->branch->establishment, $o->service) && ! $o->prepaidRequest()->exists()) {
                     return;
                 }
                 DB::transaction(function () use ($o, &$n) {
@@ -326,10 +328,38 @@ class RestaurantOrders
         return DB::transaction(function () use ($order, $user, $revision) {
             $order = RestaurantOrder::query()->lockForUpdate()->findOrFail($order->id);
             $this->assertOpen($order, $revision);
+            $prepaid = $order->awaitsDelivery() ? $order->prepaidRequest : null;
             [, $ticketLines] = $this->diff($order->establishment_id, $order->items, []);
             $order->update(['status' => 'cancelled', 'closed_at' => now(), 'revision' => $order->revision + 1]);
+            if ($prepaid) { // المدفوع من المنيو قبل تسليمه (TAS-3398): يُرد المبلغ إلى الوسيلة نفسها، بلا فاتورة ولا مرتجع
+                app(MenuPayments::class)->refund($prepaid, __('أُلغي طلب المنيو :ref قبل تسليمه', ['ref' => \App\Support\MenuReceipt::ref($prepaid)]));
+            }
 
             return $order->held ? [] : $this->ticket($order, $ticketLines, $user); // المحجوز لم يصل المطبخ
+        });
+    }
+
+    /**
+     * تسليم طلب المنيو المدفوع مسبقًا (TAS-3398): تصدر فاتورته الآن بالدفعة الإلكترونية ويُغلق الطلب.
+     * من زر «تسليم» في نقطة البيع، أو حين تُعلَّم كل تذاكره «قُدّم» في شاشة المطبخ. الصندوق: صندوق المسلِّم، وإلا صندوق الطلب.
+     */
+    public function deliver(RestaurantOrder $order, ?User $user, ?CashRegister $register = null, ?int $revision = null): Invoice
+    {
+        return DB::transaction(function () use ($order, $user, $register, $revision) {
+            $order = RestaurantOrder::query()->with('prepaidRequest.branch')->lockForUpdate()->findOrFail($order->id);
+            $this->assertOpen($order, $revision);
+            if (! $order->awaitsDelivery()) {
+                throw ValidationException::withMessages(['order' => __('الطلب رقم :n ليس طلبًا مدفوعًا مسبقًا بانتظار التسليم.', ['n' => $order->number])]);
+            }
+            if ($order->held) {
+                throw ValidationException::withMessages(['order' => __('الطلب رقم :n مجدول ولم يصل المطبخ بعد.', ['n' => $order->number])]);
+            }
+            // بلا صندوق (من شاشة المطبخ): صندوق الطلب إن كانت ورديته مفتوحة، وإلا أي صندوق في الفرع بوردية مفتوحة
+            $register ??= CashRegister::query()->where('branch_id', $order->branch_id)->whereHas('openSession')
+                ->orderByRaw('CASE WHEN id = ? THEN 0 ELSE 1 END', [(int) $order->cash_register_id])->orderBy('id')->first()
+                ?? throw ValidationException::withMessages(['order' => __('افتح وردية على صندوق في الفرع لتصدر فاتورة الطلب رقم :n.', ['n' => $order->number])]);
+
+            return app(MenuPayments::class)->invoice($order->prepaidRequest, $order, $user, $register);
         });
     }
 
@@ -352,6 +382,15 @@ class RestaurantOrders
             // طلب منصة توصيل: «جاهز للاستلام» يصل المنصة حين تجهز كل تذاكره
             if ($ticket->order?->delivery_order_id) {
                 app(DeliveryApps::class)->kitchenReady($ticket->order, $actor);
+            }
+        }
+        // المدفوع من المنيو (TAS-3398): «قُدّم» لكل تذاكره = تسليم، فتصدر فاتورته. تعذّرها (لا وردية مفتوحة) لا يوقف المطبخ، ويسلّمه الكاشير
+        $order = $ticket->order;
+        if ($to === 'served' && $was !== 'served' && $order?->awaitsDelivery() && ! $order->held && $order->tickets()->where('status', '!=', 'served')->doesntExist()) {
+            try {
+                $this->deliver($order, $actor);
+            } catch (ValidationException $e) {
+                \Illuminate\Support\Facades\Log::info('Prepaid menu order not invoiced on serve', ['order' => $order->id, 'error' => collect($e->errors())->flatten()->first()]);
             }
         }
 
@@ -505,6 +544,9 @@ class RestaurantOrders
     {
         if ($order->online_order_id) {
             throw ValidationException::withMessages(['order' => __('هذا طلب إلكتروني. يُحصَّل من «طلبات المتجر الإلكتروني».')]);
+        }
+        if ($order->awaitsDelivery()) {
+            throw ValidationException::withMessages(['order' => __('الطلب رقم :n مدفوع إلكترونيًا من المنيو، فلا تُعدَّل أصنافه ولا يُدفع مرة أخرى. سلّمه من «الطاولات» لتصدر فاتورته.', ['n' => $order->number])]);
         }
     }
 

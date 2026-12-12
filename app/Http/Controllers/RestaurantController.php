@@ -12,6 +12,7 @@ use App\Models\Product;
 use App\Models\RestaurantOrder;
 use App\Models\SoldOutItem;
 use App\Models\TableRequest;
+use App\Services\MenuPayments;
 use App\Services\RestaurantOrders;
 use App\Services\SaleService;
 use App\Services\TableRequests;
@@ -34,7 +35,7 @@ class RestaurantController extends Controller
     {
         abort_unless($request->user()->can('sell'), 403);
         $register = $this->register($request, $request->integer('register'));
-        $orders = RestaurantOrder::with('diningTable:id,public_id,name', 'user:id,public_id,name', 'party:id,public_id,name')
+        $orders = RestaurantOrder::with('diningTable:id,public_id,name', 'user:id,public_id,name', 'party:id,public_id,name', 'prepaidRequest')
             ->where(['branch_id' => $register->branch_id, 'status' => 'open'])->whereNull('online_order_id')->whereNull('delivery_order_id')->orderBy('created_at')->get();
 
         return response()->json([
@@ -177,6 +178,18 @@ class RestaurantController extends Controller
         return response()->json(['ok' => true] + self::ticketUrls($tickets));
     }
 
+    /** تسليم طلب المنيو المدفوع مسبقًا (TAS-3398): تصدر فاتورته بالدفعة الإلكترونية من صندوق الكاشير ويُغلق */
+    public function deliver(Request $request, RestaurantOrder $order, RestaurantOrders $service): JsonResponse
+    {
+        abort_unless($request->user()->can('sell'), 403);
+        $register = $this->register($request, $request->integer('register'));
+        abort_unless($order->branch_id === $register->branch_id, 404);
+        $invoice = $service->deliver($order, $request->user(), $register, $request->filled('revision') ? $request->integer('revision') : null);
+
+        return response()->json(['ok' => true, 'invoice' => ['id' => $invoice->id, 'number' => $invoice->number, 'total' => (float) $invoice->total],
+            'print_url' => route('invoices.print', $invoice)]);
+    }
+
     /** تذكرة المطبخ للطابعة الحرارية: رقم الطلب كبيرًا، والمكان، والأصناف بملاحظاتها، والملغى مشطوبًا */
     public function ticket(Request $request, KitchenTicket $ticket): View
     {
@@ -274,6 +287,9 @@ class RestaurantController extends Controller
             'user' => $o->user?->name, 'minutes' => (int) $o->created_at->diffInMinutes(now()),
             'update_url' => route('restaurant.orders.update', $o), 'cancel_url' => route('restaurant.orders.cancel', $o),
             'bill_url' => route('restaurant.orders.bill', $o),
+            // مدفوع من المنيو بانتظار التسليم (TAS-3398): لا يُفتح في السلة، ويُسلَّم فتصدر فاتورته
+            'prepaid' => $o->awaitsDelivery() ? MenuPayments::paidLabel($o->prepaidRequest) : null,
+            'deliver_url' => route('restaurant.orders.deliver', $o),
         ];
     }
 

@@ -209,15 +209,43 @@
                         const o = t.order_id ? byId[t.order_id] : null, mine = st.table?.id === t.id;
                         return `<button type="button" data-rt="${t.id}" class="flex min-h-20 flex-col items-start justify-between rounded-xl border p-2.5 text-start ${o ? 'border-brand-600 bg-brand-600 text-on-brand' : 'border-slate-300 hover:border-slate-500 dark:border-slate-600'} ${mine ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white dark:ring-offset-slate-900' : ''}">
                             <span class="w-full truncate font-bold">${asked[t.id] ? '● ' : ''}${esc(t.name)}</span>
-                            ${o ? `<span class="text-xs tabular-nums opacity-90">#${o.number} · ${money(o.total)}${o.scheduled ? ' · ' + __('مجدول: :t').replace(':t', o.scheduled) : o.held ? ' · ' + __('غير مدفوع') : ''}${o.waiting ? ' · ' + __('لم يُرسل') : ''}</span><span class="text-xs opacity-80">${ago(o.minutes)}</span>` : `<span class="text-xs text-slate-500">${__(':n مقاعد').replace(':n', t.seats)} · ${__('متاحة')}</span>`}
+                            ${o ? `<span class="text-xs tabular-nums opacity-90">#${o.number} · ${money(o.total)}${o.prepaid ? ' · ' + __('مدفوع — بانتظار التسليم') : ''}${o.scheduled ? ' · ' + __('مجدول: :t').replace(':t', o.scheduled) : o.held ? ' · ' + __('غير مدفوع') : ''}${o.waiting ? ' · ' + __('لم يُرسل') : ''}</span><span class="text-xs opacity-80">${ago(o.minutes)}</span>` : `<span class="text-xs text-slate-500">${__(':n مقاعد').replace(':n', t.seats)} · ${__('متاحة')}</span>`}
                         </button>`;
                     }).join('')}</div>`).join('')
                     : `<p class="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500 dark:border-slate-700">${__('لا توجد طاولات في هذا الفرع.')} ${CFG.tables ? `<a class="font-semibold underline" href="${CFG.tables}">${__('أضف الطاولات')}</a>` : ''}</p>`;
                 const others = data.orders.filter(o => o.service !== 'dine_in' || !o.table_id);
-                $('rOthers').innerHTML = others.length ? others.map(o => `<button type="button" data-ro="${o.id}" class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-start hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800 ${st.order?.id === o.id ? 'ring-2 ring-slate-900 dark:ring-white' : ''}">
+                $('rOthers').innerHTML = others.length ? others.map(o => o.prepaid ? prepaidRow(o) : `<button type="button" data-ro="${o.id}" class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-start hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800 ${st.order?.id === o.id ? 'ring-2 ring-slate-900 dark:ring-white' : ''}">
                         <span class="min-w-0"><span class="block font-semibold">#${o.number} · ${esc(o.service_label)}${o.scheduled ? ` <span class="badge badge-warn">${esc(__('مجدول: :t').replace(':t', o.scheduled))}</span>` : o.held ? ` <span class="badge">${__('بانتظار الدفع')}</span>` : ''}${o.waiting ? ` <span class="badge badge-warn">${__('بانتظار الإرسال')}</span>` : ''}</span><span class="block truncate text-xs text-slate-500">${esc([o.delivery?.name || o.party || (o.delivery?.phone ? '' : __('بدون عميل')), o.delivery?.phone].filter(Boolean).join(' · '))} · ${o.items.length} ${__('صنف')} · ${ago(o.minutes)}</span></span>
                         <b class="shrink-0 tabular-nums">${money(o.total)}</b></button>`).join('')
                     : `<p class="text-sm text-slate-500 sm:col-span-2">${__('لا توجد طلبات سفري أو توصيل مفتوحة.')}</p>`;
+            }
+            // مدفوع من المنيو بانتظار التسليم (TAS-3398): لا يُفتح في السلة، والتسليم يصدر فاتورته بالدفعة الإلكترونية
+            function prepaidRow(o) {
+                return `<div class="flex flex-col gap-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                    <div class="flex items-center justify-between gap-3"><span class="min-w-0"><span class="block font-semibold">#${o.number} · ${esc(o.service_label)} <span class="badge badge-good">${esc(__('مدفوع — بانتظار التسليم'))}</span>${o.scheduled ? ` <span class="badge badge-warn">${esc(__('مجدول: :t').replace(':t', o.scheduled))}</span>` : ''}</span><span class="block truncate text-xs text-slate-500" title="${esc(o.prepaid)}">${esc([o.delivery?.name || o.party, o.delivery?.phone].filter(Boolean).join(' · '))} · ${o.items.length} ${__('صنف')} · ${ago(o.minutes)}</span></span>
+                    <b class="shrink-0 tabular-nums">${money(o.total)}</b></div>
+                    <div class="flex gap-2"><button type="button" data-rdeliver="${o.id}" class="btn btn-primary flex-1 !py-1.5 text-sm" ${o.scheduled ? 'disabled' : ''}>${__('تسليم وإصدار الفاتورة')}</button><button type="button" data-rrefund="${o.id}" class="btn btn-ghost !py-1.5 text-sm">${__('إلغاء واسترداد')}</button></div></div>`;
+            }
+            async function deliver(o) {
+                if (!confirm(__('تسليم الطلب رقم :n؟ تصدر فاتورته الآن بالدفعة الإلكترونية.').replace(':n', o.number))) return;
+                try {
+                    const r = await post(o.deliver_url, {register, revision: o.revision});
+                    const d = await r.json().catch(() => ({}));
+                    if (!r.ok) throw new Error(errText(d));
+                    window.toast?.(__('سُلّم الطلب رقم :n وصدرت الفاتورة :i.').replace(':n', o.number).replace(':i', d.invoice.number), 'success');
+                    refresh();
+                } catch (e) { window.toast?.(e.message, 'error'); }
+            }
+            async function refundOrder(o) {
+                if (!confirm(__('إلغاء الطلب رقم :n؟ يُرد المبلغ إلى وسيلة دفع الزبون بلا فاتورة، ويُبلَّغ المطبخ.').replace(':n', o.number))) return;
+                try {
+                    const r = await post(o.cancel_url, {revision: o.revision});
+                    const d = await r.json().catch(() => ({}));
+                    if (!r.ok) throw new Error(errText(d));
+                    printAll(d.ticket_urls || [d.ticket_url], d.kitchen_print);
+                    window.toast?.(__('أُلغي الطلب رقم :n، ويُرد المبلغ إلى الزبون.').replace(':n', o.number), 'success');
+                    refresh();
+                } catch (e) { window.toast?.(e.message, 'error'); }
             }
             async function tables(reload = false, hint = '') {
                 $('rHint').textContent = hint; $('rHint').classList.toggle('hidden', !hint);
@@ -228,10 +256,12 @@
             $('rTablesDlg').addEventListener('click', e => {
                 const ok = e.target.closest('[data-rq-ok]'), no = e.target.closest('[data-rq-no]');
                 if (ok || no) return handleReq(+(ok || no).dataset[ok ? 'rqOk' : 'rqNo'], !!ok);
+                const dv = e.target.closest('[data-rdeliver]'), rf = e.target.closest('[data-rrefund]');
+                if (dv || rf) { const o = data.orders.find(x => x.id === +(dv || rf).dataset[dv ? 'rdeliver' : 'rrefund']); return o && (dv ? deliver(o) : refundOrder(o)); }
                 const t = e.target.closest('[data-rt]'), o = e.target.closest('[data-ro]');
                 if (t) {
                     const table = data.tables.find(x => x.id === +t.dataset.rt), order = table?.order_id && data.orders.find(x => x.id === table.order_id);
-                    if (order) return open(order);
+                    if (order) return order.prepaid ? deliver(order) : open(order);
                     st.service = 'dine_in'; st.table = table; paint(); $('rTablesDlg').close();
                     if (st.order) flash(__('نُقل الطلب إلى «:t». اضغط «إرسال للمطبخ» ليُحفظ النقل.').replace(':t', table.name));
                     focusScan();
