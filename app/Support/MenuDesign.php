@@ -800,8 +800,8 @@ class MenuDesign
         $mix = fn (int $pct, string $to = 'transparent') => "color-mix(in srgb,var(--md-accent) {$pct}%,$to)";
         $out = ['.md{--md-btn-r:'.self::BUTTON_RADII[$ui['buttons']].'px}'];
         // الأزرار: الشكل لكل زر، والنمط للأزرار الأساسية وزر الإضافة (زر السلة العائم يبقى ممتلئًا ليبقى واضحًا)
-        $out[] = '.md :is(.btn,[data-add],[data-lang-btn],[data-hdr-acct],#mCartBtn,[data-hdr-cart]){border-radius:var(--md-btn-r)}';
-        $btn = '.md :is(.btn-primary,[data-add])';
+        $out[] = '.md :is(.btn,[data-add],[data-step],[data-lang-btn],[data-hdr-acct],#mCartBtn,[data-hdr-cart]){border-radius:var(--md-btn-r)}';
+        $btn = '.md :is(.btn-primary,[data-add],[data-step])';
         $out[] = match ($ui['btn_style']) {
             'soft' => "$btn{background:{$mix(14)}!important;color:var(--md-accent)!important;border-color:transparent!important;box-shadow:none}",
             'outline' => "$btn{background:transparent!important;color:var(--md-accent)!important;border-color:transparent!important;box-shadow:inset 0 0 0 2px var(--md-accent)}",

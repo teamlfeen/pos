@@ -117,7 +117,13 @@
         .md-accent{color:var(--md-accent)}
         .md-cart-fab.flex{animation:mdFab .25s ease-out}.md-cart-fab:active{transform:scale(.98)}
         @keyframes mdFab{from{opacity:0;transform:translateY(1rem)}}
-        @media (prefers-reduced-motion: reduce){.md-cart-fab.flex{animation:none}}
+        /* TAS-3395: نتيجة الإضافة في البطاقة نفسها (العدّاد ينبض) وزر السلة يرتد */
+        .md-pop{animation:mdPop .32s cubic-bezier(.3,1.6,.5,1)}.md-bump{animation:mdBump .45s ease-out}
+        @keyframes mdPop{0%{transform:scale(.7)}100%{transform:scale(1)}}
+        @keyframes mdBump{0%,100%{transform:scale(1)}35%{transform:scale(1.08)}65%{transform:scale(.97)}}
+        [data-step] [data-dec],[data-step] [data-inc]{cursor:pointer;-webkit-tap-highlight-color:transparent}
+        [data-step] [data-dec]:active,[data-step] [data-inc]:active{transform:scale(.88)}
+        @media (prefers-reduced-motion: reduce){.md-cart-fab.flex,.md-pop,.md-bump{animation:none}}
         /* TAS-3046: أيقونات التواصل، وطريقة الطلب المختارة، والقسم المختار وحده */
         .md-social{color:var(--md-accent);border:1px solid color-mix(in srgb,var(--md-accent) 30%,transparent);background:color-mix(in srgb,var(--md-accent) 7%,transparent)}
         .md-social:hover{background:color-mix(in srgb,var(--md-accent) 16%,transparent)}
@@ -914,8 +920,31 @@
             const cartThumb = p => `<span class="grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-slate-100 dark:bg-slate-800" data-cart-thumb>${(p.thumb || p.img)
                 ? `<img src="${esc(p.thumb || p.img)}" alt="" class="size-full object-cover" loading="lazy" decoding="async">`
                 : LOGO ? `<img src="${esc(LOGO)}" alt="" class="size-full bg-white object-contain p-1.5 opacity-80" data-cart-logo>` : `<b class="text-lg text-slate-500">${esc(BRAND.slice(0, 1))}</b>`}</span>`;
-            function paintCart() {
+            // عدّاد الكمية مكان زر + في كل بطاقة (TAS-3395)، بموضع الزر نفسه وشكله
+            const STEP_POS = /^(absolute|bottom-|end-|z-|ms-auto|self-center|mt-2|w-full)/;
+            const TRASH = '<svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>';
+            document.querySelectorAll('[data-add]').forEach(a => {
+                const s = document.createElement('span'), wide = a.classList.contains('w-full');
+                s.dataset.step = a.dataset.add; s.style.display = 'none'; s.setAttribute('role', 'group');
+                s.className = [...a.classList].filter(c => STEP_POS.test(c)).concat(['inline-flex shrink-0 items-center rounded-full bg-brand-600 text-on-brand shadow', wide ? 'h-9 justify-between px-1' : 'h-8']).join(' ');
+                a.after(s);
+            });
+            function paintSteps(pop) {
+                const has = {}; cart.forEach(l => { has[l.id] = (has[l.id] || 0) + l.qty; });
+                document.querySelectorAll('[data-step]').forEach(s => {
+                    const id = +s.dataset.step, n = has[id] || 0, add = s.previousElementSibling;
+                    add.style.display = n ? 'none' : ''; s.style.display = n ? '' : 'none';
+                    if (!n) return;
+                    const lines = cart.filter(l => l.id === id), last = lines.at(-1), gone = lines.length === 1 && last.qty <= Q(id).min + 1e-9, maxed = Q(id).max && last.qty >= Q(id).max - 1e-9;
+                    s.setAttribute('aria-label', MENU[id].name);
+                    s.innerHTML = `<span data-dec class="grid size-8 place-items-center text-lg font-bold" role="button" aria-label="${esc(gone ? T.remove : '−')}">${gone ? TRASH : '−'}</span><b class="min-w-5 px-0.5 text-center text-sm tabular-nums" aria-live="polite">${fmtQ(id, n)}</b><span data-inc class="grid size-8 place-items-center text-lg font-bold ${maxed ? 'opacity-40' : ''}" role="button" aria-label="+">+</span>`;
+                    if (pop === id) { s.classList.remove('md-pop'); void s.offsetWidth; s.classList.add('md-pop'); }
+                });
+                if (pop != null) document.querySelectorAll('#mCartBtn, [data-hdr-cart]').forEach(b => { b.classList.remove('md-bump'); void b.offsetWidth; b.classList.add('md-bump'); });
+            }
+            function paintCart(pop = null) {
                 const n = cart.reduce((s, l) => s + l.qty, 0), sum = cart.reduce((s, l) => s + lineSum(l), 0);
+                paintSteps(pop);
                 const btn = $('mCartBtn'); if (!btn) return;
                 if (btn.hasAttribute('data-always')) $('mSum').classList.toggle('hidden', !n); // سلة الشريط العلوي ظاهرة دائمًا، والمبلغ حين تمتلئ
                 else { btn.classList.toggle('hidden', !n); btn.classList.toggle('flex', !!n); }
@@ -1038,7 +1067,7 @@
                 $('fAtBox').classList.toggle('hidden', !document.querySelector('[name=fWhen][value=scheduled]').checked);
             }
             $('fDay')?.addEventListener('change', () => paintTimes(WAYS[way]));
-            $('fStoreZone')?.addEventListener('change', paintCart);
+            $('fStoreZone')?.addEventListener('change', () => paintCart());
             document.querySelectorAll('[name=fWhen]').forEach(r => r.addEventListener('change', () => paintTimes(WAYS[way])));
             // موقع الزبون: المنطقة ورسومها تظهر فورًا، والخادم يتحقق مرة أخرى
             function pickLoc(lat, lng) {
@@ -1236,13 +1265,22 @@
                 const key = id + '|' + mods.map(o => o.id).sort().join(',') + '|' + note;
                 const same = cart.find(l => l.key === key);
                 same ? same.qty = clampQ(id, same.qty + q) : cart.push({key, id, qty: q, mods, note});
-                save(); paintCart(); toast(MENU[id].name + ' ✓');
+                save(); paintCart(id);
             }
             // زر + على البطاقة (TAS-3156): يضيف مباشرة أو يفتح التفاصيل حسب إعداد التاجر، والبطاقة نفسها تفتح التفاصيل
+            // وعدّاد الصنف المضاف (TAS-3395): + يزيد آخر سطر له، و− ينقصه، وسلة الحذف حين يبقى سطر واحد بأقل كمية
             document.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', e => {
-                const add = e.target.closest('[data-add]');
+                const add = e.target.closest('[data-add]'), d = e.target.closest('[data-dec],[data-inc]');
+                if (d) return stepLine(+b.dataset.p, d.hasAttribute('data-inc') ? 1 : -1);
+                if (e.target.closest('[data-step]')) return;
                 add && ADD_DIRECT ? quickAdd(MENU[+add.dataset.add]) : openItem(+b.dataset.p);
             }));
+            function stepLine(id, dir) {
+                const i = cart.findLastIndex(l => l.id === id); if (i < 0) return;
+                const l = cart[i], q = Q(id), next = Math.round((l.qty + dir * q.step) * 1000) / 1000;
+                if (next < q.min - 1e-9) cart.splice(i, 1); else l.qty = clampQ(id, next);
+                save(); paintCart(dir > 0 ? id : null);
+            }
 
             async function post(url, body) {
                 const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf}, body: JSON.stringify(body)});
