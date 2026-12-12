@@ -10,6 +10,7 @@ use App\Models\TableRequest;
 use App\Services\BranchMenu;
 use App\Services\Loyalty;
 use App\Services\MenuOrdering;
+use App\Services\MenuPayments;
 use App\Services\MenuSlug;
 use App\Services\RestaurantOrders;
 use App\Services\StoreCustomers;
@@ -80,12 +81,16 @@ class TableMenuController extends Controller
         if (! RestaurantOrders::branchOn($branch)) {
             // منيو التجزئة (TAS-2970): طلب إلكتروني على متجر الفرع، ويتابعه العميل من رابطه
             $order = $ordering->retailOrder($branch, $data, $customer);
+            // الدفع الإلكتروني (TAS-3389): صفحة الدفع في متجر الفرع بالطريقة المختارة
+            $pay = $order->status === 'pending_payment' ? StoreDomain::route('store.pay', $order->public_token) : null;
 
-            return response()->json(['id' => null, 'number' => $order->number, 'track' => StoreDomain::route('store.track', $order->public_token)], 201);
+            return response()->json(['id' => null, 'number' => $order->number, 'track' => StoreDomain::route('store.track', $order->public_token), 'pay_url' => $pay], 201);
         }
         $req = $ordering->order($branch, $data, $customer);
+        // الدفع الإلكتروني (TAS-3389): الطلب ينتظر الدفع، والزبون إلى صفحته ثم إلى الإيصال
+        $pay = $req->status === MenuPayments::UNPAID ? app(MenuPayments::class)->start($req, $req->contact['pay'], $request->ip()) : null;
 
-        return response()->json(['id' => $req->id, 'number' => MenuReceipt::ref($req), 'receipt' => route('branch.menu.receipt', [$token, $req->public_id], false)], 201);
+        return response()->json(['id' => $req->id, 'number' => MenuReceipt::ref($req), 'receipt' => route('branch.menu.receipt', [$token, $req->public_id], false), 'pay_url' => $pay], 201);
     }
 
     /** صفحة تأكيد الطلب وإيصاله (TAS-3140): رابط دائم برمز الطلب العشوائي، فيه رمز QR للمتابعة والطباعة والتحميل */

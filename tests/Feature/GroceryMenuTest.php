@@ -204,6 +204,29 @@ class GroceryMenuTest extends TestCase
         $this->assertSame(0, \App\Models\TableRequest::where('branch_id', $branch->id)->count());
     }
 
+    /** منيو التجزئة يعرض طرق دفع متجر الفرع (TAS-3389): البطاقة تحجز الطلب «بانتظار الدفع» وتنقل الزبون إلى صفحة الدفع في المتجر */
+    public function test_retail_menu_pays_online_through_the_branch_store(): void
+    {
+        config(['hyperpay.mode' => 'simulator', 'hyperpay.token' => null, 'hyperpay.entities' => ['mada' => null, 'card' => null, 'applepay' => null, 'default' => null]]);
+        $est = $this->owner->establishment;
+        $register = \App\Models\CashRegister::whereHas('openSession')->firstOrFail();
+        $branch = $register->branch;
+        $branch->forceFill(['menu_ordering' => ['pickup' => ['on' => true]]])->save();
+        $est->forceFill(['addons' => ['online_store', 'digital_menu']])->save();
+        $this->product->forceFill(['is_active' => true])->save();
+        \Illuminate\Support\Facades\DB::table('addon_prices')->where('addon_key', 'store_online_payment')->delete();
+        $store = \App\Models\OnlineStore::create(['establishment_id' => $est->id, 'branch_id' => $branch->id, 'location_id' => $register->location_id,
+            'slug' => 'grocery-pay', 'name' => 'بقالة الحي', 'is_active' => true, 'pickup' => true, 'delivery' => false, 'addons' => ['store_online_payment'], 'payments_status' => 'approved']);
+        \Illuminate\Support\Facades\DB::table('stock_levels')->updateOrInsert(['location_id' => $register->location_id, 'product_id' => $this->product->id], ['quantity' => 50]);
+        $this->assertContains('cards', array_column(\App\Services\MenuOrdering::forMenu($branch->fresh())['methods']['pickup']['pay'], 'key'));
+
+        $res = $this->postJson(route('branch.menu.order', $branch->menu_token), ['method' => 'pickup', 'name' => 'سارة', 'phone' => '0551234567', 'pay' => 'cards',
+            'items' => [['product_id' => $this->product->id, 'quantity' => 1]]])->assertCreated();
+        $order = \App\Models\OnlineOrder::where('online_store_id', $store->id)->sole();
+        $this->assertSame(['pending_payment', 'card'], [$order->status, $order->payment_method]);
+        $this->assertSame(\App\Support\StoreDomain::route('store.pay', $order->public_token), $res->json('pay_url'));
+    }
+
     /** نافذة الصنف فيها قسم البقالة والفيديو، وصفحة المنتج في المتجر تعرض الفيديو بلا صوت */
     public function test_product_dialog_section_and_store_page_video(): void
     {

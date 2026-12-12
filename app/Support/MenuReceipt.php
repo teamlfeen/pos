@@ -18,6 +18,8 @@ class MenuReceipt
         $o = $r->restaurantOrder;
 
         return match (true) {
+            $r->status === \App\Services\MenuPayments::UNPAID => ['unpaid', __('بانتظار الدفع')],
+            $r->status === 'rejected' && ! $r->handled_by && $r->pay_request_id => ['rejected', __('لم يكتمل الدفع')],
             $r->status === 'rejected' || $o?->status === 'cancelled' => ['rejected', __('اعتذر المطعم عن الطلب')],
             $o?->status === 'paid' => ['paid', __('مدفوع ومكتمل')],
             $ready => ['ready', match ($r->service) {
@@ -75,6 +77,9 @@ class MenuReceipt
             'lines' => $lines, 'subtotal' => $subtotal, 'fee' => $fee, 'vat' => $vat, 'total' => (float) $r->total,
             'pricesIncludeVat' => (bool) $est->prices_include_vat,
             'invoiceUrl' => $invoice?->public_token ? StoreDomain::route('invoices.public', $invoice->public_token) : null,
+            // الدفع الإلكتروني (TAS-3389): رابط الدفع ما دام مفتوحًا، ووسيلة الدفع بعد تأكيده
+            'payUrl' => $state === 'unpaid' && ($pay = \App\Models\PayRequest::find($r->pay_request_id)) && $pay->state() === 'open' ? StoreDomain::route('store.lfeen', $pay->token) : null,
+            'paidLabel' => \App\Services\MenuPayments::paidLabel($r),
         ];
     }
 }

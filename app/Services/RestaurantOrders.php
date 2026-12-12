@@ -144,6 +144,15 @@ class RestaurantOrders
         $this->stamp($invoice, $order);
     }
 
+    /** طلب المنيو المدفوع إلكترونيًا (TAS-3389): فاتورته تُغلق طلب المطعم بعد إرساله إلى المطبخ (المجدول يبقى محجوزًا حتى موعده) */
+    public function closePaid(RestaurantOrder $order, Invoice $invoice): void
+    {
+        // المجدول المحجوز يبقى مفتوحًا بفاتورته حتى يصل المطبخ في موعده (releaseScheduled يغلقه)
+        $order->fill(['invoice_id' => $invoice->id, 'paid' => (float) $invoice->total, 'total' => (float) $invoice->total, 'revision' => $order->revision + 1]
+            + ($order->held ? [] : ['status' => 'paid', 'closed_at' => now()]))->save();
+        $this->stamp($invoice, $order);
+    }
+
     /** إلغاء الطلب الإلكتروني يُلغي طلب المطعم المربوط به، وما وصل المطبخ يُلغى بتذكرة */
     public function cancelOnline(OnlineOrder $online, ?User $user): void
     {
@@ -210,7 +219,7 @@ class RestaurantOrders
         RestaurantOrder::query()->with('branch.establishment')->where(['status' => 'open', 'held' => true])->whereNotNull('release_at')
             ->where('release_at', '<=', now())->orderBy('release_at')->limit(200)->get()
             ->each(function (RestaurantOrder $o) use (&$n) {
-                if (RestaurantOrder::payFirst($o->branch->establishment, $o->service)) {
+                if (! $o->invoice_id && RestaurantOrder::payFirst($o->branch->establishment, $o->service)) { // المدفوع مسبقًا من المنيو يصل في موعده
                     return;
                 }
                 DB::transaction(function () use ($o, &$n) {
@@ -222,7 +231,7 @@ class RestaurantOrders
                         'price' => $i['price'] ?? null, 'discount' => $i['discount'] ?? null, 'note' => $i['note'] ?? null,
                         'modifiers' => isset($i['modifiers']) ? array_column($i['modifiers'], 'id') : null], fn ($v) => $v !== null), $order->items ?? []);
                     [$items, $ticketLines] = $this->diff($order->establishment_id, [], $lines);
-                    $order->fill(['items' => $items, 'held' => false, 'revision' => $order->revision + 1])->save();
+                    $order->fill(['items' => $items, 'held' => false, 'revision' => $order->revision + 1] + ($order->invoice_id ? ['status' => 'paid', 'closed_at' => now()] : []))->save();
                     $this->ticket($order, $ticketLines, null);
                     $n++;
                 });

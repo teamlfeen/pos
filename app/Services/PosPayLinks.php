@@ -428,7 +428,8 @@ class PosPayLinks
     /** شجرة طرق الدافع مقصورة على ما اختاره الكاشير ومتاح الآن في المتجر */
     public function tree(PayRequest $req): array
     {
-        $allowed = array_diff((array) $req->methods, self::DIRECT); // صفحة الرابط للبطاقات فقط
+        // صفحة الرابط للبطاقات فقط، وطلب المنيو يختار فيها تابي أو تمارا أيضًا (TAS-3389)
+        $allowed = $req->table_request_id ? (array) $req->methods : array_diff((array) $req->methods, self::DIRECT);
         $tree = array_map(fn ($g) => ['children' => array_values(array_filter($g['children'], fn ($c) => in_array($c['brand'] ?? $c['method'], $allowed, true)))] + $g,
             $this->payments->methodTree($req->store, $this->payments->configured($req->store)));
 
@@ -446,7 +447,7 @@ class PosPayLinks
             throw ValidationException::withMessages(['lfeen_pay' => $this->closedMessage($req)]);
         }
         $key = $method === 'card' ? (string) $brand : $method;
-        if (in_array($key, self::DIRECT, true) || ! in_array($key, (array) $req->methods, true) || ! in_array($key, array_column($this->available($req->store), 'key'), true)) { // الرابط المرسل يبقى بطرقه ولو غيّر التاجر الإعداد بعده
+        if ((in_array($key, self::DIRECT, true) && ! $req->table_request_id) || ! in_array($key, (array) $req->methods, true) || ! in_array($key, array_column($this->available($req->store), 'key'), true)) { // الرابط المرسل يبقى بطرقه ولو غيّر التاجر الإعداد بعده
             throw ValidationException::withMessages(['payment' => __('طريقة الدفع غير متاحة الآن.')]);
         }
 
@@ -460,6 +461,13 @@ class PosPayLinks
             return match ($req->state()) {
                 'paid' => __('دُفع العربون وحُجز موعدك، شكرًا لك.'),
                 'expired' => __('انتهت مهلة الدفع. احجز الموعد من جديد.'),
+                default => __('أُلغي رابط الدفع.'),
+            };
+        }
+        if ($req->table_request_id) { // طلب المنيو (TAS-3389)
+            return match ($req->state()) {
+                'paid' => __('دُفع الطلب ووصل إلى المطعم، شكرًا لك.'),
+                'expired' => __('انتهت مهلة الدفع. أرسل الطلب من المنيو من جديد.'),
                 default => __('أُلغي رابط الدفع.'),
             };
         }
@@ -490,6 +498,9 @@ class PosPayLinks
         }
         if ($req?->isTopup()) { // شحن الرصيد المدفوع مسبقًا (TAS-3372)
             return \App\Wallet\Prepaid::paid($req, $p);
+        }
+        if ($req?->table_request_id) { // طلب المنيو الإلكتروني (TAS-3389)
+            return app(MenuPayments::class)->paid($req, $p);
         }
         if ($req && $req->invoice_id === null) {
             return $req->pendingSale() ? $this->issue($req, $p) : false;

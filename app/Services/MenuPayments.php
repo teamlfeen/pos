@@ -1,0 +1,264 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Branch;
+use App\Models\CashRegister;
+use App\Models\Invoice;
+use App\Models\OnlinePayment;
+use App\Models\OnlineStore;
+use App\Models\PayRequest;
+use App\Models\RestaurantOrder;
+use App\Models\TableRequest;
+use App\Models\User;
+use App\Payments\GatewayException;
+use App\Support\BranchBrand;
+use App\Support\MenuReceipt;
+use App\Support\StoreDomain;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * الدفع الإلكتروني في المنيو (TAS-3389): البطاقات وApple Pay وتابي وتمارا من حساب الدفع للمنشأة (الإعدادات ← الدفع الإلكتروني)،
+ * مع «الدفع في المطعم/عند الاستلام». الطرق المسموحة لكل طريقة طلب في menu_ordering[طريقة]['pay'].
+ *
+ * المسار: الطلب يُحفظ «unpaid» فلا يصل الكاشير، وله رابط دفع (PayRequest.table_request_id) على صفحة LFEEN Pay نفسها.
+ * عند تأكيد الدفع (PosPayLinks::settle) يصير الطلب «pending» مدفوعًا ويُبلَّغ الكاشير، وعند قبوله تُصدر فاتورته تلقائيًا
+ * بسطر الدفع الإلكتروني في حساب مدفوعات المتجر (فيرد المرتجع إلى الوسيلة نفسها)، ويُغلق طلب المطعم مدفوعًا بعد وصوله المطبخ.
+ * الرفض يرد المبلغ إلى الوسيلة نفسها.
+ */
+class MenuPayments
+{
+    /** خيارات الدفع بترتيب العرض: في المطعم/عند الاستلام، والبطاقات (مدى وفيزا وماستركارد وApple Pay)، وتابي، وتمارا */
+    public const KEYS = ['venue', 'cards', 'tabby', 'tamara'];
+
+    public const ONLINE = ['cards', 'tabby', 'tamara'];
+
+    /** حالة طلب المنيو قبل تأكيد الدفع */
+    public const UNPAID = 'unpaid';
+
+    /** مهلة الدفع بالدقائق */
+    public const MINUTES = 30;
+
+    public function __construct(private readonly PosPayLinks $links) {}
+
+    /** عنوان «الدفع لاحقًا» حسب طريقة الطلب */
+    public static function venueLabel(string $method): string
+    {
+        return match ($method) { 'dine_in' => __('الدفع في المطعم'), 'delivery' => __('الدفع عند الاستلام'), default => __('الدفع عند استلام الطلب') };
+    }
+
+    /**
+     * الافتراضي لطريقة طلب: كل الطرق الإلكترونية، و«الدفع في المطعم» إلا حين يشترط المطعم الدفع قبل التحضير لهذا النوع
+     * (restaurant_pay = before)، فيُدفع إلكترونيًا مسبقًا. @return list<string>
+     */
+    public static function defaults(Branch $branch, string $method): array
+    {
+        $service = MenuOrdering::SERVICE[$method] ?? 'pickup';
+
+        return RestaurantOrder::payFirst($branch->establishment, $service) ? self::ONLINE : self::KEYS;
+    }
+
+    /** المتجر الذي يمر عبره الدفع: حساب الدفع للمنشأة (متجر الفرع أولًا) بطريقة جاهزة */
+    public function store(Branch $branch): ?OnlineStore
+    {
+        return app(Bookings::class)->payStore($branch->establishment, $branch->id);
+    }
+
+    /**
+     * الطرق الإلكترونية الجاهزة في حساب الدفع: cards بأنواعها (mada، card، applepay)، وtabby، وtamara.
+     *
+     * @return array<string, list<string>>
+     */
+    public function ready(?OnlineStore $store): array
+    {
+        if (! $store) {
+            return [];
+        }
+        $keys = array_column($this->links->available($store), 'key');
+        $cards = array_values(array_intersect(PosPayLinks::CARD_BRANDS, $keys));
+
+        return array_filter(['cards' => $cards, 'tabby' => array_intersect(['tabby'], $keys), 'tamara' => array_intersect(['tamara'], $keys)]);
+    }
+
+    /**
+     * خيارات الدفع للزبون في طريقة طلب: المسموح في الإعداد مما هو جاهز الآن. بلا طريقة إلكترونية جاهزة يبقى «الدفع في المطعم»
+     * ولو أوقفه التاجر، حتى لا يتعطل الطلب.
+     *
+     * @return list<array{key: string, label: string, hint: ?string}>
+     */
+    public function options(Branch $branch, string $method, ?array $allowed = null, ?array $ready = null): array
+    {
+        $allowed ??= MenuOrdering::settings($branch)[$method]['pay'] ?? self::KEYS;
+        $ready ??= $this->ready($this->store($branch));
+        $out = [];
+        foreach (self::KEYS as $k) {
+            if (! in_array($k, $allowed, true) || ($k !== 'venue' && empty($ready[$k]))) {
+                continue;
+            }
+            $out[] = match ($k) {
+                'venue' => ['key' => 'venue', 'label' => self::venueLabel($method), 'hint' => null],
+                'cards' => ['key' => 'cards', 'label' => in_array('applepay', $ready['cards'], true) ? __('البطاقة أو Apple Pay') : __('البطاقة البنكية'),
+                    'hint' => implode(__('، '), array_map(fn ($b) => __(OnlinePayment::METHODS[$b]), $ready['cards']))],
+                'tabby' => ['key' => 'tabby', 'label' => __('تابي'), 'hint' => __('قسّمها على 4 دفعات بلا فوائد')],
+                'tamara' => ['key' => 'tamara', 'label' => __('تمارا'), 'hint' => __('قسّمها على دفعات بلا فوائد')],
+            };
+        }
+        if (! $out) {
+            $out[] = ['key' => 'venue', 'label' => self::venueLabel($method), 'hint' => null];
+        }
+
+        return $out;
+    }
+
+    /**
+     * منيو التجزئة (TAS-2970): الدفع عبر إتمام طلب متجر الفرع نفسه، بطرقه الظاهرة فيه (card وtabby وtamara) والدفع عند الاستلام إن أتاحه.
+     *
+     * @return list<array{key: string, label: string, hint: ?string}>
+     */
+    public function retailOptions(Branch $branch, string $method, OnlineStore $store): array
+    {
+        $payments = app(StorePayments::class);
+        $on = $payments->methods($store);
+        $ready = array_filter(['cards' => in_array('card', $on, true) ? $payments->cardBrands($store) : [],
+            'tabby' => array_intersect(['tabby'], $on), 'tamara' => array_intersect(['tamara'], $on)]);
+        $allowed = MenuOrdering::settings($branch)[$method]['pay'] ?? self::KEYS;
+        $allowed = $payments->cod($store) ? $allowed : array_values(array_diff($allowed, ['venue']));
+
+        return $this->options($branch, $method, $ready ? $allowed : ['venue'], $ready);
+    }
+
+    /** يتحقق من اختيار الزبون (null = الدفع في المطعم إن كان متاحًا) ويعيد المفتاح */
+    public function choose(Branch $branch, string $method, ?string $key): string
+    {
+        $keys = array_column($this->options($branch, $method), 'key');
+        $key ??= in_array('venue', $keys, true) ? 'venue' : null;
+        if ($key === null || ! in_array($key, $keys, true)) {
+            throw ValidationException::withMessages(['pay' => $key === null ? __('اختر طريقة الدفع.') : __('طريقة الدفع غير متاحة الآن. اختر طريقة أخرى.')]);
+        }
+
+        return $key;
+    }
+
+    /**
+     * رابط الدفع لطلب محفوظ «unpaid»: البطاقات إلى صفحة LFEEN Pay (تفتح بوابة الدفع مباشرة إن أمكن)، وتابي وتمارا إلى صفحة المزود.
+     * تعذّر بدء تابي أو تمارا (رفض أو عطل) يُلغي الطلب فلا يبقى معلّقًا، والسبب للزبون.
+     *
+     * @throws ValidationException
+     */
+    public function start(TableRequest $req, string $key, ?string $ip = null): string
+    {
+        $branch = $req->branch;
+        $store = $this->store($branch) ?? throw ValidationException::withMessages(['pay' => __('الدفع الإلكتروني غير متاح الآن.')]);
+        $ready = $this->ready($store);
+        $est = $branch->establishment;
+        $c = (array) $req->contact;
+        $lines = array_map(fn ($i) => ['name' => $i['name'], 'sku' => (string) $i['product_id'], 'quantity' => (float) $i['quantity'],
+            'price' => round((float) $i['total'] / max(0.001, (float) $i['quantity']), 2), 'line_total' => (float) $i['total']], $req->items ?? []);
+        if (($c['fee'] ?? 0) > 0) {
+            $lines[] = ['name' => __('رسوم التوصيل'), 'sku' => 'delivery', 'quantity' => 1.0, 'price' => (float) $c['fee'], 'line_total' => (float) $c['fee']];
+        }
+        $pay = PayRequest::create([
+            'establishment_id' => $est->id, 'online_store_id' => $store->id, 'table_request_id' => $req->id, 'party_id' => $req->party_id,
+            'token' => rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '='), 'source' => 'customer',
+            'sender_name' => Str::limit(trim(BranchBrand::name($branch, $est).($branch->name ? ' – '.$branch->name : '')), 120, ''),
+            'methods' => $ready[$key] ?? [], 'phone' => $c['phone'] ?? null, 'amount' => (float) $req->total, 'status' => 'open',
+            'expires_at' => now()->addMinutes(self::MINUTES),
+            'sale' => ['reference' => MenuReceipt::ref($req), 'vat' => round(array_sum(array_map(fn ($i) => (float) ($i['vat'] ?? 0), $req->items ?? [])), 2), 'lines' => $lines],
+        ]);
+        $req->update(['pay_request_id' => $pay->id]);
+        if ($key === 'cards') {
+            return StoreDomain::route('store.lfeen', $pay->token);
+        }
+        try {
+            $p = $this->links->start($pay, $key, null, $ip);
+        } catch (ValidationException|GatewayException $e) {
+            $pay->update(['status' => 'cancelled', 'cancelled_at' => now()]);
+            $req->update(['status' => 'rejected', 'handled_at' => now()]);
+            $msg = $e instanceof ValidationException ? collect($e->errors())->flatten()->first() : __('تعذّر بدء الدفع الآن. جرّب طريقة أخرى أو حاول بعد قليل.');
+
+            throw ValidationException::withMessages(['pay' => $msg]);
+        }
+
+        return $p->redirect_url ? ($p->gateway === 'lfeen' ? $p->redirect_url : \App\Http\Controllers\LfeenPaymentController::payUrl($p)) : StoreDomain::route('store.lfeen', $pay->token);
+    }
+
+    /**
+     * دفعة مؤكدة على رابط طلب المنيو (من StorePayments::apply داخل معاملته): الطلب يصل الكاشير مدفوعًا.
+     * false = لم يعد الطلب ينتظر الدفع (أُلغي، أو دُفع من قبل)، فتُسترد الدفعة.
+     */
+    public function paid(PayRequest $pay, OnlinePayment $p): bool
+    {
+        $req = TableRequest::with('branch')->whereKey($pay->table_request_id)->lockForUpdate()->first();
+        if (! $req || $req->status !== self::UNPAID || $req->paid_at || $pay->status !== 'open' || abs((float) $p->amount - (float) $req->total) > 0.005) {
+            return false;
+        }
+        $req->update(['status' => 'pending', 'paid_at' => now(), 'created_at' => now()]); // يظهر للكاشير من وقت الدفع
+        $pay->update(['status' => 'paid', 'paid_at' => now()]);
+        $c = (array) $req->contact;
+        $title = __('طلب :m مدفوع من المنيو: :name', ['m' => MenuOrdering::requestLabel($req), 'name' => $c['name'] ?? '']);
+        $what = implode(__('، '), array_map(fn ($i) => $i['quantity'].' × '.$i['name'], array_slice($req->items ?? [], 0, 4))).(count($req->items ?? []) > 4 ? '…' : '');
+        DB::afterCommit(fn () => app(TableRequests::class)->announce($req, $title, $what));
+
+        return true;
+    }
+
+    /** الدفعة المؤكدة على طلب المنيو، أو null */
+    public static function payment(TableRequest $req): ?OnlinePayment
+    {
+        return $req->pay_request_id && $req->paid_at ? OnlinePayment::where(['pay_request_id' => $req->pay_request_id, 'status' => 'paid'])->latest('id')->first() : null;
+    }
+
+    /** وصف الدفع للكاشير والزبون: «مدفوع — مدى» */
+    public static function paidLabel(TableRequest $req): ?string
+    {
+        if (! $p = self::payment($req)) {
+            return null;
+        }
+        // اسم الوسيلة مترجمًا (StorePayments::label نص عربي مركّب للمراجع)
+        $m = isset(StorePayments::BNPL_NAMES[$p->provider]) ? __(StorePayments::BNPL_NAMES[$p->provider])
+            : __(OnlinePayment::METHODS[$p->method] ?? 'البطاقة البنكية').($p->brand && $p->method !== 'mada' && strcasecmp($p->brand, 'mada') ? ' ('.$p->brand.')' : '');
+
+        return __('مدفوع إلكترونيًا — :m', ['m' => $m]);
+    }
+
+    /**
+     * فاتورة الطلب المدفوع عند قبوله (داخل معاملة القبول): أصنافه ورسوم التوصيل بسعر الطلب، وسطر الدفع الإلكتروني
+     * في حساب مدفوعات المتجر بتفاصيله (فيرد المرتجع إلى الوسيلة نفسها)، ثم يُغلق طلب المطعم مدفوعًا.
+     */
+    public function invoice(TableRequest $req, RestaurantOrder $order, ?User $user, CashRegister $register): Invoice
+    {
+        $p = self::payment($req) ?? throw ValidationException::withMessages(['request' => __('لم يُعثر على دفعة الطلب.')]);
+        $user ??= User::where('establishment_id', $req->establishment_id)->where('role', 'owner')->orderBy('id')->firstOrFail();
+        $c = (array) $req->contact;
+        $items = array_map(fn ($i) => array_filter(['product_id' => $i['product_id'], 'quantity' => $i['quantity'], 'modifiers' => $i['modifiers'] ?? null], fn ($v) => $v !== null), $req->items ?? []);
+        if (($c['fee'] ?? 0) > 0) {
+            $items[] = ['product_id' => OnlineOrderService::deliveryProduct($req->establishment_id)->id, 'quantity' => 1, 'price' => (float) $c['fee']];
+        }
+        $invoice = app(SaleService::class)->create($register, [
+            'items' => $items, 'party_id' => $req->party_id, 'expected_total' => (float) $p->amount,
+            'notes' => mb_substr(__('طلب من المنيو (:m) :ref', ['m' => MenuOrdering::requestLabel($req), 'ref' => MenuReceipt::ref($req)]), 0, 250),
+            'payments' => [[
+                'method' => 'transfer', 'amount' => (float) $p->amount, 'financial_account_id' => StorePayments::account($p)->id,
+                'reference' => Str::limit(StorePayments::label($p).' '.$p->merchant_reference, 100, ''), 'meta' => ['channel' => 'menu'] + PosPayLinks::paymentMeta($p),
+            ]],
+        ], $user);
+        $p->update(['invoice_id' => $invoice->id]);
+        PayRequest::whereKey($req->pay_request_id)->update(['invoice_id' => $invoice->id]);
+        app(RestaurantOrders::class)->closePaid($order, $invoice);
+        Log::info('Menu order invoiced from its online payment', ['request' => $req->id, 'invoice' => $invoice->id, 'payment' => $p->id]);
+
+        return $invoice;
+    }
+
+    /** رفض الطلب المدفوع: يُرد المبلغ إلى الوسيلة نفسها */
+    public function refund(TableRequest $req, string $reason): void
+    {
+        if ($p = self::payment($req)) {
+            DB::afterCommit(fn () => app(StorePayments::class)->refundReturn($p->fresh(), (float) $p->amount, $reason)
+                || Log::warning('Menu order refund failed', ['request' => $req->id, 'payment' => $p->id]));
+        }
+    }
+}

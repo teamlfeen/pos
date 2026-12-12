@@ -3,10 +3,10 @@
     $title = $number ? __('طلب رقم :n', ['n' => $number]) : __('تم إرسال طلبك');
     $tone = match ($state) {
         'rejected' => 'border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300',
-        'pending' => 'border-slate-300 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200',
+        'pending', 'unpaid' => 'border-slate-300 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200',
         default => 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900',
     };
-    $live = in_array($state, ['pending', 'accepted', 'held'], true);
+    $live = in_array($state, ['unpaid', 'pending', 'accepted', 'held'], true);
 @endphp
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
@@ -53,12 +53,14 @@
             @if ($state === 'pending')<span class="size-2 animate-pulse rounded-full bg-current"></span>@endif{{ $stateLabel }}
         </p>
         @if ($state === 'pending')<p class="mt-2 text-sm text-slate-500 dark:text-slate-400">{{ __('يصدر رقم الطلب بعد تأكيد المطعم، وتتحدث هذه الصفحة تلقائيًا.') }}</p>@endif
+        @if ($state === 'unpaid')<p class="mt-2 text-sm text-slate-500 dark:text-slate-400">{{ $payUrl ? __('يصل طلبك إلى المطعم بعد إتمام الدفع.') : __('انتهت مهلة الدفع. أرسل الطلب من المنيو من جديد.') }}</p>@endif
+        @if ($payUrl)<a href="{{ $payUrl }}" class="btn btn-primary mt-3 w-full justify-center" data-pay-now>{{ __('أكمل الدفع') }}</a>@endif
     </section>
 
     {{-- الإيصال --}}
     <article class="rc-card rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-5">
         <header class="flex items-center gap-3 border-b border-dashed border-slate-300 pb-3 dark:border-slate-700">
-            <img src="{{ route('branch.menu.logo', $branch->menuKey()) }}" alt="" class="size-12 shrink-0 rounded-xl object-cover" width="48" height="48">
+            <img src="{{ route('branch.menu.logo', [$branch->menuKey(), 'clear' => 1]) }}" alt="" class="size-12 shrink-0 rounded-xl object-cover" width="48" height="48">
             <div class="min-w-0">
                 <div class="truncate text-lg font-bold">{{ $brand }}</div>
                 <div class="truncate text-sm text-slate-500 dark:text-slate-400">{{ $branchName }}</div>
@@ -72,6 +74,7 @@
             <div><div class="text-xs text-slate-500 dark:text-slate-400">{{ __('طريقة الاستلام') }}</div><div class="font-semibold">{{ $method }}</div></div>
             <div><div class="text-xs text-slate-500 dark:text-slate-400">{{ __('الموعد') }}</div><div class="font-semibold">{{ $at ?: __('في أقرب وقت') }}</div></div>
             <div><div class="text-xs text-slate-500 dark:text-slate-400">{{ __('وقت الطلب') }}</div><div class="font-semibold tabular-nums" dir="ltr">{{ $placed->format('Y-m-d H:i') }}</div></div>
+            @if ($paidLabel)<div class="col-span-2"><div class="text-xs text-slate-500 dark:text-slate-400">{{ __('الدفع') }}</div><div class="font-semibold" data-paid>{{ $paidLabel }}</div></div>@endif
             @if ($table)<div><div class="text-xs text-slate-500 dark:text-slate-400">{{ __('الطاولة') }}</div><div class="font-semibold">{{ $table }}</div></div>@endif
             @if ($guests)<div><div class="text-xs text-slate-500 dark:text-slate-400">{{ __('عدد الأشخاص') }}</div><div class="font-semibold tabular-nums">{{ $guests }}</div></div>@endif
         </div>
@@ -116,7 +119,7 @@
             @if ($fee > 0)<div class="flex justify-between"><dt>{{ __('رسوم التوصيل') }}</dt><dd class="tabular-nums">{{ $f($fee) }} ⃁</dd></div>@endif
             @if ($vat > 0)<div class="flex justify-between text-slate-500 dark:text-slate-400"><dt>{{ __('ضريبة القيمة المضافة (مشمولة)') }}</dt><dd class="tabular-nums">{{ $f($vat) }} ⃁</dd></div>@endif
             <div class="flex justify-between pt-1 text-lg font-bold"><dt>{{ __('الإجمالي') }}</dt><dd class="tabular-nums">{{ $f($total) }} ⃁</dd></div>
-            <p class="text-xs text-slate-500 dark:text-slate-400">{{ __('الأسعار شاملة ضريبة القيمة المضافة، والدفع عند الاستلام ما لم يُتفق على غير ذلك.') }}</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400">{{ $paidLabel ? __('الأسعار شاملة ضريبة القيمة المضافة، ودُفع الطلب إلكترونيًا.') : __('الأسعار شاملة ضريبة القيمة المضافة، والدفع عند الاستلام ما لم يُتفق على غير ذلك.') }}</p>
         </dl>
 
         @if ($gift || $notes)
@@ -136,7 +139,7 @@
                 <p>{{ __('امسح الرمز لمتابعة الطلب.') }}</p>
             </div>
         </footer>
-        <p class="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500 dark:bg-slate-800 dark:text-slate-400">{{ __('هذا إيصال طلب وليس فاتورة ضريبية. تصدر الفاتورة الضريبية عند الدفع.') }}</p>
+        <p class="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500 dark:bg-slate-800 dark:text-slate-400">{{ $paidLabel ? __('هذا إيصال طلب وليس فاتورة ضريبية. تصدر الفاتورة الضريبية عند تأكيد المطعم للطلب.') : __('هذا إيصال طلب وليس فاتورة ضريبية. تصدر الفاتورة الضريبية عند الدفع.') }}</p>
     </article>
 
     <nav class="mt-4 grid grid-cols-2 gap-2 print:hidden">

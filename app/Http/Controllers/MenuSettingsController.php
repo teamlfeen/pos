@@ -8,6 +8,7 @@ use App\Models\ProductBranchPrice;
 use App\Models\TableRequest;
 use App\Services\BranchMenu;
 use App\Services\MenuOrdering;
+use App\Services\MenuPayments;
 use App\Services\MenuSlug;
 use App\Support\Addons;
 use App\Support\CustomTheme;
@@ -38,6 +39,9 @@ class MenuSettingsController extends Controller
         return view('settings.menu', [
             'addon' => Addons::on($est, 'restaurant') || Addons::on($est, 'digital_menu'), 'branches' => $food, 'branch' => $branch,
             'settings' => $branch ? MenuOrdering::settings($branch) : null,
+            // الطرق الإلكترونية الجاهزة في حساب الدفع (TAS-3389)
+            'payReady' => $branch ? app(MenuPayments::class)->ready(app(MenuPayments::class)->store($branch)) : [],
+            'payNames' => ['cards' => __('البطاقات، Apple Pay'), 'tabby' => __('تابي'), 'tamara' => __('تمارا')],
             'menuDomain' => $est->domains()->where('purpose', 'menu')->first(),
             'tables' => $branch ? $branch->diningTables()->where('is_active', true)->count() : 0,
             'today' => $branch ? TableRequest::query()->where('branch_id', $branch->id)->whereNotNull('service')->where('created_at', '>=', now(config('app.display_timezone'))->startOfDay()->tz(config('app.timezone')))

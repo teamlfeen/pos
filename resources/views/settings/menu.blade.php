@@ -64,6 +64,8 @@
                         <span @class(['badge', 'badge-success' => $on->isNotEmpty()])>{{ $on->isNotEmpty() ? __('الطلب متاح') : __('للعرض فقط') }}</span>
                     </div>
                     <p class="mb-4 text-sm text-slate-500">{{ __('فعّل ما يوفره الفرع. يختار الزبون الطريقة أولًا ثم الأصناف، ويصل طلبه إلى نقطة البيع («الطاولات» ← طلبات الضيوف) لتأكيده، ثم إلى المطبخ بنوعه.') }}</p>
+                    <p class="mb-4 text-sm text-slate-500" data-pay-hint>{{ $payReady ? __('الدفع الإلكتروني من حساب الدفع للمنشأة: يدفع الزبون عند الطلب، ويصل الطلب مدفوعًا وتصدر فاتورته عند تأكيده، والمرتجع يُرد إلى الوسيلة نفسها.') : __('لإتاحة الدفع في المنيو بالبطاقة، Apple Pay، تابي، تمارا، فعّلها من «الإعدادات ← الدفع الإلكتروني».') }}
+                        <a href="{{ route('online-payments.index') }}" class="font-semibold underline">{{ __('الدفع الإلكتروني') }}</a></p>
                     <div class="grid gap-3 md:grid-cols-2">
                         @foreach (\App\Services\MenuOrdering::methods($branch) as $m => $label)
                             @php $s = $settings[$m]; @endphp
@@ -136,6 +138,17 @@
                                             <input id="dArea" name="ordering[delivery][area]" maxlength="200" class="input" value="{{ old('ordering.delivery.area', $s['area']) }}" placeholder="{{ __('مثل: أحياء شمال الرياض') }}">
                                         </div>
                                     @endif
+                                    {{-- طرق الدفع المسموحة (TAS-3389): الإلكترونية من حساب الدفع للمنشأة، وغير الجاهز معطّل --}}
+                                    <fieldset class="col-span-2" data-pay-keys>
+                                        <legend class="label">{{ __('طرق الدفع') }}</legend>
+                                        <input type="hidden" name="ordering[{{ $m }}][pay_sent]" value="1">
+                                        <div class="flex flex-wrap gap-x-4 gap-y-1.5 text-sm">
+                                            @foreach (\App\Services\MenuPayments::KEYS as $k)
+                                                @php $ok = $k === 'venue' || ! empty($payReady[$k]); @endphp
+                                                <label @class(['flex items-center gap-1.5', 'text-slate-400' => ! $ok])><input type="checkbox" name="ordering[{{ $m }}][pay][]" value="{{ $k }}" @checked(in_array($k, old("ordering.$m.pay", $s['pay']), true)) @disabled(! $ok)>@if (! $ok && in_array($k, $s['pay'], true))<input type="hidden" name="ordering[{{ $m }}][pay][]" value="{{ $k }}">@endif {{ $k === 'venue' ? \App\Services\MenuPayments::venueLabel($m) : $payNames[$k] }}</label>
+                                            @endforeach
+                                        </div>
+                                    </fieldset>
                                 </div>
                             </fieldset>
                         @endforeach

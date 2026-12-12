@@ -99,7 +99,9 @@ class MenuOrdering
             $fields[$f] = in_array($v, ['required', 'optional', 'off'], true) ? $v : $req;
         }
 
-        return [
+        // طرق الدفع المسموحة لكل طريقة (TAS-3389)، والافتراضي حسب وقت الدفع في المطعم
+        $pay = fn (string $m) => isset($s[$m]['pay']) ? array_values(array_intersect(MenuPayments::KEYS, (array) $s[$m]['pay'])) : MenuPayments::defaults($branch, $m);
+        $out = [
             'dine_in' => [
                 // السحابي بلا صالة فلا طلب محلي (BUG-3291)
                 'on' => (bool) $get('dine_in', 'on', false) && ! $branch->isCloud(), 'minutes' => (int) $get('dine_in', 'minutes', 15), 'timing' => $timing('dine_in', 'now'),
@@ -114,6 +116,11 @@ class MenuOrdering
                 'zones' => self::cleanZones((array) $get('delivery', 'zones', [])),
             ],
         ];
+        foreach ($out as $m => $x) {
+            $out[$m]['pay'] = $pay($m);
+        }
+
+        return $out;
     }
 
     /** دخول العميل للطلب كما اختاره التاجر، والدخول بلا مزوّد رسائل يعود إلى العميل السريع */
@@ -377,6 +384,9 @@ class MenuOrdering
             $r["ordering.$m.on"] = ['nullable', 'boolean'];
             $r["ordering.$m.minutes"] = ['nullable', 'integer', 'min:0', 'max:240'];
             $r["ordering.$m.timing"] = ['nullable', 'in:'.implode(',', self::TIMING)];
+            $r["ordering.$m.pay"] = ['nullable', 'array'];
+            $r["ordering.$m.pay.*"] = ['in:'.implode(',', MenuPayments::KEYS)];
+            $r["ordering.$m.pay_sent"] = ['nullable', 'boolean'];
         }
         foreach (array_keys(self::CAR_FIELDS) as $f) {
             $r["ordering.curbside.fields.$f"] = ['nullable', 'in:required,optional,off'];
@@ -413,7 +423,9 @@ class MenuOrdering
         $out = [];
         foreach ($cur as $m => $def) {
             $v = (array) ($in[$m] ?? []);
-            $out[$m] = ['on' => (bool) ($v['on'] ?? false) && ! ($m === 'dine_in' && $branch->isCloud()), 'minutes' => (int) ($v['minutes'] ?? $def['minutes']), 'timing' => $v['timing'] ?? $def['timing']];
+            $out[$m] = ['on' => (bool) ($v['on'] ?? false) && ! ($m === 'dine_in' && $branch->isCloud()), 'minutes' => (int) ($v['minutes'] ?? $def['minutes']), 'timing' => $v['timing'] ?? $def['timing'],
+                // طرق الدفع (TAS-3389): النموذج يرسل pay_sent فتُقرأ القائمة ولو فارغة (فارغة = الدفع في المطعم)، وغيره يبقيها كما هي
+                'pay' => ! empty($v['pay_sent']) || isset($v['pay']) ? (array_values(array_intersect(MenuPayments::KEYS, (array) ($v['pay'] ?? []))) ?: ['venue']) : $def['pay']];
         }
         $din = (array) ($in['dine_in'] ?? []);
         $out['dine_in'] += [
@@ -515,12 +527,14 @@ class MenuOrdering
         $open = BranchMenu::openNow($branch);
         $methods = [];
         $store = RestaurantOrders::branchOn($branch) ? null : self::store($branch);
+        $mp = app(MenuPayments::class);
+        $ready = $store ? null : $mp->ready($mp->store($branch));
         foreach (self::enabled($branch) as $m) {
             $x = $s[$m];
             if ($store) {
                 // التجزئة: فوري في ساعات المنيو، والتوصيل بمناطق المتجر ورسومه (يحسبها المتجر عند الطلب)
                 $zones = $m === 'delivery' ? $store->activeZones()->get()->map(fn ($z) => ['id' => $z->id, 'name' => $z->name, 'fee' => (float) $z->fee, 'min' => $z->minOrder(), 'free_over' => $z->freeOver()])->all() : [];
-                $methods[$m] = ['label' => self::label($branch, $m), 'minutes' => $x['minutes'], 'timing' => 'now', 'now' => $open, 'slots' => [], 'next' => null]
+                $methods[$m] = ['label' => self::label($branch, $m), 'minutes' => $x['minutes'], 'timing' => 'now', 'now' => $open, 'slots' => [], 'next' => null, 'pay' => $mp->retailOptions($branch, $m, $store)]
                     + ($m === 'delivery' ? ['fee' => $zones ? 0.0 : (float) ($store->delivery_fee ?? 0), 'min' => 0.0, 'area' => $x['area'], 'zones' => [], 'store_zones' => $zones,
                         'terms' => $zones ? self::deliveryTerms($zones) : self::deliveryTerms([['fee' => (float) ($store->delivery_fee ?? 0), 'min' => (float) $store->min_order,
                             'free_over' => $store->free_delivery_over !== null ? (float) $store->free_delivery_over : null]])] : []);
@@ -530,7 +544,7 @@ class MenuOrdering
             $slots = $x['timing'] !== 'now' ? self::slots($branch, $m) : [];
             $methods[$m] = ['label' => self::label($branch, $m), 'minutes' => $x['minutes'], 'timing' => $x['timing'],
                 // الفوري متاح في ساعات العمل فقط، والمجدول متى وُجدت مواعيد
-                'now' => $x['timing'] !== 'scheduled' && $open, 'slots' => $slots,
+                'now' => $x['timing'] !== 'scheduled' && $open, 'slots' => $slots, 'pay' => $mp->options($branch, $m, $x['pay'], $ready),
                 'next' => isset($slots[0]) ? $slots[0]['label'].' '.$slots[0]['slots'][0]['time'] : null,
             ] + match ($m) {
                 'dine_in' => ['seating' => array_map(fn ($k) => ['key' => $k, 'label' => __(self::SEATING[$k])], $x['seating']),
@@ -633,6 +647,7 @@ class MenuOrdering
             'gift.card' => ['nullable', 'string', 'max:200'],
             'gift.hide_price' => ['nullable', 'boolean'],
             'notes' => ['nullable', 'string', 'max:300'],
+            'pay' => ['nullable', 'in:'.implode(',', MenuPayments::KEYS)], // طريقة الدفع (TAS-3389)، والغائب = في المطعم
         ];
     }
 
@@ -660,8 +675,15 @@ class MenuOrdering
         }
         // الأصناف الظاهرة في المنيو فقط، بخطوة كل صنف وحدّيه
         $this->requests->lines($branch, $data['items']);
+        $store = self::store($branch);
+        $keys = array_column(app(MenuPayments::class)->retailOptions($branch, $data['method'], $store), 'key');
+        $pay = $data['pay'] ?? (in_array('venue', $keys, true) ? 'venue' : null);
+        if ($pay === null || ! in_array($pay, $keys, true)) {
+            throw ValidationException::withMessages(['pay' => $pay === null ? __('اختر طريقة الدفع.') : __('طريقة الدفع غير متاحة الآن. اختر طريقة أخرى.')]);
+        }
 
-        return app(OnlineOrderService::class)->place(self::store($branch), [
+        return app(OnlineOrderService::class)->place($store, [
+            'payment' => match ($pay) { 'cards' => 'card', 'venue' => null, default => $pay },
             'fulfilment' => $data['method'], 'name' => $data['name'], 'phone' => $data['phone'],
             'address' => $data['address'] ?? null, 'lat' => $data['lat'] ?? null, 'lng' => $data['lng'] ?? null, 'zone_id' => $data['zone_id'] ?? null,
             'notes' => mb_substr(collect(['من المنيو الإلكتروني', filled($data['landmark'] ?? null) ? __('علامة مميزة: :m', ['m' => trim($data['landmark'])]) : null,
@@ -709,6 +731,7 @@ class MenuOrdering
                 throw ValidationException::withMessages(['guests' => __('أقصى عدد للأشخاص :n.', ['n' => $s['max_guests']])]);
             }
         }
+        $pay = app(MenuPayments::class)->choose($branch, $method, $data['pay'] ?? null);
         [$items, $total] = $this->requests->lines($branch, $data['items']);
         $fee = 0.0;
         $zone = null;
@@ -743,13 +766,19 @@ class MenuOrdering
             'point_id' => $point['id'] ?? null,
             'landmark' => $method === 'delivery' ? (trim((string) ($data['landmark'] ?? '')) ?: null) : null,
             'gift' => $method === 'delivery' ? self::gift($data) : null,
+            'pay' => $pay === 'venue' ? null : $pay,
         ], fn ($v) => $v !== null && $v !== '');
 
         $req = TableRequest::create([
             'establishment_id' => $branch->establishment_id, 'branch_id' => $branch->id, 'dining_table_id' => $table?->id, 'kind' => 'order', 'service' => $method,
             'items' => $items, 'total' => round($total + $fee, 2), 'guests' => $method === 'dine_in' ? ($data['guests'] ?? null) : null,
             'notes' => trim((string) ($data['notes'] ?? '')) ?: null, 'contact' => $contact, 'party_id' => $customer?->id,
+            // الدفع الإلكتروني: لا يصل الكاشير حتى يتأكد الدفع (MenuPayments::paid يبلّغه)
+            'status' => $pay === 'venue' ? 'pending' : MenuPayments::UNPAID,
         ]);
+        if ($pay !== 'venue') {
+            return $req;
+        }
         $what = implode(__('، '), array_map(fn ($i) => $i['quantity'].' × '.$i['name'], array_slice($items, 0, 4))).(count($items) > 4 ? '…' : '');
         $title = $at ? __('طلب :m مجدول :t من المنيو: :name', ['m' => self::label($branch, $method), 't' => $contact['time'], 'name' => $contact['name']])
             : __('طلب :m من المنيو: :name', ['m' => self::label($branch, $method), 'name' => $contact['name']]);

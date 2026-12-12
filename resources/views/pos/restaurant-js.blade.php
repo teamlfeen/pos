@@ -166,10 +166,11 @@
                     <div class="flex items-start justify-between gap-2"><span class="min-w-0"><b class="block truncate">${esc(x.table)}</b><span class="text-xs text-slate-500">${esc(x.service ? __('من المنيو') : x.kind_label)}</span></span>
                         <span class="shrink-0 text-xs text-slate-500" title="${esc(__('وصل الطلب'))}">${x.minutes < 1 ? __('الآن') : __('قبل :t').replace(':t', ago(x.minutes))}</span></div>
                     ${x.when ? `<div class="mt-2"><span class="badge ${x.when.late ? 'badge-bad' : 'badge-warn'}" data-req-when="${x.when.late ? 'late' : 'due'}">${esc((x.when.late ? __('فات موعده: :t') : __('مجدول: :t')).replace(':t', x.when.label))}</span></div>` : ''}
+                    ${x.paid ? `<div class="mt-2"><span class="badge badge-success" data-req-paid>${esc(x.paid_label || __('مدفوع'))}</span></div>` : ''}
                     ${x.name || x.phone ? `<div class="mt-2 flex flex-wrap items-center gap-x-2 text-sm"><b>${esc(x.name || '')}</b>${x.phone ? `<a href="tel:${esc(x.phone)}" class="tabular-nums text-slate-600 underline-offset-2 hover:underline dark:text-slate-300" dir="ltr">${esc(x.phone)}</a>` : ''}</div>` : ''}
                     ${x.details ? `<div class="mt-0.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">${esc(x.details)}${x.map ? ` · <a href="${esc(x.map)}" target="_blank" rel="noopener" class="underline">${__('الموقع')}</a>` : ''}</div>` : (x.map ? `<a href="${esc(x.map)}" target="_blank" rel="noopener" class="mt-0.5 text-xs underline">${__('الموقع')}</a>` : '')}
                     ${x.kind === 'order' ? `<ul class="mt-1.5 space-y-0.5 text-sm">${x.items.map(i => `<li>${+i.quantity} × ${esc(i.name)}${i.mods ? ` <span class="text-xs text-slate-500">(${esc(i.mods)})</span>` : ''}${i.note ? ` <span class="text-xs text-slate-500">— ${esc(i.note)}</span>` : ''}</li>`).join('')}</ul>
-                        <div class="mt-1 text-xs text-slate-500">${[x.guests ? __(':n أشخاص').replace(':n', x.guests) : '', x.notes ? esc(x.notes) : '', __('الإجمالي التقديري') + ' ' + money(x.total)].filter(Boolean).join(' · ')}</div>` : ''}
+                        <div class="mt-1 text-xs text-slate-500">${[x.guests ? __(':n أشخاص').replace(':n', x.guests) : '', x.notes ? esc(x.notes) : '', (x.paid ? __('المدفوع') : __('الإجمالي التقديري')) + ' ' + money(x.total)].filter(Boolean).join(' · ')}</div>` : ''}
                     <div class="mt-auto flex gap-2 pt-2">
                         <button type="button" data-rq-ok="${x.id}" class="btn btn-primary flex-1 !py-1.5 text-sm">${x.kind === 'order' ? (x.scheduled ? __('تأكيد (يصل المطبخ في وقت تحضيره)') : __('تأكيد وإرسال للمطبخ')) : __('تم')}</button>
                         ${x.kind === 'order' ? `<button type="button" data-rq-no="${x.id}" class="btn btn-ghost !py-1.5 text-sm">${__('رفض')}</button>` : ''}
@@ -177,7 +178,7 @@
             }
             async function handleReq(id, ok) {
                 const x = (data.requests || []).find(r => r.id === id);
-                if (!x || (!ok && !confirm(__('رفض طلب «:t»؟ يظهر للضيف أن المطعم اعتذر عنه.').replace(':t', x.table)))) return;
+                if (!x || (!ok && !confirm((x.paid ? __('رفض طلب «:t» المدفوع؟ يُرد المبلغ إلى وسيلة الدفع نفسها، ويظهر للضيف أن المطعم اعتذر عنه.') : __('رفض طلب «:t»؟ يظهر للضيف أن المطعم اعتذر عنه.')).replace(':t', x.table)))) return;
                 document.querySelectorAll(`[data-rq-ok="${id}"],[data-rq-no="${id}"]`).forEach(b => b.disabled = true);
                 try {
                     const r = await fetch(ok ? x.accept_url : x.reject_url, {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf}, body: JSON.stringify({register})});

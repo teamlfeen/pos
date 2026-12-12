@@ -85,7 +85,7 @@ class PayRequest extends Model
     /** رابط من نقطة البيع: على فاتورة صادرة (TAS-3003)، أو على طلب لا تُصدر فاتورته إلا بعد الدفع (TAS-3017) */
     public function forInvoice(): bool
     {
-        return $this->invoice_id !== null || $this->cash_register_id !== null || $this->appointment_id !== null || $this->isTopup();
+        return $this->invoice_id !== null || $this->cash_register_id !== null || $this->appointment_id !== null || $this->table_request_id !== null || $this->isTopup();
     }
 
     /** شحن الرصيد المدفوع مسبقًا من حساب العميل (TAS-3372) */
@@ -105,10 +105,16 @@ class PayRequest extends Model
         return $this->belongsTo(Appointment::class);
     }
 
+    /** طلب المنيو الإلكتروني المدفوع مسبقًا (TAS-3389) */
+    public function tableRequest(): BelongsTo
+    {
+        return $this->belongsTo(TableRequest::class);
+    }
+
     /** طلب نقطة البيع ينتظر الدفع ولم تصدر فاتورته بعد */
     public function pendingSale(): bool
     {
-        return $this->invoice_id === null && $this->appointment_id === null && ! $this->isTopup() && $this->sale !== null;
+        return $this->invoice_id === null && $this->appointment_id === null && $this->table_request_id === null && ! $this->isTopup() && $this->sale !== null;
     }
 
     /**
@@ -122,7 +128,7 @@ class PayRequest extends Model
 
     public function scopeUnpaidDrafts(Builder $q): Builder
     {
-        return $q->whereNull('invoice_id')->whereNull('appointment_id')->whereNull('purpose')->whereNotNull('sale')->whereNotNull('cash_register_id')->whereNull('draft_closed_at')
+        return $q->whereNull('invoice_id')->whereNull('appointment_id')->whereNull('table_request_id')->whereNull('purpose')->whereNotNull('sale')->whereNotNull('cash_register_id')->whereNull('draft_closed_at')
             ->where(fn ($q) => $q->where('status', 'cancelled')->orWhere(fn ($q) => $q->where('status', 'open')->where('expires_at', '<=', now())));
     }
 

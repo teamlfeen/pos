@@ -700,9 +700,11 @@
                             @if (! empty($ways['delivery']['area']))<p class="text-xs text-slate-500">{{ __('نوصل إلى: :a', ['a' => $ways['delivery']['area']]) }}</p>@endif
                         </div>
                         <div><label class="label" for="mNotes">{{ __('ملاحظة (اختياري)') }}</label><input id="mNotes" class="input" maxlength="300"></div>
+                        {{-- طريقة الدفع (TAS-3389): المسموح لطريقة الطلب من حساب الدفع للمنشأة، ويُرسم في paintPay --}}
+                        <fieldset id="fPay" class="hidden space-y-2" data-pay><legend class="label">{{ __('طريقة الدفع') }}</legend><div id="fPayList" class="grid gap-2"></div></fieldset>
                         <dl class="space-y-1 text-sm" id="mTotals"></dl>
                     </div>
-                    <p class="mt-3 text-xs text-slate-500">{{ $retail ? __('يصل طلبك إلى المتجر فيجهّزه، وتتابع حالته من رابط الطلب. الدفع عند الاستلام.') : __('يصل طلبك إلى المطعم ويؤكده الموظف، ثم يُحضَّر. الدفع عند الاستلام.') }}</p>
+                    <p class="mt-3 text-xs text-slate-500">{{ $retail ? __('يصل طلبك إلى المتجر فيجهّزه، وتتابع حالته من رابط الطلب.') : __('يصل طلبك إلى المطعم ويؤكده الموظف، ثم يُحضَّر.') }} <span id="mPayNote"></span></p>
                 @else
                 <div class="mt-3 grid grid-cols-3 gap-3">
                     <div><label class="label" for="mGuests">{{ __('عدد الأشخاص') }}</label><input id="mGuests" type="number" min="1" max="50" class="input" dir="ltr" inputmode="numeric"></div>
@@ -713,7 +715,7 @@
                 <p id="mCartErr" class="mt-2 hidden text-sm font-semibold text-rose-600" role="alert"></p>
             </div>
             <div class="border-t border-slate-200 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-slate-800">
-                <button id="mSend" class="btn btn-primary w-full justify-between"><span>{{ __('إرسال الطلب') }}</span><b id="mCartSum" class="tabular-nums"></b></button>
+                <button id="mSend" class="btn btn-primary w-full justify-between"><span id="mSendLabel">{{ __('إرسال الطلب') }}</span><b id="mCartSum" class="tabular-nums"></b></button>
             </div>
         </form>
     </dialog>
@@ -847,6 +849,7 @@
                 'need' => __('أكمل: :f'), 'name' => __('الاسم'), 'phone' => __('الجوال'), 'car' => __('بيانات السيارة'), 'address' => __('العنوان'),
                 'closed' => __('المطعم مغلق الآن. أقرب موعد :t.'), 'closed_none' => __('المطعم مغلق الآن، ولا مواعيد متاحة قريبًا.'), 'when' => __('الموعد'), 'seating' => __('نوع الجلوس'), 'session' => __('الجلسة'),
                 'map' => __('موقعك على الخريطة'), 'out' => __('موقعك خارج نطاق التوصيل. اختر موقعًا آخر أو الاستلام.'), 'zone' => __('داخل نطاق التوصيل: :z'), 'sched' => __('مجدول :t'),
+                'pay_send' => __('متابعة إلى الدفع'), 'pay_now' => __('تدفع الآن، ويصل طلبك بعد إتمام الدفع.'),
                 'where_none' => __('حدد عنوان التوصيل لتعرف الرسوم'), 'where_zone' => __('التوصيل إلى :z'), 'out_short' => __('عنوانك خارج نطاق التوصيل'), 'min_short' => __('الحد الأدنى :m'),
                 'change' => __('تغيير'), 'set' => __('تحديد'), 'gift_name' => __('اسم المستلم'), 'gift_phone' => __('جوال المستلم'), 'addr_del' => __('احذف العنوان «:a»'),
             ]);
@@ -924,10 +927,29 @@
                 document.querySelectorAll('[data-car]').forEach(i => { i.required = way === 'curbside' && i.hasAttribute('data-required'); });
                 if ($('fAddress')) $('fAddress').required = way === 'delivery';
                 paintWhen(w);
+                paintPay();
                 ensureMap();
                 paintCart();
                 if (typeof paintWho === 'function') paintWho();
             }
+            // طريقة الدفع لطريقة الطلب (TAS-3389): الإلكتروني يُدفع قبل وصول الطلب، والاختيار الأخير محفوظ في الجهاز
+            const PAY_ICON = {cards: '<svg class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/></svg>', venue: '<svg class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>'};
+            function paintPay() {
+                const box = $('fPay'); if (!box) return;
+                const opts = WAYS?.[way]?.pay || [], keep = document.querySelector('[name=fPay]:checked')?.value || me.pay;
+                box.classList.toggle('hidden', !opts.length || (opts.length === 1 && opts[0].key === 'venue'));
+                $('fPayList').innerHTML = opts.map(o => `<label class="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-300 px-3 py-2.5 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white"><input type="radio" name="fPay" value="${esc(o.key)}" class="size-4 shrink-0"><span class="min-w-0 flex-1"><b class="block">${esc(o.label)}</b>${o.hint ? `<span class="block text-xs text-slate-500">${esc(o.hint)}</span>` : ''}</span>${PAY_ICON[o.key] || ''}</label>`).join('');
+                const pick = opts.find(o => o.key === keep) || opts[0];
+                if (pick) document.querySelector(`[name=fPay][value="${pick.key}"]`).checked = true;
+                payNote();
+            }
+            const SEND = $('mSendLabel')?.textContent;
+            function payNote() {
+                const o = (WAYS?.[way]?.pay || []).find(x => x.key === document.querySelector('[name=fPay]:checked')?.value), online = o && o.key !== 'venue';
+                if ($('mSendLabel')) $('mSendLabel').textContent = online ? WT.pay_send : SEND;
+                if ($('mPayNote')) $('mPayNote').textContent = online ? WT.pay_now : o ? o.label + '.' : '';
+            }
+            $('fPayList')?.addEventListener('change', payNote);
             // الخريطة تُنشأ والسلة مفتوحة (في عنصر مخفي تكون بلا أبعاد)
             function ensureMap() {
                 if (!$('fMap') || !window.menuMap || !$('mAddr')?.open) return;
@@ -1224,14 +1246,16 @@
                             zone_id: way === 'delivery' && v('fStoreZone') ? +v('fStoreZone') : undefined, landmark: way === 'delivery' ? v('fLandmark') || undefined : undefined,
                             gift: gift ? {name: v('fGiftName'), phone: v('fGiftPhone'), card: v('fGiftCard') || undefined, hide_price: $('fGiftHide').checked} : undefined,
                             place: ['pickup', 'curbside'].includes(way) && radio('fPlace') ? (radio('fPlace') === 'shop' ? 'shop' : 'point') : undefined,
-                            point_id: ['pickup', 'curbside'].includes(way) && radio('fPlace')?.startsWith('p:') ? radio('fPlace').slice(2) : undefined};
-                        me = {...me, name: v('fName') || me.name, phone: v('fPhone') || me.phone, ...(way === 'curbside' ? {car: v('fCar'), color: v('fColor'), plate: v('fPlate')} : {}), ...(way === 'delivery' && !gift ? {address: v('fAddress'), landmark: v('fLandmark')} : {})};
+                            point_id: ['pickup', 'curbside'].includes(way) && radio('fPlace')?.startsWith('p:') ? radio('fPlace').slice(2) : undefined,
+                            pay: radio('fPay') || undefined};
+                        me = {...me, pay: radio('fPay') || me.pay, name: v('fName') || me.name, phone: v('fPhone') || me.phone, ...(way === 'curbside' ? {car: v('fCar'), color: v('fColor'), plate: v('fPlate')} : {}), ...(way === 'delivery' && !gift ? {address: v('fAddress'), landmark: v('fLandmark')} : {})};
                         localStorage.setItem(ME, JSON.stringify(me));
                     }
                     const d = await post(URL.order, body);
                     if (way === 'delivery') keepAddr();
                     mine.push(d.track ? {id: null, track: d.track, number: d.number, kind: 'order', way, at: Date.now()} : {id: d.id, receipt: d.receipt, kind: 'order', way, at: Date.now()}); cart = []; save(); paintCart();
-                    // صفحة التأكيد والإيصال (TAS-3140)
+                    // الدفع الإلكتروني (TAS-3389) ثم الإيصال، وإلا صفحة التأكيد والإيصال (TAS-3140)
+                    if (d.pay_url) { location.href = d.pay_url; return; }
                     if (d.receipt) { location.href = d.receipt; return; }
                     $('mCart').close(); $('mNotes').value = ''; if ($('fGift')?.checked) { $('fForMe').checked = true; $('fGiftBox').classList.add('hidden'); ['fGiftName', 'fGiftPhone', 'fGiftCard'].forEach(id => { $(id).value = ''; }); } toast(T.sent); status();
                 } catch (err) { $('mCartErr').textContent = err.message; $('mCartErr').classList.remove('hidden'); }

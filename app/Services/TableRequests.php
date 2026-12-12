@@ -262,7 +262,8 @@ class TableRequests
 
                 return [null, []];
             }
-            if ($req->service && ! $req->dining_table_id) {
+            // طلب المنيو بلا طاولة، أو المدفوع إلكترونيًا (TAS-3389): طلب مطعم مستقل بفاتورته
+            if ($req->service && (! $req->dining_table_id || $req->paid_at)) {
                 return $this->acceptMenu($req, $user, $register, $cashier);
             }
             $order = RestaurantOrder::query()->where(['dining_table_id' => $req->dining_table_id, 'status' => 'open'])->lockForUpdate()->first();
@@ -310,7 +311,16 @@ class TableRequests
             $minutes = MenuOrdering::settings($req->branch)[$req->service]['minutes'] ?? 0;
             $data['release_at'] = Carbon::createFromFormat('Y-m-d H:i', $c['at'], config('app.display_timezone'))->subMinutes($minutes)->tz(config('app.timezone'));
         }
+        if ($req->dining_table_id && $req->diningTable) { // المدفوع إلكترونيًا لطاولة: يُقدَّم إليها ويبقى حسابها مستقلًا
+            $data['notes'] = mb_substr(__('الطاولة: :t', ['t' => $req->diningTable->name]).' — '.$data['notes'], 0, 500);
+        }
+        if ($req->paid_at) {
+            $data['notes'] = mb_substr(MenuPayments::paidLabel($req).' — '.$data['notes'], 0, 500);
+        }
         [$order, $tickets] = $this->orders->save($user, $register, $data, null, $cashier);
+        if ($req->paid_at) { // الفاتورة تصدر تلقائيًا بالدفعة الإلكترونية
+            app(MenuPayments::class)->invoice($req, $order->refresh(), $user, $register);
+        }
         $this->close($req, 'accepted', $user, $order->id);
 
         return [$order, $tickets];
@@ -325,7 +335,12 @@ class TableRequests
 
     public function reject(TableRequest $req, User $user, CashRegister $register): void
     {
-        DB::transaction(fn () => $this->close($this->pending($req, $register), 'rejected', $user));
+        DB::transaction(function () use ($req, $register, $user) {
+            $req = $this->pending($req, $register);
+            $this->close($req, 'rejected', $user);
+            // المدفوع إلكترونيًا (TAS-3389): يُرد المبلغ إلى الوسيلة نفسها
+            app(MenuPayments::class)->refund($req, __('اعتذر المطعم عن طلب المنيو :ref', ['ref' => \App\Support\MenuReceipt::ref($req)]));
+        });
     }
 
     /** للنافذة في نقطة البيع وتطبيق النادل */
@@ -339,7 +354,7 @@ class TableRequests
             // بطاقة الطلب بأسطر منفصلة (BUG-3557): الاسم والجوال، والموعد محسوبًا الآن وهل فات، وبقية التفاصيل
             'name' => $r->contact['name'] ?? null, 'phone' => $r->contact['phone'] ?? null, 'when' => $r->service ? MenuOrdering::dueAt($r) : null,
             'details' => $r->service ? (MenuOrdering::details($r) ?: null) : null,
-            'items' => $r->items ?? [], 'total' => (float) $r->total, 'guests' => $r->guests, 'notes' => $r->notes, 'minutes' => (int) $r->created_at->diffInMinutes(now()),
+            'items' => $r->items ?? [], 'total' => (float) $r->total, 'paid' => $r->paid_at !== null, 'paid_label' => $r->paid_at ? MenuPayments::paidLabel($r) : null, 'guests' => $r->guests, 'notes' => $r->notes, 'minutes' => (int) $r->created_at->diffInMinutes(now()),
         ];
     }
 
