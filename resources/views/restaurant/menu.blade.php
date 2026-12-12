@@ -259,7 +259,9 @@
         @elseif ($closed)
             <p class="mb-4 rounded-2xl bg-white p-3 text-center text-sm dark:bg-slate-900" data-menu-closed>{{ __('الطلب من المنيو متاح :hours. يمكنك تصفح القائمة الآن.', ['hours' => $closed]) }}</p>
         @endif
-        <section id="mStatus" class="mb-4 hidden space-y-2" aria-live="polite"></section>
+        {{-- طلبات الزبون: تحت بطاقات الطرق إن كانت في الصفحة (TAS-3401)، فتأتي الطرق تحت الرأس مباشرة --}}
+        @php $wayCards = $wayList && $d['ways_pos'] === 'page' && in_array('ways', $d['order'], true); @endphp
+        @unless ($wayCards)<section id="mStatus" class="mb-4 hidden space-y-2" aria-live="polite"></section>@endunless
         <p id="mNone" class="mb-4 hidden rounded-2xl bg-white p-8 text-center text-slate-500 dark:bg-slate-900">{{ __('لا يوجد صنف بهذا الاسم.') }}</p>
 
         @foreach ($d['order'] as $block)
@@ -287,6 +289,7 @@
                 {{-- التوصيل: العنوان أولًا (TAS-3122)، فيعرف الزبون الرسوم والحد ونطاق التوصيل قبل أن يختار أصنافه --}}
                 @if (! empty($ways['delivery']['zones']))<button type="button" id="mWhere" onclick="M.where()" class="mx-auto mt-2 flex max-w-full items-center gap-2 rounded-full border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900" hidden></button>@endif
             </section>
+            <section id="mStatus" class="mb-4 hidden space-y-2" aria-live="polite"></section>
         @endif
             @elseif ($block === 'search')
         @if ($d['search'] === 'page')

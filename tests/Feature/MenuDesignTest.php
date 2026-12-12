@@ -445,6 +445,28 @@ class MenuDesignTest extends TestCase
         $this->menu($this->riyadh)->assertOk()->assertSee('data-logo-frame="card"', false)->assertDontSee('data-way-tab=', false)->assertSee('id="mWay"', false);
     }
 
+    public function test_way_cards_come_right_under_the_header_with_the_name_beside_the_logo_and_the_orders_under_them(): void
+    {
+        $this->riyadh->forceFill(['menu_ordering' => ['pickup' => ['on' => true], 'curbside' => ['on' => true]]])->save();
+        $this->actingAs($this->owner)->put(route('menu-settings.design.save'), $this->form(['layout' => 'app']))->assertSessionHasNoErrors();
+        auth()->logout();
+        // الطرق بطاقات في الصفحة (طلب حسن 13/12): الاسم بجوار الشعار بلا زر طريقة في الرأس، ثم البطاقات، ثم شريط الطلبات
+        $html = $this->menu($this->riyadh)->assertOk()->getContent();
+        $head = substr($html, strpos($html, 'data-menu-app'), 3000);
+        $this->assertStringContainsString('<h1 class="md-h truncate text-lg font-bold leading-6">', $head);
+        $this->assertStringNotContainsString('data-app-way', $html);
+        $this->assertLessThan(strpos($html, 'id="mStatus"'), strpos($html, 'data-way-tab="pickup"'));
+        $this->assertSame(1, substr_count($html, 'id="mStatus"'));
+
+        // الطريقة تُختار عند الإتمام: يبقى الاسم كبيرًا في الرأس وتحته سطر الطريقة، والطلبات أعلى القائمة
+        $this->actingAs($this->owner)->put(route('menu-settings.design.save'), $this->form(['layout' => 'app', 'ways_pos' => 'off']))->assertSessionHasNoErrors();
+        auth()->logout();
+        $html = $this->menu($this->riyadh)->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('#data-app-way>\s*<span class="md-h block truncate text-lg font-bold leading-6">#', $html);
+        $this->assertStringContainsString('id="mStatus"', $html);
+        $this->assertStringNotContainsString('data-way-tab=', $html);
+    }
+
     public function test_header_logo_keeps_a_transparent_logo_transparent_and_the_share_image_stays_on_white(): void
     {
         Storage::fake('local');

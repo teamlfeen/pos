@@ -107,8 +107,9 @@ class MenuBrandLookTest extends TestCase
     public function test_buttons_chips_fields_and_language_button_follow_the_merchant_choices(): void
     {
         $html = $this->menu();
-        // الافتراضي: كبسولة اللغة بأيقونة ورمز، وحقول كبيرة بإطار
-        $this->assertStringContainsString('data-lang-btn="pill"', $html);
+        // الافتراضي: كبسولة اللغة بأيقونة الترجمة واسم اللغة (TAS-3401)، وحقول كبيرة بإطار وأزرار النماذج بارتفاعها
+        $this->assertMatchesRegularExpression('#data-lang-btn="pill"[^>]*>\s*<svg[^>]*><path d="M4 5h8M8 3v2[^"]*"/></svg>\s*<span>English</span>#', $html);
+        $this->assertStringContainsString('.md .btn.w-full{min-height:3rem', $html);
         $this->assertStringContainsString('.md{--md-btn-r:999px}', $html);
         $this->assertStringContainsString('.md .input:not(#mQ){min-height:3rem;font-size:1rem', $html);
 
@@ -120,7 +121,7 @@ class MenuBrandLookTest extends TestCase
         $this->assertStringContainsString('.md .md-chip[aria-current=true]', $html);
         $this->assertStringContainsString('.md .input:not(#mQ){border-width:0 0 2px', $html);
         $this->assertMatchesRegularExpression('#data-lang-btn="full"[^>]*>.*?English</span>#s', $html);
-        $this->assertStringContainsString('<span class="max-sm:hidden">العربية</span>', $this->menu('en'));
+        $this->assertStringContainsString('<span>العربية</span>', $this->menu('en'));
 
         $this->save(['ui' => ['lang' => 'icon']])->assertSessionHasNoErrors();
         $this->assertMatchesRegularExpression('#aria-label="English"\s+data-lang-btn="icon"#', $this->menu());

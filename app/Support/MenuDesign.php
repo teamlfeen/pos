@@ -217,7 +217,7 @@ class MenuDesign
 
     public const CHIP_STYLES = ['outline' => 'بإطار', 'soft' => 'خلفية خفيفة', 'underline' => 'خط تحت المختار'];
 
-    public const LANG_STYLES = ['pill' => 'كبسولة بأيقونة ورمز اللغة', 'full' => 'أيقونة واسم اللغة', 'icon' => 'أيقونة فقط', 'text' => 'رمز اللغة فقط'];
+    public const LANG_STYLES = ['pill' => 'كبسولة بأيقونة واسم اللغة', 'full' => 'أيقونة واسم اللغة بلا إطار', 'icon' => 'أيقونة فقط', 'text' => 'اسم اللغة فقط'];
 
     public const FIELD_STYLES = ['boxed' => 'صندوق بإطار واضح', 'filled' => 'خلفية بلا إطار', 'line' => 'خط سفلي'];
 
@@ -816,6 +816,8 @@ class MenuDesign
         // الحقول: كبيرة واضحة (16px تمنع تكبير iOS)، وحد بلون العلامة عند الكتابة. البحث له شكله
         $f = '.md .input:not(#mQ)';
         $out[] = "$f{min-height:3rem;font-size:1rem;padding-inline:.9rem}$f:focus{border-color:var(--md-accent)!important;box-shadow:0 0 0 3px {$mix(18)}!important}";
+        // أزرار النماذج العريضة (الدخول والتحقق والإرسال) بارتفاع الحقل نفسه (TAS-3401)
+        $out[] = '.md .btn.w-full{min-height:3rem;font-size:1rem;font-weight:700}';
         $out[] = match ($ui['fields']) {
             'filled' => "$f{border-color:transparent;background:color-mix(in srgb,currentColor 6%,transparent)}$f:focus{background:transparent}",
             'line' => "$f{border-width:0 0 2px;border-radius:0;background:transparent;padding-inline:.25rem}$f:focus{box-shadow:none!important}",
