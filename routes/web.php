@@ -34,10 +34,10 @@ use App\Http\Controllers\CustomReportController;
 use App\Http\Controllers\DataImportController;
 use App\Http\Controllers\DeliveryAppController;
 use App\Http\Controllers\DeliveryOrderController;
-use App\Http\Controllers\DeviceSetupController;
 use App\Http\Controllers\DeliveryReceiptController;
 use App\Http\Controllers\DesktopController;
 use App\Http\Controllers\DevicePrintController;
+use App\Http\Controllers\DeviceSetupController;
 use App\Http\Controllers\DigitalDeliveryController;
 use App\Http\Controllers\DigitalGoodsController;
 use App\Http\Controllers\CourierSetupController;
@@ -249,10 +249,10 @@ Route::get('/en/made-with-lfeen', [PlatformController::class, 'made'])->defaults
 // ملف توثيق نطاق Apple Pay من HyperPay، يُقدَّم على كل نطاق (TAS-2815)
 Route::get('/.well-known/apple-developer-merchantid-domain-association', [Admin\StorePaymentController::class, 'applePayFile'])->name('applepay.domain-file');
 Route::get('/en/terms', [PlatformController::class, 'terms'])->defaults('locale', 'en')->name('terms.en');
-// سياسة الخصوصية والكوكيز وطلب حذف البيانات
 // خطوات تركيب أجهزة نقطة البيع (TAS-3383): عامة، يفتحها رمز QR على جوال الكاشير
 Route::get('/devices-guide', [DeviceSetupController::class, 'guide'])->name('devices.guide');
 Route::get('/en/devices-guide', [DeviceSetupController::class, 'guide'])->defaults('locale', 'en')->name('devices.guide.en');
+// سياسة الخصوصية والكوكيز وطلب حذف البيانات
 Route::get('/privacy', [PrivacyController::class, 'privacy'])->name('privacy');
 Route::get('/en/privacy', [PrivacyController::class, 'privacy'])->defaults('locale', 'en')->name('privacy.en');
 Route::get('/cookies', [PrivacyController::class, 'cookies'])->name('cookies');
