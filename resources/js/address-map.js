@@ -18,6 +18,7 @@ const pickRegion = (form, state) => {
 
 async function reverse(form, status, lat, lng) {
     setField(form, 'lat', lat.toFixed(6)); setField(form, 'lng', lng.toFixed(6));
+    form.dispatchEvent(new CustomEvent('geo:filled', { detail: { lat, lng }, bubbles: true }));
     status.textContent = __('جارٍ جلب العنوان…');
     try {
         const r = await fetch(`${NOMINATIM}/reverse?format=jsonv2&addressdetails=1&accept-language=ar&lat=${lat}&lon=${lng}`);

@@ -44,7 +44,10 @@ async function national(v) {
     return v;
 }
 
-const input = (form, p, k) => form.elements[p ? `${p}[${k}]` : k];
+// عنوان الفرع (TAS-3390) يسمي رقم المبنى building_number، وإحداثياته حقلان بلا بادئة (lat وlng)
+const input = (form, p, k) => form.elements[p ? `${p}[${k}]` : k]
+    ?? (k === 'building' ? form.elements[p ? `${p}[building_number]` : 'building_number'] : null)
+    ?? (p && (k === 'lat' || k === 'lng') ? form.elements[k] : null);
 // المنطقة قائمة في العنوان الوطني (NationalAddress::REGIONS) وحقل نص في العناوين: تُطابق بالاسم
 const put = (el, val) => {
     if (!el) return;
@@ -242,6 +245,11 @@ if (KEY) {
         if (b) { e.preventDefault(); fetchShort(b); }
     });
 }
+// الموقع المختار من أي خريطة يُكتب في حقل الرابط [data-geo-url] إحداثياتٍ (عنوان الفرع، TAS-3390)، فيحسب منه الخادم lat/lng
+document.addEventListener('geo:filled', (e) => {
+    const url = e.target.querySelector?.('[data-geo-url]'), { lat, lng } = e.detail || {};
+    if (url && Number.isFinite(+lat) && Number.isFinite(+lng) && lat !== '' && lng !== '') url.value = `${(+lat).toFixed(6)}, ${(+lng).toFixed(6)}`;
+});
 // form.reset() لا يفرّغ الحقل المخفي الذي غيّره السكربت: الإحداثيات تُفرَّغ مع كل فتح للنافذة، فلا ينتقل موقع عميل إلى آخر
 document.addEventListener('reset', (e) => e.target.querySelectorAll?.('input[type=hidden]').forEach((h) => { if (/(^|\[)(lat|lng)\]?$/.test(h.name)) h.value = ''; }), true);
 window.GeoPick = { enabled: !!KEY };

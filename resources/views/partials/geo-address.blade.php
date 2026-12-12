@@ -8,7 +8,7 @@
 <div><label class="label" for="{{ $id }}-city">{{ __('المدينة') }}</label><input id="{{ $id }}-city" name="{{ $n('city') }}" class="input" maxlength="100"></div>
 <div><label class="label" for="{{ $id }}-dist">{{ __('الحي') }}</label><input id="{{ $id }}-dist" name="{{ $n('district') }}" class="input" maxlength="100"></div>
 <div><label class="label" for="{{ $id }}-street">{{ __('الشارع') }}</label><input id="{{ $id }}-street" name="{{ $n('street') }}" class="input" maxlength="150"></div>
-<div class="grid grid-cols-3 gap-2 sm:col-span-2">
+<div class="grid grid-cols-3 items-end gap-2 sm:col-span-2">
     <div><label class="label" for="{{ $id }}-bld">{{ __('رقم المبنى') }}</label><input id="{{ $id }}-bld" name="{{ $n('building') }}" class="input tabular-nums" dir="ltr" inputmode="numeric" maxlength="20" placeholder="7421"></div>
     <div><label class="label" for="{{ $id }}-add">{{ __('الرقم الإضافي') }}</label><input id="{{ $id }}-add" name="{{ $n('additional_number') }}" class="input tabular-nums" dir="ltr" inputmode="numeric" maxlength="4" pattern="\d{4}" placeholder="2233"></div>
     <div><label class="label" for="{{ $id }}-zip">{{ __('الرمز البريدي') }}</label><input id="{{ $id }}-zip" name="{{ $n('postal_code') }}" class="input tabular-nums" dir="ltr" inputmode="numeric" maxlength="5" pattern="\d{5}" placeholder="12611"></div>

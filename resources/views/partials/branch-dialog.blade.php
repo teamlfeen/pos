@@ -27,15 +27,24 @@
         <p class="mt-1 text-xs text-slate-500">{{ __('يراها الزبون في المنيو والمتجر مع رابط الاتجاهات، وتعدّلها لاحقًا من هنا أو من إعدادات المنيو.') }}</p></div>
     <div class="fd-sec" data-when="site_type!=cloud">{{ __('العنوان الوطني') }}</div>
     <p class="-mt-1 text-xs text-slate-500 sm:col-span-2">{{ __('اختياري: يظهر في فواتير الفرع ويُرسل إلى هيئة الزكاة بدل عنوان المنشأة. اتركه فارغًا ليُستخدم عنوان المنشأة.') }}</p>
-    <div><label class="label">{{ __('المدينة') }}</label><input name="address[city]" class="input"></div>
-    <div><label class="label">{{ __('الحي') }}</label><input name="address[district]" class="input"></div>
-    <div><label class="label">{{ __('الشارع') }}</label><input name="address[street]" class="input"></div>
-    <div><label class="label">{{ __('رقم المبنى') }}</label><input name="address[building_number]" class="input" dir="ltr" inputmode="numeric" maxlength="4" placeholder="2322"></div>
-    <div><label class="label">{{ __('الرقم الإضافي') }}</label><input name="address[additional_number]" class="input" dir="ltr" inputmode="numeric" maxlength="4" placeholder="8228"></div>
-    <div><label class="label">{{ __('الرمز البريدي') }}</label><input name="address[postal_code]" class="input" dir="ltr" inputmode="numeric" maxlength="5" placeholder="12214"></div>
-    <div><label class="label">{{ __('العنوان المختصر') }}</label><input name="address[short_address]" class="input uppercase" dir="ltr" maxlength="8" placeholder="RRRD2929"></div>
+    {{-- كعنوان التوصيل وعنوان العميل (TAS-3390): العنوان المختصر بجواره «جلب الموقع» و«من الخريطة» (geo-picker.js)، وبلا مفتاح Google خريطة
+         OpenStreetMap (address-map.js). الموقع المختار يكتب إحداثياته في «الموقع على الخريطة» فيحسب منها Branch الإحداثيات (lat/lng) --}}
+    @unless (\App\Support\GoogleMaps::enabled())
+    <div class="sm:col-span-2"><button type="button" class="btn btn-ghost !py-1.5 text-sm" onclick="addressMap(this)" data-addr-toggle>{{ __('تحديد الموقع على الخريطة') }}</button></div>
+    @include('partials.geo-osm')
+    @endunless
+    <input type="hidden" name="lat" data-addr="lat"><input type="hidden" name="lng" data-addr="lng">
+    @include('partials.geo-short', ['id' => 'br-short', 'name' => 'address[short_address]', 'prefix' => 'address', 'addr' => true])
+    <div><label class="label" for="br-city">{{ __('المدينة') }}</label><input id="br-city" name="address[city]" class="input" maxlength="100" data-addr="city"></div>
+    <div><label class="label" for="br-dist">{{ __('الحي') }}</label><input id="br-dist" name="address[district]" class="input" maxlength="100" data-addr="district"></div>
+    <div class="sm:col-span-2"><label class="label" for="br-street">{{ __('الشارع') }}</label><input id="br-street" name="address[street]" class="input" maxlength="150" data-addr="street"></div>
+    <div class="grid grid-cols-3 items-end gap-2 sm:col-span-2">
+        <div><label class="label" for="br-bld">{{ __('رقم المبنى') }}</label><input id="br-bld" name="address[building_number]" class="input tabular-nums" dir="ltr" inputmode="numeric" maxlength="4" pattern="\d{4}" placeholder="2322" data-addr="building"></div>
+        <div><label class="label" for="br-add">{{ __('الرقم الإضافي') }}</label><input id="br-add" name="address[additional_number]" class="input tabular-nums" dir="ltr" inputmode="numeric" maxlength="4" pattern="\d{4}" placeholder="8228" data-addr="additional_number"></div>
+        <div><label class="label" for="br-zip">{{ __('الرمز البريدي') }}</label><input id="br-zip" name="address[postal_code]" class="input tabular-nums" dir="ltr" inputmode="numeric" maxlength="5" pattern="\d{5}" placeholder="12214" data-addr="postal_code"></div>
+    </div>
     <div class="sm:col-span-2"><label class="label">{{ __('وصف العنوان (اختياري)') }}</label><input name="address[note]" class="input" maxlength="200" placeholder="{{ __('مثل: مجمع الياسمين، بجوار البنك الأهلي، الدور الأرضي') }}"><p class="mt-1 text-xs text-slate-500">{{ __('يظهر تحت العنوان في الفاتورة.') }}</p></div>
-    <div class="sm:col-span-2"><label class="label">{{ __('الموقع على الخريطة (اختياري)') }}</label><input name="map_url" class="input" dir="ltr" maxlength="500" placeholder="https://maps.app.goo.gl/…"><p class="mt-1 text-xs text-slate-500">{{ __('الصق رابط «مشاركة» من Google Maps أو Apple Maps، أو اكتب الإحداثيات مثل 24.7136, 46.6753. يظهر للعملاء زرّا «الاتجاهات» و«مشاركة الموقع» في المنيو والمتجر الإلكتروني.') }}</p></div>
+    <div class="sm:col-span-2"><label class="label">{{ __('الموقع على الخريطة (اختياري)') }}</label><input name="map_url" class="input" dir="ltr" data-geo-url maxlength="500" placeholder="https://maps.app.goo.gl/…"><p class="mt-1 text-xs text-slate-500">{{ __('الصق رابط «مشاركة» من Google Maps أو Apple Maps، أو اكتب الإحداثيات مثل 24.7136, 46.6753. يظهر للعملاء زرّا «الاتجاهات» و«مشاركة الموقع» في المنيو والمتجر الإلكتروني.') }}</p></div>
     {{-- ملكية المقر (طلب حسن #117): الملك ببياناته، وعقد الإيجار ودفعاته والخدمات في تبويبات الفرع (TAS-2865) --}}
     <div class="fd-sec" data-when="site_type!=cloud">{{ __('الملكية والخدمات') }}</div>
     <div class="sm:col-span-2"><label class="label" for="br-own">{{ __('ملكية المقر') }}</label>
