@@ -8,6 +8,7 @@ use App\Models\CashMovement;
 use App\Models\Invoice;
 use App\Models\InvoiceRequest;
 use App\Models\Party;
+use App\Models\Product;
 use App\Models\RegisterSession;
 use App\Models\SalesTarget;
 use App\Models\User;
@@ -36,7 +37,8 @@ class MerchantController extends Controller
             'branches' => $this->branches($user),
             'periods' => collect(DashboardFigures::PRESETS)->map(fn ($l, $k) => ['key' => $k, 'label' => __($l)])->values(),
             'tabs' => [
-                'dashboard' => $user->canRoute('dashboard'),
+                'dashboard' => self::seesDashboard($user),
+                'sell' => $user->can('sell') || $user->can('request-invoice'),
                 'sales' => $user->canRoute('invoices.index'),
                 'stock' => $user->canRoute('products'),
             ],
@@ -50,7 +52,7 @@ class MerchantController extends Controller
     {
         $request->validate(self::FILTERS);
         $user = $request->user();
-        abort_unless($user->canRoute('dashboard'), 403);
+        abort_unless(self::seesDashboard($user), 403);
         $est = $user->establishment;
         $branchIds = $this->branchIds($request);
         [$preset, $from, $to, $prevFrom, $prevTo] = DashboardFigures::period($request->query('range'), $request->query('from'), $request->query('to'));
@@ -123,12 +125,12 @@ class MerchantController extends Controller
             ->groupBy('stock_levels.product_id')
             ->selectRaw('stock_levels.product_id, SUM(stock_levels.quantity) qty, SUM(stock_levels.reorder_level) reorder_level');
         $query = DB::table('products')->leftJoinSub($levels, 'lv', 'lv.product_id', '=', 'products.id')
-            ->where('products.establishment_id', $user->establishment_id)->where('products.type', 'stock')->whereNull('products.deleted_at')
+            ->where('products.establishment_id', $user->establishment_id)->where('products.type', 'stock')->where('products.has_variants', false)->whereNull('products.deleted_at')
             ->when($request->query('q'), fn ($q, $v) => $q->where(fn ($w) => $w->where('products.name', 'like', "%{$v}%")->orWhere('products.sku', 'like', "%{$v}%")))
             ->when($request->query('filter') === 'out', fn ($q) => $q->whereRaw('COALESCE(lv.qty, 0) <= 0'))
             ->when($request->query('filter') === 'low', fn ($q) => $q->whereRaw('COALESCE(lv.reorder_level, 0) > 0 AND COALESCE(lv.qty, 0) <= lv.reorder_level'));
         $counts = DB::table('products')->leftJoinSub($levels, 'lv', 'lv.product_id', '=', 'products.id')
-            ->where('products.establishment_id', $user->establishment_id)->where('products.type', 'stock')->whereNull('products.deleted_at')
+            ->where('products.establishment_id', $user->establishment_id)->where('products.type', 'stock')->where('products.has_variants', false)->whereNull('products.deleted_at')
             ->selectRaw('COUNT(*) items, SUM(CASE WHEN COALESCE(lv.qty, 0) <= 0 THEN 1 ELSE 0 END) out_count, SUM(CASE WHEN COALESCE(lv.reorder_level, 0) > 0 AND COALESCE(lv.qty, 0) <= lv.reorder_level THEN 1 ELSE 0 END) low_count')
             ->first();
         $page = $query->orderBy('products.name')->select('products.id', 'products.name', 'products.sku', 'products.unit', 'products.price', 'products.cost', 'lv.qty', 'lv.reorder_level')->paginate(40);
@@ -137,7 +139,7 @@ class MerchantController extends Controller
             'summary' => ['items' => (int) $counts->items, 'out' => (int) $counts->out_count, 'low' => (int) $counts->low_count]
                 + self::round((new DashboardFigures($user->establishment_id, $branchIds))->stock()),
             'data' => collect($page->items())->map(fn ($p) => [
-                'name' => $p->name, 'sku' => $p->sku, 'unit' => $p->unit, 'price' => round((float) $p->price, 2), 'cost' => round((float) $p->cost, 2),
+                'name' => $p->name, 'sku' => $p->sku, 'unit' => __(Product::unitLabel($p->unit)), 'price' => round((float) $p->price, 2), 'cost' => round((float) $p->cost, 2),
                 'quantity' => round((float) $p->qty, 3), 'reorder_level' => round((float) $p->reorder_level, 3),
                 'status' => (float) $p->qty <= 0 ? 'out' : ((float) $p->reorder_level > 0 && (float) $p->qty <= (float) $p->reorder_level ? 'low' : 'ok'),
             ])->values(),
@@ -204,6 +206,12 @@ class MerchantController extends Controller
         }
 
         return $ids;
+    }
+
+    /** لوحة التاجر للمالك ولمن له التقارير؛ والموظف يبدأ التطبيق بالبيع والإرسال للصندوق */
+    public static function seesDashboard(User $user): bool
+    {
+        return $user->canRoute('dashboard') && ($user->isOwner() || $user->can('reports'));
     }
 
     private function branches(User $user): Collection

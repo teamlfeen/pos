@@ -113,6 +113,12 @@ class MerchantApiTest extends TestCase
         $auth = $this->auth('cashier@sabeel.test', 'Cashier@123');
         $home = $this->getJson('/api/v1/merchant/home', $auth)->assertOk();
         $this->assertSame($cashier->canRoute('products'), $home->json('tabs.stock'));
+        // الكاشير بلا تقارير يبدأ بالبيع، ولا يرى أرقام اللوحة
+        $this->assertSame($cashier->can('reports'), $home->json('tabs.dashboard'));
+        $this->assertTrue($home->json('tabs.sell'));
+        if (! $cashier->can('reports')) {
+            $this->getJson('/api/v1/merchant/dashboard', $auth)->assertForbidden();
+        }
         if (! $cashier->canRoute('products')) {
             $this->getJson('/api/v1/merchant/stock', $auth)->assertForbidden();
         }
