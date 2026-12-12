@@ -138,16 +138,42 @@
                                             <input id="dArea" name="ordering[delivery][area]" maxlength="200" class="input" value="{{ old('ordering.delivery.area', $s['area']) }}" placeholder="{{ __('مثل: أحياء شمال الرياض') }}">
                                         </div>
                                     @endif
-                                    {{-- طرق الدفع المسموحة (TAS-3389): الإلكترونية من حساب الدفع للمنشأة، وغير الجاهز معطّل --}}
+                                    {{-- طرق الدفع (TAS-3389، TAS-3393): الإلكترونية من حساب الدفع للمنشأة وغير الجاهز معطّل، وبترتيب التاجر (الأسهم)
+                                         والدفع عند الاستلام آخرًا، وحد أدنى وأعلى للمبلغ لكل وسيلة، والوسيلة المختارة مسبقًا للزبون --}}
+                                    @php
+                                        $chosen = \App\Services\MenuPayments::ordered(old("ordering.$m.pay", $s['pay']));
+                                        $rows = \App\Services\MenuPayments::ordered([...$chosen, ...\App\Services\MenuPayments::KEYS]);
+                                        $def = old("ordering.$m.pay_default", $s['pay_default']);
+                                        $logos = ['cards' => collect($payReady['cards'] ?? ['mada', 'card', 'applepay'])->flatMap(fn ($b) => ['mada' => ['mada'], 'card' => ['visa', 'mastercard'], 'applepay' => ['applepay']][$b] ?? [])->all(), 'tabby' => ['tabby'], 'tamara' => ['tamara']];
+                                    @endphp
                                     <fieldset class="col-span-2" data-pay-keys>
                                         <legend class="label">{{ __('طرق الدفع') }}</legend>
                                         <input type="hidden" name="ordering[{{ $m }}][pay_sent]" value="1">
-                                        <div class="flex flex-wrap gap-x-4 gap-y-1.5 text-sm">
-                                            @foreach (\App\Services\MenuPayments::KEYS as $k)
-                                                @php $ok = $k === 'venue' || ! empty($payReady[$k]); @endphp
-                                                <label @class(['flex items-center gap-1.5', 'text-slate-400' => ! $ok])><input type="checkbox" name="ordering[{{ $m }}][pay][]" value="{{ $k }}" @checked(in_array($k, old("ordering.$m.pay", $s['pay']), true)) @disabled(! $ok)>@if (! $ok && in_array($k, $s['pay'], true))<input type="hidden" name="ordering[{{ $m }}][pay][]" value="{{ $k }}">@endif {{ $k === 'venue' ? \App\Services\MenuPayments::venueLabel($m) : $payNames[$k] }}</label>
+                                        <div class="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700" data-pay-rows>
+                                            @foreach ($rows as $k)
+                                                @php $ok = $k === 'venue' || ! empty($payReady[$k]); $lim = old("ordering.$m.limits.$k", $s['limits'][$k] ?? []); @endphp
+                                                <div class="grid grid-cols-2 items-center gap-2 border-t border-slate-200 px-3 py-2.5 first:border-t-0 dark:border-slate-700" data-pay-row="{{ $k }}">
+                                                    <label @class(['col-span-2 flex min-w-0 flex-wrap items-center gap-2 text-sm', 'text-slate-400' => ! $ok])>
+                                                        <input type="checkbox" name="ordering[{{ $m }}][pay][]" value="{{ $k }}" class="size-4 shrink-0" @checked(in_array($k, $chosen, true)) @disabled(! $ok) data-pay-on>@if (! $ok && in_array($k, $s['pay'], true))<input type="hidden" name="ordering[{{ $m }}][pay][]" value="{{ $k }}">@endif
+                                                        <span class="min-w-0 truncate font-medium">{{ $k === 'venue' ? \App\Services\MenuPayments::venueLabel($m) : $payNames[$k] }}</span>
+                                                        @if ($logos[$k] ?? null)<span class="shrink-0">@include('store.pay-icons', ['only' => $logos[$k], 'wrap' => false])</span>@endif
+                                                        @if (! $ok)<span class="shrink-0 text-xs">{{ __('غير مفعّلة') }}</span>@endif
+                                                    </label>
+                                                    <label class="flex items-center gap-1.5"><span class="shrink-0 whitespace-nowrap text-xs text-slate-500">{{ __('من مبلغ') }}</span><input type="number" step="0.01" min="0" max="{{ \App\Services\MenuPayments::MAX_LIMIT }}" name="ordering[{{ $m }}][limits][{{ $k }}][min]" value="{{ $lim['min'] ?? '' }}" class="input !py-1.5" dir="ltr" inputmode="decimal" placeholder="{{ __('بلا حد') }}" @disabled(! $ok)></label>
+                                                    <label class="flex items-center gap-1.5"><span class="shrink-0 whitespace-nowrap text-xs text-slate-500">{{ __('حتى مبلغ') }}</span><input type="number" step="0.01" min="0" max="{{ \App\Services\MenuPayments::MAX_LIMIT }}" name="ordering[{{ $m }}][limits][{{ $k }}][max]" value="{{ $lim['max'] ?? '' }}" class="input !py-1.5" dir="ltr" inputmode="decimal" placeholder="{{ __('بلا حد') }}" @disabled(! $ok)></label>
+                                                    <label class="flex items-center gap-1.5 text-xs text-slate-500"><input type="radio" name="ordering[{{ $m }}][pay_default]" value="{{ $k }}" class="size-4" @checked($def === $k) @disabled(! $ok) data-pay-default><span>{{ __('الافتراضية') }}</span></label>
+                                                    <div class="flex justify-end gap-1">
+                                                        @if ($k !== 'venue')
+                                                            <button type="button" class="grid size-8 place-items-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800" data-pay-move="-1" aria-label="{{ __('أعلى') }}">↑</button>
+                                                            <button type="button" class="grid size-8 place-items-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800" data-pay-move="1" aria-label="{{ __('أسفل') }}">↓</button>
+                                                        @else
+                                                            <span class="text-xs text-slate-400">{{ __('آخرًا') }}</span>
+                                                        @endif
+                                                    </div>
+                                                </div>
                                             @endforeach
                                         </div>
+                                        <p class="mt-1.5 text-xs text-slate-500">{{ __('ألغِ الدفع عند الاستلام ليكون الدفع إلكترونيًا فقط. الحدود بمبلغ الطلب كاملًا مع التوصيل، مثل تابي للطلبات من 200 ⃁، وتختفي الوسيلة للزبون خارجها. والافتراضية تُختار له مسبقًا.') }}</p>
                                     </fieldset>
                                 </div>
                             </fieldset>
@@ -336,6 +362,27 @@
                 </section>
             </aside>
         </div>
+        <script>
+            // طرق الدفع (TAS-3393): الأسهم ترتب الوسائل الإلكترونية (والدفع عند الاستلام آخرًا)، والافتراضية لا تكون وسيلة غير مفعّلة
+            document.querySelectorAll('#menuForm [data-pay-rows]').forEach(box => {
+                const sync = () => box.querySelectorAll('[data-pay-row]').forEach(r => {
+                    const on = r.querySelector('[data-pay-on]'), d = r.querySelector('[data-pay-default]');
+                    if (!on.checked && d.checked) d.checked = false;
+                    d.disabled = on.disabled || !on.checked;
+                    r.classList.toggle('opacity-60', !on.checked);
+                });
+                box.addEventListener('click', e => {
+                    const b = e.target.closest('[data-pay-move]'); if (!b) return;
+                    const row = b.closest('[data-pay-row]'), up = b.dataset.payMove === '-1';
+                    const sib = up ? row.previousElementSibling : row.nextElementSibling;
+                    if (!sib?.matches('[data-pay-row]') || sib.dataset.payRow === 'venue') return;
+                    up ? sib.before(row) : sib.after(row);
+                    b.focus();
+                });
+                box.addEventListener('change', sync);
+                sync();
+            });
+        </script>
         <script>
             // معاينة رابط الامتداد أثناء الكتابة بالصيغة التي يحفظها الخادم
             (() => {

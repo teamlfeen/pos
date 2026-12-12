@@ -661,6 +661,7 @@ class StorefrontController extends Controller
             'lfeenPay' => app(LfeenPay::class)->forCustomers($store),
             'cod' => app(StorePayments::class)->cod($store),
             'cardBrands' => app(StorePayments::class)->cardBrands($store),
+            'payRules' => StorePayments::rules($store),
             'gifting' => self::giftingFor($store),
             'referral' => self::referralFor($store, $customer),
             'balance' => $customer ? Prepaid::available($customer)[1] : 0.0, // الرصيد المدفوع مسبقًا المتاح (TAS-3372)
@@ -1211,6 +1212,7 @@ class StorefrontController extends Controller
             'code' => filled($data['promo_code'] ?? null) ? ['ok' => ! $codeError, 'message' => $codeError ?? __('تم تطبيق «:name».', ['name' => $promo->name])] : null,
             // تابي وتمارا غير المتاحتين لجوال العميل بهذا المبلغ (فحص الأهلية قبل الدفع، TAS-3070)
             'bnpl_off' => (object) app(StorePayments::class)->unavailable($store, $payNow ?? round($subtotal + $feeTotal, 2), StoreCustomers::current($store->establishment_id)?->phone ?: ($data['phone'] ?? null)),
+            'pay_off' => (object) StorePayments::limitsOff($store, $payNow ?? round($subtotal + $feeTotal, 2)), // حدود التاجر لكل طريقة (TAS-3393)
         ]);
     }
 

@@ -230,10 +230,13 @@
                                 $tamaraWidget = \App\Services\StorePayments::tamaraWidget($store);
                                 $tabbyWidget = \App\Services\StorePayments::tabbyWidget($store);
                                 $defPay = collect(['card', ...($codOn ? ['on_delivery'] : []), 'tabby', 'tamara', 'lfeen_pay'])->first(fn ($m) => $m === 'on_delivery' || ($m === 'lfeen_pay' ? $lfeenPay : in_array($m, $payMethods, true)));
+                                // الطريقة الافتراضية التي اختارها التاجر إن كانت ظاهرة (TAS-3393)
+                                $ruleDef = ['cod' => 'on_delivery'][$payRules['default'] ?? ''] ?? ($payRules['default'] ?? null);
+                                if ($ruleDef && ($ruleDef === 'on_delivery' ? $codOn : in_array($ruleDef, $payMethods, true))) { $defPay = $ruleDef; }
                             @endphp
                             @if (in_array('card', $payMethods, true))
                                 @php $icons = collect($cardBrands)->flatMap(fn ($b) => ['mada' => ['mada'], 'card' => ['visa', 'mastercard'], 'applepay' => ['applepay']][$b] ?? [])->all(); @endphp
-                                <label class="ff co-option flex cursor-pointer flex-wrap items-center gap-3 rounded-xl border p-3 text-sm" data-pay="card"><input type="radio" name="payment" value="card" class="sr-only" checked><span class="co-radio" aria-hidden="true"></span>{!! $ic($I['card'], 'h-6 w-6 text-slate-500') !!}<span class="min-w-40 flex-1"><b>{{ __('البطاقات البنكية') }}</b><span class="block text-xs text-slate-500">{{ __('ادفع الآن بأمان، ويصل طلبك إلى المتجر فورًا.') }}</span></span>@include('store.pay-icons', ['only' => $icons])</label>
+                                <label class="ff co-option flex cursor-pointer flex-wrap items-center gap-3 rounded-xl border p-3 text-sm" data-pay="card"><input type="radio" name="payment" value="card" class="sr-only" @checked($defPay === 'card')><span class="co-radio" aria-hidden="true"></span>{!! $ic($I['card'], 'h-6 w-6 text-slate-500') !!}<span class="min-w-40 flex-1"><b>{{ __('البطاقات البنكية') }}</b><span class="block text-xs text-slate-500">{{ __('ادفع الآن بأمان، ويصل طلبك إلى المتجر فورًا.') }}</span></span>@include('store.pay-icons', ['only' => $icons])</label>
                             @endif
                             @foreach (['tabby' => 4, 'tamara' => 3] as $bnpl => $n)
                                 @if (in_array($bnpl, $payMethods, true))
@@ -438,9 +441,12 @@ const CO = (() => {
         document.querySelector('[data-pay-options]')?.classList.toggle('hidden', all); $('balanceAll')?.classList.toggle('hidden', !all);
         const vat = +(quote?.vat || 0); $('tVat').textContent = money(vat); $('tVatRow').classList.toggle('hidden', !(vat > 0)); $('tVatRow').classList.toggle('flex', vat > 0);
         document.querySelectorAll('[data-inst]').forEach(el => el.textContent = total > 0 ? '· ' + __('الدفعة') + ' ' + money(total / +el.dataset.inst) + ' ' + window.CUR : '');
-        // تابي وتمارا غير المتاحتين لهذا الجوال (فحص الأهلية): معطّلتان بسببهما، والمختارة منهما تنتقل إلى أول طريقة متاحة
-        document.querySelectorAll('[data-pay=tabby], [data-pay=tamara]').forEach(lb => {
-            const why = quote?.bnpl_off?.[lb.dataset.pay] || '', input = lb.querySelector('input'), note = lb.querySelector('[data-off-note]');
+        // تابي وتمارا غير المتاحتين لهذا الجوال (فحص الأهلية)، وأي طريقة خارج حدود المبلغ التي ضبطها التاجر (TAS-3393):
+        // معطّلة بسببها، والمختارة منها تنتقل إلى أول طريقة متاحة
+        document.querySelectorAll('[data-pay-options] [data-pay]').forEach(lb => {
+            const why = quote?.bnpl_off?.[lb.dataset.pay] || quote?.pay_off?.[lb.dataset.pay] || '', input = lb.querySelector('input');
+            let note = lb.querySelector('[data-off-note]');
+            if (!note) { note = document.createElement('span'); note.className = 'hidden w-full text-xs text-slate-600 dark:text-slate-300'; note.dataset.offNote = ''; lb.classList.add('flex-wrap'); lb.append(note); }
             input.disabled = !!why; lb.classList.toggle('opacity-60', !!why); lb.classList.toggle('cursor-not-allowed', !!why); lb.classList.toggle('cursor-pointer', !why);
             note.textContent = why; note.classList.toggle('hidden', !why);
             if (why && input.checked) { const alt = [...document.querySelectorAll('[name=payment]')].find(i => !i.disabled); if (alt) { alt.checked = true; alt.dispatchEvent(new Event('change', {bubbles: true})); } }

@@ -20,7 +20,7 @@ class PaymentAccount
     {
         $all = OnlineStore::where('establishment_id', $est->id)->orderByDesc('is_active')->orderBy('id')->get();
 
-        return $all->first(fn (OnlineStore $s) => array_intersect(self::ADDONS, (array) ($s->addons ?? [])) !== [] || array_diff(array_keys((array) ($s->payment_settings ?? [])), ['cod']) !== [])
+        return $all->first(fn (OnlineStore $s) => array_intersect(self::ADDONS, (array) ($s->addons ?? [])) !== [] || array_diff(array_keys((array) ($s->payment_settings ?? [])), ['cod', 'rules']) !== [])
             ?? $all->first();
     }
 

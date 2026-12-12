@@ -869,7 +869,7 @@
                 'need' => __('أكمل: :f'), 'name' => __('الاسم'), 'phone' => __('الجوال'), 'car' => __('بيانات السيارة'), 'address' => __('العنوان'),
                 'closed' => __('المطعم مغلق الآن. أقرب موعد :t.'), 'closed_none' => __('المطعم مغلق الآن، ولا مواعيد متاحة قريبًا.'), 'when' => __('الموعد'), 'seating' => __('نوع الجلوس'), 'session' => __('الجلسة'),
                 'map' => __('موقعك على الخريطة'), 'out' => __('موقعك خارج نطاق التوصيل. اختر موقعًا آخر أو الاستلام.'), 'zone' => __('داخل نطاق التوصيل: :z'), 'sched' => __('مجدول :t'),
-                'pay_send' => __('متابعة إلى الدفع'), 'pay_now' => __('تدفع الآن، ويصل طلبك بعد إتمام الدفع.'),
+                'pay_send' => __('متابعة إلى الدفع'), 'pay_now' => __('تدفع الآن، ويصل طلبك بعد إتمام الدفع.'), 'pay_none' => __('لا توجد طريقة دفع متاحة لهذا المبلغ. عدّل الطلب أو تواصل مع المطعم.'),
                 'where_none' => __('حدد عنوان التوصيل لتعرف الرسوم'), 'where_zone' => __('التوصيل إلى :z'), 'out_short' => __('عنوانك خارج نطاق التوصيل'), 'min_short' => __('الحد الأدنى :m'),
                 'change' => __('تغيير'), 'set' => __('تحديد'), 'gift_name' => __('اسم المستلم'), 'gift_phone' => __('جوال المستلم'), 'addr_del' => __('احذف العنوان «:a»'),
             ]);
@@ -897,7 +897,7 @@
             const clampQ = (id, v) => { const q = Q(id), hi = q.max || 500; return Math.round(Math.min(hi, Math.max(q.min, Math.round(v / q.step) * q.step)) * 1000) / 1000; };
             const fmtQ = (id, v) => (+v).toLocaleString('en', {maximumFractionDigits: 3}) + (Q(id).weighed ? ' ' + G.kg : '');
             const WK = SK + '.way', ME = 'menu.me';
-            let way = WAYS && WAYS[localStorage.getItem(WK)] ? localStorage.getItem(WK) : null, me = JSON.parse(localStorage.getItem(ME) || '{}'), loc = null, zone = null, mapUi = null;
+            let way = WAYS && WAYS[localStorage.getItem(WK)] ? localStorage.getItem(WK) : null, me = JSON.parse(localStorage.getItem(ME) || '{}'), loc = null, zone = null, mapUi = null, payAmt = null;
             const toast = t => { const el = $('mToast'); el.textContent = t; el.classList.remove('hidden'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.add('hidden'), 3500); };
             const save = () => { localStorage.setItem(CK, JSON.stringify(cart)); localStorage.setItem(SK, JSON.stringify(mine.slice(-20))); };
             const lineSum = l => (MENU[l.id].price + l.mods.reduce((s, o) => s + o.price, 0)) * l.qty;
@@ -920,6 +920,9 @@
                     $('mTotals').innerHTML = way === 'delivery' ? `<div class="flex justify-between"><dt class="text-slate-500">${esc(WT.sub)}</dt><dd class="tabular-nums">${money(sum)}</dd></div><div class="flex justify-between"><dt class="text-slate-500">${esc(WT.fee)}</dt><dd class="tabular-nums">${fee === null ? esc(WT.by_loc) : fee ? money(fee) : esc(WT.free)}</dd></div>` : '';
                     $('mCartSum').textContent = money(sum + fee);
                 }
+                // طرق الدفع تتبع مبلغ الطلب كاملًا (TAS-3393): ما خارج حدّي الوسيلة يختفي
+                const amt = sum + (WAYS && way === 'delivery' ? (+(zone?.fee ?? $('fStoreZone')?.selectedOptions[0]?.dataset.fee ?? WAYS.delivery?.fee) || 0) : 0);
+                if (amt !== payAmt) { payAmt = amt; paintPay(); }
                 $('mLines').innerHTML = cart.map((l, i) => `<li class="flex items-start gap-3 py-2.5">${cartThumb(MENU[l.id])}
                     <div class="min-w-0 flex-1"><div class="font-semibold">${esc(MENU[l.id].name)}</div>${l.mods.length ? `<div class="text-xs text-slate-500">${esc(l.mods.map(o => o.name).join(@js(__('، '))))}</div>` : ''}${l.note ? `<div class="text-xs text-slate-500">${esc(l.note)}</div>` : ''}<b class="text-sm tabular-nums">${money(lineSum(l))}</b></div>
                     <div class="flex items-center rounded-lg border border-slate-300 dark:border-slate-700"><button type="button" class="size-8" data-l="${i}" data-d="-1" aria-label="${l.qty > Q(l.id).min ? '−' : T.remove}">${l.qty > Q(l.id).min ? '−' : '✕'}</button><span class="min-w-6 px-0.5 text-center text-sm font-bold tabular-nums">${fmtQ(l.id, l.qty)}</span><button type="button" class="size-8" data-l="${i}" data-d="1" aria-label="+">+</button></div>
@@ -954,12 +957,18 @@
             }
             // طريقة الدفع لطريقة الطلب (TAS-3389): الإلكتروني يُدفع قبل وصول الطلب، والاختيار الأخير محفوظ في الجهاز
             const PAY_ICON = {cards: '<svg class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/></svg>', venue: '<svg class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>'};
+            // الشعارات تحت العنوان تغني عن قائمة أنواع البطاقات، ويبقى وصف التقسيط وحد المبلغ
+            const payHint = o => [o.key === 'cards' && o.icons ? null : o.hint, o.limit].filter(Boolean).join(' · ');
+            const payFits = o => (o.min == null || payAmt + 0.005 >= o.min) && (o.max == null || payAmt - 0.005 <= o.max);
             function paintPay() {
                 const box = $('fPay'); if (!box) return;
-                const opts = WAYS?.[way]?.pay || [], keep = document.querySelector('[name=fPay]:checked')?.value || me.pay;
-                box.classList.toggle('hidden', !opts.length || (opts.length === 1 && opts[0].key === 'venue'));
-                $('fPayList').innerHTML = opts.map(o => `<label class="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-300 px-3 py-2.5 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white"><input type="radio" name="fPay" value="${esc(o.key)}" class="size-4 shrink-0"><span class="min-w-0 flex-1"><b class="block">${esc(o.label)}</b>${o.hint ? `<span class="block text-xs text-slate-500">${esc(o.hint)}</span>` : ''}</span>${PAY_ICON[o.key] || ''}</label>`).join('');
-                const pick = opts.find(o => o.key === keep) || opts[0];
+                const all = WAYS?.[way]?.pay || [], opts = payAmt === null ? all : all.filter(payFits), keep = document.querySelector('[name=fPay]:checked')?.value || me.pay;
+                const none = all.length > 0 && !opts.length;
+                box.classList.toggle('hidden', !none && (!opts.length || (opts.length === 1 && opts[0].key === 'venue')));
+                // الشعارات (icons) من الخادم كما في المتجر الإلكتروني، ونص الحد للوسيلة المحدودة
+                $('fPayList').innerHTML = none ? `<p class="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200" data-pay-none>${esc(WT.pay_none)}</p>`
+                    : opts.map(o => `<label class="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-300 px-3 py-2.5 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white"><input type="radio" name="fPay" value="${esc(o.key)}" class="size-4 shrink-0"><span class="min-w-0 flex-1"><b class="block">${esc(o.label)}</b>${payHint(o) ? `<span class="block text-xs text-slate-500">${esc(payHint(o))}</span>` : ''}${o.icons ? `<span class="mt-1.5 block">${o.icons}</span>` : ''}</span>${o.icons ? '' : PAY_ICON[o.key] || ''}</label>`).join('');
+                const pick = opts.find(o => o.key === keep) || opts.find(o => o.default) || opts[0];
                 if (pick) document.querySelector(`[name=fPay][value="${pick.key}"]`).checked = true;
                 payNote();
             }

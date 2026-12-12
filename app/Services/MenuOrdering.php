@@ -100,7 +100,8 @@ class MenuOrdering
         }
 
         // طرق الدفع المسموحة لكل طريقة (TAS-3389)، والافتراضي حسب وقت الدفع في المطعم
-        $pay = fn (string $m) => isset($s[$m]['pay']) ? array_values(array_intersect(MenuPayments::KEYS, (array) $s[$m]['pay'])) : MenuPayments::defaults($branch, $m);
+        // وبترتيب التاجر والدفع عند الاستلام آخرًا، وحدود المبلغ لكل وسيلة والوسيلة الافتراضية (TAS-3393)
+        $pay = fn (string $m) => MenuPayments::ordered(isset($s[$m]['pay']) ? (array) $s[$m]['pay'] : MenuPayments::defaults($branch, $m));
         $out = [
             'dine_in' => [
                 // السحابي بلا صالة فلا طلب محلي (BUG-3291)
@@ -118,6 +119,8 @@ class MenuOrdering
         ];
         foreach ($out as $m => $x) {
             $out[$m]['pay'] = $pay($m);
+            $out[$m]['limits'] = MenuPayments::cleanLimits((array) ($s[$m]['limits'] ?? []));
+            $out[$m]['pay_default'] = in_array($s[$m]['pay_default'] ?? null, $out[$m]['pay'], true) ? $s[$m]['pay_default'] : null;
         }
 
         return $out;
@@ -387,6 +390,10 @@ class MenuOrdering
             $r["ordering.$m.pay"] = ['nullable', 'array'];
             $r["ordering.$m.pay.*"] = ['in:'.implode(',', MenuPayments::KEYS)];
             $r["ordering.$m.pay_sent"] = ['nullable', 'boolean'];
+            $r["ordering.$m.pay_default"] = ['nullable', 'in:'.implode(',', MenuPayments::KEYS)];
+            $r["ordering.$m.limits"] = ['nullable', 'array'];
+            $r["ordering.$m.limits.*.min"] = ['nullable', 'numeric', 'min:0', 'max:'.MenuPayments::MAX_LIMIT];
+            $r["ordering.$m.limits.*.max"] = ['nullable', 'numeric', 'min:0', 'max:'.MenuPayments::MAX_LIMIT];
         }
         foreach (array_keys(self::CAR_FIELDS) as $f) {
             $r["ordering.curbside.fields.$f"] = ['nullable', 'in:required,optional,off'];
@@ -425,7 +432,10 @@ class MenuOrdering
             $v = (array) ($in[$m] ?? []);
             $out[$m] = ['on' => (bool) ($v['on'] ?? false) && ! ($m === 'dine_in' && $branch->isCloud()), 'minutes' => (int) ($v['minutes'] ?? $def['minutes']), 'timing' => $v['timing'] ?? $def['timing'],
                 // طرق الدفع (TAS-3389): النموذج يرسل pay_sent فتُقرأ القائمة ولو فارغة (فارغة = الدفع في المطعم)، وغيره يبقيها كما هي
-                'pay' => ! empty($v['pay_sent']) || isset($v['pay']) ? (array_values(array_intersect(MenuPayments::KEYS, (array) ($v['pay'] ?? []))) ?: ['venue']) : $def['pay']];
+                'pay' => $p = ! empty($v['pay_sent']) || isset($v['pay']) ? (MenuPayments::ordered((array) ($v['pay'] ?? [])) ?: ['venue']) : $def['pay'],
+                // حدود المبلغ والافتراضية (TAS-3393)، والغائب يبقى كما هو
+                'limits' => isset($v['limits']) || ! empty($v['pay_sent']) ? MenuPayments::cleanLimits((array) ($v['limits'] ?? [])) : $def['limits'],
+                'pay_default' => in_array($d = array_key_exists('pay_default', $v) || ! empty($v['pay_sent']) ? ($v['pay_default'] ?? null) : $def['pay_default'], $p, true) ? $d : null];
         }
         $din = (array) ($in['dine_in'] ?? []);
         $out['dine_in'] += [
@@ -674,13 +684,12 @@ class MenuOrdering
             throw ValidationException::withMessages(['items' => __('الطلب من المنيو متاح :hours. يمكنك تصفح القائمة الآن.', ['hours' => BranchMenu::hoursText($branch)])]);
         }
         // الأصناف الظاهرة في المنيو فقط، بخطوة كل صنف وحدّيه
-        $this->requests->lines($branch, $data['items']);
+        [, $sub] = $this->requests->lines($branch, $data['items']);
         $store = self::store($branch);
-        $keys = array_column(app(MenuPayments::class)->retailOptions($branch, $data['method'], $store), 'key');
-        $pay = $data['pay'] ?? (in_array('venue', $keys, true) ? 'venue' : null);
-        if ($pay === null || ! in_array($pay, $keys, true)) {
-            throw ValidationException::withMessages(['pay' => $pay === null ? __('اختر طريقة الدفع.') : __('طريقة الدفع غير متاحة الآن. اختر طريقة أخرى.')]);
-        }
+        // حدود الوسائل بمبلغ الأصناف ورسوم التوصيل المعروفة (TAS-3393)، والمتجر يتحقق بالإجمالي الدقيق عند الطلب
+        $fee = $data['method'] === 'delivery' ? (float) (! empty($data['zone_id']) ? $store->activeZones()->whereKey($data['zone_id'])->value('fee') : $store->delivery_fee) : 0.0;
+        $mp = app(MenuPayments::class);
+        $pay = $mp->choose($branch, $data['method'], $data['pay'] ?? null, round($sub + $fee, 2), $mp->retailOptions($branch, $data['method'], $store));
 
         return app(OnlineOrderService::class)->place($store, [
             'payment' => match ($pay) { 'cards' => 'card', 'venue' => null, default => $pay },
@@ -731,7 +740,6 @@ class MenuOrdering
                 throw ValidationException::withMessages(['guests' => __('أقصى عدد للأشخاص :n.', ['n' => $s['max_guests']])]);
             }
         }
-        $pay = app(MenuPayments::class)->choose($branch, $method, $data['pay'] ?? null);
         [$items, $total] = $this->requests->lines($branch, $data['items']);
         $fee = 0.0;
         $zone = null;
@@ -749,6 +757,8 @@ class MenuOrdering
                 throw ValidationException::withMessages(['items' => __('الحد الأدنى لطلب التوصيل :min ⃁.', ['min' => number_format($min, 2)])]);
             }
         }
+        // طريقة الدفع بمبلغ الطلب كاملًا (TAS-3393): حدود كل وسيلة تُفرض بعد حساب الأصناف والتوصيل
+        $pay = app(MenuPayments::class)->choose($branch, $method, $data['pay'] ?? null, round($total + $fee, 2));
         $c = (array) ($data['car'] ?? []);
         $car = $method === 'curbside' ? implode(' — ', array_filter([trim((string) ($c['model'] ?? '')), trim((string) ($c['color'] ?? '')),
             trim((string) ($c['plate'] ?? '')) !== '' ? __('لوحة :p', ['p' => trim($c['plate'])]) : null])) : null;

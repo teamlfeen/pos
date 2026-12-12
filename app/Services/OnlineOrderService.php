@@ -187,6 +187,13 @@ class OnlineOrderService
         } elseif ($noCod) {
             throw ValidationException::withMessages(['payment' => __('رصيدك لا يغطي الطلب، والدفع عند الاستلام غير متاح. اختر طريقة دفع للباقي.')]);
         }
+        // حدود المبلغ لكل طريقة (TAS-3393): بما يُدفع بها بعد الرصيد، مثل تابي من 200 ⃁ فقط، فلا تكفي الواجهة وحدها
+        $rest = round($total - $balanceUsed, 2);
+        $limit = $rest > 0.004 && $pay !== 'lfeen_pay' ? (StorePayments::rules($store)['limits'][$pay ?? 'cod'] ?? null) : null;
+        if ($limit && ! MenuPayments::fits($limit, $rest)) {
+            throw ValidationException::withMessages(['payment' => $pay ? __(':m متاحة :limit. اختر طريقة أخرى.', ['m' => __(StorePayments::METHODS[$pay][0]), 'limit' => MenuPayments::limitText($limit)])
+                : __('الدفع عند الاستلام متاح :limit. اختر طريقة أخرى.', ['limit' => MenuPayments::limitText($limit)])]);
+        }
 
         return DB::transaction(function () use ($customer, $total, $balanceUsed, $store, $est, $party, $phone, $data, $fulfilment, $zone, $carrier, $courier, $weight, $pin, $items, $lines, $subtotal, $fee, $code, $pickupBranch, $split, $pay, $pre, $stockLines, $carDeposit, $gift, $deliverOn, $deliverWindow) {
             // الحجز عند الطلب: طلب واحد في كل مرة للمتجر نفسه، ويُعاد فحص المتوفر داخل القفل حتى لا تُباع الكمية نفسها مرتين

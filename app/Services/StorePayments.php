@@ -106,6 +106,37 @@ class StorePayments
             && $this->allowed($store, $m) && $this->ready($store, $m)));
     }
 
+    /** الطرق التي يضبط لها التاجر حدود المبلغ في المتجر (TAS-3393)، والدفع عند الاستلام آخرًا */
+    public const RULE_KEYS = ['card', 'tabby', 'tamara', 'cod'];
+
+    /**
+     * قواعد طرق الدفع في المتجر (TAS-3393): حد أدنى وأعلى لمبلغ الطلب لكل طريقة، والطريقة المختارة مسبقًا للعميل.
+     *
+     * @return array{limits: array<string, array{min: ?float, max: ?float}>, default: ?string}
+     */
+    public static function rules(OnlineStore $store): array
+    {
+        $r = (array) (((array) ($store->payment_settings ?? []))['rules'] ?? []);
+
+        return ['limits' => MenuPayments::cleanLimits((array) ($r['limits'] ?? []), self::RULE_KEYS),
+            'default' => in_array($r['default'] ?? null, self::RULE_KEYS, true) ? $r['default'] : null];
+    }
+
+    /**
+     * الطرق التي لا تقبل هذا المبلغ بحدود التاجر، بسببها للعميل (cod باسم on_delivery كما في إتمام الطلب) @return array<string, string>
+     */
+    public static function limitsOff(OnlineStore $store, float $amount): array
+    {
+        $off = [];
+        foreach (self::rules($store)['limits'] as $m => $l) {
+            if (! MenuPayments::fits($l, $amount)) {
+                $off[$m === 'cod' ? 'on_delivery' : $m] = $m === 'cod' ? __('متاح :limit', ['limit' => MenuPayments::limitText($l)]) : __('متاحة :limit', ['limit' => MenuPayments::limitText($l)]);
+            }
+        }
+
+        return $off;
+    }
+
     /** إيقاف التاجر للدفع عند الاستلام (TAS-3007)، بلا اعتبار لتوفر غيره */
     public static function codSwitchedOff(OnlineStore $store): bool
     {

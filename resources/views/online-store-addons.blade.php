@@ -291,6 +291,44 @@
             </form>
         </section>
     @endif
+    @if ($part === 'payments' && ! $standalone)
+        {{-- قواعد طرق الدفع (TAS-3393): حد أدنى وأعلى لمبلغ الطلب لكل طريقة (مثل تابي من 200 ⃁)، والطريقة المختارة مسبقًا للعميل --}}
+        @php
+            $rules = StorePayments::rules($store);
+            $live = [...$payments->methods($store), ...($payments->cod($store) ? ['cod'] : [])];
+            $ruleNames = ['card' => __('البطاقات البنكية'), 'tabby' => __('تابي'), 'tamara' => __('تمارا'), 'cod' => __('الدفع عند الاستلام')];
+            $ruleLogos = ['card' => collect($payments->cardBrands($store) ?: ['mada', 'card', 'applepay'])->flatMap(fn ($b) => ['mada' => ['mada'], 'card' => ['visa', 'mastercard'], 'applepay' => ['applepay']][$b] ?? [])->all(), 'tabby' => ['tabby'], 'tamara' => ['tamara']];
+        @endphp
+        <section class="card mb-6 scroll-mt-20" id="pay-rules" data-pay-rules>
+            <h2 class="text-lg font-bold">{{ __('قواعد طرق الدفع') }}</h2>
+            <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">{{ __('حدد لكل طريقة مبلغ الطلب الذي تظهر عنده، مثل تابي للطلبات من 200 ⃁، والطريقة المختارة مسبقًا لعملائك. الطريقة خارج حدودها تظهر معطّلة مع السبب، ويرفضها الخادم.') }}</p>
+            <form method="POST" action="{{ route('online-stores.payments.rules', $store) }}" class="mt-4">
+                @csrf @method('PUT')
+                <div class="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700">
+                    <div class="hidden grid-cols-[1fr_7rem_7rem_5.5rem] items-center gap-2 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-500 sm:grid dark:bg-slate-800/60">
+                        <span>{{ __('الطريقة') }}</span><span>{{ __('من مبلغ') }}</span><span>{{ __('حتى مبلغ') }}</span><span class="text-center">{{ __('الافتراضية') }}</span>
+                    </div>
+                    @foreach (StorePayments::RULE_KEYS as $k)
+                        @php $on = in_array($k, $live, true); $lim = old("limits.$k", $rules['limits'][$k] ?? []); @endphp
+                        <div class="grid grid-cols-2 items-center gap-2 border-t border-slate-200 px-3 py-2.5 sm:grid-cols-[1fr_7rem_7rem_5.5rem] sm:[&:nth-child(2)]:border-t-0 dark:border-slate-700" data-rule-row="{{ $k }}">
+                            <div class="col-span-2 flex min-w-0 items-center gap-2 text-sm sm:col-span-1">
+                                <span class="min-w-0 truncate font-medium">{{ $ruleNames[$k] }}</span>
+                                @if ($ruleLogos[$k] ?? null)<span class="shrink-0 max-sm:hidden">@include('store.pay-icons', ['only' => $ruleLogos[$k], 'wrap' => false])</span>@endif
+                                @unless ($on)<span class="badge shrink-0">{{ __('لا تظهر الآن') }}</span>@endunless
+                            </div>
+                            <label class="flex items-center gap-1.5 sm:block"><span class="text-xs text-slate-500 sm:sr-only">{{ __('من مبلغ') }}</span><input type="number" step="0.01" min="0" max="{{ \App\Services\MenuPayments::MAX_LIMIT }}" name="limits[{{ $k }}][min]" value="{{ $lim['min'] ?? '' }}" class="input !py-1.5" dir="ltr" inputmode="decimal" placeholder="{{ __('بلا حد') }}"></label>
+                            <label class="flex items-center gap-1.5 sm:block"><span class="text-xs text-slate-500 sm:sr-only">{{ __('حتى مبلغ') }}</span><input type="number" step="0.01" min="0" max="{{ \App\Services\MenuPayments::MAX_LIMIT }}" name="limits[{{ $k }}][max]" value="{{ $lim['max'] ?? '' }}" class="input !py-1.5" dir="ltr" inputmode="decimal" placeholder="{{ __('بلا حد') }}"></label>
+                            <label class="col-span-2 flex items-center gap-1.5 text-xs text-slate-500 sm:col-span-1 sm:justify-center"><input type="radio" name="default" value="{{ $k }}" class="size-4" @checked(old('default', $rules['default']) === $k)><span class="sm:sr-only">{{ __('الافتراضية') }}</span></label>
+                        </div>
+                    @endforeach
+                </div>
+                <div class="mt-3 flex flex-wrap items-center gap-3">
+                    <button class="btn btn-primary">{{ __('حفظ القواعد') }}</button>
+                    <label class="flex items-center gap-1.5 text-sm text-slate-600 dark:text-slate-300"><input type="radio" name="default" value="" class="size-4" @checked(! old('default', $rules['default']))>{{ __('بلا افتراضية (الترتيب المعتاد)') }}</label>
+                </div>
+            </form>
+        </section>
+    @endif
     @if ($part === 'payments' && ! $payOn && ! $standalone)
         {!! $needAddon(__('فعّل إضافة «الدفع الإلكتروني» أو «تابي وتمارا» ليدفع عملاؤك بالبطاقة أو Apple Pay أو تابي أو تمارا.')) !!}
     @endif

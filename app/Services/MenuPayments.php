@@ -31,8 +31,11 @@ use Illuminate\Validation\ValidationException;
  */
 class MenuPayments
 {
-    /** خيارات الدفع بترتيب العرض: في المطعم/عند الاستلام، والبطاقات (مدى وفيزا وماستركارد وApple Pay)، وتابي، وتمارا */
-    public const KEYS = ['venue', 'cards', 'tabby', 'tamara'];
+    /** خيارات الدفع بترتيبها الافتراضي: البطاقات (مدى وفيزا وماستركارد وApple Pay)، وتابي، وتمارا، ثم في المطعم/عند الاستلام آخرًا (TAS-3393) */
+    public const KEYS = ['cards', 'tabby', 'tamara', 'venue'];
+
+    /** أعلى حد يقبله إعداد المبلغ لكل وسيلة */
+    public const MAX_LIMIT = 100000;
 
     public const ONLINE = ['cards', 'tabby', 'tamara'];
 
@@ -84,33 +87,111 @@ class MenuPayments
     }
 
     /**
-     * خيارات الدفع للزبون في طريقة طلب: المسموح في الإعداد مما هو جاهز الآن. بلا طريقة إلكترونية جاهزة يبقى «الدفع في المطعم»
-     * ولو أوقفه التاجر، حتى لا يتعطل الطلب.
-     *
-     * @return list<array{key: string, label: string, hint: ?string}>
+     * ترتيب الطرق كما رتّبها التاجر، والدفع في المطعم/عند الاستلام آخرًا دائمًا (طلب حسن على TAS-3393) @return list<string>
      */
-    public function options(Branch $branch, string $method, ?array $allowed = null, ?array $ready = null): array
+    public static function ordered(array $keys): array
     {
-        $allowed ??= MenuOrdering::settings($branch)[$method]['pay'] ?? self::KEYS;
-        $ready ??= $this->ready($this->store($branch));
+        $keys = array_values(array_unique(array_intersect(array_map('strval', $keys), self::KEYS)));
+
+        return in_array('venue', $keys, true) ? [...array_values(array_diff($keys, ['venue'])), 'venue'] : $keys;
+    }
+
+    /**
+     * حدود المبلغ لكل وسيلة (TAS-3393): مثل تابي من 200 فما فوق. القيم الفارغة أو الصفرية بلا حد، والأعلى لا يقل عن الأدنى.
+     *
+     * @return array<string, array{min: ?float, max: ?float}>
+     */
+    public static function cleanLimits(array $in, array $keys = self::KEYS): array
+    {
         $out = [];
-        foreach (self::KEYS as $k) {
-            if (! in_array($k, $allowed, true) || ($k !== 'venue' && empty($ready[$k]))) {
-                continue;
+        foreach ($keys as $k) {
+            $num = fn ($v) => is_numeric($v) && (float) $v > 0 ? round(min((float) $v, self::MAX_LIMIT), 2) : null;
+            [$min, $max] = [$num($in[$k]['min'] ?? null), $num($in[$k]['max'] ?? null)];
+            if ($min !== null && $max !== null && $max < $min) {
+                $max = null;
             }
-            $out[] = match ($k) {
-                'venue' => ['key' => 'venue', 'label' => self::venueLabel($method), 'hint' => null],
-                'cards' => ['key' => 'cards', 'label' => in_array('applepay', $ready['cards'], true) ? __('البطاقة أو Apple Pay') : __('البطاقة البنكية'),
-                    'hint' => implode(__('، '), array_map(fn ($b) => __(OnlinePayment::METHODS[$b]), $ready['cards']))],
-                'tabby' => ['key' => 'tabby', 'label' => __('تابي'), 'hint' => __('قسّمها على 4 دفعات بلا فوائد')],
-                'tamara' => ['key' => 'tamara', 'label' => __('تمارا'), 'hint' => __('قسّمها على دفعات بلا فوائد')],
-            };
-        }
-        if (! $out) {
-            $out[] = ['key' => 'venue', 'label' => self::venueLabel($method), 'hint' => null];
+            if ($min !== null || $max !== null) {
+                $out[$k] = ['min' => $min, 'max' => $max];
+            }
         }
 
         return $out;
+    }
+
+    /** المبلغ داخل حدَّي الوسيلة */
+    public static function fits(?array $limit, float $amount): bool
+    {
+        return ! $limit || (($limit['min'] === null || $amount + 0.005 >= $limit['min']) && ($limit['max'] === null || $amount - 0.005 <= $limit['max']));
+    }
+
+    /** نص الحد للزبون والتاجر: «من 200 ⃁» أو «حتى 5000 ⃁» أو «من 200 إلى 5000 ⃁» */
+    public static function limitText(?array $limit): ?string
+    {
+        $f = fn ($v) => rtrim(rtrim(number_format((float) $v, 2, '.', ''), '0'), '.');
+
+        // المبلغ ورمز العملة لا ينفصلان في آخر السطر
+        return $limit ? str_replace(' ⃁', "\u{00A0}⃁", self::rawLimitText($limit, $f)) : null;
+    }
+
+    private static function rawLimitText(array $limit, \Closure $f): string
+    {
+        return match (true) {
+            $limit['min'] !== null && $limit['max'] !== null => __('من :min إلى :max ⃁', ['min' => $f($limit['min']), 'max' => $f($limit['max'])]),
+            $limit['min'] !== null => __('للطلبات من :min ⃁', ['min' => $f($limit['min'])]),
+            default => __('للطلبات حتى :max ⃁', ['max' => $f($limit['max'])]),
+        };
+    }
+
+    /**
+     * خيارات الدفع للزبون في طريقة طلب: المسموح في الإعداد مما هو جاهز الآن، بترتيب التاجر، ولكل خيار حدّاه وشعاراته
+     * والافتراضي. بلا طريقة إلكترونية جاهزة يبقى «الدفع في المطعم» ولو أوقفه التاجر، حتى لا يتعطل الطلب.
+     * $amount (TAS-3393) يستبعد ما خارج حدوده، فقد تفرغ القائمة: لا طريقة لهذا المبلغ.
+     *
+     * @return list<array{key: string, label: string, hint: ?string, min: ?float, max: ?float, limit: ?string, default: bool, icons: string}>
+     */
+    public function options(Branch $branch, string $method, ?array $allowed = null, ?array $ready = null, ?float $amount = null): array
+    {
+        $s = MenuOrdering::settings($branch)[$method] ?? [];
+        $allowed = self::ordered($allowed ?? $s['pay'] ?? self::KEYS);
+        $ready ??= $this->ready($this->store($branch));
+        $limits = (array) ($s['limits'] ?? []);
+        $out = [];
+        foreach ($allowed as $k) {
+            if ($k !== 'venue' && empty($ready[$k])) {
+                continue;
+            }
+            $out[] = $this->option($k, $method, $ready);
+        }
+        if (! $out) {
+            $out[] = $this->option('venue', $method, $ready);
+            $limits = [];
+        }
+        $default = in_array($s['pay_default'] ?? null, array_column($out, 'key'), true) ? $s['pay_default'] : null;
+        foreach ($out as $i => $o) {
+            $l = $limits[$o['key']] ?? null;
+            $out[$i] += ['min' => $l['min'] ?? null, 'max' => $l['max'] ?? null, 'limit' => self::limitText($l), 'default' => $o['key'] === $default];
+        }
+
+        return $amount === null ? $out : array_values(array_filter($out, fn ($o) => self::fits($limits[$o['key']] ?? null, $amount)));
+    }
+
+    /** خيار واحد بعنوانه ووصفه وشعاراته */
+    private function option(string $k, string $method, array $ready): array
+    {
+        $cards = $ready['cards'] ?? [];
+        $logos = match ($k) {
+            'cards' => collect($cards)->flatMap(fn ($b) => ['mada' => ['mada'], 'card' => ['visa', 'mastercard'], 'applepay' => ['applepay']][$b] ?? [])->all(),
+            'tabby', 'tamara' => [$k],
+            default => [],
+        };
+
+        return match ($k) {
+            'venue' => ['key' => 'venue', 'label' => self::venueLabel($method), 'hint' => null],
+            'cards' => ['key' => 'cards', 'label' => in_array('applepay', $cards, true) ? __('البطاقة أو Apple Pay') : __('البطاقة البنكية'),
+                'hint' => implode(__('، '), array_map(fn ($b) => __(OnlinePayment::METHODS[$b]), $cards))],
+            'tabby' => ['key' => 'tabby', 'label' => __('تابي'), 'hint' => __('قسّمها على 4 دفعات بلا فوائد')],
+            'tamara' => ['key' => 'tamara', 'label' => __('تمارا'), 'hint' => __('قسّمها على دفعات بلا فوائد')],
+        } + ['icons' => $logos ? view('store.pay-icons', ['only' => $logos, 'wrap' => false])->render() : ''];
     }
 
     /**
@@ -118,7 +199,7 @@ class MenuPayments
      *
      * @return list<array{key: string, label: string, hint: ?string}>
      */
-    public function retailOptions(Branch $branch, string $method, OnlineStore $store): array
+    public function retailOptions(Branch $branch, string $method, OnlineStore $store, ?float $amount = null): array
     {
         $payments = app(StorePayments::class);
         $on = $payments->methods($store);
@@ -127,16 +208,30 @@ class MenuPayments
         $allowed = MenuOrdering::settings($branch)[$method]['pay'] ?? self::KEYS;
         $allowed = $payments->cod($store) ? $allowed : array_values(array_diff($allowed, ['venue']));
 
-        return $this->options($branch, $method, $ready ? $allowed : ['venue'], $ready);
+        return $this->options($branch, $method, $ready ? $allowed : ['venue'], $ready, $amount);
     }
 
-    /** يتحقق من اختيار الزبون (null = الدفع في المطعم إن كان متاحًا) ويعيد المفتاح */
-    public function choose(Branch $branch, string $method, ?string $key): string
+    /**
+     * يتحقق من اختيار الزبون (null = الدفع في المطعم إن كان متاحًا) بمبلغ الطلب كاملًا ويعيد المفتاح.
+     * الحدود تُفرض هنا في الخادم لا في الواجهة فقط (TAS-3393).
+     */
+    public function choose(Branch $branch, string $method, ?string $key, ?float $amount = null, ?array $options = null): string
     {
-        $keys = array_column($this->options($branch, $method), 'key');
+        $all = $options ?? $this->options($branch, $method);
+        $fit = $amount === null ? $all : array_values(array_filter($all, fn ($o) => self::fits($o['min'] !== null || $o['max'] !== null ? ['min' => $o['min'], 'max' => $o['max']] : null, $amount)));
+        if (! $fit) {
+            throw ValidationException::withMessages(['pay' => __('لا توجد طريقة دفع متاحة لهذا المبلغ. عدّل الطلب أو تواصل مع المطعم.')]);
+        }
+        $keys = array_column($fit, 'key');
         $key ??= in_array('venue', $keys, true) ? 'venue' : null;
         if ($key === null || ! in_array($key, $keys, true)) {
-            throw ValidationException::withMessages(['pay' => $key === null ? __('اختر طريقة الدفع.') : __('طريقة الدفع غير متاحة الآن. اختر طريقة أخرى.')]);
+            $o = collect($all)->firstWhere('key', $key);
+            throw ValidationException::withMessages(['pay' => match (true) {
+                $key === null => __('اختر طريقة الدفع.'),
+                $o !== null && $o['limit'] !== null => $key === 'venue' ? __(':m متاح :limit. اختر طريقة أخرى.', ['m' => $o['label'], 'limit' => $o['limit']])
+                    : __(':m متاحة :limit. اختر طريقة أخرى.', ['m' => $o['label'], 'limit' => $o['limit']]),
+                default => __('طريقة الدفع غير متاحة الآن. اختر طريقة أخرى.'),
+            }]);
         }
 
         return $key;

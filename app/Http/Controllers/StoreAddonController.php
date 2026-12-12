@@ -13,6 +13,7 @@ use App\Platform\PosControls;
 use App\Services\LfeenPay;
 use App\Services\PosPayLinks;
 use App\Services\StoreApproval;
+use App\Services\MenuPayments;
 use App\Services\StorePayments;
 use App\Shipping\Carriers;
 use App\Shipping\PlatformTorod;
@@ -275,6 +276,23 @@ class StoreAddonController extends Controller
 
         return $r['ok'] ? $back->with('status', __('مفاتيح :provider صحيحة، ورابط الإشعارات جاهز.', ['provider' => __(StorePayments::METHODS[$method][0])]))
             : $back->with('error', $r['message']);
+    }
+
+    /** قواعد طرق الدفع في المتجر (TAS-3393): حد أدنى وأعلى لمبلغ الطلب لكل طريقة، والطريقة المختارة مسبقًا للعميل */
+    public function saveRules(Request $request, OnlineStore $store): RedirectResponse
+    {
+        $this->own($request, $store);
+        $keys = StorePayments::RULE_KEYS;
+        $data = $request->validate([
+            'limits' => ['nullable', 'array'],
+            'limits.*.min' => ['nullable', 'numeric', 'min:0', 'max:'.MenuPayments::MAX_LIMIT],
+            'limits.*.max' => ['nullable', 'numeric', 'min:0', 'max:'.MenuPayments::MAX_LIMIT],
+            'default' => ['nullable', Rule::in($keys)],
+        ]);
+        $rules = ['limits' => MenuPayments::cleanLimits((array) ($data['limits'] ?? []), $keys), 'default' => $data['default'] ?? null];
+        $store->update(['payment_settings' => ['rules' => $rules] + (array) ($store->payment_settings ?? [])]);
+
+        return redirect()->route('online-stores.payments', $store)->withFragment('pay-rules')->with('status', __('تم حفظ قواعد طرق الدفع.'));
     }
 
     /** تفعيل الدفع عند الاستلام في المتجر أو إيقافه (TAS-3007) */

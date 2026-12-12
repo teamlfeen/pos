@@ -90,7 +90,7 @@ class MenuPaymentsTest extends TestCase
         $this->account();
         $this->enable(['pickup' => ['on' => 1, 'minutes' => 15]]);
         $branch = $this->register->branch->fresh();
-        $this->assertSame(['venue', 'cards'], array_column(MenuOrdering::forMenu($branch)['methods']['pickup']['pay'], 'key'));
+        $this->assertSame(['cards', 'venue'], array_column(MenuOrdering::forMenu($branch)['methods']['pickup']['pay'], 'key')); // الدفع عند الاستلام آخرًا (TAS-3393)
         $this->get('/m/'.$branch->menu_token)->assertOk()->assertSee('id="fPay"', false)->assertSee('متابعة إلى الدفع');
 
         $res = $this->order(['method' => 'pickup', 'name' => 'أحمد', 'phone' => '0551234567', 'pay' => 'cards'])->assertCreated();
