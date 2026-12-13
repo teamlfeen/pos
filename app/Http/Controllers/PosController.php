@@ -1089,6 +1089,10 @@ class PosController extends Controller
                 ->map(function ($r) use ($invoice) {
                     $stamp = (collect(CustomerGoals::all(Establishment::find($invoice->establishment_id)))->firstWhere('key', $r->goal_key)['metric'] ?? 'spend') !== 'spend';
 
+                    if ($r->reward_type === 'item') {
+                        return __($stamp ? '🎉 اكتملت بطاقة الأختام: :r (يُستبدل في زيارة قادمة أو الآن)' : '🎉 بلغ العميل هدف الشراء: :r (يُستبدل في زيارة قادمة أو الآن)', ['r' => CustomerGoals::itemLabel($r->product_id, (float) $r->quantity)]);
+                    }
+
                     return $r->reward_type === 'voucher'
                         ? __($stamp ? '🎉 اكتملت بطاقة الأختام: قسيمة :x ر.س (:code)' : '🎉 بلغ العميل هدف الشراء: قسيمة :x ر.س (:code)', ['x' => number_format((float) $r->amount, 2), 'code' => $r->giftCard?->code])
                         : __($stamp ? '🎉 اكتملت بطاقة الأختام: :x نقطة' : '🎉 بلغ العميل هدف الشراء: :x نقطة', ['x' => number_format($r->points)]);
@@ -1103,7 +1107,8 @@ class PosController extends Controller
         abort_unless($user->can('sell'), 403);
         $party = Party::where('establishment_id', $user->establishment_id)->findOrFail($request->integer('party'));
 
-        return response()->json(['goal' => CustomerGoals::progress($party, $user->establishment)]);
+        // ومكافآت «صنف مجاني» المعلّقة يضيفها الكاشير سطرًا مجانيًا (TAS-3407)
+        return response()->json(['goal' => CustomerGoals::progress($party, $user->establishment), 'free_items' => CustomerGoals::pendingItems($party)]);
     }
 
     /** تعديل السعر للمدير والمالك فقط، إلا الصنف بلا سعر (صفر) فيكتب الكاشير سعره */
@@ -1174,6 +1179,7 @@ class PosController extends Controller
             'items.*.serials.*' => ['string', 'max:60'],
             'items.*.modifiers' => ['nullable', 'array', 'max:40'],
             'items.*.modifiers.*' => ['integer'],
+            'items.*.goal_reward_id' => ['nullable', 'integer'], // استبدال مكافأة «صنف مجاني» (TAS-3407، CustomerGoals::claim)
             'payments' => ['required', 'array', 'min:1', 'max:10'],
             'payments.*.method' => ['required', Rule::in([...SaleService::METHODS, 'link'])],
             'payments.*.amount' => ['required', 'numeric', 'min:0', 'max:9999999'],

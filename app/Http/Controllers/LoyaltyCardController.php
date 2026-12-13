@@ -48,6 +48,8 @@ class LoyaltyCardController extends Controller
                 'cards' => ($party ? round((float) \App\Wallet\CustomerHub::cards($party)->sum('balance'), 2) : 0.0) ?: 150.0,
                 // الكاش باك (TAS-3373): لا يظهر في المعاينة ما لم يفعّله المتجر
                 'cashback' => \App\Services\Cashback::enabled($est) ? (($party ? round((float) $party->cashback_balance, 2) : 0.0) ?: 12.5) : null,
+                // بطاقة الزيارات (TAS-3407): تظهر حين للمتجر بطاقة زيارات فعّالة
+                'visits' => collect(\App\Services\CustomerGoals::active($est))->contains('metric', 'visits') ? (($party ? \App\Services\CustomerGoals::visitsText($party) : null) ?? __(':n من :of', ['n' => 3, 'of' => 10])) : null,
             ],
         ]);
     }

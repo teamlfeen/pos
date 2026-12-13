@@ -242,13 +242,17 @@
                                 @endfor
                                 <span class="grid size-7 place-items-center rounded-full border border-dashed border-slate-300 text-sm dark:border-slate-600" title="{{ $goalP['reward'] }}">🎁</span>
                             </div>
-                            <div class="mt-1.5 text-xs text-slate-500">{{ __('باقي :x على المكافأة', ['x' => (float) $goalP['remaining'].' '.$goalP['unit']]) }}@if ($goalP['rewarded']) · {{ __('اكتملت :n بطاقة', ['n' => $goalP['rewarded']]) }}@endif</div>
+                            <div class="mt-1.5 text-xs text-slate-500">{{ __('باقي :x على المكافأة', ['x' => (float) $goalP['remaining'].' '.$goalP['unit']]) }}@if ($goalP['rewarded']) · {{ __('اكتملت :n بطاقة', ['n' => $goalP['rewarded']]) }}@endif @if (! empty($goalP['today']['counted'])) · {{ __('زيارة اليوم محسوبة') }}@endif</div>
                         @else
                             <div class="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><div class="h-full rounded-full bg-brand-600" style="width: {{ $goalP['pct'] }}%"></div></div>
                             <div class="mt-1.5 text-xs text-slate-500">{{ $goalP['metric'] === 'spend' ? __('باقي :x ر.س على المكافأة التالية', ['x' => number_format($goalP['remaining'], 2)]) : __('باقي :x على المكافأة', ['x' => (float) $goalP['remaining'].' '.$goalP['unit']]) }}@if ($goalP['rewarded']) · {{ __('حصل على :n مكافأة في هذه الفترة', ['n' => $goalP['rewarded']]) }}@endif</div>
                         @endif
                     </div>
                 @endforeach
+                {{-- مكافآت «صنف مجاني» لم تُستبدل بعد (TAS-3407) --}}
+                @if ($freeItems = \App\Services\CustomerGoals::pendingItems($party))
+                    <div class="mt-4 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700"><span class="font-semibold">🎁 {{ __('مكافآت بانتظار الاستبدال') }}:</span> {{ collect($freeItems)->pluck('label')->join('، ') }}</div>
+                @endif
                 @if ($loyTx->isNotEmpty())
                     <div class="mt-3 overflow-x-auto">
                         <table class="table min-w-[36rem]">

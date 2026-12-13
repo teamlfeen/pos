@@ -95,6 +95,10 @@ class CustomerWallet
 
         $rewards = $balances->where('type', 'promo')->map(fn ($c) => ['type' => 'voucher', 'label' => __('قسيمة شرائية'),
             'amount' => round((float) $c->balance, 2), 'expires' => $c->expires_on, 'url' => \App\Support\StoreDomain::route('gift-cards.public', $c->public_token, true, $est)])->values()->all();
+        // مكافآت «صنف مجاني» المعلّقة من بطاقة الزيارات (TAS-3407): تُستبدل عند الكاشير
+        foreach ($loyalty ? CustomerGoals::pendingItems($party) : [] as $it) {
+            $rewards[] = ['type' => 'item', 'label' => $it['label'], 'amount' => null, 'expires' => null, 'url' => null];
+        }
         if ($loyalty && $points > 0 && $points >= max(1, $loyalty['min_redeem'])) {
             $rewards[] = ['type' => 'points', 'label' => __('نقاطك تكفي للاستبدال'), 'amount' => round($points * $loyalty['point_value'], 2), 'expires' => null, 'url' => null];
         }

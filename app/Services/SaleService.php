@@ -81,7 +81,14 @@ class SaleService
         if ($code && ($err = Promotions::byCode($est->id, (int) $register->branch_id, $code, $extra['offline_at'] ?? null)[1])) {
             throw ValidationException::withMessages(['promo_code' => $err]);
         }
-        $lines = $this->lines($est, $data['items'] ?? [], (int) $register->branch_id, $priceList, $extra['offline_at'] ?? null, $code, Loyalty::tierPromotion($party, $est), (bool) $tourist);
+        // استبدال مكافأة «صنف مجاني» (TAS-3407): السطر بسعر صفر، ولا تسري عليه فحوص الخصم والحد الأدنى والخسارة
+        $data['items'] = array_values(CustomerGoals::claim($party, array_values($data['items'] ?? [])));
+        $lines = $this->lines($est, $data['items'], (int) $register->branch_id, $priceList, $extra['offline_at'] ?? null, $code, Loyalty::tierPromotion($party, $est), (bool) $tourist);
+        $free = array_filter(array_map(fn ($i) => $i['goal_reward_id'] ?? null, $data['items']));
+        foreach ($free as $k => $id) {
+            $lines[$k]['customer_goal_reward_id'] = (int) $id;
+        }
+        [$paidItems, $paidLines] = [array_values(array_diff_key($data['items'], $free)), array_values(array_diff_key($lines, $free))];
         if ($tourist) {
             TouristSales::assertMinimum($est, $lines);
             $extra['meta'] = array_merge($extra['meta'] ?? [], ['tourist' => $tourist]);
@@ -93,17 +100,17 @@ class SaleService
         }
         // نقطة البيع: خصم فوق حد الكاشير يحتاج موافقة مدير (قبل خصم الشبكة)
         $approval = ! empty($data['enforce_discount_limit'])
-            ? app(PosApprovalService::class)->check($register, $user, array_values($data['items']), $lines, $data['approval_token'] ?? null)
+            ? app(PosApprovalService::class)->check($register, $user, $paidItems, $paidLines, $data['approval_token'] ?? null)
             : null;
         if (! empty($data['enforce_discount_limit']) && ! $approval) {
-            self::assertMinPrices(array_values($data['items']), $lines);
+            self::assertMinPrices($paidItems, $paidLines);
         }
         if (! empty($data['enforce_discount_limit'])) {
-            self::assertNoDiscount(array_values($data['items']), $lines);
+            self::assertNoDiscount($paidItems, $paidLines);
         }
         // البيع بأقل من التكلفة حسب اختيار المالك (TAS-3045)
         $belowMode = BelowCost::mode($est);
-        if ($belowMode !== 'allow' && ($below = BelowCost::lines($lines))) {
+        if ($belowMode !== 'allow' && ($below = BelowCost::lines($paidLines))) {
             // المنع: الكاشير بحد خصم لا يبيع بخسارة إلا بموافقة مدير، والمالك والمدير بلا حد يتجاوزانه
             if ($belowMode === 'block' && ! $approval && PosApprovalService::limit($user) !== null) {
                 throw ValidationException::withMessages(['items' => BelowCost::message($below[0]).' '.($below[0]['discounted']
@@ -252,6 +259,7 @@ class SaleService
             app(Loyalty::class)->earn($invoice, $user);
             app(Cashback::class)->earn($invoice, $user);
             app(LfeenPointsService::class)->earn($invoice, $user);
+            CustomerGoals::redeem($invoice);
             app(CustomerGoals::class)->check($invoice, $user);
 
             $invoice->zatca_qr = ZatcaQr::forInvoice($invoice->setRelation('establishment', $est));

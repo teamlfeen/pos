@@ -66,7 +66,7 @@
                         @foreach ($mine['rewards'] as $rw)
                             <li class="flex items-center justify-between gap-3 py-3 text-sm">
                                 <span class="min-w-0"><b class="block">{{ $rw['label'] }}</b>@if ($rw['expires'])<span class="block text-xs text-slate-500">{{ __('حتى :date', ['date' => $rw['expires']->translatedFormat('j M Y')]) }}</span>@endif</span>
-                                @if ($rw['url'])<a href="{{ $rw['url'] }}" class="shrink-0 font-bold tabular-nums hover:underline">{{ $money($rw['amount']) }} <x-sar /></a>@else<b class="shrink-0 tabular-nums">{{ $money($rw['amount']) }} <x-sar /></b>@endif
+                                @if ($rw['amount'] === null)<span class="shrink-0 text-xs text-slate-500">{{ __('عند الكاشير') }}</span>@elseif ($rw['url'])<a href="{{ $rw['url'] }}" class="shrink-0 font-bold tabular-nums hover:underline">{{ $money($rw['amount']) }} <x-sar /></a>@else<b class="shrink-0 tabular-nums">{{ $money($rw['amount']) }} <x-sar /></b>@endif
                             </li>
                         @endforeach
                         @foreach ($mine['stamps'] as $s)

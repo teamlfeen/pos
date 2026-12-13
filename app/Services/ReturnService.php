@@ -195,6 +195,8 @@ class ReturnService
             }
             // قسيمة هدف الشراء الصادرة مع الفاتورة: تُلغى بأول مرتجع، والمستخدم منها يُخصم من الرد
             $claw = min($this->voucherClawback($original, $user), max(0, round($total - $pointsBack - $cashBack - $lfeenBack - $giftBack, 2)));
+            // مكافأة «صنف مجاني» استحقتها الفاتورة ولم تُستبدل: تُلغى مثل القسيمة (TAS-3407)
+            CustomerGoalReward::where('invoice_id', $original->id)->where('reward_type', 'item')->whereNull('redeemed_invoice_id')->whereNull('cancelled_at')->update(['cancelled_at' => now()]);
             // المسدَّد بتابي أو تمارا يُرد عبر المزود حسب سياسة المنشأة (TAS-3200)
             $rest = round($total - $pointsBack - $cashBack - $lfeenBack - $giftBack - $claw, 2);
             $bnplRefunds = $bnpl ? $this->bnplRefunds($original, $bnpl, $total, $rest, $refund['method'], (bool) ($data['exchange'] ?? false)) : [];

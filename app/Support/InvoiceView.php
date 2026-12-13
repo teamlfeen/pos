@@ -67,6 +67,7 @@ class InvoiceView
             'methods' => CashMovement::METHODS + ['credit' => 'آجل', 'deposit' => 'من العربون', 'points' => 'نقاط الولاء', 'cashback' => 'كاش باك', 'lfeen_points' => 'نقاط لفين', 'gift_card' => 'بطاقة هدية', 'rental_security' => 'من تأمين الإيجار', 'insurance' => 'حصة شركة التأمين', 'voucher_clawback' => 'خصم قسيمة مستخدمة'],
             'loyalty' => self::loyalty($invoice),
             'cashback' => self::cashback($invoice),
+            'visits' => self::visits($invoice),
             'forPdf' => $forPdf,
             'terms' => self::branchLogo(InvoiceTerms::forPrint($invoice->establishment), $invoice),
             // علامة الفرع (TAS-2971) فوق اسم المنشأة القانوني، وnull = لا هوية خاصة
@@ -134,6 +135,17 @@ class InvoiceView
             'used' => (int) $tx->whereIn('type', ['redeem', 'refund'])->sum('points'),
             'balance' => (int) $tx->last()->balance_after,
         ];
+    }
+
+    /** بطاقات الزيارات في إيصال البيع (TAS-3407): التقدّم الحالي لكل بطاقة فعّالة، مثل «بطاقة القهوة: 3 من 10 زيارات» */
+    public static function visits(Invoice $invoice): array
+    {
+        if (! $invoice->exists || $invoice->kind !== 'sale' || ! $invoice->party) {
+            return [];
+        }
+
+        return collect(\App\Services\CustomerGoals::progressAll($invoice->party))->where('metric', 'visits')
+            ->map(fn ($g) => ['name' => $g['name'], 'into' => (int) $g['into'], 'goal' => (int) $g['goal'], 'reward' => $g['reward']])->values()->all();
     }
 
     /** كاش باك الفاتورة للطباعة (TAS-3373): المكتسب (أو الملغى بالمرتجع)، والمستعمل، والرصيد بعدها */

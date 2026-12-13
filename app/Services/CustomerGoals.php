@@ -16,7 +16,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * أهداف الشراء (ضمن برنامج الولاء): أكثر من هدف، لكلٍّ مبلغه وفترته ومكافأته.
  * الفترة: شهري/سنوي/تراكمي (كلما بلغت المشتريات المبلغ يُكافأ مرة)، أو فترة محددة بتاريخين، أو على الفاتورة الواحدة (فاتورة تبلغ المبلغ تُكافأ مرة).
- * المكافأة: نقاط ولاء (مصروف ولاء ↔ التزام النقاط) أو قسيمة شرائية (مصروف تسويق ↔ التزام البطاقات).
+ * المكافأة: نقاط ولاء (مصروف ولاء ↔ التزام النقاط) أو قسيمة شرائية (مصروف تسويق ↔ التزام البطاقات)،
+ * أو صنف مجاني (TAS-3407): مكافأة معلّقة يستبدلها العميل في نقطة البيع بسطر بلا سعر (redeem داخل معاملة الفاتورة).
  * المشتريات = فواتير البيع ناقص إشعارات المرتجع في الفترة.
  */
 class CustomerGoals
@@ -27,6 +28,8 @@ class CustomerGoals
     public const METRICS = ['spend' => 'مبلغ المشتريات', 'visits' => 'بطاقة أختام: الزيارات', 'items' => 'بطاقة أختام: الأصناف'];
 
     public const MAX_PER_INVOICE = 10;
+
+    public const TYPES = ['points', 'voucher', 'item'];
 
     public const MAX_GOALS = 10;
 
@@ -46,10 +49,14 @@ class CustomerGoals
             'key' => (string) $g['key'], 'name' => $g['name'] ?? null, 'amount' => (float) $g['amount'],
             'period' => isset(self::PERIODS[$g['period'] ?? '']) ? $g['period'] : 'month',
             'from' => $g['from'] ?? null, 'to' => $g['to'] ?? null,
-            'type' => ($g['type'] ?? 'points') === 'voucher' ? 'voucher' : 'points', 'reward' => (float) $g['reward'],
+            'type' => in_array($g['type'] ?? 'points', self::TYPES, true) ? $g['type'] : 'points', 'reward' => (float) $g['reward'],
+            'product_id' => ($g['type'] ?? null) === 'item' && ! empty($g['product_id']) ? (int) $g['product_id'] : null, // صنف المكافأة، وreward = كميته
             'active' => (bool) ($g['active'] ?? true),
             'metric' => isset(self::METRICS[$g['metric'] ?? '']) ? $g['metric'] : 'spend',
-            'min' => (float) ($g['min'] ?? 0), // الزيارات: أقل قيمة فاتورة تُحسب ختمًا
+            'min' => (float) ($g['min'] ?? 0), // الزيارات: الحد الأدنى للزيارة
+            // الزيارات (TAS-3407): زيارة واحدة في اليوم مهما تعددت الفواتير (الافتراضي)، والحد الأدنى بالفاتورة الواحدة أو بمجموع اليوم
+            'per_day' => (bool) ($g['per_day'] ?? true),
+            'min_basis' => ($g['min_basis'] ?? 'invoice') === 'day' ? 'day' : 'invoice',
             'scope' => in_array($g['scope'] ?? 'all', ['all', 'categories', 'products'], true) ? ($g['scope'] ?? 'all') : 'all', // الأصناف المحسوبة
             'ids' => array_values(array_map('intval', $g['ids'] ?? [])),
         ], $goals));
@@ -63,7 +70,7 @@ class CustomerGoals
         }
         $day = ($at ?? now())->copy()->timezone(self::tz())->toDateString();
 
-        return array_values(array_filter(self::all($est), fn ($g) => $g['active'] && $g['amount'] > 0 && $g['reward'] > 0
+        return array_values(array_filter(self::all($est), fn ($g) => $g['active'] && $g['amount'] > 0 && $g['reward'] > 0 && ($g['type'] !== 'item' || $g['product_id'])
             && ($g['period'] !== 'range' || ($g['from'] && $g['to'] && $day >= $g['from'] && $day <= $g['to']))));
     }
 
@@ -110,14 +117,56 @@ class CustomerGoals
         [, $from, $to] = self::period($g, $at);
         $between = fn ($x, string $col) => $from ? $x->whereBetween($col, [$from->copy()->tz(config('app.timezone')), $to->copy()->tz(config('app.timezone'))]) : $x;
         if ($g['metric'] === 'visits') {
-            return (float) $between(Invoice::where('party_id', $party->id)->where('kind', 'sale')->where('status', 'issued')
-                ->when($g['min'] > 0, fn ($x) => $x->where('total', '>=', $g['min'] - 0.004)), 'created_at')->count();
+            if (! $g['per_day']) {
+                return (float) $between(Invoice::where('party_id', $party->id)->where('kind', 'sale')->where('status', 'issued')
+                    ->when($g['min'] > 0, fn ($x) => $x->where('total', '>=', $g['min'] - 0.004)), 'created_at')->count();
+            }
+
+            return (float) self::visitDays($party, $g, $between);
         }
         $q = fn (string $kind) => (float) $between(self::scoped(InvoiceItem::query()->join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')
             ->where('invoices.party_id', $party->id)->where('invoices.kind', $kind), $g), 'invoices.created_at')
             ->sum(DB::raw('invoice_items.quantity * invoice_items.unit_factor'));
 
         return max(0, round($q('sale') - $q('credit_note'), 3));
+    }
+
+    /**
+     * عدد أيام الزيارة (بتوقيت العرض): يوم فيه فاتورة صافيها (بعد مرتجعها) يبلغ الحد، أو مجموع صافي فواتير اليوم يبلغه.
+     * المرتجع يُنسب إلى يوم فاتورته الأصلية، فيُلغي الزيارة إن نزل بها تحت الحد. التجميع في PHP ليعمل على MySQL وSQLite.
+     */
+    private static function visitDays(Party $party, array $g, \Closure $between): int
+    {
+        return self::dayNets($party, $between)->filter(fn ($nets) => self::isVisit($g, $nets))->count();
+    }
+
+    /** صافي كل فاتورة بيع (بعد مرتجعها) مجمّعًا بيوم إصدارها: [يوم => [صافي…]] */
+    private static function dayNets(Party $party, \Closure $between)
+    {
+        $sales = $between(Invoice::where('party_id', $party->id)->where('kind', 'sale')->where('status', 'issued'), 'created_at')
+            ->reorder()->get(['id', 'total', 'created_at']);
+        $returned = $sales->pluck('id')->chunk(500)->flatMap(fn ($ids) => Invoice::where('kind', 'credit_note')->whereIn('original_invoice_id', $ids->all())
+            ->reorder()->get(['original_invoice_id', 'total']))->groupBy('original_invoice_id')->map(fn ($r) => (float) $r->sum('total'));
+
+        return $sales->groupBy(fn (Invoice $i) => $i->created_at->copy()->timezone(self::tz())->toDateString())
+            ->map(fn ($rows) => $rows->map(fn (Invoice $i) => round((float) $i->total - ($returned[$i->id] ?? 0), 2)));
+    }
+
+    private static function isVisit(array $g, $nets): bool
+    {
+        $min = $g['min'] > 0 ? $g['min'] - 0.004 : 0.005;
+
+        return $g['min_basis'] === 'day' ? $nets->sum() >= $min : $nets->contains(fn ($n) => $n >= $min);
+    }
+
+    /** زيارة اليوم لنقطة البيع: هل حُسبت، وصافي مشتريات اليوم (لأثر الفاتورة الحالية) */
+    public static function today(Party $party, array $g): array
+    {
+        $tz = config('app.timezone');
+        $day = now()->timezone(self::tz());
+        $nets = self::dayNets($party, fn ($x, string $col) => $x->whereBetween($col, [$day->copy()->startOfDay()->tz($tz), $day->copy()->endOfDay()->tz($tz)]))->first() ?? collect();
+
+        return ['counted' => $nets->isNotEmpty() && self::isVisit($g, $nets), 'net' => round((float) $nets->sum(), 2)];
     }
 
     /** قطع الفاتورة الواحدة المشمولة بهدف الأصناف */
@@ -155,9 +204,81 @@ class CustomerGoals
 
     public static function rewardLabel(array $g): string
     {
-        return $g['type'] === 'voucher'
-            ? __('قسيمة بقيمة :x ر.س', ['x' => number_format($g['reward'], 2)])
-            : __(':x نقطة', ['x' => number_format($g['reward'])]);
+        return match ($g['type']) {
+            'voucher' => __('قسيمة بقيمة :x ر.س', ['x' => number_format($g['reward'], 2)]),
+            'item' => self::itemLabel($g['product_id'], $g['reward']),
+            default => __(':x نقطة', ['x' => number_format($g['reward'])]),
+        };
+    }
+
+    /** «قهوة مختصة مجانًا» أو «2 × قهوة مختصة مجانًا» */
+    public static function itemLabel(?int $productId, float $qty): string
+    {
+        static $names = [];
+        $name = $productId ? ($names[$productId] ??= (string) Product::whereKey($productId)->value('name')) : '';
+        $q = rtrim(rtrim(number_format($qty, 3, '.', ''), '0'), '.');
+
+        return $qty > 1 ? __(':n × :name مجانًا', ['n' => $q, 'name' => $name]) : __(':name مجانًا', ['name' => $name]);
+    }
+
+    /** نص بطاقة الزيارات للمحفظة: «3 من 10 · بطاقة القهوة» لأول بطاقة زيارات فعّالة، ومعه المكافآت المعلّقة، وnull = لا بطاقة ولا مكافأة */
+    public static function visitsText(Party $party): ?string
+    {
+        $g = collect(self::progressAll($party))->firstWhere('metric', 'visits');
+        $free = collect(self::pendingItems($party))->pluck('label');
+        $text = $g ? __(':n من :of', ['n' => (int) $g['into'], 'of' => (int) $g['goal']]).($g['name'] ? ' · '.$g['name'] : '') : null;
+
+        return collect([$text, $free->isNotEmpty() ? '🎁 '.$free->join('، ') : null])->filter()->join(' — ') ?: null;
+    }
+
+    /** مكافآت «صنف مجاني» المعلّقة للعميل (لم تُستبدل ولم تُلغَ)، لنقطة البيع وبطاقته */
+    public static function pendingItems(Party $party): array
+    {
+        return CustomerGoalReward::with('product:id,name,name_en')->where('party_id', $party->id)->where('reward_type', 'item')
+            ->whereNull('redeemed_invoice_id')->whereNull('cancelled_at')->whereNotNull('product_id')->orderBy('id')->get()
+            ->map(fn ($r) => ['id' => $r->id, 'product_id' => $r->product_id, 'name' => $r->product?->name, 'quantity' => (float) $r->quantity,
+                'label' => self::itemLabel($r->product_id, (float) $r->quantity)])->values()->all();
+    }
+
+    /**
+     * سطور الاستبدال في البيع (items[].goal_reward_id): المكافأة للعميل نفسه ومعلّقة وللصنف نفسه وبكمية لا تتجاوزها،
+     * فيصير السطر مجانيًا (سعر يدوي صفر بلا خصم). تُقفل المكافآت هنا وتُعلَّم مستبدلة بعد إنشاء الفاتورة (redeem).
+     */
+    public static function claim(?Party $party, array $items): array
+    {
+        $ids = array_values(array_filter(array_map(fn ($i) => (int) ($i['goal_reward_id'] ?? 0), $items)));
+        if (! $ids) {
+            return $items;
+        }
+        if (! $party || count($ids) !== count(array_unique($ids))) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['items' => __('مكافأة الصنف المجاني غير صالحة لهذا العميل.')]);
+        }
+        $rewards = CustomerGoalReward::whereIn('id', $ids)->where('party_id', $party->id)->where('reward_type', 'item')
+            ->whereNull('redeemed_invoice_id')->whereNull('cancelled_at')->lockForUpdate()->get()->keyBy('id');
+        foreach ($items as $k => $i) {
+            if (empty($i['goal_reward_id'])) {
+                continue;
+            }
+            $r = $rewards[(int) $i['goal_reward_id']] ?? null;
+            if (! $r || (int) $r->product_id !== (int) $i['product_id'] || (float) $i['quantity'] - (float) $r->quantity > 0.0005 || ! empty($i['unit_id'])) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['items' => __('مكافأة الصنف المجاني غير صالحة لهذا العميل أو استُبدلت من قبل.')]);
+            }
+            $items[$k] = ['price' => 0, 'discount' => 0, 'goal_reward_id' => $r->id] + array_diff_key($i, array_flip(['price', 'discount', 'price_list_id', 'locked_promotion']));
+        }
+
+        return $items;
+    }
+
+    /** يعلّم مكافآت الصنف المجاني مستبدلة بسطور الفاتورة (داخل معاملتها) */
+    public static function redeem(Invoice $invoice): void
+    {
+        $ids = $invoice->items()->whereNotNull('customer_goal_reward_id')->pluck('customer_goal_reward_id');
+        if ($ids->isNotEmpty()) {
+            $done = CustomerGoalReward::whereIn('id', $ids)->whereNull('redeemed_invoice_id')->whereNull('cancelled_at')->update(['redeemed_invoice_id' => $invoice->id, 'redeemed_at' => now()]);
+            if ($done !== $ids->count()) { // استُبدلت من جهاز آخر في اللحظة نفسها: تُلغى الفاتورة كلها
+                throw \Illuminate\Validation\ValidationException::withMessages(['items' => __('مكافأة الصنف المجاني غير صالحة لهذا العميل أو استُبدلت من قبل.')]);
+            }
+        }
     }
 
     /** وصف الهدف: الاسم أو «1,000 ر.س شهريًا»، والفترة المحددة بتاريخيها */
@@ -192,7 +313,7 @@ class CustomerGoals
                 // نقطة البيع تحسب أثر الفاتورة الحالية بنفس القاعدة
                 'metric' => $g['metric'], 'min' => $g['min'], 'scope' => $g['scope'], 'ids' => $g['ids'], 'unit' => self::unit($g),
                 'stamps' => $g['metric'] !== 'spend' && $g['amount'] <= 30 ? (int) $g['amount'] : null,
-            ];
+            ] + ($g['metric'] === 'visits' ? ['per_day' => $g['per_day'], 'min_basis' => $g['min_basis']] + ($g['per_day'] ? ['today' => self::today($party, $g)] : []) : []);
         }, self::active($est));
     }
 
@@ -249,6 +370,11 @@ class CustomerGoals
             CustomerGoalReward::create($row + ['amount' => $g['reward'], 'gift_card_id' => $card->id]);
 
             return ['type' => 'voucher', 'amount' => $g['reward'], 'code' => $card->code, 'url' => StoreDomain::route('gift-cards.public', $card->public_token)];
+        }
+        if ($g['type'] === 'item') {
+            CustomerGoalReward::create($row + ['product_id' => $g['product_id'], 'quantity' => $g['reward']]);
+
+            return ['type' => 'item', 'product_id' => $g['product_id'], 'quantity' => $g['reward'], 'label' => self::itemLabel($g['product_id'], $g['reward'])];
         }
         app(Loyalty::class)->goalPoints($party, (int) $g['reward'], $note, $user);
         CustomerGoalReward::create($row + ['points' => (int) $g['reward']]);

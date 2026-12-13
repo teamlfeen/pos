@@ -196,6 +196,8 @@ class LoyaltyController extends Controller
             'amount' => ['required', 'numeric', 'gt:0', 'max:10000000'],
             'period' => ['required', Rule::in(array_keys(CustomerGoals::PERIODS))],
             'min' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
+            'per_day' => ['nullable', 'boolean'],
+            'min_basis' => ['nullable', Rule::in(['invoice', 'day'])],
             'scope' => ['nullable', Rule::in(['all', 'categories', 'products'])],
             'category_ids' => ['nullable', 'array'],
             'category_ids.*' => ['integer', Rule::exists('categories', 'id')->where('establishment_id', $est->id)],
@@ -203,8 +205,10 @@ class LoyaltyController extends Controller
             'product_ids.*' => ['integer', Rule::exists('products', 'id')->where('establishment_id', $est->id)],
             'from' => ['nullable', 'required_if:period,range', 'date'],
             'to' => ['nullable', 'required_if:period,range', 'date', 'after_or_equal:from'],
-            'type' => ['required', Rule::in(['points', 'voucher'])],
+            'type' => ['required', Rule::in(CustomerGoals::TYPES)],
             'reward' => ['required', 'numeric', 'gt:0', 'max:1000000'],
+            // صنف مجاني (TAS-3407): الصنف، وreward = كميته
+            'reward_product_id' => ['nullable', 'required_if:type,item', 'integer', Rule::exists('products', 'id')->where('establishment_id', $est->id)],
             'active' => ['boolean'],
         ], ['from.required_if' => __('حدد بداية الفترة.'), 'to.required_if' => __('حدد نهاية الفترة.')], [
             'amount' => __('مبلغ الهدف'), 'reward' => __('قيمة المكافأة'), 'to' => __('نهاية الفترة'), 'from' => __('بداية الفترة'),
@@ -224,10 +228,15 @@ class LoyaltyController extends Controller
             throw ValidationException::withMessages([$scope === 'products' ? 'product_ids' : 'category_ids' => $scope === 'products' ? __('اختر صنفًا واحدًا على الأقل.') : __('اختر تصنيفًا واحدًا على الأقل.')]);
         }
         $goal = ['key' => $key ?? 'g'.(collect($goals)->map(fn ($g) => (int) substr($g['key'], 1))->max() + 1), 'name' => trim((string) ($data['name'] ?? '')) ?: null,
-            'metric' => $metric, 'min' => $metric === 'visits' ? (float) ($data['min'] ?? 0) : 0, 'scope' => $scope, 'ids' => array_values(array_map('intval', $ids)),
+            'metric' => $metric, 'min' => $metric === 'visits' ? (float) ($data['min'] ?? 0) : 0,
+            'per_day' => $metric === 'visits' ? $request->boolean('per_day', true) : true, 'min_basis' => $metric === 'visits' && ($data['min_basis'] ?? null) === 'day' ? 'day' : 'invoice', 'scope' => $scope, 'ids' => array_values(array_map('intval', $ids)),
             'amount' => (float) $data['amount'], 'period' => $data['period'],
             'from' => $data['period'] === 'range' ? substr($data['from'], 0, 10) : null, 'to' => $data['period'] === 'range' ? substr($data['to'], 0, 10) : null,
-            'type' => $data['type'], 'reward' => $data['type'] === 'points' ? (float) (int) $data['reward'] : (float) $data['reward'], 'active' => $request->boolean('active', true)];
+            'type' => $data['type'], 'reward' => $data['type'] === 'points' ? (float) (int) $data['reward'] : (float) $data['reward'], 'active' => $request->boolean('active', true)]
+            + ($data['type'] === 'item' ? ['product_id' => (int) $data['reward_product_id']] : []);
+        if ($data['type'] === 'item' && ($goal['reward'] > 100 || floor($goal['reward']) != $goal['reward'])) {
+            throw ValidationException::withMessages(['reward' => __('كمية الصنف المجاني عدد صحيح من 1 إلى 100.')]);
+        }
         $goals = $key === null ? [...$goals, $goal] : array_map(fn ($g) => $g['key'] === $key ? $goal : $g, $goals);
         $this->storeGoals($est, $goals);
 

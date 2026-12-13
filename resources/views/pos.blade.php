@@ -1471,7 +1471,7 @@
             const uid = unit?.id ?? null, pr = price ?? unit?.price ?? p.price;
             mods = p.mods?.length && mods ? mods : null;
             const mx = modsExtra(mods), mk = modsKey(mods);
-            const found = cart.find(l => l.id === p.id && l.unit_id === uid && l.base === pr && !l.kn && modsKey(l.mods) === mk); // السطر بملاحظة مطبخ يبقى وحده
+            const found = cart.find(l => l.id === p.id && l.unit_id === uid && l.base === pr && !l.kn && !l.gr && modsKey(l.mods) === mk); // السطر بملاحظة مطبخ يبقى وحده
             if (found) { found.qty += qty; curLine = found; } else cart.push(curLine = {id: p.id, name: p.name, unit_id: uid, unit: unit?.name ?? p.unit, factor: unit?.factor ?? 1, price: price !== null ? pr : pr + mx, base: pr, fixed: price !== null, qty, discount: 0, vat: p.vat, warranty: p.warranty, serial: '', mods, mx});
             render();
         }
@@ -1823,18 +1823,30 @@
         }
         // العميل سجّل نفسه من رمز شاشة العميل: يُضاف إلى القائمة ويُختار في الفاتورة الحالية إن لم يكن فيها عميل
         // هدف الشراء للعميل المختار: التقدّم الحالي + أثر هذه الفاتورة (ويُرسل لشاشة العميل)
-        var goal = null, goalFor = null; // var: تُقرأ من render/cast قبل الوصول لهذا السطر
+        var goal = null, goalFor = null, freeItems = []; // var: تُقرأ من render/cast قبل الوصول لهذا السطر
         async function loadGoal() {
             const id = $('party').value;
             if (!$('goalInfo') || id === goalFor) return renderGoal();
-            goalFor = id; goal = null; renderGoal();
+            goalFor = id; goal = null; freeItems = []; renderGoal();
             if (!id) return;
-            try { const r = await fetch(`{{ route('pos.goal') }}?party=${id}`, {headers: {Accept: 'application/json'}, credentials: 'same-origin'}); if (r.ok && goalFor === id) { goal = (await r.json()).goal; renderGoal(); } } catch {}
+            try { const r = await fetch(`{{ route('pos.goal') }}?party=${id}`, {headers: {Accept: 'application/json'}, credentials: 'same-origin'}); if (r.ok && goalFor === id) { const d = await r.json(); goal = d.goal; freeItems = d.free_items || []; renderGoal(); } } catch {}
         }
+        // مكافأة «صنف مجاني» معلّقة للعميل (TAS-3407): سطر بسعر صفر يحمل رقم المكافأة، والخادم يتحقق منها ويعلّمها مستبدلة
+        function addFreeItem(rid) {
+            const r = freeItems.find(x => x.id === rid), p = r && products.find(x => x.id === r.product_id);
+            if (!r) return;
+            if (!p) return flash(__('صنف المكافأة غير متاح في هذا الصندوق.'));
+            if (cart.some(l => l.gr === rid)) return flash(__('المكافأة في السلة بالفعل.'));
+            cart.push(curLine = {id: p.id, name: '🎁 ' + p.name, unit_id: null, unit: p.unit, factor: 1, price: 0, base: 0, fixed: true, qty: r.quantity, discount: 0, vat: p.vat, warranty: p.warranty, serial: '', mods: null, mx: 0, gr: rid});
+            render();
+        }
+        window.addFreeItem = addFreeItem; // يُستدعى من زر الشريحة
         // أثر الفاتورة الحالية على الهدف: مبلغها، أو ختم واحد للزيارة، أو قطع الأصناف المشمولة
         function goalAdd() {
             if (!goal) return 0;
             const t = totals().total;
+            // زيارة واحدة يوميًا (TAS-3407): لا ختم إن حُسبت زيارة اليوم، والحد بمجموع اليوم يضيف مشتريات اليوم السابقة
+            if (goal.metric === 'visits' && goal.today) return !cart.length || goal.today.counted ? 0 : ((goal.min_basis === 'day' ? goal.today.net + t : t) + 0.004 >= (goal.min || 0.01) ? 1 : 0);
             if (goal.metric === 'visits') return cart.length && t + 0.004 >= (goal.min || 0) ? 1 : 0;
             if (goal.metric === 'items') return cart.reduce((s, l) => { const p = products.find(x => x.id === l.id);
                 return s + ((goal.scope === 'all' || (goal.scope === 'categories' ? inCats(p, goal.ids) : goal.ids.includes(l.id))) ? l.qty * (l.factor || 1) : 0); }, 0);
@@ -1851,12 +1863,13 @@
         }
         function renderGoal() {
             const box = $('goalInfo'); if (!box) return;
-            box.classList.toggle('hidden', !goal);
-            if (!goal) return;
+            box.classList.toggle('hidden', !goal && !freeItems.length);
+            const free = freeItems.length ? `<div class="${goal ? 'mt-2 border-t border-slate-200 pt-2 dark:border-slate-700' : ''} flex flex-wrap items-center gap-1.5"><span class="font-semibold">🎁 ${__('مكافآت العميل')}</span>${freeItems.map(r => `<button type="button" onclick="addFreeItem(${r.id})" class="btn btn-ghost !px-2.5 !py-1 text-xs ${cart.some(l => l.gr === r.id) ? 'opacity-50' : ''}">+ ${esc(r.label)}</button>`).join('')}</div>` : '';
+            if (!goal) { box.innerHTML = free; return; }
             const pct = Math.min(100, Math.floor((goal.into + goalAdd()) / goal.goal * 100)), stamp = goal.metric !== 'spend';
             box.innerHTML = `<div class="mb-1 flex items-center justify-between gap-2"><span class="font-semibold">${stamp ? '🎟 ' + esc(goal.name || __('بطاقة الأختام')) : '🎯 ' + __('هدف الشراء')} <span class="font-normal text-slate-500">(${esc(goal.period_label)})</span></span><span class="tabular-nums text-slate-500">${goalNum(goal.into)} / ${goalNum(goal.goal)}${stamp ? ' ' + esc(goal.unit) : ''}</span></div>
                 <div class="h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><div class="h-full rounded-full bg-brand-600" style="width:${pct}%"></div></div>
-                <div class="mt-1 text-slate-600 dark:text-slate-300">${esc(goalText())}</div>`;
+                <div class="mt-1 text-slate-600 dark:text-slate-300">${esc(goalText())}</div>` + free;
         }
 
         let joinTimer = null;
@@ -2372,7 +2385,7 @@
         $('bcBtn').addEventListener('click', () => { belowOk = true; below.okKey = below.key; $('bcDlg').close(); bcThen(); });
 
         // فحص السلة قبل الدفع (TAS-3219): الخادم يسعّر السلة كما في البيع ويرد الأسطر التي سعرها بعد الخصم أقل من تكلفتها
-        const saleItems = () => cart.map(l => ({qid: l.so?.qid, product_id: l.id, unit_id: l.unit_id, location_id: l.loc?.id || null, fulfilment: (f => f && f !== 'now' ? f : undefined)(fulOf(l)), quantity: +l.qty, price: l.manual ? +l.price : undefined, discount: r2((+l.discount || 0) + (l.idisc || 0)), serial_number: l.track ? null : (l.serial || null), serials: l.track ? l.serials : undefined, modifiers: l.mods ? l.mods.map(o => o.id) : undefined}));
+        const saleItems = () => cart.map(l => ({qid: l.so?.qid, product_id: l.id, unit_id: l.unit_id, location_id: l.loc?.id || null, fulfilment: (f => f && f !== 'now' ? f : undefined)(fulOf(l)), quantity: +l.qty, price: l.manual ? +l.price : undefined, discount: r2((+l.discount || 0) + (l.idisc || 0)), serial_number: l.track ? null : (l.serial || null), serials: l.track ? l.serials : undefined, modifiers: l.mods ? l.mods.map(o => o.id) : undefined, goal_reward_id: l.gr || undefined}));
         const belowBody = () => ({cash_register_id: register, party_id: $('party').value || null, price_list_id: $('plSel')?.value || null, promo_code: codePromo?.code || null, tourist: tourist || undefined,
             items: saleItems().map(({product_id, unit_id, quantity, price, discount, modifiers}) => ({product_id, unit_id, quantity, price, discount, modifiers}))});
         const belowNow = () => BELOW_MODE !== 'allow' && cart.length ? JSON.stringify(belowBody()) : '';

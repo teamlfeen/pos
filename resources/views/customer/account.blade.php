@@ -97,7 +97,7 @@
                         @foreach ($wallet['rewards'] as $r)
                             <li class="flex items-center justify-between gap-3 py-2 text-sm">
                                 <span class="min-w-0"><span class="block truncate font-semibold">{{ $r['label'] }}</span><span class="block text-xs text-slate-500">{{ $r['store'] }}@if ($r['expires']) · {{ __('حتى :date', ['date' => $r['expires']->translatedFormat('j M Y')]) }}@endif</span></span>
-                                @if ($r['url'])<a href="{{ $r['url'] }}" class="shrink-0 font-bold tabular-nums hover:underline">{{ $money($r['amount']) }} <x-sar /></a>@else<b class="shrink-0 tabular-nums">{{ $money($r['amount']) }} <x-sar /></b>@endif
+                                @if ($r['amount'] === null)<span class="shrink-0 text-xs text-slate-500">{{ __('عند الكاشير') }}</span>@elseif ($r['url'])<a href="{{ $r['url'] }}" class="shrink-0 font-bold tabular-nums hover:underline">{{ $money($r['amount']) }} <x-sar /></a>@else<b class="shrink-0 tabular-nums">{{ $money($r['amount']) }} <x-sar /></b>@endif
                             </li>
                         @endforeach
                     </ul>

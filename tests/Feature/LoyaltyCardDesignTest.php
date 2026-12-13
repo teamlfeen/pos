@@ -90,10 +90,11 @@ class LoyaltyCardDesignTest extends TestCase
         // التطبيع يُهمل المفاتيح المجهولة والصور غير الموجودة
         $n = CardDesign::normalize(['template' => 'x', 'fields' => ['code', 'hack'], 'logo' => 'missing.png', 'strip' => 'image', 'title' => str_repeat('أ', 90)]);
         // التصميم المحفوظ قبل TAS-3364 (بلا fields_v) يُضاف إليه آخر طلب ورصيد البطاقات مرة واحدة، وقبل TAS-3373 الكاش باك، وبعد حفظه يبقى اختيار التاجر
-        $this->assertSame(['brand', ['code', 'order', 'cards', 'cashback'], null, 'pattern', 40], [$n['template'], $n['fields'], $n['logo'], $n['strip'], mb_strlen($n['title'])]);
-        $this->assertSame(['code', 'cashback'], CardDesign::normalize(['fields' => ['code'], 'fields_v' => 2])['fields']);
-        $this->assertSame(['code'], CardDesign::normalize(['fields' => ['code'], 'fields_v' => 3])['fields']);
-        $this->assertSame(['points', 'order', 'tier', 'cards', 'cashback'], CardDesign::normalize(['fields' => ['points', 'tier']])['fields']);
+        $this->assertSame(['brand', ['code', 'order', 'cards', 'cashback', 'visits'], null, 'pattern', 40], [$n['template'], $n['fields'], $n['logo'], $n['strip'], mb_strlen($n['title'])]);
+        $this->assertSame(['code', 'cashback', 'visits'], CardDesign::normalize(['fields' => ['code'], 'fields_v' => 2])['fields']);
+        $this->assertSame(['code', 'visits'], CardDesign::normalize(['fields' => ['code'], 'fields_v' => 3])['fields']);
+        $this->assertSame(['code'], CardDesign::normalize(['fields' => ['code'], 'fields_v' => 4])['fields']);
+        $this->assertSame(['points', 'order', 'tier', 'cards', 'cashback', 'visits'], CardDesign::normalize(['fields' => ['points', 'tier']])['fields']);
     }
 
     public function test_uploaded_logo_and_strip_are_stored_and_replaced(): void
