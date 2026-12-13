@@ -7,9 +7,11 @@ use App\Payments\BnplSimulator;
 use App\Payments\Simulator;
 use App\Platform\Signup;
 use App\Services\Tax;
+use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\SeedSnapshot;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -19,6 +21,18 @@ abstract class TestCase extends BaseTestCase
         Tax::flush(); // كاش النوع الافتراضي ثابت داخل العملية
         // لا اتصال حقيقي من الاختبارات: كل طلب خارجي في Http::fake، عدا محاكي لفين (handler داخل التطبيق بلا شبكة)
         Http::preventStrayRequests()->allowStrayRequests(['https://lfeen-payments.mock/*']);
+    }
+
+    /** DatabaseSeeder من لقطة محفوظة في العملية متى طابقت القاعدة حالتها عند الالتقاط (Tests\Support\SeedSnapshot) */
+    public function seed($class = DatabaseSeeder::class)
+    {
+        if ($class === DatabaseSeeder::class) {
+            SeedSnapshot::seed(fn () => parent::seed($class));
+
+            return $this;
+        }
+
+        return parent::seed($class);
     }
 
     /** العميل يؤكد الدفع بالبطاقة البنكية في نموذج الدفع الواحد، فيُنشأ الـ checkout حينها (TAS-3015) */
