@@ -255,6 +255,10 @@ class PlatformShippingTest extends TestCase
         $this->postJson($hook, ['tracking_id' => 'TR-77', 'status' => 'DELIVERED'], ['Authorization' => 'wrong'])->assertOk()->assertJson(['matched' => false]);
         $this->postJson($hook, ['tracking_id' => 'TR-77'], ['Authorization' => 'plat-sec'])->assertOk()->assertJson(['matched' => false]);
         $this->assertSame('created', $order->fresh()->shipment_status);
+        $this->postJson($hook, ['tracking_id' => 'TR-77', 'status' => 'Shipped', 'client_secret_key' => 'wrong'])->assertOk()->assertJson(['matched' => false]);
+        // شكل إشعار طرود الحقيقي: المفتاح في الجسم بلا ترويسة
+        $this->postJson($hook, ['order_id' => null, 'tracking_id' => 'TR-77', 'status' => 'Shipped', 'shipment_status' => 'Shipped', 'courier_name' => 'SMSA', 'client_secret_key' => 'plat-sec',
+            'torod_shipment_tracking_url' => 'https://x', 'aws_label' => 'https://x'])->assertOk()->assertJson(['matched' => true]);
         $this->postJson($hook, ['tracking_id' => 'TR-77', 'status' => 'DELIVERED', 'torod_description_ar' => 'تم التسليم'], ['Authorization' => 'plat-sec'])->assertOk()->assertJson(['matched' => true]);
         $this->assertSame('delivered', $order->fresh()->shipment_status);
     }

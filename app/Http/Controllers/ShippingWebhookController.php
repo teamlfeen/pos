@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Validator;
 class ShippingWebhookController extends Controller
 {
     /**
-     * طرود: ‎{order_id, tracking_id, status, date_time, description, torod_description(_ar)}‎ وترويسة Authorization = المفتاح السري للحساب.
+     * طرود: ‎{order_id, tracking_id, status, date_time, description, torod_description(_ar), client_secret_key}‎، والمفتاح السري للحساب في client_secret_key أو ترويسة Authorization.
      * لكل شركة رابطها (public_id) فتُطابَق مفاتيحها وطلباتها هي فقط.
      * طرود لا يقبل الرابط إلا إذا رد بـ 200 (ومنه طلب التحقق عند حفظه)، فالرد 200 دائمًا،
      * وما لا يحمل المفتاح الصحيح أو ينقصه شيء يُتجاهل ويُسجَّل فلا يغيّر شيئًا.
@@ -58,7 +58,8 @@ class ShippingWebhookController extends Controller
 
     private static function authorized(Request $request, string $secret): bool
     {
-        $given = trim(preg_replace('/^Bearer\s+/i', '', (string) $request->header('Authorization')));
+        // طرود يرسل المفتاح في جسم الإشعار (client_secret_key) بلا ترويسة (إشعارات 13/12 الحقيقية)، والترويسة مقبولة أيضًا
+        $given = trim(preg_replace('/^Bearer\s+/i', '', (string) ($request->header('Authorization') ?: $request->input('client_secret_key'))));
 
         return $secret !== '' && hash_equals($secret, $given);
     }
