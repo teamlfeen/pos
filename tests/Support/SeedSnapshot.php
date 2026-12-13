@@ -64,8 +64,10 @@ final class SeedSnapshot
     {
         $c = DB::connection();
 
+        // البذر الكامل (DatabaseSeeder::$full) لا يُلتقط ولا يُستعاد (BUG-3998): كان يُلتقط إن انتهت مدة اللقطة في أثنائه، فتأخذ الاختبارات
+        // التالية بياناته (75 فاتورة) بدل المختصرة، ويأخذ هو المختصرة إن لم تنتهِ
         return env('SEED_SNAPSHOT', '1') !== '0' && $c->getDriverName() === 'sqlite' && $c->getConfig('database') === ':memory:'
-            && ! Carbon::hasTestNow() && ! CarbonImmutable::hasTestNow();
+            && ! Carbon::hasTestNow() && ! CarbonImmutable::hasTestNow() && ! \Database\Seeders\DatabaseSeeder::$full;
     }
 
     private static function replay(string $before): bool
