@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Branch;
+use App\Models\OnlineStore;
 use App\Models\Product;
 use App\Models\ProductBranchPrice;
 use App\Models\TableRequest;
@@ -274,6 +275,15 @@ class MenuSettingsController extends Controller
             'ui' => ['nullable', 'array'], 'ui.buttons' => ['nullable', Rule::in(array_keys(MenuDesign::BUTTON_SHAPES))], 'ui.btn_style' => ['nullable', Rule::in(array_keys(MenuDesign::BUTTON_STYLES))],
             'ui.chips' => ['nullable', Rule::in(array_keys(MenuDesign::CHIP_STYLES))], 'ui.lang' => ['nullable', Rule::in(array_keys(MenuDesign::LANG_STYLES))], 'ui.fields' => ['nullable', Rule::in(array_keys(MenuDesign::FIELD_STYLES))],
             'tab_icons' => ['nullable', 'array'], 'tab_icons.*' => ['nullable', MenuArt::iconRule()], 'tabs_style' => ['nullable', Rule::in(array_keys(MenuDesign::TABS_STYLES))],
+            // الشريط السفلي (TAS-3412): خيارات شريط المتجر نفسها، والأسماء بالعربية والإنجليزية لكل تبويب
+            'bottomnav' => ['nullable', 'array'], 'bottomnav.style' => ['nullable', Rule::in(array_keys(OnlineStore::NAV_STYLES))], 'bottomnav.active' => ['nullable', Rule::in(array_keys(OnlineStore::NAV_ACTIVE))],
+            'bottomnav.height' => ['nullable', Rule::in(array_keys(OnlineStore::NAV_HEIGHTS))], 'bottomnav.icon_size' => ['nullable', Rule::in(array_keys(OnlineStore::NAV_ICON_SIZES))],
+            'bottomnav.shadow' => ['nullable', Rule::in(array_keys(OnlineStore::NAV_SHADOWS))], 'bottomnav.center' => ['nullable', Rule::in(array_keys(MenuDesign::NAV_CENTER))],
+            'bottomnav.opacity' => ['nullable', 'integer', 'min:30', 'max:100'], 'bottomnav.radius' => ['nullable', 'integer', 'min:0', 'max:32'], 'bottomnav.inset' => ['nullable', 'integer', 'min:0', 'max:32'],
+            'bottomnav.border' => ['nullable', 'boolean'], 'bottomnav.raised' => ['nullable', 'boolean'],
+            'bottomnav.bg' => $color, 'bottomnav.accent' => $color, 'bottomnav.fg' => $color, 'bottomnav.bg_on' => ['nullable', 'boolean'], 'bottomnav.accent_on' => ['nullable', 'boolean'], 'bottomnav.fg_on' => ['nullable', 'boolean'],
+            'bottomnav.names' => ['nullable', 'array'], 'bottomnav.names.*' => ['nullable', 'array'],
+            'bottomnav.names.*.ar' => ['nullable', 'string', 'max:'.MenuDesign::NAV_LABEL_MAX], 'bottomnav.names.*.en' => ['nullable', 'string', 'max:'.MenuDesign::NAV_LABEL_MAX],
             'slides' => ['nullable', 'array'], 'slides.shape' => ['nullable', Rule::in(array_keys(MenuDesign::SLIDE_SHAPES))],
             'slides.items' => ['nullable', 'array', 'max:'.MenuDesign::SLIDES_MAX], 'slides.items.*.image' => ['nullable', 'string', 'max:80'], 'slides.items.*.remove' => ['nullable', 'boolean'],
             'slides_add' => ['nullable', 'array', 'max:'.MenuDesign::SLIDES_MAX], 'slides_add.*' => ['file', 'mimes:jpg,jpeg,png,webp', 'max:'.MenuDesign::IMAGE_KB],
@@ -329,6 +339,13 @@ class MenuSettingsController extends Controller
             // لون نص الشريط بلا اختيار = تلقائي حسب الخلفية
             $data['header']['text'] = ! empty($data['header']['text_on']) ? ($data['header']['text'] ?? null) : null;
             unset($data['header']['text_on']);
+        }
+        // ألوان الشريط السفلي بلا اختيار = ألوان المنيو
+        if (isset($data['bottomnav'])) {
+            foreach (['bg', 'accent', 'fg'] as $k) {
+                $data['bottomnav'][$k] = ! empty($data['bottomnav']["{$k}_on"]) ? ($data['bottomnav'][$k] ?? null) : null;
+                unset($data['bottomnav']["{$k}_on"]);
+            }
         }
         if ($request->has('offers')) {
             $data['offers']['ids'] = $data['offers']['ids'] ?? [];

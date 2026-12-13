@@ -100,9 +100,9 @@ class MenuMoreTabTest extends TestCase
         $this->enable(['pickup' => ['on' => 1], 'delivery' => ['on' => 1]]);
         $this->app();
         $html = $this->get('/m/'.$this->token())->assertOk()->getContent();
-        $this->assertMatchesRegularExpression('#<span>المزيد</span>\s*</button>#', $html);
+        $this->assertStringContainsString('<span class="store-bnav-label">المزيد</span>', $html);
         $this->assertStringNotContainsString('data-lang-btn="', $html);
-        $this->assertStringNotContainsString('<span>حسابي</span>', $html);
+        $this->assertStringNotContainsString('>حسابي</span>', $html);
         // أقسام «المزيد» ونصوصها في السكربت، واللغة فيها
         $this->assertStringContainsString('function moreView()', $html);
         foreach (['الحساب', 'المحفظة', 'العناوين المحفوظة', 'اللغة والعرض', 'تواصل معنا', 'اجعله الافتراضي'] as $t) {
@@ -111,7 +111,7 @@ class MenuMoreTabTest extends TestCase
         // الإنجليزية
         $this->withHeader('Accept-Language', 'en')->get('/m/'.$this->token().'?lang=en');
         $en = $this->get('/m/'.$this->token())->assertOk()->getContent();
-        $this->assertMatchesRegularExpression('#<span>More</span>\s*</button>#', $en);
+        $this->assertStringContainsString('<span class="store-bnav-label">More</span>', $en);
         $this->assertStringContainsString('\\u0022Saved addresses\\u0022', $en);
         $this->assertStringNotContainsString('data-lang-btn="', $en);
     }

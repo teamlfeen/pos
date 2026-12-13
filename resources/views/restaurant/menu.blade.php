@@ -67,6 +67,11 @@
     if (! in_array('search', $hdr, true) && $d['search'] === 'header') { $d['search'] = $app ? 'off' : 'page'; }
     $custMode = $ways ? ($methods['customer'] ?? 'guest') : 'guest';
     $acct = ! $table && ! ($preview ?? false) && ($app || $custMode !== 'guest');
+    // الشريط السفلي لا يغطي آخر الصفحة (TAS-3412): مسافة بقدر ارتفاعه وهامشه ومنطقة الأمان، والزر البارز يعلوه
+    if ($app) {
+        $bn = $d['bottomnav'];
+        $navPad = 'calc('.(\App\Support\MenuDesign::NAV_HEIGHT_REM[$bn['height']] + 1.5 + ($bn['raised'] && $bn['center'] !== 'none' ? 1 : 0)).'rem + '.(in_array($bn['style'], ['docked', 'notch'], true) ? 0 : $bn['inset']).'px + env(safe-area-inset-bottom))';
+    }
 @endphp
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
@@ -207,7 +212,7 @@
         {!! \App\Support\MenuDesign::css($d) !!}
     </style>
 </head>
-<body class="md md-{{ $d['template'] }} min-h-screen bg-slate-100 {{ $table || $contact || $ordering || $app ? 'pb-[calc(7rem+env(safe-area-inset-bottom))]' : 'pb-8' }} font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100" data-menu-design="{{ $d['template'] }}" data-items="{{ $style }}" data-cats="{{ $d['cats'] }}" data-cats-mode="{{ $d['cats_mode'] }}">
+<body class="md md-{{ $d['template'] }} min-h-screen bg-slate-100 {{ $app ? '' : ($table || $contact || $ordering ? 'pb-[calc(7rem+env(safe-area-inset-bottom))]' : 'pb-8') }} font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100" data-menu-design="{{ $d['template'] }}" data-items="{{ $style }}" data-cats="{{ $d['cats'] }}" data-cats-mode="{{ $d['cats_mode'] }}" @if ($app) style="padding-bottom: {{ $navPad }}" data-nav-pad @endif>
     @include('partials.brand-loader', ['est' => $est, 'logo' => $logo, 'name' => $brand, 'color' => 'var(--md-accent)'])
     @if ($tagPos === 'bar')
         {{-- العبارة شريطًا بلون العلامة أو بلون خفيف منها أو بإطار (TAS-3392) --}}

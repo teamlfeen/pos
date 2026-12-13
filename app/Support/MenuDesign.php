@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Branch;
 use App\Models\Establishment;
+use App\Models\OnlineStore;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -175,6 +176,21 @@ class MenuDesign
 
     public const TABS_STYLES = ['both' => 'أيقونة واسم', 'icons' => 'أيقونات فقط', 'labels' => 'أسماء فقط'];
 
+    /**
+     * الشريط السفلي (TAS-3412): أشكاله ومؤشر النشط وظله وارتفاعه وحجم أيقوناته من خيارات شريط المتجر الإلكتروني نفسها (OnlineStore::NAV_*)،
+     * ويُرسم بأنماطه (store.bnav-css). والزر الأوسط: بلا، أو السلة (حين الطلب مفعّل)، أو الشعار يعيد إلى الرئيسية.
+     */
+    public const NAV_CENTER = ['none' => 'بلا زر أوسط', 'cart' => 'السلة', 'logo' => 'الشعار'];
+
+    /** حد أسماء التبويبات التي يكتبها التاجر */
+    public const NAV_LABEL_MAX = 16;
+
+    /** ارتفاع الشريط بالـ rem لكل ارتفاع، ومنه المسافة السفلية للصفحة */
+    public const NAV_HEIGHT_REM = ['compact' => 3.5, 'normal' => 4, 'tall' => 4.75];
+
+    public const BOTTOMNAV = ['style' => 'docked', 'active' => 'color', 'bg' => null, 'accent' => null, 'fg' => null, 'opacity' => 96, 'radius' => 24, 'height' => 'normal',
+        'icon_size' => 'md', 'shadow' => 'none', 'border' => true, 'inset' => 12, 'center' => 'none', 'raised' => false, 'names' => []];
+
     /** الشريط العلوي (TAS-3166): ما يظهر فيه بالترتيب، وشكله */
     public const HEADER_ITEMS = ['logo' => 'الشعار', 'name' => 'الاسم', 'ways' => 'طريقة الطلب', 'search' => 'البحث', 'cart' => 'السلة', 'points' => 'النقاط', 'account' => 'تسجيل الدخول والحساب', 'lang' => 'اللغة والوضع الداكن'];
 
@@ -290,6 +306,8 @@ class MenuDesign
         'layout' => 'page', 'tabs' => ['home', 'orders', 'points', 'account'],
         // TAS-3166
         'tab_icons' => self::TAB_ICONS, 'tabs_style' => 'both',
+        // TAS-3412: المنيوهات القائمة على الشكل الملتصق نفسه
+        'bottomnav' => self::BOTTOMNAV,
         'header' => ['items' => ['logo', 'name', 'ways', 'search', 'cart', 'points', 'account', 'lang'], 'style' => 'solid', 'logo_frame' => 'none', 'bg' => null, 'text' => null],
         // TAS-3392
         'tagline' => ['pos' => 'auto', 'style' => 'brand', 'shape' => 'full', 'icon' => true],
@@ -308,12 +326,14 @@ class MenuDesign
             'light' => ['bg' => '#f1f4f6', 'card' => '#ffffff', 'text' => '#0f1720', 'accent' => '#0f766e'],
             'dark' => ['bg' => '#06110f', 'card' => '#0f1f1c', 'text' => '#eef6f4', 'accent' => '#5eead4'],
             'radius' => 'xl', 'shadow' => 'soft', 'cats' => 'grid', 'items' => 'card', 'cover' => ['on' => true, 'logo' => true, 'height' => 'md', 'overlay' => 45],
+            'bottomnav' => ['style' => 'glass', 'active' => 'pill', 'opacity' => 60, 'shadow' => 'soft'],
         ],
         'luxe' => [
             'mode' => 'dark',
             'light' => ['bg' => '#f7f3ea', 'card' => '#fffdf8', 'text' => '#1c1917', 'accent' => '#8a6a1f'],
             'dark' => ['bg' => '#0b0b0c', 'card' => '#151517', 'text' => '#f3efe6', 'accent' => '#c9a24b'],
             'font_head' => 'naskh', 'radius' => 'sm', 'shadow' => 'none', 'cats' => 'chips', 'items' => 'row', 'cover' => ['on' => true, 'logo' => true, 'height' => 'lg', 'overlay' => 60],
+            'bottomnav' => ['style' => 'island', 'active' => 'dot', 'shadow' => 'strong'],
         ],
         'photo' => [
             'light' => ['bg' => '#fafafa', 'card' => '#ffffff', 'text' => '#18181b', 'accent' => '#e11d48'],
@@ -343,6 +363,7 @@ class MenuDesign
             'cover' => ['on' => true, 'logo' => true, 'style' => 'plain', 'spaced' => true, 'height' => 'sm'],
             'art' => ['frame' => 'rounded', 'card' => 'box', 'price' => 'circle', 'price_pos' => 'end', 'name2' => true, 'icons' => true],
             'decor' => ['top' => 'leaves'], 'bg' => ['kind' => 'glow'], 'features' => ['on' => true],
+            'bottomnav' => ['style' => 'floating', 'active' => 'expand', 'shadow' => 'soft', 'radius' => 20],
         ],
         'fastfood' => [
             'light' => ['bg' => '#fff7ed', 'card' => '#ffffff', 'text' => '#1c1917', 'accent' => '#dc2626'],
@@ -351,6 +372,7 @@ class MenuDesign
             'cover' => ['on' => true, 'logo' => true, 'height' => 'sm', 'overlay' => 40],
             'art' => ['frame' => 'rounded', 'card' => 'box', 'price' => 'ribbon', 'price_pos' => 'end', 'icons' => true],
             'bg' => ['kind' => 'dots'],
+            'bottomnav' => ['style' => 'notch', 'active' => 'color', 'center' => 'cart', 'raised' => true, 'shadow' => 'soft', 'radius' => 20],
         ],
         'heritage' => [
             'light' => ['bg' => '#f3e9d2', 'card' => '#faf3e2', 'text' => '#3b2a1a', 'accent' => '#9a3412'],
@@ -381,6 +403,7 @@ class MenuDesign
             'radius' => 'lg', 'shadow' => 'soft', 'cats' => 'grid', 'items' => 'card', 'search' => 'header',
             'art' => ['frame' => 'rounded', 'card' => 'box', 'price' => 'plain', 'icons' => false],
             'show' => ['popular_row' => true], 'order' => ['ways', 'cats', 'popular', 'features', 'note', 'menu', 'search', 'contact'],
+            'bottomnav' => ['style' => 'floating', 'active' => 'pill', 'shadow' => 'soft', 'center' => 'cart', 'raised' => true],
         ],
     ];
 
@@ -407,6 +430,8 @@ class MenuDesign
         foreach (['contact', 'logo', 'cats_mode', 'search', 'add_button', 'tabs', 'tab_icons', 'tabs_style', 'header', 'slides', 'offers', 'block_style', 'tagline', 'ui'] as $k) {
             $out[$k] = $design[$k];
         }
+        // أسماء التبويبات التي كتبها التاجر تبقى، وشكل الشريط السفلي من القالب (TAS-3412)
+        $out['bottomnav']['names'] = $design['bottomnav']['names'];
         // البحث في الشريط العلوي جزء من نمط التطبيقات
         if ($out['layout'] === 'app' && $out['search'] === 'off') {
             $out['search'] = 'header';
@@ -584,6 +609,7 @@ class MenuDesign
             $out['tab_icons'][$k] = is_string($ic) && (IconLibrary::has($ic) || isset(MenuArt::ICONS[$ic])) ? $ic : self::TAB_ICONS[$k];
         }
         $out['tabs_style'] = $pick($d['tabs_style'] ?? null, self::TABS_STYLES, $b['tabs_style']);
+        $out['bottomnav'] = self::cleanNav((array) ($d['bottomnav'] ?? []), $pick, $color);
         $h = (array) ($d['header'] ?? []);
         $out['header'] = [
             'items' => isset($h['items']) && is_array($h['items']) ? array_values(array_unique(array_filter($h['items'], fn ($k) => is_string($k) && isset(self::HEADER_ITEMS[$k])))) : $b['header']['items'],
@@ -655,6 +681,51 @@ class MenuDesign
      *
      * @return list<array{key: string, label: string, url: string}>
      */
+    /** الشريط السفلي (TAS-3412) بقيم مقبولة فقط، وما لم يُحفظ من BOTTOMNAV */
+    private static function cleanNav(array $n, \Closure $pick, \Closure $color): array
+    {
+        $b = self::BOTTOMNAV;
+        $int = fn ($v, int $min, int $max, int $def) => is_numeric($v) ? max($min, min($max, (int) $v)) : $def;
+        $out = [
+            'style' => $pick($n['style'] ?? null, OnlineStore::NAV_STYLES, $b['style']),
+            'active' => $pick($n['active'] ?? null, OnlineStore::NAV_ACTIVE, $b['active']),
+            'bg' => $color($n['bg'] ?? null), 'accent' => $color($n['accent'] ?? null), 'fg' => $color($n['fg'] ?? null),
+            'opacity' => $int($n['opacity'] ?? null, 30, 100, $b['opacity']),
+            'radius' => $int($n['radius'] ?? null, 0, 32, $b['radius']),
+            'height' => $pick($n['height'] ?? null, OnlineStore::NAV_HEIGHTS, $b['height']),
+            'icon_size' => $pick($n['icon_size'] ?? null, OnlineStore::NAV_ICON_SIZES, $b['icon_size']),
+            'shadow' => $pick($n['shadow'] ?? null, OnlineStore::NAV_SHADOWS, $b['shadow']),
+            'border' => (bool) ($n['border'] ?? $b['border']),
+            'inset' => $int($n['inset'] ?? null, 0, 32, $b['inset']),
+            'center' => $pick($n['center'] ?? null, self::NAV_CENTER, $b['center']),
+            'raised' => (bool) ($n['raised'] ?? $b['raised']),
+            'names' => [],
+        ];
+        // المنحني قائم على زر بارز في الوسط
+        if ($out['style'] === 'notch') {
+            $out['raised'] = true;
+            $out['center'] = $out['center'] === 'none' ? 'logo' : $out['center'];
+        }
+        foreach (array_keys(self::TABS) as $k) {
+            foreach (['ar', 'en'] as $l) {
+                $v = $n['names'][$k][$l] ?? null;
+                if (is_string($v) && ($v = trim(strip_tags($v))) !== '') {
+                    $out['names'][$k][$l] = Str::limit($v, self::NAV_LABEL_MAX, '');
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /** اسم التبويب بلغة الزائر: ما كتبه التاجر، وإلا الاسم الافتراضي مترجمًا */
+    public static function tabLabel(array $d, string $tab): string
+    {
+        $en = app()->getLocale() === 'en';
+
+        return $d['bottomnav']['names'][$tab][$en ? 'en' : 'ar'] ?? __(self::TABS[$tab]);
+    }
+
     public static function contactLinks(array $d, ?string $branchPhone = null, ?string $mapUrl = null): array
     {
         $c = self::clean($d)['contact'];

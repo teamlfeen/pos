@@ -399,6 +399,43 @@
                             </ol>
                             <div class="mt-2 grid gap-2 sm:grid-cols-3">@foreach (MenuDesign::TABS_STYLES as $k => $n)<label class="{{ $seg }} !px-2 text-center"><input type="radio" name="tabs_style" value="{{ $k }}" class="sr-only" @checked($d['tabs_style'] === $k)>{{ __($n) }}</label>@endforeach</div>
                             <p class="mt-1 text-xs text-slate-500">{{ __('تظهر في نمط تطبيقات الطلب. «النقاط» يظهر فقط حين يكون برنامج الولاء مفعّلًا. ودخول العميل للطلب تختاره من إعدادات طرق الطلب.') }}</p></div>
+
+                        {{-- الشريط السفلي (TAS-3412): خيارات شريط المتجر الإلكتروني نفسها، والمعاينة تتحدث مع كل تغيير --}}
+                        @php $bn = $d['bottomnav']; $range = 'w-full accent-slate-900 dark:accent-white'; @endphp
+                        <div data-bottomnav-settings><span class="label">{{ __('شكل الشريط السفلي') }}</span>
+                            <div class="grid grid-cols-2 gap-2">@foreach (\App\Models\OnlineStore::NAV_STYLES as $k => $n)<label class="{{ $seg }} !px-2 text-center"><input type="radio" name="bottomnav[style]" value="{{ $k }}" class="sr-only" @checked($bn['style'] === $k)>{{ __($n) }}</label>@endforeach</div>
+                            <span class="label mt-3">{{ __('إبراز التبويب النشط') }}</span>
+                            <div class="grid grid-cols-2 gap-2">@foreach (\App\Models\OnlineStore::NAV_ACTIVE as $k => $n)<label class="{{ $seg }} !px-2 text-center"><input type="radio" name="bottomnav[active]" value="{{ $k }}" class="sr-only" @checked($bn['active'] === $k)>{{ __($n) }}</label>@endforeach</div>
+                            <span class="label mt-3">{{ __('الزر الأوسط') }}</span>
+                            <div class="grid grid-cols-3 gap-2">@foreach (MenuDesign::NAV_CENTER as $k => $n)<label class="{{ $seg }} !px-2 text-center"><input type="radio" name="bottomnav[center]" value="{{ $k }}" class="sr-only" @checked($bn['center'] === $k)>{{ __($n) }}</label>@endforeach</div>
+                            <label class="mt-2 flex items-center gap-2 text-sm"><input type="hidden" name="bottomnav[raised]" value="0"><input type="checkbox" name="bottomnav[raised]" value="1" class="size-4" @checked($bn['raised'])> {{ __('زر بارز فوق الشريط') }}</label>
+                            <div class="mt-3 grid gap-3">
+                                <div><span class="label">{{ __('الارتفاع') }}</span><select name="bottomnav[height]" class="input">@foreach (\App\Models\OnlineStore::NAV_HEIGHTS as $k => $n)<option value="{{ $k }}" @selected($bn['height'] === $k)>{{ __($n) }}</option>@endforeach</select></div>
+                                <div><span class="label">{{ __('حجم الأيقونات') }}</span><select name="bottomnav[icon_size]" class="input">@foreach (\App\Models\OnlineStore::NAV_ICON_SIZES as $k => $n)<option value="{{ $k }}" @selected($bn['icon_size'] === $k)>{{ __($n) }}</option>@endforeach</select></div>
+                                <div><span class="label">{{ __('الظل') }}</span><select name="bottomnav[shadow]" class="input">@foreach (\App\Models\OnlineStore::NAV_SHADOWS as $k => $n)<option value="{{ $k }}" @selected($bn['shadow'] === $k)>{{ __($n) }}</option>@endforeach</select></div>
+                            </div>
+                            <div class="mt-3 grid gap-3">
+                                <label class="text-sm">{{ __('عدم الشفافية') }} <b data-range-out>{{ $bn['opacity'] }}%</b><input type="range" name="bottomnav[opacity]" min="30" max="100" step="2" value="{{ $bn['opacity'] }}" class="{{ $range }}" data-range data-unit="%"></label>
+                                <label class="text-sm">{{ __('استدارة الزوايا') }} <b data-range-out>{{ $bn['radius'] }}px</b><input type="range" name="bottomnav[radius]" min="0" max="32" value="{{ $bn['radius'] }}" class="{{ $range }}" data-range data-unit="px"></label>
+                                <label class="text-sm">{{ __('المسافة من الحواف') }} <b data-range-out>{{ $bn['inset'] }}px</b><input type="range" name="bottomnav[inset]" min="0" max="32" value="{{ $bn['inset'] }}" class="{{ $range }}" data-range data-unit="px"></label>
+                            </div>
+                            <label class="mt-2 flex items-center gap-2 text-sm"><input type="hidden" name="bottomnav[border]" value="0"><input type="checkbox" name="bottomnav[border]" value="1" class="size-4" @checked($bn['border'])> {{ __('حد حول الشريط') }}</label>
+                            <div class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+                                @foreach (['bg' => [__('الخلفية'), '#ffffff'], 'accent' => [__('لون النشط'), '#111111'], 'fg' => [__('لون الأيقونات'), '#64748b']] as $k => [$n, $def])
+                                    <span class="flex items-center gap-2"><label class="flex items-center gap-1.5"><input type="checkbox" name="bottomnav[{{ $k }}_on]" value="1" @checked($bn[$k]) data-color-on> {{ $n }}</label>
+                                        <input type="color" name="bottomnav[{{ $k }}]" value="{{ $bn[$k] ?? $def }}" class="h-8 w-12 cursor-pointer rounded-lg border border-slate-300 bg-white p-0.5 dark:border-slate-600 dark:bg-slate-900" aria-label="{{ $n }}"></span>
+                                @endforeach
+                            </div>
+                            <p class="mt-1 text-xs text-slate-500">{{ __('بلا لون مخصص يأخذ الشريط ألوان المنيو في الفاتح والداكن.') }}</p>
+                            <span class="label mt-3">{{ __('أسماء التبويبات') }}</span>
+                            <div class="space-y-2">
+                                @foreach (MenuDesign::TABS as $k => $n)
+                                    <div class="grid grid-cols-[4.5rem_1fr_1fr] items-center gap-2 text-sm"><span class="truncate text-slate-500">{{ __($n) }}</span>
+                                        <input name="bottomnav[names][{{ $k }}][ar]" value="{{ $bn['names'][$k]['ar'] ?? '' }}" class="input" maxlength="{{ MenuDesign::NAV_LABEL_MAX }}" placeholder="{{ $n }}" aria-label="{{ __('اسم :t بالعربية', ['t' => __($n)]) }}">
+                                        <input name="bottomnav[names][{{ $k }}][en]" value="{{ $bn['names'][$k]['en'] ?? '' }}" class="input" dir="ltr" lang="en" maxlength="{{ MenuDesign::NAV_LABEL_MAX }}" placeholder="{{ \Illuminate\Support\Facades\Lang::get($n, [], 'en') }}" aria-label="{{ __('اسم :t بالإنجليزية', ['t' => __($n)]) }}"></div>
+                                @endforeach
+                            </div>
+                            <p class="mt-1 text-xs text-slate-500">{{ __('اتركه فارغًا ليظهر الاسم الافتراضي. والشريط لا يغطي آخر الصفحة، فتبقى أزرار الإضافة ظاهرة.') }}</p></div>
                     </div>
                 </section>
 
@@ -621,6 +658,10 @@
             const paintTag = () => { const p = form.querySelector('[name="tagline[pos]"]:checked')?.value; form.querySelector('[data-tagline-look]').classList.toggle('opacity-50', p === 'off' || p === 'cover' || p === 'header'); };
             form.querySelectorAll('[name="tagline[pos]"]').forEach(r => r.addEventListener('change', paintTag)); paintTag();
 
+            // قيم المنزلقات بجانب أسمائها
+            const paintRange = r => { r.closest('label').querySelector('[data-range-out]').textContent = r.value + r.dataset.unit; };
+            form.querySelectorAll('[data-range]').forEach(r => r.addEventListener('input', () => paintRange(r)));
+
             // القالب: يملأ الحقول بإعداداته، ونصوص الغلاف ووسائطه تبقى
             const set = (name, v) => form.querySelectorAll(`[name="${name}"]`).forEach(el => {
                 if (el.type === 'radio') el.checked = el.value === String(v);
@@ -650,6 +691,10 @@
                 form.querySelector('[data-overlay-out]').textContent = p.cover.overlay + '%';
                 Object.entries(p.show).forEach(([k, v]) => set(`show[${k}]`, v));
                 Object.entries(p.badges).forEach(([k, v]) => set(`badges[${k}]`, v));
+                // شكل الشريط السفلي من القالب، والأسماء التي كتبها التاجر تبقى (TAS-3412)
+                ['style', 'active', 'center', 'raised', 'height', 'icon_size', 'shadow', 'opacity', 'radius', 'inset', 'border'].forEach(k => set(`bottomnav[${k}]`, p.bottomnav[k]));
+                ['bg', 'accent', 'fg'].forEach(k => { set(`bottomnav[${k}_on]`, p.bottomnav[k]); if (p.bottomnav[k]) set(`bottomnav[${k}]`, p.bottomnav[k]); });
+                form.querySelectorAll('[data-range]').forEach(paintRange);
                 paintCover(); contrast();
             };
             form.querySelectorAll('[data-template]').forEach(r => r.addEventListener('change', () => { snap(); applyPreset(r.value); settle(); refresh(); }));

@@ -20487,5 +20487,17 @@
     "رصيد دائن": "Credit balance",
     "لا عناوين محفوظة. أضف عنوانًا ليُختار تلقائيًا عند التوصيل.": "No saved addresses. Add one and it is picked automatically for delivery.",
     "حُفظ العنوان": "Address saved",
-    "بطاقة العضوية في محفظة الجوال": "Membership card in your phone wallet"
+    "بطاقة العضوية في محفظة الجوال": "Membership card in your phone wallet",
+    "شكل الشريط السفلي": "Bottom bar style",
+    "إبراز التبويب النشط": "Active tab highlight",
+    "زر بارز فوق الشريط": "Raised button above the bar",
+    "عدم الشفافية": "Opacity",
+    "استدارة الزوايا": "Corner radius",
+    "حد حول الشريط": "Border around the bar",
+    "لون النشط": "Active colour",
+    "بلا لون مخصص يأخذ الشريط ألوان المنيو في الفاتح والداكن.": "Without a custom colour the bar takes the menu colours in light and dark mode.",
+    "أسماء التبويبات": "Tab names",
+    "اسم :t بالعربية": ":t name in Arabic",
+    "اسم :t بالإنجليزية": ":t name in English",
+    "اتركه فارغًا ليظهر الاسم الافتراضي. والشريط لا يغطي آخر الصفحة، فتبقى أزرار الإضافة ظاهرة.": "Leave it empty to show the default name. The bar never covers the end of the page, so the add buttons stay visible."
 }
