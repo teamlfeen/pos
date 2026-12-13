@@ -109,6 +109,15 @@ class CustomerScreenController extends Controller
     }
 
     /** الشاشة كتبت كود الصندوق: طلب ربط، ثم صفحة رقم التحقق حتى يوافق الكاشير */
+    /** تطبيق شاشة العميل لأندرويد (TAS-3445): نسخة من «لفين plus» تبدأ في وضع شاشة العميل */
+    public function apk(): BaseResponse
+    {
+        $file = public_path('downloads/lfeen-cs.apk');
+        abort_unless(is_file($file), 404);
+
+        return response()->download($file, 'lfeen-customer-display.apk', ['Content-Type' => 'application/vnd.android.package-archive']);
+    }
+
     public function send(Request $request): BaseResponse
     {
         $request->merge(['code' => CustomerScreens::digits($request->input('code'))]);

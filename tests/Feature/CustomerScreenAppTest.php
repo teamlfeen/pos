@@ -48,13 +48,36 @@ class CustomerScreenAppTest extends TestCase
             ->assertSee('data-install-guide', false)->assertSee(__('إضافة إلى الشاشة الرئيسية'))->assertSee(__('الوصول الموجّه'));
 
         // تطبيق «لفين plus» أولًا (TAS-3445): يفتح وحده بعد التشغيل، ورابط تنزيله، ووضع التطبيق الواحد للآيباد
-        $r->assertSee('data-guide-app', false)->assertSee(url('/downloads/lfeen-staff.apk'), false)
+        $r->assertSee('data-guide-app', false)->assertSee('href="'.route('screens.apk').'"', false)
             ->assertSee('استخدام هذا الجهاز شاشةً للعميل')->assertSee('Start Single App Mode');
         $this->assertLessThan(strpos($r->getContent(), 'إضافة إلى الشاشة الرئيسية'), strpos($r->getContent(), 'data-guide-app'));
 
         $m = $this->get(route('screens.code.manifest'));
         $this->assertAppManifest($m);
         $m->assertJsonPath('start_url', '/cs')->assertJsonPath('name', __('شاشة العميل').' — '.\App\Support\Brand::name());
+    }
+
+    /** رابط قصير لتطبيق شاشة العميل لأندرويد (TAS-3445): ‏/cs.apk يُنزّل الملف باسم واضح، وبلا ملف 404 */
+    public function test_the_short_apk_link_downloads_the_customer_display_app(): void
+    {
+        $this->assertSame(url('/cs.apk'), route('screens.apk'));
+        $file = public_path('downloads/lfeen-cs.apk');
+        $made = ! is_file($file);
+        if ($made) {
+            @mkdir(dirname($file), 0777, true);
+            file_put_contents($file, 'PK-test');
+        }
+        try {
+            $r = $this->get('/cs.apk')->assertOk()->assertHeader('content-type', 'application/vnd.android.package-archive');
+            $this->assertStringContainsString('lfeen-customer-display.apk', (string) $r->headers->get('content-disposition'));
+        } finally {
+            if ($made) {
+                unlink($file);
+            }
+        }
+        if ($made) {
+            $this->get('/cs.apk')->assertNotFound();
+        }
     }
 
     public function test_the_installed_screen_opens_the_paired_screen_itself(): void

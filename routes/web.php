@@ -516,6 +516,8 @@ Route::middleware('throttle:30,1')->group(function () {
     Route::get('/cs', [CustomerScreenController::class, 'code'])->name('screens.code');
     Route::get('/cs/manifest.webmanifest', [CustomerScreenController::class, 'manifest'])->name('screens.code.manifest');
     Route::post('/cs', [CustomerScreenController::class, 'send'])->middleware('throttle:10,1,cs-pair')->name('screens.request');
+    // تطبيق شاشة العميل لأندرويد برابط قصير يكتبه التاجر (TAS-3445): يفتح على الكود مباشرة، وبعد الربط يفتح وحده بعد كل تشغيل
+    Route::get('/cs.apk', [CustomerScreenController::class, 'apk'])->name('screens.apk');
 });
 
 // جهاز معاينة الأسعار (TAS-2902) بلا دخول: الربط برمز أو رابط QR، ثم الشاشة ونبضها والبحث بالباركود

@@ -10,7 +10,7 @@
             <p class="mt-1 text-slate-600 dark:text-slate-300">{{ __('يفتح على شاشة العميل وحده بعد كل تشغيل للجهاز، ويعود إليها إذا انقطعت الشبكة، والشاشة لا تنطفئ.') }}</p>
             <h4 class="mt-3 font-semibold">{{ __('أندرويد') }}</h4>
             <ol class="mt-1 list-decimal space-y-1 ps-5 text-slate-600 dark:text-slate-300">
-                <li>{!! __('ثبّت التطبيق من :link، ثم اختر من شاشة الدخول «استخدام هذا الجهاز شاشةً للعميل».', ['link' => '<a href="'.e(url('/downloads/lfeen-staff.apk')).'" class="font-semibold underline">'.e(__('رابط التنزيل')).'</a>']) !!}</li>
+                <li>{!! __('افتح :link في متصفح الجهاز وثبّت التطبيق. يفتح على كود الربط مباشرة.', ['link' => '<a href="'.e(route('screens.apk')).'" class="font-semibold underline" dir="ltr" data-cs-apk>'.e(preg_replace('#^https?://#', '', route('screens.apk'))).'</a>']) !!}</li>
                 <li>{{ __('اسمح له «بالظهور فوق التطبيقات الأخرى»، ثم ارجع واختر «لفين plus» تطبيقًا للشاشة الرئيسية.') }}</li>
                 <li>{{ __('اكتب الكود الظاهر عليه في نقطة البيع مرة واحدة. بعدها يفتح على الشاشة المربوطة بعد كل تشغيل.') }}</li>
             </ol>

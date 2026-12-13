@@ -20631,13 +20631,12 @@
     "طلبك أعلى من الحد الأقصى للدفع ب:m (:max)": "Your order is above the :m maximum (:max)",
     "الأفضل للجهاز الثابت: تطبيق «لفين plus»": "Best for a fixed device: the “LFEEN Plus” app",
     "يفتح على شاشة العميل وحده بعد كل تشغيل للجهاز، ويعود إليها إذا انقطعت الشبكة، والشاشة لا تنطفئ.": "It opens on the customer display by itself every time the device starts, returns to it when the network drops, and keeps the screen on.",
-    "ثبّت التطبيق من :link، ثم اختر من شاشة الدخول «استخدام هذا الجهاز شاشةً للعميل».": "Install the app from the :link, then on the sign-in screen choose “Use this device as a customer display”.",
-    "رابط التنزيل": "download link",
     "اسمح له «بالظهور فوق التطبيقات الأخرى»، ثم ارجع واختر «لفين plus» تطبيقًا للشاشة الرئيسية.": "Allow it to “Display over other apps”, then go back and choose “LFEEN Plus” as the home app.",
     "اكتب الكود الظاهر عليه في نقطة البيع مرة واحدة. بعدها يفتح على الشاشة المربوطة بعد كل تشغيل.": "Enter the code it shows in the POS once. After that it opens on the paired screen every time it starts.",
     "ثبّت «لفين plus» واختر «استخدام هذا الجهاز شاشةً للعميل»، ثم اربطه بالكود مرة واحدة.": "Install “LFEEN Plus”, choose “Use this device as a customer display”, then pair it with the code once.",
     "لا يسمح iPadOS لأي تطبيق بالفتح وحده بعد التشغيل إلا في «وضع التطبيق الواحد». ولتفعيله مجانًا: ثبّت Apple Configurator على جهاز Mac، وصِل الآيباد بالكابل، واختر Prepare ثم «Supervise devices». هذا يمسح الآيباد مرة واحدة.": "iPadOS lets no app open by itself at startup except in Single App Mode. To turn it on for free: install Apple Configurator on a Mac, connect the iPad with a cable, and choose Prepare, then “Supervise devices”. This erases the iPad once.",
     "بعد إعادة تثبيت «لفين plus» وربطه، اختر من Apple Configurator: Actions ← Advanced ← Start Single App Mode، ثم «لفين plus». بعدها يفتح الآيباد عليه بعد كل تشغيل، ولا يخرج منه أحد.": "After reinstalling “LFEEN Plus” and pairing it, choose in Apple Configurator: Actions → Advanced → Start Single App Mode, then “LFEEN Plus”. From then on the iPad opens on it at every startup, and nobody can leave it.",
     "للخروج من الوضع: Stop Single App Mode من Apple Configurator، ثم اضغط مطوّلًا على الزاوية العلوية في التطبيق.": "To leave this mode: Stop Single App Mode in Apple Configurator, then long-press the top corner in the app.",
-    "أو من المتصفح بلا تطبيق:": "Or from the browser without an app:"
+    "أو من المتصفح بلا تطبيق:": "Or from the browser without an app:",
+    "افتح :link في متصفح الجهاز وثبّت التطبيق. يفتح على كود الربط مباشرة.": "Open :link in the device's browser and install the app. It opens on the pairing code right away."
 }
