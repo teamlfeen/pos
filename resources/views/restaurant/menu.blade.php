@@ -64,7 +64,8 @@
         'custom' => 'md-hdr-custom border-transparent',
         // فوق غلاف بلا صورة يأخذ الشريط لون نص الغلاف (لون العلامة) لا الأبيض (TAS-3410)
         'transparent' => 'md-hdr-clear border-transparent'.($coverImg || $coverVid ? '' : ' md-hdr-ob'),
-        default => 'border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95',
+        // معتم: شريط شبه شفاف كان يُظهر ما يمر خلفه عند التمرير، كإطار بطاقة طريقة الطلب المختارة (BUG-3993)
+        default => 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900',
     };
     if (! in_array('search', $hdr, true) && $d['search'] === 'header') { $d['search'] = $app ? 'off' : 'page'; }
     $custMode = $ways ? ($methods['customer'] ?? 'guest') : 'guest';
@@ -207,8 +208,8 @@
         .md-login:hover{background:color-mix(in srgb,var(--md-accent) 13%,transparent)}
         .md-login-ic{background:var(--md-accent);color:var(--md-bgc)}
         .md-hdr-clear.md-hdr-on{color:inherit;box-shadow:0 1px 0 rgb(0 0 0/.08);backdrop-filter:blur(8px)}
-        html:not(.dark) .md-hdr-clear.md-hdr-on{background:rgb(255 255 255/.95);color:#1e293b}
-        html.dark .md-hdr-clear.md-hdr-on{background:rgb(15 23 42/.95);color:#f1f5f9}
+        html:not(.dark) .md-hdr-clear.md-hdr-on{background:#fff;color:#1e293b}
+        html.dark .md-hdr-clear.md-hdr-on{background:#0f172a;color:#f1f5f9}
         /* شرائح الصور والبطاقات الأفقية والمجلة (TAS-3166) */
         .md-rail{scrollbar-width:none}.md-rail::-webkit-scrollbar{display:none}
         {!! \App\Support\MenuDesign::css($d) !!}
@@ -531,7 +532,7 @@
         </div>
     @elseif (! $table)
         @if ($contact)
-            <div class="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95" style="padding-bottom: env(safe-area-inset-bottom)">
+            <div class="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900" style="padding-bottom: env(safe-area-inset-bottom)">
                 <div class="mx-auto flex {{ $wrap }} items-center gap-2 px-4 py-3">
                     @if (! empty($contact['phone']))<a href="tel:{{ preg_replace('/[^0-9+]/', '', $contact['phone']) }}" class="btn btn-ghost flex-1 !px-2 text-sm">{{ __('اتصل بنا') }}</a>@endif
                     @include('partials.branch-location', ['url' => $contact['map'] ?? null, 'title' => $brand.' — '.$branch->name, 'class' => 'btn btn-ghost flex-1 !px-2 text-sm'])
@@ -540,7 +541,7 @@
             </div>
         @endif
     @else
-    <div class="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95" style="padding-bottom: env(safe-area-inset-bottom)">
+    <div class="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900" style="padding-bottom: env(safe-area-inset-bottom)">
         <div class="mx-auto flex {{ $wrap }} items-center gap-2 px-4 py-3">
             <button type="button" class="btn btn-ghost flex-1 whitespace-nowrap !px-2 text-sm" data-call="waiter">{{ __('استدعاء النادل') }}</button>
             <button type="button" class="btn btn-ghost flex-1 whitespace-nowrap !px-2 text-sm" data-call="bill">{{ __('اطلب الحساب') }}</button>

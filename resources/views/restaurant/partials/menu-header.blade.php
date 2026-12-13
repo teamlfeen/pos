@@ -6,7 +6,7 @@
 @if ($part === 'sub')
     @php $hasQ = $d['search'] === 'header'; $hasCats = count($menu) > 1; @endphp
     @if ($hasQ || $hasCats)
-        <div @class(['sticky z-[19] border-b pt-2', $hdrStyle === 'transparent' ? 'border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95' : $hdrClass]) style="top: var(--md-hdr-h, 0px)" data-hdr-sub>
+        <div @class(['sticky z-[19] border-b pt-2', $hdrStyle === 'transparent' ? 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900' : $hdrClass]) style="top: var(--md-hdr-h, 0px)" data-hdr-sub>
             @include('restaurant.partials.menu-header-sub')
         </div>
         {{-- الشريط يثبت تحت الرأس مباشرة مهما تغير ارتفاعه (الخط، والتفاف الاسم، والعبارة) --}}
