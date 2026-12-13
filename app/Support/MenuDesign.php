@@ -262,7 +262,8 @@ class MenuDesign
     public const FEATURE_MAX = 40;
 
     /** تنسيق شريط المزايا (TAS-3123): الخلفية والشكل وحجم الأيقونة وعدد المزايا في الصف */
-    public const FEATURE_BG = ['tint' => 'لون خفيف', 'color' => 'لون تختاره', 'border' => 'حد فقط', 'none' => 'بلا خلفية'];
+    /** شكل الشريط (TAS-3411): بطاقة بخلفية، أو إطار بلا خلفية، أو المزايا مباشرة على خلفية الصفحة */
+    public const FEATURE_BG = ['tint' => 'بطاقة بلون خفيف', 'color' => 'بطاقة بلون تختاره', 'border' => 'إطار بلا خلفية', 'none' => 'بلا خلفية ولا إطار'];
 
     public const FEATURE_SHAPES = ['pill' => 'كبسولة', 'rounded' => 'زوايا مستديرة', 'square' => 'زوايا حادة'];
 

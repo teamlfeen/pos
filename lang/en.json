@@ -20499,5 +20499,9 @@
     "أسماء التبويبات": "Tab names",
     "اسم :t بالعربية": ":t name in Arabic",
     "اسم :t بالإنجليزية": ":t name in English",
-    "اتركه فارغًا ليظهر الاسم الافتراضي. والشريط لا يغطي آخر الصفحة، فتبقى أزرار الإضافة ظاهرة.": "Leave it empty to show the default name. The bar never covers the end of the page, so the add buttons stay visible."
+    "اتركه فارغًا ليظهر الاسم الافتراضي. والشريط لا يغطي آخر الصفحة، فتبقى أزرار الإضافة ظاهرة.": "Leave it empty to show the default name. The bar never covers the end of the page, so the add buttons stay visible.",
+    "بطاقة بلون خفيف": "Card with a light tint",
+    "بطاقة بلون تختاره": "Card in a color you choose",
+    "إطار بلا خلفية": "Frame without background",
+    "بلا خلفية ولا إطار": "No background or frame"
 }

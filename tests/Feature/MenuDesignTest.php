@@ -407,6 +407,34 @@ class MenuDesignTest extends TestCase
         $this->actingAs($this->owner->fresh())->get(route('menu-settings.design'))->assertOk()->assertSee('Strip style')->assertSee('Suggested size 512×512', false);
     }
 
+    /** TAS-3411: شكل شريط المزايا (بطاقة، أو إطار بلا خلفية، أو بلا خلفية ولا إطار) والفواصل، من الصفحة ومن MCP */
+    public function test_features_strip_shape_without_background_from_page_and_mcp(): void
+    {
+        $items = [['icon' => 'home', 'text' => 'محضّر منزليًا'], ['icon' => 'star', 'text' => 'مكونات عالية الجودة']];
+        $this->actingAs($this->owner)->get(route('menu-settings.design'))->assertOk()
+            ->assertSee('شكل الشريط')->assertSee('بطاقة بلون خفيف')->assertSee('إطار بلا خلفية')->assertSee('بلا خلفية ولا إطار');
+        foreach (['tint' => true, 'border' => false, 'none' => true, 'none ' => false] as $bg => $div) {
+            $this->actingAs($this->owner)->put(route('menu-settings.design.save'), $this->creative('cafe', [
+                'features' => ['on' => 1, 'items' => $items, 'style' => ['bg' => trim($bg), 'shape' => 'pill', 'dividers' => (int) $div, 'icon_size' => 'md', 'per_row' => 'auto']],
+            ]))->assertSessionHasNoErrors();
+            $this->assertSame(trim($bg), MenuDesign::defaults($this->owner->establishment->fresh())['features']['style']['bg']);
+            auth()->logout();
+            $html = $this->menu($this->riyadh)->assertOk()->getContent();
+            $this->assertMatchesRegularExpression('/data-bg="'.trim($bg).'" data-shape="pill"\s+'.($div ? 'data-div' : '').'\s*data-menu-features/', $html);
+        }
+        $this->assertStringContainsString('.md-features[data-bg=none]{background:none;border-color:transparent', $html);
+
+        // MCP: الشكل نفسه بالمفتاح style، والقيمة غير المعروفة تعود إلى الافتراضي
+        $before = MenuDesign::defaults($this->owner->establishment->fresh())['features']['items'];
+        $token = $this->connect(['products.read', 'products.order']);
+        $this->assertStringContainsString('border|none', collect($this->withHeader('Authorization', 'Bearer '.$token)->postJson('/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'])->json('result.tools'))->firstWhere('name', 'update_menu_design')['description']);
+        $this->ok($token, 'update_menu_design', ['design' => ['features' => ['style' => ['bg' => 'border', 'dividers' => false]]]]);
+        $this->assertSame(['border', false], array_values(array_intersect_key(MenuDesign::defaults($this->owner->establishment->fresh())['features']['style'], ['bg' => 1, 'dividers' => 1])));
+        $this->assertSame($before, MenuDesign::defaults($this->owner->establishment->fresh())['features']['items']);
+        $this->ok($token, 'update_menu_design', ['design' => ['features' => ['style' => ['bg' => 'glass']]]]);
+        $this->assertSame('tint', MenuDesign::defaults($this->owner->establishment->fresh())['features']['style']['bg']);
+    }
+
     /** TAS-3123: مؤشر التحميل بهوية المنشأة: أول حرف بلا شعار، والشعار المقصوص بلا خلفية، وبلون تمييز المنيو */
     public function test_brand_loader_uses_the_establishment_logo_or_letter_and_color(): void
     {

@@ -299,8 +299,9 @@
                     @php $fs = $d['features']['style']; @endphp
                     <div class="space-y-3 border-t border-slate-200 pt-3 dark:border-slate-800" data-features-style>
                         <h3 class="text-sm font-bold">{{ __('تنسيق الشريط') }}</h3>
-                        <div><span class="label">{{ __('خلفية الشريط') }}</span>
-                            <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">@foreach (MenuDesign::FEATURE_BG as $k => $n)<label class="{{ $seg }}"><input type="radio" name="features[style][bg]" value="{{ $k }}" class="sr-only" @checked($fs['bg'] === $k) data-ft-bg>{{ __($n) }}</label>@endforeach</div>
+                        <div><span class="label">{{ __('شكل الشريط') }}</span>
+                            @php $ftThumb = ['tint' => 'border-current/25 bg-current/15', 'color' => 'border-transparent bg-current/40', 'border' => 'border-current/60', 'none' => 'border-transparent']; @endphp
+                            <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">@foreach (MenuDesign::FEATURE_BG as $k => $n)<label class="{{ $seg }} flex-col gap-1.5 !px-2 text-center text-xs"><input type="radio" name="features[style][bg]" value="{{ $k }}" class="sr-only" @checked($fs['bg'] === $k) data-ft-bg><span class="flex h-6 w-16 items-center justify-around rounded-full border px-1.5 {{ $ftThumb[$k] }}" aria-hidden="true">@for ($j = 0; $j < 3; $j++)<span class="size-2 rounded-full bg-current"></span>@endfor</span>{{ __($n) }}</label>@endforeach</div>
                             <div class="mt-2 flex items-center gap-3 text-sm" data-ft-bg-color @if ($fs['bg'] !== 'color') hidden @endif>
                                 <label for="ftBg" class="text-slate-600 dark:text-slate-300">{{ __('لون الخلفية') }}</label>
                                 <input id="ftBg" type="color" name="features[style][bg_color]" value="{{ $fs['bg_color'] ?? '#ffffff' }}" class="h-8 w-12 cursor-pointer rounded-lg border border-slate-300 bg-white p-0.5 dark:border-slate-600 dark:bg-slate-900">
