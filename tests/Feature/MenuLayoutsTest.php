@@ -142,7 +142,7 @@ class MenuLayoutsTest extends TestCase
         $this->assertSame('t-user-circle', $d['tab_icons']['account']);
         $this->assertSame('home', $d['tab_icons']['home']);
         $this->assertSame('t-receipt', $d['tab_icons']['orders']);
-        $html = $this->menu()->assertSee('data-tabs-style="icons"', false)->assertSee('aria-label="حسابي"', false)->getContent();
+        $html = $this->menu()->assertSee('data-tabs-style="icons"', false)->assertSee('aria-label="المزيد"', false)->getContent();
         $this->assertLessThan(strpos($html, 'data-tab="orders"'), strpos($html, 'data-tab="account"'));
 
         // أيقونة غير موجودة تُرفض في النموذج وتعود للافتراضية في التنظيف، والرئيسية تُضاف إن غابت

@@ -28,6 +28,8 @@
     $wayHdr = $wayBtn && ! $wayCards;
     $tagHere = ($tagPos ?? 'off') === 'header'; $nameShown = in_array('name', $hdr, true) && ! ($wayHdr && $app);
     $ui = $d['ui']; $acctBtn = ($acct ?? false) && ! in_array('account', $tabs, true);
+    // اللغة والوضع الداكن في صفحة «المزيد» (TAS-3408)، فلا زر لهما في الرأس إلا حين لا تصل إليها (منيو بلا حساب عميل)
+    $langHere = ! (($acct ?? false) && (in_array('account', $tabs, true) || in_array('account', $hdr, true)));
     $hdrFrame = $d['header']['logo_frame'] ?? 'none';
 @endphp
 <header @class(['sticky top-0 z-20 border-b transition-colors', $hdrClass]) @if ($app) data-menu-app @endif @if ($hdrStyle === 'transparent') data-hdr-clear @endif data-hdr="{{ $hdrStyle }}">
@@ -94,7 +96,7 @@
                     <svg class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/></svg>
                     <span class="max-sm:sr-only" data-acct-label>{{ __('دخول') }}</span>
                 </button>
-            @elseif ($item === 'lang')
+            @elseif ($item === 'lang' && $langHere)
                 {{-- زر اللغة (TAS-3392): أيقونة الترجمة نفسها في لوحة التحكم (TAS-3401) واسم اللغة كاملًا، أو الأيقونة وحدها، أو الاسم وحده --}}
                 @php $lng = $ui['lang']; $to = $en ? 'ar' : 'en'; $toName = \App\Support\Locales::NAMES[$to]; @endphp
                 <a href="{{ request()->url() }}?lang={{ $to }}" lang="{{ $to }}" hreflang="{{ $to }}" @if ($lng === 'icon') title="{{ $toName }}" aria-label="{{ $toName }}" @endif data-lang-btn="{{ $lng }}"

@@ -14,6 +14,7 @@ use App\Services\MenuSlug;
 use App\Services\StoreCustomers;
 use App\Support\MenuReceipt;
 use App\Support\StoreDomain;
+use App\Wallet\CustomerWallet;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -92,6 +93,10 @@ class MenuAccountController extends Controller
                 'earn' => $s['earn_rate'] > 0 ? __('نقاطك عن كل ريال تنفقه: :n', ['n' => rtrim(rtrim(number_format($s['earn_rate'], 2), '0'), '.')]) : null];
         }
         $out['orders'] = $this->orders($branch, $party);
+        // محفظة العميل في صفحة «المزيد» (TAS-3408): الأرصدة التي فعّلها المتجر فقط، وبطاقة Apple/Google Wallet مع برنامج الولاء
+        $party->setRelation('establishment', $est);
+        $card = CustomerWallet::card($party, MenuOrdering::store($branch));
+        $out['wallet'] = array_filter(array_intersect_key($card, array_flip(['balance', 'prepaid', 'cashback', 'credit']))) + ['card_url' => Loyalty::enabled($est) ? $card['card_url'] : null];
 
         return $out;
     }

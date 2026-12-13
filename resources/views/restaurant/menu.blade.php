@@ -1163,7 +1163,7 @@
                 way === 'delivery' && !zone && $('mAddr') ? where(back) : back?.();
             }));
             if (WAYS) {
-                const fill = {fName: me.name, fPhone: me.phone, fCar: me.car, fColor: me.color, fPlate: me.plate, fAddress: me.address, fLandmark: me.landmark};
+                const fill = {fName: me.name, fPhone: me.phone, fCar: me.car, fColor: me.color, fPlate: me.plate, fAddress: addrs[0]?.address || me.address, fLandmark: addrs[0] ? addrs[0].landmark : me.landmark}; // العنوان الافتراضي أولًا (TAS-3408)
                 Object.entries(fill).forEach(([id, v]) => { if ($(id) && v) $(id).value = v; });
                 $('fLoc')?.addEventListener('click', () => {
                     if (!navigator.geolocation) return toast(WT.loc_err);
@@ -1574,7 +1574,7 @@
             // حساب العميل (TAS-3157): الدخول بالجوال ورمز التحقق، وطلباته بإعادتها، ونقاطه
             const AURL = @js($acct ? route('branch.menu.account', $branch->menuKey(), false) : null), CMODE = @js($custMode);
             const AT = @js(! $acct ? [] : [
-                'home' => __('الرئيسية'), 'orders' => __('طلباتي'), 'points' => __('النقاط'), 'account' => __('حسابي'), 'login' => __('تسجيل الدخول'),
+                'home' => __('الرئيسية'), 'orders' => __('طلباتي'), 'points' => __('النقاط'), 'account' => __('المزيد'), 'login' => __('تسجيل الدخول'),
                 'as' => __('تطلب باسم :n'), 'switch' => __('حساب آخر'), 'login_need' => __('سجّل دخولك برقم جوالك لإرسال الطلب'), 'login_opt' => __('سجّل دخولك لتحفظ طلباتك ونقاطك'), 'login_sub' => __('برقم جوالك ورمز تحقق يصلك فورًا'), 'phone_hint' => __('يصلك رمز التحقق برسالة نصية على هذا الرقم.'), 'signin' => __('دخول'),
                 'or_guest' => __('أو أكمل كعميل سريع بالاسم والجوال:'), 'phone' => __('رقم الجوال'), 'send' => __('أرسل رمز التحقق'), 'code' => __('رمز التحقق'),
                 'sent' => __('أرسلنا رمزًا من 4 أرقام إلى :p'), 'sent_sandbox' => __('منيو تجريبي، فلا تُرسل رسالة إلى :p'), 'sandbox' => __('حساب تجربة — رمز التحقق دائمًا :code'), 'verify' => __('تحقق'), 'resend' => __('إعادة إرسال الرمز'), 'change_phone' => __('تغيير الرقم'),
@@ -1585,7 +1585,16 @@
                 'balance' => __('رصيد نقاطك'), 'worth' => __('قيمتها :v'), 'min_redeem' => __('تستبدلها عند الدفع ابتداءً من :n نقطة.'), 'logout' => __('تسجيل الخروج'),
                 'no_points' => __('برنامج النقاط غير مفعّل في هذا المتجر.'), 'unavailable' => __('الدخول غير متاح الآن. يمكنك الطلب كعميل سريع.'),
                 'lang' => __('اللغة'), 'theme' => __('الوضع الداكن'), 'call' => __('اتصل بنا'),
+                // صفحة «المزيد» (TAS-3408)
+                's_account' => __('الحساب'), 's_wallet' => __('المحفظة'), 's_addrs' => __('العناوين المحفوظة'), 's_prefs' => __('اللغة والعرض'), 's_contact' => __('تواصل معنا'), 's_more' => __('معلومات'),
+                'w_points' => __('نقاط الولاء'), 'w_balance' => __('رصيد بطاقات الهدية'), 'w_prepaid' => __('الرصيد المدفوع مسبقًا'), 'w_cashback' => __('الكاش باك'), 'w_credit' => __('رصيد دائن'), 'w_card' => __('بطاقة العضوية في محفظة الجوال'),
+                'a_none' => __('لا عناوين محفوظة. أضف عنوانًا ليُختار تلقائيًا عند التوصيل.'), 'a_add' => __('إضافة عنوان'), 'a_edit' => __('تعديل'), 'a_del' => __('حذف'), 'a_def' => __('الافتراضي'), 'a_make_def' => __('اجعله الافتراضي'),
+                'a_label' => __('اسم العنوان'), 'a_address' => __('العنوان'), 'a_landmark' => __('ملاحظات العنوان'), 'a_save' => __('حفظ'), 'a_cancel' => __('إلغاء'), 'a_saved' => __('حُفظ العنوان'),
+                'a_kinds' => ['home' => __('البيت'), 'work' => __('مكان العمل'), 'other' => __('آخر')], 'a_ph' => __('الحي، الشارع، رقم المبنى'), 'a_ph2' => __('رقم الشقة أو الدور، علامة مميزة'),
+                'hours' => __('ساعات العمل'), 'address' => __('العنوان'), 'policies' => __('الشروط والسياسات'), 'my_orders' => __('طلباتي'), 'guest_more' => __('سجّل دخولك لتحفظ طلباتك ونقاطك'),
             ]);
+            // التواصل في «المزيد»: روابط التاجر (واتساب والاتصال والحسابات والخريطة) وساعات العمل والعنوان والسياسات
+            const LINKS = @js($acct ? $links : []), CONTACT = @js($acct ? ($contact ?? []) : []);
             let acc = null, aStep = 'phone', aPhone = '', aThen = null, aView = null, aLen = 4, aSandbox = false;
             async function loadAcc() {
                 if (!AURL) return;
@@ -1626,16 +1635,80 @@
                 $('mAcctTitle').textContent = AT[v] || AT.login;
                 if (!c && v !== 'login' && v !== 'account' && !(v === 'orders' && !acc?.login)) { body.innerHTML = loginForm(v === 'orders' ? AT.why_orders : AT.why_points) + deviceOrders(); return; }
                 if (!c && v === 'orders') { body.innerHTML = deviceOrders() || `<p class="py-6 text-center text-sm text-slate-500">${esc(AT.no_orders)}</p>`; return; }
-                if (!c) { body.innerHTML = loginForm(v === 'account' ? AT.why_account : '') + (v === 'account' ? settingsRows() : ''); return; }
+                if (v === 'account') { body.innerHTML = moreView(); return; }
+                if (!c) { body.innerHTML = loginForm(''); return; }
                 if (v === 'orders') { body.innerHTML = acc.orders.length ? `<ul class="space-y-2">${acc.orders.map(orderCard).join('')}</ul>` : `<p class="py-6 text-center text-sm text-slate-500">${esc(AT.no_orders)}</p>`; return; }
                 const p = acc.points;
                 const pts = p ? `<div class="rounded-2xl bg-brand-600 p-5 text-center text-on-brand" data-acc-points><p class="text-sm opacity-90">${esc(AT.balance)}</p><p class="text-4xl font-bold tabular-nums">${p.balance.toLocaleString('en')}</p><p class="text-sm opacity-90">${esc(AT.worth.replace(':v', money(p.worth)))}</p></div>${p.earn ? `<p class="mt-3 text-sm">${esc(p.earn)}</p>` : ''}${p.min_redeem ? `<p class="mt-1 text-xs text-slate-500">${esc(AT.min_redeem.replace(':n', p.min_redeem))}</p>` : ''}`
                     : `<p class="rounded-xl bg-slate-100 p-4 text-center text-sm dark:bg-slate-800">${esc(AT.no_points)}</p>`;
-                if (v === 'points') { body.innerHTML = pts; return; }
-                body.innerHTML = `<div class="mb-4 flex items-center gap-3"><span class="grid size-12 shrink-0 place-items-center rounded-full bg-brand-600 text-xl font-bold text-on-brand">${esc(c.name.slice(0, 1))}</span><div class="min-w-0"><b class="block truncate text-lg">${esc(c.name)}</b><span class="text-sm text-slate-500" dir="ltr">${esc(c.phone || '')}</span></div></div>${p ? pts : ''}${settingsRows()}<button type="button" class="btn btn-ghost mt-4 w-full" data-acc-out>${esc(AT.logout)}</button>`;
+                body.innerHTML = pts;
             }
             const deviceOrders = () => { const d = mine.filter(x => x.receipt || x.track).slice(-5).reverse(); return d.length ? `<p class="mb-2 mt-5 text-sm font-semibold">${esc(AT.device)}</p><ul class="space-y-2">${d.map(x => `<li><a href="${esc(x.receipt || x.track)}" class="flex items-center justify-between rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700"><span>${esc(x.number ? AT.order_n.replace(':n', x.number) : WAYS?.[x.way]?.label || AT.receipt)}</span><span dir="ltr" class="text-xs text-slate-500">${new Date(x.at).toLocaleString(document.documentElement.lang, {dateStyle: 'short', timeStyle: 'short'})}</span></a></li>`).join('')}</ul>` : ''; };
-            const settingsRows = () => `<div class="mt-4 divide-y divide-slate-100 rounded-xl border border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-700"><a href="${esc(@js(request()->url()) + '?lang=' + (document.documentElement.lang === 'en' ? 'ar' : 'en'))}" class="flex justify-between px-3 py-2.5"><span>${esc(AT.lang)}</span><b>${document.documentElement.lang === 'en' ? 'عربي' : 'English'}</b></a>${@js($d['mode'] === 'toggle') ? `<button type="button" class="flex w-full justify-between px-3 py-2.5" onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'"><span>${esc(AT.theme)}</span><b>◐</b></button>` : ''}${@js($contact['phone'] ?? null) ? `<a href="tel:${esc(@js(preg_replace('/[^0-9+]/', '', $contact['phone'] ?? '')))}" class="flex justify-between px-3 py-2.5"><span>${esc(AT.call)}</span><b dir="ltr">${esc(@js($contact['phone'] ?? ''))}</b></a>` : ''}</div>`;
+            /*
+             * «المزيد» (TAS-3408): أقسام تظهر حسب تفعيلها في المتجر — الحساب، والمحفظة، وطلباتي، والعناوين المحفوظة للتوصيل،
+             * واللغة والوضع الداكن، والتواصل وساعات العمل، والسياسات. العناوين على الجهاز (menu.addresses) والأول هو الافتراضي.
+             */
+            const chev = '<svg class="size-4 shrink-0 opacity-50 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+            const box = 'divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white text-sm dark:divide-slate-800 dark:border-slate-700 dark:bg-slate-900';
+            const sec = (k, title, inner) => inner ? `<section class="mt-5 first:mt-0" data-more="${k}"><h4 class="mb-2 px-1 text-xs font-bold text-slate-500 dark:text-slate-400">${esc(title)}</h4>${inner}</section>` : '';
+            const row = (label, value, attrs = '', tag = 'button') => `<${tag} ${tag === 'button' ? 'type="button"' : ''} ${attrs} class="flex w-full items-center justify-between gap-3 px-3 py-3 text-start hover:bg-slate-50 dark:hover:bg-slate-800/60"><span class="min-w-0">${label}</span><span class="flex shrink-0 items-center gap-2 text-slate-500">${value}${tag === 'div' ? '' : chev}</span></${tag}>`;
+            let aEdit = null; // رقم العنوان قيد التعديل، و-1 لعنوان جديد
+            function moreView() {
+                const c = acc?.customer, w = acc?.wallet, p = acc?.points, ar = document.documentElement.lang !== 'en';
+                // طلباتي اختصار داخل قسم الحساب، للزائر أيضًا (طلبات هذا الجهاز)
+                const ordRow = $('mOrd') ? row(`<span class="font-semibold">${esc(AT.my_orders)}</span>`, '', `onclick="M.tab('orders')" data-more-orders`) : '';
+                const account = c
+                    ? `<div class="${box}"><div class="flex items-center gap-3 px-3 py-3"><span class="grid size-11 shrink-0 place-items-center rounded-full bg-brand-600 text-lg font-bold text-on-brand">${esc(c.name.slice(0, 1))}</span><span class="min-w-0 flex-1"><b class="block truncate">${esc(c.name)}</b><span class="text-xs text-slate-500" dir="ltr">${esc(c.phone || '')}</span></span></div>${ordRow}<button type="button" class="flex w-full px-3 py-3 text-start font-semibold text-rose-600 hover:bg-slate-50 dark:hover:bg-slate-800/60" data-acc-out>${esc(AT.logout)}</button></div>`
+                    : acc && !acc.login ? '' : `<button type="button" class="md-login flex w-full items-center gap-3 border-2 px-3 py-3 text-start" data-acc-login data-more-login><span class="md-login-ic grid size-10 shrink-0 place-items-center rounded-full"><svg class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/></svg></span><span class="min-w-0 flex-1"><b class="block text-sm">${esc(AT.guest_more)}</b><span class="block text-xs opacity-70">${esc(AT.login_sub)}</span></span>${chev}</button>${ordRow ? `<div class="${box} mt-2">${ordRow}</div>` : ''}`;
+                const wl = c ? [
+                    p && row(esc(AT.w_points), `<b class="tabular-nums text-slate-800 dark:text-slate-100">${p.balance.toLocaleString('en')}</b>${+p.worth ? ` · ${money(p.worth)}` : ''}`, `onclick="M.tab('points')" data-more-points`),
+                    ...['balance', 'prepaid', 'cashback', 'credit'].filter(k => w?.[k]).map(k => row(esc(AT['w_' + k]), `<b class="tabular-nums text-slate-800 dark:text-slate-100">${money(w[k])}</b>`, '', 'div')),
+                    w?.card_url && row(`<span class="font-semibold">${esc(AT.w_card)}</span>`, '', `href="${esc(w.card_url)}" target="_blank" rel="noopener" data-more-card`, 'a'),
+                ].filter(Boolean) : [];
+                const prefs = `<div class="${box}">${row(esc(AT.lang), `<b class="text-slate-800 dark:text-slate-100">${ar ? 'English' : 'عربي'}</b>`, `href="${esc(@js(request()->url()) + '?lang=' + (ar ? 'en' : 'ar'))}" data-more-lang`, 'a')}${@js($d['mode'] === 'toggle') ? row(esc(AT.theme), '<b>◐</b>', `onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'"`) : ''}</div>`;
+                const cl = [
+                    ...LINKS.map(l => row(esc(l.key === 'phone' ? AT.call : l.label), l.key === 'phone' || l.key === 'whatsapp' ? `<bdi dir="ltr">${esc(l.url.replace(/^(tel:|https:\/\/wa\.me\/)/, ''))}</bdi>` : '', `href="${esc(l.url)}" ${l.key === 'phone' ? '' : 'target="_blank" rel="noopener"'} data-more-link="${esc(l.key)}"`, 'a')),
+                    CONTACT.hours && `<div class="px-3 py-3" data-more-hours><span class="block text-slate-500">${esc(AT.hours)}</span><b class="block font-semibold">${esc(CONTACT.hours)}</b></div>`,
+                    CONTACT.address && `<div class="px-3 py-3"><span class="block text-slate-500">${esc(AT.address)}</span><b class="block font-semibold">${esc(CONTACT.address)}</b></div>`,
+                ].filter(Boolean);
+                return sec('account', AT.s_account, account)
+                    + sec('wallet', AT.s_wallet, wl.length ? `<div class="${box}">${wl.join('')}</div>` : '')
+                    + sec('addresses', AT.s_addrs, WAYS?.delivery ? addrList() : '')
+                    + sec('prefs', AT.s_prefs, prefs)
+                    + sec('contact', AT.s_contact, cl.length ? `<div class="${box}">${cl.join('')}</div>` : '')
+                    + sec('policies', AT.s_more, CONTACT.policies ? `<div class="${box}">${row(esc(AT.policies), '', `href="${esc(CONTACT.policies)}" target="_blank" rel="noopener" data-more-policies`, 'a')}</div>` : '');
+            }
+            const addrForm = (a, i) => `<form class="space-y-2 p-3" data-addr-form="${i}"><div class="flex flex-wrap gap-x-3 gap-y-1 text-sm" role="radiogroup" aria-label="${esc(AT.a_label)}">${Object.entries(AT.a_kinds).map(([k, l]) => `<label class="flex items-center gap-1"><input type="radio" name="aKind" value="${k}" class="size-4" ${(a?.key || 'home') === k ? 'checked' : ''}>${esc(l)}</label>`).join('')}</div>
+                <label class="label" for="aAddr">${esc(AT.a_address)}</label><textarea id="aAddr" rows="2" class="input" dir="auto" maxlength="300" placeholder="${esc(AT.a_ph)}" required>${esc(a?.address || '')}</textarea>
+                <label class="label" for="aLand">${esc(AT.a_landmark)}</label><input id="aLand" class="input" dir="auto" maxlength="150" placeholder="${esc(AT.a_ph2)}" value="${esc(a?.landmark || '')}">
+                <div class="flex gap-2 pt-1"><button class="btn btn-primary flex-1">${esc(AT.a_save)}</button><button type="button" class="btn btn-ghost flex-1" data-addr-cancel>${esc(AT.a_cancel)}</button></div></form>`;
+            function addrList() {
+                const items = addrs.map((a, i) => aEdit === i ? addrForm(a, i) : `<div class="flex items-start gap-3 px-3 py-3" data-more-addr="${i}"><span class="min-w-0 flex-1"><b class="block">${esc(AT.a_kinds[a.key] || a.label)}${i === 0 ? ` <span class="ms-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300" data-addr-def>${esc(AT.a_def)}</span>` : ''}</b><span class="block text-slate-500"><bdi>${esc(a.address)}</bdi></span>${a.landmark ? `<span class="block text-xs text-slate-500"><bdi>${esc(a.landmark)}</bdi></span>` : ''}
+                    <span class="mt-1.5 flex flex-wrap gap-x-3 text-xs font-semibold">${i ? `<button type="button" class="underline" data-addr-top="${i}">${esc(AT.a_make_def)}</button>` : ''}<button type="button" class="underline" data-addr-edit="${i}">${esc(AT.a_edit)}</button><button type="button" class="text-rose-600 underline" data-addr-rm="${i}">${esc(AT.a_del)}</button></span></span></div>`);
+                if (aEdit === -1) items.push(addrForm(null, -1));
+                return `<div class="${box}" data-more-addrs>${items.join('') || `<p class="px-3 py-3 text-slate-500">${esc(AT.a_none)}</p>`}${aEdit === null && addrs.length < 6 ? row(`<span class="font-semibold">+ ${esc(AT.a_add)}</span>`, '', 'data-addr-new') : ''}</div>`;
+            }
+            const keepAddrs = () => { localStorage.setItem(AK, JSON.stringify(addrs)); paintAddrs(); paintAcct(); };
+            $('mAcct')?.addEventListener('click', e => {
+                const t = e.target.closest('[data-addr-new], [data-addr-edit], [data-addr-rm], [data-addr-top], [data-addr-cancel]'); if (!t) return;
+                if (t.hasAttribute('data-addr-new')) aEdit = -1;
+                else if (t.dataset.addrEdit) aEdit = +t.dataset.addrEdit;
+                else if (t.hasAttribute('data-addr-cancel')) aEdit = null;
+                else if (t.dataset.addrRm) { addrs.splice(+t.dataset.addrRm, 1); aEdit = null; return keepAddrs(); }
+                else if (t.dataset.addrTop) { addrs.unshift(...addrs.splice(+t.dataset.addrTop, 1)); return keepAddrs(); }
+                paintAcct(); $('aAddr')?.focus();
+            });
+            $('mAcct')?.addEventListener('submit', e => {
+                const f = e.target.closest('[data-addr-form]'); if (!f) return;
+                e.preventDefault(); e.stopImmediatePropagation();
+                const address = $('aAddr').value.trim(); if (!address) return $('aAddr').reportValidity();
+                const i = +f.dataset.addrForm, key = f.querySelector('[name=aKind]:checked')?.value || 'other', old = addrs[i];
+                const a = {key, label: AT.a_kinds[key], address, landmark: $('aLand').value.trim(), lat: old?.address === address ? old.lat ?? null : null, lng: old?.address === address ? old.lng ?? null : null};
+                // البيت ومكان العمل واحد لكل منهما، و«آخر» يتعدد
+                const rest = addrs.filter((x, j) => j !== i && (key === 'other' || x.key !== key));
+                addrs = (i === -1 ? [...rest, a] : [...rest.slice(0, Math.min(i, rest.length)), a, ...rest.slice(Math.min(i, rest.length))]).slice(0, 6);
+                aEdit = null; keepAddrs(); toast(AT.a_saved);
+            }, true);
             function openAcct(view, then) {
                 if (!$('mAcct')) return;
                 aView = view; aThen = then || null; if (aStep === 'name' && acc?.customer) aStep = 'phone';
@@ -1672,8 +1745,8 @@
             document.addEventListener('click', async e => {
                 const t = e.target.closest('[data-acc-login], [data-acc-out], [data-a-step], [data-a-resend], [data-again]'); if (!t) return;
                 if (t.hasAttribute('data-acc-login')) {
-                    const back = $('mCart')?.open, ord = $('mOrd')?.open; if (back) $('mCart').close(); if (ord) $('mOrd').close();
-                    openAcct('login', back ? () => { paintCart(); $('mCart').showModal(); } : ord ? openOrders : null);
+                    const back = $('mCart')?.open, ord = $('mOrd')?.open, more = $('mAcct')?.open && aView === 'account'; if (back) $('mCart').close(); if (ord) $('mOrd').close();
+                    openAcct('login', back ? () => { paintCart(); $('mCart').showModal(); } : ord ? openOrders : more ? () => openAcct('account') : null);
                 }
                 else if (t.hasAttribute('data-acc-out')) { try { setAcc(await post(aurl('logout'), {})); } catch (err) { toast(err.message); } }
                 else if (t.dataset.aStep) { aStep = t.dataset.aStep; paintAcct(); }

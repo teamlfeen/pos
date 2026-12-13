@@ -1,4 +1,4 @@
-{{-- تبويبات نمط التطبيقات (TAS-3157): الرئيسية، وطلباتي، والنقاط، وحسابي — بترتيب التاجر وأيقوناته وشكله (TAS-3166) --}}
+{{-- تبويبات نمط التطبيقات (TAS-3157): الرئيسية، وطلباتي، والنقاط، والمزيد (TAS-3408) — بترتيب التاجر وأيقوناته وشكله (TAS-3166) --}}
 @php $tStyle = $d['tabs_style']; @endphp
 <nav class="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95" style="padding-bottom: env(safe-area-inset-bottom)" aria-label="{{ __('التبويبات') }}" data-app-tabs data-tabs-style="{{ $tStyle }}">
     <div class="mx-auto grid {{ $wrap }}" style="grid-template-columns: repeat({{ count($tabs) }}, minmax(0, 1fr))">

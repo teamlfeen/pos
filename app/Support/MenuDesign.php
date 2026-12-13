@@ -167,11 +167,11 @@ class MenuDesign
         'magazine' => ['cats' => 'chips', 'items' => 'magazine', 'art' => ['image' => 'auto', 'add_pos' => 'below']],
     ];
 
-    /** تبويبات نمط التطبيقات، والرئيسية دائمًا */
-    public const TABS = ['home' => 'الرئيسية', 'orders' => 'طلباتي', 'points' => 'النقاط', 'account' => 'حسابي'];
+    /** تبويبات نمط التطبيقات، والرئيسية دائمًا. account هو «المزيد» (TAS-3408): الحساب والعناوين والمحفظة واللغة والتواصل، وبقي مفتاحه لإعدادات التجار المحفوظة */
+    public const TABS = ['home' => 'الرئيسية', 'orders' => 'طلباتي', 'points' => 'النقاط', 'account' => 'المزيد'];
 
     /** أيقونات التبويبات الافتراضية (من مكتبة الأيقونات، ويختار التاجر غيرها) */
-    public const TAB_ICONS = ['home' => 't-home', 'orders' => 't-receipt', 'points' => 't-star', 'account' => 't-user'];
+    public const TAB_ICONS = ['home' => 't-home', 'orders' => 't-receipt', 'points' => 't-star', 'account' => 't-menu-2'];
 
     public const TABS_STYLES = ['both' => 'أيقونة واسم', 'icons' => 'أيقونات فقط', 'labels' => 'أسماء فقط'];
 
@@ -577,6 +577,10 @@ class MenuDesign
         $out['tabs'] = in_array('home', $tabs, true) ? $tabs : ['home', ...$tabs];
         foreach (self::TABS as $k => $_) {
             $ic = $d['tab_icons'][$k] ?? null;
+            // أيقونة «حسابي» الافتراضية القديمة تصير أيقونة «المزيد» (TAS-3408)
+            if ($k === 'account' && $ic === 't-user') {
+                $ic = self::TAB_ICONS['account'];
+            }
             $out['tab_icons'][$k] = is_string($ic) && (IconLibrary::has($ic) || isset(MenuArt::ICONS[$ic])) ? $ic : self::TAB_ICONS[$k];
         }
         $out['tabs_style'] = $pick($d['tabs_style'] ?? null, self::TABS_STYLES, $b['tabs_style']);

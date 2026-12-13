@@ -20480,5 +20480,12 @@
     "له إضافات": "Has add-ons",
     "لهذا الصنف أكثر من خيار (مثل اللون والمقاس)، فمتغيراته تُدار من صفحة المتغيرات.": "This item has more than one option (such as colour and size), so its variants are managed on the variants page.",
     "مثال: كبير": "e.g. Large",
-    "مجموعات خيارات يختار منها الزبون (صوص، إضافات…) بحد أدنى وأعلى، وتنطبق على كل الأحجام": "Option groups the customer picks from (sauces, extras…) with a minimum and maximum, applied to all sizes"
+    "مجموعات خيارات يختار منها الزبون (صوص، إضافات…) بحد أدنى وأعلى، وتنطبق على كل الأحجام": "Option groups the customer picks from (sauces, extras…) with a minimum and maximum, applied to all sizes",
+    "العناوين المحفوظة": "Saved addresses",
+    "اللغة والعرض": "Language and display",
+    "رصيد بطاقات الهدية": "Gift card balance",
+    "رصيد دائن": "Credit balance",
+    "لا عناوين محفوظة. أضف عنوانًا ليُختار تلقائيًا عند التوصيل.": "No saved addresses. Add one and it is picked automatically for delivery.",
+    "حُفظ العنوان": "Address saved",
+    "بطاقة العضوية في محفظة الجوال": "Membership card in your phone wallet"
 }

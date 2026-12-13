@@ -23,6 +23,7 @@ use App\Support\InvoicePdf;
 use App\Support\Locales;
 use App\Support\MenuDesign;
 use App\Support\MenuReceipt;
+use App\Support\SalesPolicy;
 use App\Support\StoreDomain;
 use App\Wallet\Images;
 use Illuminate\Http\JsonResponse;
@@ -271,6 +272,9 @@ class TableMenuController extends Controller
                 'map' => $branch->directionsUrl(),
                 'store' => $store?->url(),
                 'address' => $address,
+                // صفحة «المزيد» (TAS-3408): ساعات الدوام إن ضبطها التاجر، وسياسات المتجر إن أظهرها
+                'hours' => BranchMenu::for($branch)['hours']['on'] ? BranchMenu::hoursText($branch) : null,
+                'policies' => $store && SalesPolicy::for($est)['store']['show'] ? StoreDomain::route('store.policies', [$store->slug], true, $est) : null,
             ]),
         ]);
     }
