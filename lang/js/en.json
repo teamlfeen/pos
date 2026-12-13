@@ -1816,5 +1816,7 @@
     "الرقم الضريبي والسجل التجاري والعنوان الوطني كما تظهر في الفاتورة الضريبية. عنوان التوصيل يُضاف منفصلًا.": "The VAT number, commercial registration and national address as they appear on the tax invoice. The delivery address is added separately.",
     "صنف المكافأة غير متاح في هذا الصندوق.": "The reward item is not available at this register.",
     "المكافأة في السلة بالفعل.": "The reward is already in the cart.",
-    "مكافآت العميل": "Customer rewards"
+    "مكافآت العميل": "Customer rewards",
+    "رُفضت بطاقة العميل (:t) وهو يحاول مرة أخرى: :r": "The customer's card was declined (:t) and they are trying again: :r",
+    "المحاولات الباقية: :n": "Attempts left: :n"
 }

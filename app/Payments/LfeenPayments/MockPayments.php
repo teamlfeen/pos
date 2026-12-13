@@ -115,11 +115,7 @@ class MockPayments
             $passed = hash_equals($p['verify']['otp'], (string) $code);
             unset($p['verify']);
             if (! $passed) {
-                $p['status'] = 'failed';
-                [$p['failure_code'], $p['failure_message']] = ['authentication_failed', 'The verification code is incorrect.'];
-                $self->save($p);
-
-                return $p['return_url'].(str_contains($p['return_url'], '?') ? '&' : '?').'payment_intent='.$p['id'];
+                return $self->decline($p, ['authentication_failed', 'The verification code is incorrect.']);
             }
             $action = 'pay';
         }
@@ -132,13 +128,34 @@ class MockPayments
             'last4' => $last4, 'wallet' => $p['method'] === 'apple_pay' ? 'apple_pay' : null,
         ];
         if ($decline) {
-            $p['status'] = 'failed';
-            [$p['failure_code'], $p['failure_message']] = $decline;
-        } else {
-            $p['status'] = 'processing';
-            $p['confirm_at'] = now()->addSeconds((int) config('lfeenpay.mock.confirm_seconds', 3))->getTimestamp();
+            return $self->decline($p, $decline);
         }
+        $p['status'] = 'processing';
+        $p['confirm_at'] = now()->addSeconds((int) config('lfeenpay.mock.confirm_seconds', 3))->getTimestamp();
         $self->save($p);
+
+        return $p['return_url'].(str_contains($p['return_url'], '?') ? '&' : '?').'payment_intent='.$p['id'];
+    }
+
+    /**
+     * رفض البنك أو التحقق (TAS-3423 لدى لفين): تبقى الدفعة requires_payment ومعها last_payment_error وattempts_remaining،
+     * ويعود الدافع إلى صفحة الدفع نفسها ليجرّب بطاقة أخرى، حتى mock.max_attempts رفضًا فتصير failed وتعود إلى return_url.
+     */
+    private function decline(array $p, array $error): string
+    {
+        $p['attempts'] = ($p['attempts'] ?? 0) + 1;
+        $left = max(0, (int) config('lfeenpay.mock.max_attempts', 3) - $p['attempts']);
+        $p['last_payment_error'] = ['code' => $error[0], 'message' => $error[1]];
+        if ($left > 0) {
+            $p['attempts_remaining'] = $left;
+            $this->save($p);
+
+            return route('store.lfp.mock', $p['id']);
+        }
+        $p['status'] = 'failed';
+        $p['attempts_remaining'] = 0;
+        [$p['failure_code'], $p['failure_message']] = $error;
+        $this->save($p);
 
         return $p['return_url'].(str_contains($p['return_url'], '?') ? '&' : '?').'payment_intent='.$p['id'];
     }
@@ -338,7 +355,8 @@ class MockPayments
             'amount' => $p['amount'], 'amount_refunded' => $p['amount_refunded'], 'currency' => $p['currency'], 'method' => $p['method'],
             'merchant_reference' => $p['merchant_reference'], 'channel' => $p['channel'] ?? null, 'description' => $p['description'], 'checkout_url' => in_array($p['status'], ['requires_payment'], true) ? route('store.lfp.mock', $p['id']) : null,
             'payment_method_details' => $p['payment_method_details'] === null ? null : $p['payment_method_details'] + ['authorization_code' => $p['authorization_code'] ?? null], 'rrn' => $p['rrn'] ?? null,
-            'failure_code' => $p['failure_code'], 'failure_message' => $p['failure_message'], 'metadata' => $p['metadata'] ?? (object) [],
+            'failure_code' => $p['failure_code'], 'failure_message' => $p['failure_message'],
+            'last_payment_error' => $p['last_payment_error'] ?? null, 'attempts_remaining' => $p['attempts_remaining'] ?? null, 'metadata' => $p['metadata'] ?? (object) [],
             'created_at' => $p['created_at'], 'expires_at' => $p['expires_at'], 'paid_at' => $p['paid_at'], 'canceled_at' => $p['canceled_at'],
         ];
     }

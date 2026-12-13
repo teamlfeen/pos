@@ -47,6 +47,8 @@ return [
         'webhook_secret' => 'whsec_test_sabeel_mock',
         // بعد إدخال البطاقة تبقى الدفعة processing هذه المدة ثم تصير succeeded (لصفحة «جارٍ التأكيد»)
         'confirm_seconds' => 3,
+        // رفض البنك لا يُنهي الدفعة (TAS-3423 لدى لفين): تعود requires_payment مع last_payment_error، وتصير failed بعد هذا العدد من الرفض
+        'max_attempts' => 3,
     ],
 
     // الدفع داخل الصفحة (TAS-3193): ورقة لفين (lfeen-pay.js من أصل checkout_url نفسه، ‎/c/v1/‎) تُفتح على صفحتنا بدل التحويل.

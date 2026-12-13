@@ -37,6 +37,10 @@
             @if (! $open)
                 <p class="rounded-xl bg-slate-100 p-3 text-center text-sm dark:bg-slate-800" role="status">{{ __('لم تعد هذه الدفعة تنتظر الدفع.') }}</p>
             @else
+                @if (! empty($pay['last_payment_error']))
+                    {{-- رفض سابق لا يُنهي الدفعة: السبب وعدد المحاولات الباقية (TAS-3423 لدى لفين) --}}
+                    <p class="rounded-xl border border-slate-300 p-3 text-sm dark:border-slate-600" role="alert" data-mock-retry>{{ $pay['last_payment_error']['message'] }} {{ __('جرّب بطاقة أخرى. المحاولات الباقية: :n', ['n' => $pay['attempts_remaining']]) }}</p>
+                @endif
                 <form method="POST" action="{{ route('store.lfp.mock.decide', $pay['id'], false) }}" class="space-y-3">@csrf
                     @if ($bnpl)
                         <p class="text-sm text-slate-600 dark:text-slate-300">{{ __('قسّمها على :n دفعات بلا فوائد.', ['n' => $m === 'tabby' ? 4 : 3]) }}</p>

@@ -79,7 +79,7 @@ class InvoicePayController extends Controller
             return null; // دُفعت للتو: صفحتنا تعرض النتيجة
         }
         // رفضها البنك قبل قليل: صفحة لفين تنتهي عندها، فتعرض صفحتنا السبب والطرق ليحاول العميل مرة أخرى (TAS-3361)
-        if (($f = PosPayLinks::lastFailure($req)) && $f['ts'] >= now()->subMinutes(30)->getTimestamp()) {
+        if (($f = PosPayLinks::lastFailure($req)) && ! $f['retrying'] && $f['ts'] >= now()->subMinutes(30)->getTimestamp()) {
             session()->now('error', $f['reason']);
 
             return null;

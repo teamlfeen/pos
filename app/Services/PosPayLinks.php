@@ -622,8 +622,10 @@ class PosPayLinks
     }
 
     /**
-     * آخر محاولة رفضها البنك أو البوابة على الرابط، ما لم تتبعها محاولة أحدث: {id, reason, at, ts}.
-     * تنبّه الكاشير بأن العميل لم يستطع الدفع، وتعرض صفحة الرابط سببها بدل فتح صفحة لفين مباشرة (TAS-3361)
+     * آخر محاولة رفضها البنك أو البوابة على الرابط، ما لم تتبعها محاولة أحدث: {id, key, reason, at, ts, retrying, left}.
+     * تنبّه الكاشير بأن العميل لم يستطع الدفع، وتعرض صفحة الرابط سببها بدل فتح صفحة لفين مباشرة (TAS-3361).
+     * retrying = رفض لم يُنهِ دفعة لفين، والعميل يجرّب بطاقة أخرى في صفحتها نفسها (left محاولات باقية، TAS-3425).
+     * key يتغير مع كل رفض، فيُنبَّه الكاشير مرة لكل رفض.
      */
     public static function lastFailure(PayRequest $req): ?array
     {
@@ -632,12 +634,14 @@ class PosPayLinks
         if ($p && $p->gateway === 'lfeen' && $p->gateway_id && $p->status === 'initiated' && Cache::add('pl-verify:'.$p->id, 1, 20)) {
             $p = app(StorePayments::class)->verify($p);
         }
-        if (! $p || $p->status !== 'failed' || $p->result_message === 'cancelled') {
+        $retrying = $p && $p->status === 'initiated' && $p->retries_left !== null;
+        if (! $p || (! $retrying && $p->status !== 'failed') || $p->result_message === 'cancelled') {
             return null;
         }
 
-        return ['id' => $p->id, 'reason' => StorePayments::failure($p) ?? __('لم تكتمل عملية الدفع.'),
-            'at' => $p->updated_at->timezone(config('app.display_timezone'))->format('H:i'), 'ts' => $p->updated_at->getTimestamp()];
+        return ['id' => $p->id, 'key' => $p->id.($retrying ? '-'.$p->retries_left : ''), 'reason' => StorePayments::failure($p) ?? __('لم تكتمل عملية الدفع.'),
+            'at' => $p->updated_at->timezone(config('app.display_timezone'))->format('H:i'), 'ts' => $p->updated_at->getTimestamp(),
+            'retrying' => $retrying, 'left' => $retrying ? $p->retries_left : null];
     }
 
     /** محاولات الدفع على الرابط (على طلبه قبل الإصدار، أو على فاتورته) */

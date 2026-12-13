@@ -756,8 +756,23 @@ class StorePayments
 
                 return $payment;
             }
-            if ($r['status'] === 'initiated' || ($r['status'] === 'pending' && $payment->status === 'pending')) {
+            if ($r['status'] === 'initiated') {
+                // رفض لم يُنهِ الدفعة (TAS-3425): يُحفظ سببه والمحاولات الباقية، والعميل يجرّب في صفحة لفين نفسها
+                $retry = ['result_code' => $r['retries_left'] !== null ? ($r['fields']['result_code'] ?? null) : null,
+                    'result_message' => $r['retries_left'] !== null ? ($r['fields']['result_message'] ?? null) : null, 'retries_left' => $r['retries_left']];
+                if ($payment->status === 'initiated' && $retry !== $payment->only(array_keys($retry))) {
+                    OnlinePayment::whereKey($payment->id)->where('status', 'initiated')->update($retry + ['updated_at' => now()]);
+                    $payment->refresh();
+                }
+
                 return $payment;
+            }
+            if ($r['status'] === 'pending' && $payment->status === 'pending') {
+                return $payment;
+            }
+            if ($r['status'] === 'paid' && $payment->retries_left !== null) {
+                // نجحت بعد رفض سابق: لا يبقى سبب الرفض على دفعة مدفوعة
+                OnlinePayment::whereKey($payment->id)->whereNotIn('status', ['paid', 'failed', 'expired'])->update(['result_code' => null, 'result_message' => null, 'retries_left' => null]);
             }
 
             return $this->apply($payment, $r['status'], $r['fields']);

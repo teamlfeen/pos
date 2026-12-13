@@ -150,12 +150,21 @@ class Payments
             $r['failure_message'] = 'Amount, currency or reference mismatch';
         }
         // العقد الحي (TAS-3092): payment_method_details والعلامة بأحرف كبيرة (VISA) ورمز الموافقة داخله
+        // رفض لا يُنهي الدفعة (TAS-3423 لدى لفين): تبقى requires_payment ومعها آخر سبب وعدد المحاولات الباقية، فتبقى initiated
+        // بلا failure_code، ويُعرض السبب للكاشير «العميل يحاول مرة أخرى»
+        $retry = $status === 'initiated' && is_array($r['last_payment_error'] ?? null) ? $r['last_payment_error'] : null;
+        if ($retry) {
+            $r['failure_code'] = $retry['code'] ?? 'card_declined';
+            $r['failure_message'] = $retry['message'] ?? null;
+        }
         $pm = (array) ($r['payment_method_details'] ?? $r['payment_method'] ?? []);
         $auth = $pm['authorization_code'] ?? $r['authorization_code'] ?? null;
         $brand = ($pm['wallet'] ?? null) === 'apple_pay' ? 'APPLEPAY' : (self::BRANDS[strtolower((string) ($pm['brand'] ?? ''))] ?? null);
 
         return [
             'status' => $status, 'canceled' => ($r['status'] ?? null) === 'canceled',
+            // المحاولات الباقية بعد رفض لم يُنهِ الدفعة، وnull = لا رفض
+            'retries_left' => $retry ? max(0, (int) ($r['attempts_remaining'] ?? 0)) : null,
             'fields' => array_filter([
                 'brand' => $brand, 'last4' => isset($pm['last4']) && preg_match('/^\d{4}$/', (string) $pm['last4']) ? $pm['last4'] : null,
                 'approval_code' => $auth !== null ? Str::limit((string) $auth, 30, '') : null,

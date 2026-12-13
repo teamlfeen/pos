@@ -20578,9 +20578,9 @@
     "قائمة الحساب": "Account menu",
     "مساحات لوحة المنصة": "Platform admin spaces",
     "التكاملات المفعّلة": "Active integrations",
-        "مشرفون نشطون": "Active admins",
+    "مشرفون نشطون": "Active admins",
     "تنتظر المراجعة": "Awaiting review",
-        ":n دور في فريق المنصة": ":n roles in the platform team",
+    ":n دور في فريق المنصة": ":n roles in the platform team",
     "المشرفون والأقسام والأدوار وصلاحياتها": "Admins, departments, roles and their permissions",
     ":n مشرف نشط · :m دور": ":n active admins · :m roles",
     "حجز الكمية موحّد: :when": "Stock reserved for all stores: :when",
@@ -20595,5 +20595,6 @@
     "مطابقة الآيبان مع اسم صاحب حساب التسوية": "Match the IBAN with the payout account holder's name",
     "ربط المتاجر بالمساعدات الذكية مثل ChatGPT": "Connect stores to AI assistants such as ChatGPT",
     "التكاملات مع الخدمات الخارجية، وفريق المنصة، والإعدادات العامة للمتاجر.": "Integrations with external services, the platform team and general store settings.",
-    "من :m تكاملات مضبوطة وعاملة الآن": "of :m integrations set up and running now"
+    "من :m تكاملات مضبوطة وعاملة الآن": "of :m integrations set up and running now",
+    "جرّب بطاقة أخرى. المحاولات الباقية: :n": "Try another card. Attempts left: :n"
 }

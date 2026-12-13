@@ -2675,12 +2675,14 @@
             flash(`\u2066${l.code}\u2069: ${l.pay_link.state_label}${l.error ? ' — ' + l.error : ''}` + (l.draft ? ' — ' + __('بقي مسودة في «روابط الدفع»، أكمل دفعه منها.') : ''), 'warning');
         }
         // العميل لم يستطع الدفع (رفض البنك أو البوابة) والرابط ما زال صالحًا (TAS-3361)
-        const linkFailText = l => l.pay_link?.failed ? __('لم يستطع العميل الدفع (:t): :r').replace(':t', l.pay_link.failed.at).replace(':r', l.pay_link.failed.reason) : '';
+        // retrying = رفض لم يُنهِ الدفعة، والعميل يجرّب بطاقة أخرى في صفحة الدفع نفسها (TAS-3425)
+        const linkFailText = l => { const f = l.pay_link?.failed; if (!f) return '';
+            return (f.retrying ? __('رُفضت بطاقة العميل (:t) وهو يحاول مرة أخرى: :r').replace(':r', f.reason + ' ' + __('المحاولات الباقية: :n').replace(':n', f.left)) : __('لم يستطع العميل الدفع (:t): :r').replace(':r', f.reason)).replace(':t', f.at); };
         function linkFailNotify(l) {
             const f = l.pay_link?.failed; if (!f) return;
-            const seen = JSON.parse(localStorage.getItem('plFails') || '{}');
-            if (seen[f.id]) return;
-            seen[f.id] = 1; localStorage.setItem('plFails', JSON.stringify(Object.fromEntries(Object.entries(seen).slice(-50))));
+            const seen = JSON.parse(localStorage.getItem('plFails') || '{}'), key = f.key || f.id;
+            if (seen[key]) return;
+            seen[key] = 1; localStorage.setItem('plFails', JSON.stringify(Object.fromEntries(Object.entries(seen).slice(-50))));
             if (Date.now() / 1000 - f.ts > 1800) return; // رفض قديم: لا تنبيه عند فتح الشاشة
             if (SOUNDS) beep();
             flash(`⁦${l.code}⁩: ${linkFailText(l)}`, 'warning');

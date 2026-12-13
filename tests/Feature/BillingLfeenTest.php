@@ -118,6 +118,7 @@ class BillingLfeenTest extends TestCase
 
     public function test_declined_card_fails_and_the_webhook_completes_an_addon(): void
     {
+        config(['lfeenpay.mock.max_attempts' => 1]); // الرفض الأخير ينهي الدفعة (وما قبله يبقيها مفتوحة، TAS-3425)
         $this->pay();
         $p = OnlinePayment::sole();
         $this->payOnLfeen($p, '4000000000000002');

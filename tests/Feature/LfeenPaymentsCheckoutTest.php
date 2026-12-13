@@ -191,6 +191,7 @@ class LfeenPaymentsCheckoutTest extends TestCase
 
     public function test_a_declined_payment_on_the_lfeen_page_reaches_the_cashier_and_the_link_shows_why(): void
     {
+        config(['lfeenpay.mock.max_attempts' => 1]); // الرفض الأخير ينهي الدفعة (والرفض قبله في test_a_declined_card_keeps_the_payment_open_for_another_card)
         $req = $this->sellLink(['mada', 'card']);
         $this->get(route('store.lfeen', $req->token))->assertRedirect();
         $p = OnlinePayment::sole();
@@ -238,8 +239,67 @@ class LfeenPaymentsCheckoutTest extends TestCase
         $this->assertSame(['paid', 'APPLEPAY'], [$a->fresh()->status, $a->fresh()->brand]);
     }
 
+    public function test_a_declined_card_keeps_the_payment_open_for_another_card(): void
+    {
+        // TAS-3425: رفض البنك لا يُنهي دفعة لفين (TAS-3423 لديهم) حتى الرفض الثالث، والعميل يجرّب في صفحة الدفع نفسها
+        $req = $this->sellLink(['card']);
+        $this->get(route('store.lfeen', $req->token))->assertRedirect();
+        $p = OnlinePayment::sole();
+
+        // الرفض الأول: يعود الدافع إلى صفحة لفين نفسها بالسبب والمحاولات الباقية، والدفعة مفتوحة
+        $this->assertSame(route('store.lfp.mock', $p->gateway_id), $this->payAtLfeen($p, 'pay', '4000 0000 0000 0002'));
+        $this->get($p->redirect_url)->assertOk()->assertSee('data-mock-retry', false)->assertSee('المحاولات الباقية: 2');
+        $this->assertSame(['requires_payment', 2, 'card_declined'], [MockPayments::get($p->gateway_id)['status'], MockPayments::get($p->gateway_id)['attempts_remaining'], MockPayments::get($p->gateway_id)['last_payment_error']['code']]);
+
+        // حدث payment_intent.payment_failed: تُسأل لفين فيُحفظ السبب، والدفعة تبقى initiated بلا إلغاء الرابط
+        $body = json_encode(['id' => 'evt_retry_1', 'type' => 'payment_intent.payment_failed', 'data' => ['object' => ['object' => 'payment_intent', 'id' => $p->gateway_id, 'status' => 'requires_payment']]]);
+        $this->call('POST', route('payments.lfeen.webhook'), [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_LFEEN_SIGNATURE' => Mock::sign($body, config('lfeenpay.mock.webhook_secret'))], $body)->assertOk();
+        $this->assertSame(['initiated', 2, 'card_declined'], [$p->fresh()->status, $p->fresh()->retries_left, $p->fresh()->result_code]);
+        $this->assertSame('open', $req->fresh()->state());
+
+        // الكاشير يرى أن العميل يحاول مرة أخرى وسببه
+        $f = $this->actingAs($this->owner)->getJson(route('pos.pay-links.show', $req))->assertOk()->json('pay_link.failed');
+        $this->assertSame([$p->id, $p->id.'-2', true, 2, __('رفض البنك البطاقة. جرّب بطاقة أخرى أو تواصل مع بنكك.')], [$f['id'], $f['key'], $f['retrying'], $f['left'], $f['reason']]);
+        auth()->logout();
+
+        // فتح الرابط من جديد يعيده إلى صفحة لفين المفتوحة نفسها، بلا دفعة جديدة ولا صفحة الرفض عندنا
+        $this->get(route('store.lfeen', $req->token))->assertRedirect($p->redirect_url);
+        $this->assertSame(1, OnlinePayment::count());
+
+        // الرفض الثاني بسبب آخر: مفتاح جديد فيُنبَّه الكاشير مرة أخرى (بسؤال لفين كل 20 ثانية بلا webhook)
+        $this->payAtLfeen($p, 'pay', '4000 0000 0000 9995');
+        $this->travel(21)->seconds();
+        $f = $this->actingAs($this->owner)->getJson(route('pos.pay-links.show', $req))->json('pay_link.failed');
+        $this->assertSame([$p->id.'-1', 1, 'رصيد البطاقة لا يكفي. جرّب بطاقة أخرى.'], [$f['key'], $f['left'], $f['reason']]);
+        auth()->logout();
+
+        // ثم ينجح ببطاقة ثالثة: الفاتورة تصدر، ولا يبقى سبب الرفض على الدفعة
+        $this->payAtLfeen($p, 'pay', '4111 1111 1111 1111');
+        $this->travel(5)->seconds();
+        $this->get(route('store.lfeen.result', [$req->token, $p->public_id]));
+        $this->assertSame(['paid', null, null, '1111'], [$p->fresh()->status, $p->fresh()->retries_left, $p->fresh()->result_code, $p->fresh()->last4]);
+        $this->assertNotNull($req->fresh()->invoice_id);
+        $this->assertNull($this->actingAs($this->owner)->getJson(route('pos.pay-links.show', $req))->json('pay_link.failed'));
+    }
+
+    public function test_the_third_decline_ends_the_payment(): void
+    {
+        $req = $this->sellLink(['card']);
+        $this->post(route('store.lfeen.start', $req->token), ['method' => 'card', 'brand' => 'card'])->assertRedirect();
+        $p = OnlinePayment::sole();
+        $this->payAtLfeen($p, 'pay', '4000 0000 0000 0002');
+        $this->payAtLfeen($p, 'pay', '4000 0000 0000 0002');
+        $back = $this->payAtLfeen($p, 'pay', '4000 0000 0000 9995');
+        $this->get($back)->assertRedirect(route('store.lfeen.result', [$req->token, $p->public_id]));
+        $this->get(route('store.lfeen.result', [$req->token, $p->public_id]))->assertSessionHas('error', 'رصيد البطاقة لا يكفي. جرّب بطاقة أخرى.');
+        $this->assertSame(['failed', 'insufficient_funds', 0], [$p->fresh()->status, $p->fresh()->result_code, MockPayments::get($p->gateway_id)['attempts_remaining']]);
+        $f = $this->actingAs($this->owner)->getJson(route('pos.pay-links.show', $req))->json('pay_link.failed');
+        $this->assertFalse($f['retrying']);
+    }
+
     public function test_a_declined_card_and_a_cancel_on_the_lfeen_page_leave_no_invoice_and_explain_why(): void
     {
+        config(['lfeenpay.mock.max_attempts' => 1]); // الرفض الأخير ينهي الدفعة (والرفض قبله في test_a_declined_card_keeps_the_payment_open_for_another_card)
         $req = $this->sellLink(['card']);
         $this->post(route('store.lfeen.start', $req->token), ['method' => 'card', 'brand' => 'card'])->assertRedirect();
         $p = OnlinePayment::sole();
@@ -472,7 +532,14 @@ class LfeenPaymentsCheckoutTest extends TestCase
         $this->assertSame('requires_payment', MockPayments::get($p->gateway_id)['status']);
         $this->get($verify)->assertRedirect(route('store.lfp.mock', $p->gateway_id));
 
-        // رمز خاطئ: تُرفض بسبب واضح ولا فاتورة
+        // رمز خاطئ: تبقى الدفعة مفتوحة بسببه لمحاولة أخرى في صفحة لفين (TAS-3425)
+        $this->post(route('store.lfp.mock.decide', $p->gateway_id), ['action' => 'pay', 'card' => '4111 1111 1111 1111']);
+        $code = MockPayments::verification($p->gateway_id)['code'];
+        $this->post(route('store.lfp.mock.decide', $p->gateway_id), ['action' => 'verify', 'code' => $code === '000000' ? '111111' : '000000'])->assertRedirect(route('store.lfp.mock', $p->gateway_id));
+        $this->assertSame(['requires_payment', 'authentication_failed'], [MockPayments::get($p->gateway_id)['status'], MockPayments::get($p->gateway_id)['last_payment_error']['code']]);
+
+        // وفي الرفض الأخير: تُرفض بسبب واضح ولا فاتورة
+        config(['lfeenpay.mock.max_attempts' => 2]);
         $this->post(route('store.lfp.mock.decide', $p->gateway_id), ['action' => 'pay', 'card' => '4111 1111 1111 1111']);
         $code = MockPayments::verification($p->gateway_id)['code'];
         $back = $this->post(route('store.lfp.mock.decide', $p->gateway_id), ['action' => 'verify', 'code' => $code === '000000' ? '111111' : '000000'])->headers->get('Location');
