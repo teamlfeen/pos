@@ -13,15 +13,20 @@ concurrency:
 
 jobs:
   tests:
-    name: PHP ${{ matrix.php }} · ${{ matrix.db }}
+    name: PHP ${{ matrix.php }} · ${{ matrix.db }}${{ matrix.shards > 1 && format(' {0}/{1}', matrix.shard, matrix.shards) || '' }}
     runs-on: ubuntu-latest
-    # اختبارات MySQL أبطأ بكثير من SQLite في الذاكرة (أكثر من 2000 اختبار)
-    timeout-minutes: ${{ matrix.db == 'mysql' && 60 || 30 }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        php: ['8.3']
-        db: [sqlite, mysql]
+        # MySQL أبطأ بكثير من SQLite في الذاكرة (لقطة البذر لا تعمل عليه) وتجاوز الساعة كاملًا،
+        # فيُقسم على أربع وظائف متوازية بملفات متوازنة (.github/shard-tests.sh)
+        include:
+          - { php: '8.3', db: sqlite, shard: 1, shards: 1 }
+          - { php: '8.3', db: mysql, shard: 1, shards: 4 }
+          - { php: '8.3', db: mysql, shard: 2, shards: 4 }
+          - { php: '8.3', db: mysql, shard: 3, shards: 4 }
+          - { php: '8.3', db: mysql, shard: 4, shards: 4 }
 
     services:
       mysql:
@@ -80,4 +85,4 @@ jobs:
           DB_DATABASE: sabeel_test
           DB_USERNAME: sabeel
           DB_PASSWORD: secret
-        run: php artisan test
+        run: php artisan test $(.github/shard-tests.sh ${{ matrix.shard }} ${{ matrix.shards }})
