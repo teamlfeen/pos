@@ -620,6 +620,9 @@ Route::prefix('m/{token}/account')->where(['token' => '[A-Za-z0-9][A-Za-z0-9-]{2
     Route::post('/verify', 'verify')->middleware('throttle:10,1,store-verify')->name('.verify');
     Route::post('/name', 'register')->middleware('throttle:10,1,store-verify')->name('.name');
     Route::post('/logout', 'logout')->name('.logout');
+    // «نبّهني عند الإتاحة» (TAS-3409) وإغلاق نافذة بطاقة الولاء
+    Route::post('/notify', 'notify')->middleware('throttle:10,1,menu-notify')->name('.notify');
+    Route::post('/card-seen', 'cardSeen')->middleware('throttle:20,1')->name('.card-seen');
 });
 // خرائط لفين (TAS-3206): جذر maps.lfeen.com خريطة كل المتاجر المنشورة، وبياناتها، وخريطة الموقع
 Route::middleware('throttle:60,1')->controller(LfeenMapsController::class)->name('lfeen-maps.')->group(function () {
@@ -939,6 +942,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/library/items/{item}', [ProductLibraryController::class, 'adopt'])->middleware('throttle:60,1')->name('products.library.adopt');
     Route::post('/library/{library}/toggle', [ProductLibraryController::class, 'toggle'])->name('products.library.toggle');
     Route::post('/products/quick', [ProductController::class, 'quick'])->middleware('throttle:30,1')->name('products.quick');
+    // «بانتظار الإتاحة» (TAS-3409)
+    Route::get('/products/waitlist', [\App\Http\Controllers\ProductWaitlistController::class, 'index'])->name('products.waitlist');
+    Route::post('/products/waitlist/{product}/available', [\App\Http\Controllers\ProductWaitlistController::class, 'available'])->whereNumber('product')->name('products.waitlist.available');
     Route::get('/products/{product}', [ProductController::class, 'show'])->wherePublicId('product')->name('products.show');
     Route::put('/products/{product}', [ProductController::class, 'update'])->name('products.update');
     Route::put('/products/{product}/stock', [ProductController::class, 'adjust'])->name('products.adjust');

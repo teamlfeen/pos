@@ -157,6 +157,7 @@ class ProductController extends Controller
             // أقسام النافذة حسب النشاط (TAS-3048): قائمة الطعام للمطعم، وتفاصيل الأغذية لأنشطة الأغذية، ومكان المسببات والفيديو
             'sections' => $sections = ProductSections::for($est),
             'menuOn' => $sections['menu'],
+            'waitingCount' => $sections['menu'] ? \App\Models\ProductAlert::query()->where('establishment_id', $request->user()->establishment_id)->whereNull('notified_at')->count() : 0,
             'groceryOn' => $sections['grocery'],
             // معدات الإيجار (TAS-3019): قسم «الإيجار» في البطاقة، والملحقات من المعدات الأخرى
             'rentOn' => $rentOn,
@@ -608,6 +609,7 @@ class ProductController extends Controller
             'description' => ['nullable', 'string', 'max:5000'],
             'description_en' => ['nullable', 'string', 'max:5000'],
             'menu_tags' => ['nullable', 'array'],
+            'unavailable' => ['boolean'], 'back_at' => ['nullable', 'date'],
             'menu_tags.*' => [Rule::in(array_keys(Product::MENU_TAGS))],
             'calories' => ['nullable', 'integer', 'min:0', 'max:9999'],
             'menu_icon' => ['nullable', \App\Support\MenuArt::iconRule()],
@@ -811,6 +813,9 @@ class ProductController extends Controller
             // حقول قائمة الطعام تأتي من نافذة الصنف حين تكون إضافة المطعم مفعّلة، وإلا تبقى كما هي
             ...($request->has('grocery_form') ? $this->groceryAttributes($data) : []),
             ...(! $request->has('grocery_form') && $request->has('allergens_form') ? ['allergens' => $this->groceryAttributes($data)['allergens']] : []),
+            // «غير متاح حاليًا» (TAS-3409): وقت الإيقاف يبقى كما هو عند الحفظ التالي، وإلغاؤه يُشعر من ينتظره
+            ...($request->has('menu_form') ? ['unavailable_at' => $request->boolean('unavailable') ? ($product?->unavailable_at ?? now()) : null,
+                'back_at' => $request->boolean('unavailable') && filled($data['back_at'] ?? null) ? \Illuminate\Support\Carbon::parse($data['back_at'], config('app.display_timezone'))->tz(config('app.timezone')) : null] : []),
             ...($request->has('menu_form') ? ['menu_tags' => array_values(array_intersect(array_keys(Product::MENU_TAGS), $data['menu_tags'] ?? [])) ?: null, 'menu_icon' => $data['menu_icon'] ?? null] : []),
             // الإضافة السريعة لا ترسلهما: يبقى الصنف قابلًا للبيع والشراء
             'is_sellable' => $request->has('is_sellable') ? $request->boolean('is_sellable') : ($product?->is_sellable ?? true),

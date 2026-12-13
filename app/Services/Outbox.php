@@ -35,6 +35,7 @@ class Outbox
         'appointment_reminder' => ['secondary', 'تذكير بالموعد'],
         'lab_result' => ['basic', 'رابط نتيجة الفحص للمريض'],
         'shipment_status' => ['secondary', 'حالة الشحنة للمستلم'],
+        'back_in_stock' => ['secondary', 'تنبيه إتاحة الصنف'],
     ];
 
     /** سبب منع آخر رسالة أو فشلها (no_balance | daily_limit | send_failed)، وnull إن أُرسلت */

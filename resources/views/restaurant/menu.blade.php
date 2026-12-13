@@ -32,6 +32,8 @@
     if (! $cardish || ! $imgs || $sideImg) { $art['frame'] = 'none'; $art['strokes'] = false; }
     // زر الإضافة (TAS-3166): بجانب السعر، أو على زاوية الصورة، أو زر عريض أسفل البطاقة، أو بلا زر. ويظهر في المعاينة ليرى التاجر موضعه
     $addPos = $d['art']['add_pos']; $showAdd = fn ($p) => $addPos !== 'none' && ! $p['out'] && ($ordering || ($preview ?? false));
+    // «غير متاح حاليًا» (TAS-3409) بدل «نفد اليوم»، وبطاقته تفتح النافذة لزر «نبّهني عند الإتاحة»
+    $outLabel = fn ($p) => ! empty($p['na']) ? __('غير متاح حاليًا') : __('نفد اليوم'); $locked = fn ($p) => $p['out'] && empty($p['na']) && $ordering;
     $plus = fn ($p, $cls = '') => $showAdd($p) ? new \Illuminate\Support\HtmlString('<span class="grid size-8 shrink-0 place-items-center rounded-full bg-brand-600 text-lg font-bold text-on-brand shadow '.$cls.'" data-add="'.$p['id'].'" aria-hidden="true">+</span>') : '';
     $wideAdd = fn ($p) => $showAdd($p) ? new \Illuminate\Support\HtmlString('<span class="mt-2 flex w-full items-center justify-center gap-1 rounded-full bg-brand-600 py-2 text-sm font-bold text-on-brand" data-add="'.$p['id'].'" aria-hidden="true">+ '.e(__('أضف')).'</span>') : '';
     $imgLarge = $imgs && ! $sideImg; $cornerAdd = $addPos === 'corner' && $imgLarge;
@@ -393,7 +395,7 @@
                     @foreach ($c['items'] as $p)
                         @php $bs = $badgesOf($p); @endphp
                         @if ($cardish)
-                            <button type="button" data-p="{{ $p['id'] }}" @disabled($p['out'] && $ordering) @class(['md-card md-item flex text-start disabled:cursor-default', 'flex-col' => ! $sideImg, 'items-stretch' => $sideImg, 'w-44 shrink-0 snap-start sm:w-56' => $style === 'carousel' && ! $sideImg, 'bg-white dark:bg-slate-900' => ! $open, 'md-open' => $open, 'opacity-50' => $p['out']])>
+                            <button type="button" data-p="{{ $p['id'] }}" @disabled($locked($p)) @class(['md-card md-item flex text-start disabled:cursor-default', 'flex-col' => ! $sideImg, 'items-stretch' => $sideImg, 'w-44 shrink-0 snap-start sm:w-56' => $style === 'carousel' && ! $sideImg, 'bg-white dark:bg-slate-900' => ! $open, 'md-open' => $open, 'opacity-50' => $p['out']])>
                                 @if ($imgs)
                                     <div @class(['md-media relative', 'w-28 shrink-0 sm:w-32' => $sideImg])>
                                         @if ($art['strokes'])<svg class="md-strokes" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 14l5-3M6 6l4 4M13 3v5"/></svg>@endif
@@ -422,7 +424,7 @@
                                     <div class="mt-auto flex items-center gap-2 pt-2 text-sm">
                                         @if (! $badge)<b class="md-accent tabular-nums {{ $style === 'large' ? 'text-base' : '' }}">{{ $from($p) }}{{ $f($p['price']) }} ⃁@if ($p['q']['weighed'])<span class="text-xs font-normal text-slate-500">/{{ __('كغ') }}</span>@endif</b>@endif
                                         @if ($show['cal'] && $p['cal'])<span class="text-xs text-slate-500">{{ __(':n سعرة', ['n' => $p['cal']]) }}</span>@endif
-                                        @if ($p['out'])<span class="badge">{{ __('نفد اليوم') }}</span>@endif
+                                        @if ($p['out'])<span class="badge">{{ $outLabel($p) }}</span>@endif
                                         @if ($rowAdd){{ $plus($p, 'ms-auto') }}@endif
                                     </div>
                                     @endif
@@ -431,7 +433,7 @@
                             </button>
                         @elseif ($style === 'magazine')
                             {{-- المجلة (TAS-3166): صورة كبيرة بجانب الاسم والوصف، يمينًا ويسارًا بالتناوب --}}
-                            <button type="button" data-p="{{ $p['id'] }}" @disabled($p['out'] && $ordering) @class(['md-card md-item grid w-full items-center overflow-hidden bg-white text-start disabled:cursor-default sm:grid-cols-2 dark:bg-slate-900', 'opacity-50' => $p['out']])>
+                            <button type="button" data-p="{{ $p['id'] }}" @disabled($locked($p)) @class(['md-card md-item grid w-full items-center overflow-hidden bg-white text-start disabled:cursor-default sm:grid-cols-2 dark:bg-slate-900', 'opacity-50' => $p['out']])>
                                 @if ($imgs)
                                     <div @class(['relative', 'sm:order-last' => $loop->odd === false])>
                                         @if ($p['img'])<img src="{{ $p['img'] }}" alt="" loading="lazy" decoding="async" class="aspect-[4/3] w-full object-cover">@else<div class="grid aspect-[4/3] w-full place-items-center bg-slate-200 text-4xl font-bold text-slate-500 dark:bg-slate-800" data-no-image>{{ mb_substr($p['name'], 0, 1) }}</div>@endif
@@ -446,14 +448,14 @@
                                     <div class="mt-1 flex items-center gap-2">
                                         <b class="md-accent text-lg tabular-nums">{{ $from($p) }}{{ $f($p['price']) }} ⃁@if ($p['q']['weighed'])<span class="text-xs font-normal text-slate-500">/{{ __('كغ') }}</span>@endif</b>
                                         @if ($show['cal'] && $p['cal'])<span class="text-xs text-slate-500">{{ __(':n سعرة', ['n' => $p['cal']]) }}</span>@endif
-                                        @if ($p['out'])<span class="badge">{{ __('نفد اليوم') }}</span>@endif
+                                        @if ($p['out'])<span class="badge">{{ $outLabel($p) }}</span>@endif
                                         @if ($addPos === 'row' || ($addPos === 'corner' && ! $cornerAdd)){{ $plus($p, 'ms-auto') }}@endif
                                     </div>
                                     @if ($addPos === 'below'){{ $wideAdd($p) }}@endif
                                 </div>
                             </button>
                         @elseif ($style === 'text')
-                            <button type="button" data-p="{{ $p['id'] }}" @disabled($p['out'] && $ordering) class="block w-full py-3 text-start disabled:cursor-default {{ $p['out'] ? 'opacity-50' : '' }}">
+                            <button type="button" data-p="{{ $p['id'] }}" @disabled($locked($p)) class="block w-full py-3 text-start disabled:cursor-default {{ $p['out'] ? 'opacity-50' : '' }}">
                                 <span class="flex items-baseline gap-2">
                                     <span class="md-h text-lg font-semibold">{{ $p['name'] }}</span>
                                     @foreach ($bs as $t)<span class="md-accent text-[11px] font-bold uppercase tracking-wide">{{ $badgeLabel($t) }}</span>@endforeach
@@ -462,12 +464,12 @@
                                 </span>
                                 @if ($art['name2'] && ! empty($p['name2']))<span class="md-name2 block text-xs" lang="{{ $en ? 'ar' : 'en' }}">{{ $p['name2'] }}</span>@endif
                                 @if ($show['desc'] && $p['desc'])<span class="mt-0.5 block text-sm italic text-slate-500">{{ $p['desc'] }}</span>@endif
-                                @if (($show['cal'] && $p['cal']) || $p['out'])<span class="mt-0.5 block text-xs text-slate-500">@if ($show['cal'] && $p['cal']){{ __(':n سعرة', ['n' => $p['cal']]) }}@endif @if ($p['out'])· {{ __('نفد اليوم') }}@endif</span>@endif
+                                @if (($show['cal'] && $p['cal']) || $p['out'])<span class="mt-0.5 block text-xs text-slate-500">@if ($show['cal'] && $p['cal']){{ __(':n سعرة', ['n' => $p['cal']]) }}@endif @if ($p['out'])· {{ $outLabel($p) }}@endif</span>@endif
                             </button>
                         @else
                             {{-- صف بصورة صغيرة، والقائمة المدمجة (TAS-3166) أقرب وأصغر --}}
                             @php $tight = $style === 'compact'; @endphp
-                            <button type="button" data-p="{{ $p['id'] }}" @disabled($p['out'] && $ordering) class="flex w-full {{ $tight ? 'items-center gap-2.5 px-3 py-2' : 'items-start gap-3 p-3' }} text-start enabled:hover:bg-slate-50 disabled:cursor-default dark:enabled:hover:bg-slate-800/60 {{ $p['out'] ? 'opacity-50' : '' }}">
+                            <button type="button" data-p="{{ $p['id'] }}" @disabled($locked($p)) class="flex w-full {{ $tight ? 'items-center gap-2.5 px-3 py-2' : 'items-start gap-3 p-3' }} text-start enabled:hover:bg-slate-50 disabled:cursor-default dark:enabled:hover:bg-slate-800/60 {{ $p['out'] ? 'opacity-50' : '' }}">
                                 @if ($art['icons'] && ! empty($p['icon'])){{ \App\Support\MenuArt::icon($p['icon'], 'md-icon mt-0.5 size-6 shrink-0') }}@endif
                                 @if ($tight && $imgs)@if ($p['img'])<img src="{{ $p['thumb'] }}" alt="" loading="lazy" decoding="async" class="md-img size-11 shrink-0 object-cover">@else<span class="md-img grid size-11 shrink-0 place-items-center bg-slate-200 text-sm font-bold text-slate-500 dark:bg-slate-800">{{ mb_substr($p['name'], 0, 1) }}</span>@endif @endif
                                 <div class="min-w-0 flex-1">
@@ -481,11 +483,11 @@
                                         @if (! empty($p['size']))<span class="text-xs text-slate-500">{{ $p['size'] }}</span>@endif
                                         @if (! empty($p['video']))<span class="text-xs text-slate-500" aria-label="{{ __('فيديو') }}">▶</span>@endif
                                         @if ($show['cal'] && $p['cal'])<span class="text-xs text-slate-500">{{ __(':n سعرة', ['n' => $p['cal']]) }}</span>@endif
-                                        @if ($p['out'])<span class="badge">{{ __('نفد اليوم') }}</span>@elseif (! empty($p['opts']))<span class="text-xs text-slate-500">{{ __(':n خيارات', ['n' => count($p['opts'])]) }}</span>@elseif ($p['mods'])<span class="text-xs text-slate-500">{{ __('بخيارات') }}</span>@endif
+                                        @if ($p['out'])<span class="badge">{{ $outLabel($p) }}</span>@elseif (! empty($p['opts']))<span class="text-xs text-slate-500">{{ __(':n خيارات', ['n' => count($p['opts'])]) }}</span>@elseif ($p['mods'])<span class="text-xs text-slate-500">{{ __('بخيارات') }}</span>@endif
                                     </div>
                                     @endif
                                 </div>
-                                @if ($tight)<b class="md-accent shrink-0 text-sm tabular-nums">{{ $from($p) }}{{ $f($p['price']) }} ⃁</b>@if ($p['out'])<span class="badge shrink-0">{{ __('نفد اليوم') }}</span>@endif @endif
+                                @if ($tight)<b class="md-accent shrink-0 text-sm tabular-nums">{{ $from($p) }}{{ $f($p['price']) }} ⃁</b>@if ($p['out'])<span class="badge shrink-0">{{ $outLabel($p) }}</span>@endif @endif
                                 @if (! $tight && $imgs && $p['img'])<img src="{{ $p['thumb'] }}" alt="" loading="lazy" decoding="async" class="md-img {{ $cardImg === 'large' ? 'size-28' : 'size-20' }} shrink-0 object-cover">@endif
                                 {{ $plus($p, 'self-center') }}
                             </button>
@@ -565,7 +567,7 @@
                 <button type="button" class="absolute end-2.5 top-2.5 z-20 grid size-11 place-items-center rounded-full bg-black/60 text-white shadow-lg ring-1 ring-white/30 backdrop-blur-sm before:absolute before:-inset-2 before:content-[''] hover:bg-black/75" onclick="event.stopPropagation(); this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}" data-gal-close><svg class="size-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
             </div>
             <div class="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
-                <div class="min-w-0"><h3 id="mItemName" class="text-lg font-bold"></h3><div id="mItemTags" class="mt-1 flex flex-wrap gap-1 empty:hidden"></div><p id="mItemDesc" class="text-sm text-slate-500"></p><p id="mItemCal" class="mt-0.5 text-xs text-slate-500"></p></div>
+                <div class="min-w-0"><h3 id="mItemName" class="text-lg font-bold"></h3><div id="mItemTags" class="mt-1 flex flex-wrap gap-1 empty:hidden"></div><p id="mItemDesc" class="text-sm text-slate-500"></p><p id="mItemCal" class="mt-0.5 text-xs text-slate-500"></p><p id="mItemNa" class="mt-1.5 hidden text-sm font-semibold" data-item-na></p></div>
                 <button type="button" id="mItemX" class="grid size-8 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
             </div>
             <div id="mItemBody" class="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
@@ -584,7 +586,12 @@
                 <div @class(['hidden' => ! $ordering])><label class="label" for="mNote">{{ __('ملاحظة على الصنف (اختياري)') }}</label><input id="mNote" class="input" maxlength="120" placeholder="{{ __('أي طلب خاص بهذا الصنف') }}"></div>
                 <p id="mItemErr" class="hidden text-sm font-semibold text-rose-600" role="alert"></p>
             </div>
-            <div class="flex shrink-0 items-center gap-3 border-t border-slate-200 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-slate-800">
+            {{-- «نبّهني عند الإتاحة» (TAS-3409): بجوال العميل الداخل، أو برقم يكتبه الزائر --}}
+            <div id="mNa" class="hidden shrink-0 space-y-2 border-t border-slate-200 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-slate-800" data-notify>
+                <input id="mNaPhone" type="tel" inputmode="tel" dir="ltr" autocomplete="tel" maxlength="20" class="input hidden" placeholder="05xxxxxxxx" aria-label="{{ __('رقم جوالك للتنبيه') }}">
+                <button type="button" id="mNaBtn" class="btn btn-primary w-full gap-2"><svg class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span>{{ __('نبّهني عند الإتاحة') }}</span></button>
+            </div>
+            <div id="mBuy" class="flex shrink-0 items-center gap-3 border-t border-slate-200 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-slate-800">
                 <div @class(['flex items-center rounded-xl border border-slate-300 dark:border-slate-700', '!hidden' => ! $ordering])>
                     <button type="button" class="size-10 text-lg" data-q="-1" aria-label="{{ __('إنقاص') }}">−</button>
                     <span id="mQty" class="min-w-8 px-1 text-center font-bold tabular-nums">1</span>
@@ -595,6 +602,25 @@
         </form>
     </dialog>
     {{-- تكبير صور الصنف بملء الشاشة (TAS-3125): السحب بين الصور، والضغط مرتين يكبّر عند موضعه ويعيده --}}
+    {{-- بطاقة الولاء عند دخول العميل (TAS-3409): نقاطه وزرّا Apple Wallet وGoogle Wallet، ولا تُعرض ثانية بعد إضافتها أو إغلاقها --}}
+    @if ($acct)
+        <dialog id="mOffer" class="m-auto w-full max-w-sm overflow-hidden rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/50 max-sm:mb-0 max-sm:max-w-none max-sm:rounded-b-none dark:bg-slate-900 dark:text-slate-100" aria-labelledby="mOfferT" data-card-offer>
+            <div class="space-y-4 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+                <div class="relative overflow-hidden rounded-2xl bg-slate-900 p-4 text-white shadow-lg dark:bg-white dark:text-slate-900">
+                    <div class="flex items-center justify-between gap-3"><b class="truncate">{{ $brand }}</b><span class="text-xs opacity-70">{{ __('بطاقة الولاء') }}</span></div>
+                    <div class="mt-6 flex items-end justify-between gap-3"><span class="min-w-0"><span class="block text-xs opacity-70">{{ __('نقاطك') }}</span><b id="mOfferPts" class="text-3xl tabular-nums" dir="ltr">0</b></span><span id="mOfferWorth" class="text-sm opacity-80"></span></div>
+                    <span id="mOfferName" class="mt-2 block truncate text-sm opacity-80"></span>
+                </div>
+                <div><h3 id="mOfferT" class="text-lg font-bold">{{ __('أضف بطاقتك إلى محفظة جوالك') }}</h3><p class="mt-1 text-sm text-slate-500">{{ __('تتابع نقاطك وتصلك العروض وتنبيهات طلباتك على شاشة القفل، وتُظهرها عند الدفع.') }}</p></div>
+                <div class="grid gap-2">
+                    <a id="mOfferApple" href="#" class="hidden items-center justify-center gap-2 rounded-xl bg-black px-3 py-3 text-sm font-semibold text-white ring-1 ring-white/20" data-offer-wallet="apple"><svg class="size-5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.37 12.6c-.02-2.2 1.8-3.26 1.88-3.31-1.03-1.5-2.62-1.7-3.18-1.73-1.35-.14-2.64.8-3.33.8-.69 0-1.74-.78-2.87-.76-1.47.02-2.83.86-3.6 2.18-1.53 2.66-.39 6.6 1.1 8.75.73 1.05 1.6 2.24 2.73 2.2 1.1-.05 1.51-.71 2.84-.71 1.32 0 1.7.71 2.86.69 1.18-.02 1.93-1.07 2.65-2.13.84-1.22 1.18-2.4 1.2-2.46-.03-.01-2.3-.88-2.33-3.5zM14.2 6.13c.6-.73 1.01-1.75.9-2.76-.87.04-1.92.58-2.54 1.31-.56.64-1.05 1.68-.92 2.67.97.08 1.96-.49 2.56-1.22z"/></svg><span>{{ __('أضف إلى Apple Wallet') }}</span></a>
+                    <a id="mOfferGoogle" href="#" class="hidden items-center justify-center gap-2 rounded-xl bg-black px-3 py-3 text-sm font-semibold text-white ring-1 ring-white/20" data-offer-wallet="google"><svg class="size-5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.35 11.1H12v2.98h5.38c-.24 1.38-1.65 4.04-5.38 4.04-3.24 0-5.88-2.68-5.88-5.98S8.76 6.16 12 6.16c1.84 0 3.08.79 3.78 1.46l2.58-2.48C16.7 3.6 14.56 2.67 12 2.67 6.84 2.67 2.67 6.84 2.67 12S6.84 21.33 12 21.33c5.39 0 8.96-3.79 8.96-9.12 0-.61-.07-1.08-.15-1.55z"/></svg><span>{{ __('أضف إلى Google Wallet') }}</span></a>
+                    <button type="button" id="mOfferMore" class="hidden text-xs text-slate-500 underline-offset-2 hover:underline">{{ __('جهاز آخر؟ اعرض المحفظتين') }}</button>
+                    <button type="button" class="btn btn-ghost w-full" data-offer-later>{{ __('لاحقًا') }}</button>
+                </div>
+            </div>
+        </dialog>
+    @endif
     <dialog id="mZoom" class="m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden bg-black p-0 text-white backdrop:bg-black" aria-label="{{ __('صور الصنف') }}">
         <div id="zSlides" class="flex h-full snap-x snap-mandatory overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"></div>
         <span class="absolute start-3 top-[max(0.75rem,env(safe-area-inset-top))] rounded-full bg-black/60 px-2.5 py-1 text-sm tabular-nums"><bdi id="zCount" dir="ltr"></bdi></span>
@@ -929,7 +955,7 @@
                 'waiter' => __('أُبلغ النادل، وسيأتيك قريبًا'), 'bill' => __('طلبت الحساب، وسيحضره النادل'), 'sent' => $direct ? __('وصل طلبك إلى المطبخ') : __('أُرسل طلبك'), 'called' => __('وصل طلبك إلى الموظفين'),
                 'opt_title' => __('اختر الخيار'), 'reset' => __('إعادة تعيين'), 'done' => __('مكتمل'), 'with' => __('يُطلب معه'), 'add_x' => __('أضف «:x»'), 'pick' => __('اختر «:g».'), 'max' => __('«:g»: :n على الأكثر.'), 'one' => __('اختر واحدًا'), 'upto' => __('حتى :n'), 'req' => __('إجباري'), 'opt' => __('اختياري'),
                 'table' => __('طلب الطاولة رقم :n'), 'total' => __('الإجمالي حتى الآن'), 'remove' => __('حذف'), 'net' => __('تعذّر الاتصال. أعد المحاولة.'),
-                'empty' => __('السلة فارغة.'), 'cal' => __(':n سعرة'), 'out' => __('نفد اليوم'), 'ask' => $table ? __('اطلبه من النادل') : (empty($contact['store']) ? __('اطلبه عند الصندوق') : __('اطلبه أونلاين أو عند الصندوق')), 'held' => __('سُجّل طلبك على الطاولة، ويصل المطبخ بعد الدفع عند الصندوق.'),
+                'empty' => __('السلة فارغة.'), 'cal' => __(':n سعرة'), 'out' => __('نفد اليوم'), 'na' => __('غير متاح حاليًا'), 'na_back' => __('غير متاح حاليًا · يعود :d'), 'na_phone' => __('اكتب رقم جوالك لنرسل لك التنبيه.'), 'ask' => $table ? __('اطلبه من النادل') : (empty($contact['store']) ? __('اطلبه عند الصندوق') : __('اطلبه أونلاين أو عند الصندوق')), 'held' => __('سُجّل طلبك على الطاولة، ويصل المطبخ بعد الدفع عند الصندوق.'),
             ]);
             const LOGO = @js($logo), BRAND = @js($brand), TAGS = @js($tags), SHOW = @js($show), BADGES = @js($d['badges']), ALG = @js($allergens), ADD_DIRECT = @js($d['add_button'] === 'add' && $ordering);
             const G = @js(['allergens' => __('مسببات الحساسية'), 'nutrition' => __('القيمة الغذائية لكل 100'), 'specs' => __('المواصفات'), 'kg' => __('كغ'), 'per_kg' => __('السعر للكيلو'),
@@ -1187,8 +1213,25 @@
                 $('mNav').innerHTML = '';
                 paintMedia(); paintInfo(); paintOpts(); paintMods(); paintRel(); paintNav();
                 $('mItemBody').classList.toggle('hidden', !cur.mods.length && !cur.opts && !$('mCartBtn') && !$('mRel').innerHTML); // العرض فقط بلا خيارات: لا شيء يُختار
-                paintItem(); $('mItemBody').scrollTop = 0; if (!$('mItem').open) $('mItem').showModal();
+                paintItem(); paintNa(); $('mItemBody').scrollTop = 0; if (!$('mItem').open) $('mItem').showModal();
             }
+            // «غير متاح حاليًا» (TAS-3409): موعد العودة إن حُدد، و«نبّهني عند الإتاحة» بدل الإضافة إلى السلة
+            const NURL = @js(route('branch.menu.account.notify', $branch->menuKey(), false));
+            function paintNa() {
+                const na = cur.out && cur.na;
+                $('mBuy').classList.toggle('hidden', !!na); $('mNa').classList.toggle('hidden', !na); $('mItemNa').classList.toggle('hidden', !na);
+                $('mNote').parentElement.style.display = na ? 'none' : ''; // لا ملاحظة لصنف لا يُطلب
+                if (na && !$('mRel').innerHTML) $('mItemBody').classList.add('hidden');
+                if (!na) return;
+                $('mItemNa').textContent = cur.na.back ? T.na_back.replace(':d', cur.na.back) : T.na;
+                $('mNaPhone').value = ''; $('mNaPhone').classList.toggle('hidden', !!(typeof acc !== 'undefined' && acc?.customer?.phone));
+            }
+            $('mNaBtn').addEventListener('click', async () => {
+                const phone = $('mNaPhone').classList.contains('hidden') ? null : $('mNaPhone').value.trim();
+                if (phone === '') { $('mNaPhone').focus(); return toast(T.na_phone); }
+                $('mNaBtn').disabled = true;
+                try { const d = await post(NURL, {product_id: cur.id, phone}); $('mItem').close(); toast(d.message); } catch (e) { toast(e.message); } finally { $('mNaBtn').disabled = false; }
+            });
             // خيارات الشراء (TAS-3046): اختيار واحد إجباري، لكل خيار اسمه ووصفه وسعره، والنافد معطّل
             function paintOpts() {
                 $('mOpts').innerHTML = cur.opts ? `<fieldset data-sec="opt" class="scroll-mt-3"><legend class="mb-1.5 flex w-full items-center justify-between text-sm font-bold"><span>${esc(cur.otitle || T.opt_title)}</span><span class="text-xs font-normal text-slate-500">${T.req} · ${T.one}</span></legend><div class="space-y-1.5">
@@ -1605,7 +1648,31 @@
                 if (!AURL) return;
                 try { const r = await fetch(AURL, {headers: {Accept: 'application/json'}, cache: 'no-store'}); if (r.ok) setAcc(await r.json()); } catch {}
             }
-            function setAcc(d) { acc = d; paintWho(); paintPts(); paintHdrAcct(); paintActive(); if ($('mAcct')?.open) paintAcct(); }
+            function setAcc(d) { acc = d; paintWho(); paintPts(); paintHdrAcct(); paintActive(); if ($('mAcct')?.open) paintAcct(); paintOffer(); }
+            // بطاقة الولاء عند الدخول (TAS-3409): مرة واحدة بعد إغلاق أي نافذة مفتوحة، ولا تعود بعد إضافتها أو «لاحقًا»
+            const OURL = @js($acct ? route('branch.menu.account.card-seen', $branch->menuKey(), false) : null);
+            let offerShown = false;
+            function paintOffer() {
+                const o = acc?.card_offer, dlg = $('mOffer');
+                if (!o || !dlg || offerShown || document.querySelector('dialog[open]')) return;
+                offerShown = true;
+                $('mOfferPts').textContent = (acc.points?.balance || 0).toLocaleString('en');
+                $('mOfferWorth').textContent = +acc.points?.worth ? money(acc.points.worth) : '';
+                $('mOfferName').textContent = acc.customer?.name || '';
+                const only = o.apple && o.google && ['apple', 'google'].includes(o.os) ? o.os : null;
+                const show = (el, url, on) => { el.href = url || '#'; el.classList.toggle('hidden', !url || !on); el.classList.toggle('flex', !!url && on); };
+                show($('mOfferApple'), o.apple, only !== 'google'); show($('mOfferGoogle'), o.google, only !== 'apple');
+                $('mOfferMore').classList.toggle('hidden', !only);
+                dlg.showModal();
+            }
+            if ($('mOffer')) {
+                $('mOffer').addEventListener('close', () => { if (acc) acc.card_offer = null; fetch(OURL, {method: 'POST', keepalive: true, headers: {Accept: 'application/json', 'X-CSRF-TOKEN': csrf}}).catch(() => {}); });
+                $('mOffer').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+                $('mOffer').querySelector('[data-offer-later]').addEventListener('click', () => $('mOffer').close());
+                $('mOfferMore').addEventListener('click', () => { [$('mOfferApple'), $('mOfferGoogle')].forEach(a => { if (a.getAttribute('href') !== '#') { a.classList.remove('hidden'); a.classList.add('flex'); } }); $('mOfferMore').classList.add('hidden'); });
+                $('mOffer').querySelectorAll('[data-offer-wallet]').forEach(a => a.addEventListener('click', () => setTimeout(() => $('mOffer').close(), 300)));
+                $('mAcct')?.addEventListener('close', () => setTimeout(paintOffer, 250));
+            }
             // زر الحساب في الشريط العلوي (TAS-3392): «دخول» للزائر، والاسم الأول للعميل الداخل
             function paintHdrAcct() { const l = document.querySelector('[data-acct-label]'); if (l) l.textContent = acc?.customer ? acc.customer.name.split(' ')[0] : AT.signin; }
             function paintPts() {

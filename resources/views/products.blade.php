@@ -7,6 +7,7 @@
             <div class="absolute end-0 z-40 mt-2 w-60 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900" role="menu">
                 <a role="menuitem" id="listExport" href="{{ request()->fullUrlWithQuery(['export' => 'xlsx', 'page' => null]) }}" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800" title="{{ __('تصدير القائمة الحالية إلى Excel بالتصفية والبحث الحاليين، وبأعمدة قالب الاستيراد') }}">{{ __('تصدير Excel') }}</a>
                 @if ($canImport)<a role="menuitem" href="{{ route('imports.index', ['type' => 'products']) }}" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800">{{ __('استيراد') }}</a>@endif
+                @if ($menuOn)<a role="menuitem" href="{{ route('products.waitlist') }}" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800" data-waitlist-link>{{ __('بانتظار الإتاحة') }}@if ($waitingCount)<span class="ms-auto rounded-full bg-slate-900 px-2 text-xs font-bold text-white dark:bg-white dark:text-slate-900">{{ $waitingCount }}</span>@endif</a>@endif
                 @if ($canLabels)<a role="menuitem" href="{{ route('labels.index') }}" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800">{{ __('ملصقات') }}</a>@endif
                 @if ($canStock)<button type="button" role="menuitem" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800" onclick="this.closest('details').open = false; document.getElementById('dlg-cats').showModal()">{{ __('التصنيفات') }}</button>@endif
             </div>
@@ -302,6 +303,9 @@
                     @endforeach
                 </div>
             </fieldset>
+            {{-- «غير متاح حاليًا» (TAS-3409): يبقى في المنيو بشارته و«نبّهني عند الإتاحة» ولا يُطلب، حتى تلغيه أو يحين موعد عودته --}}
+            <label class="fd-check sm:col-span-2"><input type="hidden" name="unavailable" value="0"><input type="checkbox" name="unavailable" value="1" data-unavailable><span><span class="block font-medium">{{ __('غير متاح حاليًا') }}</span><span class="text-xs text-slate-500">{{ __('يظهر في المنيو بشارة «غير متاح حاليًا» وزر «نبّهني عند الإتاحة»، ويصل تنبيه واحد لمن ينتظره حين تتيحه. يختلف عن «نفد اليوم» في الفرع.') }}</span></span></label>
+            <div data-back-at hidden><label class="label" for="p-back">{{ __('موعد العودة (اختياري)') }}</label><input id="p-back" name="back_at" type="datetime-local" class="input" dir="ltr"><p class="mt-1 text-xs text-slate-500">{{ __('يُتاح تلقائيًا في هذا الموعد.') }}</p></div>
             <div><label class="label" for="p-cal">{{ __('السعرات الحرارية') }}</label><input id="p-cal" name="calories" type="number" min="0" max="9999" step="1" class="input" dir="ltr" placeholder="{{ __('مثال: 450') }}"></div>
             @if ($sections['allergens'] === 'menu')
                 <input type="hidden" name="allergens_form" value="1">
@@ -586,6 +590,9 @@
             videoCall('POST', fd);
         }
         function videoRemove() { if (confirm(__('حذف فيديو الصنف؟'))) videoCall('DELETE'); }
+        // «غير متاح حاليًا» (TAS-3409): موعد العودة يظهر مع الخيار
+        function syncBack() { const c = document.querySelector('#dlg-product [data-unavailable]'), b = document.querySelector('#dlg-product [data-back-at]'); if (c && b) b.hidden = !c.checked; }
+        document.addEventListener('change', e => { if (e.target.matches?.('[data-unavailable]')) syncBack(); });
         function openProduct(values, action = null) {
             if (!action && !values.type) values = {...values, type: @js($defaultType)};
             openForm('dlg-product', values, action);
@@ -598,7 +605,7 @@
             (values.units || []).forEach(u => addUnitRow(u));
             for (const [b, prices] of Object.entries(values.branch_prices || {})) for (const [k, v] of Object.entries(prices)) bpValues[`branch_prices[${b}][${k}]`] = v;
             document.getElementById('bpBody').innerHTML = '';
-            syncUnits(); syncWarranty(f);
+            syncUnits(); syncWarranty(f); syncBack();
             // الصنف الأب: الباركود والوحدات والنوع على المتغيرات
             f.querySelectorAll('[data-new-only]').forEach(el => el.hidden = !!action);
             syncOpening(f);

@@ -6,15 +6,22 @@ use App\Models\Branch;
 use App\Models\OnlineOrder;
 use App\Models\Party;
 use App\Models\TableRequest;
+use App\Services\BackInStock;
 use App\Services\BranchMenu;
 use App\Services\CustomerAccounts;
 use App\Services\Loyalty;
 use App\Services\MenuOrdering;
 use App\Services\MenuSlug;
+use App\Services\OnlineOrderService;
 use App\Services\StoreCustomers;
 use App\Support\MenuReceipt;
+use App\Models\WalletPass;
+use App\Support\Countries;
 use App\Support\StoreDomain;
+use App\Wallet\ApplePass;
 use App\Wallet\CustomerWallet;
+use App\Wallet\Device;
+use App\Wallet\GoogleWallet;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -66,6 +73,30 @@ class MenuAccountController extends Controller
         return response()->json($this->me($branch));
     }
 
+    /** «نبّهني عند الإتاحة» (TAS-3409): بجوال العميل المسجّل، أو بالرقم الذي يكتبه الزائر */
+    public function notify(Request $request, string $token): JsonResponse
+    {
+        $branch = $this->branch($token);
+        $party = StoreCustomers::current($branch->establishment_id);
+        $data = $request->validate(['product_id' => ['required', 'integer'], 'phone' => [$party?->phone ? 'nullable' : 'required', 'string', 'max:20']], [], ['phone' => __('الجوال')]);
+        $phone = filled($data['phone'] ?? null) ? OnlineOrderService::phone($data['phone']) : OnlineOrderService::phone((string) $party?->phone);
+        if (! $phone) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['phone' => Countries::invalidMessage()]);
+        }
+        BackInStock::subscribe($branch, (int) $data['product_id'], $phone, $party);
+
+        return response()->json(['ok' => true, 'message' => __('سنرسل لك تنبيهًا واحدًا على :phone حين يتوفر.', ['phone' => $phone])]);
+    }
+
+    /** أغلق العميل نافذة بطاقة الولاء أو أضافها: لا تُعرض ثانية */
+    public function cardSeen(string $token): JsonResponse
+    {
+        $branch = $this->branch($token);
+        StoreCustomers::current($branch->establishment_id)?->forceFill(['wallet_offer_seen_at' => now()])->save();
+
+        return response()->json(['ok' => true]);
+    }
+
     public function show(string $token): JsonResponse
     {
         return response()->json($this->me($this->branch($token)));
@@ -97,6 +128,16 @@ class MenuAccountController extends Controller
         $party->setRelation('establishment', $est);
         $card = CustomerWallet::card($party, MenuOrdering::store($branch));
         $out['wallet'] = array_filter(array_intersect_key($card, array_flip(['balance', 'prepaid', 'cashback', 'credit']))) + ['card_url' => Loyalty::enabled($est) ? $card['card_url'] : null];
+        // بطاقة الولاء عند الدخول (TAS-3409): نافذة بنقاطه وزرّي المحفظة، حتى يضيفها إلى جهاز أو يغلقها
+        $out['card_offer'] = null;
+        if (Loyalty::enabled($est) && ! $party->wallet_offer_seen_at && (ApplePass::enabled() || GoogleWallet::enabled())) {
+            $pass = WalletPass::for($party);
+            if (! $pass->google_issued_at && ! $pass->devices()->exists()) {
+                $out['card_offer'] = ['url' => $pass->publicUrl(), 'os' => Device::wallet(),
+                    'apple' => ApplePass::enabled() ? StoreDomain::route('wallet.apple', $pass->serial, true, $est) : null,
+                    'google' => GoogleWallet::enabled() ? StoreDomain::route('wallet.google', $pass->serial, true, $est) : null];
+            }
+        }
 
         return $out;
     }

@@ -325,6 +325,12 @@ Artisan::command('appointments:expire', function () {
 })->purpose('إلغاء المواعيد التي لم يكتمل دفع عربونها في المهلة');
 Schedule::command('appointments:expire')->everyFiveMinutes()->withoutOverlapping();
 
+// «غير متاح حاليًا» (TAS-3409): الأصناف التي حان موعد عودتها تُتاح، ويصل إشعارها لمن ينتظرها
+Artisan::command('products:back-in-stock', function () {
+    $this->info('الأصناف المتاحة: '.\App\Services\BackInStock::release());
+})->purpose('إتاحة الأصناف التي حان موعد عودتها وإشعار من ينتظرها');
+Schedule::command('products:back-in-stock')->everyFiveMinutes()->withoutOverlapping();
+
 // Webhooks الصادرة (TAS-3371): إعادة المحاولات المستحقة وما لم يلتقطه الطابور
 Artisan::command('webhooks:retry', function (\App\PublicApi\Webhooks $webhooks) {
     $this->info('أُرسل: '.$webhooks->retryDue());

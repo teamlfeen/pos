@@ -60,12 +60,22 @@ class Product extends Model
         static::saving(fn (Product $p) => $p->drug_key = \App\Services\Alternatives::drugKey($p->drug_ingredient, $p->drug_strength));
         // BUG-3571: تغيير التكلفة يعيد تقييم الكمية الموجودة، فيبقى حساب المخزون = الكمية × التكلفة (الشراء يحسبها في StockService)
         static::updated(function (Product $p) {
+            // «غير متاح حاليًا» (TAS-3409): عند إتاحته يصل إشعار واحد لكل من ينتظره، من أي مكان أُتيح (الصفحة أو MCP أو موعد العودة)
+            if ($p->wasChanged('unavailable_at') && $p->unavailable_at === null && $p->getOriginal('unavailable_at') !== null) {
+                \App\Jobs\NotifyBackInStock::dispatch($p->id)->afterCommit();
+            }
             if ($p->type === 'stock' && $p->wasChanged('cost') && ! $p->costFromPurchase) {
                 $q = CostRevaluation::onHand($p);
                 $old = (float) $p->getOriginal('cost');
                 CostRevaluation::record($p, $q, $old, (float) $p->cost, $q * ((float) $p->cost - $old), 'manual');
             }
         });
+    }
+
+    /** «غير متاح حاليًا» (TAS-3409): موقوف ولم يحن موعد عودته */
+    public function isUnavailable(): bool
+    {
+        return $this->unavailable_at !== null && ($this->back_at === null || $this->back_at->isFuture());
     }
 
     /** التكلفة الجديدة من متوسط الشراء: StockService يسجّل إعادة التقييم بنفسه */
@@ -103,6 +113,7 @@ class Product extends Model
             'is_weighed' => 'boolean',
             'vat_rate' => 'decimal:2',
             'is_active' => 'boolean',
+            'unavailable_at' => 'datetime', 'back_at' => 'datetime',
             'is_sellable' => 'boolean',
             'no_discount' => 'boolean',
             'store_note' => 'boolean',
@@ -293,6 +304,8 @@ class Product extends Model
             'barcodes' => $this->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? '×'.(float) $b->quantity : ''))->join("\n"),
             'has_units' => $this->units->isNotEmpty(),
             'menu_tags' => $this->menu_tags ?? [],
+            // «غير متاح حاليًا» وموعد عودته بتوقيت العرض (TAS-3409)
+            'unavailable' => $this->unavailable_at !== null, 'back_at' => $this->back_at?->tz(config('app.display_timezone'))->format('Y-m-d\TH:i'),
             // البدائل والمنتجات المشابهة وبيانات الدواء (TAS-2980)
             'relations_url' => $this->id ? route('products.relations', $this) : null, // صفوف البدائل تُجلب عند فتح النافذة
             ...$this->only(['drug_ingredient', 'drug_strength', 'drug_form', 'drug_maker', 'sfda_no', 'rx_required', 'sbs_code', 'nphies_type']),

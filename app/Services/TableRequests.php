@@ -60,7 +60,7 @@ class TableRequests
         $est = $branch->establishment;
         $out = SoldOutItem::ids($branch->id);
         $incl = (bool) $est->prices_include_vat;
-        $products = Product::with('branchPrices', 'taxRate', 'parent:id,name,name_en,description,description_en,image_path,gallery,option_images,variant_options', 'modifierGroups', 'brand:id,name')
+        $products = Product::with('branchPrices', 'taxRate', 'parent:id,name,name_en,description,description_en,image_path,gallery,option_images,variant_options,unavailable_at,back_at', 'modifierGroups', 'brand:id,name')
             ->where(['establishment_id' => $est->id, 'is_active' => true, 'is_sellable' => true])->orderBy('name')->get();
         $cats = Category::query()->where('establishment_id', $est->id)->orderBy('sort')->orderBy('name')->get(['id', 'public_id', 'name', 'name_en', 'image_path', 'icon'])->keyBy('id');
         // الأسماء بلغة القائمة: الإنجليزي إن كُتب، وإلا العربي
@@ -86,9 +86,12 @@ class TableRequests
                 continue;
             }
             $cid = $p->category_id && isset($cats[$p->category_id]) ? (int) $p->category_id : 0;
+            $na = BackInStock::unavailable($p);
             $groups[$cid][] = [
                 'id' => $p->id, 'name' => $p->parent_id ? trim(($p->parent ? $tr($p->parent) : '').' — '.$optLabel($p), ' —') : $tr($p),
-                'desc' => ($d = RichText::plain($tr($p, 'description'))) !== '' ? mb_substr($d, 0, 240) : null, 'img' => $p->imageUrl(), 'thumb' => $p->thumbUrl(), 'price' => $price, 'out' => in_array($p->id, $out, true),
+                'desc' => ($d = RichText::plain($tr($p, 'description'))) !== '' ? mb_substr($d, 0, 240) : null, 'img' => $p->imageUrl(), 'thumb' => $p->thumbUrl(), 'price' => $price, 'out' => $na || in_array($p->id, $out, true),
+                // «غير متاح حاليًا» (TAS-3409): يظهر بشارته وموعد عودته و«نبّهني عند الإتاحة»، ولا يُطلب
+                'na' => $na ? ['back' => BackInStock::backAt($p)] : null,
                 'tags' => array_values(array_intersect(array_keys(Product::MENU_TAGS), $p->menu_tags ?? [])), 'cal' => $p->calories,
                 // المنيو الإبداعي (TAS-2973): الاسم باللغة الأخرى تحت الاسم، وأيقونة الصنف
                 'name2' => $p->parent_id ? null : (($o = $en ? $p->name : $p->name_en) && $o !== $tr($p) ? $o : null), 'icon' => $p->menu_icon,
@@ -154,7 +157,8 @@ class TableRequests
                 'img' => $opts->firstWhere('img')['img'] ?? null, 'thumb' => $opts->firstWhere('img')['thumb'] ?? null,
                 'price' => (float) ($prices->min() ?? $opts->min('price')), 'from' => $prices->unique()->count() > 1,
                 'out' => $opts->every(fn ($o) => $o['out']),
-                'otitle' => $first['otitle'] ?? null, 'opts' => $opts->map(fn ($o) => ['id' => $o['id'], 'name' => $o['opt'], 'desc' => $o['odesc'], 'price' => $o['price'], 'out' => $o['out'], 'q' => $o['q'], 'mods' => $o['mods'], 'img' => $o['img'], 'thumb' => $o['thumb'] ?? $o['img'],
+                'na' => $opts->every(fn ($o) => $o['na']) ? $first['na'] : null,
+                'otitle' => $first['otitle'] ?? null, 'opts' => $opts->map(fn ($o) => ['id' => $o['id'], 'name' => $o['opt'], 'desc' => $o['odesc'], 'price' => $o['price'], 'out' => $o['out'], 'na' => (bool) $o['na'], 'q' => $o['q'], 'mods' => $o['mods'], 'img' => $o['img'], 'thumb' => $o['thumb'] ?? $o['img'],
                     // صور الخيار نفسه وفيديوه (null يمحو معرض الخيار الأول عند التبديل)، وما يُطلب معه
                     'gallery' => $o['gallery'] ?? null, 'video' => $o['video'] ?? null, 'rel' => $o['rel'] ?? null])->all(),
             ] + $first, array_flip(['parent', 'opt', 'odesc', 'sort', 'pname', 'pdesc']));
@@ -211,7 +215,7 @@ class TableRequests
     public function lines(Branch $branch, array $lines): array
     {
         $est = $branch->establishment;
-        $products = Product::with('branchPrices', 'taxRate', 'modifierGroups')->where(['establishment_id' => $est->id, 'is_active' => true, 'is_sellable' => true])
+        $products = Product::with('branchPrices', 'taxRate', 'modifierGroups', 'parent:id,unavailable_at,back_at')->where(['establishment_id' => $est->id, 'is_active' => true, 'is_sellable' => true])
             ->whereIn('id', array_column($lines, 'product_id'))->get()->keyBy('id');
         $out = SoldOutItem::ids($branch->id);
         $layout = BranchMenu::for($branch);
@@ -222,6 +226,9 @@ class TableRequests
             BranchMenu::assertVisible($branch, $p, $layout);
             if (in_array($p->id, $out, true)) {
                 throw ValidationException::withMessages(['items' => __('«:name» نفد اليوم. احذفه من السلة.', ['name' => $p->name])]);
+            }
+            if (BackInStock::unavailable($p)) {
+                throw ValidationException::withMessages(['items' => __('«:name» غير متاح حاليًا. احذفه من السلة.', ['name' => $p->name])]);
             }
             $mods = Modifiers::resolve($p, (array) ($l['modifiers'] ?? []));
             $qty = round((float) $l['quantity'], 3);
