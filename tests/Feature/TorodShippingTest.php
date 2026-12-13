@@ -318,8 +318,9 @@ class TorodShippingTest extends TestCase
         $body = ['order_id' => '79586149', 'tracking_id' => '337476432479', 'status' => 'Delivered', 'date_time' => '2026-12-03 13:00:00',
             'description' => 'Shipment delivered', 'torod_description' => 'Delivered', 'torod_description_ar' => 'تم التوصيل'];
 
-        $this->postJson($url, $body)->assertStatus(401);
-        $this->postJson($url, $body, ['Authorization' => 'wrong'])->assertStatus(401);
+        $this->get($url)->assertOk();
+        $this->postJson($url, $body)->assertOk()->assertJson(['matched' => false]);
+        $this->postJson($url, $body, ['Authorization' => 'wrong'])->assertOk()->assertJson(['matched' => false]);
         $this->assertSame('created', $order->fresh()->shipment_status);
 
         $this->postJson($url, $body, ['Authorization' => 'sec-1'])->assertOk()->assertJson(['matched' => true]);

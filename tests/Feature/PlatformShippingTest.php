@@ -247,7 +247,14 @@ class PlatformShippingTest extends TestCase
             'party_id' => Party::where('establishment_id', $this->store->establishment_id)->value('id'), 'number' => 'WEB-T1', 'customer_name' => 'سارة', 'customer_phone' => '0551112233',
             'fulfilment' => 'delivery', 'shipping_carrier_id' => $c->id, 'awb' => 'TR-77', 'status' => 'out_for_delivery', 'shipment_status' => 'created', 'subtotal' => 10, 'total' => 10]);
         $hook = route('shipping.torod-platform-webhook');
-        $this->postJson($hook, ['tracking_id' => 'TR-77', 'status' => 'DELIVERED'], ['Authorization' => 'wrong'])->assertUnauthorized();
+        config(['brand.hosts.pos' => 'pos.lfeen.com', 'brand.hosts.admin' => 'adminpos.lfeen.com']);
+        $this->assertSame('https://pos.lfeen.com/api/shipping/torod-platform', \App\Http\Controllers\Admin\ShippingSettingsController::webhookUrl());
+        config(['brand.hosts.pos' => null, 'brand.hosts.admin' => null]);
+        $this->get($hook)->assertOk(); // تحقق طرود عند حفظ الرابط (BUG: «تأكد من أن الرد يأتيك بكود 200»)
+        $this->postJson($hook)->assertOk()->assertJson(['matched' => false]);
+        $this->postJson($hook, ['tracking_id' => 'TR-77', 'status' => 'DELIVERED'], ['Authorization' => 'wrong'])->assertOk()->assertJson(['matched' => false]);
+        $this->postJson($hook, ['tracking_id' => 'TR-77'], ['Authorization' => 'plat-sec'])->assertOk()->assertJson(['matched' => false]);
+        $this->assertSame('created', $order->fresh()->shipment_status);
         $this->postJson($hook, ['tracking_id' => 'TR-77', 'status' => 'DELIVERED', 'torod_description_ar' => 'تم التسليم'], ['Authorization' => 'plat-sec'])->assertOk()->assertJson(['matched' => true]);
         $this->assertSame('delivered', $order->fresh()->shipment_status);
     }

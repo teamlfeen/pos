@@ -10,6 +10,7 @@ use App\Shipping\Carriers;
 use App\Shipping\PlatformOto;
 use App\Shipping\PlatformTorod;
 use App\Shipping\ShippingException;
+use App\Support\Brand;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,6 +20,14 @@ use Illuminate\View\View;
 /** شحن لفين (TAS-2858): حساب طرود للمنصة (مفاتيح مشفّرة، وتجربة/إنتاج، وفحص الربط)، والمتاجر المفعّلة، وتكلفة شحناتها */
 class ShippingSettingsController extends Controller
 {
+    /** رابط إشعارات طرود على نطاق اللوحة pos لا نطاق المنصة adminpos (BUG-4010) */
+    public static function webhookUrl(): string
+    {
+        $path = route('shipping.torod-platform-webhook', [], false);
+
+        return ($root = Brand::root('pos')) ? $root.$path : url($path);
+    }
+
     public function edit(): View
     {
         $s = PlatformTorod::settings();
@@ -27,7 +36,7 @@ class ShippingSettingsController extends Controller
 
         return view('admin.shipping', [
             'settings' => $s, 'enabled' => PlatformTorod::enabled(), 'hasKeys' => filled($s['client_id'] ?? null) && filled($s['client_secret'] ?? null),
-            'webhook' => route('shipping.torod-platform-webhook'),
+            'webhook' => self::webhookUrl(),
             // الربط السابق وشركات المتاجر عبر حساب المنصة (TAS-3388)
             'stores' => ShippingCarrier::with('store:id,name,slug,establishment_id')->latest('id')->get()
                 ->filter(fn ($c) => in_array($c->code, Carriers::LEGACY, true) || $c->viaPlatform())->sortByDesc(fn ($c) => $c->code !== 'torod')->values(),

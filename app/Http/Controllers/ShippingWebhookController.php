@@ -11,6 +11,8 @@ use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Validator;
 
 /** إشعارات شركات الشحن بتحديث الحالة (TAS-2845) */
 class ShippingWebhookController extends Controller
@@ -18,12 +20,17 @@ class ShippingWebhookController extends Controller
     /**
      * طرود: ‎{order_id, tracking_id, status, date_time, description, torod_description(_ar)}‎ وترويسة Authorization = المفتاح السري للحساب.
      * لكل شركة رابطها (public_id) فتُطابَق مفاتيحها وطلباتها هي فقط.
+     * طرود لا يقبل الرابط إلا إذا رد بـ 200 (ومنه طلب التحقق عند حفظه)، فالرد 200 دائمًا،
+     * وما لا يحمل المفتاح الصحيح أو ينقصه شيء يُتجاهل ويُسجَّل فلا يغيّر شيئًا.
      */
     public function torod(Request $request, string $carrier): JsonResponse
     {
+        if (! $request->isMethod('post')) {
+            return response()->json(['ok' => true]);
+        }
         $c = ShippingCarrier::where('public_id', $carrier)->where('code', 'torod')->first();
         if (! $c || ! self::authorized($request, (string) ($c->credentials['client_secret'] ?? ''))) {
-            return response()->json(['ok' => false], 401);
+            return self::ignored($request, 'unauthorized');
         }
 
         return $this->apply($request, [$c->id]);
@@ -32,6 +39,9 @@ class ShippingWebhookController extends Controller
     /** شحن لفين (TAS-2858): رابط واحد لحساب المنصة، وطلبات كل المتاجر التي فعّلته */
     public function platform(Request $request): JsonResponse
     {
+        if (! $request->isMethod('post')) {
+            return response()->json(['ok' => true]);
+        }
         $s = PlatformTorod::settings();
         try {
             $secret = filled($s['client_secret'] ?? null) ? Crypt::decryptString($s['client_secret']) : '';
@@ -39,7 +49,7 @@ class ShippingWebhookController extends Controller
             $secret = '';
         }
         if (! self::authorized($request, $secret)) {
-            return response()->json(['ok' => false], 401);
+            return self::ignored($request, 'unauthorized');
         }
 
         // «كل شركات الشحن» والشركات عبر حساب المنصة (TAS-3388)
@@ -53,13 +63,24 @@ class ShippingWebhookController extends Controller
         return $secret !== '' && hash_equals($secret, $given);
     }
 
+    private static function ignored(Request $request, string $reason): JsonResponse
+    {
+        Log::warning('shipping webhook ignored', ['reason' => $reason, 'path' => $request->path(), 'has_auth' => $request->hasHeader('Authorization'), 'keys' => array_keys($request->all())]);
+
+        return response()->json(['ok' => true, 'matched' => false]);
+    }
+
     private function apply(Request $request, array $carrierIds): JsonResponse
     {
-        $data = $request->validate([
+        $v = Validator::make($request->all(), [
             'order_id' => ['nullable', 'string', 'max:40'], 'tracking_id' => ['nullable', 'string', 'max:60'], 'status' => ['required', 'string', 'max:60'],
             'date_time' => ['nullable', 'string', 'max:40'], 'description' => ['nullable', 'string', 'max:500'],
             'torod_description' => ['nullable', 'string', 'max:500'], 'torod_description_ar' => ['nullable', 'string', 'max:500'],
         ]);
+        if ($v->fails()) {
+            return self::ignored($request, 'invalid'); // إشعار تجريبي أو ناقص
+        }
+        $data = $v->validated();
         $order = OnlineOrder::whereIn('shipping_carrier_id', $carrierIds ?: [0])
             ->where(fn ($q) => $q->when($data['tracking_id'] ?? null, fn ($q, $t) => $q->orWhere('awb', $t))->when($data['order_id'] ?? null, fn ($q, $o) => $q->orWhere('carrier_ref', $o)))
             ->first();

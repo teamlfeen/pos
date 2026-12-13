@@ -50,11 +50,11 @@ Route::post('/hooks/{provider}/{token}', [StoreIntegrationController::class, 'we
     ->where(['provider' => 'zid|salla', 'token' => '[A-Za-z0-9]{48}'])->middleware('throttle:240,1')->name('integrations.webhook');
 
 // شحن لفين (TAS-2858): رابط واحد لحساب طرود للمنصة، والمفتاح السري للمنصة في ترويسة Authorization
-Route::post('/shipping/torod-platform', [ShippingWebhookController::class, 'platform'])
+Route::match(['get', 'post'], '/shipping/torod-platform', [ShippingWebhookController::class, 'platform'])
     ->middleware('throttle:240,1')->name('shipping.torod-platform-webhook');
 
 // تحديث حالة الشحنة من طرود (TAS-2845): رابط لكل شركة شحن، والمفتاح السري في ترويسة Authorization
-Route::post('/shipping/torod/{carrier}', [ShippingWebhookController::class, 'torod'])
+Route::match(['get', 'post'], '/shipping/torod/{carrier}', [ShippingWebhookController::class, 'torod'])
     ->wherePublicId('carrier')->middleware('throttle:240,1')->name('shipping.torod-webhook');
 
 // رابط الدفع العام بشكل باك إقامتك (TAS-2822): التفاصيل، وفتح الجلسة، والنتيجة
