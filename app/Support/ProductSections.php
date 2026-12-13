@@ -11,6 +11,7 @@ use App\Models\Establishment;
  * - menu: قائمة الطعام لنشاط المطاعم والمقاهي مع إضافة المطعم.
  * - allergens: مكان مسببات الحساسية (grocery، أو menu للمطعم بلا نشاط أغذية، أو null).
  * - video: مكان فيديو الصنف (store، ثم menu، ثم grocery، أو null).
+ * - sizes: دليل المقاسات وجداوله الجاهزة لأنشطة الأزياء والملابس والرياضة فقط، لا للمطعم أو البقالة (TAS-3429).
  */
 class ProductSections
 {
@@ -19,6 +20,11 @@ class ProductSections
 
     /** أنشطة تبيع أدوية: قسم «بيانات الدواء» والبحث بالمادة الفعالة (TAS-2980) */
     public const DRUG_KINDS = ['pharmacy', 'medical_supplies', 'medical_center', 'hospital', 'clinic'];
+
+    /** أنشطة تحتاج دليل المقاسات (TAS-3429): قطاعا الأزياء والرياضة، والمجوهرات (مقاسات الخواتم) */
+    public const SIZE_SECTORS = ['fashion', 'sports'];
+
+    public const SIZE_KINDS = ['jewelry', 'toys_gifts'];
 
     public static function for(Establishment $est): array
     {
@@ -38,6 +44,7 @@ class ProductSections
             'menu' => $menu,
             'grocery' => $grocery,
             'drug' => self::drugOn($est, $acts),
+            'sizes' => $acts->contains(fn ($a) => in_array(ActivityCatalog::sectorOf($a->kind), self::SIZE_SECTORS, true) || in_array($a->kind, self::SIZE_KINDS, true)),
             'allergens' => $grocery ? 'grocery' : ($menu ? 'menu' : null),
             'video' => ! $shows ? null : ($store ? 'store' : ($menu ? 'menu' : ($grocery ? 'grocery' : 'basic'))),
         ];

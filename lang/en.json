@@ -7649,7 +7649,7 @@
     "ألوان النظام وخطه في لوحة التحكم ونقطة البيع وصفحة الدخول على نطاق متجرك، ولا يتغير شيء في الفواتير المطبوعة ولا عند المنشآت الأخرى.": "The system colors and font in the dashboard, the point of sale and the sign-in page on your store domain. Printed invoices and other businesses are not affected.",
     "تصدير القالب": "Export theme",
     "استيراد قالب": "Import theme",
-    "قوالب جاهزة": "Ready themes",
+    "قوالب جاهزة": "Ready templates",
     "اختر قالبًا ثم عدّل ما تريد من ألوانه، ولا يُحفظ شيء قبل الضغط على «حفظ».": "Pick a theme, then adjust its colors. Nothing is saved until you press “Save”.",
     "الأساسي والخلفية إجباريان. والرمز «تلقائي» يحسبه النظام من الخلفية والسطح بتباين مقروء، فيكفي غالبًا اختيار الأساسي والخلفية والسطح. ولون النص فوق الأزرار يُختار تلقائيًا.": "Primary and background are required. An “Automatic” token is calculated from the background and surface with readable contrast, so choosing the primary, background and surface is usually enough. The text color on buttons is chosen automatically.",
     "متغيرات يمكن استعمالها:": "Available variables:",
@@ -20603,5 +20603,12 @@
     "ملاحظة على الصنف": "Note on this item",
     "ملاحظة العميل في المنيو": "Customer note in the menu",
     "صف «إضافة ملاحظة» في نافذة الصنف، يكتب فيه العميل طلبه الخاص": "An \"Add a note\" row in the item window where the customer writes a special request",
-    "محاولات كثيرة في وقت قصير. أعد المحاولة بعد :s ثانية.": "Too many attempts in a short time. Try again in :s seconds."
+    "محاولات كثيرة في وقت قصير. أعد المحاولة بعد :s ثانية.": "Too many attempts in a short time. Try again in :s seconds.",
+    "وجبات (الحجم)": "Meals (size)",
+    "علب وبوكسات (العدد)": "Boxes (count)",
+    "مشروبات (الحجم والنوع)": "Drinks (size and type)",
+    "نكهات": "Flavours",
+    "النكهة": "Flavour",
+    "مثل: :example. كل تركيبة تصبح متغيرًا له رمزه وباركوده وسعره ومخزونه. حذف قيمة يوقف متغيراتها ولا يحذفها.": "For example: :example. Each combination becomes a variant with its own code, barcode, price and stock. Removing a value stops its variants without deleting them.",
+    "اللون — أسود، أبيض / المقاس — 40، 42": "Colour — black, white / Size — 40, 42"
 }

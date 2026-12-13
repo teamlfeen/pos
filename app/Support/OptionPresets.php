@@ -33,6 +33,15 @@ class OptionPresets
             'options' => [['الوزن', ['250 غ', '500 غ', '1 كغ', '2 كغ', '5 كغ']]]],
         'furniture' => ['label' => 'أثاث ومفروشات (الأبعاد)', 'sectors' => ['home'], 'kinds' => [], 'guide' => null,
             'options' => [['اللون', ['بيج', 'رمادي', 'بني']], ['الأبعاد', ['90×190 سم', '120×200 سم', '160×200 سم', '180×200 سم', '200×200 سم']]]],
+        // المطاعم والمقاهي (TAS-3429): الحجم والعدد والنكهة، بلا مقاسات ملابس
+        'portion' => ['label' => 'وجبات (الحجم)', 'sectors' => ['food_service'], 'kinds' => [], 'guide' => null,
+            'options' => [['الحجم', ['صغير', 'وسط', 'كبير']]]],
+        'pieces' => ['label' => 'علب وبوكسات (العدد)', 'sectors' => ['food_service'], 'kinds' => ['bakery', 'sweets', 'dates'], 'guide' => null,
+            'options' => [['العدد', ['6 حبات', '12 حبة', '24 حبة']]]],
+        'drinks' => ['label' => 'مشروبات (الحجم والنوع)', 'sectors' => ['food_service'], 'kinds' => [], 'guide' => null,
+            'options' => [['الحجم', ['صغير', 'وسط', 'كبير']], ['النوع', ['حار', 'بارد']]]],
+        'flavor' => ['label' => 'نكهات', 'sectors' => ['food_service'], 'kinds' => ['bakery', 'sweets'], 'guide' => null,
+            'options' => [['النكهة', ['شوكولاتة', 'فانيلا', 'فراولة']]]],
         'rings' => ['label' => 'خواتم (المقاس)', 'sectors' => [], 'kinds' => ['jewelry'], 'guide' => 'rings',
             'options' => [['المعدن', ['ذهب', 'فضة']], ['المقاس', ['48', '50', '52', '54', '56', '58', '60', '62']]]],
     ];
@@ -89,13 +98,16 @@ class OptionPresets
         }
         $sectors = array_filter(array_map(fn ($k) => ActivityCatalog::sectorOf($k), $kinds));
 
-        return collect(self::PRESETS)->map(fn ($p, $key) => [
+        $all = collect(self::PRESETS)->map(fn ($p, $key) => [
             'key' => $key,
             'label' => __($p['label']),
             'suggested' => (bool) array_intersect($p['kinds'], $kinds) || (bool) array_intersect($p['sectors'], $sectors),
             'options' => array_map(fn ($o) => ['name' => __($o[0]), 'values' => implode('، ', $o[1])], $p['options']),
             'guide' => $p['guide'] ? self::guide($p['guide']) : null,
-        ])->sortByDesc('suggested')->values()->all();
+        ])->sortByDesc('suggested')->values();
+
+        // لكل نشاط قوالبه فقط (TAS-3429): لا مقاسات ملابس لمطعم. وبلا قالب مناسب تظهر كلها ليختار التاجر
+        return $all->contains('suggested', true) ? $all->where('suggested', true)->values()->all() : $all->all();
     }
 
     /** جدول جاهز بصيغة products.size_guide */

@@ -67,7 +67,7 @@ class ProductOptionPresetsTest extends TestCase
         $presets = collect(OptionPresets::forEstablishment($est->fresh()->load('activities')));
         $this->assertTrue($presets->firstWhere('key', 'clothing')['suggested']);
         $this->assertTrue($presets->firstWhere('key', 'shoes')['suggested']);
-        $this->assertFalse($presets->firstWhere('key', 'electronics')['suggested']);
+        $this->assertNull($presets->firstWhere('key', 'electronics')); // قوالب الأنشطة الأخرى لا تظهر (TAS-3429)
         $this->assertSame('clothing', $presets->first()['suggested'] ? $presets->firstWhere('suggested', true)['key'] : null);
 
         $this->actingAs($this->owner)->get(route('products.variants', $this->parent))->assertOk()
@@ -87,6 +87,27 @@ class ProductOptionPresetsTest extends TestCase
             ['name' => 'اللون', 'values' => 'أسود، أبيض'], ['name' => 'المقاس', 'values' => 'S، M، XL'],
         ]])->assertRedirect();
         $this->assertSame('الصدر', $this->parent->fresh()->size_guide['cols'][1]);
+    }
+
+    public function test_a_restaurant_sees_food_templates_and_no_size_guide(): void
+    {
+        // TAS-3429: مطعم أو مقهى لا يرى مقاسات الملابس ولا «دليل المقاسات»، بل الحجم والعدد والنكهة
+        $est = $this->owner->establishment;
+        $est->activities()->update(['is_active' => false]);
+        $est->activities()->create(['name' => 'مقهى', 'kind' => 'cafe', 'mode' => 'restaurant', 'is_active' => true, 'is_primary' => true]);
+        $keys = collect(OptionPresets::forEstablishment($est->fresh()->load('activities')))->pluck('key')->all();
+        $this->assertSame(['portion', 'pieces', 'drinks', 'flavor'], $keys);
+        $this->assertFalse(\App\Support\ProductSections::for($est->fresh())['sizes']);
+        $this->actingAs($this->owner)->put(route('products.variants.options', $this->parent), ['options' => [['name' => 'العدد', 'values' => '6 حبات، 12 حبة']]])->assertRedirect();
+        $this->actingAs($this->owner)->get(route('products.variants', $this->parent))->assertOk()
+            ->assertSee('data-preset="pieces"', false)->assertDontSee('data-preset="clothing"', false)->assertDontSee('قوالب أنشطة أخرى')
+            ->assertDontSee('data-tab="guide"', false)->assertDontSee('حفظ الدليل')
+            ->assertSee('مثل: الحجم — صغير، وسط، كبير')->assertDontSee('المقاس — 40');
+
+        // ومتجر ملابس يرى الدليل
+        $est->activities()->update(['is_active' => false]);
+        $est->activities()->create(['name' => 'ملابس', 'kind' => 'clothing', 'mode' => 'retail', 'is_active' => true, 'is_primary' => false]);
+        $this->actingAs($this->owner)->get(route('products.variants', $this->parent))->assertOk()->assertSee('data-tab="guide"', false)->assertSee('حفظ الدليل');
     }
 
     public function test_merchant_edits_the_size_guide_and_only_stock_users_can(): void

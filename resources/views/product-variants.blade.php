@@ -28,7 +28,7 @@
             @endif
             <button type="button" role="tab" class="tab" data-tab="options">{{ __('الخيارات') }} <span class="tab-count">{{ $options->count() }}</span></button>
             @if ($product->has_variants)
-                <button type="button" role="tab" class="tab" data-tab="guide">{{ __('دليل المقاسات') }}@if ($product->size_guide) <span class="tab-count">✓</span>@endif</button>
+                @if ($sizes)<button type="button" role="tab" class="tab" data-tab="guide">{{ __('دليل المقاسات') }}@if ($product->size_guide) <span class="tab-count">✓</span>@endif</button>@endif
             @endif
         </div>
 
@@ -173,7 +173,9 @@
 
         {{-- الخيارات --}}
         <section data-panel="options" role="tabpanel" class="max-w-2xl">
-            <p class="mb-3 text-xs text-slate-500">{{ __('مثل: اللون — أسود، أبيض، كحلي / المقاس — 40، 41، 42. كل تركيبة تصبح متغيرًا له رمزه وباركوده وسعره ومخزونه. حذف قيمة يوقف متغيراتها ولا يحذفها.') }}</p>
+            {{-- المثال من أول قالب يناسب نشاط المنشأة (TAS-3429): الحجم للمطعم، والمقاس للملابس… --}}
+            @php $ex = collect($presets)->first(); @endphp
+            <p class="mb-3 text-xs text-slate-500">{{ __('مثل: :example. كل تركيبة تصبح متغيرًا له رمزه وباركوده وسعره ومخزونه. حذف قيمة يوقف متغيراتها ولا يحذفها.', ['example' => $ex ? collect($ex['options'])->map(fn ($o) => $o['name'].' — '.$o['values'])->implode(' / ') : __('اللون — أسود، أبيض / المقاس — 40، 42')]) }}</p>
             @if (! $convertible)
                 <div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">{{ __('على الصنف حركات مخزون أو فواتير، فلا يمكن تحويله إلى قالب متغيرات. أنشئ صنفًا جديدًا واختر «صنف بمتغيرات».') }}</div>
             @elseif ($canEdit)
@@ -187,6 +189,7 @@
                                 <button type="button" class="chip" data-preset="{{ $p['key'] }}">{{ $p['label'] }}</button>
                             @endforeach
                         </div>
+                        @if (collect($presets)->where('suggested', false)->isNotEmpty())
                         <details class="mt-2" @if (collect($presets)->where('suggested', true)->isEmpty()) open @endif>
                             <summary class="cursor-pointer text-xs text-slate-500">{{ collect($presets)->where('suggested', true)->isEmpty() ? __('اختر قالبًا') : __('قوالب أنشطة أخرى') }}</summary>
                             <div class="mt-2 flex flex-wrap gap-2">
@@ -195,6 +198,7 @@
                                 @endforeach
                             </div>
                         </details>
+                        @endif
                         <input type="hidden" name="guide_preset" id="guidePreset" value="">
                         <p class="mt-2 hidden text-xs text-slate-500" id="presetHint">{{ __('سيُضاف جدول المقاسات الخاص بالقالب إلى «دليل المقاسات» عند الحفظ إن لم يكن للصنف جدول.') }}</p>
                     </div>
@@ -212,7 +216,7 @@
         </section>
 
         {{-- دليل المقاسات (TAS-2872): جدول بالسنتيمتر يظهر في صفحة المنتج بزر «دليل المقاسات» ومبدّل سم/إنش --}}
-        @if ($product->has_variants)
+        @if ($product->has_variants && $sizes)
             <section data-panel="guide" role="tabpanel">
                 <p class="mb-3 text-xs text-slate-500">{{ __('يظهر في صفحة المنتج بزر «دليل المقاسات». اكتب القياسات بالسنتيمتر وعلّم أعمدة القياس، فيحوّلها المتجر إلى إنش عند الطلب.') }}</p>
                 @if ($canEdit)
@@ -256,13 +260,15 @@
         <script>
             const OPTS = @json(old('options') ? collect(old('options'))->values() : $options->map(fn ($o) => ['name' => $o['name'], 'values' => implode('، ', $o['values'])])->values());
             const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+            // أمثلة حقول الخيار من أول قالب يناسب النشاط (TAS-3429): الحجم للمطعم بدل اللون والمقاس
+            const HINT = @json(collect($presets)->first()['options'] ?? []);
             let optN = 0;
             function addOpt(o = {}) {
                 const i = optN++, el = document.createElement('div');
                 el.className = 'space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700';
                 el.dataset.opt = i;
-                el.innerHTML = `<div class="flex gap-2"><input name="options[${i}][name]" value="${esc(o.name)}" class="input" placeholder="${i === 0 ? @js(__('اللون')) : i === 1 ? @js(__('المقاس')) : @js(__('السعة'))}" maxlength="30" aria-label="{{ __('اسم الخيار') }}"><button type="button" class="px-2 text-rose-600" title="{{ __('حذف') }}" onclick="this.closest('[data-opt]').remove(); count()">✕</button></div>
-                    <textarea name="options[${i}][values]" rows="2" class="input" placeholder="${i === 0 ? @js(__('أسود، أبيض، كحلي')) : '40، 41، 42، 43'}" aria-label="{{ __('القيم') }}">${esc(o.values)}</textarea>`;
+                el.innerHTML = `<div class="flex gap-2"><input name="options[${i}][name]" value="${esc(o.name)}" class="input" placeholder="${esc(HINT[i]?.name || @js(__('اسم الخيار')))}" maxlength="30" aria-label="{{ __('اسم الخيار') }}"><button type="button" class="px-2 text-rose-600" title="{{ __('حذف') }}" onclick="this.closest('[data-opt]').remove(); count()">✕</button></div>
+                    <textarea name="options[${i}][values]" rows="2" class="input" placeholder="${esc(HINT[i]?.values || '')}" aria-label="{{ __('القيم') }}">${esc(o.values)}</textarea>`;
                 document.getElementById('optRows').append(el);
                 el.querySelectorAll('input,textarea').forEach(x => x.addEventListener('input', count));
                 count();
@@ -376,7 +382,7 @@
             })();
         </script>
     @endif
-    @if ($product->has_variants && $canEdit)
+    @if ($product->has_variants && $canEdit && $sizes)
         <script>
             (() => {
                 const GUIDES = @json(collect($guides)->keyBy('key'));

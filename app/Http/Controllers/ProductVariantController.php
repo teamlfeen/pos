@@ -6,6 +6,7 @@ use App\Models\Location;
 use App\Models\Product;
 use App\Services\VariantService;
 use App\Support\OptionPresets;
+use App\Support\ProductSections;
 use App\Support\ProductImage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -40,6 +41,8 @@ class ProductVariantController extends Controller
             // قوالب الخيارات المناسبة لنشاط المنشأة أولًا، وجداول المقاسات الجاهزة (TAS-2872)
             'presets' => OptionPresets::forEstablishment($request->user()->establishment?->loadMissing('activities')),
             'guides' => OptionPresets::guides(),
+            // دليل المقاسات لأنشطة الأزياء والرياضة فقط، أو لصنف له دليل محفوظ (TAS-3429)
+            'sizes' => ProductSections::for($product->establishment ?? $request->user()->establishment)['sizes'] || $product->size_guide,
         ]);
     }
 
