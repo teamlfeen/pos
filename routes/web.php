@@ -406,6 +406,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/store-payments/settlements', [Admin\StorePaymentController::class, 'importSettlement'])->middleware('throttle:20,1')->name('store-payments.settlements.import');
         Route::get('/store-payments/payouts/{payout}', [Admin\StorePaymentController::class, 'show'])->wherePublicId('payout')->name('store-payments.show');
         Route::post('/store-payments/payouts/{payout}/pay', [Admin\StorePaymentController::class, 'pay'])->wherePublicId('payout')->name('store-payments.pay');
+        // مستند حركة في الكشف للقراءة (TAS-3426): فاتورة رابط نقطة البيع أو طلب المتجر، أو إشعار الدائن للاسترداد
+        Route::get('/store-payments/payouts/{payout}/invoices/{invoice}', [Admin\StorePaymentController::class, 'invoice'])->wherePublicId('payout')->wherePublicId('invoice')->name('store-payments.invoice');
         Route::post('/store-payments/payouts/{payout}/cancel', [Admin\StorePaymentController::class, 'cancel'])->wherePublicId('payout')->name('store-payments.cancel');
         Route::get('/messaging', [Admin\MessagingController::class, 'edit'])->name('messaging.edit');
         Route::put('/messaging', [Admin\MessagingController::class, 'update'])->name('messaging.update');

@@ -38,6 +38,37 @@ class StoreWalletEntry extends Model
         return $p && ($p->forPos() || $p->released_at) && in_array($p->provider, ['tabby', 'tamara'], true) && ! $p->provider_settled_at ? $p->provider : 'order';
     }
 
+    /**
+     * مرجع الحركة (TAS-3426): طلب المتجر، أو فاتورة رابط نقطة البيع، أو إشعار الدائن لحركة الاسترداد، أو رقم التسوية لرسوم التحويل.
+     * invoice = المستند الذي يفتحه المرجع، وreturned = ما أُرجع من فاتورة الدفعة ورُدّ للعميل من المتجر مباشرة (نقدًا مثلًا)،
+     * لا عبر البوابة، فيبقى مستحقًا للمتجر لأنه دفعه بنفسه.
+     *
+     * @return array{label: ?string, sub: ?string, invoice: ?Invoice, order: ?OnlineOrder, returned: ?array{numbers: list<string>, amount: float}}
+     */
+    public function reference(): array
+    {
+        if ($this->kind === 'transfer') {
+            return ['label' => $this->payout?->number, 'sub' => null, 'invoice' => null, 'order' => null, 'returned' => null];
+        }
+        $p = $this->payment;
+        $invoice = $this->order?->invoice ?? $p?->invoice;
+        $returned = null;
+        if ($invoice && in_array($this->kind, ['refund', 'fee_refund'], true)) {
+            // إشعار الدائن المذكور في وصف الاسترداد، وإلا آخر إشعار للفاتورة
+            preg_match('/\b(CN-[A-Z0-9-]+)/', (string) $this->description, $m);
+            $invoice = $invoice->creditNotes->firstWhere('number', $m[1] ?? null) ?? $invoice->creditNotes->sortByDesc('id')->first() ?? $invoice;
+        } elseif ($invoice && $p && $this->kind === 'payment' && $invoice->creditNotes->isNotEmpty()) {
+            $amount = round((float) $invoice->creditNotes->sum('total') - (float) $p->refunded_amount, 2);
+            $returned = $amount > 0.005 ? ['numbers' => $invoice->creditNotes->pluck('number')->all(), 'amount' => min($amount, (float) $p->amount)] : null;
+        }
+
+        // طلب المتجر برقمه وفاتورته معًا، والاسترداد بإشعار الدائن
+        $label = $invoice?->kind === 'credit_note' ? $invoice->number : ($this->order?->number ?? $invoice?->number);
+        $sub = $invoice && $invoice->number !== $label ? $invoice->number : null;
+
+        return ['label' => $label, 'sub' => $sub, 'invoice' => $invoice, 'order' => $this->order, 'returned' => $returned];
+    }
+
     public function payout(): BelongsTo
     {
         return $this->belongsTo(StorePayout::class, 'store_payout_id');

@@ -20596,5 +20596,6 @@
     "ربط المتاجر بالمساعدات الذكية مثل ChatGPT": "Connect stores to AI assistants such as ChatGPT",
     "التكاملات مع الخدمات الخارجية، وفريق المنصة، والإعدادات العامة للمتاجر.": "Integrations with external services, the platform team and general store settings.",
     "من :m تكاملات مضبوطة وعاملة الآن": "of :m integrations set up and running now",
-    "جرّب بطاقة أخرى. المحاولات الباقية: :n": "Try another card. Attempts left: :n"
+    "جرّب بطاقة أخرى. المحاولات الباقية: :n": "Try another card. Attempts left: :n",
+    "أُرجعت بالإشعار :n، ورُدّ :a ر.س للعميل من المتجر مباشرة لا عبر البوابة، فيبقى المبلغ مستحقًا للمتجر.": "Returned with credit note :n, and SAR :a was refunded to the customer by the store directly, not through the gateway, so the amount stays due to the store."
 }

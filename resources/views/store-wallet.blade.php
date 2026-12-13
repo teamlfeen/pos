@@ -22,14 +22,14 @@
 
         <div class="card overflow-x-auto p-0">
             <table class="table">
-                <thead><tr><th>{{ __('التاريخ') }}</th><th>{{ __('الحركة') }}</th><th>{{ __('الطلب') }}</th><th class="text-end">{{ __('المبلغ') }}</th><th>{{ __('الحالة') }}</th></tr></thead>
+                <thead><tr><th>{{ __('التاريخ') }}</th><th>{{ __('الحركة') }}</th><th>{{ __('المرجع') }}</th><th class="text-end">{{ __('المبلغ') }}</th><th>{{ __('الحالة') }}</th></tr></thead>
                 <tbody>
                     @forelse ($entries as $e)
                         @php [$sl, $st] = $states[$e->state()]; @endphp
                         <tr>
                             <td class="whitespace-nowrap text-sm"><bdi dir="ltr">{{ $e->created_at->tz($tz)->format('Y-m-d H:i') }}</bdi></td>
                             <td class="whitespace-nowrap text-sm"><div class="font-semibold">{{ __(StoreWalletEntry::KINDS[$e->kind] ?? $e->kind) }}</div><div class="text-xs text-slate-500">{{ $e->description }}</div></td>
-                            <td class="whitespace-nowrap text-sm">@if ($e->order)<a class="underline" href="{{ route('online-orders.show', $e->order) }}"><bdi dir="ltr">{{ $e->order->number }}</bdi></a>@else — @endif</td>
+                            <td class="whitespace-nowrap text-sm"><x-wallet-ref :entry="$e" :link="fn ($inv) => route('invoices.show', $inv)" :order-link="fn ($o) => route('online-orders.show', $o)" /></td>
                             <td class="whitespace-nowrap text-end tabular-nums" dir="ltr"><span @class(['font-semibold', 'text-rose-600 dark:text-rose-400' => $e->amount < 0])>{{ $f($e->amount) }}</span></td>
                             <td class="whitespace-nowrap"><span class="badge {{ $st }}">{{ $sl }}</span>@if ($e->payout) <a class="text-xs underline" href="{{ route('online-stores.wallet.payout', $e->payout) }}">{{ $e->payout->number }}</a>@elseif ($e->state() === 'pending' && $e->available_at)<div class="text-xs text-slate-500">{{ __('متاح في :d', ['d' => $e->available_at->tz($tz)->format('Y-m-d')]) }}</div>@elseif ($e->state() === 'pending')<div class="text-xs text-slate-500" data-waiting="{{ $e->waitingFor() }}">{{ in_array($e->waitingFor(), ['tabby', 'tamara'], true) ? __('حتى يصل المبلغ من :name', ['name' => __(\App\Payments\Bnpl::NAMES[$e->waitingFor()])]) : __('حتى يكتمل الطلب') }}</div>@endif</td>
                         </tr>

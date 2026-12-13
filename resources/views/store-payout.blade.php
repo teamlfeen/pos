@@ -4,6 +4,8 @@
     $f = fn ($v) => number_format((float) $v, 2);
     $tz = config('app.display_timezone');
     $est = $payout->establishment;
+    // مستند المرجع (TAS-3426): للأدمن عرض للقراءة مقيّد بحركات الكشف، وللمنشأة صفحة الفاتورة عندها
+    $docLink = fn ($inv) => $admin ? route('admin.store-payments.invoice', [$payout, $inv]) : route('invoices.show', $inv);
 @endphp
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ app()->getLocale() === 'ar' ? 'rtl' : 'ltr' }}">
@@ -32,10 +34,10 @@
                 <div><dt class="text-slate-500">{{ __('التحويل') }}</dt><dd>@if ($payout->paid_at)<bdi dir="ltr">{{ $payout->paid_at->tz($tz)->format('Y-m-d') }}</bdi> · <bdi dir="ltr" class="font-mono text-xs">{{ $payout->reference }}</bdi>@else{{ __('لم يُنفّذ بعد') }}@endif</dd></div>
             </dl>
             <table class="table text-sm">
-                <thead><tr><th>{{ __('التاريخ') }}</th><th>{{ __('الحركة') }}</th><th>{{ __('الطلب') }}</th><th class="text-end">{{ __('المبلغ') }}</th></tr></thead>
+                <thead><tr><th>{{ __('التاريخ') }}</th><th>{{ __('الحركة') }}</th><th>{{ __('المرجع') }}</th><th class="text-end">{{ __('المبلغ') }}</th></tr></thead>
                 <tbody>
                     @foreach ($payout->entries->sortBy('id') as $e)
-                        <tr><td class="whitespace-nowrap"><bdi dir="ltr">{{ $e->created_at->tz($tz)->format('Y-m-d') }}</bdi></td><td>{{ __(StoreWalletEntry::KINDS[$e->kind] ?? $e->kind) }}</td><td><bdi dir="ltr">{{ $e->order?->number ?? '—' }}</bdi></td><td class="text-end tabular-nums" dir="ltr">{{ $f($e->amount) }}</td></tr>
+                        <tr><td class="whitespace-nowrap"><bdi dir="ltr">{{ $e->created_at->tz($tz)->format('Y-m-d') }}</bdi></td><td>{{ __(StoreWalletEntry::KINDS[$e->kind] ?? $e->kind) }}</td><td><x-wallet-ref :entry="$e" :link="$docLink" /></td><td class="text-end tabular-nums" dir="ltr">{{ $f($e->amount) }}</td></tr>
                     @endforeach
                 </tbody>
             </table>

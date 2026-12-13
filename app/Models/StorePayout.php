@@ -16,6 +16,9 @@ class StorePayout extends Model
 
     public const STATUSES = ['pending' => ['مستحقة', 'badge-warn'], 'paid' => ['حُوّلت', 'badge-good'], 'cancelled' => ['ملغاة', 'badge']];
 
+    /** ما يحتاجه كشف التسوية لمرجع كل حركة (StoreWalletEntry::reference، TAS-3426) */
+    public const STATEMENT = ['entries.order:id,public_id,number,invoice_id', 'entries.order.invoice.creditNotes', 'entries.payment.invoice.creditNotes', 'entries.payout:id,number'];
+
     protected function casts(): array
     {
         return ['gross' => 'decimal:2', 'fees' => 'decimal:2', 'refunds' => 'decimal:2', 'net' => 'decimal:2', 'period_from' => 'date', 'period_to' => 'date', 'paid_at' => 'datetime'];

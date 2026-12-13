@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Models\Invoice;
 use App\Http\Controllers\Controller;
 use App\Models\Establishment;
 use App\Models\ProviderSettlement;
@@ -27,6 +28,7 @@ use App\Services\PayoutAccounts;
 use App\Services\StoreApproval;
 use App\Services\StorePayments;
 use App\Support\StoreDomain;
+use App\Support\InvoiceView;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -471,6 +473,15 @@ class StorePaymentController extends Controller
 
     public function show(StorePayout $payout): View
     {
-        return view('store-payout', ['payout' => $payout->load('entries.order:id,public_id,number', 'establishment'), 'admin' => true, 'platform' => StorePayments::platform()]);
+        return view('store-payout', ['payout' => $payout->load(StorePayout::STATEMENT, 'establishment'), 'admin' => true, 'platform' => StorePayments::platform()]);
+    }
+
+    /** مستند حركة في الكشف (TAS-3426) كما يراه العميل، للقراءة فقط: يُفتح فقط ما هو مرجع لحركة في هذا الكشف */
+    public function invoice(StorePayout $payout, Invoice $invoice): View
+    {
+        $refs = $payout->load(StorePayout::STATEMENT)->entries->map(fn ($e) => $e->reference()['invoice']?->id)->filter();
+        abort_unless($invoice->status === 'issued' && $refs->contains($invoice->id), 404);
+
+        return view('invoices.a4', InvoiceView::printable($invoice, 'a4') + ['pdfUrl' => StoreDomain::route('invoices.public.pdf', $invoice->public_token), 'public' => true]);
     }
 }
