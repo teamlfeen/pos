@@ -32,6 +32,7 @@
             try { if (self !== top && top.location.origin === location.origin) h.classList.add('in-frame'); } catch (e) {}
         })();
     </script>
+    @include('partials.pwa-head')
     <script>window.I18N = {{ Js::from(\App\Support\JsLang::current()) }}; window.__ ??= (s) => (window.I18N && window.I18N[s]) || s;</script>
     @auth<script>window.TABLE_COLS = {{ Js::from((object) (auth()->user()->ui_prefs['cols'] ?? [])) }};</script>@endauth
     <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
@@ -278,6 +279,10 @@
                         <a href="{{ route('preferences') }}" @class(['flex items-center gap-2 rounded-xl px-3 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-800', 'font-semibold' => request()->routeIs('preferences')]) data-prefs-link>
                             <svg class="size-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>{{ __('التفضيلات') }}
                         </a>
+                        {{-- يظهر على الآيباد والجوال حين يمكن التثبيت (partials/install-app) --}}
+                        <button type="button" class="hidden w-full items-center gap-2 rounded-xl px-3 py-2 text-start text-sm hover:bg-slate-100 dark:hover:bg-slate-800 [&:not(.hidden)]:flex" data-install-open>
+                            <svg class="size-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path stroke-linecap="round" d="M12 7v7m-3-3l3 3 3-3"/></svg>{{ __('تثبيت التطبيق') }}
+                        </button>
                         <form method="POST" action="{{ route('logout') }}" class="border-t border-slate-200 pt-1 dark:border-slate-800" onsubmit="window.caches?.delete('sabeel-pos-v1')">@csrf<button class="w-full rounded-xl px-3 py-2 text-start text-sm text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('تسجيل الخروج') }}</button></form>
                     </div>
                 </details>
@@ -343,5 +348,10 @@
     document.getElementById('mMenu')?.addEventListener('toggle', (e) => { if (e.target.open) e.target.querySelector('.active')?.scrollIntoView({block: 'center'}); });
 </script>
 @include('partials.open-form')
+@include('partials.install-app')
+<script>
+    // التطبيق المثبّت (TAS-3446، public/sw.js): عامل خفيف لصفحة «لا يوجد اتصال»، ولنقطة البيع عاملها الأضيق /pos-sw.js
+    if ('serviceWorker' in navigator && !document.documentElement.classList.contains('in-app')) navigator.serviceWorker.register('/sw.js', {scope: '/'}).catch(() => {});
+</script>
 </body>
 </html>

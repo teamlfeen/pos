@@ -511,6 +511,9 @@ Route::middleware('throttle:120,1')->where(['token' => '[A-Za-z0-9]{32}'])->cont
     Route::get('/tv/{token}/logo', 'logo')->name('logo');
 });
 
+// النظام كله تطبيقًا مثبّتًا (TAS-3446): ملف التطبيق عام، فيُثبَّت من صفحة الدخول أيضًا
+Route::get('/app.webmanifest', [\App\Http\Controllers\AppManifestController::class, 'manifest'])->name('app.manifest');
+
 // الرابط الموحد لشاشة العميل (TAS-3406): كود قصير يكتبه الكاشير، أو كود الصندوق يُكتب على الشاشة فيصل طلب ربط
 Route::middleware('throttle:30,1')->group(function () {
     Route::get('/cs', [CustomerScreenController::class, 'code'])->name('screens.code');

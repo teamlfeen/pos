@@ -20638,5 +20638,16 @@
     "بعد إعادة تثبيت «لفين plus» وربطه، اختر من Apple Configurator: Actions ← Advanced ← Start Single App Mode، ثم «لفين plus». بعدها يفتح الآيباد عليه بعد كل تشغيل، ولا يخرج منه أحد.": "After reinstalling “LFEEN Plus” and pairing it, choose in Apple Configurator: Actions → Advanced → Start Single App Mode, then “LFEEN Plus”. From then on the iPad opens on it at every startup, and nobody can leave it.",
     "للخروج من الوضع: Stop Single App Mode من Apple Configurator، ثم اضغط مطوّلًا على الزاوية العلوية في التطبيق.": "To leave this mode: Stop Single App Mode in Apple Configurator, then long-press the top corner in the app.",
     "أو من المتصفح بلا تطبيق:": "Or from the browser without an app:",
-    "افتح :link في متصفح الجهاز وثبّت التطبيق. يفتح على كود الربط مباشرة.": "Open :link in the device's browser and install the app. It opens on the pairing code right away."
+    "افتح :link في متصفح الجهاز وثبّت التطبيق. يفتح على كود الربط مباشرة.": "Open :link in the device's browser and install the app. It opens on the pairing code right away.",
+    "نقطة البيع والمخزون والمحاسبة والفوترة الإلكترونية في تطبيق واحد.": "Point of sale, inventory, accounting and e-invoicing in one app.",
+    "ثبّت :name على جهازك": "Install :name on your device",
+    "يفتح من أيقونته على الشاشة الرئيسية بملء الشاشة مثل أي تطبيق، وتبقى مسجّل الدخول فيه.": "It opens full screen from its icon on the home screen like any app, and you stay signed in.",
+    "اضغط زر المشاركة": "Tap the Share button",
+    "في شريط المتصفح": "in the browser bar",
+    "اختر «إضافة إلى الشاشة الرئيسية» ثم «إضافة»": "Choose “Add to Home Screen”, then “Add”",
+    "ليس الآن": "Not now",
+    "تثبيت": "Install",
+    "فهمت": "Got it",
+    "تثبيت التطبيق": "Install the app",
+    "نظام :brand": ":brand System"
 }
