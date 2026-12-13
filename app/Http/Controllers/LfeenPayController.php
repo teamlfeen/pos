@@ -59,7 +59,8 @@ class LfeenPayController extends Controller
     public function start(Request $request, string $token): RedirectResponse
     {
         $req = LfeenPay::byToken($token) ?? abort(404);
-        $data = $request->validate(['method' => ['required', Rule::in(LfeenPay::METHODS)], 'brand' => ['nullable', Rule::in(array_keys(HyperPay::BRANDS))]]);
+        // الطرق التي تعرضها صفحة الدافع، ويحصرها بعد ذلك إعداد الرابط (LFEEN Pay بطاقات فقط، ورابط نقطة البيع حسب إعداده)
+        $data = $request->validate(['method' => ['required', Rule::in(['card', 'tabby', 'tamara'])], 'brand' => ['nullable', Rule::in(array_keys(HyperPay::BRANDS))]]);
         if ($req->forInvoice()) {
             return app(InvoicePayController::class)->start($request, $req, $data);
         }

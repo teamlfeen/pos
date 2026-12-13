@@ -480,7 +480,7 @@
         @php
             $lp = \App\Services\LfeenPay::settings($store);
             $lpLive = app(\App\Services\LfeenPay::class)->methods($store);
-            $lpNames = ['card' => __('البطاقات البنكية'), 'tabby' => __('تابي'), 'tamara' => __('تمارا')];
+            $lpNames = ['card' => __('البطاقات البنكية')];
         @endphp
         <section class="mt-6 scroll-mt-20" id="lfeen-pay" data-lfeen-settings>
             <div class="mb-3 flex flex-wrap items-center gap-2">
@@ -504,14 +504,11 @@
             @endunless
         </section>
         <x-form-dialog id="dlg-lfeen" label="LFEEN Pay" :action="route('online-stores.lfeen-pay.update', $store)">
-            <fieldset class="sm:col-span-2"><legend class="label">{{ __('طرق الدفع المسموحة في الرابط') }}</legend>
-                <div class="grid gap-2 sm:grid-cols-3">
-                    @foreach (['card' => [__('البطاقات البنكية'), ['mada', 'visa', 'mastercard', 'applepay']], 'tabby' => [__('تابي'), ['tabby']], 'tamara' => [__('تمارا'), ['tamara']]] as $m => [$label, $icons])
-                        <label class="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-300 p-3 text-sm dark:border-slate-700"><input type="checkbox" name="methods[]" value="{{ $m }}" class="mt-1">
-                            <span class="min-w-0"><b>{{ $label }}</b><span class="block text-xs text-slate-500">{{ $m === 'card' ? __('ادفع الآن') : __('اشترِ الآن وادفع لاحقًا') }}</span><span class="mt-1.5 flex flex-wrap gap-1">@include('store.pay-icons', ['only' => $icons])</span></span></label>
-                    @endforeach
-                </div>
-            </fieldset>
+            <div class="sm:col-span-2"><div class="label">{{ __('طرق الدفع في الرابط') }}</div>
+                <input type="hidden" name="methods[]" value="card">
+                <div class="flex items-start gap-2 rounded-xl border border-slate-300 p-3 text-sm dark:border-slate-700" data-lp-card>
+                    <span class="min-w-0"><b>{{ __('البطاقات البنكية') }}</b><span class="block text-xs text-slate-500">{{ __('ادفع الآن') }}</span><span class="mt-1.5 flex flex-wrap gap-1">@include('store.pay-icons', ['only' => ['mada', 'visa', 'mastercard', 'applepay']])</span></span></div>
+            </div>
             <div><label class="label" for="lp-hours">{{ __('صلاحية الرابط') }}</label>
                 <select id="lp-hours" name="minutes" class="input" required>@foreach (\App\Services\LfeenPay::MINUTES as $m)<option value="{{ $m }}">{{ \App\Services\LfeenPay::minutesLabel($m) }}</option>@endforeach</select></div>
             <label class="flex items-center gap-2 self-end text-sm"><input type="hidden" name="customer" value="0"><input type="checkbox" name="customer" value="1"> {{ __('يرسله العميل من صفحة طلبه') }}</label>

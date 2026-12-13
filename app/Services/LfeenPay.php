@@ -20,8 +20,8 @@ class LfeenPay
 {
     public const ADDON = 'store_lfeen_pay';
 
-    /** طرق الدفع التي يختار منها التاجر لروابط LFEEN Pay */
-    public const METHODS = ['card', 'tabby', 'tamara'];
+    /** طرق الدفع في روابط LFEEN Pay: البطاقات فقط (مدى وفيزا وماستركارد وApple Pay)، بلا تابي ولا تمارا (اتفاق حسن، BUG-4011) */
+    public const METHODS = ['card'];
 
     /** صلاحية الرابط بالساعات (يختارها التاجر) */
     /** خيارات صلاحية الرابط بالدقائق، وأقصاها 24 ساعة (طلب حسن 05/12، TAS-3097) */
@@ -76,7 +76,7 @@ class LfeenPay
     public static function settings(OnlineStore $store): array
     {
         $s = (array) (((array) ($store->payment_settings ?? []))['lfeen_pay'] ?? []) + self::DEFAULTS;
-        $s['methods'] = array_values(array_intersect(self::METHODS, (array) $s['methods']));
+        $s['methods'] = array_values(array_intersect(self::METHODS, (array) $s['methods'])) ?: self::METHODS; // إعداد قديم اختار تابي أو تمارا وحدهما
         $s['minutes'] = self::normalizeMinutes((array) (((array) ($store->payment_settings ?? []))['lfeen_pay'] ?? []), self::DEFAULTS['minutes']);
         unset($s['hours']);
         $s['customer'] = (bool) $s['customer'];

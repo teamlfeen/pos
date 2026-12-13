@@ -80,7 +80,7 @@ class LfeenPayTest extends TestCase
 
         // الدافع: الطلب والإجمالي وكل الطرق المسموحة، بلا تسجيل دخول ولا بيانات المرسل
         $this->get(route('store.lfeen', $req->token))->assertOk()->assertSee('data-lfeen-pay="open"', false)
-            ->assertSee($order->number)->assertSee('200.00')->assertSee('data-pay="bank"', false)->assertSee('data-pay="tabby"', false)->assertSee('data-pay="tamara"', false)
+            ->assertSee($order->number)->assertSee('200.00')->assertSee('data-pay="bank"', false)->assertDontSee('data-pay="tabby"', false)->assertDontSee('data-pay="tamara"', false)
             ->assertDontSee('0551112233');
         $this->assertNotNull($req->fresh()->opened_at);
 
@@ -102,18 +102,23 @@ class LfeenPayTest extends TestCase
         $this->get(route('store.track', $order->public_token))->assertSee('data-lfeen-share="paid"', false);
     }
 
-    public function test_merchant_limits_the_methods_and_the_payer_cannot_use_others(): void
+    public function test_lfeen_pay_is_cards_only_without_tabby_or_tamara(): void
     {
-        $this->settings(['methods' => ['tabby', 'tamara'], 'minutes' => 360, 'customer' => 1]);
+        // إعداد قديم اختار تابي وتمارا: الرابط بالبطاقات فقط، ولا يبدأ دفعًا بتابي
+        $this->store->forceFill(['payment_settings' => ['lfeen_pay' => ['methods' => ['tabby', 'tamara'], 'minutes' => 360, 'customer' => true]] + (array) $this->store->payment_settings])->save();
+        $this->assertSame(['card'], \App\Services\LfeenPay::settings($this->store->fresh())['methods']);
         $this->place()->assertCreated();
         $req = PayRequest::sole();
         $this->assertEqualsWithDelta(6 * 60, now()->diffInMinutes($req->expires_at), 1);
-        $this->get(route('store.lfeen', $req->token))->assertOk()->assertSee('data-pay="tabby"', false)->assertDontSee('data-pay="bank"', false)->assertDontSee('data-pay-group="bank_card"', false);
-        $this->post(route('store.lfeen.start', $req->token), ['method' => 'card', 'brand' => 'mada'])->assertRedirect(route('store.lfeen', $req->token))->assertSessionHas('error');
+        $this->get(route('store.lfeen', $req->token))->assertOk()->assertSee('data-pay="bank"', false)->assertDontSee('data-pay="tabby"', false)->assertDontSee('data-pay="tamara"', false);
+        $this->post(route('store.lfeen.start', $req->token), ['method' => 'tabby'])->assertRedirect(route('store.lfeen', $req->token))->assertSessionHas('error');
         $this->assertSame(0, OnlinePayment::count());
-
-        $this->post(route('store.lfeen.start', $req->token), ['method' => 'tabby'])->assertRedirect();
-        $this->assertSame('tabby', OnlinePayment::sole()->provider);
+        $this->actingAs($this->owner)->put(route('online-stores.lfeen-pay.update', $this->store), ['methods' => ['card', 'tabby'], 'minutes' => 1440])->assertSessionHasErrors('methods.1');
+        $html = $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()->assertSee('data-lp-card', false)->getContent();
+        $dialog = \Illuminate\Support\Str::between($html, 'id="dlg-lfeen"', 'id="pos-link"');
+        $this->assertStringContainsString('value="card"', $dialog);
+        $this->assertStringNotContainsString('tabby', $dialog);
+        $this->assertStringNotContainsString('tamara', $dialog);
     }
 
     public function test_settings_validate_and_customer_option_can_be_turned_off(): void
