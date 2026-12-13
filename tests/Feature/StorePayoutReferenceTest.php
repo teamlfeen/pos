@@ -106,7 +106,7 @@ class StorePayoutReferenceTest extends TestCase
             ->assertSee(route('admin.store-payments.invoice', [$payout, $card]), false)->assertSee(route('admin.store-payments.invoice', [$payout, $cardNote]), false)
             ->assertSee('data-returned', false)->assertSee($cashNote->number)->getContent();
         $this->assertStringContainsString('المرجع', $page);
-        $this->actingAs($admin, 'platform')->get(route('admin.store-payments.invoice', [$payout, $card]))->assertOk()->assertSee($card->number);
+        $this->actingAs($admin, 'platform')->get(route('admin.store-payments.invoice', [$payout, $card]))->assertOk()->assertSee($card->number)->assertDontSee('data-wallet-offer', false)->assertDontSee('data-made-with', false);
         $this->actingAs($admin, 'platform')->get(route('admin.store-payments.invoice', [$payout, $cardNote]))->assertOk()->assertSee($cardNote->number);
         $other = Invoice::findOrFail($this->actingAs($this->owner)->postJson(route('pos.store'), ['cash_register_id' => $this->register->id,
             'items' => [['product_id' => $this->product->id, 'quantity' => 1]], 'payments' => [['method' => 'cash', 'amount' => 100]]])->assertCreated()->json('id'));

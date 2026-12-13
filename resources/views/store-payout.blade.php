@@ -33,14 +33,15 @@
                 <div><dt class="text-slate-500">{{ __('الحساب المستلم') }}</dt><dd>{{ $payout->holder }}<x-bank :iban="$payout->iban" :name="$payout->bank_name" size="sm" class="ms-2" /><div><bdi dir="ltr" class="font-mono text-xs">{{ $payout->iban }}</bdi></div></dd></div>
                 <div><dt class="text-slate-500">{{ __('التحويل') }}</dt><dd>@if ($payout->paid_at)<bdi dir="ltr">{{ $payout->paid_at->tz($tz)->format('Y-m-d') }}</bdi> · <bdi dir="ltr" class="font-mono text-xs">{{ $payout->reference }}</bdi>@else{{ __('لم يُنفّذ بعد') }}@endif</dd></div>
             </dl>
-            <table class="table text-sm">
+            {{-- على الجوال يتمرر الجدول أفقيًا فتبقى المراجع وملاحظاتها مقروءة (TAS-3426) --}}
+            <div class="-mx-1 overflow-x-auto px-1"><table class="table min-w-[38rem] text-sm">
                 <thead><tr><th>{{ __('التاريخ') }}</th><th>{{ __('الحركة') }}</th><th>{{ __('المرجع') }}</th><th class="text-end">{{ __('المبلغ') }}</th></tr></thead>
                 <tbody>
                     @foreach ($payout->entries->sortBy('id') as $e)
-                        <tr><td class="whitespace-nowrap"><bdi dir="ltr">{{ $e->created_at->tz($tz)->format('Y-m-d') }}</bdi></td><td>{{ __(StoreWalletEntry::KINDS[$e->kind] ?? $e->kind) }}</td><td><x-wallet-ref :entry="$e" :link="$docLink" /></td><td class="text-end tabular-nums" dir="ltr">{{ $f($e->amount) }}</td></tr>
+                        <tr><td class="whitespace-nowrap"><bdi dir="ltr">{{ $e->created_at->tz($tz)->format('Y-m-d') }}</bdi></td><td class="whitespace-nowrap">{{ __(StoreWalletEntry::KINDS[$e->kind] ?? $e->kind) }}</td><td><x-wallet-ref :entry="$e" :link="$docLink" /></td><td class="text-end tabular-nums" dir="ltr">{{ $f($e->amount) }}</td></tr>
                     @endforeach
                 </tbody>
-            </table>
+            </table></div>
             <dl class="ms-auto max-w-xs space-y-1.5 text-sm">
                 <div class="flex justify-between"><dt class="text-slate-500">{{ __('مدفوعات العملاء') }}</dt><dd class="tabular-nums">{{ $f($payout->gross) }}</dd></div>
                 @if ((float) $payout->refunds)<div class="flex justify-between"><dt class="text-slate-500">{{ __('المسترد') }}</dt><dd class="tabular-nums" dir="ltr">-{{ $f($payout->refunds) }}</dd></div>@endif

@@ -482,6 +482,6 @@ class StorePaymentController extends Controller
         $refs = $payout->load(StorePayout::STATEMENT)->entries->map(fn ($e) => $e->reference()['invoice']?->id)->filter();
         abort_unless($invoice->status === 'issued' && $refs->contains($invoice->id), 404);
 
-        return view('invoices.a4', InvoiceView::printable($invoice, 'a4') + ['pdfUrl' => StoreDomain::route('invoices.public.pdf', $invoice->public_token), 'public' => true]);
+        return view('invoices.a4', InvoiceView::printable($invoice, 'a4') + ['pdfUrl' => StoreDomain::route('invoices.public.pdf', $invoice->public_token), 'public' => true, 'platformView' => true]); // بلا عروض العميل (بطاقة المحفظة و«صُنع بلفين»)
     }
 }

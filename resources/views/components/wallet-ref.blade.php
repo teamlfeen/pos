@@ -9,9 +9,9 @@
 <div data-entry-ref>
     @if ($r['label'])
         @if ($url)
-            <a href="{{ $url }}" class="underline underline-offset-2" target="_blank" rel="noopener"><bdi dir="ltr">{{ $r['label'] }}</bdi></a>
+            <a href="{{ $url }}" class="whitespace-nowrap underline underline-offset-2" target="_blank" rel="noopener"><bdi dir="ltr">{{ $r['label'] }}</bdi></a>
         @else
-            <bdi dir="ltr">{{ $r['label'] }}</bdi>
+            <bdi dir="ltr" class="whitespace-nowrap">{{ $r['label'] }}</bdi>
         @endif
         @if ($r['sub'])
             <div class="text-xs text-slate-500"><bdi dir="ltr">{{ $r['sub'] }}</bdi></div>

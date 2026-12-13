@@ -161,11 +161,11 @@
     </div>
 @endif
 {{-- بطاقة العميل في المحفظة من الفاتورة العامة ورمز الإيصال (TAS-3364) --}}
-@if (! empty($public) && ! $forPdf && ($walletUrl = \App\Models\WalletPass::offerUrl($invoice->party)))
+@if (! empty($public) && empty($platformView) && ! $forPdf && ($walletUrl = \App\Models\WalletPass::offerUrl($invoice->party)))
     <style>@media print { [data-wallet-offer] { display: none } }</style>
     <p style="text-align:center;margin:16px 0 0" data-wallet-offer><a href="{{ $walletUrl }}" style="display:inline-block;border:1px solid currentColor;border-radius:10px;padding:8px 16px;color:inherit;text-decoration:none;font-weight:600">{{ __('أضف بطاقتك إلى المحفظة لتتابع طلباتك ورصيدك') }}</a></p>
 @endif
-@if (! empty($public) && ! $forPdf)<x-made-with-lfeen :est="$est" plain />@endif
+@if (! empty($public) && empty($platformView) && ! $forPdf)<x-made-with-lfeen :est="$est" plain />@endif
 {{-- اختيار «A4» في نافذة الدفع (BUG-3705) يطبعها من إطار مخفي كما الحرارية --}}
 @if (! $forPdf && request()->boolean('autoprint'))
     <script>addEventListener('load', () => (document.fonts?.ready ?? Promise.resolve()).then(() => print()));</script>
