@@ -455,8 +455,16 @@ class MenuDesignTest extends TestCase
         $head = substr($html, strpos($html, 'data-menu-app'), 3000);
         $this->assertStringContainsString('<h1 class="md-h truncate text-lg font-bold leading-6">', $head);
         $this->assertStringNotContainsString('data-app-way', $html);
-        $this->assertLessThan(strpos($html, 'id="mStatus"'), strpos($html, 'data-way-tab="pickup"'));
         $this->assertSame(1, substr_count($html, 'id="mStatus"'));
+        // الترتيب (طلب حسن 13/12، TAS-3410): الاسم والشعار ← البطاقات ← البحث والأقسام في شريط ثابت ← الطلبات ← الأصناف
+        $at = fn (string $s) => strpos($html, $s);
+        $this->assertLessThan($at('</header>'), $at('data-menu-app'));
+        $this->assertLessThan($at('data-way-tab="pickup"'), $at('</header>'));
+        $this->assertLessThan($at('data-hdr-sub>'), $at('data-way-tab="pickup"'));
+        $this->assertLessThan($at('id="mQ"'), $at('data-hdr-sub>'));
+        $this->assertLessThan($at('id="mStatus"'), $at('id="mQ"'));
+        $this->assertLessThan($at('id="c0"'), $at('id="mStatus"'));
+        $this->assertSame(1, substr_count($html, 'id="mQ"'));
 
         // الطريقة تُختار عند الإتمام: يبقى الاسم كبيرًا في الرأس وتحته سطر الطريقة، والطلبات أعلى القائمة
         $this->actingAs($this->owner)->put(route('menu-settings.design.save'), $this->form(['layout' => 'app', 'ways_pos' => 'off']))->assertSessionHasNoErrors();
@@ -465,6 +473,21 @@ class MenuDesignTest extends TestCase
         $this->assertMatchesRegularExpression('#data-app-way>\s*<span class="md-h block truncate text-lg font-bold leading-6">#', $html);
         $this->assertStringContainsString('id="mStatus"', $html);
         $this->assertStringNotContainsString('data-way-tab=', $html);
+        // بلا بطاقات: البحث والأقسام داخل الرأس كما كانا
+        $this->assertStringNotContainsString('data-hdr-sub>', $html);
+        $this->assertLessThan(strpos($html, '</header>'), strpos($html, 'id="mQ"'));
+
+        // الشريط الشفاف فوق غلاف بلا صورة: الغلاف بعد الشريط ثم البطاقات، ونص الشريط بلون نص الغلاف لا الأبيض
+        $est = $this->owner->establishment->fresh();
+        $md = $est->settings['menu_design'];
+        $md['ways_pos'] = 'page'; $md['header']['style'] = 'transparent'; $md['cover'] = array_replace($md['cover'] ?? [], ['on' => true, 'tagline' => 'أشهى المشويات']);
+        $est->update(['settings' => array_replace($est->settings, ['menu_design' => $md])]);
+        $html = $this->menu($this->riyadh)->assertOk()->getContent();
+        $this->assertStringContainsString('md-hdr-clear border-transparent md-hdr-ob', $html);
+        $at = fn (string $s) => strpos($html, $s);
+        $this->assertLessThan($at('data-menu-cover'), $at('</header>'));
+        $this->assertLessThan($at('data-way-tab="pickup"'), $at('data-menu-cover'));
+        $this->assertLessThan($at('data-hdr-sub>'), $at('data-way-tab="pickup"'));
     }
 
     public function test_header_logo_keeps_a_transparent_logo_transparent_and_the_share_image_stays_on_white(): void

@@ -60,7 +60,8 @@
     $hdrClass = match ($hdrStyle) {
         'accent' => 'md-hdr-accent border-transparent',
         'custom' => 'md-hdr-custom border-transparent',
-        'transparent' => 'md-hdr-clear border-transparent',
+        // فوق غلاف بلا صورة يأخذ الشريط لون نص الغلاف (لون العلامة) لا الأبيض (TAS-3410)
+        'transparent' => 'md-hdr-clear border-transparent'.($coverImg || $coverVid ? '' : ' md-hdr-ob'),
         default => 'border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95',
     };
     if (! in_array('search', $hdr, true) && $d['search'] === 'header') { $d['search'] = $app ? 'off' : 'page'; }
@@ -193,6 +194,7 @@
         .md-hdr-accent .input{border-color:transparent}
         .md-hdr-accent .bg-brand-600{background:var(--md-bgc);color:var(--md-accent);border-color:var(--md-bgc)}
         .md-hdr-clear{background:transparent;color:#fff}
+        .md-hdr-clear.md-hdr-ob:not(.md-hdr-on){color:var(--color-on-brand)}
         /* زر الدخول في السلة (TAS-3392): بطاقة بلون العلامة بدل زر شفاف */
         .md-login{border-radius:calc(var(--md-r) * .5 + 8px);border-color:color-mix(in srgb,var(--md-accent) 45%,transparent);background:color-mix(in srgb,var(--md-accent) 7%,transparent)}
         .md-login:hover{background:color-mix(in srgb,var(--md-accent) 13%,transparent)}
@@ -214,7 +216,12 @@
             <span>{{ $coverLine }}</span>
         </p>
     @endif
-    @if ($hdrStyle === 'transparent')@include('restaurant.partials.menu-header')@endif
+    @php
+        // بطاقات الطرق تحت الاسم والشعار (TAS-3410): الرأس صف الشعار والاسم، ثم البطاقات، ثم شريط البحث والأقسام الثابت
+        $wayCards = $wayList && $d['ways_pos'] === 'page' && in_array('ways', $d['order'], true);
+        $hdrPart = $wayCards ? 'top' : 'all';
+    @endphp
+    @if ($hdrStyle === 'transparent')@include('restaurant.partials.menu-header', ['part' => $hdrPart])@endif
     @if ($showCover && $plainCover)
         {{-- الغلاف على خلفية الصفحة: زخرفة، والاسم بخطه الزخرفي، والعبارة بحروف متباعدة --}}
         <section @class(['md-cover-plain px-6 pb-4 pt-8', 'text-center' => ! $coverStart, 'text-start' => $coverStart]) data-menu-cover data-cover-style="plain" data-cover-align="{{ $cover['align'] }}">
@@ -240,7 +247,11 @@
             </div>
         </section>
     @endif
-    @if ($hdrStyle !== 'transparent')@include('restaurant.partials.menu-header')@endif
+    @if ($hdrStyle !== 'transparent')@include('restaurant.partials.menu-header', ['part' => $hdrPart])@endif
+    @if ($wayCards)
+        @include('restaurant.partials.menu-ways')
+        @include('restaurant.partials.menu-header', ['part' => 'sub'])
+    @endif
 
     <main @class(['mx-auto px-4 py-4', $wrap, 'lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8' => $side])>
         @if ($side)
@@ -259,38 +270,13 @@
         @elseif ($closed)
             <p class="mb-4 rounded-2xl bg-white p-3 text-center text-sm dark:bg-slate-900" data-menu-closed>{{ __('الطلب من المنيو متاح :hours. يمكنك تصفح القائمة الآن.', ['hours' => $closed]) }}</p>
         @endif
-        {{-- طلبات الزبون: تحت بطاقات الطرق إن كانت في الصفحة (TAS-3401)، فتأتي الطرق تحت الرأس مباشرة --}}
-        @php $wayCards = $wayList && $d['ways_pos'] === 'page' && in_array('ways', $d['order'], true); @endphp
-        @unless ($wayCards)<section id="mStatus" class="mb-4 hidden space-y-2" aria-live="polite"></section>@endunless
+        {{-- طلبات الزبون أعلى القائمة، تحت البحث والأقسام (TAS-3410) --}}
+        <section id="mStatus" class="mb-4 hidden space-y-2" aria-live="polite"></section>
         <p id="mNone" class="mb-4 hidden rounded-2xl bg-white p-8 text-center text-slate-500 dark:bg-slate-900">{{ __('لا يوجد صنف بهذا الاسم.') }}</p>
 
         @foreach ($d['order'] as $block)
             @if ($block === 'ways')
-        @if ($wayList && $d['ways_pos'] === 'page')
-            {{-- طرق الطلب أعلى القائمة (TAS-3046): يختار الزبون الطريقة بضغطة، ووقتها ورسومها تحتها --}}
-            <section class="mb-5" aria-labelledby="mWaysTitle" data-menu-ways>
-                <h2 id="mWaysTitle" class="sr-only">{{ __('طريقة الطلب') }}</h2>
-                <div class="grid gap-2" style="grid-template-columns: repeat({{ min(count($wayList), 4) }}, minmax(0, 1fr))" role="radiogroup" aria-labelledby="mWaysTitle">
-                    @foreach ($wayList as $k => $w)
-                        <button type="button" role="radio" aria-checked="false" data-way-tab="{{ $k }}" @disabled(! $ways) class="md-card flex min-w-0 flex-col items-center justify-start gap-1 border-2 border-transparent bg-white px-1 py-2.5 text-center text-xs font-bold leading-tight disabled:cursor-default sm:text-sm dark:bg-slate-900">
-                            <svg class="size-6 shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ $wayIcons[$k] ?? '' }}"/></svg>
-                            <span class="line-clamp-2 max-w-full break-words">{{ $w['label'] }}</span>
-                        </button>
-                    @endforeach
-                </div>
-                <p id="mWayMeta" class="mt-2 text-center text-xs text-slate-500 empty:hidden"></p>
-                @if (! empty($methods['point']))
-                    {{-- مكان الاستلام تحت الطرق متى اختار الزبون الاستلام (TAS-3234) --}}
-                    <button type="button" class="mx-auto mt-2 hidden max-w-full items-center gap-1.5 rounded-full border border-slate-300 px-3 py-1.5 text-xs font-semibold dark:border-slate-700" data-points-open data-way-points>
-                        <svg class="size-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0114 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
-                        <span class="min-w-0 truncate">{{ count($methods['points']) > 1 ? __('نقاط الاستلام (:n)', ['n' => count($methods['points'])]) : $methods['point']['name'] }} · <u>{{ __('عرض على الخريطة') }}</u></span>
-                    </button>
-                @endif
-                {{-- التوصيل: العنوان أولًا (TAS-3122)، فيعرف الزبون الرسوم والحد ونطاق التوصيل قبل أن يختار أصنافه --}}
-                @if (! empty($ways['delivery']['zones']))<button type="button" id="mWhere" onclick="M.where()" class="mx-auto mt-2 flex max-w-full items-center gap-2 rounded-full border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900" hidden></button>@endif
-            </section>
-            <section id="mStatus" class="mb-4 hidden space-y-2" aria-live="polite"></section>
-        @endif
+                {{-- البطاقات خارج القائمة تحت الرأس (TAS-3410) --}}
             @elseif ($block === 'search')
         @if ($d['search'] === 'page')
             <div class="mb-5">
@@ -1555,7 +1541,7 @@
                     const id = a.getAttribute('href').slice(1); if (!secs.some(x => x.id === id)) return;
                     e.preventDefault(); if ($('mQ')?.value) { $('mQ').value = ''; $('mQ').dispatchEvent(new Event('input')); }
                     showCat(id);
-                    const top = document.getElementById(id).getBoundingClientRect().top + scrollY - (document.querySelector('header')?.offsetHeight || 0) - 12;
+                    const top = document.getElementById(id).getBoundingClientRect().top + scrollY - (document.querySelector('header')?.offsetHeight || 0) - (document.querySelector('[data-hdr-sub]')?.offsetHeight || 0) - 12;
                     if (top < scrollY) scrollTo({top, behavior: 'smooth'});
                 }));
             }
