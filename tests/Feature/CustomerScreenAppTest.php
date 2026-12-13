@@ -47,6 +47,11 @@ class CustomerScreenAppTest extends TestCase
             ->assertSee('black-translucent')->assertSee('viewport-fit=cover')
             ->assertSee('data-install-guide', false)->assertSee(__('إضافة إلى الشاشة الرئيسية'))->assertSee(__('الوصول الموجّه'));
 
+        // تطبيق «لفين plus» أولًا (TAS-3445): يفتح وحده بعد التشغيل، ورابط تنزيله، ووضع التطبيق الواحد للآيباد
+        $r->assertSee('data-guide-app', false)->assertSee(url('/downloads/lfeen-staff.apk'), false)
+            ->assertSee('استخدام هذا الجهاز شاشةً للعميل')->assertSee('Start Single App Mode');
+        $this->assertLessThan(strpos($r->getContent(), 'إضافة إلى الشاشة الرئيسية'), strpos($r->getContent(), 'data-guide-app'));
+
         $m = $this->get(route('screens.code.manifest'));
         $this->assertAppManifest($m);
         $m->assertJsonPath('start_url', '/cs')->assertJsonPath('name', __('شاشة العميل').' — '.\App\Support\Brand::name());
