@@ -124,6 +124,7 @@
         .md-img{border-radius:calc(var(--md-r) * .7)}
         .md-chip{border-radius:999px}
         .md-accent{color:var(--md-accent)}
+        .md-pick{width:1.375rem;height:1.375rem;flex-shrink:0;cursor:pointer;accent-color:var(--md-accent,#0f172a)}.dark .md-pick{accent-color:var(--md-accent,#f8fafc)}
         .md-cart-fab.flex{animation:mdFab .25s ease-out}.md-cart-fab:active{transform:scale(.98)}
         @keyframes mdFab{from{opacity:0;transform:translateY(1rem)}}
         /* TAS-3395: نتيجة الإضافة في البطاقة نفسها (العدّاد ينبض) وزر السلة يرتد */
@@ -1260,7 +1261,7 @@
             // خيارات الشراء (TAS-3046): اختيار واحد إجباري، لكل خيار اسمه ووصفه وسعره، والنافد معطّل
             function paintOpts() {
                 $('mOpts').innerHTML = cur.opts ? `<fieldset data-sec="opt" class="scroll-mt-3"><legend class="mb-1.5 flex w-full items-center justify-between text-sm font-bold"><span>${esc(cur.otitle || T.opt_title)}</span><span class="text-xs font-normal text-slate-500">${T.req} · ${T.one}</span></legend><div class="space-y-1.5">
-                    ${cur.opts.map(o => `<label class="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 px-3 py-2.5 has-[:checked]:border-slate-900 has-[:disabled]:cursor-default has-[:disabled]:opacity-50 dark:border-slate-700 dark:has-[:checked]:border-white"><input type="radio" name="opt" value="${o.id}" ${o.id === cur.id ? 'checked' : ''} ${o.out ? 'disabled' : ''} class="size-4 shrink-0"><span class="min-w-0 flex-1"><span class="block font-semibold">${esc(o.name)}</span>${o.desc ? `<span class="block text-xs text-slate-500">${esc(o.desc)}</span>` : ''}</span><b class="shrink-0 text-sm tabular-nums">${o.out ? esc(T.out) : money(o.price)}</b></label>`).join('')}</div></fieldset>` : '';
+                    ${cur.opts.map(o => `<label class="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 px-3 py-2.5 has-[:checked]:border-slate-900 has-[:disabled]:cursor-default has-[:disabled]:opacity-50 dark:border-slate-700 dark:has-[:checked]:border-white"><input type="radio" name="opt" value="${o.id}" ${o.id === cur.id ? 'checked' : ''} ${o.out ? 'disabled' : ''} class="md-pick"><span class="min-w-0 flex-1"><span class="block font-semibold">${esc(o.name)}</span>${o.desc ? `<span class="block text-xs text-slate-500">${esc(o.desc)}</span>` : ''}</span><b class="shrink-0 text-sm tabular-nums">${o.out ? esc(T.out) : money(o.price)}</b></label>`).join('')}</div></fieldset>` : '';
             }
             $('mOpts').addEventListener('change', e => {
                 if (e.target.name !== 'opt') return;
@@ -1304,13 +1305,23 @@
                 paintOpts(); paintMods(); paintMedia(); paintInfo(); paintRel(); paintItem(); paintNav();
                 $('mItemErr').classList.add('hidden'); $('mItemBody').scrollTo({top: 0, behavior: 'smooth'});
             });
-            // الإضافات: كل مجموعة بخياراتها، وما اختاره الزبون يبقى عند تبديل خيار الشراء إن وُجد فيه
+            // الإضافات: كل مجموعة بخياراتها، وما اختاره الزبون يبقى عند تبديل خيار الشراء إن وُجد فيه.
+            // الراديو للمجموعة الإجبارية بخيار واحد فقط، والاختيارية مربعات تُلغى (BUG-4005)
             function paintMods(keep = null) {
                 $('mMods').innerHTML = cur.mods.map(g => {
-                    const single = g.max === 1;
+                    const single = g.max === 1, radio = single && g.min > 0;
                     return `<fieldset data-g="${g.id}" data-sec="g${g.id}" class="scroll-mt-3"><legend class="mb-1.5 flex w-full items-center justify-between text-sm font-bold"><span>${esc(g.name)}</span><span class="text-xs font-normal text-slate-500">${g.min ? T.req : T.opt}${single ? ' · ' + T.one : g.max ? ' · ' + T.upto.replace(':n', g.max) : ''}</span></legend>
-                        ${g.options.map(o => `<label class="flex items-center gap-3 rounded-lg px-1 py-1.5"><input type="${single ? 'radio' : 'checkbox'}" name="g${g.id}" value="${o.id}" ${(keep ? keep.includes(String(o.id)) : o.def) ? 'checked' : ''} class="size-4"><span class="flex-1">${esc(o.name)}</span>${o.price ? `<span class="text-sm tabular-nums text-slate-500">+${money(o.price)}</span>` : ''}</label>`).join('')}</fieldset>`;
+                        ${g.options.map(o => `<label class="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl px-2 py-2 has-[:checked]:bg-slate-100 has-[:disabled]:cursor-default has-[:disabled]:opacity-50 dark:has-[:checked]:bg-slate-800/70"><input type="${radio ? 'radio' : 'checkbox'}" name="g${g.id}" value="${o.id}" ${(keep ? keep.includes(String(o.id)) : o.def) ? 'checked' : ''} class="md-pick"><span class="flex-1">${esc(o.name)}</span>${o.price ? `<span class="text-sm tabular-nums text-slate-500">+${money(o.price)}</span>` : ''}</label>`).join('')}</fieldset>`;
                 }).join('');
+                cur.mods.forEach(g => limitMods(g));
+            }
+            // حد المجموعة: بخيار واحد يحل الجديد محل السابق، وبأكثر تُقفل البقية عند بلوغ الحد
+            function limitMods(g, changed = null) {
+                const boxes = [...$('mMods').querySelectorAll(`input[type=checkbox][name=g${g.id}]`)];
+                if (!boxes.length || !g.max) return;
+                if (g.max === 1) { if (changed?.checked) boxes.forEach(b => b !== changed && (b.checked = false)); return; }
+                const full = boxes.filter(b => b.checked).length >= g.max;
+                boxes.forEach(b => b.disabled = full && !b.checked);
             }
             // المعرض (TAS-3125): الفيديو أولًا إن وُجد ثم الصور، شرائح تُسحب والنقطة الحالية تتبع السحب، والصورة تفتح بملء الشاشة
             let media = [], gT, zTap = 0;
@@ -1398,7 +1409,11 @@
                 $('mQty').textContent = fmtQ(cur.id, qty);
                 $('mItemSum').textContent = money((cur.price + picked().reduce((s, o) => s + o.price, 0)) * qty);
             }
-            $('mMods').addEventListener('change', () => { paintItem(); paintNav(); });
+            $('mMods').addEventListener('change', e => {
+                const g = cur.mods.find(m => 'g' + m.id === e.target.name);
+                if (g) limitMods(g, e.target);
+                paintItem(); paintNav();
+            });
             $('mItem').addEventListener('click', e => { const b = e.target.closest('[data-q]'); if (b) { qty = clampQ(cur.id, qty + +b.dataset.q * Q(cur.id).step); paintItem(); } });
             $('mItemForm').addEventListener('submit', e => {
                 for (const g of cur.mods) {
