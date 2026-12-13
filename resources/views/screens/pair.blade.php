@@ -5,7 +5,8 @@
         $brand = $establishment ? ($establishment->brand_name ?: $establishment->name) : \App\Support\Brand::name();
     @endphp
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    @include('screens.app-meta', ['manifest' => route('screens.code.manifest')])
     <meta name="robots" content="noindex">
     <link rel="icon" type="image/png" href="{{ asset('brand/favicon.png') }}">
     <title>{{ __('ربط شاشة العميل') }} — {{ $brand }}</title>

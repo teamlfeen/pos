@@ -2,7 +2,8 @@
 <html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    @include('screens.app-meta', ['manifest' => route('screens.code.manifest')])
     <meta name="robots" content="noindex">
     <link rel="icon" type="image/png" href="{{ asset('brand/favicon.png') }}">
     <title>{{ __('ربط شاشة العميل') }} — {{ \App\Support\Brand::name() }}</title>
@@ -15,7 +16,7 @@
     @vite(['resources/css/app.css'])
 </head>
 {{-- الرابط الموحد لشاشة العميل (TAS-3406): كود يكتبه الكاشير في نقطة البيع، أو كود الصندوق يُكتب هنا فيصل طلب ربط --}}
-<body class="flex min-h-dvh items-center justify-center bg-slate-50 p-6 font-sans text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100">
+<body style="padding: max(1.5rem, env(safe-area-inset-top)) max(1.5rem, env(safe-area-inset-right)) max(1.5rem, env(safe-area-inset-bottom)) max(1.5rem, env(safe-area-inset-left))" class="flex min-h-dvh items-center justify-center bg-slate-50 p-6 font-sans text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100">
 <form method="POST" action="{{ route('locale') }}" class="fixed end-4 top-4">@csrf
     <input type="hidden" name="locale" value="{{ app()->getLocale() === 'en' ? 'ar' : 'en' }}">
     <button class="rounded-full border border-slate-200 px-4 py-1.5 text-sm font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800" lang="{{ app()->getLocale() === 'en' ? 'ar' : 'en' }}">{{ app()->getLocale() === 'en' ? 'العربية' : 'English' }}</button>
@@ -46,6 +47,8 @@
             <p id="codeErr" class="mt-2 text-sm font-semibold text-red-600 dark:text-red-400" role="alert">{{ $message }}</p>
         @enderror
     </form>
+
+    @include('screens.install-guide')
 </main>
 <script>
 (() => {

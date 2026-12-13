@@ -163,7 +163,7 @@ class CustomerScreenController extends Controller
         CustomerScreens::seen($p);
 
         // الربط محفوظ على الجهاز: الرابط الموحد /cs يعيده إلى هذه الشاشة حتى تُفصل من نقطة البيع
-        return response()->view('pos-display', ['remote' => ['state' => route('screens.state', $secret), 'logo' => route('screens.logo', $secret), 'interval' => 1500]]
+        return response()->view('pos-display', ['remote' => ['state' => route('screens.state', $secret), 'logo' => route('screens.logo', $secret), 'manifest' => route('screens.manifest', $secret), 'interval' => 1500]]
             + array_diff_key(CustomerScreens::viewData($p->register, $request->getHost()), ['remote' => 1]))
             ->withCookie(Cookie::forever('cs_screen', $secret, null, null, null, true, false, 'lax'));
     }
@@ -195,6 +195,39 @@ class CustomerScreenController extends Controller
         return response(Storage::disk('local')->get($path), 200, [
             'Content-Type' => str_ends_with($path, '.png') ? 'image/png' : 'image/jpeg', 'Cache-Control' => 'private, max-age=86400',
         ]);
+    }
+
+    /**
+     * ملف تثبيت شاشة العميل تطبيقًا بملء الشاشة (TAS-3430). صفحة الشاشة المربوطة تفتحها نفسها، لأن التطبيق المثبّت
+     * في iOS له كوكيز منفصلة عن Safari فلا يعرف ربطه من الرابط الموحد، وبعد فك الربط يفتح الرابط الموحد فيظهر كود جديد.
+     * المعرّف والنطاق ثابتان: تطبيق واحد على الجهاز تبقى صفحات الربط والشاشة كلها داخله.
+     */
+    public function manifest(?string $secret = null): JsonResponse
+    {
+        $p = $secret ? $this->paired($secret) : null;
+        $branch = $p?->register->branch;
+        $brand = $branch ? \App\Support\BranchBrand::name($branch, $branch->establishment) : \App\Support\Brand::name();
+        $locale = app()->getLocale();
+
+        return response()->json([
+            'id' => '/cs',
+            'name' => __('شاشة العميل').' — '.$brand,
+            'short_name' => $brand,
+            'description' => __('شاشة مقابل العميل تعرض السلة والإجمالي من نقطة البيع.'),
+            'lang' => $locale,
+            'dir' => \App\Support\Locales::dir($locale),
+            'start_url' => $p ? '/screen/'.$p->secret : '/cs',
+            'scope' => '/',
+            'display' => 'fullscreen',
+            'display_override' => ['fullscreen', 'standalone'],
+            'orientation' => 'any',
+            'background_color' => '#f8fafc',
+            'theme_color' => '#f8fafc',
+            'icons' => [
+                ['src' => asset('brand/icon-192.png'), 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any'],
+                ['src' => asset('brand/icon-512.png'), 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'],
+            ],
+        ], 200, ['Content-Type' => 'application/manifest+json', 'Cache-Control' => 'no-cache'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
     private function paired(string $secret): ?DisplayPairing

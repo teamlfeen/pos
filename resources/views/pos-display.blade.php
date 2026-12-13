@@ -17,7 +17,12 @@
     <link rel="icon" href="{{ $logo ?? asset('brand/favicon.png') }}">
     <link rel="apple-touch-icon" href="{{ $logo ?? asset('brand/apple-touch-icon.png') }}">
     <meta charset="utf-8">
+    @if ($remote)
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    @include('screens.app-meta', ['manifest' => $remote['manifest']])
+    @else
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    @endif
     <title>{{ $brand }} — {{ __('شاشة العميل') }}</title>
     <script>
         if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
@@ -29,7 +34,7 @@
     @if ($branchCss)<style id="branch-brand">{!! $branchCss !!}</style>@endif
 </head>
 {{-- شاشة مقابل العميل: تتبع نقطة البيع على نفس الجهاز (BroadcastChannel)، أو على جهاز مربوط برمز QR بقراءة حالتها من الخادم --}}
-<body class="h-screen overflow-hidden bg-slate-50 font-sans text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100">
+<body @if ($remote) style="padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)" @endif class="h-dvh overflow-hidden bg-slate-50 font-sans text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100">
 <div class="flex h-full flex-col">
     <header class="flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-6 py-4 dark:border-slate-800 dark:bg-slate-900">
         <div class="flex min-w-0 items-center gap-3">
@@ -136,6 +141,13 @@
     </main>
 </div>
 
+@if ($remote)
+{{-- جهاز مربوط: شارة انقطاع الاتصال، وزر ملء الشاشة في المتصفح (التطبيق المثبّت يفتح بملئها) --}}
+<div id="dOffline" hidden role="status" class="fixed bottom-4 start-4 flex items-center gap-2 rounded-full bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-lg dark:bg-white dark:text-slate-900"><span class="size-2 animate-pulse rounded-full bg-current"></span>{{ __('جارٍ إعادة الاتصال…') }}</div>
+<button type="button" id="dFull" hidden class="fixed end-4 bottom-4 rounded-full border border-slate-200 bg-white/90 p-3 text-slate-600 shadow-sm hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900/90 dark:text-slate-300 dark:hover:text-white" title="{{ __('ملء الشاشة') }}" aria-label="{{ __('ملء الشاشة') }}">
+    <svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+</button>
+@endif
 <script>
 (() => {
     const TZ = @json(config('app.display_timezone'));
@@ -197,26 +209,52 @@
         ch.postMessage({type: 'hello'}); // نقطة البيع ترد بالسلة الحالية
     } else {
         // جهاز مربوط: آخر حالة من الخادم (204 = لم تتغير، و410 = فُك الربط فتظهر صفحة الربط)
-        let v = 0, first = true;
+        let v = 0, first = true, fails = 0, timer, busy = false;
+        const offline = $('dOffline');
         const poll = async () => {
+            if (busy) return;
+            busy = true; clearTimeout(timer);
             try {
                 const r = await fetch(REMOTE.state + '?v=' + v, {headers: {Accept: 'application/json'}, cache: 'no-store'});
                 if (r.status === 410) return location.reload();
+                if (!r.ok && r.status !== 204) throw r.status;
                 if (r.status === 200) {
                     const s = await r.json();
                     v = s.v;
                     // «شكرًا» قديمة عند فتح الشاشة لا تُعرض
                     if (!(first && s.state?.type === 'done')) take(s.state);
                 }
-                first = false;
-            } catch {}
-            setTimeout(poll, document.hidden ? 5000 : REMOTE.interval);
+                first = false; fails = 0;
+            } catch { fails++; }
+            // بعد فشلين متتاليين تظهر «جارٍ إعادة الاتصال» حتى يعود الخادم
+            offline.hidden = fails < 2; busy = false;
+            timer = setTimeout(poll, document.hidden ? 5000 : (fails ? Math.min(REMOTE.interval * fails, 5000) : REMOTE.interval));
         };
         poll();
-        // الشاشة تبقى مضاءة، واللمس الأول يملأ الشاشة
-        const awake = () => navigator.wakeLock?.request('screen').catch(() => {});
-        awake(); document.addEventListener('visibilitychange', () => { if (!document.hidden) awake(); });
-        document.addEventListener('click', () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); }, {once: true});
+        addEventListener('online', poll);
+
+        // الشاشة تبقى مضاءة: القفل يُطلب من جديد كلما أطلقه النظام (إخفاء الصفحة أو توفير الطاقة)
+        let lock = null;
+        const awake = async () => {
+            if (lock || document.hidden || !navigator.wakeLock) return;
+            try { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; awake(); }); } catch { lock = null; }
+        };
+        awake();
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) { awake(); poll(); } });
+
+        // ملء الشاشة: التطبيق المثبّت يفتح بملئها، وفي المتصفح يملؤها أول لمس أو زرها
+        const full = $('dFull');
+        const installed = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone;
+        const goFull = () => document.documentElement.requestFullscreen?.().catch(() => {});
+        const syncFull = () => { full.hidden = installed || !document.fullscreenEnabled || !!document.fullscreenElement; };
+        syncFull(); document.addEventListener('fullscreenchange', syncFull);
+        full.addEventListener('click', e => { e.stopPropagation(); goFull(); });
+        if (!installed) document.addEventListener('click', () => { if (!document.fullscreenElement) goFull(); }, {once: true});
+
+        // مؤشر الفأرة يختفي بعد ثلاث ثوانٍ بلا حركة (شاشة متصلة بحاسب)
+        let idle;
+        const cursor = () => { document.body.classList.remove('cursor-none'); clearTimeout(idle); idle = setTimeout(() => document.body.classList.add('cursor-none'), 3000); };
+        cursor(); addEventListener('mousemove', cursor);
     }
     window.addEventListener('storage', e => { if (e.key === 'theme') document.documentElement.classList.toggle('dark', e.newValue === 'dark'); });
 })();

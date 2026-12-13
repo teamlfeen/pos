@@ -499,6 +499,8 @@ Route::middleware('throttle:150,1')->group(function () {
     Route::get('/screen/{secret}', [CustomerScreenController::class, 'screen'])->where('secret', '[A-Za-z0-9]{48}')->name('screens.show');
     Route::get('/screen/{secret}/logo', [CustomerScreenController::class, 'logo'])->where('secret', '[A-Za-z0-9]{48}')->name('screens.logo');
     Route::get('/screen/{secret}/state', [CustomerScreenController::class, 'state'])->where('secret', '[A-Za-z0-9]{48}')->name('screens.state');
+    // تثبيتها تطبيقًا بملء الشاشة (TAS-3430)
+    Route::get('/screen/{secret}/manifest.webmanifest', [CustomerScreenController::class, 'manifest'])->where('secret', '[A-Za-z0-9]{48}')->name('screens.manifest');
 });
 
 // شاشات العرض الإعلانية (TAS-3379) بلا دخول: الصفحة بملء الشاشة، وبياناتها كل 30 ثانية، وعامل الخدمة للعرض دون إنترنت، والشعار
@@ -512,6 +514,7 @@ Route::middleware('throttle:120,1')->where(['token' => '[A-Za-z0-9]{32}'])->cont
 // الرابط الموحد لشاشة العميل (TAS-3406): كود قصير يكتبه الكاشير، أو كود الصندوق يُكتب على الشاشة فيصل طلب ربط
 Route::middleware('throttle:30,1')->group(function () {
     Route::get('/cs', [CustomerScreenController::class, 'code'])->name('screens.code');
+    Route::get('/cs/manifest.webmanifest', [CustomerScreenController::class, 'manifest'])->name('screens.code.manifest');
     Route::post('/cs', [CustomerScreenController::class, 'send'])->middleware('throttle:10,1,cs-pair')->name('screens.request');
 });
 

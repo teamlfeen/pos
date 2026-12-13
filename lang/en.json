@@ -20610,5 +20610,20 @@
     "نكهات": "Flavours",
     "النكهة": "Flavour",
     "مثل: :example. كل تركيبة تصبح متغيرًا له رمزه وباركوده وسعره ومخزونه. حذف قيمة يوقف متغيراتها ولا يحذفها.": "For example: :example. Each combination becomes a variant with its own code, barcode, price and stock. Removing a value stops its variants without deleting them.",
-    "اللون — أسود، أبيض / المقاس — 40، 42": "Colour — black, white / Size — 40, 42"
+    "اللون — أسود، أبيض / المقاس — 40، 42": "Colour — black, white / Size — 40, 42",
+    "جارٍ إعادة الاتصال…": "Reconnecting…",
+    "تشغيلها تطبيقًا بملء الشاشة": "Run it as a full-screen app",
+    "الآيباد": "iPad",
+    "أندرويد": "Android",
+    "شاشة مقابل العميل تعرض السلة والإجمالي من نقطة البيع.": "A screen facing the customer that shows the cart and total from the point of sale.",
+    "افتح هذه الصفحة في Safari، ثم اضغط زر المشاركة واختر «إضافة إلى الشاشة الرئيسية».": "Open this page in Safari, tap the Share button and choose “Add to Home Screen”.",
+    "افتح «شاشة العميل» من أيقونتها واربطها من داخلها مرة واحدة، فتفتح بعد ذلك بملء الشاشة على الشاشة المربوطة مباشرة.": "Open “Customer display” from its icon and link it from there once. From then on it opens full screen, straight on the linked screen.",
+    "من الإعدادات ← الشاشة والسطوع ← القفل التلقائي اختر «أبدًا»، وأبقِ الجهاز موصولًا بالشاحن.": "In Settings → Display & Brightness → Auto-Lock choose “Never”, and keep the device on the charger.",
+    "لقفل الجهاز على الشاشة فعّل الإعدادات ← تسهيلات الاستخدام ← «الوصول الموجّه»، ثم اضغط الزر الجانبي ثلاث مرات داخل التطبيق.": "To lock the device to the screen, turn on Settings → Accessibility → “Guided Access”, then triple-click the side button inside the app.",
+    "الوصول الموجّه يتوقف إذا أُعيد تشغيل الجهاز. ولتفتح الشاشة وحدها بعد إعادة التشغيل يلزم «وضع التطبيق الواحد» عبر نظام إدارة الأجهزة (MDM).": "Guided Access stops when the device restarts. For the screen to open by itself after a restart, use “Single App Mode” through a device management system (MDM).",
+    "افتح هذه الصفحة في Chrome، ثم من القائمة ⋮ اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».": "Open this page in Chrome, then from the ⋮ menu choose “Install app” or “Add to Home screen”.",
+    "افتح «شاشة العميل» من أيقونتها، فتعمل بملء الشاشة بلا شريط عنوان وتبقى مربوطة.": "Open “Customer display” from its icon. It runs full screen with no address bar and stays linked.",
+    "الشاشة لا تنطفئ ما دامت مفتوحة، فأبقِ الجهاز موصولًا بالشاحن.": "The screen stays on while it is open, so keep the device on the charger.",
+    "لقفل الجهاز على الشاشة فعّل الإعدادات ← الأمان ← «تثبيت التطبيق»، ثم ثبّتها من قائمة التطبيقات الأخيرة.": "To lock the device to the screen, turn on Settings → Security → “App pinning”, then pin it from the recent apps list.",
+    "لتفتح الشاشة وحدها بعد إعادة تشغيل الجهاز يلزم وضع الكشك (Kiosk) عبر نظام إدارة الأجهزة، لأن تطبيقات الويب لا تعمل تلقائيًا عند التشغيل.": "For the screen to open by itself after the device restarts, use kiosk mode through a device management system, because web apps do not start automatically at boot."
 }
