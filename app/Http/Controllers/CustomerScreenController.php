@@ -27,7 +27,19 @@ class CustomerScreenController extends Controller
         $url = route('screens.pair', $p->token);
 
         return response()->json(['key' => $p->public_id, 'url' => $url, 'qr' => Barcode::qrDataUri($url, 260),
+            'code' => $p->short_code, 'link' => route('screens.code'),
             'expires_in' => DisplayPairing::TTL_MINUTES * 60, 'screens' => $this->list($register)]);
+    }
+
+    /** الكاشير كتب الكود الظاهر على شاشة العميل (TAS-3406) */
+    public function claim(Request $request): JsonResponse
+    {
+        $register = $this->register($request, (int) $request->input('register'));
+        $request->merge(['code' => CustomerScreens::digits($request->input('code'))]);
+        $data = $request->validate(['code' => ['required', 'digits:6']]);
+        CustomerScreens::claim($register, $request->user(), $data['code']);
+
+        return response()->json(['message' => __('رُبطت الشاشة بهذا الصندوق.'), 'screens' => $this->list($register)]);
     }
 
     public function index(Request $request): JsonResponse
@@ -78,6 +90,38 @@ class CustomerScreenController extends Controller
 
     // ===== الجهاز الآخر (بلا دخول) =====
 
+    /** الرابط الموحد /cs: الشاشة المربوطة تعود إلى شاشتها، وإلا يظهر كودها (نفسه بعد إعادة التحميل حتى ينتهي) */
+    public function code(Request $request): View|BaseResponse
+    {
+        foreach (['cs_screen', 'cs_wait'] as $cookie) {
+            $secret = (string) $request->cookie($cookie);
+            if ($secret !== '' && $this->paired($secret)) {
+                return redirect()->route('screens.show', $secret);
+            }
+        }
+        $p = DisplayPairing::where('origin', 'screen')->where('secret', (string) $request->cookie('cs_wait'))->first();
+        if (! $p || ! $p->isOpen()) {
+            $p = CustomerScreens::open($request->userAgent());
+        }
+
+        return response()->view('screens.code', ['p' => $p])
+            ->withCookie(Cookie::make('cs_wait', $p->secret, DisplayPairing::TTL_MINUTES + 1, null, null, null, true, false, 'lax'));
+    }
+
+    /** الشاشة كتبت كود الصندوق: طلب ربط، ثم صفحة رقم التحقق حتى يوافق الكاشير */
+    public function send(Request $request): BaseResponse
+    {
+        $request->merge(['code' => CustomerScreens::digits($request->input('code'))]);
+        $data = $request->validate(['code' => ['required', 'digits:6']]);
+        $p = CustomerScreens::request($data['code'], $request->userAgent());
+        if (! $p) {
+            return back()->withInput()->withErrors(['code' => __('الكود غير صحيح أو انتهت صلاحيته. أنشئ كودًا جديدًا من نقطة البيع: «شاشة العميل» ثم «ربط جهاز آخر».')]);
+        }
+
+        return redirect()->route('screens.pair', $p->token)
+            ->withCookie(Cookie::make('screen_'.substr($p->token, 0, 12), $p->secret, DisplayPairing::TTL_MINUTES + 1, null, null, null, true, false, 'lax'));
+    }
+
     /** صفحة المسح: تعرض الرقم الذي يختاره الكاشير، ثم تنتقل إلى الشاشة بعد الربط */
     public function pair(Request $request, string $token): View|BaseResponse
     {
@@ -93,7 +137,7 @@ class CustomerScreenController extends Controller
             $mine = (bool) $p->secret && $p->wasChanged('secret');
         }
         if (! $p || ! $mine || ! $p->isOpen()) {
-            return response()->view('screens.pair', ['p' => null, 'establishment' => $p?->register->branch->establishment], $p ? 410 : 404);
+            return response()->view('screens.pair', ['p' => null, 'establishment' => $p?->register?->branch->establishment], $p ? 410 : 404);
         }
 
         return response()->view('screens.pair', ['p' => $p, 'establishment' => $p->register->branch->establishment])
@@ -118,8 +162,10 @@ class CustomerScreenController extends Controller
         }
         CustomerScreens::seen($p);
 
-        return view('pos-display', ['remote' => ['state' => route('screens.state', $secret), 'logo' => route('screens.logo', $secret), 'interval' => 1500]]
-            + array_diff_key(CustomerScreens::viewData($p->register, $request->getHost()), ['remote' => 1]));
+        // الربط محفوظ على الجهاز: الرابط الموحد /cs يعيده إلى هذه الشاشة حتى تُفصل من نقطة البيع
+        return response()->view('pos-display', ['remote' => ['state' => route('screens.state', $secret), 'logo' => route('screens.logo', $secret), 'interval' => 1500]]
+            + array_diff_key(CustomerScreens::viewData($p->register, $request->getHost()), ['remote' => 1]))
+            ->withCookie(Cookie::forever('cs_screen', $secret, null, null, null, true, false, 'lax'));
     }
 
     /** آخر حالة: 204 إن لم تتغير منذ النسخة v، و410 إن فُك الربط */

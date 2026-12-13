@@ -370,9 +370,17 @@
                 </button>
                 <button type="button" id="scrLink" class="rounded-2xl border border-slate-200 p-4 text-start hover:border-slate-400 dark:border-slate-700 dark:hover:border-slate-500">
                     <div class="font-bold">{{ __('ربط جهاز آخر') }}</div>
-                    <div class="mt-1 text-xs text-slate-500">{{ __('جوال أو جهاز لوحي أو تلفاز بمتصفح: امسح الرمز منه') }}</div>
+                    <div class="mt-1 text-xs text-slate-500">{{ __('امسح الرمز منه أو اكتب فيه كود الصندوق') }}</div>
                 </button>
             </div>
+            <form id="scrClaim" class="rounded-2xl border border-slate-200 p-4 dark:border-slate-700">
+                <label for="scrClaimCode" class="font-bold">{{ __('كود الشاشة') }}</label>
+                <p class="mt-1 text-xs text-slate-500">{!! __('افتح :url على الجهاز الآخر واكتب هنا الكود الظاهر عليه.', ['url' => '<bdi dir="ltr">'.e(preg_replace('#^https?://#', '', route('screens.code'))).'</bdi>']) !!}</p>
+                <div class="mt-3 flex gap-2">
+                    <input id="scrClaimCode" name="code" inputmode="numeric" autocomplete="off" maxlength="7" dir="ltr" placeholder="000000" class="input flex-1 text-center text-xl font-bold tracking-[0.3em] tabular-nums">
+                    <button class="btn btn-primary">{{ __('ربط') }}</button>
+                </div>
+            </form>
             <div>
                 <div class="mb-2 text-sm font-semibold">{{ __('الشاشات المربوطة') }}</div>
                 <div id="scrList" class="divide-y divide-slate-100 rounded-xl border border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-700"></div>
@@ -382,13 +390,18 @@
             <div class="mx-auto w-fit rounded-2xl bg-white p-3"><img id="scrQrImg" alt="{{ __('رمز الربط') }}" class="size-56"></div>
             <p class="mt-3 font-semibold">{{ __('امسح الرمز بكاميرا الجهاز الآخر') }}</p>
             <p class="mt-1 text-sm text-slate-500">{{ __('سيظهر عليه رقم تختاره هنا. الرمز صالح :m دقائق.', ['m' => \App\Models\DisplayPairing::TTL_MINUTES]) }}</p>
+            <div class="mt-4 border-t border-slate-200 pt-4 dark:border-slate-700">
+                <p class="text-sm text-slate-500">{!! __('أو افتح :url على الجهاز الآخر واكتب كود الصندوق', ['url' => '<bdi dir="ltr">'.e(preg_replace('#^https?://#', '', route('screens.code'))).'</bdi>']) !!}</p>
+                <div id="scrCode" dir="ltr" class="mt-2 text-4xl font-black tracking-[0.3em] tabular-nums"></div>
+            </div>
             <button type="button" class="btn btn-ghost mt-4" data-scr-back>{{ __('رجوع') }}</button>
         </div>
         <div id="scrPick" class="mt-4 hidden text-center">
-            <p class="font-semibold">{{ __('اختر الرقم الظاهر على الجهاز الآخر') }}</p>
+            <p class="text-sm text-slate-500">{{ __('طلب ربط من جهاز آخر') }}</p>
+            <p class="mt-1 font-semibold">{{ __('اختر الرقم الظاهر على الجهاز الآخر') }}</p>
             <p class="mt-1 text-sm text-slate-500">{{ __('الاختيار الخطأ يلغي الربط حمايةً من ربط جهاز غريب.') }}</p>
             <div id="scrChoices" class="mt-4 grid grid-cols-3 gap-3"></div>
-            <button type="button" class="btn btn-ghost mt-4" data-scr-back>{{ __('إلغاء') }}</button>
+            <button type="button" class="btn btn-ghost mt-4" data-scr-back>{{ __('رفض') }}</button>
         </div>
     </dialog>
 
@@ -1897,7 +1910,7 @@
         // ربط جهاز آخر: رمز QR ← الجهاز يعرض رقمًا ← الكاشير يختاره من ثلاثة أرقام (pos.screens.*)
         const scrUrl = (name, key) => name.replace('__K__', key);
         const SCR = {create: `{{ route('pos.screens.create') }}`, list: `{{ route('pos.screens') }}?register=${register}`,
-            show: `{{ route('pos.screens.show', '__K__') }}`, confirm: `{{ route('pos.screens.confirm', '__K__') }}`, destroy: `{{ route('pos.screens.destroy', '__K__') }}`};
+            show: `{{ route('pos.screens.show', '__K__') }}`, confirm: `{{ route('pos.screens.confirm', '__K__') }}`, destroy: `{{ route('pos.screens.destroy', '__K__') }}`, claim: `{{ route('pos.screens.claim') }}`};
         let scrKey = null, scrPoll = null;
         const scrStep = id => ['scrHome', 'scrQr', 'scrPick'].forEach(x => $(x).classList.toggle('hidden', x !== id));
         const scrTime = iso => iso ? new Intl.DateTimeFormat('en-GB', {timeZone: TZ, dateStyle: 'short', timeStyle: 'short'}).format(new Date(iso)) : '—';
@@ -1919,7 +1932,7 @@
                 const r = await post(SCR.create, {register});
                 if (!r.ok) return flash(__('تعذّر إنشاء رمز الربط'), 'error');
                 const d = await r.json();
-                scrKey = d.key; $('scrQrImg').src = d.qr; scrStep('scrQr'); scrRender(d.screens);
+                scrKey = d.key; $('scrQrImg').src = d.qr; $('scrCode').textContent = d.code || ''; scrStep('scrQr'); scrRender(d.screens);
                 const until = Date.now() + d.expires_in * 1000;
                 const tick = async () => {
                     if (!$('scrDlg').open || !scrKey) return;
@@ -1950,6 +1963,19 @@
         }
         $('scrLocal').addEventListener('click', () => { $('scrDlg').close(); display(); });
         $('scrLink').addEventListener('click', scrLink);
+        // الكاشير يكتب الكود الظاهر على شاشة العميل من الرابط الموحد (TAS-3406)
+        $('scrClaim').addEventListener('submit', async e => {
+            e.preventDefault();
+            const input = $('scrClaimCode'), btn = e.submitter;
+            if (btn) btn.disabled = true;
+            try {
+                const r = await post(SCR.claim, {register, code: input.value});
+                const d = await r.json();
+                if (!r.ok) return flash(d.errors?.code?.[0] || d.message || __('تعذّر الربط'), 'error');
+                input.value = ''; scrRender(d.screens); flash(d.message, 'success');
+                cast();
+            } catch { flash(__('تعذّر الربط'), 'error'); } finally { if (btn) btn.disabled = false; }
+        });
         $('scrDlg').addEventListener('click', async e => {
             const b = e.target.closest('[data-scr-back],[data-scr-code],[data-scr-del]');
             if (!b) return;

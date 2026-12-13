@@ -15,7 +15,7 @@ class DisplayPairing extends Model
 
     protected $guarded = ['id'];
 
-    protected $hidden = ['token', 'secret', 'code'];
+    protected $hidden = ['token', 'secret', 'code', 'short_code'];
 
     protected function casts(): array
     {

@@ -505,6 +505,12 @@ Route::middleware('throttle:120,1')->where(['token' => '[A-Za-z0-9]{32}'])->cont
     Route::get('/tv/{token}/logo', 'logo')->name('logo');
 });
 
+// الرابط الموحد لشاشة العميل (TAS-3406): كود قصير يكتبه الكاشير، أو كود الصندوق يُكتب على الشاشة فيصل طلب ربط
+Route::middleware('throttle:30,1')->group(function () {
+    Route::get('/cs', [CustomerScreenController::class, 'code'])->name('screens.code');
+    Route::post('/cs', [CustomerScreenController::class, 'send'])->middleware('throttle:10,1,cs-pair')->name('screens.request');
+});
+
 // جهاز معاينة الأسعار (TAS-2902) بلا دخول: الربط برمز أو رابط QR، ثم الشاشة ونبضها والبحث بالباركود
 Route::middleware('throttle:30,1')->group(function () {
     Route::get('/pc', [PriceCheckerController::class, 'pairForm'])->name('pc.pair.form');
@@ -1075,6 +1081,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/pos/screens', [CustomerScreenController::class, 'index'])->name('pos.screens');
     Route::post('/pos/screens', [CustomerScreenController::class, 'create'])->middleware('throttle:20,1')->name('pos.screens.create');
     Route::get('/pos/screens/{pairing}', [CustomerScreenController::class, 'show'])->name('pos.screens.show');
+    Route::post('/pos/screens/claim', [CustomerScreenController::class, 'claim'])->middleware('throttle:20,1')->name('pos.screens.claim');
     Route::post('/pos/screens/{pairing}/confirm', [CustomerScreenController::class, 'confirm'])->middleware('throttle:20,1')->name('pos.screens.confirm');
     Route::delete('/pos/screens/{pairing}', [CustomerScreenController::class, 'destroy'])->name('pos.screens.destroy');
     Route::post('/pos/screens-push', [CustomerScreenController::class, 'push'])->middleware('throttle:240,1')->name('pos.screens.push');

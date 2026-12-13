@@ -20557,5 +20557,19 @@
     "زيارة اليوم محسوبة": "Today's visit counted",
     "مكافآت بانتظار الاستبدال": "Rewards awaiting redemption",
     "عند الكاشير": "At the cashier",
-    "بطاقة الزيارات": "Visits card"
+    "بطاقة الزيارات": "Visits card",
+    "اكتب هذا الكود في نقطة البيع": "Type this code in the POS",
+    "في نقطة البيع: «شاشة العميل» ثم «كود الشاشة». الكود صالح :m دقائق ويتجدد وحده.": "In the POS: \"Customer screen\", then \"Screen code\". The code is valid for :m minutes and renews by itself.",
+    "بانتظار الكاشير…": "Waiting for the cashier…",
+    "أو اكتب كود الصندوق": "Or type the register code",
+    "يظهر في نقطة البيع عند «ربط جهاز آخر»، ثم يوافق الكاشير على الطلب.": "It shows in the POS under \"Link another device\"; the cashier then approves the request.",
+    "محاولات خاطئة كثيرة. أعد المحاولة بعد :m دقائق.": "Too many wrong attempts. Try again in :m minutes.",
+    "الكود غير صحيح أو انتهت صلاحيته. اكتب الكود الظاهر الآن على شاشة العميل.": "The code is wrong or has expired. Type the code shown now on the customer screen.",
+    "الكود غير صحيح أو انتهت صلاحيته. أنشئ كودًا جديدًا من نقطة البيع: «شاشة العميل» ثم «ربط جهاز آخر».": "The code is wrong or has expired. Create a new one in the POS: \"Customer screen\", then \"Link another device\".",
+    "كود الشاشة": "Screen code",
+    "افتح :url على الجهاز الآخر واكتب هنا الكود الظاهر عليه.": "Open :url on the other device and type here the code it shows.",
+    "امسح الرمز منه أو اكتب فيه كود الصندوق": "Scan the code from it, or type the register code on it",
+    "أو افتح :url على الجهاز الآخر واكتب كود الصندوق": "Or open :url on the other device and type the register code",
+    "طلب ربط من جهاز آخر": "Link request from another device",
+    "ربط من جديد": "Link again"
 }

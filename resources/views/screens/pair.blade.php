@@ -34,6 +34,7 @@
         <div id="fail" class="mt-8 hidden rounded-3xl border border-slate-200 bg-white p-8 dark:border-slate-800 dark:bg-slate-900">
             <div class="text-xl font-bold">{{ __('لم يكتمل الربط') }}</div>
             <p class="mt-2 text-slate-500">{{ __('اختير رقم آخر أو انتهت صلاحية الرمز. أنشئ رمزًا جديدًا من نقطة البيع وامسحه مرة أخرى.') }}</p>
+            <a href="{{ route('screens.code') }}" class="btn btn-primary mt-5">{{ __('ربط من جديد') }}</a>
         </div>
         <script>
         (() => {
@@ -59,6 +60,7 @@
                 <div class="text-xl font-bold">{{ __('رمز الربط غير صالح') }}</div>
                 <p class="mt-2 text-slate-500">{{ __('انتهت صلاحية الرمز أو استُخدم من جهاز آخر. أنشئ رمزًا جديدًا من نقطة البيع وامسحه مرة أخرى.') }}</p>
             @endif
+            <a href="{{ route('screens.code') }}" class="btn btn-primary mt-5">{{ __('ربط من جديد') }}</a>
         </div>
     @endif
 </main>
