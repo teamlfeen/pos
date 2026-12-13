@@ -190,7 +190,7 @@
                     @case('countdown')
                         @php
                             $end = $B::endsAt($b);
-                            $left = $end ? max(0, $end - time()) : 0;
+                            $left = $end ? max(0, $end - now()->getTimestamp()) : 0;
                             $parts = ['d' => intdiv($left, 86400), 'h' => intdiv($left % 86400, 3600), 'm' => intdiv($left % 3600, 60), 's' => $left % 60];
                         @endphp
                         @if ($title)<{{ $h }} class="text-xl font-bold sm:text-2xl">{{ $title }}</{{ $h }}>@endif
