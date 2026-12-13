@@ -113,6 +113,8 @@ class StoreLandingPagesTest extends TestCase
 
     public function test_countdown_shows_its_end_message_or_disappears_after_the_end(): void
     {
+        // منتصف دقيقة: الموعد يُقص إلى الدقيقة، فعند الثانية صفر يبقى يومان كاملان فيظهر 02 بدل 01
+        $this->travelTo(now()->startOfMinute()->addSeconds(30));
         $page = $this->create('blank');
         $future = now('Asia/Riyadh')->addDays(2)->format('Y-m-d\TH:i');
         $past = now('Asia/Riyadh')->subHour()->format('Y-m-d\TH:i');
