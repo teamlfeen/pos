@@ -28,12 +28,16 @@ class PlatformAdminDesignTest extends TestCase
     public function test_every_page_has_the_grouped_sidebar_with_lfeen_branding(): void
     {
         $this->actingAs($this->admin, 'platform');
-        foreach (collect(AdminNav::groups())->flatten(1) as [$route, $label]) {
-            $this->get(route($route))->assertOk()
-                ->assertSee('data-admin-side', false)->assertSee('data-admin-search', false)
-                ->assertSee('aria-label="لفين"', false)->assertDontSee('روي دي جي')
-                ->assertSeeInOrder(['المتاجر والاشتراكات', 'المدفوعات', 'التكاملات', 'الإعدادات'])
-                ->assertSee('aria-current="page"', false)->assertSee($label);
+        // كل مساحة بمجموعاتها فقط (TAS-3421)
+        $order = ['control' => ['المتاجر والاشتراكات', 'الدعم', 'المدفوعات'], 'settings' => ['التكاملات', 'المنصة']];
+        foreach ($order as $space => $titles) {
+            foreach (collect(AdminNav::groups($space))->flatten(1) as [$route, $label]) {
+                $this->get(route($route))->assertOk()
+                    ->assertSee('data-admin-side', false)->assertSee('data-admin-search', false)
+                    ->assertSee('aria-label="لفين"', false)->assertDontSee('روي دي جي')
+                    ->assertSee('data-admin-space-nav="'.$space.'"', false)->assertSeeInOrder($titles)
+                    ->assertSee('aria-current="page"', false)->assertSee($label);
+            }
         }
     }
 
@@ -77,7 +81,7 @@ class PlatformAdminDesignTest extends TestCase
         $this->get(route('admin.login'))->assertOk()->assertSee('dir="ltr"', false)->assertSee('Platform admin sign-in');
 
         $this->actingAs($this->admin, 'platform')->get(route('admin.dashboard'))->assertOk()
-            ->assertSee('Stores &amp; subscriptions', false)->assertSee('Integrations')->assertSee('Active stores')
+            ->assertSee('Stores &amp; subscriptions', false)->assertSee('Settings')->assertSee('Active stores')
             ->assertSee('Lfeen platform admin')->assertDontSee('المتاجر النشطة');
     }
 

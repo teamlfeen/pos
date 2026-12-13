@@ -15,11 +15,37 @@ use App\Models\Subscription;
 /**
  * القائمة الجانبية للوحة المنصة (TAS-2948): مجموعات الصفحات، وعدد ما ينتظر الإجراء بجانب كل صفحة.
  * العدادات تُحسب مرة لكل طلب، فتتغير فور أي إجراء.
+ * واللوحة مساحتان (TAS-3421): «لوحة التحكم» للعمل اليومي و«الإعدادات» للتكاملات والفريق، لكل منهما قائمتها وصفحتها الرئيسية.
  */
 class AdminNav
 {
-    /** [المجموعة => [[المسار، التسمية، الأيقونة، مفتاح العداد أو null]]] — المجموعة '' بلا عنوان */
-    public static function groups(): array
+    /** [المساحة => [التسمية، الأيقونة]] بترتيب المبدّل في الشريط العلوي */
+    public const SPACES = [
+        'control' => ['لوحة التحكم', 'M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z'],
+        'settings' => ['الإعدادات', 'M10.3 4.3c.4-1.7 3-1.7 3.4 0a1.7 1.7 0 002.6 1.1c1.5-.9 3.3.8 2.4 2.4a1.7 1.7 0 001 2.5c1.8.5 1.8 3 0 3.5a1.7 1.7 0 00-1 2.5c.9 1.6-.9 3.3-2.4 2.4a1.7 1.7 0 00-2.6 1.1c-.4 1.7-3 1.7-3.4 0a1.7 1.7 0 00-2.6-1.1c-1.5.9-3.3-.8-2.4-2.4a1.7 1.7 0 00-1-2.5c-1.8-.5-1.8-3 0-3.5a1.7 1.7 0 001-2.5c-.9-1.6.9-3.3 2.4-2.4a1.7 1.7 0 002.6-1.1zM15 12a3 3 0 11-6 0 3 3 0 016 0z'],
+    ];
+
+    /**
+     * [المجموعة => [[المسار، التسمية، الأيقونة، مفتاح العداد أو null]]] — المجموعة '' بلا عنوان، وأول صفحة فيها الصفحة الرئيسية للمساحة.
+     * بلا مساحة: مجموعات المساحتين معًا (مجموعتا '' مدموجتان).
+     */
+    public static function groups(?string $space = null): array
+    {
+        if ($space === null) {
+            $all = [];
+            foreach (array_keys(self::SPACES) as $key) {
+                foreach (self::groups($key) as $group => $items) {
+                    $all[$group] = array_merge($all[$group] ?? [], $items);
+                }
+            }
+
+            return $all;
+        }
+
+        return $space === 'settings' ? self::settingsGroups() : self::controlGroups();
+    }
+
+    private static function controlGroups(): array
     {
         return [
             '' => [
@@ -43,6 +69,15 @@ class AdminNav
                 ['admin.store-payments.index', 'مدفوعات المتاجر', 'M12 8c-2 0-3 .9-3 2s1 2 3 2 3 .9 3 2-1 2-3 2m0-8V6m0 10v2M4 4h16v16H4z', 'store_payments'],
                 ['admin.lfeen-points.index', 'نقاط لفين', 'M12 2.5l2.9 5.9 6.6 1-4.8 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.5 9.4l6.6-1z', null],
             ],
+        ];
+    }
+
+    private static function settingsGroups(): array
+    {
+        return [
+            '' => [
+                ['admin.settings', 'كل الإعدادات', self::SPACES['settings'][1], null],
+            ],
             'التكاملات' => [
                 ['admin.shipping.edit', 'الشحن عبر المنصة', 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 100-4 2 2 0 000 4zm10 0a2 2 0 100-4 2 2 0 000 4z', null],
                 ['admin.sms.edit', 'الرسائل النصية', 'M4 5h16v11H8l-4 4z', null],
@@ -52,7 +87,7 @@ class AdminNav
                 ['admin.iban-verification.edit', 'التحقق من الآيبان', 'M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18', null],
                 ['admin.ai-assistants.edit', 'المساعدات الذكية', 'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z', null],
             ],
-            'الإعدادات' => [
+            'المنصة' => [
                 ['admin.team.index', 'الفريق والصلاحيات', 'M16 19v-1a4 4 0 00-4-4H6a4 4 0 00-4 4v1M9 10a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM22 19v-1a4 4 0 00-3-3.9M16 3.1a3.5 3.5 0 010 6.8', null],
                 ['admin.store-settings.edit', 'إعدادات المتاجر', 'M10.3 4.3c.4-1.7 3-1.7 3.4 0a1.7 1.7 0 002.6 1.1c1.5-.9 3.3.8 2.4 2.4a1.7 1.7 0 001 2.5c1.8.5 1.8 3 0 3.5a1.7 1.7 0 00-1 2.5c.9 1.6-.9 3.3-2.4 2.4a1.7 1.7 0 00-2.6 1.1c-.4 1.7-3 1.7-3.4 0a1.7 1.7 0 00-2.6-1.1c-1.5.9-3.3-.8-2.4-2.4a1.7 1.7 0 00-1-2.5c-1.8-.5-1.8-3 0-3.5a1.7 1.7 0 001-2.5c-.9-1.6.9-3.3 2.4-2.4a1.7 1.7 0 002.6-1.1zM15 12a3 3 0 11-6 0 3 3 0 016 0z', null],
                 ['admin.data-requests.index', 'طلبات البيانات', 'M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z', 'data_requests'],
@@ -60,12 +95,53 @@ class AdminNav
         ];
     }
 
-    /** المجموعات بالصفحات التي يفتحها المشرف فقط (TAS-3177)، والمجموعة الفارغة تختفي */
-    public static function visible(?\App\Models\PlatformAdmin $admin): array
+    /**
+     * المجموعات بالصفحات التي يفتحها المشرف فقط (TAS-3177)، والمجموعة الفارغة تختفي.
+     * ورئيسية الإعدادات لا تظهر وحدها: تُفتح لمن يفتح صفحة أخرى في المساحة (TAS-3421).
+     */
+    public static function visible(?\App\Models\PlatformAdmin $admin, ?string $space = null): array
     {
-        return collect(self::groups())
+        if ($space === null) {
+            $all = [];
+            foreach (array_keys(self::SPACES) as $key) {
+                foreach (self::visible($admin, $key) as $group => $items) {
+                    $all[$group] = array_merge($all[$group] ?? [], $items);
+                }
+            }
+
+            return $all;
+        }
+        $groups = collect(self::groups($space))
             ->map(fn ($items) => array_values(array_filter($items, fn ($i) => $admin?->canOpenRoute($i[0]))))
-            ->filter()->all();
+            ->filter();
+
+        return $space === 'settings' && $groups->except('')->isEmpty() ? [] : $groups->all();
+    }
+
+    /** المساحات التي يفتحها المشرف: [المفتاح => [التسمية، الأيقونة، رابط الصفحة الرئيسية]] — المساحة الفارغة تختفي */
+    public static function spaces(?\App\Models\PlatformAdmin $admin): array
+    {
+        $out = [];
+        foreach (self::SPACES as $key => [$label, $icon]) {
+            if ($groups = self::visible($admin, $key)) {
+                $out[$key] = [$label, $icon, collect($groups)->flatten(1)->first()[0]];
+            }
+        }
+
+        return $out;
+    }
+
+    /** مساحة الصفحة الحالية من أطول مسار مطابق، أو null لصفحة خارج المساحتين (أمان الحساب) */
+    public static function spaceOf(?string $current): ?string
+    {
+        $route = self::active($current);
+        foreach (array_keys(self::SPACES) as $key) {
+            if ($route && collect(self::groups($key))->flatten(1)->contains(fn ($i) => $i[0] === $route)) {
+                return $key;
+            }
+        }
+
+        return null;
     }
 
     /**

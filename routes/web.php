@@ -317,6 +317,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::post('/devices/forget', 'forgetDevices')->defaults('guard', 'platform')->name('.devices');
         });
         Route::get('/', Admin\DashboardController::class)->name('dashboard');
+        // الصفحة الرئيسية لمساحة الإعدادات (TAS-3421)
+        Route::get('/settings', Admin\SettingsController::class)->name('settings');
         Route::get('/stores', [Admin\StoreController::class, 'index'])->name('stores.index');
         Route::post('/stores', [Admin\StoreController::class, 'store'])->name('stores.store');
         Route::get('/stores/{store}', [Admin\StoreController::class, 'show'])->name('stores.show');
