@@ -20602,5 +20602,6 @@
     "مثال: بدون بصل، أو صوص على الجانب": "e.g. no onions, or sauce on the side",
     "ملاحظة على الصنف": "Note on this item",
     "ملاحظة العميل في المنيو": "Customer note in the menu",
-    "صف «إضافة ملاحظة» في نافذة الصنف، يكتب فيه العميل طلبه الخاص": "An \"Add a note\" row in the item window where the customer writes a special request"
+    "صف «إضافة ملاحظة» في نافذة الصنف، يكتب فيه العميل طلبه الخاص": "An \"Add a note\" row in the item window where the customer writes a special request",
+    "محاولات كثيرة في وقت قصير. أعد المحاولة بعد :s ثانية.": "Too many attempts in a short time. Try again in :s seconds."
 }

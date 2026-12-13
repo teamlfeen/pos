@@ -38,6 +38,16 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->render(fn (\Throwable $e, Request $request) => $request->is('api/public', 'api/public/*') ? \App\PublicApi\Errors::render($e, $request) : null);
         // رابط غير موجود يُعرض قبل الجلسة: لغة صفحة الخطأ من كوكي اللغة.
         // وفي API v1: رسالة مفهومة بلغة الطلب بدل نص Laravel الإنجليزي أو اسم النموذج الداخلي
+        // حد الطلبات في الواجهة (BUG-3999): رسالة بلغة المستخدم ووقت الانتظار، بدل «Too Many Attempts.» الإنجليزية
+        $exceptions->render(function (\Illuminate\Http\Exceptions\ThrottleRequestsException $e, Request $request) {
+            if ($request->is('api/*') || ! $request->expectsJson()) {
+                return null; // الصفحات العادية تعرض صفحة 429 العربية (errors/429)، وAPI v1 له معالجه
+            }
+            $wait = (int) ($e->getHeaders()['Retry-After'] ?? 60);
+            $message = __('محاولات كثيرة في وقت قصير. أعد المحاولة بعد :s ثانية.', ['s' => max(1, $wait)]);
+
+            return response()->json(['message' => $message], 429, $e->getHeaders());
+        });
         $exceptions->render(function (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e, Request $request) {
             if (! $request->is('api/*')) {
                 if (! $request->hasSession()) {

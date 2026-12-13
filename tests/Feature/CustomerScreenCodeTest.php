@@ -70,6 +70,28 @@ class CustomerScreenCodeTest extends TestCase
         $this->assertSame(2, DisplayPairing::where('origin', 'screen')->count());
     }
 
+    public function test_busy_cart_pushes_do_not_block_pairing_and_the_limit_message_is_arabic(): void
+    {
+        // BUG-3999: كل حدود throttle غير المسماة كانت تتشارك عدّاد المستخدم، فإرسال السلة للشاشة (240 في الدقيقة)
+        // يملأ عدّاد «ربط الكود» (20) فيُرفض بـ «Too Many Attempts.» الإنجليزية
+        [$cashier, $register] = $this->cashier();
+        $p = $this->screenCode();
+        $this->actingAs($cashier);
+        for ($i = 0; $i < 25; $i++) {
+            $this->postJson(route('pos.screens.push'), ['register' => $register->id, 'state' => ['type' => 'cart', 'items' => []]])->assertOk();
+        }
+        $this->postJson(route('pos.screens.claim'), ['register' => $register->id, 'code' => $p->short_code])->assertOk();
+
+        // الحد نفسه ما زال قائمًا لكل مسار، ورسالته عربية بوقت الانتظار
+        for ($i = 0; $i < 19; $i++) {
+            $this->postJson(route('pos.screens.claim'), ['register' => $register->id, 'code' => '12']);
+        }
+        $r = $this->postJson(route('pos.screens.claim'), ['register' => $register->id, 'code' => '12'])->assertStatus(429);
+        $this->assertStringStartsWith('محاولات كثيرة في وقت قصير. أعد المحاولة بعد', $r->json('message'));
+        $this->assertStringNotContainsString('Too Many', $r->getContent());
+        $this->postJson(route('pos.screens.push'), ['register' => $register->id, 'state' => ['type' => 'cart', 'items' => []]])->assertOk();
+    }
+
     public function test_wrong_codes_are_limited_and_codes_expire(): void
     {
         [$cashier, $register] = $this->cashier();
