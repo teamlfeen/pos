@@ -20625,5 +20625,8 @@
     "افتح «شاشة العميل» من أيقونتها، فتعمل بملء الشاشة بلا شريط عنوان وتبقى مربوطة.": "Open “Customer display” from its icon. It runs full screen with no address bar and stays linked.",
     "الشاشة لا تنطفئ ما دامت مفتوحة، فأبقِ الجهاز موصولًا بالشاحن.": "The screen stays on while it is open, so keep the device on the charger.",
     "لقفل الجهاز على الشاشة فعّل الإعدادات ← الأمان ← «تثبيت التطبيق»، ثم ثبّتها من قائمة التطبيقات الأخيرة.": "To lock the device to the screen, turn on Settings → Security → “App pinning”, then pin it from the recent apps list.",
-    "لتفتح الشاشة وحدها بعد إعادة تشغيل الجهاز يلزم وضع الكشك (Kiosk) عبر نظام إدارة الأجهزة، لأن تطبيقات الويب لا تعمل تلقائيًا عند التشغيل.": "For the screen to open by itself after the device restarts, use kiosk mode through a device management system, because web apps do not start automatically at boot."
+    "لتفتح الشاشة وحدها بعد إعادة تشغيل الجهاز يلزم وضع الكشك (Kiosk) عبر نظام إدارة الأجهزة، لأن تطبيقات الويب لا تعمل تلقائيًا عند التشغيل.": "For the screen to open by itself after the device restarts, use kiosk mode through a device management system, because web apps do not start automatically at boot.",
+    "أضف :x لتدفع ب:m (الحد الأدنى :min)": "Add :x to pay with :m (minimum :min)",
+    "أضف :x لتتاح :m (الحد الأدنى :min)": "Add :x to unlock :m (minimum :min)",
+    "طلبك أعلى من الحد الأقصى للدفع ب:m (:max)": "Your order is above the :m maximum (:max)"
 }

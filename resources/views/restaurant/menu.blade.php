@@ -959,7 +959,7 @@
                 'need' => __('أكمل: :f'), 'name' => __('الاسم'), 'phone' => __('الجوال'), 'car' => __('بيانات السيارة'), 'address' => __('العنوان'),
                 'closed' => __('المطعم مغلق الآن. أقرب موعد :t.'), 'closed_none' => __('المطعم مغلق الآن، ولا مواعيد متاحة قريبًا.'), 'when' => __('الموعد'), 'seating' => __('نوع الجلوس'), 'session' => __('الجلسة'),
                 'map' => __('موقعك على الخريطة'), 'out' => __('موقعك خارج نطاق التوصيل. اختر موقعًا آخر أو الاستلام.'), 'zone' => __('داخل نطاق التوصيل: :z'), 'sched' => __('مجدول :t'),
-                'pay_send' => __('متابعة إلى الدفع'), 'pay_now' => __('تدفع الآن، ويصل طلبك بعد إتمام الدفع.'), 'pay_none' => __('لا توجد طريقة دفع متاحة لهذا المبلغ. عدّل الطلب أو تواصل مع المطعم.'),
+                'pay_send' => __('متابعة إلى الدفع'), 'pay_now' => __('تدفع الآن، ويصل طلبك بعد إتمام الدفع.'), 'pay_none' => __('لا توجد طريقة دفع متاحة لهذا المبلغ. عدّل الطلب أو تواصل مع المطعم.'), 'pay_add' => __('أضف :x لتدفع ب:m (الحد الأدنى :min)'), 'pay_add_to' => __('أضف :x لتتاح :m (الحد الأدنى :min)'), 'pay_over' => __('طلبك أعلى من الحد الأقصى للدفع ب:m (:max)'),
                 'where_none' => __('حدد عنوان التوصيل لتعرف الرسوم'), 'where_zone' => __('التوصيل إلى :z'), 'out_short' => __('عنوانك خارج نطاق التوصيل'), 'min_short' => __('الحد الأدنى :m'),
                 'change' => __('تغيير'), 'set' => __('تحديد'), 'gift_name' => __('اسم المستلم'), 'gift_phone' => __('جوال المستلم'), 'addr_del' => __('احذف العنوان «:a»'),
             ]);
@@ -1034,7 +1034,7 @@
                     $('mTotals').innerHTML = way === 'delivery' ? `<div class="flex justify-between"><dt class="text-slate-500">${esc(WT.sub)}</dt><dd class="tabular-nums">${money(sum)}</dd></div><div class="flex justify-between"><dt class="text-slate-500">${esc(WT.fee)}</dt><dd class="tabular-nums">${fee === null ? esc(WT.by_loc) : fee ? money(fee) : esc(WT.free)}</dd></div>` : '';
                     $('mCartSum').textContent = money(sum + fee);
                 }
-                // طرق الدفع تتبع مبلغ الطلب كاملًا (TAS-3393): ما خارج حدّي الوسيلة يختفي
+                // طرق الدفع تتبع مبلغ الطلب كاملًا (TAS-3393): ما خارج حدّي الوسيلة يظهر معطّلًا بسببه (TAS-3443)
                 const amt = sum + (WAYS && way === 'delivery' ? (+(zone?.fee ?? $('fStoreZone')?.selectedOptions[0]?.dataset.fee ?? WAYS.delivery?.fee) || 0) : 0);
                 if (amt !== payAmt) { payAmt = amt; paintPay(); }
                 $('mLines').innerHTML = cart.map((l, i) => `<li class="flex items-start gap-3 py-2.5">${cartThumb(MENU[l.id])}
@@ -1054,6 +1054,9 @@
                 if (!WAYS) return;
                 const w = WAYS[way];
                 document.querySelectorAll('[data-way-tab]').forEach(b => { const on = b.dataset.wayTab === way; b.setAttribute('aria-checked', on); b.classList.toggle('md-way-on', on); });
+                // القائمة في الرأس (TAS-3442): الطريقة المختارة وأيقونتها
+                document.querySelectorAll('[data-way-select]').forEach(e => { e.value = w ? way : ''; });
+                document.querySelectorAll('[data-way-pick=list] [data-way-ico]').forEach(e => e.classList.toggle('hidden', e.dataset.wayIco !== (w ? way : '')));
                 if ($('mWayMeta')) $('mWayMeta').textContent = w ? [w.minutes ? (way === 'delivery' ? WT.arrive_in : WT.ready_in).replace(':n', w.minutes) : '', way === 'delivery' ? w.terms.join(' · ') : ''].filter(Boolean).join(' · ') : '';
                 document.querySelectorAll('[data-way-name]').forEach(e => e.textContent = w ? w.label : (e.dataset.wayEmpty || ''));
                 paintWhere();
@@ -1074,14 +1077,18 @@
             // كل وسيلة صف واحد: الشعارات تغني عن الوصف، فيبقى حد المبلغ فقط (والوصف للوسيلة بلا شعار)
             const payHint = o => [o.icons ? null : o.hint, o.limit].filter(Boolean).join(' · ');
             const payFits = o => (o.min == null || payAmt + 0.005 >= o.min) && (o.max == null || payAmt - 0.005 <= o.max);
+            // خارج حدود المبلغ (TAS-3443): تبقى الوسيلة ظاهرة معطّلة، وتحتها ما يضيفه العميل لتُتاح أو أن طلبه فوق حدها، وتُفعَّل وحدها حين يبلغه
+            const payOff = o => payAmt === null || payFits(o) ? '' : o.min != null && payAmt + 0.005 < o.min
+                ? (['tabby', 'tamara', 'cards'].includes(o.key) ? WT.pay_add : WT.pay_add_to).replace(':x', money(o.min - payAmt)).replace(':m', o.label).replace(':min', money(o.min))
+                : WT.pay_over.replace(':m', o.label).replace(':max', money(o.max));
             function paintPay() {
                 const box = $('fPay'); if (!box) return;
-                const all = WAYS?.[way]?.pay || [], opts = payAmt === null ? all : all.filter(payFits), keep = document.querySelector('[name=fPay]:checked')?.value || me.pay;
+                const all = WAYS?.[way]?.pay || [], opts = all.filter(o => !payOff(o)), keep = document.querySelector('[name=fPay]:checked')?.value || me.pay;
                 const none = all.length > 0 && !opts.length;
-                box.classList.toggle('hidden', !none && (!opts.length || (opts.length === 1 && opts[0].key === 'venue')));
+                box.classList.toggle('hidden', !all.length || (all.length === 1 && all[0].key === 'venue' && !none));
                 // الشعارات (icons) من الخادم كما في المتجر الإلكتروني، ونص الحد للوسيلة المحدودة
-                $('fPayList').innerHTML = none ? `<p class="bg-amber-50 px-3 py-2.5 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200" data-pay-none>${esc(WT.pay_none)}</p>`
-                    : opts.map(o => `<label class="flex min-h-12 cursor-pointer items-center gap-2.5 px-3 py-2 text-sm has-[:checked]:bg-slate-100 dark:has-[:checked]:bg-slate-800/70" data-pay-row><input type="radio" name="fPay" value="${esc(o.key)}" class="size-4 shrink-0"><span class="flex min-w-0 flex-1 items-baseline gap-1.5"><b class="shrink-0">${esc(o.label)}</b>${payHint(o) ? `<span class="truncate text-xs text-slate-500">${esc(payHint(o))}</span>` : ''}</span>${o.icons ? `<span class="shrink-0">${o.icons}</span>` : PAY_ICON[o.key] || ''}</label>`).join('');
+                $('fPayList').innerHTML = (none ? `<p class="bg-amber-50 px-3 py-2.5 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200" data-pay-none>${esc(WT.pay_none)}</p>` : '')
+                    + all.map(o => { const off = payOff(o); return `<label class="flex min-h-12 flex-wrap items-center gap-x-2.5 gap-y-1 px-3 py-2 text-sm ${off ? 'cursor-not-allowed' : 'cursor-pointer has-[:checked]:bg-slate-100 dark:has-[:checked]:bg-slate-800/70'}" data-pay-row="${esc(o.key)}"${off ? ' data-pay-off' : ''}><input type="radio" name="fPay" value="${esc(o.key)}" class="size-4 shrink-0"${off ? ' disabled' : ''}><span class="flex min-w-0 flex-1 items-center gap-2.5 ${off ? 'opacity-50' : ''}"><span class="flex min-w-0 flex-1 items-baseline gap-1.5"><b class="max-w-full shrink-0 truncate">${esc(o.label)}</b>${payHint(o) && !off ? `<span class="truncate text-xs text-slate-500">${esc(payHint(o))}</span>` : ''}</span>${o.icons ? `<span class="shrink-0">${o.icons}</span>` : PAY_ICON[o.key] || ''}</span>${off ? `<span class="basis-full ps-[1.625rem] text-xs font-semibold text-slate-700 dark:text-slate-300" data-pay-why>${esc(off)}</span>` : ''}</label>`; }).join('');
                 const pick = opts.find(o => o.key === keep) || opts.find(o => o.default) || opts[0];
                 if (pick) document.querySelector(`[name=fPay][value="${pick.key}"]`).checked = true;
                 payNote();
@@ -1187,6 +1194,7 @@
 
             // طرق الطلب أعلى القائمة (TAS-3046)
             document.querySelectorAll('[data-way-tab]').forEach(b => b.addEventListener('click', () => { if (!WAYS?.[b.dataset.wayTab]) return; way = b.dataset.wayTab; localStorage.setItem(WK, way); paintWay(); if (way === 'delivery' && !zone) where(); }));
+            document.querySelectorAll('[data-way-select]').forEach(e => e.addEventListener('change', () => { if (!WAYS?.[e.value]) return; way = e.value; localStorage.setItem(WK, way); paintWay(); if (way === 'delivery' && !zone) where(); }));
             // مواقع الاستلام (TAS-3234): النقطة المختارة تُحفظ على الجهاز، وتُختار في السلة، ومن نافذة الطريقة تختار الاستلام أيضًا
             (() => {
                 const dlg = $('mPoints'); if (!dlg) return;
@@ -1899,7 +1907,7 @@
                 if (e) { e.textContent = why === 'cancelled' ? @js(__('أُلغي الدفع ولم يُرسل طلبك. اختر طريقة دفع أخرى أو أعد المحاولة.')) : @js(__('لم يكتمل الدفع ولم يُرسل طلبك. اختر طريقة دفع أخرى أو أعد المحاولة.')); e.classList.remove('hidden'); }
             });
             document.addEventListener('DOMContentLoaded', () => { try { const l = JSON.parse(localStorage.getItem(LK) || 'null'); if (l && WAYS?.delivery?.zones?.length) pickLoc(l.lat, l.lng); } catch {} });
-            if (WAYS && !way && !document.querySelector('[data-way-tab]') && @js($d['ways_pos'] === 'page')) $('mWay').showModal(); // «تُختار عند إتمام الطلب»: تُسأل عند الإرسال فقط
+            if (WAYS && !way && !document.querySelector('[data-way-tab], [data-menu-ways]') && @js($d['ways_pos'] === 'page')) $('mWay').showModal(); // «تُختار عند إتمام الطلب»: تُسأل عند الإرسال فقط
             setInterval(() => { if (!document.hidden) status(); }, 15000);
             return {tab, cart: () => { paintCart(); $('mCart').showModal(); }, way: () => $('mWay').showModal(), where: () => { const c = $('mCart')?.open; if (c) $('mCart').close(); where(c ? () => $('mCart').showModal() : null); }};
         })();

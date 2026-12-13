@@ -120,6 +120,22 @@ class MenuPaymentRulesTest extends TestCase
         $this->assertSame(MenuPayments::UNPAID, TableRequest::latest('id')->first()->status);
     }
 
+    /** خارج الحدود (TAS-3443): المنيو يحمل كل الوسائل بحدودها فتظهر المعطّلة مع ما يضيفه العميل، والخادم يرفضها كما هو */
+    public function test_menu_keeps_out_of_limit_methods_with_the_amount_left(): void
+    {
+        $this->enable(['pay' => ['cards', 'venue'], 'limits' => ['cards' => ['min' => '100', 'max' => '500']]]);
+        $pay = collect($this->pay())->keyBy('key');
+        $this->assertSame([100.0, 500.0], [$pay['cards']['min'], $pay['cards']['max']]);
+        $html = $this->get(route('branch.menu', $this->register->branch->fresh()->menu_token))->assertOk()
+            ->assertSee('أضف :x لتدفع ب:m (الحد الأدنى :min)')->assertSee('طلبك أعلى من الحد الأقصى للدفع ب:m (:max)')->assertSee('data-pay-off', false)->getContent();
+        // القائمة تُرسم من كل الوسائل (لا من المناسبة للمبلغ فقط)
+        $this->assertStringContainsString('all.map(o => { const off = payOff(o)', $html);
+        $this->order(['pay' => 'cards'], 1)->assertJsonValidationErrors('pay');
+
+        $this->followingRedirects()->get(route('branch.menu', $this->register->branch->fresh()->menu_token).'?lang=en')->assertOk()
+            ->assertSee('Add :x to pay with :m (minimum :min)')->assertSee('Your order is above the :m maximum (:max)');
+    }
+
     public function test_electronic_only_hides_cash_and_rejects_it(): void
     {
         $this->enable(['pay' => ['cards']]);

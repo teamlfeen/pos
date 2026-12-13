@@ -26,6 +26,8 @@
     // بطاقات الطرق في الصفحة تحت الرأس مباشرة (TAS-3401): يكفي الاسم بجوار الشعار، ولا يتكرر زر الطريقة في الرأس
     $wayCards = ! empty($wayList) && $d['ways_pos'] === 'page' && in_array('ways', $d['order'], true);
     $wayHdr = $wayBtn && ! $wayCards;
+    // مع البطاقات تنتقل الطريقة إلى الرأس بعد الاسم وقبل السلة (TAS-3442)، والشرح تحت الرأس
+    $wayTop = $wayCards; $wayDone = false;
     $tagHere = ($tagPos ?? 'off') === 'header'; $nameShown = in_array('name', $hdr, true) && ! ($wayHdr && $app);
     $ui = $d['ui']; $acctBtn = ($acct ?? false) && ! in_array('account', $tabs, true);
     // اللغة والوضع الداكن في صفحة «المزيد» (TAS-3408)، فلا زر لهما في الرأس إلا حين لا تصل إليها (منيو بلا حساب عميل)
@@ -35,6 +37,7 @@
 <header @class(['sticky top-0 z-20 border-b transition-colors', $hdrClass]) @if ($app) data-menu-app @endif @if ($hdrStyle === 'transparent') data-hdr-clear @endif data-hdr="{{ $hdrStyle }}">
     <div class="mx-auto flex {{ $wrap }} items-center gap-2 px-4 {{ $app ? 'pt-3 pb-2' : 'py-3' }}">
         @foreach ($hdr as $item)
+            @if ($wayTop && ! $wayDone && in_array($item, $tail, true))@include('restaurant.partials.menu-way-pick')@php $wayDone = true; @endphp@endif
             @if (! $grow && in_array($item, $tail, true))<span class="flex-1"></span>@php $grow = true; @endphp@endif
             @if ($item === 'logo')
                 @if ($logo)
@@ -44,7 +47,7 @@
                 @endif
             @elseif ($item === 'name' && ! ($wayHdr && $app))
                 @php $grow = true; @endphp
-                <div class="min-w-0 flex-1">
+                <div @class(['min-w-0 flex-1', 'min-w-[4.5rem]' => $wayTop])>
                     <h1 class="md-h truncate text-lg font-bold leading-6">{{ $brand }}</h1>
                     @if ($tagHere)<p class="truncate text-xs leading-5 opacity-80" data-menu-tagline="header">{{ $coverLine }}</p>@endif
                     @if ($switch && ! $app)
@@ -59,6 +62,7 @@
                         <div class="truncate text-xs opacity-70">{{ $tableName }}@if ($table->area) · {{ __($table->area) }}@endif</div>
                     @endif
                 </div>
+                @if ($wayTop && ! $wayDone)@include('restaurant.partials.menu-way-pick')@php $wayDone = true; @endphp@endif
             @elseif ($item === 'ways' && $wayBtn && ! $wayHdr && ! in_array('name', $hdr, true))
                 @php $grow = true; @endphp
                 <h1 class="md-h min-w-0 flex-1 truncate text-lg font-bold leading-6">{{ $brand }}</h1>
@@ -81,7 +85,7 @@
                 @if ($app)
                     <button type="button" id="mCartBtn" data-always onclick="M.cart()" class="relative flex shrink-0 items-center gap-1.5 rounded-full bg-brand-600 px-3 py-2 text-sm font-bold text-on-brand" aria-label="{{ __('السلة') }}">
                         <svg class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.4 11.2a1 1 0 001 .8h9.2a1 1 0 001-.8L20 8H6.2"/><circle cx="9" cy="20" r="1.3"/><circle cx="17" cy="20" r="1.3"/></svg>
-                        <span id="mCount" class="tabular-nums">0</span><b id="mSum" class="hidden tabular-nums"></b>
+                        <span id="mCount" class="tabular-nums">0</span><b id="mSum" @class(['hidden tabular-nums', 'max-[419px]:!hidden' => $wayTop])></b>{{-- مع الطريقة في الرأس يكفي العدد على الجوال، والمبلغ في السلة --}}
                     </button>
                 @else
                     {{-- في صفحة المنيو تبقى السلة في الشريط السفلي، وهذه اختصار لها بعدد الأصناف --}}
@@ -108,6 +112,7 @@
             @endif
         @endforeach
         @if (! $grow)<span class="flex-1"></span>@endif
+        @if ($wayTop && ! $wayDone)@include('restaurant.partials.menu-way-pick')@endif
     </div>
     @if ($tagHere && ! $nameShown)
         <p class="mx-auto {{ $wrap }} -mt-1 truncate px-4 pb-2 text-xs font-semibold opacity-80" data-menu-tagline="header">{{ $coverLine }}</p>

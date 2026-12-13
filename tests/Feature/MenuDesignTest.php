@@ -461,7 +461,7 @@ class MenuDesignTest extends TestCase
         $est = $this->owner->establishment;
         $est->update(['settings' => array_replace_recursive($est->settings ?? [], ['invoice' => ['logo' => 'logos/brand.png']])]);
         // الشعار في الشريط بلا مربع أبيض، وأزرار طريقة الطلب في الصفحة (طلب حسن 12/12)
-        $this->menu($this->riyadh)->assertOk()->assertSee('data-logo-frame="none"', false)->assertSee('data-way-tab="pickup"', false);
+        $this->menu($this->riyadh)->assertOk()->assertSee('data-logo-frame="none"', false)->assertSee('data-way-select', false)->assertSee('<option value="pickup">', false);
 
         $this->actingAs($this->owner)->get(route('menu-settings.design'))->assertOk()->assertSee('data-header-logo-frame', false)->assertSee('data-ways-pos', false);
         $this->put(route('menu-settings.design.save'), $this->form(['header' => ['set' => 1, 'items' => ['logo', 'name', 'search'], 'logo_frame' => 'card'], 'ways_pos' => 'off']))->assertSessionHasNoErrors();
@@ -470,7 +470,7 @@ class MenuDesignTest extends TestCase
         $this->put(route('menu-settings.design.save'), $this->form(['ways_pos' => 'top', 'header' => ['logo_frame' => 'square']]))->assertSessionHasErrors(['ways_pos', 'header.logo_frame']);
         auth()->logout();
         // بلا أزرار: لا كتلة في الصفحة ولا نافذة عند الفتح، والطريقة تُسأل عند الإرسال
-        $this->menu($this->riyadh)->assertOk()->assertSee('data-logo-frame="card"', false)->assertDontSee('data-way-tab=', false)->assertSee('id="mWay"', false);
+        $this->menu($this->riyadh)->assertOk()->assertSee('data-logo-frame="card"', false)->assertDontSee('data-way-pick="', false)->assertSee('id="mWay"', false);
     }
 
     /** أيقونة بطاقة الطريقة (TAS-3402): بجوار الاسم افتراضيًا، أو فوقه، أو بلا أيقونة، باختيار التاجر */
@@ -490,8 +490,8 @@ class MenuDesignTest extends TestCase
         $this->actingAs($this->owner)->put(route('menu-settings.design.save'), $this->form(['ways_icon' => 'none']))->assertSessionHasNoErrors();
         auth()->logout();
         $html = $this->menu($this->riyadh)->assertOk()->assertSee('data-way-icon="none"', false)->getContent();
-        preg_match('#<button[^>]*data-way-tab="pickup".*?</button>#s', $html, $m);
-        $this->assertStringNotContainsString('<svg', $m[0]);
+        preg_match('#data-way-pick="list".*?</select>#s', $html, $m);
+        $this->assertStringNotContainsString('data-way-ico=', $m[0]);
     }
 
     public function test_way_cards_come_right_under_the_header_with_the_name_beside_the_logo_and_the_orders_under_them(): void
@@ -508,8 +508,10 @@ class MenuDesignTest extends TestCase
         // الترتيب (طلب حسن 13/12، TAS-3410): الاسم والشعار ← البطاقات ← البحث والأقسام في شريط ثابت ← الطلبات ← الأصناف
         $at = fn (string $s) => strpos($html, $s);
         $this->assertLessThan($at('</header>'), $at('data-menu-app'));
-        $this->assertLessThan($at('data-way-tab="pickup"'), $at('</header>'));
-        $this->assertLessThan($at('data-hdr-sub>'), $at('data-way-tab="pickup"'));
+        $this->assertLessThan($at('data-way-pick="list"'), $at('<h1 class="md-h'));
+        $this->assertLessThan($at('</header>'), $at('data-way-pick="list"'));
+        $this->assertLessThan($at('data-way-info'), $at('</header>'));
+        $this->assertLessThan($at('data-hdr-sub>'), $at('data-way-info'));
         $this->assertLessThan($at('id="mQ"'), $at('data-hdr-sub>'));
         $this->assertLessThan($at('id="mStatus"'), $at('id="mQ"'));
         $this->assertLessThan($at('id="c0"'), $at('id="mStatus"'));
@@ -521,7 +523,7 @@ class MenuDesignTest extends TestCase
         $html = $this->menu($this->riyadh)->assertOk()->getContent();
         $this->assertMatchesRegularExpression('#data-app-way>\s*<span class="md-h block truncate text-lg font-bold leading-6">#', $html);
         $this->assertStringContainsString('id="mStatus"', $html);
-        $this->assertStringNotContainsString('data-way-tab=', $html);
+        $this->assertStringNotContainsString('data-way-pick="', $html);
         // بلا بطاقات: البحث والأقسام داخل الرأس كما كانا
         $this->assertStringNotContainsString('data-hdr-sub>', $html);
         $this->assertLessThan(strpos($html, '</header>'), strpos($html, 'id="mQ"'));
@@ -535,8 +537,35 @@ class MenuDesignTest extends TestCase
         $this->assertStringContainsString('md-hdr-clear border-transparent md-hdr-ob', $html);
         $at = fn (string $s) => strpos($html, $s);
         $this->assertLessThan($at('data-menu-cover'), $at('</header>'));
-        $this->assertLessThan($at('data-way-tab="pickup"'), $at('data-menu-cover'));
-        $this->assertLessThan($at('data-hdr-sub>'), $at('data-way-tab="pickup"'));
+        $this->assertLessThan($at('data-menu-cover'), $at('data-way-pick="list"'));
+        $this->assertLessThan($at('data-way-info'), $at('data-menu-cover'));
+        $this->assertLessThan($at('data-hdr-sub>'), $at('data-way-info'));
+    }
+
+    /** طريقة الطلب في الرأس بين الاسم والسلة (TAS-3442): طريقة واحدة اسمها فقط، وأكثر من طريقة قائمة منسدلة، والشرح تحت الرأس */
+    public function test_order_type_sits_in_the_header_between_the_name_and_the_cart(): void
+    {
+        $this->riyadh->forceFill(['menu_ordering' => ['pickup' => ['on' => true]]])->save();
+        $html = $this->menu($this->riyadh)->assertOk()->getContent();
+        $at = fn (string $s) => strpos($html, $s);
+        $this->assertStringContainsString('data-way-pick="one"', $html);
+        $this->assertStringContainsString('data-way-one="pickup"', $html);
+        $this->assertStringNotContainsString('id="mWaySel"', $html);
+        $this->assertLessThan($at('data-way-pick="one"'), $at('<h1 class="md-h'));
+        $this->assertLessThan($at('data-hdr-cart>'), $at('data-way-pick="one"'));
+        $this->assertLessThan($at('</header>'), $at('data-hdr-cart>'));
+        $this->assertLessThan($at('data-way-info'), $at('</header>'));
+        $this->assertStringContainsString('id="mWayMeta"', $html);
+
+        $this->riyadh->forceFill(['menu_ordering' => ['pickup' => ['on' => true], 'curbside' => ['on' => true]]])->save();
+        $html = $this->menu($this->riyadh)->assertOk()->getContent();
+        $at = fn (string $s) => strpos($html, $s);
+        $this->assertStringContainsString('data-way-pick="list"', $html);
+        $this->assertMatchesRegularExpression('#<select id="mWaySel".*?data-way-select>\s*<option value="" disabled selected>طريقة الطلب</option>\s*<option value="pickup">[^<]+</option>\s*<option value="curbside">#us', $html);
+        $this->assertLessThan($at('data-hdr-cart>'), $at('id="mWaySel"'));
+        $this->assertLessThan($at('</header>'), $at('id="mWaySel"'));
+        // في الإنجليزية: اسم الطريقة والقائمة مترجمان
+        $this->followingRedirects()->get(route('branch.menu', $this->riyadh->fresh()->menu_token).'?lang=en')->assertOk()->assertSee('<option value="" disabled selected>Ordering method</option>', false);
     }
 
     public function test_header_logo_keeps_a_transparent_logo_transparent_and_the_share_image_stays_on_white(): void
