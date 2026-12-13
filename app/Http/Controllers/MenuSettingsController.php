@@ -257,7 +257,7 @@ class MenuSettingsController extends Controller
             'note' => ['array'], 'note.text' => ['nullable', 'string', 'max:'.MenuDesign::NOTE_MAX], 'note.text_en' => ['nullable', 'string', 'max:'.MenuDesign::NOTE_MAX],
             'order' => ['nullable', 'array'], 'order.*' => [Rule::in(array_keys(MenuDesign::BLOCKS))],
             // التنقل والتواصل والشعار (TAS-3046)
-            'cats_mode' => ['nullable', Rule::in(array_keys(MenuDesign::CAT_MODES))], 'search' => ['nullable', Rule::in(array_keys(MenuDesign::SEARCH_POS))], 'ways_pos' => ['nullable', Rule::in(array_keys(MenuDesign::WAYS_POS))],
+            'cats_mode' => ['nullable', Rule::in(array_keys(MenuDesign::CAT_MODES))], 'search' => ['nullable', Rule::in(array_keys(MenuDesign::SEARCH_POS))], 'ways_pos' => ['nullable', Rule::in(array_keys(MenuDesign::WAYS_POS))], 'ways_icon' => ['nullable', Rule::in(array_keys(MenuDesign::WAYS_ICON))],
             'add_button' => ['nullable', Rule::in(array_keys(MenuDesign::ADD_BUTTONS))],
             'layout' => ['nullable', Rule::in(array_keys(MenuDesign::LAYOUTS))], 'tabs' => ['nullable', 'array'], 'tabs.*' => [Rule::in(array_keys(MenuDesign::TABS))],
             'contact' => ['array'], 'contact.pos' => ['nullable', Rule::in(array_keys(MenuDesign::CONTACT_POS))], 'contact.style' => ['nullable', Rule::in(array_keys(MenuDesign::CONTACT_STYLES))], 'contact.map' => ['nullable', 'boolean'],

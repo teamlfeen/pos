@@ -20571,5 +20571,7 @@
     "امسح الرمز منه أو اكتب فيه كود الصندوق": "Scan the code from it, or type the register code on it",
     "أو افتح :url على الجهاز الآخر واكتب كود الصندوق": "Or open :url on the other device and type the register code",
     "طلب ربط من جهاز آخر": "Link request from another device",
-    "ربط من جديد": "Link again"
+    "ربط من جديد": "Link again",
+    "أيقونة بطاقة الطريقة": "Order method card icon",
+    "فوق الاسم": "Above the name"
 }

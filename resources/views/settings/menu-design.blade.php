@@ -461,6 +461,8 @@
                         <div><span class="label">{{ __('اختيار طريقة الطلب') }}</span>
                             <div class="grid gap-2" data-ways-pos>@foreach (MenuDesign::WAYS_POS as $k => $n)<label class="{{ $seg }}"><input type="radio" name="ways_pos" value="{{ $k }}" class="sr-only" @checked($d['ways_pos'] === $k)>{{ __($n) }}</label>@endforeach</div>
                             <p class="mt-1 text-xs text-slate-500">{{ __('بلا أزرار في الصفحة يختار الزبون الطريقة (محلي، استلام، توصيل…) عند إرسال الطلب، أو من الشريط العلوي إن أضفتها إليه.') }}</p></div>
+                        <div><span class="label">{{ __('أيقونة بطاقة الطريقة') }}</span>
+                            <div class="grid gap-2">@foreach (MenuDesign::WAYS_ICON as $k => $n)<label class="{{ $seg }}"><input type="radio" name="ways_icon" value="{{ $k }}" class="sr-only" @checked($d['ways_icon'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
                         <div><span class="label">{{ __('موضع البحث') }}</span>
                             <div class="grid gap-2">@foreach (MenuDesign::SEARCH_POS as $k => $n)<label class="{{ $seg }}"><input type="radio" name="search" value="{{ $k }}" class="sr-only" @checked($d['search'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
                         <div><span class="label">{{ __('زر + على الصنف') }}</span>

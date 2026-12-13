@@ -473,6 +473,27 @@ class MenuDesignTest extends TestCase
         $this->menu($this->riyadh)->assertOk()->assertSee('data-logo-frame="card"', false)->assertDontSee('data-way-tab=', false)->assertSee('id="mWay"', false);
     }
 
+    /** أيقونة بطاقة الطريقة (TAS-3402): بجوار الاسم افتراضيًا، أو فوقه، أو بلا أيقونة، باختيار التاجر */
+    public function test_way_card_icon_position_is_the_merchants_choice(): void
+    {
+        $this->riyadh->forceFill(['menu_ordering' => ['pickup' => ['on' => true], 'curbside' => ['on' => true]]])->save();
+        $this->assertSame('side', MenuDesign::defaults($this->owner->establishment)['ways_icon']);
+        $this->menu($this->riyadh)->assertOk()->assertSee('data-way-icon="side"', false);
+
+        $this->actingAs($this->owner)->get(route('menu-settings.design'))->assertOk()->assertSee('name="ways_icon"', false);
+        $this->put(route('menu-settings.design.save'), $this->form(['ways_icon' => 'top']))->assertSessionHasNoErrors();
+        $this->assertSame('top', MenuDesign::defaults($this->owner->establishment->fresh())['ways_icon']);
+        $this->put(route('menu-settings.design.save'), $this->form(['ways_icon' => 'below']))->assertSessionHasErrors('ways_icon');
+        auth()->logout();
+        $this->menu($this->riyadh)->assertOk()->assertSee('data-way-icon="top"', false);
+
+        $this->actingAs($this->owner)->put(route('menu-settings.design.save'), $this->form(['ways_icon' => 'none']))->assertSessionHasNoErrors();
+        auth()->logout();
+        $html = $this->menu($this->riyadh)->assertOk()->assertSee('data-way-icon="none"', false)->getContent();
+        preg_match('#<button[^>]*data-way-tab="pickup".*?</button>#s', $html, $m);
+        $this->assertStringNotContainsString('<svg', $m[0]);
+    }
+
     public function test_way_cards_come_right_under_the_header_with_the_name_beside_the_logo_and_the_orders_under_them(): void
     {
         $this->riyadh->forceFill(['menu_ordering' => ['pickup' => ['on' => true], 'curbside' => ['on' => true]]])->save();

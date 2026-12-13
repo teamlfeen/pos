@@ -210,6 +210,9 @@ class MenuDesign
     /** أزرار طريقة الطلب (طلب حسن 12/12): في الصفحة بترتيبها، أو بلا أزرار فيختارها الزبون عند إتمام الطلب */
     public const WAYS_POS = ['page' => 'أزرار في الصفحة بترتيبها', 'off' => 'تُختار عند إتمام الطلب'];
 
+    /** أيقونة بطاقة الطريقة (TAS-3402): بجوار الاسم افتراضيًا، أو فوقه، أو بلا أيقونة */
+    public const WAYS_ICON = ['side' => 'بجوار الاسم', 'top' => 'فوق الاسم', 'none' => 'بلا أيقونة'];
+
     /**
      * العبارة (TAS-3392): مكانها وشكلها. «تلقائي» يضعها في الغلاف إن كان فيه شعار أو اسم أو صورة، وإلا شريطًا أعلى الصفحة،
      * فلا تبقى سطرًا رماديًا معزولًا فوق الشريط العلوي. والشريط يأخذ لون العلامة أو لونًا خفيفًا منها أو إطارًا.
@@ -303,7 +306,7 @@ class MenuDesign
         'note' => ['text' => null, 'text_en' => null],
         'order' => ['ways', 'search', 'contact', 'slides', 'features', 'popular', 'offers', 'cats', 'note', 'menu'],
         // TAS-3046
-        'cats_mode' => 'scroll', 'search' => 'header', 'add_button' => 'add', 'ways_pos' => 'page',
+        'cats_mode' => 'scroll', 'search' => 'header', 'add_button' => 'add', 'ways_pos' => 'page', 'ways_icon' => 'side',
         'layout' => 'page', 'tabs' => ['home', 'orders', 'points', 'account'],
         // TAS-3166
         'tab_icons' => self::TAB_ICONS, 'tabs_style' => 'both',
@@ -595,6 +598,7 @@ class MenuDesign
         $out['cats_mode'] = $pick($d['cats_mode'] ?? null, self::CAT_MODES, $b['cats_mode']);
         $out['search'] = $pick($d['search'] ?? null, self::SEARCH_POS, $b['search']);
         $out['ways_pos'] = $pick($d['ways_pos'] ?? null, self::WAYS_POS, $b['ways_pos']);
+        $out['ways_icon'] = $pick($d['ways_icon'] ?? null, self::WAYS_ICON, $b['ways_icon']);
         $out['add_button'] = $pick($d['add_button'] ?? null, self::ADD_BUTTONS, $b['add_button']);
         $out['layout'] = $pick($d['layout'] ?? null, self::LAYOUTS, $b['layout']);
         $tabs = isset($d['tabs']) && is_array($d['tabs']) ? $d['tabs'] : $b['tabs'];
