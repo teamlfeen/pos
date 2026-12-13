@@ -92,6 +92,7 @@ class TableRequests
                 'desc' => ($d = RichText::plain($tr($p, 'description'))) !== '' ? mb_substr($d, 0, 240) : null, 'img' => $p->imageUrl(), 'thumb' => $p->thumbUrl(), 'price' => $price, 'out' => $na || in_array($p->id, $out, true),
                 // «غير متاح حاليًا» (TAS-3409): يظهر بشارته وموعد عودته و«نبّهني عند الإتاحة»، ولا يُطلب
                 'na' => $na ? ['back' => BackInStock::backAt($p)] : null,
+                'note' => (bool) $p->menu_note, // صف «إضافة ملاحظة» في نافذة الصنف (TAS-3428)
                 'tags' => array_values(array_intersect(array_keys(Product::MENU_TAGS), $p->menu_tags ?? [])), 'cal' => $p->calories,
                 // المنيو الإبداعي (TAS-2973): الاسم باللغة الأخرى تحت الاسم، وأيقونة الصنف
                 'name2' => $p->parent_id ? null : (($o = $en ? $p->name : $p->name_en) && $o !== $tr($p) ? $o : null), 'icon' => $p->menu_icon,
@@ -238,7 +239,7 @@ class TableRequests
             $total += $unit;
             $items[] = array_filter([
                 'product_id' => $p->id, 'name' => $p->name, 'quantity' => $qty, 'total' => $unit, 'vat' => $priced['vat'], // الضريبة لإيصال الزبون (TAS-3140)
-                'modifiers' => array_column($mods, 'id') ?: null, 'mods' => Modifiers::text($mods) ?: null, 'note' => trim((string) ($l['note'] ?? '')) ?: null,
+                'modifiers' => array_column($mods, 'id') ?: null, 'mods' => Modifiers::text($mods) ?: null, 'note' => $p->menu_note ? (trim((string) ($l['note'] ?? '')) ?: null) : null, // صنف بلا ملاحظة: تُتجاهل (TAS-3428)
             ], fn ($v) => $v !== null);
         }
 

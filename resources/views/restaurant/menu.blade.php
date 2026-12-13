@@ -583,7 +583,18 @@
                     </div>
                 </div>
                 <div id="mRel" class="empty:hidden"></div>
-                <div @class(['hidden' => ! $ordering])><label class="label" for="mNote">{{ __('ملاحظة على الصنف (اختياري)') }}</label><input id="mNote" class="input" maxlength="120" placeholder="{{ __('أي طلب خاص بهذا الصنف') }}"></div>
+                {{-- ملاحظة الصنف (TAS-3428): صف واحد «إضافة ملاحظة» يفتح الحقل عند الضغط، ويعرض الملاحظة بعد كتابتها. لا يظهر لصنف أوقف التاجر ملاحظته --}}
+                <div id="mNoteRow" @class(['hidden' => ! $ordering]) data-note-row>
+                    <button type="button" id="mNoteBtn" class="flex min-h-12 w-full items-center gap-3 rounded-xl border border-slate-200 px-3.5 py-2.5 text-start text-sm dark:border-slate-700" aria-expanded="false" aria-controls="mNoteBox">
+                        <svg class="size-5 shrink-0 text-slate-500" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.4 3.6a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                        <span class="min-w-0 flex-1"><b class="block" id="mNoteLbl">{{ __('إضافة ملاحظة') }}</b><span id="mNoteVal" class="hidden truncate text-xs text-slate-500" dir="auto"></span></span>
+                        <svg class="size-4 shrink-0 text-slate-400 transition-transform rtl:rotate-180 [[aria-expanded=true]>&]:rotate-90" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                    </button>
+                    <div id="mNoteBox" class="mt-2 hidden">
+                        <textarea id="mNote" class="input min-h-20" rows="2" maxlength="120" placeholder="{{ __('مثال: بدون بصل، أو صوص على الجانب') }}" aria-label="{{ __('ملاحظة على الصنف') }}"></textarea>
+                        <div class="mt-2 flex items-center justify-between gap-2"><span class="text-xs text-slate-500 tabular-nums" id="mNoteLeft" dir="ltr"></span><span class="flex gap-2"><button type="button" id="mNoteClear" class="btn btn-ghost">{{ __('حذف') }}</button><button type="button" id="mNoteDone" class="btn btn-primary">{{ __('تم') }}</button></span></div>
+                    </div>
+                </div>
                 <p id="mItemErr" class="hidden text-sm font-semibold text-rose-600" role="alert"></p>
             </div>
             {{-- «نبّهني عند الإتاحة» (TAS-3409): بجوال العميل الداخل، أو برقم يكتبه الزائر --}}
@@ -951,6 +962,7 @@
             ]);
             const SHOP = @js($methods['shop'] ?? null);
             const T = @js([
+                'note_add' => __('إضافة ملاحظة'), 'note_edit' => __('ملاحظتك على الصنف'),
                 'pending' => __('طلبك بانتظار تأكيد الموظف'), 'accepted' => __('وصل طلبك إلى المطبخ ويُحضَّر الآن'), 'rejected' => __('اعتذر المطعم عن طلبك. اسأل النادل.'),
                 'waiter' => __('أُبلغ النادل، وسيأتيك قريبًا'), 'bill' => __('طلبت الحساب، وسيحضره النادل'), 'sent' => $direct ? __('وصل طلبك إلى المطبخ') : __('أُرسل طلبك'), 'called' => __('وصل طلبك إلى الموظفين'),
                 'opt_title' => __('اختر الخيار'), 'reset' => __('إعادة تعيين'), 'done' => __('مكتمل'), 'with' => __('يُطلب معه'), 'add_x' => __('أضف «:x»'), 'pick' => __('اختر «:g».'), 'max' => __('«:g»: :n على الأكثر.'), 'one' => __('اختر واحدًا'), 'upto' => __('حتى :n'), 'req' => __('إجباري'), 'opt' => __('اختياري'),
@@ -1209,18 +1221,30 @@
                 $('mItemTags').innerHTML = (cur.tags || []).filter(t => BADGES[['new', 'spicy'].includes(t) ? t : 'other']).map(t => `<span class="rounded-full border border-slate-300 px-2 py-0.5 text-[11px] font-bold dark:border-slate-600">${esc(TAGS[t])}</span>`).join('');
                 $('mItemCal').textContent = cur.cal && SHOW.cal ? T.cal.replace(':n', cur.cal) : '';
                 if ($('mViewHint')) $('mViewHint').textContent = cur.out ? T.out : T.ask;
-                $('mNote').value = ''; $('mItemErr').classList.add('hidden');
+                $('mNote').value = ''; noteShow(false); $('mItemErr').classList.add('hidden');
                 $('mNav').innerHTML = '';
                 paintMedia(); paintInfo(); paintOpts(); paintMods(); paintRel(); paintNav();
                 $('mItemBody').classList.toggle('hidden', !cur.mods.length && !cur.opts && !$('mCartBtn') && !$('mRel').innerHTML); // العرض فقط بلا خيارات: لا شيء يُختار
                 paintItem(); paintNa(); $('mItemBody').scrollTop = 0; if (!$('mItem').open) $('mItem').showModal();
             }
+            // صف الملاحظة (TAS-3428): يفتح الحقل ويركّز عليه، و«تم» يطويه ويعرض الملاحظة مختصرة، و«حذف» يمسحها
+            function noteShow(open) {
+                const v = $('mNote').value.trim();
+                $('mNoteBox').classList.toggle('hidden', !open); $('mNoteBtn').setAttribute('aria-expanded', open ? 'true' : 'false');
+                $('mNoteLbl').textContent = v ? T.note_edit : T.note_add; $('mNoteVal').textContent = v; $('mNoteVal').classList.toggle('hidden', !v || open);
+                $('mNoteLeft').textContent = $('mNote').value.length + ' / 120';
+                if (open) $('mNote').focus();
+            }
+            $('mNoteBtn').addEventListener('click', () => noteShow($('mNoteBox').classList.contains('hidden')));
+            $('mNoteDone').addEventListener('click', () => noteShow(false));
+            $('mNoteClear').addEventListener('click', () => { $('mNote').value = ''; noteShow(false); });
+            $('mNote').addEventListener('input', () => { $('mNoteLeft').textContent = $('mNote').value.length + ' / 120'; });
             // «غير متاح حاليًا» (TAS-3409): موعد العودة إن حُدد، و«نبّهني عند الإتاحة» بدل الإضافة إلى السلة
             const NURL = @js(route('branch.menu.account.notify', $branch->menuKey(), false));
             function paintNa() {
                 const na = cur.out && cur.na;
                 $('mBuy').classList.toggle('hidden', !!na); $('mNa').classList.toggle('hidden', !na); $('mItemNa').classList.toggle('hidden', !na);
-                $('mNote').parentElement.style.display = na ? 'none' : ''; // لا ملاحظة لصنف لا يُطلب
+                $('mNoteRow').style.display = na || cur.note === false ? 'none' : ''; // لا ملاحظة لصنف لا يُطلب، ولا لصنف أوقف التاجر ملاحظته (TAS-3428)
                 if (na && !$('mRel').innerHTML) $('mItemBody').classList.add('hidden');
                 if (!na) return;
                 $('mItemNa').textContent = cur.na.back ? T.na_back.replace(':d', cur.na.back) : T.na;

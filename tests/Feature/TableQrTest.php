@@ -181,6 +181,28 @@ class TableQrTest extends TestCase
         $this->get('/t/'.$t->qr_token)->assertSee('يصل المطبخ بعد الدفع', false);
     }
 
+    public function test_item_note_is_a_row_and_the_merchant_can_turn_it_off_per_item(): void
+    {
+        // TAS-3428: صف «إضافة ملاحظة» يفتح الحقل، ومفعّل افتراضيًا لكل صنف
+        $t = $this->table(5);
+        $this->assertTrue($this->burger->fresh()->menu_note);
+        $this->get('/t/'.$t->qr_token)->assertOk()->assertSee('data-note-row', false)->assertSee('id="mNoteBtn"', false)->assertSee('إضافة ملاحظة')->assertDontSee('ملاحظة على الصنف (اختياري)');
+        $menu = collect(app(\App\Services\TableRequests::class)->menu($t->branch))->flatMap(fn ($c) => $c['items']);
+        $this->assertTrue($menu->firstWhere('id', $this->juice->id)['note']);
+
+        // يوقفها التاجر للعصير من قسم «قائمة الطعام» في نموذج الصنف: تختفي من المنيو، والخادم يتجاهل ملاحظته
+        $this->actingAs($this->owner)->put(route('products.update', $this->juice), ['name' => 'عصير برتقال', 'sku' => 'J1', 'type' => 'service', 'unit' => 'حبة', 'price' => 10, 'is_active' => 1,
+            'menu_form' => 1, 'menu_note' => 0])->assertSessionHasNoErrors();
+        auth()->logout();
+        $this->assertFalse($this->juice->fresh()->menu_note);
+        $menu = collect(app(\App\Services\TableRequests::class)->menu($t->branch))->flatMap(fn ($c) => $c['items']);
+        $this->assertFalse($menu->firstWhere('id', $this->juice->id)['note']);
+        $this->assertTrue($menu->firstWhere('id', $this->burger->id)['note']);
+        $id = $this->guestOrder($t, [['product_id' => $this->juice->id, 'quantity' => 1, 'note' => 'بدون ثلج'], ['product_id' => $this->burger->id, 'quantity' => 1, 'modifiers' => [$this->option('عادي')], 'note' => 'بدون بصل']])->assertCreated()->json('id');
+        $items = TableRequest::findOrFail($id)->items;
+        $this->assertSame([null, 'بدون بصل'], [$items[0]['note'] ?? null, $items[1]['note'] ?? null]);
+    }
+
     public function test_menu_shows_the_most_ordered_items_of_the_branch(): void
     {
         $t = $this->table();
