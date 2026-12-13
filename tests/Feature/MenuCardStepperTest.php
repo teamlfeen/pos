@@ -36,6 +36,8 @@ class MenuCardStepperTest extends TestCase
             // العدّاد يأخذ شكل زر الإضافة ونمطه من تصميم المنيو، وزر السلة يرتد عند الإضافة
             ->assertSee('.md :is(.btn,[data-add],[data-step],', false)
             ->assertSee('.md-bump{animation:mdBump', false)
-            ->assertDontSee("toast(MENU[id].name + ' ✓')", false);
+            ->assertDontSee("toast(MENU[id].name + ' ✓')", false)
+            // زر «أضف إلى السلة» في نافذة الصنف بارتفاع 56px وخط أكبر (TAS-3434)
+            ->assertSee('btn btn-primary h-14 min-w-0 flex-1 justify-between', false);
     }
 }

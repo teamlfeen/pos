@@ -604,13 +604,14 @@
                 <input id="mNaPhone" type="tel" inputmode="tel" dir="ltr" autocomplete="tel" maxlength="20" class="input hidden" placeholder="05xxxxxxxx" aria-label="{{ __('رقم جوالك للتنبيه') }}">
                 <button type="button" id="mNaBtn" class="btn btn-primary w-full gap-2"><svg class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span>{{ __('نبّهني عند الإتاحة') }}</span></button>
             </div>
-            <div id="mBuy" class="flex shrink-0 items-center gap-3 border-t border-slate-200 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-slate-800">
-                <div @class(['flex items-center rounded-xl border border-slate-300 dark:border-slate-700', '!hidden' => ! $ordering])>
-                    <button type="button" class="size-10 text-lg" data-q="-1" aria-label="{{ __('إنقاص') }}">−</button>
-                    <span id="mQty" class="min-w-8 px-1 text-center font-bold tabular-nums">1</span>
-                    <button type="button" class="size-10 text-lg" data-q="1" aria-label="{{ __('زيادة') }}">+</button>
+            <div id="mBuy" class="flex shrink-0 items-center gap-2 border-t border-slate-200 px-4 pt-3 min-[380px]:gap-3 min-[380px]:px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-slate-800">
+                <div @class(['flex h-14 shrink-0 items-center rounded-2xl border border-slate-300 dark:border-slate-700', '!hidden' => ! $ordering])>
+                    <button type="button" class="h-full w-10 text-xl" data-q="-1" aria-label="{{ __('إنقاص') }}">−</button>
+                    <span id="mQty" class="min-w-7 px-0.5 text-center text-lg font-bold tabular-nums">1</span>
+                    <button type="button" class="h-full w-10 text-xl" data-q="1" aria-label="{{ __('زيادة') }}">+</button>
                 </div>
-                @if ($ordering)<button class="btn btn-primary flex-1 justify-between"><span>{{ __('أضف إلى السلة') }}</span><b id="mItemSum" class="tabular-nums"></b></button>@else<span id="mViewHint" class="flex-1 text-sm text-slate-500"></span><b class="text-lg tabular-nums" id="mItemSum"></b>@endif
+                {{-- زر الإضافة بارتفاع 56px وخط أكبر ليكون واضحًا ومريحًا للمس (TAS-3434) --}}
+                @if ($ordering)<button class="btn btn-primary h-14 min-w-0 flex-1 justify-between whitespace-nowrap rounded-2xl !px-4 text-[15px] font-bold shadow-md min-[380px]:!px-5 min-[380px]:text-base max-[339px]:!px-3 max-[339px]:text-sm"><span>{{ __('أضف إلى السلة') }}</span><b id="mItemSum" class="tabular-nums"></b></button>@else<span id="mViewHint" class="flex-1 text-sm text-slate-500"></span><b class="text-lg tabular-nums" id="mItemSum"></b>@endif
             </div>
         </form>
     </dialog>
