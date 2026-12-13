@@ -363,11 +363,12 @@ class PartyController extends Controller
         $this->authorizeQuick($request);
         abort_unless($party->establishment_id === $request->user()->establishment_id, 404);
 
-        return response()->json(['party' => $party->only(['id', 'kind', 'name', 'phone', 'email', 'national_id', 'vat_number', 'cr_number', 'notes'])]);
+        return response()->json(['party' => $party->only(['id', 'kind', 'name', 'phone', 'email', 'national_id', 'vat_number', 'cr_number', 'notes']) + ['address' => (object) ($party->address ?? [])]]);
     }
 
     /**
-     * تعديل سريع من نافذة الاختيار: البيانات الأساسية فقط (الباقي من صفحة الطرف).
+     * تعديل سريع من نافذة الاختيار: البيانات الأساسية والعنوان الوطني للشركة (الباقي من صفحة الطرف).
+     * العنوان الوطني (parties.address) هو العنوان الضريبي في الفاتورة، ولا يُخلط بعناوين التوصيل (TAS-3405).
      * الجوال المسجل لطرف آخر يرجّع 422، ومع move_phone يُنقل إليه ويُسجَّل النقل في ملاحظات الطرف الآخر.
      */
     public function quickUpdate(Request $request, Party $party): JsonResponse
@@ -384,14 +385,17 @@ class PartyController extends Controller
             'vat_number' => ['nullable', 'digits:15'],
             'cr_number' => ['nullable', 'string', 'max:20'],
             'notes' => ['nullable', 'string', 'max:5000'],
-        ], [
+        ] + NationalAddress::rules(), NationalAddress::messages() + [
             'phone.regex' => __('يجب أن يكون رقم الجوال سعوديًا (05xxxxxxxx).'),
             'national_id.regex' => __('رقم الهوية/الإقامة 10 أرقام يبدأ بـ 1 أو 2.'),
         ]);
         if ($data['kind'] === 'individual') {
-            $data['vat_number'] = $data['cr_number'] = null;
+            $data['vat_number'] = $data['cr_number'] = $data['address'] = null;
         } else {
             $data['national_id'] = null;
+            if ($request->has('address')) {
+                $data['address'] = NationalAddress::clean($data['address'] ?? null);
+            }
         }
         $owner = PartyPhones::owner($party->establishment_id, $data['phone'], $party->id);
         if ($owner && ! $request->boolean('move_phone')) {
@@ -435,6 +439,8 @@ class PartyController extends Controller
             'id' => $p->id, 'name' => $p->name, 'phone' => $p->phone, 'code' => $p->code, 'vat_number' => $p->vat_number, 'kind' => $p->kind,
             'is_customer' => (bool) $p->is_customer, 'is_supplier' => (bool) $p->is_supplier,
             'label' => $p->name.($p->phone ? ' · '.$p->phone : ''),
+            // نواقص الفاتورة الضريبية للشركة (data-gaps في نقطة البيع) تتحدث بعد الإضافة أو التعديل
+            'gaps_text' => $p->kind === 'company' ? implode(__('، و'), \App\Services\Tax::buyerGaps($p)) : '',
         ];
     }
 

@@ -255,6 +255,8 @@ if (document.documentElement.classList.contains('in-frame')) {
 // اختيار العميل/المورد بنافذة بحث بدل القائمة المنسدلة: <select data-picker="customer|supplier" [data-picker-add="0"]>.
 // القائمة الأصلية تبقى (مخفية) فكل منطق الصفحة اللي يقرأ value وselectedOptions يشتغل كما هو، والإضافة السريعة تضيف <option> جديد وتختاره.
 const picker = (() => {
+    // حقول العنوان الوطني (NationalAddress::KEYS)
+    const NA_KEYS = ['short_address', 'region', 'city', 'district', 'street', 'building', 'additional_number', 'postal_code', 'lat', 'lng'];
     const norm = (s) => String(s || '').toLowerCase().replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
         .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\s+/g, ' ').trim();
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -298,8 +300,10 @@ const picker = (() => {
                     <div class="grid gap-3 pt-3 sm:grid-cols-2">
                         <div><label class="label" for="pk-email">${__('البريد')}</label><input id="pk-email" name="email" type="email" class="input" dir="ltr" placeholder="name@mail.com"><p class="pk-err" data-err="email"></p></div>
                         <div data-pk-ind><label class="label" for="pk-nid">${__('الهوية / الإقامة')}</label><input id="pk-nid" name="national_id" class="input" dir="ltr" inputmode="numeric" maxlength="10" placeholder="1xxxxxxxxx"><p class="pk-err" data-err="national_id"></p></div>
+                        <div class="border-t border-slate-200 pt-3 sm:col-span-2 dark:border-slate-800" data-pk-taxhead hidden><p class="text-sm font-semibold">${__('البيانات الضريبية')}</p><p class="text-xs text-slate-500">${__('الرقم الضريبي والسجل التجاري والعنوان الوطني كما تظهر في الفاتورة الضريبية. عنوان التوصيل يُضاف منفصلًا.')}</p></div>
                         <div data-pk-vatbox><label class="label" for="pk-vat">${__('الرقم الضريبي')} <span class="text-xs font-normal text-slate-400">(${__('اختياري')})</span></label><input id="pk-vat" name="vat_number" class="input" dir="ltr" inputmode="numeric" maxlength="15" placeholder="3xxxxxxxxxxxxx3"><p class="pk-err" data-err="vat_number"></p></div>
                         <div data-pk-co hidden><label class="label" for="pk-cr">${__('السجل التجاري')}</label><input id="pk-cr" name="cr_number" class="input" dir="ltr" maxlength="20"><p class="pk-err" data-err="cr_number"></p></div>
+                        <div class="border-t border-slate-200 pt-3 sm:col-span-2 dark:border-slate-800" data-pk-delhead><p class="text-sm font-semibold">${__('عنوان التوصيل')}</p></div>
                         <div class="sm:col-span-2" data-pk-addr data-geo-row><label class="label" for="pk-short">${__('العنوان المختصر')}</label>
                             <div class="flex flex-wrap gap-2"><input id="pk-short" name="short_address" class="input min-w-0 flex-1 basis-36 font-mono uppercase tracking-wider" dir="ltr" maxlength="8" placeholder="ABCD1234" autocomplete="off">
                             ${window.GeoPick?.enabled ? `<button type="button" class="btn btn-ghost shrink-0" data-geo-fetch>${__('جلب الموقع')}</button><button type="button" class="btn btn-ghost shrink-0" data-geo-map>${__('من الخريطة')}</button>` : ''}</div>
@@ -310,7 +314,7 @@ const picker = (() => {
                         <div data-pk-addr><label class="label" for="pk-bld">${__('رقم المبنى')}</label><input id="pk-bld" name="building" class="input tabular-nums" dir="ltr" inputmode="numeric" maxlength="20"><p class="pk-err" data-err="primary.building"></p></div>
                         <div data-pk-addr><label class="label" for="pk-add">${__('الرقم الإضافي')}</label><input id="pk-add" name="additional_number" class="input tabular-nums" dir="ltr" inputmode="numeric" maxlength="4"><p class="pk-err" data-err="primary.additional_number"></p></div>
                         <div data-pk-addr><label class="label" for="pk-zip">${__('الرمز البريدي')}</label><input id="pk-zip" name="postal_code" class="input tabular-nums" dir="ltr" inputmode="numeric" maxlength="5"><p class="pk-err" data-err="primary.postal_code"></p></div>
-                        <div class="sm:col-span-2" data-pk-addr><label class="label" for="pk-details">${__('وصف المبنى')}</label><input id="pk-details" name="details" class="input" maxlength="255" placeholder="${__('مثال: عمارة بيضاء، الدور الثاني')}"><p class="pk-err" data-err="primary.details"></p></div>
+                        <div class="sm:col-span-2" data-pk-addr data-pk-deldet><label class="label" for="pk-details">${__('وصف المبنى')}</label><input id="pk-details" name="details" class="input" maxlength="255" placeholder="${__('مثال: عمارة بيضاء، الدور الثاني')}"><p class="pk-err" data-err="primary.details"></p></div>
                         <div class="sm:col-span-2"><label class="label" for="pk-notes">${__('ملاحظات')}</label><textarea id="pk-notes" name="notes" rows="2" class="input" maxlength="1000" placeholder="${__('تظهر للموظفين فقط')}"></textarea><p class="pk-err" data-err="notes"></p></div>
                     </div>
                 </details>
@@ -336,7 +340,8 @@ const picker = (() => {
             const ed = e.target.closest('[data-pk-edit]'); if (ed) return editMode(ed.dataset.pkEdit);
             const li = e.target.closest('[data-v]'); if (li) choose(li.dataset.v);
         });
-        dlg.querySelectorAll('[name=kind]').forEach((r) => r.addEventListener('change', vatHint));
+        // اختيار «شركة» يفتح البيانات المتقدمة لأن فيها البيانات الضريبية
+        dlg.querySelectorAll('[name=kind]').forEach((r) => r.addEventListener('change', () => { vatHint(); if (r.checked && r.value === 'company') $('[data-pk-adv]').open = true; }));
         $('[data-pk-form]').addEventListener('submit', save);
     };
     const $ = (s) => dlg.querySelector(s);
@@ -424,6 +429,12 @@ const picker = (() => {
         const co = $('[name=kind]:checked').value === 'company';
         $('[data-pk-vatbox]').hidden = !co; if (!co) $('#pk-vat').value = ''; // الرقم الضريبي اختياري، في البيانات المتقدمة
         $('[data-pk-ind]').hidden = co; $('[data-pk-co]').hidden = !co;
+        // الشركة: حقول العنوان هي عنوانها الوطني (الضريبي)، في الإضافة والتعديل. الفرد: عنوان توصيل في الإضافة فقط
+        // (عناوين التوصيل قائمة مستقلة لا تُخلط بالعنوان الضريبي — TAS-3405)
+        $('#pk-email').parentElement.classList.toggle('sm:col-span-2', co);
+        $('[data-pk-taxhead]').hidden = !co;
+        dlg.querySelectorAll('[data-pk-addr]').forEach((d) => (d.hidden = !co && !!editId));
+        dlg.querySelectorAll('[data-pk-delhead],[data-pk-deldet]').forEach((d) => (d.hidden = co || !!editId));
     };
     const addMode = () => {
         if (sel.dataset.pickerAdd === '0') return;
@@ -448,7 +459,7 @@ const picker = (() => {
     };
     const resetForm = (f) => {
         editId = null; f.reset(); f.querySelectorAll('.pk-err').forEach((p) => (p.textContent = '')); $('[data-pk-dup]').classList.add('hidden'); $('[data-pk-adv]').open = false;
-        f.querySelectorAll('[data-pk-addr]').forEach((d) => (d.hidden = false)); $('[data-pk-save]').textContent = __('حفظ واختيار'); f.notes.maxLength = 1000;
+        $('[data-pk-save]').textContent = __('حفظ واختيار'); f.notes.maxLength = 1000;
     };
     // تعديل بيانات طرف موجود من النافذة نفسها (الاسم والجوال والبريد والهوية/الضريبي والملاحظات؛ العناوين من صفحة الطرف)
     const editMode = async (id) => {
@@ -460,9 +471,9 @@ const picker = (() => {
         editId = String(p.id);
         f.kind.value = p.kind; vatHint();
         ['name', 'phone', 'email', 'national_id', 'vat_number', 'cr_number', 'notes'].forEach((k) => { if (f.elements[k]) f.elements[k].value = p[k] ?? ''; });
+        NA_KEYS.forEach((k) => (f.elements[k].value = p.address?.[k] ?? ''));
         f.notes.maxLength = 5000; $('[data-pk-save]').textContent = __('حفظ');
-        f.querySelectorAll('[data-pk-addr]').forEach((d) => (d.hidden = true));
-        $('[data-pk-adv]').open = !!(p.email || p.national_id || p.vat_number || p.cr_number || p.notes);
+        $('[data-pk-adv]').open = !!(p.email || p.national_id || p.vat_number || p.cr_number || p.notes || (p.kind === 'company' && Object.keys(p.address || {}).length));
         $('[data-pk-find]').hidden = true; f.hidden = false;
         $('[data-pk-title]').textContent = __f('تعديل بيانات :what', { what: T[sel.dataset.picker][0] });
         f.name.focus(); f.name.select();
@@ -472,7 +483,7 @@ const picker = (() => {
         const o = [...sel.options].find((x) => x.value === String(p.id)); if (!o) return addOption(p);
         const rest = o.textContent.split(' · ').slice(1).filter((x) => x.trim() !== (o.dataset.phone || ''));
         o.textContent = [p.name + (p.kind === 'company' && sel.id === 'party' ? ` (${__('شركة')})` : ''), ...rest].join(' · ');
-        o.dataset.phone = p.phone || ''; o.dataset.vat = p.vat_number || ''; if (p.kind) o.dataset.kind = p.kind;
+        o.dataset.phone = p.phone || ''; o.dataset.vat = p.vat_number || ''; if (p.kind) o.dataset.kind = p.kind; if ('gaps_text' in p) o.dataset.gaps = p.gaps_text;
         // الطرف الذي نُقل منه الرقم: يُحذف رقمه من قائمته أيضًا
         if (p.phone) [...sel.options].forEach((x) => { if (x !== o && x.dataset.phone === p.phone) x.dataset.phone = ''; });
         choose(String(p.id));
@@ -480,7 +491,7 @@ const picker = (() => {
     const addOption = (p) => {
         let o = [...sel.options].find((x) => x.value === String(p.id));
         if (!o) {
-            o = new Option(p.label, p.id); o.dataset.vat = p.vat_number || ''; if (p.kind) o.dataset.kind = p.kind;
+            o = new Option(p.label, p.id); o.dataset.vat = p.vat_number || ''; if (p.kind) o.dataset.kind = p.kind; if (p.gaps_text) o.dataset.gaps = p.gaps_text;
             const after = [...sel.options].find((x) => x.value !== '' && x.textContent.localeCompare(p.label, 'ar') > 0);
             sel.add(o, after || null);
         }
@@ -499,14 +510,15 @@ const picker = (() => {
                 headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || document.querySelector('input[name=_token]')?.value || '' },
                 body: JSON.stringify({ type: sel.dataset.picker, kind: f.kind.value, name: f.name.value.trim(), phone: v('phone'), vat_number: co ? v('vat_number') : null,
                     email: v('email'), notes: v('notes'), national_id: co ? null : v('national_id'), cr_number: co ? v('cr_number') : null,
-                    move_phone: move, ...(editId ? {} : { primary: Object.fromEntries(['short_address', 'region', 'city', 'district', 'street', 'building', 'additional_number', 'postal_code', 'details', 'lat', 'lng'].map((k) => [k, v(k)])) }) }),
+                    // الشركة: العنوان وطني (parties.address) للفاتورة الضريبية؛ الفرد: عنوان توصيل افتراضي عند الإضافة
+                    move_phone: move, ...(co ? { address: Object.fromEntries(NA_KEYS.map((k) => [k, v(k)])) } : editId ? {} : { primary: Object.fromEntries([...NA_KEYS, 'details'].map((k) => [k, v(k)])) }) }),
             });
             const d = await r.json().catch(() => ({}));
             if (r.ok) {
                 if (editId) refreshOption(d.party); else addOption(d.party);
                 return;
             }
-            if (!d.existing) Object.entries(d.errors || {}).forEach(([k, m]) => { const p = f.querySelector(`[data-err="${k}"]`); if (p) { p.textContent = m[0]; if (p.closest('[data-pk-adv]')) $('[data-pk-adv]').open = true; } });
+            if (!d.existing) Object.entries(d.errors || {}).forEach(([k, m]) => { const p = f.querySelector(`[data-err="${k}"]`) || f.querySelector(`[data-err="${k.replace(/^address\./, 'primary.')}"]`); if (p) { p.textContent = m[0]; if (p.closest('[data-pk-adv]')) $('[data-pk-adv]').open = true; } });
             if (d.existing) {
                 const box = $('[data-pk-dup]'); box.classList.remove('hidden');
                 // الرقم لطرف آخر: اختياره بدل التكرار (في الإضافة)، أو نقل الرقم إلى هذا الطرف مع تسجيل النقل في ملاحظات الآخر

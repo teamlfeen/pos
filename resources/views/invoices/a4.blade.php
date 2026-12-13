@@ -8,9 +8,9 @@
     $sellerAddr = $invoice->branch ? $invoice->branch->sellerAddress() : (array) ($est->address ?? []);
     $estAddress = \App\Models\Branch::addressLine($sellerAddr);
     $buyerAddress = $invoice->party?->addresses?->firstWhere('is_default', true) ?? $invoice->party?->addresses?->first();
-    // الفاتورة الضريبية تعرض العنوان الوطني للمشتري (المطلوب في زاتكا)، والمبسطة عنوان التوصيل الافتراضي
+    // الفاتورة الضريبية تعرض العنوان الوطني (الضريبي) للمشتري فقط، ولا تأخذ عنوان التوصيل مكانه (TAS-3405)؛ والمبسطة عنوان التوصيل الافتراضي
     $national = \App\Support\NationalAddress::line($invoice->party?->address);
-    $buyerAddressText = ! $simplified && $national !== '' ? $national : ($buyerAddress ? collect($buyerAddress->only(['building', 'street', 'district', 'city', 'postal_code']))->filter()->implode('، ') : $national);
+    $buyerAddressText = ! $simplified ? $national : ($buyerAddress ? collect($buyerAddress->only(['building', 'street', 'district', 'city', 'postal_code']))->filter()->implode('، ') : $national);
     $status = ['paid' => ['مدفوعة', 'Paid', 'ok'], 'partial' => ['مدفوعة جزئيًا', 'Partially paid', 'warn'], 'unpaid' => ['غير مدفوعة', 'Unpaid', 'warn']][$invoice->payment_status] ?? [$invoice->payment_status, '', ''];
     $due = round((float) $invoice->total - $prepaidTotal, 2);
     $taxFree ??= false;

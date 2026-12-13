@@ -1810,5 +1810,8 @@
     "صورة الحجم": "Size image",
     "لإلغاء الأحجام أوقف كل حجم من صفحة المتغيرات.": "To remove sizes, deactivate each size on the variants page.",
     "مثال: كبير": "e.g. Large",
-    "الحجم": "Size"
+    "الحجم": "Size",
+    "البيانات الضريبية": "Tax details",
+    "عنوان التوصيل": "Delivery address",
+    "الرقم الضريبي والسجل التجاري والعنوان الوطني كما تظهر في الفاتورة الضريبية. عنوان التوصيل يُضاف منفصلًا.": "The VAT number, commercial registration and national address as they appear on the tax invoice. The delivery address is added separately."
 }
