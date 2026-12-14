@@ -6,6 +6,7 @@ use App\Models\CashRegister;
 use App\Models\OnlineStore;
 use App\Models\PlatformAdmin;
 use App\Models\StorePaymentReview;
+use App\Models\StorePayoutAccount;
 use App\Models\User;
 use App\Notifications\StorePaymentDecision;
 use App\Services\StorePayments;
@@ -18,7 +19,7 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
-/** اعتماد المتجر من المنصة قبل الدفع الإلكتروني بحسابها (TAS-2774) */
+/** الدفع الإلكتروني بحساب المنصة: يعمل باكتمال البيانات، والمنصة تراجعه لاحقًا وتوقفه (TAS-2774، وTAS-3500) */
 class StorePaymentApprovalTest extends TestCase
 {
     use RefreshDatabase;
@@ -55,76 +56,100 @@ class StorePaymentApprovalTest extends TestCase
         return $this->actingAs($this->admin, 'platform')->post(route('admin.store-payments.review', $this->store), ['action' => $action, 'reason' => $reason]);
     }
 
-    public function test_platform_payments_stay_hidden_until_the_platform_approves_the_store(): void
+    public function test_platform_payments_work_as_soon_as_the_data_is_complete_without_waiting(): void
     {
         $payments = app(StorePayments::class);
         $this->assertSame([], $payments->methods($this->store));
         $this->get(route('store.checkout', $this->store->slug))->assertOk()->assertDontSee('البطاقات البنكية')->assertDontSee('قسّمها على');
+        // يظهر للتاجر ما ينقص فقط، بلا طلب اعتماد ولا رسالة انتظار
         $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()
-            ->assertSee('data-approval-box="none"', false)->assertSee('يحتاج اعتماد المنصة')->assertSee('حدّد حساب التسوية (الآيبان) أولًا');
-
-        // بلا حساب تسوية لا يُقبل الطلب
+            ->assertSee('data-approval-box="missing"', false)->assertSee('أكمل ما ينقص ليعمل الدفع بحساب المنصة')->assertSee('حساب التسوية: الآيبان وشهادته')
+            ->assertDontSee('data-approval-request', false)->assertDontSee('قيد المراجعة');
         $this->actingAs($this->owner)->post(route('online-stores.payments.approval', $this->store))->assertSessionHasErrors('approval');
         $this->assertNull($this->store->fresh()->payments_status);
 
-        $this->setPayoutAccount();
-        $this->actingAs($this->owner)->post(route('online-stores.payments.approval', $this->store))->assertSessionHasNoErrors();
-        $this->store->refresh();
-        $this->assertSame('pending', $this->store->payments_status);
-        $this->assertSame([], $payments->methods($this->store));
-        $this->actingAs($this->owner)->post(route('online-stores.payments.approval', $this->store))->assertSessionHasErrors('approval'); // لا طلب مكرر
-        $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()->assertSee('طلب الاعتماد قيد المراجعة لدى المنصة')->assertSee('بانتظار اعتماد المنصة');
-
-        // لوحة المنصة: الطلب ببياناته
-        $this->actingAs($this->admin, 'platform')->get(route('admin.store-payments.index'))->assertOk()
-            ->assertSee('data-approval="'.$this->store->public_id.'"', false)->assertSee('SA03 8000 0000 6080 1016 7519')->assertSee('data-approvals-count', false)->assertSee('الطرق بحساب المنصة');
-
         Notification::fake();
-        $this->review('approved')->assertSessionHasNoErrors();
+        $this->setPayoutAccount();
+        $this->assertContains('card', $payments->methods($this->store->fresh()));
         $this->store->refresh();
-        $this->assertSame('approved', $this->store->payments_status);
-        $this->assertContains('card', $payments->methods($this->store));
+        $this->assertSame('active', $this->store->payments_status);
+        $this->assertSame(['activated'], $this->store->paymentReviews()->pluck('action')->all());
         $this->get(route('store.checkout', $this->store->slug))->assertOk()->assertSee('البطاقات البنكية');
+        $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()
+            ->assertSee('data-approval-box="live"', false)->assertSee('الدفع بحساب المنصة يعمل لعملائك');
+        $this->assertSame(1, StorePaymentReview::count()); // التفعيل يُسجَّل مرة واحدة
+
+        // المراجعة اللاحقة في لوحة المنصة: يعمل، واعتماده يثبّته
+        $this->actingAs($this->admin, 'platform')->get(route('admin.store-payments.index'))->assertOk()
+            ->assertSee('data-approval="'.$this->store->public_id.'"', false)->assertSee('SA03 8000 0000 6080 1016 7519')->assertSee('data-approvals-count', false)
+            ->assertSee('يعمل، بانتظار المراجعة اللاحقة')->assertSee('data-suspend', false);
+        $this->review('approved')->assertSessionHasNoErrors();
+        $this->assertSame('approved', $this->store->fresh()->payments_status);
+        $this->assertContains('card', $payments->methods($this->store->fresh()));
         Notification::assertSentTo($this->owner, StorePaymentDecision::class, fn ($n) => $n->action === 'approved');
-        $this->assertSame(['requested', 'approved'], $this->store->paymentReviews()->orderBy('id')->pluck('action')->all());
     }
 
-    public function test_rejection_needs_a_reason_and_lets_the_merchant_request_again(): void
+    public function test_a_missing_unified_number_or_rejected_payout_account_keeps_it_off(): void
     {
         $this->setPayoutAccount();
-        $this->actingAs($this->owner)->post(route('online-stores.payments.approval', $this->store))->assertSessionHasNoErrors();
-        Notification::fake();
-        $this->review('rejected')->assertSessionHasErrors('reason');
-        $this->review('rejected', 'أضف السجل التجاري في بيانات المنشأة')->assertSessionHasNoErrors();
-        $this->store->refresh();
-        $this->assertSame(['rejected', 'أضف السجل التجاري في بيانات المنشأة'], [$this->store->payments_status, $this->store->payments_reason]);
-        Notification::assertSentTo($this->owner, StorePaymentDecision::class, fn ($n) => $n->action === 'rejected' && str_contains($n->body(), 'أضف السجل التجاري'));
-        $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()
-            ->assertSee('لم تعتمد المنصة طلبك')->assertSee('أضف السجل التجاري في بيانات المنشأة')->assertSee('إعادة طلب الاعتماد');
-        $this->review('suspended', 'x')->assertSessionHasErrors('action'); // لا إيقاف لمتجر غير معتمد
+        $est = $this->owner->establishment;
+        $est->update(['legal_type' => 'company', 'cr_number' => null]);
+        $this->store->update(['payments_status' => null]);
+        $payments = app(StorePayments::class);
+        $this->assertSame([], $payments->methods($this->store->fresh()));
+        $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()->assertSee('الرقم الموحد للمنشأة (10 أرقام)');
 
-        $this->actingAs($this->owner)->post(route('online-stores.payments.approval', $this->store))->assertSessionHasNoErrors();
-        $this->assertSame('pending', $this->store->fresh()->payments_status);
-        $this->assertNull($this->store->fresh()->payments_reason);
+        $est->update(['cr_number' => '7001234567']);
+        StorePayoutAccount::query()->update(['status' => 'rejected', 'reason' => 'الشهادة غير واضحة']);
+        $this->store->update(['payments_status' => null]);
+        $this->assertSame([], $payments->methods($this->store->fresh()));
+        $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()->assertSee('حساب تسوية صحيح بدل المرفوض');
+
+        StorePayoutAccount::query()->update(['status' => 'pending', 'reason' => null]);
+        $this->assertContains('card', $payments->methods($this->store->fresh()));
     }
 
-    public function test_suspension_stops_platform_payments_at_once_and_keeps_cash_on_delivery(): void
+    public function test_suspension_stops_it_at_once_and_only_the_platform_restarts_it(): void
     {
-        $this->store->update(['payments_status' => 'approved']);
+        $this->setPayoutAccount();
         $payments = app(StorePayments::class);
-        $this->assertContains('card', $payments->methods($this->store));
+        $this->assertContains('card', $payments->methods($this->store->fresh()));
+        Notification::fake();
 
+        $this->review('suspended')->assertSessionHasErrors('reason');
         $this->review('suspended', 'شكاوى متكررة من العملاء')->assertSessionHasNoErrors();
         $this->store->refresh();
         $this->assertSame('suspended', $this->store->payments_status);
         $this->assertSame([], $payments->methods($this->store));
         $this->get(route('store.checkout', $this->store->slug))->assertOk()->assertDontSee('البطاقات البنكية');
-        $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()->assertSee('أوقفت المنصة الدفع الإلكتروني في متجرك')->assertSee('شكاوى متكررة من العملاء');
-        $this->assertSame(1, StorePaymentReview::where('action', 'suspended')->count());
+        Notification::assertSentTo($this->owner, StorePaymentDecision::class, fn ($n) => $n->action === 'suspended' && str_contains($n->body(), 'شكاوى متكررة'));
+        $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()
+            ->assertSee('أوقفت المنصة الدفع الإلكتروني بحسابها')->assertSee('شكاوى متكررة من العملاء')->assertSee('طلب إعادة التشغيل');
 
-        // إعادة الاعتماد من المنصة
+        // طلب التاجر لا يعيده وحده: ينتظر قرار المنصة
+        $this->actingAs($this->owner)->post(route('online-stores.payments.approval', $this->store))->assertSessionHasNoErrors();
+        $this->store->refresh();
+        $this->assertSame(['pending', null], [$this->store->payments_status, $this->store->payments_reason]);
+        $this->assertSame([], $payments->methods($this->store));
+        $this->actingAs($this->owner)->post(route('online-stores.payments.approval', $this->store))->assertSessionHasErrors('approval'); // لا طلب مكرر
+
+        $this->review('rejected')->assertSessionHasErrors('reason');
+        $this->review('rejected', 'لم تُعالج الشكاوى')->assertSessionHasNoErrors();
+        $this->assertSame([], $payments->methods($this->store->fresh()));
+        $this->actingAs($this->owner)->post(route('online-stores.payments.approval', $this->store))->assertSessionHasNoErrors();
         $this->review('approved')->assertSessionHasNoErrors();
         $this->assertContains('card', $payments->methods($this->store->fresh()));
+        $this->assertSame(['activated', 'suspended', 'requested', 'rejected', 'requested', 'approved'], $this->store->paymentReviews()->orderBy('id')->pluck('action')->all());
+    }
+
+    public function test_old_pending_requests_become_automatic(): void
+    {
+        $this->setPayoutAccount();
+        $this->store->update(['payments_status' => 'pending']);
+        $this->assertSame([], app(StorePayments::class)->methods($this->store->fresh()));
+        (require database_path('migrations/2027_04_10_000000_activate_pending_store_payments.php'))->up();
+        $this->assertContains('card', app(StorePayments::class)->methods($this->store->fresh()));
+        $this->assertSame('active', $this->store->fresh()->payments_status);
     }
 
     public function test_the_store_own_account_does_not_need_platform_approval(): void
@@ -137,9 +162,10 @@ class StorePaymentApprovalTest extends TestCase
         $this->assertNotContains('card', $payments->methods($this->store));
     }
 
-    public function test_only_the_owner_requests_and_the_decision_notification_opens_the_payments_section(): void
+    public function test_only_the_owner_requests_a_restart_and_the_decision_notification_opens_the_payments_section(): void
     {
         $this->setPayoutAccount();
+        $this->store->update(['payments_status' => 'suspended', 'payments_reason' => 'x']);
         $cashier = User::where('establishment_id', $this->owner->establishment_id)->where('role', '!=', 'owner')->first();
         if ($cashier) {
             $this->actingAs($cashier)->post(route('online-stores.payments.approval', $this->store))->assertForbidden();

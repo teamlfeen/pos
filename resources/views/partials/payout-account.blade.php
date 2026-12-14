@@ -38,7 +38,7 @@
             </div>
         @endif
         @if ($payAcc->status === 'pending')
-            <p class="mt-3 rounded-lg bg-amber-50 p-2.5 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">{{ __('تراجع المنصة الحساب وشهادته، ولا تُنفَّذ تسوية حتى يُعتمد. يبقى رصيدك محفوظًا في محفظة المدفوعات.') }}</p>
+            <p class="mt-3 rounded-lg bg-amber-50 p-2.5 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">{{ __('يعمل الدفع الإلكتروني الآن، وتراجع المنصة الحساب وشهادته قبل أول تحويل إليه. يبقى رصيدك محفوظًا في محفظة المدفوعات.') }}</p>
         @elseif ($payAcc->status === 'rejected')
             <p class="mt-3 rounded-lg bg-rose-50 p-2.5 text-sm text-rose-800 dark:bg-rose-500/10 dark:text-rose-200" data-payout-reason>{{ __('لم تعتمد المنصة الحساب. السبب: :reason', ['reason' => $payAcc->reason]) }} {{ __('صحّح البيانات أو أرفق الشهادة الصحيحة ثم احفظ.') }}</p>
         @endif

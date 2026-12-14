@@ -30,7 +30,9 @@ class PayoutAccountController extends Controller
 
         return back()->with('status', $before === [$account->status, $account->updated_at?->toJSON()]
             ? __('لا تغيير في حساب التسوية.')
-            : __('أُرسل حساب التسوية :iban إلى المنصة للمراجعة، ولا تُنفَّذ تسوية حتى يُعتمد.', ['iban' => $account->ibanFormatted()]));
+            : ($account->isApproved()
+                ? __('حُفظ حساب التسوية :iban، وأكّد البنك أنه لمنشأتك فاعتُمد.', ['iban' => $account->ibanFormatted()])
+                : __('حُفظ حساب التسوية :iban، وتُحوَّل إليه المبالغ بعد أن تراجع المنصة الشهادة.', ['iban' => $account->ibanFormatted()])));
     }
 
     /** مستند تطلبه بوابة دفع لفين (TAS-2851): يرفعه المالك بنفسه، ويصل إلى لفين مباشرة */

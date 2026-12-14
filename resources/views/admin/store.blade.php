@@ -654,7 +654,7 @@
             <form method="POST" action="{{ route('admin.stores.demo-real', $store) }}" class="space-y-4 p-6">
                 @csrf
                 <h3 class="text-lg font-bold">{{ __('تحويل «:name» إلى منشأة حقيقية', ['name' => $store->name]) }}</h3>
-                <p class="text-sm text-slate-500">{{ __('يصير الدفع فيها بالإنتاج ويحتاج اعتماد المنصة كباقي المتاجر، ويصير اشتراكها بانتظار الدفع بمهلته المعتادة. تبقى دفعات التجربة السابقة في سجلها خارج المحفظة.') }}</p>
+                <p class="text-sm text-slate-500">{{ __('يصير الدفع فيها بالإنتاج ويعمل حين تكتمل بياناتها كباقي المتاجر، ويصير اشتراكها بانتظار الدفع بمهلته المعتادة. تبقى دفعات التجربة السابقة في سجلها خارج المحفظة.') }}</p>
                 <div class="flex justify-end gap-2">
                     <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('إلغاء') }}</button>
                     <button class="btn btn-primary">{{ __('تحويل') }}</button>

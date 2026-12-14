@@ -3,19 +3,34 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AccountChange;
+use App\Models\Activity;
+use App\Models\DesktopDevice;
 use App\Models\Establishment;
 use App\Models\OnlinePayment;
 use App\Models\PaymentCard;
 use App\Models\Plan;
+use App\Models\PlatformControlChange;
+use App\Models\SectorRequest;
 use App\Models\Subscription;
 use App\Models\SubscriptionPayment;
+use App\Models\User;
+use App\Platform\ActivityAccess;
+use App\Platform\AddonLedger;
 use App\Platform\DemoStores;
+use App\Platform\DesktopLicenses;
+use App\Platform\Marketing;
+use App\Platform\MerchantRecord;
+use App\Platform\PaymentEnv;
 use App\Platform\PlanLimits;
 use App\Platform\PosControls;
 use App\Platform\StoreProvisioner;
 use App\Platform\SubscriptionBilling;
 use App\Services\AccountSecurity;
 use App\Services\LegalVerification;
+use App\Services\UserInvitation;
+use App\Support\ActivityCatalog;
+use App\Support\BranchBrand;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -56,16 +71,16 @@ class StoreController extends Controller
             'store' => $store,
             'sub' => $store->subscription,
             'owner' => $owner = $store->users()->where('role', 'owner')->first(),
-            'accountLog' => $owner ? \App\Models\AccountChange::query()->where('establishment_id', $store->id)->with('user:id,name', 'admin:id,name')->latest('id')->limit(30)->get() : collect(),
+            'accountLog' => $owner ? AccountChange::query()->where('establishment_id', $store->id)->with('user:id,name', 'admin:id,name')->latest('id')->limit(30)->get() : collect(),
             'usage' => $limits->usage($store->id),
-            'controlLog' => \App\Models\PlatformControlChange::query()->where('establishment_id', $store->id)->with('admin:id,name')->latest('id')->limit(30)->get(),
-            'desktopDevices' => \App\Models\DesktopDevice::with('user:id,name')->where('establishment_id', $store->id)->orderByRaw('CASE WHEN revoked_at IS NULL THEN 0 ELSE 1 END')->orderByDesc('last_seen_at')->limit(100)->get(),
+            'controlLog' => PlatformControlChange::query()->where('establishment_id', $store->id)->with('admin:id,name')->latest('id')->limit(30)->get(),
+            'desktopDevices' => DesktopDevice::with('user:id,name')->where('establishment_id', $store->id)->orderByRaw('CASE WHEN revoked_at IS NULL THEN 0 ELSE 1 END')->orderByDesc('last_seen_at')->limit(100)->get(),
             'plans' => Plan::orderBy('sort')->get(),
             'payments' => $store->subscriptionPayments()->with('plan', 'recorder')->latest('id')->get(),
             'online' => OnlinePayment::query()->where('establishment_id', $store->id)->where('purpose', '!=', 'store_order')->with('plan')->latest('id')->limit(30)->get(),
             'card' => PaymentCard::query()->where('establishment_id', $store->id)->latest('id')->first(),
-            'record' => \App\Platform\MerchantRecord::for($store),
-            ...\App\Platform\AddonLedger::forEstablishment($store->id),
+            'record' => MerchantRecord::for($store),
+            ...AddonLedger::forEstablishment($store->id),
             'stats' => [
                 'invoices' => DB::table('invoices')->where('establishment_id', $store->id)->where('status', 'issued')->where('kind', 'sale')->count(),
                 'sales' => (float) DB::table('invoices')->where('establishment_id', $store->id)->where('status', 'issued')->where('kind', 'sale')->sum('total'),
@@ -87,8 +102,8 @@ class StoreController extends Controller
             'plan_id' => ['required', Rule::exists('plans', 'id')],
             'cycle' => ['required', Rule::in(array_keys(Subscription::CYCLES))],
             'trial_days' => ['required', 'integer', 'min:0', 'max:365'],
-            'business_mode' => ['nullable', Rule::in(array_keys(\App\Models\Activity::MODES))],
-            'business_kind' => ['nullable', Rule::in(array_keys(\App\Models\Activity::kinds((string) ($request->input('business_mode') ?: 'retail'))))],
+            'business_mode' => ['nullable', Rule::in(array_keys(Activity::MODES))],
+            'business_kind' => ['nullable', Rule::in(array_keys(Activity::kinds((string) ($request->input('business_mode') ?: 'retail'))))],
             'demo' => ['boolean'],
         ], ['phone.regex' => __('اكتب رقم الجوال بالصيغة 05XXXXXXXX.')]);
         $owner = $provisioner->create($data, Plan::findOrFail($data['plan_id']), $data['cycle'], $data['trial_days']);
@@ -98,7 +113,7 @@ class StoreController extends Controller
             $status = __('تم إنشاء المنشأة التجريبية «:name»: الدفع في متجرها الإلكتروني بوضع التجربة، ولا تدخل في التسويات ولا في إحصاءات المنصة.', ['name' => $data['store_name']]);
         }
         if ($owner->isPendingInvite()) {
-            $link = \App\Services\UserInvitation::send($owner);
+            $link = UserInvitation::send($owner);
             $status .= ' '.__('وأُرسلت إلى المالك دعوة على :email ليعيّن كلمة مروره (الرابط صالح 7 أيام): :link', ['email' => $owner->email, 'link' => $link]);
         }
 
@@ -157,7 +172,7 @@ class StoreController extends Controller
             'status' => 'cancelled', 'cancelled_at' => now(), 'refunded_at' => now(), 'refund_amount' => $data['amount'], 'refund_reference' => $data['reference'],
             'admin_notes' => trim(($sub->admin_notes ? $sub->admin_notes."\n" : '').($data['note'] ?? '')) ?: null,
         ]);
-        \App\Platform\Marketing::reverseFor($store); // عمولة المسوّق تُلغى مع الاسترداد (TAS-2975)
+        Marketing::reverseFor($store); // عمولة المسوّق تُلغى مع الاسترداد (TAS-2975)
 
         return back()->with('status', __('تم تسجيل الاسترداد وإلغاء الاشتراك.'));
     }
@@ -172,17 +187,17 @@ class StoreController extends Controller
     }
 
     /** إبطال نسخة سطح مكتب واحدة للمتجر (TAS-3110) */
-    public function revokeDesktop(Request $request, Establishment $store, \App\Models\DesktopDevice $device): RedirectResponse
+    public function revokeDesktop(Request $request, Establishment $store, DesktopDevice $device): RedirectResponse
     {
         abort_unless($device->establishment_id === $store->id, 404);
-        \App\Platform\DesktopLicenses::revoke($device, 'platform', $request->user('platform')->name);
+        DesktopLicenses::revoke($device, 'platform', $request->user('platform')->name);
 
         return back()->with('status', __('أُبطل ترخيص «:name». تتوقف النسخة عند فحصها التالي وتُمسح بياناتها من الجهاز.', ['name' => $device->name]));
     }
 
     public function revokeAllDesktop(Request $request, Establishment $store): RedirectResponse
     {
-        $n = \App\Platform\DesktopLicenses::revokeAll($store, 'platform', $request->user('platform')->name);
+        $n = DesktopLicenses::revokeAll($store, 'platform', $request->user('platform')->name);
 
         return back()->with('status', __('أُبطلت :n نسخة من تطبيق سطح المكتب.', ['n' => $n]));
     }
@@ -227,7 +242,7 @@ class StoreController extends Controller
         return back()->with('status', __('أُرسل رابط التوثيق إلى :email.', ['email' => $owner->email]));
     }
 
-    private function ownerOf(Establishment $store): \App\Models\User
+    private function ownerOf(Establishment $store): User
     {
         return $store->users()->where('role', 'owner')->firstOrFail();
     }
@@ -265,7 +280,7 @@ class StoreController extends Controller
     public function branchBrands(Request $request, Establishment $store): RedirectResponse
     {
         $on = $request->validate(['on' => ['required', 'boolean']])['on'];
-        \App\Support\BranchBrand::grant($store, (bool) $on, (string) auth('platform')->user()?->name);
+        BranchBrand::grant($store, (bool) $on, (string) auth('platform')->user()?->name);
 
         return back()->with('status', $on ? __('فُعّلت هوية الفروع لهذه المنشأة.') : __('أُلغيت هوية الفروع، وعادت كل الفروع إلى هوية المنشأة.'));
     }
@@ -276,10 +291,10 @@ class StoreController extends Controller
         $data = $request->validate([
             'locked' => ['required', 'boolean'],
             'sectors' => ['array'],
-            'sectors.*' => [Rule::in(array_keys(\App\Support\ActivityCatalog::SECTORS))],
+            'sectors.*' => [Rule::in(array_keys(ActivityCatalog::SECTORS))],
             'note' => ['nullable', 'string', 'max:200'],
         ]);
-        \App\Platform\ActivityAccess::set($store, (bool) $data['locked'], $data['sectors'] ?? [], (string) auth('platform')->user()?->name, $data['note'] ?? null);
+        ActivityAccess::set($store, (bool) $data['locked'], $data['sectors'] ?? [], (string) auth('platform')->user()?->name, $data['note'] ?? null);
 
         return redirect()->to(route('admin.stores.show', $store).'#activity-access')->with('status', $data['locked']
             ? __('قُفلت المنشأة على الفئات المختارة، ولا يختار التاجر غيرها إلا بإذن.') : __('فُتحت كل فئات النشاط لهذه المنشأة.'));
@@ -316,7 +331,7 @@ class StoreController extends Controller
         abort_unless(DemoStores::is($store), 404);
         DemoStores::toReal($store, auth('platform')->user());
 
-        return redirect()->route('admin.stores.show', $store)->with('status', __('صارت «:name» منشأة حقيقية: الدفع فيها بالإنتاج ويحتاج اعتماد المنصة، واشتراكها بانتظار الدفع.', ['name' => $store->name]));
+        return redirect()->route('admin.stores.show', $store)->with('status', __('صارت «:name» منشأة حقيقية: الدفع فيها بالإنتاج ويعمل حين تكتمل بياناتها، واشتراكها بانتظار الدفع.', ['name' => $store->name]));
     }
 
     /** حذف المنشأة التجريبية نهائيًا بكل بياناتها ومستخدميها. المنشأة الحقيقية لا تُحذف من هنا */
@@ -335,21 +350,21 @@ class StoreController extends Controller
     {
         abort_if(DemoStores::is($store), 404); // المنشأة التجريبية بوضع التجربة دائمًا حتى تُحوَّل
         $data = $request->validate([
-            'kind' => ['required', Rule::in(array_keys(\App\Platform\PaymentEnv::KINDS))],
-            'envs' => ['array', 'required_if:kind,test'], 'envs.*' => [Rule::in(array_keys(\App\Platform\PaymentEnv::ENVS))],
+            'kind' => ['required', Rule::in(array_keys(PaymentEnv::KINDS))],
+            'envs' => ['array', 'required_if:kind,test'], 'envs.*' => [Rule::in(array_keys(PaymentEnv::ENVS))],
         ], ['envs.required_if' => __('اختر بيئة واحدة على الأقل للحساب التجريبي.')]);
-        \App\Platform\PaymentEnv::set($store, $data['kind'], (array) ($data['envs'] ?? []), auth('platform')->user());
+        PaymentEnv::set($store, $data['kind'], (array) ($data['envs'] ?? []), auth('platform')->user());
 
         return redirect()->to(route('admin.stores.show', $store).'#payment-env')->with('status', $data['kind'] === 'test'
-            ? __('صار «:name» حسابًا تجريبيًا، وبيئاته: :envs.', ['name' => $store->name, 'envs' => collect(\App\Platform\PaymentEnv::envs($store->fresh()))->map(fn ($e) => __(\App\Platform\PaymentEnv::ENVS[$e]))->join(__('، '))])
+            ? __('صار «:name» حسابًا تجريبيًا، وبيئاته: :envs.', ['name' => $store->name, 'envs' => collect(PaymentEnv::envs($store->fresh()))->map(fn ($e) => __(PaymentEnv::ENVS[$e]))->join(__('، '))])
             : __('صار «:name» حسابًا حقيقيًا، ومزودو الدفع فيه على الإنتاج دائمًا.', ['name' => $store->name]));
     }
 
     /** قبول طلب فتح فئة (يضيفها إلى المسموح) أو طلب نشاط (يُطبَّق، TAS-3141)، أو رفضه بسبب يصل إلى التاجر */
-    public function sectorRequest(Request $request, \App\Models\SectorRequest $sectorRequest): RedirectResponse
+    public function sectorRequest(Request $request, SectorRequest $sectorRequest): RedirectResponse
     {
         $data = $request->validate(['action' => ['required', Rule::in(['approve', 'reject'])], 'note' => ['nullable', 'string', 'max:300']]);
-        \App\Platform\ActivityAccess::decide($sectorRequest, $data['action'] === 'approve', (string) auth('platform')->user()?->name, $data['note'] ?? null);
+        ActivityAccess::decide($sectorRequest, $data['action'] === 'approve', (string) auth('platform')->user()?->name, $data['note'] ?? null);
 
         return redirect()->to(route('admin.stores.show', $sectorRequest->establishment_id).'#activity-access')->with('status', $data['action'] === 'approve'
             ? ($sectorRequest->type === 'sector' ? __('قُبل الطلب وفُتحت فئة «:name»، وأُبلغ التاجر.', ['name' => $sectorRequest->sectorLabel()]) : __('قُبل الطلب وطُبّق (:what)، وأُبلغ التاجر.', ['what' => $sectorRequest->summary()]))

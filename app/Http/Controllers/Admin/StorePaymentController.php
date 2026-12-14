@@ -2,15 +2,16 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Models\Invoice;
 use App\Http\Controllers\Controller;
 use App\Models\Establishment;
-use App\Models\ProviderSettlement;
-use App\Payments\ProviderSettlements;
 use App\Models\EstablishmentDomain;
+use App\Models\Invoice;
+use App\Models\LfeenPaymentCall;
+use App\Models\LfeenPayMerchant;
 use App\Models\OnlinePayment;
 use App\Models\OnlineStore;
 use App\Models\PlatformSetting;
+use App\Models\ProviderSettlement;
 use App\Models\StorePayout;
 use App\Models\StorePayoutAccount;
 use App\Models\StoreWalletEntry;
@@ -18,17 +19,19 @@ use App\Payments\Billing;
 use App\Payments\Bnpl;
 use App\Payments\HyperPay;
 use App\Payments\HyperPaySettings;
+use App\Payments\IbanVerification;
 use App\Payments\LfeenPayments\Client as LfeenPayments;
 use App\Payments\LfeenPayments\LfeenPaymentsException;
+use App\Payments\LfeenPayments\Merchants;
 use App\Payments\LfeenPayments\Settings as LfeenPaymentsSettings;
 use App\Payments\LfeenPayments\Webhooks;
-use App\Models\LfeenPaymentCall;
-use App\Payments\IbanVerification;
+use App\Payments\ProviderSettlements;
 use App\Services\PayoutAccounts;
+use App\Services\PosPayLinks;
 use App\Services\StoreApproval;
 use App\Services\StorePayments;
-use App\Support\StoreDomain;
 use App\Support\InvoiceView;
+use App\Support\StoreDomain;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -50,7 +53,7 @@ class StorePaymentController extends Controller
 
     public function index(Request $request): View
     {
-        $pendingCount = OnlineStore::where('payments_status', 'pending')->count();
+        $pendingCount = OnlineStore::whereIn('payments_status', ['pending', 'active'])->count(); // إعادة تشغيل، ومراجعة لاحقة لما يعمل تلقائيًا
         $accountsPending = StorePayoutAccount::where('status', 'pending')->count();
         // تفتح على طلبات الاعتماد حين يوجد طلب ينتظر، ثم حسابات التسوية بانتظار المراجعة، وإلا على التسويات
         $tab = array_key_exists((string) $request->query('tab'), self::TABS) ? $request->query('tab') : ($pendingCount ? 'approvals' : ($accountsPending ? 'accounts' : 'payouts'));
@@ -78,7 +81,7 @@ class StorePaymentController extends Controller
             'status' => $status,
             'stores' => $tab === 'approvals' ? OnlineStore::with(['establishment:id,public_id,name,cr_number,vat_number,settings', 'paymentReviews' => fn ($q) => $q->with('user:id,name', 'admin:id,name')->latest('id')])
                 ->whereNotNull('payments_status')->when($status, fn ($q) => $q->where('payments_status', $status))
-                ->orderByRaw("CASE payments_status WHEN 'pending' THEN 0 ELSE 1 END")->orderByDesc('payments_requested_at')->paginate(30)->withQueryString() : null,
+                ->orderByRaw("CASE payments_status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 ELSE 2 END")->orderByDesc('payments_requested_at')->paginate(30)->withQueryString() : null,
             'payouts' => $tab === 'payouts' ? StorePayout::with('establishment:id,public_id,name')->orderByRaw("CASE status WHEN 'pending' THEN 0 ELSE 1 END")->latest('id')->paginate(30)->withQueryString() : null,
             'wallets' => $tab === 'wallets' ? Establishment::whereIn('id', StoreWalletEntry::distinct()->pluck('establishment_id'))->orderBy('name')->get(['id', 'public_id', 'name', 'settings'])
                 ->map(fn ($e) => ['est' => $e, 'b' => StorePayments::balances($e->id), 'account' => PayoutAccounts::for($e->id)]) : null,
@@ -114,7 +117,7 @@ class StorePaymentController extends Controller
             'tamara.token' => ['nullable', 'string', 'max:4096'],
             'tamara.notification_key' => ['nullable', 'string', 'max:4096'],
             'tamara.public_key' => ['nullable', 'string', 'max:120'],
-            'card_mode' => ['nullable', Rule::in(array_keys(\App\Services\PosPayLinks::CARD_MODES))],
+            'card_mode' => ['nullable', Rule::in(array_keys(PosPayLinks::CARD_MODES))],
         ]);
         $old = PlatformSetting::get('store_payments');
         $out = array_map('floatval', array_intersect_key($data, array_flip(['card_fee_percent', 'card_fee_fixed', 'bnpl_fee_percent'])))
@@ -221,7 +224,7 @@ class StorePaymentController extends Controller
         foreach (Billing::BNPL as $p) {
             $bnpl[$p] = ['on' => (bool) ($data[$p]['on'] ?? false), 'min' => isset($data[$p]['min']) ? round((float) $data[$p]['min'], 2) : null, 'max' => isset($data[$p]['max']) ? round((float) $data[$p]['max'], 2) : null];
             if ($bnpl[$p]['min'] !== null && $bnpl[$p]['max'] !== null && $bnpl[$p]['max'] < $bnpl[$p]['min']) {
-                throw \Illuminate\Validation\ValidationException::withMessages(["$p.max" => __('أعلى مبلغ أقل من أقل مبلغ.')]);
+                throw ValidationException::withMessages(["$p.max" => __('أعلى مبلغ أقل من أقل مبلغ.')]);
             }
         }
         PlatformSetting::put(Billing::SETTING, ['bnpl' => $bnpl] + PlatformSetting::get(Billing::SETTING));
@@ -383,8 +386,8 @@ class StorePaymentController extends Controller
             'calls' => LfeenPaymentCall::latest('id')->limit(8)->get(),
             // نطاقات المنصة كما يراها لفين (null = تعذّرت القراءة أو الإعداد ناقص)، والمنشآت المسجلة في البيئة الحالية
             'webhook' => $lp->configured() ? rescue(fn () => app(Webhooks::class)->get(), null, false) : null,
-            'domains' => $lp->configured() ? rescue(fn () => app(\App\Payments\LfeenPayments\Merchants::class)->platformDomains(), null, false) : null,
-            'merchants' => \App\Models\LfeenPayMerchant::query()->where('mode', $lp->mode())->whereNotNull('merchant_id')->with('establishment:id,name,public_id')->latest('id')->limit(50)->get(),
+            'domains' => $lp->configured() ? rescue(fn () => app(Merchants::class)->platformDomains(), null, false) : null,
+            'merchants' => LfeenPayMerchant::query()->where('mode', $lp->mode())->whereNotNull('merchant_id')->with('establishment:id,name,public_id')->latest('id')->limit(50)->get(),
         ];
     }
 
@@ -396,7 +399,7 @@ class StorePaymentController extends Controller
         $approval->decide($store, $data['action'], $data['reason'] ?? null, auth('platform')->id());
 
         return back()->with('status', match ($data['action']) {
-            'approved' => __('اعتُمد «:name»، وتظهر طرق الدفع الإلكتروني لعملائه الآن.', ['name' => $store->name]),
+            'approved' => __('اعتُمد «:name»، وتظهر طرق الدفع الإلكتروني لعملائه.', ['name' => $store->name]),
             'rejected' => __('رُفض طلب «:name»، وأُبلغ التاجر بالسبب.', ['name' => $store->name]),
             default => __('أُوقف الدفع الإلكتروني في «:name»، وبقي الدفع عند الاستلام.', ['name' => $store->name]),
         });

@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\OnlineStore;
+use App\Support\Brand;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
@@ -29,21 +30,21 @@ class StorePaymentDecision extends Notification
     public function body(): string
     {
         return match ($this->action) {
-            'approved' => __('تظهر الآن طرق الدفع الإلكتروني المفعّلة لعملائك، وتصل المبالغ إلى محفظة مدفوعاتك.'),
-            'rejected' => __('السبب: :reason. عدّل ما يلزم ثم أعد طلب الاعتماد من صفحة إضافات المتجر.', ['reason' => $this->reason]),
-            default => __('السبب: :reason. يبقى الدفع عند الاستلام متاحًا، ويمكنك إعادة طلب الاعتماد بعد المعالجة.', ['reason' => $this->reason]),
+            'approved' => __('تظهر طرق الدفع الإلكتروني المفعّلة لعملائك، وتصل المبالغ إلى محفظة مدفوعاتك.'),
+            'rejected' => __('السبب: :reason. عالج السبب ثم اطلب إعادة التشغيل من صفحة الدفع الإلكتروني.', ['reason' => $this->reason]),
+            default => __('السبب: :reason. يبقى الدفع عند الاستلام متاحًا، وتطلب إعادة التشغيل بعد المعالجة.', ['reason' => $this->reason]),
         };
     }
 
     public function toMail(object $notifiable): MailMessage
     {
         return (new MailMessage)
-            ->subject($this->title().' — '.\App\Support\Brand::name())
+            ->subject($this->title().' — '.Brand::name())
             ->greeting(__('مرحبًا :name', ['name' => $notifiable->name]))
             ->line($this->title().'.')
             ->line($this->body())
             ->action(__('الدفع الإلكتروني'), route('online-stores.payments', $this->store))
-            ->salutation(__('فريق :app', ['app' => \App\Support\Brand::name()]));
+            ->salutation(__('فريق :app', ['app' => Brand::name()]));
     }
 
     public function toArray(object $notifiable): array

@@ -11,9 +11,9 @@ use App\Payments\Bnpl;
 use App\Platform\PaymentEnv;
 use App\Platform\PosControls;
 use App\Services\LfeenPay;
+use App\Services\MenuPayments;
 use App\Services\PosPayLinks;
 use App\Services\StoreApproval;
-use App\Services\MenuPayments;
 use App\Services\StorePayments;
 use App\Shipping\Carriers;
 use App\Shipping\PlatformTorod;
@@ -351,14 +351,14 @@ class StoreAddonController extends Controller
         return redirect()->to($this->payPage($store, '#pos-link'))->with('status', $on ? __('حُفظ إعداد رابط الدفع في نقطة البيع.') : __('أُوقف رابط الدفع في نقطة البيع.'));
     }
 
-    /** طلب اعتماد المنصة للدفع الإلكتروني بحسابها (TAS-2774) */
+    /** طلب إعادة تشغيل الدفع بحساب المنصة بعد إيقافه أو رفضه (TAS-2774، وTAS-3500) */
     public function requestApproval(Request $request, OnlineStore $store, StoreApproval $approval): RedirectResponse
     {
         $this->own($request, $store);
         abort_unless($request->user()->isOwner(), 403);
         $approval->request($store, $request->user());
 
-        return redirect()->to($this->payPage($store))->with('status', __('أُرسل طلب الاعتماد إلى المنصة، وسيصلك تنبيه بالقرار.'));
+        return redirect()->to($this->payPage($store))->with('status', __('أُرسل طلب إعادة التشغيل إلى المنصة، وسيصلك تنبيه بالقرار.'));
     }
 
     /** بعد الحفظ: صفحة «الدفع الإلكتروني» في الإعدادات إن جاء منها أو كان حساب دفع داخليًا (TAS-3233)، وإلا صفحة دفع المتجر */

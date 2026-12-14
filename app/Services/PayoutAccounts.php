@@ -9,6 +9,8 @@ use App\Models\User;
 use App\Notifications\PayoutAccountDecision;
 use App\Notifications\PlatformEvent;
 use App\Payments\IbanVerification;
+use App\Payments\LfeenPayments\Merchants;
+use App\Platform\AdminAccess;
 use App\Support\Iban;
 use App\Support\SaudiId;
 use Illuminate\Http\UploadedFile;
@@ -25,6 +27,7 @@ use Illuminate\Validation\ValidationException;
  * يُربط بحساب بنكي في دفاتر المنشأة (بالآيبان نفسه، أو يُنشأ) لتُسجَّل عليه سندات التسوية.
  * التحقق الآلي (TAS-2960): إن كان مفعّلًا يُسأل البنك عبر vIBAN أن الآيبان يخص رقم المنشأة قبل الإرسال؛ الرفض يوقف الإرسال،
  * وتعذّر الخدمة يرسله «لم يُتحقق آليًا» ليعيد المراجع التحقق. النتيجة واسم صاحب الحساب لدى البنك تُحفظ مع الحساب.
+ * تأكيد البنك أن الآيبان يخص المنشأة (والاسم لديه لا يخالفها) يعتمد الحساب آليًا بلا انتظار (TAS-3500)، وللمنصة رفضه بعدها بسبب.
  */
 class PayoutAccounts
 {
@@ -57,7 +60,7 @@ class PayoutAccounts
             // لا تغيير في البيانات: تُحدَّث نتيجة التحقق فقط إن أُعيد (كانت الخدمة متعذّرة)
             $verify && $current->update($verify);
 
-            return $current;
+            return $this->autoApprove($current);
         }
 
         $account = DB::transaction(function () use ($est, $user, $iban, $holder, $certificate, $current, $verify) {
@@ -88,8 +91,9 @@ class PayoutAccounts
 
             return $account;
         });
+        $this->autoApprove($account);
 
-        $admins = \App\Platform\AdminAccess::recipients('store_payments'); // القسم المعني (TAS-3177)
+        $admins = AdminAccess::recipients('store_payments'); // القسم المعني (TAS-3177)
         $admins->isNotEmpty() && rescue(fn () => Notification::send($admins, new PlatformEvent($est, 'مراجعة حساب تسوية', [
             'الآيبان: '.$account->ibanFormatted().($account->bank_name ? ' ('.$account->bank_name.')' : '').'.',
             'صاحب الحساب: '.$account->holder.'.',
@@ -99,8 +103,20 @@ class PayoutAccounts
                 default => 'لم يُتحقق منها',
             }.'.',
             'التحقق من البنك: '.$account->verifyLabel(false).($account->verify_name ? ' — الاسم لدى البنك: '.$account->verify_name : '').'.',
-            'راجع شهادة الآيبان ثم اعتمد الحساب أو ارفضه من «مدفوعات المتاجر» ← «حسابات التسوية».',
+            $account->isApproved() ? 'اعتُمد آليًا بتأكيد البنك. راجعه من «مدفوعات المتاجر» ← «حسابات التسوية»، وارفضه بسبب إن لزم.'
+                : 'راجع شهادة الآيبان ثم اعتمد الحساب أو ارفضه من «مدفوعات المتاجر» ← «حسابات التسوية».',
         ])));
+
+        return $account;
+    }
+
+    /** حساب بانتظار المراجعة أكّد البنك أنه للمنشأة، والاسم لديه لا يخالفها: يُعتمد آليًا ويصل إلى بوابة لفين إن كانت مسجلة فيها */
+    private function autoApprove(StorePayoutAccount $account): StorePayoutAccount
+    {
+        if ($account->status === 'pending' && $account->verify_status === IbanVerification::VERIFIED && $account->bankNameMatches() !== false) {
+            $account->update(['status' => 'approved', 'reason' => null, 'reviewed_by' => null, 'reviewed_at' => now()]);
+            app(Merchants::class)->syncQuietly($account->establishment);
+        }
 
         return $account;
     }
@@ -124,7 +140,7 @@ class PayoutAccounts
         }
         $account->update(['status' => $status, 'reason' => $status === 'rejected' ? Str::limit(trim($reason), 300, '') : null, 'reviewed_by' => $adminId, 'reviewed_at' => now()]);
         // الآيبان الجديد المعتمد يصل إلى بوابة لفين إن كانت المنشأة مسجلة فيها (TAS-2851)
-        $status === 'approved' && app(\App\Payments\LfeenPayments\Merchants::class)->syncQuietly($account->establishment);
+        $status === 'approved' && app(Merchants::class)->syncQuietly($account->establishment);
 
         $owners = User::query()->where('establishment_id', $account->establishment_id)->where('role', 'owner')->where('is_active', true)->get();
         $owners->isNotEmpty() && rescue(fn () => Notification::send($owners, new PayoutAccountDecision($account)));

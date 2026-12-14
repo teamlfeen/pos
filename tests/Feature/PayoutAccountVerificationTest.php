@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Admin\IbanVerificationController;
 use App\Models\PlatformAdmin;
 use App\Models\PlatformSetting;
 use App\Models\StorePayoutAccount;
@@ -65,6 +66,7 @@ class PayoutAccountVerificationTest extends TestCase
         $this->submit()->assertSessionHasNoErrors();
 
         $acc = StorePayoutAccount::sole();
+        // الاسم لدى البنك («سبيل») يخالف اسم المنشأة («لفين»)، فيبقى للمراجع رغم تأكيد الرقم (TAS-3500)
         $this->assertSame(['pending', 'verified', 'مؤسسة سبيل التجارية', 'Al Rajhi Bank', '7001234567'], [$acc->status, $acc->verify_status, $acc->verify_name, $acc->verify_bank, $acc->verify_identity]);
         $this->assertNotNull($acc->verified_at);
         Http::assertSent(fn (Request $r) => $r->url() === self::URL && $r->hasHeader('app-id', 'app-1') && $r->hasHeader('app-key', 'secret-key')
@@ -76,6 +78,19 @@ class PayoutAccountVerificationTest extends TestCase
         $this->actingAs($this->owner)->get(route('structure'))->assertOk()->assertSee('data-payout-verify="verified"', false)->assertSee('مؤسسة سبيل التجارية');
         $this->actingAs($this->admin, 'platform')->get(route('admin.store-payments.index', ['tab' => 'accounts']))->assertOk()
             ->assertSee('data-verify="verified"', false)->assertSee('تحقق البنك: الآيبان يخص رقم المنشأة')->assertSee('7001234567');
+    }
+
+    public function test_bank_confirmed_iban_with_the_establishment_name_is_approved_at_once(): void
+    {
+        $this->fakeProvider(1, 'شركة لفين للتجارة');
+        $this->submit()->assertSessionHasNoErrors()->assertSessionHas('status', fn ($m) => str_contains($m, 'فاعتُمد'));
+        $acc = StorePayoutAccount::sole();
+        $this->assertSame(['approved', 'verified', null], [$acc->status, $acc->verify_status, $acc->reviewed_by]);
+        $this->assertNotNull($acc->reviewed_at);
+
+        // للمنصة رفضه بعدها بسبب
+        $this->actingAs($this->admin, 'platform')->post(route('admin.store-payments.account', $this->owner->establishment), ['action' => 'reject', 'reason' => 'الشهادة لحساب آخر'])->assertSessionHasNoErrors();
+        $this->assertSame('rejected', $acc->fresh()->status);
     }
 
     public function test_iban_the_bank_rejects_is_not_sent(): void
@@ -182,6 +197,7 @@ class PayoutAccountVerificationTest extends TestCase
             ->assertSessionHas('iv_check.status', 'unavailable')->assertSessionHas('iv_check.note', 'status 1 — Identity not matched');
         $admin->get(route('admin.iban-verification.edit'))->assertSee('status 1 — Identity not matched');
     }
+
     public function test_platform_test_check_accepts_a_freelance_document_and_limits_attempts_with_a_message(): void
     {
         $this->fakeProvider(1);
@@ -201,7 +217,7 @@ class PayoutAccountVerificationTest extends TestCase
         $admin->post(route('admin.iban-verification.test'), ['iban' => self::IBAN, 'identity' => 'abc'])->assertSessionHasErrors('identity');
 
         // الحد رسالة في الصفحة لا صفحة 429، والمحاولة المرفوضة محليًا لا تُحسب
-        for ($i = 1; $i < \App\Http\Controllers\Admin\IbanVerificationController::TEST_PER_MINUTE; $i++) {
+        for ($i = 1; $i < IbanVerificationController::TEST_PER_MINUTE; $i++) {
             $admin->post(route('admin.iban-verification.test'), ['iban' => self::IBAN, 'identity' => '7001234567'])->assertRedirect();
         }
         $admin->post(route('admin.iban-verification.test'), ['iban' => self::IBAN, 'identity' => '7001234567'])

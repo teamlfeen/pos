@@ -27,7 +27,7 @@
             @foreach ($st as $k => [$label])
                 <a href="?tab=approvals&status={{ $k }}" @class(['rounded-full border px-3 py-1', 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' => $status === $k, 'border-slate-300 dark:border-slate-700' => $status !== $k])>{{ __($label) }}</a>
             @endforeach
-            <span class="ms-auto text-xs text-slate-500">{{ __('الاعتماد شرط للدفع الإلكتروني بحساب المنصة فقط، والمتجر بحسابه الخاص لا يحتاجه.') }}</span>
+            <span class="ms-auto text-xs text-slate-500">{{ __('الدفع بحساب المنصة يعمل تلقائيًا حين تكتمل بيانات المتجر، وتراجعه هنا لاحقًا: اعتمده أو أوقفه بسبب.') }}</span>
         </div>
         <div class="mt-3 space-y-3" data-approvals>
             @forelse ($stores as $s)
@@ -42,7 +42,7 @@
                             </div>
                             <p class="mt-0.5 text-sm text-slate-500"><a class="underline" href="{{ route('admin.stores.show', $s->establishment) }}">{{ $s->establishment->name }}</a> · <a class="underline" href="{{ $pr['url'] }}" target="_blank" rel="noopener"><bdi dir="ltr">{{ preg_replace('#^https?://#', '', $pr['url']) }}</bdi></a></p>
                         </div>
-                        <p class="text-xs text-slate-500">{{ __('طلب في') }} <bdi>{{ $fmt($s->payments_requested_at) ?? '—' }}</bdi>@if ($s->payments_reviewed_at)<br>{{ __('آخر قرار') }} <bdi>{{ $fmt($s->payments_reviewed_at) }}</bdi>@endif</p>
+                        <p class="text-xs text-slate-500">{{ $s->payments_status === 'pending' ? __('طلب في') : __('بدأ في') }} <bdi>{{ $fmt($s->payments_requested_at) ?? '—' }}</bdi>@if ($s->payments_reviewed_at)<br>{{ __('آخر قرار') }} <bdi>{{ $fmt($s->payments_reviewed_at) }}</bdi>@endif</p>
                     </div>
                     <dl class="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-5">
                         <div><dt class="text-xs text-slate-500">{{ __('الرقم الموحد') }}</dt><dd>@if ($pr['cr'])<bdi dir="ltr" class="font-mono">{{ $pr['cr'] }}</bdi>@else<span class="badge badge-warn">{{ __('غير مسجّل') }}</span>@endif</dd></div>
@@ -53,14 +53,14 @@
                     </dl>
                     @if ($s->payments_reason)<p class="mt-3 rounded-lg bg-slate-100 p-2 text-sm dark:bg-slate-800">{{ __('السبب المُبلغ للتاجر: :reason', ['reason' => $s->payments_reason]) }}</p>@endif
                     <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
-                        @if (in_array($s->payments_status, ['pending', 'rejected', 'suspended'], true))
-                            <form method="POST" action="{{ route('admin.store-payments.review', $s) }}" data-approve>@csrf<input type="hidden" name="action" value="approved"><button class="btn btn-primary !py-1.5 text-sm">{{ $s->payments_status === 'pending' ? __('اعتماد') : __('إعادة الاعتماد') }}</button></form>
+                        @if (in_array($s->payments_status, ['active', 'pending', 'rejected', 'suspended'], true))
+                            <form method="POST" action="{{ route('admin.store-payments.review', $s) }}" data-approve>@csrf<input type="hidden" name="action" value="approved"><button class="btn btn-primary !py-1.5 text-sm">{{ in_array($s->payments_status, ['active', 'pending'], true) ? __('اعتماد') : __('إعادة الاعتماد') }}</button></form>
                         @endif
-                        @if (in_array($s->payments_status, ['pending', 'approved'], true))
+                        @if (in_array($s->payments_status, ['active', 'pending', 'approved'], true))
                             <form method="POST" action="{{ route('admin.store-payments.review', $s) }}" class="flex min-w-0 flex-1 items-center gap-2" data-{{ $s->payments_status === 'pending' ? 'reject' : 'suspend' }}>@csrf
                                 <input type="hidden" name="action" value="{{ $s->payments_status === 'pending' ? 'rejected' : 'suspended' }}">
                                 <input name="reason" class="input min-w-0 flex-1 !py-1.5 text-sm" required maxlength="500" placeholder="{{ $s->payments_status === 'pending' ? __('سبب الرفض (يصل التاجر)') : __('سبب الإيقاف (يصل التاجر)') }}" aria-label="{{ __('السبب') }}">
-                                <button class="btn btn-ghost border border-rose-300 !py-1.5 text-sm text-rose-700 dark:border-rose-800 dark:text-rose-300" @if ($s->payments_status === 'approved') onclick="return confirm(@js(__('إيقاف الدفع الإلكتروني في هذا المتجر فورًا؟')))" @endif>{{ $s->payments_status === 'pending' ? __('رفض') : __('إيقاف') }}</button>
+                                <button class="btn btn-ghost border border-rose-300 !py-1.5 text-sm text-rose-700 dark:border-rose-800 dark:text-rose-300" @if ($s->payments_status !== 'pending') onclick="return confirm(@js(__('إيقاف الدفع الإلكتروني في هذا المتجر فورًا؟')))" @endif>{{ $s->payments_status === 'pending' ? __('رفض') : __('إيقاف') }}</button>
                             </form>
                         @endif
                     </div>
@@ -76,7 +76,7 @@
                     @endif
                 </section>
             @empty
-                <div class="card py-8 text-center text-sm text-slate-500">{{ $status ? __('لا توجد طلبات اعتماد بهذه الحالة. يرسل التاجر الطلب من «إضافات المتجر» حين يفعّل الدفع الإلكتروني بحساب المنصة.') : __('لا توجد طلبات اعتماد. يرسل التاجر الطلب من «إضافات المتجر» حين يفعّل الدفع الإلكتروني بحساب المنصة.') }}</div>
+                <div class="card py-8 text-center text-sm text-slate-500">{{ $status ? __('لا توجد متاجر بهذه الحالة.') : __('لا توجد متاجر تدفع بحساب المنصة بعد. يظهر المتجر هنا حين يعمل فيه الدفع بحساب المنصة.') }}</div>
             @endforelse
         </div>
         <div class="mt-3">{{ $stores->links() }}</div>

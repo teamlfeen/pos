@@ -6,18 +6,23 @@ use App\Models\Establishment;
 use App\Models\OnlineOrder;
 use App\Models\OnlinePayment;
 use App\Models\OnlineStore;
+use App\Models\Plan;
 use App\Models\PlatformAdmin;
 use App\Models\Product;
 use App\Models\StoreWalletEntry;
 use App\Models\User;
 use App\Payments\BnplSimulator;
+use App\Platform\DemoAccounts;
+use App\Platform\DemoStores;
 use App\Platform\PaymentEnv;
 use App\Services\StorePayments;
 use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 /** المنشأة التجريبية من لوحة المنصة (TAS-3043): دفع بوضع التجربة على الإنتاج، خارج المحفظة والتسويات والإحصاءات، وتُحوَّل أو تُحذف */
@@ -31,7 +36,7 @@ class DemoStoreTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->withoutMiddleware([ThrottleRequests::class, \Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class]);
+        $this->withoutMiddleware([ThrottleRequests::class, PreventRequestForgery::class]);
         $this->admin = PlatformAdmin::query()->firstOrFail();
         // خادم الإنتاج بحساب HyperPay حقيقي ومفاتيح تابي وتمارا: لا يصل أي طلب إلى المزودين من المنشأة التجريبية
         $this->app['env'] = 'production';
@@ -43,7 +48,7 @@ class DemoStoreTest extends TestCase
     {
         $this->actingAs($this->admin, 'platform')->post(route('admin.stores.store'), [
             'store_name' => $name, 'owner_name' => 'مالك العرض', 'email' => 'demo-owner@example.test', 'password' => 'Secret#12345',
-            'plan_id' => \App\Models\Plan::query()->value('id'), 'cycle' => 'monthly', 'trial_days' => 0, 'business_mode' => 'retail', 'demo' => 1,
+            'plan_id' => Plan::query()->value('id'), 'cycle' => 'monthly', 'trial_days' => 0, 'business_mode' => 'retail', 'demo' => 1,
         ])->assertRedirect()->assertSessionHasNoErrors();
 
         return Establishment::where('name', $name)->sole();
@@ -153,7 +158,7 @@ class DemoStoreTest extends TestCase
         $store->refresh();
         $payments = app(StorePayments::class);
         $this->assertSame('live', $payments->gateway($store)->mode());
-        $this->assertSame([], $payments->methods($store)); // يحتاج اعتماد المنصة كأي متجر حقيقي
+        $this->assertSame([], $payments->methods($store)); // يعمل حين تكتمل بياناته كأي متجر حقيقي (TAS-3500)
         $this->post(route('admin.stores.demo-real', $est))->assertNotFound();
         $this->assertTrue(Establishment::real()->whereKey($est->id)->exists());
     }
@@ -183,20 +188,20 @@ class DemoStoreTest extends TestCase
     /** منشأة مليئة بالبيانات (أصناف بصور ورصيد، وعملاء، ومبيعات في وردية مفتوحة، ومتجر منشور) تُحذف كاملة دون أن تمس غيرها */
     public function test_deleting_a_demo_store_full_of_data_leaves_other_stores_untouched(): void
     {
-        \Illuminate\Support\Facades\Storage::fake('local');
+        Storage::fake('local');
         $this->app['env'] = 'testing';
-        app(\App\Platform\DemoAccounts::class)->create('supermarket', 'Secret#12345');
-        $est = User::where('email', \App\Platform\DemoAccounts::email('supermarket'))->firstOrFail()->establishment;
+        app(DemoAccounts::class)->create('supermarket', 'Secret#12345');
+        $est = User::where('email', DemoAccounts::email('supermarket'))->firstOrFail()->establishment;
         $this->assertGreaterThan(0, DB::table('invoices')->where('establishment_id', $est->id)->count());
         $est->forceFill(['is_demo' => true])->save();
         $others = fn () => [DB::table('establishments')->count() - 1, DB::table('invoices')->where('establishment_id', '!=', $est->id)->count(), DB::table('users')->where('establishment_id', '!=', $est->id)->count(), DB::table('invoice_items')->count() - DB::table('invoice_items')->whereIn('invoice_id', DB::table('invoices')->where('establishment_id', $est->id)->select('id'))->count()];
         $before = $others();
 
-        \App\Platform\DemoStores::destroy($est);
+        DemoStores::destroy($est);
 
         $this->assertNull(Establishment::withTrashed()->find($est->id));
         $this->assertSame(0, DB::table('invoices')->where('establishment_id', $est->id)->count());
-        $this->assertSame(0, User::where('email', \App\Platform\DemoAccounts::email('supermarket'))->count());
+        $this->assertSame(0, User::where('email', DemoAccounts::email('supermarket'))->count());
         $this->assertSame([$before[0], $before[1], $before[2], $before[3]], [DB::table('establishments')->count(), ...array_slice($others(), 1)]);
     }
 }

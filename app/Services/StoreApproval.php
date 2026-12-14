@@ -6,31 +6,92 @@ use App\Models\OnlineStore;
 use App\Models\Product;
 use App\Models\StorePaymentReview;
 use App\Models\User;
+use App\Notifications\PlatformEvent;
 use App\Notifications\StorePaymentDecision;
+use App\Payments\IbanVerification;
+use App\Platform\AdminAccess;
 use App\Support\Addons;
+use App\Support\SaudiId;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
 
 /**
- * اعتماد المتجر من المنصة قبل الدفع الإلكتروني بحساب المنصة (TAS-2774). الدفع بحساب المتجر الخاص لا يحتاجه.
- * التاجر يطلب ← بانتظار الاعتماد ← تعتمده المنصة أو ترفضه بسبب (فيعيد الطلب بعد التعديل)، ولها إيقافه لاحقًا بسبب.
+ * الدفع الإلكتروني بحساب المنصة (TAS-2774، وTAS-3500): يعمل فور اكتمال بيانات المنشأة (الرقم الموحد أو وثيقة العمل الحر،
+ * وحساب تسوية مرسل لم يُرفض)، بلا انتظار يدوي. المنصة تراجعه لاحقًا (active ← approved) ولها إيقافه بسبب، فيطلب التاجر
+ * إعادة التشغيل بعد المعالجة (pending) ولا يعود إلا بقرارها. الدفع بحساب المتجر الخاص لا يحتاج شيئًا من ذلك.
+ * المبالغ تبقى في محفظة المنشأة، ولا تُحوَّل إلا إلى حساب تسوية معتمد (آليًا بتحقق البنك، أو من المنصة).
  */
 class StoreApproval
 {
     /** الحالة => [الاسم، شارة] */
     public const STATUSES = [
-        'pending' => ['بانتظار اعتماد المنصة', 'badge-warn'],
+        'active' => ['يعمل، بانتظار المراجعة اللاحقة', 'badge-good'],
+        'pending' => ['طلب إعادة التشغيل', 'badge-warn'],
         'approved' => ['معتمد', 'badge-good'],
         'rejected' => ['مرفوض', 'badge-bad'],
         'suspended' => ['موقوف', 'badge-bad'],
     ];
 
-    public const ACTIONS = ['requested' => 'طلب الاعتماد', 'approved' => 'اعتماد', 'rejected' => 'رفض', 'suspended' => 'إيقاف'];
+    public const ACTIONS = ['activated' => 'تفعيل تلقائي باكتمال البيانات', 'requested' => 'طلب إعادة التشغيل', 'approved' => 'اعتماد', 'rejected' => 'رفض', 'suspended' => 'إيقاف'];
 
+    /** الدفع بحساب المنصة يعمل: اعتمدته المنصة، أو اكتملت البيانات ولم توقفه (فيُفعَّل تلقائيًا أول مرة) */
     public static function approved(OnlineStore $store): bool
     {
-        return $store->payments_status === 'approved';
+        return $store->payments_status === 'approved'
+            || (in_array($store->payments_status, [null, 'active'], true) && self::missing($store) === [] && self::activate($store));
+    }
+
+    /**
+     * ما ينقص المنشأة ليعمل الدفع بحساب المنصة، كما يراه التاجر: [النص، الرابط]. هوية المالك (نفاذ أو أبشر) والتحقق من البنك
+     * شرطان لإرسال حساب التسوية نفسه حين يكونان مفعّلين (PayoutAccounts::submit)، فلا تُكرَّر هنا.
+     *
+     * @return list<array{0:string, 1:string}>
+     */
+    public static function missing(OnlineStore $store): array
+    {
+        $est = $store->establishment;
+        $account = PayoutAccounts::for($store->establishment_id);
+        $structure = route('structure');
+
+        return array_values(array_filter([
+            $est->legal_type === 'freelance'
+                ? (blank($est->freelance_number) ? [__('رقم وثيقة العمل الحر'), $structure] : null)
+                : (! preg_match('/^\d{10}$/', SaudiId::normalize((string) $est->cr_number)) ? [__('الرقم الموحد للمنشأة (10 أرقام)'), $structure] : null),
+            match (true) {
+                ! $account => [__('حساب التسوية: الآيبان وشهادته'), $structure.'#payout-account'],
+                $account->status === 'rejected' || $account->verify_status === IbanVerification::MISMATCH => [__('حساب تسوية صحيح بدل المرفوض'), $structure.'#payout-account'],
+                default => null,
+            },
+        ]));
+    }
+
+    /** أول اكتمال للبيانات: يُسجَّل التفعيل، ويُبلَّغ قسم مدفوعات المتاجر للمراجعة اللاحقة */
+    private static function activate(OnlineStore $store): bool
+    {
+        if ($store->payments_status === 'active') {
+            return true;
+        }
+        $done = DB::transaction(function () use ($store) {
+            // تحديث مشروط: طلبان متزامنان لا يسجلان التفعيل مرتين
+            if (! OnlineStore::whereKey($store->id)->whereNull('payments_status')->update(['payments_status' => 'active', 'payments_reason' => null, 'payments_requested_at' => now()])) {
+                return false;
+            }
+            StorePaymentReview::create(['online_store_id' => $store->id, 'action' => 'activated']);
+
+            return true;
+        });
+        $store->refresh();
+        if ($done) {
+            $admins = AdminAccess::recipients('store_payments');
+            $admins->isNotEmpty() && rescue(fn () => Notification::send($admins, new PlatformEvent($store->establishment, 'دفع إلكتروني بحساب المنصة يعمل', [
+                'المتجر: '.$store->name.'.',
+                'الطرق: '.collect(self::platformMethods($store))->map(fn ($m) => StorePayments::METHODS[$m][0])->join('، ').'.',
+                'اكتملت البيانات فعمل الدفع تلقائيًا. راجعه من «مدفوعات المتاجر» ← «الاعتماد»، واعتمده أو أوقفه بسبب.',
+            ])));
+        }
+
+        return $store->payments_status === 'active';
     }
 
     /** طرق مفعّلة في المتجر بحساب المنصة (هي التي تحتاج الاعتماد) @return list<string> */
@@ -43,10 +104,10 @@ class StoreApproval
         }));
     }
 
-    /** للتاجر أن يطلب: لم يطلب بعد، أو رُفض أو أُوقف */
+    /** للتاجر أن يطلب إعادة التشغيل بعد رفض أو إيقاف فقط، وما عداهما يعمل تلقائيًا باكتمال البيانات */
     public static function canRequest(OnlineStore $store): bool
     {
-        return in_array($store->payments_status, [null, 'rejected', 'suspended'], true);
+        return in_array($store->payments_status, ['rejected', 'suspended'], true);
     }
 
     /** ما تراجعه المنصة: الرابط والسجل التجاري والرقم الضريبي وحساب التسوية وعدد المنتجات */
@@ -66,12 +127,10 @@ class StoreApproval
     public function request(OnlineStore $store, User $user): void
     {
         if (! self::canRequest($store)) {
-            throw ValidationException::withMessages(['approval' => __('طلب الاعتماد مرسل من قبل.')]);
+            throw ValidationException::withMessages(['approval' => $store->payments_status === 'pending' ? __('طلب إعادة التشغيل مرسل من قبل.') : __('الدفع بحساب المنصة يعمل تلقائيًا حين تكتمل البيانات، فلا يحتاج طلبًا.')]);
         }
-        // يكفي حساب مرسل للمراجعة (تراجعه المنصة مع طلب الاعتماد)، والمرفوض يُصحَّح أولًا
-        $account = PayoutAccounts::for($store->establishment_id);
-        if (! $account || $account->status === 'rejected') {
-            throw ValidationException::withMessages(['approval' => $account ? __('صحّح حساب التسوية المرفوض في «بيانات المنشأة» أولًا.') : __('حدّد حساب التسوية (الآيبان) في «بيانات المنشأة» أولًا.')]);
+        if ($missing = self::missing($store)) {
+            throw ValidationException::withMessages(['approval' => __('أكمل أولًا: :items.', ['items' => collect($missing)->pluck(0)->join(__('، '))])]);
         }
         DB::transaction(function () use ($store, $user) {
             $store->update(['payments_status' => 'pending', 'payments_reason' => null, 'payments_requested_at' => now()]);
@@ -86,7 +145,8 @@ class StoreApproval
      */
     public function decide(OnlineStore $store, string $action, ?string $reason, ?int $adminId): void
     {
-        $allowed = ['approved' => ['pending', 'rejected', 'suspended'], 'rejected' => ['pending'], 'suspended' => ['approved']][$action] ?? [];
+        // active ← approved: اعتماد المراجعة اللاحقة. والإيقاف لما يعمل، معتمدًا أو تلقائيًا
+        $allowed = ['approved' => ['active', 'pending', 'rejected', 'suspended'], 'rejected' => ['pending'], 'suspended' => ['active', 'approved']][$action] ?? [];
         if (! in_array($store->payments_status, $allowed, true)) {
             throw ValidationException::withMessages(['action' => __('لا يمكن هذا الإجراء على حالة المتجر الحالية.')]);
         }
