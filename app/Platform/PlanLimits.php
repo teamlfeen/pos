@@ -24,7 +24,12 @@ class PlanLimits
     /** يرفض الإضافة إذا وصلت المنشأة إلى حد باقتها */
     public function assertCanAdd(int $establishmentId, string $key, string $field = 'name'): void
     {
-        $plan = Subscription::query()->where('establishment_id', $establishmentId)->first()?->plan;
+        $sub = Subscription::query()->where('establishment_id', $establishmentId)->first();
+        // التسعير حسب الخدمة (TAS-3498): لا حد يوقف العمل، وما يزيد على المشمول يُضاف إلى الفاتورة القادمة (ExtraCharges)
+        if ($sub?->services) {
+            return;
+        }
+        $plan = $sub?->plan;
         $max = $plan?->limit($key);
         if ($max === null || $this->usage($establishmentId)[$key] < $max) {
             return;

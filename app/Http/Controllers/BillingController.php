@@ -58,7 +58,8 @@ class BillingController extends Controller
         $est = $request->user()->establishment;
         $plan = $data['purpose'] === 'subscription' ? Plan::query()->findOrFail($data['plan_id']) : null;
         $available = match (true) {
-            $plan !== null => $plan->cycles(),
+            // الاشتراك بالخدمات (TAS-3498) شهري أو سنوي
+            $plan !== null => \App\Models\Subscription::query()->where('establishment_id', $est->id)->value('services') ? \App\Platform\ServicePricing::CYCLES : $plan->cycles(),
             in_array($data['purpose'], ['credits', 'service'], true) => ['once'],
             default => Addons::cycles((string) $data['addon']),
         };

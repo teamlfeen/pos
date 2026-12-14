@@ -36,6 +36,10 @@ class PlanPricing
     /** سعر المنشأة: فئة نشاطها الرئيسي وعدد أنشطتها الفعّالة */
     public static function forEstablishment(Plan $plan, string $cycle, Establishment $est): array
     {
+        // التسعير حسب الخدمة (TAS-3498): الاشتراك الذي له خدمات يُسعّر بها لا بالباقة
+        if ($keys = Subscription::query()->where('establishment_id', $est->id)->value('services')) {
+            return ServicePricing::forEstablishment($est, $cycle, is_array($keys) ? $keys : json_decode($keys, true));
+        }
         [$sector, $count] = self::profile($est);
 
         return self::quote($plan, $cycle, $sector, $count);
@@ -47,6 +51,9 @@ class PlanPricing
      */
     public static function forSubscription(Subscription $sub, Plan $plan, string $cycle): array
     {
+        if ($sub->services) {
+            return ServicePricing::forSubscription($sub, $cycle);
+        }
         $est = $sub->establishment ?? Establishment::query()->findOrFail($sub->establishment_id);
         $now = self::forEstablishment($plan, $cycle, $est);
         $terms = $sub->price_terms;
@@ -123,7 +130,7 @@ class PlanPricing
     {
         $n = 0;
         $first = null;
-        Subscription::query()->with('establishment')->where('plan_id', $plan->id)->whereIn('status', ['active', 'trial', 'pending'])->orderBy('id')
+        Subscription::query()->with('establishment')->where('plan_id', $plan->id)->whereNull('services')->whereIn('status', ['active', 'trial', 'pending'])->orderBy('id')
             ->each(function (Subscription $sub) use ($plan, &$n, &$first) {
                 // بلا شروط محفوظة = لم يدفع بعد بأي سعر، فيدفع السعر المعروض له عند الدفع
                 if (! $sub->establishment || ! is_array($terms = $sub->price_terms) || ! in_array($sub->cycle, $plan->cycles(), true)) {

@@ -55,6 +55,7 @@ class Subscription extends Model
             'auto_renew' => 'boolean',
             'next_renew_at' => 'datetime',
             'price_terms' => 'array',
+            'services' => 'array',
             'price_change_at' => 'datetime',
         ];
     }

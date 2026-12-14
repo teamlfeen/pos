@@ -39,6 +39,10 @@ class SubscriptionBilling
                 'breakdown' => $q ? array_merge($q, ['periods' => (int) $data['periods']]) : null,
             ]);
             Marketing::recordCommission($payment);
+            // بنود الفاتورة القادمة (TAS-3498) حُصّلت بهذه الدفعة
+            if (! empty($q['charges'])) {
+                \App\Models\SubscriptionCharge::query()->whereIn('id', $q['charges'])->where('subscription_id', $sub->id)->pending()->update(['subscription_payment_id' => $payment->id]);
+            }
             $sub->update([
                 'plan_id' => $data['plan_id'], 'cycle' => $data['cycle'], 'status' => 'active', 'ends_at' => $to, 'pay_by' => null,
                 'suspend_reason' => null, 'requested_plan_id' => null, 'requested_cycle' => null, 'requested_at' => null,

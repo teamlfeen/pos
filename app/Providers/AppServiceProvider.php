@@ -33,6 +33,16 @@ class AppServiceProvider extends ServiceProvider
         \Illuminate\Support\Facades\Event::listen(\Illuminate\Notifications\Events\NotificationSending::class,
             fn ($e) => $e->channel === 'database' || ! ($e->notifiable instanceof User && \App\Platform\Sandbox::user($e->notifiable)) ? null : false);
 
+        // التسعير حسب الخدمة (TAS-3498): إضافة صندوق أو مستخدم أو فرع أو إزالته أثناء الفترة المدفوعة تُطابق بنود الفاتورة القادمة
+        $charges = fn (?int $estId) => $estId && \Illuminate\Support\Facades\DB::afterCommit(fn () => rescue(fn () => \App\Platform\ExtraCharges::sync($estId)));
+        foreach (['created', 'deleted', 'restored'] as $event) {
+            \App\Models\CashRegister::{$event}(fn ($r) => $charges(\App\Models\Branch::withTrashed()->whereKey($r->branch_id)->value('establishment_id')));
+            \App\Models\Branch::{$event}(fn ($b) => $charges($b->establishment_id));
+        }
+        User::created(fn ($u) => $charges($u->is_active ? $u->establishment_id : null));
+        User::updated(fn ($u) => $charges($u->wasChanged('is_active') ? $u->establishment_id : null));
+        User::deleted(fn ($u) => $charges($u->establishment_id));
+
         // قواعد التاريخ المقارنة باليوم: رسالة واضحة بدل «… مساويًا لـ today أو قبله» (TAS-3072)
         foreach (['before' => 'يجب أن يكون :attribute قبل اليوم.', 'before_or_equal' => 'يجب ألا يكون :attribute بعد اليوم.', 'after' => 'يجب أن يكون :attribute بعد اليوم.', 'after_or_equal' => 'يجب ألا يكون :attribute قبل اليوم.'] as $rule => $today) {
             \Illuminate\Support\Facades\Validator::replacer($rule, function (string $message, string $attribute, string $r, array $parameters, $validator) use ($today) {
