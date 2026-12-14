@@ -336,3 +336,8 @@ Artisan::command('webhooks:retry', function (\App\PublicApi\Webhooks $webhooks) 
     $this->info('أُرسل: '.$webhooks->retryDue());
 })->purpose('إعادة إرسال Webhooks المستحقة');
 Schedule::command('webhooks:retry')->everyMinute()->withoutOverlapping();
+
+Artisan::command('legacy-js:prune', function () {
+    $this->info('ملفات محذوفة: '.\App\Support\LegacyScripts::prune());
+})->purpose('حذف سكربتات المحركات القديمة المحوّلة التي لم تُستعمل منذ أسبوع');
+Schedule::command('legacy-js:prune')->dailyAt('03:30')->timezone(config('app.display_timezone'));

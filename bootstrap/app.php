@@ -16,6 +16,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // نطاقات المنصة (store.lfeen.com/{slug} وتحويل النطاق القديم) قبل التوجيه، ثم نطاق المتجر الخاص يُحدَّد قبل أي ربط للنماذج، والجلسة تُفحص بعد بدئها
         $middleware->prepend(\App\Http\Middleware\PlatformHosts::class);
         $middleware->append(\App\Http\Middleware\SandboxMarker::class);
+        $middleware->append(\App\Http\Middleware\LegacyBrowserScripts::class);
         $middleware->web(prepend: [\App\Http\Middleware\ResolveStoreDomain::class]);
         $middleware->web(append: [\App\Http\Middleware\RenewRememberCookie::class, \App\Http\Middleware\EnsureDomainUser::class, \App\Http\Middleware\EnsurePreviewActive::class, \App\Http\Middleware\SetLocale::class, \App\Http\Middleware\EnsureSubscriptionActive::class, \App\Http\Middleware\EnsureAddonEnabled::class, \App\Http\Middleware\EnsureRoutePermission::class]);
         // اللغة قبل ربط النماذج، فصفحة 404 لنموذج غير موجود تظهر بلغة المستخدم
