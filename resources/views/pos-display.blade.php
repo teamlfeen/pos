@@ -113,9 +113,9 @@
             <div class="flex w-full max-w-4xl flex-wrap justify-center gap-3">
                 @foreach ($promotions as $p)
                     <div class="w-72 rounded-2xl border border-slate-200 bg-white p-5 text-start text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
-                        <div class="text-xs font-semibold text-slate-500">{{ __('عرض') }}</div>
-                        <div class="mt-1 text-lg font-bold leading-7">{{ $p['name'] }}</div>
-                        <div class="mt-1 text-sm text-slate-500">{{ $p['summary'] }}</div>
+                        <div class="text-xs font-semibold text-slate-500">{{ __('عرض خاص') }}</div>
+                        <div class="mt-1 text-lg font-bold leading-7" dir="auto">{{ $p['name'] }}</div>
+                        <div class="mt-1 text-sm text-slate-500" dir="auto">{{ $p['summary'] }}</div>
                     </div>
                 @endforeach
             </div>
