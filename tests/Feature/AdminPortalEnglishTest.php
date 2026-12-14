@@ -46,6 +46,8 @@ class AdminPortalEnglishTest extends TestCase
         \App\Services\MessageCredits::move($store, 'grant', 10, 'رصيد ترحيبي');
         $this->get(route('admin.stores.show', $store))->assertOk()
             ->assertSeeInOrder(['Overview', 'Channels and branches', 'Subscription and add-ons', 'Settings', 'History'])
-            ->assertSee('Welcome credit')->assertDontSee('رصيد ترحيبي');
+            ->assertSee('Welcome credit')->assertDontSee('رصيد ترحيبي')
+            ->assertSee("Owner's ID")->assertDontSee('ID of');
+        $this->assertSame('Accepted', __('مقبول'));
     }
 }

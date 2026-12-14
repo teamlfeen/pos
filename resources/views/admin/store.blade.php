@@ -345,7 +345,7 @@
                     <span class="{{ $lgNo }} mt-1">{{ __('بلا ملف') }}</span>
                 @endif
             </div>
-            <div class="min-w-0"><div class="text-xs text-slate-500">{{ __('هوية') }} {{ __(\App\Services\LegalVerification::ID_ROLES[$store->legal_id_role] ?? 'المالك') }}</div>
+            <div class="min-w-0"><div class="text-xs text-slate-500">{{ $store->legal_id_role === 'delegate' ? __('هوية المفوض عن المنشأة') : __('هوية المالك') }}</div>
                 <div><bdi dir="ltr" class="font-mono">{{ $store->legal_id_number ?: '—' }}</bdi></div>
                 @if ($store->legal_id_number)<span class="{{ $lgIdOk ? $lgYes : $lgNo }} mt-1">{{ $lgIdOk ? \App\Support\SaudiId::kind($store->legal_id_number).' · '.__('رقم صحيح') : __('رقم غير صحيح') }}</span>@endif
             </div>
