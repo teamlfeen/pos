@@ -439,8 +439,8 @@
             </div>
             <div class="sm:col-span-2"><span class="label">{{ __('الحساب الذي تدخل فيه المبالغ') }}</span>
                 <div class="grid gap-2 sm:grid-cols-2">
-                    <label class="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-300 p-3 text-sm dark:border-slate-700"><input type="radio" name="mode" value="platform" class="mt-1" checked onchange="payUi(this.form)"><span><b>{{ __('حساب المنصة') }}</b><span class="block text-xs text-slate-500">{{ __('بلا تعاقد منك: المبالغ في محفظة مدفوعاتك وتُحوَّل إلى بنكك في دورة التسوية بعد خصم الرسوم.') }}</span></span></label>
-                    <label class="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-300 p-3 text-sm dark:border-slate-700"><input type="radio" name="mode" value="own" class="mt-1" onchange="payUi(this.form)"><span><b>{{ __('حسابي الخاص') }}</b><span class="block text-xs text-slate-500">{{ __('اربط حسابك لدى المزود فتصلك المبالغ منه مباشرة.') }}</span></span></label>
+                    <label class="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-300 p-3 text-sm dark:border-slate-700"><input type="radio" name="mode" value="platform" class="mt-1" required checked onchange="payUi(this.form)"><span><b>{{ __('حساب المنصة') }}</b><span class="block text-xs text-slate-500">{{ __('بلا تعاقد منك: المبالغ في محفظة مدفوعاتك وتُحوَّل إلى بنكك في دورة التسوية بعد خصم الرسوم.') }}</span></span></label>
+                    <label class="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-300 p-3 text-sm dark:border-slate-700"><input type="radio" name="mode" value="own" class="mt-1" required onchange="payUi(this.form)"><span><b>{{ __('حسابي الخاص') }}</b><span class="block text-xs text-slate-500">{{ __('اربط حسابك لدى المزود فتصلك المبالغ منه مباشرة.') }}</span></span></label>
                 </div>
             </div>
             <div data-own class="contents">
