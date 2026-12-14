@@ -135,6 +135,7 @@
                             </div>
                         </div>
                         <div class="mt-auto flex flex-wrap gap-2">
+                            @can('settings')<a href="{{ route('customer-screen.edit') }}" class="btn btn-ghost !py-1.5 text-sm">{{ __('تصميم الشاشة') }}</a>@endcan
                             @can('settings')<a href="{{ route('display-screens.index') }}" class="btn btn-ghost !py-1.5 text-sm">{{ __('شاشات العرض الإعلانية') }} @if ($screens)<span class="badge">{{ $screens }}</span>@endif</a>@endcan
                             <a href="{{ $guide('screen') }}" target="_blank" rel="noopener" class="btn btn-ghost !py-1.5 text-sm">{{ __('طريقة التركيب') }}</a>
                         </div>

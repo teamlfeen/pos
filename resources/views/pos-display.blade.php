@@ -12,7 +12,14 @@
         $logo = $logoPath ? ($remote ? $remote['logo'].'?v='.substr(md5($logoPath), 0, 8) : \App\Support\BranchBrand::logoUrl($bb)) : null;
         $logoDark = $darkPath && $darkPath !== $logoPath ? ($remote ? $remote['logo'].'?dark=1&v='.substr(md5($darkPath), 0, 8) : \App\Support\BranchBrand::logoUrl($bb, true)) : null;
         $logoMono = $logo && ! \App\Support\BranchBrand::ownLogo($bb) && $establishment->logoMono();
-        $branchCss = \App\Support\BranchBrand::css($bb);
+        // تصميم التاجر (TAS-3478): القالب ولونه، والنصوص، والشرائح، وما يظهر
+        $design ??= \App\Support\CustomerScreenDesign::for($bb, $establishment);
+        $preview ??= null;
+        $show = $design['show'];
+        $fixedMode = \App\Support\CustomerScreenDesign::mode($design);
+        $brandT = $design['template'] === 'brand';
+        $slides = [...\App\Support\CustomerScreenDesign::slideUrls($design), ...($extraSlides ?? [])];
+        $branchCss = \App\Support\CustomerScreenDesign::css($design, $bb);
     @endphp
     <link rel="icon" href="{{ $logo ?? asset('brand/favicon.png') }}">
     <link rel="apple-touch-icon" href="{{ $logo ?? asset('brand/apple-touch-icon.png') }}">
@@ -25,9 +32,13 @@
     @endif
     <title>{{ $brand }} — {{ __('شاشة العميل') }}</title>
     <script>
+        @if ($fixedMode)
+        document.documentElement.classList.toggle('dark', {{ $fixedMode === 'dark' ? 'true' : 'false' }});
+        @else
         if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
             document.documentElement.classList.add('dark');
         }
+        @endif
     </script>
     <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
     @vite(['resources/css/app.css'])
@@ -36,45 +47,72 @@
 {{-- شاشة مقابل العميل: تتبع نقطة البيع على نفس الجهاز (BroadcastChannel)، أو على جهاز مربوط برمز QR بقراءة حالتها من الخادم --}}
 <body @if ($remote) style="padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)" @endif class="h-dvh overflow-hidden bg-slate-50 font-sans text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100">
 <div class="flex h-full flex-col">
-    <header class="flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-6 py-4 dark:border-slate-800 dark:bg-slate-900">
+    <header @class(['flex items-center justify-between gap-4 border-b px-6 py-4', 'border-transparent bg-brand-600 text-on-brand' => $brandT, 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900' => ! $brandT])>
         <div class="flex min-w-0 items-center gap-3">
             @if ($logo)<img src="{{ $logo }}" alt="" @class(['logo-img h-11 max-w-28 shrink-0 object-contain', 'logo-mono' => $logoMono, 'dark:hidden' => $logoDark])>@endif
             @if ($logoDark)<img src="{{ $logoDark }}" alt="" class="hidden h-11 max-w-28 shrink-0 object-contain dark:block">@endif
             <div class="min-w-0">
                 <div class="truncate text-lg font-bold leading-6">{{ $brand }}</div>
-                <div class="truncate text-sm text-slate-500">{{ $register->branch->name }}</div>
+                <div @class(['truncate text-sm', 'opacity-80' => $brandT, 'text-slate-500' => ! $brandT])>{{ $register->branch->name }}</div>
             </div>
         </div>
         <div class="text-end">
-            <div id="clock" class="text-2xl font-bold tabular-nums" dir="ltr"></div>
-            <div id="party" class="text-sm text-slate-500"></div>
+            <div id="clock" @class(['text-2xl font-bold tabular-nums', 'hidden' => ! $show['clock']]) dir="ltr"></div>
+            <div id="party" @class(['text-sm', 'opacity-80' => $brandT, 'text-slate-500' => ! $brandT])></div>
         </div>
     </header>
 
-    {{-- الانتظار: ترحيب + العروض السارية --}}
-    <main id="idle" class="flex flex-1 flex-col items-center justify-center gap-8 p-8 text-center">
+    {{-- الانتظار: شرائح التاجر إن رفعها، وإلا ترحيب + العروض السارية --}}
+    @php
+        $welcome = \App\Support\CustomerScreenDesign::text($design, 'welcome', 'أهلًا بك في');
+        $tagline = $design['tagline'] ? \App\Support\CustomerScreenDesign::text($design, 'tagline', '') : null;
+        $joinText = $loyaltyOn ? __('امسح الرمز وسجّل اسمك وجوالك، واكسب نقاطًا على هذه الفاتورة.') : __('امسح الرمز وسجّل اسمك وجوالك لتُحفظ فاتورتك باسمك.');
+    @endphp
+    @if ($slides)
+    <main id="idle" class="relative flex min-h-0 flex-1 overflow-hidden bg-slate-900">
+        {{-- الشرائح تتبدل بتلاشٍ، وصورة كاملة بلا قص (object-contain) فوق خلفيتها المموهة. رمز التسجيل في زاوية البداية، لأن زر ملء الشاشة في زاوية النهاية --}}
+        <div id="slides" class="absolute top-0 right-0 bottom-0 left-0">
+            @foreach ($slides as $i => $src)
+                <div class="cs-slide absolute top-0 right-0 bottom-0 left-0 transition-opacity duration-1000 {{ $i ? 'opacity-0' : 'opacity-100' }}">
+                    <img src="{{ $src }}" alt="" aria-hidden="true" class="absolute top-0 left-0 h-full w-full scale-110 object-cover opacity-60 blur-2xl">
+                    <img src="{{ $src }}" alt="" class="absolute top-0 left-0 h-full w-full object-contain">
+                </div>
+            @endforeach
+        </div>
+        @if ($show['join'])
+            <div class="absolute bottom-5 start-5 flex items-center gap-4 rounded-2xl bg-white/95 p-3 text-start text-slate-900 shadow-lg">
+                <div class="shrink-0 rounded-xl bg-white p-1" data-join-url="{{ $joinUrl }}"><img src="{{ $joinQr }}" alt="{{ __('رمز التسجيل') }}" class="size-24"></div>
+                <div class="max-w-[14rem]"><div class="text-lg font-bold">{{ __('سجّل بجوالك') }}</div><div class="text-sm text-slate-600">{{ $loyaltyOn ? __('واكسب نقاط هذه الفاتورة') : __('لتُحفظ فاتورتك باسمك') }}</div></div>
+            </div>
+        @endif
+    </main>
+    @else
+    <main id="idle" @class(['flex flex-1 flex-col items-center justify-center gap-8 p-8 text-center', 'bg-brand-600 text-on-brand' => $brandT])>
         {{-- الترحيب: الشعار بلا لوح ولا إطار بجوار اسم البراند وبينهما فاصل (طلب حسن) --}}
         <div class="flex flex-col items-center">
-            <div class="text-xl font-medium tracking-wide text-slate-500">{{ __('أهلًا بك في') }}</div>
+            <div @class(['text-xl font-medium tracking-wide', 'opacity-80' => $brandT, 'text-slate-500' => ! $brandT])>{{ $welcome }}</div>
             <div class="mt-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
                 @if ($logo)<img src="{{ $logo }}" alt="" class="logo-img {{ $logoMono ? 'logo-mono' : '' }} h-28 max-w-72 object-contain lg:h-36">
-                    <span class="h-20 w-0.5 rounded-full bg-slate-300 lg:h-24 dark:bg-slate-600" aria-hidden="true"></span>@endif
+                    <span @class(['h-20 w-0.5 rounded-full lg:h-24', 'bg-current opacity-40' => $brandT, 'bg-slate-300 dark:bg-slate-600' => ! $brandT]) aria-hidden="true"></span>@endif
                 <div class="text-5xl font-black leading-tight lg:text-6xl">{{ $brand }}</div>
             </div>
+            @if ($tagline)<div @class(['mt-4 max-w-3xl text-2xl', 'opacity-90' => $brandT, 'text-slate-600 dark:text-slate-300' => ! $brandT])>{{ $tagline }}</div>@endif
         </div>
         {{-- رمز التسجيل: يمسحه العميل بجواله فيسجّل اسمه وجواله، ونقطة البيع تختاره في الفاتورة --}}
-        <div class="flex items-center gap-5 rounded-3xl bg-white p-5 text-start dark:bg-slate-900">
+        @if ($show['join'])
+        <div class="flex items-center gap-5 rounded-3xl bg-white p-5 text-start text-slate-900 dark:bg-slate-900 dark:text-slate-100">
             <div class="shrink-0 rounded-2xl bg-white p-2" data-join-url="{{ $joinUrl }}"><img src="{{ $joinQr }}" alt="{{ __('رمز التسجيل') }}" class="size-28 sm:size-40"></div>
             <div class="max-w-xs">
                 <div class="text-2xl font-bold">{{ __('سجّل بجوالك') }}</div>
-                <div class="mt-1 text-slate-500">{{ $loyaltyOn ? __('امسح الرمز وسجّل اسمك وجوالك، واكسب نقاطًا على هذه الفاتورة.') : __('امسح الرمز وسجّل اسمك وجوالك لتُحفظ فاتورتك باسمك.') }}</div>
+                <div class="mt-1 text-slate-500">{{ $joinText }}</div>
                 @if ($joinLocal)<div class="mt-2 text-xs text-amber-700 dark:text-amber-400">{{ __('افتح هذه الشاشة بعنوان الشبكة (لا localhost) ليعمل الرمز من جوال العميل.') }}</div>@endif
             </div>
         </div>
-        @if ($promotions->isNotEmpty())
+        @endif
+        @if ($show['promos'] && $promotions->isNotEmpty())
             <div class="flex w-full max-w-4xl flex-wrap justify-center gap-3">
                 @foreach ($promotions as $p)
-                    <div class="w-72 rounded-2xl border border-slate-200 bg-white p-5 text-start dark:border-slate-800 dark:bg-slate-900">
+                    <div class="w-72 rounded-2xl border border-slate-200 bg-white p-5 text-start text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
                         <div class="text-xs font-semibold text-slate-500">{{ __('عرض') }}</div>
                         <div class="mt-1 text-lg font-bold leading-7">{{ $p['name'] }}</div>
                         <div class="mt-1 text-sm text-slate-500">{{ $p['summary'] }}</div>
@@ -83,6 +121,7 @@
             </div>
         @endif
     </main>
+    @endif
 
     {{-- السلة --}}
     <main id="sale" class="hidden min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto] gap-6 p-6 landscape:grid-cols-5 landscape:grid-rows-1">
@@ -95,13 +134,15 @@
         <aside class="flex min-h-0 flex-col gap-4 overflow-y-auto landscape:col-span-2">
             <div class="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
                 <div class="space-y-2 text-lg">
+                    @if ($show['vat'])
                     <div class="flex justify-between"><span class="text-slate-500">{{ __('قبل الضريبة') }}</span><span id="net" class="tabular-nums"></span></div>
                     <div class="flex justify-between"><span class="text-slate-500">{{ __('الضريبة') }}</span><span id="vat" class="tabular-nums"></span></div>
+                    @endif
                     <div id="saveRow" class="flex justify-between font-semibold text-emerald-700 dark:text-emerald-400"><span>{{ __('وفّرت') }}</span><span id="save" class="tabular-nums"></span></div>
                 </div>
-                <div class="mt-4 border-t border-slate-200 pt-4 dark:border-slate-800">
+                <div id="totalBox" class="mt-4 border-t border-slate-200 pt-4 dark:border-slate-800">
                     <div class="text-sm text-slate-500">{{ __('الإجمالي') }}</div>
-                    <div class="flex items-baseline justify-between gap-2"><span id="total" class="text-6xl font-bold tabular-nums"></span><span class="text-xl text-slate-500">⃁</span></div>
+                    <div class="flex items-baseline justify-between gap-2"><span id="total" @class(['text-6xl font-bold tabular-nums', 'text-brand-600' => $brandT])></span><span class="text-xl text-slate-500">⃁</span></div>
                 </div>
             </div>
             <div id="payBox" class="rounded-2xl border border-slate-200 bg-white p-6 text-lg dark:border-slate-800 dark:bg-slate-900">
@@ -120,9 +161,10 @@
 
     {{-- بعد الإصدار --}}
     <main id="done" class="hidden flex-1 items-center justify-center p-8">
-        <div class="grid w-full max-w-4xl items-center gap-10 rounded-3xl border border-slate-200 bg-white p-10 md:grid-cols-2 dark:border-slate-800 dark:bg-slate-900">
+        <div class="grid w-full max-w-4xl items-center gap-10 rounded-3xl border border-slate-200 bg-white p-10 {{ $show['qr'] ? 'md:grid-cols-2' : 'max-w-xl' }} dark:border-slate-800 dark:bg-slate-900">
             <div class="text-center md:text-start">
-                <div class="text-4xl font-bold">{{ __('شكرًا لك') }}</div>
+                <div @class(['text-4xl font-bold', 'text-brand-600' => $brandT])>{{ \App\Support\CustomerScreenDesign::text($design, 'thanks', 'شكرًا لك') }}</div>
+                @if ($design['thanks_note'])<div class="mt-2 text-lg text-slate-600 dark:text-slate-300">{{ \App\Support\CustomerScreenDesign::text($design, 'thanks_note', '') }}</div>@endif
                 <div class="mt-2 text-lg text-slate-500">{{ __('فاتورة') }} <span id="dNum" dir="ltr"></span></div>
                 <div class="mt-8 text-sm text-slate-500">{{ __('الإجمالي') }}</div>
                 <div id="dTotal" class="text-4xl font-bold tabular-nums"></div>
@@ -133,7 +175,7 @@
                 <div id="dMethods" class="mt-4 text-lg"></div>
                 <div id="dPts" class="mt-2 text-slate-500"></div>
             </div>
-            <div class="text-center">
+            <div @class(['text-center', 'hidden' => ! $show['qr']])>
                 <div class="mx-auto w-fit rounded-2xl bg-white p-4"><img id="dQr" alt="{{ __('رمز الفاتورة') }}" class="size-56"></div>
                 <div class="mt-3 text-slate-500">{{ __('امسح الرمز لفاتورتك الإلكترونية') }}</div>
             </div>
@@ -157,6 +199,9 @@
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
     const show = v => ['idle', 'sale', 'done'].forEach(id => { $(id).classList.toggle('hidden', id !== v); $(id).classList.toggle(id === 'sale' ? 'grid' : 'flex', id === v); });
     let doneTimer = null;
+    // تصميم التاجر: ما يظهر، ومدة «شكرًا» ثم العودة للانتظار
+    const SHOW = @json($show), DONE_MS = {{ $design['done_seconds'] * 1000 }};
+    const put = (id, text) => { if ($(id)) $(id).textContent = text; };
 
     const tick = () => $('clock').textContent = new Intl.DateTimeFormat('en-GB', {timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}).format(new Date());
     tick(); setInterval(tick, 10000);
@@ -166,20 +211,22 @@
         clearTimeout(doneTimer);
         show('sale');
         $('party').textContent = s.party || '';
-        $('joinBox').classList.toggle('hidden', !!s.party);
+        $('joinBox').classList.toggle('hidden', !!s.party || !SHOW.join);
         $('goalBox').textContent = s.goal || ''; $('goalBox').classList.toggle('hidden', !s.goal);
         $('lines').innerHTML = s.lines.map(l => `
             <div class="grid grid-cols-[1fr_auto_auto] items-center gap-2 border-b border-slate-100 px-4 sm:gap-4 sm:px-5 py-3 last:border-0 dark:border-slate-800/70">
                 <div class="min-w-0">
                     <div class="text-lg font-semibold break-words sm:truncate">${esc(l.name)}</div>
-                    <div class="text-sm text-slate-500"><span class="tabular-nums">${money(l.price)}</span> / ${esc(l.unit)}${l.promo ? ` · <span class="font-semibold text-emerald-700 dark:text-emerald-400">${esc(l.promo)} −${money(l.save)}</span>` : l.save > 0 ? ` · <span class="text-emerald-700 dark:text-emerald-400">${ {{ Js::from(__('خصم')) }} } −${money(l.save)}</span>` : ''}</div>
+                    <div class="text-sm text-slate-500"><span class="tabular-nums">${money(l.price)}</span> / ${esc(l.unit)}${!SHOW.save ? '' : l.promo ? ` · <span class="font-semibold text-emerald-700 dark:text-emerald-400">${esc(l.promo)} −${money(l.save)}</span>` : l.save > 0 ? ` · <span class="text-emerald-700 dark:text-emerald-400">${ {{ Js::from(__('خصم')) }} } −${money(l.save)}</span>` : ''}</div>
                 </div>
                 <div class="w-14 text-center text-lg tabular-nums sm:w-28">× ${qty(l.qty)}</div>
                 <div class="w-20 text-end text-lg font-bold tabular-nums sm:w-28">${money(l.total)}</div>
             </div>`).join('');
         $('lines').scrollTop = $('lines').scrollHeight; // آخر صنف ممسوح ظاهر
-        $('net').textContent = money(s.net); $('vat').textContent = money(s.vat); $('total').textContent = money(s.total);
-        $('save').textContent = money(s.save); $('saveRow').classList.toggle('hidden', !(s.save > 0));
+        put('net', money(s.net)); put('vat', money(s.vat)); $('total').textContent = money(s.total);
+        const saved = SHOW.save && s.save > 0;
+        $('save').textContent = money(s.save); $('saveRow').classList.toggle('hidden', !saved);
+        ['mt-4', 'border-t', 'pt-4'].forEach(c => $('totalBox').classList.toggle(c, SHOW.vat || saved)); // الإجمالي وحده بلا فاصل فوقه
         $('paid').textContent = money(s.paid);
         $('restL').textContent = s.rest < -0.004 ? {{ Js::from(__('الباقي لك')) }} : {{ Js::from(__('المتبقي')) }};
         $('rest').textContent = money(Math.abs(s.rest));
@@ -187,7 +234,7 @@
         $('methods').innerHTML = ms.map(m => `<div class="flex justify-between gap-3"><span class="text-slate-500">${ {{ Js::from(__('طريقة الدفع')) }} }</span><span class="font-bold">${esc(m.name)}${ms.length > 1 && m.amount > 0 ? ` <span class="font-normal tabular-nums text-slate-500">${money(m.amount)}</span>` : ''}</span></div>`).join('');
         $('methods').classList.toggle('hidden', !ms.length);
         $('payBox').classList.toggle('hidden', !(s.paid > 0 || s.paying || ms.length));
-        $('pts').classList.toggle('hidden', !s.points);
+        $('pts').classList.toggle('hidden', !s.points || !SHOW.points);
         $('pts').innerHTML = s.points ? `${ {{ Js::from(__('رصيد نقاطك')) }} } <b class="tabular-nums">${(+s.points.balance).toLocaleString('en')}</b> · ${ {{ Js::from(__('تكسب')) }} } <b class="tabular-nums">${(+s.points.earn).toLocaleString('en')}</b> ${ {{ Js::from(__('نقطة')) }} }` : '';
     }
     function done(s) {
@@ -196,14 +243,30 @@
         $('dMethods').textContent = s.methods?.length ? {{ Js::from(__('طريقة الدفع')) }} + ': ' + s.methods.join({{ Js::from(__('، ')) }}) : '';
         $('dChange').textContent = money(s.change); $('dChangeBox').classList.toggle('hidden', !(s.change > 0));
         $('dQr').src = s.qr || ''; $('dQr').closest('div').classList.toggle('invisible', !s.qr);
-        $('dPts').textContent = s.points_earned > 0 ? {{ Js::from(__('كسبت :x نقطة · رصيدك :y')) }}.replace(':x', s.points_earned.toLocaleString('en')).replace(':y', (+s.points_balance).toLocaleString('en')) : '';
+        $('dPts').textContent = SHOW.points && s.points_earned > 0 ? {{ Js::from(__('كسبت :x نقطة · رصيدك :y')) }}.replace(':x', s.points_earned.toLocaleString('en')).replace(':y', (+s.points_balance).toLocaleString('en')) : '';
         $('party').textContent = '';
-        clearTimeout(doneTimer); doneTimer = setTimeout(() => show('idle'), 45000);
+        clearTimeout(doneTimer); doneTimer = setTimeout(() => show('idle'), DONE_MS);
     }
 
     const take = m => { if (m?.type === 'cart') cart(m); else if (m?.type === 'done') done(m); };
-    const REMOTE = @json($remote);
-    if (!REMOTE) {
+
+    // شرائح الانتظار تتبدل كل بضع ثوانٍ ما دامت ظاهرة
+    const slides = document.querySelectorAll('.cs-slide');
+    if (slides.length > 1) {
+        let at = 0;
+        setInterval(() => {
+            if ($('idle').classList.contains('hidden')) return;
+            slides[at].classList.replace('opacity-100', 'opacity-0');
+            at = (at + 1) % slides.length;
+            slides[at].classList.replace('opacity-0', 'opacity-100');
+        }, {{ $design['seconds'] * 1000 }});
+    }
+
+    const REMOTE = @json($remote), PREVIEW = @json($preview);
+    if (PREVIEW) {
+        // معاينة الإعدادات: حالة تجريبية ثابتة بلا نقطة بيع
+        if (PREVIEW.type) take(PREVIEW);
+    } else if (!REMOTE) {
         const ch = new BroadcastChannel('pos-display-{{ $register->id }}');
         ch.onmessage = e => take(e.data || {});
         ch.postMessage({type: 'hello'}); // نقطة البيع ترد بالسلة الحالية
@@ -256,7 +319,9 @@
         const cursor = () => { document.body.classList.remove('cursor-none'); clearTimeout(idle); idle = setTimeout(() => document.body.classList.add('cursor-none'), 3000); };
         cursor(); addEventListener('mousemove', cursor);
     }
+    @if (! $fixedMode)
     window.addEventListener('storage', e => { if (e.key === 'theme') document.documentElement.classList.toggle('dark', e.newValue === 'dark'); });
+    @endif
 })();
 </script>
 </body>

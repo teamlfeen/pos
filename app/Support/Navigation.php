@@ -43,6 +43,7 @@ class Navigation
             'البيع والمدفوعات' => [
                 ['sales-policies.index', 'البيع والسياسات', 'M9 12l2 2 4-4M7 3h10l2 2v16H5V5z', $u->can('settings')],
                 ['registers', 'الصناديق وأجهزة الشبكة', 'M3 7h18v10H3zM7 11h4M15 15h2', $u->can('settings')],
+                ['customer-screen.edit', 'شاشة العميل', 'M3 4h18v12H3zM8 20h8M12 16v4M7 8h6M7 11h10', $u->can('settings')],
                 ['accounts', 'طرق الدفع', 'M3 6h18v12H3zM3 10h18M7 15h3', $u->can('settings')],
                 // الدفع الإلكتروني قسم مستقل للمنشأة كلها لا تابع للمتجر الإلكتروني (TAS-3233)
                 ['online-payments.index', 'الدفع الإلكتروني', 'M2.5 7.5h19v10h-19zM2.5 11h19M6 15h3M15.5 4.5l3 3-3 3', $u->can('settings')],

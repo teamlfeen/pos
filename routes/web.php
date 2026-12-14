@@ -37,6 +37,7 @@ use App\Http\Controllers\CustomerAccountController;
 use App\Http\Controllers\CustomerGroupController;
 use App\Http\Controllers\CustomerJoinController;
 use App\Http\Controllers\CustomerScreenController;
+use App\Http\Controllers\CustomerScreenDesignController;
 use App\Http\Controllers\CustomFieldController;
 use App\Http\Controllers\CustomReportController;
 use App\Http\Controllers\DataImportController;
@@ -1987,6 +1988,12 @@ Route::middleware('auth')->group(function () {
             Route::post('/', 'store')->name('store');
             Route::put('/{group}', 'update')->name('update');
             Route::delete('/{group}', 'destroy')->name('destroy');
+        });
+        // تصميم شاشة العميل (TAS-3478): العام للمنشأة أو الخاص بفرع، بمعاينة حية
+        Route::middleware('can:settings')->controller(CustomerScreenDesignController::class)->prefix('customer-screen')->name('customer-screen.')->group(function () {
+            Route::get('/', 'index')->name('edit');
+            Route::put('/', 'save')->name('save');
+            Route::post('/preview', 'preview')->name('preview');
         });
         // قوالب ملصقات الباركود (المقاس وترتيب العناصر والعلامة التجارية والشعار، والافتراضي للمنشأة ولكل جهاز)
         Route::middleware('can:settings')->controller(LabelTemplateController::class)->prefix('print/labels')->name('label-templates.')->group(function () {

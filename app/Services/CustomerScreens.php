@@ -201,7 +201,9 @@ class CustomerScreens
             'joinUrl' => $join, 'joinQr' => Barcode::qrDataUri($join, 220),
             // الرابط على localhost لا يفتح من جوال العميل: افتح الشاشة بعنوان الشبكة أو النطاق
             'joinLocal' => in_array($host, ['localhost', '127.0.0.1', '::1'], true),
-            'loyaltyOn' => Loyalty::enabled($est), 'remote' => null];
+            'loyaltyOn' => Loyalty::enabled($est), 'remote' => null,
+            // تصميم التاجر (TAS-3478)، وpreview = حالة تجريبية لمعاينة الإعدادات بدل نقطة البيع
+            'design' => \App\Support\CustomerScreenDesign::for($register->branch, $est), 'preview' => null];
     }
 
     private static function key(int $registerId): string
