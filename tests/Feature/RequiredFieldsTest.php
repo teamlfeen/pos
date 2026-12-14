@@ -111,7 +111,7 @@ class RequiredFieldsTest extends TestCase
                 if ($resp->status() === 405) { // نافذة تعديل: openForm يجعلها PUT
                     $resp = $this->call('PUT', $form['action'], $payload, [], [], ['HTTP_REFERER' => url($page)]);
                 }
-                if (in_array($resp->status(), [403, 404], true)) { // لم يصل إلى التحقق (حالة السجل لا تسمح بالإجراء الآن)
+                if (in_array($resp->status(), [403, 404, 405], true)) { // لم يصل إلى التحقق (حالة السجل لا تسمح بالإجراء الآن، أو يضع السكربت عنوان النافذة لكل سطر)
                     continue;
                 }
                 $server = array_keys(RecordingValidator::$required);
@@ -281,7 +281,7 @@ class RequiredFieldsTest extends TestCase
         return $wrap instanceof \DOMElement && $xp->query('./*[contains(concat(" ", normalize-space(@class), " "), " label ")]', $wrap)->length > 0;
     }
 
-    /** يطابق قاعدة CSS في app.css: div:has(> .label + [required]) أو div:has(> .label + * [required]) */
+    /** يطابق قاعدة CSS في app.css: div:has(> .label + [required]) أو div:has(> .label + * [required])، وfieldset:has(> legend.label ~ * [required]) */
     private function marked(\DOMElement $el): bool
     {
         for ($node = $el; $node->parentNode instanceof \DOMElement && $node->nodeName !== 'form'; $node = $node->parentNode) {
@@ -291,6 +291,13 @@ class RequiredFieldsTest extends TestCase
             }
             if ($prev instanceof \DOMElement && preg_match('/(^|\s)label(\s|$)/', $prev->getAttribute('class')) && $node->parentNode->nodeName === 'div') {
                 return true;
+            }
+            if ($node->parentNode->nodeName === 'fieldset') { // fieldset:has(> legend.label ~ * [required])
+                foreach ($node->parentNode->childNodes as $c) {
+                    if ($c instanceof \DOMElement && $c->nodeName === 'legend' && preg_match('/(^|\s)label(\s|$)/', $c->getAttribute('class'))) {
+                        return true;
+                    }
+                }
             }
         }
 

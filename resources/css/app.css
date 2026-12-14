@@ -328,7 +328,8 @@
 /* علامة الحقل الإجباري: الحقل بعد التسمية مباشرة أو داخل غلافه (قائمة اختيار، أزرار راديو…) */
 div:has(> .label + [required]) > .label::after,
 div:has(> .label + * [required]) > .label::after,
-div:has(> .label + [data-req-group]) > .label::after { content: ' *'; color: rgb(244 63 94); }
+div:has(> .label + [data-req-group]) > .label::after,
+fieldset:has(> legend.label ~ * [required]) > .label::after { content: ' *'; color: rgb(244 63 94); }
 
 /* خارج الطبقات عشان يغلب أدوات w-64/p-4 على السايد بار */
 /* التابلت الأفقي (1024–1279): السايد بار أيقونات بس عشان الجداول تاخذ المساحة، ويتوسع فوق المحتوى بالماوس أو التركيز */
