@@ -271,6 +271,11 @@ class Signup
                 'password' => $req->getAttributes()['password'],
                 'business_mode' => $setup['business_mode'], 'business_kind' => $setup['business_kind'] ?? null,
             ], $plan, $setup['cycle'], (int) config('platform.signup_trial_days') ?: null); // تجربة مجانية بلا دفع (TAS-3386)
+            // خدمات الاشتراك (TAS-3498) وإضافاتها
+            if (! empty($setup['services'])) {
+                Subscription::query()->where('establishment_id', $owner->establishment_id)->update(['services' => json_encode(array_values($setup['services']))]);
+                ServicePricing::enableAddons($owner->establishment->refresh(), $setup['services']);
+            }
             if (($setup['site_type'] ?? 'store') === 'cloud') {
                 Branch::query()->where('establishment_id', $owner->establishment_id)->update(['site_type' => 'cloud']);
             }
@@ -282,7 +287,8 @@ class Signup
             // طلبات أخرى مفتوحة بالبريد نفسه تُغلق، فلا تعيد روابطها المعالج بعد إنشاء المتجر
             SignupRequest::query()->whereKeyNot($req->id)->whereNull('completed_at')->whereRaw('lower(email) = ?', [mb_strtolower((string) $req->email)])
                 ->update(['completed_at' => now(), 'email_token_hash' => null, 'email_code_hash' => null, 'phone_code_hash' => null]);
-            app(Reminders::class)->newStore($owner->establishment, $owner, $plan->name.' — '.Subscription::CYCLES[$setup['cycle']].' ('.number_format(PlanPricing::forEstablishment($plan, $setup['cycle'], $owner->establishment)['total'], 2).' ريال) · '.Activity::MODES[$setup['business_mode']].' › '.$owner->establishment->activities()->value('name'));
+            $label = ! empty($setup['services']) ? ServicePricing::catalog()->whereIn('key', $setup['services'])->pluck('name')->implode('، ') : $plan->name;
+            app(Reminders::class)->newStore($owner->establishment, $owner, $label.' — '.Subscription::CYCLES[$setup['cycle']].' ('.number_format(PlanPricing::forEstablishment($plan, $setup['cycle'], $owner->establishment)['total'], 2).' ريال) · '.Activity::MODES[$setup['business_mode']].' › '.$owner->establishment->activities()->value('name'));
 
             return $owner;
         });

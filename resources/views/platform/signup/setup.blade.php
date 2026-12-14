@@ -2,7 +2,7 @@
     $ai = $req->setup_method === 'ai';
     $mode = old('business_mode', $suggestion['mode'] ?? $req->business_mode);
     $kind = old('business_kind', $suggestion['kind'] ?? null);
-    $site = old('site_type', $suggestion['site'] ?? 'store');
+    $sells = old('sells_at', ($suggestion['site'] ?? null) === 'cloud' ? 'online' : 'shop');
 @endphp
 <x-signup-shell step="setup" :req="$req" :heading="__('إعداد المتجر')" :subheading="$ai ? __('صف نشاطك ونقترح الإعداد المناسب، ثم راجعه وأكمل.') : __('اختر نوع نشاطك وطريقة عملك، ثم أكمل لتجهيز متجرك.')">
     <form method="POST" action="{{ route('signup.complete') }}" class="grid gap-x-4 gap-y-6 sm:grid-cols-2" novalidate data-signup-setup>
@@ -45,15 +45,17 @@
                 @error('business_kind')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror</div>
         </fieldset>
 
-        <fieldset class="sm:col-span-2">
-            <legend class="label">{{ __('طريقة العمل') }}</legend>
-            <div class="grid gap-2 sm:grid-cols-2">
+        {{-- «أين تبيع؟» (TAS-3498): يحدد نوع الفرع ويقترح الخدمات --}}
+        <fieldset class="sm:col-span-2" data-sells-at>
+            <legend class="label">{{ __('أين تبيع؟') }}</legend>
+            <div class="grid gap-2 sm:grid-cols-3">
                 @foreach ([
-                    'store' => ['فرع بمحل', 'محل أو معرض يزوره العملاء، ويبيع من نقطة البيع ويمكنه البيع إلكترونيًا أيضًا.', 'M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6'],
-                    'cloud' => ['متجر سحابي', 'بلا محل: تبيع إلكترونيًا أو منتجات رقمية، وتظهر فواتيرك بعنوان المنشأة.', 'M7 18a4 4 0 01-.5-7.97A6 6 0 0118 9a4.5 4.5 0 01-1 9H7z'],
+                    'shop' => ['في محل', 'محل أو معرض أو مطعم يزوره العملاء.', 'M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6'],
+                    'online' => ['عبر الإنترنت', 'بلا محل: متجر إلكتروني، أو مطعم سحابي للتوصيل.', 'M7 18a4 4 0 01-.5-7.97A6 6 0 0118 9a4.5 4.5 0 01-1 9H7z'],
+                    'both' => ['الاثنان', 'محل، وتبيع عبر الإنترنت أيضًا.', 'M3 21h18M5 21V10l5-4 5 4v11M15 13h6v8M9 21v-4h2v4'],
                 ] as $value => [$name, $desc, $icon])
                     <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:ring-white">
-                        <input type="radio" name="site_type" value="{{ $value }}" class="mt-1" @checked($site === $value)>
+                        <input type="radio" name="sells_at" value="{{ $value }}" class="mt-1" @checked($sells === $value)>
                         <svg class="mt-0.5 size-6 shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ $icon }}"/></svg>
                         <span class="min-w-0"><span class="block font-bold">{{ __($name) }}</span><span class="mt-0.5 block text-xs text-slate-500">{{ __($desc) }}</span></span>
                     </label>
@@ -62,29 +64,43 @@
             @error('site_type')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
         </fieldset>
 
-        @if ($plans->count() === 1 && $plan)
+        @if ($coreServices->isNotEmpty() && $plan)
+            {{-- الخدمات (TAS-3498): تُختار مسبقًا حسب الفئة ومكان البيع، ويعدّلها المالك ويرى السعر يتحدث --}}
             <input type="hidden" name="plan" value="{{ $plan->code }}">
-            @php $sectorTable = \App\Platform\PlanPricing::table($plan); $fmtN = fn ($v) => number_format($v, $v == floor($v) ? 0 : 2); @endphp
-            <div class="sm:col-span-2" data-single-plan @if ($sectorTable) data-sector-table="{{ json_encode($sectorTable) }}" data-kind-sectors="{{ json_encode(\App\Platform\PlanPricing::kindSectors()) }}" @endif>
-                <span class="label">{{ __('الاشتراك') }}</span>
-                <div @class(['grid gap-2', 'sm:grid-cols-3' => count($plan->cycles()) === 3, 'sm:grid-cols-2' => count($plan->cycles()) === 2])>
-                    @foreach ($plan->cycles() as $c)
-                        <label class="relative flex cursor-pointer flex-col rounded-xl border border-slate-200 p-3 has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:ring-white" data-cycle-card="{{ $c }}" data-base="{{ json_encode([$plan->price($c), $plan->perMonth($c), $plan->savingPct($c)]) }}">
-                            <span class="flex items-center gap-2 font-bold"><input type="radio" name="cycle" value="{{ $c }}" @checked(old('cycle', $cycle) === $c)> {{ __(\App\Models\Subscription::CYCLES[$c]) }}</span>
-                            <span class="mt-1 text-sm"><bdi class="font-bold" data-v="pm">{{ $fmtN($plan->perMonth($c)) }}</bdi> <x-sar /> {{ __('/ شهريًا') }}</span>
-                            <span class="mt-0.5 text-xs text-slate-500">@if ($c === 'monthly'){{ __('يُدفع كل شهر') }}@else<bdi data-v="total">{{ $fmtN($plan->price($c)) }}</bdi> <x-sar /> {{ $c === 'yearly' ? __('كل سنة') : __('كل سنتين') }}@endif</span>
-                            <span @class(['absolute end-2 top-2 badge', 'hidden' => $plan->savingPct($c) <= 0]) data-v="pct-wrap">{!! str_replace(':pct', '<span data-v="pct">'.$plan->savingPct($c).'</span>', e(__('وفّر :pct%'))) !!}</span>
+            @php
+                $fmtN = fn ($v) => number_format($v, fmod((float) $v, 1) ? 2 : 0);
+                $picked = old('services', \App\Platform\ServicePricing::suggest($mode, $sells));
+                $svcCycle = in_array(old('cycle', $cycle), \App\Platform\ServicePricing::CYCLES, true) ? old('cycle', $cycle) : 'yearly';
+                $calc = ['services' => $coreServices->mapWithKeys(fn ($s) => [$s->key => ['monthly' => $s->price('monthly'), 'yearly' => $s->price('yearly')]]), 'bundle' => $servicePricing['bundle'], 'suggest' => $servicePricing['suggest']];
+            @endphp
+            <fieldset class="sm:col-span-2" data-services data-calc="{{ json_encode($calc) }}">
+                <legend class="label">{{ __('الخدمات التي تحتاجها') }}</legend>
+                <p class="-mt-1 mb-2 text-xs text-slate-500">{{ __('اخترنا لك ما يناسب نشاطك، وغيّره كما تشاء. تُضاف خدمة أو فرع لاحقًا من صفحة الاشتراك.') }}</p>
+                <div class="grid gap-2 sm:grid-cols-3">
+                    @foreach ($coreServices as $svc)
+                        <label class="flex cursor-pointer flex-col rounded-xl border border-slate-200 p-3 has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:ring-white">
+                            <span class="flex items-center gap-2 font-bold"><input type="checkbox" name="services[]" value="{{ $svc->key }}" @checked(in_array($svc->key, (array) $picked, true))> {{ $svc->label() }}</span>
+                            <span class="mt-1 text-xs text-slate-500">{{ $svc->label('description') }}</span>
+                            <span class="mt-2 text-sm"><bdi class="font-bold">{{ $fmtN($svc->price('yearly')) }}</bdi> <x-sar /> {{ __('سنويًا') }}@if ($svc->perBranch()) {{ __('لكل فرع') }}@endif</span>
                         </label>
                     @endforeach
                 </div>
+                @error('services')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                <div class="mt-3 grid gap-2 sm:grid-cols-2">
+                    @foreach (\App\Platform\ServicePricing::CYCLES as $c)
+                        <label class="flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:ring-white" data-cycle-card="{{ $c }}">
+                            <span class="flex items-center gap-2 font-bold"><input type="radio" name="cycle" value="{{ $c }}" @checked($svcCycle === $c)> {{ __(\App\Models\Subscription::CYCLES[$c]) }}</span>
+                            <span class="text-sm"><bdi class="font-bold" data-v="total">—</bdi> <x-sar /> <span class="text-xs text-slate-500">{{ $c === 'yearly' ? __('كل سنة') : __('كل شهر') }}</span></span>
+                        </label>
+                    @endforeach
+                </div>
+                <p class="mt-2 hidden text-xs text-slate-500" data-bundle-note>{!! str_replace(':pct', '<span data-v="pct"></span>', e(__('يشمل خصم الجمع :pct%.'))) !!}</p>
                 @error('cycle')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
-                @if (\App\Platform\PlanPricing::extraUnit($plan, 'monthly') > 0 || \App\Platform\PlanPricing::extraUnit($plan, 'yearly') > 0)
-                    <p class="mt-2 text-xs text-slate-500" data-extra-activity>{{ __('السعر يشمل نشاطًا واحدًا، وكل نشاط تضيفه لاحقًا بـ :monthly ريال شهريًا أو :yearly ريال سنويًا.', ['monthly' => $fmtN(\App\Platform\PlanPricing::extraUnit($plan, 'monthly')), 'yearly' => $fmtN(\App\Platform\PlanPricing::extraUnit($plan, 'yearly'))]) }}</p>
-                @endif
-                <p class="mt-2 text-xs text-slate-500">{{ $trialDays > 0
+                <p class="mt-2 text-xs text-slate-500">{{ __('السعر لفرع واحد. نقطة البيع تشمل صندوقين و5 مستخدمين لكل فرع، وما يزيد يُضاف تلقائيًا إلى فاتورتك القادمة.') }}</p>
+                <p class="mt-1 text-xs text-slate-500">{{ $trialDays > 0
                     ? __('متجرك جاهز فور التسجيل بتجربة مجانية :days دون دفع، وعند نهايتها تدفع إلكترونيًا بمدى أو فيزا أو ماستركارد لتستمر. الأسعار لا تشمل ضريبة القيمة المضافة.', ['days' => $trialText])
                     : __('متجرك جاهز فور التسجيل، وتكمل الدفع إلكترونيًا خلال :days أيام بمدى أو فيزا أو ماستركارد. الأسعار لا تشمل ضريبة القيمة المضافة.', ['days' => $paymentDays]) }}</p>
-            </div>
+            </fieldset>
         @else
             <div class="sm:col-span-2">
                 <span class="label">{{ __('الباقة') }}</span>
@@ -113,22 +129,32 @@
         </div>
     </form>
     <script>
-        // سعر الاشتراك حسب فئة النشاط المختار (TAS-3164)
+        // اقتراح الخدمات وحاسبة السعر (TAS-3498): الفئة ومكان البيع يختاران الخدمات المقترحة، والمجموع بخصم الجمع لكل مدة
         (() => {
-            const box = document.querySelector('[data-single-plan][data-sector-table]'), sel = document.querySelector('[data-business-kind]');
-            if (!box || !sel) return;
-            const table = JSON.parse(box.dataset.sectorTable), kinds = JSON.parse(box.dataset.kindSectors);
-            const fmt = (v) => Number(v).toLocaleString('en-US', {maximumFractionDigits: Number(v) % 1 ? 2 : 0, minimumFractionDigits: Number(v) % 1 ? 2 : 0});
+            const form = document.querySelector('[data-signup-setup]'), box = form.querySelector('[data-services]');
+            if (!box) return;
+            const calc = JSON.parse(box.dataset.calc);
+            const fmt = (v) => Number(v).toLocaleString('en-US', {maximumFractionDigits: 2, minimumFractionDigits: Number(v) % 1 ? 2 : 0});
+            const picked = () => [...box.querySelectorAll('[name="services[]"]:checked')].map(i => i.value);
+            const pct = (n) => Object.entries(calc.bundle).reduce((p, [k, v]) => (+k > 1 && +k <= n ? Math.max(p, +v) : p), 0);
             const update = () => {
-                const row = table[kinds[sel.value]] || {};
+                const keys = picked(), off = pct(keys.length);
                 box.querySelectorAll('[data-cycle-card]').forEach(card => {
-                    const [price, pm, pct] = row[card.dataset.cycleCard] || JSON.parse(card.dataset.base);
-                    const put = (k, v) => card.querySelectorAll(`[data-v="${k}"]`).forEach(e => e.textContent = v);
-                    put('pm', fmt(pm)); put('total', fmt(price)); put('pct', pct);
-                    card.querySelector('[data-v="pct-wrap"]')?.classList.toggle('hidden', pct <= 0);
+                    const sum = keys.reduce((t, k) => t + (calc.services[k]?.[card.dataset.cycleCard] || 0), 0);
+                    card.querySelector('[data-v="total"]').textContent = keys.length ? fmt(Math.round(sum * (100 - off)) / 100) : '—';
                 });
+                box.querySelector('[data-bundle-note]').classList.toggle('hidden', off <= 0);
+                box.querySelector('[data-v="pct"]').textContent = off;
             };
-            sel.addEventListener('change', update); update();
+            const suggest = () => {
+                const mode = form.querySelector('[name="business_mode"]:checked')?.value || 'retail', sells = form.querySelector('[name="sells_at"]:checked')?.value || 'shop';
+                const keys = calc.suggest[mode]?.[sells] || [];
+                box.querySelectorAll('[name="services[]"]').forEach(i => i.checked = keys.includes(i.value));
+                update();
+            };
+            form.addEventListener('change', (e) => { if (e.target.matches('[name="business_mode"], [name="sells_at"]')) suggest(); else if (e.target.closest('[data-services]')) update(); });
+            form.addEventListener('submit', (e) => { if (!picked().length) { e.preventDefault(); box.querySelector('[name="services[]"]').focus(); box.scrollIntoView({block: 'center'}); } });
+            update();
         })();
     </script>
     @if ($ai)
@@ -152,7 +178,7 @@
                     if (!res.ok) throw new Error();
                     const s = await res.json();
                     pick(s.mode, s.kind);
-                    const site = form.querySelector(`[name="site_type"][value="${s.site}"]`); if (site) site.checked = true;
+                    const site = form.querySelector(`[name="sells_at"][value="${s.site === 'cloud' ? 'online' : 'shop'}"]`); if (site) { site.checked = true; site.dispatchEvent(new Event('change', { bubbles: true })); }
                     out.innerHTML = s.html; status.textContent = '';
                 } catch { status.textContent = t.fail; }
                 btn.disabled = false;

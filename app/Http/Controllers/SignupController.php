@@ -8,6 +8,7 @@ use App\Models\SignupRequest;
 use App\Models\Subscription;
 use App\Platform\MadeWithLfeen;
 use App\Platform\Marketing;
+use App\Platform\ServicePricing;
 use App\Platform\Signup;
 use App\Platform\StoreProvisioner;
 use App\Support\Brand;
@@ -264,6 +265,9 @@ class SignupController extends Controller
                 'paymentDays' => (int) config('platform.payment_days'),
                 'trialDays' => $trial = (int) config('platform.signup_trial_days'),
                 'trialText' => Subscription::daysText($trial),
+                // التسعير حسب الخدمة (TAS-3498): الخدمات وأسعارها وجدول الاقتراح لحاسبة السعر
+                'coreServices' => ServicePricing::catalog(true),
+                'servicePricing' => ServicePricing::settings(),
             ];
         });
     }
@@ -290,17 +294,30 @@ class SignupController extends Controller
         $data = $request->validate([
             'business_mode' => ['required', Rule::in(array_keys(Activity::MODES))],
             'business_kind' => ['nullable', Rule::in(array_keys(Activity::kinds((string) $request->input('business_mode'))))],
-            'site_type' => ['required', Rule::in(['store', 'cloud'])],
+            // «أين تبيع؟» (TAS-3498) يحدد نوع الفرع: عبر الإنترنت فقط = متجر سحابي
+            'sells_at' => ['nullable', Rule::in(array_keys(ServicePricing::SELLS))],
+            'site_type' => ['required_without:sells_at', 'nullable', Rule::in(['store', 'cloud'])],
+            'services' => ['nullable', 'array'],
+            'services.*' => [Rule::in(ServicePricing::activeKeys())],
             'plan' => ['required', Rule::exists('plans', 'code')->where('is_active', true)],
             'cycle' => ['required', Rule::in(array_keys(Plan::CYCLE_MONTHS))],
             'description' => ['nullable', 'string', 'max:500'],
         ], [
             'business_mode.required' => __('اختر فئة النشاط: التجزئة، أو المطاعم والمقاهي، أو الشحن والتوصيل.'),
             'business_kind.in' => __('اختر نشاطًا من أنواع الفئة المختارة.'),
-            'site_type.required' => __('اختر: فرع بمحل أو متجر سحابي.'),
+            'site_type.required_without' => __('اختر أين تبيع: في محل، أو عبر الإنترنت، أو الاثنان.'),
         ], ['business_mode' => __('فئة النشاط'), 'business_kind' => __('النشاط'), 'plan' => __('الباقة'), 'cycle' => __('دورة الدفع')]);
         $plan = Plan::query()->where('code', $data['plan'])->firstOrFail();
-        if (! in_array($data['cycle'], $plan->cycles(), true)) {
+        if (isset($data['sells_at'])) {
+            $data['site_type'] = $data['sells_at'] === 'online' ? 'cloud' : 'store';
+        }
+        // الخدمات: ما اختاره المالك، وإلا المقترح لفئته ومكان بيعه. والاشتراك بالخدمات شهري أو سنوي
+        if (ServicePricing::activeKeys()) {
+            $data['services'] = ServicePricing::clean($data['services'] ?? []) ?: ServicePricing::suggest($data['business_mode'], $data['sells_at'] ?? ($data['site_type'] === 'cloud' ? 'online' : 'shop'));
+            if (! in_array($data['cycle'], ServicePricing::CYCLES, true)) {
+                throw ValidationException::withMessages(['cycle' => __('هذه المدة غير متاحة لهذا الاشتراك.')]);
+            }
+        } elseif (! in_array($data['cycle'], $plan->cycles(), true)) {
             throw ValidationException::withMessages(['cycle' => __('هذه المدة غير متاحة لهذا الاشتراك.')]);
         }
         if (filled($data['description'] ?? null)) {

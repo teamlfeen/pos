@@ -84,7 +84,7 @@ class SignupFlowTest extends TestCase
 
         $this->post(route('signup.method.save'), [])->assertSessionHasErrors('method');
         $this->post(route('signup.method.save'), ['method' => 'manual'])->assertRedirect(route('signup.setup'));
-        $this->get(route('signup.setup'))->assertOk()->assertSee('الخطوة 5 من 5')->assertSee('name="site_type" value="cloud"', false)->assertDontSee('data-ai-box', false);
+        $this->get(route('signup.setup'))->assertOk()->assertSee('الخطوة 5 من 5')->assertSee('name="sells_at" value="online"', false)->assertSee('data-services', false)->assertDontSee('data-ai-box', false);
         // الرجوع لتغيير الطريقة مسموح
         $this->get(route('signup.method'))->assertOk();
 
@@ -98,6 +98,10 @@ class SignupFlowTest extends TestCase
         $this->assertNull($twin->user_id);
         $owner = User::where('email', 'saad@tailor.test')->firstOrFail();
         $this->assertAuthenticatedAs($owner);
+        // بلا خدمات مختارة: المقترح لفئته ومكان بيعه (TAS-3498)، والسعر منها
+        $sub = $owner->establishment->subscription;
+        $this->assertSame(['pos'], $sub->services);
+        $this->assertSame('services', \App\Platform\PlanPricing::forSubscription($sub, $sub->plan, 'yearly')['pricing']);
         $this->assertTrue(password_verify('Secret123', $owner->password));
         $this->assertNotNull($owner->email_verified_at);
         $this->assertSame('0551234567', $owner->phone);
@@ -234,10 +238,19 @@ class SignupFlowTest extends TestCase
         $this->postJson(route('signup.suggest'), ['description' => 'شيء غير معروف'])->assertJson(['matched' => false, 'kinds' => []]);
         // الوصف محفوظ، فالاستئناف يعيد الاقتراح
         $this->postJson(route('signup.suggest'), ['description' => 'أبيع عطور أونلاين بدون محل']);
-        $this->get(route('signup.setup'))->assertSee('value="cloud" class="mt-1" checked', false)->assertSee('ما سنجهّزه لمتجرك')->assertSee('متجر سحابي بلا محل');
+        $this->get(route('signup.setup'))->assertSee('value="online" class="mt-1" checked', false)->assertSee('ما سنجهّزه لمتجرك')->assertSee('متجر سحابي بلا محل');
 
-        $this->post(route('signup.complete'), ['business_mode' => 'retail', 'business_kind' => 'perfumes', 'site_type' => 'cloud', 'plan' => Plan::SINGLE, 'cycle' => 'monthly'])
+        // «أين تبيع؟» عبر الإنترنت = متجر سحابي، والخدمات المختارة تُحفظ وتفتح إضافاتها، والسنتان غير متاحة
+        $this->post(route('signup.complete'), ['business_mode' => 'retail', 'business_kind' => 'perfumes', 'sells_at' => 'online', 'services' => ['store', 'menu'], 'plan' => Plan::SINGLE, 'cycle' => 'biennial'])
+            ->assertSessionHasErrors('cycle');
+        $this->post(route('signup.complete'), ['business_mode' => 'retail', 'business_kind' => 'perfumes', 'sells_at' => 'online', 'services' => ['store', 'menu', 'nope'], 'plan' => Plan::SINGLE, 'cycle' => 'monthly'])
+            ->assertSessionHasErrors('services.2');
+        $this->post(route('signup.complete'), ['business_mode' => 'retail', 'business_kind' => 'perfumes', 'sells_at' => 'online', 'services' => ['store', 'menu'], 'plan' => Plan::SINGLE, 'cycle' => 'monthly'])
             ->assertRedirect(route('ai-assistants.index'));
+        $est = User::query()->latest('id')->firstOrFail()->establishment;
+        $this->assertSame(['store', 'menu'], $est->subscription->services);
+        $this->assertSame('cloud', $est->branches()->value('site_type'));
+        $this->assertContains('online_store', $est->addons ?? ['online_store']);
         $est = User::where('email', 'saad@tailor.test')->firstOrFail()->establishment;
         $this->assertTrue($est->branches()->first()->isCloud());
         $this->assertSame('perfumes', $est->business_kind);

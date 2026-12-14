@@ -223,7 +223,9 @@ class ServicePricing
     /** يفعّل إضافات الخدمات للمنشأة (null = الكل مفعّل أصلًا) */
     public static function enableAddons(Establishment $est, array $keys): void
     {
-        if ($est->addons === null || ! ($add = self::addonsOf($keys))) {
+        // منيو المطعم ضمن إضافة المطعم، فلا يُفتح له منيو التجزئة
+        $add = array_values(array_diff(self::addonsOf($keys), $est->business_mode === 'restaurant' ? ['digital_menu'] : []));
+        if ($est->addons === null || ! $add) {
             return;
         }
         $est->forceFill(['addons' => array_values(array_unique([...$est->addons, ...$add]))])->save();
