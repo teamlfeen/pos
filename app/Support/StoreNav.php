@@ -106,7 +106,7 @@ class StoreNav
                 ['سعر الأونلاين', route('price-lists.index'), 'قائمة الأسعار التي يبيع بها المتجر'],
             ]],
             ['payments', 'الدفع', 'طرق الدفع، ومحفظة المدفوعات، والتسويات.', 'M3 6h18v12H3zM3 10h18M7 15h3', [
-                ['طرق الدفع', route('online-stores.payments', $s), 'الدفع عند الاستلام، والبطاقات وApple Pay وتابي وتمارا، واعتماد المنصة'],
+                ['طرق الدفع', route('online-stores.payments', $s), 'الدفع عند الاستلام، ومدى والبطاقات مع Apple Pay، وتابي وتمارا، واعتماد المنصة'],
                 ['محفظة المدفوعات', route('online-stores.wallet'), 'الرصيد وحركات المدفوعات'],
                 ['التسويات', route('online-stores.payouts'), 'دورة التسوية ورسوم التحويل والآيبان وكشف كل تسوية'],
                 ['إتمام الطلب', $design('checkout'), 'خطوات الطلب وحقوله'],
@@ -155,7 +155,7 @@ class StoreNav
             $item('logo', 'شعار المنشأة', 'يظهر في رأس المتجر وفي الفاتورة', (bool) $est?->logoUrl(), false, route('structure')),
             $item('design', 'تصميم المتجر', 'رتّب الرئيسية والرأس والبطاقات بهويتك', ! empty($s->design), false, route('online-stores.design', $s)),
             $item('pages', 'صفحات التعريف والسياسات', 'من نحن، والاسترجاع، والخصوصية', $s->pages()->exists(), false, route('online-stores.design', [$s, 'device' => 'general', 'tab' => 'pages'])),
-            $item('payments', 'الدفع الإلكتروني', 'بطاقات وApple Pay وتابي وتمارا بدل الدفع عند الاستلام فقط', app(StorePayments::class)->methods($s) !== [], false, route('online-stores.payments', $s)),
+            $item('payments', 'الدفع الإلكتروني', 'البطاقات مع Apple Pay، وتابي وتمارا، بدل الدفع عند الاستلام فقط', app(StorePayments::class)->methods($s) !== [], false, route('online-stores.payments', $s)),
             $platformPay ? $item('payout', 'حساب التسوية معتمد', 'الآيبان الذي تُحوَّل إليه مدفوعات المتجر', (bool) $payout?->isApproved(), true, route('structure').'#payout-account') : null,
             $item('open', 'المتجر مفتوح للطلبات', 'غيّر الحالة من «تعديل» المتجر أو صفحة الصيانة', $s->state() === 'open', true, route('online-stores.maintenance', $s)),
         ]));

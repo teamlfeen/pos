@@ -41,7 +41,10 @@ class OnlinePaymentsSectionTest extends TestCase
         $this->get(route('accounts'))->assertOk()->assertSee('data-online-payments-link', false)->assertSee(route('online-payments.index'), false);
         $this->get(route('online-payments.index'))->assertOk()
             ->assertSee('الدفع الإلكتروني')->assertSee('data-pay-addons', false)
-            ->assertDontSee('data-cod-box', false);
+            ->assertDontSee('data-cod-box', false)
+            // كل بطاقة باسم ما تقدمه، لا باسم الصفحة (TAS-3499)، ولا «و» ملاصقة لكلمة لاتينية
+            ->assertSee('مدى والبطاقات، Apple Pay')->assertSee('تابي وتمارا')
+            ->assertDontSee('<h3 class="font-bold">الدفع الإلكتروني</h3>', false)->assertDontSee('وApple')->assertDontSee('وLFEEN');
         $acc = PaymentAccount::store($this->est);
         $this->assertNotNull($acc);
         $this->assertTrue($acc->payment_only);

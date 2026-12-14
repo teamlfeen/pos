@@ -278,7 +278,7 @@
                     <div class="sm:col-span-2"><label class="label" for="sp-wd">{{ __('يوم التسوية الأسبوعي') }}</label><select id="sp-wd" name="payout_weekday" class="input">@foreach ($days as $i => $d)<option value="{{ $i }}" @selected((int) $settings['payout_weekday'] === $i)>{{ $d }}</option>@endforeach</select></div>
                 </div>
                 <p class="text-xs leading-5 text-slate-500">{{ __('الرسوم تُخصم من محفظة المنشأة مع كل دفعة عبر حساب المنصة، وتُرد إن استُرد الطلب. المبلغ يصير متاحًا بعد اكتمال الطلب ومرور مدة الحجز، وتُنشأ التسويات في موعد الدورة التي تختارها كل منشأة (اليوم الأسبوعي أعلاه للدورة الأسبوعية).') }}</p>
-                <div data-card-mode><label class="label" for="sp-cm">{{ __('عرض البطاقات للتجار (مدى وفيزا وماستركارد وApple Pay)') }}</label>
+                <div data-card-mode><label class="label" for="sp-cm">{{ __('عرض البطاقات للتجار (مدى، فيزا، ماستركارد، Apple Pay)') }}</label>
                     <select id="sp-cm" name="card_mode" class="input">@foreach (\App\Services\PosPayLinks::CARD_MODES as $v => $l)<option value="{{ $v }}" @selected(($settings['card_mode'] ?? 'all') === $v)>{{ __($l) }}</option>@endforeach</select>
                     <p class="mt-1 text-xs text-slate-500">{{ __('«البطاقات طريقة واحدة» يعرضها خيارًا واحدًا في إعداد التاجر ونافذة الكاشير، والعميل يختار نوع بطاقته عند الدفع. ويمكن تخصيصه لمنشأة من ضوابطها.') }}</p></div>
                 <h3 class="pt-1 text-sm font-bold" id="provider-arrival">{{ __('وصول المبالغ من المزودين') }}</h3>
@@ -331,7 +331,7 @@
                     <div class="sm:col-span-2"><label class="label" for="sp-tm-pk">{{ __('تمارا: المفتاح العام (لودجت تمارا في المتاجر)') }}</label><input id="sp-tm-pk" name="tamara[public_key]" class="input font-mono" dir="ltr" maxlength="120" value="{{ $settings['tamara']['public_key'] ?? '' }}"></div>
                 </div>
                 <ul class="list-disc space-y-1 ps-5 text-xs leading-5 text-slate-500">
-                    <li>{{ __('البطاقات البنكية ومدى وApple Pay تعمل بحساب HyperPay للمنصة، ومفاتيحه في قسم «HyperPay» أدناه.') }}</li>
+                    <li>{{ __('البطاقات البنكية ومدى مع Apple Pay تعمل بحساب HyperPay للمنصة، ومفاتيحه في قسم «HyperPay» أدناه.') }}</li>
                     <li>{{ __('رابط الإشعارات: تابي') }} <bdi dir="ltr" class="font-mono">{{ route('payments.bnpl.notify', 'tabby') }}</bdi>{{ __('، وتمارا') }} <bdi dir="ltr" class="font-mono">{{ route('payments.bnpl.notify', 'tamara') }}</bdi>.</li>
                     <li>{{ __('رابط إشعارات تمارا يُسجَّل لديها تلقائيًا عند «فحص المفاتيح» بأحداث الطلب السبعة.') }}</li>
                     <li>{{ __('المفاتيح تُحفظ مشفّرة ولا تُعرض بعد الحفظ. اترك الحقل فارغًا لإبقاء المحفوظ.') }}</li>
@@ -531,7 +531,7 @@
                     <label class="flex items-start gap-3 text-sm">
                         <input type="checkbox" name="route" value="1" class="mt-1 size-4 accent-slate-900 dark:accent-white" @checked(old('route', $lsv['route']))>
                         <span class="min-w-0"><b>{{ __('تحصيل مدفوعات المتاجر عبر بوابة لفين') }}</b>
-                            <span class="mt-0.5 block text-xs leading-5 text-slate-500">{{ __('يمر الدفع بالبطاقات وApple Pay وتابي وتمارا عبر لفين لكل منشأة مفعّلة لديها بالطريقة نفسها، ويُحوَّل العميل إلى صفحة لفين ثم «جارٍ التأكيد»، ولا تصدر الفاتورة إلا بعد نجاح الدفع. المنشآت غير المفعّلة والحسابات الخاصة تبقى كما هي.') }}</span>
+                            <span class="mt-0.5 block text-xs leading-5 text-slate-500">{{ __('يمر الدفع بالبطاقات مع Apple Pay، وتابي وتمارا، عبر لفين لكل منشأة مفعّلة لديها بالطريقة نفسها، ويُحوَّل العميل إلى صفحة لفين ثم «جارٍ التأكيد»، ولا تصدر الفاتورة إلا بعد نجاح الدفع. المنشآت غير المفعّلة والحسابات الخاصة تبقى كما هي.') }}</span>
                             @if ($lp['production'] && $lp['mode'] === 'mock')<span class="mt-1 block text-xs text-amber-700 dark:text-amber-300">{{ __('في بيئة الإنتاج لا يُوجَّه دفع العملاء إلى المحاكي.') }}</span>@endif
                         </span>
                     </label>

@@ -30,7 +30,7 @@ class PosControls
         'pos_mode' => ['label' => 'شاشة البيع في الصناديق', 'type' => 'choice', 'options' => ['touch' => 'شاشة لمس', 'keys' => 'لوحة مفاتيح وماسح']],
         'discount_cap' => ['label' => 'أعلى نسبة خصم بلا موافقة مدير', 'type' => 'number', 'min' => 0, 'max' => 100],
         'max_tabs' => ['label' => 'أقصى عدد للفواتير المفتوحة في الصندوق', 'type' => 'int', 'min' => 1, 'max' => self::MAX_TABS],
-        'card_methods' => ['label' => 'عرض البطاقات (مدى وفيزا وماستركارد وApple Pay)', 'type' => 'choice', 'options' => \App\Services\PosPayLinks::CARD_MODES],
+        'card_methods' => ['label' => 'عرض البطاقات (مدى، فيزا، ماستركارد، Apple Pay)', 'type' => 'choice', 'options' => \App\Services\PosPayLinks::CARD_MODES],
         // حجز الكمية لمتجر هذه المنشأة وحده (TAS-2879)، ويتقدم على التثبيت العام في «إعدادات المتاجر»
         'online_reserve' => ['label' => 'حجز كمية طلبات المتجر الإلكتروني', 'type' => 'choice', 'options' => \App\Models\OnlineStore::RESERVE_ON],
     ];
