@@ -131,6 +131,7 @@ class ServicePricingTest extends TestCase
 
         // صندوق فوق المشمول أثناء الفترة: بند بنسبة المدة المتبقية دون رفض
         $this->travelTo(now()->addDays(10));
+        $this->actingAs($this->owner())->get(route('registers'))->assertOk()->assertSee('data-extra-charge', false);
         $before = ServicePricing::forEstablishment($est, 'yearly')['state_total'];
         $preview = ExtraCharges::preview($est->id, 'registers');
         $reg = $this->addRegister();
@@ -202,5 +203,31 @@ class ServicePricingTest extends TestCase
         // حالة بلا خدمة مرفوضة
         $suggest['retail']['shop'] = [];
         $this->put(route('admin.plans.services.settings'), ['suggest' => $suggest] + $base)->assertSessionHasErrors();
+    }
+
+    public function test_owner_sees_services_and_changes_them_with_a_prorated_charge(): void
+    {
+        $owner = $this->owner();
+        // الاشتراك القديم: عرض الانتقال، ثم اختيار الخدمات يُطبّق من الدفعة القادمة
+        $this->actingAs($owner)->get('/settings/subscription')->assertOk()->assertSee('data-switch-services', false)->assertSee('id="dlg-services"', false);
+        $this->put('/settings/subscription/services', ['services' => []])->assertSessionHasErrors('services');
+        $this->put('/settings/subscription/services', ['services' => ['pos']])->assertSessionHasNoErrors();
+        $this->assertSame(['pos'], $this->sub()->services);
+        $this->get('/settings/subscription')->assertOk()->assertSee('data-sub-services', false)->assertSee('data-included', false)->assertDontSee('data-switch-services', false);
+
+        // بعد الدفع: إضافة المتجر أثناء الفترة = بند بنسبة المدة، وتظهر في الصفحة
+        $this->pay('yearly');
+        $this->travelTo(now()->addMonths(6));
+        $this->put('/settings/subscription/services', ['services' => ['pos', 'store']])->assertSessionHasNoErrors()->assertSessionHas('status');
+        $charge = SubscriptionCharge::query()->pending()->sole();
+        $this->assertSame(['store'], $charge->added['services']);
+        $this->assertEqualsWithDelta(0.5, $charge->fraction, 0.02);
+        $this->get('/settings/subscription')->assertOk()->assertSee('data-charges', false)->assertSee('خدمة «المتجر الإلكتروني»')->assertSee('data-next-invoice', false)
+            ->assertSee('خصم الجمع 10%')->assertDontSee('value="biennial"', false);
+        // إزالتها قبل الفاتورة تلغي البند
+        $this->put('/settings/subscription/services', ['services' => ['pos']])->assertSessionHasNoErrors();
+        $this->assertSame(0, SubscriptionCharge::query()->pending()->count());
+        app()->setLocale('en');
+        $this->get('/settings/subscription?lang=en')->assertOk();
     }
 }

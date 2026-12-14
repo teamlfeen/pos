@@ -932,6 +932,7 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/settings/subscription', [SubscriptionController::class, 'show'])->name('subscription.show');
     Route::post('/settings/subscription/request', [SubscriptionController::class, 'request'])->name('subscription.request');
+    Route::put('/settings/subscription/services', [SubscriptionController::class, 'services'])->name('subscription.services');
     Route::post('/settings/subscription/marketer', [SubscriptionController::class, 'marketer'])->middleware('throttle:10,1')->name('subscription.marketer');
     Route::delete('/settings/subscription/request', [SubscriptionController::class, 'cancelRequest'])->name('subscription.cancel-request');
     Route::post('/settings/subscription/cancel', [SubscriptionController::class, 'cancel'])->name('subscription.cancel');

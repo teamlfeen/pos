@@ -48,6 +48,7 @@
 
     <x-form-dialog id="dlg-user" :label="__('مستخدم')" :action="route('users.store')" wide :tabs="true">
         <div class="fd-sec">{{ __('البيانات') }}</div>
+        @include('partials.extra-charge-note', ['kind' => 'users'])
         <div><label class="label">{{ __('الاسم') }}</label><input name="name" class="input" required></div>
         <div><label class="label">{{ __('البريد (اسم الدخول)') }}</label><input name="email" type="email" class="input" required dir="ltr"></div>
         <div><label class="label">{{ __('الجوال') }}</label><input name="phone" class="input" dir="ltr"></div>

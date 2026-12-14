@@ -103,6 +103,7 @@
     {{-- النوافذ --}}
     <x-form-dialog id="dlg-register" :label="__('صندوق')" :action="route('manage.store', 'register')" wide :tabs="true">
         <div class="fd-sec">{{ __('البيانات') }}</div>
+        @include('partials.extra-charge-note', ['kind' => 'registers'])
         <div><label class="label">{{ __('الفرع') }}</label><select required name="branch_id" class="input" data-on-open onchange="filterByBranch(this)">@foreach ($branches as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('الرمز') }}</label><input name="code" class="input" required dir="ltr" placeholder="POS3"></div>
         <div class="sm:col-span-2"><label class="label">{{ __('الاسم') }}</label><input name="name" class="input" required></div>

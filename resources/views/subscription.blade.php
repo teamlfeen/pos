@@ -18,6 +18,17 @@
     @else
         <div class="grid gap-4 lg:grid-cols-3">
             <div @class(['card', 'lg:col-span-2' => $canManage, 'lg:col-span-3' => ! $canManage])>
+                @if ($sub->services)
+                    @include('partials.subscription-services')
+                {{-- التجربة المجانية (TAS-3386): الدفع قبل نهايتها لا يضيّع ما بقي منها، وبعدها يعود الدخول بالدفع --}}
+                @if ($sub->status === 'trial')
+                    <p class="mt-4 rounded-xl bg-slate-100 p-3 text-sm dark:bg-slate-800" data-trial-note>
+                        {{ $sub->state() === 'trial'
+                            ? __('أنت في التجربة المجانية. ادفع الاشتراك متى شئت قبل نهايتها، وتبدأ الفترة المدفوعة عند نهاية التجربة فلا يضيع منها شيء.')
+                            : __('انتهت تجربتك المجانية. ادفع الاشتراك لتعود إلى العمل فورًا، وبياناتك محفوظة كما هي.') }}
+                    </p>
+                @endif
+                @else
                 <div class="flex flex-wrap items-start justify-between gap-3">
                     <div>
                         <p class="text-sm text-slate-500">{{ __('الباقة الحالية') }}</p>
@@ -61,6 +72,7 @@
                         </div>
                     @endforeach
                 </div>
+                @endif
             </div>
             {{-- حالة التجديد التلقائي بجوار الباقة الحالية مكان بيانات التحويل البنكي (طلب حسن #103) --}}
             @if ($canManage)
@@ -183,6 +195,20 @@
             </div>
         @endif
 
+        @if ($canManage && $coreServices->isNotEmpty() && ! in_array($sub->status, ['cancelled', 'suspended'], true))
+            @if (! $sub->services)
+                {{-- الاشتراك القديم بالباقة (TAS-3498): يبقى بشروطه، ويختار الخدمات متى شاء فتُطبّق من دفعته القادمة --}}
+                <section class="card mt-4 flex flex-wrap items-center justify-between gap-3" data-switch-services>
+                    <div class="min-w-0">
+                        <h2 class="font-bold">{{ __('ادفع فقط مقابل ما تحتاجه') }}</h2>
+                        <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">{{ __('اختر خدماتك: نقطة البيع لكل فرع، أو المتجر الإلكتروني، أو المنيو الإلكتروني. اشتراكك الحالي يبقى كما هو حتى دفعتك القادمة.') }}</p>
+                    </div>
+                    <button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-services').showModal()">{{ __('اختر خدماتك') }}</button>
+                </section>
+            @endif
+            @include('partials.subscription-services-dialog')
+        @endif
+
         @if ($canManage && $plans->isNotEmpty())
             {{-- نافذة «تجديد» من رأس الصفحة (طلب حسن #104): الدفع إلكتروني فقط (#103)، والتحويل البنكي بديل حين لا تعمل البوابة --}}
             @php $mkEst = auth()->user()->establishment; $mk = $mkEst->marketer_id ? \App\Models\Marketer::find($mkEst->marketer_id) : null; @endphp
@@ -212,20 +238,24 @@
                                 @csrf
                                 <input type="hidden" name="plan_id" value="{{ $plan->id }}">
                                 <input type="hidden" name="purpose" value="subscription">
-                                <div class="flex items-center justify-between gap-2"><h3 class="font-bold">{{ $plan->name }}</h3>@if ($plan->id === $sub->plan_id)<span class="badge">{{ __('الحالية') }}</span>@endif</div>
+                                <div class="flex items-center justify-between gap-2"><h3 class="font-bold">{{ $sub->services ? __('خدماتك') : $plan->name }}</h3>@if ($plan->id === $sub->plan_id)<span class="badge">{{ __('الحالية') }}</span>@endif</div>
                                 <p class="mt-1 text-xs text-slate-500">{{ $plan->tagline }}</p>
                                 <div class="mt-3 space-y-2 text-sm">
-                                    @foreach ($plan->cycles() as $c)
+                                    @foreach ($sub->services ? \App\Platform\ServicePricing::CYCLES : $plan->cycles() as $c)
                                         <label class="flex items-center justify-between gap-2">
-                                            <span class="flex items-center gap-2"><input required type="radio" name="cycle" value="{{ $c }}" @checked(($sub->requested_cycle ?? $sub->cycle) === $c)> {{ __(\App\Models\Subscription::CYCLES[$c]) }}@if ($plan->savingPct($c) > 0) <span class="badge">{{ __('وفّر :pct%', ['pct' => $plan->savingPct($c)]) }}</span>@endif</span>
+                                            <span class="flex items-center gap-2"><input required type="radio" name="cycle" value="{{ $c }}" @checked(($sub->requested_cycle ?? $sub->cycle) === $c)> {{ __(\App\Models\Subscription::CYCLES[$c]) }}@if (! $sub->services && $plan->savingPct($c) > 0) <span class="badge">{{ __('وفّر :pct%', ['pct' => $plan->savingPct($c)]) }}</span>@endif</span>
                                             @php $pc = $priceOf($plan, $c)['total']; $q = $mk ? \App\Platform\Marketing::quote($mkEst, $plan->id, $c, $pc) : null; @endphp
                                             <span class="text-end">@if ($q && $q['discount'] > 0)<s class="me-1 text-xs text-slate-400"><bdi>{{ number_format($pc, 2) }}</bdi></s><bdi class="font-semibold" data-marketer-price>{{ number_format($pc - $q['discount'], 2) }}</bdi>@else<bdi>{{ number_format($pc, 2) }}</bdi>@endif <x-sar />@if ($q && $q['discount'] > 0)<span class="block text-xs text-emerald-700 dark:text-emerald-400">{{ __('خصم المسوّق :amount', ['amount' => number_format($q['discount'], 2)]) }}</span>@elseif ($c !== 'monthly')<span class="block text-xs text-slate-500"><bdi>{{ number_format($pc / \App\Models\Plan::CYCLE_MONTHS[$c], 2) }}</bdi> {{ __('/ شهريًا') }}</span>@endif</span>
                                         </label>
                                     @endforeach
                                 </div>
+                                @if ($sub->services)
+                                    <p class="mt-3 flex-1 text-xs text-slate-500" data-pay-services>{{ __('خدماتك وفروعك وما زاد على المشمول، مع بنود الإضافات المعلقة إن وُجدت.') }}</p>
+                                @else
                                 <p class="mt-3 flex-1 text-xs text-slate-500">
                                     @foreach (\App\Models\Plan::LIMIT_LABELS as $key => $label){{ __($label) }}: {{ $plan->limit($key) ?? __('بلا حد') }}@if (! $loop->last) · @endif @endforeach
                                 </p>
+                                @endif
                                 @if ($methods)
                                     @include('billing.partials.methods')
                                     @error('method')<p class="mt-1 text-sm text-rose-600">{{ $message }}</p>@enderror
