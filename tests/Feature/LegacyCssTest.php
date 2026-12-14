@@ -46,6 +46,23 @@ class LegacyCssTest extends TestCase
         $this->assertStringNotContainsString('CSSLayerBlockRule', $this->render(['resources/js/app.js']));
     }
 
+    public function test_light_and_dark_legacy_stylesheets_follow_the_dark_class(): void
+    {
+        File::put(public_path($this->dir.'/legacy-css.json'), json_encode([
+            'resources/css/app.css' => 'assets/app-legacy-xyz.css',
+            'resources/css/app.css#dark' => 'assets/app-legacy-dark-xyz.css',
+        ]));
+
+        $html = $this->render(['resources/css/app.css', 'resources/js/app.js']);
+
+        $this->assertStringContainsString('if(!window.CSSLayerBlockRule){document.write(', $html);
+        $this->assertStringContainsString('app-legacy-xyz.css', $html);
+        $this->assertStringContainsString('app-legacy-dark-xyz.css', $html);
+        // الداكنة معطّلة حتى يظهر صنف dark على الصفحة، ويُراقَب تغيّره
+        $this->assertStringContainsString('id=\\u0022lfLegacyD\\u0022 media=\\u0022not all\\u0022', $html);
+        $this->assertStringContainsString('MutationObserver', $html);
+    }
+
     public function test_nothing_is_added_without_a_legacy_build(): void
     {
         $this->assertStringNotContainsString('CSSLayerBlockRule', $this->render(['resources/css/app.css']));
@@ -67,5 +84,13 @@ class LegacyCssTest extends TestCase
         $this->assertStringNotContainsString('@layer', $css);
         $this->assertStringNotContainsString('oklch(', $css);
         $this->assertStringContainsString('.bg-black', $css);
+        // Chrome 69 لا يفهم :where ولا padding-inline ولا #RGBA (TAS-3483)
+        $this->assertStringNotContainsString(':where(', $css);
+        $this->assertStringNotContainsString('padding-inline:', $css);
+        $this->assertDoesNotMatchRegularExpression('/:#[0-9a-f]{4}[;}!]/i', $css);
+        // الفاتحة بلا قواعد dark:، والداكنة تكتبها بلا شرط
+        $this->assertStringNotContainsString('.dark\\:bg-slate-900{', $css);
+        $dark = File::get(public_path('build/'.json_decode(File::get($json), true)['resources/css/app.css#dark']));
+        $this->assertStringContainsString('.dark\\:bg-slate-900{', $dark);
     }
 }
