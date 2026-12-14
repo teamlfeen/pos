@@ -53,6 +53,53 @@ class WarrantyTest extends TestCase
             ->get(route('warranty.index', ['q' => 'SN-ABC-1']))->assertOk()->assertSee($invoice->number);
     }
 
+    /** TAS-3447: جهاز بضمان سنة تعطل بعد ثلاثة أشهر: ضمان جديد من اليوم أو إكمال المتبقي */
+    public function test_warranty_claim_restarts_or_continues_the_warranty(): void
+    {
+        $register = CashRegister::whereHas('openSession')->first();
+        $headset = Product::where('name', 'سماعة بلوتوث')->first();
+        DB::table('stock_levels')->where('location_id', $register->location_id)->update(['quantity' => 20]);
+        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $sell = fn () => $this->actingAs($cashier)->postJson(route('pos.store'), [
+            'cash_register_id' => $register->id, 'items' => [['product_id' => $headset->id, 'quantity' => 1]], 'payments' => [['method' => 'cash', 'amount' => 500]],
+        ])->assertSuccessful();
+        $tz = config('app.display_timezone');
+        $sold = now($tz);
+        $sell();
+        $a = Invoice::latest('id')->first();
+        $sell();
+        $b = Invoice::latest('id')->first();
+        $itemA = $a->items->firstWhere('product_id', $headset->id);
+        $itemB = $b->items->firstWhere('product_id', $headset->id);
+        $original = $sold->copy()->addMonthsNoOverflow(12)->toDateString();
+
+        $this->travel(3)->months();
+        $this->actingAs($cashier)->get(route('warranty.index'))->assertOk()->assertSee('مطالبة ضمان')->assertSee(route('warranty.claims.store', [$a, $itemA->id]), false);
+
+        // ضمان جديد من اليوم: سنة كاملة من تاريخ المطالبة
+        $this->post(route('warranty.claims.store', [$a, $itemA->id]), ['issue' => 'المروحة لا تعمل', 'resolution' => 'repair', 'term' => 'restart'])->assertRedirect()->assertSessionHasNoErrors();
+        $renewed = now($tz)->addMonthsNoOverflow(12)->toDateString();
+        $this->assertSame($renewed, $itemA->fresh()->warranty_ends_on->toDateString());
+        $claim = $itemA->warrantyClaims()->first();
+        $this->assertSame([$original, $renewed, 'restart', $cashier->id], [$claim->previous_ends_on->toDateString(), $claim->ends_on->toDateString(), $claim->term, $claim->user_id]);
+
+        // إكمال المدة المتبقية: التاريخ الأصلي لا يتغير
+        $this->post(route('warranty.claims.store', [$b, $itemB->id]), ['issue' => 'الشاشة', 'resolution' => 'agent', 'term' => 'continue'])->assertSessionHasNoErrors();
+        $this->assertSame($original, $itemB->fresh()->warranty_ends_on->toDateString());
+
+        $this->get(route('warranty.index', ['q' => $a->number]))->assertOk()->assertSee('ضمان جديد من تاريخ اليوم')->assertSee($renewed);
+        $this->get(route('invoices.public', $a->public_token))->assertOk()->assertSee($renewed);
+
+        // السطر يجب أن يكون من الفاتورة نفسها، والقيم من القوائم
+        $this->post(route('warranty.claims.store', [$a, $itemB->id]), ['issue' => 'x', 'resolution' => 'repair', 'term' => 'restart'])->assertNotFound();
+        $this->post(route('warranty.claims.store', [$a, $itemA->id]), ['issue' => 'x', 'resolution' => 'repair', 'term' => 'forever'])->assertSessionHasErrors('term');
+
+        // ضمان منتهٍ لا تُسجَّل عليه مطالبة
+        $itemB->update(['warranty_ends_on' => now($tz)->subDay()->toDateString()]);
+        $this->post(route('warranty.claims.store', [$b, $itemB->id]), ['issue' => 'x', 'resolution' => 'repair', 'term' => 'restart'])->assertSessionHasErrors('term');
+        $this->assertSame(1, $itemB->warrantyClaims()->count());
+    }
+
     public function test_product_warranty_validation(): void
     {
         $owner = User::where('email', 'admin@sabeel.test')->first();

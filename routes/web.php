@@ -1732,6 +1732,7 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/warranty', [WarrantyController::class, 'index'])->name('warranty.index');
     Route::get('/warranty-agents', [WarrantyController::class, 'agents'])->name('warranty.agents');
+    Route::post('/warranty/{invoice}/items/{item}/claims', [WarrantyController::class, 'claim'])->whereNumber('item')->name('warranty.claims.store');
     Route::controller(RecallController::class)->prefix('recalls')->name('recalls.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/', 'store')->name('store');

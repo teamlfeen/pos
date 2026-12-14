@@ -51,6 +51,12 @@ class InvoiceItem extends Model
         return $this->belongsTo(WarrantyAgent::class);
     }
 
+    /** مطالبات الضمان على هذا السطر، الأحدث أولًا (TAS-3447) */
+    public function warrantyClaims(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(WarrantyClaim::class)->orderByDesc('id');
+    }
+
     public function hasWarranty(): bool
     {
         return (int) $this->warranty_months > 0;

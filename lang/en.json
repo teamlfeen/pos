@@ -20649,5 +20649,22 @@
     "تثبيت": "Install",
     "فهمت": "Got it",
     "تثبيت التطبيق": "Install the app",
-    "نظام :brand": ":brand System"
+    "نظام :brand": ":brand System",
+    "استبدال بجهاز جديد": "Replace with a new unit",
+    "إرسال إلى الوكيل": "Send to the agent",
+    "ضمان جديد من تاريخ اليوم": "New warranty from today",
+    "إكمال المدة المتبقية": "Continue the remaining period",
+    "انتهى ضمان هذا الصنف، فلا تُسجَّل عليه مطالبة ضمان.": "This item's warranty has expired, so a warranty claim cannot be recorded.",
+    "سُجّلت مطالبة الضمان، والضمان ساري حتى :date.": "Warranty claim recorded. The warranty is valid until :date.",
+    "مطالبات: :n · آخرها :date": "Claims: :n · latest :date",
+    "مطالبة ضمان": "Warranty claim",
+    "تسجيل المطالبة": "Record claim",
+    "الضمان الحالي ساري حتى": "Current warranty valid until",
+    "العطل": "Fault",
+    "مثال: المروحة لا تعمل": "e.g. The fan does not work",
+    "الإجراء": "Action",
+    "مدة الضمان بعد المطالبة": "Warranty period after the claim",
+    "مدة الضمان كاملة من اليوم، حتى": "The full warranty period from today, until",
+    "يبقى الضمان حتى تاريخه الأصلي": "The warranty stays until its original date",
+    "مطالبة :date: :issue — :resolution، :term": "Claim :date: :issue — :resolution, :term"
 }

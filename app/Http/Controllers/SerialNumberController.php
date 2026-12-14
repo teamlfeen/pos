@@ -52,7 +52,7 @@ class SerialNumberController extends Controller
             ->where(['establishment_id' => $u->establishment_id, 'serial' => SerialNumber::clean($serial)])->firstOrFail();
         $moves = $sn->moves()->with('movement.source', 'location.branch')->orderBy('id')->get();
         // الضمان من سطر آخر فاتورة بيع للقطعة
-        $saleItem = $sn->invoice_id ? InvoiceItem::where('invoice_id', $sn->invoice_id)->where('product_id', $sn->product_id)->first() : null;
+        $saleItem = $sn->invoice_id ? InvoiceItem::with('warrantyClaims')->where('invoice_id', $sn->invoice_id)->where('product_id', $sn->product_id)->first() : null;
 
         return view('serials.show', ['sn' => $sn, 'moves' => $moves, 'saleItem' => $saleItem]);
     }
