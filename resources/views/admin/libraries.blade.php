@@ -9,7 +9,7 @@
                 <div class="flex items-start justify-between gap-2">
                     <div class="min-w-0">
                         <h2 class="font-bold"><a href="{{ route('admin.libraries.show', $lib) }}" class="hover:underline">{{ $lib->label() }}</a></h2>
-                        @if ($lib->description)<p class="text-sm text-slate-500">{{ $lib->description }}</p>@endif
+                        @if ($lib->description)<p class="text-sm text-slate-500">{{ __($lib->description) }}</p>@endif
                     </div>
                     <span class="badge shrink-0 {{ $lib->is_active ? 'badge-good' : 'badge-bad' }}">{{ $lib->is_active ? __('مفعلة') : __('مخفية') }}</span>
                 </div>

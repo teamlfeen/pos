@@ -7,7 +7,7 @@
         <input type="search" name="q" value="{{ $q }}" class="input" placeholder="{{ __('ابحث بالاسم أو البريد أو الجوال أو الرقم الضريبي') }}">
         <select name="plan" class="input" aria-label="{{ __('الباقة') }}">
             <option value="">{{ __('كل الباقات') }}</option>
-            @foreach ($plans as $p)<option value="{{ $p->id }}" @selected(request('plan') == $p->id)>{{ $p->name }}</option>@endforeach
+            @foreach ($plans as $p)<option value="{{ $p->id }}" @selected(request('plan') == $p->id)>{{ $p->label() }}</option>@endforeach
         </select>
         <select name="state" class="input" aria-label="{{ __('الحالة') }}">
             <option value="">{{ __('كل الحالات') }}</option>
@@ -54,7 +54,7 @@
         <div><label class="label">{{ __('الجوال') }}</label><input name="phone" class="input" dir="ltr" placeholder="05XXXXXXXX" maxlength="10"></div>
         <div><label class="label">{{ __('البريد الإلكتروني') }}</label><input name="email" type="email" class="input" dir="ltr" required></div>
         <div><label class="label">{{ __('كلمة المرور (اختياري)') }}</label><input name="password" class="input" dir="ltr" minlength="8" autocomplete="new-password" placeholder="{{ __('اتركها فارغة لترسل للمالك دعوة بالبريد') }}"></div>
-        <div><label class="label">{{ __('الباقة') }}</label><select required name="plan_id" class="input">@foreach ($plans as $p)<option value="{{ $p->id }}" @selected($p->is_featured)>{{ $p->name }}</option>@endforeach</select></div>
+        <div><label class="label">{{ __('الباقة') }}</label><select required name="plan_id" class="input">@foreach ($plans as $p)<option value="{{ $p->id }}" @selected($p->is_featured)>{{ $p->label() }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('الدورة') }}</label><select required name="cycle" class="input">@foreach (\App\Models\Subscription::CYCLES as $k => $v)<option value="{{ $k }}">{{ __($v) }}</option>@endforeach</select></div>
         <div><label class="flex items-start gap-2 text-sm"><input type="checkbox" name="demo" value="1" class="mt-1" data-demo-toggle><span><span class="font-medium">{{ __('منشأة تجريبية') }}</span><span class="block text-xs text-slate-500">{{ __('للعروض والتجربة: الدفع في متجرها بوضع التجربة، واشتراكها بلا دفع، ولا تدخل في التسويات ولا في إحصاءات المنصة. يمكنك تحويلها إلى حقيقية أو حذفها لاحقًا.') }}</span></span></label></div>
         <div><label class="label">{{ __('مهلة قبل الدفع (أيام)') }}</label><input required name="trial_days" type="number" min="0" max="365" value="0" class="input"><p class="mt-1 text-xs text-slate-500">{{ __('0 = بانتظار الدفع (المهلة الافتراضية :n أيام).', ['n' => config('platform.payment_days')]) }}</p></div>

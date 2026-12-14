@@ -265,7 +265,7 @@
         @if ($mcMoves->isNotEmpty())
             <ul class="mt-4 divide-y divide-slate-100 text-sm dark:divide-slate-800">
                 @foreach ($mcMoves as $mv)
-                    <li class="flex flex-wrap justify-between gap-2 py-2"><span>{{ __(\App\Models\MessageCreditMove::TYPES[$mv->type] ?? $mv->type) }} · {{ $mv->note }}@if ($mv->by_name) <span class="text-xs text-slate-500">— {{ $mv->by_name }}</span>@endif</span><span class="tabular-nums"><bdi dir="ltr">{{ ((float) $mv->amount >= 0 ? '+' : '').number_format($mv->amount, 2) }}</bdi> · <bdi>{{ $mv->created_at->timezone($tz)->format('Y-m-d') }}</bdi></span></li>
+                    <li class="flex flex-wrap justify-between gap-2 py-2"><span>{{ __(\App\Models\MessageCreditMove::TYPES[$mv->type] ?? $mv->type) }} · {{ $mv->note ? __($mv->note) : '' }}@if ($mv->by_name) <span class="text-xs text-slate-500">— {{ $mv->by_name }}</span>@endif</span><span class="tabular-nums"><bdi dir="ltr">{{ ((float) $mv->amount >= 0 ? '+' : '').number_format($mv->amount, 2) }}</bdi> · <bdi>{{ $mv->created_at->timezone($tz)->format('Y-m-d') }}</bdi></span></li>
                 @endforeach
             </ul>
         @endif
@@ -612,7 +612,7 @@
     </div>
 
     <x-form-dialog id="dlg-sub" :label="__('الاشتراك')" :action="route('admin.stores.subscription', $store)">
-        <div><label class="label">{{ __('الباقة') }}</label><select required name="plan_id" class="input">@foreach ($plans as $p)<option value="{{ $p->id }}">{{ $p->name }}</option>@endforeach</select></div>
+        <div><label class="label">{{ __('الباقة') }}</label><select required name="plan_id" class="input">@foreach ($plans as $p)<option value="{{ $p->id }}">{{ $p->label() }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('الدورة') }}</label><select required name="cycle" class="input">@foreach (\App\Models\Subscription::CYCLES as $k => $v)<option value="{{ $k }}">{{ __($v) }}</option>@endforeach</select></div>
         <div class="sm:col-span-2"><label class="label">{{ __('الحالة') }}</label><select required name="status" class="input"><option value="pending">{{ __('بانتظار الدفع') }}</option><option value="trial">{{ __('مهلة يمنحها المشرف') }}</option><option value="active">{{ __('فعال') }}</option><option value="cancelled">{{ __('ملغى') }}</option></select></div>
         <div><label class="label">{{ __('آخر موعد للدفع') }}</label><input type="datetime-local" name="pay_by" class="input" dir="ltr"></div>
@@ -633,7 +633,7 @@
             $storeSub = \App\Models\Subscription::query()->where('establishment_id', $store->id)->first()?->setRelation('establishment', $store);
             $storePrice = fn ($pl, $cy) => in_array($cy, $pl->cycles(), true) ? ($storeSub ? \App\Platform\PlanPricing::forSubscription($storeSub, $pl, $cy) : \App\Platform\PlanPricing::forEstablishment($pl, $cy, $store))['total'] : 0;
         @endphp
-        @foreach ($plans as $p)<option value="{{ $p->id }}" data-monthly="{{ $storePrice($p, 'monthly') }}" data-yearly="{{ $storePrice($p, 'yearly') }}" data-biennial="{{ $storePrice($p, 'biennial') }}">{{ $p->name }}</option>@endforeach</select></div>
+        @foreach ($plans as $p)<option value="{{ $p->id }}" data-monthly="{{ $storePrice($p, 'monthly') }}" data-yearly="{{ $storePrice($p, 'yearly') }}" data-biennial="{{ $storePrice($p, 'biennial') }}">{{ $p->label() }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('الدورة') }}</label><select required name="cycle" class="input" onchange="syncAmount()">@foreach (\App\Models\Subscription::CYCLES as $k => $v)<option value="{{ $k }}">{{ __($v) }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('عدد الفترات') }}</label><input required type="number" name="periods" value="1" min="1" max="36" class="input" oninput="syncAmount()"></div>
         <div><label class="label">{{ __('المبلغ') }}</label><input type="number" step="0.01" min="0" name="amount" class="input" required></div>

@@ -20678,5 +20678,17 @@
     "مثال: ضمان سنة تعطل بعد ثلاثة أشهر، فيصير الضمان سنة كاملة من يوم المطالبة.": "Example: a one-year warranty fails after three months, so the warranty becomes a full year from the claim date.",
     "مثال: ضمان سنة تعطل بعد ثلاثة أشهر، فيبقى له تسعة أشهر حتى التاريخ الأصلي.": "Example: a one-year warranty fails after three months, so nine months remain until the original date.",
     "اختر مدة الضمان بعد المطالبة.": "Choose the warranty period after the claim.",
-    "حسب إعداد المتجر في سياسات البيع.": "As set in the store's sales policies."
+    "حسب إعداد المتجر في سياسات البيع.": "As set in the store's sales policies.",
+    "خدمات تُشترى مرة مقابل تنفيذ (إعلانات لفين، ترويج المتجر). الطلب يصل هنا بعد دفعه، والرفض يسترد المبلغ كاملًا.": "One-time services bought for delivery (Lfeen Ads, store promotion). An order arrives here once paid, and rejecting it refunds the full amount.",
+    "مواد غذائية ومشروبات وألبان ومنظفات وعناية شخصية بعلاماتها وأحجامها": "Food, drinks, dairy, cleaning and personal care with their brands and sizes",
+    "القهوة الساخنة والباردة والشاي والمعجنات": "Hot and iced coffee, tea and pastries",
+    "الحلويات الشرقية والغربية والكيك والمخبوزات": "Eastern and Western sweets, cakes and baked goods",
+    "أدوية بلا وصفة وفيتامينات وعناية بالبشرة والطفل وأجهزة طبية": "Over-the-counter medicines, vitamins, skin and baby care, and medical devices",
+    "عطور ودهن عود وبخور ومكياج وعناية": "Perfumes, oud oil, incense, makeup and care",
+    "جوالات وأجهزة لوحية وسماعات وشواحن وحاسبات وألعاب وأجهزة منزلية صغيرة": "Mobiles, tablets, headphones, chargers, computers, games and small home appliances",
+    "ثياب وأشمغة وعبايات وملابس وأحذية وحقائب وإكسسوارات": "Thobes, shemaghs, abayas, clothing, shoes, bags and accessories",
+    "أواني وأدوات مطبخ وتخزين ومنظفات وورقيات وإضاءة": "Cookware, kitchen tools, storage, cleaning supplies, paper goods and lighting",
+    "مُلغى": "Revoked",
+    "آخرها": "latest",
+    "الرئيسي": "Primary"
 }

@@ -156,7 +156,7 @@
                         <td>{{ __(\App\Models\MessageCreditMove::TYPES[$mv->type] ?? $mv->type) }}</td>
                         <td><bdi dir="ltr">{{ ((float) $mv->amount >= 0 ? '+' : '').number_format($mv->amount, 2) }}</bdi> <x-sar /></td>
                         <td><bdi>{{ number_format($mv->balance_after, 2) }}</bdi> <x-sar /></td>
-                        <td class="whitespace-normal">{{ $mv->note ?: '—' }}@if ($mv->online_payment_id) · <a class="underline" href="{{ route('subscription.invoice', $mv->online_payment_id) }}" target="_blank" rel="noopener">{{ __('الفاتورة') }}</a>@endif</td>
+                        <td class="whitespace-normal">{{ $mv->note ? __($mv->note) : '—' }}@if ($mv->online_payment_id) · <a class="underline" href="{{ route('subscription.invoice', $mv->online_payment_id) }}" target="_blank" rel="noopener">{{ __('الفاتورة') }}</a>@endif</td>
                     </tr>
                 @endforeach
                 </tbody>
