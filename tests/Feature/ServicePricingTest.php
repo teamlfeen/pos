@@ -142,6 +142,7 @@ class ServicePricingTest extends TestCase
         $this->assertEqualsWithDelta($preview, (float) $charge->amount, 0.01);
         $this->assertLessThan(1, $charge->fraction);
         $this->assertSame(1, $charge->added['registers']);
+        app()->setLocale('ar');
         $this->assertStringContainsString('صندوق إضافي', $charge->describe());
 
         // حذفه قبل الفاتورة يلغي البند
@@ -158,6 +159,7 @@ class ServicePricingTest extends TestCase
         $p2 = $this->pay('yearly');
         $this->assertEqualsWithDelta($q['total'], (float) $p2->amount, 0.001);
         $this->assertNotNull($pending->fresh()->subscription_payment_id);
+        $this->get(route('subscription.invoice', $p2))->assertOk()->assertSee('data-service-lines', false)->assertSee('نقطة البيع (الكاشير)')->assertSee('إضافات أثناء الفترة السابقة');
         $this->assertSame(0, SubscriptionCharge::query()->pending()->count());
     }
 

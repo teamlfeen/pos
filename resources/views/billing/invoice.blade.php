@@ -83,6 +83,20 @@
 
     <table class="items">
         <thead><tr><th>{{ __('البند') }}</th><th>{{ __('النوع') }}</th><th>{{ __('الفترة') }}</th><th class="num">{{ __('المبلغ') }}</th></tr></thead>
+        @php $sv = $p->purpose === 'subscription' && ($p->breakdown['pricing'] ?? null) === 'services' ? $p->breakdown : null; @endphp
+        @if ($sv)
+        {{-- التسعير حسب الخدمة (TAS-3498): بند لكل خدمة، وخصم الجمع، والزيادة على المشمول، وإضافات الفترة السابقة بنسبة المدة --}}
+        <tbody data-service-lines>
+            @php $cyc = __(\App\Models\Subscription::CYCLES[$p->cycle] ?? $p->cycle); @endphp
+            @foreach ($sv['lines'] as $line)
+                <tr><td>{{ \App\Models\CoreService::query()->where('key', $line['key'])->first()?->label() ?? $line['name'] }}@if ($line['extra_branches'] > 0) ({{ trans_choice(\App\Models\SubscriptionCharge::CHOICES['branches'], $line['extra_branches'], ['count' => $line['extra_branches']]) }})@endif</td><td>{{ $cyc }}</td><td><bdi>{{ $period }}</bdi></td><td class="num"><bdi>{{ $f($line['amount']) }}</bdi></td></tr>
+            @endforeach
+            @if ($sv['bundle'] > 0)<tr><td>{{ __('خصم الجمع :pct%', ['pct' => rtrim(rtrim(number_format($sv['bundle_pct'], 1), '0'), '.')]) }}</td><td>{{ $cyc }}</td><td><bdi>{{ $period }}</bdi></td><td class="num"><bdi>−{{ $f($sv['bundle']) }}</bdi></td></tr>@endif
+            @if ($sv['registers_amount'] > 0)<tr><td>{{ trans_choice(\App\Models\SubscriptionCharge::CHOICES['registers'], $sv['extra_registers'], ['count' => $sv['extra_registers']]) }}</td><td>{{ $cyc }}</td><td><bdi>{{ $period }}</bdi></td><td class="num"><bdi>{{ $f($sv['registers_amount']) }}</bdi></td></tr>@endif
+            @if ($sv['users_amount'] > 0)<tr><td>{{ trans_choice(\App\Models\SubscriptionCharge::CHOICES['users'], $sv['extra_users'], ['count' => $sv['extra_users']]) }}</td><td>{{ $cyc }}</td><td><bdi>{{ $period }}</bdi></td><td class="num"><bdi>{{ $f($sv['users_amount']) }}</bdi></td></tr>@endif
+            @if (($sv['charges_total'] ?? 0) > 0)<tr><td>{{ __('إضافات أثناء الفترة السابقة (بنسبة المدة)') }}</td><td>{{ __('مرة واحدة') }}</td><td>—</td><td class="num"><bdi>{{ $f($sv['charges_total']) }}</bdi></td></tr>@endif
+        </tbody>
+        @else
         <tbody><tr>
             <td>{{ match ($p->purpose) { 'addon' => __('إضافة: :name', ['name' => __(\App\Support\Addons::name((string) $p->addon_key))]), 'credits' => __('شحن رصيد الرسائل (:amount ريال رصيدًا)', ['amount' => number_format((float) $p->credits, 2)]), 'service' => __('خدمة المنصة: :name', ['name' => $p->serviceOrder?->title()]), default => __('اشتراك المنصة — :plan', ['plan' => $p->plan?->name]) } }}</td>
             <td>{{ in_array($p->purpose, ['credits', 'service'], true) ? __('مرة واحدة') : __(($p->purpose === 'addon' ? \App\Models\AddonSubscription::CYCLES : \App\Models\Subscription::CYCLES)[$p->cycle] ?? $p->cycle) }}</td>
@@ -100,6 +114,7 @@
             </tr>
         @endif
         </tbody>
+        @endif
     </table>
 
     <table class="totals">
