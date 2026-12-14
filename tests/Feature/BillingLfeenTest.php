@@ -73,7 +73,7 @@ class BillingLfeenTest extends TestCase
 
         $res = $this->pay();
         $p = OnlinePayment::sole();
-        $res->assertRedirect($p->redirect_url);
+        $res->assertRedirect($p->redirect_url.'?lang=ar');
         $this->assertSame(route('store.lfp.mock', $p->gateway_id), $p->redirect_url);
         $this->assertSame(['lfeen', 'initiated', false, null], [$p->gateway, $p->status, (bool) $p->save_card, $p->checkout_id]);
         $intent = MockPayments::get($p->gateway_id);
@@ -81,7 +81,7 @@ class BillingLfeenTest extends TestCase
             [$intent['merchant'], $intent['amount'], $intent['method'], $intent['merchant_reference'], $intent['return_url'], $intent['channel']]);
 
         // صفحة HyperPay القديمة لا تُفتح لهذه الدفعة: تعيد إلى صفحة لفين
-        $this->actingAs($this->owner)->get(route('subscription.checkout', $p))->assertRedirect($p->redirect_url);
+        $this->actingAs($this->owner)->get(route('subscription.checkout', $p))->assertRedirect($p->redirect_url.'?lang=ar');
     }
 
     public function test_pay_now_opens_the_lfeen_sheet_on_our_page_when_the_checkout_is_lfeens(): void

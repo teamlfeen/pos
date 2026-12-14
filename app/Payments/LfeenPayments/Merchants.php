@@ -55,7 +55,8 @@ class Merchants
 
         return array_filter([
             'legal_name' => Str::limit(trim((string) ($account?->holder ?: $est->name)), 200, ''),
-            'display_name' => array_filter(['ar' => $est->name, 'en' => $est->name_en]),
+            // الاسم الظاهر للدافع هو العلامة التجارية، والاسم القانوني عند عدمها؛ والإنجليزي لا يُرسل بحروف عربية (ميادة 14/12)
+            'display_name' => array_filter(['ar' => $est->displayBrand('ar'), 'en' => Establishment::isArabic($en = $est->displayBrand('en')) ? null : $en]),
             'logo_url' => $logo && str_starts_with($logo, 'https://') ? $logo : null,
             'cr_number' => $freelance ? null : $est->cr_number,
             'freelance_number' => $freelance ? strtoupper(preg_replace('/\s+/', '', (string) $est->freelance_number)) : null,

@@ -34,7 +34,7 @@ class LfeenPaymentController extends Controller
     public static function payUrl(OnlinePayment $p): ?string
     {
         return $p->gateway === 'lfeen' && $p->purpose === 'store_order' && Payments::embedScript($p)
-            ? StoreDomain::route('store.lfp.pay', $p->public_id) : $p->redirect_url;
+            ? StoreDomain::route('store.lfp.pay', $p->public_id) : Payments::checkoutUrl($p);
     }
 
     /**
@@ -50,7 +50,7 @@ class LfeenPaymentController extends Controller
         }
         $script = Payments::embedScript($p);
         if (! $script) {
-            return redirect()->away($p->redirect_url ?: $back);
+            return redirect()->away(Payments::checkoutUrl($p) ?: $back);
         }
 
         return view('store.lfeen-sheet', [

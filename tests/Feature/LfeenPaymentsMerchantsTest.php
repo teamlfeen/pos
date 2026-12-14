@@ -109,6 +109,25 @@ class LfeenPaymentsMerchantsTest extends TestCase
         $this->assertArrayNotHasKey('branding', (array) $link->fresh()->sent);
     }
 
+    public function test_the_payment_page_shows_the_brand_not_the_legal_name_and_a_new_brand_reaches_lfeen(): void
+    {
+        $mock = fn (LfeenPayMerchant $l) => Cache::get('lfeenpay:mock:m:'.$l->merchant_id)['display_name'] ?? null;
+        // بلا علامة: اسم المنشأة، ولا إنجليزي بحروف عربية
+        $this->est->forceFill(['name' => 'مؤسسة الشخص المهم', 'name_en' => null, 'brand_name' => null, 'brand_name_en' => null])->save();
+        $this->assertSame(['ar' => 'مؤسسة الشخص المهم'], app(Merchants::class)->payload($this->est)['display_name']);
+
+        $this->est->forceFill(['brand_name' => 'في اي بي', 'brand_name_en' => 'VIP'])->save();
+        $payload = app(Merchants::class)->payload($this->est);
+        $this->assertSame(['ar' => 'في اي بي', 'en' => 'VIP'], $payload['display_name']);
+        $this->assertSame('شركة سبيل التجارية', $payload['legal_name']);
+
+        // التاجر يغيّر علامته من بيانات المنشأة: تصل إلى لفين بلا مزامنة يدوية
+        $link = $this->register();
+        $this->actingAs($this->owner())->put(route('manage.establishment'), ['name' => 'مؤسسة الشخص المهم', 'brand_name' => 'لفين ستور', 'brand_name_en' => 'Lfeen Store'])
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame(['ar' => 'لفين ستور', 'en' => 'Lfeen Store'], $mock($link));
+    }
+
     public function test_registration_waits_for_an_approved_settlement_account_and_a_cr_number(): void
     {
         StorePayoutAccount::query()->update(['status' => 'pending']);

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Payments\HyperPay;
+use App\Payments\LfeenPayments\Payments;
 use App\Payments\PaymentLinkException;
 use App\Services\StorePayments;
 use App\Support\StoreDomain;
@@ -43,7 +44,7 @@ class PaymentLinkController extends Controller
             'integrity' => $card ? $p->integrity : null,
             'hyperPayBrands' => $card ? (HyperPay::BRANDS[$p->method] ?? 'VISA MASTER') : null,
             'shopperResultUrl' => $card ? StoreDomain::route('store.link.result', $token) : null,
-            'checkoutUrl' => $card ? null : $p->redirect_url,
+            'checkoutUrl' => $card ? null : Payments::checkoutUrl($p),
             'amount' => round((float) $p->amount, 2), 'currencyCode' => $p->currency, 'orderNumber' => $p->order->number,
             'provider' => $this->payments->linkDetails($p)['provider'],
         ]);

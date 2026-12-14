@@ -13,6 +13,7 @@ use App\Models\RestaurantOrder;
 use App\Models\TableRequest;
 use App\Models\User;
 use App\Payments\GatewayException;
+use App\Payments\LfeenPayments\Payments as LfeenPayments;
 use App\Support\BranchBrand;
 use App\Support\MenuReceipt;
 use App\Support\StoreDomain;
@@ -280,7 +281,7 @@ class MenuPayments
             throw ValidationException::withMessages(['pay' => $msg]);
         }
 
-        return $p->redirect_url ? ($p->gateway === 'lfeen' ? $p->redirect_url : LfeenPaymentController::payUrl($p)) : StoreDomain::route('store.lfeen', $pay->token);
+        return $p->redirect_url ? ($p->gateway === 'lfeen' ? LfeenPayments::checkoutUrl($p) : LfeenPaymentController::payUrl($p)) : StoreDomain::route('store.lfeen', $pay->token);
     }
 
     /**

@@ -125,7 +125,7 @@ class LfeenPaymentsCheckoutTest extends TestCase
         $p = OnlinePayment::sole();
         $this->assertSame(['lfeen', 'initiated', 'hyperpay', 'card'], [$p->gateway, $p->status, $p->provider, $p->method]);
         $this->assertStringStartsWith('pi_', $p->gateway_id);
-        $this->assertSame($p->redirect_url, $to);
+        $this->assertSame($p->redirect_url.'?lang=ar', $to);
         $mock = MockPayments::get($p->gateway_id);
         $this->assertSame([$this->merchantId, (int) round((float) $p->amount * 100), 'card', $p->merchant_reference, 'link'], [$mock['merchant'], $mock['amount'], $mock['method'], $mock['merchant_reference'], $mock['channel']]);
 
@@ -169,12 +169,18 @@ class LfeenPaymentsCheckoutTest extends TestCase
         $to = $this->get(route('store.lfeen', $req->token))->assertRedirect()->headers->get('Location');
         $p = OnlinePayment::sole();
         $this->assertSame(['lfeen', 'initiated', 'card'], [$p->gateway, $p->status, $p->method]);
-        $this->assertSame($p->redirect_url, $to);
+        $this->assertSame($p->redirect_url.'?lang=ar', $to);
         $this->assertSame('link', MockPayments::get($p->gateway_id)['channel']);
 
         // فتحه مرة أخرى (أو معاينة واتساب) يعيد الصفحة نفسها بلا دفعة جديدة
-        $this->get(route('store.lfeen', $req->token))->assertRedirect($p->redirect_url);
+        $this->get(route('store.lfeen', $req->token))->assertRedirect($p->redirect_url.'?lang=ar');
         $this->assertSame(1, OnlinePayment::count());
+        // لغة صفحة لفين من لغة صفحتنا لا من لغة جهاز الدافع، ولا تتكرر إن كانت في الرابط
+        app()->setLocale('en');
+        $this->assertSame($p->redirect_url.'?lang=en', Payments::checkoutUrl($p));
+        $this->assertSame('https://pay.lfeen.com/c/x?a=1&lang=ar', Payments::checkoutUrl($p->replicate()->fill(['redirect_url' => 'https://pay.lfeen.com/c/x?a=1']), 'ar'));
+        $this->assertSame('https://pay.lfeen.com/c/x?lang=en', Payments::checkoutUrl($p->replicate()->fill(['redirect_url' => 'https://pay.lfeen.com/c/x?lang=en'])));
+        app()->setLocale('ar');
 
         // يلغي العميل في صفحة لفين: يرجع إلى صفحتنا برسالة وطرق الدفع، لا إلى لفين مرة أخرى
         $back = $this->post(route('store.lfp.mock.decide', $p->gateway_id), ['action' => 'cancel'])->assertRedirect()->headers->get('Location');
@@ -263,7 +269,7 @@ class LfeenPaymentsCheckoutTest extends TestCase
         auth()->logout();
 
         // فتح الرابط من جديد يعيده إلى صفحة لفين المفتوحة نفسها، بلا دفعة جديدة ولا صفحة الرفض عندنا
-        $this->get(route('store.lfeen', $req->token))->assertRedirect($p->redirect_url);
+        $this->get(route('store.lfeen', $req->token))->assertRedirect($p->redirect_url.'?lang=ar');
         $this->assertSame(1, OnlinePayment::count());
 
         // الرفض الثاني بسبب آخر: مفتاح جديد فيُنبَّه الكاشير مرة أخرى (بسؤال لفين كل 20 ثانية بلا webhook)
@@ -348,7 +354,7 @@ class LfeenPaymentsCheckoutTest extends TestCase
         $p = OnlinePayment::where('online_order_id', $order->id)->sole();
         // صفحة لفين تعرض البطاقات وApple Pay، فلا تُعرض صفحة اختيار قبلها: الطلب يفتح صفحة لفين مباشرة
         $this->assertSame('lfeen', $p->gateway);
-        $this->assertSame($p->redirect_url, $res->json('url'));
+        $this->assertSame($p->redirect_url.'?lang=ar', $res->json('url'));
         $this->get($this->payAtLfeen($p))->assertOk()->assertSee('data-lfp-confirming', false);
         $this->assertSame('pending_payment', $order->fresh()->status);
 
@@ -371,7 +377,7 @@ class LfeenPaymentsCheckoutTest extends TestCase
         $order = OnlineOrder::latest('id')->firstOrFail();
         $p = OnlinePayment::where('online_order_id', $order->id)->sole();
         // المحاكي على نطاقنا: التحويل كما كان
-        $this->assertSame($p->redirect_url, LfeenPaymentController::payUrl($p));
+        $this->assertSame($p->redirect_url.'?lang=ar', LfeenPaymentController::payUrl($p));
 
         // صفحة دفع لفين الحقيقية (pay-test): ورقتها داخل صفحتنا بسكربت v1 من الأصل نفسه
         $p->update(['redirect_url' => 'https://pay-test.lfeen.com/c/AbCdEf123']);
@@ -389,11 +395,11 @@ class LfeenPaymentsCheckoutTest extends TestCase
         $this->assertSame('https://pay.lfeen.com/c/v1/lfeen-pay.js', LfeenGateway::embedScript($p));
         $p->update(['redirect_url' => 'https://evil.example/c/AbCdEf123']);
         $this->assertNull(LfeenGateway::embedScript($p));
-        $this->get($sheet)->assertRedirect('https://evil.example/c/AbCdEf123');
+        $this->get($sheet)->assertRedirect('https://evil.example/c/AbCdEf123?lang=ar');
         // الورقة موقوفة من الإعداد: التحويل
         $p->update(['redirect_url' => 'https://pay-test.lfeen.com/c/AbCdEf123']);
         config(['lfeenpay.embed' => false]);
-        $this->get($sheet)->assertRedirect('https://pay-test.lfeen.com/c/AbCdEf123');
+        $this->get($sheet)->assertRedirect('https://pay-test.lfeen.com/c/AbCdEf123?lang=ar');
         config(['lfeenpay.embed' => true]);
 
         // الورقة لا تُقفل الطلب: الدفعة المحسومة لا تفتح الورقة، والرجوع يسأل لفين

@@ -1,7 +1,7 @@
 {{-- ورقة دفع لفين داخل صفحتنا (TAS-3193): lfeen-pay.js من أصل صفحة الدفع نفسها، والمظهر واللغة من صفحتنا.
      رسالة الإغلاق ليست إثبات دفع: كل نتيجة تذهب إلى $returnUrl فيسأل الخادم لفين، إلا «أغلقها بلا دفع» فتبقى الدفعة مفتوحة
      ويختار الدافع المتابعة أو الإلغاء. إن لم يُحمَّل السكربت تُفتح صفحة الدفع نفسها كما كانت. --}}
-<div class="card space-y-3 text-center" data-lfp-sheet data-script="{{ $script }}" data-checkout="{{ $p->redirect_url }}" data-method="{{ $method }}"
+<div class="card space-y-3 text-center" data-lfp-sheet data-script="{{ $script }}" data-checkout="{{ $p->redirect_url }}" data-page="{{ \App\Payments\LfeenPayments\Payments::checkoutUrl($p) }}" data-method="{{ $method }}"
      data-return="{{ $returnUrl }}" data-lang="{{ app()->getLocale() === 'en' ? 'en' : 'ar' }}">
     <div data-lfp-state="open" class="space-y-3">
         <svg class="mx-auto size-10 animate-spin text-slate-400 motion-reduce:animate-none" fill="none" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" class="opacity-25"/><path d="M22 12a10 10 0 0 0-10-10" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
@@ -19,7 +19,7 @@
         <button type="button" class="btn btn-primary w-full" data-lfp-reopen>{{ __('متابعة الدفع') }}</button>
         <a href="{{ $cancelUrl }}" class="btn btn-ghost w-full border border-slate-300 dark:border-slate-700">{{ __('إلغاء الدفع والعودة') }}</a>
     </div>
-    <noscript><a href="{{ $p->redirect_url }}" class="btn btn-primary w-full">{{ __('متابعة الدفع') }}</a></noscript>
+    <noscript><a href="{{ \App\Payments\LfeenPayments\Payments::checkoutUrl($p) }}" class="btn btn-primary w-full">{{ __('متابعة الدفع') }}</a></noscript>
 </div>
 <script>
     (() => {
@@ -27,7 +27,7 @@
         const d = box.dataset;
         const show = state => box.querySelectorAll('[data-lfp-state]').forEach(el => { el.hidden = el.dataset.lfpState !== state; });
         // تعذّر تحميل الورقة: صفحة الدفع نفسها، ونتيجتها تعود إلى رابط الرجوع كالمعتاد
-        const page = () => location.replace(d.checkout);
+        const page = () => location.replace(d.page);
         let opened = false;
         const theme = () => document.documentElement.classList.contains('dark') ? 'dark' : 'light';
         // داخل الصفحة: البطاقة و3-D Secure هنا، وApple Pay يفتح صفحة لفين في التبويب نفسه، وكلاهما يعود إلى رابط الرجوع

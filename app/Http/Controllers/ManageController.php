@@ -12,6 +12,7 @@ use App\Models\FinancialAccount;
 use App\Models\Location;
 use App\Models\PaymentTerminal;
 use App\Models\WorkOrder;
+use App\Payments\LfeenPayments\Merchants;
 use App\Payments\Terminals\TerminalManager;
 use App\Platform\ActivityAccess;
 use App\Platform\PlanLimits;
@@ -219,6 +220,8 @@ class ManageController extends Controller
             $off && Activity::query()->where('establishment_id', $est->id)->whereIn('mode', $off)->update(['is_active' => false]);
         });
         app(LegalVerification::class)->submitted($est->refresh(), $legalBefore);
+        // العلامة أو الاسم تغيّر: يُرسل إلى بوابة لفين ما تغيّر فقط (لا شيء إن لم تكن المنشأة مسجلة)
+        $est->wasChanged(['name', 'name_en', 'brand_name', 'brand_name_en']) && defer(fn () => app(Merchants::class)->syncQuietly($est));
 
         return back()->with('status', __('تم حفظ بيانات المنشأة.'));
     }

@@ -101,6 +101,21 @@ class Payments
     }
 
     /**
+     * صفحة دفع لفين بلغة صفحتنا (?lang=ar|en). بلا lang تتبع لغة جهاز الدافع، فيرى العميل السعودي بجوال إنجليزي صفحة إنجليزية
+     * (ميادة 14/12). الوضع الفاتح والداكن يُترك لصفحة لفين (auto). ما لا يمر بلفين يبقى رابطه كما هو.
+     */
+    public static function checkoutUrl(OnlinePayment $p, ?string $lang = null): ?string
+    {
+        $url = $p->redirect_url;
+        if ($p->gateway !== 'lfeen' || ! $url || preg_match('/[?&]lang=/', $url)) {
+            return $url;
+        }
+        $lang ??= app()->getLocale() === 'en' ? 'en' : 'ar';
+
+        return $url.(str_contains($url, '?') ? '&' : '?').'lang='.$lang;
+    }
+
+    /**
      * سكربت ورقة الدفع (lfeen-pay.js v1) لدفعة لفين لم تُحسم بعد، من أصل صفحة الدفع نفسها (pay-test أو pay)، أو null
      * فيُحوَّل الدافع إلى الصفحة كما كان (المحاكي، أو أصل غير معروف، أو الورقة موقوفة) (TAS-3193)
      */

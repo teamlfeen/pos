@@ -97,7 +97,7 @@ class BillingController extends Controller
         // عبر بوابة دفع لفين (TAS-3042) أو تابي وتمارا (TAS-3178): التحويل إلى صفحة المزود
         if ($payment->gateway === 'lfeen' || $payment->redirect_url) {
             // لفين: ورقتها داخل صفحتنا إن أمكن (TAS-3193)، وإلا صفحتها
-            $url = LfeenPayments::embedScript($payment) ? route('subscription.checkout', $payment) : $payment->redirect_url;
+            $url = LfeenPayments::embedScript($payment) ? route('subscription.checkout', $payment) : LfeenPayments::checkoutUrl($payment);
 
             return $request->wantsJson() ? response()->json(['redirect' => $url]) : redirect()->away($url);
         }
@@ -118,7 +118,7 @@ class BillingController extends Controller
                     'returnUrl' => route('subscription.result', $payment), 'cancelUrl' => route('subscription.show')]);
             }
 
-            return ! $payment->isFinal() && $payment->redirect_url ? redirect()->away($payment->redirect_url) : redirect()->route('subscription.result', $payment);
+            return ! $payment->isFinal() && $payment->redirect_url ? redirect()->away(LfeenPayments::checkoutUrl($payment)) : redirect()->route('subscription.result', $payment);
         }
         if ($payment->isFinal() || $payment->status === 'pending' || ! $payment->checkout_id) {
             return redirect()->route('subscription.result', $payment);

@@ -6,6 +6,7 @@ use App\Models\OnlinePayment;
 use App\Models\PayRequest;
 use App\Payments\GatewayException;
 use App\Payments\HyperPay;
+use App\Payments\LfeenPayments\Payments;
 use App\Payments\PaymentLinkException;
 use App\Services\Bookings;
 use App\Services\MenuPayments;
@@ -73,7 +74,7 @@ class InvoicePayController extends Controller
         $open = OnlinePayment::where('pay_request_id', $req->id)->where('gateway', 'lfeen')->where('status', 'initiated')->whereNotNull('redirect_url')
             ->where('link_expires_at', '>', now()->addMinutes(5))->latest('id')->first();
         if ($open && ($open = $this->payments->verify($open))->status === 'initiated') {
-            return $open->redirect_url;
+            return Payments::checkoutUrl($open);
         }
         if ($open && $req->refresh()->state() !== 'open') {
             return null; // دُفعت للتو: صفحتنا تعرض النتيجة
@@ -91,7 +92,7 @@ class InvoicePayController extends Controller
         }
         Log::info('POS pay link: payer sent straight to the gateway page', ['request' => $req->id, 'payment' => $p->id]);
 
-        return $p->gateway === 'lfeen' ? $p->redirect_url : null;
+        return $p->gateway === 'lfeen' ? Payments::checkoutUrl($p) : null;
     }
 
     /** العميل يختار الطريقة: البطاقة إلى نموذجها في الصفحة، وتابي وتمارا إلى صفحة المزود */
@@ -107,7 +108,7 @@ class InvoicePayController extends Controller
         Log::info('POS pay link: payer started', ['request' => $req->id, 'method' => $p->method]);
 
         // صفحة لفين مباشرة بلا ورقة وسيطة على نطاقنا (TAS-3362)
-        return $p->redirect_url ? redirect()->away($p->gateway === 'lfeen' ? $p->redirect_url : LfeenPaymentController::payUrl($p)) : redirect(StoreDomain::route('store.lfeen.card', [$req->token, $p->public_id]));
+        return $p->redirect_url ? redirect()->away($p->gateway === 'lfeen' ? Payments::checkoutUrl($p) : LfeenPaymentController::payUrl($p)) : redirect(StoreDomain::route('store.lfeen.card', [$req->token, $p->public_id]));
     }
 
     /** «تأكيد ودفع الآن» بالبطاقة البنكية على رابط فاتورة نقطة البيع (TAS-3015) */
