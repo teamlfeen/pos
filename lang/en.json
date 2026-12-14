@@ -20691,5 +20691,8 @@
     "أواني وأدوات مطبخ وتخزين ومنظفات وورقيات وإضاءة": "Cookware, kitchen tools, storage, cleaning supplies, paper goods and lighting",
     "مُلغى": "Revoked",
     "آخرها": "latest",
-    "الرئيسي": "Primary"
+    "الرئيسي": "Primary",
+    "محرك الويب": "Web engine",
+    "محرك الويب قديم": "Web engine out of date",
+    "أقدم من Chrome :min. حدّث «Android System WebView» في الجهاز.": "Older than Chrome :min. Update “Android System WebView” on the device."
 }

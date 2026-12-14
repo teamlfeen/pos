@@ -19,7 +19,33 @@ class ApiSession extends Model
 
     protected function casts(): array
     {
-        return ['expires_at' => 'datetime', 'last_used_at' => 'datetime', 'revoked_at' => 'datetime'];
+        return ['expires_at' => 'datetime', 'last_used_at' => 'datetime', 'revoked_at' => 'datetime', 'device' => 'array'];
+    }
+
+    /** أقدم محرك ويب تعمل عليه الصفحات بتنسيقها الكامل (TAS-3482)، وهو حد التنبيه في التطبيق */
+    public const MIN_WEBVIEW = 111;
+
+    /** الطراز ونظام التشغيل من بيانات الجهاز: «VSTC V2s · Android 11» */
+    public function deviceLabel(): ?string
+    {
+        $d = $this->device ?? [];
+        $model = trim(($d['manufacturer'] ?? '').' '.($d['model'] ?? ''));
+        $parts = array_filter([$model, isset($d['android']) ? 'Android '.$d['android'] : null]);
+
+        return $parts ? implode(' · ', $parts) : null;
+    }
+
+    /** الإصدار الرئيسي لمحرك الويب (97 من 97.0.4692.98) */
+    public function webviewMajor(): ?int
+    {
+        return preg_match('/^(\d+)\./', (string) ($this->device['webview'] ?? ''), $m) ? (int) $m[1] : null;
+    }
+
+    public function webviewOld(): bool
+    {
+        $major = $this->webviewMajor();
+
+        return $major !== null && $major < self::MIN_WEBVIEW;
     }
 
     public function getRouteKeyName(): string

@@ -8,9 +8,12 @@ use App\Models\Role;
 use App\Models\User;
 use App\Services\ApiSessions;
 use App\Services\LoginSecurity;
+use App\Support\Addons;
 use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
 /** دخول تطبيق الموظف: جلسة لكل جهاز بأكسس توكن قصير ورفرش يُستبدل مع كل تجديد (TAS-3066، ApiSessions) */
@@ -195,9 +198,16 @@ class AuthController extends Controller
             'sunmi_service' => ['nullable', 'boolean'],
             'printer_packages' => ['nullable', 'array', 'max:20'], 'printer_packages.*' => ['string', 'max:120'],
             'print_services' => ['nullable', 'array', 'max:20'], 'print_services.*' => ['string', 'max:120'],
+            // محرك الويب في الجهاز (TAS-3482)
+            'webview' => ['nullable', 'string', 'max:40'], 'webview_package' => ['nullable', 'string', 'max:120'],
         ]);
         $u = $request->user();
-        \Illuminate\Support\Facades\Log::info('staff-device', $data + ['user_id' => $u->id, 'establishment_id' => $u->establishment_id]);
+        Log::info('staff-device', $data + ['user_id' => $u->id, 'establishment_id' => $u->establishment_id]);
+        // على جلسة الجهاز: يراها التاجر في حسابه والمنصة في سجل المتجر
+        ApiSessions::current($request)?->forceFill(['device' => array_filter(
+            Arr::only($data, ['manufacturer', 'brand', 'model', 'android', 'app_version', 'webview', 'webview_package']),
+            fn ($v) => $v !== null && $v !== '',
+        )])->saveQuietly();
 
         return response()->json(['ok' => true]);
     }
@@ -215,9 +225,9 @@ class AuthController extends Controller
             'permissions' => array_values(array_filter(Role::keys(), fn ($p) => $user->can($p))),
             'establishment' => ['id' => $est->id, 'name' => $est->name, 'name_en' => $est->name_en, 'brand' => $est->displayBrand(), 'vat_number' => $est->vat_number, 'prices_include_vat' => (bool) $est->prices_include_vat, 'currency' => 'SAR',
                 // إضافة الورشة: يظهر «استلام السيارات» لموظف المعاينة في التطبيق (TAS-3285)
-                'workshop' => \App\Support\Addons::on($est, 'workshop'),
+                'workshop' => Addons::on($est, 'workshop'),
                 // شركة الشحن: تظهر «الشحنات» في التطبيق (TAS-3370)
-                'courier' => \App\Support\Addons::chosen($est, 'courier') && \App\Support\Addons::on($est, 'courier')],
+                'courier' => Addons::chosen($est, 'courier') && Addons::on($est, 'courier')],
             'branches' => Branch::whereIn('id', $user->branchIds())->orderBy('code')->get(['id', 'public_id', 'code', 'name'])->toArray(),
         ];
     }

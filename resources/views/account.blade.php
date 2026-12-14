@@ -108,6 +108,7 @@
                         <div class="min-w-0 flex-1">
                             <div class="text-sm font-medium">{{ __('تطبيق الموظف') }} · {{ ['android' => 'Android', 'ios' => 'iPhone', 'web' => __('المتصفح')][$a->platform] ?? $a->device_name }}</div>
                             <div class="text-xs text-slate-500"><bdi dir="ltr">{{ $a->ip ?? '—' }}</bdi> · {{ $a->seen_at->gt(now()->subMinute()) ? __('الآن') : $a->seen_at->diffForHumans() }} · {{ __('تنتهي :date', ['date' => $a->expires_at->translatedFormat('j M')]) }}</div>
+                            @include('partials.app-device', ['s' => $a])
                         </div>
                         <form method="post" action="{{ route('me.account.end-app', $a->public_id) }}" onsubmit="return confirm(@js(__('إنهاء جلسة التطبيق على هذا الجهاز؟ سيُطلب منه تسجيل الدخول من جديد.')))">
                             @csrf

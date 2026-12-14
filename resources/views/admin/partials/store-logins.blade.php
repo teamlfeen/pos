@@ -25,7 +25,7 @@
             @forelse ($record['appSessions'] as $s)
                 @php $live = ! $s->revoked_at && $s->expires_at?->isFuture(); @endphp
                 <tr>
-                    <td><span class="block">{{ $s->device_name }}</span>@if ($s->platform)<span class="block text-xs text-slate-500" dir="ltr">{{ $s->platform }}</span>@endif</td>
+                    <td><span class="block">{{ $s->device_name }}</span>@if ($s->platform)<span class="block text-xs text-slate-500" dir="ltr">{{ $s->platform }}</span>@endif @include('partials.app-device')</td>
                     <td>{{ $s->user?->name ?? '—' }}</td>
                     <td class="whitespace-nowrap"><bdi>{{ ($s->last_used_at ?? $s->created_at)?->timezone($tz)->format('Y-m-d H:i') }}</bdi></td>
                     <td><span @class(['badge', 'badge-good' => $live])>{{ $live ? __('نشط') : ($s->revoked_at ? __('مُلغى') : __('منتهٍ')) }}</span></td>

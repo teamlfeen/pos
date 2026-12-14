@@ -3,12 +3,13 @@
 namespace Tests\Feature;
 
 use App\Models\ApiSession;
+use App\Models\PlatformAdmin;
 use App\Models\User;
 use App\Services\AccountSecurity;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Testing\TestResponse;
 use Illuminate\Support\Carbon;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 /** جلسات API v1 (TAS-3066): أكسس 60 دقيقة، ورفرش يُستبدل والجلسة 90 يومًا من آخر تجديد، وكشف إعادة الاستخدام، والأجهزة المتصلة */
@@ -156,5 +157,34 @@ class ApiSessionsTest extends TestCase
         $owner = User::query()->where('role', 'owner')->whereNotNull('establishment_id')->firstOrFail();
         $t = $this->login('phone-9');
         $this->actingAs($owner)->post(route('me.account.end-app', $t['session_id']))->assertNotFound();
+    }
+
+    /** بيانات الجهاز ونسخة محرك الويب على جلسته (TAS-3482): يراها التاجر في حسابه والمنصة في سجل المتجر، بشارة للمحرك القديم */
+    public function test_device_info_is_kept_on_the_app_session_and_flags_an_old_web_engine(): void
+    {
+        $t = $this->login();
+        $this->as($t['access_token'], 'POST', '/api/v1/device-info', [
+            'manufacturer' => 'Rewaa', 'brand' => 'Rewaa', 'model' => 'V10 POS', 'android' => '11', 'app_version' => '1.7.3',
+            'webview' => '97.0.4692.98', 'webview_package' => 'com.google.android.webview', 'printer_packages' => [],
+        ])->assertOk();
+
+        $session = ApiSession::where('public_id', $t['session_id'])->firstOrFail();
+        $this->assertSame('97.0.4692.98', $session->device['webview']);
+        $this->assertArrayNotHasKey('printer_packages', $session->device);
+        $this->assertSame('Rewaa V10 POS · Android 11', $session->deviceLabel());
+        $this->assertSame(97, $session->webviewMajor());
+        $this->assertTrue($session->webviewOld());
+
+        $this->app['auth']->forgetGuards();
+        $this->actingAs($this->user)->get(route('me.account'))->assertOk()
+            ->assertSee('Rewaa V10 POS · Android 11')->assertSee('Chrome 97')->assertSee('data-webview-old', false);
+        $admin = PlatformAdmin::query()->firstOrFail();
+        $this->actingAs($admin, 'platform')->get(route('admin.stores.show', $this->user->establishment))->assertOk()
+            ->assertSee('Chrome 97')->assertSee('data-webview-old', false);
+
+        // محرك حديث: بلا شارة
+        $this->as($t['access_token'], 'POST', '/api/v1/device-info', ['webview' => '131.0.6778.135'])->assertOk();
+        $this->assertFalse($session->fresh()->webviewOld());
+        $this->as($t['access_token'], 'POST', '/api/v1/device-info', ['webview' => str_repeat('9', 41)])->assertUnprocessable();
     }
 }
