@@ -60,7 +60,7 @@ class ExtraCharges
                 }
 
                 return SubscriptionCharge::create([
-                    'establishment_id' => $estId, 'subscription_id' => $sub->id, 'added' => self::diff($ctx['state'], $state), 'state' => $state,
+                    'establishment_id' => $estId, 'subscription_id' => $sub->id, 'added' => self::diff($ctx['state'], $state, $sub->cycle), 'state' => $state,
                     'before_total' => $ctx['covered'], 'after_total' => $now, 'fraction' => $ctx['fraction'],
                     'amount' => round(($now - $ctx['covered']) * $ctx['fraction'], 2), 'period_to' => $sub->ends_at,
                 ]);
@@ -110,13 +110,15 @@ class ExtraCharges
     }
 
     /** ما زاد بين حالتين: الخدمات المضافة وزيادة الفروع والصناديق والمستخدمين */
-    private static function diff(array $from, array $to): array
+    private static function diff(array $from, array $to, string $cycle): array
     {
+        // الصناديق والمستخدمون بما زاد على المشمول (لا بالعدد كله: الصندوق الثاني مشمول)
+        $q = fn (array $st) => ServicePricing::quote((array) ($st['services'] ?? []), $cycle, $st);
+        [$a, $b] = [$q($from), $q($to)];
         $out = ['services' => array_values(array_diff($to['services'] ?? [], $from['services'] ?? []))];
-        foreach (['branches', 'registers', 'users'] as $k) {
-            $d = (int) ($to[$k] ?? 0) - (int) ($from[$k] ?? 0);
-            if ($d > 0) {
-                $out[$k] = $d;
+        foreach (['branches' => [(int) ($from['branches'] ?? 1), (int) ($to['branches'] ?? 1)], 'registers' => [$a['extra_registers'], $b['extra_registers']], 'users' => [$a['extra_users'], $b['extra_users']]] as $k => [$x, $y]) {
+            if ($y > $x) {
+                $out[$k] = $y - $x;
             }
         }
 
