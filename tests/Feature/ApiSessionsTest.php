@@ -159,7 +159,7 @@ class ApiSessionsTest extends TestCase
         $this->actingAs($owner)->post(route('me.account.end-app', $t['session_id']))->assertNotFound();
     }
 
-    /** بيانات الجهاز ونسخة محرك الويب على جلسته (TAS-3482): يراها التاجر في حسابه والمنصة في سجل المتجر، بشارة للمحرك القديم */
+    /** بيانات الجهاز على جلسته (TAS-3482): يراها التاجر في حسابه، ونسخة محرك الويب للدعم في سجل المتجر بلوحة المنصة */
     public function test_device_info_is_kept_on_the_app_session_and_flags_an_old_web_engine(): void
     {
         $t = $this->login();
@@ -176,8 +176,9 @@ class ApiSessionsTest extends TestCase
         $this->assertTrue($session->webviewOld());
 
         $this->app['auth']->forgetGuards();
+        // التاجر يرى الجهاز فقط، ومحرك الويب للدعم في لوحة المنصة (لا نطلب منه تحديثه)
         $this->actingAs($this->user)->get(route('me.account'))->assertOk()
-            ->assertSee('Rewaa V10 POS · Android 11')->assertSee('Chrome 97')->assertSee('data-webview-old', false);
+            ->assertSee('Rewaa V10 POS · Android 11')->assertDontSee('Chrome 97')->assertDontSee('data-webview-old', false);
         $admin = PlatformAdmin::query()->firstOrFail();
         $this->actingAs($admin, 'platform')->get(route('admin.stores.show', $this->user->establishment))->assertOk()
             ->assertSee('Chrome 97')->assertSee('data-webview-old', false);

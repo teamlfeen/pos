@@ -20693,6 +20693,6 @@
     "آخرها": "latest",
     "الرئيسي": "Primary",
     "محرك الويب": "Web engine",
-    "محرك الويب قديم": "Web engine out of date",
-    "أقدم من Chrome :min. حدّث «Android System WebView» في الجهاز.": "Older than Chrome :min. Update “Android System WebView” on the device."
+    "محرك قديم: النسخة المتوافقة": "Old engine: compatible build",
+    "أقدم من Chrome :min: تعمل الصفحات عليه بالنسخة المتوافقة.": "Older than Chrome :min: the pages run on it with the compatible build."
 }

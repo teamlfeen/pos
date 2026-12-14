@@ -22,7 +22,7 @@ class ApiSession extends Model
         return ['expires_at' => 'datetime', 'last_used_at' => 'datetime', 'revoked_at' => 'datetime', 'device' => 'array'];
     }
 
-    /** أقدم محرك ويب تعمل عليه الصفحات بتنسيقها الكامل (TAS-3482)، وهو حد التنبيه في التطبيق */
+    /** أقدم محرك ويب تعمل عليه الصفحات بتنسيقها الكامل، والأقدم يأخذ النسخة المتوافقة (BUG-4064). للتشخيص في لوحة المنصة (TAS-3482) */
     public const MIN_WEBVIEW = 111;
 
     /** الطراز ونظام التشغيل من بيانات الجهاز: «VSTC V2s · Android 11» */
