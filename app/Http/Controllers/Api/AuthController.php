@@ -204,10 +204,12 @@ class AuthController extends Controller
         $u = $request->user();
         Log::info('staff-device', $data + ['user_id' => $u->id, 'establishment_id' => $u->establishment_id]);
         // على جلسة الجهاز: يراها التاجر في حسابه والمنصة في سجل المتجر
-        ApiSessions::current($request)?->forceFill(['device' => array_filter(
-            Arr::only($data, ['manufacturer', 'brand', 'model', 'android', 'app_version', 'webview', 'webview_package']),
-            fn ($v) => $v !== null && $v !== '',
-        )])->saveQuietly();
+        if ($session = ApiSessions::current($request)) {
+            $session->forceFill(['device' => array_merge($session->device ?? [], array_filter(
+                Arr::only($data, ['manufacturer', 'brand', 'model', 'android', 'app_version', 'webview', 'webview_package']),
+                fn ($v) => $v !== null && $v !== '',
+            ))])->saveQuietly();
+        }
 
         return response()->json(['ok' => true]);
     }

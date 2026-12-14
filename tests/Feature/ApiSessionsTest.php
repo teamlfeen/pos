@@ -185,6 +185,7 @@ class ApiSessionsTest extends TestCase
         // محرك حديث: بلا شارة
         $this->as($t['access_token'], 'POST', '/api/v1/device-info', ['webview' => '131.0.6778.135'])->assertOk();
         $this->assertFalse($session->fresh()->webviewOld());
+        $this->assertSame('V10 POS', $session->fresh()->device['model']); // الإرسال الجزئي لا يمسح ما سبق
         $this->as($t['access_token'], 'POST', '/api/v1/device-info', ['webview' => str_repeat('9', 41)])->assertUnprocessable();
     }
 }
