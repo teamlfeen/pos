@@ -34,9 +34,34 @@
                 </tbody>
             </table>
         </div>
+        {{-- الرسائل الأساسية على المنصة حسب خدمات الاشتراك وفروعه (TAS-3498) --}}
+        <fieldset class="rounded-xl border border-slate-200 p-4 dark:border-slate-800" data-basic-tiers>
+            <legend class="px-1 text-sm font-bold">{{ __('الرسائل الأساسية المجانية حسب الخدمات') }}</legend>
+            <p class="text-xs text-slate-500">{{ __('رمز الدخول والتحقق وروابط الدفع. ما زاد على الحد يُخصم من رصيد المتجر، ولا يتوقف الإرسال إلا بنفاد الرصيد.') }}</p>
+            <div class="mt-3 overflow-x-auto">
+                <table class="table text-sm">
+                    <thead><tr><th>{{ __('الاشتراك') }}</th><th>{{ __('الحد اليومي') }}</th><th>{{ __('الحد الشهري') }}</th></tr></thead>
+                    <tbody>
+                    @foreach ([__('خدمة واحدة'), __('خدمتان'), __('ثلاث خدمات')] as $i => $label)
+                        <tr><td class="whitespace-nowrap">{{ $label }}</td>
+                            <td><input name="basic_tiers[{{ $i }}][daily]" type="number" min="0" class="input w-28" value="{{ old("basic_tiers.$i.daily", $settings['basic_tiers'][$i]['daily'] ?? 0) }}" required aria-label="{{ __('الحد اليومي') }}"></td>
+                            <td><input name="basic_tiers[{{ $i }}][monthly]" type="number" min="0" class="input w-28" value="{{ old("basic_tiers.$i.monthly", $settings['basic_tiers'][$i]['monthly'] ?? 0) }}" required aria-label="{{ __('الحد الشهري') }}"></td></tr>
+                    @endforeach
+                        <tr><td class="whitespace-nowrap">{{ __('كل فرع إضافي') }}</td>
+                            <td><input name="basic_branch[daily]" type="number" min="0" class="input w-28" value="{{ old('basic_branch.daily', $settings['basic_branch']['daily']) }}" required aria-label="{{ __('الحد اليومي') }}"></td>
+                            <td><input name="basic_branch[monthly]" type="number" min="0" class="input w-28" value="{{ old('basic_branch.monthly', $settings['basic_branch']['monthly']) }}" required aria-label="{{ __('الحد الشهري') }}"></td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="mt-3 max-w-xs">
+                <label class="label" for="phone-hourly">{{ __('حد الرقم الواحد في الساعة') }}</label>
+                <input id="phone-hourly" name="phone_hourly" type="number" min="0" class="input" value="{{ old('phone_hourly', $settings['phone_hourly']) }}" required>
+                <p class="mt-1 text-xs text-slate-500">{{ __('حماية من الإساءة: بعده لا يُرسل رمز آخر إلى الرقم نفسه في الساعة.') }}</p>
+            </div>
+        </fieldset>
         <div class="grid gap-4 sm:grid-cols-3">
             <div>
-                <label class="label" for="basic-daily">{{ __('الحد اليومي للرسائل الأساسية لكل متجر') }}</label>
+                <label class="label" for="basic-daily">{{ __('الحد اليومي للرسائل الأساسية (الاشتراك القديم بالباقة)') }}</label>
                 <input id="basic-daily" name="basic_daily" type="number" min="0" class="input" value="{{ old('basic_daily', $settings['basic_daily']) }}" required>
                 <p class="mt-1 text-xs text-slate-500">{{ __('يمنع إساءة الاستخدام. ما زاد عليه يُخصم من رصيد المتجر.') }}</p>
             </div>

@@ -23,7 +23,12 @@ class MessageCredits
         // سعر الرسالة على المنشأة، وتكلفتها على المنصة لدى المزوّد (للتقرير)
         'price' => ['sms' => 0.08, 'whatsapp' => 0.06, 'call' => 0.30],
         'cost' => ['sms' => 0.045, 'whatsapp' => 0.035, 'call' => 0.18],
-        'basic_daily' => 300,
+        'basic_daily' => 300, // للاشتراك القديم بالباقة
+        // الرسائل الأساسية على المنصة للاشتراك بالخدمات (TAS-3498): حد يومي وشهري حسب عدد الخدمات، ويزيد لكل فرع إضافي
+        'basic_tiers' => [['daily' => 20, 'monthly' => 300], ['daily' => 40, 'monthly' => 600], ['daily' => 60, 'monthly' => 1000]],
+        'basic_branch' => ['daily' => 10, 'monthly' => 100],
+        // حد الرقم الواحد من الرسائل الأساسية في الساعة (حماية من الإساءة، فوق حد المنشأة)
+        'phone_hourly' => 5,
         'low_alert' => 10,
         'welcome' => 10, // رصيد ترحيبي لكل متجر جديد
         'packs' => [['amount' => 50, 'bonus' => 0], ['amount' => 100, 'bonus' => 0], ['amount' => 250, 'bonus' => 5], ['amount' => 500, 'bonus' => 10]],
@@ -32,13 +37,16 @@ class MessageCredits
         'custom_max' => 5000,
     ];
 
-    /** @return array{price: array<string,float>, cost: array<string,float>, basic_daily: int, low_alert: float, welcome: float, packs: list<array{amount: float, bonus: float}>, custom_min: float, custom_max: float} */
+    /** @return array{price: array<string,float>, cost: array<string,float>, basic_daily: int, basic_tiers: list<array{daily:int,monthly:int}>, basic_branch: array{daily:int,monthly:int}, phone_hourly: int, low_alert: float, welcome: float, packs: list<array{amount: float, bonus: float}>, custom_min: float, custom_max: float} */
     public static function settings(): array
     {
         $s = PlatformSetting::get('messaging') + self::DEFAULTS;
         $s['price'] = array_map('floatval', ((array) $s['price']) + self::DEFAULTS['price']);
         $s['cost'] = array_map('floatval', ((array) $s['cost']) + self::DEFAULTS['cost']);
         $s['basic_daily'] = (int) $s['basic_daily'];
+        $s['basic_tiers'] = array_values(array_map(fn ($t) => ['daily' => (int) $t['daily'], 'monthly' => (int) $t['monthly']], (array) $s['basic_tiers'])) ?: self::DEFAULTS['basic_tiers'];
+        $s['basic_branch'] = array_map('intval', ((array) $s['basic_branch']) + self::DEFAULTS['basic_branch']);
+        $s['phone_hourly'] = (int) $s['phone_hourly'];
         $s['low_alert'] = (float) $s['low_alert'];
         $s['welcome'] = (float) $s['welcome'];
         $s['packs'] = array_values(array_map(fn ($p) => ['amount' => (float) $p['amount'], 'bonus' => (float) ($p['bonus'] ?? 0)], (array) $s['packs']));
@@ -142,6 +150,50 @@ class MessageCredits
     {
         return MessageLog::query()->where('establishment_id', $estId)->where('tier', 'basic')->where('status', 'sent')->where('cost', 0)
             ->where('created_at', '>=', now(config('app.display_timezone'))->startOfDay()->timezone(config('app.timezone')))->count(); // created_at بتوقيت التطبيق
+    }
+
+    /**
+     * حد الرسائل الأساسية المجانية للمنشأة (TAS-3498): بعدد خدمات اشتراكها (أعلى درجة إن زادت) وفروعها الإضافية،
+     * والشهري null للاشتراك القديم بالباقة (يبقى له الحد اليومي العام).
+     *
+     * @return array{daily: int, monthly: ?int}
+     */
+    public static function basicLimits(int $estId): array
+    {
+        $s = self::settings();
+        $services = \App\Models\Subscription::query()->where('establishment_id', $estId)->value('services');
+        $services = is_string($services) ? json_decode($services, true) : $services;
+        if (! $services) {
+            return ['daily' => $s['basic_daily'], 'monthly' => null];
+        }
+        $tier = $s['basic_tiers'][min(count($services), count($s['basic_tiers'])) - 1];
+        $extra = max(0, DB::table('branches')->where('establishment_id', $estId)->whereNull('deleted_at')->count() - 1);
+
+        return ['daily' => $tier['daily'] + $extra * $s['basic_branch']['daily'], 'monthly' => $tier['monthly'] + $extra * $s['basic_branch']['monthly']];
+    }
+
+    /** الرسائل الأساسية المجانية المرسلة هذا الشهر (بتوقيت العرض) */
+    public static function basicMonth(int $estId): int
+    {
+        return MessageLog::query()->where('establishment_id', $estId)->where('tier', 'basic')->where('status', 'sent')->where('cost', 0)
+            ->where('created_at', '>=', now(config('app.display_timezone'))->startOfMonth()->timezone(config('app.timezone')))->count();
+    }
+
+    /** هل الرسالة الأساسية التالية مجانية على المنصة (في الحد اليومي والشهري) */
+    public static function basicFree(int $estId): bool
+    {
+        $l = self::basicLimits($estId);
+
+        return self::basicToday($estId) < $l['daily'] && ($l['monthly'] === null || self::basicMonth($estId) < $l['monthly']);
+    }
+
+    /** هل بلغ الرقم حده من الرسائل الأساسية في الساعة الأخيرة */
+    public static function phoneCapped(?int $estId, string $phone): bool
+    {
+        $max = self::settings()['phone_hourly'];
+
+        return $max > 0 && MessageLog::query()->where('tier', 'basic')->where('status', 'sent')->where('phone', mb_substr($phone, 0, 20))
+            ->when($estId, fn ($q) => $q->where('establishment_id', $estId))->where('created_at', '>=', now()->subHour())->count() >= $max;
     }
 
     private static function row(int $estId): MessageBalance

@@ -43,7 +43,7 @@ class Outbox
 
     public const TIERS = ['basic' => 'أساسية', 'secondary' => 'ثانوية'];
 
-    public const REASONS = ['no_balance' => 'الرصيد لا يكفي', 'daily_limit' => 'تجاوزت الحد اليومي والرصيد لا يكفي', 'send_failed' => 'تعذّر الإرسال'];
+    public const REASONS = ['no_balance' => 'الرصيد لا يكفي', 'daily_limit' => 'تجاوزت الحد اليومي والرصيد لا يكفي', 'phone_limit' => 'تجاوز الرقم حد الرموز في الساعة', 'send_failed' => 'تعذّر الإرسال'];
 
     public static function tier(string $kind): string
     {
@@ -57,7 +57,7 @@ class Outbox
             return false;
         }
         $estId = $est instanceof Establishment ? $est->id : $est;
-        if (! $estId || (self::tier($kind) === 'basic' && MessageCredits::basicToday($estId) < MessageCredits::settings()['basic_daily'])) {
+        if (! $estId || (self::tier($kind) === 'basic' && MessageCredits::basicFree($estId))) {
             return true;
         }
 
@@ -96,8 +96,15 @@ class Outbox
             return true;
         }
 
-        // على المنصة: رسائلها، والأساسية حتى الحد اليومي للمنشأة
-        if (! $estId || ($tier === 'basic' && MessageCredits::basicToday($estId) < $s['basic_daily'])) {
+        // حد الرقم الواحد من الأساسية في الساعة (TAS-3498): يمنع إغراق رقم بالرموز ولو بقي حد المنشأة أو رصيدها
+        if ($tier === 'basic' && MessageCredits::phoneCapped($estId, $phone)) {
+            $log('blocked', 0, 'phone_limit');
+
+            return false;
+        }
+
+        // على المنصة: رسائلها، والأساسية حتى حد المنشأة اليومي والشهري (حسب خدماتها وفروعها)
+        if (! $estId || ($tier === 'basic' && MessageCredits::basicFree($estId))) {
             $ok = self::deliver($channel, $phone, $text);
             $log($ok ? 'sent' : 'failed', 0, $ok ? null : 'send_failed');
 

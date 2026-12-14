@@ -32,6 +32,8 @@ class MessageCreditController extends Controller
             'lowAlert' => MessageCredits::lowAlert($est),
             'ownAlert' => MessageBalance::query()->where('establishment_id', $est->id)->value('low_alert'),
             'basicToday' => MessageCredits::basicToday($est->id),
+            'basicMonth' => MessageCredits::basicMonth($est->id),
+            'basicLimits' => MessageCredits::basicLimits($est->id),
             'usage' => MessageCredits::usage($est, $monthFrom, now()),
             'logs' => MessageLog::query()->where('establishment_id', $est->id)
                 ->when($data['tier'] ?? null, fn ($q, $t) => $q->where('tier', $t))

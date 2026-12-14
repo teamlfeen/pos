@@ -52,12 +52,16 @@ class MessagingController extends Controller
         $channels = array_keys(MessageCredits::CHANNELS);
         $rules = ['basic_daily' => ['required', 'integer', 'min:0', 'max:100000'], 'low_alert' => ['required', 'numeric', 'min:0', 'max:100000'], 'welcome' => ['required', 'numeric', 'min:0', 'max:100000'],
             'packs' => ['required', 'array', 'min:1', 'max:6'], 'packs.*.amount' => ['required', 'numeric', 'min:1', 'max:100000'], 'packs.*.bonus' => ['nullable', 'numeric', 'min:0', 'max:100'],
-            'custom_min' => ['nullable', 'numeric', 'min:1', 'max:100000'], 'custom_max' => ['nullable', 'numeric', 'min:1', 'max:100000']];
+            'custom_min' => ['nullable', 'numeric', 'min:1', 'max:100000'], 'custom_max' => ['nullable', 'numeric', 'min:1', 'max:100000'],
+            // حدود الرسائل الأساسية للاشتراك بالخدمات (TAS-3498): لخدمة وخدمتين وثلاث، وزيادة الفرع، وحد الرقم في الساعة
+            'basic_tiers' => ['nullable', 'array', 'size:3'], 'basic_tiers.*.daily' => ['required_with:basic_tiers', 'integer', 'min:0', 'max:100000'], 'basic_tiers.*.monthly' => ['required_with:basic_tiers', 'integer', 'min:0', 'max:1000000'],
+            'basic_branch.daily' => ['nullable', 'integer', 'min:0', 'max:100000'], 'basic_branch.monthly' => ['nullable', 'integer', 'min:0', 'max:1000000'], 'phone_hourly' => ['nullable', 'integer', 'min:0', 'max:1000']];
         foreach ($channels as $c) {
             $rules["price.$c"] = ['required', 'numeric', 'min:0', 'max:100'];
             $rules["cost.$c"] = ['required', 'numeric', 'min:0', 'max:100'];
         }
-        $data = $request->validate($rules, [], ['basic_daily' => __('الحد اليومي'), 'low_alert' => __('حد التنبيه'), 'welcome' => __('الرصيد الترحيبي'), 'packs.*.amount' => __('مبلغ الباقة'), 'custom_min' => __('أقل مبلغ يختاره التاجر'), 'custom_max' => __('أعلى مبلغ يختاره التاجر')]);
+        $data = $request->validate($rules, [], ['basic_daily' => __('الحد اليومي'), 'low_alert' => __('حد التنبيه'), 'welcome' => __('الرصيد الترحيبي'), 'packs.*.amount' => __('مبلغ الباقة'), 'custom_min' => __('أقل مبلغ يختاره التاجر'), 'custom_max' => __('أعلى مبلغ يختاره التاجر'), 'basic_tiers.*.daily' => __('الحد اليومي'), 'basic_tiers.*.monthly' => __('الحد الشهري'), 'phone_hourly' => __('حد الرقم في الساعة')]);
+        $cur = MessageCredits::settings();
         $packs = collect($data['packs'])->map(fn ($p) => ['amount' => round((float) $p['amount'], 2), 'bonus' => round((float) ($p['bonus'] ?? 0), 1)])
             ->unique('amount')->sortBy('amount')->values()->all();
         PlatformSetting::put('messaging', [
@@ -65,6 +69,9 @@ class MessagingController extends Controller
             'basic_daily' => (int) $data['basic_daily'], 'low_alert' => (float) $data['low_alert'], 'welcome' => (float) $data['welcome'], 'packs' => $packs,
             // بلا الحقلين يبقى الحدان كما هما؛ والأعلى لا يقل عن الأدنى (MessageCredits::settings)
             'custom_min' => round((float) ($data['custom_min'] ?? MessageCredits::settings()['custom_min']), 2), 'custom_max' => round((float) ($data['custom_max'] ?? MessageCredits::settings()['custom_max']), 2),
+            'basic_tiers' => isset($data['basic_tiers']) ? array_values(array_map(fn ($t) => ['daily' => (int) $t['daily'], 'monthly' => (int) $t['monthly']], $data['basic_tiers'])) : $cur['basic_tiers'],
+            'basic_branch' => ['daily' => (int) ($data['basic_branch']['daily'] ?? $cur['basic_branch']['daily']), 'monthly' => (int) ($data['basic_branch']['monthly'] ?? $cur['basic_branch']['monthly'])],
+            'phone_hourly' => (int) ($data['phone_hourly'] ?? $cur['phone_hourly']),
         ]);
 
         return back()->with('status', __('حُفظت أسعار الرسائل.'));

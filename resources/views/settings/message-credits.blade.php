@@ -24,7 +24,8 @@
         <x-stat :label="__('الرصيد')" :value="number_format($balance, 2)" :money="true" :tone="$low ? 'bad' : null" data-balance="{{ $balance }}" />
         <x-stat :label="__('يكفي لنحو')" :value="__(':n رسالة', ['n' => number_format($sms > 0 ? floor($balance / $sms) : 0)])" :hint="__('رسالة نصية بسعر :price ريال', ['price' => rtrim(rtrim(number_format($sms, 3), '0'), '.')])" />
         <x-stat :label="__('المخصوم هذا الشهر')" :value="number_format($spent, 2)" :money="true" :hint="$blocked ? __(':n رسالة لم تُرسل لنفاد الرصيد', ['n' => $blocked]) : null" :tone="$blocked ? 'warn' : null" />
-        <x-stat :label="__('رسائل مجانية اليوم')" :value="$basicToday.' / '.$settings['basic_daily']" :hint="__('الدخول والتحقق وروابط الدفع')" />
+        {{-- الحد حسب خدمات الاشتراك وفروعه (TAS-3498)، وبعده تُخصم من الرصيد --}}
+        <x-stat :label="__('رسائل مجانية اليوم')" :value="$basicToday.' / '.$basicLimits['daily']" :hint="$basicLimits['monthly'] !== null ? __('هذا الشهر :used من :max، وبعد الحد تُخصم من الرصيد', ['used' => $basicMonth, 'max' => $basicLimits['monthly']]) : __('الدخول والتحقق وروابط الدفع')" data-basic-limits />
     </div>
 
     <div class="mt-4 flex flex-wrap items-center gap-2">
@@ -48,7 +49,7 @@
                     <tr>
                         <td class="min-w-32">{{ __($label) }}</td>
                         <td><span @class(['badge', 'badge-good' => $tier === 'basic'])>{{ __(\App\Services\Outbox::TIERS[$tier]) }}</span></td>
-                        <td class="min-w-36">@if ($tier === 'basic'){{ __('مجانية حتى :n رسالة يوميًا', ['n' => $settings['basic_daily']]) }}@else<bdi>{{ rtrim(rtrim(number_format($sms, 3), '0'), '.') }}</bdi> <x-sar /> {{ __('للرسالة') }}@endif</td>
+                        <td class="min-w-36">@if ($tier === 'basic'){{ __('مجانية حتى :n رسالة يوميًا', ['n' => $basicLimits['daily']]) }}@else<bdi>{{ rtrim(rtrim(number_format($sms, 3), '0'), '.') }}</bdi> <x-sar /> {{ __('للرسالة') }}@endif</td>
                         <td class="whitespace-nowrap tabular-nums">{{ number_format($usage[$kind]['sent'] ?? 0) }}@if (($usage[$kind]['blocked'] ?? 0) > 0) <span class="text-xs text-slate-500">{{ __('(:n لم تُرسل)', ['n' => $usage[$kind]['blocked']]) }}</span>@endif</td>
                     </tr>
                 @endforeach
