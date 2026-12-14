@@ -82,15 +82,17 @@ class PlatformTest extends TestCase
     public function test_home_shows_the_single_plan_with_the_refund_guarantee(): void
     {
         $this->assertSame(1, Plan::forPricing()->count());
-        $this->get('/')->assertOk()->assertSee('الاشتراك الكامل')->assertSee('اشتراك واحد بكل المزايا')->assertSee('ضمان استرداد كامل لمدة شهر')->assertDontSee('سنتين من أول دفعة')
-            ->assertSee('/signup?plan='.Plan::SINGLE, false)->assertSee(route('terms'), false)
+        // التسعير حسب الخدمة (TAS-3498): الخدمات الأساسية بدل الاشتراك الواحد
+        $this->get('/')->assertOk()->assertSee('ادفع فقط مقابل ما تحتاجه')->assertSee('نقطة البيع (الكاشير)')->assertSee('data-home-services', false)->assertSee('ضمان استرداد كامل لمدة شهر')->assertDontSee('سنتين من أول دفعة')
+            ->assertSee(route('terms'), false)
             // تجربة مجانية 3 أيام (TAS-3386): الزر والسؤال الشائع، ولا يبقى «لماذا لا توجد تجربة مجانية»
             ->assertSee('ابدأ تجربتك المجانية 3 أيام')->assertSee('هل توجد تجربة مجانية؟')->assertDontSee('لماذا لا توجد تجربة مجانية');
         $this->get('/signup?cycle=yearly')->assertOk()->assertSee('name="cycle" value="yearly"', false);
-        $this->signup(['until' => 'setup', 'cycle' => 'yearly'])->assertOk()->assertSee('data-single-plan', false)->assertSee('value="yearly" checked', false)
+        $this->signup(['until' => 'setup', 'cycle' => 'yearly'])->assertOk()->assertSee('data-services', false)->assertSee('value="yearly" checked', false)
             ->assertSee('name="plan" value="'.Plan::SINGLE.'"', false)->assertSee('بتجربة مجانية 3 أيام دون دفع')->assertSee('إنشاء المتجر وبدء التجربة المجانية');
 
-        // لو أضاف المشرف باقات أخرى تُعرض كلها للاختيار
+        // لو أوقفت المنصة الخدمات وأضاف المشرف باقات أخرى تُعرض كلها للاختيار
+        \App\Models\CoreService::query()->update(['is_active' => false]);
         $this->limitedPlans();
         $this->get('/')->assertSee('الأساسية')->assertSee('المتقدمة')->assertSee('/signup?plan=basic', false);
         $this->signup(['until' => 'setup', 'plan' => 'pro', 'cycle' => 'yearly'])->assertOk()->assertSee('value="pro" checked', false);
@@ -128,7 +130,7 @@ class PlatformTest extends TestCase
         // تعمل الشاشات الأساسية من أول دخول، مع شريط التجربة
         $this->get('/')->assertOk()->assertSee('تجربتك المجانية مستمرة، والمتبقي 3 أيام');
         $this->get('/pos')->assertOk();
-        $this->get('/settings/subscription')->assertOk()->assertSee('الاشتراك الكامل')->assertSee('تجربة مجانية')->assertSee('نهاية التجربة المجانية')->assertSee('data-trial-note', false)->assertSee('يبدأ الضمان من أول دفعة')
+        $this->get('/settings/subscription')->assertOk()->assertSee('data-sub-services', false)->assertSee('تجربة مجانية')->assertSee('نهاية التجربة المجانية')->assertSee('data-trial-note', false)->assertSee('يبدأ الضمان من أول دفعة')
             ->assertSee('ادفع الاشتراك')->assertDontSee(config('platform.bank.iban')); // الدفع إلكتروني فقط (TAS-3030)
         // لا يرى بيانات المنشأة الأخرى
         $this->get('/products')->assertOk()->assertDontSee('كيبل USB-C');
@@ -320,12 +322,12 @@ class PlatformTest extends TestCase
     {
         $this->get('/')->assertOk()->assertSee('dir="rtl"', false)->assertSee('href="'.route('welcome.en').'"', false);
         $this->get('/en')->assertOk()->assertSee('lang="en" dir="ltr"', false)
-            ->assertSee('Everything your store needs')->assertSee('All-in-one')->assertSee('Fast touch and barcode point of sale')
+            ->assertSee('Everything your store needs')->assertSee('Pay only for what you need')->assertSee('Point of sale (POS)')
             ->assertSee('Full refund guarantee for one month')->assertDontSee('two years of your first')->assertSee(route('terms.en'), false)
-            ->assertSee('/en/signup?plan='.Plan::SINGLE, false)->assertDontSee('كل ما يحتاجه متجرك');
-        // باقة بلا نص إنجليزي تعرض اسمها العربي
-        Plan::where('code', Plan::SINGLE)->update(['name_en' => null, 'features_en' => null]);
-        $this->get('/en')->assertSee('الاشتراك الكامل')->assertSee('نقطة بيع سريعة باللمس والباركود');
+            ->assertSee('/en/signup', false)->assertDontSee('كل ما يحتاجه متجرك');
+        // خدمة بلا نص إنجليزي تعرض اسمها العربي
+        \App\Models\CoreService::where('key', 'pos')->update(['name_en' => null]);
+        $this->get('/en')->assertSee('نقطة البيع (الكاشير)');
         $this->get('/en/signup')->assertOk()->assertSee('Register your store')->assertSee('name="lang" value="en"', false)
             ->assertSee('refund policy')->assertSee('Step 1 of 5');
 
@@ -352,6 +354,7 @@ class PlatformTest extends TestCase
         $basic->refresh();
         $this->assertSame(['Starter', 'One shop', ['One', 'Two']], [$basic->name_en, $basic->tagline_en, $basic->features_en]);
         $this->app['auth']->shouldUse('web'); // الزائر يرى الصفحة العامة، لا لوحة المعلومات
+        \App\Models\CoreService::query()->update(['is_active' => false]); // الباقة تُعرض حين توقف المنصة الخدمات كلها (TAS-3498)
         $this->get('/en')->assertSee('Starter')->assertSee('One shop');
         $this->get('/')->assertSee('الأساسية')->assertDontSee('Starter');
     }
@@ -446,6 +449,7 @@ class PlatformTest extends TestCase
 
     public function test_longer_periods_lower_the_monthly_price(): void
     {
+        \App\Models\CoreService::query()->update(['is_active' => false]); // التسعير بالباقة حين توقف المنصة الخدمات كلها (TAS-3498)
         $plan = Plan::current();
         $this->assertSame(['monthly', 'yearly', 'biennial'], $plan->cycles());
         $this->assertSame([150.0, 125.0, 90.0], array_map($plan->perMonth(...), $plan->cycles()));

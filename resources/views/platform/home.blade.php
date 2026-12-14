@@ -107,6 +107,9 @@
 
     <section id="pricing" class="scroll-mt-20 py-16">
         <div class="mx-auto max-w-6xl px-4">
+            @if (($homeServices = \App\Platform\ServicePricing::catalog(true))->isNotEmpty())
+                @include('platform.partials.service-pricing')
+            @else
             @if ($plans->count() === 1)
                 <h2 class="text-center text-2xl font-extrabold sm:text-3xl">{{ __('اشتراك واحد بكل المزايا') }}</h2>
                 <p class="mx-auto mt-2 max-w-2xl text-center text-slate-500">{{ __('بلا باقات ولا حدود ولا رسوم مخفية. جرّب النظام مجانًا :days، ثم اشترك، وإن لم يعجبك خلال شهر من أول دفعة استرد كامل ما دفعته.', ['days' => $trialText]) }}</p>
@@ -185,6 +188,7 @@
                     <p class="text-center text-slate-500">{{ __('لا توجد باقات متاحة حاليًا.') }}</p>
                 @endforelse
             </div>
+            @endif
             <p class="mt-6 text-center text-xs text-slate-500">{{ __('الأسعار بالريال السعودي ولا تشمل ضريبة القيمة المضافة (15%)، ولا رسوم تأسيس أو رسوم أخرى على الاشتراك.') }}</p>
         </div>
     </section>

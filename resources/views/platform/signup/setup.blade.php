@@ -101,6 +101,29 @@
                     ? __('متجرك جاهز فور التسجيل بتجربة مجانية :days دون دفع، وعند نهايتها تدفع إلكترونيًا بمدى أو فيزا أو ماستركارد لتستمر. الأسعار لا تشمل ضريبة القيمة المضافة.', ['days' => $trialText])
                     : __('متجرك جاهز فور التسجيل، وتكمل الدفع إلكترونيًا خلال :days أيام بمدى أو فيزا أو ماستركارد. الأسعار لا تشمل ضريبة القيمة المضافة.', ['days' => $paymentDays]) }}</p>
             </fieldset>
+        @elseif ($plans->count() === 1 && $plan)
+            <input type="hidden" name="plan" value="{{ $plan->code }}">
+            @php $sectorTable = \App\Platform\PlanPricing::table($plan); $fmtN = fn ($v) => number_format($v, $v == floor($v) ? 0 : 2); @endphp
+            <div class="sm:col-span-2" data-single-plan @if ($sectorTable) data-sector-table="{{ json_encode($sectorTable) }}" data-kind-sectors="{{ json_encode(\App\Platform\PlanPricing::kindSectors()) }}" @endif>
+                <span class="label">{{ __('الاشتراك') }}</span>
+                <div @class(['grid gap-2', 'sm:grid-cols-3' => count($plan->cycles()) === 3, 'sm:grid-cols-2' => count($plan->cycles()) === 2])>
+                    @foreach ($plan->cycles() as $c)
+                        <label class="relative flex cursor-pointer flex-col rounded-xl border border-slate-200 p-3 has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:ring-white" data-cycle-card="{{ $c }}" data-base="{{ json_encode([$plan->price($c), $plan->perMonth($c), $plan->savingPct($c)]) }}">
+                            <span class="flex items-center gap-2 font-bold"><input type="radio" name="cycle" value="{{ $c }}" @checked(old('cycle', $cycle) === $c)> {{ __(\App\Models\Subscription::CYCLES[$c]) }}</span>
+                            <span class="mt-1 text-sm"><bdi class="font-bold" data-v="pm">{{ $fmtN($plan->perMonth($c)) }}</bdi> <x-sar /> {{ __('/ شهريًا') }}</span>
+                            <span class="mt-0.5 text-xs text-slate-500">@if ($c === 'monthly'){{ __('يُدفع كل شهر') }}@else<bdi data-v="total">{{ $fmtN($plan->price($c)) }}</bdi> <x-sar /> {{ $c === 'yearly' ? __('كل سنة') : __('كل سنتين') }}@endif</span>
+                            <span @class(['absolute end-2 top-2 badge', 'hidden' => $plan->savingPct($c) <= 0]) data-v="pct-wrap">{!! str_replace(':pct', '<span data-v="pct">'.$plan->savingPct($c).'</span>', e(__('وفّر :pct%'))) !!}</span>
+                        </label>
+                    @endforeach
+                </div>
+                @error('cycle')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                @if (\App\Platform\PlanPricing::extraUnit($plan, 'monthly') > 0 || \App\Platform\PlanPricing::extraUnit($plan, 'yearly') > 0)
+                    <p class="mt-2 text-xs text-slate-500" data-extra-activity>{{ __('السعر يشمل نشاطًا واحدًا، وكل نشاط تضيفه لاحقًا بـ :monthly ريال شهريًا أو :yearly ريال سنويًا.', ['monthly' => $fmtN(\App\Platform\PlanPricing::extraUnit($plan, 'monthly')), 'yearly' => $fmtN(\App\Platform\PlanPricing::extraUnit($plan, 'yearly'))]) }}</p>
+                @endif
+                <p class="mt-2 text-xs text-slate-500">{{ $trialDays > 0
+                    ? __('متجرك جاهز فور التسجيل بتجربة مجانية :days دون دفع، وعند نهايتها تدفع إلكترونيًا بمدى أو فيزا أو ماستركارد لتستمر. الأسعار لا تشمل ضريبة القيمة المضافة.', ['days' => $trialText])
+                    : __('متجرك جاهز فور التسجيل، وتكمل الدفع إلكترونيًا خلال :days أيام بمدى أو فيزا أو ماستركارد. الأسعار لا تشمل ضريبة القيمة المضافة.', ['days' => $paymentDays]) }}</p>
+            </div>
         @else
             <div class="sm:col-span-2">
                 <span class="label">{{ __('الباقة') }}</span>
@@ -155,6 +178,25 @@
             form.addEventListener('change', (e) => { if (e.target.matches('[name="business_mode"], [name="sells_at"]')) suggest(); else if (e.target.closest('[data-services]')) update(); });
             form.addEventListener('submit', (e) => { if (!picked().length) { e.preventDefault(); box.querySelector('[name="services[]"]').focus(); box.scrollIntoView({block: 'center'}); } });
             update();
+        })();
+    </script>
+    <script>
+        // سعر الاشتراك حسب فئة النشاط المختار (TAS-3164)
+        (() => {
+            const box = document.querySelector('[data-single-plan][data-sector-table]'), sel = document.querySelector('[data-business-kind]');
+            if (!box || !sel) return;
+            const table = JSON.parse(box.dataset.sectorTable), kinds = JSON.parse(box.dataset.kindSectors);
+            const fmt = (v) => Number(v).toLocaleString('en-US', {maximumFractionDigits: Number(v) % 1 ? 2 : 0, minimumFractionDigits: Number(v) % 1 ? 2 : 0});
+            const update = () => {
+                const row = table[kinds[sel.value]] || {};
+                box.querySelectorAll('[data-cycle-card]').forEach(card => {
+                    const [price, pm, pct] = row[card.dataset.cycleCard] || JSON.parse(card.dataset.base);
+                    const put = (k, v) => card.querySelectorAll(`[data-v="${k}"]`).forEach(e => e.textContent = v);
+                    put('pm', fmt(pm)); put('total', fmt(price)); put('pct', pct);
+                    card.querySelector('[data-v="pct-wrap"]')?.classList.toggle('hidden', pct <= 0);
+                });
+            };
+            sel.addEventListener('change', update); update();
         })();
     </script>
     @if ($ai)

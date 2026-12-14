@@ -20848,5 +20848,14 @@
     "{1} فرع إضافي|{2} فرعان إضافيان|[3,10] :count فروع إضافية|[11,*] :count فرعًا إضافيًا": "{1} :count extra branch|[2,*] :count extra branches",
     "{1} صندوق إضافي|{2} صندوقان إضافيان|[3,10] :count صناديق إضافية|[11,*] :count صندوقًا إضافيًا": "{1} :count extra register|[2,*] :count extra registers",
     "{1} مستخدم إضافي|{2} مستخدمان إضافيان|[3,10] :count مستخدمين إضافيين|[11,*] :count مستخدمًا إضافيًا": "{1} :count extra user|[2,*] :count extra users",
-    "إضافات أثناء الفترة السابقة (بنسبة المدة)": "Additions during the previous period (prorated)"
+    "إضافات أثناء الفترة السابقة (بنسبة المدة)": "Additions during the previous period (prorated)",
+    "للمنشأة كلها": "For the whole business",
+    "لا يتوقف عملك عند الحد": "Your work never stops at a limit",
+    "لفرع واحد، وكل فرع إضافي :amount ريال": "For one branch, and SAR :amount for each extra branch",
+    "اختر الخدمات التي يحتاجها نشاطك: نقطة البيع لكل فرع، أو المتجر الإلكتروني، أو المنيو الإلكتروني. جرّب مجانًا :days، وإن لم يعجبك النظام خلال شهر من أول دفعة استرد كامل ما دفعته.": "Choose the services your business needs: POS per branch, an online store, or a digital menu. Try it free for :days, and if you don't like it within a month of your first payment, get a full refund.",
+    "سعر واحد لكل فرع.": "One price per branch.",
+    "من الفرع :n خصم :pct%": ":pct% off from branch :n",
+    "صندوق إضافي :reg ريال سنويًا، وكل :pack مستخدمين :users ريال سنويًا، تُضاف تلقائيًا إلى فاتورتك القادمة.": "An extra register is SAR :reg a year, and every :pack users SAR :users a year, added automatically to your next invoice.",
+    "خدمتان :two%، وثلاث :three%.": "Two services :two%, three :three%.",
+    ":n منتج": ":n products"
 }
