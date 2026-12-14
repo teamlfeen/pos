@@ -46,14 +46,37 @@ class MerchantRecordTest extends TestCase
     public function test_tabs_group_every_section_and_hash_links_still_reach_them(): void
     {
         $html = $this->page()->assertSee('data-tabs="store"', false)->getContent();
-        foreach (['overview', 'channels', 'activities', 'addons', 'payments', 'legal', 'log'] as $tab) {
-            $this->assertStringContainsString('data-tab="'.$tab.'"', $html);
+        // خمسة تبويبات (TAS-3448)، والقديمة أسماء بديلة للتبويب الذي ضمّها
+        preg_match_all('/role="tab" class="tab" data-tab="([a-z]+)"/', $html, $m);
+        $this->assertSame(['overview', 'channels', 'billing', 'settings', 'log'], $m[1]);
+        foreach ($m[1] as $tab) {
             $this->assertStringContainsString('data-panel="'.$tab.'"', $html);
         }
+        $this->assertStringContainsString('data-tab="channels" data-tab-alias="activities"', $html);
+        $this->assertStringContainsString('data-tab="billing" data-tab-alias="addons"', $html);
+        $this->assertStringContainsString('data-tab="settings" data-tab-alias="payments legal"', $html);
         // الأقسام القديمة باقية بمعرّفاتها في تبويباتها (التحويلات بعد الحفظ تشير إليها)
-        foreach (['legal' => 'legal', 'activity-access' => 'activities', 'message-credits' => 'addons', 'payment-env' => 'payments', 'pos-controls' => 'legal'] as $id => $tab) {
-            $this->assertMatchesRegularExpression('/<section[^>]*id="'.$id.'"[^>]*data-panel="'.$tab.'"|<section[^>]*data-panel="'.$tab.'"[^>]*id="'.$id.'"/', $html, $id);
+        foreach (['legal' => 'settings', 'activity-access' => 'settings', 'message-credits' => 'billing', 'payment-env' => 'settings', 'pos-controls' => 'settings',
+            'lfeen-merchant' => 'settings', 'subscription-payments' => 'billing', 'branch-brands' => 'channels', 'desktop-devices' => 'channels'] as $id => $tab) {
+            $this->assertMatchesRegularExpression('/data-panel="'.$tab.'"[^>]*>(?:(?!data-panel=).)*?id="'.$id.'"|<section[^>]*id="'.$id.'"[^>]*data-panel="'.$tab.'"/s', $html, $id);
         }
+    }
+
+    public function test_merchant_payments_live_in_settings_with_jump_links_in_order(): void
+    {
+        $html = $this->page()->getContent();
+        $nav = substr($html, strpos($html, 'data-settings-jump'));
+        foreach (['#lfeen-merchant', '#payment-env', '#legal', '#pos-controls', '#activity-access'] as $i => $href) {
+            $pos[$i] = strpos($nav, 'href="'.$href.'"');
+            $this->assertNotFalse($pos[$i], $href);
+        }
+        $this->assertSame($pos, collect($pos)->sort()->values()->all());
+        // الدفع أولًا في التبويب: بوابة لفين ثم بيئة الدفع ثم التوثيق
+        $this->assertTrue(strpos($html, 'id="lfeen-merchant"') < strpos($html, 'id="payment-env"') && strpos($html, 'id="payment-env"') < strpos($html, 'id="legal"'));
+        $this->assertStringNotContainsString('data-settings-due', $html);
+
+        $this->owner->establishment->forceFill(['legal_status' => 'pending'])->save();
+        $this->assertMatchesRegularExpression('/data-tab="settings"[^>]*>[^<]*<span class="tab-count" data-settings-due>1</', $this->page()->getContent());
     }
 
     public function test_channels_show_online_store_and_branch_menus_with_links_in_new_window(): void

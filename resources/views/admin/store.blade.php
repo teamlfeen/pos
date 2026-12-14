@@ -30,15 +30,14 @@
         </section>
     @endif
 
-    {{-- سجل التاجر في تبويبات (TAS-3168): التبويب يبقى بعد الحفظ، ورابط #قسم يفتح تبويبه --}}
+    {{-- سجل التاجر في تبويبات (TAS-3168، واختُصرت في TAS-3448): التبويب يبقى بعد الحفظ، ورابط #قسم يفتح تبويبه، وروابط التبويبات القديمة (#tab-payments…) تفتح التبويب الذي ضمّها --}}
     <div data-tabs="store" data-remember>
     <div class="tabs mb-4" role="tablist" aria-label="{{ __('سجل :name', ['name' => $store->name]) }}">
         <button type="button" role="tab" class="tab" data-tab="overview">{{ __('نظرة عامة') }}</button>
-        <button type="button" role="tab" class="tab" data-tab="channels">{{ __('قنوات البيع') }} <span class="tab-count">{{ $record['channels']['stores']->count() + $record['channels']['menus']->where('on', true)->count() }}</span></button>
-        <button type="button" role="tab" class="tab" data-tab="activities">{{ __('الأنشطة والفروع') }} <span class="tab-count">{{ $store->branches->count() }}</span></button>
-        <button type="button" role="tab" class="tab" data-tab="addons">{{ __('الإضافات والخدمات') }}</button>
-        <button type="button" role="tab" class="tab" data-tab="payments">{{ __('المدفوعات') }}</button>
-        <button type="button" role="tab" class="tab" data-tab="legal">{{ __('التوثيق والضوابط') }}</button>
+        <button type="button" role="tab" class="tab" data-tab="channels" data-tab-alias="activities">{{ __('القنوات والفروع') }} <span class="tab-count">{{ $store->branches->count() }}</span></button>
+        <button type="button" role="tab" class="tab" data-tab="billing" data-tab-alias="addons">{{ __('الاشتراك والإضافات') }}</button>
+        @php $settingsDue = ($store->legal_status === 'pending' ? 1 : 0) + $store->sectorRequests()->where('status', 'pending')->count(); @endphp
+        <button type="button" role="tab" class="tab" data-tab="settings" data-tab-alias="payments legal">{{ __('الإعدادات') }}@if ($settingsDue) <span class="tab-count" data-settings-due>{{ $settingsDue }}</span>@endif</button>
         <button type="button" role="tab" class="tab" data-tab="log">{{ __('السجل') }}</button>
     </div>
 
@@ -119,10 +118,195 @@
     @php $rc = $record['channels']; @endphp
     <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-panel="overview" role="tabpanel" data-record-summary>
         <x-stat :label="__('قنوات البيع')" :value="__('المتاجر :s · المنيو :m', ['s' => $rc['stores']->count(), 'm' => $rc['menus']->where('on', true)->count()])" :hint="__('الصناديق :n · الأجهزة :d', ['n' => $rc['registers'], 'd' => $rc['app'] + $rc['desktop']])" href="#tab-channels" />
-        <x-stat :label="__('الأنشطة والفروع')" :value="__('الأنشطة :a · الفروع :b', ['a' => $store->activities->where('is_active', true)->count(), 'b' => $store->branches->count()])" :hint="$store->branches->where('site_type', 'cloud')->count() ? __('الفروع السحابية: :n', ['n' => $store->branches->where('site_type', 'cloud')->count()]) : null" href="#tab-activities" />
-        <x-stat :label="__('الإضافات المفعّلة')" :value="$addonSubs->filter(fn ($s) => $s->isActive())->unique('addon_key')->count()" :hint="__('الخدمات المطلوبة: :n', ['n' => $record['serviceOrders']->count()])" href="#tab-addons" />
-        <x-stat :label="__('المسوق')" :value="$record['marketer']?->name ?? __('بلا مسوق')" :hint="$record['marketer']?->code" href="#tab-addons" />
+        <x-stat :label="__('الأنشطة والفروع')" :value="__('الأنشطة :a · الفروع :b', ['a' => $store->activities->where('is_active', true)->count(), 'b' => $store->branches->count()])" :hint="$store->branches->where('site_type', 'cloud')->count() ? __('الفروع السحابية: :n', ['n' => $store->branches->where('site_type', 'cloud')->count()]) : null" href="#tab-channels" />
+        <x-stat :label="__('الإضافات المفعّلة')" :value="$addonSubs->filter(fn ($s) => $s->isActive())->unique('addon_key')->count()" :hint="__('الخدمات المطلوبة: :n', ['n' => $record['serviceOrders']->count()])" href="#tab-billing" />
+        <x-stat :label="__('المسوق')" :value="$record['marketer']?->name ?? __('بلا مسوق')" :hint="$record['marketer']?->code" href="#tab-billing" />
     </div>
+
+    <div data-panel="channels" role="tabpanel" hidden>@include('admin.partials.store-channels')</div>
+
+    <div data-panel="channels" role="tabpanel" hidden>@include('admin.partials.store-activities')</div>
+
+    {{-- هوية الفروع (TAS-2971): ميزة تمنحها المنصة، ثم يضبط التاجر لكل فرع علامته من صفحة الفروع --}}
+    @php
+        $bbOn = \App\Support\BranchBrand::enabled($store);
+    @endphp
+    <section class="card mt-4 overflow-x-auto p-0" id="branch-brands" data-panel="channels" role="tabpanel" hidden data-branch-brands="{{ $bbOn ? 'on' : 'off' }}">
+        <div class="flex flex-wrap items-start justify-between gap-3 px-5 pt-4">
+            <div class="min-w-0">
+                <h2 class="font-bold">{{ __('الفروع') }}</h2>
+                <p class="mt-1 text-sm text-slate-500">{{ __('هوية الفروع') }}: <span @class(['font-semibold', 'text-emerald-700 dark:text-emerald-400' => $bbOn])>{{ $bbOn ? __('مفعّلة') : __('غير مفعّلة') }}</span> · {{ __('لكل فرع اسم علامة وشعار ولون تظهر لعملائه في المنيو والفواتير وشاشة العميل.') }}</p>
+            </div>
+            <form method="POST" action="{{ route('admin.stores.branch-brands', $store) }}">@csrf<input type="hidden" name="on" value="{{ $bbOn ? 0 : 1 }}">
+                <button @class(['btn', 'btn-primary' => ! $bbOn, 'btn-ghost border border-slate-300 dark:border-slate-700' => $bbOn])>{{ $bbOn ? __('إلغاء هوية الفروع') : __('تفعيل هوية الفروع') }}</button>
+            </form>
+        </div>
+        @if ($log = $store->branch_brands['log'] ?? [])
+            <ul class="mx-5 mt-3 space-y-1 border-s-2 border-slate-200 ps-3 text-xs text-slate-500 dark:border-slate-700">
+                @foreach (array_slice($log, 0, 5) as $entry)
+                    <li>{{ $entry['on'] ? __('فعّلها') : __('ألغاها') }} <span class="font-medium text-slate-700 dark:text-slate-300">{{ $entry['by'] ?: '—' }}</span> · <bdi dir="ltr">{{ \Illuminate\Support\Carbon::parse($entry['at'])->timezone($tz)->format('Y-m-d H:i') }}</bdi></li>
+                @endforeach
+            </ul>
+        @endif
+        <table class="table mt-2">
+            <thead><tr><th>{{ __('الرمز') }}</th><th>{{ __('الفرع') }}</th><th>{{ __('الهاتف') }}</th>@if ($bbOn)<th>{{ __('العلامة') }}</th>@endif</tr></thead>
+            <tbody>
+            @forelse ($store->branches as $b)
+                <tr><td dir="ltr" class="text-end">{{ $b->code }}</td><td>{{ $b->name }}</td><td dir="ltr" class="text-end">{{ $b->phone ?? '—' }}</td>
+                    @if ($bbOn)<td>{{ \App\Support\BranchBrand::active($b->setRelation('establishment', $store)) ? \App\Support\BranchBrand::name($b, $store) : __('هوية المنشأة') }}</td>@endif</tr>
+            @empty
+                <x-empty-row :cols="$bbOn ? 4 : 3">{{ __('لا توجد فروع.') }}</x-empty-row>
+            @endforelse
+            </tbody>
+        </table>
+    </section>
+
+    {{-- نسخ تطبيق سطح المكتب المرتبطة (TAS-3110): إلغاء الاشتراك يُبطلها كلها تلقائيًا قبل حفظه --}}
+    <section class="card mt-4 overflow-x-auto p-0" id="desktop-devices" data-panel="channels" role="tabpanel" hidden>
+        <div class="flex flex-wrap items-start justify-between gap-3 px-5 pt-4">
+            <div class="min-w-0">
+                <h2 class="font-bold">{{ __('أجهزة تطبيق سطح المكتب') }}</h2>
+                <p class="mt-1 text-sm text-slate-500">{{ __('كل نسخة مثبتة تتحقق من ترخيصها كل 30 دقيقة، وتتوقف بعد 72 ساعة دون اتصال. إلغاء الاشتراك يُبطلها كلها ويمسح بياناتها من الأجهزة.') }}</p>
+            </div>
+            @if ($desktopDevices->contains(fn ($d) => ! $d->isRevoked()))
+                <form method="POST" action="{{ route('admin.stores.desktop.revoke-all', $store) }}" onsubmit="return confirm(@js(__('إبطال كل أجهزة المتجر؟')))">@csrf @method('DELETE')<button class="btn btn-ghost border border-slate-300 text-rose-600 dark:border-slate-700">{{ __('إبطال الكل') }}</button></form>
+            @endif
+        </div>
+        <div class="mt-2">@include('partials.desktop-devices', ['devices' => $desktopDevices, 'revokeUrl' => fn ($d) => route('admin.stores.desktop.revoke', [$store, $d])])</div>
+    </section>
+
+    <section class="card mt-4 overflow-x-auto p-0" id="subscription-payments" data-panel="billing" role="tabpanel" hidden>
+        <h2 class="px-5 pt-4 font-bold">{{ __('مدفوعات الاشتراك') }}</h2>
+        <table class="table mt-2">
+            <thead><tr><th>{{ __('التاريخ') }}</th><th>{{ __('الباقة') }}</th><th>{{ __('الفترة') }}</th><th>{{ __('المبلغ') }}</th><th>{{ __('الطريقة') }}</th><th>{{ __('المرجع') }}</th><th>{{ __('سجّلها') }}</th></tr></thead>
+            <tbody>
+            @forelse ($payments as $p)
+                <tr>
+                    <td><bdi>{{ $fmt($p->created_at) }}</bdi></td>
+                    <td>{{ $p->plan->label() }} · {{ __(\App\Models\Subscription::CYCLES[$p->cycle] ?? '') }} × {{ $p->periods }}</td>
+                    <td>{{ __('من') }} <bdi>{{ $fmt($p->period_from) }}</bdi> {{ __('إلى') }} <bdi>{{ $fmt($p->period_to) }}</bdi></td>
+                    <td><bdi>{{ number_format($p->amount, 2) }}</bdi> <x-sar /></td>
+                    <td>{{ __(\App\Models\SubscriptionPayment::METHODS[$p->method] ?? \App\Payments\Bnpl::NAMES[$p->method] ?? $p->method) }}</td>
+                    <td dir="ltr" class="text-end">{{ $p->reference ?? '—' }}</td>
+                    <td>{{ $p->recorder?->name ?? ($p->online_payment_id ? __('الدفع الإلكتروني') : '—') }}</td>
+                </tr>
+            @empty
+                <x-empty-row cols="7">{{ __('لا توجد مدفوعات.') }}</x-empty-row>
+            @endforelse
+            </tbody>
+        </table>
+    </section>
+
+    <section class="card mt-4 overflow-x-auto p-0" data-store-online data-panel="billing" role="tabpanel" hidden>
+        <div class="flex flex-wrap items-center justify-between gap-2 px-5 pt-4">
+            <h2 class="font-bold">{{ __('الدفع الإلكتروني والتجديد التلقائي') }}</h2>
+            <p class="text-sm text-slate-500">
+                @if ($card) {{ __('البطاقة:') }} <bdi>{{ $card->label() }}</bdi>@if ($card->expiryText()) · {{ __('تنتهي') }} <bdi dir="ltr">{{ $card->expiryText() }}</bdi>@endif @else {{ __('لا توجد بطاقة محفوظة') }} @endif
+                · {{ __('التجديد التلقائي:') }} <b>{{ $sub?->auto_renew && $card ? __('يعمل') : __('متوقف') }}</b>
+                @if ($sub?->renew_error) · {{ __('آخر خطأ:') }} {{ $sub->renew_error }} ({{ __(':n محاولة', ['n' => $sub->renew_attempts]) }})@endif
+            </p>
+        </div>
+        <table class="table mt-2">
+            <thead><tr><th>{{ __('التاريخ') }}</th><th>{{ __('البند') }}</th><th>{{ __('المبلغ') }}</th><th>{{ __('الوسيلة') }}</th><th>{{ __('الحالة') }}</th><th>{{ __('رمز النتيجة') }}</th><th>{{ __('المرجع') }}</th><th>{{ __('الفاتورة') }}</th></tr></thead>
+            <tbody>
+            @forelse ($online as $o)
+                <tr class="whitespace-nowrap">
+                    <td><bdi>{{ $o->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</bdi></td>
+                    <td>{{ $o->label() }}@if ($o->recurring) <span class="badge">{{ __('تلقائي') }}</span>@endif</td>
+                    <td><bdi>{{ number_format($o->amount, 2) }}</bdi> <x-sar /></td>
+                    <td>{{ $o->methodLabel() }}@if ($o->last4) <bdi dir="ltr">•••• {{ $o->last4 }}</bdi>@endif</td>
+                    <td><span class="badge {{ $o->statusBadge() }}">{{ $o->statusLabel() }}</span></td>
+                    <td dir="ltr" class="text-end font-mono text-xs" title="{{ $o->result_message }}">{{ $o->result_code ?? '—' }}</td>
+                    <td dir="ltr" class="text-end font-mono text-xs">{{ $o->merchant_reference }}</td>
+                    <td>@if ($o->status === 'paid' && $o->purpose !== 'store_order')<a class="underline" href="{{ route('admin.payments.invoice', $o) }}" target="_blank" rel="noopener">{{ __('عرض') }}</a>@else — @endif</td>
+                </tr>
+            @empty
+                <x-empty-row cols="8">{{ __('لا توجد مدفوعات إلكترونية.') }}</x-empty-row>
+            @endforelse
+            </tbody>
+        </table>
+    </section>
+
+    {{-- إضافات المتجر: النوع والمبلغ والتجديد والحالة والفواتير والحركات (TAS-2882) --}}
+    <section class="mt-4" id="addons" data-store-addons data-panel="billing" role="tabpanel" hidden>
+        <h2 class="mb-2 font-bold">{{ __('الإضافات') }}</h2>
+        @include('partials.addon-ledger', ['invoiceRoute' => 'admin.payments.invoice'])
+    </section>
+
+    <div data-panel="billing" role="tabpanel" hidden>@include('admin.partials.store-services')</div>
+
+    {{-- رصيد الرسائل (TAS-2883): الرصيد واستهلاك الشهر، ومنحة أو تعديل بسبب يراه التاجر في سجل الشحن --}}
+    @php
+        $mcUsage = \App\Services\MessageCredits::usage($store, now($tz)->startOfMonth()->utc(), now());
+        $mcMoves = \App\Models\MessageCreditMove::query()->where('establishment_id', $store->id)->latest('id')->limit(5)->get();
+    @endphp
+    <section class="card mt-4" id="message-credits" data-panel="billing" role="tabpanel" hidden data-message-credits>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="font-bold">{{ __('رصيد الرسائل') }}</h2>
+            <span class="text-lg font-extrabold tabular-nums" data-mc-balance><bdi>{{ number_format(\App\Services\MessageCredits::balance($store), 2) }}</bdi> <x-sar /></span>
+        </div>
+        <p class="mt-1 text-xs text-slate-500">{{ __('هذا الشهر: :sent رسالة ثانوية بـ :cost ريال، و:blocked لم تُرسل لنفاد الرصيد.', ['sent' => array_sum(array_column($mcUsage, 'sent')), 'cost' => number_format(array_sum(array_column($mcUsage, 'cost')), 2), 'blocked' => array_sum(array_column($mcUsage, 'blocked'))]) }}</p>
+        <form method="POST" action="{{ route('admin.stores.message-credits', $store) }}" class="mt-4 grid gap-3 sm:grid-cols-[10rem_10rem_1fr_auto] sm:items-end">
+            @csrf
+            <div>
+                <label class="label" for="mc-type">{{ __('العملية') }}</label>
+                <select id="mc-type" name="type" class="input" required><option value="grant">{{ __('منحة') }}</option><option value="adjust">{{ __('تعديل (+/−)') }}</option></select>
+            </div>
+            <div>
+                <label class="label" for="mc-amount">{{ __('المبلغ') }}</label>
+                <input id="mc-amount" name="amount" type="number" step="0.01" class="input" value="{{ old('amount') }}" required>
+            </div>
+            <div>
+                <label class="label" for="mc-note">{{ __('السبب') }}</label>
+                <input id="mc-note" name="note" class="input" maxlength="200" value="{{ old('note') }}" placeholder="{{ __('يظهر للتاجر في سجل الشحن') }}" required>
+            </div>
+            <button class="btn btn-primary">{{ __('تنفيذ') }}</button>
+        </form>
+        @if ($mcMoves->isNotEmpty())
+            <ul class="mt-4 divide-y divide-slate-100 text-sm dark:divide-slate-800">
+                @foreach ($mcMoves as $mv)
+                    <li class="flex flex-wrap justify-between gap-2 py-2"><span>{{ __(\App\Models\MessageCreditMove::TYPES[$mv->type] ?? $mv->type) }} · {{ $mv->note }}@if ($mv->by_name) <span class="text-xs text-slate-500">— {{ $mv->by_name }}</span>@endif</span><span class="tabular-nums"><bdi dir="ltr">{{ ((float) $mv->amount >= 0 ? '+' : '').number_format($mv->amount, 2) }}</bdi> · <bdi>{{ $mv->created_at->timezone($tz)->format('Y-m-d') }}</bdi></span></li>
+                @endforeach
+            </ul>
+        @endif
+    </section>
+
+    {{-- إعدادات التاجر (TAS-3448): مدفوعاته وبيئة الدفع والتوثيق والضوابط في تبويب واحد، والروابط تنقل إلى كل قسم --}}
+    <nav class="card flex flex-wrap items-center gap-2 !py-3" data-panel="settings" role="tabpanel" hidden aria-label="{{ __('أقسام الإعدادات') }}" data-settings-jump>
+        @foreach (['lfeen-merchant' => 'بوابة دفع لفين', 'payment-env' => 'نوع الحساب وبيئة الدفع', 'legal' => 'التوثيق وشارات المتجر', 'pos-controls' => 'نقطة البيع والتأجير', 'activity-access' => 'فئات النشاط المسموحة'] as $id => $label)
+            <a href="#{{ $id }}" class="rounded-full border border-slate-300 px-3 py-1 text-sm hover:border-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:hover:border-slate-500 dark:hover:bg-slate-800">{{ __($label) }}</a>
+        @endforeach
+    </nav>
+
+    <div data-panel="settings" role="tabpanel" hidden>@include('admin.partials.lfeen-merchant')</div>
+
+    {{-- نوع الحساب وبيئات مزودي الدفع (TAS-3093): الحقيقي على الإنتاج دائمًا، والتجريبي للاختبارات بما تتيحه المنصة --}}
+    @php $peKind = \App\Platform\PaymentEnv::kind($store); $peEnvs = \App\Platform\PaymentEnv::envs($store); $peMeta = $store->settings['payment_env'] ?? []; @endphp
+    <section class="card mt-4" id="payment-env" data-panel="settings" role="tabpanel" hidden data-payment-env="{{ $peKind }}">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="font-bold">{{ __('نوع الحساب وبيئة الدفع') }}</h2>
+            <span @class(['badge', 'badge-warn' => $peKind === 'test', 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' => $peKind !== 'test'])>{{ __(\App\Platform\PaymentEnv::KINDS[$peKind]) }} · {{ collect($peEnvs)->map(fn ($e) => __(\App\Platform\PaymentEnv::ENVS[$e]))->join(__('، ')) }}</span>
+        </div>
+        <p class="mt-1 text-xs text-slate-500">{{ __('الحساب الحقيقي يتصل بتمارا وتابي والبطاقات على بيئة الإنتاج دائمًا. والحساب التجريبي للاختبارات والعروض: تتيح له بيئة التجربة أو الإنتاج، وإن أتحت البيئتين اختار التاجر لكل حساب خاص. حساب المنصة على الإنتاج دائمًا.') }}</p>
+        @if ($store->is_demo)
+            <p class="mt-3 text-sm" data-pe-demo>{{ __('منشأة تجريبية: الدفع فيها بوضع التجربة دائمًا أيًا كانت المفاتيح، حتى تحوّلها إلى منشأة حقيقية.') }}</p>
+        @else
+        <form method="POST" action="{{ route('admin.stores.payment-env', $store) }}" class="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3" data-pe-form>
+            @csrf @method('PUT')
+            @foreach (\App\Platform\PaymentEnv::KINDS as $k => $l)
+                <label class="flex items-center gap-2 text-sm"><input type="radio" name="kind" value="{{ $k }}" required @checked(old('kind', $peKind) === $k) onchange="this.form.querySelector('[data-pe-envs]').hidden = this.value !== 'test'"> {{ __($l) }}</label>
+            @endforeach
+            <span class="flex flex-wrap items-center gap-4 text-sm" data-pe-envs @if (old('kind', $peKind) !== 'test') hidden @endif>
+                <span class="text-slate-500">{{ __('البيئات المتاحة:') }}</span>
+                @foreach (\App\Platform\PaymentEnv::ENVS as $e => $l)
+                    <label class="flex items-center gap-2"><input type="checkbox" name="envs[]" value="{{ $e }}" @checked(in_array($e, old('envs', $peKind === 'test' ? $peEnvs : ['test']), true))> {{ __($l) }}</label>
+                @endforeach
+            </span>
+            <button class="btn btn-primary ms-auto">{{ __('حفظ') }}</button>
+        </form>
+        @endif
+        @if (! empty($peMeta['at']))<p class="mt-2 text-xs text-slate-500">{{ __('آخر تغيير: :by في :at', ['by' => $peMeta['by'] ?: __('فريق المنصة'), 'at' => \Illuminate\Support\Carbon::parse($peMeta['at'])->timezone($tz)->format('Y-m-d H:i')]) }}</p>@endif
+    </section>
 
     {{-- توثيق المنشأة (TAS-2787): القيم كما كتبها التاجر قابلة للتصحيح، والشارات المختارة وحدها تظهر في متجره --}}
     @php
@@ -130,7 +314,7 @@
         $claims = \App\Services\LegalVerification::claims($store);
         $badgeNames = ['sbc' => 'موثّق لدى منصة الأعمال', 'freelance' => 'وثيقة العمل الحر', 'cr' => 'الرقم الموحد', 'vat' => 'الرقم الضريبي'];
     @endphp
-    <section class="card mt-4" id="legal" data-panel="legal" role="tabpanel" hidden data-admin-legal="{{ $store->legal_status }}">
+    <section class="card mt-4" id="legal" data-panel="settings" role="tabpanel" hidden data-admin-legal="{{ $store->legal_status }}">
         <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="font-bold">{{ __('التوثيق وشارات المتجر') }}</h2>
             <span class="badge {{ $store->legalStateBadge() }}">{{ __(\App\Models\Establishment::LEGAL_STATES[$store->legal_status][0] ?? '') }}</span>
@@ -242,11 +426,68 @@
         </form>
     </section>
 
-    <div data-panel="payments" role="tabpanel" hidden>@include('admin.partials.lfeen-merchant')</div>
+    {{-- ضوابط نقطة البيع والتأجير (TAS-3020): قيمة تثبّتها المنصة بسبب يراه التاجر، أو «حسب التاجر» --}}
+    @php $pcLocks = \App\Platform\PosControls::locks($store); @endphp
+    <section class="card mt-4" id="pos-controls" data-panel="settings" role="tabpanel" hidden data-pos-controls="{{ count($pcLocks) }}">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="font-bold">{{ __('نقطة البيع والتأجير') }}</h2>
+            <span @class(['badge', 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' => $pcLocks, 'border border-slate-300 text-slate-600 dark:border-slate-700 dark:text-slate-300' => ! $pcLocks])>{{ $pcLocks ? __('مثبّت من المنصة: :n', ['n' => count($pcLocks)]) : __('كل الإعدادات حسب التاجر') }}</span>
+        </div>
+        <p class="mt-1 text-xs text-slate-500">{{ __('الإعداد المثبّت يُطبَّق في نقطة البيع ونقطة التأجير والخادم بدل اختيار التاجر، ويراه التاجر مقفلًا مع السبب. وإعداد التاجر المحفوظ يعود كما كان عند اختيار «حسب التاجر».') }}</p>
 
-    <div data-panel="channels" role="tabpanel" hidden>@include('admin.partials.store-channels')</div>
+        <form method="POST" action="{{ route('admin.stores.pos-controls', $store) }}" class="mt-4 space-y-3" data-pc-form>
+            @csrf @method('PUT')
+            <div class="divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+                @foreach (\App\Platform\PosControls::CONTROLS as $key => $c)
+                    @php $lock = $pcLocks[$key] ?? null; $cur = old("c.$key", $lock ? ($c['type'] === 'bool' ? ($lock['value'] ? '1' : '0') : $lock['value']) : ''); @endphp
+                    <div class="grid items-center gap-2 px-4 py-3 sm:grid-cols-[1fr_15rem]" data-pc="{{ $key }}" data-pc-state="{{ $lock ? 'locked' : 'merchant' }}">
+                        <div class="min-w-0">
+                            <label class="block text-sm font-medium" for="pc-{{ $key }}">{{ __($c['label']) }}</label>
+                            <p class="text-xs text-slate-500">{{ __('إعداد التاجر: :v', ['v' => \App\Platform\PosControls::merchantLabel($store, $key)]) }}@if ($lock) · <span class="font-medium text-slate-700 dark:text-slate-300">{{ __('ثبّته :by في :at', ['by' => $lock['by'] ?: __('فريق المنصة'), 'at' => \Illuminate\Support\Carbon::parse($lock['at'])->timezone($tz)->format('Y-m-d')]) }}</span>@endif</p>
+                        </div>
+                        @if (in_array($c['type'], ['number', 'int'], true))
+                            <input id="pc-{{ $key }}" name="c[{{ $key }}]" type="number" class="input" min="{{ $c['min'] }}" max="{{ $c['max'] }}" step="{{ $c['type'] === 'int' ? 1 : 0.01 }}" inputmode="decimal" value="{{ $cur }}" placeholder="{{ __('حسب التاجر') }}" dir="ltr">
+                        @else
+                            <select id="pc-{{ $key }}" name="c[{{ $key }}]" class="input">
+                                <option value="">{{ __('حسب التاجر') }}</option>
+                                @foreach ($c['type'] === 'bool' ? \App\Platform\PosControls::BOOL_OPTIONS : $c['options'] as $v => $l)
+                                    <option value="{{ $v }}" @selected((string) $cur === (string) $v)>{{ __('تثبيت: :v', ['v' => __($l)]) }}</option>
+                                @endforeach
+                            </select>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <input name="reason" required minlength="3" maxlength="300" class="input h-10 min-w-0 flex-1" value="{{ old('reason') }}" placeholder="{{ __('سبب التغيير (يظهر للتاجر بجانب الإعداد)، مثل: الآجل موقوف حتى توثيق السجل التجاري') }}" aria-label="{{ __('السبب') }}">
+                <button class="btn btn-primary">{{ __('حفظ الضوابط') }}</button>
+            </div>
+        </form>
 
-    <div data-panel="activities" role="tabpanel" hidden>@include('admin.partials.store-activities')</div>
+        <div class="mt-4 overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800" data-pc-log>
+            <table class="w-full text-sm">
+                <thead class="bg-slate-50 text-slate-500 dark:bg-slate-800/50"><tr>
+                    <th class="px-4 py-2 text-start font-medium">{{ __('الوقت') }}</th><th class="px-3 py-2 text-start font-medium">{{ __('الإعداد') }}</th>
+                    <th class="px-3 py-2 text-start font-medium">{{ __('قبل') }}</th><th class="px-3 py-2 text-start font-medium">{{ __('بعد') }}</th>
+                    <th class="px-3 py-2 text-start font-medium">{{ __('مَن غيّره') }}</th><th class="px-3 py-2 text-start font-medium">{{ __('السبب') }}</th>
+                </tr></thead>
+                <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                    @forelse ($controlLog as $c)
+                        <tr>
+                            <td class="whitespace-nowrap px-4 py-2"><bdi dir="ltr">{{ $c->created_at?->timezone($tz)->format('Y-m-d H:i') }}</bdi></td>
+                            <td class="min-w-36 px-3 py-2">{{ $c->label() }}</td>
+                            <td class="min-w-28 px-3 py-2 text-slate-500">{{ $c->before() }}</td>
+                            <td class="min-w-28 px-3 py-2 font-medium">{{ $c->after() }}</td>
+                            <td class="whitespace-nowrap px-3 py-2">{{ $c->admin?->name ?? __('فريق المنصة') }}</td>
+                            <td class="min-w-40 px-3 py-2 text-slate-500">{{ $c->reason }}</td>
+                        </tr>
+                    @empty
+                        <x-empty-row :cols="6" compact>{{ __('لم تغيّر المنصة شيئًا في إعدادات هذه المنشأة بعد.') }}</x-empty-row>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </section>
 
     {{-- فئات النشاط المسموحة (TAS-2972): القفل على فئات حسب السجل التجاري أو الفتح، وطلبات التاجر، والسجل --}}
     @php
@@ -258,7 +499,7 @@
         $aaDone = $store->sectorRequests()->where('status', '!=', 'pending')->latest('decided_at')->limit(5)->get();
         $aaActs = $store->activities()->where('is_active', true)->orderByDesc('is_primary')->get();
     @endphp
-    <section class="card mt-4" id="activity-access" data-panel="activities" role="tabpanel" hidden data-activity-access="{{ $aaLocked ? 'locked' : 'open' }}">
+    <section class="card mt-4" id="activity-access" data-panel="settings" role="tabpanel" hidden data-activity-access="{{ $aaLocked ? 'locked' : 'open' }}">
         <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="font-bold">{{ __('فئات النشاط المسموحة') }}</h2>
             <span @class(['badge', 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' => $aaLocked, 'border border-slate-300 text-slate-600 dark:border-slate-700 dark:text-slate-300' => ! $aaLocked])>{{ $aaLocked ? __('مقفلة على :n فئة', ['n' => count($aaSectors)]) : __('مفتوحة لكل الفئات') }}</span>
@@ -324,241 +565,6 @@
             </ul>
         @endif
     </section>
-
-    {{-- رصيد الرسائل (TAS-2883): الرصيد واستهلاك الشهر، ومنحة أو تعديل بسبب يراه التاجر في سجل الشحن --}}
-    @php
-        $mcUsage = \App\Services\MessageCredits::usage($store, now($tz)->startOfMonth()->utc(), now());
-        $mcMoves = \App\Models\MessageCreditMove::query()->where('establishment_id', $store->id)->latest('id')->limit(5)->get();
-    @endphp
-    <section class="card mt-4" id="message-credits" data-panel="addons" role="tabpanel" hidden data-message-credits>
-        <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 class="font-bold">{{ __('رصيد الرسائل') }}</h2>
-            <span class="text-lg font-extrabold tabular-nums" data-mc-balance><bdi>{{ number_format(\App\Services\MessageCredits::balance($store), 2) }}</bdi> <x-sar /></span>
-        </div>
-        <p class="mt-1 text-xs text-slate-500">{{ __('هذا الشهر: :sent رسالة ثانوية بـ :cost ريال، و:blocked لم تُرسل لنفاد الرصيد.', ['sent' => array_sum(array_column($mcUsage, 'sent')), 'cost' => number_format(array_sum(array_column($mcUsage, 'cost')), 2), 'blocked' => array_sum(array_column($mcUsage, 'blocked'))]) }}</p>
-        <form method="POST" action="{{ route('admin.stores.message-credits', $store) }}" class="mt-4 grid gap-3 sm:grid-cols-[10rem_10rem_1fr_auto] sm:items-end">
-            @csrf
-            <div>
-                <label class="label" for="mc-type">{{ __('العملية') }}</label>
-                <select id="mc-type" name="type" class="input" required><option value="grant">{{ __('منحة') }}</option><option value="adjust">{{ __('تعديل (+/−)') }}</option></select>
-            </div>
-            <div>
-                <label class="label" for="mc-amount">{{ __('المبلغ') }}</label>
-                <input id="mc-amount" name="amount" type="number" step="0.01" class="input" value="{{ old('amount') }}" required>
-            </div>
-            <div>
-                <label class="label" for="mc-note">{{ __('السبب') }}</label>
-                <input id="mc-note" name="note" class="input" maxlength="200" value="{{ old('note') }}" placeholder="{{ __('يظهر للتاجر في سجل الشحن') }}" required>
-            </div>
-            <button class="btn btn-primary">{{ __('تنفيذ') }}</button>
-        </form>
-        @if ($mcMoves->isNotEmpty())
-            <ul class="mt-4 divide-y divide-slate-100 text-sm dark:divide-slate-800">
-                @foreach ($mcMoves as $mv)
-                    <li class="flex flex-wrap justify-between gap-2 py-2"><span>{{ __(\App\Models\MessageCreditMove::TYPES[$mv->type] ?? $mv->type) }} · {{ $mv->note }}@if ($mv->by_name) <span class="text-xs text-slate-500">— {{ $mv->by_name }}</span>@endif</span><span class="tabular-nums"><bdi dir="ltr">{{ ((float) $mv->amount >= 0 ? '+' : '').number_format($mv->amount, 2) }}</bdi> · <bdi>{{ $mv->created_at->timezone($tz)->format('Y-m-d') }}</bdi></span></li>
-                @endforeach
-            </ul>
-        @endif
-    </section>
-
-    {{-- نوع الحساب وبيئات مزودي الدفع (TAS-3093): الحقيقي على الإنتاج دائمًا، والتجريبي للاختبارات بما تتيحه المنصة --}}
-    @php $peKind = \App\Platform\PaymentEnv::kind($store); $peEnvs = \App\Platform\PaymentEnv::envs($store); $peMeta = $store->settings['payment_env'] ?? []; @endphp
-    <section class="card mt-4" id="payment-env" data-panel="payments" role="tabpanel" hidden data-payment-env="{{ $peKind }}">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 class="font-bold">{{ __('نوع الحساب وبيئة الدفع') }}</h2>
-            <span @class(['badge', 'badge-warn' => $peKind === 'test', 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' => $peKind !== 'test'])>{{ __(\App\Platform\PaymentEnv::KINDS[$peKind]) }} · {{ collect($peEnvs)->map(fn ($e) => __(\App\Platform\PaymentEnv::ENVS[$e]))->join(__('، ')) }}</span>
-        </div>
-        <p class="mt-1 text-xs text-slate-500">{{ __('الحساب الحقيقي يتصل بتمارا وتابي والبطاقات على بيئة الإنتاج دائمًا. والحساب التجريبي للاختبارات والعروض: تتيح له بيئة التجربة أو الإنتاج، وإن أتحت البيئتين اختار التاجر لكل حساب خاص. حساب المنصة على الإنتاج دائمًا.') }}</p>
-        @if ($store->is_demo)
-            <p class="mt-3 text-sm" data-pe-demo>{{ __('منشأة تجريبية: الدفع فيها بوضع التجربة دائمًا أيًا كانت المفاتيح، حتى تحوّلها إلى منشأة حقيقية.') }}</p>
-        @else
-        <form method="POST" action="{{ route('admin.stores.payment-env', $store) }}" class="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3" data-pe-form>
-            @csrf @method('PUT')
-            @foreach (\App\Platform\PaymentEnv::KINDS as $k => $l)
-                <label class="flex items-center gap-2 text-sm"><input type="radio" name="kind" value="{{ $k }}" required @checked(old('kind', $peKind) === $k) onchange="this.form.querySelector('[data-pe-envs]').hidden = this.value !== 'test'"> {{ __($l) }}</label>
-            @endforeach
-            <span class="flex flex-wrap items-center gap-4 text-sm" data-pe-envs @if (old('kind', $peKind) !== 'test') hidden @endif>
-                <span class="text-slate-500">{{ __('البيئات المتاحة:') }}</span>
-                @foreach (\App\Platform\PaymentEnv::ENVS as $e => $l)
-                    <label class="flex items-center gap-2"><input type="checkbox" name="envs[]" value="{{ $e }}" @checked(in_array($e, old('envs', $peKind === 'test' ? $peEnvs : ['test']), true))> {{ __($l) }}</label>
-                @endforeach
-            </span>
-            <button class="btn btn-primary ms-auto">{{ __('حفظ') }}</button>
-        </form>
-        @endif
-        @if (! empty($peMeta['at']))<p class="mt-2 text-xs text-slate-500">{{ __('آخر تغيير: :by في :at', ['by' => $peMeta['by'] ?: __('فريق المنصة'), 'at' => \Illuminate\Support\Carbon::parse($peMeta['at'])->timezone($tz)->format('Y-m-d H:i')]) }}</p>@endif
-    </section>
-
-    {{-- ضوابط نقطة البيع والتأجير (TAS-3020): قيمة تثبّتها المنصة بسبب يراه التاجر، أو «حسب التاجر» --}}
-    @php $pcLocks = \App\Platform\PosControls::locks($store); @endphp
-    <section class="card mt-4" id="pos-controls" data-panel="legal" role="tabpanel" hidden data-pos-controls="{{ count($pcLocks) }}">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 class="font-bold">{{ __('نقطة البيع والتأجير') }}</h2>
-            <span @class(['badge', 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' => $pcLocks, 'border border-slate-300 text-slate-600 dark:border-slate-700 dark:text-slate-300' => ! $pcLocks])>{{ $pcLocks ? __('مثبّت من المنصة: :n', ['n' => count($pcLocks)]) : __('كل الإعدادات حسب التاجر') }}</span>
-        </div>
-        <p class="mt-1 text-xs text-slate-500">{{ __('الإعداد المثبّت يُطبَّق في نقطة البيع ونقطة التأجير والخادم بدل اختيار التاجر، ويراه التاجر مقفلًا مع السبب. وإعداد التاجر المحفوظ يعود كما كان عند اختيار «حسب التاجر».') }}</p>
-
-        <form method="POST" action="{{ route('admin.stores.pos-controls', $store) }}" class="mt-4 space-y-3" data-pc-form>
-            @csrf @method('PUT')
-            <div class="divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
-                @foreach (\App\Platform\PosControls::CONTROLS as $key => $c)
-                    @php $lock = $pcLocks[$key] ?? null; $cur = old("c.$key", $lock ? ($c['type'] === 'bool' ? ($lock['value'] ? '1' : '0') : $lock['value']) : ''); @endphp
-                    <div class="grid items-center gap-2 px-4 py-3 sm:grid-cols-[1fr_15rem]" data-pc="{{ $key }}" data-pc-state="{{ $lock ? 'locked' : 'merchant' }}">
-                        <div class="min-w-0">
-                            <label class="block text-sm font-medium" for="pc-{{ $key }}">{{ __($c['label']) }}</label>
-                            <p class="text-xs text-slate-500">{{ __('إعداد التاجر: :v', ['v' => \App\Platform\PosControls::merchantLabel($store, $key)]) }}@if ($lock) · <span class="font-medium text-slate-700 dark:text-slate-300">{{ __('ثبّته :by في :at', ['by' => $lock['by'] ?: __('فريق المنصة'), 'at' => \Illuminate\Support\Carbon::parse($lock['at'])->timezone($tz)->format('Y-m-d')]) }}</span>@endif</p>
-                        </div>
-                        @if (in_array($c['type'], ['number', 'int'], true))
-                            <input id="pc-{{ $key }}" name="c[{{ $key }}]" type="number" class="input" min="{{ $c['min'] }}" max="{{ $c['max'] }}" step="{{ $c['type'] === 'int' ? 1 : 0.01 }}" inputmode="decimal" value="{{ $cur }}" placeholder="{{ __('حسب التاجر') }}" dir="ltr">
-                        @else
-                            <select id="pc-{{ $key }}" name="c[{{ $key }}]" class="input">
-                                <option value="">{{ __('حسب التاجر') }}</option>
-                                @foreach ($c['type'] === 'bool' ? \App\Platform\PosControls::BOOL_OPTIONS : $c['options'] as $v => $l)
-                                    <option value="{{ $v }}" @selected((string) $cur === (string) $v)>{{ __('تثبيت: :v', ['v' => __($l)]) }}</option>
-                                @endforeach
-                            </select>
-                        @endif
-                    </div>
-                @endforeach
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-                <input name="reason" required minlength="3" maxlength="300" class="input h-10 min-w-0 flex-1" value="{{ old('reason') }}" placeholder="{{ __('سبب التغيير (يظهر للتاجر بجانب الإعداد)، مثل: الآجل موقوف حتى توثيق السجل التجاري') }}" aria-label="{{ __('السبب') }}">
-                <button class="btn btn-primary">{{ __('حفظ الضوابط') }}</button>
-            </div>
-        </form>
-
-        <div class="mt-4 overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800" data-pc-log>
-            <table class="w-full text-sm">
-                <thead class="bg-slate-50 text-slate-500 dark:bg-slate-800/50"><tr>
-                    <th class="px-4 py-2 text-start font-medium">{{ __('الوقت') }}</th><th class="px-3 py-2 text-start font-medium">{{ __('الإعداد') }}</th>
-                    <th class="px-3 py-2 text-start font-medium">{{ __('قبل') }}</th><th class="px-3 py-2 text-start font-medium">{{ __('بعد') }}</th>
-                    <th class="px-3 py-2 text-start font-medium">{{ __('مَن غيّره') }}</th><th class="px-3 py-2 text-start font-medium">{{ __('السبب') }}</th>
-                </tr></thead>
-                <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
-                    @forelse ($controlLog as $c)
-                        <tr>
-                            <td class="whitespace-nowrap px-4 py-2"><bdi dir="ltr">{{ $c->created_at?->timezone($tz)->format('Y-m-d H:i') }}</bdi></td>
-                            <td class="min-w-36 px-3 py-2">{{ $c->label() }}</td>
-                            <td class="min-w-28 px-3 py-2 text-slate-500">{{ $c->before() }}</td>
-                            <td class="min-w-28 px-3 py-2 font-medium">{{ $c->after() }}</td>
-                            <td class="whitespace-nowrap px-3 py-2">{{ $c->admin?->name ?? __('فريق المنصة') }}</td>
-                            <td class="min-w-40 px-3 py-2 text-slate-500">{{ $c->reason }}</td>
-                        </tr>
-                    @empty
-                        <x-empty-row :cols="6" compact>{{ __('لم تغيّر المنصة شيئًا في إعدادات هذه المنشأة بعد.') }}</x-empty-row>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-    </section>
-
-    {{-- هوية الفروع (TAS-2971): ميزة تمنحها المنصة، ثم يضبط التاجر لكل فرع علامته من صفحة الفروع --}}
-    @php
-        $bbOn = \App\Support\BranchBrand::enabled($store);
-    @endphp
-    <section class="card mt-4 overflow-x-auto p-0" id="branch-brands" data-panel="activities" role="tabpanel" hidden data-branch-brands="{{ $bbOn ? 'on' : 'off' }}">
-        <div class="flex flex-wrap items-start justify-between gap-3 px-5 pt-4">
-            <div class="min-w-0">
-                <h2 class="font-bold">{{ __('الفروع') }}</h2>
-                <p class="mt-1 text-sm text-slate-500">{{ __('هوية الفروع') }}: <span @class(['font-semibold', 'text-emerald-700 dark:text-emerald-400' => $bbOn])>{{ $bbOn ? __('مفعّلة') : __('غير مفعّلة') }}</span> · {{ __('لكل فرع اسم علامة وشعار ولون تظهر لعملائه في المنيو والفواتير وشاشة العميل.') }}</p>
-            </div>
-            <form method="POST" action="{{ route('admin.stores.branch-brands', $store) }}">@csrf<input type="hidden" name="on" value="{{ $bbOn ? 0 : 1 }}">
-                <button @class(['btn', 'btn-primary' => ! $bbOn, 'btn-ghost border border-slate-300 dark:border-slate-700' => $bbOn])>{{ $bbOn ? __('إلغاء هوية الفروع') : __('تفعيل هوية الفروع') }}</button>
-            </form>
-        </div>
-        @if ($log = $store->branch_brands['log'] ?? [])
-            <ul class="mx-5 mt-3 space-y-1 border-s-2 border-slate-200 ps-3 text-xs text-slate-500 dark:border-slate-700">
-                @foreach (array_slice($log, 0, 5) as $entry)
-                    <li>{{ $entry['on'] ? __('فعّلها') : __('ألغاها') }} <span class="font-medium text-slate-700 dark:text-slate-300">{{ $entry['by'] ?: '—' }}</span> · <bdi dir="ltr">{{ \Illuminate\Support\Carbon::parse($entry['at'])->timezone($tz)->format('Y-m-d H:i') }}</bdi></li>
-                @endforeach
-            </ul>
-        @endif
-        <table class="table mt-2">
-            <thead><tr><th>{{ __('الرمز') }}</th><th>{{ __('الفرع') }}</th><th>{{ __('الهاتف') }}</th>@if ($bbOn)<th>{{ __('العلامة') }}</th>@endif</tr></thead>
-            <tbody>
-            @forelse ($store->branches as $b)
-                <tr><td dir="ltr" class="text-end">{{ $b->code }}</td><td>{{ $b->name }}</td><td dir="ltr" class="text-end">{{ $b->phone ?? '—' }}</td>
-                    @if ($bbOn)<td>{{ \App\Support\BranchBrand::active($b->setRelation('establishment', $store)) ? \App\Support\BranchBrand::name($b, $store) : __('هوية المنشأة') }}</td>@endif</tr>
-            @empty
-                <x-empty-row :cols="$bbOn ? 4 : 3">{{ __('لا توجد فروع.') }}</x-empty-row>
-            @endforelse
-            </tbody>
-        </table>
-    </section>
-
-    {{-- نسخ تطبيق سطح المكتب المرتبطة (TAS-3110): إلغاء الاشتراك يُبطلها كلها تلقائيًا قبل حفظه --}}
-    <section class="card mt-4 overflow-x-auto p-0" id="desktop-devices" data-panel="channels" role="tabpanel" hidden>
-        <div class="flex flex-wrap items-start justify-between gap-3 px-5 pt-4">
-            <div class="min-w-0">
-                <h2 class="font-bold">{{ __('أجهزة تطبيق سطح المكتب') }}</h2>
-                <p class="mt-1 text-sm text-slate-500">{{ __('كل نسخة مثبتة تتحقق من ترخيصها كل 30 دقيقة، وتتوقف بعد 72 ساعة دون اتصال. إلغاء الاشتراك يُبطلها كلها ويمسح بياناتها من الأجهزة.') }}</p>
-            </div>
-            @if ($desktopDevices->contains(fn ($d) => ! $d->isRevoked()))
-                <form method="POST" action="{{ route('admin.stores.desktop.revoke-all', $store) }}" onsubmit="return confirm(@js(__('إبطال كل أجهزة المتجر؟')))">@csrf @method('DELETE')<button class="btn btn-ghost border border-slate-300 text-rose-600 dark:border-slate-700">{{ __('إبطال الكل') }}</button></form>
-            @endif
-        </div>
-        <div class="mt-2">@include('partials.desktop-devices', ['devices' => $desktopDevices, 'revokeUrl' => fn ($d) => route('admin.stores.desktop.revoke', [$store, $d])])</div>
-    </section>
-
-    <section class="card mt-4 overflow-x-auto p-0" id="subscription-payments" data-panel="payments" role="tabpanel" hidden>
-        <h2 class="px-5 pt-4 font-bold">{{ __('مدفوعات الاشتراك') }}</h2>
-        <table class="table mt-2">
-            <thead><tr><th>{{ __('التاريخ') }}</th><th>{{ __('الباقة') }}</th><th>{{ __('الفترة') }}</th><th>{{ __('المبلغ') }}</th><th>{{ __('الطريقة') }}</th><th>{{ __('المرجع') }}</th><th>{{ __('سجّلها') }}</th></tr></thead>
-            <tbody>
-            @forelse ($payments as $p)
-                <tr>
-                    <td><bdi>{{ $fmt($p->created_at) }}</bdi></td>
-                    <td>{{ $p->plan->label() }} · {{ __(\App\Models\Subscription::CYCLES[$p->cycle] ?? '') }} × {{ $p->periods }}</td>
-                    <td>{{ __('من') }} <bdi>{{ $fmt($p->period_from) }}</bdi> {{ __('إلى') }} <bdi>{{ $fmt($p->period_to) }}</bdi></td>
-                    <td><bdi>{{ number_format($p->amount, 2) }}</bdi> <x-sar /></td>
-                    <td>{{ __(\App\Models\SubscriptionPayment::METHODS[$p->method] ?? \App\Payments\Bnpl::NAMES[$p->method] ?? $p->method) }}</td>
-                    <td dir="ltr" class="text-end">{{ $p->reference ?? '—' }}</td>
-                    <td>{{ $p->recorder?->name ?? ($p->online_payment_id ? __('الدفع الإلكتروني') : '—') }}</td>
-                </tr>
-            @empty
-                <x-empty-row cols="7">{{ __('لا توجد مدفوعات.') }}</x-empty-row>
-            @endforelse
-            </tbody>
-        </table>
-    </section>
-
-    <section class="card mt-4 overflow-x-auto p-0" data-store-online data-panel="payments" role="tabpanel" hidden>
-        <div class="flex flex-wrap items-center justify-between gap-2 px-5 pt-4">
-            <h2 class="font-bold">{{ __('الدفع الإلكتروني والتجديد التلقائي') }}</h2>
-            <p class="text-sm text-slate-500">
-                @if ($card) {{ __('البطاقة:') }} <bdi>{{ $card->label() }}</bdi>@if ($card->expiryText()) · {{ __('تنتهي') }} <bdi dir="ltr">{{ $card->expiryText() }}</bdi>@endif @else {{ __('لا توجد بطاقة محفوظة') }} @endif
-                · {{ __('التجديد التلقائي:') }} <b>{{ $sub?->auto_renew && $card ? __('يعمل') : __('متوقف') }}</b>
-                @if ($sub?->renew_error) · {{ __('آخر خطأ:') }} {{ $sub->renew_error }} ({{ __(':n محاولة', ['n' => $sub->renew_attempts]) }})@endif
-            </p>
-        </div>
-        <table class="table mt-2">
-            <thead><tr><th>{{ __('التاريخ') }}</th><th>{{ __('البند') }}</th><th>{{ __('المبلغ') }}</th><th>{{ __('الوسيلة') }}</th><th>{{ __('الحالة') }}</th><th>{{ __('رمز النتيجة') }}</th><th>{{ __('المرجع') }}</th><th>{{ __('الفاتورة') }}</th></tr></thead>
-            <tbody>
-            @forelse ($online as $o)
-                <tr class="whitespace-nowrap">
-                    <td><bdi>{{ $o->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</bdi></td>
-                    <td>{{ $o->label() }}@if ($o->recurring) <span class="badge">{{ __('تلقائي') }}</span>@endif</td>
-                    <td><bdi>{{ number_format($o->amount, 2) }}</bdi> <x-sar /></td>
-                    <td>{{ $o->methodLabel() }}@if ($o->last4) <bdi dir="ltr">•••• {{ $o->last4 }}</bdi>@endif</td>
-                    <td><span class="badge {{ $o->statusBadge() }}">{{ $o->statusLabel() }}</span></td>
-                    <td dir="ltr" class="text-end font-mono text-xs" title="{{ $o->result_message }}">{{ $o->result_code ?? '—' }}</td>
-                    <td dir="ltr" class="text-end font-mono text-xs">{{ $o->merchant_reference }}</td>
-                    <td>@if ($o->status === 'paid' && $o->purpose !== 'store_order')<a class="underline" href="{{ route('admin.payments.invoice', $o) }}" target="_blank" rel="noopener">{{ __('عرض') }}</a>@else — @endif</td>
-                </tr>
-            @empty
-                <x-empty-row cols="8">{{ __('لا توجد مدفوعات إلكترونية.') }}</x-empty-row>
-            @endforelse
-            </tbody>
-        </table>
-    </section>
-
-    {{-- إضافات المتجر: النوع والمبلغ والتجديد والحالة والفواتير والحركات (TAS-2882) --}}
-    <section class="mt-4" id="addons" data-store-addons data-panel="addons" role="tabpanel" hidden>
-        <h2 class="mb-2 font-bold">{{ __('الإضافات') }}</h2>
-        @include('partials.addon-ledger', ['invoiceRoute' => 'admin.payments.invoice'])
-    </section>
-
-    <div data-panel="addons" role="tabpanel" hidden>@include('admin.partials.store-services')</div>
 
     <div class="mt-4" data-panel="log" role="tabpanel" hidden>@include('admin.partials.store-logins')</div>
 

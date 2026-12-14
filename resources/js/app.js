@@ -47,7 +47,8 @@ const initTabs = (root) => {
     const tabs = [...root.querySelectorAll('[data-tab]')].filter((t) => t.closest('[data-tabs]') === root);
     const panels = [...root.querySelectorAll('[data-panel]')].filter((p) => p.closest('[data-tabs]') === root);
     const show = (key, push) => {
-        if (!tabs.some((t) => t.dataset.tab === key)) key = tabs[0]?.dataset.tab;
+        // data-tab-alias: مفاتيح تبويبات قديمة ضُمّت إلى هذا التبويب، فتبقى روابطها (#tab-x) والتبويب المحفوظ صالحة
+        if (!tabs.some((t) => t.dataset.tab === key)) key = tabs.find((t) => t.dataset.tabAlias?.split(' ').includes(key))?.dataset.tab ?? tabs[0]?.dataset.tab;
         tabs.forEach((t) => { const on = t.dataset.tab === key; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; t.classList.toggle('tab-on', on); });
         panels.forEach((p) => { p.hidden = p.dataset.panel !== key; });
         if (push) history.replaceState(null, '', '#tab-' + key);
@@ -79,7 +80,7 @@ const initTabs = (root) => {
     const fromHash = location.hash.startsWith('#tab-') ? location.hash.slice(5) : null;
     if (!jump(location.hash)) show(fromHash ?? (memo && sessionStorage[memo]) ?? root.dataset.default ?? tabs[0]?.dataset.tab, false);
     // رابط #tab-x أو #قسم داخل نفس الصفحة
-    addEventListener('hashchange', () => { const k = location.hash.slice(5); if (location.hash.startsWith('#tab-') && tabs.some((t) => t.dataset.tab === k)) show(k, false); else jump(location.hash); });
+    addEventListener('hashchange', () => { const k = location.hash.slice(5); if (location.hash.startsWith('#tab-') && tabs.some((t) => t.dataset.tab === k || t.dataset.tabAlias?.split(' ').includes(k))) show(k, false); else jump(location.hash); });
 };
 // السايد بار المطوي يتوسع بمرور المؤشر: :hover في CSS، وهذه الفئة احتياط لمتصفحات لا تحدّث :hover
 // (نافذة غير نشطة في تطبيق سطح المكتب، أو تغيّر العرض تحت المؤشر). تأخير الإغلاق يمنع الارتجاف عند الحافة
