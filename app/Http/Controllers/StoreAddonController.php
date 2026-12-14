@@ -85,20 +85,35 @@ class StoreAddonController extends Controller
         abort_unless(isset(Addons::STORE[$key]), 404);
         $on = $request->boolean('on');
         $name = __(Addons::name($key));
-        if ($on && ! AddonPolicy::offered($store->establishment, $key)) { // سياسة المنصة (TAS-3074)
-            return back()->with('error', __('«:name» غير متاحة لمنشأتك الآن.', ['name' => $name]));
+        if ($on && ($error = self::cannotEnable($store, $key))) {
+            return back()->with('error', $error);
         }
-        if ($on && ! Addons::STORE[$key][4]) {
-            return back()->with('error', __('«:name» قريبًا.', ['name' => $name]));
-        }
-        if ($on && Addons::isPaid($key) && ! Addons::subscribed($store->establishment, $key)) {
-            return back()->with('error', __('«:name» إضافة مدفوعة: اشترك فيها أولًا.', ['name' => $name]));
-        }
-        $list = $store->addons ?? Addons::STORE_DEFAULT;
-        $store->update(['addons' => $on ? array_values(array_unique([...$list, $key])) : array_values(array_diff($list, [$key]))]);
-        AddonEvent::log($store->establishment_id, $key, $on ? 'activated' : 'deactivated', ['note' => $store->name]);
+        self::setAddon($store, $key, $on);
 
         return back()->with('status', $on ? __('فُعّلت «:name» في :store.', ['name' => $name, 'store' => $store->name]) : __('أُوقفت «:name» في :store.', ['name' => $name, 'store' => $store->name]));
+    }
+
+    /** سبب منع تفعيل الإضافة: سياسة المنصة (TAS-3074)، أو قريبًا، أو مدفوعة بلا اشتراك. null = يُسمح */
+    public static function cannotEnable(OnlineStore $store, string $key): ?string
+    {
+        $name = __(Addons::name($key));
+
+        return match (true) {
+            ! AddonPolicy::offered($store->establishment, $key) => __('«:name» غير متاحة لمنشأتك الآن.', ['name' => $name]),
+            ! Addons::STORE[$key][4] => __('«:name» قريبًا.', ['name' => $name]),
+            Addons::isPaid($key) && ! Addons::subscribed($store->establishment, $key) => __('«:name» إضافة مدفوعة: اشترك فيها أولًا.', ['name' => $name]),
+            default => null,
+        };
+    }
+
+    public static function setAddon(OnlineStore $store, string $key, bool $on): void
+    {
+        $list = $store->addons ?? Addons::STORE_DEFAULT;
+        if (in_array($key, $list, true) === $on) {
+            return;
+        }
+        $store->update(['addons' => $on ? array_values(array_unique([...$list, $key])) : array_values(array_diff($list, [$key]))]);
+        AddonEvent::log($store->establishment_id, $key, $on ? 'activated' : 'deactivated', ['note' => $store->name]);
     }
 
     /**

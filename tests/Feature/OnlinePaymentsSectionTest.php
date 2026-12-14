@@ -4,8 +4,12 @@ namespace Tests\Feature;
 
 use App\Models\Establishment;
 use App\Models\OnlineStore;
+use App\Models\PlatformAdmin;
 use App\Models\User;
+use App\Services\LfeenPay;
 use App\Services\PaymentAccount;
+use App\Services\StorePayments;
+use App\Support\Addons;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -30,20 +34,21 @@ class OnlinePaymentsSectionTest extends TestCase
         $this->est = $this->owner->establishment;
         // منشأة بلا متجر إلكتروني ولا إضافته (مثل مطعم يبيع بنقطة البيع والمنيو فقط)
         OnlineStore::where('establishment_id', $this->est->id)->get()->each->delete();
-        $this->est->update(['addons' => array_values(array_diff($this->est->addons ?? array_keys(\App\Support\Addons::ALL), ['online_store']))]);
+        $this->est->update(['addons' => array_values(array_diff($this->est->addons ?? array_keys(Addons::ALL), ['online_store']))]);
         $this->actingAs($this->owner);
     }
 
     public function test_page_opens_without_the_online_store_addon_and_creates_a_hidden_payment_account(): void
     {
-        $this->assertFalse(\App\Support\Addons::on($this->est->fresh(), 'online_store'));
+        $this->assertFalse(Addons::on($this->est->fresh(), 'online_store'));
         // صفحة طرق الدفع تفتح القسم مباشرة
         $this->get(route('accounts'))->assertOk()->assertSee('data-online-payments-link', false)->assertSee(route('online-payments.index'), false);
         $this->get(route('online-payments.index'))->assertOk()
-            ->assertSee('الدفع الإلكتروني')->assertSee('data-pay-addons', false)
-            ->assertDontSee('data-cod-box', false)
-            // كل بطاقة باسم ما تقدمه، لا باسم الصفحة (TAS-3499)، ولا «و» ملاصقة لكلمة لاتينية
-            ->assertSee('مدى والبطاقات، Apple Pay')->assertSee('تابي وتمارا')
+            ->assertSee('الدفع الإلكتروني')->assertDontSee('data-cod-box', false)
+            // قائمة واحدة، سطر لكل طريقة بزر تشغيله (TAS-3499، «ليه ثلاث»): لا بطاقات إضافات ولا جدول ثانٍ ولا قسم LFEEN Pay مكرر
+            ->assertDontSee('data-pay-addons', false)->assertDontSee('الحساب لكل طريقة')->assertDontSee('data-lfeen-settings', false)
+            ->assertSee('data-pay-row="card"', false)->assertSee('data-pay-row="tabby"', false)->assertSee('data-pay-row="tamara"', false)->assertSee('data-pay-row="lfeen"', false)
+            ->assertSee('data-pay-switch="card"', false)->assertSee('مدى والبطاقات')
             ->assertDontSee('<h3 class="font-bold">الدفع الإلكتروني</h3>', false)->assertDontSee('وApple')->assertDontSee('وLFEEN');
         $acc = PaymentAccount::store($this->est);
         $this->assertNotNull($acc);
@@ -67,6 +72,36 @@ class OnlinePaymentsSectionTest extends TestCase
         $this->from(route('online-payments.index'))->put(route('online-stores.payments.update', [$acc, 'card']), ['on' => 1, 'mode' => 'platform'])
             ->assertRedirect(route('online-payments.index'));
         $this->get(route('online-stores.wallet'))->assertOk();
+    }
+
+    public function test_each_method_is_switched_on_and_off_from_its_own_row(): void
+    {
+        $this->get(route('online-payments.index'));
+        $acc = PaymentAccount::store($this->est);
+        $on = fn (string $m) => in_array(StorePayments::METHODS[$m][1], $acc->fresh()->addons ?? [], true) && (StorePayments::setting($acc->fresh(), $m)['on'] ?? true);
+
+        // تشغيل تابي وحده: تُفعَّل إضافة التقسيط، وتبقى تمارا متوقفة
+        $this->from(route('online-payments.index'))->put(route('online-payments.switch', 'tabby'), ['on' => 1])->assertRedirect(route('online-payments.index'))->assertSessionHas('status', 'شُغّلت «تابي».');
+        $this->assertTrue($on('tabby'));
+        $this->assertFalse($on('tamara'));
+        $this->get(route('online-payments.index'))->assertOk()->assertSee('<button class="btn !py-1 text-sm btn-primary" data-pay-switch="tamara">تشغيل</button>', false);
+
+        $this->put(route('online-payments.switch', 'tamara'), ['on' => 1]);
+        $this->assertTrue($on('tamara'));
+        // إيقاف أحدهما يبقي الآخر وإضافته، وإيقاف الأخير يوقف الإضافة
+        $this->put(route('online-payments.switch', 'tabby'), ['on' => 0])->assertSessionHas('status', 'أُوقفت «تابي».');
+        $this->assertFalse($on('tabby'));
+        $this->assertContains('store_bnpl', $acc->fresh()->addons);
+        $this->put(route('online-payments.switch', 'tamara'), ['on' => 0]);
+        $this->assertNotContains('store_bnpl', $acc->fresh()->addons);
+
+        // البطاقات وLFEEN Pay
+        $this->put(route('online-payments.switch', 'card'), ['on' => 1]);
+        $this->assertTrue($on('card'));
+        $this->put(route('online-payments.switch', 'lfeen'), ['on' => 1]);
+        $this->assertContains(LfeenPay::ADDON, $acc->fresh()->addons);
+        $this->get(route('online-payments.index'))->assertOk()->assertSee('data-pay-switch="lfeen">إيقاف', false);
+        $this->put(route('online-payments.switch', 'cod'), ['on' => 1])->assertNotFound();
     }
 
     public function test_hidden_account_is_not_listed_and_becomes_the_first_real_store(): void
@@ -99,7 +134,7 @@ class OnlinePaymentsSectionTest extends TestCase
         $this->get(route('store.show', $acc->slug))->assertNotFound();
         $this->get(route('store.show', $acc->slug).'/products')->assertNotFound();
         // ولا يظهر في «المتاجر الإلكترونية» بسجل التاجر في لوحة المنصة
-        $admin = \App\Models\PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
         $this->actingAs($admin, 'platform')->get(route('admin.stores.show', $this->est))->assertOk()
             ->assertSee('data-record-stores="0"', false)->assertDontSee($acc->slug);
         auth('platform')->logout();

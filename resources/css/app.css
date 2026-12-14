@@ -81,6 +81,15 @@
     .empty-state-title { @apply text-sm font-semibold text-slate-800 dark:text-slate-100; }
     .empty-state-hint { @apply max-w-sm text-xs leading-relaxed text-slate-500 dark:text-slate-400; }
     .table .empty-row td, .table .empty-row:hover td { @apply border-b-0 bg-transparent; }
+    /* جدول طرق الدفع على الجوال: كل سطر بطاقة متراصة (الاسم، ثم الحساب والحالة والأزرار) بلا تمرير أفقي */
+    @media (width < 40rem) {
+        .pay-list, .pay-list tbody { @apply block; }
+        .pay-list thead { @apply hidden; }
+        .pay-list tr { @apply flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-slate-100 px-4 py-3 last:border-b-0 dark:border-slate-800/60; }
+        .pay-list td { @apply border-0 p-0; }
+        .pay-list td:first-child { @apply w-full; }
+        .pay-list td:last-child { @apply ms-auto; }
+    }
     /* الجدول الأعرض من الشاشة: الحالة الفارغة تبقى في الجزء الظاهر (عرضها من --empty-w الذي يكتبه app.js) */
     .empty-row .empty-state { position: sticky; inset-inline-start: 0; width: var(--empty-w, auto); }
     .cols-btn { @apply inline-grid size-7 cursor-pointer list-none place-items-center rounded-lg text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-800 focus-visible:outline-2 focus-visible:outline-brand-500 dark:hover:bg-slate-700 dark:hover:text-slate-100; }

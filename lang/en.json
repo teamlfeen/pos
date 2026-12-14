@@ -20897,5 +20897,10 @@
     "يعمل الدفع الإلكتروني الآن، وتراجع المنصة الحساب وشهادته قبل أول تحويل إليه. يبقى رصيدك محفوظًا في محفظة المدفوعات.": "Online payments work now. The platform reviews the account and its certificate before the first payout to it. Your balance stays safe in the payments wallet.",
     "الدفع عند الاستلام، ومدى والبطاقات مع Apple Pay، وتابي وتمارا": "Cash on delivery, mada and cards with Apple Pay, Tabby and Tamara",
     "يصير الدفع فيها بالإنتاج ويعمل حين تكتمل بياناتها كباقي المتاجر، ويصير اشتراكها بانتظار الدفع بمهلته المعتادة. تبقى دفعات التجربة السابقة في سجلها خارج المحفظة.": "Payments switch to production and start once its data is complete, like any store, and its subscription awaits payment within the usual grace period. Earlier test payments stay in their log outside the wallet.",
-    "صارت «:name» منشأة حقيقية: الدفع فيها بالإنتاج ويعمل حين تكتمل بياناتها، واشتراكها بانتظار الدفع.": "“:name” is now a real business: payments run in production and start once its data is complete, and its subscription awaits payment."
+    "صارت «:name» منشأة حقيقية: الدفع فيها بالإنتاج ويعمل حين تكتمل بياناتها، واشتراكها بانتظار الدفع.": "“:name” is now a real business: payments run in production and start once its data is complete, and its subscription awaits payment.",
+    "قسّمها على دفعات": "Split into payments",
+    "رابط دفع للطلب يدفعه شخص آخر": "A payment link for an order, paid by someone else",
+    "تعمل حين تعمل البطاقات": "Works once cards work",
+    "شُغّلت «:name».": "“:name” is on.",
+    "أُوقفت «:name».": "“:name” is off."
 }

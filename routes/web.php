@@ -11,6 +11,7 @@ use App\Http\Controllers\AiAssistantController;
 use App\Http\Controllers\ApiAppController;
 use App\Http\Controllers\ApiKeyController;
 use App\Http\Controllers\AppearanceController;
+use App\Http\Controllers\AppManifestController;
 use App\Http\Controllers\AppointmentController;
 use App\Http\Controllers\Auth\DemoLoginController;
 use App\Http\Controllers\Auth\LoginController;
@@ -125,6 +126,7 @@ use App\Http\Controllers\ProductLibraryController;
 use App\Http\Controllers\ProductOrderFormController;
 use App\Http\Controllers\ProductReviewController;
 use App\Http\Controllers\ProductVariantController;
+use App\Http\Controllers\ProductWaitlistController;
 use App\Http\Controllers\PromotionController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\PurchaseOrderController;
@@ -517,7 +519,7 @@ Route::middleware('throttle:120,1')->where(['token' => '[A-Za-z0-9]{32}'])->cont
 });
 
 // النظام كله تطبيقًا مثبّتًا (TAS-3446): ملف التطبيق عام، فيُثبَّت من صفحة الدخول أيضًا
-Route::get('/app.webmanifest', [\App\Http\Controllers\AppManifestController::class, 'manifest'])->name('app.manifest');
+Route::get('/app.webmanifest', [AppManifestController::class, 'manifest'])->name('app.manifest');
 
 // الرابط الموحد لشاشة العميل (TAS-3406): كود قصير يكتبه الكاشير، أو كود الصندوق يُكتب على الشاشة فيصل طلب ربط
 Route::middleware('throttle:30,1')->group(function () {
@@ -967,8 +969,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/library/{library}/toggle', [ProductLibraryController::class, 'toggle'])->name('products.library.toggle');
     Route::post('/products/quick', [ProductController::class, 'quick'])->middleware('throttle:30,1')->name('products.quick');
     // «بانتظار الإتاحة» (TAS-3409)
-    Route::get('/products/waitlist', [\App\Http\Controllers\ProductWaitlistController::class, 'index'])->name('products.waitlist');
-    Route::post('/products/waitlist/{product}/available', [\App\Http\Controllers\ProductWaitlistController::class, 'available'])->whereNumber('product')->name('products.waitlist.available');
+    Route::get('/products/waitlist', [ProductWaitlistController::class, 'index'])->name('products.waitlist');
+    Route::post('/products/waitlist/{product}/available', [ProductWaitlistController::class, 'available'])->whereNumber('product')->name('products.waitlist.available');
     Route::get('/products/{product}', [ProductController::class, 'show'])->wherePublicId('product')->name('products.show');
     Route::put('/products/{product}', [ProductController::class, 'update'])->name('products.update');
     Route::put('/products/{product}/stock', [ProductController::class, 'adjust'])->name('products.adjust');
@@ -2163,6 +2165,7 @@ Route::middleware('auth')->group(function () {
         Route::middleware('can:settings')->controller(OnlinePaymentsController::class)->prefix('online-payments')->name('online-payments.')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::put('/addons/{key}', 'addon')->where('key', '[a-z_]+')->name('addon');
+            Route::put('/methods/{method}', 'switch')->whereIn('method', OnlinePaymentsController::SWITCHES)->name('switch');
         });
         // طرق الدفع بدل الحسابات المالية (TAS-2696)، والرابط القديم يحوّل إليها
         Route::get('/payment-methods', [PaymentMethodController::class, 'index'])->name('accounts');
