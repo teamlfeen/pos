@@ -21,20 +21,12 @@
             @foreach (['yearly' => __('سنويًا'), 'monthly' => __('شهريًا')] as $c => $per)
                 <div @class(['mt-5', 'hidden' => $c !== 'yearly']) data-price="{{ $c }}">
                     <div class="flex items-baseline gap-1"><span class="text-4xl font-extrabold"><bdi>{{ $num($svc->price($c)) }}</bdi></span> <x-sar /> <span class="text-slate-500">{{ $per }}</span></div>
-                    <p class="mt-1 text-xs text-slate-500">
-                        @if ($svc->perBranch() && $svc->branchPrice($c) == $svc->price($c))
-                            {{ __('لكل فرع') }}
-                        @elseif ($svc->perBranch())
-                            {{ __('لفرع واحد، وكل فرع إضافي :amount ريال', ['amount' => $num($svc->branchPrice($c))]) }}
-                        @else
-                            {{ __('للمنشأة كلها') }}
-                        @endif
-                    </p>
+                    <p class="mt-1 text-xs text-slate-500">{{ $svc->priceNote($c) }}</p>
                 </div>
             @endforeach
             <ul class="mt-5 flex-1 space-y-2 text-sm">
                 @if ($svc->registers_included || $svc->users_included)
-                    <li class="flex gap-2"><span aria-hidden="true">✓</span>{{ __(':r صناديق و:u مستخدمين', ['r' => $svc->registers_included, 'u' => $svc->users_included]) }}{{ $svc->perBranch() ? ' '.__('لكل فرع') : '' }}</li>
+                    <li class="flex gap-2"><span aria-hidden="true">✓</span>{{ $svc->includesText() }}</li>
                 @endif
                 @if ($svc->products_included)<li class="flex gap-2"><span aria-hidden="true">✓</span>{{ __(':n منتج', ['n' => number_format($svc->products_included)]) }}</li>@endif
             </ul>

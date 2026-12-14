@@ -239,13 +239,13 @@
                                 <input type="hidden" name="plan_id" value="{{ $plan->id }}">
                                 <input type="hidden" name="purpose" value="subscription">
                                 <div class="flex items-center justify-between gap-2"><h3 class="font-bold">{{ $sub->services ? __('خدماتك') : $plan->name }}</h3>@if ($plan->id === $sub->plan_id)<span class="badge">{{ __('الحالية') }}</span>@endif</div>
-                                <p class="mt-1 text-xs text-slate-500">{{ $plan->tagline }}</p>
+                                @unless ($sub->services)<p class="mt-1 text-xs text-slate-500">{{ $plan->tagline }}</p>@endunless
                                 <div class="mt-3 space-y-2 text-sm">
                                     @foreach ($sub->services ? \App\Platform\ServicePricing::CYCLES : $plan->cycles() as $c)
                                         <label class="flex items-center justify-between gap-2">
                                             <span class="flex items-center gap-2"><input required type="radio" name="cycle" value="{{ $c }}" @checked(($sub->requested_cycle ?? $sub->cycle) === $c)> {{ __(\App\Models\Subscription::CYCLES[$c]) }}@if (! $sub->services && $plan->savingPct($c) > 0) <span class="badge">{{ __('وفّر :pct%', ['pct' => $plan->savingPct($c)]) }}</span>@endif</span>
                                             @php $pc = $priceOf($plan, $c)['total']; $q = $mk ? \App\Platform\Marketing::quote($mkEst, $plan->id, $c, $pc) : null; @endphp
-                                            <span class="text-end">@if ($q && $q['discount'] > 0)<s class="me-1 text-xs text-slate-400"><bdi>{{ number_format($pc, 2) }}</bdi></s><bdi class="font-semibold" data-marketer-price>{{ number_format($pc - $q['discount'], 2) }}</bdi>@else<bdi>{{ number_format($pc, 2) }}</bdi>@endif <x-sar />@if ($q && $q['discount'] > 0)<span class="block text-xs text-emerald-700 dark:text-emerald-400">{{ __('خصم المسوّق :amount', ['amount' => number_format($q['discount'], 2)]) }}</span>@elseif ($c !== 'monthly')<span class="block text-xs text-slate-500"><bdi>{{ number_format($pc / \App\Models\Plan::CYCLE_MONTHS[$c], 2) }}</bdi> {{ __('/ شهريًا') }}</span>@endif</span>
+                                            <span class="text-end">@if ($q && $q['discount'] > 0)<s class="me-1 text-xs text-slate-400"><bdi>{{ number_format($pc, 2) }}</bdi></s><bdi class="font-semibold" data-marketer-price>{{ number_format($pc - $q['discount'], 2) }}</bdi>@else<bdi>{{ number_format($pc, 2) }}</bdi>@endif <x-sar />@if ($q && $q['discount'] > 0)<span class="block text-xs text-emerald-700 dark:text-emerald-400">{{ __('خصم المسوّق :amount', ['amount' => number_format($q['discount'], 2)]) }}</span>@elseif ($c !== 'monthly' && ! $sub->services)<span class="block text-xs text-slate-500"><bdi>{{ number_format($pc / \App\Models\Plan::CYCLE_MONTHS[$c], 2) }}</bdi> {{ __('/ شهريًا') }}</span>@endif</span>
                                         </label>
                                     @endforeach
                                 </div>

@@ -15,7 +15,8 @@
                 <label class="flex cursor-pointer flex-col rounded-xl border border-slate-200 p-3 has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:ring-white">
                     <span class="flex items-center gap-2 font-bold"><input type="checkbox" name="services[]" value="{{ $svc->key }}" @checked(in_array($svc->key, (array) $picked, true))> {{ $svc->label() }}</span>
                     <span class="mt-1 flex-1 text-xs text-slate-500">{{ $svc->label('description') }}</span>
-                    <span class="mt-2 text-sm"><bdi class="font-bold">{{ number_format($svc->price($svcCycle), 2) }}</bdi> <x-sar /> {{ $svcCycle === 'yearly' ? __('سنويًا') : __('شهريًا') }}@if ($svc->perBranch()) {{ __('لكل فرع') }}@endif</span>
+                    <span class="mt-2 text-sm"><bdi class="font-bold">{{ number_format($svc->price($svcCycle), 2) }}</bdi> <x-sar /> {{ $svcCycle === 'yearly' ? __('سنويًا') : __('شهريًا') }}</span>
+                    <span class="text-xs text-slate-500">{{ $svc->priceNote($svcCycle) }}</span>
                 </label>
             @endforeach
             @error('services')<p class="text-sm text-red-600 sm:col-span-3">{{ $message }}</p>@enderror

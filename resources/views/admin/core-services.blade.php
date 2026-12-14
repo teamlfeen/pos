@@ -18,7 +18,7 @@
                     <div class="flex justify-between gap-2"><dt class="text-slate-500">{{ __('الفرع الإضافي') }}</dt>
                         <dd>@if ($svc->perBranch())<bdi>{{ $fmtN($svc->branch_yearly) }}</bdi> {{ __('/ سنويًا') }}@if ($svc->branch_discount) · {{ __('عليه خصم الفروع') }}@endif @else{{ __('لا تُسعّر بالفروع') }}@endif</dd></div>
                     <div class="flex justify-between gap-2"><dt class="text-slate-500">{{ __('تشمل') }}</dt>
-                        <dd>{{ __(':r صناديق و:u مستخدمين', ['r' => $svc->registers_included, 'u' => $svc->users_included]) }}{{ $svc->perBranch() ? ' '.__('لكل فرع') : '' }}</dd></div>
+                        <dd>{{ $svc->includesText() }}</dd></div>
                     @if ($svc->products_included)<div class="flex justify-between gap-2"><dt class="text-slate-500">{{ __('المنتجات') }}</dt><dd><bdi>{{ number_format($svc->products_included) }}</bdi></dd></div>@endif
                     @if ($svc->addons)<div class="flex justify-between gap-2"><dt class="text-slate-500">{{ __('تفتح') }}</dt><dd class="text-end">{{ collect($svc->addons)->map(fn ($k) => __(\App\Support\Addons::ALL[$k][0] ?? $k))->implode('، ') }}</dd></div>@endif
                 </dl>

@@ -20858,5 +20858,7 @@
     "صندوق إضافي :reg ريال سنويًا، وكل :pack مستخدمين :users ريال سنويًا، تُضاف تلقائيًا إلى فاتورتك القادمة.": "An extra register is SAR :reg a year, and every :pack users SAR :users a year, added automatically to your next invoice.",
     "خدمتان :two%، وثلاث :three%.": "Two services :two%, three :three%.",
     ":n منتج": ":n products",
-    "أُرسلت رموز كثيرة إلى رقمك خلال الساعة الأخيرة — انتظر قليلًا أو اختر طريقة تحقق أخرى.": "Too many codes were sent to your number in the last hour. Wait a little or choose another verification method."
+    "أُرسلت رموز كثيرة إلى رقمك خلال الساعة الأخيرة — انتظر قليلًا أو اختر طريقة تحقق أخرى.": "Too many codes were sent to your number in the last hour. Wait a little or choose another verification method.",
+    "{0} بلا صناديق|{1} صندوق واحد|{2} صندوقان|[3,10] :count صناديق|[11,*] :count صندوقًا": "{0} no registers|{1} :count register|[2,*] :count registers",
+    "{0} بلا مستخدمين|{1} مستخدم واحد|{2} مستخدمان|[3,10] :count مستخدمين|[11,*] :count مستخدمًا": "{0} no users|{1} :count user|[2,*] :count users"
 }
