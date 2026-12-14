@@ -26,7 +26,8 @@ class LegacyBrowserScriptsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        File::deleteDirectory(storage_path('framework/legacy-js'));
+        // الكاش فقط: ملف .gitignore في المجلد متتبَّع في المستودع
+        File::delete(File::glob(storage_path('framework/legacy-js/*.js')));
     }
 
     public function test_only_engines_older_than_the_modern_build_target_are_lowered(): void
