@@ -204,6 +204,7 @@ class PlanPricingTest extends TestCase
 
     public function test_pricing_and_signup_pages_show_the_sector_price(): void
     {
+        \App\Models\CoreService::query()->update(['is_active' => false]); // سعر الباقة حسب الفئة يُعرض حين توقف المنصة الخدمات كلها (TAS-3498)
         $this->get('/')->assertOk()->assertDontSee('id="sector-pick"', false);
         $this->savePrices(['sector_prices' => ['food_service' => ['monthly' => 199]], 'extra_activity_monthly' => 40]);
         $this->get('/')->assertOk()->assertSee('id="sector-pick"', false)->assertSee('&quot;food_service&quot;', false)->assertSee('data-extra-activity', false);

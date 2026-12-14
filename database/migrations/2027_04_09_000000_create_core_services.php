@@ -53,7 +53,7 @@ return new class extends Migration
             $table->foreignId('subscription_payment_id')->nullable()->constrained()->nullOnDelete();
             $table->timestamp('voided_at')->nullable();
             $table->timestamps();
-            $table->index(['subscription_id', 'subscription_payment_id']);
+            $table->index(['subscription_id', 'subscription_payment_id'], 'sub_charges_sub_payment_idx');
         });
 
         $now = now();
