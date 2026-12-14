@@ -20,6 +20,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(\App\PublicApi\Webhooks::class);
         // throttle:N,M بعدّاد لكل مسار (BUG-3999). ربط بالحاوية لا alias، فيبقى withoutMiddleware(ThrottleRequests::class) في الاختبارات يعطّله
         $this->app->bind(\Illuminate\Routing\Middleware\ThrottleRequests::class, \App\Http\Middleware\ThrottlePerRoute::class);
+        // @vite يضيف نسخة CSS بلا طبقات للمحركات القديمة (WebView أجهزة الكاشير، BUG-4064)
+        $this->app->singleton(\Illuminate\Foundation\Vite::class, \App\Support\LegacyVite::class);
     }
 
     public function boot(): void
