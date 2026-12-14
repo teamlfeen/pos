@@ -3700,17 +3700,43 @@
             const q = v.match(/^(\d+(?:[.,]\d+)?)\s*[*×xX]\s*(.+)$/);
             if (q) { times = +q[1].replace(',', '.'); v = q[2].trim(); }
             if (!v && !q && cart.length) return quickPay(); // Enter على خانة فاضية = الدفع
+            if (addCode(v, times, true)) { e.target.value = ''; renderHits(); }
+        });
+        // الرمز (باركود، رقم صنف، ملصق ميزان، رقم تسلسلي) إلى السلة. list = خانة البحث: غير الرمز يختار من قائمة النتائج
+        function addCode(v, times = 1, list = false) {
             let m = codeHit(v);
             if (!m && v) { const sc = scaleHit(v); if (sc?.miss) return flash(__('ملصق ميزان لصنف رقم :x — لا يوجد صنف موزون بهذا الرقم').replace(':x', sc.miss)); if (sc) m = sc; }
             if (!m && v) { const sn = v.toUpperCase().replace(/\s+/g, ''); const p = products.find(x => x.sn.includes(sn)); if (p) m = {p, qty: 1, serial: sn}; }
-            if (!m && hitList.length) return pickHit(hi, times > 0 ? times : 1); // مو باركود: المحدد من القائمة
+            if (!m && list && hitList.length) return pickHit(hi, times > 0 ? times : 1); // مو باركود: المحدد من القائمة
             if (!m && v && CAN_ADD) return LIB && /^\d{6,}$/.test(v) ? libScan(v, times) : newProduct(v); // البحث ما لقى شي: المكتبة ثم الإضافة السريعة
             if (!m) { if (v && SOUNDS) window.prefBeep?.('err'); return v && flash(__('لا يوجد صنف بالرمز «:x»').replace(':x', v)); }
             if (!(times > 0)) return flash(__('الكمية غير صحيحة'));
             if (m.p.track) { add(m.p, 1, null, null, m.serial); for (let k = 1; k < Math.round(times); k++) addSerial(m.p); }
             else add(m.p, Math.round(m.qty * times * 1000) / 1000, m.price, m.unit, m.serial, scanMods(m.p));
-            e.target.value = ''; renderHits();
-        });
+            return true;
+        }
+        // قارئ الباركود في أي مكان من نقطة البيع (TAS-3476): القارئ يكتب كلوحة مفاتيح بسرعة (أقل من 50 م.ث بين الحرفين) وينهي بـ Enter أو Tab.
+        // يلتقط السلسلة والمؤشر خارج الحقول (على الصفحة أو زر أو السلة) ويضيف الصنف دون تركيز خانة البحث، فلا تفتح لوحة المفاتيح على الشاشة.
+        // الكتابة اليدوية والحقول الأخرى والنوافذ المفتوحة لا يمسها. والحرف بـ e.code فيعمل القارئ مع تخطيط لوحة المفاتيح العربي أيضًا
+        const wedge = {buf: '', at: 0};
+        const editable = el => el?.isContentEditable || el?.tagName === 'TEXTAREA' || el?.tagName === 'SELECT' || (el?.tagName === 'INPUT' && !/^(button|submit|reset|checkbox|radio|range|color|file|image)$/.test(el.type));
+        addEventListener('keydown', e => {
+            if (e.target === $('scan') || editable(e.target) || document.querySelector('dialog[open]') || e.ctrlKey || e.altKey || e.metaKey) return void (wedge.buf = '');
+            if (e.key === 'Shift') return; // القارئ يضغط Shift قبل الحرف الكبير
+            const now = performance.now(), fast = now - wedge.at < 50;
+            wedge.at = now;
+            if (['Enter', 'Tab'].includes(e.key)) {
+                const code = fast ? wedge.buf : '';
+                wedge.buf = '';
+                if (code.length < 4) return;
+                e.preventDefault(); e.stopImmediatePropagation(); // Enter لا يضغط الزر المركّز، وTab لا ينقل التركيز
+                $('err').classList.add('hidden');
+                return void addCode(code.replace(/[٠-٩]/g, d => d.charCodeAt(0) - 1632));
+            }
+            if (e.key.length !== 1) return void (wedge.buf = '');
+            const ch = /^[\x21-\x7e]$/.test(e.key) ? e.key : (e.code.match(/^(?:Digit|Numpad)(\d)$/)?.[1] ?? e.code.match(/^Key([A-Z])$/)?.[1] ?? e.key);
+            wedge.buf = fast ? wedge.buf + ch : ch;
+        }, true);
         function setQty(l, raw) {
             const n = Math.round(+String(raw).replace(',', '.') * 1000) / 1000;
             if (!(n > 0)) return flash(__('الكمية غير صحيحة'));
