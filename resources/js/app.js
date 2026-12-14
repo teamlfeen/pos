@@ -266,9 +266,9 @@ const picker = (() => {
 
     const build = () => {
         dlg = document.createElement('dialog');
-        dlg.className = 'pk-dlg';
+        dlg.className = 'pk-dlg pk-party';
         dlg.innerHTML = `
-            <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+            <div class="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
                 <h3 class="text-lg font-bold" data-pk-title></h3>
                 <button type="button" class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" data-pk-close aria-label="${__('إغلاق')}">✕</button>
             </div>
@@ -286,25 +286,30 @@ const picker = (() => {
                 </div>
                 <ul class="max-h-[50vh] min-h-40 overflow-y-auto px-2 pb-3" role="listbox" data-pk-list></ul>
             </div>
-            <form data-pk-form hidden class="space-y-4 p-5" novalidate>
-                <div class="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800" role="radiogroup" aria-label="${__('النوع')}">
-                    <label class="pk-seg"><input type="radio" name="kind" value="individual" class="sr-only" checked><span>${__('فرد')}</span></label>
-                    <label class="pk-seg"><input type="radio" name="kind" value="company" class="sr-only"><span>${__('شركة / مؤسسة')}</span></label>
-                </div>
-                <div><label class="label" for="pk-name">${__('الاسم')}</label><input id="pk-name" name="name" class="input" maxlength="255" required><p class="pk-err" data-err="name"></p></div>
-                <div class="grid gap-3" data-pk-grid>
-                    <div><label class="label" for="pk-phone">${__('الجوال')}</label><input id="pk-phone" name="phone" class="input" dir="ltr" inputmode="tel" placeholder="05xxxxxxxx"><p class="pk-err" data-err="phone"></p></div>
-                </div>
-                <div class="hidden rounded-xl border border-slate-300 bg-slate-50 p-3 text-sm text-slate-800 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200" data-pk-dup></div>
-                <details class="pk-adv" data-pk-adv>
-                    <summary>${__('إضافة بيانات متقدمة')} <span class="text-xs font-normal text-slate-400">(${__('اختيارية')})</span></summary>
-                    <div class="grid gap-3 pt-3 sm:grid-cols-2">
-                        <div><label class="label" for="pk-email">${__('البريد')}</label><input id="pk-email" name="email" type="email" class="input" dir="ltr" placeholder="name@mail.com"><p class="pk-err" data-err="email"></p></div>
-                        <div data-pk-ind><label class="label" for="pk-nid">${__('الهوية / الإقامة')}</label><input id="pk-nid" name="national_id" class="input" dir="ltr" inputmode="numeric" maxlength="10" placeholder="1xxxxxxxxx"><p class="pk-err" data-err="national_id"></p></div>
-                        <div class="border-t border-slate-200 pt-3 sm:col-span-2 dark:border-slate-800" data-pk-taxhead hidden><p class="text-sm font-semibold">${__('البيانات الضريبية')}</p><p class="text-xs text-slate-500">${__('الرقم الضريبي والسجل التجاري والعنوان الوطني كما تظهر في الفاتورة الضريبية. عنوان التوصيل يُضاف منفصلًا.')}</p></div>
+            <form data-pk-form hidden class="pk-form" novalidate>
+                <div class="pk-body">
+                    <div class="space-y-4">
+                        <div class="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800" role="radiogroup" aria-label="${__('النوع')}">
+                            <label class="pk-seg"><input type="radio" name="kind" value="individual" class="sr-only" checked><span>${__('فرد')}</span></label>
+                            <label class="pk-seg"><input type="radio" name="kind" value="company" class="sr-only"><span>${__('شركة / مؤسسة')}</span></label>
+                        </div>
+                        <div><label class="label" for="pk-name">${__('الاسم')}</label><input id="pk-name" name="name" class="input" maxlength="255" required><p class="pk-err" data-err="name"></p></div>
+                        <div><label class="label" for="pk-phone">${__('الجوال')}</label><input id="pk-phone" name="phone" class="input" dir="ltr" inputmode="tel" placeholder="05xxxxxxxx"><p class="pk-err" data-err="phone"></p></div>
+                        <div class="hidden rounded-xl border border-slate-300 bg-slate-50 p-3 text-sm text-slate-800 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200" data-pk-dup></div>
+                        <details class="pk-adv" data-pk-adv>
+                            <summary>${__('إضافة بيانات متقدمة')} <span class="text-xs font-normal text-slate-400">(${__('اختيارية')})</span></summary>
+                            <div class="grid gap-3 pt-3 sm:grid-cols-2">
+                                <div><label class="label" for="pk-email">${__('البريد')}</label><input id="pk-email" name="email" type="email" class="input" dir="ltr" placeholder="name@mail.com"><p class="pk-err" data-err="email"></p></div>
+                                <div data-pk-ind><label class="label" for="pk-nid">${__('الهوية / الإقامة')}</label><input id="pk-nid" name="national_id" class="input" dir="ltr" inputmode="numeric" maxlength="10" placeholder="1xxxxxxxxx"><p class="pk-err" data-err="national_id"></p></div>
+                                <div class="sm:col-span-2"><label class="label" for="pk-notes">${__('ملاحظات')}</label><textarea id="pk-notes" name="notes" rows="2" class="input" maxlength="1000" placeholder="${__('تظهر للموظفين فقط')}"></textarea><p class="pk-err" data-err="notes"></p></div>
+                            </div>
+                        </details>
+                    </div>
+                    <div class="pk-side grid content-start gap-3 sm:grid-cols-2" data-pk-side hidden>
+                        <div class="sm:col-span-2" data-pk-taxhead hidden><p class="text-sm font-semibold">${__('البيانات الضريبية')}</p><p class="text-xs text-slate-500">${__('الرقم الضريبي والسجل التجاري والعنوان الوطني كما تظهر في الفاتورة الضريبية. عنوان التوصيل يُضاف منفصلًا.')}</p></div>
                         <div data-pk-vatbox><label class="label" for="pk-vat">${__('الرقم الضريبي')} <span class="text-xs font-normal text-slate-400">(${__('اختياري')})</span></label><input id="pk-vat" name="vat_number" class="input" dir="ltr" inputmode="numeric" maxlength="15" placeholder="3xxxxxxxxxxxxx3"><p class="pk-err" data-err="vat_number"></p></div>
                         <div data-pk-co hidden><label class="label" for="pk-cr">${__('السجل التجاري')}</label><input id="pk-cr" name="cr_number" class="input" dir="ltr" maxlength="20"><p class="pk-err" data-err="cr_number"></p></div>
-                        <div class="border-t border-slate-200 pt-3 sm:col-span-2 dark:border-slate-800" data-pk-delhead><p class="text-sm font-semibold">${__('عنوان التوصيل')}</p></div>
+                        <div class="sm:col-span-2" data-pk-delhead><p class="text-sm font-semibold">${__('عنوان التوصيل')}</p></div>
                         <div class="sm:col-span-2" data-pk-addr data-geo-row><label class="label" for="pk-short">${__('العنوان المختصر')}</label>
                             <div class="flex flex-wrap gap-2"><input id="pk-short" name="short_address" class="input min-w-0 flex-1 basis-36 font-mono uppercase tracking-wider" dir="ltr" maxlength="8" placeholder="ABCD1234" autocomplete="off">
                             ${window.GeoPick?.enabled ? `<button type="button" class="btn btn-ghost shrink-0" data-geo-fetch>${__('جلب الموقع')}</button><button type="button" class="btn btn-ghost shrink-0" data-geo-map>${__('من الخريطة')}</button>` : ''}</div>
@@ -316,10 +321,9 @@ const picker = (() => {
                         <div data-pk-addr><label class="label" for="pk-add">${__('الرقم الإضافي')}</label><input id="pk-add" name="additional_number" class="input tabular-nums" dir="ltr" inputmode="numeric" maxlength="4"><p class="pk-err" data-err="primary.additional_number"></p></div>
                         <div data-pk-addr><label class="label" for="pk-zip">${__('الرمز البريدي')}</label><input id="pk-zip" name="postal_code" class="input tabular-nums" dir="ltr" inputmode="numeric" maxlength="5"><p class="pk-err" data-err="primary.postal_code"></p></div>
                         <div class="sm:col-span-2" data-pk-addr data-pk-deldet><label class="label" for="pk-details">${__('وصف المبنى')}</label><input id="pk-details" name="details" class="input" maxlength="255" placeholder="${__('مثال: عمارة بيضاء، الدور الثاني')}"><p class="pk-err" data-err="primary.details"></p></div>
-                        <div class="sm:col-span-2"><label class="label" for="pk-notes">${__('ملاحظات')}</label><textarea id="pk-notes" name="notes" rows="2" class="input" maxlength="1000" placeholder="${__('تظهر للموظفين فقط')}"></textarea><p class="pk-err" data-err="notes"></p></div>
                     </div>
-                </details>
-                <div class="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
+                </div>
+                <div class="flex shrink-0 justify-end gap-2 border-t border-slate-200 px-5 py-3 dark:border-slate-800">
                     <button type="button" class="btn btn-ghost" data-pk-back>${__('العودة إلى البحث')}</button>
                     <button class="btn btn-primary" data-pk-save>${__('حفظ واختيار')}</button>
                 </div>
@@ -342,10 +346,21 @@ const picker = (() => {
             const li = e.target.closest('[data-v]'); if (li) choose(li.dataset.v);
         });
         // اختيار «شركة» يفتح البيانات المتقدمة لأن فيها البيانات الضريبية
-        dlg.querySelectorAll('[name=kind]').forEach((r) => r.addEventListener('change', () => { vatHint(); if (r.checked && r.value === 'company') $('[data-pk-adv]').open = true; }));
+        dlg.querySelectorAll('[name=kind]').forEach((r) => r.addEventListener('change', () => { vatHint(); if (r.checked && r.value === 'company') adv(true); }));
+        $('[data-pk-adv]').addEventListener('toggle', side);
+        wide.addEventListener?.('change', () => adv($('[data-pk-adv]').open));
         $('[data-pk-form]').addEventListener('submit', save);
     };
     const $ = (s) => dlg.querySelector(s);
+    // نموذج الإضافة/التعديل على الشاشة العريضة (أجهزة الكاشير الأفقية): عمودان، والبيانات المتقدمة ظاهرة دائمًا بلا زر طي.
+    // وعلى الضيقة عمود واحد، والعمود الثاني (الضريبية والعنوان) يظهر مع «إضافة بيانات متقدمة».
+    const wide = matchMedia('(min-width: 48rem)');
+    const side = () => {
+        const co = $('[name=kind]:checked').value === 'company', one = !co && !!editId; // تعديل الفرد: لا عنوان في النافذة
+        dlg.classList.toggle('pk-one', one);
+        $('[data-pk-side]').hidden = one || !$('[data-pk-adv]').open;
+    };
+    const adv = (on) => { $('[data-pk-adv]').open = on || wide.matches; side(); };
     // الجوال (data-phone) أول التفاصيل تحت الاسم، ثم الباقي (العربون، النقاط…)، ما لم يكن هو الاسم أو موجودًا في النص
     const opts = () => [...sel.options].map((o) => {
         const [name, ...rest] = o.textContent.split(' · '), phone = o.dataset.phone || '';
@@ -405,7 +420,7 @@ const picker = (() => {
                 // غير موجودة في الدليل: نموذج الإضافة كشركة والرقم الضريبي مكتوب، مع رسالة الخادم
                 addMode(); const f = $('[data-pk-form]');
                 f.kind.value = 'company'; vatHint(); f.vat_number.value = vat; f.phone.value = ''; f.name.value = '';
-                $('[data-pk-adv]').open = true; $('[data-err=name]').textContent = d.message || ''; f.name.focus();
+                adv(true); $('[data-err=name]').textContent = d.message || ''; f.name.focus();
                 return;
             }
             err.textContent = d.message || __('تعذّر البحث — حاول مرة أخرى.');
@@ -424,7 +439,7 @@ const picker = (() => {
         sel.value = v; dlg.close();
         sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true }));
     };
-    const findMode = () => { $('[data-pk-form]').hidden = true; $('[data-pk-find]').hidden = false; $('[data-pk-title]').textContent = __f('اختر :what', { what: T[sel.dataset.picker][0] }); $('[data-pk-q]').focus(); };
+    const findMode = () => { dlg.classList.remove('pk-form-on', 'pk-one'); $('[data-pk-form]').hidden = true; $('[data-pk-find]').hidden = false; $('[data-pk-title]').textContent = __f('اختر :what', { what: T[sel.dataset.picker][0] }); $('[data-pk-q]').focus(); };
     // الفرد ما له رقم ضريبي: الحقل يختفي ويتصفر، والشركة يلزمها
     const vatHint = () => {
         const co = $('[name=kind]:checked').value === 'company';
@@ -436,6 +451,7 @@ const picker = (() => {
         $('[data-pk-taxhead]').hidden = !co;
         dlg.querySelectorAll('[data-pk-addr]').forEach((d) => (d.hidden = !co && !!editId));
         dlg.querySelectorAll('[data-pk-delhead],[data-pk-deldet]').forEach((d) => (d.hidden = co || !!editId));
+        side();
     };
     const addMode = () => {
         if (sel.dataset.pickerAdd === '0') return;
@@ -455,11 +471,11 @@ const picker = (() => {
         if (q && digits.length >= 7 && digits.length >= q.replace(/\s/g, '').length - 1) f.phone.value = digits; else f.name.value = q;
         // المورد غالبًا شركة، والعميل غالبًا فرد
         f.kind.value = sel.dataset.picker === 'supplier' ? 'company' : 'individual';
-        $('[data-pk-find]').hidden = true; f.hidden = false; $('[data-pk-title]').textContent = __f('إضافة :what جديد', { what: T[sel.dataset.picker][1] });
+        $('[data-pk-find]').hidden = true; f.hidden = false; dlg.classList.add('pk-form-on'); $('[data-pk-title]').textContent = __f('إضافة :what جديد', { what: T[sel.dataset.picker][1] });
         vatHint(); (f.name.value ? f.phone : f.name).focus();
     };
     const resetForm = (f) => {
-        editId = null; f.reset(); f.querySelectorAll('.pk-err').forEach((p) => (p.textContent = '')); $('[data-pk-dup]').classList.add('hidden'); $('[data-pk-adv]').open = false;
+        editId = null; f.reset(); f.querySelectorAll('.pk-err').forEach((p) => (p.textContent = '')); $('[data-pk-dup]').classList.add('hidden'); adv(false);
         $('[data-pk-save]').textContent = __('حفظ واختيار'); f.notes.maxLength = 1000;
     };
     // تعديل بيانات طرف موجود من النافذة نفسها (الاسم والجوال والبريد والهوية/الضريبي والملاحظات؛ العناوين من صفحة الطرف)
@@ -474,8 +490,8 @@ const picker = (() => {
         ['name', 'phone', 'email', 'national_id', 'vat_number', 'cr_number', 'notes'].forEach((k) => { if (f.elements[k]) f.elements[k].value = p[k] ?? ''; });
         NA_KEYS.forEach((k) => (f.elements[k].value = p.address?.[k] ?? ''));
         f.notes.maxLength = 5000; $('[data-pk-save]').textContent = __('حفظ');
-        $('[data-pk-adv]').open = !!(p.email || p.national_id || p.vat_number || p.cr_number || p.notes || (p.kind === 'company' && Object.keys(p.address || {}).length));
-        $('[data-pk-find]').hidden = true; f.hidden = false;
+        adv(!!(p.email || p.national_id || p.vat_number || p.cr_number || p.notes || (p.kind === 'company' && Object.keys(p.address || {}).length)));
+        $('[data-pk-find]').hidden = true; f.hidden = false; dlg.classList.add('pk-form-on');
         $('[data-pk-title]').textContent = __f('تعديل بيانات :what', { what: T[sel.dataset.picker][0] });
         f.name.focus(); f.name.select();
     };
@@ -519,7 +535,7 @@ const picker = (() => {
                 if (editId) refreshOption(d.party); else addOption(d.party);
                 return;
             }
-            if (!d.existing) Object.entries(d.errors || {}).forEach(([k, m]) => { const p = f.querySelector(`[data-err="${k}"]`) || f.querySelector(`[data-err="${k.replace(/^address\./, 'primary.')}"]`); if (p) { p.textContent = m[0]; if (p.closest('[data-pk-adv]')) $('[data-pk-adv]').open = true; } });
+            if (!d.existing) Object.entries(d.errors || {}).forEach(([k, m]) => { const p = f.querySelector(`[data-err="${k}"]`) || f.querySelector(`[data-err="${k.replace(/^address\./, 'primary.')}"]`); if (p) { p.textContent = m[0]; if (p.closest('[data-pk-adv],[data-pk-side]')) adv(true); } });
             if (d.existing) {
                 const box = $('[data-pk-dup]'); box.classList.remove('hidden');
                 // الرقم لطرف آخر: اختياره بدل التكرار (في الإضافة)، أو نقل الرقم إلى هذا الطرف مع تسجيل النقل في ملاحظات الآخر

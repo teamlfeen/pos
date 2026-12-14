@@ -296,6 +296,22 @@
     .pk-adv > summary { @apply flex cursor-pointer list-none items-center gap-1.5 text-sm font-semibold; }
     .pk-adv > summary::before { content: '+'; @apply grid size-5 place-items-center rounded-full border border-slate-300 text-xs leading-none dark:border-slate-600; }
     .pk-adv[open] > summary::before { content: '−'; }
+    /* نافذة العميل/المورد: الرأس وشريط الحفظ ثابتان والمحتوى يتمرر، فلا يُقص على الشاشات القصيرة.
+       نموذج الإضافة عرضي بعمودين على الشاشة العريضة (أجهزة الكاشير)، وعمود واحد على الجوال */
+    .pk-party[open] { @apply flex max-h-[calc(100vh-2rem)] flex-col; }
+    .pk-party [data-pk-find] { @apply flex min-h-0 flex-col; }
+    .pk-party [data-pk-find] > ul { @apply min-h-0 flex-1; }
+    .pk-party.pk-form-on { @apply md:max-w-4xl; }
+    .pk-party.pk-one { @apply md:max-w-xl; }
+    .pk-form { @apply flex min-h-0 flex-1 flex-col; }
+    .pk-body { @apply min-h-0 flex-1 overflow-y-auto overscroll-contain p-5 md:grid md:grid-cols-2 md:items-start md:gap-x-6; }
+    .pk-one .pk-body { @apply md:block; }
+    .pk-side { @apply mt-3 rounded-xl border border-slate-200 px-4 py-3 md:mt-0 md:rounded-none md:border-0 md:border-s md:py-0 md:ps-6 md:pe-0 dark:border-slate-700; }
+    @media (min-width: 48rem) {
+        .pk-party .pk-adv { @apply border-0 p-0; }
+        .pk-party .pk-adv > summary { @apply hidden; }
+        .pk-party .pk-adv > summary + div { @apply pt-0!; }
+    }
     .pk-clear { @apply grid size-6 shrink-0 place-items-center rounded-lg text-xs text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white; }
 }
 
