@@ -33,7 +33,7 @@
     <form method="POST" action="{{ route('admin.plans.services.settings') }}" class="card mt-6 grid gap-6" data-service-settings>
         @csrf @method('PUT')
         <div class="grid gap-6 lg:grid-cols-3">
-            <fieldset>
+            <fieldset class="min-w-0">
                 <legend class="font-bold">{{ __('خصم الجمع') }}</legend>
                 <p class="mt-1 text-xs text-slate-500">{{ __('على مجموع الخدمات حسب عددها.') }}</p>
                 <div class="mt-3 grid grid-cols-2 gap-3">
@@ -41,7 +41,7 @@
                     <div><label class="label" for="bundle-3">{{ __('ثلاث خدمات') }}</label><div class="flex items-center gap-1"><input id="bundle-3" name="bundle[3]" type="number" step="0.1" min="0" max="90" class="input" value="{{ old('bundle.3', $settings['bundle']['3'] ?? 0) }}" required>%</div></div>
                 </div>
             </fieldset>
-            <fieldset>
+            <fieldset class="min-w-0">
                 <legend class="font-bold">{{ __('خصم الفروع') }}</legend>
                 <p class="mt-1 text-xs text-slate-500">{{ __('على سعر الفرع في الخدمات التي عليها خصم الفروع. الفارغ = محذوف.') }}</p>
                 <div class="mt-3 grid gap-2">
@@ -53,7 +53,7 @@
                     @endforeach
                 </div>
             </fieldset>
-            <fieldset>
+            <fieldset class="min-w-0">
                 <legend class="font-bold">{{ __('الزيادة على المشمول') }}</legend>
                 <p class="mt-1 text-xs text-slate-500">{{ __('تُضاف تلقائيًا، وأثناء الفترة المدفوعة يُضاف فرقها بنسبة المدة المتبقية إلى الفاتورة القادمة.') }}</p>
                 <div class="mt-3 grid grid-cols-2 gap-3">
@@ -66,7 +66,7 @@
             </fieldset>
         </div>
 
-        <fieldset data-suggest-table>
+        <fieldset class="min-w-0" data-suggest-table>
             <legend class="font-bold">{{ __('الخدمات المقترحة في التسجيل') }}</legend>
             <p class="mt-1 text-xs text-slate-500">{{ __('تُختار مسبقًا حسب فئة النشاط وإجابة «أين تبيع؟»، ويعدّلها التاجر قبل الإكمال.') }}</p>
             @error('suggest.*')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror

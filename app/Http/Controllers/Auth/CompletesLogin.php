@@ -20,7 +20,12 @@ trait CompletesLogin
         $guard = LoginSecurity::guard($u);
         $method = LoginSecurity::method($u);
         if ($method && ! LoginSecurity::trusted($u, $request)) {
-            $token = LoginSecurity::begin($u, $method, 'web', ['remember' => $remember]);
+            try {
+                $token = LoginSecurity::begin($u, $method, 'web', ['remember' => $remember]);
+            } catch (\Illuminate\Validation\ValidationException $e) {
+                // تعذّر إرسال الرمز قبل صفحة التحقق: الرسالة في صفحة الدخول نفسها لا في حقل الرمز الذي لا تعرضه
+                throw \Illuminate\Validation\ValidationException::withMessages(['email' => \Illuminate\Support\Arr::flatten($e->errors())]);
+            }
             $request->session()->put('login_2fa.'.$guard, $token);
 
             return redirect()->route($guard === 'platform' ? 'admin.login.verify' : 'login.verify');

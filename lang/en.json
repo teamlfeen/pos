@@ -20857,5 +20857,6 @@
     "من الفرع :n خصم :pct%": ":pct% off from branch :n",
     "صندوق إضافي :reg ريال سنويًا، وكل :pack مستخدمين :users ريال سنويًا، تُضاف تلقائيًا إلى فاتورتك القادمة.": "An extra register is SAR :reg a year, and every :pack users SAR :users a year, added automatically to your next invoice.",
     "خدمتان :two%، وثلاث :three%.": "Two services :two%, three :three%.",
-    ":n منتج": ":n products"
+    ":n منتج": ":n products",
+    "أُرسلت رموز كثيرة إلى رقمك خلال الساعة الأخيرة — انتظر قليلًا أو اختر طريقة تحقق أخرى.": "Too many codes were sent to your number in the last hour. Wait a little or choose another verification method."
 }

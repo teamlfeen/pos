@@ -356,7 +356,10 @@ class LoginSecurity
             }
         }
         if (! $sent) {
-            throw ValidationException::withMessages(['code' => __('تعذّر إرسال الرمز — جرّب طريقة أخرى أو حاول بعد قليل.')]);
+            // حد الرقم الواحد من الرموز في الساعة (TAS-3498)
+            throw ValidationException::withMessages(['code' => $c['method'] === 'sms' && Outbox::$lastReason === 'phone_limit'
+                ? __('أُرسلت رموز كثيرة إلى رقمك خلال الساعة الأخيرة — انتظر قليلًا أو اختر طريقة تحقق أخرى.')
+                : __('تعذّر إرسال الرمز — جرّب طريقة أخرى أو حاول بعد قليل.')]);
         }
         $c['code'] = self::hash($code);
         $c['sent_at'] = now()->getTimestamp();

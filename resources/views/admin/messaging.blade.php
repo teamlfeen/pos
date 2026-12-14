@@ -35,7 +35,7 @@
             </table>
         </div>
         {{-- الرسائل الأساسية على المنصة حسب خدمات الاشتراك وفروعه (TAS-3498) --}}
-        <fieldset class="rounded-xl border border-slate-200 p-4 dark:border-slate-800" data-basic-tiers>
+        <fieldset class="min-w-0 rounded-xl border border-slate-200 p-4 dark:border-slate-800" data-basic-tiers>
             <legend class="px-1 text-sm font-bold">{{ __('الرسائل الأساسية المجانية حسب الخدمات') }}</legend>
             <p class="text-xs text-slate-500">{{ __('رمز الدخول والتحقق وروابط الدفع. ما زاد على الحد يُخصم من رصيد المتجر، ولا يتوقف الإرسال إلا بنفاد الرصيد.') }}</p>
             <div class="mt-3 overflow-x-auto">

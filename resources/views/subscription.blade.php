@@ -280,12 +280,13 @@
             <h2 class="mb-3 mt-8 text-lg font-bold">{{ __('المدفوعات') }}</h2>
             <div class="card overflow-x-auto p-0">
                 <table class="table">
-                    <thead><tr><th>{{ __('التاريخ') }}</th><th>{{ __('الباقة') }}</th><th>{{ __('الفترة') }}</th><th>{{ __('المبلغ') }}</th><th>{{ __('الطريقة') }}</th></tr></thead>
+                    <thead><tr><th>{{ __('التاريخ') }}</th><th>{{ $sub->services ? __('الخدمات') : __('الباقة') }}</th><th>{{ __('الفترة') }}</th><th>{{ __('المبلغ') }}</th><th>{{ __('الطريقة') }}</th></tr></thead>
                     <tbody>
                     @foreach ($payments as $p)
                         <tr class="whitespace-nowrap">
                             <td><bdi>{{ $fmt($p->created_at) }}</bdi></td>
-                            <td>{{ $p->plan->label() }}</td>
+                            {{-- الدفعة بالخدمات (TAS-3498) تُعرض بخدماتها لا باسم الباقة الحاملة --}}
+                            <td>{{ ($p->breakdown['pricing'] ?? null) === 'services' ? collect($p->breakdown['lines'] ?? [])->map(fn ($l) => $coreServices->firstWhere('key', $l['key'])?->label() ?? $l['name'])->implode(app()->isLocale('ar') ? '، ' : ', ') : $p->plan->label() }}</td>
                             <td>{{ __('من') }} <bdi>{{ $fmt($p->period_from) }}</bdi> {{ __('إلى') }} <bdi>{{ $fmt($p->period_to) }}</bdi></td>
                             <td><bdi>{{ number_format($p->amount, 2) }}</bdi> <x-sar />@if ((float) $p->discount > 0)<span class="block text-xs text-slate-500">{{ __('بعد خصم المسوّق :amount', ['amount' => number_format($p->discount, 2)]) }}</span>@endif</td>
                             <td>{{ __(\App\Models\SubscriptionPayment::METHODS[$p->method] ?? \App\Payments\Bnpl::NAMES[$p->method] ?? $p->method) }}</td>
