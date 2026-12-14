@@ -24,6 +24,16 @@ class SalesPolicy
         'any' => 'أي طريقة رد يختارها الكاشير',
     ];
 
+    /**
+     * مدة الضمان بعد مطالبة ضمان (TAS-3447): ask = يختار الموظف عند كل مطالبة،
+     * وrestart = ضمان جديد كامل من تاريخ المطالبة دائمًا، وcontinue = إكمال المدة المتبقية دائمًا.
+     */
+    public const WARRANTY_CLAIM_TERMS = [
+        'ask' => 'يختار الموظف عند كل مطالبة',
+        'restart' => 'ضمان جديد من تاريخ المطالبة',
+        'continue' => 'إكمال المدة المتبقية',
+    ];
+
     /** نصوص سياسات المتجر => [العنوان، مثال] */
     public const STORE_TEXTS = [
         'shipping' => ['الشحن والتوصيل', 'نجهّز الطلب خلال يوم عمل، ويصل داخل المدينة خلال يومين.'],
@@ -32,7 +42,7 @@ class SalesPolicy
     ];
 
     /**
-     * @return array{discount_cap: ?float, returns: array{enabled: bool, days: ?int, exchange_days: ?int, conditions: ?string, print: bool, bnpl_refund: string}, rounding: array{fraction: bool}, pos: array{credit: bool, bnpl: bool, customer_prompt: string, customer_prompt_min: ?float}, store: array{show: bool, shipping: ?string, warranty: ?string, privacy: ?string}}
+     * @return array{discount_cap: ?float, returns: array{enabled: bool, days: ?int, exchange_days: ?int, conditions: ?string, print: bool, bnpl_refund: string}, rounding: array{fraction: bool}, warranty: array{claim_term: string}, pos: array{credit: bool, bnpl: bool, customer_prompt: string, customer_prompt_min: ?float}, store: array{show: bool, shipping: ?string, warranty: ?string, privacy: ?string}}
      */
     public static function for(?Establishment $est, bool $raw = false): array
     {
@@ -52,6 +62,7 @@ class SalesPolicy
             ],
             'rounding' => ['fraction' => (bool) ($p['rounding']['fraction'] ?? true)],
             'pos' => self::pos($p['pos'] ?? []),
+            'warranty' => ['claim_term' => isset(self::WARRANTY_CLAIM_TERMS[$p['warranty']['claim_term'] ?? '']) ? $p['warranty']['claim_term'] : 'ask'],
             'store' => ['show' => (bool) ($p['store']['show'] ?? true)] + collect(self::STORE_TEXTS)->map(fn ($l, $k) => $text($p['store'][$k] ?? null))->all(),
         ];
         if ($raw) {

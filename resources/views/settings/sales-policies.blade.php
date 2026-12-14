@@ -118,11 +118,12 @@
 
             {{-- الضمان --}}
             <section id="warranty" class="card scroll-mt-20" data-policy="warranty">
-                <div class="mb-3 flex items-center justify-between gap-2"><h2 class="text-lg font-bold">{{ __('الضمان') }}</h2>@if ($warrantyOn)<a href="{{ route('warranty.index') }}" class="btn btn-ghost shrink-0 whitespace-nowrap !px-3 !py-1 text-sm">{{ __('الضمانات') }}</a>@endif</div>
+                <div class="mb-3 flex items-center justify-between gap-2"><h2 class="text-lg font-bold">{{ __('الضمان') }}</h2><div class="flex shrink-0 gap-2">@if ($warrantyOn)<a href="{{ route('warranty.index') }}" class="btn btn-ghost shrink-0 whitespace-nowrap !px-3 !py-1 text-sm">{{ __('الضمانات') }}</a>@endif{!! $edit('dlg-warranty', $policy['warranty'], route('sales-policies.update', 'warranty')) !!}</div></div>
                 <dl class="space-y-2 text-sm">
                     {!! $row(__('إضافة الضمانات'), $warrantyOn ? __('مفعّلة') : __('غير مفعّلة')) !!}
                     {!! $row(__('أصناف لها ضمان'), (string) $warrantyProducts) !!}
                     {!! $row(__('سياسة الضمان للعملاء'), $policy['store']['warranty'] ? __('مكتوبة') : __('غير مكتوبة')) !!}
+                    {!! $row(__('مدة الضمان بعد المطالبة'), __(SalesPolicy::WARRANTY_CLAIM_TERMS[$policy['warranty']['claim_term']])) !!}
                 </dl>
                 <p class="mt-2 text-xs text-slate-500">{{ __('مدة الضمان وجهته (المحل أو الوكيل) وشروطه لكل صنف من نافذة الصنف، وتُطبع مع سطره في الفاتورة. وسياسة الضمان العامة تُكتب في «سياسات المتجر».') }}</p>
             </section>
@@ -192,6 +193,15 @@
             <p class="mt-1 text-xs text-slate-500">{{ __('العميل يقسّط المبلغ عند المزود، ورده عبر المزود يخفّض أقساطه. ورابط الدفع يُسترد آليًا، والدفعة المسجَّلة يدويًا تستردها من بوابة المزود.') }}</p></div>
         <div class="sm:col-span-2"><label class="label">{{ __('الشروط') }}</label><textarea name="conditions" class="input" rows="3" maxlength="600" placeholder="{{ __('مثل: أن يكون المنتج بحالته الأصلية وبتغليفه مع الفاتورة. ولا تُسترجع العطور المفتوحة.') }}"></textarea></div>
         <label class="fd-check sm:col-span-2"><input type="hidden" name="print" value="0"><input type="checkbox" name="print" value="1"><span><span class="block font-medium">{{ __('طباعة السياسة على الفاتورة') }}</span><span class="text-xs text-slate-500">{{ __('تُضاف بندًا في آخر شروط الفاتورة') }}</span></span></label>
+    </x-form-dialog>
+
+    <x-form-dialog id="dlg-warranty" :label="__('الضمان')" :action="route('sales-policies.update', 'warranty')" :hint="__('حين يرجع العميل بجهاز تعطل وضمانه سارٍ، فيُصلَح أو يُستبدل.')">
+        <fieldset class="grid gap-2 sm:col-span-2">
+            <legend class="label">{{ __('مدة الضمان بعد المطالبة') }}</legend>
+            @foreach (SalesPolicy::WARRANTY_CLAIM_TERMS as $k => $l)
+                <label class="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-200 p-3 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white"><input type="radio" name="claim_term" value="{{ $k }}" class="mt-0.5" required><span><b class="block">{{ __($l) }}</b><span class="text-xs text-slate-500">{{ __(['ask' => 'تظهر للموظف الطريقتان في نافذة المطالبة، فيختار المناسب لكل حالة.', 'restart' => 'مثال: ضمان سنة تعطل بعد ثلاثة أشهر، فيصير الضمان سنة كاملة من يوم المطالبة.', 'continue' => 'مثال: ضمان سنة تعطل بعد ثلاثة أشهر، فيبقى له تسعة أشهر حتى التاريخ الأصلي.'][$k]) }}</span></span></label>
+            @endforeach
+        </fieldset>
     </x-form-dialog>
 
     <x-form-dialog id="dlg-rounding" :label="__('التقريب')" :action="route('sales-policies.update', 'rounding')">

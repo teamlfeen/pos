@@ -46,10 +46,16 @@
         <div class="sm:col-span-2 rounded-xl bg-slate-50 p-3 text-sm dark:bg-slate-800/60"><b data-claim-name></b><div class="text-xs text-slate-500">{{ __('الضمان الحالي ساري حتى') }} <bdi dir="ltr" data-claim-ends></bdi></div></div>
         <div class="sm:col-span-2"><label class="label">{{ __('العطل') }}</label><input name="issue" class="input" required maxlength="500" placeholder="{{ __('مثال: المروحة لا تعمل') }}"></div>
         <div class="sm:col-span-2"><label class="label">{{ __('الإجراء') }}</label><select name="resolution" class="input" required>@foreach (App\Models\WarrantyClaim::RESOLUTIONS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
-        <fieldset class="sm:col-span-2 grid gap-2 sm:grid-cols-2">
+        @php
+            $termOpts = ['restart' => [__('ضمان جديد من تاريخ اليوم'), __('مدة الضمان كاملة من اليوم، حتى'), 'data-claim-restart'], 'continue' => [__('إكمال المدة المتبقية'), __('يبقى الضمان حتى تاريخه الأصلي'), 'data-claim-continue']];
+        @endphp
+        <fieldset class="sm:col-span-2 grid gap-2 @if (! $claimTerm) sm:grid-cols-2 @endif">
             <legend class="label">{{ __('مدة الضمان بعد المطالبة') }}</legend>
-            <label class="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-200 p-3 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white"><input type="radio" name="term" value="restart" class="mt-0.5" required><span><b class="block">{{ __('ضمان جديد من تاريخ اليوم') }}</b><span class="text-xs text-slate-500">{{ __('مدة الضمان كاملة من اليوم، حتى') }} <bdi dir="ltr" data-claim-restart></bdi></span></span></label>
-            <label class="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-200 p-3 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white"><input type="radio" name="term" value="continue" class="mt-0.5" required><span><b class="block">{{ __('إكمال المدة المتبقية') }}</b><span class="text-xs text-slate-500">{{ __('يبقى الضمان حتى تاريخه الأصلي') }} <bdi dir="ltr" data-claim-continue></bdi></span></span></label>
+            @foreach ($termOpts as $k => [$title, $desc, $attr])
+                @continue($claimTerm && $claimTerm !== $k)
+                <label class="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-200 p-3 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white"><input type="radio" name="term" value="{{ $k }}" class="mt-0.5" required @if ($claimTerm) checked data-fixed @endif><span><b class="block">{{ $title }}</b><span class="text-xs text-slate-500">{{ $desc }} <bdi dir="ltr" {{ $attr }}></bdi></span></span></label>
+            @endforeach
+            @if ($claimTerm)<p class="text-xs text-slate-500">{{ __('حسب إعداد المتجر في سياسات البيع.') }} @if (auth()->user()->isOwner())<a href="{{ route('sales-policies.index') }}#warranty" class="underline">{{ __('تغيير') }}</a>@endif</p>@endif
         </fieldset>
         <div class="sm:col-span-2"><label class="label">{{ __('ملاحظات') }}</label><textarea name="notes" class="input" rows="2" maxlength="500"></textarea></div>
     </x-form-dialog>
@@ -58,8 +64,9 @@
             openForm('dlg-claim', null, url, 'POST');
             const d = document.getElementById('dlg-claim'), b = btn.dataset;
             d.querySelector('[data-claim-name]').textContent = b.claimItem;
-            d.querySelector('[data-claim-ends]').textContent = d.querySelector('[data-claim-continue]').textContent = b.claimEnds;
-            d.querySelector('[data-claim-restart]').textContent = b.claimRestart;
+            d.querySelectorAll('[data-claim-ends], [data-claim-continue]').forEach(el => el.textContent = b.claimEnds);
+            d.querySelectorAll('[data-claim-restart]').forEach(el => el.textContent = b.claimRestart);
+            d.querySelectorAll('[data-fixed]').forEach(el => el.checked = true);
         }
     </script>
 </x-layouts.app>

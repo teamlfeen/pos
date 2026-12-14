@@ -87,7 +87,7 @@ class WarrantyTest extends TestCase
         $this->post(route('warranty.claims.store', [$b, $itemB->id]), ['issue' => 'الشاشة', 'resolution' => 'agent', 'term' => 'continue'])->assertSessionHasNoErrors();
         $this->assertSame($original, $itemB->fresh()->warranty_ends_on->toDateString());
 
-        $this->get(route('warranty.index', ['q' => $a->number]))->assertOk()->assertSee('ضمان جديد من تاريخ اليوم')->assertSee($renewed);
+        $this->get(route('warranty.index', ['q' => $a->number]))->assertOk()->assertSee('ضمان جديد من تاريخ المطالبة')->assertSee($renewed);
         $this->get(route('invoices.public', $a->public_token))->assertOk()->assertSee($renewed);
 
         // السطر يجب أن يكون من الفاتورة نفسها، والقيم من القوائم
@@ -98,6 +98,21 @@ class WarrantyTest extends TestCase
         $itemB->update(['warranty_ends_on' => now($tz)->subDay()->toDateString()]);
         $this->post(route('warranty.claims.store', [$b, $itemB->id]), ['issue' => 'x', 'resolution' => 'repair', 'term' => 'restart'])->assertSessionHasErrors('term');
         $this->assertSame(1, $itemB->warrantyClaims()->count());
+
+        // إعداد التاجر (سياسات البيع): «إكمال المدة المتبقية» دائمًا، فيُتجاهل ما يرسله الموظف وتظهر الطريقة وحدها
+        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->actingAs($owner)->put(route('sales-policies.update', 'warranty'), ['claim_term' => 'never'])->assertSessionHasErrors('claim_term');
+        $this->put(route('sales-policies.update', 'warranty'), ['claim_term' => 'continue'])->assertSessionHasNoErrors();
+        $this->get(route('sales-policies.index'))->assertOk()->assertSee('مدة الضمان بعد المطالبة');
+        $cashier = $cashier->fresh(); // علاقة المنشأة محمّلة قبل تغيير الإعداد
+        $this->actingAs($cashier)->put(route('sales-policies.update', 'warranty'), ['claim_term' => 'restart'])->assertForbidden();
+        $before = $itemA->fresh()->warranty_ends_on->toDateString();
+        $this->get(route('warranty.index', ['q' => $a->number]))->assertOk()->assertSee('حسب إعداد المتجر في سياسات البيع.')->assertDontSee('value="restart"', false);
+        $this->post(route('warranty.claims.store', [$a, $itemA->id]), ['issue' => 'مرة ثانية', 'resolution' => 'replace', 'term' => 'restart'])->assertSessionHasNoErrors();
+        $this->assertSame($before, $itemA->fresh()->warranty_ends_on->toDateString());
+        $this->assertSame('continue', $itemA->warrantyClaims()->first()->term);
+        $this->post(route('warranty.claims.store', [$a, $itemA->id]), ['issue' => 'بلا اختيار', 'resolution' => 'repair'])->assertSessionHasNoErrors();
+        $this->assertSame(3, $itemA->warrantyClaims()->count());
     }
 
     public function test_product_warranty_validation(): void

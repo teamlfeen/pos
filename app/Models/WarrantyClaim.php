@@ -10,7 +10,7 @@ class WarrantyClaim extends Model
 {
     public const RESOLUTIONS = ['repair' => 'إصلاح', 'replace' => 'استبدال بجهاز جديد', 'agent' => 'إرسال إلى الوكيل'];
 
-    public const TERMS = ['restart' => 'ضمان جديد من تاريخ اليوم', 'continue' => 'إكمال المدة المتبقية'];
+    public const TERMS = ['restart' => 'ضمان جديد من تاريخ المطالبة', 'continue' => 'إكمال المدة المتبقية'];
 
     protected $guarded = ['id'];
 

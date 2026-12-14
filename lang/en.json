@@ -20666,5 +20666,14 @@
     "مدة الضمان بعد المطالبة": "Warranty period after the claim",
     "مدة الضمان كاملة من اليوم، حتى": "The full warranty period from today, until",
     "يبقى الضمان حتى تاريخه الأصلي": "The warranty stays until its original date",
-    "مطالبة :date: :issue — :resolution، :term": "Claim :date: :issue — :resolution, :term"
+    "مطالبة :date: :issue — :resolution، :term": "Claim :date: :issue — :resolution, :term",
+    "يختار الموظف عند كل مطالبة": "Staff choose on each claim",
+    "ضمان جديد من تاريخ المطالبة": "New warranty from the claim date",
+    "تم حفظ إعدادات الضمان.": "Warranty settings saved.",
+    "حين يرجع العميل بجهاز تعطل وضمانه سارٍ، فيُصلَح أو يُستبدل.": "When a customer returns a faulty item under a valid warranty, and it is repaired or replaced.",
+    "تظهر للموظف الطريقتان في نافذة المطالبة، فيختار المناسب لكل حالة.": "Staff see both options in the claim window and pick the right one for each case.",
+    "مثال: ضمان سنة تعطل بعد ثلاثة أشهر، فيصير الضمان سنة كاملة من يوم المطالبة.": "Example: a one-year warranty fails after three months, so the warranty becomes a full year from the claim date.",
+    "مثال: ضمان سنة تعطل بعد ثلاثة أشهر، فيبقى له تسعة أشهر حتى التاريخ الأصلي.": "Example: a one-year warranty fails after three months, so nine months remain until the original date.",
+    "اختر مدة الضمان بعد المطالبة.": "Choose the warranty period after the claim.",
+    "حسب إعداد المتجر في سياسات البيع.": "As set in the store's sales policies."
 }

@@ -50,6 +50,7 @@ class WarrantyController extends Controller
             ],
             'agents' => WarrantyAgent::where('establishment_id', $estId)->orderByDesc('is_active')->orderBy('name')->get(['id', 'public_id', 'name', 'is_active']),
             'today' => $today,
+            'claimTerm' => WarrantyClaims::fixedTerm($user->establishment),
         ]);
     }
 
@@ -93,7 +94,7 @@ class WarrantyController extends Controller
         $data = $request->validate([
             'issue' => ['required', 'string', 'max:500'],
             'resolution' => ['required', Rule::in(array_keys(WarrantyClaim::RESOLUTIONS))],
-            'term' => ['required', Rule::in(array_keys(WarrantyClaim::TERMS))],
+            'term' => [WarrantyClaims::fixedTerm($user->establishment) ? 'nullable' : 'required', Rule::in(array_keys(WarrantyClaim::TERMS))],
             'notes' => ['nullable', 'string', 'max:500'],
         ]);
         $claim = $claims->record($line, $data, $user);

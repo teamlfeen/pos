@@ -77,6 +77,11 @@ class SalesPolicyController extends Controller
                 $policies['rounding'] = ['fraction' => (bool) ($data['fraction'] ?? false)];
                 $msg = __('تم حفظ إعدادات التقريب.');
                 break;
+            case 'warranty':
+                $data = $request->validate(['claim_term' => ['required', Rule::in(array_keys(SalesPolicy::WARRANTY_CLAIM_TERMS))]]);
+                $policies['warranty'] = ['claim_term' => $data['claim_term']];
+                $msg = __('تم حفظ إعدادات الضمان.');
+                break;
             case 'pos':
                 $data = $request->validate([
                     'credit' => ['boolean'],
