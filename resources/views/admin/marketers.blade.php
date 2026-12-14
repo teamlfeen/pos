@@ -60,7 +60,7 @@
                             <td><span @class(['badge', 'badge-warn' => $q->status === 'pending', 'badge-bad' => $q->status === 'rejected'])>{{ __(\App\Models\Marketer::STATUSES[$q->status]) }}</span>@if ($q->reject_reason)<div class="text-xs text-slate-500">{{ $q->reject_reason }}</div>@endif</td>
                             <td class="whitespace-nowrap text-end">
                                 <form method="POST" action="{{ route('admin.marketers.approve', $q) }}" class="inline">@csrf<button class="btn btn-primary !px-3 !py-1.5 text-sm">{{ __('اعتماد') }}</button></form>
-                                @if ($q->status === 'pending')<button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm text-rose-600" onclick='openForm("dlg-mk-deny", {}, @json(route('admin.marketers.reject', $q)))'>{{ __('رفض') }}</button>@endif
+                                @if ($q->status === 'pending')<button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm text-rose-600 dark:text-rose-400" onclick='openForm("dlg-mk-deny", {}, @json(route('admin.marketers.reject', $q)))'>{{ __('رفض') }}</button>@endif
                             </td>
                         </tr>
                     @endforeach
@@ -90,7 +90,7 @@
                             <td class="whitespace-nowrap text-end">
                                 @if ($p->status === 'pending')
                                     <button type="button" class="btn btn-primary !px-3 !py-1.5 text-sm" onclick='openForm("dlg-mk-pay", {}, @json(route('admin.marketers.payouts.pay', $p))); mkInfo("dlg-mk-pay", @json($info))'>{{ __('سجّل التحويل') }}</button>
-                                    <button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm text-rose-600" onclick='openForm("dlg-mk-reject", {}, @json(route('admin.marketers.payouts.reject', $p))); mkInfo("dlg-mk-reject", @json($info))'>{{ __('رفض') }}</button>
+                                    <button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm text-rose-600 dark:text-rose-400" onclick='openForm("dlg-mk-reject", {}, @json(route('admin.marketers.payouts.reject', $p))); mkInfo("dlg-mk-reject", @json($info))'>{{ __('رفض') }}</button>
                                 @endif
                             </td>
                         </tr>

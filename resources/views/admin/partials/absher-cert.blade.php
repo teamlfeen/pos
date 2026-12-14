@@ -6,5 +6,5 @@
     </div>
     <input id="ab-cert" type="file" name="cert" class="input" accept=".p12,.pfx,.pem">
     <p class="mt-1 text-xs text-slate-500">{{ __('ملف ‎.p12 أو ‎.pfx أو PEM من أبشر، وكلمة مروره في الحقل أعلاه. يُحفظ في التخزين الخاص على الخادم، والرفع الجديد يستبدله.') }}</p>
-    @error('cert')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+    @error('cert')<p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>@enderror
 </div>

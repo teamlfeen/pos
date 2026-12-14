@@ -13,7 +13,7 @@
                     </label>
                 @endforeach
             </div>
-            @error('reserve')<p class="text-xs text-red-600">{{ $message }}</p>@enderror
+            @error('reserve')<p class="text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>@enderror
             <div class="flex justify-end border-t border-slate-200 pt-4 dark:border-slate-800"><button class="btn btn-primary">{{ __('حفظ') }}</button></div>
         </form>
         <div class="card space-y-2 text-sm">

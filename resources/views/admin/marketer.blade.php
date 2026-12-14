@@ -7,7 +7,7 @@
         @unless ($m->approved())
             <form method="POST" action="{{ route('admin.marketers.approve', $m) }}">@csrf<button class="btn btn-primary">{{ __('اعتماد الطلب') }}</button></form>
         @endunless
-        <form method="POST" action="{{ route('admin.marketers.toggle', $m) }}">@csrf<button @class(['btn', 'btn-ghost text-rose-600' => $m->is_active, 'btn-primary' => ! $m->is_active])>{{ $m->is_active ? __('إيقاف') : __('تفعيل') }}</button></form>
+        <form method="POST" action="{{ route('admin.marketers.toggle', $m) }}">@csrf<button @class(['btn', 'btn-ghost text-rose-600 dark:text-rose-400' => $m->is_active, 'btn-primary' => ! $m->is_active])>{{ $m->is_active ? __('إيقاف') : __('تفعيل') }}</button></form>
         <button type="button" class="btn btn-primary" onclick='openForm("dlg-marketer", @json($mkForm), @json(route('admin.marketers.update', $m)))'>{{ __('تعديل') }}</button>
     </x-slot:actions>
 

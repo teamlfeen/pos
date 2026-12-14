@@ -17,7 +17,7 @@
                     <option value="{{ $k }}" @selected($state['mode_saved'] === $k)>{{ $label }}</option>
                 @endforeach
             </select>
-            @error('mode')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+            @error('mode')<p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>@enderror
         </div>
         @foreach ($fields as $k => [$label, $secret, $ph])
             @php $isSaved = $state['saved'][$k] ?? false; $fromEnv = $state['env'][$k] ?? false; @endphp
@@ -28,7 +28,7 @@
                 </div>
                 <input id="{{ $prefix }}-{{ $k }}" name="{{ $prefix }}[{{ $k }}]" @if ($secret) type="password" autocomplete="new-password" @else autocomplete="off" @endif class="input font-mono" dir="ltr"
                     @if ($secret) placeholder="{{ $isSaved ? '•••••••• '.__('محفوظ') : ($fromEnv ? '•••••••• '.__('من إعداد الخادم') : '') }}" @else value="{{ old($prefix.'.'.$k, $state['values'][$k]) }}" @php $hint = $fromEnv ? config($config.'.'.$k) : $ph; @endphp placeholder="@if (filled($hint))&lrm;{{ $hint }}&lrm;@endif" @endif>
-                @error($prefix.'.'.$k)<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+                @error($prefix.'.'.$k)<p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>@enderror
             </div>
         @endforeach
         {{-- حقول خاصة بالتكامل (مثل رفع شهادة أبشر) --}}

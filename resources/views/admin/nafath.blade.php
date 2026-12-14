@@ -55,7 +55,7 @@
                     <div class="min-w-0">
                         <label class="label" for="nf-t-id">{{ __('رقم الهوية') }}</label>
                         <input id="nf-t-id" name="id_number" class="input font-mono" dir="ltr" required inputmode="numeric" maxlength="12" value="{{ old('id_number') }}" placeholder="1000000000">
-                        @error('id_number')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+                        @error('id_number')<p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>@enderror
                     </div>
                     <button class="btn btn-ghost border border-slate-300 dark:border-slate-700" @disabled(! $state['enabled'])>{{ __('إرسال طلب') }}</button>
                 </form>

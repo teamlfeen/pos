@@ -30,7 +30,7 @@
                     <label class="label" for="password">{{ __('كلمة المرور') }}</label>
                     <input id="password" name="password" type="password" class="input" required minlength="10" dir="ltr" autocomplete="new-password">
                     <p class="mt-1 text-xs text-slate-500">{{ __('10 أحرف على الأقل، فيها حرف كبير وحرف صغير ورقم.') }}</p>
-                    @error('password')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+                    @error('password')<p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>@enderror
                 </div>
                 <div>
                     <label class="label" for="password_confirmation">{{ __('تأكيد كلمة المرور') }}</label>

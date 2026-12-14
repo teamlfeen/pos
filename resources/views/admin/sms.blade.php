@@ -36,7 +36,7 @@
             <div class="card">
                 <h2 class="font-bold">{{ __('الحالة') }}</h2>
                 <dl class="mt-3 space-y-2 text-sm">
-                    <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('الإرسال') }}</dt><dd><span class="badge {{ $on ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'badge-warn' }}">{{ $on ? __('يعمل') : __('موقوف') }}</span></dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('الإرسال') }}</dt><dd><span class="badge {{ $on ? 'badge-good' : 'badge-warn' }}">{{ $on ? __('يعمل') : __('موقوف') }}</span></dd></div>
                     <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('المزوّد') }}</dt><dd>{{ $on ? __(\App\Support\Sms::DRIVERS[$active['driver']]) : '—' }}@if ($on && $active['source'] === 'env') <span class="text-xs text-slate-400">{{ __('(من ملف البيئة)') }}</span>@endif</dd></div>
                     <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('اسم المرسل') }}</dt><dd dir="ltr">{{ $on ? $active['sender'] : '—' }}</dd></div>
                     @if ($balance !== null)<div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('الرصيد') }}</dt><dd class="font-bold tabular-nums">{{ __(':n رسالة', ['n' => number_format($balance)]) }}</dd></div>@endif

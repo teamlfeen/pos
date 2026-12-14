@@ -169,7 +169,7 @@
                 <p class="mt-1 text-sm text-slate-500">{{ __('كل نسخة مثبتة تتحقق من ترخيصها كل 30 دقيقة، وتتوقف بعد 72 ساعة دون اتصال. إلغاء الاشتراك يُبطلها كلها ويمسح بياناتها من الأجهزة.') }}</p>
             </div>
             @if ($desktopDevices->contains(fn ($d) => ! $d->isRevoked()))
-                <form method="POST" action="{{ route('admin.stores.desktop.revoke-all', $store) }}" onsubmit="return confirm(@js(__('إبطال كل أجهزة المتجر؟')))">@csrf @method('DELETE')<button class="btn btn-ghost border border-slate-300 text-rose-600 dark:border-slate-700">{{ __('إبطال الكل') }}</button></form>
+                <form method="POST" action="{{ route('admin.stores.desktop.revoke-all', $store) }}" onsubmit="return confirm(@js(__('إبطال كل أجهزة المتجر؟')))">@csrf @method('DELETE')<button class="btn btn-ghost border border-slate-300 text-rose-600 dark:text-rose-400 dark:border-slate-700">{{ __('إبطال الكل') }}</button></form>
             @endif
         </div>
         <div class="mt-2">@include('partials.desktop-devices', ['devices' => $desktopDevices, 'revokeUrl' => fn ($d) => route('admin.stores.desktop.revoke', [$store, $d])])</div>

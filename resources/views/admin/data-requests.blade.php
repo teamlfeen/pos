@@ -10,7 +10,7 @@
             @php $late = $r->status === 'new' && $r->created_at->lt(now()->subDays(\App\Models\DataRequest::REPLY_DAYS - 5)); @endphp
             <article class="card space-y-2">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="font-bold">#{{ $r->id }} · {{ isset(\App\Models\DataRequest::TYPES[$r->type]) ? __(\App\Models\DataRequest::TYPES[$r->type]) : $r->type }} <span class="badge">{{ __(\App\Models\DataRequest::STATUSES[$r->status]) }}</span>@if ($late) <span class="badge !text-rose-600">{{ __('يقترب موعد الرد') }}</span>@endif</div>
+                    <div class="font-bold">#{{ $r->id }} · {{ isset(\App\Models\DataRequest::TYPES[$r->type]) ? __(\App\Models\DataRequest::TYPES[$r->type]) : $r->type }} <span class="badge">{{ __(\App\Models\DataRequest::STATUSES[$r->status]) }}</span>@if ($late) <span class="badge badge-bad">{{ __('يقترب موعد الرد') }}</span>@endif</div>
                     <div class="text-sm text-slate-500"><bdi>{{ $fmt($r->created_at) }}</bdi></div>
                 </div>
                 <div class="text-sm">{{ $r->name }} · <a class="underline" href="mailto:{{ $r->email }}"><bdi dir="ltr">{{ $r->email }}</bdi></a>@if ($r->phone) · <bdi dir="ltr">{{ $r->phone }}</bdi>@endif @if ($r->store_name) · {{ __('المتجر: :name', ['name' => $r->store_name]) }}@endif</div>

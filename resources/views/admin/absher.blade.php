@@ -28,7 +28,7 @@
                     <div class="min-w-0">
                         <label class="label" for="ab-t-id">{{ __('رقم الهوية') }}</label>
                         <input id="ab-t-id" name="id_number" class="input font-mono" dir="ltr" required inputmode="numeric" maxlength="10" value="{{ old('id_number') }}" placeholder="1XXXXXXXXX">
-                        @error('id_number')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+                        @error('id_number')<p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>@enderror
                     </div>
                     <button class="btn btn-ghost border border-slate-300 dark:border-slate-700" @disabled(! $state['enabled'])>{{ __('أرسل رمزًا') }}</button>
                 </div>

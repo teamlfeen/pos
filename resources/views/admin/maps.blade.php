@@ -6,7 +6,7 @@
             <div>
                 <label class="label" for="maps-key">{{ __('مفتاح Maps JavaScript API') }}</label>
                 <input id="maps-key" name="key" type="password" class="input font-mono" dir="ltr" autocomplete="new-password" required placeholder="{{ $hasKey ? __('•••••••• محفوظ — اكتب مفتاحًا جديدًا لاستبداله') : 'AIza…' }}">
-                @error('key')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
+                @error('key')<p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>@enderror
                 <ul class="mt-2 list-disc space-y-1 ps-5 text-xs leading-5 text-slate-500">
                     <li>{{ __('فعّل في Google Cloud واجهات Maps JavaScript API وGeocoding API وPlaces API (New). المفتاح نفسه يرسم خريطة الفروع، وخريطة عنوان التوصيل وبحثها في المنيو الإلكتروني.') }}</li>
                     <li>{{ __('يظهر المفتاح في متصفح العميل لأن الخريطة تُرسم فيه، فقيّده بالنطاقات (HTTP referrers): ‎*.lfeen.com/*‎ ونطاقات المتاجر.') }}</li>
@@ -14,7 +14,7 @@
                 </ul>
             </div>
             <div class="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
-                @if ($hasKey)<button name="remove" value="1" formnovalidate class="btn btn-ghost text-red-600" onclick="return confirm(@js(__('إزالة المفتاح؟ ستختفي خريطة الفروع من المتاجر.')))">{{ __('إزالة المفتاح') }}</button>@endif
+                @if ($hasKey)<button name="remove" value="1" formnovalidate class="btn btn-ghost text-rose-600 dark:text-rose-400" onclick="return confirm(@js(__('إزالة المفتاح؟ ستختفي خريطة الفروع من المتاجر.')))">{{ __('إزالة المفتاح') }}</button>@endif
                 <button class="btn btn-primary">{{ __('حفظ') }}</button>
             </div>
         </form>
@@ -25,14 +25,14 @@
             <div>
                 <label class="label" for="nat-key">{{ __('مفتاح واجهة العنوان الوطني (api_key)') }}</label>
                 <input id="nat-key" name="national_key" type="password" class="input font-mono" dir="ltr" autocomplete="new-password" placeholder="{{ $hasNational ? __('•••••••• محفوظ — اكتب مفتاحًا جديدًا لاستبداله') : '' }}">
-                @error('national_key')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
+                @error('national_key')<p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>@enderror
                 <ul class="mt-2 list-disc space-y-1 ps-5 text-xs leading-5 text-slate-500">
                     <li>{{ __('خرائط Google لا تعرف العنوان المختصر ولا الرقم الإضافي، فيُقرآن من سُبل حسب موقع الدبوس في نافذة العنوان بالمتجر.') }}</li>
                     <li>{{ __('اشترك في «واجهات العنوان الوطني» من بوابة مطوري سُبل (api.address.gov.sa) وانسخ المفتاح. يبقى على الخادم مشفّرًا ولا يصل المتصفح.') }}</li>
                 </ul>
             </div>
             <div class="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
-                @if ($hasNational)<button name="remove_national" value="1" formnovalidate class="btn btn-ghost text-red-600">{{ __('إزالة المفتاح') }}</button>@endif
+                @if ($hasNational)<button name="remove_national" value="1" formnovalidate class="btn btn-ghost text-rose-600 dark:text-rose-400">{{ __('إزالة المفتاح') }}</button>@endif
                 <button class="btn btn-primary">{{ __('حفظ') }}</button>
             </div>
         </form>
@@ -41,7 +41,7 @@
             <div class="card">
                 <h2 class="font-bold">{{ __('الحالة') }}</h2>
                 <dl class="mt-3 space-y-2 text-sm">
-                    <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('خريطة الفروع') }}</dt><dd><span class="badge {{ $hasKey ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'badge-warn' }}">{{ $hasKey ? __('تعمل') : __('موقوفة') }}</span></dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('خريطة الفروع') }}</dt><dd><span class="badge {{ $hasKey ? 'badge-good' : 'badge-warn' }}">{{ $hasKey ? __('تعمل') : __('موقوفة') }}</span></dd></div>
                     <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('فروع لها موقع') }}</dt><dd class="font-bold tabular-nums">{{ $located }}</dd></div>
                     <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('فروع بلا موقع') }}</dt><dd class="font-bold tabular-nums">{{ $missing }}</dd></div>
                 </dl>

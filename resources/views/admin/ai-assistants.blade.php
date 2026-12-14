@@ -8,7 +8,7 @@
                 <div>
                     <label class="label" for="link-{{ $key }}">{{ __('رابط إضافة :name', ['name' => $name]) }}</label>
                     <input id="link-{{ $key }}" name="{{ $key }}" type="url" class="input font-mono" dir="ltr" value="{{ old($key, $saved[$key] ?? '') }}" placeholder="https://{{ $hosts[0] }}/…">
-                    @error($key)<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
+                    @error($key)<p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>@enderror
                     @if (! ($saved[$key] ?? null) && config('services.ai_assistants.'.$key))<p class="mt-1 text-xs text-slate-500">{{ __('فارغ هنا، فيُستخدم رابط البيئة (.env).') }}</p>@endif
                 </div>
             @endforeach

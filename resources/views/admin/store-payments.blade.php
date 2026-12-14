@@ -100,7 +100,7 @@
                                     <input name="reference" class="input !w-36 !py-1 text-xs" dir="ltr" required placeholder="{{ __('رقم الحوالة') }}" aria-label="{{ __('رقم الحوالة') }}">
                                     <button class="btn btn-primary !py-1 text-xs">{{ __('تنفيذ') }}</button>
                                 </form>
-                                <form method="POST" action="{{ route('admin.store-payments.cancel', $p) }}" class="mt-1" onsubmit="return confirm(@js(__('إلغاء التسوية؟ تعود حركاتها إلى الرصيد المتاح.')))">@csrf<button class="text-xs text-rose-600 underline">{{ __('إلغاء') }}</button></form>
+                                <form method="POST" action="{{ route('admin.store-payments.cancel', $p) }}" class="mt-1" onsubmit="return confirm(@js(__('إلغاء التسوية؟ تعود حركاتها إلى الرصيد المتاح.')))">@csrf<button class="text-xs text-rose-600 dark:text-rose-400 underline">{{ __('إلغاء') }}</button></form>
                             @endif
                         </td>
                     </tr>
@@ -206,7 +206,7 @@
                         <td><bdi dir="ltr">{{ $o->order?->number ?? $o->invoice?->number ?? '—' }}</bdi></td>
                         <td>{{ \App\Services\StorePayments::labelFor($o->provider, $o->brand) }}</td>
                         <td>{{ match ($o->mode) { 'own' => __('حساب المتجر'), 'test' => __('تجريبية'), default => __('المنصة') } }}</td>
-                        <td class="text-end tabular-nums">{{ $f($o->amount) }}@if ((float) $o->refunded_amount > 0)<div class="text-xs text-rose-600">{{ __('مسترد :amount', ['amount' => $f($o->refunded_amount)]) }}</div>@endif</td>
+                        <td class="text-end tabular-nums">{{ $f($o->amount) }}@if ((float) $o->refunded_amount > 0)<div class="text-xs text-rose-600 dark:text-rose-400">{{ __('مسترد :amount', ['amount' => $f($o->refunded_amount)]) }}</div>@endif</td>
                         <td class="text-end tabular-nums">{{ $f($o->fee) }}</td>
                         <td><span class="badge {{ $o->statusBadge() }}">{{ $o->statusLabel() }}</span></td>
                         <td><bdi dir="ltr" class="font-mono text-xs">{{ $o->merchant_reference }}</bdi></td>
@@ -404,8 +404,8 @@
                                 @unless ($ready)<span class="badge badge-warn">{{ __('المفاتيح ناقصة') }}</span>@endunless
                             </label>
                             <div class="grid grid-cols-2 gap-2">
-                                <div><label class="label" for="bb-{{ $bp }}-min">{{ __('أقل مبلغ (ر.س)') }}</label><input id="bb-{{ $bp }}-min" name="{{ $bp }}[min]" type="number" step="0.01" min="0" class="input" dir="ltr" value="{{ old($bp.'.min', $bs['min']) }}">@error($bp.'.min')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror</div>
-                                <div><label class="label" for="bb-{{ $bp }}-max">{{ __('أعلى مبلغ (ر.س)') }}</label><input id="bb-{{ $bp }}-max" name="{{ $bp }}[max]" type="number" step="0.01" min="1" class="input" dir="ltr" value="{{ old($bp.'.max', $bs['max']) }}">@error($bp.'.max')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror</div>
+                                <div><label class="label" for="bb-{{ $bp }}-min">{{ __('أقل مبلغ (ر.س)') }}</label><input id="bb-{{ $bp }}-min" name="{{ $bp }}[min]" type="number" step="0.01" min="0" class="input" dir="ltr" value="{{ old($bp.'.min', $bs['min']) }}">@error($bp.'.min')<p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>@enderror</div>
+                                <div><label class="label" for="bb-{{ $bp }}-max">{{ __('أعلى مبلغ (ر.س)') }}</label><input id="bb-{{ $bp }}-max" name="{{ $bp }}[max]" type="number" step="0.01" min="1" class="input" dir="ltr" value="{{ old($bp.'.max', $bs['max']) }}">@error($bp.'.max')<p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>@enderror</div>
                             </div>
                         </fieldset>
                     @endforeach
@@ -436,7 +436,7 @@
                             </div>
                             <input id="hp-{{ $name }}" name="hp[{{ $name }}]" @if ($secret) type="password" autocomplete="new-password" @endif class="input font-mono" dir="ltr"
                                 @if ($secret) placeholder="{{ $isSaved ? '•••••••• '.__('محفوظ') : ($fromEnv ? '•••••••• '.__('من إعداد الخادم') : $ph) }}" @else value="{{ old('hp.'.$name, $sv['values'][$k]) }}" placeholder="{{ $fromEnv ? config('hyperpay.'.$k) : '' }}" @endif>
-                            @error('hp.'.$name)<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+                            @error('hp.'.$name)<p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>@enderror
                         </div>
                     @endforeach
                 </div>
@@ -507,7 +507,7 @@
                                 <option value="{{ $m }}" @selected($lsv['mode'] === $m)>{{ $label }}</option>
                             @endforeach
                         </select>
-                        @error('mode')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+                        @error('mode')<p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>@enderror
                     </div>
                     @foreach ($lpFields as $k => [$label, $secret, $ph])
                         @php $isSaved = $lsv['saved'][$k] ?? false; $fromEnv = ! $isSaved && ($lsv['env'][$k] ?? false); @endphp
@@ -522,7 +522,7 @@
                             </div>
                             <input id="lp-{{ $k }}" name="lp[{{ $k }}]" @if ($secret) type="password" autocomplete="new-password" @endif class="input font-mono placeholder:font-sans" dir="ltr"
                                 @if ($secret) placeholder="{{ $isSaved ? '•••••••• '.__('محفوظ').($lsv['fingerprint'] ? ' · '.$lsv['fingerprint'] : '') : ($fromEnv ? '•••••••• '.__('من إعداد الخادم') : ($lp['mode'] === 'mock' ? __('بيانات المحاكي') : '')) }}" @else value="{{ old('lp.'.$k, $lsv['values'][$k]) }}" placeholder="{{ $k === 'client_id' && $lp['mode'] === 'mock' && ! $isSaved ? $lp['client_id'] : $ph }}" @endif>
-                            @error('lp.'.$k)<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+                            @error('lp.'.$k)<p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>@enderror
                         </div>
                     @endforeach
                 </div>
@@ -535,7 +535,7 @@
                             @if ($lp['production'] && $lp['mode'] === 'mock')<span class="mt-1 block text-xs text-amber-700 dark:text-amber-300">{{ __('في بيئة الإنتاج لا يُوجَّه دفع العملاء إلى المحاكي.') }}</span>@endif
                         </span>
                     </label>
-                    @error('route')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+                    @error('route')<p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>@enderror
                 </div>
                 <ul class="list-disc space-y-1 ps-5 text-xs leading-5 text-slate-500">
                     <li>{{ __('المحاكي يعمل داخل النظام بعقد لفين نفسه دون اتصال بالشبكة، ببيانات دخول ثابتة، حتى تُفتح بيئة التجربة لدى لفين.') }}</li>
@@ -662,7 +662,7 @@
                         <div>
                             <label class="label" for="ap-file">{{ __('ملف توثيق النطاق') }}</label>
                             <input id="ap-file" name="domain_file" type="file" class="input" required>
-                            @error('domain_file')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+                            @error('domain_file')<p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>@enderror
                         </div>
                         @if (filled($file['domain_file'] ?? null))
                             <p class="text-xs text-slate-500" data-ap-file>{{ __('المحفوظ:') }} <bdi dir="ltr" class="font-mono">{{ $file['name'] ?? 'apple-developer-merchantid-domain-association' }}</bdi>{{ __('، رُفع :at.', ['at' => \Illuminate\Support\Carbon::parse($file['uploaded_at'])->timezone('Asia/Riyadh')->format('Y-m-d H:i')]) }}</p>
@@ -672,7 +672,7 @@
                         </div>
                     </form>
                     @if (filled($file['domain_file'] ?? null))
-                        <form method="POST" action="{{ route('admin.store-payments.apple-pay') }}" class="flex justify-end" onsubmit="return confirm(@js(__('حذف ملف التوثيق؟ يتوقف Apple Pay على النطاقات الجديدة.')))">@csrf @method('PUT')<input type="hidden" name="remove" value="1"><button class="text-xs text-rose-600 underline">{{ __('حذف الملف') }}</button></form>
+                        <form method="POST" action="{{ route('admin.store-payments.apple-pay') }}" class="flex justify-end" onsubmit="return confirm(@js(__('حذف ملف التوثيق؟ يتوقف Apple Pay على النطاقات الجديدة.')))">@csrf @method('PUT')<input type="hidden" name="remove" value="1"><button class="text-xs text-rose-600 dark:text-rose-400 underline">{{ __('حذف الملف') }}</button></form>
                     @endif
                     <ol class="list-decimal space-y-1 ps-5 text-xs leading-5 text-slate-500">
                         <li>{{ __('يُفعَّل Apple Pay في حساب HyperPay، ويُضبط معرّفه في قسم «HyperPay» أعلاه مع الرمز ومعرّفات مدى والبطاقات.') }}</li>

@@ -15,7 +15,7 @@
             <p class="text-xs text-slate-500">{{ __('الحجم مثل «1 لتر» أو «500 g»، والصورة رابط https يُنزَّل ويُحفظ.') }}</p>
             <p class="text-xs text-slate-500">{{ __('الصف الذي لا يتبع قاعدة التسمية (العلامة + المنتج + الحجم بالعربية والإنجليزية) لا يُستورد.') }}</p>
             <input type="file" name="file" accept=".csv,text/csv" class="input" required aria-label="{{ __('الملف') }}">
-            @error('file')<p class="text-xs text-red-600">{{ $message }}</p>@enderror
+            @error('file')<p class="text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>@enderror
             <button class="btn btn-primary w-full">{{ __('استيراد') }}</button>
         </form>
         <div class="card overflow-hidden p-0 lg:col-span-2">

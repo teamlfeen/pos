@@ -21,12 +21,12 @@
                     <div class="min-w-0">
                         <label class="label" for="iv-t-iban">{{ __('الآيبان') }}</label>
                         <input id="iv-t-iban" name="iban" class="input font-mono" dir="ltr" required maxlength="40" value="{{ old('iban') }}" placeholder="SA00 0000 0000 0000 0000 0000">
-                        @error('iban')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+                        @error('iban')<p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>@enderror
                     </div>
                     <div>
                         <label class="label" for="iv-t-id">{{ __('الرقم الموحد أو الهوية أو وثيقة العمل الحر') }}</label>
                         <input id="iv-t-id" name="identity" class="input font-mono" dir="ltr" required maxlength="20" autocomplete="off" value="{{ old('identity') }}" placeholder="7000000000 / FL-…">
-                        @error('identity')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+                        @error('identity')<p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>@enderror
                     </div>
                     <button class="btn btn-ghost border border-slate-300 dark:border-slate-700" @disabled(! $state['enabled'])>{{ __('تحقق') }}</button>
                 </div>

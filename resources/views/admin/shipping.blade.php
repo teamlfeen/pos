@@ -12,12 +12,12 @@
                 <div>
                     <label class="label" for="t-id">{{ __('معرّف العميل (Client ID)') }}</label>
                     <input id="t-id" name="client_id" class="input font-mono" dir="ltr" autocomplete="off" @required(! $hasKeys) placeholder="{{ $hasKeys ? __('•••••••• محفوظ') : '' }}">
-                    @error('client_id')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
+                    @error('client_id')<p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>@enderror
                 </div>
                 <div>
                     <label class="label" for="t-secret">{{ __('المفتاح السري (Client Secret)') }}</label>
                     <input id="t-secret" name="client_secret" type="password" class="input font-mono" dir="ltr" autocomplete="new-password" @required(! $hasKeys) placeholder="{{ $hasKeys ? __('•••••••• محفوظ') : '' }}">
-                    @error('client_secret')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
+                    @error('client_secret')<p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>@enderror
                 </div>
             </div>
             <div class="flex flex-wrap gap-5 text-sm">
@@ -57,7 +57,7 @@
                 <p class="text-sm leading-6 text-slate-500">{{ __('المتجر الذي له حساب في طرود يربطه بمفاتيحه من إعداد شركات الشحن. أوقفه هنا لكل المتاجر، أو لمتجر بعينه من الجدول أدناه.') }}</p>
                 <input type="hidden" name="own" value="{{ $own ? 0 : 1 }}">
                 <div class="flex items-center justify-between gap-3"><span class="badge {{ $own ? 'badge-good' : 'badge-bad' }}">{{ $own ? __('متاح للمتاجر') : __('موقوف') }}</span>
-                    <button class="btn {{ $own ? 'btn-ghost text-red-600' : 'btn-primary' }}" @if ($own) onclick="return confirm(@js(__('إيقاف ربط طرود بحسابات المتاجر كلها؟')))" @endif>{{ $own ? __('إيقاف للجميع') : __('إتاحته للمتاجر') }}</button></div>
+                    <button class="btn {{ $own ? 'btn-ghost text-rose-600 dark:text-rose-400' : 'btn-primary' }}" @if ($own) onclick="return confirm(@js(__('إيقاف ربط طرود بحسابات المتاجر كلها؟')))" @endif>{{ $own ? __('إيقاف للجميع') : __('إتاحته للمتاجر') }}</button></div>
             </form>
             <div class="card">
                 <h2 class="font-bold">{{ __('رابط تحديث الحالة (Webhook)') }}</h2>
@@ -79,7 +79,7 @@
         <div>
             <label class="label" for="o-token">{{ __('مفتاح التحديث (Refresh Token)') }}</label>
             <input id="o-token" name="refresh_token" type="password" class="input font-mono" dir="ltr" autocomplete="new-password" @required(! $otoKeys) placeholder="{{ $otoKeys ? __('•••••••• محفوظ') : '' }}">
-            @error('refresh_token')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
+            @error('refresh_token')<p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>@enderror
         </div>
         <div class="flex flex-wrap gap-5 text-sm">
             <label class="flex items-center gap-2"><input type="checkbox" name="test_mode" value="1" @checked($oto['test_mode'] ?? true)> {{ __('بيئة التجربة (staging-api.tryoto.com)') }}</label>
@@ -151,7 +151,7 @@
                         @elseif ($c->platformStopped())<span class="badge badge-warn">{{ $sb ? __('شحن لفين موقوف') : __('ربط المتاجر موقوف') }}</span>
                         @else<span class="badge badge-good">{{ __('يعمل') }}</span>@endif
                     </td>
-                    <td class="text-end"><form method="POST" action="{{ route('admin.shipping.toggle', $c) }}" @unless ($stopped) onsubmit="return confirm(@js(__('إيقاف :what في :store؟ لن يظهر لعملائه.', ['what' => $sb ? __('شحن لفين') : __('تكامل طرود'), 'store' => (string) $c->store?->name])))" @endunless>@csrf<button class="btn {{ $stopped ? 'btn-primary' : 'btn-ghost text-red-600' }} !py-1.5 text-sm">{{ $stopped ? __('إعادة التشغيل') : __('إيقاف') }}</button></form></td>
+                    <td class="text-end"><form method="POST" action="{{ route('admin.shipping.toggle', $c) }}" @unless ($stopped) onsubmit="return confirm(@js(__('إيقاف :what في :store؟ لن يظهر لعملائه.', ['what' => $sb ? __('شحن لفين') : __('تكامل طرود'), 'store' => (string) $c->store?->name])))" @endunless>@csrf<button class="btn {{ $stopped ? 'btn-primary' : 'btn-ghost text-rose-600 dark:text-rose-400' }} !py-1.5 text-sm">{{ $stopped ? __('إعادة التشغيل') : __('إيقاف') }}</button></form></td>
                 </tr>
             @empty
                 <x-empty-row cols="6" compact>{{ __('لا يشحن أي متجر عبر حساب المنصة بعد.') }}</x-empty-row>
