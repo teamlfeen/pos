@@ -169,4 +169,38 @@ class ServicePricingTest extends TestCase
         $this->addRegister();
         $this->assertSame(0, SubscriptionCharge::query()->count());
     }
+
+    public function test_platform_admin_edits_services_discounts_and_suggestions(): void
+    {
+        $admin = \App\Models\PlatformAdmin::query()->firstOrFail();
+        $this->actingAs($admin, 'platform')->get(route('admin.plans.services'))->assertOk()
+            ->assertSee('data-core-services', false)->assertSee('نقطة البيع (الكاشير)')->assertSee('data-suggest-table', false)->assertSee('data-price-example', false);
+        $menu = \App\Models\CoreService::query()->where('key', 'menu')->firstOrFail();
+        $this->put(route('admin.plans.services.update', $menu), [
+            'name' => 'المنيو', 'price_monthly' => '60', 'price_yearly' => '700', 'branch_monthly' => '30', 'branch_yearly' => '350',
+            'registers_included' => '1', 'users_included' => '3', 'addons' => ['digital_menu'], 'is_active' => '1',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(1050.0, ServicePricing::quote(['menu'], 'yearly', ['branches' => 2])['total']);
+        // بلا سعر للفرع = لا تُسعّر بالفروع
+        $this->put(route('admin.plans.services.update', $menu), ['name' => 'المنيو', 'price_monthly' => '60', 'price_yearly' => '700', 'registers_included' => '1', 'users_included' => '3', 'is_active' => '1'])->assertSessionHasNoErrors();
+        $this->assertSame(700.0, ServicePricing::quote(['menu'], 'yearly', ['branches' => 3])['total']);
+
+        $suggest = [];
+        foreach (array_keys(\App\Models\Activity::MODES) as $mode) {
+            foreach (array_keys(ServicePricing::SELLS) as $sells) {
+                $suggest[$mode][$sells] = ['pos'];
+            }
+        }
+        $suggest['retail']['online'] = ['store', 'menu'];
+        $base = ['bundle' => [2 => '15', 3 => '25'], 'branch_tiers' => [['from' => '4', 'pct' => '10'], ['from' => '', 'pct' => '']],
+            'register' => ['monthly' => '10', 'yearly' => '100'], 'users' => ['pack' => '3', 'monthly' => '10', 'yearly' => '90'], 'suggest' => $suggest];
+        $this->put(route('admin.plans.services.settings'), $base)->assertSessionHasNoErrors();
+        $s = ServicePricing::settings();
+        $this->assertSame([15.0, [['from' => 4, 'pct' => 10.0]], 100.0, 3], [$s['bundle']['2'], $s['branch_tiers'], $s['register']['yearly'], $s['users']['pack']]);
+        $this->assertSame(['store', 'menu'], ServicePricing::suggest('retail', 'online'));
+        $this->assertSame(600 * 3 + 540.0, ServicePricing::quote(['pos'], 'yearly', ['branches' => 4])['total']);
+        // حالة بلا خدمة مرفوضة
+        $suggest['retail']['shop'] = [];
+        $this->put(route('admin.plans.services.settings'), ['suggest' => $suggest] + $base)->assertSessionHasErrors();
+    }
 }

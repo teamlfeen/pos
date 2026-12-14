@@ -370,6 +370,10 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/plans', [Admin\PlanController::class, 'index'])->name('plans.index');
         Route::post('/plans', [Admin\PlanController::class, 'store'])->name('plans.store');
         Route::put('/plans/{plan}', [Admin\PlanController::class, 'update'])->name('plans.update');
+        // الخدمات الأساسية وأسعارها وخصوماتها (TAS-3498)
+        Route::get('/plans/services', [Admin\CoreServiceController::class, 'index'])->name('plans.services');
+        Route::put('/plans/services/settings', [Admin\CoreServiceController::class, 'settings'])->name('plans.services.settings');
+        Route::put('/plans/services/{service}', [Admin\CoreServiceController::class, 'update'])->whereNumber('service')->name('plans.services.update');
         Route::get('/addons', [Admin\AddonPriceController::class, 'index'])->name('addons.index');
         Route::put('/addons', [Admin\AddonPriceController::class, 'update'])->name('addons.update');
         Route::put('/addons/{key}/fit', [Admin\AddonPriceController::class, 'fit'])->where('key', '[a-z_]+')->name('addons.fit');

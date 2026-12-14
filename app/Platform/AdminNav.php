@@ -53,6 +53,7 @@ class AdminNav
             ],
             'المتاجر والاشتراكات' => [
                 ['admin.stores.index', 'المتاجر', 'M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6', 'stores'],
+                ['admin.plans.services', 'الخدمات الأساسية وأسعارها', 'M4 6h16M4 12h16M4 18h10M18 16l2 2-2 2', null],
                 ['admin.plans.index', 'الباقات والأسعار', 'M20.6 13.4l-7.2 7.2a2 2 0 01-2.8 0L3 13V3h10l7.6 7.6a2 2 0 010 2.8zM7.5 7.5h.01', null],
                 ['admin.addons.index', 'أسعار الإضافات', 'M12 4v16m8-8H4', null],
                 ['admin.services.index', 'الخدمات', 'M3 11l15-6v14L3 13zM7 12.5V18a2 2 0 004 0v-4', 'services'],
