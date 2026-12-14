@@ -4,7 +4,7 @@
     $svcCycle = in_array($sub->cycle, \App\Platform\ServicePricing::CYCLES, true) ? $sub->cycle : 'yearly';
 @endphp
 <dialog id="dlg-services" class="m-auto w-full max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="dlg-services-title">
-    <form method="POST" action="{{ route('subscription.services') }}" class="flex max-h-[90dvh] flex-col">
+    <form method="POST" action="{{ route('subscription.services') }}" class="flex max-h-[90dvh] flex-col" onsubmit="if (!this.querySelector('[name=&quot;services[]&quot;]:checked')) { event.preventDefault(); window.toast(@js(__('اختر خدمة واحدة على الأقل.')), 'error'); }">
         @csrf @method('PUT')
         <div class="flex items-start justify-between gap-3 border-b border-slate-200 p-5 dark:border-slate-800">
             <h2 id="dlg-services-title" class="text-lg font-bold">{{ __('خدماتك') }}</h2>

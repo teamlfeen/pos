@@ -213,6 +213,7 @@ class ServicePricingTest extends TestCase
         // الاشتراك القديم: عرض الانتقال، ثم اختيار الخدمات يُطبّق من الدفعة القادمة
         $this->actingAs($owner)->get('/settings/subscription')->assertOk()->assertSee('data-switch-services', false)->assertSee('id="dlg-services"', false);
         $this->put('/settings/subscription/services', ['services' => []])->assertSessionHasErrors('services');
+        $this->put('/settings/subscription/services', [])->assertSessionHasErrors(['services' => __('اختر خدمة واحدة على الأقل.')]);
         $this->put('/settings/subscription/services', ['services' => ['pos']])->assertSessionHasNoErrors();
         $this->assertSame(['pos'], $this->sub()->services);
         $this->get('/settings/subscription')->assertOk()->assertSee('data-sub-services', false)->assertSee('data-included', false)->assertDontSee('data-switch-services', false);

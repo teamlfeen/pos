@@ -82,7 +82,10 @@ class PasswordlessPhoneLoginTest extends TestCase
         }
         $this->post('/login', ['via' => 'phone', 'phone' => '0551112222'])->assertSessionHasErrors('phone');
         $this->assertSame(5, \DB::table('message_logs')->where('kind', 'login_code')->count());
+        // بعد ربع الساعة يبقى حد الرقم في الساعة (5 رموز، TAS-3498)، ثم يُسمح بعد مرور الساعة
         $this->travel(16)->minutes();
+        $this->post('/login', ['via' => 'phone', 'phone' => '0551112222'])->assertSessionHasErrors(['phone' => __('أُرسلت رموز كثيرة إلى رقمك خلال الساعة الأخيرة — انتظر قليلًا أو اختر طريقة تحقق أخرى.')]);
+        $this->travel(45)->minutes();
         $this->post('/login', ['via' => 'phone', 'phone' => '0551112222'])->assertRedirect(route('login.verify'));
     }
 

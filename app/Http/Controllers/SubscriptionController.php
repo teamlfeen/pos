@@ -52,8 +52,8 @@ class SubscriptionController extends Controller
         abort_unless($request->user()->isOwner(), 403);
         $sub = Subscription::query()->where('establishment_id', $request->user()->establishment_id)->firstOrFail();
         abort_if(in_array($sub->status, ['cancelled', 'suspended'], true), 422);
-        $data = $request->validate(['services' => ['required', 'array', 'min:1'], 'services.*' => [Rule::in(ServicePricing::activeKeys())]],
-            ['services.required' => __('اختر خدمة واحدة على الأقل.'), 'services.min' => __('اختر خدمة واحدة على الأقل.')], ['services' => __('الخدمات')]);
+        $data = $request->validate(['services' => ['present', 'array', 'min:1'], 'services.*' => [Rule::in(ServicePricing::activeKeys())]],
+            ['services.present' => __('اختر خدمة واحدة على الأقل.'), 'services.min' => __('اختر خدمة واحدة على الأقل.')], ['services' => __('الخدمات')]);
         $keys = ServicePricing::clean($data['services']);
         $sub->update(['services' => $keys, 'cycle' => in_array($sub->cycle, ServicePricing::CYCLES, true) ? $sub->cycle : 'yearly']);
         ServicePricing::enableAddons($request->user()->establishment, $keys);

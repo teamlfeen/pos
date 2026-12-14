@@ -55,12 +55,12 @@ class MessagingController extends Controller
             'custom_min' => ['nullable', 'numeric', 'min:1', 'max:100000'], 'custom_max' => ['nullable', 'numeric', 'min:1', 'max:100000'],
             // حدود الرسائل الأساسية للاشتراك بالخدمات (TAS-3498): لخدمة وخدمتين وثلاث، وزيادة الفرع، وحد الرقم في الساعة
             'basic_tiers' => ['nullable', 'array', 'size:3'], 'basic_tiers.*.daily' => ['required_with:basic_tiers', 'integer', 'min:0', 'max:100000'], 'basic_tiers.*.monthly' => ['required_with:basic_tiers', 'integer', 'min:0', 'max:1000000'],
-            'basic_branch.daily' => ['nullable', 'integer', 'min:0', 'max:100000'], 'basic_branch.monthly' => ['nullable', 'integer', 'min:0', 'max:1000000'], 'phone_hourly' => ['nullable', 'integer', 'min:0', 'max:1000']];
+            'basic_branch.daily' => ['sometimes', 'required', 'integer', 'min:0', 'max:100000'], 'basic_branch.monthly' => ['sometimes', 'required', 'integer', 'min:0', 'max:1000000'], 'phone_hourly' => ['sometimes', 'required', 'integer', 'min:0', 'max:1000']];
         foreach ($channels as $c) {
             $rules["price.$c"] = ['required', 'numeric', 'min:0', 'max:100'];
             $rules["cost.$c"] = ['required', 'numeric', 'min:0', 'max:100'];
         }
-        $data = $request->validate($rules, [], ['basic_daily' => __('الحد اليومي'), 'low_alert' => __('حد التنبيه'), 'welcome' => __('الرصيد الترحيبي'), 'packs.*.amount' => __('مبلغ الباقة'), 'custom_min' => __('أقل مبلغ يختاره التاجر'), 'custom_max' => __('أعلى مبلغ يختاره التاجر'), 'basic_tiers.*.daily' => __('الحد اليومي'), 'basic_tiers.*.monthly' => __('الحد الشهري'), 'phone_hourly' => __('حد الرقم في الساعة')]);
+        $data = $request->validate($rules, [], ['basic_daily' => __('الحد اليومي'), 'low_alert' => __('حد التنبيه'), 'welcome' => __('الرصيد الترحيبي'), 'packs.*.amount' => __('مبلغ الباقة'), 'custom_min' => __('أقل مبلغ يختاره التاجر'), 'custom_max' => __('أعلى مبلغ يختاره التاجر'), 'basic_tiers.*.daily' => __('الحد اليومي'), 'basic_tiers.*.monthly' => __('الحد الشهري'), 'phone_hourly' => __('حد الرقم في الساعة'), 'basic_branch.daily' => __('الحد اليومي'), 'basic_branch.monthly' => __('الحد الشهري')]);
         $cur = MessageCredits::settings();
         $packs = collect($data['packs'])->map(fn ($p) => ['amount' => round((float) $p['amount'], 2), 'bonus' => round((float) ($p['bonus'] ?? 0), 1)])
             ->unique('amount')->sortBy('amount')->values()->all();
