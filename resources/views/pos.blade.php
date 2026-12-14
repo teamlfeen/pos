@@ -1708,7 +1708,7 @@
                     <td class="min-w-0 break-words @max-3xl:col-span-6 @max-3xl:pb-1.5 @max-md:col-span-5">
                         <div class="font-medium leading-5">${esc(l.name)}</div>
                         ${l.mods ? `<button type="button" data-mod="${i}" class="mt-0.5 block text-start text-xs font-semibold leading-4 text-slate-700 underline-offset-2 hover:underline dark:text-slate-200" title="${__('تعديل الإضافات')}">${l.mods.length ? '+ ' + esc(modsText(l.mods)) + (l.mx ? ` <span class="font-normal tabular-nums text-slate-500">(<bdi dir="ltr">+${money(l.mx)}</bdi>)</span>` : '') : __('+ اختر الإضافات')}</button>` : ''}
-                        ${(d => d ? `<div class="mt-0.5 line-clamp-3 max-w-md whitespace-pre-line text-xs leading-4 text-slate-500">${esc(d)}</div>` : '')(l.desc || products.find(p => p.id === l.id)?.desc)}
+                        ${(d => d ? `<div dir="auto" class="mt-0.5 line-clamp-3 max-w-md whitespace-pre-line text-xs leading-4 text-slate-500">${esc(d)}</div>` : '')(l.desc || products.find(p => p.id === l.id)?.desc)}
                         <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] leading-4">
                             <span class="hidden tabular-nums text-slate-500 @max-md:inline">${money(l.price)} / ${esc(l.unit)}</span>
                             ${relBtn(l, i)}
