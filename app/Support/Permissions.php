@@ -175,6 +175,7 @@ class Permissions
             'registers' => ['الصناديق وأجهزة الشبكة', ['registers'], ['settings']],
             'price-checkers' => ['معاينة الأسعار للعملاء', ['price-checkers'], ['settings']],
             'display-screens' => ['شاشات العرض الإعلانية', ['display-screens'], ['settings']],
+            'customer-screen' => ['شاشة العميل', ['customer-screen'], ['settings']],
             'desktop' => ['تطبيق سطح المكتب', ['desktop'], ['settings']],
             'pos-favorites' => ['الأصناف المثبتة في نقطة البيع', ['pos-favorites'], ['settings']],
             'financial-accounts' => ['طرق الدفع', ['accounts', 'payment-methods'], ['settings']],

@@ -111,7 +111,7 @@
                         <input id="csSlides" type="file" name="slides_add[]" accept="image/jpeg,image/png,image/webp" multiple class="input" data-slides>
                         <p class="mt-1 text-xs text-slate-500">{{ __('JPG أو PNG أو WebP، وحتى 4 ميجابايت للصورة.') }}</p></div>
                     <div class="max-w-xs"><label class="label" for="csSec">{{ __('مدة كل شريحة') }}</label>
-                        <select id="csSec" name="seconds" class="input">@foreach (CSD::SECONDS as $s)<option value="{{ $s }}" @selected($d['seconds'] === $s)>{{ __(':n ثوانٍ', ['n' => $s]) }}</option>@endforeach</select></div>
+                        <select id="csSec" name="seconds" class="input" required>@foreach (CSD::SECONDS as $s)<option value="{{ $s }}" @selected($d['seconds'] === $s)>{{ __(':n ثوانٍ', ['n' => $s]) }}</option>@endforeach</select></div>
                 </section>
 
                 <section class="card space-y-3">
@@ -134,7 +134,7 @@
                         <div><label class="label" for="csNoteEn">{{ __('رسالة بعد الشكر بالإنجليزية') }}</label><input id="csNoteEn" name="thanks_note_en" value="{{ $d['thanks_note_en'] }}" class="input" dir="ltr" maxlength="{{ CSD::NOTE_MAX }}"></div>
                     </div>
                     <div class="max-w-xs"><label class="label" for="csDone">{{ __('مدة ظهور الشكر') }}</label>
-                        <select id="csDone" name="done_seconds" class="input">@foreach (CSD::DONE_SECONDS as $s)<option value="{{ $s }}" @selected($d['done_seconds'] === $s)>{{ __(':n ثانية', ['n' => $s]) }}</option>@endforeach</select>
+                        <select id="csDone" name="done_seconds" class="input" required>@foreach (CSD::DONE_SECONDS as $s)<option value="{{ $s }}" @selected($d['done_seconds'] === $s)>{{ __(':n ثانية', ['n' => $s]) }}</option>@endforeach</select>
                         <p class="mt-1 text-xs text-slate-500">{{ __('ثم تعود الشاشة إلى وقت الانتظار، أو قبل ذلك إن بدأ بيع جديد.') }}</p></div>
                 </section>
             </fieldset>
