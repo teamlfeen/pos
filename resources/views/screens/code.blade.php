@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
+<html class="cs-fluid" lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">

@@ -101,6 +101,19 @@ class CustomerScreenAppTest extends TestCase
         $this->get('/screen/'.str_repeat('a', 48).'/manifest.webmanifest')->assertOk()->assertJsonPath('start_url', '/cs');
     }
 
+    /** شاشة العميل تتكيف مع أي شاشة (BUG-4064): خط أساسي يتبع الشاشة، والسلة عمودان في أي شاشة أفقية */
+    public function test_the_customer_screen_scales_to_any_screen(): void
+    {
+        $p = $this->pairedScreen();
+        $this->get(route('screens.code'))->assertOk()->assertSee('<html class="cs-fluid"', false);
+        $this->get(route('screens.show', $p->secret))->assertOk()->assertSee('<html class="cs-fluid"', false)
+            ->assertSee('landscape:grid-cols-5', false)->assertDontSee('lg:grid-cols-5', false);
+
+        $css = file_get_contents(resource_path('css/app.css'));
+        $this->assertStringContainsString('html.cs-fluid { font-size: clamp(11px, 2vmin, 40px); }', $css);
+        $this->assertStringContainsString('@supports not (height: 100dvh)', $css);
+    }
+
     public function test_the_manifest_follows_the_language(): void
     {
         $this->get(route('screens.code.manifest'))->assertJsonPath('lang', 'ar')->assertJsonPath('dir', 'rtl');

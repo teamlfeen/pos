@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
+<html class="cs-fluid" lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
 <head>
     {{-- هوية المتجر: اسم البراند (أو اسم المنشأة) وشعاره المرفوع، وأيقونة التبويب منه --}}
     @php
@@ -85,14 +85,14 @@
     </main>
 
     {{-- السلة --}}
-    <main id="sale" class="hidden min-h-0 flex-1 gap-6 p-6 lg:grid-cols-5">
-        <section class="flex min-h-0 flex-col rounded-2xl border border-slate-200 bg-white lg:col-span-3 dark:border-slate-800 dark:bg-slate-900">
+    <main id="sale" class="hidden min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto] gap-6 p-6 landscape:grid-cols-5 landscape:grid-rows-1">
+        <section class="flex min-h-0 flex-col rounded-2xl border border-slate-200 bg-white landscape:col-span-3 dark:border-slate-800 dark:bg-slate-900">
             <div class="grid grid-cols-[1fr_auto_auto] gap-2 border-b border-slate-200 px-4 sm:gap-4 sm:px-5 py-3 text-sm font-semibold text-slate-500 dark:border-slate-800">
                 <span>{{ __('الصنف') }}</span><span class="w-14 text-center sm:w-28">{{ __('الكمية') }}</span><span class="w-20 text-end sm:w-28">{{ __('الإجمالي') }}</span>
             </div>
             <div id="lines" class="min-h-0 flex-1 overflow-y-auto"></div>
         </section>
-        <aside class="mt-6 flex flex-col gap-4 lg:col-span-2 lg:mt-0">
+        <aside class="flex min-h-0 flex-col gap-4 overflow-y-auto landscape:col-span-2">
             <div class="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
                 <div class="space-y-2 text-lg">
                     <div class="flex justify-between"><span class="text-slate-500">{{ __('قبل الضريبة') }}</span><span id="net" class="tabular-nums"></span></div>
@@ -155,7 +155,7 @@
     const money = n => (Math.round((+n || 0) * 100) / 100).toLocaleString('en', {minimumFractionDigits: 2, maximumFractionDigits: 2});
     const qty = n => (Math.round((+n || 0) * 1000) / 1000).toString();
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-    const show = v => ['idle', 'sale', 'done'].forEach(id => { $(id).classList.toggle('hidden', id !== v); $(id).classList.toggle(id === 'sale' ? 'lg:grid' : 'flex', id === v); });
+    const show = v => ['idle', 'sale', 'done'].forEach(id => { $(id).classList.toggle('hidden', id !== v); $(id).classList.toggle(id === 'sale' ? 'grid' : 'flex', id === v); });
     let doneTimer = null;
 
     const tick = () => $('clock').textContent = new Intl.DateTimeFormat('en-GB', {timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}).format(new Date());
