@@ -27,6 +27,9 @@ class PosControls
     /** أقصى عدد للفواتير المفتوحة (تبويبات) في نقطة البيع حين لا تثبّت المنصة غيره */
     public const MAX_TABS = 8;
 
+    /** إضافات لا تعمل إلا في نقطة البيع: من فعّل إحداها يبيع من الصندوق */
+    public const POS_ADDONS = ['restaurant', 'loyalty', 'gift_cards', 'price_lists'];
+
     /** type: bool | choice | number (نسبة 0–100) | int (min–max)، وscope قناة البيع التي يخصها: pos | rental | online */
     public const CONTROLS = [
         'credit' => ['label' => '«على الحساب» (البيع الآجل لعميل)', 'type' => 'bool', 'scope' => 'pos'],
@@ -66,8 +69,10 @@ class PosControls
     {
         $online = Addons::on($est, 'online_store');
         // خدمات الاشتراك (TAS-3498) هي ما اختاره التاجر عند التسجيل: «في محل وعبر الإنترنت» يبيع من الصندوق قبل أول فاتورة (TAS-3558)
-        $services = $est->subscription?->services;
-        $pos = (is_array($services) && in_array('pos', $services, true)) || ! $online || ! is_array($est->addons)
+        // ومن فعّل إضافة تعمل في نقطة البيع يبيع منها، ومنها المنشأة القديمة التي صارت إضافاتها قائمة حين أوقفت إحداها
+        // الفحوص التي بلا استعلام أولًا، فلا تكلف المنشأة القديمة شيئًا في كل صفحة
+        $pos = ! $online || ! is_array($est->addons) || array_intersect(self::POS_ADDONS, $est->addons)
+            || in_array('pos', (array) $est->subscription?->services, true)
             || Activity::query()->where('establishment_id', $est->id)->where('mode', 'restaurant')->where('is_active', true)->exists()
             || Invoice::query()->where('establishment_id', $est->id)->whereNull('online_order_id')->exists();
 

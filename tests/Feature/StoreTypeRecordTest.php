@@ -55,6 +55,16 @@ class StoreTypeRecordTest extends TestCase
             ->assertSee('data-sub-services', false);
     }
 
+    public function test_store_with_a_register_addon_keeps_the_register_before_its_first_sale(): void
+    {
+        // المنشأة القديمة تصير إضافاتها قائمة كاملة حين توقف إحداها، وفيها المتجر الإلكتروني
+        $est = $this->store(['online_store', 'promotions', 'loyalty']);
+        $this->assertSame(['pos', 'online'], PosControls::scopes($est));
+
+        // والرقمي الذي يفعّل العروض والرسائل يبقى بلا نقطة بيع
+        $this->assertSame(['online'], PosControls::scopes($this->store(['online_store', 'promotions', 'messages'])));
+    }
+
     public function test_shop_and_online_store_sells_from_the_register_before_its_first_sale(): void
     {
         // اختار «في محل وعبر الإنترنت» عند التسجيل ولم يبع بعد
