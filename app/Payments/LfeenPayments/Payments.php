@@ -32,10 +32,22 @@ class Payments
 
     public function __construct(private Client $client) {}
 
+    /** التحصيل عبر لفين مفعّل ومضبوط: الدفع بحساب المنصة يشترط حينها تفعيل منشأة التاجر لدى لفين (BUG-4211) */
+    public function routing(): bool
+    {
+        return Settings::routing() && $this->client->configured();
+    }
+
+    /** سجل منشأة التاجر لدى لفين في البيئة الحالية، مسجّلة أو لا (للعرض) */
+    public function record(int $establishmentId): ?LfeenPayMerchant
+    {
+        return LfeenPayMerchant::where('establishment_id', $establishmentId)->where('mode', $this->client->mode())->first();
+    }
+
     /** منشأة التاجر المفعّلة لدى لفين في البيئة الحالية، إن كان التحصيل عبر لفين مفعّلًا */
     public function merchant(int $establishmentId): ?LfeenPayMerchant
     {
-        if (! Settings::routing() || ! $this->client->configured()) {
+        if (! $this->routing()) {
             return null;
         }
         $m = LfeenPayMerchant::where('establishment_id', $establishmentId)->where('mode', $this->client->mode())->whereNotNull('merchant_id')->first();

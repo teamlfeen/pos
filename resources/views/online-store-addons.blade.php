@@ -319,6 +319,9 @@
                 $apSt = $store->payments_status;
                 $apMissing = in_array($apSt, ['rejected', 'suspended', 'pending', 'approved'], true) ? [] : \App\Services\StoreApproval::missing($store);
                 $apStopped = in_array($apSt, ['rejected', 'suspended'], true);
+                // ما ينتظر المنصة أو لفين بعد بيانات التاجر (BUG-4211)، فلا يُقال «يعمل لعملائك» قبل تفعيل LFEEN Pay
+                $apSteps = $apStopped || $apSt === 'pending' ? [] : \App\Services\StoreApproval::lfeenSteps($store);
+                $apNext = collect([...$apMissing, ...$apSteps])->first(fn ($s) => $s[1]);
                 // الصفحة المستقلة قائمة واحدة (طلب حسن 15/12): كل طريقة متاحة للمنشأة سطر يُشغَّل ويُوقف وحده، بلا بطاقات إضافات فوقه
                 $canSwitch = $isOwner || auth()->user()->can('settings');
                 $offered = fn ($key) => in_array($key, $enabled, true) || (\App\Support\Addons::STORE[$key][4] && \App\Support\AddonPolicy::offered($est, $key));
@@ -335,6 +338,7 @@
                             @if ($apStopped) {{ $apSt === 'suspended' ? __('أوقفت المنصة الدفع الإلكتروني بحسابها') : __('لم توافق المنصة على الدفع بحسابها') }}
                             @elseif ($apSt === 'pending') {{ __('طلب إعادة التشغيل لدى المنصة') }}
                             @elseif ($apLive) {{ __('الدفع بحساب المنصة يعمل لعملائك') }}
+                            @elseif ($apMissing === [] && $apSteps !== []) {{ __('الدفع بحساب المنصة بانتظار التفعيل') }}
                             @else {{ __('أكمل ما ينقص ليعمل الدفع بحساب المنصة') }}
                             @endif
                         </p>
@@ -345,13 +349,20 @@
                         @elseif ($apLive)
                             <p class="mt-1 text-sm text-slate-500">{{ __('تظهر الطرق المفعّلة بحساب المنصة في إتمام الطلب ورابط الدفع، وتصل المبالغ إلى محفظة مدفوعاتك.') }}</p>
                         @else
+                            <p class="mt-1 text-sm text-slate-500">{{ __('لا تظهر طرق الدفع بحساب المنصة لعملائك حتى تكتمل هذه الخطوات، ويصلك تنبيه حين يعمل.') }}</p>
                             <ul class="mt-2 space-y-1 text-sm" data-approval-missing>
                                 @foreach ($apMissing as [$label, $url])
                                     <li class="flex items-center gap-2"><span class="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500"></span><a class="underline" href="{{ $url }}">{{ $label }}</a></li>
                                 @endforeach
+                                @foreach ($apSteps as [$label, $url])
+                                    <li class="flex items-center gap-2" data-approval-step><span class="h-1.5 w-1.5 shrink-0 rounded-full {{ $url ? 'bg-amber-500' : 'bg-slate-400' }}"></span>@if ($url)<a class="underline" href="{{ $url }}">{{ $label }}</a>@else{{ $label }}@endif</li>
+                                @endforeach
                             </ul>
                         @endif
                     </div>
+                    @if ($isOwner && ! $apLive && ! $apStopped && $apSt !== 'pending' && $apNext)
+                        <a href="{{ $apNext[1] }}" class="btn btn-primary w-full sm:w-auto" data-approval-next>{{ __('أكمل التفعيل') }}</a>
+                    @endif
                     @if ($isOwner && \App\Services\StoreApproval::canRequest($store))
                         <form method="POST" action="{{ route('online-stores.payments.approval', $store) }}">@csrf
                             <button class="btn btn-primary w-full sm:w-auto" data-approval-request>{{ __('طلب إعادة التشغيل') }}</button>
@@ -384,7 +395,7 @@
                                 <td class="whitespace-nowrap">
                                     @if (! $addonOn || ! ($ps['on'] ?? true))<span class="badge" data-pay-off>{{ __('متوقفة') }}</span>
                                     @elseif (StorePayments::switchedOff($m))<span class="badge badge-bad" data-pay-blocked>{{ __('متوقفة مؤقتًا لدى المنصة') }}</span>
-                                    @elseif (! $payments->allowed($store, $m))<span class="badge badge-warn">{{ $apSt === 'pending' ? __('بانتظار قرار المنصة') : ($apStopped ? __('أوقفتها المنصة') : __('تنقصها بيانات المنشأة')) }}</span>
+                                    @elseif (! $payments->allowed($store, $m))<span class="badge badge-warn">{{ $apSt === 'pending' ? __('بانتظار قرار المنصة') : ($apStopped ? __('أوقفتها المنصة') : ($apMissing === [] && $apSteps !== [] ? __('بانتظار التفعيل') : __('تنقصها بيانات المنشأة'))) }}</span>
                                     @elseif ($ready)<span class="badge badge-good">{{ __('تظهر للعميل') }}</span>
                                     @elseif ($m !== 'card' && (StorePayments::keyCheck($store, $m)['ok'] ?? true) === false)
                                         {{-- رفض المزود المفاتيح (TAS-3067): الطريقة محجوبة عن العملاء حتى تُصحَّح --}}

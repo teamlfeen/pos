@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Notifications\PlatformEvent;
 use App\Notifications\StorePaymentDecision;
 use App\Payments\IbanVerification;
+use App\Payments\LfeenPayments\Payments as LfeenGateway;
 use App\Platform\AdminAccess;
 use App\Support\Addons;
 use App\Support\SaudiId;
@@ -38,8 +39,36 @@ class StoreApproval
     /** الدفع بحساب المنصة يعمل: اعتمدته المنصة، أو اكتملت البيانات ولم توقفه (فيُفعَّل تلقائيًا أول مرة) */
     public static function approved(OnlineStore $store): bool
     {
-        return $store->payments_status === 'approved'
-            || (in_array($store->payments_status, [null, 'active'], true) && self::missing($store) === [] && self::activate($store));
+        return self::lfeenSteps($store) === [] && ($store->payments_status === 'approved'
+            || (in_array($store->payments_status, [null, 'active'], true) && self::missing($store) === [] && self::activate($store)));
+    }
+
+    /**
+     * ما بقي لتفعيل المنشأة لدى بوابة دفع لفين حين يكون التحصيل عبرها مفعّلًا (BUG-4211): الدفع بحساب المنصة لا يعمل قبله،
+     * فلا تمر البطاقات مباشرة بحساب المنصة لمنشأة لم تتحقق منها لفين. ما ينقص من بيانات التاجر في missing()، وهنا ما ينتظر غيره:
+     * [النص، رابط الخطوة أو null إن كانت بيد المنصة أو لفين]. فارغة للمنشأة التجريبية، ولمن تمر عبر لفين، وحين لا تحصيل عبرها.
+     *
+     * @return list<array{0:string, 1:?string}>
+     */
+    public static function lfeenSteps(OnlineStore $store): array
+    {
+        $lfeen = app(LfeenGateway::class);
+        if (StorePayments::demo($store) || ! $lfeen->routing() || $lfeen->merchant($store->establishment_id)) {
+            return [];
+        }
+        $record = $lfeen->record($store->establishment_id);
+        if ($record?->registered()) {
+            return [[__('تفعيل LFEEN Pay لدى لفين: :status', ['status' => $record->statusLabel()]), null]];
+        }
+        $est = $store->establishment;
+        $account = PayoutAccounts::for($store->establishment_id);
+        $steps = array_values(array_filter([
+            $account && $account->status === 'pending' ? [__('اعتماد المنصة لحساب التسوية (قيد المراجعة)'), null] : null,
+            blank($est->users()->where('role', 'owner')->orderBy('id')->first()?->email) ? [__('بريد المالك'), route('me.account')] : null,
+        ]));
+
+        // اكتملت البيانات واعتُمد الحساب: تسجّلها المنصة لدى لفين آليًا كل ساعة (lfeen-pay:enroll)
+        return $steps !== [] || self::missing($store) !== [] ? $steps : [[__('التسجيل في LFEEN Pay (تلقائي خلال ساعة)'), null]];
     }
 
     /**

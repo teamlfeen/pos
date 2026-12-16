@@ -20926,5 +20926,11 @@
     "ضوابط التأجير والمتجر الإلكتروني": "Rental and online store controls",
     "ضوابط المتجر الإلكتروني": "Online store controls",
     "الإعداد المثبّت يُطبَّق بدل اختيار التاجر، ويراه التاجر مقفلًا مع السبب. وإعداد التاجر المحفوظ يعود كما كان عند اختيار «حسب التاجر».": "A locked setting applies instead of the merchant's choice, and the merchant sees it locked with the reason. The merchant's saved setting returns when you choose “Merchant's choice”.",
-    "حُفظت الضوابط. عدد التغييرات: :n.": "Controls saved. Changes: :n."
+    "حُفظت الضوابط. عدد التغييرات: :n.": "Controls saved. Changes: :n.",
+    "تفعيل LFEEN Pay لدى لفين: :status": "LFEEN Pay activation at Lfeen: :status",
+    "اعتماد المنصة لحساب التسوية (قيد المراجعة)": "Platform approval of the payout account (under review)",
+    "التسجيل في LFEEN Pay (تلقائي خلال ساعة)": "Registration with LFEEN Pay (automatic within an hour)",
+    "الدفع بحساب المنصة بانتظار التفعيل": "Payments through the platform account are awaiting activation",
+    "لا تظهر طرق الدفع بحساب المنصة لعملائك حتى تكتمل هذه الخطوات، ويصلك تنبيه حين يعمل.": "Platform-account payment methods are hidden from your customers until these steps are done. You will be notified when it works.",
+    "أكمل التفعيل": "Complete activation"
 }

@@ -3,17 +3,20 @@
 namespace Tests\Feature;
 
 use App\Models\CashRegister;
+use App\Models\LfeenPayMerchant;
 use App\Models\OnlineStore;
 use App\Models\PlatformAdmin;
 use App\Models\StorePaymentReview;
 use App\Models\StorePayoutAccount;
 use App\Models\User;
 use App\Notifications\StorePaymentDecision;
+use App\Payments\LfeenPayments\Settings;
 use App\Services\StorePayments;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
@@ -175,5 +178,55 @@ class StorePaymentApprovalTest extends TestCase
         $n = $this->owner->notifications()->latest()->firstOrFail();
         $this->assertSame('store_payments', $n->data['ref_type']);
         $this->actingAs($this->owner)->get(route('my-notifications.open', $n->id))->assertRedirect(route('online-stores.payments', $this->store));
+    }
+
+    public function test_with_lfeen_collection_platform_payments_wait_for_the_store_to_be_active_at_lfeen(): void
+    {
+        // BUG-4211: التحصيل عبر لفين مفعّل، وHyperPay بحساب المنصة جاهز، والمنشأة لم تُفعَّل لدى لفين بعد
+        config(['lfeenpay.mode' => 'mock', 'lfeenpay.client_id' => null, 'lfeenpay.client_secret' => null, 'lfeenpay.scope' => null]);
+        Settings::save(null, [], [], true);
+        $payments = app(StorePayments::class);
+        $this->setPayoutAccount();
+        $this->assertSame('pending', StorePayoutAccount::query()->value('status'));
+        $this->store->refresh();
+        $this->assertSame([], $payments->methods($this->store));
+        $this->assertNull($this->store->payments_status); // لا يُسجَّل «يعمل» ولا يُبلَّغ قسم المدفوعات قبل أن يعمل فعلًا
+        $this->get(route('store.checkout', $this->store->slug))->assertOk()->assertDontSee('البطاقات البنكية')->assertDontSee('قسّمها على');
+        $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()
+            ->assertSee('data-approval-box="missing"', false)->assertSee('الدفع بحساب المنصة بانتظار التفعيل')
+            ->assertSee('اعتماد المنصة لحساب التسوية (قيد المراجعة)')->assertSee('بانتظار التفعيل')
+            ->assertDontSee('يعمل لعملائك')->assertDontSee('data-approval-next', false)
+            ->assertSeeInOrder(['data-pay-row="card"', 'بانتظار التفعيل', 'data-pay-row="tabby"', 'بانتظار التفعيل', 'data-pay-row="tamara"', 'بانتظار التفعيل'], false);
+
+        // بلا بريد للمالك: خطوة بيد التاجر وزر يفتحها
+        $this->owner->forceFill(['email' => ''])->saveQuietly();
+        $this->actingAs($this->owner->fresh())->get(route('online-stores.payments', $this->store))->assertOk()
+            ->assertSee('بريد المالك')->assertSee('data-approval-next', false)->assertSee(route('me.account'), false)->assertSee('أكمل التفعيل');
+        $this->owner->forceFill(['email' => 'admin@sabeel.test'])->saveQuietly();
+
+        // اعتمدت المنصة الحساب: يبقى التسجيل لدى لفين (آليًا)، ثم تفعيلها
+        StorePayoutAccount::query()->update(['status' => 'approved']);
+        $this->assertSame([], $payments->methods($this->store->fresh()));
+        $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()->assertSee('التسجيل في LFEEN Pay (تلقائي خلال ساعة)');
+        LfeenPayMerchant::create(['establishment_id' => $this->owner->establishment_id, 'mode' => 'mock', 'merchant_id' => 'mer_pending4211', 'reference' => 'est_test', 'status' => 'pending_review']);
+        $this->assertSame([], $payments->methods($this->store->fresh()));
+        $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()->assertSee('تفعيل LFEEN Pay لدى لفين: قيد التفعيل لدى لفين');
+
+        // فعّلتها لفين: البطاقات عبر لفين وتابي وتمارا بحساب المنصة، والصفحة تقول إنها تعمل
+        $id = 'mer_'.strtolower(str()->random(16));
+        $caps = array_fill_keys(['card', 'mada', 'apple_pay'], 'active');
+        Cache::forever('lfeenpay:mock:m:'.$id, ['id' => $id, 'client' => config('lfeenpay.mock.client_id'), 'reference' => 'est_test', 'status' => 'active',
+            'capabilities' => $caps, 'limits' => ['per_transaction' => 5_000_000], 'documents' => [], 'domains' => [], 'stale' => [], 'iban' => 'SA0380000000608010167519', 'legal_name' => 'Test']);
+        LfeenPayMerchant::query()->update(['merchant_id' => $id, 'status' => 'active', 'capabilities' => $caps]);
+        $this->store->refresh();
+        $this->assertSame(['card', 'tabby', 'tamara'], $payments->methods($this->store));
+        $this->assertTrue($payments->viaLfeen($this->store, 'card'));
+        $this->assertSame('active', $this->store->fresh()->payments_status);
+        $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()
+            ->assertSee('data-approval-box="live"', false)->assertSee('الدفع بحساب المنصة يعمل لعملائك')->assertDontSee('data-approval-step', false);
+
+        // منشأة مفعّلة لدى لفين بلا قدرة البطاقات: لا تمر البطاقات بحساب المنصة مباشرة
+        LfeenPayMerchant::query()->update(['capabilities' => ['card' => 'inactive', 'mada' => 'inactive', 'apple_pay' => 'inactive']]);
+        $this->assertSame(['tabby', 'tamara'], $payments->methods($this->store->fresh()));
     }
 }

@@ -1486,7 +1486,7 @@ class Tools
         $s = $this->store($a);
         $pay = app(StorePayments::class);
         $approved = StoreApproval::platformMethods($s) !== [] && StoreApproval::approved($s);
-        $gaps = $approved ? [] : collect(StoreApproval::missing($s))->pluck(0)->all();
+        $gaps = $approved ? [] : collect([...StoreApproval::missing($s), ...StoreApproval::lfeenSteps($s)])->pluck(0)->all();
         $methods = collect(StorePayments::METHODS)->map(function ($m, $key) use ($s, $pay, $approved, $gaps) {
             $set = StorePayments::setting($s, $key);
             $addon = Addons::storeOn($s, $m[1]);

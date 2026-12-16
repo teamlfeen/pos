@@ -174,8 +174,11 @@ class StorePayments
             return true; // المحاكي جاهز دائمًا، ولا تُقرأ نتيجة فحص مفاتيح المنصة أو المتجر
         }
 
+        // مع التحصيل عبر لفين لا تمر البطاقات بحساب المنصة مباشرة (BUG-4211): لفين وحدها، والحساب الخاص بمفاتيحه
+        $direct = (self::setting($store, 'card')['mode'] ?? 'platform') === 'own' || ! $this->lfeen()->routing();
+
         return $method === 'card'
-            ? $this->gateway($store)->enabled() || $this->lfeenBrands($store) !== []
+            ? ($direct && $this->gateway($store)->enabled()) || $this->lfeenBrands($store) !== []
             : ($this->bnpl($store, $method)->configured() && (self::keyCheck($store, $method)['ok'] ?? true)) || $this->viaLfeen($store, $method);
     }
 
