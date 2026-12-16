@@ -481,7 +481,7 @@
         <div class="sm:col-span-2"><span class="label">{{ __('نوع التسليم') }}</span>
             <div class="grid grid-cols-3 gap-2" role="radiogroup" data-deliver-kinds>
                 @foreach (['file' => __('ملف'), 'link' => __('رابط'), 'text' => __('نص')] as $k => $l)
-                    <label class="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-slate-200 p-2 text-sm font-medium has-checked:border-slate-900 has-checked:bg-slate-900 has-checked:text-white dark:border-slate-700 dark:has-checked:border-white dark:has-checked:bg-white dark:has-checked:text-slate-900"><input type="radio" name="kind" value="{{ $k }}" class="sr-only" @checked($k === 'file')>{{ $l }}</label>
+                    <label class="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-slate-200 p-2 text-sm font-medium has-checked:border-slate-900 has-checked:bg-slate-900 has-checked:text-white dark:border-slate-700 dark:has-checked:border-white dark:has-checked:bg-white dark:has-checked:text-slate-900"><input type="radio" name="kind" value="{{ $k }}" class="sr-only" @checked($k === 'file') required>{{ $l }}</label>
                 @endforeach
             </div>
         </div>
