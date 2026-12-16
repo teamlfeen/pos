@@ -6,7 +6,7 @@
     $q = fn ($v) => rtrim(rtrim(number_format((float) $v, 3), '0'), '.');
     $tz = config('app.display_timezone');
     $steps = $order->timeline();
-    $reached = array_search($order->status, array_column($steps, 0), true);
+    $reached = array_search($order->stage(), array_column($steps, 0), true);
     $mine = $customer && $customer->id === $order->party_id;
     $digital = \App\Models\DigitalDelivery::with('product', 'order:id,number', 'invoice:id,number')->where('online_order_id', $order->id)->orderBy('id')->get();
     $deliveredIds = $digital->whereNull('revoked_at')->pluck('product_id')->all();
@@ -48,7 +48,7 @@
                     @elseif ($order->status === 'accepted')<p class="mt-3 text-sm text-slate-500">{{ __('نجهّز طلبك الآن — حوالي :n دقيقة.', ['n' => $store->prep_minutes]) }}</p>
                     @elseif ($order->status === 'ready')<p class="mt-3 text-sm font-semibold">{{ $order->fulfilment === 'delivery' ? __('طلبك جاهز وسيخرج مع المندوب قريبًا.') : __('طلبك جاهز — تفضّل باستلامه من :branch.', ['branch' => $pickBranch->name]) }}</p>
                     @elseif ($order->status === 'ready' && $order->shipping_carrier_id)<p class="mt-3 text-sm font-semibold">{{ __('طلبك جاهز وسيُسلَّم إلى :carrier قريبًا.', ['carrier' => $order->carrier_name]) }}</p>
-                    @elseif ($order->status === 'out_for_delivery' && $order->awb)<p class="mt-3 text-sm font-semibold">{{ __('طلبك مع :carrier: :status.', ['carrier' => $order->carrier_name, 'status' => __(\App\Shipping\Carrier::STATUSES[$order->shipment_status] ?? 'في الطريق')]) }}</p>
+                    @elseif ($order->status === 'out_for_delivery' && $order->awb)<p class="mt-3 text-sm font-semibold">{{ $order->stage() === 'delivered' ? __('وصل طلبك. شكرًا لك!') : __('طلبك مع :carrier: :status.', ['carrier' => $order->carrier_name, 'status' => __(\App\Shipping\Carrier::STATUSES[$order->shipment_status] ?? 'في الطريق')]) }}</p>
                         <p class="mt-1 text-sm text-slate-500">{{ __('رقم الشحنة') }} <bdi class="font-mono font-semibold" dir="ltr">{{ $order->awb }}</bdi>@if ($u = $order->trackingUrl()) · <a class="underline" href="{{ $u }}" target="_blank" rel="noopener">{{ __('تتبّعها لدى الشركة') }}</a>@endif</p>
                     @elseif ($order->status === 'out_for_delivery' && $order->arrived_at)<p class="mt-3 text-sm font-semibold">🛵 {{ __('وصل المندوب إلى موقعك — جهّز المبلغ (نقد أو شبكة).') }}</p>
                     @elseif ($order->status === 'out_for_delivery')<p class="mt-3 text-sm font-semibold">{{ __('طلبك مع المندوب في الطريق إليك.') }}@if ($order->eta_minutes && $order->out_at) {{ __('يصل تقريبًا :time', ['time' => $order->out_at->copy()->addMinutes($order->eta_minutes)->timezone('Asia/Riyadh')->format('g:i')]) }} {{ $order->out_at->copy()->addMinutes($order->eta_minutes)->timezone('Asia/Riyadh')->format('A') === 'AM' ? __('ص') : __('م') }}.@endif</p>
@@ -72,7 +72,7 @@
                 @if (! in_array($order->status, ['cancelled', ...OnlineOrder::UNPAID], true))
                     {{-- المراحل في خط زمني (TAS-3301): عمودي في الجوال وأفقي في الشاشات الواسعة، ووقت كل مرحلة تحتها --}}
                     @php
-                        $stepIcons = ['preorder' => 'clock', 'new' => 'receipt', 'accepted' => 'box', 'ready' => 'bag', 'out_for_delivery' => 'truck', 'completed' => 'home'];
+                        $stepIcons = ['preorder' => 'clock', 'new' => 'receipt', 'accepted' => 'box', 'ready' => 'bag', 'out_for_delivery' => 'truck', 'delivered' => 'home', 'completed' => $order->shipping_carrier_id ? 'check' : 'home'];
                         $last = count($steps) - 1;
                     @endphp
                     <div class="mt-6" data-steps>

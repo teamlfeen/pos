@@ -46,6 +46,12 @@ class OnlineOrder extends Model
         static::creating(function (OnlineOrder $order) {
             $order->public_token ??= Str::random(40);
         });
+        // وصول الشحنة (BUG-4247): من التتبع الآلي أو إشعار الشركة أو التحديث اليدوي، يُسجَّل وقت التوصيل مرة واحدة
+        static::saving(function (OnlineOrder $order) {
+            if ($order->shipping_carrier_id && $order->isDirty('shipment_status') && $order->shipment_status === 'delivered' && ! $order->delivered_at) {
+                $order->delivered_at = now();
+            }
+        });
     }
 
     protected function casts(): array
@@ -64,10 +70,20 @@ class OnlineOrder extends Model
         return $this->belongsTo(ShippingCarrier::class, 'shipping_carrier_id');
     }
 
-    /** الحالة للعرض: «مع شركة الشحن» بدل «مع المندوب» للطلب المشحون */
+    /** الحالة للعرض: «مع شركة الشحن» بدل «مع المندوب» للطلب المشحون، و«تم التوصيل» حين تصل شحنته قبل الفاتورة */
     public function statusLabel(): string
     {
+        if ($this->stage() === 'delivered') {
+            return __('تم التوصيل');
+        }
+
         return $this->status === 'out_for_delivery' && $this->shipping_carrier_id ? __('مع شركة الشحن') : __(self::STATUSES[$this->status] ?? (string) $this->status);
+    }
+
+    /** المرحلة في خط الحالة: الطلب المشحون الذي وصلت شحنته (BUG-4247) في «تم التوصيل» حتى تصدر فاتورته */
+    public function stage(): string
+    {
+        return $this->status === 'out_for_delivery' && $this->shipping_carrier_id && $this->delivered_at ? 'delivered' : (string) $this->status;
     }
 
     public function trackingUrl(): ?string
@@ -112,7 +128,7 @@ class OnlineOrder extends Model
     /** مع المندوب وتعدّى مدة المنطقة */
     public function isLate(): bool
     {
-        return $this->status === 'out_for_delivery' && $this->out_at && $this->eta_minutes && $this->out_at->copy()->addMinutes($this->eta_minutes)->isPast();
+        return $this->stage() === 'out_for_delivery' && $this->out_at && $this->eta_minutes && $this->out_at->copy()->addMinutes($this->eta_minutes)->isPast();
     }
 
     /** رسالة واتساب جاهزة من المندوب للعميل لما يوصل */
@@ -243,7 +259,13 @@ class OnlineOrder extends Model
         if ($this->fulfilment === 'delivery') {
             $steps[] = ['out_for_delivery', $this->shipping_carrier_id ? __('مع شركة الشحن') : __('مع المندوب'), $this->out_at];
         }
-        $steps[] = ['completed', $remote ? __('تم التسليم') : ($this->fulfilment === 'delivery' ? __('تم التوصيل') : __('تم الاستلام')), $this->completed_at];
+        if ($this->fulfilment === 'delivery' && $this->shipping_carrier_id) {
+            // المشحون: وصول الشحنة خطوة، وإغلاق الطلب بالفاتورة بعد أن تحوّل الشركة المبلغ خطوة أخرى (BUG-4247)
+            $steps[] = ['delivered', __('تم التوصيل'), $this->delivered_at];
+            $steps[] = ['completed', __('اكتمل الطلب'), $this->completed_at];
+        } else {
+            $steps[] = ['completed', $remote ? __('تم التسليم') : ($this->fulfilment === 'delivery' ? __('تم التوصيل') : __('تم الاستلام')), $this->completed_at];
+        }
         // الطلب المسبق (TAS-2878): يبدأ بانتظار وصول المنتج
         if ($this->preorder) {
             $steps[0] = ['new', __('وصل المنتج'), $this->preorder_arrived_at];

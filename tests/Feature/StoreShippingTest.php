@@ -277,6 +277,55 @@ class StoreShippingTest extends TestCase
         $this->assertCount(5, $order->fresh()->shipment_events);
     }
 
+    public function test_delivered_shipment_marks_order_delivered_until_invoice_completes_it(): void
+    {
+        $this->enableShipping();
+        $order = $this->acceptedOrder($this->carrier('test'));
+        $this->post(route('online-orders.action', [$order, 'ship']))->assertSessionHasNoErrors();
+        foreach (['picked_up', 'in_transit', 'out_for_delivery'] as $ignored) {
+            OnlineOrder::whereKey($order->id)->update(['tracked_at' => now()->subHours(2)]);
+            $this->artisan('shipping:track')->assertSuccessful();
+        }
+        $this->assertNull($order->fresh()->delivered_at);
+        $this->assertSame('out_for_delivery', $order->fresh()->stage());
+
+        // وصول الشحنة من التتبع الآلي: وقت التوصيل والمرحلة، والطلب مفتوح حتى الفاتورة (BUG-4247)
+        $this->travelTo(now()->setTime(15, 40));
+        OnlineOrder::whereKey($order->id)->update(['tracked_at' => now()->subHours(2)]);
+        $this->artisan('shipping:track')->assertSuccessful();
+        $order->refresh();
+        $this->assertSame('delivered', $order->shipment_status);
+        $this->assertSame('out_for_delivery', $order->status);
+        $this->assertNotNull($order->delivered_at);
+        $this->assertSame('delivered', $order->stage());
+        $this->assertFalse($order->forceFill(['eta_minutes' => 30])->isLate()); // وصل: لا تأخير
+        $this->assertSame(['new', 'accepted', 'ready', 'out_for_delivery', 'delivered', 'completed'], array_column($order->timeline(), 0));
+        $this->get(route('online-orders.show', $order))->assertOk()->assertSee('اكتمل الطلب')->assertSee('وصلت الشحنة للعميل')
+            ->assertSee('sm:grid-cols-6', false);
+        $this->get(route('store.track', $order->public_token))->assertOk()->assertSee('وصل طلبك. شكرًا لك!')->assertSee('تم التوصيل');
+
+        // تحديث لاحق لا يغيّر وقت التوصيل
+        $at = $order->delivered_at;
+        $this->travel(2)->hours();
+        $order->forceFill(['shipment_status' => 'delivered', 'tracked_at' => now()])->save();
+        $this->assertTrue($at->equalTo($order->fresh()->delivered_at));
+
+        $this->postJson(route('online-orders.invoice', $order), ['cash_register_id' => $this->register->id, 'payments' => [['method' => 'cash', 'amount' => (float) $order->total]]])->assertCreated();
+        $order->refresh();
+        $this->assertSame('completed', $order->stage());
+        $this->assertTrue($at->equalTo($order->delivered_at));
+    }
+
+    public function test_manual_delivered_status_marks_carrier_order_delivered(): void
+    {
+        $this->enableShipping();
+        $order = $this->acceptedOrder($this->carrier('spl'));
+        $this->post(route('online-orders.action', [$order, 'ship']), ['awb' => 'SPL-1'])->assertSessionHasNoErrors();
+        $this->post(route('online-orders.action', [$order, 'track']), ['status' => 'delivered'])->assertSessionHasNoErrors();
+        $this->assertSame('delivered', $order->fresh()->stage());
+        $this->assertSame('تم التوصيل', $order->fresh()->statusLabel());
+    }
+
     public function test_coupons_addon_off_hides_and_ignores_promo_code(): void
     {
         \App\Models\Promotion::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'كود الشتاء', 'type' => 'percent', 'value' => 10, 'code' => 'WIN10', 'is_active' => true]);
