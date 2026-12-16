@@ -4,12 +4,16 @@ namespace Tests\Feature;
 
 use App\Models\Branch;
 use App\Models\Location;
+use App\Models\OnlineOrder;
+use App\Models\OnlineStore;
+use App\Models\Product;
 use App\Models\StockTransfer;
 use App\Models\TransferRequest;
 use App\Models\User;
 use App\Support\Navigation;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /** تحويل المخزون وطلباته لا يظهران لمنشأة ليس لها إلا موقع فعلي واحد، والفروع السحابية لا تُحسب (TAS-3532) */
@@ -100,6 +104,31 @@ class StockSitesTest extends TestCase
         Location::create(['branch_id' => $wh->id, 'type' => 'warehouse', 'code' => 'WH2-1', 'name' => 'مستودع الدمام', 'is_sellable' => false, 'is_active' => true]);
         $this->assertContains('transfers.index', $this->navRoutes());
         $this->actingAs($this->owner)->get(route('transfers.index'))->assertOk();
+    }
+
+    public function test_online_order_on_one_site_does_not_suggest_a_stock_transfer(): void
+    {
+        $this->singleSite();
+        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        [$shop, $back] = $this->main->locations()->where('is_active', true)->orderBy('id')->limit(2)->get()->all();
+        $store = OnlineStore::create(['require_login' => false, 'establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->main->id, 'location_id' => $shop->id,
+            'slug' => 't3532-shop', 'name' => 'متجر الفرع الواحد', 'is_active' => true, 'pickup' => true, 'stock_source' => 'branch']);
+        $product = Product::where('establishment_id', $this->owner->establishment_id)->where('type', 'stock')->where('track_serials', false)->where('track_batches', false)
+            ->where('has_variants', false)->whereNull('parent_id')->firstOrFail();
+        $product->update(['price' => 40, 'tax_rate_id' => null, 'vat_rate' => null]);
+        DB::table('stock_levels')->where('product_id', $product->id)->update(['quantity' => 0]);
+        foreach ([$shop->id => 2, $back->id => 3] as $loc => $q) {
+            DB::table('stock_levels')->updateOrInsert(['location_id' => $loc, 'product_id' => $product->id], ['quantity' => $q]);
+        }
+        $number = $this->postJson(route('store.order', $store->slug), ['name' => 'سارة', 'phone' => '0551112233', 'fulfilment' => 'pickup', 'consent' => 1,
+            'items' => [['product_id' => $product->id, 'quantity' => 4]]])->assertCreated()->json('number');
+        $order = OnlineOrder::where('number', $number)->firstOrFail();
+        $this->actingAs($this->owner)->post(route('online-orders.action', [$order, 'accept']))->assertSessionHasNoErrors();
+
+        $this->actingAs($this->owner)->post(route('online-orders.action', [$order, 'ready']))
+            ->assertSessionHasErrors(['items' => '«'.$product->label().'»: المتوفر 3 فقط. حوّل الطلب إلى موقع يغطيه.']);
+        $this->actingAs($this->owner)->get(route('online-orders.show', $order))->assertOk()
+            ->assertSee('صنف واحد لا يكفي رصيده هنا')->assertSee('حوّل الطلب إلى موقع يغطيه.')->assertDontSee(route('transfers.index'), false);
     }
 
     public function test_open_transfer_request_keeps_the_screen_reachable(): void

@@ -279,7 +279,7 @@
                     <div class="flex items-center gap-2"><div class="font-bold">{{ __('موقع التجهيز') }}</div><span class="badge ms-auto">{{ __(\App\Models\OnlineStore::STOCK_SOURCES[$order->store->stock_source]) }}</span></div>
                     <div>{{ $order->location->name }} · {{ $order->branch->name }}</div>
                     @if ($here && $here['short'])
-                        <div class="rounded-lg bg-amber-50 p-2 text-amber-800 dark:bg-amber-950 dark:text-amber-200">{{ trans_choice('{1} صنف واحد لا يكفي رصيده هنا|{2} صنفان لا يكفي رصيدهما هنا|[3,10] :count أصناف لا يكفي رصيدها هنا|[11,*] :count صنفًا لا يكفي رصيدها هنا', $here['short']) }} — {{ __('حوّل الطلب إلى موقع يغطيه، أو انقل الكمية بتحويل مخزون.') }} <a href="{{ route('transfers.index') }}" class="underline">{{ __('تحويلات المخزون') }}</a></div>
+                        <div class="rounded-lg bg-amber-50 p-2 text-amber-800 dark:bg-amber-950 dark:text-amber-200">{{ trans_choice('{1} صنف واحد لا يكفي رصيده هنا|{2} صنفان لا يكفي رصيدهما هنا|[3,10] :count أصناف لا يكفي رصيدها هنا|[11,*] :count صنفًا لا يكفي رصيدها هنا', $here['short']) }} — @if (\App\Support\StockSites::canTransfer($order->store->establishment)){{ __('حوّل الطلب إلى موقع يغطيه، أو انقل الكمية بتحويل مخزون.') }} <a href="{{ route('transfers.index') }}" class="underline">{{ __('تحويلات المخزون') }}</a>@else{{ __('حوّل الطلب إلى موقع يغطيه.') }}@endif</div>
                     @else
                         <div class="text-xs text-slate-500">{{ __('الرصيد هنا يغطي الطلب كله.') }}</div>
                     @endif

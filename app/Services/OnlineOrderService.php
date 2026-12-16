@@ -945,7 +945,9 @@ class OnlineOrderService
                 $name = collect($lines)->first(fn ($l) => $l['product']->id === $id)['product']->label();
                 $msg = __('«:name»: المتوفر :qty فقط.', ['name' => $name, 'qty' => Reservations::fmt(max(0, $avail[$id]))]);
                 if ($here && $store->pooledStock()) {
-                    $msg .= ' '.__('حوّل الطلب إلى موقع يغطيه، أو انقل الكمية إلى هذا الموقع بتحويل مخزون.');
+                    $msg .= ' '.(\App\Support\StockSites::canTransfer($store->establishment)
+                        ? __('حوّل الطلب إلى موقع يغطيه، أو انقل الكمية إلى هذا الموقع بتحويل مخزون.')
+                        : __('حوّل الطلب إلى موقع يغطيه.'));
                 }
                 throw ValidationException::withMessages(['items' => $msg]);
             }
