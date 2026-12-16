@@ -158,20 +158,30 @@
                     @endif
                 </div>
             @endif
-            @if ($order->deliverables->isNotEmpty())
-                {{-- TAS-2928: ما سُلِّم للعميل في صفحة طلبه --}}
+            @php $canDeliver = ! in_array($order->status, ['cancelled', ...\App\Models\OnlineOrder::UNPAID], true); @endphp
+            @if ($order->deliverables->isNotEmpty() || ($canDeliver && ($order->fulfilment === 'digital' || $order->items->contains(fn ($i) => $i->product?->type === 'service'))))
+                {{-- TAS-2928، BUG-4238: ما يُسلَّم للعميل في صفحة طلبه (ملف أو رابط أو نص)، ويصله تنبيه برابط الطلب --}}
                 <div class="card text-sm" data-order-files>
-                    <h2 class="mb-2 font-bold">{{ __('ملفات سُلِّمت للعميل') }}</h2>
+                    <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <div><h2 class="font-bold">{{ __('تسليم العمل للعميل') }}</h2><p class="text-xs text-slate-500">{{ __('ملف أو رابط أو نص يجده العميل في صفحة طلبه، ويصله تنبيه بذلك.') }}</p></div>
+                        @if ($canDeliver)<button type="button" class="btn btn-primary !py-1.5 text-sm" onclick="openForm('dlg-deliver')" data-deliver-open>{{ __('+ تسليم للعميل') }}</button>@endif
+                    </div>
+                    @if ($order->deliverables->isNotEmpty())
                     <ul class="divide-y divide-slate-200 dark:divide-slate-800">
                         @foreach ($order->deliverables as $d)
                             <li class="flex flex-wrap items-center gap-2 py-2">
-                                <div class="min-w-0 flex-1"><a href="{{ $d->href() }}" target="_blank" rel="noopener" class="break-words font-medium underline"><bdi>{{ $d->name }}</bdi></a>
-                                    <div class="text-xs text-slate-500">{{ __(\App\Models\OrderDeliverable::KINDS[$d->kind]) }}@if ($d->item) · {{ $d->item->name }}@endif · {{ $d->grant ? $d->grant->client?->name : $d->user?->name }} · <bdi dir="ltr">{{ $d->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</bdi>@if ($d->kind === 'file') · {{ __('حُمّل :n مرة', ['n' => $d->downloads]) }}@endif</div>
+                                <div class="min-w-0 flex-1">@if ($d->href())<a href="{{ $d->href() }}" target="_blank" rel="noopener" class="break-words font-medium underline"><bdi>{{ $d->name }}</bdi></a>@else<b class="break-words font-medium"><bdi>{{ $d->name }}</bdi></b>@endif
+                                    <div class="text-xs text-slate-500">{{ __(\App\Models\OrderDeliverable::KINDS[$d->kind]) }}@if ($d->item) · {{ $d->item->name }}@endif · {{ $d->grant ? $d->grant->client?->name : $d->user?->name }} · <bdi dir="ltr">{{ $d->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</bdi>@if ($d->downloads) · {{ __('حُمِّل :n مرة', ['n' => $d->downloads]) }}@endif</div>
+                                    @if ($d->kind === 'text')<div class="mt-1 line-clamp-3 whitespace-pre-line break-words text-xs text-slate-600 dark:text-slate-300">{{ $d->body }}</div>@endif
                                     @if ($d->note)<div class="text-xs text-slate-500">{{ $d->note }}</div>@endif
                                 </div>
+                                <form method="POST" action="{{ route('online-orders.deliverables.destroy', [$order, $d->id]) }}" onsubmit="return confirm(@js(__('حذف «:name»؟ لن يظهر للعميل بعد الآن.', ['name' => $d->name])))">@csrf @method('DELETE')<button class="btn btn-ghost !px-2 !py-1 text-xs text-rose-600" data-deliverable-delete>{{ __('حذف') }}</button></form>
                             </li>
                         @endforeach
                     </ul>
+                    @else
+                    <p class="rounded-lg bg-slate-50 p-3 text-xs text-slate-500 dark:bg-slate-800/60" data-deliver-empty>{{ __('لم يُسلَّم شيء بعد. حين تنتهي من العمل سلّمه هنا، فيظهر للعميل في صفحة طلبه.') }}</p>
+                    @endif
                 </div>
             @endif
         </section>
@@ -340,7 +350,7 @@
                         <form method="POST" action="{{ route('online-orders.action', [$order, 'accept']) }}">@csrf<button class="btn btn-primary w-full">{{ __('قبول وبدء التجهيز') }}</button></form>
                     @endif
                     @if (in_array($order->status, ['new', 'accepted'], true))
-                        <form method="POST" action="{{ route('online-orders.action', [$order, 'ready']) }}">@csrf<button class="btn btn-ghost w-full">{{ $order->shipping_carrier_id ? __('جاهز للشحن') : ($order->fulfilment === 'delivery' ? __('جاهز للتوصيل') : __('جاهز للاستلام')) }}</button></form>
+                        <form method="POST" action="{{ route('online-orders.action', [$order, 'ready']) }}">@csrf<button class="btn btn-ghost w-full">{{ $order->shipping_carrier_id ? __('جاهز للشحن') : ($order->fulfilment === 'delivery' ? __('جاهز للتوصيل') : ($order->fulfilment === 'digital' ? __('جاهز للتسليم') : __('جاهز للاستلام'))) }}</button></form>
                     @endif
                     @if ($order->shipping_carrier_id && ! $order->awb && in_array($order->status, ['accepted', 'ready'], true))
                         <form method="POST" action="{{ route('online-orders.action', [$order, 'ship']) }}" class="space-y-2" data-ship>@csrf
@@ -464,5 +474,32 @@
                 btn.disabled = false; btn.textContent = @js(__('تحديث الأسعار'));
             }
         </script>
+    @endif
+    @if ($canDeliver ?? false)
+    {{-- BUG-4238: تسليم عمل الطلب للعميل --}}
+    <x-form-dialog id="dlg-deliver" :label="__('تسليم للعميل')" :title="__('تسليم العمل للعميل')" :action="route('online-orders.deliverables.store', $order)" :multipart="true" :submit="__('تسليم')" :hint="__('يظهر للعميل في صفحة طلبه فورًا، ويصله تنبيه برابط الطلب.')">
+        <div class="sm:col-span-2"><span class="label">{{ __('نوع التسليم') }}</span>
+            <div class="grid grid-cols-3 gap-2" role="radiogroup" data-deliver-kinds>
+                @foreach (['file' => __('ملف'), 'link' => __('رابط'), 'text' => __('نص')] as $k => $l)
+                    <label class="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-slate-200 p-2 text-sm font-medium has-checked:border-slate-900 has-checked:bg-slate-900 has-checked:text-white dark:border-slate-700 dark:has-checked:border-white dark:has-checked:bg-white dark:has-checked:text-slate-900"><input type="radio" name="kind" value="{{ $k }}" class="sr-only" @checked($k === 'file')>{{ $l }}</label>
+                @endforeach
+            </div>
+        </div>
+        <div class="sm:col-span-2" data-kind="file"><label class="label" for="dl-file">{{ __('الملف') }}</label><input id="dl-file" name="file" type="file" class="input" accept="{{ collect(\App\Models\McpUpload::FILE_EXT)->map(fn ($e) => '.'.$e)->implode(',') }}"><p class="mt-1 text-xs text-slate-500">{{ __('حتى 50 ميغابايت: PDF، وWord، وExcel، وPowerPoint، والصور، والصوت والفيديو، وZIP.') }}</p></div>
+        <div class="sm:col-span-2 hidden" data-kind="link"><label class="label" for="dl-link">{{ __('الرابط') }}</label><input id="dl-link" name="link" type="url" maxlength="500" class="input" dir="ltr" placeholder="https://"></div>
+        <div class="sm:col-span-2 hidden" data-kind="text"><label class="label" for="dl-body">{{ __('المحتوى') }}</label><textarea id="dl-body" name="body" rows="6" maxlength="20000" class="input" placeholder="{{ __('مثلًا: الأسئلة المطلوبة، أو بيانات الدخول، أو رمز التفعيل') }}"></textarea></div>
+        <div><label class="label" for="dl-name">{{ __('الاسم الظاهر للعميل') }}</label><input id="dl-name" name="name" maxlength="150" class="input" placeholder="{{ __('اختياري') }}"></div>
+        @if ($order->items->count() > 1)
+        <div><label class="label" for="dl-item">{{ __('البند') }}</label><select id="dl-item" name="item" class="input"><option value="">{{ __('الطلب كله') }}</option>@foreach ($order->items as $i)<option value="{{ $i->id }}">{{ $i->name }}</option>@endforeach</select></div>
+        @endif
+        <div class="sm:col-span-2"><label class="label" for="dl-note">{{ __('ملاحظة للعميل') }}</label><input id="dl-note" name="note" maxlength="500" class="input" placeholder="{{ __('اختياري') }}"></div>
+    </x-form-dialog>
+    <script>
+        (() => {
+            const dlg = document.getElementById('dlg-deliver');
+            const sync = () => { const k = dlg.querySelector('[name=kind]:checked')?.value || 'file'; dlg.querySelectorAll('[data-kind]').forEach(el => { const on = el.dataset.kind === k; el.classList.toggle('hidden', !on); el.querySelector('input,textarea').required = on; }); };
+            dlg.querySelectorAll('[name=kind]').forEach(r => r.addEventListener('change', sync)); sync();
+        })();
+    </script>
     @endif
 </x-layouts.app>

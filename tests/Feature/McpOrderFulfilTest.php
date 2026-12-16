@@ -185,10 +185,10 @@ class McpOrderFulfilTest extends TestCase
 
         // العميل يرى الملفات في صفحة طلبه ويحمّلها، والتاجر يراها في صفحة الطلب
         $file = OrderDeliverable::where('online_order_id', $order->id)->where('kind', 'file')->sole();
-        $this->get(route('store.track', $order->public_token))->assertOk()->assertSee('ملفات طلبك')->assertSee('final.pdf')->assertSee('https://drive.example.com/folder/abc', false);
+        $this->get(route('store.track', $order->public_token))->assertOk()->assertSee('ما سلّمه المتجر لطلبك')->assertSee('final.pdf')->assertSee('https://drive.example.com/folder/abc', false);
         $this->get(route('store.deliverable', $file->token))->assertOk()->assertDownload('final.pdf');
         $this->assertSame(1, $file->fresh()->downloads);
-        $this->actingAs($this->owner)->get(route('online-orders.show', $order))->assertOk()->assertSee('ملفات سُلِّمت للعميل')->assertSee('مجلد المصادر');
+        $this->actingAs($this->owner)->get(route('online-orders.show', $order))->assertOk()->assertSee('تسليم العمل للعميل')->assertSee('مجلد المصادر');
 
         // كل خطوة في سجل المساعد، ولا يُتراجع عنها
         $logged = McpChange::where('target_type', 'order')->where('target_id', $order->id)->pluck('tool')->all();

@@ -9,13 +9,14 @@ use Illuminate\Support\Str;
 
 /**
  * تسليم لطلب إلكتروني (TAS-2928): ملف خاص على القرص المحلي أو رابط https. العميل يفتحه من صفحة تتبع طلبه برمز لا يُخمَّن،
- * والتاجر يراه في صفحة الطلب. يضيفه المساعد الذكي بـ deliver_order_file.
+ * والتاجر يراه في صفحة الطلب. يضيفه التاجر من صفحة الطلب أو المساعد الذكي بـ deliver_order_file (OrderDeliverables)،
+ * والنص (BUG-4238) يُعرض في صفحة العميل مع زر نسخ.
  */
 class OrderDeliverable extends Model
 {
     protected $guarded = ['id'];
 
-    public const KINDS = ['file' => 'ملف', 'link' => 'رابط'];
+    public const KINDS = ['file' => 'ملف', 'link' => 'رابط', 'text' => 'نص'];
 
     protected static function booted(): void
     {
@@ -43,8 +44,12 @@ class OrderDeliverable extends Model
     }
 
     /** رابط العميل: الرابط نفسه، أو تحميل الملف عبر نطاق المتجر */
-    public function href(): string
+    public function href(): ?string
     {
+        if ($this->kind === 'text') {
+            return null;
+        }
+
         return $this->kind === 'link' ? (string) $this->url : StoreDomain::route('store.deliverable', $this->token);
     }
 }

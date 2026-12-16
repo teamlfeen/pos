@@ -3,13 +3,17 @@
 namespace Tests\Feature;
 
 use App\Models\CashRegister;
+use App\Models\MessageLog;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
+use App\Models\OrderDeliverable;
 use App\Models\Product;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -92,5 +96,56 @@ class RemoteServicesCheckoutTest extends TestCase
 
         // خدمة تُستلم من المتجر تبقى على الاستلام
         $this->assertFalse($this->remote($store, $this->product('service', 'pickup')));
+    }
+    public function test_merchant_delivers_a_file_a_link_and_text_that_the_customer_finds_on_the_order_page(): void
+    {
+        Storage::fake('local');
+        $store = $this->store(false, false);
+        $this->order($store, $this->product('service'))->assertCreated();
+        $order = OnlineOrder::latest('id')->first();
+        $show = fn () => $this->actingAs($this->owner)->get(route('online-orders.show', $order))->assertOk();
+        $show()->assertSee('تسليم العمل للعميل')->assertSee('data-deliver-empty', false)->assertSee('id="dlg-deliver"', false);
+        $add = fn (array $d) => $this->actingAs($this->owner)->from(route('online-orders.show', $order))->post(route('online-orders.deliverables.store', $order), $d);
+
+        $add(['kind' => 'file', 'file' => UploadedFile::fake()->createWithContent('questions.pdf', '%PDF-1.4 test'), 'name' => 'الأسئلة النهائية'])->assertSessionHasNoErrors();
+        $add(['kind' => 'link', 'link' => 'https://drive.example.com/f/1', 'note' => 'المجلد كاملًا'])->assertSessionHasNoErrors();
+        $add(['kind' => 'text', 'body' => "السؤال الأول\nالسؤال الثاني", 'name' => 'نص الأسئلة'])->assertSessionHasNoErrors();
+        // الحقل المطلوب حسب النوع، والرابط https فقط، والملف من الأنواع المسموحة
+        $add(['kind' => 'file'])->assertSessionHasErrors('file');
+        $add(['kind' => 'link', 'link' => 'http://x.example.com'])->assertSessionHasErrors('link');
+        $add(['kind' => 'text', 'body' => ''])->assertSessionHasErrors('body');
+        $add(['kind' => 'file', 'file' => UploadedFile::fake()->createWithContent('run.exe', 'MZ')])->assertSessionHasErrors('file');
+        $this->assertSame(['file', 'link', 'text'], OrderDeliverable::where('online_order_id', $order->id)->orderBy('id')->pluck('kind')->all());
+        // تنبيه واحد للعميل وإن سُلِّم أكثر من شيء
+        $this->assertSame(1, MessageLog::where('kind', 'order_delivered')->where('establishment_id', $order->establishment_id)->count());
+
+        $track = $this->get(route('store.track', $order->public_token))->assertOk()->assertSee('ما سلّمه المتجر لطلبك')->assertSee('الأسئلة النهائية')
+            ->assertSee('https://drive.example.com/f/1', false)->assertSee('السؤال الثاني')->assertSee('data-copy-text', false);
+        $file = OrderDeliverable::where('online_order_id', $order->id)->where('kind', 'file')->sole();
+        $this->get(route('store.deliverable', $file->token))->assertOk();
+        $this->assertStringContainsString('.pdf', $this->get(route('store.deliverable', $file->token))->headers->get('content-disposition'));
+        $show()->assertSee('نص الأسئلة')->assertDontSee('data-deliver-empty', false);
+
+        // الحذف يزيل الملف من القرص ومن صفحة العميل
+        $this->actingAs($this->owner)->delete(route('online-orders.deliverables.destroy', [$order, $file->id]))->assertRedirect();
+        Storage::disk('local')->assertMissing($file->path);
+        $this->get(route('store.track', $order->public_token))->assertDontSee('الأسئلة النهائية');
+
+        // طلب ملغي لا يُسلَّم له شيء
+        $order->update(['status' => 'cancelled']);
+        $add(['kind' => 'text', 'body' => 'x'])->assertSessionHasErrors('kind');
+    }
+
+    public function test_another_establishment_cannot_deliver_to_the_order(): void
+    {
+        $store = $this->store(false, false);
+        $this->order($store, $this->product('service'))->assertCreated();
+        $order = OnlineOrder::latest('id')->first();
+        $other = User::where('establishment_id', '!=', $this->owner->establishment_id)->get()->first(fn ($u) => $u->can('sell'));
+        if (! $other) {
+            $this->markTestSkipped('لا توجد منشأة أخرى في البيانات التجريبية');
+        }
+        $this->actingAs($other)->post(route('online-orders.deliverables.store', $order), ['kind' => 'text', 'body' => 'x'])->assertForbidden();
+        $this->assertSame(0, OrderDeliverable::count());
     }
 }

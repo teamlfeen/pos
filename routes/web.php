@@ -1238,6 +1238,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/{order}', 'show')->wherePublicId('order')->name('show');
         Route::post('/{order}/invoice', 'invoice')->wherePublicId('order')->name('invoice');
+        Route::post('/{order}/deliverables', 'deliverableStore')->wherePublicId('order')->name('deliverables.store');
+        Route::delete('/{order}/deliverables/{deliverable}', 'deliverableDestroy')->wherePublicId('order')->whereNumber('deliverable')->name('deliverables.destroy');
         Route::post('/{order}/{action}', 'action')->wherePublicId('order')->whereIn('action', ['accept', 'ready', 'dispatch', 'assign', 'deliver', 'cancel', 'relocate', 'ship', 'track', 'cancel-shipment'])->name('action');
         Route::get('/{order}/shipping-label', 'label')->wherePublicId('order')->name('shipping-label');
         Route::get('/{order}/shipping-quotes', 'quotes')->wherePublicId('order')->name('shipping-quotes');

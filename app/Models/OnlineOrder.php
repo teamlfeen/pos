@@ -236,11 +236,14 @@ class OnlineOrder extends Model
     /** خطوات التتبع للعميل: [المفتاح، العنوان، الوقت] حسب طريقة الاستلام */
     public function timeline(): array
     {
-        $steps = [['new', __('استلمنا طلبك'), $this->created_at], ['accepted', __('قيد التجهيز'), $this->accepted_at], ['ready', $this->fulfilment === 'delivery' ? __('جاهز للتوصيل') : __('جاهز للاستلام'), $this->ready_at]];
+        // التسليم الرقمي أو عن بُعد (BUG-4238): لا استلام ولا توصيل، فالخطوات تنفيذ ثم تسليم في صفحة الطلب
+        $remote = $this->fulfilment === 'digital';
+        $steps = [['new', __('استلمنا طلبك'), $this->created_at], ['accepted', $remote ? __('قيد التنفيذ') : __('قيد التجهيز'), $this->accepted_at],
+            ['ready', $remote ? __('جاهز للتسليم') : ($this->fulfilment === 'delivery' ? __('جاهز للتوصيل') : __('جاهز للاستلام')), $this->ready_at]];
         if ($this->fulfilment === 'delivery') {
             $steps[] = ['out_for_delivery', $this->shipping_carrier_id ? __('مع شركة الشحن') : __('مع المندوب'), $this->out_at];
         }
-        $steps[] = ['completed', $this->fulfilment === 'delivery' ? __('تم التوصيل') : __('تم الاستلام'), $this->completed_at];
+        $steps[] = ['completed', $remote ? __('تم التسليم') : ($this->fulfilment === 'delivery' ? __('تم التوصيل') : __('تم الاستلام')), $this->completed_at];
         // الطلب المسبق (TAS-2878): يبدأ بانتظار وصول المنتج
         if ($this->preorder) {
             $steps[0] = ['new', __('وصل المنتج'), $this->preorder_arrived_at];

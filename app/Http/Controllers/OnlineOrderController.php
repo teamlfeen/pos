@@ -11,6 +11,7 @@ use App\Models\Cheque;
 use App\Models\FinancialAccount;
 use App\Models\Influencer;
 use App\Models\Location;
+use App\Models\McpUpload;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
 use App\Models\OnlineStoreZone;
@@ -25,6 +26,7 @@ use App\Services\CategoryTree;
 use App\Services\Influencers;
 use App\Services\LfeenPay;
 use App\Services\OnlineOrderService;
+use App\Services\OrderDeliverables;
 use App\Services\Outbox;
 use App\Services\PaymentAccount;
 use App\Services\Preorders;
@@ -247,6 +249,33 @@ class OnlineOrderController extends Controller
         ]));
 
         return response()->json(PosController::invoicePayload($invoice), 201);
+    }
+
+    /** تسليم عمل الطلب للعميل (BUG-4238): ملف أو رابط أو نص يظهر في صفحة طلبه، ويصله تنبيه */
+    public function deliverableStore(Request $request, OnlineOrder $order): RedirectResponse
+    {
+        $this->authorizeOrder($request, $order);
+        $kind = $request->input('kind');
+        $data = $request->validate([
+            'kind' => ['required', 'in:file,link,text'],
+            'item' => ['nullable', 'integer'],
+            'name' => ['nullable', 'string', 'max:150'],
+            'note' => ['nullable', 'string', 'max:500'],
+            'file' => [Rule::requiredIf($kind === 'file'), 'nullable', 'file', 'max:'.OrderDeliverables::FILE_KB, 'extensions:'.implode(',', McpUpload::FILE_EXT)],
+            'link' => [Rule::requiredIf($kind === 'link'), 'nullable', 'url:https', 'max:500'],
+            'body' => [Rule::requiredIf($kind === 'text'), 'nullable', 'string', 'max:20000'],
+        ]);
+        $d = OrderDeliverables::add($order, $data, $kind === 'file' ? $request->file('file') : null, ['user_id' => $request->user()->id]);
+
+        return back()->with('status', __('سُلِّم «:name» للعميل، ويجده في صفحة طلبه.', ['name' => $d->name]));
+    }
+
+    public function deliverableDestroy(Request $request, OnlineOrder $order, int $deliverable): RedirectResponse
+    {
+        $this->authorizeOrder($request, $order);
+        OrderDeliverables::remove($order->deliverables()->findOrFail($deliverable));
+
+        return back()->with('status', __('حُذف ما سُلِّم، ولم يعد يظهر للعميل.'));
     }
 
     private function authorizeOrder(Request $request, OnlineOrder $order): void

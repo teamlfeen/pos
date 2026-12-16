@@ -774,6 +774,9 @@ class StorefrontController extends Controller
         return view('store.digital', $this->shared($store, null) + [
             'deliveries' => DigitalDelivery::with('product', 'order:id,number,public_token', 'invoice:id,number')->where('establishment_id', $store->establishment_id)
                 ->where('party_id', $customer->id)->latest('id')->paginate(20),
+            // ما سلّمه المتجر لطلبات العميل (BUG-4238): ملفات وروابط ونصوص الخدمات المنفّذة عن بُعد
+            'files' => OrderDeliverable::with('order:id,number,public_token', 'item:id,name')->where('establishment_id', $store->establishment_id)
+                ->whereHas('order', fn ($q) => $q->where('party_id', $customer->id))->latest('id')->limit(100)->get(),
         ]);
     }
 
@@ -1354,7 +1357,11 @@ class StorefrontController extends Controller
         abort_unless($d->path && Storage::disk('local')->exists($d->path), 404);
         $d->increment('downloads');
 
-        return Storage::disk('local')->download($d->path, $d->name);
+        // الاسم الظاهر قد يُكتب بلا امتداد («الأسئلة النهائية»)، فيُضاف امتداد الملف المحفوظ ليفتح على جهاز العميل
+        $ext = pathinfo($d->path, PATHINFO_EXTENSION);
+        $name = $ext && ! str_ends_with(mb_strtolower($d->name), '.'.mb_strtolower($ext)) ? $d->name.'.'.$ext : $d->name;
+
+        return Storage::disk('local')->download($d->path, $name);
     }
 
     public function track(string $token): View
@@ -1593,7 +1600,7 @@ class StorefrontController extends Controller
 
         return ['store' => $store, 'est' => $store->establishment, 'products' => $products ?? [], 'zones' => $zones, 'cats' => $cats,
             'customer' => $customer = StoreCustomers::current($store->establishment_id), 'loginOn' => StoreCustomers::enabled(), 'loginRequired' => ! $customer && StoreCustomers::required($store), 'cur' => Currency::symbol($store->establishment->currency),
-            'hasDigital' => $customer && DigitalDelivery::where('party_id', $customer->id)->exists(), 'favIds' => $customer ? StoreFavorites::ids($store, $customer) : null, 'alertIds' => $customer ? StockAlerts::ids($store, $customer) : null,
+            'hasDigital' => $customer && (DigitalDelivery::where('party_id', $customer->id)->exists() || OrderDeliverable::where('establishment_id', $store->establishment_id)->whereHas('order', fn ($q) => $q->where('party_id', $customer->id))->exists()), 'favIds' => $customer ? StoreFavorites::ids($store, $customer) : null, 'alertIds' => $customer ? StockAlerts::ids($store, $customer) : null,
             'cartSync' => $customer && StoreCarts::on($store),
             'quickView' => $store->designed()['listing']['quick'], // زر العرض السريع في البطاقات (TAS-2817)
             // مصمم بطاقة المنتج (TAS-2841): الإعدادات، والتقييمات مفعّلة، وحد الشحن المجاني

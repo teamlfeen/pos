@@ -1623,6 +1623,7 @@ class Tools
             }
         }
         Changes::log($this->grant, 'deliver_order_file', __('تسليم «:name» للطلب :number', ['name' => $del->name, 'number' => $o->number]), $o->id, 'order');
+        \App\Services\OrderDeliverables::notify($o);
 
         return ['order' => $o->number, 'delivered' => ['kind' => $del->kind, 'name' => $del->name, 'size' => $del->kind === 'file' ? DigitalGoods::size($del->size) : null],
             'message' => __('يظهر للعميل في صفحة طلبه. أكمل الطلب بـ complete_order حين ينتهي.')];

@@ -218,7 +218,7 @@
             @if ($order->deliverables->isNotEmpty())
                 {{-- TAS-2928: ملفات وروابط سلّمها المتجر لطلبك --}}
                 <section class="card" data-track-files>
-                    <h2 class="mb-3 font-bold">{{ __('ملفات طلبك') }}</h2>
+                    <h2 class="mb-3 font-bold">{{ __('ما سلّمه المتجر لطلبك') }}</h2>
                     <ul class="divide-y divide-slate-200 dark:divide-slate-800">
                         @foreach ($order->deliverables as $d)
                             <li class="flex flex-wrap items-center gap-3 py-2">
@@ -226,7 +226,12 @@
                                     <div class="break-words font-medium"><bdi>{{ $d->name }}</bdi></div>
                                     <div class="text-xs text-slate-500">{{ $d->item?->name }}@if ($d->item && $d->note) · @endif{{ $d->note }}</div>
                                 </div>
+                                @if ($d->kind === 'text')
+                                    <button type="button" class="btn btn-ghost !px-3 !py-1 text-sm" data-copy-text onclick="navigator.clipboard?.writeText(this.closest('li').querySelector('[data-text-body]').innerText).then(() => window.toast?.(@js(__('نُسخ المحتوى.')), 'success'))">{{ __('نسخ') }}</button>
+                                    <div class="w-full whitespace-pre-line break-words rounded-lg bg-slate-50 p-3 text-sm dark:bg-slate-800/60" data-text-body>{{ $d->body }}</div>
+                                @else
                                 <a href="{{ $d->href() }}" @if ($d->kind === 'link') target="_blank" rel="noopener nofollow" @endif class="btn btn-ghost !px-3 !py-1 text-sm">{{ $d->kind === 'link' ? __('فتح الرابط') : __('تحميل') }}</a>
+                                @endif
                             </li>
                         @endforeach
                     </ul>
