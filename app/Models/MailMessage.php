@@ -17,6 +17,7 @@ class MailMessage extends Model
         'quotation' => 'عرض سعر',
         'purchase_order' => 'أمر شراء',
         'statement' => 'كشف حساب',
+        'digital' => 'مشتريات رقمية',
         'reply' => 'رد',
         'test' => 'رسالة تجربة',
         'other' => 'رسالة',

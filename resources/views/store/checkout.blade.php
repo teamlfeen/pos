@@ -308,7 +308,7 @@
 @if ($referral)@vite('resources/js/store-scan.js')@endif
 <script>
 const CO = (() => {
-    const products = {{ Illuminate\Support\Js::from(collect($products)->map(fn ($p) => \Illuminate\Support\Arr::only($p, ['id', 'name', 'group', 'variant', 'thumb', 'price', 'stock', 'digital', 'pre']))) }};
+    const products = {{ Illuminate\Support\Js::from(collect($products)->map(fn ($p) => \Illuminate\Support\Arr::only($p, ['id', 'name', 'group', 'variant', 'thumb', 'price', 'stock', 'digital', 'dways', 'pre']))) }};
     const ZONES = {{ Illuminate\Support\Js::from($zones->map->payload()->values()) }};
     const PROMO = 'store.promo.' + @json($store->slug), CART = 'store.cart.' + @json($store->slug), LEFT = 'store.left.' + @json($store->slug), PAY_ERROR = @json(session('pay_error')), ME = 'store.me', LOGGED = @json((bool) $customer), BALANCE = @json((float) ($balance ?? 0)), GUIDED = @json($guided);
     const $ = id => document.getElementById(id), money = v => (+v).toLocaleString('en', {minimumFractionDigits: 2, maximumFractionDigits: 2});
@@ -365,7 +365,10 @@ const CO = (() => {
     const fulfilment = () => DIGITAL ? 'digital' : (document.querySelector('[name=fulfilment]:checked')?.value || 'pickup');
     if (DIGITAL) {
         const body = document.querySelector('[data-step=fulfilment] [data-step-body]');
-        body.innerHTML = `<p class="text-sm text-slate-600 dark:text-slate-300" data-digital-note>${__('سلتك منتجات رقمية: تصلك بعد تأكيد الدفع في صفحة الطلب وفي «مشترياتي الرقمية»، وعلى بريدك إن كان مسجلًا في حسابك.')}</p>`;
+        // TAS-3561: الطرق التي تعمل فعلًا لمنتجات السلة (البريد إن ربطه المتجر، وواتساب إن اختاره)
+        const ways = new Set(Cart.lines().flatMap(r => products.find(p => p.id === r.id)?.dways || []));
+        const extra = (ways.has('email') ? __('، وعلى بريدك إن كان مسجلًا في حسابك') : '') + (ways.has('whatsapp') ? __('، ويرسلها المتجر إلى واتساب على رقم جوالك') : '');
+        body.innerHTML = `<p class="text-sm text-slate-600 dark:text-slate-300" data-digital-note>${__('سلتك منتجات رقمية: تصلك بعد تأكيد الدفع في صفحة الطلب وفي «مشترياتي الرقمية»') + extra}.</p>`;
         document.querySelector('[data-step=fulfilment] .co-step-title').lastChild.textContent = __('التسليم الرقمي');
         const pt = document.querySelector('[data-progress=fulfilment] [data-progress-title]'); if (pt) pt.textContent = __('التسليم الرقمي');
         document.querySelector('[data-step=fulfilment] .co-step-sub')?.remove();

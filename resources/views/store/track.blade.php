@@ -254,7 +254,7 @@
             {{-- الاستلام أو التوصيل --}}
             <section class="card text-sm" data-track-fulfilment>
                 <h2 class="mb-2 font-bold">{{ __(OnlineOrder::FULFILMENTS[$order->fulfilment]) }}@if ($order->carrier_name) — {{ $order->carrier_name }}@endif</h2>
-                @if ($order->fulfilment === 'digital')<div class="mb-2 text-slate-500">{{ __('بلا شحن: تُسلَّم المنتجات الرقمية في هذه الصفحة وبالبريد.') }}</div>
+                @if ($order->fulfilment === 'digital')<div class="mb-2 text-slate-500">{{ $digital->whereNotNull('emailed_at')->isNotEmpty() ? __('بلا شحن: تُسلَّم المنتجات الرقمية في هذه الصفحة، وأُرسلت إلى بريدك.') : __('بلا شحن: تُسلَّم المنتجات الرقمية في هذه الصفحة.') }}</div>
                 @elseif ($order->address)<div class="mb-2 text-slate-500">@if ($order->zone_name)<b>{{ $order->zone_name }}</b> — @endif @if ($order->city)<b>{{ $order->city }}</b> — @endif{{ $order->address }}@if ($order->hasPin()) · <a class="underline" target="_blank" rel="noopener" href="{{ $order->mapUrl() }}"><x-pin /> {{ __('موقعك المحدد') }}</a>@endif</div>@else<div class="mb-2 text-slate-500">{{ $pickBranch->name }}@if ($line = \App\Models\Branch::addressLine($pickBranch->sellerAddress())) — {{ $line }}@endif</div>
                     @if ($order->pickup_split)<div class="mb-2 text-xs text-amber-700 dark:text-amber-400" data-pickup-split>{{ __('نجهّز طلبك من أكثر من فرع، ثم تستلمه من :branch — قد يتأخر التجهيز قليلًا.', ['branch' => $pickBranch->name]) }}</div>@endif
                     <div class="mb-2 flex flex-wrap gap-2 text-sm">@include('partials.branch-location', ['url' => $pickBranch->directionsUrl(), 'title' => $store->title().' — '.$pickBranch->name, 'class' => 'btn btn-ghost !px-3 !py-1.5 text-sm'])</div>@endif

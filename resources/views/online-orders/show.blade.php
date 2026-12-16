@@ -125,6 +125,39 @@
                     </div>
                 @endif
             </div>
+            @if ($digital->isNotEmpty())
+                {{-- TAS-3561: المشتريات الرقمية وطريقة إيصالها (البريد آليًا من بريد المتجر، وواتساب من هنا) --}}
+                @php
+                    $live = $digital->reject->isRevoked();
+                    $dWays = $digital->flatMap(fn ($d) => \App\Services\DigitalGoods::ways($d->product, $order->branch_id))->unique();
+                    $dMailMissing = $digital->contains(fn ($d) => \App\Services\DigitalGoods::mailMissing($d->product, $order->branch_id));
+                @endphp
+                <div class="card text-sm" data-order-digital>
+                    <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <h2 class="font-bold">{{ __('المشتريات الرقمية') }}</h2>
+                        @if ($live->isNotEmpty() && $order->party?->phone)
+                            <a href="{{ \App\Services\DigitalGoods::whatsappUrl($order->party->phone, \App\Services\DigitalGoods::whatsappText($live, $order->store?->name ?? $order->establishment->name)) }}" target="_blank" rel="noopener" @class(['btn !py-1.5', 'btn-primary' => $dWays->contains('whatsapp'), 'btn-ghost' => ! $dWays->contains('whatsapp')]) data-digital-wa>{{ __('إرسال عبر واتساب') }}</a>
+                        @endif
+                    </div>
+                    <ul class="divide-y divide-slate-200 dark:divide-slate-800">
+                        @foreach ($digital as $d)
+                            <li class="flex flex-wrap items-center gap-2 py-2">
+                                <div class="min-w-0 flex-1"><span class="font-medium">{{ $d->product->label() }}</span>@if ($d->code) <span class="text-xs text-slate-500" dir="ltr">…{{ $d->code->hint }}</span>@endif
+                                    <div class="text-xs text-slate-500">{{ __(\App\Services\DigitalGoods::KINDS[$d->kind] ?? '') }}@if ($d->emailed_at) · {{ __('أُرسل بالبريد') }}@endif @if ($d->opened_at) · {{ __('فتحه العميل') }}@endif @if ($d->kind === 'file') · {{ __('حُمّل :n مرة', ['n' => $d->downloads]) }}@endif</div>
+                                </div>
+                                @if ($d->isRevoked())<span class="badge">{{ __('ملغى') }}</span>@endif
+                            </li>
+                        @endforeach
+                    </ul>
+                    <p class="mt-2 text-xs text-slate-500">{{ __('طريقة التوصيل:') }} {{ $dWays->map(fn ($w) => ['page' => __('صفحة الطلب'), 'email' => __('البريد الإلكتروني'), 'whatsapp' => __('واتساب')][$w])->implode('، ') }}</p>
+                    @if ($dMailMissing)
+                        <div class="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 p-2.5 text-xs dark:border-amber-700 dark:bg-amber-950/40" data-mail-missing>
+                            <span>{{ __('اخترت البريد الإلكتروني لهذه المنتجات، ولا يوجد بريد مربوط، فلم يُرسل.') }}</span>
+                            @can('settings')<a href="{{ route('mail-accounts.index') }}" class="font-semibold underline">{{ __('ربط البريد') }}</a>@endcan
+                        </div>
+                    @endif
+                </div>
+            @endif
             @if ($order->deliverables->isNotEmpty())
                 {{-- TAS-2928: ما سُلِّم للعميل في صفحة طلبه --}}
                 <div class="card text-sm" data-order-files>

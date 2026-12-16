@@ -1894,6 +1894,7 @@ Route::middleware('auth')->group(function () {
     // المنتجات الرقمية (TAS-2775)
     Route::controller(DigitalGoodsController::class)->prefix('digital')->name('digital.')->group(function () {
         Route::get('/', 'index')->name('index');
+        Route::put('/settings', 'settings')->middleware('can:settings')->name('settings');
         Route::get('/{product}', 'show')->wherePublicId('product')->name('product');
         Route::post('/{product}/codes', 'import')->wherePublicId('product')->name('import');
         Route::post('/{product}/file', 'upload')->wherePublicId('product')->name('upload');

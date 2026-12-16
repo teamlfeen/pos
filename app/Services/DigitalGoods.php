@@ -2,18 +2,19 @@
 
 namespace App\Services;
 
-use App\Mail\DigitalDelivered;
+use App\Mailbox\MailService;
 use App\Models\DigitalCode;
 use App\Models\DigitalCodeLog;
 use App\Models\DigitalDelivery;
+use App\Models\Establishment;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
+use App\Models\MailAccount;
 use App\Models\OnlineOrder;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -33,6 +34,62 @@ class DigitalGoods
     public const DEFAULTS = ['max_downloads' => 5, 'link_days' => 7, 'low_at' => 5, 'pattern' => 'XXXX-XXXX-XXXX-XXXX'];
 
     public const DISK = 'local';
+
+    /**
+     * طريقة توصيل المنتج الرقمي للعميل بعد الدفع (TAS-3561). صفحة الطلب و«مشترياتي الرقمية» دائمًا، ومعها:
+     * البريد (يُرسل آليًا من بريد المتجر المربوط)، أو واتساب (يرسله الموظف من صفحة الطلب)، أو كلاهما.
+     * إعداد الصنف digital.send، والفارغ يتبع إعداد المنشأة settings.digital_send (والافتراضي البريد).
+     */
+    public const SENDS = ['email' => 'البريد الإلكتروني', 'whatsapp' => 'واتساب', 'both' => 'البريد الإلكتروني وواتساب', 'page' => 'صفحة الطلب فقط'];
+
+    public const DEFAULT_SEND = 'email';
+
+    /** طريقة التوصيل الافتراضية للمنشأة */
+    public static function storeSend(?Establishment $est): string
+    {
+        $v = $est?->settings['digital_send'] ?? null;
+
+        return isset(self::SENDS[$v]) ? $v : self::DEFAULT_SEND;
+    }
+
+    /** طريقة توصيل الصنف كما اختارها التاجر (أو الموروثة من المنشأة) */
+    public static function send(Product $p, ?Establishment $est = null): string
+    {
+        $v = $p->digital['send'] ?? null;
+
+        return isset(self::SENDS[$v]) ? $v : self::storeSend($est ?? $p->establishment);
+    }
+
+    /** بريد المتجر مربوط ومفعّل؟ (بريد المنشأة أو بريد الفرع) */
+    public static function mailReady(int $establishmentId, ?int $branchId = null): bool
+    {
+        return MailAccount::for($establishmentId, $branchId) !== null;
+    }
+
+    /**
+     * الطرق التي تعمل فعلًا لهذا الصنف (لما يُعرض للعميل ولما يُرسل): page دائمًا، وemail إن كان البريد مربوطًا، وwhatsapp.
+     *
+     * @return list<string>
+     */
+    public static function ways(Product $p, ?int $branchId = null, ?bool $mailReady = null, ?Establishment $est = null): array
+    {
+        $send = self::send($p, $est);
+        $ways = ['page'];
+        if (in_array($send, ['email', 'both'], true) && ($mailReady ?? self::mailReady($p->establishment_id, $branchId))) {
+            $ways[] = 'email';
+        }
+        if (in_array($send, ['whatsapp', 'both'], true)) {
+            $ways[] = 'whatsapp';
+        }
+
+        return $ways;
+    }
+
+    /** اختار التاجر البريد ولم يربطه بعد؟ (للتنبيه وزر التفعيل) */
+    public static function mailMissing(Product $p, ?int $branchId = null): bool
+    {
+        return in_array(self::send($p), ['email', 'both'], true) && ! self::mailReady($p->establishment_id, $branchId);
+    }
 
     /** إعداد الصنف الرقمي بقيمته الافتراضية */
     public static function setting(Product $p, string $key): mixed
@@ -166,8 +223,10 @@ class DigitalGoods
                 // نفدت الرموز بعد الطلب: يُسلَّم عند الفوترة بعد الاستيراد
             }
         }
-        if ($out->isNotEmpty() && ($email = $order->party?->email)) {
-            DB::afterCommit(fn () => $this->email($out, $email, $order->store?->name ?? $order->establishment?->name));
+        // البريد لما اختار له التاجر البريد فقط، ومن بريد المتجر المربوط
+        $byMail = $out->filter(fn ($d) => in_array('email', self::ways($d->product, $order->branch_id), true));
+        if ($byMail->isNotEmpty() && ($email = $order->party?->email)) {
+            DB::afterCommit(fn () => rescue(fn () => $this->email($byMail, $email, $order->store?->name ?? $order->establishment?->name, $order->branch_id)));
         }
 
         return $out;
@@ -221,17 +280,38 @@ class DigitalGoods
         $this->log($code, 'voided', $user, null, null, $note);
     }
 
-    /** إعادة إرسال رابط التسليم بالبريد */
-    public function email(Collection $deliveries, string $email, ?string $from): void
+    /**
+     * إرسال روابط التسليم بالبريد من بريد المتجر المربوط (TAS-3561)، فتظهر في صندوق بريد التاجر بحالتها.
+     * الرسالة فيها رابط صفحة التسليم فقط، والرمز نفسه يظهر في الصفحة، فلا يُحفظ في نص الرسالة.
+     * بلا بريد مربوط لا يُرسل شيء ($strict يرمي رسالة تطلب ربطه).
+     */
+    public function email(Collection $deliveries, string $email, ?string $from, ?int $branchId = null, ?User $user = null, bool $strict = false): bool
     {
         $deliveries = $deliveries->filter(fn ($d) => ! $d->isRevoked())->values();
         if ($deliveries->isEmpty() || \App\Platform\Sandbox::on($deliveries->first()->establishment_id)) {
-            return;
+            return false;
         }
-        rescue(function () use ($deliveries, $email, $from) {
-            Mail::to($email)->send(new DigitalDelivered((string) $from, $deliveries->map(fn ($d) => ['name' => $d->product->label(), 'url' => $d->url(), 'secret' => $d->secret(), 'kind' => $d->kind])->all(), $deliveries->first()->establishment));
-            DigitalDelivery::whereIn('id', $deliveries->pluck('id'))->update(['emailed_at' => now()]);
-        });
+        $account = MailAccount::for($deliveries->first()->establishment_id, $branchId);
+        if (! $account) {
+            if ($strict) {
+                throw ValidationException::withMessages(['email' => __('لا يوجد بريد مربوط بالمنشأة. اربطه من الإعدادات ← البريد الإلكتروني ثم أعد الإرسال.')]);
+            }
+
+            return false;
+        }
+        $lines = [__('شكرًا لشرائك من :store. هذه مشترياتك الرقمية:', ['store' => $from]), ''];
+        foreach ($deliveries as $d) {
+            $lines[] = '• '.$d->product->label().': '.$d->url();
+        }
+        $lines[] = '';
+        $lines[] = __('احتفظ بهذه الرسالة، ولا تشارك الرمز مع أحد. رابط التحميل مؤقت وله عدد مرات محدد.');
+        app(MailService::class)->queue($account, [
+            'kind' => 'digital', 'to' => [$email], 'subject' => __('مشترياتك الرقمية من :store', ['store' => $from]),
+            'body' => implode("\n", $lines), 'party_id' => $deliveries->first()->party_id,
+        ], $user, $user === null);
+        DigitalDelivery::whereIn('id', $deliveries->pluck('id'))->update(['emailed_at' => now()]);
+
+        return true;
     }
 
     /** نص الواتساب لتسليمات فاتورة أو طلب */

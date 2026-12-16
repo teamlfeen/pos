@@ -128,11 +128,14 @@ class ProductController extends Controller
             ->join('locations', 'locations.id', '=', 'stock_levels.location_id')
             ->where('products.establishment_id', $est->id)->whereNull('products.deleted_at')->whereIn('locations.branch_id', $request->user()->branchIds());
 
+        // الخدمات والمنتجات الرقمية في استعلام واحد، والبريد يُفحص لمن يبيع منتجات رقمية فقط (تنبيه نافذة الصنف، TAS-3561)
+        $byType = $estProducts()->whereIn('type', ['service', 'digital'])->groupBy('type')->selectRaw('type, COUNT(*) as n')->pluck('n', 'type');
         $view = view('products', ['cfFilters' => $cf, 'cf' => CustomField::selected($request->query('cf')), 'stockFilter' => $stockFilter,
+            'digitalMailReady' => ($byType['digital'] ?? 0) || $request->query('new') === 'digital' ? DigitalGoods::mailReady($est->id) : true,
             'summary' => [
                 'products' => $estProducts()->count(),
                 'inactive' => $estProducts()->where('is_active', false)->count(),
-                'services' => $estProducts()->where('type', 'service')->count(),
+                'services' => (int) ($byType['service'] ?? 0),
                 'stock_cost' => (float) (clone $levels)->where('stock_levels.quantity', '>', 0)->sum(DB::raw('stock_levels.quantity * products.cost')),
                 'stock_retail' => (float) (clone $levels)->where('stock_levels.quantity', '>', 0)->sum(DB::raw('stock_levels.quantity * products.price')),
                 'low' => (clone $levels)->where('products.type', 'stock')->whereColumn('stock_levels.quantity', '<=', 'stock_levels.reorder_level')->count(),
@@ -660,6 +663,7 @@ class ProductController extends Controller
             'digital_low_at' => ['nullable', 'integer', 'min:0', 'max:100000'],
             'digital_pattern' => ['nullable', 'string', 'max:60', 'regex:/^[A-Z0-9X9\-\.]*[X9][A-Z0-9X9\-\.]*$/'],
             'digital_instructions' => ['nullable', 'string', 'max:1000'],
+            'digital_send' => ['nullable', Rule::in(['default', ...array_keys(DigitalGoods::SENDS)])],
             // مكونات الطقم من نافذة الصنف نفسها
             'components' => ['nullable', 'array', 'max:50'],
             'components.*.component_id' => ['nullable', 'integer'],
@@ -796,7 +800,7 @@ class ProductController extends Controller
     private function attributes(Request $request, array $data, ?Product $product = null): array
     {
         return [
-            ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price', 'online_price', 'opening_qty', 'opening_location_id', 'components', 'specs', 'storage', 'storage_public', 'fulfilments', 'store_note', 'store_gift', 'menu_note', 'preorder', 'preorder_eta', 'preorder_pay', 'preorder_deposit', 'preorder_limit', 'modifier_groups', 'sizes', 'size_option', 'digital_max_downloads', 'digital_link_days', 'digital_low_at', 'digital_pattern', 'digital_instructions', 'allergens', 'net_amount', 'net_unit', 'pack_count', 'order_step', 'order_min', 'order_max', ...array_map(fn ($k) => 'nutrition_'.$k, array_keys(Product::NUTRIENTS)), 'relations', ...self::DRUG_FIELDS])->all(),
+            ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price', 'online_price', 'opening_qty', 'opening_location_id', 'components', 'specs', 'storage', 'storage_public', 'fulfilments', 'store_note', 'store_gift', 'menu_note', 'preorder', 'preorder_eta', 'preorder_pay', 'preorder_deposit', 'preorder_limit', 'modifier_groups', 'sizes', 'size_option', 'digital_max_downloads', 'digital_link_days', 'digital_low_at', 'digital_pattern', 'digital_instructions', 'digital_send', 'allergens', 'net_amount', 'net_unit', 'pack_count', 'order_step', 'order_min', 'order_max', ...array_map(fn ($k) => 'nutrition_'.$k, array_keys(Product::NUTRIENTS)), 'relations', ...self::DRUG_FIELDS])->all(),
             ...$this->digitalAttributes($data, $product),
             // بيانات الدواء من قسمها في النافذة (نشاط الصيدلية)، وإلا تبقى كما هي
             ...($request->has('drug_section') ? collect(self::DRUG_FIELDS)->mapWithKeys(fn ($k) => [$k => $k === 'rx_required' ? $request->boolean('rx_required') : (trim((string) ($data[$k] ?? '')) ?: null)])->all() : []),
@@ -857,6 +861,7 @@ class ProductController extends Controller
             'max_downloads' => $data['digital_max_downloads'] ?? null, 'link_days' => $data['digital_link_days'] ?? null,
             'low_at' => $data['digital_low_at'] ?? null, 'pattern' => $data['digital_pattern'] ?? null,
             'instructions' => filled($data['digital_instructions'] ?? null) ? trim($data['digital_instructions']) : null,
+            'send' => isset(DigitalGoods::SENDS[$data['digital_send'] ?? null]) ? $data['digital_send'] : null,
         ], fn ($v) => $v !== null)];
     }
 

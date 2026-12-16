@@ -119,6 +119,8 @@ class OnlineOrderController extends Controller
             // LFEEN Pay (TAS-2824): روابط الدفع للطلب وحالتها
             'payRequests' => $order->payRequests()->with('user:id,name')->latest('id')->get(),
             'lfeenOn' => $order->status === 'pending_payment' && app(LfeenPay::class)->on($order->store),
+            // TAS-3561: ما سُلِّم رقميًا، وإرساله بواتساب من هنا
+            'digital' => \App\Models\DigitalDelivery::with('product', 'code')->where('online_order_id', $order->id)->orderBy('id')->get(),
         ]);
     }
 

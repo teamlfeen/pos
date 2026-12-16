@@ -14,6 +14,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -27,6 +28,7 @@ class DigitalGoodsController extends Controller
         $u = $request->user();
         abort_unless($u->can('stock') || $u->can('sell'), 403);
         $products = Product::where('establishment_id', $u->establishment_id)->where('type', 'digital')->orderBy('name')->get();
+        $products->each->setRelation('establishment', $u->establishment);
         $counts = DigitalCode::whereIn('product_id', $products->pluck('id'))->groupBy('product_id', 'status')
             ->selectRaw('product_id, status, COUNT(*) AS n')->get()->groupBy('product_id')->map(fn ($g) => $g->pluck('n', 'status'));
         $available = DigitalGoods::available($products->pluck('id')->all());
@@ -34,8 +36,19 @@ class DigitalGoodsController extends Controller
 
         return view('digital.index', [
             'products' => $products, 'counts' => $counts, 'available' => $available, 'sold' => $sold,
+            'send' => DigitalGoods::storeSend($u->establishment), 'mailReady' => DigitalGoods::mailReady($u->establishment_id),
             'recent' => DigitalDelivery::with('product', 'invoice:id,public_id,number', 'order:id,public_id,number', 'party:id,name')->where('establishment_id', $u->establishment_id)->latest('id')->limit(15)->get(),
         ]);
+    }
+
+    /** طريقة التوصيل الافتراضية للمنتجات الرقمية في المنشأة (TAS-3561) */
+    public function settings(Request $request): RedirectResponse
+    {
+        $send = $request->validate(['digital_send' => ['required', Rule::in(array_keys(DigitalGoods::SENDS))]])['digital_send'];
+        $est = $request->user()->establishment;
+        $est->forceFill(['settings' => array_merge($est->settings ?? [], ['digital_send' => $send])])->save();
+
+        return back()->with('status', __('حُفظت طريقة التوصيل.'));
     }
 
     public function show(Request $request, Product $product): View
@@ -127,7 +140,7 @@ class DigitalGoodsController extends Controller
     {
         $this->own($request, $delivery->product, false);
         $to = $request->validate(['email' => ['required', 'email', 'max:190']])['email'];
-        $this->digital->email(collect([$delivery]), $to, $request->user()->establishment->name);
+        $this->digital->email(collect([$delivery]), $to, $request->user()->establishment->name, $delivery->order?->branch_id ?? $delivery->invoice?->branch_id, $request->user(), true);
 
         return back()->with('status', __('أُرسل إلى :email.', ['email' => $to]));
     }

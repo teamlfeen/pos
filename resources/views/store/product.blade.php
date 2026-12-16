@@ -152,7 +152,7 @@
 
             {{-- التوفر فوق أزرار الشراء: فرع الاستلام وتغييره، أو حالة المخزون للتوصيل فقط --}}
             <div class="mt-6">
-                @if ($branches)
+                @if ($branches && ! $digital)
                     @include('store.pickup-row', ['id' => 'pickupRow'])
                 @else
                     <div id="stockMsg" class="text-sm font-medium"></div>
@@ -175,9 +175,13 @@
                 </button>
             @endif
             <ul class="mt-6 space-y-2 rounded-2xl bg-white p-4 text-sm text-slate-600 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-800">
+                @if ($digital)
+                    @include('store.digital-ways', ['mark' => '✓ '])
+                @else
                 @if ($store->pickup)<li>✓ {{ __('الاستلام من الفرع الذي تختاره خلال :n دقيقة تقريبًا', ['n' => $store->prep_minutes]) }}</li>@endif
                 @if ($store->delivery && ! $ownDelivery)<li>✓ {{ __('توصيل بشركة شحن، ورسومه تظهر عند إتمام الطلب') }}</li>@elseif ($store->delivery)<li>✓ {{ $zones->isNotEmpty() ? __('توصيل لمناطق محددة') : ((float) $store->delivery_fee ? __('توصيل برسوم :fee', ['fee' => $f($store->delivery_fee).' '.$cur]) : __('توصيل مجاني')) }}</li>@endif
-                <li>✓ {{ $cod ? __('الدفع عند الاستلام: نقدًا أو بالشبكة') : __('دفع إلكتروني آمن عند إتمام الطلب') }}</li>
+                @endif
+                <li>✓ {{ $cod ? ($digital ? __('الدفع للمتجر مباشرة، ويصلك المنتج بعد أن يؤكده') : __('الدفع عند الاستلام: نقدًا أو بالشبكة')) : __('دفع إلكتروني آمن عند إتمام الطلب') }}</li>
             </ul>
             </div>
         </div>
@@ -195,12 +199,18 @@
                 </details>
             @endif
             <details class="card group" data-shipping>
-                <summary class="flex cursor-pointer list-none items-center justify-between text-lg font-bold">{{ __('الشحن والاسترجاع') }} <span class="text-slate-400 transition group-open:rotate-180" aria-hidden="true">⌄</span></summary>
+                <summary class="flex cursor-pointer list-none items-center justify-between text-lg font-bold">{{ $digital ? __('التوصيل والاسترجاع') : __('الشحن والاسترجاع') }} <span class="text-slate-400 transition group-open:rotate-180" aria-hidden="true">⌄</span></summary>
                 <ul class="mt-3 list-disc space-y-1.5 ps-5 text-sm leading-6 text-slate-600 dark:text-slate-300">
+                    @if ($digital)
+                    @include('store.digital-ways', ['full' => true])
+                    <li>{{ __('بلا شحن ولا استلام من الفرع.') }}</li>
+                    <li>{{ __('المنتج الرقمي لا يُسترد بعد فتح الرمز أو تحميل الملف.') }}@if ($store->phone) {{ __('للاستفسار:') }} <a href="tel:{{ $store->phone }}" class="underline" dir="ltr">{{ $store->phone }}</a>@endif</li>
+                    @else
                     @if ($store->pickup)<li>{{ __('الاستلام من الفرع الذي تختاره بعد التجهيز خلال :n دقيقة تقريبًا.', ['n' => $store->prep_minutes]) }}</li>@endif
                     @if ($store->delivery && ! $ownDelivery)<li>{{ __('التوصيل بشركة شحن، ورسومه ومدته تظهر عند إتمام الطلب.') }}</li>@elseif ($store->delivery)<li>{{ $zones->isNotEmpty() ? __('التوصيل لمناطق محددة تظهر رسومها ومدتها عند إتمام الطلب') : ((float) $store->delivery_fee ? __('التوصيل برسوم :fee', ['fee' => $f($store->delivery_fee).' '.$cur]) : __('التوصيل مجاني')) }}@if ($store->free_delivery_over !== null && (float) $store->delivery_fee){{ __('، ومجاني للطلبات فوق :amount', ['amount' => $f($store->free_delivery_over).' '.$cur]) }}@endif.</li>@endif
                     <li>{{ __('يمكن إلغاء الطلب من صفحة تتبعه قبل أن يبدأ الفرع تجهيزه.') }}</li>
                     <li>{{ __('الاسترجاع والاستبدال من الفرع بالفاتورة وفق سياسة المتجر.') }}@if ($store->phone) {{ __('للاستفسار:') }} <a href="tel:{{ $store->phone }}" class="underline" dir="ltr">{{ $store->phone }}</a>@endif</li>
+                    @endif
                 </ul>
             </details>
     </div>

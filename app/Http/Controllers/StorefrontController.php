@@ -322,6 +322,11 @@ class StorefrontController extends Controller
             // كما في إتمام الطلب (TAS-3091): الدفع عند الاستلام إن كان متاحًا، والتوصيل بشركات الشحن وحدها رسومه عند الإتمام
             'cod' => app(StorePayments::class)->cod($store),
             'ownDelivery' => $store->ownDelivery(),
+            // المنتج الرقمي (TAS-3561): كيف يصل العميل بدل الشحن والاستلام، بالطرق التي تعمل فعلًا
+            'digital' => $model->isDigital() ? [
+                'kind' => $model->digital_kind, 'ways' => DigitalGoods::ways($model, $store->branch_id),
+                'downloads' => (int) DigitalGoods::setting($model, 'max_downloads'), 'days' => (int) DigitalGoods::setting($model, 'link_days'),
+            ] : null,
             'name' => $source->label(),
             'variants' => $variants,
             'selected' => $selected,
@@ -1486,6 +1491,8 @@ class StorefrontController extends Controller
         $preLeft = Preorders::remaining($products->filter(fn (Product $p) => Preorders::on($p))->pluck('id')->all());
         $stocked = $products->filter(fn (Product $p) => $p->isStocked())->pluck('id')->all();
         $avail = $stocked ? $store->stockAvailable($stocked) : [];
+        // طرق توصيل المنتجات الرقمية (TAS-3561): لنص التسليم في إتمام الطلب
+        $mailReady = $products->contains(fn (Product $p) => $p->isDigital()) ? DigitalGoods::mailReady($store->establishment_id, $store->branch_id) : false;
         $levels = DB::table('stock_levels')->whereIn('location_id', $store->stockLocationIds())->get(['location_id', 'product_id', 'quantity'])
             ->groupBy('location_id')->map(fn ($g) => $g->pluck('quantity', 'product_id'));
 
@@ -1497,7 +1504,7 @@ class StorefrontController extends Controller
         $sold = $this->soldCounts($store, $products->pluck('id')->all());
         [$offers, $offerEnds] = $this->offerPrices($store, $products->pluck('id')->all());
 
-        return $products->map(function (Product $p) use ($est, $store, $avail, $levels, $list, $codes, $catRows, $sold, $offers, $offerEnds, $preLeft) {
+        return $products->map(function (Product $p) use ($est, $store, $avail, $levels, $list, $codes, $catRows, $sold, $offers, $offerEnds, $preLeft, $mailReady) {
             $chain = collect(array_reverse(CategoryTree::ancestorIds($p->category_id)))->map(fn ($id) => $catRows[$id] ?? null)->filter();
 
             $base = $p->salePrice(null, (int) $store->branch_id);
@@ -1520,6 +1527,7 @@ class StorefrontController extends Controller
                 'stock' => $stock, // null = خدمة بدون مخزون
                 'pre' => $pre, // طلب مسبق: {eta, eta_label, pay, pct} أو null
                 'digital' => $p->isDigital(),
+                'dways' => $p->isDigital() ? DigitalGoods::ways($p, $store->branch_id, $mailReady, $est) : null,
                 // خيار إجباري (مقاس، نوع تغليف…) يُختار من صفحة المنتج، فلا يُضاف من البطاقة مباشرة
                 'choose' => $p->modifierGroups->contains(fn ($g) => $g->min_select > 0 && $g->options->isNotEmpty()) || OrderForms::needsInput(OrderForms::of($p)),
                 // للبطاقة (TAS-2841): الصورة الثانية، وتقييم المنتج (على الأب للمتغير)، والمبيعات، والسعر بعد العرض التلقائي

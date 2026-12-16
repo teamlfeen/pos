@@ -214,6 +214,18 @@
                 <div class="hidden [form:has([data-dkind]>[value=file]:checked)_&]:block"><label class="label">{{ __('حد التحميل') }}</label><input name="digital_max_downloads" type="number" min="1" max="100" class="input" dir="ltr" placeholder="5"></div>
                 <div class="hidden [form:has([data-dkind]>[value=file]:checked)_&]:block"><label class="label">{{ __('صلاحية الرابط (أيام)') }}</label><input name="digital_link_days" type="number" min="1" max="3650" class="input" dir="ltr" placeholder="7"></div>
                 <div class="hidden [form:has([data-dkind]>[value=license]:checked)_&]:block"><label class="label">{{ __('قالب الترخيص') }}</label><input name="digital_pattern" class="input font-mono uppercase" dir="ltr" maxlength="60" placeholder="XXXX-XXXX-XXXX-XXXX"><p class="mt-1 text-xs text-slate-500">{{ __('X حرف، و9 رقم، والشرطة فاصل.') }}</p></div>
+                {{-- طريقة التوصيل (TAS-3561): الفارغ يتبع إعداد «المنتجات الرقمية»، وتنبيه حين يُختار البريد بلا بريد مربوط --}}
+                @php $dSend = \App\Services\DigitalGoods::storeSend(auth()->user()->establishment); $dMail = $digitalMailReady ?? true; @endphp
+                <div class="sm:col-span-2"><label class="label">{{ __('طريقة التوصيل للعميل') }}</label>
+                    <select name="digital_send" class="input" data-dsend><option value="default">{{ __('حسب إعداد المتجر (:way)', ['way' => __(\App\Services\DigitalGoods::SENDS[$dSend])]) }}</option>@foreach (\App\Services\DigitalGoods::SENDS as $k => $label)<option value="{{ $k }}">{{ __($label) }}</option>@endforeach</select>
+                    <p class="mt-1 text-xs text-slate-500">{{ __('يصل دائمًا في صفحة الطلب وفي «مشترياتي الرقمية»، ويُذكر للعميل في صفحة المنتج.') }}</p>
+                    @unless ($dMail)
+                        <div class="mt-2 hidden flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 p-2.5 text-xs dark:border-amber-700 dark:bg-amber-950/40 {{ in_array($dSend, ['email', 'both'], true) ? '[form:has([data-dsend]>[value=default]:checked)_&]:flex' : '' }} [form:has([data-dsend]>[value=email]:checked)_&]:flex [form:has([data-dsend]>[value=both]:checked)_&]:flex" data-dsend-mail>
+                            <span>{{ __('لا يوجد بريد مربوط بالمنشأة، فلن يُرسل المنتج بالبريد حتى تربطه.') }}</span>
+                            @can('settings')<a href="{{ route('mail-accounts.index') }}" target="_blank" class="font-semibold underline">{{ __('ربط البريد') }}</a>@endcan
+                        </div>
+                    @endunless
+                </div>
                 <div class="sm:col-span-2"><label class="label">{{ __('تعليمات الاستخدام للعميل') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><textarea name="digital_instructions" rows="2" maxlength="1000" class="input" placeholder="{{ __('مثل: ادخل إلى المتجر ← استرداد الرمز') }}"></textarea></div>
             </div>
             <p class="mt-2 text-xs text-slate-500">{{ __('بعد الحفظ: استورد الرموز أو ارفع الملف من «المخزون ← المنتجات الرقمية». يُسلَّم المنتج في نقطة البيع بفاتورة قسيمة، وفي المتجر بعد تأكيد الدفع.') }}</p>

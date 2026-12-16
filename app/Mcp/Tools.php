@@ -175,7 +175,8 @@ class Tools
                 ['product' => $id('معرّف المنتج'), 'file' => $chatFile, 'upload' => ['type' => 'string', 'description' => 'معرّف رفع من create_upload_link (بدل content_base64 وurl)'], 'upload_file' => ['type' => 'string', 'description' => 'رقم الملف في الرفع (يبدأ من 1) أو اسمه، والافتراضي الأول'], 'content_base64' => ['type' => 'string'], 'url' => ['type' => 'string'], 'filename' => ['type' => 'string'], 'codes' => ['type' => 'string'], 'cost' => ['type' => 'number', 'minimum' => 0]], ['product']],
             'configure_digital_delivery' => [['digital.write', 'orders.fulfil'], false, 'يجعل المنتج رقميًا ويضبط تسليمه بعد الدفع: kind (codes رموز، file ملف، license ترخيص يُولَّد)، وعدد مرات التحميل ومدة الرابط بالأيام وتعليمات الاستخدام وقالب الترخيص وحد تنبيه الرموز.',
                 ['product' => $id('معرّف المنتج'), 'kind' => ['type' => 'string', 'enum' => array_keys(DigitalGoods::KINDS)], 'max_downloads' => ['type' => 'integer', 'minimum' => 1], 'link_days' => ['type' => 'integer', 'minimum' => 1],
-                    'instructions' => ['type' => 'string'], 'pattern' => ['type' => 'string', 'description' => 'قالب الترخيص مثل XXXX-XXXX'], 'low_at' => ['type' => 'integer', 'minimum' => 0]], ['product', 'kind']],
+                    'instructions' => ['type' => 'string'], 'pattern' => ['type' => 'string', 'description' => 'قالب الترخيص مثل XXXX-XXXX'], 'low_at' => ['type' => 'integer', 'minimum' => 0],
+                    'send' => ['type' => 'string', 'enum' => ['default', ...array_keys(DigitalGoods::SENDS)], 'description' => 'طريقة التوصيل مع صفحة الطلب: email البريد (من بريد المتجر المربوط)، whatsapp يرسله الموظف، both، page صفحة الطلب فقط، default إعداد المتجر']], ['product', 'kind']],
             // TAS-2907: قراءة الإعدادات والوسائط والمعاينة والدفع والطلبات
             'get_store_settings' => ['store.read', true, 'إعدادات المتجر كاملة: الاسم والرابط والتواصل والاستلام والتوصيل ورسومه والحد الأدنى ومدة التجهيز والحالة والفرع وموقع التجهيز.', ['store' => $store], []],
             'get_store_preview' => ['store.read', true, 'جاهزية المتجر قبل فتحه للعملاء: الرابط، والحالة، وقائمة تحقق (الشعار، والبنرات، والمنتجات المعروضة وصورها، وطرق الاستلام، والدفع) مع ما ينقص.', ['store' => $store], []],
@@ -1157,7 +1158,7 @@ class Tools
         }
         $d = $this->validate($a, ['kind' => ['required', Rule::in(array_keys(DigitalGoods::KINDS))], 'max_downloads' => ['nullable', 'integer', 'min:1', 'max:100'],
             'link_days' => ['nullable', 'integer', 'min:1', 'max:365'], 'instructions' => ['nullable', 'string', 'max:2000'], 'pattern' => ['nullable', 'string', 'max:60', 'regex:/^[X0-9A-Z-]+$/'],
-            'low_at' => ['nullable', 'integer', 'min:0', 'max:100000']]);
+            'low_at' => ['nullable', 'integer', 'min:0', 'max:100000'], 'send' => ['nullable', Rule::in(['default', ...array_keys(DigitalGoods::SENDS)])]]);
         if ($p->isDigital() && $p->digital_kind !== $d['kind'] && DigitalDelivery::where('product_id', $p->id)->exists()) {
             throw new RuntimeException(__('بيع هذا المنتج من قبل، فلا يتغير شكله — أنشئ صنفًا جديدًا.'));
         }
@@ -1166,13 +1167,16 @@ class Tools
             'max_downloads' => $d['max_downloads'] ?? $p->digital['max_downloads'] ?? null, 'link_days' => $d['link_days'] ?? $p->digital['link_days'] ?? null,
             'low_at' => $d['low_at'] ?? $p->digital['low_at'] ?? null, 'pattern' => $d['pattern'] ?? $p->digital['pattern'] ?? null,
             'instructions' => filled($d['instructions'] ?? null) ? trim($d['instructions']) : ($p->digital['instructions'] ?? null),
+            'send' => ($d['send'] ?? null) === 'default' ? null : ($d['send'] ?? $p->digital['send'] ?? null),
         ], fn ($v) => $v !== null)];
         $change = Changes::record($this->grant, 'configure_digital_delivery', __('تسليم رقمي للمنتج «:name»: :kind', ['name' => $p->name, 'kind' => __(DigitalGoods::KINDS[$d['kind']])]), 'product', $p->id,
             array_intersect_key($p->attributesToArray(), $after), $after);
 
+        $p->digital = $after['digital'];
+
         return $this->changeResult($change) + ['next' => match ($d['kind']) {
             'file' => __('ارفع الملف بـ upload_digital_product.'), 'codes' => __('أضف الرموز بـ upload_digital_product (codes).'), default => __('يُولَّد الترخيص تلقائيًا عند البيع.'),
-        }];
+        }] + (DigitalGoods::mailMissing($p) ? ['warning' => __('التوصيل بالبريد يحتاج بريدًا مربوطًا بالمنشأة: اربطه من الإعدادات ← البريد الإلكتروني، وإلا يصل المنتج في صفحة الطلب فقط.')] : []);
     }
 
     private function uploadDigitalProduct(array $a): array

@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
-use App\Mail\DigitalDelivered;
+use App\Jobs\SendMailMessage;
 use App\Models\CashRegister;
 use App\Models\DigitalCode;
 use App\Models\DigitalDelivery;
+use App\Models\MailAccount;
+use App\Models\MailMessage;
 use App\Models\Invoice;
 use App\Models\OnlineOrder;
 use App\Models\OnlinePayment;
@@ -20,6 +22,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
@@ -43,6 +46,13 @@ class DigitalGoodsTest extends TestCase
         $this->withoutMiddleware(ThrottleRequests::class);
         $this->owner = User::where('email', 'admin@sabeel.test')->first();
         $this->register = CashRegister::with('openSession')->whereHas('openSession')->first();
+    }
+
+    /** بريد المنشأة المربوط (SMTP) */
+    private function mailbox(): MailAccount
+    {
+        return MailAccount::create(['establishment_id' => $this->owner->establishment_id, 'provider' => 'gmail', 'from_name' => 'متجر سبيل', 'from_address' => 'sales@sabeel.test',
+            'username' => 'sales@sabeel.test', 'secret' => 'x', 'smtp_host' => 'smtp.gmail.com', 'smtp_port' => 587, 'smtp_encryption' => 'tls', 'is_active' => true]);
     }
 
     private function product(string $kind, array $extra = []): Product
@@ -199,6 +209,8 @@ class DigitalGoodsTest extends TestCase
     public function test_store_order_of_digital_items_is_delivered_after_payment_and_email_and_invoice_follow(): void
     {
         Mail::fake();
+        Bus::fake([SendMailMessage::class]);
+        $this->mailbox();
         config(['hyperpay.mode' => 'simulator', 'hyperpay.token' => null, 'hyperpay.entities' => ['mada' => null, 'card' => null, 'applepay' => null]]);
         $store = OnlineStore::create(['require_login' => false, 'establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id,
             'slug' => 'digi-shop', 'name' => 'متجر رقمي', 'is_active' => true, 'pickup' => true, 'delivery' => false, 'addons' => ['store_online_payment'], 'payments_status' => 'approved']);
@@ -222,9 +234,17 @@ class DigitalGoodsTest extends TestCase
         $this->get(route('store.pay.result', [$order->public_token, $pay->public_id]));
         $d = DigitalDelivery::where('online_order_id', $order->id)->sole();
         $this->assertSame('reserved', $d->code->status);
-        Mail::assertSent(DigitalDelivered::class, fn ($m) => $m->hasTo('noura@example.com') && $m->items[0]['secret'] === $d->secret()
-            && str_contains($m->render(), 'made-with-lfeen?from='.$d->establishment_id));
-        $this->get(route('store.track', $order->public_token))->assertOk()->assertSee('منتجاتك الرقمية')->assertSee($d->url(), false)->assertDontSee(route('store.cancel', $order->public_token));
+        // TAS-3561: البريد من بريد المتجر المربوط، فيه رابط صفحة التسليم لا الرمز نفسه
+        $m = MailMessage::where('kind', 'digital')->sole();
+        $this->assertSame(['noura@example.com'], $m->recipients);
+        $this->assertStringContainsString($d->url(), $m->body);
+        $this->assertStringNotContainsString((string) $d->secret(), $m->body);
+        $this->assertNotNull($d->fresh()->emailed_at);
+        Bus::assertDispatched(SendMailMessage::class);
+        $this->get(route('store.track', $order->public_token))->assertOk()->assertSee('منتجاتك الرقمية')->assertSee($d->url(), false)->assertDontSee(route('store.cancel', $order->public_token))
+            ->assertSee('وأُرسلت إلى بريدك');
+        // صفحة الطلب عند التاجر: المشتريات الرقمية وإرسالها بواتساب برسالة جاهزة
+        $this->actingAs($this->owner)->get(route('online-orders.show', $order))->assertOk()->assertSee('data-order-digital', false)->assertSee('wa.me/966551112299', false)->assertDontSee('data-mail-missing', false);
         // العميل لا يلغي بعد التسليم
         $this->post(route('store.cancel', $order->public_token))->assertSessionHas('error');
         $this->assertNotSame('cancelled', $order->fresh()->status);
@@ -238,6 +258,58 @@ class DigitalGoodsTest extends TestCase
         $this->assertSame([$inv->id, 'sold'], [$d->fresh()->invoice_id, $d->fresh()->code->status]);
         $this->assertSame(1, DigitalDelivery::where('product_id', $p->id)->count());
         $this->assertSame(1, DigitalGoods::stockOf($p));
+    }
+
+    public function test_delivery_method_is_shown_per_product_and_email_only_when_a_mailbox_is_connected(): void
+    {
+        $store = OnlineStore::create(['require_login' => false, 'establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id,
+            'slug' => 'digi-ways', 'name' => 'متجر رقمي', 'is_active' => true, 'pickup' => true, 'delivery' => true]);
+        $p = $this->product('file');
+        $page = fn () => $this->get(route('store.product', [$store->slug, $p->public_id]))->assertOk();
+        $edit = fn (string $send) => ['name' => $p->name, 'sku' => $p->sku, 'type' => 'digital', 'digital_kind' => 'file', 'unit' => 'حبة', 'price' => 50, 'cost' => 0, 'is_active' => 1, 'digital_send' => $send];
+        // الافتراضي البريد، ولا بريد مربوط: لا يُوعد العميل بالبريد، ولا نصوص الشحن والاستلام
+        $this->assertSame('default', $p->formValues()['digital_send']);
+        $page()->assertSee('ملف يصلك فور تأكيد الدفع')->assertDontSee('يصل كذلك إلى بريدك')->assertSee('التوصيل والاسترجاع')
+            ->assertDontSee('الاستلام من الفرع الذي تختاره')->assertDontSee('توصيل بشركة شحن')->assertSee('رابط التحميل صالح 7 أيام، ويُحمَّل 5 مرات.');
+        $this->actingAs($this->owner)->get(route('digital.index'))->assertOk()->assertSee('data-mail-missing', false)->assertSee(route('mail-accounts.index'), false)->assertSee('البريد غير مربوط');
+        $this->actingAs($this->owner)->get(route('products'))->assertOk()->assertSee('data-dsend-mail', false);
+        // بعد ربط البريد يظهر للعميل، ويختفي التنبيه
+        $this->mailbox();
+        $page()->assertSee('يصل كذلك إلى بريدك الإلكتروني')->assertDontSee('واتساب على رقم جوالك');
+        $this->actingAs($this->owner)->get(route('digital.index'))->assertDontSee('data-mail-missing', false);
+        $this->actingAs($this->owner)->get(route('products'))->assertDontSee('data-dsend-mail', false);
+        // لكل منتج طريقته: واتساب وحده
+        $this->actingAs($this->owner)->put(route('products.update', $p), $edit('whatsapp'))->assertSessionHasNoErrors();
+        $this->assertSame('whatsapp', $p->fresh()->digital['send']);
+        $page()->assertSee('يرسله المتجر كذلك إلى واتساب')->assertDontSee('يصل كذلك إلى بريدك');
+        // «حسب إعداد المتجر» يمسح اختيار المنتج، ويتبع إعداد المنشأة
+        $this->actingAs($this->owner)->put(route('products.update', $p), $edit('default'))->assertSessionHasNoErrors();
+        $this->assertArrayNotHasKey('send', $p->fresh()->digital ?? []);
+        $this->actingAs($this->owner)->put(route('digital.settings'), ['digital_send' => 'page'])->assertSessionHasNoErrors();
+        $this->assertSame('page', DigitalGoods::send($p->fresh()));
+        $page()->assertSee('ملف يصلك فور تأكيد الدفع')->assertDontSee('يصل كذلك إلى بريدك')->assertDontSee('واتساب على رقم جوالك');
+        $this->actingAs($this->owner)->put(route('digital.settings'), ['digital_send' => 'fax'])->assertSessionHasErrors('digital_send');
+        // الكاشير بلا صلاحية الإعدادات لا يغيّر الافتراضي
+        $cashier = User::where('establishment_id', $this->owner->establishment_id)->get()->first(fn ($u) => ! $u->can('settings'));
+        if ($cashier) {
+            $this->actingAs($cashier)->put(route('digital.settings'), ['digital_send' => 'both'])->assertForbidden();
+        }
+    }
+
+    public function test_manual_email_needs_a_connected_mailbox_and_goes_out_from_it(): void
+    {
+        Bus::fake([SendMailMessage::class]);
+        $p = $this->product('license', ['digital_pattern' => 'XXXX-9999']);
+        $inv = Invoice::findOrFail($this->sell($p, 1)->json('id'));
+        $d = DigitalDelivery::where('invoice_id', $inv->id)->sole();
+        $this->actingAs($this->owner)->post(route('digital.email', $d), ['email' => 'buyer@example.com'])->assertSessionHasErrors('email');
+        $this->assertSame(0, MailMessage::count());
+        $box = $this->mailbox();
+        $this->actingAs($this->owner)->post(route('digital.email', $d), ['email' => 'buyer@example.com'])->assertSessionHasNoErrors();
+        $m = MailMessage::where('kind', 'digital')->sole();
+        $this->assertSame([$box->id, ['buyer@example.com'], $this->owner->id], [$m->mail_account_id, $m->recipients, $m->user_id]);
+        $this->assertStringContainsString($d->url(), $m->body);
+        $this->assertStringNotContainsString((string) $d->secret(), $m->body);
     }
 
     public function test_cancelling_a_paid_store_order_returns_unopened_codes(): void

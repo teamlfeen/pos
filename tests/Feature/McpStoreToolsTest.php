@@ -165,12 +165,15 @@ class McpStoreToolsTest extends TestCase
         $pid = $this->tool($token, 'save_product', ['name' => 'دليل التسويق', 'price' => 49, 'type' => 'service'])['data']['product_id'];
 
         $this->assertTrue($this->tool($token, 'upload_digital_product', ['product' => $pid, 'content_base64' => base64_encode('%PDF-1.4 x'), 'filename' => 'guide.pdf'])['error']); // ليس رقميًا بعد
-        $c = $this->tool($token, 'configure_digital_delivery', ['product' => $pid, 'kind' => 'file', 'max_downloads' => 3, 'link_days' => 10, 'instructions' => 'افتح الملف ببرنامج PDF']);
+        $c = $this->tool($token, 'configure_digital_delivery', ['product' => $pid, 'kind' => 'file', 'max_downloads' => 3, 'link_days' => 10, 'instructions' => 'افتح الملف ببرنامج PDF', 'send' => 'both']);
         $this->assertFalse($c['error'], json_encode($c['data'], JSON_UNESCAPED_UNICODE));
+        $this->assertArrayHasKey('warning', $c['data']); // البريد غير مربوط (TAS-3561)
         $p = Product::where('public_id', $pid)->first();
         $this->assertSame('digital', $p->type);
         $this->assertSame('file', $p->digital_kind);
         $this->assertSame(3, $p->digital['max_downloads']);
+        $this->assertSame('both', $p->digital['send']);
+        $this->assertTrue($this->tool($token, 'configure_digital_delivery', ['product' => $pid, 'kind' => 'file', 'send' => 'fax'])['error']);
 
         $f = $this->tool($token, 'upload_digital_product', ['product' => $pid, 'content_base64' => base64_encode('%PDF-1.4 hello'), 'filename' => 'guide.pdf']);
         $this->assertFalse($f['error'], json_encode($f['data'], JSON_UNESCAPED_UNICODE));
