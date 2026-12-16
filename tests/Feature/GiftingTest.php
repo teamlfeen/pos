@@ -165,7 +165,8 @@ class GiftingTest extends TestCase
         $this->get(route('gifting.index'))->assertOk()->assertSee('data-gift-order="'.$order->number.'"', false)->assertSee('4:00 م – 7:00 م')->assertSee('مجهول');
         $this->get(route('gifting.index', ['date' => '2026-12-03']))->assertOk()->assertSee('data-gift-empty', false);
         $this->get(route('gifting.card', $order))->assertOk()->assertSee('data-card="love"', false)->assertSee('كل عام وأنتِ بخير')->assertSee('مجهول')->assertDontSee('سارة')->assertDontSee('150');
-        $this->get(route('gifting.card', [$order, 'card' => 'floral', 'size' => '10x15']))->assertOk()->assertSee('data-card="floral"', false)->assertSee('150mm 100mm');
+        $this->get(route('gifting.card', [$order, 'card' => 'floral', 'size' => '10x15']))->assertOk()->assertSee('data-card="floral"', false)->assertSee('150mm 100mm')
+            ->assertSee('zoom: var(--fit, 1)', false)->assertSee("setProperty('--fit'", false);
         $this->get(route('online-orders.show', $order))->assertOk()->assertSee('data-gift-card-print', false)->assertSee('data-order-slot', false);
 
         $this->post(route('gifting.photo', $order), ['photo' => UploadedFile::fake()->image('done.jpg', 800, 600)])->assertRedirect();

@@ -15,6 +15,7 @@
 <html lang="{{ $s['lang'] }}" dir="{{ $en ? 'ltr' : 'rtl' }}">
 <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ $order->number }} — {{ $title }}</title>
     <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
     @vite(['resources/css/app.css'])
@@ -30,7 +31,8 @@
         .wo-t th { background: color-mix(in srgb, var(--wo) 10%, #fff); text-align: start; font-weight: 600; }
         .wo-t td, .wo-t th { border: 1px solid #d4d4d8; padding: {{ $thermal ? '3px 4px' : '5px 8px' }}; vertical-align: top; }
         .wo-kv td:nth-child(odd) { width: {{ $thermal ? '30%' : '8rem' }}; background: #f4f4f5; font-weight: 600; }
-        @media screen and (max-width: 560px) { .wo-head { flex-wrap: wrap; } .wo-head > :last-child { flex-basis: 100%; text-align: start; } .wo-paper { padding: 12px !important; } }
+        footer svg { max-width: 100%; }
+        @media screen and (max-width: 560px) { .wo-head { flex-wrap: wrap; } .wo-head > :last-child { flex-basis: 100%; text-align: start; } .wo-paper { padding: 12px !important; } .wo-paper > .wo-bg:first-child { margin: -12px -12px 16px !important; } }
         @media screen { body { background: #e4e4e7; } .wo-paper { background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,.15); margin: 16px auto; } }
     </style>
 </head>

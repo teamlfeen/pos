@@ -56,6 +56,15 @@ class WorkOrderPrintTest extends TestCase
         $this->get(route('work-orders.approval', $wo))->assertSee('شروط المركز')->assertSee('size: A4', false);
     }
 
+    public function test_sheets_fit_the_phone_screen(): void
+    {
+        $wo = $this->order('device');
+        foreach (['print', 'approval', 'report', 'label'] as $sheet) {
+            $this->get(route('work-orders.'.$sheet, $wo))->assertOk()->assertSee('name="viewport" content="width=device-width, initial-scale=1"', false);
+        }
+        $this->get(route('work-orders.approval', $wo))->assertSee('.wo-paper > .wo-bg:first-child { margin: -12px', false)->assertSee('footer svg { max-width: 100%; }', false);
+    }
+
     public function test_owner_customizes_sections_texts_paper_color_and_language(): void
     {
         $wo = $this->order('vehicle');

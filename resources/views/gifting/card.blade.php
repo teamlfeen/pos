@@ -20,12 +20,12 @@
         html, body { background: #fff; color: #000; margin: 0; }
         .gc { position: relative; width: {{ $w }}; height: {{ $h }}; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 14mm 16mm; box-sizing: border-box; }
         .gc-art { position: absolute; inset: 0; width: 100%; height: 100%; }
-        @media screen { body { background: #e5e7eb; padding: 16px; } .gc { margin: 0 auto 12px; box-shadow: 0 4px 20px rgb(0 0 0 / .15); background: #fff; } }
+        @media screen { html, body { background: #e5e7eb; } body { padding: 16px; } .gc { margin: 0 auto 12px; box-shadow: 0 4px 20px rgb(0 0 0 / .15); background: #fff; zoom: var(--fit, 1); } }
         @media print { .no-print { display: none !important; } }
     </style>
 </head>
 <body class="font-sans" @unless (request()->has('noprint')) onload="window.print()" @endunless>
-    <div class="no-print mx-auto mb-3 flex max-w-xl flex-wrap items-center justify-center gap-2 text-sm" style="width: {{ $w }}">
+    <div class="no-print mx-auto mb-3 flex max-w-xl flex-wrap items-center justify-center gap-2 text-sm" style="width: {{ $w }}; max-width: 100%">
         @foreach (Gifting::settings($est)['cards'] as $k)
             <a href="{{ request()->fullUrlWithQuery(['card' => $k, 'noprint' => 1]) }}" class="rounded-full border px-3 py-1 {{ $k === $card ? 'border-black bg-black text-white' : 'border-slate-400 bg-white' }}">{{ Gifting::cardLabel($k) }}</a>
         @endforeach
@@ -45,5 +45,12 @@
             <img src="{{ $est->logoUrl() }}" alt="" class="absolute bottom-[6mm] left-1/2 h-[7mm] max-w-[30mm] -translate-x-1/2 object-contain opacity-80" style="filter: grayscale(1)">
         @endif
     </main>
+    {{-- على الجوال تُصغَّر البطاقة على الشاشة لتتسع لعرضها، والطباعة بمقاسها الحقيقي --}}
+    <script>
+        (function () {
+            var w = document.querySelector('.gc').offsetWidth, fit = function () { document.documentElement.style.setProperty('--fit', Math.min(1, (document.body.clientWidth - 32) / w)); };
+            fit(); addEventListener('resize', fit);
+        })();
+    </script>
 </body>
 </html>

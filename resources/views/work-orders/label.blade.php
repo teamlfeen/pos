@@ -4,6 +4,7 @@
 <html lang="{{ $s['lang'] }}" dir="{{ $s['lang'] === 'en' ? 'ltr' : 'rtl' }}">
 <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     @include('partials.print-fonts')
     <title>{{ $order->number }}</title>
     <style>
