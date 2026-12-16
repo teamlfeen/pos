@@ -60,6 +60,9 @@ class StoreApproval
         if ($record?->registered()) {
             return [[__('تفعيل LFEEN Pay لدى لفين: :status', ['status' => $record->statusLabel()]), null]];
         }
+        if ($record?->last_error) {
+            return [[__('رفضت لفين التسجيل، والمنصة تتابعه معها'), null]]; // التفاصيل الفنية للمنصة وحدها
+        }
         $est = $store->establishment;
         $account = PayoutAccounts::for($store->establishment_id);
         $steps = array_values(array_filter([

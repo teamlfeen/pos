@@ -20936,5 +20936,7 @@
     "رفضت المنصة حساب التسوية، وينتظر أن يرسل التاجر حسابًا صحيحًا.": "The platform rejected the payout account; waiting for the merchant to send a valid one.",
     "أرسل التاجر حساب التسوية في :date، وهو بانتظار اعتمادك. تُسجَّل المنشأة لدى لفين خلال ساعة من اعتماده.": "The merchant sent the payout account on :date and it is awaiting your approval. The business is registered with Lfeen within an hour of approval.",
     "التحقق من البنك": "Bank verification",
-    "المراجعة والرفض في مدفوعات المتاجر": "Review or reject in Store payments"
+    "المراجعة والرفض في مدفوعات المتاجر": "Review or reject in Store payments",
+    "رفضت لفين التسجيل، والمنصة تتابعه معها": "Lfeen rejected the registration; the platform is following up with them",
+    "تعيد المنصة المحاولة آليًا كل ساعة. آخر محاولة: :date": "The platform retries automatically every hour. Last attempt: :date"
 }

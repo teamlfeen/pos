@@ -208,7 +208,13 @@ class StorePaymentApprovalTest extends TestCase
         StorePayoutAccount::query()->update(['status' => 'approved']);
         $this->assertSame([], $payments->methods($this->store->fresh()));
         $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()->assertSee('التسجيل في LFEEN Pay (تلقائي خلال ساعة)');
-        LfeenPayMerchant::create(['establishment_id' => $this->owner->establishment_id, 'mode' => 'mock', 'merchant_id' => 'mer_pending4211', 'reference' => 'est_test', 'status' => 'pending_review']);
+        // رفضت لفين التسجيل (كما في «هاء»: cr_number لمنشأة عمل حر): يرى التاجر أن المنصة تتابعه، بلا تفاصيل فنية
+        LfeenPayMerchant::create(['establishment_id' => $this->owner->establishment_id, 'mode' => 'mock', 'reference' => 'est_test',
+            'last_error' => ['at' => now()->toIso8601String(), 'code' => 'parameter_invalid', 'param' => 'cr_number', 'message' => 'cr_number must be 10 digits.', 'request_id' => 'req_1']]);
+        $this->assertSame([], $payments->methods($this->store->fresh()));
+        $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()
+            ->assertSee('رفضت لفين التسجيل، والمنصة تتابعه معها')->assertDontSee('cr_number must be 10 digits.');
+        LfeenPayMerchant::query()->update(['merchant_id' => 'mer_pending4211', 'status' => 'pending_review', 'last_error' => null]);
         $this->assertSame([], $payments->methods($this->store->fresh()));
         $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()->assertSee('تفعيل LFEEN Pay لدى لفين: قيد التفعيل لدى لفين');
 

@@ -362,4 +362,15 @@ class LfeenPaymentsMerchantsTest extends TestCase
         $this->assertFalse($m->can('mada'));
         $this->assertTrue((new LfeenPayMerchant(['status' => 'active', 'capabilities' => ['card' => ['status' => 'active']]]))->can('card'));
     }
+
+    public function test_a_lfeen_rejection_shows_its_message_and_the_hourly_retry_on_the_store_page(): void
+    {
+        // BUG-4209: «هاء» — منشأة عمل حر رفضت لفين تسجيلها لأن cr_number إجباري عندها
+        $this->est->forceFill(['legal_type' => 'freelance', 'freelance_number' => 'FL-393289609', 'cr_number' => null, 'vat_number' => null])->save();
+        LfeenPayMerchant::create(['establishment_id' => $this->est->id, 'mode' => 'mock', 'reference' => 'est_test',
+            'last_error' => ['at' => now()->toIso8601String(), 'code' => 'parameter_invalid', 'param' => 'cr_number', 'message' => 'cr_number must be 10 digits.', 'request_id' => '0HNQPTN1L6CS8:00000001']]);
+        $this->actingAs($this->admin, 'platform')->get(route('admin.stores.show', $this->est))->assertOk()
+            ->assertSee('data-lfeen-error', false)->assertSee('cr_number must be 10 digits.')->assertSee('تعيد المنصة المحاولة آليًا كل ساعة')
+            ->assertDontSee('data-lfeen-account=', false); // الحساب معتمد: لا ينتظر شيئًا من المنصة
+    }
 }
