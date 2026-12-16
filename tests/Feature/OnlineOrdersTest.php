@@ -308,6 +308,8 @@ class OnlineOrdersTest extends TestCase
         $this->actingAs($this->owner)->get(route('online-orders.index'))->assertOk()->assertSee($order->number);
         $this->actingAs($this->owner)->get(route('online-orders.show', $order))->assertOk()->assertSee('قبول وبدء التجهيز')
             ->assertDontSee('list="cn-reasons"', false)->assertSee('العنوان خارج نطاق التوصيل'); // أسباب الإلغاء أزرار لا قائمة datalist
+            // BUG-4254: جدول الأصناف بحشوة أضيق على الجوال فلا يُقص عمود الإجمالي
+        $this->actingAs($this->owner)->get(route('online-orders.show', $order))->assertSee('<table class="table max-sm:[&_:is(th,td)]:px-1.5" data-order-items>', false);
         $this->actingAs($this->owner)->get(route('dashboard'))->assertOk();
         $this->assertContains('online_new', array_column(Alerts::for($this->owner), 'key'));
         // نقطة البيع تسحب الطلبات المفتوحة مع ping (تنبيه بدون إعادة تحميل)

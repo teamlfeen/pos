@@ -49,7 +49,8 @@
             </div>
 
             <div class="card overflow-x-auto">
-                <table class="table">
+                {{-- حشوة أضيق على الجوال ليظهر عمود الإجمالي كاملًا بلا تمرير (BUG-4254) --}}
+                <table class="table max-sm:[&_:is(th,td)]:px-1.5" data-order-items>
                     <thead><tr><th>{{ __('الصنف') }}</th><th class="text-end">{{ __('الكمية') }}</th><th class="text-end">{{ __('السعر') }}</th><th class="text-end">{{ __('الخصم') }}</th><th class="text-end">{{ __('الإجمالي') }}</th><th class="print:table-cell hidden">✓</th></tr></thead>
                     <tbody>
                     @foreach ($order->items as $i)
