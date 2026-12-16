@@ -13,7 +13,7 @@ use Illuminate\Support\Str;
  */
 class MockMerchants
 {
-    public const DOC_TYPES = ['commercial_registration', 'vat_certificate', 'iban_letter', 'authorized_id'];
+    public const DOC_TYPES = ['commercial_registration', 'freelance_certificate', 'vat_certificate', 'iban_letter', 'authorized_id'];
 
     public const RESERVED = ['lfeen', 'pay', 'api', 'admin', 'www', 'mail', 'checkout', 'secure'];
 
@@ -292,6 +292,9 @@ class MockMerchants
         foreach (['legal_name', 'cr_number', 'freelance_number', 'vat_number', 'logo_url'] as $k) {
             array_key_exists($k, $in) && $m[$k] = $in[$k] === '' ? null : $in[$k];
         }
+        // نوع الهوية واحد (TAS-3563 لدى لفين): رقم أحد النوعين يمسح الآخر على التاجر نفسه
+        filled($in['cr_number'] ?? null) && $m['freelance_number'] = null;
+        filled($in['freelance_number'] ?? null) && $m['cr_number'] = null;
         if (isset($in['display_name'])) {
             $m['display_name'] = array_merge($m['display_name'] ?? [], array_intersect_key((array) $in['display_name'], ['ar' => 1, 'en' => 1]));
         }
@@ -320,6 +323,7 @@ class MockMerchants
         return [
             'object' => 'merchant', 'id' => $m['id'], 'reference' => $m['reference'], 'livemode' => false, 'status' => $m['status'],
             'legal_name' => $m['legal_name'], 'display_name' => $m['display_name'] ?? null, 'logo_url' => $m['logo_url'] ?? null, 'branding' => $m['branding'] ?? null,
+            'business_type' => filled($m['freelance_number'] ?? null) ? 'freelance' : 'commercial_registration',
             'cr_number' => $m['cr_number'] ?? null, 'freelance_number' => $m['freelance_number'] ?? null, 'vat_number' => $m['vat_number'] ?? null,
             'bank_account' => ['iban_last4' => substr($m['iban'], -4), 'holder_name' => $m['holder_name'] ?? $m['legal_name']], 'contact' => $m['contact'] ?? null, 'capabilities' => $m['capabilities'], 'limits' => $m['limits'],
             'requirements' => $this->requirements($m), 'metadata' => $m['metadata'] ?? (object) [], 'created_at' => $m['created_at'],

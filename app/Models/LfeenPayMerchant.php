@@ -18,7 +18,8 @@ class LfeenPayMerchant extends Model
     ];
 
     public const DOCUMENTS = [
-        'commercial_registration' => 'السجل التجاري أو وثيقة العمل الحر',
+        'commercial_registration' => 'السجل التجاري',
+        'freelance_certificate' => 'وثيقة العمل الحر',
         'vat_certificate' => 'شهادة التسجيل في ضريبة القيمة المضافة',
         'iban_letter' => 'خطاب الآيبان من البنك',
         'authorized_id' => 'هوية المفوض بالتوقيع',

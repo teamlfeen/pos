@@ -9,7 +9,7 @@
     $lpDocs = $lpLink?->latestDocuments() ?? [];
     $lpCapTone = ['active' => 'badge-good', 'pending' => 'badge-warn', 'inactive' => '', 'disabled' => 'badge-bad'];
     $lpCapLabel = ['active' => __('مفعّلة'), 'pending' => __('بانتظار التفعيل'), 'inactive' => __('غير مفعّلة'), 'disabled' => __('موقوفة')];
-    $lpAuto = ['commercial_registration' => __('يُرفع تلقائيًا من ملف التوثيق'), 'iban_letter' => __('يُرفع تلقائيًا من شهادة حساب التسوية')];
+    $lpAuto = ['commercial_registration' => __('يُرفع تلقائيًا من ملف التوثيق'), 'freelance_certificate' => __('يُرفع تلقائيًا من ملف التوثيق'), 'iban_letter' => __('يُرفع تلقائيًا من شهادة حساب التسوية')];
     $lpTz = config('app.display_timezone');
 @endphp
 <section class="card mt-4 scroll-mt-20" id="lfeen-merchant" data-lfeen-merchant="{{ $lpLink?->status ?? 'none' }}">

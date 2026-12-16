@@ -373,4 +373,33 @@ class LfeenPaymentsMerchantsTest extends TestCase
             ->assertSee('data-lfeen-error', false)->assertSee('cr_number must be 10 digits.')->assertSee('تعيد المنصة المحاولة آليًا كل ساعة')
             ->assertDontSee('data-lfeen-account=', false); // الحساب معتمد: لا ينتظر شيئًا من المنصة
     }
+
+    /** العمل الحر لدى لفين (TAS-3569): رقم الوثيقة بدل السجل، والوثيقة بنوعها، وتغيير النوع على التاجر نفسه */
+    public function test_a_freelance_store_registers_with_its_certificate_and_can_switch_type_on_the_same_merchant(): void
+    {
+        Storage::disk('local')->put('legal/fl.pdf', self::PDF.'fl');
+        $this->est->forceFill(['legal_type' => 'freelance', 'freelance_number' => 'FL-393289609', 'cr_number' => null, 'vat_number' => null,
+            'legal_doc_path' => 'legal/fl.pdf', 'legal_doc_name' => 'fl.pdf'])->save();
+
+        $link = $this->register();
+        $this->assertSame('active', $link->status);
+        $this->assertSame([], $link->documentsDue());
+        $this->assertEqualsCanonicalizing(['freelance_certificate', 'iban_letter'], array_column($link->documents, 'type'));
+        $remote = app(Client::class)->get('merchants/'.$link->merchant_id);
+        $this->assertSame(['freelance', 'FL-393289609', null, null], [$remote['business_type'], $remote['freelance_number'], $remote['cr_number'], $remote['vat_number']]);
+        $this->get(route('admin.stores.show', $this->est))->assertOk()->assertSee(__('وثيقة العمل الحر'));
+
+        // صار سجلًا تجاريًا ثم عاد عملًا حرًا: PATCH على التاجر نفسه، ورقم النوع الآخر يُمسح
+        $this->est->forceFill(['legal_type' => 'company', 'cr_number' => '1010123456'])->save();
+        app(Merchants::class)->sync($this->est->refresh());
+        $remote = app(Client::class)->get('merchants/'.$link->merchant_id);
+        $this->assertSame(['commercial_registration', '1010123456', null], [$remote['business_type'], $remote['cr_number'], $remote['freelance_number']]);
+
+        $this->est->forceFill(['legal_type' => 'freelance'])->save();
+        app(Merchants::class)->sync($this->est->refresh());
+        $remote = app(Client::class)->get('merchants/'.$link->merchant_id);
+        $this->assertSame(['freelance', 'FL-393289609', null], [$remote['business_type'], $remote['freelance_number'], $remote['cr_number']]);
+        $this->assertSame(1, LfeenPayMerchant::query()->where('establishment_id', $this->est->id)->count());
+        $this->assertSame('active', $link->refresh()->status);
+    }
 }

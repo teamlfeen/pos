@@ -135,7 +135,9 @@ class Merchants
         } catch (LfeenPaymentsException $e) {
             $this->fail($link, $e);
         }
-        $link->sent = array_diff_key(array_merge((array) $link->sent, array_intersect_key($prints, $changed)), $clear ? ['branding' => 1] : []);
+        // رقم النوع الآخر يمسحه لفين عند تغيير النوع (TAS-3569)، فتُنسى بصمته ليُرسل من جديد إن عادت المنشأة إليه
+        $gone = array_diff_key(['cr_number' => 1, 'freelance_number' => 1], $payload) + ($clear ? ['branding' => 1] : []);
+        $link->sent = array_diff_key(array_merge((array) $link->sent, array_intersect_key($prints, $changed)), $gone);
         $this->absorb($link, $merchant);
         $this->pushDocuments($est, $link);
         $this->pushDomains($est, $link);
@@ -249,8 +251,10 @@ class Merchants
     private function pushDocuments(Establishment $est, LfeenPayMerchant $link): void
     {
         $account = PayoutAccounts::for($est->id);
+        // وثيقة المنشأة بنوعها لدى لفين: السجل التجاري، أو وثيقة العمل الحر (TAS-3569)
+        $freelance = $est->legal_type === 'freelance';
         $auto = [
-            'commercial_registration' => $est->legal_doc_path ? [$est->legal_doc_path, $est->legal_doc_name ?: 'commercial-registration'] : null,
+            ($freelance ? 'freelance_certificate' : 'commercial_registration') => $est->legal_doc_path ? [$est->legal_doc_path, $est->legal_doc_name ?: ($freelance ? 'freelance-certificate' : 'commercial-registration')] : null,
             'iban_letter' => $account?->certificate_path ? [$account->certificate_path, $account->certificate_name ?: 'iban-letter'] : null,
         ];
         foreach ($auto as $type => $file) {
