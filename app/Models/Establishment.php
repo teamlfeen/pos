@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
+use App\Support\Brand;
 use App\Support\LogoBackground;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -172,7 +173,7 @@ class Establishment extends Model
         $locale ??= app()->getLocale();
         $name = $locale === 'ar' ? $this->name : ($this->name_en ?: $this->name);
 
-        return trim((string) $name) ?: (string) \App\Support\Brand::name();
+        return trim((string) $name) ?: (string) Brand::name();
     }
 
     /**
@@ -322,7 +323,7 @@ class Establishment extends Model
         if (! empty($a['cr'])) {
             $out[] = ['key' => 'cr', 'label' => __('الرقم الموحد'), 'number' => $a['cr'], 'link' => null];
         }
-        if (! empty($a['vat'])) {
+        if (! empty($a['vat']) && $this->legal_type !== 'freelance') {
             $out[] = ['key' => 'vat', 'label' => __('الرقم الضريبي'), 'number' => $a['vat'], 'link' => null];
         }
 

@@ -7,11 +7,14 @@
     <div><label class="label">{{ __('الاسم بالإنجليزي') }}</label><input name="name_en" class="input" dir="ltr"></div>
     <div><label class="label">{{ __('اسم العلامة التجارية (اختياري)') }}</label><input name="brand_name" class="input" maxlength="120"></div>
     <div><label class="label">{{ __('اسم العلامة التجارية بالإنجليزي (اختياري)') }}</label><input name="brand_name_en" class="input" maxlength="120" dir="ltr"><p class="mt-1 text-xs text-slate-500">{{ __('يُعرض في الواجهة الإنجليزية، وإلا تُعرض العلامة العربية أو الاسم الإنجليزي.') }}</p></div>
+    {{-- العمل الحر بلا ضريبة ولا سجل تجاري (BUG-4209) --}}
+    @unless (auth()->user()->establishment->legal_type === 'freelance')
     <div><label class="label">{{ __('الرقم الضريبي (15 رقمًا)') }}</label><input name="vat_number" class="input" dir="ltr" inputmode="numeric"></div>
     {{-- بعد إرسال طلب التوثيق (TAS-2958) يتغيّر السجل التجاري من الطلب فقط --}}
-    @php($crLocked = auth()->user()->establishment->legal_status !== 'none' && auth()->user()->establishment->legal_type !== 'freelance')
+    @php($crLocked = auth()->user()->establishment->legal_status !== 'none')
     <div><label class="label" for="est-cr">{{ __('السجل التجاري') }}</label><input id="est-cr" name="cr_number" class="input" dir="ltr" @if ($crLocked) readonly @endif>
         @if ($crLocked)<p class="mt-1 text-xs text-slate-500">{{ __('يتغيّر من «طلب التوثيق» ليُراجع مع ملفه.') }}</p>@endif</div>
+    @endunless
     <div><label class="label">{{ __('النشاط بالإنجليزي (للهيئة)') }}</label><input name="address[business_category_en]" class="input" dir="ltr" placeholder="Retail"></div>
     {{-- اختيار الصورة يفتح نافذة القص والمعاينة (resources/js/logo-editor.js)، والناتج في input[name=logo] --}}
     <div class="sm:col-span-2" data-logo-field><span class="label">{{ __('شعار المنشأة') }}</span>

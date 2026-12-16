@@ -182,6 +182,10 @@ class ManageController extends Controller
             'address.business_category_en.regex' => __('اكتب النشاط بالإنجليزية، مثل Retail.'),
         ]);
         $est = $request->user()->establishment;
+        // العمل الحر بلا ضريبة ولا سجل تجاري (BUG-4209): الحقلان لا يظهران له، وما يُرسل منهما لا يُحفظ
+        if ($est->legal_type === 'freelance') {
+            unset($data['vat_number'], $data['cr_number']);
+        }
         $legalBefore = $est->only(LegalVerification::FIELDS);
         $address = array_merge((array) $est->address, $data['address'] ?? []);
         if (! empty($address['short_address'])) {

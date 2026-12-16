@@ -6,11 +6,16 @@ use App\Models\Establishment;
 use App\Models\User;
 use App\Notifications\LegalDecision;
 use App\Notifications\PlatformEvent;
+use App\Payments\LfeenPayments\Merchants;
+use App\Platform\AdminAccess;
+use App\Support\Hijri;
+use App\Support\Nationalities;
 use App\Support\SaudiId;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -138,7 +143,7 @@ class LegalVerification
                 'legal_birth_hijri' => isset($nf['birth']) ? ($nf['birth_hijri'] ?? null) : ($data['birth_hijri'] ?? null),
                 'legal_id_expiry' => $nf['expiry'] ?? ($data['id_expiry'] ?? null),
                 'legal_id_expiry_hijri' => isset($nf['expiry']) ? ($nf['expiry_hijri'] ?? null) : ($data['id_expiry_hijri'] ?? null),
-                'legal_nationality' => \App\Support\Nationalities::fromId($values['legal_id_number']) ?? $nf['nationality'] ?? ($data['nationality'] ?? null),
+                'legal_nationality' => Nationalities::fromId($values['legal_id_number']) ?? $nf['nationality'] ?? ($data['nationality'] ?? null),
             ];
             if (! $idImage && ! $est->legal_id_image_path && ! Nafath::verifiedFor($est, $values['legal_id_number'])) {
                 throw ValidationException::withMessages(['id_image' => __('أرفق صورة الهوية، أو تحقق منها عبر نفاذ.')]);
@@ -181,13 +186,13 @@ class LegalVerification
 
     private function notifyPlatform(Establishment $est): void
     {
-        $admins = \App\Platform\AdminAccess::recipients('stores'); // القسم المعني (TAS-3177)
+        $admins = AdminAccess::recipients('stores'); // القسم المعني (TAS-3177)
         $free = $est->legal_type === 'freelance';
         $admins->isNotEmpty() && rescue(fn () => Notification::send($admins, new PlatformEvent($est, 'طلب توثيق منشأة', [
             'نوع الكيان: '.(Establishment::LEGAL_TYPES[$est->legal_type] ?? $est->legal_type).'.',
             ($free ? 'وثيقة العمل الحر: '.$est->freelance_number : 'الرقم الموحد: '.$est->cr_number).'.',
             'هوية '.(self::ID_ROLES[$est->legal_id_role] ?? 'المالك').': '.$est->legal_id_number.' ('.$est->legal_id_name.').',
-            ...($free ? ['صاحب الهوية: مولود '.self::date($est, 'birth').'، والهوية تنتهي '.self::date($est, 'expiry').'، الجنسية: '.(\App\Support\Nationalities::ALL[$est->legal_nationality][0] ?? '—').($est->legal_id_image_path ? '، ومعها صورة الهوية.' : '.')] : []),
+            ...($free ? ['صاحب الهوية: مولود '.self::date($est, 'birth').'، والهوية تنتهي '.self::date($est, 'expiry').'، الجنسية: '.(Nationalities::ALL[$est->legal_nationality][0] ?? '—').($est->legal_id_image_path ? '، ومعها صورة الهوية.' : '.')] : []),
             match (self::identityMethod($est)) {
                 'nafath' => 'متحقق عبر نفاذ: '.$est->legal_nafath_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i').'.',
                 'absher' => 'متحقق برمز أبشر: '.$est->legal_absher_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i').'.',
@@ -206,16 +211,16 @@ class LegalVerification
         }
 
         // الميلادي معزول الاتجاه (LRI…PDI) فلا تنقلب أرقامه وأقواسه داخل النص العربي
-        return $h ? \App\Support\Hijri::format($h)." (\u{2066}".$g->format('Y-m-d')."\u{2069})" : $g->format('Y-m-d');
+        return $h ? Hijri::format($h)." (\u{2066}".$g->format('Y-m-d')."\u{2069})" : $g->format('Y-m-d');
     }
 
     /** التاريخ نفسه للصفحات: الميلادي في <bdi> لا ينكسر عند الشرطة */
-    public static function dateHtml(Establishment $est, string $which): \Illuminate\Support\HtmlString
+    public static function dateHtml(Establishment $est, string $which): HtmlString
     {
         [$g, $h] = $which === 'birth' ? [$est->legal_birth_date, $est->legal_birth_hijri] : [$est->legal_id_expiry, $est->legal_id_expiry_hijri];
         $iso = $g ? '<bdi dir="ltr" class="whitespace-nowrap">'.e($g->format('Y-m-d')).'</bdi>' : '—';
 
-        return new \Illuminate\Support\HtmlString($g && $h ? e(\App\Support\Hijri::format($h)).' <span class="whitespace-nowrap">('.$iso.')</span>' : $iso);
+        return new HtmlString($g && $h ? e(Hijri::format($h)).' <span class="whitespace-nowrap">('.$iso.')</span>' : $iso);
     }
 
     /** النطاق الرسمي لروابط التوثيق في المركز السعودي للأعمال (منصة الأعمال) */
@@ -248,7 +253,7 @@ class LegalVerification
 
         return array_filter([
             'cr' => $free ? null : $est->cr_number,
-            'vat' => $est->vat_number,
+            'vat' => $free ? null : $est->vat_number, // العمل الحر بلا ضريبة ولا شارتها (BUG-4209، طلب حسن)
             'freelance' => $free ? $est->freelance_number : null,
             'sbc' => $est->sbc_url,
         ], 'filled');
@@ -303,7 +308,7 @@ class LegalVerification
             'legal_reviewed_by' => $adminId,
         ])->save();
         // اكتمل الرقم الموحد أو وثيقة العمل الحر: تُسجَّل المنشأة لدى بوابة لفين إن كان حساب تسويتها معتمدًا (TAS-3546)
-        $est->legal_status === 'approved' && app(\App\Payments\LfeenPayments\Merchants::class)->enrollQuietly($est);
+        $est->legal_status === 'approved' && app(Merchants::class)->enrollQuietly($est);
 
         $owners = User::query()->where('establishment_id', $est->id)->where('role', 'owner')->where('is_active', true)->get();
         $owners->isNotEmpty() && rescue(fn () => Notification::send($owners, new LegalDecision($est, $est->legal_status, $est->legal_note)));

@@ -9,6 +9,7 @@ use App\Models\PlatformAdmin;
 use App\Models\User;
 use App\Notifications\LegalDecision;
 use App\Notifications\PlatformEvent;
+use App\Payments\LfeenPayments\Merchants;
 use App\Services\LegalVerification;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -174,5 +175,29 @@ class StoreLegalBadgesTest extends TestCase
         $this->actingAs($this->owner->fresh())->get(route('online-stores.design', [$store, 'tab' => 'footer']))->assertOk()->assertSee('data-footer-badge-picks', false)->assertSee('معتمدة');
         auth()->logout();
         $this->get('/s/legal-shop')->assertSee('data-badge="cr"', false)->assertDontSee('data-badge="vat"', false)->assertSee('300000000000003');
+    }
+
+    public function test_freelance_has_no_vat_number_or_vat_badge_anywhere(): void
+    {
+        // BUG-4209 (طلب حسن): العمل الحر بلا ضريبة، فلا حقل للرقم الضريبي ولا شارة له
+        $this->est->forceFill(['vat_number' => '300000000000003'])->save();
+        $this->saveEst(['legal_type' => 'freelance', 'freelance_number' => 'FL-891075461'])->assertSessionHasNoErrors();
+        $est = $this->est->fresh();
+        $this->assertArrayNotHasKey('vat', LegalVerification::claims($est));
+
+        $this->decide(['action' => 'approve', 'legal_type' => 'freelance', 'freelance_number' => 'FL-891075461', 'badges' => ['freelance', 'vat']])->assertSessionHasNoErrors();
+        $est = $this->est->fresh();
+        $this->assertArrayNotHasKey('vat', (array) $est->legal_approved);
+        $this->assertSame(['freelance'], array_column($est->forceFill(['legal_approved' => ['freelance' => 'FL-891075461', 'vat' => '300000000000003']])->legalBadges(), 'key'));
+        $this->assertArrayNotHasKey('vat_number', app(Merchants::class)->payload($est));
+
+        // في لوحة المنصة: لا صف للرقم الضريبي في النظرة العامة، وحقله وشارته يختفيان مع العمل الحر
+        $this->actingAs($this->admin, 'platform')->get(route('admin.stores.show', $this->est))->assertOk()
+            ->assertSee('data-lt-field="vat"', false)->assertDontSee('<dd dir="ltr" class="text-end">300000000000003</dd>', false);
+
+        // ولا يغيّره التاجر من نافذة المنشأة، ولا يراه فيها
+        $this->actingAs($this->owner->fresh())->put(route('manage.establishment'), ['name' => $est->name, 'vat_number' => '311111111111113', 'cr_number' => '7000000000'])->assertSessionHasNoErrors();
+        $this->assertSame(['300000000000003', $est->cr_number], [$this->est->fresh()->vat_number, $this->est->fresh()->cr_number]);
+        $this->actingAs($this->owner->fresh())->get(route('structure'))->assertOk()->assertDontSee('name="vat_number"', false);
     }
 }

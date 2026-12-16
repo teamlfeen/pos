@@ -60,7 +60,7 @@ class Merchants
             'logo_url' => $logo && str_starts_with($logo, 'https://') ? $logo : null,
             'cr_number' => $freelance ? null : $est->cr_number,
             'freelance_number' => $freelance ? strtoupper(preg_replace('/\s+/', '', (string) $est->freelance_number)) : null,
-            'vat_number' => preg_match('/^3\d{13}3$/', (string) $est->vat_number) ? $est->vat_number : null,
+            'vat_number' => ! $freelance && preg_match('/^3\d{13}3$/', (string) $est->vat_number) ? $est->vat_number : null,
             // الآيبان واسم صاحب الحساب داخل bank_account كما في العقد النهائي (اختبار test-api 04/12)
             'bank_account' => $account ? ['iban' => Iban::normalize($account->iban), 'holder_name' => Str::limit(trim((string) ($account->holder ?: $est->name)), 200, '')] : null,
             'contact' => array_filter(['name' => $owner?->name, 'email' => $owner?->email, 'phone' => preg_match('/^(9665|05)\d{8}$/', $phone) ? (str_starts_with($phone, '05') ? $phone : '+'.$phone) : null]),

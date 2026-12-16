@@ -48,7 +48,7 @@
                 <div><dt class="text-slate-500">{{ __('المالك') }}</dt><dd>{{ $owner?->name ?? '—' }}</dd></div>
                 <div><dt class="text-slate-500">{{ __('البريد') }}</dt><dd class="flex flex-wrap items-center justify-between gap-2"><span dir="ltr">{{ $owner?->email ?? '—' }}</span>@if ($owner)<span @class(['badge', 'badge-good' => $owner->email_verified_at, 'badge-warn' => ! $owner->email_verified_at]) data-owner-email="{{ $owner->email_verified_at ? 'verified' : 'unverified' }}">{{ $owner->email_verified_at ? __('موثّق') : __('غير موثّق') }}</span>@endif</dd></div>
                 <div><dt class="text-slate-500">{{ __('الجوال') }}</dt><dd class="flex flex-wrap items-center justify-between gap-2"><span dir="ltr">{{ $owner?->phone ?? '—' }}</span>@if ($owner?->phone)<span @class(['badge', 'badge-good' => $owner->phone_verified_at, 'badge-warn' => ! $owner->phone_verified_at])>{{ $owner->phone_verified_at ? __('موثّق') : __('غير موثّق') }}</span>@endif</dd></div>
-                <div><dt class="text-slate-500">{{ __('الرقم الضريبي') }}</dt><dd dir="ltr" class="text-end">{{ $store->vat_number ?? '—' }}</dd></div>
+                @unless ($store->legal_type === 'freelance')<div><dt class="text-slate-500">{{ __('الرقم الضريبي') }}</dt><dd dir="ltr" class="text-end">{{ $store->vat_number ?? '—' }}</dd></div>@endunless
                 <div><dt class="text-slate-500">{{ __('نوع الكيان') }}</dt><dd>{{ isset(\App\Models\Establishment::LEGAL_TYPES[$store->legal_type]) ? __(\App\Models\Establishment::LEGAL_TYPES[$store->legal_type]) : '—' }} · <a href="#legal" class="hover:underline">{{ __(\App\Models\Establishment::LEGAL_STATES[$store->legal_status][0] ?? '') }}</a></dd></div>
                 {{-- شارة «صُنع بحب في لفين» (TAS-3191): نقرات الشارة في هذا المتجر، ومن اشترك منها، ومن أي متجر جاء هو --}}
                 @php $badgeSignups = \App\Models\Establishment::query()->where('referred_by_establishment_id', $store->id)->count(); $badgeFrom = $store->referred_by_establishment_id ? \App\Models\Establishment::find($store->referred_by_establishment_id) : null; @endphp
@@ -404,7 +404,8 @@
             {{-- حقل نوع الكيان المختار وحده (BUG-3556): الرقم الموحد للمنشأة، أو وثيقة العمل الحر --}}
             <div class="[form:has([data-lt=freelance]:checked)_&]:hidden" data-lt-field="company"><label class="label" for="lg-cr">{{ __('الرقم الموحد') }}</label><input id="lg-cr" name="cr_number" value="{{ old('cr_number', $store->cr_number) }}" class="input" dir="ltr" maxlength="10" inputmode="numeric"></div>
             <div class="[form:has([data-lt=company]:checked)_&]:hidden" data-lt-field="freelance"><label class="label" for="lg-fl">{{ __('رقم وثيقة العمل الحر') }}</label><input id="lg-fl" name="freelance_number" value="{{ old('freelance_number', $store->freelance_number) }}" class="input" dir="ltr" maxlength="20" placeholder="FL-891075461"></div>
-            <div><span class="label">{{ __('الرقم الضريبي') }}</span><div class="input flex items-center bg-slate-50 dark:bg-slate-800/50" dir="ltr">{{ $store->vat_number ?: '—' }}</div></div>
+            {{-- العمل الحر بلا ضريبة (BUG-4209): لا رقم ضريبي ولا شارته --}}
+            <div class="[form:has([data-lt=freelance]:checked)_&]:hidden" data-lt-field="vat"><span class="label">{{ __('الرقم الضريبي') }}</span><div class="input flex items-center bg-slate-50 dark:bg-slate-800/50" dir="ltr">{{ $store->vat_number ?: '—' }}</div></div>
             <div><label class="label" for="lg-sbc">{{ __('رابط منصة الأعمال') }}</label>
                 <div class="flex gap-1"><input id="lg-sbc" name="sbc_url" value="{{ old('sbc_url', $store->sbc_url) }}" class="input min-w-0 flex-1" dir="ltr" maxlength="300">
                     @if ($store->sbc_url)<a href="{{ $store->sbc_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost shrink-0 border border-slate-300 !px-2 dark:border-slate-700" title="{{ __('فتح الرابط') }}">{{ __('فتح') }}</a>@endif</div>
@@ -412,7 +413,7 @@
             <div class="sm:col-span-2 lg:col-span-4"><span class="label">{{ __('الشارات المعتمدة في المتجر') }}</span>
                 <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                     @foreach ($badgeNames as $k => $label)
-                        <label @class(['fd-check min-w-0', 'opacity-50' => ! isset($claims[$k]), '[form:has([data-lt=freelance]:checked)_&]:hidden' => $k === 'cr', '[form:has([data-lt=company]:checked)_&]:hidden' => $k === 'freelance'])>
+                        <label @class(['fd-check min-w-0', 'opacity-50' => ! isset($claims[$k]), '[form:has([data-lt=freelance]:checked)_&]:hidden' => in_array($k, ['cr', 'vat'], true), '[form:has([data-lt=company]:checked)_&]:hidden' => $k === 'freelance'])>
                             <input type="checkbox" name="badges[]" value="{{ $k }}" @checked(isset($claims[$k]) && (isset($approvedLegal[$k]) || $store->legal_status === 'pending')) @disabled(! isset($claims[$k]))>
                             <span class="min-w-0 flex-1"><span class="block font-medium">{{ __($label) }}</span><span class="block truncate text-start text-xs text-slate-500" dir="ltr" title="{{ $claims[$k] ?? '' }}">{{ $claims[$k] ?? __('غير مُدخل') }}</span>
                                 @if (isset($approvedLegal[$k]))<span class="text-xs font-semibold">{{ __('معتمدة حاليًا') }}</span>@endif</span>
