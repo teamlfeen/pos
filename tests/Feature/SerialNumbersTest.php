@@ -116,6 +116,22 @@ class SerialNumbersTest extends TestCase
         $this->actingAs($this->owner)->get(route('pos', ['register' => $this->register->id]))->assertOk()->assertSee('"sn":["S3"]', false);
     }
 
+    public function test_piece_history_links_only_documents_the_viewer_may_open(): void
+    {
+        $p = $this->receive('K1', 1);
+        $this->sell(['K1'], 1)->assertCreated();
+        $inv = \App\Models\Invoice::latest('id')->firstOrFail();
+        $this->actingAs($this->owner)->get(route('serials.show', ['serial' => 'K1']))->assertOk()
+            ->assertSee(route('purchases.show', $p), false)->assertSee(route('invoices.show', $inv), false);
+
+        // الكاشير يرى رقم فاتورة الشراء بلا رابط (صفحتها 403 له)، ورابط فاتورة البيع يبقى
+        $cashier = User::where('email', 'cashier@sabeel.test')->firstOrFail();
+        $this->assertFalse($cashier->can('purchase'));
+        $this->actingAs($cashier)->get(route('serials.show', ['serial' => 'K1']))->assertOk()
+            ->assertSee($p->number)->assertDontSee(route('purchases.show', $p), false)->assertSee(route('invoices.show', $inv), false);
+        $this->get(route('purchases.show', $p))->assertForbidden();
+    }
+
     public function test_transfer_moves_pieces_in_transit_and_purchase_return_sends_chosen_ones_back(): void
     {
         $p = $this->receive("T1\nT2\nT3\nT4", 4);
