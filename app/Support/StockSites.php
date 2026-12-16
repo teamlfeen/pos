@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\Establishment;
 use App\Models\StockTransfer;
 use App\Models\TransferRequest;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * تحويل المخزون وطلبات التحويل (TAS-3532، طلب حسن): تظهر فقط عندما يكون للمنشأة فرعان فعليان أو أكثر
@@ -32,7 +33,10 @@ final class StockSites
             ->count();
     }
 
-    /** تُحسب مرة لكل طلب (القائمة والصلاحيات والتنبيهات تسأل عنها كثيرًا) */
+    /**
+     * تُحسب مرة لكل طلب (القائمة والصلاحيات والتنبيهات تسأل عنها كثيرًا)، وتُحفظ دقيقة لكل منشأة
+     * فلا تضيف استعلامًا لكل صفحة. يمسحها حفظ الفرع أو الموقع أو التحويل أو الطلب (forget) فيظهر التحويل فور إضافة فرع.
+     */
     public static function canTransfer(?Establishment $est): bool
     {
         if (! $est) {
@@ -43,12 +47,27 @@ final class StockSites
         if ($cache?->has($key)) {
             return $cache->get($key);
         }
-        $on = self::physicalCount($est) >= 2
+        $on = Cache::remember(self::key($est->id), 60, fn () => self::physicalCount($est) >= 2
             || StockTransfer::query()->where('establishment_id', $est->id)->whereIn('status', ['draft', 'sent'])->exists()
-            || TransferRequest::query()->where('establishment_id', $est->id)->whereIn('status', ['pending', 'sent'])->exists();
+            || TransferRequest::query()->where('establishment_id', $est->id)->whereIn('status', ['pending', 'sent'])->exists());
         $cache?->set($key, $on);
 
         return $on;
+    }
+
+    public static function forget(?int $establishmentId): void
+    {
+        if ($establishmentId) {
+            Cache::forget(self::key($establishmentId));
+            if (app()->bound('request')) {
+                request()->attributes->remove('stock-sites.'.$establishmentId);
+            }
+        }
+    }
+
+    private static function key(int $establishmentId): string
+    {
+        return 'stock-sites:'.$establishmentId;
     }
 
     public static function isRoute(?string $route): bool

@@ -6,7 +6,9 @@ use App\Casts\DateOnly;
 use App\Jobs\LocateBranch;
 use App\Jobs\RefreshLoyaltyCards;
 use App\Models\Concerns\HasPublicId;
+use App\Support\Letterhead;
 use App\Support\MapLink;
+use App\Support\StockSites;
 use App\Support\StoreDomain;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -49,6 +51,9 @@ class Branch extends Model
             }
         });
         static::deleted(fn (self $b) => self::refreshWalletCards($b));
+        // عدد الفروع الفعلية يحدد ظهور التحويل (TAS-3532)
+        static::saved(fn (self $b) => StockSites::forget($b->establishment_id));
+        static::deleted(fn (self $b) => StockSites::forget($b->establishment_id));
     }
 
     /** حقول الفرع الظاهرة في ظهر بطاقات المحفظة */
@@ -172,7 +177,7 @@ class Branch extends Model
 
         return $this->only(['activity_id', 'code', 'name', 'phone', 'whatsapp', 'is_active', 'map_url', 'ownership', 'property_value', 'deed_number']) + ['site_type' => $this->site_type ?? 'store', 'owned_since' => $this->owned_since?->toDateString(), 'lat' => $this->lat ?? '', 'lng' => $this->lng ?? ''] // الخريطة تفتح على موقع الفرع (TAS-3390)
             + collect(self::ADDRESS_KEYS)->mapWithKeys(fn ($k) => ['address['.$k.']' => $a[$k] ?? ''])->all()
-            + collect(\App\Support\Letterhead::BRANCH_KEYS)->mapWithKeys(fn ($m, $k) => ['contact_info['.$k.']' => ($this->contact_info ?? [])[$k] ?? ''])->all()
+            + collect(Letterhead::BRANCH_KEYS)->mapWithKeys(fn ($m, $k) => ['contact_info['.$k.']' => ($this->contact_info ?? [])[$k] ?? ''])->all()
             + collect(['on', 'name', 'address', 'note', 'lat', 'lng'])->mapWithKeys(fn ($k) => ['point['.$k.']' => $k === 'on' ? (int) (bool) ($p[$k] ?? false) : ($p[$k] ?? '')])->all();
     }
 
