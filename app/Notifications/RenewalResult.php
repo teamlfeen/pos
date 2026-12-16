@@ -12,6 +12,8 @@ use Illuminate\Notifications\Notification;
 /** نتيجة التجديد التلقائي للمالك: نجح، أو فشل وستُعاد المحاولة، أو توقفت المحاولات. بالبريد وفي الجرس */
 class RenewalResult extends Notification
 {
+    use Concerns\LocalizedTexts;
+
     /** @param  string  $kind  renewed | failed | stopped */
     public function __construct(
         public ?OnlinePayment $payment,
@@ -77,7 +79,7 @@ class RenewalResult extends Notification
     public function toArray(object $notifiable): array
     {
         return [
-            'kind' => 'renewal_'.$this->kind, 'title' => $this->title(), 'body' => $this->body(),
+            'kind' => 'renewal_'.$this->kind, 'title' => $this->title(), 'body' => $this->body(), 'i18n' => $this->texts(),
             'ref_type' => 'subscription', 'ref_id' => $this->sub?->id ?? $this->payment?->id,
             'tone' => $this->kind === 'renewed' ? 'good' : 'bad',
         ];

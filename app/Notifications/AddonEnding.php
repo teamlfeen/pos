@@ -10,6 +10,8 @@ use Illuminate\Notifications\Notification;
 /** تذكير المالك قبل نهاية اشتراك إضافة أو تجربتها (TAS-2882): بالبريد وفي جرس التطبيق */
 class AddonEnding extends Notification
 {
+    use Concerns\LocalizedTexts;
+
     public function __construct(public AddonSubscription $sub) {}
 
     public function via(object $notifiable): array
@@ -54,6 +56,6 @@ class AddonEnding extends Notification
 
     public function toArray(object $notifiable): array
     {
-        return ['kind' => 'addon_ending', 'title' => $this->title(), 'body' => $this->body(), 'ref_type' => 'addon', 'ref_id' => $this->sub->id, 'tone' => $this->sub->auto_renew ? 'warn' : 'bad'];
+        return ['kind' => 'addon_ending', 'title' => $this->title(), 'body' => $this->body(), 'i18n' => $this->texts(), 'ref_type' => 'addon', 'ref_id' => $this->sub->id, 'tone' => $this->sub->auto_renew ? 'warn' : 'bad'];
     }
 }

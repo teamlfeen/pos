@@ -9,6 +9,8 @@ use Illuminate\Notifications\Notification;
 /** قرار المنصة في حساب التسوية (TAS-2953): اعتماد أو رفض بسبب. بالبريد وفي الجرس */
 class PayoutAccountDecision extends Notification
 {
+    use Concerns\LocalizedTexts;
+
     public function __construct(public StorePayoutAccount $account) {}
 
     public function via(object $notifiable): array
@@ -44,7 +46,7 @@ class PayoutAccountDecision extends Notification
     public function toArray(object $notifiable): array
     {
         return [
-            'kind' => 'payout_account_'.$this->account->status, 'title' => $this->title(), 'body' => $this->body(),
+            'kind' => 'payout_account_'.$this->account->status, 'title' => $this->title(), 'body' => $this->body(), 'i18n' => $this->texts(),
             'ref_type' => 'payout_account', 'ref_id' => $this->account->id,
             'tone' => $this->account->isApproved() ? 'good' : 'bad',
         ];

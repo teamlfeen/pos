@@ -9,6 +9,8 @@ use Illuminate\Notifications\Notification;
 /** إشعار المالك بتغيير سعر اشتراكه قبل تطبيقه (TAS-3164): بالبريد وفي جرس التطبيق */
 class PriceChangeNotice extends Notification
 {
+    use Concerns\LocalizedTexts;
+
     public function __construct(public Subscription $sub, public float $from, public float $to, public ?\DateTimeInterface $at = null) {}
 
     public function via(object $notifiable): array
@@ -44,6 +46,6 @@ class PriceChangeNotice extends Notification
 
     public function toArray(object $notifiable): array
     {
-        return ['kind' => 'price_change', 'title' => $this->title(), 'body' => $this->body(), 'ref_type' => 'subscription', 'ref_id' => $this->sub->id, 'tone' => 'info'];
+        return ['kind' => 'price_change', 'title' => $this->title(), 'body' => $this->body(), 'i18n' => $this->texts(), 'ref_type' => 'subscription', 'ref_id' => $this->sub->id, 'tone' => 'info'];
     }
 }

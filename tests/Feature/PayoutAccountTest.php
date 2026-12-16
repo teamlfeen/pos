@@ -134,6 +134,30 @@ class PayoutAccountTest extends TestCase
         $this->assertSame(['pending', null], [$acc->fresh()->status, $acc->fresh()->reason]);
     }
 
+    public function test_the_bell_shows_the_decision_in_the_reader_language_not_the_sender_language(): void
+    {
+        $this->submit()->assertSessionHasNoErrors();
+        app()->setLocale('ar');
+        $this->decide('approve')->assertSessionHasNoErrors();
+        $n = $this->owner->notifications()->firstOrFail();
+        $this->assertSame('اعتُمد حساب التسوية SA03 8000 0000 6080 1016 7519', $n->data['title']);
+        $this->assertSame('Settlement account SA03 8000 0000 6080 1016 7519 approved', $n->data['i18n']['en']['title']);
+
+        $this->app['auth']->forgetGuards();
+        $this->actingAs($this->owner)->post('/locale', ['locale' => 'en']);
+        $this->get(route('dashboard'))->assertOk()
+            ->assertSee('Settlement account SA03 8000 0000 6080 1016 7519 approved')->assertDontSee('اعتُمد حساب التسوية');
+
+        $this->app['auth']->forgetGuards();
+        \Laravel\Sanctum\Sanctum::actingAs($this->owner);
+        $this->withHeader('Accept-Language', 'en')->getJson('/api/v1/notifications')->assertOk()
+            ->assertJsonPath('data.0.title', 'Settlement account SA03 8000 0000 6080 1016 7519 approved');
+
+        // إشعار قديم بلا i18n يُعرض كما حُفظ
+        $n->update(['data' => array_diff_key($n->data, ['i18n' => 1])]);
+        $this->getJson('/api/v1/notifications')->assertJsonPath('data.0.title', 'اعتُمد حساب التسوية SA03 8000 0000 6080 1016 7519');
+    }
+
     public function test_pages_permissions_and_certificates(): void
     {
         $this->submit();

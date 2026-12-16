@@ -9,6 +9,8 @@ use Illuminate\Notifications\Notification;
 /** تحديث طلب خدمة من فريق المنصة (TAS-3147): بدء التنفيذ أو التنفيذ أو الرفض مع الاسترداد، بالبريد وفي الجرس */
 class ServiceOrderUpdate extends Notification
 {
+    use Concerns\LocalizedTexts;
+
     public function __construct(public ServiceOrder $order) {}
 
     public function via(object $notifiable): array
@@ -59,7 +61,7 @@ class ServiceOrderUpdate extends Notification
     public function toArray(object $notifiable): array
     {
         return [
-            'kind' => 'service_'.$this->order->status, 'title' => $this->title(), 'body' => $this->body(),
+            'kind' => 'service_'.$this->order->status, 'title' => $this->title(), 'body' => $this->body(), 'i18n' => $this->texts(),
             'ref_type' => 'service_order', 'ref_id' => $this->order->id,
             'tone' => match ($this->order->status) { 'done' => 'good', 'rejected' => 'bad', default => 'warn' },
         ];

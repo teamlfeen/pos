@@ -9,6 +9,8 @@ use Illuminate\Notifications\Notification;
 /** قرار المنصة في طلب فتح فئة نشاط (TAS-2972) أو طلب إضافة نشاط أو تغييره أو إيقافه (TAS-3141): بالبريد وفي الجرس */
 class SectorDecision extends Notification
 {
+    use Concerns\LocalizedTexts;
+
     public function __construct(public SectorRequest $req) {}
 
     public function via(object $notifiable): array
@@ -54,7 +56,7 @@ class SectorDecision extends Notification
     public function toArray(object $notifiable): array
     {
         return [
-            'kind' => 'sector_'.$this->req->status, 'title' => $this->title(), 'body' => $this->body(),
+            'kind' => 'sector_'.$this->req->status, 'title' => $this->title(), 'body' => $this->body(), 'i18n' => $this->texts(),
             'ref_type' => 'sector_request', 'ref_id' => $this->req->id,
             'tone' => $this->req->status === 'approved' ? 'good' : 'bad',
         ];

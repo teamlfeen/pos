@@ -10,6 +10,8 @@ use Illuminate\Notifications\Notification;
 /** انتهت التجربة المجانية ولم يُدفع الاشتراك (TAS-3386): طلب الدفع بالبريد وفي جرس التطبيق */
 class TrialEnded extends Notification
 {
+    use Concerns\LocalizedTexts;
+
     public function __construct(public Subscription $sub) {}
 
     public function via(object $notifiable): array
@@ -40,6 +42,6 @@ class TrialEnded extends Notification
 
     public function toArray(object $notifiable): array
     {
-        return ['kind' => 'trial_ended', 'title' => $this->title(), 'body' => $this->body(), 'ref_type' => 'subscription', 'ref_id' => $this->sub->id, 'tone' => 'bad'];
+        return ['kind' => 'trial_ended', 'title' => $this->title(), 'body' => $this->body(), 'i18n' => $this->texts(), 'ref_type' => 'subscription', 'ref_id' => $this->sub->id, 'tone' => 'bad'];
     }
 }

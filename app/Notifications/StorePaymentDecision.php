@@ -10,6 +10,8 @@ use Illuminate\Notifications\Notification;
 /** قرار المنصة في اعتماد المتجر للدفع الإلكتروني (TAS-2774): اعتماد أو رفض أو إيقاف. بالبريد وفي الجرس */
 class StorePaymentDecision extends Notification
 {
+    use Concerns\LocalizedTexts;
+
     /** @param  string  $action  approved | rejected | suspended */
     public function __construct(public OnlineStore $store, public string $action, public ?string $reason = null) {}
 
@@ -50,7 +52,7 @@ class StorePaymentDecision extends Notification
     public function toArray(object $notifiable): array
     {
         return [
-            'kind' => 'store_payments_'.$this->action, 'title' => $this->title(), 'body' => $this->body(),
+            'kind' => 'store_payments_'.$this->action, 'title' => $this->title(), 'body' => $this->body(), 'i18n' => $this->texts(),
             'ref_type' => 'store_payments', 'ref_id' => $this->store->id,
             'tone' => $this->action === 'approved' ? 'good' : 'bad',
         ];

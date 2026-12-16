@@ -9,6 +9,8 @@ use Illuminate\Notifications\Notification;
 /** تنبيه المالك قبل انتهاء التجربة أو الفترة المدفوعة: بالبريد وفي جرس التطبيق */
 class SubscriptionEnding extends Notification
 {
+    use Concerns\LocalizedTexts;
+
     public function __construct(public Subscription $sub) {}
 
     public function via(object $notifiable): array
@@ -55,6 +57,6 @@ class SubscriptionEnding extends Notification
 
     public function toArray(object $notifiable): array
     {
-        return ['kind' => 'subscription_ending', 'title' => $this->title(), 'body' => $this->body(), 'ref_type' => 'subscription', 'ref_id' => $this->sub->id, 'tone' => 'bad'];
+        return ['kind' => 'subscription_ending', 'title' => $this->title(), 'body' => $this->body(), 'i18n' => $this->texts(), 'ref_type' => 'subscription', 'ref_id' => $this->sub->id, 'tone' => 'bad'];
     }
 }

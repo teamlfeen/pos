@@ -9,6 +9,8 @@ use Illuminate\Notifications\Notification;
 /** قرار المنصة في توثيق المنشأة (TAS-2787): اعتماد الشارات أو رفضها بسبب. بالبريد وفي الجرس */
 class LegalDecision extends Notification
 {
+    use Concerns\LocalizedTexts;
+
     /** @param  string  $status  approved | rejected */
     public function __construct(public Establishment $est, public string $status, public ?string $reason = null) {}
 
@@ -43,7 +45,7 @@ class LegalDecision extends Notification
     public function toArray(object $notifiable): array
     {
         return [
-            'kind' => 'legal_'.$this->status, 'title' => $this->title(), 'body' => $this->body(),
+            'kind' => 'legal_'.$this->status, 'title' => $this->title(), 'body' => $this->body(), 'i18n' => $this->texts(),
             'ref_type' => 'legal', 'ref_id' => $this->est->id,
             'tone' => $this->status === 'approved' ? 'good' : 'bad',
         ];
