@@ -50,7 +50,7 @@ class OnlinePaymentsSectionTest extends TestCase
             ->assertSee('data-pay-row="card"', false)->assertSee('data-pay-row="tabby"', false)->assertSee('data-pay-row="tamara"', false)
             // البطاقات هي LFEEN Pay عند التاجر (طلب حسن 16/12): سطر واحد لا سطران
             ->assertDontSee('data-pay-row="lfeen"', false)->assertDontSee('data-pay-switch="lfeen"', false)->assertDontSee('مدى والبطاقات')
-            ->assertSee('data-pay-switch="card"', false)->assertSee('<bdi dir="ltr">LFEEN Pay</bdi>', false)->assertSee('مدى، فيزا، ماستركارد، Apple Pay')
+            ->assertSee('data-pay-switch="card"', false)->assertSee('<div class="flex flex-wrap items-center gap-2 font-semibold"><bdi dir="ltr" class="whitespace-nowrap">LFEEN Pay</bdi>', false)->assertSee('مدى، فيزا، ماستركارد، Apple Pay')
             ->assertDontSee('<h3 class="font-bold">الدفع الإلكتروني</h3>', false)->assertDontSee('وApple')->assertDontSee('وLFEEN');
         $acc = PaymentAccount::store($this->est);
         $this->assertNotNull($acc);
