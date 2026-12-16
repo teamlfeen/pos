@@ -21,7 +21,7 @@
             @can('settings')
                 <form method="POST" action="{{ route('digital.settings') }}" class="flex flex-wrap items-center gap-2">
                     @csrf @method('PUT')
-                    <select name="digital_send" class="input !w-auto" aria-label="{{ __('طريقة التوصيل') }}">@foreach (DigitalGoods::SENDS as $k => $label)<option value="{{ $k }}" @selected($send === $k)>{{ __($label) }}</option>@endforeach</select>
+                    <select name="digital_send" class="input !w-auto" required aria-label="{{ __('طريقة التوصيل') }}">@foreach (DigitalGoods::SENDS as $k => $label)<option value="{{ $k }}" @selected($send === $k)>{{ __($label) }}</option>@endforeach</select>
                     <button class="btn btn-primary !py-2">{{ __('حفظ') }}</button>
                 </form>
             @else
