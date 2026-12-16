@@ -149,7 +149,14 @@ class LfeenPaymentsMerchantsTest extends TestCase
     {
         StorePayoutAccount::query()->update(['status' => 'pending']);
         $this->actingAs($this->admin, 'platform')->get(route('admin.stores.show', $this->est))->assertOk()
-            ->assertSee('data-lfeen-missing', false)->assertSee(__('حساب تسوية معتمد من المنصة'))->assertDontSee('data-lfeen-register', false);
+            ->assertDontSee('data-lfeen-missing', false)->assertDontSee('data-lfeen-register', false)
+            // BUG-4209: الحساب الذي أرسله التاجر ظاهر بحالته، ويُعتمد من مكانه
+            ->assertSee('data-lfeen-account="pending"', false)->assertSee('وهو بانتظار اعتمادك')->assertSee('SA03 8000 0000 6080 1016 7519')
+            ->assertSee('data-lfeen-approve-account', false)->assertSee('?tab=accounts', false);
+        StorePayoutAccount::query()->update(['status' => 'rejected', 'reason' => 'الشهادة غير واضحة']);
+        $this->actingAs($this->admin, 'platform')->get(route('admin.stores.show', $this->est))->assertOk()
+            ->assertSee('data-lfeen-account="rejected"', false)->assertSee('الشهادة غير واضحة')->assertDontSee('data-lfeen-approve-account', false);
+        StorePayoutAccount::query()->update(['status' => 'pending', 'reason' => null]);
 
         // اعتماد الحساب والرقم الموحد ناقص: لا تسجيل
         $this->est->forceFill(['cr_number' => '123'])->save();

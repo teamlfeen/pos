@@ -20932,5 +20932,9 @@
     "التسجيل في LFEEN Pay (تلقائي خلال ساعة)": "Registration with LFEEN Pay (automatic within an hour)",
     "الدفع بحساب المنصة بانتظار التفعيل": "Payments through the platform account are awaiting activation",
     "لا تظهر طرق الدفع بحساب المنصة لعملائك حتى تكتمل هذه الخطوات، ويصلك تنبيه حين يعمل.": "Platform-account payment methods are hidden from your customers until these steps are done. You will be notified when it works.",
-    "أكمل التفعيل": "Complete activation"
+    "أكمل التفعيل": "Complete activation",
+    "رفضت المنصة حساب التسوية، وينتظر أن يرسل التاجر حسابًا صحيحًا.": "The platform rejected the payout account; waiting for the merchant to send a valid one.",
+    "أرسل التاجر حساب التسوية في :date، وهو بانتظار اعتمادك. تُسجَّل المنشأة لدى لفين خلال ساعة من اعتماده.": "The merchant sent the payout account on :date and it is awaiting your approval. The business is registered with Lfeen within an hour of approval.",
+    "التحقق من البنك": "Bank verification",
+    "المراجعة والرفض في مدفوعات المتاجر": "Review or reject in Store payments"
 }

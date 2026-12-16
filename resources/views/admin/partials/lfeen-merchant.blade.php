@@ -20,8 +20,36 @@
     </div>
     <p class="mt-1 text-sm text-slate-500">{{ __('اعتماد حساب التسوية هنا هو القرار الوحيد: تُسجَّل المنشأة لدى لفين تلقائيًا من بياناتها الموثقة (الاسم، والسجل التجاري أو وثيقة العمل الحر، والرقم الضريبي، والآيبان المعتمد، وبريد المالك)، وأي تغيير فيها يصل وحده. وقرار لفين بالتقييد أو الإيقاف يصل بإشعار ويظهر للتاجر.') }}</p>
 
+    {{-- حساب التسوية الذي أرسله التاجر وينتظر قرار المنصة (BUG-4209): يُعرض هنا بحالته وتحقق البنك، ويُعتمد من مكانه --}}
+    @php
+        $lpAcc = $lpLink?->registered() ? null : \App\Services\PayoutAccounts::for($store->id);
+        $lpAcc = $lpAcc?->isApproved() ? null : $lpAcc;
+        $lpMissing = $lpAcc ? array_values(array_diff($lpMissing, [__('حساب تسوية معتمد من المنصة')])) : $lpMissing;
+    @endphp
     @if ($lpMissing && ! $lpLink?->registered())
         <p class="mt-3 rounded-lg bg-amber-50 p-2.5 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200" data-lfeen-missing>{{ __('تُسجَّل المنشأة تلقائيًا عند استكمال: :list.', ['list' => implode('، ', $lpMissing)]) }}</p>
+    @endif
+    @if ($lpAcc)
+        <div class="mt-3 rounded-xl border border-slate-200 p-4 text-sm dark:border-slate-800" data-lfeen-account="{{ $lpAcc->status }}">
+            <p class="font-semibold">
+                @if ($lpAcc->status === 'rejected') {{ __('رفضت المنصة حساب التسوية، وينتظر أن يرسل التاجر حسابًا صحيحًا.') }}
+                @else {!! __('أرسل التاجر حساب التسوية في :date، وهو بانتظار اعتمادك. تُسجَّل المنشأة لدى لفين خلال ساعة من اعتماده.', ['date' => '<bdi dir="ltr" class="tabular-nums">'.e($lpAcc->submitted_at?->timezone($lpTz)->format('Y-m-d H:i') ?? '—').'</bdi>']) !!}
+                @endif
+            </p>
+            <dl class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_auto_1fr_auto] lg:gap-x-6">
+                <div class="min-w-0"><dt class="text-xs text-slate-500">{{ __('صاحب الحساب') }}</dt><dd class="break-words">{{ $lpAcc->holder }}</dd></div>
+                <div class="min-w-0"><dt class="text-xs text-slate-500">{{ __('الآيبان') }}</dt><dd><bdi dir="ltr" class="whitespace-nowrap font-mono">{{ $lpAcc->ibanFormatted() }}</bdi></dd></div>
+                <div class="min-w-0"><dt class="text-xs text-slate-500">{{ __('التحقق من البنك') }}</dt><dd><span class="badge {{ $lpAcc->verifyBadge() }}" data-lfeen-account-verify="{{ $lpAcc->verify_status ?? 'none' }}">{{ $lpAcc->verifyLabel(false) }}</span></dd></div>
+                <div class="min-w-0"><dt class="text-xs text-slate-500">{{ __('شهادة الآيبان') }}</dt><dd>@if ($lpAcc->certificate_path)<a data-preview data-preview-title="{{ __('شهادة الآيبان') }}" class="underline" href="{{ route('admin.store-payments.account.certificate', $store) }}" target="_blank" rel="noopener">{{ __('فتح الشهادة') }}</a>@else<span class="badge badge-warn">{{ __('لم تُرفق') }}</span>@endif</dd></div>
+            </dl>
+            @if ($lpAcc->status === 'rejected' && $lpAcc->reason)<p class="mt-3 text-slate-600 dark:text-slate-300">{{ __('السبب المُبلغ للتاجر: :reason', ['reason' => $lpAcc->reason]) }}</p>@endif
+            <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
+                @if ($lpAcc->status === 'pending' && $lpAcc->verify_status !== \App\Payments\IbanVerification::MISMATCH && auth('platform')->user()?->allows('store_payments', 'manage'))
+                    <form method="POST" action="{{ route('admin.store-payments.account', $store) }}" data-lfeen-approve-account>@csrf<input type="hidden" name="action" value="approve"><button class="btn btn-primary !py-1.5 text-sm">{{ __('اعتماد الحساب') }}</button></form>
+                @endif
+                <a href="{{ route('admin.store-payments.index', ['tab' => 'accounts']) }}" class="btn btn-ghost border border-slate-300 !py-1.5 text-sm dark:border-slate-700">{{ __('المراجعة والرفض في مدفوعات المتاجر') }}</a>
+            </div>
+        </div>
     @endif
     @if ($lpLink?->last_error)
         <p class="mt-3 rounded-lg bg-rose-50 p-2.5 text-sm text-rose-800 dark:bg-rose-500/10 dark:text-rose-200" data-lfeen-error>
