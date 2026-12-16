@@ -47,8 +47,10 @@ class OnlinePaymentsSectionTest extends TestCase
             ->assertSee('الدفع الإلكتروني')->assertDontSee('data-cod-box', false)
             // قائمة واحدة، سطر لكل طريقة بزر تشغيله (TAS-3499، «ليه ثلاث»): لا بطاقات إضافات ولا جدول ثانٍ ولا قسم LFEEN Pay مكرر
             ->assertDontSee('data-pay-addons', false)->assertDontSee('الحساب لكل طريقة')->assertDontSee('data-lfeen-settings', false)
-            ->assertSee('data-pay-row="card"', false)->assertSee('data-pay-row="tabby"', false)->assertSee('data-pay-row="tamara"', false)->assertSee('data-pay-row="lfeen"', false)
-            ->assertSee('data-pay-switch="card"', false)->assertSee('مدى والبطاقات')
+            ->assertSee('data-pay-row="card"', false)->assertSee('data-pay-row="tabby"', false)->assertSee('data-pay-row="tamara"', false)
+            // البطاقات هي LFEEN Pay عند التاجر (طلب حسن 16/12): سطر واحد لا سطران
+            ->assertDontSee('data-pay-row="lfeen"', false)->assertDontSee('data-pay-switch="lfeen"', false)->assertDontSee('مدى والبطاقات')
+            ->assertSee('data-pay-switch="card"', false)->assertSee('<bdi dir="ltr">LFEEN Pay</bdi>', false)->assertSee('مدى، فيزا، ماستركارد، Apple Pay')
             ->assertDontSee('<h3 class="font-bold">الدفع الإلكتروني</h3>', false)->assertDontSee('وApple')->assertDontSee('وLFEEN');
         $acc = PaymentAccount::store($this->est);
         $this->assertNotNull($acc);
@@ -95,12 +97,18 @@ class OnlinePaymentsSectionTest extends TestCase
         $this->put(route('online-payments.switch', 'tamara'), ['on' => 0]);
         $this->assertNotContains('store_bnpl', $acc->fresh()->addons);
 
-        // البطاقات وLFEEN Pay
-        $this->put(route('online-payments.switch', 'card'), ['on' => 1]);
+        // سطر LFEEN Pay يشغّل البطاقات وروابطها معًا ويوقفهما معًا
+        $this->put(route('online-payments.switch', 'card'), ['on' => 1])->assertSessionHas('status', 'شُغّلت «LFEEN Pay».');
         $this->assertTrue($on('card'));
-        $this->put(route('online-payments.switch', 'lfeen'), ['on' => 1]);
         $this->assertContains(LfeenPay::ADDON, $acc->fresh()->addons);
-        $this->get(route('online-payments.index'))->assertOk()->assertSee('data-pay-switch="lfeen">إيقاف', false);
+        $this->get(route('online-payments.index'))->assertOk()->assertSee('data-pay-switch="card">إيقاف', false)->assertSee('data-lp-setup', false);
+        $this->put(route('online-payments.switch', 'card'), ['on' => 0]);
+        $this->assertFalse($on('card'));
+        $this->assertNotContains(LfeenPay::ADDON, $acc->fresh()->addons ?? []);
+        // الاسم القديم للسطر يعمل مثله
+        $this->put(route('online-payments.switch', 'lfeen'), ['on' => 1]);
+        $this->assertTrue($on('card'));
+        $this->assertContains(LfeenPay::ADDON, $acc->fresh()->addons);
         $this->put(route('online-payments.switch', 'cod'), ['on' => 1])->assertNotFound();
     }
 

@@ -26,7 +26,11 @@ class OnlinePaymentsController extends Controller
         return $pages->paymentsPage($request, $store, true);
     }
 
-    /** الطرق في قائمة الصفحة الواحدة (طلب حسن 15/12): سطر لكل طريقة يُشغَّل ويُوقف وحده */
+    /**
+     * الطرق في قائمة الصفحة الواحدة (طلب حسن 15/12): سطر لكل طريقة يُشغَّل ويُوقف وحده.
+     * البطاقات (مدى وفيزا وماستركارد وApple Pay) هي LFEEN Pay عند التاجر (طلب حسن 16/12): سطر واحد يشغّل الدفع بالبطاقة
+     * وروابط LFEEN Pay معًا، و'lfeen' اسم قديم للسطر نفسه.
+     */
     public const SWITCHES = ['card', 'tabby', 'tamara', 'lfeen'];
 
     /**
@@ -39,27 +43,28 @@ class OnlinePaymentsController extends Controller
         $store = PaymentAccount::ensure($request->user()->establishment);
         abort_unless($store, 404);
         $on = $request->boolean('on');
-        $key = $method === 'lfeen' ? LfeenPay::ADDON : StorePayments::METHODS[$method][1];
+        $method = $method === 'lfeen' ? 'card' : $method;
+        $key = StorePayments::METHODS[$method][1];
         $addonOn = in_array($key, Addons::storeEnabled($store), true);
         if ($on && ! $addonOn && ($error = StoreAddonController::cannotEnable($store, $key))) {
             return back()->with('error', $error);
         }
-        if ($method !== 'lfeen') {
-            $settings = (array) ($store->payment_settings ?? []);
-            $siblings = array_keys(array_filter(StorePayments::METHODS, fn ($m) => $m[1] === $key));
-            foreach ($siblings as $m) {
-                if ($m !== $method && $on && ! $addonOn && ! isset($settings[$m])) {
-                    $settings[$m] = ['on' => false, 'mode' => 'platform'];
-                }
+        $settings = (array) ($store->payment_settings ?? []);
+        $siblings = array_keys(array_filter(StorePayments::METHODS, fn ($m) => $m[1] === $key));
+        foreach ($siblings as $m) {
+            if ($m !== $method && $on && ! $addonOn && ! isset($settings[$m])) {
+                $settings[$m] = ['on' => false, 'mode' => 'platform'];
             }
-            $settings[$method] = ['on' => $on] + (array) ($settings[$method] ?? []) + ['mode' => 'platform'];
-            $store->update(['payment_settings' => $settings]);
-            $anyOn = collect($siblings)->contains(fn ($m) => StorePayments::setting($store, $m)['on'] ?? true);
-            StoreAddonController::setAddon($store, $key, $on || ($addonOn && $anyOn));
-        } else {
-            StoreAddonController::setAddon($store, $key, $on);
         }
-        $name = ['card' => __('مدى والبطاقات'), 'tabby' => __('تابي'), 'tamara' => __('تمارا'), 'lfeen' => 'LFEEN Pay'][$method];
+        $settings[$method] = ['on' => $on] + (array) ($settings[$method] ?? []) + ['mode' => 'platform'];
+        $store->update(['payment_settings' => $settings]);
+        $anyOn = collect($siblings)->contains(fn ($m) => StorePayments::setting($store, $m)['on'] ?? true);
+        StoreAddonController::setAddon($store, $key, $on || ($addonOn && $anyOn));
+        // روابط LFEEN Pay تتبع البطاقات: تعمل معها إن أتاحتها المنصة، وتتوقف بإيقافها
+        if ($method === 'card' && (! $on || ! StoreAddonController::cannotEnable($store, LfeenPay::ADDON))) {
+            StoreAddonController::setAddon($store, LfeenPay::ADDON, $on);
+        }
+        $name = ['card' => 'LFEEN Pay', 'tabby' => __('تابي'), 'tamara' => __('تمارا')][$method];
 
         return back()->with('status', $on ? __('شُغّلت «:name».', ['name' => $name]) : __('أُوقفت «:name».', ['name' => $name]));
     }

@@ -20902,5 +20902,8 @@
     "رابط دفع للطلب يدفعه شخص آخر": "A payment link for an order, paid by someone else",
     "تعمل حين تعمل البطاقات": "Works once cards work",
     "شُغّلت «:name».": "“:name” is on.",
-    "أُوقفت «:name».": "“:name” is off."
+    "أُوقفت «:name».": "“:name” is off.",
+    "مدى، فيزا، ماستركارد، Apple Pay: في إتمام الطلب ورابط الدفع": "mada, Visa, Mastercard, Apple Pay: at checkout and by payment link",
+    "LFEEN Pay (مدى، فيزا، ماستركارد، Apple Pay)، وتابي وتمارا، لكل قنوات البيع: رابط الدفع في نقطة البيع، والعربون والحجوزات، والمتجر الإلكتروني إن وُجد.": "LFEEN Pay (mada, Visa, Mastercard, Apple Pay), Tabby and Tamara for every sales channel: the payment link at the point of sale, deposits and bookings, and the online store if you have one.",
+    "رابط الطلب": "Order link"
 }

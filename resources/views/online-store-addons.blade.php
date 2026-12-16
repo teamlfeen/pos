@@ -10,7 +10,7 @@
     // الصفحات الثلاث من قالب واحد (TAS-2954): الإضافات، والدفع الإلكتروني، والشحن والتوصيل
     $part ??= 'addons';
     $standalone ??= false;
-    [$pTitle, $pSub] = $standalone ? [__('الدفع الإلكتروني'), __('مدى والبطاقات مع Apple Pay، وتابي وتمارا، ورابط LFEEN Pay، لكل قنوات البيع: رابط الدفع في نقطة البيع، والعربون والحجوزات، والمتجر الإلكتروني إن وُجد.')] : [
+    [$pTitle, $pSub] = $standalone ? [__('الدفع الإلكتروني'), __('LFEEN Pay (مدى، فيزا، ماستركارد، Apple Pay)، وتابي وتمارا، لكل قنوات البيع: رابط الدفع في نقطة البيع، والعربون والحجوزات، والمتجر الإلكتروني إن وُجد.')] : [
         'addons' => [__('إضافات المتجر'), __('فعّل ما يحتاجه متجرك الإلكتروني من الإضافات. المدفوعة منها باشتراك المنشأة، وتُفعَّل لكل متجر على حدة.')],
         'payments' => [__('طرق الدفع'), __('طرق الدفع في متجرك: الدفع عند الاستلام، والدفع الإلكتروني بالبطاقات ومعها Apple Pay، وتابي وتمارا، بحساب المنصة أو بحسابك الخاص.')],
         'shipping' => [__('الشحن والتوصيل'), __('الاستلام من الفرع، ومناطق التوصيل برسومها، وشركات الشحن بأسعارها.')],
@@ -323,7 +323,10 @@
                 $canSwitch = $isOwner || auth()->user()->can('settings');
                 $offered = fn ($key) => in_array($key, $enabled, true) || (\App\Support\Addons::STORE[$key][4] && \App\Support\AddonPolicy::offered($est, $key));
                 $payRows = $standalone ? array_values(array_filter(array_keys(StorePayments::METHODS), fn ($m) => $offered(StorePayments::METHODS[$m][1]))) : $payOn;
-                $payHints = ['card' => __('ادفع الآن'), 'tabby' => __('قسّمها على دفعات'), 'tamara' => __('قسّمها على دفعات')];
+                $payHints = ['card' => __('مدى، فيزا، ماستركارد، Apple Pay: في إتمام الطلب ورابط الدفع'), 'tabby' => __('قسّمها على دفعات'), 'tamara' => __('قسّمها على دفعات')];
+                // البطاقات هي LFEEN Pay عند التاجر (طلب حسن 16/12): سطر واحد، وإعداد الرابط زر فيه
+                $lfOn = in_array(\App\Services\LfeenPay::ADDON, $enabled, true);
+                $lfSet = \App\Services\LfeenPay::settings($store);
             @endphp
             @if ($apNeed || $apStopped || $apSt === 'pending')
                 <div @class(['card mb-3 flex flex-col gap-3 sm:flex-row sm:items-start', 'border-emerald-300 dark:border-emerald-800' => $apLive, 'border-amber-300 dark:border-amber-800' => ! $apLive && ! $apStopped, 'border-rose-300 dark:border-rose-800' => $apStopped]) data-approval-box="{{ $apLive ? 'live' : ($apSt && $apSt !== 'active' ? $apSt : 'missing') }}">
@@ -368,7 +371,7 @@
                                 $vals = ['on' => $ps['on'] ?? true, 'mode' => $ps['mode'] ?? 'platform', 'live' => $ps['live'] ?? true, 'merchant_code' => $ps['merchant_code'] ?? '', 'public_key' => $ps['public_key'] ?? '', 'entities[mada]' => $ps['entities']['mada'] ?? '', 'entities[card]' => $ps['entities']['card'] ?? '', 'entities[applepay]' => $ps['entities']['applepay'] ?? '', 'pay_method' => $m];
                             @endphp
                             <tr data-pay-row="{{ $m }}">
-                                <td class="whitespace-nowrap"><div class="flex items-center gap-2 font-semibold">{{ $standalone && $m === 'card' ? __('مدى والبطاقات') : __(StorePayments::METHODS[$m][0]) }} @include('store.pay-icons', ['only' => $m === 'card' ? ['mada', 'visa', 'mastercard', 'applepay'] : [$m], 'wrap' => false])</div>@if ($standalone)<div class="text-xs text-slate-500">{{ $payHints[$m] }}</div>@endif</td>
+                                <td class="whitespace-nowrap"><div class="flex items-center gap-2 font-semibold">@if ($standalone && $m === 'card')<bdi dir="ltr">LFEEN Pay</bdi>@else{{ __(StorePayments::METHODS[$m][0]) }}@endif @include('store.pay-icons', ['only' => $m === 'card' ? ['mada', 'visa', 'mastercard', 'applepay'] : [$m], 'wrap' => false])</div>@if ($standalone)<div class="text-xs text-slate-500">{{ $payHints[$m] }}</div>@endif</td>
                                 <td class="whitespace-nowrap text-sm">{{ ($ps['mode'] ?? 'platform') === 'own' ? __('حسابي الخاص') : __('حساب المنصة') }}@if (($ps['mode'] ?? '') === 'own' && \App\Services\StorePayments::sandbox($store, $m)) <span class="badge badge-warn" data-sandbox>{{ __('بيئة التجربة') }}</span>@endif
                                     @if (($ps['mode'] ?? '') === 'own' && $m !== 'card')
                                         {{-- نتيجة «تحقق من المفاتيح» (TAS-3011) --}}
@@ -397,35 +400,15 @@
                                         @endif
                                         <button type="button" class="underline" onclick="openForm('dlg-pay', {{ json_encode($vals) }}, '{{ route('online-stores.payments.update', [$store, $m]) }}')">{{ __('إعداد') }}</button>
                                     @endif
+                                    @if ($standalone && $m === 'card' && $lfOn)
+                                        <button type="button" class="underline" data-lp-setup onclick="openForm('dlg-lfeen', {{ json_encode(['methods' => $lfSet['methods'], 'minutes' => $lfSet['minutes'], 'customer' => $lfSet['customer']]) }}, '{{ route('online-stores.lfeen-pay.update', $store) }}')">{{ __('رابط الطلب') }}</button>
+                                    @endif
                                     @if ($standalone && $canSwitch)
                                         @include('partials.pay-switch', ['method' => $m, 'on' => $addonOn && ($ps['on'] ?? true)])
                                     @endif
                                 </div></td>
                             </tr>
                         @endforeach
-                        @if ($standalone && $offered(\App\Services\LfeenPay::ADDON))
-                            @php
-                                $lfOn = in_array(\App\Services\LfeenPay::ADDON, $enabled, true);
-                                $lfLive = $lfOn && app(\App\Services\LfeenPay::class)->methods($store) !== [];
-                                $lfSet = \App\Services\LfeenPay::settings($store);
-                            @endphp
-                            <tr data-pay-row="lfeen">
-                                <td class="whitespace-nowrap"><div class="font-semibold"><bdi dir="ltr">LFEEN Pay</bdi></div><div class="text-xs text-slate-500">{{ __('رابط دفع للطلب يدفعه شخص آخر') }}</div></td>
-                                <td class="whitespace-nowrap text-sm">{{ __('حساب المنصة') }}</td>
-                                <td class="whitespace-nowrap">
-                                    @if (! $lfOn)<span class="badge" data-pay-off>{{ __('متوقفة') }}</span>
-                                    @elseif ($lfLive)<span class="badge badge-good">{{ __('تظهر للعميل') }}</span>
-                                    @else<span class="badge badge-warn" data-lp-off>{{ __('تعمل حين تعمل البطاقات') }}</span>
-                                    @endif
-                                </td>
-                                <td class="whitespace-nowrap text-end text-sm"><div class="flex items-center justify-end gap-3">
-                                    @if ($lfOn)
-                                        <button type="button" class="underline" onclick="openForm('dlg-lfeen', {{ json_encode(['methods' => $lfSet['methods'], 'minutes' => $lfSet['minutes'], 'customer' => $lfSet['customer']]) }}, '{{ route('online-stores.lfeen-pay.update', $store) }}')">{{ __('إعداد') }}</button>
-                                    @endif
-                                    @if ($canSwitch)@include('partials.pay-switch', ['method' => 'lfeen', 'on' => $lfOn])@endif
-                                </div></td>
-                            </tr>
-                        @endif
                     </tbody>
                 </table>
             </div>
