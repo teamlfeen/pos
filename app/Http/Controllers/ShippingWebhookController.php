@@ -91,7 +91,7 @@ class ShippingWebhookController extends Controller
         $status = Torod::status($data['status']);
         $text = $data['torod_description_ar'] ?? $data['description'] ?? $data['torod_description'] ?? Carrier::STATUSES[$status ?? ''] ?? $data['status'];
         $events = $order->shipment_events ?? [];
-        $at = $data['date_time'] ?? now()->toIso8601String();
+        $at = Torod::time($data['date_time'] ?? null) ?? now()->toIso8601String();
         if (! collect($events)->contains(fn ($e) => ($e['at'] ?? null) === $at && ($e['text'] ?? null) === $text)) {
             $events[] = ['at' => $at, 'text' => $text];
         }

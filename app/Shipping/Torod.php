@@ -5,6 +5,7 @@ namespace App\Shipping;
 use App\Models\Branch;
 use App\Models\OnlineOrder;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
@@ -349,9 +350,10 @@ class Torod extends Carrier
     public function track(string $awb): array
     {
         $data = $this->call('post', 'order/track', ['tracking_id' => $awb])['data'] ?? [];
+        // الحدث لدى طرود: event_time («Dec 14, 2026 08:01 PM» بتوقيت السعودية) وevent_desc، و«status» عام (Shipped) لا يصلح نصًا (BUG-4247)
         $events = collect($data['tracking_data'] ?? [])->filter(fn ($e) => is_array($e))->map(fn ($e) => [
-            'at' => $e['date_time'] ?? $e['date'] ?? $e['created_at'] ?? null,
-            'text' => (string) ($e['torod_description_ar'] ?? $e['description'] ?? $e['status'] ?? $e['current_status'] ?? ''),
+            'at' => self::time($e['event_time'] ?? $e['date_time'] ?? $e['date'] ?? $e['created_at'] ?? null),
+            'text' => trim((string) ($e['torod_description_ar'] ?? $e['event_desc'] ?? $e['description'] ?? $e['status_code'] ?? $e['status'] ?? $e['current_status'] ?? '')),
             'city' => $e['city'] ?? $e['location'] ?? null,
         ])->filter(fn ($e) => $e['text'] !== '')->sortBy(fn ($e) => (string) $e['at'])->values()->all();
         if (! $events && filled($data['current_status'] ?? null)) {
@@ -359,6 +361,19 @@ class Torod extends Carrier
         }
 
         return ['status' => filled($data['shipment_status'] ?? null) ? self::status((string) $data['shipment_status']) : null, 'events' => $events];
+    }
+
+    /** وقت حدث من طرود (بلا منطقة زمنية = توقيت السعودية) بصيغة ISO لترتيب السجل وعرضه؛ null إن لم يُفهم */
+    public static function time(mixed $v): ?string
+    {
+        if (! is_string($v) || trim($v) === '') {
+            return null;
+        }
+        try {
+            return Carbon::parse($v, 'Asia/Riyadh')->toIso8601String();
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /** حالة طرود (مثل READY_FOR_PICKUP وIN_TRANSIT وDELIVERED) → الحالة الموحدة؛ null للإلغاء */

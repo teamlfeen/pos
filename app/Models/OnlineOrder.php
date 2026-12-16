@@ -49,7 +49,15 @@ class OnlineOrder extends Model
         // وصول الشحنة (BUG-4247): من التتبع الآلي أو إشعار الشركة أو التحديث اليدوي، يُسجَّل وقت التوصيل مرة واحدة
         static::saving(function (OnlineOrder $order) {
             if ($order->shipping_carrier_id && $order->isDirty('shipment_status') && $order->shipment_status === 'delivered' && ! $order->delivered_at) {
-                $order->delivered_at = now();
+                // وقت آخر حدث في سجل الشحنة (حدث التسليم لدى الشركة)، وإلا وقت معرفتنا به
+                $last = collect($order->shipment_events ?? [])->pluck('at')->filter()->map(function ($at) {
+                    try {
+                        return \Illuminate\Support\Carbon::parse($at);
+                    } catch (\Throwable) {
+                        return null;
+                    }
+                })->filter(fn ($at) => $at && ! $at->isFuture())->max();
+                $order->delivered_at = $last ?? now();
             }
         });
     }

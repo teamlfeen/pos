@@ -175,6 +175,31 @@ class TorodShippingTest extends TestCase
         $this->assertSame(1, collect(Http::recorded())->filter(fn ($p) => str_ends_with($p[0]->url(), '/token'))->count());
     }
 
+    public function test_tracking_reads_torod_event_fields_and_takes_delivery_time_from_the_delivered_event(): void
+    {
+        $c = $this->carrier();
+        $order = $this->acceptedOrder($c);
+        $ok = fn (array $data) => Http::response(['status' => true, 'code' => 200, 'message' => 'ok', 'data' => $data]);
+        // شكل رد طرود الفعلي (الطلب TEST-4010-1 على الإنتاج، BUG-4247): الأحدث أولًا، وstatus عام «Shipped»
+        $this->fakeTorod(['*/order/track' => $ok(['shipment_status' => 'DELIVERED', 'current_status' => 'Delivered', 'tracking_data' => [
+            ['event_time' => 'Dec 14, 2026 08:01 PM', 'event_desc' => 'Delivered. Received By Abdulaziz', 'status_code' => 'Delivered', 'status' => 'Delivered', 'shipment_status' => 'DELIVERED'],
+            ['event_time' => 'Dec 14, 2026 04:01 PM', 'event_desc' => 'Out for Delivery', 'status_code' => 'Out for Delivery', 'status' => 'Shipped', 'shipment_status' => 'IN_TRANSIT'],
+            ['event_time' => 'Dec 13, 2026 09:01 PM', 'event_desc' => 'Shipment Picked up from the shipper. ', 'status_code' => 'Picked Up', 'status' => 'Shipped', 'shipment_status' => 'IN_TRANSIT'],
+        ]])]);
+        $this->post(route('online-orders.action', [$order, 'ship']))->assertSessionHasNoErrors();
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-17 00:30', 'Asia/Riyadh'));
+        $this->post(route('online-orders.action', [$order, 'track']))->assertSessionHasNoErrors();
+        $order->refresh();
+
+        $this->assertSame('delivered', $order->shipment_status);
+        $this->assertSame(['Shipment Picked up from the shipper.', 'Out for Delivery', 'Delivered. Received By Abdulaziz'], array_column($order->shipment_events, 'text'));
+        $this->assertSame('2026-12-13T21:01:00+03:00', $order->shipment_events[0]['at']);
+        // وقت التوصيل وقت حدث التسليم لدى الشركة، لا وقت التتبع
+        $this->assertTrue($order->delivered_at->equalTo(\Illuminate\Support\Carbon::parse('2026-12-14 20:01', 'Asia/Riyadh')));
+        $this->assertSame('delivered', $order->stage());
+        $this->get(route('online-orders.show', $order))->assertOk()->assertDontSee('>Shipped<', false)->assertSee('Received By Abdulaziz');
+    }
+
     public function test_quotes_list_and_chosen_courier_and_manual_mode(): void
     {
         $c = $this->carrier(['courier' => 'manual', 'type' => 'normal']);
