@@ -18,7 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(\App\Http\Middleware\SandboxMarker::class);
         $middleware->append(\App\Http\Middleware\LegacyBrowserScripts::class);
         $middleware->web(prepend: [\App\Http\Middleware\ResolveStoreDomain::class]);
-        $middleware->web(append: [\App\Http\Middleware\RenewRememberCookie::class, \App\Http\Middleware\EnsureDomainUser::class, \App\Http\Middleware\EnsurePreviewActive::class, \App\Http\Middleware\SetLocale::class, \App\Http\Middleware\EnsureSubscriptionActive::class, \App\Http\Middleware\EnsureAddonEnabled::class, \App\Http\Middleware\EnsureRoutePermission::class]);
+        $middleware->web(append: [\App\Http\Middleware\RenewRememberCookie::class, \App\Http\Middleware\EnsureDomainUser::class, \App\Http\Middleware\EnsurePreviewActive::class, \App\Http\Middleware\SetLocale::class, \App\Http\Middleware\EnsureSubscriptionActive::class, \App\Http\Middleware\EnsureAddonEnabled::class, \App\Http\Middleware\EnsureStockSites::class, \App\Http\Middleware\EnsureRoutePermission::class]);
         // اللغة قبل ربط النماذج، فصفحة 404 لنموذج غير موجود تظهر بلغة المستخدم
         $middleware->prependToPriorityList(before: \Illuminate\Routing\Middleware\SubstituteBindings::class, prepend: \App\Http\Middleware\SetLocale::class);
         $middleware->api(prepend: [\App\Http\Middleware\ApiLocale::class]);

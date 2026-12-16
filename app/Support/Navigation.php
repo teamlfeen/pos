@@ -22,6 +22,8 @@ class Navigation
         $storeCtx = $inSettings && Addons::on($u->establishment, 'online_store') ? StoreNav::current($u) : null;
         // بلا رقم ضريبي لا تظهر الضرائب ولا الفوترة الإلكترونية (طلب حسن #120): تظهران بعد إضافته في بيانات المنشأة
         $hasVat = filled($u->establishment?->vat_number);
+        // تحويل المخزون وطلباته لمنشأة لها فرعان فعليان على الأقل، فلا تُحسب الفروع السحابية (TAS-3532)
+        $transfers = StockSites::canTransfer($u->establishment);
         $groups = $inSettings ? [
             '' => [
                 ['settings.home', 'نظرة عامة', 'M4 5h7v7H4zM13 5h7v4h-7zM13 11h7v8h-7zM4 14h7v5H4z', true],
@@ -100,7 +102,7 @@ class Navigation
             'الطلبات' => [
                 ['online-orders.index', 'طلبات المتجر الإلكتروني', 'M3 9l1.5-5h15L21 9M3 9h18M3 9a3 3 0 006 0 3 3 0 006 0 3 3 0 006 0M5 12v8h14v-8M10 20v-5h4v5', $u->can('sell')],
                 ['invoice-requests.index', 'طلبات الفواتير', 'M8 10h8M8 14h5M5 4h14v16H5z', $u->can('request-invoice')],
-                ['transfer-requests.index', 'طلبات التحويل', 'M4 7h12l-3-3M20 17H8l3 3M9 12h6', $u->can('stock') || $u->can('request-purchase')],
+                ['transfer-requests.index', 'طلبات التحويل', 'M4 7h12l-3-3M20 17H8l3 3M9 12h6', $transfers && ($u->can('stock') || $u->can('request-purchase'))],
                 ['purchase-requests.index', 'طلبات الشراء الداخلية', 'M9 5h6M9 3h6v4H9zM6 5H5v16h14V5h-1M12 11v6M9 14h6', $u->can('purchase') || $u->can('request-purchase')],
             ],
             'العملاء والعروض' => [
@@ -167,7 +169,7 @@ class Navigation
             'المخزون' => [
                 ['products', 'الأصناف والمخزون', 'M20 7l-8-4-8 4m16 0v10l-8 4m8-14l-8 4m0 10L4 17V7m8 14V11', true],
                 ['stock-counts.index', 'جرد المخزون', 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4', $u->can('stock-count')],
-                ['transfers.index', 'تحويل المخزون', 'M7 7h13l-3-3M17 17H4l3 3', $u->can('stock-transfer')],
+                ['transfers.index', 'تحويل المخزون', 'M7 7h13l-3-3M17 17H4l3 3', $transfers && $u->can('stock-transfer')],
                 ['stock-orders.index', 'التعبئة والإنتاج والإتلاف', 'M4 7l8-4 8 4-8 4zM4 7v10l8 4 8-4V7M12 11v10', $u->can('stock-orders')],
                 ['labels.index', 'ملصقات الباركود', 'M4 6v12M7 6v12M10 6v12M13 6v12M17 6v12M20 6v12', $u->can('stock') || $u->can('purchase')],
                 ['serials.index', 'الأرقام التسلسلية', 'M8 3h8a1 1 0 011 1v16a1 1 0 01-1 1H8a1 1 0 01-1-1V4a1 1 0 011-1zm2 15h4M10 7h4m-4 3h4', $u->can('stock') || $u->can('sell')],

@@ -2,7 +2,9 @@
 <x-layouts.app :title="__('الأدوار والصلاحيات')">
     @php
         $pages = Permissions::pages();
-        $tree = collect(Permissions::SECTIONS)->map(fn ($s, $key) => ['label' => $s[0], 'pages' => collect($s[1])->keys()->filter(fn ($p) => Permissions::actionsOf($p))->values()]);
+        // تحويل المخزون وطلباته لا يظهران لمنشأة بفرع فعلي واحد (TAS-3532)، وصلاحياتهما المحفوظة تبقى عند الحفظ
+        $hiddenPages = \App\Support\StockSites::hiddenPages(auth()->user()->establishment);
+        $tree = collect(Permissions::SECTIONS)->map(fn ($s, $key) => ['label' => $s[0], 'pages' => collect($s[1])->keys()->filter(fn ($p) => Permissions::actionsOf($p) && ! in_array($p, $hiddenPages, true))->values()])->filter(fn ($s) => $s['pages']->isNotEmpty());
         $fmt = fn ($v) => $v === null ? '' : \App\Services\PosApprovalService::fmt((float) $v);
     @endphp
     <div>
@@ -110,6 +112,14 @@
                     </details>
                 @endforeach
             </div>
+            {{-- صلاحيات الصفحات المخفية عن هذه المنشأة تبقى كما هي في الدور (تُرسل ولا تُعرض) --}}
+            <div hidden data-perm-kept>
+                @foreach ($hiddenPages as $pKey)
+                    @foreach ([...array_map(fn ($a) => $pKey.'.'.$a, Permissions::actionsOf($pKey)), ...array_keys($pages[$pKey]['extras'])] as $kept)
+                        <input type="checkbox" name="permissions[]" value="{{ $kept }}" tabindex="-1">
+                    @endforeach
+                @endforeach
+            </div>
             <p class="mt-3 hidden text-sm text-slate-500" data-perm-empty>{{ __('لا توجد نتائج.') }}</p>
         </div>
     </x-form-dialog>
@@ -126,7 +136,7 @@
         }
         // «تحديد الكل» لقسم أو صفحة أو الشجرة كلها (الصلاحية المقيّدة لا تُحدد تلقائيًا)
         function permToggle(box, on) {
-            box.querySelectorAll('input[name="permissions[]"]').forEach(c => { if (!c.closest('[data-perm-page]').hidden) c.checked = on && !c.hasAttribute('data-perm-restricted'); });
+            box.querySelectorAll('input[name="permissions[]"]').forEach(c => { const p = c.closest('[data-perm-page]'); if (p && !p.hidden) c.checked = on && !c.hasAttribute('data-perm-restricted'); });
             permSync(box.closest('[data-perm-tree]'));
         }
         // حالة مربعات «الكل» (محدد/جزئي) والعدادات
@@ -138,7 +148,7 @@
                 const sum = box.querySelector(':scope > summary [data-perm-sum]');
                 if (sum) sum.textContent = n ? `${n} / ${total}` : '';
             });
-            tree.querySelector('[data-perm-count]').textContent = tree.querySelectorAll('input[name="permissions[]"]:checked').length;
+            tree.querySelector('[data-perm-count]').textContent = tree.querySelectorAll('[data-perm-page] input[name="permissions[]"]:checked').length;
         }
         // أي إجراء في الصفحة يحتاج «عرض»، وإلغاء العرض يلغي إجراءاتها
         document.addEventListener('change', (e) => {

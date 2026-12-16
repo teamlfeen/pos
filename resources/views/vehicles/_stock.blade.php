@@ -21,7 +21,7 @@
     <p class="text-sm text-slate-500">{{ __('السيارة تُستلم برقم هيكلها في فاتورة الشراء، وتُنقل بين الفروع بتحويل المخزون، وتُحجز بالعربون من المتجر.') }}</p>
     <div class="flex gap-2">
         @can('purchase')<a href="{{ route('purchases.index') }}" class="btn btn-ghost">{{ __('استلام سيارات') }}</a>@endcan
-        <a href="{{ route('transfers.index') }}" class="btn btn-ghost">{{ __('نقل بين الفروع') }}</a>
+        @if (\App\Support\StockSites::canTransfer(auth()->user()->establishment))<a href="{{ route('transfers.index') }}" class="btn btn-ghost">{{ __('نقل بين الفروع') }}</a>@endif
     </div>
 </div>
 

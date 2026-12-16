@@ -20905,5 +20905,7 @@
     "أُوقفت «:name».": "“:name” is off.",
     "مدى، فيزا، ماستركارد، Apple Pay: في إتمام الطلب ورابط الدفع": "mada, Visa, Mastercard, Apple Pay: at checkout and by payment link",
     "LFEEN Pay، وتابي وتمارا، لكل قنوات البيع: رابط الدفع في نقطة البيع، والعربون والحجوزات، والمتجر الإلكتروني إن وُجد.": "LFEEN Pay, Tabby and Tamara for every sales channel: the payment link at the point of sale, deposits and bookings, and the online store if you have one.",
-    "رابط الطلب": "Order link"
+    "رابط الطلب": "Order link",
+    "تحويل المخزون يظهر عندما يكون لمنشأتك فرعان فعليان أو أكثر (محل أو مستودع)، والفروع السحابية لا تُحسب.": "Stock transfers appear once your business has two or more physical branches (a shop or a warehouse). Cloud branches do not count.",
+    "أضف فرعًا أو مستودعًا من هنا.": "Add a branch or a warehouse here."
 }
