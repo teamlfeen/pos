@@ -1527,6 +1527,7 @@ class StorefrontController extends Controller
                 'stock' => $stock, // null = خدمة بدون مخزون
                 'pre' => $pre, // طلب مسبق: {eta, eta_label, pay, pct} أو null
                 'digital' => $p->isDigital(),
+                'remote' => OnlineOrderService::remote($p, $store), // بلا استلام ولا توصيل: رقمي أو خدمة عن بُعد
                 'dways' => $p->isDigital() ? DigitalGoods::ways($p, $store->branch_id, $mailReady, $est) : null,
                 // خيار إجباري (مقاس، نوع تغليف…) يُختار من صفحة المنتج، فلا يُضاف من البطاقة مباشرة
                 'choose' => $p->modifierGroups->contains(fn ($g) => $g->min_select > 0 && $g->options->isNotEmpty()) || OrderForms::needsInput(OrderForms::of($p)),

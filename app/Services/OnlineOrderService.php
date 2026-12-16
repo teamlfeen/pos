@@ -57,7 +57,7 @@ class OnlineOrderService
             throw ValidationException::withMessages(['store' => __('المتجر لا يستقبل طلبات الآن.')]);
         }
         // السلة كلها منتجات رقمية (TAS-2775): لا استلام ولا توصيل، وتُسلَّم بعد الدفع في صفحة الطلب وبالبريد
-        $fulfilment = self::allDigital($store->establishment_id, $data['items'] ?? []) ? 'digital' : $data['fulfilment'];
+        $fulfilment = self::allDigital($store, $data['items'] ?? []) ? 'digital' : $data['fulfilment'];
         if ($fulfilment !== 'digital' && ! ($fulfilment === 'pickup' ? $store->offersPickup() : $store->delivery)) {
             throw ValidationException::withMessages(['fulfilment' => __('طريقة الاستلام غير متاحة في هذا المتجر.')]);
         }
@@ -865,11 +865,30 @@ class OnlineOrderService
         return array_filter(['name' => mb_substr($name, 0, 120), 'phone' => $phone, 'message' => mb_substr(trim(strip_tags((string) ($gift['message'] ?? ''))), 0, 300) ?: null, 'hide_price' => ! empty($gift['hide_price'])] + $card, fn ($v) => $v !== null && $v !== false);
     }
 
-    public static function allDigital(int $establishmentId, array $items): bool
+    /** السلة كلها لا تحتاج استلامًا ولا توصيلًا: منتجات رقمية أو خدمات تُنفَّذ عن بُعد (remote) */
+    public static function allDigital(OnlineStore $store, array $items): bool
     {
         $ids = array_unique(array_filter(array_map(fn ($i) => (int) ($i['product_id'] ?? 0), $items)));
+        $products = $ids ? Product::with('parent')->where('establishment_id', $store->establishment_id)->whereIn('id', $ids)->get() : collect();
 
-        return $ids && Product::where('establishment_id', $establishmentId)->whereIn('id', $ids)->where('type', 'digital')->count() === count($ids);
+        return $ids && $products->count() === count($ids) && $products->every(fn (Product $p) => self::remote($p, $store));
+    }
+
+    /**
+     * لا يحتاج استلامًا ولا توصيلًا: المنتج الرقمي، والخدمة التي نوع تسليمها رقمي أو جلسة عن بُعد،
+     * والخدمة بلا نوع تسليم في متجر لا يعرض استلامًا ولا توصيلًا (متجر خدمات على فرع سحابي)
+     */
+    public static function remote(Product $p, OnlineStore $store): bool
+    {
+        if ($p->isDigital()) {
+            return true;
+        }
+        if ($p->type !== 'service') {
+            return false;
+        }
+        $way = OrderForms::of($p)['settings']['delivery'];
+
+        return in_array($way, ['digital', 'online'], true) || ($way === null && ! $store->offersPickup() && ! $store->delivery);
     }
 
     public static function deliveryProduct(int $establishmentId): Product

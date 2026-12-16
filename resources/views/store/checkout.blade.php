@@ -308,7 +308,7 @@
 @if ($referral)@vite('resources/js/store-scan.js')@endif
 <script>
 const CO = (() => {
-    const products = {{ Illuminate\Support\Js::from(collect($products)->map(fn ($p) => \Illuminate\Support\Arr::only($p, ['id', 'name', 'group', 'variant', 'thumb', 'price', 'stock', 'digital', 'dways', 'pre']))) }};
+    const products = {{ Illuminate\Support\Js::from(collect($products)->map(fn ($p) => \Illuminate\Support\Arr::only($p, ['id', 'name', 'group', 'variant', 'thumb', 'price', 'stock', 'digital', 'remote', 'dways', 'pre']))) }};
     const ZONES = {{ Illuminate\Support\Js::from($zones->map->payload()->values()) }};
     const PROMO = 'store.promo.' + @json($store->slug), CART = 'store.cart.' + @json($store->slug), LEFT = 'store.left.' + @json($store->slug), PAY_ERROR = @json(session('pay_error')), ME = 'store.me', LOGGED = @json((bool) $customer), BALANCE = @json((float) ($balance ?? 0)), GUIDED = @json($guided);
     const $ = id => document.getElementById(id), money = v => (+v).toLocaleString('en', {minimumFractionDigits: 2, maximumFractionDigits: 2});
@@ -318,8 +318,9 @@ const CO = (() => {
     const pickup = $('pickupRow') ? Pickup.bind($('pickupRow'), {list: [], need: {}, hint: __('التوفر لكل منتجات سلتك بكمياتها')}) : null;
     if ($('c-code') && promo) $('c-code').value = promo;
     const cart = () => Cart.read();
-    // السلة كلها منتجات رقمية (TAS-2775): لا استلام ولا توصيل، والتسليم بعد الدفع في صفحة الطلب وبالبريد
-    const DIGITAL = (() => { const rows = Cart.lines(); return rows.length > 0 && rows.every(r => products.find(p => p.id === r.id)?.digital); })();
+    // السلة كلها منتجات رقمية (TAS-2775) أو خدمات تُنفَّذ عن بُعد: لا استلام ولا توصيل، والتسليم بعد الدفع في صفحة الطلب
+    const DIGITAL = (() => { const rows = Cart.lines(); return rows.length > 0 && rows.every(r => products.find(p => p.id === r.id)?.remote); })();
+    const SERVICES = DIGITAL && Cart.lines().some(r => !products.find(p => p.id === r.id)?.digital);
     // الهدية من صفحة المنتج، والشراء المباشر بـ Apple Pay يختار البطاقة وApple Pay هنا
     const APPLE = sessionStorage.getItem('store.applepay.' + @json($store->slug)) === '1';
     let GIFT = Cart.gift();
@@ -368,9 +369,11 @@ const CO = (() => {
         // TAS-3561: الطرق التي تعمل فعلًا لمنتجات السلة (البريد إن ربطه المتجر، وواتساب إن اختاره)
         const ways = new Set(Cart.lines().flatMap(r => products.find(p => p.id === r.id)?.dways || []));
         const extra = (ways.has('email') ? __('، وعلى بريدك إن كان مسجلًا في حسابك') : '') + (ways.has('whatsapp') ? __('، ويرسلها المتجر إلى واتساب على رقم جوالك') : '');
-        body.innerHTML = `<p class="text-sm text-slate-600 dark:text-slate-300" data-digital-note>${__('سلتك منتجات رقمية: تصلك بعد تأكيد الدفع في صفحة الطلب وفي «مشترياتي الرقمية»') + extra}.</p>`;
-        document.querySelector('[data-step=fulfilment] .co-step-title').lastChild.textContent = __('التسليم الرقمي');
-        const pt = document.querySelector('[data-progress=fulfilment] [data-progress-title]'); if (pt) pt.textContent = __('التسليم الرقمي');
+        body.innerHTML = SERVICES ? `<p class="text-sm text-slate-600 dark:text-slate-300" data-digital-note>${__('طلبك خدمات تُنفَّذ عن بُعد بلا استلام ولا توصيل: يتابعه المتجر معك بعد تأكيد الدفع، ويسلّمك العمل في صفحة الطلب.')}</p>`
+            : `<p class="text-sm text-slate-600 dark:text-slate-300" data-digital-note>${__('سلتك منتجات رقمية: تصلك بعد تأكيد الدفع في صفحة الطلب وفي «مشترياتي الرقمية»') + extra}.</p>`;
+        const title = SERVICES ? __('التسليم عن بُعد') : __('التسليم الرقمي');
+        document.querySelector('[data-step=fulfilment] .co-step-title').lastChild.textContent = title;
+        const pt = document.querySelector('[data-progress=fulfilment] [data-progress-title]'); if (pt) pt.textContent = title;
         document.querySelector('[data-step=fulfilment] .co-step-sub')?.remove();
         const cod = document.querySelector('[name=payment][value=on_delivery]'), other = document.querySelector('[name=payment]:not([value=on_delivery])');
         if (cod && other) { cod.closest('label')?.classList.add('hidden'); if (cod.checked) other.checked = true; }
@@ -595,7 +598,7 @@ const CO = (() => {
     }
     function summaryOf(k) {
         if (k === 'customer') return LOGGED ? @json($customer ? $customer->name.' · '.$customer->phone : '') : [$('c-name').value.trim(), $('c-phone').value.trim()].filter(Boolean).join(' · ');
-        if (DIGITAL) return __('التسليم الرقمي');
+        if (DIGITAL) return SERVICES ? __('بلا استلام ولا توصيل') : __('في صفحة الطلب وفي «مشترياتي الرقمية»');
         if (slotLabel()) return (fulfilment() === 'pickup' ? __('استلام من الفرع') : __('توصيل')) + ' · ' + slotLabel();
         if (fulfilment() === 'pickup') return __('استلام من الفرع') + (pk?.branch?.name ? ' · ' + pk.branch.name : '');
         const a = addrs.find(x => x.id === pick), ch = document.querySelector('[name=carrier_id]:checked')?.closest('label')?.querySelector('[data-carrier-name]')?.textContent;
