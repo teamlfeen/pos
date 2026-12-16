@@ -1211,6 +1211,7 @@
         // (بأساس السعر: شامل أو قبل الضريبة)، والفرق من التقريب على أكبر بند. idisc يضاف لخصم السطر عند الإصدار.
         let invDisc = null, codePromo = null; // codePromo = عرض الكود المُدخل (شكل forPos)
         const r2 = n => Math.round(n * 100) / 100;
+        const floor2 = n => Math.floor(n * 100 + 1e-6) / 100; // لأسفل بلا خطأ الكسور: 71.1 × 100 = 7109.99… فتصير 71.09 (BUG-4253)
         function applyInvDisc() {
             cart.forEach(l => l.idisc = 0);
             if (!invDisc || !cart.length) return;
@@ -1995,19 +1996,19 @@
         const pointsOf = () => +($('party').selectedOptions[0]?.dataset.points || 0);
         function pointsMax() {
             if (!LOY || pointsOf() < Math.max(1, LOY.min_redeem)) return 0;
-            return Math.floor(Math.min(pointsOf() * LOY.point_value, totals().total * LOY.max_redeem_pct / 100) * 100) / 100;
+            return floor2(Math.min(pointsOf() * LOY.point_value, totals().total * LOY.max_redeem_pct / 100));
         }
         // الكاش باك: الحد = الأقل من الرصيد ونسبة الفاتورة
         const cashbackOf = () => +($('party').selectedOptions[0]?.dataset.cashback || 0);
         function cashbackMax() {
             if (!CB) return 0;
-            return Math.floor(Math.min(cashbackOf(), totals().total * CB.max_redeem_pct / 100) * 100) / 100;
+            return floor2(Math.min(cashbackOf(), totals().total * CB.max_redeem_pct / 100));
         }
         // نقاط لفين: الحد = الأقل من قيمة الرصيد ونسبة الفاتورة، ولا شيء تحت الحد الأدنى
         const lfeenOf = () => +($('party').selectedOptions[0]?.dataset.lfeen || 0);
         function lfeenMax() {
             if (!LP || lfeenOf() < Math.max(1, LP.min_redeem)) return 0;
-            return Math.floor(Math.min(lfeenOf() * LP.point_value, totals().total * LP.max_redeem_pct / 100) * 100) / 100;
+            return floor2(Math.min(lfeenOf() * LP.point_value, totals().total * LP.max_redeem_pct / 100));
         }
         function syncLfeen() {
             if (!LP) return;
@@ -2089,7 +2090,7 @@
                 if (data.problem) throw new Error(data.problem);
                 // البطاقة قبل النقد: تأخذ الأقل من رصيدها والباقي بعد الدفعات غير النقدية، والنقد ينقص بقدرها
                 const t = totals().total, nonCash = pays.filter(p => p.method !== 'cash').reduce((s, p) => s + (+p.amount || 0), 0);
-                const amount = Math.floor(Math.min(data.balance, $('payDlg').open ? qDue() : Math.max(0, t - nonCash)) * 100) / 100;
+                const amount = floor2(Math.min(data.balance, $('payDlg').open ? qDue() : Math.max(0, t - nonCash)));
                 if (amount <= 0) throw new Error(__('المبلغ مغطى بالكامل بطرق أخرى — لا حاجة إلى بطاقة.'));
                 let over = pays.reduce((s, p) => s + (+p.amount || 0), 0) + amount - t;
                 pays.filter(p => p.method === 'cash' && !p.fixed).forEach(p => { const take = Math.min(over, +p.amount || 0); if (take > 0) { p.amount = money((+p.amount || 0) - take); over -= take; } });
@@ -2292,7 +2293,7 @@
             let p = pays.find(x => x.method === 'gift_card' && x.gift_card === exCredit.code);
             if (!p && exCredit.added) { exCredit = null; return applyExchange(); } // الكاشير شالها من الدفعات = تبقى رصيدًا على القسيمة
             const t = totals().total, others = pays.filter(x => x !== p && !['cash'].includes(x.method)).reduce((s, x) => s + (+x.amount || 0), 0);
-            const amt = Math.floor(Math.min(exCredit.balance, Math.max(0, t - others)) * 100) / 100;
+            const amt = floor2(Math.min(exCredit.balance, Math.max(0, t - others)));
             if (!p && amt > 0) { p = {method: 'gift_card', gift_card: exCredit.code, gift_card_pin: exCredit.pin, masked: exCredit.masked, balance: exCredit.balance, touched: true}; pays.unshift(p); exCredit.added = true; }
             if (p) p.amount = money(amt);
             const cash = pays.filter(x => x.method === 'cash');
