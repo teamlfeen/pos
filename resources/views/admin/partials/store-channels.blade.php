@@ -1,12 +1,18 @@
 {{-- قنوات البيع (TAS-3168): المتجر الإلكتروني ونطاقاته، والمنيو لكل فرع، ونقطة البيع وتطبيقاتها. كل رابط في نافذة جديدة --}}
-@php $ch = $record['channels']; @endphp
-<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-channel-stats>
-    <x-stat :label="__('المتاجر الإلكترونية')" :value="$ch['stores']->filter(fn ($r) => $r['store']->state() === 'open')->count().' / '.$ch['stores']->count()" :hint="__('مفتوح / الكل')" />
-    <x-stat :label="__('المنيو المفعّل')" :value="$ch['menus']->where('on', true)->count().' / '.$ch['menus']->count()" />
+@php
+    $ch = $record['channels'];
+    // القناة تظهر لمن يملك إضافتها أو له بيانات فيها (BUG-4209): لا منيو لمتجر إلكتروني وحده، ولا متجر لمطعم بلا إضافته
+    $chStores = \App\Support\Addons::on($store, 'online_store') || $ch['stores']->isNotEmpty();
+    $chMenus = \App\Support\Addons::on($store, 'restaurant') || \App\Support\Addons::on($store, 'digital_menu') || $ch['menus']->where('on', true)->isNotEmpty();
+@endphp
+<div @class(['grid gap-4 sm:grid-cols-2', 'lg:grid-cols-4' => $chStores && $chMenus, 'lg:grid-cols-3' => $chStores xor $chMenus]) data-channel-stats>
+    @if ($chStores)<x-stat :label="__('المتاجر الإلكترونية')" :value="$ch['stores']->filter(fn ($r) => $r['store']->state() === 'open')->count().' / '.$ch['stores']->count()" :hint="__('مفتوح / الكل')" />@endif
+    @if ($chMenus)<x-stat :label="__('المنيو المفعّل')" :value="$ch['menus']->where('on', true)->count().' / '.$ch['menus']->count()" />@endif
     <x-stat :label="__('صناديق نقطة البيع')" :value="$ch['registers']" />
     <x-stat :label="__('أجهزة التطبيقات النشطة')" :value="$ch['app'] + $ch['desktop']" :hint="__('تطبيق الموظف :a · سطح المكتب :d', ['a' => $ch['app'], 'd' => $ch['desktop']])" />
 </div>
 
+@if ($chStores)
 <section class="card mt-4 overflow-x-auto p-0" id="online-stores" data-record-stores="{{ $ch['stores']->count() }}">
     <div class="px-5 pt-4">
         <h2 class="font-bold">{{ __('المتجر الإلكتروني') }}</h2>
@@ -33,6 +39,9 @@
     </table>
 </section>
 
+@endif
+
+@if ($chMenus)
 <section class="card mt-4 overflow-x-auto p-0" id="branch-menus" data-record-menus="{{ $ch['menus']->where('on', true)->count() }}">
     <div class="px-5 pt-4">
         <h2 class="font-bold">{{ __('المنيو الإلكتروني للفروع') }}</h2>
@@ -57,6 +66,7 @@
         </tbody>
     </table>
 </section>
+@endif
 
 <section class="card mt-4 overflow-x-auto p-0" id="store-domains" data-record-domains="{{ $ch['domains']->count() }}">
     <div class="px-5 pt-4">

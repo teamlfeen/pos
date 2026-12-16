@@ -272,8 +272,10 @@
     </section>
 
     {{-- إعدادات التاجر (TAS-3448): مدفوعاته وبيئة الدفع والتوثيق والضوابط في تبويب واحد، والروابط تنقل إلى كل قسم --}}
+    {{-- ضوابط البيع تتبع قنوات المنشأة (BUG-4209): لا يظهر للمتجر الإلكتروني وحده ما يخص نقطة البيع أو التأجير --}}
+    @php $pcControls = \App\Platform\PosControls::applicable($store); $pcTitle = \App\Platform\PosControls::title($pcControls); @endphp
     <nav class="card flex flex-wrap items-center gap-2 !py-3" data-panel="settings" role="tabpanel" hidden aria-label="{{ __('أقسام الإعدادات') }}" data-settings-jump>
-        @foreach (['lfeen-merchant' => 'بوابة دفع لفين', 'payment-env' => 'نوع الحساب وبيئة الدفع', 'legal' => 'التوثيق وشارات المتجر', 'pos-controls' => 'نقطة البيع والتأجير', 'activity-access' => 'فئات النشاط المسموحة'] as $id => $label)
+        @foreach (array_filter(['lfeen-merchant' => 'بوابة دفع لفين', 'payment-env' => 'نوع الحساب وبيئة الدفع', 'legal' => 'التوثيق وشارات المتجر', 'pos-controls' => $pcControls ? $pcTitle : null, 'activity-access' => 'فئات النشاط المسموحة']) as $id => $label)
             <a href="#{{ $id }}" class="rounded-full border border-slate-300 px-3 py-1 text-sm hover:border-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:hover:border-slate-500 dark:hover:bg-slate-800">{{ __($label) }}</a>
         @endforeach
     </nav>
@@ -426,19 +428,20 @@
         </form>
     </section>
 
-    {{-- ضوابط نقطة البيع والتأجير (TAS-3020): قيمة تثبّتها المنصة بسبب يراه التاجر، أو «حسب التاجر» --}}
+    {{-- ضوابط البيع (TAS-3020): قيمة تثبّتها المنصة بسبب يراه التاجر، أو «حسب التاجر» --}}
+    @if ($pcControls)
     @php $pcLocks = \App\Platform\PosControls::locks($store); @endphp
-    <section class="card mt-4" id="pos-controls" data-panel="settings" role="tabpanel" hidden data-pos-controls="{{ count($pcLocks) }}">
+    <section class="card mt-4" id="pos-controls" data-panel="settings" role="tabpanel" hidden data-pos-controls="{{ count($pcLocks) }}" data-pc-keys="{{ implode(',', array_keys($pcControls)) }}">
         <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 class="font-bold">{{ __('نقطة البيع والتأجير') }}</h2>
+            <h2 class="font-bold">{{ __($pcTitle) }}</h2>
             <span @class(['badge', 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' => $pcLocks, 'border border-slate-300 text-slate-600 dark:border-slate-700 dark:text-slate-300' => ! $pcLocks])>{{ $pcLocks ? __('مثبّت من المنصة: :n', ['n' => count($pcLocks)]) : __('كل الإعدادات حسب التاجر') }}</span>
         </div>
-        <p class="mt-1 text-xs text-slate-500">{{ __('الإعداد المثبّت يُطبَّق في نقطة البيع ونقطة التأجير والخادم بدل اختيار التاجر، ويراه التاجر مقفلًا مع السبب. وإعداد التاجر المحفوظ يعود كما كان عند اختيار «حسب التاجر».') }}</p>
+        <p class="mt-1 text-xs text-slate-500">{{ __('الإعداد المثبّت يُطبَّق بدل اختيار التاجر، ويراه التاجر مقفلًا مع السبب. وإعداد التاجر المحفوظ يعود كما كان عند اختيار «حسب التاجر».') }}</p>
 
         <form method="POST" action="{{ route('admin.stores.pos-controls', $store) }}" class="mt-4 space-y-3" data-pc-form>
             @csrf @method('PUT')
             <div class="divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
-                @foreach (\App\Platform\PosControls::CONTROLS as $key => $c)
+                @foreach ($pcControls as $key => $c)
                     @php $lock = $pcLocks[$key] ?? null; $cur = old("c.$key", $lock ? ($c['type'] === 'bool' ? ($lock['value'] ? '1' : '0') : $lock['value']) : ''); @endphp
                     <div class="grid items-center gap-2 px-4 py-3 sm:grid-cols-[1fr_15rem]" data-pc="{{ $key }}" data-pc-state="{{ $lock ? 'locked' : 'merchant' }}">
                         <div class="min-w-0">
@@ -488,6 +491,7 @@
             </table>
         </div>
     </section>
+    @endif
 
     {{-- فئات النشاط المسموحة (TAS-2972): القفل على فئات حسب السجل التجاري أو الفتح، وطلبات التاجر، والسجل --}}
     @php

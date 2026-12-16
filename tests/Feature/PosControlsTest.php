@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Activity;
 use App\Models\CashRegister;
 use App\Models\Establishment;
 use App\Models\Party;
@@ -171,5 +172,87 @@ class PosControlsTest extends TestCase
         $est = $this->est();
         $this->assertSame('optional', Rentals::settings($est, raw: true)['contract_payment']);
         $this->assertSame('required', Rentals::settings($est)['contract_payment']);
+    }
+
+    /** منشأة بلا فواتير (بقالة التجربة) بإضافات محددة */
+    private function storeWith(array $addons): Establishment
+    {
+        $est = User::where('email', 'trial@sabeel.test')->first()->establishment()->first();
+        $est->forceFill(['addons' => $addons])->save();
+        $this->assertFalse(DB::table('invoices')->where('establishment_id', $est->id)->exists());
+
+        return $est->refresh();
+    }
+
+    private function settingsPage(Establishment $est)
+    {
+        return $this->actingAs($this->admin(), 'platform')->get(route('admin.stores.show', $est))->assertOk();
+    }
+
+    public function test_online_only_store_sees_only_its_own_controls(): void
+    {
+        // BUG-4209: متجر منتجات رقمية ظهرت له «نقطة البيع والتأجير»
+        $est = $this->storeWith(['online_store', 'promotions', 'messages']);
+        $this->assertSame(['online'], PosControls::scopes($est));
+        $this->assertSame(['online_reserve'], array_keys(PosControls::applicable($est)));
+
+        $this->settingsPage($est)->assertSee('data-pc-keys="online_reserve"', false)->assertSee('ضوابط المتجر الإلكتروني')
+            ->assertDontSee('نقطة البيع والتأجير')->assertDontSee('name="c[credit]"', false)->assertDontSee('name="c[contract_payment]"', false);
+
+        // ما لا يخص المنشأة لا يُثبَّت ولو أُرسل
+        $this->actingAs($this->admin(), 'platform')->put(route('admin.stores.pos-controls', $est), ['c' => ['credit' => '0', 'online_reserve' => 'accept'], 'reason' => 'قرار الإدارة'])
+            ->assertSessionHasNoErrors();
+        $this->assertNull(PosControls::lock($est->refresh(), 'credit'));
+        $this->assertSame('accept', PosControls::lock($est, 'online_reserve')['value']);
+    }
+
+    public function test_controls_follow_the_channels_the_store_sells_on(): void
+    {
+        $est = $this->storeWith([]);
+        $this->assertSame(['pos'], PosControls::scopes($est));
+        $this->settingsPage($est)->assertSee('ضوابط نقطة البيع')->assertDontSee('name="c[contract_payment]"', false)->assertDontSee('name="c[online_reserve]"', false);
+
+        $est = $this->storeWith(['rental', 'online_store']);
+        $this->assertSame(['rental', 'online'], PosControls::scopes($est));
+        $this->assertSame('ضوابط التأجير والمتجر الإلكتروني', PosControls::title(PosControls::applicable($est)));
+
+        // المنشأة القديمة (الإضافات null) كما كانت، والمطعم يبيع من الصندوق دائمًا
+        $this->assertSame(['pos', 'rental', 'online'], PosControls::scopes($this->est()));
+        Activity::query()->where('establishment_id', $est->id)->update(['mode' => 'restaurant']);
+        $this->assertSame(['pos', 'rental', 'online'], PosControls::scopes($est));
+    }
+
+    public function test_an_online_store_that_sells_from_the_register_gets_the_pos_controls(): void
+    {
+        $est = $this->storeWith(['online_store']);
+        $product = Product::where('type', 'stock')->where('track_serials', false)->where('track_batches', false)->where('has_variants', false)->first();
+        DB::table('stock_levels')->updateOrInsert(['location_id' => $this->register->location_id, 'product_id' => $product->id], ['quantity' => 10]);
+        $this->actingAs($this->owner)->postJson(route('pos.store'), [
+            'cash_register_id' => $this->register->id, 'items' => [['product_id' => $product->id, 'quantity' => 1, 'price' => (float) $product->price]],
+            'payments' => [['method' => 'cash', 'amount' => 100000]],
+        ])->assertCreated();
+        $this->assertSame(['pos', 'online'], PosControls::scopes($this->est()->forceFill(['addons' => ['online_store']])));
+        $this->assertSame(['online'], PosControls::scopes($est));
+    }
+
+    public function test_a_lock_outside_the_store_channels_stays_visible_until_it_is_released(): void
+    {
+        $est = $this->storeWith([]);
+        $this->actingAs($this->admin(), 'platform')->put(route('admin.stores.pos-controls', $est), ['c' => ['credit' => '0'], 'reason' => 'قرار الإدارة'])->assertSessionHasNoErrors();
+        $est->forceFill(['addons' => ['online_store']])->save();
+
+        $this->assertSame(['credit', 'online_reserve'], array_keys(PosControls::applicable($est->refresh())));
+        $this->settingsPage($est)->assertSee('name="c[credit]"', false);
+        $this->actingAs($this->admin(), 'platform')->put(route('admin.stores.pos-controls', $est), ['c' => ['credit' => ''], 'reason' => 'فتح القفل'])->assertSessionHasNoErrors();
+        $this->assertNull(PosControls::lock($est->refresh(), 'credit'));
+        $this->assertSame(['online_reserve'], array_keys(PosControls::applicable($est)));
+    }
+
+    public function test_channels_tab_shows_only_the_store_channels(): void
+    {
+        // BUG-4209: لا منيو للفروع في متجر إلكتروني وحده، ولا قسم متجر إلكتروني لمنشأة بلا إضافته
+        $this->settingsPage($this->storeWith(['online_store']))->assertSee('id="online-stores"', false)->assertDontSee('id="branch-menus"', false)->assertDontSee('المنيو المفعّل');
+        $this->settingsPage($this->storeWith(['restaurant']))->assertSee('id="branch-menus"', false)->assertDontSee('id="online-stores"', false);
+        $this->settingsPage($this->est())->assertSee('id="branch-menus"', false)->assertSee('id="online-stores"', false);
     }
 }

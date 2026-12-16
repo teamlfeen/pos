@@ -20917,5 +20917,14 @@
     "سُجّلت منشأتك لدى بوابة الدفع، ويكتمل تفعيلها قريبًا دون أي إجراء منك.": "Your business is registered with the payment gateway, and its activation completes shortly with no action from you.",
     "تُرفع تلقائيًا للسجل لدى لفين، وليست شرطًا للتفعيل.": "Uploaded automatically for Lfeen's records; not required for activation.",
     "لم يُرفع مستند بعد.": "No document uploaded yet.",
-    "المحاكي: قرار أدمن لفين": "Simulator: Lfeen admin decision"
+    "المحاكي: قرار أدمن لفين": "Simulator: Lfeen admin decision",
+    "ضوابط نقطة البيع": "POS controls",
+    "ضوابط نقطة البيع والتأجير": "POS and rental controls",
+    "ضوابط نقطة البيع والمتجر الإلكتروني": "POS and online store controls",
+    "ضوابط نقطة البيع والتأجير والمتجر الإلكتروني": "POS, rental and online store controls",
+    "ضوابط التأجير": "Rental controls",
+    "ضوابط التأجير والمتجر الإلكتروني": "Rental and online store controls",
+    "ضوابط المتجر الإلكتروني": "Online store controls",
+    "الإعداد المثبّت يُطبَّق بدل اختيار التاجر، ويراه التاجر مقفلًا مع السبب. وإعداد التاجر المحفوظ يعود كما كان عند اختيار «حسب التاجر».": "A locked setting applies instead of the merchant's choice, and the merchant sees it locked with the reason. The merchant's saved setting returns when you choose “Merchant's choice”.",
+    "حُفظت الضوابط. عدد التغييرات: :n.": "Controls saved. Changes: :n."
 }

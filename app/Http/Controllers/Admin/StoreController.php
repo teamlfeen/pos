@@ -307,7 +307,9 @@ class StoreController extends Controller
     public function posControls(Request $request, Establishment $store): RedirectResponse
     {
         $rules = ['reason' => ['required', 'string', 'min:3', 'max:300']];
-        foreach (PosControls::CONTROLS as $key => $c) {
+        // ما لا يخص قنوات المنشأة لا يُثبَّت (BUG-4209)، والمثبّت من قبل يبقى قابلًا للفتح
+        $controls = PosControls::applicable($store);
+        foreach ($controls as $key => $c) {
             $rules["c.$key"] = ['nullable', ...match ($c['type']) {
                 'bool' => [Rule::in(['0', '1'])],
                 'choice' => [Rule::in(array_keys($c['options']))],
@@ -316,13 +318,13 @@ class StoreController extends Controller
             }];
         }
         $data = $request->validate($rules, ['reason.required' => __('اكتب سبب التغيير، فهو يظهر للتاجر بجانب الإعداد.')],
-            collect(PosControls::CONTROLS)->mapWithKeys(fn ($c, $k) => ["c.$k" => __($c['label'])])->all() + ['reason' => __('السبب')]);
+            collect($controls)->mapWithKeys(fn ($c, $k) => ["c.$k" => __($c['label'])])->all() + ['reason' => __('السبب')]);
         // ما لم يُرسل لا يتغير، والفارغ يعيد الإعداد للتاجر
-        $wanted = collect((array) ($data['c'] ?? []))->only(array_keys(PosControls::CONTROLS))->map(fn ($v) => $v === null || $v === '' ? null : $v)->all();
+        $wanted = collect((array) ($data['c'] ?? []))->only(array_keys($controls))->map(fn ($v) => $v === null || $v === '' ? null : $v)->all();
         $n = PosControls::set($store, $wanted, trim($data['reason']), auth('platform')->user());
 
         return redirect()->to(route('admin.stores.show', $store).'#pos-controls')
-            ->with('status', $n ? __('حُفظت ضوابط نقطة البيع والتأجير. عدد التغييرات: :n.', ['n' => $n]) : __('لم يتغير شيء في الضوابط.'));
+            ->with('status', $n ? __('حُفظت الضوابط. عدد التغييرات: :n.', ['n' => $n]) : __('لم يتغير شيء في الضوابط.'));
     }
 
     /** تحويل المنشأة التجريبية إلى حقيقية (TAS-3043): الدفع بالإنتاج، والاشتراك بانتظار الدفع بمهلته المعتادة */

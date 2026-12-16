@@ -2,11 +2,17 @@
 
 namespace App\Platform;
 
+use App\Models\Activity;
 use App\Models\CashRegister;
 use App\Models\Establishment;
+use App\Models\Invoice;
+use App\Models\OnlineStore;
 use App\Models\PlatformAdmin;
 use App\Models\PlatformControlChange;
+use App\Services\PosPayLinks;
 use App\Services\Rentals;
+use App\Services\StorePayments;
+use App\Support\Addons;
 use App\Support\SalesPolicy;
 use Illuminate\Support\Facades\DB;
 
@@ -21,21 +27,66 @@ class PosControls
     /** أقصى عدد للفواتير المفتوحة (تبويبات) في نقطة البيع حين لا تثبّت المنصة غيره */
     public const MAX_TABS = 8;
 
-    /** type: bool | choice | number (نسبة 0–100) | int (min–max) */
+    /** type: bool | choice | number (نسبة 0–100) | int (min–max)، وscope قناة البيع التي يخصها: pos | rental | online */
     public const CONTROLS = [
-        'credit' => ['label' => '«على الحساب» (البيع الآجل لعميل)', 'type' => 'bool'],
-        'bnpl' => ['label' => '«اشترِ الآن وادفع لاحقًا» (تابي وتمارا)', 'type' => 'bool'],
-        'pay_link' => ['label' => 'رابط الدفع من الصندوق', 'type' => 'bool'],
-        'contract_payment' => ['label' => 'الدفع عند إصدار عقد الإيجار', 'type' => 'choice', 'options' => Rentals::CONTRACT_PAYMENT],
-        'pos_mode' => ['label' => 'شاشة البيع في الصناديق', 'type' => 'choice', 'options' => ['touch' => 'شاشة لمس', 'keys' => 'لوحة مفاتيح وماسح']],
-        'discount_cap' => ['label' => 'أعلى نسبة خصم بلا موافقة مدير', 'type' => 'number', 'min' => 0, 'max' => 100],
-        'max_tabs' => ['label' => 'أقصى عدد للفواتير المفتوحة في الصندوق', 'type' => 'int', 'min' => 1, 'max' => self::MAX_TABS],
-        'card_methods' => ['label' => 'عرض البطاقات (مدى، فيزا، ماستركارد، Apple Pay)', 'type' => 'choice', 'options' => \App\Services\PosPayLinks::CARD_MODES],
+        'credit' => ['label' => '«على الحساب» (البيع الآجل لعميل)', 'type' => 'bool', 'scope' => 'pos'],
+        'bnpl' => ['label' => '«اشترِ الآن وادفع لاحقًا» (تابي وتمارا)', 'type' => 'bool', 'scope' => 'pos'],
+        'pay_link' => ['label' => 'رابط الدفع من الصندوق', 'type' => 'bool', 'scope' => 'pos'],
+        'contract_payment' => ['label' => 'الدفع عند إصدار عقد الإيجار', 'type' => 'choice', 'options' => Rentals::CONTRACT_PAYMENT, 'scope' => 'rental'],
+        'pos_mode' => ['label' => 'شاشة البيع في الصناديق', 'type' => 'choice', 'options' => ['touch' => 'شاشة لمس', 'keys' => 'لوحة مفاتيح وماسح'], 'scope' => 'pos'],
+        'discount_cap' => ['label' => 'أعلى نسبة خصم بلا موافقة مدير', 'type' => 'number', 'min' => 0, 'max' => 100, 'scope' => 'pos'],
+        'max_tabs' => ['label' => 'أقصى عدد للفواتير المفتوحة في الصندوق', 'type' => 'int', 'min' => 1, 'max' => self::MAX_TABS, 'scope' => 'pos'],
+        'card_methods' => ['label' => 'عرض البطاقات (مدى، فيزا، ماستركارد، Apple Pay)', 'type' => 'choice', 'options' => PosPayLinks::CARD_MODES, 'scope' => 'pos'],
         // حجز الكمية لمتجر هذه المنشأة وحده (TAS-2879)، ويتقدم على التثبيت العام في «إعدادات المتاجر»
-        'online_reserve' => ['label' => 'حجز كمية طلبات المتجر الإلكتروني', 'type' => 'choice', 'options' => \App\Models\OnlineStore::RESERVE_ON],
+        'online_reserve' => ['label' => 'حجز كمية طلبات المتجر الإلكتروني', 'type' => 'choice', 'options' => OnlineStore::RESERVE_ON, 'scope' => 'online'],
     ];
 
     public const BOOL_OPTIONS = ['1' => 'مسموح', '0' => 'ممنوع'];
+
+    /** عنوان القسم في لوحة المنصة حسب القنوات التي تبيع بها المنشأة (BUG-4209) */
+    public const TITLES = [
+        'pos' => 'ضوابط نقطة البيع',
+        'pos+rental' => 'ضوابط نقطة البيع والتأجير',
+        'pos+online' => 'ضوابط نقطة البيع والمتجر الإلكتروني',
+        'pos+rental+online' => 'ضوابط نقطة البيع والتأجير والمتجر الإلكتروني',
+        'rental' => 'ضوابط التأجير',
+        'rental+online' => 'ضوابط التأجير والمتجر الإلكتروني',
+        'online' => 'ضوابط المتجر الإلكتروني',
+    ];
+
+    /**
+     * قنوات البيع التي تخص المنشأة فعلًا (BUG-4209، متجر منتجات رقمية ظهرت له ضوابط نقطة البيع والتأجير): التأجير والمتجر
+     * بإضافتيهما، ونقطة البيع ما لم تكن المنشأة اختارت المتجر الإلكتروني ولم تبع من صندوق قط. الصندوق الافتراضي يُنشأ مع كل منشأة
+     * وقد تُفتح ورديته تجربةً، فالبيع هو الدليل. والمطعم يبيع من الصندوق دائمًا، والمنشأة القديمة (الإضافات null = الكل) كما كانت.
+     *
+     * @return list<string>
+     */
+    public static function scopes(Establishment $est): array
+    {
+        $online = Addons::on($est, 'online_store');
+        $pos = ! $online || ! is_array($est->addons)
+            || Activity::query()->where('establishment_id', $est->id)->where('mode', 'restaurant')->where('is_active', true)->exists()
+            || Invoice::query()->where('establishment_id', $est->id)->whereNull('online_order_id')->exists();
+
+        return array_keys(array_filter(['pos' => $pos, 'rental' => Addons::on($est, 'rental'), 'online' => $online]));
+    }
+
+    /** الضوابط التي تُعرض للمنشأة: ما يخص قنواتها، والمثبّت من قبل دائمًا حتى يُفتح @return array<string, array> */
+    public static function applicable(Establishment $est): array
+    {
+        $scopes = self::scopes($est);
+        $locked = self::locks($est);
+
+        return array_filter(self::CONTROLS, fn ($c, $k) => in_array($c['scope'], $scopes, true) || isset($locked[$k]), ARRAY_FILTER_USE_BOTH);
+    }
+
+    /** عنوان القسم من قنوات الضوابط المعروضة */
+    public static function title(array $controls): string
+    {
+        $scopes = array_values(array_intersect(['pos', 'rental', 'online'], array_unique(array_column($controls, 'scope'))));
+
+        return self::TITLES[implode('+', $scopes)] ?? self::TITLES['pos+rental'];
+    }
 
     /** القفل الحالي لإعداد: {value, reason, by, at} أو null (حسب التاجر) */
     public static function lock(?Establishment $est, string $key): ?array
@@ -114,9 +165,9 @@ class PosControls
             'pos_mode' => __('حسب إعداد كل صندوق'),
             'discount_cap' => $p['discount_cap'] === null ? __('بلا حد (حد كل دور فقط)') : self::valueLabel($key, $p['discount_cap']),
             'max_tabs' => (string) self::MAX_TABS,
-            'online_reserve' => ($g = \App\Models\OnlineStore::reserveLock()) ? __('مثبّت لكل المتاجر: :v', ['v' => self::valueLabel($key, $g)])
-                : (($s = \App\Models\OnlineStore::where('establishment_id', $est->id)->first()) ? self::valueLabel($key, $s->reserveOn()) : __('لا متجر إلكتروني')),
-            'card_methods' => __('حسب إعداد المنصة العام: :v', ['v' => self::valueLabel($key, \App\Services\StorePayments::platform()['card_mode'] ?? 'all')]),
+            'online_reserve' => ($g = OnlineStore::reserveLock()) ? __('مثبّت لكل المتاجر: :v', ['v' => self::valueLabel($key, $g)])
+                : (($s = OnlineStore::where('establishment_id', $est->id)->first()) ? self::valueLabel($key, $s->reserveOn()) : __('لا متجر إلكتروني')),
+            'card_methods' => __('حسب إعداد المنصة العام: :v', ['v' => self::valueLabel($key, StorePayments::platform()['card_mode'] ?? 'all')]),
             default => '—',
         };
     }

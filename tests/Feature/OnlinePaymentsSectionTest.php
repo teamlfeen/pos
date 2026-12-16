@@ -144,7 +144,7 @@ class OnlinePaymentsSectionTest extends TestCase
         // ولا يظهر في «المتاجر الإلكترونية» بسجل التاجر في لوحة المنصة
         $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
         $this->actingAs($admin, 'platform')->get(route('admin.stores.show', $this->est))->assertOk()
-            ->assertSee('data-record-stores="0"', false)->assertDontSee($acc->slug);
+            ->assertDontSee('data-record-store="', false)->assertDontSee($acc->slug);
         auth('platform')->logout();
         $this->get('https://store.lfeen.com/'.$acc->slug)->assertNotFound();
     }
