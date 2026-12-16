@@ -110,12 +110,12 @@ class PayoutAccounts
         return $account;
     }
 
-    /** حساب بانتظار المراجعة أكّد البنك أنه للمنشأة، والاسم لديه لا يخالفها: يُعتمد آليًا ويصل إلى بوابة لفين إن كانت مسجلة فيها */
+    /** حساب بانتظار المراجعة أكّد البنك أنه للمنشأة، والاسم لديه لا يخالفها: يُعتمد آليًا وتُسجَّل المنشأة لدى بوابة لفين أو تُزامَن */
     private function autoApprove(StorePayoutAccount $account): StorePayoutAccount
     {
         if ($account->status === 'pending' && $account->verify_status === IbanVerification::VERIFIED && $account->bankNameMatches() !== false) {
             $account->update(['status' => 'approved', 'reason' => null, 'reviewed_by' => null, 'reviewed_at' => now()]);
-            app(Merchants::class)->syncQuietly($account->establishment);
+            app(Merchants::class)->enrollQuietly($account->establishment);
         }
 
         return $account;
@@ -139,8 +139,8 @@ class PayoutAccounts
             throw ValidationException::withMessages(['action' => __('الحساب في هذه الحالة من قبل.')]);
         }
         $account->update(['status' => $status, 'reason' => $status === 'rejected' ? Str::limit(trim($reason), 300, '') : null, 'reviewed_by' => $adminId, 'reviewed_at' => now()]);
-        // الآيبان الجديد المعتمد يصل إلى بوابة لفين إن كانت المنشأة مسجلة فيها (TAS-2851)
-        $status === 'approved' && app(Merchants::class)->syncQuietly($account->establishment);
+        // اعتمادنا يكفي (TAS-3546): تُسجَّل المنشأة لدى بوابة لفين تلقائيًا إن اكتملت بياناتها، أو يصلها الآيبان الجديد إن كانت مسجلة
+        $status === 'approved' && app(Merchants::class)->enrollQuietly($account->establishment);
 
         $owners = User::query()->where('establishment_id', $account->establishment_id)->where('role', 'owner')->where('is_active', true)->get();
         $owners->isNotEmpty() && rescue(fn () => Notification::send($owners, new PayoutAccountDecision($account)));

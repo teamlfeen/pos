@@ -41,6 +41,12 @@ class PayoutAccountVerificationTest extends TestCase
         Http::fake([self::URL => fn () => $this->reply]);
     }
 
+    /** طلبات مزوّد التحقق من الآيبان وحده، لا طلبات محاكي بوابة لفين بعد الاعتماد الآلي */
+    private function ibanCalls(): array
+    {
+        return Http::recorded(fn (Request $r) => ! str_contains($r->url(), 'lfeen-payments.mock'))->all();
+    }
+
     /** رد المزوّد الحالي: يتغير داخل الاختبار، وHttp::fake يُسجَّل مرة واحدة */
     private mixed $reply = null;
 
@@ -146,7 +152,7 @@ class PayoutAccountVerificationTest extends TestCase
         $this->fakeProvider(1);
         $this->submit()->assertSessionHasNoErrors();
         $this->submit(['holder' => 'مؤسسة سبيل', 'certificate' => null])->assertSessionHasNoErrors();
-        Http::assertSentCount(1);
+        $this->assertCount(1, $this->ibanCalls());
 
         $this->fakeProvider(0);
         $this->submit(['iban' => 'SA4420000001234567891234'])->assertSessionHasErrors('iban');
@@ -163,7 +169,8 @@ class PayoutAccountVerificationTest extends TestCase
         IbanVerification::save('mock', []);
         $this->submit(['iban' => 'SA4420000001234567891234'])->assertSessionHasNoErrors();
         $this->assertSame(['verified', $this->owner->establishment->name], [StorePayoutAccount::sole()->verify_status, StorePayoutAccount::sole()->verify_name]);
-        Http::assertNothingSent();
+        // الاعتماد الآلي يسجّل المنشأة لدى بوابة لفين (محاكيها، TAS-3546)، ولا يُسأل مزوّد الآيبان
+        $this->assertSame([], $this->ibanCalls());
     }
 
     public function test_bank_name_matching_ignores_hamza_ta_marbuta_and_legal_words(): void

@@ -302,6 +302,8 @@ class LegalVerification
             'legal_reviewed_at' => now(),
             'legal_reviewed_by' => $adminId,
         ])->save();
+        // اكتمل الرقم الموحد أو وثيقة العمل الحر: تُسجَّل المنشأة لدى بوابة لفين إن كان حساب تسويتها معتمدًا (TAS-3546)
+        $est->legal_status === 'approved' && app(\App\Payments\LfeenPayments\Merchants::class)->enrollQuietly($est);
 
         $owners = User::query()->where('establishment_id', $est->id)->where('role', 'owner')->where('is_active', true)->get();
         $owners->isNotEmpty() && rescue(fn () => Notification::send($owners, new LegalDecision($est, $est->legal_status, $est->legal_note)));

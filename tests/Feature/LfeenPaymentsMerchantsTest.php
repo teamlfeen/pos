@@ -12,12 +12,14 @@ use App\Models\User;
 use App\Payments\LfeenPayments\Client;
 use App\Payments\LfeenPayments\LfeenPaymentsException;
 use App\Payments\LfeenPayments\Merchants;
+use App\Payments\LfeenPayments\Mock;
 use App\Payments\LfeenPayments\MockMerchants;
 use App\Services\PayoutAccounts;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
@@ -53,12 +55,22 @@ class LfeenPaymentsMerchantsTest extends TestCase
         return User::query()->where('role', 'owner')->orderBy('id')->firstOrFail();
     }
 
+    /** اعتماد المنصة حساب التسوية هو القرار الوحيد (TAS-3546): يسجّل المنشأة لدى لفين بلا زر */
     private function register(): LfeenPayMerchant
     {
-        $this->actingAs($this->admin, 'platform')->post(route('admin.stores.lfeen.register', $this->est))
-            ->assertRedirect()->assertSessionHas('status');
+        $acc = PayoutAccounts::for($this->est->id);
+        $acc->update(['status' => 'pending']);
+        app(PayoutAccounts::class)->decide($acc->refresh(), 'approve', null, $this->admin->id);
+        $this->actingAs($this->admin, 'platform');
 
-        return LfeenPayMerchant::query()->where('establishment_id', $this->est->id)->firstOrFail();
+        return LfeenPayMerchant::query()->where('establishment_id', $this->est->id)->whereNotNull('merchant_id')->firstOrFail();
+    }
+
+    private function event(array $event)
+    {
+        $body = json_encode($event);
+
+        return $this->call('POST', route('payments.lfeen.webhook'), [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_LFEEN_SIGNATURE' => Mock::sign($body, config('lfeenpay.mock.webhook_secret'))], $body);
     }
 
     public function test_the_platform_registers_the_store_from_its_verified_data_and_uploads_what_it_already_has(): void
@@ -81,7 +93,11 @@ class LfeenPaymentsMerchantsTest extends TestCase
 
         $this->get(route('admin.stores.show', $this->est))->assertOk()
             ->assertSee('data-lfeen-merchant="pending_review"', false)->assertSee($link->merchant_id)
-            ->assertSee(__('هوية المفوض بالتوقيع'))->assertSee('data-lfeen-mock', false);
+            ->assertSee(__('هوية المفوض بالتوقيع'))->assertSee('data-lfeen-mock', false)
+            // لا أزرار تسجيل أو مزامنة أو رفع مستندات في لوحة المنصة
+            ->assertDontSee('data-lfeen-register', false)->assertDontSee('data-lfeen-sync', false)->assertDontSee('data-lfeen-upload', false);
+        $this->assertFalse(Route::has('admin.stores.lfeen.register'));
+        $this->assertFalse(Route::has('admin.stores.lfeen.document'));
     }
 
     public function test_the_pay_button_takes_the_store_colour_and_returns_to_black_when_the_theme_is_reset(): void
@@ -128,17 +144,46 @@ class LfeenPaymentsMerchantsTest extends TestCase
         $this->assertSame(['ar' => 'لفين ستور', 'en' => 'Lfeen Store'], $mock($link));
     }
 
-    public function test_registration_waits_for_an_approved_settlement_account_and_a_cr_number(): void
+    public function test_registration_waits_for_complete_data_and_then_happens_on_its_own(): void
     {
         StorePayoutAccount::query()->update(['status' => 'pending']);
         $this->actingAs($this->admin, 'platform')->get(route('admin.stores.show', $this->est))->assertOk()
-            ->assertSee('data-lfeen-missing', false)->assertSee(__('حساب تسوية معتمد من المنصة'));
-        $this->post(route('admin.stores.lfeen.register', $this->est))->assertSessionHasErrors('lfeen');
+            ->assertSee('data-lfeen-missing', false)->assertSee(__('حساب تسوية معتمد من المنصة'))->assertDontSee('data-lfeen-register', false);
 
-        StorePayoutAccount::query()->update(['status' => 'approved']);
+        // اعتماد الحساب والرقم الموحد ناقص: لا تسجيل
         $this->est->forceFill(['cr_number' => '123'])->save();
+        app(PayoutAccounts::class)->decide(PayoutAccounts::for($this->est->id), 'approve', null, $this->admin->id);
         $this->assertContains(__('الرقم الموحد للمنشأة (10 أرقام)'), app(Merchants::class)->missing($this->est->refresh()));
         $this->assertSame(0, LfeenPayMerchant::query()->whereNotNull('merchant_id')->count());
+
+        // اكتمل لاحقًا: المهمة الدورية تسجّلها، ولا تكرر المسجلة
+        $this->est->forceFill(['cr_number' => '1010123456'])->save();
+        $this->artisan('lfeen-pay:enroll')->assertSuccessful();
+        $this->artisan('lfeen-pay:enroll')->assertSuccessful();
+        $this->assertSame(1, LfeenPayMerchant::query()->whereNotNull('merchant_id')->count());
+        $this->assertSame(1, LfeenPaymentCall::query()->where('method', 'POST')->where('path', 'like', '%merchants')->count());
+    }
+
+    public function test_lfeen_decisions_reach_the_merchant_through_the_merchant_updated_event(): void
+    {
+        $link = $this->register();
+        $owner = $this->owner();
+
+        MockMerchants::review($link->merchant_id, ['documents' => 'accept', 'status' => 'active']);
+        $this->event(['id' => 'evt_m1', 'type' => 'merchant.updated', 'livemode' => false, 'data' => ['object' => ['id' => $link->merchant_id]]])->assertOk();
+        $this->assertTrue($link->refresh()->isActive());
+        $this->actingAs($owner)->get(route('structure'))->assertOk()->assertSee('data-payout-lfeen="active"', false);
+
+        // لفين يحتفظ بالإيقاف: يصل بالحدث ويراه التاجر
+        MockMerchants::review($link->merchant_id, ['status' => 'suspended']);
+        $this->event(['id' => 'evt_m2', 'type' => 'merchant.updated', 'livemode' => false, 'data' => ['object' => ['id' => $link->merchant_id]]])->assertOk();
+        $this->assertSame('suspended', $link->refresh()->status);
+        $this->actingAs($owner)->get(route('structure'))->assertOk()->assertSee('data-payout-lfeen-hold', false)
+            ->assertSee(__('أوقفت بوابة الدفع الدفع الإلكتروني لمنشأتك. تواصل مع الدعم لمعرفة السبب.'));
+
+        // منشأة ليست عندنا، أو بلا توقيع
+        $this->event(['id' => 'evt_m3', 'type' => 'merchant.updated', 'data' => ['object' => ['id' => 'mer_unknown']]])->assertOk();
+        $this->call('POST', route('payments.lfeen.webhook'), [], [], [], ['CONTENT_TYPE' => 'application/json'], '{"type":"merchant.updated"}')->assertStatus(400);
     }
 
     public function test_a_lost_link_is_recovered_from_merchant_already_exists_instead_of_a_second_merchant(): void
@@ -198,11 +243,10 @@ class LfeenPaymentsMerchantsTest extends TestCase
         $cashier && $this->actingAs($cashier)->post(route('payout-account.lfeen-document'), ['type' => 'iban_letter', 'document' => UploadedFile::fake()->createWithContent('i.pdf', self::PDF)])->assertForbidden();
     }
 
-    public function test_the_admin_uploads_missing_documents_and_the_mock_checks_the_file_content(): void
+    public function test_the_mock_checks_uploaded_document_content(): void
     {
         $this->register();
-        $this->post(route('admin.stores.lfeen.document', $this->est), ['type' => 'authorized_id', 'document' => UploadedFile::fake()->createWithContent('id.pdf', self::PDF.'id')])
-            ->assertSessionHas('status');
+        app(Merchants::class)->uploadDocument($this->est, 'authorized_id', self::PDF.'id', 'id.pdf');
         $this->assertSame(['vat_certificate'], LfeenPayMerchant::query()->firstOrFail()->documentsDue());
 
         // ملف بامتداد PDF ومحتوى ليس PDF يرفضه لفين

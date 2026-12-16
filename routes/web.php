@@ -356,9 +356,6 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/stores/{store}/legal/document', [Admin\StoreController::class, 'legalDocument'])->name('stores.legal.document');
         Route::get('/stores/{store}/legal/id-image', [Admin\StoreController::class, 'legalIdImage'])->name('stores.legal.id-image');
         Route::controller(Admin\LfeenMerchantController::class)->prefix('/stores/{store}/lfeen')->name('stores.lfeen.')->middleware('throttle:30,1')->group(function () {
-            Route::post('/register', 'register')->name('register');
-            Route::post('/sync', 'sync')->name('sync');
-            Route::post('/documents', 'document')->name('document');
             Route::post('/domains', 'addDomain')->name('domains.store');
             Route::delete('/domains/{domain}', 'deleteDomain')->name('domains.destroy');
             Route::post('/mock-review', 'mockReview')->name('mock-review');

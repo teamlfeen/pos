@@ -50,6 +50,10 @@
                     <span class="font-semibold">{{ __('بوابة الدفع') }}</span>
                     <span class="badge {{ $payLfeen->statusBadge() }}">{{ $payLfeen->statusLabel() }}</span>
                 </div>
+                @if (in_array($payLfeen->status, ['restricted', 'suspended'], true))
+                    {{-- قرار لفين يصل بحدث merchant.updated (TAS-3546) --}}
+                    <p class="mt-2 text-slate-600 dark:text-slate-400" data-payout-lfeen-hold>{{ $payLfeen->status === 'suspended' ? __('أوقفت بوابة الدفع الدفع الإلكتروني لمنشأتك. تواصل مع الدعم لمعرفة السبب.') : __('قيّدت بوابة الدفع بعض طرق الدفع الإلكتروني لمنشأتك. تواصل مع الدعم لمعرفة السبب.') }}</p>
+                @endif
                 @if ($lfDue)
                     <p class="mt-2 text-slate-600 dark:text-slate-400">{{ __('تطلب بوابة الدفع المستندات التالية لتفعيل الدفع الإلكتروني:') }}</p>
                     <ul class="mt-1 list-inside list-disc space-y-0.5" data-payout-lfeen-due>

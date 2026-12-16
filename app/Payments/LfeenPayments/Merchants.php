@@ -143,10 +143,44 @@ class Merchants
         return $link->refresh();
     }
 
-    /** مزامنة بلا استثناء (بعد اعتماد حساب التسوية مثلًا): لا شيء إن لم تكن مسجلة، والخطأ يُحفظ على السجل */
+    /** مزامنة بلا استثناء: لا شيء إن لم تكن مسجلة، والخطأ يُحفظ على السجل */
     public function syncQuietly(Establishment $est): void
     {
         $this->for($est)?->registered() && rescue(fn () => $this->sync($est), null, false);
+    }
+
+    /**
+     * اعتماد المنصة هو القرار الوحيد (TAS-3546): متى اكتملت بيانات المنشأة (ومنها حساب التسوية المعتمد) تُسجَّل لدى لفين
+     * بلا زر، والمسجلة تُزامَن. null = ما زال ينقصها شيء. الخطأ يُحفظ على السجل ويُعاد رميه.
+     */
+    public function enroll(Establishment $est): ?LfeenPayMerchant
+    {
+        if ($this->for($est)?->registered()) {
+            return $this->sync($est);
+        }
+
+        return $this->missing($est) ? null : $this->register($est);
+    }
+
+    /** enroll بلا استثناء: بعد اعتماد حساب التسوية أو التوثيق، ومن المهمة الدورية */
+    public function enrollQuietly(Establishment $est): void
+    {
+        rescue(fn () => $this->enroll($est), null, false);
+    }
+
+    /**
+     * حدث merchant.updated من لفين (تغيير الحالة أو التقييد أو الإيقاف أو مراجعة مستند): تُقرأ المنشأة من لفين، فلا يُعتمد
+     * على جسم الحدث. false = منشأة ليست عندنا في هذه البيئة.
+     */
+    public function refreshFromEvent(string $merchantId): bool
+    {
+        $link = LfeenPayMerchant::query()->where('merchant_id', $merchantId)->where('mode', $this->client->mode())->first();
+        if (! $link?->establishment) {
+            return false;
+        }
+        $this->sync($link->establishment);
+
+        return true;
     }
 
     /** بعد تغيير مظهر المتجر: يرسل لون الزر إن تغيّر عن آخر ما أُرسل (TAS-3193) */

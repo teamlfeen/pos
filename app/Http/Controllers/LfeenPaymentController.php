@@ -6,6 +6,7 @@ use App\Models\LfeenPayEvent;
 use App\Models\LfeenPayRefund;
 use App\Models\OnlinePayment;
 use App\Payments\Billing;
+use App\Payments\LfeenPayments\Merchants;
 use App\Payments\LfeenPayments\MockPayments;
 use App\Payments\LfeenPayments\Payments;
 use App\Payments\LfeenPayments\Settings;
@@ -91,6 +92,7 @@ class LfeenPaymentController extends Controller
      * - payment_intent.* (ومنها requires_payment وrefunded وpartially_refunded وlate_payment_refunded): يحدد الدفعة
      *   ثم تُسأل حالتها من لفين، فلا يُعتمد على جسمه.
      * - refund.succeeded / refund.failed: يحسم الاسترداد المعلّق المحفوظ محليًا.
+     * - merchant.updated (TAS-3546): قرار لفين على المنشأة (تفعيل أو تقييد أو إيقاف أو مستند) تُقرأ حالته من لفين فيراه التاجر فورًا.
      * - webhook.ping: الإشعار التجريبي من اللوحة.
      * الأحداث غير المعروفة أو لدفعات ليست عندنا تُقبل بـ 200 فلا يعيدها لفين، والفشل أثناء المعالجة يُرد بـ 500 ليعيدها.
      */
@@ -119,6 +121,8 @@ class LfeenPaymentController extends Controller
             }
         } elseif (in_array($type, ['refund.succeeded', 'refund.failed'], true) && ($refund = $this->refundOf($obj))) {
             $this->payments->settleLfeenRefund($refund, $type === 'refund.succeeded', $obj['failure_message'] ?? $obj['failure_reason'] ?? null);
+        } elseif (str_starts_with($type, 'merchant.') && is_string($id = $obj['id'] ?? $obj['merchant'] ?? null)) {
+            app(Merchants::class)->refreshFromEvent($id);
         }
         if ($eventId !== '') {
             LfeenPayEvent::firstOrCreate(['event_id' => $eventId], ['type' => Str::limit($type, 60, ''), 'livemode' => (bool) ($event['livemode'] ?? false)]);

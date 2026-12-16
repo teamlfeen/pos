@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Establishment;
-use App\Models\LfeenPayMerchant;
 use App\Payments\LfeenPayments\Client;
 use App\Payments\LfeenPayments\LfeenPaymentsException;
 use App\Payments\LfeenPayments\Merchants;
@@ -13,31 +12,13 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
-/** المنشأة لدى بوابة دفع لفين من لوحة المنصة (TAS-2851 المرحلة 2): التسجيل والمزامنة والمستندات ونطاقات الرجوع */
+/**
+ * المنشأة لدى بوابة دفع لفين من لوحة المنصة (TAS-2851 المرحلة 2): نطاقات الرجوع، وقرار المحاكي للتجربة. التسجيل والمزامنة
+ * والمستندات بلا أزرار (TAS-3546): اعتماد حساب التسوية يسجّلها، وقرار لفين يصل بحدث merchant.updated.
+ */
 class LfeenMerchantController extends Controller
 {
     public function __construct(private Merchants $merchants) {}
-
-    public function register(Establishment $store): RedirectResponse
-    {
-        return $this->run($store, fn () => $this->merchants->register($store), __('سُجّلت المنشأة لدى بوابة لفين.'));
-    }
-
-    public function sync(Establishment $store): RedirectResponse
-    {
-        return $this->run($store, fn () => $this->merchants->sync($store), __('حُدّثت بيانات المنشأة من بوابة لفين.'));
-    }
-
-    public function document(Request $request, Establishment $store): RedirectResponse
-    {
-        $data = $request->validate([
-            'type' => ['required', Rule::in(array_keys(LfeenPayMerchant::DOCUMENTS))],
-            'document' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
-        ], ['document.max' => __('حجم الملف حتى 10 ميغابايت.'), 'document.mimes' => __('الملف PDF أو JPG أو PNG.')]);
-        $file = $data['document'];
-
-        return $this->run($store, fn () => $this->merchants->uploadDocument($store, $data['type'], (string) file_get_contents($file->getRealPath()), $file->getClientOriginalName()), __('رُفع المستند إلى بوابة لفين، وهو قيد مراجعتها.'));
-    }
 
     public function addDomain(Request $request, Establishment $store): RedirectResponse
     {

@@ -19,18 +19,11 @@
         <h2 class="font-bold">{{ __('بوابة دفع لفين') }}</h2>
         <span class="badge {{ $lpLink?->registered() ? $lpLink->statusBadge() : '' }}" data-lfeen-status>{{ $lpLink ? $lpLink->statusLabel() : __('لم تُسجَّل بعد') }}</span>
         <span class="badge">{{ $lpModes[$lpMode] ?? $lpMode }}</span>
-        <div class="ms-auto flex flex-wrap gap-2">
-            @if ($lpLink?->registered())
-                <form method="POST" action="{{ route('admin.stores.lfeen.sync', $store) }}">@csrf<button class="btn btn-ghost border border-slate-300 !py-1.5 text-sm dark:border-slate-700" data-lfeen-sync>{{ __('مزامنة') }}</button></form>
-            @else
-                <form method="POST" action="{{ route('admin.stores.lfeen.register', $store) }}">@csrf<button class="btn btn-primary !py-1.5 text-sm" @disabled($lpMissing) data-lfeen-register>{{ __('تسجيل المنشأة لدى لفين') }}</button></form>
-            @endif
-        </div>
     </div>
-    <p class="mt-1 text-sm text-slate-500">{{ __('تُسجَّل المنشأة من بياناتها الموثقة هنا: الاسم، والسجل التجاري أو وثيقة العمل الحر، والرقم الضريبي، والآيبان المعتمد، وبريد المالك. وأي تغيير فيها يُرسل إلى لفين عند المزامنة، واعتماد آيبان جديد يرسله تلقائيًا.') }}</p>
+    <p class="mt-1 text-sm text-slate-500">{{ __('اعتماد حساب التسوية هنا هو القرار الوحيد: تُسجَّل المنشأة لدى لفين تلقائيًا من بياناتها الموثقة (الاسم، والسجل التجاري أو وثيقة العمل الحر، والرقم الضريبي، والآيبان المعتمد، وبريد المالك)، وأي تغيير فيها يصل وحده. وقرار لفين بالتقييد أو الإيقاف يصل بإشعار ويظهر للتاجر.') }}</p>
 
     @if ($lpMissing && ! $lpLink?->registered())
-        <p class="mt-3 rounded-lg bg-amber-50 p-2.5 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200" data-lfeen-missing>{{ __('لا تُسجَّل المنشأة قبل استكمال: :list.', ['list' => implode('، ', $lpMissing)]) }}</p>
+        <p class="mt-3 rounded-lg bg-amber-50 p-2.5 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200" data-lfeen-missing>{{ __('تُسجَّل المنشأة تلقائيًا عند استكمال: :list.', ['list' => implode('، ', $lpMissing)]) }}</p>
     @endif
     @if ($lpLink?->last_error)
         <p class="mt-3 rounded-lg bg-rose-50 p-2.5 text-sm text-rose-800 dark:bg-rose-500/10 dark:text-rose-200" data-lfeen-error>
@@ -86,17 +79,6 @@
                 </li>
             @endforeach
         </ul>
-        <form method="POST" action="{{ route('admin.stores.lfeen.document', $store) }}" enctype="multipart/form-data" class="mt-3 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end" data-lfeen-upload>
-            @csrf
-            <div class="min-w-0"><label class="label" for="lp-doc-type">{{ __('نوع المستند') }}</label>
-                <select id="lp-doc-type" name="type" class="input" required>
-                    @foreach (\App\Models\LfeenPayMerchant::DOCUMENTS as $type => $label)
-                        <option value="{{ $type }}" @selected(old('type', $lpDue[0] ?? null) === $type)>{{ __($label) }}</option>
-                    @endforeach
-                </select></div>
-            <div class="min-w-0"><label class="label" for="lp-doc-file">{{ __('الملف (PDF أو JPG أو PNG حتى 10 ميغابايت)') }}</label><input id="lp-doc-file" type="file" name="document" accept=".pdf,.jpg,.jpeg,.png" class="input" required></div>
-            <button class="btn btn-primary">{{ __('رفع إلى لفين') }}</button>
-        </form>
 
         <h3 class="mt-5 text-sm font-semibold">{{ __('نطاقات الرجوع') }}</h3>
         <p class="text-xs text-slate-500">{{ __('النطاقات التي يعود إليها العميل بعد الدفع. نطاقات المنشأة الموثقة تُضاف تلقائيًا، وتعمل فورًا.') }}</p>

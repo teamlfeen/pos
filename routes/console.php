@@ -250,6 +250,24 @@ Artisan::command('store-payments:reconcile', function (\App\Services\StorePaymen
     $this->info('الطلبات المتابعة: '.$payments->reconcile());
 })->purpose('متابعة دفعات طلبات المتجر الإلكتروني');
 Schedule::command('store-payments:reconcile')->everyTwoMinutes()->withoutOverlapping();
+// بوابة دفع لفين (TAS-3546): المنشأة ذات حساب التسوية المعتمد تُسجَّل تلقائيًا متى اكتمل ما ينقصها بعد الاعتماد (بريد المالك مثلًا)
+Artisan::command('lfeen-pay:enroll', function (\App\Payments\LfeenPayments\Merchants $merchants, \App\Payments\LfeenPayments\Client $client) {
+    if (! $client->configured()) {
+        return;
+    }
+    $done = \App\Models\LfeenPayMerchant::query()->where('mode', $client->mode())->whereNotNull('merchant_id')->pluck('establishment_id');
+    $n = 0;
+    \App\Models\Establishment::query()->whereNotIn('id', $done)
+        ->whereIn('id', \App\Models\StorePayoutAccount::query()->where('status', 'approved')->select('establishment_id'))
+        ->each(function (\App\Models\Establishment $est) use ($merchants, &$n) {
+            if (! $merchants->missing($est)) {
+                $merchants->enrollQuietly($est);
+                $n++;
+            }
+        });
+    $this->info('المنشآت المرسلة: '.$n);
+})->purpose('تسجيل المنشآت المكتملة لدى بوابة دفع لفين');
+Schedule::command('lfeen-pay:enroll')->hourly()->withoutOverlapping();
 // كل منشأة في موعد دورتها (يومية، أو أسبوعية في يوم المنصة، أو شهرية أول الشهر؛ و«عند الطلب» من صفحة التسويات) — TAS-3012
 Artisan::command('store-payouts:prepare {--force : كل المنشآت بلا انتظار موعد دورتها}', function (\App\Services\StorePayments $payments) {
     $this->info('التسويات المنشأة: '.$payments->preparePayouts(null, ! $this->option('force')));
