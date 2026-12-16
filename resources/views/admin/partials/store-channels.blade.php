@@ -1,15 +1,19 @@
 {{-- قنوات البيع (TAS-3168): المتجر الإلكتروني ونطاقاته، والمنيو لكل فرع، ونقطة البيع وتطبيقاتها. كل رابط في نافذة جديدة --}}
 @php
     $ch = $record['channels'];
-    // القناة تظهر لمن يملك إضافتها أو له بيانات فيها (BUG-4209): لا منيو لمتجر إلكتروني وحده، ولا متجر لمطعم بلا إضافته
-    $chStores = \App\Support\Addons::on($store, 'online_store') || $ch['stores']->isNotEmpty();
-    $chMenus = \App\Support\Addons::on($store, 'restaurant') || \App\Support\Addons::on($store, 'digital_menu') || $ch['menus']->where('on', true)->isNotEmpty();
+    // القنوات التي تخص المنشأة (BUG-4209، TAS-3558) من MerchantRecord
+    ['stores' => $chStores, 'menus' => $chMenus, 'pos' => $chPos] = $ch['show'];
+    $chCols = 1 + (int) $chStores + (int) $chMenus + (int) $chPos;
 @endphp
-<div @class(['grid gap-4 sm:grid-cols-2', 'lg:grid-cols-4' => $chStores && $chMenus, 'lg:grid-cols-3' => $chStores xor $chMenus]) data-channel-stats>
+<div @class(['grid gap-4 sm:grid-cols-2', 'lg:grid-cols-4' => $chCols === 4, 'lg:grid-cols-3' => $chCols === 3]) data-channel-stats>
     @if ($chStores)<x-stat :label="__('المتاجر الإلكترونية')" :value="$ch['stores']->filter(fn ($r) => $r['store']->state() === 'open')->count().' / '.$ch['stores']->count()" :hint="__('مفتوح / الكل')" />@endif
     @if ($chMenus)<x-stat :label="__('المنيو المفعّل')" :value="$ch['menus']->where('on', true)->count().' / '.$ch['menus']->count()" />@endif
-    <x-stat :label="__('صناديق نقطة البيع')" :value="$ch['registers']" />
-    <x-stat :label="__('أجهزة التطبيقات النشطة')" :value="$ch['app'] + $ch['desktop']" :hint="__('تطبيق الموظف :a · سطح المكتب :d', ['a' => $ch['app'], 'd' => $ch['desktop']])" />
+    @if ($chPos)<x-stat :label="__('صناديق نقطة البيع')" :value="$ch['registers']" />@endif
+    @if ($chPos)
+        <x-stat :label="__('أجهزة التطبيقات النشطة')" :value="$ch['app'] + $ch['desktop']" :hint="__('تطبيق الموظف :a · سطح المكتب :d', ['a' => $ch['app'], 'd' => $ch['desktop']])" />
+    @else
+        <x-stat :label="__('أجهزة تطبيق الموظف النشطة')" :value="$ch['app']" />
+    @endif
 </div>
 
 @if ($chStores)

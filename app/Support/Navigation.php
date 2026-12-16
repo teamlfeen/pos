@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Activity;
 use App\Models\User;
+use App\Platform\PosControls;
 
 /**
  * أقسام القائمة الجانبية وعناصرها كما يراها المستخدم (الصلاحيات والإضافات المفعّلة)، مشتركة بين واجهة الويب وتطبيق التاجر (TAS-3384).
@@ -24,6 +25,10 @@ class Navigation
         $hasVat = filled($u->establishment?->vat_number);
         // تحويل المخزون وطلباته لمنشأة لها فرعان فعليان على الأقل، فلا تُحسب الفروع السحابية (TAS-3532)
         $transfers = StockSites::canTransfer($u->establishment);
+        // نقطة البيع وصناديقها وشاشة العميل لمن يبيع من المحل، لا لمتجر إلكتروني وحده (TAS-3558)
+        $pos = ! $u->establishment || in_array('pos', PosControls::scopes($u->establishment), true);
+        // المنيو للمطعم أو لمن فعّل المنيو الرقمي للتجزئة
+        $menu = $food || Addons::on($u->establishment, 'digital_menu');
         $groups = $inSettings ? [
             '' => [
                 ['settings.home', 'نظرة عامة', 'M4 5h7v7H4zM13 5h7v4h-7zM13 11h7v8h-7zM4 14h7v5H4z', true],
@@ -44,8 +49,8 @@ class Navigation
             ],
             'البيع والمدفوعات' => [
                 ['sales-policies.index', 'البيع والسياسات', 'M9 12l2 2 4-4M7 3h10l2 2v16H5V5z', $u->can('settings')],
-                ['registers', 'الصناديق وأجهزة الشبكة', 'M3 7h18v10H3zM7 11h4M15 15h2', $u->can('settings')],
-                ['customer-screen.edit', 'شاشة العميل', 'M3 4h18v12H3zM8 20h8M12 16v4M7 8h6M7 11h10', $u->can('settings')],
+                ['registers', 'الصناديق وأجهزة الشبكة', 'M3 7h18v10H3zM7 11h4M15 15h2', $pos && $u->can('settings')],
+                ['customer-screen.edit', 'شاشة العميل', 'M3 4h18v12H3zM8 20h8M12 16v4M7 8h6M7 11h10', $pos && $u->can('settings')],
                 ['accounts', 'طرق الدفع', 'M3 6h18v12H3zM3 10h18M7 15h3', $u->can('settings')],
                 // الدفع الإلكتروني قسم مستقل للمنشأة كلها لا تابع للمتجر الإلكتروني (TAS-3233)
                 ['online-payments.index', 'الدفع الإلكتروني', 'M2.5 7.5h19v10h-19zM2.5 11h19M6 15h3M15.5 4.5l3 3-3 3', $u->can('settings')],
@@ -55,7 +60,7 @@ class Navigation
                 ['tourist.index', 'وضع السائح', 'M12 21a9 9 0 100-18 9 9 0 000 18zM3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 010 18M12 3a14 14 0 000 18', $u->can('settings')],
             ],
             'المطعم والمنيو' => [
-                ['menu-settings.index', 'المنيو الإلكتروني', 'M6 3h12v18H6zM9 7h6M9 11h6M9 15h3', $u->can('settings')],
+                ['menu-settings.index', 'المنيو الإلكتروني', 'M6 3h12v18H6zM9 7h6M9 11h6M9 15h3', $menu && $u->can('settings')],
                 ['menu-settings.design', 'تصميم المنيو', 'M4 20l4-1 11-11-3-3L5 16zM14 6l3 3M4 4h6M4 8h3', $food && $u->can('settings')],
                 ['restaurant.tables.index', 'الطاولات', 'M4 10h16M6 10v10M18 10v10M8 6h8', $food && $u->can('settings')],
                 ['restaurant.stations.index', 'أقسام المطبخ', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h16v7H4z', $food && $u->can('settings')],
@@ -89,8 +94,8 @@ class Navigation
                 ['support.index', 'دعم المنصة', 'M12 21a9 9 0 100-18 9 9 0 000 18zM9.5 9.5a2.5 2.5 0 114 2c-.9.5-1.5 1-1.5 2M12 16.5h.01', $u->can('support.view')],
             ],
             'المبيعات' => [
-                ['pos', 'نقطة البيع', 'M3 3h18v4H3zM5 7v13h14V7M9 11h6', $u->can('sell')],
-                ['desktop-app', 'تطبيق سطح المكتب', 'M3 4h18v12H3zM8 20h8M12 7v6m-3-3l3 3 3-3', $u->can('sell')],
+                ['pos', 'نقطة البيع', 'M3 3h18v4H3zM5 7v13h14V7M9 11h6', $pos && $u->can('sell')],
+                ['desktop-app', 'تطبيق سطح المكتب', 'M3 4h18v12H3zM8 20h8M12 7v6m-3-3l3 3 3-3', $pos && $u->can('sell')],
                 ['kitchen.index', 'شاشة المطبخ', 'M7 3v8a2 2 0 002 2v8M5 3v5a2 2 0 002 2M9 3v5a2 2 0 01-2 2M17 21V3c-2 0-4 2-4 6v5h4', $food && $u->can('kitchen')],
                 ['restaurant.delivery.index', 'طلبات التطبيقات', 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 100-4 2 2 0 000 4zM17 19a2 2 0 100-4 2 2 0 000 4z', $food && $u->can('sell')],
                 ['menu-settings.index', 'المنيو الإلكتروني', 'M6 3h12v18H6zM9 7h6M9 11h6M9 15h3', $food && $u->can('settings')],

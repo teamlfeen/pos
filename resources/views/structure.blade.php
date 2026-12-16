@@ -23,12 +23,17 @@
                 </div>
             </div>
             <dl class="grid grid-cols-2 gap-x-8 gap-y-1 text-sm sm:grid-cols-4">
-                <dt class="text-slate-500">{{ __('الرقم الضريبي') }}</dt><dd class="tabular-nums">{{ $est->vat_number }}</dd>
-                <dt class="text-slate-500">{{ __('السجل التجاري') }}</dt><dd class="tabular-nums">{{ $est->cr_number }}</dd>
+                {{-- العمل الحر بلا سجل تجاري ولا رقم ضريبي (BUG-4209، TAS-3558): وثيقته مكانهما --}}
+                @if ($est->legal_type === 'freelance')
+                    <dt class="text-slate-500">{{ __('وثيقة العمل الحر') }}</dt><dd class="tabular-nums"><bdi dir="ltr">{{ $est->freelance_number ?: '—' }}</bdi></dd>
+                @else
+                    <dt class="text-slate-500">{{ __('الرقم الضريبي') }}</dt><dd class="tabular-nums"><bdi dir="ltr">{{ $est->vat_number ?: '—' }}</bdi></dd>
+                    <dt class="text-slate-500">{{ __('السجل التجاري') }}</dt><dd class="tabular-nums"><bdi dir="ltr">{{ $est->cr_number ?: '—' }}</bdi></dd>
+                @endif
                 <dt class="text-slate-500">{{ __('الضريبة') }}</dt><dd><a href="{{ route('taxes.index') }}" class="hover:underline">{{ $est->vat_number ? (float) $est->vat_rate.'%' : __('غير مسجل') }} · {{ $est->prices_include_vat ? __('الأسعار شاملة') : __('الأسعار غير شاملة') }}</a></dd>
                 <dt class="text-slate-500">{{ __('العنوان الوطني') }}</dt><dd>{{ collect([$est->address['short_address'] ?? null, $est->address['building_number'] ?? null, $est->address['postal_code'] ?? null])->filter()->implode(' · ') ?: '—' }}</dd>
                 <dt class="text-slate-500">{{ __('العملة') }}</dt><dd>{{ $est->currency }}</dd>
-                <dt class="text-slate-500">{{ __('نوع الكيان') }}</dt><dd>{{ __(\App\Models\Establishment::LEGAL_TYPES[$est->legal_type] ?? '') }}@if ($est->legal_type === 'freelance' && $est->freelance_number) · <bdi dir="ltr">{{ $est->freelance_number }}</bdi>@endif</dd>
+                <dt class="text-slate-500">{{ __('نوع الكيان') }}</dt><dd>{{ __(\App\Models\Establishment::LEGAL_TYPES[$est->legal_type] ?? '') ?: '—' }}</dd>
                 <dt class="text-slate-500">{{ __('التوثيق') }}</dt><dd><a href="#legal" class="hover:underline"><span class="badge {{ $est->legalStateBadge() }}">{{ $est->legalStateLabel() }}</span></a></dd>
             </dl>
             @if ($isOwner)

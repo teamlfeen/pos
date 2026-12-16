@@ -5,6 +5,9 @@
         return ($cur - $prev) / abs($prev) * 100;
     };
     $methodMax = max(1, $methods->max('in'));
+    // ما يخص البيع من الصندوق (الورديات، والكاشير، وطلبات الفواتير) لا يظهر لمتجر إلكتروني وحده (TAS-3558)
+    $dashEst = auth()->user()->establishment;
+    $dashPos = ! $dashEst || in_array('pos', \App\Platform\PosControls::scopes($dashEst), true);
 @endphp
 <x-layouts.app :title="__('لوحة التحكم')">
     {{-- الفلاتر في سطر العنوان (ثابتة معه عند التمرير) --}}
@@ -58,7 +61,7 @@
         $q = array_filter(['from' => $filters['from'], 'to' => $filters['to'], 'branch_id' => $filters['branch_id']]);
         $rep = fn ($key) => auth()->user()->can('reports') ? route('reports.show', [$key] + $q) : null;
         $cards = [
-            ['صافي المبيعات', 'net', true, false, __('شامل الضريبة · منها ضريبة :vat', ['vat' => $f($current['vat'])]), 'cart', $rep('sales-summary')],
+            ['صافي المبيعات', 'net', true, false, (filled($dashEst?->vat_number) || $current['vat'] > 0 ? __('شامل الضريبة · منها ضريبة :vat', ['vat' => $f($current['vat'])]) : null), 'cart', $rep('sales-summary')],
             ['عدد الفواتير', 'count', false, false, null, 'receipt', route('invoices.index', ['kind' => 'sale'] + $q)],
             ['متوسط الفاتورة', 'avg', true, false, null, 'chart', $rep('sales-by-hour')],
             ['مجمل الربح', 'gross', true, false, __('هامش :margin · قبل الضريبة', ['margin' => $current['margin'] !== null ? number_format($current['margin'], 1).'%' : '—']), 'trend', $rep('sales-by-product')],
@@ -135,8 +138,8 @@
                 </div>
             @endif
         </div>
-        <x-stat :label="__('مستحق لنا من العملاء')" :value="$receivables" money tone="warn" :href="auth()->user()->can('reports') ? route('reports.show', ['receivables-aging']) : null" :hint="__('مستحق للموردين :amount', ['amount' => $f($payables)])" />
-        <x-stat :label="__('طلبات فواتير بانتظار الصندوق')" :value="$pendingRequests" icon="clock" :href="route('invoice-requests.index')" :tone="$pendingRequests ? 'warn' : null" />
+        <x-stat @class(['xl:col-span-2' => ! $dashPos && ! $pendingRequests]) :label="__('مستحق لنا من العملاء')" :value="$receivables" money tone="warn" :href="auth()->user()->can('reports') ? route('reports.show', ['receivables-aging']) : null" :hint="__('مستحق للموردين :amount', ['amount' => $f($payables)])" />
+        @if ($dashPos || $pendingRequests)<x-stat :label="__('طلبات فواتير بانتظار الصندوق')" :value="$pendingRequests" icon="clock" :href="route('invoice-requests.index')" :tone="$pendingRequests ? 'warn' : null" />@endif
     </div>
 
     @if (count($alerts = \App\Support\Alerts::for(auth()->user())))
@@ -241,6 +244,7 @@
                     </div>
                 @endforeach
             </div>
+            @if ($dashPos || $openSessions->isNotEmpty())
             <div class="mt-6 border-t border-slate-200 pt-4 dark:border-slate-800">
                 <div class="mb-2 text-sm font-semibold">{{ __('الورديات المفتوحة (:count)', ['count' => $openSessions->count()]) }}</div>
                 @forelse ($openSessions as $s)
@@ -249,10 +253,12 @@
                     <div class="text-sm text-slate-500">{{ __('لا توجد ورديات مفتوحة.') }}</div>
                 @endforelse
             </div>
+            @endif
         </div>
     </div>
 
-    <div class="mb-6 grid gap-6 lg:grid-cols-3">
+    @php $dashCashier = $dashPos || $byCashier->isNotEmpty(); @endphp
+    <div @class(['mb-6 grid gap-6', 'lg:grid-cols-3' => $dashCashier, 'lg:grid-cols-2' => ! $dashCashier])>
         <div class="card">
             <h2 class="mb-3 font-bold">{{ __('المبيعات حسب الفرع') }}</h2>
             <table class="table"><tbody>
@@ -267,6 +273,7 @@
                 @empty<tr><td class="py-4 text-center text-slate-500">{{ __('لا توجد مبيعات في الفترة.') }}</td></tr>@endforelse
             </tbody></table>
         </div>
+        @if ($dashCashier)
         <div class="card">
             <h2 class="mb-3 font-bold">{{ __('أداء الكاشير') }}</h2>
             <table class="table"><tbody>
@@ -274,6 +281,7 @@
                 @empty<tr><td class="py-4 text-center text-slate-500">{{ __('لا توجد مبيعات في الفترة.') }}</td></tr>@endforelse
             </tbody></table>
         </div>
+        @endif
     </div>
 
     <div class="grid gap-6 xl:grid-cols-3">

@@ -3,7 +3,7 @@
 <section class="card mt-4 p-0" id="activities" data-record-activities="{{ count($record['activities']) }}">
     <div class="px-5 pt-4">
         <h2 class="font-bold">{{ __('الأنشطة والفروع') }}</h2>
-        <p class="mt-1 text-sm text-slate-500">{{ __('كل نشاط بنوعه وفروعه، ورابط منيو الفرع إن كان مفعّلًا.') }}</p>
+        <p class="mt-1 text-sm text-slate-500">{{ $record['channels']['show']['menus'] ? __('كل نشاط بنوعه وفروعه، ورابط منيو الفرع إن كان مفعّلًا.') : __('كل نشاط بنوعه وفروعه.') }}</p>
     </div>
     <div class="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
         @forelse ($record['activities'] as $g)
@@ -25,7 +25,7 @@
                             <div class="flex items-center justify-between gap-2"><span class="truncate font-medium">{{ $b->name }}</span><span class="shrink-0 text-xs text-slate-500">{{ $b->siteTypeLabel() }}@unless ($b->is_active) · {{ __('موقوف') }}@endunless</span></div>
                             @if ($m && $m['url'])
                                 <a href="{{ $m['url'] }}" target="_blank" rel="noopener" class="mt-1 block truncate text-xs underline" dir="ltr" data-record-link>{{ preg_replace('#^https?://#', '', $m['url']) }}</a>
-                            @else
+                            @elseif ($record['channels']['show']['menus'])
                                 <span class="mt-1 block text-xs text-slate-500">{{ __('بلا منيو') }}</span>
                             @endif
                         </li>

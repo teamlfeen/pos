@@ -11,7 +11,7 @@
 <section id="documents" class="mt-5 scroll-mt-20 border-t border-slate-200 pt-4 dark:border-slate-800" data-documents>
     <div class="mb-3 flex flex-wrap items-center gap-2">
         <span class="font-bold">{{ __('الوثائق') }}</span>
-        <span class="text-sm text-slate-500">{{ __('السجل التجاري، والشهادة الضريبية، والرخص، وتواريخ انتهائها مع التنبيه') }}</span>
+        <span class="text-sm text-slate-500">{{ auth()->user()->establishment?->legal_type === 'freelance' ? __('وثيقة العمل الحر، والرخص، وتواريخ انتهائها مع التنبيه') : __('السجل التجاري، والشهادة الضريبية، والرخص، وتواريخ انتهائها مع التنبيه') }}</span>
         @if ($docAlerts)<span class="badge badge-bad" data-doc-alerts>{{ __(':n تحتاج تجديدًا', ['n' => $docAlerts]) }}</span>@endif
     </div>
     <form method="GET" action="{{ route('structure') }}#documents" class="mb-4 flex flex-wrap items-end gap-2">
@@ -86,7 +86,7 @@
                         </td>
                     </tr>
                 @empty
-                    <x-empty-row cols="9" compact>{{ $docOwner !== '' || $docState !== '' ? __('لا توجد وثائق تطابق الفلتر.') : __('لا توجد وثائق بعد. أضف السجل التجاري والشهادة الضريبية للمنشأة، ورخصة البلدية والدفاع المدني لكل فرع.') }}</x-empty-row>
+                    <x-empty-row cols="9" compact>{{ $docOwner !== '' || $docState !== '' ? __('لا توجد وثائق تطابق الفلتر.') : (auth()->user()->establishment?->legal_type === 'freelance' ? __('لا توجد وثائق بعد. أضف وثيقة العمل الحر، وما يلزم نشاطك من رخص.') : __('لا توجد وثائق بعد. أضف السجل التجاري والشهادة الضريبية للمنشأة، ورخصة البلدية والدفاع المدني لكل فرع.')) }}</x-empty-row>
                 @endforelse
             </tbody>
         </table>

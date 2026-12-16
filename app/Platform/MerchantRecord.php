@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\BranchMenu;
 use App\Services\MenuOrdering;
 use App\Services\RestaurantOrders;
+use App\Support\Addons;
 use App\Support\StoreDomain;
 use Illuminate\Support\Facades\DB;
 
@@ -48,7 +49,7 @@ class MerchantRecord
             ->selectRaw('branch_id, COUNT(*) AS n, MAX(created_at) AS last_at')->groupBy('branch_id')->get()->keyBy('branch_id');
         $now = now();
 
-        return [
+        $ch = [
             'stores' => OnlineStore::query()->where(['establishment_id' => $store->id, 'payment_only' => false])->with('branch:id,name')->orderBy('id')->get()
                 ->map(fn (OnlineStore $s) => [
                     'store' => $s,
@@ -71,6 +72,15 @@ class MerchantRecord
             'app' => ApiSession::query()->whereIn('user_id', User::query()->where('establishment_id', $store->id)->select('id'))
                 ->whereNull('revoked_at')->where('expires_at', '>', $now)->count(),
         ];
+        // القناة تظهر لمن يبيع بها أو له بيانات فيها (BUG-4209، TAS-3558): لا صناديق ولا سطح مكتب لمتجر إلكتروني وحده،
+        // ولا منيو لمتجر بلا إضافته، ولا متجر لمطعم بلا إضافته
+        $ch['show'] = [
+            'pos' => in_array('pos', PosControls::scopes($store), true) || $ch['desktop'] > 0,
+            'stores' => Addons::on($store, 'online_store') || $ch['stores']->isNotEmpty(),
+            'menus' => Addons::on($store, 'restaurant') || Addons::on($store, 'digital_menu') || $ch['menus']->where('on', true)->isNotEmpty(),
+        ];
+
+        return $ch;
     }
 
     /** الأنشطة بفروعها، والفروع بلا نشاط في مجموعة أخيرة */

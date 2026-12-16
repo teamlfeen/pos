@@ -25,6 +25,8 @@ class SettingsController extends Controller
             fn ($q) => $q->where('establishment_id', $est),
         )->count();
 
+        // الصناديق وتطبيق سطح المكتب لمن يبيع من المحل، لا لمتجر إلكتروني وحده (TAS-3558)
+        $pos = in_array('pos', \App\Platform\PosControls::scopes($u->establishment), true);
         $sections = [
             'المنشأة' => [
                 // معالج الإعداد (TAS-2976): يبقى هنا للمالك بعد إخفائه من لوحة التحكم
@@ -49,13 +51,13 @@ class SettingsController extends Controller
                     [[\App\Models\McpGrant::where('establishment_id', $est)->whereNull('revoked_at')->count(), 'مساعد مربوط'], [\App\Models\McpChange::where('establishment_id', $est)->where('status', 'pending')->count(), 'بانتظار الموافقة']]],
                 ['mail-accounts.index', 'البريد الإلكتروني', 'اربط بريد المنشأة أو الفرع (Gmail، أو Microsoft 365، أو أي مزود آخر) لترسل منه الفواتير وعروض الأسعار وأوامر الشراء وكشوف الحساب، وتستقبل الردود.', 'M3 6h18v12H3zM3 7l9 6 9-6', $u->can('settings'),
                     [[$count('mail_accounts', ['is_active' => true]), 'بريد مربوط'], [DB::table('mail_messages')->where(['establishment_id' => $est, 'direction' => 'out', 'status' => 'sent'])->count(), 'رسالة مرسلة']]],
-                ['registers', 'الصناديق وأجهزة الشبكة', 'الصناديق في كل فرع، وأجهزة الشبكة برقمها والحساب الذي تُسجَّل عليه عملياتها، والربط المباشر.', 'M3 7h18v10H3zM7 11h4M15 15h2', $u->can('settings'),
+                ['registers', 'الصناديق وأجهزة الشبكة', 'الصناديق في كل فرع، وأجهزة الشبكة برقمها والحساب الذي تُسجَّل عليه عملياتها، والربط المباشر.', 'M3 7h18v10H3zM7 11h4M15 15h2', $pos && $u->can('settings'),
                     [[$count('cash_registers'), 'صندوق'], [$count('payment_terminals'), 'جهاز شبكة']]],
                 ['price-checkers.index', 'معاينة الأسعار للعملاء', 'أجهزة في المعرض أو السوبرماركت يمسح عليها العميل الباركود فيرى السعر والعرض والتوفر.', 'M4 7V5a1 1 0 011-1h2M17 4h2a1 1 0 011 1v2M20 17v2a1 1 0 01-1 1h-2M7 20H5a1 1 0 01-1-1v-2M7 8v8M10 8v8M13 8v8M16 8v8', $u->can('settings') && \App\Support\Addons::on($u->establishment, 'price_checker'),
                     [[$count('price_checkers'), 'جهاز']]],
                 ['display-screens.index', 'شاشات العرض الإعلانية', 'شاشات في المحل أو على الواجهة برابط بملء الشاشة: بنرات وعروض وأسعار تتبدّل وحدها.', 'M3 5h18v11H3zM8 20h8M12 16v4M7 9h5M7 12h3', $u->can('settings') && \App\Support\Addons::on($u->establishment, 'signage'),
                     [[$count('display_screens'), 'شاشة']]],
-                ['desktop.index', 'تطبيق سطح المكتب', 'نقطة البيع على ويندوز وماك في نافذة مستقلة، بطباعة مباشرة للإيصالات وتذاكر المطبخ، والأجهزة المرتبطة وإبطالها.', 'M3 4h18v12H3zM8 20h8M12 16v4', $u->can('settings'),
+                ['desktop.index', 'تطبيق سطح المكتب', 'نقطة البيع على ويندوز وماك في نافذة مستقلة، بطباعة مباشرة للإيصالات وتذاكر المطبخ، والأجهزة المرتبطة وإبطالها.', 'M3 4h18v12H3zM8 20h8M12 16v4', $pos && $u->can('settings'),
                     [[\App\Models\DesktopDevice::where('establishment_id', $est)->whereNull('revoked_at')->count(), 'جهاز مرتبط']]],
                 ['accounts', 'طرق الدفع', 'النقد والشبكة والتحويل البنكي والمحفظة و«اشترِ الآن وادفع لاحقًا» والشيك: طرق كل نوع وحساباتها، والحقول والمرفقات المطلوبة عند الدفع.', 'M3 6h18v12H3zM3 10h18M7 15h3', $u->can('settings'),
                     [[$count('financial_accounts') + $count('payment_terminals'), 'طريقة']]],

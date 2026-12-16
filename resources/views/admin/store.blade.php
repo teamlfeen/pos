@@ -69,7 +69,9 @@
         <section class="card">
             <h2 class="font-bold">{{ __('استخدام الباقة') }}</h2>
             <div class="mt-3 space-y-3">
+                {{-- لا صناديق لمتجر لا يبيع من نقطة البيع (TAS-3558) --}}
                 @foreach (\App\Models\Plan::LIMIT_LABELS as $key => $label)
+                    @continue($key === 'registers' && ! $record['channels']['show']['pos'])
                     @php $max = $sub?->plan?->limit($key); @endphp
                     <div class="flex justify-between text-sm"><span>{{ __($label) }}</span><bdi class="font-bold">{{ $usage[$key] }} / {{ $max ?? '∞' }}</bdi></div>
                 @endforeach
@@ -85,7 +87,12 @@
             </div>
             @if ($sub)
                 <dl class="mt-3 space-y-2 text-sm">
-                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('الباقة') }}</dt><dd>{{ $sub->plan->label() }} · {{ __(\App\Models\Subscription::CYCLES[$sub->cycle] ?? '') }}</dd></div>
+                    @if (is_array($sub->services))
+                        {{-- الاشتراك بالخدمات (TAS-3498): الخدمات المختارة بدل اسم الباقة (TAS-3558) --}}
+                        <div class="flex justify-between gap-3" data-sub-services><dt class="shrink-0 text-slate-500">{{ __('الخدمات') }}</dt><dd class="text-end">{{ \App\Platform\ServicePricing::catalog()->whereIn('key', $sub->services)->map(fn ($c) => $c->label())->implode(app()->getLocale() === 'ar' ? '، ' : ', ') ?: '—' }} · {{ __(\App\Models\Subscription::CYCLES[$sub->cycle] ?? '') }}</dd></div>
+                    @else
+                        <div class="flex justify-between"><dt class="text-slate-500">{{ __('الباقة') }}</dt><dd>{{ $sub->plan->label() }} · {{ __(\App\Models\Subscription::CYCLES[$sub->cycle] ?? '') }}</dd></div>
+                    @endif
                     <div class="flex justify-between"><dt class="text-slate-500">{{ __(['pending' => 'آخر موعد للدفع', 'trial' => 'نهاية المهلة'][$sub->status] ?? 'نهاية الفترة') }}</dt><dd><bdi>{{ $fmt($sub->endsOn()) ?? __('بلا نهاية') }}</bdi></dd></div>
                     @if ($sub->started_at)<div class="flex justify-between"><dt class="text-slate-500">{{ __('ضمان الاسترداد') }}</dt><dd>@if ($sub->refunded_at){{ __('استُخدم في') }} <bdi>{{ $fmt($sub->refunded_at) }}</bdi>@elseif ($sub->inGuarantee()){{ __('حتى') }} <bdi>{{ $fmt($sub->guaranteeEndsOn()) }}</bdi>@else {{ __('انتهى') }} @endif</dd></div>@endif
                     @if ($sub->refunded_at)<div class="flex justify-between"><dt class="text-slate-500">{{ __('المسترد') }}</dt><dd><bdi>{{ number_format($sub->refund_amount, 2) }}</bdi> <x-sar /> · <bdi dir="ltr">{{ $sub->refund_reference }}</bdi></dd></div>@endif
@@ -117,9 +124,18 @@
     {{-- ملخص السجل: كل بطاقة تفتح تبويبها --}}
     @php $rc = $record['channels']; @endphp
     <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-panel="overview" role="tabpanel" data-record-summary>
-        <x-stat :label="__('قنوات البيع')" :value="__('المتاجر :s · المنيو :m', ['s' => $rc['stores']->count(), 'm' => $rc['menus']->where('on', true)->count()])" :hint="__('الصناديق :n · الأجهزة :d', ['n' => $rc['registers'], 'd' => $rc['app'] + $rc['desktop']])" href="#tab-channels" />
+        {{-- القنوات التي تخص المنشأة فقط (TAS-3558): لا منيو لمتجر بلا إضافته، ولا صناديق لمتجر إلكتروني وحده --}}
+        @php
+            $rcParts = array_filter([
+                $rc['show']['stores'] ? __('المتاجر :n', ['n' => $rc['stores']->count()]) : null,
+                $rc['show']['menus'] ? __('المنيو :n', ['n' => $rc['menus']->where('on', true)->count()]) : null,
+                $rc['show']['pos'] ? __('الصناديق :n', ['n' => $rc['registers']]) : null,
+            ]);
+        @endphp
+        <x-stat :label="__('قنوات البيع')" :value="implode(' · ', $rcParts) ?: '—'" :hint="__('أجهزة التطبيقات :d', ['d' => $rc['app'] + $rc['desktop']])" href="#tab-channels" />
         <x-stat :label="__('الأنشطة والفروع')" :value="__('الأنشطة :a · الفروع :b', ['a' => $store->activities->where('is_active', true)->count(), 'b' => $store->branches->count()])" :hint="$store->branches->where('site_type', 'cloud')->count() ? __('الفروع السحابية: :n', ['n' => $store->branches->where('site_type', 'cloud')->count()]) : null" href="#tab-channels" />
-        <x-stat :label="__('الإضافات المفعّلة')" :value="$addonSubs->filter(fn ($s) => $s->isActive())->unique('addon_key')->count()" :hint="__('الخدمات المطلوبة: :n', ['n' => $record['serviceOrders']->count()])" href="#tab-billing" />
+        {{-- كل الإضافات المفعّلة للمنشأة، لا المدفوعة وحدها (TAS-3558): المتجر الإلكتروني المفعّل مع خدمته كان يظهر 0 --}}
+        <x-stat :label="__('الإضافات المفعّلة')" :value="count(\App\Support\Addons::enabled($store))" :hint="__('الخدمات المطلوبة: :n', ['n' => $record['serviceOrders']->count()])" href="#tab-billing" />
         <x-stat :label="__('المسوق')" :value="$record['marketer']?->name ?? __('بلا مسوق')" :hint="$record['marketer']?->code" href="#tab-billing" />
     </div>
 
@@ -135,7 +151,9 @@
         <div class="flex flex-wrap items-start justify-between gap-3 px-5 pt-4">
             <div class="min-w-0">
                 <h2 class="font-bold">{{ __('الفروع') }}</h2>
-                <p class="mt-1 text-sm text-slate-500">{{ __('هوية الفروع') }}: <span @class(['font-semibold', 'text-emerald-700 dark:text-emerald-400' => $bbOn])>{{ $bbOn ? __('مفعّلة') : __('غير مفعّلة') }}</span> · {{ __('لكل فرع اسم علامة وشعار ولون تظهر لعملائه في المنيو والفواتير وشاشة العميل.') }}</p>
+                <p class="mt-1 text-sm text-slate-500">{{ __('هوية الفروع') }}: <span @class(['font-semibold', 'text-emerald-700 dark:text-emerald-400' => $bbOn])>{{ $bbOn ? __('مفعّلة') : __('غير مفعّلة') }}</span> · {{ $record['channels']['show']['menus'] && $record['channels']['show']['pos'] ? __('لكل فرع اسم علامة وشعار ولون تظهر لعملائه في المنيو والفواتير وشاشة العميل.')
+                    : ($record['channels']['show']['pos'] ? __('لكل فرع اسم علامة وشعار ولون تظهر لعملائه في الفواتير وشاشة العميل.')
+                        : ($record['channels']['show']['menus'] ? __('لكل فرع اسم علامة وشعار ولون تظهر لعملائه في المنيو والفواتير.') : __('لكل فرع اسم علامة وشعار ولون تظهر لعملائه في الفواتير.'))) }}</p>
             </div>
             <form method="POST" action="{{ route('admin.stores.branch-brands', $store) }}">@csrf<input type="hidden" name="on" value="{{ $bbOn ? 0 : 1 }}">
                 <button @class(['btn', 'btn-primary' => ! $bbOn, 'btn-ghost border border-slate-300 dark:border-slate-700' => $bbOn])>{{ $bbOn ? __('إلغاء هوية الفروع') : __('تفعيل هوية الفروع') }}</button>
@@ -162,6 +180,7 @@
     </section>
 
     {{-- نسخ تطبيق سطح المكتب المرتبطة (TAS-3110): إلغاء الاشتراك يُبطلها كلها تلقائيًا قبل حفظه --}}
+    @if ($record['channels']['show']['pos'])
     <section class="card mt-4 overflow-x-auto p-0" id="desktop-devices" data-panel="channels" role="tabpanel" hidden>
         <div class="flex flex-wrap items-start justify-between gap-3 px-5 pt-4">
             <div class="min-w-0">
@@ -174,6 +193,7 @@
         </div>
         <div class="mt-2">@include('partials.desktop-devices', ['devices' => $desktopDevices, 'revokeUrl' => fn ($d) => route('admin.stores.desktop.revoke', [$store, $d])])</div>
     </section>
+    @endif
 
     <section class="card mt-4 overflow-x-auto p-0" id="subscription-payments" data-panel="billing" role="tabpanel" hidden>
         <h2 class="px-5 pt-4 font-bold">{{ __('مدفوعات الاشتراك') }}</h2>
@@ -366,9 +386,14 @@
                 @endif
             </div>
             <div class="min-w-0"><div class="text-xs text-slate-500">{{ __('مطابقة الاسم') }}</div>
+                {{-- بلا اسم في الهوية لا مطابقة تُعرض (TAS-3558)، فالنقص ظاهر في قائمة ما ينقص الطلب --}}
                 <div class="mt-0.5 flex flex-wrap gap-1" data-admin-legal-match>
-                    <span class="{{ $lgMatchOwner ? $lgYes : $lgNo }}" title="{{ $owner?->name }}">{{ $lgMatchOwner ? __('يطابق اسم المالك في الحساب') : __('لا يطابق اسم المالك في الحساب') }}</span>
-                    @if ($store->legal_type === 'freelance')<span class="{{ $lgMatchEst ? $lgYes : $lgNo }}">{{ $lgMatchEst ? __('يطابق اسم المنشأة') : __('لا يطابق اسم المنشأة') }}</span>@endif
+                    @if (filled($store->legal_id_name))
+                        <span class="{{ $lgMatchOwner ? $lgYes : $lgNo }}" title="{{ $owner?->name }}">{{ $lgMatchOwner ? __('يطابق اسم المالك في الحساب') : __('لا يطابق اسم المالك في الحساب') }}</span>
+                        @if ($store->legal_type === 'freelance')<span class="{{ $lgMatchEst ? $lgYes : $lgNo }}">{{ $lgMatchEst ? __('يطابق اسم المنشأة') : __('لا يطابق اسم المنشأة') }}</span>@endif
+                    @else
+                        <span>—</span>
+                    @endif
                 </div>
                 <p class="mt-1 text-xs text-slate-500">{{ $store->legal_type === 'freelance' ? __('وثيقة العمل الحر باسم صاحبها، فيجب أن يطابقها الاسم في الهوية.') : __('طابق الاسم مع المالك أو المفوض في السجل التجاري.') }}</p>
             </div>

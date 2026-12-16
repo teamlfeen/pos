@@ -57,14 +57,17 @@ class PosControls
     /**
      * قنوات البيع التي تخص المنشأة فعلًا (BUG-4209، متجر منتجات رقمية ظهرت له ضوابط نقطة البيع والتأجير): التأجير والمتجر
      * بإضافتيهما، ونقطة البيع ما لم تكن المنشأة اختارت المتجر الإلكتروني ولم تبع من صندوق قط. الصندوق الافتراضي يُنشأ مع كل منشأة
-     * وقد تُفتح ورديته تجربةً، فالبيع هو الدليل. والمطعم يبيع من الصندوق دائمًا، والمنشأة القديمة (الإضافات null = الكل) كما كانت.
+     * وقد تُفتح ورديته تجربةً، فالبيع هو الدليل. والمطعم يبيع من الصندوق دائمًا، والمنشأة القديمة (الإضافات null = الكل) كما كانت،
+     * ومن اشترك في خدمة نقطة البيع يبيع منها ولو لم يبع بعد.
      *
      * @return list<string>
      */
     public static function scopes(Establishment $est): array
     {
         $online = Addons::on($est, 'online_store');
-        $pos = ! $online || ! is_array($est->addons)
+        // خدمات الاشتراك (TAS-3498) هي ما اختاره التاجر عند التسجيل: «في محل وعبر الإنترنت» يبيع من الصندوق قبل أول فاتورة (TAS-3558)
+        $services = $est->subscription?->services;
+        $pos = (is_array($services) && in_array('pos', $services, true)) || ! $online || ! is_array($est->addons)
             || Activity::query()->where('establishment_id', $est->id)->where('mode', 'restaurant')->where('is_active', true)->exists()
             || Invoice::query()->where('establishment_id', $est->id)->whereNull('online_order_id')->exists();
 
@@ -160,7 +163,8 @@ class PosControls
 
         return match ($key) {
             'credit', 'bnpl' => self::valueLabel($key, $p['pos'][$key]),
-            'pay_link' => __('حسب إعداد المتجر الإلكتروني'),
+            // رابط الدفع يُضبط في «الدفع الإلكتروني» لا في المتجر (TAS-3233)، فيعم المطعم والمحل بلا متجر (TAS-3558)
+            'pay_link' => __('حسب إعداد الدفع الإلكتروني'),
             'contract_payment' => self::valueLabel($key, Rentals::settings($est, raw: true)['contract_payment']),
             'pos_mode' => __('حسب إعداد كل صندوق'),
             'discount_cap' => $p['discount_cap'] === null ? __('بلا حد (حد كل دور فقط)') : self::valueLabel($key, $p['discount_cap']),
