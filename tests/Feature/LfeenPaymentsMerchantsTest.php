@@ -17,11 +17,9 @@ use App\Payments\LfeenPayments\MockMerchants;
 use App\Services\PayoutAccounts;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 /** بوابة دفع لفين، المرحلة 2 (TAS-2851): تسجيل المنشأة ومستنداتها ونطاقاتها على المحاكي، وربطها بالمنشأة */
@@ -81,19 +79,22 @@ class LfeenPaymentsMerchantsTest extends TestCase
         $link = $this->register();
         $this->assertStringStartsWith('mer_', $link->merchant_id);
         $this->assertSame('mock', $link->mode);
-        $this->assertSame('pending_review', $link->status);
+        // عميلنا موثوق لدى لفين: مفعّلة من رد التسجيل نفسه بطرق البطاقات، ولا مستند مطلوب
+        $this->assertSame('active', $link->status);
+        $this->assertSame('active', $link->capabilityStatus('card'));
+        $this->assertSame('active', $link->capabilityStatus('apple_pay'));
+        $this->assertSame([], $link->documentsDue());
         $this->assertSame('7519', $link->iban_last4);
         $this->assertSame(5_000_000, $link->limits['per_transaction']);
-        // السجل التجاري وشهادة الآيبان رُفعا تلقائيًا، فيبقى ما لا نملكه
-        $this->assertSame(['vat_certificate', 'authorized_id'], $link->documentsDue());
+        // ومع ذلك يُرفع ما نملكه من مستندات للسجل لديهم
         $this->assertEqualsCanonicalizing(['commercial_registration', 'iban_letter'], array_column($link->documents, 'type'));
         // نطاق المتجر الموثق فقط (لا المنيو)
         $this->assertSame(['shop.sabeel-test.com'], array_column($link->return_domains, 'domain'));
         $this->assertSame('active', $link->return_domains[0]['status']);
 
         $this->get(route('admin.stores.show', $this->est))->assertOk()
-            ->assertSee('data-lfeen-merchant="pending_review"', false)->assertSee($link->merchant_id)
-            ->assertSee(__('هوية المفوض بالتوقيع'))->assertSee('data-lfeen-mock', false)
+            ->assertSee('data-lfeen-merchant="active"', false)->assertSee($link->merchant_id)
+            ->assertSee(__('خطاب الآيبان من البنك'))->assertSee('data-lfeen-mock', false)->assertDontSee(__('مطلوب مستند جديد'))
             // لا أزرار تسجيل أو مزامنة أو رفع مستندات في لوحة المنصة
             ->assertDontSee('data-lfeen-register', false)->assertDontSee('data-lfeen-sync', false)->assertDontSee('data-lfeen-upload', false);
         $this->assertFalse(Route::has('admin.stores.lfeen.register'));
@@ -169,17 +170,27 @@ class LfeenPaymentsMerchantsTest extends TestCase
         $link = $this->register();
         $owner = $this->owner();
 
-        MockMerchants::review($link->merchant_id, ['documents' => 'accept', 'status' => 'active']);
-        $this->event(['id' => 'evt_m1', 'type' => 'merchant.updated', 'livemode' => false, 'data' => ['object' => ['id' => $link->merchant_id]]])->assertOk();
-        $this->assertTrue($link->refresh()->isActive());
-        $this->actingAs($owner)->get(route('structure'))->assertOk()->assertSee('data-payout-lfeen="active"', false);
+        // مفعّلة فور اعتماد المنصة، بلا انتظار لفين
+        $this->assertTrue($link->isActive());
+        $this->actingAs($owner)->get(route('structure'))->assertOk()->assertSee('data-payout-lfeen="active"', false)->assertSee(__('الدفع الإلكتروني مفعّل لمنشأتك.'));
 
-        // لفين يحتفظ بالإيقاف: يصل بالحدث ويراه التاجر
+        // لفين يحتفظ بالتقييد والإيقاف: يصل بالحدث ويراه التاجر
+        MockMerchants::review($link->merchant_id, ['status' => 'restricted']);
+        $this->event(['id' => 'evt_m1', 'type' => 'merchant.updated', 'livemode' => false, 'data' => ['object' => ['id' => $link->merchant_id]]])->assertOk();
+        $this->assertSame('restricted', $link->refresh()->status);
+        $this->actingAs($owner)->get(route('structure'))->assertOk()->assertSee('data-payout-lfeen-hold', false)
+            ->assertSee(__('قيّدت بوابة الدفع بعض طرق الدفع الإلكتروني لمنشأتك. تواصل مع الدعم لمعرفة السبب.'));
+
         MockMerchants::review($link->merchant_id, ['status' => 'suspended']);
         $this->event(['id' => 'evt_m2', 'type' => 'merchant.updated', 'livemode' => false, 'data' => ['object' => ['id' => $link->merchant_id]]])->assertOk();
         $this->assertSame('suspended', $link->refresh()->status);
         $this->actingAs($owner)->get(route('structure'))->assertOk()->assertSee('data-payout-lfeen-hold', false)
             ->assertSee(__('أوقفت بوابة الدفع الدفع الإلكتروني لمنشأتك. تواصل مع الدعم لمعرفة السبب.'));
+
+        // إعادة التفعيل تصل بالطريقة نفسها
+        MockMerchants::review($link->merchant_id, ['status' => 'active']);
+        $this->event(['id' => 'evt_m4', 'type' => 'merchant.updated', 'livemode' => false, 'data' => ['object' => ['id' => $link->merchant_id]]])->assertOk();
+        $this->assertTrue($link->refresh()->isActive());
 
         // منشأة ليست عندنا، أو بلا توقيع
         $this->event(['id' => 'evt_m3', 'type' => 'merchant.updated', 'data' => ['object' => ['id' => 'mer_unknown']]])->assertOk();
@@ -196,10 +207,9 @@ class LfeenPaymentsMerchantsTest extends TestCase
         $this->assertSame($first, $this->register()->merchant_id);
     }
 
-    public function test_sync_sends_only_changed_fields_and_a_new_approved_iban_returns_the_merchant_to_review(): void
+    public function test_sync_sends_only_changed_fields_and_a_new_approved_iban_keeps_the_merchant_active(): void
     {
-        $link = $this->register();
-        MockMerchants::review($link->merchant_id, ['documents' => 'accept', 'status' => 'active']);
+        $this->register();
         $link = app(Merchants::class)->sync($this->est);
         $this->assertTrue($link->isActive());
         $this->assertSame('active', $link->capabilityStatus('mada'));
@@ -211,47 +221,40 @@ class LfeenPaymentsMerchantsTest extends TestCase
         app(PayoutAccounts::class)->decide($acc->refresh(), 'approve', null, $this->admin->id);
 
         $link->refresh();
-        $this->assertSame('pending_review', $link->status);
+        // التحقق مسؤوليتنا: تبقى مفعّلة
+        $this->assertTrue($link->isActive());
         $this->assertSame('1234', $link->iban_last4);
-        $this->assertNotContains('iban_letter', $link->documentsDue());
         $this->assertSame(2, collect($link->documents)->where('type', 'iban_letter')->count());
         $this->assertSame(1, LfeenPaymentCall::query()->where('method', 'PATCH')->count());
 
-        // بلا تغيير: قراءة فقط
+        // بلا تغيير: قراءة فقط، ولا يُعاد رفع الملف نفسه
         app(Merchants::class)->sync($this->est);
         $this->assertSame(1, LfeenPaymentCall::query()->where('method', 'PATCH')->count());
+        $this->assertSame(2, collect($link->refresh()->documents)->where('type', 'iban_letter')->count());
     }
 
-    public function test_a_rejected_document_is_requested_from_the_owner_who_uploads_it_from_the_settlement_section(): void
+    public function test_the_owner_has_no_document_step_and_the_old_upload_route_is_gone(): void
     {
-        $link = $this->register();
-        MockMerchants::review($link->merchant_id, ['documents' => 'reject', 'reason' => 'Blurry scan.']);
-        app(Merchants::class)->sync($this->est);
-
-        $owner = $this->owner();
-        $this->actingAs($owner)->get(route('structure'))->assertOk()
-            ->assertSee('data-payout-lfeen="pending_review"', false)->assertSee(__('رُفض الملف السابق'));
-
-        $this->post(route('payout-account.lfeen-document'), ['type' => 'iban_letter', 'document' => UploadedFile::fake()->createWithContent('iban.pdf', self::PDF.'clear')])
-            ->assertSessionHas('status');
-        $link->refresh();
-        $this->assertNotContains('iban_letter', $link->documentsDue());
-        $this->assertContains('commercial_registration', $link->documentsDue());
-
-        // غير المالك لا يرفع
-        $cashier = User::query()->where('establishment_id', $this->est->id)->where('role', '!=', 'owner')->first();
-        $cashier && $this->actingAs($cashier)->post(route('payout-account.lfeen-document'), ['type' => 'iban_letter', 'document' => UploadedFile::fake()->createWithContent('i.pdf', self::PDF)])->assertForbidden();
+        $this->register();
+        $this->actingAs($this->owner())->get(route('structure'))->assertOk()
+            ->assertSee('data-payout-lfeen="active"', false)->assertDontSee('data-payout-lfeen-due', false)->assertDontSee('lfeen-document', false);
+        $this->assertFalse(Route::has('payout-account.lfeen-document'));
     }
 
     public function test_the_mock_checks_uploaded_document_content(): void
     {
-        $this->register();
-        app(Merchants::class)->uploadDocument($this->est, 'authorized_id', self::PDF.'id', 'id.pdf');
-        $this->assertSame(['vat_certificate'], LfeenPayMerchant::query()->firstOrFail()->documentsDue());
+        $link = $this->register();
+        $doc = app(Client::class)->upload('merchants/'.$link->merchant_id.'/documents', ['type' => 'authorized_id'], self::PDF.'id', 'id.pdf');
+        $this->assertSame('authorized_id', $doc['type']);
+        $this->assertSame([], $doc['requirements']);
 
         // ملف بامتداد PDF ومحتوى ليس PDF يرفضه لفين
-        $this->expectException(ValidationException::class);
-        app(Merchants::class)->uploadDocument($this->est, 'vat_certificate', 'not a pdf', 'vat.pdf');
+        try {
+            app(Client::class)->upload('merchants/'.$link->merchant_id.'/documents', ['type' => 'vat_certificate'], 'not a pdf', 'vat.pdf');
+            $this->fail('expected document_invalid');
+        } catch (LfeenPaymentsException $e) {
+            $this->assertSame('document_invalid', $e->errorCode);
+        }
     }
 
     public function test_return_domains_reject_reserved_names_and_platform_domains_wait_for_lfeen(): void

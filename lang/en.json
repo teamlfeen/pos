@@ -20912,5 +20912,10 @@
     "اعتماد حساب التسوية هنا هو القرار الوحيد: تُسجَّل المنشأة لدى لفين تلقائيًا من بياناتها الموثقة (الاسم، والسجل التجاري أو وثيقة العمل الحر، والرقم الضريبي، والآيبان المعتمد، وبريد المالك)، وأي تغيير فيها يصل وحده. وقرار لفين بالتقييد أو الإيقاف يصل بإشعار ويظهر للتاجر.": "Approving the settlement account here is the only decision: the business is registered with Lfeen automatically from its verified data (name, CR or freelance certificate, VAT number, approved IBAN and owner email), and any change to that data is sent on its own. If Lfeen restricts or suspends the business, a notification brings the decision and the merchant sees it.",
     "تُسجَّل المنشأة تلقائيًا عند استكمال: :list.": "The business is registered automatically once it has: :list.",
     "أوقفت بوابة الدفع الدفع الإلكتروني لمنشأتك. تواصل مع الدعم لمعرفة السبب.": "The payment gateway has suspended online payments for your business. Contact support to find out why.",
-    "قيّدت بوابة الدفع بعض طرق الدفع الإلكتروني لمنشأتك. تواصل مع الدعم لمعرفة السبب.": "The payment gateway has restricted some online payment methods for your business. Contact support to find out why."
+    "قيّدت بوابة الدفع بعض طرق الدفع الإلكتروني لمنشأتك. تواصل مع الدعم لمعرفة السبب.": "The payment gateway has restricted some online payment methods for your business. Contact support to find out why.",
+    "قيد التفعيل لدى لفين": "Being activated by Lfeen",
+    "سُجّلت منشأتك لدى بوابة الدفع، ويكتمل تفعيلها قريبًا دون أي إجراء منك.": "Your business is registered with the payment gateway, and its activation completes shortly with no action from you.",
+    "تُرفع تلقائيًا للسجل لدى لفين، وليست شرطًا للتفعيل.": "Uploaded automatically for Lfeen's records; not required for activation.",
+    "لم يُرفع مستند بعد.": "No document uploaded yet.",
+    "المحاكي: قرار أدمن لفين": "Simulator: Lfeen admin decision"
 }

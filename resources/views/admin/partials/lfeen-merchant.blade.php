@@ -7,8 +7,6 @@
     $lpMode = $lpClient->mode();
     $lpModes = ['mock' => __('المحاكي'), 'test' => __('بيئة التجربة'), 'live' => __('الإنتاج')];
     $lpDocs = $lpLink?->latestDocuments() ?? [];
-    $lpDue = $lpLink?->documentsDue() ?? [];
-    $lpRequired = (array) ($lpLink?->requirements['documents_required'] ?? array_keys(\App\Models\LfeenPayMerchant::DOCUMENTS));
     $lpCapTone = ['active' => 'badge-good', 'pending' => 'badge-warn', 'inactive' => '', 'disabled' => 'badge-bad'];
     $lpCapLabel = ['active' => __('مفعّلة'), 'pending' => __('بانتظار التفعيل'), 'inactive' => __('غير مفعّلة'), 'disabled' => __('موقوفة')];
     $lpAuto = ['commercial_registration' => __('يُرفع تلقائيًا من ملف التوثيق'), 'iban_letter' => __('يُرفع تلقائيًا من شهادة حساب التسوية')];
@@ -60,24 +58,18 @@
             </div>
         </div>
 
+        {{-- المستندات للسجل لدى لفين لا شرط للتفعيل (TAS-3546): يُرفع ما وُثّق عندنا تلقائيًا --}}
         <h3 class="mt-5 text-sm font-semibold">{{ __('المستندات') }}</h3>
+        <p class="text-xs text-slate-500">{{ __('تُرفع تلقائيًا للسجل لدى لفين، وليست شرطًا للتفعيل.') }}</p>
         <ul class="mt-2 divide-y divide-slate-200 rounded-xl border border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-800" data-lfeen-documents>
-            @foreach (\App\Models\LfeenPayMerchant::DOCUMENTS as $type => $label)
-                @continue(! in_array($type, $lpRequired, true) && ! isset($lpDocs[$type]))
-                @php $d = $lpDocs[$type] ?? null; $due = in_array($type, $lpDue, true); @endphp
+            @forelse ($lpDocs as $type => $d)
                 <li class="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 px-3 py-2.5" data-doc="{{ $type }}">
-                    <div class="min-w-0 flex-1 basis-56"><span class="font-medium">{{ __($label) }}</span>@if (isset($lpAuto[$type]))<span class="block text-xs text-slate-500">{{ $lpAuto[$type] }}</span>@endif</div>
-                    <div class="min-w-0 text-end">
-                        @if ($d && ! ($due && $d['status'] !== 'rejected'))
-                            <span class="badge {{ \App\Models\LfeenPayMerchant::DOCUMENT_STATUSES[$d['status']][1] ?? '' }}">{{ __(\App\Models\LfeenPayMerchant::DOCUMENT_STATUSES[$d['status']][0] ?? $d['status']) }}</span>
-                        @else
-                            <span class="badge badge-bad">{{ $d ? __('مطلوب مستند جديد') : __('مطلوب') }}</span>
-                        @endif
-                        @if ($d)<span class="block max-w-[16rem] truncate text-xs text-slate-500" title="{{ $d['filename'] ?? '' }}"><bdi>{{ $d['filename'] ?? '' }}</bdi></span>@endif
-                        @if (($d['status'] ?? null) === 'rejected' && ($d['rejection_reason'] ?? null))<span class="block text-xs text-rose-700 dark:text-rose-300">{{ __('سبب الرفض:') }} <bdi>{{ $d['rejection_reason'] }}</bdi></span>@endif
-                    </div>
+                    <div class="min-w-0 flex-1 basis-56"><span class="font-medium">{{ __(\App\Models\LfeenPayMerchant::DOCUMENTS[$type] ?? $type) }}</span>@if (isset($lpAuto[$type]))<span class="block text-xs text-slate-500">{{ $lpAuto[$type] }}</span>@endif</div>
+                    <span class="block max-w-[16rem] truncate text-xs text-slate-500" title="{{ $d['filename'] ?? '' }}"><bdi>{{ $d['filename'] ?? '' }}</bdi></span>
                 </li>
-            @endforeach
+            @empty
+                <li class="px-3 py-2 text-slate-500">{{ __('لم يُرفع مستند بعد.') }}</li>
+            @endforelse
         </ul>
 
         <h3 class="mt-5 text-sm font-semibold">{{ __('نطاقات الرجوع') }}</h3>
@@ -104,9 +96,8 @@
         @if ($lpMode === 'mock')
             <form method="POST" action="{{ route('admin.stores.lfeen.mock-review', $store) }}" class="mt-5 flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-slate-300 p-3 text-sm dark:border-slate-700" data-lfeen-mock>
                 @csrf
-                <span class="text-slate-500">{{ __('المحاكي: قرار مراجعي لفين') }}</span>
-                <button name="decision" value="approve" class="btn btn-ghost border border-slate-300 !py-1 text-xs dark:border-slate-700">{{ __('قبول المستندات وتفعيل المنشأة') }}</button>
-                <button name="decision" value="reject_documents" class="btn btn-ghost border border-slate-300 !py-1 text-xs dark:border-slate-700">{{ __('رفض المستندات') }}</button>
+                <span class="text-slate-500">{{ __('المحاكي: قرار أدمن لفين') }}</span>
+                <button name="decision" value="activate" class="btn btn-ghost border border-slate-300 !py-1 text-xs dark:border-slate-700">{{ __('تفعيل') }}</button>
                 <button name="decision" value="restrict" class="btn btn-ghost border border-slate-300 !py-1 text-xs dark:border-slate-700">{{ __('تقييد') }}</button>
                 <button name="decision" value="suspend" class="btn btn-ghost border border-slate-300 !py-1 text-xs dark:border-slate-700">{{ __('إيقاف') }}</button>
             </form>

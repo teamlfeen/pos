@@ -65,8 +65,7 @@ class MockMerchants
     }
 
     /**
-     * قرار مراجعي لفين في المحاكي: documents = accept|reject (لكل المستندات قيد المراجعة)، وstatus، وreason للرفض،
-     * وdomains = true يفعّل نطاقات المنصة المعلّقة.
+     * قرار أدمن لفين في المحاكي: status (active | restricted | suspended)، وdomains = true يفعّل نطاقات المنصة المعلّقة.
      */
     public static function review(string $merchantId, array $decision): void
     {
@@ -74,14 +73,6 @@ class MockMerchants
         $m = $self->find($merchantId);
         if (! $m) {
             return;
-        }
-        if ($action = $decision['documents'] ?? null) {
-            foreach ($m['documents'] as $id => $d) {
-                if ($d['status'] === 'pending_review') {
-                    $m['documents'][$id]['status'] = $action === 'accept' ? 'accepted' : 'rejected';
-                    $m['documents'][$id]['rejection_reason'] = $action === 'accept' ? null : ($decision['reason'] ?? 'The document is not readable.');
-                }
-            }
         }
         if ($status = $decision['status'] ?? null) {
             $m['status'] = $status;
@@ -112,9 +103,10 @@ class MockMerchants
         $id = 'mer_'.Str::lower(Str::random(16));
         $m = [
             'id' => $id, 'client' => $this->clientId, 'reference' => $in['reference'], 'created_at' => now()->utc()->toIso8601ZuluString(),
-            'status' => 'pending_review', 'documents' => [], 'domains' => [],
-            'capabilities' => ['card' => 'pending', 'mada' => 'pending', 'apple_pay' => 'pending', 'tabby' => 'pending', 'tamara' => 'pending'],
-            'limits' => self::DEFAULT_LIMITS, 'stale' => [],
+            // عميلنا موثوق لدى لفين (TAS-3546): المنشأة تُنشأ مفعّلة بطرق البطاقات، بلا مراجعة مستندات
+            'status' => 'active', 'documents' => [], 'domains' => [],
+            'capabilities' => ['card' => 'active', 'mada' => 'active', 'apple_pay' => 'active', 'tabby' => 'pending', 'tamara' => 'pending'],
+            'limits' => self::DEFAULT_LIMITS,
         ];
         $m = $this->apply($m, $in);
         $this->save($m);
@@ -136,16 +128,8 @@ class MockMerchants
         if ($err = $this->validate($in, false)) {
             return $err;
         }
-        $ibanChanged = isset($in['iban']) && Iban::normalize($in['iban']) !== $m['iban'];
-        $vatChanged = array_key_exists('vat_number', $in) && $in['vat_number'] !== $m['vat_number'];
+        // تغيير الآيبان أو السجل لا يعيدها للمراجعة: التحقق مسؤوليتنا (TAS-3546)
         $m = $this->apply($m, $in);
-        // تغيير الآيبان أو الرقم الضريبي يعيد المنشأة للمراجعة ويطلب مستندًا جديدًا
-        if ($ibanChanged || $vatChanged) {
-            $m['status'] = 'pending_review';
-            $ibanChanged && $m['stale'][] = 'iban_letter';
-            $vatChanged && $m['vat_number'] && $m['stale'][] = 'vat_certificate';
-            $m['stale'] = array_values(array_unique($m['stale']));
-        }
         $this->save($m);
 
         return [200, $this->present($m)];
@@ -196,7 +180,6 @@ class MockMerchants
             'created_at' => now()->utc()->toIso8601ZuluString(),
         ];
         $m['documents'][$doc['id']] = $doc;
-        $m['stale'] = array_values(array_diff($m['stale'], [$type]));
         $this->save($m);
 
         return [201, $doc + ['requirements' => $this->requirements($m)]];
@@ -326,22 +309,10 @@ class MockMerchants
         return $m;
     }
 
+    /** المستندات اختيارية لمنشآت عميلنا وتُحفظ للسجل فقط (TAS-3546)، فلا شيء مطلوب منها */
     private function requirements(array $m): array
     {
-        $needed = array_values(array_filter(self::DOC_TYPES, fn ($t) => $t !== 'vat_certificate' || filled($m['vat_number'] ?? null)));
-        $due = [];
-        foreach ($needed as $type) {
-            $latest = null;
-            foreach ($m['documents'] as $d) {
-                $d['type'] === $type && $latest = $d;
-            }
-            if (! $latest || $latest['status'] === 'rejected' || in_array($type, $m['stale'], true)) {
-                $due[] = $type;
-            }
-        }
-
-        // كالعقد الحي (TAS-3093): قائمة مسطحة بالمستندات المطلوبة الآن
-        return array_map(fn ($t) => 'document.'.$t, $due);
+        return [];
     }
 
     private function present(array $m): array

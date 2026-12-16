@@ -194,17 +194,6 @@ class Merchants
         }
     }
 
-    /** رفع مستند من المشرف */
-    public function uploadDocument(Establishment $est, string $type, string $contents, string $filename): LfeenPayMerchant
-    {
-        $link = $this->for($est);
-        abort_unless($link?->registered() && isset(LfeenPayMerchant::DOCUMENTS[$type]), 404);
-        $this->sendDocument($link, $type, $contents, $filename, 'admin');
-        $this->refreshDocuments($link);
-
-        return $link->refresh();
-    }
-
     public function addDomain(Establishment $est, string $domain): LfeenPayMerchant
     {
         $link = $this->for($est);
@@ -259,16 +248,15 @@ class Merchants
 
     private function pushDocuments(Establishment $est, LfeenPayMerchant $link): void
     {
-        $due = $link->documentsDue();
         $account = PayoutAccounts::for($est->id);
         $auto = [
             'commercial_registration' => $est->legal_doc_path ? [$est->legal_doc_path, $est->legal_doc_name ?: 'commercial-registration'] : null,
             'iban_letter' => $account?->certificate_path ? [$account->certificate_path, $account->certificate_name ?: 'iban-letter'] : null,
         ];
         foreach ($auto as $type => $file) {
-            if ($file && in_array($type, $due, true) && Storage::disk('local')->exists($file[0])) {
+            // المستندات للسجل لدى لفين لا شرط للتفعيل (TAS-3546): كل ملف موثق عندنا يُرفع مرة واحدة، والملف الجديد يُرفع بعده
+            if ($file && Storage::disk('local')->exists($file[0])) {
                 $digest = hash_file('sha256', Storage::disk('local')->path($file[0]));
-                // الملف نفسه لا يُعاد إن رفضه لفين: يحتاج ملفًا جديدًا من التاجر
                 $last = $link->latestDocuments()[$type] ?? null;
                 if ($last && ($last['sha256'] ?? null) === $digest) {
                     continue;
@@ -276,7 +264,6 @@ class Merchants
                 rescue(fn () => $this->sendDocument($link, $type, Storage::disk('local')->get($file[0]), $file[1], 'auto'), null, false);
             }
         }
-        // تُقرأ دائمًا: قرار مراجعي لفين (قبول أو رفض بسبب) يصل بالمزامنة
         rescue(fn () => $this->refreshDocuments($link), null, false);
     }
 

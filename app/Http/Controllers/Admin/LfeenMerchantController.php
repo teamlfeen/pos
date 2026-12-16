@@ -36,12 +36,11 @@ class LfeenMerchantController extends Controller
     public function mockReview(Request $request, Establishment $store, Client $client): RedirectResponse
     {
         abort_unless($client->mode() === 'mock', 404);
-        $data = $request->validate(['decision' => ['required', Rule::in(['approve', 'reject_documents', 'restrict', 'suspend'])]]);
+        $data = $request->validate(['decision' => ['required', Rule::in(['activate', 'restrict', 'suspend'])]]);
         $link = $this->merchants->for($store);
         abort_unless($link?->registered(), 404);
         MockMerchants::review($link->merchant_id, match ($data['decision']) {
-            'approve' => ['documents' => 'accept', 'status' => 'active'],
-            'reject_documents' => ['documents' => 'reject', 'reason' => 'The document is not readable.'],
+            'activate' => ['status' => 'active'],
             'restrict' => ['status' => 'restricted'],
             'suspend' => ['status' => 'suspended'],
         });

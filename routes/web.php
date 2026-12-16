@@ -2063,7 +2063,6 @@ Route::middleware('auth')->group(function () {
         Route::middleware('can:settings')->controller(PayoutAccountController::class)->group(function () {
             Route::put('/payout-account', 'update')->name('payout-account.update');
             Route::get('/payout-account/certificate', 'certificate')->name('payout-account.certificate');
-            Route::post('/payout-account/lfeen-document', 'lfeenDocument')->middleware('throttle:10,1')->name('payout-account.lfeen-document');
         });
         Route::middleware('can:settings')->group(function () {
             Route::get('/branches', [BranchController::class, 'index'])->name('branches.index');

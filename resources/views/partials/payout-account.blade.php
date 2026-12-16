@@ -42,36 +42,18 @@
         @elseif ($payAcc->status === 'rejected')
             <p class="mt-3 rounded-lg bg-rose-50 p-2.5 text-sm text-rose-800 dark:bg-rose-500/10 dark:text-rose-200" data-payout-reason>{{ __('لم تعتمد المنصة الحساب. السبب: :reason', ['reason' => $payAcc->reason]) }} {{ __('صحّح البيانات أو أرفق الشهادة الصحيحة ثم احفظ.') }}</p>
         @endif
-        {{-- المنشأة لدى بوابة دفع لفين (TAS-2851): حالتها، والمستندات التي تطلبها ويرفعها المالك هنا --}}
+        {{-- المنشأة لدى بوابة دفع لفين: تُسجَّل باعتماد المنصة وحده، ولا يرفع المالك شيئًا (TAS-3546). يظهر هنا قرار لفين بالتقييد أو الإيقاف --}}
         @if ($payLfeen?->registered())
-            @php $lfDue = $payLfeen->documentsDue(); $lfDocs = $payLfeen->latestDocuments(); @endphp
             <div class="mt-4 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-800" data-payout-lfeen="{{ $payLfeen->status }}">
                 <div class="flex flex-wrap items-center gap-2">
                     <span class="font-semibold">{{ __('بوابة الدفع') }}</span>
                     <span class="badge {{ $payLfeen->statusBadge() }}">{{ $payLfeen->statusLabel() }}</span>
                 </div>
                 @if (in_array($payLfeen->status, ['restricted', 'suspended'], true))
-                    {{-- قرار لفين يصل بحدث merchant.updated (TAS-3546) --}}
+                    {{-- قرار لفين يصل بحدث merchant.updated --}}
                     <p class="mt-2 text-slate-600 dark:text-slate-400" data-payout-lfeen-hold>{{ $payLfeen->status === 'suspended' ? __('أوقفت بوابة الدفع الدفع الإلكتروني لمنشأتك. تواصل مع الدعم لمعرفة السبب.') : __('قيّدت بوابة الدفع بعض طرق الدفع الإلكتروني لمنشأتك. تواصل مع الدعم لمعرفة السبب.') }}</p>
-                @endif
-                @if ($lfDue)
-                    <p class="mt-2 text-slate-600 dark:text-slate-400">{{ __('تطلب بوابة الدفع المستندات التالية لتفعيل الدفع الإلكتروني:') }}</p>
-                    <ul class="mt-1 list-inside list-disc space-y-0.5" data-payout-lfeen-due>
-                        @foreach ($lfDue as $t)
-                            <li>{{ __(\App\Models\LfeenPayMerchant::DOCUMENTS[$t] ?? $t) }}@if (($lfDocs[$t]['status'] ?? null) === 'rejected')<span class="block ps-5 text-xs text-rose-700 dark:text-rose-300">{{ __('رُفض الملف السابق') }}</span>@endif</li>
-                        @endforeach
-                    </ul>
-                    @if ($payOwner)
-                        <form method="POST" action="{{ route('payout-account.lfeen-document') }}" enctype="multipart/form-data" class="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-                            @csrf
-                            <div class="min-w-0"><label class="label" for="lf-type">{{ __('المستند') }}</label>
-                                <select id="lf-type" name="type" class="input" required>@foreach ($lfDue as $t)<option value="{{ $t }}">{{ __(\App\Models\LfeenPayMerchant::DOCUMENTS[$t] ?? $t) }}</option>@endforeach</select></div>
-                            <div class="min-w-0"><label class="label" for="lf-file">{{ __('الملف (PDF أو JPG أو PNG حتى 10 ميغابايت)') }}</label><input id="lf-file" type="file" name="document" accept=".pdf,.jpg,.jpeg,.png" class="input" required></div>
-                            <button class="btn btn-primary max-sm:w-full">{{ __('إرسال') }}</button>
-                        </form>
-                    @endif
                 @elseif ($payLfeen->status === 'pending_review')
-                    <p class="mt-2 text-slate-600 dark:text-slate-400">{{ __('وصلت مستنداتك إلى بوابة الدفع، وهي قيد المراجعة.') }}</p>
+                    <p class="mt-2 text-slate-600 dark:text-slate-400">{{ __('سُجّلت منشأتك لدى بوابة الدفع، ويكتمل تفعيلها قريبًا دون أي إجراء منك.') }}</p>
                 @elseif ($payLfeen->isActive())
                     <p class="mt-2 text-slate-600 dark:text-slate-400">{{ __('الدفع الإلكتروني مفعّل لمنشأتك.') }}</p>
                 @endif

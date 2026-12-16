@@ -11,7 +11,7 @@ class LfeenPayMerchant extends Model
     protected $guarded = ['id'];
 
     public const STATUSES = [
-        'pending_review' => ['قيد المراجعة لدى لفين', 'badge-warn'],
+        'pending_review' => ['قيد التفعيل لدى لفين', 'badge-warn'],
         'active' => ['مفعّلة للدفع', 'badge-good'],
         'restricted' => ['مقيّدة', 'badge-warn'],
         'suspended' => ['موقوفة', 'badge-bad'],
@@ -22,12 +22,6 @@ class LfeenPayMerchant extends Model
         'vat_certificate' => 'شهادة التسجيل في ضريبة القيمة المضافة',
         'iban_letter' => 'خطاب الآيبان من البنك',
         'authorized_id' => 'هوية المفوض بالتوقيع',
-    ];
-
-    public const DOCUMENT_STATUSES = [
-        'pending_review' => ['قيد المراجعة', 'badge-warn'],
-        'accepted' => ['مقبول', 'badge-good'],
-        'rejected' => ['مرفوض', 'badge-bad'],
     ];
 
     public const CAPABILITIES = ['card' => 'بطاقات فيزا وماستركارد', 'mada' => 'مدى', 'apple_pay' => 'Apple Pay'];
