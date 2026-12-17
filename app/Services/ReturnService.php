@@ -57,10 +57,6 @@ class ReturnService
         }
 
         $original->load('items.product', 'party', 'establishment');
-        // مدة المرتجع والاستبدال من سياسة المنشأة (TAS-2769)
-        if ($reason = SalesPolicy::returnBlock($original, (bool) ($data['exchange'] ?? false), $user)) {
-            throw ValidationException::withMessages(['invoice' => $reason]);
-        }
         $returned = InvoiceItem::whereIn('original_item_id', $original->items->pluck('id'))
             ->selectRaw('original_item_id, SUM(quantity) as qty, SUM(line_total) as line_total, SUM(vat) as vat, SUM(discount) as discount')
             ->groupBy('original_item_id')->get()->keyBy('original_item_id');
@@ -71,6 +67,10 @@ class ReturnService
             $qty = (float) ($row['quantity'] ?? 0);
             if (! $item || $qty <= 0) {
                 continue;
+            }
+            // مدة المرتجع والاستبدال من سياسة المنشأة (TAS-2769)، وقاعدة الصنف تسبقها (TAS-3606)
+            if ($reason = SalesPolicy::returnBlock($original, (bool) ($data['exchange'] ?? false), $user, $item->product)) {
+                throw ValidationException::withMessages(['invoice' => $reason]);
             }
             $before = $returned[$item->id] ?? null;
             $available = (float) $item->quantity - (float) ($before->qty ?? 0);

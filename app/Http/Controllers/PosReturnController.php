@@ -115,7 +115,7 @@ class PosReturnController extends Controller
 
     private function payload(Invoice $invoice): array
     {
-        $invoice->load('items.product:id,public_id,track_serials', 'party:id,public_id,name,phone', 'branch:id,public_id,name', 'payments');
+        $invoice->load('items.product:id,public_id,track_serials,return_rule,return_days', 'party:id,public_id,name,phone', 'branch:id,public_id,name', 'payments');
         $notes = Invoice::where('original_invoice_id', $invoice->id)->where('status', 'issued')->get(['id', 'public_id', 'number', 'total', 'issued_at']);
         $back = InvoiceItem::whereIn('invoice_id', $notes->pluck('id'))->get(['original_item_id', 'quantity', 'serials', 'line_total'])->groupBy('original_item_id');
         $tz = config('app.display_timezone');
@@ -155,6 +155,12 @@ class PosReturnController extends Controller
                     'line_total' => (float) $item->line_total,
                     'refunded' => round((float) $prev->sum('line_total'), 2),
                     'track' => (bool) $item->product?->track_serials,
+                    // قاعدة الصنف (TAS-3606) تظهر بجانب اسمه قبل المحاولة، والخادم يفرضها
+                    'return_note' => match ($item->product?->return_rule) {
+                        'none' => __('لا يُسترجع'),
+                        'days' => __('ضمان استرجاع :period', ['period' => SalesPolicy::days((int) $item->product->return_days)]),
+                        default => null,
+                    },
                     'serials' => array_values(array_diff($item->serials ?? [], $returnedSerials)),
                 ];
             })->values(),

@@ -164,6 +164,9 @@ class Product extends Model
 
     public const WARRANTY_BY = ['store' => 'المحل', 'agent' => 'الوكيل'];
 
+    /** قاعدة الاسترجاع (TAS-3606): '' = حسب سياسة المنشأة، وnone لا يُسترجع، وdays ضمان استرجاع خاص بمدة */
+    public const RETURN_RULES = ['' => 'حسب سياسة المنشأة', 'none' => 'لا يُسترجع ولا يُستبدل', 'days' => 'ضمان استرجاع خاص بالصنف'];
+
     /**
      * أنواع الصنف في نافذته (TAS-2887): الاسم والوصف المختصر لبطاقة الاختيار. «يُحضَّر عندنا» مع «تفعيل المخزون» (TAS-3602)
      * صنف مخزني in_house في القاعدة: تصنعه المنشأة بدفعات بوصفة وأوامر إنتاج، فلا مورّد له ولا يُشترى، وبدونه made بلا رصيد.
@@ -302,7 +305,7 @@ class Product extends Model
     {
         $index = $this->units->values()->mapWithKeys(fn ($u, $i) => [$u->id => $i]);
 
-        return ['unit' => self::unitLabel($this->unit), 'has_variants' => $this->has_variants, 'brand' => $this->brand?->name] + $this->only(['name', 'name_en', 'description', 'description_en', 'calories', 'sku', 'category_id', 'price', 'min_price', 'no_discount', 'store_note', 'store_gift', 'menu_note', 'cost', 'tax_rate_id', 'preferred_supplier_id', 'is_weighed', 'scale_code', 'is_active', 'is_sellable', 'is_purchasable', 'track_batches', 'track_serials', 'branch_pricing', 'warranty_months', 'warranty_by', 'warranty_agent_id', 'warranty_terms', 'digital_kind', 'preorder', 'preorder_pay', 'preorder_deposit', 'preorder_limit']) + [
+        return ['unit' => self::unitLabel($this->unit), 'has_variants' => $this->has_variants, 'brand' => $this->brand?->name] + $this->only(['name', 'name_en', 'description', 'description_en', 'calories', 'sku', 'category_id', 'price', 'min_price', 'no_discount', 'store_note', 'store_gift', 'menu_note', 'cost', 'tax_rate_id', 'preferred_supplier_id', 'is_weighed', 'scale_code', 'is_active', 'is_sellable', 'is_purchasable', 'track_batches', 'track_serials', 'branch_pricing', 'warranty_months', 'warranty_by', 'warranty_agent_id', 'warranty_terms', 'return_rule', 'return_days', 'digital_kind', 'preorder', 'preorder_pay', 'preorder_deposit', 'preorder_limit']) + [
             // المخزني in_house يُعرض «يُحضَّر عندنا» مع «تفعيل المخزون» (TAS-3602)
             'type' => $this->in_house && $this->type === 'stock' ? 'made' : $this->type, 'track_stock' => $this->type === 'stock' && $this->in_house,
             'preorder_eta' => $this->preorder_eta?->toDateString(),

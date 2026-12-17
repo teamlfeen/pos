@@ -715,6 +715,9 @@ class ProductController extends Controller
             'warranty_by' => ['nullable', 'required_with:warranty_months', Rule::in(array_keys(Product::WARRANTY_BY))],
             'warranty_agent_id' => ['nullable', 'required_if:warranty_by,agent', Rule::exists('warranty_agents', 'id')->where('establishment_id', $estId)],
             'warranty_terms' => ['nullable', 'string', 'max:500'],
+            // قاعدة الاسترجاع (TAS-3606): المدة مطلوبة للضمان الخاص، والصفر يوم الشراء فقط
+            'return_rule' => ['nullable', Rule::in(['none', 'days'])],
+            'return_days' => ['nullable', 'required_if:return_rule,days', 'integer', 'min:0', 'max:365'],
             'custom' => ['nullable', 'array'],
             // البدائل والمنتجات المشابهة (TAS-2980) وبيانات الدواء للصيدلية
             'relations' => ['nullable', 'array', 'max:'.Alternatives::MAX],
@@ -848,6 +851,8 @@ class ProductController extends Controller
             'in_house' => $inHouse = $data['type'] === 'stock' && $request->boolean('in_house'),
             // ولا ضمان أجهزة لما تحضّره المنشأة
             ...($inHouse || $data['type'] === 'made' ? ['warranty_months' => null, 'warranty_agent_id' => null] : []),
+            // المدة للضمان الخاص فقط، والنافذة القديمة أو الإضافة السريعة لا ترسل القاعدة فتبقى كما هي
+            ...($request->has('return_rule') ? ['return_rule' => $rule = $data['return_rule'] ?? null, 'return_days' => $rule === 'days' ? (int) $data['return_days'] : null] : []),
             'is_purchasable' => ! $inHouse && $data['type'] !== 'made' && ($request->has('is_purchasable') ? $request->boolean('is_purchasable') : ($product?->is_purchasable ?? true)),
             'track_batches' => $data['type'] === 'stock' && $request->boolean('track_batches'),
             'track_serials' => $data['type'] === 'stock' && $request->boolean('track_serials'),

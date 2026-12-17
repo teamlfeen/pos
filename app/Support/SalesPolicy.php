@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Establishment;
 use App\Models\Invoice;
+use App\Models\Product;
 use App\Models\User;
 use App\Platform\PosControls;
 
@@ -109,11 +110,24 @@ class SalesPolicy
         return $roleLimit === null ? $cap : min($roleLimit, $cap);
     }
 
-    /** سبب رفض المرتجع أو الاستبدال حسب السياسة، أو null. صاحب صلاحية الموافقة يتجاوزها */
-    public static function returnBlock(Invoice $original, bool $exchange, User $user): ?string
+    /**
+     * سبب رفض المرتجع أو الاستبدال حسب السياسة، أو null. صاحب صلاحية الموافقة يتجاوزها.
+     * قاعدة الصنف (TAS-3606) تسبق سياسة المنشأة: «لا يُسترجع» يرفضه، و«ضمان استرجاع خاص» يقبله خلال مدته وحدها.
+     */
+    public static function returnBlock(Invoice $original, bool $exchange, User $user, ?Product $product = null): ?string
     {
         if ($user->isOwner() || $user->hasPermission('approve')) {
             return null;
+        }
+        if ($product?->return_rule === 'none') {
+            return __('«:name» لا يُسترجع ولا يُستبدل حسب إعداد الصنف. يحتاج موافقة مدير.', ['name' => $product->name]);
+        }
+        if ($product?->return_rule === 'days') {
+            $age = self::ageInDays($original);
+
+            return $age > (int) $product->return_days
+                ? __('انتهت مدة ضمان الاسترجاع لـ«:name» (:days)، فقد صدرت الفاتورة قبل :age. يحتاج موافقة مدير.', ['name' => $product->name, 'days' => self::days((int) $product->return_days), 'age' => self::days($age)])
+                : null;
         }
         $r = self::for($original->establishment)['returns'];
         if (! $r['enabled']) {

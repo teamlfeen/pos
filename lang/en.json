@@ -21044,5 +21044,20 @@
     "اختر طريقة أخرى أدناه، أو اكتب أحد رموز الاسترداد.": "Choose another method below, or enter one of your recovery codes.",
     "مدفوع إلكترونيًا": "Paid online",
     "المتبقي عند الاستلام": "Due on delivery",
-    "من الرصيد المدفوع مسبقًا": "From prepaid balance"
+    "من الرصيد المدفوع مسبقًا": "From prepaid balance",
+    "حسب سياسة المنشأة": "Per the business policy",
+    "لا يُسترجع ولا يُستبدل": "No returns or exchanges",
+    "ضمان استرجاع خاص بالصنف": "Item's own return guarantee",
+    "قاعدة الصنف": "Item rule",
+    "مدة ضمان الاسترجاع (أيام)": "Return guarantee period (days)",
+    "0 = يوم الشراء فقط": "0 = purchase day only",
+    "سياسة المنشأة الآن:": "Current business policy:",
+    "«ضمان استرجاع خاص» يقبل إرجاع الصنف إن لم يناسب العميل خلال المدة ولو كانت المنشأة لا تقبل المرتجع، و«لا يُسترجع» يرفضه. وبعدهما يحتاج المرتجع موافقة مدير.": "«Item's own return guarantee» accepts a return if the item did not suit the customer within the period, even when the business does not accept returns; «No returns» refuses it. Beyond that, a return needs a manager's approval.",
+    "«:name» لا يُسترجع ولا يُستبدل حسب إعداد الصنف. يحتاج موافقة مدير.": "«:name» cannot be returned or exchanged per the item's setting. A manager's approval is needed.",
+    "انتهت مدة ضمان الاسترجاع لـ«:name» (:days)، فقد صدرت الفاتورة قبل :age. يحتاج موافقة مدير.": "The return guarantee for «:name» (:days) has ended; the invoice was issued :age ago. A manager's approval is needed.",
+    "هذا المنتج لا يُسترجع ولا يُستبدل.": "This product cannot be returned or exchanged.",
+    "ضمان الاسترجاع: إن لم يناسبك يُسترجع من الفرع بالفاتورة في يوم الشراء.": "Return guarantee: if it does not suit you, return it at the branch with the invoice on the day of purchase.",
+    "ضمان الاسترجاع: إن لم يناسبك يُسترجع من الفرع بالفاتورة خلال :period من الشراء.": "Return guarantee: if it does not suit you, return it at the branch with the invoice within :period of purchase.",
+    "لا يُسترجع": "Non-returnable",
+    "ضمان استرجاع :period": "Return guarantee :period"
 }

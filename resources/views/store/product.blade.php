@@ -211,7 +211,12 @@
                     @if ($store->pickup)<li>{{ ($preInfo ?? null) ? __('الاستلام من الفرع الذي تختاره بعد وصول المنتج.') : __('الاستلام من الفرع الذي تختاره بعد التجهيز خلال :n دقيقة تقريبًا.', ['n' => $store->prep_minutes]) }}</li>@endif
                     @if ($store->delivery && ! $ownDelivery)<li>{{ __('التوصيل بشركة شحن، ورسومه ومدته تظهر عند إتمام الطلب.') }}</li>@elseif ($store->delivery)<li>{{ $zones->isNotEmpty() ? __('التوصيل لمناطق محددة تظهر رسومها ومدتها عند إتمام الطلب') : ((float) $store->delivery_fee ? __('التوصيل برسوم :fee', ['fee' => $f($store->delivery_fee).' '.$cur]) : __('التوصيل مجاني')) }}@if ($store->free_delivery_over !== null && (float) $store->delivery_fee){{ __('، ومجاني للطلبات فوق :amount', ['amount' => $f($store->free_delivery_over).' '.$cur]) }}@endif.</li>@endif
                     <li>{{ __('يمكن إلغاء الطلب من صفحة تتبعه قبل أن يبدأ الفرع تجهيزه.') }}</li>
-                    <li>{{ __('الاسترجاع والاستبدال من الفرع بالفاتورة وفق سياسة المتجر.') }}@if ($store->phone) {{ __('للاستفسار:') }} <a href="tel:{{ $store->phone }}" class="underline" dir="ltr">{{ $store->phone }}</a>@endif</li>
+                    {{-- قاعدة الصنف تسبق سياسة المتجر (TAS-3606) --}}
+                    <li>{{ match ($head->return_rule) {
+                        'none' => __('هذا المنتج لا يُسترجع ولا يُستبدل.'),
+                        'days' => (int) $head->return_days === 0 ? __('ضمان الاسترجاع: إن لم يناسبك يُسترجع من الفرع بالفاتورة في يوم الشراء.') : __('ضمان الاسترجاع: إن لم يناسبك يُسترجع من الفرع بالفاتورة خلال :period من الشراء.', ['period' => \App\Support\SalesPolicy::days((int) $head->return_days)]),
+                        default => __('الاسترجاع والاستبدال من الفرع بالفاتورة وفق سياسة المتجر.'),
+                    } }}@if ($store->phone) {{ __('للاستفسار:') }} <a href="tel:{{ $store->phone }}" class="underline" dir="ltr">{{ $store->phone }}</a>@endif</li>
                     @endif
                 </ul>
             </details>

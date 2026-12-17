@@ -294,6 +294,13 @@
             <p class="col-span-2 text-xs text-slate-500">{{ __('تُسجَّل رصيدًا أول بتكلفة الصنف، ويمكن تعديلها لاحقًا بالجرد.') }}</p>
         </div>
         <label class="fd-check" data-new-only><input type="checkbox" name="with_variants" value="1"><span><span class="block font-medium">{{ __('صنف بمتغيرات') }}</span><span class="text-xs text-slate-500">{{ __('لون، مقاس، سعة… لكل تركيبة رمز وباركود ومخزون') }}</span></span></label>
+        {{-- الاسترجاع لكل صنف (TAS-3606): يسبق سياسة المنشأة، فحلى بضمان الرضا يُسترجع خلال مدته، والطازج لا يُسترجع --}}
+        <fieldset class="sm:col-span-2 grid gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-2 dark:border-slate-700" data-returns>
+            <legend class="px-1 text-sm font-semibold">{{ __('الاسترجاع والاستبدال') }}</legend>
+            <div><label class="label" for="p-return-rule">{{ __('قاعدة الصنف') }}</label><select id="p-return-rule" name="return_rule" class="input" data-return-rule>@foreach (\App\Models\Product::RETURN_RULES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+            <div class="hidden [form:has([data-return-rule]>[value=days]:checked)_&]:block"><label class="label" for="p-return-days">{{ __('مدة ضمان الاسترجاع (أيام)') }}</label><input id="p-return-days" name="return_days" type="number" min="0" max="365" class="input" dir="ltr" inputmode="numeric" placeholder="{{ __('0 = يوم الشراء فقط') }}" data-return-days></div>
+            <p class="text-xs leading-5 text-slate-500 sm:col-span-2">{{ __('سياسة المنشأة الآن:') }} {{ \App\Support\SalesPolicy::returnsText(auth()->user()->establishment) }} {{ __('«ضمان استرجاع خاص» يقبل إرجاع الصنف إن لم يناسب العميل خلال المدة ولو كانت المنشأة لا تقبل المرتجع، و«لا يُسترجع» يرفضه. وبعدهما يحتاج المرتجع موافقة مدير.') }}</p>
+        </fieldset>
         @include('partials.custom-fields', ['entity' => 'product'])
         @if ($sections['video'] === 'basic') @include('partials.product-video') @endif
         @if ($menuOn)
@@ -474,8 +481,8 @@
                 <p class="mt-1 text-xs text-slate-500">{{ __('اترك الخانة فارغة ليستخدم الفرع السعر العام.') }}</p>
             </div>
         </fieldset>
-        {{-- ضمان الأجهزة لا يخص الطعام (TAS-3602): مخفي لما تحضّره المنشأة، ولمنشأة نشاطها مطعم أو مقهى فقط --}}
-        <fieldset class="sm:col-span-2 grid gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-3 dark:border-slate-700 {{ $defaultType === 'made' ? '!hidden' : '' }} [form:has([name=type][value=made]:checked)_&]:hidden" data-warranty>
+        {{-- ضمان الأجهزة (إصلاح أو استبدال عند العطل) لا يخص ما تحضّره المنشأة (TAS-3602)، ويبقى للجاهز من مورّد في كل نشاط (مقهى يبيع مطحنة) --}}
+        <fieldset class="sm:col-span-2 grid gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-3 dark:border-slate-700 [form:has([name=type][value=made]:checked)_&]:hidden" data-warranty>
             <legend class="px-1 text-sm font-semibold">{{ __('الضمان') }}</legend>
             <div><label class="label">{{ __('مدة الضمان (شهر)') }}</label><input name="warranty_months" type="number" min="0" max="120" class="input" dir="ltr" placeholder="{{ __('فارغ = بدون ضمان') }}" oninput="syncWarranty(this.form)"></div>
             <div data-w><label class="label">{{ __('المسؤول عن الضمان') }}</label><select name="warranty_by" class="input" onchange="syncWarranty(this.form)" data-on-open>@foreach (App\Models\Product::WARRANTY_BY as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
