@@ -106,6 +106,26 @@ class BranchCostsTest extends TestCase
         $this->assertSame(1, $lease->payments()->count());
     }
 
+    public function test_lease_rejects_a_bad_iban_checksum_and_an_overlapping_active_lease(): void
+    {
+        // الشكل صحيح ورقم التحقق خاطئ (…518 بدل …519)
+        $this->actingAs($this->owner)->post(route('branches.leases.store', $this->branch), [
+            'landlord_name' => 'x', 'annual_rent' => 12000, 'frequency' => 'monthly', 'starts_on' => '2026-10-01', 'ends_on' => '2027-09-30', 'notice_days' => 30,
+            'landlord_iban' => 'SA03 8000 0000 6080 1016 7518',
+        ])->assertSessionHasErrors(['landlord_iban']);
+        $this->assertSame(0, BranchLease::count());
+
+        // عقد ساري ثانٍ يتداخل مع الأول يُرفض، وبعد نهاية الأول يُقبل، وإنهاء الأول يسمح بالمتداخل
+        $first = $this->lease(['file' => null]);
+        $this->post(route('branches.leases.store', $this->branch), ['landlord_name' => 'y', 'annual_rent' => 12000, 'frequency' => 'monthly',
+            'starts_on' => '2027-01-01', 'ends_on' => '2029-12-31', 'notice_days' => 30])->assertSessionHasErrors(['starts_on']);
+        $this->assertSame(1, BranchLease::count());
+        $this->lease(['file' => null, 'starts_on' => '2028-10-01', 'ends_on' => '2030-09-30']);
+        $first->update(['status' => 'ended']);
+        $this->lease(['file' => null, 'starts_on' => '2027-01-01', 'ends_on' => '2028-06-30']);
+        $this->assertSame(3, BranchLease::count());
+    }
+
     public function test_monthly_lease_alerts_and_validation(): void
     {
         $this->actingAs($this->owner)->post(route('branches.leases.store', $this->branch), [

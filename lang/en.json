@@ -10261,6 +10261,7 @@
     "رقم الصك": "Title deed number",
     "حُفظت ملكية الفرع.": "Branch ownership saved.",
     "رقم الآيبان غير صحيح.": "The IBAN is not valid.",
+    "للفرع عقد ساري في هذه الفترة (:from – :to) — أنهِ العقد السابق أولًا أو اجعل البداية بعد نهايته.": "The branch already has an active lease in this period (:from – :to). End the earlier lease first or start this one after it ends.",
     "اسم المؤجر": "Landlord name",
     "الإيجار السنوي": "Annual rent",
     "تاريخ البداية": "Start date",

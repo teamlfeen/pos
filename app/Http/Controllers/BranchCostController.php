@@ -66,7 +66,12 @@ class BranchCostController extends Controller
             'landlord_name' => ['required', 'string', 'max:150'],
             'landlord_id_number' => ['nullable', 'string', 'max:30'],
             'landlord_phone' => ['nullable', 'string', 'max:30'],
-            'landlord_iban' => ['nullable', 'string', 'max:34', 'regex:/^[A-Za-z]{2}[0-9A-Za-z ]{13,32}$/'],
+            'landlord_iban' => ['nullable', 'string', 'max:40', function ($attr, $v, $fail) {
+                // رقم التحقق mod 97 لا الشكل فقط (TAS-2865)
+                if (! \App\Support\Iban::checksum($v)) {
+                    $fail(__('رقم الآيبان غير صحيح.'));
+                }
+            }],
             'contract_number' => ['nullable', 'string', 'max:60'],
             'ejar_number' => ['nullable', 'string', 'max:60'],
             'annual_rent' => ['required', 'numeric', 'gt:0', 'max:999999999'],
@@ -85,11 +90,11 @@ class BranchCostController extends Controller
 
     private function leaseData(Request $request): array
     {
-        $data = $request->validate($this->leaseRules($request), ['landlord_iban.regex' => __('رقم الآيبان غير صحيح.')], [
+        $data = $request->validate($this->leaseRules($request), [], [
             'landlord_name' => __('اسم المؤجر'), 'annual_rent' => __('الإيجار السنوي'), 'starts_on' => __('تاريخ البداية'), 'ends_on' => __('تاريخ النهاية'),
             'notice_days' => __('مدة الإشعار'), 'landlord_iban' => __('الآيبان'), 'file' => __('ملف العقد'),
         ]);
-        $data['landlord_iban'] = isset($data['landlord_iban']) ? strtoupper(str_replace(' ', '', $data['landlord_iban'])) : null;
+        $data['landlord_iban'] = isset($data['landlord_iban']) ? \App\Support\Iban::normalize($data['landlord_iban']) : null;
         $data['security_deposit'] = (float) ($data['security_deposit'] ?? 0);
         $data['annual_increase'] = (float) ($data['annual_increase'] ?? 0);
         $data['auto_renew'] = $request->boolean('auto_renew');

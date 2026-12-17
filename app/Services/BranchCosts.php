@@ -38,6 +38,15 @@ class BranchCosts
             $lease->fill(collect($d)->only(['party_id', 'landlord_name', 'landlord_id_number', 'landlord_phone', 'landlord_iban', 'contract_number', 'ejar_number',
                 'annual_rent', 'frequency', 'starts_on', 'ends_on', 'auto_renew', 'notice_days', 'security_deposit', 'annual_increase', 'notes', 'status'])->all());
             $lease->status ??= 'active';
+            // عقد ساري واحد للفرع في أي فترة: المتداخل يُستحق ويُطفأ مرتين (TAS-2865)
+            if ($lease->status === 'active') {
+                $clash = BranchLease::where('branch_id', $branch->id)->where('status', 'active')->when($lease->exists, fn ($q) => $q->whereKeyNot($lease->id))
+                    ->whereDate('starts_on', '<=', $lease->ends_on)->whereDate('ends_on', '>=', $lease->starts_on)->lockForUpdate()->first();
+                if ($clash) {
+                    throw ValidationException::withMessages(['starts_on' => __('للفرع عقد ساري في هذه الفترة (:from – :to) — أنهِ العقد السابق أولًا أو اجعل البداية بعد نهايته.', [
+                        'from' => $clash->starts_on->toDateString(), 'to' => $clash->ends_on->toDateString()])]);
+                }
+            }
             if ($file) {
                 $old = $lease->file_path;
                 $lease->file_path = $file->store('branch-leases/'.$branch->establishment_id, 'local');

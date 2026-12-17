@@ -16,7 +16,14 @@ class Iban
     public static function valid(?string $iban): bool
     {
         $iban = self::normalize($iban);
-        if (! preg_match('/^SA\d{22}$/', $iban)) {
+        return preg_match('/^SA\d{22}$/', $iban) && self::checksum($iban);
+    }
+
+    /** رقم التحقق لأي آيبان (ISO 13616): رمز الدولة ورقمان ثم 11–30 حرفًا أو رقمًا، وباقي القسمة على 97 يساوي 1 */
+    public static function checksum(?string $iban): bool
+    {
+        $iban = self::normalize($iban);
+        if (! preg_match('/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/', $iban)) {
             return false;
         }
         $digits = '';
