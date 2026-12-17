@@ -38,7 +38,7 @@
     </div>
 
     <div class="grid gap-4 lg:grid-cols-3">
-        <form method="POST" action="{{ route('transfer-requests.dispatch', $req) }}" class="card overflow-x-auto !p-0 lg:col-span-2">
+        <form method="POST" action="{{ route('transfer-requests.dispatch', $req) }}" data-once class="card overflow-x-auto !p-0 lg:col-span-2">
             @csrf
             <div class="flex items-center justify-between border-b border-slate-100 p-4 dark:border-slate-800">
                 <span class="font-semibold">{{ __('الأصناف') }} <span class="text-sm font-normal text-slate-400">{{ $req->items->count() }}</span></span>

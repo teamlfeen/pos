@@ -69,10 +69,10 @@ class TransferRequestService
     /** @param array<int, string[]> $serials القطع المختارة لكل سطر (item_id) — بدونها الأقدم */
     public function dispatch(TransferRequest $req, User $user, array $quantities = [], ?string $note = null, array $serials = []): StockTransfer
     {
-        $this->expect($req, ['pending']);
-        $req->load('items.product');
-
         return DB::transaction(function () use ($req, $user, $quantities, $note, $serials) {
+            // القفل يمنع صرف الطلب مرتين (نقرتان أو أمينا مخزن) أو صرفه مع رفضه أو إلغائه
+            $this->lockPending($req);
+            $req->load('items.product');
             $items = [];
             foreach ($req->items as $i) {
                 $q = array_key_exists($i->id, $quantities) && $quantities[$i->id] !== null && $quantities[$i->id] !== ''
@@ -100,8 +100,10 @@ class TransferRequestService
 
     public function reject(TransferRequest $req, User $user, string $note): TransferRequest
     {
-        $this->expect($req, ['pending']);
-        $req->update(['status' => 'rejected', 'reviewed_by' => $user->id, 'reviewed_at' => now(), 'review_note' => $note]);
+        DB::transaction(function () use ($req, $user, $note) {
+            $this->lockPending($req);
+            $req->update(['status' => 'rejected', 'reviewed_by' => $user->id, 'reviewed_at' => now(), 'review_note' => $note]);
+        });
         StaffUpdate::send($req->requester, $user, new StaffUpdate('transfer_request.rejected', 'رُفض طلب التحويل '.$req->number, 'السبب: '.$note.' — '.$user->name, 'transfer_request', $req->id, 'bad'));
 
         return $req;
@@ -109,8 +111,10 @@ class TransferRequestService
 
     public function cancel(TransferRequest $req, User $user): TransferRequest
     {
-        $this->expect($req, ['pending']);
-        $req->update(['status' => 'cancelled']);
+        DB::transaction(function () use ($req) {
+            $this->lockPending($req);
+            $req->update(['status' => 'cancelled']);
+        });
 
         return $req;
     }
@@ -127,6 +131,14 @@ class TransferRequestService
             TransferRequest::where('stock_transfer_id', $transfer->id)->where('status', 'sent')
                 ->update(['status' => $status] + ($status === 'cancelled' ? ['review_note' => 'أُلغي التحويل '.$transfer->number.' قبل الاستلام'] : []));
         }
+    }
+
+    /** يقفل صف الطلب ويحدّث حالته منه، ثم يشترط أنه ما زال معلّقًا */
+    private function lockPending(TransferRequest $req): void
+    {
+        $req->status = TransferRequest::whereKey($req->id)->lockForUpdate()->value('status');
+        $req->syncOriginalAttribute('status');
+        $this->expect($req, ['pending']);
     }
 
     private function expect(TransferRequest $req, array $statuses): void
