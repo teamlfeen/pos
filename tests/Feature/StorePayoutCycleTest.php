@@ -80,6 +80,25 @@ class StorePayoutCycleTest extends TestCase
         $this->assertEquals(3000.0, StorePayments::balances($this->owner->establishment_id)['available']);
     }
 
+    /** BUG-4276: إلغاء وصل مع تنفيذ التسوية (فحص الكونترولر رأى «مستحقة» قبل التنفيذ) لا يعيد مبلغها إلى المتاح */
+    public function test_cancel_racing_the_payment_cannot_cancel_a_paid_payout(): void
+    {
+        $this->available(3000);
+        app(StorePayments::class)->preparePayouts();
+        $stale = StorePayout::sole(); // كما حمّله طلب الإلغاء وفحص أنه مستحق
+        app(StorePayments::class)->markPaid(StorePayout::sole(), 'TRX-1', $this->admin->id);
+
+        try {
+            StorePayments::cancelPayout($stale);
+            $this->fail('cancelled a paid payout');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertSame('التسوية ليست مستحقة.', collect($e->errors())->flatten()->first());
+        }
+        $this->assertSame('paid', StorePayout::sole()->status);
+        $this->assertEquals(0.0, StorePayments::balances($this->owner->establishment_id)['available']);
+        $this->assertSame(0, app(StorePayments::class)->preparePayouts());
+    }
+
     public function test_balance_that_does_not_cover_the_fee_waits(): void
     {
         $this->available(20);

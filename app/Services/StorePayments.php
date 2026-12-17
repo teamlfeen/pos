@@ -1367,10 +1367,19 @@ class StorePayments
         return $n;
     }
 
-    /** إلغاء تسوية مستحقة: تعود حركاتها إلى المتاح وتُحذف رسوم تحويلها */
+    /**
+     * إلغاء تسوية مستحقة: تعود حركاتها إلى المتاح وتُحذف رسوم تحويلها.
+     * الحالة تُفحص على الصف المقفول، فلا يُلغي طلبٌ متزامن تسويةً نُفّذت للتو فيُحوَّل مبلغها مرة ثانية (BUG-4276).
+     *
+     * @throws ValidationException
+     */
     public static function cancelPayout(StorePayout $payout): void
     {
         DB::transaction(function () use ($payout) {
+            $payout = StorePayout::whereKey($payout->id)->lockForUpdate()->first();
+            if ($payout?->status !== 'pending') {
+                throw ValidationException::withMessages(['payout' => __('التسوية ليست مستحقة.')]);
+            }
             StoreWalletEntry::where('store_payout_id', $payout->id)->where('kind', 'transfer')->delete();
             StoreWalletEntry::where('store_payout_id', $payout->id)->update(['store_payout_id' => null]);
             $payout->update(['status' => 'cancelled']);

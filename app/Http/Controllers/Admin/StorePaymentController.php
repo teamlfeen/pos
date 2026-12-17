@@ -456,7 +456,11 @@ class StorePaymentController extends Controller
     public function cancel(StorePayout $payout): RedirectResponse
     {
         abort_unless($payout->status === 'pending', 404);
-        StorePayments::cancelPayout($payout);
+        try {
+            StorePayments::cancelPayout($payout);
+        } catch (ValidationException $e) {
+            return back()->with('error', collect($e->errors())->flatten()->first());
+        }
 
         return back()->with('status', __('أُلغيت التسوية :number، وعادت حركاتها إلى الرصيد المتاح.', ['number' => $payout->number]));
     }
