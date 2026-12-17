@@ -127,6 +127,8 @@ class CourierOpsController extends Controller
     {
         $this->floor($request);
         $this->own($request, $manifest);
+        // الشحنة من هذا الكشف فقط، فلا يُكشف رقم شحنة خارجه أو من منشأة أخرى
+        abort_unless($manifest->shipments()->whereKey($shipment->id)->exists(), 404);
         Operations::unload($manifest, $shipment);
 
         return back()->with('status', __('أُخرجت الشحنة :number من الكشف.', ['number' => $shipment->number]));

@@ -136,6 +136,11 @@ class CourierOperationsTest extends TestCase
         $load($b->number)->assertOk()->assertJson(['count' => 2]);
         // لم تُستلم في المركز بعد
         $load($c->number)->assertStatus(422);
+        // لا تُخرج من الكشف شحنة ليست فيه، ولا يظهر رقمها
+        $this->actingAs($this->owner)->delete(route('courier.manifests.unload', [$m, $c]))->assertNotFound();
+        $this->actingAs($this->owner)->delete(route('courier.manifests.unload', [$m, $b]))->assertSessionHas('status');
+        $this->assertSame(1, $m->shipments()->count());
+        $load($b->number)->assertOk()->assertJson(['count' => 2]);
         // لا تُحمَّل في كشفين
         $this->actingAs($this->owner)->post(route('courier.manifests.store'), ['from_point_id' => $this->hub->id, 'to_point_id' => $this->branch->id]);
         $this->actingAs($this->owner)->postJson(route('courier.manifests.load', Manifest::query()->latest('id')->first()), ['code' => $a->number])->assertStatus(422);
