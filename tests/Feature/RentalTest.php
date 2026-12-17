@@ -233,6 +233,62 @@ class RentalTest extends TestCase
         $this->get(route('rentals.index'))->assertRedirect();
     }
 
+    /** BUG-4308: فحص التوفر يقرأ المعدات بقفل، فلا يحجز عقدان متزامنان القطعة نفسها في الفترة نفسها */
+    public function test_booking_locks_the_equipment_before_checking_availability(): void
+    {
+        [, $gen] = $this->items();
+        $from = now()->addHour()->startOfHour();
+        $sql = [];
+        \Illuminate\Support\Facades\DB::listen(function ($q) use (&$sql) {
+            $sql[] = $q->sql;
+        });
+        $this->contract([['item_id' => $gen->id, 'quantity' => 1]], $from, $from->copy()->addDay())->assertSessionHasNoErrors();
+        $read = collect($sql)->first(fn ($q) => str_contains($q, 'from `rental_items`') || str_contains($q, 'from "rental_items"'));
+        $this->assertNotNull($read);
+        if (\Illuminate\Support\Facades\DB::getDriverName() === 'mysql') {
+            $this->assertStringContainsString('for update', $read);
+        }
+    }
+
+    /** BUG-4308: نسخة قديمة من العقد (طلب متزامن) لا تلغيه بعد تسليمه، ولا تسلّمه أو ترجعه مرة ثانية */
+    public function test_a_stale_contract_cannot_be_cancelled_picked_up_or_returned_twice(): void
+    {
+        [$scaffold] = $this->items();
+        $from = now()->addHour()->startOfHour();
+        $pay = ['cash_register_id' => $this->register->id, 'method' => 'cash'];
+        $this->contract([['item_id' => $scaffold->id, 'quantity' => 2, 'period' => 'day']], $from, $from->copy()->addDay(), ['security_amount' => 100])->assertSessionHasNoErrors();
+        $c = RentalContract::firstOrFail();
+        $rentals = app(Rentals::class);
+        $stale = RentalContract::find($c->id);
+        $stale2 = RentalContract::find($c->id);
+        $rentals->pickup(RentalContract::find($c->id), ['amount' => 100] + $pay, $this->owner);
+
+        foreach (['cancel' => fn () => $rentals->cancel($stale), 'pickup' => fn () => $rentals->pickup($stale2, ['amount' => 100] + $pay, $this->owner)] as $op => $call) {
+            try {
+                $call();
+                $this->fail("$op نجح على عقد مُسلَّم");
+            } catch (\Illuminate\Validation\ValidationException) {
+            }
+        }
+        $c->refresh();
+        $this->assertSame(['active', 100.0], [$c->status, (float) $c->security_paid]);
+        $this->assertSame(100.0, (float) CashMovement::where('category', 'rental_security')->where('source_id', $c->id)->sum('amount'));
+        $this->assertSame(1, Invoice::where('meta->rental', $c->id)->count());
+
+        // إرجاعان: الثاني بنسخة قرأت العقد مؤجَّرًا قبل أن يُرجَع
+        $stale = RentalContract::find($c->id);
+        $stale->load('lines');
+        $rentals->return(RentalContract::find($c->id), $pay, $this->owner);
+        try {
+            $rentals->return($stale, $pay, $this->owner);
+            $this->fail('الإرجاع الثاني نجح');
+        } catch (\Illuminate\Validation\ValidationException) {
+        }
+        $this->assertSame('returned', $c->fresh()->status);
+        $this->assertEqualsWithDelta(100.0, (float) CashMovement::where('category', 'rental_security_refund')->where('source_id', $c->id)->sum('amount'), 0.001);
+        $this->artisan('accounting:check', ['establishment' => $this->owner->establishment_id])->assertExitCode(0);
+    }
+
     public function test_signup_as_equipment_rental_enables_the_addon(): void
     {
         auth()->logout();

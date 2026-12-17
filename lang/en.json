@@ -21010,5 +21010,6 @@
     "وصل طلبك. شكرًا لك!": "Your order has been delivered. Thank you!",
     "اكتب اسمًا واضحًا للصنف من ثلاثة أحرف على الأقل وفيه حرف واحد على الأقل، فهيئة الزكاة تشترط ذلك في وصف الصنف بالفاتورة.": "Enter a clear item name of at least three characters with at least one letter, as ZATCA requires it for the item description on invoices.",
     "تغيّر رصيد العميل أثناء العملية ولم يعد يكفي (المتاح :balance). أعد المحاولة.": "The customer's balance changed during the transaction and is no longer enough (available :balance). Try again.",
-    "لا يمكن فوترة العرض لأن حالته «:status».": "The quotation cannot be invoiced because it is “:status”."
+    "لا يمكن فوترة العرض لأن حالته «:status».": "The quotation cannot be invoiced because it is “:status”.",
+    "تغيّر العقد أثناء الإرجاع، فافتحه من جديد.": "The contract changed during the return. Open it again."
 }

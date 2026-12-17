@@ -406,6 +406,13 @@ class Rentals
         $bill = ! $contract->rent_invoice_id && ! $contract->invoice_id;
 
         return DB::transaction(function () use ($contract, $data, $user, $amount, $due, $hand, $bill) {
+            // استلامان متزامنان أو إلغاء في اللحظة نفسها: يُعاد الفحص على العقد المقفول فلا يُحصَّل التأمين ولا تصدر الفاتورة مرتين
+            $this->lockContract($contract, ['reserved', 'active'], __('لا توجد معدات بانتظار التسليم في هذا العقد.'));
+            if (RentalContractLine::whereIn('id', $hand->pluck('id'))->whereNotNull('handed_at')->exists()
+                || round((float) $contract->security_amount - (float) $contract->security_paid, 2) !== $due
+                || $bill !== (! $contract->rent_invoice_id && ! $contract->invoice_id)) {
+                throw ValidationException::withMessages(['status' => __('لا توجد معدات بانتظار التسليم في هذا العقد.')]);
+            }
             if ($due > 0.004) {
                 $register = $this->register($user, $contract->branch_id, $data['cash_register_id'] ?? null);
                 $this->payments->record($register, 'in', ['method' => $data['method'] ?? 'cash', 'amount' => $amount] + collect($data)->only(['payment_terminal_id', 'financial_account_id', 'reference'])->all(),
@@ -499,6 +506,13 @@ class Rentals
         $contract->load('lines.item', 'lines.unit');
 
         return DB::transaction(function () use ($contract, $new, $user) {
+            $ends = $contract->ends_at->copy();
+            $this->lockContract($contract, RentalContract::HOLDING, __('لا يُمدَّد عقد مُرجَع أو ملغي.'), 'ends_at');
+            if (! $contract->ends_at->eq($ends) || $new->lte($contract->ends_at)) {
+                throw ValidationException::withMessages(['ends_at' => __('الموعد الجديد بعد موعد الإرجاع الحالي.')]);
+            }
+            $contract->load('lines.item', 'lines.unit');
+            RentalItem::whereIn('id', $contract->openLines()->pluck('rental_item_id'))->orderBy('id')->lockForUpdate()->get();
             // المُرجَع جزئيًا لا يُمدَّد (TAS-3029)
             foreach ($contract->openLines() as $l) {
                 $this->assertFree($l->item, $l->unit, (int) $l->quantity, $contract->ends_at, $new, $contract->id);
@@ -561,6 +575,12 @@ class Rentals
         }
 
         return DB::transaction(function () use ($contract, $data, $user, $register, $at, $input, $open, $pick) {
+            // إرجاعان متزامنان: يُعاد الفحص على العقد المقفول فلا تتكرر الرسوم ورد التأمين
+            $this->lockContract($contract, ['active'], __('الإرجاع للعقد المؤجَّر فقط.'));
+            if (RentalContractLine::whereIn('id', $open->pluck('id'))->whereNotNull('returned_at')->exists()
+                || RentalContractLine::where('rental_contract_id', $contract->id)->whereNull('returned_at')->count() !== $open->count()) {
+                throw ValidationException::withMessages(['lines' => __('تغيّر العقد أثناء الإرجاع، فافتحه من جديد.')]);
+            }
             // إرجاع بعض كمية السطر: يُقسم، والباقي سطر مستقل يبقى مؤجَّرًا بحصته من الإيجار والخصم والتأمين والمفوتر
             $split = false;
             foreach ($pick as $l) {
@@ -723,10 +743,21 @@ class Rentals
     /** إلغاء الحجز قبل التسليم: العربون يبقى رصيدًا للعميل يُرد أو يُخصم لاحقًا من «العربون والدفعات المقدمة» */
     public function cancel(RentalContract $contract): void
     {
-        if ($contract->status !== 'reserved') {
-            throw ValidationException::withMessages(['status' => __('يُلغى العقد المحجوز فقط (قبل التسليم).')]);
+        DB::transaction(function () use ($contract) {
+            // الإلغاء أثناء التسليم لا يكتب «ملغي» فوق عقد صار مؤجَّرًا
+            $this->lockContract($contract, ['reserved'], __('يُلغى العقد المحجوز فقط (قبل التسليم).'));
+            $contract->update(['status' => 'cancelled']);
+        });
+    }
+
+    /** يقفل صف العقد ويحدّث النسخة المحمّلة منه، ويرفض لو تغيّرت حالته عمّا تسمح به العملية */
+    private function lockContract(RentalContract $contract, array $statuses, string $message, string $key = 'status'): void
+    {
+        $fresh = RentalContract::whereKey($contract->id)->lockForUpdate()->firstOrFail();
+        $contract->setRawAttributes($fresh->getAttributes(), true);
+        if (! in_array($contract->status, $statuses, true)) {
+            throw ValidationException::withMessages([$key => $message]);
         }
-        $contract->update(['status' => 'cancelled']);
     }
 
     // ───────────────────────── المعدات ─────────────────────────
@@ -780,7 +811,8 @@ class Rentals
         if (! $input) {
             throw ValidationException::withMessages(['lines' => __('أضف معدة واحدة على الأقل.')]);
         }
-        $items = RentalItem::where('establishment_id', $est->id)->where('is_active', true)->whereIn('id', array_column($input, 'item_id'))->get()->keyBy('id');
+        // قفل المعدات قبل فحص التوفر (BUG-4308): عقدان متزامنان لا يحجزان القطعة نفسها أو يتجاوزان الكمية
+        $items = RentalItem::where('establishment_id', $est->id)->where('is_active', true)->whereIn('id', array_column($input, 'item_id'))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
         $out = [];
         $picked = [];
         foreach ($input as $l) {
