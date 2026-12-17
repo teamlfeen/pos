@@ -427,6 +427,10 @@ class Loyalty
     private function record(Party $party, string $type, int $points, float $value, ?User $user, ?Invoice $invoice, float $unit = 0, ?string $expires = null, ?string $note = null, array $extra = []): LoyaltyTransaction
     {
         $party = Party::lockForUpdate()->find($party->id);
+        // التحقق قبل البيع قرأ الرصيد بلا قفل: بيعان متزامنان لنفس العميل لا يصرفان النقاط نفسها مرتين
+        if ($type === 'redeem' && $party->loyalty_points < -$points) {
+            throw ValidationException::withMessages(['payments' => __('تغيّر رصيد العميل أثناء العملية ولم يعد يكفي (المتاح :balance). أعد المحاولة.', ['balance' => $party->loyalty_points])]);
+        }
         if ($points < 0) {
             $this->consume($party, -$points);
         }

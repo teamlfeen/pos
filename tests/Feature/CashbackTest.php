@@ -13,6 +13,7 @@ use App\Models\LedgerAccount;
 use App\Models\Party;
 use App\Models\Product;
 use App\Models\User;
+use App\Services\Cashback;
 use App\Wallet\CustomerWallet;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -137,6 +138,19 @@ class CashbackTest extends TestCase
         // إعادة الترحيل تعطي النتيجة نفسها
         app(\App\Accounting\Ledger::class)->rebuild($this->owner->establishment_id);
         $this->assertBooks(0);
+    }
+
+    public function test_concurrent_sale_cannot_spend_cashback_already_spent(): void
+    {
+        $this->configure();
+        $this->sale([['method' => 'cash', 'amount' => 230]])->assertCreated()->assertJson(['cashback_balance' => 23]);
+        $count = Invoice::count();
+        // بيع متزامن تحقق من رصيد قديم قبل أن يقفل العميل: الخصم بعد القفل يرفضه ولا يصير الرصيد سالبًا
+        $this->partialMock(Cashback::class, fn ($m) => $m->shouldReceive('check')->andReturnNull());
+        $this->sale([['method' => 'cashback', 'amount' => 50], ['method' => 'cash', 'amount' => 180]])
+            ->assertUnprocessable()->assertJsonValidationErrors('payments');
+        $this->assertEqualsWithDelta(23, (float) $this->customer->fresh()->cashback_balance, 0.001);
+        $this->assertSame($count, Invoice::count());
     }
 
     public function test_product_and_category_rates_cap_and_manual_adjustment(): void

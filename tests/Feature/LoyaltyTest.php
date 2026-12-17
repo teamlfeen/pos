@@ -131,6 +131,18 @@ class LoyaltyTest extends TestCase
         $this->assertLiabilityMatches(0);
     }
 
+    public function test_concurrent_sale_cannot_spend_points_already_spent(): void
+    {
+        $this->sale([['method' => 'cash', 'amount' => 230]])->assertCreated()->assertJson(['points_balance' => 230]);
+        $count = Invoice::count();
+        // بيع متزامن تحقق من رصيد قديم (300 نقطة) قبل أن يقفل العميل: الخصم بعد القفل يرفضه ولا يصير الرصيد سالبًا
+        $this->partialMock(Loyalty::class, fn ($m) => $m->shouldReceive('pointsFor')->andReturn(300));
+        $this->sale([['method' => 'points', 'amount' => 30], ['method' => 'cash', 'amount' => 200]])
+            ->assertUnprocessable()->assertJsonValidationErrors('payments');
+        $this->assertSame(230, $this->customer->fresh()->loyalty_points);
+        $this->assertSame($count, Invoice::count());
+    }
+
     public function test_minimum_balance_fifo_expiry_and_disabled_program(): void
     {
         $this->sale([['method' => 'cash', 'amount' => 115]], null, 1)->assertCreated()->assertJson(['points_earned' => 115]);

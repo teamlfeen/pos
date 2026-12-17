@@ -240,6 +240,10 @@ class LfeenPointsService
     private function record(CustomerAccount $account, ?Party $party, string $type, int $points, ?User $user, ?Invoice $invoice, ?string $expires = null, float $value = 0, float $fee = 0, float $unit = 0): LfeenPointTransaction
     {
         $account = CustomerAccount::lockForUpdate()->find($account->id);
+        // نقاط لفين مشتركة بين المتاجر: بيعان متزامنان (ولو في متجرين) لا يصرفان النقاط نفسها مرتين
+        if ($type === 'redeem' && $account->lfeen_points < -$points) {
+            throw ValidationException::withMessages(['payments' => __('تغيّر رصيد العميل أثناء العملية ولم يعد يكفي (المتاح :balance). أعد المحاولة.', ['balance' => $account->lfeen_points])]);
+        }
         if ($points < 0) {
             $this->consume($account, -$points);
         }

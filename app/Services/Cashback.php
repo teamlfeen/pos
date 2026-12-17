@@ -213,6 +213,10 @@ class Cashback
     {
         $amount = round($amount, 2);
         $party = Party::lockForUpdate()->find($party->id);
+        // التحقق قبل البيع قرأ الرصيد بلا قفل: بيعان متزامنان لنفس العميل لا يصرفان الرصيد نفسه مرتين
+        if ($type === 'redeem' && (float) $party->cashback_balance + $amount < -0.004) {
+            throw ValidationException::withMessages(['payments' => __('تغيّر رصيد العميل أثناء العملية ولم يعد يكفي (المتاح :balance). أعد المحاولة.', ['balance' => number_format((float) $party->cashback_balance, 2)])]);
+        }
         if ($amount < 0) {
             $this->consume($party, -$amount);
         }
