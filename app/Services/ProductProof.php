@@ -34,9 +34,20 @@ class ProductProof
             'sold' => $sold >= $d['sold_min'] ? $sold : null,
             'last' => $d['last_buy'] ? self::last($store->establishment_id, $ids, $d['last_days']) : null,
             'loyalty' => $loyalty,
-            'bnpl' => $d['installments'] ? array_values(array_intersect(['tabby', 'tamara'], app(StorePayments::class)->methods($store))) : [],
+            // السيارة التي تُحجز بعربون لا تُقسَّط كاملة: ما يُدفع إلكترونيًا هو العربون فقط (BUG-4374)
+            'bnpl' => $d['installments'] && ! self::byDeposit($store, $ids) ? array_values(array_intersect(['tabby', 'tamara'], app(StorePayments::class)->methods($store))) : [],
             'parts' => OnlineStore::BNPL_PARTS,
         ];
+    }
+
+    /** المنتج سيارة في معرض يأخذ عربونًا عند الطلب */
+    private static function byDeposit(OnlineStore $store, array $ids): bool
+    {
+        $p = $ids ? \App\Models\Product::withTemplates()->with('parent')->find($ids[0]) : null;
+        $est = $store->establishment;
+
+        return $p && \App\Support\Vehicles::on($est) && \App\Support\Vehicles::isVehicle($p->parent ?? $p)
+            && \App\Support\Vehicles::deposit($est, (float) $p->price) !== null;
     }
 
     /** الكمية المبيعة بعد المرتجعات */

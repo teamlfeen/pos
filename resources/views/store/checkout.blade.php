@@ -446,7 +446,9 @@ const CO = (() => {
         $('tRestRow').classList.toggle('hidden', !(used > 0) || all); $('tRestRow').classList.toggle('flex', used > 0 && !all); $('tRest').textContent = money(total - used);
         document.querySelector('[data-pay-options]')?.classList.toggle('hidden', all); $('balanceAll')?.classList.toggle('hidden', !all);
         const vat = +(quote?.vat || 0); $('tVat').textContent = money(vat); $('tVatRow').classList.toggle('hidden', !(vat > 0)); $('tVatRow').classList.toggle('flex', vat > 0);
-        document.querySelectorAll('[data-inst]').forEach(el => el.textContent = total > 0 ? '· ' + __('الدفعة') + ' ' + money(total / +el.dataset.inst) + ' ' + window.CUR : '');
+        // الأقساط على ما يُدفع الآن إلكترونيًا: العربون إن وُجد، وإلا الإجمالي بعد الرصيد (BUG-4374)
+        const due = now !== null ? now : total - used;
+        document.querySelectorAll('[data-inst]').forEach(el => el.textContent = due > 0 ? '· ' + __('الدفعة') + ' ' + money(due / +el.dataset.inst) + ' ' + window.CUR : '');
         // تابي وتمارا غير المتاحتين لهذا الجوال (فحص الأهلية)، وأي طريقة خارج حدود المبلغ التي ضبطها التاجر (TAS-3393):
         // معطّلة بسببها، والمختارة منها تنتقل إلى أول طريقة متاحة
         document.querySelectorAll('[data-pay-options] [data-pay]').forEach(lb => {

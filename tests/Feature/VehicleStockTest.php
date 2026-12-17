@@ -152,6 +152,27 @@ class VehicleStockTest extends TestCase
         $this->assertSame(1, Vehicles::availability($this->car->fresh())[$white->id][$this->register->branch_id]['a']);
     }
 
+    public function test_a_car_sold_by_deposit_offers_no_full_price_instalments(): void
+    {
+        $this->store->update(['addons' => ['store_online_payment', 'store_bnpl'], 'payments_status' => 'approved']);
+        DB::table('addon_prices')->whereIn('addon_key', ['store_online_payment', 'store_bnpl'])->delete();
+        $proof = \App\Services\ProductProof::for($this->store->fresh(), [$this->car->id]);
+        $this->assertSame([], $proof['bnpl']);
+        // صفحة المنتج تمرر متغيراته
+        $this->assertSame([], \App\Services\ProductProof::for($this->store->fresh(), [$this->variant('أبيض')->id])['bnpl']);
+        // بلا عربون: التقسيط على السعر كما في بقية المنتجات
+        $this->assertSame(['tabby', 'tamara'], $this->withoutDeposit());
+    }
+
+    private function withoutDeposit(): array
+    {
+        $s = Vehicles::settings($this->est);
+        $s['deposit']['on'] = false;
+        $this->est->update(['settings' => array_replace($this->est->settings ?? [], ['vehicles' => $s])]);
+
+        return \App\Services\ProductProof::for($this->store->fresh(), [$this->variant('أبيض')->id])['bnpl'];
+    }
+
     public function test_an_unpaid_deposit_order_frees_the_car_and_a_late_payment_reserves_it_again(): void
     {
         $this->onlinePayments();
