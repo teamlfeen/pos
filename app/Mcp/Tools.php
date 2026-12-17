@@ -1493,7 +1493,9 @@ class Tools
     {
         $s = $this->store($a);
         $pay = app(StorePayments::class);
-        $approved = StoreApproval::platformMethods($s) !== [] && StoreApproval::approved($s);
+        // المنشأة التجريبية تدفع بالمحاكي دائمًا (StorePayments::demo)، فلا تنقصها موافقة ولا آيبان
+        $demo = StorePayments::demo($s);
+        $approved = $demo || (StoreApproval::platformMethods($s) !== [] && StoreApproval::approved($s));
         $gaps = $approved ? [] : collect([...StoreApproval::missing($s), ...StoreApproval::lfeenSteps($s)])->pluck(0)->all();
         $methods = collect(StorePayments::METHODS)->map(function ($m, $key) use ($s, $pay, $approved, $gaps) {
             $set = StorePayments::setting($s, $key);
@@ -1512,7 +1514,8 @@ class Tools
         })->values()->all();
 
         return ['cash_on_delivery' => ['name' => __('الدفع عند الاستلام'), 'on' => ! StorePayments::codSwitchedOff($s), 'available_now' => $pay->cod($s)], 'online' => $methods,
-            'platform_approval' => $s->payments_status ? __(StoreApproval::STATUSES[$s->payments_status][0] ?? $s->payments_status) : __('يعمل تلقائيًا حين تكتمل البيانات')];
+            'platform_approval' => $demo ? __('حساب تجربة: الدفع بالمحاكي، ولا تُحصَّل مبالغ حقيقية') : ($s->payments_status ? __(StoreApproval::STATUSES[$s->payments_status][0] ?? $s->payments_status) : __('يعمل تلقائيًا حين تكتمل البيانات')),
+            'test_mode' => $demo];
     }
 
     private function updatePaymentSettings(array $a): array

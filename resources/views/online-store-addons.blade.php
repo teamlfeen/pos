@@ -314,7 +314,8 @@
             </div>
             @php
                 // الدفع بحساب المنصة يعمل فور اكتمال البيانات (TAS-3500): يظهر للتاجر ما ينقص فقط، والإيقاف بسببه
-                $apNeed = \App\Services\StoreApproval::platformMethods($store);
+                // المنشأة التجريبية تدفع بالمحاكي (StorePayments::demo) فلا ينقصها شيء، وشريط «حساب تجربة» يقول ذلك
+                $apNeed = StorePayments::demo($store) ? [] : \App\Services\StoreApproval::platformMethods($store);
                 $apLive = $apNeed && \App\Services\StoreApproval::approved($store);
                 $apSt = $store->payments_status;
                 $apMissing = in_array($apSt, ['rejected', 'suspended', 'pending', 'approved'], true) ? [] : \App\Services\StoreApproval::missing($store);

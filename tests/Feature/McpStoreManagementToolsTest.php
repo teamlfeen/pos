@@ -11,6 +11,7 @@ use App\Models\OnlineStore;
 use App\Models\Product;
 use App\Models\StoreBanner;
 use App\Models\User;
+use App\Platform\DemoStores;
 use App\Services\StorePayments;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -190,6 +191,27 @@ class McpStoreManagementToolsTest extends TestCase
         $this->ok($token, 'update_payment_settings', ['cod' => false]);
         $this->assertTrue(StorePayments::codSwitchedOff($store->fresh()));
         $this->assertFalse($this->tool($token, 'get_payment_settings')['data']['cash_on_delivery']['on']);
+    }
+
+    /** BUG-4317: المنشأة التجريبية تدفع بالمحاكي: get_payment_settings يوافق get_store_preview، ولا ينقصها آيبان */
+    public function test_demo_store_payment_settings_match_the_preview(): void
+    {
+        $token = $this->connect(self::ALL);
+        $store = $this->storeWith($token);
+        $est = $this->owner->establishment;
+        $est->forceFill(['is_demo' => true])->save();
+        $store->forceFill(['addons' => DemoStores::STORE_ADDONS])->save();
+
+        $preview = collect($this->tool($token, 'get_store_preview')['data']['checks'])->firstWhere('key', 'online_payments');
+        $settings = $this->tool($token, 'get_payment_settings')['data'];
+        $this->assertTrue($settings['test_mode']);
+        $available = collect($settings['online'])->where('available_now', true)->pluck('method')->values()->all();
+        $this->assertSame($preview['detail'], $available, json_encode($settings, JSON_UNESCAPED_UNICODE));
+        $this->assertNotEmpty($available);
+        $this->assertSame([], collect($settings['online'])->pluck('missing')->flatten()->all());
+
+        // صفحة الدفع الإلكتروني: لا تنبيه «أكمل ما ينقص» مع «تظهر للعميل»
+        $this->actingAs($this->owner)->get(route('online-payments.index'))->assertOk()->assertDontSee('أكمل ما ينقص ليعمل الدفع بحساب المنصة')->assertSee('تظهر للعميل');
     }
 
     public function test_online_orders_list_and_details_stay_inside_the_establishment(): void
