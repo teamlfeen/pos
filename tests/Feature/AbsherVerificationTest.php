@@ -136,6 +136,8 @@ class AbsherVerificationTest extends TestCase
 
     public function test_resend_waits_and_grows_the_old_code_dies_and_expired_codes_are_refused(): void
     {
+        // الوقت ثابت: عبور ثانية بين الإرسال والرد يجعل المهلة 29 (فشل متقطع في CI)
+        $this->freezeTime();
         $this->sendCode()->assertOk()->assertJson(['resend' => 30]);
         $first = AbsherOtp::sole();
         $firstCode = $this->sentCode;
