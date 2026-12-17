@@ -666,6 +666,13 @@ class SaleService
             $label = $doc->number;
 
             if ($p['method'] === 'credit') {
+                // فحص الحد قبل البيع قرأ الرصيد بلا قفل: بيعان آجلان متزامنان لنفس العميل لا يتجاوزان حده (والرابط خارج الحد كما في normalizePayments)
+                if ($direction === 'in' && empty($p['link'])) {
+                    $locked = Party::lockForUpdate()->find($party->id);
+                    if ((float) $locked->credit_limit > 0 && (float) $locked->balance + $p['amount'] - (float) $locked->credit_limit > 0.004) {
+                        throw ValidationException::withMessages(['payments' => __('تجاوز حد الائتمان للعميل (:limit).', ['limit' => number_format((float) $locked->credit_limit, 2)])]);
+                    }
+                }
                 $party->increment('balance', $direction === 'in' ? $p['amount'] : -$p['amount']);
                 // الآجل يستحق في التاريخ المختار عند الدفع، وإلا بعد مدة السداد في ملف العميل، وإلا المدة الافتراضية في الإعداد (TAS-2950)، وإلا يوم الفاتورة
                 if ($direction === 'in' && $doc instanceof Invoice && ! $doc->due_date) {
