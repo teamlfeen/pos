@@ -11,6 +11,7 @@ use App\Support\Sms;
 use App\Support\Totp;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\DB;
@@ -202,7 +203,16 @@ class LoginSecurity
             'code' => null, 'sent_at' => null, 'sends' => 0, 'attempts' => 0, 'failures' => 0,
         ];
         if ($method !== 'totp') {
-            $data = self::send($u, $data);
+            try {
+                $data = self::send($u, $data);
+            } catch (ValidationException $e) {
+                // بعد كلمة المرور الصحيحة: تعذّر الإرسال (حد رسائل الرقم مثلًا) لا يحبس صاحب الحساب في صفحة الدخول إن كانت له طريقة أخرى
+                // أو رموز استرداد، فتُفتح شاشة الرمز بالسبب ومنها يختار البديل (مراجعة TAS-3101). الدخول بالجوال وحده يبقى كما هو.
+                if (! empty($context['passwordless']) || (count(self::available($u)) < 2 && self::recoveryLeft($u) === 0)) {
+                    throw $e;
+                }
+                $data['notice'] = Arr::first(Arr::flatten($e->errors()));
+            }
         }
         Cache::put(self::key($token), $data, now()->addMinutes(self::CHALLENGE_MINUTES));
 
@@ -238,6 +248,7 @@ class LoginSecurity
         if ($c['method'] !== 'totp') {
             $c = self::send($u, $c);
         }
+        unset($c['notice']);
         Cache::put(self::key($token), $c, now()->addMinutes(self::CHALLENGE_MINUTES));
 
         return $c;
@@ -301,6 +312,7 @@ class LoginSecurity
             'resend_in' => $wait,
             'can_resend' => $c['method'] !== 'totp' && $c['sends'] < self::MAX_SENDS,
             'passwordless' => ! empty($c['context']['passwordless']), // الدخول بالجوال بلا كلمة مرور (TAS-3199)
+            'notice' => $c['notice'] ?? null, // لم يُرسل الرمز بهذه الطريقة: السبب، والبديل من «طريقة أخرى» أو رمز استرداد
         ];
         if ($u && \App\Platform\Sandbox::user($u)) {
             $out['debug_code'] = \App\Platform\Sandbox::CODE;

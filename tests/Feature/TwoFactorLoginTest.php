@@ -102,6 +102,26 @@ class TwoFactorLoginTest extends TestCase
             ->post('/login', ['email' => 'admin@sabeel.test', 'password' => 'Admin@123'])->assertRedirect(route('login.verify'));
     }
 
+    public function test_when_the_phone_hit_its_hourly_code_limit_the_owner_still_reaches_the_code_screen_and_switches_to_email(): void
+    {
+        // مراجعة TAS-3101: بعد حد رسائل الرقم كان المالك يبقى في صفحة الدخول برسالة «اختر طريقة تحقق أخرى» بلا طريقة يختارها
+        Mail::fake();
+        for ($i = 0; $i < 5; $i++) {
+            $this->post('/login', ['email' => 'admin@sabeel.test', 'password' => 'Admin@123'])->assertRedirect(route('login.verify'));
+        }
+        $this->post('/login', ['email' => 'admin@sabeel.test', 'password' => 'Admin@123'])->assertSessionHasNoErrors()->assertRedirect(route('login.verify'));
+        $this->assertGuest();
+        $page = $this->get(route('login.verify'))->assertOk()
+            ->assertSee(__('أُرسلت رموز كثيرة إلى رقمك خلال الساعة الأخيرة — انتظر قليلًا أو اختر طريقة تحقق أخرى.'))
+            ->assertSee('data-2fa-notice', false)->assertSee(__('رمز على البريد'));
+        $this->assertStringNotContainsString('data-debug-code', $page->getContent());
+
+        $this->post(route('login.verify.resend'), ['method' => 'email'])->assertSessionHasNoErrors();
+        $page = $this->get(route('login.verify'))->assertSee('ad•••@sabeel.test')->assertDontSee('data-2fa-notice', false);
+        $this->post(route('login.verify.submit'), ['code' => $this->debugCode($page)])->assertRedirect();
+        $this->assertAuthenticatedAs($this->owner());
+    }
+
     public function test_five_wrong_codes_need_a_new_code_and_ten_end_the_challenge(): void
     {
         $this->post('/login', ['email' => 'admin@sabeel.test', 'password' => 'Admin@123']);

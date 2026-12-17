@@ -2,9 +2,10 @@
     $p = $guard === 'platform' ? 'admin.login.verify' : 'login.verify';
     $labels = ['sms' => __('رمز على الجوال'), 'email' => __('رمز على البريد'), 'totp' => __('تطبيق المصادقة')];
     $dest = "\u{2066}".$c['destination']."\u{2069}"; // اتجاه ثابت للرقم المخفي داخل النص العربي
-    $sub = match ($c['method']) {
-        'totp' => __('اكتب الرمز المكوّن من 6 أرقام الظاهر في تطبيق المصادقة.'),
-        'email' => __('أرسلنا رمزًا من 6 أرقام إلى بريدك :dest.', ['dest' => $dest]),
+    $sub = match (true) {
+        filled($c['notice'] ?? null) => __('اختر طريقة أخرى أدناه، أو اكتب أحد رموز الاسترداد.'),
+        $c['method'] === 'totp' => __('اكتب الرمز المكوّن من 6 أرقام الظاهر في تطبيق المصادقة.'),
+        $c['method'] === 'email' => __('أرسلنا رمزًا من 6 أرقام إلى بريدك :dest.', ['dest' => $dest]),
         default => __('أرسلنا رمزًا من 6 أرقام إلى جوالك :dest.', ['dest' => $dest]),
     };
 @endphp
@@ -18,6 +19,9 @@
     </x-slot:langSwitch>
     @if (session('status'))
         <div class="mb-5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm dark:border-slate-800 dark:bg-slate-900" role="status">{{ session('status') }}</div>
+    @endif
+    @if (filled($c['notice'] ?? null))
+        <div class="mb-5 rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm font-medium dark:border-slate-700 dark:bg-slate-900" role="alert" data-2fa-notice>{{ $c['notice'] }}</div>
     @endif
     @isset($c['debug_code'])
         <p class="mb-4 rounded-xl border border-dashed border-slate-300 px-4 py-2 text-sm dark:border-slate-700" data-debug-code>{{ empty($c['sandbox']) ? __('بيئة التجربة — الرمز:') : __('حساب تجربة: لا تُرسل رسائل، والرمز:') }} <b dir="ltr">{{ $c['debug_code'] }}</b></p>
