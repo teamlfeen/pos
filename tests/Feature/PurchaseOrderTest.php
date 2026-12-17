@@ -170,6 +170,57 @@ class PurchaseOrderTest extends TestCase
         $this->assertEqualsWithDelta(100, (float) $lines->sum('credit'), 0.001);
     }
 
+    /** طلب آخر على الأمر نفسه يُحفظ بينما هذا الطلب ينتظر القفل: الفحص يجري بعد القفل فيرى ما حفظه */
+    private function meanwhile(PurchaseOrder $po, callable $other): void
+    {
+        $done = false;
+        PurchaseOrder::retrieved(function (PurchaseOrder $o) use ($po, $other, &$done) {
+            if (! $done && $o->id === $po->id) {
+                $done = true;
+                $other();
+            }
+        });
+    }
+
+    public function test_concurrent_receipt_cannot_receive_the_order_twice(): void
+    {
+        $po = $this->order();
+        [$ia, $ib] = $po->items->all();
+        $this->actingAs($this->owner);
+        $this->meanwhile($po, function () use ($po, $ia) {
+            DB::table('purchase_order_items')->where('id', $ia->id)->update(['received_quantity' => 10]);
+            DB::table('purchase_orders')->where('id', $po->id)->update(['status' => 'partial']);
+        });
+        try {
+            app(\App\Services\PurchaseOrderService::class)->receive($po, [$ia->id => 10], [], $this->owner);
+            $this->fail('received twice');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertArrayHasKey('lines', $e->errors());
+        }
+        $this->assertSame(0, Purchase::where('purchase_order_id', $po->id)->count());
+    }
+
+    public function test_concurrent_refund_or_credit_cannot_spend_the_advance_twice(): void
+    {
+        $po = $this->order();
+        $register = \App\Models\CashRegister::whereHas('openSession')->where('branch_id', $this->loc->branch_id)->first();
+        $this->actingAs($this->owner)->post(route('purchase-orders.advance', $po), ['action' => 'pay', 'cash_register_id' => $register->id, 'method' => 'cash', 'amount' => 100])->assertRedirect();
+        $balance = (float) $this->supplier->fresh()->balance;
+        $service = app(\App\Services\PurchaseOrderService::class);
+        foreach ([fn () => $service->creditAdvance($po, 100, null, $this->owner), fn () => $service->refundAdvance($po, ['cash_register_id' => $register->id, 'method' => 'cash', 'amount' => 100], $this->owner)] as $call) {
+            // الطلب الآخر استرد الدفعة كلها (ويُلغى مع رفض هذا الطلب لأنه داخل معاملته في الاختبار)
+            $this->meanwhile($po, fn () => $po->advances()->create(['establishment_id' => $po->establishment_id, 'party_id' => $po->party_id, 'branch_id' => $po->branch_id, 'kind' => 'refunded', 'amount' => 100, 'user_id' => $this->owner->id]));
+            try {
+                $call();
+                $this->fail('advance spent twice');
+            } catch (\Illuminate\Validation\ValidationException $e) {
+                $this->assertArrayHasKey('amount', $e->errors());
+            }
+        }
+        $this->assertEqualsWithDelta(100, $po->advanceBalance(), 0.001);
+        $this->assertEqualsWithDelta($balance, (float) $this->supplier->fresh()->balance, 0.001);
+    }
+
     public function test_low_stock_suggestions_index_tabs_and_permissions(): void
     {
         DB::table('stock_levels')->where(['location_id' => $this->loc->id, 'product_id' => $this->a->id])->update(['quantity' => 2, 'reorder_level' => 10]);
