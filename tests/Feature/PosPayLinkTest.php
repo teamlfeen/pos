@@ -236,6 +236,34 @@ class PosPayLinkTest extends TestCase
         $this->post(route('store.lfeen.start', $req->token), ['method' => 'card', 'brand' => 'mada'])->assertSessionHas('error');
     }
 
+    /** الدفع يتأكد أثناء استعلام الإلغاء من البوابة: لا يكتب الإلغاء «ملغى» فوق رابط دُفع وصدرت فاتورته */
+    public function test_a_payment_confirmed_while_cancelling_keeps_the_link_paid(): void
+    {
+        $this->sell(['methods' => ['mada'], 'phone' => '0551234567'])->assertCreated();
+        $req = PayRequest::sole();
+        $this->post(route('store.lfeen.start', $req->token), ['method' => 'card', 'brand' => 'mada'])->assertRedirect();
+        $p = OnlinePayment::sole();
+        $confirmed = false;
+        $this->partialMock(\App\Services\StorePayments::class, function ($m) use (&$confirmed) {
+            $m->shouldReceive('verify')->andReturnUsing(function (OnlinePayment $stale) use ($m, &$confirmed) {
+                if (! $confirmed) {
+                    // تأكيد البوابة (الـ webhook) يصل والإلغاء ينتظر ردها، والرد الذي يصل الإلغاءَ ما زال «بدأ»
+                    $confirmed = true;
+                    $m->completeCard(OnlinePayment::find($stale->id), ['id' => 'gw-race', 'result' => ['code' => '000.100.110'], 'amount' => (string) $stale->amount, 'currency' => $stale->currency, 'merchantTransactionId' => $stale->merchant_reference]);
+                }
+
+                return $stale;
+            });
+        });
+
+        $this->actingAs($this->owner)->postJson(route('pos.pay-links.cancel', $req))->assertStatus(409)->assertJsonPath('pay_link.state', 'paid');
+        $req->refresh();
+        $this->assertSame('paid', $req->status);
+        $this->assertNotNull($req->invoice_id);
+        $this->assertSame('paid', $p->fresh()->status);
+        $this->assertEqualsWithDelta(0.0, (float) $p->fresh()->refunded_amount, 0.001);
+    }
+
     public function test_short_pay_domain_sends_domain_and_code_only(): void
     {
         config(['brand.hosts' => ['pos' => 'pos.lfeen.com', 'store' => 'store.lfeen.com', 'pay' => 'lfn.sa']]);

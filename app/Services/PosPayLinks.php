@@ -559,9 +559,10 @@ class PosPayLinks
                 $p->isFinal() || $p->update(['status' => 'failed', 'result_message' => 'cancelled']);
             }
         }
-        $req->update(['status' => 'cancelled', 'cancelled_at' => now()]);
+        // الاستعلام من البوابة يستغرق وقتًا قد يتأكد فيه الدفع وتصدر الفاتورة: لا يُكتب «ملغى» إلا على رابط ما زال مفتوحًا
+        $cancelled = PayRequest::whereKey($req->id)->where('status', 'open')->update(['status' => 'cancelled', 'cancelled_at' => now()]);
 
-        return true;
+        return $cancelled > 0 || $req->fresh()->status === 'cancelled';
     }
 
     /**
