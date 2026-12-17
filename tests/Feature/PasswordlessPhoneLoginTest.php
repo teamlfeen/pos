@@ -101,6 +101,56 @@ class PasswordlessPhoneLoginTest extends TestCase
         $this->assertAuthenticatedAs($this->cashier());
     }
 
+    /** BUG-4397: ضغطتان على «تحقق ودخول» — الثانية تصل بجلسة ما قبل الدخول ورمز تحدٍّ استُعمل للتو */
+    private function phoneLoginThenResubmit(string $again, int $afterSeconds = 4): TestResponse
+    {
+        $this->post('/login', ['via' => 'phone', 'phone' => '0551112222']);
+        $token = session('login_2fa.web');
+        $code = $this->debugCode($this->get(route('login.verify')));
+        $this->post(route('login.verify.submit'), ['code' => $code])->assertRedirect();
+        $this->assertAuthenticatedAs($this->cashier());
+        // الطلب الثاني بالكوكي القديمة: جلسة غير مسجلة فيها رمز التحدي نفسه
+        auth()->guard('web')->logout();
+        $this->flushSession();
+        $this->travel($afterSeconds)->seconds();
+
+        return $this->withSession(['login_2fa.web' => $token])->post(route('login.verify.submit'), ['code' => $again === 'same' ? $code : $again]);
+    }
+
+    public function test_the_same_code_sent_twice_keeps_the_owner_logged_in_instead_of_an_expired_message(): void
+    {
+        $this->phoneLoginThenResubmit('same')->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertAuthenticatedAs($this->cashier());
+        $this->assertSame(2, \DB::table('login_events')->where('user_id', $this->cashier()->id)->where('event', 'login')->count());
+    }
+
+    public function test_the_resubmit_grace_needs_the_same_code_and_ends_after_two_minutes(): void
+    {
+        $this->phoneLoginThenResubmit('000000')->assertRedirect(route('login'))->assertSessionHasErrors('phone');
+        $this->assertGuest();
+        $this->phoneLoginThenResubmit('same', 121)->assertRedirect(route('login'))->assertSessionHasErrors('phone');
+        $this->assertGuest();
+    }
+
+    public function test_the_resubmit_grace_never_skips_the_authenticator_app_step(): void
+    {
+        $this->cashier()->forceFill(['two_factor' => 'totp', 'two_factor_secret' => Totp::secret(), 'two_factor_confirmed_at' => now()])->save();
+        $this->post('/login', ['via' => 'phone', 'phone' => '0551112222']);
+        $token = session('login_2fa.web');
+        $code = $this->debugCode($this->get(route('login.verify')));
+        $this->post(route('login.verify.submit'), ['code' => $code])->assertRedirect(route('login.verify'));
+        $this->flushSession();
+        $this->withSession(['login_2fa.web' => $token])->post(route('login.verify.submit'), ['code' => $code])->assertRedirect(route('login'));
+        $this->assertGuest();
+    }
+
+    public function test_login_and_code_forms_submit_only_once(): void
+    {
+        $this->assertMatchesRegularExpression('/<form method="POST" action="\/login" [^>]*data-once/', $this->get('/login')->getContent());
+        $this->post('/login', ['via' => 'phone', 'phone' => '0551112222']);
+        $this->assertMatchesRegularExpression('/<form method="POST" action="[^"]*\/login\/verify" [^>]*data-once/', $this->get(route('login.verify'))->getContent());
+    }
+
     public function test_an_expired_phone_challenge_returns_to_the_phone_tab(): void
     {
         $this->post('/login', ['via' => 'phone', 'phone' => '0551112222']);

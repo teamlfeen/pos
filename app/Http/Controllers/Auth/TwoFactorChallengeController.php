@@ -30,6 +30,12 @@ class TwoFactorChallengeController extends Controller
         $token = $request->session()->get('login_2fa.'.$guard);
         $c = LoginSecurity::challenge($token);
         if (! $c) {
+            // الرمز نفسه أُرسل ثانيةً بعد أن أكمل الدخول (ضغطتان، أو تبويب آخر): كان الطلب الثاني يعيده إلى الدخول برسالة
+            // «انتهت مهلة التحقق» ويُخرجه من الجلسة التي فتحها الأول للتو (BUG-4397)، فيُكمل الدخول نفسه بدلها
+            if ($done = LoginSecurity::replay($token, (string) $request->input('code'))) {
+                return $this->finish($request, $done['user'], $done['remember'], $done['method']);
+            }
+
             return $this->restart($guard, null, $guard === 'web');
         }
         try {
@@ -49,6 +55,7 @@ class TwoFactorChallengeController extends Controller
         if ($request->boolean('trust')) {
             LoginSecurity::trust($u, $request);
         }
+        LoginSecurity::completed($token, $u, (string) $request->input('code'), (bool) ($c['context']['remember'] ?? false), $c['method']);
 
         return $this->finish($request, $u, (bool) ($c['context']['remember'] ?? false), $c['method']);
     }

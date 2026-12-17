@@ -219,6 +219,37 @@ class LoginSecurity
         return $token;
     }
 
+    /**
+     * اكتمل الدخول بهذا التحدي: يبقى أثره دقيقتين، فإن وصل الرمز نفسه ثانيةً من الجلسة نفسها (ضغطتان على «تحقق ودخول»،
+     * أو تحديث الصفحة) يكتمل الدخول بدل رسالة «انتهت مهلة التحقق» التي كانت تُخرج صاحب الحساب (BUG-4397).
+     * يُسجَّل بعد خطوة تطبيق المصادقة فقط، فلا يتخطاها أحد.
+     */
+    public static function completed(string $token, User|PlatformAdmin $u, string $code, bool $remember, string $method): void
+    {
+        Cache::put(self::key($token).':done', [
+            'guard' => self::guard($u), 'id' => $u->getKey(), 'code' => self::hash(self::normalize($code)), 'remember' => $remember, 'method' => $method,
+        ], now()->addMinutes(2));
+    }
+
+    /** الإرسال الثاني للرمز نفسه بعد اكتمال الدخول: مرة واحدة، وبالرمز نفسه فقط */
+    public static function replay(?string $token, string $code): ?array
+    {
+        $d = $token ? Cache::pull(self::key($token).':done') : null;
+        if (! $d || ! hash_equals($d['code'], self::hash(self::normalize($code)))) {
+            return null;
+        }
+        $u = self::user($d);
+
+        return $u ? ['user' => $u, 'remember' => $d['remember'], 'method' => $d['method']] : null;
+    }
+
+    private static function normalize(string $code): string
+    {
+        $raw = trim($code);
+
+        return self::looksLikeRecovery($raw) ? $raw : preg_replace('/\D/', '', \App\Platform\Signup::digits($raw));
+    }
+
     public static function challenge(?string $token): ?array
     {
         return $token ? Cache::get(self::key($token)) : null;

@@ -26,7 +26,7 @@
     @isset($c['debug_code'])
         <p class="mb-4 rounded-xl border border-dashed border-slate-300 px-4 py-2 text-sm dark:border-slate-700" data-debug-code>{{ empty($c['sandbox']) ? __('بيئة التجربة — الرمز:') : __('حساب تجربة: لا تُرسل رسائل، والرمز:') }} <b dir="ltr">{{ $c['debug_code'] }}</b></p>
     @endisset
-    <form method="POST" action="{{ route($p.'.submit') }}" class="space-y-5">
+    <form method="POST" action="{{ route($p.'.submit') }}" class="space-y-5" data-once>
         @csrf
         <div>
             <label class="label" for="code">{{ __('رمز التحقق') }}</label>
