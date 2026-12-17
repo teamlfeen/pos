@@ -192,6 +192,11 @@ class LfeenPayTest extends TestCase
         $this->assertSame(1, PayRequest::count());
         $this->get(route('online-orders.show', $order))->assertSee(route('store.lfeen.short', $req->short_code), false)->assertSee('data-lp-history', false);
 
+        // قائمة الطلبات (مراجعة TAS-2824): تبويب «بانتظار الدفع» فيه الطلب، ولا يختلط بالمفتوحة، والبحث برقمه يجده
+        $this->get(route('online-orders.index', ['tab' => 'awaiting_pay']))->assertOk()->assertSee($order->number);
+        $this->get(route('online-orders.index'))->assertOk()->assertSee('بانتظار الدفع')->assertDontSee('>'.$order->number.'<', false);
+        $this->get(route('online-orders.index', ['tab' => 'awaiting_pay', 'q' => $order->number]))->assertOk()->assertSee($order->number);
+
         $this->post(route('online-orders.lfeen-pay.cancel', [$order, $req->id]))->assertRedirect();
         $this->assertSame('cancelled', $req->fresh()->status);
         auth()->logout();

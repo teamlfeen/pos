@@ -30,6 +30,8 @@
 
     <div class="mb-3 flex flex-wrap gap-1 border-b border-slate-200 dark:border-slate-800">
         @foreach (OnlineOrderController::TABS as $k => $l)
+            {{-- «بانتظار الدفع» (LFEEN Pay) يظهر حين يوجد فيه طلب (مراجعة TAS-2824) --}}
+            @continue($k === 'awaiting_pay' && ! ($counts['awaiting_pay'] ?? 0) && $tab !== 'awaiting_pay')
             <a href="{{ request()->fullUrlWithQuery(['tab' => $k, 'page' => null]) }}" @class(['-mb-px border-b-2 px-3 py-2 text-sm', 'border-slate-900 font-semibold dark:border-white' => $tab === $k, 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white' => $tab !== $k])>
                 {{ __($l) }} <span class="text-xs text-slate-400 tabular-nums">{{ $counts[$k] ?? 0 }}</span></a>
         @endforeach

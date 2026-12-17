@@ -64,7 +64,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class OnlineOrderController extends Controller
 {
     /** تبويبات اللوحة: active = كل المفتوح */
-    public const TABS = ['active' => 'المفتوحة', 'new' => 'جديدة', 'accepted' => 'قيد التجهيز', 'ready' => 'جاهزة', 'out_for_delivery' => 'مع المندوب', 'preorder' => 'طلبات مسبقة', 'completed' => 'مكتملة', 'cancelled' => 'ملغاة'];
+    public const TABS = ['active' => 'المفتوحة', 'awaiting_pay' => 'بانتظار الدفع', 'new' => 'جديدة', 'accepted' => 'قيد التجهيز', 'ready' => 'جاهزة', 'out_for_delivery' => 'مع المندوب', 'preorder' => 'طلبات مسبقة', 'completed' => 'مكتملة', 'cancelled' => 'ملغاة'];
 
     public function __construct(private readonly OnlineOrderService $service) {}
 
@@ -72,18 +72,22 @@ class OnlineOrderController extends Controller
     {
         $user = $request->user();
         $tab = array_key_exists((string) $request->query('tab'), self::TABS) ? $request->query('tab') : 'active';
-        $scoped = OnlineOrder::where('establishment_id', $user->establishment_id)->whereIn('branch_id', $user->branchIds())->whereNotIn('status', OnlineOrder::UNPAID)
+        $base = OnlineOrder::where('establishment_id', $user->establishment_id)->whereIn('branch_id', $user->branchIds())
             ->when($request->integer('store'), fn ($q, $v) => $q->where('online_store_id', $v))
             ->when(trim((string) $request->query('q')), fn ($q, $v) => $q->where(fn ($w) => $w->where('number', 'like', "%{$v}%")->orWhere('customer_phone', 'like', '%'.(OnlineOrderService::phone($v) ?? $v).'%')->orWhere('customer_name', 'like', "%{$v}%")));
+        $scoped = (clone $base)->whereNotIn('status', OnlineOrder::UNPAID);
+        // طلبات LFEEN Pay التي تنتظر دافعها (مراجعة TAS-2824): تبويب مستقل لا يختلط بالجديدة، ومنه إرسال الرابط أو إلغاؤه
+        $awaiting = (clone $base)->where('status', 'pending_payment')->whereHas('payRequests');
         $counts = (clone $scoped)->selectRaw('status, COUNT(*) c')->groupBy('status')->pluck('c', 'status');
+        $counts['awaiting_pay'] = (clone $awaiting)->count();
         $counts['active'] = $counts->only(['new', ...OnlineOrder::HOLDING])->sum();
         $today = now(config('app.display_timezone'))->startOfDay()->tz(config('app.timezone'));
 
         return view('online-orders.index', [
             'tab' => $tab,
             'counts' => $counts,
-            'orders' => (clone $scoped)->with('store:id,public_id,name', 'driver:id,public_id,name', 'items:id,online_order_id,name,quantity,unit_name', 'invoice:id,public_id,number')
-                ->when($tab === 'active', fn ($q) => $q->whereIn('status', ['new', ...OnlineOrder::HOLDING]), fn ($q) => $q->where('status', $tab))
+            'orders' => ($tab === 'awaiting_pay' ? (clone $awaiting) : (clone $scoped))->with('store:id,public_id,name', 'driver:id,public_id,name', 'items:id,online_order_id,name,quantity,unit_name', 'invoice:id,public_id,number')
+                ->when($tab === 'active', fn ($q) => $q->whereIn('status', ['new', ...OnlineOrder::HOLDING]), fn ($q) => $tab === 'awaiting_pay' ? $q : $q->where('status', $tab))
                 ->orderByRaw("CASE status WHEN 'new' THEN 0 WHEN 'accepted' THEN 1 WHEN 'ready' THEN 2 WHEN 'out_for_delivery' THEN 3 ELSE 4 END")
                 ->when(in_array($tab, ['completed', 'cancelled'], true), fn ($q) => $q->latest('updated_at'), fn ($q) => $q->oldest())
                 ->paginate(30)->withQueryString(),
