@@ -150,6 +150,28 @@ class EndOfServiceTest extends TestCase
         $this->assertBalanced();
     }
 
+    /** BUG-4279: مخالصة صرفها طلب متزامن بعد الفحص الأول تُرى على صف الموظف المقفول، فلا تُصرف المكافأة مرتين */
+    public function test_settlement_paid_meanwhile_by_a_concurrent_request_is_not_paid_again(): void
+    {
+        $svc = app(EndOfServiceService::class);
+        $d = ['end_date' => '2026-11-20', 'reason' => 'resignation', 'financial_account_id' => FinancialAccount::where('type', 'bank')->value('id')];
+        $once = false;
+        Employee::retrieved(function (Employee $e) use (&$once, $svc, $d) {
+            if (! $once && $e->id === $this->emp->id) {
+                $once = true; // الطلب الأول ينتهي من الصرف بين فحص هذا الطلب وكتابته
+                $svc->settle(Employee::find($e->id), $d, $this->owner);
+            }
+        });
+
+        try {
+            $svc->settle($this->emp, $d, $this->owner);
+            $this->fail('paid the end-of-service award twice');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            // (المخالصة «المتزامنة» هنا داخل معاملة هذا الطلب فتُلغى معه؛ قبل الإصلاح كانت تُصرف المخالصتان)
+            $this->assertSame('للموظف مخالصة مصروفة؛ ألغها أولًا إذا أردت إعادتها.', collect($e->errors())->flatten()->first());
+        }
+    }
+
     public function test_award_rules_by_reason_and_access(): void
     {
         $svc = app(EndOfServiceService::class);
