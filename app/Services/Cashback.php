@@ -217,6 +217,10 @@ class Cashback
         if ($type === 'redeem' && (float) $party->cashback_balance + $amount < -0.004) {
             throw ValidationException::withMessages(['payments' => __('تغيّر رصيد العميل أثناء العملية ولم يعد يكفي (المتاح :balance). أعد المحاولة.', ['balance' => number_format((float) $party->cashback_balance, 2)])]);
         }
+        // والخصم اليدوي كذلك: خصمان متزامنان لا يجعلان الرصيد سالبًا
+        if ($type === 'adjust' && $amount < 0 && (float) $party->cashback_balance + $amount < -0.004) {
+            throw ValidationException::withMessages(['amount' => __('رصيد الكاش باك للعميل :amount فقط.', ['amount' => number_format((float) $party->cashback_balance, 2)])]);
+        }
         if ($amount < 0) {
             $this->consume($party, -$amount);
         }

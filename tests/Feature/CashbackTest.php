@@ -168,6 +168,17 @@ class CashbackTest extends TestCase
         $this->actingAs($this->owner)->post(route('parties.cashback', $this->customer), ['direction' => 'add', 'amount' => 5, 'note' => 'تعويض'])->assertSessionHasNoErrors();
         $this->actingAs($this->owner)->post(route('parties.cashback', $this->customer), ['direction' => 'deduct', 'amount' => 999, 'note' => 'خطأ'])->assertSessionHasErrors('amount');
         $this->assertBooks(39.15);
+
+        // BUG-4296: خصمان يدويان متزامنان بـ 30 من رصيد 39.15، كل منهما قرأ الرصيد قبل أن يُحفظ الآخر
+        $stale = Party::find($this->customer->id);
+        app(\App\Services\Cashback::class)->adjust(Party::find($this->customer->id), -30, 'خصم أول', $this->owner);
+        try {
+            app(\App\Services\Cashback::class)->adjust($stale, -30, 'خصم ثانٍ', $this->owner);
+            $this->fail('الخصم الثاني جعل الرصيد سالبًا');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertArrayHasKey('amount', $e->errors());
+        }
+        $this->assertBooks(9.15);
     }
 
     public function test_disabled_store_earns_nothing_hides_it_and_rejects_payment(): void
