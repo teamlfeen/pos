@@ -54,6 +54,27 @@ class PurchaseReturnTest extends TestCase
         return Purchase::where('kind', 'purchase')->latest('id')->first();
     }
 
+    public function test_returning_a_line_in_parts_returns_its_whole_total_to_the_supplier(): void
+    {
+        // 3 × 33.3333 = 100 + 15 ضريبة: مردودها وحدة وحدة = 115 كاملة، لا 3 × 38.33
+        $this->actingAs($this->owner)->post(route('purchases.store'), [
+            'party_id' => $this->supplier->id, 'location_id' => $this->warehouse->id, 'supplier_invoice_number' => 'SUP-78',
+            'items' => [['product_id' => $this->product->id, 'quantity' => 3, 'unit_cost' => 33.3333]],
+        ])->assertSessionHasNoErrors();
+        $purchase = Purchase::where('kind', 'purchase')->latest('id')->first();
+        $balance = (float) $this->supplier->fresh()->balance;
+        foreach (range(1, 3) as $i) {
+            $this->post(route('purchases.returns', $purchase), ['lines' => [$purchase->items->first()->id => 1], 'reason' => 'damaged', 'refund_method' => 'credit'])
+                ->assertSessionHasNoErrors();
+        }
+        $returns = Purchase::where('original_purchase_id', $purchase->id)->get();
+
+        $this->assertEqualsWithDelta(115, $returns->sum('total'), 0.001);
+        $this->assertEqualsWithDelta(15, $returns->sum('vat'), 0.001);
+        $this->assertEqualsWithDelta(100, $returns->sum('subtotal'), 0.001);
+        $this->assertEqualsWithDelta($balance + 115, (float) $this->supplier->fresh()->balance, 0.001);
+    }
+
     public function test_return_on_credit_deducts_stock_and_reduces_supplier_due(): void
     {
         $purchase = $this->purchase();
