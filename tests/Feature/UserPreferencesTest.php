@@ -76,6 +76,23 @@ class UserPreferencesTest extends TestCase
         $this->postJson(route('me.preferences'), ['theme' => 'dark'])->assertUnauthorized();
     }
 
+    public function test_choosing_system_after_dark_is_not_overridden_by_the_browser_copy(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->assertFalse(UserPrefs::themeSet($owner), 'مستخدم لم يختر بعد: يُنقل اختيار متصفحه القديم مرة');
+        $this->actingAs($owner)->get(route('dashboard'))->assertOk()->assertSee('"theme_set":false', false);
+
+        // داكن ثم «حسب الجهاز» من التفضيلات: الافتراضي لا يُخزَّن، لكن الاختيار محفوظ فلا يرتد إلى داكن (TAS-2768)
+        $this->put(route('preferences.update'), $this->form(['theme' => 'dark']))->assertRedirect();
+        $this->put(route('preferences.update'), $this->form(['theme' => 'system']))->assertRedirect();
+        $owner->refresh();
+        $this->assertSame('system', UserPrefs::value($owner, 'theme'));
+        $this->assertTrue(UserPrefs::themeSet($owner));
+        $this->get(route('dashboard'))->assertOk()->assertSee('"theme":"system"', false)->assertSee('"theme_set":true', false)
+            ->assertSee('!P.theme_set && localStorage.theme', false);
+    }
+
     public function test_pos_follows_user_preference_over_register_setting(): void
     {
         $this->seed(DatabaseSeeder::class);

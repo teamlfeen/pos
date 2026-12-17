@@ -17,13 +17,14 @@
     @php $storeName = auth()->user()?->establishment?->displayBrand() ?? \App\Support\Brand::name(); @endphp
     <title>{{ $storeName }}</title>
     {{-- تفضيلات المستخدم (TAS-2768، UserPrefs): الوضع، والقائمة المطوية وطريقة توسعها، وحجم الخط والكثافة، وتنسيق التاريخ والأرقام — قبل الرسم فلا يومض شيء --}}
-    @php $prefsJs = \Illuminate\Support\Arr::only(\App\Support\UserPrefs::get(auth()->user()), ['theme', 'nav_collapsed', 'nav_expand', 'date_format', 'time_format', 'digits', 'bell_sound', 'pos_sounds']); @endphp
+    @php $prefsJs = \Illuminate\Support\Arr::only(\App\Support\UserPrefs::get(auth()->user()), ['theme', 'nav_collapsed', 'nav_expand', 'date_format', 'time_format', 'digits', 'bell_sound', 'pos_sounds']) + ['theme_set' => \App\Support\UserPrefs::themeSet(auth()->user())]; @endphp
     <script>
         window.PREFS = @json($prefsJs);
         (() => {
             const P = window.PREFS, h = document.documentElement;
             // اختيار قديم محفوظ في المتصفح قبل التفضيلات: يُعتمد مرة ويُنقل إلى الحساب (app.js)
-            if (P.theme === 'system' && localStorage.theme && !localStorage.themeSynced) { P.theme = localStorage.theme; P.migrateTheme = true; }
+            // ومن اختار «حسب الجهاز» في التفضيلات (theme_set) لا يُرجعه اختيار المتصفح القديم إلى داكن (TAS-2768)
+            if (P.theme === 'system' && !P.theme_set && localStorage.theme && !localStorage.themeSynced) { P.theme = localStorage.theme; P.migrateTheme = true; }
             if (P.theme === 'dark' || (P.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)) h.classList.add('dark');
             // نسخة في المتصفح للصفحات العامة (المتجر، والدخول…) على الجهاز نفسه
             if (P.theme === 'system') localStorage.removeItem('theme'); else localStorage.theme = P.theme;

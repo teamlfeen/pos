@@ -71,6 +71,12 @@ class UserPrefs
         return array_replace(self::DEFAULTS, array_intersect_key(is_array($saved) ? $saved : [], self::DEFAULTS));
     }
 
+    /** هل اختار المستخدم الوضع (فاتح/داكن/حسب الجهاز) من الحساب، لا من متصفح قبل التفضيلات */
+    public static function themeSet(?User $u): bool
+    {
+        return ! empty($u?->ui_prefs['theme_set']) || isset($u?->ui_prefs['p']['theme']);
+    }
+
     public static function value(?User $u, string $key): mixed
     {
         return self::get($u)[$key];
@@ -82,6 +88,10 @@ class UserPrefs
         $p = array_replace(self::get($u), array_intersect_key($changes, self::DEFAULTS));
         $diff = array_filter($p, fn ($v, $k) => $v !== self::DEFAULTS[$k], ARRAY_FILTER_USE_BOTH);
         $prefs = $u->ui_prefs ?? [];
+        // اختار الوضع بنفسه (ولو «حسب الجهاز» الافتراضي): لا يُعتمد بعده اختيار قديم محفوظ في المتصفح
+        if (array_key_exists('theme', $changes)) {
+            $prefs['theme_set'] = true;
+        }
         if ($diff) {
             $prefs['p'] = $diff;
         } else {
