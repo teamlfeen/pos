@@ -154,7 +154,9 @@ class MenuDesignTest extends TestCase
     public function test_preview_renders_without_saving_and_validates(): void
     {
         $this->actingAs($this->owner)->post(route('menu-settings.design.preview'), $this->form(['template' => 'photo', 'lang' => 'en']) + ['branch' => 'default'])
-            ->assertOk()->assertSee('data-menu-design="photo"', false)->assertSee('data-items="large"', false)->assertSee('lang="en"', false)->assertDontSee('id="mCart"', false);
+            ->assertOk()->assertSee('data-menu-design="photo"', false)->assertSee('data-items="large"', false)->assertSee('lang="en"', false)->assertDontSee('id="mCart"', false)
+            // بلا شعار محفوظ: الحرف الأول معلَّم، فتضع الصفحة مكانه الشعار المختار قبل الحفظ (مراجعة TAS-3123)
+            ->assertSee('data-menu-logo-initial="size-10 shrink-0 object-contain', false);
         $this->assertSame('classic', MenuDesign::defaults($this->owner->establishment->fresh())['template']);
         $this->post(route('menu-settings.design.preview'), $this->form(['template' => 'nope', 'light' => ['bg' => 'red', 'bg_on' => 1]]))->assertSessionHasErrors(['template', 'light.bg']);
         $this->get(route('menu-settings.design', ['lang' => 'en']))->assertOk();

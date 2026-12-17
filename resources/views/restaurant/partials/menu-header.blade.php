@@ -40,10 +40,12 @@
             @if ($wayTop && ! $wayDone && in_array($item, $tail, true))@include('restaurant.partials.menu-way-pick')@php $wayDone = true; @endphp@endif
             @if (! $grow && in_array($item, $tail, true))<span class="flex-1"></span>@php $grow = true; @endphp@endif
             @if ($item === 'logo')
+                @php $logoClass = trim('size-10 shrink-0 object-contain '.['none' => '', 'card' => 'rounded-xl bg-white p-0.5', 'circle' => 'rounded-full bg-white p-1'][$hdrFrame]); @endphp
                 @if ($logo)
-                    <img src="{{ $logo }}" alt="" data-menu-logo data-logo-frame="{{ $hdrFrame }}" @class(['size-10 shrink-0 object-contain', ['none' => '', 'card' => 'rounded-xl bg-white p-0.5', 'circle' => 'rounded-full bg-white p-1'][$hdrFrame]])>
+                    <img src="{{ $logo }}" alt="" data-menu-logo data-logo-frame="{{ $hdrFrame }}" class="{{ $logoClass }}">
                 @else
-                    <div class="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-600 text-lg font-bold text-on-brand">{{ mb_substr($brand, 0, 1) }}</div>
+                    {{-- بلا شعار: الحرف الأول، ومعاينة التصميم تضع مكانه الشعار المختار قبل حفظه (مراجعة TAS-3123) --}}
+                    <div class="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-600 text-lg font-bold text-on-brand" data-menu-logo-initial="{{ $logoClass }}">{{ mb_substr($brand, 0, 1) }}</div>
                 @endif
             @elseif ($item === 'name' && ! ($wayHdr && $app))
                 @php $grow = true; @endphp

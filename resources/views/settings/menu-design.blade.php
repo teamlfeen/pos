@@ -637,7 +637,11 @@
                     cover.classList.add('text-white'); cover.classList.remove('bg-brand-600', 'text-on-brand');
                 }
                 // الشعار والخلفية وصور المزايا المختارة قبل الحفظ (TAS-3123)
-                if (files.logo && form.querySelector('[data-logo-src]:checked')?.value === 'own') doc.querySelectorAll('[data-menu-logo]').forEach(i => { i.src = files.logo; });
+                if (files.logo && form.querySelector('[data-logo-src]:checked')?.value === 'own') {
+                    // منيو بلا شعار محفوظ يعرض الحرف الأول، فيحل محله الشعار المقصوص (مراجعة TAS-3123)
+                    doc.querySelectorAll('[data-menu-logo-initial]').forEach(d => { const im = doc.createElement('img'); Object.assign(im, {src: files.logo, alt: '', className: d.dataset.menuLogoInitial}); im.dataset.menuLogo = ''; d.replaceWith(im); });
+                    doc.querySelectorAll('[data-menu-logo]').forEach(i => { i.src = files.logo; });
+                }
                 if (files.bg && form.querySelector('[data-bg-kind]:checked')?.value === 'image') doc.head.insertAdjacentHTML('beforeend', `<style>body.md{background:url('${files.bg}') center/cover fixed}</style>`);
                 const shown = [...form.querySelectorAll('[data-feature]')].map((f, i) => f.querySelector('[name$="[text]"]').value.trim() ? i : null).filter(i => i !== null);
                 doc.querySelectorAll('[data-menu-features] > *').forEach((cell, k) => {
