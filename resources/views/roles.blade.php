@@ -6,6 +6,26 @@
         $hiddenPages = \App\Support\StockSites::hiddenPages(auth()->user()->establishment);
         $tree = collect(Permissions::SECTIONS)->map(fn ($s, $key) => ['label' => $s[0], 'pages' => collect($s[1])->keys()->filter(fn ($p) => Permissions::actionsOf($p) && ! in_array($p, $hiddenPages, true))->values()])->filter(fn ($s) => $s['pages']->isNotEmpty());
         $fmt = fn ($v) => $v === null ? '' : \App\Services\PosApprovalService::fmt((float) $v);
+        // الترتيب بنمط جدول الفروع (TAS-2713): ?sort=&dir=، والافتراضي الأساسية أولًا ثم الاسم
+        $sortable = ['name' => 'الدور', 'type' => 'النوع', 'users' => 'المستخدمون', 'actions' => 'الإجراءات المسموحة', 'discount' => 'حد الخصم'];
+        $sort = array_key_exists((string) request('sort'), $sortable) ? request('sort') : null;
+        $dir = request('dir') === 'desc' ? 'desc' : 'asc';
+        $rows = $roles->map(function ($r) {
+            $perms = Permissions::normalize($r->permissions);
+
+            return (object) ['role' => $r, 'perms' => $perms, 'count' => count(array_filter($perms, fn ($k) => str_contains($k, '.')))];
+        });
+        $key = fn ($row) => match ($sort) {
+            'name' => $row->role->name,
+            'type' => ($row->role->is_system ? '0' : '1').$row->role->name,
+            'users' => $row->role->users_count,
+            'actions' => $row->count,
+            // لا يخصم < نسبة محددة < بدون حد
+            'discount' => ! in_array('discount', $row->perms, true) ? -1 : ($row->role->max_discount_percent === null ? 1000 : (float) $row->role->max_discount_percent),
+            default => [$row->role->is_system ? 0 : 1, $row->role->name],
+        };
+        $rows = $sort ? $rows->sortBy($key, in_array($sort, ['users', 'actions', 'discount'], true) ? SORT_NUMERIC : SORT_NATURAL | SORT_FLAG_CASE, $dir === 'desc') : $rows->sortBy($key);
+        $sortUrl = fn ($k) => request()->fullUrlWithQuery(['sort' => $k, 'dir' => $sort === $k && $dir === 'asc' ? 'desc' : 'asc']);
     @endphp
     <div>
         <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -15,12 +35,15 @@
 
         <div class="card relative overflow-x-auto !p-0">
             <table class="table">
-                <thead><tr><th>{{ __('الدور') }}</th><th>{{ __('النوع') }}</th><th class="text-center">{{ __('المستخدمون') }}</th><th class="text-center">{{ __('الإجراءات المسموحة') }}</th><th>{{ __('حد الخصم') }}</th><th>{{ __('الأقسام المتاحة') }}</th><th class="w-px"><span class="sr-only">{{ __('إجراءات') }}</span></th></tr></thead>
+                <thead><tr>
+                    @foreach ($sortable as $k => $label)
+                        <th @class(['text-center' => in_array($k, ['users', 'actions'], true)]) data-col-label="{{ __($label) }}"><a href="{{ $sortUrl($k) }}" class="inline-flex items-center gap-1 whitespace-nowrap hover:text-slate-900 dark:hover:text-white" @if ($sort === $k) aria-sort="{{ $dir === 'asc' ? 'ascending' : 'descending' }}" @endif>{{ __($label) }}<span class="text-[10px] {{ $sort === $k ? '' : 'opacity-0' }}" aria-hidden="true">{{ $sort === $k && $dir === 'desc' ? '▼' : '▲' }}</span></a></th>
+                    @endforeach
+                    <th>{{ __('الأقسام المتاحة') }}</th><th class="w-px"><span class="sr-only">{{ __('إجراءات') }}</span></th></tr></thead>
                 <tbody>
-                    @foreach ($roles->sortBy(fn ($r) => [$r->is_system ? 0 : 1, $r->name]) as $r)
+                    @foreach ($rows as $row)
                         @php
-                            $perms = Permissions::normalize($r->permissions);
-                            $count = count(array_filter($perms, fn ($k) => str_contains($k, '.')));
+                            [$r, $perms, $count] = [$row->role, $row->perms, $row->count];
                             $copy = ['name' => __('نسخة من :name', ['name' => $r->name]), 'max_discount_percent' => $fmt($r->max_discount_percent)];
                         @endphp
                         <tr data-role-row>

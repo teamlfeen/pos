@@ -148,6 +148,23 @@ class PermissionRegistryTest extends TestCase
         $this->actingAs($creator)->get($pos)->assertOk()->assertSee('CAN_ADD = true', false);
     }
 
+    public function test_roles_table_sorts_by_its_columns(): void
+    {
+        Role::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'أ مراجع', 'permissions' => Permissions::compile(['purchases.view'])]);
+        Role::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'ي مدير شامل', 'permissions' => Permissions::compile(['pos.view', 'products.view', 'products.create', 'purchases.view', 'purchases.print'])]);
+        $url = fn (array $q) => route('roles.index', $q);
+        $page = $this->actingAs($this->owner)->get(route('roles.index'))->assertOk();
+        // رؤوس قابلة للترتيب بنمط جدول الفروع (TAS-2713)
+        foreach (['name', 'type', 'users', 'actions', 'discount'] as $k) {
+            $page->assertSee('sort='.$k.'&amp;dir=asc', false);
+        }
+        $this->get($url(['sort' => 'name', 'dir' => 'asc']))->assertOk()->assertSee('aria-sort="ascending"', false)->assertSeeInOrder(['أ مراجع', 'ي مدير شامل']);
+        $this->get($url(['sort' => 'name', 'dir' => 'desc']))->assertOk()->assertSee('aria-sort="descending"', false)->assertSee('sort=name&amp;dir=asc', false)->assertSeeInOrder(['ي مدير شامل', 'أ مراجع']);
+        $this->get($url(['sort' => 'actions', 'dir' => 'desc']))->assertOk()->assertSeeInOrder(['ي مدير شامل', 'أ مراجع']);
+        $this->get($url(['sort' => 'actions', 'dir' => 'asc']))->assertOk()->assertSeeInOrder(['أ مراجع', 'ي مدير شامل']);
+        $this->get($url(['sort' => 'bogus']))->assertOk()->assertDontSee('aria-sort', false);
+    }
+
     public function test_owner_saves_a_custom_role_from_the_tree_editor(): void
     {
         $this->actingAs($this->owner)->get(route('roles.index'))->assertOk()->assertSee('data-perm-tree', false)->assertSee(__('نسخ كدور خاص'))
