@@ -326,4 +326,23 @@ class PrepaymentTest extends TestCase
             'description' => 'x', 'expense_type' => 'rent', 'amount' => 100, 'months' => 1, 'start_month' => '2027-06', 'cash_register_id' => $this->register->id, 'method' => 'cash',
         ])->assertSessionHasErrors('months');
     }
+
+    public function test_amortize_with_a_stale_copy_does_not_touch_a_closed_prepaid(): void
+    {
+        $this->actingAs($this->owner)->post(route('accounting.prepaids.store'), [
+            'description' => 'تأمين', 'expense_type' => 'other', 'amount' => 1200, 'months' => 12, 'start_month' => '2026-11',
+            'cash_register_id' => $this->register->id, 'method' => 'cash',
+        ])->assertSessionHasNoErrors();
+        $stale = PrepaidExpense::latest('id')->firstOrFail();
+        $this->assertEqualsWithDelta(100, (float) $stale->amortized_amount, 0.01);
+        // أُنهي مبكرًا من جهاز، والأمر اليومي يحمل نسخة قرأها قبل ذلك (BUG-4349)
+        $this->actingAs($this->owner)->post(route('accounting.prepaids.close', $stale))->assertSessionHasNoErrors();
+        Carbon::setTestNow(Carbon::parse('2026-12-02 09:00', config('app.display_timezone')));
+        $this->assertSame(0, app(PrepaymentService::class)->amortize($stale));
+        $fresh = $stale->fresh();
+        $this->assertSame('closed', $fresh->status);
+        $this->assertEqualsWithDelta(1200, (float) $fresh->amortizations()->sum('amount'), 0.01, 'لا يُطفأ أكثر من المبلغ');
+        $this->assertEqualsWithDelta(0, $this->balance('prepaid_expenses'), 0.01);
+        $this->assertBooksBalanced();
+    }
 }

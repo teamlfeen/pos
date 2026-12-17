@@ -220,9 +220,15 @@ class PrepaymentService
             return 0;
         }
         $upTo = ($upTo ?? now($this->tz()))->format('Y-m');
-        $done = $p->amortizations()->pluck('month')->flip();
         $created = 0;
-        DB::transaction(function () use ($p, $upTo, $done, &$created) {
+        DB::transaction(function () use ($p, $upTo, &$created) {
+            // الحالة والأشهر المطفأة بعد القفل: الأمر اليومي مع «إنهاء مبكر» أو إطفاء من جهاز آخر لا يكرر شهرًا
+            // (فيتوقف الأمر عند القيد الفريد) ولا يعيد مصروفًا أُنهي إلى «مكتمل» (BUG-4349)
+            $p->setRawAttributes(PrepaidExpense::lockForUpdate()->findOrFail($p->id)->getAttributes(), true);
+            if ($p->status !== 'active') {
+                return;
+            }
+            $done = $p->amortizations()->pluck('month')->flip();
             for ($i = 0; $i < $p->months; $i++) {
                 $month = $p->startDate()->addMonthsNoOverflow($i)->format('Y-m');
                 if ($month > $upTo) {
@@ -258,9 +264,13 @@ class PrepaymentService
             throw ValidationException::withMessages(['prepaid' => __('المصروف المقدم ليس قيد الإطفاء.')]);
         }
         $this->amortize($p);
-        $p->refresh();
-        $rest = $p->remaining();
-        DB::transaction(function () use ($p, $rest) {
+        DB::transaction(function () use ($p) {
+            // أُنهي من جهاز آخر في اللحظة نفسها؟ (اكتمل بإطفاء هذه الخطوة = يُغلق كالمعتاد)
+            $p->setRawAttributes(PrepaidExpense::lockForUpdate()->findOrFail($p->id)->getAttributes(), true);
+            if ($p->status === 'closed') {
+                throw ValidationException::withMessages(['prepaid' => __('المصروف المقدم ليس قيد الإطفاء.')]);
+            }
+            $rest = $p->remaining();
             if ($rest > 0.004) {
                 $month = now($this->tz())->format('Y-m');
                 $row = $p->amortizations()->firstOrNew(['month' => max($month, $p->start_month)]);

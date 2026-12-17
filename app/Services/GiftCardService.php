@@ -340,6 +340,12 @@ class GiftCardService
 
     public function extend(GiftCard $card, string $date, User $user): GiftCard
     {
+        return DB::transaction(fn () => $this->extendLocked(GiftCard::lockForUpdate()->findOrFail($card->id), $date, $user));
+    }
+
+    /** التمديد بعد القفل: بطاقة أنهاها أمر الانتهاء أو أُلغيت من جهاز آخر لا تُمدَّد (BUG-4349) */
+    private function extendLocked(GiftCard $card, string $date, User $user): GiftCard
+    {
         if ($card->status === 'cancelled') {
             throw ValidationException::withMessages(['expires_on' => __('البطاقة ملغاة.')]);
         }
@@ -360,8 +366,13 @@ class GiftCardService
         $count = 0;
         GiftCard::where('status', 'active')->whereNotNull('expires_on')->where('expires_on', '<', $today)
             ->when($establishmentId, fn ($q) => $q->where('establishment_id', $establishmentId))
-            ->each(function (GiftCard $card) use (&$count) {
-                DB::transaction(function () use ($card, &$count) {
+            ->each(function (GiftCard $card) use (&$count, $today) {
+                DB::transaction(function () use ($card, &$count, $today) {
+                    // الرصيد والحالة والتاريخ بعد القفل: سداد أو تمديد أو إلغاء جرى بعد قراءة القائمة لا يُكتب فوقه (BUG-4349)
+                    $card = GiftCard::lockForUpdate()->find($card->id);
+                    if (! $card || $card->status !== 'active' || ! $card->expires_on || $card->expires_on->format('Y-m-d') >= $today) {
+                        return;
+                    }
                     $balance = (float) $card->balance;
                     $card->update(['balance' => 0, 'status' => 'expired']);
                     if ($balance > 0) {

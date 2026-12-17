@@ -328,4 +328,44 @@ class GiftCardsTest extends TestCase
             ->assertSee('<span class="chip"><img', false)->assertDontSee('class="flogo"', false);
         $this->get(route('gift-cards.print', [$card, 'format' => 'card', 'pdf' => 1]))->assertOk()->assertHeader('Content-Type', 'application/pdf');
     }
+
+    public function test_expiry_reads_the_card_after_locking_it(): void
+    {
+        $spent = $this->sell(100, ['validity' => 'custom', 'expires_on' => '2026-12-31']);
+        $extended = $this->sell(100, ['validity' => 'custom', 'expires_on' => '2026-12-31']);
+        $this->assertSame('2026-12-31', $spent->expires_on->format('Y-m-d'));
+        Carbon::setTestNow(Carbon::parse('2027-01-02 09:00', config('app.display_timezone')));
+        // بعد أن قرأ أمر الانتهاء القائمة: سُدد 60 من بطاقة، ومُدّدت الأخرى (BUG-4349)
+        $done = [];
+        GiftCard::retrieved(function (GiftCard $card) use (&$done, $spent, $extended) {
+            if (isset($done[$card->id]) || $card->status !== 'active') {
+                return;
+            }
+            $done[$card->id] = true;
+            match ($card->id) {
+                $spent->id => DB::table('gift_cards')->where('id', $card->id)->update(['balance' => 40]),
+                $extended->id => DB::table('gift_cards')->where('id', $card->id)->update(['expires_on' => '2027-06-30']),
+                default => null,
+            };
+        });
+        $this->assertSame(1, app(GiftCardService::class)->expire());
+        $this->assertCount(2, $done);
+        $this->assertSame('expired', $spent->fresh()->status);
+        $this->assertEqualsWithDelta(-40, (float) $spent->transactions()->where('type', 'expire')->value('amount'), 0.001, 'الإيراد = الرصيد المتبقي فعلًا');
+        $this->assertSame('active', $extended->fresh()->status);
+        $this->assertEqualsWithDelta(100, (float) $extended->fresh()->balance, 0.001);
+    }
+
+    public function test_extend_refuses_a_card_expired_or_cancelled_meanwhile(): void
+    {
+        $card = $this->sell(100, ['validity' => 'custom', 'expires_on' => '2026-12-31']);
+        // نسخة الصفحة قديمة: أُلغيت البطاقة من جهاز آخر قبل «تمديد» (BUG-4349)
+        DB::table('gift_cards')->where('id', $card->id)->update(['status' => 'cancelled', 'balance' => 0]);
+        try {
+            app(GiftCardService::class)->extend($card, '2027-12-31', $this->owner);
+            $this->fail('مُدّدت بطاقة ملغاة');
+        } catch (\Illuminate\Validation\ValidationException) {
+            $this->assertSame('2026-12-31', $card->fresh()->expires_on->format('Y-m-d'));
+        }
+    }
 }
