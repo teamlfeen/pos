@@ -2,12 +2,16 @@
 
 namespace App\Platform;
 
+use App\Models\AppointmentProvider;
 use App\Models\Branch;
 use App\Models\Brand;
 use App\Models\CashRegister;
 use App\Models\Category;
 use App\Models\Establishment;
+use App\Models\InsuranceCompany;
 use App\Models\Invoice;
+use App\Models\MedicalClinic;
+use App\Models\MedicalVisit;
 use App\Models\OnlineStore;
 use App\Models\Party;
 use App\Models\Plan;
@@ -17,6 +21,7 @@ use App\Models\RentalItem;
 use App\Models\SerialNumber;
 use App\Models\User;
 use App\Models\VehicleLead;
+use App\Services\Medical;
 use App\Services\QuotationService;
 use App\Services\RegisterSessionService;
 use App\Services\RentalCatalog;
@@ -106,6 +111,9 @@ class DemoAccounts
         if ($p['kind'] === 'car_dealer' && ! Product::withTemplates()->where('establishment_id', $est->id)->where('sku', 'CAMRY-23')->exists()) {
             $this->vehicles($est->id);
         }
+        if ($p['kind'] === 'medical_center' && ! MedicalVisit::where('establishment_id', $est->id)->exists()) {
+            $this->medical($est, $owner, $register);
+        }
         if (! empty($p['rent']) && ! RentalItem::where('establishment_id', $est->id)->exists()) {
             $this->rentals($products);
         }
@@ -194,6 +202,57 @@ class DemoAccounts
             $sales->create($register, ['party_id' => $i % 2 ? $customers[$i % count($customers)]->id : null, 'items' => $items,
                 'payments' => [['method' => 'cash', 'amount' => $total]]], $owner);
         }
+    }
+
+    /**
+     * لفين الطبي (TAS-3064): شركتا تأمين بفئات، وثلاثة أطباء على عيادات البداية، وخمسة مرضى (ثلاثة مؤمَّن عليهم)، وزيارات بكل حالاتها:
+     * في الانتظار، وفي العيادة بتشخيص، ومكتملة تنتظر الفوترة، ومفوترة بمطالبة على شركة التأمين.
+     */
+    private function medical(Establishment $est, User $owner, CashRegister $register): void
+    {
+        $med = app(Medical::class);
+        $med->starter($est, $register->branch, 'medical_center');
+        $med->starterInsurers($est);
+        $plans = [];
+        foreach ([['بوبا العربية', 'VIP', 0, null, 1000], ['التعاونية', 'B', 20, 50, 300]] as [$company, $name, $copay, $max, $over]) {
+            $c = InsuranceCompany::where('establishment_id', $est->id)->where('name', $company)->firstOrFail();
+            $c->update(['payer_code' => 'P-'.(100 + count($plans))]);
+            $plans[] = $c->plans()->create(['name' => $name, 'network' => $name, 'copay_percent' => $copay, 'copay_max' => $max, 'approval_over' => $over, 'is_active' => true]);
+        }
+        $clinics = MedicalClinic::where('establishment_id', $est->id)->orderBy('sort')->get()->keyBy('specialty');
+        $hours = array_fill_keys(['0', '1', '2', '3', '4'], [['09:00', '13:00'], ['16:00', '21:00']]);
+        $doctors = [];
+        foreach ([['د. سلمان القحطاني', 'Dr. Salman Alqahtani', 'internal', 200], ['د. نوف الدوسري', 'Dr. Nouf Aldosari', 'pediatrics', 180], ['د. عمر الشهري', 'Dr. Omar Alshehri', 'dental', 150]] as $i => [$ar, $en, $sp, $fee]) {
+            $doctors[] = AppointmentProvider::create(['establishment_id' => $est->id, 'branch_id' => $register->branch_id, 'medical_clinic_id' => $clinics[$sp]?->id,
+                'name' => $ar, 'name_en' => $en, 'specialty' => $sp, 'title' => Medical::SPECIALTIES[$sp], 'license_no' => '12-R-'.(340 + $i),
+                'consult_fee' => $fee, 'followup_fee' => $fee / 2, 'followup_days' => 14, 'hours' => $hours, 'is_active' => true]);
+        }
+        $patients = [];
+        foreach ([['ريم العتيبي', 'female', '1990-05-01', 'O+', 'البنسلين', 'ربو', 0], ['خالد المطيري', 'male', '1984-11-12', 'A+', null, 'سكري النوع الثاني', 1],
+            ['جود الحربي', 'female', '2019-03-20', 'B+', null, null, 0], ['فهد السبيعي', 'male', '1978-01-30', 'AB-', 'الأسبرين', 'ضغط الدم', null], ['لمى القرني', 'female', '2001-08-08', 'O-', null, null, null]] as $i => [$name, $g, $birth, $blood, $allergy, $chronic, $plan]) {
+            $party = $med->savePatient($est, ['name' => $name, 'phone' => self::NO_PHONE, 'gender' => $g, 'birth_date' => $birth, 'national_id' => '10'.str_pad((string) (crc32($est->id.$name) % 100000000), 8, '0', STR_PAD_LEFT),
+                'id_type' => 'national', 'blood_type' => $blood, 'allergies' => $allergy, 'chronic' => $chronic]);
+            $policy = $plan === null ? null : $med->savePolicy($party, ['insurance_plan_id' => $plans[$plan]->id, 'member_no' => 'M-'.(7000 + $i), 'expires_on' => now()->addYear()->toDateString(), 'is_active' => true]);
+            $patients[] = [$party, $policy];
+        }
+        $start = fn (int $p, int $d, string $complaint) => $med->startVisit($owner, ['branch_id' => $register->branch_id, 'party_id' => $patients[$p][0]->id,
+            'doctor_id' => $doctors[$d]->id, 'policy_id' => $patients[$p][1]?->id, 'complaint' => $complaint]);
+        // مفوترة بالتأمين: كشف وتحليل، والشركة تتحمل نصيبها في مطالبة
+        $billed = $start(1, 0, 'متابعة السكر وإرهاق');
+        $hba1c = Product::where('establishment_id', $est->id)->where('name', 'تحليل السكر التراكمي')->first();
+        if ($hba1c) {
+            $med->addItem($billed, ['product_id' => $hba1c->id, 'quantity' => 1]);
+        }
+        $med->saveClinical($med->setStatus($billed, 'in_room'), ['vitals' => ['bp' => '135/85', 'temp' => '36.9'], 'diagnosis' => 'سكري النوع الثاني غير منضبط', 'icd' => [['code' => 'E11.65', 'name' => 'Type 2 diabetes with hyperglycemia']], 'plan' => 'تعديل الجرعة ومراجعة بعد أسبوعين']);
+        $med->setStatus($billed, 'done');
+        $med->invoice($billed->refresh(), $register->id, ['method' => 'cash'], $owner);
+        // مكتملة تنتظر الفوترة، وفي العيادة، وفي الانتظار
+        $done = $start(0, 0, 'سعال وحرارة منذ ثلاثة أيام');
+        $med->saveClinical($med->setStatus($done, 'in_room'), ['vitals' => ['bp' => '120/80', 'temp' => '38.2'], 'diagnosis' => 'التهاب الجهاز التنفسي العلوي', 'icd' => [['code' => 'J06.9', 'name' => 'Acute URTI']], 'plan' => 'راحة وسوائل']);
+        $med->setStatus($done, 'done');
+        $med->setStatus($start(2, 1, 'حرارة وسيلان أنف'), 'in_room');
+        $start(3, 2, 'ألم في الضرس');
+        $start(4, 0, 'فحص دوري');
     }
 
     /** المعدات للإيجار: كل صنف بطاقة إيجار بكمية وأسعار يومية وأسبوعية وتأمين */

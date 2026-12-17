@@ -184,6 +184,26 @@ class DemoAccountsTest extends TestCase
     }
 
     /** TAS-3174: الرابط الموقّع يفتح لوحة تحكم حساب المعاينة بلا كلمة مرور، ولا يفتح حسابًا آخر */
+    /** لفين الطبي (TAS-3064): عيادات وأطباء وشركات تأمين بفئات ومرضى، وزيارات بكل الحالات منها واحدة مفوترة بمطالبة */
+    public function test_the_medical_preview_has_clinics_insurance_patients_and_visits(): void
+    {
+        $this->artisan('demo:accounts', ['keys' => ['medical']])->assertSuccessful();
+        $est = User::where('email', DemoAccounts::email('medical'))->firstOrFail()->establishment;
+
+        $this->assertContains('medical', $est->addons);
+        $this->assertSame(5, \App\Models\MedicalClinic::where('establishment_id', $est->id)->count());
+        $this->assertSame(3, \App\Models\AppointmentProvider::where('establishment_id', $est->id)->whereNotNull('medical_clinic_id')->count());
+        $this->assertSame(2, \App\Models\InsurancePlan::whereHas('company', fn ($q) => $q->where('establishment_id', $est->id))->count());
+        $this->assertSame(5, \App\Models\PatientProfile::where('establishment_id', $est->id)->count());
+        $visits = \App\Models\MedicalVisit::where('establishment_id', $est->id)->pluck('status')->countBy()->all();
+        $this->assertEquals(['billed' => 1, 'done' => 1, 'in_room' => 1, 'waiting' => 2], $visits);
+        $this->assertTrue(\App\Models\InsuranceClaimLine::whereHas('invoice', fn ($q) => $q->where('establishment_id', $est->id))->exists());
+
+        // مرة ثانية لا تكرر شيئًا
+        $this->artisan('demo:accounts', ['keys' => ['medical']])->assertSuccessful();
+        $this->assertSame(5, \App\Models\MedicalVisit::where('establishment_id', $est->id)->count());
+    }
+
     public function test_the_signed_link_opens_only_a_preview_account(): void
     {
         $this->artisan('demo:accounts', ['keys' => ['cars']])->assertSuccessful();

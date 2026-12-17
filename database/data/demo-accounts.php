@@ -94,4 +94,10 @@ return [
         'تعديل' => [['تقصير ثوب', 'Thobe hemming', 25, '📏', 'service'], ['تضييق أكمام', 'Sleeve taking-in', 30, '🪡', 'service']],
         'أقمشة' => [['قماش ياباني (للثوب)', 'Japanese fabric (per thobe)', 140, '🧶'], ['قماش شتوي صوف', 'Winter wool fabric', 190, '🧣']],
     ]],
+    // لفين الطبي (TAS-3064): العيادات وشركات التأمين والأطباء والمرضى والزيارات من DemoAccounts::medical
+    'medical' => ['kind' => 'medical_center', 'name' => ['مجمع الشفاء الطبي', 'Al Shifa Medical Center'], 'owner' => 'د. هند الزهراني', 'tone' => '#0d9488', 'items' => [
+        'خدمات طبية' => [['تخطيط قلب', 'ECG', 120, '🫀', 'service'], ['أشعة سينية للصدر', 'Chest X-ray', 150, '🩻', 'service'], ['تنظيف أسنان', 'Dental cleaning', 250, '🦷', 'service']],
+        'تحاليل' => [['تحليل صورة دم كاملة', 'Complete blood count', 60, '🩸', 'service'], ['تحليل السكر التراكمي', 'HbA1c test', 90, '🧪', 'service']],
+        'أدوية ومستلزمات' => [['باراسيتامول 500 ملغ', 'Paracetamol 500 mg', 9, '💊'], ['شاش طبي معقم', 'Sterile gauze', 12, '🩹']],
+    ]],
 ];
