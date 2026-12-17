@@ -8,6 +8,7 @@ use App\Models\Party;
 use App\Models\Product;
 use App\Models\User;
 use App\Services\InvoiceRequestService;
+use App\Services\PaymentMethods;
 use App\Support\DateRange;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -62,7 +63,8 @@ class InvoiceRequestController extends Controller
     public function accept(Request $request, InvoiceRequest $invoiceRequest): JsonResponse
     {
         $user = $request->user();
-        abort_unless($user->can('sell') && $user->canAccessBranch($invoiceRequest->branch_id), 403);
+        // يُحصَّل في صندوق الطلب، فلا يقبله إلا من يعمل على هذا الصندوق (كما تعرضه نقطة البيع)
+        abort_unless($user->can('sell') && $invoiceRequest->cashRegister && $user->canUseRegister($invoiceRequest->cashRegister), 403);
         $data = $request->validate([
             'party_id' => ['nullable', 'integer'],
             'type' => ['nullable', 'in:simplified,standard'],
@@ -70,7 +72,7 @@ class InvoiceRequestController extends Controller
             'items' => ['nullable', 'array'], 'items.*.product_id' => ['nullable', 'integer'], 'items.*.serials' => ['nullable', 'array'], 'items.*.serials.*' => ['string', 'max:60'],
             ...array_intersect_key(PosController::saleRules(), array_flip(['below_cost_ok', 'payments', 'payments.*.method', 'payments.*.amount', 'payments.*.payment_terminal_id', 'payments.*.terminal_transaction', 'payments.*.financial_account_id', 'payments.*.reference', 'payments.*.due_date', 'payments.*.details', 'payments.*.details.*', 'payments.*.attachments', 'payments.*.attachments.*'])),
         ]);
-        $data['payments'] = app(\App\Services\PaymentMethods::class)->checkAll($invoiceRequest->cashRegister, $data['payments'], $user);
+        $data['payments'] = app(PaymentMethods::class)->checkAll($invoiceRequest->cashRegister, $data['payments'], $user);
         $invoice = $this->service->accept($invoiceRequest, $data['payments'], $user, array_filter(['party_id' => $data['party_id'] ?? null, 'type' => $data['type'] ?? null,
             'serials' => collect($data['items'] ?? [])->filter(fn ($i) => ! empty($i['serials']))->mapWithKeys(fn ($i) => [(int) $i['product_id'] => $i['serials']])->all()]) + array_intersect_key($data, ['below_cost_ok' => 1]));
 

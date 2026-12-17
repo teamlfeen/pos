@@ -20,6 +20,7 @@ use App\Services\Reservations;
 use App\Support\Barcode;
 use App\Support\InvoicePdf;
 use App\Support\Spreadsheet;
+use App\Support\StoreDomain;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -221,7 +222,7 @@ class QuotationController extends Controller
             'accounts' => FinancialAccount::where('establishment_id', $u->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->orderBy('name')->get(),
             'depositAvailable' => app(PrepaymentService::class)->available($q->party),
             'orderDeposit' => round((float) $q->deposits->where('status', 'open')->sum(fn ($d) => $d->remaining()), 2),
-            'publicUrl' => \App\Support\StoreDomain::route('quotations.public', $q->public_token),
+            'publicUrl' => StoreDomain::route('quotations.public', $q->public_token),
             'locations' => Location::where('branch_id', $q->branch_id)->where('is_active', true)->get(),
         ]);
     }
@@ -289,7 +290,7 @@ class QuotationController extends Controller
             'quantities' => ['nullable', 'array'],
             'quantities.*' => ['nullable', 'numeric', 'min:0'],
         ], ['reference.required_if' => __('اكتب رقم التحويل.')]);
-        $register = CashRegister::findOrFail($data['cash_register_id']);
+        $register = CashRegister::forUser($request->user())->findOrFail($data['cash_register_id']);
         $partial = $quotation->status === 'ordered' && $request->boolean('partial');
         $invoice = $this->service->invoice($quotation, $register, $data, $request->user(), $data['type'] ?? 'simplified', $partial ? array_map('floatval', $data['quantities'] ?? []) : null);
 
@@ -335,7 +336,7 @@ class QuotationController extends Controller
     {
         $q = Quotation::where('public_token', $token)->whereNot('status', 'draft')->firstOrFail();
 
-        return view('quotations.a4', self::docData($q) + ['pdfUrl' => \App\Support\StoreDomain::route('quotations.public.pdf', $token), 'respond' => $q->canRespond(), 'public' => true]);
+        return view('quotations.a4', self::docData($q) + ['pdfUrl' => StoreDomain::route('quotations.public.pdf', $token), 'respond' => $q->canRespond(), 'public' => true]);
     }
 
     public function publicPdf(string $token): Response
@@ -359,7 +360,7 @@ class QuotationController extends Controller
     public static function docData(Quotation $q, bool $forPdf = false): array
     {
         $q->loadMissing('items.product:id,public_id,sku', 'party', 'branch', 'establishment', 'user', 'salesperson', 'deposits');
-        $url = \App\Support\StoreDomain::route('quotations.public', $q->public_token);
+        $url = StoreDomain::route('quotations.public', $q->public_token);
         $isOrder = (bool) $q->order_number;
 
         return [

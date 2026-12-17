@@ -13,6 +13,7 @@ use App\Models\InsurancePlan;
 use App\Models\MedicalClinic;
 use App\Models\Product;
 use App\Models\User;
+use App\Nphies\Codes;
 use App\Services\InsuranceClaims;
 use App\Services\Medical;
 use App\Services\PartyVoucherService;
@@ -159,7 +160,7 @@ class MedicalSetupController extends Controller
         $data = $request->validate([
             'license' => ['nullable', 'string', 'max:30', 'regex:/^[A-Za-z0-9\-]+$/'],
             'moh_license' => ['nullable', 'string', 'max:30', 'regex:/^[A-Za-z0-9\-\/]+$/'],
-            'provider_type' => ['nullable', Rule::in(array_keys(\App\Nphies\Codes::PROVIDER_TYPES))],
+            'provider_type' => ['nullable', Rule::in(array_keys(Codes::PROVIDER_TYPES))],
         ], ['license.regex' => __('رقم الترخيص: أحرف إنجليزية وأرقام وشرطة فقط.'), 'moh_license.regex' => __('رقم الترخيص: أحرف إنجليزية وأرقام وشرطة فقط.')]);
         $est = $request->user()->establishment;
         $settings = $est->settings ?? [];
@@ -273,7 +274,7 @@ class MedicalSetupController extends Controller
     {
         $u = $request->user();
         $this->ownClaim($u, $claim);
-        $data = $request->validate(['cash_register_id' => ['required', 'integer', Rule::exists('cash_registers', 'id')->whereIn('branch_id', $u->branchIds()->all())]]
+        $data = $request->validate(['cash_register_id' => ['required', 'integer', Rule::in(CashRegister::forUser($u)->pluck('id'))]]
             + PartyVoucherService::paymentRules(), array_map('__', PartyVoucherService::PAYMENT_MESSAGES));
         $register = CashRegister::findOrFail($data['cash_register_id']);
         unset($data['cash_register_id']);

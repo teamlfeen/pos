@@ -12,6 +12,7 @@ use App\Services\PriceLists;
 use App\Services\Pricing;
 use App\Services\Promotions;
 use App\Services\Tax;
+use App\Support\StoreDomain;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -38,7 +39,7 @@ class InvoiceRequestController extends Controller
         $this->authorizeRequests($request);
         $user = $request->user();
         $data = $request->validate([
-            'cash_register_id' => ['required', 'integer', Rule::exists('cash_registers', 'id')->whereIn('branch_id', $user->branchIds()->all())->where('is_active', true)],
+            'cash_register_id' => ['required', 'integer', Rule::in(CashRegister::forUser($user)->where('is_active', true)->pluck('id'))],
             'party_id' => ['nullable', 'integer', Rule::exists('parties', 'id')->where('establishment_id', $user->establishment_id)],
             'notes' => ['nullable', 'string', 'max:500'],
             'items' => ['required', 'array', 'min:1', 'max:300'],
@@ -120,8 +121,8 @@ class InvoiceRequestController extends Controller
             'created_at' => $r->created_at?->toIso8601String(), 'processed_at' => $r->processed_at?->toIso8601String(),
             'invoice' => $inv ? [
                 'id' => $inv->id, 'key' => $inv->public_id, 'number' => $inv->number, 'total' => (float) $inv->total, 'vat' => (float) $inv->vat,
-                'public_url' => \App\Support\StoreDomain::route('invoices.public', $inv->public_token),
-                'pdf_url' => \App\Support\StoreDomain::route('invoices.public.pdf', $inv->public_token),
+                'public_url' => StoreDomain::route('invoices.public', $inv->public_token),
+                'pdf_url' => StoreDomain::route('invoices.public.pdf', $inv->public_token),
             ] : null,
         ];
     }

@@ -440,7 +440,7 @@ class Medical
         if (! $isVisit && (! $source->party_id || in_array($source->invoiceRequest?->status, ['pending', 'accepted'], true))) {
             throw ValidationException::withMessages(['invoice' => $source->party_id ? __('أُرسل طلب الفاتورة مسبقًا (:number).', ['number' => $source->invoiceRequest->number]) : __('سجّل المريض عميلًا أولًا لفوترة التأمين.')]);
         }
-        $register = CashRegister::where('branch_id', $source->branch_id)->where('is_active', true)->findOrFail($registerId);
+        $register = CashRegister::forUser($user)->where('branch_id', $source->branch_id)->where('is_active', true)->findOrFail($registerId);
         $policy = $isVisit ? $source->policy : $policy;
         if ($policy && ($policy->party_id !== $source->party_id || ! $policy->valid())) {
             throw ValidationException::withMessages(['policy_id' => __('بطاقة التأمين منتهية أو موقوفة.')]);

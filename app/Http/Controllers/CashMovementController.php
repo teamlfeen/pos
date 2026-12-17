@@ -3,12 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Accounting\Budgets;
-use App\Models\Branch;
 use App\Models\CashMovement;
 use App\Models\CashRegister;
 use App\Models\Department;
 use App\Models\FinancialAccount;
 use App\Models\PaymentTerminal;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -42,7 +42,7 @@ class CashMovementController extends Controller
             ]);
 
         // بطاقة النقد: الرصيد الآن في حسابات نقدية الصناديق، ومعادلة اليوم (أول اليوم + الداخل − الطالع = الآن)
-        $registers = $this->registers($estId)->whereIn('branch_id', $request->user()->branchIds()->all())
+        $registers = $this->registers($request->user())
             ->when($filters['cash_register_id'] ?? null, fn ($c, $v) => $c->where('id', (int) $v));
         $now = (float) FinancialAccount::whereIn('id', $registers->pluck('cash_account_id')->filter())->sum('balance');
         $today = CashMovement::where('establishment_id', $estId)->where('method', 'cash')->whereIn('cash_register_id', $registers->pluck('id'))
@@ -56,10 +56,10 @@ class CashMovementController extends Controller
             'movements' => $query->latest()->paginate(20)->withQueryString(),
             'summary' => $summary,
             'filters' => $filters,
-            'registers' => $this->registers($estId),
+            'registers' => $this->registers($request->user()),
             'departments' => Department::with('branch')->whereIn('branch_id', $request->user()->branchIds())->where('is_active', true)->orderBy('branch_id')->get(),
             'accounts' => FinancialAccount::where('establishment_id', $estId)->selectable()->visibleTo($request->user())->where('is_active', true)->get(),
-            'terminals' => PaymentTerminal::whereIn('branch_id', $this->branchIds($estId))->where('is_active', true)->get(),
+            'terminals' => PaymentTerminal::whereIn('branch_id', $request->user()->branchIds())->where('is_active', true)->get(),
         ]);
     }
 
@@ -68,7 +68,7 @@ class CashMovementController extends Controller
     {
         $estId = $request->user()->establishment_id;
         $data = $request->validate([
-            'cash_register_id' => ['required', Rule::exists('cash_registers', 'id')->whereIn('branch_id', $this->branchIds($estId))],
+            'cash_register_id' => ['required', Rule::in($this->registers($request->user())->pluck('id'))],
             'direction' => ['required', Rule::in(['in', 'out'])],
             'method' => ['required', Rule::in(array_keys(CashMovement::METHODS))],
             'category' => ['required', Rule::in(['expense', 'income', 'deposit', 'withdrawal'])],
@@ -76,7 +76,7 @@ class CashMovementController extends Controller
             'department_id' => ['nullable', 'integer'],
             'amount' => ['required', 'numeric', 'gt:0', 'max:9999999'],
             'financial_account_id' => ['nullable', Rule::exists('financial_accounts', 'id')->where('establishment_id', $estId)],
-            'payment_terminal_id' => ['nullable', 'required_if:method,card', Rule::exists('payment_terminals', 'id')->whereIn('branch_id', $this->branchIds($estId))],
+            'payment_terminal_id' => ['nullable', 'required_if:method,card', Rule::exists('payment_terminals', 'id')->whereIn('branch_id', $request->user()->branchIds())],
             'reference' => ['nullable', 'string', 'max:100', 'required_if:method,transfer'],
             'description' => ['nullable', 'string', 'max:255'],
             'budget_confirm' => ['nullable', 'boolean'],
@@ -145,7 +145,7 @@ class CashMovementController extends Controller
     {
         $estId = $request->user()->establishment_id;
         $data = $request->validate([
-            'cash_register_id' => ['required', Rule::exists('cash_registers', 'id')->whereIn('branch_id', $this->branchIds($estId))],
+            'cash_register_id' => ['required', Rule::in($this->registers($request->user())->pluck('id'))],
             'expense_type' => ['required', Rule::in(array_keys(CashMovement::EXPENSE_TYPES))],
             'department_id' => ['nullable', 'integer'],
             'amount' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
@@ -178,13 +178,9 @@ class CashMovementController extends Controller
         }
     }
 
-    private function branchIds(int $estId)
+    /** صناديق المستخدم وحده: فروعه، والمسموحة له إن رُبط بصناديق محددة (كما في درج نقطة البيع) */
+    private function registers(User $user)
     {
-        return Branch::where('establishment_id', $estId)->pluck('id');
-    }
-
-    private function registers(int $estId)
-    {
-        return CashRegister::with('branch')->whereIn('branch_id', $this->branchIds($estId))->get();
+        return CashRegister::with('branch')->forUser($user)->get();
     }
 }
