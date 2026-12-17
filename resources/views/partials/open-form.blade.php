@@ -50,6 +50,10 @@
         const reopen = (window.FD_REOPEN || {})[E.id];
         reopen ? reopen(E.values, editing ? E.action : null) : openForm(E.id, flat(E.values, '', {}), E.action || null, editing ? null : 'POST');
         if (!dialog.open) dialog.showModal();
+        // نافذة تعيد بناء حقولها بعد الفتح (سطور عقد الإيجار، TAS-2755): تُعرض الأخطاء بعد اكتمال البناء، وإلا وُضعت تحت حقول تُحذف
+        reopen ? setTimeout(() => fdShowErrors(dialog, E)) : fdShowErrors(dialog, E);
+    });
+    function fdShowErrors(dialog, E) {
         const form = dialog.querySelector('form'), loose = [];
         let first = null;
         for (const [key, msgs] of Object.entries(E.errors)) {
@@ -71,5 +75,5 @@
         }
         setTimeout(() => { dialog.showTabOf?.(first); (first || form).focus?.(); }, 50); // بعد إعادة ضبط التبويب عند الفتح
         document.querySelector('[data-fd-banner]')?.remove(); // الرسالة صارت داخل النافذة
-    });
+    }
 </script>

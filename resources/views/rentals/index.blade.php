@@ -230,6 +230,8 @@
             const n = unit.value ? 1 : Math.max(1, +qty.value || 1), short = n > d.available;
             note.className = short ? 'text-rose-600 font-semibold' : 'text-slate-500';
             note.textContent = `${d.breakdown} · ${__('المتاح')} ${d.available}` + (short ? ` — ${__('غير متاح بهذه الكمية')}` : '');
+            // كمية أكبر من المتاح: لا يُرسل الحفظ، ويُعلَّم الحقل وتبويبه (TAS-2755)
+            qty.setCustomValidity(short && !qty.disabled ? __('المتاح :n فقط في هذه الفترة.').replace(':n', d.available) : '');
             row.dataset.amount = d.amount * n; row.dataset.deposit = d.deposit * n;
             out.textContent = rcMoney(d.amount * n);
             rcRefresh();

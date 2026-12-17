@@ -233,6 +233,20 @@ class RentalTest extends TestCase
         $this->get(route('rentals.index'))->assertRedirect();
     }
 
+    public function test_rejected_quantity_reopens_the_contract_dialog_on_the_equipment_line(): void
+    {
+        [$scaffold] = $this->items();
+        $from = now()->addHour()->startOfHour();
+        $old = ['_fd' => 'dlg-rent', '_fd_action' => route('rentals.store')];
+        // كمية أكبر من المتاح: يرجع الخادم بالخطأ على السطور (TAS-2755)
+        $this->from(route('rentals.index'))->contract([['item_id' => $scaffold->id, 'quantity' => 14]], $from, $from->copy()->addDay(), $old)
+            ->assertRedirect(route('rentals.index'))->assertSessionHasErrors(['lines' => 'المتاح من «سقالة حديد» في هذه الفترة 10 قطعة فقط.']);
+        $this->assertSame(0, \App\Models\RentalContract::count());
+        $page = $this->get(route('rentals.index'))->assertOk();
+        // الأخطاء تُعرض بعد أن تعيد النافذة بناء سطورها، والواجهة تمنع الحفظ ما دامت الكمية غير متاحة
+        $page->assertSee('reopen ? setTimeout(() => fdShowErrors(dialog, E)) : fdShowErrors(dialog, E);', false)->assertSee('qty.setCustomValidity(short', false);
+    }
+
     /** BUG-4308: فحص التوفر يقرأ المعدات بقفل، فلا يحجز عقدان متزامنان القطعة نفسها في الفترة نفسها */
     public function test_booking_locks_the_equipment_before_checking_availability(): void
     {
