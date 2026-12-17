@@ -866,6 +866,9 @@ const secTabs = (dlg) => {
         cur = i; dlg.onStep?.(i);
     };
     let cur = 0;
+    // الترقيم للتابات الظاهرة فقط (1، 2، 3…)، ويُعاد عند ظهور تاب مشروط أو اختفائه
+    const renum = () => [...bar.querySelectorAll('[role=tab]')].filter((t) => !t.hidden)
+        .forEach((t, n) => (t.querySelector('.tab-num').textContent = (n + 1).toLocaleString(document.documentElement.lang === 'ar' ? 'ar-SA-u-nu-latn' : 'en')));
     // خطوات (data-sec-steps): «التالي» و«السابق»، والانتقال إلى الأمام يتحقق من كل خطوة قبله، وزر الإرسال في آخر خطوة ظاهرة
     if (dlg.hasAttribute('data-sec-steps')) {
         const submit = dlg.querySelector('form button.btn-primary:not([type=button])');
@@ -883,7 +886,7 @@ const secTabs = (dlg) => {
             const v = visible(), last = v[v.length - 1];
             back.hidden = i === v[0]; next.hidden = i === last; submit.hidden = i !== last;
             bar.querySelectorAll('[role=tab]').forEach((t) => t.classList.toggle('tab-done', v.includes(+t.dataset.i) && +t.dataset.i < i));
-            v.forEach((k, n) => (bar.querySelector(`[data-i="${k}"] .tab-num`).textContent = (n + 1).toLocaleString(document.documentElement.lang === 'ar' ? 'ar-SA-u-nu-latn' : 'en')));
+            renum();
             dlg.dispatchEvent(new CustomEvent('fd-step', { detail: i }));
         };
         dlg.onStep = sync;
@@ -915,13 +918,13 @@ const secTabs = (dlg) => {
     // تاب مشروط: <div class="fd-sec" data-when="kind=company"> يظهر بس لما الحقل بهالقيمة، وحقوله تتعطل (ما تنرسل ولا تتحقق) لما يختفي
     // data-when="field=value" أو "field!=value"، وعدة قيم بـ | (kind=vehicle|device)
     const conds = secs.map((sec) => { const w = sec.dataset.when; if (!w) return null; const neg = w.includes('!='); return [...w.split(neg ? '!=' : '='), neg]; });
-    const applyWhen = () => conds.forEach((c, k) => {
+    const applyWhen = () => { conds.forEach((c, k) => {
         if (!c) return;
         const on = c[1].split('|').includes(form.elements[c[0]]?.value) !== c[2], tab = bar.querySelector(`[data-i="${k}"]`);
         tab.hidden = !on;
         groups[k].forEach((g) => (g.matches('input,select,textarea') ? [g] : g.querySelectorAll('input,select,textarea')).forEach((el) => (el.disabled = !on)));
         if (!on && tab.classList.contains('tab-on')) show(0);
-    });
+    }); dlg.onStep ? dlg.onStep(cur) : renum(); };
     if (conds.some(Boolean)) { form.addEventListener('change', applyWhen); form.addEventListener('reset', () => setTimeout(applyWhen)); }
     // كل فتح للنافذة يبدأ من أول تاب
     new MutationObserver(() => { if (dlg.open) { applyWhen(); show(0); bar.querySelectorAll('[data-err-count]').forEach((c) => c.classList.add('hidden')); } }).observe(dlg, { attributes: true, attributeFilter: ['open'] });
