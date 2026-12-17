@@ -21030,12 +21030,14 @@
     "صورة نقطة الاستلام": "Pickup point photo",
     "رابط خرائط Google": "Google Maps link",
     "أضف نقطة استلام واحدة على الأقل، أو أوقف نقطة الاستلام.": "Add at least one pickup point, or turn the pickup point off.",
-    "يُشترى من مورّد": "Bought from a supplier",
-    "جاهز أو خامة، له رصيد ويُجرد": "Ready-made or raw material; has stock and is counted",
-    "نُحضّره ونخزّنه": "Made in-house and stocked",
-    "بوصفة وأوامر إنتاج، بلا مورّد": "Recipe and production orders; no supplier",
-    "بلا رصيد ولا مورّد، ويخصم وصفته": "No stock or supplier; deducts its recipe",
     "ما يدخل في وحدة واحدة منه بالغرام أو المل أو الحبة (دقيق، زبدة، شوكولاتة…). أمر الإنتاج يخصم الخامات ويضيف الكمية المنتجة إلى الرصيد، والبيع يخصم من الرصيد.": "What goes into one unit of it, in grams, ml or pieces (flour, butter, chocolate…). A production order deducts the ingredients and adds the produced quantity to stock; a sale deducts from stock.",
-    "الصنف الذي تحضّره بنفسك لا مورّد له: احذف المورّد، أو اختر «يُشترى من مورّد».": "An item you make yourself has no supplier: remove the supplier, or choose “Bought from a supplier”.",
-    "تكلفة الوحدة من الوصفة:": "Unit cost from the recipe:"
+    "تكلفة الوحدة من الوصفة:": "Unit cost from the recipe:",
+    "جاهز من مورّد": "Ready-made from a supplier",
+    "يُشترى، وله رصيد ويُجرد (جاهز أو خامة)": "Bought, with stock that is counted (ready-made or raw material)",
+    "يُحضَّر عندنا": "Made in-house",
+    "بوصفة، بلا مورّد": "Recipe-based, no supplier",
+    "تفعيل المخزون": "Track stock",
+    "يُحضَّر مسبقًا ويُخزَّن (كوكيز، حلى، عجين مفرزن): أمر الإنتاج يخصم الخامات ويضيف إلى رصيده. بدونه يُحضَّر عند الطلب بلا رصيد.": "Made ahead and kept in stock (cookies, desserts, frozen dough): a production order deducts the ingredients and adds to its stock. Without it, it is made to order with no stock.",
+    "يُحضَّر عندنا · بمخزون": "Made in-house · stocked",
+    "الصنف الذي تحضّره بنفسك لا مورّد له: احذف المورّد، أو اختر «جاهز من مورّد».": "An item you make yourself has no supplier: remove the supplier, or choose “Ready-made from a supplier”."
 }

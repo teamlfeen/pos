@@ -66,7 +66,7 @@ class ProductController extends Controller
             [__('رمز الصنف'), __('اسم الصنف'), __('الاسم بالإنجليزي'), __('الباركود'), __('التصنيف'), __('الماركة'), __('النوع'), __('الوحدة'), __('سعر البيع'), __('سعر الجملة'), __('سعر الأونلاين'), __('التكلفة'), __('الضريبة'), __('المورد'), __('الرصيد'), __('مفعّل'), __('يُباع'), __('يُشترى'), __('الوصف'), ...$fields->pluck('label')],
             $products->map(fn ($p) => [$p->sku, $p->name, $p->name_en, $p->barcodes->first()?->barcode, $p->category?->name, $p->brand?->name,
                 match ($p->kind()) {
-                    'service' => __('خدمة'), 'made' => __('يُحضَّر عند البيع'), 'produced' => __('نُحضّره ونخزّنه'), default => __('مخزني')
+                    'service' => __('خدمة'), 'made' => __('يُحضَّر عند البيع'), 'produced' => __('يُحضَّر عندنا · بمخزون'), default => __('مخزني')
                 }, Product::unitLabel($p->unit), (float) $p->price, $p->wholesaleItem?->price, $p->onlineItem?->price, (float) $p->cost, $p->taxRate?->name ?? $defaultTax,
                 $p->preferredSupplier?->name, in_array($p->type, ['service', 'made'], true) ? null : round((float) $qty($p), 3), $p->is_active ? __('نعم') : __('لا'),
                 $p->is_sellable ? __('نعم') : __('لا'), $p->is_purchasable ? __('نعم') : __('لا'), $p->description,
@@ -102,8 +102,8 @@ class ProductController extends Controller
             ->when($request->query('storage'), fn ($q, $v) => $v === 'ambient' ? $q->where('type', 'stock')->where(fn ($w) => $w->whereNull('storage')->orWhere('storage', 'ambient')) : $q->where('storage', $v))
             ->tap(fn ($q) => CustomField::applyFilters($q, $cf, $request->query('cf')))
             ->when(array_key_exists($type = (string) $request->query('type'), Product::TYPES) ? $type : null, fn ($q, $v) => match ($v) {
-                // «نُحضّره ونخزّنه» صنف مخزني in_house، و«يُشترى من مورّد» بقية المخزني (TAS-3602)
-                'produced' => $q->where('type', 'stock')->where('in_house', true),
+                // «يُحضَّر عندنا» بمخزون أو بدونه، و«جاهز من مورّد» بقية المخزني (TAS-3602)
+                'made' => $q->where(fn ($w) => $w->where('type', 'made')->orWhere(fn ($i) => $i->where('type', 'stock')->where('in_house', true))),
                 'stock' => $q->where('type', 'stock')->where('in_house', false),
                 default => $q->where('type', $v),
             })
@@ -611,9 +611,10 @@ class ProductController extends Controller
         $estId = $request->user()->establishment_id;
         // الحقول الإضافية تتحقق لما تجي من النافذة (الإضافة السريعة ما فيها)
         $custom = $request->has('custom') ? CustomField::for($estId, 'product') : collect();
-        // «نُحضّره ونخزّنه» (TAS-3602): بطاقة في النافذة، وفي القاعدة صنف مخزني in_house
-        $request->merge(['in_house' => $request->input('type') === 'produced']);
-        if ($request->input('type') === 'produced') {
+        // «يُحضَّر عندنا» مع «تفعيل المخزون» (أو type=produced من الواجهات الأخرى) صنف مخزني in_house (TAS-3602)
+        $produced = $request->input('type') === 'produced' || ($request->input('type') === 'made' && $request->boolean('track_stock'));
+        $request->merge(['in_house' => $produced]);
+        if ($produced) {
             $request->merge(['type' => 'stock']);
         }
 
@@ -744,7 +745,7 @@ class ProductController extends Controller
         ]);
         // ما تصنعه المنشأة لا مورّد له (TAS-3602)
         if (($data['type'] === 'made' || ($data['type'] === 'stock' && $request->boolean('in_house'))) && filled($data['preferred_supplier_id'] ?? null)) {
-            throw ValidationException::withMessages(['preferred_supplier_id' => __('الصنف الذي تحضّره بنفسك لا مورّد له: احذف المورّد، أو اختر «يُشترى من مورّد».')]);
+            throw ValidationException::withMessages(['preferred_supplier_id' => __('الصنف الذي تحضّره بنفسك لا مورّد له: احذف المورّد، أو اختر «جاهز من مورّد».')]);
         }
 
         return $data;
@@ -845,6 +846,8 @@ class ProductController extends Controller
             'no_discount' => $request->has('no_discount') ? $request->boolean('no_discount') : ($product?->no_discount ?? false),
             // ما تصنعه المنشأة (بدفعات أو عند البيع) لا يُشترى ولا مورّد له (TAS-3602)
             'in_house' => $inHouse = $data['type'] === 'stock' && $request->boolean('in_house'),
+            // ولا ضمان أجهزة لما تحضّره المنشأة
+            ...($inHouse || $data['type'] === 'made' ? ['warranty_months' => null, 'warranty_agent_id' => null] : []),
             'is_purchasable' => ! $inHouse && $data['type'] !== 'made' && ($request->has('is_purchasable') ? $request->boolean('is_purchasable') : ($product?->is_purchasable ?? true)),
             'track_batches' => $data['type'] === 'stock' && $request->boolean('track_batches'),
             'track_serials' => $data['type'] === 'stock' && $request->boolean('track_serials'),

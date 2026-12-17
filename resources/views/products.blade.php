@@ -191,12 +191,14 @@
         {{-- نوع الصنف أولًا (TAS-2887): بطاقات اختيار، وكل نوع تظهر حقوله فقط --}}
         <fieldset class="min-w-0 sm:col-span-2" data-type-cards>
             <legend class="label">{{ __('نوع الصنف') }}</legend>
-            <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <div class="grid grid-cols-2 gap-2 sm:grid-cols-5">
                 @foreach (\App\Models\Product::TYPES as $k => [$tLabel, $tHint])
                     <label class="pick-card"><input type="radio" name="type" value="{{ $k }}" class="sr-only" required @checked($k === 'stock')><span class="block text-sm font-semibold">{{ __($tLabel) }}</span><span class="mt-0.5 block text-xs leading-5 text-slate-500">{{ __($tHint) }}</span></label>
                 @endforeach
             </div>
         </fieldset>
+        {{-- «تفعيل المخزون» لما يُحضَّر عندنا (TAS-3602): يُحضَّر مسبقًا بدفعات ويُخزَّن، وبدونه يُحضَّر عند الطلب بلا رصيد --}}
+        <label class="fd-check hidden sm:col-span-2 [form:has([name=type][value=made]:checked)_&]:flex" data-track-stock><input type="hidden" name="track_stock" value="0"><input type="checkbox" name="track_stock" value="1" data-stock-on><span><span class="block font-medium">{{ __('تفعيل المخزون') }}</span><span class="text-xs text-slate-500">{{ __('يُحضَّر مسبقًا ويُخزَّن (كوكيز، حلى، عجين مفرزن): أمر الإنتاج يخصم الخامات ويضيف إلى رصيده. بدونه يُحضَّر عند الطلب بلا رصيد.') }}</span></span></label>
         <div><label class="label">{{ __('اسم الصنف') }}</label><input name="name" class="input" required></div>
         <div><label class="label">{{ __('الاسم بالإنجليزي') }}</label><input name="name_en" class="input" dir="ltr"></div>
         <div><label class="label">{{ __('رقم الصنف (SKU)') }}</label><input name="sku" class="input" required dir="ltr"></div>
@@ -231,15 +233,15 @@
             <p class="mt-2 text-xs text-slate-500">{{ __('بعد الحفظ: استورد الرموز أو ارفع الملف من «المخزون ← المنتجات الرقمية». يُسلَّم المنتج في نقطة البيع بفاتورة قسيمة، وفي المتجر بعد تأكيد الدفع.') }}</p>
         </fieldset>
         {{-- مكونات الطقم في النافذة نفسها: تظهر عند اختيار «طقم» --}}
-        <fieldset class="hidden rounded-xl border border-slate-200 p-3 sm:col-span-2 dark:border-slate-700 [form:has([name=type][value=bundle]:checked)_&]:block [form:has([name=type][value=made]:checked)_&]:block [form:has([name=type][value=produced]:checked)_&]:block" data-bundle>
-            <legend class="px-1 text-sm font-semibold"><span class="[form:has([name=type][value=made]:checked)_&]:hidden [form:has([name=type][value=produced]:checked)_&]:hidden">{{ __('مكونات الطقم') }}</span><span class="hidden [form:has([name=type][value=made]:checked)_&]:inline [form:has([name=type][value=produced]:checked)_&]:inline">{{ __('الوصفة') }}</span></legend>
-            <p class="mb-2 text-xs text-slate-500 [form:has([name=type][value=made]:checked)_&]:hidden [form:has([name=type][value=produced]:checked)_&]:hidden">{{ __('مكونات طقم واحد. البيع يخصمها من مخزون موقع البيع، والمرتجع يعيدها، والمتاح = أقل عدد من الأطقم تكفيه المكونات. تكلفة الطقم = مجموع تكلفة مكوناته.') }}</p>
-            <p class="mb-2 hidden text-xs text-slate-500 [form:has([name=type][value=made]:checked)_&]:block">{{ __('صنف بلا رصيد يُباع دون فحص الكمية (وجبة، عصير، خدمة طباعة…). إذا أضفت وصفة يخصم البيع مكوناتها من المخزون وتصير تكلفته مجموع تكلفتها، ولا تعود المكونات بالمرتجع لأنها استُهلكت.') }}</p>
-            <p class="mb-2 hidden text-xs text-slate-500 [form:has([name=type][value=produced]:checked)_&]:block">{{ __('ما يدخل في وحدة واحدة منه بالغرام أو المل أو الحبة (دقيق، زبدة، شوكولاتة…). أمر الإنتاج يخصم الخامات ويضيف الكمية المنتجة إلى الرصيد، والبيع يخصم من الرصيد.') }}</p>
+        <fieldset class="hidden rounded-xl border border-slate-200 p-3 sm:col-span-2 dark:border-slate-700 [form:has([name=type][value=bundle]:checked)_&]:block [form:has([name=type][value=made]:checked)_&]:block" data-bundle>
+            <legend class="px-1 text-sm font-semibold"><span class="[form:has([name=type][value=made]:checked)_&]:hidden">{{ __('مكونات الطقم') }}</span><span class="hidden [form:has([name=type][value=made]:checked)_&]:inline">{{ __('الوصفة') }}</span></legend>
+            <p class="mb-2 text-xs text-slate-500 [form:has([name=type][value=made]:checked)_&]:hidden">{{ __('مكونات طقم واحد. البيع يخصمها من مخزون موقع البيع، والمرتجع يعيدها، والمتاح = أقل عدد من الأطقم تكفيه المكونات. تكلفة الطقم = مجموع تكلفة مكوناته.') }}</p>
+            <p class="mb-2 hidden text-xs text-slate-500 [form:has([name=type][value=made]:checked)_&]:block [form:has([data-stock-on]:checked)_&]:!hidden">{{ __('صنف بلا رصيد يُباع دون فحص الكمية (وجبة، عصير، خدمة طباعة…). إذا أضفت وصفة يخصم البيع مكوناتها من المخزون وتصير تكلفته مجموع تكلفتها، ولا تعود المكونات بالمرتجع لأنها استُهلكت.') }}</p>
+            <p class="mb-2 hidden text-xs text-slate-500 [form:has([name=type][value=made]:checked):has([data-stock-on]:checked)_&]:block">{{ __('ما يدخل في وحدة واحدة منه بالغرام أو المل أو الحبة (دقيق، زبدة، شوكولاتة…). أمر الإنتاج يخصم الخامات ويضيف الكمية المنتجة إلى الرصيد، والبيع يخصم من الرصيد.') }}</p>
             <div class="space-y-2" id="bundleRows"></div>
             <div class="mt-2 flex items-center justify-between">
                 <button type="button" class="btn btn-ghost !py-1.5 text-sm" onclick="addBundleRow()">+ {{ __('مكوّن') }}</button>
-                <span class="text-sm text-slate-500"><span class="[form:has([name=type][value=made]:checked)_&]:hidden [form:has([name=type][value=produced]:checked)_&]:hidden">{{ __('تكلفة الطقم:') }}</span><span class="hidden [form:has([name=type][value=made]:checked)_&]:inline [form:has([name=type][value=produced]:checked)_&]:inline">{{ __('تكلفة الوحدة من الوصفة:') }}</span> <b class="tabular-nums" id="bundleCost">0.00</b></span>
+                <span class="text-sm text-slate-500"><span class="[form:has([name=type][value=made]:checked)_&]:hidden">{{ __('تكلفة الطقم:') }}</span><span class="hidden [form:has([name=type][value=made]:checked)_&]:inline">{{ __('تكلفة الوحدة من الوصفة:') }}</span> <b class="tabular-nums" id="bundleCost">0.00</b></span>
             </div>
         </fieldset>
         <div class="fd-sec">{{ __('السعر والضريبة') }}</div>
@@ -253,9 +255,9 @@
         <div class="fd-sec">{{ __('البيع والمخزون') }}</div>
         <label class="fd-check"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked><span><span class="block font-medium">{{ __('مفعّل للبيع') }}</span><span class="text-xs text-slate-500">{{ __('يظهر في نقطة البيع والمتجر') }}</span></span></label>
         <label class="fd-check"><input type="hidden" name="is_sellable" value="0"><input type="checkbox" name="is_sellable" value="1" checked><span><span class="block font-medium">{{ __('يُباع') }}</span><span class="text-xs text-slate-500">{{ __('يظهر في نقطة البيع وعروض الأسعار') }}</span></span></label>
-        <label class="fd-check [form:has([name=type][value=made]:checked)_&]:hidden [form:has([name=type][value=produced]:checked)_&]:hidden"><input type="hidden" name="is_purchasable" value="0"><input type="checkbox" name="is_purchasable" value="1" checked><span><span class="block font-medium">{{ __('يُشترى') }}</span><span class="text-xs text-slate-500">{{ __('يظهر في فواتير الشراء وأوامره') }}</span></span></label>
+        <label class="fd-check [form:has([name=type][value=made]:checked)_&]:hidden"><input type="hidden" name="is_purchasable" value="0"><input type="checkbox" name="is_purchasable" value="1" checked><span><span class="block font-medium">{{ __('يُشترى') }}</span><span class="text-xs text-slate-500">{{ __('يظهر في فواتير الشراء وأوامره') }}</span></span></label>
         {{-- ما تحضّره المنشأة لا مورّد له (TAS-3602): الحقل مخفي ويُفرَّغ عند اختيار النوع --}}
-        <div class="sm:col-span-2 [form:has([name=type][value=made]:checked)_&]:hidden [form:has([name=type][value=produced]:checked)_&]:hidden" data-supplier-field><label class="label">{{ __('المورد') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><select name="preferred_supplier_id" class="input" data-picker="supplier"><option value="">{{ __('بدون — آخر مورد اشتُري منه') }}</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" data-phone="{{ $s->phone }}">{{ $s->name }}</option>@endforeach</select><p class="mt-1 text-xs text-slate-500">{{ __('تطلب منه الطلبيات الذكية عند نقص الصنف') }}</p></div>
+        <div class="sm:col-span-2 [form:has([name=type][value=made]:checked)_&]:hidden" data-supplier-field><label class="label">{{ __('المورد') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><select name="preferred_supplier_id" class="input" data-picker="supplier"><option value="">{{ __('بدون — آخر مورد اشتُري منه') }}</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" data-phone="{{ $s->phone }}">{{ $s->name }}</option>@endforeach</select><p class="mt-1 text-xs text-slate-500">{{ __('تطلب منه الطلبيات الذكية عند نقص الصنف') }}</p></div>
         {{-- ظروف التخزين للصنف المخزني (TAS-2887): تظهر في بطاقته وقائمة التجهيز والمتجر، وتُفلتر بها الأصناف والجرد --}}
         <fieldset class="hidden min-w-0 sm:col-span-2 [form:has([name=type][value=stock]:checked)_&]:block" data-storage>
             <legend class="label">{{ __('ظروف التخزين') }}</legend>
@@ -472,7 +474,8 @@
                 <p class="mt-1 text-xs text-slate-500">{{ __('اترك الخانة فارغة ليستخدم الفرع السعر العام.') }}</p>
             </div>
         </fieldset>
-        <fieldset class="sm:col-span-2 grid gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-3 dark:border-slate-700">
+        {{-- ضمان الأجهزة لا يخص الطعام (TAS-3602): مخفي لما تحضّره المنشأة، ولمنشأة نشاطها مطعم أو مقهى فقط --}}
+        <fieldset class="sm:col-span-2 grid gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-3 dark:border-slate-700 {{ $defaultType === 'made' ? '!hidden' : '' }} [form:has([name=type][value=made]:checked)_&]:hidden" data-warranty>
             <legend class="px-1 text-sm font-semibold">{{ __('الضمان') }}</legend>
             <div><label class="label">{{ __('مدة الضمان (شهر)') }}</label><input name="warranty_months" type="number" min="0" max="120" class="input" dir="ltr" placeholder="{{ __('فارغ = بدون ضمان') }}" oninput="syncWarranty(this.form)"></div>
             <div data-w><label class="label">{{ __('المسؤول عن الضمان') }}</label><select name="warranty_by" class="input" onchange="syncWarranty(this.form)" data-on-open>@foreach (App\Models\Product::WARRANTY_BY as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
@@ -548,10 +551,10 @@
             document.getElementById('bundleCost').textContent = t.toFixed(2);
         }
         function syncBundle(f) {
-            if (['bundle', 'produced'].includes(f.type.value) && !document.querySelector('#bundleRows > div')) addBundleRow();
+            if (f.type.value === 'bundle' && !document.querySelector('#bundleRows > div')) addBundleRow();
             // ما تحضّره المنشأة لا مورّد له (TAS-3602)
             const sup = f.preferred_supplier_id;
-            if (['made', 'produced'].includes(f.type.value) && sup && sup.value) { sup.value = ''; sup.dispatchEvent(new Event('change', {bubbles: true})); }
+            if (f.type.value === 'made' && sup && sup.value) { sup.value = ''; sup.dispatchEvent(new Event('change', {bubbles: true})); }
         }
         // معرض صور المتجر: يُرفع مباشرة على الصنف المحفوظ
         let galleryUrl = null, galleryFiles = [];

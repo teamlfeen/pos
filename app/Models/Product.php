@@ -165,13 +165,12 @@ class Product extends Model
     public const WARRANTY_BY = ['store' => 'المحل', 'agent' => 'الوكيل'];
 
     /**
-     * أنواع الصنف في نافذته (TAS-2887): الاسم والوصف المختصر لبطاقة الاختيار. «produced» ليس نوعًا في القاعدة،
-     * بل صنف مخزني in_house (TAS-3602): تصنعه المنشأة بدفعات، فلا مورّد له ولا يُشترى.
+     * أنواع الصنف في نافذته (TAS-2887): الاسم والوصف المختصر لبطاقة الاختيار. «يُحضَّر عندنا» مع «تفعيل المخزون» (TAS-3602)
+     * صنف مخزني in_house في القاعدة: تصنعه المنشأة بدفعات بوصفة وأوامر إنتاج، فلا مورّد له ولا يُشترى، وبدونه made بلا رصيد.
      */
     public const TYPES = [
-        'stock' => ['يُشترى من مورّد', 'جاهز أو خامة، له رصيد ويُجرد'],
-        'produced' => ['نُحضّره ونخزّنه', 'بوصفة وأوامر إنتاج، بلا مورّد'],
-        'made' => ['يُحضَّر عند البيع', 'بلا رصيد ولا مورّد، ويخصم وصفته'],
+        'stock' => ['جاهز من مورّد', 'يُشترى، وله رصيد ويُجرد (جاهز أو خامة)'],
+        'made' => ['يُحضَّر عندنا', 'بوصفة، بلا مورّد'],
         'service' => ['خدمة', 'تُباع بلا مخزون'],
         'bundle' => ['طقم / باقة', 'يخصم مكوناته عند البيع'],
         'digital' => ['منتج رقمي', 'رموز أو ملف أو ترخيص'],
@@ -304,7 +303,8 @@ class Product extends Model
         $index = $this->units->values()->mapWithKeys(fn ($u, $i) => [$u->id => $i]);
 
         return ['unit' => self::unitLabel($this->unit), 'has_variants' => $this->has_variants, 'brand' => $this->brand?->name] + $this->only(['name', 'name_en', 'description', 'description_en', 'calories', 'sku', 'category_id', 'price', 'min_price', 'no_discount', 'store_note', 'store_gift', 'menu_note', 'cost', 'tax_rate_id', 'preferred_supplier_id', 'is_weighed', 'scale_code', 'is_active', 'is_sellable', 'is_purchasable', 'track_batches', 'track_serials', 'branch_pricing', 'warranty_months', 'warranty_by', 'warranty_agent_id', 'warranty_terms', 'digital_kind', 'preorder', 'preorder_pay', 'preorder_deposit', 'preorder_limit']) + [
-            'type' => $this->kind(),
+            // المخزني in_house يُعرض «يُحضَّر عندنا» مع «تفعيل المخزون» (TAS-3602)
+            'type' => $this->in_house && $this->type === 'stock' ? 'made' : $this->type, 'track_stock' => $this->type === 'stock' && $this->in_house,
             'preorder_eta' => $this->preorder_eta?->toDateString(),
             'digital_max_downloads' => $this->digital['max_downloads'] ?? null, 'digital_link_days' => $this->digital['link_days'] ?? null,
             'digital_low_at' => $this->digital['low_at'] ?? null, 'digital_pattern' => $this->digital['pattern'] ?? null, 'digital_instructions' => $this->digital['instructions'] ?? null, 'digital_send' => $this->digital['send'] ?? 'default',

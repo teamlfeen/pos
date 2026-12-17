@@ -109,7 +109,7 @@ class SmartReorderController extends Controller
         ], ['supplier_id.required' => __('اختر المورد.')]);
         $p = Product::findOrFail($data['product_id']);
         if ($p->madeInHouse()) {
-            throw ValidationException::withMessages(['supplier_id' => __('الصنف الذي تحضّره بنفسك لا مورّد له: احذف المورّد، أو اختر «يُشترى من مورّد».')]);
+            throw ValidationException::withMessages(['supplier_id' => __('الصنف الذي تحضّره بنفسك لا مورّد له: احذف المورّد، أو اختر «جاهز من مورّد».')]);
         }
         $p->update(['preferred_supplier_id' => $data['supplier_id']]);
 

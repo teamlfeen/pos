@@ -113,7 +113,7 @@ class DataImporter
     public static function defaultable(string $type, ?int $estId = null): array
     {
         $choices = [
-            'type' => ['مخزني' => 'مخزني', 'نُحضّره ونخزّنه' => 'نُحضّره ونخزّنه', 'خدمة' => 'خدمة', 'يُحضَّر عند البيع' => 'يُحضَّر عند البيع'],
+            'type' => ['مخزني' => 'مخزني', 'يُحضَّر عندنا بمخزون' => 'يُحضَّر عندنا بمخزون', 'خدمة' => 'خدمة', 'يُحضَّر عند البيع' => 'يُحضَّر عند البيع'],
             'kind' => ['فرد' => 'فرد', 'شركة' => 'شركة'],
             'gender' => \App\Models\Employee::GENDERS,
             'nationality' => \App\Models\Employee::NATIONALITIES,
@@ -645,9 +645,9 @@ class DataImporter
             $t = mb_strtolower($raw['type']);
             $data['type'] = match (true) {
                 in_array($t, ['خدمة', 'خدمه', 'service', 'خدمي'], true) => 'service',
-                in_array(preg_replace('/[\x{064B}-\x{0652}]/u', '', $t), ['يحضر عند البيع', 'محضر', 'made', 'prepared', 'made to order'], true) => 'made',
-                // «نُحضّره ونخزّنه» (TAS-3602): مخزني in_house
-                in_array(preg_replace('/[\x{064B}-\x{0652}]/u', '', $t), ['نحضره ونخزنه', 'انتاج', 'إنتاج', 'منتج محلي', 'produced', 'in-house', 'in house'], true) => 'produced',
+                in_array(preg_replace('/[\x{064B}-\x{0652}]/u', '', $t), ['يحضر عند البيع', 'يحضر عندنا', 'محضر', 'made', 'prepared', 'made to order', 'made in-house'], true) => 'made',
+                // «يُحضَّر عندنا بمخزون» (TAS-3602): مخزني in_house، وهو قبل «يُحضَّر عندنا» بلا مخزون
+                in_array(preg_replace('/[\x{064B}-\x{0652}]/u', '', $t), ['يحضر عندنا بمخزون', 'يحضر عندنا · بمخزون', 'نحضره ونخزنه', 'انتاج', 'إنتاج', 'produced', 'made in-house · stocked', 'in-house', 'in house'], true) => 'produced',
                 in_array($t, ['مخزني', 'مخزنى', 'stock', 'منتج', 'product', 'سلعة', 'inventory', 'simple', 'standard', 'بسيط'], true) => 'stock',
                 default => null,
             };

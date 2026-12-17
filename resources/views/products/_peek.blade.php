@@ -2,7 +2,7 @@
     use App\Models\Product;
     $f = fn ($v) => number_format((float) $v, 2);
     $tz = config('app.display_timezone');
-    $type = match ($product->kind()) { 'service' => __('خدمة'), 'made' => __('يُحضَّر عند البيع'), 'produced' => __('نُحضّره ونخزّنه'), 'bundle' => __('طقم / باقة'), 'digital' => __('منتج رقمي'), default => __('صنف مخزني') };
+    $type = match ($product->kind()) { 'service' => __('خدمة'), 'made' => __('يُحضَّر عند البيع'), 'produced' => __('يُحضَّر عندنا · بمخزون'), 'bundle' => __('طقم / باقة'), 'digital' => __('منتج رقمي'), default => __('صنف مخزني') };
     $price = (float) $product->price;
     $cost = (float) $product->cost;
     $margin = $price > 0 && $cost > 0 ? round(($price - $cost) / $price * 100, 1) : null;
