@@ -100,6 +100,9 @@ document.querySelectorAll('.side-rail > aside').forEach((aside) => {
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && aside.classList.contains('rail-open')) { aside.classList.remove('rail-open'); document.activeElement?.blur(); } });
 });
 
+// Enter في بحث الخريطة لا يرسل النموذج المحيط ولو قبل تحميل الخريطة (TAS-3047)؛ والبحث نفسه في mapSearch()
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches?.('[data-ms-q]')) e.preventDefault(); }, true);
+
 // صوت عند زيادة تنبيهات الجرس منذ آخر صفحة (تفضيل «صوت التنبيهات»)
 (() => {
     const bell = document.querySelector('[data-bell]');

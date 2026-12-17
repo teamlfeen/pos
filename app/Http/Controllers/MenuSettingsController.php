@@ -54,8 +54,12 @@ class MenuSettingsController extends Controller
     {
         $user = $request->user();
         abort_unless($branch->establishment_id === $user->establishment_id && $user->branchIds()->contains($branch->id), 404);
-        $data = $request->validate(MenuOrdering::rules(), [], [
+        $data = $request->validate(MenuOrdering::rules(), [
+            'ordering.points.required_if_accepted' => __('أضف نقطة استلام واحدة على الأقل، أو أوقف نقطة الاستلام.'),
+        ], [
             'ordering.delivery.fee' => __('رسوم التوصيل'), 'ordering.delivery.min' => __('الحد الأدنى للطلب'), 'ordering.delivery.area' => __('منطقة التوصيل'),
+            'ordering.point.name' => __('اسم نقطة الاستلام'), 'ordering.points.*.name' => __('اسم نقطة الاستلام'), 'ordering.points.*.photo' => __('صورة نقطة الاستلام'),
+            'ordering.points.*.map' => __('رابط خرائط Google'), 'ordering.points' => __('نقاط الاستلام'),
         ]);
         // ترتيب نقاط الاستلام كما في النموذج: validate() يبني المصفوفة بترتيب القواعد فتتبدل النقاط التي تختلف حقولها (TAS-3234)
         if (isset($data['ordering']['points'])) {

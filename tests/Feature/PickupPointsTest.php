@@ -97,8 +97,9 @@ class PickupPointsTest extends TestCase
     public function test_points_are_validated_and_capped(): void
     {
         $this->save([['name' => '', 'address' => 'بلا اسم']])->assertSessionHasErrors('ordering.points.0.name');
-        // تفعيل الاستلام من نقطة بلا أي نقطة مرفوض
-        $this->save([])->assertSessionHasErrors('ordering.points');
+        $this->assertStringContainsString('اسم نقطة الاستلام', session('errors')->first('ordering.points.0.name'));
+        // تفعيل الاستلام من نقطة بلا أي نقطة مرفوض برسالة مفهومة لا بأسماء الحقول (TAS-3047)
+        $this->save([])->assertSessionHasErrors(['ordering.points' => 'أضف نقطة استلام واحدة على الأقل، أو أوقف نقطة الاستلام.']);
         $this->save(array_fill(0, MenuOrdering::MAX_POINTS + 1, ['name' => 'نقطة']))->assertSessionHasErrors('ordering.points');
         $this->save([['name' => 'نقطة', 'lat' => '24.7']])->assertSessionHasErrors('ordering.points.0.lng');
     }
