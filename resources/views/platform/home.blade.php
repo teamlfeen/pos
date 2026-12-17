@@ -62,7 +62,7 @@
                 <a href="{{ route('dashboard') }}" class="btn btn-primary whitespace-nowrap">{{ __('لوحة التحكم') }}</a>
             @else
                 <a href="{{ app()->getLocale() === 'en' ? route('login.en') : route('login') }}" class="btn btn-ghost whitespace-nowrap">{{ __('دخول') }}</a>
-                <a href="{{ $to('signup') }}" class="btn btn-primary whitespace-nowrap">{{ __('جرّب مجانًا') }}</a>
+                <a href="{{ $to('signup') }}" class="btn btn-primary whitespace-nowrap max-[399px]:hidden">{{-- على أضيق الجوالات يكفي زر التجربة في أول الصفحة، فلا يتجاوز الرأس عرض الشاشة --}}{{ __('جرّب مجانًا') }}</a>
             @endauth
         </div>
     </div>

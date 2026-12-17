@@ -124,4 +124,14 @@ class MadeWithLfeenTest extends TestCase
         $this->actingAs($admin, 'platform')->get(route('admin.stores.show', $new))->assertOk()
             ->assertSee('data-made-from', false)->assertSee($this->est->name);
     }
+
+    /** BUG-4268: رأس الصفحتين العامتين يتسع في جوال 320px: شعار أصغر، وزر الوضع مخفي، وزر التجربة في رأس الرئيسية يكفي عنه زر أول الصفحة */
+    public function test_public_headers_fit_narrow_phones(): void
+    {
+        $made = $this->get('/made-with-lfeen')->assertOk()->getContent();
+        $this->assertStringContainsString('h-6 w-auto text-slate-950 sm:h-7', $made);
+        $this->assertStringContainsString('size-9 max-sm:hidden', $made);
+
+        $this->get('/welcome')->assertOk()->assertSee('btn btn-primary whitespace-nowrap max-[399px]:hidden', false);
+    }
 }
