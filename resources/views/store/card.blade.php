@@ -61,7 +61,7 @@
     <div @class(['store-card-media relative bg-white dark:bg-slate-800', $ratio, 'overflow-hidden '.$radius => $frame === 'none'])>
         <a href="{{ $t['url'] }}" class="absolute inset-0 block overflow-hidden" tabindex="-1" aria-hidden="true" data-product-link>
             @if ($t['img'])
-                <img src="{{ $t['img'] }}" alt="" loading="lazy" @class(['store-card-img h-full w-full object-contain p-3 transition duration-300', 'group-hover:scale-105' => ! $img2, 'group-hover:opacity-0' => $img2]) data-card-img>
+                <img src="{{ $t['img'] }}" alt="" loading="lazy" @class(['store-card-img h-full w-full object-contain p-3 transition duration-300', 'group-hover:scale-105' => ! $img2, 'group-hover:opacity-0' => $img2]) data-card-img data-fb="{{ mb_substr(trim($t['name']), 0, 1) }}" data-fb-class="store-card-ph flex h-full w-full items-center justify-center text-5xl font-bold text-slate-200 dark:text-slate-700">
                 @if ($img2)<img src="{{ $img2 }}" alt="" loading="lazy" class="store-card-img2 absolute inset-0 h-full w-full object-contain p-3 opacity-0 transition duration-300 group-hover:opacity-100" data-card-img2>@endif
             @else
                 <span class="store-card-ph flex h-full w-full items-center justify-center text-5xl font-bold text-slate-200 dark:text-slate-700">{{ mb_substr(trim($t['name']), 0, 1) }}</span>

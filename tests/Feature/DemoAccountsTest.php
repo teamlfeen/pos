@@ -81,6 +81,18 @@ class DemoAccountsTest extends TestCase
         $this->assertSame(8, Invoice::where('establishment_id', $est->id)->count());
     }
 
+    /** BUG-4319: صورة قسم أو صنف تعذّر تحميلها تُستبدل بالبديل (الحرف الأول) لا بإطار فارغ */
+    public function test_store_images_carry_a_fallback_when_the_file_fails(): void
+    {
+        $this->artisan('demo:accounts', ['keys' => ['supermarket']])->assertSuccessful();
+        $est = User::where('email', DemoAccounts::email('supermarket'))->firstOrFail()->establishment;
+        $store = OnlineStore::where('establishment_id', $est->id)->firstOrFail();
+
+        $html = $this->get(route('store.show', $store->slug))->assertOk()->assertSee("hasAttribute('data-fb')", false)->getContent();
+        $this->assertMatchesRegularExpression('#<img src="[^"]*/media/categories/[^"]+"[^>]* data-fb="[^"]+" data-fb-class="#u', $html);
+        $this->assertMatchesRegularExpression('#<img src="[^"]*/media/products/[^"]+"[^>]* data-card-img data-fb="[^"]+"#u', $html);
+    }
+
     /** TAS-3174: المعرض بكل أنواع السيارات بأرقام هيكل، وطلبات وعروض أسعار وألوانه، ويُستكمل به معرض قديم مرة واحدة */
     public function test_the_showroom_has_every_car_type_with_vins_leads_and_quotes(): void
     {
