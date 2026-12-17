@@ -106,7 +106,7 @@ class ServiceMessageLimitsTest extends TestCase
         $this->assertSame([25, 1100, 12, 4], [$s['basic_tiers'][0]['daily'], $s['basic_tiers'][2]['monthly'], $s['basic_branch']['daily'], $s['phone_hourly']]);
     }
 
-    public function test_login_code_over_the_number_limit_shows_on_the_login_page(): void
+    public function test_login_code_over_the_number_limit_opens_the_code_screen_with_the_reason(): void
     {
         $owner = $this->owner();
         $owner->forceFill(['two_factor' => 'sms', 'phone' => $owner->phone ?: '0551230000'])->save();
@@ -115,8 +115,10 @@ class ServiceMessageLimitsTest extends TestCase
             MessageLog::create(['establishment_id' => null, 'kind' => 'login_code', 'tier' => 'basic', 'channel' => 'sms', 'phone' => \App\Services\AccountSecurity::phone($owner->phone),
                 'cost' => 0, 'platform_cost' => 0, 'status' => 'sent', 'created_at' => now()->subMinutes(10)]);
         }
+        // للمالك بريد، فلا يبقى في صفحة الدخول: شاشة الرمز بالسبب ومنها «رمز على البريد» (مراجعة TAS-3101)
         $this->from('/login')->post('/login', ['via' => 'email', 'email' => $owner->email, 'password' => 'Admin@123'])
-            ->assertRedirect('/login')->assertSessionHasErrors(['email' => 'أُرسلت رموز كثيرة إلى رقمك خلال الساعة الأخيرة — انتظر قليلًا أو اختر طريقة تحقق أخرى.']);
+            ->assertRedirect(route('login.verify'))->assertSessionHasNoErrors();
+        $this->get(route('login.verify'))->assertOk()->assertSee('أُرسلت رموز كثيرة إلى رقمك خلال الساعة الأخيرة — انتظر قليلًا أو اختر طريقة تحقق أخرى.');
         $this->assertGuest();
     }
 }
