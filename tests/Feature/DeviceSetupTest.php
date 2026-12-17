@@ -55,6 +55,16 @@ class DeviceSetupTest extends TestCase
         $this->assertStringNotContainsString(route('printers.index'), $html);
     }
 
+    public function test_the_pos_opens_device_setup_on_phones_too_and_lists_it_in_the_phone_actions_menu(): void
+    {
+        $html = $this->actingAs($this->cashier)->get(route('pos', ['register' => $this->register->id]))->assertOk()->getContent();
+        $menu = substr($html, strpos($html, 'data-pos-actions'), 6000); // قائمة «الإجراءات» على الجوال
+        $this->assertStringContainsString('href="'.e(route('pos.devices', ['register' => $this->register->id])).'"', $menu);
+        $this->assertStringContainsString(__('إعداد الأجهزة'), $menu);
+        // التحويل عند أول فتح لا يشترط عرض الشاشة (أجهزة سونمي اليدوية بعرض 360)
+        $this->assertMatchesRegularExpression("/getItem\('lfeen\.devices\.setup'\) && navigator\.onLine && !new URLSearchParams/", $html);
+    }
+
     public function test_receipt_and_label_printers_can_be_tested_by_the_cashier_but_not_by_another_store(): void
     {
         $receipt = $this->devicePrinter();

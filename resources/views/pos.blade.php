@@ -19,6 +19,7 @@
                 @can('return')<button type="button" class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('details').open = false; POS.returns()">{{ __('مرتجع / استبدال') }}</button>@endcan
                 @can('manage-cash')<button type="button" class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('details').open = false; POS.cashDlg()">{{ __('حركة نقدية') }}</button>@endcan
                 <button type="button" class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('details').open = false; POS.screens()">{{ __('شاشة العميل') }}</button>
+                <a href="{{ route('pos.devices', ['register' => $register->id]) }}" class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('إعداد الأجهزة') }}</a>
                 <a href="{{ route('sessions.show', $register->openSession) }}" class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('الوردية / الإغلاق') }}</a>
                 @if ($priceLists->isNotEmpty())
                 {{-- على الجوال قائمة «الصندوق» مخفية، فهذه نسخة من قائمة الأسعار مربوطة بـ #plSel --}}
@@ -1080,8 +1081,8 @@
         let TOUCH = @json(($up['pos_mode'] === 'register' ? \App\Platform\PosControls::registerMode($register) : $up['pos_mode']) === 'touch');
         // إعداد الطباعة لهذا الصندوق (TAS-2886): الطابعة والنسخ والمقاس والطريقة لكل مستند، وطابور الفرع
         window.PRINT_CFG = {{ \Illuminate\Support\Js::from(\App\Services\Printing::client($register, auth()->user())) }};
-        // أول فتح لنقطة البيع على هذا الجهاز (TAS-3383): شاشة إعداد الأجهزة مرة واحدة حتى «إنهاء» أو «لاحقًا». لا على الجوال ولا دون اتصال
-        if (!localStorage.getItem('lfeen.devices.setup') && navigator.onLine && matchMedia('(min-width: 640px)').matches && !new URLSearchParams(location.search).has('order')) {
+        // أول فتح لنقطة البيع على هذا الجهاز (TAS-3383): شاشة إعداد الأجهزة مرة واحدة حتى «إنهاء» أو «لاحقًا»، والجوال أيضًا (أجهزة سونمي اليدوية بعرض 360). لا دون اتصال
+        if (!localStorage.getItem('lfeen.devices.setup') && navigator.onLine && !new URLSearchParams(location.search).has('order')) {
             location.replace({{ \Illuminate\Support\Js::from(route('pos.devices', ['register' => $register->id, 'first' => 1])) }} + '&next=' + encodeURIComponent(location.pathname + location.search));
         }
         const AUTO_PRINT = @json($up['pos_auto_print'] === 'register' ? (bool) $register->auto_print : $up['pos_auto_print'] === 'on');
