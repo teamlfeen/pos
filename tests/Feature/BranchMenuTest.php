@@ -110,6 +110,12 @@ class BranchMenuTest extends TestCase
         $menu = collect(app(\App\Services\TableRequests::class)->menu($this->jeddah->fresh()))->pluck('items')->flatten(1)->keyBy('id');
         $this->assertTrue($menu->has($this->burger->id));
         $this->assertNotEquals($menu[$this->kebab->id]['price'], $menu[$this->burger->id]['price']);
+        // سعر الفرع يُقرأ فعلًا (مراجعة TAS-2947: كان المنيو العام يعرض السعر العام لأن branch_pricing لم يُفعَّل)
+        $burger = $this->burger->fresh()->load('branchPrices');
+        $this->assertTrue($burger->branch_pricing);
+        $this->assertEquals(25, $burger->salePrice(null, $this->jeddah->id));
+        $plain = collect(app(\App\Services\TableRequests::class)->menu($this->riyadh->fresh()))->pluck('items')->flatten(1)->keyBy('id');
+        $this->assertEquals($plain[$this->kebab->id]['price'], $menu[$this->kebab->id]['price']);
         $this->assertFalse(collect(app(\App\Services\TableRequests::class)->menu($this->riyadh->fresh()))->pluck('items')->flatten(1)->contains('id', $this->burger->id));
 
         // صفحة الإعداد تعرض الحالتين، و«يتبع الافتراضي» يلغي التخصيص
@@ -156,6 +162,9 @@ class BranchMenuTest extends TestCase
         $this->post(route('menu-settings.layout.preview'), ['branch' => $this->jeddah->id, 'mode' => 'custom', 'cats' => [$this->grills->id], 'products' => [$this->kebab->id], 'hours' => ['on' => 0]])
             ->assertOk()->assertSee('data-menu-preview', false)->assertSee('كباب')->assertDontSee('برجر لحم');
         $this->assertSame([$this->grills->id], BranchMenu::for($this->jeddah->fresh())['hidden_categories']);
+        // زر «معاينة» يرسل نموذج الحفظ نفسه (_method=PUT): كان 405 (مراجعة TAS-2947)
+        $this->put(route('menu-settings.layout.preview'), ['branch' => $this->jeddah->id, 'mode' => 'custom', 'cats' => [$this->grills->id], 'products' => [$this->kebab->id], 'hours' => ['on' => 0]])
+            ->assertOk()->assertSee('data-menu-preview', false);
 
         // مستخدم من منشأة أخرى لا يصل إلى فروعها
         $other = User::where('email', 'admin@sabeel.test')->firstOrFail();

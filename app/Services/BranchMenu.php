@@ -108,6 +108,8 @@ class BranchMenu
                 ProductBranchPrice::query()->where($where)->delete();
             } else {
                 ProductBranchPrice::query()->updateOrCreate($where, ['price' => round((float) $price, 2)]);
+                // سعر الفرع لا يُقرأ إلا لصنف «يختلف سعره بين الفروع» (Product::salePrice)، فيُفعَّل هنا ليظهر في المنيو ونقطة البيع (مراجعة TAS-2947)
+                Product::query()->whereKey((int) $pid)->where('branch_pricing', false)->update(['branch_pricing' => true]);
             }
         }
     }

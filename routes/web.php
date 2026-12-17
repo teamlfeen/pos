@@ -1958,7 +1958,8 @@ Route::middleware('auth')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::get('/layout', 'layout')->name('layout');
             Route::put('/layout', 'saveLayout')->name('layout.save');
-            Route::post('/layout/preview', 'previewLayout')->name('layout.preview');
+            // زر «معاينة» داخل نموذج الحفظ (فيه _method=PUT، مراجعة TAS-2947)، فيقبل المسار الطريقتين
+            Route::match(['post', 'put'], '/layout/preview', 'previewLayout')->name('layout.preview');
             Route::post('/layout/copy', 'copyLayout')->name('layout.copy');
             // تصميم المنيو (TAS-2963): القالب والألوان والخطوط والغلاف وشكل الأقسام والأصناف، بمعاينة حية
             Route::get('/design', 'design')->name('design');
