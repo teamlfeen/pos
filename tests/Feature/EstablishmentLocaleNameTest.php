@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Branch;
 use App\Models\Establishment;
+use App\Models\OnlineStore;
 use App\Models\Plan;
 use App\Models\PlatformAdmin;
 use App\Models\User;
@@ -86,6 +87,34 @@ class EstablishmentLocaleNameTest extends TestCase
         $this->get('/m/'.$token)->assertOk()->assertSee('<title>برجر البيت', false);
         $this->get('/m/'.$token.'?lang=en');
         $this->get('/m/'.$token)->assertOk()->assertSee('<title>Burger House', false)->assertDontSee('برجر البيت');
+    }
+
+    public function test_online_store_shows_its_english_name_in_the_english_interface(): void
+    {
+        $owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $est = $owner->establishment;
+        $est->forceFill(['name' => 'أسواق الوفرة', 'name_en' => 'Al Wafra Market', 'brand_name' => null, 'brand_name_en' => null])->save();
+        $register = \App\Models\CashRegister::whereIn('branch_id', $est->branches()->pluck('id'))->firstOrFail();
+        $store = OnlineStore::create(['require_login' => false, 'establishment_id' => $est->id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id,
+            'slug' => 'wafra-shop', 'name' => 'أسواق الوفرة', 'is_active' => true, 'pickup' => true]);
+
+        // اسم المتجر هو اسم المنشأة بلا مقابل خاص: الاسم الإنجليزي للمنشأة في الرأس والعنوان
+        $this->get('/s/'.$store->slug.'?lang=en');
+        $this->get('/s/'.$store->slug)->assertOk()->assertSee('<title>Al Wafra Market', false)->assertSee('data-store-title>Al Wafra Market', false);
+        $this->get('/s/'.$store->slug.'?lang=ar');
+        $this->get('/s/'.$store->slug)->assertOk()->assertSee('<title>أسواق الوفرة', false);
+
+        // اسم إنجليزي خاص بالمتجر من نافذته
+        $this->actingAs($owner)->put(route('online-stores.update', $store), $store->only(['name', 'slug', 'branch_id', 'location_id', 'stock_source']) + ['name_en' => 'Wafra Online', 'pickup' => 1, 'is_active' => 1])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('Wafra Online', $store->fresh()->name_en);
+        $this->assertSame('Wafra Online', $store->fresh()->title('en'));
+        $this->assertSame('أسواق الوفرة', $store->fresh()->title('ar'));
+        $this->actingAs($owner)->get(route('online-stores.index'))->assertOk()->assertSee('name="name_en"', false);
+
+        // متجر باسم خاص عربي بلا مقابل: لا يُستبدل بالاسم القانوني للمنشأة
+        $store->forceFill(['name' => 'ركن العروض', 'name_en' => null])->save();
+        $this->assertSame('ركن العروض', $store->fresh()->title('en'));
     }
 
     public function test_store_name_language_is_detected_on_signup_and_admin_creation(): void

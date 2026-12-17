@@ -440,6 +440,7 @@ class OnlineOrderController extends Controller
         abort_if($store && $store->establishment_id !== $est->id, 404);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
+            'name_en' => ['nullable', 'string', 'max:120'],
             'slug' => ['required', 'string', 'min:3', 'max:40', 'regex:/^[a-z0-9]+(-[a-z0-9]+)*$/', Rule::unique('online_stores', 'slug')->ignore($store?->id)],
             'branch_id' => ['required', 'integer', Rule::exists('branches', 'id')->where('establishment_id', $est->id)],
             'location_id' => ['required', 'integer', Rule::exists('locations', 'id')->where('branch_id', $request->integer('branch_id'))],

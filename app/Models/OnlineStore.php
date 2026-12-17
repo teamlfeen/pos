@@ -1388,11 +1388,21 @@ class OnlineStore extends Model
     }
 
     /** اسم المتجر للعميل: العلامة التجارية للمنشأة إن وُجدت (بلا اسم المنشأة)، وإلا اسم المتجر — طلب حسن 30/11 */
-    public function title(): string
+    /**
+     * اسم المتجر بلغة الواجهة (TAS-2748): العلامة التجارية للمنشأة إن وُجدت، وإلا اسم المتجر.
+     * وفي الواجهة غير العربية: name_en للمتجر، أو الاسم الإنجليزي للمنشأة حين يكون اسم المتجر هو اسمها.
+     */
+    public function title(?string $locale = null): string
     {
         $est = $this->establishment;
+        if ($est && filled($est->brand_name)) {
+            return $est->displayBrand($locale);
+        }
+        if (($locale ?? app()->getLocale()) === 'ar') {
+            return $this->name;
+        }
 
-        return $est && filled($est->brand_name) ? $est->displayBrand() : $this->name;
+        return trim((string) $this->name_en) ?: ($est && trim((string) $est->name) === trim((string) $this->name) ? $est->displayName($locale) : $this->name);
     }
 
     public function url(): string
