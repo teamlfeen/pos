@@ -152,12 +152,16 @@ class QuotationService
 
     public function reject(Quotation $q, ?string $reason, string $via = 'staff'): Quotation
     {
-        if (! in_array($q->status, Quotation::OPEN, true) || ($via === 'link' && ! $q->canRespond())) {
-            throw ValidationException::withMessages(['quotation' => __('لا يمكن رفض العرض الآن.')]);
-        }
-        $q->update(['status' => 'rejected', 'close_reason' => $reason ? mb_substr($reason, 0, 255) : null, 'closed_at' => now()]);
+        // مقفول كالفوترة: رفض يتزامن مع فوترة العرض لا يكتب «مرفوض» فوق عرض فُوتر
+        return DB::transaction(function () use ($q, $reason, $via) {
+            $q = Quotation::lockForUpdate()->findOrFail($q->id);
+            if (! in_array($q->status, Quotation::OPEN, true) || ($via === 'link' && ! $q->canRespond())) {
+                throw ValidationException::withMessages(['quotation' => __('لا يمكن رفض العرض الآن.')]);
+            }
+            $q->update(['status' => 'rejected', 'close_reason' => $reason ? mb_substr($reason, 0, 255) : null, 'closed_at' => now()]);
 
-        return $q;
+            return $q;
+        });
     }
 
     /**
@@ -236,7 +240,8 @@ class QuotationService
         return DB::transaction(function () use ($q, $register, $pay, $user, $type, $quantities) {
             $q = Quotation::with('items', 'branch.establishment')->lockForUpdate()->findOrFail($q->id);
             if (! in_array($q->status, ['accepted', 'ordered'], true)) {
-                throw ValidationException::withMessages(['quotation' => __('أكّد العرض (قبول أو أمر بيع) قبل الفوترة.')]);
+                throw ValidationException::withMessages(['quotation' => in_array($q->status, ['invoiced', 'cancelled', 'rejected'], true)
+                    ? __('لا يمكن فوترة العرض لأن حالته «:status».', ['status' => __(Quotation::STATUSES[$q->status])]) : __('أكّد العرض (قبول أو أمر بيع) قبل الفوترة.')]);
             }
             if ($register->branch_id !== $q->branch_id) {
                 throw ValidationException::withMessages(['cash_register_id' => __('اختر صندوقًا من فرع العرض.')]);
@@ -320,16 +325,20 @@ class QuotationService
     /** إلغاء العرض أو أمر البيع: يفك الحجز (العربون المرتبط يبقى للعميل ويُرد أو يُستخدم) */
     public function cancel(Quotation $q, ?string $reason): Quotation
     {
-        if (in_array($q->status, ['invoiced', 'cancelled'], true)) {
-            throw ValidationException::withMessages(['quotation' => __('العرض :status.', ['status' => __(Quotation::STATUSES[$q->status])])]);
-        }
-        $q->loadMissing('items');
-        // أمر سُلّم جزء منه: يُقفل الباقي ويبقى مفوترًا بما سُلّم
-        $partly = $q->isPartlyDelivered();
-        $q->update(['status' => $partly ? 'invoiced' : 'cancelled', 'closed_at' => now(),
-            'close_reason' => mb_substr(($partly ? 'أُلغي الباقي بدون تسليم' : '').($partly && $reason ? ': ' : '').($reason ?? ''), 0, 255) ?: null]);
+        // مقفول كالفوترة: إلغاء يتزامن مع فوترة الأمر لا يكتب «ملغي» فوق أمر فُوتر، والتسليم يُقرأ بعد القفل
+        return DB::transaction(function () use ($q, $reason) {
+            $q = Quotation::lockForUpdate()->findOrFail($q->id);
+            if (in_array($q->status, ['invoiced', 'cancelled'], true)) {
+                throw ValidationException::withMessages(['quotation' => __('العرض :status.', ['status' => __(Quotation::STATUSES[$q->status])])]);
+            }
+            $q->load('items');
+            // أمر سُلّم جزء منه: يُقفل الباقي ويبقى مفوترًا بما سُلّم
+            $partly = $q->isPartlyDelivered();
+            $q->update(['status' => $partly ? 'invoiced' : 'cancelled', 'closed_at' => now(),
+                'close_reason' => mb_substr(($partly ? 'أُلغي الباقي بدون تسليم' : '').($partly && $reason ? ': ' : '').($reason ?? ''), 0, 255) ?: null]);
 
-        return $q;
+            return $q;
+        });
     }
 
     /** نسخة جديدة (مسودة) بأسعار اليوم */
