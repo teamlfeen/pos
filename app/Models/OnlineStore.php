@@ -891,7 +891,8 @@ class OnlineStore extends Model
     public static function rowItemClass(array $listing): string
     {
         $m = [1 => 'w-[82%]', 2 => 'w-44', 3 => 'w-[30%]'][$listing['cols_mobile']];
-        $d = [1 => 'sm:w-[min(100%,var(--one-w,100%))]', 2 => 'sm:w-[calc((100%-0.75rem)/2)]', 3 => 'sm:w-[calc((100%-1.5rem)/3)]', 4 => 'sm:w-56 lg:w-[calc((100%-2.25rem)/4)]',
+        // صف أفقي ببطاقة واحدة على الكمبيوتر يملأ الشاشة ويقطع التالية (مراجعة TAS-2935)، فيأخذ أربعًا كالافتراضي، والبطاقة الواحدة للشبكات
+        $d = [1 => 'sm:w-56 lg:w-[calc((100%-2.25rem)/4)]', 2 => 'sm:w-[calc((100%-0.75rem)/2)]', 3 => 'sm:w-[calc((100%-1.5rem)/3)]', 4 => 'sm:w-56 lg:w-[calc((100%-2.25rem)/4)]',
             5 => 'sm:w-56 lg:w-[calc((100%-3.75rem)/6)] 2xl:w-[calc((100%-5.25rem)/8)]', 6 => 'sm:w-56 lg:w-[calc((100%-3.75rem)/6)] 2xl:w-[calc((100%-5.25rem)/8)]'][$listing['cols']];
 
         return $m.' '.$d;

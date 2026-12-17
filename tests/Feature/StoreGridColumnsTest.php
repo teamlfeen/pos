@@ -64,6 +64,9 @@ class StoreGridColumnsTest extends TestCase
         }
         $this->assertSame('--one-w:960px', OnlineStore::gridStyle($g));
         $this->assertNull(OnlineStore::gridStyle(OnlineStore::listingDesign(['cols' => 1, 'one_width' => 'full'])));
+        // صفوف الرئيسية الأفقية (الأكثر مبيعًا، وصل حديثًا) لا تأخذ البطاقة الواحدة على الكمبيوتر: أربع في الصف (مراجعة TAS-2935)
+        $this->assertStringContainsString('lg:w-[calc((100%-2.25rem)/4)]', OnlineStore::rowItemClass($g));
+        $this->assertStringNotContainsString('var(--one-w', OnlineStore::rowItemClass($g));
 
         // ثلاث بطاقات على الجوال وأربع على الواسعة: لا قيود البطاقة الواحدة
         $g = OnlineStore::listingDesign(['cols' => 4, 'cols_mobile' => 3, 'one_layout' => 'side']);
