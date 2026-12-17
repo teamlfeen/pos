@@ -203,7 +203,7 @@
                         <p class="mt-2 hidden text-xs text-slate-500" id="presetHint">{{ __('سيُضاف جدول المقاسات الخاص بالقالب إلى «دليل المقاسات» عند الحفظ إن لم يكن للصنف جدول.') }}</p>
                     </div>
                     <div id="optRows" class="space-y-3"></div>
-                    <button type="button" class="btn btn-ghost w-full" id="addOpt" onclick="addOpt()">+ {{ __('خيار') }}</button>
+                    <button type="button" class="btn btn-ghost w-full" id="addOpt">+ {{ __('خيار') }}</button>
                     @error('options')<div class="text-sm text-rose-600">{{ $message }}</div>@enderror
                     <div class="flex items-center justify-between gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
                         <span class="text-xs text-slate-500">{{ __('التركيبات:') }} <b id="comboCount" class="tabular-nums">0</b></span>
@@ -280,6 +280,8 @@
                 document.getElementById('addOpt').hidden = rows.length >= {{ App\Services\VariantService::MAX_OPTIONS }};
             }
             (OPTS.length ? OPTS : [{}]).forEach(o => addOpt(o));
+            // مستمع لا onclick: داخل النموذج يُقرأ الاسم addOpt على أنه الزر نفسه (id="addOpt") لا الدالة (TAS-2872)
+            document.getElementById('addOpt').addEventListener('click', () => addOpt());
             const PRESETS = @json(collect($presets)->keyBy('key'));
             document.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => {
                 const p = PRESETS[b.dataset.preset];

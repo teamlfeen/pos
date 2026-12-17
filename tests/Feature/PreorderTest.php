@@ -97,6 +97,14 @@ class PreorderTest extends TestCase
         $this->assertTrue($order->preorder);
         $this->assertFalse($order->holds_stock);
         $this->assertNotNull($order->preorder_eta);
+        // التتبع والإتمام وصفحة المنتج (TAS-2878): «استلمنا طلبك المسبق» لا «تم التسليم»، والاستلام بعد الوصول لا «خلال دقائق»
+        $this->get(route('store.track', $order->public_token))->assertOk()->assertSee('استلمنا طلبك المسبق، وسنبلغك حين يصل المنتج.')->assertDontSee('شكرًا لك! تم التسليم.');
+        $quote = $this->postJson(route('store.quote', $this->store->slug), ['items' => [['product_id' => $this->product->id, 'quantity' => 1]]])->assertOk();
+        $this->assertTrue($quote->json('preorder.items'));
+        $this->assertNotEmpty($quote->json('preorder.eta_label'));
+        if ($this->store->pickup) {
+            $page->assertSee('بعد وصول المنتج')->assertDontSee('الاستلام من الفرع الذي تختاره خلال');
+        }
 
         // حد الكمية: بقي 1
         $this->place(2)->assertUnprocessable()->assertJsonValidationErrors('items');

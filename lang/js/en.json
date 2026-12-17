@@ -1831,5 +1831,8 @@
     "أكثر من طريقة: اختر الطريقة الثانية": "More than one method: choose the second method",
     "متعطلة": "Failing",
     "تعذر الوصول إلى الطابعة :h عبر وسيط الطباعة. تأكد أن الوسيط يعمل على هذا الجهاز وأن الطابعة موصولة بالشبكة.": "Could not reach the printer :h through the print agent. Make sure the agent is running on this device and the printer is on the network.",
-    "تعذرت الطباعة المباشرة. تأكد أن وسيط الطباعة يعمل على هذا الجهاز وأن الطابعة موصولة.": "Direct printing failed. Make sure the print agent is running on this device and the printer is connected."
+    "تعذرت الطباعة المباشرة. تأكد أن وسيط الطباعة يعمل على هذا الجهاز وأن الطابعة موصولة.": "Direct printing failed. Make sure the print agent is running on this device and the printer is connected.",
+    "من الفرع الذي تختاره · بعد وصول المنتج": "From the branch you choose · after the product arrives",
+    "من الفرع الذي تختاره · بعد وصول المنتج (المتوقع :date)": "From the branch you choose · after the product arrives (expected :date)",
+    "طلب مسبق · الوصول المتوقع :date": "Pre-order · expected :date"
 }

@@ -178,7 +178,9 @@
                 @if ($digital)
                     @include('store.digital-ways', ['mark' => '✓ '])
                 @else
-                @if ($store->pickup)<li>✓ {{ __('الاستلام من الفرع الذي تختاره خلال :n دقيقة تقريبًا', ['n' => $store->prep_minutes]) }}</li>@endif
+                @php $preInfo = \App\Services\Preorders::info($head, $store); @endphp
+                {{-- الصنف المسبق (TAS-2878): الاستلام بعد وصوله لا «خلال دقائق» --}}
+                @if ($store->pickup)<li>✓ {{ $preInfo ? ($preInfo['eta_label'] ? __('الاستلام من الفرع الذي تختاره بعد وصول المنتج (المتوقع :date)', ['date' => $preInfo['eta_label']]) : __('الاستلام من الفرع الذي تختاره بعد وصول المنتج')) : __('الاستلام من الفرع الذي تختاره خلال :n دقيقة تقريبًا', ['n' => $store->prep_minutes]) }}</li>@endif
                 @if ($store->delivery && ! $ownDelivery)<li>✓ {{ __('توصيل بشركة شحن، ورسومه تظهر عند إتمام الطلب') }}</li>@elseif ($store->delivery)<li>✓ {{ $zones->isNotEmpty() ? __('توصيل لمناطق محددة') : ((float) $store->delivery_fee ? __('توصيل برسوم :fee', ['fee' => $f($store->delivery_fee).' '.$cur]) : __('توصيل مجاني')) }}</li>@endif
                 @endif
                 <li>✓ {{ $cod ? ($digital ? __('الدفع للمتجر مباشرة، ويصلك المنتج بعد أن يؤكده') : __('الدفع عند الاستلام: نقدًا أو بالشبكة')) : __('دفع إلكتروني آمن عند إتمام الطلب') }}</li>
@@ -206,7 +208,7 @@
                     <li>{{ __('بلا شحن ولا استلام من الفرع.') }}</li>
                     <li>{{ __('المنتج الرقمي لا يُسترد بعد فتح الرمز أو تحميل الملف.') }}@if ($store->phone) {{ __('للاستفسار:') }} <a href="tel:{{ $store->phone }}" class="underline" dir="ltr">{{ $store->phone }}</a>@endif</li>
                     @else
-                    @if ($store->pickup)<li>{{ __('الاستلام من الفرع الذي تختاره بعد التجهيز خلال :n دقيقة تقريبًا.', ['n' => $store->prep_minutes]) }}</li>@endif
+                    @if ($store->pickup)<li>{{ ($preInfo ?? null) ? __('الاستلام من الفرع الذي تختاره بعد وصول المنتج.') : __('الاستلام من الفرع الذي تختاره بعد التجهيز خلال :n دقيقة تقريبًا.', ['n' => $store->prep_minutes]) }}</li>@endif
                     @if ($store->delivery && ! $ownDelivery)<li>{{ __('التوصيل بشركة شحن، ورسومه ومدته تظهر عند إتمام الطلب.') }}</li>@elseif ($store->delivery)<li>{{ $zones->isNotEmpty() ? __('التوصيل لمناطق محددة تظهر رسومها ومدتها عند إتمام الطلب') : ((float) $store->delivery_fee ? __('التوصيل برسوم :fee', ['fee' => $f($store->delivery_fee).' '.$cur]) : __('التوصيل مجاني')) }}@if ($store->free_delivery_over !== null && (float) $store->delivery_fee){{ __('، ومجاني للطلبات فوق :amount', ['amount' => $f($store->free_delivery_over).' '.$cur]) }}@endif.</li>@endif
                     <li>{{ __('يمكن إلغاء الطلب من صفحة تتبعه قبل أن يبدأ الفرع تجهيزه.') }}</li>
                     <li>{{ __('الاسترجاع والاستبدال من الفرع بالفاتورة وفق سياسة المتجر.') }}@if ($store->phone) {{ __('للاستفسار:') }} <a href="tel:{{ $store->phone }}" class="underline" dir="ltr">{{ $store->phone }}</a>@endif</li>

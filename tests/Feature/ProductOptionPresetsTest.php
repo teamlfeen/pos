@@ -71,7 +71,8 @@ class ProductOptionPresetsTest extends TestCase
         $this->assertSame('clothing', $presets->first()['suggested'] ? $presets->firstWhere('suggested', true)['key'] : null);
 
         $this->actingAs($this->owner)->get(route('products.variants', $this->parent))->assertOk()
-            ->assertSee('قوالب جاهزة')->assertSee('data-preset="clothing"', false)->assertSee('ملابس (XS–3XL)');
+            ->assertSee('قوالب جاهزة')->assertSee('data-preset="clothing"', false)->assertSee('ملابس (XS–3XL)')
+            ->assertSee('id="addOpt"', false)->assertDontSee('onclick="addOpt()"', false); // داخل النموذج يُقرأ addOpt على أنه الزر لا الدالة
 
         // التاجر يكتب المقاسات بلا ترتيب، فتُحفظ وتتولد بترتيبها القياسي، ويضاف جدول القالب
         $this->actingAs($this->owner)->put(route('products.variants.options', $this->parent), ['guide_preset' => 'clothing', 'options' => [

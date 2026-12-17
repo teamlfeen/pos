@@ -1203,7 +1203,9 @@ class StorefrontController extends Controller
         $payNow = $online && $now > 0 && $now < round($subtotal + $feeTotal, 2) ? $now : null;
 
         return response()->json([
-            'preorder' => $pre['preorder'] || $carDep > 0 ? ['pay' => $pre['pay'] ?? 'deposit', 'pay_now' => $payNow, 'error' => $preError] : ($preError ? ['error' => $preError] : null),
+            // items + eta_label: في السلة أصناف مسبقة، فالاستلام بعد وصولها لا «خلال دقائق» ولا «متوفر» (TAS-2878)
+            'preorder' => $pre['preorder'] || $carDep > 0 ? ['pay' => $pre['pay'] ?? 'deposit', 'pay_now' => $payNow, 'error' => $preError, 'items' => (bool) $pre['preorder'],
+                'eta_label' => ! empty($pre['eta']) ? Preorders::etaLabel(\Illuminate\Support\Carbon::parse($pre['eta'])) : null] : ($preError ? ['error' => $preError] : null),
             'lines' => array_map(fn ($l, $i) => ['product_id' => $l['product_id'], 'key' => $i['key'] ?? (string) $l['product_id'], 'total' => $l['line_total'], 'promo' => $l['promotion_name'], 'saving' => $l['promotion_discount'],
                 'mods' => Modifiers::text($l['modifiers']) ?: null], $lines, $items),
             'subtotal' => $subtotal, 'delivery' => $feeTotal, 'total' => round($subtotal + $feeTotal, 2),

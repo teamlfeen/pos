@@ -44,7 +44,8 @@
                     </div>
                     <span class="{{ OnlineOrder::TONES[$order->status] }} !px-3 !py-1 !text-sm">{{ $order->statusLabel() }}</span>
                 </div>
-                    @if ($order->status === 'new')<p class="mt-3 text-sm text-slate-500">{{ __('استلمنا طلبك، وسنؤكده خلال دقائق.') }}</p>
+                    @if ($order->status === 'preorder')<p class="mt-3 text-sm text-slate-500">{{ __('استلمنا طلبك المسبق، وسنبلغك حين يصل المنتج.') }}@if ($order->preorder_eta) {{ __('الوصول المتوقع: :date.', ['date' => $order->preorder_eta->format('Y-m-d')]) }}@endif</p>
+                    @elseif ($order->status === 'new')<p class="mt-3 text-sm text-slate-500">{{ __('استلمنا طلبك، وسنؤكده خلال دقائق.') }}</p>
                     @elseif ($order->status === 'accepted')<p class="mt-3 text-sm text-slate-500">{{ __('نجهّز طلبك الآن — حوالي :n دقيقة.', ['n' => $store->prep_minutes]) }}</p>
                     @elseif ($order->status === 'ready')<p class="mt-3 text-sm font-semibold">{{ $order->fulfilment === 'delivery' ? __('طلبك جاهز وسيخرج مع المندوب قريبًا.') : __('طلبك جاهز — تفضّل باستلامه من :branch.', ['branch' => $pickBranch->name]) }}</p>
                     @elseif ($order->status === 'ready' && $order->shipping_carrier_id)<p class="mt-3 text-sm font-semibold">{{ __('طلبك جاهز وسيُسلَّم إلى :carrier قريبًا.', ['carrier' => $order->carrier_name]) }}</p>

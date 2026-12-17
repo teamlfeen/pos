@@ -817,7 +817,9 @@
                 const addr = row.querySelector('[data-pk-addr]');
                 addr.textContent = b.address || b.city || ''; addr.classList.toggle('hidden', !addr.textContent);
                 const st = row.querySelector('[data-pk-status]');
-                st.textContent = out || s.text; st.className = 'font-semibold ' + (out ? 'text-rose-600' : s.tone);
+                // سلة فيها أصناف مسبقة (TAS-2878): «طلب مسبق» وموعد الوصول بدل «متوفر»
+                const pre = s.ok && o.pre ? (o.pre === true ? __('طلب مسبق') : __('طلب مسبق · الوصول المتوقع :date').replace(':date', o.pre)) : '';
+                st.textContent = out || pre || s.text; st.className = 'font-semibold ' + (out ? 'text-rose-600' : pre ? 'text-slate-600 dark:text-slate-300' : s.tone);
                 const note = row.querySelector('[data-pk-note]');
                 note.textContent = out || s.ok ? '' : others ? __('متوفر في :branches — غيّر الفرع، أو يُجهَّز طلبك من أكثر من فرع.').replace(':branches', branches(others))
                     : split ? __('لا يكفي فرع واحد لطلبك — يُجهَّز من أكثر من فرع، وقد يتأخر التجهيز قليلًا.')
