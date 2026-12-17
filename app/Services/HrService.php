@@ -7,6 +7,7 @@ use App\Models\AttendancePunch;
 use App\Models\CashMovement;
 use App\Models\Employee;
 use App\Models\EmployeeLeave;
+use App\Models\Establishment;
 use App\Models\FinancialAccount;
 use App\Models\PayrollItem;
 use App\Models\PayrollRun;
@@ -270,11 +271,14 @@ class HrService
     public function generatePayroll(int $establishmentId, string $month, ?int $branchId, User $by): PayrollRun
     {
         // مسير كل الفروع يتعارض مع أي مسير للشهر، ومسير فرع يتعارض مع مسير الكل أو نفس الفرع
-        $exists = PayrollRun::where(['establishment_id' => $establishmentId, 'month' => $month])
-            ->when($branchId, fn ($q) => $q->where(fn ($w) => $w->whereNull('branch_id')->orWhere('branch_id', $branchId)))->exists();
-        if ($exists) {
-            throw ValidationException::withMessages(['month' => __('يوجد مسير لهذا الشهر يغطي نفس الموظفين.')]);
-        }
+        $assertNone = function () use ($establishmentId, $month, $branchId) {
+            $exists = PayrollRun::where(['establishment_id' => $establishmentId, 'month' => $month])
+                ->when($branchId, fn ($q) => $q->where(fn ($w) => $w->whereNull('branch_id')->orWhere('branch_id', $branchId)))->exists();
+            if ($exists) {
+                throw ValidationException::withMessages(['month' => __('يوجد مسير لهذا الشهر يغطي نفس الموظفين.')]);
+            }
+        };
+        $assertNone();
         [$start, $end] = $this->monthRange($month);
         $employees = Employee::where('establishment_id', $establishmentId)
             ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
@@ -285,7 +289,10 @@ class HrService
             throw ValidationException::withMessages(['month' => __('لا يوجد موظفين لهذا الشهر.')]);
         }
 
-        return DB::transaction(function () use ($establishmentId, $month, $branchId, $by, $employees) {
+        return DB::transaction(function () use ($establishmentId, $month, $branchId, $by, $employees, $assertNone) {
+            // طلبان متزامنان (نقرتان أو مديران) يتتابعان على صف المنشأة، فيرى الثاني مسير الأول ولا ينشئ مسيرًا مكررًا (BUG-4277)
+            Establishment::whereKey($establishmentId)->lockForUpdate()->first();
+            $assertNone();
             $run = PayrollRun::create([
                 'establishment_id' => $establishmentId, 'month' => $month, 'branch_id' => $branchId, 'created_by' => $by->id,
                 'number' => DocumentNumber::next($establishmentId, null, 'payroll'),

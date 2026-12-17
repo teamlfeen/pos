@@ -193,6 +193,29 @@ class HrTest extends TestCase
         $this->actingAs($this->owner)->post(route('hr.payroll.store'), ['month' => '2026-11'])->assertSessionHasErrors('month');
     }
 
+    /** BUG-4277: طلب متزامن أنشأ مسير الشهر بعد الفحص الأول وقبل المعاملة، فيُرفض هذا ولا يتكرر المسير */
+    public function test_payroll_created_meanwhile_by_a_concurrent_request_is_not_duplicated(): void
+    {
+        $this->employee();
+        $hr = app(HrService::class);
+        $est = $this->owner->establishment_id;
+        $once = false;
+        Employee::retrieved(function () use (&$once, $hr, $est) {
+            if (! $once) {
+                $once = true;
+                $hr->generatePayroll($est, '2026-11', null, $this->owner);
+            }
+        });
+
+        try {
+            $hr->generatePayroll($est, '2026-11', null, $this->owner);
+            $this->fail('created a second payroll for the same month');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertSame('يوجد مسير لهذا الشهر يغطي نفس الموظفين.', collect($e->errors())->flatten()->first());
+        }
+        $this->assertSame(1, PayrollRun::where(['establishment_id' => $est, 'month' => '2026-11'])->count());
+    }
+
     public function test_end_of_service_award_by_law(): void
     {
         $e = $this->employee(['hire_date' => '2019-11-26', 'basic_salary' => 8000, 'housing_allowance' => 2000]);

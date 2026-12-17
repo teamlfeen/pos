@@ -24,7 +24,7 @@
             <div class="p-4">{{ $runs->links() }}</div>
         </div>
 
-        <form method="POST" action="{{ route('hr.payroll.store') }}" class="card h-fit space-y-3">
+        <form method="POST" action="{{ route('hr.payroll.store') }}" class="card h-fit space-y-3" data-once>
             @csrf
             <h2 class="font-bold">{{ __('مسير جديد') }}</h2>
             <div><label class="label">{{ __('الشهر') }}</label><input type="month" name="month" value="{{ old('month', $defaultMonth) }}" class="input" required></div>
