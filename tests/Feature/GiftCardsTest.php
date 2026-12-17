@@ -208,6 +208,29 @@ class GiftCardsTest extends TestCase
         $this->assertSame('active', $card->fresh()->status);
         $this->assertBooks();
 
+        // شحن تزامن مع إلغاء البطاقة (مفقودة): الحالة تُقرأ بعد القفل، فلا تعود الملغاة نشطة ولا يُقبض مبلغ
+        $stale = GiftCard::find($card->id);
+        app(GiftCardService::class)->cancel($card->fresh(), $this->owner, 'بطاقة مفقودة');
+        $movements = CashMovement::count();
+        try {
+            app(GiftCardService::class)->topUp($stale, $this->register, ['amount' => 70, 'method' => 'cash'], $this->owner);
+            $this->fail('شُحنت بطاقة ملغاة');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertArrayHasKey('amount', $e->errors());
+        }
+        $this->assertSame('cancelled', $card->fresh()->status);
+        $this->assertEqualsWithDelta(0, (float) $card->fresh()->balance, 0.001);
+        $this->assertSame($movements, CashMovement::count());
+        $logs = DB::table('gift_card_transactions')->where('gift_card_id', $card->id)->count();
+        try {
+            app(GiftCardService::class)->cancel($stale, $this->owner, 'إلغاء مكرر');
+            $this->fail('أُلغيت البطاقة مرتين');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertArrayHasKey('note', $e->errors());
+        }
+        $this->assertSame($logs, DB::table('gift_card_transactions')->where('gift_card_id', $card->id)->count());
+        $this->assertBooks();
+
         $cashier = User::where('establishment_id', $this->owner->establishment_id)->where('role', '!=', 'owner')->whereHas('roleModel', fn ($q) => $q->where('name', 'كاشير'))->first();
         if ($cashier) {
             $this->actingAs($cashier)->post(route('gift-cards.promo'), ['amount' => 50, 'note' => 'x'])->assertForbidden();

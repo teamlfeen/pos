@@ -282,20 +282,21 @@ class GiftCardService
 
     public function topUp(GiftCard $card, CashRegister $register, array $d, User $user): GiftCard
     {
-        if (! in_array($card->type, ['gift', 'prepaid'], true) || ! in_array($card->status, ['active', 'redeemed'], true) || $card->isExpired()) {
-            throw ValidationException::withMessages(['amount' => __('الشحن متاح لبطاقات الهدايا السارية فقط.')]);
-        }
         $register->loadMissing('branch', 'openSession');
         if (! $register->openSession) {
             throw ValidationException::withMessages(['cash_register_id' => __('افتح وردية على الصندوق أولًا.')]);
         }
         $amount = $this->amount($d['amount'] ?? 0);
-        if ((float) $card->balance + $amount > self::MAX_AMOUNT) {
-            throw ValidationException::withMessages(['amount' => __('الحد الأعلى لرصيد البطاقة :max.', ['max' => number_format(self::MAX_AMOUNT)])]);
-        }
 
         return DB::transaction(function () use ($card, $register, $d, $user, $amount) {
+            // الحالة والرصيد بعد القفل: شحن تزامن مع إلغاء البطاقة لا يعيدها نشطة (BUG-4333)
             $card = GiftCard::lockForUpdate()->find($card->id);
+            if (! in_array($card->type, ['gift', 'prepaid'], true) || ! in_array($card->status, ['active', 'redeemed'], true) || $card->isExpired()) {
+                throw ValidationException::withMessages(['amount' => __('الشحن متاح لبطاقات الهدايا السارية فقط.')]);
+            }
+            if ((float) $card->balance + $amount > self::MAX_AMOUNT) {
+                throw ValidationException::withMessages(['amount' => __('الحد الأعلى لرصيد البطاقة :max.', ['max' => number_format(self::MAX_AMOUNT)])]);
+            }
             $movement = $this->payments->record($register, 'in', ['amount' => $amount] + $d, 'gift_card', $user, $card, $card->party_id, 'شحن '.GiftCard::TYPES[$card->type].' '.$card->maskedCode());
             $card->update(['balance' => round((float) $card->balance + $amount, 2), 'status' => 'active']);
             $this->log($card, 'topup', $amount, $user, ['cash_movement_id' => $movement->id, 'branch_id' => $register->branch_id]);
@@ -310,15 +311,14 @@ class GiftCardService
      */
     public function cancel(GiftCard $card, User $user, string $note, ?CashRegister $register = null, array $pay = []): GiftCard
     {
-        if (in_array($card->status, ['cancelled', 'expired'], true)) {
-            throw ValidationException::withMessages(['note' => __('البطاقة :status مسبقًا.', ['status' => __(GiftCard::STATUSES[$card->status])])]);
-        }
-        if ($register && $card->type === 'promo') {
-            throw ValidationException::withMessages(['method' => __('لا يُرد رصيد القسيمة الترويجية نقدًا.')]);
-        }
-
         return DB::transaction(function () use ($card, $user, $note, $register, $pay) {
             $card = GiftCard::lockForUpdate()->find($card->id);
+            if (in_array($card->status, ['cancelled', 'expired'], true)) {
+                throw ValidationException::withMessages(['note' => __('البطاقة :status مسبقًا.', ['status' => __(GiftCard::STATUSES[$card->status])])]);
+            }
+            if ($register && $card->type === 'promo') {
+                throw ValidationException::withMessages(['method' => __('لا يُرد رصيد القسيمة الترويجية نقدًا.')]);
+            }
             $balance = (float) $card->balance;
             $extra = ['note' => $note, 'branch_id' => $register?->branch_id ?? $card->branch_id];
             if ($balance > 0 && $register) {
