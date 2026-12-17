@@ -555,8 +555,13 @@ class OnlineOrderService
     /** حساب العهدة النقدية لموظف (مندوب أو محصّل؛ ينشأ أول مرة تحت النقدية) */
     public static function custodyAccount(User $driver, int $branchId): FinancialAccount
     {
-        return FinancialAccount::firstOrCreate(['establishment_id' => $driver->establishment_id, 'custodian_id' => $driver->id],
-            ['type' => 'cash', 'name' => 'عهدة نقدية — '.$driver->name, 'branch_id' => $branchId, 'is_active' => true]);
+        // قفل صف الموظف: عمليتان متزامنتان (تحصيلان أو توصيلان) لا تُنشئان له حسابَي عهدة
+        return DB::transaction(function () use ($driver, $branchId) {
+            User::whereKey($driver->id)->lockForUpdate()->value('id');
+
+            return FinancialAccount::firstOrCreate(['establishment_id' => $driver->establishment_id, 'custodian_id' => $driver->id],
+                ['type' => 'cash', 'name' => 'عهدة نقدية — '.$driver->name, 'branch_id' => $branchId, 'is_active' => true]);
+        });
     }
 
     /** صندوق فواتير التوصيل: صندوق المتجر لو وردّيته مفتوحة، وإلا أول صندوق مفتوح في الفرع */

@@ -7,6 +7,7 @@ use App\Models\CashRegister;
 use App\Models\Party;
 use App\Models\PaymentTerminal;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -29,16 +30,20 @@ class CustomerCollection
             'payment_terminal_id' => $data['payment_terminal_id'] ?? null, 'financial_account_id' => $data['financial_account_id'] ?? null,
             'cheque_number' => $data['cheque_number'] ?? null, 'cheque_bank' => $data['cheque_bank'] ?? null, 'due_date' => $data['due_date'] ?? null,
             'allocations' => $data['allocations'] ?? [], 'details' => $data['details'] ?? null, 'attachments' => $data['attachments'] ?? null];
-        if ($data['method'] === 'cash') {
-            $limit = $user->custody_limit === null ? null : (float) $user->custody_limit;
-            if ($limit !== null && $user->custodyBalance() + $payment['amount'] > $limit + 0.001) {
-                throw ValidationException::withMessages(['amount' => __('تجاوزت حد عهدتك النقدية (:limit ر.س، في عهدتك الآن :balance). سلّم النقد للصندوق أولًا، أو حصّل بالشبكة أو التحويل.', ['limit' => number_format($limit, 2), 'balance' => number_format($user->custodyBalance(), 2)])]);
+        return DB::transaction(function () use ($party, $user, $data, $payment, $register) {
+            if ($data['method'] === 'cash') {
+                // قفل صف المحصّل: تحصيلان نقديان متزامنان لا يتجاوزان حد عهدته معًا
+                $limit = User::whereKey($user->id)->lockForUpdate()->value('custody_limit');
+                $limit = $limit === null ? null : (float) $limit;
+                if ($limit !== null && $user->custodyBalance() + $payment['amount'] > $limit + 0.001) {
+                    throw ValidationException::withMessages(['amount' => __('تجاوزت حد عهدتك النقدية (:limit ر.س، في عهدتك الآن :balance). سلّم النقد للصندوق أولًا، أو حصّل بالشبكة أو التحويل.', ['limit' => number_format($limit, 2), 'balance' => number_format($user->custodyBalance(), 2)])]);
+                }
+                $payment['custody_account_id'] = OnlineOrderService::custodyAccount($user, (int) $register->branch_id)->id;
             }
-            $payment['custody_account_id'] = OnlineOrderService::custodyAccount($user, (int) $register->branch_id)->id;
-        }
 
-        return $this->vouchers->create($party, $register, 'in', $payment, $user,
-            trim('تحصيل '.$user->name.' — '.$party->name.(empty($data['note']) ? '' : ' — '.$data['note'])), 'app');
+            return $this->vouchers->create($party, $register, 'in', $payment, $user,
+                trim('تحصيل '.$user->name.' — '.$party->name.(empty($data['note']) ? '' : ' — '.$data['note'])), 'app');
+        });
     }
 
     /** الصندوق المرجعي للحركة (الفرع وأجهزة الشبكة): المختار في التطبيق، وإلا أول صندوق في فروع الموظف */
