@@ -64,7 +64,7 @@
                                 <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('الاتصال') }}</dt><dd class="min-w-0 truncate" dir="auto" @if ($p->connection === 'device') data-pair-state="{{ $p->id }}" @endif>{{ $connHint($p) }}</dd></div>
                                 <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('الفرع') }}</dt><dd>{{ $p->branch?->name ?? __('كل الفروع') }}</dd></div>
                                 <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('آخر طباعة ناجحة') }}</dt><dd class="tabular-nums"><bdi dir="ltr">{{ $p->last_ok_at?->tz($tz)->format('Y-m-d H:i') ?? '—' }}</bdi></dd></div>
-                                @if ($p->failing())<div class="rounded-lg bg-rose-50 px-2 py-1.5 text-xs text-rose-700 dark:bg-rose-950 dark:text-rose-300">{{ $p->last_error }} · <bdi dir="ltr">{{ $p->last_error_at->tz($tz)->format('H:i') }}</bdi></div>@endif
+                                @if ($p->failing())<div data-print-error class="rounded-lg bg-rose-50 px-2 py-1.5 text-xs text-rose-700 dark:bg-rose-950 dark:text-rose-300">{{ $p->last_error }} · <bdi dir="ltr">{{ $p->last_error_at->tz($tz)->format('H:i') }}</bdi></div>@endif
                             </dl>
                             <div class="mt-3 flex flex-wrap items-center gap-1 border-t border-slate-100 pt-3 dark:border-slate-800">
                                 @if ($p->connection === 'device')<button type="button" class="btn btn-ghost !px-3 !py-1 text-sm" data-pair='{{ json_encode(['id' => $p->id, 'name' => $p->name]) }}'>{{ __('ربط بهذا الجهاز') }}</button>@endif
@@ -267,6 +267,14 @@
             const r = await lfeenPrint.test(d.printer, d.url, CFG);
             b.disabled = false; window.toast(r.message, r.ok ? 'success' : 'error');
             if (r.ok && d.printer.connection !== 'browser') setTimeout(() => location.reload(), 1200);
+            // الفشل يظهر في البطاقة فورًا كما سجّله الخادم: «متعطلة» وسببه
+            if (!r.ok) {
+                const card = b.closest('article'), badge = card?.querySelector('.badge');
+                if (badge) { badge.className = 'badge shrink-0 badge-bad'; badge.textContent = __('متعطلة'); }
+                let err = card?.querySelector('[data-print-error]');
+                if (card && !err) { err = document.createElement('div'); err.dataset.printError = ''; err.className = 'rounded-lg bg-rose-50 px-2 py-1.5 text-xs text-rose-700 dark:bg-rose-950 dark:text-rose-300'; card.querySelector('dl')?.append(err); }
+                if (err) err.textContent = r.message;
+            }
         });
     </script>
 </x-layouts.app>

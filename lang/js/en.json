@@ -1827,5 +1827,9 @@
     "بلا استلام ولا توصيل": "No pickup or delivery",
     "في صفحة الطلب وفي «مشترياتي الرقمية»": "On the order page and in “My digital purchases”",
     "المتاح :n فقط في هذه الفترة.": "Only :n available in this period.",
-    "الكمية المطلوبة أكبر من المتوفر في كل الفروع — قلّل الكمية.": "The quantity is more than all branches have — reduce it."
+    "الكمية المطلوبة أكبر من المتوفر في كل الفروع — قلّل الكمية.": "The quantity is more than all branches have — reduce it.",
+    "أكثر من طريقة: اختر الطريقة الثانية": "More than one method: choose the second method",
+    "متعطلة": "Failing",
+    "تعذر الوصول إلى الطابعة :h عبر وسيط الطباعة. تأكد أن الوسيط يعمل على هذا الجهاز وأن الطابعة موصولة بالشبكة.": "Could not reach the printer :h through the print agent. Make sure the agent is running on this device and the printer is on the network.",
+    "تعذرت الطباعة المباشرة. تأكد أن وسيط الطباعة يعمل على هذا الجهاز وأن الطابعة موصولة.": "Direct printing failed. Make sure the print agent is running on this device and the printer is connected."
 }

@@ -143,6 +143,8 @@ class PrintingTest extends TestCase
         $this->assertSame(['fallback', '/invoices/abc/print?autoprint=1', $this->register->id], [$job->status, $job->url, $job->cash_register_id]);
         $this->assertTrue($p->refresh()->failing());
         $this->assertSame('Connection refused', $p->last_error);
+        // الطابعة المتعطلة تظهر «متعطلة» بسببها في صفحة الطابعات (TAS-2886)
+        $this->get(route('printers.index'))->assertSee('data-print-error', false)->assertSee('Connection refused')->assertSee(__('متعطلة'));
         Alerts::forget($this->owner);
         $this->assertContains('printers_failing', array_column(Alerts::for($this->owner), 'key'));
 

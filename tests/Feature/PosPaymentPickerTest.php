@@ -55,7 +55,7 @@ class PosPaymentPickerTest extends TestCase
     public function test_payment_dialog_has_one_method_picker_instead_of_a_button_row(): void
     {
         $dialog = $this->dialog();
-        foreach (['id="qPick"', 'aria-haspopup="listbox"', 'id="qList"', 'role="listbox"', 'id="qSplit"', 'id="qAddPay"'] as $needle) {
+        foreach (['id="qPick"', 'aria-haspopup="listbox"', 'id="qList"', 'role="listbox"', 'id="qSplit"', 'id="qAddPay"', 'id="qMoreHint"'] as $needle) {
             $this->assertStringContainsString($needle, $dialog);
         }
         $this->assertStringNotContainsString('id="qMethods"', $dialog);

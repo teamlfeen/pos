@@ -722,6 +722,7 @@
             {{-- دفعة جزئية بالطريقة الحالية ثم طريقة أخرى للباقي (الشبكة تتكرر بأكثر من بطاقة) --}}
             <div id="qMore" class="flex flex-wrap items-center justify-between gap-2">
                 <button type="button" id="qAddPay" class="btn btn-ghost !px-3 !py-1.5 text-sm">{{ __('+ إضافة طريقة دفع أخرى') }}</button>
+                <span id="qMoreHint" class="hidden text-sm text-slate-500">{{ __('لباقي المبلغ: اختر عميلًا للدفع «على الحساب».') }}</span>
                 <button type="button" id="qNoteBtn" class="text-sm text-slate-500 hover:underline">{{ __('+ ملاحظة على الفاتورة') }}</button>
             </div>
             <div id="qNoteRow" class="hidden"><label class="label" for="qNote">{{ __('ملاحظة على الفاتورة') }}</label><input id="qNote" class="input" maxlength="500" autocomplete="off" placeholder="{{ __('تظهر في الفاتورة المطبوعة') }}"></div>
@@ -3023,7 +3024,8 @@
         let qm = 'cash', qTouched = false, qDraft = {details: {}, attachments: {}}, qDraftKey = null; // qDraft = حقول الطريقة ومرفقاتها في النافذة // qTouched = كتب الكاشير المبلغ المستلم نقدًا (يظهر للعميل)
         const preSum = () => pays.filter(isPre).reduce((s, p) => s + (+p.amount || 0), 0);
         const qDue = () => Math.max(0, Math.round((totals().total - preSum()) * 100) / 100);
-        const num = v => +String(v).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(',', '.');
+        // حرف أو نص غير رقمي يُعامل كصفر (لا «NaN» في الباقي أو المجموع)
+        const num = v => { const n = +String(v).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(',', '.'); return Number.isFinite(n) ? n : 0; };
         // فئات الريال: المبلغ نفسه ثم أقرب تقريب لأعلى بفئات 5/10/50/100/500
         function notes(due) {
             const set = new Set([due]);
@@ -3114,7 +3116,15 @@
         }
         // «+ إضافة طريقة دفع أخرى» يظهر فقط حين يكون المبلغ المكتوب أقل من المطلوب، ويختفي حين يغطيه (طلب حسن 02/12)
         function qAmt() { const m = QMx(qm).m; return m === 'cash' ? num($('qTender').value || 0) : m === 'card' ? num($('qCardAmt').value || 0) : m === 'transfer' ? num($('qTrAmt').value || 0) : qDue(); }
-        function qMoreSync() { const due = qDue(); $('qAddPay').classList.toggle('hidden', split || ['credit', 'link'].includes(QMx(qm).m) || due <= 0 || qAmt() + 0.004 >= due); }
+        // ولا يظهر حين لا توجد طريقة ثانية يمكن إضافتها، ويظهر بدله تلميح «على الحساب» إن كان يحتاج عميلًا فقط
+        const qOthers = () => qmList().filter(o => !o.solo && o.k !== qm).length + qExtras().length;
+        function qMoreSync() {
+            const due = qDue(), need = !split && !['credit', 'link'].includes(QMx(qm).m) && due > 0 && qAmt() + 0.004 < due, others = qOthers();
+            $('qAddPay').classList.toggle('hidden', !need || !others);
+            $('qMoreHint').classList.toggle('hidden', !need || !!others || !PAY_POL.credit || !!$('party').value);
+        }
+        // المبالغ أرقام فقط: يُحذف الحرف المكتوب فورًا
+        ['qTender', 'qCardAmt', 'qTrAmt'].forEach(id => $(id).addEventListener('input', e => { const v = e.target.value, c = v.replace(/[^0-9٠-٩.,٫]/g, ''); if (c !== v) e.target.value = c; }));
         ['qCardAmt', 'qTrAmt'].forEach(id => $(id).addEventListener('input', qMoreSync));
         // تجاهل المبالغ العشرية: خصم مبلغ على الفاتورة بقدر الكسر (مع تصحيح هللة التقريب إن لزم)
         const fracOf = () => { const t = r2(totals().total); return r2(t - Math.floor(t + 0.0001)); };
@@ -3217,14 +3227,14 @@
             ...(!$('lpBtn').classList.contains('hidden') && !pays.some(p => p.method === 'lfeen_points') ? [{a: 'lfeen_points', n: __('نقاط لفين'), sub: __('حتى') + ' ' + money(lfeenMax())}] : []),
             ...(!$('depBtn').classList.contains('hidden') && !pays.some(p => p.method === 'deposit') ? [{a: 'deposit', n: __('رصيد العميل'), sub: __('المتاح') + ' ' + money(depositOf())}] : []),
         ];
-        let qOpen = false, qAct = 0;
+        let qOpen = false, qAct = 0, qFromAdd = false; // qFromAdd = فُتحت القائمة من «+ إضافة طريقة دفع أخرى»: تُغلق بعد اختيار الطريقة الثانية
         function qPickRender() {
             const rows = splitRows(), x = QMx(qm);
             if (split && rows.length) {
                 const ks = [...new Set(rows.map(kOf))];
                 $('qPickIco').innerHTML = ico(ks.length > 1 ? 'split' : ks[0]);
                 $('qPickName').textContent = ks.map(k => QMx(k).k === k ? QMx(k).n : k).join(' + ');
-                $('qPickSub').textContent = (rows.length === 1 ? __('طريقة واحدة') : rows.length === 2 ? __('مقسّم على طريقتين') : __('مقسّم على :n طرق').replace(':n', rows.length));
+                $('qPickSub').textContent = (rows.length === 1 ? __('أكثر من طريقة: اختر الطريقة الثانية') : rows.length === 2 ? __('مقسّم على طريقتين') : __('مقسّم على :n طرق').replace(':n', rows.length));
             } else {
                 $('qPickIco').innerHTML = ico(x.k);
                 $('qPickName').textContent = x.n;
@@ -3252,7 +3262,7 @@
             $('qOpt' + qAct)?.scrollIntoView({block: 'nearest'});
         }
         function qListOpen(on = !qOpen) {
-            qOpen = on;
+            qOpen = on; if (!on) qFromAdd = false;
             $('qList').classList.toggle('hidden', !on); $('qPick').setAttribute('aria-expanded', on);
             if (on) {
                 const opts = qmList(), cur = split ? splitRows().map(kOf)[0] : qm;
@@ -3294,6 +3304,7 @@
                 addPay(el.dataset.act); if (split) renderPays(); return qPickRender();
             }
             const k = el.dataset.opt;
+            if (split && qFromAdd && !splitRows().some(p => kOf(p) === k)) { qListOpen(false); return qToggle(k); } // تظهر سطور التقسيم و«المتبقي» فورًا والتركيز على مبلغ السطر
             if (split) return qToggle(k);
             qListOpen(false); qMethod(k);
         }
@@ -3386,7 +3397,7 @@
             qMethod(QMx(qm).m === 'card' ? 'card' : qm !== 'cash' ? 'cash' : (qmList().find(x => x.k !== 'cash')?.k || 'cash'));
         }
         // «+ إضافة طريقة دفع أخرى»: يفتح القائمة باختيار أكثر من طريقة (الطريقة الحالية أول سطر)
-        $('qAddPay').addEventListener('click', () => { if (!split) splitPay(); qPickRender(); qListOpen(true); $('qPick').focus(); });
+        $('qAddPay').addEventListener('click', () => { if (!split) splitPay(); qPickRender(); qListOpen(true); qFromAdd = true; $('qPick').focus(); });
         $('qNoteBtn').addEventListener('click', () => { $('qNoteRow').classList.remove('hidden'); $('qNoteBtn').classList.add('hidden'); $('qNote').focus(); });
         $('qNote').addEventListener('input', () => { $('note').value = $('qNote').value; syncNote(); });
         $('qNote').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('payForm').requestSubmit(); } });

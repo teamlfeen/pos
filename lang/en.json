@@ -21015,5 +21015,6 @@
     "تغيّر هذا العنصر بعد التعديل، فلا يمكن اعتماده تلقائيًا. اطلب من المساعد إعادة التعديل.": "This item changed after the edit was made, so it cannot be approved automatically. Ask the assistant to make the edit again.",
     "حساب تجربة: الدفع بالمحاكي، ولا تُحصَّل مبالغ حقيقية": "Demo account: payments run on the simulator, and no real money is collected",
     "اسم المتجر بالإنجليزية": "Store name in English",
-    "يظهر في الواجهة الإنجليزية — اختياري": "Shown in the English interface — optional"
+    "يظهر في الواجهة الإنجليزية — اختياري": "Shown in the English interface — optional",
+    "لباقي المبلغ: اختر عميلًا للدفع «على الحساب».": "For the rest: choose a customer to pay «On account»."
 }

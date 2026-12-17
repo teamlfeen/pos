@@ -24,7 +24,9 @@ const config = () => {
 };
 
 // ===== وسيط الطباعة QZ Tray: يُحمَّل عند الحاجة فقط، والفشل يُتذكر 30 ثانية فلا ينتظر الكاشير في كل طباعة =====
-let qzLib = null, qzDown = 0;
+// qzReady = اكتملت المصافحة مع الوسيط (الشهادة والإصدار). مقبس فُتح مع خدمة أخرى على منفذ الوسيط ولم يُكمل المصافحة
+// يبدو «نشطًا» للمكتبة، فتنهار الطباعة بخطأ داخلي (versionCompare)؛ لذلك لا يُعتمد إلا اتصال اكتمل (TAS-2886)
+let qzLib = null, qzDown = 0, qzReady = false;
 const qz = async (cfg) => {
     if (Date.now() - qzDown < 30000) throw new Error(__('وسيط الطباعة غير متصل على هذا الجهاز.'));
     try {
@@ -35,10 +37,15 @@ const qz = async (cfg) => {
             qzLib.security.setCertificatePromise((resolve) => fetch(cfg.cert_url, { credentials: 'same-origin' }).then((r) => (r.ok ? r.text() : '')).then(resolve, () => resolve('')));
             qzLib.security.setSignaturePromise((req) => (resolve) => post(cfg.sign_url, { request: req }).then((r) => (r.ok ? r.text() : '')).then(resolve, () => resolve('')));
         }
-        if (!qzLib.websocket.isActive()) await Promise.race([qzLib.websocket.connect({ retries: 0, delay: 0 }), wait(3000).then(() => { throw new Error('timeout'); })]);
+        if (qzReady && qzLib.websocket.isActive()) return qzLib;
+        qzReady = false;
+        if (qzLib.websocket.isActive()) await Promise.race([qzLib.websocket.disconnect().catch(() => {}), wait(500)]);
+        await Promise.race([qzLib.websocket.connect({ retries: 0, delay: 0 }), wait(3000).then(() => { throw new Error('timeout'); })]);
+        qzReady = true;
         return qzLib;
     } catch (e) {
         qzDown = Date.now();
+        if (qzLib?.websocket.isActive()) qzLib.websocket.disconnect().catch(() => {}); // لا يبقى مقبس معلّق بلا مصافحة
         throw new Error(__('وسيط الطباعة غير متصل على هذا الجهاز.'));
     }
 };
@@ -85,7 +92,14 @@ const sized = (url, format) => {
 const withAutoprint = (url) => { const u = new URL(abs(url)); u.searchParams.set('autoprint', '1'); return u.href; };
 const withoutAutoprint = (url) => { const u = new URL(abs(url)); u.searchParams.delete('autoprint'); return u.href; };
 
-const log = (cfg, data) => { if (cfg?.log_url) post(cfg.log_url, { register: cfg.register, ...data }).catch(() => {}); };
+const log = (cfg, data) => (cfg?.log_url ? post(cfg.log_url, { register: cfg.register, ...data }).catch(() => {}) : Promise.resolve());
+// سبب الفشل للكاشير: رسائلنا كما هي، وأخطاء المكتبات والمتصفح البرمجية (TypeError…) تصير رسالة مفهومة لا نصًا خامًا بالإنجليزية (TAS-2886)
+const why = (e, printer) => {
+    if (e && !(e instanceof TypeError || e instanceof ReferenceError || e instanceof RangeError || e instanceof SyntaxError) && e.message) return String(e.message);
+    return printer?.connection === 'network'
+        ? __('تعذر الوصول إلى الطابعة :h عبر وسيط الطباعة. تأكد أن الوسيط يعمل على هذا الجهاز وأن الطابعة موصولة بالشبكة.').replace(':h', `${printer.host}:${+printer.port || 9100}`)
+        : __('تعذرت الطباعة المباشرة. تأكد أن وسيط الطباعة يعمل على هذا الجهاز وأن الطابعة موصولة.');
+};
 const DOC_NAMES = { invoice: 'الفاتورة', refund: 'المرتجع', voucher: 'السند', release_slip: 'ورقة الفسح', kitchen: 'تذكرة المطبخ', restaurant_bill: 'فاتورة الطاولة', label: 'الملصقات', z_report: 'تقرير الوردية', test: 'صفحة الاختبار' };
 
 /**
@@ -115,8 +129,8 @@ window.lfeenPrint = async (doc, url, opts = {}) => {
         } catch (e) {
             // الفشل لا يؤخر الكاشير: نافذة الطباعة فورًا وتنبيه بالسبب
             window.printDialog.open(withoutAutoprint(target)); // النافذة أولًا فيظهر التنبيه فوقها
-            window.toast?.(__('تعذرت الطباعة على «:p»: :e. فُتحت نافذة الطباعة.').replace(':p', printer.name).replace(':e', String(e.message || e).replace(/[.\s]+$/, '')), 'warning');
-            log(cfg, { ...base, status: 'fallback', via: 'dialog', error: String(e.message || e).slice(0, 400) });
+            window.toast?.(__('تعذرت الطباعة على «:p»: :e. فُتحت نافذة الطباعة.').replace(':p', printer.name).replace(':e', why(e, printer).replace(/[.\s]+$/, '')), 'warning');
+            log(cfg, { ...base, status: 'fallback', via: 'dialog', error: why(e, printer).slice(0, 400) });
             return 'fallback';
         }
     }
@@ -183,7 +197,7 @@ window.lfeenPrint.agent = (cfg) => {
             const { jobs = [] } = r.ok ? await r.json() : {};
             for (const j of jobs) {
                 let status = 'printed', error = null, via = null;
-                try { via = await direct(cfg, j.printer, j.url, j.copies || 1); } catch (e) { status = 'failed'; error = String(e.message || e).slice(0, 400); }
+                try { via = await direct(cfg, j.printer, j.url, j.copies || 1); } catch (e) { status = 'failed'; error = why(e, j.printer).slice(0, 400); }
                 await post(j.result_url, { status, error, via }).catch(() => {});
                 if (status === 'failed' && !warned[j.printer?.id]) {
                     warned[j.printer?.id] = true; setTimeout(() => delete warned[j.printer?.id], 60000);
@@ -220,8 +234,10 @@ window.lfeenPrint.test = async (printer, url, cfg) => {
         log(c, { ...base, status: 'printed', via });
         return { ok: true, message: __('طُبعت صفحة الاختبار على «:p».').replace(':p', printer.name) };
     } catch (e) {
-        log(c, { ...base, status: 'failed', error: String(e.message || e).slice(0, 400) });
-        return { ok: false, message: String(e.message || e) };
+        // يُسجَّل الفشل قبل الرد فتصير الطابعة «متعطلة» بسببه في الصفحة
+        const message = why(e, printer);
+        await log(c, { ...base, status: 'failed', error: message.slice(0, 400) });
+        return { ok: false, message };
     }
 };
 
@@ -254,7 +270,7 @@ window.lfeenPrint.drawer = async (cfgIn) => {
         }
         return { ok: true, message: __('أُرسل أمر فتح الدرج إلى «:p».').replace(':p', printer.name) };
     } catch (e) {
-        return { ok: false, message: String(e.message || e) };
+        return { ok: false, message: why(e, printer) };
     }
 };
 // حالة طابعة على هذا الجهاز: paired (مربوطة)، online (موصولة الآن أو الوسيط متصل)
