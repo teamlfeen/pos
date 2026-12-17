@@ -42,12 +42,19 @@ class ServiceOrders
     /** التاجر يلغي طلبًا لم يُدفع بعد */
     public static function cancel(ServiceOrder $order): bool
     {
-        if ($order->status !== 'awaiting_payment') {
-            return false;
-        }
-        $order->update(['status' => 'cancelled']);
+        // بعد القفل: دفع تأكد في اللحظة نفسها يبقى طلبًا مدفوعًا ولا يُلغى (BUG-4339)
+        $done = DB::transaction(function () use ($order) {
+            $locked = ServiceOrder::query()->lockForUpdate()->find($order->id);
+            if (! $locked || $locked->status !== 'awaiting_payment') {
+                return false;
+            }
+            $locked->update(['status' => 'cancelled']);
 
-        return true;
+            return true;
+        });
+        $order->refresh();
+
+        return $done;
     }
 
     /**

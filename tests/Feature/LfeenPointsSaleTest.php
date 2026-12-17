@@ -130,7 +130,18 @@ class LfeenPointsSaleTest extends TestCase
 
         // الانتهاء بعد 12 شهرًا: الدفعات الباقية (109 + 115) تنتهي على المنصة ولا تمس دفتر المتجر
         Carbon::setTestNow(now()->addMonths(13));
-        $this->assertSame(224, app(LfeenPointsService::class)->expire());
+        // استبدال في متجر آخر بعد أن قرأ الأمر الدفعات وقبل أن يقفل الحساب: لا يُخصم مرتين (BUG-4339)
+        $taken = 0;
+        LfeenPointTransaction::retrieved(function (LfeenPointTransaction $lot) use (&$taken) {
+            if (! $taken && (int) $lot->remaining > 0) {
+                $taken = (int) $lot->remaining;
+                DB::table('lfeen_point_transactions')->where('id', $lot->id)->update(['remaining' => 0]);
+                DB::table('customer_accounts')->where('id', $lot->customer_account_id)->decrement('lfeen_points', $taken);
+            }
+        });
+        $expired = app(LfeenPointsService::class)->expire();
+        $this->assertSame(224 - $taken, $expired);
+        $this->assertGreaterThan(0, $taken);
         $this->assertSame(0, $this->points());
         $this->assertEqualsWithDelta(11.2, $this->balance('lfeen_points_account'), 0.001);
     }

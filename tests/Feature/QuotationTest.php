@@ -337,4 +337,19 @@ class QuotationTest extends TestCase
         $this->assertSame('دفعة مقدمة 30% والباقي عند الاستلام', $offer->paymentTermsText());
         $this->get(route('quotations.print', $offer))->assertOk()->assertDontSee('استلمت الأصناف أعلاه كاملة')->assertSee('دفعة مقدمة 30% والباقي عند الاستلام');
     }
+
+    public function test_accept_on_a_stale_copy_does_not_revive_a_cancelled_quotation(): void
+    {
+        $q = $this->quote();
+        $stale = Quotation::find($q->id);
+        // الموظف ألغى العرض بعد أن فتح العميل رابطه وقبل أن يضغط «قبول» (BUG-4339)
+        Quotation::whereKey($q->id)->update(['status' => 'cancelled']);
+        try {
+            app(QuotationService::class)->accept($stale);
+            $this->fail('قُبل عرض ملغى');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertArrayHasKey('quotation', $e->errors());
+        }
+        $this->assertSame('cancelled', $q->fresh()->status);
+    }
 }

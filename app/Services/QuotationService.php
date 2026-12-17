@@ -139,15 +139,19 @@ class QuotationService
 
     public function accept(Quotation $q, string $via = 'staff'): Quotation
     {
-        if (! in_array($q->status, ['draft', 'sent'], true) || ($via === 'link' && ! $q->canRespond())) {
-            throw ValidationException::withMessages(['quotation' => __('لا يمكن قبول العرض الآن.')]);
-        }
-        if ($q->isExpired()) {
-            throw ValidationException::withMessages(['quotation' => __('انتهت صلاحية العرض — مدّد التاريخ أو انسخه لعرض جديد.')]);
-        }
-        $q->update(['status' => 'accepted', 'accepted_at' => now(), 'accepted_via' => $via]);
+        // بعد القفل: قبول العميل من الرابط لا يعيد عرضًا ألغاه الموظف أو رفضه في اللحظة نفسها (BUG-4339)
+        DB::transaction(function () use ($q, $via) {
+            $locked = Quotation::lockForUpdate()->findOrFail($q->id);
+            if (! in_array($locked->status, ['draft', 'sent'], true) || ($via === 'link' && ! $locked->canRespond())) {
+                throw ValidationException::withMessages(['quotation' => __('لا يمكن قبول العرض الآن.')]);
+            }
+            if ($locked->isExpired()) {
+                throw ValidationException::withMessages(['quotation' => __('انتهت صلاحية العرض — مدّد التاريخ أو انسخه لعرض جديد.')]);
+            }
+            $locked->update(['status' => 'accepted', 'accepted_at' => now(), 'accepted_via' => $via]);
+        });
 
-        return $q;
+        return $q->refresh();
     }
 
     public function reject(Quotation $q, ?string $reason, string $via = 'staff'): Quotation

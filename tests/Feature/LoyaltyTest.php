@@ -165,4 +165,25 @@ class LoyaltyTest extends TestCase
         $this->sale([['method' => 'points', 'amount' => 1], ['method' => 'cash', 'amount' => 229]])->assertUnprocessable();
         $this->assertSame(0, LoyaltyTransaction::count());
     }
+
+    public function test_expiry_does_not_deduct_points_spent_while_it_runs(): void
+    {
+        $this->sale([['method' => 'cash', 'amount' => 230]])->assertCreated();
+        $earned = $this->customer->fresh()->loyalty_points;
+        $this->assertGreaterThan(0, $earned);
+        Carbon::setTestNow(now()->addMonths(13));
+        // بيع استبدل النقاط بعد أن قرأ أمر الانتهاء الدفعات وقبل أن يقفل العميل (BUG-4339)
+        $spent = false;
+        LoyaltyTransaction::retrieved(function (LoyaltyTransaction $lot) use (&$spent) {
+            if (! $spent && (int) $lot->remaining > 0) {
+                $spent = true;
+                DB::table('loyalty_transactions')->where('id', $lot->id)->update(['remaining' => 0]);
+                DB::table('parties')->where('id', $lot->party_id)->decrement('loyalty_points', (int) $lot->remaining);
+            }
+        });
+        $this->assertSame(0, app(Loyalty::class)->expire());
+        $this->assertTrue($spent);
+        $this->assertSame(0, $this->customer->fresh()->loyalty_points);
+        $this->assertSame(0, LoyaltyTransaction::where('type', 'expire')->count());
+    }
 }

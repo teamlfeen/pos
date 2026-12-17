@@ -190,4 +190,24 @@ class CashbackTest extends TestCase
         $this->assertNull($card['cashback']);
         $this->assertSame(0, CashbackTransaction::count());
     }
+
+    public function test_expiry_does_not_deduct_cashback_spent_while_it_runs(): void
+    {
+        $this->configure();
+        $this->sale([['method' => 'cash', 'amount' => 230]])->assertCreated()->assertJson(['cashback_balance' => 23]);
+        Carbon::setTestNow(now()->addDays(31));
+        // بيع استبدل الرصيد بعد أن قرأ أمر الانتهاء الدفعات وقبل أن يقفل العميل (BUG-4339)
+        $spent = false;
+        CashbackTransaction::retrieved(function (CashbackTransaction $lot) use (&$spent) {
+            if (! $spent && (float) $lot->remaining > 0) {
+                $spent = true;
+                DB::table('cashback_transactions')->where('id', $lot->id)->update(['remaining' => 0]);
+                DB::table('parties')->where('id', $lot->party_id)->decrement('cashback_balance', (float) $lot->remaining);
+            }
+        });
+        $this->assertSame(0.0, (float) app(Cashback::class)->expire());
+        $this->assertTrue($spent);
+        $this->assertEqualsWithDelta(0, (float) $this->customer->fresh()->cashback_balance, 0.001);
+        $this->assertSame(0, CashbackTransaction::where('type', 'expire')->count());
+    }
 }

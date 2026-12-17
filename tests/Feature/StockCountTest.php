@@ -122,4 +122,19 @@ class StockCountTest extends TestCase
             $this->actingAs($limited)->post(route('stock-counts.store'), ['location_id' => $other->id, 'scope' => 'full'])->assertNotFound();
         }
     }
+
+    public function test_cancel_on_a_stale_copy_does_not_undo_an_approved_count(): void
+    {
+        $count = $this->start();
+        $stale = StockCount::find($count->id);
+        // اعتُمد الجرد (وتحركت كمياته) بعد أن فُتحت صفحته وقبل الضغط على «إلغاء» (BUG-4339)
+        StockCount::whereKey($count->id)->update(['status' => 'approved']);
+        try {
+            app(\App\Services\StockCountService::class)->cancel($stale, $this->owner);
+            $this->fail('أُلغي جرد معتمد');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertArrayHasKey('count', $e->errors());
+        }
+        $this->assertSame('approved', $count->fresh()->status);
+    }
 }

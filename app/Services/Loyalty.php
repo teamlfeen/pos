@@ -302,6 +302,11 @@ class Loyalty
             ->each(function ($lots, $partyId) use (&$count) {
                 DB::transaction(function () use ($lots, $partyId, &$count) {
                     $party = Party::lockForUpdate()->find($partyId);
+                    // الدفعات بعد القفل: استبدال تزامن مع الأمر استهلكها فلا تُخصم مرتين (BUG-4339)
+                    $lots = LoyaltyTransaction::whereKey($lots->modelKeys())->where('remaining', '>', 0)->lockForUpdate()->get();
+                    if ($lots->isEmpty()) {
+                        return;
+                    }
                     $points = (int) $lots->sum('remaining');
                     $value = round($lots->sum(fn ($l) => $l->remaining * (float) $l->unit_value), 2);
                     $lots->each(fn ($l) => $l->update(['remaining' => 0]));

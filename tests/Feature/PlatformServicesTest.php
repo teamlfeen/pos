@@ -231,4 +231,16 @@ class PlatformServicesTest extends TestCase
         $this->blade('<x-stat label="الإيراد" :value="$v" :money="true" />', ['v' => '1,047.00'])->assertSee('1,047.00');
         $this->blade('<x-stat label="الإيراد" :value="$v" :money="true" />', ['v' => 1047])->assertSee('1,047.00');
     }
+
+    public function test_cancel_on_a_stale_copy_keeps_an_order_paid_meanwhile(): void
+    {
+        $week = $this->ads()->packages()->first();
+        $this->actingAs($this->owner)->post(route('platform-services.store', $this->ads()), ['package' => $week->id, 'brief' => $this->brief()])->assertRedirect();
+        $stale = ServiceOrder::sole();
+        // الدفع تأكد بعد أن قرأ التاجر الطلب «بانتظار الدفع» وقبل أن يُلغيه (BUG-4339)
+        ServiceOrder::whereKey($stale->id)->update(['status' => 'new', 'paid_at' => now()]);
+        $this->assertFalse(\App\Platform\ServiceOrders::cancel($stale));
+        $this->assertSame('new', $stale->status);
+        $this->assertSame('new', ServiceOrder::find($stale->id)->status);
+    }
 }

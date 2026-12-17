@@ -109,8 +109,13 @@ class Changes
 
     public static function reject(McpChange $change, User $by): void
     {
-        self::assertStatus($change, 'pending');
-        $change->forceFill(['status' => 'rejected', 'decided_by' => $by->id, 'decided_at' => now()])->save();
+        // بعد القفل: تعديل اعتُمد وطُبّق في اللحظة نفسها لا يُسجَّل «مرفوضًا» فيضيع التراجع عنه (BUG-4339)
+        DB::transaction(function () use ($change, $by) {
+            $locked = McpChange::lockForUpdate()->findOrFail($change->id);
+            self::assertStatus($locked, 'pending');
+            $locked->forceFill(['status' => 'rejected', 'decided_by' => $by->id, 'decided_at' => now()])->save();
+        });
+        $change->refresh();
     }
 
     /** التراجع يعيد «قبل»، بشرط ألا يكون الهدف قد تغيّر بعد التعديل (وإلا يضيع ما بعده) */

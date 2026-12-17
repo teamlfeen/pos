@@ -147,6 +147,11 @@ class LfeenPointsService
             ->each(function ($lots, $accountId) use (&$total) {
                 DB::transaction(function () use ($lots, $accountId, &$total) {
                     $account = CustomerAccount::lockForUpdate()->find($accountId);
+                    // الدفعات بعد القفل: استبدال تزامن مع الأمر استهلكها فلا تُخصم مرتين (BUG-4339)
+                    $lots = LfeenPointTransaction::whereKey($lots->modelKeys())->where('remaining', '>', 0)->lockForUpdate()->get();
+                    if ($lots->isEmpty()) {
+                        return;
+                    }
                     $points = (int) $lots->sum('remaining');
                     $lots->each(fn ($l) => $l->update(['remaining' => 0]));
                     $account->decrement('lfeen_points', $points);

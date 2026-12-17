@@ -141,8 +141,7 @@ class DeliveryApps
 
     public function reject(DeliveryOrder $order, ?User $user, string $reason): DeliveryOrder
     {
-        $this->assertStatus($order, ['new']);
-        $order->fill(['status' => 'rejected', 'cancelled_at' => now(), 'user_id' => $user?->id, 'reason' => mb_substr($reason, 0, 200)])->save();
+        $this->transition($order, ['new'], ['status' => 'rejected', 'cancelled_at' => now(), 'user_id' => $user?->id, 'reason' => mb_substr($reason, 0, 200)]);
         $this->push($order, 'rejected', $reason);
 
         return $order;
@@ -150,8 +149,7 @@ class DeliveryApps
 
     public function ready(DeliveryOrder $order, ?User $user = null): DeliveryOrder
     {
-        $this->assertStatus($order, ['accepted']);
-        $order->fill(['status' => 'ready', 'ready_at' => now()])->save();
+        $this->transition($order, ['accepted'], ['status' => 'ready', 'ready_at' => now()]);
         $this->push($order, 'ready');
 
         return $order;
@@ -231,26 +229,29 @@ class DeliveryApps
     }
 
     /** المنصة ألغت الطلب: يُلغى طلب المطعم وما وصل المطبخ بتذكرة إلغاء. المفوتر يبقى وفاتورته تُرتجع يدويًا */
-    public function cancelled(DeliveryOrder $order, string $reason): DeliveryOrder
+    public function cancelled(DeliveryOrder $order, string $reason, ?array $allowed = null): DeliveryOrder
     {
-        if (in_array($order->status, ['cancelled', 'rejected'], true)) {
-            return $order;
-        }
-        DB::transaction(function () use ($order, $reason) {
-            if ($order->restaurant_order_id && ($r = RestaurantOrder::query()->whereKey($order->restaurant_order_id)->where('status', 'open')->first())) {
+        DB::transaction(function () use ($order, $reason, $allowed) {
+            // الحالة وطلب المطعم والفاتورة من الصف المقفول: قبول أو فوترة تزامنا مع الإلغاء لا يضيعان (BUG-4339)
+            $o = DeliveryOrder::query()->lockForUpdate()->findOrFail($order->id);
+            if ($allowed) {
+                $this->assertStatus($o, $allowed);
+            } elseif (in_array($o->status, ['cancelled', 'rejected'], true)) {
+                return;
+            }
+            if ($o->restaurant_order_id && ($r = RestaurantOrder::query()->whereKey($o->restaurant_order_id)->where('status', 'open')->first())) {
                 $this->restaurant->cancel($r, null);
             }
-            $order->fill(['status' => $order->invoice_id ? $order->status : 'cancelled', 'cancelled_at' => now(), 'reason' => mb_substr($reason, 0, 200)])->save();
+            $o->fill(['status' => $o->invoice_id ? $o->status : 'cancelled', 'cancelled_at' => now(), 'reason' => mb_substr($reason, 0, 200)])->save();
         });
 
-        return $order;
+        return $order->refresh();
     }
 
     /** إلغاء من الفرع بعد القبول (نفد صنف، عطل): يُلغى طلب المطعم ويصل الإلغاء المنصة */
     public function cancel(DeliveryOrder $order, User $user, string $reason): DeliveryOrder
     {
-        $this->assertStatus($order, ['accepted', 'ready']);
-        $this->cancelled($order, $reason);
+        $this->cancelled($order, $reason, ['accepted', 'ready']);
         $order->forceFill(['user_id' => $user->id])->save();
         $this->push($order, 'cancelled', $reason);
 
@@ -351,6 +352,17 @@ class DeliveryApps
 
             return false;
         }
+    }
+
+    /** ينقل الطلب من حالة مسموحة بعد قفل صفه، ثم يحدّث النسخة الممرَّرة (BUG-4339) */
+    private function transition(DeliveryOrder $order, array $allowed, array $fields): void
+    {
+        DB::transaction(function () use ($order, $allowed, $fields) {
+            $o = DeliveryOrder::query()->lockForUpdate()->findOrFail($order->id);
+            $this->assertStatus($o, $allowed);
+            $o->fill($fields)->save();
+        });
+        $order->refresh();
     }
 
     private function assertStatus(DeliveryOrder $order, array $allowed): void

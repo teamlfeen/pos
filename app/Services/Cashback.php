@@ -188,6 +188,11 @@ class Cashback
             ->each(function ($lots, $partyId) use (&$total) {
                 DB::transaction(function () use ($lots, $partyId, &$total) {
                     $party = Party::lockForUpdate()->find($partyId);
+                    // الدفعات بعد القفل: استبدال تزامن مع الأمر استهلكها فلا تُخصم مرتين (BUG-4339)
+                    $lots = CashbackTransaction::whereKey($lots->modelKeys())->where('remaining', '>', 0)->lockForUpdate()->get();
+                    if ($lots->isEmpty()) {
+                        return;
+                    }
                     $amount = round((float) $lots->sum('remaining'), 2);
                     $lots->each(fn ($l) => $l->update(['remaining' => 0]));
                     $party->decrement('cashback_balance', $amount);

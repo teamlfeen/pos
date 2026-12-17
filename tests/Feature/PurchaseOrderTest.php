@@ -297,4 +297,31 @@ class PurchaseOrderTest extends TestCase
         $b = \App\Models\PartyAddress::create(['party_id' => $other->id, 'kind' => 'branch', 'label' => 'غريب']);
         $this->assertNull($this->order(['supplier_branch_id' => $b->id])->supplier_branch_id);
     }
+
+    public function test_cancel_send_and_edit_on_a_stale_copy_respect_a_receipt_saved_meanwhile(): void
+    {
+        $po = $this->order();
+        [$ia] = $po->items->all();
+        $stale = PurchaseOrder::with('items')->find($po->id);
+        // استُلم الأمر كاملًا بعد أن فُتحت صفحته وقبل الضغط (BUG-4339)
+        DB::table('purchase_order_items')->where('purchase_order_id', $po->id)->update(['received_quantity' => DB::raw('quantity')]);
+        DB::table('purchase_orders')->where('id', $po->id)->update(['status' => 'received']);
+        $service = app(\App\Services\PurchaseOrderService::class);
+        $this->actingAs($this->owner);
+        foreach ([
+            fn () => $service->cancel($stale, 'المورد تأخر'),
+            fn () => $service->send($stale),
+            fn () => $service->save($stale, ['party_id' => $this->supplier->id, 'location_id' => $this->loc->id, 'items' => [['product_id' => $this->a->id, 'quantity' => 1, 'unit_cost' => 12]]], $this->owner),
+        ] as $race) {
+            try {
+                $race();
+                $this->fail('تغيّر أمر شراء مستلَم');
+            } catch (\Illuminate\Validation\ValidationException $e) {
+                $this->assertArrayHasKey('order', $e->errors());
+            }
+        }
+        $this->assertSame('received', $po->fresh()->status);
+        $this->assertSame(2, $po->items()->count());
+        $this->assertEqualsWithDelta(10, (float) $ia->fresh()->received_quantity, 0.001);
+    }
 }

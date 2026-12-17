@@ -133,8 +133,13 @@ class StockCountService
 
     public function cancel(StockCount $count, User $user): void
     {
-        $this->assertOpen($count);
-        $count->update(['status' => 'cancelled', 'cancelled_by' => $user->id, 'cancelled_at' => now()]);
+        // بعد القفل: جرد اعتُمد في اللحظة نفسها (وتحركت كمياته) لا يصير «ملغى» (BUG-4339)
+        DB::transaction(function () use ($count, $user) {
+            $locked = StockCount::lockForUpdate()->findOrFail($count->id);
+            $this->assertOpen($locked);
+            $locked->update(['status' => 'cancelled', 'cancelled_by' => $user->id, 'cancelled_at' => now()]);
+        });
+        $count->refresh();
     }
 
     /** صافي حركة كل صنف في الموقع بعد بدء الجرد (بيع/تحويل…) — للتنبيه فقط */

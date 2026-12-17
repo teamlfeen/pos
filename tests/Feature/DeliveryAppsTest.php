@@ -286,4 +286,40 @@ class DeliveryAppsTest extends TestCase
         $this->actingAs($other)->put(route('restaurant.delivery-apps.update', $c), ['branch_id' => $c->branch_id, 'platform' => 'jahez', 'connector' => 'direct', 'prep_minutes' => 5])->assertNotFound();
         $this->assertSame('new', $order->fresh()->status);
     }
+
+    public function test_ready_cancel_and_reject_read_the_locked_order_so_a_racing_pickup_is_not_invoiced_twice(): void
+    {
+        $apps = app(\App\Delivery\DeliveryApps::class);
+        $c = $this->channel();
+        $this->deliverect($c);
+        $order = DeliveryOrder::sole();
+        $this->actingAs($this->owner)->post(route('restaurant.delivery.accept', $order))->assertRedirect();
+        // المطبخ أنهى الطلب والكاشير سلّمه في اللحظة نفسها (BUG-4339): نسخة المطبخ قديمة «مقبول»
+        $stale = DeliveryOrder::find($order->id);
+        $this->actingAs($this->owner)->post(route('restaurant.delivery.complete', $order), ['cash_register_id' => $this->register->id])->assertSessionHas('status');
+        foreach ([fn () => $apps->ready($stale), fn () => $apps->cancel($stale, $this->owner, 'نفد صنف')] as $race) {
+            try {
+                $race();
+                $this->fail('تغيّرت حالة طلب مفوتر');
+            } catch (\Illuminate\Validation\ValidationException $e) {
+                $this->assertArrayHasKey('status', $e->errors());
+            }
+        }
+        $this->assertSame('completed', $order->fresh()->status);
+        $this->actingAs($this->owner)->post(route('restaurant.delivery.complete', $order), ['cash_register_id' => $this->register->id])->assertSessionHasErrors('status');
+        $this->assertSame(1, Invoice::where('meta->delivery->order', $order->display_id)->count());
+
+        // رفض بنسخة قديمة «جديد» بعد أن قُبل الطلب: يبقى مقبولًا وطلب المطبخ مفتوحًا
+        $this->deliverect($c, ['_id' => 'dlv-2', 'channelOrderDisplayId' => 'B7']);
+        $second = DeliveryOrder::where('external_id', 'dlv-2')->sole();
+        $old = DeliveryOrder::find($second->id);
+        $this->actingAs($this->owner)->post(route('restaurant.delivery.accept', $second))->assertRedirect();
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        try {
+            $apps->reject($old, $this->owner, 'مشغول');
+        } finally {
+            $this->assertSame('accepted', $second->fresh()->status);
+            $this->assertSame('open', RestaurantOrder::find($second->fresh()->restaurant_order_id)->status);
+        }
+    }
 }

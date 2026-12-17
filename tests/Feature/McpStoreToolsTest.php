@@ -228,4 +228,20 @@ class McpStoreToolsTest extends TestCase
         $this->assertStringNotContainsString('AAAA', json_encode($log->toArray()));
         $this->assertTrue($this->tool($token, 'undo_change', ['change' => $log->public_id])['error']);
     }
+
+    public function test_rejecting_a_stale_copy_keeps_a_change_approved_meanwhile(): void
+    {
+        $token = $this->connect(['store.manage'], true);
+        $r = $this->tool($token, 'create_store', ['name' => 'متجر واو', 'slug' => 'waw']);
+        $stale = McpChange::where('public_id', $r['data']['change_id'])->first();
+        // اعتُمد التعديل وطُبّق من جهاز آخر قبل أن يضغط المالك «رفض» بنسخة قديمة (BUG-4339)
+        $this->actingAs($this->owner)->post(route('ai-assistants.changes', $stale), ['action' => 'approve'])->assertRedirect();
+        try {
+            \App\Mcp\Changes::reject($stale, $this->owner);
+            $this->fail('رُفض تعديل مطبَّق');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('applied', McpChange::find($stale->id)->status);
+        }
+        $this->assertTrue(OnlineStore::where('slug', 'waw')->exists());
+    }
 }

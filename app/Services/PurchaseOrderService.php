@@ -144,6 +144,11 @@ class PurchaseOrderService
                     'order_date' => $d['order_date'] ?? now(config('app.display_timezone'))->toDateString(),
                 ]);
             } else {
+                // بعد القفل: أمر استُلم أو أُلغي في اللحظة نفسها لا تُستبدل بنوده (BUG-4339)
+                $po = $this->lock($po);
+                if (! $po->isEditable()) {
+                    throw ValidationException::withMessages(['order' => __('أمر الشراء :status — لا يمكن تعديله.', ['status' => __(PurchaseOrder::STATUSES[$po->status])])]);
+                }
                 $po->update($fields + (isset($d['order_date']) ? ['order_date' => $d['order_date']] : []));
                 $po->items()->delete();
             }
@@ -191,11 +196,17 @@ class PurchaseOrderService
 
     public function send(PurchaseOrder $po): PurchaseOrder
     {
-        if (! in_array($po->status, ['draft', 'sent'], true)) {
-            throw ValidationException::withMessages(['order' => __('أمر الشراء :status.', ['status' => __(PurchaseOrder::STATUSES[$po->status])])]);
-        }
-        $first = $po->status === 'draft';
-        $po->update(['status' => 'sent', 'sent_at' => $po->sent_at ?? now(), 'public_token' => $po->public_token ?? Str::random(40)]);
+        $first = DB::transaction(function () use ($po) {
+            $locked = $this->lock($po);
+            if (! in_array($locked->status, ['draft', 'sent'], true)) {
+                throw ValidationException::withMessages(['order' => __('أمر الشراء :status.', ['status' => __(PurchaseOrder::STATUSES[$locked->status])])]);
+            }
+            $first = $locked->status === 'draft';
+            $locked->update(['status' => 'sent', 'sent_at' => $locked->sent_at ?? now(), 'public_token' => $locked->public_token ?? Str::random(40)]);
+
+            return $first;
+        });
+        $po->refresh();
         if ($first && ! MailService::$paused) {
             app(MailService::class)->auto('purchase_order', $po); // إن فُعّل في إعدادات البريد وللمورد بريد
         }
@@ -257,13 +268,17 @@ class PurchaseOrderService
 
     public function cancel(PurchaseOrder $po, ?string $reason): PurchaseOrder
     {
-        if (! in_array($po->status, ['draft', 'sent', 'partial'], true)) {
-            throw ValidationException::withMessages(['order' => __('أمر الشراء :status.', ['status' => __(PurchaseOrder::STATUSES[$po->status])])]);
-        }
-        // بعد استلام جزئي: الباقي يتقفل والأمر «مغلق»
-        $po->update(['status' => $po->status === 'partial' ? 'closed' : 'cancelled', 'close_reason' => $reason]);
+        DB::transaction(function () use ($po, $reason) {
+            // الحالة بعد القفل: استلام تزامن مع الإلغاء يجعل الأمر «مغلقًا» لا «ملغى» (BUG-4339)
+            $locked = $this->lock($po);
+            if (! in_array($locked->status, ['draft', 'sent', 'partial'], true)) {
+                throw ValidationException::withMessages(['order' => __('أمر الشراء :status.', ['status' => __(PurchaseOrder::STATUSES[$locked->status])])]);
+            }
+            // بعد استلام جزئي: الباقي يتقفل والأمر «مغلق»
+            $locked->update(['status' => $locked->status === 'partial' ? 'closed' : 'cancelled', 'close_reason' => $reason]);
+        });
 
-        return $po;
+        return $po->refresh();
     }
 
     /** أصناف وصلت حد الطلب في موقع: الكمية المقترحة ترجّع الرصيد لضعف حد الطلب */
