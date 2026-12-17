@@ -13,7 +13,7 @@
         <a href="{{ route('online-stores.index') }}" class="btn btn-ghost">{{ __('المتاجر') }}</a>
         <a href="{{ route('online-stores.design', $store) }}" class="btn btn-ghost">{{ __('تصميم المتجر') }}</a>
         <a href="{{ $store->url() }}" target="_blank" class="btn btn-ghost">{{ __('فتح المتجر') }} ↗</a>
-        <button type="button" class="btn btn-primary" onclick="pbOpen(@js($new))" data-new-banner>+ {{ __('بنر جديد') }}</button>
+        @if (auth()->user()->canRoute('online-stores.banners.store', 'POST'))<button type="button" class="btn btn-primary" onclick="pbOpen(@js($new))" data-new-banner>+ {{ __('بنر جديد') }}</button>@endif
     </x-slot:actions>
 
     <div class="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
@@ -66,7 +66,7 @@
                     </tr>
                 @empty
                     <x-empty-row :cols="8">{{ __('لا توجد بنرات إعلانية بعد.') }}
-                        <x-slot:action><button type="button" class="btn btn-primary" onclick="pbOpen(@js($new))">+ {{ __('بنر جديد') }}</button></x-slot:action>
+                        <x-slot:action>@if (auth()->user()->canRoute('online-stores.banners.store', 'POST'))<button type="button" class="btn btn-primary" onclick="pbOpen(@js($new))">+ {{ __('بنر جديد') }}</button>@endif</x-slot:action>
                     </x-empty-row>
                 @endforelse
             </tbody>

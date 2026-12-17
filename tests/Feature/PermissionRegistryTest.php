@@ -148,6 +148,30 @@ class PermissionRegistryTest extends TestCase
         $this->actingAs($creator)->get($pos)->assertOk()->assertSee('CAN_ADD = true', false);
     }
 
+    public function test_add_and_import_buttons_follow_their_actions_including_the_empty_state(): void
+    {
+        // TAS-2675: دور «عرض وتعديل» كان يرى «+ صنف» و«استيراد» في الحالة الفارغة فيرجع الحفظ 403
+        $add = 'openProduct({type: "stock"';
+        $import = route('imports.index', ['type' => 'products']);
+        $empty = route('products');
+        \App\Models\Product::withoutGlobalScopes()->where('establishment_id', $this->owner->establishment_id)->update(['deleted_at' => now()]);
+        $pages = [
+            [route('customers'), 'openForm("dlg-customer")', ['parties.view'], 'parties.create'],
+            [route('influencers.index'), "openForm('dlg-inf'", ['influencers.view'], 'influencers.create'],
+            [route('quotations.index'), route('quotations.create'), ['quotations.view'], 'quotations.create'],
+        ];
+
+        $editor = $this->userWith(Permissions::compile(['products.view', 'products.edit']), 'محرر أصناف');
+        $this->actingAs($editor)->get($empty)->assertOk()->assertSee('لا توجد أصناف بعد')->assertDontSee($add, false)->assertDontSee($import, false);
+        $creator = $this->userWith(Permissions::compile(['products.view', 'products.create', 'imports.view']), 'منشئ أصناف');
+        $this->actingAs($creator)->get($empty)->assertOk()->assertSee($add, false)->assertSee($import, false);
+
+        foreach ($pages as [$url, $button, $view, $create]) {
+            $this->actingAs($this->userWith(Permissions::compile($view), 'عرض '.$create))->get($url)->assertOk()->assertDontSee($button, false);
+            $this->actingAs($this->userWith(Permissions::compile([...$view, $create]), 'إضافة '.$create))->get($url)->assertOk()->assertSee($button, false);
+        }
+    }
+
     public function test_roles_table_sorts_by_its_columns(): void
     {
         Role::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'أ مراجع', 'permissions' => Permissions::compile(['purchases.view'])]);

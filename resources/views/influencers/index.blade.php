@@ -6,7 +6,7 @@
 <x-layouts.app :title="__('المؤثرون والتسويق بالعمولة')">
     <x-slot:actions>
         <a href="{{ route('influencers.export-all', $q) }}" class="btn btn-ghost">{{ __('تصدير CSV') }}</a>
-        <button type="button" class="btn btn-primary" onclick="openForm('dlg-inf', {code_mode: 'new', commission_type: 'percent', commission_value: 10, discount: 10, is_active: 1})">+ {{ __('مؤثر جديد') }}</button>
+        @if (auth()->user()->canRoute('influencers.store', 'POST'))<button type="button" class="btn btn-primary" onclick="openForm('dlg-inf', {code_mode: 'new', commission_type: 'percent', commission_value: 10, discount: 10, is_active: 1})">+ {{ __('مؤثر جديد') }}</button>@endif
     </x-slot:actions>
     <form class="mb-4 flex flex-wrap items-center gap-2">
         <x-date-range :from="$from" :to="$to" submit class="w-64" />
@@ -42,7 +42,7 @@
                     </tr>
                 @empty
                     <x-empty-row :cols="10">{{ __('لا يوجد مؤثرون بعد.') }}
-                        <x-slot:action><button type="button" class="btn btn-primary" onclick="openForm('dlg-inf', {code_mode: 'new', commission_type: 'percent', commission_value: 10, discount: 10, is_active: 1})">+ {{ __('مؤثر جديد') }}</button></x-slot:action>
+                        <x-slot:action>@if (auth()->user()->canRoute('influencers.store', 'POST'))<button type="button" class="btn btn-primary" onclick="openForm('dlg-inf', {code_mode: 'new', commission_type: 'percent', commission_value: 10, discount: 10, is_active: 1})">+ {{ __('مؤثر جديد') }}</button>@endif</x-slot:action>
                     </x-empty-row>
                 @endforelse
             </tbody>

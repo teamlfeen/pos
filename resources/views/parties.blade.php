@@ -9,10 +9,11 @@
     $edit = fn ($party) => json_encode($party->formValues($role));
     $birthdays ??= collect();
     $est = auth()->user()->establishment;
+    $canCreate = auth()->user()->canRoute('parties.store', 'POST');
     $bdWhen = fn ($b) => ($b['days'] === 0 ? __('اليوم') : ($b['days'] === 1 ? __('غدًا') : __('بعد :days أيام', ['days' => $b['days']]))).' · '.$b['date']->format('m-d');
 @endphp
 <x-layouts.app :title="$customer ? __('العملاء') : __('الموردين')">
-    <x-slot:actions>@can($customer ? 'sell' : 'purchase')<a href="{{ route('imports.index', ['type' => $customer ? 'customers' : 'suppliers']) }}" class="btn btn-ghost">{{ __('استيراد') }}</a>@endcan<button type="button" class="btn btn-primary" onclick='openForm("{{ $dlg }}")'>+ {{ $customer ? __('عميل') : __('مورد') }}</button></x-slot:actions>
+    <x-slot:actions>@if (auth()->user()->can($customer ? 'sell' : 'purchase') && auth()->user()->canRoute('imports.index'))<a href="{{ route('imports.index', ['type' => $customer ? 'customers' : 'suppliers']) }}" class="btn btn-ghost">{{ __('استيراد') }}</a>@endif @if ($canCreate)<button type="button" class="btn btn-primary" onclick='openForm("{{ $dlg }}")'>+ {{ $customer ? __('عميل') : __('مورد') }}</button>@endif</x-slot:actions>
     @if ($customer)
         @include('partials.addon-suggest', ['only' => ['deposits', 'price_lists'], 'where' => 'customers'])
     @endif
@@ -118,7 +119,7 @@
                     </td>
                 </tr>
             @empty
-                <x-empty-row :cols="$customer ? 11 : 10" :icon="$customer ? 'users' : 'truck'" :hint="$customer ? __('أضف عملاءك أو استوردهم، أو سجّلهم أثناء البيع.') : __('أضف مورديك لتسجيل المشتريات وأوامر الشراء.')">{{ $customer ? __('لا يوجد عملاء بعد') : __('لا يوجد موردون بعد') }}<x-slot:action><button type="button" class="btn btn-primary" onclick='openForm("{{ $dlg }}")'>+ {{ $customer ? __('عميل') : __('مورد') }}</button></x-slot:action></x-empty-row>
+                <x-empty-row :cols="$customer ? 11 : 10" :icon="$customer ? 'users' : 'truck'" :hint="$customer ? __('أضف عملاءك أو استوردهم، أو سجّلهم أثناء البيع.') : __('أضف مورديك لتسجيل المشتريات وأوامر الشراء.')">{{ $customer ? __('لا يوجد عملاء بعد') : __('لا يوجد موردون بعد') }}<x-slot:action>@if ($canCreate)<button type="button" class="btn btn-primary" onclick='openForm("{{ $dlg }}")'>+ {{ $customer ? __('عميل') : __('مورد') }}</button>@endif</x-slot:action></x-empty-row>
             @endforelse
             </tbody>
         </table>
