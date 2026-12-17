@@ -47,6 +47,32 @@ class PurchaseRequestTest extends TestCase
         return PurchaseRequest::with('items')->latest('id')->first();
     }
 
+    /** قرار على نسخة قديمة من الطلب (جهازان في اللحظة نفسها) لا يكتب فوق القرار المحفوظ */
+    public function test_a_decision_on_a_stale_copy_does_not_overwrite_the_saved_status(): void
+    {
+        $svc = app(\App\Services\PurchaseRequestService::class);
+        $req = $this->request([['product_id' => $this->a->id, 'quantity' => 5]]);
+        $stale = PurchaseRequest::with('items')->find($req->id);
+        $svc->cancel($req, $this->cashier);
+        try {
+            $svc->approve($stale, $this->owner);
+            $this->fail('اعتُمد طلب ألغاه صاحبه');
+        } catch (\Illuminate\Validation\ValidationException) {
+        }
+        $this->assertSame('cancelled', $req->fresh()->status);
+
+        // إلغاء بنسخة قرأها صاحبها قبل الاعتماد: يُرد ويبقى الطلب معتمدًا
+        $req2 = $this->request([['product_id' => $this->a->id, 'quantity' => 5]]);
+        $stale2 = PurchaseRequest::with('items')->find($req2->id);
+        $svc->approve($req2, $this->owner);
+        try {
+            $svc->cancel($stale2, $this->cashier);
+            $this->fail('أُلغي طلب معتمد');
+        } catch (\Illuminate\Validation\ValidationException) {
+        }
+        $this->assertSame('approved', $req2->fresh()->status);
+    }
+
     public function test_staff_requests_reviewer_approves_with_less_and_merges_into_one_purchase_order(): void
     {
         $r1 = $this->request([['product_id' => $this->a->id, 'quantity' => 10, 'note' => 'أزرق'], ['product_id' => $this->b->id, 'quantity' => 4]]);
