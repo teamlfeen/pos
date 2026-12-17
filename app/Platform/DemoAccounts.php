@@ -2,21 +2,28 @@
 
 namespace App\Platform;
 
+use App\Models\Branch;
 use App\Models\Brand;
 use App\Models\CashRegister;
 use App\Models\Category;
+use App\Models\Establishment;
 use App\Models\Invoice;
 use App\Models\OnlineStore;
 use App\Models\Party;
 use App\Models\Plan;
 use App\Models\Product;
+use App\Models\Quotation;
 use App\Models\RentalItem;
+use App\Models\SerialNumber;
 use App\Models\User;
+use App\Models\VehicleLead;
+use App\Services\QuotationService;
 use App\Services\RegisterSessionService;
 use App\Services\RentalCatalog;
 use App\Services\Rentals;
 use App\Services\SaleService;
 use App\Services\StockService;
+use App\Services\StoreLook;
 use App\Support\ActivityCatalog;
 use App\Support\ProductImage;
 use App\Support\StoreDomain;
@@ -166,7 +173,7 @@ class DemoAccounts
     {
         $names = ['عبدالرحمن السالم', 'سارة المالكي', 'ناصر الحربي', 'منى العمري', 'يوسف الجهني'];
 
-        return array_map(fn ($name, $i) => Party::create(['establishment_id' => $estId, 'kind' => 'person', 'code' => 'C-'.str_pad((string) ($i + 1), 4, '0', STR_PAD_LEFT), 'name' => $name,
+        return array_map(fn ($name, $i) => Party::create(['establishment_id' => $estId, 'kind' => 'individual', 'code' => 'C-'.str_pad((string) ($i + 1), 4, '0', STR_PAD_LEFT), 'name' => $name,
             'is_customer' => true, 'phone' => '05'.(55100200 + $i * 1111)]), $names, array_keys($names));
     }
 
@@ -311,11 +318,11 @@ class DemoAccounts
             $this->carSales($register, $owner, $cars);
             $added = true;
         }
-        if (! \App\Models\VehicleLead::where('establishment_id', $est->id)->exists()) {
+        if (! VehicleLead::where('establishment_id', $est->id)->exists()) {
             $this->leads($est->id);
             $added = true;
         }
-        if (! \App\Models\Quotation::where('establishment_id', $est->id)->exists()) {
+        if (! Quotation::where('establishment_id', $est->id)->exists()) {
             $this->quotations($register, $owner);
             $added = true;
         }
@@ -342,15 +349,15 @@ class DemoAccounts
      *
      * @return bool هل تغيّر شيء
      */
-    public function hideUnreal(\App\Models\Establishment $est): bool
+    public function hideUnreal(Establishment $est): bool
     {
         $phone = self::NO_PHONE;
         $other = fn ($q) => $q->whereNull('phone')->orWhere('phone', '!=', $phone);
         $n = User::where('establishment_id', $est->id)->where($other)->update(['phone' => $phone])
             + Party::where('establishment_id', $est->id)->where($other)->update(['phone' => $phone])
-            + \App\Models\Branch::where('establishment_id', $est->id)->where(fn ($q) => $q->where($other)->orWhereNotNull('whatsapp'))->update(['phone' => $phone, 'whatsapp' => null])
-            + \App\Models\VehicleLead::where('establishment_id', $est->id)->where('phone', '!=', $phone)->update(['phone' => $phone])
-            + \App\Models\Quotation::where('establishment_id', $est->id)->whereNotNull('buyer_phone')->where('buyer_phone', '!=', $phone)->update(['buyer_phone' => $phone]);
+            + Branch::where('establishment_id', $est->id)->where(fn ($q) => $q->where($other)->orWhereNotNull('whatsapp'))->update(['phone' => $phone, 'whatsapp' => null])
+            + VehicleLead::where('establishment_id', $est->id)->where('phone', '!=', $phone)->update(['phone' => $phone])
+            + Quotation::where('establishment_id', $est->id)->whereNotNull('buyer_phone')->where('buyer_phone', '!=', $phone)->update(['buyer_phone' => $phone]);
         if ($est->vat_number || $est->cr_number) {
             $est->update(['vat_number' => null, 'cr_number' => null]);
             $n++;
@@ -363,7 +370,7 @@ class DemoAccounts
             $n++;
         }
         $generic = ['تمويل الراجحي' => 'تمويل بنكي', 'تمويل الأهلي' => 'تمويل تأجيري', 'أرامكو السعودية' => 'قطاع خاص', 'وزارة التعليم' => 'قطاع حكومي'];
-        foreach (\App\Models\VehicleLead::where('establishment_id', $est->id)->whereNotNull('details')->get() as $lead) {
+        foreach (VehicleLead::where('establishment_id', $est->id)->whereNotNull('details')->get() as $lead) {
             $d = $lead->details;
             foreach (['provider', 'employer'] as $k) {
                 $d[$k] = isset($d[$k]) ? ($generic[$d[$k]] ?? $d[$k]) : null;
@@ -415,7 +422,7 @@ class DemoAccounts
                 'text' => 'سيدان ودفع رباعي وفاخرة وكهربائية ورياضية وعائلية وتجارية، جديدة ومستعملة مفحوصة، بتمويل حتى 60 شهرًا.',
                 'text_en' => 'Sedans, SUVs, luxury, electric, sports, family and commercial — new and inspected used, with financing up to 60 months.',
                 'cta' => 'تصفّح السيارات', 'cta_en' => 'Browse cars', 'height' => 'lg', 'title_size' => 'lg', 'overlay' => 50, 'valign' => 'end'],
-            'perks' => ['auto' => array_fill_keys(array_keys(\App\Services\StoreLook::PERKS), false), 'items' => [
+            'perks' => ['auto' => array_fill_keys(array_keys(StoreLook::PERKS), false), 'items' => [
                 ['text' => 'تمويل حتى 60 شهرًا', 'text_en' => 'Financing up to 60 months'],
                 ['text' => 'فحص شامل للمستعملة', 'text_en' => 'Full inspection for used cars'], ['text' => 'تجربة قيادة بموعد', 'text_en' => 'Book a test drive']]],
             'featured' => $featured,
@@ -455,7 +462,7 @@ class DemoAccounts
             // أرقام الهيكل: 17 خانة ثابتة لكل سيارة (البادئة من الشركة الصانعة)، وأيام متفاوتة في المخزون
             $vins = array_map(fn ($u) => $c['vin'].str_pad((string) (100000 + crc32($c['sku'].$u) % 900000), 6, '0', STR_PAD_LEFT), range(1, $c['units']));
             app(StockService::class)->move($register->location_id, $car, count($vins), 'manual_fill', null, $owner, (float) $c['cost'], false, ['serials' => $vins]);
-            \App\Models\SerialNumber::where('product_id', $car->id)->get()->each(fn ($s, $i) => $s->update(['received_on' => now()->subDays(6 + ($n * 11 + $i * 23) % 80)->toDateString()]));
+            SerialNumber::where('product_id', $car->id)->get()->each(fn ($s, $i) => $s->update(['received_on' => now()->subDays(6 + ($n * 11 + $i * 23) % 80)->toDateString()]));
             $out[$key] = $car->refresh();
             $n++;
         }
@@ -498,7 +505,7 @@ class DemoAccounts
             ['test_drive', 'FLEET-MODELY', 'عبدالعزيز الغامدي', self::NO_PHONE, 'done', -2, 'evening', null],
         ];
         foreach ($rows as $i => [$kind, $sku, $name, $phone, $status, $day, $time, $details]) {
-            \App\Models\VehicleLead::create(['establishment_id' => $estId, 'online_store_id' => $store?->id, 'kind' => $kind, 'product_id' => $cars[$sku], 'branch_id' => $store?->branch_id,
+            VehicleLead::create(['establishment_id' => $estId, 'online_store_id' => $store?->id, 'kind' => $kind, 'product_id' => $cars[$sku], 'branch_id' => $store?->branch_id,
                 'name' => $name, 'phone' => $phone, 'status' => $status, 'preferred_on' => $day === null ? null : now()->addDays($day)->toDateString(), 'preferred_time' => $time,
                 'details' => $details, 'note' => $kind === 'quote' ? 'نحتاج 3 مركبات بفاتورة ضريبية باسم الشركة.' : null, 'created_at' => now()->subHours(3 + $i * 7)]);
         }
@@ -510,7 +517,7 @@ class DemoAccounts
         $estId = $register->branch->establishment_id;
         $car = fn ($sku) => Product::withTemplates()->where('establishment_id', $estId)->where('sku', $sku)->value('id');
         $customers = Party::where('establishment_id', $estId)->where('is_customer', true)->orderBy('id')->get();
-        $svc = app(\App\Services\QuotationService::class);
+        $svc = app(QuotationService::class);
         $base = ['branch_id' => $register->branch_id, 'valid_until' => now()->addDays(10)->toDateString(), 'terms' => 'السعر شامل ضريبة القيمة المضافة، ويشمل التسجيل واللوحات والتأمين الشامل لسنة.'];
         $q = $svc->save(null, $base + ['party_id' => $customers[2]->id ?? null, 'items' => [['product_id' => $car('FLEET-LC300'), 'quantity' => 1, 'discount' => 4900]]], $owner);
         $svc->markSent($q);

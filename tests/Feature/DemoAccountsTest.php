@@ -4,10 +4,14 @@ namespace Tests\Feature;
 
 use App\Models\Invoice;
 use App\Models\OnlineStore;
+use App\Models\Party;
 use App\Models\Product;
+use App\Models\Quotation;
 use App\Models\RentalItem;
 use App\Models\User;
+use App\Models\VehicleLead;
 use App\Platform\DemoAccounts;
+use App\Support\ActivityCatalog;
 use App\Support\Vehicles;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -30,7 +34,7 @@ class DemoAccountsTest extends TestCase
     public function test_every_profile_has_a_known_activity_and_an_image_per_item(): void
     {
         foreach (DemoAccounts::profiles() as $key => $p) {
-            $this->assertNotNull(\App\Support\ActivityCatalog::sectorOf($p['kind']), $key);
+            $this->assertNotNull(ActivityCatalog::sectorOf($p['kind']), $key);
             $n = array_sum(array_map('count', $p['items']));
             foreach (range(1, $n) as $i) {
                 $this->assertFileExists(database_path("data/demo/img/{$key}/{$i}.webp"));
@@ -81,6 +85,18 @@ class DemoAccountsTest extends TestCase
         $this->assertSame(8, Invoice::where('establishment_id', $est->id)->count());
     }
 
+    /** BUG-4323: عملاء المعاينة بنوع صالح، فتفتح قائمة العملاء وملف العميل */
+    public function test_preview_customers_list_opens(): void
+    {
+        $this->artisan('demo:accounts', ['keys' => ['rental']])->assertSuccessful();
+        $owner = User::where('email', DemoAccounts::email('rental'))->firstOrFail();
+        $party = Party::where('establishment_id', $owner->establishment_id)->where('code', 'C-0001')->firstOrFail();
+        $this->assertArrayHasKey($party->kind, Party::KINDS);
+
+        $this->actingAs($owner)->get(route('customers'))->assertOk()->assertSee($party->name);
+        $this->get(route('parties.show', $party))->assertOk();
+    }
+
     /** BUG-4319: صورة قسم أو صنف تعذّر تحميلها تُستبدل بالبديل (الحرف الأول) لا بإطار فارغ */
     public function test_store_images_carry_a_fallback_when_the_file_fails(): void
     {
@@ -120,8 +136,8 @@ class DemoAccountsTest extends TestCase
             }
         }
         $this->assertSame(['سيدان'], Product::withTemplates()->whereIn('sku', ['CAMRY-23', 'CAMRY-25'])->where('establishment_id', $est->id)->with('category')->get()->pluck('category.name')->unique()->values()->all());
-        $this->assertSame(8, \App\Models\VehicleLead::where('establishment_id', $est->id)->count());
-        $this->assertEqualsCanonicalizing(['sent', 'accepted', 'draft'], \App\Models\Quotation::where('establishment_id', $est->id)->pluck('status')->all());
+        $this->assertSame(8, VehicleLead::where('establishment_id', $est->id)->count());
+        $this->assertEqualsCanonicalizing(['sent', 'accepted', 'draft'], Quotation::where('establishment_id', $est->id)->pluck('status')->all());
         $this->assertSame(DemoAccounts::SHOWROOM_THEME['light']['primary'], $est->fresh()->settings['theme']['light']['primary']);
 
         $store = OnlineStore::where('establishment_id', $est->id)->firstOrFail();
@@ -129,12 +145,12 @@ class DemoAccountsTest extends TestCase
         $this->get(route('store.product', [$store->slug, $cars['FLEET-S500-22']->public_id]))->assertOk();
 
         // ما ينقص من المعرض يُستكمل مرة واحدة، والموجود لا يتكرر
-        \App\Models\VehicleLead::where('establishment_id', $est->id)->delete();
+        VehicleLead::where('establishment_id', $est->id)->delete();
         $this->artisan('demo:accounts', ['keys' => ['cars']])->assertSuccessful();
         $this->artisan('demo:accounts', ['keys' => ['cars']])->assertSuccessful();
-        $this->assertSame(8, \App\Models\VehicleLead::where('establishment_id', $est->id)->count());
+        $this->assertSame(8, VehicleLead::where('establishment_id', $est->id)->count());
         $this->assertSame(count($fleet), Product::withTemplates()->where('establishment_id', $est->id)->where('sku', 'like', 'FLEET-%')->count());
-        $this->assertSame(3, \App\Models\Quotation::where('establishment_id', $est->id)->count());
+        $this->assertSame(3, Quotation::where('establishment_id', $est->id)->count());
     }
 
     /** TAS-3174 (طلب حسن): لا رقم تواصل غير 0000000000 في المعرض، ولا رقم ضريبي ولا سجل ولا واتساب ولا جهات حقيقية، حتى للحساب الموجود قبل التصحيح */
@@ -148,7 +164,7 @@ class DemoAccountsTest extends TestCase
         $owner->update(['phone' => '0562854342']);
         $store->update(['phone' => '0562854342', 'design' => array_diff_key((array) $store->design, ['footer' => 1])]);
         $est->update(['vat_number' => '300077297064703', 'cr_number' => '1037604592']);
-        $lead = \App\Models\VehicleLead::where('establishment_id', $est->id)->whereNotNull('details')->firstOrFail();
+        $lead = VehicleLead::where('establishment_id', $est->id)->whereNotNull('details')->firstOrFail();
         $lead->update(['phone' => '0532214678', 'details' => ['provider' => 'تمويل الراجحي', 'employer' => 'أرامكو السعودية'] + $lead->details]);
 
         $this->artisan('demo:accounts', ['keys' => ['cars']])->assertSuccessful();
@@ -156,9 +172,9 @@ class DemoAccountsTest extends TestCase
         $this->assertSame(DemoAccounts::NO_PHONE, $owner->fresh()->phone);
         $this->assertNull($est->fresh()->vat_number);
         $this->assertNull($est->fresh()->cr_number);
-        $this->assertSame([DemoAccounts::NO_PHONE], \App\Models\VehicleLead::where('establishment_id', $est->id)->pluck('phone')->unique()->values()->all());
+        $this->assertSame([DemoAccounts::NO_PHONE], VehicleLead::where('establishment_id', $est->id)->pluck('phone')->unique()->values()->all());
         $this->assertSame(['تمويل بنكي', 'قطاع خاص'], [$lead->fresh()->details['provider'], $lead->fresh()->details['employer']]);
-        $this->assertSame([DemoAccounts::NO_PHONE], \App\Models\Party::where('establishment_id', $est->id)->whereNotNull('phone')->pluck('phone')->unique()->values()->all());
+        $this->assertSame([DemoAccounts::NO_PHONE], Party::where('establishment_id', $est->id)->whereNotNull('phone')->pluck('phone')->unique()->values()->all());
         $html = $this->get(route('store.show', $store->slug))->assertOk()->assertSee(DemoAccounts::NO_PHONE)->getContent();
         $this->assertStringNotContainsString('0562854342', $html);
         $this->assertStringNotContainsString('wa.me', $html);
