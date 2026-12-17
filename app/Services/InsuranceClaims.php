@@ -23,13 +23,13 @@ class InsuranceClaims
 
     public function create(InsuranceCompany $company, User $user, ?string $to = null): InsuranceClaim
     {
-        $lines = InsuranceClaimLine::where('insurance_company_id', $company->id)->whereNull('insurance_claim_id')
-            ->when($to, fn ($q) => $q->where('service_date', '<=', $to))->get();
-        if ($lines->isEmpty()) {
-            throw ValidationException::withMessages(['company' => __('لا حصص غير مطالب بها لهذه الشركة.')]);
-        }
-
-        return DB::transaction(function () use ($company, $user, $lines) {
+        return DB::transaction(function () use ($company, $user, $to) {
+            // البنود تُقفل، فمطالبتان متزامنتان لا تأخذان البند نفسه
+            $lines = InsuranceClaimLine::where('insurance_company_id', $company->id)->whereNull('insurance_claim_id')
+                ->when($to, fn ($q) => $q->where('service_date', '<=', $to))->lockForUpdate()->get();
+            if ($lines->isEmpty()) {
+                throw ValidationException::withMessages(['company' => __('لا حصص غير مطالب بها لهذه الشركة.')]);
+            }
             $claim = InsuranceClaim::create([
                 'establishment_id' => $company->establishment_id, 'insurance_company_id' => $company->id,
                 'number' => DocumentNumber::next($company->establishment_id, null, 'insurance_claim'), 'user_id' => $user->id,
@@ -44,23 +44,27 @@ class InsuranceClaims
     /** إخراج بند من المسودة: يعود إلى غير المطالب بها */
     public function detach(InsuranceClaim $claim, InsuranceClaimLine $line): InsuranceClaim
     {
-        $this->assertStatus($claim, ['draft']);
-        $line->update(['insurance_claim_id' => null]);
-        if (! $claim->lines()->exists()) {
-            $claim->delete();
+        return DB::transaction(function () use ($claim, $line) {
+            $claim = $this->locked($claim, ['draft']);
+            $line->update(['insurance_claim_id' => null]);
+            if (! $claim->lines()->exists()) {
+                $claim->delete();
 
-            return $claim;
-        }
+                return $claim;
+            }
 
-        return $this->totals($claim);
+            return $this->totals($claim);
+        });
     }
 
     public function submit(InsuranceClaim $claim): InsuranceClaim
     {
-        $this->assertStatus($claim, ['draft']);
-        $claim->update(['status' => 'submitted', 'submitted_at' => now()]);
+        return DB::transaction(function () use ($claim) {
+            $claim = $this->locked($claim, ['draft']);
+            $claim->update(['status' => 'submitted', 'submitted_at' => now()]);
 
-        return $claim;
+            return $claim;
+        });
     }
 
     /**
@@ -69,9 +73,9 @@ class InsuranceClaims
      */
     public function respond(InsuranceClaim $claim, array $rejections): InsuranceClaim
     {
-        $this->assertStatus($claim, ['submitted', 'accepted', 'partial', 'rejected']);
-
         return DB::transaction(function () use ($claim, $rejections) {
+            // المسدد والمرفوض السابق من الصف المقفول، لا من نسخة قُرئت قبل سداد أو رد متزامن
+            $claim = $this->locked($claim, ['submitted', 'accepted', 'partial', 'rejected']);
             $before = (float) $claim->rejected;
             foreach ($claim->lines as $line) {
                 $r = $rejections[$line->id] ?? [];
@@ -98,13 +102,14 @@ class InsuranceClaims
     /** سداد الشركة (كله أو دفعة منه) بسند قبض على حسابها */
     public function pay(InsuranceClaim $claim, CashRegister $register, array $payment, User $user)
     {
-        $this->assertStatus($claim, ['accepted', 'partial']);
         $amount = round((float) $payment['amount'], 2);
-        if ($amount - $claim->due() > 0.004) {
-            throw ValidationException::withMessages(['amount' => __('المبلغ أكبر من الباقي على الشركة (:due).', ['due' => number_format($claim->due(), 2)])]);
-        }
 
         return DB::transaction(function () use ($claim, $register, $payment, $user, $amount) {
+            // الباقي يُحسب بعد القفل: سدادان متزامنان لا يتجاوزان المطالبة ولا يضيع أحدهما من «المسدد»
+            $claim = $this->locked($claim, ['accepted', 'partial']);
+            if ($amount - $claim->due() > 0.004) {
+                throw ValidationException::withMessages(['amount' => __('المبلغ أكبر من الباقي على الشركة (:due).', ['due' => number_format($claim->due(), 2)])]);
+            }
             $movement = $this->vouchers->create($claim->company->party, $register, 'in', ['amount' => $amount] + $payment, $user,
                 __('سداد مطالبة التأمين :number', ['number' => $claim->number]));
             $claim->paid = round((float) $claim->paid + $amount, 2);
@@ -142,6 +147,14 @@ class InsuranceClaims
         $claim->update(['claimed' => round($claimed, 2), 'rejected' => round($rejected, 2), 'accepted' => round($claimed - $rejected, 2)]);
 
         return $claim->refresh();
+    }
+
+    private function locked(InsuranceClaim $claim, array $allowed): InsuranceClaim
+    {
+        $claim = InsuranceClaim::whereKey($claim->id)->lockForUpdate()->firstOrFail();
+        $this->assertStatus($claim, $allowed);
+
+        return $claim;
     }
 
     private function assertStatus(InsuranceClaim $claim, array $allowed): void

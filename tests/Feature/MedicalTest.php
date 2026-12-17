@@ -6,6 +6,7 @@ use App\Accounting\Ledger;
 use App\Models\AppointmentProvider;
 use App\Models\Branch;
 use App\Models\CashRegister;
+use App\Models\CashMovement;
 use App\Models\Category;
 use App\Models\Establishment;
 use App\Models\FinancialAccount;
@@ -28,6 +29,7 @@ use App\Models\Product;
 use App\Models\Role;
 use App\Models\User;
 use App\Platform\StoreProvisioner;
+use App\Services\InsuranceClaims;
 use App\Services\Medical;
 use App\Services\PartyStatement;
 use App\Services\ReturnService;
@@ -289,6 +291,43 @@ class MedicalTest extends TestCase
         $rows = PartyStatement::rows($company->party->fresh());
         $this->assertEqualsWithDelta(0, $rows->sum('debit') - $rows->sum('credit'), 0.01);
         $this->get(route('medical.claims.show', $claim))->assertOk()->assertSee('رمز التشخيص لا يطابق الخدمة');
+    }
+
+    /** سداد أو رد متزامن على المطالبة: كل منهما يقرأ الباقي من الصف المقفول، فلا سند قبض ثانٍ ولا رد يتجاوز المسدد */
+    public function test_a_payment_from_a_stale_copy_of_the_claim_is_rejected(): void
+    {
+        [$company, $plan] = $this->insurer();
+        $doctor = $this->doctor();
+        $party = $this->patient($plan->id);
+        $policy = PatientPolicy::where('party_id', $party->id)->firstOrFail();
+        $this->post(route('medical.store'), ['branch_id' => $this->branch, 'party_id' => $party->id, 'doctor_id' => $doctor->id, 'policy_id' => $policy->id]);
+        $visit = MedicalVisit::latest('id')->firstOrFail();
+        $this->post(route('medical.visits.invoice', $visit), ['cash_register_id' => $this->register->id, 'method' => 'cash'])->assertSessionHasNoErrors();
+        $line = InsuranceClaimLine::firstOrFail();
+        $share = (float) $line->amount;
+        $this->post(route('medical.claims.store'), ['insurance_company_id' => $company->id])->assertSessionHasNoErrors();
+        $claim = InsuranceClaim::firstOrFail();
+        $this->post(route('medical.claims.submit', $claim))->assertSessionHasNoErrors();
+        $this->put(route('medical.claims.respond', $claim), ['lines' => [$line->id => ['rejected' => 0]]])->assertSessionHasNoErrors();
+
+        // الموظف الثاني فتح المطالبة قبل أن يُسجل الأول السداد كاملًا
+        $stale = $claim->fresh();
+        $this->post(route('medical.claims.pay', $claim), ['cash_register_id' => $this->register->id, 'method' => 'cash', 'amount' => $share])->assertSessionHasNoErrors();
+        try {
+            app(InsuranceClaims::class)->pay($stale, $this->register, ['method' => 'cash', 'amount' => $share], $this->owner);
+            $this->fail('سُدد الباقي مرتين');
+        } catch (ValidationException) {
+        }
+        // ولا رد برفض بعد السداد الكامل من نسخة قديمة
+        try {
+            app(InsuranceClaims::class)->respond($stale, [$line->id => ['rejected' => 10, 'reason' => 'سبب']]);
+            $this->fail('رُفض جزء من مطالبة مسددة');
+        } catch (ValidationException) {
+        }
+        $claim->refresh();
+        $this->assertSame(['paid', $share, 0.0], [$claim->status, (float) $claim->paid, (float) $claim->rejected]);
+        $this->assertSame(1, CashMovement::where('party_id', $company->party_id)->count());
+        $this->assertEqualsWithDelta(0, (float) $company->party->fresh()->balance, 0.01);
     }
 
     public function test_lab_order_billed_through_insurance(): void

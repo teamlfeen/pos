@@ -148,6 +148,11 @@ class WorkOrderService
         }
 
         return DB::transaction(function () use ($order, $register, $user, $items) {
+            // الأمر يُقفل ويُعاد فحص طلبه: نقرتان أو جهازان لا يرسلان طلبَي فاتورة يُحصَّلان مرتين
+            $locked = WorkOrder::whereKey($order->id)->lockForUpdate()->firstOrFail();
+            if ($locked->invoice_request_id && in_array(InvoiceRequest::whereKey($locked->invoice_request_id)->value('status'), ['pending', 'accepted'], true)) {
+                throw ValidationException::withMessages(['items' => __('أُرسل طلب الفاتورة مسبقًا (:number).', ['number' => InvoiceRequest::whereKey($locked->invoice_request_id)->value('number')])]);
+            }
             $req = $this->requests->submit($register, [
                 'party_id' => $order->party_id, 'items' => $items,
                 'notes' => mb_substr(trim('أمر شغل '.$order->number.' — '.$order->item.($order->identifier ? ' ('.$order->identifier.')' : '')), 0, 500),

@@ -3,14 +3,17 @@
 namespace Tests\Feature;
 
 use App\Models\CashRegister;
+use App\Models\InvoiceRequest;
 use App\Models\Location;
 use App\Models\Product;
 use App\Models\User;
 use App\Models\WorkOrder;
+use App\Services\WorkOrderService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class WorkOrderTest extends TestCase
@@ -68,6 +71,15 @@ class WorkOrderTest extends TestCase
         // بعد الإرسال لا تتعدل القطع، ولا يتكرر الطلب
         $this->put(route('work-orders.update', $wo), ['lines' => 1, 'items' => []])->assertSessionHasErrors('items');
         $this->post(route('work-orders.invoice', $wo), ['cash_register_id' => $register->id])->assertSessionHasErrors('items');
+        // نقرة ثانية بنسخة قرأت الأمر قبل الإرسال: يُعاد الفحص بعد القفل ولا يُرسل طلب ثانٍ
+        $stale = $wo->replicate()->setRawAttributes(array_merge($wo->getAttributes(), ['invoice_request_id' => null]), true);
+        $stale->exists = true;
+        try {
+            app(WorkOrderService::class)->requestInvoice($stale, $register->id, $owner);
+            $this->fail('أُرسل طلب فاتورة ثانٍ للأمر نفسه');
+        } catch (ValidationException) {
+        }
+        $this->assertSame(1, InvoiceRequest::where('notes', 'like', '%'.$wo->number.'%')->count());
 
         $total = (float) $this->actingAs($cashier)->postJson(route('invoice-requests.accept', $req), ['payments' => [['method' => 'cash', 'amount' => 100000]]])->assertCreated()->json('total');
         $this->assertNotNull($wo->fresh()->invoice());
