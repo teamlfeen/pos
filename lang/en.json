@@ -21011,5 +21011,6 @@
     "تغيّر رصيد العميل أثناء العملية ولم يعد يكفي (المتاح :balance). أعد المحاولة.": "The customer's balance changed during the transaction and is no longer enough (available :balance). Try again.",
     "لا يمكن فوترة العرض لأن حالته «:status».": "The quotation cannot be invoiced because it is “:status”.",
     "تغيّر العقد أثناء الإرجاع، فافتحه من جديد.": "The contract changed during the return. Open it again.",
-    "مفعّل في المنصة (إيقافه يمنع الدفع الجديد بحساب المنصة في كل المتاجر والروابط والاشتراكات، ويبقى حساب التاجر الخاص يعمل)": "Enabled on the platform (turning it off stops new payments through the platform account in every store, link and subscription; a merchant's own account keeps working)"
+    "مفعّل في المنصة (إيقافه يمنع الدفع الجديد بحساب المنصة في كل المتاجر والروابط والاشتراكات، ويبقى حساب التاجر الخاص يعمل)": "Enabled on the platform (turning it off stops new payments through the platform account in every store, link and subscription; a merchant's own account keeps working)",
+    "تغيّر هذا العنصر بعد التعديل، فلا يمكن اعتماده تلقائيًا. اطلب من المساعد إعادة التعديل.": "This item changed after the edit was made, so it cannot be approved automatically. Ask the assistant to make the edit again."
 }

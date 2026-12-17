@@ -114,6 +114,41 @@ class McpStoreToolsTest extends TestCase
         $this->assertTrue(OnlineStore::where('slug', 'haa')->exists());
     }
 
+    /** BUG-4318: تعديلان معلّقان متتاليان للتصميم: اعتماد الأحدث يشمل الأقدم، ولا تكتب لقطة قديمة فوق ما اعتُمد بعدها */
+    public function test_approving_chained_pending_design_changes_keeps_both(): void
+    {
+        Storage::fake('local');
+        $store = OnlineStore::where('public_id', $this->tool($this->connect(['store.manage']), 'create_store', ['name' => 'Haa'])['data']['store_id'])->first();
+        $token = $this->connect(['store.read', 'store.design', 'store.media'], true);
+        $approve = fn (array $r) => $this->actingAs($this->owner)->post(route('ai-assistants.changes', McpChange::where('public_id', $r['data']['change_id'])->first()), ['action' => 'approve']);
+
+        $hero = $this->tool($token, 'upload_store_media', ['kind' => 'hero', 'store' => $store->public_id, 'content_base64' => $this->png()]);
+        $design = $this->tool($token, 'update_store_design', ['store' => $store->public_id, 'design' => ['intro' => ['title' => 'أهلًا بكم', 'text' => 'كل جديد'], 'header' => ['bg' => '#112233']]]);
+        $this->assertSame(['pending', 'pending'], [$hero['data']['status'], $design['data']['status']], json_encode([$hero, $design], JSON_UNESCAPED_UNICODE));
+
+        // الأحدث أولًا (أول القائمة) ثم الأقدم
+        $approve($design)->assertSessionHasNoErrors();
+        $approve($hero);
+        $d = $store->fresh()->design;
+        $this->assertSame(['أهلًا بكم', '#112233'], [$d['intro']['title'] ?? null, $d['header']['bg'] ?? null]);
+        $this->assertNotEmpty($d['intro']['image'] ?? null);
+        $this->assertSame(['applied', 'applied'], McpChange::whereIn('public_id', [$hero['data']['change_id'], $design['data']['change_id']])->pluck('status')->all());
+
+        // الترتيب الطبيعي (الأقدم ثم الأحدث) يطبّق الاثنين كذلك
+        $first = $this->tool($token, 'update_store_design', ['store' => $store->public_id, 'design' => ['intro' => ['text' => 'نص أول']]]);
+        $second = $this->tool($token, 'update_store_design', ['store' => $store->public_id, 'design' => ['header' => ['bg' => '#778899']]]);
+        $approve($first)->assertSessionHasNoErrors();
+        $approve($second)->assertSessionHasNoErrors();
+        $this->assertSame(['نص أول', '#778899'], [$store->fresh()->design['intro']['text'], $store->fresh()->design['header']['bg']]);
+
+        // لقطة معلّقة قديمة بعد أن تغيّر التصميم بطريق آخر: تُرفض ولا تمحو التغيير
+        $stale = $this->tool($token, 'update_store_design', ['store' => $store->public_id, 'design' => ['intro' => ['title' => 'قديم']]]);
+        $store->forceFill(['design' => array_replace_recursive($store->fresh()->design, ['header' => ['bg' => '#445566']])])->save();
+        $approve($stale);
+        $this->assertSame('pending', McpChange::where('public_id', $stale['data']['change_id'])->value('status'));
+        $this->assertSame(['أهلًا بكم', '#445566'], [$store->fresh()->design['intro']['title'], $store->fresh()->design['header']['bg']]);
+    }
+
     public function test_upload_logo_banner_and_product_images(): void
     {
         Storage::fake('local');

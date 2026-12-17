@@ -19,6 +19,7 @@ use App\Models\StoreBanner;
 use App\Models\StorePage;
 use App\Models\User;
 use App\Services\StorePayments;
+use App\Support\StoreMarks;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\URL;
@@ -84,8 +85,25 @@ class Changes
     {
         self::assertStatus($change, 'pending');
         DB::transaction(function () use ($change, $by) {
+            $change = McpChange::lockForUpdate()->findOrFail($change->id);
+            self::assertStatus($change, 'pending');
+            // التعديل مبني على حالة محددة (before): الحالية، أو «بعد» تعديل معلّق أقدم للهدف نفسه (base).
+            // اعتماد الأحدث يشمل الأقدم المبني عليه فيُعتمدان معًا، واعتماد لقطة قديمة فوق ما تغيّر بعدها يُرفض حتى لا يضيع
+            $earlier = $change->target_id && $change->before !== null
+                ? McpChange::where('establishment_id', $change->establishment_id)->where('target_type', $change->target_type)->where('target_id', $change->target_id)
+                    ->where('status', 'pending')->where('id', '<', $change->id)->orderBy('id')->lockForUpdate()->get()
+                : collect();
+            if ($change->before !== null && $change->target_id && ! in_array($change->target_type, self::LOG_ONLY, true)) {
+                $now = self::current($change);
+                $chain = $earlier->isNotEmpty() && $now == $earlier->first()->before;
+                if ($now != $change->before && ! $chain) {
+                    throw new RuntimeException(__('تغيّر هذا العنصر بعد التعديل، فلا يمكن اعتماده تلقائيًا. اطلب من المساعد إعادة التعديل.'));
+                }
+                $earlier = $chain ? $earlier : collect();
+            }
             self::write($change, $change->after);
             $change->forceFill(['status' => 'applied', 'decided_by' => $by->id, 'decided_at' => now()])->save();
+            $earlier->each(fn (McpChange $c) => $c->forceFill(['status' => 'applied', 'decided_by' => $by->id, 'decided_at' => now()])->save());
         });
     }
 
@@ -161,7 +179,7 @@ class Changes
             'menu_default' => (array) (Establishment::find($change->target_id)?->settings['menu_layout'] ?? []),
             'branch_menu_design' => ['design' => Branch::find($change->target_id)?->menu_design],
             'branch_brand' => ['brand' => Branch::find($change->target_id)?->brand],
-            'store_marks' => ($st = OnlineStore::find($change->target_id)) ? \App\Support\StoreMarks::snapshot($st) : null,
+            'store_marks' => ($st = OnlineStore::find($change->target_id)) ? StoreMarks::snapshot($st) : null,
             'menu_design' => (array) (Establishment::find($change->target_id)?->settings['menu_design'] ?? []),
             'prices' => Product::withTemplates()->where('establishment_id', $change->establishment_id)->whereIn('id', array_keys($after))->pluck('price', 'id')->map(fn ($v) => round((float) $v, 2))->all(),
             'reorder_levels' => self::reorderLevels(array_keys($after)),
@@ -276,7 +294,7 @@ class Changes
 
                 return;
             case 'store_marks':
-                \App\Support\StoreMarks::restore(OnlineStore::whereKey($change->target_id)->firstOrFail(), $state);
+                StoreMarks::restore(OnlineStore::whereKey($change->target_id)->firstOrFail(), $state);
 
                 return;
             case 'branch_brand':

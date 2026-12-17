@@ -32,6 +32,7 @@ use App\Services\DigitalGoods;
 use App\Services\MenuOrdering;
 use App\Services\MenuSlug;
 use App\Services\OnlineOrderService;
+use App\Services\OrderDeliverables;
 use App\Services\OrderForms;
 use App\Services\ProductLibrary;
 use App\Services\StoreApproval;
@@ -502,14 +503,17 @@ class Tools
         if (strlen(json_encode($patch)) > 60000) {
             throw new RuntimeException(__('التعديل أكبر من المسموح.'));
         }
+        // الدمج على آخر تعديل معلّق للمتجر (إن وُجد) لا على المنشور، حتى لا يمحو هذا التعديل ما قبله عند الاعتماد (BUG-4318)
+        $before = Changes::base($this->grant, 'store_design', $store->id, fn () => $store->design);
+        $view = (clone $store)->setAttribute('design', $before);
         if (isset($patch['catrow'])) {
-            $patch['catrow'] = $this->mergeCatRow($store, $device, (array) $patch['catrow']);
+            $patch['catrow'] = $this->mergeCatRow($view, $device, (array) $patch['catrow']);
         }
         if (isset($patch['pdp']['open'])) { // قيمة غير معروفة تُرفض بدل أن تصير «صفحة كاملة» بصمت
             $patch['pdp']['open'] = OnlineStore::pdpOpen($patch['pdp']['open'])
                 ?? throw new RuntimeException(__('طريقة فتح المنتج غير معروفة. المسموح: :allowed.', ['allowed' => implode('، ', array_keys(OnlineStore::PDP_OPEN))]));
         }
-        $current = $store->designed($device);
+        $current = $view->designed($device);
         foreach (array_intersect(self::MERGE_KEYS, array_keys($patch)) as $key) {
             $value = (array) $patch[$key];
             if ($key === 'intro') { // لا يكتب المساعد مسار صورة: تبقى، وnull يحذفها
@@ -527,7 +531,6 @@ class Tools
             }
             $patch[$key] = array_replace($current[$key], $value);
         }
-        $before = Changes::base($this->grant, 'store_design', $store->id, fn () => $store->design);
         $after = (array) ($before ?? []);
         foreach ($patch as $key => $value) {
             // مفاتيح الجهاز تُحفظ في devices[device]، والمشتركة (التذييل وإتمام الطلب) دائمًا في الجذر
@@ -1624,7 +1627,7 @@ class Tools
             }
         }
         Changes::log($this->grant, 'deliver_order_file', __('تسليم «:name» للطلب :number', ['name' => $del->name, 'number' => $o->number]), $o->id, 'order');
-        \App\Services\OrderDeliverables::notify($o);
+        OrderDeliverables::notify($o);
 
         return ['order' => $o->number, 'delivered' => ['kind' => $del->kind, 'name' => $del->name, 'size' => $del->kind === 'file' ? DigitalGoods::size($del->size) : null],
             'message' => __('يظهر للعميل في صفحة طلبه. أكمل الطلب بـ complete_order حين ينتهي.')];
