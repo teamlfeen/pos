@@ -130,7 +130,8 @@ class VehicleStockTest extends TestCase
         $held = SerialNumber::where('reserved_order_id', $order->id)->sole();
         $this->assertSame('VIN-W1', $held->serial);
         $this->assertTrue($held->isReserved());
-        $this->assertTrue($held->reserved_until->between(now()->addDays(2), now()->addDays(3)->addMinute()));
+        // قبل الدفع: الحجز مهلة الدفع فقط، لا مدة العربون (BUG-4373)
+        $this->assertTrue($held->reserved_until->between(now()->addMinutes(\App\Services\StorePayments::EXPIRE_MINUTES - 1), now()->addMinutes(\App\Services\StorePayments::EXPIRE_MINUTES + 1)));
 
         // المحجوزة لا تظهر متاحة، والرقم الثاني يُحجز لطلب آخر، ثم لا يبقى شيء
         $this->assertSame(1, Vehicles::availability($this->car->fresh())[$white->id][$this->register->branch_id]['a']);
@@ -149,6 +150,32 @@ class VehicleStockTest extends TestCase
         app(OnlineOrderService::class)->cancel($order->fresh(), 'تغيّر رأي العميل', $this->owner);
         $this->assertNull($held->fresh()->reserved_order_id);
         $this->assertSame(1, Vehicles::availability($this->car->fresh())[$white->id][$this->register->branch_id]['a']);
+    }
+
+    public function test_an_unpaid_deposit_order_frees_the_car_and_a_late_payment_reserves_it_again(): void
+    {
+        $this->onlinePayments();
+        $white = $this->variant('أبيض');
+        $this->place($white, 'card')->assertCreated();
+        $order = OnlineOrder::latest('id')->firstOrFail();
+        $this->confirmCard($order);
+        $this->assertSame(1, SerialNumber::where('reserved_order_id', $order->id)->count());
+
+        // العميل ترك الدفع: تُغلق المتابعة الطلب «لم يكتمل الدفع» ويُفك الحجز
+        $this->travel(\App\Services\StorePayments::EXPIRE_MINUTES + 1)->minutes();
+        app(\App\Services\StorePayments::class)->reconcile();
+        $this->assertSame('unpaid', $order->fresh()->status);
+        $this->assertSame(0, SerialNumber::where('reserved_order_id', $order->id)->count());
+        $this->assertSame(2, Vehicles::availability($this->car->fresh())[$white->id][$this->register->branch_id]['a']);
+
+        // دفعة وصلت متأخرة: يعود الطلب ويُحجز له رقم متاح مدة العربون
+        $p = \App\Models\OnlinePayment::where('online_order_id', $order->id)->sole();
+        $p->update(['status' => 'initiated']);
+        $this->postJson('/payments/simulator/'.$p->checkout_id, ['number' => '4111 1111 1111 1111', 'month' => '12', 'year' => '2031'])->assertOk();
+        $this->get(route('store.pay.result', [$order->public_token, $p->public_id]));
+        $this->assertSame('new', $order->fresh()->status);
+        $held = SerialNumber::where('reserved_order_id', $order->id)->sole();
+        $this->assertTrue($held->reserved_until->greaterThan(now()->addDays(2)));
     }
 
     public function test_a_car_in_another_branch_is_reserved_there_and_an_expired_hold_frees_it(): void

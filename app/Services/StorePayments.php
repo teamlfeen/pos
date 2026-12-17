@@ -1226,6 +1226,7 @@ class StorePayments
                     $o = OnlineOrder::whereKey($order->id)->lockForUpdate()->first();
                     if ($o->status === 'pending_payment') {
                         Promotions::release($o->items()->pluck('promotion_id')->all());
+                        Vehicles::release($o); // السيارة المحجوزة بطلب لم يُدفع تعود متاحة (BUG-4373)
                         $o->update(['status' => 'unpaid', 'cancelled_at' => now(), 'cancel_reason' => 'لم يكتمل الدفع', 'cancelled_by' => 'customer']);
                         LfeenPay::closed($o);
                     }

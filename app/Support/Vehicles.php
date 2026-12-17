@@ -1083,16 +1083,18 @@ class Vehicles
 
     /**
      * يحجز لكل سيارة في الطلب رقم هيكل متاحًا من متغيرها (داخل معاملة الطلب): في فرع الطلب أولًا، ثم أي فرع (فتُنقل إليه).
-     * الحجز حتى انتهاء مدة العربون، ويُمدَّد عند الدفع. وإن لم تتوفر سيارة لا يُقبل الطلب.
+     * الطلب الذي ينتظر الدفع يحجزها مهلة الدفع فقط (ويفكها إغلاقه «لم يكتمل الدفع»)، وغيره مدة العربون، ويُمدَّد عند الدفع (BUG-4373).
+     * وإن لم تتوفر سيارة لا يُقبل الطلب، إلا عند $strict = false (دفعة وصلت بعد فك الحجز): يُحجز المتاح فقط.
      */
-    public static function reserve(OnlineOrder $order, array $lines): void
+    public static function reserve(OnlineOrder $order, array $lines, bool $strict = true): void
     {
         $est = $order->establishment ?? Establishment::find($order->establishment_id);
         $cars = self::carLines($est, $lines);
         if (! $cars) {
             return;
         }
-        $hold = (int) self::settings($est)['deposit']['hold_days'];
+        $until = $order->status === 'pending_payment' ? now()->addMinutes(\App\Services\StorePayments::EXPIRE_MINUTES)
+            : now()->addDays(max(1, (int) self::settings($est)['deposit']['hold_days']));
         $branchOf = \App\Models\Location::whereIn('branch_id', Branch::where('establishment_id', $est->id)->select('id'))->pluck('branch_id', 'id');
         foreach ($cars as $l) {
             $p = $l['product'];
@@ -1101,19 +1103,28 @@ class Vehicles
                 ->where(fn ($q) => $q->whereNull('reserved_until')->orWhere('reserved_until', '<=', now()))
                 ->lockForUpdate()->orderBy('received_on')->orderBy('id')->get()
                 ->sortBy(fn ($s) => (int) ($branchOf[$s->location_id] ?? 0) === (int) $order->branch_id ? 0 : 1)->take($need);
-            if ($free->count() < $need) {
+            if ($strict && $free->count() < $need) {
                 throw ValidationException::withMessages(['items' => __('«:name» غير متوفرة الآن للحجز — اختر لونًا أو فئة أخرى أو تواصل مع المعرض.', ['name' => $p->label()])]);
             }
-            SerialNumber::whereIn('id', $free->pluck('id'))->update(['reserved_order_id' => $order->id, 'reserved_until' => now()->addDays(max(1, $hold))]);
+            SerialNumber::whereIn('id', $free->pluck('id'))->update(['reserved_order_id' => $order->id, 'reserved_until' => $until]);
         }
     }
 
-    /** يمدّد حجز الطلب من وقت الدفع (مدة العربون كاملة) */
+    /**
+     * يمدّد حجز الطلب من وقت الدفع (مدة العربون كاملة). وإن فُك حجزه قبل وصول الدفعة («لم يكتمل الدفع»)
+     * يُحجز له من جديد ما بقي متاحًا، وما لم يتوفر يراجعه التاجر عند قبول الطلب.
+     */
     public static function extend(OnlineOrder $order): void
     {
         $est = Establishment::find($order->establishment_id);
-        SerialNumber::where('reserved_order_id', $order->id)->where('status', 'in_stock')
+        $held = SerialNumber::where('reserved_order_id', $order->id)->where('status', 'in_stock')
             ->update(['reserved_until' => now()->addDays(max(1, (int) self::settings($est)['deposit']['hold_days']))]);
+        if ($held === 0 && self::on($est)) {
+            $order->setRelation('establishment', $est);
+            $lines = $order->items()->with('product.parent')->get()->filter(fn ($i) => $i->product)
+                ->map(fn ($i) => ['product' => $i->product, 'quantity' => (float) $i->quantity, 'unit_factor' => (float) ($i->unit_factor ?: 1)])->all();
+            self::reserve($order, array_values($lines), false);
+        }
     }
 
     /** يفك حجز الطلب (الإلغاء) */
