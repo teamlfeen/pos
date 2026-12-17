@@ -24,8 +24,8 @@ final class AddonFit
         'messages' => ['all' => true],
         'loyalty' => ['all' => true],
         'gift_cards' => ['all' => true],
-        'deposits' => ['sectors' => ['automotive', 'home', 'rental', 'gifts', 'services'], 'kinds' => ['tailoring', 'fabrics', 'abayas', 'catering', 'sweets', 'bakery',
-            'electronics', 'appliances', 'computers', 'device_repair', 'optics', 'printing', 'salon']],
+        // العربون ورصيد العميل المقدم (مراجعة TAS-2950): يخصان كل نشاط، فالسوبرماركت والمقهى يأخذان رصيدًا مقدمًا أيضًا
+        'deposits' => ['all' => true],
         'promotions' => ['all' => true],
         'influencers' => ['all' => true],
         'price_lists' => ['sectors' => ['general', 'food', 'automotive', 'electronics', 'home', 'building', 'stationery', 'pets_agri'], 'kinds' => ['perfumes', 'oud', 'cosmetics', 'medical_supplies', 'fabrics', 'clothing', 'shoes_bags']],

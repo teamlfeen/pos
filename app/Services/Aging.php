@@ -45,11 +45,11 @@ class Aging
             ? DB::table('invoices')->where('establishment_id', $estId)->where('kind', 'sale')->where('status', 'issued')
                 ->whereIn('party_id', $parties->pluck('id'))->whereRaw('total - paid - allocated > 0.004')
                 ->when($branchIds !== null, fn ($q) => $q->whereIn('branch_id', $branchIds))
-                ->selectRaw("id, party_id, branch_id, number, issued_at doc_date, due_date, total, total - paid - allocated open, 'invoice' type")
+                ->selectRaw("id, public_id, party_id, branch_id, number, issued_at doc_date, due_date, total, total - paid - allocated open, 'invoice' type")
             : DB::table('purchases')->where('establishment_id', $estId)->where('kind', 'purchase')
                 ->whereIn('party_id', $parties->pluck('id'))->whereRaw('total - paid - allocated > 0.004')
                 ->when($branchIds !== null, fn ($q) => $q->whereIn('branch_id', $branchIds))
-                ->selectRaw("id, party_id, branch_id, number, purchase_date doc_date, due_date, total, total - paid - allocated open, 'purchase' type"))
+                ->selectRaw("id, public_id, party_id, branch_id, number, purchase_date doc_date, due_date, total, total - paid - allocated open, 'purchase' type"))
             ->orderByDesc('doc_date')->orderByDesc('id')->get()->groupBy('party_id');
         $branches = DB::table('branches')->where('establishment_id', $estId)->pluck('name', 'id');
 
@@ -67,7 +67,7 @@ class Aging
                 $days = (int) $due->startOfDay()->diffInDays($today, false);
                 $key = self::bucket($days);
                 $buckets[$key] = round($buckets[$key] + $amount, 2);
-                $list[] = ['id' => $d->id, 'type' => $d->type, 'number' => $d->number, 'branch_id' => $d->branch_id, 'branch' => $branches[$d->branch_id] ?? null,
+                $list[] = ['id' => $d->id, 'public_id' => $d->public_id, 'type' => $d->type, 'number' => $d->number, 'branch_id' => $d->branch_id, 'branch' => $branches[$d->branch_id] ?? null,
                     'date' => substr((string) $d->doc_date, 0, 10), 'due' => $due->toDateString(),
                     'days' => $days, 'bucket' => $key, 'total' => (float) $d->total, 'open' => $amount];
             }

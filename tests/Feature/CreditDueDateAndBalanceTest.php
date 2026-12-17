@@ -66,6 +66,9 @@ class CreditDueDateAndBalanceTest extends TestCase
         $invoice = Invoice::findOrFail($id);
         $this->assertSame($this->today(45), $invoice->due_date->toDateString());
         $this->actingAs($this->owner)->get(route('invoices.show', $invoice))->assertOk()->assertSee($this->today(45));
+        // تبويب «أعمار الرصيد» يفتح الفاتورة بمعرّفها العام (كان /invoices/{id} الرقمي ← 404)
+        $this->actingAs($this->owner)->get(route('parties.show', $this->client))->assertOk()
+            ->assertSee('href="'.route('invoices.show', $invoice).'"', false)->assertDontSee('href="'.url('/invoices/'.$invoice->id).'"', false);
     }
 
     public function test_default_due_date_comes_from_customer_terms_then_the_setting_and_bad_dates_are_refused(): void

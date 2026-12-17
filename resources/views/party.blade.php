@@ -161,7 +161,7 @@
                             <tbody>
                                 @foreach ($aging['docs'] as $d)
                                     <tr>
-                                        <td dir="ltr" class="text-start font-medium">@if ($d['type'] === 'invoice')<a href="{{ route('invoices.show', $d['id']) }}" class="hover:underline">{{ $d['number'] }}</a>@else{{ $d['number'] }}@endif</td>
+                                        <td dir="ltr" class="text-start font-medium">@if ($d['type'] === 'invoice')<a href="{{ route('invoices.show', $d['public_id']) }}" class="hover:underline">{{ $d['number'] }}</a>@else{{ $d['number'] }}@endif</td>
                                         @if ($multiBranch)<td class="whitespace-nowrap text-slate-500">{{ $d['branch'] }}</td>@endif
                                         <td class="tabular-nums text-slate-500">{{ $d['date'] }}</td>
                                         <td class="tabular-nums">{{ $d['due'] }}</td>
