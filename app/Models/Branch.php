@@ -119,6 +119,22 @@ class Branch extends Model
         return $this->site_type === 'cloud';
     }
 
+    /**
+     * الفرع الفعلي الجديد يأخذ موقعًا مخزنيًا افتراضيًا (مستودع للمستودع والمصنع، ومعرض لغيرهما)، فيُحسب فورًا
+     * في تحويل المخزون (TAS-3532). لا شيء للسحابي والمكتب الإداري، ولا لفرع له مواقع.
+     */
+    public function ensureStockLocation(): void
+    {
+        if ($this->isCloud() || $this->site_type === 'office' || $this->locations()->exists()) {
+            return;
+        }
+        $store = ! in_array($this->site_type, ['warehouse', 'factory'], true);
+        $food = $this->activity?->mode === 'restaurant';
+        $this->locations()->create($store
+            ? ['type' => 'showroom', 'code' => 'SR1', 'name' => $food ? 'الصالة' : 'المعرض']
+            : ['type' => 'warehouse', 'code' => 'WH1', 'name' => $food ? 'المخزن' : 'المستودع', 'is_sellable' => false]);
+    }
+
     /** ملكية مقر الفرع (TAS-2865) */
     public const OWNERSHIP = ['owned' => 'ملك', 'rented' => 'إيجار'];
 

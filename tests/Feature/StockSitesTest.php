@@ -106,6 +106,28 @@ class StockSitesTest extends TestCase
         $this->actingAs($this->owner)->get(route('transfers.index'))->assertOk();
     }
 
+    /** مسار التاجر كما في الرسالة: «+ فرع» من نوع مستودع يأخذ موقعًا افتراضيًا فيظهر التحويل فورًا، والسحابي لا يأخذ موقعًا */
+    public function test_branch_added_from_the_form_gets_a_stock_location_and_shows_transfers(): void
+    {
+        $this->singleSite();
+        $this->actingAs($this->owner)->get(route('transfers.index'))->assertRedirect(route('branches.index'));
+
+        $this->post(route('manage.store', 'branch'), ['code' => 'WEB2', 'name' => 'متجر رقمي', 'site_type' => 'cloud', 'is_active' => 1])->assertSessionHasNoErrors();
+        $cloud = Branch::where('establishment_id', $this->owner->establishment_id)->where('code', 'WEB2')->first();
+        $this->assertSame(0, $cloud->locations()->count());
+        $this->assertNotContains('transfers.index', $this->navRoutes());
+
+        $this->post(route('manage.store', 'branch'), ['code' => 'WQA', 'name' => 'مستودع جدة', 'site_type' => 'warehouse', 'is_active' => 1])->assertSessionHasNoErrors();
+        $wh = Branch::where('establishment_id', $this->owner->establishment_id)->where('code', 'WQA')->first();
+        $this->assertSame(['warehouse'], $wh->locations()->pluck('type')->all());
+        $this->assertContains('transfers.index', $this->navRoutes());
+        $this->get(route('transfers.index'))->assertOk();
+
+        // سحابي صار محلًا: يأخذ معرضًا
+        $this->put(route('manage.update', ['branch', $cloud->id]), ['code' => 'WEB2', 'name' => 'متجر رقمي', 'site_type' => 'store', 'is_active' => 1])->assertSessionHasNoErrors();
+        $this->assertSame(['showroom'], $cloud->locations()->pluck('type')->all());
+    }
+
     public function test_online_order_on_one_site_does_not_suggest_a_stock_transfer(): void
     {
         $this->singleSite();

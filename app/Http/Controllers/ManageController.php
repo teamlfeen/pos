@@ -75,6 +75,7 @@ class ManageController extends Controller
         $primary = $this->pullPrimary($type, $data);
         $type === 'branch' && isset($data['point']) && MenuOrdering::savePoint($model, (array) Arr::pull($data, 'point'));
         $model->fill($data + $this->ownerColumns($request, $type))->save();
+        $type === 'branch' && $model->ensureStockLocation();
         $team && $model->syncTeam(...$team);
         $primary && $model->makePrimary();
 
@@ -105,6 +106,7 @@ class ManageController extends Controller
         $primary = $this->pullPrimary($type, $data);
         $type === 'branch' && isset($data['point']) && MenuOrdering::savePoint($model, (array) Arr::pull($data, 'point'));
         $model->fill($data)->save();
+        $type === 'branch' && $model->wasChanged('site_type') && $model->ensureStockLocation(); // سحابي صار فعليًا
         $team && $model->syncTeam(...$team);
         $primary && $model->makePrimary();
 

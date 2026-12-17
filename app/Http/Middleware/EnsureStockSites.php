@@ -21,7 +21,7 @@ class EnsureStockSites
         $route = $request->route()?->getName();
         if ($user?->establishment_id && StockSites::isRoute($route) && ! in_array(last(explode('.', $route)), self::DOCUMENT, true)
             && ! StockSites::canTransfer($user->establishment)) {
-            $message = __('تحويل المخزون يظهر عندما يكون لمنشأتك فرعان فعليان أو أكثر (محل أو مستودع)، والفروع السحابية لا تُحسب.');
+            $message = __('تحويل المخزون يظهر عندما يكون لمنشأتك فرعان فعليان أو أكثر (محل أو مستودع) لكلٍّ منهما موقع مخزني، والفروع السحابية لا تُحسب.');
             if ($request->expectsJson()) {
                 return response()->json(['message' => $message], 403);
             }

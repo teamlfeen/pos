@@ -79,7 +79,8 @@ class ManagementTest extends TestCase
         $this->post(route('manage.store', 'branch'), ['code' => 'DMM', 'name' => 'فرع الدمام', 'is_active' => 1])->assertSessionHasNoErrors();
         $branch = Branch::where('code', 'DMM')->firstOrFail();
 
-        $this->post(route('manage.store', 'location'), ['branch_id' => $branch->id, 'type' => 'showroom', 'code' => 'SR1', 'name' => 'معرض الدمام', 'is_sellable' => 1, 'is_active' => 1])->assertSessionHasNoErrors();
+        // الفرع الفعلي يأخذ معرضًا افتراضيًا (TAS-3532)، والمستودع يُضاف يدويًا
+        $this->assertSame(['showroom'], $branch->locations()->pluck('type')->all());
         $this->post(route('manage.store', 'location'), ['branch_id' => $branch->id, 'type' => 'warehouse', 'code' => 'WH1', 'name' => 'مستودع', 'is_sellable' => 0, 'is_active' => 1])->assertSessionHasNoErrors();
         $this->assertSame(2, $branch->locations()->count());
 
