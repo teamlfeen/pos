@@ -1235,7 +1235,7 @@
                 $('mNote').value = ''; noteShow(false); $('mItemErr').classList.add('hidden');
                 $('mNav').innerHTML = '';
                 paintMedia(); paintInfo(); paintOpts(); paintMods(); paintRel(); paintNav();
-                $('mItemBody').classList.toggle('hidden', !cur.mods.length && !cur.opts && !$('mCartBtn') && !$('mRel').innerHTML); // العرض فقط بلا خيارات: لا شيء يُختار
+                $('mItemBody').classList.toggle('hidden', !cur.mods.length && !cur.opts && !$('mCartBtn') && !$('mRel').innerHTML && !$('mInfo').innerHTML); // العرض فقط بلا خيارات ولا تفاصيل (الحجم والمسببات والقيمة الغذائية تظهر في العرض أيضًا)
                 paintItem(); paintNa(); $('mItemBody').scrollTop = 0; if (!$('mItem').open) $('mItem').showModal();
             }
             // صف الملاحظة (TAS-3428): يفتح الحقل ويركّز عليه، و«تم» يطويه ويعرض الملاحظة مختصرة، و«حذف» يمسحها
@@ -1256,7 +1256,7 @@
                 const na = cur.out && cur.na;
                 $('mBuy').classList.toggle('hidden', !!na); $('mNa').classList.toggle('hidden', !na); $('mItemNa').classList.toggle('hidden', !na);
                 $('mNoteRow').style.display = na || cur.note === false ? 'none' : ''; // لا ملاحظة لصنف لا يُطلب، ولا لصنف أوقف التاجر ملاحظته (TAS-3428)
-                if (na && !$('mRel').innerHTML) $('mItemBody').classList.add('hidden');
+                if (na && !$('mRel').innerHTML && !$('mInfo').innerHTML) $('mItemBody').classList.add('hidden');
                 if (!na) return;
                 $('mItemNa').textContent = cur.na.back ? T.na_back.replace(':d', cur.na.back) : T.na;
                 $('mNaPhone').value = ''; $('mNaPhone').classList.toggle('hidden', !!(typeof acc !== 'undefined' && acc?.customer?.phone));

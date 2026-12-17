@@ -129,6 +129,27 @@ class GroceryMenuTest extends TestCase
 
         // أعلى كمية أقل من أدناها تُرفض
         $this->put(route('products.update', $this->product), $values + ['is_active' => 1, 'grocery_form' => 1, 'order_min' => 5, 'order_max' => 3])->assertSessionHasErrors('order_max');
+        // الحد الأعلى وحده مقبول، والأدنى يبقى 1 (TAS-2970)
+        $this->put(route('products.update', $this->product), $values + ['is_active' => 1, 'grocery_form' => 1, 'order_min' => '', 'order_max' => 10])->assertSessionHasNoErrors();
+        $this->assertSame(['step' => 1.0, 'min' => 1.0, 'max' => 10.0, 'weighed' => false], $this->product->refresh()->orderRules());
+    }
+
+    public function test_retail_menu_settings_offer_pickup_and_delivery_only(): void
+    {
+        $branch = \App\Models\CashRegister::whereHas('openSession')->firstOrFail()->branch;
+        $this->assertSame('retail', $branch->activity?->mode);
+        $this->owner->establishment->forceFill(['addons' => ['online_store', 'digital_menu']])->save();
+        $this->assertSame(['pickup', 'delivery'], array_keys(\App\Services\MenuOrdering::methods($branch->fresh())));
+
+        $this->actingAs($this->owner)->get(route('menu-settings.index', ['branch' => $branch->id]))->assertOk()
+            ->assertSee('data-method="pickup"', false)->assertSee('data-method="delivery"', false)
+            ->assertDontSee('data-method="dine_in"', false)->assertDontSee('data-method="curbside"', false)
+            ->assertDontSee('name="ordering[point][on]"', false)->assertDontSee('data-zone-map', false)->assertDontSee('name="ordering[schedule][slot]"', false)
+            ->assertDontSee(__('أقسام المطبخ'))->assertDontSee(__('قائمة طعام لكل فرع برابط ورمز QR، يتصفحها الزبون من جواله ويطلب منها بالطريقة التي توفرها: محلي، أو استلام، أو من السيارة، أو توصيل.'));
+
+        // الحفظ بالتفعيل وحده يعمل
+        $this->put(route('menu-settings.update', $branch), ['ordering' => ['pickup' => ['on' => 1], 'delivery' => ['on' => 0]]])->assertSessionHasNoErrors();
+        $this->assertTrue(\App\Services\MenuOrdering::settings($branch->fresh())['pickup']['on']);
     }
 
     public function test_order_quantity_rules(): void

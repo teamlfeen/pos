@@ -21022,5 +21022,9 @@
     "الوصول المتوقع: :date.": "Expected arrival: :date.",
     "الاستلام من الفرع الذي تختاره بعد وصول المنتج (المتوقع :date)": "Pickup from the branch you choose after the product arrives (expected :date)",
     "الاستلام من الفرع الذي تختاره بعد وصول المنتج": "Pickup from the branch you choose after the product arrives",
-    "الاستلام من الفرع الذي تختاره بعد وصول المنتج.": "Pickup from the branch you choose after the product arrives."
+    "الاستلام من الفرع الذي تختاره بعد وصول المنتج.": "Pickup from the branch you choose after the product arrives.",
+    "يطلب الزبون ويأتي ليستلم طلبه من المحل.": "The customer orders and collects the order from the shop.",
+    "يوصَل الطلب إلى عنوان الزبون برسوم مناطق المتجر الإلكتروني للفرع وحدّها الأدنى.": "The order is delivered to the customer's address at the branch online store's zone fees and minimum.",
+    "منيو إلكتروني للفرع برابط ورمز QR، يتصفحه الزبون من جواله ويطلب منه استلامًا من المحل أو توصيلًا.": "A digital menu for each branch with a link and QR code. Customers browse it on their phone and order for pickup from the shop or delivery.",
+    "فعّل ما يوفره الفرع. يصير طلب الزبون طلبًا إلكترونيًا على متجر الفرع بأسعاره ومخزونه، ويصل إلى «الطلبات الإلكترونية» ونقطة البيع. والاستلام والتوصيل ومناطقه وطرق الدفع من إعدادات المتجر الإلكتروني.": "Turn on what the branch offers. The customer's order becomes an online order on the branch store, at its prices and stock, and reaches Online orders and the POS. Pickup, delivery, its zones and payment methods come from the online store settings."
 }

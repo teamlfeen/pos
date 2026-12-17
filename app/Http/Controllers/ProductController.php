@@ -625,7 +625,7 @@ class ProductController extends Controller
             'pack_count' => ['nullable', 'integer', 'min:1', 'max:10000'],
             'order_step' => ['nullable', 'numeric', 'gt:0', 'max:10000'],
             'order_min' => ['nullable', 'numeric', 'gt:0', 'max:100000'],
-            'order_max' => ['nullable', 'numeric', 'gt:0', 'max:100000', 'gte:order_min'],
+            'order_max' => ['nullable', 'numeric', 'gt:0', 'max:100000', ...($request->filled('order_min') ? ['gte:order_min'] : [])], // الحد الأعلى وحده مقبول (TAS-2970)
             ...collect(Product::NUTRIENTS)->mapWithKeys(fn ($n, $k) => ['nutrition_'.$k => ['nullable', 'numeric', 'min:0', 'max:99999']])->all(),
             // جدول المواصفات صفوف (TAS-2887)، والنص القديم «الاسم: القيمة» سطرًا سطرًا ما زال مقبولًا
             'specs' => is_array($request->input('specs')) ? ['nullable', 'array', 'max:60'] : ['nullable', 'string', 'max:6000'],

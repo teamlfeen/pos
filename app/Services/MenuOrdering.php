@@ -44,6 +44,10 @@ class MenuOrdering
      */
     public static function methods(?Branch $branch): array
     {
+        // منيو التجزئة (TAS-2970): استلام من المحل أو توصيل فقط، بلا طرق المطعم
+        if ($branch && ! RestaurantOrders::branchOn($branch) && BranchMenu::retail($branch)) {
+            return array_intersect_key(self::METHODS, array_flip(self::RETAIL));
+        }
         if (! $branch?->isCloud()) {
             return self::METHODS;
         }

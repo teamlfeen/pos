@@ -11,10 +11,13 @@
         'pickup_point' => 'يطلب الزبون ويأتي ليستلم من نقطة الاستلام التي تحددها أدناه، ويختار «في أقرب وقت» أو وقتًا محددًا اليوم.',
         'curbside' => 'يكتب الزبون نوع سيارته ولونها ولوحتها وموقع الوقوف، فيوصل الموظف الطلب إليه.',
         'delivery' => 'يكتب الزبون عنوانه ويرسل موقعه من الجوال، ورسوم التوصيل تُضاف إلى طلبه.',
+        'retail_pickup' => 'يطلب الزبون ويأتي ليستلم طلبه من المحل.',
+        'retail_delivery' => 'يوصَل الطلب إلى عنوان الزبون برسوم مناطق المتجر الإلكتروني للفرع وحدّها الأدنى.',
     ];
 @endphp
 <x-layouts.app :title="__('المنيو الإلكتروني')">
-    <x-slot:subtitle>{{ __('قائمة طعام لكل فرع برابط ورمز QR، يتصفحها الزبون من جواله ويطلب منها بالطريقة التي توفرها: محلي، أو استلام، أو من السيارة، أو توصيل.') }}</x-slot:subtitle>
+    @php $retail = $branch && ! \App\Services\RestaurantOrders::branchOn($branch); @endphp
+    <x-slot:subtitle>{{ $retail ? __('منيو إلكتروني للفرع برابط ورمز QR، يتصفحه الزبون من جواله ويطلب منه استلامًا من المحل أو توصيلًا.') : __('قائمة طعام لكل فرع برابط ورمز QR، يتصفحها الزبون من جواله ويطلب منها بالطريقة التي توفرها: محلي، أو استلام، أو من السيارة، أو توصيل.') }}</x-slot:subtitle>
     <x-slot:actions>
         @if ($branches->count() > 1)
             <form method="GET" class="flex items-center gap-2">
@@ -63,7 +66,7 @@
                         <h2 class="text-lg font-bold">{{ __('طرق الطلب') }}</h2>
                         <span @class(['badge', 'badge-success' => $on->isNotEmpty()])>{{ $on->isNotEmpty() ? __('الطلب متاح') : __('للعرض فقط') }}</span>
                     </div>
-                    <p class="mb-4 text-sm text-slate-500">{{ __('فعّل ما يوفره الفرع. يختار الزبون الطريقة أولًا ثم الأصناف، ويصل طلبه إلى نقطة البيع («الطاولات» ← طلبات الضيوف) لتأكيده، ثم إلى المطبخ بنوعه.') }}</p>
+                    <p class="mb-4 text-sm text-slate-500">{{ $retail ? __('فعّل ما يوفره الفرع. يصير طلب الزبون طلبًا إلكترونيًا على متجر الفرع بأسعاره ومخزونه، ويصل إلى «الطلبات الإلكترونية» ونقطة البيع. والاستلام والتوصيل ومناطقه وطرق الدفع من إعدادات المتجر الإلكتروني.') : __('فعّل ما يوفره الفرع. يختار الزبون الطريقة أولًا ثم الأصناف، ويصل طلبه إلى نقطة البيع («الطاولات» ← طلبات الضيوف) لتأكيده، ثم إلى المطبخ بنوعه.') }}</p>
                     <p class="mb-4 text-sm text-slate-500" data-pay-hint>{{ $payReady ? __('الدفع الإلكتروني من حساب الدفع للمنشأة: يدفع الزبون عند الطلب، ويصل الطلب مدفوعًا وتصدر فاتورته عند تسليمه، والإلغاء قبل التسليم أو المرتجع يُرد إلى الوسيلة نفسها.') : __('لإتاحة الدفع في المنيو بالبطاقة، Apple Pay، تابي، تمارا، فعّلها من «الإعدادات ← الدفع الإلكتروني».') }}
                         <a href="{{ route('online-payments.index') }}" class="font-semibold underline">{{ __('الدفع الإلكتروني') }}</a></p>
                     <div class="grid gap-3 md:grid-cols-2">
@@ -73,10 +76,11 @@
                                 <legend class="sr-only">{{ __($label) }}</legend>
                                 <label class="flex cursor-pointer items-start gap-3">
                                     <svg class="mt-0.5 size-6 shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ $icons[$m] }}"/></svg>
-                                    <span class="min-w-0 flex-1"><span class="block font-semibold">{{ __($label) }}</span><span class="block text-xs text-slate-500">{{ __($hints[$m === 'pickup' && $branch->isCloud() ? 'pickup_point' : $m]) }}</span></span>
+                                    <span class="min-w-0 flex-1"><span class="block font-semibold">{{ __($label) }}</span><span class="block text-xs text-slate-500">{{ __($hints[$retail ? 'retail_'.$m : ($m === 'pickup' && $branch->isCloud() ? 'pickup_point' : $m)]) }}</span></span>
                                     <input type="hidden" name="ordering[{{ $m }}][on]" value="0">
                                     <input type="checkbox" name="ordering[{{ $m }}][on]" value="1" class="mt-1 size-5 shrink-0" @checked(old("ordering.$m.on", $s['on'])) data-toggle>
                                 </label>
+                                @unless ($retail)
                                 <div class="mt-3 grid grid-cols-2 gap-3 border-t border-slate-100 pt-3 dark:border-slate-800" data-conds>
                                     <div>
                                         <label class="label" for="min-{{ $m }}">{{ $m === 'delivery' ? __('مدة التوصيل (دقيقة)') : __('مدة التحضير (دقيقة)') }}</label>
@@ -176,6 +180,7 @@
                                         <p class="mt-1.5 text-xs text-slate-500">{{ __('ألغِ الدفع عند الاستلام ليكون الدفع إلكترونيًا فقط. الحدود بمبلغ الطلب كاملًا مع التوصيل، مثل تابي للطلبات من 200 ⃁، وتختفي الوسيلة للزبون خارجها. والافتراضية تُختار له مسبقًا.') }}</p>
                                     </fieldset>
                                 </div>
+                                @endunless
                             </fieldset>
                         @endforeach
                     </div>
@@ -194,6 +199,7 @@
                 </section>
 
                 {{-- نقطة الاستلام بعد طرق الطلب مباشرة (TAS-3047): يحددها التاجر على الخريطة، ويراها الزبون مع رابط الاتجاهات. وهي نفسها في نافذة الفرع --}}
+                @unless ($retail)
                 @php $pt = (array) (($branch->menu_ordering ?? [])['point'] ?? []); $ptOn = (bool) old('ordering.point.on', $pt['on'] ?? false); @endphp
                 <section class="card" data-for-methods="pickup curbside">
                     <label class="flex cursor-pointer items-start gap-3">
@@ -230,7 +236,9 @@
                         <template data-point-tpl>@include('settings.partials.pickup-point', ['i' => '__i__', 'p' => [], 'center' => $ptCenter, 'open' => true])</template>
                     </div>
                 </section>
+                @endunless
 
+                @unless ($retail) {{-- التجزئة: مناطق التوصيل من المتجر الإلكتروني، ولا جدولة --}}
                 {{-- مناطق التوصيل على الخريطة: دائرة حول المحل أو مضلع، ولكل منطقة رسومها وحدها الأدنى --}}
                 @php $origin = \App\Services\MenuOrdering::origin($branch); @endphp
                 <section class="card" data-for-methods="delivery" data-zone-editor data-shop='@json($origin)'>
@@ -290,6 +298,7 @@
                         <p class="mt-1 text-xs text-slate-500">{{ __('ولك دائمًا أن تقترح تعديلًا من «الطاولات» في نقطة البيع، فيقبله العميل أو يرفضه، والرفض يلغي الطلب ويرد المبلغ.') }}</p>
                     </div>
                 </section>
+                @endunless
 
                 @if ($errors->any())<p class="text-sm text-red-600">{{ $errors->first() }}</p>@endif
                 <p class="text-xs text-slate-500">{{ __('طلبات المنيو تنتظر تأكيد الكاشير لأنها غير مدفوعة.') }}</p>
@@ -365,8 +374,10 @@
                 <section class="card space-y-2 text-sm">
                     <h2 class="font-bold">{{ __('روابط مرتبطة') }}</h2>
                     <a href="{{ route('menu-settings.layout', ['branch' => $branch->id]) }}" class="block hover:underline">{{ __('أقسام المنيو ومنتجاته وساعات الطلب') }}</a>
+                    @unless ($retail)
                     <a href="{{ route('restaurant.tables.index', ['branch' => $branch->id]) }}" class="block hover:underline">{{ __('الطاولات ورموزها ووقت الدفع') }}</a>
                     <a href="{{ route('restaurant.stations.index') }}" class="block hover:underline">{{ __('أقسام المطبخ') }}</a>
+                    @endunless
                     <a href="{{ route('domains.index') }}#domain-menu" class="block hover:underline">{{ __('نطاق خاص للمنيو') }}</a>
                     <a href="{{ route('menu-settings.design') }}" class="block hover:underline">{{ __('تصميم المنيو: القالب والغلاف والألوان والخطوط') }}</a>
                     <a href="{{ route('appearance.index') }}" class="block hover:underline">{{ __('ألوان المنيو وشكله') }}</a>
@@ -410,7 +421,7 @@
         </script>
         <script>
             // نقطة الاستلام: حقولها تظهر وهي مفعّلة
-            (t => { const f = document.querySelector('#menuForm [data-point-fields]'); const sync = () => f.classList.toggle('hidden', !t.checked); t.addEventListener('change', sync); sync(); })(document.querySelector('#menuForm [data-point-toggle]'));
+            (t => { const f = document.querySelector('#menuForm [data-point-fields]'); if (!t || !f) return; const sync = () => f.classList.toggle('hidden', !t.checked); t.addEventListener('change', sync); sync(); })(document.querySelector('#menuForm [data-point-toggle]'));
             // بطاقات نقاط الاستلام (TAS-3234): إضافة من القالب (تفتح البطاقة وخريطتها)، وحذف، وعنوان البطاقة يتبع الاسم
             (box => {
                 if (!box) return;
@@ -440,6 +451,7 @@
             // شروط الطريقة تظهر فقط وهي مفعّلة
             document.querySelectorAll('#menuForm [data-method]').forEach(f => {
                 const t = f.querySelector('[data-toggle]'), c = f.querySelector('[data-conds]');
+                if (!c) return; // منيو التجزئة: تفعيل فقط
                 const sync = () => c.classList.toggle('hidden', !t.checked);
                 t.addEventListener('change', sync); sync();
             });
