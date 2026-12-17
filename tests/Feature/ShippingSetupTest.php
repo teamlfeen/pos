@@ -136,7 +136,10 @@ class ShippingSetupTest extends TestCase
             $page->assertSee('>'.$name.'</option>', false);
         }
         $page->assertDontSee('طرود (شركات شحن متعددة)')->assertDontSee('شحن لفين (شركات شحن متعددة)')->assertDontSee('تفعيل شحن لفين')
-            ->assertSee('عبر حساب المنصة')->assertSee('حسابي لدى الشركة')->assertSee('data-platform-hint', false);
+            ->assertSee('عبر حساب المنصة')->assertSee('حسابي لدى الشركة')->assertSee('data-platform-hint', false)
+            // ولا يُطبع خيار المنصة الوسيطة أصلًا (Safari على iOS يعرض الخيار المخفي)، ولا يُذكر اسم طرود
+            ->assertDontSee('value="torod"', false)->assertDontSee('value="sabeel"', false)
+            ->assertDontSee('شركات شحن متعددة بحسابك')->assertDontSee('كل شركات الشحن المتاحة')->assertDontSee('طرود');
         // المنصات الوسيطة لا تُضاف شركاتٍ
         foreach (['torod', 'sabeel', 'oto'] as $code) {
             $this->post(route('online-stores.carriers.store', $this->store), ['code' => $code, 'base_fee' => 10, 'is_active' => 1])->assertSessionHasErrors('code');

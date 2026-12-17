@@ -73,7 +73,7 @@
 
     @if ($part === 'shipping')
         @include('online-store-zones')
-        @unless ($shippingOn)<section class="mt-6"><h2 class="mb-3 text-lg font-bold">{{ __('شركات الشحن') }}</h2>{!! $needAddon(__('فعّل إضافة «شركات الشحن» لربط سمسا وأرامكس وطرود وغيرها، ويرى العميل سعر الشحن عند إتمام الطلب.')) !!}</section>@endunless
+        @unless ($shippingOn)<section class="mt-6"><h2 class="mb-3 text-lg font-bold">{{ __('شركات الشحن') }}</h2>{!! $needAddon(__('فعّل إضافة «شركات الشحن» لربط سمسا وأرامكس وسبل وغيرها، ويرى العميل سعر الشحن عند إتمام الطلب.')) !!}</section>@endunless
     @endif
     @if ($part === 'shipping' && $shippingOn)
         <section class="mt-6" id="carriers" data-carriers>
@@ -159,7 +159,7 @@
         <x-form-dialog id="dlg-carrier" :label="__('شركة شحن')" :action="route('online-stores.carriers.store', $store)" wide :tabs="true">
             <div class="fd-sec">{{ __('الشركة') }}</div>
             <div><label class="label" for="cr-code">{{ __('الشركة') }}</label>
-                <select id="cr-code" name="code" class="input" required data-on-open onchange="carrierUi(this.form)"><option value="" disabled selected hidden>{{ __('اختر شركة الشحن') }}</option>@foreach (Carriers::LIST as $code => [$cn])<option value="{{ $code }}" @if (in_array($code, Carriers::LEGACY, true)) hidden @endif>{{ __($cn) }}</option>@endforeach</select></div>
+                <select id="cr-code" name="code" class="input" required data-on-open onchange="carrierUi(this.form)"><option value="" disabled selected hidden>{{ __('اختر شركة الشحن') }}</option>@foreach (Carriers::LIST as $code => [$cn])@continue(in_array($code, Carriers::LEGACY, true) && ! $carriers->contains('code', $code))<option value="{{ $code }}" @if (in_array($code, Carriers::LEGACY, true)) hidden disabled @endif>{{ __($cn) }}</option>@endforeach</select></div>
             <fieldset class="sm:col-span-2" data-via><legend class="label">{{ __('طريقة الربط') }}</legend>
                 <div class="grid gap-2 sm:grid-cols-2">
                     <label class="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-200 p-3 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white"><input type="radio" name="settings[via]" value="platform" class="mt-0.5" onchange="carrierUi(this.form)" data-via-platform><span><b class="block">{{ __('عبر حساب المنصة') }}</b><span class="text-xs text-slate-500">{{ __('بلا عقد ولا مفاتيح: البوليصة تُنشأ آليًا، وتُخصم التكلفة من محفظة مدفوعاتك.') }}</span></span></label>
@@ -196,14 +196,18 @@
                 @endforeach
             @endforeach
             <p class="text-xs text-slate-500 sm:col-span-2" data-creds-note></p>
-            <div data-torod hidden><label class="label" for="cr-courier">{{ __('اختيار شركة الشحن عبر طرود') }}</label>
+            @if ($carriers->contains('code', 'torod'))
+                <div data-torod hidden><label class="label" for="cr-courier">{{ __('اختيار شركة الشحن عبر طرود') }}</label>
                 <select id="cr-courier" name="settings[courier]" class="input">@foreach (\App\Shipping\Torod::COURIER as $k => $v)<option value="{{ $k }}">{{ __($v) }}</option>@endforeach</select></div>
+            @endif
             <div data-torod-type hidden><label class="label" for="cr-type">{{ __('نوع الشحنة') }}</label>
                 <select id="cr-type" name="settings[type]" class="input">@foreach (\App\Shipping\Torod::TYPES as $k => $v)<option value="{{ $k }}">{{ __($v) }}</option>@endforeach</select></div>
+            @if ($carriers->contains('code', 'torod'))
             <div data-torod hidden class="sm:col-span-2 text-xs text-slate-500">{{ __('عنوان الاستلام هو فرع الطلب: يُسجَّل لدى طرود تلقائيًا أول مرة يُشحن منه، فتأكد من عنوان الفرع أو موقعه على الخريطة. ومدينة العميل تُطابَق مع قائمة مدن طرود.') }}</div>
             <div data-torod-hook hidden class="sm:col-span-2"><label class="label" for="cr-webhook">{{ __('رابط تحديث الحالة (Webhook)') }}</label>
                 <div class="flex gap-2"><input id="cr-webhook" name="webhook" class="input font-mono text-xs" dir="ltr" readonly disabled><button type="button" class="btn btn-ghost whitespace-nowrap" onclick="navigator.clipboard.writeText(this.form.webhook.value); toast(@js(__('نُسخ الرابط.')), 'success')">{{ __('نسخ') }}</button></div>
                 <p class="mt-1 text-xs text-slate-500">{{ __('ضعه في لوحة طرود (الإعدادات ← Webhook) لتصلك حالة الشحنة فور تغيّرها، إضافة إلى التحديث كل ساعة.') }}</p></div>
+            @endif
         </x-form-dialog>
         <script>
             function carrierUi(form) {
@@ -227,7 +231,7 @@
                 form.querySelectorAll('[data-sabeel]').forEach(d => { d.hidden = !live; d.querySelector('input').disabled = !live; });
                 form.querySelectorAll('[data-fixed-price]').forEach(d => { d.hidden = live; d.querySelector('input').disabled = live; });
                 form.base_fee.required = !live;
-                form.querySelector('[data-torod-hook]').hidden = code !== 'torod' || !editing || !form.webhook.value;
+                const hook = form.querySelector('[data-torod-hook]'); if (hook) hook.hidden = code !== 'torod' || !editing || !form.webhook.value;
                 form.querySelector('[data-creds-note]').textContent = !code ? '' : via ? @js(__('بلا مفاتيح: البوليصة تُنشأ آليًا بأرخص سعر متاح لهذه الشركة، وعنوان الاستلام هو فرع الطلب.')) : sb ? @js(__('بلا مفاتيح: الشحن عبر حساب المنصة، وعنوان الاستلام هو فرع الطلب.')) : !auto ? @js(__('لا ربط آلي بحسابك بعد: أنشئ البوليصة في موقع الشركة واكتب رقمها في الطلب، وحدّث حالتها يدويًا.'))
                     : code === 'test' ? @js(__('بلا اتصال خارجي: بوليصة برقم تجريبي، والتتبع يتقدم مرحلة مع كل تحديث.'))
                     : editing ? @js(__('الحقول تُحفظ مشفّرة. اترك الحقل فارغًا لإبقاء القيمة المحفوظة.')) : @js(__('من لوحة حسابك لدى الشركة. تُحفظ مشفّرة.'));
