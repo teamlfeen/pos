@@ -191,7 +191,7 @@
         {{-- نوع الصنف أولًا (TAS-2887): بطاقات اختيار، وكل نوع تظهر حقوله فقط --}}
         <fieldset class="min-w-0 sm:col-span-2" data-type-cards>
             <legend class="label">{{ __('نوع الصنف') }}</legend>
-            <div class="grid grid-cols-2 gap-2 sm:grid-cols-5">
+            <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 @foreach (\App\Models\Product::TYPES as $k => [$tLabel, $tHint])
                     <label class="pick-card"><input type="radio" name="type" value="{{ $k }}" class="sr-only" required @checked($k === 'stock')><span class="block text-sm font-semibold">{{ __($tLabel) }}</span><span class="mt-0.5 block text-xs leading-5 text-slate-500">{{ __($tHint) }}</span></label>
                 @endforeach
@@ -231,14 +231,15 @@
             <p class="mt-2 text-xs text-slate-500">{{ __('بعد الحفظ: استورد الرموز أو ارفع الملف من «المخزون ← المنتجات الرقمية». يُسلَّم المنتج في نقطة البيع بفاتورة قسيمة، وفي المتجر بعد تأكيد الدفع.') }}</p>
         </fieldset>
         {{-- مكونات الطقم في النافذة نفسها: تظهر عند اختيار «طقم» --}}
-        <fieldset class="hidden rounded-xl border border-slate-200 p-3 sm:col-span-2 dark:border-slate-700 [form:has([name=type][value=bundle]:checked)_&]:block [form:has([name=type][value=made]:checked)_&]:block" data-bundle>
-            <legend class="px-1 text-sm font-semibold"><span class="[form:has([name=type][value=made]:checked)_&]:hidden">{{ __('مكونات الطقم') }}</span><span class="hidden [form:has([name=type][value=made]:checked)_&]:inline">{{ __('الوصفة (اختيارية)') }}</span></legend>
-            <p class="mb-2 text-xs text-slate-500 [form:has([name=type][value=made]:checked)_&]:hidden">{{ __('مكونات طقم واحد. البيع يخصمها من مخزون موقع البيع، والمرتجع يعيدها، والمتاح = أقل عدد من الأطقم تكفيه المكونات. تكلفة الطقم = مجموع تكلفة مكوناته.') }}</p>
+        <fieldset class="hidden rounded-xl border border-slate-200 p-3 sm:col-span-2 dark:border-slate-700 [form:has([name=type][value=bundle]:checked)_&]:block [form:has([name=type][value=made]:checked)_&]:block [form:has([name=type][value=produced]:checked)_&]:block" data-bundle>
+            <legend class="px-1 text-sm font-semibold"><span class="[form:has([name=type][value=made]:checked)_&]:hidden [form:has([name=type][value=produced]:checked)_&]:hidden">{{ __('مكونات الطقم') }}</span><span class="hidden [form:has([name=type][value=made]:checked)_&]:inline [form:has([name=type][value=produced]:checked)_&]:inline">{{ __('الوصفة') }}</span></legend>
+            <p class="mb-2 text-xs text-slate-500 [form:has([name=type][value=made]:checked)_&]:hidden [form:has([name=type][value=produced]:checked)_&]:hidden">{{ __('مكونات طقم واحد. البيع يخصمها من مخزون موقع البيع، والمرتجع يعيدها، والمتاح = أقل عدد من الأطقم تكفيه المكونات. تكلفة الطقم = مجموع تكلفة مكوناته.') }}</p>
             <p class="mb-2 hidden text-xs text-slate-500 [form:has([name=type][value=made]:checked)_&]:block">{{ __('صنف بلا رصيد يُباع دون فحص الكمية (وجبة، عصير، خدمة طباعة…). إذا أضفت وصفة يخصم البيع مكوناتها من المخزون وتصير تكلفته مجموع تكلفتها، ولا تعود المكونات بالمرتجع لأنها استُهلكت.') }}</p>
+            <p class="mb-2 hidden text-xs text-slate-500 [form:has([name=type][value=produced]:checked)_&]:block">{{ __('ما يدخل في وحدة واحدة منه بالغرام أو المل أو الحبة (دقيق، زبدة، شوكولاتة…). أمر الإنتاج يخصم الخامات ويضيف الكمية المنتجة إلى الرصيد، والبيع يخصم من الرصيد.') }}</p>
             <div class="space-y-2" id="bundleRows"></div>
             <div class="mt-2 flex items-center justify-between">
                 <button type="button" class="btn btn-ghost !py-1.5 text-sm" onclick="addBundleRow()">+ {{ __('مكوّن') }}</button>
-                <span class="text-sm text-slate-500">{{ __('تكلفة الطقم:') }} <b class="tabular-nums" id="bundleCost">0.00</b></span>
+                <span class="text-sm text-slate-500"><span class="[form:has([name=type][value=made]:checked)_&]:hidden [form:has([name=type][value=produced]:checked)_&]:hidden">{{ __('تكلفة الطقم:') }}</span><span class="hidden [form:has([name=type][value=made]:checked)_&]:inline [form:has([name=type][value=produced]:checked)_&]:inline">{{ __('تكلفة الوحدة من الوصفة:') }}</span> <b class="tabular-nums" id="bundleCost">0.00</b></span>
             </div>
         </fieldset>
         <div class="fd-sec">{{ __('السعر والضريبة') }}</div>
@@ -252,8 +253,9 @@
         <div class="fd-sec">{{ __('البيع والمخزون') }}</div>
         <label class="fd-check"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked><span><span class="block font-medium">{{ __('مفعّل للبيع') }}</span><span class="text-xs text-slate-500">{{ __('يظهر في نقطة البيع والمتجر') }}</span></span></label>
         <label class="fd-check"><input type="hidden" name="is_sellable" value="0"><input type="checkbox" name="is_sellable" value="1" checked><span><span class="block font-medium">{{ __('يُباع') }}</span><span class="text-xs text-slate-500">{{ __('يظهر في نقطة البيع وعروض الأسعار') }}</span></span></label>
-        <label class="fd-check"><input type="hidden" name="is_purchasable" value="0"><input type="checkbox" name="is_purchasable" value="1" checked><span><span class="block font-medium">{{ __('يُشترى') }}</span><span class="text-xs text-slate-500">{{ __('يظهر في فواتير الشراء وأوامره') }}</span></span></label>
-        <div class="sm:col-span-2"><label class="label">{{ __('المورد') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><select name="preferred_supplier_id" class="input" data-picker="supplier"><option value="">{{ __('بدون — آخر مورد اشتُري منه') }}</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" data-phone="{{ $s->phone }}">{{ $s->name }}</option>@endforeach</select><p class="mt-1 text-xs text-slate-500">{{ __('تطلب منه الطلبيات الذكية عند نقص الصنف') }}</p></div>
+        <label class="fd-check [form:has([name=type][value=made]:checked)_&]:hidden [form:has([name=type][value=produced]:checked)_&]:hidden"><input type="hidden" name="is_purchasable" value="0"><input type="checkbox" name="is_purchasable" value="1" checked><span><span class="block font-medium">{{ __('يُشترى') }}</span><span class="text-xs text-slate-500">{{ __('يظهر في فواتير الشراء وأوامره') }}</span></span></label>
+        {{-- ما تحضّره المنشأة لا مورّد له (TAS-3602): الحقل مخفي ويُفرَّغ عند اختيار النوع --}}
+        <div class="sm:col-span-2 [form:has([name=type][value=made]:checked)_&]:hidden [form:has([name=type][value=produced]:checked)_&]:hidden" data-supplier-field><label class="label">{{ __('المورد') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><select name="preferred_supplier_id" class="input" data-picker="supplier"><option value="">{{ __('بدون — آخر مورد اشتُري منه') }}</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" data-phone="{{ $s->phone }}">{{ $s->name }}</option>@endforeach</select><p class="mt-1 text-xs text-slate-500">{{ __('تطلب منه الطلبيات الذكية عند نقص الصنف') }}</p></div>
         {{-- ظروف التخزين للصنف المخزني (TAS-2887): تظهر في بطاقته وقائمة التجهيز والمتجر، وتُفلتر بها الأصناف والجرد --}}
         <fieldset class="hidden min-w-0 sm:col-span-2 [form:has([name=type][value=stock]:checked)_&]:block" data-storage>
             <legend class="label">{{ __('ظروف التخزين') }}</legend>
@@ -545,7 +547,12 @@
             document.querySelectorAll('#bundleRows > div').forEach(r => { const p = rProducts.find(p => p.id == r.querySelector('select').value); t += (p ? +p.cost : 0) * (+r.querySelector('input').value || 0); });
             document.getElementById('bundleCost').textContent = t.toFixed(2);
         }
-        function syncBundle(f) { if (f.type.value === 'bundle' && !document.querySelector('#bundleRows > div')) addBundleRow(); }
+        function syncBundle(f) {
+            if (['bundle', 'produced'].includes(f.type.value) && !document.querySelector('#bundleRows > div')) addBundleRow();
+            // ما تحضّره المنشأة لا مورّد له (TAS-3602)
+            const sup = f.preferred_supplier_id;
+            if (['made', 'produced'].includes(f.type.value) && sup && sup.value) { sup.value = ''; sup.dispatchEvent(new Event('change', {bubbles: true})); }
+        }
         // معرض صور المتجر: يُرفع مباشرة على الصنف المحفوظ
         let galleryUrl = null, galleryFiles = [];
         function renderGallery(items) {

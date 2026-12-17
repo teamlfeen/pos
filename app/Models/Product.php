@@ -122,6 +122,7 @@ class Product extends Model
             'preorder' => 'boolean', 'preorder_eta' => 'date', 'preorder_limit' => 'float', 'preorder_deposit' => 'integer',
             'tourist_excluded' => 'boolean',
             'is_purchasable' => 'boolean',
+            'in_house' => 'boolean',
             'branch_pricing' => 'boolean',
             'has_variants' => 'boolean',
             'track_batches' => 'boolean',
@@ -163,11 +164,15 @@ class Product extends Model
 
     public const WARRANTY_BY = ['store' => 'المحل', 'agent' => 'الوكيل'];
 
-    /** أنواع الصنف في نافذته (TAS-2887): الاسم والوصف المختصر لبطاقة الاختيار */
+    /**
+     * أنواع الصنف في نافذته (TAS-2887): الاسم والوصف المختصر لبطاقة الاختيار. «produced» ليس نوعًا في القاعدة،
+     * بل صنف مخزني in_house (TAS-3602): تصنعه المنشأة بدفعات، فلا مورّد له ولا يُشترى.
+     */
     public const TYPES = [
-        'stock' => ['صنف مخزني', 'له رصيد يُشترى ويُباع ويُجرد'],
+        'stock' => ['يُشترى من مورّد', 'جاهز أو خامة، له رصيد ويُجرد'],
+        'produced' => ['نُحضّره ونخزّنه', 'بوصفة وأوامر إنتاج، بلا مورّد'],
+        'made' => ['يُحضَّر عند البيع', 'بلا رصيد ولا مورّد، ويخصم وصفته'],
         'service' => ['خدمة', 'تُباع بلا مخزون'],
-        'made' => ['يُحضَّر عند البيع', 'بلا رصيد، ويخصم وصفته'],
         'bundle' => ['طقم / باقة', 'يخصم مكوناته عند البيع'],
         'digital' => ['منتج رقمي', 'رموز أو ملف أو ترخيص'],
     ];
@@ -298,7 +303,8 @@ class Product extends Model
     {
         $index = $this->units->values()->mapWithKeys(fn ($u, $i) => [$u->id => $i]);
 
-        return ['unit' => self::unitLabel($this->unit), 'has_variants' => $this->has_variants, 'brand' => $this->brand?->name] + $this->only(['name', 'name_en', 'description', 'description_en', 'calories', 'sku', 'category_id', 'type', 'price', 'min_price', 'no_discount', 'store_note', 'store_gift', 'menu_note', 'cost', 'tax_rate_id', 'preferred_supplier_id', 'is_weighed', 'scale_code', 'is_active', 'is_sellable', 'is_purchasable', 'track_batches', 'track_serials', 'branch_pricing', 'warranty_months', 'warranty_by', 'warranty_agent_id', 'warranty_terms', 'digital_kind', 'preorder', 'preorder_pay', 'preorder_deposit', 'preorder_limit']) + [
+        return ['unit' => self::unitLabel($this->unit), 'has_variants' => $this->has_variants, 'brand' => $this->brand?->name] + $this->only(['name', 'name_en', 'description', 'description_en', 'calories', 'sku', 'category_id', 'price', 'min_price', 'no_discount', 'store_note', 'store_gift', 'menu_note', 'cost', 'tax_rate_id', 'preferred_supplier_id', 'is_weighed', 'scale_code', 'is_active', 'is_sellable', 'is_purchasable', 'track_batches', 'track_serials', 'branch_pricing', 'warranty_months', 'warranty_by', 'warranty_agent_id', 'warranty_terms', 'digital_kind', 'preorder', 'preorder_pay', 'preorder_deposit', 'preorder_limit']) + [
+            'type' => $this->kind(),
             'preorder_eta' => $this->preorder_eta?->toDateString(),
             'digital_max_downloads' => $this->digital['max_downloads'] ?? null, 'digital_link_days' => $this->digital['link_days'] ?? null,
             'digital_low_at' => $this->digital['low_at'] ?? null, 'digital_pattern' => $this->digital['pattern'] ?? null, 'digital_instructions' => $this->digital['instructions'] ?? null, 'digital_send' => $this->digital['send'] ?? 'default',
@@ -334,7 +340,7 @@ class Product extends Model
             'online_price' => $this->onlineItem?->price,
             'units' => $this->units->values()->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor, 'price' => $u->price, 'cost' => $u->cost !== null ? (float) $u->cost : null, 'barcode' => $u->barcode, 'is_default_purchase' => $u->is_default_purchase]),
             ...CustomField::formValues(CustomField::for($this->establishment_id, 'product'), $this->custom_fields),
-            'bundle_rows' => $this->isBundle() || $this->isMade() ? $this->components->map(fn ($c) => ['component_id' => $c->id, 'quantity' => (float) $c->pivot->quantity])->values() : [],
+            'bundle_rows' => $this->isBundle() || $this->isMade() || $this->in_house ? $this->components->map(fn ($c) => ['component_id' => $c->id, 'quantity' => (float) $c->pivot->quantity])->values() : [],
             'branch_prices' => $this->branchPrices->groupBy('branch_id')->map(fn ($rows) => $rows->mapWithKeys(fn ($bp) => [$bp->product_unit_id ? $index[$bp->product_unit_id] ?? 'x' : 'base' => $bp->price])),
         ];
     }
@@ -620,6 +626,18 @@ class Product extends Model
         $path = $this->coverPath();
 
         return $path ? route('products.thumb', basename($path)) : null;
+    }
+
+    /** نوعه كما يُعرض ويُختار في النافذة: المخزني الذي تصنعه المنشأة «produced» (TAS-3602) */
+    public function kind(): string
+    {
+        return $this->type === 'stock' && $this->in_house ? 'produced' : $this->type;
+    }
+
+    /** تصنعه المنشأة (بدفعات أو عند البيع)، فلا مورّد له ولا يُشترى (TAS-3602) */
+    public function madeInHouse(): bool
+    {
+        return $this->type === 'made' || ($this->type === 'stock' && $this->in_house);
     }
 
     public function isStocked(): bool

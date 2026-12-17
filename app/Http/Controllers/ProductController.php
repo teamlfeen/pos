@@ -65,8 +65,8 @@ class ProductController extends Controller
         return Spreadsheet::download('products-'.now(config('app.display_timezone'))->format('Y-m-d'),
             [__('رمز الصنف'), __('اسم الصنف'), __('الاسم بالإنجليزي'), __('الباركود'), __('التصنيف'), __('الماركة'), __('النوع'), __('الوحدة'), __('سعر البيع'), __('سعر الجملة'), __('سعر الأونلاين'), __('التكلفة'), __('الضريبة'), __('المورد'), __('الرصيد'), __('مفعّل'), __('يُباع'), __('يُشترى'), __('الوصف'), ...$fields->pluck('label')],
             $products->map(fn ($p) => [$p->sku, $p->name, $p->name_en, $p->barcodes->first()?->barcode, $p->category?->name, $p->brand?->name,
-                match ($p->type) {
-                    'service' => __('خدمة'), 'made' => __('يُحضَّر عند البيع'), default => __('مخزني')
+                match ($p->kind()) {
+                    'service' => __('خدمة'), 'made' => __('يُحضَّر عند البيع'), 'produced' => __('نُحضّره ونخزّنه'), default => __('مخزني')
                 }, Product::unitLabel($p->unit), (float) $p->price, $p->wholesaleItem?->price, $p->onlineItem?->price, (float) $p->cost, $p->taxRate?->name ?? $defaultTax,
                 $p->preferredSupplier?->name, in_array($p->type, ['service', 'made'], true) ? null : round((float) $qty($p), 3), $p->is_active ? __('نعم') : __('لا'),
                 $p->is_sellable ? __('نعم') : __('لا'), $p->is_purchasable ? __('نعم') : __('لا'), $p->description,
@@ -101,7 +101,12 @@ class ProductController extends Controller
             ->when($request->query('agent'), fn ($q, $v) => $q->where('warranty_agent_id', $v))
             ->when($request->query('storage'), fn ($q, $v) => $v === 'ambient' ? $q->where('type', 'stock')->where(fn ($w) => $w->whereNull('storage')->orWhere('storage', 'ambient')) : $q->where('storage', $v))
             ->tap(fn ($q) => CustomField::applyFilters($q, $cf, $request->query('cf')))
-            ->when(array_key_exists($type = (string) $request->query('type'), Product::TYPES) ? $type : null, fn ($q, $v) => $q->where('type', $v))
+            ->when(array_key_exists($type = (string) $request->query('type'), Product::TYPES) ? $type : null, fn ($q, $v) => match ($v) {
+                // «نُحضّره ونخزّنه» صنف مخزني in_house، و«يُشترى من مورّد» بقية المخزني (TAS-3602)
+                'produced' => $q->where('type', 'stock')->where('in_house', true),
+                'stock' => $q->where('type', 'stock')->where('in_house', false),
+                default => $q->where('type', $v),
+            })
             ->when(in_array($request->query('status'), ['active', 'inactive'], true), fn ($q) => $q->where('is_active', $request->query('status') === 'active'))
             ->when($request->query('tracking'), fn ($q, $v) => match ($v) { 'batch' => $q->where('track_batches', true), 'serial' => $q->where('track_serials', true), default => $q })
             // المخزون: الرصيد مجموع المواقع، والصنف الأب برصيد متغيراته (COALESCE على الأب)
@@ -239,7 +244,7 @@ class ProductController extends Controller
                 app(StockService::class)->move($loc->id, $product, $qty, 'manual_fill', null, $request->user(), (float) $product->cost);
             }
 
-            if (($product->isBundle() || $product->isMade()) && array_key_exists('components', $data)) {
+            if (($product->isBundle() || $product->isMade() || $product->in_house) && array_key_exists('components', $data)) {
                 $this->bundleComponents($product, $data, $product->isBundle());
             }
             $this->syncSizes($request, $product, $data);
@@ -327,7 +332,7 @@ class ProductController extends Controller
             }
             $this->syncUnits($product, $data);
             $this->syncBarcodes($product, $data['barcodes'] ?? '');
-            if (($product->isBundle() || $product->isMade()) && array_key_exists('components', $data)) {
+            if (($product->isBundle() || $product->isMade() || $product->in_house) && array_key_exists('components', $data)) {
                 $this->bundleComponents($product, $data, false);
             }
         });
@@ -606,8 +611,13 @@ class ProductController extends Controller
         $estId = $request->user()->establishment_id;
         // الحقول الإضافية تتحقق لما تجي من النافذة (الإضافة السريعة ما فيها)
         $custom = $request->has('custom') ? CustomField::for($estId, 'product') : collect();
+        // «نُحضّره ونخزّنه» (TAS-3602): بطاقة في النافذة، وفي القاعدة صنف مخزني in_house
+        $request->merge(['in_house' => $request->input('type') === 'produced']);
+        if ($request->input('type') === 'produced') {
+            $request->merge(['type' => 'stock']);
+        }
 
-        return $request->validate([
+        $data = $request->validate([
             'name' => ['required', 'string', 'max:255', new ItemName],
             'name_en' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:5000'],
@@ -732,6 +742,12 @@ class ProductController extends Controller
             'sfda_no.regex' => __('رقم التسجيل في هيئة الغذاء والدواء: أحرف إنجليزية وأرقام وشرطة فقط.'),
             'sbs_code.regex' => __('رمز SBS: أحرف إنجليزية وأرقام وشرطة ونقطة فقط.'),
         ]);
+        // ما تصنعه المنشأة لا مورّد له (TAS-3602)
+        if (($data['type'] === 'made' || ($data['type'] === 'stock' && $request->boolean('in_house'))) && filled($data['preferred_supplier_id'] ?? null)) {
+            throw ValidationException::withMessages(['preferred_supplier_id' => __('الصنف الذي تحضّره بنفسك لا مورّد له: احذف المورّد، أو اختر «يُشترى من مورّد».')]);
+        }
+
+        return $data;
     }
 
     private const DRUG_FIELDS = ['drug_ingredient', 'drug_strength', 'drug_form', 'drug_maker', 'sfda_no', 'rx_required', 'sbs_code', 'nphies_type'];
@@ -827,7 +843,9 @@ class ProductController extends Controller
             // الإضافة السريعة لا ترسلهما: يبقى الصنف قابلًا للبيع والشراء
             'is_sellable' => $request->has('is_sellable') ? $request->boolean('is_sellable') : ($product?->is_sellable ?? true),
             'no_discount' => $request->has('no_discount') ? $request->boolean('no_discount') : ($product?->no_discount ?? false),
-            'is_purchasable' => $request->has('is_purchasable') ? $request->boolean('is_purchasable') : ($product?->is_purchasable ?? true),
+            // ما تصنعه المنشأة (بدفعات أو عند البيع) لا يُشترى ولا مورّد له (TAS-3602)
+            'in_house' => $inHouse = $data['type'] === 'stock' && $request->boolean('in_house'),
+            'is_purchasable' => ! $inHouse && $data['type'] !== 'made' && ($request->has('is_purchasable') ? $request->boolean('is_purchasable') : ($product?->is_purchasable ?? true)),
             'track_batches' => $data['type'] === 'stock' && $request->boolean('track_batches'),
             'track_serials' => $data['type'] === 'stock' && $request->boolean('track_serials'),
             // ظروف التخزين للصنف المخزني فقط، والإضافة السريعة لا ترسلها فتبقى كما هي

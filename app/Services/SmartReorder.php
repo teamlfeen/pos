@@ -82,7 +82,8 @@ class SmartReorder
             return ['groups' => collect(), 'drafted' => $drafted];
         }
 
-        $products = Product::with('units')->where('establishment_id', $estId)->whereIn('id', array_column($need, 'product_id'))->get()->keyBy('id');
+        // ما تصنعه المنشأة يُنتَج بأمر إنتاج ولا يُطلب من مورّد (TAS-3602)
+        $products = Product::with('units')->where('establishment_id', $estId)->where('in_house', false)->whereIn('id', array_column($need, 'product_id'))->get()->keyBy('id');
         $last = $this->lastSuppliers($estId, $products->keys());
         $suppliers = Party::with('branches')->where('establishment_id', $estId)->where('is_supplier', true)
             ->whereIn('id', $products->pluck('preferred_supplier_id')->merge($last)->filter()->unique())->get()->keyBy('id');

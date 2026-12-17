@@ -11,6 +11,7 @@ use App\Services\StockPlanning;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class SmartReorderController extends Controller
@@ -107,6 +108,9 @@ class SmartReorderController extends Controller
             'supplier_id' => ['required', Rule::exists('parties', 'id')->where('establishment_id', $estId)->where('is_supplier', true)],
         ], ['supplier_id.required' => __('اختر المورد.')]);
         $p = Product::findOrFail($data['product_id']);
+        if ($p->madeInHouse()) {
+            throw ValidationException::withMessages(['supplier_id' => __('الصنف الذي تحضّره بنفسك لا مورّد له: احذف المورّد، أو اختر «يُشترى من مورّد».')]);
+        }
         $p->update(['preferred_supplier_id' => $data['supplier_id']]);
 
         return back()->with('status', __('أصبح «:product» يُطلب من :supplier.', ['product' => $p->name, 'supplier' => Party::find($data['supplier_id'])->name]));

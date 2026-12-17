@@ -113,7 +113,7 @@ class DataImporter
     public static function defaultable(string $type, ?int $estId = null): array
     {
         $choices = [
-            'type' => ['مخزني' => 'مخزني', 'خدمة' => 'خدمة', 'يُحضَّر عند البيع' => 'يُحضَّر عند البيع'],
+            'type' => ['مخزني' => 'مخزني', 'نُحضّره ونخزّنه' => 'نُحضّره ونخزّنه', 'خدمة' => 'خدمة', 'يُحضَّر عند البيع' => 'يُحضَّر عند البيع'],
             'kind' => ['فرد' => 'فرد', 'شركة' => 'شركة'],
             'gender' => \App\Models\Employee::GENDERS,
             'nationality' => \App\Models\Employee::NATIONALITIES,
@@ -646,11 +646,17 @@ class DataImporter
             $data['type'] = match (true) {
                 in_array($t, ['خدمة', 'خدمه', 'service', 'خدمي'], true) => 'service',
                 in_array(preg_replace('/[\x{064B}-\x{0652}]/u', '', $t), ['يحضر عند البيع', 'محضر', 'made', 'prepared', 'made to order'], true) => 'made',
+                // «نُحضّره ونخزّنه» (TAS-3602): مخزني in_house
+                in_array(preg_replace('/[\x{064B}-\x{0652}]/u', '', $t), ['نحضره ونخزنه', 'انتاج', 'إنتاج', 'منتج محلي', 'produced', 'in-house', 'in house'], true) => 'produced',
                 in_array($t, ['مخزني', 'مخزنى', 'stock', 'منتج', 'product', 'سلعة', 'inventory', 'simple', 'standard', 'بسيط'], true) => 'stock',
                 default => null,
             };
             if (! $data['type']) {
                 $msg[] = 'النوع «'.$raw['type'].'» غير معروف (مخزني أو خدمة).';
+            }
+            $data['in_house'] = $data['type'] === 'produced';
+            if ($data['type'] === 'produced') {
+                $data['type'] = 'stock';
             }
         }
         if (($raw['unit'] ?? '') !== '') {
@@ -682,6 +688,14 @@ class DataImporter
             if (($b = self::bool($raw[$f] ?? '')) !== null) {
                 $data[$f] = $b;
             }
+        }
+        // ما تصنعه المنشأة لا مورّد له ولا يُشترى (TAS-3602)
+        if (($data['in_house'] ?? false) || ($data['type'] ?? null) === 'made') {
+            if (isset($data['preferred_supplier_id'])) {
+                $warn[] = 'الصنف يُحضَّر عندك فلا مورّد له — تُرك المورّد.';
+            }
+            unset($data['preferred_supplier_id']);
+            $data['is_purchasable'] = false;
         }
         // الموزون يُباع بالكيلو
         if (($data['is_weighed'] ?? false) && ($raw['unit'] ?? '') === '' && ! $isUpdate) {
@@ -804,7 +818,7 @@ class DataImporter
         if (isset($d['category']) && ! is_int($d['category'])) {
             $d['category'] = Category::firstOrCreate(['establishment_id' => $estId, 'name' => $d['category']])->id;
         }
-        $attrs = collect($d)->only(['name', 'name_en', 'description', 'sku', 'type', 'unit', 'price', 'cost', 'tax_rate_id', 'preferred_supplier_id', 'is_active', 'is_sellable', 'is_purchasable', 'is_weighed', 'track_batches', 'track_serials'])->all();
+        $attrs = collect($d)->only(['name', 'name_en', 'description', 'sku', 'type', 'unit', 'price', 'cost', 'tax_rate_id', 'preferred_supplier_id', 'in_house', 'is_active', 'is_sellable', 'is_purchasable', 'is_weighed', 'track_batches', 'track_serials'])->all();
         if (! empty($d['branch_prices'])) {
             $attrs['branch_pricing'] = true;
         }
