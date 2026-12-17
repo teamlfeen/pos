@@ -130,7 +130,9 @@ class DemoAccounts
         }
         if ($withStore) {
             OnlineStore::create(['establishment_id' => $est->id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id, 'slug' => self::slug($as),
-                'name' => $p['name'][0], 'is_active' => true, 'pickup' => true, 'require_login' => false, 'phone' => $owner->phone]);
+                'name' => $p['name'][0], 'is_active' => true, 'pickup' => true, 'require_login' => false, 'phone' => $owner->phone,
+                // الهدايا والورد (TAS-2934): التوصيل مفعّل لتظهر مواعيد التسليم للمُهدى إليه
+                ...(in_array($p['kind'], Gifting::KINDS, true) ? ['delivery' => true, 'delivery_fee' => 25] : [])]);
         }
         if ($p['kind'] === 'car_dealer') {
             $this->showroom($owner);

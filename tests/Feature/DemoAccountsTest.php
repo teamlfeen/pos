@@ -217,6 +217,7 @@ class DemoAccountsTest extends TestCase
         $this->assertSame(3, \App\Models\ModifierOption::whereIn('modifier_group_id', $bouquet->modifierGroups()->pluck('modifier_groups.id'))->whereNotNull('image')->count());
         $this->assertContains('winter', array_column(\App\Support\Gifting::activeOccasions($est), 'key'));
         $this->assertSame(5, \App\Support\Gifting::settings($est)['capacity']);
+        $this->assertTrue((bool) OnlineStore::where('establishment_id', $est->id)->value('delivery'));
     }
 
     public function test_the_signed_link_opens_only_a_preview_account(): void
