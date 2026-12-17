@@ -24,6 +24,7 @@ use App\Models\StoreBadge;
 use App\Models\StoreBanner;
 use App\Models\StorePage;
 use App\Models\VehicleLead;
+use App\Rules\ItemName;
 use App\Services\BelowCost;
 use App\Services\BranchMenu;
 use App\Services\CategoryTree;
@@ -702,7 +703,7 @@ class Tools
         }
         $d = $this->validate($a, [
             'digital_kind' => ['nullable', Rule::in(array_keys(DigitalGoods::KINDS))],
-            'name' => [$p ? 'sometimes' : 'required', 'string', 'max:255'], 'name_en' => ['nullable', 'string', 'max:255'],
+            'name' => [$p ? 'sometimes' : 'required', 'string', 'max:255', new ItemName], 'name_en' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:5000'], 'description_en' => ['nullable', 'string', 'max:5000'],
             'price' => [$p ? 'sometimes' : 'required', 'numeric', 'min:0', 'max:9999999'], 'cost' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'type' => ['nullable', 'in:stock,service'], 'is_active' => ['nullable', 'boolean'], 'is_sellable' => ['nullable', 'boolean'],

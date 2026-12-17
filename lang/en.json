@@ -21007,5 +21007,6 @@
     "عرض في صفحة الطلب": "View on the order page",
     "تم التسليم": "Delivered",
     "اكتمل الطلب": "Order completed",
-    "وصل طلبك. شكرًا لك!": "Your order has been delivered. Thank you!"
+    "وصل طلبك. شكرًا لك!": "Your order has been delivered. Thank you!",
+    "اكتب اسمًا واضحًا للصنف من ثلاثة أحرف على الأقل وفيه حرف واحد على الأقل، فهيئة الزكاة تشترط ذلك في وصف الصنف بالفاتورة.": "Enter a clear item name of at least three characters with at least one letter, as ZATCA requires it for the item description on invoices."
 }

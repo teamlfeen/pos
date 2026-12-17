@@ -145,7 +145,7 @@ class ManagementTest extends TestCase
         $this->assertEquals([1, 24], $p->barcodes->sortBy('quantity')->pluck('quantity')->map(fn ($q) => (float) $q)->values()->all());
 
         // باركود مكرر لصنف ثاني
-        $this->post(route('products.store'), ['name' => 'y', 'sku' => 'Y1', 'type' => 'stock', 'unit' => 'حبة', 'price' => 1, 'barcodes' => '6281000000011'])->assertSessionHasErrors('barcodes');
+        $this->post(route('products.store'), ['name' => 'مياه صحية', 'sku' => 'Y1', 'type' => 'stock', 'unit' => 'حبة', 'price' => 1, 'barcodes' => '6281000000011'])->assertSessionHasErrors('barcodes');
 
         $location = Branch::first()->locations()->first();
         $this->put(route('products.adjust', $p), ['location_id' => $location->id, 'counted' => 48, 'reorder_level' => 12])->assertSessionHasNoErrors();

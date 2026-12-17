@@ -18,6 +18,7 @@ use App\Models\Product;
 use App\Models\RentalItem;
 use App\Models\TaxRate;
 use App\Models\WarrantyAgent;
+use App\Rules\ItemName;
 use App\Services\BelowCost;
 use App\Services\ProductLibrary;
 use App\Services\RentalCatalog;
@@ -607,7 +608,7 @@ class ProductController extends Controller
         $custom = $request->has('custom') ? CustomField::for($estId, 'product') : collect();
 
         return $request->validate([
-            'name' => ['required', 'string', 'max:255'],
+            'name' => ['required', 'string', 'max:255', new ItemName],
             'name_en' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:5000'],
             'description_en' => ['nullable', 'string', 'max:5000'],

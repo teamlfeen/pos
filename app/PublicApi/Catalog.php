@@ -6,6 +6,7 @@ use App\Http\Controllers\ProductController;
 use App\Models\Category;
 use App\Models\Establishment;
 use App\Models\Product;
+use App\Rules\ItemName;
 use App\Services\VariantService;
 use App\Support\Currency;
 use Illuminate\Support\Facades\DB;
@@ -83,7 +84,7 @@ class Catalog
     public function saveProduct(array $in, ?Product $p = null): Product
     {
         $d = Validator::make($in, [
-            'name' => [$p ? 'sometimes' : 'required', 'string', 'max:255'], 'name_en' => ['nullable', 'string', 'max:255'],
+            'name' => [$p ? 'sometimes' : 'required', 'string', 'max:255', new ItemName], 'name_en' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:5000'], 'description_en' => ['nullable', 'string', 'max:5000'],
             'sku' => ['sometimes', 'nullable', 'alpha_dash', 'max:50', Rule::unique('products', 'sku')->where('establishment_id', $this->est->id)->ignore($p?->id)],
             'type' => [$p ? 'prohibited' : 'nullable', 'in:stock,service'], 'unit' => ['sometimes', 'string', 'max:20'],
