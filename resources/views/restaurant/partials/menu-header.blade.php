@@ -35,7 +35,7 @@
     $hdrFrame = $d['header']['logo_frame'] ?? 'none';
 @endphp
 <header @class(['sticky top-0 z-20 border-b transition-colors', $hdrClass]) @if ($app) data-menu-app @endif @if ($hdrStyle === 'transparent') data-hdr-clear @endif data-hdr="{{ $hdrStyle }}">
-    <div class="mx-auto flex {{ $wrap }} items-center gap-2 px-4 {{ $app ? 'pt-3 pb-2' : 'py-3' }}">
+    <div class="mx-auto flex {{ $wrap }} items-center gap-2 px-4 max-[399px]:gap-1.5 {{ $app ? 'pt-3 pb-2' : 'py-3' }}">
         @foreach ($hdr as $item)
             @if ($wayTop && ! $wayDone && in_array($item, $tail, true))@include('restaurant.partials.menu-way-pick')@php $wayDone = true; @endphp@endif
             @if (! $grow && in_array($item, $tail, true))<span class="flex-1"></span>@php $grow = true; @endphp@endif
@@ -47,7 +47,7 @@
                 @endif
             @elseif ($item === 'name' && ! ($wayHdr && $app))
                 @php $grow = true; @endphp
-                <div @class(['min-w-0 flex-1', 'min-w-[4.5rem]' => $wayTop])>
+                <div @class(['min-w-0 flex-1', 'min-w-[4.5rem] max-[399px]:min-w-[2.5rem]' => $wayTop])>
                     <h1 class="md-h truncate text-lg font-bold leading-6">{{ $brand }}</h1>
                     @if ($tagHere)<p class="truncate text-xs leading-5 opacity-80" data-menu-tagline="header">{{ $coverLine }}</p>@endif
                     @if ($switch && ! $app)
@@ -101,14 +101,14 @@
                     <span class="max-sm:sr-only" data-acct-label>{{ __('دخول') }}</span>
                 </button>
             @elseif ($item === 'lang' && $langHere)
-                {{-- زر اللغة (TAS-3392): أيقونة الترجمة نفسها في لوحة التحكم (TAS-3401) واسم اللغة كاملًا، أو الأيقونة وحدها، أو الاسم وحده --}}
+                {{-- زر اللغة (TAS-3392): أيقونة الترجمة نفسها في لوحة التحكم (TAS-3401) واسم اللغة كاملًا، أو الأيقونة وحدها، أو الاسم وحده، وتحت 400px الأيقونة وحدها حتى لا يتجاوز الرأس الشاشة (BUG-4257) --}}
                 @php $lng = $ui['lang']; $to = $en ? 'ar' : 'en'; $toName = \App\Support\Locales::NAMES[$to]; @endphp
                 <a href="{{ request()->url() }}?lang={{ $to }}" lang="{{ $to }}" hreflang="{{ $to }}" @if ($lng === 'icon') title="{{ $toName }}" aria-label="{{ $toName }}" @endif data-lang-btn="{{ $lng }}"
-                   @class(['flex h-10 shrink-0 items-center justify-center gap-1.5 text-sm font-bold', 'border border-current/25 px-3' => $lng === 'pill', 'w-10 border border-current/25' => $lng === 'icon', 'px-2 hover:opacity-80' => $lng === 'full' || $lng === 'text'])>
+                   @class(['flex h-10 shrink-0 items-center justify-center gap-1.5 text-sm font-bold', 'border border-current/25 px-3 max-[399px]:w-10 max-[399px]:px-0' => $lng === 'pill', 'w-10 border border-current/25' => $lng === 'icon', 'px-2 hover:opacity-80' => $lng === 'full' || $lng === 'text'])>
                     @if ($lng !== 'text')<svg class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h8M8 3v2m2 0c-.6 3.6-2.8 6.6-6 8.5M6.5 9c1 1.8 2.6 3.3 4.5 4.3M12.5 21l4-9 4 9m-6.8-3h5.6"/></svg>@endif
-                    @if ($lng !== 'icon')<span>{{ $toName }}</span>@endif
+                    @if ($lng !== 'icon')<span{!! $lng !== 'text' ? ' class="max-[399px]:sr-only"' : '' !!}>{{ $toName }}</span>@endif
                 </a>
-                <button type="button" @class(['btn btn-ghost shrink-0 !px-3 !text-current', 'hidden' => $d['mode'] !== 'toggle']) onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'" aria-label="{{ __('الوضع الداكن') }}">◐</button>
+                <button type="button" @class(['btn btn-ghost shrink-0 !px-3 max-[399px]:!px-2 !text-current', 'hidden' => $d['mode'] !== 'toggle']) onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'" aria-label="{{ __('الوضع الداكن') }}">◐</button>
             @endif
         @endforeach
         @if (! $grow)<span class="flex-1"></span>@endif

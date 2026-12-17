@@ -108,7 +108,9 @@ class MenuBrandLookTest extends TestCase
     {
         $html = $this->menu();
         // الافتراضي: كبسولة اللغة بأيقونة الترجمة واسم اللغة (TAS-3401)، وحقول كبيرة بإطار وأزرار النماذج بارتفاعها
-        $this->assertMatchesRegularExpression('#data-lang-btn="pill"[^>]*>\s*<svg[^>]*><path d="M4 5h8M8 3v2[^"]*"/></svg>\s*<span>English</span>#', $html);
+        // وعلى الجوالات الضيقة (تحت 400px) الأيقونة وحدها والاسم لقارئ الشاشة، حتى لا يتجاوز الرأس الشاشة (BUG-4257)
+        $this->assertMatchesRegularExpression('#data-lang-btn="pill"[^>]*max-\[399px\]:w-10[^>]*>\s*<svg[^>]*><path d="M4 5h8M8 3v2[^"]*"/></svg>\s*<span class="max-\[399px\]:sr-only">English</span>#', $html);
+        $this->assertStringContainsString('items-center gap-2 px-4 max-[399px]:gap-1.5', $html);
         $this->assertStringContainsString('.md .btn.w-full{min-height:3rem', $html);
         $this->assertStringContainsString('.md{--md-btn-r:999px}', $html);
         $this->assertStringContainsString('.md .input:not(#mQ){min-height:3rem;font-size:1rem', $html);
@@ -121,7 +123,11 @@ class MenuBrandLookTest extends TestCase
         $this->assertStringContainsString('.md .md-chip[aria-current=true]', $html);
         $this->assertStringContainsString('.md .input:not(#mQ){border-width:0 0 2px', $html);
         $this->assertMatchesRegularExpression('#data-lang-btn="full"[^>]*>.*?English</span>#s', $html);
-        $this->assertStringContainsString('<span>العربية</span>', $this->menu('en'));
+        $this->assertStringContainsString('<span class="max-[399px]:sr-only">العربية</span>', $this->menu('en'));
+
+        // الاسم وحده يبقى ظاهرًا على كل الشاشات (لا أيقونة تحل محله)
+        $this->save(['ui' => ['lang' => 'text']])->assertSessionHasNoErrors();
+        $this->assertMatchesRegularExpression('#data-lang-btn="text"[^>]*>\s*<span>English</span>#', $this->menu());
 
         $this->save(['ui' => ['lang' => 'icon']])->assertSessionHasNoErrors();
         $this->assertMatchesRegularExpression('#aria-label="English"\s+data-lang-btn="icon"#', $this->menu());
