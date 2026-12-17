@@ -100,6 +100,9 @@ class PosReturnTest extends TestCase
         $this->assertEqualsWithDelta((float) $invoice->vat, $notes->sum('vat'), 0.001);
         $this->assertEqualsWithDelta(50, $notes->sum('discount'), 0.001);
         $this->assertEqualsWithDelta(100, $notes->sum(fn ($n) => $n->payments->sum('amount')), 0.001);
+        // نافذة المرتجع تعرض الرد بالحساب نفسه: قيمة السطر وما رُدّ منها
+        $this->actingAs($this->owner)->getJson(route('pos.returns.lookup', ['q' => $invoice->number]))->assertOk()
+            ->assertJsonPath('items.0.line_total', 100)->assertJsonPath('items.0.refunded', 100)->assertJsonPath('items.0.available', 0);
     }
 
     public function test_exchange_turns_refund_into_credit_used_on_the_next_sale(): void

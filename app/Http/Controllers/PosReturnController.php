@@ -117,7 +117,7 @@ class PosReturnController extends Controller
     {
         $invoice->load('items.product:id,public_id,track_serials', 'party:id,public_id,name,phone', 'branch:id,public_id,name', 'payments');
         $notes = Invoice::where('original_invoice_id', $invoice->id)->where('status', 'issued')->get(['id', 'public_id', 'number', 'total', 'issued_at']);
-        $back = InvoiceItem::whereIn('invoice_id', $notes->pluck('id'))->get(['original_item_id', 'quantity', 'serials'])->groupBy('original_item_id');
+        $back = InvoiceItem::whereIn('invoice_id', $notes->pluck('id'))->get(['original_item_id', 'quantity', 'serials', 'line_total'])->groupBy('original_item_id');
         $tz = config('app.display_timezone');
 
         return [
@@ -151,6 +151,9 @@ class PosReturnController extends Controller
                     'returned' => (float) $prev->sum('quantity'),
                     'available' => round((float) $item->quantity - (float) $prev->sum('quantity'), 3),
                     'unit_refund' => (float) $item->quantity > 0 ? round((float) $item->line_total / (float) $item->quantity, 4) : 0,
+                    // لحساب الرد كما يحسبه ReturnService (حصة تراكمية): قيمة السطر وما رُدّ منها سابقًا
+                    'line_total' => (float) $item->line_total,
+                    'refunded' => round((float) $prev->sum('line_total'), 2),
                     'track' => (bool) $item->product?->track_serials,
                     'serials' => array_values(array_diff($item->serials ?? [], $returnedSerials)),
                 ];

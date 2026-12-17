@@ -2235,7 +2235,7 @@
             return rInv.items.map((it, i) => {
                 const sn = [...document.querySelectorAll(`#rItems input[data-rsn="${i}"]:checked`)].map(x => x.value);
                 const q = it.track ? sn.length : Math.min(it.available, Math.max(0, num(document.querySelector(`#rItems input[data-rq="${i}"]`)?.value || 0)));
-                return {invoice_item_id: it.id, quantity: q, serials: it.track ? sn : undefined, refund: q * it.unit_refund};
+                return {invoice_item_id: it.id, quantity: q, serials: it.track ? sn : undefined, refund: q > 0 && it.quantity > 0 ? Math.round(it.line_total * Math.min(1, (it.returned + q) / it.quantity) * 100) / 100 - it.refunded : 0};
             }).filter(l => l.quantity > 0);
         }
         function rSum() { const ls = rLines(); $('rTotal').textContent = money(ls.reduce((s, l) => s + l.refund, 0)); $('rBtn').disabled = !ls.length; $('rBtn').textContent = rM === 'exchange' ? __('تنفيذ الاستبدال') : __('تنفيذ المرتجع'); }
