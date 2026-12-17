@@ -504,7 +504,11 @@ class MenuDesignTest extends TestCase
         // الطرق بطاقات في الصفحة (طلب حسن 13/12): الاسم بجوار الشعار بلا زر طريقة في الرأس، ثم البطاقات، ثم شريط الطلبات
         $html = $this->menu($this->riyadh)->assertOk()->getContent();
         $head = substr($html, strpos($html, 'data-menu-app'), 3000);
-        $this->assertStringContainsString('<h1 class="md-h truncate text-lg font-bold leading-6">', $head);
+        // على الجوال لا يُقتطع الاسم ولا الطريقة (مراجعة TAS-3392): الاسم يلتف إلى سطرين، والطريقة سطر كامل تحته
+        $this->assertStringContainsString('<h1 class="md-h line-clamp-2 break-words text-lg font-bold leading-6"', $head);
+        $this->assertStringNotContainsString('<h1 class="md-h truncate', $head);
+        $this->assertStringContainsString('max-sm:flex-wrap', $head);
+        $this->assertMatchesRegularExpression('#max-sm:order-last max-sm:max-w-none max-sm:basis-full[^>]*data-menu-ways#', $html);
         $this->assertStringNotContainsString('data-app-way', $html);
         $this->assertSame(1, substr_count($html, 'id="mStatus"'));
         // الترتيب (طلب حسن 13/12، TAS-3410): الاسم والشعار ← البطاقات ← البحث والأقسام في شريط ثابت ← الطلبات ← الأصناف

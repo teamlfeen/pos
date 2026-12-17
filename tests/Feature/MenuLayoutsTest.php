@@ -113,7 +113,7 @@ class MenuLayoutsTest extends TestCase
         $this->assertSame(['lang', 'name', 'logo'], $d['header']['items']);
         $html = $this->menu()->assertSee('data-hdr="accent"', false)->getContent();
         $head = substr($html, strpos($html, 'data-hdr='), 4000);
-        $this->assertLessThan(strpos($head, 'md-h truncate'), strpos($head, 'hreflang='), 'اللغة قبل الاسم');
+        $this->assertLessThan(strpos($head, 'md-h line-clamp-2'), strpos($head, 'hreflang='), 'اللغة قبل الاسم');
         // البحث ليس في الشريط، فينتقل إلى الصفحة بترتيبه
         $this->assertStringNotContainsString('!ps-9', $head);
         $this->assertStringContainsString('id="mQ"', $html);
