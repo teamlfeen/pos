@@ -106,7 +106,8 @@ class Navigation
             ],
             'الطلبات' => [
                 ['online-orders.index', 'طلبات المتجر الإلكتروني', 'M3 9l1.5-5h15L21 9M3 9h18M3 9a3 3 0 006 0 3 3 0 006 0 3 3 0 006 0M5 12v8h14v-8M10 20v-5h4v5', $u->can('sell')],
-                ['invoice-requests.index', 'طلبات الفواتير', 'M8 10h8M8 14h5M5 4h14v16H5z', $u->can('request-invoice')],
+                // طلب الفاتورة يُدفع على الصندوق، والورديات للصناديق، فلا تظهران لمتجر إلكتروني وحده (TAS-3558)
+                ['invoice-requests.index', 'طلبات الفواتير', 'M8 10h8M8 14h5M5 4h14v16H5z', $pos && $u->can('request-invoice')],
                 ['transfer-requests.index', 'طلبات التحويل', 'M4 7h12l-3-3M20 17H8l3 3M9 12h6', $transfers && ($u->can('stock') || $u->can('request-purchase'))],
                 ['purchase-requests.index', 'طلبات الشراء الداخلية', 'M9 5h6M9 3h6v4H9zM6 5H5v16h14V5h-1M12 11v6M9 14h6', $u->can('purchase') || $u->can('request-purchase')],
             ],
@@ -190,7 +191,7 @@ class Navigation
                 ['seasonality.index', 'موسمية المبيعات', 'M3 3v18h18M7 15l4-4 3 3 5-6', $u->can('purchase') || $u->can('stock')],
             ],
             'الصندوق' => [
-                ['sessions.index', 'الورديات', 'M12 8v4l3 2M12 21a9 9 0 110-18 9 9 0 010 18z', $u->can('manage-cash')],
+                ['sessions.index', 'الورديات', 'M12 8v4l3 2M12 21a9 9 0 110-18 9 9 0 010 18z', $pos && $u->can('manage-cash')],
                 ['cash.index', 'حركة الصندوق', 'M12 4v16m-6-6l6 6 6-6', $u->can('manage-cash')],
                 ['vouchers.index', 'سندات القبض والصرف', 'M7 3h10l2 2v16H5V5zM9 9h6M9 13h6M9 17h3', $u->can('manage-cash') || $u->can('reports')],
                 ['cheques.index', 'الشيكات', 'M3 6h18v12H3zM7 10h6M7 14h3M15 14h3', $u->can('manage-cash') || $u->can('reports')],

@@ -109,14 +109,17 @@ class StoreTypeRecordTest extends TestCase
 
         $this->actingAs($owner)->get(route('dashboard'))->assertOk()
             ->assertDontSee('href="'.route('pos').'"', false)->assertDontSee('href="'.route('desktop-app').'"', false)
-            ->assertDontSee('أداء الكاشير')->assertDontSee('الورديات المفتوحة')->assertDontSee('طلبات فواتير بانتظار الصندوق');
+            ->assertDontSee('أداء الكاشير')->assertDontSee('الورديات المفتوحة')->assertDontSee('طلبات فواتير بانتظار الصندوق')
+            ->assertDontSee('href="'.route('sessions.index').'"', false)->assertDontSee('href="'.route('invoice-requests.index').'"', false)
+            ->assertSee('href="'.route('cash.index').'"', false);
         $this->actingAs($owner)->get(route('settings.home'))->assertOk()
             ->assertDontSee('href="'.route('registers').'"', false)->assertDontSee('href="'.route('customer-screen.edit').'"', false)
             ->assertDontSee('href="'.route('menu-settings.index').'"', false);
 
         // من يبيع في المحل أيضًا يراها
         $this->store(['online_store', 'promotions'], ['pos', 'store']);
-        $this->actingAs($owner->refresh())->get(route('dashboard'))->assertOk()->assertSee('href="'.route('pos').'"', false)->assertSee('أداء الكاشير');
+        $this->actingAs($owner->refresh())->get(route('dashboard'))->assertOk()->assertSee('href="'.route('pos').'"', false)->assertSee('أداء الكاشير')
+            ->assertSee('href="'.route('sessions.index').'"', false)->assertSee('href="'.route('invoice-requests.index').'"', false);
     }
 
     public function test_freelance_business_shows_its_certificate_not_vat_or_cr(): void
