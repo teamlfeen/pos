@@ -1826,5 +1826,6 @@
     "التسليم عن بُعد": "Remote delivery",
     "بلا استلام ولا توصيل": "No pickup or delivery",
     "في صفحة الطلب وفي «مشترياتي الرقمية»": "On the order page and in “My digital purchases”",
-    "المتاح :n فقط في هذه الفترة.": "Only :n available in this period."
+    "المتاح :n فقط في هذه الفترة.": "Only :n available in this period.",
+    "الكمية المطلوبة أكبر من المتوفر في كل الفروع — قلّل الكمية.": "The quantity is more than all branches have — reduce it."
 }

@@ -94,6 +94,9 @@ class OnlineStorePickupBranchTest extends TestCase
         $page->assertSee('id="pickupRow"', false)->assertSee('الاستلام من:')->assertDontSee('التوفر في الفروع');
         $this->get(route('store.cart', $this->store->slug))->assertOk()->assertSee('id="pickupRow"', false);
         $this->get(route('store.checkout', $this->store->slug))->assertOk()->assertSee('name="split"', false);
+        // لا وعد بالتجهيز من أكثر من فرع حين لا تكفي الفروع كلها معًا (فرع واحد برصيده كله، TAS-2759)
+        $page->assertSee('const coverable = (list, need)', false)->assertSee('const split = !s.ok && (others || coverable(list, o.need));', false)
+            ->assertSee("classList.toggle('hidden', !!out || !split)", false);
     }
 
     public function test_order_is_prepared_at_the_chosen_branch_when_it_covers(): void

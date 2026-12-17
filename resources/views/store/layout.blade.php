@@ -773,6 +773,8 @@
         const branches = n => LANG === 'en' ? (n === 1 ? '1 other branch' : `${n} other branches`) : n === 1 ? 'فرع آخر' : n === 2 ? 'فرعين آخرين' : n <= 10 ? `${n} فروع أخرى` : `${n} فرعًا آخر`;
         const GOOD = 'text-emerald-700 dark:text-emerald-400', WARN = 'text-amber-700 dark:text-amber-400';
         const short = (b, need) => Object.keys(need).filter(id => b.qty[id] !== undefined && +b.qty[id] + 1e-4 < need[id]);
+        // هل تغطي الفروع كلها معًا الكمية؟ وإلا فلا وعد بالتجهيز من أكثر من فرع (TAS-2759)
+        const coverable = (list, need) => Object.keys(need).every(id => list.reduce((t, b) => t + (b.qty[id] !== undefined ? +b.qty[id] : 0), 0) + 1e-4 >= need[id]);
         // brief: سطر الصفحة («متوفر»)، وبدونه النافذة (مع الكمية المتاحة)
         function status(b, need, brief = false) {
             const ids = Object.keys(need), miss = short(b, need), one = ids.length === 1 && b.qty[ids[0]] !== undefined ? +b.qty[ids[0]] : null;
@@ -810,16 +812,20 @@
                 row.hidden = !b;
                 if (!b) return null;
                 const s = status(b, o.need, true), others = list.filter(x => x !== b && status(x, o.need).ok).length, out = o.out?.();
+                const split = !s.ok && (others || coverable(list, o.need)); // التوزيع ممكن فعلًا
                 row.querySelector('[data-pk-name]').textContent = b.name;
                 const addr = row.querySelector('[data-pk-addr]');
                 addr.textContent = b.address || b.city || ''; addr.classList.toggle('hidden', !addr.textContent);
                 const st = row.querySelector('[data-pk-status]');
                 st.textContent = out || s.text; st.className = 'font-semibold ' + (out ? 'text-rose-600' : s.tone);
                 const note = row.querySelector('[data-pk-note]');
-                note.textContent = out || s.ok ? '' : others ? __('متوفر في :branches — غيّر الفرع، أو يُجهَّز طلبك من أكثر من فرع.').replace(':branches', branches(others)) : __('لا يكفي فرع واحد لطلبك — يُجهَّز من أكثر من فرع، وقد يتأخر التجهيز قليلًا.');
+                note.textContent = out || s.ok ? '' : others ? __('متوفر في :branches — غيّر الفرع، أو يُجهَّز طلبك من أكثر من فرع.').replace(':branches', branches(others))
+                    : split ? __('لا يكفي فرع واحد لطلبك — يُجهَّز من أكثر من فرع، وقد يتأخر التجهيز قليلًا.')
+                    // ولا الفروع كلها تكفي: «المتوفر N فقط» في السطر تكفي للمنتج الواحد، وللسلة تنبيه بتقليل الكمية
+                    : Object.keys(o.need).length > 1 ? __('الكمية المطلوبة أكبر من المتوفر في كل الفروع — قلّل الكمية.') : '';
                 note.classList.toggle('hidden', !note.textContent);
-                row.querySelector('[data-pk-split]')?.classList.toggle('hidden', !!out || s.ok);
-                row.querySelector('[data-pk-split]')?.classList.toggle('flex', !out && !s.ok);
+                row.querySelector('[data-pk-split]')?.classList.toggle('hidden', !!out || !split);
+                row.querySelector('[data-pk-split]')?.classList.toggle('flex', !out && split);
                 return {branch: b, ok: s.ok};
             }
             // «تغيير» أو النقر على السطر يفتح الفروع وتوفرها (ولو كان فرعًا واحدًا)
