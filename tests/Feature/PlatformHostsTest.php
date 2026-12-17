@@ -52,6 +52,16 @@ class PlatformHostsTest extends TestCase
         $this->assertSame(1, $c->messages()->count());
     }
 
+    public function test_lfeen_pay_return_pages_stay_on_the_store_host(): void
+    {
+        // كانت ‎/lfp/…‎ تُحوَّل 301 إلى pos.lfeen.com، فيرى عميل المتجر نطاق لوحة التحكم أثناء الدفع وبعده
+        foreach (['pay', 'return', 'status'] as $page) {
+            $r = $this->get("https://store.lfeen.com/lfp/abcdefghijklmnopqrst/{$page}");
+            $this->assertNotSame(301, $r->getStatusCode(), $page);
+        }
+        $this->assertStringStartsWith('https://store.lfeen.com/lfp/', StoreDomain::route('store.lfp.return', 'abcdefghijklmnopqrst'));
+    }
+
     public function test_store_opens_on_its_short_link_and_platform_links_point_there(): void
     {
         $slug = $this->store->slug;

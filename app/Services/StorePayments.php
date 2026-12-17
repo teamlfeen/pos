@@ -167,8 +167,8 @@ class StorePayments
     /** للطريقة حساب صالح (مفاتيح المنصة أو المتجر) */
     public function ready(OnlineStore $store, string $method): bool
     {
-        if (self::switchedOff($method)) {
-            return false; // إيقاف المنصة يسبق كل حساب، الخاص والتجريبي (TAS-3203)
+        if (self::platformBlocked($store, $method)) {
+            return false; // إيقاف المنصة يوقف حسابها والتجريبي، لا حساب التاجر الخاص (TAS-3203، طلب حسن 17/12)
         }
         if (self::demo($store)) {
             return true; // المحاكي جاهز دائمًا، ولا تُقرأ نتيجة فحص مفاتيح المنصة أو المتجر
@@ -183,12 +183,18 @@ class StorePayments
     }
 
     /**
-     * أوقفت المنصة تابي أو تمارا (TAS-3203): لا تُبدأ به دفعة جديدة في أي متجر أو رابط نقطة بيع أو اشتراك،
-     * بحساب المنصة أو بالحساب الخاص، ويبقى استرداد الدفعات السابقة وإشعاراتها وتسوياتها كما هي.
+     * أوقفت المنصة تابي أو تمارا (TAS-3203): لا تُبدأ به دفعة جديدة بحساب المنصة في أي متجر أو رابط نقطة بيع أو اشتراك،
+     * أما حساب التاجر الخاص فيبقى يعمل (platformBlocked)، ويبقى استرداد الدفعات السابقة وإشعاراتها وتسوياتها كما هي.
      */
     public static function switchedOff(string $provider): bool
     {
         return in_array($provider, ['tabby', 'tamara'], true) && ! ((self::platform()[$provider]['on'] ?? true));
+    }
+
+    /** إيقاف المنصة يمس هذا المتجر: يدفع بحساب المنصة (أو المحاكي التجريبي)، أما حساب التاجر الخاص فيبقى يعمل (طلب حسن 17/12) */
+    public static function platformBlocked(OnlineStore $store, string $provider): bool
+    {
+        return self::switchedOff($provider) && (self::demo($store) || (self::setting($store, $provider)['mode'] ?? 'platform') !== 'own');
     }
 
     /**

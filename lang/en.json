@@ -18352,7 +18352,6 @@
     "الباقي للرد عبر :provider هو :left فقط. اختر طريقة أخرى للفرق.": "Only :left is left to refund via :provider. Choose another method for the difference.",
     "سياسة المنشأة: ما دُفع بـ:provider يُرد عبره فقط.": "Business policy: what was paid with :provider is refunded only through it.",
     "خصم من يستخدم رمزه": "Discount for anyone using their code",
-    "مفعّل في المنصة (إيقافه يمنع الدفع الجديد به في كل المتاجر والروابط والاشتراكات، بحساب المنصة والحساب الخاص)": "Enabled on the platform (turning it off blocks new payments with it in every store, payment link and subscription, on the platform account and merchants' own accounts)",
     "الرابط من :min إلى :max حرفًا: أحرف إنجليزية صغيرة وأرقام وشرطة بينها، مثل my-brand.": "The link must be :min to :max characters: lowercase English letters, numbers and hyphens between them, such as my-brand.",
     "هذا الرابط مستخدم لمنشأة أخرى، فاختر اسمًا آخر.": "This link is used by another business. Choose another name.",
     "نبذة": "About",
@@ -21011,5 +21010,6 @@
     "اكتب اسمًا واضحًا للصنف من ثلاثة أحرف على الأقل وفيه حرف واحد على الأقل، فهيئة الزكاة تشترط ذلك في وصف الصنف بالفاتورة.": "Enter a clear item name of at least three characters with at least one letter, as ZATCA requires it for the item description on invoices.",
     "تغيّر رصيد العميل أثناء العملية ولم يعد يكفي (المتاح :balance). أعد المحاولة.": "The customer's balance changed during the transaction and is no longer enough (available :balance). Try again.",
     "لا يمكن فوترة العرض لأن حالته «:status».": "The quotation cannot be invoiced because it is “:status”.",
-    "تغيّر العقد أثناء الإرجاع، فافتحه من جديد.": "The contract changed during the return. Open it again."
+    "تغيّر العقد أثناء الإرجاع، فافتحه من جديد.": "The contract changed during the return. Open it again.",
+    "مفعّل في المنصة (إيقافه يمنع الدفع الجديد بحساب المنصة في كل المتاجر والروابط والاشتراكات، ويبقى حساب التاجر الخاص يعمل)": "Enabled on the platform (turning it off stops new payments through the platform account in every store, link and subscription; a merchant's own account keeps working)"
 }

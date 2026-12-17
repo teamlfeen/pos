@@ -33,7 +33,7 @@ class PlatformHosts
 
     /** مسارات كل غرض على نطاقه */
     private const PATHS = [
-        'store' => ['s/*', 'o/*', 'pay/*', 'lp/*', 'c/*', 'my-account', 'my-account/*', 'm/*', 't/*'],
+        'store' => ['s/*', 'o/*', 'pay/*', 'lp/*', 'lfp/*', 'c/*', 'my-account', 'my-account/*', 'm/*', 't/*'],
         'menu' => ['m/*', 't/*', 'my-account', 'my-account/*'],
         'maps' => ['b/*', 'places', 'places/*', 'places.json'],
         'admin' => ['admin', 'admin/*'],

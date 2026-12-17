@@ -30,34 +30,21 @@ class LfeenPaymentController extends Controller
     public function __construct(private readonly StorePayments $payments) {}
 
     /**
-     * إلى صفحة الدفع لدى لفين: ورقتها داخل صفحتنا إن أمكن (TAS-3193)، وإلا التحويل إليها. ما لا يمر بلفين يبقى رابطه كما هو.
+     * إلى صفحة الدفع لدى لفين مباشرة: عميل المتجر يختار البطاقة أو Apple Pay فيدخل صفحة لفين باي نفسها (طلب حسن 17/12)،
+     * لا صفحة وسيطة على نطاقنا. ما لا يمر بلفين يبقى رابطه كما هو.
      */
     public static function payUrl(OnlinePayment $p): ?string
     {
-        return $p->gateway === 'lfeen' && $p->purpose === 'store_order' && Payments::embedScript($p)
-            ? StoreDomain::route('store.lfp.pay', $p->public_id) : Payments::checkoutUrl($p);
+        return Payments::checkoutUrl($p);
     }
 
-    /**
-     * ورقة دفع لفين داخل صفحتنا (TAS-3193). رسالة الإغلاق ليست إثبات دفع: كل نتيجة غير «أغلقها بلا دفع» تذهب إلى الرجوع،
-     * وهو يسأل لفين (GET /payment_intents/{id}) ثم يعرض النتيجة أو «جارٍ التأكيد» حتى يحسمها البنك أو الإشعار الموقّع.
-     */
-    public function sheet(string $payment): View|RedirectResponse
+    /** رابط الورقة القديم (TAS-3193) لدفعات بدأت قبل التحويل المباشر: إلى صفحة لفين، أو الرجوع إن حُسمت */
+    public function sheet(string $payment): RedirectResponse
     {
         $p = $this->find($payment);
         $back = StoreDomain::route('store.lfp.return', $p->public_id);
-        if ($p->status !== 'initiated') {
-            return redirect($back);
-        }
-        $script = Payments::embedScript($p);
-        if (! $script) {
-            return redirect()->away(Payments::checkoutUrl($p) ?: $back);
-        }
 
-        return view('store.lfeen-sheet', [
-            'p' => $p, 'store' => StorePayments::storeOf($p), 'script' => $script, 'method' => Payments::embedMethod($p),
-            'returnUrl' => $back, 'cancelUrl' => StoreDomain::route('store.lfp.return', ['payment' => $p->public_id, 'cancel' => 1]),
-        ]);
+        return $p->status !== 'initiated' ? redirect($back) : redirect()->away(Payments::checkoutUrl($p) ?: $back);
     }
 
     /** الرجوع من صفحة لفين (cancel=1 عند الإلغاء فيها) */

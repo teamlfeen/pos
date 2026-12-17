@@ -370,46 +370,29 @@ class LfeenPaymentsCheckoutTest extends TestCase
         $this->assertEqualsWithDelta((float) $p->amount, (float) $p->fresh()->refunded_amount, 0.001);
     }
 
-    public function test_the_lfeen_sheet_opens_on_our_page_and_only_the_server_closes_the_order(): void
+    public function test_card_and_apple_pay_go_straight_to_the_lfeen_pay_page_and_only_the_server_closes_the_order(): void
     {
         $this->postJson(route('store.order', $this->store->slug), ['name' => 'نورة', 'phone' => '0551112299', 'fulfilment' => 'pickup', 'consent' => 1,
             'items' => [['product_id' => $this->product->id, 'quantity' => 1]], 'payment' => 'card'])->assertCreated();
         $order = OnlineOrder::latest('id')->firstOrFail();
         $p = OnlinePayment::where('online_order_id', $order->id)->sole();
-        // المحاكي على نطاقنا: التحويل كما كان
         $this->assertSame($p->redirect_url.'?lang=ar', LfeenPaymentController::payUrl($p));
 
-        // صفحة دفع لفين الحقيقية (pay-test): ورقتها داخل صفحتنا بسكربت v1 من الأصل نفسه
-        $p->update(['redirect_url' => 'https://pay-test.lfeen.com/c/AbCdEf123']);
-        $sheet = route('store.lfp.pay', $p->public_id);
-        $this->assertSame($sheet, LfeenPaymentController::payUrl($p));
-        $this->get(route('store.link', $p->link_token))->assertRedirect($sheet);
-        $this->get($sheet)->assertOk()->assertSee('data-lfp-sheet', false)
-            ->assertSee('data-script="https://pay-test.lfeen.com/c/v1/lfeen-pay.js"', false)
-            ->assertSee('data-checkout="https://pay-test.lfeen.com/c/AbCdEf123"', false)
-            ->assertSee('data-method="card"', false)
-            ->assertSee('data-return="'.route('store.lfp.return', $p->public_id).'"', false)
-            ->assertSee(e(route('store.lfp.return', ['payment' => $p->public_id, 'cancel' => 1])), false);
-        // الإنتاج من pay.lfeen.com، وأي أصل آخر يبقى تحويلًا
+        // صفحة لفين باي الحقيقية: العميل يدخلها مباشرة، لا صفحة وسيطة على نطاقنا (طلب حسن 17/12)
         $p->update(['redirect_url' => 'https://pay.lfeen.com/c/AbCdEf123']);
-        $this->assertSame('https://pay.lfeen.com/c/v1/lfeen-pay.js', LfeenGateway::embedScript($p));
-        $p->update(['redirect_url' => 'https://evil.example/c/AbCdEf123']);
-        $this->assertNull(LfeenGateway::embedScript($p));
-        $this->get($sheet)->assertRedirect('https://evil.example/c/AbCdEf123?lang=ar');
-        // الورقة موقوفة من الإعداد: التحويل
-        $p->update(['redirect_url' => 'https://pay-test.lfeen.com/c/AbCdEf123']);
-        config(['lfeenpay.embed' => false]);
-        $this->get($sheet)->assertRedirect('https://pay-test.lfeen.com/c/AbCdEf123?lang=ar');
-        config(['lfeenpay.embed' => true]);
+        $this->assertSame('https://pay.lfeen.com/c/AbCdEf123?lang=ar', LfeenPaymentController::payUrl($p));
+        $this->get(route('store.link', $p->link_token))->assertRedirect('https://pay.lfeen.com/c/AbCdEf123?lang=ar');
+        // رابط الورقة القديم لدفعة بدأت قبل التغيير يحوّل إلى صفحة لفين أيضًا
+        $sheet = route('store.lfp.pay', $p->public_id);
+        $this->get($sheet)->assertRedirect('https://pay.lfeen.com/c/AbCdEf123?lang=ar');
 
-        // الورقة لا تُقفل الطلب: الدفعة المحسومة لا تفتح الورقة، والرجوع يسأل لفين
+        // الرجوع لا يُقفل الطلب بنفسه: يسأل لفين، والدفعة المحسومة لا تعيد إلى صفحة الدفع
         MockPayments::decide($p->gateway_id, 'pay', '4111 1111 1111 1111');
         MockPayments::decide($p->gateway_id, 'verify', null, MockPayments::verification($p->gateway_id)['code']);
         $this->assertSame('pending_payment', $order->fresh()->status);
         $this->travel(5)->seconds();
         $this->get(route('store.lfp.return', $p->public_id))->assertRedirect(route('store.pay.result', [$order->public_token, $p->public_id]));
         $this->get($sheet)->assertRedirect(route('store.lfp.return', $p->public_id));
-        $this->assertNull(LfeenGateway::embedScript($p->fresh()));
     }
 
     public function test_no_direct_apple_pay_button_when_cards_go_through_lfeen(): void

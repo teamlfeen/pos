@@ -327,8 +327,8 @@ class StoreBnplOwnAccountTest extends TestCase
         $this->get(route('online-orders.show', $order))->assertSee('data-pay-wallet="platform"', false);
     }
 
-    /** إيقاف تابي من لوحة المنصة (TAS-3203) يحجبه عن المتاجر بحسابها الخاص وعن اشتراكات المنصة، ولا يمس تمارا */
-    public function test_the_platform_switch_stops_tabby_everywhere(): void
+    /** إيقاف تابي من لوحة المنصة (TAS-3203) يوقف حساب المنصة والاشتراكات، ويبقى حساب التاجر الخاص يعمل (طلب حسن 17/12)، ولا يمس تمارا */
+    public function test_the_platform_switch_stops_the_platform_tabby_account_only(): void
     {
         config(['hyperpay.billing_online' => true]);
         $this->saveTabby()->assertSessionHasNoErrors();
@@ -341,10 +341,19 @@ class StoreBnplOwnAccountTest extends TestCase
         $this->actingAs($admin, 'platform')->put(route('admin.store-payments.update'), $base + ['tabby' => ['on' => 0], 'tamara' => ['on' => 1]])->assertSessionHasNoErrors();
         $this->assertTrue(StorePayments::switchedOff('tabby'));
         $this->assertFalse(StorePayments::switchedOff('tamara'));
-        $this->assertNotContains('tabby', $payments->methods($this->store->fresh()));
+        // حساب التاجر الخاص لا يتأثر
+        $this->assertContains('tabby', $payments->methods($this->store->fresh()));
+        $this->assertFalse(StorePayments::platformBlocked($this->store->fresh(), 'tabby'));
+        $this->actingAs($this->owner, 'web')->get(route('online-stores.payments', $this->store))->assertOk()->assertDontSee('data-pay-blocked', false);
+        // اشتراكات المنصة والمتجر الذي يدفع بحساب المنصة: موقوفة
         $this->assertNotContains('tabby', app(\App\Payments\Billing::class)->methods());
         $this->actingAs($admin, 'platform')->get(route('admin.store-payments.index', ['tab' => 'settings']))->assertOk()->assertSee('data-bnpl-off', false);
+        $own = $this->store->fresh()->payment_settings;
+        $this->store->forceFill(['payment_settings' => ['tabby' => ['on' => true, 'mode' => 'platform']] + (array) $own])->save();
+        $this->assertTrue(StorePayments::platformBlocked($this->store->fresh(), 'tabby'));
+        $this->assertNotContains('tabby', $payments->methods($this->store->fresh()));
         $this->actingAs($this->owner, 'web')->get(route('online-stores.payments', $this->store))->assertOk()->assertSee('data-pay-blocked', false);
+        $this->store->forceFill(['payment_settings' => $own])->save();
 
         // حفظ الإعداد دون الحقل يُبقي الإيقاف، والتفعيل يعيده
         $this->actingAs($admin, 'platform')->put(route('admin.store-payments.update'), $base)->assertSessionHasNoErrors();
