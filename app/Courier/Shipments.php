@@ -199,6 +199,14 @@ final class Shipments
         }
 
         DB::transaction(function () use ($s, $status, $point) {
+            // قفل الشحنة وقراءة حالتها منه: نقرتان أو جهازان لا ينقلانها مرتين (حدثان ورسالتان للمستلم)
+            $locked = Shipment::whereKey($s->id)->lockForUpdate()->first(['status', 'attempts']);
+            if ($locked->status !== $s->status) {
+                $s->forceFill(['status' => $locked->status, 'attempts' => $locked->attempts])->syncOriginalAttributes(['status', 'attempts']);
+                if (! in_array($status, self::next($s), true)) {
+                    throw ValidationException::withMessages(['status' => __('لا يمكن نقل الشحنة من «:from» إلى «:to».', ['from' => $s->statusLabel(), 'to' => __(Shipment::STATUSES[$status] ?? $status)])]);
+                }
+            }
             $s->forceFill([
                 'status' => $status, 'status_at' => now(),
                 'current_point_id' => $point?->id ?? ($status === 'ready_for_pickup' ? $s->destination_point_id : $s->current_point_id),

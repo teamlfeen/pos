@@ -173,6 +173,30 @@ class CourierApiTest extends TestCase
             ->assertOk()->assertJsonPath('data.status', 'delivered');
     }
 
+    public function test_a_stale_copy_cannot_deliver_or_fail_a_shipment_already_delivered(): void
+    {
+        // نقرتان على «تم التسليم» (أو جهازان): كل طلب يقرأ الشحنة «جاهزة» قبل أن يُحفظ الأول
+        $s = $this->create(['method' => 'branch', 'destination_point_id' => $this->branch->id, 'receiver_national_address' => null]);
+        $clerk = $this->employee('موظف نقطة استلام', 'clerk@courier.test');
+        Sanctum::actingAs($clerk);
+        $this->postJson('/api/v1/courier/scan', ['code' => $s->number, 'point' => $this->branch->public_id])->assertOk();
+        $s->refresh();
+        $stale = Shipment::find($s->id);
+        $other = Shipment::find($s->id);
+        \App\Courier\Operations::deliver(Shipment::find($s->id), ['recipient_name' => 'سارة', 'code' => $s->delivery_code], null, null, $clerk);
+        foreach (['deliver' => fn () => \App\Courier\Operations::deliver($stale, ['recipient_name' => 'سارة', 'code' => $s->delivery_code], null, null, $clerk),
+            'fail' => fn () => \App\Courier\Operations::fail($other, 'لم يرد', $clerk)] as $op => $call) {
+            try {
+                $call();
+                $this->fail("$op نجح على شحنة مسلّمة");
+            } catch (\Illuminate\Validation\ValidationException) {
+            }
+        }
+        $this->assertSame('delivered', $s->fresh()->status);
+        $this->assertSame(1, $s->events()->where('status', 'delivered')->count());
+        $this->assertSame(0, $s->events()->where('status', 'failed')->count());
+    }
+
     public function test_a_store_without_the_courier_addon_or_permission_is_refused(): void
     {
         $s = $this->create();
