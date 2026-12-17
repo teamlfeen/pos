@@ -3438,7 +3438,10 @@
                 lost.push(...l.serials.filter(s => !sn.includes(s)));
                 return {...l, serials: keep, qty: keep.length + l.loose};
             }).filter(l => l.qty > 0);
-            if (x.requestId && x.acceptUrl && (document.querySelector(`[data-req="${x.requestId}"]`) || soNow.some(o => o.key === x.requestId))) { requestId = x.requestId; acceptUrl = x.acceptUrl; hold = x.hold || {}; $('reqBadge').textContent = x.requestNo; $('reqBadge').classList.remove('hidden'); }
+            // طلب المتجر (w) يبقى مرتبطًا بفاتورته بعد الاستعادة، ومدفوعه المسبق دفعة ثابتة كما عند تحميله (BUG-4381)
+            const web = x.requestId?.startsWith('w') ? onlineNow.find(o => o.key === x.requestId) : null;
+            if (x.requestId && x.acceptUrl && (document.querySelector(`[data-req="${x.requestId}"]`) || soNow.some(o => o.key === x.requestId) || web)) { requestId = x.requestId; acceptUrl = x.acceptUrl; hold = x.hold || {}; $('reqBadge').textContent = x.requestNo; $('reqBadge').classList.remove('hidden'); }
+            if (web && +web.prepaid > 0) pays = [{method: 'online', amount: money(+web.prepaid), touched: true}];
             if (x.draft && !requestId) draftBadge(x.draft);
             syncDeposit(); render(); renderHits();
             if (lost.length) flash(__('قطع بِيعت بعد التعليق وحُذفت: ') + lost.join(__('، ')));
@@ -3548,7 +3551,12 @@
             if (e.target.closest('[data-tab-new]')) newTab();
         });
         // التابات من جلسة سابقة: التاب النشط يبدأ من حالته المحفوظة
-        { const a = tabs.list.find(t => t.id === tabs.active) || tabs.list[0]; tabs.active = a.id; if (a.snap) { const snap = a.snap; a.snap = null; queueMicrotask(() => { restoreSnap(snap); saveTabs(); }); } }
+        // إلا إن فُتحت الصفحة لتحصيل طلب (?online أو ?request): الطلب يُحمَّل ولا تحل محله الفاتورة المحفوظة (BUG-4381)، وهذه تنتقل للمعلقة ما لم تكن الطلب نفسه
+        const AUTO_REQ = @json($autoOnline ? 'w'.(int) $autoOnline : ($autoRequest ? 'r'.(int) $autoRequest : null));
+        { const a = tabs.list.find(t => t.id === tabs.active) || tabs.list[0]; tabs.active = a.id; if (a.snap) { const snap = a.snap; a.snap = null;
+            if (!AUTO_REQ) queueMicrotask(() => { restoreSnap(snap); saveTabs(); });
+            else if (snap.requestId !== AUTO_REQ && snap.cart?.length) queueMicrotask(() => { saveParked([...parkedList(), snap]); saveTabs(); flash(__('الفاتورة السابقة انتقلت للمعلقة (F7)')); });
+        } }
         addEventListener('pagehide', () => { const cur = tabs.list.find(t => t.id === tabs.active); if (cur) { cur.snap = cart.length || $('party').value ? snapshot() : null; saveTabs(); } });
 
         // حركة نقدية على الدرج أثناء الوردية

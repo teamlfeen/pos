@@ -243,7 +243,9 @@ class OnlineOrdersTest extends TestCase
         $this->assertSame('out_for_delivery', $order->fresh()->status);
 
         $this->product->update(['price' => 99]); // تغيّر السعر بعد الطلب: العميل يدفع اللي شافه
-        $this->actingAs($this->owner)->get(route('pos', ['register' => $this->register->id, 'online' => $order->id]))->assertOk()->assertSee($order->number)->assertSee('w'.$order->id);
+        $this->actingAs($this->owner)->get(route('pos', ['register' => $this->register->id, 'online' => $order->id]))->assertOk()->assertSee($order->number)->assertSee('w'.$order->id)
+            ->assertSee('const AUTO_REQ = "w'.$order->id.'"', false); // الطلب لا تحل محله فاتورة محفوظة على الجهاز (BUG-4381)
+        $this->actingAs($this->owner)->get(route('pos', ['register' => $this->register->id]))->assertSee('const AUTO_REQ = null', false);
 
         $res = $this->actingAs($this->owner)->postJson(route('online-orders.invoice', $order), ['cash_register_id' => $this->register->id, 'payments' => [['method' => 'cash', 'amount' => 100]]])->assertCreated();
         $invoice = Invoice::findOrFail($res->json('id'));
