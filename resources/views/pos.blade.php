@@ -1522,7 +1522,7 @@
                 return `<fieldset data-mg="${g.id}" class="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
                     <legend class="px-1 text-sm font-bold">${esc(g.name)} <span class="ms-1 text-xs font-normal ${g.min > 0 ? 'text-rose-600' : 'text-slate-500'}">${rule}</span></legend>
                     <div class="grid gap-2 sm:grid-cols-2">${g.options.map(o => `<label class="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 has-[:checked]:border-slate-900 has-[:checked]:bg-slate-100 dark:border-slate-700 dark:has-[:checked]:border-slate-100 dark:has-[:checked]:bg-slate-800">
-                        <input type="${one ? 'radio' : 'checkbox'}" name="mg${g.id}" value="${o.id}" ${chosen.has(o.id) ? 'checked' : ''} class="${one ? '' : 'rounded'}">
+                        <input type="${one && g.min > 0 ? 'radio' : 'checkbox'}" name="mg${g.id}" value="${o.id}" ${chosen.has(o.id) ? 'checked' : ''} class="${one && g.min > 0 ? '' : 'rounded'}">
                         <span class="min-w-0 flex-1">${esc(o.name)}</span>${o.price ? `<span class="whitespace-nowrap text-sm tabular-nums text-slate-500" dir="ltr">+${money(o.price)}</span>` : ''}</label>`).join('')}</div></fieldset>`;
             }).join('');
         }
@@ -1546,6 +1546,8 @@
             }
             // الحد الأعلى للمربعات: لا يزيد الاختيار عن حد المجموعة
             const fs = e.target.closest('[data-mg]'), g = (modCtx.p.mods || []).find(x => x.id === +fs?.dataset.mg);
+            // كما في المنيو (TAS-3603): الدائري للإجباري بخيار واحد فقط، والاختيارية مربعات، وفي مجموعة الخيار الواحد يلغي الاختيار ما قبله ويمكن إلغاؤه
+            if (g?.max === 1 && e.target.checked) fs.querySelectorAll(':checked').forEach(c => { if (c !== e.target) c.checked = false; });
             if (g?.max > 1 && e.target.checked && fs.querySelectorAll(':checked').length > g.max) { e.target.checked = false; $('modErr').textContent = __('«:g»: :n خيارات على الأكثر.').replace(':g', g.name).replace(':n', g.max); $('modErr').classList.remove('hidden'); }
             modPaint();
         });

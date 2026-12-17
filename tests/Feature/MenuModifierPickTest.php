@@ -35,4 +35,17 @@ class MenuModifierPickTest extends TestCase
             ->assertSee('.md-pick{width:1.375rem;height:1.375rem;', false)
             ->assertDontSee("type=\"\${single ? 'radio' : 'checkbox'}\"", false);
     }
+
+    /** نقطة البيع على قاعدة المنيو (TAS-3603): الدائري للإجباري بخيار واحد، والاختيارية مربعات تُلغى، والخيار الواحد يلغي ما قبله */
+    public function test_pos_modifier_dialog_follows_the_menu_rule(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $register = CashRegister::whereHas('openSession')->whereIn('branch_id', $owner->branchIds())->firstOrFail();
+
+        $this->actingAs($owner)->get(route('pos', ['register' => $register->id]))->assertOk()
+            ->assertSee("type=\"\${one && g.min > 0 ? 'radio' : 'checkbox'}\"", false)
+            ->assertSee("if (g?.max === 1 && e.target.checked) fs.querySelectorAll(':checked')", false)
+            ->assertDontSee("type=\"\${one ? 'radio' : 'checkbox'}\"", false);
+    }
 }
