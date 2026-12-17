@@ -181,7 +181,7 @@
                         <a href="{{ $to('signup', ['plan' => $plan->code]) }}" data-signup-link="{{ $plan->code }}" @class(['btn mt-6 w-full', 'btn-primary' => $plan->is_featured, 'btn-ghost border border-slate-300 dark:border-slate-700' => ! $plan->is_featured])>{{ __('ابدأ تجربتك المجانية') }}</a>
                         <div class="mt-4 flex items-start gap-3 rounded-xl bg-slate-100 p-3 text-sm dark:bg-slate-800/70" data-guarantee>
                             <svg class="mt-0.5 size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg>
-                            <span><b>{{ __('ضمان استرداد كامل لمدة شهر.') }}</b> {{ __('ألغِ في أي وقت، واسترد كامل ما دفعته إن ألغيت خلال شهر من أول دفعة.') }} <a href="{{ $to('terms') }}#refund" class="underline">{{ __('الشروط والأحكام') }}</a></span>
+                            <span><b>{{ __('ضمان استرداد كامل لمدة شهر.') }}</b> {{ __('ألغِ في أي وقت، واسترد كامل ما دفعته إن ألغيت خلال شهر من أول دفعة.') }} <a href="{{ $to('terms') }}#refund" data-peek="{{ $to('terms') }}#refund" class="underline">{{ __('الشروط والأحكام') }}</a></span>
                         </div>
                     </div>
                 @empty

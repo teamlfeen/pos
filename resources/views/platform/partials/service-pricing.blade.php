@@ -41,7 +41,7 @@
 </div>
 <div class="mx-auto mt-4 flex max-w-4xl items-start gap-3 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-800" data-guarantee>
     <svg class="mt-0.5 size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg>
-    <span><b>{{ __('ضمان استرداد كامل لمدة شهر.') }}</b> {{ __('ألغِ في أي وقت، واسترد كامل ما دفعته إن ألغيت خلال شهر من أول دفعة.') }} <a href="{{ $to('terms') }}#refund" class="underline">{{ __('الشروط والأحكام') }}</a></span>
+    <span><b>{{ __('ضمان استرداد كامل لمدة شهر.') }}</b> {{ __('ألغِ في أي وقت، واسترد كامل ما دفعته إن ألغيت خلال شهر من أول دفعة.') }} <a href="{{ $to('terms') }}#refund" data-peek="{{ $to('terms') }}#refund" class="underline">{{ __('الشروط والأحكام') }}</a></span>
 </div>
 <script>
     (() => {

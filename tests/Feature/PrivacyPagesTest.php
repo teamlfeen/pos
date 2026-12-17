@@ -32,6 +32,13 @@ class PrivacyPagesTest extends TestCase
         $this->get(route('login'))->assertOk()->assertSee('data-peek="'.route('terms').'"', false)->assertSee('data-peek="'.route('privacy').'"', false);
         $this->get(route('signup'))->assertOk()->assertSee('data-peek="'.route('terms').'"', false);
         $this->get(route('welcome'))->assertOk()->assertSee('data-peek="'.route('terms').'#refund"', false);
+        // بطاقة ضمان الاسترداد في الأسعار وشريط الكوكيز (لا التذييل وحده)
+        foreach (['welcome' => '', 'welcome.en' => '.en'] as $page => $sfx) {
+            $this->get(route($page))->assertOk()
+                ->assertSee('#refund" data-peek="'.route('terms'.$sfx).'#refund" class="underline"', false)
+                ->assertSee('class="font-medium underline" href="'.route('cookies'.$sfx).'" data-peek="'.route('cookies'.$sfx).'"', false);
+        }
+        $this->get(route('login'))->assertOk()->assertSee('class="font-medium underline" href="'.route('cookies').'" data-peek="'.route('cookies').'"', false);
 
         // طلب النافذة: جزء بلا صفحة كاملة، وفيه الأقسام وزر الصفحة المستقلة
         $peek = $this->get(route('terms'), ['X-Peek' => '1'])->assertOk()
