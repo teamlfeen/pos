@@ -254,6 +254,9 @@ class CustomerScreenController extends Controller
 
     private function own(Request $request, DisplayPairing $pairing): CashRegister
     {
+        // كود الشاشة لا صندوق له حتى يكتبه الكاشير، فلا يخص أحدًا بعد
+        abort_if($pairing->cash_register_id === null, 404);
+
         return $this->register($request, $pairing->cash_register_id);
     }
 

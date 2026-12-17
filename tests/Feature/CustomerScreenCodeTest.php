@@ -177,4 +177,22 @@ class CustomerScreenCodeTest extends TestCase
         }
         $this->post(route('screens.request'), ['code' => '000000'])->assertStatus(429);
     }
+
+    /** BUG-4265: كود شاشة لم يُكتب بعد لا صندوق له، فطلبه من نقطة البيع 404 لا خطأ في الخادم */
+    public function test_an_unclaimed_screen_code_is_not_found_from_the_pos(): void
+    {
+        [$cashier, $register] = $this->cashier();
+        $p = $this->screenCode();
+        $this->assertNull($p->cash_register_id);
+
+        $this->actingAs($cashier);
+        $this->getJson(route('pos.screens.show', $p->public_id))->assertNotFound();
+        $this->postJson(route('pos.screens.confirm', $p->public_id), ['code' => 42])->assertNotFound();
+        $this->deleteJson(route('pos.screens.destroy', $p->public_id))->assertNotFound();
+        $this->assertSame('pending', $p->fresh()->status);
+
+        // وبعد أن يكتبه الكاشير يصير لصندوقه
+        $this->postJson(route('pos.screens.claim'), ['register' => $register->id, 'code' => $p->short_code])->assertOk();
+        $this->getJson(route('pos.screens.show', $p->public_id))->assertOk()->assertJson(['status' => 'paired']);
+    }
 }
