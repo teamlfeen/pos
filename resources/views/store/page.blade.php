@@ -40,6 +40,8 @@
             @php $firstHeading = false; @endphp
         @endunless
         @forelse ($blocks as $b)
+            {{-- قسم منتجات فارغ (مثل «منتجات العرض» بلا عرض ساري، TAS-2977) لا يظهر للزوار، وتنبيهه في المعاينة فقط --}}
+            @continue($b['type'] === 'products' && $b['tiles']->isEmpty() && ! $preview)
             @php
                 $s = $b['style'];
                 $styled = $s['bg'] !== '' || $b['type'] === 'hero';
@@ -199,7 +201,7 @@
                             <div class="mt-4 rounded-2xl border border-dashed border-current/30 p-4 text-sm">{{ __('اختر موعد الانتهاء ليظهر العدّاد للزوار.') }}</div>
                         @else
                             <div @class(['mt-4 flex flex-wrap gap-2 sm:gap-3', 'justify-center' => $s['align'] === 'center', 'justify-end' => $s['align'] === 'end']) data-countdown="{{ $end }}" data-after="{{ $b['after'] }}" @if (! $left) hidden @endif>
-                                @foreach (['d' => __('يوم'), 'h' => __('ساعة'), 'm' => __('دقيقة'), 's' => __('ثانية')] as $k => $label)
+                                @foreach (['d' => __('يوم'), 'h' => __('ساعة (العدّاد)'), 'm' => __('دقيقة'), 's' => __('ثانية')] as $k => $label)
                                     <div @class(['min-w-[4.25rem] rounded-2xl px-3 py-3 text-center sm:min-w-20', 'border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900' => ! $styled, $cardBg => $styled])>
                                         <div class="text-3xl font-extrabold tabular-nums sm:text-4xl" data-cd="{{ $k }}">{{ str_pad($parts[$k], 2, '0', STR_PAD_LEFT) }}</div>
                                         <div class="mt-0.5 text-xs {{ $muted }}">{{ $label }}</div>

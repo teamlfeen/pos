@@ -21039,5 +21039,6 @@
     "تفعيل المخزون": "Track stock",
     "يُحضَّر مسبقًا ويُخزَّن (كوكيز، حلى، عجين مفرزن): أمر الإنتاج يخصم الخامات ويضيف إلى رصيده. بدونه يُحضَّر عند الطلب بلا رصيد.": "Made ahead and kept in stock (cookies, desserts, frozen dough): a production order deducts the ingredients and adds to its stock. Without it, it is made to order with no stock.",
     "يُحضَّر عندنا · بمخزون": "Made in-house · stocked",
-    "الصنف الذي تحضّره بنفسك لا مورّد له: احذف المورّد، أو اختر «جاهز من مورّد».": "An item you make yourself has no supplier: remove the supplier, or choose “Ready-made from a supplier”."
+    "الصنف الذي تحضّره بنفسك لا مورّد له: احذف المورّد، أو اختر «جاهز من مورّد».": "An item you make yourself has no supplier: remove the supplier, or choose “Ready-made from a supplier”.",
+    "ساعة (العدّاد)": "hours"
 }

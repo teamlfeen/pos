@@ -229,4 +229,16 @@ class StoreLandingPagesTest extends TestCase
         $this->actingAs($this->owner)->post(route('online-stores.pages.preview', $this->store), ['blocks' => json_encode([['type' => 'subscribe', 'title' => 'اشترك']]), 'hide_chrome' => 1])
             ->assertOk()->assertSee('data-bare', false)->assertSee('اشترك');
     }
+
+    /** مراجعة TAS-2977: «منتجات العرض» بلا عرض ساري لا يظهر للزائر (والمعاينة تنبّه التاجر)، ووحدة الساعات بالإنجليزية «hours» */
+    public function test_an_empty_offers_section_is_hidden_from_visitors_and_hours_read_in_plural(): void
+    {
+        $offer = $this->create('offer');
+        auth()->logout();
+        $this->get($offer->url($this->store))->assertOk()->assertDontSee('data-block="products"', false)->assertDontSee('منتجات العرض');
+        $this->followingRedirects()->get($offer->url($this->store).'?lang=en')->assertOk()->assertSee('hours')->assertDontSee('>Hour<', false);
+
+        $this->actingAs($this->owner)->post(route('online-stores.pages.preview', $this->store), ['blocks' => json_encode($offer->blocks), 'hide_chrome' => 1])
+            ->assertOk()->assertSee('data-block="products"', false)->assertSee('لا توجد منتجات لهذا الاختيار بعد.');
+    }
 }
