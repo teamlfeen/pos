@@ -42,7 +42,7 @@
                     @endforeach
                 </dl>
                 @if ($canDecide)
-                    <form method="POST" action="{{ route('admin.services.update', $o) }}" class="grid gap-2 border-t border-slate-200 pt-3 sm:grid-cols-2 lg:grid-cols-4 dark:border-slate-800">
+                    <form data-once method="POST" action="{{ route('admin.services.update', $o) }}" class="grid gap-2 border-t border-slate-200 pt-3 sm:grid-cols-2 lg:grid-cols-4 dark:border-slate-800">
                         @csrf @method('PUT')
                         <div><label class="label" for="st-{{ $o->id }}">{{ __('الحالة') }}</label>
                             <select id="st-{{ $o->id }}" name="status" class="input">

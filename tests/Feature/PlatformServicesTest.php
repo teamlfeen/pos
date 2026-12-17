@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\LfeenPayRefund;
 use App\Models\OnlinePayment;
 use App\Models\PlatformAdmin;
 use App\Models\PlatformService;
@@ -11,6 +12,7 @@ use App\Models\User;
 use App\Notifications\ServiceOrderUpdate;
 use App\Payments\LfeenPayments\MockPayments;
 use App\Payments\LfeenPayments\Settings;
+use App\Platform\ServiceOrders;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
@@ -155,6 +157,24 @@ class PlatformServicesTest extends TestCase
         $this->assertSame((int) round((float) $p->amount * 100), MockPayments::get($p->gateway_id)['amount_refunded'] ?? null);
         Notification::assertSentTo($this->owner, ServiceOrderUpdate::class, fn ($n) => $n->order->status === 'rejected' && str_contains($n->body(), 'المحتوى يخالف'));
         $this->actingAs($this->owner)->get(route('platform-services.show', $order))->assertSee('سبب الرفض');
+    }
+
+    public function test_a_second_decision_on_a_stale_copy_does_not_refund_twice(): void
+    {
+        // BUG-4289: قراران متزامنان (نقرتان أو مديران) يقرأ كل منهما الطلب «جديدًا» قبل أن يُحفظ الأول
+        $order = $this->orderAndPay();
+        $stale = ServiceOrder::find($order->id);
+        $p = OnlinePayment::where('service_order_id', $order->id)->sole();
+        $admin = $this->admin();
+
+        $this->assertNull(ServiceOrders::decide($order, 'rejected', 'مكرر', null, null, $admin));
+        $this->assertSame('هذا الطلب مغلق.', ServiceOrders::decide($stale, 'rejected', 'مكرر', null, null, $admin));
+        $this->assertSame('هذا الطلب مغلق.', ServiceOrders::decide($stale, 'done', 'نُشر', null, null, $admin));
+
+        $this->assertSame('rejected', $order->fresh()->status);
+        $this->assertSame(1, LfeenPayRefund::where('online_payment_id', $p->id)->count());
+        $this->assertSame((int) round((float) $p->amount * 100), MockPayments::get($p->gateway_id)['amount_refunded'] ?? null);
+        Notification::assertSentToTimes($this->owner, ServiceOrderUpdate::class, 1);
     }
 
     public function test_a_payment_outside_lfeen_is_refunded_manually_with_a_reference(): void

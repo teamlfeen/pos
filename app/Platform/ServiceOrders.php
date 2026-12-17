@@ -10,6 +10,7 @@ use App\Models\ServiceOrder;
 use App\Models\User;
 use App\Notifications\ServiceOrderUpdate;
 use App\Payments\LfeenPayments\Payments as LfeenPayments;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 
@@ -57,6 +58,22 @@ class ServiceOrders
      */
     public static function decide(ServiceOrder $order, string $status, ?string $note, ?string $adminNote, ?string $refundReference, PlatformAdmin $admin): ?string
     {
+        // قفل الطلب (BUG-4289): قراران متزامنان (نقرتان أو مديران) لا يستردان المبلغ مرتين، ولا يُقبل «تم» و«رفض» معًا
+        [$error, $order, $was] = DB::transaction(function () use ($order, $status, $note, $adminNote, $refundReference, $admin) {
+            $order = ServiceOrder::query()->lockForUpdate()->findOrFail($order->id);
+            $was = $order->status;
+
+            return [self::apply($order, $status, $note, $adminNote, $refundReference, $admin), $order, $was];
+        });
+        if (! $error && $was !== $status) {
+            self::notify($order->fresh(['service', 'package']));
+        }
+
+        return $error;
+    }
+
+    private static function apply(ServiceOrder $order, string $status, ?string $note, ?string $adminNote, ?string $refundReference, PlatformAdmin $admin): ?string
+    {
         if (! $order->isOpen() && ! ($order->status === 'rejected' && $order->refund_status === 'manual' && $status === 'rejected')) {
             return __('هذا الطلب مغلق.');
         }
@@ -81,9 +98,6 @@ class ServiceOrders
             $fields += self::refund($order, $refundReference);
         }
         $order->update($fields);
-        if ($was !== $status) {
-            self::notify($order->fresh(['service', 'package']));
-        }
 
         return null;
     }
