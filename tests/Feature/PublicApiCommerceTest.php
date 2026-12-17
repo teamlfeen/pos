@@ -133,6 +133,17 @@ class PublicApiCommerceTest extends TestCase
         $this->assertDatabaseHas('loyalty_transactions', ['party_id' => $party->id, 'points' => 300, 'user_id' => $this->owner->id]);
         $this->api($key, 'GET', '/customers/'.$c['id'])->assertOk()->assertJsonPath('loyalty_points', 300)->assertJsonPath('wallet.points', 300);
 
+        // خصمان متزامنان بـ 200 من رصيد 300: كل منهما قرأ الرصيد قبل أن يُحفظ الآخر
+        $stale = Party::find($party->id);
+        app(\App\Services\Loyalty::class)->adjust(Party::find($party->id), -200, 'خصم أول', $this->owner);
+        try {
+            app(\App\Services\Loyalty::class)->adjust($stale, -200, 'خصم ثانٍ', $this->owner);
+            $this->fail('الخصم الثاني جعل الرصيد سالبًا');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertArrayHasKey('points', $e->errors());
+        }
+        $this->assertSame(100, (int) $party->fresh()->loyalty_points);
+
         // عميل منشأة أخرى (أو مورّد) لا يظهر
         $supplier = Party::where('establishment_id', $this->owner->establishment_id)->where('is_customer', false)->value('public_id');
         if ($supplier) {

@@ -431,6 +431,10 @@ class Loyalty
         if ($type === 'redeem' && $party->loyalty_points < -$points) {
             throw ValidationException::withMessages(['payments' => __('تغيّر رصيد العميل أثناء العملية ولم يعد يكفي (المتاح :balance). أعد المحاولة.', ['balance' => $party->loyalty_points])]);
         }
+        // والخصم اليدوي كذلك (اللوحة أو الواجهة البرمجية): خصمان متزامنان لا يجعلان الرصيد سالبًا
+        if ($type === 'adjust' && $points < 0 && $party->loyalty_points + $points < 0) {
+            throw ValidationException::withMessages(['points' => __('رصيد العميل :points نقطة فقط.', ['points' => $party->loyalty_points])]);
+        }
         if ($points < 0) {
             $this->consume($party, -$points);
         }
