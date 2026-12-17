@@ -12,6 +12,8 @@ use App\Models\InsuranceCompany;
 use App\Models\Invoice;
 use App\Models\MedicalClinic;
 use App\Models\MedicalVisit;
+use App\Models\ModifierGroup;
+use App\Models\ModifierOption;
 use App\Models\OnlineStore;
 use App\Models\Party;
 use App\Models\Plan;
@@ -30,11 +32,13 @@ use App\Services\SaleService;
 use App\Services\StockService;
 use App\Services\StoreLook;
 use App\Support\ActivityCatalog;
+use App\Support\Gifting;
 use App\Support\ProductImage;
 use App\Support\StoreDomain;
 use App\Support\Vehicles;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -110,6 +114,9 @@ class DemoAccounts
             ?: $this->products($est->id, $key, $p, $register, $owner);
         if ($p['kind'] === 'car_dealer' && ! Product::withTemplates()->where('establishment_id', $est->id)->where('sku', 'CAMRY-23')->exists()) {
             $this->vehicles($est->id);
+        }
+        if (in_array($p['kind'], Gifting::KINDS, true) && ! DB::table('product_modifier_group')->whereIn('product_id', Product::where('establishment_id', $est->id)->select('id'))->exists()) {
+            $this->gifting($est);
         }
         if ($p['kind'] === 'medical_center' && ! MedicalVisit::where('establishment_id', $est->id)->exists()) {
             $this->medical($est, $owner, $register);
@@ -202,6 +209,30 @@ class DemoAccounts
             $sales->create($register, ['party_id' => $i % 2 ? $customers[$i % count($customers)]->id : null, 'items' => $items,
                 'payments' => [['method' => 'cash', 'amount' => $total]]], $owner);
         }
+    }
+
+    /**
+     * الهدايا والورد (TAS-2934): التغليف والإضافات على الباقات والتنسيقات، وصور لخيارات الإضافات من صور الأصناف، ومناسبة الشتاء سارية
+     * طوال الموسم (ديسمبر–فبراير) لتظهر في المتجر، ومواعيد التسليم الافتراضية بسعة 5 لكل نافذة.
+     */
+    private function gifting(Establishment $est): void
+    {
+        $products = Product::where('establishment_id', $est->id)->whereHas('category', fn ($q) => $q->whereIn('name', ['باقات', 'تنسيقات']))->pluck('id');
+        $groups = ModifierGroup::where('establishment_id', $est->id)->pluck('id');
+        foreach ($products as $id) {
+            Product::find($id)->modifierGroups()->sync($groups);
+        }
+        $img = fn (int $n) => database_path("data/demo/img/flowers/{$n}.webp");
+        foreach (['شوكولاتة' => 6, 'بالون' => 7, 'فاخر بشريطة' => 5] as $name => $n) {
+            $option = ModifierOption::whereIn('modifier_group_id', $groups)->where('name', $name)->first();
+            if ($option && is_file($img($n))) {
+                $option->update(['image' => ProductImage::modifierOptionImage($est->id, $this->file($img($n)))]);
+            }
+        }
+        $s = Gifting::settings($est);
+        $s['capacity'] = 5;
+        $s['occasions'][] = ['key' => 'winter', 'name' => 'هدايا الشتاء', 'name_en' => 'Winter gifts', 'from' => '12-01', 'to' => '02-28', 'card' => 'floral'];
+        $est->update(['settings' => array_merge($est->settings ?? [], ['gifting' => $s])]);
     }
 
     /**

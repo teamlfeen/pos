@@ -204,6 +204,21 @@ class DemoAccountsTest extends TestCase
         $this->assertSame(5, \App\Models\MedicalVisit::where('establishment_id', $est->id)->count());
     }
 
+    /** الهدايا والورد (TAS-2934): الإضافة مفعّلة، والباقات بمجموعتي التغليف والإضافات وخيارات مصوّرة، ومناسبة سارية الآن */
+    public function test_the_flowers_preview_has_gifting_with_pictured_options_and_a_running_occasion(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 17));
+        $this->artisan('demo:accounts', ['keys' => ['flowers']])->assertSuccessful();
+        $est = User::where('email', DemoAccounts::email('flowers'))->firstOrFail()->establishment->refresh();
+
+        $this->assertTrue(\App\Support\Gifting::on($est));
+        $bouquet = Product::where('establishment_id', $est->id)->where('name', 'باقة ورد أحمر 25 وردة')->firstOrFail();
+        $this->assertSame(['التغليف', 'أضف لهديتك'], $bouquet->modifierGroups()->pluck('name')->all());
+        $this->assertSame(3, \App\Models\ModifierOption::whereIn('modifier_group_id', $bouquet->modifierGroups()->pluck('modifier_groups.id'))->whereNotNull('image')->count());
+        $this->assertContains('winter', array_column(\App\Support\Gifting::activeOccasions($est), 'key'));
+        $this->assertSame(5, \App\Support\Gifting::settings($est)['capacity']);
+    }
+
     public function test_the_signed_link_opens_only_a_preview_account(): void
     {
         $this->artisan('demo:accounts', ['keys' => ['cars']])->assertSuccessful();
