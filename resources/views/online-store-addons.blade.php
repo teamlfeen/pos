@@ -559,7 +559,7 @@
                 <div data-pl-after><div class="text-xs text-slate-500">{{ __('بعد نجاح الدفع') }}</div><div class="mt-1 font-semibold">{{ \App\Services\LfeenPay::afterLabels()[$pl['after']] }}</div></div>
             </div>
             <x-platform-lock :lock="$plLock" control="pay_link" class="mt-2" />
-            <p class="mt-2 text-xs text-slate-500">{{ __('طرق الرابط مستقلة عن إتمام طلب المتجر: يمكنك مثلًا إتاحة تابي في نقطة البيع وإخفاؤه من المتجر. والطريقة غير الجاهزة تحتاج تفعيل إضافتها وإعداد حسابها أعلاه.') }}</p>
+            <p class="mt-2 text-xs text-slate-500">{{ __('طرق الرابط مستقلة عن إتمام طلب المتجر: يمكنك مثلًا إتاحة تابي في نقطة البيع وإخفاءه من المتجر. والطريقة غير الجاهزة تحتاج تفعيل إضافتها وإعداد حسابها أعلاه.') }}</p>
         </section>
         <x-form-dialog id="dlg-pos-link" :label="__('رابط الدفع في نقطة البيع')" :action="route('online-stores.pos-link.update', $store)">
             <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="hidden" name="on" value="0"><input type="checkbox" name="on" value="1" @disabled($plLock)> <b>{{ __('إتاحة رابط الدفع للكاشير في نافذة الدفع') }}</b></label>
