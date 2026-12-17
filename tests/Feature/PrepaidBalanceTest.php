@@ -205,7 +205,15 @@ class PrepaidBalanceTest extends TestCase
         $this->assertSame('0.00', $order(1, ['payment' => 'on_delivery'])->balance_used);
 
         // الفوترة تخصم من البطاقة بقيدها: الأول بلا تحصيل، والثاني بالباقي نقدًا
-        $this->actingAs($this->owner)->get(route('online-orders.show', $b))->assertOk()->assertSee('data-order-balance', false);
+        $due = number_format($b->dueOnDelivery(), 2);
+        // صفحة العميل: من رصيدك والمتبقي عند الاستلام، والمغطى كله «مدفوع من الرصيد»
+        $this->get(route('store.track', $b->public_token, false))->assertOk()->assertSee('data-track-balance', false)
+            ->assertSeeInOrder(['data-track-due', 'المتبقي عند الاستلام', $due], false);
+        $this->get(route('store.track', $a->public_token, false))->assertOk()->assertDontSee('data-track-due', false)->assertSee('مدفوع من الرصيد');
+        // صفحة التاجر: المطلوب تحصيله بعد الرصيد لا الإجمالي (إعادة المراجع)
+        $this->actingAs($this->owner)->get(route('online-orders.show', $b))->assertOk()->assertSee('data-order-balance', false)
+            ->assertSee('data-order-balance-used', false)->assertSeeInOrder(['المطلوب تحصيله', 'data-order-due', $due], false);
+        $this->get(route('online-orders.show', $a))->assertOk()->assertSeeInOrder(['المطلوب تحصيله', 'data-order-due>0.00'], false);
         $this->postJson(route('online-orders.invoice', $a), ['cash_register_id' => $this->register->id, 'payments' => [['method' => 'online', 'amount' => (float) $a->total]]])->assertCreated();
         $this->assertEqualsWithDelta($left, (float) $card->fresh()->balance, 0.001);
         $this->postJson(route('online-orders.invoice', $b), ['cash_register_id' => $this->register->id,

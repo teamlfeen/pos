@@ -67,7 +67,13 @@
                     <tfoot class="text-sm">
                         <tr><td colspan="4" class="text-end text-slate-500">{{ __('الأصناف (شامل الضريبة)') }}</td><td class="text-end tabular-nums">{{ $f($order->subtotal) }}</td></tr>
                         @if ($order->fulfilment === 'delivery')<tr><td colspan="4" class="text-end text-slate-500">{{ __('التوصيل') }}</td><td class="text-end tabular-nums">{{ (float) $order->total - (float) $order->subtotal > 0 ? $f((float) $order->total - (float) $order->subtotal) : __('مجاني') }}</td></tr>@endif
-                        <tr><td colspan="4" class="text-end font-bold">{{ __('المطلوب تحصيله') }}</td><td class="text-end text-lg font-bold tabular-nums">{{ $f($order->total) }}</td></tr>
+                        {{-- المطلوب تحصيله بعد المدفوع إلكترونيًا والرصيد المدفوع مسبقًا (TAS-3372)، كما في الشارة وملصق الشحن --}}
+                        @if ($order->prepaid() > 0 || (float) $order->balance_used > 0)
+                            <tr><td colspan="4" class="text-end text-slate-500">{{ __('الإجمالي') }}</td><td class="text-end tabular-nums">{{ $f($order->total) }}</td></tr>
+                            @if ($order->prepaid() > 0)<tr data-order-paid-online><td colspan="4" class="text-end text-slate-500">{{ __('مدفوع إلكترونيًا') }}</td><td class="text-end tabular-nums">−{{ $f($order->prepaid()) }}</td></tr>@endif
+                            @if ((float) $order->balance_used > 0)<tr data-order-balance-used><td colspan="4" class="text-end text-slate-500">{{ __('من الرصيد المدفوع مسبقًا') }}</td><td class="text-end tabular-nums">−{{ $f($order->balance_used) }}</td></tr>@endif
+                        @endif
+                        <tr><td colspan="4" class="text-end font-bold">{{ __('المطلوب تحصيله') }}</td><td class="text-end text-lg font-bold tabular-nums" data-order-due>{{ $f($order->dueOnDelivery()) }}</td></tr>
                     </tfoot>
                 </table>
                 @if ($order->gift)
