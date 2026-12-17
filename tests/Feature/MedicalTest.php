@@ -30,6 +30,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Platform\StoreProvisioner;
 use App\Services\InsuranceClaims;
+use App\Services\Lab;
 use App\Services\Medical;
 use App\Services\PartyStatement;
 use App\Services\ReturnService;
@@ -347,6 +348,39 @@ class MedicalTest extends TestCase
         $this->assertSame('lab_order', $line->source_type);
         $this->post(route('medical.lab-invoice', $order), ['cash_register_id' => $this->register->id, 'method' => 'cash', 'policy_id' => $policy->id])->assertRedirect()->assertSessionHasErrors('invoice');
         $this->post(route('lab.orders.invoice', $order), ['cash_register_id' => $this->register->id])->assertRedirect()->assertSessionHasErrors('order');
+    }
+
+    /** فوترة زيارة أو طلب فحص بنسخة قديمة (نقرتان أو جهازان): يُعاد الفحص بعد القفل فلا فاتورة ثانية ولا حصة تأمين مكررة */
+    public function test_billing_from_a_stale_copy_does_not_invoice_twice(): void
+    {
+        [, $plan] = $this->insurer();
+        $doctor = $this->doctor();
+        $party = $this->patient($plan->id);
+        $policy = PatientPolicy::where('party_id', $party->id)->firstOrFail();
+        $this->post(route('medical.store'), ['branch_id' => $this->branch, 'party_id' => $party->id, 'doctor_id' => $doctor->id, 'policy_id' => $policy->id]);
+        $visit = MedicalVisit::latest('id')->firstOrFail();
+        $stale = $visit->fresh();
+        $this->post(route('medical.visits.invoice', $visit), ['cash_register_id' => $this->register->id, 'method' => 'cash'])->assertSessionHasNoErrors();
+        try {
+            app(Medical::class)->invoice($stale, $this->register->id, ['method' => 'cash'], $this->owner);
+            $this->fail('فُوترت الزيارة مرتين');
+        } catch (ValidationException) {
+        }
+        $this->assertSame(1, InsuranceClaimLine::where('source_type', 'medical_visit')->where('source_id', $visit->id)->count());
+
+        // طلب فحص: فوترة التأمين ثم طلب فاتورة نقدية بنسخة قرأته قبلها
+        $this->post(route('lab.catalog.starter'))->assertSessionHasNoErrors();
+        $this->post(route('lab.store'), ['branch_id' => $this->branch, 'party_id' => $party->id, 'source' => 'walk_in',
+            'tests' => [LabTest::where('establishment_id', $this->est->id)->where('code', 'CBC')->value('id')]])->assertSessionHasNoErrors();
+        $order = LabOrder::latest('id')->firstOrFail();
+        $stale = $order->fresh();
+        $this->post(route('medical.lab-invoice', $order), ['cash_register_id' => $this->register->id, 'method' => 'cash', 'policy_id' => $policy->id])->assertSessionHasNoErrors();
+        try {
+            app(Lab::class)->requestInvoice($stale, $this->register->id, $this->owner);
+            $this->fail('أُرسل طلب فاتورة لطلب فحص مفوتر');
+        } catch (ValidationException) {
+        }
+        $this->assertNull($order->fresh()->invoice_request_id);
     }
 
     public function test_patient_file_attachments_and_policy_validity(): void

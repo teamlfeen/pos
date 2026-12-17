@@ -344,6 +344,9 @@ class Lab
             throw ValidationException::withMessages(['order' => __('لا يُلغى طلب اعتُمدت نتيجته.')]);
         }
         DB::transaction(function () use ($order) {
+            if (in_array(LabOrder::whereKey($order->id)->lockForUpdate()->value('status'), ['approved', 'delivered'], true)) {
+                throw ValidationException::withMessages(['order' => __('لا يُلغى طلب اعتُمدت نتيجته.')]);
+            }
             $order->items()->update(['status' => 'cancelled']);
             $order->update(['status' => 'cancelled']);
         });
@@ -459,6 +462,12 @@ class Lab
         $items = $this->invoiceItems($order);
 
         return DB::transaction(function () use ($order, $register, $user, $items) {
+            // الطلب يُقفل ويُعاد فحصه: نقرتان، أو فوترة التأمين في اللحظة نفسها، لا ترسلان طلب فاتورة ثانيًا
+            $fresh = LabOrder::whereKey($order->id)->lockForUpdate()->firstOrFail();
+            if ($fresh->status === 'cancelled' || $fresh->invoice_id
+                || in_array(InvoiceRequest::whereKey($fresh->invoice_request_id)->value('status'), ['pending', 'accepted'], true)) {
+                throw ValidationException::withMessages(['order' => __('الطلب ملغى أو مفوتر.')]);
+            }
             $req = $this->requests->submit($register, ['party_id' => $order->party_id, 'items' => $items,
                 'notes' => mb_substr('طلب فحص '.$order->number.' — '.$order->patient_name, 0, 500)], $user, true);
             $order->update(['invoice_request_id' => $req->id]);

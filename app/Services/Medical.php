@@ -9,6 +9,7 @@ use App\Models\CashRegister;
 use App\Models\Establishment;
 use App\Models\InsuranceApproval;
 use App\Models\InsuranceClaimLine;
+use App\Models\InvoiceRequest;
 use App\Models\InsuranceCompany;
 use App\Models\InsurancePlan;
 use App\Models\Invoice;
@@ -465,6 +466,12 @@ class Medical
         $items = array_map(fn ($l) => ['product_id' => $l['product']->id, 'quantity' => $l['quantity'], 'price' => $l['price']], $lines);
 
         return DB::transaction(function () use ($source, $isVisit, $register, $user, $items, $payments, $split, $company, $policy) {
+            // الزيارة أو الطلب يُقفل ويُعاد فحصه: نقرتان أو جهازان لا يفوتران مرتين ولا يُنشئان حصتي تأمين على الشركة
+            $fresh = $source::whereKey($source->id)->lockForUpdate()->firstOrFail();
+            if ($isVisit ? ! in_array($fresh->status, ['in_room', 'done', 'waiting'], true) || $fresh->invoice_id
+                : $fresh->status === 'cancelled' || $fresh->invoice_id || in_array(InvoiceRequest::whereKey($fresh->invoice_request_id)->value('status'), ['pending', 'accepted'], true)) {
+                throw ValidationException::withMessages(['invoice' => $isVisit ? __('الزيارة مغلقة (:status).', ['status' => __(MedicalVisit::STATUSES[$fresh->status])]) : __('الطلب ملغى أو مفوتر.')]);
+            }
             $approvals = $isVisit ? $source->approvals()->whereNotNull('reference')->pluck('reference')->implode(', ') : null;
             $invoice = $this->sales->create($register, ['party_id' => $source->party_id, 'items' => $items, 'payments' => $payments,
                 'notes' => mb_substr(($isVisit ? 'زيارة ' : 'طلب فحص ').$source->number.($policy ? ' — '.$policy->label() : ''), 0, 500)],
