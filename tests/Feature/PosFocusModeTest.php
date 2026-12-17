@@ -72,6 +72,8 @@ class PosFocusModeTest extends TestCase
         $this->assertStringContainsString("!e.getModifierState?.('AltGraph')", $html);
         $this->assertStringContainsString('alt ? byAlt[e.code]', $html);
         $this->assertStringNotContainsString("e.key === 'ح'", $html);
+        // حقل المسح (فيه التركيز دائمًا) يترك Alt+Enter لملء الشاشة بدل أن يفتح الدفع
+        $this->assertStringContainsString("if (e.key !== 'Enter' || e.altKey) return;", $html);
 
         // الإنجليزية
         $html = $this->actingAs($this->owner)->withSession(['locale' => 'en'])->get(route('pos', ['register' => CashRegister::whereHas('openSession')->first()->id]))->getContent();

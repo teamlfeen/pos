@@ -3685,7 +3685,8 @@
             const listOpen = !$('hits').classList.contains('hidden') && hitList.length;
             if (listOpen && ['ArrowDown', 'ArrowUp'].includes(e.key)) { e.preventDefault(); hi = (hi + (e.key === 'ArrowDown' ? 1 : -1) + hitList.length) % hitList.length; return renderHits(); }
             if (e.key === 'Escape' && !$('hits').classList.contains('hidden')) { e.preventDefault(); return $('hits').classList.add('hidden'); }
-            if (e.key !== 'Enter') return;
+            // Alt+Enter = ملء الشاشة (معالج الاختصارات)، لا إدخال ولا دفع (TAS-2908)
+            if (e.key !== 'Enter' || e.altKey) return;
             e.preventDefault(); e.target.placeholder = SCAN_PH;
             let v = e.target.value.trim().replace(/[٠-٩]/g, d => d.charCodeAt(0) - 1632).replace('٫', '.'), times = 1;
             // رقم بخانة أو خانتين = كمية دائمًا (حتى لو طابق رقم صنف)، والأطول كمية إذا لم يكن رمز صنف
