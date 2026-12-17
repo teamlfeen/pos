@@ -35,6 +35,12 @@ class ReturnService
 
     public function create(Invoice $original, CashRegister $register, array $data, User $user): Invoice
     {
+        // قفل الفاتورة الأصلية: مرتجعان متزامنان (نقرتان أو جهازان) لا يتجاوزان الكمية المتبقية
+        return DB::transaction(fn () => $this->build(Invoice::lockForUpdate()->findOrFail($original->id), $register, $data, $user));
+    }
+
+    private function build(Invoice $original, CashRegister $register, array $data, User $user): Invoice
+    {
         if ($original->kind !== 'sale' || $original->status !== 'issued') {
             throw ValidationException::withMessages(['invoice' => __('لا يمكن عمل مرتجع على هذا المستند.')]);
         }
@@ -56,7 +62,8 @@ class ReturnService
             throw ValidationException::withMessages(['invoice' => $reason]);
         }
         $returned = InvoiceItem::whereIn('original_item_id', $original->items->pluck('id'))
-            ->selectRaw('original_item_id, SUM(quantity) as qty')->groupBy('original_item_id')->pluck('qty', 'original_item_id');
+            ->selectRaw('original_item_id, SUM(quantity) as qty, SUM(line_total) as line_total, SUM(vat) as vat, SUM(discount) as discount')
+            ->groupBy('original_item_id')->get()->keyBy('original_item_id');
 
         $lines = [];
         foreach ($data['items'] ?? [] as $row) {
@@ -65,17 +72,21 @@ class ReturnService
             if (! $item || $qty <= 0) {
                 continue;
             }
-            $available = (float) $item->quantity - (float) ($returned[$item->id] ?? 0);
+            $before = $returned[$item->id] ?? null;
+            $available = (float) $item->quantity - (float) ($before->qty ?? 0);
             if ($qty - $available > 0.0001) {
                 throw ValidationException::withMessages(['items' => __('المتاح للإرجاع من «:name» هو :available.', ['name' => $item->name, 'available' => rtrim(rtrim(number_format($available, 3, '.', ''), '0'), '.')])]);
             }
-            $ratio = $qty / (float) $item->quantity;
+            // الحصة تراكمية: قيمة كل ما أُرجع من السطر حتى الآن ناقص ما رُدّ في المرتجعات السابقة،
+            // فإرجاع السطر على دفعات يرد قيمته وضريبته كاملة بلا فرق تقريب (3 × 33.33 ≠ 100)
+            $ratio = min(1, ((float) ($before->qty ?? 0) + $qty) / (float) $item->quantity);
+            $share = fn (string $col) => round(round((float) $item->{$col} * $ratio, 2) - (float) ($before->{$col} ?? 0), 2);
             $lines[] = [
                 'item' => $item,
                 'quantity' => $qty,
-                'discount' => round((float) $item->discount * $ratio, 2),
-                'vat' => round((float) $item->vat * $ratio, 2),
-                'line_total' => round((float) $item->line_total * $ratio, 2),
+                'discount' => $share('discount'),
+                'vat' => $share('vat'),
+                'line_total' => $share('line_total'),
                 'serials' => SerialNumber::parse($row['serials'] ?? []),
             ];
         }

@@ -82,6 +82,26 @@ class PosReturnTest extends TestCase
         $this->actingAs($this->owner)->getJson(route('pos.returns.lookup', ['q' => $note->number]))->assertUnprocessable();
     }
 
+    public function test_returning_a_line_in_parts_refunds_its_whole_total_and_vat(): void
+    {
+        // سطر 3 × 50 بخصم 50 = 100 ﷼: إرجاعه وحدة وحدة يرد 100 وضريبتها كاملة، لا 3 × 33.33
+        $id = $this->actingAs($this->owner)->postJson(route('pos.store'), [
+            'cash_register_id' => $this->register->id,
+            'items' => [['product_id' => $this->product->id, 'quantity' => 3, 'discount' => 50]],
+            'payments' => [['method' => 'cash', 'amount' => 100]],
+        ])->assertCreated()->json('id');
+        $invoice = Invoice::with('items')->findOrFail($id);
+        $notes = collect(range(1, 3))->map(fn () => Invoice::findOrFail($this->actingAs($this->owner)->postJson(route('pos.returns.store'), [
+            'cash_register_id' => $this->register->id, 'invoice_id' => $id,
+            'items' => [['invoice_item_id' => $invoice->items->first()->id, 'quantity' => 1]], 'refund' => ['method' => 'cash'],
+        ])->assertCreated()->json('id')));
+
+        $this->assertEqualsWithDelta(100, $notes->sum('total'), 0.001);
+        $this->assertEqualsWithDelta((float) $invoice->vat, $notes->sum('vat'), 0.001);
+        $this->assertEqualsWithDelta(50, $notes->sum('discount'), 0.001);
+        $this->assertEqualsWithDelta(100, $notes->sum(fn ($n) => $n->payments->sum('amount')), 0.001);
+    }
+
     public function test_exchange_turns_refund_into_credit_used_on_the_next_sale(): void
     {
         $res = $this->actingAs($this->owner)->postJson(route('pos.returns.store'), [
