@@ -254,7 +254,9 @@ pub fn new_window(app: &AppHandle, label: &str, url: &str, main: bool) -> tauri:
     };
     let parsed = Url::parse(url).map_err(std::io::Error::other)?;
     // الشاشات المحلية (tauri://localhost أو http://tauri.localhost) بعنوانها الكامل مع الاستعلام
-    let target = if url.starts_with(local_base()) { WebviewUrl::CustomProtocol(parsed) } else { WebviewUrl::External(parsed) };
+    // الشاشة المحلية: تُفتح النافذة على ملفها ثم يُنتقل إلى عنوانها الكامل باستعلامه (العنوان الكامل عند الإنشاء لا يُحمَّل في WKWebView)
+    let local = url.starts_with(local_base());
+    let target = if local { WebviewUrl::App(PathBuf::from(parsed.path().trim_start_matches('/'))) } else { WebviewUrl::External(parsed.clone()) };
     let nav_app = app.clone();
     let load_app = app.clone();
     let open_app = app.clone();
@@ -278,7 +280,11 @@ pub fn new_window(app: &AppHandle, label: &str, url: &str, main: bool) -> tauri:
     {
         b = b.data_directory(s.data_dir.join("webview"));
     }
-    b.build()
+    let w = b.build()?;
+    if local {
+        w.navigate(parsed)?;
+    }
+    Ok(w)
 }
 
 /// التنقل: البوابة داخل التطبيق، وبوابات الدفع، وما عداها في المتصفح. قبل الربط تُحصر الصفحات في الدخول والربط
@@ -339,8 +345,8 @@ fn on_new_window(app: &AppHandle, url: &Url) -> tauri::webview::NewWindowRespons
 fn on_page_load(app: &AppHandle, w: &WebviewWindow, event: PageLoadEvent, url: &Url) {
     let s = shared(app);
     let label = w.label().to_string();
-    if s.dry && matches!(event, PageLoadEvent::Finished) {
-        log("NAV", json!({"window": label, "url": url.as_str()}));
+    if s.dry {
+        log(if matches!(event, PageLoadEvent::Finished) { "NAV" } else { "NAV_START" }, json!({"window": label, "url": url.as_str()}));
     }
     if label.starts_with("ptest-") && matches!(event, PageLoadEvent::Finished) {
         print::print_test_window(app, &label);
@@ -481,7 +487,8 @@ pub fn open_app(app: &AppHandle, url: Option<String>) {
     let s = shared(app);
     *s.screen.lock().unwrap() = None;
     stop_waiting(&s);
-    let last = s.cfg.lock().unwrap().last_pos.clone().filter(|u| s.same_origin(u));
+    let last = s.cfg.lock().unwrap().last_pos.clone(); // القفل يُفك قبل same_origin (يقفل الإعدادات أيضًا)
+    let last = last.filter(|u| s.same_origin(u));
     go(app, &url.or(last).unwrap_or_else(|| format!("{}/pos", s.origin())));
 }
 
@@ -605,11 +612,12 @@ fn alive(app: AppHandle, webview: Webview, url: String, portal: bool) {
     if webview.label() != "main" || !from_portal(&s, &webview) {
         return;
     }
-    let mut w = s.watch.lock().unwrap();
-    if portal && w.url.split('#').next() == url.split('#').next() {
-        w.alive = true;
-    } else if portal {
-        w.alive = true; // تنقل داخل الصفحة (pushState) بعد البدء
+    if s.dry {
+        log("ALIVE", json!({"url": url, "portal": portal}));
+    }
+    // علامة من صفحة البوابة نفسها (أو تنقل داخلها بعد البدء)؛ صفحة خطأ المحرك لا ترسلها
+    if portal {
+        s.watch.lock().unwrap().alive = true;
     }
 }
 
@@ -778,15 +786,18 @@ pub async fn ask_printer(app: &AppHandle, role: Role, names: Vec<String>) -> Opt
     *s.ask_reply.lock().unwrap() = Some(tx);
     let mut u = Url::parse(&format!("{}/ask.html", local_base())).unwrap();
     u.query_pairs_mut().append_pair("kind", if role == Role::Kitchen { "kitchen" } else { "receipt" }).append_pair("names", &serde_json::to_string(&shown).unwrap());
-    let mut b = WebviewWindowBuilder::new(app, "ask", WebviewUrl::CustomProtocol(u)).title(s.t("appName")).inner_size(460.0, 560.0).resizable(false).always_on_top(true).center();
+    let mut b = WebviewWindowBuilder::new(app, "ask", WebviewUrl::App(PathBuf::from("ask.html"))).title(s.t("appName")).inner_size(460.0, 560.0).resizable(false).always_on_top(true).center();
     if let Some(m) = main_window(app) {
         b = match b.parent(&m) {
             Ok(b) => b,
             Err(_) => return None,
         };
     }
-    if b.build().is_err() {
-        return None;
+    match b.build() {
+        Ok(w) => {
+            let _ = w.navigate(u);
+        }
+        Err(_) => return None,
     }
     let choice = rx.await.ok().flatten()?;
     shown.contains(&choice).then(|| save_choice(app, role, choice))
