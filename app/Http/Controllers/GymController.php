@@ -171,9 +171,35 @@ class GymController extends Controller
     public function scan(Request $request): JsonResponse
     {
         $data = $request->validate(['code' => ['required', 'string', 'max:200']]);
-        $c = $this->gym->checkin($request->user()->establishment, $data['code'], $this->branchId($request), $request->user());
+        $est = $request->user()->establishment;
+        // رمز البوابة أو رابط العضوية يُدخل مباشرة، وأي نص آخر بحث يختار منه الموظف (الجوال 10 أرقام مثل رقم العضوية)
+        [, $method] = GymMemberships::resolve($est, $data['code']);
+        if ($method !== 'scan') {
+            $found = GymMemberships::search($est, $data['code']);
+            $exact = $found->count() === 1 && $found[0]->number === $data['code'] && GymMemberships::settings($est)['static_number'];
+            if (! $exact) {
+                return response()->json(['matches' => $found->map(fn (GymMembership $m) => self::memberRow($m) + ['phone' => $m->party?->phone,
+                    'checkin' => route('gym.reception.checkin', $m)])->values()]);
+            }
+        }
+        $c = $this->gym->checkin($est, $data['code'], $this->branchId($request), $request->user());
 
         return response()->json(self::result($c));
+    }
+
+    /** دخول من نتيجة البحث في الاستقبال: الموظف اختار المشترك بنفسه، فالتحقق كالدخول اليدوي من الملف */
+    public function receptionCheckin(Request $request, GymMembership $membership): JsonResponse
+    {
+        $this->own($request->user(), $membership);
+
+        return response()->json(self::result($this->gym->manualCheckin($membership, $this->branchId($request), $request->user())));
+    }
+
+    private static function memberRow(GymMembership $m): array
+    {
+        return ['name' => $m->holderName(), 'number' => $m->number, 'plan' => $m->plan?->displayName(), 'category' => $m->plan?->displayCategory(),
+            'state' => $m->stateLabel(), 'ends_on' => $m->ends_on->format('Y-m-d'), 'days_left' => $m->daysLeft(),
+            'days_label' => GymMembership::daysLabel($m->daysLeft()), 'visits_left' => $m->visitsLeft(), 'url' => route('gym.show', $m)];
     }
 
     public static function result(GymCheckin $c): array
@@ -183,11 +209,7 @@ class GymController extends Controller
         return [
             'allowed' => $c->allowed, 'counted' => $c->counted, 'reason' => $c->reason ? __(GymCheckin::REASONS[$c->reason]) : null,
             'time' => $c->created_at?->timezone(config('app.display_timezone'))->format('H:i'),
-            'member' => $m ? [
-                'name' => $m->holderName(), 'number' => $m->number, 'plan' => $m->plan?->displayName(), 'category' => $m->plan?->displayCategory(),
-                'state' => $m->stateLabel(), 'ends_on' => $m->ends_on->format('Y-m-d'), 'days_left' => $m->daysLeft(),
-                'days_label' => GymMembership::daysLabel($m->daysLeft()), 'visits_left' => $m->visitsLeft(), 'url' => route('gym.show', $m),
-            ] : null,
+            'member' => $m ? self::memberRow($m) : null,
         ];
     }
 

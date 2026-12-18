@@ -71,7 +71,7 @@
                 <div class="border-b border-slate-200 px-5 py-3 font-bold dark:border-slate-800">{{ __('آخر الزيارات') }}</div>
                 @forelse ($m->checkins->take(20) as $c)
                     <div class="flex items-center gap-3 border-b border-slate-100 px-5 py-2 text-sm last:border-0 dark:border-slate-800">
-                        <span @class(['size-2 rounded-full', 'bg-slate-900 dark:bg-white' => $c->allowed, 'bg-rose-500' => ! $c->allowed])></span>
+                        <span @class(['size-2 rounded-full', 'bg-emerald-500' => $c->allowed, 'bg-rose-500' => ! $c->allowed])></span>
                         <span class="tabular-nums" dir="ltr">{{ $c->created_at->timezone($tz)->format('Y-m-d H:i') }}</span>
                         <span class="text-slate-500">{{ $c->branch?->name }}</span>
                         <span class="ms-auto">{{ $c->allowed ? ($c->counted ? __('دخل النادي') : __('دخول متكرر')) : __(\App\Models\GymCheckin::REASONS[$c->reason] ?? '') }}</span>

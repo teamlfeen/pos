@@ -233,7 +233,8 @@ class GymMembershipsTest extends TestCase
 
         // الرقم الثابت يُرفض إذا أوقفته الإعدادات
         $this->actingAs($this->owner)->put(route('gym.settings'), ['member_freeze' => 1, 'online' => 1])->assertSessionHasNoErrors();
-        $this->actingAs($this->owner)->postJson(route('gym.scan'), ['code' => $m->number])->assertJson(['allowed' => false]);
+        // وصار الرقم بحثًا: يظهر المشترك ليختاره الموظف، ولا يدخل وحده
+        $this->actingAs($this->owner)->postJson(route('gym.scan'), ['code' => $m->number])->assertJsonPath('matches.0.number', $m->number)->assertJsonMissingPath('allowed');
 
         // اليوم التالي: الزيارة الثانية، ثم استُنفد الرصيد
         CarbonImmutable::setTestNow(now()->addDay());
@@ -244,7 +245,33 @@ class GymMembershipsTest extends TestCase
         CarbonImmutable::setTestNow(now());
         $this->actingAs($this->owner)->postJson(route('gym.scan'), ['code' => GymMemberships::qrPayload($m)])->assertJson(['allowed' => false]);
 
-        $this->actingAs($this->owner)->postJson(route('gym.scan'), ['code' => '1234567890'])->assertJson(['allowed' => false, 'member' => null]);
+        $this->actingAs($this->owner)->postJson(route('gym.scan'), ['code' => '1234567890'])->assertExactJson(['matches' => []]);
+    }
+
+    public function test_reception_finds_a_member_by_name_mobile_national_id_or_number_and_checks_in_the_chosen_one(): void
+    {
+        $plan = $this->plan();
+        $party = $this->member('ريم القحطاني');
+        $party->forceFill(['phone' => '0551234567', 'national_id' => '1098765432'])->save();
+        $this->sell($plan, $party)->assertCreated();
+        $m = GymMembership::where('party_id', $party->id)->sole();
+        $this->sell($plan, $this->member('ريم الشهري'))->assertCreated();
+
+        // الجوال بأي صيغة، ورقم الهوية، وجزء من الاسم: لا يُسجَّل شيء حتى يختار الموظف
+        foreach (['0551234567', '+966 55 123 4567', '551234567', '1098765432', 'القحطاني'] as $q) {
+            $this->actingAs($this->owner)->postJson(route('gym.scan'), ['code' => $q])->assertOk()
+                ->assertJsonCount(1, 'matches')->assertJsonPath('matches.0.name', 'ريم القحطاني');
+        }
+        $this->actingAs($this->owner)->postJson(route('gym.scan'), ['code' => 'ريم'])->assertJsonCount(2, 'matches');
+        $this->assertSame(0, GymCheckin::count());
+
+        // رقم العضوية كاملًا مع الرقم الثابت المفعّل يُدخل مباشرة كما كان
+        $this->actingAs($this->owner)->postJson(route('gym.scan'), ['code' => $m->number])->assertJson(['allowed' => true, 'counted' => true]);
+
+        // الدخول من نتيجة البحث
+        $url = $this->actingAs($this->owner)->postJson(route('gym.scan'), ['code' => 'القحطاني'])->json('matches.0.checkin');
+        $this->actingAs($this->owner)->postJson($url)->assertOk()->assertJson(['allowed' => true, 'counted' => false, 'member' => ['number' => $m->number]]);
+        $this->assertSame(2, GymCheckin::where('gym_membership_id', $m->id)->count());
     }
 
     public function test_branch_limited_plan_refuses_other_branches_and_expired_membership_is_refused(): void
@@ -295,7 +322,8 @@ class GymMembershipsTest extends TestCase
         Addons::enableFor($intruder->establishment, 'gym');
         $this->actingAs($intruder)->get(route('gym.show', $m))->assertNotFound();
         $this->actingAs($intruder)->post(route('gym.freeze', $m), ['from' => $this->today()->toDateString(), 'days' => 1])->assertNotFound();
-        $this->actingAs($intruder)->postJson(route('gym.scan'), ['code' => $m->number])->assertJson(['allowed' => false, 'member' => null]);
+        $this->actingAs($intruder)->postJson(route('gym.scan'), ['code' => $m->number])->assertExactJson(['matches' => []]);
+        $this->actingAs($intruder)->postJson(route('gym.reception.checkin', $m))->assertNotFound();
     }
 
     public function test_member_portal_shows_the_rotating_code_and_lets_the_member_freeze_within_the_allowance(): void

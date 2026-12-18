@@ -17,7 +17,7 @@
                             <td class="whitespace-nowrap tabular-nums" dir="ltr">{{ $c->created_at->timezone($tz)->format('H:i:s') }}</td>
                             <td>@if ($c->membership)<a href="{{ route('gym.show', $c->membership) }}" class="font-semibold">{{ $c->membership->holderName() }}</a>@else<span class="text-slate-500">{{ __('رمز غير معروف') }}</span>@endif</td>
                             <td>{{ $c->membership?->plan?->displayName() }}</td>
-                            <td>@if ($c->allowed)<span class="badge !bg-slate-900 !text-white dark:!bg-white dark:!text-slate-900">{{ $c->counted ? __('دخل النادي') : __('دخول متكرر') }}</span>@else<span class="text-rose-600">{{ __(\App\Models\GymCheckin::REASONS[$c->reason] ?? '') }}</span>@endif</td>
+                            <td>@if ($c->allowed)<span class="badge !bg-emerald-600 !text-white">{{ $c->counted ? __('دخل النادي') : __('دخول متكرر') }}</span>@else<span class="text-rose-600">{{ __(\App\Models\GymCheckin::REASONS[$c->reason] ?? '') }}</span>@endif</td>
                             <td>{{ __($methods[$c->method] ?? $c->method) }}</td>
                             <td>{{ $c->branch?->name }}</td>
                             <td>{{ $c->user?->name }}</td>

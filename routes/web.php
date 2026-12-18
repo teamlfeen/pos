@@ -1473,6 +1473,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/', 'store')->name('store');
             Route::get('/reception', 'reception')->name('reception');
             Route::post('/reception/scan', 'scan')->name('scan');
+            Route::post('/reception/{membership}/checkin', 'receptionCheckin')->where('membership', '[a-z0-9]{20}')->name('reception.checkin');
             Route::get('/checkins', 'checkins')->name('checkins');
             Route::prefix('{membership}')->where(['membership' => '[a-z0-9]{20}'])->group(function () {
                 Route::get('/', 'show')->name('show');

@@ -399,6 +399,25 @@ class GymMemberships
         return [null, 'number', false];
     }
 
+    /**
+     * بحث الاستقبال بأي شيء (TAS-3619): رقم العضوية، أو الجوال بأي صيغة (05… أو 5… أو ‎+966…)، أو رقم الهوية، أو رمز العميل، أو جزء من الاسم.
+     * العضوية السارية أولًا، ثم الأحدث انتهاءً
+     */
+    public static function search(Establishment $est, string $input, int $limit = 8)
+    {
+        $input = trim($input);
+        $digits = preg_replace('/\D/', '', $input);
+        $phone = strlen($digits) >= 7 ? substr($digits, -9) : null; // آخر 9 أرقام تطابق 05… و966…
+        $today = self::today()->toDateString();
+
+        return GymMembership::where('establishment_id', $est->id)->with(['plan', 'party'])
+            ->where(fn ($q) => $q->when($digits !== '', fn ($y) => $y->where('number', $digits))
+                ->orWhereHas('party', fn ($p) => $p->where('name', 'like', "%$input%")->orWhere('code', $input)
+                    ->when($phone, fn ($z) => $z->orWhere('phone', 'like', "%$phone")->orWhere('national_id', $digits))))
+            ->orderByRaw("CASE WHEN status = 'active' AND ends_on >= ? THEN 0 ELSE 1 END", [$today])->orderByDesc('ends_on')
+            ->limit($limit)->get();
+    }
+
     /** محاولة دخول: تُسجَّل دائمًا، والمسموحة الأولى في اليوم تُحسب زيارة */
     public function checkin(Establishment $est, string $input, ?int $branchId, ?User $user): GymCheckin
     {
