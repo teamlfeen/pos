@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Middleware\StoreGate;
 use App\Models\AppointmentProvider;
 use App\Models\BookableService;
+use App\Models\Branch;
 use App\Models\Category;
 use App\Models\DigitalDelivery;
 use App\Models\GymMembership;
@@ -795,7 +796,7 @@ class StorefrontController extends Controller
             'trainers' => $booking ? AppointmentProvider::where('establishment_id', $store->establishment_id)->where('is_active', true)->orderBy('id')->limit(8)->get() : collect(),
             'classes' => $booking ? BookableService::where('establishment_id', $store->establishment_id)->where('is_active', true)->count() : 0,
             // فروع النادي للزائر (TAS-3619): الفعلية فقط، بمدينتها ورابط الاتجاهات
-            'branches' => $customer ? collect() : \App\Models\Branch::where('establishment_id', $store->establishment_id)->where('is_active', true)->orderBy('id')->get()
+            'branches' => $customer ? collect() : Branch::where('establishment_id', $store->establishment_id)->where('is_active', true)->orderBy('id')->get()
                 ->reject(fn ($b) => $b->isCloud())->values(),
             'gym' => $settings,
         ]);
@@ -822,6 +823,8 @@ class StorefrontController extends Controller
         $w = GymMemberships::waiverVersion($store->establishment) && ! GymMemberships::waiverSigned($customer) ? GymMemberships::waiver($store->establishment) : null;
 
         return view('store.membership-join', $this->shared($store, null) + ['plan' => $p, 'current' => $current, 'waiver' => $w,
+            'catalog' => GymMemberships::catalog($store->establishment), 'askBirth' => ($p->min_age || $p->max_age) && ! $customer->birth_date,
+            'ageProblem' => $customer->birth_date ? $p->ageProblem($customer) : null,
             'methods' => array_values(array_diff(app(StorePayments::class)->methods($store), ['cod']))]);
     }
 
@@ -835,6 +838,15 @@ class StorefrontController extends Controller
         $needWaiver = GymMemberships::waiverVersion($store->establishment) && ! GymMemberships::waiverSigned($customer);
         $data = $request->validate(['payment' => ['required', Rule::in($methods)], 'consent' => ['accepted']] + ($needWaiver ? ['waiver' => ['accepted']] : []),
             ['payment.required' => __('اختر طريقة الدفع.'), 'consent.accepted' => __('وافق على الشروط لإتمام الاشتراك.'), 'waiver.accepted' => __('وافق على إقرار التنازل وإخلاء المسؤولية لإتمام الاشتراك.')]);
+        // الفئة العمرية (TAS-3621): قبل الدفع، وتاريخ الميلاد يُطلب مرة ويُحفظ في ملف العضو
+        if (($p->min_age || $p->max_age) && ! $customer->birth_date) {
+            $birth = $request->validate(['birth_date' => ['required', 'date', 'before:today', 'after:1900-01-01']],
+                ['birth_date.required' => __('أدخل تاريخ ميلادك، فالباقة لأعمار محددة.')])['birth_date'];
+            $customer->update(['birth_date' => $birth]);
+        }
+        if ($problem = $p->ageProblem($customer->fresh())) {
+            return back()->withErrors(['birth_date' => $problem])->withInput();
+        }
         if ($needWaiver) {
             app(GymMemberships::class)->acceptWaiver($customer, 'portal', null, $request->ip());
         }

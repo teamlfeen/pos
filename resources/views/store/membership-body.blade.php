@@ -28,6 +28,7 @@
                             <div><dt class="text-xs text-slate-500">{{ __('الزيارات') }}</dt><dd class="text-xl font-bold tabular-nums">{{ $m->visits_total !== null ? __(':a من :b', ['a' => $m->visits_used, 'b' => $m->visits_total]) : $m->visits_used }}</dd></div>
                             @if ($m->freeze_days_total)<div><dt class="text-xs text-slate-500">{{ __('رصيد التجميد') }}</dt><dd class="font-semibold">{{ $m->freezeDaysLeft() ? \App\Models\GymPlan::countLabel($m->freezeDaysLeft(), 'day') : __('لا يوجد') }}</dd></div>@endif
                             @if ($m->pt_sessions_left)<div><dt class="text-xs text-slate-500">{{ __('جلسات المدرب') }}</dt><dd class="font-semibold tabular-nums">{{ $m->pt_sessions_left }}</dd></div>@endif
+                            @foreach ((array) $m->perks as $row)<div><dt class="text-xs text-slate-500">{{ \App\Services\GymMemberships::localized($row, 'name') }}</dt><dd class="font-semibold tabular-nums">{{ __('بقي :n من :b', ['n' => $row['total'] - $row['used'], 'b' => $row['total']]) }}</dd></div>@endforeach
                         </dl>
 
                         @if ($m->hasFreeze())

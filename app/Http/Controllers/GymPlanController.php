@@ -8,6 +8,7 @@ use App\Models\GymPlan;
 use App\Models\Party;
 use App\Models\PriceList;
 use App\Services\GymMemberships;
+use App\Support\CustomTheme;
 use App\Support\ProductImage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -34,13 +35,14 @@ class GymPlanController extends Controller
             'branches' => Branch::where('establishment_id', $est->id)->orderBy('id')->get(['id', 'name']),
             'settings' => GymMemberships::settings($est), 'est' => $est, 'look' => GymMemberships::look($est),
             'waiver' => GymMemberships::waiver($est), 'corporates' => CustomerGroup::with('priceList:id,adjust_pct,is_active')->withCount('parties')->where('establishment_id', $est->id)->orderBy('name')->get(),
-            'portalStore' => GymMemberships::portal($est),
+            'portalStore' => GymMemberships::portal($est), 'catalog' => GymMemberships::catalog($est),
         ]);
     }
 
     private function data(Request $request): array
     {
         $est = $request->user()->establishment_id;
+        $catalog = GymMemberships::catalog($request->user()->establishment);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'name_en' => ['nullable', 'string', 'max:120'],
@@ -64,7 +66,14 @@ class GymPlanController extends Controller
             'sort' => ['nullable', 'integer', 'min:0', 'max:100000'],
             'online' => ['nullable', 'boolean'],
             'is_active' => ['nullable', 'boolean'],
-        ]);
+            'min_age' => ['nullable', 'integer', 'min:1', 'max:120'],
+            'max_age' => ['nullable', 'integer', 'min:1', 'max:120', 'gte:min_age'],
+            'facilities' => ['nullable', 'array'],
+            'facilities.*' => [Rule::in(array_keys($catalog['facilities']))],
+            'perks' => ['nullable', 'array'],
+            'perks.*' => ['nullable', 'integer', 'min:0', 'max:100'],
+        ], ['max_age.gte' => __('الحد الأعلى للعمر أصغر من الحد الأدنى.')]);
+        $perks = array_filter(array_map('intval', array_intersect_key($data['perks'] ?? [], $catalog['perks'])));
 
         // المزايا سطر لكل ميزة، حتى 8 مزايا
         $lines = fn (?string $t) => array_slice(array_values(array_filter(array_map(fn ($l) => Str::limit(trim($l), 120, ''), preg_split('/\R/u', (string) $t)), 'filled')), 0, 8) ?: null;
@@ -74,6 +83,10 @@ class GymPlanController extends Controller
             'category' => ($data['category'] ?? null) ?: null, 'freeze_days' => (int) ($data['freeze_days'] ?? 0), 'freeze_times' => (int) ($data['freeze_times'] ?? 0),
             'pt_sessions' => (int) ($data['pt_sessions'] ?? 0), 'sort' => (int) ($data['sort'] ?? 0), 'online' => (bool) ($data['online'] ?? false),
             'is_active' => (bool) ($data['is_active'] ?? false), 'branch_ids' => array_values(array_map('intval', $data['branch_ids'] ?? [])) ?: null,
+            'min_age' => ($data['min_age'] ?? null) ?: null, 'max_age' => ($data['max_age'] ?? null) ?: null,
+            // كل المرافق مختارة = بلا قيد، فيشمل المرافق التي يضيفها النادي لاحقًا
+            'facilities' => ($f = array_values(array_unique($data['facilities'] ?? []))) && count($f) < count($catalog['facilities']) ? $f : null,
+            'perks' => $perks ?: null,
         ] + $data;
     }
 
@@ -131,6 +144,36 @@ class GymPlanController extends Controller
         $est->update(['settings' => $settings]);
 
         return back()->with('status', $settings['gym_waiver']['body'] === '' ? __('أُوقف طلب الإقرار.') : __('حُفظ نص الإقرار، ويُطلب من كل عضو لم يوافق على هذه النسخة.'));
+    }
+
+    /**
+     * مرافق النادي وخدماته المجانية (TAS-3621): صفوف بالاسم العربي والإنجليزي، والصف الفارغ يُحذف.
+     * المفتاح يبقى للصف القائم، فلا تتأثر الباقات والعضويات بتعديل الاسم
+     */
+    public function catalog(Request $request): RedirectResponse
+    {
+        $rules = [];
+        foreach (array_keys(GymMemberships::CATALOG) as $kind) {
+            $rules += [$kind => ['nullable', 'array', 'max:16'], "$kind.*.key" => ['nullable', 'string', 'max:16', 'regex:/^[a-z0-9_]+$/'],
+                "$kind.*.name" => ['nullable', 'string', 'max:60'], "$kind.*.name_en" => ['nullable', 'string', 'max:60']];
+        }
+        $d = $request->validate($rules);
+        $est = $request->user()->establishment;
+        $settings = (array) $est->settings;
+        foreach (array_keys(GymMemberships::CATALOG) as $kind) {
+            $rows = [];
+            foreach ($d[$kind] ?? [] as $row) {
+                if (! filled($row['name'] ?? null)) {
+                    continue;
+                }
+                $key = filled($row['key'] ?? null) && ! isset($rows[$row['key']]) ? $row['key'] : 'c'.strtolower(Str::random(7));
+                $rows[$key] = ['name' => trim($row['name']), 'name_en' => filled($row['name_en'] ?? null) ? trim($row['name_en']) : null];
+            }
+            $settings['gym_catalog'][$kind] = $rows;
+        }
+        $est->update(['settings' => $settings]);
+
+        return back()->with('status', __('حُفظت المرافق والخدمات.'));
     }
 
     /** خصم جهة عمل (TAS-3620): مجموعة عملاء باسم الجهة لها قائمة أسعار بخصم على كل الباقات */
@@ -242,7 +285,7 @@ class GymPlanController extends Controller
         $d = $request->validate([
             'accent' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'mode' => ['required', Rule::in(array_keys(GymMemberships::MODES))],
-            'font' => ['nullable', Rule::in(array_keys(\App\Support\CustomTheme::FONTS))],
+            'font' => ['nullable', Rule::in(array_keys(CustomTheme::FONTS))],
             'radius' => ['required', Rule::in(array_keys(GymMemberships::RADII))],
             'hero' => ['required', Rule::in(['full', 'card'])],
             'sections' => ['required', 'array'],

@@ -7,6 +7,7 @@
     $renew = $memberships->where('status', 'active')->isNotEmpty();
     $img = fn (?string $path) => $path ? $r('page-image', [basename($path)]) : null;
     $tabs = count($showcase) > 1;
+    $catalog = \App\Services\GymMemberships::catalog($store->establishment); // مرافق النادي وخدماته المجانية (TAS-3621)
     $check = '<svg class="mt-0.5 h-4 w-4 shrink-0" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4l3.3 3.3 7.3-7.3a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg>';
 @endphp
 
@@ -99,6 +100,20 @@
                                 <li class="flex items-start gap-2"><span class="gp-text">{!! $check !!}</span><span>{{ $perk }}</span></li>
                             @endforeach
                         </ul>
+                        {{-- العمر والمرافق المشمولة والخدمات المجانية (TAS-3621) --}}
+                        @php $fac = $p->facilityNames($catalog['facilities']); $free = $p->perkLines($catalog['perks']); @endphp
+                        @if ($p->ageLabel() || $fac)
+                            <div class="-mt-2 mb-5 flex flex-wrap gap-1.5" data-plan-facilities>
+                                @if ($age = $p->ageLabel())<span class="gp-soft rounded-full px-2.5 py-1 text-xs font-semibold">{{ __('العمر :range', ['range' => $age]) }}</span>@endif
+                                @foreach ((array) $fac as $f)<span class="rounded-full border border-slate-200 px-2.5 py-1 text-xs font-medium dark:border-slate-700">{{ $f }}</span>@endforeach
+                            </div>
+                        @endif
+                        @if ($free)
+                            <div class="-mt-1 mb-6 rounded-2xl border border-dashed border-slate-300 px-4 py-3 text-sm dark:border-slate-600" data-plan-free>
+                                <div class="gp-text flex items-center gap-1.5 text-xs font-bold"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7H7.5a2.5 2.5 0 1 1 0-5C11 2 12 7 12 7Zm0 0h4.5a2.5 2.5 0 1 0 0-5C13 2 12 7 12 7Z"/></svg>{{ __('مجانًا مع الاشتراك') }}</div>
+                                <ul class="mt-1.5 space-y-1">@foreach ($free as $f)<li>{{ $f }}</li>@endforeach</ul>
+                            </div>
+                        @endif
 
                         <a href="{{ $href }}" @class(['gp-btn btn mt-auto w-full !py-3 text-base font-bold', 'gp-bg' => $hot || ! $p->badge, 'btn-ghost gp-border gp-text border' => $p->badge && ! $hot])>
                             {{ $mine->contains($p->category) ? __('مدّد') : __('اشترك') }}

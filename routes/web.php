@@ -1466,6 +1466,7 @@ Route::middleware('auth')->group(function () {
             Route::delete('/plans/{plan}', 'destroy')->wherePublicId('plan')->name('plans.destroy');
             Route::put('/settings', 'settings')->name('settings');
             Route::put('/waiver', 'waiver')->name('waiver');
+            Route::put('/catalog', 'catalog')->name('catalog');
             Route::post('/corporate', 'corporate')->name('corporate');
             Route::delete('/corporate/{group}', 'corporateRemove')->wherePublicId('group')->name('corporate.remove');
             Route::get('/portal', 'design')->name('portal.design');
@@ -1493,6 +1494,7 @@ Route::middleware('auth')->group(function () {
                 Route::post('/reactivate', 'reactivate')->name('reactivate');
                 Route::post('/checkin', 'manualCheckin')->name('checkin');
                 Route::post('/waiver', 'acceptWaiver')->name('waiver.accept');
+                Route::post('/perk', 'usePerk')->name('perk');
             });
         });
     });

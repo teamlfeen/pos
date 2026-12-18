@@ -130,7 +130,7 @@ class GymController extends Controller
         $u = $request->user();
         $this->own($u, $membership);
         $data = $request->validate(['branch_id' => ['nullable', 'integer', Rule::in($u->branchIds()->all())]]);
-        $c = $this->gym->manualCheckin($membership, $data['branch_id'] ?? $this->branchId($request), $u);
+        $c = $this->gym->manualCheckin($membership, $data['branch_id'] ?? $this->branchId($request), $u, $this->facility($request));
 
         return $c->allowed ? back()->with('status', __('سُجّل الدخول.')) : back()->with('error', __(GymCheckin::REASONS[$c->reason]));
     }
@@ -151,17 +151,40 @@ class GymController extends Controller
         return in_array($chosen, $ids, true) ? $chosen : ($ids[0] ?? null);
     }
 
+    /** مرفق نقطة الاستقبال (TAS-3621): المختار في الجلسة، وnull = الدخول العام للنادي */
+    private function facility(Request $request): ?string
+    {
+        $key = $request->session()->get('gym_facility');
+
+        return $key && isset(GymMemberships::catalog($request->user()->establishment)['facilities'][$key]) ? $key : null;
+    }
+
+    /** استهلاك خدمة مجانية من رصيد العضوية (TAS-3621) */
+    public function usePerk(Request $request, GymMembership $membership): RedirectResponse
+    {
+        $this->own($request->user(), $membership);
+        $data = $request->validate(['perk' => ['required', 'string', 'max:16']]);
+        $m = $this->gym->usePerk($membership, $data['perk'], $request->user());
+        $row = $m->perks[$data['perk']];
+
+        return back()->with('status', __('سُجّلت «:name». المتبقي :n.', ['name' => GymMemberships::localized($row, 'name'), 'n' => $row['total'] - $row['used']]));
+    }
+
     public function reception(Request $request): View
     {
         $u = $request->user();
         if ($request->filled('branch') && $u->branchIds()->map(fn ($i) => (int) $i)->contains((int) $request->query('branch'))) {
             $request->session()->put('gym_branch', (int) $request->query('branch'));
         }
+        if ($request->has('facility')) {
+            $request->session()->put('gym_facility', (string) $request->query('facility'));
+        }
         $branch = $this->branchId($request);
         $start = now(config('app.display_timezone'))->startOfDay()->timezone(config('app.timezone'));
 
         return view('gym.reception', [
-            'waiver' => GymMemberships::waiver($u->establishment), 'branch' => $branch, 'branches' => $this->branches($u), 'stats' => $this->gym->figures($u->establishment),
+            'waiver' => GymMemberships::waiver($u->establishment), 'branch' => $branch, 'branches' => $this->branches($u),
+            'facility' => $this->facility($request), 'facilities' => GymMemberships::catalog($u->establishment)['facilities'], 'stats' => $this->gym->figures($u->establishment),
             'recent' => GymCheckin::where('establishment_id', $u->establishment_id)->when($branch, fn ($q) => $q->where('branch_id', $branch))
                 ->where('created_at', '>=', $start)->with('membership.party:id,name', 'membership.plan:id,name,name_en')->latest('id')->limit(20)->get(),
         ]);
@@ -182,7 +205,7 @@ class GymController extends Controller
                     'checkin' => route('gym.reception.checkin', $m)])->values()]);
             }
         }
-        $c = $this->gym->checkin($est, $data['code'], $this->branchId($request), $request->user());
+        $c = $this->gym->checkin($est, $data['code'], $this->branchId($request), $request->user(), $this->facility($request));
 
         return response()->json(self::result($c));
     }
@@ -192,7 +215,7 @@ class GymController extends Controller
     {
         $this->own($request->user(), $membership);
 
-        return response()->json(self::result($this->gym->manualCheckin($membership, $this->branchId($request), $request->user())));
+        return response()->json(self::result($this->gym->manualCheckin($membership, $this->branchId($request), $request->user(), $this->facility($request))));
     }
 
     private static function memberRow(GymMembership $m): array

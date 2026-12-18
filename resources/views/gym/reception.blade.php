@@ -9,6 +9,13 @@
                 <select id="rc-branch" name="branch" class="input !w-auto" onchange="this.form.submit()">@foreach ($branches as $b)<option value="{{ $b->id }}" @selected($b->id === $branch)>{{ $b->name }}</option>@endforeach</select>
             </form>
         @endif
+        {{-- مرفق نقطة الاستقبال (TAS-3621): بوابة المسبح أو الساونا تتحقق من أن الباقة تشمله --}}
+        @if ($facilities)
+            <form method="GET" class="flex items-center gap-2">
+                <label class="text-sm text-slate-500" for="rc-facility">{{ __('المرفق') }}</label>
+                <select id="rc-facility" name="facility" class="input !w-auto" onchange="this.form.submit()"><option value="">{{ __('الدخول العام') }}</option>@foreach ($facilities as $k => $f)<option value="{{ $k }}" @selected($k === $facility)>{{ \App\Services\GymMemberships::localized($f, 'name') }}</option>@endforeach</select>
+            </form>
+        @endif
     </x-slot:actions>
     @include('gym._nav')
 

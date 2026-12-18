@@ -261,6 +261,14 @@ class DemoAccounts
         ] as $i => [$cat, $catEn, $gender, $name, $en, $period, $unit, $price, $visits, $fd, $ft, $pt]) {
             $plan = GymPlan::create(['establishment_id' => $est->id, 'category' => $cat, 'category_en' => $catEn, 'gender' => $gender, 'name' => $name, 'name_en' => $en,
                 'period' => $period, 'period_unit' => $unit, 'price' => $price, 'visits' => $visits, 'freeze_days' => $fd, 'freeze_times' => $ft, 'pt_sessions' => $pt, 'sort' => $i]);
+            // تفاصيل الباقة (TAS-3621): الشهرية للصالة واللياقة والحصص، والأطول بخدمات مجانية، ويوم الزيارة من 16 سنة
+            $plan->update(match (true) {
+                $unit === 'year' => ['perks' => ['inbody' => 4, 'diet' => 1, 'assessment' => 2, 'guest' => 2]],
+                $period === 3 => ['perks' => ['inbody' => 1, 'assessment' => 1]],
+                $unit === 'month' && $visits === null => ['facilities' => ['gym', 'cardio', 'classes']],
+                $unit === 'day' => ['min_age' => 16, 'facilities' => ['gym', 'cardio']],
+                default => [],
+            });
             $gym->syncProduct($plan);
             $plans[] = $plan->refresh();
         }

@@ -11,7 +11,7 @@ class GymCheckin extends Model
     public const UPDATED_AT = null;
 
     public const REASONS = ['expired' => 'العضوية منتهية', 'frozen' => 'العضوية مجمّدة', 'cancelled' => 'العضوية ملغاة', 'upcoming' => 'العضوية لم تبدأ بعد',
-        'exhausted' => 'استُنفدت الزيارات', 'branch' => 'الباقة لا تشمل هذا الفرع', 'code' => 'رمز الدخول منتهي، اطلب من المشترك تحديثه', 'unknown' => 'لا توجد عضوية بهذا الرمز'];
+        'exhausted' => 'استُنفدت الزيارات', 'branch' => 'الباقة لا تشمل هذا الفرع', 'facility' => 'الباقة لا تشمل هذا المرفق', 'code' => 'رمز الدخول منتهي، اطلب من المشترك تحديثه', 'unknown' => 'لا توجد عضوية بهذا الرمز'];
 
     protected $guarded = ['id'];
 

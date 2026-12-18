@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Activity;
 use App\Models\Appointment;
 use App\Models\BookableService;
 use App\Models\Establishment;
@@ -18,8 +19,10 @@ use App\Models\Party;
 use App\Models\Product;
 use App\Models\User;
 use App\Models\WalletPass;
+use App\Platform\DemoAccounts;
 use App\Support\Addons;
 use App\Support\Brand;
+use App\Support\CustomTheme;
 use App\Support\StoreDomain;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -51,7 +54,7 @@ class GymMemberships
      */
     public static function club(?Establishment $est): bool
     {
-        return $est && self::on($est) && \App\Models\Activity::where('establishment_id', $est->id)->whereIn('kind', \App\Platform\DemoAccounts::GYM_KINDS)->exists();
+        return $est && self::on($est) && Activity::where('establishment_id', $est->id)->whereIn('kind', DemoAccounts::GYM_KINDS)->exists();
     }
 
     /** نص إقرار التنازل وإخلاء المسؤولية (TAS-3620): فارغ = لا يُطلب */
@@ -97,6 +100,40 @@ class GymMemberships
         $s = (array) ($est->settings['gym'] ?? []) + self::DEFAULTS;
 
         return array_map(fn ($v) => (bool) $v, array_intersect_key($s, self::DEFAULTS));
+    }
+
+    /** مرافق النادي والخدمات المجانية الافتراضية (TAS-3621): يعدّلها النادي، والمفاتيح ثابتة لأن الباقات والعضويات تحفظها */
+    public const CATALOG = [
+        'facilities' => [
+            'gym' => ['name' => 'صالة الحديد', 'name_en' => 'Weights hall'],
+            'cardio' => ['name' => 'صالة اللياقة', 'name_en' => 'Cardio zone'],
+            'pool' => ['name' => 'المسبح', 'name_en' => 'Swimming pool'],
+            'sauna' => ['name' => 'الساونا والبخار', 'name_en' => 'Sauna & steam'],
+            'classes' => ['name' => 'الحصص الجماعية', 'name_en' => 'Group classes'],
+        ],
+        'perks' => [
+            'inbody' => ['name' => 'قياس InBody', 'name_en' => 'InBody scan'],
+            'diet' => ['name' => 'برنامج غذائي', 'name_en' => 'Nutrition plan'],
+            'assessment' => ['name' => 'تقييم لياقة مع مدرب', 'name_en' => 'Fitness assessment'],
+            'guest' => ['name' => 'دعوة صديق', 'name_en' => 'Guest pass'],
+        ],
+    ];
+
+    /**
+     * مرافق النادي وخدماته المجانية: ما ضبطه النادي، وإلا الافتراضي
+     *
+     * @return array{facilities: array<string, array{name:string,name_en:?string}>, perks: array<string, array{name:string,name_en:?string}>}
+     */
+    public static function catalog(Establishment $est): array
+    {
+        $saved = (array) ($est->settings['gym_catalog'] ?? []);
+        $out = [];
+        foreach (self::CATALOG as $kind => $defaults) {
+            $out[$kind] = array_key_exists($kind, $saved) ? (array) $saved[$kind]
+                : array_map(fn ($i) => ['name' => __($i['name']), 'name_en' => $i['name_en']], $defaults);
+        }
+
+        return $out;
     }
 
     public static function today(): CarbonImmutable
@@ -166,6 +203,10 @@ class GymMemberships
         if ($party->establishment_id !== $plan->establishment_id) {
             throw ValidationException::withMessages(['party_id' => __('العميل من منشأة أخرى.')]);
         }
+        // الفئة العمرية (TAS-3621): تُفحص قبل البيع، والبوابة تفحصها قبل الدفع فلا تُرفض عضوية دُفعت
+        if (($d['source'] ?? null) !== 'online' && ($problem = $plan->ageProblem($party))) {
+            throw ValidationException::withMessages(['party_id' => $problem]);
+        }
         if (empty($d['starts_on']) && ($m = self::current($party, $plan->category))) {
             return $this->extend($m, $plan, $user, $ref, $d['by'] ?? 'staff', $d['note'] ?? null);
         }
@@ -177,7 +218,7 @@ class GymMemberships
                 'number' => self::newNumber(), 'token' => Str::random(43),
                 'starts_on' => $start->toDateString(), 'ends_on' => $plan->endFrom($start)->toDateString(), 'status' => 'active',
                 'visits_total' => $plan->visits, 'freeze_days_total' => $plan->freeze_days, 'freeze_times_total' => $plan->freeze_times,
-                'pt_sessions_left' => $plan->pt_sessions, 'source' => $d['source'] ?? 'manual', 'issued_by' => $user?->id,
+                'pt_sessions_left' => $plan->pt_sessions, 'perks' => self::addPerks(null, $plan) ?: null, 'source' => $d['source'] ?? 'manual', 'issued_by' => $user?->id,
                 ...array_intersect_key($ref, array_flip(['invoice_id', 'invoice_item_id', 'online_order_id', 'online_order_item_id'])),
             ]);
             $this->log($m, 'created', $user, ['days' => null, 'ends_before' => null, 'ends_after' => $m->ends_on, 'gym_plan_id' => $plan->id,
@@ -211,6 +252,8 @@ class GymMemberships
                 'freeze_times_total' => ($expired ? 0 : $m->freeze_times_total) + $plan->freeze_times,
                 'freezes_used' => $expired ? 0 : $m->freezes_used,
                 'pt_sessions_left' => $m->pt_sessions_left + $plan->pt_sessions,
+                // الخدمات المجانية تُضاف إلى ما بقي، والمنتهية تبدأ رصيدًا جديدًا
+                'perks' => self::addPerks($expired ? null : $m->perks, $plan) ?: null,
                 ...($expired ? ['starts_on' => $today->toDateString()] : []),
             ])->save();
             $days = $expired ? (int) $today->diffInDays($after) + 1 : (int) $before->diffInDays($after);
@@ -370,6 +413,48 @@ class GymMemberships
         return $out->unique('id')->values();
     }
 
+    /**
+     * رصيد الخدمات المجانية بعد إضافة خدمات الباقة. الاسم يُحفظ مع الرصيد، فتبقى الخدمة ظاهرة للعضو ولو حذفها النادي لاحقًا
+     *
+     * @return array<string, array{name:string,name_en:?string,total:int,used:int}>
+     */
+    public static function addPerks(?array $current, GymPlan $plan, int $sign = 1): array
+    {
+        $out = (array) $current;
+        $catalog = self::catalog(Establishment::findOrFail($plan->establishment_id))['perks'];
+        foreach ((array) $plan->perks as $k => $qty) {
+            if ((int) $qty < 1 || ! isset($catalog[$k])) { // خدمة حذفها النادي: يبقى رصيدها ولا يُضاف إليه
+                continue;
+            }
+            $row = ($out[$k] ?? ['total' => 0, 'used' => 0]) + ($catalog[$k] ?? []);
+            $row['total'] = max((int) $row['used'], (int) $row['total'] + $sign * (int) $qty);
+            $out[$k] = $row;
+        }
+
+        return array_filter($out, fn ($r) => $r['total'] > 0);
+    }
+
+    /** استهلاك خدمة مجانية من ملف العضو (TAS-3621)، ويُسجَّل في سجل العضوية */
+    public function usePerk(GymMembership $m, string $key, ?User $user): GymMembership
+    {
+        return DB::transaction(function () use ($m, $key, $user) {
+            $m = GymMembership::lockForUpdate()->findOrFail($m->id);
+            $perks = (array) $m->perks;
+            if (! isset($perks[$key]) || $perks[$key]['used'] >= $perks[$key]['total']) {
+                throw ValidationException::withMessages(['perk' => __('لا رصيد متبقٍ من هذه الخدمة.')]);
+            }
+            if ($m->state() === 'cancelled') {
+                throw ValidationException::withMessages(['perk' => __('العضوية ملغاة.')]);
+            }
+            $perks[$key]['used']++;
+            $m->forceFill(['perks' => $perks])->save();
+            $this->log($m, 'perk_used', $user, ['ends_before' => $m->ends_on, 'ends_after' => $m->ends_on,
+                'note' => __(':name (:a من :b)', ['name' => self::localized($perks[$key], 'name'), 'a' => $perks[$key]['used'], 'b' => $perks[$key]['total']])]);
+
+            return $m;
+        });
+    }
+
     /** مرتجع سطر الباقة: العضوية التي أنشأها تُلغى، والتمديد الذي أضافه يُطرح من النهاية */
     public function returnItem(InvoiceItem $item, float $quantity, ?User $user): int
     {
@@ -384,7 +469,8 @@ class GymMemberships
                 $this->cancel($m, $reason, $user);
             } else {
                 $before = CarbonImmutable::parse($m->ends_on->toDateString());
-                $m->update(['ends_on' => $before->subDays((int) $log->days)->toDateString()]);
+                $m->update(['ends_on' => $before->subDays((int) $log->days)->toDateString(),
+                    'perks' => $log->plan ? (self::addPerks($m->perks, $log->plan, -1) ?: null) : $m->perks]);
                 $this->log($m, 'returned', $user, ['days' => -(int) $log->days, 'ends_before' => $before, 'ends_after' => $m->ends_on, 'invoice_id' => $item->invoice_id, 'note' => $reason]);
                 $this->refreshPass($m);
             }
@@ -467,7 +553,7 @@ class GymMemberships
     }
 
     /** محاولة دخول: تُسجَّل دائمًا، والمسموحة الأولى في اليوم تُحسب زيارة */
-    public function checkin(Establishment $est, string $input, ?int $branchId, ?User $user): GymCheckin
+    public function checkin(Establishment $est, string $input, ?int $branchId, ?User $user, ?string $facility = null): GymCheckin
     {
         [$m, $method, $codeOk] = self::resolve($est, $input);
         $reason = match (true) {
@@ -478,24 +564,34 @@ class GymMemberships
         };
         if ($m && ! $reason) {
             $state = $m->state();
-            $reason = $state !== 'active' ? $state : (! $m->plan?->allowsBranch($branchId) ? 'branch' : null);
+            $reason = self::denial($m, $branchId, $facility);
         }
 
-        return $this->record($est, $m, $branchId, $user, $method, $reason);
+        return $this->record($est, $m, $branchId, $user, $method, $reason, $facility);
+    }
+
+    /** سبب رفض دخول العضوية: حالتها، ثم الفرع، ثم المرفق (TAS-3621) */
+    private static function denial(GymMembership $m, ?int $branchId, ?string $facility): ?string
+    {
+        $state = $m->state();
+
+        return match (true) {
+            $state !== 'active' => $state,
+            ! $m->plan?->allowsBranch($branchId) => 'branch',
+            ! $m->plan?->allowsFacility($facility) => 'facility',
+            default => null,
+        };
     }
 
     /** دخول يدوي من ملف المشترك (نسي الجوال) بالتحقق نفسه */
-    public function manualCheckin(GymMembership $m, ?int $branchId, ?User $user): GymCheckin
+    public function manualCheckin(GymMembership $m, ?int $branchId, ?User $user, ?string $facility = null): GymCheckin
     {
-        $state = $m->state();
-        $reason = $state !== 'active' ? $state : (! $m->plan?->allowsBranch($branchId) ? 'branch' : null);
-
-        return $this->record($m->establishment, $m, $branchId, $user, 'manual', $reason);
+        return $this->record($m->establishment, $m, $branchId, $user, 'manual', self::denial($m, $branchId, $facility), $facility);
     }
 
-    private function record(Establishment $est, ?GymMembership $m, ?int $branchId, ?User $user, string $method, ?string $reason): GymCheckin
+    private function record(Establishment $est, ?GymMembership $m, ?int $branchId, ?User $user, string $method, ?string $reason, ?string $facility = null): GymCheckin
     {
-        return DB::transaction(function () use ($est, $m, $branchId, $user, $method, $reason) {
+        return DB::transaction(function () use ($est, $m, $branchId, $user, $method, $reason, $facility) {
             $counted = false;
             if ($m && ! $reason) {
                 $m = GymMembership::lockForUpdate()->find($m->id);
@@ -504,7 +600,7 @@ class GymMemberships
                 $m->forceFill(['last_checkin_at' => now(), 'visits_used' => $m->visits_used + (int) $counted])->save();
             }
             $c = GymCheckin::create(['establishment_id' => $est->id, 'gym_membership_id' => $m?->id, 'party_id' => $m?->party_id, 'branch_id' => $branchId,
-                'allowed' => ! $reason, 'reason' => $reason, 'counted' => $counted, 'method' => $method, 'user_id' => $user?->id, 'created_at' => now()]);
+                'allowed' => ! $reason, 'reason' => $reason, 'counted' => $counted, 'method' => $method, 'facility' => $facility, 'user_id' => $user?->id, 'created_at' => now()]);
             $c->setRelation('membership', $m?->loadMissing(['plan', 'party']));
 
             return $c;
@@ -614,7 +710,7 @@ class GymMemberships
             'theme' => [
                 'accent' => preg_match('/^#[0-9a-f]{6}$/i', (string) ($t['accent'] ?? '')) ? strtolower($t['accent']) : null,
                 'mode' => in_array($t['mode'] ?? null, array_keys(self::MODES), true) ? $t['mode'] : 'toggle',
-                'font' => isset(\App\Support\CustomTheme::FONTS[$t['font'] ?? '']) ? $t['font'] : null,
+                'font' => isset(CustomTheme::FONTS[$t['font'] ?? '']) ? $t['font'] : null,
                 'radius' => in_array($t['radius'] ?? null, array_keys(self::RADII), true) ? $t['radius'] : 'round',
                 'hero' => in_array($t['hero'] ?? null, ['full', 'card'], true) ? $t['hero'] : 'full',
             ],
@@ -661,12 +757,12 @@ class GymMemberships
     {
         $a = $theme['accent'];
         [, $card, $btn] = self::RADII[$theme['radius']];
-        $out = [':root{--gp-a:'.($a ?? '#0f172a').';--gp-on:'.($a ? \App\Support\CustomTheme::onColor($a) : '#ffffff').';--gp-r:'.$card.';--gp-rb:'.$btn.'}'];
+        $out = [':root{--gp-a:'.($a ?? '#0f172a').';--gp-on:'.($a ? CustomTheme::onColor($a) : '#ffffff').';--gp-r:'.$card.';--gp-rb:'.$btn.'}'];
         if (! $a) {
             $out[] = '.dark{--gp-a:#ffffff;--gp-on:#0f172a}';
         }
         if ($theme['font']) {
-            $out[] = ":root{--font-sans:'SaudiRiyal', ".\App\Support\CustomTheme::FONTS[$theme['font']][1].'}';
+            $out[] = ":root{--font-sans:'SaudiRiyal', ".CustomTheme::FONTS[$theme['font']][1].'}';
         }
 
         return implode('', $out);

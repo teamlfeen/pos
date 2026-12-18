@@ -2,7 +2,11 @@
 @php
     $cur = \App\Support\Currency::symbol($est->currency);
     $money = fn ($v) => rtrim(rtrim(number_format((float) $v, 2), '0'), '.');
-    $blank = ['period' => 1, 'period_unit' => 'month', 'gender' => 'any', 'price' => 0, 'freeze_days' => 0, 'freeze_times' => 0, 'pt_sessions' => 0, 'sort' => 0, 'is_active' => 1, 'online' => 1];
+    $blank = ['period' => 1, 'period_unit' => 'month', 'gender' => 'any', 'price' => 0, 'freeze_days' => 0, 'freeze_times' => 0, 'pt_sessions' => 0, 'sort' => 0, 'is_active' => 1, 'online' => 1,
+        'facilities' => array_keys($catalog['facilities'])];
+    // تفاصيل الباقة في النافذة (TAS-3621): كل المرافق مختارة حين لا قيد، والخدمات المجانية حقل لكل خدمة
+    $details = fn ($p) => ['min_age' => $p->min_age, 'max_age' => $p->max_age, 'facilities' => $p->facilities ?: array_keys($catalog['facilities'])]
+        + collect($catalog['perks'])->mapWithKeys(fn ($v, $k) => ["perks[$k]" => (int) ($p->perks[$k] ?? 0) ?: ''])->all();
 @endphp
 <x-layouts.app :title="__('الباقات والإعدادات')">
     <x-slot:actions>
@@ -61,13 +65,16 @@
                                     @if ($p->freeze_days)<li class="flex gap-2"><span class="text-slate-400">•</span>{{ __('تجميد :d على :t', ['d' => \App\Models\GymPlan::countLabel($p->freeze_days, 'day'), 't' => \App\Models\GymPlan::countLabel($p->freeze_times, 'times')]) }}</li>@endif
                                     @if ($p->pt_sessions)<li class="flex gap-2"><span class="text-slate-400">•</span>{{ \App\Models\GymPlan::countLabel($p->pt_sessions, 'pt') }}</li>@endif
                                     @foreach (array_slice($p->displayFeatures(), 0, 3) as $f)<li class="flex gap-2"><span class="text-slate-400">•</span>{{ $f }}</li>@endforeach
+                                    @if ($age = $p->ageLabel())<li class="flex gap-2"><span class="text-slate-400">•</span>{{ __('العمر :range', ['range' => $age]) }}</li>@endif
+                                    @if ($fac = $p->facilityNames($catalog['facilities']))<li class="flex gap-2" data-plan-facilities><span class="text-slate-400">•</span>{{ implode('، ', $fac) }}</li>@endif
+                                    @foreach ($p->perkLines($catalog['perks']) as $f)<li class="flex gap-2" data-plan-free><span class="text-slate-400">•</span>{{ __('مجانًا: :item', ['item' => $f]) }}</li>@endforeach
                                     @if (count($p->displayFeatures()) > 3)<li class="text-xs text-slate-500">{{ __('مزايا أخرى: :n', ['n' => count($p->displayFeatures()) - 3]) }}</li>@endif
                                     <li class="flex gap-2 text-slate-500"><span class="text-slate-400">•</span>{{ $p->branch_ids ? $branches->whereIn('id', $p->branch_ids)->pluck('name')->join('، ') : __('كل الفروع') }}</li>
                                 </ul>
                                 <div class="mt-auto flex items-center gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
                                     <a href="{{ route('gym.index', ['state' => 'active', 'plan' => $p->public_id]) }}" class="min-w-0 flex-1 truncate text-sm hover:underline"><b class="tabular-nums">{{ number_format($p->active_count) }}</b> <span class="text-slate-500">{{ __('مشترك نشط') }}</span></a>
                                     @unless ($p->online)<span class="text-xs text-slate-500">{{ __('لا تُباع في البوابة') }}</span>@endunless
-                                    <button type="button" class="btn btn-ghost !py-1.5" onclick='openForm("dlg-plan", {{ json_encode($p->only(["name", "name_en", "category", "category_en", "gender", "period", "period_unit", "price", "visits", "freeze_days", "freeze_times", "pt_sessions", "description", "description_en", "sort"]) + ["features" => implode("\n", $p->features ?? []), "features_en" => implode("\n", $p->features_en ?? []), "badge" => $p->badge ?? "","branch_ids" => $p->branch_ids ?? [], "is_active" => $p->is_active ? 1 : 0, "online" => $p->online ? 1 : 0]) }}, {{ json_encode(route("gym.plans.update", $p)) }})'>{{ __('تعديل') }}</button>
+                                    <button type="button" class="btn btn-ghost !py-1.5" onclick='openForm("dlg-plan", {{ json_encode($p->only(["name", "name_en", "category", "category_en", "gender", "period", "period_unit", "price", "visits", "freeze_days", "freeze_times", "pt_sessions", "description", "description_en", "sort"]) + ["features" => implode("\n", $p->features ?? []), "features_en" => implode("\n", $p->features_en ?? []), "badge" => $p->badge ?? "","branch_ids" => $p->branch_ids ?? [], "is_active" => $p->is_active ? 1 : 0, "online" => $p->online ? 1 : 0] + $details($p)) }}, {{ json_encode(route("gym.plans.update", $p)) }})'>{{ __('تعديل') }}</button>
                                     <form method="POST" action="{{ route('gym.plans.destroy', $p) }}" onsubmit="return confirm(@js(__('حذف الباقة؟')))">@csrf @method('DELETE')<button class="icon-btn !size-9 !text-rose-600" aria-label="{{ __('حذف') }}" title="{{ __('حذف') }}"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/></svg></button></form>
                                 </div>
                             </article>
@@ -124,6 +131,23 @@
                 <button class="btn btn-ghost col-span-2">+ {{ __('جهة أو تعديل خصمها') }}</button>
             </form>
         </div>
+        {{-- مرافق النادي وخدماته المجانية (TAS-3621): الباقة تختار منها، والصف الفارغ يُحذف --}}
+        <form method="POST" action="{{ route('gym.catalog') }}" class="card space-y-4" id="catalog">@csrf @method('PUT')
+            <div><div class="font-bold">{{ __('المرافق والخدمات المجانية') }}</div><p class="text-xs text-slate-500">{{ __('تختار كل باقة مرافقها وعدد خدماتها المجانية من هذه القائمة. امسح الاسم لحذف الصف.') }}</p></div>
+            @foreach (['facilities' => __('المرافق'), 'perks' => __('الخدمات المجانية')] as $kind => $title)
+                <fieldset class="space-y-2" data-catalog="{{ $kind }}">
+                    <legend class="mb-1 text-sm font-semibold">{{ $title }}</legend>
+                    @foreach (array_merge(array_map(null, array_keys($catalog[$kind]), array_values($catalog[$kind])), [[null, []], [null, []]]) as $i => [$k, $row])
+                        <div class="grid grid-cols-2 gap-2">
+                            <input type="hidden" name="{{ $kind }}[{{ $i }}][key]" value="{{ $k }}">
+                            <input name="{{ $kind }}[{{ $i }}][name]" value="{{ $row['name'] ?? '' }}" class="input !py-1.5 text-sm" maxlength="60" placeholder="{{ $k ? '' : '+ '.__('جديد') }}" aria-label="{{ __('الاسم') }}">
+                            <input name="{{ $kind }}[{{ $i }}][name_en]" value="{{ $row['name_en'] ?? '' }}" class="input !py-1.5 text-sm" dir="ltr" maxlength="60" placeholder="English" aria-label="{{ __('الاسم بالإنجليزية') }}">
+                        </div>
+                    @endforeach
+                </fieldset>
+            @endforeach
+            <button class="btn btn-primary w-full">{{ __('حفظ') }}</button>
+        </form>
         {{-- إقرار التنازل وإخلاء المسؤولية (TAS-3620) --}}
         <form method="POST" action="{{ route('gym.waiver') }}" class="card space-y-3" id="waiver">@csrf @method('PUT')
             <div><div class="font-bold">{{ __('إقرار التنازل وإخلاء المسؤولية') }}</div><p class="text-xs text-slate-500">{{ __('يوافق عليه العضو عند الاشتراك من البوابة، أو يُسجَّل عند الاستقبال. يُحفظ مع وقت الموافقة ونسخة النص. اتركه فارغًا إن لم تطلبه.') }}</p></div>
@@ -154,6 +178,20 @@
         <div><label class="label" for="gp-pt">{{ __('جلسات مع مدرب') }}</label><input id="gp-pt" name="pt_sessions" type="number" min="0" class="input tabular-nums"></div>
         <div><label class="label" for="gp-fd">{{ __('أيام التجميد') }}</label><input id="gp-fd" name="freeze_days" type="number" min="0" max="365" class="input tabular-nums"></div>
         <div><label class="label" for="gp-ft">{{ __('مرات التجميد') }}</label><input id="gp-ft" name="freeze_times" type="number" min="0" max="20" class="input tabular-nums"></div>
+
+        <div class="fd-sec">{{ __('العمر والمرافق') }}</div>
+        <div><label class="label" for="gp-amin">{{ __('أقل عمر') }}</label><input id="gp-amin" name="min_age" type="number" min="1" max="120" class="input tabular-nums" placeholder="{{ __('بلا حد') }}"></div>
+        <div><label class="label" for="gp-amax">{{ __('أكبر عمر') }}</label><input id="gp-amax" name="max_age" type="number" min="1" max="120" class="input tabular-nums" placeholder="{{ __('بلا حد') }}">
+            <p class="mt-1 text-xs text-slate-500">{{ __('يُتحقق منه عند البيع من نقطة البيع والبوابة بحسب تاريخ ميلاد العضو.') }}</p></div>
+        <div class="sm:col-span-2"><span class="label">{{ __('المرافق المشمولة') }}</span>
+            <div class="flex flex-wrap gap-x-4 gap-y-1.5">@foreach ($catalog['facilities'] as $k => $f)<label class="flex items-center gap-2 text-sm"><input type="checkbox" name="facilities[]" value="{{ $k }}"> {{ \App\Services\GymMemberships::localized($f, 'name') }}</label>@endforeach</div>
+            <p class="mt-1 text-xs text-slate-500">{{ __('يتحقق الاستقبال من المرفق عند الدخول. كل المرافق مختارة = بلا قيد.') }} <a href="#catalog" class="underline">{{ __('مرافق النادي') }}</a></p></div>
+
+        <div class="fd-sec">{{ __('الخدمات المجانية') }}</div>
+        @foreach ($catalog['perks'] as $k => $f)
+            <div><label class="label" for="gp-perk-{{ $k }}">{{ \App\Services\GymMemberships::localized($f, 'name') }}</label><input id="gp-perk-{{ $k }}" name="perks[{{ $k }}]" type="number" min="0" max="100" class="input tabular-nums" placeholder="0"></div>
+        @endforeach
+        <p class="text-xs text-slate-500 sm:col-span-2">{{ __('عدد كل خدمة مع الاشتراك. تُضاف رصيدًا للعضو، ويُسجَّل استهلاكها من ملفه.') }}</p>
 
         <div class="fd-sec">{{ __('الفروع والبيع') }}</div>
         <div class="sm:col-span-2"><span class="label">{{ __('الفروع المسموحة') }}</span>

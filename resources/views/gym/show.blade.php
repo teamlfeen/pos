@@ -45,6 +45,26 @@
                     <div><dt class="text-slate-500">{{ __('جلسات المدرب') }}</dt><dd class="font-semibold tabular-nums">{{ $m->pt_sessions_left }}</dd></div>
                     <div><dt class="text-slate-500">{{ __('آخر زيارة') }}</dt><dd class="font-semibold tabular-nums" dir="ltr">{{ $m->last_checkin_at?->timezone($tz)->format('Y-m-d H:i') ?? '—' }}</dd></div>
                 </dl>
+                {{-- الخدمات المجانية (TAS-3621): رصيد كل خدمة، وزر يسجّل استهلاكها --}}
+                @if ($m->perks)
+                    <div class="mt-4 rounded-lg border border-slate-200 dark:border-slate-800" data-perks>
+                        <div class="border-b border-slate-200 px-3 py-2 text-sm font-semibold dark:border-slate-800">{{ __('الخدمات المجانية') }}</div>
+                        <ul class="divide-y divide-slate-100 dark:divide-slate-800">
+                            @foreach ($m->perks as $k => $row)
+                                @php $left = $row['total'] - $row['used']; @endphp
+                                <li class="flex items-center gap-3 px-3 py-2 text-sm">
+                                    <span class="min-w-0 flex-1 truncate font-medium">{{ \App\Services\GymMemberships::localized($row, 'name') }}</span>
+                                    <span class="tabular-nums text-slate-500">{{ __('استُخدم :a من :b', ['a' => $row['used'], 'b' => $row['total']]) }}</span>
+                                    @if ($left > 0 && $m->status !== 'cancelled')
+                                        <form method="POST" action="{{ route('gym.perk', $m) }}" onsubmit="return confirm(@js(__('تسجيل استخدام «:name» للعضو؟', ['name' => \App\Services\GymMemberships::localized($row, 'name')])))">@csrf<input type="hidden" name="perk" value="{{ $k }}"><button class="btn btn-ghost !py-1">{{ __('استخدام') }}</button></form>
+                                    @else
+                                        <span class="badge">{{ __('نفد') }}</span>
+                                    @endif
+                                </li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
                 @if ($wNeed)
                     <div @class(['mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm', 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200' => $wSigned, 'border-amber-400 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200' => ! $wSigned])>
                         @if ($wSigned)

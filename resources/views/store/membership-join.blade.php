@@ -23,7 +23,16 @@
                 <div><dt class="text-xs text-slate-500">{{ __('الزيارات') }}</dt><dd class="font-semibold">{{ $plan->visitsLabel() }}</dd></div>
                 @if ($plan->freeze_days)<div><dt class="text-xs text-slate-500">{{ __('رصيد التجميد') }}</dt><dd class="font-semibold">{{ \App\Models\GymPlan::countLabel($plan->freeze_days, 'day') }}</dd></div>@endif
                 @if ($plan->pt_sessions)<div><dt class="text-xs text-slate-500">{{ __('جلسات المدرب') }}</dt><dd class="font-semibold">{{ \App\Models\GymPlan::countLabel($plan->pt_sessions, 'pt') }}</dd></div>@endif
+                @if ($age = $plan->ageLabel())<div><dt class="text-xs text-slate-500">{{ __('العمر') }}</dt><dd class="font-semibold">{{ $age }}</dd></div>@endif
             </dl>
+            {{-- المرافق المشمولة والخدمات المجانية (TAS-3621) --}}
+            @php $fac = $plan->facilityNames($catalog['facilities']); $free = $plan->perkLines($catalog['perks']); @endphp
+            <div class="mt-4 grid gap-4 border-t border-slate-200 pt-4 text-sm sm:grid-cols-2 dark:border-slate-700" data-join-details>
+                <div><div class="text-xs text-slate-500">{{ __('المرافق المشمولة') }}</div>
+                    <div class="mt-1.5 flex flex-wrap gap-1.5">@if ($fac)@foreach ($fac as $f)<span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium dark:bg-slate-800">{{ $f }}</span>@endforeach @else<span class="font-semibold">{{ __('كل مرافق النادي') }}</span>@endif</div></div>
+                @if ($free)<div><div class="text-xs text-slate-500">{{ __('مجانًا مع الاشتراك') }}</div>
+                    <ul class="mt-1.5 space-y-1">@foreach ($free as $f)<li class="font-medium">{{ $f }}</li>@endforeach</ul></div>@endif
+            </div>
             <p class="mt-4 rounded-xl bg-slate-100 px-4 py-3 text-sm dark:bg-slate-800" data-join-start>
                 @if ($current)
                     {{ __('لديك عضوية سارية في هذه الفئة، فتُضاف مدة الباقة بعد نهايتها في :date، ولا تخسر أي يوم.', ['date' => $current->ends_on->format('Y-m-d')]) }}
@@ -49,6 +58,12 @@
                         </div>
                         @error('payment')<p class="mt-2 text-sm text-rose-600">{{ $message }}</p>@enderror
                     </fieldset>
+                    @if ($askBirth)
+                        <div><label class="label" for="mj-birth">{{ __('تاريخ الميلاد') }}</label><input id="mj-birth" name="birth_date" type="date" class="input" required value="{{ old('birth_date') }}" max="{{ now()->toDateString() }}" dir="ltr">
+                            <p class="mt-1 text-xs text-slate-500">{{ __('الباقة لأعمار :range، ويُحفظ التاريخ في ملفك.', ['range' => $plan->ageLabel()]) }}</p></div>
+                    @endif
+                    @if ($ageProblem)<p class="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:bg-rose-950/40 dark:text-rose-300" data-age-problem>{{ $ageProblem }}</p>@endif
+                    @error('birth_date')<p class="text-sm text-rose-600">{{ $message }}</p>@enderror
                     <label class="flex items-start gap-2 text-sm">
                         <input type="checkbox" name="consent" value="1" class="mt-1" required @checked(old('consent'))>
                         <span>{{ __('أوافق على شروط النادي، وعلى مشاركة اسمي ورقم جوالي معه.') }}</span>

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
+use App\Services\GymMemberships;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -39,7 +40,8 @@ class GymPlan extends Model
     protected function casts(): array
     {
         return ['price' => 'decimal:2', 'is_active' => 'boolean', 'online' => 'boolean', 'branch_ids' => 'array',
-            'features' => 'array', 'features_en' => 'array', 'period' => 'integer', 'visits' => 'integer', 'freeze_days' => 'integer', 'freeze_times' => 'integer', 'pt_sessions' => 'integer'];
+            'features' => 'array', 'features_en' => 'array', 'period' => 'integer', 'visits' => 'integer', 'freeze_days' => 'integer', 'freeze_times' => 'integer', 'pt_sessions' => 'integer',
+            'min_age' => 'integer', 'max_age' => 'integer', 'facilities' => 'array', 'perks' => 'array'];
     }
 
     public function product(): BelongsTo
@@ -152,6 +154,70 @@ class GymPlan extends Model
     public function visitsLabel(): string
     {
         return $this->visits ? self::countLabel($this->visits, 'visit') : __('زيارات بلا حد');
+    }
+
+    /** «من 16 سنة»، «حتى 12 سنة»، «من 18 إلى 30 سنة»، أو null بلا حد (TAS-3621) */
+    public function ageLabel(): ?string
+    {
+        return match (true) {
+            $this->min_age && $this->max_age => __('من :a إلى :b سنة', ['a' => $this->min_age, 'b' => $this->max_age]),
+            (bool) $this->min_age => __('من :a سنة فأكثر', ['a' => $this->min_age]),
+            (bool) $this->max_age => __('حتى :b سنة', ['b' => $this->max_age]),
+            default => null,
+        };
+    }
+
+    /** سبب رفض الاشتراك بالعمر، أو null إن كان العمر مناسبًا أو لا حد للباقة */
+    public function ageProblem(?Party $party): ?string
+    {
+        if (! $this->min_age && ! $this->max_age) {
+            return null;
+        }
+        $age = $party?->birth_date?->age;
+
+        return match (true) {
+            $age === null => __('الباقة لأعمار محددة (:range). أضف تاريخ ميلاد العضو في ملفه.', ['range' => $this->ageLabel()]),
+            $this->min_age && $age < $this->min_age, $this->max_age && $age > $this->max_age => __('عمر العضو :n سنة، والباقة :range.', ['n' => $age, 'range' => $this->ageLabel()]),
+            default => null,
+        };
+    }
+
+    /** الباقة تشمل المرفق: بلا مرافق محددة = كل المرافق، وبلا مرفق في الاستقبال = الدخول العام (TAS-3621) */
+    public function allowsFacility(?string $key): bool
+    {
+        return ! $key || empty($this->facilities) || in_array($key, $this->facilities, true);
+    }
+
+    /**
+     * المرافق المشمولة بأسمائها بلغة الصفحة، وnull = كل المرافق
+     *
+     * @return ?list<string>
+     */
+    public function facilityNames(array $catalog): ?array
+    {
+        if (empty($this->facilities)) {
+            return null;
+        }
+
+        return array_values(array_filter(array_map(fn ($k) => isset($catalog[$k]) ? GymMemberships::localized($catalog[$k], 'name') : null, $this->facilities)));
+    }
+
+    /**
+     * الخدمات المجانية عند الاشتراك: «2 × قياس InBody» بلغة الصفحة
+     *
+     * @return list<string>
+     */
+    public function perkLines(array $catalog): array
+    {
+        // بترتيب قائمة النادي: MySQL لا يحفظ ترتيب مفاتيح JSON
+        $out = [];
+        foreach ($catalog as $k => $item) {
+            if (($qty = (int) ($this->perks[$k] ?? 0)) > 0) {
+                $out[] = ($qty > 1 ? $qty.' × ' : '').GymMemberships::localized($item, 'name');
+            }
+        }
+
+        return $out;
     }
 
     public function allowsBranch(?int $branchId): bool
