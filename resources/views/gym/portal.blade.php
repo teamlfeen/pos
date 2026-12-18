@@ -36,15 +36,15 @@
                 </div>
                 <div class="grid gap-4 sm:grid-cols-2">
                     <div><label class="label" for="gp-mode">{{ __('الوضع') }}</label>
-                        <select id="gp-mode" name="mode" class="input">@foreach (\App\Services\GymMemberships::MODES as $k => $v)<option value="{{ $k }}" @selected($t['mode'] === $k)>{{ __($v) }}</option>@endforeach</select></div>
+                        <select id="gp-mode" name="mode" class="input" required>@foreach (\App\Services\GymMemberships::MODES as $k => $v)<option value="{{ $k }}" @selected($t['mode'] === $k)>{{ __($v) }}</option>@endforeach</select></div>
                     <div><label class="label" for="gp-font">{{ __('الخط') }}</label>
                         <select id="gp-font" name="font" class="input"><option value="">{{ __('خط النظام') }}</option>@foreach (\App\Support\CustomTheme::FONTS as $k => [$name])<option value="{{ $k }}" @selected($t['font'] === $k)>{{ __($name) }}</option>@endforeach</select></div>
                     <div><span class="label">{{ __('الزوايا') }}</span>
-                        <div class="flex gap-1.5">@foreach (\App\Services\GymMemberships::RADII as $k => [$name])<label class="chip cursor-pointer"><input type="radio" name="radius" value="{{ $k }}" class="sr-only" @checked($t['radius'] === $k)>{{ __($name) }}</label>@endforeach</div></div>
+                        <div class="flex gap-1.5">@foreach (\App\Services\GymMemberships::RADII as $k => [$name])<label class="chip cursor-pointer"><input type="radio" name="radius" value="{{ $k }}" class="sr-only" required @checked($t['radius'] === $k)>{{ __($name) }}</label>@endforeach</div></div>
                     <div><span class="label">{{ __('الغلاف') }}</span>
                         <div class="flex gap-1.5">
-                            <label class="chip cursor-pointer"><input type="radio" name="hero" value="full" class="sr-only" @checked($t['hero'] === 'full')>{{ __('بعرض الشاشة') }}</label>
-                            <label class="chip cursor-pointer"><input type="radio" name="hero" value="card" class="sr-only" @checked($t['hero'] === 'card')>{{ __('بطاقة') }}</label>
+                            <label class="chip cursor-pointer"><input type="radio" name="hero" value="full" class="sr-only" required @checked($t['hero'] === 'full')>{{ __('بعرض الشاشة') }}</label>
+                            <label class="chip cursor-pointer"><input type="radio" name="hero" value="card" class="sr-only" required @checked($t['hero'] === 'card')>{{ __('بطاقة') }}</label>
                         </div></div>
                 </div>
                 <div>
