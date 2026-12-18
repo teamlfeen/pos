@@ -494,6 +494,26 @@ class MenuDesignTest extends TestCase
         $html = $this->menu($this->riyadh)->assertOk()->assertSee('data-way-icon="none"', false)->getContent();
         preg_match('#data-way-pick="list".*?</select>#s', $html, $m);
         $this->assertStringNotContainsString('data-way-ico=', $m[0]);
+
+        // مراجعة TAS-3402: إزالة «طريقة الطلب» من الشريط العلوي تخفي القائمة من الرأس، وتظهر الطرق بطاقات في الصفحة بأيقونتها
+        foreach (['side' => 'size-5', 'top' => 'size-6', 'none' => null] as $icon => $svg) {
+            $this->actingAs($this->owner)->put(route('menu-settings.design.save'), $this->form(['ways_icon' => $icon, 'header' => ['set' => 1, 'items' => ['logo', 'name', 'search', 'cart']]]))->assertSessionHasNoErrors();
+            auth()->logout();
+            $html = $this->menu($this->riyadh)->assertOk()->getContent();
+            $this->assertStringNotContainsString('data-way-pick="', $html);
+            $this->assertSame(2, substr_count($html, 'data-way-tab="'));
+            $this->assertLessThan(strpos($html, 'data-way-tab="curbside"'), strpos($html, 'data-way-tab="pickup"'));
+            $this->assertLessThan(strpos($html, 'data-way-tab="pickup"'), strpos($html, '</header>'));
+            preg_match('#data-way-tab="pickup".*?</button>#s', $html, $card);
+            $this->assertStringContainsString('data-way-icon="'.$icon.'"', $card[0]);
+            $svg ? $this->assertStringContainsString('<svg class="'.$svg.' shrink-0"', $card[0]) : $this->assertStringNotContainsString('<svg', $card[0]);
+        }
+        // وإعادتها إلى الشريط ترجع القائمة إلى الرأس بلا بطاقات
+        $this->actingAs($this->owner)->put(route('menu-settings.design.save'), $this->form(['header' => ['set' => 1, 'items' => ['logo', 'name', 'ways', 'search', 'cart']]]))->assertSessionHasNoErrors();
+        auth()->logout();
+        $html = $this->menu($this->riyadh)->assertOk()->getContent();
+        $this->assertStringContainsString('data-way-pick="list"', $html);
+        $this->assertStringNotContainsString('data-way-tab="', $html);
     }
 
     public function test_way_cards_come_right_under_the_header_with_the_name_beside_the_logo_and_the_orders_under_them(): void

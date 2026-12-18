@@ -26,8 +26,9 @@
     // بطاقات الطرق في الصفحة تحت الرأس مباشرة (TAS-3401): يكفي الاسم بجوار الشعار، ولا يتكرر زر الطريقة في الرأس
     $wayCards = ! empty($wayList) && $d['ways_pos'] === 'page' && in_array('ways', $d['order'], true);
     $wayHdr = $wayBtn && ! $wayCards;
-    // مع البطاقات تنتقل الطريقة إلى الرأس بعد الاسم وقبل السلة (TAS-3442)، والشرح تحت الرأس
-    $wayTop = $wayCards; $wayDone = false;
+    // مع البطاقات تنتقل الطريقة إلى الرأس بعد الاسم وقبل السلة (TAS-3442)، والشرح تحت الرأس.
+    // وإن أزالها التاجر من الشريط العلوي بقيت بطاقات في الصفحة بأيقونتها (TAS-3402)
+    $wayTop = $wayCards && in_array('ways', $hdr, true); $wayDone = false;
     $tagHere = ($tagPos ?? 'off') === 'header'; $nameShown = in_array('name', $hdr, true) && ! ($wayHdr && $app);
     $ui = $d['ui']; $acctBtn = ($acct ?? false) && ! in_array('account', $tabs, true);
     // اللغة والوضع الداكن في صفحة «المزيد» (TAS-3408)، فلا زر لهما في الرأس إلا حين لا تصل إليها (منيو بلا حساب عميل)

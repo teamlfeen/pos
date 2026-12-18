@@ -21061,5 +21061,6 @@
     "لا يُسترجع": "Non-returnable",
     "ضمان استرجاع :period": "Return guarantee :period",
     "اكتب اسم حسابك في :name أو رابط الحساب كاملًا.": "Enter your :name username or the full link of the account.",
-    "رابط :name طويل جدًا.": "The :name link is too long."
+    "رابط :name طويل جدًا.": "The :name link is too long.",
+    "مع «أزرار في الصفحة» تظهر الطريقة قائمة في الشريط العلوي، وإن أزلتها منه صارت بطاقات في الصفحة.": "With “Buttons on the page”, the ordering method is a list in the top bar; remove it from the top bar to show it as cards on the page."
 }
