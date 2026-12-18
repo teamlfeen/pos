@@ -226,6 +226,7 @@ class LfeenPayTest extends TestCase
         $this->post(route('online-orders.action', [$order, 'cancel']), ['reason' => 'لم يدفع'])->assertSessionHasNoErrors();
         $this->assertSame(['cancelled', 'store'], [$order->fresh()->status, $order->fresh()->cancelled_by]);
         $this->assertSame('cancelled', $req->fresh()->status);
+        $this->get(route('online-orders.show', $order))->assertSee('data-order-paid>LFEEN Pay — لم يُدفع</span>', false);
         auth()->logout();
         $this->get(route('store.lfeen', $req->token))->assertSee('data-lfeen-pay="cancelled"', false);
     }

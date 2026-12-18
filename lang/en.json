@@ -21065,5 +21065,6 @@
     "مع «أزرار في الصفحة» تظهر الطريقة قائمة في الشريط العلوي، وإن أزلتها منه صارت بطاقات في الصفحة.": "With “Buttons on the page”, the ordering method is a list in the top bar; remove it from the top bar to show it as cards on the page.",
     "بانتظار الدفع — LFEEN Pay": "Awaiting payment — LFEEN Pay",
     "ينتظر الطلب الدفع برابط LFEEN Pay. يصير جديدًا بعد الدفع، أو ألغِه من هنا.": "The order is awaiting payment through an LFEEN Pay link. It becomes new once paid, or cancel it here.",
-    "دفعة لهذا الطلب قيد التأكيد الآن. انتظر نتيجتها ثم ألغِ الطلب إن لزم.": "A payment for this order is being confirmed. Wait for its result, then cancel the order if needed."
+    "دفعة لهذا الطلب قيد التأكيد الآن. انتظر نتيجتها ثم ألغِ الطلب إن لزم.": "A payment for this order is being confirmed. Wait for its result, then cancel the order if needed.",
+    "LFEEN Pay — لم يُدفع": "LFEEN Pay — not paid"
 }
