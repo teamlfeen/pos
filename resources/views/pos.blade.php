@@ -2790,7 +2790,15 @@
                     if (p.tx) throw new Error(__('وافق الجهاز سابقًا على :x لهذه الدفعة. أعد المبلغ نفسه، أو ألغِ العملية من الجهاز ثم ابدأ فاتورة جديدة.').replace(':x', money(p.tx.amount)));
                     st.textContent = __('جارٍ إرسال :x إلى «:y»…').replace(':x', money(amt)).replace(':y', t.name); st.classList.remove('hidden');
                     let r;
-                    try { r = await Terminals.pay(BRIDGE.replace('__T__', t.id), register, amt, m => st.textContent = `${t.name}: ${m}`); } catch (e) { throw new Error(e.message || __('تعذّر الاتصال بالخادم.')); }
+                    // شاشة العميل (SoftPOS): زر «إلغاء» ما دام العميل لم يبدأ الدفع
+                    const say = m => {
+                        st.textContent = `${t.name}: ${m} `;
+                        if (!Terminals.waiting()) return;
+                        const b = document.createElement('button'); b.type = 'button'; b.className = 'font-semibold underline'; b.textContent = __('إلغاء');
+                        b.onclick = async () => { b.disabled = true; const c = await Terminals.cancel().catch(() => null); if (c?.message && c.status === 'pending') st.textContent = c.message; };
+                        st.append(b);
+                    };
+                    try { r = await Terminals.pay(BRIDGE.replace('__T__', t.id), register, amt, say); } catch (e) { throw new Error(e.message || __('تعذّر الاتصال بالخادم.')); }
                     if (!r.approved) throw new Error(__('عملية الشبكة لم تكتمل: ') + (r.message || r.status));
                     p.tx = {uuid: r.uuid, amount: amt, terminal: t.id}; p.reference = r.rrn;
                 }

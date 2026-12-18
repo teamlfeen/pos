@@ -62,14 +62,15 @@
                             <td class="min-w-56">
                                 @if ($terminal->isIntegrated())
                                     <span class="badge bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">{{ __('مربوط') }} · {{ __(TerminalManager::DRIVERS[$terminal->driver] ?? $terminal->driver) }}</span>
-                                    @php($local = app(TerminalManager::class)->runsInBrowser($terminal))
+                                    @php($local = app(TerminalManager::class)->bridged($terminal))
+                                    @php($onScreen = app(TerminalManager::class)->runsOnScreen($terminal))
                                     <form method="POST" action="{{ route('terminals.charge', $terminal) }}" class="mt-2 flex gap-1"
                                         @if ($local) data-terminal-bridge="{{ route('terminals.bridge.start', $terminal) }}" data-register="{{ $terminal->cash_register_id ?? $branch->cashRegisters->first()?->id }}" @endif>
                                         @csrf
                                         <input name="amount" type="number" step="0.01" min="0.01" class="input py-1" placeholder="{{ __('المبلغ') }}" required dir="ltr">
                                         <button class="btn btn-primary shrink-0 py-1">{{ __('إرسال للجهاز') }}</button>
                                     </form>
-                                    @if ($local)<div class="mt-1 text-xs text-slate-500" data-terminal-status role="status" aria-live="polite">{{ __('يتصل المتصفح بالجهاز على شبكة المحل.') }}</div>@endif
+                                    @if ($local)<div class="mt-1 text-xs text-slate-500" data-terminal-status role="status" aria-live="polite">{{ $onScreen ? (TerminalManager::softposReady($terminal->driver) ? __('يدفع العميل بالبطاقة أو الجوال من خلف شاشة العميل المربوطة بالصندوق.') : __('ربط هذا المزوّد لم يُفعَّل بعد على المنصة.')) : __('يتصل المتصفح بالجهاز على شبكة المحل.') }}</div>@endif
                                 @else
                                     <span class="badge bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">{{ __('يدوي') }}</span>
                                     <div class="mt-1 text-xs text-slate-500">{{ __('يُدخل الكاشير المبلغ في الجهاز ويسجّل رقم الموافقة.') }}</div>
@@ -112,7 +113,8 @@
         <div class="fd-sec">{{ __('البيع والطباعة') }}</div>
         <div><label class="label">{{ __('يبيع من (معرض)') }}</label><select name="location_id" class="input" required>@foreach ($branches as $b)@foreach ($b->locations as $l)<option value="{{ $l->id }}" data-branch="{{ $b->id }}">{{ $l->name }}</option>@endforeach @endforeach</select></div>
         <div><label class="label">{{ __('حساب النقدية') }}</label><select name="cash_account_id" class="input" required>@foreach ($cashAccounts as $a)<option value="{{ $a->id }}" data-branch="{{ $a->branch_id }}">{{ $a->name }}</option>@endforeach</select></div>
-        <div><label class="label">{{ __('الطابعة') }}</label><select required name="printer_type" class="input">@foreach ($printers as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+        <div><label class="label">{{ __('الطابعة') }}</label><select required name="printer_type" class="input">@foreach ($printers as $k => $l)<option value="{{ $k }}">{{ __($l) }}@if (in_array($k, TerminalManager::SCREEN, true)) — {{ TerminalManager::softposReady($k) ? __('من خلف شاشة العميل') : __('من خلف شاشة العميل (لم يُفعَّل بعد)') }}@endif</option>@endforeach</select>
+            <p class="mt-1 text-xs text-slate-500">{{ __('هلا وشور باي: يلمس العميل بطاقته أو جواله خلف شاشة العميل (تطبيق لفين على أندرويد فيه NFC)، فلا يلزم IP ولا منفذ. وإن لم تكن الشاشة متصلة يختار الكاشير طريقة دفع أخرى.') }}</p></div>
         <div><label class="label">{{ __('شاشة البيع') }}</label>            <select required name="pos_mode" class="input" @disabled($pmLock)><option value="keys">{{ __('لوحة مفاتيح وماسح') }}</option><option value="touch">{{ __('شاشة لمس (شبكة أصناف ولوحة أرقام)') }}</option></select>
             @if ($pmLock)<x-platform-lock :lock="$pmLock" control="pos_mode" class="mt-1" /><p class="mt-0.5 text-xs text-slate-500">{{ __('كل الصناديق: :v', ['v' => $pmLock['value'] === 'touch' ? __('شاشة لمس') : __('لوحة مفاتيح وماسح')]) }}</p>@endif</div>
         <div><label class="label">{{ __('تصنيفات المطعم') }}</label><select required name="cat_layout" class="input"><option value="side">{{ __('عمود جانبي') }}</option><option value="top">{{ __('صف أعلى الأصناف') }}</option></select>
@@ -137,7 +139,8 @@
             <p class="mt-1 text-xs text-slate-500">{{ __('برقم الموافقة والبطاقة ورقم الجهاز، بنسختين للعميل والتاجر. أوقف طباعة الإيصال في جهاز الشبكة إن اخترت طابعة الفواتير.') }}</p></div>
         <div class="fd-sec">{{ __('الربط') }}</div>
         <div><label class="label">{{ __('طريقة الربط') }}</label><select required name="integration" class="input" data-on-open onchange="this.form.querySelectorAll('[data-integrated]').forEach(e => e.hidden = this.value !== 'integrated')"><option value="manual">{{ __('يدوي (يُدخل الكاشير المبلغ)') }}</option><option value="integrated">{{ __('مربوط بالصندوق (ECR)') }}</option></select></div>
-        <div data-integrated><label class="label">{{ __('مزود الربط') }}</label><select name="driver" class="input"><option value="">—</option>@foreach (TerminalManager::available() as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+        <div data-integrated><label class="label">{{ __('مزود الربط') }}</label><select name="driver" class="input"><option value="">—</option>@foreach (TerminalManager::available() as $k => $l)<option value="{{ $k }}">{{ __($l) }}@if (in_array($k, TerminalManager::SCREEN, true)) — {{ TerminalManager::softposReady($k) ? __('من خلف شاشة العميل') : __('من خلف شاشة العميل (لم يُفعَّل بعد)') }}@endif</option>@endforeach</select>
+            <p class="mt-1 text-xs text-slate-500">{{ __('هلا وشور باي: يلمس العميل بطاقته أو جواله خلف شاشة العميل (تطبيق لفين على أندرويد فيه NFC)، فلا يلزم IP ولا منفذ. وإن لم تكن الشاشة متصلة يختار الكاشير طريقة دفع أخرى.') }}</p></div>
         <div data-integrated><label class="label">{{ __('IP الجهاز') }}</label><input name="connection[host]" class="input" dir="ltr" placeholder="127.0.0.1"><p class="mt-1 text-xs text-slate-500">{{ __('جيديا: عنوان وكيل WebECR على جهاز الكاشير (127.0.0.1). نيوليب: عنوان الجهاز في شبكة المحل إذا كان يدعم wss، وإلا فعنوان الوكيل المحلي.') }}</p></div>
         <div data-integrated><label class="label">{{ __('المنفذ') }}</label><input name="connection[port]" type="number" class="input" dir="ltr" placeholder="6000"></div>
         <div data-integrated class="flex items-center gap-2"><input type="hidden" name="connection[secure]" value="0"><input id="connSecure" name="connection[secure]" type="checkbox" value="1" class="size-4"><label for="connSecure" class="text-sm">{{ __('اتصال آمن (wss) — يلزم إذا كان المتصفح يتصل بعنوان غير 127.0.0.1') }}</label></div>

@@ -16,6 +16,19 @@ use Throwable;
 /** يرسل المبلغ لجهاز الشبكة، ولو انقبل يسجّل الحركة على حساب الجهاز */
 class TerminalPaymentService
 {
+    /** نتيجة الجهاز كما يرسلها متصفح الكاشير أو شاشة العميل (الحقول الموحدة) */
+    public const RESULT_RULES = [
+        'status' => ['required', 'in:approved,declined,cancelled,timeout,failed'],
+        'rrn' => ['nullable', 'required_if:status,approved', 'string', 'max:20'],
+        'auth_code' => ['nullable', 'string', 'max:12'],
+        'card_scheme' => ['nullable', 'string', 'max:20'],
+        'masked_pan' => ['nullable', 'string', 'max:25'],
+        'response_code' => ['nullable', 'string', 'max:10'],
+        'message' => ['nullable', 'string', 'max:255'],
+        'amount' => ['nullable', 'numeric'],
+        'raw' => ['nullable', 'array'],
+    ];
+
     public function __construct(private readonly TerminalManager $manager) {}
 
     public function charge(
@@ -111,5 +124,36 @@ class TerminalPaymentService
 
             return $transaction;
         });
+    }
+
+    /**
+     * يسجّل نتيجة أرسلها المتصفح أو شاشة العميل. النتيجة المكررة بعد انقطاع لا تكرر الحركة، والمتأخرة
+     * بعد المهلة تُسجَّل «انتهت المهلة»، والمبلغ المخصوم المختلف عن المطلوب لا يُسجَّل مقبولًا.
+     */
+    public function bridgeResult(TerminalTransaction $tx, array $data, string $via, int $ttlMinutes): TerminalTransaction
+    {
+        if ($tx->status !== 'pending') {
+            return $tx;
+        }
+        if ($tx->created_at->lt(now()->subMinutes($ttlMinutes))) {
+            $data = ['status' => 'timeout', 'message' => 'وصلت النتيجة بعد انتهاء مهلة العملية — راجع الجهاز وألغِ الخصم إن تم.', 'raw' => $data];
+        } elseif ($data['status'] === 'approved' && isset($data['amount']) && abs((float) $data['amount'] - (float) $tx->amount) > 0.004) {
+            $data = ['status' => 'failed', 'message' => 'المبلغ المخصوم في الجهاز ('.$data['amount'].') يختلف عن المطلوب.', 'raw' => $data];
+        }
+
+        try {
+            return $this->complete($tx, new TerminalResult(
+                $data['status'],
+                rrn: $data['rrn'] ?? null,
+                authCode: $data['auth_code'] ?? null,
+                cardScheme: isset($data['card_scheme']) ? strtolower($data['card_scheme']) : null,
+                maskedPan: $data['masked_pan'] ?? null,
+                responseCode: $data['response_code'] ?? null,
+                message: $data['message'] ?? TerminalTransaction::STATUSES[$data['status']],
+                raw: ($data['raw'] ?? []) + ['via' => $via] + array_intersect_key($tx->raw ?? [], ['screen' => 1, 'device' => 1]),
+            ));
+        } catch (InvalidArgumentException) {
+            return $tx->refresh();
+        }
     }
 }

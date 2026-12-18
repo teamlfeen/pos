@@ -173,7 +173,7 @@ class SaleService
                     // ما نخصم من بطاقة العميل بعد ما راح — بيع بدون اتصال على جهاز مربوط يُسجَّل يدويًا
                     throw ValidationException::withMessages(['payments' => __('لا يُستخدم جهاز الشبكة المربوط في البيع دون اتصال.')]);
                 }
-                $tx = app(TerminalManager::class)->runsInBrowser($terminal)
+                $tx = app(TerminalManager::class)->bridged($terminal)
                     ? $this->bridged($terminal, $register, $p, $user, $charged)
                     : $this->terminals->charge($terminal, $register, $p['amount'], $user);
                 if ($tx->status !== 'approved') {
@@ -753,7 +753,7 @@ class SaleService
 
     /** لو فشلت دفعة شبكة ثانية بعد ما انخصمت الأولى: نسجّل الأولى كمعلّقة للإلغاء اليدوي */
     /**
-     * جهاز محلي: المتصفح أرسل المبلغ للجهاز قبل الإصدار، والفاتورة تعتمد على تلك العملية
+     * جهاز محلي أو SoftPOS من شاشة العميل: المتصفح أو الشاشة أرسل المبلغ للجهاز قبل الإصدار، والفاتورة تعتمد على تلك العملية
      * بشرط أن تكون مقبولة، وللجهاز والصندوق والمبلغ نفسه، ولم تُربط بمستند آخر.
      *
      * @param  array<int, TerminalTransaction>  $charged

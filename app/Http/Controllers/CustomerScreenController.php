@@ -4,12 +4,16 @@ namespace App\Http\Controllers;
 
 use App\Models\CashRegister;
 use App\Models\DisplayPairing;
+use App\Models\TerminalTransaction;
+use App\Payments\Terminals\TerminalManager;
+use App\Payments\Terminals\TerminalPaymentService;
 use App\Services\CustomerScreens;
 use App\Support\Barcode;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cookie;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response as BaseResponse;
@@ -186,11 +190,89 @@ class CustomerScreenController extends Controller
         }
         CustomerScreens::seen($p);
         $s = CustomerScreens::state($p->cash_register_id);
-        if (! $s || (int) $request->query('v') === $s['v']) {
+        // مبلغ بانتظار الدفع اللاتلامسي على هذه الشاشة (TAS-3614)، وانتهاؤه يُبلَّغ للشاشة التي تعرضه
+        $pay = $this->pendingPay($p);
+        $shown = (string) $request->query('pay');
+        if (! $pay && $shown === '' && (! $s || (int) $request->query('v') === $s['v'])) {
             return response()->noContent();
         }
+        if (! $pay && $shown !== '' && $s && (int) $request->query('v') === $s['v']) {
+            return response()->json(['v' => $s['v'], 'state' => null, 'pay' => null]);
+        }
 
-        return response()->json($s);
+        return response()->json(($s ?? ['v' => 0, 'state' => null]) + ['pay' => $pay ? $this->payPayload($p, $pay) : null]);
+    }
+
+    // ===== الدفع اللاتلامسي من خلف شاشة العميل (TAS-3614) =====
+
+    /** آخر عملية SoftPOS معلّقة لصندوق الشاشة لم تلتقطها شاشة أخرى */
+    private function pendingPay(DisplayPairing $p): ?TerminalTransaction
+    {
+        $tx = TerminalTransaction::where('cash_register_id', $p->cash_register_id)->where('status', 'pending')
+            ->where('created_at', '>=', now()->subMinutes(TerminalBridgeController::TTL_MINUTES))
+            ->whereHas('terminal', fn ($q) => $q->where('integration', 'integrated')->whereIn('driver', TerminalManager::SCREEN))
+            ->latest('id')->first();
+
+        return $tx && (! $tx->screenClaimed() || (int) $tx->raw['screen'] === $p->id) ? $tx : null;
+    }
+
+    private function payPayload(DisplayPairing $p, TerminalTransaction $tx): array
+    {
+        return [
+            'uuid' => $tx->uuid,
+            'amount' => (float) $tx->amount,
+            'minor' => (int) round($tx->amount * 100),
+            'currency' => 'SAR',
+            'reference' => $tx->reference(),
+            'claimed' => $tx->screenClaimed(),
+            'claim_url' => route('screens.pay.claim', [$p->secret, $tx->uuid]),
+            'result_url' => route('screens.pay.result', [$p->secret, $tx->uuid]),
+            'provider' => app(TerminalManager::class)->screenConfig($tx->terminal),
+        ];
+    }
+
+    /** الشاشة تبدأ الدفع: تُحجز العملية لها فلا تستدعيها شاشة أخرى للصندوق نفسه، ولا يلغيها الكاشير */
+    public function payClaim(Request $request, string $secret, string $uuid): JsonResponse
+    {
+        [$p, $tx] = $this->screenPay($secret, $uuid);
+        $device = $request->validate(['nfc' => ['nullable', 'in:on,off,none,unknown'], 'app' => ['nullable', 'string', 'max:40']]);
+
+        $ok = DB::transaction(function () use ($p, $tx, $device) {
+            $tx = TerminalTransaction::lockForUpdate()->find($tx->id);
+            if ($tx->status !== 'pending' || ($tx->screenClaimed() && (int) $tx->raw['screen'] !== $p->id)) {
+                return false;
+            }
+            $tx->forceFill(['raw' => ($tx->raw ?? []) + ['screen' => $p->id, 'device' => array_filter($device)]])->save();
+
+            return true;
+        });
+        abort_unless($ok, 409, __('أُلغيت هذه العملية أو بدأت على شاشة أخرى.'));
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** نتيجة تطبيق المزوّد على الشاشة ← حساب الجهاز، ونقطة البيع تتابعها ثم تصدر الفاتورة */
+    public function payResult(Request $request, string $secret, string $uuid, TerminalPaymentService $payments): JsonResponse
+    {
+        [$p, $tx] = $this->screenPay($secret, $uuid, pendingOnly: false);
+        abort_unless($tx->status !== 'pending' || (int) ($tx->raw['screen'] ?? 0) === $p->id, 409, __('ابدأ الدفع من الشاشة أولًا.'));
+        $data = $request->validate(TerminalPaymentService::RESULT_RULES);
+        $tx = $payments->bridgeResult($tx, $data, 'screen', TerminalBridgeController::TTL_MINUTES);
+
+        return response()->json(['status' => $tx->status, 'approved' => $tx->status === 'approved', 'message' => $tx->message]);
+    }
+
+    /** @return array{DisplayPairing, TerminalTransaction} */
+    private function screenPay(string $secret, string $uuid, bool $pendingOnly = true): array
+    {
+        $p = $this->paired($secret);
+        abort_unless($p, 410);
+        $tx = TerminalTransaction::where('uuid', $uuid)->where('cash_register_id', $p->cash_register_id)
+            ->whereHas('terminal', fn ($q) => $q->whereIn('driver', TerminalManager::SCREEN))->first();
+        abort_unless($tx, 404);
+        abort_if($pendingOnly && $tx->status !== 'pending', 409, __('أُلغيت هذه العملية أو انتهت.'));
+
+        return [$p, $tx];
     }
 
     /** شعار المنشأة للشاشة المربوطة (مسار brand.logo يحتاج دخولًا) */

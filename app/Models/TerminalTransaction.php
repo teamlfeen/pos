@@ -40,6 +40,18 @@ class TerminalTransaction extends Model
         return $this->belongsTo(User::class);
     }
 
+    /** المرجع المرسل للجهاز (12 حرفًا من المعرّف) */
+    public function reference(): string
+    {
+        return substr(str_replace('-', '', $this->uuid), 0, 12);
+    }
+
+    /** التقطتها شاشة عميل وبدأت الدفع عليها (TAS-3614) */
+    public function screenClaimed(): bool
+    {
+        return isset($this->raw['screen']);
+    }
+
     public function source(): MorphTo
     {
         return $this->morphTo();

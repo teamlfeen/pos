@@ -184,6 +184,17 @@
 </div>
 
 @if ($remote)
+{{-- الدفع اللاتلامسي من خلف الشاشة (TAS-3614): نقطة البيع ترسل المبلغ، والعميل يقرّب بطاقته أو جواله من ظهر الجهاز --}}
+<div id="tap" hidden class="fixed inset-0 z-40 flex items-center justify-center bg-slate-50/95 p-8 dark:bg-slate-950/95" role="dialog" aria-modal="true" aria-labelledby="tapTitle">
+    <div class="w-full max-w-xl rounded-3xl border border-slate-200 bg-white p-10 text-center shadow-xl dark:border-slate-800 dark:bg-slate-900">
+        <svg class="mx-auto size-20 text-slate-900 dark:text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8.5 6.5a8 8 0 0 1 0 11M12 4a11.5 11.5 0 0 1 0 16M5 9a4.5 4.5 0 0 1 0 6"/><path d="M15.5 2a15 15 0 0 1 0 20"/></svg>
+        <div class="mt-6 text-sm text-slate-500">{{ __('المبلغ المطلوب') }}</div>
+        <div class="text-6xl font-bold tabular-nums" dir="ltr"><span id="tapAmount"></span> <span class="text-2xl font-semibold text-slate-500">{{ __('ر.س') }}</span></div>
+        <div id="tapTitle" class="mt-6 text-2xl font-bold">{{ __('قرّب بطاقتك أو جوالك من خلف الشاشة') }}</div>
+        <div id="tapSt" class="mt-2 min-h-6 text-lg text-slate-500" role="status" aria-live="polite"></div>
+        <button type="button" id="tapCancel" class="btn mt-8 border border-slate-300 px-8 py-3 text-lg dark:border-slate-600">{{ __('إلغاء الدفع') }}</button>
+    </div>
+</div>
 {{-- جهاز مربوط: شارة انقطاع الاتصال، وزر ملء الشاشة في المتصفح (التطبيق المثبّت يفتح بملئها) --}}
 <div id="dOffline" hidden role="status" class="fixed bottom-4 start-4 flex items-center gap-2 rounded-full bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-lg dark:bg-white dark:text-slate-900"><span class="size-2 animate-pulse rounded-full bg-current"></span>{{ __('جارٍ إعادة الاتصال…') }}</div>
 <button type="button" id="dFull" hidden class="fixed end-4 bottom-4 rounded-full border border-slate-200 bg-white/90 p-3 text-slate-600 shadow-sm hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900/90 dark:text-slate-300 dark:hover:text-white" title="{{ __('ملء الشاشة') }}" aria-label="{{ __('ملء الشاشة') }}">
@@ -278,7 +289,7 @@
             if (busy) return;
             busy = true; clearTimeout(timer);
             try {
-                const r = await fetch(REMOTE.state + '?v=' + v, {headers: {Accept: 'application/json'}, cache: 'no-store'});
+                const r = await fetch(REMOTE.state + '?v=' + v + (paying ? '&pay=' + paying.uuid : ''), {headers: {Accept: 'application/json'}, cache: 'no-store'});
                 if (r.status === 410) return location.reload();
                 if (!r.ok && r.status !== 204) throw r.status;
                 if (r.status === 200) {
@@ -286,6 +297,7 @@
                     v = s.v;
                     // «شكرًا» قديمة عند فتح الشاشة لا تُعرض
                     if (!(first && s.state?.type === 'done')) take(s.state);
+                    payState(s.pay ?? null);
                 }
                 first = false; fails = 0;
             } catch { fails++; }
@@ -293,6 +305,68 @@
             offline.hidden = fails < 2; busy = false;
             timer = setTimeout(poll, document.hidden ? 5000 : (fails ? Math.min(REMOTE.interval * fails, 5000) : REMOTE.interval));
         };
+        // ===== الدفع اللاتلامسي (TAS-3614) =====
+        // تطبيق لفين على أندرويد يضيف الجسر LfeenSoftPos: يستدعي تطبيق SoftPOS للمزوّد بـ Intent ويرد بـ lfeenSoftPosResult.
+        // بلا الجسر (متصفح، آيباد، حاسب) يُرفض الدفع فورًا فيختار الكاشير طريقة أخرى، والمحاكي يعمل في الصفحة.
+        let paying = null; const settled = new Set();
+        const tap = $('tap'), tapSt = $('tapSt'), T = {
+            wait: {{ Js::from(__('اتبع التعليمات على الشاشة…')) }},
+            sending: {{ Js::from(__('جارٍ تسجيل النتيجة…')) }},
+            ok: {{ Js::from(__('تمت الموافقة. شكرًا لك')) }},
+            no: {{ Js::from(__('لم تتم العملية')) }},
+            noBridge: {{ Js::from(__('شاشة العميل ليست تطبيق لفين على جهاز أندرويد فيه NFC، فلا تقبل الدفع اللاتلامسي. ادفع على جهاز الشبكة.')) }},
+            cancelled: {{ Js::from(__('ألغى العميل الدفع من الشاشة.')) }},
+            sim: {{ Js::from(__('محاكاة: قرّب البطاقة…')) }},
+        };
+        const bridge = window.LfeenSoftPos;
+        // نتيجة العملية الجارية تأتي من أول ما يصل: الجسر، أو المحاكي، أو زر «إلغاء الدفع»
+        let finish = null;
+        const outcome = () => new Promise(ok => { finish = r => { finish = null; ok(r); }; });
+        window.lfeenSoftPosResult = r => { let v; try { v = typeof r === 'string' ? JSON.parse(r) : r; } catch { v = {status: 'failed', message: T.no}; } finish?.(v); };
+        const send = async (url, body) => {
+            for (let i = 0; ; i++) {
+                try {
+                    const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json'}, body: JSON.stringify(body)});
+                    const d = await r.json().catch(() => ({}));
+                    if (!r.ok) { const e = new Error(d.message || r.status); e.final = r.status < 500; throw e; }
+                    return d;
+                } catch (e) { if (e.final || i >= 4) throw e; await new Promise(ok => setTimeout(ok, 1500)); }
+            }
+        };
+        // نفس قواعد المحاكي في الخادم: هللات .13 رفض، و.99 انتهاء المهلة
+        const simulate = p => setTimeout(() => {
+            const c = p.minor % 100, n = d => String(Math.floor(Math.random() * 10 ** d)).padStart(d, '0');
+            finish?.(c === 13 ? {status: 'declined', response_code: '51', message: 'الرصيد غير كافٍ'} : c === 99 ? {status: 'timeout', message: 'انتهت مهلة انتظار الجهاز'}
+                : {status: 'approved', rrn: n(12), auth_code: n(6), card_scheme: 'mada', masked_pan: '446404******' + n(4), response_code: '00', message: 'تمت الموافقة', amount: p.amount});
+        }, 2500);
+        const closeTap = ms => setTimeout(() => { if (!paying) tap.hidden = true; }, ms);
+        async function payState(p) {
+            if (!p) { if (paying && !paying.claimed) finish?.(null); return; } // ألغاها الكاشير قبل أن تبدأ
+            if (paying?.uuid === p.uuid || settled.has(p.uuid)) return;
+            paying = {uuid: p.uuid, claimed: false};
+            $('tapAmount').textContent = money(p.amount); tapSt.textContent = ''; $('tapCancel').hidden = false; tap.hidden = false;
+            let r = null;
+            try {
+                if (!p.provider.simulator && !bridge) r = {status: 'failed', response_code: 'NO_NFC_APP', message: T.noBridge};
+                else {
+                    await send(p.claim_url, {nfc: bridge ? 'unknown' : 'none', app: bridge ? 'lfeen' : 'browser'});
+                    paying.claimed = true;
+                    tapSt.textContent = p.provider.simulator ? T.sim : T.wait;
+                    const out = outcome();
+                    if (p.provider.simulator) simulate(p);
+                    else bridge.postMessage(JSON.stringify({cmd: 'pay', uuid: p.uuid, amount: p.amount, minor: p.minor, currency: p.currency, reference: p.reference, provider: p.provider}));
+                    r = await out;
+                }
+            } catch (e) { tapSt.textContent = e.message; }
+            if (r) {
+                $('tapCancel').hidden = true; tapSt.textContent = T.sending;
+                try { await send(p.result_url, r); tapSt.textContent = r.status === 'approved' ? T.ok : (r.message || T.no); } catch (e) { tapSt.textContent = e.message; }
+            }
+            settled.add(p.uuid); paying = null; closeTap(r ? 3500 : 0);
+        }
+        // الإلغاء من الشاشة قبل لمس البطاقة (تطبيق المزوّد إن فُتح يغطي الشاشة وله إلغاؤه)
+        $('tapCancel').addEventListener('click', () => finish?.({status: 'cancelled', message: T.cancelled}));
+
         poll();
         addEventListener('online', poll);
 

@@ -503,6 +503,9 @@ Route::middleware('throttle:150,1')->group(function () {
     Route::get('/screen/{secret}', [CustomerScreenController::class, 'screen'])->where('secret', '[A-Za-z0-9]{48}')->name('screens.show');
     Route::get('/screen/{secret}/logo', [CustomerScreenController::class, 'logo'])->where('secret', '[A-Za-z0-9]{48}')->name('screens.logo');
     Route::get('/screen/{secret}/state', [CustomerScreenController::class, 'state'])->where('secret', '[A-Za-z0-9]{48}')->name('screens.state');
+    // الدفع اللاتلامسي من خلف شاشة العميل (TAS-3614): الشاشة تلتقط العملية ثم ترسل نتيجتها
+    Route::post('/screen/{secret}/pay/{uuid}/claim', [CustomerScreenController::class, 'payClaim'])->where('secret', '[A-Za-z0-9]{48}')->whereUuid('uuid')->middleware('throttle:60,1')->name('screens.pay.claim');
+    Route::post('/screen/{secret}/pay/{uuid}', [CustomerScreenController::class, 'payResult'])->where('secret', '[A-Za-z0-9]{48}')->whereUuid('uuid')->middleware('throttle:60,1')->name('screens.pay.result');
     // تثبيتها تطبيقًا بملء الشاشة (TAS-3430)
     Route::get('/screen/{secret}/manifest.webmanifest', [CustomerScreenController::class, 'manifest'])->where('secret', '[A-Za-z0-9]{48}')->name('screens.manifest');
 });
@@ -958,6 +961,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/terminals/{terminal}/charge', TerminalChargeController::class)->name('terminals.charge');
     Route::post('/terminals/{terminal:id}/bridge', [TerminalBridgeController::class, 'start'])->middleware('throttle:60,1')->name('terminals.bridge.start');
     Route::post('/terminal-transactions/{uuid}/result', [TerminalBridgeController::class, 'result'])->whereUuid('uuid')->name('terminals.bridge.result');
+    Route::get('/terminal-transactions/{uuid}', [TerminalBridgeController::class, 'status'])->whereUuid('uuid')->name('terminals.bridge.status');
+    Route::post('/terminal-transactions/{uuid}/cancel', [TerminalBridgeController::class, 'cancel'])->whereUuid('uuid')->name('terminals.bridge.cancel');
     Route::get('/products', [ProductController::class, 'index'])->name('products');
     Route::get('/products/stock-options', [ProductController::class, 'stockOptions'])->name('products.stock-options');
     Route::get('/products/relation-options', [ProductController::class, 'relationOptions'])->name('products.relation-options');

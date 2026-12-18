@@ -1843,5 +1843,7 @@
     ":n متغيرًا": ":n variants",
     ":n متغير": ":n variants",
     "من :n": "From :n",
-    "بانتظار دفع العميل للفرق حتى :t": "Waiting for the customer to pay the difference until :t"
+    "بانتظار دفع العميل للفرق حتى :t": "Waiting for the customer to pay the difference until :t",
+    "العميل يدفع الآن على شاشة العميل…": "The customer is paying on the customer screen…",
+    "أُرسل المبلغ إلى شاشة العميل. بانتظار العميل…": "Amount sent to the customer screen. Waiting for the customer…"
 }
