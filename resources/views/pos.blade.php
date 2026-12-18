@@ -2129,12 +2129,14 @@
                 <div class="min-w-0 flex-1 basis-40"><div class="flex items-center gap-2"><b dir="ltr" class="tabular-nums">${esc(v.number)}</b>${v.kind === 'credit_note' ? `<span class="badge">${__('إشعار دائن')}</span>` : ''}${v.reprints ? `<span class="text-[11px] text-slate-500">${__('طُبعت نسخة')} ×${v.reprints}</span>` : ''}</div>
                     <div class="truncate text-xs text-slate-500">${v.today ? '' : esc(v.date) + ' · '}<span class="tabular-nums">${esc(v.time)}</span> · ${esc(v.party || __('عميل نقدي'))}${v.phone ? ' · <span dir="ltr">' + esc(v.phone) + '</span>' : ''}${ivScope === 'shift' ? '' : ' · ' + esc(v.register || '')}</div></div>
                 <div class="shrink-0 text-end font-bold">${sarHtml(v.total)}</div>
-                <div class="flex shrink-0 flex-wrap gap-1.5">
-                    <button type="button" class="${ivBtn} inline-flex items-center gap-1" data-iv="${i}" data-do="preview"><svg class="size-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linejoin="round" d="M7 9V3h10v6M7 17H5a2 2 0 01-2-2v-4a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2h-2M7 14h10v7H7z"/></svg>${__('طباعة')}</button>
-                    <button type="button" class="${ivBtn}" data-iv="${i}" data-do="show">${__('عرض')}</button>
-                    <button type="button" class="${ivBtn}" data-iv="${i}" data-do="wa">${__('واتساب')}</button>
-                    ${v.can_return ? `<button type="button" class="${ivBtn}" data-iv="${i}" data-do="ret">${__('مرتجع')}</button>` : ''}
-                </div></div>`;
+                {{-- الإجراءات قائمة واحدة لكل فاتورة (طلب حسن 18/12 بعد TAS-3608): الطباعة بالمعاينة، والعرض، وواتساب، والمرتجع --}}
+                <details class="shrink-0" data-dropdown data-iv-menu>
+                    <summary class="${ivBtn} inline-flex list-none items-center gap-1 [&::-webkit-details-marker]:hidden" aria-label="${__('إجراءات الفاتورة :n').replace(':n', esc(v.number))}">${__('الإجراءات')}<svg class="size-3.5 opacity-70" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+                    <div class="fixed z-50 w-48 rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-900" role="menu" data-iv-pop>
+                        ${[['preview', __('طباعة'), 'M7 9V3h10v6M7 17H5a2 2 0 01-2-2v-4a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2h-2M7 14h10v7H7z'], ['show', __('عرض'), 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 100-6 3 3 0 000 6z'], ['wa', __('واتساب'), 'M4 20l1.3-3.9A8 8 0 1112 20a8 8 0 01-4.1-1.1z'], ...(v.can_return ? [['ret', __('مرتجع'), 'M9 14L4 9l5-5M4 9h11a5 5 0 010 10h-3']] : [])]
+                            .map(([k, t, d]) => `<button type="button" role="menuitem" class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-start text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800" data-iv="${i}" data-do="${k}"><svg class="size-4 shrink-0 text-slate-500" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>${t}</button>`).join('')}
+                    </div>
+                </details></div></div>`;
         }
         async function ivLoad(append = false) {
             if (!append) { ivPage = 1; ivRows = []; $('ivList').innerHTML = `<p class="p-6 text-center text-sm text-slate-500">${__('جارٍ التحميل…')}</p>`; }
@@ -2180,8 +2182,18 @@
         $('ivQ').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(ivT); ivLoad(); } });
         $('ivScope').addEventListener('click', e => { const b = e.target.closest('[data-scope]'); if (b) { ivScope = b.dataset.scope; ivLoad(); } });
         $('ivMore').addEventListener('click', () => { ivPage++; ivLoad(true); });
+        // قائمة الإجراءات فوق القائمة المتمررة: موضع ثابت تحت زرها (أو فوقه إن لم يتسع ما تحته)، وتُغلق مع التمرير
+        $('invDlg').addEventListener('toggle', e => {
+            const d = e.target; if (!d.matches?.('[data-iv-menu]') || !d.open) return;
+            $('invDlg').querySelectorAll('[data-iv-menu][open]').forEach(o => { if (o !== d) o.open = false; });
+            const r = d.querySelector('summary').getBoundingClientRect(), pop = d.querySelector('[data-iv-pop]'), h = pop.offsetHeight;
+            pop.style.top = (r.bottom + 4 + h > innerHeight - 8 ? r.top - 4 - h : r.bottom + 4) + 'px';
+            pop.style.left = Math.max(8, document.dir === 'rtl' ? r.left : r.right - pop.offsetWidth) + 'px';
+        }, true);
+        $('ivList').addEventListener('scroll', () => $('invDlg').querySelectorAll('[data-iv-menu][open]').forEach(o => { o.open = false; }), {passive: true});
         $('invDlg').addEventListener('click', e => {
             const b = e.target.closest('[data-iv]'); if (!b) return;
+            b.closest('[data-iv-menu]')?.removeAttribute('open');
             const v = ivRows[+b.dataset.iv];
             if (b.dataset.do === 'print') return ivPrint(v.print_url, v.number);
             // «طباعة» واحدة (طلب حسن، TAS-3608): المعاينة بمقاس طابعة الصندوق، ومنها يختار الكاشير حراريًا أو A4 ثم يطبع،

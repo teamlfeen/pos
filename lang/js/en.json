@@ -1835,5 +1835,7 @@
     "تعذرت الطباعة المباشرة. تأكد أن وسيط الطباعة يعمل على هذا الجهاز وأن الطابعة موصولة.": "Direct printing failed. Make sure the print agent is running on this device and the printer is connected.",
     "من الفرع الذي تختاره · بعد وصول المنتج": "From the branch you choose · after the product arrives",
     "من الفرع الذي تختاره · بعد وصول المنتج (المتوقع :date)": "From the branch you choose · after the product arrives (expected :date)",
-    "طلب مسبق · الوصول المتوقع :date": "Pre-order · expected :date"
+    "طلب مسبق · الوصول المتوقع :date": "Pre-order · expected :date",
+    "الإجراءات": "Actions",
+    "إجراءات الفاتورة :n": "Invoice :n actions"
 }

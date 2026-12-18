@@ -105,11 +105,13 @@ class PosInvoicesTest extends TestCase
         $html = $this->actingAs($this->owner)->get(route('pos', ['register' => $this->register->id]))->assertOk()->getContent();
         // «طباعة» واحدة تفتح المعاينة ويُختار منها المقاس (TAS-3608)، بلا زرّي «حراري» و«A4» منفصلين
         $this->assertStringContainsString("window.printDialog.open(v.preview_url)", $html);
-        $this->assertStringContainsString('data-do="preview"', $html);
+        // والإجراءات كلها قائمة واحدة لكل فاتورة (طلب حسن 18/12)، تُرسم فوق القائمة المتمررة
+        $this->assertStringContainsString('data-iv-menu', $html);
+        $this->assertStringContainsString("['preview', __('طباعة')", $html);
+        $this->assertStringContainsString("['show', __('عرض')", $html);
         $this->assertStringNotContainsString('data-do="thermal"', $html);
         $this->assertStringNotContainsString('data-do="a4"', $html);
         $this->assertStringContainsString("window.peek.open(v.show_url)", $html);
-        $this->assertStringContainsString('data-do="show"', $html);
         $this->assertStringNotContainsString("window.open(v.a4_url", $html);
         $this->assertStringNotContainsString('href="${esc(v.show_url)}" target="_blank"', $html);
 
