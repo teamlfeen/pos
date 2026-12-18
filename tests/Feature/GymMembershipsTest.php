@@ -1,0 +1,278 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Branch;
+use App\Models\CashRegister;
+use App\Models\Establishment;
+use App\Models\GymCheckin;
+use App\Models\GymMembership;
+use App\Models\GymPlan;
+use App\Models\Invoice;
+use App\Models\Party;
+use App\Models\User;
+use App\Services\GymMemberships;
+use App\Support\Addons;
+use Carbon\CarbonImmutable;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Tests\TestCase;
+
+/** النادي الرياضي (TAS-3615): الباقات، والاشتراك والتمديد من نقطة البيع، والمرتجع، والتجميد وفكّه، والتعويض، والدخول بالرمز */
+class GymMembershipsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    private Establishment $est;
+
+    private CashRegister $register;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        $this->withoutMiddleware(ThrottleRequests::class);
+        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->est = $this->owner->establishment;
+        $this->register = CashRegister::whereHas('openSession')->firstOrFail();
+    }
+
+    protected function tearDown(): void
+    {
+        CarbonImmutable::setTestNow();
+        parent::tearDown();
+    }
+
+    private function plan(array $extra = []): GymPlan
+    {
+        $this->actingAs($this->owner)->post(route('gym.plans.store'), $extra + ['name' => 'شهري', 'name_en' => 'Monthly', 'category' => 'رجال', 'gender' => 'male',
+            'period' => 1, 'period_unit' => 'month', 'price' => 300, 'freeze_days' => 10, 'freeze_times' => 2, 'is_active' => 1, 'online' => 1])
+            ->assertRedirect()->assertSessionHasNoErrors();
+
+        return GymPlan::latest('id')->firstOrFail();
+    }
+
+    private function member(string $name = 'خالد العتيبي'): Party
+    {
+        return Party::create(['establishment_id' => $this->est->id, 'name' => $name, 'phone' => '05'.random_int(10000000, 99999999), 'is_customer' => true]);
+    }
+
+    private function sell(GymPlan $plan, ?Party $party, float $qty = 1)
+    {
+        return $this->actingAs($this->owner)->postJson(route('pos.store'), [
+            'cash_register_id' => $this->register->id, 'party_id' => $party?->id,
+            'items' => [['product_id' => $plan->product_id, 'quantity' => $qty]],
+            'payments' => [['method' => 'cash', 'amount' => round((float) $plan->price * $qty, 2)]],
+        ]);
+    }
+
+    private function today(): CarbonImmutable
+    {
+        return GymMemberships::today();
+    }
+
+    public function test_plan_is_a_service_item_and_pos_sale_subscribes_then_extends_in_the_same_category(): void
+    {
+        $plan = $this->plan();
+        $this->assertSame('service', $plan->product->type);
+        $this->assertSame(300.0, (float) $plan->product->price);
+        $this->assertSame('شهر', $plan->periodLabel());
+
+        $party = $this->member();
+        $this->sell($plan, $party)->assertCreated();
+        $m = GymMembership::where('party_id', $party->id)->sole();
+        $this->assertSame('pos', $m->source);
+        $this->assertSame($this->today()->toDateString(), $m->starts_on->toDateString());
+        $this->assertSame($plan->endFrom($this->today())->toDateString(), $m->ends_on->toDateString());
+        $this->assertSame('active', $m->state());
+        $this->assertSame(10, $m->freeze_days_total);
+        $this->assertSame(10, strlen($m->number));
+
+        // باقة ربع سنوية من الفئة نفسها: تمديد للعضوية نفسها بعد نهايتها، لا عضوية جديدة
+        $quarter = $this->plan(['name' => 'ربع سنوي', 'period' => 3, 'price' => 800, 'freeze_days' => 15]);
+        $end = CarbonImmutable::parse($m->ends_on->toDateString());
+        $this->sell($quarter, $party)->assertCreated();
+        $this->assertSame(1, GymMembership::where('party_id', $party->id)->count());
+        $m->refresh();
+        $this->assertSame($quarter->endFrom($end->addDay())->toDateString(), $m->ends_on->toDateString());
+        $this->assertSame($quarter->id, $m->gym_plan_id);
+        $this->assertSame(25, $m->freeze_days_total);
+        $this->assertSame(['extended', 'created'], $m->logs()->pluck('action')->all());
+
+        // فئة أخرى (نساء): عضوية مستقلة
+        $women = $this->plan(['name' => 'شهري', 'category' => 'نساء', 'gender' => 'female']);
+        $this->sell($women, $party)->assertCreated();
+        $this->assertSame(2, GymMembership::where('party_id', $party->id)->count());
+    }
+
+    public function test_sale_without_a_customer_is_refused_and_return_cancels_or_reverses_the_extension(): void
+    {
+        $plan = $this->plan();
+        $this->sell($plan, null)->assertUnprocessable()->assertJsonValidationErrors('party_id');
+        $this->assertSame(0, GymMembership::count());
+
+        $party = $this->member();
+        $first = Invoice::findOrFail($this->sell($plan, $party)->assertCreated()->json('id'));
+        $m = GymMembership::where('party_id', $party->id)->sole();
+        $endAfterFirst = $m->ends_on->toDateString();
+        $second = Invoice::findOrFail($this->sell($plan, $party)->assertCreated()->json('id'));
+        $this->assertNotSame($endAfterFirst, $m->fresh()->ends_on->toDateString());
+
+        // مرتجع التمديد: تعود النهاية كما كانت، والعضوية تبقى
+        $this->actingAs($this->owner)->post(route('invoices.returns', $second), [
+            'cash_register_id' => $this->register->id, 'items' => [['invoice_item_id' => $second->items->first()->id, 'quantity' => 1]], 'refund' => ['method' => 'cash'],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame($endAfterFirst, $m->fresh()->ends_on->toDateString());
+        $this->assertSame('active', $m->fresh()->status);
+
+        // مرتجع الاشتراك الأول: تُلغى العضوية
+        $this->actingAs($this->owner)->post(route('invoices.returns', $first), [
+            'cash_register_id' => $this->register->id, 'items' => [['invoice_item_id' => $first->items->first()->id, 'quantity' => 1]], 'refund' => ['method' => 'cash'],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('cancelled', $m->fresh()->state());
+    }
+
+    public function test_freeze_pushes_the_end_respects_the_balance_and_early_unfreeze_returns_unused_days(): void
+    {
+        $plan = $this->plan(['freeze_days' => 10, 'freeze_times' => 1]);
+        $party = $this->member();
+        $this->sell($plan, $party)->assertCreated();
+        $m = GymMembership::where('party_id', $party->id)->sole();
+        $end = CarbonImmutable::parse($m->ends_on->toDateString());
+
+        // أكثر من الرصيد مرفوض
+        $this->actingAs($this->owner)->post(route('gym.freeze', $m), ['from' => $this->today()->toDateString(), 'days' => 11])->assertSessionHasErrors('days');
+        $this->actingAs($this->owner)->post(route('gym.freeze', $m), ['from' => $this->today()->toDateString(), 'days' => 7])->assertSessionHasNoErrors();
+        $m->refresh();
+        $this->assertSame('frozen', $m->state());
+        $this->assertSame($end->addDays(7)->toDateString(), $m->ends_on->toDateString());
+        $this->assertSame(3, $m->freezeDaysLeft());
+
+        // الدخول مرفوض أثناء التجميد
+        $c = app(GymMemberships::class)->checkin($this->est, GymMemberships::qrPayload($m), null, $this->owner);
+        $this->assertFalse($c->allowed);
+        $this->assertSame('frozen', $c->reason);
+
+        // بعد يومين يفك التجميد: تعود خمسة أيام (اليوم الثالث حتى السابع)
+        CarbonImmutable::setTestNow(now()->addDays(2));
+        $this->actingAs($this->owner)->post(route('gym.unfreeze', $m))->assertSessionHasNoErrors();
+        $m->refresh();
+        $this->assertSame('active', $m->state());
+        $this->assertSame($end->addDays(2)->toDateString(), $m->ends_on->toDateString());
+        $this->assertSame(2, $m->freeze_days_used);
+        // مرة التجميد الوحيدة استُخدمت
+        $this->actingAs($this->owner)->post(route('gym.freeze', $m), ['from' => GymMemberships::today()->toDateString(), 'days' => 1])->assertSessionHasErrors('days');
+        // والإدارة تتجاوز الرصيد
+        $this->actingAs($this->owner)->post(route('gym.freeze', $m), ['from' => GymMemberships::today()->toDateString(), 'days' => 1, 'override' => 1])->assertSessionHasNoErrors();
+        $this->assertSame(['frozen', 'unfrozen', 'frozen', 'created'], $m->logs()->pluck('action')->all());
+    }
+
+    public function test_compensation_cancel_and_reactivate_are_logged_with_the_user(): void
+    {
+        $plan = $this->plan();
+        $party = $this->member();
+        $this->sell($plan, $party)->assertCreated();
+        $m = GymMembership::where('party_id', $party->id)->sole();
+        $end = CarbonImmutable::parse($m->ends_on->toDateString());
+
+        $this->actingAs($this->owner)->post(route('gym.compensate', $m), ['days' => 3])->assertSessionHasErrors('note');
+        $this->actingAs($this->owner)->post(route('gym.compensate', $m), ['days' => 3, 'note' => 'صيانة المسبح'])->assertSessionHasNoErrors();
+        $this->assertSame($end->addDays(3)->toDateString(), $m->fresh()->ends_on->toDateString());
+        $log = $m->logs()->first();
+        $this->assertSame(['compensated', 3, $this->owner->id, 'صيانة المسبح'], [$log->action, $log->days, $log->user_id, $log->note]);
+
+        $this->actingAs($this->owner)->post(route('gym.cancel', $m), ['reason' => 'طلب المشترك'])->assertSessionHasNoErrors();
+        $this->assertSame('cancelled', $m->fresh()->state());
+        $this->actingAs($this->owner)->post(route('gym.reactivate', $m))->assertSessionHasNoErrors();
+        $this->assertSame('active', $m->fresh()->state());
+    }
+
+    public function test_reception_scan_accepts_the_rotating_code_counts_one_visit_a_day_and_refuses_bad_states(): void
+    {
+        $plan = $this->plan(['visits' => 2]);
+        $party = $this->member('نورة السبيعي');
+        $this->sell($plan, $party)->assertCreated();
+        $m = GymMembership::where('party_id', $party->id)->sole();
+
+        $this->actingAs($this->owner)->get(route('gym.reception'))->assertOk()->assertSee(__('الاستقبال والدخول'));
+        $ok = $this->actingAs($this->owner)->postJson(route('gym.scan'), ['code' => GymMemberships::qrPayload($m)])->assertOk();
+        $ok->assertJson(['allowed' => true, 'counted' => true, 'member' => ['name' => 'نورة السبيعي', 'number' => $m->number]]);
+        // دخول ثانٍ في اليوم نفسه مسموح ولا يُحسب زيارة
+        $this->actingAs($this->owner)->postJson(route('gym.scan'), ['code' => $m->number])->assertJson(['allowed' => true, 'counted' => false]);
+        $this->assertSame(1, $m->fresh()->visits_used);
+
+        // رمز قديم (قبل 5 دقائق) مرفوض: لقطة شاشة لا تصلح
+        $old = GymMemberships::qrPayload($m, time() - 300);
+        $this->actingAs($this->owner)->postJson(route('gym.scan'), ['code' => $old])->assertJson(['allowed' => false]);
+        $this->assertSame('code', GymCheckin::latest('id')->first()->reason);
+
+        // الرقم الثابت يُرفض إذا أوقفته الإعدادات
+        $this->actingAs($this->owner)->put(route('gym.settings'), ['member_freeze' => 1, 'online' => 1])->assertSessionHasNoErrors();
+        $this->actingAs($this->owner)->postJson(route('gym.scan'), ['code' => $m->number])->assertJson(['allowed' => false]);
+
+        // اليوم التالي: الزيارة الثانية، ثم استُنفد الرصيد
+        CarbonImmutable::setTestNow(now()->addDay());
+        $this->travel(1)->days();
+        $this->actingAs($this->owner)->postJson(route('gym.scan'), ['code' => GymMemberships::qrPayload($m)])->assertJson(['allowed' => true, 'counted' => true]);
+        $this->assertSame('exhausted', $m->fresh()->state());
+        $this->travel(1)->days();
+        CarbonImmutable::setTestNow(now());
+        $this->actingAs($this->owner)->postJson(route('gym.scan'), ['code' => GymMemberships::qrPayload($m)])->assertJson(['allowed' => false]);
+
+        $this->actingAs($this->owner)->postJson(route('gym.scan'), ['code' => '1234567890'])->assertJson(['allowed' => false, 'member' => null]);
+    }
+
+    public function test_branch_limited_plan_refuses_other_branches_and_expired_membership_is_refused(): void
+    {
+        $main = Branch::where('establishment_id', $this->est->id)->orderBy('id')->firstOrFail();
+        $other = Branch::create(['establishment_id' => $this->est->id, 'name' => 'فرع الشمال', 'code' => 'N'.random_int(100, 999)]);
+        $plan = $this->plan(['branch_ids' => [$main->id]]);
+        $party = $this->member();
+        $this->sell($plan, $party)->assertCreated();
+        $m = GymMembership::where('party_id', $party->id)->sole();
+
+        $gym = app(GymMemberships::class);
+        $this->assertTrue($gym->checkin($this->est, GymMemberships::qrPayload($m), $main->id, $this->owner)->allowed);
+        $c = $gym->checkin($this->est, GymMemberships::qrPayload($m), $other->id, $this->owner);
+        $this->assertSame([false, 'branch'], [$c->allowed, $c->reason]);
+
+        $m->update(['ends_on' => $this->today()->subDay()->toDateString()]);
+        $c = $gym->checkin($this->est, $m->number, $main->id, $this->owner);
+        $this->assertSame([false, 'expired'], [$c->allowed, $c->reason]);
+
+        // شراء باقة بعد الانتهاء: يبدأ من اليوم برصيد جديد
+        $this->sell($plan, $party)->assertCreated();
+        $m->refresh();
+        $this->assertSame($this->today()->toDateString(), $m->starts_on->toDateString());
+        $this->assertSame('active', $m->state());
+    }
+
+    public function test_manual_member_pages_and_scoping(): void
+    {
+        $plan = $this->plan();
+        $party = $this->member();
+        $this->actingAs($this->owner)->post(route('gym.store'), ['party_id' => $party->id, 'plan' => $plan->public_id,
+            'starts_on' => $this->today()->subDays(10)->toDateString(), 'note' => 'منقول من النظام السابق'])->assertRedirect()->assertSessionHasNoErrors();
+        $m = GymMembership::where('party_id', $party->id)->sole();
+        $this->assertSame('manual', $m->source);
+        $this->assertSame($this->today()->subDays(10)->toDateString(), $m->starts_on->toDateString());
+
+        $this->actingAs($this->owner)->get(route('gym.index'))->assertOk()->assertSee($party->name);
+        $this->actingAs($this->owner)->get(route('gym.index', ['q' => $m->number]))->assertOk()->assertSee($party->name);
+        $this->actingAs($this->owner)->get(route('gym.show', $m))->assertOk()->assertSee($m->number)->assertSee('منقول من النظام السابق');
+        $this->actingAs($this->owner)->get(route('gym.plans'))->assertOk()->assertSee('شهري');
+        $this->actingAs($this->owner)->post(route('gym.checkin', $m))->assertSessionHasNoErrors();
+        $this->actingAs($this->owner)->get(route('gym.checkins'))->assertOk()->assertSee($party->name);
+
+        // منشأة أخرى لا ترى العضوية ولا يقبل استقبالها رقمها
+        $intruder = User::where('establishment_id', '!=', $this->est->id)->get()->first(fn ($u) => $u->can('settings'));
+        $this->assertNotNull($intruder);
+        Addons::enableFor($intruder->establishment, 'gym');
+        $this->actingAs($intruder)->get(route('gym.show', $m))->assertNotFound();
+        $this->actingAs($intruder)->post(route('gym.freeze', $m), ['from' => $this->today()->toDateString(), 'days' => 1])->assertNotFound();
+        $this->actingAs($intruder)->postJson(route('gym.scan'), ['code' => $m->number])->assertJson(['allowed' => false, 'member' => null]);
+    }
+}

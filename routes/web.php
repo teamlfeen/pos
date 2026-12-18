@@ -52,6 +52,8 @@ use App\Http\Controllers\DeviceSetupController;
 use App\Http\Controllers\DigitalDeliveryController;
 use App\Http\Controllers\DigitalGoodsController;
 use App\Http\Controllers\DiscountCardController;
+use App\Http\Controllers\GymController;
+use App\Http\Controllers\GymPlanController;
 use App\Http\Controllers\DiscountNetworkController;
 use App\Http\Controllers\DiscountPublicController;
 use App\Http\Controllers\DisplayScreenController;
@@ -1439,6 +1441,32 @@ Route::middleware('auth')->group(function () {
                 Route::post('/cancel', 'cancel')->name('cancel');
                 Route::get('/whatsapp', 'whatsapp')->name('whatsapp');
                 Route::post('/uses/{use}/void', 'voidUse')->whereNumber('use')->middleware('can:settings')->name('uses.void');
+            });
+        });
+    });
+    // النادي الرياضي (إضافة gym، TAS-3615): المشتركون والاستقبال للموظف، والباقات والإعدادات للإعدادات
+    Route::prefix('gym')->name('gym.')->group(function () {
+        Route::controller(GymPlanController::class)->middleware('can:settings')->group(function () {
+            Route::get('/plans', 'index')->name('plans');
+            Route::post('/plans', 'store')->name('plans.store');
+            Route::put('/plans/{plan}', 'update')->wherePublicId('plan')->name('plans.update');
+            Route::delete('/plans/{plan}', 'destroy')->wherePublicId('plan')->name('plans.destroy');
+            Route::put('/settings', 'settings')->name('settings');
+        });
+        Route::controller(GymController::class)->middleware('can:sell')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->name('store');
+            Route::get('/reception', 'reception')->name('reception');
+            Route::post('/reception/scan', 'scan')->name('scan');
+            Route::get('/checkins', 'checkins')->name('checkins');
+            Route::prefix('{membership}')->where(['membership' => '[a-z0-9]{20}'])->group(function () {
+                Route::get('/', 'show')->name('show');
+                Route::post('/freeze', 'freeze')->name('freeze');
+                Route::post('/unfreeze', 'unfreeze')->name('unfreeze');
+                Route::post('/compensate', 'compensate')->name('compensate');
+                Route::post('/cancel', 'cancel')->name('cancel');
+                Route::post('/reactivate', 'reactivate')->name('reactivate');
+                Route::post('/checkin', 'manualCheckin')->name('checkin');
             });
         });
     });

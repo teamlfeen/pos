@@ -907,6 +907,8 @@ class StorePayments
             app(DigitalGoods::class)->deliverOrder($order);
             // بطاقات الخصم (TAS-2984) تصدر فور الدفع
             app(DiscountCards::class)->fromOrder($order);
+            // اشتراكات النادي الرياضي وتمديدها من بوابة المشتركين (TAS-3615)
+            app(GymMemberships::class)->fromOrder($order);
             if ($p->mode === 'platform') {
                 $label = self::label($p).' — '.$order->number;
                 StoreWalletEntry::create(['establishment_id' => $p->establishment_id, 'online_payment_id' => $p->id, 'online_order_id' => $order->id, 'kind' => 'payment', 'amount' => $p->amount, 'description' => $label]);

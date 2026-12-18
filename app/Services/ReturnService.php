@@ -170,6 +170,9 @@ class ReturnService
                 } elseif ($item->product?->type === 'service' && DiscountCards::planFor($item->product)) {
                     // بطاقة الخصم (TAS-2984): تُلغى بطاقات الكمية المرتجعة
                     app(DiscountCards::class)->returnItem($item, (float) $line['quantity'], $user);
+                } elseif ($item->product?->type === 'service' && GymMemberships::planFor($item->product)) {
+                    // باقة النادي (TAS-3615): تُلغى العضوية التي أنشأها السطر، أو يُطرح التمديد الذي أضافه
+                    app(GymMemberships::class)->returnItem($item, (float) $line['quantity'], $user);
                 } elseif ($item->components) {
                     // الطقم: ترجع مكوناته حسب نسختها وقت البيع
                     $factor = (float) $item->unit_factor ?: 1;

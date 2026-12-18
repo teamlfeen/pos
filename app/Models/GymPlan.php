@@ -1,0 +1,100 @@
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\HasPublicId;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/** باقة اشتراك في النادي الرياضي (TAS-3615): الفئة والمدة والسعر وحد الزيارات والتجميد والفروع، وتُباع بصنف خدمة */
+class GymPlan extends Model
+{
+    use HasPublicId;
+
+    public const UNITS = ['day' => 'يوم', 'week' => 'أسبوع', 'month' => 'شهر', 'year' => 'سنة'];
+
+    public const GENDERS = ['any' => 'الجميع', 'male' => 'رجال', 'female' => 'نساء'];
+
+    protected $guarded = ['id'];
+
+    protected $attributes = ['is_active' => true, 'online' => true, 'period' => 1, 'period_unit' => 'month', 'gender' => 'any', 'sort' => 0,
+        'freeze_days' => 0, 'freeze_times' => 0, 'pt_sessions' => 0];
+
+    protected function casts(): array
+    {
+        return ['price' => 'decimal:2', 'is_active' => 'boolean', 'online' => 'boolean', 'branch_ids' => 'array',
+            'period' => 'integer', 'visits' => 'integer', 'freeze_days' => 'integer', 'freeze_times' => 'integer', 'pt_sessions' => 'integer'];
+    }
+
+    public function product(): BelongsTo
+    {
+        return $this->belongsTo(Product::class);
+    }
+
+    public function memberships(): HasMany
+    {
+        return $this->hasMany(GymMembership::class);
+    }
+
+    public function displayName(): string
+    {
+        return app()->getLocale() === 'en' && $this->name_en ? $this->name_en : $this->name;
+    }
+
+    public function displayCategory(): ?string
+    {
+        return app()->getLocale() === 'en' && $this->category_en ? $this->category_en : $this->category;
+    }
+
+    /** آخر يوم في المدة إذا بدأت في $start */
+    public function endFrom(CarbonImmutable $start): CarbonImmutable
+    {
+        $n = max(1, (int) $this->period);
+
+        $end = match ($this->period_unit) {
+            'day' => $start->addDays($n),
+            'week' => $start->addWeeks($n),
+            'year' => $start->addYearsNoOverflow($n),
+            default => $start->addMonthsNoOverflow($n),
+        };
+
+        return $end->subDay();
+    }
+
+    /** صيغ العدد: [واحد، مثنى، جمع 3-10، تمييز 11-99 منصوب، مئة فأكثر] */
+    public const COUNT_FORMS = [
+        'day' => ['يوم', 'يومان', ':n أيام', ':n يومًا', ':n يوم'],
+        'week' => ['أسبوع', 'أسبوعان', ':n أسابيع', ':n أسبوعًا', ':n أسبوع'],
+        'month' => ['شهر', 'شهران', ':n أشهر', ':n شهرًا', ':n شهر'],
+        'year' => ['سنة', 'سنتان', ':n سنوات', ':n سنة', ':n سنة'],
+    ];
+
+    /** «شهر»، «3 أشهر»، «سنة»، «10 أيام» */
+    public function periodLabel(): string
+    {
+        return self::countLabel((int) $this->period, $this->period_unit);
+    }
+
+    public static function countLabel(int $n, string $unit): string
+    {
+        $f = self::COUNT_FORMS[$unit] ?? self::COUNT_FORMS['day'];
+        $n = max(1, $n);
+        $r = $n % 100;
+        $form = match (true) {
+            $n === 1 => $f[0],
+            $n === 2 => $f[1],
+            $r >= 3 && $r <= 10 => $f[2],
+            $r >= 11 => $f[3],
+            default => $f[4],
+        };
+
+        return __($form, ['n' => $n]);
+    }
+
+    public function allowsBranch(?int $branchId): bool
+    {
+        return ! $branchId || empty($this->branch_ids) || in_array($branchId, array_map('intval', $this->branch_ids), true);
+    }
+}

@@ -239,6 +239,12 @@ class SaleService
 
                     continue;
                 }
+                // باقة النادي الرياضي (TAS-3615): اشتراك جديد للمشترك أو تمديد عضويته القائمة في الفئة نفسها
+                if ($product->type === 'service' && GymMemberships::planFor($product)) {
+                    app(GymMemberships::class)->fromSale($invoice, $item, $product, $user);
+
+                    continue;
+                }
                 if ($product->isBundle() || $product->isMade()) {
                     // الطقم والمحضَّر عند البيع يخصمان مكوناتهما (والتكلفة تدخل القيد من حركاتها)، والمحضَّر بلا وصفة لا حركة له
                     foreach ($product->components as $c) {

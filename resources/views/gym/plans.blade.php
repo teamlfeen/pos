@@ -1,0 +1,93 @@
+{{-- باقات النادي الرياضي وإعداداته (TAS-3615): مجمّعة بالفئة، ولكل باقة مدتها وسعرها ورصيدها وفروعها وصنف بيعها --}}
+@php
+    $cur = \App\Support\Currency::symbol($est->currency);
+    $money = fn ($v) => rtrim(rtrim(number_format((float) $v, 2), '0'), '.');
+    $blank = ['period' => 1, 'period_unit' => 'month', 'gender' => 'any', 'price' => 0, 'freeze_days' => 0, 'freeze_times' => 0, 'pt_sessions' => 0, 'sort' => 0, 'is_active' => 1, 'online' => 1];
+@endphp
+<x-layouts.app :title="__('الباقات والإعدادات')">
+    <x-slot:actions>
+        <button type="button" class="btn btn-primary" onclick='openForm("dlg-plan", @json($blank))'>+ {{ __('باقة') }}</button>
+    </x-slot:actions>
+    @include('gym._nav')
+
+    <div class="grid gap-4 lg:grid-cols-[1fr_22rem]">
+        <div class="space-y-4">
+            @forelse ($plans->groupBy(fn ($p) => $p->category ?? '') as $category => $group)
+                <div class="card !p-0">
+                    <div class="flex items-center gap-2 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
+                        <span class="font-bold">{{ $category !== '' ? $group->first()->displayCategory() : __('بلا فئة') }}</span>
+                        <span class="text-xs text-slate-500">{{ __('شراء باقة من الفئة نفسها يمدّد عضوية المشترك فيها') }}</span>
+                    </div>
+                    @foreach ($group as $p)
+                        <div @class(['flex flex-wrap items-center gap-3 border-b border-slate-100 px-5 py-3 last:border-0 dark:border-slate-800', 'opacity-60' => ! $p->is_active])>
+                            <div class="min-w-0 flex-1">
+                                <div class="font-semibold">{{ $p->displayName() }}
+                                    @unless ($p->is_active)<span class="badge">{{ __('موقوفة') }}</span>@endunless
+                                    @if ($p->gender !== 'any')<span class="badge">{{ __(\App\Models\GymPlan::GENDERS[$p->gender]) }}</span>@endif
+                                </div>
+                                <div class="mt-0.5 flex flex-wrap gap-x-3 text-sm text-slate-500">
+                                    <span>{{ $p->periodLabel() }}</span>
+                                    <span>{{ $p->visits ? __(':n زيارة', ['n' => $p->visits]) : __('زيارات بلا حد') }}</span>
+                                    @if ($p->freeze_days)<span>{{ __('تجميد :d على :t', ['d' => \App\Models\GymPlan::countLabel($p->freeze_days, 'day'), 't' => trans_choice('{1} مرة|{2} مرتين|[3,10] :count مرات|[11,*] :count مرة', $p->freeze_times)]) }}</span>@endif
+                                    @if ($p->pt_sessions)<span>{{ __(':n جلسة مع مدرب', ['n' => $p->pt_sessions]) }}</span>@endif
+                                    @if ($p->branch_ids)<span>{{ $branches->whereIn('id', $p->branch_ids)->pluck('name')->join('، ') }}</span>@endif
+                                    @unless ($p->online)<span>{{ __('لا تُباع في البوابة') }}</span>@endunless
+                                    <span>{{ __('النشطة: :n', ['n' => $p->active_count]) }}</span>
+                                    @if ($p->product)<span>{{ __('صنف البيع:') }} <span dir="ltr">{{ $p->product->sku }}</span></span>@endif
+                                </div>
+                            </div>
+                            <div class="font-bold tabular-nums">{{ $money($p->price) }} {{ $cur }}</div>
+                            <div class="flex gap-1.5">
+                                <button type="button" class="btn btn-ghost !py-1.5" onclick='openForm("dlg-plan", {{ json_encode($p->only(["name", "name_en", "category", "category_en", "gender", "period", "period_unit", "price", "visits", "freeze_days", "freeze_times", "pt_sessions", "description", "description_en", "sort"]) + ["branch_ids" => $p->branch_ids ?? [], "is_active" => $p->is_active ? 1 : 0, "online" => $p->online ? 1 : 0]) }}, {{ json_encode(route("gym.plans.update", $p)) }})'>{{ __('تعديل') }}</button>
+                                <form method="POST" action="{{ route('gym.plans.destroy', $p) }}" onsubmit="return confirm(@js(__('حذف الباقة؟')))">@csrf @method('DELETE')<button class="btn btn-ghost !py-1.5 !text-rose-600">{{ __('حذف') }}</button></form>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @empty
+                <div class="card text-center">
+                    <div class="font-bold">{{ __('ابدأ بباقات النادي') }}</div>
+                    <p class="mx-auto mt-1 max-w-lg text-sm text-slate-500">{{ __('مثل «رجال — شهري» و«رجال — سنوي» و«نساء — ربع سنوي». لكل باقة صنف يُباع من نقطة البيع وبوابة المشتركين، فتُنشأ العضوية أو تُمدَّد تلقائيًا.') }}</p>
+                </div>
+            @endforelse
+        </div>
+
+        <form method="POST" action="{{ route('gym.settings') }}" class="card h-fit space-y-3">@csrf @method('PUT')
+            <div class="font-bold">{{ __('إعدادات النادي') }}</div>
+            <label class="fd-check"><input type="hidden" name="static_number" value="0"><input type="checkbox" name="static_number" value="1" @checked($settings['static_number'])><span><span class="block font-medium">{{ __('قبول رقم العضوية الثابت') }}</span><span class="text-xs text-slate-500">{{ __('من بطاقة Apple Wallet وGoogle Wallet. أطفئه ليُقبل الرمز المتجدد من البوابة وحده، فلا تصلح لقطة الشاشة ولا مشاركة البطاقة.') }}</span></span></label>
+            <label class="fd-check"><input type="hidden" name="member_freeze" value="0"><input type="checkbox" name="member_freeze" value="1" @checked($settings['member_freeze'])><span><span class="block font-medium">{{ __('المشترك يجمّد عضويته من البوابة') }}</span><span class="text-xs text-slate-500">{{ __('في حدود رصيد التجميد في باقته.') }}</span></span></label>
+            <label class="fd-check"><input type="hidden" name="online" value="0"><input type="checkbox" name="online" value="1" @checked($settings['online'])><span><span class="block font-medium">{{ __('الاشتراك والتمديد من البوابة') }}</span><span class="text-xs text-slate-500">{{ __('الدفع الإلكتروني، والعضوية تُنشأ أو تُمدَّد فور الدفع.') }}</span></span></label>
+            <button class="btn btn-primary w-full">{{ __('حفظ') }}</button>
+        </form>
+    </div>
+
+    <x-form-dialog id="dlg-plan" :label="__('باقة')" :action="route('gym.plans.store')" wide>
+        <div class="fd-sec">{{ __('الباقة') }}</div>
+        <div><label class="label" for="gp-name">{{ __('الاسم') }}</label><input id="gp-name" name="name" class="input" required maxlength="120" placeholder="{{ __('شهري') }}"></div>
+        <div><label class="label" for="gp-en">{{ __('الاسم بالإنجليزية') }}</label><input id="gp-en" name="name_en" class="input" dir="ltr" maxlength="120" placeholder="Monthly"></div>
+        <div><label class="label" for="gp-cat">{{ __('الفئة') }}</label><input id="gp-cat" name="category" class="input" maxlength="60" list="gp-cats" placeholder="{{ __('رجال، نساء، ذهبي…') }}">
+            <datalist id="gp-cats">@foreach ($categories as $c)<option value="{{ $c }}">@endforeach</datalist></div>
+        <div><label class="label" for="gp-caten">{{ __('الفئة بالإنجليزية') }}</label><input id="gp-caten" name="category_en" class="input" dir="ltr" maxlength="60"></div>
+        <div><label class="label" for="gp-gender">{{ __('المشتركون') }}</label><select id="gp-gender" name="gender" class="input">@foreach (\App\Models\GymPlan::GENDERS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+        <div><label class="label" for="gp-price">{{ __('السعر') }} ({{ $cur }})</label><input id="gp-price" name="price" type="number" step="0.01" min="0" class="input tabular-nums" required></div>
+        <div><label class="label" for="gp-period">{{ __('المدة') }}</label>
+            <div class="flex gap-2"><input id="gp-period" name="period" type="number" min="1" max="730" class="input w-24 tabular-nums" required>
+                <select name="period_unit" class="input" aria-label="{{ __('وحدة المدة') }}">@foreach (\App\Models\GymPlan::UNITS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div></div>
+        <div><label class="label" for="gp-sort">{{ __('الترتيب') }}</label><input id="gp-sort" name="sort" type="number" min="0" class="input tabular-nums"></div>
+
+        <div class="fd-sec">{{ __('الرصيد') }}</div>
+        <div><label class="label" for="gp-visits">{{ __('حد الزيارات') }}</label><input id="gp-visits" name="visits" type="number" min="1" class="input tabular-nums" placeholder="{{ __('بلا حد') }}"><p class="mt-1 text-xs text-slate-500">{{ __('تُحسب زيارة واحدة في اليوم مهما تكرر الدخول.') }}</p></div>
+        <div><label class="label" for="gp-pt">{{ __('جلسات مع مدرب') }}</label><input id="gp-pt" name="pt_sessions" type="number" min="0" class="input tabular-nums"></div>
+        <div><label class="label" for="gp-fd">{{ __('أيام التجميد') }}</label><input id="gp-fd" name="freeze_days" type="number" min="0" max="365" class="input tabular-nums"></div>
+        <div><label class="label" for="gp-ft">{{ __('مرات التجميد') }}</label><input id="gp-ft" name="freeze_times" type="number" min="0" max="20" class="input tabular-nums"></div>
+
+        <div class="fd-sec">{{ __('الفروع والبيع') }}</div>
+        <div class="sm:col-span-2"><span class="label">{{ __('الفروع المسموحة') }}</span>
+            <div class="flex flex-wrap gap-x-4 gap-y-1.5">@foreach ($branches as $b)<label class="flex items-center gap-2 text-sm"><input type="checkbox" name="branch_ids[]" value="{{ $b->id }}"> {{ $b->name }}</label>@endforeach</div>
+            <p class="mt-1 text-xs text-slate-500">{{ __('بلا اختيار = كل الفروع.') }}</p></div>
+        <div><label class="label" for="gp-desc">{{ __('الوصف') }}</label><textarea id="gp-desc" name="description" rows="2" class="input" maxlength="500"></textarea></div>
+        <div><label class="label" for="gp-descen">{{ __('الوصف بالإنجليزية') }}</label><textarea id="gp-descen" name="description_en" rows="2" class="input" dir="ltr" maxlength="500"></textarea></div>
+        <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1"> {{ __('متاحة للبيع') }}</label>
+        <label class="flex items-center gap-2 text-sm"><input type="hidden" name="online" value="0"><input type="checkbox" name="online" value="1"> {{ __('تُباع في بوابة المشتركين') }}</label>
+    </x-form-dialog>
+</x-layouts.app>

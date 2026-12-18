@@ -1,0 +1,465 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Establishment;
+use App\Models\GymCheckin;
+use App\Models\GymMembership;
+use App\Models\GymMembershipLog;
+use App\Models\GymPlan;
+use App\Models\Invoice;
+use App\Models\InvoiceItem;
+use App\Models\OnlineOrder;
+use App\Models\Party;
+use App\Models\Product;
+use App\Models\User;
+use App\Support\Addons;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * نشاط النادي الرياضي (TAS-3615): الباقات وأصناف بيعها، والاشتراك من نقطة البيع والمتجر ويدويًا، والتمديد (شراء باقة من الفئة نفسها
+ * والعضوية قائمة يضيف مدتها بعد نهايتها)، وأيام التعويض، والتجميد وفكّه برد الأيام غير المستخدمة، والإلغاء والمرتجع، ورمز الدخول
+ * المتجدد كل 30 ثانية، والدخول عند الاستقبال بزيارة واحدة محسوبة في اليوم. كل عملية على العضوية تُكتب في سجلها.
+ */
+class GymMemberships
+{
+    /** static_number: يُقبل رقم العضوية الثابت (بطاقة المحفظة) عند الاستقبال؛ member_freeze: يجمّد المشترك من البوابة؛ online: البيع والتمديد من البوابة */
+    public const DEFAULTS = ['static_number' => true, 'member_freeze' => true, 'online' => true];
+
+    /** مدة رمز الدخول بالثواني، ويُقبل الرمز السابق والتالي لتأخر الشاشة أو الساعة */
+    public const CODE_STEP = 30;
+
+    public static function on(?Establishment $est): bool
+    {
+        return Addons::on($est, 'gym');
+    }
+
+    public static function settings(Establishment $est): array
+    {
+        $s = (array) ($est->settings['gym'] ?? []) + self::DEFAULTS;
+
+        return array_map(fn ($v) => (bool) $v, array_intersect_key($s, self::DEFAULTS));
+    }
+
+    public static function today(): CarbonImmutable
+    {
+        return GymMembership::today();
+    }
+
+    // ───────────────────────── الباقات وأصناف البيع ─────────────────────────
+
+    /** صنف البيع للباقة (خدمة بسعرها)، يُنشأ أول مرة ويتحدّث معها */
+    public function syncProduct(GymPlan $plan): Product
+    {
+        $name = $plan->category ? $plan->category.' — '.$plan->name : $plan->name;
+        $en = $plan->name_en ? ($plan->category_en ? $plan->category_en.' — '.$plan->name_en : $plan->name_en) : null;
+        $attrs = ['name' => __('اشتراك').' '.$name, 'name_en' => $en ? 'Membership '.$en : null, 'price' => $plan->price,
+            'description' => $plan->description, 'is_active' => (bool) ($plan->is_active ?? true), 'no_discount' => false];
+        if ($plan->product_id && ($p = Product::withTemplates()->withTrashed()->find($plan->product_id))) {
+            $p->trashed() && $p->restore();
+            $p->fill($attrs)->isDirty() && $p->save();
+
+            return $p;
+        }
+        $p = Product::create($attrs + ['establishment_id' => $plan->establishment_id, 'sku' => 'GYM-'.strtoupper(Str::random(6)), 'type' => 'service', 'cost' => 0,
+            'is_sellable' => true, 'is_purchasable' => false]);
+        $plan->forceFill(['product_id' => $p->id])->saveQuietly();
+
+        return $p;
+    }
+
+    public static function planFor(Product $product): ?GymPlan
+    {
+        return $product->type === 'service' ? GymPlan::where('establishment_id', $product->establishment_id)->where('product_id', $product->id)->first() : null;
+    }
+
+    // ───────────────────────── الاشتراك والتمديد ─────────────────────────
+
+    /** رقم من 10 خانات (9 عشوائية ورمز Luhn)، فريد في المنصة، يُقرأ بقارئ الباركود */
+    public static function newNumber(): string
+    {
+        do {
+            $body = (string) random_int(1, 9).str_pad((string) random_int(0, 99999999), 8, '0', STR_PAD_LEFT);
+            $number = $body.GiftCardService::luhn($body);
+        } while (GymMembership::where('number', $number)->exists());
+
+        return $number;
+    }
+
+    /**
+     * عضوية المشترك (غير الملغاة) في فئة الباقة، وهي التي يمدّدها شراء باقة جديدة من الفئة. والمنتهية تتجدد بالرقم نفسه
+     * وبطاقة المحفظة نفسها، فتبدأ من يوم الشراء برصيد جديد، وسجلها يحفظ ما قبلها.
+     */
+    public static function current(Party $party, ?string $category): ?GymMembership
+    {
+        return GymMembership::where('establishment_id', $party->establishment_id)->where('party_id', $party->id)->where('status', 'active')
+            ->whereHas('plan', fn ($q) => $category === null ? $q->whereNull('category') : $q->where('category', $category))
+            ->orderByDesc('ends_on')->first();
+    }
+
+    /**
+     * اشتراك بالباقة: يمدّد العضوية القائمة في الفئة نفسها، أو يُنشئ عضوية جديدة.
+     *
+     * @param  array{starts_on?: ?string, branch_id?: ?int, source?: string, by?: string, note?: ?string}  $d
+     * @param  array{invoice_id?: ?int, invoice_item_id?: ?int, online_order_id?: ?int, online_order_item_id?: ?int}  $ref
+     */
+    public function subscribe(GymPlan $plan, Party $party, array $d, ?User $user, array $ref = []): GymMembership
+    {
+        if ($party->establishment_id !== $plan->establishment_id) {
+            throw ValidationException::withMessages(['party_id' => __('العميل من منشأة أخرى.')]);
+        }
+        if (empty($d['starts_on']) && ($m = self::current($party, $plan->category))) {
+            return $this->extend($m, $plan, $user, $ref, $d['by'] ?? 'staff', $d['note'] ?? null);
+        }
+
+        return DB::transaction(function () use ($plan, $party, $d, $user, $ref) {
+            $start = CarbonImmutable::parse($d['starts_on'] ?? self::today()->toDateString())->startOfDay();
+            $m = GymMembership::create([
+                'establishment_id' => $plan->establishment_id, 'gym_plan_id' => $plan->id, 'party_id' => $party->id, 'branch_id' => $d['branch_id'] ?? null,
+                'number' => self::newNumber(), 'token' => Str::random(43),
+                'starts_on' => $start->toDateString(), 'ends_on' => $plan->endFrom($start)->toDateString(), 'status' => 'active',
+                'visits_total' => $plan->visits, 'freeze_days_total' => $plan->freeze_days, 'freeze_times_total' => $plan->freeze_times,
+                'pt_sessions_left' => $plan->pt_sessions, 'source' => $d['source'] ?? 'manual', 'issued_by' => $user?->id,
+                ...array_intersect_key($ref, array_flip(['invoice_id', 'invoice_item_id', 'online_order_id', 'online_order_item_id'])),
+            ]);
+            $this->log($m, 'created', $user, ['days' => null, 'ends_before' => null, 'ends_after' => $m->ends_on, 'gym_plan_id' => $plan->id,
+                'invoice_id' => $ref['invoice_id'] ?? null, 'online_order_id' => $ref['online_order_id'] ?? null, 'by' => $d['by'] ?? 'staff', 'note' => $d['note'] ?? null]);
+
+            return $m;
+        });
+    }
+
+    /** تمديد بباقة: مدتها تبدأ بعد نهاية العضوية (أو من اليوم إن انتهت)، ويُضاف رصيدها، وتصير الباقة الحالية للعضوية */
+    public function extend(GymMembership $m, GymPlan $plan, ?User $user, array $ref = [], string $by = 'staff', ?string $note = null): GymMembership
+    {
+        if ($m->status === 'cancelled') {
+            throw ValidationException::withMessages(['membership' => __('العضوية ملغاة.')]);
+        }
+
+        return DB::transaction(function () use ($m, $plan, $user, $ref, $by, $note) {
+            $m = GymMembership::lockForUpdate()->findOrFail($m->id);
+            $today = self::today();
+            $before = CarbonImmutable::parse($m->ends_on->toDateString());
+            $expired = $before->lessThan($today);
+            $from = $expired ? $today : $before->addDay();
+            $after = $plan->endFrom($from);
+            $m->fill([
+                'gym_plan_id' => $plan->id, 'ends_on' => $after->toDateString(),
+                // منتهية: يبدأ رصيد جديد؛ قائمة: يُضاف رصيد الباقة إلى ما بقي (بلا حد في أيٍّ منهما = بلا حد)
+                'visits_total' => $plan->visits === null || (! $expired && $m->visits_total === null) ? null : ($expired ? $plan->visits : $m->visits_total + $plan->visits),
+                'visits_used' => $expired ? 0 : $m->visits_used,
+                'freeze_days_total' => ($expired ? 0 : $m->freeze_days_total) + $plan->freeze_days,
+                'freeze_days_used' => $expired ? 0 : $m->freeze_days_used,
+                'freeze_times_total' => ($expired ? 0 : $m->freeze_times_total) + $plan->freeze_times,
+                'freezes_used' => $expired ? 0 : $m->freezes_used,
+                'pt_sessions_left' => $m->pt_sessions_left + $plan->pt_sessions,
+                ...($expired ? ['starts_on' => $today->toDateString()] : []),
+            ])->save();
+            $days = $expired ? (int) $today->diffInDays($after) + 1 : (int) $before->diffInDays($after);
+            $this->log($m, 'extended', $user, ['days' => $days, 'ends_before' => $before, 'ends_after' => $after, 'gym_plan_id' => $plan->id,
+                'invoice_id' => $ref['invoice_id'] ?? null, 'online_order_id' => $ref['online_order_id'] ?? null, 'by' => $by, 'note' => $note]);
+            $this->refreshPass($m);
+
+            return $m;
+        });
+    }
+
+    /** أيام تعويض بقرار الإدارة (عطل في النادي، إغلاق، شكوى) تُضاف إلى النهاية */
+    public function compensate(GymMembership $m, int $days, string $note, ?User $user): GymMembership
+    {
+        if ($days < 1 || $days > 365) {
+            throw ValidationException::withMessages(['days' => __('أيام التعويض بين 1 و365.')]);
+        }
+        if ($m->status === 'cancelled') {
+            throw ValidationException::withMessages(['membership' => __('العضوية ملغاة.')]);
+        }
+        $before = CarbonImmutable::parse($m->ends_on->toDateString());
+        $m->update(['ends_on' => $before->addDays($days)->toDateString()]);
+        $this->log($m, 'compensated', $user, ['days' => $days, 'ends_before' => $before, 'ends_after' => $m->ends_on, 'note' => $note]);
+        $this->refreshPass($m);
+
+        return $m;
+    }
+
+    // ───────────────────────── التجميد ─────────────────────────
+
+    /**
+     * تجميد من تاريخ بعدد أيام: النهاية تتأخر بقدرها، وفي حدود رصيد الأيام والمرات (الإدارة تتجاوز الحد بـ $override).
+     */
+    public function freeze(GymMembership $m, string $from, int $days, ?User $user, string $by = 'staff', ?string $note = null, bool $override = false): GymMembership
+    {
+        $today = self::today();
+        $start = CarbonImmutable::parse($from)->startOfDay();
+        $fail = fn (string $msg) => throw ValidationException::withMessages(['days' => $msg]);
+        if ($m->status === 'cancelled' || $m->ends_on->toDateString() < $today->toDateString()) {
+            $fail(__('لا يمكن تجميد عضوية منتهية أو ملغاة.'));
+        }
+        if ($m->hasFreeze()) {
+            $fail(__('على العضوية تجميد قائم. فكّه أولًا.'));
+        }
+        if ($days < 1) {
+            $fail(__('أيام التجميد يوم واحد على الأقل.'));
+        }
+        if ($start->lessThan($today) || $start->toDateString() > $m->ends_on->toDateString()) {
+            $fail(__('يبدأ التجميد من اليوم حتى نهاية العضوية.'));
+        }
+        if (! $override) {
+            if ($m->freezesLeft() < 1) {
+                $fail(__('استُخدمت كل مرات التجميد في هذا الاشتراك.'));
+            }
+            if ($days > $m->freezeDaysLeft()) {
+                $fail(__('المتاح للتجميد :n فقط.', ['n' => GymPlan::countLabel($m->freezeDaysLeft(), 'day')]));
+            }
+        }
+        $before = CarbonImmutable::parse($m->ends_on->toDateString());
+        $m->update(['frozen_from' => $start->toDateString(), 'frozen_until' => $start->addDays($days - 1)->toDateString(), 'ends_on' => $before->addDays($days)->toDateString(),
+            'freeze_days_used' => $m->freeze_days_used + $days, 'freezes_used' => $m->freezes_used + 1]);
+        $this->log($m, 'frozen', $user, ['days' => $days, 'ends_before' => $before, 'ends_after' => $m->ends_on, 'by' => $by,
+            'note' => trim(__('من :a إلى :b', ['a' => $m->frozen_from->format('Y-m-d'), 'b' => $m->frozen_until->format('Y-m-d')]).($note ? ' — '.$note : ''))]);
+        $this->refreshPass($m);
+
+        return $m;
+    }
+
+    /** فك التجميد: الأيام غير المستخدمة تعود إلى الرصيد وتنقص من النهاية، والتجميد الذي لم يبدأ لا تُحسب مرته */
+    public function unfreeze(GymMembership $m, ?User $user, string $by = 'staff'): GymMembership
+    {
+        if (! $m->hasFreeze()) {
+            throw ValidationException::withMessages(['membership' => __('لا يوجد تجميد قائم.')]);
+        }
+        $today = self::today();
+        $from = CarbonImmutable::parse($m->frozen_from->toDateString());
+        $until = CarbonImmutable::parse($m->frozen_until->toDateString());
+        $started = $from->lessThanOrEqualTo($today);
+        $unused = (int) ($started ? $today : $from)->diffInDays($until) + 1;
+        $before = CarbonImmutable::parse($m->ends_on->toDateString());
+        $m->update([
+            'ends_on' => $before->subDays($unused)->toDateString(), 'freeze_days_used' => max(0, $m->freeze_days_used - $unused),
+            'freezes_used' => $started ? $m->freezes_used : max(0, $m->freezes_used - 1),
+            'frozen_from' => $started && $today->greaterThan($from) ? $m->frozen_from : null, 'frozen_until' => $started && $today->greaterThan($from) ? $today->subDay()->toDateString() : null,
+        ]);
+        $this->log($m, 'unfrozen', $user, ['days' => -$unused, 'ends_before' => $before, 'ends_after' => $m->ends_on, 'by' => $by]);
+        $this->refreshPass($m);
+
+        return $m;
+    }
+
+    // ───────────────────────── الإلغاء والمرتجع ─────────────────────────
+
+    public function cancel(GymMembership $m, string $reason, ?User $user): GymMembership
+    {
+        $m->update(['status' => 'cancelled', 'cancelled_at' => now(), 'cancel_reason' => mb_substr($reason, 0, 200)]);
+        $this->log($m, 'cancelled', $user, ['ends_before' => $m->ends_on, 'ends_after' => $m->ends_on, 'note' => $reason]);
+        $this->refreshPass($m);
+
+        return $m;
+    }
+
+    public function reactivate(GymMembership $m, ?User $user): GymMembership
+    {
+        $m->update(['status' => 'active', 'cancelled_at' => null, 'cancel_reason' => null]);
+        $this->log($m, 'reactivated', $user, ['ends_before' => $m->ends_on, 'ends_after' => $m->ends_on]);
+        $this->refreshPass($m);
+
+        return $m;
+    }
+
+    /** سطر فاتورة لصنف باقة: اشتراك أو تمديد لكل وحدة من الكمية، أو ربط ما نُفّذ عند دفع طلب المتجر بالفاتورة */
+    public function fromSale(Invoice $invoice, InvoiceItem $item, Product $product, ?User $user): Collection
+    {
+        if (! ($plan = self::planFor($product))) {
+            return collect();
+        }
+        if ($invoice->online_order_id && GymMembershipLog::where('online_order_id', $invoice->online_order_id)->exists()) {
+            GymMembershipLog::where('online_order_id', $invoice->online_order_id)->whereNull('invoice_id')->update(['invoice_id' => $invoice->id]);
+            GymMembership::where('online_order_id', $invoice->online_order_id)->whereNull('invoice_id')->update(['invoice_id' => $invoice->id, 'invoice_item_id' => $item->id]);
+
+            return collect();
+        }
+        $party = $invoice->party_id ? Party::where('establishment_id', $invoice->establishment_id)->find($invoice->party_id) : null;
+        if (! $party) {
+            throw ValidationException::withMessages(['party_id' => __('اختر المشترك (العميل) لبيع اشتراك النادي.')]);
+        }
+        $out = collect();
+        for ($i = 0; $i < max(1, (int) round((float) $item->quantity)); $i++) {
+            $out->push($this->subscribe($plan, $party, ['branch_id' => $invoice->branch_id, 'source' => 'pos'], $user,
+                ['invoice_id' => $invoice->id, 'invoice_item_id' => $item->id]));
+        }
+
+        return $out->unique('id')->values();
+    }
+
+    /** طلب المتجر (بوابة المشتركين) بعد تأكيد الدفع: الاشتراك أو التمديد فورًا، ويُربط بفاتورته عند الفوترة */
+    public function fromOrder(OnlineOrder $order): Collection
+    {
+        if (! $order->party_id || GymMembershipLog::where('online_order_id', $order->id)->exists()) {
+            return collect();
+        }
+        $order->loadMissing('items.product');
+        $party = Party::where('establishment_id', $order->establishment_id)->find($order->party_id);
+        $out = collect();
+        foreach ($order->items as $item) {
+            if (! $party || ! $item->product || ! ($plan = self::planFor($item->product))) {
+                continue;
+            }
+            for ($i = 0; $i < max(1, (int) round((float) $item->quantity)); $i++) {
+                $out->push($this->subscribe($plan, $party, ['branch_id' => $order->branch_id, 'source' => 'online', 'by' => 'member'], null,
+                    ['online_order_id' => $order->id, 'online_order_item_id' => $item->id]));
+            }
+        }
+
+        return $out->unique('id')->values();
+    }
+
+    /** مرتجع سطر الباقة: العضوية التي أنشأها تُلغى، والتمديد الذي أضافه يُطرح من النهاية */
+    public function returnItem(InvoiceItem $item, float $quantity, ?User $user): int
+    {
+        $n = 0;
+        $reason = __('مرتجع الفاتورة :n', ['n' => $item->invoice?->number]);
+        $logs = GymMembershipLog::where('invoice_id', $item->invoice_id)->whereIn('action', ['created', 'extended'])->whereNull('reversed_at')
+            ->whereHas('membership', fn ($q) => $q->where('status', 'active'))->latest('id')->limit(max(1, (int) round($quantity)))->get();
+        foreach ($logs as $log) {
+            $m = $log->membership;
+            $log->update(['reversed_at' => now()]);
+            if ($log->action === 'created') {
+                $this->cancel($m, $reason, $user);
+            } else {
+                $before = CarbonImmutable::parse($m->ends_on->toDateString());
+                $m->update(['ends_on' => $before->subDays((int) $log->days)->toDateString()]);
+                $this->log($m, 'returned', $user, ['days' => -(int) $log->days, 'ends_before' => $before, 'ends_after' => $m->ends_on, 'invoice_id' => $item->invoice_id, 'note' => $reason]);
+                $this->refreshPass($m);
+            }
+            $n++;
+        }
+
+        return $n;
+    }
+
+    // ───────────────────────── الدخول ─────────────────────────
+
+    /** رمز الدخول المتجدد (6 أرقام) لنافذة الوقت */
+    public static function code(GymMembership $m, ?int $at = null): string
+    {
+        $step = intdiv($at ?? time(), self::CODE_STEP);
+
+        return str_pad((string) (hexdec(substr(hash_hmac('sha256', $m->number.':'.$step, $m->token.config('app.key')), 0, 8)) % 1000000), 6, '0', STR_PAD_LEFT);
+    }
+
+    /** محتوى رمز QR في البوابة: الرقم والرمز المتجدد */
+    public static function qrPayload(GymMembership $m, ?int $at = null): string
+    {
+        return 'LG:'.$m->number.':'.self::code($m, $at);
+    }
+
+    public static function validCode(GymMembership $m, string $code, ?int $at = null): bool
+    {
+        $at ??= time();
+        foreach ([-2, -1, 0, 1] as $k) {
+            if (hash_equals(self::code($m, $at + $k * self::CODE_STEP), $code)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * يقرأ ما مسحه الاستقبال: «LG:رقم:رمز» من البوابة، أو الرقم الثابت من بطاقة المحفظة، أو رابط العضوية.
+     *
+     * @return array{0: ?GymMembership, 1: string, 2: bool} [العضوية، الطريقة، الرمز صحيح]
+     */
+    public static function resolve(Establishment $est, string $input): array
+    {
+        $input = trim($input);
+        $q = GymMembership::where('establishment_id', $est->id)->with(['plan', 'party']);
+        if (preg_match('/^LG:(\d{10}):(\d{6})$/i', $input, $mm)) {
+            $m = (clone $q)->where('number', $mm[1])->first();
+
+            return [$m, 'scan', $m && self::validCode($m, $mm[2])];
+        }
+        if (preg_match('#/gm/([A-Za-z0-9]{43})#', $input, $mm)) {
+            return [(clone $q)->where('token', $mm[1])->first(), 'scan', true];
+        }
+        $digits = preg_replace('/\D/', '', $input);
+        if (strlen($digits) === 10 && $digits === preg_replace('/\s/', '', $input)) {
+            return [(clone $q)->where('number', $digits)->first(), 'number', true];
+        }
+
+        return [null, 'number', false];
+    }
+
+    /** محاولة دخول: تُسجَّل دائمًا، والمسموحة الأولى في اليوم تُحسب زيارة */
+    public function checkin(Establishment $est, string $input, ?int $branchId, ?User $user): GymCheckin
+    {
+        [$m, $method, $codeOk] = self::resolve($est, $input);
+        $reason = match (true) {
+            ! $m => 'unknown',
+            ! $codeOk => 'code',
+            $method === 'number' && ! self::settings($est)['static_number'] => 'code',
+            default => null,
+        };
+        if ($m && ! $reason) {
+            $state = $m->state();
+            $reason = $state !== 'active' ? $state : (! $m->plan?->allowsBranch($branchId) ? 'branch' : null);
+        }
+
+        return $this->record($est, $m, $branchId, $user, $method, $reason);
+    }
+
+    /** دخول يدوي من ملف المشترك (نسي الجوال) بالتحقق نفسه */
+    public function manualCheckin(GymMembership $m, ?int $branchId, ?User $user): GymCheckin
+    {
+        $state = $m->state();
+        $reason = $state !== 'active' ? $state : (! $m->plan?->allowsBranch($branchId) ? 'branch' : null);
+
+        return $this->record($m->establishment, $m, $branchId, $user, 'manual', $reason);
+    }
+
+    private function record(Establishment $est, ?GymMembership $m, ?int $branchId, ?User $user, string $method, ?string $reason): GymCheckin
+    {
+        return DB::transaction(function () use ($est, $m, $branchId, $user, $method, $reason) {
+            $counted = false;
+            if ($m && ! $reason) {
+                $m = GymMembership::lockForUpdate()->find($m->id);
+                $start = now(config('app.display_timezone'))->startOfDay()->utc();
+                $counted = ! GymCheckin::where('gym_membership_id', $m->id)->where('allowed', true)->where('created_at', '>=', $start)->exists();
+                $m->forceFill(['last_checkin_at' => now(), 'visits_used' => $m->visits_used + (int) $counted])->save();
+            }
+            $c = GymCheckin::create(['establishment_id' => $est->id, 'gym_membership_id' => $m?->id, 'party_id' => $m?->party_id, 'branch_id' => $branchId,
+                'allowed' => ! $reason, 'reason' => $reason, 'counted' => $counted, 'method' => $method, 'user_id' => $user?->id, 'created_at' => now()]);
+            $c->setRelation('membership', $m?->loadMissing(['plan', 'party']));
+
+            return $c;
+        });
+    }
+
+    // ───────────────────────── مساعدات ─────────────────────────
+
+    private function log(GymMembership $m, string $action, ?User $user, array $d = []): GymMembershipLog
+    {
+        return GymMembershipLog::create(['gym_membership_id' => $m->id, 'action' => $action, 'user_id' => $user?->id, 'created_at' => now(),
+            'by' => $d['by'] ?? ($user ? 'staff' : 'system'), ...array_diff_key($d, ['by' => 1])]);
+    }
+
+    /** بطاقة المحفظة تتبع العضوية (تُضاف في مرحلة البوابة) */
+    private function refreshPass(GymMembership $m): void {}
+
+    /** أرقام لوحة النادي: النشطة، والمنتهية خلال 7 أيام، والمجمّدة، ودخول اليوم */
+    public function figures(Establishment $est): array
+    {
+        $today = self::today()->toDateString();
+        $base = GymMembership::where('establishment_id', $est->id)->where('status', 'active');
+        $start = now(config('app.display_timezone'))->startOfDay()->utc();
+
+        return [
+            'active' => (clone $base)->where('starts_on', '<=', $today)->where('ends_on', '>=', $today)->count(),
+            'expiring' => (clone $base)->whereBetween('ends_on', [$today, self::today()->addDays(7)->toDateString()])->count(),
+            'frozen' => (clone $base)->where('frozen_from', '<=', $today)->where('frozen_until', '>=', $today)->count(),
+            'today' => GymCheckin::where('establishment_id', $est->id)->where('allowed', true)->where('counted', true)->where('created_at', '>=', $start)->count(),
+        ];
+    }
+}
