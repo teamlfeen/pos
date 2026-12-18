@@ -117,6 +117,9 @@ class StoreCustomers
         if ($sandbox) {
             $party = self::customerByPhone($store->establishment_id, $phone);
             session()->put($party ? self::key($store->establishment_id, 'id') : self::VERIFIED, $party ? $party->id : $phone);
+            if ($party) {
+                app(Loyalty::class)->signup($party); // أول دخول للعميل في المتجر كأول ربط في الحساب الموحّد (مرة واحدة)
+            }
 
             return $party;
         }
@@ -141,6 +144,7 @@ class StoreCustomers
         if (self::sandbox($store)) {
             $party = Party::create(['establishment_id' => $store->establishment_id, 'kind' => 'individual', 'is_customer' => true,
                 'name' => trim($name), 'phone' => $phone, 'email' => $email ? strtolower($email) : null, 'notes' => 'من المتجر الإلكتروني']);
+            app(Loyalty::class)->signup($party); // مكافأة التسجيل (TAS-3374) في المتجر التجريبي كذلك
             session()->forget(self::VERIFIED);
             session()->put(self::key($store->establishment_id, 'id'), $party->id);
 

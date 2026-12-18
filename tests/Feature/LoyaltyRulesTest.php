@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\CustomerAccounts;
 use App\Services\Loyalty;
 use App\Services\ProductProof;
+use App\Services\StoreCustomers;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -127,6 +128,30 @@ class LoyaltyRulesTest extends TestCase
         $this->assertEquals(6, ProductProof::for($store, [$this->a->id])['loyalty']['rate']);
         $this->assertNull(ProductProof::for($store, [$this->b->id])['loyalty'], 'صنف بلا نقاط لا يعرض «اكسب نقاط»');
         $this->assertSame('الافتتاح', \App\Services\StorePageBlocks::loyalty($store)['boost']['name']);
+    }
+
+    public function test_signup_bonus_in_a_demo_store_for_a_new_and_an_existing_customer(): void
+    {
+        // متجر المنشأة التجريبية (try-store) يسجّل العميل في المنشأة مباشرة بلا حساب موحّد، والمكافأة تُمنح كذلك
+        $est = $this->owner->establishment;
+        $est->forceFill(['is_demo' => true])->save();
+        $this->configure(['signup_points' => 50]);
+        $store = OnlineStore::create(['require_login' => false, 'establishment_id' => $est->id, 'branch_id' => $this->register->branch_id,
+            'location_id' => $this->register->location_id, 'slug' => 'demo-rules', 'name' => 'متجر تجريبي', 'is_active' => true, 'pickup' => true]);
+
+        StoreCustomers::sendCode($store, '0550337401');
+        $this->assertNull(StoreCustomers::verify($store, '0550337401', '111111'));
+        $new = StoreCustomers::register($store, 'عميل جديد');
+        $this->assertSame(50, (int) $new->fresh()->loyalty_points);
+
+        // عميل نقطة البيع يدخل المتجر أول مرة: المكافأة مرة واحدة، ولا تتكرر في الدخول التالي
+        $this->customer->update(['phone' => '0555100200']);
+        foreach ([1, 2] as $_) {
+            StoreCustomers::sendCode($store, '0555100200');
+            StoreCustomers::verify($store, '0555100200', '111111');
+        }
+        $this->assertSame(1, LoyaltyTransaction::where('party_id', $this->customer->id)->where('type', 'signup')->count());
+        $this->assertBooks();
     }
 
     public function test_signup_bonus_once_per_customer_when_enabled(): void
