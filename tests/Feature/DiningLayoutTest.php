@@ -13,6 +13,7 @@ use App\Services\DiningLayout;
 use App\Services\MenuOrdering;
 use App\Support\Navigation;
 use Database\Seeders\DatabaseSeeder;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
@@ -192,19 +193,32 @@ class DiningLayoutTest extends TestCase
     public function test_migration_turns_areas_into_sections(): void
     {
         config(['database.connections.migtest' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '', 'foreign_key_constraints' => false]]);
-        $this->artisan('migrate', ['--database' => 'migtest', '--force' => true])->assertSuccessful();
-        $this->artisan('migrate:rollback', ['--database' => 'migtest', '--step' => 1, '--force' => true])->assertSuccessful();
+        // الجدول بشكله قبل الترحيل فقط (لا تُشغَّل كل الترحيلات: ذاكرة المجموعة الكاملة)
         $db = DB::connection('migtest');
-        $this->assertTrue($db->getSchemaBuilder()->hasColumn('dining_tables', 'area'));
-        $this->assertFalse($db->getSchemaBuilder()->hasTable('dining_floors'));
+        $schema = $db->getSchemaBuilder();
+        foreach (['establishments', 'branches'] as $parent) {
+            $schema->create($parent, fn (Blueprint $t) => $t->id());
+        }
+        $schema->create('dining_tables', function (Blueprint $t) {
+            $t->id();
+            $t->foreignId('establishment_id');
+            $t->foreignId('branch_id');
+            $t->string('name', 60);
+            $t->string('area', 60)->nullable();
+            $t->unsignedSmallInteger('seats')->default(4);
+            $t->unsignedInteger('sort')->default(0);
+            $t->boolean('is_active')->default(true);
+            $t->string('qr_token', 40)->nullable();
+            $t->timestamps();
+        });
         $row = fn ($branch, $name, $area, $sort) => ['establishment_id' => 1, 'branch_id' => $branch, 'name' => $name, 'area' => $area, 'seats' => 4, 'sort' => $sort, 'is_active' => 1, 'qr_token' => str_repeat((string) $sort, 32)];
         $db->table('dining_tables')->insert([
             $row(1, 'طاولة 1', 'الصالة', 1), $row(1, 'طاولة 2', 'قسم العائلات', 2), $row(1, 'طاولة 3', null, 3), $row(1, 'طاولة 4', 'قسم العائلات', 4),
             $row(2, 'A1', 'الجلسات الخارجية', 5),
         ]);
 
-        $this->artisan('migrate', ['--database' => 'migtest', '--force' => true])->assertSuccessful();
-        $this->assertFalse($db->getSchemaBuilder()->hasColumn('dining_tables', 'area'));
+        $this->artisan('migrate', ['--database' => 'migtest', '--path' => 'database/migrations/2027_04_17_000000_create_dining_floors_and_sections.php', '--force' => true])->assertSuccessful();
+        $this->assertFalse($schema->hasColumn('dining_tables', 'area'));
         $floors = $db->table('dining_floors')->orderBy('id')->get();
         $this->assertSame([[1, 'الصالة الرئيسية'], [2, 'الصالة الرئيسية']], $floors->map(fn ($f) => [(int) $f->branch_id, $f->name])->all());
         $sections = $db->table('dining_sections')->where('branch_id', 1)->orderBy('sort')->get();
