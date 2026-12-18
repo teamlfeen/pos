@@ -27,7 +27,7 @@
                     <span class="{{ OnlineOrder::TONES[$order->status] }} !text-sm">{{ $order->statusLabel() }}</span>@if ($order->isLate())<span class="badge badge-bad !text-sm">{{ __('متأخر عن مدة المنطقة') }}</span>@endif
                     <span class="badge">{{ __(OnlineOrder::FULFILMENTS[$order->fulfilment]) }}</span>
                     @if ($order->source)<span class="badge">{{ __(\App\Models\StoreIntegration::PROVIDERS[$order->source] ?? $order->source) }} <bdi>#{{ $order->external_number }}</bdi></span>@endif
-                    <span class="badge {{ $order->paid_online || $order->settledUpfront() ? 'badge-good' : '' }}" data-order-paid>{{ $order->paid_online && $order->payment_method ? __('مدفوع').' — '.$order->paymentLabel() : ($order->paid_online ? __('مدفوع في :store', ['store' => __(\App\Models\StoreIntegration::PROVIDERS[$order->source] ?? 'المتجر')]) : ($order->settledUpfront() ? __('مدفوع من الرصيد') : __('الدفع عند الاستلام'))) }}</span>
+                    <span class="badge {{ $order->paid_online || $order->settledUpfront() ? 'badge-good' : '' }}" data-order-paid>{{ $order->paid_online && $order->payment_method ? __('مدفوع').' — '.$order->paymentLabel() : ($order->paid_online ? __('مدفوع في :store', ['store' => __(\App\Models\StoreIntegration::PROVIDERS[$order->source] ?? 'المتجر')]) : ($order->settledUpfront() ? __('مدفوع من الرصيد') : ($order->status === 'pending_payment' && $payRequests->isNotEmpty() ? __('بانتظار الدفع — LFEEN Pay') : __('الدفع عند الاستلام')))) }}</span>
                     @if ($order->paid_online && $order->payment)
                         {{-- المحفظة التي استقبلت المبلغ (TAS-3067): حساب التاجر لدى المزود مباشرة، أو محفظة المنصة وتسويتها --}}
                         <span class="badge" data-pay-wallet="{{ $order->payment->mode === 'own' ? 'own' : 'platform' }}">{{ $order->payment->mode === 'own' ? __('إلى حسابك لدى المزوّد') : __('محفظة المنصة') }}</span>
@@ -400,6 +400,11 @@
                             <div class="text-xs text-slate-500">{{ __('يسجّله المندوب عادةً من تطبيقه. يدخل النقد في عهدته حتى يسلّمه إلى الصندوق من «عهدة المندوبين».') }}</div>
                         </form>
                     @endif
+                    @if ($order->status === 'pending_payment' && $payRequests->isNotEmpty())
+                        {{-- ينتظر دافع LFEEN Pay (مراجعة TAS-2824): لا تحصيل في الصندوق حتى يُدفع الرابط أو يُلغى الطلب، فلا يُدفع مرتين --}}
+                        <div class="border-t border-slate-200 pt-2 text-sm text-slate-500 dark:border-slate-800" data-await-pay>{{ __('ينتظر الطلب الدفع برابط LFEEN Pay. يصير جديدًا بعد الدفع، أو ألغِه من هنا.') }}</div>
+                    @endif
+                    @unless ($order->status === 'pending_payment')
                     <div @class(['border-t border-slate-200 pt-2 dark:border-slate-800', 'hidden' => $order->status === 'preorder'])>
                         <div class="mb-1 text-xs text-slate-500">{{ __('التسليم والتحصيل يصدر فاتورة بالأسعار نفسها من صندوق الفرع:') }}</div>
                         @forelse ($registers as $r)
@@ -408,6 +413,7 @@
                             <div class="text-sm text-amber-700 dark:text-amber-300">{{ __('افتح وردية على صندوق في :branch للتحصيل.', ['branch' => $order->branch->name]) }}</div>
                         @endforelse
                     </div>
+                    @endunless
                     <button type="button" class="btn btn-ghost w-full text-rose-600" onclick="document.getElementById('dlg-cancel').showModal()">{{ __('إلغاء الطلب') }}</button>
                 </div>
             @endif

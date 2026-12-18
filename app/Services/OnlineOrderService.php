@@ -12,6 +12,7 @@ use App\Models\FinancialAccount;
 use App\Models\Invoice;
 use App\Models\Location;
 use App\Models\OnlineOrder;
+use App\Models\OnlinePayment;
 use App\Models\OnlineStore;
 use App\Models\OnlineStoreZone;
 use App\Models\OrderUpload;
@@ -591,6 +592,13 @@ class OnlineOrderService
     {
         // العميل يلغي قبل أن يبدأ التجهيز فقط، أما الإلغاء من المتجر الخارجي (زد/سلة) فيسري على أي طلب لم يُفوتر
         $from = $user || $external ? ['new', 'preorder', 'accepted', 'ready', 'out_for_delivery'] : ['new', 'preorder', 'pending_payment'];
+        // طلب LFEEN Pay ينتظر دافعه يلغيه التاجر أيضًا، ومعه رابطه (مراجعة TAS-2824)، إلا أثناء تأكيد دفعة بدأها الدافع
+        if ($user && $order->status === 'pending_payment' && $order->payRequests()->exists()) {
+            if (OnlinePayment::where('online_order_id', $order->id)->where('status', 'pending')->exists()) {
+                throw ValidationException::withMessages(['order' => __('دفعة لهذا الطلب قيد التأكيد الآن. انتظر نتيجتها ثم ألغِ الطلب إن لزم.')]);
+            }
+            $from[] = 'pending_payment';
+        }
         // الطلب الذي لم يُدفع بعد ليس التزامًا على المتجر، فيلغيه العميل أيًّا كانت السياسة
         if (! $user && ! $external && $order->status !== 'pending_payment' && ! $order->store->customer_cancel_order) {
             throw ValidationException::withMessages(['order' => __('سياسة المتجر لا تسمح بإلغاء الطلب من هنا — تواصل مع المتجر.')]);

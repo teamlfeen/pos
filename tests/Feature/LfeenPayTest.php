@@ -203,6 +203,33 @@ class LfeenPayTest extends TestCase
         $this->get(route('store.lfeen', $req->token))->assertSee('data-lfeen-pay="cancelled"', false);
     }
 
+    /** مراجعة TAS-2824 (18/12): التاجر يلغي طلب LFEEN Pay الذي ينتظر الدفع ومعه رابطه، ولا تحصيل في الصندوق قبل الدفع */
+    public function test_merchant_cancels_an_order_awaiting_payment_and_cannot_collect_it_at_the_register(): void
+    {
+        $this->place('card')->assertCreated();
+        $order = OnlineOrder::latest('id')->first();
+        $this->actingAs($this->owner)->post(route('online-orders.lfeen-pay', $order))->assertRedirect();
+        $req = PayRequest::sole();
+
+        $html = $this->get(route('online-orders.show', $order))->assertOk()->assertSee('بانتظار الدفع — LFEEN Pay')->assertSee('data-await-pay', false)->getContent();
+        $this->assertDoesNotMatchRegularExpression('#<a href="[^"]*online='.$order->id.'"#', $html);
+        $this->assertMatchesRegularExpression('#data-order-paid>بانتظار الدفع — LFEEN Pay</span>#u', $html);
+
+        // دفعة بدأها الدافع ولم تُؤكَّد بعد: لا يُلغى الطلب تحتها
+        $this->post(route('store.lfeen.start', $req->token), ['method' => 'card', 'brand' => 'mada'])->assertRedirect();
+        $pay = OnlinePayment::where('online_order_id', $order->id)->sole();
+        $pay->update(['status' => 'pending']);
+        $this->post(route('online-orders.action', [$order, 'cancel']), ['reason' => 'لم يدفع'])->assertSessionHasErrors('order');
+        $this->assertSame('pending_payment', $order->fresh()->status);
+        $pay->update(['status' => 'failed']);
+
+        $this->post(route('online-orders.action', [$order, 'cancel']), ['reason' => 'لم يدفع'])->assertSessionHasNoErrors();
+        $this->assertSame(['cancelled', 'store'], [$order->fresh()->status, $order->fresh()->cancelled_by]);
+        $this->assertSame('cancelled', $req->fresh()->status);
+        auth()->logout();
+        $this->get(route('store.lfeen', $req->token))->assertSee('data-lfeen-pay="cancelled"', false);
+    }
+
     public function test_another_establishment_cannot_create_links_for_the_order(): void
     {
         $this->place('card')->assertCreated();
