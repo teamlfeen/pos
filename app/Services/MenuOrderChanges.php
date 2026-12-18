@@ -391,7 +391,7 @@ class MenuOrderChanges
         ];
     }
 
-    /** للإيصال: العرض المفتوح، وهل يعدّل العميل الآن، وسجل التعديلات المقبولة */
+    /** للإيصال: العرض المفتوح، وهل يعدّل العميل الآن، وسجل التعديلات التي قُرّرت (المقبولة والمرفوضة) */
     public static function forReceipt(TableRequest $req, string $token): array
     {
         $open = self::open($req);
@@ -406,7 +406,7 @@ class MenuOrderChanges
             'until' => $can ? self::customerUntil($req)->tz($tz)->format('H:i') : null,
             'items' => $can ? array_values($req->items ?? []) : [], 'at' => ((array) $req->contact)['at'] ?? null,
             'slots' => $can ? MenuOrdering::slots($req->branch, $req->service) : [],
-            'history' => MenuOrderChange::where(['table_request_id' => $req->id, 'status' => 'accepted'])->orderBy('id')->get()->map(fn ($c) => self::payload($c))->all(),
+            'history' => MenuOrderChange::where('table_request_id', $req->id)->whereIn('status', ['accepted', 'rejected'])->orderBy('id')->get()->map(fn ($c) => self::payload($c))->all(),
         ];
     }
 
@@ -420,6 +420,12 @@ class MenuOrderChanges
         $t = Carbon::createFromFormat('Y-m-d H:i', $at, $tz);
 
         return MenuOrdering::dayLabel($t, now()->tz($tz)).' '.$t->format('H:i');
+    }
+
+    /** أُلغي الطلب لأن العميل رفض اقتراح المطعم (reject يلغي الطلب في هذه الحالة وحدها) */
+    public static function cancelledByCustomer(TableRequest $req): bool
+    {
+        return MenuOrderChange::where(['table_request_id' => $req->id, 'proposed_by' => 'merchant', 'status' => 'rejected'])->exists();
     }
 
     /** للواجهة (نقطة البيع والإيصال) */

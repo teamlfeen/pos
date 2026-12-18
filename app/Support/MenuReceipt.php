@@ -26,6 +26,8 @@ class MenuReceipt
             // انتهت مهلة رابط الدفع (TAS-3401): لا يبقى «بانتظار الدفع» وقد صار الدفع غير ممكن
             $r->status === MenuPayments::UNPAID => self::payOpen($r) ? ['unpaid', __('بانتظار الدفع')] : ['expired', __('انتهت مهلة الدفع')],
             $r->status === 'rejected' && ! $r->handled_by && $r->pay_request_id => ['rejected', __('لم يكتمل الدفع')],
+            // رفض العميل اقتراح المطعم فأُلغي الطلب (TAS-3403): الإلغاء منه لا من المطعم
+            ($r->status === 'rejected' || $o?->status === 'cancelled') && \App\Services\MenuOrderChanges::cancelledByCustomer($r) => ['rejected', __('أُلغي الطلب برفضك التعديل')],
             $r->status === 'rejected' || $o?->status === 'cancelled' => ['rejected', __('اعتذر المطعم عن الطلب')],
             $o?->status === 'paid' => ['paid', __('مدفوع ومكتمل')],
             $ready => ['ready', match ($r->service) {

@@ -1842,5 +1842,6 @@
     ":n متغيرات": ":n variants",
     ":n متغيرًا": ":n variants",
     ":n متغير": ":n variants",
-    "من :n": "From :n"
+    "من :n": "From :n",
+    "بانتظار دفع العميل للفرق حتى :t": "Waiting for the customer to pay the difference until :t"
 }

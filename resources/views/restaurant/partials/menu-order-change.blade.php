@@ -39,6 +39,7 @@
         <p class="mt-2 text-sm font-semibold">
             @if (abs($diff) < 0.005) {{ __('لا يتغير المبلغ.') }}
             @elseif ($changes['paid'] && $diff < 0) {{ __('يُرد إليك :a إلى وسيلة الدفع نفسها عند القبول.', ['a' => $money(-$diff)]) }}
+            @elseif ($open['status'] === 'awaiting_payment') {{ $mine ? __('وافق المطعم على تعديلك. ادفع الفرق :a لتأكيده.', ['a' => $money($diff)]) : __('قبلت التعديل. ادفع الفرق :a لتأكيده.', ['a' => $money($diff)]) }}
             @elseif ($changes['paid']) {{ __('تدفع الفرق :a بعد القبول.', ['a' => $money($diff)]) }}
             @else {{ __('الإجمالي الجديد :a يُدفع عند الاستلام.', ['a' => $money($a['total'])]) }} @endif
         </p>
@@ -95,12 +96,13 @@
 
 @if ($changes['history'])
     <section class="rc-card mb-3 rounded-2xl border border-slate-200 bg-white p-4 text-sm dark:border-slate-800 dark:bg-slate-900">
-        <h2 class="mb-2 font-bold">{{ __('عُدّل الطلب') }}</h2>
+        <h2 class="mb-2 font-bold">{{ collect($changes['history'])->contains('status', 'rejected') ? __('سجل التعديلات') : __('عُدّل الطلب') }}</h2>
         <ol class="space-y-2">
             @foreach ($changes['history'] as $h)
                 <li class="border-s-2 border-slate-300 ps-3 dark:border-slate-700">
                     <div class="text-xs text-slate-500 dark:text-slate-400">{{ $h['by'] === 'merchant' ? __('باقتراح المطعم') : __('بطلب منك') }} · <span dir="ltr">{{ \Illuminate\Support\Carbon::parse($h['decided_at'])->tz(config('app.display_timezone'))->format('Y-m-d H:i') }}</span></div>
                     <div>{{ $h['summary'] }}</div>
+                    @if ($h['status'] === 'rejected')<div class="text-xs font-semibold">{{ $h['by'] === 'merchant' ? __('رفضتَ هذا الاقتراح، فأُلغي الطلب.') : __('رفض المطعم هذا الطلب، وبقي الطلب كما كان.') }}</div>@endif
                     @if ($h['refunded'])<div class="text-xs">{{ __('رُد :a إلى وسيلة الدفع', ['a' => $money($h['refunded'])]) }}</div>@endif
                 </li>
             @endforeach

@@ -21070,5 +21070,10 @@
     "متغير واحد": "1 variant",
     "متغيران": "2 variants",
     ":n متغيرات": ":n variants",
-    ":n متغيرًا": ":n variants"
+    ":n متغيرًا": ":n variants",
+    "أُلغي الطلب برفضك التعديل": "Cancelled because you declined the change",
+    "وافق المطعم على تعديلك. ادفع الفرق :a لتأكيده.": "The restaurant approved your change. Pay the difference of :a to confirm it.",
+    "قبلت التعديل. ادفع الفرق :a لتأكيده.": "You accepted the change. Pay the difference of :a to confirm it.",
+    "رفضتَ هذا الاقتراح، فأُلغي الطلب.": "You declined this proposal, so the order was cancelled.",
+    "رفض المطعم هذا الطلب، وبقي الطلب كما كان.": "The restaurant declined this request, and the order stayed as it was."
 }

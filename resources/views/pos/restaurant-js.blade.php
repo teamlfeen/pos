@@ -230,12 +230,14 @@
             function changeStrip(o) {
                 const c = o.menu_change, x = c.open;
                 if (!x) return `<button type="button" data-chg-new="${o.id}" class="btn btn-ghost !py-1.5 text-sm">${__('اقتراح تعديل')}</button>`;
-                const mine = x.by === 'merchant';
-                return `<div class="rounded-lg border border-slate-900 p-2 text-sm dark:border-white" data-chg="${o.id}">
-                    <div class="flex items-center justify-between gap-2"><b>${mine ? (x.status === 'awaiting_payment' ? __('بانتظار دفع العميل للفرق') : __('اقتراحك بانتظار موافقة العميل')) : __('طلب تعديل من العميل')}</b>
+                // بعد قبول تعديل فيه زيادة على طلب مدفوع: ينتظر دفع العميل للفرق حتى المهلة، فلا قبول ولا رفض مرة أخرى
+                const mine = x.by === 'merchant', paying = x.status === 'awaiting_payment';
+                const until = new Date(x.expires_at).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'});
+                return `<div class="rounded-lg border border-slate-900 p-2 text-sm dark:border-white" data-chg="${o.id}" data-chg-status="${esc(x.status)}">
+                    <div class="flex items-center justify-between gap-2"><b>${paying ? __('بانتظار دفع العميل للفرق حتى :t').replace(':t', until) : mine ? __('اقتراحك بانتظار موافقة العميل') : __('طلب تعديل من العميل')}</b>
                     <span class="badge tabular-nums">${x.diff > 0 ? '+' : ''}${money(x.diff)}</span></div>
                     <p class="mt-1 text-xs text-slate-600 dark:text-slate-300">${esc(x.summary)}${x.reason ? ' — ' + esc(x.reason) : ''}</p>
-                    <div class="mt-2 flex gap-2">${mine ? `<button type="button" data-chg-act="cancel" class="btn btn-ghost !py-1 text-sm">${__('سحب الاقتراح')}</button>`
+                    <div class="mt-2 flex gap-2">${paying && !mine ? '' : mine ? `<button type="button" data-chg-act="cancel" class="btn btn-ghost !py-1 text-sm">${__('سحب الاقتراح')}</button>`
                         : `<button type="button" data-chg-act="accept" class="btn btn-primary flex-1 !py-1 text-sm">${__('قبول التعديل')}</button><button type="button" data-chg-act="reject" class="btn btn-ghost !py-1 text-sm">${__('رفض')}</button>`}</div></div>`;
             }
             async function changeAct(o, act) {

@@ -160,6 +160,9 @@ class MenuOrderChangesTest extends TestCase
         $c->refresh();
         $this->assertSame('awaiting_payment', $c->status);
         $this->assertSame('60.00', $req->fresh()->total); // لم يُطبّق قبل الدفع
+        // الإيصال يقول إن القبول تم وبقي دفع الفرق، لا «بعد القبول»
+        $this->get(route('branch.menu.receipt', [$this->register->branch->menu_token, $req->public_id]))->assertOk()
+            ->assertSee('قبلت التعديل. ادفع الفرق 10.00 لتأكيده.')->assertDontSee('تدفع الفرق 10.00 بعد القبول.');
         $pay = PayRequest::findOrFail($c->pay_request_id);
         $this->assertSame(['menu_change', '10.00'], [$pay->purpose, $pay->amount]);
         $this->payByCard($pay);
@@ -182,6 +185,11 @@ class MenuOrderChangesTest extends TestCase
         $this->assertSame('cancelled', RestaurantOrder::findOrFail($req->restaurant_order_id)->status);
         $this->assertEqualsWithDelta(60, (float) $p->fresh()->refunded_amount, 0.001);
         $this->assertSame(0, Invoice::where('establishment_id', $this->owner->establishment_id)->count());
+        // الإلغاء برفض العميل لا يُنسب إلى المطعم، والرفض في سجل التعديلات
+        auth()->logout();
+        $this->get(route('branch.menu.receipt', [$this->register->branch->menu_token, $req->public_id]))->assertOk()
+            ->assertSee('أُلغي الطلب برفضك التعديل')->assertDontSee('اعتذر المطعم عن الطلب')
+            ->assertSee('سجل التعديلات')->assertSee('رفضتَ هذا الاقتراح، فأُلغي الطلب.');
         $this->artisan('accounting:check')->assertSuccessful();
     }
 
@@ -285,5 +293,23 @@ class MenuOrderChangesTest extends TestCase
         $this->actingAs($stranger)->postJson(route('restaurant.changes.decide', [$c->id, 'cancel']), ['register' => $reg->id])->assertNotFound();
         $this->actingAs($stranger)->postJson(route('restaurant.requests.change', $req), ['register' => $reg->id, 'items' => [['product_id' => $this->burger->id, 'quantity' => 3]], 'reason' => 'x'])->assertNotFound();
         $this->assertSame('pending', $c->fresh()->status);
+    }
+
+    public function test_the_merchant_accepts_a_larger_customer_change_on_a_paid_order_and_waits_for_the_difference(): void
+    {
+        $req = $this->scheduled(true);
+        $this->enable(['customer' => 1, 'until' => 60]);
+        auth()->logout();
+        $this->postJson(route('branch.menu.change', [$this->register->branch->menu_token, $req->public_id]), [
+            'items' => [['product_id' => $this->burger->id, 'quantity' => 3]]])->assertOk();
+        $c = MenuOrderChange::sole();
+        $this->actingAs($this->owner)->postJson(route('restaurant.changes.decide', [$c->id, 'accept']), ['register' => $this->register->id])->assertOk();
+        $this->assertSame('awaiting_payment', $c->fresh()->status);
+        // لوحة نقطة البيع تأخذ حالة العرض فتعرض «بانتظار دفع العميل» بلا قبول ورفض
+        $this->assertSame('awaiting_payment', MenuOrderChanges::form($req->fresh())['open']['status']);
+        $this->postJson(route('restaurant.changes.decide', [$c->id, 'accept']), ['register' => $this->register->id])->assertUnprocessable();
+        auth()->logout();
+        $this->get(route('branch.menu.receipt', [$this->register->branch->menu_token, $req->public_id]))->assertOk()
+            ->assertSee('وافق المطعم على تعديلك. ادفع الفرق 30.00 لتأكيده.')->assertSee('ادفع الفرق لتأكيد التعديل');
     }
 }
