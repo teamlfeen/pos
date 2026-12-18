@@ -203,7 +203,9 @@ class PlatformHosts
         if ($ok && $purpose === 'fit') {
             $rest = substr($request->path(), strlen($seg));
 
-            return '/s/'.$seg.match ($rest) { '' => '/membership', '/'.Brand::FIT_STORE => '', default => $rest };
+            return '/s/'.$seg.match ($rest) {
+                '' => '/membership', '/'.Brand::FIT_STORE => '', default => $rest
+            };
         }
 
         return $ok ? (['menu' => '/m/', 'maps' => '/b/'][$purpose] ?? '/s/').ltrim($request->path(), '/') : null;

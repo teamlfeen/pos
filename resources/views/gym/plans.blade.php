@@ -52,13 +52,27 @@
             @endforelse
         </div>
 
-        <form method="POST" action="{{ route('gym.settings') }}" class="card h-fit space-y-3">@csrf @method('PUT')
+        <div class="h-fit space-y-4">
+        {{-- رابط بوابة المشتركين (TAS-3617): fit.lfeen.com/{slug} --}}
+        @if ($portal = \App\Services\GymMemberships::portalUrl($est))
+            <div class="card">
+                <div class="font-bold">{{ __('بوابة المشتركين') }}</div>
+                <p class="mt-1 text-sm text-slate-500">{{ __('يدخلها المشترك برقم جواله ليرى عضويته ورمز الدخول، ويجدد ويجمّد ويحجز.') }}</p>
+                <div class="mt-3 flex items-center gap-2">
+                    <code class="min-w-0 flex-1 truncate rounded-lg bg-slate-100 px-3 py-2 text-xs dark:bg-slate-800" dir="ltr">{{ $portal }}</code>
+                    <button type="button" class="btn btn-ghost shrink-0 !py-1.5" onclick="navigator.clipboard.writeText(this.previousElementSibling.textContent.trim()).then(() => toast(@js(__('نُسخ الرابط')), 'success'))">{{ __('نسخ') }}</button>
+                    <a href="{{ $portal }}" target="_blank" rel="noopener" class="btn btn-ghost shrink-0 !py-1.5">{{ __('فتح') }}</a>
+                </div>
+            </div>
+        @endif
+        <form method="POST" action="{{ route('gym.settings') }}" class="card space-y-3">@csrf @method('PUT')
             <div class="font-bold">{{ __('إعدادات النادي') }}</div>
             <label class="fd-check"><input type="hidden" name="static_number" value="0"><input type="checkbox" name="static_number" value="1" @checked($settings['static_number'])><span><span class="block font-medium">{{ __('قبول رقم العضوية الثابت') }}</span><span class="text-xs text-slate-500">{{ __('من بطاقة Apple Wallet وGoogle Wallet. أطفئه ليُقبل الرمز المتجدد من البوابة وحده، فلا تصلح لقطة الشاشة ولا مشاركة البطاقة.') }}</span></span></label>
             <label class="fd-check"><input type="hidden" name="member_freeze" value="0"><input type="checkbox" name="member_freeze" value="1" @checked($settings['member_freeze'])><span><span class="block font-medium">{{ __('المشترك يجمّد عضويته من البوابة') }}</span><span class="text-xs text-slate-500">{{ __('في حدود رصيد التجميد في باقته.') }}</span></span></label>
             <label class="fd-check"><input type="hidden" name="online" value="0"><input type="checkbox" name="online" value="1" @checked($settings['online'])><span><span class="block font-medium">{{ __('الاشتراك والتمديد من البوابة') }}</span><span class="text-xs text-slate-500">{{ __('الدفع الإلكتروني، والعضوية تُنشأ أو تُمدَّد فور الدفع.') }}</span></span></label>
             <button class="btn btn-primary w-full">{{ __('حفظ') }}</button>
         </form>
+        </div>
     </div>
 
     <x-form-dialog id="dlg-plan" :label="__('باقة')" :action="route('gym.plans.store')" wide>

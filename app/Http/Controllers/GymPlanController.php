@@ -65,6 +65,7 @@ class GymPlanController extends Controller
     {
         $plan = GymPlan::create($this->data($request) + ['establishment_id' => $request->user()->establishment_id]);
         $this->gym->syncProduct($plan);
+        GymMemberships::ensurePortal($request->user()->establishment); // النادي القائم بلا متجر: تُفتح بوابته مع أول باقة
 
         return back()->with('status', __('أُضيفت الباقة، وصنفها جاهز للبيع في نقطة البيع وبوابة المشتركين.'));
     }

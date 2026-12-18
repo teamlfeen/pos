@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\Establishment;
 use App\Models\EstablishmentDomain;
 use App\Models\OnlineStore;
+use App\Services\MenuSlug;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\URL;
@@ -199,7 +200,7 @@ class StoreDomain
         $seg = $request->segments();
         $estId = match ($seg[0] ?? null) {
             's' => isset($seg[1]) ? OnlineStore::query()->where('slug', $seg[1])->value('establishment_id') : null,
-            'm' => isset($seg[1]) ? \App\Services\MenuSlug::find($seg[1])?->establishment_id : null,
+            'm' => isset($seg[1]) ? MenuSlug::find($seg[1])?->establishment_id : null,
             default => null,
         };
         if (! $estId) {

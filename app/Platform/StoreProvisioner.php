@@ -18,6 +18,7 @@ use App\Models\Subscription;
 use App\Models\TaxRate;
 use App\Models\User;
 use App\Services\DiningLayout;
+use App\Services\GymMemberships;
 use App\Services\Medical;
 use App\Services\MessageCredits;
 use App\Services\ProductLibrary;
@@ -148,6 +149,8 @@ class StoreProvisioner
             ]);
 
             Chart::ensure($est->id);
+            // النادي الرياضي: بوابة المشتركين جاهزة من البداية على fit.lfeen.com/{slug} (TAS-3617)
+            GymMemberships::ensurePortal($est);
 
             // بتجربة: الدخول مجاني حتى نهايتها ثم يدفع المالك (TAS-3386). وبلاها: الدخول مستمر حتى مهلة الدفع الأول، والطلب يصل إلى المشرف
             Subscription::create(['establishment_id' => $est->id, 'plan_id' => $plan->id, 'cycle' => $cycle] + ($trialDays

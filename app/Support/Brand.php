@@ -125,7 +125,9 @@ class Brand
             [$p, $q] = array_pad(explode('?', $path, 2), 2, null);
             if (preg_match('#^/s/([a-z0-9-]{3,40})(/.*)?$#', $p, $m)) {
                 $rest = $m[2] ?? '';
-                $p = '/'.$m[1].match ($rest) { '/membership' => '', '' => '/'.self::FIT_STORE, default => $rest };
+                $p = '/'.$m[1].match ($rest) {
+                    '/membership' => '', '' => '/'.self::FIT_STORE, default => $rest
+                };
             }
 
             return $p.($q !== null ? '?'.$q : '');

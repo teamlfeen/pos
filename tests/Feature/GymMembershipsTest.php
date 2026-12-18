@@ -15,11 +15,14 @@ use App\Models\GymPlan;
 use App\Models\Invoice;
 use App\Models\OnlineStore;
 use App\Models\Party;
+use App\Models\Plan;
 use App\Models\User;
 use App\Models\WalletPass;
 use App\Platform\DemoAccounts;
+use App\Platform\StoreProvisioner;
 use App\Services\GymMemberships;
 use App\Services\OnlineOrderService;
+use App\Services\PaymentAccount;
 use App\Support\Addons;
 use App\Support\Brand;
 use App\Wallet\ApplePass;
@@ -344,10 +347,13 @@ class GymMembershipsTest extends TestCase
     public function test_member_portal_lives_on_the_fit_host_and_keeps_the_member_session_there(): void
     {
         config(['app.url' => 'https://pos.lfeen.com', 'brand.hosts' => ['pos' => 'pos.lfeen.com', 'store' => 'store.lfeen.com', 'fit' => 'fit.lfeen.com']]);
-        $plan = $this->plan();
         OnlineStore::create(['require_login' => false, 'establishment_id' => $this->est->id, 'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id,
             'slug' => 'gym-club', 'name' => 'نادي القوة', 'is_active' => true, 'pickup' => true]);
+        $plan = $this->plan(); // للنادي متجر نشط، فلا يُنشأ له متجر آخر
+        $this->assertSame(1, OnlineStore::where('establishment_id', $this->est->id)->count());
         $this->assertSame('https://fit.lfeen.com/gym-club', GymMemberships::portalUrl($this->est));
+        // المالك يرى الرابط في صفحة الباقات
+        $this->actingAs($this->owner)->get('https://pos.lfeen.com'.route('gym.plans', [], false))->assertOk()->assertSee(__('بوابة المشتركين'))->assertSee('https://fit.lfeen.com/gym-club');
         auth()->logout();
 
         // بلا دخول: صفحة الدخول على نطاق النادي نفسه، ثم العودة إلى ‎/{slug}‎
@@ -377,6 +383,28 @@ class GymMembershipsTest extends TestCase
         // النادي الذي له نطاق خاص يبقى على نطاقه
         EstablishmentDomain::create(['establishment_id' => $this->est->id, 'purpose' => 'store', 'domain' => 'club.example.com', 'verified_at' => now()]);
         $this->assertSame('https://club.example.com/s/gym-club/membership', GymMemberships::portalUrl($this->est->fresh()));
+    }
+
+    public function test_new_gym_gets_its_member_portal_without_creating_a_store(): void
+    {
+        config(['brand.hosts' => ['pos' => 'pos.lfeen.com', 'store' => 'store.lfeen.com', 'fit' => 'fit.lfeen.com']]);
+        $gym = fn (string $email) => app(StoreProvisioner::class)->create(['store_name' => 'نادي القمة', 'store_name_other' => 'Summit Gym', 'owner_name' => 'ماجد',
+            'email' => $email, 'password' => 'Secret123', 'business_kind' => 'gym'], Plan::firstOrFail())->establishment;
+
+        $est = $gym('summit@x.test');
+        $store = OnlineStore::where('establishment_id', $est->id)->sole();
+        $this->assertSame(['summit-gym', true, false], [$store->slug, $store->is_active, $store->payment_only]);
+        $this->assertSame('https://fit.lfeen.com/summit-gym', GymMemberships::portalUrl($est));
+        // الاسم نفسه لنادٍ آخر يأخذ رابطًا مختلفًا، وغير النادي لا يُنشأ له متجر
+        $this->assertSame('summit-gym-2', OnlineStore::where('establishment_id', $gym('summit2@x.test')->id)->value('slug'));
+        $shop = app(StoreProvisioner::class)->create(['store_name' => 'بقالة', 'owner_name' => 'م', 'email' => 'shop@x.test', 'password' => 'Secret123'], Plan::firstOrFail())->establishment;
+        $this->assertFalse(OnlineStore::where('establishment_id', $shop->id)->exists());
+        $this->assertNull(GymMemberships::ensurePortal($shop));
+        // وحساب الدفع الداخلي (إن وُجد) يصير هو البوابة بدل متجر ثانٍ
+        Addons::enableFor($shop, 'gym');
+        $hidden = PaymentAccount::ensure($shop);
+        $this->assertSame($hidden->id, GymMemberships::ensurePortal($shop->fresh())->id);
+        $this->assertSame([false, true], [$hidden->fresh()->payment_only, $hidden->fresh()->is_active]);
     }
 
     public function test_online_order_subscribes_on_payment_once_and_its_invoice_links_without_extending_again(): void
