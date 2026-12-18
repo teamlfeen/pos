@@ -9,9 +9,11 @@ use App\Models\GymCheckin;
 use App\Models\GymMembership;
 use App\Models\GymPlan;
 use App\Models\Invoice;
+use App\Models\OnlineStore;
 use App\Models\Party;
 use App\Models\User;
 use App\Services\GymMemberships;
+use App\Services\OnlineOrderService;
 use App\Support\Addons;
 use Carbon\CarbonImmutable;
 use Database\Seeders\DatabaseSeeder;
@@ -274,5 +276,69 @@ class GymMembershipsTest extends TestCase
         $this->actingAs($intruder)->get(route('gym.show', $m))->assertNotFound();
         $this->actingAs($intruder)->post(route('gym.freeze', $m), ['from' => $this->today()->toDateString(), 'days' => 1])->assertNotFound();
         $this->actingAs($intruder)->postJson(route('gym.scan'), ['code' => $m->number])->assertJson(['allowed' => false, 'member' => null]);
+    }
+
+    public function test_member_portal_shows_the_rotating_code_and_lets_the_member_freeze_within_the_allowance(): void
+    {
+        $plan = $this->plan(['freeze_days' => 5, 'freeze_times' => 1]);
+        $this->plan(['name' => 'سنوي', 'period' => 1, 'period_unit' => 'year', 'price' => 2400]);
+        $store = OnlineStore::create(['require_login' => false, 'establishment_id' => $this->est->id, 'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id,
+            'slug' => 'gym-club', 'name' => 'نادي القوة', 'is_active' => true, 'pickup' => true]);
+        auth()->logout();
+
+        // بلا دخول: إلى صفحة الدخول ثم العودة إلى العضوية
+        $this->get(route('store.membership', ['gym-club'], false))->assertRedirect();
+        $code = $this->postJson(route('store.login.code', ['gym-club'], false), ['phone' => '0554443322'])->assertOk()->json('debug_code');
+        $this->postJson(route('store.login.verify', ['gym-club'], false), ['phone' => '0554443322', 'code' => $code])->assertOk();
+        $this->postJson(route('store.login.name', ['gym-club'], false), ['name' => 'ريم القحطاني', 'email' => 'reem@example.com'])->assertOk();
+        $party = Party::where('establishment_id', $this->est->id)->where('phone', '0554443322')->firstOrFail();
+
+        // بلا عضوية: الباقات للاشتراك
+        $this->get(route('store.membership', ['gym-club'], false))->assertOk()->assertSee(__('لا عضوية بعد'))->assertSee('سنوي')->assertSee(__('اشترك'));
+
+        $m = app(GymMemberships::class)->subscribe($plan, $party, ['source' => 'pos'], $this->owner);
+        $this->get(route('store.membership', ['gym-club'], false))->assertOk()->assertSee($m->number)->assertSee(__('مدّد'))->assertSee(__('تجميد العضوية'));
+        $qr = $this->getJson(route('store.membership.code', ['gym-club', $m->public_id], false))->assertOk()->assertJson(['state' => 'active'])->json();
+        $this->assertStringContainsString('<svg', $qr['svg']);
+        $this->assertTrue($qr['expires_in'] >= 1 && $qr['expires_in'] <= 30);
+
+        // التجميد من البوابة في حدود الرصيد، ويُسجَّل باسم المشترك
+        $this->post(route('store.membership.freeze', ['gym-club', $m->public_id], false), ['from' => $this->today()->toDateString(), 'days' => 6])->assertSessionHasErrors('days');
+        $this->post(route('store.membership.freeze', ['gym-club', $m->public_id], false), ['from' => $this->today()->toDateString(), 'days' => 3])->assertSessionHasNoErrors();
+        $this->assertSame('frozen', $m->fresh()->state());
+        $this->assertSame('member', $m->logs()->first()->by);
+        $this->post(route('store.membership.unfreeze', ['gym-club', $m->public_id], false))->assertSessionHasNoErrors();
+        $this->assertSame('active', $m->fresh()->state());
+
+        // عضوية مشترك آخر لا تُفتح
+        $otherM = app(GymMemberships::class)->subscribe($plan, $this->member('آخر'), [], $this->owner);
+        $this->getJson(route('store.membership.code', ['gym-club', $otherM->public_id], false))->assertNotFound();
+
+        // إيقاف التجميد من البوابة في الإعدادات
+        $this->est->update(['settings' => ['gym' => ['static_number' => true, 'member_freeze' => false, 'online' => true]] + (array) $this->est->settings]);
+        $this->post(route('store.membership.freeze', ['gym-club', $m->public_id], false), ['from' => $this->today()->toDateString(), 'days' => 1])->assertForbidden();
+    }
+
+    public function test_online_order_subscribes_on_payment_once_and_its_invoice_links_without_extending_again(): void
+    {
+        $plan = $this->plan();
+        $party = $this->member('هند');
+        $store = OnlineStore::create(['require_login' => false, 'establishment_id' => $this->est->id, 'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id,
+            'slug' => 'gym-online', 'name' => 'نادي', 'is_active' => true, 'pickup' => true]);
+        $order = app(OnlineOrderService::class)->place($store->load('establishment', 'branch'), ['name' => $party->name, 'phone' => $party->phone, 'fulfilment' => 'pickup',
+            'items' => [['product_id' => $plan->product_id, 'quantity' => 1]]], $party);
+
+        $gym = app(GymMemberships::class);
+        $this->assertCount(1, $gym->fromOrder($order->fresh()));
+        $this->assertCount(0, $gym->fromOrder($order->fresh())); // تأكيد الدفع مرتين لا يمدّد مرتين
+        $m = GymMembership::where('party_id', $party->id)->sole();
+        $this->assertSame(['online', $order->id], [$m->source, $m->online_order_id]);
+        $end = $m->ends_on->toDateString();
+
+        $invoice = app(OnlineOrderService::class)->invoice($order->fresh(), $this->register, [['method' => 'cash', 'amount' => (float) $order->total]], $this->owner);
+        $m->refresh();
+        $this->assertSame($invoice->id, $m->invoice_id);
+        $this->assertSame($end, $m->ends_on->toDateString());
+        $this->assertSame(1, GymMembership::where('party_id', $party->id)->count());
     }
 }

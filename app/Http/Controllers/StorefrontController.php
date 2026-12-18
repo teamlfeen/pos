@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Http\Middleware\StoreGate;
 use App\Models\Category;
 use App\Models\DigitalDelivery;
+use App\Models\GymMembership;
+use App\Models\GymPlan;
 use App\Models\Influencer;
 use App\Models\Invoice;
 use App\Models\LoyaltyTransaction;
@@ -27,6 +29,7 @@ use App\Services\CategoryTree;
 use App\Services\CustomerAccounts;
 use App\Services\CustomerGoals;
 use App\Services\DigitalGoods;
+use App\Services\GymMemberships;
 use App\Services\Influencers;
 use App\Services\LfeenPay;
 use App\Services\Loyalty;
@@ -76,6 +79,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -759,6 +763,67 @@ class StorefrontController extends Controller
         ]);
     }
 
+    // ───────────────────────── بوابة مشتركي النادي (TAS-3615) ─────────────────────────
+
+    /** عضويتي: رمز الدخول المتجدد، والمتبقي والزيارات والتجميد، والتجديد والتمديد بباقات الفئة */
+    public function membership(string $slug): View|RedirectResponse
+    {
+        $store = $this->store($slug);
+        abort_unless(GymMemberships::on($store->establishment), 404);
+        $customer = StoreCustomers::current($store->establishment_id);
+        if (! $customer) {
+            return redirect(StoreDomain::route('store.login', [$store->slug, 'next' => 'membership']));
+        }
+        $settings = GymMemberships::settings($store->establishment);
+
+        return view('store.membership', $this->shared($store, null) + [
+            'memberships' => GymMembership::where('establishment_id', $store->establishment_id)->where('party_id', $customer->id)->with('plan', 'logs')
+                ->orderByRaw("CASE WHEN status = 'active' THEN 0 ELSE 1 END")->orderByDesc('ends_on')->get(),
+            'plans' => $settings['online'] ? GymPlan::where('establishment_id', $store->establishment_id)->where('is_active', true)->where('online', true)
+                ->whereHas('product', fn ($q) => $q->where('is_active', true))->with('product:id,public_id')->orderBy('category')->orderBy('sort')->get() : collect(),
+            'gym' => $settings,
+        ]);
+    }
+
+    private function myMembership(OnlineStore $store, string $membership): GymMembership
+    {
+        $customer = StoreCustomers::current($store->establishment_id);
+        abort_unless($customer && GymMemberships::on($store->establishment), 404);
+
+        return GymMembership::where('establishment_id', $store->establishment_id)->where('party_id', $customer->id)->where('public_id', $membership)->firstOrFail();
+    }
+
+    /** رمز الدخول الحالي (يتجدد كل 30 ثانية): QR بصيغة SVG، والثواني الباقية */
+    public function membershipCode(string $slug, string $membership): JsonResponse
+    {
+        $m = $this->myMembership($this->store($slug), $membership);
+        $left = GymMemberships::CODE_STEP - time() % GymMemberships::CODE_STEP;
+
+        return response()->json(['svg' => Barcode::qrSvg(GymMemberships::qrPayload($m), 240, true), 'expires_in' => $left, 'state' => $m->state(), 'state_label' => $m->stateLabel()])
+            ->header('Cache-Control', 'no-store');
+    }
+
+    public function membershipFreeze(Request $request, string $slug, string $membership): RedirectResponse
+    {
+        $store = $this->store($slug);
+        $m = $this->myMembership($store, $membership);
+        abort_unless(GymMemberships::settings($store->establishment)['member_freeze'], 403);
+        $data = $request->validate(['from' => ['required', 'date'], 'days' => ['required', 'integer', 'min:1', 'max:365']], [], ['days' => __('الأيام')]);
+        app(GymMemberships::class)->freeze($m, $data['from'], (int) $data['days'], null, 'member');
+
+        return back()->with('status', __('جُمّدت العضوية، وتأخرت نهايتها بقدر أيام التجميد.'));
+    }
+
+    public function membershipUnfreeze(string $slug, string $membership): RedirectResponse
+    {
+        $store = $this->store($slug);
+        $m = $this->myMembership($store, $membership);
+        abort_unless(GymMemberships::settings($store->establishment)['member_freeze'], 403);
+        app(GymMemberships::class)->unfreeze($m, null, 'member');
+
+        return back()->with('status', __('فُكّ التجميد، وعادت الأيام غير المستخدمة إلى الرصيد.'));
+    }
+
     /** شحن الرصيد المدفوع مسبقًا (TAS-3372): رابط دفع بالمبلغ المختار بين حدَّي المتجر، ثم صفحة الدفع الموحّدة */
     public function topUp(Request $request, string $slug): RedirectResponse
     {
@@ -1216,7 +1281,7 @@ class StorefrontController extends Controller
         return response()->json([
             // items + eta_label: في السلة أصناف مسبقة، فالاستلام بعد وصولها لا «خلال دقائق» ولا «متوفر» (TAS-2878)
             'preorder' => $pre['preorder'] || $carDep > 0 ? ['pay' => $pre['pay'] ?? 'deposit', 'pay_now' => $payNow, 'error' => $preError, 'items' => (bool) $pre['preorder'],
-                'eta_label' => ! empty($pre['eta']) ? Preorders::etaLabel(\Illuminate\Support\Carbon::parse($pre['eta'])) : null] : ($preError ? ['error' => $preError] : null),
+                'eta_label' => ! empty($pre['eta']) ? Preorders::etaLabel(Carbon::parse($pre['eta'])) : null] : ($preError ? ['error' => $preError] : null),
             'lines' => array_map(fn ($l, $i) => ['product_id' => $l['product_id'], 'key' => $i['key'] ?? (string) $l['product_id'], 'total' => $l['line_total'], 'promo' => $l['promotion_name'], 'saving' => $l['promotion_discount'],
                 'mods' => Modifiers::text($l['modifiers']) ?: null], $lines, $items),
             'subtotal' => $subtotal, 'delivery' => $feeTotal, 'total' => round($subtotal + $feeTotal, 2),

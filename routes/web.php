@@ -742,6 +742,11 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
         Route::get('/checkout', [StorefrontController::class, 'checkout'])->name('checkout');
         Route::get('/orders', [StorefrontController::class, 'orders'])->name('orders');
         Route::get('/balance', [StorefrontController::class, 'balance'])->name('balance'); // رصيدي ومكافآتي في المتجر (TAS-3369)
+        // بوابة مشتركي النادي الرياضي (TAS-3615): عضويتي ورمز الدخول المتجدد والتجميد
+        Route::get('/membership', [StorefrontController::class, 'membership'])->name('membership');
+        Route::get('/membership/{membership}/code', [StorefrontController::class, 'membershipCode'])->where('membership', '[a-z0-9]{20}')->middleware('throttle:30,1,store-gym-code')->name('membership.code');
+        Route::post('/membership/{membership}/freeze', [StorefrontController::class, 'membershipFreeze'])->where('membership', '[a-z0-9]{20}')->middleware('throttle:10,1,store-gym')->name('membership.freeze');
+        Route::post('/membership/{membership}/unfreeze', [StorefrontController::class, 'membershipUnfreeze'])->where('membership', '[a-z0-9]{20}')->middleware('throttle:10,1,store-gym')->name('membership.unfreeze');
         Route::post('/balance/top-up', [StorefrontController::class, 'topUp'])->middleware('throttle:10,1,store-topup')->name('balance.top-up'); // شحن الرصيد المدفوع مسبقًا (TAS-3372)
         Route::get('/policies', [StorefrontController::class, 'policies'])->name('policies');
         Route::get('/favorites', [StorefrontController::class, 'favorites'])->name('favorites');

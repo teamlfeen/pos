@@ -94,7 +94,7 @@ class StoreAccountController extends Controller
 
     /** بعد الدخول على نطاق خاص: الجلسة تُنقل إلى نطاق المنصة أيضًا (رمز لمرة واحدة) فيعمل الحساب في المتاجر الأخرى */
     /** عميل المتجر التجريبي سجل في منشأته وحدها، فلا مزامنة مع نطاق المنصة */
-    private function entered(CustomerAccount|\App\Models\Party $account): JsonResponse
+    private function entered(CustomerAccount|Party $account): JsonResponse
     {
         return response()->json(['ok' => true, 'name' => $account->name]
             + ($account instanceof CustomerAccount && StoreDomain::current() ? ['sync' => CustomerAccounts::platformUrl('customer.adopt', ['t' => CustomerAccounts::issueToken($account)])] : []));
@@ -243,6 +243,7 @@ class StoreAccountController extends Controller
             'balance' => StoreDomain::route('store.balance', $store->slug),
             'favorites' => StoreDomain::route('store.favorites', $store->slug),
             'messages' => StoreDomain::route('store.messages', $store->slug),
+            'membership' => StoreDomain::route('store.membership', $store->slug),
             default => $store->url(),
         };
     }

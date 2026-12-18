@@ -21266,5 +21266,15 @@
     "نادي رياضي": "Gym",
     "نساء": "Women",
     "نشطة": "Active",
-    "يبدأ التجميد من اليوم حتى نهاية العضوية.": "A freeze starts between today and the membership end."
+    "يبدأ التجميد من اليوم حتى نهاية العضوية.": "A freeze starts between today and the membership end.",
+    ":a من :b": ":a of :b",
+    "اختر باقة واشترك الآن، وتصلك عضويتك ورمز الدخول فور الدفع.": "Choose a plan and join now. Your membership and entry code arrive as soon as you pay.",
+    "اعرضه عند الاستقبال. يتجدد كل 30 ثانية.": "Show it at reception. It refreshes every 30 seconds.",
+    "الباقة من فئة عضويتك تُضاف مدتها بعد نهاية عضويتك الحالية، فلا تخسر أي يوم.": "A plan from your membership category is added after your current membership ends, so you don't lose a day.",
+    "التجديد والتمديد": "Renew & extend",
+    "تجميد حتى :d": "Freeze up to :d",
+    "رمز الدخول، والمتبقي من اشتراكك، والتجميد والتمديد.": "Your entry code, what is left of your membership, and freezing and extending.",
+    "عضويتي": "My membership",
+    "لا عضوية بعد": "No membership yet",
+    "مدّد": "Extend"
 }

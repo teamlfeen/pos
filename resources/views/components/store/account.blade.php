@@ -5,6 +5,8 @@
     $pending = \App\Models\OnlineOrder::where('establishment_id', $store->establishment_id)->where('party_id', $customer->id)->where('status', 'pending_payment')->count();
     $icon = fn ($d) => '<svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'.$d.'</svg>';
     $items = [
+        // عضويتي في النادي الرياضي (TAS-3615)
+        ...(\App\Services\GymMemberships::on($store->establishment) ? ['membership' => [__('عضويتي'), $r('membership'), '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 8h3v3H8zM13 13h3v3h-3zM13 8h3M8 16h3"/>', null]] : []),
         'orders' => [__('الطلبات'), $r('orders'), '<path d="M21 8 12 3 3 8v8l9 5 9-5V8z"/><path d="m3 8 9 5 9-5M12 13v8"/>', null],
         'pending' => [__('بانتظار الدفع'), $r('orders', ['status' => 'pending']), '<path d="M6 7h12l-1 13H7L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/>', $pending ?: null],
         ...(\App\Services\Messaging::customersOn($store->establishment) ? ['messages' => [__('رسائلي'), $r('messages'), '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8 10h8M8 14h5"/>', \App\Models\Conversation::where('establishment_id', $store->establishment_id)->where('channel', 'customer')->where('party_id', $customer->id)->sum('other_unread') ?: null]] : []),
