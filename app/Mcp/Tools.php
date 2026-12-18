@@ -191,8 +191,8 @@ class Tools
             'delete_media' => ['store.media', false, 'يحذف وسيطًا (يمكن التراجع عنه بـ undo_change): kind=banner (banner)، أو product_image (الصورة الرئيسية لـ product)، أو product_gallery (file من صور product الإضافية)، أو logo.',
                 ['kind' => ['type' => 'string', 'enum' => ['banner', 'product_image', 'product_gallery', 'logo']], 'store' => $store, 'banner' => $id('رقم البنر من list_media'), 'product' => $id('معرّف المنتج'), 'file' => ['type' => 'string', 'description' => 'اسم الصورة الإضافية من list_media']], ['kind']],
             'get_payment_settings' => ['store.read', true, 'طرق الدفع في المتجر: الدفع عند الاستلام، والبطاقات (مدى وفيزا وماستركارد وApple Pay)، وتابي، وتمارا. لكل طريقة: التفعيل، والحساب (المنصة أو حساب المتجر)، وجاهزيتها، وما ينقصها. بلا أي مفاتيح سرية.', ['store' => $store], []],
-            'update_payment_settings' => ['store.manage', false, 'يشغّل طرق الدفع في المتجر أو يوقفها (cod للدفع عند الاستلام، وcard وtabby وtamara: true أو false). الدفع عند الاستلام الموقوف يبقى ظاهرًا ما دام المتجر بلا دفع إلكتروني. الدفع بحساب المنصة يعمل فور اكتمال بيانات المنشأة، ومفاتيح الحسابات الخاصة وطلب إعادة التشغيل بعد إيقاف المنصة من لوحة التحكم فقط.',
-                ['store' => $store, 'cod' => ['type' => 'boolean'], 'card' => ['type' => 'boolean'], 'tabby' => ['type' => 'boolean'], 'tamara' => ['type' => 'boolean']], []],
+            'update_payment_settings' => ['store.manage', false, 'يشغّل طرق الدفع في المتجر أو يوقفها (cod للدفع عند الاستلام، وcard وtabby وtamara وmispay وneo: true أو false). الدفع عند الاستلام الموقوف يبقى ظاهرًا ما دام المتجر بلا دفع إلكتروني. الدفع بحساب المنصة يعمل فور اكتمال بيانات المنشأة، ومفاتيح الحسابات الخاصة وطلب إعادة التشغيل بعد إيقاف المنصة من لوحة التحكم فقط.',
+                ['store' => $store, 'cod' => ['type' => 'boolean'], 'card' => ['type' => 'boolean'], 'tabby' => ['type' => 'boolean'], 'tamara' => ['type' => 'boolean'], 'mispay' => ['type' => 'boolean'], 'neo' => ['type' => 'boolean']], []],
             'list_online_orders' => [['orders.read', 'orders.fulfil'], true, 'طلبات المتجر الإلكتروني (الأحدث أولًا، 30 في الصفحة) مع تصفية بالحالة أو رقم الطلب أو جوال العميل. ربط «تنفيذ الطلبات» يرى رمز العميل (customer_code) فقط ويبحث برقم الطلب.',
                 ['store' => ['type' => 'string', 'description' => 'معرّف المتجر (اختياري: كل المتاجر)'], 'status' => ['type' => 'string', 'enum' => array_keys(OnlineOrder::STATUSES)], 'search' => ['type' => 'string'], 'page' => ['type' => 'integer', 'minimum' => 1]], []],
             'get_online_order' => [['orders.read', 'orders.fulfil'], true, 'تفاصيل طلب إلكتروني: العميل، والاستلام أو التوصيل وعنوانه، والأصناف ونموذج الطلب، والمبالغ، والدفع، والحالة وتواريخها، والفاتورة، والملفات المسلَّمة. ربط «تنفيذ الطلبات» يرى رمز العميل فقط بلا اسمه وجواله وبريده وعنوانه، والمرفقات بصلاحية «مرفقات العملاء».', ['order' => $id('رقم الطلب (number) من list_online_orders')], ['order']],
@@ -1497,7 +1497,7 @@ class Tools
         $demo = StorePayments::demo($s);
         $approved = $demo || (StoreApproval::platformMethods($s) !== [] && StoreApproval::approved($s));
         $gaps = $approved ? [] : collect([...StoreApproval::missing($s), ...StoreApproval::lfeenSteps($s)])->pluck(0)->all();
-        $methods = collect(StorePayments::METHODS)->map(function ($m, $key) use ($s, $pay, $approved, $gaps) {
+        $methods = collect(StorePayments::METHODS)->filter(fn ($m, $key) => StorePayments::listed($s, $key))->map(function ($m, $key) use ($s, $pay, $approved, $gaps) {
             $set = StorePayments::setting($s, $key);
             $addon = Addons::storeOn($s, $m[1]);
             $ready = $pay->ready($s, $key);
@@ -1521,10 +1521,10 @@ class Tools
     private function updatePaymentSettings(array $a): array
     {
         $s = $this->store($a);
-        $d = $this->validate($a, ['cod' => ['nullable', 'boolean'], 'card' => ['nullable', 'boolean'], 'tabby' => ['nullable', 'boolean'], 'tamara' => ['nullable', 'boolean']]);
+        $d = $this->validate($a, ['cod' => ['nullable', 'boolean'], 'card' => ['nullable', 'boolean'], 'tabby' => ['nullable', 'boolean'], 'tamara' => ['nullable', 'boolean'], 'mispay' => ['nullable', 'boolean'], 'neo' => ['nullable', 'boolean']]);
         $after = array_map(fn ($v) => (bool) $v, array_filter($d, fn ($v) => $v !== null));
         if (! $after) {
-            throw new RuntimeException(__('حدّد طريقة واحدة على الأقل: cod أو card أو tabby أو tamara (true أو false).'));
+            throw new RuntimeException(__('حدّد طريقة واحدة على الأقل: cod أو card أو tabby أو tamara أو mispay أو neo (true أو false).'));
         }
         $before = collect($after)->map(fn ($v, $m) => (bool) (StorePayments::setting($s, $m)['on'] ?? true))->all();
         $change = Changes::record($this->grant, 'update_payment_settings', __('طرق الدفع في «:store»: :list', ['store' => $s->title(),

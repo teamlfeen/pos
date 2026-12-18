@@ -228,8 +228,8 @@ class StoreAddonController extends Controller
         $this->own($request, $store);
         abort_unless(isset(StorePayments::METHODS[$method]), 404);
         abort_unless($request->user()->isOwner(), 403);
-        $secrets = ['card' => ['token', 'webhook_secret'], 'tabby' => ['secret_key'], 'tamara' => ['token', 'notification_key']][$method];
-        $plain = ['card' => ['entities.mada', 'entities.card', 'entities.applepay'], 'tabby' => ['public_key', 'merchant_code'], 'tamara' => ['public_key']][$method];
+        [$secrets, $plain] = $method === 'card' ? [['token', 'webhook_secret'], ['entities.mada', 'entities.card', 'entities.applepay']]
+            : [Bnpl::PROVIDERS[$method]::secrets(), Bnpl::PROVIDERS[$method]::plain()];
         $data = $request->validate(['mode' => ['required', Rule::in(['platform', 'own'])]]
             + collect([...$secrets, ...$plain])->mapWithKeys(fn ($k) => [$k => ['nullable', 'string', in_array($k, $secrets, true) ? 'max:4096' : 'max:600']])->all()); // رمز تمارا (JWT) يتجاوز 600 حرف
         $old = StorePayments::setting($store, $method);
@@ -240,8 +240,8 @@ class StoreAddonController extends Controller
         foreach ($secrets as $k) {
             $new[$k] = trim((string) ($data[$k] ?? '')) ?: ($old[$k] ?? null);
         }
-        if ($method === 'tabby' && $new['mode'] === 'own') {
-            // سرّ يرسله تابي مع كل إشعار إلى رابط المتجر (TAS-3011)، يُولَّد مرة ويُسجَّل لدى تابي عند «تحقق من المفاتيح»
+        if ($method !== 'card' && Bnpl::PROVIDERS[$method]::ownWebhookSecret() && $new['mode'] === 'own') {
+            // سرّ يرسله المزود مع كل إشعار إلى رابط المتجر (TAS-3011): تابي في ترويسة تُسجَّل عند «تحقق من المفاتيح»، وNEO في الرابط نفسه
             $new['webhook_secret'] = $old['webhook_secret'] ?? Str::random(48);
             $new['webhook_id'] = $old['webhook_id'] ?? null;
         }
@@ -279,7 +279,7 @@ class StoreAddonController extends Controller
             return $back->with('error', __('أكمل بيانات حسابك لدى :provider، أو اختر «حساب المنصة».', ['provider' => __(StorePayments::METHODS[$method][0])]));
         }
         try {
-            $r = $provider->check(StorePayments::webhookUrl($store, $method), $s['webhook_secret'] ?? null);
+            $r = $provider->check(StorePayments::hookUrl($store, $method), $s['webhook_secret'] ?? null);
         } catch (ConnectionException) {
             $r = ['ok' => false, 'message' => __('تعذّر الاتصال بـ:provider. حاول بعد قليل.', ['provider' => __(StorePayments::METHODS[$method][0])])];
         }

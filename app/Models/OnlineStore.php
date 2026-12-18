@@ -539,7 +539,7 @@ class OnlineStore extends Model
     /** التذييل (TAS-2785): حسابات التواصل الاجتماعي، وشعارات الدفع، وأنواع الروابط */
     public const SOCIALS = ['instagram' => 'إنستغرام', 'x' => 'إكس', 'tiktok' => 'تيك توك', 'snapchat' => 'سناب شات', 'youtube' => 'يوتيوب', 'facebook' => 'فيسبوك', 'linkedin' => 'لينكدإن'];
 
-    public const PAY_LOGOS = ['cod' => 'الدفع عند الاستلام', 'mada' => 'مدى', 'visa' => 'Visa', 'mastercard' => 'Mastercard', 'applepay' => 'Apple Pay', 'tabby' => 'تابي', 'tamara' => 'تمارا'];
+    public const PAY_LOGOS = ['cod' => 'الدفع عند الاستلام', 'mada' => 'مدى', 'visa' => 'Visa', 'mastercard' => 'Mastercard', 'applepay' => 'Apple Pay', 'tabby' => 'تابي', 'tamara' => 'تمارا', 'mispay' => 'MISpay', 'neo' => 'NEO'];
 
     public const LINK_KINDS = ['page' => 'صفحة من صفحاتك', 'policies' => 'سياسات المتجر', 'privacy' => 'سياسة الخصوصية', 'terms' => 'الشروط والأحكام', 'branches' => 'مواقع الفروع', 'category' => 'قسم', 'product' => 'منتج', 'url' => 'رابط خارجي'];
 
@@ -1192,7 +1192,7 @@ class OnlineStore extends Model
         $methods = rescue(fn () => $pay->methods($this), [], false);
         $brands = in_array('card', $methods, true) ? rescue(fn () => $pay->cardBrands($this), [], false) : [];
         $map = ['mada' => ['mada'], 'card' => ['visa', 'mastercard'], 'applepay' => ['applepay']];
-        $logos = [...($pay->cod($this) ? ['cod'] : []), ...collect($brands)->flatMap(fn ($b) => $map[$b] ?? [])->all(), ...array_intersect(['tabby', 'tamara'], $methods)];
+        $logos = [...($pay->cod($this) ? ['cod'] : []), ...collect($brands)->flatMap(fn ($b) => $map[$b] ?? [])->all(), ...array_intersect(\App\Payments\Bnpl::keys(), $methods)];
 
         return array_values(array_intersect(array_keys(self::PAY_LOGOS), $logos));
     }
@@ -1217,7 +1217,7 @@ class OnlineStore extends Model
         }
         $shown = (array) $f['payments'];
 
-        return array_values(array_diff($keys, $shown, $shown ? ['tabby', 'tamara'] : []));
+        return array_values(array_diff($keys, $shown, $shown ? \App\Payments\Bnpl::keys() : []));
     }
 
     /** التذييل بعد التطبيع. groups = null حين لم يحفظه التاجر بعد (تظهر «روابط مهمة» الافتراضية) */

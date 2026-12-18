@@ -13,7 +13,7 @@
     $notice = $S::localText($co, 'notice');
     $footnote = $S::localText($co, 'footnote');
     $logo = $est->logoUrl();
-    $payIcons = collect($payMethods)->flatMap(fn ($m) => $m === 'card' ? collect($cardBrands)->flatMap(fn ($b) => ['mada' => ['mada'], 'card' => ['visa', 'mastercard'], 'applepay' => ['applepay']][$b] ?? []) : (in_array($m, ['tabby', 'tamara'], true) ? [$m] : []))->unique()->values()->all();
+    $payIcons = collect($payMethods)->flatMap(fn ($m) => $m === 'card' ? collect($cardBrands)->flatMap(fn ($b) => ['mada' => ['mada'], 'card' => ['visa', 'mastercard'], 'applepay' => ['applepay']][$b] ?? []) : (\App\Payments\Bnpl::is($m) ? [$m] : []))->unique()->values()->all();
     $policyOn = \App\Support\SalesPolicy::for($est)['store']['show'];
     // أيقونات الخطوات والبطاقات (خط واحد بلون النص)
     $ic = fn (string $d, string $cls = 'h-5 w-5') => '<svg class="'.$cls.' shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'.$d.'</svg>';
@@ -229,7 +229,7 @@
                                 $codOn = $cod ?? true;
                                 $tamaraWidget = \App\Services\StorePayments::tamaraWidget($store);
                                 $tabbyWidget = \App\Services\StorePayments::tabbyWidget($store);
-                                $defPay = collect(['card', ...($codOn ? ['on_delivery'] : []), 'tabby', 'tamara', 'lfeen_pay'])->first(fn ($m) => $m === 'on_delivery' || ($m === 'lfeen_pay' ? $lfeenPay : in_array($m, $payMethods, true)));
+                                $defPay = collect(['card', ...($codOn ? ['on_delivery'] : []), ...\App\Payments\Bnpl::keys(), 'lfeen_pay'])->first(fn ($m) => $m === 'on_delivery' || ($m === 'lfeen_pay' ? $lfeenPay : in_array($m, $payMethods, true)));
                                 // الطريقة الافتراضية التي اختارها التاجر إن كانت ظاهرة (TAS-3393)
                                 $ruleDef = ['cod' => 'on_delivery'][$payRules['default'] ?? ''] ?? ($payRules['default'] ?? null);
                                 if ($ruleDef && ($ruleDef === 'on_delivery' ? $codOn : in_array($ruleDef, $payMethods, true))) { $defPay = $ruleDef; }
@@ -238,9 +238,10 @@
                                 @php $icons = collect($cardBrands)->flatMap(fn ($b) => ['mada' => ['mada'], 'card' => ['visa', 'mastercard'], 'applepay' => ['applepay']][$b] ?? [])->all(); @endphp
                                 <label class="ff co-option flex cursor-pointer flex-wrap items-center gap-3 rounded-xl border p-3 text-sm" data-pay="card"><input type="radio" name="payment" value="card" class="sr-only" @checked($defPay === 'card')><span class="co-radio" aria-hidden="true"></span>{!! $ic($I['card'], 'h-6 w-6 text-slate-500') !!}<span class="min-w-40 flex-1"><b>{{ __('البطاقات البنكية') }}</b><span class="block text-xs text-slate-500">{{ __('ادفع الآن بأمان، ويصل طلبك إلى المتجر فورًا.') }}</span></span>@include('store.pay-icons', ['only' => $icons])</label>
                             @endif
-                            @foreach (['tabby' => 4, 'tamara' => 3] as $bnpl => $n)
+                            @foreach (\App\Payments\Bnpl::keys() as $bnpl)
+                                @php $n = \App\Payments\Bnpl::INSTALMENTS[$bnpl] ?? null; @endphp
                                 @if (in_array($bnpl, $payMethods, true))
-                                    <label class="ff co-option flex cursor-pointer flex-wrap items-center gap-3 rounded-xl border p-3 text-sm" data-pay="{{ $bnpl }}"><input type="radio" name="payment" value="{{ $bnpl }}" class="sr-only" @checked($defPay === $bnpl)><span class="co-radio" aria-hidden="true"></span>{!! $ic($I['split'], 'h-6 w-6 text-slate-500') !!}<span class="min-w-40 flex-1"><b>{{ $bnpl === 'tabby' ? __('ادفع لاحقًا مع تابي') : __('قسّمها على :n دفعات', ['n' => $n]) }}</b><span class="block text-xs text-slate-500">{{ __('بلا فوائد ولا رسوم إضافية.') }} <span data-inst="{{ $n }}" class="tabular-nums"></span></span></span>@include('store.pay-icons', ['only' => [$bnpl]])<span class="hidden w-full text-xs text-slate-600 dark:text-slate-300" data-off-note></span>{{-- ودجت الخطة للعرض فقط داخل الخيار: النقر عليه يختار الطريقة ولا يفتح نافذة المزود فوق الدفع (TAS-3072)، وودجت تمارا يُنشأ بعد أول تسعير بدل مبلغ صفر --}}@if ($bnpl === 'tamara' && ($tamaraWidget ?? null))<span class="pointer-events-none w-full" data-tamara-slot></span>@endif @if ($bnpl === 'tabby' && ($tabbyWidget ?? null))<span class="pointer-events-none w-full" data-tabby="card" data-price="0"></span>@endif</label>
+                                    <label class="ff co-option flex cursor-pointer flex-wrap items-center gap-3 rounded-xl border p-3 text-sm" data-pay="{{ $bnpl }}"><input type="radio" name="payment" value="{{ $bnpl }}" class="sr-only" @checked($defPay === $bnpl)><span class="co-radio" aria-hidden="true"></span>{!! $ic($I['split'], 'h-6 w-6 text-slate-500') !!}<span class="min-w-40 flex-1"><b>{{ $bnpl === 'tabby' || ! $n ? __('ادفع لاحقًا مع :provider', ['provider' => __(\App\Payments\Bnpl::NAMES[$bnpl])]) : __('قسّمها على :n دفعات', ['n' => $n]) }}</b><span class="block text-xs text-slate-500">{{ __('بلا فوائد ولا رسوم إضافية.') }}@if ($n) <span data-inst="{{ $n }}" class="tabular-nums"></span>@endif</span></span>@include('store.pay-icons', ['only' => [$bnpl]])<span class="hidden w-full text-xs text-slate-600 dark:text-slate-300" data-off-note></span>{{-- ودجت الخطة للعرض فقط داخل الخيار: النقر عليه يختار الطريقة ولا يفتح نافذة المزود فوق الدفع (TAS-3072)، وودجت تمارا يُنشأ بعد أول تسعير بدل مبلغ صفر --}}@if ($bnpl === 'tamara' && ($tamaraWidget ?? null))<span class="pointer-events-none w-full" data-tamara-slot></span>@endif @if ($bnpl === 'tabby' && ($tabbyWidget ?? null))<span class="pointer-events-none w-full" data-tabby="card" data-price="0"></span>@endif</label>
                                 @endif
                             @endforeach
                             @if ($lfeenPay)

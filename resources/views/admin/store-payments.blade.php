@@ -283,13 +283,14 @@
                     <p class="mt-1 text-xs text-slate-500">{{ __('«البطاقات طريقة واحدة» يعرضها خيارًا واحدًا في إعداد التاجر ونافذة الكاشير، والعميل يختار نوع بطاقته عند الدفع. ويمكن تخصيصه لمنشأة من ضوابطها.') }}</p></div>
                 <h3 class="pt-1 text-sm font-bold" id="provider-arrival">{{ __('وصول المبالغ من المزودين') }}</h3>
                 <div class="grid gap-3 sm:grid-cols-3" data-provider-arrival>
-                    <div><label class="label" for="sp-tbf">{{ __('عمولة تابي (%)') }}</label><input id="sp-tbf" name="tabby_fee_percent" type="number" step="0.01" min="0" max="30" class="input" dir="ltr" value="{{ $settings['tabby_fee_percent'] }}" placeholder="{{ $settings['bnpl_fee_percent'] }}"></div>
-                    <div><label class="label" for="sp-tmf">{{ __('عمولة تمارا (%)') }}</label><input id="sp-tmf" name="tamara_fee_percent" type="number" step="0.01" min="0" max="30" class="input" dir="ltr" value="{{ $settings['tamara_fee_percent'] }}" placeholder="{{ $settings['bnpl_fee_percent'] }}"></div>
-                    <div class="hidden sm:block"></div>
-                    @foreach (['card' => __('البطاقات'), 'tabby' => __('تابي'), 'tamara' => __('تمارا')] as $sk => $sl)
-                        <div><label class="label" for="sp-sd-{{ $sk }}">{{ __('وصول :name (أيام)', ['name' => $sl]) }}</label><input id="sp-sd-{{ $sk }}" name="settle_days_{{ $sk }}" type="number" min="0" max="60" class="input" dir="ltr" value="{{ $settings['settle_days_'.$sk] }}" required></div>
+                    @foreach (\App\Payments\Bnpl::NAMES as $sk => $sl)
+                        <div><label class="label" for="sp-fee-{{ $sk }}">{{ __('عمولة :name (%)', ['name' => __($sl)]) }}</label><input id="sp-fee-{{ $sk }}" name="{{ $sk }}_fee_percent" type="number" step="0.01" min="0" max="30" class="input" dir="ltr" value="{{ $settings[$sk.'_fee_percent'] ?? '' }}" placeholder="{{ $settings['bnpl_fee_percent'] }}"></div>
                     @endforeach
-                    @foreach (['tabby' => __('تابي'), 'tamara' => __('تمارا')] as $sk => $sl)
+                    <div class="hidden sm:block"></div><div class="hidden sm:block"></div>
+                    @foreach (['card' => __('البطاقات')] + array_map(fn ($n) => __($n), \App\Payments\Bnpl::NAMES) as $sk => $sl)
+                        <div><label class="label" for="sp-sd-{{ $sk }}">{{ __('وصول :name (أيام)', ['name' => $sl]) }}</label><input id="sp-sd-{{ $sk }}" name="settle_days_{{ $sk }}" type="number" min="0" max="60" class="input" dir="ltr" value="{{ $settings['settle_days_'.$sk] ?? 7 }}" required></div>
+                    @endforeach
+                    @foreach (array_map(fn ($n) => __($n), \App\Payments\ProviderSettlements::PROVIDERS) as $sk => $sl)
                         <label class="flex items-center gap-2 text-sm sm:col-span-3"><input type="hidden" name="await_{{ $sk }}" value="0"><input type="checkbox" name="await_{{ $sk }}" value="1" @checked($settings['await_'.$sk])> {{ __('لا يُتاح مبلغ :name للتاجر قبل استيراد تسويتها', ['name' => $sl]) }}</label>
                     @endforeach
                 </div>
@@ -305,10 +306,10 @@
                 <p class="text-xs leading-5 text-slate-500">{{ __('تُخصم من كل تسوية حسب مبلغها، وتظهر في كشفها. تُضاف الضريبة على الرسوم فقط إن أُدخل الرقم الضريبي للمنصة.') }}</p>
             </section>
             <section class="card space-y-4">
-                <h2 class="font-bold" id="bnpl">{{ __('تابي وتمارا (حساب المنصة)') }}</h2>
+                <h2 class="font-bold" id="bnpl">{{ __('مزودو «اشترِ الآن وادفع لاحقًا» (حساب المنصة)') }}</h2>
                 {{-- نتيجة «فحص المفاتيح» لكل مزود (TAS-3067): الفاشل محجوب عن العملاء حتى ينجح --}}
                 <div class="grid items-start gap-2 sm:grid-cols-2" data-bnpl-checks>
-                    @foreach (['tabby' => __('تابي'), 'tamara' => __('تمارا')] as $bp => $bname)
+                    @foreach (array_map(fn ($n) => __($n), \App\Payments\Bnpl::NAMES) as $bp => $bname)
                         @php $chk = $settings[$bp]['checked'] ?? null; @endphp
                         <div class="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 p-2 text-sm dark:border-slate-700" data-bnpl-check="{{ $bp }}">
                             <span class="font-semibold">{{ $bname }}</span>
@@ -329,17 +330,24 @@
                     <div><label class="label" for="sp-tm-t">{{ __('تمارا: رمز الواجهة') }}</label><input id="sp-tm-t" name="tamara[token]" type="password" class="input font-mono" dir="ltr" autocomplete="new-password" placeholder="{{ filled($settings['tamara']['token'] ?? null) ? '•••••••• '.__('محفوظ') : 'eyJ…' }}"></div>
                     <div><label class="label" for="sp-tm-n">{{ __('تمارا: مفتاح الإشعارات') }}</label><input id="sp-tm-n" name="tamara[notification_key]" type="password" class="input font-mono" dir="ltr" autocomplete="new-password" placeholder="{{ filled($settings['tamara']['notification_key'] ?? null) ? '•••••••• '.__('محفوظ') : '' }}"></div>
                     <div class="sm:col-span-2"><label class="label" for="sp-tm-pk">{{ __('تمارا: المفتاح العام (لودجت تمارا في المتاجر)') }}</label><input id="sp-tm-pk" name="tamara[public_key]" class="input font-mono" dir="ltr" maxlength="120" value="{{ $settings['tamara']['public_key'] ?? '' }}"></div>
+                    <div><label class="label" for="sp-mp-id">{{ __('MISpay: معرّف التطبيق (App ID)') }}</label><input id="sp-mp-id" name="mispay[app_id]" class="input font-mono" dir="ltr" maxlength="600" value="{{ $settings['mispay']['app_id'] ?? '' }}"></div>
+                    <div><label class="label" for="sp-mp-s">{{ __('MISpay: سر التطبيق (App Secret)') }}</label><input id="sp-mp-s" name="mispay[app_secret]" type="password" class="input font-mono" dir="ltr" autocomplete="new-password" placeholder="{{ filled($settings['mispay']['app_secret'] ?? null) ? '•••••••• '.__('محفوظ') : '' }}"></div>
+                    <div><label class="label" for="sp-neo-pk">{{ __('NEO: المفتاح العام') }}</label><input id="sp-neo-pk" name="neo[public_key]" class="input font-mono" dir="ltr" maxlength="600" value="{{ $settings['neo']['public_key'] ?? '' }}"></div>
+                    <div><label class="label" for="sp-neo-sk">{{ __('NEO: المفتاح الخاص') }}</label><input id="sp-neo-sk" name="neo[private_key]" type="password" class="input font-mono" dir="ltr" autocomplete="new-password" placeholder="{{ filled($settings['neo']['private_key'] ?? null) ? '•••••••• '.__('محفوظ') : '' }}"></div>
                 </div>
                 <ul class="list-disc space-y-1 ps-5 text-xs leading-5 text-slate-500">
                     <li>{{ __('البطاقات البنكية ومدى مع Apple Pay تعمل بحساب HyperPay للمنصة، ومفاتيحه في قسم «HyperPay» أدناه.') }}</li>
                     <li>{{ __('رابط الإشعارات: تابي') }} <bdi dir="ltr" class="font-mono">{{ route('payments.bnpl.notify', 'tabby') }}</bdi>{{ __('، وتمارا') }} <bdi dir="ltr" class="font-mono">{{ route('payments.bnpl.notify', 'tamara') }}</bdi>.</li>
                     <li>{{ __('رابط إشعارات تمارا يُسجَّل لديها تلقائيًا عند «فحص المفاتيح» بأحداث الطلب السبعة.') }}</li>
+                    <li>{{ __('MISpay: يُرسل إلى فريقها عنوان IP لخادم المنصة ورابط الإشعارات') }} <bdi dir="ltr" class="font-mono">{{ route('payments.bnpl.notify', 'mispay') }}</bdi>{{ __('، وتعطي بعدها معرّف التطبيق وسرّه لبيئتي التجربة والإنتاج.') }}</li>
+                    <li>{{ __('NEO: المفتاحان من بوابة تجار NEO (الإعدادات ← التكامل)، ويُضاف فيها رابط الإشعارات') }} <bdi dir="ltr" class="font-mono">{{ route('payments.bnpl.notify', 'neo') }}</bdi>.</li>
+                    <li>{{ __('MISpay وNEO يبدآن موقوفين: شغّل كلًّا منهما بعد إدخال مفاتيحه ونجاح «فحص المفاتيح».') }}</li>
                     <li>{{ __('المفاتيح تُحفظ مشفّرة ولا تُعرض بعد الحفظ. اترك الحقل فارغًا لإبقاء المحفوظ.') }}</li>
                 </ul>
             </section>
             <div class="lg:col-span-2 flex justify-end"><button class="btn btn-primary">{{ __('حفظ') }}</button></div>
         </form>
-        @foreach (['tabby', 'tamara'] as $bp)<form id="bnpl-check-{{ $bp }}" method="POST" action="{{ route('admin.store-payments.bnpl.check', $bp) }}" class="hidden">@csrf</form>@endforeach
+        @foreach (\App\Payments\Bnpl::keys() as $bp)<form id="bnpl-check-{{ $bp }}" method="POST" action="{{ route('admin.store-payments.bnpl.check', $bp) }}" class="hidden">@csrf</form>@endforeach
 
         {{-- HyperPay (TAS-2949): مفاتيح حساب المنصة للبطاقات ومدى وApple Pay. المحفوظ هنا يتقدّم على .env، وزر «تحقق» ينشئ صفحة دفع تجريبية --}}
         @php

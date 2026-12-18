@@ -392,7 +392,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/store-payments', [Admin\StorePaymentController::class, 'index'])->name('store-payments.index');
         Route::put('/store-payments', [Admin\StorePaymentController::class, 'update'])->name('store-payments.update');
         Route::put('/store-payments/hyperpay', [Admin\StorePaymentController::class, 'hyperpay'])->name('store-payments.hyperpay');
-        Route::post('/store-payments/bnpl/{provider}/check', [Admin\StorePaymentController::class, 'bnplCheck'])->whereIn('provider', ['tabby', 'tamara'])->middleware('throttle:6,1')->name('store-payments.bnpl.check');
+        Route::post('/store-payments/bnpl/{provider}/check', [Admin\StorePaymentController::class, 'bnplCheck'])->whereIn('provider', \App\Payments\Bnpl::keys())->middleware('throttle:6,1')->name('store-payments.bnpl.check');
         Route::put('/store-payments/billing-online', [Admin\StorePaymentController::class, 'billingOnline'])->name('store-payments.billing-online');
         Route::put('/store-payments/billing-bnpl', [Admin\StorePaymentController::class, 'billingBnpl'])->name('store-payments.billing-bnpl');
         Route::post('/store-payments/hyperpay/check', [Admin\StorePaymentController::class, 'hyperpayCheck'])->middleware('throttle:6,1')->name('store-payments.hyperpay.check');
@@ -856,13 +856,13 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
         Route::get('/mock/{id}/verify', 'mockVerify')->where('id', 'pi_[a-z0-9]{20}')->name('mock.verify');
         Route::post('/mock/{id}', 'mockDecide')->where('id', 'pi_[a-z0-9]{20}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('mock.decide');
     });
-    Route::get('/o/sim/{id}', [StorePaymentController::class, 'simulate'])->where('id', 'sim-(tabby|tamara)-[a-z0-9]{16}')->name('store.pay.simulate');
-    Route::post('/o/sim/{id}', [StorePaymentController::class, 'decide'])->where('id', 'sim-(tabby|tamara)-[a-z0-9]{16}')->name('store.pay.decide');
-    Route::get('/o/sim/{id}/verify', [StorePaymentController::class, 'simulateVerify'])->where('id', 'sim-(tabby|tamara)-[a-z0-9]{16}')->name('store.pay.simulate.verify');
-    Route::post('/o/sim/{id}/verify', [StorePaymentController::class, 'simulateCheck'])->where('id', 'sim-(tabby|tamara)-[a-z0-9]{16}')->name('store.pay.simulate.check');
+    Route::get('/o/sim/{id}', [StorePaymentController::class, 'simulate'])->where('id', \App\Payments\BnplSimulator::pattern())->name('store.pay.simulate');
+    Route::post('/o/sim/{id}', [StorePaymentController::class, 'decide'])->where('id', \App\Payments\BnplSimulator::pattern())->name('store.pay.decide');
+    Route::get('/o/sim/{id}/verify', [StorePaymentController::class, 'simulateVerify'])->where('id', \App\Payments\BnplSimulator::pattern())->name('store.pay.simulate.verify');
+    Route::post('/o/sim/{id}/verify', [StorePaymentController::class, 'simulateCheck'])->where('id', \App\Payments\BnplSimulator::pattern())->name('store.pay.simulate.check');
 });
-Route::post('/payments/{provider}/notify/{store}', [StorePaymentController::class, 'storeNotify'])->whereIn('provider', ['tabby', 'tamara'])->wherePublicId('store')->middleware('throttle:120,1')->name('payments.bnpl.store-notify');
-Route::post('/payments/{provider}/notify', [StorePaymentController::class, 'notify'])->whereIn('provider', ['tabby', 'tamara'])->middleware('throttle:120,1')->name('payments.bnpl.notify');
+Route::post('/payments/{provider}/notify/{store}', [StorePaymentController::class, 'storeNotify'])->whereIn('provider', \App\Payments\Bnpl::keys())->wherePublicId('store')->middleware('throttle:120,1')->name('payments.bnpl.store-notify');
+Route::post('/payments/{provider}/notify', [StorePaymentController::class, 'notify'])->whereIn('provider', \App\Payments\Bnpl::keys())->middleware('throttle:120,1')->name('payments.bnpl.notify');
 Route::post('/payments/lfeen/webhook', [LfeenPaymentController::class, 'webhook'])->middleware('throttle:240,1')->name('payments.lfeen.webhook');
 Route::post('/payments/hyperpay/webhook/{store}', [StorePaymentController::class, 'hyperpayWebhook'])->wherePublicId('store')->middleware('throttle:120,1')->name('payments.store-webhook');
 
@@ -2327,8 +2327,8 @@ Route::middleware('auth')->group(function () {
             Route::post('/carriers/{carrier}/check', 'checkCarrier')->name('carriers.check');
             Route::put('/payments/cod', 'saveCod')->name('payments.cod');
             Route::put('/payments/rules', 'saveRules')->name('payments.rules');
-            Route::post('/payments/{method}/check', 'checkPayment')->whereIn('method', ['tabby', 'tamara'])->middleware('throttle:10,1')->name('payments.check');
-            Route::put('/payments/{method}', 'savePayment')->whereIn('method', ['card', 'tabby', 'tamara'])->name('payments.update');
+            Route::post('/payments/{method}/check', 'checkPayment')->whereIn('method', \App\Payments\Bnpl::keys())->middleware('throttle:10,1')->name('payments.check');
+            Route::put('/payments/{method}', 'savePayment')->whereIn('method', ['card', ...\App\Payments\Bnpl::keys()])->name('payments.update');
             Route::post('/payments/approval', 'requestApproval')->name('payments.approval');
             Route::put('/lfeen-pay', 'saveLfeenPay')->name('lfeen-pay.update');
             Route::put('/pos-link', 'savePosLink')->name('pos-link.update');

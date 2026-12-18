@@ -48,7 +48,7 @@ class InvoicePayController extends Controller
             'cur' => Currency::symbol($store->establishment->currency),
             'due' => $open ? $req->due() : (float) $req->amount,
             'tree' => $open ? $this->links->tree($req) : [],
-            'off' => $open && ! $card ? app(StorePayments::class)->unavailable($store, $req->due(), $req->phone ?: $req->party?->phone, ['tabby', 'tamara']) : [],
+            'off' => $open && ! $card ? app(StorePayments::class)->unavailable($store, $req->due(), $req->phone ?: $req->party?->phone, \App\Payments\Bnpl::keys()) : [],
             'closed' => $open ? null : $this->links->closedMessage($req),
             'payment' => $card ? $payment : null, 'widget' => $card ? $gateway->widgetUrl($payment->checkout_id) : null,
             'widgetBrands' => $card ? HyperPay::BRANDS[$payment->method] ?? 'VISA MASTER' : null,

@@ -1078,7 +1078,7 @@
             const payFits = o => (o.min == null || payAmt + 0.005 >= o.min) && (o.max == null || payAmt - 0.005 <= o.max);
             // خارج حدود المبلغ (TAS-3443): تبقى الوسيلة ظاهرة معطّلة، وتحتها ما يضيفه العميل لتُتاح أو أن طلبه فوق حدها، وتُفعَّل وحدها حين يبلغه
             const payOff = o => payAmt === null || payFits(o) ? '' : o.min != null && payAmt + 0.005 < o.min
-                ? (['tabby', 'tamara', 'cards'].includes(o.key) ? WT.pay_add : WT.pay_add_to).replace(':x', money(o.min - payAmt)).replace(':m', o.label).replace(':min', money(o.min))
+                ? (['tabby', 'tamara', 'mispay', 'neo', 'cards'].includes(o.key) ? WT.pay_add : WT.pay_add_to).replace(':x', money(o.min - payAmt)).replace(':m', o.label).replace(':min', money(o.min))
                 : WT.pay_over.replace(':m', o.label).replace(':max', money(o.max));
             function paintPay() {
                 const box = $('fPay'); if (!box) return;

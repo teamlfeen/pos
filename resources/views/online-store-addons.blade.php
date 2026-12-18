@@ -273,8 +273,8 @@
         @php
             $rules = StorePayments::rules($store);
             $live = [...$payments->methods($store), ...($payments->cod($store) ? ['cod'] : [])];
-            $ruleNames = ['card' => __('البطاقات البنكية'), 'tabby' => __('تابي'), 'tamara' => __('تمارا'), 'cod' => __('الدفع عند الاستلام')];
-            $ruleLogos = ['card' => collect($payments->cardBrands($store) ?: ['mada', 'card', 'applepay'])->flatMap(fn ($b) => ['mada' => ['mada'], 'card' => ['visa', 'mastercard'], 'applepay' => ['applepay']][$b] ?? [])->all(), 'tabby' => ['tabby'], 'tamara' => ['tamara']];
+            $ruleNames = ['card' => __('البطاقات البنكية')] + array_map(fn ($n) => __($n), \App\Payments\Bnpl::NAMES) + ['cod' => __('الدفع عند الاستلام')];
+            $ruleLogos = ['card' => collect($payments->cardBrands($store) ?: ['mada', 'card', 'applepay'])->flatMap(fn ($b) => ['mada' => ['mada'], 'card' => ['visa', 'mastercard'], 'applepay' => ['applepay']][$b] ?? [])->all()] + array_combine(\App\Payments\Bnpl::keys(), array_map(fn ($k) => [$k], \App\Payments\Bnpl::keys()));
         @endphp
         <section class="card mb-6 scroll-mt-20" id="pay-rules" data-pay-rules>
             <h2 class="text-lg font-bold">{{ __('قواعد طرق الدفع') }}</h2>
@@ -330,8 +330,8 @@
                 // الصفحة المستقلة قائمة واحدة (طلب حسن 15/12): كل طريقة متاحة للمنشأة سطر يُشغَّل ويُوقف وحده، بلا بطاقات إضافات فوقه
                 $canSwitch = $isOwner || auth()->user()->can('settings');
                 $offered = fn ($key) => in_array($key, $enabled, true) || (\App\Support\Addons::STORE[$key][4] && \App\Support\AddonPolicy::offered($est, $key));
-                $payRows = $standalone ? array_values(array_filter(array_keys(StorePayments::METHODS), fn ($m) => $offered(StorePayments::METHODS[$m][1]))) : $payOn;
-                $payHints = ['card' => __('مدى، فيزا، ماستركارد، Apple Pay: في إتمام الطلب ورابط الدفع'), 'tabby' => __('قسّمها على دفعات'), 'tamara' => __('قسّمها على دفعات')];
+                $payRows = array_values(array_filter($standalone ? array_values(array_filter(array_keys(StorePayments::METHODS), fn ($m) => $offered(StorePayments::METHODS[$m][1]))) : $payOn, fn ($m) => StorePayments::listed($store, $m)));
+                $payHints = ['card' => __('مدى، فيزا، ماستركارد، Apple Pay: في إتمام الطلب ورابط الدفع')] + array_fill_keys(\App\Payments\Bnpl::keys(), __('قسّمها على دفعات'));
                 // البطاقات هي LFEEN Pay عند التاجر (طلب حسن 16/12): سطر واحد، وإعداد الرابط زر فيه
                 $lfOn = in_array(\App\Services\LfeenPay::ADDON, $enabled, true);
                 $lfSet = \App\Services\LfeenPay::settings($store);
@@ -384,7 +384,7 @@
                                 $addonOn = in_array(StorePayments::METHODS[$m][1], $enabled, true);
                                 $ps = StorePayments::setting($store, $m);
                                 $ready = $payments->ready($store, $m);
-                                $vals = ['on' => $ps['on'] ?? true, 'mode' => $ps['mode'] ?? 'platform', 'live' => $ps['live'] ?? true, 'merchant_code' => $ps['merchant_code'] ?? '', 'public_key' => $ps['public_key'] ?? '', 'entities[mada]' => $ps['entities']['mada'] ?? '', 'entities[card]' => $ps['entities']['card'] ?? '', 'entities[applepay]' => $ps['entities']['applepay'] ?? '', 'pay_method' => $m];
+                                $vals = ['on' => $ps['on'] ?? true, 'mode' => $ps['mode'] ?? 'platform', 'live' => $ps['live'] ?? true, 'merchant_code' => $ps['merchant_code'] ?? '', 'public_key' => $ps['public_key'] ?? '', 'entities[mada]' => $ps['entities']['mada'] ?? '', 'entities[card]' => $ps['entities']['card'] ?? '', 'entities[applepay]' => $ps['entities']['applepay'] ?? '', 'app_id' => $ps['app_id'] ?? '', 'pay_method' => $m];
                             @endphp
                             <tr data-pay-row="{{ $m }}">
                                 <td class="whitespace-nowrap"><div class="flex flex-wrap items-center gap-2 font-semibold">@if ($standalone && $m === 'card')<bdi dir="ltr" class="whitespace-nowrap">LFEEN Pay</bdi>@else{{ __(StorePayments::METHODS[$m][0]) }}@endif @include('store.pay-icons', ['only' => $m === 'card' ? ['mada', 'visa', 'mastercard', 'applepay'] : [$m], 'wrap' => false])</div>@if ($standalone)<div class="text-xs text-slate-500">{{ $payHints[$m] }}</div>@endif</td>
@@ -428,7 +428,7 @@
                     </tbody>
                 </table>
             </div>
-            <p class="mt-2 text-xs text-slate-500">{{ __('تظهر للعميل باسم «البطاقات البنكية» برموز الشبكات، و«قسّمها على دفعات» لتابي وتمارا. الطلب لا يصلك حتى يتأكد الدفع، والفاتورة تُصدر بطريقة الدفع الإلكترونية.') }}</p>
+            <p class="mt-2 text-xs text-slate-500">{{ __('تظهر للعميل باسم «البطاقات البنكية» برموز الشبكات، و«قسّمها على دفعات» لمزودي التقسيط. الطلب لا يصلك حتى يتأكد الدفع، والفاتورة تُصدر بطريقة الدفع الإلكترونية.') }}</p>
         </section>
 
         <x-form-dialog id="dlg-pay" :label="__('طريقة الدفع')" :action="route('online-stores.payments.update', [$store, 'card'])">
@@ -455,6 +455,10 @@
                 <div data-for="tamara"><label class="label" for="pay-tm-t">{{ __('رمز الواجهة (API Token)') }}</label><input id="pay-tm-t" name="token" type="password" class="input" dir="ltr" maxlength="4096" autocomplete="off" data-secret></div>
                 <div data-for="tamara"><label class="label" for="pay-tm-n">{{ __('مفتاح الإشعارات (Notification Key)') }}</label><input id="pay-tm-n" name="notification_key" type="password" class="input" dir="ltr" maxlength="4096" autocomplete="off" data-secret></div>
                 <div data-for="tamara"><label class="label" for="pay-tm-pk">{{ __('المفتاح العام (Public Key)') }} <span class="text-xs font-normal text-slate-400">({{ __('لودجت تمارا') }})</span></label><input id="pay-tm-pk" name="public_key" class="input" dir="ltr" maxlength="600"></div>
+                <div data-for="mispay"><label class="label" for="pay-mp-id">{{ __('معرّف التطبيق (App ID)') }}</label><input id="pay-mp-id" name="app_id" class="input" dir="ltr" maxlength="600"></div>
+                <div data-for="mispay"><label class="label" for="pay-mp-s">{{ __('سر التطبيق (App Secret)') }}</label><input id="pay-mp-s" name="app_secret" type="password" class="input" dir="ltr" maxlength="4096" autocomplete="off" data-secret></div>
+                <div data-for="neo"><label class="label" for="pay-neo-pk">{{ __('المفتاح العام (Public Key)') }}</label><input id="pay-neo-pk" name="public_key" class="input" dir="ltr" maxlength="600"></div>
+                <div data-for="neo"><label class="label" for="pay-neo-sk">{{ __('المفتاح الخاص (Private Key)') }}</label><input id="pay-neo-sk" name="private_key" type="password" class="input" dir="ltr" maxlength="4096" autocomplete="off" data-secret></div>
                 {{-- البيئة يختارها التاجر فقط في حساب تجريبي أتاحت له المنصة البيئتين (PaymentEnv)، والحساب الحقيقي على الإنتاج دائمًا --}}
                 @if (\App\Platform\PaymentEnv::choosable($store->establishment))
                     <label class="flex items-center gap-2 text-sm sm:col-span-2" data-env-choice><input type="hidden" name="live" value="0"><input type="checkbox" name="live" value="1"> {{ __('بيئة الإنتاج لدى المزود (أوقفه لبيئة التجربة)') }}</label>
@@ -467,7 +471,12 @@
                 <div class="sm:col-span-2" data-for="tamara"><span class="label">{{ __('رابط الإشعارات (Webhook)') }}</span>
                     <div class="flex gap-2"><input class="input font-mono text-xs" dir="ltr" readonly value="{{ \App\Services\StorePayments::webhookUrl($store, 'tamara') }}" data-webhook="tamara" onfocus="this.select()"><button type="button" class="btn btn-ghost shrink-0 border border-slate-300 dark:border-slate-700" onclick="navigator.clipboard.writeText(this.previousElementSibling.value).then(() => window.toast(@js(__('نُسخ الرابط.')), 'success'))">{{ __('نسخ') }}</button></div>
                     <p class="mt-1 text-xs text-slate-500">{{ __('يُرسل إلى تمارا مع كل طلب، ويُتحقق من توقيع كل إشعار بمفتاح الإشعارات. يمكنك إضافته أيضًا في لوحة تمارا.') }}</p></div>
-                <p class="text-xs text-slate-500 sm:col-span-2" data-for="tabby tamara">{{ __('الحقول السرية تُحفظ مشفّرة. اترك الحقل فارغًا لإبقاء القيمة المحفوظة. وبعد الحفظ اضغط «تحقق من المفاتيح».') }}</p>
+                @foreach (['mispay' => __('أرسله إلى فريق MISpay ليسجّله لحسابك مع عنوان خادم المنصة، ويُقبل كل إشعار من عناوين MISpay المعلنة بمعرّف تطبيقك فقط.'), 'neo' => __('أضفه في بوابة تجار NEO (الإعدادات ← التكامل). يحمل الرابط سرًّا خاصًا بمتجرك، ويُرفض كل إشعار لا يحمله.')] as $wp => $wnote)
+                    <div class="sm:col-span-2" data-for="{{ $wp }}"><span class="label">{{ __('رابط الإشعارات (Webhook)') }}</span>
+                        <div class="flex gap-2"><input class="input font-mono text-xs" dir="ltr" readonly value="{{ StorePayments::hookUrl($store, $wp) }}" data-webhook="{{ $wp }}" onfocus="this.select()"><button type="button" class="btn btn-ghost shrink-0 border border-slate-300 dark:border-slate-700" onclick="navigator.clipboard.writeText(this.previousElementSibling.value).then(() => window.toast(@js(__('نُسخ الرابط.')), 'success'))">{{ __('نسخ') }}</button></div>
+                        <p class="mt-1 text-xs text-slate-500">{{ $wnote }}</p></div>
+                @endforeach
+                <p class="text-xs text-slate-500 sm:col-span-2" data-for="tabby tamara mispay neo">{{ __('الحقول السرية تُحفظ مشفّرة. اترك الحقل فارغًا لإبقاء القيمة المحفوظة. وبعد الحفظ اضغط «تحقق من المفاتيح».') }}</p>
             </div>
         </x-form-dialog>
         <script>
@@ -529,13 +538,13 @@
             $pl = \App\Services\PosPayLinks::settings($store);
             $plAll = app(\App\Services\PosPayLinks::class)->available($store);
             $plReady = array_column($plAll, 'key');
-            $plNames = ['mada' => __('مدى'), 'card' => __('فيزا وماستركارد'), 'applepay' => 'Apple Pay', 'tabby' => __('تابي'), 'tamara' => __('تمارا')];
-            $plIcons = ['mada' => ['mada'], 'card' => ['visa', 'mastercard'], 'applepay' => ['applepay'], 'tabby' => ['tabby'], 'tamara' => ['tamara']];
+            $plNames = ['mada' => __('مدى'), 'card' => __('فيزا وماستركارد'), 'applepay' => 'Apple Pay', ] + array_map(fn ($n) => __($n), \App\Payments\Bnpl::NAMES);
+            $plIcons = ['mada' => ['mada'], 'card' => ['visa', 'mastercard'], 'applepay' => ['applepay']] + array_combine(\App\Payments\Bnpl::keys(), array_map(fn ($k) => [$k], \App\Payments\Bnpl::keys()));
             $plLive = $pl['on'] ? array_values(array_intersect($pl['methods'], $plReady)) : [];
             $plLock = \App\Platform\PosControls::lock($store->establishment, 'pay_link');
             // البطاقات طريقة واحدة «البطاقات» ما لم تقسّمها المنصة (TAS-3098)
             $plGrouped = \App\Services\PosPayLinks::cardsGrouped($store->establishment);
-            $plKeys = $plGrouped ? [\App\Services\PosPayLinks::CARDS, 'tabby', 'tamara'] : \App\Services\PosPayLinks::METHODS;
+            $plKeys = array_values(array_filter($plGrouped ? [\App\Services\PosPayLinks::CARDS, ...\App\Payments\Bnpl::keys()] : \App\Services\PosPayLinks::METHODS, fn ($k) => StorePayments::listed($store, $k)));
             $plNames['cards'] = __('البطاقات');
             $plIcons['cards'] = ['mada', 'visa', 'mastercard', 'applepay'];
             $plHas = fn (array $list, string $m) => $m === 'cards' ? (bool) array_intersect(\App\Services\PosPayLinks::CARD_BRANDS, $list) : in_array($m, $list, true);
@@ -573,7 +582,7 @@
                     @foreach ($plKeys as $m)
                         @php $ready = $plHas($plReady, $m); @endphp
                         <label @class(['flex items-start gap-2 rounded-xl border border-slate-300 p-3 text-sm dark:border-slate-700', 'cursor-pointer' => $ready, 'opacity-60' => ! $ready])><input type="checkbox" name="methods[]" value="{{ $m }}" class="mt-1">
-                            <span class="min-w-0"><b>{{ $plNames[$m] }}</b><span class="block text-xs text-slate-500">{{ $ready ? (in_array($m, ['tabby', 'tamara'], true) ? __('اشترِ الآن وادفع لاحقًا') : __('ادفع الآن')) : __('غير جاهزة في حسابك بعد') }}</span><span class="mt-1.5 flex flex-wrap gap-1">@include('store.pay-icons', ['only' => $plIcons[$m]])</span></span></label>
+                            <span class="min-w-0"><b>{{ $plNames[$m] }}</b><span class="block text-xs text-slate-500">{{ $ready ? (\App\Payments\Bnpl::is($m) ? __('اشترِ الآن وادفع لاحقًا') : __('ادفع الآن')) : __('غير جاهزة في حسابك بعد') }}</span><span class="mt-1.5 flex flex-wrap gap-1">@include('store.pay-icons', ['only' => $plIcons[$m]])</span></span></label>
                     @endforeach
                 </div>
             </fieldset>

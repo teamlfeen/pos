@@ -31,7 +31,7 @@ class OnlinePaymentsController extends Controller
      * البطاقات (مدى وفيزا وماستركارد وApple Pay) هي LFEEN Pay عند التاجر (طلب حسن 16/12): سطر واحد يشغّل الدفع بالبطاقة
      * وروابط LFEEN Pay معًا، و'lfeen' اسم قديم للسطر نفسه.
      */
-    public const SWITCHES = ['card', 'tabby', 'tamara', 'lfeen'];
+    public const SWITCHES = ['card', 'tabby', 'tamara', 'mispay', 'neo', 'lfeen'];
 
     /**
      * تشغيل طريقة أو إيقافها من سطرها: تُفعَّل إضافتها إن لزم، وتابي وتمارا (إضافة واحدة) كل منهما وحده،
@@ -64,7 +64,7 @@ class OnlinePaymentsController extends Controller
         if ($method === 'card' && (! $on || ! StoreAddonController::cannotEnable($store, LfeenPay::ADDON))) {
             StoreAddonController::setAddon($store, LfeenPay::ADDON, $on);
         }
-        $name = ['card' => 'LFEEN Pay', 'tabby' => __('تابي'), 'tamara' => __('تمارا')][$method];
+        $name = $method === 'card' ? 'LFEEN Pay' : __(\App\Payments\Bnpl::NAMES[$method]);
 
         return back()->with('status', $on ? __('شُغّلت «:name».', ['name' => $name]) : __('أُوقفت «:name».', ['name' => $name]));
     }

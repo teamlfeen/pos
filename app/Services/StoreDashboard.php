@@ -51,7 +51,7 @@ class StoreDashboard
         ];
     }
 
-    public const PAYMENTS = ['cod' => 'الدفع عند الاستلام', 'card' => 'البطاقات البنكية', 'tabby' => 'تابي', 'tamara' => 'تمارا', 'lfeen_pay' => 'LFEEN Pay', 'applepay' => 'Apple Pay', 'mada' => 'مدى'];
+    public const PAYMENTS = ['cod' => 'الدفع عند الاستلام', 'card' => 'البطاقات البنكية', 'tabby' => 'تابي', 'tamara' => 'تمارا', 'mispay' => 'MISpay', 'neo' => 'NEO', 'lfeen_pay' => 'LFEEN Pay', 'applepay' => 'Apple Pay', 'mada' => 'مدى'];
 
     /** @return array<string, float|int|null> */
     public function kpis(CarbonImmutable $from, CarbonImmutable $to): array

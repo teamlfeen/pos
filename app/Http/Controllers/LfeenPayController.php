@@ -55,12 +55,12 @@ class LfeenPayController extends Controller
         ]);
     }
 
-    /** الدافع يختار الطريقة: البطاقة إلى رابط الدفع الموحّد، وتابي وتمارا إلى صفحة المزود */
+    /** الدافع يختار الطريقة: البطاقة إلى رابط الدفع الموحّد، ومزود التقسيط إلى صفحته */
     public function start(Request $request, string $token): RedirectResponse
     {
         $req = LfeenPay::byToken($token) ?? abort(404);
         // الطرق التي تعرضها صفحة الدافع، ويحصرها بعد ذلك إعداد الرابط (LFEEN Pay بطاقات فقط، ورابط نقطة البيع حسب إعداده)
-        $data = $request->validate(['method' => ['required', Rule::in(['card', 'tabby', 'tamara'])], 'brand' => ['nullable', Rule::in(array_keys(HyperPay::BRANDS))]]);
+        $data = $request->validate(['method' => ['required', Rule::in(['card', ...\App\Payments\Bnpl::keys()])], 'brand' => ['nullable', Rule::in(array_keys(HyperPay::BRANDS))]]);
         if ($req->forInvoice()) {
             return app(InvoicePayController::class)->start($request, $req, $data);
         }

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Payments\Bnpl;
 use App\Http\Controllers\LfeenPaymentController;
 use App\Models\Branch;
 use App\Models\CashRegister;
@@ -33,13 +34,13 @@ use Illuminate\Validation\ValidationException;
  */
 class MenuPayments
 {
-    /** خيارات الدفع بترتيبها الافتراضي: البطاقات (مدى وفيزا وماستركارد وApple Pay)، وتابي، وتمارا، ثم في المطعم/عند الاستلام آخرًا (TAS-3393) */
-    public const KEYS = ['cards', 'tabby', 'tamara', 'venue'];
+    /** خيارات الدفع بترتيبها الافتراضي: البطاقات (مدى وفيزا وماستركارد وApple Pay)، ومزودو التقسيط (Bnpl)، ثم في المطعم/عند الاستلام آخرًا (TAS-3393) */
+    public const KEYS = ['cards', 'tabby', 'tamara', 'mispay', 'neo', 'venue'];
 
     /** أعلى حد يقبله إعداد المبلغ لكل وسيلة */
     public const MAX_LIMIT = 100000;
 
-    public const ONLINE = ['cards', 'tabby', 'tamara'];
+    public const ONLINE = ['cards', 'tabby', 'tamara', 'mispay', 'neo'];
 
     /** حالة طلب المنيو قبل تأكيد الدفع */
     public const UNPAID = 'unpaid';
@@ -75,7 +76,7 @@ class MenuPayments
     }
 
     /**
-     * الطرق الإلكترونية الجاهزة في حساب الدفع: cards بأنواعها (mada، card، applepay)، وtabby، وtamara.
+     * الطرق الإلكترونية الجاهزة في حساب الدفع: cards بأنواعها (mada، card، applepay)، وكل مزود تقسيط جاهز.
      *
      * @return array<string, list<string>>
      */
@@ -87,7 +88,13 @@ class MenuPayments
         $keys = array_column($this->links->available($store), 'key');
         $cards = array_values(array_intersect(PosPayLinks::CARD_BRANDS, $keys));
 
-        return array_filter(['cards' => $cards, 'tabby' => array_intersect(['tabby'], $keys), 'tamara' => array_intersect(['tamara'], $keys)]);
+        return array_filter(['cards' => $cards] + self::bnplReady($keys));
+    }
+
+    /** مزودو التقسيط الجاهزون من قائمة الطرق: [المزود => [المزود]] @return array<string, list<string>> */
+    private static function bnplReady(array $keys): array
+    {
+        return collect(Bnpl::keys())->mapWithKeys(fn ($k) => [$k => array_values(array_intersect([$k], $keys))])->all();
     }
 
     /**
@@ -185,8 +192,8 @@ class MenuPayments
         $cards = $ready['cards'] ?? [];
         $logos = match ($k) {
             'cards' => collect($cards)->flatMap(fn ($b) => ['mada' => ['mada'], 'card' => ['visa', 'mastercard'], 'applepay' => ['applepay']][$b] ?? [])->all(),
-            'tabby', 'tamara' => [$k],
-            default => [],
+            'venue' => [],
+            default => Bnpl::is($k) ? [$k] : [],
         };
 
         return match ($k) {
@@ -194,7 +201,7 @@ class MenuPayments
             'cards' => ['key' => 'cards', 'label' => in_array('applepay', $cards, true) ? __('البطاقة أو Apple Pay') : __('البطاقة البنكية'),
                 'hint' => implode(__('، '), array_map(fn ($b) => __(OnlinePayment::METHODS[$b]), $cards))],
             'tabby' => ['key' => 'tabby', 'label' => __('تابي'), 'hint' => __('قسّمها على 4 دفعات بلا فوائد')],
-            'tamara' => ['key' => 'tamara', 'label' => __('تمارا'), 'hint' => __('قسّمها على دفعات بلا فوائد')],
+            default => ['key' => $k, 'label' => __(Bnpl::NAMES[$k] ?? $k), 'hint' => __('قسّمها على دفعات بلا فوائد')],
         } + ['icons' => $logos ? view('store.pay-icons', ['only' => $logos, 'wrap' => false])->render() : ''];
     }
 
@@ -207,8 +214,7 @@ class MenuPayments
     {
         $payments = app(StorePayments::class);
         $on = $payments->methods($store);
-        $ready = array_filter(['cards' => in_array('card', $on, true) ? $payments->cardBrands($store) : [],
-            'tabby' => array_intersect(['tabby'], $on), 'tamara' => array_intersect(['tamara'], $on)]);
+        $ready = array_filter(['cards' => in_array('card', $on, true) ? $payments->cardBrands($store) : []] + self::bnplReady($on));
         $allowed = MenuOrdering::settings($branch)[$method]['pay'] ?? self::KEYS;
         $allowed = $payments->cod($store) ? $allowed : array_values(array_diff($allowed, ['venue']));
 

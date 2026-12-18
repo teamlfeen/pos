@@ -6,7 +6,7 @@
      embedded=true: داخل نموذج قائم (دفع الاشتراك والإضافات) بزره، فيُرسل cardUrl حقول النموذج كلها مع العلامة --}}
 @php
     $f ??= fn ($v) => number_format((float) $v, 2);
-    $installments = ['tabby' => 4, 'tamara' => 3];
+    $installments = \App\Payments\Bnpl::INSTALMENTS;
     $first = true;
     $embedded ??= false;
     $off ??= []; // طرق معطّلة لهذا العميل وسببها (فحص الأهلية، TAS-3070)
@@ -41,8 +41,8 @@
                     <div @if (($c['brand'] ?? null) === 'applepay' && empty($c['hosted'])) data-needs-applepay @endif class="pay-opt rounded-xl border border-slate-300 @if ($why) opacity-60 @endif has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:ring-white" data-pay="{{ $value }}">
                         <label class="flex items-center gap-3 p-3 text-sm {{ $why ? 'cursor-not-allowed' : 'cursor-pointer' }}">
                             <input type="radio" name="pick" value="{{ $value }}" data-method="{{ $c['method'] }}" data-brand="{{ $c['brand'] ?? '' }}" @if (! empty($c['hosted'])) data-hosted="1" @endif data-can-save="{{ ! empty($c['bank']) ? 1 : 0 }}" @if (! empty($c['bank'])) data-brands="{{ implode(' ', $c['brands']) }}" @endif class="size-4 shrink-0 accent-slate-900 dark:accent-white" @checked($first && ! $why) @disabled($why)>
-                            @if ($n)
-                                <span class="min-w-0 flex-1"><b>{{ $c['method'] === 'tabby' ? __('ادفع لاحقًا مع تابي') : $c['label'].' — '.__('قسّمها على :n دفعات', ['n' => $n]) }}</b><span class="block text-xs text-slate-500">{{ __('بلا فوائد ولا رسوم إضافية.') }}@if ($amount > 0) <span class="whitespace-nowrap">{{ __('كل دفعة') }} <bdi class="tabular-nums">{{ $f($amount / $n) }}</bdi> {{ $cur }}</span>@endif</span></span>
+                            @if (\App\Payments\Bnpl::is($c['method']))
+                                <span class="min-w-0 flex-1"><b>{{ $c['method'] === 'tabby' || ! $n ? __('ادفع لاحقًا مع :provider', ['provider' => $c['label']]) : $c['label'].' — '.__('قسّمها على :n دفعات', ['n' => $n]) }}</b><span class="block text-xs text-slate-500">{{ __('بلا فوائد ولا رسوم إضافية.') }}@if ($amount > 0 && $n) <span class="whitespace-nowrap">{{ __('كل دفعة') }} <bdi class="tabular-nums">{{ $f($amount / $n) }}</bdi> {{ $cur }}</span>@endif</span></span>
                                 @include('store.pay-icons', ['only' => [$c['method']]])
                             @elseif (! empty($c['bank']))
                                 <b class="min-w-0 flex-1">{{ $c['label'] }}</b>

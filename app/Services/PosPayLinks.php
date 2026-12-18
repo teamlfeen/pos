@@ -33,7 +33,7 @@ class PosPayLinks
     public const CARD_BRANDS = ['mada', 'card', 'applepay'];
 
     /** كل طرق الرابط بترتيبها */
-    public const METHODS = [...self::CARD_BRANDS, 'tabby', 'tamara'];
+    public const METHODS = [...self::CARD_BRANDS, 'tabby', 'tamara', 'mispay', 'neo'];
 
     /**
      * «اشترِ الآن وادفع لاحقًا» قسم مستقل عن رابط البطاقات (TAS-3180): يختار الكاشير مزودًا واحدًا، فيرسل المزود نفسه رسالة الدفع

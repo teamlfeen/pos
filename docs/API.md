@@ -246,7 +246,7 @@ curl -s $BASE/api/v1/products?q=كيبل -H "Authorization: Bearer $TOKEN" -H 'A
 
 | الطلب | الوصف |
 |---|---|
-| `GET /api/payments/link/{token}` | للقراءة فقط ولا يفتح جلسة. يرد `orderNumber, storeName, amount, currencyCode, method (mada\|card\|applepay\|tabby\|tamara), methodLabel, provider (HyperPay\|Tabby\|Tamara), hyperPayBrands, status, canPay, expiresAtUtc, requiredPayerFields ([]), applePay, unavailableReasonCode, unavailableReason`. الرابط المنتهي أو المعالج يرد 200 مع `canPay=false`، والمجهول 404 `LINK_NOT_FOUND`. |
+| `GET /api/payments/link/{token}` | للقراءة فقط ولا يفتح جلسة. يرد `orderNumber, storeName, amount, currencyCode, method (mada\|card\|applepay\|tabby\|tamara\|mispay\|neo), methodLabel, provider (HyperPay\|Tabby\|Tamara\|MISpay\|NEO), hyperPayBrands, status, canPay, expiresAtUtc, requiredPayerFields ([]), applePay, unavailableReasonCode, unavailableReason`. الرابط المنتهي أو المعالج يرد 200 مع `canPay=false`، والمجهول 404 `LINK_NOT_FOUND`. |
 | `POST /api/payments/checkout/{token}` | يفتح جلسة المزود، والاستدعاء المكرر يعيد الجلسة نفسها. يرد `checkoutId, checkoutWidgetUrl, integrity, hyperPayBrands, shopperResultUrl` للبطاقات (ضع `hyperPayBrands` في `data-brands` لنموذج COPYandPAY)، و`checkoutUrl` لتابي وتمارا، مع `amount, currencyCode, orderNumber, provider`. |
 | `GET /api/payments/verify/{token}` | قابل للتكرار: النتيجة النهائية من القاعدة، و«قيد التأكيد» لا يغيّر شيئًا. يرد `isSuccessful, paymentStatus, method, amount, currencyCode, orderNumber, orderConfirmed, errorMessage, requiresReconciliation, orderUrl`. |
 

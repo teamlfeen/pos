@@ -21,6 +21,7 @@ use App\Payments\HyperPay;
 use App\Payments\LfeenPayments\LfeenPaymentsException;
 use App\Payments\LfeenPayments\Payments as LfeenGateway;
 use App\Payments\PaymentLinkException;
+use App\Payments\ProviderSettlements;
 use App\Payments\Tabby;
 use App\Payments\Tamara;
 use App\Platform\DemoStores;
@@ -37,14 +38,14 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * الدفع الإلكتروني في المتجر الإلكتروني (TAS-2771): البطاقات البنكية (HyperPay) وتابي وتمارا،
+ * الدفع الإلكتروني في المتجر الإلكتروني (TAS-2771): البطاقات البنكية (HyperPay) ومزودو التقسيط (Bnpl: تابي وتمارا وMISpay وNEO)،
  * بحساب المنصة (المبالغ في محفظة مدفوعات المنشأة ثم تسوية دورية) أو بحساب المتجر الخاص (المبالغ له مباشرة).
  * الطلب ينتظر الدفع (pending_payment) ولا يصل التاجر حتى يتأكد الدفع من الخادم.
  */
 class StorePayments
 {
     /** طريقة الدفع => [الاسم للعميل، الإضافة التي تتيحها] */
-    public const METHODS = ['card' => ['البطاقات البنكية', 'store_online_payment'], 'tabby' => ['تابي', 'store_bnpl'], 'tamara' => ['تمارا', 'store_bnpl']];
+    public const METHODS = ['card' => ['البطاقات البنكية', 'store_online_payment'], 'tabby' => ['تابي', 'store_bnpl'], 'tamara' => ['تمارا', 'store_bnpl'], 'mispay' => ['MISpay', 'store_bnpl'], 'neo' => ['NEO', 'store_bnpl']];
 
     /** الطلب المتروك بلا دفع يُغلق بعد هذه المدة (صفحة HyperPay تنتهي بعد 30 دقيقة) */
     public const EXPIRE_MINUTES = 40;
@@ -53,15 +54,15 @@ class StorePayments
     public const LINK_MINUTES = 30;
 
     /** حسابات المنصة المالية لمدفوعات المتجر (account()) */
-    public const SYSTEM_ACCOUNTS = ['store_wallet', 'store_card', 'store_tabby', 'store_tamara'];
+    public const SYSTEM_ACCOUNTS = ['store_wallet', 'store_card', 'store_tabby', 'store_tamara', 'store_mispay', 'store_neo'];
 
     /**
      * hold_days: حجز بعد اكتمال الطلب (للمرتجعات). settle_days_*: أقل مدة بين التحصيل ووصول المبلغ إلى حساب المنصة لدى كل مزود
      * (تابي تحوّل كل اثنين ويصل خلال يومي عمل؛ TAS-3089). await_*: مبالغ التقسيط لا تُتاح للتاجر إلا بعد استيراد تسوية المزود
      * التي فيها الدفعة (ProviderSettlements). عمولة تابي/تمارا الفارغة = bnpl_fee_percent.
      */
-    public const DEFAULTS = ['card_fee_percent' => 2.5, 'card_fee_fixed' => 1.0, 'bnpl_fee_percent' => 7.0, 'tabby_fee_percent' => null, 'tamara_fee_percent' => null, 'hold_days' => 3, 'payout_weekday' => 0,
-        'settle_days_card' => 2, 'settle_days_tabby' => 9, 'settle_days_tamara' => 7, 'await_tabby' => true, 'await_tamara' => true,
+    public const DEFAULTS = ['card_fee_percent' => 2.5, 'card_fee_fixed' => 1.0, 'bnpl_fee_percent' => 7.0, 'tabby_fee_percent' => null, 'tamara_fee_percent' => null, 'mispay_fee_percent' => null, 'neo_fee_percent' => null, 'hold_days' => 3, 'payout_weekday' => 0,
+        'settle_days_card' => 2, 'settle_days_tabby' => 9, 'settle_days_tamara' => 7, 'settle_days_mispay' => 7, 'settle_days_neo' => 7, 'await_tabby' => true, 'await_tamara' => true,
         'transfer_fee_small' => 25.0, 'transfer_fee_large' => 6.0, 'transfer_fee_threshold' => 2500.0, 'vat_number' => null, 'vat_rate' => 15.0,
         'card_mode' => 'all']; // عرض البطاقات للتاجر (TAS-3098): all = «البطاقات» طريقة واحدة، each = كل نوع بخيار
 
@@ -77,7 +78,8 @@ class StorePayments
     public static function platform(): array
     {
         $s = PlatformSetting::get('store_payments') + self::DEFAULTS;
-        foreach (['tabby', 'tamara'] as $p) {
+        foreach (Bnpl::keys() as $p) {
+            $s[$p] ??= in_array($p, Bnpl::OFF_BY_DEFAULT, true) ? ['on' => false] : []; // مزود جديد موقوف حتى تشغّله المنصة (TAS-3613)
             $s[$p] = array_map(fn ($v) => is_string($v) && str_starts_with($v, 'enc:') ? rescue(fn () => Crypt::decryptString(substr($v, 4)), null, false) : $v, (array) ($s[$p] ?? []));
         }
 
@@ -107,7 +109,7 @@ class StorePayments
     }
 
     /** الطرق التي يضبط لها التاجر حدود المبلغ في المتجر (TAS-3393)، والدفع عند الاستلام آخرًا */
-    public const RULE_KEYS = ['card', 'tabby', 'tamara', 'cod'];
+    public const RULE_KEYS = ['card', 'tabby', 'tamara', 'mispay', 'neo', 'cod'];
 
     /**
      * قواعد طرق الدفع في المتجر (TAS-3393): حد أدنى وأعلى لمبلغ الطلب لكل طريقة، والطريقة المختارة مسبقًا للعميل.
@@ -188,7 +190,16 @@ class StorePayments
      */
     public static function switchedOff(string $provider): bool
     {
-        return in_array($provider, ['tabby', 'tamara'], true) && ! ((self::platform()[$provider]['on'] ?? true));
+        return Bnpl::is($provider) && ! ((self::platform()[$provider]['on'] ?? true));
+    }
+
+    /**
+     * مزود جديد لم تشغّله المنصة بعد (Bnpl::OFF_BY_DEFAULT) لا يُعرض على التاجر، إلا متجرًا ربطه بحسابه الخاص من قبل (TAS-3613):
+     * MISpay تقيّد الوصول بعنوان خادم المنصة، فلا يعمل حتى الحساب الخاص قبل أن تسجّله المنصة لديها.
+     */
+    public static function listed(OnlineStore $store, string $method): bool
+    {
+        return ! in_array($method, Bnpl::OFF_BY_DEFAULT, true) || ! self::switchedOff($method) || (self::setting($store, $method)['mode'] ?? 'platform') === 'own';
     }
 
     /** إيقاف المنصة يمس هذا المتجر: يدفع بحساب المنصة (أو المحاكي التجريبي)، أما حساب التاجر الخاص فيبقى يعمل (طلب حسن 17/12) */
@@ -246,7 +257,7 @@ class StorePayments
      */
     public function viaLfeen(OnlineStore $store, string $method): bool
     {
-        return ! in_array($method, ['tabby', 'tamara'], true) && ! self::demo($store)
+        return ! Bnpl::is($method) && ! self::demo($store)
             && (self::setting($store, 'card')['mode'] ?? 'platform') !== 'own' && $this->lfeen()->routes($store->establishment_id, $method);
     }
 
@@ -354,7 +365,7 @@ class StorePayments
     public function unavailable(OnlineStore $store, float $amount, ?string $phone, ?array $methods = null): array
     {
         $off = [];
-        foreach (array_intersect(['tabby', 'tamara'], $methods ?? $this->methods($store)) as $m) {
+        foreach (array_intersect(Bnpl::keys(), $methods ?? $this->methods($store)) as $m) {
             if (filled($phone) && ! $this->viaLfeen($store, $m) && $this->bnpl($store, $m)->configured() && ($why = $this->bnpl($store, $m)->rejection($amount, $phone, config('hyperpay.currency', 'SAR')))) {
                 $off[$m] = $why;
             }
@@ -377,7 +388,7 @@ class StorePayments
                 ? array_values(array_filter(array_map(fn ($b) => ['method' => 'card', 'brand' => $b, 'label' => $b === 'applepay' ? 'Apple Pay' : __(OnlinePayment::METHODS[$b]), 'hosted' => $this->viaLfeen($store, $b)], $this->cardBrands($store)),
                     fn ($c) => $c['brand'] !== 'applepay' || $c['hosted'] || $this->applePayDomainReady($store))) : []],
             ['key' => 'pay_later', 'label' => __('ادفع لاحقًا'), 'children' => array_values(array_map(fn ($m) => ['method' => $m, 'brand' => null, 'label' => __(self::METHODS[$m][0]), 'hosted' => $this->viaLfeen($store, $m)],
-                array_filter(['tabby', 'tamara'], fn ($m) => in_array($m, $on, true))))],
+                array_filter(Bnpl::keys(), fn ($m) => in_array($m, $on, true))))],
         ];
 
         return array_values(array_filter($tree, fn ($g) => $g['children'] !== []));
@@ -577,7 +588,7 @@ class StorePayments
     }
 
     /** اسما مزودي «اشترِ الآن وادفع لاحقًا» في رسائل الكاشير */
-    public const BNPL_NAMES = ['tabby' => 'تابي', 'tamara' => 'تمارا'];
+    public const BNPL_NAMES = Bnpl::NAMES;
 
     /** دفعة «اشترِ الآن وادفع لاحقًا» من نقطة البيع (رسالة المزود للعميل) لا رابط المتجر */
     public static function inStore(OnlinePayment $p): bool
@@ -725,7 +736,7 @@ class StorePayments
         return [
             'orderNumber' => $order->number, 'storeName' => $store->title(), 'amount' => round((float) $p->amount, 2), 'currencyCode' => $p->currency,
             'method' => $p->method, 'methodLabel' => $p->method === 'applepay' ? 'Apple Pay' : __(OnlinePayment::METHODS[$p->method] ?? self::METHODS[$p->method][0] ?? $p->method), 'provider' => match ($p->provider) {
-                'hyperpay' => 'HyperPay', 'tabby' => 'Tabby', 'tamara' => 'Tamara', default => $p->provider
+                'hyperpay' => 'HyperPay', default => Bnpl::LATIN[$p->provider] ?? $p->provider
             },
             'hyperPayBrands' => $p->provider === 'hyperpay' ? (HyperPay::BRANDS[$p->method] ?? 'VISA MASTER') : null,
             'status' => $status, 'canPay' => $reason === null, 'expiresAtUtc' => $p->link_expires_at?->utc()->toIso8601ZuluString(),
@@ -739,7 +750,7 @@ class StorePayments
      */
     public static function awaitConfirmation(OnlinePayment $p, string $outcome): void
     {
-        if ($outcome === 'success' && $p->status === 'initiated' && $p->gateway_id && in_array($p->provider, ['tabby', 'tamara'], true)) {
+        if ($outcome === 'success' && $p->status === 'initiated' && $p->gateway_id && Bnpl::is($p->provider)) {
             $p->update(['status' => 'pending']);
         }
     }
@@ -953,7 +964,8 @@ class StorePayments
     /** مبالغ هذا المزود بحساب المنصة لا تُتاح للتاجر قبل استيراد تسويته (TAS-3089) */
     public static function awaitsSettlement(string $provider): bool
     {
-        return in_array($provider, ['tabby', 'tamara'], true) && (bool) (self::platform()['await_'.$provider] ?? true);
+        // التسوية المستوردة لمزوديها فقط (ProviderSettlements)، وغيرهم يُتاح بعد settle_days
+        return isset(ProviderSettlements::PROVIDERS[$provider]) && (bool) (self::platform()['await_'.$provider] ?? true);
     }
 
     /**
@@ -968,11 +980,11 @@ class StorePayments
             return null;
         }
         $s = self::platform();
-        $bnpl = in_array($p->provider, ['tabby', 'tamara'], true);
+        $bnpl = Bnpl::is($p->provider);
         if ($bnpl && self::awaitsSettlement($p->provider) && ! $p->provider_settled_at) {
             return null;
         }
-        $arrived = $p->provider_settled_at ?? $p->paid_at->copy()->addDays((int) ($s['settle_days_'.($bnpl ? $p->provider : 'card')] ?? 0));
+        $arrived = $p->provider_settled_at ?? $p->paid_at->copy()->addDays((int) ($s['settle_days_'.($bnpl ? $p->provider : 'card')] ?? 7));
 
         return $start->copy()->addDays((int) $s['hold_days'])->max($arrived);
     }
@@ -1119,7 +1131,7 @@ class StorePayments
             return false;
         }
         // تابي وتمارا: يُسجَّل ما يقول المزود إنه استُرد (فلا يتكرر مع إشعاره)، وإن تعذّر سؤاله فالمبلغ المطلوب
-        if (! ($lfeen ?? null) && in_array($p->provider, ['tabby', 'tamara'], true) && $this->syncRefund($p, $reason) !== null) {
+        if (! ($lfeen ?? null) && Bnpl::is($p->provider) && $this->syncRefund($p, $reason) !== null) {
             return true;
         }
         $this->bookRefund($p, $amount, $reason);
@@ -1134,9 +1146,13 @@ class StorePayments
     public function syncRefund(OnlinePayment $p, ?string $reason = null): ?float
     {
         $store = self::storeOf($p);
-        $client = $store && in_array($p->provider, ['tabby', 'tamara'], true) && $p->gateway !== 'lfeen' ? $this->bnpl($store, $p->provider) : null;
+        $client = $store && Bnpl::is($p->provider) && $p->gateway !== 'lfeen' ? $this->bnpl($store, $p->provider) : null;
         $total = $client ? rescue(fn () => $client->refunded($p), null) : null;
-        $reason ??= $p->provider === 'tabby' ? 'استرداد من لوحة تابي' : 'استرداد من بوابة تمارا';
+        $reason ??= match ($p->provider) {
+            'tabby' => 'استرداد من لوحة تابي',
+            'tamara' => 'استرداد من بوابة تمارا',
+            default => 'استرداد من لوحة '.(Bnpl::NAMES[$p->provider] ?? $p->provider),
+        };
         if ($total === null) {
             return null;
         }
@@ -1499,11 +1515,17 @@ class StorePayments
         return route('payments.bnpl.store-notify', [$provider, $store]);
     }
 
+    /** رابط الإشعارات كما يُسجَّل لدى المزود لحساب المتجر الخاص (NEO يحمل سرّ المتجر في الرابط) */
+    public static function hookUrl(OnlineStore $store, string $provider): string
+    {
+        return Bnpl::PROVIDERS[$provider]::hookUrl(self::webhookUrl($store, $provider), self::setting($store, $provider)['webhook_secret'] ?? null);
+    }
+
     private function notifyUrl(OnlinePayment $p): string
     {
         $store = $p->mode === 'own' ? self::storeOf($p) : null;
 
-        return $store ? self::webhookUrl($store, $p->provider) : route('payments.bnpl.notify', $p->provider);
+        return $store ? self::hookUrl($store, $p->provider) : route('payments.bnpl.notify', $p->provider);
     }
 
     /**

@@ -204,24 +204,23 @@ class StorePaymentController extends Controller
         return redirect(StoreDomain::route('store.pay', $order->public_token))->with('error', $reason);
     }
 
-    /** إشعار تابي أو تمارا: يُستخدم لتحديد الدفعة فقط، والحالة تُسأل من المزود */
+    /** إشعار مزود التقسيط: يُستخدم لتحديد الدفعة فقط، والحالة تُسأل من المزود */
     public function notify(Request $request, string $provider): Response
     {
-        // تمارا توقّع إشعاراتها (tamaraToken): يُرفض غير الموقّع متى حُفظ مفتاح الإشعارات للمنصة (TAS-3070)
+        // تمارا توقّع إشعاراتها (tamaraToken)، وMISpay ترسل من عناوين معلنة بمعرّف التطبيق: يُرفض غير الموثّق (TAS-3070، TAS-3613)
         $platform = StorePayments::platform()[$provider] ?? [];
-        if ($provider === 'tamara' && filled($platform['notification_key'] ?? null) && ! Bnpl::make('tamara', $platform)->authentic($request)) {
-            Log::warning('Platform Tamara webhook rejected', ['ip' => $request->ip()]);
+        if (! Bnpl::make($provider, $platform)->platformAuthentic($request)) {
+            Log::warning('Platform BNPL webhook rejected', ['provider' => $provider, 'ip' => $request->ip()]);
 
             return response('invalid', 401);
         }
-        $id = (string) ($provider === 'tabby' ? $request->input('id') : $request->input('order_id'));
-        $p = $id !== '' ? OnlinePayment::where('provider', $provider)->where('gateway_id', $id)->first() : null;
+        $p = $this->notified($provider, $request);
         if ($p && $p->purpose !== 'store_order') {
             // دفعة للمنصة (اشتراك أو إضافة أو رسائل أو خدمة، TAS-3178) بحساب المنصة نفسه
             $billing = app(Billing::class);
             if (! $p->isFinal()) {
                 $billing->verify($p);
-            } elseif ($p->status === 'paid' && ($provider === 'tamara' ? $request->input('event_type') === 'order_refunded' : $request->has('refunds') && $request->input('refunds') !== [])) {
+            } elseif ($p->status === 'paid' && Bnpl::PROVIDERS[$provider]::refundNotice($request)) {
                 $billing->syncRefund($p);
             }
 
@@ -232,6 +231,14 @@ class StorePaymentController extends Controller
         return response('ok');
     }
 
+    /** الدفعة التي يخصها الإشعار (برقمها لدى المزود أو بمرجعنا حسب المزود) */
+    private function notified(string $provider, Request $request, bool $own = false): ?OnlinePayment
+    {
+        [$column, $value] = Bnpl::PROVIDERS[$provider]::notified($request) ?? [null, null];
+
+        return $column ? OnlinePayment::where('provider', $provider)->when($own, fn ($q) => $q->where('mode', 'own'))->where($column, $value)->first() : null;
+    }
+
     /** الحالة تُسأل من المزود: الدفعة المفتوحة تُحسم، واسترداد تمارا من بوابة الشركاء يُسجَّل على المدفوعة */
     private function handle(Request $request, string $provider, ?OnlinePayment $p): void
     {
@@ -240,12 +247,12 @@ class StorePaymentController extends Controller
         }
         if (! $p->isFinal()) {
             $this->payments->verify($p);
-        } elseif ($p->status === 'paid' && ($provider === 'tamara' ? $request->input('event_type') === 'order_refunded' : $request->input('refunds') !== [] && $request->has('refunds'))) {
+        } elseif ($p->status === 'paid' && Bnpl::PROVIDERS[$provider]::refundNotice($request)) {
             $this->payments->syncRefund($p);
         }
     }
 
-    /** إشعار تابي أو تمارا لحساب المتجر الخاص (TAS-3011): يُرفض ما لا يحمل سرّ المتجر أو توقيعه، ثم تُسأل البوابة عن الحالة */
+    /** إشعار مزود التقسيط لحساب المتجر الخاص (TAS-3011): يُرفض ما لا يحمل سرّ المتجر أو توقيعه، ثم تُسأل البوابة عن الحالة */
     public function storeNotify(Request $request, string $provider, OnlineStore $store): Response
     {
         $s = StorePayments::setting($store, $provider);
@@ -254,8 +261,7 @@ class StorePaymentController extends Controller
 
             return response('invalid', 401);
         }
-        $id = (string) ($provider === 'tabby' ? $request->input('id') : $request->input('order_id'));
-        $p = $id !== '' ? OnlinePayment::where('provider', $provider)->where('mode', 'own')->where('gateway_id', $id)->first() : null;
+        $p = $this->notified($provider, $request, true);
         if ($p && StorePayments::storeOf($p)?->id === $store->id) {
             $this->handle($request, $provider, $p);
         }
@@ -289,7 +295,7 @@ class StorePaymentController extends Controller
     {
         abort_unless($s = BnplSimulator::find($id), 404); // الجلسة لا توجد إلا إن أنشأها المحاكي (محليًا، وخادم التجربة، والمنشأة التجريبية TAS-3043)
 
-        return view('store.pay-simulator', ['id' => $id, 'tabby' => str_starts_with($id, 'sim-tabby-'), 'amount' => (float) $s['amount']]);
+        return view('store.pay-simulator', ['id' => $id, 'tabby' => str_starts_with($id, 'sim-tabby-'), 'provider' => BnplSimulator::provider($id), 'amount' => (float) $s['amount']]);
     }
 
     public function decide(Request $request, string $id): RedirectResponse

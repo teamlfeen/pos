@@ -35,7 +35,7 @@ class StoreWalletEntry extends Model
             return null;
         }
 
-        return $p && ($p->forPos() || $p->released_at) && in_array($p->provider, ['tabby', 'tamara'], true) && ! $p->provider_settled_at ? $p->provider : 'order';
+        return $p && ($p->forPos() || $p->released_at) && \App\Services\StorePayments::awaitsSettlement((string) $p->provider) && ! $p->provider_settled_at ? $p->provider : 'order';
     }
 
     /**

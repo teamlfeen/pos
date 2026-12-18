@@ -26,7 +26,7 @@ use Illuminate\Validation\ValidationException;
 class Prepaid
 {
     /** التقسيط لا يُشحن به رصيد (سياسة تابي وتمارا للقيمة المخزنة) */
-    private const NO_BNPL = ['tabby', 'tamara'];
+    private const NO_BNPL = \App\Payments\Bnpl::PROVIDERS;
 
     /** @return array{on: bool, min: float, max: float} */
     public static function settings(Establishment $est): array
@@ -47,7 +47,7 @@ class Prepaid
     /** @return list<string> مفاتيح طرق الدفع الجاهزة للشحن */
     public static function methods(OnlineStore $store): array
     {
-        return array_values(array_diff(array_column(app(PosPayLinks::class)->available($store), 'key'), self::NO_BNPL));
+        return array_values(array_diff(array_column(app(PosPayLinks::class)->available($store), 'key'), array_keys(self::NO_BNPL)));
     }
 
     /** رابط الشحن في بطاقة العميل (زر «شحن الرصيد» في Apple Wallet): أول متجر نشط متاح فيه الشحن، أو null */

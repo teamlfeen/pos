@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 /**
- * محاكي تابي وتمارا للتجربة المحلية والاختبارات بلا مفاتيح: يرد على مسارات الواجهتين بنفس شكل الردود،
+ * محاكي تابي وتمارا وMISpay وNEO للتجربة المحلية والاختبارات بلا مفاتيح: يرد على مسارات الواجهات بنفس شكل الردود،
  * وصفحة الدفع صفحة عندنا (store.pay.simulate) فيها «موافقة» و«رفض» تعيد العميل إلى رابط النجاح أو الفشل.
  */
 class BnplSimulator
@@ -31,6 +31,13 @@ class BnplSimulator
     {
         $path = parse_url($request->url(), PHP_URL_PATH) ?: '';
         $data = $request->data();
+
+        if (str_starts_with($path, '/v1/api/')) {
+            return $this->mispay($request, substr($path, 7), $data);
+        }
+        if (preg_match('#^(?:/auth)?/api/v1\.0(/.*)$#', $path, $m)) { // NEO: الواجهة /api/v1.0، والمصادقة /auth/api/v1.0 (أو نطاق auth في بيئة التجربة)
+            return $this->neo($request, $m[1], $data);
+        }
 
         // «تحقق من المفاتيح» (TAS-3011): تابي تسجّل رابط الإشعارات، وتمارا تعرض طرق الدفع المتاحة
         if (str_ends_with($path, '/api/v1/webhooks') || preg_match('#/api/v1/webhooks/[^/]+$#', $path)) {
@@ -180,6 +187,103 @@ class BnplSimulator
         return null;
     }
 
+    /** MISpay: الرمز مشفّر بالسر المرسل، والجلسة بتتبعها، والاسترداد برقم الشراء */
+    private function mispay(Request $request, string $path, array $data): array|\GuzzleHttp\Promise\PromiseInterface|null
+    {
+        $fail = fn (string $code, int $status = 400) => \Illuminate\Support\Facades\Http::response(['status' => 'error', 'result' => ['code' => $status, 'message' => $code]], $status);
+        if ($path === '/token') {
+            $secret = $request->header('x-app-secret')[0] ?? '';
+            if ($secret === '' || ($request->header('x-app-id')[0] ?? '') === 'wrong') {
+                return \Illuminate\Support\Facades\Http::response(['status' => 'error : 400', 'result' => 'ExceptionType.ME03'], 400);
+            }
+
+            return ['status' => 'success', 'result' => ['token' => Mispay::encrypt(json_encode(['token' => 'sim-jwt-'.Str::random(12), 'expiration' => now()->addHours(8)->toIso8601ZuluString()]), $secret)]];
+        }
+        if (! str_starts_with((string) ($request->header('Authorization')[0] ?? ''), 'Bearer sim-jwt-')) {
+            return $fail('ME10', 401);
+        }
+        if ($request->method() === 'POST' && $path === '/start-checkout') {
+            $id = 'sim-mispay-'.Str::lower(Str::random(16));
+            Cache::put('bnplsim:'.$id, ['status' => 'in-progress', 'amount' => $data['purchaseAmount'] ?? null, 'ref' => $data['orderId'] ?? null,
+                'urls' => ['success' => $data['callbackUri'] ?? '', 'failure' => $data['callbackUri'] ?? '']], now()->addDay());
+
+            return ['status' => 'success', 'result' => ['url' => route('store.pay.simulate', $id), 'trackId' => $id]];
+        }
+        if ($request->method() === 'GET' && preg_match('#^/track-checkout/([^/]+)$#', $path, $m)) {
+            $s = Cache::get('bnplsim:'.$m[1]);
+            if (! $s) {
+                return \Illuminate\Support\Facades\Http::response(['status' => 'error :: 400', 'result' => 'ExceptionType.ME05'], 400);
+            }
+
+            return array_filter(['checkoutId' => $s['checkout'] ?? null, 'orderId' => $s['ref'], 'purchaseAmount' => (float) $s['amount'], 'purchaseCurrency' => 'SAR', 'status' => $s['status']], fn ($v) => $v !== null);
+        }
+        if ($request->method() === 'POST' && $path === '/refund') {
+            $id = Cache::get('bnplsim:mispay-checkout:'.($data['purchaseId'] ?? ''));
+            $s = $id ? Cache::get('bnplsim:'.$id) : null;
+            if (! $s || $s['status'] !== 'success' || ($data['orderId'] ?? null) !== $s['ref']) {
+                return $fail('ME05');
+            }
+            $s['refunded'] = round((float) ($s['refunded'] ?? 0) + (float) ($data['amount'] ?? 0), 2);
+            if ($s['refunded'] - (float) $s['amount'] > 0.004) {
+                return $fail('ME97');
+            }
+            Cache::put('bnplsim:'.$id, $s, now()->addDay());
+
+            return ['status' => 'success', 'result' => ['transactionId' => Str::random(24), 'orderId' => $s['ref'], 'newPurchaseAmount' => round((float) $s['amount'] - $s['refunded'], 2), 'moneyRefundToUser' => (float) $data['amount']]];
+        }
+
+        return null;
+    }
+
+    /** NEO (واجهة Spotii): رمز مؤقت، وجلسة بمرجعنا، والطلب لا يوجد قبل الاعتماد */
+    private function neo(Request $request, string $path, array $data): array|\GuzzleHttp\Promise\PromiseInterface|null
+    {
+        $missing = fn () => \Illuminate\Support\Facades\Http::response(['detail' => 'Not found.'], 404);
+        if ($request->method() === 'POST' && $path === '/merchant/authentication/') {
+            return ($data['public_key'] ?? '') === 'wrong' ? \Illuminate\Support\Facades\Http::response(['detail' => 'Invalid credentials'], 401) : ['token' => 'sim-neo-token-'.Str::random(8)];
+        }
+        if (! str_starts_with((string) ($request->header('Authorization')[0] ?? ''), 'Bearer sim-neo-token-')) {
+            return \Illuminate\Support\Facades\Http::response(['detail' => 'Authentication credentials were not provided.'], 401);
+        }
+        if ($request->method() === 'POST' && $path === '/checkouts/') {
+            $id = 'sim-neo-'.Str::lower(Str::random(16));
+            Cache::put('bnplsim:'.$id, ['status' => 'NEW', 'amount' => $data['total'] ?? null, 'ref' => $data['reference'] ?? null,
+                'urls' => ['success' => $data['confirm_callback_url'] ?? '', 'failure' => $data['reject_callback_url'] ?? '']], now()->addDay());
+            Cache::put('bnplsim:neo-ref:'.($data['reference'] ?? ''), $id, now()->addDay());
+
+            return $data + ['checkout_url' => route('store.pay.simulate', $id)];
+        }
+        if (! preg_match('#^/orders/([^/]+)/(capture/|refund/)?$#', $path, $m)) {
+            return null;
+        }
+        $id = Cache::get('bnplsim:neo-ref:'.$m[1]);
+        $s = $id ? Cache::get('bnplsim:'.$id) : null;
+        if (! $s || ! in_array($s['status'], ['OPENED', 'COMPLETED'], true)) {
+            return $missing();
+        }
+        if (($m[2] ?? '') === 'capture/') {
+            if ($s['status'] !== 'OPENED') {
+                return \Illuminate\Support\Facades\Http::response(['status' => 'FAILURE'], 406);
+            }
+            $s['status'] = 'COMPLETED';
+            Cache::put('bnplsim:'.$id, $s, now()->addDay());
+
+            return ['status' => 'SUCCESS', 'order_id' => $id, 'amount' => (string) $s['amount'], 'currency' => 'SAR', 'type' => 'CAPTURE'];
+        }
+        if (($m[2] ?? '') === 'refund/') {
+            $total = round((float) ($s['refunded'] ?? 0) + (float) ($data['total'] ?? 0), 2);
+            if ($s['status'] !== 'COMPLETED' || $total - (float) $s['amount'] > 0.004) {
+                return \Illuminate\Support\Facades\Http::response(['status' => 'FAILURE'], 406);
+            }
+            $s['refunded'] = $total;
+            Cache::put('bnplsim:'.$id, $s, now()->addDay());
+
+            return ['status' => 'SUCCESS', 'order_id' => $id, 'amount' => (string) $data['total'], 'currency' => 'SAR', 'type' => 'REFUND', 'transaction_id' => (string) Str::uuid()];
+        }
+
+        return ['order_id' => $id, 'reference' => $s['ref'], 'total' => (string) $s['amount'], 'currency' => 'SAR', 'status' => $s['status'], 'total_refund' => (string) ($s['refunded'] ?? 0)];
+    }
+
     /** نتيجة صفحة المحاكاة: الموافقة تجعل الدفعة معتمدة لدى «المزود»، والرجوع إلى رابط المتجر بنفس معاملات المزود الحقيقي */
     public static function decide(string $id, bool $approve): ?string
     {
@@ -187,19 +291,35 @@ class BnplSimulator
         if (! $s) {
             return null;
         }
-        $tabby = str_starts_with($id, 'sim-tabby-');
-        $s['status'] = $approve ? ($tabby ? 'AUTHORIZED' : 'approved') : ($tabby ? 'REJECTED' : 'declined');
+        $provider = self::provider($id);
+        $s['status'] = match ($provider) {
+            'tabby' => $approve ? 'AUTHORIZED' : 'REJECTED',
+            'mispay' => $approve ? 'success' : 'canceled',
+            'neo' => $approve ? 'OPENED' : 'REJECTED',
+            default => $approve ? 'approved' : 'declined',
+        };
+        if ($provider === 'mispay' && $approve) {
+            $s['checkout'] = Str::lower(Str::random(22));
+            Cache::put('bnplsim:mispay-checkout:'.$s['checkout'], $id, now()->addDay());
+        }
         Cache::put('bnplsim:'.$id, $s, now()->addDay());
         $url = (string) ($approve ? ($s['urls']['success'] ?? '') : ($s['urls']['failure'] ?? $s['urls']['cancel'] ?? ''));
+        $query = match ($provider) {
+            'tabby' => 'payment_id='.$id,
+            // MISpay: «_» نص مشفّر بسر التطبيق (orderId وcode وcheckoutId)، ولا يُعتمد عليه لأن الحكم من track-checkout
+            'mispay' => '_='.base64_encode(Mispay::encrypt(json_encode(['orderId' => $s['ref'], 'code' => $approve ? 'MP00' : 'MP02', 'checkoutId' => $s['checkout'] ?? null]), 'sim')),
+            'neo' => null,
+            default => 'orderId='.$id.'&paymentStatus='.($approve ? 'approved' : 'declined'),
+        };
 
-        return $url.(str_contains($url, '?') ? '&' : '?').($tabby ? 'payment_id='.$id : 'orderId='.$id.'&paymentStatus='.($approve ? 'approved' : 'declined'));
+        return $query === null ? $url : $url.(str_contains($url, '?') ? '&' : '?').$query;
     }
 
     /** «موافقة» في صفحة المزود: رمز تحقق يُرسل إلى الجوال قبل الاعتماد (TAS-3036) */
     public static function stage(string $id): ?string
     {
         $s = Cache::get('bnplsim:'.$id);
-        if (! $s || ! in_array($s['status'], ['CREATED', 'new'], true)) {
+        if (! $s || ! in_array($s['status'], ['CREATED', 'new', 'in-progress', 'NEW'], true)) {
             return null;
         }
         $s['otp'] = Simulator::otp();
@@ -220,6 +340,18 @@ class BnplSimulator
         Cache::put('bnplsim:'.$id, $s, now()->addDay());
 
         return $action === 'cancel' ? null : self::decide($id, hash_equals($otp, (string) $code));
+    }
+
+    /** المزود من رقم جلسة المحاكي (sim-<provider>-…) */
+    public static function provider(string $id): ?string
+    {
+        return preg_match('/^sim-([a-z]+)-/', $id, $m) && Bnpl::is($m[1]) ? $m[1] : null;
+    }
+
+    /** نمط أرقام جلسات المحاكي في المسارات */
+    public static function pattern(): string
+    {
+        return 'sim-('.implode('|', Bnpl::keys()).')-[a-z0-9]{16}';
     }
 
     public static function find(string $id): ?array

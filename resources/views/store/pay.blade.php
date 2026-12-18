@@ -3,7 +3,7 @@
 @php
     use App\Support\StoreDomain;
     $f = fn ($v) => number_format((float) $v, 2);
-    $installments = ['tabby' => 4, 'tamara' => 3];
+    $installments = \App\Payments\Bnpl::INSTALMENTS;
     $mins = max(1, (int) ceil(now()->diffInSeconds($expiresAt, false) / 60));
 @endphp
 <!DOCTYPE html>
@@ -61,10 +61,11 @@
             </section>
             @if (count($methods) > 1 || $lfeen)<a href="{{ $choose }}" class="btn btn-ghost w-full border border-slate-300 dark:border-slate-700">{{ __('طريقة دفع أخرى') }}</a>@endif
         @elseif ($payment)
-            {{-- رابط تابي أو تمارا: متابعة إلى صفحة المزود --}}
+            {{-- رابط مزود التقسيط: متابعة إلى صفحة المزود --}}
+            @php $n = $installments[$payment->method] ?? null; @endphp
             <section class="card space-y-3" data-bnpl-link>
-                <div class="flex items-center gap-3"><span class="flex-1 font-bold">{{ __('قسّمها على :n دفعات', ['n' => $installments[$payment->method] ?? 4]) }}</span>@include('store.pay-icons', ['only' => [$payment->method]])</div>
-                <p class="text-sm text-slate-500">{{ __('بلا فوائد ولا رسوم إضافية.') }} · <span class="whitespace-nowrap">{{ __('كل دفعة') }} <bdi class="tabular-nums">{{ $f($payment->amount / ($installments[$payment->method] ?? 4)) }}</bdi> {{ $cur }}</span></p>
+                <div class="flex items-center gap-3"><span class="flex-1 font-bold">{{ $n ? __('قسّمها على :n دفعات', ['n' => $n]) : __('ادفع لاحقًا مع :provider', ['provider' => __(\App\Payments\Bnpl::NAMES[$payment->method] ?? $payment->method)]) }}</span>@include('store.pay-icons', ['only' => [$payment->method]])</div>
+                <p class="text-sm text-slate-500">{{ __('بلا فوائد ولا رسوم إضافية.') }}@if ($n) · <span class="whitespace-nowrap">{{ __('كل دفعة') }} <bdi class="tabular-nums">{{ $f($payment->amount / $n) }}</bdi> {{ $cur }}</span>@endif</p>
                 <form method="POST" action="{{ StoreDomain::route('store.link.start', $payment->link_token) }}">@csrf
                     <button class="btn btn-primary w-full">{{ __('المتابعة إلى :name', ['name' => __(\App\Services\StorePayments::METHODS[$payment->method][0])]) }}</button>
                 </form>

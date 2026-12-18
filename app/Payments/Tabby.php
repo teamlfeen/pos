@@ -40,6 +40,26 @@ class Tabby extends Bnpl
         return ['secret_key', 'merchant_code'];
     }
 
+    public static function plain(): array
+    {
+        return ['public_key', 'merchant_code'];
+    }
+
+    public static function ownWebhookSecret(): bool
+    {
+        return true;
+    }
+
+    public static function refundNotice(\Illuminate\Http\Request $request): bool
+    {
+        return $request->has('refunds') && $request->input('refunds') !== [];
+    }
+
+    public static function prescreens(): bool
+    {
+        return true;
+    }
+
     /**
      * فحص ما قبل الدفع (background pre-scoring): جلسة بالمبلغ والجوال، والرفض يحمل سببه.
      * بلا جوال، أو عند تأخر الرد أو فشله، يُعدّ العميل مؤهلًا. النتيجة الصريحة تُحفظ 10 دقائق لكل جوال ومبلغ.

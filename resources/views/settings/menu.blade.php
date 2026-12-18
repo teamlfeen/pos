@@ -148,7 +148,7 @@
                                         $chosen = \App\Services\MenuPayments::ordered(old("ordering.$m.pay", $s['pay']));
                                         $rows = \App\Services\MenuPayments::ordered([...$chosen, ...\App\Services\MenuPayments::KEYS]);
                                         $def = old("ordering.$m.pay_default", $s['pay_default']);
-                                        $logos = ['cards' => collect($payReady['cards'] ?? ['mada', 'card', 'applepay'])->flatMap(fn ($b) => ['mada' => ['mada'], 'card' => ['visa', 'mastercard'], 'applepay' => ['applepay']][$b] ?? [])->all(), 'tabby' => ['tabby'], 'tamara' => ['tamara']];
+                                        $logos = ['cards' => collect($payReady['cards'] ?? ['mada', 'card', 'applepay'])->flatMap(fn ($b) => ['mada' => ['mada'], 'card' => ['visa', 'mastercard'], 'applepay' => ['applepay']][$b] ?? [])->all(), 'tabby' => ['tabby'], 'tamara' => ['tamara'], 'mispay' => ['mispay'], 'neo' => ['neo']];
                                     @endphp
                                     <fieldset class="col-span-2" data-pay-keys>
                                         <legend class="label">{{ __('طرق الدفع') }}</legend>

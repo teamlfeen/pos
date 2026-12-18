@@ -44,7 +44,7 @@ class Billing
     public const SETTING = 'billing_payments';
 
     /** مزودو التقسيط في الدفع للمنصة (TAS-3178) */
-    public const BNPL = ['tabby', 'tamara'];
+    public const BNPL = ['tabby', 'tamara', 'mispay', 'neo']; // = Bnpl::keys()
 
     /**
      * الدفع الإلكتروني للاشتراكات والإضافات ورصيد الرسائل مفعّل من لوحة المنصة (مطفأ افتراضيًا حتى إشعار آخر، TAS-3067).

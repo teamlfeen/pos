@@ -7,14 +7,79 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 
 /**
- * تابي وتمارا (اشترِ الآن وادفع لاحقًا): جلسة دفع يُحوَّل إليها العميل، ثم التحقق من الخادم والاعتماد بعد رجوعه، والاسترداد.
+ * مزودو «اشترِ الآن وادفع لاحقًا» (تابي، وتمارا، وMISpay، وNEO، TAS-3613): جلسة دفع يُحوَّل إليها العميل، ثم التحقق من الخادم والاعتماد بعد رجوعه، والاسترداد.
  * بلا مفاتيح في البيئة المحلية أو الاختبارات يعمل المحاكي (BnplSimulator) بدل الاتصال الخارجي.
+ * مزود جديد = كلاس هنا وسطر في PROVIDERS وNAMES، وكل ما يعرض الطرق أو يسترد أو يوقف يقرأ القائمة من keys().
  */
 abstract class Bnpl
 {
-    public const PROVIDERS = ['tabby' => Tabby::class, 'tamara' => Tamara::class];
+    public const PROVIDERS = ['tabby' => Tabby::class, 'tamara' => Tamara::class, 'mispay' => Mispay::class, 'neo' => Neo::class];
 
-    public const NAMES = ['tabby' => 'تابي', 'tamara' => 'تمارا'];
+    public const NAMES = ['tabby' => 'تابي', 'tamara' => 'تمارا', 'mispay' => 'MISpay', 'neo' => 'NEO'];
+
+    /** عدد الدفعات المعلن لكل مزود، والغائب لم يعلنه المزود رسميًا فلا يُذكر للعميل */
+    public const INSTALMENTS = ['tabby' => 4, 'tamara' => 3];
+
+    /** الأسماء اللاتينية (روابط الدفع في الواجهة البرمجية) */
+    public const LATIN = ['tabby' => 'Tabby', 'tamara' => 'Tamara', 'mispay' => 'MISpay', 'neo' => 'NEO'];
+
+    /** مزودون يبدؤون موقوفين بحساب المنصة حتى تُدخل المنصة مفاتيحها وتشغّلهم، فلا يظهر زر بلا حساب (TAS-3613) */
+    public const OFF_BY_DEFAULT = ['mispay', 'neo'];
+
+    /** @return list<string> */
+    public static function keys(): array
+    {
+        return array_keys(self::PROVIDERS);
+    }
+
+    public static function is(?string $provider): bool
+    {
+        return $provider !== null && isset(self::PROVIDERS[$provider]);
+    }
+
+    /** حقول الحساب السرية (تُحفظ مشفّرة، والفارغ يُبقي المحفوظ) @return list<string> */
+    public static function secrets(): array
+    {
+        return array_values(array_diff(static::fields(), static::plain()));
+    }
+
+    /** حقول الحساب الظاهرة (معرّفات ومفاتيح عامة) @return list<string> */
+    public static function plain(): array
+    {
+        return [];
+    }
+
+    /** يولّد المتجر سرًّا لإشعارات حسابه الخاص (تابي في ترويسة، وNEO في الرابط) */
+    public static function ownWebhookSecret(): bool
+    {
+        return false;
+    }
+
+    /** رابط الإشعارات كما يُسجَّل لدى المزود (NEO يحمل السر في الرابط نفسه) */
+    public static function hookUrl(string $url, ?string $secret): string
+    {
+        return $url;
+    }
+
+    /** ما يعرّف الدفعة في الإشعار: [العمود في online_payments، القيمة]، أو null */
+    public static function notified(\Illuminate\Http\Request $request): ?array
+    {
+        $id = (string) $request->input('id');
+
+        return $id !== '' ? ['gateway_id', $id] : null;
+    }
+
+    /** الإشعار عن استرداد تم من لوحة المزود، فيُطابق المسترد مع المسجّل */
+    public static function refundNotice(\Illuminate\Http\Request $request): bool
+    {
+        return false;
+    }
+
+    /** يفحص المزود أهلية العميل قبل الدفع (تابي وتمارا) */
+    public static function prescreens(): bool
+    {
+        return false;
+    }
 
     /** @param  array{secret_key?:string, token?:string, merchant_code?:string, live?:bool}  $creds */
     /** الإنتاج دائمًا (طلب حسن 05/12)، إلا sandbox=true حين تثبّت المنصة بيئة التجربة لمتجر (StorePayments::sandbox) */
@@ -91,6 +156,12 @@ abstract class Bnpl
 
     /** يتحقق من إشعار وصل إلى رابط المتجر الخاص: السر المسجّل أو التوقيع حسب المزود */
     abstract public function authentic(\Illuminate\Http\Request $request): bool;
+
+    /** إشعار حساب المنصة: يُرفض غير الموثّق متى أمكن توثيقه، وإلا فهو تنبيه فقط والحالة تُسأل من المزود */
+    public function platformAuthentic(\Illuminate\Http\Request $request): bool
+    {
+        return true;
+    }
 
     public function simulated(): bool
     {

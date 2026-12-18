@@ -35,7 +35,7 @@ class ProductProof
             'last' => $d['last_buy'] ? self::last($store->establishment_id, $ids, $d['last_days']) : null,
             'loyalty' => $loyalty,
             // السيارة التي تُحجز بعربون لا تُقسَّط كاملة: ما يُدفع إلكترونيًا هو العربون فقط (BUG-4374)
-            'bnpl' => $d['installments'] && ! self::byDeposit($store, $ids) ? array_values(array_intersect(['tabby', 'tamara'], app(StorePayments::class)->methods($store))) : [],
+            'bnpl' => $d['installments'] && ! self::byDeposit($store, $ids) ? array_values(array_intersect(\App\Payments\Bnpl::keys(), app(StorePayments::class)->methods($store))) : [],
             'parts' => OnlineStore::BNPL_PARTS,
         ];
     }

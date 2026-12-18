@@ -97,28 +97,16 @@ class StorePaymentController extends Controller
             'card_fee_percent' => ['required', 'numeric', 'min:0', 'max:20'],
             'card_fee_fixed' => ['required', 'numeric', 'min:0', 'max:100'],
             'bnpl_fee_percent' => ['required', 'numeric', 'min:0', 'max:30'],
-            'tabby_fee_percent' => ['nullable', 'numeric', 'min:0', 'max:30'],
-            'tamara_fee_percent' => ['nullable', 'numeric', 'min:0', 'max:30'],
             'hold_days' => ['required', 'integer', 'min:0', 'max:60'],
             'settle_days_card' => ['nullable', 'integer', 'min:0', 'max:60'],
-            'settle_days_tabby' => ['nullable', 'integer', 'min:0', 'max:60'],
-            'settle_days_tamara' => ['nullable', 'integer', 'min:0', 'max:60'],
             'payout_weekday' => ['required', 'integer', Rule::in(range(0, 6))],
             'transfer_fee_small' => ['nullable', 'numeric', 'min:0', 'max:500'],
             'transfer_fee_large' => ['nullable', 'numeric', 'min:0', 'max:500'],
             'transfer_fee_threshold' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
             'vat_number' => ['nullable', 'regex:/^3\d{13}3$/'],
             'vat_rate' => ['nullable', 'numeric', 'min:0', 'max:30'],
-            'tabby.on' => ['nullable', 'boolean'],
-            'tamara.on' => ['nullable', 'boolean'],
-            'tabby.secret_key' => ['nullable', 'string', 'max:4096'],
-            'tabby.merchant_code' => ['nullable', 'string', 'max:120'],
-            'tabby.public_key' => ['nullable', 'string', 'max:120'],
-            'tamara.token' => ['nullable', 'string', 'max:4096'],
-            'tamara.notification_key' => ['nullable', 'string', 'max:4096'],
-            'tamara.public_key' => ['nullable', 'string', 'max:120'],
             'card_mode' => ['nullable', Rule::in(array_keys(PosPayLinks::CARD_MODES))],
-        ]);
+        ] + self::bnplRules());
         $old = PlatformSetting::get('store_payments');
         $out = array_map('floatval', array_intersect_key($data, array_flip(['card_fee_percent', 'card_fee_fixed', 'bnpl_fee_percent'])))
             + ['hold_days' => (int) $data['hold_days'], 'payout_weekday' => (int) $data['payout_weekday'], 'vat_number' => $data['vat_number'] ?? null,
@@ -127,16 +115,21 @@ class StorePaymentController extends Controller
             $out[$k] = (float) ($data[$k] ?? $old[$k] ?? StorePayments::DEFAULTS[$k]); // رسوم تحويل التسوية (TAS-3012)
         }
         // وصول المبالغ من المزودين (TAS-3089): عمولة لكل مزود (الفارغة = العامة)، وأيام الوصول، وانتظار التسوية المستوردة
-        foreach (['tabby', 'tamara'] as $p) {
+        foreach (Bnpl::keys() as $p) {
             $out[$p.'_fee_percent'] = filled($data[$p.'_fee_percent'] ?? null) ? (float) $data[$p.'_fee_percent'] : null;
-            $out['await_'.$p] = $request->has('await_'.$p) ? $request->boolean('await_'.$p) : (bool) ($old['await_'.$p] ?? StorePayments::DEFAULTS['await_'.$p]);
+            if (isset(StorePayments::DEFAULTS['await_'.$p])) { // انتظار التسوية المستوردة لمن يدعمها (ProviderSettlements)
+                $out['await_'.$p] = $request->has('await_'.$p) ? $request->boolean('await_'.$p) : (bool) ($old['await_'.$p] ?? StorePayments::DEFAULTS['await_'.$p]);
+            }
         }
-        foreach (['card', 'tabby', 'tamara'] as $m) {
-            $out['settle_days_'.$m] = (int) ($data['settle_days_'.$m] ?? $old['settle_days_'.$m] ?? StorePayments::DEFAULTS['settle_days_'.$m]);
+        foreach (['card', ...Bnpl::keys()] as $m) {
+            $out['settle_days_'.$m] = (int) ($data['settle_days_'.$m] ?? $old['settle_days_'.$m] ?? StorePayments::DEFAULTS['settle_days_'.$m] ?? 7);
         }
-        foreach (['tabby' => ['secret_key' => true, 'merchant_code' => false, 'public_key' => false], 'tamara' => ['token' => true, 'notification_key' => true, 'public_key' => false]] as $p => $fields) {
+        foreach (Bnpl::keys() as $p) {
+            $class = Bnpl::PROVIDERS[$p];
+            $fields = array_fill_keys($class::plain(), false) + array_fill_keys($class::secrets(), true);
             $out[$p] = ['live' => true, // الإنتاج فقط
-                'on' => $request->has($p.'.on') ? $request->boolean($p.'.on') : (bool) ($old[$p]['on'] ?? true)]; // إيقاف المزود في المنصة كلها (TAS-3203)
+                // إيقاف المزود في المنصة كلها (TAS-3203)، والجديد موقوف حتى يُشغَّل (TAS-3613)
+                'on' => $request->has($p.'.on') ? $request->boolean($p.'.on') : (bool) ($old[$p]['on'] ?? ! in_array($p, Bnpl::OFF_BY_DEFAULT, true))];
             $changed = $request->boolean($p.'.remove');
             foreach ($fields as $k => $secret) {
                 $v = trim((string) data_get($data, $p.'.'.$k));
@@ -150,6 +143,23 @@ class StorePaymentController extends Controller
         PlatformSetting::put('store_payments', $out);
 
         return back()->with('status', __('تم حفظ إعداد مدفوعات المتاجر.'));
+    }
+
+    /** قواعد مزودي التقسيط في إعداد المنصة: التشغيل والعمولة وأيام الوصول، ومفاتيح كل مزود من كلاسه */
+    private static function bnplRules(): array
+    {
+        $rules = [];
+        foreach (Bnpl::PROVIDERS as $p => $class) {
+            $rules += [$p.'_fee_percent' => ['nullable', 'numeric', 'min:0', 'max:30'], 'settle_days_'.$p => ['nullable', 'integer', 'min:0', 'max:60'], $p.'.on' => ['nullable', 'boolean']];
+            foreach ($class::secrets() as $k) {
+                $rules[$p.'.'.$k] = ['nullable', 'string', 'max:4096'];
+            }
+            foreach ($class::plain() as $k) {
+                $rules[$p.'.'.$k] = ['nullable', 'string', 'max:600'];
+            }
+        }
+
+        return $rules;
     }
 
     /**
@@ -219,7 +229,7 @@ class StorePaymentController extends Controller
         foreach (Billing::BNPL as $p) {
             $rules += [$p => ['array'], "$p.on" => ['nullable', 'boolean'], "$p.min" => ['nullable', 'numeric', 'min:0', 'max:100000'], "$p.max" => ['nullable', 'numeric', 'min:1', 'max:100000']];
         }
-        $data = $request->validate($rules, [], ['tabby.min' => __('أقل مبلغ'), 'tabby.max' => __('أعلى مبلغ'), 'tamara.min' => __('أقل مبلغ'), 'tamara.max' => __('أعلى مبلغ')]);
+        $data = $request->validate($rules, [], collect(Billing::BNPL)->flatMap(fn ($p) => ["$p.min" => __('أقل مبلغ'), "$p.max" => __('أعلى مبلغ')])->all());
         $bnpl = [];
         foreach (Billing::BNPL as $p) {
             $bnpl[$p] = ['on' => (bool) ($data[$p]['on'] ?? false), 'min' => isset($data[$p]['min']) ? round((float) $data[$p]['min'], 2) : null, 'max' => isset($data[$p]['max']) ? round((float) $data[$p]['max'], 2) : null];

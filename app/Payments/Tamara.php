@@ -33,6 +33,33 @@ class Tamara extends Bnpl
         return ['token'];
     }
 
+    public static function secrets(): array
+    {
+        return ['token', 'notification_key'];
+    }
+
+    public static function plain(): array
+    {
+        return ['public_key'];
+    }
+
+    public static function notified(\Illuminate\Http\Request $request): ?array
+    {
+        $id = (string) $request->input('order_id');
+
+        return $id !== '' ? ['gateway_id', $id] : null;
+    }
+
+    public static function refundNotice(\Illuminate\Http\Request $request): bool
+    {
+        return $request->input('event_type') === 'order_refunded';
+    }
+
+    public static function prescreens(): bool
+    {
+        return true;
+    }
+
     /**
      * فحص الأهلية قبل الدفع: سجل الرفض لدى تمارا لهذا الجوال. بلا جوال، أو عند تأخر الرد أو فشله، يُعدّ العميل مؤهلًا (كما توصي تمارا).
      * المهلة 800ms لا 200ms: أول اتصال في كل عملية PHP يحتاج نحو 350ms للاسم والتشفير فيسقط دائمًا بمهلة 200ms.
@@ -339,6 +366,11 @@ class Tamara extends Bnpl
         }
 
         return ! isset($claims['exp']) || (int) $claims['exp'] >= time() - 60;
+    }
+
+    public function platformAuthentic(\Illuminate\Http\Request $request): bool
+    {
+        return blank($this->creds['notification_key'] ?? null) || $this->authentic($request);
     }
 
     /** إعداد الودجت للمتصفح (المفتاح العام وبيئته)، أو null بلا مفتاح عام */

@@ -1,4 +1,4 @@
-{{-- رموز شبكات الدفع (TAS-2771) بشعاراتها الأصلية (public/images/pay، من نظام إقامتك) بلا اسم المزوّد: $only = قائمة الرموز المطلوبة (mada، visa، mastercard، applepay، tabby، tamara) --}}
+{{-- رموز شبكات الدفع (TAS-2771) بشعاراتها الأصلية (public/images/pay، من نظام إقامتك) بلا اسم المزوّد: $only = قائمة الرموز المطلوبة (mada، visa، mastercard، applepay، tabby، tamara، mispay، neo) --}}
 @php
     $only ??= ['mada', 'visa', 'mastercard', 'applepay'];
     // بلا إطار (#130)، والخلفية بيضاء في الوضعين حتى تبقى ألوان الشعار الأصلية واضحة
@@ -29,6 +29,13 @@
                 @break
             @case('tamara')
                 <span class="inline-flex h-7 items-center" role="img" aria-label="tamara" title="{{ __('تمارا') }}">{!! $img('tamara.png', 'h-7 rounded-md') !!}</span>
+                @break
+            @case('mispay')
+                <span class="{{ $chip }} px-2" role="img" aria-label="MISpay" title="MISpay" data-pay-icon="mispay">{!! $img('mispay.png', 'h-4') !!}</span>
+                @break
+            @case('neo')
+                {{-- NEO (البنك الأهلي): اسمه بخط عريض حتى يُعتمد شعاره الرسمي من بوابة تجاره --}}
+                <span class="{{ $chip }} px-2 text-[13px] font-black tracking-wide" dir="ltr" role="img" aria-label="NEO" title="NEO" data-pay-icon="neo">NEO</span>
                 @break
         @endswitch
     @endforeach
