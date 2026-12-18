@@ -557,4 +557,51 @@ class GymMembershipsTest extends TestCase
         $this->actingAs($cashier)->get(route('gym.reports'))->assertForbidden();
         $this->actingAs($cashier)->get(route('gym.index'))->assertOk()->assertDontSee(route('gym.reports'));
     }
+
+    public function test_plan_categories_follow_the_merchant_sort_not_the_alphabet_in_admin_portal_and_reports(): void
+    {
+        // أبجديًا: (بلا فئة) ثم رجال ثم طلاب ثم نساء؛ وبالترتيب: رجال ثم نساء ثم طلاب ثم بلا فئة
+        $this->plan(['name' => 'زيارة يوم', 'category' => null, 'gender' => 'any', 'period_unit' => 'day', 'price' => 60, 'sort' => 90]);
+        $this->plan(['name' => 'طلابي', 'category' => 'طلاب', 'gender' => 'any', 'price' => 249, 'sort' => 80]);
+        $this->plan(['name' => 'نسائي', 'category' => 'نساء', 'gender' => 'female', 'price' => 329, 'sort' => 50]);
+        $this->plan(['name' => 'رجالي سنوي', 'period_unit' => 'year', 'price' => 2799, 'sort' => 40]);
+        $this->plan(['name' => 'رجالي', 'price' => 349, 'sort' => 10]);
+        $expected = ['رجالي', 'رجالي سنوي', 'نسائي', 'طلابي', 'زيارة يوم'];
+
+        $this->assertSame($expected, GymPlan::where('establishment_id', $this->est->id)->ordered()->pluck('name')->all());
+        $this->actingAs($this->owner)->get(route('gym.plans'))->assertOk()->assertSeeInOrder($expected)->assertSeeInOrder(['رجال', 'نساء', 'طلاب', __('بلا فئة')]);
+        $this->actingAs($this->owner)->get(route('gym.reports'))->assertOk()->assertSeeInOrder($expected);
+
+        OnlineStore::create(['require_login' => false, 'establishment_id' => $this->est->id, 'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id,
+            'slug' => 'gym-club', 'name' => 'نادي القوة', 'is_active' => true, 'pickup' => true]);
+        auth()->logout();
+        $code = $this->postJson(route('store.login.code', ['gym-club'], false), ['phone' => '0554443322'])->assertOk()->json('debug_code');
+        $this->postJson(route('store.login.verify', ['gym-club'], false), ['phone' => '0554443322', 'code' => $code])->assertOk();
+        $this->postJson(route('store.login.name', ['gym-club'], false), ['name' => 'سعد المالكي', 'email' => 'saad@example.com'])->assertOk();
+        $this->get(route('store.membership', ['gym-club'], false))->assertOk()->assertSeeInOrder($expected);
+    }
+
+    public function test_a_late_evening_visit_belongs_to_its_own_day_in_the_log_the_dashboard_and_the_daily_count(): void
+    {
+        $plan = $this->plan(['visits' => 10]);
+        $party = $this->member('سعد المالكي');
+        $this->sell($plan, $party)->assertSuccessful();
+        $m = GymMembership::where('party_id', $party->id)->sole();
+        $m->update(['starts_on' => $this->today()->subDays(3)->toDateString()]);
+        $at = fn (int $days, int $h, int $i) => tap(now(config('app.display_timezone'))->addDays($days)->setTime($h, $i), function ($t) {
+            \Carbon\Carbon::setTestNow($t);
+            CarbonImmutable::setTestNow($t);
+        });
+
+        // أمس 22:00 ثم اليوم 21:30 (بعد 21:00 بتوقيت الرياض = بعد منتصف الليل UTC): زيارتان محسوبتان في يومين
+        $at(-1, 22, 0);
+        $this->actingAs($this->owner)->postJson(route('gym.scan'), ['code' => $m->number])->assertJson(['allowed' => true, 'counted' => true]);
+        $at(1, 21, 30);
+        $this->actingAs($this->owner)->postJson(route('gym.scan'), ['code' => $m->number])->assertJson(['allowed' => true, 'counted' => true]);
+        $this->assertSame(2, $m->refresh()->visits_used);
+
+        $this->actingAs($this->owner)->get(route('gym.checkins'))->assertOk()->assertSee('سعد المالكي')->assertSee('21:30')->assertDontSee('22:00');
+        $this->assertSame(1, app(GymMemberships::class)->figures($this->est)['today']);
+        \Carbon\Carbon::setTestNow();
+    }
 }

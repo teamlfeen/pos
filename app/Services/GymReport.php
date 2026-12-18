@@ -132,7 +132,7 @@ final class GymReport
         $active = GymMembership::where('establishment_id', $this->est)->where('status', 'active')->where('starts_on', '<=', $today)->where('ends_on', '>=', $today)
             ->reorder()->selectRaw('gym_plan_id, COUNT(*) AS n')->groupBy('gym_plan_id')->pluck('n', 'gym_plan_id');
 
-        return GymPlan::where('establishment_id', $this->est)->orderBy('category')->orderBy('sort')->get()
+        return GymPlan::where('establishment_id', $this->est)->ordered()->get()
             ->map(fn (GymPlan $p) => ['plan' => $p, 'active' => (int) ($active[$p->id] ?? 0), 'new' => (int) ($new[$p->id] ?? 0), 'extended' => (int) ($ext[$p->id] ?? 0)])
             ->filter(fn ($r) => $r['plan']->is_active || $r['active'] || $r['new'] || $r['extended'])->values();
     }

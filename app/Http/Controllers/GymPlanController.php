@@ -22,8 +22,8 @@ class GymPlanController extends Controller
 
         return view('gym.plans', [
             'plans' => GymPlan::withCount(['memberships', 'memberships as active_count' => fn ($q) => $q->where('status', 'active')->where('starts_on', '<=', $today)->where('ends_on', '>=', $today)])
-                ->with('product')->where('establishment_id', $est->id)->orderBy('category')->orderBy('sort')->orderBy('id')->get(),
-            'categories' => GymPlan::where('establishment_id', $est->id)->whereNotNull('category')->distinct()->orderBy('category')->pluck('category'),
+                ->with('product')->where('establishment_id', $est->id)->ordered()->get(),
+            'categories' => GymPlan::where('establishment_id', $est->id)->whereNotNull('category')->ordered()->pluck('category')->unique()->values(),
             'branches' => Branch::where('establishment_id', $est->id)->orderBy('id')->get(['id', 'name']),
             'settings' => GymMemberships::settings($est), 'est' => $est,
         ]);

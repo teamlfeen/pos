@@ -22,6 +22,17 @@ class GymPlan extends Model
     protected $attributes = ['is_active' => true, 'online' => true, 'period' => 1, 'period_unit' => 'month', 'gender' => 'any', 'sort' => 0,
         'freeze_days' => 0, 'freeze_times' => 0, 'pt_sessions' => 0];
 
+    /**
+     * ترتيب العرض (TAS-3618): الفئات بأصغر ترتيب لباقاتها لا بأبجدية اسمها، فيقدّم التاجر «رجال» على «نساء» ويؤخر «بلا فئة»،
+     * ثم الباقات بترتيبها داخل الفئة
+     */
+    public function scopeOrdered($query)
+    {
+        return $query->orderByRaw('(SELECT MIN(g.sort) FROM gym_plans g WHERE g.establishment_id = gym_plans.establishment_id'
+            .' AND (g.category = gym_plans.category OR (g.category IS NULL AND gym_plans.category IS NULL)))')
+            ->orderBy('category')->orderBy('sort')->orderBy('id');
+    }
+
     protected function casts(): array
     {
         return ['price' => 'decimal:2', 'is_active' => 'boolean', 'online' => 'boolean', 'branch_ids' => 'array',

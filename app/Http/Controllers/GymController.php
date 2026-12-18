@@ -45,7 +45,7 @@ class GymController extends Controller
 
         return view('gym.index', [
             'members' => $members, 'state' => $state, 'q' => $q, 'stats' => $this->gym->figures($est),
-            'plans' => GymPlan::where('establishment_id', $est->id)->where('is_active', true)->orderBy('category')->orderBy('sort')->get(),
+            'plans' => GymPlan::where('establishment_id', $est->id)->where('is_active', true)->ordered()->get(),
             'parties' => Party::where('establishment_id', $est->id)->where('is_customer', true)->orderBy('name')->limit(2000)->get(['id', 'name', 'phone']),
             'branches' => $this->branches($request->user()),
         ]);
@@ -158,7 +158,7 @@ class GymController extends Controller
             $request->session()->put('gym_branch', (int) $request->query('branch'));
         }
         $branch = $this->branchId($request);
-        $start = now(config('app.display_timezone'))->startOfDay()->utc();
+        $start = now(config('app.display_timezone'))->startOfDay()->timezone(config('app.timezone'));
 
         return view('gym.reception', [
             'branch' => $branch, 'branches' => $this->branches($u), 'stats' => $this->gym->figures($u->establishment),
@@ -195,7 +195,7 @@ class GymController extends Controller
     {
         $u = $request->user();
         $day = $request->date('day') ?? now(config('app.display_timezone'));
-        $from = $day->copy()->timezone(config('app.display_timezone'))->startOfDay()->utc();
+        $from = $day->copy()->timezone(config('app.display_timezone'))->startOfDay()->timezone(config('app.timezone'));
 
         return view('gym.checkins', [
             'day' => $day->timezone(config('app.display_timezone'))->toDateString(),

@@ -782,7 +782,7 @@ class StorefrontController extends Controller
             'plans' => $settings['online'] ? GymPlan::where('establishment_id', $store->establishment_id)->where('is_active', true)->where('online', true)
                 // باقات الجنس الآخر لا تظهر للمشترك المعروف جنسه
                 ->when($customer->gender, fn ($q, $g) => $q->whereIn('gender', ['any', $g]))
-                ->whereHas('product', fn ($q) => $q->where('is_active', true))->with('product:id,public_id')->orderBy('category')->orderBy('sort')->get() : collect(),
+                ->whereHas('product', fn ($q) => $q->where('is_active', true))->with('product:id,public_id')->ordered()->get() : collect(),
             'gym' => $settings,
         ]);
     }

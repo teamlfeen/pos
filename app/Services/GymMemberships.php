@@ -432,7 +432,7 @@ class GymMemberships
             $counted = false;
             if ($m && ! $reason) {
                 $m = GymMembership::lockForUpdate()->find($m->id);
-                $start = now(config('app.display_timezone'))->startOfDay()->utc();
+                $start = now(config('app.display_timezone'))->startOfDay()->timezone(config('app.timezone')); // بتوقيت التخزين: حدود UTC تُسقط زيارات ما بعد 21:00 من يومها
                 $counted = ! GymCheckin::where('gym_membership_id', $m->id)->where('allowed', true)->where('created_at', '>=', $start)->exists();
                 $m->forceFill(['last_checkin_at' => now(), 'visits_used' => $m->visits_used + (int) $counted])->save();
             }
@@ -547,7 +547,7 @@ class GymMemberships
     {
         $today = self::today()->toDateString();
         $base = GymMembership::where('establishment_id', $est->id)->where('status', 'active');
-        $start = now(config('app.display_timezone'))->startOfDay()->utc();
+        $start = now(config('app.display_timezone'))->startOfDay()->timezone(config('app.timezone'));
 
         return [
             'active' => (clone $base)->where('starts_on', '<=', $today)->where('ends_on', '>=', $today)->count(),
