@@ -85,6 +85,13 @@ class StoreMarksTest extends TestCase
         // صفحة الإعداد
         $this->actingAs($this->owner)->get(route('online-stores.design', [$this->store, 'tab' => 'footer']))->assertOk()->assertSee('data-store-marks', false)
             ->assertSee('data-badge-row="'.$maroof->id.'"', false)->assertSee('id="dlg-store-badge"', false);
+
+        // مراجعة TAS-2962: زرا الإضافة يفتحان نافذتيهما للإضافة (POST)، لا للتعديل (PUT إلى /badges يرد 405)
+        $html = $this->get(route('online-stores.design', [$this->store, 'tab' => 'footer']))->getContent();
+        foreach (['badge' => 'badges', 'brand' => 'brands'] as $k => $r) {
+            preg_match('#onclick=\'(openForm\("dlg-store-'.$k.'"[^\']*)\'[^>]*data-'.$k.'-add#', $html, $m);
+            $this->assertStringEndsWith('"'.route('online-stores.'.$r.'.store', $this->store).'", "POST")', $m[1]);
+        }
     }
 
     public function test_store_of_another_business_is_refused(): void

@@ -9,7 +9,7 @@
     <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="text-base font-bold">{{ __('شاراتك الخاصة') }}</h2>
         @if ($mkBadges->count() < \App\Models\StoreBadge::MAX)
-            <button type="button" class="btn btn-ghost border border-slate-300 !py-1 text-xs dark:border-slate-700" onclick='openForm("dlg-store-badge", {is_visible: true}, "{{ route('online-stores.badges.store', $store) }}")' data-badge-add>+ {{ __('شارة') }}</button>
+            <button type="button" class="btn btn-ghost border border-slate-300 !py-1 text-xs dark:border-slate-700" onclick='openForm("dlg-store-badge", {is_visible: true}, "{{ route('online-stores.badges.store', $store) }}", "POST")' data-badge-add>+ {{ __('شارة') }}</button>
         @endif
     </div>
     <p class="mt-1 text-xs text-slate-500">{{ __('شارات تضيفها بنفسك بجانب شارات التوثيق، مثل «معروف» و«شريك معتمد» وشهادات الجودة: صورة أو شعار، ونص، ورابط اختياري.') }}</p>
@@ -38,7 +38,7 @@
 <section class="card" data-store-brands>
     <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="text-base font-bold">{{ __('العلامات التجارية التي نبيعها') }}</h2>
-        <button type="button" class="btn btn-ghost border border-slate-300 !py-1 text-xs dark:border-slate-700" onclick='openForm("dlg-store-brand", {in_store: true}, "{{ route('online-stores.brands.store', $store) }}")' data-brand-add>+ {{ __('علامة') }}</button>
+        <button type="button" class="btn btn-ghost border border-slate-300 !py-1 text-xs dark:border-slate-700" onclick='openForm("dlg-store-brand", {in_store: true}, "{{ route('online-stores.brands.store', $store) }}", "POST")' data-brand-add>+ {{ __('علامة') }}</button>
     </div>
     <p class="mt-1 text-xs text-slate-500">{{ __('شعارات العلامات التي في أصنافك، وكل علامة تفتح منتجاتها في المتجر. تظهر العلامة التي لها أصناف ظاهرة في المتجر فقط.') }}</p>
     <label class="fd-check mt-3"><input type="hidden" name="footer[brands][on]" value="0"><input type="checkbox" name="footer[brands][on]" value="1" @checked($mkB['on'])><span class="font-medium">{{ __('عرض قسم العلامات التجارية') }}</span></label>
