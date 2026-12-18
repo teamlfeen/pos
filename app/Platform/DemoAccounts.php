@@ -62,6 +62,9 @@ class DemoAccounts
     /** رقم التواصل في المعرض التجريبي (طلب حسن): لا يُعرض رقم قد يكون لشخص حقيقي */
     public const NO_PHONE = '0000000000';
 
+    /** أنشطة النادي الرياضي: باقات ومشتركون وبوابة بدل المتجر */
+    public const GYM_KINDS = ['gym', 'fitness_studio', 'sports_academy'];
+
     public static function profiles(): array
     {
         return require database_path('data/demo-accounts.php');
@@ -89,7 +92,8 @@ class DemoAccounts
     {
         $p = self::profiles()[$key] ?? throw new \InvalidArgumentException("Unknown demo account [{$key}]");
         $as = $opt['as'] ?? $key;
-        $withStore = $opt['store'] ?? true;
+        // النادي (TAS-3618) لا متجر له: بوابة مشتركيه على fit تُنشأ مع المنشأة
+        $withStore = $opt['store'] ?? ! in_array($opt['kind'] ?? $p['kind'], self::GYM_KINDS, true);
         $email = self::email($as);
         $owner = User::where('email', $email)->first();
         if ($owner && ($withStore ? OnlineStore::where('establishment_id', $owner->establishment_id)->exists() : Invoice::where('establishment_id', $owner->establishment_id)->exists())) {
@@ -136,7 +140,7 @@ class DemoAccounts
         if (empty($p['rent']) && ! Invoice::where('establishment_id', $est->id)->exists()) {
             $this->sales($register, $owner, $customers, $products);
         }
-        if (in_array($p['kind'], ['gym', 'fitness_studio', 'sports_academy'], true) && ! GymPlan::where('establishment_id', $est->id)->exists()) {
+        if (in_array($p['kind'], self::GYM_KINDS, true) && ! GymPlan::where('establishment_id', $est->id)->exists()) {
             $this->gym($est, $owner, $register, $customers);
         }
         if ($withStore) {
@@ -156,7 +160,11 @@ class DemoAccounts
 
     private function storeUrl(?int $estId): ?string
     {
-        $slug = OnlineStore::where('establishment_id', $estId)->value('slug');
+        $est = Establishment::find($estId);
+        if ($est && GymMemberships::portal($est)) {
+            return GymMemberships::portalUrl($est); // بوابة النادي على fit (TAS-3618)
+        }
+        $slug = OnlineStore::where('establishment_id', $estId)->shops()->value('slug');
 
         return $slug ? StoreDomain::route('store.show', $slug) : null;
     }

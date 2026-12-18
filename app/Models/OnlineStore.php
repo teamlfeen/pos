@@ -37,7 +37,7 @@ class OnlineStore extends Model
         return [
             'is_active' => 'boolean', 'maintenance' => 'boolean', 'maintenance_page' => 'array', 'pickup' => 'boolean', 'delivery' => 'boolean',
             'delivery_fee' => 'decimal:2', 'free_delivery_over' => 'decimal:2', 'min_order' => 'decimal:2',
-            'design' => 'array', 'compare_settings' => 'array', 'require_login' => 'boolean', 'customer_cancel_items' => 'boolean', 'customer_cancel_order' => 'boolean', 'customer_notes' => 'boolean', 'stock_excluded' => 'array', 'addons' => 'array', 'cart_recovery' => 'array', 'reviews' => 'array', 'own_delivery' => 'boolean', 'payment_only' => 'boolean', 'payment_settings' => 'encrypted:array',
+            'design' => 'array', 'compare_settings' => 'array', 'require_login' => 'boolean', 'customer_cancel_items' => 'boolean', 'customer_cancel_order' => 'boolean', 'customer_notes' => 'boolean', 'stock_excluded' => 'array', 'addons' => 'array', 'cart_recovery' => 'array', 'reviews' => 'array', 'own_delivery' => 'boolean', 'payment_only' => 'boolean', 'gym_portal' => 'boolean', 'payment_settings' => 'encrypted:array',
             'payments_requested_at' => 'datetime', 'payments_reviewed_at' => 'datetime',
         ];
     }
@@ -52,6 +52,12 @@ class OnlineStore extends Model
     public function pages(): HasMany
     {
         return $this->hasMany(StorePage::class)->orderBy('sort')->orderBy('id');
+    }
+
+    /** متاجر التاجر الحقيقية: بلا حساب الدفع الداخلي (TAS-3233) ولا بوابة مشتركي النادي (TAS-3618) */
+    public function scopeShops($query)
+    {
+        return $query->where('payment_only', false)->where('gym_portal', false);
     }
 
     public function establishment(): BelongsTo

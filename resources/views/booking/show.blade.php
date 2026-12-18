@@ -9,6 +9,9 @@
         'branch' => $branch?->public_id, 'service' => $service?->public_id, 'mode' => $mode ?? null, 'provider' => $provider?->public_id ?? null,
         'cars' => ($cars ?? 1) > 1 ? $cars : null, 'v' => request('v'),
     ], $over), fn ($v) => $v !== null && $v !== ''));
+    // مشترك النادي داخل بوابته (TAS-3618): بياناته معبأة، والمشمول في عضويته يظهر بلا سعر
+    $member = \App\Support\Brand::onFit() ? \App\Services\StoreCustomers::current($est->id) : null;
+    $covered = fn ($sv) => $member && $sv->gym_cover ? \App\Services\GymMemberships::coverFor($est, $sv, $member, \Carbon\CarbonImmutable::now()) : null;
     $modeIcon = ['in_person' => 'M12 21s-7-6-7-11a7 7 0 0114 0c0 5-7 11-7 11zM12 12a2 2 0 100-4 2 2 0 000 4z', 'remote' => 'M15 10l5-3v10l-5-3M3 7h12v10H3z'];
 @endphp
 @section('content')
@@ -41,7 +44,8 @@
                         @if ($sv->payNow() > 0 && $payOnline)<span class="badge font-semibold">{{ $sv->prepay === 'full' ? __('الدفع عند الحجز') : __('عربون :amount :cur', ['amount' => $money($sv->payNow()), 'cur' => $cur]) }}</span>@endif
                     </div>
                 </div>
-                @if ((float) $sv->price > 0)<div class="shrink-0 font-bold tabular-nums">{{ $money($sv->price) }} <span class="text-xs font-normal text-slate-500">{{ $cur }}</span></div>@endif
+                @if ($covered($sv))<div class="shrink-0 rounded-full bg-slate-900 px-3 py-1 text-xs font-semibold text-white dark:bg-white dark:text-slate-900" data-covered>{{ $sv->gym_cover === 'pt' ? __('من جلسات باقتك') : __('مشمولة في عضويتك') }}</div>
+                @elseif ((float) $sv->price > 0)<div class="shrink-0 font-bold tabular-nums">{{ $money($sv->price) }} <span class="text-xs font-normal text-slate-500">{{ $cur }}</span></div>@endif
             </a>
         @empty
             <p class="py-6 text-center text-sm text-slate-500">{{ __('لا خدمات متاحة للحجز حاليًا.') }}</p>
@@ -143,13 +147,15 @@
                     @error('time')<p class="mt-1 text-sm text-rose-600">{{ $message }}</p>@enderror
                 </div>
                 <div class="grid gap-3 sm:grid-cols-2">
-                    <div><label class="label" for="b-name">{{ __('الاسم') }}</label><input id="b-name" name="customer_name" value="{{ old('customer_name') }}" class="input" required maxlength="120" autocomplete="name">@error('customer_name')<p class="mt-1 text-sm text-rose-600">{{ $message }}</p>@enderror</div>
-                    <div><label class="label" for="b-phone">{{ __('الجوال') }}</label><input id="b-phone" name="customer_phone" value="{{ old('customer_phone') }}" class="input" required dir="ltr" inputmode="tel" placeholder="05xxxxxxxx" autocomplete="tel">@error('customer_phone')<p class="mt-1 text-sm text-rose-600">{{ $message }}</p>@enderror</div>
+                    <div><label class="label" for="b-name">{{ __('الاسم') }}</label><input id="b-name" name="customer_name" value="{{ old('customer_name', $member?->name) }}" class="input" required maxlength="120" autocomplete="name">@error('customer_name')<p class="mt-1 text-sm text-rose-600">{{ $message }}</p>@enderror</div>
+                    <div><label class="label" for="b-phone">{{ __('الجوال') }}</label><input id="b-phone" name="customer_phone" value="{{ old('customer_phone', $member?->phone) }}" class="input" required dir="ltr" inputmode="tel" placeholder="05xxxxxxxx" autocomplete="tel">@error('customer_phone')<p class="mt-1 text-sm text-rose-600">{{ $message }}</p>@enderror</div>
                     <div class="sm:col-span-2"><label class="label" for="b-email">{{ __('البريد الإلكتروني') }} <span class="text-xs font-normal text-slate-500">({{ __('اختياري') }})</span></label><input id="b-email" name="customer_email" type="email" value="{{ old('customer_email') }}" class="input" dir="ltr" maxlength="150" autocomplete="email">@error('customer_email')<p class="mt-1 text-sm text-rose-600">{{ $message }}</p>@enderror</div>
                     <div class="sm:col-span-2"><label class="label" for="b-note">{{ __('ملاحظة') }} <span class="text-xs font-normal text-slate-500">({{ __('اختياري') }})</span></label><textarea id="b-note" name="note" rows="2" class="input" maxlength="500">{{ old('note') }}</textarea></div>
                 </div>
                 <div class="space-y-1 rounded-xl bg-slate-50 px-4 py-3 text-sm dark:bg-slate-800/60" data-policy>
-                    @if ($payNow > 0 && $payOnline)
+                    @if ($covered($service))
+                        <p class="font-semibold">{{ $service->gym_cover === 'pt' ? __('تُخصم جلسة من رصيد باقتك، ولا تدفع شيئًا.') : __('مشمولة في عضويتك، ولا تدفع شيئًا.') }}</p>
+                    @elseif ($payNow > 0 && $payOnline)
                         <p class="font-semibold">{{ $service->prepay === 'full' ? __('تدفع :amount :cur الآن لتأكيد الحجز.', ['amount' => $money($payNow), 'cur' => $cur]) : __('تدفع عربونًا :amount :cur الآن لتأكيد الحجز، ويُخصم من فاتورتك.', ['amount' => $money($payNow), 'cur' => $cur]) }}</p>
                         <p class="text-slate-500">{{ __('يبقى الوقت محجوزًا لك :n دقيقة حتى يكتمل الدفع.', ['n' => $settings['pay_minutes']]) }}</p>
                     @elseif ((float) $service->price > 0)

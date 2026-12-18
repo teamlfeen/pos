@@ -294,7 +294,7 @@ class OnlineOrderController extends Controller
         $user = $request->user();
 
         return view('online-stores', [
-            'stores' => OnlineStore::with('branch', 'location', 'zones')->where(['establishment_id' => $user->establishment_id, 'payment_only' => false])->withCount(['orders', 'orders as open_count' => fn ($q) => $q->whereIn('status', ['new', ...OnlineOrder::HOLDING])])->get(),
+            'stores' => OnlineStore::with('branch', 'location', 'zones')->where('establishment_id', $user->establishment_id)->shops()->withCount(['orders', 'orders as open_count' => fn ($q) => $q->whereIn('status', ['new', ...OnlineOrder::HOLDING])])->get(),
             'branches' => $user->establishment->branches()->with(['locations' => fn ($q) => $q->where('is_active', true)])->where('is_active', true)->get(),
         ]);
     }

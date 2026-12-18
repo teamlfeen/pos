@@ -500,23 +500,25 @@ class GymMemberships
     }
 
     /**
-     * بوابة المشتركين للنادي بلا متجر إلكتروني (TAS-3617): يُنشأ لها متجر باسم النادي يبيع الباقات أونلاين،
-     * أو يصير حساب الدفع الداخلي هو المتجر (كما يحدث حين ينشئ التاجر متجره). والنادي الذي له متجر نشط يبقى عليه.
+     * بوابة المشتركين (TAS-3617، وTAS-3618): سجل داخلي gym_portal يخدم fit.lfeen.com/{slug} بقالب البوابة، وليس متجرًا: لا يظهر
+     * في متاجر التاجر ولا على نطاق المتجر، ومتجر النادي (إن وُجد) يبقى مستقلًا عنه. يصير حساب الدفع الداخلي هو البوابة إن وُجد
+     * (ليحمل إعدادات الدفع كما يحدث حين ينشئ التاجر متجره)، وإلا يُنشأ على أول فرع.
      */
     public static function ensurePortal(Establishment $est): ?OnlineStore
     {
         if (! self::on($est)) {
             return null;
         }
-        if ($store = OnlineStore::where('establishment_id', $est->id)->where('is_active', true)->where('payment_only', false)->orderBy('id')->first()) {
-            return $store;
+        if ($portal = self::portal($est)) {
+            return $portal;
         }
         $base = Str::limit(Str::slug((string) ($est->name_en ?: $est->brand_name ?: '')), 34, '');
         $base = strlen($base) >= 3 && ! in_array($base, MenuSlug::RESERVED, true) ? rtrim($base, '-') : 'gym';
         for ($slug = $base, $n = 2; OnlineStore::where('slug', $slug)->exists(); $n++) {
             $slug = $base.'-'.$n;
         }
-        $data = ['slug' => $slug, 'name' => $est->brand_name ?: $est->name, 'is_active' => true, 'payment_only' => false, 'pickup' => true, 'require_login' => false];
+        $data = ['slug' => $slug, 'name' => $est->brand_name ?: $est->name, 'is_active' => true, 'payment_only' => false, 'gym_portal' => true,
+            'pickup' => true, 'require_login' => false];
         if ($hidden = PaymentAccount::hidden($est)) {
             $hidden->update($data);
 
@@ -528,13 +530,20 @@ class GymMemberships
         return $branch && $location ? OnlineStore::create($data + ['establishment_id' => $est->id, 'branch_id' => $branch->id, 'location_id' => $location]) : null;
     }
 
+    /** سجل البوابة النشط للنادي */
+    public static function portal(Establishment $est): ?OnlineStore
+    {
+        return OnlineStore::where('establishment_id', $est->id)->where('gym_portal', true)->where('is_active', true)->orderBy('id')->first();
+    }
+
     /**
-     * رابط «عضويتي» في أول متجر نشط للنادي (بوابة المشتركين): على نطاق مشتركي النادي fit.lfeen.com/{slug} (TAS-3617)،
-     * والنادي الذي له نطاق خاص يبقى على نطاقه
+     * رابط البوابة: fit.lfeen.com/{slug} (TAS-3617)، والنادي الذي له نطاق خاص يبقى على نطاقه. النادي القديم بلا سجل بوابة
+     * يبقى على «عضويتي» في أول متجر نشط له
      */
     public static function portalUrl(Establishment $est): ?string
     {
-        $store = OnlineStore::where('establishment_id', $est->id)->where('is_active', true)->orderBy('id')->first();
+        $portal = self::portal($est);
+        $store = $portal ?? OnlineStore::where('establishment_id', $est->id)->where('is_active', true)->where('payment_only', false)->orderBy('id')->first();
         if ($store && ($fit = Brand::root('fit')) && StoreDomain::rootFor($est, 'store') === Brand::root('store')) {
             return $fit.'/'.$store->slug;
         }

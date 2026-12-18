@@ -347,39 +347,43 @@ class GymMembershipsTest extends TestCase
     public function test_member_portal_lives_on_the_fit_host_and_keeps_the_member_session_there(): void
     {
         config(['app.url' => 'https://pos.lfeen.com', 'brand.hosts' => ['pos' => 'pos.lfeen.com', 'store' => 'store.lfeen.com', 'fit' => 'fit.lfeen.com']]);
-        OnlineStore::create(['require_login' => false, 'establishment_id' => $this->est->id, 'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id,
-            'slug' => 'gym-club', 'name' => 'نادي القوة', 'is_active' => true, 'pickup' => true]);
-        $plan = $this->plan(); // للنادي متجر نشط، فلا يُنشأ له متجر آخر
-        $this->assertSame(1, OnlineStore::where('establishment_id', $this->est->id)->count());
+        $at = ['establishment_id' => $this->est->id, 'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id, 'is_active' => true, 'pickup' => true, 'require_login' => false];
+        // متجر النادي (إن وُجد) مستقل عن البوابة (TAS-3618)
+        OnlineStore::create($at + ['slug' => 'gym-shop', 'name' => 'متجر القوة']);
+        OnlineStore::create($at + ['slug' => 'gym-club', 'name' => 'نادي القوة', 'gym_portal' => true]);
+        $plan = $this->plan(['description' => 'دخول غير محدود']); // للنادي بوابة، فلا تُنشأ أخرى
+        $this->assertSame(2, OnlineStore::where('establishment_id', $this->est->id)->count());
         $this->assertSame('https://fit.lfeen.com/gym-club', GymMemberships::portalUrl($this->est));
-        // المالك يرى الرابط في صفحة الباقات
+        // المالك يرى الرابط في صفحة الباقات، ولا يرى البوابة بين متاجره
         $this->actingAs($this->owner)->get('https://pos.lfeen.com'.route('gym.plans', [], false))->assertOk()->assertSee(__('بوابة المشتركين'))->assertSee('https://fit.lfeen.com/gym-club');
+        $this->actingAs($this->owner)->get('https://pos.lfeen.com'.route('online-stores.index', [], false))->assertOk()->assertSee('متجر القوة')->assertDontSee('نادي القوة');
         auth()->logout();
 
-        // بلا دخول: صفحة الدخول على نطاق النادي نفسه، ثم العودة إلى ‎/{slug}‎
-        $login = $this->get('https://fit.lfeen.com/gym-club')->assertRedirect()->headers->get('Location');
-        $this->assertStringStartsWith('https://fit.lfeen.com/gym-club/', $login);
-        $this->get($login)->assertOk();
+        // الزائر: صفحة البوابة نفسها، بالباقات ودخول المشتركين، بلا سلة ولا تسوق
+        $guest = $this->get('https://fit.lfeen.com/gym-club')->assertOk()->assertSee('data-fit-header', false)->assertSee(__('دخول المشتركين'))
+            ->assertSee('شهري')->assertSee('دخول غير محدود')->assertDontSee('data-cart-link', false)->assertDontSee('data-store-header', false)->getContent();
+        $this->assertStringContainsString('https://fit.lfeen.com/gym-club/membership/join/'.$plan->public_id, $guest);
+        $this->get('https://fit.lfeen.com/gym-club/membership/join/'.$plan->public_id)->assertRedirect();
         $code = $this->postJson('https://fit.lfeen.com'.route('store.login.code', ['gym-club'], false), ['phone' => '0554443323'])->assertOk()->json('debug_code');
         $this->postJson('https://fit.lfeen.com'.route('store.login.verify', ['gym-club'], false), ['phone' => '0554443323', 'code' => $code])->assertOk();
         $this->postJson('https://fit.lfeen.com'.route('store.login.name', ['gym-club'], false), ['name' => 'سارة الدوسري', 'email' => 'sara@example.com'])->assertOk();
         $m = app(GymMemberships::class)->subscribe($plan, Party::where('establishment_id', $this->est->id)->where('phone', '0554443323')->firstOrFail(), ['source' => 'pos'], $this->owner);
 
         // العضوية ورمزها المتجدد وروابط الصفحة كلها على نطاق النادي
-        $page = $this->get('https://fit.lfeen.com/gym-club')->assertOk()->assertSee($m->number)->getContent();
+        $page = $this->get('https://fit.lfeen.com/gym-club')->assertOk()->assertSee($m->number)->assertSee('data-fit-tabs', false)->getContent();
         $this->assertStringContainsString('https://fit.lfeen.com/gym-club/membership/'.$m->public_id.'/code', $page);
         $this->getJson("https://fit.lfeen.com/gym-club/membership/{$m->public_id}/code")->assertOk()->assertJson(['state' => 'active']);
         $this->post("https://fit.lfeen.com/gym-club/membership/{$m->public_id}/freeze", ['from' => $this->today()->toDateString(), 'days' => 2])->assertSessionHasNoErrors();
-        // واجهة المتجر وصفحاته تحت الرابط نفسه، والرابط الطويل يعمل أيضًا
-        $this->get('https://fit.lfeen.com/gym-club/store')->assertOk()->assertSee('نادي القوة');
-        $this->get('https://fit.lfeen.com/gym-club/orders')->assertOk();
+        // لا واجهة متجر للبوابة، والرابط الطويل يعمل أيضًا
+        $this->get('https://fit.lfeen.com/gym-club/store')->assertRedirect('https://fit.lfeen.com/gym-club');
         $this->get('https://fit.lfeen.com/s/gym-club/membership')->assertOk();
         $this->get('https://fit.lfeen.com/no-such-club')->assertRedirect('https://pos.lfeen.com/no-such-club');
-        // «عضويتي» القديمة على نطاق المتجر تُحوَّل 301 إلى البوابة، وبقية صفحات المتجر تبقى عليه
-        $this->get('https://store.lfeen.com/gym-club/membership')->assertStatus(301)->assertRedirect('https://fit.lfeen.com/gym-club');
+        // البوابة لا تفتح على نطاق المتجر: كل صفحاتها إلى fit، و«عضويتي» في متجر النادي إلى البوابة، وبقية المتجر تبقى عليه
+        $this->get('https://store.lfeen.com/gym-club')->assertStatus(301)->assertRedirect('https://fit.lfeen.com/gym-club');
         $this->get('https://store.lfeen.com/s/gym-club/membership?x=1')->assertStatus(301)->assertRedirect('https://fit.lfeen.com/gym-club?x=1');
-        $this->get('https://store.lfeen.com/gym-club')->assertOk();
-        $this->getJson("https://store.lfeen.com/gym-club/membership/{$m->public_id}/code")->assertOk();
+        $this->get('https://store.lfeen.com/gym-club/orders')->assertStatus(301)->assertRedirect('https://fit.lfeen.com/gym-club/orders');
+        $this->get('https://store.lfeen.com/gym-shop/membership')->assertStatus(301)->assertRedirect('https://fit.lfeen.com/gym-club');
+        $this->get('https://store.lfeen.com/gym-shop')->assertOk();
         // بطاقة المحفظة تفتح البوابة على نطاق النادي
         $this->assertSame('https://fit.lfeen.com/gym-club', WalletPass::where('gym_membership_id', $m->id)->sole()->publicUrl());
         $this->assertSame('/gym-club/store?x=1', Brand::shortPath('fit', '/s/gym-club?x=1'));
@@ -388,7 +392,7 @@ class GymMembershipsTest extends TestCase
         // النادي الذي له نطاق خاص يبقى على نطاقه
         EstablishmentDomain::create(['establishment_id' => $this->est->id, 'purpose' => 'store', 'domain' => 'club.example.com', 'verified_at' => now()]);
         $this->assertSame('https://club.example.com/s/gym-club/membership', GymMemberships::portalUrl($this->est->fresh()));
-        $this->get('https://store.lfeen.com/gym-club/membership')->assertOk();
+        $this->get('https://store.lfeen.com/gym-shop/membership')->assertOk();
     }
 
     public function test_new_gym_gets_its_member_portal_without_creating_a_store(): void
@@ -399,7 +403,7 @@ class GymMembershipsTest extends TestCase
 
         $est = $gym('summit@x.test');
         $store = OnlineStore::where('establishment_id', $est->id)->sole();
-        $this->assertSame(['summit-gym', true, false], [$store->slug, $store->is_active, $store->payment_only]);
+        $this->assertSame(['summit-gym', true, false, true], [$store->slug, $store->is_active, $store->payment_only, $store->gym_portal]);
         $this->assertSame('https://fit.lfeen.com/summit-gym', GymMemberships::portalUrl($est));
         // الاسم نفسه لنادٍ آخر يأخذ رابطًا مختلفًا، وغير النادي لا يُنشأ له متجر
         $this->assertSame('summit-gym-2', OnlineStore::where('establishment_id', $gym('summit2@x.test')->id)->value('slug'));
@@ -410,7 +414,7 @@ class GymMembershipsTest extends TestCase
         Addons::enableFor($shop, 'gym');
         $hidden = PaymentAccount::ensure($shop);
         $this->assertSame($hidden->id, GymMemberships::ensurePortal($shop->fresh())->id);
-        $this->assertSame([false, true], [$hidden->fresh()->payment_only, $hidden->fresh()->is_active]);
+        $this->assertSame([false, true, true], [$hidden->fresh()->payment_only, $hidden->fresh()->is_active, $hidden->fresh()->gym_portal]);
     }
 
     public function test_online_order_subscribes_on_payment_once_and_its_invoice_links_without_extending_again(): void
@@ -608,5 +612,51 @@ class GymMembershipsTest extends TestCase
         $this->actingAs($this->owner)->get(route('gym.checkins'))->assertOk()->assertSee('سعد المالكي')->assertSee('21:30')->assertDontSee('22:00');
         $this->assertSame(1, app(GymMemberships::class)->figures($this->est)['today']);
         \Carbon\Carbon::setTestNow();
+    }
+
+    public function test_member_subscribes_from_the_portal_in_one_step_pays_and_lands_on_the_membership(): void
+    {
+        $r = app(DemoAccounts::class)->create('gym', 'Secret123', ['as' => 'portal-demo']);
+        $est = User::where('email', $r['email'])->sole()->establishment;
+        $portal = GymMemberships::portal($est);
+        // نادي المعاينة بلا متجر: بوابته وحدها، ورابطه رابطها
+        $this->assertNotNull($portal);
+        $this->assertFalse(OnlineStore::where('establishment_id', $est->id)->shops()->exists());
+        $this->assertSame(GymMemberships::portalUrl($est), $r['store']);
+        $plan = GymPlan::where('establishment_id', $est->id)->where('category', 'رجال')->where('name', 'شهري')->sole();
+        $slug = $portal->slug;
+
+        $this->postJson(route('store.login.code', [$slug], false), ['phone' => '0559998877'])->assertOk();
+        $this->postJson(route('store.login.verify', [$slug], false), ['phone' => '0559998877', 'code' => '111111'])->assertOk();
+        $this->postJson(route('store.login.name', [$slug], false), ['name' => 'فهد العتيبي', 'email' => 'fahad@example.com'])->assertOk();
+        $party = Party::where('establishment_id', $est->id)->where('phone', '0559998877')->sole();
+
+        $this->get(route('store.membership', [$slug], false))->assertOk()->assertSee(route('store.membership.join', [$slug, $plan->public_id]));
+        $this->get(route('store.membership.join', [$slug, $plan->public_id], false))->assertOk()->assertSee($plan->displayName())
+            ->assertSee('data-join-form', false)->assertSee(__('تبدأ عضويتك فور الدفع، ويظهر رمز الدخول في «عضويتي».'));
+        $this->post(route('store.membership.subscribe', [$slug, $plan->public_id], false), ['payment' => 'card'])->assertSessionHasErrors('consent');
+        $this->post(route('store.membership.subscribe', [$slug, $plan->public_id], false), ['payment' => 'cod', 'consent' => 1])->assertSessionHasErrors('payment');
+        $this->post(route('store.membership.subscribe', [$slug, $plan->public_id], false), ['payment' => 'card', 'consent' => 1])->assertRedirect();
+        $order = \App\Models\OnlineOrder::where('online_store_id', $portal->id)->sole();
+        $this->assertSame(['pending_payment', (float) $plan->price], [$order->status, (float) $order->total]);
+        $this->assertSame(0, GymMembership::where('party_id', $party->id)->count()); // لا عضوية قبل الدفع
+        $this->get(route('store.track', $order->public_token, false))->assertOk();
+
+        // الدفع بمحاكي التجربة، ثم العودة إلى «عضويتي» بالعضوية جاهزة
+        $this->postJson(route('store.pay.card', $order->public_token), ['brand' => 'mada'])->assertOk();
+        $p = \App\Models\OnlinePayment::where('online_order_id', $order->id)->sole();
+        $this->postJson('/payments/simulator/'.$p->checkout_id, ['number' => '4111 1111 1111 1111', 'month' => '12', 'year' => '2031'])->assertOk();
+        $this->getJson(route('api.payments.verify', $p->link_token))->assertOk()->assertJson(['isSuccessful' => true]);
+        $m = GymMembership::where('party_id', $party->id)->sole();
+        $this->assertSame([$plan->id, 'online'], [$m->gym_plan_id, $m->source]);
+        $this->get(route('store.track', $order->public_token, false))->assertRedirect(route('store.membership', [$slug]));
+        $this->get(route('store.membership', [$slug], false))->assertOk()->assertSee($m->number);
+
+        // الحجز داخل البوابة على fit: بيانات المشترك معبأة، والحصة المشمولة بلا سعر، والتدريب الشخصي بسعره (الباقة الشهرية بلا جلسات)
+        config(['brand.hosts' => ['pos' => 'pos.lfeen.com', 'store' => 'store.lfeen.com', 'fit' => 'fit.lfeen.com']]);
+        $this->assertSame("https://fit.lfeen.com/{$slug}/book", \App\Services\Bookings::publicUrl($est));
+        $book = $this->get("https://fit.lfeen.com/{$slug}/book")->assertOk()->assertSee('data-fit-header', false);
+        $this->assertSame(1, substr_count($book->getContent(), 'data-covered'));
+        $book->assertSee(__('مشمولة في عضويتك'));
     }
 }

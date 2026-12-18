@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Models\WorkOrder;
 use App\Support\AddonFit;
 use App\Support\Addons;
+use App\Support\Brand;
 use App\Support\DocumentNumber;
 use App\Support\StoreDomain;
 use Carbon\CarbonImmutable;
@@ -131,6 +132,12 @@ class Bookings
 
     public static function publicUrl(Establishment $est, array $query = []): string
     {
+        // النادي (TAS-3618): الحجز داخل بوابة المشتركين على fit، فيُعرف المشترك وتُحسب تغطية باقته
+        $portal = GymMemberships::on($est) && GymMemberships::portal($est) ? GymMemberships::portalUrl($est) : null;
+        if ($portal && ($fit = Brand::root('fit')) && str_starts_with($portal, $fit.'/')) {
+            return $portal.'/book'.($query ? '?'.http_build_query($query) : '');
+        }
+
         return StoreDomain::route('booking.show', ['establishment' => $est->public_id] + $query, true, $est);
     }
 

@@ -37,7 +37,7 @@ class PlatformHosts
     /** مسارات كل غرض على نطاقه */
     private const PATHS = [
         'store' => ['s/*', 'o/*', 'pay/*', 'lp/*', 'lfp/*', 'c/*', 'my-account', 'my-account/*', 'm/*', 't/*'],
-        'fit' => ['s/*', 'o/*', 'pay/*', 'lp/*', 'lfp/*', 'c/*', 'my-account', 'my-account/*'],
+        'fit' => ['s/*', 'o/*', 'pay/*', 'lp/*', 'lfp/*', 'c/*', 'my-account', 'my-account/*', 'booking/*', 'ap/*'], // الحجز داخل البوابة (TAS-3618)
         'menu' => ['m/*', 't/*', 'my-account', 'my-account/*'],
         'maps' => ['b/*', 'places', 'places/*', 'places.json'],
         'admin' => ['admin', 'admin/*'],
@@ -191,17 +191,26 @@ class PlatformHosts
         return $old ? redirect()->away($this->on('maps', $this->withPath($request, $old)), 301) : null;
     }
 
-    /** «عضويتي» على نطاق المتجر (‎/{slug}/membership‎ أو ‎/s/{slug}/membership‎) ← بوابة النادي على fit، إن كان رابطها عليه (TAS-3617) */
+    /**
+     * على نطاق المتجر: بوابة النادي (gym_portal، TAS-3618) لا تفتح متجرًا، فكل صفحاتها تُحوَّل إلى fit بالمسار نفسه.
+     * و«عضويتي» في متجر النادي القديم (‎/{slug}/membership‎ أو ‎/s/{slug}/membership‎) إلى بوابته إن كان رابطها على fit (TAS-3617)
+     */
     private function fitPortal(Request $request): ?string
     {
-        if (! Brand::root('fit') || ! preg_match('#^(?:s/)?([a-z0-9-]{3,40})/membership$#', $request->path(), $m)) {
+        if (! ($fit = Brand::root('fit')) || ! preg_match('#^(?:s/)?([a-z0-9-]{3,40})(/.*)?$#', $request->path(), $m)) {
             return null;
         }
-        $est = OnlineStore::query()->where(['slug' => $m[1], 'payment_only' => false])->first()?->establishment;
+        $rest = $m[2] ?? '';
+        $store = OnlineStore::query()->where(['slug' => $m[1], 'payment_only' => false])->first();
+        $est = $store && ($store->gym_portal || $rest === '/membership') ? $store->establishment : null;
         $portal = $est && GymMemberships::on($est) ? GymMemberships::portalUrl($est) : null;
+        if (! $portal || ! str_starts_with($portal, $fit.'/')) {
+            return null; // النادي الذي له نطاق خاص يبقى على نطاقه
+        }
         $qs = $request->getQueryString();
+        $to = $store->gym_portal ? $fit.'/'.$store->slug.(in_array($rest, ['', '/membership'], true) ? '' : $rest) : $portal;
 
-        return $portal && str_starts_with($portal, Brand::root('fit').'/') ? $portal.($qs ? '?'.$qs : '') : null;
+        return $to.($qs ? '?'.$qs : '');
     }
 
     /** المسار الكامل لرابط مختصر على نطاق المتجر أو المنيو أو النادي، أو null إن لم يكن مختصرًا */

@@ -106,9 +106,12 @@ class StorefrontController extends Controller
     public function __construct(private readonly OnlineOrderService $orders) {}
 
     /** الرئيسية: أقسام يرتبها التاجر (إعلان، بنرات، تصنيفات، مميزة، الأكثر مبيعًا، الجديد، الكل) */
-    public function show(string $slug): View
+    public function show(string $slug): View|RedirectResponse
     {
         $store = $this->store($slug);
+        if ($store->gym_portal) { // بوابة النادي لا واجهة متجر لها (TAS-3618)
+            return redirect(StoreDomain::route('store.membership', $store->slug));
+        }
         $products = $this->catalog($store);
         $tiles = $this->tiles($products);
         $design = $store->designed();
@@ -771,20 +774,75 @@ class StorefrontController extends Controller
         $store = $this->store($slug);
         abort_unless(GymMemberships::on($store->establishment), 404);
         $customer = StoreCustomers::current($store->establishment_id);
-        if (! $customer) {
+        // البوابة (TAS-3618) صفحتها الأولى للزائر أيضًا: الباقات ودخول المشتركين، والمتجر القديم يطلب الدخول أولًا
+        if (! $customer && ! $store->gym_portal) {
             return redirect(StoreDomain::route('store.login', [$store->slug, 'next' => 'membership']));
         }
         $settings = GymMemberships::settings($store->establishment);
 
         return view('store.membership', $this->shared($store, null) + [
-            'memberships' => GymMembership::where('establishment_id', $store->establishment_id)->where('party_id', $customer->id)->with('plan', 'logs')
-                ->orderByRaw("CASE WHEN status = 'active' THEN 0 ELSE 1 END")->orderByDesc('ends_on')->get(),
-            'plans' => $settings['online'] ? GymPlan::where('establishment_id', $store->establishment_id)->where('is_active', true)->where('online', true)
-                // باقات الجنس الآخر لا تظهر للمشترك المعروف جنسه
-                ->when($customer->gender, fn ($q, $g) => $q->whereIn('gender', ['any', $g]))
-                ->whereHas('product', fn ($q) => $q->where('is_active', true))->with('product:id,public_id')->ordered()->get() : collect(),
+            'memberships' => $customer ? GymMembership::where('establishment_id', $store->establishment_id)->where('party_id', $customer->id)->with('plan', 'logs')
+                ->orderByRaw("CASE WHEN status = 'active' THEN 0 ELSE 1 END")->orderByDesc('ends_on')->get() : collect(),
+            'plans' => $settings['online'] ? $this->onlinePlans($store, $customer)->get() : collect(),
             'gym' => $settings,
         ]);
+    }
+
+    /** باقات البيع من البوابة، وباقات الجنس الآخر لا تظهر للمشترك المعروف جنسه */
+    private function onlinePlans(OnlineStore $store, ?Party $customer)
+    {
+        return GymPlan::where('establishment_id', $store->establishment_id)->where('is_active', true)->where('online', true)
+            ->when($customer?->gender, fn ($q, $g) => $q->whereIn('gender', ['any', $g]))
+            ->whereHas('product', fn ($q) => $q->where('is_active', true))->with('product:id,public_id')->ordered();
+    }
+
+    /** الاشتراك المباشر من البوابة (TAS-3618): الباقة وطريقة الدفع في صفحة واحدة بلا سلة ولا إتمام طلب */
+    public function membershipJoin(string $slug, string $plan): View|RedirectResponse
+    {
+        [$store, $customer, $p] = $this->joinable($slug, $plan);
+        if (! $customer) {
+            return redirect(StoreDomain::route('store.login', [$store->slug, 'next' => 'membership']));
+        }
+        $current = GymMemberships::current($customer, $p->category);
+
+        return view('store.membership-join', $this->shared($store, null) + ['plan' => $p, 'current' => $current,
+            'methods' => array_values(array_diff(app(StorePayments::class)->methods($store), ['cod']))]);
+    }
+
+    public function membershipSubscribe(Request $request, string $slug, string $plan): RedirectResponse
+    {
+        [$store, $customer, $p] = $this->joinable($slug, $plan);
+        if (! $customer) {
+            return redirect(StoreDomain::route('store.login', [$store->slug, 'next' => 'membership']));
+        }
+        $methods = array_values(array_diff(app(StorePayments::class)->methods($store), ['cod']));
+        $data = $request->validate(['payment' => ['required', Rule::in($methods)], 'consent' => ['accepted']],
+            ['payment.required' => __('اختر طريقة الدفع.'), 'consent.accepted' => __('وافق على الشروط لإتمام الاشتراك.')]);
+        $order = $this->orders->place($store, ['name' => $customer->name, 'phone' => $customer->phone, 'fulfilment' => 'pickup', 'payment' => $data['payment'],
+            'items' => [['product_id' => $p->product_id, 'quantity' => 1]], 'notes' => null], $customer);
+
+        return redirect($order->status === 'pending_payment' ? $this->paymentUrl($store, $order, null, $request->ip()) : StoreDomain::route('store.membership', $store->slug));
+    }
+
+    /** @return array{0: OnlineStore, 1: ?Party, 2: GymPlan} */
+    private function joinable(string $slug, string $plan): array
+    {
+        $store = $this->store($slug);
+        abort_unless(GymMemberships::on($store->establishment) && GymMemberships::settings($store->establishment)['online'], 404);
+        $customer = StoreCustomers::current($store->establishment_id);
+        $p = $this->onlinePlans($store, $customer)->where('public_id', $plan)->firstOrFail();
+
+        return [$store, $customer, $p];
+    }
+
+    /** الحجز داخل البوابة (TAS-3618): صفحة الحجز العامة للنادي برأس البوابة وعلى نطاقها، فيُعرف المشترك وتُحسب تغطية باقته */
+    public function book(Request $request, string $slug): View
+    {
+        $store = $this->store($slug);
+        abort_unless($store->gym_portal && GymMemberships::on($store->establishment), 404);
+        view()->share('portal', $store);
+
+        return app(BookingController::class)->show($request, (string) $store->establishment->public_id);
     }
 
     private function myMembership(OnlineStore $store, string $membership): GymMembership
@@ -1378,33 +1436,43 @@ class StorefrontController extends Controller
         if ($order->status !== 'pending_payment') {
             return response()->json(['number' => $order->number, 'url' => StoreDomain::route('store.track', $order->public_token)], 201);
         }
+        $url = $this->paymentUrl($store, $order, $brand, $request->ip());
+        if ($order->payment_method === 'lfeen_pay') {
+            return response()->json(['number' => $order->number, 'url' => $url, 'lfeen_pay' => true], 201);
+        }
+
+        return response()->json(['number' => $order->number, 'url' => $url, 'pay' => true, 'abandon' => StoreDomain::route('store.abandon', $order->public_token)], 201);
+    }
+
+    /** أين يدفع العميل طلبًا بانتظار الدفع: من إتمام الطلب، ومن الاشتراك المباشر في بوابة النادي (TAS-3618) */
+    private function paymentUrl(OnlineStore $store, OnlineOrder $order, ?string $brand, ?string $ip): string
+    {
         // LFEEN Pay (TAS-2824): الرابط جاهز في صفحة الطلب للمشاركة
         if ($order->payment_method === 'lfeen_pay') {
             app(LfeenPay::class)->create($order, 'customer');
 
-            return response()->json(['number' => $order->number, 'url' => StoreDomain::route('store.track', $order->public_token).'#lfeen-pay', 'lfeen_pay' => true], 201);
+            return StoreDomain::route('store.track', $order->public_token).'#lfeen-pay';
         }
         // البطاقة البنكية إلى نموذج الدفع الواحد، ولا يُطلب الـ checkout قبل أن يؤكد العميل بطاقته هناك (TAS-3015).
         // أما عبر بوابة لفين فصفحتها تعرض البطاقات وApple Pay، فيُحوَّل إليها مباشرة بلا صفحة اختيار مكررة
         $viaLfeen = $order->payment_method === 'card' && app(StorePayments::class)->viaLfeen($store, 'card');
         if ($order->payment_method === 'card' && $brand !== 'applepay' && ! $viaLfeen) {
-            return response()->json(['number' => $order->number, 'url' => StoreDomain::route('store.pay', $order->public_token), 'pay' => true, 'abandon' => StoreDomain::route('store.abandon', $order->public_token)], 201);
+            return StoreDomain::route('store.pay', $order->public_token);
         }
         // الدفع الإلكتروني (TAS-2771): تابي وتمارا وApple Pay إلى صفحتها مباشرة، والفشل إلى صفحة الدفع لاختيار طريقة أخرى
         try {
-            $p = app(StorePayments::class)->start($order, $order->payment_method, $viaLfeen && $brand !== 'applepay' ? 'card' : $brand, $request->ip());
-            $url = $p->provider === 'hyperpay' && ! ($p->gateway === 'lfeen' && $p->redirect_url) ? StoreDomain::route('store.link', $p->link_token) : LfeenPaymentController::payUrl($p);
+            $p = app(StorePayments::class)->start($order, $order->payment_method, $viaLfeen && $brand !== 'applepay' ? 'card' : $brand, $ip);
+
+            return $p->provider === 'hyperpay' && ! ($p->gateway === 'lfeen' && $p->redirect_url) ? StoreDomain::route('store.link', $p->link_token) : LfeenPaymentController::payUrl($p);
         } catch (ValidationException $e) {
             // رفض المزود العميلَ (فحص الأهلية أو عند إنشاء الجلسة): نتيجة عادية، يرى رسالته ويختار طريقة أخرى
             session()->flash('error', collect($e->errors())->flatten()->first());
-            $url = StoreDomain::route('store.pay', $order->public_token);
         } catch (\Throwable $e) {
             report($e);
             session()->flash('error', __('تعذّر بدء الدفع الآن. جرّب طريقة أخرى أو حاول بعد قليل.'));
-            $url = StoreDomain::route('store.pay', $order->public_token);
         }
 
-        return response()->json(['number' => $order->number, 'url' => $url, 'pay' => true, 'abandon' => StoreDomain::route('store.abandon', $order->public_token)], 201);
+        return StoreDomain::route('store.pay', $order->public_token);
     }
 
     /** الإحالة في صفحة الدفع: الرمز المحفوظ من رابط ‎?r= مع اسم صاحبه إن كان صالحًا لهذا المشتري */
@@ -1444,9 +1512,13 @@ class StorefrontController extends Controller
         return Storage::disk('local')->download($d->path, $name);
     }
 
-    public function track(string $token): View
+    public function track(string $token): View|RedirectResponse
     {
         $order = OnlineOrder::with('items.product.parent', 'deliverables.item', 'branch', 'store.establishment', 'store.branch', 'store.location', 'invoice:id,public_id,public_token,number')->where('public_token', $token)->firstOrFail();
+        // اشتراك من بوابة النادي (TAS-3618): بعد الدفع يعود المشترك إلى عضويته لا إلى صفحة طلب
+        if ($order->store->gym_portal && ! in_array($order->status, ['pending_payment', 'cancelled'], true)) {
+            return redirect(StoreDomain::route('store.membership', $order->store->slug))->with('status', __('تم الاشتراك، وعضويتك جاهزة.'));
+        }
 
         // داخل تصميم المتجر (TAS-2783): رأسه وأقسامه، والمنتجات بصورها
         return view('store.track', $this->shared($order->store, null) + ['order' => $order, 'payment' => $order->online_payment_id ? OnlinePayment::find($order->online_payment_id) : null,

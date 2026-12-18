@@ -750,6 +750,10 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
         Route::get('/membership/{membership}/code', [StorefrontController::class, 'membershipCode'])->where('membership', '[a-z0-9]{20}')->middleware('throttle:30,1,store-gym-code')->name('membership.code');
         Route::post('/membership/{membership}/freeze', [StorefrontController::class, 'membershipFreeze'])->where('membership', '[a-z0-9]{20}')->middleware('throttle:10,1,store-gym')->name('membership.freeze');
         Route::post('/membership/{membership}/unfreeze', [StorefrontController::class, 'membershipUnfreeze'])->where('membership', '[a-z0-9]{20}')->middleware('throttle:10,1,store-gym')->name('membership.unfreeze');
+        // البوابة المستقلة (TAS-3618): الاشتراك المباشر بالباقة، والحجز داخلها
+        Route::get('/membership/join/{plan}', [StorefrontController::class, 'membershipJoin'])->where('plan', '[a-z0-9]{20}')->name('membership.join');
+        Route::post('/membership/join/{plan}', [StorefrontController::class, 'membershipSubscribe'])->where('plan', '[a-z0-9]{20}')->middleware('throttle:10,1,store-gym')->name('membership.subscribe');
+        Route::get('/book', [StorefrontController::class, 'book'])->name('book');
         Route::post('/balance/top-up', [StorefrontController::class, 'topUp'])->middleware('throttle:10,1,store-topup')->name('balance.top-up'); // شحن الرصيد المدفوع مسبقًا (TAS-3372)
         Route::get('/policies', [StorefrontController::class, 'policies'])->name('policies');
         Route::get('/favorites', [StorefrontController::class, 'favorites'])->name('favorites');

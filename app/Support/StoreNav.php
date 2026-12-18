@@ -19,7 +19,7 @@ class StoreNav
 
     public static function current(User $u): ?OnlineStore
     {
-        $mine = fn () => OnlineStore::where(['establishment_id' => $u->establishment_id, 'payment_only' => false]); // حساب الدفع الداخلي ليس متجرًا (TAS-3233)
+        $mine = fn () => OnlineStore::where('establishment_id', $u->establishment_id)->shops(); // حساب الدفع الداخلي وبوابة النادي ليسا متجرًا (TAS-3233، TAS-3618)
         $route = request()->route()?->parameter('store');
         $store = $route instanceof OnlineStore && $route->establishment_id === $u->establishment_id ? $route
             : ((is_string($q = request()->query('store')) && $q !== '' ? $mine()->where('public_id', $q)->first() : null)

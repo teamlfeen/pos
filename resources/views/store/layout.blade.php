@@ -16,7 +16,9 @@
     // صفحة المنتج داخل اللوحة الجانبية أو النافذة (TAS-2925): المحتوى وحده بلا رأس ولا تذييل ولا شرائط
     $embed = \App\Models\OnlineStore::embedded();
     // صفحة هبوط بلا رأس المتجر وتذييله (TAS-2977): شريط مصغّر بالشعار والسلة فقط
-    $bare = ! $embed && $__env->hasSection('bare');
+    // بوابة مشتركي النادي (TAS-3618): رأسها وتبويباتها وتذييلها، بلا رأس المتجر وشرائطه وسلته
+    $fit = ! $embed && (bool) $store->gym_portal;
+    $bare = ! $embed && ($__env->hasSection('bare') || $fit);
     $pdpOpen = $embed ? 'page' : $store->designed()['pdp']['open'];
 @endphp
 <!DOCTYPE html>
@@ -140,7 +142,9 @@
         </div>
     @endif
     {{-- صفحة لها رأسها الخاص بزر رجوع (القسم والبحث، TAS-2821) تخفي الشريط العلوي على الجوال ما دام شريط التنقل السفلي ظاهرًا --}}
-    @if ($bare)
+    @if ($fit)
+    @include('store.fit-header')
+    @elseif ($bare)
     <header class="app-top sticky top-[var(--closed-h,0px)] z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95" data-store-header data-bare>
         <div class="mx-auto flex h-14 max-w-none items-center gap-3 px-4 lg:px-8 2xl:px-12">
             <span class="w-10 shrink-0"></span>
@@ -510,11 +514,12 @@
 
     @if (session('status'))<div class="mx-auto mt-4 w-full max-w-none px-4 lg:px-8 2xl:px-12"><div class="rounded-xl border border-slate-200 bg-white p-3 text-sm dark:border-slate-800 dark:bg-slate-900">{{ session('status') }}</div></div>@endif
 
-    <main @class(['mx-auto w-full max-w-none flex-1 px-4 lg:px-8 2xl:px-12', 'py-6' => ! $embed, 'pt-4 pb-6' => $embed])>
+    <main @class(['mx-auto w-full flex-1 px-4', 'max-w-none lg:px-8 2xl:px-12' => ! $fit, 'max-w-5xl' => $fit, 'py-6' => ! $embed, 'pt-4 pb-6' => $embed])>
         @yield('content')
     </main>
 
     @unless ($embed || $bare)@include('store.footer')@endunless
+    @if ($fit)@include('store.fit-footer')@endif
     {{-- شريط المقارنة و«شوهدت مؤخرًا» (TAS-2936) --}}
     @unless ($embed || $bare)@include('store.compare-tray', ['compare' => $compare ?? null])@endunless
     @if ($pdpOpen !== 'page')@include('store.product-panel', ['mode' => $pdpOpen])@endif
@@ -556,7 +561,7 @@
         </form>
     </dialog>
 
-    @includeWhen($popups && ! $embed, 'store.popups')
+    @includeWhen($popups && ! $embed && ! $fit, 'store.popups')
 
     <div id="storeToast" role="status" aria-live="polite" class="pointer-events-none fixed inset-x-0 bottom-4 z-50 hidden justify-center px-4">
         <div class="pointer-events-auto flex items-center gap-3 rounded-xl bg-slate-900 px-4 lg:px-8 2xl:px-12 py-3 text-sm text-white shadow-2xl dark:bg-white dark:text-slate-900"><span data-text></span><a href="{{ $r('cart') }}" class="font-bold underline">{{ __('عرض السلة') }}</a></div>

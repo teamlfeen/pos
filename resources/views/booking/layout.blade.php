@@ -1,5 +1,9 @@
 {{-- غلاف صفحات الحجز العامة (TAS-2981): شعار المنشأة، وتبديل اللغة والوضع، والتنبيهات --}}
-@php $en = app()->getLocale() === 'en'; @endphp
+@php
+    $en = app()->getLocale() === 'en';
+    // داخل بوابة مشتركي النادي على fit (TAS-3618): رأسها وتبويباتها وتذييلها
+    $portal ??= \App\Support\Brand::onFit() && \App\Services\GymMemberships::on($est) ? \App\Services\GymMemberships::portal($est) : null;
+@endphp
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ $en ? 'ltr' : 'rtl' }}">
 <head>
@@ -9,6 +13,9 @@
 </head>
 <body class="min-h-screen bg-slate-50 font-sans text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-100">
 @include('partials.toasts', ['withErrors' => false])
+@if ($portal)
+@include('store.fit-header', ['store' => $portal, 'est' => $est])
+@else
 <header class="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
     <div class="mx-auto flex max-w-2xl items-center justify-between gap-3 px-4 py-3">
         <span class="flex min-w-0 items-center gap-2.5 font-bold">
@@ -28,9 +35,11 @@
         </div>
     </div>
 </header>
+@endif
 <main class="mx-auto max-w-2xl space-y-4 px-4 py-5">
     @yield('content')
-    <x-made-with-lfeen :est="$est" class="text-slate-500" />
+    @unless ($portal)<x-made-with-lfeen :est="$est" class="text-slate-500" />@endunless
 </main>
+@if ($portal)@include('store.fit-footer', ['store' => $portal, 'est' => $est])@endif
 </body>
 </html>
