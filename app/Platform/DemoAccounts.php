@@ -3,11 +3,14 @@
 namespace App\Platform;
 
 use App\Models\AppointmentProvider;
+use App\Models\BookableService;
 use App\Models\Branch;
 use App\Models\Brand;
 use App\Models\CashRegister;
 use App\Models\Category;
 use App\Models\Establishment;
+use App\Models\GymMembership;
+use App\Models\GymPlan;
 use App\Models\InsuranceCompany;
 use App\Models\Invoice;
 use App\Models\MedicalClinic;
@@ -23,6 +26,7 @@ use App\Models\RentalItem;
 use App\Models\SerialNumber;
 use App\Models\User;
 use App\Models\VehicleLead;
+use App\Services\GymMemberships;
 use App\Services\Medical;
 use App\Services\QuotationService;
 use App\Services\RegisterSessionService;
@@ -32,6 +36,7 @@ use App\Services\SaleService;
 use App\Services\StockService;
 use App\Services\StoreLook;
 use App\Support\ActivityCatalog;
+use App\Support\Addons;
 use App\Support\Gifting;
 use App\Support\ProductImage;
 use App\Support\StoreDomain;
@@ -128,6 +133,9 @@ class DemoAccounts
         if (empty($p['rent']) && ! Invoice::where('establishment_id', $est->id)->exists()) {
             $this->sales($register, $owner, $customers, $products);
         }
+        if (in_array($p['kind'], ['gym', 'fitness_studio', 'sports_academy'], true) && ! GymPlan::where('establishment_id', $est->id)->exists()) {
+            $this->gym($est, $owner, $register, $customers);
+        }
         if ($withStore) {
             OnlineStore::create(['establishment_id' => $est->id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id, 'slug' => self::slug($as),
                 'name' => $p['name'][0], 'is_active' => true, 'pickup' => true, 'require_login' => false, 'phone' => $owner->phone,
@@ -220,6 +228,59 @@ class DemoAccounts
             $total = round(array_sum(array_column($sales->priceLines($est, $items, $register->branch_id), 'line_total')), 2);
             $sales->create($register, ['party_id' => $i % 2 ? $customers[$i % count($customers)]->id : null, 'items' => $items,
                 'payments' => [['method' => 'cash', 'amount' => $total]]], $owner);
+        }
+    }
+
+    /**
+     * النادي الرياضي (TAS-3615): باقات الرجال والنساء ويوم الزيارة، ومشتركون بحالات مختلفة (نشط، ومجمّد، وينتهي قريبًا)،
+     * ومدرب شخصي وحصة يوغا على حجز المواعيد، وزيارات اليوم في سجل الدخول.
+     */
+    private function gym(Establishment $est, User $owner, CashRegister $register, array $customers): void
+    {
+        $gym = app(GymMemberships::class);
+        $plans = [];
+        foreach ([
+            ['رجال', 'Men', 'male', 'شهري', 'Monthly', 1, 'month', 300, null, 7, 1, 0],
+            ['رجال', 'Men', 'male', 'ربع سنوي', 'Quarterly', 3, 'month', 800, null, 15, 2, 0],
+            ['رجال', 'Men', 'male', 'سنوي', 'Yearly', 1, 'year', 2400, null, 30, 3, 4],
+            ['نساء', 'Women', 'female', 'شهري', 'Monthly', 1, 'month', 280, null, 7, 1, 0],
+            ['نساء', 'Women', 'female', 'سنوي', 'Yearly', 1, 'year', 2200, null, 30, 3, 4],
+            [null, null, 'any', 'زيارة يوم واحد', 'Day pass', 1, 'day', 50, 1, 0, 0, 0],
+            [null, null, 'any', '10 زيارات', '10 visits', 2, 'month', 350, 10, 0, 0, 0],
+        ] as $i => [$cat, $catEn, $gender, $name, $en, $period, $unit, $price, $visits, $fd, $ft, $pt]) {
+            $plan = GymPlan::create(['establishment_id' => $est->id, 'category' => $cat, 'category_en' => $catEn, 'gender' => $gender, 'name' => $name, 'name_en' => $en,
+                'period' => $period, 'period_unit' => $unit, 'price' => $price, 'visits' => $visits, 'freeze_days' => $fd, 'freeze_times' => $ft, 'pt_sessions' => $pt, 'sort' => $i]);
+            $gym->syncProduct($plan);
+            $plans[] = $plan->refresh();
+        }
+        // المشتركون: بيع من نقطة البيع بفاتورة، ثم حالات للعرض
+        $sales = app(SaleService::class);
+        foreach ([[0, 2], [1, 0], [2, 1], [3, 4], [4, 6]] as [$c, $pl]) {
+            $plan = $plans[$pl];
+            $sales->create($register, ['party_id' => $customers[$c]->id, 'items' => [['product_id' => $plan->product_id, 'quantity' => 1]],
+                'payments' => [['method' => 'cash', 'amount' => (float) $plan->price]]], $owner);
+        }
+        $ms = GymMembership::where('establishment_id', $est->id)->orderBy('id')->get();
+        $gym->freeze($ms[2], GymMemberships::today()->toDateString(), 5, $owner, 'staff', __('سفر'));
+        $ms[1]->update(['starts_on' => GymMemberships::today()->subDays(26)->toDateString(), 'ends_on' => GymMemberships::today()->addDays(4)->toDateString()]);
+        foreach ([$ms[0], $ms[1], $ms[3]] as $m) {
+            $gym->checkin($est, $m->number, $register->branch_id, $owner);
+        }
+        $gym->checkin($est, '1234567890', $register->branch_id, $owner);
+
+        // المدرب والحصة على حجز المواعيد
+        if (! Addons::on($est, 'appointments')) {
+            return;
+        }
+        $hours = collect(range(0, 6))->mapWithKeys(fn ($d) => [$d => [['06:00', '23:00']]])->all();
+        $pt = BookableService::create(['establishment_id' => $est->id, 'name' => 'تدريب شخصي', 'name_en' => 'Personal training', 'duration' => 60, 'price' => 150,
+            'modes' => 'in_person', 'prepay' => 'none', 'gym_cover' => 'pt', 'is_active' => true]);
+        $yoga = BookableService::create(['establishment_id' => $est->id, 'name' => 'حصة يوغا', 'name_en' => 'Yoga class', 'duration' => 60, 'price' => 40,
+            'modes' => 'in_person', 'prepay' => 'none', 'gym_cover' => 'members', 'is_active' => true]);
+        foreach ([['الكابتن فهد', 'Coach Fahad', 'مدرب شخصي', 1, $pt], ['قاعة اليوغا', 'Yoga studio', 'حصص جماعية', 12, $yoga]] as [$n, $ne, $t, $cap, $svc]) {
+            $prov = AppointmentProvider::create(['establishment_id' => $est->id, 'branch_id' => $register->branch_id, 'name' => $n, 'name_en' => $ne, 'title' => $t,
+                'capacity' => $cap, 'gap' => 0, 'modes' => 'in_person', 'hours' => $hours, 'is_active' => true]);
+            $prov->services()->sync([$svc->id]);
         }
     }
 

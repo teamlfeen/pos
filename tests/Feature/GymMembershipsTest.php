@@ -16,6 +16,7 @@ use App\Models\OnlineStore;
 use App\Models\Party;
 use App\Models\User;
 use App\Models\WalletPass;
+use App\Platform\DemoAccounts;
 use App\Services\GymMemberships;
 use App\Services\OnlineOrderService;
 use App\Support\Addons;
@@ -25,6 +26,7 @@ use Carbon\CarbonImmutable;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 /** النادي الرياضي (TAS-3615): الباقات، والاشتراك والتمديد من نقطة البيع، والمرتجع، والتجميد وفكّه، والتعويض، والدخول بالرمز */
@@ -406,5 +408,25 @@ class GymMembershipsTest extends TestCase
         $m->update(['pt_sessions_left' => 0]);
         $book($pt, '09:00', $party)->assertSessionHasNoErrors();
         $this->assertSame(['150.00', null], [Appointment::where('bookable_service_id', $pt->id)->latest('id')->first()->price, Appointment::where('bookable_service_id', $pt->id)->latest('id')->first()->gym_membership_id]);
+    }
+
+    public function test_gym_demo_account_has_plans_members_in_several_states_a_trainer_and_a_class(): void
+    {
+        Storage::fake('public');
+        $r = app(DemoAccounts::class)->create('gym', 'secret-123');
+        $this->assertSame('created', $r['status']);
+        $est = User::where('email', $r['email'])->firstOrFail()->establishment;
+        $this->assertSame('gym', $est->business_kind);
+        $this->assertTrue(GymMemberships::on($est));
+        $this->assertSame(7, GymPlan::where('establishment_id', $est->id)->count());
+        $states = GymMembership::where('establishment_id', $est->id)->get()->map->state()->countBy()->all();
+        $this->assertSame(5, array_sum($states));
+        $this->assertSame(1, $states['frozen'] ?? 0);
+        $this->assertSame(1, GymMembership::where('establishment_id', $est->id)->whereBetween('ends_on', [$this->today()->toDateString(), $this->today()->addDays(7)->toDateString()])->count());
+        $this->assertSame(4, GymCheckin::where('establishment_id', $est->id)->count());
+        $this->assertSame(['members', 'pt'], BookableService::where('establishment_id', $est->id)->orderBy('gym_cover')->pluck('gym_cover')->all());
+        $owner = User::where('email', $r['email'])->firstOrFail();
+        $this->actingAs($owner)->get(route('gym.index'))->assertOk()->assertSee('سارة المالكي');
+        $this->actingAs($owner)->get(route('gym.reception'))->assertOk()->assertSee(__('رمز غير معروف'));
     }
 }
