@@ -1,12 +1,12 @@
 # تطبيق سطح المكتب بـ Tauri 2 (TAS-3610): اختبارات Rust، ثم بناء ويندوز (exe وmsi) وماك (dmg عام لـ Apple Silicon وIntel).
 # التوقيع اختياري حسب الأسرار: WINDOWS_CERTIFICATE (pfx بترميز base64) وWINDOWS_CERTIFICATE_PASSWORD لـ Authenticode،
 # وAPPLE_CERTIFICATE وAPPLE_CERTIFICATE_PASSWORD وAPPLE_SIGNING_IDENTITY وAPPLE_ID وAPPLE_PASSWORD وAPPLE_TEAM_ID للتوقيع والتوثيق،
-# وUPDATE_SIGNING_KEY (PEM) لتوقيع التحديث التلقائي (<الملف>.sig). الملفات في artifacts باسم LFEEN-POS-*.
+# فروع العمل تُبنى مرة واحدة عبر طلب الدمج. وUPDATE_SIGNING_KEY (PEM) لتوقيع التحديث التلقائي (<الملف>.sig). الملفات في artifacts باسم LFEEN-POS-*.
 name: Desktop (Tauri)
 
 on:
   push:
-    branches: [main, 'ai/**']
+    branches: [main]
     paths: ['desktop-tauri/**', '.github/workflows/desktop.yml']
   pull_request:
     paths: ['desktop-tauri/**', '.github/workflows/desktop.yml']

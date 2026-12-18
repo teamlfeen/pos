@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use lfeen_core::printing::{self, PrintJob, Printer, Role};
+use lfeen_core::printing::{self, Printer, Role};
 use serde_json::json;
 use tauri::{AppHandle, Url, Webview};
 
@@ -189,9 +189,4 @@ fn failed(app: &AppHandle, why: &str) {
     }
     let s = shared(app);
     crate::message(app, &s.t("appName"), &format!("{}\n{why}", s.t("printFailed")), tauri_plugin_dialog::MessageDialogKind::Warning);
-}
-
-#[allow(dead_code)]
-pub fn job_summary(job: &PrintJob) -> String {
-    format!("{:?}", job)
 }

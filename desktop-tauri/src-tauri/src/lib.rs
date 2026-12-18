@@ -119,7 +119,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![alive, activated, queue_save, queue_load, print_cmd, print_ready, drawer, raw_print, ui_info, ui_action])
+        .invoke_handler(tauri::generate_handler![alive, activated, queue_save, queue_load, print, print_ready, drawer, raw_print, ui_info, ui_action])
         .on_menu_event(menu::on_event)
         .setup(|app| {
             boot(app.handle())?;
@@ -247,11 +247,9 @@ pub fn new_window(app: &AppHandle, label: &str, url: &str, main: bool) -> tauri:
         .replace("__ORIGIN__", &serde_json::to_string(&s.origin()).unwrap())
         .replace("__VERSION__", &serde_json::to_string(VERSION).unwrap())
         .replace("__PLATFORM__", &serde_json::to_string(platform()).unwrap());
-    let target = if url.starts_with(local_base()) {
-        WebviewUrl::App(PathBuf::from(url.trim_start_matches(local_base()).trim_start_matches('/')))
-    } else {
-        WebviewUrl::External(Url::parse(url).map_err(|e| tauri::Error::Anyhow(e.into()))?)
-    };
+    let parsed = Url::parse(url).map_err(std::io::Error::other)?;
+    // الشاشات المحلية (tauri://localhost أو http://tauri.localhost) بعنوانها الكامل مع الاستعلام
+    let target = if url.starts_with(local_base()) { WebviewUrl::CustomProtocol(parsed) } else { WebviewUrl::External(parsed) };
     let nav_app = app.clone();
     let load_app = app.clone();
     let open_app = app.clone();
@@ -318,7 +316,7 @@ fn move_domain(app: &AppHandle, moved: String) {
 }
 
 /// window.open: صفحات البوابة في نافذة من التطبيق، وما عداها في المتصفح
-fn on_new_window(app: &AppHandle, url: &Url) -> tauri::webview::NewWindowResponse {
+fn on_new_window(app: &AppHandle, url: &Url) -> tauri::webview::NewWindowResponse<tauri::Wry> {
     let s = shared(app);
     if s.same_origin(url.as_str()) && s.license().is_some() {
         let label = format!("w-{}", s.seq.fetch_add(1, Ordering::Relaxed));
@@ -333,10 +331,10 @@ fn on_new_window(app: &AppHandle, url: &Url) -> tauri::webview::NewWindowRespons
 }
 
 /// تحميل صفحة في النافذة الرئيسية: آخر صندوق، وما قبل الربط، وصفحة لم تُحمَّل دون اتصال (noconn)
-fn on_page_load(app: &AppHandle, w: &tauri::Webview, event: PageLoadEvent, url: &Url) {
+fn on_page_load(app: &AppHandle, w: &WebviewWindow, event: PageLoadEvent, url: &Url) {
     let s = shared(app);
     let label = w.label().to_string();
-    if label.starts_with("ptest-") && event == PageLoadEvent::Finished {
+    if label.starts_with("ptest-") && matches!(event, PageLoadEvent::Finished) {
         print::print_test_window(app, &label);
         return;
     }
@@ -345,7 +343,7 @@ fn on_page_load(app: &AppHandle, w: &tauri::Webview, event: PageLoadEvent, url: 
     }
     let origin = s.origin();
     // الخادم حوّل إلى نطاق آخر ولم يمر بحراسة التنقل (تحويل الخادم في WKWebView)
-    if event == PageLoadEvent::Started && !s.same_origin(url.as_str()) && nav::navigate(&origin, true, url.as_str()) != Nav::Allow {
+    if matches!(event, PageLoadEvent::Started) && !s.same_origin(url.as_str()) && nav::navigate(&origin, true, url.as_str()) != Nav::Allow {
         let requested = s.requested.lock().unwrap().clone();
         if let Some(moved) = license::domain_move(&origin, &requested, url.as_str()) {
             return move_domain(app, moved);
@@ -633,8 +631,8 @@ fn queue_load(app: AppHandle, webview: Webview, key: String) -> Option<String> {
     from_portal(&s, &webview).then(|| queue::load(&s.queue_dir(), &s.origin(), &key)).flatten()
 }
 
-#[tauri::command(rename = "print")]
-async fn print_cmd(app: AppHandle, webview: Webview, url: String, page: String, frame: bool) -> Result<String, ()> {
+#[tauri::command]
+async fn print(app: AppHandle, webview: Webview, url: String, page: String, frame: bool) -> Result<String, ()> {
     let s = shared(&app);
     if !from_portal(&s, &webview) || !s.same_origin(&url) || webview.label().starts_with("print-") {
         return Err(());
@@ -768,10 +766,12 @@ pub async fn ask_printer(app: &AppHandle, role: Role, names: Vec<String>) -> Opt
     *s.ask_reply.lock().unwrap() = Some(tx);
     let mut u = Url::parse(&format!("{}/ask.html", local_base())).unwrap();
     u.query_pairs_mut().append_pair("kind", if role == Role::Kitchen { "kitchen" } else { "receipt" }).append_pair("names", &serde_json::to_string(&shown).unwrap());
-    let path = PathBuf::from(format!("ask.html?{}", u.query().unwrap_or("")));
-    let mut b = WebviewWindowBuilder::new(app, "ask", WebviewUrl::App(path)).title(s.t("appName")).inner_size(460.0, 560.0).resizable(false).always_on_top(true).center();
+    let mut b = WebviewWindowBuilder::new(app, "ask", WebviewUrl::CustomProtocol(u)).title(s.t("appName")).inner_size(460.0, 560.0).resizable(false).always_on_top(true).center();
     if let Some(m) = main_window(app) {
-        b = b.parent(&m).unwrap_or_else(|e| panic!("{e}"));
+        b = match b.parent(&m) {
+            Ok(b) => b,
+            Err(_) => return None,
+        };
     }
     if b.build().is_err() {
         return None;
