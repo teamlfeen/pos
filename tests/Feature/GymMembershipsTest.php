@@ -751,6 +751,8 @@ class GymMembershipsTest extends TestCase
         Branch::where('establishment_id', $this->est->id)->update(['address' => ['city' => 'الرياض', 'district' => 'الملقا']]);
 
         $this->actingAs($this->owner)->get(route('gym.portal.design'))->assertOk()->assertSee(__('تصميم البوابة'))->assertSee('data-pv-frame', false);
+        // صفحة الباقات بطاقات نادٍ: السعر والمدة والمشتركون، بلا رمز صنف البيع
+        $this->actingAs($this->owner)->get(route('gym.plans'))->assertOk()->assertSee('data-plan-card', false)->assertSee(__('مشترك نشط'))->assertDontSee(__('صنف البيع:'));
 
         // المظهر: اللون والوضع والخط والزوايا، والأقسام بترتيب التاجر مع إخفاء المدربين
         $order = ['plans', 'features', 'categories', 'gallery', 'branches', 'cta', 'trainers'];

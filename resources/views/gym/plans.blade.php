@@ -1,4 +1,4 @@
-{{-- باقات النادي الرياضي وإعداداته (TAS-3615): مجمّعة بالفئة، ولكل باقة مدتها وسعرها ورصيدها وفروعها وصنف بيعها --}}
+{{-- باقات النادي الرياضي وإعداداته (TAS-3615): مجمّعة بالفئة، ولكل باقة بطاقة بسعرها ومدتها ورصيدها ومزاياها وفروعها ومشتركيها (TAS-3619) --}}
 @php
     $cur = \App\Support\Currency::symbol($est->currency);
     $money = fn ($v) => rtrim(rtrim(number_format((float) $v, 2), '0'), '.');
@@ -11,51 +11,69 @@
     @include('gym._nav')
 
     <div class="grid gap-4 lg:grid-cols-[1fr_22rem]">
-        <div class="space-y-4">
+        <div class="space-y-6">
+            {{-- ملخص النادي (TAS-3619): الباقات المتاحة والمشتركون النشطون والفئات --}}
+            @if ($plans->isNotEmpty())
+                <div class="grid grid-cols-3 gap-3">
+                    <x-stat :label="__('الباقات المتاحة')" :value="number_format($plans->where('is_active', true)->count())" />
+                    <x-stat :label="__('العضويات النشطة')" :value="number_format($plans->sum('active_count'))" :href="route('gym.index', ['state' => 'active'])" />
+                    <x-stat :label="__('الفئات')" :value="number_format($plans->pluck('category')->filter()->unique()->count())" />
+                </div>
+            @endif
             @forelse ($plans->groupBy(fn ($p) => $p->category ?? '') as $category => $group)
-                <div class="card !p-0">
-                    @php $meta = (array) ($look['categories'][$category] ?? []); @endphp
-                    <div class="flex flex-wrap items-center gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
-                        @if ($category !== '' && $portalStore)
-                            <span class="grid h-10 w-14 shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-100 text-slate-400 dark:bg-slate-800">
-                                @if (! empty($meta['image']))<img src="{{ \App\Support\StoreDomain::route('store.page-image', [$portalStore->slug, basename($meta['image'])]) }}" alt="" class="h-full w-full object-cover">@else<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-9 8"/></svg>@endif
+                @php $meta = (array) ($look['categories'][$category] ?? []); $catImg = ! empty($meta['image']) && $portalStore ? \App\Support\StoreDomain::route('store.page-image', [$portalStore->slug, basename($meta['image'])]) : null; @endphp
+                <section data-plan-cat>
+                    {{-- رأس الفئة: صورتها وشارتها وعبارتها كما تظهر في البوابة --}}
+                    <div class="mb-3 flex flex-wrap items-center gap-3">
+                        @if ($category !== '')
+                            <span class="grid size-12 shrink-0 place-items-center overflow-hidden rounded-2xl bg-slate-100 text-slate-400 dark:bg-slate-800">
+                                @if ($catImg)<img src="{{ $catImg }}" alt="" class="h-full w-full object-cover">@else<svg class="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-9 8"/></svg>@endif
                             </span>
                         @endif
                         <div class="min-w-0 flex-1">
-                            <span class="font-bold">{{ $category !== '' ? $group->first()->displayCategory() : __('بلا فئة') }}</span>
-                            <span class="block text-xs text-slate-500">{{ \App\Services\GymMemberships::localized($meta, 'tagline') ?? __('شراء باقة من الفئة نفسها يمدّد عضوية المشترك فيها') }}</span>
+                            <h2 class="flex flex-wrap items-center gap-2 text-lg font-extrabold">{{ $category !== '' ? $group->first()->displayCategory() : __('بلا فئة') }}
+                                @if (! empty($meta['audience']) && isset(\App\Services\GymMemberships::AUDIENCES[$meta['audience']]))<span class="badge">{{ __(\App\Services\GymMemberships::AUDIENCES[$meta['audience']]) }}</span>@endif
+                            </h2>
+                            <p class="text-sm text-slate-500">{{ \App\Services\GymMemberships::localized($meta, 'tagline') ?? __('شراء باقة من الفئة نفسها يمدّد عضوية المشترك فيها') }}</p>
                         </div>
                         @if ($category !== '' && $portalStore)
                             <button type="button" class="btn btn-ghost !py-1.5" data-cat-edit onclick='openForm("dlg-cat", {{ json_encode(["category" => $category, "tagline" => $meta["tagline"] ?? "", "tagline_en" => $meta["tagline_en"] ?? "", "audience" => $meta["audience"] ?? ""]) }})'>{{ __('الصورة والعبارة') }}</button>
                         @endif
+                        <button type="button" class="btn btn-ghost !py-1.5" onclick='openForm("dlg-plan", {{ json_encode($blank + ["category" => $category, "category_en" => $group->first()->category_en, "gender" => $group->first()->gender]) }})'>+ {{ __('باقة في الفئة') }}</button>
                     </div>
-                    @foreach ($group as $p)
-                        <div @class(['flex flex-wrap items-center gap-3 border-b border-slate-100 px-5 py-3 last:border-0 dark:border-slate-800', 'opacity-60' => ! $p->is_active])>
-                            <div class="min-w-0 flex-1">
-                                <div class="font-semibold">{{ $p->displayName() }}
-                                    @unless ($p->is_active)<span class="badge">{{ __('موقوفة') }}</span>@endunless
-                                    @if ($p->badge)<span class="badge">{{ __(\App\Models\GymPlan::BADGES[$p->badge]) }}</span>@endif
-                                    @if ($p->gender !== 'any')<span class="badge">{{ __(\App\Models\GymPlan::GENDERS[$p->gender]) }}</span>@endif
+                    <div @class(['grid gap-3 sm:grid-cols-2', '2xl:grid-cols-3' => $group->count() % 3 !== 1])>
+                        @foreach ($group as $p)
+                            @php $hot = $p->badge === 'popular'; @endphp
+                            <article data-plan-card @class(['card flex flex-col !p-5', 'ring-2 ring-slate-900 dark:ring-white' => $hot, 'opacity-60' => ! $p->is_active])>
+                                <div class="flex items-start gap-2">
+                                    <h3 class="min-w-0 flex-1 text-base font-bold">{{ $p->displayName() }}</h3>
+                                    @if ($p->badge)<span @class(['badge shrink-0', '!bg-slate-900 !text-white dark:!bg-white dark:!text-slate-900' => $hot])>{{ __(\App\Models\GymPlan::BADGES[$p->badge]) }}</span>@endif
+                                    @unless ($p->is_active)<span class="badge badge-bad shrink-0">{{ __('موقوفة') }}</span>@endunless
                                 </div>
-                                <div class="mt-0.5 flex flex-wrap gap-x-3 text-sm text-slate-500">
-                                    <span>{{ $p->periodLabel() }}</span>
-                                    <span>{{ $p->visitsLabel() }}</span>
-                                    @if ($p->freeze_days)<span>{{ __('تجميد :d على :t', ['d' => \App\Models\GymPlan::countLabel($p->freeze_days, 'day'), 't' => \App\Models\GymPlan::countLabel($p->freeze_times, 'times')]) }}</span>@endif
-                                    @if ($p->pt_sessions)<span>{{ \App\Models\GymPlan::countLabel($p->pt_sessions, 'pt') }}</span>@endif
-                                    @if ($p->branch_ids)<span>{{ $branches->whereIn('id', $p->branch_ids)->pluck('name')->join('، ') }}</span>@endif
-                                    @unless ($p->online)<span>{{ __('لا تُباع في البوابة') }}</span>@endunless
-                                    <span>{{ __('النشطة: :n', ['n' => $p->active_count]) }}</span>
-                                    @if ($p->product)<span>{{ __('صنف البيع:') }} <span dir="ltr">{{ $p->product->sku }}</span></span>@endif
+                                <div class="mt-3 flex items-baseline gap-1.5">
+                                    <span class="text-3xl font-extrabold tabular-nums tracking-tight">{{ $money($p->price) }}</span>
+                                    <span class="text-sm font-semibold">{{ $cur }}</span>
+                                    <span class="text-sm text-slate-500">/ {{ $p->periodLabel() }}</span>
                                 </div>
-                            </div>
-                            <div class="font-bold tabular-nums">{{ $money($p->price) }} {{ $cur }}</div>
-                            <div class="flex gap-1.5">
-                                <button type="button" class="btn btn-ghost !py-1.5" onclick='openForm("dlg-plan", {{ json_encode($p->only(["name", "name_en", "category", "category_en", "gender", "period", "period_unit", "price", "visits", "freeze_days", "freeze_times", "pt_sessions", "description", "description_en", "sort"]) + ["features" => implode("\n", $p->features ?? []), "features_en" => implode("\n", $p->features_en ?? []), "badge" => $p->badge ?? "","branch_ids" => $p->branch_ids ?? [], "is_active" => $p->is_active ? 1 : 0, "online" => $p->online ? 1 : 0]) }}, {{ json_encode(route("gym.plans.update", $p)) }})'>{{ __('تعديل') }}</button>
-                                <form method="POST" action="{{ route('gym.plans.destroy', $p) }}" onsubmit="return confirm(@js(__('حذف الباقة؟')))">@csrf @method('DELETE')<button class="btn btn-ghost !py-1.5 !text-rose-600">{{ __('حذف') }}</button></form>
-                            </div>
-                        </div>
-                    @endforeach
-                </div>
+                                <p class="h-5 text-xs text-slate-500">@if ($pm = $p->monthlyPrice()){{ __('يعادل :p شهريًا', ['p' => $money(round($pm))]) }} {{ $cur }}@endif</p>
+                                <ul class="mt-4 space-y-1.5 border-t border-slate-100 pt-4 text-sm dark:border-slate-800">
+                                    <li class="flex gap-2"><span class="text-slate-400">•</span>{{ $p->visitsLabel() }}</li>
+                                    @if ($p->freeze_days)<li class="flex gap-2"><span class="text-slate-400">•</span>{{ __('تجميد :d على :t', ['d' => \App\Models\GymPlan::countLabel($p->freeze_days, 'day'), 't' => \App\Models\GymPlan::countLabel($p->freeze_times, 'times')]) }}</li>@endif
+                                    @if ($p->pt_sessions)<li class="flex gap-2"><span class="text-slate-400">•</span>{{ \App\Models\GymPlan::countLabel($p->pt_sessions, 'pt') }}</li>@endif
+                                    @foreach (array_slice($p->displayFeatures(), 0, 3) as $f)<li class="flex gap-2"><span class="text-slate-400">•</span>{{ $f }}</li>@endforeach
+                                    @if (count($p->displayFeatures()) > 3)<li class="text-xs text-slate-500">{{ __('مزايا أخرى: :n', ['n' => count($p->displayFeatures()) - 3]) }}</li>@endif
+                                    <li class="flex gap-2 text-slate-500"><span class="text-slate-400">•</span>{{ $p->branch_ids ? $branches->whereIn('id', $p->branch_ids)->pluck('name')->join('، ') : __('كل الفروع') }}</li>
+                                </ul>
+                                <div class="mt-auto flex items-center gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+                                    <a href="{{ route('gym.index', ['state' => 'active', 'plan' => $p->public_id]) }}" class="min-w-0 flex-1 truncate text-sm hover:underline"><b class="tabular-nums">{{ number_format($p->active_count) }}</b> <span class="text-slate-500">{{ __('مشترك نشط') }}</span></a>
+                                    @unless ($p->online)<span class="text-xs text-slate-500">{{ __('لا تُباع في البوابة') }}</span>@endunless
+                                    <button type="button" class="btn btn-ghost !py-1.5" onclick='openForm("dlg-plan", {{ json_encode($p->only(["name", "name_en", "category", "category_en", "gender", "period", "period_unit", "price", "visits", "freeze_days", "freeze_times", "pt_sessions", "description", "description_en", "sort"]) + ["features" => implode("\n", $p->features ?? []), "features_en" => implode("\n", $p->features_en ?? []), "badge" => $p->badge ?? "","branch_ids" => $p->branch_ids ?? [], "is_active" => $p->is_active ? 1 : 0, "online" => $p->online ? 1 : 0]) }}, {{ json_encode(route("gym.plans.update", $p)) }})'>{{ __('تعديل') }}</button>
+                                    <form method="POST" action="{{ route('gym.plans.destroy', $p) }}" onsubmit="return confirm(@js(__('حذف الباقة؟')))">@csrf @method('DELETE')<button class="icon-btn !size-9 !text-rose-600" aria-label="{{ __('حذف') }}" title="{{ __('حذف') }}"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/></svg></button></form>
+                                </div>
+                            </article>
+                        @endforeach
+                    </div>
+                </section>
             @empty
                 <div class="card text-center">
                     <div class="font-bold">{{ __('ابدأ بباقات النادي') }}</div>
