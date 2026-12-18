@@ -69,6 +69,7 @@
                                         <span class="gp-soft grid size-10 shrink-0 place-items-center rounded-xl" aria-hidden="true"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.1-7-11a7 7 0 0 1 14 0c0 4.9-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg></span>
                                         <div class="min-w-0">
                                             <div class="font-bold">{{ $b->name }}</div>
+                                            @if ($tags = $b->clubLabels())<div class="mt-1.5 flex flex-wrap gap-1.5" data-branch-type>@foreach ($tags as $t)<span class="gp-soft rounded-full px-2.5 py-0.5 text-xs font-semibold">{{ $t }}</span>@endforeach</div>@endif
                                             @if ($line)<div class="mt-0.5 text-sm leading-6 text-slate-500">{{ $line }}</div>@endif
                                             @if ($b->phone)<a href="tel:{{ $b->phone }}" class="mt-1 inline-block text-sm tabular-nums text-slate-500 hover:underline" dir="ltr">{{ $b->phone }}</a>@endif
                                         </div>

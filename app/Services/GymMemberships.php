@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Activity;
 use App\Models\Appointment;
 use App\Models\BookableService;
+use App\Models\Branch;
 use App\Models\Establishment;
 use App\Models\GymCheckin;
 use App\Models\GymMembership;
@@ -206,6 +207,11 @@ class GymMemberships
         // الفئة العمرية (TAS-3621): تُفحص قبل البيع، والبوابة تفحصها قبل الدفع فلا تُرفض عضوية دُفعت
         if (($d['source'] ?? null) !== 'online' && ($problem = $plan->ageProblem($party))) {
             throw ValidationException::withMessages(['party_id' => $problem]);
+        }
+        // نوع الفرع (TAS-3623): لا تُباع في فرع رجالي باقة نسائية أو لعضوة، والعكس
+        if (($d['source'] ?? null) !== 'online' && ! empty($d['branch_id']) && ($branch = Branch::where('establishment_id', $plan->establishment_id)->find($d['branch_id']))
+            && $plan->branchProblem($branch, $party) === 'gender') {
+            throw ValidationException::withMessages(['party_id' => __('فرع :branch :type، والباقة أو العضو لا يناسبانه.', ['branch' => $branch->name, 'type' => __(Branch::CLUB_GENDERS[$branch->club_gender])])]);
         }
         if (empty($d['starts_on']) && ($m = self::current($party, $plan->category))) {
             return $this->extend($m, $plan, $user, $ref, $d['by'] ?? 'staff', $d['note'] ?? null);
@@ -570,14 +576,14 @@ class GymMemberships
         return $this->record($est, $m, $branchId, $user, $method, $reason, $facility);
     }
 
-    /** سبب رفض دخول العضوية: حالتها، ثم الفرع، ثم المرفق (TAS-3621) */
+    /** سبب رفض دخول العضوية: حالتها، ثم الفرع ونوعه وفئة صالته (TAS-3623)، ثم المرفق (TAS-3621) */
     private static function denial(GymMembership $m, ?int $branchId, ?string $facility): ?string
     {
         $state = $m->state();
 
         return match (true) {
             $state !== 'active' => $state,
-            ! $m->plan?->allowsBranch($branchId) => 'branch',
+            (bool) ($why = $m->plan?->branchProblem($branchId ? Branch::where('establishment_id', $m->establishment_id)->find($branchId) : null, $m->party)) => $why,
             ! $m->plan?->allowsFacility($facility) => 'facility',
             default => null,
         };

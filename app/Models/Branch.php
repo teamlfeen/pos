@@ -138,6 +138,27 @@ class Branch extends Model
     /** ملكية مقر الفرع (TAS-2865) */
     public const OWNERSHIP = ['owned' => 'ملك', 'rented' => 'إيجار'];
 
+    /** نوع فرع النادي (TAS-3623): لمن يستقبل، وnull = مختلط */
+    public const CLUB_GENDERS = ['mixed' => 'للجنسين', 'male' => 'رجالي', 'female' => 'نسائي'];
+
+    /** فئة صالة النادي (TAS-3623)، والباقة تُقصر على فئات منها */
+    public const CLUB_TIERS = ['economy' => 'اقتصادية', 'standard' => 'قياسية', 'premium' => 'بريميوم'];
+
+    /** الجنس الذي يقتصر عليه فرع النادي، وnull = مختلط */
+    public function clubGender(): ?string
+    {
+        return in_array($this->club_gender, ['male', 'female'], true) ? $this->club_gender : null;
+    }
+
+    /** شارات فرع النادي في البوابة: «نسائي»، «بريميوم» */
+    public function clubLabels(): array
+    {
+        return array_values(array_filter([
+            $this->club_gender && isset(self::CLUB_GENDERS[$this->club_gender]) ? __(self::CLUB_GENDERS[$this->club_gender]) : null,
+            $this->club_tier && isset(self::CLUB_TIERS[$this->club_tier]) ? __(self::CLUB_TIERS[$this->club_tier]) : null,
+        ]));
+    }
+
     public function fixedAsset(): BelongsTo
     {
         return $this->belongsTo(FixedAsset::class);
@@ -191,7 +212,7 @@ class Branch extends Model
         $a = $withSellerAddress ? $this->sellerAddress() : (array) ($this->address ?? []);
         $p = (array) (($this->menu_ordering ?? [])['point'] ?? []);
 
-        return $this->only(['activity_id', 'code', 'name', 'phone', 'whatsapp', 'is_active', 'map_url', 'ownership', 'property_value', 'deed_number']) + ['site_type' => $this->site_type ?? 'store', 'owned_since' => $this->owned_since?->toDateString(), 'lat' => $this->lat ?? '', 'lng' => $this->lng ?? ''] // الخريطة تفتح على موقع الفرع (TAS-3390)
+        return $this->only(['activity_id', 'code', 'name', 'phone', 'whatsapp', 'is_active', 'map_url', 'ownership', 'property_value', 'deed_number']) + ['club_gender' => $this->club_gender ?? '', 'club_tier' => $this->club_tier ?? '', 'site_type' => $this->site_type ?? 'store', 'owned_since' => $this->owned_since?->toDateString(), 'lat' => $this->lat ?? '', 'lng' => $this->lng ?? ''] // الخريطة تفتح على موقع الفرع (TAS-3390)
             + collect(self::ADDRESS_KEYS)->mapWithKeys(fn ($k) => ['address['.$k.']' => $a[$k] ?? ''])->all()
             + collect(Letterhead::BRANCH_KEYS)->mapWithKeys(fn ($m, $k) => ['contact_info['.$k.']' => ($this->contact_info ?? [])[$k] ?? ''])->all()
             + collect(['on', 'name', 'address', 'note', 'lat', 'lng'])->mapWithKeys(fn ($k) => ['point['.$k.']' => $k === 'on' ? (int) (bool) ($p[$k] ?? false) : ($p[$k] ?? '')])->all();

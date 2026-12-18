@@ -21602,5 +21602,21 @@
     "استُخدم :a من :b": "Used :a of :b",
     "تسجيل استخدام «:name» للعضو؟": "Record a use of “:name” for this member?",
     "استخدام": "Use",
-    "بقي :n من :b": ":n of :b left"
+    "بقي :n من :b": ":n of :b left",
+    "اقتصادية": "Economy",
+    "قياسية": "Standard",
+    "بريميوم": "Premium",
+    "صالات :t": ":t lounges",
+    "الفرع مخصص للجنس الآخر": "This branch is for the other gender",
+    "الباقة لا تشمل فئة هذه الصالة": "The plan does not include this lounge tier",
+    "فرع :branch :type، والباقة أو العضو لا يناسبانه.": "The :branch branch is :type only, and the plan or the member does not fit it.",
+    "النادي": "Club",
+    "لمن الفرع": "Branch is for",
+    "لم يُحدَّد (مختلط)": "Not set (mixed)",
+    "فئة الصالة": "Lounge tier",
+    "الاستقبال يرفض دخول من لا يناسبه الفرع، ونقطة البيع لا تبيع فيه باقة لا تناسبه.": "Reception refuses members who do not fit the branch, and the POS does not sell a plan that does not fit it.",
+    "تُقصر الباقة على فئات صالات من صفحة الباقات، مثل باقة بريميوم لفروع بريميوم.": "Limit a plan to lounge tiers from the plans page, such as a premium plan for premium branches.",
+    "فئات الصالات": "Lounge tiers",
+    "الباقة تدخل فروع هذه الفئات فقط، وفئة كل فرع من صفحة الفروع. كل الفئات مختارة = بلا قيد.": "The plan enters branches of these tiers only; set each branch's tier on the branches page. All tiers selected = no limit.",
+    "للجنسين": "Men and women"
 }

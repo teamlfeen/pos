@@ -8,6 +8,14 @@
     <div><label class="label">{{ __('الجوال') }}</label><input name="phone" class="input" dir="ltr" inputmode="tel" placeholder="05XXXXXXXX"></div>
     <div><label class="label">{{ __('واتساب') }}</label><input name="whatsapp" class="input" dir="ltr" inputmode="tel" maxlength="20" placeholder="05XXXXXXXX"><p class="mt-1 text-xs text-slate-500">{{ __('يظهر للعملاء زر «واتساب» برسالة جاهزة في صفحة مواقع الفروع بالمتجر.') }}</p></div>
     <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('مفعّل') }}</label>
+    {{-- نوع فرع النادي وفئة صالته (TAS-3623): يتحقق منهما الاستقبال والبيع، ويظهران في البوابة --}}
+    @if (\App\Services\GymMemberships::club($est))
+        <div class="fd-sec" data-when="site_type!=cloud">{{ __('النادي') }}</div>
+        <div><label class="label" for="br-cg">{{ __('لمن الفرع') }}</label><select id="br-cg" name="club_gender" class="input"><option value="">{{ __('لم يُحدَّد (مختلط)') }}</option>@foreach (\App\Models\Branch::CLUB_GENDERS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select>
+            <p class="mt-1 text-xs text-slate-500">{{ __('الاستقبال يرفض دخول من لا يناسبه الفرع، ونقطة البيع لا تبيع فيه باقة لا تناسبه.') }}</p></div>
+        <div><label class="label" for="br-ct">{{ __('فئة الصالة') }}</label><select id="br-ct" name="club_tier" class="input"><option value="">{{ __('لم تُحدَّد') }}</option>@foreach (\App\Models\Branch::CLUB_TIERS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select>
+            <p class="mt-1 text-xs text-slate-500">{{ __('تُقصر الباقة على فئات صالات من صفحة الباقات، مثل باقة بريميوم لفروع بريميوم.') }}</p></div>
+    @endif
     {{-- بيانات الفرع في ترويسة عقد الإيجار والمستندات الرسمية (TAS-3230) --}}
     <div class="fd-sec">{{ __('بيانات المستندات') }}</div>
     <p class="-mt-1 text-xs text-slate-500 sm:col-span-2">{{ __('تظهر في ترويسة عقد الإيجار مع الجوال والواتساب والعنوان. والسجل التجاري يحل محل سجل المنشأة إن كان للفرع سجل فرعي.') }}</p>

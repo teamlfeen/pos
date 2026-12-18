@@ -71,6 +71,8 @@ class GymPlanController extends Controller
             'facilities' => ['nullable', 'array'],
             'facilities.*' => [Rule::in(array_keys($catalog['facilities']))],
             'perks' => ['nullable', 'array'],
+            'tiers' => ['nullable', 'array'],
+            'tiers.*' => [Rule::in(array_keys(Branch::CLUB_TIERS))],
             'perks.*' => ['nullable', 'integer', 'min:0', 'max:100'],
         ], ['max_age.gte' => __('الحد الأعلى للعمر أصغر من الحد الأدنى.')]);
         $perks = array_filter(array_map('intval', array_intersect_key($data['perks'] ?? [], $catalog['perks'])));
@@ -87,6 +89,8 @@ class GymPlanController extends Controller
             // كل المرافق مختارة = بلا قيد، فيشمل المرافق التي يضيفها النادي لاحقًا
             'facilities' => ($f = array_values(array_unique($data['facilities'] ?? []))) && count($f) < count($catalog['facilities']) ? $f : null,
             'perks' => $perks ?: null,
+            // كل الفئات مختارة = بلا قيد (TAS-3623)
+            'tiers' => ($t = array_values(array_unique($data['tiers'] ?? []))) && count($t) < count(Branch::CLUB_TIERS) ? $t : null,
         ] + $data;
     }
 

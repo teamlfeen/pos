@@ -505,6 +505,9 @@ class ManageController extends Controller
                 'owned_since' => ['sometimes', 'nullable', 'date'],
                 'property_value' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:9999999999'],
                 'deed_number' => ['sometimes', 'nullable', 'string', 'max:60'],
+                // نوع فرع النادي وفئة صالته (TAS-3623): يتحقق منهما الاستقبال والبيع
+                'club_gender' => ['sometimes', 'nullable', Rule::in(array_keys(Branch::CLUB_GENDERS))],
+                'club_tier' => ['sometimes', 'nullable', Rule::in(array_keys(Branch::CLUB_TIERS))],
                 // نقطة استلام الفرع السحابي (طلب حسن #15، TAS-3047): تُحفظ في إعدادات طلب المنيو نفسها
                 'point' => ['sometimes', 'array'],
                 ...MenuOrdering::pointRules('point'),

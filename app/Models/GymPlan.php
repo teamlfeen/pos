@@ -41,7 +41,7 @@ class GymPlan extends Model
     {
         return ['price' => 'decimal:2', 'is_active' => 'boolean', 'online' => 'boolean', 'branch_ids' => 'array',
             'features' => 'array', 'features_en' => 'array', 'period' => 'integer', 'visits' => 'integer', 'freeze_days' => 'integer', 'freeze_times' => 'integer', 'pt_sessions' => 'integer',
-            'min_age' => 'integer', 'max_age' => 'integer', 'facilities' => 'array', 'perks' => 'array'];
+            'min_age' => 'integer', 'max_age' => 'integer', 'facilities' => 'array', 'perks' => 'array', 'tiers' => 'array'];
     }
 
     public function product(): BelongsTo
@@ -218,6 +218,33 @@ class GymPlan extends Model
         }
 
         return $out;
+    }
+
+    /** فئات الصالات المشمولة بأسمائها (TAS-3623)، وnull = كل الفئات */
+    public function tierLabel(): ?string
+    {
+        $names = array_map(fn ($k) => __(Branch::CLUB_TIERS[$k]), array_values(array_intersect(array_keys(Branch::CLUB_TIERS), $this->tiers ?? [])));
+
+        return $names ? __('صالات :t', ['t' => implode(app()->getLocale() === 'ar' ? ' و' : ', ', $names)]) : null;
+    }
+
+    /**
+     * سبب عدم صلاحية الباقة في فرع (TAS-3623): «branch» خارج فروعها، و«gender» الفرع للجنس الآخر (جنس الباقة أو العضو)،
+     * و«tier» فئة الصالة خارج فئات الباقة. null = تصلح
+     */
+    public function branchProblem(?Branch $branch, ?Party $party = null): ?string
+    {
+        if (! $branch) {
+            return null;
+        }
+        $g = $branch->clubGender();
+
+        return match (true) {
+            ! $this->allowsBranch($branch->id) => 'branch',
+            $g && (($this->gender !== 'any' && $this->gender !== $g) || ($party?->gender && $party->gender !== $g)) => 'gender',
+            ! empty($this->tiers) && ! in_array($branch->club_tier, $this->tiers, true) => 'tier',
+            default => null,
+        };
     }
 
     public function allowsBranch(?int $branchId): bool

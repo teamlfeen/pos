@@ -3,9 +3,9 @@
     $cur = \App\Support\Currency::symbol($est->currency);
     $money = fn ($v) => rtrim(rtrim(number_format((float) $v, 2), '0'), '.');
     $blank = ['period' => 1, 'period_unit' => 'month', 'gender' => 'any', 'price' => 0, 'freeze_days' => 0, 'freeze_times' => 0, 'pt_sessions' => 0, 'sort' => 0, 'is_active' => 1, 'online' => 1,
-        'facilities' => array_keys($catalog['facilities'])];
+        'facilities' => array_keys($catalog['facilities']), 'tiers' => array_keys(\App\Models\Branch::CLUB_TIERS)];
     // تفاصيل الباقة في النافذة (TAS-3621): كل المرافق مختارة حين لا قيد، والخدمات المجانية حقل لكل خدمة
-    $details = fn ($p) => ['min_age' => $p->min_age, 'max_age' => $p->max_age, 'facilities' => $p->facilities ?: array_keys($catalog['facilities'])]
+    $details = fn ($p) => ['min_age' => $p->min_age, 'max_age' => $p->max_age, 'facilities' => $p->facilities ?: array_keys($catalog['facilities']), 'tiers' => $p->tiers ?: array_keys(\App\Models\Branch::CLUB_TIERS)]
         + collect($catalog['perks'])->mapWithKeys(fn ($v, $k) => ["perks[$k]" => (int) ($p->perks[$k] ?? 0) ?: ''])->all();
 @endphp
 <x-layouts.app :title="__('الباقات والإعدادات')">
@@ -66,6 +66,7 @@
                                     @if ($p->pt_sessions)<li class="flex gap-2"><span class="text-slate-400">•</span>{{ \App\Models\GymPlan::countLabel($p->pt_sessions, 'pt') }}</li>@endif
                                     @foreach (array_slice($p->displayFeatures(), 0, 3) as $f)<li class="flex gap-2"><span class="text-slate-400">•</span>{{ $f }}</li>@endforeach
                                     @if ($age = $p->ageLabel())<li class="flex gap-2"><span class="text-slate-400">•</span>{{ __('العمر :range', ['range' => $age]) }}</li>@endif
+                                    @if ($tier = $p->tierLabel())<li class="flex gap-2" data-plan-tiers><span class="text-slate-400">•</span>{{ $tier }}</li>@endif
                                     @if ($fac = $p->facilityNames($catalog['facilities']))<li class="flex gap-2" data-plan-facilities><span class="text-slate-400">•</span>{{ implode('، ', $fac) }}</li>@endif
                                     @foreach ($p->perkLines($catalog['perks']) as $f)<li class="flex gap-2" data-plan-free><span class="text-slate-400">•</span>{{ __('مجانًا: :item', ['item' => $f]) }}</li>@endforeach
                                     @if (count($p->displayFeatures()) > 3)<li class="text-xs text-slate-500">{{ __('مزايا أخرى: :n', ['n' => count($p->displayFeatures()) - 3]) }}</li>@endif
@@ -186,6 +187,10 @@
         <div class="sm:col-span-2"><span class="label">{{ __('المرافق المشمولة') }}</span>
             <div class="flex flex-wrap gap-x-4 gap-y-1.5">@foreach ($catalog['facilities'] as $k => $f)<label class="flex items-center gap-2 text-sm"><input type="checkbox" name="facilities[]" value="{{ $k }}"> {{ \App\Services\GymMemberships::localized($f, 'name') }}</label>@endforeach</div>
             <p class="mt-1 text-xs text-slate-500">{{ __('يتحقق الاستقبال من المرفق عند الدخول. كل المرافق مختارة = بلا قيد.') }} <a href="#catalog" class="underline">{{ __('مرافق النادي') }}</a></p></div>
+
+        <div class="sm:col-span-2"><span class="label">{{ __('فئات الصالات') }}</span>
+            <div class="flex flex-wrap gap-x-4 gap-y-1.5">@foreach (\App\Models\Branch::CLUB_TIERS as $k => $l)<label class="flex items-center gap-2 text-sm"><input type="checkbox" name="tiers[]" value="{{ $k }}"> {{ __($l) }}</label>@endforeach</div>
+            <p class="mt-1 text-xs text-slate-500">{{ __('الباقة تدخل فروع هذه الفئات فقط، وفئة كل فرع من صفحة الفروع. كل الفئات مختارة = بلا قيد.') }}</p></div>
 
         <div class="fd-sec">{{ __('الخدمات المجانية') }}</div>
         @foreach ($catalog['perks'] as $k => $f)

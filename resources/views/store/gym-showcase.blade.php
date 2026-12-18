@@ -101,10 +101,11 @@
                             @endforeach
                         </ul>
                         {{-- العمر والمرافق المشمولة والخدمات المجانية (TAS-3621) --}}
-                        @php $fac = $p->facilityNames($catalog['facilities']); $free = $p->perkLines($catalog['perks']); @endphp
-                        @if ($p->ageLabel() || $fac)
+                        @php $fac = $p->facilityNames($catalog['facilities']); $free = $p->perkLines($catalog['perks']); $tier = $p->tierLabel(); @endphp
+                        @if ($p->ageLabel() || $fac || $tier)
                             <div class="-mt-2 mb-5 flex flex-wrap gap-1.5" data-plan-facilities>
                                 @if ($age = $p->ageLabel())<span class="gp-soft rounded-full px-2.5 py-1 text-xs font-semibold">{{ __('العمر :range', ['range' => $age]) }}</span>@endif
+                                @if ($tier)<span class="gp-soft rounded-full px-2.5 py-1 text-xs font-semibold" data-plan-tiers>{{ $tier }}</span>@endif
                                 @foreach ((array) $fac as $f)<span class="rounded-full border border-slate-200 px-2.5 py-1 text-xs font-medium dark:border-slate-700">{{ $f }}</span>@endforeach
                             </div>
                         @endif
