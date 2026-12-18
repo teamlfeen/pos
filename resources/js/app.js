@@ -1189,6 +1189,11 @@ window.printDialog = (() => {
             // المستند نفسه بمقاسه المعروض، على طابعته المضبوطة في صندوق الجهاز إن وُجدت (TAS-2886)، وإلا من المتصفح
             let url = frame.src;
             try { url = frame.contentWindow.location.href; } catch {}
+            // نسخة في سجل الطباعة عند الطباعة فعلًا، لا عند فتح المعاينة (TAS-3608)
+            try {
+                const log = frame.contentDocument?.querySelector('meta[name="pd-print-log"]')?.content;
+                if (log) fetch(log, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'X-CSRF-TOKEN': frame.contentDocument.querySelector('meta[name=csrf-token]')?.content || document.querySelector('meta[name=csrf-token]')?.content || '' } }).catch(() => {});
+            } catch {}
             const via = await window.lfeenPrint?.printerFor?.(url).catch(() => null);
             if (via) {
                 const st = await window.lfeenPrint(via.doc, url, { mode: 'direct', printer: via.printer, asIs: true });

@@ -1032,7 +1032,7 @@ class PosController extends Controller
             'show_url' => route('invoices.show', $i),
             'print_url' => route('invoices.print', [$i, 'copy' => 'reprint', 'autoprint' => 1]), // مقاس طابعة الصندوق
             // المعاينة بمقاس طابعة الصندوق بلا طباعة تلقائية، ومنها يختار الكاشير المقاس (TAS-3608)
-            'preview_url' => route('invoices.print', [$i, 'copy' => 'reprint']),
+            'preview_url' => route('invoices.print', [$i, 'copy' => 'reprint', 'log' => 'print']), // تُسجَّل عند «طباعة» في المعاينة لا بفتحها
             'thermal_url' => route('invoices.print', [$i, 'format' => 'thermal', 'copy' => 'reprint', 'autoprint' => 1]),
             'a4_url' => route('invoices.print', [$i, 'format' => 'a4', 'copy' => 'reprint']),
             'wa' => ['phone' => $phone ? preg_replace('/^0/', '966', $phone) : '', 'text' => self::shareText($i)],

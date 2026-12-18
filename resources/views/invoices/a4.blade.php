@@ -24,6 +24,7 @@
 <meta charset="utf-8">
     @include('partials.print-fonts')
 <meta name="viewport" content="width=device-width, initial-scale=1">
+@isset($printLogUrl)<meta name="pd-print-log" content="{{ $printLogUrl }}"><meta name="csrf-token" content="{{ csrf_token() }}">@endisset
 <title>{{ $title }} {{ $invoice->number }}</title>
 {{-- فاتورة A4 ثنائية اللغة. التخطيط بالجداول حتى يطابق PDF (mPDF) العرض في المتصفح --}}
 <style>

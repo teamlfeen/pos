@@ -1193,6 +1193,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/invoices', [InvoiceController::class, 'index'])->name('invoices.index');
     Route::get('/invoices/{invoice}', [InvoiceController::class, 'show'])->name('invoices.show');
     Route::get('/invoices/{invoice}/print', [InvoiceController::class, 'print'])->name('invoices.print');
+    Route::post('/invoices/{invoice}/reprinted', [InvoiceController::class, 'reprinted'])->name('invoices.reprinted');
     Route::get('/invoices/{invoice}/pdf', [InvoiceController::class, 'pdf'])->name('invoices.pdf');
     Route::get('/invoices/{invoice}/release-slip', [InvoiceController::class, 'releaseSlip'])->name('invoices.release-slip');
     Route::post('/invoices/{invoice}/release-slip/deliver', [InvoiceController::class, 'deliverRelease'])->name('invoices.release-deliver');

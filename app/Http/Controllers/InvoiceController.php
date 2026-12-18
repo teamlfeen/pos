@@ -19,6 +19,7 @@ use App\Support\Spreadsheet;
 use App\Support\StoreDomain;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
@@ -116,7 +117,12 @@ class InvoiceController extends Controller
         // إعادة طباعة من نقطة البيع (TAS-2892): علامة «نسخة» على المطبوع، وتُسجَّل في سجل الفاتورة (من طبع ومتى وبأي مقاس)
         if ($request->query('copy') === 'reprint') {
             $accounting = ['copyLabel' => 'نسخة — إعادة طباعة']; // بالعربية كبقية الفاتورة المطبوعة، لا بلغة واجهة الكاشير (BUG-3685)
-            $this->logReprint($request, $invoice);
+            // من معاينة نقطة البيع (log=print): لا تُسجَّل بفتح المعاينة ولا بتبديل المقاس، بل حين يضغط «طباعة» في النافذة (TAS-3608)
+            if ($request->query('log') === 'print') {
+                $accounting['printLogUrl'] = route('invoices.reprinted', [$invoice, 'format' => $request->query('format') === 'a4' ? 'a4' : 'thermal']);
+            } else {
+                $this->logReprint($request, $invoice);
+            }
         }
 
         // قالب الطباعة: ?tpl لقالب بعينه، وpreview خيارات غير محفوظة للمعاينة الحية (لصاحب إعدادات الطباعة)
@@ -126,7 +132,7 @@ class InvoiceController extends Controller
         if ($format === 'a4') {
             return view('invoices.a4', $accounting + InvoiceView::printable($invoice, 'a4', false, $tplKey, $preview) + [
                 'pdfUrl' => route('invoices.pdf', [$invoice, 'download' => 1, 'tpl' => $tplKey]),
-                'formats' => $this->printFormats($invoice, 'a4', (string) $request->query('copy')),
+                'formats' => $this->printFormats($invoice, 'a4', (string) $request->query('copy'), $request->query('log') === 'print'),
             ]);
         }
 
@@ -138,11 +144,20 @@ class InvoiceController extends Controller
             'width' => $width,
             'pdfUrl' => route('invoices.pdf', [$invoice, 'format' => (string) $width, 'download' => 1, 'tpl' => $tplKey]),
             'backUrl' => route('invoices.show', $invoice),
-            'formats' => $this->printFormats($invoice, (string) $width, (string) $request->query('copy')),
+            'formats' => $this->printFormats($invoice, (string) $width, (string) $request->query('copy'), $request->query('log') === 'print'),
         ]);
     }
 
-    /** مقاسات الطباعة (A4 والحراري 80 و58): أزرار في شريط الصفحة، وتنقلها نافذة المعاينة إلى رأسها */
+    /** «طباعة» في نافذة المعاينة: نسخة واحدة في سجل الطباعة بالمقاس المعروض */
+    public function reprinted(Request $request, Invoice $invoice): JsonResponse
+    {
+        $this->authorizeInvoice($request, $invoice);
+        $request->validate(['format' => ['nullable', 'in:a4,thermal']]);
+        $this->logReprint($request, $invoice);
+
+        return response()->json(['reprints' => count($invoice->meta['reprints'] ?? [])]);
+    }
+
     /** سجل إعادة الطباعة في meta.reprints (آخر 50)؛ تحديث معاينة الطباعة نفسها خلال دقيقة لا يُكرر السطر */
     private function logReprint(Request $request, Invoice $invoice): void
     {
@@ -157,9 +172,11 @@ class InvoiceController extends Controller
         $invoice->forceFill(['meta' => ['reprints' => array_slice($log, -50)] + $meta])->saveQuietly();
     }
 
-    private function printFormats(Invoice $invoice, string $current, string $copyOf): array
+    /** مقاسات الطباعة (A4 والحراري 80 و58): أزرار في شريط الصفحة، وتنقلها نافذة المعاينة إلى رأسها */
+    private function printFormats(Invoice $invoice, string $current, string $copyOf, bool $logOnPrint = false): array
     {
         $copy = in_array($copyOf, ['accounting', 'reprint'], true) ? ['copy' => $copyOf] : [];
+        $copy += $logOnPrint && $copyOf === 'reprint' ? ['log' => 'print'] : [];
 
         return collect(['a4' => 'A4', '80' => 'حراري 80 ملم', '58' => 'حراري 58 ملم'])->map(fn ($label, $key) => [
             'label' => __($label),
