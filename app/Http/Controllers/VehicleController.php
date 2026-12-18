@@ -204,8 +204,11 @@ class VehicleController extends Controller
             if (! $h || $w / $h < $L['ratio'][0] || $w / $h > $L['ratio'][1]) {
                 throw ValidationException::withMessages(['image' => __('صورة البانوراما يجب أن يكون عرضها ضعف ارتفاعها (2:1)، كما تصدّرها كاميرات 360°.')]);
             }
-            // صورة 8K تحتاج ذاكرة أكبر من الافتراضي لفك ضغطها
-            ini_set('memory_limit', '768M');
+            // صورة 8K تحتاج ذاكرة أكبر من الافتراضي لفك ضغطها (نرفع الحد ولا نخفّضه إن كان أعلى)
+            $limit = ini_get('memory_limit');
+            if ($limit !== '-1' && ini_parse_quantity($limit) < 768 * 1024 * 1024) {
+                ini_set('memory_limit', '768M');
+            }
         }
         $path = 'product-images/'.$product->establishment_id.'/'.$product->id.'-'.Str::lower(Str::random(10)).'.webp';
         Storage::disk('local')->put($path, ProductImage::encode($request->file('image'), $data['kind'] === 'pano' ? $L['pano_px'] : $L['frame_px']));
