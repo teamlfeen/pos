@@ -94,7 +94,7 @@ document.querySelectorAll('[data-point-map]').forEach((box) => {
                 box.classList.add('gm-on');
                 const m = new g.Map(box, { center: { lat: p[0], lng: p[1] }, zoom: 16, disableDefaultUI: true, gestureHandling: 'none', keyboardShortcuts: false, clickableIcons: false });
                 const mk = new g.Marker({ map: m, position: { lat: p[0], lng: p[1] }, clickable: false, icon: { path: g.SymbolPath.CIRCLE, scale: 9, fillColor: dark ? '#f8fafc' : '#0f172a', fillOpacity: 1, strokeColor: dark ? '#0f172a' : '#fff', strokeWeight: 3 } });
-                if (box.dataset.pinLogo) logoPinUrl(box.dataset.pinLogo, pinColor(box)).then((url) => url && mk.setIcon({ url, scaledSize: new g.Size(56, 66), anchor: new g.Point(28, 62) }));
+                if (box.dataset.pinLogo) logoPinUrl(box.dataset.pinLogo, pinColor(box)).then((url) => url && mk.setIcon({ url, scaledSize: new g.Size(56, 70), anchor: new g.Point(28, 62) }));
                 map.invalidateSize = () => g.event.trigger(m, 'resize');
             }).catch(() => { map = null; });
             return;
@@ -116,8 +116,19 @@ document.querySelectorAll('[data-points-map]').forEach((box) => {
         const { openMap } = await import('./map-surface.js');
         map = await openMap(box, { center: [pts[0].lat, pts[0].lng], zoom: 14 });
         // دبوس بشعار المطعم، ورقم النقطة شارة فيه عند تعدد النقاط فقط (TAS-3396)
-        pts.forEach((p) => map.marker({ at: [p.lat, p.lng], text: pts.length > 1 ? p.n : '', title: p.name, logo: box.dataset.pinLogo || '', color: pinColor(box) }).onClick(() => box.dispatchEvent(new CustomEvent('point', { detail: p.id, bubbles: true }))));
-        map.fit([], pts.map((p) => [p.lat, p.lng]));
+        const marks = new Map();
+        pts.forEach((p) => {
+            const m = map.marker({ at: [p.lat, p.lng], text: pts.length > 1 ? p.n : '', title: p.name, logo: box.dataset.pinLogo || '', color: pinColor(box) });
+            m.onClick(() => box.dispatchEvent(new CustomEvent('point', { detail: p.id, bubbles: true })));
+            marks.set(String(p.id), m);
+        });
+        // النقطة المختارة أبرز (data-selected، ويحدّثها المنيو بالحدث points-select) عند تعدد النقاط
+        let on = null;
+        const select = (id) => { if (pts.length < 2 || on === String(id)) return; marks.get(on)?.select(false); on = String(id ?? ''); marks.get(on)?.select(true); };
+        select(box.dataset.selected);
+        box.addEventListener('points-select', (e) => select(e.detail));
+        // مساحة فوق النقاط بارتفاع الدبوس حتى لا يُقص دبوس النقطة العليا عند حافة الخريطة
+        map.fit([], pts.map((p) => [p.lat, p.lng]), { top: box.dataset.pinLogo ? 72 : 16 });
         busy = false;
     }).observe(box);
 });

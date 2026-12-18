@@ -10,22 +10,25 @@ const PINS = { pin: ['size-5 border-white bg-slate-900 dark:border-slate-900 dar
 // دبوس الموقع بشعار المتجر (TAS-3396): قطرة بلون العلامة فيها الشعار على دائرة بيضاء، ورقم النقطة صغيرًا في الزاوية عند تعدد النقاط
 const PIN_PATH = 'M24 2a22 22 0 0 1 22 22c0 14.5-22 34-22 34S2 38.5 2 24A22 22 0 0 1 24 2z';
 const badgeText = (t) => String(t || '').replace(/[^0-9a-z]/gi, '');
-export const logoPinHtml = (logo, color, text = '') => `<span style="position:absolute;left:0;top:0;display:block;width:48px;height:60px;transform:translate(-50%,-100%);filter:drop-shadow(0 3px 4px rgb(0 0 0/.3))">`
+// on: النقطة المختارة أكبر بربع، وتحت رأسها حلقة على الأرض بلون العلامة
+export const logoPinHtml = (logo, color, text = '', on = false) => `<span style="position:absolute;left:0;top:0;display:block;width:48px;height:60px;transform-origin:50% 100%;transform:translate(-50%,-100%)${on ? ' scale(1.25)' : ''};filter:drop-shadow(0 3px 4px rgb(0 0 0/.3))">`
+    + (on ? `<span style="position:absolute;z-index:0;left:13px;bottom:-5px;width:22px;height:10px;border-radius:50%;border:3px solid ${color};background:rgb(255 255 255/.75)"></span>` : '')
     + `<svg viewBox="0 0 48 60" width="48" height="60" style="position:absolute;inset:0;z-index:0" aria-hidden="true"><path d="${PIN_PATH}" fill="${color}" stroke="#fff" stroke-width="2.5"/></svg>`
     + `<span style="position:absolute;z-index:1;left:7px;top:7px;display:grid;place-items:center;width:34px;height:34px;overflow:hidden;border-radius:999px;background:#fff"><img src="${logo}" alt="" style="width:28px;height:28px;object-fit:contain"></span>`
     + (badgeText(text) ? `<span style="position:absolute;z-index:2;right:-4px;top:-4px;display:grid;place-items:center;min-width:20px;height:20px;padding:0 3px;border:2px solid #fff;border-radius:999px;background:#0f172a;color:#fff;font:700 10px/1 system-ui,sans-serif">${badgeText(text)}</span>` : '')
     + '</span>';
 // للخرائط التي لا تقبل HTML في العلامة (Google Marker): الدبوس نفسه صورةً من canvas، وnull إن تعذر تحميل الشعار
-export function logoPinUrl(logo, color, text = '') {
+export function logoPinUrl(logo, color, text = '', on = false) {
     return new Promise((done) => {
         const img = new Image();
         img.crossOrigin = 'anonymous';
         img.onerror = () => done(null);
         img.onload = () => {
             const s = 3, c = document.createElement('canvas');
-            c.width = 56 * s; c.height = 66 * s;
+            c.width = 56 * s; c.height = 70 * s;
             const x = c.getContext('2d');
             x.scale(s, s); x.translate(4, 4);
+            if (on) { x.beginPath(); x.ellipse(24, 58, 11, 5, 0, 0, Math.PI * 2); x.fillStyle = 'rgba(255,255,255,.75)'; x.fill(); x.lineWidth = 3; x.strokeStyle = color; x.stroke(); }
             x.shadowColor = 'rgba(0,0,0,.3)'; x.shadowBlur = 4; x.shadowOffsetY = 2;
             const p = new Path2D(PIN_PATH);
             x.fillStyle = color; x.fill(p);
@@ -86,9 +89,19 @@ function googleSurface(el, at, zoom) {
             const m = new g.Marker({ position: p ? ll(p) : map.getCenter(), draggable, title, zIndex: 10,
                 icon: { path: g.SymbolPath.CIRCLE, scale: text ? 13 : scale, fillColor: kind === 'muted' ? '#64748b' : INK(), fillOpacity: 1, strokeColor: dark && kind !== 'muted' ? '#0f172a' : '#fff', strokeWeight: 3 },
                 label: text ? { text: String(text), color: dark ? '#0f172a' : '#fff', fontSize: '12px', fontWeight: '700' } : null });
-            if (logo) logoPinUrl(logo, color || INK(), text).then((url) => { if (url) { m.setLabel(null); m.setIcon({ url, scaledSize: new g.Size(56, 66), anchor: new g.Point(28, 62) }); } });
+            // المختارة (TAS-3396): الدبوس أكبر بربع بحلقته، وفوق غيره
+            const paint = (on) => {
+                m.setZIndex(on ? 20 : 10);
+                if (logo) {
+                    logoPinUrl(logo, color || INK(), text, on).then((url) => { if (url) { const k = on ? 1.25 : 1; m.setLabel(null); m.setIcon({ url, scaledSize: new g.Size(56 * k, 70 * k), anchor: new g.Point(28 * k, 62 * k) }); } });
+                } else if (text) {
+                    m.setIcon({ ...m.getIcon(), scale: on ? 17 : 13, strokeWeight: on ? 5 : 3 });
+                }
+            };
+            if (logo) paint(false);
             if (p) m.setMap(map);
             return {
+                select: paint,
                 set: (q) => { m.setPosition(ll(q)); m.setMap(map); },
                 remove: () => m.setMap(null),
                 onDrag: (cb) => m.addListener('dragend', () => cb(m.getPosition().lat(), m.getPosition().lng())),
@@ -113,13 +126,15 @@ function googleSurface(el, at, zoom) {
             };
         },
         // تأطير الأشكال والنقاط معًا؛ بلا شيء يبقى المركز
-        fit: (groups, points = []) => {
+        // pad.top: مساحة فوق النقاط بالبكسل لعلامة ترتفع فوق موقعها (دبوس الشعار 60px، TAS-3396)
+        fit: (groups, points = [], pad = {}) => {
             const b = new g.LatLngBounds();
             groups.flatMap((gr) => gr.shapes()).forEach((o) => (o instanceof g.Circle ? b.union(o.getBounds()) : o.getPath().forEach((q) => b.extend(q))));
             points.filter(Boolean).forEach((q) => b.extend(ll(q)));
             if (b.isEmpty()) return false;
             const one = points.filter(Boolean).length === 1 && !groups.some((gr) => gr.shapes().length);
-            one ? (map.setCenter(b.getCenter()), map.setZoom(16)) : map.fitBounds(b, groups.length ? 24 : 48);
+            const base = groups.length ? 24 : 48;
+            one ? (map.setCenter(b.getCenter()), map.setZoom(16)) : map.fitBounds(b, { top: base + (pad.top || 0), right: base, bottom: base, left: base });
             return true;
         },
         resize: () => g.event.trigger(map, 'resize'),
@@ -144,7 +159,13 @@ async function leafletSurface(el, at, zoom) {
             const num = logo ? L.divIcon({ className: '', iconSize: [0, 0], html: logoPinHtml(logo, color || INK(), text) }) : text && L.divIcon({ className: '', iconSize: [0, 0], html: `<span class="absolute left-0 top-0 grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-white bg-slate-900 text-xs font-bold text-white shadow-lg dark:border-slate-900 dark:bg-white dark:text-slate-900">${String(text).replace(/[^0-9a-z]/gi, '')}</span>` });
             const m = L.marker(p || map.getCenter(), { draggable, icon: num || icon(kind), title });
             if (p) m.addTo(map);
+            const numHtml = (on) => `<span class="absolute left-0 top-0 grid ${on ? 'size-9 ring-4 ring-slate-900/25 dark:ring-white/30' : 'size-7'} -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-white bg-slate-900 text-xs font-bold text-white shadow-lg dark:border-slate-900 dark:bg-white dark:text-slate-900">${String(text).replace(/[^0-9a-z]/gi, '')}</span>`;
             return {
+                select: (on) => {
+                    m.setZIndexOffset(on ? 1000 : 0);
+                    if (logo) m.setIcon(L.divIcon({ className: '', iconSize: [0, 0], html: logoPinHtml(logo, color || INK(), text, on) }));
+                    else if (text) m.setIcon(L.divIcon({ className: '', iconSize: [0, 0], html: numHtml(on) }));
+                },
                 set: (q) => m.setLatLng(q).addTo(map),
                 remove: () => m.remove(),
                 onClick: (cb) => m.on('click', cb),
@@ -164,13 +185,13 @@ async function leafletSurface(el, at, zoom) {
                 clear: () => layer.clearLayers(),
             };
         },
-        fit: (groups, points = []) => {
+        fit: (groups, points = [], pad = {}) => {
             const shapes = groups.flatMap((gr) => gr.shapes()), pts = points.filter(Boolean);
             if (!shapes.length && !pts.length) return false;
             if (!shapes.length && pts.length === 1) { map.setView(pts[0], 16); return true; }
             const b = shapes.length ? L.featureGroup(shapes).getBounds() : L.latLngBounds(pts);
             pts.forEach((q) => b.extend(q));
-            map.fitBounds(b.pad(shapes.length ? 0.1 : 0.25));
+            map.fitBounds(b.pad(shapes.length ? 0.1 : 0.25), { paddingTopLeft: [0, pad.top || 0] });
             return true;
         },
         resize: () => map.invalidateSize(),

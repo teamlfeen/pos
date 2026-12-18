@@ -1198,7 +1198,9 @@
             (() => {
                 const dlg = $('mPoints'); if (!dlg) return;
                 const PK = 'menu-point-' + @js($branch->id);
-                const mark = id => { dlg.querySelectorAll('[data-point-card]').forEach(c => c.toggleAttribute('data-on', c.dataset.pointCard === id)); const r = document.querySelector(`[name=fPlace][value="p:${id}"]`); if (r) r.checked = true; };
+                const mark = id => { dlg.querySelectorAll('[data-point-card]').forEach(c => c.toggleAttribute('data-on', c.dataset.pointCard === id));
+                    // دبوس النقطة المختارة أبرز على الخريطة (TAS-3396)
+                    const pm = dlg.querySelector('[data-points-map]'); if (pm) { pm.dataset.selected = id; pm.dispatchEvent(new CustomEvent('points-select', { detail: id })); } const r = document.querySelector(`[name=fPlace][value="p:${id}"]`); if (r) r.checked = true; };
                 const saved = localStorage.getItem(PK); if (saved && dlg.querySelector(`[data-point-card="${saved}"]`)) mark(saved);
                 document.querySelectorAll('[data-points-open]').forEach(b => b.addEventListener('click', () => { mark(document.querySelector('[name=fPlace]:checked')?.value?.slice(2) || saved || ''); dlg.showModal(); }));
                 dlg.addEventListener('point', e => { mark(e.detail); dlg.querySelector(`[data-point-card="${e.detail}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); });
