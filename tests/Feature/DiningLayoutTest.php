@@ -105,7 +105,7 @@ class DiningLayoutTest extends TestCase
         $this->actingAs($this->owner)->post(route('restaurant.tables.floors.store'), ['branch_id' => $this->branch->id, 'name' => 'الطابق الأول', 'name_en' => 'First floor'])->assertSessionHasNoErrors();
         $first = DiningFloor::where(['branch_id' => $this->branch->id, 'name' => 'الطابق الأول'])->sole();
         $this->actingAs($this->owner)->post(route('restaurant.tables.sections.store'), ['dining_floor_id' => $first->id, 'name' => 'قسم العائلات', 'name_en' => 'Families', 'kind' => 'families'])->assertSessionHasNoErrors();
-        $families = DiningSection::where('name', 'قسم العائلات')->sole();
+        $families = DiningSection::where(['branch_id' => $this->branch->id, 'name' => 'قسم العائلات'])->sole();
         $this->assertSame([$first->id, 'families'], [$families->dining_floor_id, $families->kind]);
         $this->actingAs($this->owner)->post(route('restaurant.tables.sections.store'), ['dining_floor_id' => $first->id, 'name' => 'x', 'kind' => 'vip'])->assertSessionHasErrors('kind');
 
@@ -114,9 +114,9 @@ class DiningLayoutTest extends TestCase
         $this->actingAs($this->owner)->post(route('restaurant.tables.store'), ['dining_section_id' => $families->id, 'name' => 'F2', 'min_seats' => 1, 'seats' => 2, 'kind' => 'individuals'])->assertSessionHasNoErrors();
         $this->actingAs($this->owner)->post(route('restaurant.tables.store'), ['dining_section_id' => $families->id, 'name' => 'F3', 'min_seats' => 8, 'seats' => 4])->assertSessionHasErrors('min_seats');
         $this->actingAs($this->owner)->post(route('restaurant.tables.store'), ['dining_section_id' => $families->id, 'name' => 'طاولة 1', 'seats' => 4])->assertSessionHasErrors('name');
-        $f1 = DiningTable::where('name', 'F1')->sole();
+        $f1 = DiningTable::where(['branch_id' => $this->branch->id, 'name' => 'F1'])->sole();
         $this->assertSame([$first->id, 'families', 'round', 2, 6], [$f1->dining_floor_id, $f1->effectiveKind(), $f1->shape, $f1->min_seats, $f1->seats]);
-        $this->assertSame('individuals', DiningTable::where('name', 'F2')->sole()->effectiveKind());
+        $this->assertSame('individuals', DiningTable::where(['branch_id' => $this->branch->id, 'name' => 'F2'])->sole()->effectiveKind());
 
         // مخطط نقطة البيع: الطابق والقسم والنوع والسعة، بترتيب الطوابق
         $tables = collect($this->posTables()->json('tables'));
@@ -127,7 +127,7 @@ class DiningLayoutTest extends TestCase
 
         // الصفحة: تبويب الطابق وأقسامه
         $this->actingAs($this->owner)->get(route('restaurant.tables.index', ['branch' => $this->branch->id, 'floor' => $first->public_id]))->assertOk()
-            ->assertSee('الطابق الأول')->assertSee('قسم العائلات')->assertSee('F1')->assertSee('عائلات')->assertSee('السعة 2–6');
+            ->assertSee('الطابق الأول')->assertSee('قسم العائلات')->assertSee('F1')->assertSee('عائلات')->assertSee('السعة <bdi dir="ltr">2–6</bdi>', false);
 
         // القسم الذي فيه طاولات لا يُحذف، ونقله إلى طابق آخر ينقل طاولاته، والقسم الموقوف لا تظهر طاولاته في نقطة البيع
         $this->actingAs($this->owner)->delete(route('restaurant.tables.sections.destroy', $families))->assertSessionHas('error');
@@ -160,7 +160,7 @@ class DiningLayoutTest extends TestCase
         $this->actingAs($this->owner)->post(route('restaurant.tables.bulk'), ['dining_section_id' => $section->id, 'prefix' => 'X', 'from' => 1, 'to' => 500, 'seats' => 4])->assertSessionHasErrors('to');
         $this->actingAs($this->owner)->post(route('restaurant.tables.bulk'), ['dining_section_id' => $section->id, 'prefix' => 'X', 'from' => 5, 'to' => 2, 'seats' => 4])->assertSessionHasErrors('to');
         // قسم منشأة أخرى ممنوع
-        $other = $this->signup('other@food.test');
+        $other = User::where('email', 'restaurant@sabeel.test')->firstOrFail(); // مطعم منشأة أخرى
         $this->actingAs($other)->post(route('restaurant.tables.bulk'), ['dining_section_id' => $section->id, 'prefix' => 'Z', 'from' => 1, 'to' => 2, 'seats' => 4])->assertNotFound();
     }
 

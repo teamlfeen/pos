@@ -81,7 +81,7 @@
                                         <div class="flex items-start justify-between gap-2">
                                             <div class="min-w-0">
                                                 <div class="truncate font-bold">{{ $t->name }}</div>
-                                                <div class="text-xs text-slate-500">{{ __('السعة :n', ['n' => $cap]) }}@if ($t->shape) · {{ __($shapes[$t->shape] ?? '') }}@endif</div>
+                                                <div class="text-xs text-slate-500">{!! __('السعة :n', ['n' => '<bdi dir="ltr">'.e($cap).'</bdi>']) !!}@if ($t->shape) · {{ __($shapes[$t->shape] ?? '') }}@endif</div>
                                             </div>
                                             @if ($t->openOrder)<span class="badge badge-warn shrink-0">{{ __('مشغولة #:n', ['n' => $t->openOrder->number]) }}</span>@elseif (! $t->is_active)<span class="badge shrink-0">{{ __('موقوفة') }}</span>@endif
                                         </div>
@@ -220,7 +220,10 @@
                     const p = f.prefix.value.trim(), a = +f.from.value, b = +f.to.value, glue = !p || /[A-Za-z0-9#\-_.]$/.test(p) ? '' : ' ';
                     if (f.from.value === '' || f.to.value === '' || b < a) { out.textContent = ''; return; }
                     const n = b - a + 1, name = x => p + glue + x;
-                    out.textContent = (n > 3 ? `${name(a)}، ${name(a + 1)} … ${name(b)}` : Array.from({length: n}, (_, i) => name(a + i)).join('، ')) + ' — ' + (n === 1 ? __('طاولة واحدة') : n === 2 ? __('طاولتان') : (n <= 10 ? __(':n طاولات') : __(':n طاولة')).replace(':n', n));
+                    // الأسماء بعزل اتجاه (لاتينية داخل نص عربي)، ثم العدد
+                    const names = n > 3 ? [name(a), name(a + 1), '…', name(b)] : Array.from({length: n}, (_, i) => name(a + i));
+                    out.innerHTML = names.map(x => x === '…' ? x : `<bdi class="font-semibold">${x.replace(/[&<>"]/g, '')}</bdi>`).join(n > 3 ? ' ' : '، ')
+                        + ' — ' + (n === 1 ? __('طاولة واحدة') : n === 2 ? __('طاولتان') : (n <= 10 ? __(':n طاولات') : __(':n طاولة')).replace(':n', n));
                 };
                 f.addEventListener('input', paint);
                 new MutationObserver(paint).observe(document.getElementById('dlg-bulk'), {attributes: true, attributeFilter: ['open']});
