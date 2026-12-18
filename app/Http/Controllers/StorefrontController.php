@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Http\Middleware\StoreGate;
+use App\Models\AppointmentProvider;
+use App\Models\BookableService;
 use App\Models\Category;
 use App\Models\DigitalDelivery;
 use App\Models\GymMembership;
@@ -25,6 +27,7 @@ use App\Models\StorePage;
 use App\Models\VehicleLead;
 use App\Payments\HyperPay;
 use App\Services\Alternatives;
+use App\Services\Bookings;
 use App\Services\CategoryTree;
 use App\Services\CustomerAccounts;
 use App\Services\CustomerGoals;
@@ -779,11 +782,18 @@ class StorefrontController extends Controller
             return redirect(StoreDomain::route('store.login', [$store->slug, 'next' => 'membership']));
         }
         $settings = GymMemberships::settings($store->establishment);
+        $plans = $settings['online'] ? $this->onlinePlans($store, $customer)->get() : collect();
+        // واجهة البوابة (TAS-3619): الغلاف، والفئات بصورها، والمدربون والحصص لمن يحجز من البوابة
+        $booking = $store->gym_portal && Bookings::publicOn($store->establishment);
 
         return view('store.membership', $this->shared($store, null) + [
             'memberships' => $customer ? GymMembership::where('establishment_id', $store->establishment_id)->where('party_id', $customer->id)->with('plan', 'logs')
                 ->orderByRaw("CASE WHEN status = 'active' THEN 0 ELSE 1 END")->orderByDesc('ends_on')->get() : collect(),
-            'plans' => $settings['online'] ? $this->onlinePlans($store, $customer)->get() : collect(),
+            'plans' => $plans,
+            'showcase' => GymMemberships::showcase($store->establishment, $plans),
+            'look' => GymMemberships::look($store->establishment),
+            'trainers' => $booking ? AppointmentProvider::where('establishment_id', $store->establishment_id)->where('is_active', true)->orderBy('id')->limit(8)->get() : collect(),
+            'classes' => $booking ? BookableService::where('establishment_id', $store->establishment_id)->where('is_active', true)->count() : 0,
             'gym' => $settings,
         ]);
     }

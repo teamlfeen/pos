@@ -530,6 +530,64 @@ class GymMemberships
         return $branch && $location ? OnlineStore::create($data + ['establishment_id' => $est->id, 'branch_id' => $branch->id, 'location_id' => $location]) : null;
     }
 
+    /**
+     * واجهة البوابة (TAS-3619) في settings.gym_portal: صورة الغلاف وعبارته، ولكل فئة صورة وعبارة باسمها كما في الباقات
+     *
+     * @return array{cover:?string,headline:?string,headline_en:?string,subline:?string,subline_en:?string,categories:array<string,array>}
+     */
+    public static function look(Establishment $est): array
+    {
+        $l = (array) ($est->settings['gym_portal'] ?? []);
+
+        return ['cover' => $l['cover'] ?? null, 'headline' => $l['headline'] ?? null, 'headline_en' => $l['headline_en'] ?? null,
+            'subline' => $l['subline'] ?? null, 'subline_en' => $l['subline_en'] ?? null, 'categories' => (array) ($l['categories'] ?? [])];
+    }
+
+    public static function saveLook(Establishment $est, array $look): void
+    {
+        $settings = (array) $est->settings;
+        $settings['gym_portal'] = $look;
+        $est->update(['settings' => $settings]);
+    }
+
+    /** النص بلغة الصفحة من مفتاحين: key وkey_en */
+    public static function localized(array $a, string $key): ?string
+    {
+        $v = app()->getLocale() === 'en' && filled($a[$key.'_en'] ?? null) ? $a[$key.'_en'] : ($a[$key] ?? null);
+
+        return filled($v) ? $v : null;
+    }
+
+    /**
+     * عرض البوابة (TAS-3619): الباقات مجمّعة بالفئة، ولكل فئة صورتها وعبارتها وأقل سعر فيها، ولكل باقة نسبة توفيرها
+     * مقابل أغلى مقابل شهري في فئتها (للباقات الشهرية والسنوية، و5% فأكثر فقط)
+     *
+     * @return list<array{key:string,name:string,image:?string,tagline:?string,from:float,plans:list<array{plan:GymPlan,save:int}>}>
+     */
+    public static function showcase(Establishment $est, Collection $plans): array
+    {
+        $look = self::look($est);
+        $out = [];
+        foreach ($plans->groupBy(fn (GymPlan $p) => $p->category ?? '') as $key => $group) {
+            $meta = (array) ($look['categories'][$key] ?? []);
+            $top = $group->map(fn (GymPlan $p) => $p->months() ? (float) $p->price / $p->months() : null)->filter()->max();
+            $out[] = [
+                'key' => (string) $key,
+                'name' => $key === '' ? __('باقات النادي') : $group->first()->displayCategory(),
+                'image' => $meta['image'] ?? null,
+                'tagline' => self::localized($meta, 'tagline'),
+                'from' => (float) $group->min(fn (GymPlan $p) => (float) $p->price),
+                'plans' => $group->map(function (GymPlan $p) use ($top) {
+                    $save = $top && $p->months() ? (int) round((1 - (float) $p->price / $p->months() / $top) * 100) : 0;
+
+                    return ['plan' => $p, 'save' => $save >= 5 ? $save : 0];
+                })->values()->all(),
+            ];
+        }
+
+        return $out;
+    }
+
     /** سجل البوابة النشط للنادي */
     public static function portal(Establishment $est): ?OnlineStore
     {

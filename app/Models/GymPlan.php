@@ -17,6 +17,9 @@ class GymPlan extends Model
 
     public const GENDERS = ['any' => 'الجميع', 'male' => 'رجال', 'female' => 'نساء'];
 
+    /** شارة الباقة في البوابة (TAS-3619) */
+    public const BADGES = ['popular' => 'الأكثر طلبًا', 'value' => 'الأوفر', 'new' => 'جديدة'];
+
     protected $guarded = ['id'];
 
     protected $attributes = ['is_active' => true, 'online' => true, 'period' => 1, 'period_unit' => 'month', 'gender' => 'any', 'sort' => 0,
@@ -36,7 +39,7 @@ class GymPlan extends Model
     protected function casts(): array
     {
         return ['price' => 'decimal:2', 'is_active' => 'boolean', 'online' => 'boolean', 'branch_ids' => 'array',
-            'period' => 'integer', 'visits' => 'integer', 'freeze_days' => 'integer', 'freeze_times' => 'integer', 'pt_sessions' => 'integer'];
+            'features' => 'array', 'features_en' => 'array', 'period' => 'integer', 'visits' => 'integer', 'freeze_days' => 'integer', 'freeze_times' => 'integer', 'pt_sessions' => 'integer'];
     }
 
     public function product(): BelongsTo
@@ -58,6 +61,36 @@ class GymPlan extends Model
     public function displayDescription(): ?string
     {
         return app()->getLocale() === 'en' && filled($this->description_en) ? $this->description_en : (filled($this->description) ? $this->description : null);
+    }
+
+    /** مزايا الباقة بلغة الصفحة: الإنجليزية إن كُتبت وإلا العربية (TAS-3619) */
+    public function displayFeatures(): array
+    {
+        $en = array_values(array_filter((array) $this->features_en, 'filled'));
+
+        return app()->getLocale() === 'en' && $en ? $en : array_values(array_filter((array) $this->features, 'filled'));
+    }
+
+    /** عدد الأشهر في المدة لحساب المقابل الشهري، وnull للمدد الأقصر من شهر ولباقات الزيارات المعدودة */
+    public function months(): ?int
+    {
+        if ($this->visits) {
+            return null;
+        }
+
+        return match ($this->period_unit) {
+            'month' => max(1, (int) $this->period),
+            'year' => max(1, (int) $this->period) * 12,
+            default => null,
+        };
+    }
+
+    /** المقابل الشهري للباقات الأطول من شهر */
+    public function monthlyPrice(): ?float
+    {
+        $m = $this->months();
+
+        return $m && $m > 1 ? round((float) $this->price / $m, 2) : null;
     }
 
     public function displayCategory(): ?string

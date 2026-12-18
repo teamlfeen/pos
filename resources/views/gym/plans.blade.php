@@ -14,15 +14,27 @@
         <div class="space-y-4">
             @forelse ($plans->groupBy(fn ($p) => $p->category ?? '') as $category => $group)
                 <div class="card !p-0">
-                    <div class="flex items-center gap-2 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
-                        <span class="font-bold">{{ $category !== '' ? $group->first()->displayCategory() : __('بلا فئة') }}</span>
-                        <span class="text-xs text-slate-500">{{ __('شراء باقة من الفئة نفسها يمدّد عضوية المشترك فيها') }}</span>
+                    @php $meta = (array) ($look['categories'][$category] ?? []); @endphp
+                    <div class="flex flex-wrap items-center gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
+                        @if ($category !== '' && $portalStore)
+                            <span class="grid h-10 w-14 shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-100 text-slate-400 dark:bg-slate-800">
+                                @if (! empty($meta['image']))<img src="{{ \App\Support\StoreDomain::route('store.page-image', [$portalStore->slug, basename($meta['image'])]) }}" alt="" class="h-full w-full object-cover">@else<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-9 8"/></svg>@endif
+                            </span>
+                        @endif
+                        <div class="min-w-0 flex-1">
+                            <span class="font-bold">{{ $category !== '' ? $group->first()->displayCategory() : __('بلا فئة') }}</span>
+                            <span class="block text-xs text-slate-500">{{ \App\Services\GymMemberships::localized($meta, 'tagline') ?? __('شراء باقة من الفئة نفسها يمدّد عضوية المشترك فيها') }}</span>
+                        </div>
+                        @if ($category !== '' && $portalStore)
+                            <button type="button" class="btn btn-ghost !py-1.5" data-cat-edit onclick='openForm("dlg-cat", {{ json_encode(["category" => $category, "tagline" => $meta["tagline"] ?? "", "tagline_en" => $meta["tagline_en"] ?? ""]) }})'>{{ __('الصورة والعبارة') }}</button>
+                        @endif
                     </div>
                     @foreach ($group as $p)
                         <div @class(['flex flex-wrap items-center gap-3 border-b border-slate-100 px-5 py-3 last:border-0 dark:border-slate-800', 'opacity-60' => ! $p->is_active])>
                             <div class="min-w-0 flex-1">
                                 <div class="font-semibold">{{ $p->displayName() }}
                                     @unless ($p->is_active)<span class="badge">{{ __('موقوفة') }}</span>@endunless
+                                    @if ($p->badge)<span class="badge">{{ __(\App\Models\GymPlan::BADGES[$p->badge]) }}</span>@endif
                                     @if ($p->gender !== 'any')<span class="badge">{{ __(\App\Models\GymPlan::GENDERS[$p->gender]) }}</span>@endif
                                 </div>
                                 <div class="mt-0.5 flex flex-wrap gap-x-3 text-sm text-slate-500">
@@ -38,7 +50,7 @@
                             </div>
                             <div class="font-bold tabular-nums">{{ $money($p->price) }} {{ $cur }}</div>
                             <div class="flex gap-1.5">
-                                <button type="button" class="btn btn-ghost !py-1.5" onclick='openForm("dlg-plan", {{ json_encode($p->only(["name", "name_en", "category", "category_en", "gender", "period", "period_unit", "price", "visits", "freeze_days", "freeze_times", "pt_sessions", "description", "description_en", "sort"]) + ["branch_ids" => $p->branch_ids ?? [], "is_active" => $p->is_active ? 1 : 0, "online" => $p->online ? 1 : 0]) }}, {{ json_encode(route("gym.plans.update", $p)) }})'>{{ __('تعديل') }}</button>
+                                <button type="button" class="btn btn-ghost !py-1.5" onclick='openForm("dlg-plan", {{ json_encode($p->only(["name", "name_en", "category", "category_en", "gender", "period", "period_unit", "price", "visits", "freeze_days", "freeze_times", "pt_sessions", "description", "description_en", "sort"]) + ["features" => implode("\n", $p->features ?? []), "features_en" => implode("\n", $p->features_en ?? []), "badge" => $p->badge ?? "","branch_ids" => $p->branch_ids ?? [], "is_active" => $p->is_active ? 1 : 0, "online" => $p->online ? 1 : 0]) }}, {{ json_encode(route("gym.plans.update", $p)) }})'>{{ __('تعديل') }}</button>
                                 <form method="POST" action="{{ route('gym.plans.destroy', $p) }}" onsubmit="return confirm(@js(__('حذف الباقة؟')))">@csrf @method('DELETE')<button class="btn btn-ghost !py-1.5 !text-rose-600">{{ __('حذف') }}</button></form>
                             </div>
                         </div>
@@ -63,6 +75,8 @@
                     <button type="button" class="btn btn-ghost shrink-0 !py-1.5" onclick="navigator.clipboard.writeText(this.previousElementSibling.textContent.trim()).then(() => toast(@js(__('نُسخ الرابط')), 'success'))">{{ __('نسخ') }}</button>
                     <a href="{{ $portal }}" target="_blank" rel="noopener" class="btn btn-ghost shrink-0 !py-1.5">{{ __('فتح') }}</a>
                 </div>
+                <button type="button" class="btn btn-ghost mt-3 w-full" data-look-edit onclick='openForm("dlg-look", {{ json_encode(\Illuminate\Support\Arr::only($look, ["headline", "headline_en", "subline", "subline_en"])) }})'>{{ __('واجهة البوابة') }}</button>
+                <p class="mt-1.5 text-xs text-slate-500">{{ __('صورة الغلاف وعبارة الترحيب التي يراها الزائر أول ما يفتح البوابة. وصورة كل فئة من زر «الصورة والعبارة» بجانبها.') }}</p>
             </div>
         @endif
         <form method="POST" action="{{ route('gym.settings') }}" class="card space-y-3">@csrf @method('PUT')
@@ -101,7 +115,32 @@
             <p class="mt-1 text-xs text-slate-500">{{ __('بلا اختيار = كل الفروع.') }}</p></div>
         <div><label class="label" for="gp-desc">{{ __('الوصف') }}</label><textarea id="gp-desc" name="description" rows="2" class="input" maxlength="500"></textarea></div>
         <div><label class="label" for="gp-descen">{{ __('الوصف بالإنجليزية') }}</label><textarea id="gp-descen" name="description_en" rows="2" class="input" dir="ltr" maxlength="500"></textarea></div>
+
+        <div class="fd-sec">{{ __('البطاقة في البوابة') }}</div>
+        <div><label class="label" for="gp-feat">{{ __('المزايا') }}</label><textarea id="gp-feat" name="features" rows="4" class="input" maxlength="1200" placeholder="{{ __('ميزة في كل سطر، مثل: حصة تقييم InBody مجانية') }}"></textarea>
+            <p class="mt-1 text-xs text-slate-500">{{ __('تظهر بعلامة ✓ تحت المدة والزيارات والتجميد وجلسات المدرب، وحتى 8 مزايا.') }}</p></div>
+        <div><label class="label" for="gp-featen">{{ __('المزايا بالإنجليزية') }}</label><textarea id="gp-featen" name="features_en" rows="4" class="input" dir="ltr" maxlength="1200" placeholder="Free InBody assessment"></textarea></div>
+        <div><label class="label" for="gp-badge">{{ __('الشارة') }}</label><select id="gp-badge" name="badge" class="input"><option value="">{{ __('بلا شارة') }}</option>@foreach (\App\Models\GymPlan::BADGES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select>
+            <p class="mt-1 text-xs text-slate-500">{{ __('«الأكثر طلبًا» تُبرز البطاقة في فئتها. ونسبة التوفير تُحسب تلقائيًا من المقابل الشهري.') }}</p></div>
+        <div></div>
         <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1"> {{ __('متاحة للبيع') }}</label>
         <label class="flex items-center gap-2 text-sm"><input type="hidden" name="online" value="0"><input type="checkbox" name="online" value="1"> {{ __('تُباع في بوابة المشتركين') }}</label>
+    </x-form-dialog>
+
+    <x-form-dialog id="dlg-look" :label="__('واجهة البوابة')" :action="route('gym.portal')" multipart wide :hint="__('صورة أفقية واضحة للصالة أو المتدربين (1600×900 أو أكبر). تظهر عليها العبارة بخط أبيض فوق تظليل داكن.')">
+        <div class="sm:col-span-2"><label class="label" for="gl-cover">{{ __('صورة الغلاف') }}</label><input id="gl-cover" name="cover" type="file" accept="image/jpeg,image/png,image/webp" class="input">
+            @if ($look['cover'])<label class="mt-1.5 flex items-center gap-2 text-sm"><input type="checkbox" name="remove_cover" value="1"> {{ __('حذف الصورة الحالية') }}</label>@endif</div>
+        <div><label class="label" for="gl-h">{{ __('العبارة الرئيسية') }}</label><input id="gl-h" name="headline" class="input" maxlength="80" placeholder="{{ __('ابدأ رحلتك اليوم') }}"></div>
+        <div><label class="label" for="gl-hen">{{ __('العبارة الرئيسية بالإنجليزية') }}</label><input id="gl-hen" name="headline_en" class="input" dir="ltr" maxlength="80" placeholder="Start your journey today"></div>
+        <div><label class="label" for="gl-s">{{ __('العبارة الفرعية') }}</label><textarea id="gl-s" name="subline" rows="2" class="input" maxlength="200"></textarea></div>
+        <div><label class="label" for="gl-sen">{{ __('العبارة الفرعية بالإنجليزية') }}</label><textarea id="gl-sen" name="subline_en" rows="2" class="input" dir="ltr" maxlength="200"></textarea></div>
+    </x-form-dialog>
+
+    <x-form-dialog id="dlg-cat" :label="__('الفئة في البوابة')" :action="route('gym.portal.category')" multipart :hint="__('صورة عمودية أو مربعة تعبّر عن الفئة (900×1100 مثلًا).')">
+        <input type="hidden" name="category">
+        <div><label class="label" for="gc-img">{{ __('صورة الفئة') }}</label><input id="gc-img" name="image" type="file" accept="image/jpeg,image/png,image/webp" class="input">
+            <label class="mt-1.5 flex items-center gap-2 text-sm"><input type="checkbox" name="remove_image" value="1"> {{ __('حذف الصورة الحالية') }}</label></div>
+        <div><label class="label" for="gc-t">{{ __('العبارة') }}</label><input id="gc-t" name="tagline" class="input" maxlength="120" placeholder="{{ __('صالة كاملة وحصص جماعية') }}"></div>
+        <div><label class="label" for="gc-ten">{{ __('العبارة بالإنجليزية') }}</label><input id="gc-ten" name="tagline_en" class="input" dir="ltr" maxlength="120"></div>
     </x-form-dialog>
 </x-layouts.app>

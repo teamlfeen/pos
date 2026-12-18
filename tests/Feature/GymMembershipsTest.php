@@ -13,6 +13,9 @@ use App\Models\GymCheckin;
 use App\Models\GymMembership;
 use App\Models\GymPlan;
 use App\Models\Invoice;
+use App\Models\Location;
+use App\Models\OnlineOrder;
+use App\Models\OnlinePayment;
 use App\Models\OnlineStore;
 use App\Models\Party;
 use App\Models\Plan;
@@ -20,6 +23,7 @@ use App\Models\User;
 use App\Models\WalletPass;
 use App\Platform\DemoAccounts;
 use App\Platform\StoreProvisioner;
+use App\Services\Bookings;
 use App\Services\GymMemberships;
 use App\Services\OnlineOrderService;
 use App\Services\PaymentAccount;
@@ -27,9 +31,11 @@ use App\Support\Addons;
 use App\Support\Brand;
 use App\Wallet\ApplePass;
 use App\Wallet\GoogleWallet;
+use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -598,7 +604,7 @@ class GymMembershipsTest extends TestCase
         $m = GymMembership::where('party_id', $party->id)->sole();
         $m->update(['starts_on' => $this->today()->subDays(3)->toDateString()]);
         $at = fn (int $days, int $h, int $i) => tap(now(config('app.display_timezone'))->addDays($days)->setTime($h, $i), function ($t) {
-            \Carbon\Carbon::setTestNow($t);
+            Carbon::setTestNow($t);
             CarbonImmutable::setTestNow($t);
         });
 
@@ -611,7 +617,7 @@ class GymMembershipsTest extends TestCase
 
         $this->actingAs($this->owner)->get(route('gym.checkins'))->assertOk()->assertSee('سعد المالكي')->assertSee('21:30')->assertDontSee('22:00');
         $this->assertSame(1, app(GymMemberships::class)->figures($this->est)['today']);
-        \Carbon\Carbon::setTestNow();
+        Carbon::setTestNow();
     }
 
     public function test_member_subscribes_from_the_portal_in_one_step_pays_and_lands_on_the_membership(): void
@@ -619,7 +625,7 @@ class GymMembershipsTest extends TestCase
         $r = app(DemoAccounts::class)->create('gym', 'Secret123', ['as' => 'portal-demo']);
         $est = User::where('email', $r['email'])->sole()->establishment;
         $portal = GymMemberships::portal($est);
-        $this->assertSame('مكتب الاستقبال', \App\Models\Location::where('type', 'showroom')->whereIn('branch_id', $est->branches()->pluck('id'))->value('name'));
+        $this->assertSame('مكتب الاستقبال', Location::where('type', 'showroom')->whereIn('branch_id', $est->branches()->pluck('id'))->value('name'));
         // نادي المعاينة بلا متجر: بوابته وحدها، ورابطه رابطها
         $this->assertNotNull($portal);
         $this->assertFalse(OnlineStore::where('establishment_id', $est->id)->shops()->exists());
@@ -638,14 +644,14 @@ class GymMembershipsTest extends TestCase
         $this->post(route('store.membership.subscribe', [$slug, $plan->public_id], false), ['payment' => 'card'])->assertSessionHasErrors('consent');
         $this->post(route('store.membership.subscribe', [$slug, $plan->public_id], false), ['payment' => 'cod', 'consent' => 1])->assertSessionHasErrors('payment');
         $this->post(route('store.membership.subscribe', [$slug, $plan->public_id], false), ['payment' => 'card', 'consent' => 1])->assertRedirect();
-        $order = \App\Models\OnlineOrder::where('online_store_id', $portal->id)->sole();
+        $order = OnlineOrder::where('online_store_id', $portal->id)->sole();
         $this->assertSame(['pending_payment', (float) $plan->price], [$order->status, (float) $order->total]);
         $this->assertSame(0, GymMembership::where('party_id', $party->id)->count()); // لا عضوية قبل الدفع
         $this->get(route('store.track', $order->public_token, false))->assertOk();
 
         // الدفع بمحاكي التجربة، ثم العودة إلى «عضويتي» بالعضوية جاهزة
         $this->postJson(route('store.pay.card', $order->public_token), ['brand' => 'mada'])->assertOk();
-        $p = \App\Models\OnlinePayment::where('online_order_id', $order->id)->sole();
+        $p = OnlinePayment::where('online_order_id', $order->id)->sole();
         $this->postJson('/payments/simulator/'.$p->checkout_id, ['number' => '4111 1111 1111 1111', 'month' => '12', 'year' => '2031'])->assertOk();
         $this->getJson(route('api.payments.verify', $p->link_token))->assertOk()->assertJson(['isSuccessful' => true]);
         $m = GymMembership::where('party_id', $party->id)->sole();
@@ -655,14 +661,56 @@ class GymMembershipsTest extends TestCase
 
         // الحجز داخل البوابة على fit: بيانات المشترك معبأة، والحصة المشمولة بلا سعر، والتدريب الشخصي بسعره (الباقة الشهرية بلا جلسات)
         config(['brand.hosts' => ['pos' => 'pos.lfeen.com', 'store' => 'store.lfeen.com', 'fit' => 'fit.lfeen.com']]);
-        $this->assertSame("https://fit.lfeen.com/{$slug}/book", \App\Services\Bookings::publicUrl($est));
+        $this->assertSame("https://fit.lfeen.com/{$slug}/book", Bookings::publicUrl($est));
         $book = $this->get("https://fit.lfeen.com/{$slug}/book")->assertOk()->assertSee('data-fit-header', false);
         $this->assertSame(1, substr_count($book->getContent(), 'data-covered'));
         $book->assertSee(__('مشمولة في عضويتك'));
 
         // وصف الخدمة بلغة الصفحة: الإنجليزي إن وُجد، وإلا العربي
-        \App\Models\BookableService::where('establishment_id', $est->id)->where('gym_cover', 'members')->update(['description' => 'مرونة وتوازن', 'description_en' => 'Flexibility and balance']);
+        BookableService::where('establishment_id', $est->id)->where('gym_cover', 'members')->update(['description' => 'مرونة وتوازن', 'description_en' => 'Flexibility and balance']);
         $this->get("https://fit.lfeen.com/{$slug}/book")->assertSee('مرونة وتوازن')->assertDontSee('Flexibility and balance');
         $this->followingRedirects()->get("https://fit.lfeen.com/{$slug}/book?lang=en")->assertSee('Flexibility and balance')->assertDontSee('مرونة وتوازن');
+    }
+
+    public function test_portal_shows_a_cover_category_cards_with_images_and_pricing_cards_the_merchant_designs(): void
+    {
+        Storage::fake('local');
+        $monthly = $this->plan(['features' => "حصة تقييم InBody مجانية\n\nمنشفة وخزانة", 'features_en' => 'Free InBody assessment', 'description' => 'للمبتدئين']);
+        $this->plan(['name' => 'سنوي', 'name_en' => 'Yearly', 'period_unit' => 'year', 'price' => 2400, 'badge' => 'popular']);
+        $this->plan(['name' => 'نسائي', 'category' => 'نساء', 'gender' => 'female', 'price' => 329, 'badge' => 'value']);
+        $this->assertSame(['حصة تقييم InBody مجانية', 'منشفة وخزانة'], $monthly->fresh()->features);
+        $portal = GymMemberships::portal($this->est->fresh());
+        $this->assertNotNull($portal);
+
+        // الغلاف والعبارة، وصورة الفئة وعبارتها من صفحة الباقات
+        $this->actingAs($this->owner)->post(route('gym.portal'), ['cover' => UploadedFile::fake()->image('gym.jpg', 1600, 900), 'headline' => 'قوتك تبدأ هنا', 'headline_en' => 'Your strength starts here'])
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->actingAs($this->owner)->post(route('gym.portal.category'), ['category' => 'رجال', 'image' => UploadedFile::fake()->image('men.jpg', 900, 1100), 'tagline' => 'صالة حديد كاملة'])
+            ->assertRedirect()->assertSessionHasNoErrors();
+        // فئة ليست في الباقات تُرفض
+        $this->actingAs($this->owner)->post(route('gym.portal.category'), ['category' => 'أطفال'])->assertSessionHasErrors('category');
+        $look = GymMemberships::look($this->est->fresh());
+        $this->assertSame('قوتك تبدأ هنا', $look['headline']);
+        Storage::disk('local')->assertExists([$look['cover'], $look['categories']['رجال']['image']]);
+        $this->actingAs($this->owner)->get(route('gym.plans'))->assertOk()->assertSee('صالة حديد كاملة')->assertSee('data-cat-edit', false);
+
+        // استبدال صورة الفئة يحذف القديمة
+        $old = $look['categories']['رجال']['image'];
+        $this->actingAs($this->owner)->post(route('gym.portal.category'), ['category' => 'رجال', 'image' => UploadedFile::fake()->image('men2.jpg', 900, 1100), 'tagline' => 'صالة حديد كاملة']);
+        Storage::disk('local')->assertMissing($old);
+        $look = GymMemberships::look($this->est->fresh());
+
+        auth()->logout();
+        $page = $this->get(route('store.membership', [$portal->slug], false))->assertOk()
+            ->assertSee('data-gym-hero', false)->assertSee('قوتك تبدأ هنا')->assertSee(route('store.page-image', [$portal->slug, basename($look['cover'])], false))
+            ->assertSee('data-cat-card', false)->assertSee(route('store.page-image', [$portal->slug, basename($look['categories']['رجال']['image'])], false))->assertSee('صالة حديد كاملة')
+            ->assertSee(__('الأكثر طلبًا'))->assertSee(__('الأوفر'))->assertSee('حصة تقييم InBody مجانية')->assertSee('منشفة وخزانة')
+            // السنوي 200 شهريًا مقابل 300 للشهري: وفّر 33%
+            ->assertSee(__('يعادل :p شهريًا', ['p' => '200']))->assertSee(__('اشترك الآن'))->assertSee(__('وفّر :n%', ['n' => 33]))
+            ->assertSeeInOrder(['رجال', 'نساء'])->getContent();
+        $this->assertStringNotContainsString('data-guest', $page);
+        $this->get(route('store.page-image', [$portal->slug, basename($look['cover'])], false))->assertOk();
+        $this->followingRedirects()->get(route('store.membership', [$portal->slug, 'lang' => 'en'], false))->assertOk()
+            ->assertSee('Your strength starts here')->assertSee('Free InBody assessment')->assertDontSee('منشفة وخزانة');
     }
 }

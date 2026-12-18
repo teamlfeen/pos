@@ -1,5 +1,5 @@
 {{-- جسم «عضويتي» (TAS-3615): في البوابة بعنوانها (TAS-3618)، وفي المتجر القديم داخل قائمة الحساب --}}
-    <div class="space-y-5" id="membership">
+    <div class="space-y-8" id="membership">
         @forelse ($memberships as $m)
             @php $st = $m->state(); $live = in_array($st, ['active', 'upcoming', 'frozen', 'exhausted'], true); @endphp
             <section class="card" data-membership="{{ $m->public_id }}">
@@ -55,8 +55,8 @@
                     <div class="text-lg font-bold">{{ __('لا عضوية بعد') }}</div>
                     <p class="mt-1 text-sm text-slate-500">{{ __('اختر باقة واشترك الآن، وتصلك عضويتك ورمز الدخول فور الدفع.') }}</p>
                 </div>
-            @else
-                {{-- زائر البوابة (TAS-3618): دخول المشتركين، والباقات تحته للاشتراك --}}
+            @elseif (! $store->gym_portal)
+                {{-- زائر البوابة (TAS-3618): دخول المشتركين، والباقات تحته للاشتراك؛ والبوابة لها غلافها (TAS-3619) --}}
                 <div class="card flex flex-wrap items-center gap-4" data-guest>
                     <div class="min-w-0 flex-1">
                         <div class="text-lg font-bold">{{ __('مشترك في النادي؟') }}</div>
@@ -67,38 +67,15 @@
             @endif
         @endforelse
 
-        @if (($memberships->where('status', 'active')->isNotEmpty() || $store->gym_portal) && \App\Services\Bookings::publicOn($store->establishment))
-            <section class="card flex flex-wrap items-center gap-3" data-book>
-                <div class="min-w-0 flex-1">
-                    <h2 class="font-bold">{{ __('المدربون والحصص') }}</h2>
-                    <p class="mt-0.5 text-sm text-slate-500">{{ __('احجز جلسة مع مدرب أو مقعدًا في حصة. المشمول في عضويتك لا يُدفع، وجلسات المدرب تُخصم من رصيدك.') }}</p>
-                </div>
-                <a href="{{ \App\Services\Bookings::publicUrl($store->establishment) }}" class="btn btn-primary">{{ __('احجز الآن') }}</a>
-            </section>
-        @endif
+        @include('store.gym-showcase')
 
-        @if ($plans->isNotEmpty())
-            <section class="card" id="plans">
-                <h2 class="font-bold">{{ $memberships->where('status', 'active')->isNotEmpty() ? __('التجديد والتمديد') : __('الباقات') }}</h2>
-                <p class="mt-0.5 text-sm text-slate-500">{{ $mine->isNotEmpty() ? __('الباقة من فئة عضويتك تُضاف مدتها بعد نهاية عضويتك الحالية، فلا تخسر أي يوم.') : __('اختر باقتك واشترك من هنا، وتصلك عضويتك ورمز الدخول فور الدفع.') }}</p>
-                @foreach ($plans->groupBy(fn ($p) => $p->category ?? '') as $category => $group)
-                    @if ($category !== '')<h3 class="mt-4 text-sm font-semibold text-slate-500">{{ $group->first()->displayCategory() }}</h3>@endif
-                    <div class="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                        @foreach ($group as $p)
-                            <a href="{{ $store->gym_portal ? $r('membership.join', [$p->public_id]) : $r('product', [$p->product->public_id]) }}" class="flex flex-col rounded-xl border border-slate-200 p-4 hover:border-slate-900 dark:border-slate-700 dark:hover:border-white" data-plan>
-                                <span class="font-semibold">{{ $p->displayName() }}</span>
-                                <span class="text-sm text-slate-500">{{ $p->periodLabel() }} · {{ $p->visitsLabel() }}</span>
-                                @if ($p->freeze_days)<span class="text-xs text-slate-500">{{ __('تجميد حتى :d', ['d' => \App\Models\GymPlan::countLabel($p->freeze_days, 'day')]) }}</span>@endif
-                                @if ($p->pt_sessions)<span class="text-xs text-slate-500">{{ \App\Models\GymPlan::countLabel($p->pt_sessions, 'pt') }}</span>@endif
-                                @if ($desc = $p->displayDescription())<span class="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300" data-plan-desc>{{ $desc }}</span>@endif
-                                <span class="mt-auto flex items-center justify-between gap-2 pt-3">
-                                    <span class="text-lg font-bold tabular-nums">{{ $money($p->price) }} <x-sar /></span>
-                                    <span class="btn btn-primary !py-1.5">{{ $mine->contains($p->category) ? __('مدّد') : __('اشترك') }}</span>
-                                </span>
-                            </a>
-                        @endforeach
-                    </div>
-                @endforeach
+        @if (($memberships->where('status', 'active')->isNotEmpty() || $store->gym_portal) && \App\Services\Bookings::publicOn($store->establishment))
+            <section class="flex flex-wrap items-center gap-4 rounded-3xl bg-slate-950 p-6 text-white sm:p-8 dark:bg-white dark:text-slate-900" data-book>
+                <div class="min-w-0 flex-1">
+                    <h2 class="text-xl font-extrabold">{{ __('المدربون والحصص') }}</h2>
+                    <p class="mt-1 text-sm leading-6 opacity-80">{{ __('احجز جلسة مع مدرب أو مقعدًا في حصة. المشمول في عضويتك لا يُدفع، وجلسات المدرب تُخصم من رصيدك.') }}</p>
+                </div>
+                <a href="{{ \App\Services\Bookings::publicUrl($store->establishment) }}" class="btn !rounded-full bg-white !px-6 !py-3 font-bold text-slate-900 hover:bg-white/90 dark:bg-slate-900 dark:text-white">{{ __('احجز الآن') }}</a>
             </section>
         @endif
     </div>

@@ -1464,6 +1464,8 @@ Route::middleware('auth')->group(function () {
             Route::put('/plans/{plan}', 'update')->wherePublicId('plan')->name('plans.update');
             Route::delete('/plans/{plan}', 'destroy')->wherePublicId('plan')->name('plans.destroy');
             Route::put('/settings', 'settings')->name('settings');
+            Route::post('/portal', 'look')->name('portal');
+            Route::post('/portal/category', 'category')->name('portal.category');
         });
         Route::get('/reports', [GymController::class, 'reports'])->middleware('can:reports')->name('reports');
         Route::controller(GymController::class)->middleware('can:sell')->group(function () {

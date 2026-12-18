@@ -5,8 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\Branch;
 use App\Models\GymPlan;
 use App\Services\GymMemberships;
+use App\Support\ProductImage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -25,7 +28,8 @@ class GymPlanController extends Controller
                 ->with('product')->where('establishment_id', $est->id)->ordered()->get(),
             'categories' => GymPlan::where('establishment_id', $est->id)->whereNotNull('category')->ordered()->pluck('category')->unique()->values(),
             'branches' => Branch::where('establishment_id', $est->id)->orderBy('id')->get(['id', 'name']),
-            'settings' => GymMemberships::settings($est), 'est' => $est,
+            'settings' => GymMemberships::settings($est), 'est' => $est, 'look' => GymMemberships::look($est),
+            'portalStore' => GymMemberships::portal($est),
         ]);
     }
 
@@ -49,12 +53,19 @@ class GymPlanController extends Controller
             'branch_ids.*' => ['integer', Rule::exists('branches', 'id')->where('establishment_id', $est)],
             'description' => ['nullable', 'string', 'max:500'],
             'description_en' => ['nullable', 'string', 'max:500'],
+            'features' => ['nullable', 'string', 'max:1200'],
+            'features_en' => ['nullable', 'string', 'max:1200'],
+            'badge' => ['nullable', Rule::in(array_keys(GymPlan::BADGES))],
             'sort' => ['nullable', 'integer', 'min:0', 'max:100000'],
             'online' => ['nullable', 'boolean'],
             'is_active' => ['nullable', 'boolean'],
         ]);
 
+        // المزايا سطر لكل ميزة، حتى 8 مزايا
+        $lines = fn (?string $t) => array_slice(array_values(array_filter(array_map(fn ($l) => Str::limit(trim($l), 120, ''), preg_split('/\R/u', (string) $t)), 'filled')), 0, 8) ?: null;
+
         return [
+            'features' => $lines($data['features'] ?? null), 'features_en' => $lines($data['features_en'] ?? null), 'badge' => ($data['badge'] ?? null) ?: null,
             'category' => ($data['category'] ?? null) ?: null, 'freeze_days' => (int) ($data['freeze_days'] ?? 0), 'freeze_times' => (int) ($data['freeze_times'] ?? 0),
             'pt_sessions' => (int) ($data['pt_sessions'] ?? 0), 'sort' => (int) ($data['sort'] ?? 0), 'online' => (bool) ($data['online'] ?? false),
             'is_active' => (bool) ($data['is_active'] ?? false), 'branch_ids' => array_values(array_map('intval', $data['branch_ids'] ?? [])) ?: null,
@@ -103,5 +114,69 @@ class GymPlanController extends Controller
         $est->update(['settings' => $settings]);
 
         return back()->with('status', __('حُفظت الإعدادات.'));
+    }
+
+    /** واجهة البوابة (TAS-3619): صورة الغلاف، والعبارة الرئيسية والفرعية بالعربية والإنجليزية */
+    public function look(Request $request): RedirectResponse
+    {
+        $d = $request->validate([
+            'cover' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192'],
+            'remove_cover' => ['nullable', 'boolean'],
+            'headline' => ['nullable', 'string', 'max:80'],
+            'headline_en' => ['nullable', 'string', 'max:80'],
+            'subline' => ['nullable', 'string', 'max:200'],
+            'subline_en' => ['nullable', 'string', 'max:200'],
+        ], ['cover.max' => __('الصورة أكبر من 8 ميغابايت.')]);
+        $est = $request->user()->establishment;
+        $look = GymMemberships::look($est);
+        foreach (['headline', 'headline_en', 'subline', 'subline_en'] as $k) {
+            $look[$k] = filled($d[$k] ?? null) ? trim($d[$k]) : null;
+        }
+        if ($file = $request->file('cover')) {
+            $this->drop($look['cover']);
+            $look['cover'] = ProductImage::storePageImage($est->id, $file);
+        } elseif ($request->boolean('remove_cover')) {
+            $this->drop($look['cover']);
+            $look['cover'] = null;
+        }
+        GymMemberships::saveLook($est, $look);
+
+        return back()->with('status', __('حُفظت واجهة البوابة.'));
+    }
+
+    /** صورة الفئة وعبارتها في البوابة (TAS-3619)، والفئة باسمها كما في الباقات */
+    public function category(Request $request): RedirectResponse
+    {
+        $est = $request->user()->establishment;
+        $d = $request->validate([
+            'category' => ['required', 'string', 'max:60', Rule::exists('gym_plans', 'category')->where('establishment_id', $est->id)],
+            'image' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192'],
+            'remove_image' => ['nullable', 'boolean'],
+            'tagline' => ['nullable', 'string', 'max:120'],
+            'tagline_en' => ['nullable', 'string', 'max:120'],
+        ], ['image.max' => __('الصورة أكبر من 8 ميغابايت.')]);
+        $look = GymMemberships::look($est);
+        $meta = (array) ($look['categories'][$d['category']] ?? []);
+        foreach (['tagline', 'tagline_en'] as $k) {
+            $meta[$k] = filled($d[$k] ?? null) ? trim($d[$k]) : null;
+        }
+        if ($file = $request->file('image')) {
+            $this->drop($meta['image'] ?? null);
+            $meta['image'] = ProductImage::storePageImage($est->id, $file);
+        } elseif ($request->boolean('remove_image')) {
+            $this->drop($meta['image'] ?? null);
+            $meta['image'] = null;
+        }
+        $look['categories'][$d['category']] = $meta;
+        GymMemberships::saveLook($est, $look);
+
+        return back()->with('status', __('حُفظت الفئة.'));
+    }
+
+    private function drop(?string $path): void
+    {
+        if ($path && str_starts_with($path, 'store-pages/')) {
+            Storage::disk('local')->delete($path);
+        }
     }
 }
