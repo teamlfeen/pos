@@ -12,10 +12,13 @@ use App\Models\GymPlan;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\OnlineOrder;
+use App\Models\OnlineStore;
 use App\Models\Party;
 use App\Models\Product;
 use App\Models\User;
+use App\Models\WalletPass;
 use App\Support\Addons;
+use App\Support\StoreDomain;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -488,8 +491,19 @@ class GymMemberships
             'by' => $d['by'] ?? ($user ? 'staff' : 'system'), ...array_diff_key($d, ['by' => 1])]);
     }
 
-    /** بطاقة المحفظة تتبع العضوية (تُضاف في مرحلة البوابة) */
-    private function refreshPass(GymMembership $m): void {}
+    /** بطاقة المحفظة تتبع العضوية: النهاية والحالة تتحدثان على الجهاز */
+    private function refreshPass(GymMembership $m): void
+    {
+        WalletPass::refreshFor($m);
+    }
+
+    /** رابط «عضويتي» في أول متجر نشط للنادي (بوابة المشتركين) */
+    public static function portalUrl(Establishment $est): ?string
+    {
+        $store = OnlineStore::where('establishment_id', $est->id)->where('is_active', true)->orderBy('id')->first();
+
+        return $store ? StoreDomain::route('store.membership', [$store->slug], true, $est) : null;
+    }
 
     /** أرقام لوحة النادي: النشطة، والمنتهية خلال 7 أيام، والمجمّدة، ودخول اليوم */
     public function figures(Establishment $est): array

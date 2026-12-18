@@ -21288,5 +21288,7 @@
     "إعادة جلسة مدرب": "Trainer session returned",
     "المدربون والحصص": "Trainers & classes",
     "احجز جلسة مع مدرب أو مقعدًا في حصة. المشمول في عضويتك لا يُدفع، وجلسات المدرب تُخصم من رصيدك.": "Book a trainer session or a class seat. What your membership includes is free, and trainer sessions come out of your balance.",
-    "احجز الآن": "Book now"
+    "احجز الآن": "Book now",
+    "تنتهي عضويتك الآن في %@": "Your membership now ends on %@",
+    "اعرض الرمز عند الاستقبال للدخول. والرمز المتجدد في بوابة المشتركين.": "Show the code at reception to enter. The rotating code is in the member portal."
 }

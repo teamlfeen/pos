@@ -131,6 +131,9 @@ class GoogleWallet
         if ($pass->kind === 'discount') {
             return $body + ['programName' => $c['store'], 'accountIdLabel' => __('رقم البطاقة'), 'accountNameLabel' => __('حامل البطاقة')];
         }
+        if ($pass->kind === 'gym') {
+            return $body + ['programName' => $c['store'], 'accountIdLabel' => __('رقم العضوية'), 'accountNameLabel' => __('المشترك')];
+        }
 
         return $pass->kind === 'gift'
             ? $body + ['merchantName' => $c['store'], 'cardNumberLabel' => __('رقم البطاقة')]
@@ -163,6 +166,11 @@ class GoogleWallet
             // بطاقة الخصم (TAS-2984): الرقم والحامل، والخطة والتوفير وحدتان نصيتان
             return self::withStore($pass, $body + array_filter(['accountId' => $c['display_code'], 'accountName' => $c['holder'],
                 'textModulesData' => [['id' => 'plan', 'header' => __('العضوية'), 'body' => $c['title']], ['id' => 'saved', 'header' => __('وفّرت'), 'body' => number_format($c['saved'], 2).' '.__('ر.س')]]]));
+        }
+        if ($pass->kind === 'gym') {
+            // عضوية النادي (TAS-3615): الرقم والمشترك، والباقة والمتبقي وحدتان نصيتان
+            return self::withStore($pass, $body + array_filter(['accountId' => $c['display_code'], 'accountName' => $c['holder'],
+                'textModulesData' => [['id' => 'plan', 'header' => __('العضوية'), 'body' => $c['title']], ['id' => 'left', 'header' => __('المتبقي'), 'body' => $c['status'] ?? $c['left']]]]));
         }
         if ($pass->kind === 'gift') {
             return self::withStore($pass, $body + [

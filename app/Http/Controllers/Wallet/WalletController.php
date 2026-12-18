@@ -103,6 +103,7 @@ class WalletController extends Controller
         $pass = WalletPass::with('establishment')->where('serial', $serial)->firstOrFail();
         abort_if($pass->kind === 'member' && ! $pass->party()->withTrashed()->exists(), 404);
         abort_if($pass->kind === 'discount' && ! $pass->discountCard, 404);
+        abort_if($pass->kind === 'gym' && ! $pass->gymMembership, 404);
 
         return $pass;
     }

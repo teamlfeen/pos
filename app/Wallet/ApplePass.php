@@ -43,6 +43,18 @@ class ApplePass
                 $c['expires'] ? ['key' => 'expires', 'label' => __('صالحة حتى'), 'value' => $c['expires']->copy()->startOfDay()->toIso8601String(), 'dateStyle' => 'PKDateStyleMedium', 'timeStyle' => 'PKDateStyleNone', 'ignoresTimeZone' => true] : null,
                 $c['status'] ? ['key' => 'status', 'label' => __('الحالة'), 'value' => $c['status']] : null,
             ]));
+        } elseif ($c['kind'] === 'gym') {
+            // عضوية النادي (TAS-3615): اسم النادي في الرأس، والباقة والمشترك، والرقم والنهاية والحالة
+            [$header, $primary] = [[['key' => 'brand', 'label' => '', 'value' => $c['store'], 'textAlignment' => 'PKTextAlignmentRight']], []];
+            $secondary = array_values(array_filter([
+                ['key' => 'title', 'label' => __('العضوية'), 'value' => $c['title']],
+                $c['holder'] ? ['key' => 'holder', 'label' => __('المشترك'), 'value' => $c['holder']] : null,
+            ]));
+            $auxiliary = array_values(array_filter([
+                ['key' => 'number', 'label' => __('رقم العضوية'), 'value' => $c['display_code']],
+                ['key' => 'expires', 'label' => __('تنتهي في'), 'changeMessage' => __('تنتهي عضويتك الآن في %@'), 'value' => $c['expires']->copy()->startOfDay()->toIso8601String(), 'dateStyle' => 'PKDateStyleMedium', 'timeStyle' => 'PKDateStyleNone', 'ignoresTimeZone' => true],
+                $c['status'] ? ['key' => 'status', 'label' => __('الحالة'), 'value' => $c['status']] : null,
+            ]));
         } elseif ($c['kind'] === 'discount') {
             // بطاقة الخصم (TAS-2984): اسم الشبكة في الرأس، والخطة والحامل، والرقم والصلاحية والحالة
             [$header, $primary] = [[['key' => 'brand', 'label' => '', 'value' => $c['store'], 'textAlignment' => 'PKTextAlignmentRight']], []];
@@ -68,6 +80,7 @@ class ApplePass
             ['key' => 'how', 'label' => __('طريقة الاستخدام'), 'value' => match ($c['kind']) {
                 'gift' => __('اعرض الرمز عند الدفع ليُخصم المبلغ من رصيد البطاقة.'),
                 'discount' => __('اعرض الرمز عند الشريك قبل الدفع ليمسحه ويطبق خصمك.'),
+                'gym' => __('اعرض الرمز عند الاستقبال للدخول. والرمز المتجدد في بوابة المشتركين.'),
                 default => __('اعرض الرمز عند الدفع لتُحتسب لك النقاط أو تستبدلها.'),
             }],
             ['key' => 'store', 'label' => __('المتجر'), 'value' => $c['store']],
@@ -149,7 +162,7 @@ class ApplePass
             $c['kind'] === 'member' && $order && $order['open'] && $order['url'] ? $action('order', $order['url']) : null,
             ! empty($c['topup_url']) ? $action('addToBalance', $c['topup_url']) : null,
             $info['store_url'] ? $action('shop', $info['store_url']) : null,
-            ($c['kind'] === 'member' && $c['points'] !== null) || $c['kind'] === 'discount' ? $action('membershipBenefits', $pass->publicUrl()) : null,
+            ($c['kind'] === 'member' && $c['points'] !== null) || in_array($c['kind'], ['discount', 'gym'], true) ? $action('membershipBenefits', $pass->publicUrl()) : null,
         ])), 0, self::MAX_ACTIONS);
     }
 

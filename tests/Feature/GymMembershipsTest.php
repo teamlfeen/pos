@@ -15,9 +15,12 @@ use App\Models\Invoice;
 use App\Models\OnlineStore;
 use App\Models\Party;
 use App\Models\User;
+use App\Models\WalletPass;
 use App\Services\GymMemberships;
 use App\Services\OnlineOrderService;
 use App\Support\Addons;
+use App\Wallet\ApplePass;
+use App\Wallet\GoogleWallet;
 use Carbon\CarbonImmutable;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -304,6 +307,17 @@ class GymMembershipsTest extends TestCase
         $qr = $this->getJson(route('store.membership.code', ['gym-club', $m->public_id], false))->assertOk()->assertJson(['state' => 'active'])->json();
         $this->assertStringContainsString('<svg', $qr['svg']);
         $this->assertTrue($qr['expires_in'] >= 1 && $qr['expires_in'] <= 30);
+
+        // بطاقة المحفظة: رقم العضوية للاستقبال، والباقة والنهاية
+        $pass = WalletPass::where('gym_membership_id', $m->id)->sole();
+        $c = $pass->content();
+        $this->assertSame(['gym', $m->number, 'ريم القحطاني'], [$c['kind'], $c['code'], $c['holder']]);
+        $this->assertStringContainsString('/membership', $pass->publicUrl());
+        $apple = ApplePass::json($pass);
+        $this->assertSame($m->number, $apple['barcodes'][0]['message'] ?? $apple['barcode']['message'] ?? null);
+        $google = GoogleWallet::objectBody($pass);
+        $this->assertSame([$m->number, 'ريم القحطاني'], [$google['accountId'], $google['accountName']]);
+        $this->assertArrayHasKey('programName', GoogleWallet::classBody($pass));
 
         // التجميد من البوابة في حدود الرصيد، ويُسجَّل باسم المشترك
         $this->post(route('store.membership.freeze', ['gym-club', $m->public_id], false), ['from' => $this->today()->toDateString(), 'days' => 6])->assertSessionHasErrors('days');

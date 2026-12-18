@@ -26,6 +26,7 @@
                             <div class="mx-auto mt-2 h-1 w-56 max-w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800"><div class="h-full bg-slate-900 transition-[width] duration-1000 ease-linear dark:bg-white" data-qr-bar style="width:100%"></div></div>
                             <p class="mt-2 text-xs text-slate-500">{{ __('اعرضه عند الاستقبال. يتجدد كل 30 ثانية.') }}</p>
                             <p class="mt-1 text-xs text-slate-500">{{ __('رقم العضوية') }} <span class="font-semibold tabular-nums" dir="ltr">{{ $m->number }}</span></p>
+                            @if ($gym['static_number'])<div class="mx-auto mt-3 w-56 max-w-full">@include('wallet.buttons', ['pass' => \App\Models\WalletPass::for($m)])</div>@endif
                         </div>
                     @endif
                     <div class="min-w-0">

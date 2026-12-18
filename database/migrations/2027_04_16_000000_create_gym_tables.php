@@ -112,10 +112,17 @@ return new class extends Migration
         Schema::table('appointments', function (Blueprint $t) {
             $t->foreignId('gym_membership_id')->nullable()->after('party_id')->constrained()->nullOnDelete();
         });
+        // بطاقة العضوية في Apple Wallet وGoogle Wallet: رقمها يمسحه الاستقبال
+        Schema::table('wallet_passes', function (Blueprint $t) {
+            $t->foreignId('gym_membership_id')->nullable()->unique()->constrained()->cascadeOnDelete();
+        });
     }
 
     public function down(): void
     {
+        Schema::table('wallet_passes', function (Blueprint $t) {
+            $t->dropConstrainedForeignId('gym_membership_id');
+        });
         Schema::table('appointments', function (Blueprint $t) {
             $t->dropConstrainedForeignId('gym_membership_id');
         });

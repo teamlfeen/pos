@@ -3,11 +3,17 @@
 namespace App\Models;
 
 use App\Jobs\RefreshWalletPass;
+use App\Services\Cashback;
+use App\Services\CustomerGoals;
+use App\Services\DiscountCards;
+use App\Services\GymMemberships;
 use App\Services\Loyalty;
 use App\Support\BranchBrand;
+use App\Support\GiftCardArt;
 use App\Support\StoreDomain;
 use App\Wallet\CardDesign;
 use App\Wallet\CustomerHub;
+use App\Wallet\Prepaid;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -49,17 +55,23 @@ class WalletPass extends Model
         return $this->belongsTo(DiscountCard::class);
     }
 
+    public function gymMembership(): BelongsTo
+    {
+        return $this->belongsTo(GymMembership::class);
+    }
+
     public function devices(): HasMany
     {
         return $this->hasMany(WalletDevice::class);
     }
 
     /** بطاقة المحفظة لبطاقة هدية أو عميل (تُنشأ أول مرة) */
-    public static function for(GiftCard|Party|DiscountCard $source): self
+    public static function for(GiftCard|Party|DiscountCard|GymMembership $source): self
     {
         [$key, $kind] = match (true) {
             $source instanceof GiftCard => [['gift_card_id' => $source->id], 'gift'],
             $source instanceof DiscountCard => [['discount_card_id' => $source->id], 'discount'],
+            $source instanceof GymMembership => [['gym_membership_id' => $source->id], 'gym'],
             default => [['party_id' => $source->id], 'member'],
         };
 
@@ -93,6 +105,7 @@ class WalletPass extends Model
         return match ($this->kind) {
             'gift' => StoreDomain::route('gift-cards.public', $this->giftCard->public_token, true, $this->establishment),
             'discount' => $this->discountCard->publicUrl(),
+            'gym' => GymMemberships::portalUrl($this->establishment) ?? StoreDomain::route('wallet.member', $this->serial, true, $this->establishment),
             default => StoreDomain::route('wallet.member', $this->serial, true, $this->establishment),
         };
     }
@@ -153,7 +166,7 @@ class WalletPass extends Model
                 'expires' => $card->expires_on, 'voided' => ! $card->usable(),
                 'status' => $card->usable() ? null : __(GiftCard::STATUSES[$card->isExpired() ? 'expired' : $card->status] ?? ''),
                 'message' => $card->message,
-                'art' => \App\Support\GiftCardArt::of($card, $est), // رسم التصميم في الشريط (TAS-3283)
+                'art' => GiftCardArt::of($card, $est), // رسم التصميم في الشريط (TAS-3283)
             ];
         }
         if ($this->kind === 'discount') {
@@ -162,12 +175,26 @@ class WalletPass extends Model
             $state = $card->state();
 
             return [
-                'kind' => 'discount', 'title' => $card->plan->displayName(), 'store' => \App\Services\DiscountCards::title($est),
+                'kind' => 'discount', 'title' => $card->plan->displayName(), 'store' => DiscountCards::title($est),
                 'holder' => $card->holder_name ?: $card->party?->name, 'code' => $card->number, 'display_code' => $card->displayNumber(),
                 'balance' => null, 'points' => null, 'points_value' => null,
                 'expires' => $card->ends_on, 'voided' => $state === 'cancelled' || $state === 'expired',
                 'status' => $state === 'active' ? null : __(DiscountCard::STATUSES[$state]), 'message' => null,
                 'saved' => round((float) $card->saved_total, 2),
+            ];
+        }
+        if ($this->kind === 'gym') {
+            // عضوية النادي (TAS-3615): رقم العضوية يمسحه الاستقبال، والباقة والمشترك والنهاية والحالة
+            $m = $this->gymMembership->loadMissing('plan', 'party');
+            $state = $m->state();
+
+            return [
+                'kind' => 'gym', 'title' => trim(($m->plan->displayCategory() ? $m->plan->displayCategory().' — ' : '').$m->plan->displayName()), 'store' => $est->brand_name ?: $est->name,
+                'holder' => $m->party?->name, 'code' => $m->number, 'display_code' => $m->number,
+                'balance' => null, 'points' => null, 'points_value' => null,
+                'expires' => $m->ends_on, 'voided' => in_array($state, ['cancelled', 'expired'], true),
+                'status' => $state === 'active' ? null : __(GymMembership::STATES[$state]), 'message' => null,
+                'left' => GymMembership::daysLabel($m->daysLeft()),
             ];
         }
         $party = $this->party()->withTrashed()->first();
@@ -196,8 +223,8 @@ class WalletPass extends Model
             'fields' => $d['fields'], 'tier' => $tier, 'credit' => $credit, 'footer' => $d['footer'],
             'entries' => CardDesign::entries($d, ['points' => $points, 'value' => $pointsValue, 'tier' => $tier, 'balance' => $credit, 'name' => $party->name, 'code' => $party->code,
                 'order' => $orderText, 'cards' => $cardsTotal,
-                'cashback' => $show('cashback') && \App\Services\Cashback::enabled($est) && (float) $party->cashback_balance > 0 ? round((float) $party->cashback_balance, 2) : null,
-                'visits' => $show('visits') && $loyalty ? \App\Services\CustomerGoals::visitsText($party) : null]),
+                'cashback' => $show('cashback') && Cashback::enabled($est) && (float) $party->cashback_balance > 0 ? round((float) $party->cashback_balance, 2) : null,
+                'visits' => $show('visits') && $loyalty ? CustomerGoals::visitsText($party) : null]),
             'order' => $order ? ['number' => $order['number'], 'label' => $order['label'], 'status' => $order['status'], 'open' => $order['open'], 'url' => $order['url'], 'text' => CustomerHub::orderText($order)] : null,
             'notify' => $d['notify'],
             'links' => $d['links'] && ! $party->trashed() ? CustomerHub::links($party, $order, $cards) : [],
@@ -206,7 +233,7 @@ class WalletPass extends Model
             'barcode' => $d['barcode'], 'barcode_text' => CardDesign::barcodeText($d, $party->code),
             'contacts' => CardDesign::contactLinks($d),
             // شحن الرصيد المدفوع مسبقًا (TAS-3372): يُظهر زر addToBalance في Apple Wallet
-            'topup_url' => $party->trashed() || ! \App\Wallet\Prepaid::settings($est)['on'] ? null : \App\Wallet\Prepaid::topupUrl($est),
+            'topup_url' => $party->trashed() || ! Prepaid::settings($est)['on'] ? null : Prepaid::topupUrl($est),
         ];
     }
 
@@ -224,12 +251,14 @@ class WalletPass extends Model
     }
 
     /** تحديث البطاقة على الأجهزة بعد تغيّر مصدرها (بعد إتمام المعاملة) */
-    public static function refreshFor(GiftCard|Party|DiscountCard|null $source, ?string $notice = null): void
+    public static function refreshFor(GiftCard|Party|DiscountCard|GymMembership|null $source, ?string $notice = null): void
     {
         if (! $source) {
             return;
         }
-        $pass = static::where(match (true) { $source instanceof GiftCard => 'gift_card_id', $source instanceof DiscountCard => 'discount_card_id', default => 'party_id' }, $source->id)->first();
+        $pass = static::where(match (true) {
+            $source instanceof GiftCard => 'gift_card_id', $source instanceof DiscountCard => 'discount_card_id', $source instanceof GymMembership => 'gym_membership_id', default => 'party_id'
+        }, $source->id)->first();
         if ($pass) {
             // رسالة شاشة القفل (Google) لبطاقة العميل حسب إعداد التاجر؛ وفي Apple تظهر من changeMessage الحقل المتغيّر
             $notice = $notice !== null && $pass->kind === 'member' && CardDesign::for($pass->establishment)['notify'] ? $notice : null;
