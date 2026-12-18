@@ -146,7 +146,7 @@ class Onboarding
             'activity' => Activity::where('establishment_id', $est->id)->where('is_active', true)->exists(),
             'identity' => filled($est->settings['invoice']['logo'] ?? null),
             'branch' => ($b = $this->mainBranch()) !== null && (filled($b->address['city'] ?? null) || filled($b->map_url)),
-            'products' => Product::where('establishment_id', $est->id)->exists() || ! empty(data_get($est->settings, 'product_libraries')),
+            'products' => Product::where('establishment_id', $est->id)->exists() || (! empty(data_get($est->settings, 'product_libraries')) && ! data_get($est->settings, 'product_libraries_auto')),
             'payments' => FinancialAccount::where('establishment_id', $est->id)->where('is_active', true)->whereIn('type', ['bank', 'wallet', 'network', 'bnpl'])->exists()
                 || PaymentTerminal::whereIn('branch_id', Branch::where('establishment_id', $est->id)->select('id'))->exists(),
             'channel' => OnlineStore::where('establishment_id', $est->id)->exists()

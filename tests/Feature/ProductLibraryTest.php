@@ -162,6 +162,28 @@ class ProductLibraryTest extends TestCase
         $this->assertTrue(\App\Platform\Onboarding::for($est->refresh())->steps()['products']['done']);
     }
 
+    /** TAS-3103: المتجر الجديد يبدأ بمكتبات نشاطه مفعّلة فيجد البحث منتجاتها، ولا تكتمل بها خطوة «أول المنتجات» حتى يختار التاجر */
+    public function test_a_new_store_starts_with_its_activity_libraries_enabled(): void
+    {
+        $plan = \App\Models\Plan::firstOrFail();
+        $user = app(\App\Platform\StoreProvisioner::class)->create(['store_name' => 'أسواق التجربة', 'owner_name' => 'سعد', 'email' => 'lib3103@x.test', 'password' => 'Secret123', 'business_kind' => 'supermarket'], $plan);
+        $est = $user->establishment->refresh();
+        $this->assertSame([$this->grocery->id], app(ProductLibrary::class)->enabledIds($est));
+        $this->assertSame('بانتين شامبو العناية اليومية 400 مل', app(ProductLibrary::class)->search($est, 'بانتين')->first()?->name);
+        $this->assertFalse(\App\Platform\Onboarding::for($est)->steps()['products']['done']);
+
+        // اختيار التاجر يثبّت قراره: الإيقاف لا يُعاد تفعيله، والتفعيل يُكمل الخطوة
+        app(ProductLibrary::class)->enable($est, $this->grocery, false);
+        app(ProductLibrary::class)->enableSuggested($est->refresh());
+        $this->assertSame([], app(ProductLibrary::class)->enabledIds($est->refresh()));
+        app(ProductLibrary::class)->enable($est, $this->grocery);
+        $this->assertTrue(\App\Platform\Onboarding::for($est->refresh())->steps()['products']['done']);
+
+        // نشاط بلا مكتبة: لا شيء مفعّل
+        $food = app(\App\Platform\StoreProvisioner::class)->create(['store_name' => 'مطعم التجربة', 'owner_name' => 'م', 'email' => 'food3103@x.test', 'password' => 'Secret123', 'business_mode' => 'restaurant'], $plan)->establishment;
+        $this->assertSame([], app(ProductLibrary::class)->enabledIds($food->refresh()));
+    }
+
     public function test_admin_manages_libraries_and_imports_csv(): void
     {
         Storage::fake('local');

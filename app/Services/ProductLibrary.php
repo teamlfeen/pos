@@ -48,6 +48,22 @@ class ProductLibrary
         return $this->available($est)->filter(fn ($l) => $l->suggested && ! $l->enabled && $l->items_count > 0)->values();
     }
 
+    /**
+     * المتجر الجديد يبدأ بمكتبات نشاطه مفعّلة (TAS-3103)، فيجد البحث منتجاتها من أول يوم. لا يُنسخ منها شيء حتى يختار صنفًا،
+     * ويوقفها من صفحة الأصناف متى شاء. المنشأة التي اختارت مكتباتها (ولو أوقفتها كلها) لا تُمس.
+     * product_libraries_auto: التفعيل من النظام لا من التاجر، فلا تُعدّ به خطوة «أول المنتجات» في الإعداد (Onboarding).
+     */
+    public function enableSuggested(Establishment $est): void
+    {
+        if (data_get($est->settings, 'product_libraries') !== null) {
+            return;
+        }
+        $settings = (array) $est->settings;
+        $settings['product_libraries'] = $this->available($est)->filter(fn (Library $l) => $l->suggested)->pluck('id')->values()->all();
+        $settings['product_libraries_auto'] = true;
+        $est->forceFill(['settings' => $settings])->save();
+    }
+
     public function enable(Establishment $est, Library $library, bool $on = true): void
     {
         abort_unless($library->is_active, 404);
@@ -57,6 +73,7 @@ class ProductLibrary
         }
         $settings = (array) $est->settings;
         $settings['product_libraries'] = $ids->values()->all();
+        unset($settings['product_libraries_auto']);
         $est->forceFill(['settings' => $settings])->save();
     }
 

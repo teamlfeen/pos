@@ -128,6 +128,8 @@ class StoreProvisioner
             if (in_array($kind, Medical::KINDS, true)) {
                 app(Medical::class)->starter($est, $branch, $kind);
             }
+            // مكتبات المنتجات الجاهزة لنشاطه مفعّلة من البداية (TAS-3103)
+            app(\App\Services\ProductLibrary::class)->enableSuggested($est);
             // تصنيفات البداية حسب النشاط (قالبه)، يعدّلها المالك لاحقًا
             foreach (Activity::starterCategories($kind) ?: ($food ? self::MENU_CATEGORIES : []) as $i => $name) {
                 Category::create(['establishment_id' => $est->id, 'name' => $name, 'sort' => $i + 1]);
