@@ -3,7 +3,7 @@
     $shapes = \App\Services\DiningLayout::SHAPES;
     // كل الأقسام للقوائم المنسدلة (القسم مجمّع تحت طابقه)
     $allSections = $floors->flatMap(fn ($f) => $f->sections->map(fn ($s) => ['id' => $s->id, 'floor' => $f->name, 'name' => $s->name, 'kind' => $s->kind]));
-    $sectionOptions = fn () => $floors->map(fn ($f) => $f->sections->isEmpty() ? '' : '<optgroup label="'.e($f->name).'">'.$f->sections->map(fn ($s) => '<option value="'.$s->id.'">'.e($s->name).' — '.e(__($kinds[$s->kind] ?? '')).'</option>')->join('').'</optgroup>')->join('');
+    $sectionOptions = fn () => $floors->map(fn ($f) => $f->sections->isEmpty() ? '' : '<optgroup label="'.e($f->label()).'">'.$f->sections->map(fn ($s) => '<option value="'.$s->id.'">'.e($s->label()).' — '.e(__($kinds[$s->kind] ?? '')).'</option>')->join('').'</optgroup>')->join('');
 @endphp
 <x-layouts.app :title="__('الطاولات')">
     <x-slot:subtitle>{{ __('طوابق الصالة وأقسامها وطاولاتها بسعتها ونوعها. تظهر في نقطة البيع ليُفتح عليها الطلب، والطاولة المشغولة عليها رقم طلبها.') }}</x-slot:subtitle>
@@ -33,35 +33,35 @@
     @else
         {{-- الطوابق: تبويب لكل طابق، وفيه أقسامه بطاولاتها --}}
         <div class="card min-w-0 !pt-2">
-            <div class="flex flex-wrap items-end gap-2 border-b border-slate-200 dark:border-slate-800">
-                <nav class="tabs min-w-0 flex-1 !border-b-0" role="tablist" aria-label="{{ __('الطوابق') }}">
+            <div class="border-b border-slate-200 dark:border-slate-800">
+                <nav class="tabs !border-b-0" role="tablist" aria-label="{{ __('الطوابق') }}">
                     @foreach ($floors as $f)
-                        <a href="{{ route('restaurant.tables.index', ['branch' => $branch->id, 'floor' => $f->public_id]) }}" role="tab" aria-selected="{{ $f->is($floor) ? 'true' : 'false' }}" @class(['tab', 'tab-on' => $f->is($floor), 'opacity-60' => ! $f->is_active])>{{ $f->name }} <span class="tab-count">{{ $branch->diningTables->where('dining_floor_id', $f->id)->count() }}</span></a>
+                        <a href="{{ route('restaurant.tables.index', ['branch' => $branch->id, 'floor' => $f->public_id]) }}" role="tab" aria-selected="{{ $f->is($floor) ? 'true' : 'false' }}" @class(['tab', 'tab-on' => $f->is($floor), 'opacity-60' => ! $f->is_active])>{{ $f->label() }} <span class="tab-count">{{ $branch->diningTables->where('dining_floor_id', $f->id)->count() }}</span></a>
                     @endforeach
                 </nav>
-                <button type="button" class="btn btn-ghost mb-1.5 shrink-0 !py-1.5 text-sm" onclick="openForm('dlg-floor')">+ {{ __('طابق') }}</button>
             </div>
 
             @if (! $floor)
-                <div class="py-12 text-center text-slate-500">{{ __('أضف طابقًا أولًا (الأرضي، الأول، السطح…)، ثم أقسامه، ثم الطاولات.') }}</div>
+                <div class="py-12 text-center text-slate-500">{{ __('أضف طابقًا أولًا (الأرضي، الأول، السطح…)، ثم أقسامه، ثم الطاولات.') }}
+                    <div class="mt-3"><button type="button" class="btn btn-primary" onclick="openForm('dlg-floor')">+ {{ __('طابق') }}</button></div></div>
             @else
                 @php $floorTables = $branch->diningTables->where('dining_floor_id', $floor->id); @endphp
                 <div class="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
                     <div class="min-w-0 flex-1 text-sm text-slate-500">
                         {{ trans_choice('{0} لا طاولات|{1} طاولة واحدة|{2} طاولتان|[3,10] :count طاولات|[11,*] :count طاولة', $floorTables->count()) }} · {{ trans_choice('{0} لا مقاعد|{1} مقعد واحد|{2} مقعدان|[3,10] :count مقاعد|[11,*] :count مقعدًا', $floorTables->sum('seats')) }}
                         @if (! $floor->is_active) · <span class="badge">{{ __('موقوف') }}</span>@endif
-                        @if ($floor->name_en) · <span dir="ltr">{{ $floor->name_en }}</span>@endif
                     </div>
                     <button type="button" class="text-sm text-slate-600 underline-offset-4 hover:underline dark:text-slate-300" onclick='openForm("dlg-floor", {{ json_encode(['name' => $floor->name, 'name_en' => $floor->name_en, 'sort' => $floor->sort, 'is_active' => $floor->is_active ? '1' : '0']) }}, "{{ route('restaurant.tables.floors.update', $floor) }}")'>{{ __('تعديل الطابق') }}</button>
                     <form method="POST" action="{{ route('restaurant.tables.floors.destroy', $floor) }}" onsubmit="return confirm(@js(__('حذف «:name»؟', ['name' => $floor->name])))">@csrf @method('DELETE')<button class="text-sm text-rose-600 underline-offset-4 hover:underline">{{ __('حذف') }}</button></form>
-                    <button type="button" class="btn btn-ghost !py-1.5 text-sm" onclick="openForm('dlg-section', {dining_floor_id: {{ $floor->id }}, kind: 'mixed'})">+ {{ __('قسم') }}</button>
+                    <button type="button" class="btn btn-ghost !py-1.5 text-sm" onclick="openForm('dlg-section', {dining_floor_id: {{ $floor->id }}, kind: 'mixed'})">+ {{ __('قسم جلوس') }}</button>
+                    <button type="button" class="btn btn-ghost !py-1.5 text-sm" onclick="openForm('dlg-floor')">+ {{ __('طابق') }}</button>
                 </div>
 
                 @forelse ($floor->sections as $sec)
                     @php $list = $branch->diningTables->where('dining_section_id', $sec->id); @endphp
                     <section @class(['border-t border-slate-100 py-4 dark:border-slate-800', 'opacity-60' => ! $sec->is_active])>
                         <div class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-                            <h2 class="font-semibold">{{ $sec->name }}</h2>
+                            <h2 class="font-semibold">{{ $sec->label() }}</h2>
                             <span class="badge">{{ __($kinds[$sec->kind] ?? '') }}</span>
                             <span class="text-xs tabular-nums text-slate-500">{{ trans_choice('{0} لا طاولات|{1} طاولة واحدة|{2} طاولتان|[3,10] :count طاولات|[11,*] :count طاولة', $list->count()) }} · {{ trans_choice('{0} لا مقاعد|{1} مقعد واحد|{2} مقعدان|[3,10] :count مقاعد|[11,*] :count مقعدًا', $list->sum('seats')) }}</span>
                             @if (! $sec->is_active)<span class="badge">{{ __('موقوف') }}</span>@endif
@@ -78,7 +78,7 @@
                                 @foreach ($list as $t)
                                     @php $kind = $t->kind ?: $sec->kind; $cap = $t->min_seats && $t->min_seats < $t->seats ? $t->min_seats.'–'.$t->seats : $t->seats; @endphp
                                     <div @class(['rounded-xl border border-slate-200 p-3 dark:border-slate-700', 'opacity-60' => ! $t->is_active])>
-                                        <div class="flex items-start justify-between gap-2">
+                                        <div class="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
                                             <div class="min-w-0">
                                                 <div class="truncate font-bold">{{ $t->name }}</div>
                                                 <div class="text-xs text-slate-500">{!! __('السعة :n', ['n' => '<bdi dir="ltr">'.e($cap).'</bdi>']) !!}@if ($t->shape) · {{ __($shapes[$t->shape] ?? '') }}@endif</div>
@@ -117,7 +117,7 @@
         {{-- رمز QR الطاولة: الضيف يفتح القائمة من جواله، ويطلب أو يستدعي النادل أو يطلب الحساب --}}
         <form method="POST" action="{{ route('restaurant.tables.qr-mode') }}" class="card mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 !p-4">
             @csrf
-            <div class="min-w-0 flex-1">
+            <div class="min-w-0 flex-1 basis-64">
                 <div class="font-semibold">{{ __('رمز QR على الطاولة') }}</div>
                 <p class="text-sm text-slate-500">{{ __('يمسح الضيف رمز طاولته فيفتح قائمة الطعام على جواله، ويطلب منها ويستدعي النادل أو يطلب الحساب. ويُضاف طلبه إلى طلب الطاولة في «الطاولات» بنقطة البيع وتطبيق النادل.') }}</p>
             </div>
@@ -172,8 +172,8 @@
             <div data-edit-only class="hidden"><label class="label" for="fl-active">{{ __('الحالة') }}</label><select id="fl-active" name="is_active" class="input"><option value="1">{{ __('مفعّل') }}</option><option value="0">{{ __('موقوف (لا تظهر طاولاته في نقطة البيع)') }}</option></select></div>
         </x-form-dialog>
 
-        <x-form-dialog id="dlg-section" :label="__('قسم')" :action="route('restaurant.tables.sections.store')" :hint="__('مثل: الصالة، الجلسات الخارجية، العائلات، الخاص، VIP. طاولات القسم تأخذ نوعه، ويمكن تغيير نوع طاولة بعينها.')">
-            <div><label class="label" for="sc-floor">{{ __('الطابق') }}</label><select id="sc-floor" name="dining_floor_id" class="input" required>@foreach ($floors as $f)<option value="{{ $f->id }}">{{ $f->name }}</option>@endforeach</select></div>
+        <x-form-dialog id="dlg-section" :label="__('قسم جلوس')" :action="route('restaurant.tables.sections.store')" :hint="__('مثل: الصالة، الجلسات الخارجية، العائلات، الخاص، VIP. طاولات القسم تأخذ نوعه، ويمكن تغيير نوع طاولة بعينها.')">
+            <div><label class="label" for="sc-floor">{{ __('الطابق') }}</label><select id="sc-floor" name="dining_floor_id" class="input" required>@foreach ($floors as $f)<option value="{{ $f->id }}">{{ $f->label() }}</option>@endforeach</select></div>
             <div><label class="label" for="sc-kind">{{ __('النوع') }}</label><select id="sc-kind" name="kind" class="input" required>@foreach ($kinds as $k => $label)<option value="{{ $k }}">{{ __($label) }}</option>@endforeach</select></div>
             <div><label class="label" for="sc-name">{{ __('اسم القسم') }}</label><input id="sc-name" name="name" class="input" required maxlength="60" placeholder="{{ __('قسم العائلات') }}"></div>
             <div><label class="label" for="sc-en">{{ __('الاسم بالإنجليزية') }}</label><input id="sc-en" name="name_en" class="input" maxlength="60" dir="ltr" placeholder="Family section"></div>

@@ -16,8 +16,8 @@ use Illuminate\Support\Facades\DB;
  */
 class DiningLayout
 {
-    /** المفاتيح نفسها التي يختارها الزبون في «نوع الجلوس» بالمنيو، والمختلط يصلح للنوعين */
-    public const KINDS = ['families' => 'عائلات', 'individuals' => 'أفراد', 'mixed' => 'مختلط'];
+    /** المفاتيح نفسها التي يختارها الزبون في «نوع الجلوس» بالمنيو، والمختلط يصلح للنوعين (مفتاحه يميّزه عن نوع الخريطة «مختلط» = Hybrid، ويُعرض «مختلط» من ar.json) */
+    public const KINDS = ['families' => 'عائلات', 'individuals' => 'أفراد', 'mixed' => 'مختلط: عائلات وأفراد'];
 
     public const SHAPES = ['square' => 'مربعة', 'round' => 'دائرية', 'rect' => 'مستطيلة', 'booth' => 'جلسة أرضية أو كنبة'];
 
