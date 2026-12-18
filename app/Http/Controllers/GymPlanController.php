@@ -126,10 +126,12 @@ class GymPlanController extends Controller
             'headline_en' => ['nullable', 'string', 'max:80'],
             'subline' => ['nullable', 'string', 'max:200'],
             'subline_en' => ['nullable', 'string', 'max:200'],
+            'mark' => ['nullable', 'string', 'max:40'],
+            'mark_en' => ['nullable', 'string', 'max:40'],
         ], ['cover.max' => __('الصورة أكبر من 8 ميغابايت.')]);
         $est = $request->user()->establishment;
         $look = GymMemberships::look($est);
-        foreach (['headline', 'headline_en', 'subline', 'subline_en'] as $k) {
+        foreach (['headline', 'headline_en', 'subline', 'subline_en', 'mark', 'mark_en'] as $k) {
             $look[$k] = filled($d[$k] ?? null) ? trim($d[$k]) : null;
         }
         if ($file = $request->file('cover')) {
@@ -154,12 +156,14 @@ class GymPlanController extends Controller
             'remove_image' => ['nullable', 'boolean'],
             'tagline' => ['nullable', 'string', 'max:120'],
             'tagline_en' => ['nullable', 'string', 'max:120'],
+            'audience' => ['nullable', Rule::in(array_keys(GymMemberships::AUDIENCES))],
         ], ['image.max' => __('الصورة أكبر من 8 ميغابايت.')]);
         $look = GymMemberships::look($est);
         $meta = (array) ($look['categories'][$d['category']] ?? []);
         foreach (['tagline', 'tagline_en'] as $k) {
             $meta[$k] = filled($d[$k] ?? null) ? trim($d[$k]) : null;
         }
+        $meta['audience'] = $d['audience'] ?? null;
         if ($file = $request->file('image')) {
             $this->drop($meta['image'] ?? null);
             $meta['image'] = ProductImage::storePageImage($est->id, $file);
@@ -171,6 +175,95 @@ class GymPlanController extends Controller
         GymMemberships::saveLook($est, $look);
 
         return back()->with('status', __('حُفظت الفئة.'));
+    }
+
+    /**
+     * تصميم البوابة (TAS-3619): مظهر صفحة الزائر لكل نادٍ كالمتجر الإلكتروني: اللون والوضع والخط والزوايا وشكل الغلاف،
+     * وعبارته بكلمتها الملونة، ونقاط التميز، والفئات، وصور المرافق، وترتيب الأقسام، مع معاينة البوابة نفسها
+     */
+    public function design(Request $request): View
+    {
+        $est = $request->user()->establishment;
+
+        return view('gym.portal', [
+            'est' => $est, 'look' => GymMemberships::look($est), 'portalStore' => GymMemberships::portal($est), 'portalUrl' => GymMemberships::portalUrl($est),
+            'categories' => GymPlan::where('establishment_id', $est->id)->whereNotNull('category')->ordered()->pluck('category')->unique()->values(),
+        ]);
+    }
+
+    public function theme(Request $request): RedirectResponse
+    {
+        $d = $request->validate([
+            'accent' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'mode' => ['required', Rule::in(array_keys(GymMemberships::MODES))],
+            'font' => ['nullable', Rule::in(array_keys(\App\Support\CustomTheme::FONTS))],
+            'radius' => ['required', Rule::in(array_keys(GymMemberships::RADII))],
+            'hero' => ['required', Rule::in(['full', 'card'])],
+            'sections' => ['required', 'array'],
+            'sections.*' => [Rule::in(array_keys(GymMemberships::SECTIONS))],
+            'shown' => ['nullable', 'array'],
+            'shown.*' => [Rule::in(array_keys(GymMemberships::SECTIONS))],
+        ], ['accent.regex' => __('اختر لونًا صحيحًا.')]);
+        $est = $request->user()->establishment;
+        $look = GymMemberships::look($est);
+        $look['theme'] = ['accent' => $request->boolean('no_accent') ? null : ($d['accent'] ?? null), 'mode' => $d['mode'], 'font' => $d['font'] ?? null,
+            'radius' => $d['radius'], 'hero' => $d['hero']];
+        $look['sections'] = array_values(array_unique($d['sections']));
+        $look['hidden'] = array_values(array_diff(array_keys(GymMemberships::SECTIONS), $d['shown'] ?? []));
+        GymMemberships::saveLook($est, $look);
+
+        return back()->with('status', __('حُفظ مظهر البوابة.'));
+    }
+
+    /** نقاط التميز: حتى 6، لكل منها أيقونة وعنوان ووصف بالعربية والإنجليزية، والفارغة تُحذف */
+    public function features(Request $request): RedirectResponse
+    {
+        $d = $request->validate([
+            'features' => ['nullable', 'array', 'max:6'],
+            'features.*.icon' => ['nullable', Rule::in(array_keys(GymMemberships::FEATURE_ICONS))],
+            'features.*.title' => ['nullable', 'string', 'max:60'],
+            'features.*.title_en' => ['nullable', 'string', 'max:60'],
+            'features.*.text' => ['nullable', 'string', 'max:160'],
+            'features.*.text_en' => ['nullable', 'string', 'max:160'],
+        ]);
+        $est = $request->user()->establishment;
+        $look = GymMemberships::look($est);
+        $look['features'] = collect($d['features'] ?? [])->filter(fn ($f) => filled($f['title'] ?? null))
+            ->map(fn ($f) => ['icon' => $f['icon'] ?? 'star'] + collect(['title', 'title_en', 'text', 'text_en'])->mapWithKeys(fn ($k) => [$k => filled($f[$k] ?? null) ? trim($f[$k]) : null])->all())
+            ->values()->all();
+        GymMemberships::saveLook($est, $look);
+
+        return back()->with('status', __('حُفظت نقاط التميز.'));
+    }
+
+    /** صور المرافق: حتى 8، الأولى كبيرة في المعرض */
+    public function gallery(Request $request): RedirectResponse
+    {
+        $est = $request->user()->establishment;
+        $look = GymMemberships::look($est);
+        $request->validate([
+            'images' => ['required', 'array', 'max:'.max(1, 8 - count($look['gallery']))],
+            'images.*' => ['file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192'],
+        ], ['images.max' => __('المعرض يتسع لثماني صور.'), 'images.*.max' => __('الصورة أكبر من 8 ميغابايت.')]);
+        abort_if(count($look['gallery']) >= 8, 422, __('المعرض يتسع لثماني صور.'));
+        foreach ($request->file('images') as $file) {
+            $look['gallery'][] = ProductImage::storePageImage($est->id, $file);
+        }
+        GymMemberships::saveLook($est, $look);
+
+        return back()->with('status', __('أُضيفت الصور.'));
+    }
+
+    public function galleryRemove(Request $request, int $index): RedirectResponse
+    {
+        $est = $request->user()->establishment;
+        $look = GymMemberships::look($est);
+        abort_unless(isset($look['gallery'][$index]), 404);
+        $this->drop($look['gallery'][$index]);
+        array_splice($look['gallery'], $index, 1);
+        GymMemberships::saveLook($est, $look);
+
+        return back()->with('status', __('حُذفت الصورة.'));
     }
 
     private function drop(?string $path): void

@@ -26,7 +26,7 @@
                             <span class="block text-xs text-slate-500">{{ \App\Services\GymMemberships::localized($meta, 'tagline') ?? __('شراء باقة من الفئة نفسها يمدّد عضوية المشترك فيها') }}</span>
                         </div>
                         @if ($category !== '' && $portalStore)
-                            <button type="button" class="btn btn-ghost !py-1.5" data-cat-edit onclick='openForm("dlg-cat", {{ json_encode(["category" => $category, "tagline" => $meta["tagline"] ?? "", "tagline_en" => $meta["tagline_en"] ?? ""]) }})'>{{ __('الصورة والعبارة') }}</button>
+                            <button type="button" class="btn btn-ghost !py-1.5" data-cat-edit onclick='openForm("dlg-cat", {{ json_encode(["category" => $category, "tagline" => $meta["tagline"] ?? "", "tagline_en" => $meta["tagline_en"] ?? "", "audience" => $meta["audience"] ?? ""]) }})'>{{ __('الصورة والعبارة') }}</button>
                         @endif
                     </div>
                     @foreach ($group as $p)
@@ -75,8 +75,8 @@
                     <button type="button" class="btn btn-ghost shrink-0 !py-1.5" onclick="navigator.clipboard.writeText(this.previousElementSibling.textContent.trim()).then(() => toast(@js(__('نُسخ الرابط')), 'success'))">{{ __('نسخ') }}</button>
                     <a href="{{ $portal }}" target="_blank" rel="noopener" class="btn btn-ghost shrink-0 !py-1.5">{{ __('فتح') }}</a>
                 </div>
-                <button type="button" class="btn btn-ghost mt-3 w-full" data-look-edit onclick='openForm("dlg-look", {{ json_encode(\Illuminate\Support\Arr::only($look, ["headline", "headline_en", "subline", "subline_en"])) }})'>{{ __('واجهة البوابة') }}</button>
-                <p class="mt-1.5 text-xs text-slate-500">{{ __('صورة الغلاف وعبارة الترحيب التي يراها الزائر أول ما يفتح البوابة. وصورة كل فئة من زر «الصورة والعبارة» بجانبها.') }}</p>
+                <a href="{{ route('gym.portal.design') }}" class="btn btn-primary mt-3 w-full" data-look-edit>{{ __('تصميم البوابة') }}</a>
+                <p class="mt-1.5 text-xs text-slate-500">{{ __('الألوان والخط والغلاف والعبارة، ونقاط التميز والفئات وصور المرافق وترتيب الأقسام، بمعاينة مباشرة.') }}</p>
             </div>
         @endif
         <form method="POST" action="{{ route('gym.settings') }}" class="card space-y-3">@csrf @method('PUT')
@@ -127,20 +127,12 @@
         <label class="flex items-center gap-2 text-sm"><input type="hidden" name="online" value="0"><input type="checkbox" name="online" value="1"> {{ __('تُباع في بوابة المشتركين') }}</label>
     </x-form-dialog>
 
-    <x-form-dialog id="dlg-look" :label="__('واجهة البوابة')" :action="route('gym.portal')" multipart wide :hint="__('صورة أفقية واضحة للصالة أو المتدربين (1600×900 أو أكبر). تظهر عليها العبارة بخط أبيض فوق تظليل داكن.')">
-        <div class="sm:col-span-2"><label class="label" for="gl-cover">{{ __('صورة الغلاف') }}</label><input id="gl-cover" name="cover" type="file" accept="image/jpeg,image/png,image/webp" class="input">
-            @if ($look['cover'])<label class="mt-1.5 flex items-center gap-2 text-sm"><input type="checkbox" name="remove_cover" value="1"> {{ __('حذف الصورة الحالية') }}</label>@endif</div>
-        <div><label class="label" for="gl-h">{{ __('العبارة الرئيسية') }}</label><input id="gl-h" name="headline" class="input" maxlength="80" placeholder="{{ __('ابدأ رحلتك اليوم') }}"></div>
-        <div><label class="label" for="gl-hen">{{ __('العبارة الرئيسية بالإنجليزية') }}</label><input id="gl-hen" name="headline_en" class="input" dir="ltr" maxlength="80" placeholder="Start your journey today"></div>
-        <div><label class="label" for="gl-s">{{ __('العبارة الفرعية') }}</label><textarea id="gl-s" name="subline" rows="2" class="input" maxlength="200"></textarea></div>
-        <div><label class="label" for="gl-sen">{{ __('العبارة الفرعية بالإنجليزية') }}</label><textarea id="gl-sen" name="subline_en" rows="2" class="input" dir="ltr" maxlength="200"></textarea></div>
-    </x-form-dialog>
-
     <x-form-dialog id="dlg-cat" :label="__('الفئة في البوابة')" :action="route('gym.portal.category')" multipart :hint="__('صورة عمودية أو مربعة تعبّر عن الفئة (900×1100 مثلًا).')">
         <input type="hidden" name="category">
         <div><label class="label" for="gc-img">{{ __('صورة الفئة') }}</label><input id="gc-img" name="image" type="file" accept="image/jpeg,image/png,image/webp" class="input">
             <label class="mt-1.5 flex items-center gap-2 text-sm"><input type="checkbox" name="remove_image" value="1"> {{ __('حذف الصورة الحالية') }}</label></div>
         <div><label class="label" for="gc-t">{{ __('العبارة') }}</label><input id="gc-t" name="tagline" class="input" maxlength="120" placeholder="{{ __('صالة كاملة وحصص جماعية') }}"></div>
         <div><label class="label" for="gc-ten">{{ __('العبارة بالإنجليزية') }}</label><input id="gc-ten" name="tagline_en" class="input" dir="ltr" maxlength="120"></div>
+        <div><label class="label" for="gc-aud">{{ __('شارة الفئة') }}</label><select id="gc-aud" name="audience" class="input"><option value="">{{ __('بلا شارة') }}</option>@foreach (\App\Services\GymMemberships::AUDIENCES as $k => $v)<option value="{{ $k }}">{{ __($v) }}</option>@endforeach</select></div>
     </x-form-dialog>
 </x-layouts.app>

@@ -794,6 +794,9 @@ class StorefrontController extends Controller
             'look' => GymMemberships::look($store->establishment),
             'trainers' => $booking ? AppointmentProvider::where('establishment_id', $store->establishment_id)->where('is_active', true)->orderBy('id')->limit(8)->get() : collect(),
             'classes' => $booking ? BookableService::where('establishment_id', $store->establishment_id)->where('is_active', true)->count() : 0,
+            // فروع النادي للزائر (TAS-3619): الفعلية فقط، بمدينتها ورابط الاتجاهات
+            'branches' => $customer ? collect() : \App\Models\Branch::where('establishment_id', $store->establishment_id)->where('is_active', true)->orderBy('id')->get()
+                ->reject(fn ($b) => $b->isCloud())->values(),
             'gym' => $settings,
         ]);
     }

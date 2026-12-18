@@ -741,4 +741,57 @@ class GymMembershipsTest extends TestCase
         $this->followingRedirects()->get(route('store.membership', [$portal->slug, 'lang' => 'en'], false))->assertOk()
             ->assertSee('Your strength starts here')->assertSee('Free InBody assessment')->assertDontSee('منشفة وخزانة');
     }
+
+    public function test_each_club_designs_its_own_portal_theme_sections_features_gallery_and_category_badges(): void
+    {
+        Storage::fake('local');
+        $this->plan();
+        $this->plan(['name' => 'نسائي', 'category' => 'نساء', 'gender' => 'female', 'price' => 329]);
+        $portal = GymMemberships::portal($this->est->fresh());
+        Branch::where('establishment_id', $this->est->id)->update(['address' => ['city' => 'الرياض', 'district' => 'الملقا']]);
+
+        $this->actingAs($this->owner)->get(route('gym.portal.design'))->assertOk()->assertSee(__('تصميم البوابة'))->assertSee('data-pv-frame', false);
+
+        // المظهر: اللون والوضع والخط والزوايا، والأقسام بترتيب التاجر مع إخفاء المدربين
+        $order = ['plans', 'features', 'categories', 'gallery', 'branches', 'cta', 'trainers'];
+        $this->actingAs($this->owner)->put(route('gym.portal.theme'), ['accent' => '#E11D48', 'mode' => 'dark', 'font' => 'tahoma', 'radius' => 'sharp', 'hero' => 'full',
+            'sections' => $order, 'shown' => array_diff($order, ['trainers'])])->assertSessionHasNoErrors();
+        $this->actingAs($this->owner)->put(route('gym.portal.theme'), ['accent' => 'red', 'mode' => 'neon', 'radius' => 'x', 'hero' => 'full', 'sections' => ['x']])
+            ->assertSessionHasErrors(['accent', 'mode', 'radius', 'sections.0']);
+        $this->actingAs($this->owner)->post(route('gym.portal'), ['headline' => 'قوتك تبدأ اليوم', 'mark' => 'اليوم', 'headline_en' => 'Strength starts today', 'mark_en' => 'today'])->assertSessionHasNoErrors();
+        $this->actingAs($this->owner)->put(route('gym.portal.features'), ['features' => [
+            ['icon' => 'pool', 'title' => 'مسبح أولمبي', 'title_en' => 'Olympic pool', 'text' => 'مدفأ طوال العام'],
+            ['icon' => 'coach', 'title' => ''],
+        ]])->assertSessionHasNoErrors();
+        $this->actingAs($this->owner)->put(route('gym.portal.features'), ['features' => [['icon' => 'rocket', 'title' => 'x']]])->assertSessionHasErrors('features.0.icon');
+        $this->actingAs($this->owner)->post(route('gym.portal.category'), ['category' => 'نساء', 'audience' => 'women'])->assertSessionHasNoErrors();
+        $this->actingAs($this->owner)->post(route('gym.portal.gallery'), ['images' => [UploadedFile::fake()->image('a.jpg', 1200, 900), UploadedFile::fake()->image('b.jpg', 1200, 900)]])->assertSessionHasNoErrors();
+
+        $look = GymMemberships::look($this->est->fresh());
+        $this->assertSame(['accent' => '#e11d48', 'mode' => 'dark', 'font' => 'tahoma', 'radius' => 'sharp', 'hero' => 'full'], $look['theme']);
+        $this->assertSame($order, $look['sections']);
+        $this->assertSame(['trainers'], $look['hidden']);
+        $this->assertCount(1, $look['features']);
+        $this->assertCount(2, $look['gallery']);
+        Storage::disk('local')->assertExists($look['gallery']);
+
+        // حذف صورة من المعرض يحذف ملفها
+        $first = $look['gallery'][0];
+        $this->actingAs($this->owner)->delete(route('gym.portal.gallery.remove', 0))->assertSessionHasNoErrors();
+        Storage::disk('local')->assertMissing($first);
+        $this->actingAs($this->owner)->delete(route('gym.portal.gallery.remove', 5))->assertNotFound();
+        $look = GymMemberships::look($this->est->fresh());
+
+        auth()->logout();
+        $page = $this->get(route('store.membership', [$portal->slug], false))->assertOk()
+            ->assertSee('--gp-a:#e11d48', false)->assertSee('Tahoma', false)->assertSee('<span class="gp-text">اليوم</span>', false)
+            ->assertSee('مسبح أولمبي')->assertSee('مدفأ طوال العام')->assertSee('data-cat-audience', false)->assertSee(__('نساء فقط'))
+            ->assertSee('data-gym-branches', false)->assertSee('الملقا')->assertSee(route('store.page-image', [$portal->slug, basename($look['gallery'][0])], false))
+            ->assertSee('data-gym-cta', false)
+            // ترتيب التاجر: الباقات قبل نقاط التميز، والمعرض قبل الفروع
+            ->assertSeeInOrder(['data-gym-plans', 'data-gym-features', 'data-gym-gallery', 'data-gym-branches', 'data-gym-cta'], false)->getContent();
+        $this->assertStringContainsString('})("dark")', $page);
+        $this->followingRedirects()->get(route('store.membership', [$portal->slug, 'lang' => 'en'], false))->assertOk()
+            ->assertSee('<span class="gp-text">today</span>', false)->assertSee('Olympic pool');
+    }
 }

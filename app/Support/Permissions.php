@@ -99,7 +99,7 @@ class Permissions
             'discount-cards' => ['بطاقات الخصم: الإصدار والتجديد والاستخدام', ['discount-cards'], ['sell']],
             'discount-network' => ['شبكة الشركاء ومزاياهم والفئات والخطط', ['discount-cards.network'], ['settings']],
             'gym' => ['النادي الرياضي: المشتركون والتجميد والتعويض والدخول', ['gym'], ['sell']],
-            'gym-settings' => ['باقات النادي الرياضي وإعداداته', ['gym.plans', 'gym.settings'], ['settings']],
+            'gym-settings' => ['باقات النادي الرياضي وإعداداته', ['gym.plans', 'gym.settings', 'gym.portal.design'], ['settings']],
             'lab-catalog' => ['دليل الفحوص والقيم المرجعية والباقات', ['lab.catalog'], ['settings']],
             'medical' => ['المجمع الطبي: المرضى والزيارات والموافقات والفوترة بالتأمين', ['medical'], ['sell']],
             'medical-setup' => ['العيادات والأطباء وشركات التأمين وفئاتها', ['medical.setup'], ['settings']],

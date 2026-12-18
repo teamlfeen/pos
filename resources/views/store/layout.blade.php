@@ -46,6 +46,11 @@
         // وضع العرض الذي اختاره التاجر (#76): الزر لا يظهر إلا مع «زر للتبديل»، وبدونه لا يُقرأ اختيار العميل السابق
         $look = $store->designed();
         $themeMode = $look['style']['mode'];
+        // بوابة النادي بمظهرها من «تصميم البوابة» (TAS-3619): الوضع واللون والخط والزوايا
+        $gpTheme = $fit ? \App\Services\GymMemberships::look($est)['theme'] : null;
+        if ($gpTheme) {
+            $themeMode = $gpTheme['mode'];
+        }
     @endphp
     @include('store.theme-init', ['mode' => $themeMode])
     <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
@@ -57,6 +62,7 @@
     {{-- خلفية المتجر والخط والأحجام وألوان الرأس والبطاقات من «تصميم المتجر» (TAS-2923)، بعد مظهر المنشأة ليغلبه --}}
     @php $lookCss = \App\Services\StoreLook::css($store->designed()); @endphp
     @if ($lookCss !== '')<style id="store-look">{!! $lookCss !!}</style>@endif
+    @if ($gpTheme)<style id="gym-portal-theme">{!! \App\Services\GymMemberships::themeCss($gpTheme) !!}body[data-store-body]{overflow-x:clip}.gp-bg{background-color:var(--gp-a)!important;color:var(--gp-on)!important}.gp-text{color:var(--gp-a)}.gp-border{border-color:var(--gp-a)!important}.gp-ring{box-shadow:0 0 0 2px var(--gp-a)}.gp-soft{background-color:color-mix(in srgb,var(--gp-a) 14%,transparent);color:var(--gp-a)}.gp-card{border-radius:var(--gp-r)!important}.gp-btn{border-radius:var(--gp-rb)!important}.gp-inv{background-color:var(--gp-on)!important;color:var(--gp-a)!important}.gp-glow{background:radial-gradient(60% 50% at 50% 0%,color-mix(in srgb,var(--gp-a) 22%,transparent),transparent)}</style>@endif
 </head>
 <body class="flex min-h-screen flex-col bg-slate-50 font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100" data-store-body>
     @includeUnless($embed, 'partials.brand-loader', ['est' => $est, 'logo' => $logo, 'name' => $store->title()])

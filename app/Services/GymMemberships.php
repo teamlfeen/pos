@@ -557,9 +557,84 @@ class GymMemberships
     public static function look(Establishment $est): array
     {
         $l = (array) ($est->settings['gym_portal'] ?? []);
+        $t = (array) ($l['theme'] ?? []);
+        $order = array_values(array_intersect((array) ($l['sections'] ?? []), array_keys(self::SECTIONS)));
 
         return ['cover' => $l['cover'] ?? null, 'headline' => $l['headline'] ?? null, 'headline_en' => $l['headline_en'] ?? null,
-            'subline' => $l['subline'] ?? null, 'subline_en' => $l['subline_en'] ?? null, 'categories' => (array) ($l['categories'] ?? [])];
+            'mark' => $l['mark'] ?? null, 'mark_en' => $l['mark_en'] ?? null,
+            'subline' => $l['subline'] ?? null, 'subline_en' => $l['subline_en'] ?? null, 'categories' => (array) ($l['categories'] ?? []),
+            'theme' => [
+                'accent' => preg_match('/^#[0-9a-f]{6}$/i', (string) ($t['accent'] ?? '')) ? strtolower($t['accent']) : null,
+                'mode' => in_array($t['mode'] ?? null, array_keys(self::MODES), true) ? $t['mode'] : 'toggle',
+                'font' => isset(\App\Support\CustomTheme::FONTS[$t['font'] ?? '']) ? $t['font'] : null,
+                'radius' => in_array($t['radius'] ?? null, array_keys(self::RADII), true) ? $t['radius'] : 'round',
+                'hero' => in_array($t['hero'] ?? null, ['full', 'card'], true) ? $t['hero'] : 'full',
+            ],
+            'features' => array_values(array_filter((array) ($l['features'] ?? []), fn ($f) => is_array($f) && filled($f['title'] ?? null))),
+            'gallery' => array_values(array_filter((array) ($l['gallery'] ?? []), 'is_string')),
+            // كل الأقسام بترتيب التاجر، والجديد منها في آخره، والمخفي يبقى في مكانه
+            'sections' => [...$order, ...array_diff(array_keys(self::SECTIONS), $order)],
+            'hidden' => array_values(array_intersect((array) ($l['hidden'] ?? []), array_keys(self::SECTIONS))),
+        ];
+    }
+
+    /** أقسام صفحة الزائر بترتيبها الافتراضي (TAS-3619) */
+    public const SECTIONS = [
+        'features' => 'لماذا نحن', 'categories' => 'الفئات', 'plans' => 'الباقات', 'trainers' => 'المدربون',
+        'gallery' => 'المرافق والصور', 'branches' => 'الفروع', 'cta' => 'دعوة الاشتراك',
+    ];
+
+    public const MODES = ['toggle' => 'حسب الجهاز مع زر للتبديل', 'light' => 'فاتح دائمًا', 'dark' => 'داكن دائمًا'];
+
+    /** الزوايا: [البطاقات، الأزرار] */
+    public const RADII = ['sharp' => ['حادة', '0.25rem', '0.25rem'], 'soft' => ['ناعمة', '0.875rem', '0.75rem'], 'round' => ['دائرية', '1.5rem', '9999px']];
+
+    /** جمهور الفئة: شارة على بطاقتها مثل «رجال فقط» */
+    public const AUDIENCES = ['men' => 'رجال فقط', 'women' => 'نساء فقط', 'kids' => 'للأطفال', 'family' => 'للعائلة'];
+
+    /** أيقونات نقاط التميز (مسارات SVG بخط 24×24) */
+    public const FEATURE_ICONS = [
+        'dumbbell' => ['أجهزة حديثة', '<path d="M6 7v10M3 9v6M18 7v10M21 9v6M6 12h12"/>'],
+        'coach' => ['مدربون معتمدون', '<circle cx="12" cy="7" r="3.5"/><path d="M5 21c0-3.9 3.1-7 7-7s7 3.1 7 7"/>'],
+        'clock' => ['ساعات ممتدة', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'],
+        'classes' => ['حصص جماعية', '<circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M2 20c0-3.3 2.7-6 6-6s6 2.7 6 6M14.5 14.2A6 6 0 0 1 22 20"/>'],
+        'pool' => ['مسبح', '<path d="M2 18c2 0 2-1.5 4-1.5S8 18 10 18s2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 4-1.5M8 15V5a2 2 0 0 1 4 0M16 15V5a2 2 0 0 0-4 0M8 9h8"/>'],
+        'sauna' => ['ساونا وبخار', '<path d="M8 3c-1.5 2 1.5 3 0 5M12 3c-1.5 2 1.5 3 0 5M16 3c-1.5 2 1.5 3 0 5"/><rect x="3" y="11" width="18" height="10" rx="2"/>'],
+        'heart' => ['متابعة صحية', '<path d="M20.8 5.6a5 5 0 0 0-7.1 0L12 7.3l-1.7-1.7a5 5 0 0 0-7.1 7.1L12 21.5l8.8-8.8a5 5 0 0 0 0-7.1z"/>'],
+        'shield' => ['خصوصية وأمان', '<path d="M12 3l8 3v6c0 5-3.4 8.3-8 9-4.6-.7-8-4-8-9V6l8-3z"/><path d="m9 12 2 2 4-4"/>'],
+        'parking' => ['مواقف واسعة', '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 17V7h4a3 3 0 0 1 0 6H9"/>'],
+        'phone' => ['دخول من الجوال', '<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M10 18h4"/>'],
+        'star' => ['تجربة مميزة', '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9L12 3z"/>'],
+        'bolt' => ['نتائج أسرع', '<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/>'],
+    ];
+
+    /** ألوان الواجهة وخطها وزواياها في البوابة: متغيرات يستعملها قالبها (gp-*) */
+    public static function themeCss(array $theme): string
+    {
+        $a = $theme['accent'];
+        [, $card, $btn] = self::RADII[$theme['radius']];
+        $out = [':root{--gp-a:'.($a ?? '#0f172a').';--gp-on:'.($a ? \App\Support\CustomTheme::onColor($a) : '#ffffff').';--gp-r:'.$card.';--gp-rb:'.$btn.'}'];
+        if (! $a) {
+            $out[] = '.dark{--gp-a:#ffffff;--gp-on:#0f172a}';
+        }
+        if ($theme['font']) {
+            $out[] = ":root{--font-sans:'SaudiRiyal', ".\App\Support\CustomTheme::FONTS[$theme['font']][1].'}';
+        }
+
+        return implode('', $out);
+    }
+
+    /** العبارة مع تلوين الكلمة المميزة (نص آمن) */
+    public static function headlineHtml(array $look, string $fallback): string
+    {
+        $h = self::localized($look, 'headline') ?? $fallback;
+        $mark = self::localized($look, 'mark');
+        $safe = e($h);
+        if ($mark && str_contains($h, $mark)) {
+            $safe = str_replace(e($mark), '<span class="gp-text">'.e($mark).'</span>', $safe);
+        }
+
+        return $safe;
     }
 
     public static function saveLook(Establishment $est, array $look): void
@@ -595,6 +670,7 @@ class GymMemberships
                 'name' => $key === '' ? __('باقات النادي') : $group->first()->displayCategory(),
                 'image' => $meta['image'] ?? null,
                 'tagline' => self::localized($meta, 'tagline'),
+                'audience' => isset(self::AUDIENCES[$meta['audience'] ?? '']) ? $meta['audience'] : null,
                 'from' => (float) $group->min(fn (GymPlan $p) => (float) $p->price),
                 'plans' => $group->map(function (GymPlan $p) use ($top) {
                     $save = $top && $p->months() ? (int) round((1 - (float) $p->price / $p->months() / $top) * 100) : 0;

@@ -1464,8 +1464,13 @@ Route::middleware('auth')->group(function () {
             Route::put('/plans/{plan}', 'update')->wherePublicId('plan')->name('plans.update');
             Route::delete('/plans/{plan}', 'destroy')->wherePublicId('plan')->name('plans.destroy');
             Route::put('/settings', 'settings')->name('settings');
+            Route::get('/portal', 'design')->name('portal.design');
             Route::post('/portal', 'look')->name('portal');
             Route::post('/portal/category', 'category')->name('portal.category');
+            Route::put('/portal/theme', 'theme')->name('portal.theme');
+            Route::put('/portal/features', 'features')->name('portal.features');
+            Route::post('/portal/gallery', 'gallery')->name('portal.gallery');
+            Route::delete('/portal/gallery/{index}', 'galleryRemove')->whereNumber('index')->name('portal.gallery.remove');
         });
         Route::get('/reports', [GymController::class, 'reports'])->middleware('can:reports')->name('reports');
         Route::controller(GymController::class)->middleware('can:sell')->group(function () {
