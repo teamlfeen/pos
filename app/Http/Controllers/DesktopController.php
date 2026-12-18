@@ -71,9 +71,17 @@ class DesktopController extends Controller
         }
         $path = DesktopLicenses::file($platform);
 
-        return $path
-            ? response()->download($path, basename($path), ['Cache-Control' => 'no-store, private', 'X-Desktop-Version' => (string) config('desktop.version')])
-            : response()->json(['status' => 'missing'], 404);
+        if (! $path) {
+            return response()->json(['status' => 'missing'], 404);
+        }
+        $headers = ['Cache-Control' => 'no-store, private', 'X-Desktop-Version' => (string) config('desktop.version')];
+        // توقيع ed25519 للملف (<الملف>.sig، base64): نسخة Tauri (2.0 وما بعدها) لا تشغّل مثبّتًا بلا توقيع صحيح (TAS-3610)
+        $sig = is_file($path.'.sig') ? trim((string) file_get_contents($path.'.sig')) : '';
+        if (preg_match('~^[A-Za-z0-9+/]{86}==$~', $sig)) {
+            $headers['X-Desktop-Signature'] = $sig;
+        }
+
+        return response()->download($path, basename($path), $headers);
     }
 
     /** روابط التحميل لكل نظام، وnull لما لم يُرفع ملفه */

@@ -1,0 +1,5 @@
+@page { size: 72mm 60mm; margin: 0; }
+html, body { margin: 0; background: #fff; color: #000; }
+body { width: 72mm; padding: 4mm; box-sizing: border-box; font: 14px system-ui, "Segoe UI", Tahoma, sans-serif; }
+h3 { margin: 0 0 6px; }
+p { margin: 4px 0; }

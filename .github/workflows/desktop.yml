@@ -1,0 +1,116 @@
+# تطبيق سطح المكتب بـ Tauri 2 (TAS-3610): اختبارات Rust، ثم بناء ويندوز (exe وmsi) وماك (dmg عام لـ Apple Silicon وIntel).
+# التوقيع اختياري حسب الأسرار: WINDOWS_CERTIFICATE (pfx بترميز base64) وWINDOWS_CERTIFICATE_PASSWORD لـ Authenticode،
+# وAPPLE_CERTIFICATE وAPPLE_CERTIFICATE_PASSWORD وAPPLE_SIGNING_IDENTITY وAPPLE_ID وAPPLE_PASSWORD وAPPLE_TEAM_ID للتوقيع والتوثيق،
+# وUPDATE_SIGNING_KEY (PEM) لتوقيع التحديث التلقائي (<الملف>.sig). الملفات في artifacts باسم LFEEN-POS-*.
+name: Desktop (Tauri)
+
+on:
+  push:
+    branches: [main, 'ai/**']
+    paths: ['desktop-tauri/**', '.github/workflows/desktop.yml']
+  pull_request:
+    paths: ['desktop-tauri/**', '.github/workflows/desktop.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: desktop-tauri
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: desktop-tauri }
+      - run: cargo test -p lfeen-core
+
+  build:
+    needs: test
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: win32
+          - os: macos-latest
+            platform: darwin
+    runs-on: ${{ matrix.os }}
+    env:
+      HAS_WIN_CERT: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
+      HAS_UPDATE_KEY: ${{ secrets.UPDATE_SIGNING_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'darwin' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: desktop-tauri }
+      - run: npm ci
+
+      - name: Rust tests (app)
+        run: cargo test -p lfeen-pos
+
+      - name: Windows code signing certificate
+        if: matrix.platform == 'win32' && env.HAS_WIN_CERT == 'true'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'cert.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+          $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password (ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force)
+          $conf = @{ bundle = @{ windows = @{ certificateThumbprint = $cert.Thumbprint; digestAlgorithm = 'sha256'; timestampUrl = 'http://timestamp.digicert.com' } } } | ConvertTo-Json -Depth 5
+          Set-Content -Path src-tauri/tauri.sign.json -Value $conf
+
+      - name: Build (Windows)
+        if: matrix.platform == 'win32'
+        shell: pwsh
+        run: |
+          if (Test-Path src-tauri/tauri.sign.json) { npx tauri build --bundles nsis,msi --config src-tauri/tauri.sign.json } else { npm run build:win }
+
+      - name: Build (macOS)
+        if: matrix.platform == 'darwin'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: npm run build:mac
+
+      - name: Collect installers
+        shell: bash
+        run: |
+          mkdir -p dist
+          if [ "${{ matrix.platform }}" = win32 ]; then
+            cp target/release/bundle/nsis/*-setup.exe dist/LFEEN-POS-Setup.exe
+            for f in target/release/bundle/msi/*.msi; do cp "$f" "dist/LFEEN-POS-$(basename "$f" | sed -E 's/.*_(ar-SA|en-US)\.msi$/\1/').msi"; done
+          else
+            cp target/universal-apple-darwin/release/bundle/dmg/*.dmg dist/LFEEN-POS.dmg
+          fi
+          ls -l dist
+
+      - name: Sign the update (ed25519)
+        if: env.HAS_UPDATE_KEY == 'true'
+        shell: bash
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: node scripts/sign-update.mjs $(ls dist/LFEEN-POS-Setup.exe dist/LFEEN-POS.dmg 2>/dev/null)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LFEEN-POS-${{ matrix.platform }}
+          path: desktop-tauri/dist/*
+          if-no-files-found: error

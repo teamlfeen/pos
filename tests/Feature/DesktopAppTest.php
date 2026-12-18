@@ -218,12 +218,26 @@ class DesktopAppTest extends TestCase
         auth()->logout();
 
         $this->withToken($token)->get('/api/v1/desktop/update/win32')->assertOk()->assertDownload('LFEEN-POS-Setup.exe')
-            ->assertHeader('X-Desktop-Version', config('desktop.version'));
+            ->assertHeader('X-Desktop-Version', config('desktop.version'))->assertHeaderMissing('X-Desktop-Signature');
         $this->withToken($token)->get('/api/v1/desktop/update/darwin')->assertNotFound();
         $this->withToken(str_repeat('x', 48))->get('/api/v1/desktop/update/win32')->assertForbidden();
         $this->flushHeaders()->get('/api/v1/desktop/update/win32')->assertForbidden();
         // جهاز مُبطل لا يحدَّث
         DesktopLicenses::revoke(DesktopDevice::sole(), 'merchant', 'x');
         $this->withToken($token)->get('/api/v1/desktop/update/win32')->assertForbidden();
+    }
+
+    public function test_the_update_carries_the_installer_signature_for_the_tauri_app(): void
+    {
+        $this->actingAs($this->owner);
+        $token = $this->link();
+        auth()->logout();
+        // توقيع المثبّت يُرسل معه لنسخة Tauri، والملف غير الصالح لا يُرسل
+        $sig = base64_encode(str_repeat('s', 64));
+        file_put_contents($this->dir.'/LFEEN-POS-Setup.exe.sig', $sig."\n");
+        $this->withToken($token)->get('/api/v1/desktop/update/win32')->assertOk()->assertHeader('X-Desktop-Signature', $sig);
+        file_put_contents($this->dir.'/LFEEN-POS-Setup.exe.sig', 'not-a-signature');
+        $this->withToken($token)->get('/api/v1/desktop/update/win32')->assertOk()->assertHeaderMissing('X-Desktop-Signature');
+        @unlink($this->dir.'/LFEEN-POS-Setup.exe.sig');
     }
 }
