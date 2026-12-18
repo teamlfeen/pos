@@ -301,6 +301,17 @@ class StorefrontController extends Controller
             + ($chosen['rating'] ? 1 : 0) + count($chosen['cats']) + collect($chosen['specs'] ?? [])->sum(fn ($v) => isset($v['min']) || isset($v['max']) ? 1 : count($v));
     }
 
+    /** رابط منتج ليس برمز صالح (مقطوع أو قديم): إلى منتجات المتجر نفسه مع التنبيه (BUG-3256) */
+    public function productGone(string $slug): RedirectResponse
+    {
+        return $this->goneToProducts($this->store($slug));
+    }
+
+    private function goneToProducts($store): RedirectResponse
+    {
+        return redirect(StoreDomain::route('store.products', $store->slug))->with('status', __('هذا المنتج لم يعد متاحًا في المتجر — تصفّح المنتجات المتاحة.'));
+    }
+
     /** صفحة المنتج: المعرض والسعر والخيارات والكمية والوصف والمواصفات والتوفر في الفروع وأصناف مشابهة */
     public function product(Request $request, string $slug, string $product, SaleService $sales): View|RedirectResponse
     {
@@ -310,7 +321,7 @@ class StorefrontController extends Controller
             ['model' => $model, 'head' => $head, 'source' => $source, 'variants' => $variants, 'selected' => $selected, 'models' => $models] = $this->productContext($request, $store, $products, $product, $sales);
         } catch (ModelNotFoundException|NotFoundHttpException) {
             // رابط منتج حُذف أو أُخفي أو استُبدل: يبقى الزائر في المتجر بدل صفحة خطأ عامة (BUG-3255)
-            return redirect(StoreDomain::route('store.products', $store->slug))->with('status', __('هذا المنتج لم يعد متاحًا في المتجر — تصفّح المنتجات المتاحة.'));
+            return $this->goneToProducts($store);
         }
         $tiles = $this->tiles($products);
         $key = $head->has_variants ? 'g'.$head->id : 'p'.$model->id;

@@ -45,6 +45,15 @@ class StoreGoneProductLinkTest extends TestCase
             ->assertOk()->assertSee('هذا المنتج لم يعد متاحًا في المتجر');
     }
 
+    public function test_cut_or_malformed_product_link_stays_in_the_store(): void
+    {
+        foreach (['89up0dflbqw6', '12345', 'abc-def', 'ABC_def.x'] as $code) {
+            $this->get('/s/'.$this->store->slug.'/p/'.$code)->assertRedirect(route('store.products', $this->store->slug))
+                ->assertSessionHas('status', 'هذا المنتج لم يعد متاحًا في المتجر — تصفّح المنتجات المتاحة.');
+        }
+        $this->get('/s/no-such-store/p/12345')->assertNotFound(); // متجر غير موجود يبقى 404
+    }
+
     public function test_hidden_or_deleted_product_redirects_and_a_live_one_still_opens(): void
     {
         $url = route('store.product', [$this->store->slug, $this->product->public_id]);

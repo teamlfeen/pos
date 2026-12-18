@@ -725,6 +725,8 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
     Route::prefix('s/{slug}')->where(['slug' => '[a-z0-9-]{3,40}'])->name('store.')->group(function () {
         Route::get('/products', [StorefrontController::class, 'products'])->name('products');
         Route::get('/p/{product}', [StorefrontController::class, 'product'])->wherePublicId('product')->name('product');
+        // أي رابط منتج آخر (مقطوع عند النسخ، أو رمز بصيغة قديمة) يبقى في المتجر بدل صفحة 404 عامة (BUG-3256)
+        Route::get('/p/{gone}', [StorefrontController::class, 'productGone'])->where('gone', '[^/]{1,200}')->name('product-gone');
         Route::get('/q/{product}', [StorefrontController::class, 'quick'])->wherePublicId('product')->name('quick');
         Route::get('/p/{product}/inspection', [StorefrontController::class, 'vehicleReport'])->wherePublicId('product')->name('vehicle-report');
         Route::get('/p/{product}/brochure', [StorefrontController::class, 'vehicleBrochure'])->wherePublicId('product')->name('vehicle-brochure');
