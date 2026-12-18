@@ -23,6 +23,8 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  * - كل نطاق يعرض صفحاته فقط، وصفحة GET من غيرها تُحوَّل 301 إلى نطاق غرضها (المتجر والمنيو ولوحة المنصة واللوحة).
  * - النطاق القديم (pos.roydigi.com) يُحوَّل 301 بالمسار نفسه، عدا الواجهات البرمجية وMCP وإشعارات الدفع وكل طلب غير GET،
  *   فتبقى البطاقات وروابط الدفع والمساعدات المربوطة تعمل عليه.
+ * - بوابة مشتركي النادي (fit.lfeen.com، TAS-3617): ‎/{slug}‎ «عضويتي» (‎/s/{slug}/membership‎)، و‎/{slug}/store‎ واجهة المتجر،
+ *   و‎/{slug}/…‎ بقية صفحات المتجر (الدخول، والباقات، والسلة، والدفع)، فتبقى جلسة المشترك على نطاق واحد.
  * - بوابة لفين الطبي (med.lfeen.com، TAS-3064): جذرها الاستقبال والزيارات، وصفحات القسم الطبي والمختبر على pos تُحوَّل إليها.
  *   وبقية صفحات اللوحة تعمل عليها كما هي (الفاتورة بعد الزيارة…) فلا ينقطع شيء بين البوابتين.
  */
@@ -34,6 +36,7 @@ class PlatformHosts
     /** مسارات كل غرض على نطاقه */
     private const PATHS = [
         'store' => ['s/*', 'o/*', 'pay/*', 'lp/*', 'lfp/*', 'c/*', 'my-account', 'my-account/*', 'm/*', 't/*'],
+        'fit' => ['s/*', 'o/*', 'pay/*', 'lp/*', 'lfp/*', 'c/*', 'my-account', 'my-account/*'],
         'menu' => ['m/*', 't/*', 'my-account', 'my-account/*'],
         'maps' => ['b/*', 'places', 'places/*', 'places.json'],
         'admin' => ['admin', 'admin/*'],
@@ -71,7 +74,7 @@ class PlatformHosts
         if ($purpose === 'maps' && ($res = $this->maps($request, $next, $read))) {
             return $res;
         }
-        if (in_array($purpose, ['store', 'menu'], true) && ($path = $this->expand($purpose, $request))) {
+        if (in_array($purpose, ['store', 'menu', 'fit'], true) && ($path = $this->expand($purpose, $request))) {
             return $next($this->withPath($request, $path));
         }
         if (! $read || $request->has('signature')) {
@@ -184,7 +187,7 @@ class PlatformHosts
         return $old ? redirect()->away($this->on('maps', $this->withPath($request, $old)), 301) : null;
     }
 
-    /** المسار الكامل لرابط مختصر على نطاق المتجر أو المنيو، أو null إن لم يكن مختصرًا */
+    /** المسار الكامل لرابط مختصر على نطاق المتجر أو المنيو أو النادي، أو null إن لم يكن مختصرًا */
     private function expand(string $purpose, Request $request): ?string
     {
         $seg = $request->segments()[0] ?? null;
@@ -196,6 +199,12 @@ class PlatformHosts
             'maps' => preg_match('/^[a-z0-9-]{3,40}$/', $seg) && Establishment::query()->where('branches_slug', $seg)->exists(),
             default => preg_match('/^[a-z0-9-]{3,40}$/', $seg) && OnlineStore::query()->where(['slug' => $seg, 'payment_only' => false])->exists(),
         };
+
+        if ($ok && $purpose === 'fit') {
+            $rest = substr($request->path(), strlen($seg));
+
+            return '/s/'.$seg.match ($rest) { '' => '/membership', '/'.Brand::FIT_STORE => '', default => $rest };
+        }
 
         return $ok ? (['menu' => '/m/', 'maps' => '/b/'][$purpose] ?? '/s/').ltrim($request->path(), '/') : null;
     }

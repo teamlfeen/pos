@@ -242,6 +242,10 @@ class StoreDomain
     private static function targetRoot(string $name, ?Establishment $est): ?string
     {
         $root = self::rootFor($est, self::purposeOf($name));
+        // على نطاق مشتركي النادي (TAS-3617) تبقى صفحات المتجر عليه بدل نطاق المتجر العام، فلا تنقطع جلسة المشترك
+        if ($root !== null && $root === Brand::root('store') && Brand::onFit()) {
+            $root = Brand::root('fit');
+        }
         if (! self::$current) {
             return $root;
         }
@@ -270,6 +274,9 @@ class StoreDomain
         // وعلى نطاق المنيو الخاص أيضًا: menu.cookieme.sa/{امتداد الفرع} (TAS-3044)
         $purpose = self::purposeOf($name);
         $path = route($name, $parameters, false);
+        if ($purpose === 'store' && $root === Brand::root('fit')) {
+            return $root.Brand::shortPath('fit', $path);
+        }
         $short = $purpose !== 'main' && ($root === Brand::root($purpose) || ($purpose === 'menu' && $root === self::ownRoot($est, 'menu')));
 
         return $root.($short ? Brand::shortPath($purpose, $path) : $path);

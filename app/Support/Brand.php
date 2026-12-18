@@ -6,12 +6,13 @@ namespace App\Support;
  * هوية المنصة ونطاقاتها الافتراضية (config/brand.php، TAS-2915).
  * الأغراض: pos (اللوحة ونقطة البيع)، وadmin (لوحة المنصة)، وstore (المتجر: store.lfeen.com/{slug})،
  * وmenu (المنيو: menu.lfeen.com/{token})، وmcp (خادم المساعدات الذكية)، وmed (بوابة لفين الطبي، TAS-3064)،
- * وpay (النطاق القصير لروابط الدفع: lfn.sa/{رمز}، TAS-3099)، وmaps (خريطة متاجر لفين في الجذر، وصفحة فروع المنشأة: maps.lfeen.com/b/{slug}، TAS-3204 وTAS-3206).
+ * وpay (النطاق القصير لروابط الدفع: lfn.sa/{رمز}، TAS-3099)، وmaps (خريطة متاجر لفين في الجذر، وصفحة فروع المنشأة: maps.lfeen.com/b/{slug}، TAS-3204 وTAS-3206)،
+ * وfit (بوابة مشتركي النادي الرياضي: fit.lfeen.com/{slug} = «عضويتي»، وبقية صفحات المتجر تحته، TAS-3617).
  * الغرض بلا نطاق يعمل على مضيف الطلب.
  */
 class Brand
 {
-    public const PURPOSES = ['pos', 'admin', 'store', 'menu', 'mcp', 'med', 'pay', 'maps'];
+    public const PURPOSES = ['pos', 'admin', 'store', 'menu', 'mcp', 'med', 'pay', 'maps', 'fit'];
 
     /** أقسام القائمة الجانبية لبوابة لفين الطبي، وما يخرج منها من قائمة pos حين يكون لها نطاق */
     public const MED_GROUPS = ['لفين الطبي', 'المختبر والأشعة', 'المواعيد'];
@@ -60,6 +61,12 @@ class Brand
         return null;
     }
 
+    /** هل الطلب الحالي على نطاق بوابة مشتركي النادي */
+    public static function onFit(): bool
+    {
+        return self::host('fit') !== null && app()->bound('request') && strtolower(request()->getHost()) === self::host('fit');
+    }
+
     /** هل الطلب الحالي على نطاق بوابة لفين الطبي */
     public static function onMed(): bool
     {
@@ -103,13 +110,26 @@ class Brand
 
     public const MAPS_BRANCHES_OLD = 'فروع';
 
+    /** واجهة المتجر على نطاق النادي: fit.lfeen.com/{slug}/store، لأن ‎/{slug}‎ وحده بوابة المشترك */
+    public const FIT_STORE = 'store';
+
     /**
      * الرابط المختصر على نطاق المتجر أو المنيو أو الخرائط: ‎/s/{slug}/…‎ ← ‎/{slug}/…‎ و‎/m/{token}…‎ ← ‎/{token}…‎،
      * و‎/places‎ (خريطة المتاجر) ← الجذر، و‎/b/{slug}…‎ يبقى كما هو.
+     * وعلى نطاق النادي: ‎/s/{slug}/membership‎ ← ‎/{slug}‎، و‎/s/{slug}‎ ← ‎/{slug}/store‎، و‎/s/{slug}/…‎ ← ‎/{slug}/…‎.
      * والوسيط PlatformHosts يعيدها إلى مساراتها. غير ذلك يبقى كما هو.
      */
     public static function shortPath(string $purpose, string $path): string
     {
+        if ($purpose === 'fit') {
+            [$p, $q] = array_pad(explode('?', $path, 2), 2, null);
+            if (preg_match('#^/s/([a-z0-9-]{3,40})(/.*)?$#', $p, $m)) {
+                $rest = $m[2] ?? '';
+                $p = '/'.$m[1].match ($rest) { '/membership' => '', '' => '/'.self::FIT_STORE, default => $rest };
+            }
+
+            return $p.($q !== null ? '?'.$q : '');
+        }
         if ($purpose === 'maps') {
             return $path === '/places' ? '/' : $path;
         }

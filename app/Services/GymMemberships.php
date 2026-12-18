@@ -18,6 +18,7 @@ use App\Models\Product;
 use App\Models\User;
 use App\Models\WalletPass;
 use App\Support\Addons;
+use App\Support\Brand;
 use App\Support\StoreDomain;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -498,10 +499,16 @@ class GymMemberships
         WalletPass::refreshFor($m);
     }
 
-    /** رابط «عضويتي» في أول متجر نشط للنادي (بوابة المشتركين) */
+    /**
+     * رابط «عضويتي» في أول متجر نشط للنادي (بوابة المشتركين): على نطاق مشتركي النادي fit.lfeen.com/{slug} (TAS-3617)،
+     * والنادي الذي له نطاق خاص يبقى على نطاقه
+     */
     public static function portalUrl(Establishment $est): ?string
     {
         $store = OnlineStore::where('establishment_id', $est->id)->where('is_active', true)->orderBy('id')->first();
+        if ($store && ($fit = Brand::root('fit')) && StoreDomain::rootFor($est, 'store') === Brand::root('store')) {
+            return $fit.'/'.$store->slug;
+        }
 
         return $store ? StoreDomain::route('store.membership', [$store->slug], true, $est) : null;
     }
