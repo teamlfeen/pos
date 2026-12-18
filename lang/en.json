@@ -21618,5 +21618,7 @@
     "تُقصر الباقة على فئات صالات من صفحة الباقات، مثل باقة بريميوم لفروع بريميوم.": "Limit a plan to lounge tiers from the plans page, such as a premium plan for premium branches.",
     "فئات الصالات": "Lounge tiers",
     "الباقة تدخل فروع هذه الفئات فقط، وفئة كل فرع من صفحة الفروع. كل الفئات مختارة = بلا قيد.": "The plan enters branches of these tiers only; set each branch's tier on the branches page. All tiers selected = no limit.",
-    "للجنسين": "Men and women"
+    "للجنسين": "Men and women",
+    "نهاية الجلسة والفاصل بعدها": "End of the session and the gap after it",
+    "«نهاية الجلسة والفاصل» يجعل المواعيد متتالية: جلسة 30 دقيقة وفاصل 15 = موعد كل 45 دقيقة. والفاصل من ملف مقدم الخدمة.": "“End of the session and the gap” makes appointments back to back: a 30-minute session with a 15-minute gap = one every 45 minutes. The gap is set in the provider's profile."
 }

@@ -42,7 +42,7 @@ class Bookings
         'public' => true,         // صفحة الحجز العامة
         'horizon' => 30,          // الحجز حتى كم يومًا قادمًا
         'lead' => 60,             // أقل مهلة قبل الموعد (دقائق)
-        'step' => 15,             // بداية المواعيد كل كم دقيقة
+        'step' => null,           // بداية المواعيد كل كم دقيقة، و0 = بعد كل جلسة وفاصلها، وnull = 0 للنادي و15 لغيره
         'cancel_hours' => 24,     // يلغي العميل بنفسه قبل الموعد بهذه الساعات
         'reschedule_hours' => 12, // ويعيد الجدولة قبل الموعد بهذه الساعات
         'max_reschedules' => 2,
@@ -68,7 +68,8 @@ class Bookings
             ->whereHas('branch', fn ($q) => $q->where('establishment_id', $est->id))->exists();
     }
 
-    public const STEPS = [5, 10, 15, 20, 30, 60];
+    /** 0 = المواعيد متتالية بطول الجلسة والفاصل بعدها (30 دقيقة وفاصل 15 = موعد كل 45 دقيقة) */
+    public const STEPS = [0, 5, 10, 15, 20, 30, 60];
 
     public const PAY_MINUTES = [15, 30, 60, 120];
 
@@ -85,7 +86,8 @@ class Bookings
             'public' => (bool) $s['public'],
             'horizon' => max(1, min(180, (int) $s['horizon'])),
             'lead' => max(0, min(2880, (int) $s['lead'])),
-            'step' => in_array((int) $s['step'], self::STEPS, true) ? (int) $s['step'] : 15,
+            // النادي (طلب حسن #16): جلسات متتالية بفاصلها بدل بداية كل 15 دقيقة تتداخل فيها الجلسات
+            'step' => $s['step'] === null ? (GymMemberships::club($est) ? 0 : 15) : (in_array((int) $s['step'], self::STEPS, true) ? (int) $s['step'] : 15),
             'cancel_hours' => max(0, min(168, (int) $s['cancel_hours'])),
             'reschedule_hours' => max(0, min(168, (int) $s['reschedule_hours'])),
             'max_reschedules' => max(0, min(5, (int) $s['max_reschedules'])),
@@ -193,17 +195,28 @@ class Bookings
             ->where('starts_at', '<', $day->endOfDay()->timezone($utc))->where('ends_at', '>', $day->timezone($utc))->get()
             ->map(fn ($o) => [CarbonImmutable::parse($o->starts_at)->timezone($tz), CarbonImmutable::parse($o->ends_at)->timezone($tz)]);
         $earliest = $staff ? $now : $now->addMinutes($s['lead']);
+        // المتتالية (step = 0): الجلسة التالية بعد مدة الجلسة والفاصل، وبعد موعد قائم أو إجازة تبدأ عند انتهائهما
+        $grid = ! $s['step'];
+        $stride = $s['step'] ?: max(5, $dur + $gap);
         $out = [];
         foreach ($periods as [$from, $to]) {
             $end = $day->setTimeFromTimeString($to);
-            for ($t = $day->setTimeFromTimeString($from); $t->addMinutes($dur)->lte($end); $t = $t->addMinutes($s['step'])) {
+            for ($t = $day->setTimeFromTimeString($from); $t->addMinutes($dur)->lte($end); $t = $next) {
                 $tEnd = $t->addMinutes($dur);
-                if ($t->lt($earliest) || $off->contains(fn ($o) => $t->lt($o[1]) && $tEnd->gt($o[0]))) {
+                $next = $t->addMinutes($stride);
+                if ($t->lt($earliest)) {
                     continue;
                 }
-                $overlap = $busy->filter(fn ($b) => $t->lt($b[1]->addMinutes($gap)) && $b[0]->lt($tEnd->addMinutes($gap)))->sum(fn ($b) => $b[2]);
-                if ($overlap + $units <= $cap) {
+                if ($o = $off->first(fn ($o) => $t->lt($o[1]) && $tEnd->gt($o[0]))) {
+                    $next = $grid ? $o[1] : $next;
+
+                    continue;
+                }
+                $over = $busy->filter(fn ($b) => $t->lt($b[1]->addMinutes($gap)) && $b[0]->lt($tEnd->addMinutes($gap)));
+                if ($over->sum(fn ($b) => $b[2]) + $units <= $cap) {
                     $out[] = $t->format('H:i');
+                } elseif ($grid) {
+                    $next = $over->map(fn ($b) => $b[1]->addMinutes($gap))->min(); // أول وقت يتحرر فيه مكان
                 }
             }
         }
