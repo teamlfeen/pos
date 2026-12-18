@@ -1,7 +1,7 @@
 @php
     $groups_meta = App\Http\Controllers\ReportController::GROUPS;
     $defs = $mine->filter(fn ($d) => $d->editableBy(auth()->user()))->mapWithKeys(fn ($d) => [$d->public_id => [
-        'url' => route('reports.custom.update', $d), 'name' => $d->name, 'description' => $d->description, 'source' => $d->source, 'cols' => $d->config['columns'] ?? [],
+        'url' => route('reports.custom.update', $d), 'delete_url' => route('reports.custom.destroy', $d), 'name' => $d->name, 'description' => $d->description, 'source' => $d->source, 'cols' => $d->config['columns'] ?? [],
         'grouped' => (bool) ($d->config['grouped'] ?? true), 'filters' => (object) ($d->config['filters'] ?? []), 'sort_column' => $d->config['sort']['column'] ?? '', 'sort_dir' => $d->config['sort']['dir'] ?? 'desc',
         'limit' => $d->config['limit'] ?? '', 'chart' => $d->config['chart'] ?? '', 'visibility' => $d->visibility, 'schedule' => $d->schedule ?? '', 'emails' => implode(', ', $d->emails ?? []), 'based_on' => $d->based_on ?? '',
     ]]);
@@ -73,6 +73,10 @@
                     @foreach ($presets as $k => $p)<option value="{{ $k }}">{{ $p['title'] }}</option>@endforeach
                 </select>
             </div>
+            {{-- حذف التقرير عند التعديل (لصاحبه أو لمن له صلاحية الإعدادات): نموذج الحذف خارج النافذة (crDelete) --}}
+            <div class="sm:col-span-2" data-cr-delete hidden>
+                <button type="submit" form="crDelete" class="btn btn-ghost text-rose-600 dark:text-rose-400" onclick="return confirm(@js(__('حذف هذا التقرير؟ لا يمكن التراجع، ويتوقف إرساله بالبريد إن كان مجدولًا.')))">{{ __('حذف التقرير') }}</button>
+            </div>
 
             <div class="fd-sec">{{ __('الأعمدة') }}</div>
             <div class="sm:col-span-2">
@@ -107,6 +111,7 @@
             </div>
             <div data-when="schedule=daily,weekly,monthly"><label class="label" for="cr-emails">{{ __('البريد') }}</label><input id="cr-emails" name="emails" class="input" dir="ltr" placeholder="name@example.com, …"><p class="mt-1 text-xs text-slate-500">{{ __('حتى 5 عناوين، يُرسل إليها ملف Excel صباحًا.') }}</p></div>
         </x-form-dialog>
+        <form id="crDelete" method="POST" action="" hidden>@csrf @method('DELETE')</form>
 
         <script>
             const CR = {!! json_encode(['catalog' => $catalog, 'presets' => $presets, 'defs' => $defs, 'aggs' => array_map('__', App\Reports\Custom\Sources::AGGS)], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) !!};
@@ -166,6 +171,8 @@
                 const f = crForm();
                 Object.entries(v.filters || {}).forEach(([k, val]) => { if (f.elements[`filters[${k}]`]) f.elements[`filters[${k}]`].value = val ?? ''; });
                 if (v.cols?.length) { crSetCols(v.cols); crSync(v.sort_column ?? ''); } else crSource(f.elements.source.value);
+                document.getElementById('crDelete').action = v.delete_url || '';
+                f.querySelector('[data-cr-delete]').hidden = !v.delete_url;
             }
             (window.FD_REOPEN ||= {}).customReport = (v, action) => crOpen({ ...v, grouped: v.grouped === '1' || v.grouped === true, emails: Array.isArray(v.emails) ? v.emails.join(', ') : v.emails }, action);
             addEventListener('DOMContentLoaded', () => {

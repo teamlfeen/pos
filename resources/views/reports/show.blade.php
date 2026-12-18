@@ -19,6 +19,10 @@
             @if ($report instanceof App\Reports\Custom\CustomReport)
                 @if ($report->definition->editableBy(auth()->user()))
                     <a href="{{ route('reports.index', ['edit' => $report->definition->public_id]) }}" class="btn btn-ghost">{{ __('تعديل التقرير') }}</a>
+                    <form method="POST" action="{{ route('reports.custom.destroy', $report->definition) }}" class="print:hidden" onsubmit="return confirm(@js(__('حذف هذا التقرير؟ لا يمكن التراجع، ويتوقف إرساله بالبريد إن كان مجدولًا.')))">
+                        @csrf @method('DELETE')
+                        <button class="btn btn-ghost text-rose-600 dark:text-rose-400">{{ __('حذف التقرير') }}</button>
+                    </form>
                 @endif
             @elseif (isset(App\Reports\Custom\Sources::PRESETS[$report::key()]))
                 <a href="{{ route('reports.index', ['copy' => $report::key()]) }}" class="btn btn-ghost" title="{{ __('تقرير جديد في «تقاريري» يبدأ من إعدادات هذا التقرير') }}">{{ __('نسخ وتعديل') }}</a>

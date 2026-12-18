@@ -96,7 +96,11 @@ class CustomReportTest extends TestCase
         $def->refresh();
         $this->assertFalse($def->config['grouped']);
         $this->assertSame(['category' => $cat->id], $def->config['filters']);
-        $this->get(route('reports.custom.show', $def))->assertOk()->assertSee('رقم الفاتورة');
+        $this->get(route('reports.custom.show', $def))->assertOk()->assertSee('رقم الفاتورة')
+            ->assertSee('action="'.route('reports.custom.destroy', $def).'"', false)->assertSee('حذف التقرير');
+        // نافذة التعديل في /reports تحمل رابط الحذف وزره
+        $this->get(route('reports.index'))->assertOk()->assertSee('form="crDelete"', false)
+            ->assertSee(str_replace('/', '\\/', route('reports.custom.destroy', $def)), false);
 
         $this->delete(route('reports.custom.destroy', $def))->assertRedirect(route('reports.index'));
         $this->assertModelMissing($def);
@@ -147,7 +151,7 @@ class CustomReportTest extends TestCase
         // المدير يرى المشترك ولا يعدّله، ولا يرى الخاص
         $manager = User::where('email', 'manager@sabeel.test')->first();
         if ($manager->can('reports-sales') && ! $manager->can('settings')) {
-            $this->actingAs($manager)->get(route('reports.custom.show', $shared))->assertOk();
+            $this->actingAs($manager)->get(route('reports.custom.show', $shared))->assertOk()->assertDontSee('حذف التقرير');
             $this->put(route('reports.custom.update', $shared), $this->payload())->assertForbidden();
         }
         $this->actingAs($manager)->get(route('reports.custom.show', $private))->assertNotFound();

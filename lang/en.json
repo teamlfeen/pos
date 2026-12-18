@@ -21074,5 +21074,7 @@
     "وافق المطعم على تعديلك. ادفع الفرق :a لتأكيده.": "The restaurant approved your change. Pay the difference of :a to confirm it.",
     "قبلت التعديل. ادفع الفرق :a لتأكيده.": "You accepted the change. Pay the difference of :a to confirm it.",
     "رفضتَ هذا الاقتراح، فأُلغي الطلب.": "You declined this proposal, so the order was cancelled.",
-    "رفض المطعم هذا الطلب، وبقي الطلب كما كان.": "The restaurant declined this request, and the order stayed as it was."
+    "رفض المطعم هذا الطلب، وبقي الطلب كما كان.": "The restaurant declined this request, and the order stayed as it was.",
+    "حذف التقرير": "Delete report",
+    "حذف هذا التقرير؟ لا يمكن التراجع، ويتوقف إرساله بالبريد إن كان مجدولًا.": "Delete this report? This cannot be undone, and its scheduled email stops."
 }
