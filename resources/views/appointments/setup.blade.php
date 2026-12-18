@@ -40,7 +40,7 @@
                     </div>
                     <div class="font-bold tabular-nums">{{ (float) $s->price > 0 ? $money($s->price).' '.$cur : __('مجانية') }}</div>
                     <div class="flex gap-1.5">
-                        <button type="button" class="btn btn-ghost !py-1.5" onclick='openForm("dlg-service", {{ json_encode($s->only(['name', 'name_en', 'description', 'duration', 'price', 'modes', 'prepay', 'deposit', 'product_id', 'sort', 'gym_cover']) + ['is_active' => $s->is_active ? 1 : 0]) }}, {{ json_encode(route('appointments.setup.services.update', $s)) }})'>{{ __('تعديل') }}</button>
+                        <button type="button" class="btn btn-ghost !py-1.5" onclick='openForm("dlg-service", {{ json_encode($s->only(['name', 'name_en', 'description', 'description_en', 'duration', 'price', 'modes', 'prepay', 'deposit', 'product_id', 'sort', 'gym_cover']) + ['is_active' => $s->is_active ? 1 : 0]) }}, {{ json_encode(route('appointments.setup.services.update', $s)) }})'>{{ __('تعديل') }}</button>
                         <form method="POST" action="{{ route('appointments.setup.services.destroy', $s) }}" onsubmit="return confirm(@js(__('حذف الخدمة؟')))">@csrf @method('DELETE')<button class="btn btn-ghost !py-1.5 !text-rose-600">{{ __('حذف') }}</button></form>
                     </div>
                 </div>
@@ -132,6 +132,7 @@
         <div><label class="label" for="sv-name">{{ __('اسم الخدمة') }}</label><input id="sv-name" name="name" class="input" required maxlength="120"></div>
         <div><label class="label" for="sv-name-en">{{ __('الاسم بالإنجليزية') }}</label><input id="sv-name-en" name="name_en" class="input" dir="ltr" maxlength="120"></div>
         <div class="sm:col-span-2"><label class="label" for="sv-desc">{{ __('الوصف') }}</label><input id="sv-desc" name="description" class="input" maxlength="500"></div>
+        <div class="sm:col-span-2"><label class="label" for="sv-desc-en">{{ __('وصف الخدمة بالإنجليزية') }}</label><input id="sv-desc-en" name="description_en" class="input" dir="ltr" maxlength="500"></div>
         <div><label class="label" for="sv-dur">{{ __('المدة') }}</label><select id="sv-dur" name="duration" class="input" required>@foreach (\App\Models\BookableService::DURATIONS as $m)<option value="{{ $m }}">{{ __(':n دقيقة', ['n' => $m]) }}</option>@endforeach</select></div>
         <div><label class="label" for="sv-price">{{ __('السعر') }}</label><input id="sv-price" name="price" type="number" step="0.01" min="0" class="input tabular-nums" required></div>
         <div><label class="label" for="sv-modes">{{ __('تُقدَّم') }}</label><select id="sv-modes" name="modes" class="input" required>@foreach (\App\Models\BookableService::MODES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>

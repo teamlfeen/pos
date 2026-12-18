@@ -43,6 +43,11 @@ class BookableService extends Model
         return app()->getLocale() === 'en' && $this->name_en ? $this->name_en : $this->name;
     }
 
+    public function displayDescription(): ?string
+    {
+        return app()->getLocale() === 'en' && $this->description_en ? $this->description_en : $this->description;
+    }
+
     /** @return list<string> الأنواع المتاحة: in_person و/أو remote */
     public function modeList(): array
     {

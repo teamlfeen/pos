@@ -658,5 +658,10 @@ class GymMembershipsTest extends TestCase
         $book = $this->get("https://fit.lfeen.com/{$slug}/book")->assertOk()->assertSee('data-fit-header', false);
         $this->assertSame(1, substr_count($book->getContent(), 'data-covered'));
         $book->assertSee(__('مشمولة في عضويتك'));
+
+        // وصف الخدمة بلغة الصفحة: الإنجليزي إن وُجد، وإلا العربي
+        \App\Models\BookableService::where('establishment_id', $est->id)->where('gym_cover', 'members')->update(['description' => 'مرونة وتوازن', 'description_en' => 'Flexibility and balance']);
+        $this->get("https://fit.lfeen.com/{$slug}/book")->assertSee('مرونة وتوازن')->assertDontSee('Flexibility and balance');
+        $this->followingRedirects()->get("https://fit.lfeen.com/{$slug}/book?lang=en")->assertSee('Flexibility and balance')->assertDontSee('مرونة وتوازن');
     }
 }

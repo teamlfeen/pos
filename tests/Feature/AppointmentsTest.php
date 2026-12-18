@@ -48,9 +48,10 @@ class AppointmentsTest extends TestCase
         $branch = $this->owner->branchIds()->first();
 
         $this->actingAs($this->owner)->post(route('appointments.setup.services.store'), [
-            'name' => 'كشف جلدية', 'name_en' => 'Dermatology visit', 'duration' => 30, 'price' => 200, 'modes' => 'both', 'prepay' => 'none', 'is_active' => 1,
+            'name' => 'كشف جلدية', 'name_en' => 'Dermatology visit', 'description_en' => 'Skin check-up', 'duration' => 30, 'price' => 200, 'modes' => 'both', 'prepay' => 'none', 'is_active' => 1,
         ])->assertRedirect()->assertSessionHasNoErrors();
         $this->service = BookableService::sole();
+        $this->assertSame('Skin check-up', $this->service->description_en);
         $hours = collect(range(0, 6))->mapWithKeys(fn ($d) => [$d => [['09:00', '12:00'], ['16:00', '18:00']]])->all();
         $this->actingAs($this->owner)->post(route('appointments.setup.providers.store'), [
             'branch_id' => $branch, 'name' => 'د. سارة', 'title' => 'استشارية جلدية', 'gap' => 10, 'capacity' => 1, 'modes' => 'both', 'is_active' => 1,

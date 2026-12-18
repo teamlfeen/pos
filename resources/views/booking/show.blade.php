@@ -37,15 +37,15 @@
                @class(['flex items-start gap-3 rounded-xl border px-4 py-3 transition', 'border-slate-900 ring-1 ring-slate-900 dark:border-white dark:ring-white' => $service?->id === $sv->id, 'border-slate-200 hover:border-slate-400 dark:border-slate-700' => $service?->id !== $sv->id])>
                 <div class="min-w-0 flex-1">
                     <div class="font-semibold">{{ $sv->displayName() }}</div>
-                    @if ($sv->description)<p class="mt-0.5 text-sm text-slate-500">{{ $sv->description }}</p>@endif
+                    @if ($sv->displayDescription())<p class="mt-0.5 text-sm text-slate-500">{{ $sv->displayDescription() }}</p>@endif
                     <div class="mt-1.5 flex flex-wrap gap-1.5 text-xs">
+                        @if ($covered($sv))<span class="badge !bg-slate-900 font-semibold !text-white dark:!bg-white dark:!text-slate-900" data-covered>{{ $sv->gym_cover === 'pt' ? __('من جلسات باقتك') : __('مشمولة في عضويتك') }}</span>@endif
                         <span class="badge">{{ __(':n دقيقة', ['n' => $sv->duration]) }}</span>
                         @foreach ($sv->modeList() as $m)<span class="badge">{{ __(\App\Models\Appointment::MODES[$m]) }}</span>@endforeach
                         @if ($sv->payNow() > 0 && $payOnline)<span class="badge font-semibold">{{ $sv->prepay === 'full' ? __('الدفع عند الحجز') : __('عربون :amount :cur', ['amount' => $money($sv->payNow()), 'cur' => $cur]) }}</span>@endif
                     </div>
                 </div>
-                @if ($covered($sv))<div class="shrink-0 rounded-full bg-slate-900 px-3 py-1 text-xs font-semibold text-white dark:bg-white dark:text-slate-900" data-covered>{{ $sv->gym_cover === 'pt' ? __('من جلسات باقتك') : __('مشمولة في عضويتك') }}</div>
-                @elseif ((float) $sv->price > 0)<div class="shrink-0 font-bold tabular-nums">{{ $money($sv->price) }} <span class="text-xs font-normal text-slate-500">{{ $cur }}</span></div>@endif
+                @if (! $covered($sv) && (float) $sv->price > 0)<div class="shrink-0 font-bold tabular-nums">{{ $money($sv->price) }} <span class="text-xs font-normal text-slate-500">{{ $cur }}</span></div>@endif
             </a>
         @empty
             <p class="py-6 text-center text-sm text-slate-500">{{ __('لا خدمات متاحة للحجز حاليًا.') }}</p>

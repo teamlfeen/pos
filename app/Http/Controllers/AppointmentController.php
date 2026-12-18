@@ -214,7 +214,7 @@ class AppointmentController extends Controller
     {
         $u = $request->user();
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:120'], 'name_en' => ['nullable', 'string', 'max:120'], 'description' => ['nullable', 'string', 'max:500'],
+            'name' => ['required', 'string', 'max:120'], 'name_en' => ['nullable', 'string', 'max:120'], 'description' => ['nullable', 'string', 'max:500'], 'description_en' => ['nullable', 'string', 'max:500'],
             'duration' => ['required', 'integer', Rule::in(BookableService::DURATIONS)], 'price' => ['required', 'numeric', 'min:0', 'max:1000000'],
             'modes' => ['required', Rule::in(array_keys(BookableService::MODES))], 'prepay' => ['required', Rule::in(array_keys(BookableService::PREPAY))],
             'deposit' => ['nullable', 'required_if:prepay,deposit', 'numeric', 'min:1', 'max:1000000'],
