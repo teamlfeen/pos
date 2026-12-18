@@ -6,6 +6,12 @@
     $home = $store->url();
     $r = fn ($name, $params = []) => \App\Support\StoreDomain::route('store.'.$name, [$store->slug, ...$params]);
     $lang = app()->getLocale();
+    // بوابة النادي (طلب حسن #19): معاينة الرابط بعبارة النادي وغلافه، لا بعبارة «اطلب واستلم من الفرع»
+    if ($store->gym_portal) {
+        $gymLook = \App\Services\GymMemberships::look($est);
+        $gymText = \App\Services\GymMemberships::localized($gymLook, 'subline') ?: __('اشترك في :club، واحجز حصصك ومدربك، وادخل برمز عضويتك.', ['club' => $store->title()]);
+        $gymImage = $gymLook['cover'] ? $r('page-image', [basename($gymLook['cover'])]) : null;
+    }
     $other = $lang === 'ar' ? 'en' : 'ar';
     $switch = request()->fullUrlWithQuery(['lang' => $other]);
     $cur ??= \App\Support\Currency::symbol($est->currency);
@@ -29,7 +35,7 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     @if ($embed)<meta name="robots" content="noindex">@endif
     <title>@yield('title', $store->title())</title>
-    <meta name="description" content="@yield('description', $store->tagline ?: ($store->delivery ? __('اطلب من :store واستلم من الفرع أو بالتوصيل', ['store' => $store->title()]) : __('اطلب من :store واستلم من الفرع', ['store' => $store->title()])))">
+    <meta name="description" content="@yield('description', $store->gym_portal ? $gymText : ($store->tagline ?: ($store->delivery ? __('اطلب من :store واستلم من الفرع أو بالتوصيل', ['store' => $store->title()]) : __('اطلب من :store واستلم من الفرع', ['store' => $store->title()]))))">
     <link rel="alternate" hreflang="{{ $other }}" href="{{ $switch }}">
     @hasSection('og')
         @yield('og')
@@ -38,7 +44,8 @@
         <meta property="og:title" content="{{ $store->title() }}">
         <meta property="og:url" content="{{ $home }}">
         <meta property="og:locale" content="{{ $lang === 'ar' ? 'ar_SA' : 'en_US' }}">
-        @if ($logo)<meta property="og:image" content="{{ $logo }}">@endif
+        @if ($store->gym_portal)<meta property="og:description" content="{{ $gymText }}">@endif
+        @if ($store->gym_portal && $gymImage)<meta property="og:image" content="{{ $gymImage }}"><meta name="twitter:card" content="summary_large_image">@elseif ($logo)<meta property="og:image" content="{{ $logo }}">@endif
     @endif
     @include('partials.tab-icon', ['est' => $est, 'branch' => $storeBranch])
     @include('partials.domain-verify-meta', ['est' => $est])
