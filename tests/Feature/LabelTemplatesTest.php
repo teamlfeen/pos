@@ -108,6 +108,12 @@ class LabelTemplatesTest extends TestCase
         $q = http_build_query($this->form(['show' => ['price', 'sku'], 'order' => ['price', 'sku'], 'aligns' => ['price' => 'right', 'sku' => 'left']]));
         $this->get(route('label-templates.preview').'?'.$q)->assertOk()->assertSeeInOrder(['slot slot-left', 'JU-1001', 'slot slot-right', 'class="price"'], false);
 
+        // السعر وحده (رمز الصنف مخفي) يتبع محاذاته: يسار ثم وسط
+        foreach (['left' => ['slot slot-left', 'class="price"', 'slot slot-center'], 'center' => ['slot slot-center', 'class="price"', 'slot slot-right']] as $a => $order) {
+            $q = http_build_query($this->form(['show' => ['name', 'price'], 'order' => ['name', 'price'], 'aligns' => ['price' => $a]]));
+            $this->get(route('label-templates.preview').'?'.$q)->assertOk()->assertSeeInOrder(array_merge(['class="slots"'], $order), false);
+        }
+
         // قالب بلا اختيار يبقى كما كان
         $this->get(route('label-templates.preview').'?'.http_build_query($this->form()))->assertOk()->assertDontSee('class="slots"', false)->assertDontSee('style="text-align', false);
     }

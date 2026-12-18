@@ -90,7 +90,8 @@
                 @endif
                 <div class="l">
                     @foreach ($rows as $row)
-                        @if (count($row) === 2 && ($al($row[0]) || $al($row[1])))
+                        {{-- السعر وحده في سطره (رمز الصنف مخفي) يأخذ خانته كذلك، لا بداية السطر --}}
+                        @if ((count($row) === 2 || $row === ['price']) && array_filter(array_map($al, $row)))
                             <div class="slots">
                                 @foreach (['left', 'center', 'right'] as $slot)
                                     <div class="slot slot-{{ $slot }}">@foreach ($row as $k)@if (\App\Support\LabelTemplates::alignOf($o, $k, $rtl) === $slot)@include('partials.label-element', ['k' => $k])@endif @endforeach</div>
