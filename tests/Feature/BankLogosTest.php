@@ -77,4 +77,15 @@ class BankLogosTest extends TestCase
         FinancialAccount::query()->create(['establishment_id' => $est->id, 'type' => 'bank', 'name' => 'حساب بنك رقمي', 'bank_name' => 'بنك فيجن']);
         $this->actingAs($this->owner)->get(route('accounts'))->assertOk()->assertSee('data-bank=""', false)->assertSee('بنك فيجن');
     }
+
+    /** تلميح البنك تحت كل حقل آيبان (نافذة طرق الدفع وغيرها)، والبنك بلا شعار بأول حرف (بنك الخليج الدولي 90) */
+    public function test_every_iban_field_gets_the_bank_hint_with_a_letter_for_banks_without_a_logo(): void
+    {
+        $this->assertNull(\App\Support\Banks::get('90')['logo'] ?? null);
+        $page = $this->actingAs($this->owner)->get(route('accounts'))->assertOk()->assertSee('id="pmIban" name="iban"', false);
+        $page->assertSee('"90":'.json_encode(['n' => 'بنك الخليج الدولي', 'logo' => null, 'i' => 'خ']), false)
+            ->assertSee("input[name=\"iban\"]:not([type=hidden])", false);
+        // مرة واحدة في الصفحة ولو ضمّت حساب التسوية
+        $this->assertSame(1, substr_count($this->get(route('structure'))->assertOk()->getContent(), 'const SEL = '));
+    }
 }

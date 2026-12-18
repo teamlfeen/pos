@@ -232,5 +232,6 @@
     </x-form-dialog>
     @include('partials.open-form')
 @endif
+@include('partials.iban-hint')
 </body>
 </html>

@@ -93,33 +93,6 @@
                 <p class="mt-1 text-xs text-slate-500">{{ $payAcc?->certificate_path ? __('اتركها فارغة لإبقاء الشهادة الحالية. PDF أو صورة حتى 5 ميجابايت.') : __('من تطبيق البنك أو موقعه. PDF أو صورة حتى 5 ميجابايت.') }}</p>
             </div>
         </x-form-dialog>
-        <script>
-            (() => {
-                const banks = @json(collect(\App\Support\Banks::LIST)->keys()->mapWithKeys(fn ($c) => [$c => ['n' => __(\App\Support\Banks::get($c)['name']), 'logo' => \App\Support\Banks::get($c)['logo']]]));
-                const input = document.querySelector('[data-iban-input]'), out = document.querySelector('[data-iban-bank]'), hint = out?.textContent;
-                const valid = v => {
-                    if (!/^SA\d{22}$/.test(v)) return false;
-                    const d = (v.slice(4) + v.slice(0, 4)).replace(/[A-Z]/g, c => c.charCodeAt(0) - 55);
-                    let r = 0; for (let i = 0; i < d.length; i += 7) r = Number(String(r) + d.slice(i, i + 7)) % 97;
-                    return r === 1;
-                };
-                const check = () => {
-                    const v = input.value.replace(/[\s-]+/g, '').toUpperCase();
-                    if (!v) { out.textContent = hint; input.setCustomValidity(''); return; }
-                    const ok = valid(v), bank = banks[v.slice(4, 6)];
-                    input.setCustomValidity(ok || v.length < 24 ? '' : __('الآيبان غير صحيح: يبدأ بـ SA ويليه 22 رقمًا، وتحقّق من الأرقام.'));
-                    out.textContent = ok ? (bank ? __('البنك: :bank').replace(':bank', bank.n) : __('آيبان صحيح')) : (v.length < 24 ? hint : __('الآيبان غير صحيح: يبدأ بـ SA ويليه 22 رقمًا، وتحقّق من الأرقام.'));
-                    // شعار البنك قبل اسمه فور اكتمال الآيبان (TAS-3357)
-                    if (ok && bank?.logo) {
-                        const box = document.createElement('span'), img = document.createElement('img');
-                        box.className = 'me-2 inline-flex h-5 w-9 shrink-0 items-center justify-center overflow-hidden rounded border border-slate-200 bg-white p-0.5 align-middle dark:border-slate-700';
-                        img.src = bank.logo; img.alt = ''; img.className = 'max-h-full max-w-full object-contain';
-                        box.append(img); out.prepend(box);
-                    }
-                };
-                input?.addEventListener('input', check);
-                input?.addEventListener('change', check);
-            })();
-        </script>
+        @include('partials.iban-hint')
     @endonce
 @endif

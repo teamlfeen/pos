@@ -349,6 +349,7 @@
     document.getElementById('mMenu')?.addEventListener('toggle', (e) => { if (e.target.open) e.target.querySelector('.active')?.scrollIntoView({block: 'center'}); });
 </script>
 @include('partials.open-form')
+@include('partials.iban-hint')
 @include('partials.install-app')
 <script>
     // التطبيق المثبّت (TAS-3446، public/sw.js): عامل خفيف لصفحة «لا يوجد اتصال»، ولنقطة البيع عاملها الأضيق /pos-sw.js

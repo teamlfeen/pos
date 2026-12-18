@@ -215,5 +215,6 @@
     })();
 </script>
 @include('partials.open-form')
+@include('partials.iban-hint')
 </body>
 </html>
