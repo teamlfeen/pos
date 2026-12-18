@@ -1,7 +1,7 @@
 {{-- الطاولات والطلبات المفتوحة: الطاولة المتاحة تُختار للطلب الحالي، والمشغولة تفتح طلبها --}}
 <dialog id="rTablesDlg" class="m-auto w-full max-w-4xl rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="rTitle">
     <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
-        <h3 id="rTitle" class="min-w-0 text-lg font-bold leading-6">{{ __('الطاولات والطلبات المفتوحة') }}</h3>
+        <h3 id="rTitle" class="min-w-0 text-lg font-bold leading-6">{{ $restaurant['dining'] ? __('الطاولات والطلبات المفتوحة') : __('الطلبات المفتوحة') }}</h3>
         <div class="ms-auto flex items-center gap-2">
             @if ($restaurant['tables'])<a href="{{ $restaurant['tables'] }}" class="btn btn-ghost whitespace-nowrap !py-1.5 text-sm max-sm:hidden">{{ __('إدارة الطاولات') }}</a>@endif
             <button type="button" class="btn btn-ghost whitespace-nowrap !py-1.5 text-sm" onclick="POS.rOut()">{{ __('الأصناف النافدة') }} <span class="badge badge-warn hidden !px-1.5 tabular-nums" data-out-count>0</span></button>
@@ -16,8 +16,12 @@
             <h4 class="mb-2 text-sm font-semibold text-slate-500">{{ __('طلبات الضيوف') }}</h4>
             <div id="rReqs" class="grid gap-2 sm:grid-cols-2"></div>
         </div>
-        <div id="rTables"></div>
-        <h4 class="mb-2 mt-5 text-sm font-semibold text-slate-500">{{ __('السفري والتوصيل') }}</h4>
+        @if ($restaurant['dining'])
+            {{-- مخطط الطاولات (TAS-3616): تبويب لكل طابق، وتصفية بالنوع، والطاولات مجمّعة حسب القسم --}}
+            <div id="rFloorBar" class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2"></div>
+            <div id="rTables"></div>
+        @endif
+        <h4 @class(['mb-2 text-sm font-semibold text-slate-500', 'mt-5' => $restaurant['dining']])>{{ __('السفري والتوصيل') }}</h4>
         <div id="rOthers" class="grid items-start gap-2 sm:grid-cols-2"></div>
     </div>
     <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3 text-sm dark:border-slate-800 dark:bg-slate-900/60">

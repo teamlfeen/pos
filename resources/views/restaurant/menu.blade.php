@@ -666,7 +666,9 @@
                         <div data-for="dine_in" class="grid grid-cols-3 gap-3">
                             @if ($methods['tables'] ?? [])
                                 <div class="col-span-2"><label class="label" for="fTable">{{ __('الطاولة') }}</label>
-                                    <select id="fTable" class="input"><option value="">{{ __('بلا طاولة (أخبر الموظف بمكانك)') }}</option>@foreach ($methods['tables'] as $t)<option value="{{ $t['id'] }}">{{ $t['name'] }}@if ($t['area']) · {{ $t['area'] }}@endif</option>@endforeach</select></div>
+                                    {{-- مجمّعة حسب الطابق والقسم، وتُقترح الطاولة التي تسع العدد وتناسب نوع الجلوس (TAS-3616) --}}
+                                    <select id="fTable" class="input"><option value="">{{ __('بلا طاولة (أخبر الموظف بمكانك)') }}</option>@foreach (collect($methods['tables'])->groupBy(fn ($t) => implode(' · ', array_filter([$t['floor'], $t['section']]))) as $place => $group)<optgroup label="{{ $place }}">@foreach ($group as $t)<option value="{{ $t['id'] }}" data-seats="{{ $t['seats'] }}" data-min="{{ $t['min_seats'] ?? 1 }}" data-kind="{{ $t['kind'] }}">{{ $t['name'] }} ({{ $t['min_seats'] && $t['min_seats'] < $t['seats'] ? $t['min_seats'].'–'.$t['seats'] : $t['seats'] }})</option>@endforeach</optgroup>@endforeach</select>
+                                    <p id="fTableHint" class="mt-1 hidden text-xs text-slate-500" aria-live="polite"></p></div>
                             @endif
                             @if ($din['guests'] ?? true)
                                 <div><label class="label" for="mGuests">{{ __('عدد الأشخاص') }}</label><input id="mGuests" type="number" min="1" max="{{ $din['max_guests'] ?? 50 }}" class="input" dir="ltr" inputmode="numeric"></div>
@@ -1911,6 +1913,28 @@
             if (WAYS && !way && !document.querySelector('[data-way-tab], [data-menu-ways]') && @js($d['ways_pos'] === 'page')) $('mWay').showModal(); // «تُختار عند إتمام الطلب»: تُسأل عند الإرسال فقط
             setInterval(() => { if (!document.hidden) status(); }, 15000);
             return {tab, cart: () => { paintCart(); $('mCart').showModal(); }, way: () => $('mWay').showModal(), where: () => { const c = $('mCart')?.open; if (c) $('mCart').close(); where(c ? () => $('mCart').showModal() : null); }};
+        })();
+        // اقتراح الطاولة في الطلب المحلي (TAS-3616): التي تسع عدد الأشخاص وتناسب نوع الجلوس (المطابقة قبل المختلطة، ثم الأصغر)،
+        // ولا يُغيَّر اختيار الزبون إن اختار طاولة بنفسه
+        (() => {
+            const sel = document.getElementById('fTable'), hint = document.getElementById('fTableHint');
+            if (!sel) return;
+            const TX = @js(['pick' => __('اقترحنا «:t» لأنها تناسب عددكم. يمكنك تغييرها.'), 'none' => __('لا توجد طاولة تسع هذا العدد. سيرتّب الموظف جلوسكم.'), 'small' => __('هذه الطاولة لا تناسب عدد الأشخاص.')]);
+            let mine = false;
+            const fits = (o, g, k) => (!g || (g <= +o.dataset.seats && g >= +o.dataset.min)) && (!k || o.dataset.kind === 'mixed' || o.dataset.kind === k);
+            const say = t => { hint.textContent = t || ''; hint.classList.toggle('hidden', !t); };
+            const run = () => {
+                const g = +(document.querySelector('[data-for=dine_in] #mGuests')?.value || 0), k = document.querySelector('[name=fSeating]:checked')?.value || '';
+                if (mine && sel.value) return say(fits(sel.selectedOptions[0], g, k) ? '' : TX.small);
+                if (!g && !k) return say('');
+                const best = [...sel.querySelectorAll('option[value]:not([value=""])')].filter(o => fits(o, g, k))
+                    .sort((a, b) => ((k && a.dataset.kind !== k) - (k && b.dataset.kind !== k)) || (a.dataset.seats - b.dataset.seats))[0];
+                sel.value = best?.value || '';
+                say(best ? TX.pick.replace(':t', best.textContent.trim()) : (g ? TX.none : ''));
+            };
+            sel.addEventListener('change', () => { mine = !!sel.value; run(); });
+            document.addEventListener('input', e => (e.target.id === 'mGuests' || e.target.name === 'fSeating') && run());
+            document.addEventListener('change', e => e.target.name === 'fSeating' && run());
         })();
     </script>
 </body>

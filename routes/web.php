@@ -51,6 +51,7 @@ use App\Http\Controllers\DevicePrintController;
 use App\Http\Controllers\DeviceSetupController;
 use App\Http\Controllers\DigitalDeliveryController;
 use App\Http\Controllers\DigitalGoodsController;
+use App\Http\Controllers\DiningLayoutController;
 use App\Http\Controllers\DiscountCardController;
 use App\Http\Controllers\DiscountNetworkController;
 use App\Http\Controllers\DiscountPublicController;
@@ -1980,11 +1981,21 @@ Route::middleware('auth')->group(function () {
         Route::put('/message-credits/alert', [MessageCreditController::class, 'alert'])->middleware('can:settings')->name('message-credits.alert');
         Route::put('/message-credits/reminders', [MessageCreditController::class, 'reminders'])->middleware('can:settings')->name('message-credits.reminders');
         // وضع المطعم: الطاولات لكل فرع
-        Route::middleware('can:settings')->controller(RestaurantController::class)->prefix('tables')->name('restaurant.tables.')->group(function () {
-            Route::get('/', 'tables')->name('index');
+        // طوابق الصالة وأقسامها والإنشاء الجماعي (TAS-3616)، للفروع التي فيها صالة فقط
+        Route::middleware('can:settings')->controller(DiningLayoutController::class)->prefix('tables')->name('restaurant.tables.')->group(function () {
+            Route::get('/', 'index')->name('index');
             Route::post('/', 'storeTable')->name('store');
+            Route::post('/bulk', 'bulk')->name('bulk');
+            Route::post('/floors', 'storeFloor')->name('floors.store');
+            Route::put('/floors/{floor}', 'updateFloor')->name('floors.update');
+            Route::delete('/floors/{floor}', 'destroyFloor')->name('floors.destroy');
+            Route::post('/sections', 'storeSection')->name('sections.store');
+            Route::put('/sections/{section}', 'updateSection')->name('sections.update');
+            Route::delete('/sections/{section}', 'destroySection')->name('sections.destroy');
             Route::put('/{table}', 'updateTable')->name('update');
             Route::delete('/{table}', 'destroyTable')->name('destroy');
+        });
+        Route::middleware('can:settings')->controller(RestaurantController::class)->prefix('tables')->name('restaurant.tables.')->group(function () {
             Route::get('/qr', 'qrCards')->name('qr');
             Route::post('/{table}/qr', 'renewQr')->name('qr.renew');
             Route::post('/qr-mode', 'qrMode')->name('qr-mode');

@@ -592,8 +592,9 @@ class MenuOrdering
             'points' => self::points($branch),
             // فرع له محل ونقطة استلام: النقطة مختارة افتراضيًا، والزبون يغيّرها إلى المحل (طلب حسن #15)
             'store_pickup' => self::point($branch) && ! $branch->isCloud() ? ['name' => $branch->name, 'map' => $branch->directionsUrl()] : null,
-            'tables' => isset($methods['dine_in']) ? DiningTable::query()->where(['branch_id' => $branch->id, 'is_active' => true])->orderBy('sort')->orderBy('id')
-                ->get(['id', 'name', 'area'])->map(fn ($t) => ['id' => $t->id, 'name' => TableMenuController::tableName($t), 'area' => $t->area ? __($t->area) : null])->all() : [],
+            // الطاولات بطابقها وقسمها وسعتها ونوعها، ليُقترح على الزبون ما يناسب عدده ونوع جلوسه (TAS-3616)
+            'tables' => isset($methods['dine_in']) && DiningLayout::hasDining($branch) ? DiningLayout::tables($branch)
+                ->map(fn ($t) => ['name' => TableMenuController::tableName($t)] + DiningLayout::payload($t))->values()->all() : [],
         ];
     }
 

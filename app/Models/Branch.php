@@ -231,6 +231,11 @@ class Branch extends Model
         return $this->belongsTo(Activity::class);
     }
 
+    public function diningFloors(): HasMany
+    {
+        return $this->hasMany(DiningFloor::class)->orderBy('sort')->orderBy('id');
+    }
+
     public function diningTables(): HasMany
     {
         return $this->hasMany(DiningTable::class);

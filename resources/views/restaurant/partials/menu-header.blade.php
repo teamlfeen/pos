@@ -63,7 +63,7 @@
                     @elseif ($switch)
                         <div class="truncate text-xs opacity-70">{{ __($branch->name) }}</div>
                     @elseif ($table)
-                        <div class="truncate text-xs opacity-70">{{ $tableName }}@if ($table->area) · {{ __($table->area) }}@endif</div>
+                        <div class="truncate text-xs opacity-70">{{ $tableName }}@if ($place = $table->place()) · {{ $place }}@endif</div>
                     @endif
                 </div>
                 @if ($wayTop && ! $wayDone)@include('restaurant.partials.menu-way-pick')@php $wayDone = true; @endphp@endif

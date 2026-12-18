@@ -197,22 +197,45 @@
                 } catch (e) { window.toast?.(e.message, 'error'); refresh(); }
             }
 
+            // مخطط الطاولات (TAS-3616): تبويب لكل طابق، ومجموعات حسب القسم بشارة نوعه، والطاولة بسعتها ونوعها،
+            // وتصفية بالنوع (عائلات، أفراد؛ والمختلط يظهر مع كل نوع)، والطاولة التي لا تسع عدد الأشخاص باهتة
+            const KINDS = {families: __('عائلات'), individuals: __('أفراد'), mixed: __('مختلط')};
+            let mapFloor = null, mapKind = '';
+            function paintMap(byId, asked) {
+                const floors = [...new Map(data.tables.map(t => [t.floor_id, t.floor])).entries()];
+                if (!floors.some(([id]) => id === mapFloor)) mapFloor = (st.table && floors.some(([id]) => id === st.table.floor_id) ? st.table.floor_id : floors[0]?.[0]) ?? null;
+                const kinds = [...new Set(data.tables.map(t => t.kind))].filter(k => k !== 'mixed');
+                if (!kinds.includes(mapKind)) mapKind = '';
+                const chip = (on, attr, label, n) => `<button type="button" ${attr} aria-pressed="${on}" class="rounded-full border px-3 py-1 text-sm ${on ? 'border-slate-900 bg-slate-900 font-semibold text-white dark:border-white dark:bg-white dark:text-slate-900' : 'border-slate-300 hover:border-slate-500 dark:border-slate-600'}">${esc(label)}${n !== undefined ? ` <span class="tabular-nums opacity-70">${n}</span>` : ''}</button>`;
+                const free = f => data.tables.filter(t => t.floor_id === f && !t.order_id).length;
+                $('rFloorBar').innerHTML = (floors.length > 1 ? `<div class="flex flex-wrap gap-1.5" role="tablist" aria-label="${esc(__('الطوابق'))}">${floors.map(([id, name]) => chip(id === mapFloor, `data-rfloor="${id}" role="tab"`, name || __('بدون طابق'), free(id))).join('')}</div>` : '')
+                    + (kinds.length ? `<div class="ms-auto flex flex-wrap items-center gap-1.5"><span class="text-xs text-slate-500">${__('النوع')}</span>${chip(!mapKind, 'data-rkind=""', __('الكل'))}${kinds.map(k => chip(mapKind === k, `data-rkind="${k}"`, KINDS[k])).join('')}</div>` : '');
+                $('rFloorBar').classList.toggle('hidden', floors.length < 2 && !kinds.length);
+                const list = data.tables.filter(t => t.floor_id === mapFloor && (!mapKind || t.kind === mapKind || t.kind === 'mixed'));
+                const sections = [...new Map(list.map(t => [t.section_id, {name: t.section, kind: t.section_kind, list: []}])).entries()];
+                const bySec = Object.fromEntries(sections);
+                list.forEach(t => bySec[t.section_id].list.push(t));
+                const cap = t => t.min_seats && t.min_seats < t.seats ? `${t.min_seats}–${t.seats}` : `${t.seats}`;
+                $('rTables').innerHTML = !data.tables.length
+                    ? `<p class="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500 dark:border-slate-700">${__('لا توجد طاولات في هذا الفرع.')} ${CFG.tables ? `<a class="font-semibold underline" href="${CFG.tables}">${__('أضف الطاولات')}</a>` : ''}</p>`
+                    : !list.length ? `<p class="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500 dark:border-slate-700">${__('لا توجد طاولات من هذا النوع في هذا الطابق.')}</p>`
+                    : sections.map(([, s]) => `
+                    <h4 class="mb-2 mt-4 flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-500 first:mt-0">${esc(s.name || '')} <span class="badge">${KINDS[s.kind]}</span> <span class="text-xs font-normal tabular-nums">${__(':n متاحة من :m').replace(':n', s.list.filter(t => !t.order_id).length).replace(':m', s.list.length)}</span></h4>
+                    <div class="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">${s.list.map(t => {
+                        const o = t.order_id ? byId[t.order_id] : null, mine = st.table?.id === t.id;
+                        const off = !o && st.guests && (st.guests > t.seats || st.guests < (t.min_seats || 1));
+                        return `<button type="button" data-rt="${t.id}" class="flex min-h-20 flex-col items-start justify-between gap-1 rounded-xl border p-2.5 text-start ${o ? 'border-brand-600 bg-brand-600 text-on-brand' : 'border-slate-300 hover:border-slate-500 dark:border-slate-600'} ${off ? 'opacity-50' : ''} ${mine ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white dark:ring-offset-slate-900' : ''}" ${off ? `title="${esc(__('لا تناسب عدد الأشخاص'))}"` : ''}>
+                            <span class="flex w-full items-center gap-1"><span class="min-w-0 flex-1 truncate font-bold">${asked[t.id] ? '● ' : ''}${esc(t.name)}</span><span class="shrink-0 text-xs tabular-nums ${o ? 'opacity-90' : 'text-slate-500'}" title="${esc(__('السعة'))}"><svg class="me-0.5 inline size-3.5 align-[-2px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>${cap(t)}</span></span>
+                            ${o ? `<span class="text-xs tabular-nums opacity-90">#${o.number} · ${money(o.total)}${o.prepaid ? ' · ' + __('مدفوع — بانتظار التسليم') : ''}${o.scheduled ? ' · ' + __('مجدول: :t').replace(':t', o.scheduled) : o.held ? ' · ' + __('غير مدفوع') : ''}${o.waiting ? ' · ' + __('لم يُرسل') : ''}</span><span class="text-xs opacity-80">${ago(o.minutes)}</span>`
+                                : `<span class="flex flex-wrap items-center gap-1 text-xs text-slate-500">${t.kind !== s.kind ? `<span class="badge !px-1.5 !py-0">${KINDS[t.kind]}</span>` : ''}${__('متاحة')}</span>`}
+                        </button>`;
+                    }).join('')}</div>`).join('');
+            }
             function paintTables() {
                 paintReqs();
                 const asked = Object.fromEntries((data.requests || []).map(x => [x.table_id, true]));
                 const byId = Object.fromEntries(data.orders.map(o => [o.id, o]));
-                const areas = {};
-                data.tables.forEach(t => (areas[t.area || ''] ||= []).push(t));
-                $('rTables').innerHTML = data.tables.length ? Object.entries(areas).map(([a, list]) => `
-                    ${a ? `<h4 class="mb-2 mt-4 text-sm font-semibold text-slate-500 first:mt-0">${esc(a)}</h4>` : ''}
-                    <div class="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">${list.map(t => {
-                        const o = t.order_id ? byId[t.order_id] : null, mine = st.table?.id === t.id;
-                        return `<button type="button" data-rt="${t.id}" class="flex min-h-20 flex-col items-start justify-between rounded-xl border p-2.5 text-start ${o ? 'border-brand-600 bg-brand-600 text-on-brand' : 'border-slate-300 hover:border-slate-500 dark:border-slate-600'} ${mine ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white dark:ring-offset-slate-900' : ''}">
-                            <span class="w-full truncate font-bold">${asked[t.id] ? '● ' : ''}${esc(t.name)}</span>
-                            ${o ? `<span class="text-xs tabular-nums opacity-90">#${o.number} · ${money(o.total)}${o.prepaid ? ' · ' + __('مدفوع — بانتظار التسليم') : ''}${o.scheduled ? ' · ' + __('مجدول: :t').replace(':t', o.scheduled) : o.held ? ' · ' + __('غير مدفوع') : ''}${o.waiting ? ' · ' + __('لم يُرسل') : ''}</span><span class="text-xs opacity-80">${ago(o.minutes)}</span>` : `<span class="text-xs text-slate-500">${__(':n مقاعد').replace(':n', t.seats)} · ${__('متاحة')}</span>`}
-                        </button>`;
-                    }).join('')}</div>`).join('')
-                    : `<p class="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500 dark:border-slate-700">${__('لا توجد طاولات في هذا الفرع.')} ${CFG.tables ? `<a class="font-semibold underline" href="${CFG.tables}">${__('أضف الطاولات')}</a>` : ''}</p>`;
+                if ($('rTables')) paintMap(byId, asked);
                 const others = data.orders.filter(o => o.service !== 'dine_in' || !o.table_id);
                 $('rOthers').innerHTML = others.length ? others.map(o => o.prepaid ? prepaidRow(o) : (o.menu_change ? `<div class="flex flex-col gap-2">` : '') + `<button type="button" data-ro="${o.id}" class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-start hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800 ${st.order?.id === o.id ? 'ring-2 ring-slate-900 dark:ring-white' : ''}">
                         <span class="min-w-0"><span class="block font-semibold">#${o.number} · ${esc(o.service_label)}${o.scheduled ? ` <span class="badge badge-warn">${esc(__('مجدول: :t').replace(':t', o.scheduled))}</span>` : o.held ? ` <span class="badge">${__('بانتظار الدفع')}</span>` : ''}${o.waiting ? ` <span class="badge badge-warn">${__('بانتظار الإرسال')}</span>` : ''}</span><span class="block truncate text-xs text-slate-500">${esc([o.delivery?.name || o.party || (o.delivery?.phone ? '' : __('بدون عميل')), o.delivery?.phone].filter(Boolean).join(' · '))} · ${o.items.length} ${__('صنف')} · ${ago(o.minutes)}</span></span>
@@ -333,6 +356,8 @@
                 if (ca) { const o = data.orders.find(x => x.id === +ca.closest('[data-chg]').dataset.chg); return o && changeAct(o, ca.dataset.chgAct); }
                 const dv = e.target.closest('[data-rdeliver]'), rf = e.target.closest('[data-rrefund]');
                 if (dv || rf) { const o = data.orders.find(x => x.id === +(dv || rf).dataset[dv ? 'rdeliver' : 'rrefund']); return o && (dv ? deliver(o) : refundOrder(o)); }
+                const fl = e.target.closest('[data-rfloor]'), kd = e.target.closest('[data-rkind]');
+                if (fl || kd) { fl ? mapFloor = +fl.dataset.rfloor || null : mapKind = kd.dataset.rkind; return paintTables(); }
                 const t = e.target.closest('[data-rt]'), o = e.target.closest('[data-ro]');
                 if (t) {
                     const table = data.tables.find(x => x.id === +t.dataset.rt), order = table?.order_id && data.orders.find(x => x.id === table.order_id);

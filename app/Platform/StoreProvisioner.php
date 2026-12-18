@@ -17,8 +17,10 @@ use App\Models\Role;
 use App\Models\Subscription;
 use App\Models\TaxRate;
 use App\Models\User;
+use App\Services\DiningLayout;
 use App\Services\Medical;
 use App\Services\MessageCredits;
+use App\Services\ProductLibrary;
 use App\Services\UserInvitation;
 use App\Support\ActivityCatalog;
 use App\Support\AddonFit;
@@ -129,7 +131,7 @@ class StoreProvisioner
                 app(Medical::class)->starter($est, $branch, $kind);
             }
             // مكتبات المنتجات الجاهزة لنشاطه مفعّلة من البداية (TAS-3103)
-            app(\App\Services\ProductLibrary::class)->enableSuggested($est);
+            app(ProductLibrary::class)->enableSuggested($est);
             // تصنيفات البداية حسب النشاط (قالبه)، يعدّلها المالك لاحقًا
             foreach (Activity::starterCategories($kind) ?: ($food ? self::MENU_CATEGORIES : []) as $i => $name) {
                 Category::create(['establishment_id' => $est->id, 'name' => $name, 'sort' => $i + 1]);
@@ -162,11 +164,15 @@ class StoreProvisioner
         });
     }
 
-    /** تجهيز المطعم: الطاولات (والتصنيفات من قالب النشاط) */
+    /** تجهيز المطعم: الطابق الأرضي وقسم «الصالة» و10 طاولات، والفرع السحابي بلا صالة فلا طاولات (TAS-3616) */
     public static function diningTables(Establishment $est, Branch $branch): void
     {
+        if ($branch->isCloud()) {
+            return;
+        }
+        $section = DiningLayout::ensure($branch);
         foreach (range(1, 10) as $n) {
-            DiningTable::create(['establishment_id' => $est->id, 'branch_id' => $branch->id, 'name' => 'طاولة '.$n, 'area' => 'الصالة', 'seats' => 4, 'sort' => $n]);
+            DiningTable::create(DiningLayout::placeAttrs($section) + ['name' => 'طاولة '.$n, 'seats' => 4, 'min_seats' => 1, 'sort' => $n]);
         }
     }
 

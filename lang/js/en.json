@@ -1845,5 +1845,18 @@
     "من :n": "From :n",
     "بانتظار دفع العميل للفرق حتى :t": "Waiting for the customer to pay the difference until :t",
     "العميل يدفع الآن على شاشة العميل…": "The customer is paying on the customer screen…",
-    "أُرسل المبلغ إلى شاشة العميل. بانتظار العميل…": "Amount sent to the customer screen. Waiting for the customer…"
+    "أُرسل المبلغ إلى شاشة العميل. بانتظار العميل…": "Amount sent to the customer screen. Waiting for the customer…",
+    "عائلات": "Families",
+    "أفراد": "Individuals",
+    "مختلط": "Mixed",
+    "الطوابق": "Floors",
+    "بدون طابق": "No floor",
+    "لا تناسب عدد الأشخاص": "Doesn't fit the party size",
+    "لا توجد طاولات من هذا النوع في هذا الطابق.": "No tables of this type on this floor.",
+    ":n متاحة من :m": ":n of :m free",
+    "السعة": "Capacity",
+    "طاولة واحدة": "1 table",
+    "طاولتان": "2 tables",
+    ":n طاولات": ":n tables",
+    ":n طاولة": ":n tables"
 }

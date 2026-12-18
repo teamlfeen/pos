@@ -50,9 +50,13 @@ class Restaurant
 
     public function table(DiningTable $t, ?string $openOrder = null): array
     {
-        $t->loadMissing('branch:id,public_id');
+        $t->loadMissing('branch:id,public_id', 'floor', 'section');
 
-        return ['id' => $t->public_id, 'object' => 'dining_table', 'name' => $t->name, 'area' => $t->area, 'seats' => (int) $t->seats,
+        // الطابق والقسم والسعة والنوع (TAS-3616)، و«area» اسم القسم للتوافق مع التكاملات القائمة
+        return ['id' => $t->public_id, 'object' => 'dining_table', 'name' => $t->name, 'area' => $t->section?->name, 'seats' => (int) $t->seats,
+            'min_seats' => $t->min_seats ? (int) $t->min_seats : null, 'kind' => $t->effectiveKind(), 'shape' => $t->shape,
+            'floor' => $t->floor ? ['id' => $t->floor->public_id, 'name' => $t->floor->name, 'name_en' => $t->floor->name_en] : null,
+            'section' => $t->section ? ['id' => $t->section->public_id, 'name' => $t->section->name, 'name_en' => $t->section->name_en, 'kind' => $t->section->kind] : null,
             'branch' => $t->branch?->public_id, 'active' => (bool) $t->is_active, 'occupied' => $openOrder !== null, 'open_order' => $openOrder];
     }
 

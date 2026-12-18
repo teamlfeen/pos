@@ -50,7 +50,7 @@
     {{-- تابات الفواتير: أكثر من فاتورة مفتوحة على نفس الصندوق (Alt+N جديدة، Alt+1..8 تنقل) --}}
     @php
         $reqBtns = [
-            ...($restaurant ? [['onclick' => 'POS.tables()', 'title' => 'Alt+T', 'label' => __('الطاولات والطلبات'), 'badge' => '<span class="badge !px-1.5 tabular-nums" data-rest-count>0</span>']] : []),
+            ...($restaurant ? [['onclick' => 'POS.tables()', 'title' => 'Alt+T', 'label' => $restaurant['dining'] ? __('الطاولات والطلبات') : __('الطلبات المفتوحة'), 'badge' => '<span class="badge !px-1.5 tabular-nums" data-rest-count>0</span>']] : []),
             ['onclick' => 'POS.parked()', 'title' => 'F7', 'label' => __('الفواتير المعلقة'), 'badge' => '<span class="badge !px-1.5 tabular-nums" data-park-count>0</span>'],
             ['onclick' => 'POS.staffRequests()', 'title' => '', 'label' => __('طلبات الموظفين'), 'badge' => '<span class="badge !px-1.5 tabular-nums'.($requests->isNotEmpty() ? ' badge-warn' : '').'">'.$requests->count().'</span>'],
         ];

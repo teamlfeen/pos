@@ -4,7 +4,11 @@ namespace Database\Seeders;
 
 use App\Accounting\Budgets;
 use App\Accounting\Ledger;
+use App\Delivery\DeliveryApps;
 use App\Models\Activity;
+use App\Models\AddonEvent;
+use App\Models\AddonPrice;
+use App\Models\AddonSubscription;
 use App\Models\Branch;
 use App\Models\Brand;
 use App\Models\CashMovement;
@@ -13,17 +17,26 @@ use App\Models\Category;
 use App\Models\ChequeBook;
 use App\Models\CustomerGroup;
 use App\Models\CustomField;
+use App\Models\DeliveryChannel;
+use App\Models\DeliveryOrder;
 use App\Models\Department;
+use App\Models\DiningFloor;
+use App\Models\DiningSection;
 use App\Models\DiningTable;
+use App\Models\DiscountCategory;
+use App\Models\DiscountPartner;
+use App\Models\DiscountPlan;
 use App\Models\Employee;
 use App\Models\Establishment;
 use App\Models\FinancialAccount;
+use App\Models\Influencer;
 use App\Models\Invoice;
 use App\Models\KitchenStation;
 use App\Models\Location;
 use App\Models\LoyaltyTransaction;
 use App\Models\ModifierGroup;
 use App\Models\OnlineOrder;
+use App\Models\OnlinePayment;
 use App\Models\OnlineStore;
 use App\Models\Party;
 use App\Models\PaymentTerminal;
@@ -36,9 +49,11 @@ use App\Models\Product;
 use App\Models\Promotion;
 use App\Models\Purchase;
 use App\Models\RegisterSession;
+use App\Models\RentalItem;
 use App\Models\Role;
 use App\Models\SalesTarget;
 use App\Models\StockBatch;
+use App\Models\StoreBanner;
 use App\Models\Subscription;
 use App\Models\SubscriptionPayment;
 use App\Models\TaxRate;
@@ -50,34 +65,42 @@ use App\Services\AdvanceService;
 use App\Services\ChequeService;
 use App\Services\CustomerCollection;
 use App\Services\DigitalGoods;
+use App\Services\DiningLayout;
+use App\Services\DiscountCards;
+use App\Services\DisplayScreens;
 use App\Services\EndOfServiceService;
 use App\Services\FixedAssetService;
 use App\Services\GiftCardService;
 use App\Services\HrService;
 use App\Services\InvoiceRequestService;
 use App\Services\Loyalty;
+use App\Services\MenuOrdering;
 use App\Services\OnlineOrderService;
-use App\Services\StoreCarts;
-use App\Support\Addons;
 use App\Services\PartyAddressService;
 use App\Services\PartyVoucherService;
 use App\Services\PosApprovalService;
 use App\Services\PrepaymentService;
+use App\Services\ProductLibrary;
 use App\Services\PurchaseOrderService;
 use App\Services\PurchaseRequestService;
 use App\Services\PurchaseService;
 use App\Services\QuotationService;
 use App\Services\RegisterSessionService;
+use App\Services\RentalCatalog;
+use App\Services\Rentals;
 use App\Services\RestaurantOrders;
 use App\Services\SaleService;
 use App\Services\StockCountService;
 use App\Services\StockOrderService;
 use App\Services\StockService;
 use App\Services\StockTransferService;
+use App\Services\StoreCarts;
 use App\Services\TransferRequestService;
 use App\Services\VariantService;
 use App\Services\WorkOrderService;
+use App\Support\Addons;
 use App\Support\HijriSeasons;
+use App\Support\OptionPresets;
 use Carbon\Carbon;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -301,7 +324,7 @@ class DatabaseSeeder extends Seeder
 
         // مكتبات المنتجات الجاهزة (TAS-2978)، ومكتبة البقالة مفعّلة للمتجر التجريبي
         $this->call(ProductLibrarySeeder::class);
-        app(\App\Services\ProductLibrary::class)->enable($est->refresh(), \App\Models\ProductLibrary::where('key', 'grocery')->firstOrFail());
+        app(ProductLibrary::class)->enable($est->refresh(), \App\Models\ProductLibrary::where('key', 'grocery')->firstOrFail());
 
         // القيود التلقائية + المخزون الافتتاحي (أرصدة أُضيفت بدون حركات)
         app(Ledger::class)->rebuild($est->id);
@@ -354,21 +377,21 @@ class DatabaseSeeder extends Seeder
             'accounting' => ['model' => 'recurring', 'price_yearly' => 1200],
             'tourist' => ['model' => 'recurring', 'price_monthly' => 29, 'trial_days' => 7],
         ] as $key => $row) {
-            \App\Models\AddonPrice::query()->updateOrCreate(['addon_key' => $key], $row + ['price_once' => 0, 'price_monthly' => 0, 'price_yearly' => 0, 'trial_days' => 0]);
+            AddonPrice::query()->updateOrCreate(['addon_key' => $key], $row + ['price_once' => 0, 'price_monthly' => 0, 'price_yearly' => 0, 'trial_days' => 0]);
         }
         $n = 0;
         $pay = function (string $key, string $cycle, float $amount, $at, string $source = 'owner') use ($est, &$n) {
             $n++;
 
-            return \App\Models\OnlinePayment::create([
+            return OnlinePayment::create([
                 'establishment_id' => $est->id, 'purpose' => 'addon', 'addon_key' => $key, 'cycle' => $cycle, 'amount' => $amount, 'currency' => 'SAR',
                 'method' => 'card', 'recurring' => $source === 'renewal', 'merchant_reference' => 'ADD-DEMO-'.str_pad((string) $n, 4, '0', STR_PAD_LEFT),
                 'gateway_id' => 'DEMO'.$n, 'status' => 'paid', 'result_code' => '000.100.110', 'brand' => 'VISA', 'last4' => '1111',
                 'source' => $source, 'paid_at' => $at, 'created_at' => $at, 'updated_at' => $at,
             ]);
         };
-        $sub = fn (string $key, array $row) => \App\Models\AddonSubscription::query()->updateOrCreate(['establishment_id' => $est->id, 'addon_key' => $key], $row);
-        $log = fn (string $key, string $event, array $x) => \App\Models\AddonEvent::create(['establishment_id' => $est->id, 'addon_key' => $key, 'event' => $event] + $x);
+        $sub = fn (string $key, array $row) => AddonSubscription::query()->updateOrCreate(['establishment_id' => $est->id, 'addon_key' => $key], $row);
+        $log = fn (string $key, string $event, array $x) => AddonEvent::create(['establishment_id' => $est->id, 'addon_key' => $key, 'event' => $event] + $x);
 
         $p = $pay('hr', 'once', 990, now()->subDays(75));
         $sub('hr', ['cycle' => 'once', 'price' => 990, 'started_at' => $p->paid_at, 'ends_at' => null, 'auto_renew' => false]);
@@ -468,7 +491,7 @@ class DatabaseSeeder extends Seeder
             app(StockService::class)->move($register->location_id, $part, 200, 'manual_fill', null, $owner, (float) $part->cost);
         }
         // المنيو الإلكتروني بطرق الطلب الأربع
-        \App\Services\MenuOrdering::save($register->branch, [
+        MenuOrdering::save($register->branch, [
             'dine_in' => ['on' => true, 'minutes' => 15, 'timing' => 'now', 'seating' => ['families', 'individuals'], 'sessions' => ['open', 'private'], 'guests' => true, 'max_guests' => 12],
             'pickup' => ['on' => true, 'minutes' => 20, 'timing' => 'both'],
             'curbside' => ['on' => true, 'minutes' => 20, 'timing' => 'now', 'fields' => ['model' => 'required', 'color' => 'required', 'plate' => 'required', 'spot' => 'optional']],
@@ -479,6 +502,7 @@ class DatabaseSeeder extends Seeder
             'schedule' => ['slot' => 30, 'days' => 3, 'lead' => 30, 'capacity' => 6, 'hours' => true],
             'lat' => 24.7743, 'lng' => 46.6389,
         ]);
+        $this->seedDiningLayout($register->branch);
         $table = DiningTable::where(['branch_id' => $register->branch_id, 'name' => 'طاولة 3'])->first();
         $orders = app(RestaurantOrders::class);
         $orders->save($owner, $register, ['service' => 'dine_in', 'table_id' => $table->id, 'guests' => 4, 'total' => 159, 'items' => [
@@ -863,7 +887,7 @@ class DatabaseSeeder extends Seeder
         // شاشة عرض إعلانية للتجربة (TAS-3379): ترحيب، وعرض الإلكترونيات، وقائمة أسعار، ونص ترويجي
         $branch = Branch::where('establishment_id', $est->id)->orderBy('id')->first();
         if ($branch) {
-            $screen = \App\Services\DisplayScreens::create($est, $branch, ['name' => 'شاشة الواجهة', 'orientation' => 'landscape', 'lang' => 'both', 'theme' => 'dark']);
+            $screen = DisplayScreens::create($est, $branch, ['name' => 'شاشة الواجهة', 'orientation' => 'landscape', 'lang' => 'both', 'theme' => 'dark']);
             $promo = Promotion::where('establishment_id', $est->id)->where('name', 'خصم الإلكترونيات 10%')->value('id');
             $screen->slides()->createMany([
                 ['type' => 'promotion', 'seconds' => 10, 'sort' => 2, 'config' => ['promotion_id' => $promo]],
@@ -1305,7 +1329,7 @@ class DatabaseSeeder extends Seeder
             'name' => 'حذاء رياضي', 'price' => 239, 'cost' => 130, 'unit' => 'زوج',
         ]);
         app(VariantService::class)->saveOptions($shoe, [['name' => 'اللون', 'values' => ['أسود', 'أبيض', 'رمادي']], ['name' => 'المقاس', 'values' => ['40', '41', '42', '43', '44']]]);
-        $shoe->forceFill(['size_guide' => \App\Support\OptionPresets::guide('shoes')])->save(); // دليل المقاسات (TAS-2872)
+        $shoe->forceFill(['size_guide' => OptionPresets::guide('shoes')])->save(); // دليل المقاسات (TAS-2872)
         foreach ($shoe->variants()->get() as $i => $v) {
             $v->barcodes()->create(['establishment_id' => $est->id, 'barcode' => '62820000'.str_pad((string) ($i + 1), 5, '0', STR_PAD_LEFT)]);
             if ($v->variant_values['المقاس'] === '44') {
@@ -1755,19 +1779,34 @@ class DatabaseSeeder extends Seeder
      * تطبيقات التوصيل (TAS-3065) في مطعم التجربة: هنقرستيشن وجاهز وكيتا عن طريق Deliverect ونينجا بالربط المباشر (حسابات تجربة لا تتصل بالمنصات)،
      * وطلبات بكل الحالات: جديد، وجديد بصنف غير مربوط، وقيد التحضير في المطبخ، وجاهز، ومستلمة بفواتيرها على حسابات المستحقات.
      */
+    /** صالة المطعم التجريبي (TAS-3616): الجلسات الخارجية في الأرضي، وطابق أول فيه قسم للعائلات وآخر للأفراد */
+    private function seedDiningLayout(Branch $branch): void
+    {
+        $hall = DiningLayout::ensure($branch);
+        $hall->update(['name_en' => 'Main hall']);
+        $hall->floor->update(['name_en' => 'Ground floor']);
+        $section = fn ($floor, $name, $en, $kind, $sort) => DiningSection::create(['establishment_id' => $branch->establishment_id, 'branch_id' => $branch->id,
+            'dining_floor_id' => $floor->id, 'name' => $name, 'name_en' => $en, 'kind' => $kind, 'sort' => $sort]);
+        $outdoor = $section($hall->floor, 'الجلسات الخارجية', 'Outdoor', 'mixed', 2);
+        DiningLayout::bulk($outdoor, 'O', 1, 4, ['min_seats' => 2, 'seats' => 4, 'shape' => 'round']);
+        $first = DiningFloor::create(['establishment_id' => $branch->establishment_id, 'branch_id' => $branch->id, 'name' => 'الطابق الأول', 'name_en' => 'First floor', 'sort' => 2]);
+        DiningLayout::bulk($section($first, 'قسم العائلات', 'Family section', 'families', 1), 'F', 1, 6, ['min_seats' => 3, 'seats' => 8, 'shape' => 'booth']);
+        DiningLayout::bulk($section($first, 'قسم الأفراد', 'Individuals', 'individuals', 2), 'S', 1, 4, ['min_seats' => 1, 'seats' => 2, 'shape' => 'square']);
+    }
+
     private function seedDeliveryApps(User $owner, CashRegister $register, array $ids): void
     {
-        $apps = app(\App\Delivery\DeliveryApps::class);
+        $apps = app(DeliveryApps::class);
         if (! $register->openSession) {
-            app(\App\Services\RegisterSessionService::class)->open($register, 0, $owner);
+            app(RegisterSessionService::class)->open($register, 0, $owner);
             $register->load('openSession');
         }
         $channels = [];
         foreach ([['hungerstation', 'deliverect', 'CL-HS-0412', 20, false], ['jahez', 'deliverect', 'CL-JZ-0412', 18, false], ['keeta', 'deliverect', 'CL-KT-0412', 15, false], ['ninja', 'direct', 'NJ-7781', 17, true]] as [$platform, $connector, $ref, $rate, $auto]) {
-            $account = FinancialAccount::create(['establishment_id' => $owner->establishment_id, 'type' => 'delivery', 'name' => 'مستحقات '.\App\Models\DeliveryChannel::PLATFORMS[$platform], 'is_active' => true]);
-            $channels[$platform] = \App\Models\DeliveryChannel::create([
+            $account = FinancialAccount::create(['establishment_id' => $owner->establishment_id, 'type' => 'delivery', 'name' => 'مستحقات '.DeliveryChannel::PLATFORMS[$platform], 'is_active' => true]);
+            $channels[$platform] = DeliveryChannel::create([
                 'establishment_id' => $owner->establishment_id, 'branch_id' => $register->branch_id, 'platform' => $platform, 'connector' => $connector, 'store_ref' => $ref,
-                'credentials' => ['demo' => true] + ($connector === 'direct' ? ['secret' => \Illuminate\Support\Str::random(40)] : ['client_id' => 'demo-client', 'account_id' => 'demo-account', 'location_id' => 'demo-location', 'sandbox' => true]),
+                'credentials' => ['demo' => true] + ($connector === 'direct' ? ['secret' => Str::random(40)] : ['client_id' => 'demo-client', 'account_id' => 'demo-account', 'location_id' => 'demo-location', 'sandbox' => true]),
                 'financial_account_id' => $account->id, 'commission_rate' => $rate, 'prep_minutes' => 20, 'auto_accept' => $auto, 'last_order_at' => now(),
             ]);
         }
@@ -1776,7 +1815,7 @@ class DatabaseSeeder extends Seeder
             $c = $channels[$platform];
             $items = $apps->map($c, array_map(fn ($l) => ['external_id' => $l[0], 'name' => $l[1], 'quantity' => (float) $l[2], 'price' => (float) $l[3], 'remark' => $l[4] ?? null], $lines));
             $subtotal = array_sum(array_map(fn ($l) => $l[2] * $l[3], $lines));
-            $o = \App\Models\DeliveryOrder::create([
+            $o = DeliveryOrder::create([
                 'establishment_id' => $c->establishment_id, 'branch_id' => $c->branch_id, 'delivery_channel_id' => $c->id, 'platform' => $platform,
                 'external_id' => 'demo-'.(++$n), 'display_id' => $display, 'customer_name' => $customer, 'address' => 'حي الملقا، الرياض', 'items' => $items,
                 'subtotal' => $subtotal, 'discount' => $discount, 'total' => $subtotal - $discount, 'paid' => true,
@@ -1811,11 +1850,11 @@ class DatabaseSeeder extends Seeder
     /** بطاقات الخصم (TAS-2984): الفئات الجاهزة، وخطتان، وشركاء بفروع في الرياض وجدة ومزايا متنوعة، وبطاقات واستخدامات */
     private function seedDiscountCards(Establishment $est, User $owner): void
     {
-        $svc = app(\App\Services\DiscountCards::class);
+        $svc = app(DiscountCards::class);
         $svc->starter($est);
-        $cat = fn (string $name) => \App\Models\DiscountCategory::where('establishment_id', $est->id)->where('name', $name)->value('id');
+        $cat = fn (string $name) => DiscountCategory::where('establishment_id', $est->id)->where('name', $name)->value('id');
         $plans = collect([['فردية', 'Single', 12, 199, 1], ['عائلية', 'Family', 12, 449, 4]])->map(function ($p, $i) use ($est, $svc) {
-            $plan = \App\Models\DiscountPlan::create(['establishment_id' => $est->id, 'name' => $p[0], 'name_en' => $p[1], 'months' => $p[2], 'price' => $p[3], 'members' => $p[4], 'sort' => $i]);
+            $plan = DiscountPlan::create(['establishment_id' => $est->id, 'name' => $p[0], 'name_en' => $p[1], 'months' => $p[2], 'price' => $p[3], 'members' => $p[4], 'sort' => $i]);
             $svc->syncProduct($plan);
 
             return $plan;
@@ -1836,8 +1875,8 @@ class DatabaseSeeder extends Seeder
         ];
         $made = [];
         foreach ($partners as $i => [$name, $en, $category, $headline, $about, $branches, $benefits]) {
-            $p = \App\Models\DiscountPartner::create(['establishment_id' => $est->id, 'discount_category_id' => $cat($category), 'name' => $name, 'name_en' => $en,
-                'slug' => \App\Services\DiscountCards::slug($est->id, $en), 'headline' => $headline, 'description' => $about, 'phone' => '05'.str_pad((string) (50000000 + $i * 1111111), 8, '0', STR_PAD_LEFT),
+            $p = DiscountPartner::create(['establishment_id' => $est->id, 'discount_category_id' => $cat($category), 'name' => $name, 'name_en' => $en,
+                'slug' => DiscountCards::slug($est->id, $en), 'headline' => $headline, 'description' => $about, 'phone' => '05'.str_pad((string) (50000000 + $i * 1111111), 8, '0', STR_PAD_LEFT),
                 'is_featured' => $i < 2, 'sort' => $i]);
             foreach ($branches as [$bn, $city, $district, $lat, $lng]) {
                 $p->branches()->create(['name' => 'فرع '.$bn, 'city' => $city, 'district' => $district, 'lat' => $lat, 'lng' => $lng, 'hours' => 'يوميًا 9 ص – 11 م']);
@@ -1909,7 +1948,7 @@ class DatabaseSeeder extends Seeder
             ['name' => 'السلة', 'placement' => 'cart', 'target_type' => 'none', 'image' => $image(1600, 260, ...$light), 'title' => 'أضف 50 ر.س واحصل على توصيل مجاني', 'title_en' => 'Add SAR 50 for free delivery'],
         ];
         foreach ($rows as $i => $r) {
-            \App\Models\StoreBanner::create($r + ['online_store_id' => $store->id, 'sort' => $i, 'impressions' => 120 + $i * 37, 'clicks' => 9 + $i * 3]);
+            StoreBanner::create($r + ['online_store_id' => $store->id, 'sort' => $i, 'impressions' => 120 + $i * 37, 'clicks' => 9 + $i * 3]);
         }
     }
 
@@ -1917,9 +1956,9 @@ class DatabaseSeeder extends Seeder
     {
         $tz = config('app.display_timezone');
         $make = function (string $name, string $code, float $pct, string $type, float $value, array $accounts) use ($est, $owner) {
-            $promo = \App\Models\Promotion::create(['establishment_id' => $est->id, 'name' => 'كود المؤثر '.$name, 'code' => $code, 'type' => 'percent', 'value' => $pct, 'scope' => 'all', 'is_active' => true, 'created_by' => $owner->id]);
+            $promo = Promotion::create(['establishment_id' => $est->id, 'name' => 'كود المؤثر '.$name, 'code' => $code, 'type' => 'percent', 'value' => $pct, 'scope' => 'all', 'is_active' => true, 'created_by' => $owner->id]);
 
-            return \App\Models\Influencer::create(['establishment_id' => $est->id, 'name' => $name, 'phone' => '0550000'.random_int(100, 999), 'accounts' => $accounts,
+            return Influencer::create(['establishment_id' => $est->id, 'name' => $name, 'phone' => '0550000'.random_int(100, 999), 'accounts' => $accounts,
                 'ref' => strtolower($code), 'promotion_id' => $promo->id, 'commission_type' => $type, 'commission_value' => $value, 'is_active' => true]);
         };
         $noura = $make('نورة القحطاني', 'NOURA10', 10, 'percent', 8, ['snapchat' => '@noura.q', 'instagram' => '@noura.q']);
@@ -1927,10 +1966,10 @@ class DatabaseSeeder extends Seeder
         $start = now($tz)->subDays(6)->toDateString();
         $noura->campaigns()->create(['name' => 'سناب الأسبوع', 'starts_on' => $start, 'ends_on' => now($tz)->addDay()->toDateString(), 'ad_cost' => 300, 'target_roas' => 2]);
         $fahad->campaigns()->create(['name' => 'مراجعة تيك توك', 'starts_on' => $start, 'ends_on' => now($tz)->toDateString(), 'ad_cost' => 5000, 'target_roas' => 3]);
-        $ids = \App\Models\Invoice::where('establishment_id', $est->id)->where('kind', 'sale')->where('status', 'issued')
+        $ids = Invoice::where('establishment_id', $est->id)->where('kind', 'sale')->where('status', 'issued')
             ->where('issued_at', '>=', now()->subDays(6))->orderBy('id')->pluck('id');
-        \App\Models\Invoice::whereIn('id', $ids->filter(fn ($id, $k) => $k % 4 === 0))->update(['influencer_id' => $noura->id]);
-        \App\Models\Invoice::whereIn('id', $ids->filter(fn ($id, $k) => $k % 9 === 1))->update(['influencer_id' => $fahad->id]);
+        Invoice::whereIn('id', $ids->filter(fn ($id, $k) => $k % 4 === 0))->update(['influencer_id' => $noura->id]);
+        Invoice::whereIn('id', $ids->filter(fn ($id, $k) => $k % 9 === 1))->update(['influencer_id' => $fahad->id]);
         foreach (range(0, 6) as $d) {
             DB::table('influencer_visits')->insert([
                 ['influencer_id' => $noura->id, 'day' => now($tz)->subDays($d)->toDateString(), 'visits' => 20 + $d * 7],
@@ -1947,15 +1986,15 @@ class DatabaseSeeder extends Seeder
         if (! $register || $customers->count() < 4) {
             return;
         }
-        $rentals = app(\App\Services\Rentals::class);
+        $rentals = app(Rentals::class);
         // كل معدة صنف في المخزون (TAS-3019): بطاقة بوصف ومواصفات، والملحقات المقترحة تُربط بعد الإنشاء
         $item = function (array $d, array $serials = [], ?string $desc = null, array $specs = []) use ($est, $rentals) {
-            $i = \App\Models\RentalItem::create($d + ['establishment_id' => $est->id, 'tracking' => $serials ? 'serial' : 'quantity', 'quantity' => $serials ? count($serials) : ($d['quantity'] ?? 1)]);
+            $i = RentalItem::create($d + ['establishment_id' => $est->id, 'tracking' => $serials ? 'serial' : 'quantity', 'quantity' => $serials ? count($serials) : ($d['quantity'] ?? 1)]);
             foreach ($serials as $s) {
                 $i->units()->create(['serial' => $s]);
             }
             $rentals->productFor($i);
-            \App\Services\RentalCatalog::card($i)->update(['description' => $desc, 'specs' => \App\Models\Product::cleanSpecs(array_map(fn ($r) => ['label' => $r[0], 'value' => $r[1], 'label_en' => $r[2] ?? '', 'value_en' => $r[3] ?? ''], $specs))]);
+            RentalCatalog::card($i)->update(['description' => $desc, 'specs' => Product::cleanSpecs(array_map(fn ($r) => ['label' => $r[0], 'value' => $r[1], 'label_en' => $r[2] ?? '', 'value_en' => $r[3] ?? ''], $specs))]);
 
             return $i;
         };
@@ -1969,8 +2008,8 @@ class DatabaseSeeder extends Seeder
             'خلاطة خرسانة كهربائية على عجلات لأعمال الصب الصغيرة والمتوسطة.', [['السعة', '350 لترًا', 'Capacity', '350 L'], ['المحرك', '2.2 كيلوواط', 'Motor', '2.2 kW']]);
         $cable = $item(['name' => 'كابل تمديد 25م', 'name_en' => '25 m extension cable', 'category' => 'مولدات وكهرباء', 'quantity' => 12, 'rate_day' => 15, 'rate_week' => 60, 'deposit' => 50, 'replacement_value' => 250], [],
             'كابل نحاسي مقاوم للماء ببكرة ومقابس صناعية.', [['الطول', '25 م', 'Length', '25 m'], ['المقطع', '3×2.5 مم²', 'Cross-section', '3×2.5 mm²']]);
-        \App\Services\RentalCatalog::syncAccessories($gen, [$cable->id]);
-        \App\Services\RentalCatalog::syncAccessories($mixer, [$cable->id]);
+        RentalCatalog::syncAccessories($gen, [$cable->id]);
+        RentalCatalog::syncAccessories($mixer, [$cable->id]);
         $tent = $item(['name' => 'خيمة مناسبات 10×20م', 'name_en' => '10×20 m event tent', 'category' => 'خيام ومظلات', 'quantity' => 6, 'rate_day' => 900, 'rate_week' => 5000, 'deposit' => 1500, 'replacement_value' => 22000]);
         $item(['name' => 'كرسي أفراح مذهّب', 'name_en' => 'Gold banquet chair', 'category' => 'كراسي وطاولات', 'quantity' => 400, 'rate_day' => 6, 'rate_week' => 30, 'deposit' => 10, 'replacement_value' => 120]);
 

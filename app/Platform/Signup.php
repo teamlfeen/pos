@@ -6,6 +6,7 @@ use App\Mail\SignupVerify;
 use App\Models\Activity;
 use App\Models\Branch;
 use App\Models\Category;
+use App\Models\DiningFloor;
 use App\Models\DiningTable;
 use App\Models\Establishment;
 use App\Models\ModifierGroup;
@@ -278,6 +279,9 @@ class Signup
             }
             if (($setup['site_type'] ?? 'store') === 'cloud') {
                 Branch::query()->where('establishment_id', $owner->establishment_id)->update(['site_type' => 'cloud']);
+                // المطبخ السحابي بلا صالة: لا طاولات ولا طوابق (TAS-3616)
+                DiningTable::query()->where('establishment_id', $owner->establishment_id)->delete();
+                DiningFloor::query()->where('establishment_id', $owner->establishment_id)->delete();
             }
             if ($req->setup_method === 'ai' && filled($req->description)) {
                 self::applyAdvice($owner->establishment, SetupAdvisor::analyze($req->description), $setup, $req);
@@ -306,6 +310,7 @@ class Signup
         }
         if ($food && ($setup['site_type'] ?? 'store') === 'cloud') {
             DiningTable::query()->where('establishment_id', $est->id)->delete();
+            DiningFloor::query()->where('establishment_id', $est->id)->delete(); // وأقسامها معها
         }
         if ($advice['categories']) {
             Category::query()->where('establishment_id', $est->id)->delete();

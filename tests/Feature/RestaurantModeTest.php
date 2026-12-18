@@ -6,6 +6,7 @@ use App\Http\Controllers\ReportController;
 use App\Models\Activity;
 use App\Models\CashRegister;
 use App\Models\Category;
+use App\Models\DiningSection;
 use App\Models\DiningTable;
 use App\Models\Establishment;
 use App\Models\Invoice;
@@ -19,6 +20,7 @@ use App\Models\Product;
 use App\Models\RestaurantOrder;
 use App\Models\Role;
 use App\Models\User;
+use App\Platform\ActivityAccess;
 use App\Reports\ReportContext;
 use App\Reports\Sales\SalesByService;
 use App\Services\RegisterSessionService;
@@ -48,7 +50,7 @@ class RestaurantModeTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        \App\Platform\ActivityAccess::saveDefaults(false, [], false); // تعديل النشاط المباشر؛ القفل بطلب في ActivityChangesTest (TAS-3141)
+        ActivityAccess::saveDefaults(false, [], false); // تعديل النشاط المباشر؛ القفل بطلب في ActivityChangesTest (TAS-3141)
         $this->signup('restaurant', 'chef@food.test')->assertRedirect(route('onboarding', 'identity'));
         auth()->logout();
         $this->owner = User::where('email', 'chef@food.test')->first();
@@ -361,12 +363,13 @@ class RestaurantModeTest extends TestCase
     {
         $branch = $this->register->branch_id;
         $this->actingAs($this->owner)->get(route('restaurant.tables.index'))->assertOk()->assertSee('طاولة 10')->assertSee('الصالة');
-        $this->actingAs($this->owner)->post(route('restaurant.tables.store'), ['branch_id' => $branch, 'name' => 'طاولة', 'area' => 'الجلسات الخارجية', 'seats' => 6, 'count' => 3])->assertSessionHasNoErrors();
-        $this->assertEquals(['طاولة 11', 'طاولة 12', 'طاولة 13'], DiningTable::where(['branch_id' => $branch, 'area' => 'الجلسات الخارجية'])->orderBy('sort')->pluck('name')->all());
-        $this->actingAs($this->owner)->post(route('restaurant.tables.store'), ['branch_id' => $branch, 'name' => 'ركن العائلة', 'seats' => 8])->assertSessionHasNoErrors();
+        $section = DiningSection::where('branch_id', $branch)->firstOrFail();
+        $this->actingAs($this->owner)->post(route('restaurant.tables.bulk'), ['dining_section_id' => $section->id, 'prefix' => 'طاولة', 'from' => 11, 'to' => 13, 'seats' => 6])->assertSessionHasNoErrors();
+        $this->assertEquals(['طاولة 11', 'طاولة 12', 'طاولة 13'], DiningTable::where(['branch_id' => $branch, 'seats' => 6])->orderBy('sort')->pluck('name')->all());
+        $this->actingAs($this->owner)->post(route('restaurant.tables.store'), ['dining_section_id' => $section->id, 'name' => 'ركن العائلة', 'seats' => 8])->assertSessionHasNoErrors();
 
         $t = DiningTable::where('name', 'ركن العائلة')->firstOrFail();
-        $this->actingAs($this->owner)->put(route('restaurant.tables.update', $t), ['name' => 'ركن العائلات', 'seats' => 10, 'is_active' => 0])->assertSessionHasNoErrors();
+        $this->actingAs($this->owner)->put(route('restaurant.tables.update', $t), ['dining_section_id' => $section->id, 'name' => 'ركن العائلات', 'seats' => 10, 'is_active' => 0])->assertSessionHasNoErrors();
         $this->assertSame(['ركن العائلات', 10, false], [$t->fresh()->name, $t->fresh()->seats, $t->fresh()->is_active]);
 
         // الطاولة المشغولة لا تُحذف
@@ -379,7 +382,7 @@ class RestaurantModeTest extends TestCase
         // فرع منشأة أخرى ممنوع
         $other = Establishment::where('name', '!=', $this->owner->establishment->name)->first();
         $otherBranch = $other->branches()->first();
-        $this->actingAs($this->owner)->post(route('restaurant.tables.store'), ['branch_id' => $otherBranch->id, 'name' => 'x', 'seats' => 2])->assertNotFound();
+        $this->actingAs($this->owner)->post(route('restaurant.tables.floors.store'), ['branch_id' => $otherBranch->id, 'name' => 'x'])->assertNotFound();
         $this->assertTrue(Activity::where(['establishment_id' => $this->owner->establishment_id, 'mode' => 'restaurant'])->exists());
     }
 

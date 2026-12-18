@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Activity;
 use App\Models\User;
 use App\Platform\PosControls;
+use App\Services\DiningLayout;
 
 /**
  * أقسام القائمة الجانبية وعناصرها كما يراها المستخدم (الصلاحيات والإضافات المفعّلة)، مشتركة بين واجهة الويب وتطبيق التاجر (TAS-3384).
@@ -62,7 +63,8 @@ class Navigation
             'المطعم والمنيو' => [
                 ['menu-settings.index', 'المنيو الإلكتروني', 'M6 3h12v18H6zM9 7h6M9 11h6M9 15h3', $menu && $u->can('settings')],
                 ['menu-settings.design', 'تصميم المنيو', 'M4 20l4-1 11-11-3-3L5 16zM14 6l3 3M4 4h6M4 8h3', $food && $u->can('settings')],
-                ['restaurant.tables.index', 'الطاولات', 'M4 10h16M6 10v10M18 10v10M8 6h8', $food && $u->can('settings')],
+                // للفرع الذي فيه صالة فقط، والمطبخ السحابي بلا طاولات (TAS-3616)
+                ['restaurant.tables.index', 'الطاولات', 'M4 10h16M6 10v10M18 10v10M8 6h8', $food && $u->can('settings') && DiningLayout::branches($u->establishment_id)->where('is_active', true)->exists()],
                 ['restaurant.stations.index', 'أقسام المطبخ', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h16v7H4z', $food && $u->can('settings')],
                 ['restaurant.modifiers.index', 'إضافات الأصناف', 'M12 5v14M5 12h14M4 4h4M16 20h4', $food && $u->can('settings')],
                 ['restaurant.delivery-apps.index', 'تطبيقات التوصيل', 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 100-4 2 2 0 000 4zM17 19a2 2 0 100-4 2 2 0 000 4z', $food && $u->can('settings')],

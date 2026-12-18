@@ -27,7 +27,7 @@ class MenuReceipt
             $r->status === MenuPayments::UNPAID => self::payOpen($r) ? ['unpaid', __('بانتظار الدفع')] : ['expired', __('انتهت مهلة الدفع')],
             $r->status === 'rejected' && ! $r->handled_by && $r->pay_request_id => ['rejected', __('لم يكتمل الدفع')],
             // رفض العميل اقتراح المطعم فأُلغي الطلب (TAS-3403): الإلغاء منه لا من المطعم
-            ($r->status === 'rejected' || $o?->status === 'cancelled') && \App\Services\MenuOrderChanges::cancelledByCustomer($r) => ['rejected', __('أُلغي الطلب برفضك التعديل')],
+            ($r->status === 'rejected' || $o?->status === 'cancelled') && MenuOrderChanges::cancelledByCustomer($r) => ['rejected', __('أُلغي الطلب برفضك التعديل')],
             $r->status === 'rejected' || $o?->status === 'cancelled' => ['rejected', __('اعتذر المطعم عن الطلب')],
             $o?->status === 'paid' => ['paid', __('مدفوع ومكتمل')],
             $ready => ['ready', match ($r->service) {
@@ -122,7 +122,7 @@ class MenuReceipt
             'number' => $r->restaurantOrder?->number, 'ref' => self::ref($r), 'state' => $state, 'stateLabel' => $stateLabel,
             'method' => MenuOrdering::requestLabel($r), 'at' => $at ? MenuOrdering::dayLabel($at, $r->created_at->tz($tz)).' '.$at->format('H:i') : null,
             'placed' => $r->created_at->tz($tz),
-            'table' => $r->diningTable ? TableMenuController::tableName($r->diningTable) : null, 'guests' => $r->guests,
+            'table' => $r->diningTable ? TableMenuController::tableLabel($r->diningTable) : null, 'guests' => $r->guests,
             'details' => array_filter([
                 __('الاسم') => $c['name'] ?? null, __('الجوال') => $c['phone'] ?? null,
                 __('الجلوس') => implode(' · ', array_filter([$c['seating'] ?? null, $c['session'] ?? null])) ?: null,

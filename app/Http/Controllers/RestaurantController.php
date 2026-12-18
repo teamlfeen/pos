@@ -13,6 +13,7 @@ use App\Models\Product;
 use App\Models\RestaurantOrder;
 use App\Models\SoldOutItem;
 use App\Models\TableRequest;
+use App\Services\DiningLayout;
 use App\Services\MenuOrderChanges;
 use App\Services\MenuPayments;
 use App\Services\RestaurantOrders;
@@ -41,8 +42,9 @@ class RestaurantController extends Controller
             ->where(['branch_id' => $register->branch_id, 'status' => 'open'])->whereNull('online_order_id')->whereNull('delivery_order_id')->orderBy('created_at')->get();
 
         return response()->json([
-            'tables' => DiningTable::query()->where(['branch_id' => $register->branch_id, 'is_active' => true])->orderBy('sort')->orderBy('id')
-                ->get(['id', 'name', 'area', 'seats'])->map(fn ($t) => $t->only('id', 'name', 'area', 'seats') + ['order_id' => ($o = $orders->firstWhere('dining_table_id', $t->id))?->id, 'order_key' => $o?->public_id]),
+            // الطابق والقسم والسعة والنوع لمخطط الطاولات (TAS-3616)، والفرع السحابي بلا صالة فبلا طاولات
+            'tables' => (DiningLayout::hasDining($register->branch) ? DiningLayout::tables($register->branch) : collect())
+                ->map(fn ($t) => DiningLayout::payload($t) + ['order_id' => ($o = $orders->firstWhere('dining_table_id', $t->id))?->id, 'order_key' => $o?->public_id])->values(),
             'orders' => $orders->map(fn ($o) => self::payload($o)),
             'sold_out' => SoldOutItem::ids($register->branch_id),
             // طلبات الضيوف من رمز QR الطاولة بانتظار التأكيد، والاستدعاءات
@@ -117,10 +119,10 @@ class RestaurantController extends Controller
         if ($request->boolean('menu')) {
             $cards = collect([['name' => __('قائمة الطعام'), 'area' => $branch->name, 'qr' => Barcode::qrDataUri($branch->menuUrl(), 320, true), 'hint' => __('امسح الرمز لعرض القائمة'), 'small' => __('الأسعار والإضافات والأصناف المتاحة اليوم')]]);
         } else {
-            $tables = $branch->diningTables()->where('is_active', true)->when($request->integer('table'), fn ($q, $id) => $q->whereKey($id))->orderBy('sort')->orderBy('id')->get();
+            $tables = DiningLayout::tables($branch)->when($request->integer('table'), fn ($c, $id) => $c->where('id', $id))->values();
             abort_if($tables->isEmpty(), 404);
             $hint = TableRequests::ordering($branch) ? __('امسح الرمز لتطلب من القائمة') : __('امسح الرمز لعرض القائمة');
-            $cards = $tables->map(fn ($t) => ['table' => true, 'name' => $t->name, 'area' => $t->area, 'qr' => Barcode::qrDataUri($t->menuUrl(), 320, true), 'hint' => $hint, 'small' => __('وتستدعي النادل أو تطلب الحساب من جوالك')]);
+            $cards = $tables->map(fn ($t) => ['table' => true, 'name' => $t->name, 'area' => $t->place(), 'qr' => Barcode::qrDataUri($t->menuUrl(), 320, true), 'hint' => $hint, 'small' => __('وتستدعي النادل أو تطلب الحساب من جوالك')]);
         }
 
         return view('restaurant.qr', ['branch' => $branch, 'est' => $est, 'logo' => InvoiceTerms::for($est)['logo'], 'cards' => $cards]);
@@ -261,59 +263,6 @@ class RestaurantController extends Controller
         ]);
     }
 
-    public function tables(Request $request): View
-    {
-        $user = $request->user();
-        $branches = Branch::with(['activity:id,mode', 'diningTables' => fn ($q) => $q->with('openOrder:id,public_id,dining_table_id,number,total,created_at')->orderBy('sort')->orderBy('id')])
-            ->where('establishment_id', $user->establishment_id)->whereIn('id', $user->branchIds())->orderBy('name')->get();
-
-        return view('restaurant.tables', ['branches' => $branches, 'branchId' => $request->integer('branch') ?: $branches->first(fn ($b) => $b->activity?->mode === 'restaurant')?->id ?? $branches->first()?->id]);
-    }
-
-    /** إضافة طاولة، أو مجموعة مرقّمة دفعة واحدة (من رقم إلى رقم) */
-    public function storeTable(Request $request): RedirectResponse
-    {
-        $data = $this->tableData($request, true);
-        $branch = $this->branch($request, (int) $data['branch_id']);
-        $count = max(1, min(100, (int) ($data['count'] ?? 1)));
-        $sort = (int) DiningTable::query()->where('branch_id', $branch->id)->max('sort');
-        if ($count === 1) {
-            DiningTable::create(['establishment_id' => $branch->establishment_id, 'branch_id' => $branch->id, 'sort' => $sort + 1] + collect($data)->only('name', 'area', 'seats')->all());
-        } else {
-            // الاسم بادئة والأرقام تكمل بعد آخر طاولة بالاسم نفسه: «طاولة 11»، «طاولة 12»…
-            $prefix = trim($data['name']);
-            $taken = DiningTable::query()->where('branch_id', $branch->id)->pluck('name')->all();
-            for ($n = 1, $made = 0; $made < $count; $n++) {
-                if (in_array("$prefix $n", $taken, true)) {
-                    continue;
-                }
-                DiningTable::create(['establishment_id' => $branch->establishment_id, 'branch_id' => $branch->id, 'name' => "$prefix $n", 'area' => $data['area'] ?? null, 'seats' => $data['seats'], 'sort' => $sort + ++$made]);
-            }
-        }
-
-        return redirect()->route('restaurant.tables.index', ['branch' => $branch->id])->with('status', $count === 1 ? __('أُضيفت الطاولة.') : __('أُضيفت :n طاولة.', ['n' => $count]));
-    }
-
-    public function updateTable(Request $request, DiningTable $table): RedirectResponse
-    {
-        $this->branch($request, $table->branch_id);
-        $data = $this->tableData($request, false);
-        $table->update(collect($data)->only('name', 'area', 'seats', 'sort')->all() + ['is_active' => $request->boolean('is_active', true)]);
-
-        return redirect()->route('restaurant.tables.index', ['branch' => $table->branch_id])->with('status', __('حُفظت الطاولة.'));
-    }
-
-    public function destroyTable(Request $request, DiningTable $table): RedirectResponse
-    {
-        $this->branch($request, $table->branch_id);
-        if ($table->openOrder()->exists()) {
-            return back()->with('error', __('على الطاولة طلب مفتوح. ادفعه أو انقله أولًا.'));
-        }
-        RestaurantOrder::query()->where('dining_table_id', $table->id)->exists() ? $table->update(['is_active' => false]) : $table->delete();
-
-        return back()->with('status', __('حُذفت الطاولة.'));
-    }
-
     public static function payload(RestaurantOrder $o): array
     {
         return [
@@ -403,18 +352,6 @@ class RestaurantController extends Controller
         }
 
         return $data;
-    }
-
-    private function tableData(Request $request, bool $new): array
-    {
-        return $request->validate([
-            'branch_id' => [$new ? 'required' : 'nullable', 'integer'],
-            'name' => ['required', 'string', 'max:50'],
-            'area' => ['nullable', 'string', 'max:60'],
-            'seats' => ['required', 'integer', 'min:1', 'max:100'],
-            'sort' => ['nullable', 'integer', 'min:0', 'max:100000'],
-            'count' => ['nullable', 'integer', 'min:1', 'max:100'],
-        ], [], ['name' => __('اسم الطاولة'), 'area' => __('المنطقة'), 'seats' => __('عدد المقاعد'), 'count' => __('العدد')]);
     }
 
     protected function register(Request $request, int $id): CashRegister

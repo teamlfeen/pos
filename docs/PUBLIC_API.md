@@ -370,7 +370,7 @@ curl -X POST https://<النطاق>/api/public/v1/invoices \
 | GET | `/kitchen-tickets` | `restaurant:read` |
 | POST | `/kitchen-tickets/{id}/advance` | `restaurant:write` |
 
-- الطاولة فيها `occupied` و`open_order` (الطلب المفتوح عليها).
+- الطاولة فيها `occupied` و`open_order` (الطلب المفتوح عليها)، و`floor` و`section` ({id, name, name_en}، وللقسم `kind`)، والسعة `min_seats` إلى `seats`، والنوع `kind` (`families` عائلات، `individuals` أفراد، `mixed` مختلط؛ نوع القسم ما لم تغيّره الطاولة)، و`shape` (`square`، `round`، `rect`، `booth` أو null). و`area` اسم القسم (للتوافق).
 - طلب المطعم: النوع `service` (`dine_in`، `takeaway`، `pickup`، `delivery`)، والطاولة، والأصناف بملاحظة المطبخ والإضافات، و`kitchen_tickets` (`new` ← `preparing` ← `ready` ← `served`). والحالة `open` أو `paid` أو `cancelled`.
 - `advance` ينقل التذكرة إلى حالتها التالية، أو إلى `{"status"}` محددة، لشاشة مطبخ خارجية، ويبلّغ الصندوق والزبون بالجاهزية كما في شاشة المطبخ.
 - طلبات الزبائن من قناة خارجية تُرسل إلى `POST /orders` فتصل المطبخ كطلبات المتجر.

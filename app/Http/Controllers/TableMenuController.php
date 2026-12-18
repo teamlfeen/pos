@@ -338,6 +338,12 @@ class TableMenuController extends Controller
         return app()->getLocale() === 'en' ? preg_replace('/^طاولة\s*/u', 'Table ', $table->name) : $table->name;
     }
 
+    /** الاسم مع الطابق والقسم: «T11 · الطابق الأول · العائلات» (TAS-3616) */
+    public static function tableLabel(DiningTable $table): string
+    {
+        return implode(' · ', array_filter([self::tableName($table), $table->place()]));
+    }
+
     /** أصناف طلب الطاولة بلغة القائمة: الطلب يحفظ الأسماء العربية (للمطبخ)، فتُترجم من القائمة بأرقام الصنف والخيار */
     private function orderLines(Branch $branch, array $items): array
     {
@@ -379,7 +385,7 @@ class TableMenuController extends Controller
     private function table(string $token): DiningTable
     {
         self::locale(request());
-        $table = DiningTable::with('branch.establishment', 'branch.activity')->where(['qr_token' => $token, 'is_active' => true])->firstOrFail();
+        $table = DiningTable::with('branch.establishment', 'branch.activity', 'floor', 'section')->where(['qr_token' => $token, 'is_active' => true])->firstOrFail();
         abort_unless(RestaurantOrders::branchOn($table->branch), 404);
 
         return $table;

@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Accounting\Budgets;
+use App\Models\CashbackTransaction;
 use App\Models\CashMovement;
 use App\Models\CashRegister;
 use App\Models\Category;
+use App\Models\CustomerAccount;
 use App\Models\CustomerDeposit;
 use App\Models\CustomerGoalReward;
 use App\Models\CustomerGroup;
@@ -15,6 +17,7 @@ use App\Models\DisplaySignup;
 use App\Models\Employee;
 use App\Models\Establishment;
 use App\Models\FinancialAccount;
+use App\Models\GiftCard;
 use App\Models\Invoice;
 use App\Models\InvoiceRequest;
 use App\Models\Location;
@@ -32,14 +35,19 @@ use App\Models\Promotion;
 use App\Models\Quotation;
 use App\Models\RestaurantOrder;
 use App\Models\SerialNumber;
+use App\Models\TableRequest;
 use App\Models\User;
+use App\Platform\LfeenPoints;
 use App\Services\AccountTransferService;
 use App\Services\AdvanceService;
 use App\Services\Alternatives;
+use App\Services\BelowCost;
+use App\Services\Cashback;
 use App\Services\CategoryTree;
 use App\Services\CustomerGoals;
 use App\Services\CustomerScreens;
 use App\Services\DigitalGoods;
+use App\Services\DiningLayout;
 use App\Services\LfeenPay;
 use App\Services\Loyalty;
 use App\Services\OnlineOrderService;
@@ -57,7 +65,6 @@ use App\Services\RegisterSessionService;
 use App\Services\ReleaseSlips;
 use App\Services\Reservations;
 use App\Services\RestaurantOrders;
-use App\Services\BelowCost;
 use App\Services\SaleService;
 use App\Services\StockService;
 use App\Services\StorePayments;
@@ -73,6 +80,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -97,9 +105,9 @@ class PosController extends Controller
     }
 
     /** رابط نقطة البيع لطلب منيو أو طلب مطعم من الإشعار (BUG-3557): صندوق فرعه المفتوح أولًا، ونافذة الطاولات مفتوحة */
-    public static function restaurantUrl(\App\Models\User $user, string $type, int $id): string
+    public static function restaurantUrl(User $user, string $type, int $id): string
     {
-        $model = $type === 'table_request' ? \App\Models\TableRequest::class : \App\Models\RestaurantOrder::class;
+        $model = $type === 'table_request' ? TableRequest::class : RestaurantOrder::class;
         $ref = $model::query()->where('establishment_id', $user->establishment_id)->find($id);
         $reg = $ref ? CashRegister::with('openSession')->forUser($user)->where(['is_active' => true, 'branch_id' => $ref->branch_id])->get()
             ->sortByDesc(fn ($r) => (bool) $r->openSession)->first() : null;
@@ -232,9 +240,9 @@ class PosController extends Controller
                 ->selectSub(CustomerGroup::whereColumn('id', 'parties.customer_group_id')->select('price_list_id'), 'group_price_list_id')
                 ->selectSub(CustomerDeposit::whereColumn('party_id', 'parties.id')->where('status', 'open')->selectRaw('COALESCE(SUM(amount - used_amount - refunded_amount), 0)'), 'deposit_balance')
                 // الرصيد المدفوع مسبقًا (TAS-3372): رقم بطاقة العميل السارية، فتُملأ به نافذة البطاقة عند اختياره
-                ->selectSub(\App\Models\CustomerAccount::join('customer_account_links', 'customer_account_links.customer_account_id', '=', 'customer_accounts.id')
+                ->selectSub(CustomerAccount::join('customer_account_links', 'customer_account_links.customer_account_id', '=', 'customer_accounts.id')
                     ->whereColumn('customer_account_links.party_id', 'parties.id')->limit(1)->select('customer_accounts.lfeen_points'), 'lfeen_points')
-                ->selectSub(\App\Models\GiftCard::whereColumn('party_id', 'parties.id')->where('type', 'prepaid')->where('status', 'active')->where('balance', '>', 0)->orderBy('id')->limit(1)->select('code'), 'prepaid_code')
+                ->selectSub(GiftCard::whereColumn('party_id', 'parties.id')->where('type', 'prepaid')->where('status', 'active')->where('balance', '>', 0)->orderBy('id')->limit(1)->select('code'), 'prepaid_code')
                 ->get(),
             // لكل جهاز وحساب حقوله ومرفقاته المطلوبة عند الدفع (req، طرق الدفع TAS-2696)
             'terminals' => $register ? $register->branch->paymentTerminals()->where('is_active', true)
@@ -284,9 +292,9 @@ class PosController extends Controller
             'allowNegative' => (bool) ($user->establishment->settings['allow_negative_stock'] ?? false),
             'pricesIncludeVat' => (bool) $user->establishment->prices_include_vat,
             'loyalty' => Loyalty::enabled($user->establishment) ? Loyalty::settings($user->establishment) : null,
-            'cashback' => \App\Services\Cashback::enabled($user->establishment) ? \App\Services\Cashback::settings($user->establishment) : null,
+            'cashback' => Cashback::enabled($user->establishment) ? Cashback::settings($user->establishment) : null,
             // نقاط لفين (TAS-3375): تظهر فقط حين يفعّلها لفين والمتجر مشارك
-            'lfeenPoints' => \App\Platform\LfeenPoints::participates($user->establishment) ? \Illuminate\Support\Arr::only(\App\Platform\LfeenPoints::settings(), ['point_value', 'min_redeem', 'max_redeem_pct', 'earn_rate']) : null,
+            'lfeenPoints' => LfeenPoints::participates($user->establishment) ? Arr::only(LfeenPoints::settings(), ['point_value', 'min_redeem', 'max_redeem_pct', 'earn_rate']) : null,
             'goalOn' => (bool) CustomerGoals::settings($user->establishment),
             // وضع المطعم: الطاولات والطلبات المفتوحة تُحمَّل من الخادم (يشترك فيها كل أجهزة الفرع والمطبخ)
             // توصيل سطور الفاتورة (TAS-2911): المندوبون وشركات الشحن، وعناوين العميل تُحمَّل عند الحاجة
@@ -303,7 +311,8 @@ class PosController extends Controller
                 'payFirst' => array_keys(array_filter(RestaurantOrder::payRules($user->establishment), fn ($r) => $r === 'before')), // تُحفظ ولا تصل المطبخ حتى تُدفع
                 'canCancel' => $user->can('approve'),
                 'flow' => RestaurantOrders::flow($register->branch), // طريقة وصول الطلب إلى المطبخ (TAS-2969)
-                'tables' => $user->can('settings') ? route('restaurant.tables.index', ['branch' => $register->branch_id]) : null,
+                'dining' => $dining = DiningLayout::hasDining($register->branch), // فيه صالة: الطاولات ومخططها (TAS-3616)
+                'tables' => $dining && $user->can('settings') ? route('restaurant.tables.index', ['branch' => $register->branch_id]) : null,
             ] : null,
         ]);
     }
@@ -1094,7 +1103,7 @@ class PosController extends Controller
             'public_qr' => Barcode::qrDataUri(StoreDomain::route('invoices.public', $invoice->public_token), 240), // لشاشة العميل
             'points_earned' => (int) LoyaltyTransaction::where('invoice_id', $invoice->id)->where('type', 'earn')->sum('points'),
             'points_balance' => $invoice->party_id ? (int) Party::whereKey($invoice->party_id)->value('loyalty_points') : null,
-            'cashback_earned' => round((float) \App\Models\CashbackTransaction::where('invoice_id', $invoice->id)->where('type', 'earn')->sum('amount'), 2),
+            'cashback_earned' => round((float) CashbackTransaction::where('invoice_id', $invoice->id)->where('type', 'earn')->sum('amount'), 2),
             'cashback_balance' => $invoice->party_id ? round((float) Party::whereKey($invoice->party_id)->value('cashback_balance'), 2) : null,
             // مكافآت هدف الشراء التي استحقها العميل بهذه الفاتورة
             'goal_rewards' => ($rw = CustomerGoalReward::with('giftCard:id,public_id,code,public_token')->where('invoice_id', $invoice->id)->get())->isEmpty() ? collect() : $rw
