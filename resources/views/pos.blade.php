@@ -1337,9 +1337,15 @@
                 if (seen.has(p.parent_id)) continue;
                 seen.add(p.parent_id);
                 const vs = hits.filter(x => x.parent_id === p.parent_id), prices = vs.map(x => shownPrice(x));
-                list.push({group: true, id: p.parent_id, name: p.group, img: vs.find(x => x.img)?.img, count: vs.length, min: Math.min(...prices), max: Math.max(...prices), stocked: true, stock: Math.round(vs.reduce((s, x) => s + Math.max(0, x.stock), 0) * 1000) / 1000, unit: p.unit});
+                // المخزون يُتتبّع للمجموعة فقط إن تتبّعته كل أحجامها؛ صنف يُحضَّر عند البيع (TAS-3404) لا «نفد» له، و«نفد اليوم» حين نفدت كلها
+                list.push({group: true, id: p.parent_id, name: p.group, img: vs.find(x => x.img)?.img, count: vs.length, min: Math.min(...prices), max: Math.max(...prices), stocked: vs.every(x => x.stocked), out: vs.every(x => x.out), stock: Math.round(vs.reduce((s, x) => s + (x.stocked ? Math.max(0, x.stock) : 0), 0) * 1000) / 1000, unit: p.unit});
             }
             return list;
+        }
+        // عدد المتغيرات بصيغة الجمع العربية (مثل Product::variantsLabel)
+        function variantsTxt(n) {
+            const r = n % 100;
+            return n === 1 ? __('متغير واحد') : n === 2 ? __('متغيران') : (r >= 3 && r <= 10 ? __(':n متغيرات') : r >= 11 ? __(':n متغيرًا') : __(':n متغير')).replace(':n', n);
         }
         // نتائج المكتبة: من الذاكرة، أو تُطلب بعد توقف الكتابة ثم تُعرض القائمة من جديد
         let libTimer;
@@ -1428,10 +1434,10 @@
                 <div role="option" id="hit${i}" data-hit="${i}" aria-selected="${i === hi}" class="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 ${i === hi ? 'bg-slate-100 dark:bg-slate-800' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'}">
                     ${HAS_IMG ? (p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy" class="size-10 shrink-0 rounded-md bg-white object-contain">` : `<div class="flex size-10 shrink-0 items-center justify-center rounded-md bg-slate-100 font-bold text-slate-400 dark:bg-slate-800">${esc(p.name.trim().charAt(0))}</div>`) : ''}
                     <div class="min-w-0 flex-1">
-                        <div class="truncate font-medium">${esc(p.name)}${p.group === true ? ` <span class="badge">${p.count} ${__('متغير')}</span>` : ''}</div>
+                        <div class="truncate font-medium">${esc(p.name)}${p.group === true ? ` <span class="badge" dir="auto">${variantsTxt(p.count)}</span>` : ''}</div>
                         <div class="truncate text-xs text-slate-500">${p.group === true ? '' : `<span dir="ltr">${esc(p.sku)}</span> · `}${stockTxt(p)}${!p.group && p.units.length ? ' · ' + p.units.map(u => esc(u.name) + ' ' + money(shownPrice(p, u))).join(' · ') : ''}</div>
                     </div>
-                    <div class="shrink-0 text-end font-bold tabular-nums">${p.group === true ? (p.min === p.max ? money(p.min) : money(p.min) + '+') : money(shownPrice(p))}</div>
+                    <div class="shrink-0 text-end font-bold tabular-nums">${p.group === true ? (p.min === p.max ? money(p.min) : __('من :n').replace(':n', money(p.min))) : money(shownPrice(p))}</div>
                 </div>`).join('');
             $('hit' + hi)?.scrollIntoView({block: 'nearest'});
         }
@@ -3903,7 +3909,7 @@
             // قائمة بلا أي صورة (مثل منيو مطعم جديد): بطاقات مضغوطة بلا مساحة الصورة، فيظهر أكبر عدد من الأصناف
             const withArt = tileList.some(p => p.img);
             $('tiles').innerHTML = tileList.map((p, i) => {
-                const st = tileState(p), name = tileName(p), count = p.group ? `<span class="ptile-count">${p.count} ${__('متغير')}</span>` : '';
+                const st = tileState(p), name = tileName(p), count = p.group ? `<span class="ptile-count" dir="auto">${variantsTxt(p.count)}</span>` : '';
                 // شارة التوفر (TAS-3001): فوق زاوية الصورة حين في القائمة صور، وفي سطر السعر في البطاقات المضغوطة
                 // بصيغة مختصرة في سطر واحد: الكمية للمتوفر، و«قليل N»، و«نفد»، ولا شارة لما لا يُتتبّع مخزونه (النص الكامل في title وaria-label)
                 const short = st[0] === 'in' ? qtyTxt(p.stock) : st[0] === 'low' ? __('قليل :n').replace(':n', qtyTxt(p.stock)) : st[1];
@@ -3912,7 +3918,7 @@
                     ${withArt ? `<span class="ptile-art${p.img ? '' : ' ptile-ph'}">${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy">` : tileArt(p, name)}${count}</span>${badge.replace('ptile-st', 'ptile-st ptile-st-on')}` : ''}
                     <span class="ptile-body">
                         <span class="ptile-name" dir="auto">${esc(name)}${withArt ? '' : count.replace('ptile-count', 'ptile-count !static ms-1 inline-block whitespace-nowrap align-middle')}</span>
-                        <span class="ptile-foot"><span class="ptile-price">${p.group ? (p.min === p.max ? money(p.min) : money(p.min) + '+') : money(shownPrice(p))} <span class="text-xs font-semibold">⃁</span></span>${withArt ? '' : badge}</span>
+                        <span class="ptile-foot"><span class="ptile-price">${p.group ? (p.min === p.max ? money(p.min) : __('من :n').replace(':n', money(p.min))) : money(shownPrice(p))} <span class="text-xs font-semibold">⃁</span></span>${withArt ? '' : badge}</span>
                     </span>
                 </button>`;
             }).join('') || `<p class="col-span-full py-6 text-center text-sm text-slate-500">${__('لا توجد أصناف')}</p>`;

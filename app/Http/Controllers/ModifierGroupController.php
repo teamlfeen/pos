@@ -22,8 +22,10 @@ class ModifierGroupController extends Controller
         $est = $request->user()->establishment_id;
 
         return view('restaurant.modifiers', [
-            'groups' => ModifierGroup::with('options.product:id,public_id,name,unit')->withCount('products')->with('products:id,public_id,name')->where('establishment_id', $est)->orderBy('sort')->orderBy('id')->get(),
-            'products' => Product::query()->where(['establishment_id' => $est, 'is_active' => true, 'is_sellable' => true])->orderBy('name')->get(['id', 'public_id', 'name', 'category_id']),
+            'groups' => ModifierGroup::with(['options.product:id,public_id,name,unit', 'products' => fn ($q) => $q->whereNull('products.parent_id')->select('products.id', 'products.public_id', 'products.name')])
+                ->withCount(['products' => fn ($q) => $q->whereNull('products.parent_id')])->where('establishment_id', $est)->orderBy('sort')->orderBy('id')->get(),
+            // الصنف ذو الأحجام يظهر بأبيه وحده، فالإضافات تُربط بالأب وتنطبق على كل أحجامه (TAS-3404)
+            'products' => Product::linkable()->where(['establishment_id' => $est, 'is_active' => true, 'is_sellable' => true])->orderBy('name')->get(['id', 'public_id', 'name', 'category_id']),
             // المكونات التي يخصمها الخيار من المخزون: الأصناف المخزنية (ومنها الخامات غير المعروضة للبيع)
             'parts' => Product::query()->where(['establishment_id' => $est, 'is_active' => true, 'type' => 'stock'])->orderBy('name')->get(['id', 'public_id', 'name', 'unit']),
             'categories' => Category::query()->where('establishment_id', $est)->orderBy('name')->pluck('name', 'id'),
@@ -136,8 +138,9 @@ class ModifierGroupController extends Controller
             $keep[] = $opt->id;
         }
         $group->options()->whereNotIn('id', $keep)->delete();
-        $ids = Product::query()->where('establishment_id', $group->establishment_id)->whereIn('id', array_map('intval', $data['products'] ?? []))->pluck('id');
-        $group->products()->sync($ids);
+        // الصنف الأب يُربط مع كل أحجامه كما في نافذة الصنف (ProductController::syncModifierGroups)
+        $ids = Product::linkable()->where('establishment_id', $group->establishment_id)->whereIn('id', array_map('intval', $data['products'] ?? []))->pluck('id');
+        $group->products()->sync($ids->merge(Product::whereIn('parent_id', $ids)->pluck('id')));
     }
 
     /** صورة خيار للمتجر واللوحة (عامة مثل صور المنتجات، باسم عشوائي) */

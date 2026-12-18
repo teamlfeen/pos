@@ -398,7 +398,6 @@
     "متأخرة :n يوم": ":n days overdue",
     "متابعة الاستبدال": "Continue exchange",
     "متصل بالخادم.": "Connected to the server.",
-    "متغير": "variants",
     "متوازن ✓": "Balanced ✓",
     "متوفر": "In stock",
     "متوفر ": "In stock ",
@@ -1837,5 +1836,11 @@
     "من الفرع الذي تختاره · بعد وصول المنتج (المتوقع :date)": "From the branch you choose · after the product arrives (expected :date)",
     "طلب مسبق · الوصول المتوقع :date": "Pre-order · expected :date",
     "الإجراءات": "Actions",
-    "إجراءات الفاتورة :n": "Invoice :n actions"
+    "إجراءات الفاتورة :n": "Invoice :n actions",
+    "متغير واحد": "1 variant",
+    "متغيران": "2 variants",
+    ":n متغيرات": ":n variants",
+    ":n متغيرًا": ":n variants",
+    ":n متغير": ":n variants",
+    "من :n": "From :n"
 }

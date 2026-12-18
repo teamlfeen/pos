@@ -239,4 +239,40 @@ class ProductSizesTest extends TestCase
         $this->assertNull($group['stock'], 'الأحجام لا تتتبع المخزون كالصنف المفرد');
         $this->assertTrue($this->getJson('/api/v1/products/'.$burger->public_id.'/variants?register_id='.$this->register->id)->assertOk()->json('parent.sizes'));
     }
+
+    public function test_modifier_group_page_lists_the_parent_not_its_sizes_and_saving_keeps_the_parent_link(): void
+    {
+        $burger = $this->createBurger();
+        $kids = $this->children($burger);
+        $listed = $this->actingAs($this->owner)->get(route('restaurant.modifiers.index'))->assertOk()->viewData('products')->pluck('id');
+        $this->assertContains($burger->id, $listed->all(), 'الصنف الأب يظهر في «الأصناف»');
+        $this->assertEmpty($listed->intersect($kids->pluck('id'))->all(), 'الأحجام لا تظهر أصنافًا منفصلة');
+        $group = $this->get(route('restaurant.modifiers.index'))->viewData('groups')->firstWhere('id', $this->extras->id);
+        $this->assertSame([$burger->id], $group->products->pluck('id')->all());
+        $this->assertSame(1, $group->products_count);
+
+        // حفظ المجموعة يُبقي الأب، ولا يقبل ربط حجم منفرد
+        $this->put(route('restaurant.modifiers.update', $this->extras), [
+            'name' => 'الإضافات', 'required' => '1', 'max_select' => '2',
+            'options' => [['id' => $this->opt('جبن'), 'name' => 'جبن', 'price' => '4'], ['id' => $this->opt('صوص'), 'name' => 'صوص', 'price' => '2']],
+            'products' => [$burger->id, $kids['كبير']->id],
+        ])->assertSessionHasNoErrors();
+        $this->assertEqualsCanonicalizing([$burger->id, ...$kids->pluck('id')], $this->extras->products()->pluck('products.id')->all());
+
+        // إلغاء الأب من المجموعة يلغيها عن أحجامه
+        $this->put(route('restaurant.modifiers.update', $this->extras), [
+            'name' => 'الإضافات', 'required' => '1', 'max_select' => '2',
+            'options' => [['id' => $this->opt('جبن'), 'name' => 'جبن', 'price' => '4'], ['id' => $this->opt('صوص'), 'name' => 'صوص', 'price' => '2']],
+            'products' => [],
+        ])->assertSessionHasNoErrors();
+        $this->assertSame([], $kids['عادي']->modifierGroups()->pluck('modifier_groups.id')->all());
+    }
+
+    public function test_variant_counts_use_arabic_plural_forms(): void
+    {
+        $this->assertSame(['متغير واحد', 'متغيران', '3 متغيرات', '10 متغيرات', '11 متغيرًا', '100 متغير', '103 متغيرات'],
+            array_map(fn ($n) => Product::variantsLabel($n), [1, 2, 3, 10, 11, 100, 103]));
+        $this->createBurger();
+        $this->actingAs($this->owner)->get(route('products'))->assertOk()->assertSee('3 متغيرات')->assertDontSee('3 متغير ');
+    }
 }

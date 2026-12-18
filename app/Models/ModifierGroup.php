@@ -24,9 +24,10 @@ class ModifierGroup extends Model
         return $this->hasMany(ModifierOption::class)->orderBy('sort')->orderBy('id');
     }
 
+    /** الأصناف المربوطة، ومنها الصنف الأب ذو الأحجام (يُستبعد عادةً بنطاق templates) فتنطبق المجموعة على كل أحجامه */
     public function products(): BelongsToMany
     {
-        return $this->belongsToMany(Product::class, 'product_modifier_group');
+        return $this->belongsToMany(Product::class, 'product_modifier_group')->withoutGlobalScope('templates');
     }
 
     /** وصف القاعدة للعرض: «إجباري · خيار واحد»، «اختياري · حتى 3»… */

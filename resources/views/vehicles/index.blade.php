@@ -35,7 +35,7 @@
                         <div class="flex items-start justify-between gap-2">
                             <div class="min-w-0">
                                 <div class="truncate font-bold group-hover:underline">{{ $car->name }}</div>
-                                <div class="truncate text-xs text-slate-500">{{ $car->brand?->name ?? '—' }}@if ($car->variants->isNotEmpty()) · {{ __(':n متغير', ['n' => $car->variants->count()]) }}@endif</div>
+                                <div class="truncate text-xs text-slate-500">{{ $car->brand?->name ?? '—' }}@if ($car->variants->isNotEmpty()) · {{ App\Models\Product::variantsLabel($car->variants->count()) }}@endif</div>
                             </div>
                             <span class="shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold {{ $d['condition'] === 'new' ? 'border-slate-900 dark:border-slate-100' : 'border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300' }}">{{ __(Vehicles::CONDITIONS[$d['condition']]) }}</span>
                         </div>

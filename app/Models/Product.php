@@ -86,6 +86,26 @@ class Product extends Model
         return static::withoutGlobalScope('templates');
     }
 
+    /** ما تُربط به مجموعات الإضافات: الأصناف العادية والصنف الأب، بلا متغيراته (الأحجام تأخذ إضافات أبيها) */
+    public static function linkable()
+    {
+        return static::withTemplates()->whereNull('parent_id');
+    }
+
+    /** عدد المتغيرات بصيغة الجمع العربية: متغير واحد، متغيران، 3–10 متغيرات، 11–99 متغيرًا، 100 متغير */
+    public static function variantsLabel(int $n): string
+    {
+        $r = $n % 100;
+
+        return match (true) {
+            $n === 1 => __('متغير واحد'),
+            $n === 2 => __('متغيران'),
+            $r >= 3 && $r <= 10 => __(':n متغيرات', ['n' => $n]),
+            $r >= 11 => __(':n متغيرًا', ['n' => $n]),
+            default => __(':n متغير', ['n' => $n]),
+        };
+    }
+
     /** رمز الصنف التالي P00001…: المحذوف يحتفظ برمزه، والقيد الفريد يشمله */
     public static function nextSku(int $estId): string
     {

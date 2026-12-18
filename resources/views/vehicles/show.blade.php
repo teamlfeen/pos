@@ -7,7 +7,7 @@
     $catCounts = collect($photos)->countBy('cat');
 @endphp
 <x-layouts.app :title="$car->name">
-    <x-slot:subtitle>{{ $car->brand?->name ? $car->brand->name.' · ' : '' }}{{ __(Vehicles::CONDITIONS[$data['condition']]) }}@if ($car->variants->isNotEmpty()) · {{ __(':n فئة', ['n' => $trims->count()]) }} · {{ __(':n متغير', ['n' => $car->variants->count()]) }}@endif</x-slot:subtitle>
+    <x-slot:subtitle>{{ $car->brand?->name ? $car->brand->name.' · ' : '' }}{{ __(Vehicles::CONDITIONS[$data['condition']]) }}@if ($car->variants->isNotEmpty()) · {{ __(':n فئة', ['n' => $trims->count()]) }} · {{ App\Models\Product::variantsLabel($car->variants->count()) }}@endif</x-slot:subtitle>
     <x-slot:actions>
         <button type="button" class="btn btn-ghost" onclick="openForm('dlg-sheet')" data-open-sheet>{{ __('ورقة السعر') }}</button>
         <a href="{{ route('vehicles.leads') }}" class="btn btn-ghost">{{ __('طلبات العملاء') }}</a>
