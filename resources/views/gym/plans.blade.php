@@ -104,6 +104,34 @@
             <label class="fd-check"><input type="hidden" name="online" value="0"><input type="checkbox" name="online" value="1" @checked($settings['online'])><span><span class="block font-medium">{{ __('الاشتراك والتمديد من البوابة') }}</span><span class="text-xs text-slate-500">{{ __('الدفع الإلكتروني، والعضوية تُنشأ أو تُمدَّد فور الدفع.') }}</span></span></label>
             <button class="btn btn-primary w-full">{{ __('حفظ') }}</button>
         </form>
+        {{-- خصومات جهات العمل (TAS-3620): مجموعة عملاء بقائمة أسعار تخصم من كل الباقات --}}
+        <div class="card space-y-3" id="corporate">
+            <div><div class="font-bold">{{ __('خصومات جهات العمل') }}</div><p class="text-xs text-slate-500">{{ __('اختر جهة العمل في ملف العضو، فيُطبّق خصمها على اشتراكاته عند البيع.') }}</p></div>
+            @forelse ($corporates as $g)
+                <div class="flex items-center justify-between gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-800" data-corporate>
+                    <div class="min-w-0"><div class="truncate font-medium">{{ $g->name }}</div><div class="text-xs text-slate-500">{{ __('الأعضاء: :n', ['n' => number_format($g->parties_count)]) }}</div></div>
+                    <div class="flex shrink-0 items-center gap-2">
+                        <span class="badge">{{ $g->priceList && $g->priceList->adjust_pct < 0 ? __('خصم :pct%', ['pct' => rtrim(rtrim(number_format(abs($g->priceList->adjust_pct), 2), '0'), '.')]) : __('بلا خصم') }}</span>
+                        <form method="POST" action="{{ route('gym.corporate.remove', $g) }}" onsubmit="return confirm(@js(__('حذف الجهة «:name» وإزالة خصمها من أعضائها؟', ['name' => $g->name])))">@csrf @method('DELETE')<button class="text-slate-400 hover:text-red-600" title="{{ __('حذف') }}" aria-label="{{ __('حذف') }}"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></form>
+                    </div>
+                </div>
+            @empty
+                <p class="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-500 dark:bg-slate-800/60">{{ __('لا جهات بعد. أضف جهة عمل لها اتفاق مع النادي.') }}</p>
+            @endforelse
+            <form method="POST" action="{{ route('gym.corporate') }}" class="grid grid-cols-[1fr_6rem] gap-2">@csrf
+                <input name="name" class="input" required maxlength="100" placeholder="{{ __('اسم الجهة') }}" aria-label="{{ __('اسم الجهة') }}">
+                <input name="pct" type="number" step="0.5" min="0" max="90" class="input" dir="ltr" required placeholder="%" aria-label="{{ __('نسبة الخصم') }}">
+                <button class="btn btn-ghost col-span-2">+ {{ __('جهة أو تعديل خصمها') }}</button>
+            </form>
+        </div>
+        {{-- إقرار التنازل وإخلاء المسؤولية (TAS-3620) --}}
+        <form method="POST" action="{{ route('gym.waiver') }}" class="card space-y-3" id="waiver">@csrf @method('PUT')
+            <div><div class="font-bold">{{ __('إقرار التنازل وإخلاء المسؤولية') }}</div><p class="text-xs text-slate-500">{{ __('يوافق عليه العضو عند الاشتراك من البوابة، أو يُسجَّل عند الاستقبال. يُحفظ مع وقت الموافقة ونسخة النص. اتركه فارغًا إن لم تطلبه.') }}</p></div>
+            <div><label class="label" for="wv-ar">{{ __('النص بالعربية') }}</label><textarea id="wv-ar" name="body" rows="5" class="input" maxlength="6000" placeholder="{{ __('أقرّ بأنني لائق صحيًا لممارسة الرياضة، وأتحمل مسؤولية استخدامي للأجهزة…') }}">{{ $waiver['body'] }}</textarea></div>
+            <div><label class="label" for="wv-en">{{ __('النص بالإنجليزية') }}</label><textarea id="wv-en" name="body_en" rows="4" class="input" dir="ltr" maxlength="6000">{{ $waiver['body_en'] }}</textarea></div>
+            <p class="text-xs text-slate-500">{{ __('تعديل النص يطلب موافقة جديدة من كل عضو.') }}</p>
+            <button class="btn btn-primary w-full">{{ __('حفظ') }}</button>
+        </form>
         </div>
     </div>
 
@@ -111,8 +139,8 @@
         <div class="fd-sec">{{ __('الباقة') }}</div>
         <div><label class="label" for="gp-name">{{ __('الاسم') }}</label><input id="gp-name" name="name" class="input" required maxlength="120" placeholder="{{ __('شهري') }}"></div>
         <div><label class="label" for="gp-en">{{ __('الاسم بالإنجليزية') }}</label><input id="gp-en" name="name_en" class="input" dir="ltr" maxlength="120" placeholder="Monthly"></div>
-        <div><label class="label" for="gp-cat">{{ __('الفئة') }}</label><input id="gp-cat" name="category" class="input" maxlength="60" list="gp-cats" placeholder="{{ __('رجال، نساء، ذهبي…') }}">
-            <datalist id="gp-cats">@foreach ($categories as $c)<option value="{{ $c }}">@endforeach</datalist></div>
+        <div><label class="label" for="gp-cat">{{ __('الفئة') }}</label><input id="gp-cat" name="category" class="input" maxlength="60" list="gp-cats" placeholder="{{ __('رجال، نساء، طلاب، ذوو الإعاقة…') }}">
+            <datalist id="gp-cats">@foreach (collect($categories)->merge([__('رجال'), __('نساء'), __('طلاب'), __('ذوو الإعاقة'), __('زيارات')])->unique() as $c)<option value="{{ $c }}">@endforeach</datalist></div>
         <div><label class="label" for="gp-caten">{{ __('الفئة بالإنجليزية') }}</label><input id="gp-caten" name="category_en" class="input" dir="ltr" maxlength="60"></div>
         <div><label class="label" for="gp-gender">{{ __('لمن الباقة') }}</label><select id="gp-gender" name="gender" class="input" required>@foreach (\App\Models\GymPlan::GENDERS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
         <div><label class="label" for="gp-price">{{ __('السعر') }} ({{ $cur }})</label><input id="gp-price" name="price" type="number" step="0.01" min="0" class="input tabular-nums" required></div>

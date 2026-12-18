@@ -3,6 +3,9 @@
     $st = $m->state();
     $tz = config('app.display_timezone');
     $today = \App\Services\GymMemberships::today()->toDateString();
+    $wNeed = $m->party && \App\Services\GymMemberships::waiverVersion($m->party->establishment);
+    $wSigned = $wNeed ? \App\Services\GymMemberships::waiverSigned($m->party) : null;
+    $nat = $m->party?->identity['nationality'] ?? null;
 @endphp
 <x-layouts.app :title="$m->holderName()">
     <x-slot:actions>
@@ -16,12 +19,18 @@
         <div class="space-y-4">
             <div class="card">
                 <div class="flex flex-wrap items-start gap-3">
+                    @if ($m->party?->photo)<img src="{{ $m->party->photoUrl() }}" alt="" class="size-20 shrink-0 rounded-2xl object-cover">@endif
                     <div class="min-w-0 flex-1">
-                        <div class="text-lg font-bold">{{ $m->holderName() }}</div>
+                        <div class="text-lg font-bold">{{ $m->holderName() }}@if ($m->party?->is_lead) <span class="badge align-middle text-xs">{{ __('عميل محتمل') }}</span>@endif</div>
                         <div class="mt-0.5 flex flex-wrap gap-x-3 text-sm text-slate-500">
                             @if ($m->party?->phone)<span dir="ltr">{{ $m->party->phone }}</span>@endif
                             <span>{{ __('رقم العضوية') }} <span class="tabular-nums" dir="ltr">{{ $m->number }}</span></span>
                             @if ($m->branch)<span>{{ $m->branch->name }}</span>@endif
+                            @if ($m->party?->national_id)<span>{{ __('الهوية') }} <span class="tabular-nums" dir="ltr">{{ $m->party->national_id }}</span></span>@endif
+                            @if ($nat)<span>{{ __(\App\Models\Employee::NATIONALITIES[$nat] ?? $nat) }}</span>@endif
+                            @if ($m->party?->birth_date)<span>{{ __(':n سنة', ['n' => $m->party->birth_date->age]) }}</span>@endif
+                            @if ($m->party?->group)<span>{{ __('جهة العمل') }}: {{ $m->party->group->name }}</span>@endif
+                            @if ($m->party)<a href="{{ route('parties.show', $m->party) }}" class="hover:underline">{{ __('ملف العضو') }}</a>@endif
                         </div>
                     </div>
                     <span @class(['badge text-sm', '!bg-slate-900 !text-white dark:!bg-white dark:!text-slate-900' => $st === 'active'])>{{ __(\App\Models\GymMembership::STATES[$st]) }}</span>
@@ -36,6 +45,16 @@
                     <div><dt class="text-slate-500">{{ __('جلسات المدرب') }}</dt><dd class="font-semibold tabular-nums">{{ $m->pt_sessions_left }}</dd></div>
                     <div><dt class="text-slate-500">{{ __('آخر زيارة') }}</dt><dd class="font-semibold tabular-nums" dir="ltr">{{ $m->last_checkin_at?->timezone($tz)->format('Y-m-d H:i') ?? '—' }}</dd></div>
                 </dl>
+                @if ($wNeed)
+                    <div @class(['mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm', 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200' => $wSigned, 'border-amber-400 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200' => ! $wSigned])>
+                        @if ($wSigned)
+                            <span>{{ __('وافق على إقرار التنازل :channel في :at', ['channel' => __(\App\Models\GymWaiver::CHANNELS[$wSigned->channel] ?? ''), 'at' => $wSigned->accepted_at->timezone($tz)->format('Y-m-d H:i')]) }}@if ($wSigned->user) · {{ $wSigned->user->name }}@endif</span>
+                        @else
+                            <span>{{ __('لم يوافق العضو على إقرار التنازل وإخلاء المسؤولية بعد.') }}</span>
+                            <form method="POST" action="{{ route('gym.waiver.accept', $m) }}" onsubmit="return confirm(@js(__('هل قرأ العضو الإقرار ووافق عليه؟')))">@csrf<button class="btn btn-primary !py-1.5">{{ __('سجّل موافقته') }}</button></form>
+                        @endif
+                    </div>
+                @endif
                 @if ($m->hasFreeze())
                     <div class="mt-4 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700">
                         {{ __('تجميد من :a إلى :b', ['a' => $m->frozen_from->format('Y-m-d'), 'b' => $m->frozen_until->format('Y-m-d')]) }}

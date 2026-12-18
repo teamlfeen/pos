@@ -66,6 +66,7 @@ class Party extends Model
         return [
             'is_customer' => 'boolean',
             'is_supplier' => 'boolean',
+            'is_lead' => 'boolean',
             'address' => 'array',
             'custom_fields' => 'array',
             'identity' => 'array',
@@ -83,6 +84,18 @@ class Party extends Model
     public function establishment(): BelongsTo
     {
         return $this->belongsTo(Establishment::class);
+    }
+
+    /** الفرع المتاح لعضو النادي (TAS-3620) */
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
+    }
+
+    /** صورة وجه العضو للمطابقة عند الاستقبال: ملف خاص لا يُعرض إلا لموظف المنشأة */
+    public function photoUrl(): ?string
+    {
+        return $this->photo ? route('parties.photo', [$this, 'v' => substr(md5($this->photo), 0, 8)]) : null;
     }
 
     public function group(): BelongsTo
@@ -157,7 +170,8 @@ class Party extends Model
 
         $o = (float) $this->opening_balance;
 
-        return ['opening_amount' => $o ? abs($o) : null, 'opening_side' => $o < 0 ? 'credit' : 'debit', 'opening_balance_on' => $this->opening_balance_on?->toDateString(), 'birth_date' => $this->birth_date?->toDateString()]
+        return ['opening_amount' => $o ? abs($o) : null, 'opening_side' => $o < 0 ? 'credit' : 'debit', 'opening_balance_on' => $this->opening_balance_on?->toDateString(), 'birth_date' => $this->birth_date?->toDateString(),
+            'nationality' => $this->identity['nationality'] ?? null, 'branch_id' => $this->branch_id, 'is_lead' => (int) $this->is_lead]
             + $this->only(['national_id', 'gender', 'kind', 'code', 'legacy_code', 'name', 'phone', 'email', 'vat_number', 'cr_number', 'iban', 'credit_limit', 'payment_terms_days', 'notes', 'customer_group_id', 'price_list_id', $role === 'supplier' ? 'is_customer' : 'is_supplier'])
             + collect($this->address ?? [])->mapWithKeys(fn ($v, $k) => ["address[$k]" => $v])->all()
             + collect($main?->only(PartyAddress::FIELDS) ?? [])->mapWithKeys(fn ($v, $k) => ["primary[$k]" => $v])->all()

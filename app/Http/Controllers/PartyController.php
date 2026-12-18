@@ -6,6 +6,7 @@ use App\Accounting\Ledger;
 use App\Models\Branch;
 use App\Models\CashRegister;
 use App\Models\CustomField;
+use App\Models\Employee;
 use App\Models\FinancialAccount;
 use App\Models\Invoice;
 use App\Models\Party;
@@ -16,6 +17,7 @@ use App\Reports\Purchases\SupplierPerformance;
 use App\Reports\ReportContext;
 use App\Services\Aging;
 use App\Services\Birthdays;
+use App\Services\GymMemberships;
 use App\Services\PartyAddressService;
 use App\Services\PartyPhones;
 use App\Services\PartyStatement;
@@ -24,6 +26,7 @@ use App\Support\Alerts;
 use App\Support\DateRange;
 use App\Support\InvoicePdf;
 use App\Support\NationalAddress;
+use App\Support\ProductImage;
 use App\Support\Spreadsheet;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -31,6 +34,8 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -278,6 +283,7 @@ class PartyController extends Controller
             return $party;
         });
         app(PartyAddressService::class)->savePrimary($party, $this->primaryKind($request, $party), $primary);
+        $this->savePhoto($request, $party);
         if ((float) $party->opening_balance) {
             Ledger::queue($party);
         }
@@ -467,6 +473,7 @@ class PartyController extends Controller
             }
         });
         app(PartyAddressService::class)->savePrimary($party, $this->primaryKind($request, $party), $primary);
+        $this->savePhoto($request, $party);
 
         return back()->with('status', __('تم تحديث «:name».', ['name' => $party->name]));
     }
@@ -498,6 +505,31 @@ class PartyController extends Controller
         };
     }
 
+    /** صورة وجه العضو (TAS-3620): ملف خاص مربع 600px، والقديمة تُحذف */
+    private function savePhoto(Request $request, Party $party): void
+    {
+        if (! $request->boolean('member') || ! GymMemberships::club($request->user()->establishment) || (! $request->hasFile('photo') && ! $request->boolean('remove_photo'))) {
+            return;
+        }
+        if ($party->photo) {
+            Storage::disk('local')->delete($party->photo);
+        }
+        $path = null;
+        if ($request->hasFile('photo')) {
+            $path = 'members/'.$party->establishment_id.'/'.Str::lower(Str::random(16)).'.webp';
+            Storage::disk('local')->put($path, ProductImage::encode($request->file('photo'), 600));
+        }
+        $party->forceFill(['photo' => $path])->save();
+    }
+
+    /** الصورة لموظفي المنشأة فقط (الاستقبال والملف) */
+    public function photo(Request $request, Party $party)
+    {
+        abort_unless($party->establishment_id === $request->user()->establishment_id && $party->photo && Storage::disk('local')->exists($party->photo), 404);
+
+        return response()->file(Storage::disk('local')->path($party->photo), ['Content-Type' => 'image/webp', 'Cache-Control' => 'private, max-age=86400']);
+    }
+
     private function validated(Request $request, ?Party $party = null): array
     {
         $estId = $request->user()->establishment_id;
@@ -511,6 +543,11 @@ class PartyController extends Controller
         }
         if ($request->filled('iban')) {
             $request->merge(['iban' => strtoupper(preg_replace('/\s+/', '', (string) $request->input('iban')))]);
+        }
+        // عضو النادي (TAS-3620): فرد دائمًا، بلا عنوان، وله الجنسية والصورة والفرع والحالة
+        $member = $request->boolean('member') && GymMemberships::club($request->user()->establishment);
+        if ($member) {
+            $request->merge(['kind' => 'individual']);
         }
         $custom = $request->has('custom') ? CustomField::for($estId, $request->input('role') === 'supplier' ? 'supplier' : 'customer') : collect();
         $data = $request->validate([
@@ -534,7 +571,13 @@ class PartyController extends Controller
             'customer_group_id' => ['nullable', 'integer', Rule::exists('customer_groups', 'id')->where('establishment_id', $estId)],
             'price_list_id' => ['nullable', 'integer', Rule::exists('price_lists', 'id')->where('establishment_id', $estId)],
             'notes' => ['nullable', 'string', 'max:5000'], // يزيد بسجل نقل الجوال
-        ] + NationalAddress::rules() + CustomField::rules($custom) + collect(PartyAddressService::rules())->except('is_default')->mapWithKeys(fn ($r, $k) => ["primary.$k" => array_map(fn ($x) => $x === 'required' ? 'nullable' : (is_string($x) && str_starts_with($x, 'required_with:') ? 'required_with:primary.'.substr($x, 14) : $x), $r)])->all(), NationalAddress::messages() + CustomField::messages($custom) + [
+        ] + ($member ? [
+            'nationality' => ['nullable', Rule::in(array_keys(Employee::NATIONALITIES))],
+            'branch_id' => ['nullable', 'integer', Rule::in($request->user()->branchIds()->all())],
+            'is_lead' => ['nullable', 'boolean'],
+            'photo' => ['nullable', 'image', 'max:8192'],
+            'remove_photo' => ['nullable', 'boolean'],
+        ] : []) + NationalAddress::rules() + CustomField::rules($custom) + collect(PartyAddressService::rules())->except('is_default')->mapWithKeys(fn ($r, $k) => ["primary.$k" => array_map(fn ($x) => $x === 'required' ? 'nullable' : (is_string($x) && str_starts_with($x, 'required_with:') ? 'required_with:primary.'.substr($x, 14) : $x), $r)])->all(), NationalAddress::messages() + CustomField::messages($custom) + [
             'primary.phone.regex' => __('يجب أن يكون جوال العنوان رقمًا سعوديًا (05xxxxxxxx).'),
             'primary.short_address.regex' => __('العنوان المختصر 4 حروف إنجليزية ثم 4 أرقام، مثل RRRD2929.'),
             'primary.lat.required_with' => __('حدّد الموقع على الخريطة من جديد.'), 'primary.lng.required_with' => __('حدّد الموقع على الخريطة من جديد.'),
@@ -544,6 +587,12 @@ class PartyController extends Controller
         ]);
         $data['is_customer'] = $request->boolean('is_customer');
         $data['is_supplier'] = $request->boolean('is_supplier');
+        if ($member) {
+            $data['identity'] = array_filter(['nationality' => $data['nationality'] ?? null] + (array) ($party?->identity ?? []), fn ($v) => $v !== null) ?: null;
+            $data['branch_id'] ??= null;
+            $data['is_lead'] = $request->boolean('is_lead');
+            unset($data['nationality'], $data['photo'], $data['remove_photo']);
+        }
         if (! $party || $request->has('credit_limit')) {
             $data['credit_limit'] ??= 0; // نافذة المورد ما فيها حد ائتمان، فالتعديل منها ما يصفّره
         }

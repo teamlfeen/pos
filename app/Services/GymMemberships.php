@@ -9,6 +9,7 @@ use App\Models\GymCheckin;
 use App\Models\GymMembership;
 use App\Models\GymMembershipLog;
 use App\Models\GymPlan;
+use App\Models\GymWaiver;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\OnlineOrder;
@@ -42,6 +43,53 @@ class GymMemberships
     public static function on(?Establishment $est): bool
     {
         return Addons::on($est, 'gym');
+    }
+
+    /**
+     * منشأة نادٍ (TAS-3620): إضافة النادي مفعّلة ونشاطها نادٍ رياضي، فيصير «العميل» عضوًا بنموذجه
+     * (بلا «شركة» ولا عنوان، وفيه الجنسية وصورة الوجه والفرع والحالة وجهة العمل)
+     */
+    public static function club(?Establishment $est): bool
+    {
+        return $est && self::on($est) && \App\Models\Activity::where('establishment_id', $est->id)->whereIn('kind', \App\Platform\DemoAccounts::GYM_KINDS)->exists();
+    }
+
+    /** نص إقرار التنازل وإخلاء المسؤولية (TAS-3620): فارغ = لا يُطلب */
+    public static function waiver(Establishment $est): array
+    {
+        $w = (array) ($est->settings['gym_waiver'] ?? []);
+
+        return ['body' => trim((string) ($w['body'] ?? '')), 'body_en' => trim((string) ($w['body_en'] ?? ''))];
+    }
+
+    /** بصمة النص الحالي: تعديله يطلب من كل عضو موافقة جديدة */
+    public static function waiverVersion(Establishment $est): ?string
+    {
+        $w = self::waiver($est);
+
+        return $w['body'] === '' ? null : substr(sha1($w['body']."\n".$w['body_en']), 0, 16);
+    }
+
+    /** آخر موافقة للعضو على النص الحالي، أو null إن لم يوافق بعد (أو لا إقرار مطلوب) */
+    public static function waiverSigned(Party $party): ?GymWaiver
+    {
+        $v = $party->establishment ? self::waiverVersion($party->establishment) : null;
+
+        return $v ? GymWaiver::where('party_id', $party->id)->where('version', $v)->latest('accepted_at')->first() : null;
+    }
+
+    /** تسجيل الموافقة بنسخة النص كما عُرض، ووقتها، والقناة (البوابة أو الاستقبال) والموظف */
+    public function acceptWaiver(Party $party, string $channel, ?User $user = null, ?string $ip = null): ?GymWaiver
+    {
+        $est = $party->establishment;
+        $v = self::waiverVersion($est);
+        if (! $v) {
+            return null;
+        }
+        $w = self::waiver($est);
+
+        return self::waiverSigned($party) ?? GymWaiver::create(['establishment_id' => $est->id, 'party_id' => $party->id, 'version' => $v,
+            'body' => $w['body'].($w['body_en'] !== '' ? "\n\n".$w['body_en'] : ''), 'channel' => $channel, 'user_id' => $user?->id, 'ip' => $ip, 'accepted_at' => now()]);
     }
 
     public static function settings(Establishment $est): array
@@ -590,7 +638,7 @@ class GymMemberships
     public const RADII = ['sharp' => ['حادة', '0.25rem', '0.25rem'], 'soft' => ['ناعمة', '0.875rem', '0.75rem'], 'round' => ['دائرية', '1.5rem', '9999px']];
 
     /** جمهور الفئة: شارة على بطاقتها مثل «رجال فقط» */
-    public const AUDIENCES = ['men' => 'رجال فقط', 'women' => 'نساء فقط', 'kids' => 'للأطفال', 'family' => 'للعائلة'];
+    public const AUDIENCES = ['men' => 'رجال فقط', 'women' => 'نساء فقط', 'students' => 'للطلاب', 'disabled' => 'لذوي الإعاقة', 'kids' => 'للأطفال', 'family' => 'للعائلة'];
 
     /** أيقونات نقاط التميز (مسارات SVG بخط 24×24) */
     public const FEATURE_ICONS = [

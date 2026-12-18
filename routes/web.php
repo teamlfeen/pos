@@ -1069,6 +1069,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/parties/{party:id}/quick', [PartyController::class, 'quickShow'])->name('parties.quick.show');
     Route::put('/parties/{party:id}/quick', [PartyController::class, 'quickUpdate'])->middleware('throttle:30,1')->name('parties.quick.update');
     Route::get('/parties/{party}', [PartyController::class, 'show'])->name('parties.show');
+    Route::get('/parties/{party}/photo', [PartyController::class, 'photo'])->name('parties.photo');
     Route::post('/parties/{party}/birthday-greeted', [PartyController::class, 'birthdayGreeted'])->name('parties.birthday-greeted');
     Route::put('/customers/birthday-message', [PartyController::class, 'birthdayMessage'])->name('customers.birthday-message');
     Route::put('/parties/{party}', [PartyController::class, 'update'])->name('parties.update');
@@ -1464,6 +1465,9 @@ Route::middleware('auth')->group(function () {
             Route::put('/plans/{plan}', 'update')->wherePublicId('plan')->name('plans.update');
             Route::delete('/plans/{plan}', 'destroy')->wherePublicId('plan')->name('plans.destroy');
             Route::put('/settings', 'settings')->name('settings');
+            Route::put('/waiver', 'waiver')->name('waiver');
+            Route::post('/corporate', 'corporate')->name('corporate');
+            Route::delete('/corporate/{group}', 'corporateRemove')->wherePublicId('group')->name('corporate.remove');
             Route::get('/portal', 'design')->name('portal.design');
             Route::post('/portal', 'look')->name('portal');
             Route::post('/portal/category', 'category')->name('portal.category');
@@ -1488,6 +1492,7 @@ Route::middleware('auth')->group(function () {
                 Route::post('/cancel', 'cancel')->name('cancel');
                 Route::post('/reactivate', 'reactivate')->name('reactivate');
                 Route::post('/checkin', 'manualCheckin')->name('checkin');
+                Route::post('/waiver', 'acceptWaiver')->name('waiver.accept');
             });
         });
     });

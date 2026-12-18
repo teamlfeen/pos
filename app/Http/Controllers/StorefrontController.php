@@ -818,7 +818,10 @@ class StorefrontController extends Controller
         }
         $current = GymMemberships::current($customer, $p->category);
 
-        return view('store.membership-join', $this->shared($store, null) + ['plan' => $p, 'current' => $current,
+        // إقرار التنازل (TAS-3620): يُعرض لمن لم يوافق على النسخة الحالية
+        $w = GymMemberships::waiverVersion($store->establishment) && ! GymMemberships::waiverSigned($customer) ? GymMemberships::waiver($store->establishment) : null;
+
+        return view('store.membership-join', $this->shared($store, null) + ['plan' => $p, 'current' => $current, 'waiver' => $w,
             'methods' => array_values(array_diff(app(StorePayments::class)->methods($store), ['cod']))]);
     }
 
@@ -829,8 +832,12 @@ class StorefrontController extends Controller
             return redirect(StoreDomain::route('store.login', [$store->slug, 'next' => 'membership']));
         }
         $methods = array_values(array_diff(app(StorePayments::class)->methods($store), ['cod']));
-        $data = $request->validate(['payment' => ['required', Rule::in($methods)], 'consent' => ['accepted']],
-            ['payment.required' => __('اختر طريقة الدفع.'), 'consent.accepted' => __('وافق على الشروط لإتمام الاشتراك.')]);
+        $needWaiver = GymMemberships::waiverVersion($store->establishment) && ! GymMemberships::waiverSigned($customer);
+        $data = $request->validate(['payment' => ['required', Rule::in($methods)], 'consent' => ['accepted']] + ($needWaiver ? ['waiver' => ['accepted']] : []),
+            ['payment.required' => __('اختر طريقة الدفع.'), 'consent.accepted' => __('وافق على الشروط لإتمام الاشتراك.'), 'waiver.accepted' => __('وافق على إقرار التنازل وإخلاء المسؤولية لإتمام الاشتراك.')]);
+        if ($needWaiver) {
+            app(GymMemberships::class)->acceptWaiver($customer, 'portal', null, $request->ip());
+        }
         $order = $this->orders->place($store, ['name' => $customer->name, 'phone' => $customer->phone, 'fulfilment' => 'pickup', 'payment' => $data['payment'],
             'items' => [['product_id' => $p->product_id, 'quantity' => 1]], 'notes' => null], $customer);
 

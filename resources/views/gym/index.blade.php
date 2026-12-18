@@ -5,6 +5,9 @@
 <x-layouts.app :title="__('مشتركو النادي')">
     <x-slot:actions>
         <a href="{{ route('gym.reception') }}" class="btn btn-ghost">{{ __('الاستقبال والدخول') }}</a>
+        @if (auth()->user()->canRoute('parties.store', 'POST'))
+            <button type="button" class="btn btn-ghost" onclick='openForm("dlg-customer")'>+ {{ __('عضو جديد') }}</button>
+        @endif
         @if ($plans->isNotEmpty())
             <button type="button" class="btn btn-primary" onclick='openForm("dlg-member", {plan: {{ json_encode($plans->first()->public_id) }}})'>+ {{ __('اشتراك جديد') }}</button>
         @endif
@@ -67,4 +70,7 @@
         <div><label class="label" for="gm-branch">{{ __('الفرع') }}</label><select id="gm-branch" name="branch_id" class="input"><option value="">—</option>@foreach ($branches as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach</select></div>
         <div class="sm:col-span-2"><label class="label" for="gm-note">{{ __('السبب') }}</label><input id="gm-note" name="note" class="input" required maxlength="200" placeholder="{{ __('منقول من النظام السابق') }}"></div>
     </x-form-dialog>
+    @if (auth()->user()->canRoute('parties.store', 'POST'))
+        @include('partials.customer-dialog')
+    @endif
 </x-layouts.app>

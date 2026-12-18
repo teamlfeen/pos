@@ -161,7 +161,7 @@ class GymController extends Controller
         $start = now(config('app.display_timezone'))->startOfDay()->timezone(config('app.timezone'));
 
         return view('gym.reception', [
-            'branch' => $branch, 'branches' => $this->branches($u), 'stats' => $this->gym->figures($u->establishment),
+            'waiver' => GymMemberships::waiver($u->establishment), 'branch' => $branch, 'branches' => $this->branches($u), 'stats' => $this->gym->figures($u->establishment),
             'recent' => GymCheckin::where('establishment_id', $u->establishment_id)->when($branch, fn ($q) => $q->where('branch_id', $branch))
                 ->where('created_at', '>=', $start)->with('membership.party:id,name', 'membership.plan:id,name,name_en')->latest('id')->limit(20)->get(),
         ]);
@@ -199,7 +199,22 @@ class GymController extends Controller
     {
         return ['name' => $m->holderName(), 'number' => $m->number, 'plan' => $m->plan?->displayName(), 'category' => $m->plan?->displayCategory(),
             'state' => $m->stateLabel(), 'ends_on' => $m->ends_on->format('Y-m-d'), 'days_left' => $m->daysLeft(),
-            'days_label' => GymMembership::daysLabel($m->daysLeft()), 'visits_left' => $m->visitsLeft(), 'url' => route('gym.show', $m)];
+            'days_label' => GymMembership::daysLabel($m->daysLeft()), 'visits_left' => $m->visitsLeft(), 'url' => route('gym.show', $m),
+            // صورة الوجه للمطابقة، وإقرار التنازل: null = لا يُطلب، وfalse = لم يوافق بعد على النص الحالي (TAS-3620)
+            'photo' => $m->party?->photoUrl(),
+            'waiver' => $m->party && GymMemberships::waiverVersion($m->party->establishment) ? (bool) GymMemberships::waiverSigned($m->party) : null,
+            'waiver_url' => route('gym.waiver.accept', $m)];
+    }
+
+    /** موافقة العضو على إقرار التنازل عند الاستقبال: يقرؤه ويوافق، ويُسجَّل باسم الموظف */
+    public function acceptWaiver(Request $request, GymMembership $membership)
+    {
+        $this->own($request->user(), $membership);
+        $w = $this->gym->acceptWaiver($membership->party, 'reception', $request->user(), $request->ip());
+        abort_unless($w, 422, __('لا يوجد نص إقرار في إعدادات النادي.'));
+
+        return $request->wantsJson() ? response()->json(['ok' => true, 'at' => $w->accepted_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i')])
+            : back()->with('status', __('سُجّلت موافقة العضو على الإقرار.'));
     }
 
     public static function result(GymCheckin $c): array

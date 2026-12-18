@@ -3,11 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Models\Branch;
+use App\Models\CustomerGroup;
 use App\Models\GymPlan;
+use App\Models\Party;
+use App\Models\PriceList;
 use App\Services\GymMemberships;
 use App\Support\ProductImage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -29,6 +33,7 @@ class GymPlanController extends Controller
             'categories' => GymPlan::where('establishment_id', $est->id)->whereNotNull('category')->ordered()->pluck('category')->unique()->values(),
             'branches' => Branch::where('establishment_id', $est->id)->orderBy('id')->get(['id', 'name']),
             'settings' => GymMemberships::settings($est), 'est' => $est, 'look' => GymMemberships::look($est),
+            'waiver' => GymMemberships::waiver($est), 'corporates' => CustomerGroup::with('priceList:id,adjust_pct,is_active')->withCount('parties')->where('establishment_id', $est->id)->orderBy('name')->get(),
             'portalStore' => GymMemberships::portal($est),
         ]);
     }
@@ -114,6 +119,47 @@ class GymPlanController extends Controller
         $est->update(['settings' => $settings]);
 
         return back()->with('status', __('حُفظت الإعدادات.'));
+    }
+
+    /** إقرار التنازل وإخلاء المسؤولية (TAS-3620): فارغ = لا يُطلب، وتعديله يطلب موافقة جديدة من كل عضو */
+    public function waiver(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['body' => ['nullable', 'string', 'max:6000'], 'body_en' => ['nullable', 'string', 'max:6000']]);
+        $est = $request->user()->establishment;
+        $settings = (array) $est->settings;
+        $settings['gym_waiver'] = ['body' => trim((string) ($data['body'] ?? '')), 'body_en' => trim((string) ($data['body_en'] ?? ''))];
+        $est->update(['settings' => $settings]);
+
+        return back()->with('status', $settings['gym_waiver']['body'] === '' ? __('أُوقف طلب الإقرار.') : __('حُفظ نص الإقرار، ويُطلب من كل عضو لم يوافق على هذه النسخة.'));
+    }
+
+    /** خصم جهة عمل (TAS-3620): مجموعة عملاء باسم الجهة لها قائمة أسعار بخصم على كل الباقات */
+    public function corporate(Request $request): RedirectResponse
+    {
+        $estId = $request->user()->establishment_id;
+        $data = $request->validate(['name' => ['required', 'string', 'max:100'], 'pct' => ['required', 'numeric', 'min:0', 'max:90']]);
+        $group = CustomerGroup::firstOrNew(['establishment_id' => $estId, 'name' => trim($data['name'])]);
+        DB::transaction(function () use ($group, $data, $estId) {
+            $list = $group->priceList ?? new PriceList(['establishment_id' => $estId]);
+            $list->fill(['name' => __('خصم :name', ['name' => $group->name]), 'adjust_pct' => -round((float) $data['pct'], 2), 'is_active' => true])->save();
+            $group->price_list_id = $list->id;
+            $group->save();
+        });
+
+        return back()->with('status', __('حُفظ خصم «:name».', ['name' => $group->name]));
+    }
+
+    public function corporateRemove(Request $request, CustomerGroup $group): RedirectResponse
+    {
+        abort_unless($group->establishment_id === $request->user()->establishment_id, 404);
+        DB::transaction(function () use ($group) {
+            $list = $group->priceList;
+            Party::where('customer_group_id', $group->id)->update(['customer_group_id' => null]);
+            $group->delete();
+            $list?->delete();
+        });
+
+        return back()->with('status', __('حُذفت الجهة، وأُزيل خصمها من أعضائها.'));
     }
 
     /** واجهة البوابة (TAS-3619): صورة الغلاف، والعبارة الرئيسية والفرعية بالعربية والإنجليزية */

@@ -54,6 +54,19 @@
                         <span>{{ __('أوافق على شروط النادي، وعلى مشاركة اسمي ورقم جوالي معه.') }}</span>
                     </label>
                     @error('consent')<p class="text-sm text-rose-600">{{ $message }}</p>@enderror
+                    @if ($waiver)
+                        {{-- إقرار التنازل وإخلاء المسؤولية (TAS-3620): نص النادي، ويُحفظ مع وقت الموافقة --}}
+                        @php $wText = app()->getLocale() === 'en' && $waiver['body_en'] !== '' ? $waiver['body_en'] : $waiver['body']; @endphp
+                        <div class="rounded-xl border border-slate-200 dark:border-slate-700" data-waiver>
+                            <div class="border-b border-slate-200 px-4 py-2 text-sm font-semibold dark:border-slate-700">{{ __('إقرار التنازل وإخلاء المسؤولية') }}</div>
+                            <div class="max-h-48 overflow-y-auto whitespace-pre-line px-4 py-3 text-sm leading-relaxed text-slate-600 dark:text-slate-300" tabindex="0">{{ $wText }}</div>
+                        </div>
+                        <label class="flex items-start gap-2 text-sm">
+                            <input type="checkbox" name="waiver" value="1" class="mt-1" required @checked(old('waiver'))>
+                            <span>{{ __('قرأت الإقرار وأوافق عليه.') }}</span>
+                        </label>
+                        @error('waiver')<p class="text-sm text-rose-600">{{ $message }}</p>@enderror
+                    @endif
                     <button class="btn btn-primary w-full !py-3 text-base">{{ __('ادفع :amount واشترك', ['amount' => $money($plan->price)]) }} <x-sar /></button>
                 </form>
             @else

@@ -30,6 +30,8 @@
 
             <div id="rc-result" class="card hidden" aria-live="assertive">
                 <div class="flex items-center gap-4">
+                    {{-- صورة الوجه ليطابق الموظف الداخل بصاحب العضوية (TAS-3620) --}}
+                    <img id="rc-photo" alt="" class="hidden size-24 shrink-0 rounded-2xl object-cover ring-4 ring-white dark:ring-slate-900">
                     <div id="rc-icon" class="grid size-16 shrink-0 place-items-center rounded-full"></div>
                     <div class="min-w-0 flex-1">
                         <div id="rc-title" class="text-2xl font-bold"></div>
@@ -38,7 +40,26 @@
                     </div>
                     <a id="rc-link" class="btn btn-ghost hidden">{{ __('ملف المشترك') }}</a>
                 </div>
+                <div id="rc-waiver" class="mt-4 hidden flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
+                    <span>{{ __('لم يوافق العضو على إقرار التنازل وإخلاء المسؤولية بعد.') }}</span>
+                    <button type="button" class="btn btn-primary" id="rc-waiver-open">{{ __('اعرض الإقرار عليه') }}</button>
+                </div>
             </div>
+            @if ($waiver['body'] !== '')
+                <dialog id="dlg-waiver" class="fd m-auto w-full max-w-2xl overflow-clip rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+                    <div class="flex max-h-[90vh] flex-col">
+                        <div class="border-b border-slate-200 px-6 py-4 text-lg font-bold dark:border-slate-800">{{ __('إقرار التنازل وإخلاء المسؤولية') }}</div>
+                        <div class="space-y-4 overflow-y-auto px-6 py-4 leading-relaxed">
+                            <p class="whitespace-pre-line">{{ $waiver['body'] }}</p>
+                            @if ($waiver['body_en'] !== '')<p class="whitespace-pre-line border-t border-slate-200 pt-4 dark:border-slate-800" dir="ltr">{{ $waiver['body_en'] }}</p>@endif
+                        </div>
+                        <div class="flex gap-2 border-t border-slate-200 px-6 py-4 dark:border-slate-800">
+                            <button type="button" class="btn btn-primary flex-1" id="rc-waiver-accept">{{ __('قرأ العضو الإقرار ووافق عليه') }}</button>
+                            <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('إلغاء') }}</button>
+                        </div>
+                    </div>
+                </dialog>
+            @endif
 
             <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <x-stat :label="__('زيارات اليوم')" :value="number_format($stats['today'])" :href="route('gym.checkins')" />
@@ -115,6 +136,22 @@
                     input.focus();
                 }));
             }
+            // إقرار التنازل عند الاستقبال: يقرؤه العضو على الشاشة ويوافق، ويُسجَّل باسم الموظف
+            document.getElementById('rc-waiver-open')?.addEventListener('click', () => document.getElementById('dlg-waiver')?.showModal());
+            document.getElementById('rc-waiver-accept')?.addEventListener('click', async (e) => {
+                const wv = document.getElementById('rc-waiver');
+                e.target.disabled = true;
+                try {
+                    await post(wv.dataset.url);
+                    wv.classList.add('hidden');
+                    wv.classList.remove('flex');
+                    document.getElementById('dlg-waiver').close();
+                    window.toast?.(@json(__('سُجّلت موافقة العضو على الإقرار.')), 'success');
+                } catch (err) {
+                    window.toast?.(err.message || @json(__('تعذّر التسجيل، حاول مرة أخرى.')), 'error');
+                }
+                e.target.disabled = false;
+            });
             function show(d) {
                 const m = d.member;
                 mBox.classList.add('hidden');
@@ -125,6 +162,13 @@
                 icon.innerHTML = d.allowed ? ok : no;
                 document.getElementById('rc-title').textContent = d.allowed ? (d.counted ? @json(__('مرحبًا، تفضّل بالدخول')) : @json(__('دخول متكرر اليوم'))) : d.reason;
                 document.getElementById('rc-name').textContent = m ? m.name : '';
+                const photo = document.getElementById('rc-photo');
+                photo.classList.toggle('hidden', !(m && m.photo));
+                if (m && m.photo) photo.src = m.photo;
+                const wv = document.getElementById('rc-waiver');
+                wv.classList.toggle('hidden', !(m && m.waiver === false));
+                wv.classList.toggle('flex', !!(m && m.waiver === false));
+                wv.dataset.url = m ? m.waiver_url : '';
                 document.getElementById('rc-meta').innerHTML = m ? [m.category, m.plan, m.state, m.days_label, m.visits_left !== null ? @json(__('الزيارات المتبقية: :n')).replace(':n', m.visits_left) : null]
                     .filter(Boolean).map((t) => `<span>${esc(t)}</span>`).join('') : '';
                 const link = document.getElementById('rc-link');

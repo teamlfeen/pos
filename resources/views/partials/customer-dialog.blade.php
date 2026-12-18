@@ -1,4 +1,7 @@
-{{-- نافذة العميل: الفرد بالاسم والجوال وعنوان التوصيل، والشركة يزيد لها تاب الضريبة والعنوان الوطني --}}
+{{-- نافذة العميل: الفرد بالاسم والجوال وعنوان التوصيل، والشركة يزيد لها تاب الضريبة والعنوان الوطني. وفي النادي نافذة العضو (TAS-3620) --}}
+@if (\App\Services\GymMemberships::club(auth()->user()->establishment))
+@include('partials.member-dialog')
+@else
 <x-form-dialog id="dlg-customer" :label="__('عميل')" :action="route('parties.store')" :hint="__('الاسم وحده يكفي للحفظ — العناوين الإضافية من صفحة العميل.')" wide tabs>
     <input type="hidden" name="role" value="customer">
     <input type="hidden" name="is_customer" value="1">
@@ -46,3 +49,4 @@
     <label class="fd-check sm:col-span-2"><input type="hidden" name="is_supplier" value="0"><input type="checkbox" name="is_supplier" value="1"><span><span class="block font-medium">{{ __('نشتري منه أيضًا (مورد)') }}</span><span class="text-xs text-slate-500">{{ __('يظهر في المشتريات وأوامر الشراء، ورصيده واحد') }}</span></span></label>
     @include('partials.custom-fields', ['entity' => 'customer'])
 </x-form-dialog>
+@endif
