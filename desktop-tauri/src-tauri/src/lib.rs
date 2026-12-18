@@ -247,6 +247,11 @@ pub fn new_window(app: &AppHandle, label: &str, url: &str, main: bool) -> tauri:
         .replace("__ORIGIN__", &serde_json::to_string(&s.origin()).unwrap())
         .replace("__VERSION__", &serde_json::to_string(VERSION).unwrap())
         .replace("__PLATFORM__", &serde_json::to_string(platform()).unwrap());
+    // الفحص الآلي فقط (مجلد بيانات منفصل): سكربت يُحقن بعد الجسر يقود الصفحات (الدخول والبيع)، فلا WebDriver لـ WKWebView
+    let bridge = match (std::env::var_os("LFEEN_POS_USERDATA"), std::env::var_os("LFEEN_POS_TEST_SCRIPT")) {
+        (Some(_), Some(f)) => format!("{bridge}\n{}", std::fs::read_to_string(f).unwrap_or_default()),
+        _ => bridge,
+    };
     let parsed = Url::parse(url).map_err(std::io::Error::other)?;
     // الشاشات المحلية (tauri://localhost أو http://tauri.localhost) بعنوانها الكامل مع الاستعلام
     let target = if url.starts_with(local_base()) { WebviewUrl::CustomProtocol(parsed) } else { WebviewUrl::External(parsed) };
@@ -334,6 +339,9 @@ fn on_new_window(app: &AppHandle, url: &Url) -> tauri::webview::NewWindowRespons
 fn on_page_load(app: &AppHandle, w: &WebviewWindow, event: PageLoadEvent, url: &Url) {
     let s = shared(app);
     let label = w.label().to_string();
+    if s.dry && matches!(event, PageLoadEvent::Finished) {
+        log("NAV", json!({"window": label, "url": url.as_str()}));
+    }
     if label.starts_with("ptest-") && matches!(event, PageLoadEvent::Finished) {
         print::print_test_window(app, &label);
         return;
@@ -453,6 +461,9 @@ pub fn go(app: &AppHandle, url: &str) {
 pub fn show_screen(app: &AppHandle, name: &str, extra: &[(&str, &str)]) {
     let s = shared(app);
     *s.screen.lock().unwrap() = Some(name.into());
+    if s.dry {
+        log("SCREEN", json!({"screen": name}));
+    }
     if name != "noconn" {
         stop_waiting(&s);
         // انقطاع صفحة واحدة لا يغلق نافذة المطبخ؛ القفل والإلغاء وانتهاء المهلة يغلقون كل النوافذ
