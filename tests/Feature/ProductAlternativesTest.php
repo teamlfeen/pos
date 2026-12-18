@@ -181,6 +181,10 @@ class ProductAlternativesTest extends TestCase
         $this->assertSame('قرص واحد · كل 12 ساعة · 7 أيام', $visit->drugs()->first()->usage());
         $this->get(route('medical.visits.show', $visit))->assertOk()->assertSee('أوجمنتين 625')->assertSee('مرهم خارجي')->assertSee(route('pos', ['rx' => 'VIS-000777']), false);
 
+        // الرابط بلا صندوق يختار صندوق فرع الزيارة ويُبقي الوصفة (لا يقف عند صفحة اختيار الصندوق فتضيع ?rx)
+        $this->get(route('pos', ['rx' => 'VIS-000777']))->assertRedirect(route('pos', ['register' => $this->register->id, 'rx' => 'VIS-000777']));
+        $this->get(route('pos', ['rx' => 'VIS-404']))->assertOk()->assertViewIs('pos-registers');
+
         // نقطة البيع تحمّل أدوية الوصفة غير المصروفة، ورقم الزيارة هو رقم الوصفة
         $load = $this->get(route('pos', ['register' => $this->register->id, 'rx' => 'VIS-000777']))->assertOk()->viewData('rxLoad');
         $this->assertSame('VIS-000777', $load['number']);

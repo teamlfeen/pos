@@ -127,6 +127,16 @@ class PosController extends Controller
                 return redirect()->route('pos', ['register' => $pick->id, 'order' => $order->id]);
             }
         }
+        // ?rx=VIS-… من صفحة زيارة المجمع الطبي (TAS-2980): كذلك يفتح صندوقًا من فرع الزيارة (أو أي صندوق مفتوح) فلا تضيع الوصفة عند اختيار الصندوق
+        $rxVisit = $request->filled('rx') && ! $request->filled('register')
+            ? MedicalVisit::where('establishment_id', $user->establishment_id)->where('number', (string) $request->query('rx'))->first() : null;
+        if ($rxVisit) {
+            $open = $registers->sortByDesc(fn ($r) => (bool) $r->openSession);
+            $pick = $open->firstWhere('branch_id', $rxVisit->branch_id) ?? $open->first(fn ($r) => $r->openSession);
+            if ($pick) {
+                return redirect()->route('pos', ['register' => $pick->id, 'rx' => $rxVisit->number]);
+            }
+        }
         if (! $request->filled('register') && ! $request->filled('online')) {
             $registers->load('openSession.opener:id,public_id,name', 'locker:id,public_id,name');
 
