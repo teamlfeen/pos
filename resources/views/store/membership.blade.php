@@ -91,7 +91,9 @@
                                 <span class="font-semibold">{{ $p->displayName() }}</span>
                                 <span class="text-sm text-slate-500">{{ $p->periodLabel() }} · {{ $p->visitsLabel() }}</span>
                                 @if ($p->freeze_days)<span class="text-xs text-slate-500">{{ __('تجميد حتى :d', ['d' => \App\Models\GymPlan::countLabel($p->freeze_days, 'day')]) }}</span>@endif
-                                <span class="mt-3 flex items-center justify-between gap-2">
+                                @if ($p->pt_sessions)<span class="text-xs text-slate-500">{{ \App\Models\GymPlan::countLabel($p->pt_sessions, 'pt') }}</span>@endif
+                                @if ($desc = $p->displayDescription())<span class="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300" data-plan-desc>{{ $desc }}</span>@endif
+                                <span class="mt-auto flex items-center justify-between gap-2 pt-3">
                                     <span class="text-lg font-bold tabular-nums">{{ $money($p->price) }} <x-sar /></span>
                                     <span class="btn btn-primary !py-1.5">{{ $mine->contains($p->category) ? __('مدّد') : __('اشترك') }}</span>
                                 </span>

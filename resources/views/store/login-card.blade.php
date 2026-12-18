@@ -19,7 +19,8 @@
     <button type="button" class="w-full text-center text-sm text-slate-500 underline" onclick="StoreLogin.other()">{{ __('لست :name؟ ادخل برقم آخر', ['name' => \Illuminate\Support\Str::words($acct->name, 1, '')]) }}</button>
 </div>
 @endif
-<p @class(['mt-2 text-sm text-slate-500', 'hidden' => $acct]) id="l-note" data-default="{{ __('ادخل برقم جوالك لمتابعة طلباتك.') }}" data-checkout="{{ __('سجّل الدخول برقم جوالك لإتمام طلبك ومتابعته من «طلباتي».') }}">{{ ($checkout ?? false) ? __('سجّل الدخول برقم جوالك لإتمام طلبك ومتابعته من «طلباتي».') : __('ادخل برقم جوالك لمتابعة طلباتك.') }}</p>
+@php $loginNote = ($membership ?? false) ? __('ادخل برقم جوالك المسجّل في النادي لعرض عضويتك ورمز الدخول.') : __('ادخل برقم جوالك لمتابعة طلباتك.'); @endphp {{-- مشترك النادي من «عضويتي» (TAS-3618) --}}
+<p @class(['mt-2 text-sm text-slate-500', 'hidden' => $acct]) id="l-note" data-default="{{ $loginNote }}" data-checkout="{{ __('سجّل الدخول برقم جوالك لإتمام طلبك ومتابعته من «طلباتي».') }}">{{ ($checkout ?? false) ? __('سجّل الدخول برقم جوالك لإتمام طلبك ومتابعته من «طلباتي».') : $loginNote }}</p>
 <form id="stepPhone" @class(['mt-6 space-y-3', 'hidden' => $acct]) onsubmit="StoreLogin.send(event)">
     <div><label class="label" for="l-phone">{{ __('رقم الجوال') }}</label>@include('store.phone-input', ['id' => 'l-phone', 'class' => 'text-lg tracking-wide', 'required' => true])</div>
     <button class="btn btn-primary w-full !py-3 text-base" id="sendBtn">{{ __('إرسال رمز التحقق') }}</button>

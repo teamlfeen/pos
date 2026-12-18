@@ -565,7 +565,7 @@ class GymMembershipsTest extends TestCase
         $this->plan(['name' => 'طلابي', 'category' => 'طلاب', 'gender' => 'any', 'price' => 249, 'sort' => 80]);
         $this->plan(['name' => 'نسائي', 'category' => 'نساء', 'gender' => 'female', 'price' => 329, 'sort' => 50]);
         $this->plan(['name' => 'رجالي سنوي', 'period_unit' => 'year', 'price' => 2799, 'sort' => 40]);
-        $this->plan(['name' => 'رجالي', 'price' => 349, 'sort' => 10]);
+        $this->plan(['name' => 'رجالي', 'price' => 349, 'sort' => 10, 'pt_sessions' => 2, 'description' => 'دخول غير محدود وتقييم بدني مجاني', 'description_en' => 'Unlimited access and a free assessment']);
         $expected = ['رجالي', 'رجالي سنوي', 'نسائي', 'طلابي', 'زيارة يوم'];
 
         $this->assertSame($expected, GymPlan::where('establishment_id', $this->est->id)->ordered()->pluck('name')->all());
@@ -575,10 +575,15 @@ class GymMembershipsTest extends TestCase
         OnlineStore::create(['require_login' => false, 'establishment_id' => $this->est->id, 'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id,
             'slug' => 'gym-club', 'name' => 'نادي القوة', 'is_active' => true, 'pickup' => true]);
         auth()->logout();
+        // صفحة الدخول من «عضويتي» تخاطب المشترك لا المتسوق
+        $this->get(route('store.login', ['gym-club', 'next' => 'membership'], false))->assertOk()->assertSee(__('ادخل برقم جوالك المسجّل في النادي لعرض عضويتك ورمز الدخول.'));
+        $this->get(route('store.login', ['gym-club'], false))->assertOk()->assertSee(__('ادخل برقم جوالك لمتابعة طلباتك.'));
         $code = $this->postJson(route('store.login.code', ['gym-club'], false), ['phone' => '0554443322'])->assertOk()->json('debug_code');
         $this->postJson(route('store.login.verify', ['gym-club'], false), ['phone' => '0554443322', 'code' => $code])->assertOk();
         $this->postJson(route('store.login.name', ['gym-club'], false), ['name' => 'سعد المالكي', 'email' => 'saad@example.com'])->assertOk();
-        $this->get(route('store.membership', ['gym-club'], false))->assertOk()->assertSeeInOrder($expected);
+        $this->get(route('store.membership', ['gym-club'], false))->assertOk()->assertSeeInOrder($expected)
+            ->assertSee('دخول غير محدود وتقييم بدني مجاني')->assertSee(GymPlan::countLabel(2, 'pt'));
+        $this->followingRedirects()->get(route('store.membership', ['gym-club', 'lang' => 'en'], false))->assertOk()->assertSee('Unlimited access and a free assessment');
     }
 
     public function test_a_late_evening_visit_belongs_to_its_own_day_in_the_log_the_dashboard_and_the_daily_count(): void

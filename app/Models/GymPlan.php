@@ -54,6 +54,12 @@ class GymPlan extends Model
         return app()->getLocale() === 'en' && $this->name_en ? $this->name_en : $this->name;
     }
 
+    /** الوصف بلغة الصفحة: الإنجليزي إن كُتب وإلا العربي (TAS-3618) */
+    public function displayDescription(): ?string
+    {
+        return app()->getLocale() === 'en' && filled($this->description_en) ? $this->description_en : (filled($this->description) ? $this->description : null);
+    }
+
     public function displayCategory(): ?string
     {
         return app()->getLocale() === 'en' && $this->category_en ? $this->category_en : $this->category;
