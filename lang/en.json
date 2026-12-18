@@ -8596,7 +8596,7 @@
     "التذييل": "Footer",
     "الحد 10 روابط في المجموعة.": "A group can have up to 10 links.",
     "الرابط الخارجي يبدأ بـ https://": "An external link must start with https://",
-    "الرابط الكامل للحساب. يظهر رمز كل حساب تكتب رابطه.": "The full link of the account. An icon appears for every account you enter.",
+    "اسم الحساب (مثل ‎@store) أو رابطه الكامل. يظهر رمز كل حساب تكتبه.": "The account username (such as @store) or its full link. An icon appears for every account you enter.",
     "الشعار بجانب اسم المتجر": "Logo next to the store name",
     "يظهر من المحدد ما فعّلته في طرق الدفع فقط، وما تفعّله لاحقًا يظهر تلقائيًا ما دام محددًا.": "Only the selected methods you have enabled are shown; methods you enable later appear automatically while selected.",
     "الصفحات": "Pages",
@@ -21060,6 +21060,6 @@
     "ضمان الاسترجاع: إن لم يناسبك يُسترجع من الفرع بالفاتورة خلال :period من الشراء.": "Return guarantee: if it does not suit you, return it at the branch with the invoice within :period of purchase.",
     "لا يُسترجع": "Non-returnable",
     "ضمان استرجاع :period": "Return guarantee :period",
-    "اكتب اسم حسابك في :name أو رابطه كاملًا (https://…).": "Enter your :name username or its full link (https://…).",
+    "اكتب اسم حسابك في :name أو رابط الحساب كاملًا.": "Enter your :name username or the full link of the account.",
     "رابط :name طويل جدًا.": "The :name link is too long."
 }

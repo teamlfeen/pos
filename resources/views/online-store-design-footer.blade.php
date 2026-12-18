@@ -32,7 +32,7 @@
 
         <section class="card">
             <h2 class="text-base font-bold">{{ __('حسابات التواصل الاجتماعي') }}</h2>
-            <p class="mt-1 text-xs text-slate-500">{{ __('الرابط الكامل للحساب. يظهر رمز كل حساب تكتب رابطه.') }}</p>
+            <p class="mt-1 text-xs text-slate-500">{{ __('اسم الحساب (مثل ‎@store) أو رابطه الكامل. يظهر رمز كل حساب تكتبه.') }}</p>
             {{-- شكل الأيقونات في الذيل و«تواصل معنا» (TAS-3059) --}}
             <fieldset class="mt-3" data-social-style>
                 <legend class="label">{{ __('شكل الأيقونات') }}</legend>

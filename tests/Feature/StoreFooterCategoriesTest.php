@@ -87,7 +87,7 @@ class StoreFooterCategoriesTest extends TestCase
         $bad = $footer;
         $bad['groups'][0]['links'][5]['target'] = 'javascript:alert(1)';
         $this->save(['footer_form' => 1, 'footer' => $bad])->assertSessionHasErrors('footer.groups.0.links.5.target');
-        $this->save(['footer_form' => 1, 'footer' => ['social' => ['instagram' => 'my shop']] + $footer])->assertSessionHasErrors(['footer.social.instagram' => 'اكتب اسم حسابك في إنستغرام أو رابطه كاملًا (https://…).']);
+        $this->save(['footer_form' => 1, 'footer' => ['social' => ['instagram' => 'my shop']] + $footer])->assertSessionHasErrors(['footer.social.instagram' => 'اكتب اسم حسابك في إنستغرام أو رابط الحساب كاملًا.']);
         $this->save(['footer_form' => 1, 'footer' => ['groups' => [['title' => 'x', 'links' => [['kind' => 'page']]]]] + $footer])->assertSessionHasErrors('footer.groups.0.links.0.target');
 
         $this->save(['footer_form' => 1, 'footer' => $footer, 'tab' => 'footer'])->assertRedirect(route('online-stores.design', [$this->store, 'device' => 'general', 'tab' => 'footer']));

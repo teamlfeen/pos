@@ -630,7 +630,7 @@ class OnlineOrderController extends Controller
             'branches_page.wa_text' => ['nullable', 'string', 'max:300'],
             ...$this->catRowRules(), ...$this->footerRules(), ...$this->bottomNavRules(), ...$this->checkoutRules(), ...$this->cartRules(), ...$this->iconRules(), ...$this->buyBarRules(), ...$this->popupRules(),
         ], ['announcement_link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.file.max' => __('الصورة أكبر من 8 ميغابايت.'), 'announcements.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'popups.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'popups.*.file.max' => __('الصورة أكبر من 8 ميغابايت.'),
-            ...collect(OnlineStore::SOCIALS)->mapWithKeys(fn ($l, $k) => ["footer.social.$k.regex" => __('اكتب اسم حسابك في :name أو رابطه كاملًا (https://…).', ['name' => __($l)]),
+            ...collect(OnlineStore::SOCIALS)->mapWithKeys(fn ($l, $k) => ["footer.social.$k.regex" => __('اكتب اسم حسابك في :name أو رابط الحساب كاملًا.', ['name' => __($l)]),
                 "footer.social.$k.max" => __('رابط :name طويل جدًا.', ['name' => __($l)])])->all()]);
         $this->assertPeriods($data);
 
