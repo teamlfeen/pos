@@ -670,6 +670,18 @@ class OnlineStore extends Model
         return array_replace($d, array_intersect_key($own, array_flip(self::DEVICE_KEYS)));
     }
 
+    /**
+     * موضع الشعار لكل جهاز (مراجعة TAS-2976): يُرسم الرأس بالموضعين ويختار عرض الشاشة بينهما (الجوال تحت lg)،
+     * فلا يتوقف على تعرّف المتصفح (جوال بمتصفح سطح المكتب، أو نافذة ضيقة، أو جهاز لوحي)
+     *
+     * @return array{mobile: string, desktop: string}
+     */
+    public function logoPlaces(): array
+    {
+        return collect(array_keys(self::DESIGN_DEVICES))
+            ->mapWithKeys(fn ($d) => [$d => StoreLook::header((array) ($this->rawDesign($d)['header'] ?? []))['logo_at']])->all();
+    }
+
     /** هل للجهاز إعدادات خاصة به */
     public function hasDeviceDesign(string $device): bool
     {

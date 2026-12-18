@@ -172,9 +172,12 @@ class StoreLookTest extends TestCase
         $this->save(['header_form' => 1, 'header' => ['logo' => 'md', 'logo_at' => 'center']], 'mobile')->assertSessionHasNoErrors();
         $this->save(['header_form' => 1, 'header' => ['logo' => 'md', 'logo_at' => 'end']], 'desktop')->assertSessionHasNoErrors();
         $this->assertSame(['center', 'end'], [$this->store->fresh()->designed('mobile')['header']['logo_at'], $this->store->fresh()->designed('desktop')['header']['logo_at']]);
-        $this->get('/s/haa?device=mobile')->assertSee('max-w-[45%] justify-center" data-store-home data-logo-at="center"', false)
-            ->assertSee('flex shrink-0 items-center gap-0.5 flex-1 basis-0 justify-end', false);
-        $this->get('/s/haa?device=desktop')->assertSee('order-last ms-auto" data-store-home data-logo-at="end"', false);
+        // الموضعان معًا في الصفحة، والعرض يختار (مراجعة 18/12): جوال بمتصفح سطح المكتب أو نافذة ضيقة يأخذ موضع الجوال
+        foreach (['/s/haa?device=mobile' => 'center', '/s/haa?device=desktop' => 'end', '/s/haa' => 'end'] as $url => $at) {
+            $this->get($url)->assertSee('order-none ms-0 max-w-[45%] justify-center lg:order-last lg:ms-auto lg:max-w-none lg:justify-start" data-store-home data-logo-at="'.$at.'" data-logo-m="center" data-logo-d="end"', false)
+                ->assertSee('flex shrink-0 items-center gap-0.5 ms-0 flex-1 basis-0 justify-end lg:ms-0 lg:flex-none lg:basis-auto lg:justify-start', false)
+                ->assertSee('class="flex min-w-0 flex-1 basis-0 lg:contents items-center gap-2 lg:gap-3" data-head-start', false);
+        }
 
         $this->save(['header_form' => 1, 'header' => ['logo_at' => 'top']], 'mobile')->assertSessionHasErrors('header.logo_at');
         $this->actingAs($this->owner)->get(route('online-stores.design', [$this->store, 'device' => 'mobile']))->assertSee('name="header[logo_at]" value="center" class="sr-only" checked', false);
