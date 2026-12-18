@@ -280,4 +280,14 @@ class AppointmentsTest extends TestCase
         $this->get(route('booking.show', $this->est->public_id))->assertNotFound();
         $this->actingAs($this->owner)->get(route('appointments.index'))->assertRedirect(route('addons.index', ['q' => 'حجز المواعيد']));
     }
+
+    public function test_the_calendar_shows_provider_and_service_names_in_the_page_language(): void
+    {
+        $this->doctor->update(['name_en' => 'Dr. Sara', 'title_en' => 'Dermatology consultant']);
+        $this->bookPublic();
+
+        $this->actingAs($this->owner)->get(route('appointments.index', ['day' => $this->day]))->assertOk()->assertSee('د. سارة')->assertSee('استشارية جلدية')->assertSee('كشف جلدية');
+        $this->actingAs($this->owner)->withSession(['locale' => 'en'])->get(route('appointments.index', ['day' => $this->day]))->assertOk()
+            ->assertSee('Dr. Sara')->assertSee('Dermatology consultant')->assertSee('Dermatology visit')->assertDontSee('استشارية جلدية');
+    }
 }

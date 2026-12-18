@@ -5,7 +5,7 @@
     $cur = \App\Support\Currency::symbol(auth()->user()->establishment->currency);
     $money = fn ($v) => rtrim(rtrim(number_format((float) $v, 2), '0'), '.');
     $svcData = $services->map(fn ($s) => ['id' => $s->id, 'modes' => $s->modeList(), 'duration' => $s->duration])->values();
-    $provData = $providers->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'services' => $p->services->pluck('id'), 'modes' => $p->modeList()])->values();
+    $provData = $providers->map(fn ($p) => ['id' => $p->id, 'name' => $p->displayName(), 'services' => $p->services->pluck('id'), 'modes' => $p->modeList()])->values();
 @endphp
 <x-layouts.app :title="__('المواعيد')">
     <x-slot:actions>
@@ -52,7 +52,7 @@
                     <section class="card !p-0" data-provider="{{ $p->public_id }}">
                         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
                             <div class="min-w-0">
-                                <div class="font-bold">{{ $p->name }}@if ($p->title) <span class="text-sm font-normal text-slate-500">· {{ $p->title }}</span>@endif</div>
+                                <div class="font-bold">{{ $p->displayName() }}@if ($p->displayTitle()) <span class="text-sm font-normal text-slate-500">· {{ $p->displayTitle() }}</span>@endif</div>
                                 <div class="text-xs text-slate-500">{{ $p->branch?->name }} · @if ($periods)<span dir="ltr" class="tabular-nums">{{ collect($periods)->map(fn ($x) => $x[0].'–'.$x[1])->join('، ') }}</span>@else{{ __('إجازة أسبوعية') }}@endif</div>
                             </div>
                             <div class="text-sm text-slate-500">{{ __(':n موعد', ['n' => $list->whereIn('status', \App\Models\Appointment::BUSY)->count()]) }}@if ($vehicles) · {{ __('السعة :n في الوقت نفسه', ['n' => max(1, (int) $p->capacity)]) }}@endif</div>
@@ -89,7 +89,7 @@
                                         @if ($a->source === 'online')<span class="badge">{{ __('حجز إلكتروني') }}</span>@endif
                                     </div>
                                     <div class="text-sm text-slate-500">
-                                        {{ $a->vehicles ? collect($a->vehicles)->pluck('service')->unique()->join('، ') : $a->service?->name }} · <span dir="ltr">{{ $a->number }}</span>
+                                        {{ $a->vehicles ? collect($a->vehicles)->pluck('service')->unique()->join('، ') : $a->service?->displayName() }} · <span dir="ltr">{{ $a->number }}</span>
                                         @if ((float) $a->paid > 0) · {{ __('عربون :amount :cur', ['amount' => $money($a->paid), 'cur' => $cur]) }}@if ($a->deposit) (<span dir="ltr">{{ $a->deposit->number }}</span>)@endif
                                         @elseif ($a->status === 'pending_payment') · {{ __('بانتظار دفع :amount :cur حتى :time', ['amount' => $money($a->pay_amount), 'cur' => $cur, 'time' => $a->hold_until?->timezone($tz)->format('H:i')]) }}@endif
                                         @if ($a->note) · {{ $a->note }}@endif
@@ -155,7 +155,7 @@
 
         <x-form-dialog id="dlg-appt" :label="__('موعد')" :action="route('appointments.store')" wide>
             <div><label class="label" for="ap-service">{{ __('الخدمة') }}</label>
-                <select id="ap-service" name="service_id" class="input" required data-on-open>@foreach ($services as $s)<option value="{{ $s->id }}">{{ $s->name }} ({{ __(':n دقيقة', ['n' => $s->duration]) }})</option>@endforeach</select></div>
+                <select id="ap-service" name="service_id" class="input" required data-on-open>@foreach ($services as $s)<option value="{{ $s->id }}">{{ $s->displayName() }} ({{ __(':n دقيقة', ['n' => $s->duration]) }})</option>@endforeach</select></div>
             <div><label class="label" for="ap-provider">{{ __('مقدم الخدمة') }}</label><select id="ap-provider" name="provider_id" class="input" required></select></div>
             <div><label class="label" for="ap-mode">{{ __('نوع الموعد') }}</label><select id="ap-mode" name="mode" class="input" required>@foreach (\App\Models\Appointment::MODES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
             <div><label class="label" for="ap-date">{{ __('التاريخ') }}</label><input id="ap-date" name="date" type="date" class="input" required min="{{ now($tz)->toDateString() }}"></div>
