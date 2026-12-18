@@ -103,7 +103,11 @@ class PosInvoicesTest extends TestCase
     {
         $invoice = $this->sell();
         $html = $this->actingAs($this->owner)->get(route('pos', ['register' => $this->register->id]))->assertOk()->getContent();
-        $this->assertStringContainsString("window.printDialog.open(v.a4_url)", $html);
+        // «طباعة» واحدة تفتح المعاينة ويُختار منها المقاس (TAS-3608)، بلا زرّي «حراري» و«A4» منفصلين
+        $this->assertStringContainsString("window.printDialog.open(v.preview_url)", $html);
+        $this->assertStringContainsString('data-do="preview"', $html);
+        $this->assertStringNotContainsString('data-do="thermal"', $html);
+        $this->assertStringNotContainsString('data-do="a4"', $html);
         $this->assertStringContainsString("window.peek.open(v.show_url)", $html);
         $this->assertStringContainsString('data-do="show"', $html);
         $this->assertStringNotContainsString("window.open(v.a4_url", $html);
@@ -112,8 +116,10 @@ class PosInvoicesTest extends TestCase
         $row = collect($this->getJson(route('pos.invoices', ['register' => $this->register->id]))->assertOk()->json('items'))->firstWhere('id', $invoice->id);
         $this->assertSame(route('invoices.print', [$invoice, 'format' => 'a4', 'copy' => 'reprint']), $row['a4_url']);
         $this->assertStringNotContainsString('autoprint', $row['a4_url']); // المعاينة لا تطبع نفسها عند الفتح
+        $this->assertSame(route('invoices.print', [$invoice, 'copy' => 'reprint']), $row['preview_url']); // بمقاس طابعة الصندوق
 
-        // صفحة الطباعة فيها شريط النافذة: المقاسات الثلاثة وتحميل PDF
+        // صفحة الطباعة فيها شريط النافذة: المقاسات الثلاثة وتحميل PDF، والمعاينة بمقاس الصندوق كذلك
+        $this->assertSame(3, substr_count($this->get($row['preview_url'])->assertOk()->getContent(), 'data-pd-format'));
         $print = $this->get($row['a4_url'])->assertOk()->getContent();
         $this->assertStringContainsString('data-pd-toolbar', $print);
         $this->assertSame(3, substr_count($print, 'data-pd-format'));
