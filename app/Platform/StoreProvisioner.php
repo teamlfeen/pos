@@ -109,7 +109,9 @@ class StoreProvisioner
             ]);
             $branch->users()->attach($owner->id, ['role' => 'owner']);
 
-            $showroom = $branch->locations()->create(['type' => 'showroom', 'code' => 'SR1', 'name' => $food ? 'الصالة' : ($courier ? 'مكتب الاستقبال' : 'المعرض')]);
+            // النادي الرياضي يبيع اشتراكاته من الاستقبال لا من «المعرض» (TAS-3618)
+            $gym = in_array($kind, DemoAccounts::GYM_KINDS, true);
+            $showroom = $branch->locations()->create(['type' => 'showroom', 'code' => 'SR1', 'name' => $food ? 'الصالة' : ($courier || $gym ? 'مكتب الاستقبال' : 'المعرض')]);
             $branch->locations()->create(['type' => 'warehouse', 'code' => 'WH1', 'name' => $food ? 'المخزن' : ($courier ? 'مستودع الشحنات' : 'المستودع'), 'is_sellable' => false]);
             $department = $branch->departments()->create(['code' => 'D1', 'name' => $food ? 'المطعم' : ($courier ? 'العمليات' : 'عام'), 'location_id' => $showroom->id]);
             if ($food) {

@@ -619,6 +619,7 @@ class GymMembershipsTest extends TestCase
         $r = app(DemoAccounts::class)->create('gym', 'Secret123', ['as' => 'portal-demo']);
         $est = User::where('email', $r['email'])->sole()->establishment;
         $portal = GymMemberships::portal($est);
+        $this->assertSame('مكتب الاستقبال', \App\Models\Location::where('type', 'showroom')->whereIn('branch_id', $est->branches()->pluck('id'))->value('name'));
         // نادي المعاينة بلا متجر: بوابته وحدها، ورابطه رابطها
         $this->assertNotNull($portal);
         $this->assertFalse(OnlineStore::where('establishment_id', $est->id)->shops()->exists());
