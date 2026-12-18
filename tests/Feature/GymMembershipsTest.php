@@ -375,6 +375,11 @@ class GymMembershipsTest extends TestCase
         $this->get('https://fit.lfeen.com/gym-club/orders')->assertOk();
         $this->get('https://fit.lfeen.com/s/gym-club/membership')->assertOk();
         $this->get('https://fit.lfeen.com/no-such-club')->assertRedirect('https://pos.lfeen.com/no-such-club');
+        // «عضويتي» القديمة على نطاق المتجر تُحوَّل 301 إلى البوابة، وبقية صفحات المتجر تبقى عليه
+        $this->get('https://store.lfeen.com/gym-club/membership')->assertStatus(301)->assertRedirect('https://fit.lfeen.com/gym-club');
+        $this->get('https://store.lfeen.com/s/gym-club/membership?x=1')->assertStatus(301)->assertRedirect('https://fit.lfeen.com/gym-club?x=1');
+        $this->get('https://store.lfeen.com/gym-club')->assertOk();
+        $this->getJson("https://store.lfeen.com/gym-club/membership/{$m->public_id}/code")->assertOk();
         // بطاقة المحفظة تفتح البوابة على نطاق النادي
         $this->assertSame('https://fit.lfeen.com/gym-club', WalletPass::where('gym_membership_id', $m->id)->sole()->publicUrl());
         $this->assertSame('/gym-club/store?x=1', Brand::shortPath('fit', '/s/gym-club?x=1'));
@@ -383,6 +388,7 @@ class GymMembershipsTest extends TestCase
         // النادي الذي له نطاق خاص يبقى على نطاقه
         EstablishmentDomain::create(['establishment_id' => $this->est->id, 'purpose' => 'store', 'domain' => 'club.example.com', 'verified_at' => now()]);
         $this->assertSame('https://club.example.com/s/gym-club/membership', GymMemberships::portalUrl($this->est->fresh()));
+        $this->get('https://store.lfeen.com/gym-club/membership')->assertOk();
     }
 
     public function test_new_gym_gets_its_member_portal_without_creating_a_store(): void

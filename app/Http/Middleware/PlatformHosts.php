@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Models\Branch;
 use App\Models\Establishment;
 use App\Models\OnlineStore;
+use App\Services\GymMemberships;
 use App\Services\MenuSlug;
 use App\Support\Brand;
 use App\Support\StoreDomain;
@@ -73,6 +74,9 @@ class PlatformHosts
         }
         if ($purpose === 'maps' && ($res = $this->maps($request, $next, $read))) {
             return $res;
+        }
+        if ($purpose === 'store' && $read && ! $request->has('signature') && ($to = $this->fitPortal($request))) {
+            return redirect()->away($to, 301);
         }
         if (in_array($purpose, ['store', 'menu', 'fit'], true) && ($path = $this->expand($purpose, $request))) {
             return $next($this->withPath($request, $path));
@@ -185,6 +189,19 @@ class PlatformHosts
         $old = in_array($first, ['branches', Brand::MAPS_BRANCHES_OLD], true) && $rest !== '' ? '/b/'.$rest : $this->expand('maps', $request);
 
         return $old ? redirect()->away($this->on('maps', $this->withPath($request, $old)), 301) : null;
+    }
+
+    /** «عضويتي» على نطاق المتجر (‎/{slug}/membership‎ أو ‎/s/{slug}/membership‎) ← بوابة النادي على fit، إن كان رابطها عليه (TAS-3617) */
+    private function fitPortal(Request $request): ?string
+    {
+        if (! Brand::root('fit') || ! preg_match('#^(?:s/)?([a-z0-9-]{3,40})/membership$#', $request->path(), $m)) {
+            return null;
+        }
+        $est = OnlineStore::query()->where(['slug' => $m[1], 'payment_only' => false])->first()?->establishment;
+        $portal = $est && GymMemberships::on($est) ? GymMemberships::portalUrl($est) : null;
+        $qs = $request->getQueryString();
+
+        return $portal && str_starts_with($portal, Brand::root('fit').'/') ? $portal.($qs ? '?'.$qs : '') : null;
     }
 
     /** المسار الكامل لرابط مختصر على نطاق المتجر أو المنيو أو النادي، أو null إن لم يكن مختصرًا */
