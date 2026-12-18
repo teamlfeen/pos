@@ -192,7 +192,8 @@ class DesktopAppTest extends TestCase
             ->assertSee('data-desktop-get="win32"', false)->assertSee(route('desktop-app.download', ['platform' => 'win32']))->assertSee(route('desktop-app'));
         // ماك بلا ملف مرفوع، والجوال: لا زر في نقطة البيع
         $this->withHeader('User-Agent', self::MAC)->get(route('pos', ['register' => $register->id]))->assertOk()->assertDontSee('data-desktop-get', false);
-        $this->withHeader('User-Agent', self::IPHONE)->get(route('pos', ['register' => $register->id]))->assertOk()->assertDontSee('data-desktop-get', false);
+        $this->withHeader('User-Agent', self::IPHONE)->get(route('pos', ['register' => $register->id]))->assertOk()->assertDontSee('data-desktop-get', false)
+            ->assertDontSee('href="'.route('desktop-app').'"', false); // ولا رابط في القائمة على الجوال
 
         // صفحة التحميل: نظام الجهاز أولًا
         $page = $this->withHeader('User-Agent', self::WIN)->get(route('desktop-app'))->assertOk()
