@@ -47,7 +47,7 @@
             if (text) out.append(document.createTextNode(text));
             out.hidden = !text;
         };
-        const SEL = 'input[name="iban"]:not([type=hidden]), input[name="landlord_iban"], [data-iban-input]';
+        const SEL = 'input[name=iban]:not([type=hidden]), input[name=landlord_iban], [data-iban-input]';
         document.addEventListener('input', e => e.target.matches?.(SEL) && check(e.target));
         document.addEventListener('change', e => e.target.matches?.(SEL) && check(e.target));
         // القيم التي تملؤها النوافذ عند التعديل لا تطلق input: يُعاد الفحص بعد فتح أي نافذة

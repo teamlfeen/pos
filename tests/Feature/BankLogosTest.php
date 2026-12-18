@@ -84,7 +84,7 @@ class BankLogosTest extends TestCase
         $this->assertNull(\App\Support\Banks::get('90')['logo'] ?? null);
         $page = $this->actingAs($this->owner)->get(route('accounts'))->assertOk()->assertSee('id="pmIban" name="iban"', false);
         $page->assertSee('"90":'.json_encode(['n' => 'بنك الخليج الدولي', 'logo' => null, 'i' => 'خ']), false)
-            ->assertSee("input[name=\"iban\"]:not([type=hidden])", false);
+            ->assertSee("input[name=iban]:not([type=hidden])", false);
         // مرة واحدة في الصفحة ولو ضمّت حساب التسوية
         $this->assertSame(1, substr_count($this->get(route('structure'))->assertOk()->getContent(), 'const SEL = '));
     }
