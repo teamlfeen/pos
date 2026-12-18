@@ -54,7 +54,7 @@ class GymMembership extends Model
 
     public function checkins(): HasMany
     {
-        return $this->hasMany(GymCheckin::class)->latest('id');
+        return $this->hasMany(GymCheckin::class)->latest()->latest('id');
     }
 
     public static function today(): CarbonImmutable

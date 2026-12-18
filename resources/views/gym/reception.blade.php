@@ -25,7 +25,7 @@
                 <label class="label" for="rc-code">{{ __('امسح رمز المشترك أو ابحث عنه') }}</label>
                 <div class="relative">
                     <input id="rc-code" name="code" class="input !py-3 text-lg tabular-nums" dir="auto" autofocus required maxlength="200" data-cam-scan
-                        placeholder="{{ __('رمز QR، أو الاسم، أو الجوال، أو رقم العضوية أو الهوية') }}">
+                        placeholder="{{ __('الاسم أو الجوال أو رقم العضوية') }}">
                 </div>
                 <p class="mt-2 text-xs text-slate-500">{{ __('قارئ الباركود يكتب الرمز ويضغط Enter. وعلى الجوال والتابلت زر الكاميرا داخل الحقل.') }}</p>
             </form>

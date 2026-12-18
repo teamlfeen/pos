@@ -116,7 +116,7 @@
                         <h2 class="font-bold">{{ __('الفئات') }}</h2>
                         <p class="mt-0.5 text-sm text-slate-500">{{ __('صورة عمودية أو مربعة تعبّر عن الفئة (900×1100 مثلًا)، وعبارتها وشارتها.') }}</p>
                     </div>
-                    @foreach ($categories as $category)
+                    @foreach ($categories as $category => $categoryName)
                         @php $meta = (array) ($look['categories'][$category] ?? []); @endphp
                         <form method="POST" action="{{ route('gym.portal.category') }}" enctype="multipart/form-data" class="grid items-end gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-[4rem_1fr_1fr_10rem_auto] dark:border-slate-700">
                             @csrf <input type="hidden" name="category" value="{{ $category }}">
@@ -124,7 +124,7 @@
                                 @if ($src = $img($meta['image'] ?? null))<img src="{{ $src }}" alt="" class="h-full w-full object-cover">@else<svg class="size-6 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-9 8"/></svg>@endif
                                 <input type="file" name="image" accept="image/jpeg,image/png,image/webp" class="sr-only">
                             </label>
-                            <div><label class="label">{{ $category }}</label><input name="tagline" value="{{ $meta['tagline'] ?? '' }}" class="input" maxlength="120" placeholder="{{ __('العبارة') }}"></div>
+                            <div><label class="label">{{ $categoryName }}</label><input name="tagline" value="{{ $meta['tagline'] ?? '' }}" class="input" maxlength="120" placeholder="{{ __('العبارة') }}"></div>
                             <div><input name="tagline_en" value="{{ $meta['tagline_en'] ?? '' }}" class="input" dir="ltr" maxlength="120" placeholder="Tagline" aria-label="{{ __('العبارة بالإنجليزية') }}"></div>
                             <select name="audience" class="input" aria-label="{{ __('شارة الفئة') }}"><option value="">{{ __('بلا شارة') }}</option>@foreach (\App\Services\GymMemberships::AUDIENCES as $k => $v)<option value="{{ $k }}" @selected(($meta['audience'] ?? null) === $k)>{{ __($v) }}</option>@endforeach</select>
                             <button class="btn btn-ghost border border-slate-200 dark:border-slate-700">{{ __('حفظ') }}</button>

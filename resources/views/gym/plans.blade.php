@@ -62,15 +62,15 @@
                                 <p class="h-5 text-xs text-slate-500">@if ($pm = $p->monthlyPrice()){{ __('يعادل :p شهريًا', ['p' => $money(round($pm))]) }} {{ $cur }}@endif</p>
                                 <ul class="mt-4 space-y-1.5 border-t border-slate-100 pt-4 text-sm dark:border-slate-800">
                                     <li class="flex gap-2"><span class="text-slate-400">•</span>{{ $p->visitsLabel() }}</li>
-                                    @if ($p->freeze_days)<li class="flex gap-2"><span class="text-slate-400">•</span>{{ __('تجميد :d على :t', ['d' => \App\Models\GymPlan::countLabel($p->freeze_days, 'day'), 't' => \App\Models\GymPlan::countLabel($p->freeze_times, 'times')]) }}</li>@endif
+                                    @if ($p->freeze_days)<li class="flex gap-2"><span class="text-slate-400">•</span>{{ __('تجميد :d على :t', ['d' => \App\Models\GymPlan::countLabel($p->freeze_days, 'day'), 't' => mb_strtolower(\App\Models\GymPlan::countLabel($p->freeze_times, 'times'))]) }}</li>@endif
                                     @if ($p->pt_sessions)<li class="flex gap-2"><span class="text-slate-400">•</span>{{ \App\Models\GymPlan::countLabel($p->pt_sessions, 'pt') }}</li>@endif
                                     @foreach (array_slice($p->displayFeatures(), 0, 3) as $f)<li class="flex gap-2"><span class="text-slate-400">•</span>{{ $f }}</li>@endforeach
                                     @if ($age = $p->ageLabel())<li class="flex gap-2"><span class="text-slate-400">•</span>{{ __('العمر :range', ['range' => $age]) }}</li>@endif
                                     @if ($tier = $p->tierLabel())<li class="flex gap-2" data-plan-tiers><span class="text-slate-400">•</span>{{ $tier }}</li>@endif
-                                    @if ($fac = $p->facilityNames($catalog['facilities']))<li class="flex gap-2" data-plan-facilities><span class="text-slate-400">•</span>{{ implode('، ', $fac) }}</li>@endif
+                                    @if ($fac = $p->facilityNames($catalog['facilities']))<li class="flex gap-2" data-plan-facilities><span class="text-slate-400">•</span>{{ implode(__('، '), $fac) }}</li>@endif
                                     @foreach ($p->perkLines($catalog['perks']) as $f)<li class="flex gap-2" data-plan-free><span class="text-slate-400">•</span>{{ __('مجانًا: :item', ['item' => $f]) }}</li>@endforeach
                                     @if (count($p->displayFeatures()) > 3)<li class="text-xs text-slate-500">{{ __('مزايا أخرى: :n', ['n' => count($p->displayFeatures()) - 3]) }}</li>@endif
-                                    <li class="flex gap-2 text-slate-500"><span class="text-slate-400">•</span>{{ $p->branch_ids ? $branches->whereIn('id', $p->branch_ids)->pluck('name')->join('، ') : __('كل الفروع') }}</li>
+                                    <li class="flex gap-2 text-slate-500"><span class="text-slate-400">•</span>{{ $p->branch_ids ? $branches->whereIn('id', $p->branch_ids)->pluck('name')->join(__('، ')) : __('كل الفروع') }}</li>
                                 </ul>
                                 <div class="mt-auto flex items-center gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
                                     <a href="{{ route('gym.index', ['state' => 'active', 'plan' => $p->public_id]) }}" class="min-w-0 flex-1 truncate text-sm hover:underline"><b class="tabular-nums">{{ number_format($p->active_count) }}</b> <span class="text-slate-500">{{ __('مشترك نشط') }}</span></a>

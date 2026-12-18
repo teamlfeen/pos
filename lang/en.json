@@ -21437,7 +21437,7 @@
     "صورة الفئة": "Category image",
     "صالة كاملة وحصص جماعية": "Full gym and group classes",
     "امسح رمز المشترك أو ابحث عنه": "Scan the member code or search",
-    "رمز QR، أو الاسم، أو الجوال، أو رقم العضوية أو الهوية": "QR code, name, mobile, membership or ID number",
+    "الاسم أو الجوال أو رقم العضوية": "Name, mobile or membership number",
     "لا يوجد مشترك يطابق «:q»": "No member matches “:q”",
     "سجّل دخوله": "Check in",
     "تصميم البوابة": "Portal design",
@@ -21510,7 +21510,7 @@
     "الباقات المتاحة": "Available plans",
     "باقة في الفئة": "Plan in this category",
     "مشترك نشط": "active members",
-    "مزايا أخرى: :n": "More perks: :n",
+    "مزايا أخرى: :n": "+:n more features",
     "أقرّ بأنني لائق صحيًا لممارسة الرياضة، وأتحمل مسؤولية استخدامي للأجهزة…": "I confirm I am fit to exercise and take responsibility for my use of the equipment…",
     "أُوقف طلب الإقرار.": "The waiver is no longer required.",
     "إقرار التنازل وإخلاء المسؤولية": "Waiver and release of liability",
@@ -21586,7 +21586,7 @@
     "كل مرافق النادي": "All club facilities",
     "مجانًا مع الاشتراك": "Free with the membership",
     "الباقة لأعمار :range، ويُحفظ التاريخ في ملفك.": "This plan is for :range. The date is saved to your profile.",
-    "العمر :range": "Age :range",
+    "العمر :range": ":range",
     "مجانًا: :item": "Free: :item",
     "العمر والمرافق": "Age and facilities",
     "أقل عمر": "Minimum age",
@@ -21621,5 +21621,6 @@
     "للجنسين": "Men and women",
     "نهاية الجلسة والفاصل بعدها": "End of the session and the gap after it",
     "«نهاية الجلسة والفاصل» يجعل المواعيد متتالية: جلسة 30 دقيقة وفاصل 15 = موعد كل 45 دقيقة. والفاصل من ملف مقدم الخدمة.": "“End of the session and the gap” makes appointments back to back: a 30-minute session with a 15-minute gap = one every 45 minutes. The gap is set in the provider's profile.",
-    "اشترك في :club، واحجز حصصك ومدربك، وادخل برمز عضويتك.": "Join :club, book your classes and trainer, and check in with your membership code."
+    "اشترك في :club، واحجز حصصك ومدربك، وادخل برمز عضويتك.": "Join :club, book your classes and trainer, and check in with your membership code.",
+    "جميع المرافق": "All facilities"
 }

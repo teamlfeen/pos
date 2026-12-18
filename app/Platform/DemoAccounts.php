@@ -281,7 +281,12 @@ class DemoAccounts
         }
         $ms = GymMembership::where('establishment_id', $est->id)->orderBy('id')->get();
         $gym->freeze($ms[2], GymMemberships::today()->toDateString(), 5, $owner, 'staff', __('سفر'));
-        $ms[1]->update(['starts_on' => GymMemberships::today()->subDays(26)->toDateString(), 'ends_on' => GymMemberships::today()->addDays(4)->toDateString()]);
+        // تأريخ عضوية تجريبية يحدّث سجل اشتراكها أيضًا، فيتسق تاريخ النهاية في الملف والسجل
+        $backdate = function (GymMembership $m, $start, $end) {
+            $m->update(['starts_on' => $start->toDateString(), 'ends_on' => $end->toDateString()]);
+            $m->logs()->where('action', 'created')->update(['ends_after' => $end->toDateString(), 'created_at' => $start->copy()->setTime(9, 0)]);
+        };
+        $backdate($ms[1], GymMemberships::today()->subDays(26), GymMemberships::today()->addDays(4));
         foreach ([$ms[0], $ms[1], $ms[3]] as $m) {
             $gym->checkin($est, $m->number, $register->branch_id, $owner);
         }
@@ -292,7 +297,7 @@ class DemoAccounts
         $tz = config('app.timezone');
         foreach ([[$ms[0], 60], [$ms[3], 45]] as [$m, $ago]) {
             $start = $today->subDays($ago);
-            $m->update(['starts_on' => $start->toDateString(), 'ends_on' => $m->plan->endFrom($start)->toDateString()]);
+            $backdate($m, $start, $m->plan->endFrom($start));
         }
         [$majed, $reem, $turki] = collect([['ماجد الحربي', '0555100301'], ['ريم القحطاني', '0555100302'], ['تركي الدوسري', '0555100303']])
             ->map(fn ($p) => Party::create(['establishment_id' => $est->id, 'name' => $p[0], 'phone' => $p[1], 'is_customer' => true]))->all();

@@ -47,8 +47,12 @@
                     <section data-gym-gallery>
                         {!! $gpHead(__('المرافق'), __('جولة في النادي قبل زيارتك.')) !!}
                         <div class="mt-6 grid auto-rows-[9rem] grid-cols-2 gap-3 sm:auto-rows-[12rem] lg:grid-cols-4">
+                            {{-- الصورة الأولى كبيرة، والأخيرة تملأ ما بقي من صفها فلا تبقى خانة فارغة (عمودان على الجوال، وأربعة على الشاشة الكبيرة) --}}
+                            @php $gn = count($look['gallery']); $lgLeft = $gn > 5 ? (4 - ($gn - 5) % 4) % 4 : 0; @endphp
                             @foreach ($look['gallery'] as $i => $g)
-                                <img src="{{ $gpImg($g) }}" alt="" @class(['gp-card h-full w-full rounded-3xl object-cover', 'col-span-2 row-span-2' => $i === 0])>
+                                @php $last = $i > 0 && $i === $gn - 1; @endphp
+                                <img src="{{ $gpImg($g) }}" alt="" @class(['gp-card h-full w-full rounded-3xl object-cover', 'col-span-2 row-span-2' => $i === 0,
+                                    'col-span-2 lg:col-span-1' => $last && ($gn - 1) % 2 === 1, 'lg:!col-span-2' => $last && $lgLeft === 1, 'lg:!col-span-3' => $last && $lgLeft === 2, 'lg:!col-span-4' => $last && $lgLeft === 3])>
                             @endforeach
                         </div>
                     </section>

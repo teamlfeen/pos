@@ -547,6 +547,14 @@ class GymMembershipsTest extends TestCase
         $this->assertSame(['ريم القحطاني'], $rep['lapsed']->map->holderName()->all());
         $this->assertSame(['تركي الدوسري'], $rep['idle']->map->holderName()->all());
         $this->assertSame([3, 3], $rep['trainers']->pluck('total')->all());
+        // تاريخ النهاية في سجل الاشتراك يطابق العضوية بعد تأريخها، وآخر الزيارات بالأحدث وقتًا
+        foreach (GymMembership::where('establishment_id', $est->id)->with('logs')->get() as $m) {
+            $this->assertSame($m->ends_on->format('Y-m-d'), $m->logs->whereNotNull('ends_after')->first()->ends_after->format('Y-m-d'), $m->holderName());
+        }
+        $sara = GymMembership::where('establishment_id', $est->id)->get()->first(fn ($m) => $m->holderName() === 'سارة المالكي');
+        $times = $sara->checkins->pluck('created_at')->map->getTimestamp()->all();
+        $this->assertGreaterThan(1, count($times));
+        $this->assertSame($times, collect($times)->sortDesc()->values()->all());
     }
 
     public function test_reports_show_the_renewal_rate_follow_up_lists_and_attendance_and_the_dashboard_shows_the_club(): void

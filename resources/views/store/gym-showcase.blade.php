@@ -101,7 +101,7 @@
                             @endforeach
                         </ul>
                         {{-- العمر والمرافق المشمولة والخدمات المجانية (TAS-3621) --}}
-                        @php $fac = $p->facilityNames($catalog['facilities']); $free = $p->perkLines($catalog['perks']); $tier = $p->tierLabel(); @endphp
+                        @php $fac = $p->facilityNames($catalog['facilities']) ?? ($catalog['facilities'] ? [__('جميع المرافق')] : null); $free = $p->perkLines($catalog['perks']); $tier = $p->tierLabel(); @endphp
                         @if ($p->ageLabel() || $fac || $tier)
                             <div class="-mt-2 mb-5 flex flex-wrap gap-1.5" data-plan-facilities>
                                 @if ($age = $p->ageLabel())<span class="gp-soft rounded-full px-2.5 py-1 text-xs font-semibold">{{ __('العمر :range', ['range' => $age]) }}</span>@endif
@@ -134,10 +134,10 @@
         <p class="mt-1 text-sm text-slate-500">{{ __('احجز جلسة مع مدرب أو مقعدًا في حصة من البوابة.') }}</p>
         <div class="-mx-4 mt-4 flex gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 lg:grid-cols-4">
             @foreach ($trainers as $t)
-                <div class="gp-card w-40 shrink-0 rounded-3xl border border-slate-200 bg-white p-4 text-center sm:w-auto dark:border-slate-700 dark:bg-slate-900">
+                <div class="gp-card w-44 shrink-0 rounded-3xl border border-slate-200 bg-white p-4 text-center sm:w-auto dark:border-slate-700 dark:bg-slate-900">
                     <span class="gp-bg mx-auto grid h-16 w-16 place-items-center rounded-full text-xl font-bold" aria-hidden="true">{{ mb_substr(preg_replace('/^(الكابتنة|الكابتن|كابتن|المدربة|المدرب|Coach|Capt\.?)\s+/iu', '', $t->displayName()), 0, 1) }}</span>
-                    <div class="mt-3 truncate font-semibold">{{ $t->displayName() }}</div>
-                    @if ($t->displayTitle())<div class="mt-0.5 truncate text-xs text-slate-500">{{ $t->displayTitle() }}</div>@endif
+                    <div class="mt-3 line-clamp-2 font-semibold leading-snug">{{ $t->displayName() }}</div>
+                    @if ($t->displayTitle())<div class="mt-1 line-clamp-2 text-xs text-slate-500">{!! preg_replace('/\(([^()]+)\)/u', '<bdi class="whitespace-nowrap">($1)</bdi>', e($t->displayTitle())) !!}</div>@endif
                 </div>
             @endforeach
         </div>

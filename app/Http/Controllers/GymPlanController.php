@@ -280,7 +280,7 @@ class GymPlanController extends Controller
 
         return view('gym.portal', [
             'est' => $est, 'look' => GymMemberships::look($est), 'portalStore' => GymMemberships::portal($est), 'portalUrl' => GymMemberships::portalUrl($est),
-            'categories' => GymPlan::where('establishment_id', $est->id)->whereNotNull('category')->ordered()->pluck('category')->unique()->values(),
+            'categories' => GymPlan::where('establishment_id', $est->id)->whereNotNull('category')->ordered()->get()->unique('category')->mapWithKeys(fn (GymPlan $p) => [$p->category => $p->displayCategory()]),
         ]);
     }
 
