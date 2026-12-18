@@ -18,6 +18,21 @@
         @endif
     </x-slot:actions>
 
+    {{-- الحجز بسيارة أو أكثر وخدمات بمدد وسعة يعمل في «حجز المواعيد» (TAS-3146)، وهذه الصفحة للحجز البسيط بسيارة واحدة --}}
+    @php
+        $apptOn = \App\Support\Addons::on(auth()->user()->establishment, 'appointments');
+    @endphp
+    @if ($apptOn || \App\Support\AddonFit::allowed(auth()->user()->establishment, 'appointments'))
+        <div class="card mb-4 flex flex-wrap items-center justify-between gap-3 text-sm" data-appointments-upgrade>
+            <span>{{ $apptOn ? __('حجز سيارة أو أكثر بخدمات لها مدد وسعة، وتحويل الموعد إلى أوامر شغل، في «حجز المواعيد».') : __('لحجز سيارة أو أكثر بخدمات لها مدد وسعة يومية، وتحويل الموعد إلى أوامر شغل، فعّل إضافة «حجز المواعيد».') }}</span>
+            @if ($apptOn)
+                <a href="{{ route('appointments.index') }}" class="btn btn-ghost border border-slate-300 dark:border-slate-700">{{ __('فتح حجز المواعيد') }}</a>
+            @elsecan('settings')
+                <a href="{{ route('addons.index') }}" class="btn btn-ghost border border-slate-300 dark:border-slate-700">{{ __('الإضافات') }}</a>
+            @endif
+        </div>
+    @endif
+
     @if (! $center)
         <div class="card py-12 text-center">
             <div class="text-lg font-bold">{{ __('لا يوجد مركز صيانة بعد') }}</div>

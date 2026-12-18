@@ -68,6 +68,22 @@ class WorkshopAppointmentsTest extends TestCase
         ]);
     }
 
+    public function test_car_dealer_with_a_service_center_gets_vehicle_booking(): void
+    {
+        // معرض سيارات يضيف مركز صيانة: إضافة «حجز المواعيد» تناسبه، والحجز بالسيارات يعمل تلقائيًا (لا يبقى على حجز السيارة الواحدة)
+        \App\Models\Activity::where('establishment_id', $this->est->id)->update(['kind' => 'car_dealer']);
+        $this->est->forceFill(['business_kind' => 'car_dealer'])->save();
+        Bookings::save($this->est, array_merge(Bookings::settings($this->est), ['vehicles' => null]));
+        $this->assertTrue(\App\Support\AddonFit::fits('appointments', ['car_dealer']));
+        $this->assertFalse(Bookings::settings($this->est->fresh())['vehicles']);
+
+        \App\Models\Location::create(['branch_id' => $this->owner->branchIds()->first(), 'type' => 'service_center', 'code' => 'SVC', 'name' => 'مركز الصيانة', 'is_active' => true]);
+        $this->assertTrue(Bookings::settings($this->est->fresh())['vehicles']);
+
+        // صفحة مواعيد الصيانة القديمة تدل على «حجز المواعيد»
+        $this->actingAs($this->owner)->get(route('work-orders.appointments'))->assertOk()->assertSee('data-appointments-upgrade', false);
+    }
+
     public function test_multi_vehicle_booking_takes_longest_duration_sums_price_and_stores_each_car(): void
     {
         $this->bookCars([

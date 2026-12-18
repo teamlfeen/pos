@@ -52,6 +52,18 @@ class Bookings
     /** أنشطة يبدأ فيها الحجز بالسيارات تلقائيًا */
     public const VEHICLE_KINDS = ['auto_repair', 'car_wash', 'tires', 'batteries', 'oils', 'motorcycles'];
 
+    /** الحجز بالسيارات تلقائيًا: نشاط ورشة أو صيانة، أو معرض سيارات له مركز صيانة فعّال (TAS-3146) */
+    public static function vehicleDefault(?Establishment $est): bool
+    {
+        $kinds = \App\Support\AddonFit::kindsOf($est);
+        if (array_intersect($kinds, self::VEHICLE_KINDS)) {
+            return true;
+        }
+
+        return in_array('car_dealer', $kinds, true) && \App\Models\Location::where('type', 'service_center')->where('is_active', true)
+            ->whereHas('branch', fn ($q) => $q->where('establishment_id', $est->id))->exists();
+    }
+
     public const STEPS = [5, 10, 15, 20, 30, 60];
 
     public const PAY_MINUTES = [15, 30, 60, 120];
@@ -76,7 +88,7 @@ class Bookings
             'pay_minutes' => in_array((int) $s['pay_minutes'], self::PAY_MINUTES, true) ? (int) $s['pay_minutes'] : 30,
             'video' => in_array($s['video'], ['jitsi', 'link'], true) ? $s['video'] : 'jitsi',
             'confirm_sms' => (bool) $s['confirm_sms'],
-            'vehicles' => $s['vehicles'] === null ? (bool) array_intersect(\App\Support\AddonFit::kindsOf($est), self::VEHICLE_KINDS) : (bool) $s['vehicles'],
+            'vehicles' => $s['vehicles'] === null ? self::vehicleDefault($est) : (bool) $s['vehicles'],
             'max_vehicles' => max(1, min(10, (int) $s['max_vehicles'])),
         ];
     }
