@@ -21059,5 +21059,7 @@
     "ضمان الاسترجاع: إن لم يناسبك يُسترجع من الفرع بالفاتورة في يوم الشراء.": "Return guarantee: if it does not suit you, return it at the branch with the invoice on the day of purchase.",
     "ضمان الاسترجاع: إن لم يناسبك يُسترجع من الفرع بالفاتورة خلال :period من الشراء.": "Return guarantee: if it does not suit you, return it at the branch with the invoice within :period of purchase.",
     "لا يُسترجع": "Non-returnable",
-    "ضمان استرجاع :period": "Return guarantee :period"
+    "ضمان استرجاع :period": "Return guarantee :period",
+    "اكتب اسم حسابك في :name أو رابطه كاملًا (https://…).": "Enter your :name username or its full link (https://…).",
+    "رابط :name طويل جدًا.": "The :name link is too long."
 }

@@ -87,7 +87,7 @@ class StoreFooterCategoriesTest extends TestCase
         $bad = $footer;
         $bad['groups'][0]['links'][5]['target'] = 'javascript:alert(1)';
         $this->save(['footer_form' => 1, 'footer' => $bad])->assertSessionHasErrors('footer.groups.0.links.5.target');
-        $this->save(['footer_form' => 1, 'footer' => ['social' => ['instagram' => 'instagram.com/x']] + $footer])->assertSessionHasErrors('footer.social.instagram');
+        $this->save(['footer_form' => 1, 'footer' => ['social' => ['instagram' => 'my shop']] + $footer])->assertSessionHasErrors(['footer.social.instagram' => 'اكتب اسم حسابك في إنستغرام أو رابطه كاملًا (https://…).']);
         $this->save(['footer_form' => 1, 'footer' => ['groups' => [['title' => 'x', 'links' => [['kind' => 'page']]]]] + $footer])->assertSessionHasErrors('footer.groups.0.links.0.target');
 
         $this->save(['footer_form' => 1, 'footer' => $footer, 'tab' => 'footer'])->assertRedirect(route('online-stores.design', [$this->store, 'device' => 'general', 'tab' => 'footer']));
@@ -143,6 +143,27 @@ class StoreFooterCategoriesTest extends TestCase
     }
 
     /** طلب حسن 07/12: تابي وتمارا مفعّلان ولا يظهران في التذييل لأنه حُفظ قبل تفعيلهما */
+    public function test_social_usernames_become_profile_links_and_the_default_group_keeps_its_english_title(): void
+    {
+        // يحفظ التاجر التذييل كما عرضه النموذج دون أن يلمس المجموعة الافتراضية، ويكتب أسماء حسابات لا روابط
+        $this->actingAs($this->owner)->get(route('online-stores.design', [$this->store, 'tab' => 'footer']))->assertOk()->assertSee('"title_en":"Important links"', false);
+        $this->save(['footer_form' => 1, 'footer' => [
+            'social' => ['instagram' => '@qa2785', 'tiktok' => 'qa.shop', 'x' => 'x.com/qa', 'facebook' => 'https://facebook.com/qa'],
+            'groups' => [['title' => 'روابط مهمة', 'title_en' => null, 'links' => [['kind' => 'privacy']]]],
+        ]])->assertSessionHasNoErrors();
+
+        $social = $this->store->fresh()->designed()['footer']['social'];
+        $this->assertSame('https://www.instagram.com/qa2785', $social['instagram']);
+        $this->assertSame('https://www.tiktok.com/@qa.shop', $social['tiktok']);
+        $this->assertSame('https://x.com/qa', $social['x']);
+        $this->assertSame('https://facebook.com/qa', $social['facebook']);
+
+        auth()->logout();
+        // مجموعة حُفظت قبل الإصلاح بعنوان إنجليزي فارغ تُترجم في الواجهة الإنجليزية
+        $this->followingRedirects()->get('/s/foot-shop?lang=en')->assertOk()->assertSee('Important links')->assertDontSee('روابط مهمة');
+        $this->followingRedirects()->get('/s/foot-shop?lang=ar')->assertOk()->assertSee('روابط مهمة');
+    }
+
     public function test_payment_methods_enabled_after_saving_the_footer_appear_unless_the_merchant_hid_them(): void
     {
         $tabby = fn () => str_contains($this->get('/s/foot-shop')->assertOk()->getContent(), 'images/pay/tabby.png');

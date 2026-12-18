@@ -1261,7 +1261,8 @@ class OnlineStore extends Model
                 }
             }
 
-            return $out ? ['title' => app()->isLocale('en') && filled($g['title_en'] ?? null) ? $g['title_en'] : $g['title'], 'links' => $out] : null;
+            // بلا عنوان إنجليزي يُترجم العربي إن كان من نصوص النظام (مثل «روابط مهمة» الافتراضية، TAS-2785)
+            return $out ? ['title' => app()->isLocale('en') ? (($g['title_en'] ?? null) ?: (filled($g['title'] ?? null) ? __($g['title']) : null)) : $g['title'], 'links' => $out] : null;
         })->filter()->values()->all();
     }
 

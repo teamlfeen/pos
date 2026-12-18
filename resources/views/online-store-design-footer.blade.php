@@ -1,7 +1,7 @@
 {{-- تصميم المتجر ← التذييل (TAS-2785): كل عنصر يختفي من المتجر إن تُرك فارغًا --}}
 @php
     $S = \App\Models\OnlineStore::class;
-    $groups = $f['groups'] ?? [['title' => __('روابط مهمة'), 'title_en' => null, 'links' => [['kind' => 'policies'], ['kind' => 'privacy'], ['kind' => 'terms']]]];
+    $groups = $f['groups'] ?? [['title' => __('روابط مهمة', [], 'ar'), 'title_en' => __('روابط مهمة', [], 'en'), 'links' => [['kind' => 'policies'], ['kind' => 'privacy'], ['kind' => 'terms']]]];
     $linkData = [
         'kinds' => collect($S::LINK_KINDS)->map(fn ($l) => __($l)),
         'page' => $pages->map(fn ($p) => ['v' => $p->slug, 't' => $p->title.($p->is_active ? '' : ' ('.__('مخفية').')')])->values(),

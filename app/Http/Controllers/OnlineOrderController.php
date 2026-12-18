@@ -586,6 +586,9 @@ class OnlineOrderController extends Controller
         $store = clone $live;
         $store->design = $live->rawDesign($device);
         $link = ['nullable', 'string', 'max:300', 'regex:#^(https?://|/)#i'];
+        if (is_array($social = $request->input('footer.social'))) { // اسم المستخدم يصير رابط الحساب (TAS-2785)
+            $request->merge(['footer' => ['social' => collect($social)->map(fn ($v, $k) => is_string($v) ? SocialBrand::profileUrl((string) $k, $v) : $v)->all()] + $request->input('footer')]);
+        }
         $data = $request->validate([
             'sections' => ['nullable', 'array'],
             'sections.*.key' => ['required', Rule::in(array_keys(OnlineStore::SECTIONS))],
@@ -626,7 +629,9 @@ class OnlineOrderController extends Controller
             'branches_page.view' => ['nullable', Rule::in(array_keys(OnlineStore::BRANCH_VIEWS))],
             'branches_page.wa_text' => ['nullable', 'string', 'max:300'],
             ...$this->catRowRules(), ...$this->footerRules(), ...$this->bottomNavRules(), ...$this->checkoutRules(), ...$this->cartRules(), ...$this->iconRules(), ...$this->buyBarRules(), ...$this->popupRules(),
-        ], ['announcement_link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.file.max' => __('الصورة أكبر من 8 ميغابايت.'), 'announcements.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'popups.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'popups.*.file.max' => __('الصورة أكبر من 8 ميغابايت.')]);
+        ], ['announcement_link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.file.max' => __('الصورة أكبر من 8 ميغابايت.'), 'announcements.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'popups.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'popups.*.file.max' => __('الصورة أكبر من 8 ميغابايت.'),
+            ...collect(OnlineStore::SOCIALS)->mapWithKeys(fn ($l, $k) => ["footer.social.$k.regex" => __('اكتب اسم حسابك في :name أو رابطه كاملًا (https://…).', ['name' => __($l)]),
+                "footer.social.$k.max" => __('رابط :name طويل جدًا.', ['name' => __($l)])])->all()]);
         $this->assertPeriods($data);
 
         $old = collect($store->designed()['banners'])->keyBy(fn ($b) => basename($b['image']));
