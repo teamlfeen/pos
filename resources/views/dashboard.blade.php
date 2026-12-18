@@ -142,6 +142,21 @@
         @if ($dashPos || $pendingRequests)<x-stat :label="__('طلبات فواتير بانتظار الصندوق')" :value="$pendingRequests" icon="clock" :href="route('invoice-requests.index')" :tone="$pendingRequests ? 'warn' : null" />@endif
     </div>
 
+    @if ($gym)
+        <section class="mb-6" aria-labelledby="dash-gym">
+            <div class="mb-2 flex items-center justify-between gap-2">
+                <h2 id="dash-gym" class="font-bold">{{ __('النادي الرياضي') }}</h2>
+                @can('reports')<a href="{{ route('gym.reports') }}" class="text-sm font-semibold underline-offset-4 hover:underline">{{ __('تقارير النادي') }}</a>@endcan
+            </div>
+            <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <x-stat :label="__('العضويات النشطة')" :value="number_format($gym['active'])" :href="route('gym.index', ['state' => 'active'])" />
+                <x-stat :label="__('تنتهي خلال 7 أيام')" :value="number_format($gym['expiring'])" :tone="$gym['expiring'] ? 'warn' : null" :href="route('gym.index', ['state' => 'expiring'])" />
+                <x-stat :label="__('مجمّدة الآن')" :value="number_format($gym['frozen'])" :href="route('gym.index', ['state' => 'frozen'])" />
+                <x-stat :label="__('زيارات اليوم')" :value="number_format($gym['today'])" :href="route('gym.checkins')" />
+            </div>
+        </section>
+    @endif
+
     @if (count($alerts = \App\Support\Alerts::for(auth()->user())))
         <div class="card mb-6 !p-3" id="alerts">
             <div class="mb-1 px-3 pt-1 font-bold">{{ __('يحتاج انتباهك') }}</div>

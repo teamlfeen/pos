@@ -421,13 +421,66 @@ class GymMembershipsTest extends TestCase
         $this->assertTrue(GymMemberships::on($est));
         $this->assertSame(7, GymPlan::where('establishment_id', $est->id)->count());
         $states = GymMembership::where('establishment_id', $est->id)->get()->map->state()->countBy()->all();
-        $this->assertSame(5, array_sum($states));
-        $this->assertSame(1, $states['frozen'] ?? 0);
-        $this->assertSame(1, GymMembership::where('establishment_id', $est->id)->whereBetween('ends_on', [$this->today()->toDateString(), $this->today()->addDays(7)->toDateString()])->count());
-        $this->assertSame(4, GymCheckin::where('establishment_id', $est->id)->count());
+        $this->assertSame(8, array_sum($states));
+        $this->assertSame([1, 1], [$states['frozen'] ?? 0, $states['expired'] ?? 0]);
+        $this->assertGreaterThanOrEqual(1, GymMembership::where('establishment_id', $est->id)->whereBetween('ends_on', [$this->today()->toDateString(), $this->today()->addDays(7)->toDateString()])->count());
+        $this->assertGreaterThan(30, GymCheckin::where('establishment_id', $est->id)->count());
         $this->assertSame(['members', 'pt'], BookableService::where('establishment_id', $est->id)->orderBy('gym_cover')->pluck('gym_cover')->all());
         $owner = User::where('email', $r['email'])->firstOrFail();
         $this->actingAs($owner)->get(route('gym.index'))->assertOk()->assertSee('سارة المالكي');
         $this->actingAs($owner)->get(route('gym.reception'))->assertOk()->assertSee(__('رمز غير معروف'));
+        // تاريخ للتقارير: تجديد بعد الانتهاء، ومشتركة لم تجدد، ومنقطع، ومواعيد مدربين
+        $rep = $this->actingAs($owner)->get(route('gym.reports'))->assertOk()->viewData('r');
+        $this->assertSame(['due' => 2, 'renewed' => 1, 'ended' => 1], $rep['renewal']);
+        $this->assertSame(['ريم القحطاني'], $rep['lapsed']->map->holderName()->all());
+        $this->assertSame(['تركي الدوسري'], $rep['idle']->map->holderName()->all());
+        $this->assertSame([3, 3], $rep['trainers']->pluck('total')->all());
+    }
+
+    public function test_reports_show_the_renewal_rate_follow_up_lists_and_attendance_and_the_dashboard_shows_the_club(): void
+    {
+        $plan = $this->plan();
+        $gold = $this->plan(['name' => 'ذهبي', 'category' => 'ذهبي', 'gender' => 'any']);
+        $add = function (string $name, int $ago, ?GymPlan $p = null) use ($plan): GymMembership {
+            $party = $this->member($name);
+            $this->actingAs($this->owner)->post(route('gym.store'), ['party_id' => $party->id, 'plan' => ($p ?? $plan)->public_id,
+                'starts_on' => $this->today()->subDays($ago)->toDateString(), 'note' => 'منقول'])->assertSessionHasNoErrors();
+
+            return GymMembership::where('party_id', $party->id)->sole();
+        };
+        $late = $add('مجدد متأخر', 40);      // انتهت قبل نحو 10 أيام ثم جدّد
+        $lapsed = $add('لم يجدد', 35);       // انتهت قبل نحو 5 أيام بلا تجديد
+        $switch = $add('انتقل للذهبي', 36);  // انتهت ثم اشترك في فئة أخرى
+        $idle = $add('منقطع', 20);           // نشطة منذ 20 يومًا بلا زيارة، وتنتهي خلال 14 يومًا
+        $fresh = $add('حاضر', 0);
+        $this->sell($plan, $late->party)->assertCreated();
+        $this->actingAs($this->owner)->post(route('gym.store'), ['party_id' => $switch->party_id, 'plan' => $gold->public_id,
+            'starts_on' => $this->today()->toDateString(), 'note' => 'ترقية'])->assertSessionHasNoErrors();
+        $this->actingAs($this->owner)->postJson(route('gym.scan'), ['code' => GymMemberships::qrPayload($fresh)])->assertJson(['allowed' => true]);
+        $this->actingAs($this->owner)->postJson(route('gym.scan'), ['code' => $lapsed->number])->assertJson(['allowed' => false]);
+
+        $res = $this->actingAs($this->owner)->get(route('gym.reports'))->assertOk()->assertSee(__('نسبة التجديد'))->assertSee('67%');
+        $r = $res->viewData('r');
+        $this->assertSame(['due' => 3, 'renewed' => 2, 'ended' => 1], $r['renewal']);
+        $this->assertSame([6, 1, 1, 1, 1], [$r['kpi']['new'], $r['kpi']['extended'], $r['kpi']['visits'], $r['kpi']['visitors'], $r['kpi']['denied']]);
+        $this->assertSame([$lapsed->id], $r['lapsed']->pluck('id')->all());
+        $this->assertSame([$idle->id], $r['idle']->pluck('id')->all());
+        $this->assertSame([$idle->id], $r['expiring']->pluck('id')->all());
+        $this->assertSame(1, array_sum($r['attendance']['hours']));
+        $this->assertSame(30, count($r['attendance']['days']));
+        $this->assertSame(1, $r['denied']['expired']);
+        $this->assertSame(['ذهبي' => [1, 1, 0], 'شهري' => [3, 5, 1]],
+            $r['plans']->mapWithKeys(fn ($p) => [$p['plan']->name => [$p['active'], $p['new'], $p['extended']]])->all());
+
+        // فترة مخصصة لا يدخلها شيء، والمدى يُقصر على 92 يومًا
+        $old = $this->actingAs($this->owner)->get(route('gym.reports', ['range' => 'custom', 'from' => '2020-01-01', 'to' => '2020-12-31']))->assertOk()->viewData('r');
+        $this->assertSame([0, 92], [$old['kpi']['new'], count($old['attendance']['days'])]);
+
+        // لوحة التحكم تعرض أرقام النادي، والتقارير لمن له صلاحية التقارير فقط
+        $this->actingAs($this->owner)->get(route('dashboard'))->assertOk()->assertSee(__('النادي الرياضي'))->assertSee(route('gym.reports'));
+        $cashier = User::where('establishment_id', $this->est->id)->get()->first(fn ($u) => $u->can('sell') && ! $u->can('reports'));
+        $this->assertNotNull($cashier);
+        $this->actingAs($cashier)->get(route('gym.reports'))->assertForbidden();
+        $this->actingAs($cashier)->get(route('gym.index'))->assertOk()->assertDontSee(route('gym.reports'));
     }
 }

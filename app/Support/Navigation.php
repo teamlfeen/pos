@@ -155,6 +155,7 @@ class Navigation
                 ['gym.reception', 'الاستقبال والدخول', 'M4 7V5a1 1 0 011-1h2M17 4h2a1 1 0 011 1v2M20 17v2a1 1 0 01-1 1h-2M7 20H5a1 1 0 01-1-1v-2M8 8h3v3H8zM13 13h3v3h-3zM13 8h3M8 16h3', $u->can('sell')],
                 ['gym.index', 'مشتركو النادي', 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z', $u->can('sell')],
                 ['gym.checkins', 'سجل دخول النادي', 'M9 5h6M9 3h6a1 1 0 011 1v1h2a1 1 0 011 1v14a1 1 0 01-1 1H6a1 1 0 01-1-1V6a1 1 0 011-1h2V4a1 1 0 011-1zM9 12h6M9 16h4', $u->can('sell')],
+                ['gym.reports', 'تقارير النادي', 'M4 20V10M10 20V4M16 20v-7M22 20H2', $u->can('reports')],
                 ['gym.plans', 'الباقات والإعدادات', 'M6 8v8M18 8v8M3 10v4M21 10v4M6 12h12', $u->can('settings')],
             ],
             // شركة الشحن والتوصيل (TAS-3370)

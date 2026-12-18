@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Branch;
 use App\Models\CashMovement;
+use App\Models\GymPlan;
 use App\Models\InvoiceRequest;
 use App\Models\OnlineStore;
 use App\Models\Party;
@@ -11,6 +12,7 @@ use App\Models\RegisterSession;
 use App\Models\SalesTarget;
 use App\Platform\Onboarding;
 use App\Services\DashboardFigures;
+use App\Services\GymMemberships;
 use App\Services\SalesAnalytics;
 use App\Services\StockPlanning;
 use App\Services\StoreDashboard;
@@ -126,6 +128,8 @@ class DashboardController extends Controller
             'stores' => $stores,
             'onboarding' => $flow && $flow->visible($steps) ? ['steps' => $steps, 'progress' => $flow->progress($steps), 'next' => $flow->next(null, $steps)] : null,
             'stockHealth' => $stockHealth,
+            // النادي الرياضي (TAS-3615): أرقام اليوم لمنشأة لها باقات
+            'gym' => Addons::on($est, 'gym') && $user->can('sell') && GymPlan::where('establishment_id', $est->id)->exists() ? app(GymMemberships::class)->figures($est) : null,
             'filters' => ['range' => $preset, 'from' => $from->toDateString(), 'to' => $to->toDateString(), 'branch_id' => $request->query('branch_id')],
             'presets' => $presets,
             'branches' => Branch::where('establishment_id', $est->id)->whereIn('id', $user->branchIds())->get(),

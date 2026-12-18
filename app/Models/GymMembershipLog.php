@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\DateOnly;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -18,7 +19,7 @@ class GymMembershipLog extends Model
 
     protected function casts(): array
     {
-        return ['ends_before' => 'date', 'ends_after' => 'date', 'days' => 'integer', 'reversed_at' => 'datetime'];
+        return ['ends_before' => DateOnly::class, 'ends_after' => DateOnly::class, 'days' => 'integer', 'reversed_at' => 'datetime'];
     }
 
     public function membership(): BelongsTo

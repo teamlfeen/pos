@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\DateOnly;
 use App\Models\Concerns\HasPublicId;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
@@ -22,7 +23,7 @@ class GymMembership extends Model
 
     protected function casts(): array
     {
-        return ['starts_on' => 'date', 'ends_on' => 'date', 'frozen_from' => 'date', 'frozen_until' => 'date', 'cancelled_at' => 'datetime', 'last_checkin_at' => 'datetime',
+        return ['starts_on' => DateOnly::class, 'ends_on' => DateOnly::class, 'frozen_from' => DateOnly::class, 'frozen_until' => DateOnly::class, 'cancelled_at' => 'datetime', 'last_checkin_at' => 'datetime',
             'visits_total' => 'integer', 'visits_used' => 'integer', 'freeze_days_total' => 'integer', 'freeze_times_total' => 'integer', 'freeze_days_used' => 'integer', 'freezes_used' => 'integer', 'pt_sessions_left' => 'integer'];
     }
 

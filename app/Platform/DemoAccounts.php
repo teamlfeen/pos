@@ -2,6 +2,7 @@
 
 namespace App\Platform;
 
+use App\Models\Appointment;
 use App\Models\AppointmentProvider;
 use App\Models\BookableService;
 use App\Models\Branch;
@@ -9,6 +10,7 @@ use App\Models\Brand;
 use App\Models\CashRegister;
 use App\Models\Category;
 use App\Models\Establishment;
+use App\Models\GymCheckin;
 use App\Models\GymMembership;
 use App\Models\GymPlan;
 use App\Models\InsuranceCompany;
@@ -37,6 +39,7 @@ use App\Services\StockService;
 use App\Services\StoreLook;
 use App\Support\ActivityCatalog;
 use App\Support\Addons;
+use App\Support\DocumentNumber;
 use App\Support\Gifting;
 use App\Support\ProductImage;
 use App\Support\StoreDomain;
@@ -268,10 +271,42 @@ class DemoAccounts
         }
         $gym->checkin($est, '1234567890', $register->branch_id, $owner);
 
+        // تاريخ للتقارير: تجديد بعد الانتهاء، ومشتركة لم تجدد، ومشترك منقطع، وحضور آخر 30 يومًا بساعات متفاوتة
+        $today = GymMemberships::today();
+        $tz = config('app.timezone');
+        foreach ([[$ms[0], 60], [$ms[3], 45]] as [$m, $ago]) {
+            $start = $today->subDays($ago);
+            $m->update(['starts_on' => $start->toDateString(), 'ends_on' => $m->plan->endFrom($start)->toDateString()]);
+        }
+        [$majed, $reem, $turki] = collect([['ماجد الحربي', '0555100301'], ['ريم القحطاني', '0555100302'], ['تركي الدوسري', '0555100303']])
+            ->map(fn ($p) => Party::create(['establishment_id' => $est->id, 'name' => $p[0], 'phone' => $p[1], 'is_customer' => true]))->all();
+        $note = ['note' => __('منقول من النظام السابق')];
+        $late = $gym->subscribe($plans[0], $majed, ['starts_on' => $today->subDays(40)->toDateString()] + $note, $owner);
+        $gym->extend($late, $plans[0], $owner);
+        $gym->subscribe($plans[3], $reem, ['starts_on' => $today->subDays(36)->toDateString()] + $note, $owner);
+        $gym->subscribe($plans[0], $turki, ['starts_on' => $today->subDays(22)->toDateString()] + $note, $owner);
+        $hours = [6, 7, 17, 18, 18, 19, 19, 20, 20, 21, 22];
+        foreach ([$ms[0], $ms[1], $ms[3], $late->refresh()] as $k => $m) {
+            $n = 0;
+            for ($d = 29; $d >= 1; $d--) {
+                $day = $today->subDays($d);
+                $since = $m->is($late) ? $today->subDays(40) : $m->starts_on; // التمديد بعد الانتهاء يبدأ العضوية من اليوم
+                if ($day->lt($since) || ($d * ($k + 2) + $k) % 7 < 2 || ($m->is($late) && $d < 11)) {
+                    continue;
+                }
+                $at = $day->setTime($hours[($d * 7 + $k * 3) % count($hours)], ($d * 13 + $k * 7) % 60);
+                GymCheckin::create(['establishment_id' => $est->id, 'gym_membership_id' => $m->id, 'party_id' => $m->party_id, 'branch_id' => $register->branch_id,
+                    'allowed' => true, 'counted' => true, 'method' => 'scan', 'user_id' => $owner->id, 'created_at' => $at->timezone($tz)]);
+                $n++;
+            }
+            $m->increment('visits_used', $n);
+        }
+
         // المدرب والحصة على حجز المواعيد
         if (! Addons::on($est, 'appointments')) {
             return;
         }
+        $providers = [];
         $hours = collect(range(0, 6))->mapWithKeys(fn ($d) => [$d => [['06:00', '23:00']]])->all();
         $pt = BookableService::create(['establishment_id' => $est->id, 'name' => 'تدريب شخصي', 'name_en' => 'Personal training', 'duration' => 60, 'price' => 150,
             'modes' => 'in_person', 'prepay' => 'none', 'gym_cover' => 'pt', 'is_active' => true]);
@@ -281,7 +316,18 @@ class DemoAccounts
             $prov = AppointmentProvider::create(['establishment_id' => $est->id, 'branch_id' => $register->branch_id, 'name' => $n, 'name_en' => $ne, 'title' => $t,
                 'capacity' => $cap, 'gap' => 0, 'modes' => 'in_person', 'hours' => $hours, 'is_active' => true]);
             $prov->services()->sync([$svc->id]);
+            $providers[] = [$prov, $svc];
         }
+        // مواعيد سابقة: تدريب شخصي من جلسات الباقة السنوية، وحصص يوغا للمشتركات
+        foreach ([[0, $ms[0], 10, 'arrived'], [0, $ms[0], 6, 'arrived'], [0, $ms[0], 3, 'no_show'], [1, $ms[3], 9, 'arrived'], [1, $ms[3], 2, 'arrived'], [1, $ms[1], 2, 'arrived']] as [$i, $m, $ago, $status]) {
+            [$prov, $svc] = $providers[$i];
+            $at = $today->subDays($ago)->setTime(19, 0);
+            Appointment::create(['establishment_id' => $est->id, 'branch_id' => $register->branch_id, 'appointment_provider_id' => $prov->id, 'bookable_service_id' => $svc->id,
+                'party_id' => $m->party_id, 'gym_membership_id' => $m->id, 'number' => DocumentNumber::next($est->id, null, 'appointment'),
+                'customer_name' => $m->party->name, 'customer_phone' => (string) $m->party->phone, 'mode' => 'in_person', 'status' => $status, 'source' => 'staff',
+                'starts_at' => $at->timezone($tz), 'ends_at' => $at->addMinutes($svc->duration)->timezone($tz), 'token' => Str::random(43)]);
+        }
+        $ms[0]->decrement('pt_sessions_left', 3);
     }
 
     /**

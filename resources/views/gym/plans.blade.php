@@ -68,11 +68,11 @@
         <div><label class="label" for="gp-cat">{{ __('الفئة') }}</label><input id="gp-cat" name="category" class="input" maxlength="60" list="gp-cats" placeholder="{{ __('رجال، نساء، ذهبي…') }}">
             <datalist id="gp-cats">@foreach ($categories as $c)<option value="{{ $c }}">@endforeach</datalist></div>
         <div><label class="label" for="gp-caten">{{ __('الفئة بالإنجليزية') }}</label><input id="gp-caten" name="category_en" class="input" dir="ltr" maxlength="60"></div>
-        <div><label class="label" for="gp-gender">{{ __('لمن الباقة') }}</label><select id="gp-gender" name="gender" class="input">@foreach (\App\Models\GymPlan::GENDERS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+        <div><label class="label" for="gp-gender">{{ __('لمن الباقة') }}</label><select id="gp-gender" name="gender" class="input" required>@foreach (\App\Models\GymPlan::GENDERS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
         <div><label class="label" for="gp-price">{{ __('السعر') }} ({{ $cur }})</label><input id="gp-price" name="price" type="number" step="0.01" min="0" class="input tabular-nums" required></div>
         <div><label class="label" for="gp-period">{{ __('المدة') }}</label>
             <div class="flex gap-2"><input id="gp-period" name="period" type="number" min="1" max="730" class="input w-24 tabular-nums" required>
-                <select name="period_unit" class="input" aria-label="{{ __('وحدة المدة') }}">@foreach (\App\Models\GymPlan::UNITS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div></div>
+                <select name="period_unit" class="input" required aria-label="{{ __('وحدة المدة') }}">@foreach (\App\Models\GymPlan::UNITS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div></div>
         <div><label class="label" for="gp-sort">{{ __('الترتيب') }}</label><input id="gp-sort" name="sort" type="number" min="0" class="input tabular-nums"></div>
 
         <div class="fd-sec">{{ __('الرصيد') }}</div>

@@ -9,6 +9,7 @@ use App\Models\GymPlan;
 use App\Models\Party;
 use App\Models\User;
 use App\Services\GymMemberships;
+use App\Services\GymReport;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -202,5 +203,15 @@ class GymController extends Controller
                 ->whereBetween('created_at', [$from, $from->copy()->addDay()])->when($request->query('denied'), fn ($q) => $q->where('allowed', false))
                 ->with('membership.party:id,name,phone', 'membership.plan:id,name,name_en', 'branch:id,name', 'user:id,name')->latest('id')->paginate(50)->withQueryString(),
         ]);
+    }
+
+    /** تقارير النادي: الاشتراكات والتجديد والحضور في الفترة، وقوائم المتابعة */
+    public function reports(Request $request): View
+    {
+        $u = $request->user();
+        [$range, $from, $to] = GymReport::period($request->query('range'), $request->query('from'), $request->query('to'));
+
+        return view('gym.reports', ['range' => $range, 'from' => $from, 'to' => $to,
+            'r' => (new GymReport($u->establishment_id, $u->branchIds()))->build($from, $to)]);
     }
 }
