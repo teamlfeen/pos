@@ -368,4 +368,16 @@ class GiftCardsTest extends TestCase
             $this->assertSame('2026-12-31', $card->fresh()->expires_on->format('Y-m-d'));
         }
     }
+
+    public function test_action_dialogs_are_titled_by_their_action_not_add(): void
+    {
+        $card = $this->sell(100);
+        $this->actingAs($this->owner)->get(route('gift-cards.index'))->assertOk()
+            ->assertSee('data-fixed-title="بيع بطاقة هدية"', false)->assertSee('data-fixed-title="إصدار قسائم ترويجية"', false)
+            ->assertDontSee('إضافة بطاقة هدية')->assertDontSee('إضافة قسائم ترويجية');
+        $this->get(route('gift-cards.show', $card))->assertOk()
+            ->assertSee('data-fixed-title="إلغاء البطاقة"', false)->assertSee('data-fixed-title="تغيير تصميم البطاقة"', false)
+            ->assertSee('data-fixed-title="شحن رصيد"', false)->assertSee('data-fixed-title="تمديد الصلاحية"', false)
+            ->assertDontSee('إضافة إلغاء البطاقة')->assertDontSee('إضافة تصميم البطاقة')->assertDontSee('إضافة شحن رصيد');
+    }
 }

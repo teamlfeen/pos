@@ -99,14 +99,14 @@
     </div>
 
     @if ($open)
-        <x-form-dialog id="dlg-topup" :label="__('شحن رصيد')" :action="route('gift-cards.top-up', $card)" wide>
+        <x-form-dialog id="dlg-topup" :label="__('شحن رصيد')" :title="__('شحن رصيد')" :action="route('gift-cards.top-up', $card)" wide>
             <div class="sm:col-span-2"><label class="label" for="tp-amount">{{ __('المبلغ') }}</label><input id="tp-amount" name="amount" type="number" step="0.01" min="1" class="input text-lg" required dir="ltr"></div>
             @include('partials.pay-fields', ['prefix' => 'tp'])
         </x-form-dialog>
-        <x-form-dialog id="dlg-extend" :label="__('تمديد الصلاحية')" :action="route('gift-cards.extend', $card)">
+        <x-form-dialog id="dlg-extend" :label="__('تمديد الصلاحية')" :title="__('تمديد الصلاحية')" :action="route('gift-cards.extend', $card)">
             <div class="sm:col-span-2"><label class="label" for="ex-date">{{ __('صالحة حتى') }}</label><input id="ex-date" name="expires_on" type="date" class="input" min="{{ now($tz)->toDateString() }}" required></div>
         </x-form-dialog>
-        <x-form-dialog id="dlg-cancel" :label="__('إلغاء البطاقة')" :action="route('gift-cards.cancel', $card)" wide>
+        <x-form-dialog id="dlg-cancel" :label="__('إلغاء البطاقة')" :title="__('إلغاء البطاقة')" :action="route('gift-cards.cancel', $card)" wide>
             <div class="sm:col-span-2"><label class="label" for="cn-note">{{ __('السبب') }}</label><input id="cn-note" name="note" class="input" required maxlength="255" placeholder="{{ __('مثال: البطاقة مفقودة وصدرت بدلها، طلب العميل استرداد المبلغ') }}"></div>
             <div class="sm:col-span-2"><label class="label" for="cn-refund">{{ __('الرصيد') }} ({{ $f($card->balance) }})</label>
                 <select id="cn-refund" name="refund" class="input" onchange="document.querySelectorAll('#dlg-cancel [data-refund]').forEach(e => { e.hidden = this.value !== 'cash'; e.querySelectorAll('select,input').forEach(i => i.disabled = e.hidden) })">
@@ -118,7 +118,7 @@
         <script>addEventListener('DOMContentLoaded', () => document.getElementById('cn-refund')?.dispatchEvent(new Event('change')))</script>
     @endif
     @if (session('print_url'))<script>addEventListener('DOMContentLoaded', () => window.printDialog.open(@js(session('print_url'))))</script>@endif
-    <x-form-dialog id="dlg-design" :label="__('تصميم البطاقة')" :action="route('gift-cards.design', $card)" wide>
+    <x-form-dialog id="dlg-design" :label="__('تصميم البطاقة')" :title="__('تغيير تصميم البطاقة')" :action="route('gift-cards.design', $card)" wide>
         @include('gift-cards.design', ['selected' => $design, 'required' => true])
         <p class="text-xs text-slate-500 sm:col-span-2">{{ __('يظهر التصميم في البطاقة المطبوعة وصفحة الرصيد وبطاقة المحفظة. الرقم والرصيد لا يتغيران.') }}</p>
     </x-form-dialog>

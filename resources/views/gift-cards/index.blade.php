@@ -59,7 +59,7 @@
         <div class="mt-4">{{ $list->links() }}</div>
     </div>
 
-    <x-form-dialog id="dlg-sell" :label="__('بطاقة هدية')" :action="route('gift-cards.store')" wide>
+    <x-form-dialog id="dlg-sell" :label="__('بطاقة هدية')" :title="__('بيع بطاقة هدية')" :action="route('gift-cards.store')" wide>
         <div class="fd-sec">{{ __('البطاقة') }}</div>
         <div class="sm:col-span-2"><label class="label">{{ __('القيمة') }}</label>
             <div class="flex flex-wrap gap-2">
@@ -78,7 +78,7 @@
     </x-form-dialog>
 
     @can('price-override')
-        <x-form-dialog id="dlg-promo" :label="__('قسائم ترويجية')" :action="route('gift-cards.promo')" wide>
+        <x-form-dialog id="dlg-promo" :label="__('قسائم ترويجية')" :title="__('إصدار قسائم ترويجية')" :action="route('gift-cards.promo')" wide>
             <div class="fd-sec">{{ __('القسيمة') }}</div>
             <div><label class="label" for="pr-amount">{{ __('قيمة القسيمة') }}</label><input id="pr-amount" name="amount" type="number" step="0.01" min="1" class="input text-lg" required dir="ltr"></div>
             <div><label class="label" for="pr-qty">{{ __('العدد') }}</label><input id="pr-qty" name="quantity" type="number" min="1" max="500" value="1" class="input" dir="ltr"></div>
