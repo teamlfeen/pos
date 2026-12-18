@@ -26,7 +26,17 @@ fn option(text: &str, key: &str) -> String {
     if let Some(r) = rest.strip_prefix('\'') {
         r.split('\'').next().unwrap_or("").to_string()
     } else {
-        rest.split_whitespace().next().unwrap_or("").replace("\\ ", " ")
+        // قيمة بلا اقتباس تنتهي عند أول مسافة غير مسبوقة بـ \\
+        let mut out = String::new();
+        let mut chars = rest.chars();
+        while let Some(c) = chars.next() {
+            match c {
+                '\\' => out.extend(chars.next()),
+                c if c.is_whitespace() => break,
+                c => out.push(c),
+            }
+        }
+        out
     }
 }
 
