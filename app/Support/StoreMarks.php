@@ -61,7 +61,7 @@ class StoreMarks
         $ids = OnlineOrderService::catalogQuery($store)->whereNotNull('brand_id')->distinct()->pluck('brand_id');
 
         return Brand::where('establishment_id', $store->establishment_id)
-            ->when(! $all, fn ($q) => $q->where('in_store', true)->whereIn('id', $ids))
+            ->when(! $all, fn ($q) => $q->where('in_store', true)->whereIn('id', $ids), fn ($q) => $q->withCount('products'))
             ->orderBy('sort')->orderBy('name')->get()
             ->each(fn (Brand $b) => $b->setAttribute('has_products', $ids->contains($b->id))->syncOriginalAttribute('has_products')); // لا يُحفظ مع الترتيب
     }

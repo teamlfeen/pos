@@ -92,7 +92,17 @@ class StoreMarkController extends Controller
     {
         $this->own($request, $store);
         abort_if($brand->establishment_id !== $store->establishment_id, 404);
-        $dir = $request->validate(['action' => ['required', Rule::in(['up', 'down'])]])['action'];
+        $dir = $request->validate(['action' => ['required', Rule::in(['up', 'down', 'delete'])]])['action'];
+        // الحذف للعلامة التي لا أصناف لها فقط (مثل علامة أُضيفت بالخطأ)، وعلامة الأصناف تُخفى من المتجر
+        if ($dir === 'delete') {
+            if ($brand->products()->exists()) {
+                return back()->with('error', __('لا يمكن حذف علامة «:name» لأن لها أصنافًا. أخفِها من المتجر بدلًا من ذلك.', ['name' => $brand->name]));
+            }
+            StoreMarks::delete($brand->logo);
+            $brand->delete();
+
+            return $this->back($store, __('حُذفت علامة «:name».', ['name' => $brand->name]));
+        }
         StoreMarks::move(StoreMarks::brands($store, true), $brand->id, $dir === 'up' ? -1 : 1);
 
         return $this->back($store, __('تم تحديث ترتيب العلامات.'));

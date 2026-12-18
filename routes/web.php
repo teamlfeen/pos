@@ -2299,10 +2299,10 @@ Route::middleware('auth')->group(function () {
             Route::put('/online-stores/{store}/design/device', 'designDevice')->name('online-stores.design.device');
             // شارات ذيل المتجر والعلامات التجارية (TAS-2962)
             Route::post('/online-stores/{store}/badges', [StoreMarkController::class, 'saveBadge'])->name('online-stores.badges.store');
-            Route::post('/online-stores/{store}/badges/{badge}', [StoreMarkController::class, 'saveBadge'])->whereNumber('badge')->name('online-stores.badges.update');
+            Route::put('/online-stores/{store}/badges/{badge}', [StoreMarkController::class, 'saveBadge'])->whereNumber('badge')->name('online-stores.badges.update');
             Route::post('/online-stores/{store}/badges/{badge}/action', [StoreMarkController::class, 'badgeAction'])->whereNumber('badge')->name('online-stores.badges.action');
             Route::post('/online-stores/{store}/brands', [StoreMarkController::class, 'saveBrand'])->name('online-stores.brands.store');
-            Route::post('/online-stores/{store}/brands/{brand}', [StoreMarkController::class, 'saveBrand'])->whereNumber('brand')->name('online-stores.brands.update');
+            Route::put('/online-stores/{store}/brands/{brand}', [StoreMarkController::class, 'saveBrand'])->whereNumber('brand')->name('online-stores.brands.update');
             Route::post('/online-stores/{store}/brands/{brand}/move', [StoreMarkController::class, 'moveBrand'])->whereNumber('brand')->name('online-stores.brands.move');
             Route::post('/online-stores/{store}/pages', 'savePage')->name('online-stores.pages.store');
             Route::put('/online-stores/{store}/pages/{page}', 'savePage')->name('online-stores.pages.update');

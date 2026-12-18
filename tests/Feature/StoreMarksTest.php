@@ -76,7 +76,7 @@ class StoreMarksTest extends TestCase
         $this->get('/s/marks-shop')->assertDontSee('موثّق في معروف')->assertSee('شريك معتمد');
 
         // التعديل وإزالة الصورة، والحذف يحذف الملف
-        $this->actingAs($this->owner)->post(route('online-stores.badges.update', [$this->store, $maroof->id]), ['title' => 'معروف', 'remove_image' => 1, 'is_visible' => 1])->assertSessionHasNoErrors();
+        $this->actingAs($this->owner)->put(route('online-stores.badges.update', [$this->store, $maroof->id]), ['title' => 'معروف', 'remove_image' => 1, 'is_visible' => 1])->assertSessionHasNoErrors();
         $this->assertNull($maroof->fresh()->image);
         Storage::disk('local')->assertMissing($maroof->image);
         $this->actingAs($this->owner)->post(route('online-stores.badges.action', [$this->store, $partner->id]), ['action' => 'delete']);
@@ -104,7 +104,7 @@ class StoreMarksTest extends TestCase
     public function test_brands_we_carry_show_in_footer_and_home_and_open_their_products(): void
     {
         $anker = $this->brand('Anker');
-        $this->actingAs($this->owner)->post(route('online-stores.brands.update', [$this->store, $anker->id]), [
+        $this->actingAs($this->owner)->put(route('online-stores.brands.update', [$this->store, $anker->id]), [
             'name_en' => 'Anker', 'logo' => UploadedFile::fake()->image('anker.png', 300, 100), 'in_store' => 1,
         ])->assertSessionHasNoErrors();
         $this->assertNotNull($anker->fresh()->logo);
@@ -124,9 +124,9 @@ class StoreMarksTest extends TestCase
         $this->actingAs($this->owner)->post(route('online-stores.brands.store', $this->store), ['name' => 'علامة جديدة', 'in_store' => 1])->assertSessionHasNoErrors();
         $new = $this->brand('علامة جديدة');
         $this->get('/s/marks-shop')->assertDontSee('data-brand-link="'.$new->id.'"', false);
-        $this->actingAs($this->owner)->post(route('online-stores.brands.update', [$this->store, $anker->id]), ['in_store' => 0])->assertSessionHasNoErrors();
+        $this->actingAs($this->owner)->put(route('online-stores.brands.update', [$this->store, $anker->id]), ['in_store' => 0])->assertSessionHasNoErrors();
         $this->get('/s/marks-shop')->assertDontSee('data-brand-link="'.$anker->id.'"', false);
-        $this->actingAs($this->owner)->post(route('online-stores.brands.update', [$this->store, $anker->id]), ['in_store' => 1]);
+        $this->actingAs($this->owner)->put(route('online-stores.brands.update', [$this->store, $anker->id]), ['in_store' => 1]);
 
         // في الرئيسية والذيل معًا، وبالإنجليزية
         $this->footer(['on' => 1, 'title' => 'علاماتنا', 'title_en' => 'Our brands', 'layout' => 'strip', 'place' => 'both']);
@@ -140,6 +140,30 @@ class StoreMarksTest extends TestCase
         $this->actingAs($this->owner)->post(route('online-stores.brands.move', [$this->store, $baseus->id]), ['action' => 'up'])->assertRedirect()->assertSessionHasNoErrors();
         $html = $this->get('/s/marks-shop')->getContent();
         $this->assertLessThan(strpos($html, 'data-brand-link="'.$anker->id.'"'), strpos($html, 'data-brand-link="'.$baseus->id.'"'));
+    }
+
+    public function test_edit_dialogs_save_with_put_and_unused_brand_can_be_deleted(): void
+    {
+        // نافذة «تعديل» ترسل _method=PUT، فمسارا التحديث يقبلان PUT (كان POST فقط فيرد 405)
+        $this->actingAs($this->owner)->post(route('online-stores.badges.store', $this->store), ['title' => 'معروف', 'is_visible' => 1])->assertSessionHasNoErrors();
+        $badge = StoreBadge::where('online_store_id', $this->store->id)->firstOrFail();
+        $this->actingAs($this->owner)->post(route('online-stores.badges.update', [$this->store, $badge->id]), ['_method' => 'PUT', 'title' => 'موثّق في معروف', 'is_visible' => 1])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('موثّق في معروف', $badge->fresh()->title);
+        $anker = $this->brand('Anker');
+        $this->actingAs($this->owner)->post(route('online-stores.brands.update', [$this->store, $anker->id]), ['_method' => 'PUT', 'name_en' => 'Anker EN', 'in_store' => 0])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('Anker EN', $anker->fresh()->name_en);
+        $this->assertFalse((bool) $anker->fresh()->in_store);
+
+        // حذف العلامة بلا أصناف فقط، والزر لا يظهر لعلامة لها أصناف
+        $this->actingAs($this->owner)->post(route('online-stores.brands.store', $this->store), ['name' => 'علامة بالخطأ', 'in_store' => 1]);
+        $wrong = $this->brand('علامة بالخطأ');
+        $html = $this->get(route('online-stores.design', [$this->store, 'tab' => 'footer']))->getContent();
+        $this->assertStringContainsString('حذف علامة «علامة بالخطأ»؟', $html);
+        $this->assertStringNotContainsString('حذف علامة «Anker»؟', $html);
+        $this->actingAs($this->owner)->post(route('online-stores.brands.move', [$this->store, $anker->id]), ['action' => 'delete'])->assertSessionHas('error');
+        $this->assertNotNull($anker->fresh());
+        $this->actingAs($this->owner)->post(route('online-stores.brands.move', [$this->store, $wrong->id]), ['action' => 'delete'])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertNull($wrong->fresh());
     }
 
     public function test_assistant_edits_badges_and_brands_and_can_undo(): void
