@@ -111,7 +111,7 @@ pub async fn print(webview: &Webview, job: &PrintJob, _display_name: Option<&str
                     });
                     Ok(())
                 }));
-                wv16.PrintAsync(&settings, &handler)?;
+                wv16.Print(&settings, &handler)?; // PrintAsync في IDL: طباعة صامتة على الطابعة المحددة
                 Ok(true)
             })();
             match r {

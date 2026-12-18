@@ -531,7 +531,8 @@ pub async fn check(app: &AppHandle, initial: bool) {
         Screen::Offline => show_screen(app, "offline", &[("h", &format!("{}", d.offline_hours))]),
         other => {
             let msg = d.message.clone().unwrap_or_default();
-            show_screen(app, other.name(), if msg.is_empty() { &[] } else { &[("msg", msg.as_str())] })
+            let extra: Vec<(&str, &str)> = if msg.is_empty() { vec![] } else { vec![("msg", msg.as_str())] };
+            show_screen(app, other.name(), &extra)
         }
     }
 }
