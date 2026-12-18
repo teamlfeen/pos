@@ -7,12 +7,15 @@ use App\Models\AppointmentProvider;
 use App\Models\BookableService;
 use App\Models\CashRegister;
 use App\Models\Establishment;
+use App\Models\Location;
 use App\Models\OnlinePayment;
 use App\Models\OnlineStore;
 use App\Models\Party;
 use App\Models\PayRequest;
 use App\Models\ProviderTimeOff;
 use App\Models\User;
+use App\Models\WorkOrder;
+use App\Support\AddonFit;
 use App\Support\Addons;
 use App\Support\DocumentNumber;
 use App\Support\StoreDomain;
@@ -55,12 +58,12 @@ class Bookings
     /** الحجز بالسيارات تلقائيًا: نشاط ورشة أو صيانة، أو معرض سيارات له مركز صيانة فعّال (TAS-3146) */
     public static function vehicleDefault(?Establishment $est): bool
     {
-        $kinds = \App\Support\AddonFit::kindsOf($est);
+        $kinds = AddonFit::kindsOf($est);
         if (array_intersect($kinds, self::VEHICLE_KINDS)) {
             return true;
         }
 
-        return in_array('car_dealer', $kinds, true) && \App\Models\Location::where('type', 'service_center')->where('is_active', true)
+        return in_array('car_dealer', $kinds, true) && Location::where('type', 'service_center')->where('is_active', true)
             ->whereHas('branch', fn ($q) => $q->where('establishment_id', $est->id))->exists();
     }
 
@@ -113,13 +116,17 @@ class Bookings
     /** عدد السيارات بصيغته العربية: سيارة واحدة، وسيارتان، و3–10 سيارات، و11 سيارة فأكثر */
     public static function carsLabel(int $n): string
     {
-        return match (true) { $n === 1 => __('سيارة واحدة'), $n === 2 => __('سيارتان'), $n >= 3 && $n <= 10 => __(':n سيارات', ['n' => $n]), default => __(':n سيارة', ['n' => $n]) };
+        return match (true) {
+            $n === 1 => __('سيارة واحدة'), $n === 2 => __('سيارتان'), $n >= 3 && $n <= 10 => __(':n سيارات', ['n' => $n]), default => __(':n سيارة', ['n' => $n])
+        };
     }
 
     /** عدد مرات تغيير الموعد بصيغته العربية */
     public static function timesLabel(int $n): string
     {
-        return match ($n) { 0 => __('ولا مرة'), 1 => __('مرة واحدة'), 2 => __('مرتين'), default => __(':n مرات', ['n' => $n]) };
+        return match ($n) {
+            0 => __('ولا مرة'), 1 => __('مرة واحدة'), 2 => __('مرتين'), default => __(':n مرات', ['n' => $n])
+        };
     }
 
     public static function publicUrl(Establishment $est, array $query = []): string
@@ -248,10 +255,13 @@ class Bookings
         $at = CarbonImmutable::parse($data['date'].' '.$data['time'], self::tz());
         $phone = OnlineOrderService::phone((string) ($data['customer_phone'] ?? '')) ?? '';
         $candidates = ! empty($data['provider']) ? collect([$data['provider']]) : $this->providers($service, $data['branch_id'] ?? null, $mode);
-        $payNow = $user ? 0.0 : ($vehicles ? round($vehicles->sum(fn ($v) => $v['service']->payNow()), 2) : $service->payNow());
+        // عضوية النادي (TAS-3615): المشترك الموثوق (اختاره الموظف، أو دخل البوابة) تُغطى خدمته المشمولة أو جلسة مدربه، فلا دفع
+        $member = $user ? (! empty($data['party_id']) ? Party::where('establishment_id', $est->id)->find($data['party_id']) : null) : ($data['member'] ?? null);
+        $cover = ! $vehicles ? GymMemberships::coverFor($est, $service, $member, $at) : null;
+        $payNow = $user || $cover ? 0.0 : ($vehicles ? round($vehicles->sum(fn ($v) => $v['service']->payNow()), 2) : $service->payNow());
         $store = $payNow > 0 ? $this->payStore($est, $candidates->first()?->branch_id) : null;
 
-        $appt = DB::transaction(function () use ($est, $data, $user, $service, $mode, $at, $phone, $candidates, $payNow, $store, $vehicles, $units, $duration, $serviceIds) {
+        $appt = DB::transaction(function () use ($est, $data, $user, $service, $mode, $at, $phone, $candidates, $payNow, $store, $vehicles, $units, $duration, $serviceIds, $member, $cover) {
             $provider = null;
             foreach ($candidates as $p) {
                 AppointmentProvider::whereKey($p->id)->lockForUpdate()->first();
@@ -264,24 +274,29 @@ class Bookings
             if (! $provider) {
                 throw ValidationException::withMessages(['time' => $units > 1 ? __('لا يتسع هذا الوقت لـ:cars، اختر وقتًا آخر.', ['cars' => self::carsLabel($units)]) : __('هذا الوقت لم يعد متاحًا، اختر وقتًا آخر.')]);
             }
-            $party = ! empty($data['party_id']) ? Party::where('establishment_id', $est->id)->find($data['party_id'])
-                : ($phone ? Party::where('establishment_id', $est->id)->where('is_customer', true)->where('phone', $phone)->first() : null);
+            $party = $member ?? (! empty($data['party_id']) ? Party::where('establishment_id', $est->id)->find($data['party_id'])
+                : ($phone ? Party::where('establishment_id', $est->id)->where('is_customer', true)->where('phone', $phone)->first() : null));
             $pending = $payNow > 0 && $store;
             $s = self::settings($est);
 
-            return Appointment::create([
+            $appt = Appointment::create([
                 'establishment_id' => $est->id, 'branch_id' => $provider->branch_id, 'appointment_provider_id' => $provider->id, 'bookable_service_id' => $service->id,
-                'party_id' => $party?->id, 'number' => DocumentNumber::next($est->id, null, 'appointment'),
+                'party_id' => $party?->id, 'gym_membership_id' => $cover?->id, 'number' => DocumentNumber::next($est->id, null, 'appointment'),
                 'customer_name' => mb_substr(trim((string) ($data['customer_name'] ?? '')) ?: (string) $party?->name, 0, 120),
                 'customer_phone' => $phone ?: (string) $party?->phone, 'customer_email' => $data['customer_email'] ?? null,
                 'mode' => $mode, 'units' => $units, 'starts_at' => $at->timezone(config('app.timezone')), 'ends_at' => $at->addMinutes((int) $service->duration)->timezone(config('app.timezone')),
                 'vehicles' => $vehicles ? $vehicles->map(fn ($v) => ['make' => $v['make'], 'plate' => $v['plate'], 'service_id' => $v['service']->id, 'service' => $v['service']->name, 'price' => (float) $v['service']->price, 'note' => $v['note']])->all() : null,
                 'status' => $pending ? 'pending_payment' : 'booked', 'source' => $data['source'] ?? ($user ? 'staff' : 'online'),
-                'price' => $vehicles ? round($vehicles->sum(fn ($v) => (float) $v['service']->price), 2) : $service->price, 'pay_amount' => $payNow, 'hold_until' => $pending ? now()->addMinutes($s['pay_minutes']) : null,
+                'price' => $cover ? 0 : ($vehicles ? round($vehicles->sum(fn ($v) => (float) $v['service']->price), 2) : $service->price), 'pay_amount' => $payNow, 'hold_until' => $pending ? now()->addMinutes($s['pay_minutes']) : null,
                 'meeting_url' => $mode === 'remote' ? $this->meetingUrl($est, $provider) : null,
                 'token' => rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '='),
                 'note' => $data['note'] ?? null, 'user_id' => $user?->id,
             ]);
+            if ($cover && $service->gym_cover === 'pt') {
+                app(GymMemberships::class)->usePt($cover, $appt, $user);
+            }
+
+            return $appt;
         });
         if ($appt->status === 'pending_payment') {
             $this->payRequest($appt, $store);
@@ -329,7 +344,7 @@ class Bookings
      * استلام سيارات الموعد في الورشة: أمر شغل لكل سيارة (النوع واللوحة والخدمة المطلوبة) في مركز صيانة السيارات بالفرع إن وُجد،
      * والموعد «حضر». الموعد بلا سيارات يفتح أمرًا واحدًا باسم الخدمة.
      *
-     * @return Collection<int, \App\Models\WorkOrder>
+     * @return Collection<int, WorkOrder>
      *
      * @throws ValidationException
      */
@@ -338,7 +353,7 @@ class Bookings
         if (! in_array($a->status, ['booked', 'arrived'], true) || $a->workOrders()->exists()) {
             throw ValidationException::withMessages(['status' => __('لا يمكن استلام هذا الموعد.')]);
         }
-        $center = \App\Models\Location::where('branch_id', $a->branch_id)->where('type', 'service_center')->where('is_active', true)
+        $center = Location::where('branch_id', $a->branch_id)->where('type', 'service_center')->where('is_active', true)
             ->orderByRaw("CASE WHEN service_kind = 'vehicle' THEN 0 ELSE 1 END")->orderBy('id')->first();
         $rows = $a->vehicles ?: [['make' => null, 'plate' => null, 'service' => $a->service?->name, 'note' => null]];
 
@@ -474,6 +489,9 @@ class Bookings
             throw ValidationException::withMessages(['status' => __('مضى وقت الإلغاء المسموح. تواصل مع المنشأة.')]);
         }
         $a->update(['status' => 'cancelled', 'cancelled_at' => now(), 'cancel_reason' => $reason ? mb_substr($reason, 0, 200) : ($by ? null : __('ألغاه العميل')), 'hold_until' => null]);
+        if ($a->gym_membership_id && $a->service?->gym_cover === 'pt') {
+            app(GymMemberships::class)->returnPt($a, $by);
+        }
         foreach (PayRequest::where('appointment_id', $a->id)->where('status', 'open')->get() as $req) {
             app(PosPayLinks::class)->cancel($req);
         }
@@ -580,7 +598,7 @@ class Bookings
     {
         $a->loadMissing('establishment', 'service', 'provider', 'branch');
         $f = fn ($d) => $d->copy()->utc()->format('Ymd\THis\Z');
-        $esc = fn (string $s) => str_replace(["\\", ';', ',', "\n"], ['\\\\', '\;', '\,', '\n'], $s);
+        $esc = fn (string $s) => str_replace(['\\', ';', ',', "\n"], ['\\\\', '\;', '\,', '\n'], $s);
         $loc = $a->mode === 'remote' ? (string) $a->meeting_url : trim(($a->establishment->brand_name ?: $a->establishment->name).' — '.$a->branch?->name, ' —');
 
         return implode("\r\n", [

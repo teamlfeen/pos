@@ -105,10 +105,23 @@ return new class extends Migration
             $t->index(['establishment_id', 'created_at']);
             $t->index(['gym_membership_id', 'created_at']);
         });
+        // المدربون والحصص على حجز المواعيد: الخدمة مشمولة للمشتركين أو تُخصم من جلسات المدرب، والموعد يحفظ العضوية التي غطّته
+        Schema::table('bookable_services', function (Blueprint $t) {
+            $t->string('gym_cover', 8)->nullable()->after('prepay'); // null | members | pt
+        });
+        Schema::table('appointments', function (Blueprint $t) {
+            $t->foreignId('gym_membership_id')->nullable()->after('party_id')->constrained()->nullOnDelete();
+        });
     }
 
     public function down(): void
     {
+        Schema::table('appointments', function (Blueprint $t) {
+            $t->dropConstrainedForeignId('gym_membership_id');
+        });
+        Schema::table('bookable_services', function (Blueprint $t) {
+            $t->dropColumn('gym_cover');
+        });
         Schema::dropIfExists('gym_checkins');
         Schema::dropIfExists('gym_membership_logs');
         Schema::dropIfExists('gym_memberships');

@@ -40,7 +40,7 @@
                     </div>
                     <div class="font-bold tabular-nums">{{ (float) $s->price > 0 ? $money($s->price).' '.$cur : __('مجانية') }}</div>
                     <div class="flex gap-1.5">
-                        <button type="button" class="btn btn-ghost !py-1.5" onclick='openForm("dlg-service", {{ json_encode($s->only(['name', 'name_en', 'description', 'duration', 'price', 'modes', 'prepay', 'deposit', 'product_id', 'sort']) + ['is_active' => $s->is_active ? 1 : 0]) }}, {{ json_encode(route('appointments.setup.services.update', $s)) }})'>{{ __('تعديل') }}</button>
+                        <button type="button" class="btn btn-ghost !py-1.5" onclick='openForm("dlg-service", {{ json_encode($s->only(['name', 'name_en', 'description', 'duration', 'price', 'modes', 'prepay', 'deposit', 'product_id', 'sort', 'gym_cover']) + ['is_active' => $s->is_active ? 1 : 0]) }}, {{ json_encode(route('appointments.setup.services.update', $s)) }})'>{{ __('تعديل') }}</button>
                         <form method="POST" action="{{ route('appointments.setup.services.destroy', $s) }}" onsubmit="return confirm(@js(__('حذف الخدمة؟')))">@csrf @method('DELETE')<button class="btn btn-ghost !py-1.5 !text-rose-600">{{ __('حذف') }}</button></form>
                     </div>
                 </div>
@@ -139,6 +139,10 @@
         <div data-sv-deposit><label class="label" for="sv-dep">{{ __('العربون') }}</label><input id="sv-dep" name="deposit" type="number" step="0.01" min="1" class="input tabular-nums"></div>
         <div><label class="label" for="sv-product">{{ __('صنف الفاتورة') }}</label><select id="sv-product" name="product_id" class="input"><option value="">{{ __('—') }}</option>@foreach ($products as $pr)<option value="{{ $pr->id }}">{{ $pr->name }}</option>@endforeach</select><p class="mt-1 text-xs text-slate-500">{{ __('صنف من نوع «خدمة» يُباع في نقطة البيع.') }}</p></div>
         <div><label class="label" for="sv-sort">{{ __('الترتيب') }}</label><input id="sv-sort" name="sort" type="number" min="0" class="input tabular-nums"></div>
+        @if (\App\Services\GymMemberships::on(auth()->user()->establishment))
+            <div class="sm:col-span-2"><label class="label" for="sv-gym">{{ __('مع عضوية النادي') }}</label><select id="sv-gym" name="gym_cover" class="input"><option value="">{{ __('تُدفع كغيرها') }}</option>@foreach (\App\Models\BookableService::GYM_COVER as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select>
+                <p class="mt-1 text-xs text-slate-500">{{ __('الحصة الجماعية: مقدم خدمة (القاعة أو المدرب) بسعة عدد المقاعد. والتغطية للمشترك الذي يحجز له الموظف أو يدخل البوابة بجواله.') }}</p></div>
+        @endif
         <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1"> {{ __('متاحة للحجز') }}</label>
         <p class="text-xs text-slate-500 sm:col-span-2">{{ __('الدفع المسبق يحتاج دفعًا إلكترونيًا مفعّلًا في متجرك، وإلا يُحجز الموعد ويُدفع عند الحضور.') }}</p>
     </x-form-dialog>

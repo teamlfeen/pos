@@ -9,6 +9,7 @@ use App\Models\Branch;
 use App\Models\Establishment;
 use App\Services\Bookings;
 use App\Services\OnlineOrderService;
+use App\Services\StoreCustomers;
 use App\Support\StoreDomain;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -106,7 +107,10 @@ class BookingController extends Controller
             $carSvc = BookableService::where('establishment_id', $est->id)->where('is_active', true)->whereIn('public_id', collect($data['vehicles'])->pluck('service')->filter())->get()->keyBy('public_id');
             $data['vehicles'] = collect($data['vehicles'])->map(fn ($v) => ['service' => $carSvc[$v['service'] ?? ''] ?? $service] + $v)->all();
         }
-        $a = $this->bookings->book($est, ['service' => $service, 'provider' => $provider, 'branch_id' => $branch?->id] + $data, null);
+        // مشترك النادي الداخل إلى البوابة بجواله نفسه (TAS-3615): تُغطى الخدمة من عضويته
+        $member = StoreCustomers::current($est->id);
+        $member = $member && OnlineOrderService::phone((string) $member->phone) === OnlineOrderService::phone($data['customer_phone']) ? $member : null;
+        $a = $this->bookings->book($est, ['service' => $service, 'provider' => $provider, 'branch_id' => $branch?->id, 'member' => $member] + $data, null);
         if ($a->status === 'pending_payment' && ($req = Bookings::openPayRequest($a))) {
             return redirect(StoreDomain::route('store.lfeen', $req->token, true, $est));
         }

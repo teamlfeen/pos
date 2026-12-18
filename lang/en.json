@@ -21276,5 +21276,17 @@
     "رمز الدخول، والمتبقي من اشتراكك، والتجميد والتمديد.": "Your entry code, what is left of your membership, and freezing and extending.",
     "عضويتي": "My membership",
     "لا عضوية بعد": "No membership yet",
-    "مدّد": "Extend"
+    "مدّد": "Extend",
+    "مجانية لمشتركي النادي": "Free for club members",
+    "تُخصم من جلسات المدرب في العضوية": "Deducted from the membership trainer sessions",
+    "مع عضوية النادي": "With a club membership",
+    "تُدفع كغيرها": "Paid as usual",
+    "الحصة الجماعية: مقدم خدمة (القاعة أو المدرب) بسعة عدد المقاعد. والتغطية للمشترك الذي يحجز له الموظف أو يدخل البوابة بجواله.": "A group class is a provider (the studio or trainer) whose capacity is the number of seats. Coverage applies to a member booked by staff or signed in to the portal with their mobile.",
+    "لا جلسات مدرب متبقية في العضوية.": "No trainer sessions left in the membership.",
+    "إلغاء الموعد :n": "Appointment :n cancelled",
+    "جلسة مدرب": "Trainer session",
+    "إعادة جلسة مدرب": "Trainer session returned",
+    "المدربون والحصص": "Trainers & classes",
+    "احجز جلسة مع مدرب أو مقعدًا في حصة. المشمول في عضويتك لا يُدفع، وجلسات المدرب تُخصم من رصيدك.": "Book a trainer session or a class seat. What your membership includes is free, and trainer sessions come out of your balance.",
+    "احجز الآن": "Book now"
 }

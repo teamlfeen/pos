@@ -11,7 +11,8 @@ class GymMembershipLog extends Model
     public const UPDATED_AT = null;
 
     public const ACTIONS = ['created' => 'اشتراك جديد', 'extended' => 'تمديد', 'compensated' => 'أيام تعويض', 'frozen' => 'تجميد', 'unfrozen' => 'فك التجميد',
-        'cancelled' => 'إلغاء', 'reactivated' => 'إعادة تفعيل', 'returned' => 'مرتجع تمديد'];
+        'cancelled' => 'إلغاء', 'reactivated' => 'إعادة تفعيل', 'returned' => 'مرتجع تمديد',
+        'pt_used' => 'جلسة مدرب', 'pt_returned' => 'إعادة جلسة مدرب'];
 
     protected $guarded = ['id'];
 

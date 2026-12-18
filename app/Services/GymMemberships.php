@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\Appointment;
+use App\Models\BookableService;
 use App\Models\Establishment;
 use App\Models\GymCheckin;
 use App\Models\GymMembership;
@@ -435,6 +437,47 @@ class GymMemberships
 
             return $c;
         });
+    }
+
+    // ───────────────────────── المدربون والحصص (حجز المواعيد) ─────────────────────────
+
+    /**
+     * العضوية التي تغطي حجز الخدمة: «members» لأي عضوية نشطة يوم الموعد، و«pt» لعضوية بقيت فيها جلسات مدرب.
+     * المشترك هنا موثوق فقط (الموظف اختاره، أو دخل البوابة بجواله)، لا من رقم يكتبه أي زائر.
+     */
+    public static function coverFor(Establishment $est, BookableService $service, ?Party $member, CarbonImmutable $at): ?GymMembership
+    {
+        if (! $service->gym_cover || ! $member || $member->establishment_id !== $est->id || ! self::on($est)) {
+            return null;
+        }
+        $day = $at->setTimezone(config('app.display_timezone'))->startOfDay();
+
+        return GymMembership::where('establishment_id', $est->id)->where('party_id', $member->id)->where('status', 'active')
+            ->where('starts_on', '<=', $day->toDateString())->where('ends_on', '>=', $day->toDateString())
+            ->when($service->gym_cover === 'pt', fn ($q) => $q->where('pt_sessions_left', '>', 0))
+            ->with('plan')->orderBy('ends_on')->get()->first(fn (GymMembership $m) => $m->state($day) === 'active' || ($m->state($day) === 'exhausted' && $service->gym_cover === 'pt'));
+    }
+
+    /** جلسة مدرب من رصيد العضوية لموعد (داخل معاملة الحجز) */
+    public function usePt(GymMembership $m, Appointment $a, ?User $user): void
+    {
+        $m = GymMembership::lockForUpdate()->findOrFail($m->id);
+        if ($m->pt_sessions_left < 1) {
+            throw ValidationException::withMessages(['service' => __('لا جلسات مدرب متبقية في العضوية.')]);
+        }
+        $m->decrement('pt_sessions_left');
+        $this->log($m, 'pt_used', $user, ['ends_before' => $m->ends_on, 'ends_after' => $m->ends_on, 'by' => $user ? 'staff' : 'member',
+            'note' => __('موعد :n', ['n' => $a->number])]);
+    }
+
+    /** إلغاء موعد غطّته جلسة مدرب: تعود الجلسة إلى العضوية */
+    public function returnPt(Appointment $a, ?User $user): void
+    {
+        if (! $a->gym_membership_id || ($m = GymMembership::find($a->gym_membership_id)) === null) {
+            return;
+        }
+        $m->increment('pt_sessions_left');
+        $this->log($m, 'pt_returned', $user, ['ends_before' => $m->ends_on, 'ends_after' => $m->ends_on, 'note' => __('إلغاء الموعد :n', ['n' => $a->number])]);
     }
 
     // ───────────────────────── مساعدات ─────────────────────────

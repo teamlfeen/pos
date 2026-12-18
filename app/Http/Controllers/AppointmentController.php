@@ -11,12 +11,15 @@ use App\Models\Product;
 use App\Models\ProviderTimeOff;
 use App\Models\User;
 use App\Services\Bookings;
+use App\Services\OnlineOrderService;
+use App\Services\Outbox;
 use App\Support\Addons;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /** حجز المواعيد للموظف (TAS-2981): تقويم اليوم لكل مقدم خدمة، والحجز والحضور وإعادة الجدولة والإلغاء، وإعداد الخدمات ومقدميها وسياسة الحجز */
@@ -100,7 +103,7 @@ class AppointmentController extends Controller
             $data['customer_name'] ??= $p->name;
             $data['customer_phone'] ??= $p->phone;
         }
-        if (! empty($data['customer_phone']) && ! \App\Services\OnlineOrderService::phone($data['customer_phone'])) {
+        if (! empty($data['customer_phone']) && ! OnlineOrderService::phone($data['customer_phone'])) {
             return back()->withErrors(['customer_phone' => __('رقم الجوال غير صحيح.')])->withInput();
         }
         $data['vehicles'] = $this->vehicleInput($u->establishment_id, $data['vehicles'] ?? null);
@@ -168,9 +171,9 @@ class AppointmentController extends Controller
         $this->own($request->user(), $appointment);
         abort_unless($appointment->status === 'booked', 422);
         $appointment->loadMissing('establishment', 'service', 'provider', 'branch');
-        $ok = \App\Services\Outbox::send($appointment->establishment, $appointment->customer_phone, Bookings::text($appointment, 'reminder'), 'appointment_reminder');
+        $ok = Outbox::send($appointment->establishment, $appointment->customer_phone, Bookings::text($appointment, 'reminder'), 'appointment_reminder');
 
-        return back()->with($ok ? 'status' : 'error', $ok ? __('أُرسل التذكير.') : __('تعذّر إرسال التذكير: :r', ['r' => __(\App\Services\Outbox::REASONS[\App\Services\Outbox::$lastReason] ?? 'تعذّر الإرسال')]));
+        return back()->with($ok ? 'status' : 'error', $ok ? __('أُرسل التذكير.') : __('تعذّر إرسال التذكير: :r', ['r' => __(Outbox::REASONS[Outbox::$lastReason] ?? 'تعذّر الإرسال')]));
     }
 
     // ───────────────────────── الإعداد ─────────────────────────
@@ -217,15 +220,17 @@ class AppointmentController extends Controller
             'deposit' => ['nullable', 'required_if:prepay,deposit', 'numeric', 'min:1', 'max:1000000'],
             'product_id' => ['nullable', 'integer', Rule::exists('products', 'id')->where('establishment_id', $u->establishment_id)],
             'is_active' => ['boolean'], 'sort' => ['nullable', 'integer', 'min:0', 'max:9999'],
+            'gym_cover' => ['nullable', Rule::in(array_keys(BookableService::GYM_COVER))],
         ], [], ['name' => __('اسم الخدمة'), 'duration' => __('المدة'), 'price' => __('السعر'), 'deposit' => __('العربون')]);
         if ($data['prepay'] === 'full' && (float) $data['price'] <= 0) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['prepay' => __('الخدمة بلا سعر لا تُدفع مقدمًا.')]);
+            throw ValidationException::withMessages(['prepay' => __('الخدمة بلا سعر لا تُدفع مقدمًا.')]);
         }
         if ($data['prepay'] === 'deposit' && (float) $data['price'] > 0 && (float) $data['deposit'] > (float) $data['price']) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['deposit' => __('العربون أكبر من سعر الخدمة.')]);
+            throw ValidationException::withMessages(['deposit' => __('العربون أكبر من سعر الخدمة.')]);
         }
 
-        return ['deposit' => $data['prepay'] === 'deposit' ? $data['deposit'] : null, 'is_active' => $request->boolean('is_active', true), 'sort' => (int) ($data['sort'] ?? 0)] + $data;
+        return ['deposit' => $data['prepay'] === 'deposit' ? $data['deposit'] : null, 'is_active' => $request->boolean('is_active', true), 'sort' => (int) ($data['sort'] ?? 0),
+            'gym_cover' => ($data['gym_cover'] ?? null) ?: null] + $data;
     }
 
     public function storeService(Request $request): RedirectResponse
@@ -277,14 +282,14 @@ class AppointmentController extends Controller
             foreach ((array) ($data['hours'][$d] ?? []) as $p) {
                 if (! empty($p[0]) && ! empty($p[1])) {
                     if ($p[0] >= $p[1]) {
-                        throw \Illuminate\Validation\ValidationException::withMessages(['hours' => __('بداية الفترة يجب أن تسبق نهايتها.')]);
+                        throw ValidationException::withMessages(['hours' => __('بداية الفترة يجب أن تسبق نهايتها.')]);
                     }
                     $hours[(string) $d][] = [$p[0], $p[1]];
                 }
             }
         }
         if (! $hours) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['hours' => __('حدد ساعات العمل ليوم واحد على الأقل.')]);
+            throw ValidationException::withMessages(['hours' => __('حدد ساعات العمل ليوم واحد على الأقل.')]);
         }
         unset($data['services'], $data['hours']);
 

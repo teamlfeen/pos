@@ -68,6 +68,16 @@
             </div>
         @endforelse
 
+        @if ($memberships->where('status', 'active')->isNotEmpty() && \App\Services\Bookings::publicOn($store->establishment))
+            <section class="card flex flex-wrap items-center gap-3" data-book>
+                <div class="min-w-0 flex-1">
+                    <h2 class="font-bold">{{ __('المدربون والحصص') }}</h2>
+                    <p class="mt-0.5 text-sm text-slate-500">{{ __('احجز جلسة مع مدرب أو مقعدًا في حصة. المشمول في عضويتك لا يُدفع، وجلسات المدرب تُخصم من رصيدك.') }}</p>
+                </div>
+                <a href="{{ \App\Services\Bookings::publicUrl($store->establishment) }}" class="btn btn-primary">{{ __('احجز الآن') }}</a>
+            </section>
+        @endif
+
         @if ($plans->isNotEmpty())
             <section class="card" id="plans">
                 <h2 class="font-bold">{{ $memberships->where('status', 'active')->isNotEmpty() ? __('التجديد والتمديد') : __('الباقات') }}</h2>

@@ -14,6 +14,9 @@ class BookableService extends Model
 
     public const MODES = ['in_person' => 'حضوري', 'remote' => 'عن بعد', 'both' => 'حضوري أو عن بعد'];
 
+    /** مع عضوية النادي الرياضي (TAS-3615): مشمولة للمشتركين (الحصص)، أو تُخصم من جلسات المدرب في العضوية */
+    public const GYM_COVER = ['members' => 'مجانية لمشتركي النادي', 'pt' => 'تُخصم من جلسات المدرب في العضوية'];
+
     public const PREPAY = ['none' => 'الدفع عند الموعد', 'deposit' => 'عربون عند الحجز', 'full' => 'الدفع كاملًا عند الحجز'];
 
     public const DURATIONS = [10, 15, 20, 30, 45, 60, 75, 90, 120, 180];

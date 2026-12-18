@@ -2,6 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\Appointment;
+use App\Models\AppointmentProvider;
+use App\Models\BookableService;
 use App\Models\Branch;
 use App\Models\CashRegister;
 use App\Models\Establishment;
@@ -340,5 +343,54 @@ class GymMembershipsTest extends TestCase
         $this->assertSame($invoice->id, $m->invoice_id);
         $this->assertSame($end, $m->ends_on->toDateString());
         $this->assertSame(1, GymMembership::where('party_id', $party->id)->count());
+    }
+
+    public function test_trainer_sessions_are_deducted_from_the_membership_and_returned_on_cancel_and_classes_are_free_for_members(): void
+    {
+        $plan = $this->plan(['pt_sessions' => 2]);
+        $party = $this->member('سلطان');
+        $this->sell($plan, $party)->assertCreated();
+        $m = GymMembership::where('party_id', $party->id)->sole();
+        $this->assertSame(2, $m->pt_sessions_left);
+
+        $branch = $this->owner->branchIds()->first();
+        $hours = collect(range(0, 6))->mapWithKeys(fn ($d) => [$d => [['06:00', '22:00']]])->all();
+        $this->actingAs($this->owner)->post(route('appointments.setup.services.store'), ['name' => 'تدريب شخصي', 'duration' => 60, 'price' => 150, 'modes' => 'in_person',
+            'prepay' => 'none', 'is_active' => 1, 'gym_cover' => 'pt'])->assertSessionHasNoErrors();
+        $pt = BookableService::where('name', 'تدريب شخصي')->sole();
+        $this->actingAs($this->owner)->post(route('appointments.setup.services.store'), ['name' => 'يوغا', 'duration' => 60, 'price' => 40, 'modes' => 'in_person',
+            'prepay' => 'none', 'is_active' => 1, 'gym_cover' => 'members'])->assertSessionHasNoErrors();
+        $yoga = BookableService::where('name', 'يوغا')->sole();
+        $this->actingAs($this->owner)->post(route('appointments.setup.providers.store'), ['branch_id' => $branch, 'name' => 'الكابتن فهد', 'title' => 'مدرب شخصي', 'gap' => 0,
+            'capacity' => 1, 'modes' => 'in_person', 'is_active' => 1, 'services' => [$pt->id], 'hours' => $hours])->assertSessionHasNoErrors();
+        $this->actingAs($this->owner)->post(route('appointments.setup.providers.store'), ['branch_id' => $branch, 'name' => 'قاعة اليوغا', 'gap' => 0,
+            'capacity' => 2, 'modes' => 'in_person', 'is_active' => 1, 'services' => [$yoga->id], 'hours' => $hours])->assertSessionHasNoErrors();
+        $day = $this->today()->addDay()->toDateString();
+
+        $book = fn (BookableService $s, string $time, ?Party $p) => $this->actingAs($this->owner)->post(route('appointments.store'), array_filter([
+            'service_id' => $s->id, 'provider_id' => AppointmentProvider::whereHas('services', fn ($q) => $q->whereKey($s->id))->value('id'), 'mode' => 'in_person', 'date' => $day, 'time' => $time,
+            'party_id' => $p?->id, 'customer_name' => $p ? null : 'زائر', 'customer_phone' => $p ? null : '0500000001',
+        ]));
+
+        // جلسة مدرب: تُخصم من العضوية بلا سعر، والإلغاء يعيدها
+        $book($pt, '07:00', $party)->assertSessionHasNoErrors();
+        $a = Appointment::where('bookable_service_id', $pt->id)->sole();
+        $this->assertSame([$m->id, '0.00'], [$a->gym_membership_id, $a->price]);
+        $this->assertSame(1, $m->fresh()->pt_sessions_left);
+        $this->actingAs($this->owner)->post(route('appointments.cancel', $a))->assertSessionHasNoErrors();
+        $this->assertSame(2, $m->fresh()->pt_sessions_left);
+        $this->assertSame(['pt_returned', 'pt_used'], $m->logs()->limit(2)->pluck('action')->all());
+
+        // الحصة: مجانية للمشترك، وبسعرها لغير المشترك، والسعة مقعدان
+        $book($yoga, '18:00', $party)->assertSessionHasNoErrors();
+        $book($yoga, '18:00', null)->assertSessionHasNoErrors();
+        $prices = Appointment::where('bookable_service_id', $yoga->id)->orderBy('id')->pluck('price')->all();
+        $this->assertSame(['0.00', '40.00'], $prices);
+        $book($yoga, '18:00', $this->member('ثالث'))->assertSessionHasErrors('time');
+
+        // بلا جلسات متبقية: تُدفع كغيرها
+        $m->update(['pt_sessions_left' => 0]);
+        $book($pt, '09:00', $party)->assertSessionHasNoErrors();
+        $this->assertSame(['150.00', null], [Appointment::where('bookable_service_id', $pt->id)->latest('id')->first()->price, Appointment::where('bookable_service_id', $pt->id)->latest('id')->first()->gym_membership_id]);
     }
 }
