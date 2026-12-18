@@ -18,10 +18,8 @@ use App\Support\MenuReceipt;
 use App\Models\WalletPass;
 use App\Support\Countries;
 use App\Support\StoreDomain;
-use App\Wallet\ApplePass;
 use App\Wallet\CustomerWallet;
 use App\Wallet\Device;
-use App\Wallet\GoogleWallet;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -130,12 +128,14 @@ class MenuAccountController extends Controller
         $out['wallet'] = array_filter(array_intersect_key($card, array_flip(['balance', 'prepaid', 'cashback', 'credit']))) + ['card_url' => Loyalty::enabled($est) ? $card['card_url'] : null];
         // بطاقة الولاء عند الدخول (TAS-3409): نافذة بنقاطه وزرّي المحفظة، حتى يضيفها إلى جهاز أو يغلقها
         $out['card_offer'] = null;
-        if (Loyalty::enabled($est) && ! $party->wallet_offer_seen_at && (ApplePass::enabled() || GoogleWallet::enabled())) {
+        // محفظة الجهاز وحدها (BUG-3855): لا نافذة على جوال لم تُضبط محفظته
+        $can = Device::wallets();
+        if (Loyalty::enabled($est) && ! $party->wallet_offer_seen_at && ($can['apple'] || $can['google'])) {
             $pass = WalletPass::for($party);
             if (! $pass->google_issued_at && ! $pass->devices()->exists()) {
                 $out['card_offer'] = ['url' => $pass->publicUrl(), 'os' => Device::wallet(),
-                    'apple' => ApplePass::enabled() ? StoreDomain::route('wallet.apple', $pass->serial, true, $est) : null,
-                    'google' => GoogleWallet::enabled() ? StoreDomain::route('wallet.google', $pass->serial, true, $est) : null];
+                    'apple' => $can['apple'] ? StoreDomain::route('wallet.apple', $pass->serial, true, $est) : null,
+                    'google' => $can['google'] ? StoreDomain::route('wallet.google', $pass->serial, true, $est) : null];
             }
         }
 

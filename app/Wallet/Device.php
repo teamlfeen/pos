@@ -12,6 +12,19 @@ use Illuminate\Http\Request;
  */
 final class Device
 {
+    /**
+     * المحافظ التي يُعرض زرها لهذا الجهاز (BUG-3855): محفظة الجوال وحدها، فلا زر Google على iPhone وiPad ولا Apple على أندرويد
+     * حتى إن لم تُضبط محفظة الجهاز (لا زر حينها)، والحاسب يعرض المضبوط منهما.
+     *
+     * @return array{apple: bool, google: bool}
+     */
+    public static function wallets(?Request $request = null): array
+    {
+        $os = self::wallet($request);
+
+        return ['apple' => ApplePass::enabled() && $os !== 'google', 'google' => GoogleWallet::enabled() && $os !== 'apple'];
+    }
+
     /** @return 'apple'|'google'|null */
     public static function wallet(?Request $request = null): ?string
     {

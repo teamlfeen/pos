@@ -132,31 +132,36 @@ class WalletPassTest extends TestCase
         $this->get(route('wallet.member', str_repeat('a', 32)))->assertNotFound();
     }
 
-    /** BUG-3859: زر محفظة الجهاز وحدها يُختار في الخادم، ومنه أندرويد بوضع سطح المكتب (وكيل جهاز حسن من سجل الإنتاج) */
+    /** BUG-3859، BUG-3855: زر محفظة الجهاز وحدها يُختار في الخادم، ومنه أندرويد بوضع سطح المكتب (وكيل جهاز حسن من سجل الإنتاج)، ولا تظهر محفظة الجهاز الآخر على الجوال أبدًا */
     public function test_each_device_sees_only_its_own_wallet_button(): void
     {
         $url = route('wallet.member', WalletPass::for($this->customer)->serial);
         $shown = function (string $ua, array $headers = []) use ($url): array {
-            $html = $this->flushHeaders()->withHeaders(['User-Agent' => $ua] + $headers)->get($url)->assertOk()->getContent();
-            preg_match_all('/data-wallet="(apple|google)" class="([^"]*)"/', $html, $m, PREG_SET_ORDER);
-            $more = preg_match('/data-wallet-more class="([^"]*)"/', $html, $b) ? ! str_contains($b[1], 'hidden') : null;
+            $html = $this->flushHeaders()->withHeaders(['User-Agent' => $ua] + $headers)->get($url)->assertOk()->assertDontSee('data-wallet-more', false)->getContent();
+            preg_match_all('/<a [^>]*data-wallet="(apple|google)"/', $html, $m);
 
-            return [collect($m)->reject(fn ($x) => str_contains($x[2], 'hidden'))->pluck(1)->all(), $more];
+            return $m[1];
         };
+        $android = 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0 Mobile Safari/537.36';
+        $iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
 
-        $this->assertSame([['google'], true], $shown('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36'));
-        $this->assertSame([['google'], true], $shown('Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0 Mobile Safari/537.36'));
-        $this->assertSame([['google'], true], $shown('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/160.0', ['Sec-CH-UA-Platform' => '"Android"']));
-        $this->assertSame([['google'], true], $shown('Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) Chrome/160.0 Safari/537.36'));
-        $this->assertSame([['apple'], true], $shown('Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6 Mobile/15E148 Safari/604.1'));
-        $this->assertSame([['apple'], true], $shown('Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148'));
-        // الحاسب: الزران بلا «جهاز آخر؟» (iPad بوضع سطح المكتب يميّزه سكربت الصفحة باللمس)
-        $this->assertSame([['apple', 'google'], false], $shown('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15'));
-        $this->assertSame([['apple', 'google'], false], $shown('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/160.0'));
+        $this->assertSame(['google'], $shown('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36'));
+        $this->assertSame(['google'], $shown($android));
+        $this->assertSame(['google'], $shown('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/160.0', ['Sec-CH-UA-Platform' => '"Android"']));
+        $this->assertSame(['google'], $shown('Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) Chrome/160.0 Safari/537.36'));
+        $this->assertSame(['apple'], $shown($iphone));
+        $this->assertSame(['apple'], $shown('Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148'));
+        // الحاسب: الزران (iPad بوضع سطح المكتب يحذف سكربت الصفحة زر Google باللمس)
+        $this->assertSame(['apple', 'google'], $shown('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15'));
+        $this->assertSame(['apple', 'google'], $shown('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/160.0'));
 
-        // منصة واحدة مضبوطة: زرها ظاهر على كل جهاز، فلا يبقى صاحب الجهاز الآخر بلا زر
+        // محفظة الجهاز غير مضبوطة: لا زر على الجوال (لا Google على الآيفون ولا Apple على أندرويد)، والحاسب يعرض المضبوط
+        config(['wallet.apple.certificate' => null]);
+        $this->assertSame([], $shown($iphone));
+        $this->assertSame(['google'], $shown($android));
+        $this->assertSame(['google'], $shown('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/160.0'));
         config(['wallet.google.issuer_id' => null]);
-        $this->assertSame([['apple'], null], $shown('Mozilla/5.0 (Linux; Android 14; Pixel 7) Chrome/160.0 Mobile Safari/537.36'));
+        $this->assertSame([], $shown($android));
     }
 
     /** BUG-3859: وجه بطاقة الهدية في صفحتها العامة (وبطاقة الخصم بالطريقة نفسها) بألوان بطاقات المحفظة المختارة، لا بلون ثابت ولا بهوية المتجر */

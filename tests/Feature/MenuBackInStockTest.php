@@ -198,6 +198,9 @@ class MenuBackInStockTest extends TestCase
         $this->assertStringContainsString('/w/', $offer['url']);
         $this->assertStringEndsWith('/google', $offer['google']);
         $this->assertNull($offer['apple']);
+        // آيفون وApple غير مضبوطة: لا نافذة بزر Google (BUG-3855)
+        $this->assertNull($this->withHeaders(['User-Agent' => 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148'])->getJson($base)->json('card_offer'));
+        $this->flushHeaders();
 
         // أضافها إلى Google Wallet: لا تُعرض
         $party = Party::where(['establishment_id' => $this->owner->establishment_id, 'phone' => '0551234567'])->firstOrFail();
