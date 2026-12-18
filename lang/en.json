@@ -21105,5 +21105,7 @@
     "عمولة :name (%)": ":name fee (%)",
     "مزودو «اشترِ الآن وادفع لاحقًا» (حساب المنصة)": "“Buy now, pay later” providers (platform account)",
     "معرّف التطبيق (App ID)": "App ID",
-    "وصل رمز :provider، لكن تعذّر فكّه بالسر المحفوظ. انسخ سرّ التطبيق (App Secret) كاملًا.": "The :provider token arrived, but it could not be decrypted with the saved secret. Copy the full App Secret."
+    "وصل رمز :provider، لكن تعذّر فكّه بالسر المحفوظ. انسخ سرّ التطبيق (App Secret) كاملًا.": "The :provider token arrived, but it could not be decrypted with the saved secret. Copy the full App Secret.",
+    "LFEEN Pay، ومزودو التقسيط (تابي، وتمارا، وMISpay، وNEO)، لكل قنوات البيع: رابط الدفع في نقطة البيع، والعربون والحجوزات، والمتجر الإلكتروني إن وُجد.": "LFEEN Pay and the instalment providers (Tabby, Tamara, MISpay and NEO) for every sales channel: the payment link at the point of sale, deposits and bookings, and the online store if you have one.",
+    "مدفوعات عملاء المتاجر الإلكترونية عبر حساب المنصة (البطاقات البنكية ومزودو التقسيط): المحافظ، والتسويات المستحقة وتنفيذها، والعمولات.": "Online store customer payments through the platform account (bank cards and instalment providers): wallets, settlements due and their payout, and fees."
 }
