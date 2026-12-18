@@ -2,11 +2,11 @@
 @php
     $states = ['active' => 'نشطة', 'expiring' => 'تنتهي خلال 7 أيام', 'frozen' => 'مجمّدة', 'expired' => 'منتهية', 'cancelled' => 'ملغاة'];
 @endphp
-<x-layouts.app :title="__('المشتركون')">
+<x-layouts.app :title="__('مشتركو النادي')">
     <x-slot:actions>
-        <a href="{{ route('gym.reception') }}" class="btn btn-ghost">{{ __('الاستقبال') }}</a>
+        <a href="{{ route('gym.reception') }}" class="btn btn-ghost">{{ __('الاستقبال والدخول') }}</a>
         @if ($plans->isNotEmpty())
-            <button type="button" class="btn btn-primary" onclick='openForm("dlg-member", {plan: {{ json_encode($plans->first()->public_id) }}})'>+ {{ __('مشترك') }}</button>
+            <button type="button" class="btn btn-primary" onclick='openForm("dlg-member", {plan: {{ json_encode($plans->first()->public_id) }}})'>+ {{ __('اشتراك جديد') }}</button>
         @endif
     </x-slot:actions>
     @include('gym._nav')
@@ -27,7 +27,7 @@
     @endif
 
     <form method="GET" class="mb-3 flex flex-wrap items-center gap-2">
-        <input type="search" name="q" value="{{ $q }}" class="input w-64 max-w-full" placeholder="{{ __('رقم العضوية أو الاسم أو الجوال') }}" aria-label="{{ __('بحث') }}">
+        <input type="search" name="q" value="{{ $q }}" class="input w-80 max-w-full" placeholder="{{ __('رقم العضوية أو الاسم أو الجوال') }}" aria-label="{{ __('بحث') }}">
         @if ($state)<input type="hidden" name="state" value="{{ $state }}">@endif
         <button class="btn btn-ghost">{{ __('بحث') }}</button>
         <div class="flex flex-wrap gap-1.5">
@@ -60,7 +60,7 @@
     </div>
     <div class="mt-4">{{ $members->links() }}</div>
 
-    <x-form-dialog id="dlg-member" :label="__('مشترك')" :title="__('إضافة مشترك')" :action="route('gym.store')" :submit="__('إضافة')" :hint="__('لنقل المشتركين من نظام سابق أو لاشتراك دُفع خارج النظام. البيع المدفوع من نقطة البيع بصنف الباقة، فتصدر فاتورته.')">
+    <x-form-dialog id="dlg-member" :label="__('اشتراك')" :title="__('إضافة مشترك')" :action="route('gym.store')" :submit="__('إضافة')" :hint="__('لنقل المشتركين من نظام سابق أو لاشتراك دُفع خارج النظام. البيع المدفوع من نقطة البيع بصنف الباقة، فتصدر فاتورته.')">
         <div class="sm:col-span-2"><label class="label" for="gm-party">{{ __('المشترك') }}</label><select id="gm-party" name="party_id" class="input" data-picker="customer" required><option value="">{{ __('اختر العميل') }}</option>@foreach ($parties as $p)<option value="{{ $p->id }}">{{ $p->name }}@if ($p->phone) — {{ $p->phone }}@endif</option>@endforeach</select></div>
         <div class="sm:col-span-2"><label class="label" for="gm-plan">{{ __('الباقة') }}</label><select id="gm-plan" name="plan" class="input" required>@foreach ($plans as $p)<option value="{{ $p->public_id }}">{{ $p->category ? $p->displayCategory().' — ' : '' }}{{ $p->displayName() }} · {{ $p->periodLabel() }}</option>@endforeach</select></div>
         <div><label class="label" for="gm-start">{{ __('تبدأ في') }}</label><input id="gm-start" name="starts_on" type="date" class="input"><p class="mt-1 text-xs text-slate-500">{{ __('فارغ = تمديد العضوية القائمة في الفئة، أو من اليوم.') }}</p></div>

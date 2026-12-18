@@ -21292,5 +21292,21 @@
     "تنتهي عضويتك الآن في %@": "Your membership now ends on %@",
     "اعرض الرمز عند الاستقبال للدخول. والرمز المتجدد في بوابة المشتركين.": "Show the code at reception to enter. The rotating code is in the member portal.",
     "سفر": "Travel",
-    "نادي القمة الرياضي": "Summit Fitness Club"
+    "نادي القمة الرياضي": "Summit Fitness Club",
+    "مشتركو النادي": "Members",
+    "سجل دخول النادي": "Check-in log",
+    "إجراءات العضوية": "Membership actions",
+    "آخر زيارة": "Last visit",
+    "ملف المشترك": "Member profile",
+    "دخل النادي": "Checked in",
+    "لم تبدأ بعد": "Not started yet",
+    "زيارة واحدة": "1 visit",
+    "زيارتان": "2 visits",
+    ":n زيارات": ":n visits",
+    "لمن الباقة": "For",
+    "جلسة مدرب واحدة": "1 trainer session",
+    "جلستا مدرب": "2 trainer sessions",
+    ":n جلسات مدرب": ":n trainer sessions",
+    ":n جلسة مدرب": ":n trainer sessions",
+    ":n مرة": ":n times"
 }

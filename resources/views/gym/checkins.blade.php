@@ -1,6 +1,6 @@
 {{-- سجل الدخول (TAS-3615): محاولات اليوم المختار بالمسموح والمرفوض وسببه، والفرع والموظف والطريقة --}}
 @php $tz = config('app.display_timezone'); $methods = ['scan' => 'رمز البوابة', 'number' => 'رقم العضوية', 'manual' => 'يدوي']; @endphp
-<x-layouts.app :title="__('سجل الدخول')">
+<x-layouts.app :title="__('سجل دخول النادي')">
     @include('gym._nav')
     <form method="GET" class="mb-3 flex flex-wrap items-center gap-2">
         <input type="date" name="day" value="{{ $day }}" class="input !w-auto" aria-label="{{ __('اليوم') }}" onchange="this.form.submit()">
@@ -17,7 +17,7 @@
                             <td class="whitespace-nowrap tabular-nums" dir="ltr">{{ $c->created_at->timezone($tz)->format('H:i:s') }}</td>
                             <td>@if ($c->membership)<a href="{{ route('gym.show', $c->membership) }}" class="font-semibold">{{ $c->membership->holderName() }}</a>@else<span class="text-slate-500">{{ __('رمز غير معروف') }}</span>@endif</td>
                             <td>{{ $c->membership?->plan?->displayName() }}</td>
-                            <td>@if ($c->allowed)<span class="badge !bg-slate-900 !text-white dark:!bg-white dark:!text-slate-900">{{ $c->counted ? __('دخول') : __('دخول متكرر') }}</span>@else<span class="text-rose-600">{{ __(\App\Models\GymCheckin::REASONS[$c->reason] ?? '') }}</span>@endif</td>
+                            <td>@if ($c->allowed)<span class="badge !bg-slate-900 !text-white dark:!bg-white dark:!text-slate-900">{{ $c->counted ? __('دخل النادي') : __('دخول متكرر') }}</span>@else<span class="text-rose-600">{{ __(\App\Models\GymCheckin::REASONS[$c->reason] ?? '') }}</span>@endif</td>
                             <td>{{ __($methods[$c->method] ?? $c->method) }}</td>
                             <td>{{ $c->branch?->name }}</td>
                             <td>{{ $c->user?->name }}</td>

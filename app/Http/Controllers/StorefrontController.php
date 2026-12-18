@@ -780,6 +780,8 @@ class StorefrontController extends Controller
             'memberships' => GymMembership::where('establishment_id', $store->establishment_id)->where('party_id', $customer->id)->with('plan', 'logs')
                 ->orderByRaw("CASE WHEN status = 'active' THEN 0 ELSE 1 END")->orderByDesc('ends_on')->get(),
             'plans' => $settings['online'] ? GymPlan::where('establishment_id', $store->establishment_id)->where('is_active', true)->where('online', true)
+                // باقات الجنس الآخر لا تظهر للمشترك المعروف جنسه
+                ->when($customer->gender, fn ($q, $g) => $q->whereIn('gender', ['any', $g]))
                 ->whereHas('product', fn ($q) => $q->where('is_active', true))->with('product:id,public_id')->orderBy('category')->orderBy('sort')->get() : collect(),
             'gym' => $settings,
         ]);

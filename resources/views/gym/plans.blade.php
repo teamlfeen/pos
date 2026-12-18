@@ -27,9 +27,9 @@
                                 </div>
                                 <div class="mt-0.5 flex flex-wrap gap-x-3 text-sm text-slate-500">
                                     <span>{{ $p->periodLabel() }}</span>
-                                    <span>{{ $p->visits ? __(':n زيارة', ['n' => $p->visits]) : __('زيارات بلا حد') }}</span>
-                                    @if ($p->freeze_days)<span>{{ __('تجميد :d على :t', ['d' => \App\Models\GymPlan::countLabel($p->freeze_days, 'day'), 't' => trans_choice('{1} مرة|{2} مرتين|[3,10] :count مرات|[11,*] :count مرة', $p->freeze_times)]) }}</span>@endif
-                                    @if ($p->pt_sessions)<span>{{ __(':n جلسة مع مدرب', ['n' => $p->pt_sessions]) }}</span>@endif
+                                    <span>{{ $p->visitsLabel() }}</span>
+                                    @if ($p->freeze_days)<span>{{ __('تجميد :d على :t', ['d' => \App\Models\GymPlan::countLabel($p->freeze_days, 'day'), 't' => \App\Models\GymPlan::countLabel($p->freeze_times, 'times')]) }}</span>@endif
+                                    @if ($p->pt_sessions)<span>{{ \App\Models\GymPlan::countLabel($p->pt_sessions, 'pt') }}</span>@endif
                                     @if ($p->branch_ids)<span>{{ $branches->whereIn('id', $p->branch_ids)->pluck('name')->join('، ') }}</span>@endif
                                     @unless ($p->online)<span>{{ __('لا تُباع في البوابة') }}</span>@endunless
                                     <span>{{ __('النشطة: :n', ['n' => $p->active_count]) }}</span>
@@ -68,7 +68,7 @@
         <div><label class="label" for="gp-cat">{{ __('الفئة') }}</label><input id="gp-cat" name="category" class="input" maxlength="60" list="gp-cats" placeholder="{{ __('رجال، نساء، ذهبي…') }}">
             <datalist id="gp-cats">@foreach ($categories as $c)<option value="{{ $c }}">@endforeach</datalist></div>
         <div><label class="label" for="gp-caten">{{ __('الفئة بالإنجليزية') }}</label><input id="gp-caten" name="category_en" class="input" dir="ltr" maxlength="60"></div>
-        <div><label class="label" for="gp-gender">{{ __('المشتركون') }}</label><select id="gp-gender" name="gender" class="input">@foreach (\App\Models\GymPlan::GENDERS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+        <div><label class="label" for="gp-gender">{{ __('لمن الباقة') }}</label><select id="gp-gender" name="gender" class="input">@foreach (\App\Models\GymPlan::GENDERS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
         <div><label class="label" for="gp-price">{{ __('السعر') }} ({{ $cur }})</label><input id="gp-price" name="price" type="number" step="0.01" min="0" class="input tabular-nums" required></div>
         <div><label class="label" for="gp-period">{{ __('المدة') }}</label>
             <div class="flex gap-2"><input id="gp-period" name="period" type="number" min="1" max="730" class="input w-24 tabular-nums" required>

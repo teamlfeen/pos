@@ -89,7 +89,8 @@ class GymMembershipsTest extends TestCase
         $plan = $this->plan();
         $this->assertSame('service', $plan->product->type);
         $this->assertSame(300.0, (float) $plan->product->price);
-        $this->assertSame('شهر', $plan->periodLabel());
+        $this->assertSame('شهر واحد', $plan->periodLabel());
+        $this->assertSame(['زيارة واحدة', '10 زيارات', '11 زيارة', '3 أشهر'], [GymPlan::countLabel(1, 'visit'), GymPlan::countLabel(10, 'visit'), GymPlan::countLabel(11, 'visit'), GymPlan::countLabel(3, 'month')]);
 
         $party = $this->member();
         $this->sell($plan, $party)->assertCreated();

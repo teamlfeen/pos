@@ -34,7 +34,7 @@
                     <div><dt class="text-slate-500">{{ __('الزيارات') }}</dt><dd class="font-semibold tabular-nums">{{ $m->visits_used }}@if ($m->visits_total !== null) / {{ $m->visits_total }}@else <span class="font-normal text-slate-500">· {{ __('بلا حد') }}</span>@endif</dd></div>
                     <div><dt class="text-slate-500">{{ __('رصيد التجميد') }}</dt><dd class="font-semibold">{{ $m->freezeDaysLeft() ? \App\Models\GymPlan::countLabel($m->freezeDaysLeft(), 'day') : __('لا يوجد') }} @if ($m->freeze_times_total)<span class="font-normal text-slate-500">· {{ __('المرات :a من :b', ['a' => $m->freezesLeft(), 'b' => $m->freeze_times_total]) }}</span>@endif</dd></div>
                     <div><dt class="text-slate-500">{{ __('جلسات المدرب') }}</dt><dd class="font-semibold tabular-nums">{{ $m->pt_sessions_left }}</dd></div>
-                    <div><dt class="text-slate-500">{{ __('آخر دخول') }}</dt><dd class="font-semibold tabular-nums" dir="ltr">{{ $m->last_checkin_at?->timezone($tz)->format('Y-m-d H:i') ?? '—' }}</dd></div>
+                    <div><dt class="text-slate-500">{{ __('آخر زيارة') }}</dt><dd class="font-semibold tabular-nums" dir="ltr">{{ $m->last_checkin_at?->timezone($tz)->format('Y-m-d H:i') ?? '—' }}</dd></div>
                 </dl>
                 @if ($m->hasFreeze())
                     <div class="mt-4 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700">
@@ -50,7 +50,7 @@
                 <div class="border-b border-slate-200 px-5 py-3 font-bold dark:border-slate-800">{{ __('سجل العضوية') }}</div>
                 <div class="overflow-x-auto">
                     <table class="table w-full text-sm">
-                        <thead><tr><th>{{ __('العملية') }}</th><th>{{ __('الأيام') }}</th><th>{{ __('النهاية قبل') }}</th><th>{{ __('النهاية بعد') }}</th><th>{{ __('بواسطة') }}</th><th>{{ __('الوقت') }}</th></tr></thead>
+                        <thead><tr><th>{{ __('الإجراء') }}</th><th>{{ __('الأيام') }}</th><th>{{ __('النهاية قبل') }}</th><th>{{ __('النهاية بعد') }}</th><th>{{ __('المنفّذ') }}</th><th>{{ __('الوقت') }}</th></tr></thead>
                         <tbody>
                             @foreach ($m->logs as $l)
                                 <tr>
@@ -74,7 +74,7 @@
                         <span @class(['size-2 rounded-full', 'bg-slate-900 dark:bg-white' => $c->allowed, 'bg-rose-500' => ! $c->allowed])></span>
                         <span class="tabular-nums" dir="ltr">{{ $c->created_at->timezone($tz)->format('Y-m-d H:i') }}</span>
                         <span class="text-slate-500">{{ $c->branch?->name }}</span>
-                        <span class="ms-auto">{{ $c->allowed ? ($c->counted ? __('دخول') : __('دخول متكرر')) : __(\App\Models\GymCheckin::REASONS[$c->reason] ?? '') }}</span>
+                        <span class="ms-auto">{{ $c->allowed ? ($c->counted ? __('دخل النادي') : __('دخول متكرر')) : __(\App\Models\GymCheckin::REASONS[$c->reason] ?? '') }}</span>
                     </div>
                 @empty
                     <p class="px-5 py-6 text-center text-sm text-slate-500">{{ __('لا زيارات بعد.') }}</p>
@@ -84,7 +84,7 @@
 
         <div class="space-y-4">
             <div class="card space-y-2">
-                <div class="font-bold">{{ __('العمليات') }}</div>
+                <div class="font-bold">{{ __('إجراءات العضوية') }}</div>
                 @if ($m->status !== 'cancelled')
                     @if ($m->hasFreeze())
                         <form method="POST" action="{{ route('gym.unfreeze', $m) }}">@csrf<button class="btn btn-ghost w-full">{{ __('فك التجميد') }}</button></form>

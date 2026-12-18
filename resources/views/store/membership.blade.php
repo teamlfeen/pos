@@ -89,7 +89,7 @@
                         @foreach ($group as $p)
                             <a href="{{ $r('product', [$p->product->public_id]) }}" class="flex flex-col rounded-xl border border-slate-200 p-4 hover:border-slate-900 dark:border-slate-700 dark:hover:border-white" data-plan>
                                 <span class="font-semibold">{{ $p->displayName() }}</span>
-                                <span class="text-sm text-slate-500">{{ $p->periodLabel() }} · {{ $p->visits ? __(':n زيارة', ['n' => $p->visits]) : __('زيارات بلا حد') }}</span>
+                                <span class="text-sm text-slate-500">{{ $p->periodLabel() }} · {{ $p->visitsLabel() }}</span>
                                 @if ($p->freeze_days)<span class="text-xs text-slate-500">{{ __('تجميد حتى :d', ['d' => \App\Models\GymPlan::countLabel($p->freeze_days, 'day')]) }}</span>@endif
                                 <span class="mt-3 flex items-center justify-between gap-2">
                                     <span class="text-lg font-bold tabular-nums">{{ $money($p->price) }} <x-sar /></span>

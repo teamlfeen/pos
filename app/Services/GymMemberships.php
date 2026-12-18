@@ -224,7 +224,8 @@ class GymMemberships
         $m->update(['frozen_from' => $start->toDateString(), 'frozen_until' => $start->addDays($days - 1)->toDateString(), 'ends_on' => $before->addDays($days)->toDateString(),
             'freeze_days_used' => $m->freeze_days_used + $days, 'freezes_used' => $m->freezes_used + 1]);
         $this->log($m, 'frozen', $user, ['days' => $days, 'ends_before' => $before, 'ends_after' => $m->ends_on, 'by' => $by,
-            'note' => trim(__('من :a إلى :b', ['a' => $m->frozen_from->format('Y-m-d'), 'b' => $m->frozen_until->format('Y-m-d')]).($note ? ' — '.$note : ''))]);
+            // التواريخ بلا نص مترجم: الملاحظة محفوظة وتظهر بلغة من يقرؤها
+            'note' => $m->frozen_from->format('Y-m-d').' – '.$m->frozen_until->format('Y-m-d').($note ? ' · '.$note : '')]);
         $this->refreshPass($m);
 
         return $m;

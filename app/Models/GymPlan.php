@@ -65,13 +65,17 @@ class GymPlan extends Model
 
     /** صيغ العدد: [واحد، مثنى، جمع 3-10، تمييز 11-99 منصوب، مئة فأكثر] */
     public const COUNT_FORMS = [
-        'day' => ['يوم', 'يومان', ':n أيام', ':n يومًا', ':n يوم'],
-        'week' => ['أسبوع', 'أسبوعان', ':n أسابيع', ':n أسبوعًا', ':n أسبوع'],
-        'month' => ['شهر', 'شهران', ':n أشهر', ':n شهرًا', ':n شهر'],
-        'year' => ['سنة', 'سنتان', ':n سنوات', ':n سنة', ':n سنة'],
+        'day' => ['يوم واحد', 'يومان', ':n أيام', ':n يومًا', ':n يوم'],
+        'week' => ['أسبوع واحد', 'أسبوعان', ':n أسابيع', ':n أسبوعًا', ':n أسبوع'],
+        'month' => ['شهر واحد', 'شهران', ':n أشهر', ':n شهرًا', ':n شهر'],
+        'year' => ['سنة واحدة', 'سنتان', ':n سنوات', ':n سنة', ':n سنة'],
+        'visit' => ['زيارة واحدة', 'زيارتان', ':n زيارات', ':n زيارة', ':n زيارة'],
+        'pt' => ['جلسة مدرب واحدة', 'جلستا مدرب', ':n جلسات مدرب', ':n جلسة مدرب', ':n جلسة مدرب'],
+        // بعد حرف جر: «تجميد 7 أيام على مرتين»
+        'times' => ['مرة واحدة', 'مرتين', ':n مرات', ':n مرة', ':n مرة'],
     ];
 
-    /** «شهر»، «3 أشهر»، «سنة»، «10 أيام» */
+    /** «شهر واحد»، «3 أشهر»، «سنة واحدة»، «10 أيام» */
     public function periodLabel(): string
     {
         return self::countLabel((int) $this->period, $this->period_unit);
@@ -80,6 +84,7 @@ class GymPlan extends Model
     public static function countLabel(int $n, string $unit): string
     {
         $f = self::COUNT_FORMS[$unit] ?? self::COUNT_FORMS['day'];
+        // المفرد «يوم واحد» لا «يوم»: كلمة «يوم» وحدها مترجمة في مواضع أخرى بمعنى آخر
         $n = max(1, $n);
         $r = $n % 100;
         $form = match (true) {
@@ -91,6 +96,12 @@ class GymPlan extends Model
         };
 
         return __($form, ['n' => $n]);
+    }
+
+    /** «زيارة واحدة»، «10 زيارات»، أو «زيارات بلا حد» */
+    public function visitsLabel(): string
+    {
+        return $this->visits ? self::countLabel($this->visits, 'visit') : __('زيارات بلا حد');
     }
 
     public function allowsBranch(?int $branchId): bool

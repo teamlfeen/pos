@@ -31,7 +31,7 @@
                         <div id="rc-name" class="mt-0.5 text-lg"></div>
                         <div id="rc-meta" class="mt-1 flex flex-wrap gap-x-3 text-sm text-slate-500"></div>
                     </div>
-                    <a id="rc-link" class="btn btn-ghost hidden">{{ __('الملف') }}</a>
+                    <a id="rc-link" class="btn btn-ghost hidden">{{ __('ملف المشترك') }}</a>
                 </div>
             </div>
 

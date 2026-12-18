@@ -13,7 +13,7 @@ class GymMembership extends Model
 {
     use HasPublicId;
 
-    public const STATES = ['upcoming' => 'تبدأ لاحقًا', 'active' => 'نشطة', 'frozen' => 'مجمّدة', 'expired' => 'منتهية', 'exhausted' => 'استُنفدت الزيارات', 'cancelled' => 'ملغاة'];
+    public const STATES = ['upcoming' => 'لم تبدأ بعد', 'active' => 'نشطة', 'frozen' => 'مجمّدة', 'expired' => 'منتهية', 'exhausted' => 'استُنفدت الزيارات', 'cancelled' => 'ملغاة'];
 
     protected $guarded = ['id'];
 
