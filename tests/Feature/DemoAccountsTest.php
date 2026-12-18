@@ -204,6 +204,29 @@ class DemoAccountsTest extends TestCase
         $this->assertSame(5, \App\Models\MedicalVisit::where('establishment_id', $est->id)->count());
     }
 
+    /** الصيدلية (TAS-2980): بدائل جنيسة بالمادة الفعالة والتركيز، وصنف نافد، ودواء بوصفة لا يدخل المبيعات، ووصفة زيارة في المجمع الطبي */
+    public function test_the_pharmacy_preview_has_generics_an_out_of_stock_drug_and_prescriptions(): void
+    {
+        $this->artisan('demo:accounts', ['keys' => ['pharmacy', 'medical']])->assertSuccessful();
+        $est = User::where('email', DemoAccounts::email('pharmacy'))->firstOrFail()->establishment;
+
+        $panadol = Product::where('establishment_id', $est->id)->where('name_en', 'Panadol 500 mg tablets')->firstOrFail();
+        $this->assertEqualsCanonicalizing(['أدول 500 ملغ أقراص', 'فيفادول 500 ملغ أقراص'],
+            Product::where('establishment_id', $est->id)->where('drug_key', $panadol->drug_key)->whereKeyNot($panadol->id)->pluck('name')->all());
+        $this->assertSame(0.0, (float) \Illuminate\Support\Facades\DB::table('stock_levels')->where('product_id', $panadol->id)->sum('quantity'));
+        $rx = Product::where('establishment_id', $est->id)->where('rx_required', true)->pluck('id');
+        $this->assertCount(2, $rx);
+        $this->assertFalse(\App\Models\InvoiceItem::whereIn('product_id', $rx)->exists());
+        $this->assertTrue(\App\Models\Invoice::where('establishment_id', $est->id)->exists());
+        $this->assertSame('pharmacy', \App\Platform\PreviewLinks::profiles()['medical_supplies']);
+        $this->assertSame('medical', \App\Platform\PreviewLinks::profiles()['clinic']);
+
+        $med = User::where('email', DemoAccounts::email('medical'))->firstOrFail()->establishment;
+        $visit = \App\Models\MedicalVisit::where('establishment_id', $med->id)->where('status', 'done')->firstOrFail();
+        $this->assertSame(['باراسيتامول 500 ملغ', 'أوغمنتين 1 غ'], $visit->drugs->pluck('name')->all());
+        $this->assertNotNull($visit->drugs->first()->product_id);
+    }
+
     /** الهدايا والورد (TAS-2934): الإضافة مفعّلة، والباقات بمجموعتي التغليف والإضافات وخيارات مصوّرة، ومناسبة سارية الآن */
     public function test_the_flowers_preview_has_gifting_with_pictured_options_and_a_running_occasion(): void
     {

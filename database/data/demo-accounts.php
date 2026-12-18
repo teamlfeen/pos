@@ -95,9 +95,27 @@ return [
         'أقمشة' => [['قماش ياباني (للثوب)', 'Japanese fabric (per thobe)', 140, '🧶'], ['قماش شتوي صوف', 'Winter wool fabric', 190, '🧣']],
     ]],
     // لفين الطبي (TAS-3064): العيادات وشركات التأمين والأطباء والمرضى والزيارات من DemoAccounts::medical
-    'medical' => ['kind' => 'medical_center', 'name' => ['مجمع الشفاء الطبي', 'Al Shifa Medical Center'], 'owner' => 'د. هند الزهراني', 'tone' => '#0d9488', 'items' => [
+    'medical' => ['kind' => 'medical_center', 'also' => ['hospital', 'clinic'], 'name' => ['مجمع الشفاء الطبي', 'Al Shifa Medical Center'], 'owner' => 'د. هند الزهراني', 'tone' => '#0d9488', 'items' => [
         'خدمات طبية' => [['تخطيط قلب', 'ECG', 120, '🫀', 'service'], ['أشعة سينية للصدر', 'Chest X-ray', 150, '🩻', 'service'], ['تنظيف أسنان', 'Dental cleaning', 250, '🦷', 'service']],
         'تحاليل' => [['تحليل صورة دم كاملة', 'Complete blood count', 60, '🩸', 'service'], ['تحليل السكر التراكمي', 'HbA1c test', 90, '🧪', 'service']],
-        'أدوية ومستلزمات' => [['باراسيتامول 500 ملغ', 'Paracetamol 500 mg', 9, '💊'], ['شاش طبي معقم', 'Sterile gauze', 12, '🩹']],
+        'أدوية ومستلزمات' => [['باراسيتامول 500 ملغ', 'Paracetamol 500 mg', 9, '💊', 'stock', ['drug_ingredient' => 'Paracetamol', 'drug_strength' => '500 mg', 'drug_form' => 'tablet', 'drug_maker' => 'SPIMACO']],
+            ['شاش طبي معقم', 'Sterile gauze', 12, '🩹']],
+    ]],
+    // الصيدلية (TAS-2980): العمود السادس بيانات الدواء، وstock = الرصيد الافتتاحي (0 = نافد ليظهر «غير متوفر — البدائل المتاحة»).
+    // بنادول وأدول وفيفادول بديل جنيس لبعضها (باراسيتامول 500 ملغ)، وأموكسيل وموكسيبين يُصرفان بوصفة.
+    'pharmacy' => ['kind' => 'pharmacy', 'also' => ['medical_supplies'], 'name' => ['صيدلية الدواء الآمن', 'Safe Dose Pharmacy'], 'owner' => 'م. أمل الحربي', 'tone' => '#059669', 'items' => [
+        'أدوية' => [
+            ['بنادول 500 ملغ أقراص', 'Panadol 500 mg tablets', 12, '💊', 'stock', ['drug_ingredient' => 'Paracetamol', 'drug_strength' => '500 mg', 'drug_form' => 'tablet', 'drug_maker' => 'GSK', 'sfda_no' => '0811-155-12', 'stock' => 0]],
+            ['أدول 500 ملغ أقراص', 'Adol 500 mg tablets', 8, '💊', 'stock', ['drug_ingredient' => 'paracetamol', 'drug_strength' => '500mg', 'drug_form' => 'tablet', 'drug_maker' => 'Julphar', 'sfda_no' => '1204-221-09']],
+            ['فيفادول 500 ملغ أقراص', 'Fevadol 500 mg tablets', 7, '💊', 'stock', ['drug_ingredient' => 'Paracetamol', 'drug_strength' => '500 mg', 'drug_form' => 'tablet', 'drug_maker' => 'SPIMACO', 'sfda_no' => '0302-118-04']],
+            ['أموكسيل 500 ملغ كبسولات', 'Amoxil 500 mg capsules', 26, '💊', 'stock', ['drug_ingredient' => 'Amoxicillin', 'drug_strength' => '500 mg', 'drug_form' => 'capsule', 'drug_maker' => 'GSK', 'sfda_no' => '0811-402-17', 'rx_required' => true]],
+            ['موكسيبين 500 ملغ كبسولات', 'Moxypen 500 mg capsules', 18, '💊', 'stock', ['drug_ingredient' => 'Amoxicillin', 'drug_strength' => '500 mg', 'drug_form' => 'capsule', 'drug_maker' => 'Julphar', 'sfda_no' => '1204-377-02', 'rx_required' => true]],
+            ['بروفين 400 ملغ أقراص', 'Brufen 400 mg tablets', 15, '💊', 'stock', ['drug_ingredient' => 'Ibuprofen', 'drug_strength' => '400 mg', 'drug_form' => 'tablet', 'drug_maker' => 'Abbott', 'sfda_no' => '0517-090-11']],
+        ],
+        'أطفال' => [['بنادول شراب للأطفال 120 ملغ/5 مل', 'Panadol Baby syrup 120 mg/5 ml', 14, '🧴', 'stock', ['drug_ingredient' => 'Paracetamol', 'drug_strength' => '120 mg/5 ml', 'drug_form' => 'syrup', 'drug_maker' => 'GSK']],
+            ['حفاضات أطفال مقاس 4', 'Baby diapers size 4', 49, '🍼']],
+        'مكملات غذائية' => [['فيتامين د 1000 وحدة', 'Vitamin D 1000 IU', 35, '🌞', 'stock', ['drug_ingredient' => 'Cholecalciferol', 'drug_strength' => '1000 IU', 'drug_form' => 'tablet']],
+            ['أوميغا 3 كبسولات', 'Omega-3 capsules', 55, '🐟']],
+        'عناية شخصية' => [['كريم مرطب للبشرة الجافة', 'Moisturizing cream for dry skin', 42, '🧴'], ['واقي شمس SPF 50', 'Sunscreen SPF 50', 68, '☀️']],
     ]],
 ];

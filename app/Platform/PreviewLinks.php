@@ -32,7 +32,10 @@ class PreviewLinks
     {
         $byKind = $bySector = [];
         foreach (DemoAccounts::profiles() as $key => $p) {
-            $byKind[$p['kind']] ??= $key;
+            // also: أنشطة أخرى تُعرض ببيانات هذا القالب (الصيدلية للمستلزمات الطبية، والمجمع للعيادة والمستشفى)
+            foreach ([$p['kind'], ...($p['also'] ?? [])] as $kind) {
+                $byKind[$kind] ??= $key;
+            }
             if (! in_array($key, self::OWN_KIND_ONLY, true)) {
                 $bySector[ActivityCatalog::sectorOf($p['kind'])] ??= $key;
             }

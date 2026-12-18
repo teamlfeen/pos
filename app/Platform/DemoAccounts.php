@@ -160,8 +160,12 @@ class DemoAccounts
             foreach ($items as $row) {
                 [$ar, $en, $price] = $row;
                 $type = $row[4] ?? 'stock';
+                // العمود السادس: بيانات الدواء (TAS-2980)، وstock يغيّر الرصيد الافتتاحي
+                $extra = $row[5] ?? [];
+                $qty = $extra['stock'] ?? null;
+                unset($extra['stock']);
                 $product = Product::create(['establishment_id' => $estId, 'category_id' => $cat->id, 'sku' => 'D'.str_pad((string) (++$n), 3, '0', STR_PAD_LEFT),
-                    'name' => $ar, 'name_en' => $en, 'type' => $type, 'price' => $price, 'cost' => round($price * 0.6, 2), 'is_active' => true, 'is_sellable' => true]);
+                    'name' => $ar, 'name_en' => $en, 'type' => $type, 'price' => $price, 'cost' => round($price * 0.6, 2), 'is_active' => true, 'is_sellable' => true] + $extra);
                 $img = database_path("data/demo/img/{$key}/{$n}.webp");
                 if (is_file($img)) {
                     ProductImage::store($product, $this->file($img));
@@ -171,8 +175,8 @@ class DemoAccounts
                         $cat->refresh();
                     }
                 }
-                if ($type === 'stock') {
-                    app(StockService::class)->move($register->location_id, $product, 25 + ($n * 7) % 40, 'manual_fill', null, $owner, (float) $product->cost);
+                if ($type === 'stock' && ($qty ?? 1) > 0) {
+                    app(StockService::class)->move($register->location_id, $product, $qty ?? 25 + ($n * 7) % 40, 'manual_fill', null, $owner, (float) $product->cost);
                 }
                 $out[] = $product->refresh();
             }
@@ -197,6 +201,12 @@ class DemoAccounts
     /** ست فواتير نقدية (بعميل وبدونه) ليظهر في التقارير ولوحة التحكم شيء */
     private function sales(CashRegister $register, User $owner, array $customers, array $products): void
     {
+        if (! $products) {
+            return;
+        }
+        // الدواء الذي يُصرف بوصفة والصنف النافد لا يدخلان في مبيعات المعاينة
+        $products = array_values(array_filter($products, fn (Product $p) => ! $p->rx_required
+            && ($p->type !== 'stock' || DB::table('stock_levels')->where('product_id', $p->id)->where('quantity', '>', 0)->exists())));
         if (! $products) {
             return;
         }
@@ -282,6 +292,10 @@ class DemoAccounts
         // مكتملة تنتظر الفوترة، وفي العيادة، وفي الانتظار
         $done = $start(0, 0, 'سعال وحرارة منذ ثلاثة أيام');
         $med->saveClinical($med->setStatus($done, 'in_room'), ['vitals' => ['bp' => '120/80', 'temp' => '38.2'], 'diagnosis' => 'التهاب الجهاز التنفسي العلوي', 'icd' => [['code' => 'J06.9', 'name' => 'Acute URTI']], 'plan' => 'راحة وسوائل']);
+        // وصفة الزيارة (TAS-2980): دواء من أصناف المجمع ودواء ليس فيه، وتُصرف من «صرف في نقطة البيع»
+        $paracetamol = Product::where('establishment_id', $est->id)->where('name', 'باراسيتامول 500 ملغ')->first();
+        $done->drugs()->create(['product_id' => $paracetamol?->id, 'name' => $paracetamol?->name ?? 'باراسيتامول 500 ملغ', 'dose' => 'قرص واحد', 'frequency' => 'كل 8 ساعات', 'days' => 3, 'quantity' => 1]);
+        $done->drugs()->create(['name' => 'أوغمنتين 1 غ', 'dose' => 'قرص واحد', 'frequency' => 'مرتين يوميًا', 'days' => 7, 'quantity' => 1, 'note' => 'بعد الأكل']);
         $med->setStatus($done, 'done');
         $med->setStatus($start(2, 1, 'حرارة وسيلان أنف'), 'in_room');
         $start(3, 2, 'ألم في الضرس');
