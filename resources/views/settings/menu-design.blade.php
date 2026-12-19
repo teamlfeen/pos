@@ -228,10 +228,16 @@
                     <div><span class="label">{{ __('إطار الصورة') }}</span>
                         <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">@foreach (MenuDesign::FRAMES as $k => $n)<label class="{{ $seg }} flex-col gap-1.5"><input type="radio" name="art[frame]" value="{{ $k }}" class="sr-only" @checked($d['art']['frame'] === $k)><span @class(['block border-2 border-current opacity-70', 'h-8 w-7' => $k !== 'circle', 'size-7 rounded-full' => $k === 'circle', 'rounded-t-full rounded-b-md' => $k === 'arch', 'rounded-lg' => $k === 'rounded']) aria-hidden="true"></span>{{ __($n) }}</label>@endforeach</div></div>
                     <div class="grid gap-4 sm:grid-cols-2">
-                        <div><span class="label">{{ __('شارة السعر') }}</span>
+                        <div><span class="label">{{ __('شكل السعر') }}</span>
                             <div class="grid grid-cols-2 gap-2">@foreach (MenuDesign::PRICES as $k => $n)<label class="{{ $seg }}"><input type="radio" name="art[price]" value="{{ $k }}" class="sr-only" @checked($d['art']['price'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
-                        <div><span class="label">{{ __('مكان الشارة') }}</span>
-                            <div class="grid gap-2">@foreach (MenuDesign::PRICE_POS as $k => $n)<label class="{{ $seg }}"><input type="radio" name="art[price_pos]" value="{{ $k }}" class="sr-only" @checked($d['art']['price_pos'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
+                        <div><span class="label">{{ __('مكان السعر') }}</span>
+                            <div class="grid grid-cols-2 gap-2">@foreach (MenuDesign::PRICE_POS as $k => $n)<label class="{{ $seg }}"><input type="radio" name="art[price_pos]" value="{{ $k }}" class="sr-only" @checked($d['art']['price_pos'] === $k) @if (in_array($k, ['start', 'end'], true)) data-price-corner @endif>{{ __($n) }}</label>@endforeach</div>
+                            <p class="mt-1 text-xs text-slate-500" data-price-corner-note>{{ __('زاوية الصورة للأشكال (وردة، دائرة، شريط). والسعر النصي فيها يبقى مقابل زر الإضافة.') }}</p></div>
+                        {{-- حجم السعر وعملته (TAS-3638) --}}
+                        <div><span class="label">{{ __('حجم السعر') }}</span>
+                            <div class="grid grid-cols-3 gap-2">@foreach (MenuDesign::PRICE_SIZES as $k => $n)<label class="{{ $seg }} text-center"><input type="radio" name="art[price_size]" value="{{ $k }}" class="sr-only" @checked($d['art']['price_size'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
+                        <div><span class="label">{{ __('العملة') }}</span>
+                            <div class="grid grid-cols-3 gap-2">@foreach (MenuDesign::PRICE_CURRENCY as $k => $n)<label class="{{ $seg }} !px-1 text-center text-xs"><input type="radio" name="art[price_cur]" value="{{ $k }}" class="sr-only" @checked($d['art']['price_cur'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
                     </div>
                     <div><span class="label">{{ __('البطاقة') }}</span>
                         <div class="grid gap-2 sm:grid-cols-2">@foreach (MenuDesign::CARD_STYLES as $k => $n)<label class="{{ $seg }}"><input type="radio" name="art[card]" value="{{ $k }}" class="sr-only" @checked($d['art']['card'] === $k)>{{ __($n) }}</label>@endforeach</div>
@@ -709,7 +715,7 @@
             const applyPreset = key => {
                 const p = PRESETS[key];
                 ['mode', 'font', 'font_head', 'font_title', 'radius', 'shadow', 'cats', 'items'].forEach(k => set(k, p[k]));
-                ['frame', 'card', 'price', 'price_pos', 'name2', 'icons', 'strokes', 'image', 'add_pos'].forEach(k => set(`art[${k}]`, p.art[k]));
+                ['frame', 'card', 'price', 'price_pos', 'price_size', 'price_cur', 'name2', 'icons', 'strokes', 'image', 'add_pos'].forEach(k => set(`art[${k}]`, p.art[k]));
                 set('layout', p.layout);
                 ['top', 'bottom'].forEach(k => set(`decor[${k}]`, p.decor[k]));
                 set('bg[kind]', p.bg.kind); set('features[on]', p.features.on); ['style', 'spaced'].forEach(k => set(`cover[${k}]`, p.cover[k]));
@@ -909,6 +915,9 @@
                 set('show[popular_row]', 1); paintOrder(); settle(); later();
                 window.toast?.({top: @js(__('نُقل «الأكثر طلبًا» إلى أعلى الصفحة.')), before: @js(__('نُقل «الأكثر طلبًا» قبل الأصناف.')), bottom: @js(__('نُقل «الأكثر طلبًا» بعد الأصناف.'))}[pos], 'success');
             }));
+            // زاوية الصورة للسعر بشكل فقط: النص يظهر الملاحظة
+            const paintPriceNote = () => { form.querySelector('[data-price-corner-note]').hidden = form.querySelector('[name="art[price]"]:checked')?.value !== 'plain'; };
+            form.querySelectorAll('[name="art[price]"]').forEach(r => r.addEventListener('change', paintPriceNote)); paintPriceNote();
             const paintPopular = () => { form.querySelector('[data-popular-pick]').hidden = form.querySelector('[name="popular[source]"]:checked')?.value !== 'manual'; };
             form.querySelectorAll('[name="popular[source]"]').forEach(r => r.addEventListener('change', paintPopular));
             const popularQ = form.querySelector('[data-popular-q]');

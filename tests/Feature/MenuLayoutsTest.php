@@ -232,6 +232,36 @@ class MenuLayoutsTest extends TestCase
         $this->actingAs($this->owner)->get(route('menu-settings.design'))->assertOk()->assertSee('data-popular-pos="top"', false)->assertSee('name="popular[ids][]"', false);
     }
 
+    public function test_merchant_places_the_price_and_picks_its_size_and_currency(): void
+    {
+        // TAS-3638: مكان السعر (زاوية الصورة، بجانب الاسم، تحته، مقابل زر الإضافة) وحجمه وعملته، والقديم كما هو
+        $card = fn ($html) => str($html)->after('data-p="'.$this->burger->id.'"')->before('</button>')->toString();
+        $this->save(['items' => 'card']);
+        $this->assertSame(['md', 'auto'], [$this->design()['art']['price_size'], $this->design()['art']['price_cur']]);
+        $c = $card($this->menu('?lang=ar')->getContent());
+        $this->assertMatchesRegularExpression('/mt-auto flex items-center gap-2 pt-2 text-sm">\s*<b class="md-accent[^"]*" data-price>30\.00 ⃁<\/b>/u', $c, 'النص في زاوية الصورة يبقى في سطر زر الإضافة كما كان');
+
+        $this->save(['items' => 'card', 'art' => ['price' => 'plain', 'price_pos' => 'under', 'price_size' => 'lg', 'price_cur' => 'text']]);
+        $c = $card($this->menu('?lang=ar')->getContent());
+        $this->assertMatchesRegularExpression('/<div class="mt-1"><b class="md-accent tabular-nums text-lg[^"]*" data-price>30\.00 ريال<\/b><\/div>/u', $c);
+        $this->assertStringNotContainsString('mt-auto flex items-center gap-2 pt-2', $c);
+        $this->assertStringContainsString('30.00 SAR', $card($this->menu('?lang=en')->getContent()));
+
+        $this->save(['items' => 'card', 'art' => ['price' => 'flower', 'price_pos' => 'row', 'price_size' => 'sm', 'price_cur' => 'symbol']]);
+        $c = $card($this->menu('?lang=ar')->getContent());
+        $this->assertMatchesRegularExpression('/pt-2 text-sm">\s*<span class="md-price md-price-flower md-price-sm" data-price-badge>/u', $c, 'الشكل مقابل زر الإضافة');
+        $this->assertMatchesRegularExpression('/<small>\s*⃁\s*<\/small>/u', $c, 'رمز العملة في الشكل');
+        $this->assertStringNotContainsString('md-price-at', $c);
+
+        $this->save(['items' => 'card', 'art' => ['price' => 'circle', 'price_pos' => 'end']]);
+        $this->assertStringContainsString('md-price md-price-circle md-price-at md-price-at-end md-price-md', $card($this->menu('?lang=ar')->getContent()));
+
+        // القائمة: بجانب الاسم
+        $this->save(['items' => 'row', 'art' => ['price_pos' => 'name']]);
+        $this->assertMatchesRegularExpression('/<div class="min-w-0 flex-1 font-semibold">برجر لحم<\/div><b class="md-accent[^"]*shrink-0" data-price>30\.00 ⃁<\/b>/u', $card($this->menu('?lang=ar')->getContent()));
+        $this->actingAs($this->owner)->put(route('menu-settings.design.save'), $this->form(['art' => ['price_size' => 'xl']]))->assertSessionHasErrors('art.price_size');
+    }
+
     public function test_card_image_and_add_button_position(): void
     {
         $this->actingAs($this->owner)->put(route('menu-settings.update', $this->branch), ['ordering' => ['pickup' => ['on' => 1]]])->assertSessionHasNoErrors();

@@ -243,6 +243,7 @@ class MenuSettingsController extends Controller
             'cover.fit' => ['nullable', Rule::in(array_keys(MenuDesign::COVER_FITS))],
             'art' => ['array'], 'art.frame' => ['nullable', Rule::in(array_keys(MenuDesign::FRAMES))], 'art.card' => ['nullable', Rule::in(array_keys(MenuDesign::CARD_STYLES))],
             'art.price' => ['nullable', Rule::in(array_keys(MenuDesign::PRICES))], 'art.price_pos' => ['nullable', Rule::in(array_keys(MenuDesign::PRICE_POS))],
+            'art.price_size' => ['nullable', Rule::in(array_keys(MenuDesign::PRICE_SIZES))], 'art.price_cur' => ['nullable', Rule::in(array_keys(MenuDesign::PRICE_CURRENCY))],
             'art.name2' => ['nullable', 'boolean'], 'art.icons' => ['nullable', 'boolean'], 'art.strokes' => ['nullable', 'boolean'],
             'decor' => ['array'], 'decor.top' => ['nullable', Rule::in(array_keys(MenuArt::TOP))], 'decor.bottom' => ['nullable', Rule::in(array_keys(MenuArt::BOTTOM))],
             'bg' => ['array'], 'bg.kind' => ['nullable', Rule::in(array_keys(MenuDesign::BACKGROUNDS))],

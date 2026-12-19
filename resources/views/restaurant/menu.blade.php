@@ -38,6 +38,12 @@
     $wideAdd = fn ($p) => $showAdd($p) ? new \Illuminate\Support\HtmlString('<span class="mt-2 flex w-full items-center justify-center gap-1 rounded-full bg-brand-600 py-2 text-sm font-bold text-on-brand" data-add="'.$p['id'].'" aria-hidden="true">+ '.e(__('أضف')).'</span>') : '';
     $imgLarge = $imgs && ! $sideImg; $cornerAdd = $addPos === 'corner' && $imgLarge;
     $badge = $cardish && $art['price'] !== 'plain'; $open = $cardish && $art['card'] === 'open';
+    // مكان السعر وحجمه وعملته (TAS-3638): زاوية الصورة للأشكال فقط (والنص فيها يبقى في سطر زر الإضافة كما كان)، أو بجانب الاسم، أو تحته، أو مقابل زر الإضافة
+    $priceAt = ! $cardish ? null : (in_array($art['price_pos'], ['start', 'end'], true) ? ($badge ? ($imgs && ! $sideImg ? 'img' : 'name') : 'row') : $art['price_pos']);
+    $plainPrice = fn ($p, $cls = '') => new \Illuminate\Support\HtmlString('<b class="md-accent tabular-nums '.['sm' => 'text-xs', 'md' => '', 'lg' => 'text-lg'][$art['price_size']].' '.$cls.'" data-price>'
+        .e((! empty($p['from']) ? __('يبدأ من').' ' : '').number_format((float) $p['price'], 2)).' '
+        .($art['price_cur'] === 'text' ? e($p['q']['weighed'] ? __('ريال/كغ') : ($en ? 'SAR' : 'ريال')) : '⃁'.($p['q']['weighed'] ? '<span class="text-xs font-normal text-slate-500">/'.e(__('كغ')).'</span>' : '')).'</b>');
+    $priceEl = fn ($p, $cls = '') => $badge ? new \Illuminate\Support\HtmlString(view('restaurant.partials.price-badge', ['p' => $p, 'art' => $art, 'class' => trim($cls.' md-price-'.$art['price_size'])])->render()) : $plainPrice($p, $cls);
     $plainCover = $cover['style'] === 'plain'; $creative = $plainCover || $d['decor']['top'] !== 'none';
     // العبارة (TAS-3392): «تلقائي» في الغلاف إن كان فيه ما يحملها، وإلا شريطًا أعلى الصفحة. والغلاف بلا محتوى لا يُرسم
     $tg = $d['tagline']; $coverHas = $coverLogo || $coverName || $coverImg || $coverVid || $d['decor']['top'] !== 'none';
@@ -169,6 +175,7 @@
         [dir=rtl] .md-price-ribbon{padding:.4rem 1.2rem .4rem .8rem;clip-path:polygon(0 0,100% 0,calc(100% - .6rem) 50%,100% 100%,0 100%)}
         .md-price-ribbon b{font-size:1.15rem}
         .md-price-at{position:absolute;bottom:-.7rem;z-index:2}
+        .md-price-sm{zoom:.8}.md-price-lg{zoom:1.2}
         .md-price-at-start{inset-inline-start:-.4rem}
         .md-price-at-end{inset-inline-end:-.4rem}
         .md-price-ribbon.md-price-at{bottom:.75rem}
@@ -405,7 +412,7 @@
                                             @php $ratio = $sideImg ? 'h-full min-h-28' : match ($style) { 'large' => 'aspect-[16/10]', 'tile' => 'aspect-square', default => 'aspect-[4/3]' }; @endphp
                                             @if ($p['img'])<img src="{{ $style === 'large' ? $p['img'] : $p['thumb'] }}" @if ($style !== 'large') srcset="{{ $p['thumb'] }} 400w, {{ $p['img'] }} 1200w" sizes="(min-width: 1024px) 16rem, 50vw" @endif alt="" loading="lazy" decoding="async" class="{{ $art['frame'] !== 'none' ? 'size-full' : $ratio.' w-full' }} object-cover">@else<div class="grid {{ $art['frame'] !== 'none' ? 'size-full' : ($sideImg ? 'h-full min-h-28' : ($style === 'tile' ? 'aspect-square' : ($style === 'large' ? 'h-24' : 'h-20'))).' w-full' }} place-items-center bg-slate-200 text-2xl font-bold text-slate-500 dark:bg-slate-800" data-no-image>{{ mb_substr($p['name'], 0, 1) }}</div>@endif
                                         </div>
-                                        @if ($badge && $art['price_pos'] !== 'name' && ! $sideImg)@include('restaurant.partials.price-badge', ['p' => $p, 'class' => 'md-price-at md-price-at-'.$art['price_pos']])@endif
+                                        @if ($priceAt === 'img'){{ $priceEl($p, 'md-price-at md-price-at-'.$art['price_pos']) }}@endif
                                         @if ($cornerAdd){{ $plus($p, 'absolute bottom-2 end-2 z-[2]') }}@endif
                                     </div>
                                 @endif
@@ -414,17 +421,18 @@
                                         <div class="min-w-0 flex-1">
                                             <div class="md-h {{ $style === 'large' ? 'text-lg' : 'text-sm sm:text-base' }} font-semibold leading-snug {{ $art['frame'] !== 'none' ? 'sm:text-lg' : '' }}">{{ $p['name'] }}</div>
                                             @if ($art['name2'] && ! empty($p['name2']))<div class="md-name2 mt-0.5 truncate text-xs" lang="{{ $en ? 'ar' : 'en' }}">{{ $p['name2'] }}</div>@endif
+                                            @if ($priceAt === 'under')<div class="mt-1">{{ $priceEl($p) }}</div>@endif
                                         </div>
                                         @if ($art['icons'] && ! empty($p['icon'])){{ \App\Support\MenuArt::icon($p['icon'], 'md-icon size-6 shrink-0 sm:size-7') }}@endif
-                                        @if ($badge && ($art['price_pos'] === 'name' || ! $imgs || $sideImg))@include('restaurant.partials.price-badge', ['p' => $p, 'class' => 'shrink-0'])@endif
+                                        @if ($priceAt === 'name'){{ $priceEl($p, 'shrink-0') }}@endif
                                     </div>
                                     @if (! empty($p['size']) || ! empty($p['video']))<div class="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500">@if (! empty($p['size']))<span>{{ $p['size'] }}</span>@endif @if (! empty($p['video']))<span aria-label="{{ __('فيديو') }}">▶</span>@endif</div>@endif
                                     @if ($bs)<div class="mt-1 flex flex-wrap gap-1">@foreach ($bs as $t)<span @class(['md-chip px-2 py-0.5 text-[11px] font-bold leading-4', 'bg-brand-600 text-on-brand' => in_array($t, $solid, true), 'border border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300' => ! in_array($t, $solid, true)])>{{ $badgeLabel($t) }}</span>@endforeach</div>@endif
                                     @if ($show['desc'] && $p['desc'])<p class="mt-1 {{ $style === 'large' ? 'line-clamp-3' : 'line-clamp-2' }} text-xs text-slate-500 sm:text-sm">{{ $p['desc'] }}</p>@endif
                                     @php $rowAdd = $showAdd($p) && ($addPos === 'row' || ($addPos === 'corner' && ! $cornerAdd)); @endphp
-                                    @if (! $badge || ($show['cal'] && $p['cal']) || $p['out'] || $rowAdd)
+                                    @if ($priceAt === 'row' || ($show['cal'] && $p['cal']) || $p['out'] || $rowAdd)
                                     <div class="mt-auto flex items-center gap-2 pt-2 text-sm">
-                                        @if (! $badge)<b class="md-accent tabular-nums {{ $style === 'large' ? 'text-base' : '' }}">{{ $from($p) }}{{ $f($p['price']) }} ⃁@if ($p['q']['weighed'])<span class="text-xs font-normal text-slate-500">/{{ __('كغ') }}</span>@endif</b>@endif
+                                        @if ($priceAt === 'row'){{ $priceEl($p, $style === 'large' && $art['price_size'] === 'md' ? 'text-base' : '') }}@endif
                                         @if ($show['cal'] && $p['cal'])<span class="text-xs text-slate-500">{{ __(':n سعرة', ['n' => $p['cal']]) }}</span>@endif
                                         @if ($p['out'])<span class="badge">{{ $outLabel($p) }}</span>@endif
                                         @if ($rowAdd){{ $plus($p, 'ms-auto') }}@endif
@@ -475,13 +483,13 @@
                                 @if ($art['icons'] && ! empty($p['icon'])){{ \App\Support\MenuArt::icon($p['icon'], 'md-icon mt-0.5 size-6 shrink-0') }}@endif
                                 @if ($tight && $imgs)@if ($p['img'])<img src="{{ $p['thumb'] }}" alt="" loading="lazy" decoding="async" class="md-img size-11 shrink-0 object-cover">@else<span class="md-img grid size-11 shrink-0 place-items-center bg-slate-200 text-sm font-bold text-slate-500 dark:bg-slate-800">{{ mb_substr($p['name'], 0, 1) }}</span>@endif @endif
                                 <div class="min-w-0 flex-1">
-                                    <div class="{{ $tight ? 'truncate text-sm' : '' }} font-semibold">{{ $p['name'] }}</div>
+                                    @if (! $tight && $art['price_pos'] === 'name')<div class="flex items-baseline gap-2"><div class="min-w-0 flex-1 font-semibold">{{ $p['name'] }}</div>{{ $plainPrice($p, 'shrink-0') }}</div>@else<div class="{{ $tight ? 'truncate text-sm' : '' }} font-semibold">{{ $p['name'] }}</div>@endif
                                     @if (! $tight && $art['name2'] && ! empty($p['name2']))<div class="md-name2 truncate text-xs" lang="{{ $en ? 'ar' : 'en' }}">{{ $p['name2'] }}</div>@endif
                                     @if ($bs && ! $tight)<div class="mt-1 flex flex-wrap gap-1">@foreach ($bs as $t)<span @class(['md-chip px-2 py-0.5 text-[11px] font-bold leading-4', 'bg-brand-600 text-on-brand' => in_array($t, $solid, true), 'border border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300' => ! in_array($t, $solid, true)])>{{ $badgeLabel($t) }}</span>@endforeach</div>@endif
                                     @if ($show['desc'] && $p['desc'])<p class="{{ $tight ? 'line-clamp-1 text-xs' : 'mt-0.5 line-clamp-2 text-sm' }} text-slate-500">{{ $p['desc'] }}</p>@endif
                                     @if (! $tight)
                                     <div class="mt-1.5 flex items-center gap-2 text-sm">
-                                        <b class="md-accent tabular-nums">{{ $from($p) }}{{ $f($p['price']) }} ⃁@if ($p['q']['weighed'])<span class="text-xs font-normal text-slate-500">/{{ __('كغ') }}</span>@endif</b>
+                                        @if ($art['price_pos'] !== 'name'){{ $plainPrice($p) }}@endif
                                         @if (! empty($p['size']))<span class="text-xs text-slate-500">{{ $p['size'] }}</span>@endif
                                         @if (! empty($p['video']))<span class="text-xs text-slate-500" aria-label="{{ __('فيديو') }}">▶</span>@endif
                                         @if ($show['cal'] && $p['cal'])<span class="text-xs text-slate-500">{{ __(':n سعرة', ['n' => $p['cal']]) }}</span>@endif
@@ -489,7 +497,7 @@
                                     </div>
                                     @endif
                                 </div>
-                                @if ($tight)<b class="md-accent shrink-0 text-sm tabular-nums">{{ $from($p) }}{{ $f($p['price']) }} ⃁</b>@if ($p['out'])<span class="badge shrink-0">{{ $outLabel($p) }}</span>@endif @endif
+                                @if ($tight){{ $plainPrice($p, 'shrink-0'.($art['price_size'] === 'md' ? ' text-sm' : '')) }}@if ($p['out'])<span class="badge shrink-0">{{ $outLabel($p) }}</span>@endif @endif
                                 @if (! $tight && $imgs && $p['img'])<img src="{{ $p['thumb'] }}" alt="" loading="lazy" decoding="async" class="md-img {{ $cardImg === 'large' ? 'size-28' : 'size-20' }} shrink-0 object-cover">@endif
                                 {{ $plus($p, 'self-center') }}
                             </button>

@@ -21840,5 +21840,12 @@
     "نُقل «الأكثر طلبًا» قبل الأصناف.": "“Most ordered” moved right before the items.",
     "نُقل «الأكثر طلبًا» بعد الأصناف.": "“Most ordered” moved after the items.",
     "«الأكثر طلبًا» حتى :n صنفًا.": "“Most ordered” holds up to :n items.",
-    "التلقائي يعرض أكثر الأصناف مبيعًا في الفرع آخر 30 يومًا، واليدوي يعرض ما تختاره بالترتيب. والنافد لا يظهر. إظهار القسم من «يظهر على الصنف»، وعلامته على البطاقات من «الشارات».": "Automatic shows the branch’s best sellers of the last 30 days, and manual shows the items you pick, in order. Sold-out items are hidden. Show the section from “Shown on the item” and its mark on the cards from “Badges”."
+    "التلقائي يعرض أكثر الأصناف مبيعًا في الفرع آخر 30 يومًا، واليدوي يعرض ما تختاره بالترتيب. والنافد لا يظهر. إظهار القسم من «يظهر على الصنف»، وعلامته على البطاقات من «الشارات».": "Automatic shows the branch’s best sellers of the last 30 days, and manual shows the items you pick, in order. Sold-out items are hidden. Show the section from “Shown on the item” and its mark on the cards from “Badges”.",
+    "شكل السعر": "Price style",
+    "مكان السعر": "Price position",
+    "حجم السعر": "Price size",
+    "رمز العملة ⃁": "Currency sign ⃁",
+    "كلمة «ريال»": "The word “SAR”",
+    "مقابل زر الإضافة": "Opposite the add button",
+    "زاوية الصورة للأشكال (وردة، دائرة، شريط). والسعر النصي فيها يبقى مقابل زر الإضافة.": "The image corner is for the shapes (flower, circle, ribbon). A text price there stays opposite the add button."
 }

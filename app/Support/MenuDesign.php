@@ -109,7 +109,12 @@ class MenuDesign
     /** شارة السعر */
     public const PRICES = ['plain' => 'نص', 'flower' => 'وردة', 'circle' => 'دائرة', 'ribbon' => 'شريط'];
 
-    public const PRICE_POS = ['start' => 'زاوية الصورة (البداية)', 'end' => 'زاوية الصورة (النهاية)', 'name' => 'بجانب الاسم'];
+    public const PRICE_POS = ['start' => 'زاوية الصورة (البداية)', 'end' => 'زاوية الصورة (النهاية)', 'name' => 'بجانب الاسم', 'under' => 'تحت الاسم', 'row' => 'مقابل زر الإضافة'];
+
+    /** حجم السعر وعملته (TAS-3638): auto = الرمز ⃁ للنص و«ريال» للأشكال كما كان */
+    public const PRICE_SIZES = ['sm' => 'صغير', 'md' => 'عادي', 'lg' => 'كبير'];
+
+    public const PRICE_CURRENCY = ['auto' => 'تلقائي', 'symbol' => 'رمز العملة ⃁', 'text' => 'كلمة «ريال»'];
 
     /** بطاقة الصنف: صندوق بلون البطاقات، أو مفتوحة على خلفية الصفحة */
     public const CARD_STYLES = ['box' => 'بطاقة', 'open' => 'مفتوحة بلا صندوق'];
@@ -304,7 +309,7 @@ class MenuDesign
         'badges' => ['new' => true, 'popular' => true, 'spicy' => true, 'other' => true],
         // المنيو الإبداعي (TAS-2973)
         'font_title' => null,
-        'art' => ['frame' => 'none', 'card' => 'box', 'price' => 'plain', 'price_pos' => 'start', 'name2' => false, 'icons' => true, 'strokes' => false, 'image' => 'auto', 'add_pos' => 'row'],
+        'art' => ['frame' => 'none', 'card' => 'box', 'price' => 'plain', 'price_pos' => 'start', 'price_size' => 'md', 'price_cur' => 'auto', 'name2' => false, 'icons' => true, 'strokes' => false, 'image' => 'auto', 'add_pos' => 'row'],
         'decor' => ['top' => 'none', 'bottom' => 'none'],
         'bg' => ['kind' => 'plain', 'image' => null],
         'features' => ['on' => false, 'items' => [], 'style' => self::FEATURE_STYLE],
@@ -555,6 +560,7 @@ class MenuDesign
             'card' => $pick($a['card'] ?? null, self::CARD_STYLES, $b['art']['card']),
             'price' => $pick($a['price'] ?? null, self::PRICES, $b['art']['price']),
             'price_pos' => $pick($a['price_pos'] ?? null, self::PRICE_POS, $b['art']['price_pos']),
+            'price_size' => $pick($a['price_size'] ?? null, self::PRICE_SIZES, 'md'), 'price_cur' => $pick($a['price_cur'] ?? null, self::PRICE_CURRENCY, 'auto'),
             'name2' => (bool) ($a['name2'] ?? $b['art']['name2']),
             'icons' => (bool) ($a['icons'] ?? $b['art']['icons']),
             'strokes' => (bool) ($a['strokes'] ?? $b['art']['strokes']),
