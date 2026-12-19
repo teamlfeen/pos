@@ -66,6 +66,10 @@ class PasswordlessPhoneLoginTest extends TestCase
         $this->assertMatchesRegularExpression('/<input id="identifier"[^>]*value="cashier@sabeel.test"/', $html);
         $this->assertMatchesRegularExpression('/<input type="hidden" name="via" value="email">/', $html);
         $this->assertMatchesRegularExpression('/<input id="password"(?![^>]*disabled)[^>]*>/', $html);
+        // النوع يظهر في التسمية فوق الحقل لا داخله (طلب حسن): «البريد الإلكتروني» ظاهرة والتسمية العامة مخفية
+        $this->assertMatchesRegularExpression('/data-via-label="email"/', $html);
+        $this->assertMatchesRegularExpression('/<span data-kind="email" class="">'.preg_quote(e(__('البريد الإلكتروني')), '/').'<\/span>/', $html);
+        $this->assertStringNotContainsString('data-via-badge', $html);
     }
 
     public function test_platform_admin_login_page_uses_the_single_field(): void
