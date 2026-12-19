@@ -182,6 +182,7 @@
         .md-price-ribbon.md-price-at-start{inset-inline-start:0}
         .md-price-ribbon.md-price-at-end{inset-inline-end:0}
         @media (max-width:639px){.md-price-circle{width:3.5rem;height:3.5rem}.md-price-flower{width:3.9rem;height:3.9rem}.md-price b{font-size:1.3rem}.md-price-ribbon b{font-size:1rem}}
+        @media (max-width:639px){[data-way-row]{flex-wrap:wrap;row-gap:.5rem}[data-way-row]>[data-menu-ways]{order:99;flex-basis:100%;max-width:none}}
         .md-features{border-radius:1.5rem;padding:.9rem .25rem;row-gap:.9rem;color:var(--ft-tx,inherit);background:color-mix(in srgb,var(--md-accent) 9%,transparent);border:1px solid color-mix(in srgb,var(--md-accent) 22%,transparent)}
         .md-features[data-bg=color]{background:var(--ft-bg);border-color:transparent}
         .md-features[data-bg=border]{background:none}
@@ -380,7 +381,7 @@
         @endif
             @elseif ($block === 'menu')
         @forelse ($menu as $i => $c)
-            <section id="c{{ $i }}" class="mb-8 scroll-mt-40">
+            <section id="c{{ $i }}" class="mb-8 scroll-mt-40" @if ($c['top'] ?? false) data-cat-top @endif>
                 <h2 @class(['md-h mb-3 font-bold', 'text-lg' => $style !== 'text' && ! $creative, 'text-2xl' => $creative && $style !== 'text', 'text-center' => $creative, 'border-b-2 pb-2 text-center text-2xl md-accent' => $style === 'text'])>{{ $c['name'] }}</h2>
                 @if ($sideImg)
                     {{-- صورة جانبية في البطاقة (TAS-3166) --}}
@@ -402,7 +403,7 @@
                     <div class="md-card divide-y divide-slate-100 bg-white dark:divide-slate-800 dark:bg-slate-900">
                 @endif
                     @foreach ($c['items'] as $p)
-                        @php $bs = $badgesOf($p); @endphp
+                        @php $bs = ($c['top'] ?? false) ? array_values(array_diff($badgesOf($p), ['popular'])) : $badgesOf($p); @endphp{{-- علامة «الأكثر طلبًا» لا تتكرر داخل قسمها --}}
                         @if ($cardish)
                             <button type="button" data-p="{{ $p['id'] }}" @disabled($locked($p)) @class(['md-card md-item flex text-start disabled:cursor-default', 'flex-col' => ! $sideImg, 'items-stretch' => $sideImg, 'w-44 shrink-0 snap-start sm:w-56' => $style === 'carousel' && ! $sideImg, 'bg-white dark:bg-slate-900' => ! $open, 'md-open' => $open, 'opacity-50' => $p['out']])>
                                 @if ($imgs)
@@ -1758,6 +1759,8 @@
                 });
             }), {rootMargin: '-140px 0px -60% 0px'}) : null;
             document.querySelectorAll('main section[id^=c]').forEach(s => io?.observe(s));
+            // أول شريحة (القسم الأول data-cat-top متى وُجد) مختارة عند الفتح، قبل الوصول إلى الأقسام بالتمرير
+            if (chips[0] && document.querySelector('#mCats')) ['bg-brand-600', 'text-on-brand', 'border-brand-600', 'dark:border-brand-600'].forEach(k => document.querySelector('#mCats [data-cat]')?.classList.add(k));
             // البحث: يطابق الكلمات بأي ترتيب في الاسم والوصف (بتوحيد الهمزات والتاء المربوطة والألف المقصورة)
             const norm = t => String(t || '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[\u064B-\u0652\u0640]/g, '').replace(/\s+/g, ' ').trim();
             $('mQ')?.addEventListener('input', () => {
@@ -1766,6 +1769,8 @@
                 document.querySelectorAll('main section[id^=c]').forEach(sec => {
                     let shown = 0;
                     sec.querySelectorAll('[data-p]').forEach(b => { const p = MENU[b.dataset.p], hay = norm([p.card || p.name, p.desc, ...(p.opts || []).map(o => o.name + ' ' + (o.desc || '')), ...(p.tags || []).map(t => TAGS[t])].filter(Boolean).join(' ')), ok = words.every(w => hay.includes(w)); b.style.display = ok ? '' : 'none'; shown += ok; });
+                    // القسم الأول المكرر (data-cat-top) أصنافه في أقسامها، فلا يظهر في نتائج البحث
+                    if (words.length && sec.hasAttribute('data-cat-top')) shown = 0;
                     sec.classList.toggle('hidden', !shown); any ||= shown > 0;
                 });
                 $('mTop')?.classList.toggle('hidden', words.length > 0);

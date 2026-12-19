@@ -268,11 +268,19 @@ class TableMenuController extends Controller
         $pp = $design['popular'];
         $popular = collect($pp['source'] === 'manual' ? $pp['ids'] : TableRequests::popular($branch))->map(fn ($id) => $byId[$id] ?? null)
             ->filter(fn ($p) => $p && ! $p['out'])->unique('id')->take($pp['limit'])->values();
+        // أول قسم بين الأقسام (طلب حسن 20/12): شريحته الأولى والمختارة عند الفتح، وبطاقات الأصناف نفسها، بدل الكتلة المستقلة
+        $popCat = $design['show']['popular_row'] && $pp['as'] === 'cat' && $popular->isNotEmpty();
+        if ($popCat) {
+            $en = app()->getLocale() === 'en';
+            array_unshift($menu, ['id' => 'top', 'top' => true, 'name' => ($en ? $pp['title_en'] : null) ?: ($en ? null : $pp['title']) ?: __('الأكثر طلبًا'), 'img' => null,
+                'icon' => '<svg class="size-full" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22c4 0 7-2.7 7-6.8 0-3.9-2.6-6.4-4.4-8.6-.4 1.9-1.4 3.2-2.6 3.9C12.4 7 11 4.3 8.6 2c.2 3.6-3.6 6.6-3.6 11.2C5 18.3 8 22 12 22z"/></svg>',
+                'items' => $popular->all()]);
+        }
 
         return view('restaurant.menu', [
             // العروض المختارة (TAS-3166): بترتيب التاجر، والمتغير يظهر ببطاقة أصله
             'offers' => collect($design['offers']['ids'])->map(fn ($id) => $byId[$id] ?? null)->filter()->unique('id')->values()->all(),
-            'design' => $design, 'popular' => $design['show']['popular_row'] ? $popular->all() : [], 'popularIds' => $design['badges']['popular'] ? $popular->pluck('id')->all() : [],
+            'design' => $design, 'popular' => $design['show']['popular_row'] && ! $popCat ? $popular->all() : [], 'popularIds' => $design['badges']['popular'] ? $popular->pluck('id')->all() : [],
             'table' => $table, 'tableName' => $table ? self::tableName($table) : null, 'branch' => $branch, 'est' => $est, 'brandName' => BranchBrand::name($branch, $est), 'branchCss' => BranchBrand::css($branch), 'logo' => $logo && Storage::disk('local')->exists($logo) ? $logoUrl.'&clear=1' : null, 'shareImage' => $logoUrl, 'address' => $address,
             'closed' => $open ? null : BranchMenu::hoursText($branch), 'preview' => $layout !== null,
             'switch' => $table || $preview ? [] : (count($sib = BranchMenu::siblings($branch)) > 1 ? $sib : []),

@@ -205,10 +205,10 @@ class MenuLayoutsTest extends TestCase
         $strip = fn ($html) => str($html)->after('data-strip="popular"')->before('</section>')->toString();
         $this->menu()->assertDontSee('data-strip="popular"', false); // تلقائي بلا مبيعات: لا قسم
 
-        $this->save(['popular' => ['source' => 'manual', 'ids' => [$kebab->id, $this->burger->id], 'limit' => 1, 'title' => 'المفضلة عندنا', 'title_en' => 'Our favourites'],
+        $this->save(['popular' => ['as' => 'block', 'source' => 'manual', 'ids' => [$kebab->id, $this->burger->id], 'limit' => 1, 'title' => 'المفضلة عندنا', 'title_en' => 'Our favourites'],
             'order' => ['popular', 'ways', 'search', 'contact', 'slides', 'features', 'offers', 'cats', 'note', 'menu']]);
         $d = $this->design();
-        $this->assertSame(['source' => 'manual', 'ids' => [$kebab->id, $this->burger->id], 'limit' => 1, 'title' => 'المفضلة عندنا', 'title_en' => 'Our favourites'], $d['popular']);
+        $this->assertSame(['as' => 'block', 'source' => 'manual', 'ids' => [$kebab->id, $this->burger->id], 'limit' => 1, 'title' => 'المفضلة عندنا', 'title_en' => 'Our favourites'], $d['popular']);
         $this->assertSame('popular', $d['order'][0]);
         $html = $this->menu()->assertSee('المفضلة عندنا')->getContent();
         $this->assertStringContainsString('data-p="'.$kebab->id.'"', $strip($html));
@@ -219,7 +219,7 @@ class MenuLayoutsTest extends TestCase
         $this->assertStringContainsString('>Our favourites<', $this->menu('?lang=en')->getContent());
 
         // بعد الأصناف، وبلا علامة، وبعددين
-        $this->save(['popular' => ['source' => 'manual', 'ids' => [$kebab->id, $this->burger->id], 'limit' => 2], 'badges' => ['popular' => 0],
+        $this->save(['popular' => ['as' => 'block', 'source' => 'manual', 'ids' => [$kebab->id, $this->burger->id], 'limit' => 2], 'badges' => ['popular' => 0],
             'order' => ['ways', 'search', 'contact', 'slides', 'features', 'offers', 'cats', 'note', 'menu', 'popular']]);
         $html = $this->menu('?lang=ar')->assertSee('الأكثر طلبًا')->getContent();
         $this->assertStringContainsString('data-p="'.$this->burger->id.'"', $strip($html));
@@ -230,6 +230,33 @@ class MenuLayoutsTest extends TestCase
         $this->actingAs($this->owner)->put(route('menu-settings.design.save'), $this->form(['popular' => ['ids' => [999999]]]))->assertSessionHasErrors('popular.ids.0');
         $this->actingAs($this->owner)->put(route('menu-settings.design.save'), $this->form(['popular' => ['limit' => 13]]))->assertSessionHasErrors('popular.limit');
         $this->actingAs($this->owner)->get(route('menu-settings.design'))->assertOk()->assertSee('data-popular-pos="top"', false)->assertSee('name="popular[ids][]"', false);
+    }
+
+    public function test_popular_is_the_first_category_by_default_with_the_same_item_cards(): void
+    {
+        // طلب حسن 20/12: «الأكثر طلبًا» أول قسم وأول شريحة (المختارة عند الفتح في عرض القسم الواحد)، ببطاقات الأصناف نفسها، وبلا كتلة مستقلة
+        $kebab = Product::where(['establishment_id' => $this->owner->establishment_id, 'sku' => 'K1'])->first();
+        $this->save(['popular' => ['source' => 'manual', 'ids' => [$kebab->id, $this->burger->id], 'limit' => 2, 'title_en' => 'Our favourites'], 'items' => 'card', 'cats_mode' => 'single']);
+        $this->assertSame('cat', $this->design()['popular']['as']);
+        $html = $this->menu()->getContent();
+        $this->assertStringNotContainsString('data-strip="popular"', $html);
+        $top = str($html)->after('id="c0"')->before('</section>')->toString();
+        $this->assertStringContainsString('data-cat-top', $top);
+        $this->assertStringContainsString('>الأكثر طلبًا<', $top, 'عنوان القسم');
+        $this->assertStringContainsString('data-p="'.$kebab->id.'"', $top);
+        $this->assertStringContainsString('md-item', $top, 'بطاقة الأصناف نفسها');
+        $this->assertSame(1, substr_count($top, 'الأكثر طلبًا'), 'لا علامة مكررة على بطاقاته داخل قسمه');
+        $chips = str($html)->after('id="mCats"')->before('</nav>')->toString();
+        $this->assertStringStartsWith('<a href="#c0"', trim(str($chips)->after('>')->toString()));
+        $this->assertStringContainsString('الأكثر طلبًا', str($chips)->before('</a>')->toString(), 'أول شريحة');
+        $this->assertStringContainsString('>Our favourites<', str($this->menu('?lang=en')->getContent())->after('id="mCats"')->before('</nav>')->toString());
+
+        // الكتلة المستقلة ما زالت خيارًا، ولا قسم إضافي معها
+        $this->save(['popular' => ['as' => 'block', 'source' => 'manual', 'ids' => [$kebab->id]]]);
+        $html = $this->menu('?lang=ar')->assertSee('data-strip="popular"', false)->getContent();
+        $this->assertDoesNotMatchRegularExpression('/<section[^>]*data-cat-top/', $html);
+        $this->actingAs($this->owner)->put(route('menu-settings.design.save'), $this->form(['popular' => ['as' => 'row']]))->assertSessionHasErrors('popular.as');
+        $this->actingAs($this->owner)->get(route('menu-settings.design'))->assertOk()->assertSee('name="popular[as]"', false);
     }
 
     public function test_merchant_places_the_price_and_picks_its_size_and_currency(): void
@@ -304,7 +331,8 @@ class MenuLayoutsTest extends TestCase
             'offers' => ['title' => 'عروض', 'ids' => [$this->burger->id, 999999]], 'block_style' => ['offers' => 'grid'], 'art' => ['add_pos' => 'below'], 'order' => ['offers', 'menu'],
             'popular' => ['source' => 'manual', 'ids' => [999999, $this->burger->id], 'limit' => 4, 'title' => 'الأشهر'],
         ]]);
-        $this->assertSame(['source' => 'manual', 'ids' => [$this->burger->id], 'limit' => 4, 'title' => 'الأشهر', 'title_en' => null], $out['design']['popular']);
+        $this->assertSame(['as' => 'cat', 'source' => 'manual', 'ids' => [$this->burger->id], 'limit' => 4, 'title' => 'الأشهر', 'title_en' => null], $out['design']['popular']);
+        $this->assertSame(array_keys(MenuDesign::POPULAR_AS), $get['options']['popular.as']);
         $this->assertSame(array_keys(MenuDesign::POPULAR_SOURCES), $get['options']['popular.source']);
         $d = $out['design'];
         $this->assertSame(['grid', 'tile'], [$d['layout'], $d['items']]);

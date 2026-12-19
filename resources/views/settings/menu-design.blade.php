@@ -552,7 +552,9 @@
                     @php $pp = $d['popular']; @endphp
                     <div class="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700" data-popular>
                         <span class="label">{{ __('الأكثر طلبًا') }}</span>
-                        <div class="flex flex-wrap items-center gap-2 text-sm">
+                        {{-- طريقة العرض (طلب حسن 20/12): أول قسم بين الأقسام افتراضيًا، أو كتلة مستقلة مكانها من الأزرار --}}
+                        <div class="grid gap-2 sm:grid-cols-2">@foreach (MenuDesign::POPULAR_AS as $k => $n)<label class="{{ $seg }} !px-2 text-center text-sm"><input type="radio" name="popular[as]" value="{{ $k }}" class="sr-only" @checked($pp['as'] === $k)>{{ __($n) }}</label>@endforeach</div>
+                        <div class="flex flex-wrap items-center gap-2 text-sm" data-popular-place @if ($pp['as'] !== 'block') hidden @endif>
                             <span class="text-slate-500">{{ __('مكانه:') }}</span>
                             <button type="button" class="btn btn-ghost border border-slate-300 !py-1 dark:border-slate-700" data-popular-pos="top">{{ __('أعلى الصفحة') }}</button>
                             <button type="button" class="btn btn-ghost border border-slate-300 !py-1 dark:border-slate-700" data-popular-pos="before">{{ __('قبل الأصناف مباشرة') }}</button>
@@ -918,8 +920,8 @@
             // زاوية الصورة للسعر بشكل فقط: النص يظهر الملاحظة
             const paintPriceNote = () => { form.querySelector('[data-price-corner-note]').hidden = form.querySelector('[name="art[price]"]:checked')?.value !== 'plain'; };
             form.querySelectorAll('[name="art[price]"]').forEach(r => r.addEventListener('change', paintPriceNote)); paintPriceNote();
-            const paintPopular = () => { form.querySelector('[data-popular-pick]').hidden = form.querySelector('[name="popular[source]"]:checked')?.value !== 'manual'; };
-            form.querySelectorAll('[name="popular[source]"]').forEach(r => r.addEventListener('change', paintPopular));
+            const paintPopular = () => { form.querySelector('[data-popular-pick]').hidden = form.querySelector('[name="popular[source]"]:checked')?.value !== 'manual'; form.querySelector('[data-popular-place]').hidden = form.querySelector('[name="popular[as]"]:checked')?.value !== 'block'; };
+            form.querySelectorAll('[name="popular[source]"], [name="popular[as]"]').forEach(r => r.addEventListener('change', paintPopular));
             const popularQ = form.querySelector('[data-popular-q]');
             popularQ?.addEventListener('input', () => { const q = popularQ.value.trim().toLowerCase(); form.querySelectorAll('[data-popular-name]').forEach(l => { l.hidden = q !== '' && !l.dataset.popularName.includes(q); }); });
             form.querySelector('[data-popular-list]')?.addEventListener('change', e => {

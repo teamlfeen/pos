@@ -147,6 +147,9 @@ class MenuDesign
     /** «الأكثر طلبًا» (TAS-3636): أصنافه تلقائيًا من مبيعات الفرع أو يختارها التاجر، وعددها، وعنوانها */
     public const POPULAR_SOURCES = ['auto' => 'تلقائيًا من مبيعات آخر 30 يومًا', 'manual' => 'أصناف أختارها بنفسي'];
 
+    /** طريقة عرض «الأكثر طلبًا»: قسم أول بين الأقسام بشريحته وبطاقات الأصناف نفسها، أو كتلة مستقلة في ترتيب الصفحة */
+    public const POPULAR_AS = ['cat' => 'أول قسم بين الأقسام', 'block' => 'كتلة مستقلة في الصفحة'];
+
     public const POPULAR_MAX = 12;
 
     /** عرض الأقسام (TAS-3046): كل الأقسام بالتمرير، أو القسم المختار وحده */
@@ -285,7 +288,8 @@ class MenuDesign
 
     public const FEATURE_ROWS = ['auto' => 'كلها في صف واحد', '2' => 'ميزتان في الصف', '3' => '3 مزايا في الصف', '4' => '4 مزايا في الصف'];
 
-    public const FEATURE_STYLE = ['bg' => 'tint', 'bg_color' => null, 'shape' => 'pill', 'dividers' => true, 'icon_color' => null, 'text_color' => null, 'icon_size' => 'md', 'per_row' => 'auto'];
+    /** بلا خلفية افتراضيًا (طلب حسن 20/12): الشريط على خلفية الصفحة بفواصله */
+    public const FEATURE_STYLE = ['bg' => 'none', 'bg_color' => null, 'shape' => 'pill', 'dividers' => true, 'icon_color' => null, 'text_color' => null, 'icon_size' => 'md', 'per_row' => 'auto'];
 
     public const NOTE_MAX = 300;
 
@@ -328,7 +332,7 @@ class MenuDesign
         'ui' => self::UI,
         'slides' => ['items' => [], 'shape' => 'wide'],
         'offers' => ['title' => null, 'title_en' => null, 'ids' => []],
-        'popular' => ['source' => 'auto', 'ids' => [], 'limit' => 6, 'title' => null, 'title_en' => null],
+        'popular' => ['as' => 'cat', 'source' => 'auto', 'ids' => [], 'limit' => 6, 'title' => null, 'title_en' => null],
         'block_style' => ['popular' => 'row', 'offers' => 'row'],
         'contact' => ['pos' => 'page', 'style' => 'brand', 'map' => true, 'whatsapp' => null, 'phone' => null, 'instagram' => null, 'snapchat' => null, 'tiktok' => null, 'x' => null, 'website' => null],
         'logo' => ['src' => 'brand', 'image' => null],
@@ -584,7 +588,7 @@ class MenuDesign
         }
         $fs = (array) ($d['features']['style'] ?? []);
         $out['features'] = ['on' => (bool) ($d['features']['on'] ?? false), 'items' => $items, 'style' => [
-            'bg' => $pick($fs['bg'] ?? null, self::FEATURE_BG, 'tint'),
+            'bg' => $pick($fs['bg'] ?? null, self::FEATURE_BG, self::FEATURE_STYLE['bg']),
             'bg_color' => $color($fs['bg_color'] ?? null),
             'shape' => $pick($fs['shape'] ?? null, self::FEATURE_SHAPES, 'pill'),
             'dividers' => (bool) ($fs['dividers'] ?? true),
@@ -665,6 +669,7 @@ class MenuDesign
         ];
         $pp = (array) ($d['popular'] ?? []);
         $out['popular'] = [
+            'as' => $pick($pp['as'] ?? null, self::POPULAR_AS, 'cat'),
             'source' => $pick($pp['source'] ?? null, self::POPULAR_SOURCES, 'auto'),
             'ids' => array_slice(array_values(array_unique(array_map('intval', array_filter((array) ($pp['ids'] ?? []), fn ($v) => is_numeric($v) && (int) $v > 0)))), 0, self::POPULAR_MAX),
             'limit' => max(1, min(self::POPULAR_MAX, (int) ($pp['limit'] ?? 6))),

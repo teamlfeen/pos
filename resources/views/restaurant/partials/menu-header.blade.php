@@ -36,8 +36,8 @@
     $hdrFrame = $d['header']['logo_frame'] ?? 'none';
 @endphp
 <header @class(['sticky top-0 z-20 border-b transition-colors', $hdrClass]) @if ($app) data-menu-app @endif @if ($hdrStyle === 'transparent') data-hdr-clear @endif data-hdr="{{ $hdrStyle }}">
-    {{-- مع الطريقة في الرأس ينزل زرها على الجوال إلى سطر خاص بعرض كامل، فلا يُقتطع الاسم ولا الطريقة (مراجعة TAS-3392) --}}
-    <div @class(["mx-auto flex {$wrap} items-center gap-2 px-4 max-[399px]:gap-1.5", $app ? 'pt-3 pb-2' : 'py-3', 'max-sm:flex-wrap max-sm:gap-y-2' => $wayTop])>
+    {{-- الطريقة في الرأس تبقى بجوار الاسم والسلة متى اتسع لها السطر، ولا تنزل على الجوال إلى سطر خاص بعرض كامل إلا إن اقتُطع نصها أو الاسم (طلب حسن 20/12، مراجعة TAS-3392) --}}
+    <div @class(["mx-auto flex {$wrap} items-center gap-2 px-4 max-[399px]:gap-1.5", $app ? 'pt-3 pb-2' : 'py-3']) @if ($wayTop) data-way-fit @endif>
         @foreach ($hdr as $item)
             @if ($wayTop && ! $wayDone && in_array($item, $tail, true))@include('restaurant.partials.menu-way-pick')@php $wayDone = true; @endphp@endif
             @if (! $grow && in_array($item, $tail, true))<span class="flex-1"></span>@php $grow = true; @endphp@endif
@@ -118,6 +118,21 @@
         @if (! $grow)<span class="flex-1"></span>@endif
         @if ($wayTop && ! $wayDone)@include('restaurant.partials.menu-way-pick')@endif
     </div>
+    @if ($wayTop)
+        <script>
+            (() => {
+                const row = document.currentScript.parentElement.querySelector('[data-way-fit]'), way = row?.querySelector('[data-menu-ways]'); if (!way) return;
+                const name = row.querySelector('h1'), text = way.querySelector('[data-way-name], [data-way-one]'), phone = matchMedia('(max-width: 639px)');
+                const fit = () => {
+                    row.removeAttribute('data-way-row'); if (!phone.matches) return;
+                    const cut = (text && text.scrollWidth > text.clientWidth + 1) || (name && name.offsetHeight > parseFloat(getComputedStyle(name).lineHeight) * 1.5);
+                    row.toggleAttribute('data-way-row', cut);
+                };
+                fit(); addEventListener('resize', fit); phone.addEventListener?.('change', fit); document.fonts?.ready.then(fit);
+                if (text) new MutationObserver(fit).observe(text, {childList: true, characterData: true, subtree: true});
+            })();
+        </script>
+    @endif
     @if ($tagHere && ! $nameShown)
         <p class="mx-auto {{ $wrap }} -mt-1 truncate px-4 pb-2 text-xs font-semibold opacity-80" data-menu-tagline="header">{{ $coverLine }}</p>
     @endif

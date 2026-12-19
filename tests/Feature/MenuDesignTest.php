@@ -434,7 +434,7 @@ class MenuDesignTest extends TestCase
         $this->assertSame(['border', false], array_values(array_intersect_key(MenuDesign::defaults($this->owner->establishment->fresh())['features']['style'], ['bg' => 1, 'dividers' => 1])));
         $this->assertSame($before, MenuDesign::defaults($this->owner->establishment->fresh())['features']['items']);
         $this->ok($token, 'update_menu_design', ['design' => ['features' => ['style' => ['bg' => 'glass']]]]);
-        $this->assertSame('tint', MenuDesign::defaults($this->owner->establishment->fresh())['features']['style']['bg']);
+        $this->assertSame(MenuDesign::FEATURE_STYLE['bg'], MenuDesign::defaults($this->owner->establishment->fresh())['features']['style']['bg']);
     }
 
     /** TAS-3123: مؤشر التحميل بهوية المنشأة: أول حرف بلا شعار، والشعار المقصوص بلا خلفية، وبلون تمييز المنيو */
@@ -524,11 +524,14 @@ class MenuDesignTest extends TestCase
         // الطرق بطاقات في الصفحة (طلب حسن 13/12): الاسم بجوار الشعار بلا زر طريقة في الرأس، ثم البطاقات، ثم شريط الطلبات
         $html = $this->menu($this->riyadh)->assertOk()->getContent();
         $head = substr($html, strpos($html, 'data-menu-app'), 3000);
-        // على الجوال لا يُقتطع الاسم ولا الطريقة (مراجعة TAS-3392): الاسم يلتف إلى سطرين، والطريقة سطر كامل تحته
+        // على الجوال لا يُقتطع الاسم ولا الطريقة (مراجعة TAS-3392): الاسم يلتف إلى سطرين، والطريقة بجواره متى اتسع السطر
+        // وإلا نزلت سطرًا كاملًا تحته (طلب حسن 20/12): data-way-fit يقيس ويضع data-way-row
         $this->assertStringContainsString('<h1 class="md-h line-clamp-2 break-words text-lg font-bold leading-6"', $head);
         $this->assertStringNotContainsString('<h1 class="md-h truncate', $head);
-        $this->assertStringContainsString('max-sm:flex-wrap', $head);
-        $this->assertMatchesRegularExpression('#max-sm:order-last max-sm:max-w-none max-sm:basis-full[^>]*data-menu-ways#', $html);
+        $this->assertStringContainsString('data-way-fit', $head);
+        $this->assertStringNotContainsString('max-sm:basis-full', str($html)->before('data-menu-ways')->afterLast('<div')->toString());
+        $this->assertStringContainsString("row.toggleAttribute('data-way-row', cut)", $html);
+        $this->assertStringContainsString('[data-way-row]>[data-menu-ways]{order:99;flex-basis:100%', $html);
         $this->assertStringNotContainsString('data-app-way', $html);
         $this->assertSame(1, substr_count($html, 'id="mStatus"'));
         // الترتيب (طلب حسن 13/12، TAS-3410): الاسم والشعار ← البطاقات ← البحث والأقسام في شريط ثابت ← الطلبات ← الأصناف

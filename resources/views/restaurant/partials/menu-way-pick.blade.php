@@ -3,7 +3,7 @@
     $wayIcon = $d['ways_icon'] ?? 'side';
     $wayOne = count($wayList) === 1;
 @endphp
-<div class="relative flex h-10 min-w-0 max-w-[45%] shrink items-center max-sm:order-last max-sm:max-w-none max-sm:basis-full gap-1.5 rounded-full border border-current/25 ps-3 {{ $wayOne ? 'pe-3' : 'pe-8' }} text-xs font-bold sm:max-w-[16rem] sm:text-sm" data-menu-ways data-way-pick="{{ $wayOne ? 'one' : 'list' }}" data-way-icon="{{ $wayIcon }}">
+<div class="relative flex h-10 min-w-0 max-w-[45%] shrink items-center gap-1.5 rounded-full border border-current/25 ps-3 {{ $wayOne ? 'pe-3' : 'pe-8' }} text-xs font-bold sm:max-w-[16rem] sm:text-sm" data-menu-ways data-way-pick="{{ $wayOne ? 'one' : 'list' }}" data-way-icon="{{ $wayIcon }}">
     @if ($wayIcon !== 'none')
         {{-- قبل الاختيار أيقونة عامة، ثم أيقونة الطريقة المختارة --}}
         @if (! $wayOne)<svg class="size-4 shrink-0" data-way-ico="" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>@endif
@@ -20,7 +20,7 @@
             <option value="" disabled selected>{{ __('طريقة الطلب') }}</option>
             @foreach ($wayList as $k => $w)<option value="{{ $k }}">{{ $w['label'] }}</option>@endforeach
         </select>
-        {{-- يحجز عرض الطريقة المختارة فتتسع الحبة لها على سطح المكتب، وعلى الجوال سطر كامل تحت الاسم --}}
+        {{-- يحجز عرض الطريقة المختارة فتتسع الحبة لها، وعلى الجوال تنزل إلى سطر كامل تحت الاسم إن لم يتسع لها السطر --}}
         <span class="invisible truncate" aria-hidden="true" data-way-name data-way-empty="{{ __('طريقة الطلب') }}">{{ __('طريقة الطلب') }}</span>
         <svg class="pointer-events-none absolute end-3 size-3.5 opacity-70" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
     @endif
