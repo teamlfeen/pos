@@ -21816,5 +21816,16 @@
     "{1} مربوط بمساعد واحد.|{2} مربوط بمساعدَين.|[3,10] مربوط بـ :count مساعدات.|[11,*] مربوط بـ :count مساعدًا.": "{1} Connected to one assistant.|[2,*] Connected to :count assistants.",
     "راجع ما ينتظر موافقتك وما نفّذه.": "Review what awaits your approval and what it did.",
     "تعذّر تحميل المساعدة. أغلق اللوحة وافتحها مرة أخرى.": "Couldn't load help. Close the panel and open it again.",
-    "أبقِ حجمًا واحدًا على الأقل. لإيقاف الصنف كله أوقفه من قائمة الأصناف.": "Keep at least one size. To stop the whole item, deactivate it from the items list."
+    "أبقِ حجمًا واحدًا على الأقل. لإيقاف الصنف كله أوقفه من قائمة الأصناف.": "Keep at least one size. To stop the whole item, deactivate it from the items list.",
+    "أقصى مدة للطلب المسبق": "Maximum advance ordering period",
+    "أيام": "Days",
+    "أشهر": "Months",
+    "يختار العميل التاريخ من التقويم حتى نهاية هذه المدة.": "Customers pick a date from the calendar up to the end of this period.",
+    "اليوم فقط": "Today only",
+    "{1} يوم|{2} يومان|[3,10] :count أيام|[11,*] :count يومًا": "{1} 1 day|[2,*] :count days",
+    "{1} سنة|[2,*] :count سنوات": "{1} 1 year|[2,*] :count years",
+    "الطلب المسبق متاح حتى :d (:n). اختر تاريخًا أقرب.": "Advance orders are available until :d (:n). Choose an earlier date.",
+    "لا مواعيد متاحة في هذا اليوم. اختر يومًا آخر.": "No times are available on this day. Choose another day.",
+    "الطلب المسبق حتى :d (:n)": "Advance orders until :d (:n)",
+    "جارٍ تحميل المواعيد…": "Loading times…"
 }

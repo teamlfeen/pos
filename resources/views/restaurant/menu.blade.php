@@ -695,8 +695,10 @@
                                 <label class="flex flex-1 items-center gap-2 rounded-xl border border-slate-300 px-3 py-2 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white"><input type="radio" name="fWhen" value="scheduled"> {{ __('مجدول') }}</label>
                             </div>
                             <div id="fAtBox" class="mt-2 grid grid-cols-2 gap-2">
-                                <div><label class="sr-only" for="fDay">{{ __('اليوم') }}</label><select id="fDay" class="input"></select></div>
+                                {{-- التاريخ من التقويم حتى أقصى مدة يحددها المطعم (TAS-3637)، ثم أوقات ذلك اليوم --}}
+                                <div><label class="sr-only" for="fDay">{{ __('التاريخ') }}</label><input id="fDay" type="date" class="input" dir="ltr"></div>
                                 <div><label class="sr-only" for="fAt">{{ __('الوقت') }}</label><select id="fAt" class="input" dir="ltr"></select></div>
+                                <p id="fDayNote" class="col-span-2 text-xs text-slate-500"></p>
                             </div>
                             <p id="fWhenNote" class="mt-1 hidden text-xs text-slate-500"></p>
                         </div>
@@ -949,7 +951,7 @@
             // خيارات الشراء (TAS-3046): كل خيار صنف في السلة باسم «الصنف — الخيار»، والبطاقة برقم أول خيار متاح
             const MENU = (m => { Object.values({...m}).forEach(p => (p.opts || []).forEach(o => { m[o.id] = {...p, ...o, name: p.name + ' — ' + o.name, card: p.name, desc: p.desc, odesc: o.desc, img: o.img || p.img, thumb: o.img ? (o.thumb || o.img) : p.thumb}; })); return m; })(@js(collect($menu)->pluck('items')->flatten(1)->keyBy('id')));
             const URL = @js($table ? ['order' => route('table.order', $table->qr_token), 'call' => route('table.call', $table->qr_token), 'status' => route('table.status', $table->qr_token)]
-                : ($ways ? ['order' => route('branch.menu.order', $branch->menu_token, false), 'status' => route('branch.menu.status', $branch->menu_token, false)] : null));
+                : ($ways ? ['order' => route('branch.menu.order', $branch->menu_token, false), 'status' => route('branch.menu.status', $branch->menu_token, false), 'slots' => route('branch.menu.slots', $branch->menu_token, false)] : null));
             const WAYS = @js($ways ?: null), ICONS = @js($wayIcons);
             const WT = @js([
                 'order_n' => __('طلب رقم :n'), 'order_ref' => __('طلب :r'), 'active_1' => __('طلبك النشط'), 'active_n' => __('طلباتك النشطة (:n)'), 'view' => __('عرض'), 'when_at' => __('الموعد :t'),
@@ -958,6 +960,7 @@
                 'ready_in' => __('جاهز خلال :n دقيقة تقريبًا'), 'arrive_in' => __('يصل خلال :n دقيقة تقريبًا'), 'fee' => __('رسوم التوصيل'), 'free' => __('توصيل مجاني'), 'by_loc' => __('تُحسب بعد تحديد الموقع'), 'sub' => __('الأصناف'), 'total' => __('الإجمالي'),
                 'min' => __('الحد الأدنى لطلب التوصيل :m ⃁. أضف أصنافًا أخرى.'), 'loc' => __('حُدد موقعك ✓'), 'loc_err' => __('تعذّر تحديد الموقع. اكتب العنوان.'), 'pick_way' => __('اختر طريقة الطلب أولًا.'), 'choose' => __('اختر طريقة الطلب'),
                 'need' => __('أكمل: :f'), 'name' => __('الاسم'), 'phone' => __('الجوال'), 'car' => __('بيانات السيارة'), 'address' => __('العنوان'),
+                'day_none' => __('لا مواعيد متاحة في هذا اليوم. اختر يومًا آخر.'), 'day_upto' => __('الطلب المسبق حتى :d (:n)'), 'day_wait' => __('جارٍ تحميل المواعيد…'),
                 'closed' => __('المطعم مغلق الآن. أقرب موعد :t.'), 'closed_none' => __('المطعم مغلق الآن، ولا مواعيد متاحة قريبًا.'), 'when' => __('الموعد'), 'seating' => __('نوع الجلوس'), 'session' => __('الجلسة'),
                 'map' => __('موقعك على الخريطة'), 'out' => __('موقعك خارج نطاق التوصيل. اختر موقعًا آخر أو الاستلام.'), 'zone' => __('داخل نطاق التوصيل: :z'), 'sched' => __('مجدول :t'),
                 'pay_send' => __('متابعة إلى الدفع'), 'pay_now' => __('تدفع الآن، ويصل طلبك بعد إتمام الدفع.'), 'pay_none' => __('لا توجد طريقة دفع متاحة لهذا المبلغ. عدّل الطلب أو تواصل مع المطعم.'), 'pay_add' => __('أضف :x لتدفع ب:m (الحد الأدنى :min)'), 'pay_add_to' => __('أضف :x لتتاح :m (الحد الأدنى :min)'), 'pay_over' => __('طلبك أعلى من الحد الأقصى للدفع ب:m (:max)'),
@@ -1140,15 +1143,34 @@
                 const note = $('fWhenNote');
                 note.textContent = w && !w.now && w.timing !== 'scheduled' ? (w.next ? WT.closed.replace(':t', w.next) : WT.closed_none) : '';
                 note.classList.toggle('hidden', !note.textContent);
-                const day = $('fDay'), keep = day.value;
-                day.innerHTML = slots.map(d => `<option value="${esc(d.date)}">${esc(d.label)}</option>`).join('');
-                if (slots.some(d => d.date === keep)) day.value = keep;
+                // التقويم من أول يوم فيه موعد حتى آخر يوم يسمح به المطعم، والأيام الأولى محمّلة وما بعدها يُطلب بيومه
+                const day = $('fDay'), r = w?.range;
+                if (r) { day.min = r.min; day.max = r.max; }
+                if (!day.value || (r && (day.value < r.min || day.value > r.max))) day.value = slots[0]?.date || r?.min || '';
+                $('fDayNote').dataset.upto = r ? WT.day_upto.replace(':d', r.max.split('-').reverse().join('/')).replace(':n', r.ahead) : '';
                 paintTimes(w);
             }
+            const dayCache = {}, dayLoading = {};
+            function dayOf(w, date) {
+                return (w?.slots || []).find(x => x.date === date) || dayCache[way + '|' + date];
+            }
             function paintTimes(w) {
-                const d = (w?.slots || []).find(x => x.date === $('fDay').value), keep = $('fAt').value;
-                $('fAt').innerHTML = (d?.slots || []).map(x => `<option value="${esc(x.at)}">${esc(x.time)}</option>`).join('');
-                if (d?.slots.some(x => x.at === keep)) $('fAt').value = keep;
+                const date = $('fDay').value, keep = $('fAt').value, note = $('fDayNote');
+                let d = dayOf(w, date);
+                if (d === undefined && date && URL?.slots && w?.range && date >= w.range.min && date <= w.range.max) {
+                    // يوم بعد الأيام المحمّلة: مواعيده من الخادم مرة واحدة
+                    note.textContent = WT.day_wait; $('fAt').innerHTML = '';
+                    const k = way + '|' + date;
+                    if (dayLoading[k]) return; dayLoading[k] = 1;
+                    fetch(URL.slots + '?' + new URLSearchParams({way, date}), {headers: {Accept: 'application/json'}}).then(r => r.ok ? r.json() : {day: null})
+                        .then(j => { dayCache[k] = j.day || null; }).catch(() => { dayCache[k] = null; }).finally(() => { if ($('fDay').value === date) paintTimes(WAYS[way]); });
+                } else {
+                    d = d || null;
+                    $('fAt').innerHTML = (d?.slots || []).map(x => `<option value="${esc(x.at)}">${esc(x.time)}</option>`).join('');
+                    if (d?.slots.some(x => x.at === keep)) $('fAt').value = keep;
+                    note.textContent = [d ? d.label : (date ? WT.day_none : ''), note.dataset.upto].filter(Boolean).join(' · ');
+                    note.classList.toggle('text-rose-600', !d && !!date);
+                }
                 $('fAtBox').classList.toggle('hidden', !document.querySelector('[name=fWhen][value=scheduled]').checked);
             }
             $('fDay')?.addEventListener('change', () => paintTimes(WAYS[way]));

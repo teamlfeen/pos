@@ -92,7 +92,8 @@ class MenuOrderingOptionsTest extends TestCase
         $this->assertSame('both', $s['dine_in']['timing']);
         $this->assertSame(['model' => 'off', 'color' => 'optional', 'plate' => 'required', 'spot' => 'off'], $s['curbside']['fields']);
         $this->assertCount(1, $s['delivery']['zones']); // المضلع بنقطة واحدة يُهمل
-        $this->assertSame(['slot' => 60, 'days' => 1, 'lead' => 45, 'capacity' => 2, 'hours' => true], MenuOrdering::schedule($this->branch));
+        // الصيغة القديمة (days) تُحفظ مدة بالأيام (TAS-3637)
+        $this->assertSame(['slot' => 60, 'ahead' => 1, 'unit' => 'day', 'lead' => 45, 'capacity' => 2, 'hours' => true], MenuOrdering::schedule($this->branch));
         $this->assertSame('بوابة 3 — مجمع المطابخ', MenuOrdering::point($this->branch)['name']);
         $this->assertEqualsWithDelta(24.7, $this->branch->lat, 0.0001);
     }
@@ -205,6 +206,65 @@ class MenuOrderingOptionsTest extends TestCase
         $this->order(['method' => 'delivery', 'name' => 'ريم', 'phone' => '0551233333', 'address' => 'شارع', 'when' => 'scheduled', 'at' => '2026-12-01 16:00'])
             ->assertStatus(422)->assertJsonValidationErrors('at');
         $this->order(['method' => 'pickup', 'name' => 'ريم', 'phone' => '0551233333', 'when' => 'scheduled', 'at' => '2026-12-01 16:00'])->assertCreated();
+    }
+
+    public function test_merchant_sets_the_advance_limit_in_months_and_the_customer_picks_any_date_within_it(): void
+    {
+        // TAS-3637: شهران، والعميل يختار تاريخًا من التقويم؛ الأيام الأولى مع المنيو وما بعدها من /m/{token}/slots
+        $this->hours('10:00', '22:00');
+        $this->enable(['pickup' => ['on' => 1, 'minutes' => 20, 'timing' => 'both'], 'delivery' => ['on' => 1, 'timing' => 'now'],
+            'schedule' => ['slot' => 60, 'ahead' => 2, 'unit' => 'month', 'lead' => 30, 'capacity' => 1, 'hours' => 1]]);
+        $this->assertSame(['slot' => 60, 'ahead' => 2, 'unit' => 'month', 'lead' => 30, 'capacity' => 1, 'hours' => true], MenuOrdering::schedule($this->branch));
+        $this->assertSame('2027-02-01', MenuOrdering::lastDay($this->branch)->format('Y-m-d'));
+        $this->assertSame('شهران', MenuOrdering::aheadText($this->branch));
+        $this->assertCount(MenuOrdering::PRELOAD_DAYS + 1, MenuOrdering::slots($this->branch, 'pickup')); // اليوم + 7 أيام فقط
+        $this->assertSame(['min' => '2026-12-01', 'max' => '2027-02-01', 'ahead' => 'شهران'], MenuOrdering::forMenu($this->branch)['methods']['pickup']['range']);
+
+        $url = fn ($way, $date) => route('branch.menu.slots', [$this->branch->menu_token, 'way' => $way, 'date' => $date]);
+        $this->getJson($url('pickup', '2027-01-20'))->assertOk()->assertJsonPath('day.date', '2027-01-20')->assertJsonPath('day.slots.0.time', '10:00');
+        $this->getJson($url('pickup', '2027-02-02'))->assertOk()->assertJsonPath('day', null); // بعد الحد
+        $this->getJson($url('pickup', '2026-11-30'))->assertOk()->assertJsonPath('day', null); // أمس
+        $this->getJson($url('delivery', '2027-01-20'))->assertNotFound(); // فوري فقط
+        $this->getJson($url('pickup', '20-01-2027'))->assertStatus(422);
+
+        $base = ['method' => 'pickup', 'name' => 'هند', 'phone' => '0551235555', 'when' => 'scheduled'];
+        $this->order($base + ['at' => '2027-02-02 12:00'])->assertStatus(422)->assertJsonValidationErrors(['at' => 'الطلب المسبق متاح حتى 01/02/2027 (شهران)']);
+        $this->order($base + ['at' => '2027-01-20 23:00'])->assertStatus(422)->assertJsonValidationErrors('at'); // خارج الساعات
+        $id = $this->order($base + ['at' => '2027-01-20 12:00'])->assertCreated()->json('id');
+        // السعة بموعد الطلب البعيد نفسه
+        $this->order(['phone' => '0551236666'] + $base + ['at' => '2027-01-20 12:00'])->assertStatus(422)->assertJsonValidationErrors('at');
+        $this->assertNotContains('2027-01-20 12:00', collect($this->getJson($url('pickup', '2027-01-20'))->json('day.slots'))->pluck('at'));
+        $this->order(['phone' => '0551236666'] + $base + ['at' => '2027-02-01 21:00'])->assertCreated(); // آخر يوم مسموح
+
+        // يُحجز عند التأكيد ويصل المطبخ قبل موعده بمدة التحضير
+        $res = $this->accept($id);
+        $order = RestaurantOrder::findOrFail($res->json('order.id'));
+        $this->assertTrue($order->held);
+        $this->travelTo(Carbon::create(2027, 1, 20, 11, 41, 0, config('app.display_timezone')));
+        $this->artisan('restaurant:release-scheduled')->assertSuccessful();
+        $this->assertSame(1, KitchenTicket::where('restaurant_order_id', $order->id)->count());
+    }
+
+    public function test_advance_limit_in_days_and_a_year_and_the_settings_page(): void
+    {
+        $this->enable(['pickup' => ['on' => 1, 'timing' => 'scheduled'], 'schedule' => ['slot' => 30, 'ahead' => 3, 'unit' => 'day', 'lead' => 0, 'hours' => 0]]);
+        $this->assertSame('2026-12-04', MenuOrdering::lastDay($this->branch)->format('Y-m-d'));
+        $this->assertSame('3 أيام', MenuOrdering::aheadText($this->branch));
+        $this->assertCount(4, MenuOrdering::slots($this->branch, 'pickup'));
+        $base = ['method' => 'pickup', 'name' => 'هند', 'phone' => '0551237777', 'when' => 'scheduled'];
+        $this->order($base + ['at' => '2026-12-05 10:00'])->assertStatus(422)->assertJsonValidationErrors('at');
+        $this->order($base + ['at' => '2026-12-04 23:30'])->assertCreated();
+
+        $this->enable(['pickup' => ['on' => 1, 'timing' => 'scheduled'], 'schedule' => ['slot' => 30, 'ahead' => 1, 'unit' => 'year', 'lead' => 0, 'hours' => 0]]);
+        $this->assertSame(['ahead' => 1, 'unit' => 'year'], array_intersect_key(MenuOrdering::schedule($this->branch), array_flip(['ahead', 'unit'])));
+        $this->assertSame('2027-12-01', MenuOrdering::lastDay($this->branch)->format('Y-m-d'));
+        $this->assertSame('سنة', MenuOrdering::aheadText($this->branch));
+        $this->order($base + ['phone' => '0551238888', 'at' => '2027-11-30 09:00'])->assertCreated();
+        // الحد لكل وحدة: لا يتجاوز سنة
+        $this->actingAs($this->owner)->put(route('menu-settings.update', $this->branch), ['ordering' => ['schedule' => ['ahead' => 400, 'unit' => 'day']]])->assertSessionHasErrors('ordering.schedule.ahead');
+        $this->enable(['pickup' => ['on' => 1, 'timing' => 'scheduled'], 'schedule' => ['ahead' => 30, 'unit' => 'month']]);
+        $this->assertSame(12, MenuOrdering::schedule($this->branch->refresh())['ahead']);
+        $this->actingAs($this->owner)->get(route('menu-settings.index'))->assertOk()->assertSee('أقصى مدة للطلب المسبق')->assertSee('name="ordering[schedule][unit]"', false);
     }
 
     public function test_scheduled_only_method_requires_a_time(): void

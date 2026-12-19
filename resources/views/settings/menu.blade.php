@@ -273,8 +273,15 @@
                             </select>
                         </div>
                         <div>
-                            <label class="label" for="sDays">{{ __('أقصى أيام للحجز المسبق') }}</label>
-                            <input id="sDays" type="number" min="0" max="14" name="ordering[schedule][days]" class="input" dir="ltr" inputmode="numeric" value="{{ old('ordering.schedule.days', $sch['days']) }}">
+                            <label class="label" for="sAhead">{{ __('أقصى مدة للطلب المسبق') }}</label>
+                            {{-- عدد بوحدة: أيام أو أشهر أو سنة (TAS-3637)؛ 0 أيام = اليوم فقط --}}
+                            <div class="flex gap-2">
+                                <input id="sAhead" type="number" min="0" max="{{ \App\Services\MenuOrdering::AHEAD_UNITS[$sch['unit']] }}" name="ordering[schedule][ahead]" class="input w-20 shrink-0" dir="ltr" inputmode="numeric" value="{{ old('ordering.schedule.ahead', $sch['ahead']) }}">
+                                <select id="sUnit" name="ordering[schedule][unit]" class="input min-w-0 flex-1" aria-label="{{ __('الوحدة') }}">
+                                    @foreach (['day' => __('أيام'), 'month' => __('أشهر'), 'year' => __('سنة')] as $u => $t)<option value="{{ $u }}" data-max="{{ \App\Services\MenuOrdering::AHEAD_UNITS[$u] }}" @selected(old('ordering.schedule.unit', $sch['unit']) === $u)>{{ $t }}</option>@endforeach
+                                </select>
+                            </div>
+                            <p class="mt-1 text-xs text-slate-500">{{ __('يختار العميل التاريخ من التقويم حتى نهاية هذه المدة.') }}</p>
                         </div>
                         <div>
                             <label class="label" for="sLead">{{ __('مهلة التجهيز الدنيا (دقيقة)') }}</label>
@@ -418,6 +425,10 @@
                 i.addEventListener('input', show);
                 show();
             })();
+        </script>
+        <script>
+            // أقصى مدة للطلب المسبق: حد العدد يتبع الوحدة (366 يومًا، 12 شهرًا، سنة)
+            ((n, u) => { if (!n || !u) return; const sync = () => { const o = u.selectedOptions[0]; n.max = o.dataset.max; n.min = u.value === 'day' ? 0 : 1; if (+n.value > +n.max) n.value = n.max; if (+n.value < +n.min) n.value = n.min; }; u.addEventListener('change', sync); sync(); })(document.getElementById('sAhead'), document.getElementById('sUnit'));
         </script>
         <script>
             // نقطة الاستلام: حقولها تظهر وهي مفعّلة

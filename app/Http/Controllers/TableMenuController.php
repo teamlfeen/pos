@@ -180,6 +180,17 @@ class TableMenuController extends Controller
         ]);
     }
 
+    /** مواعيد يوم يختاره العميل من التقويم للطلب المجدول (TAS-3637): ما بعد أقصى مدة أو قبل اليوم يرجع بلا مواعيد */
+    public function branchSlots(Request $request, string $token): JsonResponse
+    {
+        $branch = $this->menuBranch($token);
+        $data = $request->validate(['way' => ['required', 'string'], 'date' => ['required', 'date_format:Y-m-d']]);
+        $s = MenuOrdering::settings($branch)[$data['way']] ?? null;
+        abort_unless($s && in_array($data['way'], MenuOrdering::enabled($branch), true) && ($s['timing'] ?? 'now') !== 'now' && RestaurantOrders::branchOn($branch), 404);
+
+        return response()->json(['day' => MenuOrdering::slots($branch, $data['way'], null, $data['date'])[0] ?? null]);
+    }
+
     /** الطلب جاهز: وصل المطبخ وكل تذاكره جاهزة أو قُدّمت، أو دُفع وأُغلق */
     public static function ready(TableRequest $r): bool
     {

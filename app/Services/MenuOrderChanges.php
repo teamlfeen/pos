@@ -134,8 +134,7 @@ class MenuOrderChanges
             $after = ['items' => $items, 'total' => round($total + $before['fee'], 2), 'fee' => $before['fee'], 'at' => $before['at'], 'time' => $before['time'],
                 'notes' => array_key_exists('notes', $data) ? (trim((string) $data['notes']) ?: null) : $before['notes']];
             if (! empty($data['at']) && $data['at'] !== $before['at']) {
-                $ok = collect(MenuOrdering::slots($req->branch, $req->service))->pluck('slots')->flatten(1)->pluck('at');
-                if (! $ok->contains($data['at'])) {
+                if (! MenuOrdering::slotOk($req->branch, $req->service, $data['at'])) {
                     throw ValidationException::withMessages(['at' => __('الموعد غير متاح. اختر موعدًا آخر من القائمة.')]);
                 }
                 $t = Carbon::createFromFormat('Y-m-d H:i', $data['at'], config('app.display_timezone'));
@@ -386,7 +385,7 @@ class MenuOrderChanges
 
         return [
             'key' => $req->public_id, 'ref' => MenuReceipt::ref($req), 'blocker' => self::blocker($req), 'current' => ['time' => self::when(((array) $req->contact)['at'] ?? null)] + self::snapshot($req),
-            'products' => $items, 'slots' => MenuOrdering::slots($req->branch, $req->service),
+            'products' => $items, 'slots' => MenuOrdering::slotsWith($req->branch, $req->service, ((array) $req->contact)['at'] ?? null),
             'open' => ($o = self::open($req)) ? self::payload($o) : null, 'paid' => MenuPayments::payment($req) !== null,
         ];
     }
@@ -405,7 +404,7 @@ class MenuOrderChanges
             'url' => route('branch.menu.change', [$token, $req->public_id], false),
             'until' => $can ? self::customerUntil($req)->tz($tz)->format('H:i') : null,
             'items' => $can ? array_values($req->items ?? []) : [], 'at' => ((array) $req->contact)['at'] ?? null,
-            'slots' => $can ? MenuOrdering::slots($req->branch, $req->service) : [],
+            'slots' => $can ? MenuOrdering::slotsWith($req->branch, $req->service, ((array) $req->contact)['at'] ?? null) : [],
             'history' => MenuOrderChange::where('table_request_id', $req->id)->whereIn('status', ['accepted', 'rejected'])->orderBy('id')->get()->map(fn ($c) => self::payload($c))->all(),
         ];
     }

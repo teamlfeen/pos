@@ -145,19 +145,55 @@ class MenuOrdering
         return $effective && $m !== 'guest' && ! StoreCustomers::enabled() ? 'guest' : $m;
     }
 
-    /** إعدادات الجدولة للفرع: طول النافذة، وأقصى أيام الحجز، والمهلة الدنيا، وسعة النافذة (0 = بلا حد)، والالتزام بساعات العمل */
+    /** وحدات أقصى مدة للطلب المسبق وحد كل منها (TAS-3637): حتى سنة */
+    public const AHEAD_UNITS = ['day' => 366, 'month' => 12, 'year' => 1];
+
+    /** الأيام التي تُرسل مواعيدها مع المنيو، وما بعدها يُطلب بيومه من /m/{token}/slots */
+    public const PRELOAD_DAYS = 7;
+
+    /**
+     * إعدادات الجدولة للفرع: طول النافذة، وأقصى مدة للطلب المسبق (ahead بوحدة unit: يوم أو شهر أو سنة؛ والقديم days بالأيام)،
+     * والمهلة الدنيا، وسعة النافذة (0 = بلا حد)، والالتزام بساعات العمل
+     */
     public static function schedule(Branch $branch): array
     {
         $s = (array) (($branch->menu_ordering ?? [])['schedule'] ?? []);
+        $unit = isset(self::AHEAD_UNITS[$s['unit'] ?? '']) ? $s['unit'] : 'day';
+        $ahead = (int) ($s['ahead'] ?? $s['days'] ?? 2);
 
         return [
             'slot' => in_array($v = (int) ($s['slot'] ?? 30), self::SLOTS, true) ? $v : 30,
-            'days' => max(0, min(14, (int) ($s['days'] ?? 2))),
+            'ahead' => max($unit === 'day' ? 0 : 1, min(self::AHEAD_UNITS[$unit], $ahead)), 'unit' => $unit,
             'lead' => max(0, min(1440, (int) ($s['lead'] ?? 30))),
             'capacity' => max(0, min(500, (int) ($s['capacity'] ?? 0))),
             'hours' => (bool) ($s['hours'] ?? true),
         ];
     }
+
+    /** آخر يوم يُقبل فيه موعد مجدول: اليوم + المدة (0 أيام = اليوم فقط) */
+    public static function lastDay(Branch $branch, ?Carbon $now = null): Carbon
+    {
+        $sch = self::schedule($branch);
+        $d = ($now ?? now())->copy()->tz(config('app.display_timezone'))->startOfDay();
+
+        return match ($sch['unit']) {
+            'month' => $d->addMonthsNoOverflow($sch['ahead']), 'year' => $d->addYearsNoOverflow($sch['ahead']), default => $d->addDays($sch['ahead']),
+        };
+    }
+
+    /** نص المدة للعميل والتاجر: «3 أيام» أو «شهران» أو «سنة» */
+    public static function aheadText(Branch $branch): string
+    {
+        $sch = self::schedule($branch);
+
+        return $sch['ahead'] === 0 ? __('اليوم فقط') : trans_choice(self::AHEAD_TEXT[$sch['unit']], $sch['ahead'], ['count' => $sch['ahead']]);
+    }
+
+    private const AHEAD_TEXT = [
+        'day' => '{1} يوم|{2} يومان|[3,10] :count أيام|[11,*] :count يومًا',
+        'month' => '{1} شهر|{2} شهران|[3,10] :count أشهر|[11,*] :count شهرًا',
+        'year' => '{1} سنة|[2,*] :count سنوات',
+    ];
 
     /** أقصى عدد لنقاط الاستلام في الفرع (TAS-3234) */
     public const MAX_POINTS = 10;
@@ -420,7 +456,9 @@ class MenuOrdering
             'ordering.delivery.area' => ['nullable', 'string', 'max:200'],
             'ordering.delivery.zones' => ['nullable', 'string', 'max:20000'], // JSON من محرر الخريطة
             'ordering.schedule.slot' => ['nullable', 'in:'.implode(',', self::SLOTS)],
-            'ordering.schedule.days' => ['nullable', 'integer', 'min:0', 'max:14'],
+            'ordering.schedule.days' => ['nullable', 'integer', 'min:0', 'max:14'], // الصيغة القديمة بالأيام
+            'ordering.schedule.ahead' => ['nullable', 'integer', 'min:0', 'max:'.max(self::AHEAD_UNITS)],
+            'ordering.schedule.unit' => ['nullable', 'in:'.implode(',', array_keys(self::AHEAD_UNITS))],
             'ordering.schedule.lead' => ['nullable', 'integer', 'min:0', 'max:1440'],
             'ordering.schedule.capacity' => ['nullable', 'integer', 'min:0', 'max:500'],
             'ordering.schedule.hours' => ['nullable', 'boolean'],
@@ -464,7 +502,13 @@ class MenuOrdering
         ];
         $sch = array_merge(self::schedule($branch), array_filter((array) ($in['schedule'] ?? []), fn ($v) => $v !== null && $v !== ''));
         $sch['hours'] = (bool) ($in['schedule']['hours'] ?? false);
-        $out['schedule'] = array_map('intval', array_intersect_key($sch, array_flip(['slot', 'days', 'lead', 'capacity']))) + ['hours' => $sch['hours']];
+        // أقصى مدة (TAS-3637): ahead بوحدته، والصيغة القديمة days تُقرأ أيامًا
+        if (! isset($in['schedule']['ahead']) && isset($in['schedule']['days']) && $in['schedule']['days'] !== '') {
+            [$sch['ahead'], $sch['unit']] = [(int) $in['schedule']['days'], 'day'];
+        }
+        $unit = isset(self::AHEAD_UNITS[$sch['unit'] ?? '']) ? $sch['unit'] : 'day';
+        $out['schedule'] = array_map('intval', array_intersect_key($sch, array_flip(['slot', 'lead', 'capacity'])))
+            + ['ahead' => max($unit === 'day' ? 0 : 1, min(self::AHEAD_UNITS[$unit], (int) $sch['ahead'])), 'unit' => $unit, 'hours' => $sch['hours']];
         // نقاط الاستلام (TAS-3234): القائمة من إعداد المنيو (points_sent يميّز القائمة الفارغة)، والصيغة القديمة (point) تعدّل النقطة الأولى
         $pts = ! empty($in['points_sent']) ? (array) ($in['points'] ?? []) : null;
         if ($pts === null && trim((string) ($in['point']['name'] ?? '')) !== '') {
@@ -496,7 +540,7 @@ class MenuOrdering
      *
      * @return list<array{date: string, label: string, slots: list<array{at: string, time: string}>}>
      */
-    public static function slots(Branch $branch, string $method, ?Carbon $now = null): array
+    public static function slots(Branch $branch, string $method, ?Carbon $now = null, ?string $date = null): array
     {
         $sch = self::schedule($branch);
         $tz = config('app.display_timezone');
@@ -506,8 +550,22 @@ class MenuOrdering
         $start = $now->copy()->addMinutes($lead)->second(0);
         $mins = $start->hour * 60 + $start->minute;
         $start->setTime(0, 0)->addMinutes((int) ceil($mins / $step) * $step);
-        $end = $now->copy()->startOfDay()->addDays($sch['days'] + 1);
-        $taken = $sch['capacity'] ? self::taken($branch) : [];
+        $last = self::lastDay($branch, $now);
+        // يوم واحد يختاره العميل من التقويم (TAS-3637)، وإلا الأيام الأولى فقط وما بعدها يُطلب بيومه
+        if ($date !== null) {
+            $day = rescue(fn () => Carbon::createFromFormat('!Y-m-d', $date, $tz), null, false);
+            if (! $day || $day->gt($last)) {
+                return [];
+            }
+            $start = $start->max($day);
+            $end = $day->copy()->addDay();
+        } else {
+            $end = $now->copy()->startOfDay()->addDays(self::PRELOAD_DAYS + 1)->min($last->copy()->addDay());
+        }
+        if ($start >= $end) {
+            return [];
+        }
+        $taken = $sch['capacity'] ? self::taken($branch, $start, $end) : [];
         $hoursOn = $sch['hours'] && BranchMenu::for($branch)['hours']['on'];
         $days = [];
         for ($t = $start->copy(), $n = 0; $t < $end && $n < 2000; $t->addMinutes($step), $n++) {
@@ -523,7 +581,42 @@ class MenuOrdering
             $days[$d]['slots'][] = ['at' => $at, 'time' => $t->format('H:i')];
         }
 
+        // لا مواعيد في الأيام الأولى (إجازة أو امتلاء): أقرب يوم بعدها خلال المدة (حتى 60 يومًا)
+        for ($d = $end->copy(), $i = 0; ! $days && $date === null && $d->lte($last) && $i < 60; $d->addDay(), $i++) {
+            $days = self::slots($branch, $method, $now, $d->format('Y-m-d'));
+        }
+
         return array_values($days);
+    }
+
+    /** الموعد من مواعيد يومه المتاحة (يُرفض ما بعد أقصى مدة، وما خارج الساعات، والنافذة الممتلئة) */
+    public static function slotOk(Branch $branch, string $method, ?string $at): bool
+    {
+        if (! is_string($at) || ! preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/', $at)) {
+            return false;
+        }
+
+        return collect(self::slots($branch, $method, null, substr($at, 0, 10)))->pluck('slots')->flatten(1)->pluck('at')->contains($at);
+    }
+
+    /** المواعيد الأولى، ومعها يوم موعد قائم بعدها (لتعديل طلب مجدول بعيد) */
+    public static function slotsWith(Branch $branch, string $method, ?string $at): array
+    {
+        $days = self::slots($branch, $method);
+        $d = $at ? substr($at, 0, 10) : null;
+        if ($d && ! collect($days)->contains('date', $d)) {
+            $days = array_merge($days, self::slots($branch, $method, null, $d));
+        }
+
+        return $days;
+    }
+
+    /** حدود التقويم للعميل: أول يوم فيه موعد وآخر يوم مسموح */
+    public static function range(Branch $branch, array $slots): array
+    {
+        $tz = config('app.display_timezone');
+
+        return ['min' => $slots[0]['date'] ?? now()->tz($tz)->format('Y-m-d'), 'max' => self::lastDay($branch)->format('Y-m-d'), 'ahead' => self::aheadText($branch)];
     }
 
     /** «اليوم» أو «غدًا» أو اسم اليوم وتاريخه */
@@ -538,10 +631,11 @@ class MenuOrdering
     }
 
     /** الطلبات المجدولة المعلّقة والمؤكدة في كل نافذة (للسعة) */
-    private static function taken(Branch $branch): array
+    private static function taken(Branch $branch, Carbon $from, Carbon $to): array
     {
+        // بموعد الطلب لا بتاريخ إنشائه: الطلب المسبق قد يُحجز قبل شهور (TAS-3637)
         return TableRequest::query()->where(['branch_id' => $branch->id, 'kind' => 'order'])->whereIn('status', ['pending', 'accepted'])
-            ->whereNotNull('service')->whereNotNull('contact->at')->where('created_at', '>=', now()->subDays(15))
+            ->whereNotNull('service')->where('contact->at', '>=', $from->format('Y-m-d H:i'))->where('contact->at', '<', $to->format('Y-m-d H:i'))
             ->get(['contact'])->countBy(fn ($r) => $r->contact['at'] ?? '')->all();
     }
 
@@ -569,7 +663,7 @@ class MenuOrdering
             $slots = $x['timing'] !== 'now' ? self::slots($branch, $m) : [];
             $methods[$m] = ['label' => self::label($branch, $m), 'minutes' => $x['minutes'], 'timing' => $x['timing'],
                 // الفوري متاح في ساعات العمل فقط، والمجدول متى وُجدت مواعيد
-                'now' => $x['timing'] !== 'scheduled' && $open, 'slots' => $slots, 'pay' => $mp->options($branch, $m, $x['pay'], $ready),
+                'now' => $x['timing'] !== 'scheduled' && $open, 'slots' => $slots, 'range' => $x['timing'] !== 'now' ? self::range($branch, $slots) : null, 'pay' => $mp->options($branch, $m, $x['pay'], $ready),
                 'next' => isset($slots[0]) ? $slots[0]['label'].' '.$slots[0]['slots'][0]['time'] : null,
             ] + match ($m) {
                 'dine_in' => ['seating' => array_map(fn ($k) => ['key' => $k, 'label' => __(self::SEATING[$k])], $x['seating']),
@@ -856,9 +950,10 @@ class MenuOrdering
         if ($s['timing'] === 'now') {
             throw ValidationException::withMessages(['at' => __('هذه الطريقة للطلب الفوري فقط.')]);
         }
-        $ok = collect(self::slots($branch, $method))->pluck('slots')->flatten(1)->pluck('at');
-        if (! $ok->contains($at)) {
-            throw ValidationException::withMessages(['at' => __('الموعد غير متاح. اختر موعدًا آخر من القائمة.')]);
+        if (! self::slotOk($branch, $method, $at)) {
+            throw ValidationException::withMessages(['at' => $at && substr($at, 0, 10) > self::lastDay($branch)->format('Y-m-d')
+                ? __('الطلب المسبق متاح حتى :d (:n). اختر تاريخًا أقرب.', ['d' => self::lastDay($branch)->format('d/m/Y'), 'n' => self::aheadText($branch)])
+                : __('الموعد غير متاح. اختر موعدًا آخر من القائمة.')]);
         }
 
         return Carbon::createFromFormat('Y-m-d H:i', $at, $tz);
