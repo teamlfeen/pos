@@ -527,7 +527,7 @@
 
     @if (session('status'))<div class="mx-auto mt-4 w-full max-w-none px-4 lg:px-8 2xl:px-12"><div class="rounded-xl border border-slate-200 bg-white p-3 text-sm dark:border-slate-800 dark:bg-slate-900">{{ session('status') }}</div></div>@endif
 
-    <main @class(['mx-auto w-full flex-1 px-4', 'max-w-none lg:px-8 2xl:px-12' => ! $fit, 'max-w-5xl' => $fit, 'py-6' => ! $embed, 'pt-4 pb-6' => $embed])>
+    <main @class(['mx-auto w-full max-w-none flex-1 px-4 lg:px-8 2xl:px-12', 'py-6' => ! $embed, 'pt-4 pb-6' => $embed])>
         @yield('content')
     </main>
 

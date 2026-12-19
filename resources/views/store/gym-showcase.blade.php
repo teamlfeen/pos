@@ -21,9 +21,11 @@
                     <p class="mt-1 text-sm text-slate-500">{{ __('لكل فئة باقاتها ومزاياها.') }}</p>
                 </div>
             </div>
-            <div class="-mx-4 mt-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-4">
+            {{-- الأعمدة بعدد الفئات فتملأ عرض الصفحة بلا خانة فارغة، والبطاقات أعرض حين تقل (طلب حسن 19/12) --}}
+            @php $catN = min(4, count($showcase)); @endphp
+            <div @class(['-mx-4 mt-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0', 'lg:grid-cols-3' => $catN === 3, 'lg:grid-cols-4' => $catN >= 4])>
                 @foreach ($showcase as $i => $c)
-                    <a href="#plans" data-cat-card="{{ $i }}" class="gp-card group relative block aspect-[4/5] w-[62%] shrink-0 snap-start overflow-hidden rounded-3xl bg-slate-900 text-white shadow-sm sm:w-auto">
+                    <a href="#plans" data-cat-card="{{ $i }}" @class(['gp-card group relative block aspect-[4/5] w-[62%] shrink-0 snap-start overflow-hidden rounded-3xl bg-slate-900 text-white shadow-sm sm:w-auto', 'lg:aspect-[4/3]' => $catN <= 3])>
                         @if ($src = $img($c['image']))
                             <img src="{{ $src }}" alt="{{ $c['name'] }}" loading="lazy" class="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105">
                         @else

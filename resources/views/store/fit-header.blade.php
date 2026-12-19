@@ -13,7 +13,7 @@
     ];
 @endphp
 <header class="app-top sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95" data-fit-header>
-    <div class="mx-auto flex h-16 max-w-5xl items-center gap-3 px-4">
+    <div class="flex h-16 w-full items-center gap-3 px-4 lg:px-8 2xl:px-12">
         <a href="{{ $pr('membership') }}" class="flex min-w-0 items-center gap-2.5">
             @if ($pLogo)
                 <img src="{{ $pLogo }}" alt="" @class(['logo-img size-10 shrink-0 rounded-xl object-contain', 'logo-mono' => $est->logoMono()])>

@@ -27,7 +27,8 @@
                 @if ($cover)<img src="{{ $cover }}" alt="" class="absolute inset-0 h-full w-full object-cover">@endif
                 <span class="absolute inset-0 bg-gradient-to-t from-black/95 via-black/60 to-black/20 sm:bg-gradient-to-l rtl:sm:bg-gradient-to-r sm:from-black/10 sm:via-black/60 sm:to-black/95"></span>
                 <span class="gp-glow absolute inset-0 opacity-70"></span>
-                <div @class(['relative w-full p-6 sm:p-10', 'mx-auto max-w-5xl' => $full])>
+                {{-- بعرض الصفحة كالشريط العلوي (طلب حسن 19/12)، فيبدأ النص من حافته لا من عمود في الوسط --}}
+                <div @class(['relative w-full', 'p-6 sm:p-10' => ! $full, 'px-4 py-10 lg:px-8 2xl:px-12' => $full])>
                     <span class="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-3 py-1 text-xs font-semibold backdrop-blur">
                         <span class="size-1.5 rounded-full bg-[var(--gp-a)] dark:bg-white"></span>{{ $store->title() }}
                     </span>
