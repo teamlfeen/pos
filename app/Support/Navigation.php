@@ -13,8 +13,14 @@ use App\Services\DiningLayout;
  */
 class Navigation
 {
-    /** @return array<string, list<array>> */
-    public static function groups(User $u, bool $inSettings): array
+    /** كل شاشات القائمة الرئيسية والإعدادات، الظاهرة منها والمخفية عن المستخدم @return array<string, true> */
+    public static function allRoutes(User $u): array
+    {
+        return collect([...array_values(self::items($u, false)), ...array_values(self::items($u, true))])->flatten(1)->pluck(0)->filter()->flip()->map(fn () => true)->all();
+    }
+
+    /** روابط القائمة قبل التصفية: [route, label, icon, visible, params?] @return array<string, list<array>> */
+    private static function items(User $u, bool $inSettings): array
     {
         $cars = Vehicles::on($u->establishment); // قسم السيارات لمعرض السيارات (TAS-2931)
         $gifts = Gifting::on($u->establishment); // محل الهدايا والورد (TAS-2934)
@@ -224,6 +230,14 @@ class Navigation
                 ['hr.payroll', 'مسيرات الرواتب', 'M3 6h18v12H3zM3 10h18M7 15h3', $u->can('hr-payroll')],
             ],
         ];
+
+        return $groups;
+    }
+
+    /** @return array<string, list<array>> */
+    public static function groups(User $u, bool $inSettings): array
+    {
+        $groups = self::items($u, $inSettings);
         // بوابة لفين الطبي (TAS-3064): قائمتها أقسام الطبي والمختبر والمواعيد وحدها، وحين يكون لها نطاق يخرج القسم الطبي والمختبر من قائمة pos
         if (! $inSettings && Brand::host('med')) {
             $groups = Brand::onMed() ? array_filter(array_map(fn ($g) => $groups[$g] ?? null, array_combine(Brand::MED_GROUPS, Brand::MED_GROUPS)))

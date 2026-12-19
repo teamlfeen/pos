@@ -63,6 +63,7 @@ use App\Http\Controllers\GiftCardController;
 use App\Http\Controllers\GiftingController;
 use App\Http\Controllers\GymController;
 use App\Http\Controllers\GymPlanController;
+use App\Http\Controllers\HelpPanelController;
 use App\Http\Controllers\HrController;
 use App\Http\Controllers\IconSearchController;
 use App\Http\Controllers\InboxController;
@@ -1027,6 +1028,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/preferences', [UserPreferenceController::class, 'show'])->name('preferences');
     Route::put('/preferences', [UserPreferenceController::class, 'update'])->name('preferences.update');
     Route::post('/me/preferences', [UserPreferenceController::class, 'patch'])->middleware('throttle:60,1')->name('me.preferences');
+    // محتوى لوحة «تحتاج مساعدة؟» العائمة (TAS-3634): كل قسم فيها يتبع صلاحيات المستخدم وقائمته
+    Route::get('/me/help', HelpPanelController::class)->middleware('throttle:60,1')->name('me.help');
     // «حسابي» (TAS-3051): البريد والجوال برمز تحقق، وكلمة المرور بالحالية، والخروج من الأجهزة الأخرى، وسجل التغييرات
     Route::controller(AccountController::class)->prefix('me/account')->name('me.account')->group(function () {
         Route::get('/', 'show')->name('');

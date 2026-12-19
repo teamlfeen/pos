@@ -7,11 +7,13 @@ use App\Models\Conversation;
 use App\Models\McpChange;
 use App\Models\McpGrant;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
 
 /**
  * زر «تحتاج مساعدة؟» العائم (TAS-3634): شرح النظام من مواضيع Explain نفسها التي يقرؤها المساعد الذكي (وشرح الشاشة الحالية أولًا)،
  * وحالة المساعد الذكي وتغييراته المنتظرة، ومحادثات الدعم المفتوحة مع فريق المنصة. كل قسم يظهر حسب صلاحية المستخدم.
+ * الصفحة ترسم الزر وشارته فقط، ومحتوى اللوحة يُحمَّل عند فتحها أول مرة (me.help) فلا يزيد استعلامات كل صفحة ولا حجمها.
  */
 class HelpPanel
 {
@@ -23,12 +25,30 @@ class HelpPanel
         return $u && $u->establishment_id && UserPrefs::value($u, 'help_fab') && ! request()->routeIs(...self::HIDDEN_ON);
     }
 
-    public static function for(User $u): array
+    /** ما ينتظر المستخدم على الزر: تغييرات المساعد المنتظرة ورسائل الدعم غير المقروءة (كاش قصير، فلا يكلّف كل صفحة استعلامين) */
+    public static function badge(User $u): int
     {
-        $current = self::currentTopic(Route::currentRouteName());
-        $topics = collect(Explain::TOPICS)->map(function ($t, $key) use ($u) {
+        return (int) Cache::remember('help-badge:'.$u->id, 30, function () use ($u) {
+            $est = $u->establishment_id;
+
+            return ($u->canRoute('ai-assistants.index') ? McpChange::where('establishment_id', $est)->where('status', 'pending')->count() : 0)
+                + ($u->canRoute('support.index') ? (int) Conversation::where('establishment_id', $est)->where('channel', 'support')->where('status', 'open')->sum('merchant_unread') : 0);
+        });
+    }
+
+    /**
+     * محتوى اللوحة لشاشة $route. شرح الشاشات يتبع قائمة المستخدم نفسها: الموضوع الذي شاشته في القائمة يُعرض برابطها،
+     * والذي أُخفيت شاشته عنه (إضافة موقوفة، أو صلاحية، أو نوع النشاط) لا يُعرض، والعام الذي لا شاشة له في القائمة يبقى بلا رابط.
+     */
+    public static function for(User $u, ?string $route = null): array
+    {
+        $current = self::currentTopic($route);
+        $menu = collect(Navigation::groups($u, false))->when($u->can('settings-area'), fn ($c) => $c->merge(Navigation::groups($u, true)))
+            ->flatten(1)->pluck(0)->filter()->flip();
+        $hidden = collect(Navigation::allRoutes($u))->diffKeys($menu);
+        $topics = collect(Explain::TOPICS)->reject(fn ($t) => $hidden->has($t[1]))->map(function ($t, $key) use ($u, $menu) {
             [$title, $route, $text] = $t;
-            $url = Route::has($route) && $u->canRoute($route) ? route($route) : null;
+            $url = $menu->has($route) || (Route::has($route) && $u->canRoute($route) && Addons::routeOn($u->establishment, $route)) ? route($route) : null;
 
             return ['key' => $key, 'title' => __($title), 'text' => __($text), 'url' => $url];
         })->values();

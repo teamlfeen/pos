@@ -21814,5 +21814,6 @@
     "زر «تحتاج مساعدة؟» العائم": "Floating “Need help?” button",
     "في زاوية الشاشة: شرح الشاشة الحالية، والمساعد الذكي، ومحادثة الدعم. لا يظهر في نقطة البيع.": "In the corner of the screen: help for the current screen, the smart assistant and support chat. Hidden on the point of sale.",
     "{1} مربوط بمساعد واحد.|{2} مربوط بمساعدَين.|[3,10] مربوط بـ :count مساعدات.|[11,*] مربوط بـ :count مساعدًا.": "{1} Connected to one assistant.|[2,*] Connected to :count assistants.",
-    "راجع ما ينتظر موافقتك وما نفّذه.": "Review what awaits your approval and what it did."
+    "راجع ما ينتظر موافقتك وما نفّذه.": "Review what awaits your approval and what it did.",
+    "تعذّر تحميل المساعدة. أغلق اللوحة وافتحها مرة أخرى.": "Couldn't load help. Close the panel and open it again."
 }
