@@ -100,7 +100,7 @@
 
 | القسم | ما يشمله | الأدوات الجديدة |
 |---|---|---|
-| `dashboard` | ملخص المبيعات والتقارير وملخص اليوم والتذكيرات | `list_reports`، `run_report` (أي تقرير من `ReportController::REPORTS` بصلاحيات من ربط، حتى 500 صف)، `daily_brief`، `list_reminders`، `save_reminder` (بالتعديل: إنشاء وتعديل وdone وdelete عبر سجل التعديلات بتراجع وموافقة، جدول `merchant_reminders`؛ المتأخر أول الأولويات في `daily_brief`) |
+| `dashboard` | ملخص المبيعات والتقارير وملخص اليوم والتذكيرات | `list_reports`، `run_report` (أي تقرير من `ReportController::REPORTS` بصلاحيات من ربط، حتى 500 صف)، `daily_brief`، `list_reminders`، `save_reminder` (بالتعديل: إنشاء وتعديل وdone وdelete عبر سجل التعديلات بتراجع وموافقة، جدول `merchant_reminders`؛ المتأخر أول الأولويات في `daily_brief`، والتاريخ بلا وقت تذكير طوال اليوم `all_day`). قالب «مدير المتجر» صار `dashboard=write` للروابط الجديدة فقط، والروابط القديمة لا تظهر فيها `save_reminder` حتى يرفع المالك صلاحية «اللوحة» إلى التعديل |
 | `catalog` | المنتجات والتصنيفات والأسعار ونماذج الطلب والرقمي والسيارات | `update_prices` (أسعار محددة، أو نسبة لتصنيف وفروعه مع تقريب؛ هدف `prices`) |
 | `inventory` | الأرصدة والنواقص | `get_stock` (الكمية والمتاح بعد الحجز وحد إعادة الطلب)، `set_reorder_levels` (هدف `reorder_levels`)، `get_alternatives` (بدائل منتج متوفرة: المحددة والجنيسة والمقترحة، أو البحث بالمادة الفعالة)، و`set_alternatives` (صلاحية catalog.write، TAS-2980). الكميات لا تُعدَّل من المساعد |
 | `menu` | منيو الفروع وتصميمه | الأدوات القائمة (`get/update_branch_menu`، `get/update_menu_design`) |

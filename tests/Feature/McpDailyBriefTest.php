@@ -81,7 +81,8 @@ class McpDailyBriefTest extends TestCase
     /** صنف نفد (الكمية صفر وحد إعادة الطلب 5) في أول موقع للمنشأة */
     private function outOfStock(int $establishmentId, string $name): Product
     {
-        $row = DB::table('stock_levels as s')->join('products as p', 'p.id', '=', 's.product_id')->where('p.establishment_id', $establishmentId)->select('s.location_id', 's.product_id')->first();
+        $row = DB::table('stock_levels as s')->join('products as p', 'p.id', '=', 's.product_id')->where('p.establishment_id', $establishmentId)
+            ->whereNull('p.deleted_at')->where('p.type', 'stock')->where('p.is_active', true)->where('p.name', 'not like', 'صنف %')->select('s.location_id', 's.product_id')->first();
         DB::table('stock_levels')->where(['location_id' => $row->location_id, 'product_id' => $row->product_id])->update(['quantity' => 0, 'reorder_level' => 5]);
         Product::withTemplates()->whereKey($row->product_id)->update(['name' => $name]);
 
@@ -228,6 +229,53 @@ class McpDailyBriefTest extends TestCase
         $this->setAccess($grant, ['dashboard' => 'write']);
         $this->assertTrue($this->tool($token, 'save_reminder', ['reminder' => $foreign->public_id, 'done' => true])['error']);
         $this->assertNull($foreign->fresh()->done_at);
+    }
+
+    public function test_a_date_only_reminder_lasts_the_whole_day_and_many_overdue_ones_fold_into_one_priority(): void
+    {
+        [$token, $grant] = $this->connect($this->owner);
+        $this->setAccess($grant, ['dashboard' => 'write']);
+        $tz = config('app.display_timezone');
+        $made = $this->tool($token, 'save_reminder', ['title' => 'جرد الثلاجة', 'due_at' => now($tz)->toDateString()])['data'];
+        $this->assertSame(now($tz)->toDateString(), $made['reminder']['due_at']);
+        $this->assertTrue($made['reminder']['all_day']);
+        $this->assertFalse($made['reminder']['overdue']);
+        $brief = $this->brief($token);
+        $this->assertSame([], $brief['reminders']['overdue']);
+        $this->assertSame(['جرد الثلاجة'], array_column($brief['reminders']['today'], 'title'));
+
+        // بعد انقضاء يومه فقط يصير متأخرًا
+        $est = $this->owner->establishment_id;
+        MerchantReminder::create(['establishment_id' => $est, 'title' => 'تذكير الأمس', 'due_at' => now($tz)->subDay()->endOfDay()]);
+        $this->assertSame(['تذكير الأمس'], array_column($this->brief($token)['reminders']['overdue'], 'title'));
+        MerchantReminder::where('title', 'تذكير الأمس')->delete();
+
+        foreach (range(1, 5) as $i) {
+            MerchantReminder::create(['establishment_id' => $est, 'title' => "متأخر $i", 'due_at' => now()->subHours(10 - $i)]);
+        }
+        $brief = $this->brief($token);
+        $this->assertCount(5, $brief['reminders']['overdue']);
+        $titles = array_column($brief['priorities'], 'title');
+        $this->assertSame(['متأخر 1', 'متأخر 2', 'متأخر 3', 'تذكيرات متأخرة أخرى'], array_slice($titles, 0, 4));
+        $this->assertNotContains('متأخر 4', $titles);
+        $this->assertSame('list_reminders', $brief['priorities'][3]['tool']);
+    }
+
+    public function test_stock_shortages_skip_deleted_inactive_and_service_products_like_the_dashboard_alert(): void
+    {
+        [$token] = $this->connect($this->owner);
+        $est = $this->owner->establishment_id;
+        $gone = $this->outOfStock($est, 'صنف محذوف نافد');
+        $gone->delete();
+        $this->outOfStock($est, 'صنف موقوف نافد')->forceFill(['is_active' => false])->save();
+        $this->outOfStock($est, 'صنف نافد فعلًا');
+        $brief = $this->brief($token);
+        $names = array_column($brief['stock']['items'], 'name');
+        $this->assertContains('صنف نافد فعلًا', $names);
+        $this->assertNotContains('صنف محذوف نافد', $names);
+        $this->assertNotContains('صنف موقوف نافد', $names);
+        $json = json_encode($brief, JSON_UNESCAPED_UNICODE);
+        $this->assertStringNotContainsString('صنف محذوف نافد', $json);
     }
 
     public function test_explain_answers_from_fixed_texts_and_offers_only_the_tools_this_connection_has(): void

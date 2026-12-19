@@ -129,11 +129,11 @@ class Tools
             'dashboard_summary' => ['dashboard.read', true, 'ملخص المبيعات (الصافي وعدد الفواتير ومتوسطها) وطلبات المتجر الجديدة والأكثر مبيعًا لفترة.',
                 ['period' => ['type' => 'string', 'enum' => ['today', 'week', 'month']]], []],
             'daily_brief' => ['dashboard.read', true, 'ملخص يوم التاجر وأولوياته: المبيعات حتى الآن مقارنةً بالأمس وبنفس اليوم من الأسبوع الماضي حتى الساعة نفسها، والطلبات النشطة وأقدم طلب جديد، والنواقص، والعروض القريبة من الانتهاء، والتعديلات المنتظرة لموافقته. ومعها priorities مرتبة «ماذا أفعل اليوم» [{urgency high|medium|low, title, why, tool}]، وtool الأداة التي تنفّذ البند أو تفصّله (null إن لم تكن متاحة لهذا الربط). ابدأ بها حين يسأل التاجر عن يومه.', [], []],
-            'list_reminders' => ['dashboard.read', true, 'تذكيرات التاجر: العنوان والملاحظات والموعد (بتوقيت المنشأة) والأولوية، وoverdue للمتأخر. status: open (الافتراضي، المفتوحة بالموعد الأقرب) أو done أو all.',
+            'list_reminders' => ['dashboard.read', true, 'تذكيرات التاجر: العنوان والملاحظات والموعد (بتوقيت المنشأة) والأولوية، وoverdue للمتأخر، وall_day للتذكير بتاريخ بلا وقت. status: open (الافتراضي، المفتوحة بالموعد الأقرب) أو done أو all.',
                 ['status' => ['type' => 'string', 'enum' => ['open', 'done', 'all']]], []],
             'save_reminder' => ['dashboard.write', false, 'ينشئ تذكيرًا للتاجر أو يعدّله (reminder للتعديل، والمرسل فقط يتغير): title، وnotes، وdue_at (تاريخ أو تاريخ ووقت بتوقيت المنشأة، null بلا موعد)، وpriority (high|medium|low). done=true يعلّمه منجزًا وfalse يعيد فتحه، وdelete=true يحذفه. يظهر المتأخر وتذكيرات اليوم في daily_brief. dry_run متاح.',
                 ['reminder' => ['type' => 'string', 'description' => 'معرّف التذكير من list_reminders'], 'title' => ['type' => 'string', 'maxLength' => 160], 'notes' => ['type' => ['string', 'null']],
-                    'due_at' => ['type' => ['string', 'null'], 'description' => 'YYYY-MM-DD أو YYYY-MM-DD HH:MM'], 'priority' => ['type' => 'string', 'enum' => array_keys(MerchantReminder::PRIORITIES)],
+                    'due_at' => ['type' => ['string', 'null'], 'description' => 'YYYY-MM-DD (طوال اليوم، لا يتأخر إلا بعد انقضائه) أو YYYY-MM-DD HH:MM'], 'priority' => ['type' => 'string', 'enum' => array_keys(MerchantReminder::PRIORITIES)],
                     'done' => ['type' => 'boolean'], 'delete' => ['type' => 'boolean'], 'dry_run' => ['type' => 'boolean'], 'summary' => ['type' => 'string']], []],
             'explain' => [null, true, 'يشرح شاشة أو مصطلحًا في النظام من نص ثابت معتمد: العنوان والشرح ورابط الشاشة والأدوات المتاحة منه. بلا topic يعيد قائمة المواضيع. اشرح للتاجر منه ولا تخمّن.',
                 ['topic' => ['type' => 'string', 'enum' => array_keys(Explain::TOPICS)]], []],
@@ -534,7 +534,7 @@ class Tools
 
         if ($can('inventory')) {
             $low = DB::table('stock_levels as s')->join('products as p', 'p.id', '=', 's.product_id')->join('locations as l', 'l.id', '=', 's.location_id')
-                ->where('p.establishment_id', $est)->whereNull('l.deleted_at')->where('s.reorder_level', '>', 0)->whereColumn('s.quantity', '<=', 's.reorder_level');
+                ->where('p.establishment_id', $est)->whereNull('l.deleted_at')->whereNull('p.deleted_at')->where('p.type', 'stock')->where('p.is_active', true)->where('s.reorder_level', '>', 0)->whereColumn('s.quantity', '<=', 's.reorder_level');
             $outCount = (clone $low)->where('s.quantity', '<=', 0)->count();
             $lowCount = (clone $low)->count();
             $out['stock'] = ['low' => $lowCount, 'out' => $outCount,
@@ -563,11 +563,15 @@ class Tools
         $open = MerchantReminder::where('establishment_id', $est)->whereNull('done_at')->whereNotNull('due_at')->where('due_at', '<', $start->copy()->addDay()->setTimezone(config('app.timezone')))->orderBy('due_at')->get();
         [$late, $due] = $open->partition(fn (MerchantReminder $r) => $r->overdue());
         $out['reminders'] = ['overdue' => $late->map(fn ($r) => $this->reminderOut($r))->values()->all(), 'today' => $due->map(fn ($r) => $this->reminderOut($r))->values()->all()];
-        foreach ($late as $r) {
-            $add(1, 'high', $r->title, __('تذكير متأخر منذ :at.', ['at' => $r->due_at->copy()->setTimezone($tz)->format('Y-m-d H:i')]), $tool('save_reminder'));
+        // أول ثلاثة متأخرة بنود مستقلة، والباقي بند واحد حتى لا تُغرق الأولويات
+        foreach ($late->take(3) as $r) {
+            $add(1, 'high', $r->title, __('تذكير متأخر منذ :at.', ['at' => $r->due_at->copy()->setTimezone($tz)->format($r->allDay() ? 'Y-m-d' : 'Y-m-d H:i')]), $tool('save_reminder'));
+        }
+        if ($late->count() > 3) {
+            $add(1, 'high', __('تذكيرات متأخرة أخرى'), __('و:n تذكيرات متأخرة أخرى.', ['n' => $late->count() - 3]), $tool('list_reminders'));
         }
         foreach ($due as $r) {
-            $add(7, $r->priority === 'high' ? 'medium' : 'low', $r->title, __('تذكير اليوم الساعة :time.', ['time' => $r->due_at->copy()->setTimezone($tz)->format('H:i')]), $tool('save_reminder'));
+            $add(7, $r->priority === 'high' ? 'medium' : 'low', $r->title, $r->allDay() ? __('تذكير اليوم.') : __('تذكير اليوم الساعة :time.', ['time' => $r->due_at->copy()->setTimezone($tz)->format('H:i')]), $tool('save_reminder'));
         }
 
         $pending = McpChange::where('establishment_id', $est)->where('status', 'pending')->count();
@@ -587,7 +591,7 @@ class Tools
 
     private function reminderOut(MerchantReminder $r): array
     {
-        return ['id' => $r->public_id, 'title' => $r->title, 'notes' => $r->notes, 'due_at' => $r->due_at?->copy()->setTimezone(config('app.display_timezone'))->format('Y-m-d H:i'),
+        return ['id' => $r->public_id, 'title' => $r->title, 'notes' => $r->notes, 'due_at' => $r->due_at?->copy()->setTimezone(config('app.display_timezone'))->format($r->allDay() ? 'Y-m-d' : 'Y-m-d H:i'), 'all_day' => $r->allDay(),
             'priority' => $r->priority, 'done' => (bool) $r->done_at, 'overdue' => $r->overdue()];
     }
 
@@ -620,7 +624,9 @@ class Tools
             'due_at' => ['sometimes', 'nullable', 'date'], 'priority' => ['sometimes', Rule::in(array_keys(MerchantReminder::PRIORITIES))], 'done' => ['sometimes', 'boolean']]);
         $stamp = fn ($t) => $t->setTimezone(config('app.timezone'))->format('Y-m-d H:i:s');
         if (array_key_exists('due_at', $d)) {
-            $d['due_at'] = $d['due_at'] === null ? null : $stamp(Carbon::parse($d['due_at'], config('app.display_timezone')));
+            $at = $d['due_at'] === null ? null : Carbon::parse($d['due_at'], config('app.display_timezone'));
+            // التاريخ بلا وقت يُحفظ نهاية اليوم، فـ«ذكّرني غدًا» لا يظهر متأخرًا من أول دقيقة فيه
+            $d['due_at'] = $at ? $stamp(preg_match('/^\d{4}-\d{2}-\d{2}$/', trim((string) $a['due_at'])) ? $at->endOfDay() : $at) : null;
         }
         if (array_key_exists('done', $d)) {
             $d['done_at'] = $d['done'] ? ($rem?->done_at ? $rem->getRawOriginal('done_at') : $stamp(now())) : null;

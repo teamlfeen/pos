@@ -21679,5 +21679,8 @@
     "موضوع غير معروف. استدعِ explain بلا topic لترى المواضيع.": "Unknown topic. Call explain without a topic to see the topics.",
     "وإذا سأل عن شاشة أو مصطلح في النظام، فاشرح له من explain ولا تخمّن.": "When they ask about a screen or term in the system, explain it from explain rather than guessing.",
     "«:name» ليست لديه صلاحية البيع.": "“:name” has no permission to sell.",
-    "«:name» لا يعمل على هذا الصندوق.": "“:name” does not work on this register."
+    "«:name» لا يعمل على هذا الصندوق.": "“:name” does not work on this register.",
+    "تذكيرات متأخرة أخرى": "Other overdue reminders",
+    "و:n تذكيرات متأخرة أخرى.": "And :n more overdue reminders.",
+    "تذكير اليوم.": "Reminder for today."
 }

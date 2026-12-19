@@ -24,4 +24,10 @@ class MerchantReminder extends Model
     {
         return ! $this->done_at && $this->due_at && $this->due_at->lt(now());
     }
+
+    /** تذكير بتاريخ بلا وقت: يُحفظ نهاية اليوم بتوقيت المنشأة، فلا يتأخر إلا بعد انقضاء يومه */
+    public function allDay(): bool
+    {
+        return $this->due_at && $this->due_at->copy()->setTimezone(config('app.display_timezone'))->format('H:i:s') === '23:59:59';
+    }
 }
