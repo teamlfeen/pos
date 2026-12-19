@@ -187,6 +187,6 @@
         @endif
     })();
 </script>
-@unless ($embed ?? false)<x-made-with-lfeen :est="$est" :cta="false" type="restaurant" class="text-slate-500" />@endunless
+@unless ($embed ?? false)<x-made-with-lfeen :est="$est" menu type="restaurant" class="text-slate-500" />@endunless
 </body>
 </html>

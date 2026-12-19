@@ -46,6 +46,7 @@ class MadeWithLfeenTest extends TestCase
         $this->get(route('store.show', $store->slug))->assertOk()
             ->assertSee('data-made-with-lfeen', false)
             ->assertSee('صُنع بحب في')
+            ->assertSee('أنشئ متجرك')->assertDontSee('أنشئ منيوك')
             ->assertSee(e(MadeWithLfeen::url($this->est)), false);
     }
 
