@@ -27,6 +27,7 @@ class UserPrefs
         'bell_hide' => [],               // مجموعات التنبيهات المخفية من الجرس (BELL_GROUPS)
         'bell_sound' => false,           // صوت عند زيادة التنبيهات
         'home' => 'dashboard',           // الصفحة بعد الدخول (HOMES)
+        'help_fab' => true,              // زر «تحتاج مساعدة؟» العائم (TAS-3634)
     ];
 
     public const CHOICES = [
@@ -41,7 +42,7 @@ class UserPrefs
         'pos_auto_print' => ['register', 'on', 'off'],
     ];
 
-    public const BOOLS = ['nav_collapsed', 'nav_pos_collapse', 'pos_sounds', 'bell_sound'];
+    public const BOOLS = ['nav_collapsed', 'nav_pos_collapse', 'pos_sounds', 'bell_sound', 'help_fab'];
 
     /** مجموعات تنبيهات الجرس: [التسمية، مفاتيح Alerts] */
     public const BELL_GROUPS = [

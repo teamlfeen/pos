@@ -58,7 +58,7 @@ class UserPreferenceController extends Controller
     public function patch(Request $request): Response
     {
         $u = $request->user();
-        $data = $request->validate(array_intersect_key($this->rules($u, false), array_flip(['theme', 'nav_collapsed'])));
+        $data = $request->validate(array_intersect_key($this->rules($u, false), array_flip(['theme', 'nav_collapsed', 'help_fab'])));
         abort_if($data === [], 422);
         UserPrefs::save($u, $this->cast($data));
 
@@ -73,7 +73,7 @@ class UserPreferenceController extends Controller
             $rules[$k] = [$req, Rule::in($vals)];
         }
         foreach (UserPrefs::BOOLS as $k) {
-            $rules[$k] = [$req, 'boolean'];
+            $rules[$k] = [$k === 'help_fab' ? 'sometimes' : $req, 'boolean']; // جديد (TAS-3634): صفحة تفضيلات مفتوحة قبله تُحفظ بدونه
         }
 
         return $rules + [

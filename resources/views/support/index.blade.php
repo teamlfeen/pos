@@ -47,4 +47,8 @@
         <div class="sm:col-span-2"><label class="label" for="tk-files">{{ __('مرفقات (اختياري)') }}</label><input id="tk-files" type="file" name="files[]" multiple accept=".jpg,.jpeg,.png,.webp,.pdf" class="input">
             <p class="mt-1 text-xs text-slate-500">{{ __('صور أو PDF، حتى :n ملفات و:mb ميجابايت لكل ملف', ['n' => Messaging::MAX_FILES, 'mb' => 5]) }}</p></div>
     </x-form-dialog>
+    @can('support.create')
+        {{-- من زر المساعدة العائم (TAS-3634): ‎/support#new يفتح نافذة التذكرة مباشرة --}}
+        <script>if (location.hash === '#new') addEventListener('DOMContentLoaded', () => { history.replaceState(null, '', location.pathname + location.search); openForm('dlg-ticket'); });</script>
+    @endcan
 </x-layouts.app>

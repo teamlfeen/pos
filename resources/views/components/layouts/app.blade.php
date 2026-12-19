@@ -351,6 +351,9 @@
 @include('partials.open-form')
 @include('partials.iban-hint')
 @include('partials.install-app')
+@if (\App\Support\HelpPanel::visible(auth()->user()))
+    @include('partials.help-fab')
+@endif
 <script>
     // التطبيق المثبّت (TAS-3446، public/sw.js): عامل خفيف لصفحة «لا يوجد اتصال»، ولنقطة البيع عاملها الأضيق /pos-sw.js
     if ('serviceWorker' in navigator && !document.documentElement.classList.contains('in-app')) navigator.serviceWorker.register('/sw.js', {scope: '/'}).catch(() => {});
