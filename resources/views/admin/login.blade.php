@@ -36,7 +36,7 @@
                 <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg>
             </button>
         </div>
-        <div class="m-auto w-full max-w-sm py-10">
+        <div class="mx-auto w-full max-w-sm pb-10 pt-12 sm:m-auto sm:py-10">
             <x-lfeen-logo class="mb-8 h-8 w-auto lg:hidden" />
             <h1 class="text-2xl font-extrabold">{{ __('دخول مشرفي المنصة') }}</h1>
             <p class="mt-1 text-sm text-slate-500">{{ __('سجّل الدخول بحساب المشرف لإدارة المنصة.') }}</p>
