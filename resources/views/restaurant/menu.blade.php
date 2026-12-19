@@ -704,8 +704,8 @@
                             </div>
                             <div id="fAtBox" class="mt-2 grid grid-cols-2 gap-2">
                                 {{-- التاريخ من التقويم حتى أقصى مدة يحددها المطعم (TAS-3637)، ثم أوقات ذلك اليوم --}}
-                                <div><label class="sr-only" for="fDay">{{ __('التاريخ') }}</label><input id="fDay" type="date" class="input" dir="ltr"></div>
-                                <div><label class="sr-only" for="fAt">{{ __('الوقت') }}</label><select id="fAt" class="input" dir="ltr"></select></div>
+                                <div class="min-w-0"><label class="sr-only" for="fDay">{{ __('التاريخ') }}</label><input id="fDay" type="date" class="input h-11 min-w-0 appearance-none text-start" dir="ltr"></div>
+                                <div class="min-w-0"><label class="sr-only" for="fAt">{{ __('الوقت') }}</label><select id="fAt" class="input h-11 min-w-0" dir="ltr"></select></div>
                                 <p id="fDayNote" class="col-span-2 text-xs text-slate-500"></p>
                             </div>
                             <p id="fWhenNote" class="mt-1 hidden text-xs text-slate-500"></p>
@@ -727,7 +727,7 @@
                                             <span @class(['mt-2 space-y-2', 'hidden group-has-[:checked]:block' => $pick, 'block' => ! $pick])>
                                                 @if ($pt['note'])<span class="block text-xs text-slate-500">{{ $pt['note'] }}</span>@endif
                                                 @if ($pt['photo'] ?? null)<img src="{{ $pt['photo'] }}" alt="{{ $pt['name'] }}" loading="lazy" class="block aspect-[3/2] w-full rounded-lg object-cover">@endif
-                                                @if ($pt['lat'] !== null)<span class="block h-32 overflow-hidden rounded-lg border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800" data-point-map='@json([$pt['lat'], $pt['lng']])' @if ($logo) data-pin-logo="{{ $logo }}" @endif></span>@endif
+                                                @if ($pt['lat'] !== null)<span class="pointer-events-none block h-32 overflow-hidden rounded-lg border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800" data-point-map='@json([$pt['lat'], $pt['lng']])' @if ($logo) data-pin-logo="{{ $logo }}" @endif></span>@endif
                                                 @if ($pt['map'])<a href="{{ $pt['map'] }}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-xs font-semibold underline"><svg class="size-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8z"/></svg>{{ __('الاتجاهات') }}</a>@endif
                                             </span>
                                         </span>

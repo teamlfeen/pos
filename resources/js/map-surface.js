@@ -62,7 +62,7 @@ export async function openMap(el, { center = null, zoom = 11 } = {}) {
 function googleSurface(el, at, zoom) {
     const g = google.maps;
     el.classList.add('gm-on');
-    const map = new g.Map(el, { center: { lat: at[0], lng: at[1] }, zoom, gestureHandling: 'greedy', clickableIcons: false, mapTypeControl: false, streetViewControl: false, fullscreenControl: false });
+    const map = new g.Map(el, { center: { lat: at[0], lng: at[1] }, zoom, gestureHandling: 'greedy', keyboardShortcuts: false, clickableIcons: false, mapTypeControl: false, streetViewControl: false, fullscreenControl: false });
     const ll = ([lat, lng]) => ({ lat, lng });
     // الإسقاط لحساب المسافة بالبكسل (إغلاق المضلع بالنقر على أول نقطة)
     const proj = new g.OverlayView();
