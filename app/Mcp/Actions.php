@@ -13,14 +13,18 @@ use App\Models\MailAccount;
 use App\Models\McpChange;
 use App\Models\Party;
 use App\Models\Product;
+use App\Models\Purchase;
 use App\Models\PurchaseOrder;
 use App\Models\Quotation;
+use App\Models\StockTransfer;
 use App\Models\User;
 use App\Services\PartyPhones;
 use App\Services\PartyVoucherService;
 use App\Services\PurchaseOrderService;
 use App\Services\QuotationService;
+use App\Services\PurchaseService;
 use App\Services\StockService;
+use App\Services\StockTransferService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
@@ -28,13 +32,13 @@ use Throwable;
 
 /**
  * عمليات المساعد التي تُنفَّذ بخدمات النظام نفسها (TAS-3628): قيد يومية، وعكس قيد، وسند قبض أو صرف، وأمر شراء، وبريد،
- * ومن TAS-3632: عميل أو مورد جديد، وجرد رصيد، وعرض سعر.
+ * ومن TAS-3632: عميل أو مورد جديد، وجرد رصيد، وعرض سعر. ومن TAS-3633: استلام أمر شراء، وتحويل مخزون، وحالة عرض السعر.
  * تُسجَّل في Changes بلا «قبل» (after = مدخلات العملية)، فتُنفَّذ فورًا أو عند موافقة التاجر، والتراجع عملية عكسية
  * (عكس القيد، إلغاء السند، إلغاء أمر الشراء، حذف الطرف بلا حركات، عكس فرق الجرد، إلغاء العرض). عكس القيد والبريد المرسل لا يُتراجع عنهما.
  */
 class Actions
 {
-    public const TYPES = ['journal_entry', 'journal_reversal', 'voucher', 'purchase_order', 'email', 'party', 'stock_count', 'quotation'];
+    public const TYPES = ['journal_entry', 'journal_reversal', 'voucher', 'purchase_order', 'email', 'party', 'stock_count', 'quotation', 'po_receipt', 'stock_transfer', 'quotation_status'];
 
     public const IRREVERSIBLE = ['journal_reversal' => 'عكس القيد لا يُتراجع عنه: أنشئ قيدًا جديدًا بدلًا منه.', 'email' => 'البريد المرسل لا يُستعاد.'];
 
@@ -59,6 +63,9 @@ class Actions
                 'party' => self::party($change, $a)->id,
                 'stock_count' => self::stockCount($change, $a, $user),
                 'quotation' => app(QuotationService::class)->save(null, $a, $user)->id,
+                'po_receipt' => app(PurchaseOrderService::class)->receive(PurchaseOrder::where('establishment_id', $change->establishment_id)->findOrFail($a['purchase_order_id']), $a['qty'], $a['extra'] ?? [], $user)->id,
+                'stock_transfer' => app(StockTransferService::class)->transfer($a, $user, (bool) ($a['receive'] ?? true))->id,
+                'quotation_status' => self::quotationStatus($change, $a, $user),
             };
         } catch (ValidationException $e) {
             throw new RuntimeException(self::message($e));
@@ -83,6 +90,9 @@ class Actions
                 'party' => self::removeParty(Party::where('establishment_id', $change->establishment_id)->findOrFail($change->target_id)),
                 'stock_count' => self::stockCount($change, $change->after, $user, true),
                 'quotation' => app(QuotationService::class)->cancel(Quotation::where('establishment_id', $change->establishment_id)->findOrFail($change->target_id), $reason),
+                'po_receipt' => self::returnReceipt($change, $user, $reason),
+                'stock_transfer' => self::reverseTransfer($change, $user, $reason),
+                'quotation_status' => self::restoreQuotation($change),
             };
         } catch (ValidationException $e) {
             throw new RuntimeException(self::message($e));
@@ -187,4 +197,74 @@ class Actions
 
         return $mail->queue($account, ['kind' => 'other', 'to' => $to, 'cc' => $a['cc'] ?? [], 'subject' => $a['subject'], 'body' => $a['body'], 'party_id' => $party?->id], $user);
     }
+
+    /** التراجع عن الاستلام: مرتجع شراء بكل ما استُلم (يخفض المستحق للمورد) ويعود إلى باقي أمر الشراء */
+    private static function returnReceipt(McpChange $change, User $user, string $reason): void
+    {
+        $purchase = Purchase::with('items')->where('establishment_id', $change->establishment_id)->findOrFail($change->target_id);
+        DB::transaction(function () use ($purchase, $user, $reason) {
+            $po = PurchaseOrder::lockForUpdate()->findOrFail($purchase->purchase_order_id);
+            $returned = $purchase->returnedQuantities();
+            $left = $purchase->items->mapWithKeys(fn ($i) => [$i->id => round((float) $i->quantity - ($returned[$i->id] ?? 0), 3)])->filter(fn ($q) => $q > 0.0005)->all();
+            $left || throw new RuntimeException(__('أُرجعت فاتورة الشراء كلها من قبل.'));
+            app(PurchaseService::class)->createReturn($purchase, ['lines' => $left, 'refund_method' => 'credit', 'reason' => 'other', 'notes' => mb_substr($reason, 0, 500)], $user);
+            foreach ($purchase->items as $i) {
+                if ($i->purchase_order_item_id && isset($left[$i->id])) {
+                    $po->items()->whereKey($i->purchase_order_item_id)->first()?->decrement('received_quantity', $left[$i->id]);
+                }
+            }
+            $received = $po->items()->get()->sum('received_quantity');
+            $po->update(['status' => $received > 0.0005 ? 'partial' : 'sent']);
+        });
+    }
+
+    /** التراجع عن التحويل: المرسل يُلغى (تعود الكمية للمصدر)، والمستلم يُنقل عائدًا بتحويل مستلم */
+    private static function reverseTransfer(McpChange $change, User $user, string $reason): void
+    {
+        $t = StockTransfer::where('establishment_id', $change->establishment_id)->findOrFail($change->target_id);
+        $service = app(StockTransferService::class);
+        match ($t->status) {
+            'sent' => $service->cancel($t, $user),
+            'received' => $service->transfer(['from_location_id' => $t->to_location_id, 'to_location_id' => $t->from_location_id, 'notes' => mb_substr($reason, 0, 1000),
+                'items' => collect($t->items)->map(fn ($i) => ['product_id' => $i['product_id'], 'quantity' => (float) $i['received_quantity']])->filter(fn ($i) => $i['quantity'] > 0)->values()->all()], $user, true),
+            default => throw new RuntimeException(__('التحويل :status بالفعل.', ['status' => __(StockTransfer::STATUSES[$t->status])])),
+        };
+    }
+
+    /** حالة عرض السعر بخدمة العروض نفسها، وتُحفظ الحالة السابقة في after للتراجع */
+    private static function quotationStatus(McpChange $change, array $a, User $user): int
+    {
+        $q = Quotation::where('establishment_id', $change->establishment_id)->findOrFail($a['quotation_id']);
+        $user->branchIds()->contains($q->branch_id) || throw new RuntimeException(__('العرض خارج فروع من ربط المساعد.'));
+        $keep = ['status', 'sent_at', 'accepted_at', 'accepted_via', 'drafted_at', 'ordered_at', 'ordered_by', 'order_number', 'location_id', 'delivery_on', 'close_reason', 'closed_at'];
+        $previous = array_intersect_key($q->getRawOriginal(), array_flip($keep));
+        $service = app(QuotationService::class);
+        if ($a['action'] === 'confirm' && $a['location_id'] && $q->location_id !== $a['location_id']) {
+            $q->update(['location_id' => $a['location_id']]);
+        }
+        match ($a['action']) {
+            'send' => $service->markSent($q),
+            'accept' => $service->accept($q),
+            'reject' => $service->reject($q, $a['reason'] ?? null),
+            'order' => $service->toOrder($q, $user),
+            'confirm' => $service->confirm($q, $user, $a['delivery_on'] ?? null),
+            'cancel' => $service->cancel($q, $a['reason'] ?? null),
+        };
+        $change->forceFill(['after' => $a + ['previous' => $previous, 'result' => $q->fresh()->status]]);
+
+        return $q->id;
+    }
+
+    /** يعيد حالة العرض السابقة ما دام على الحالة التي وضعها المساعد (لم يُفوتر ولم يغيّره أحد بعدها) */
+    private static function restoreQuotation(McpChange $change): void
+    {
+        $a = (array) $change->after;
+        DB::transaction(function () use ($change, $a) {
+            $q = Quotation::where('establishment_id', $change->establishment_id)->lockForUpdate()->findOrFail($change->target_id);
+            $q->status === ($a['result'] ?? null) && ! $q->invoice_id
+                || throw new RuntimeException(__('تغيّر العرض بعد عملية المساعد (حالته الآن «:status»)، فلا يُتراجع عنها. عدّله من لوحة التحكم.', ['status' => __(Quotation::STATUSES[$q->status])]));
+            $q->forceFill($a['previous'])->save();
+        });
+    }
 }
+

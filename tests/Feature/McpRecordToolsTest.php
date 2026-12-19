@@ -8,7 +8,10 @@ use App\Models\McpChange;
 use App\Models\McpGrant;
 use App\Models\Party;
 use App\Models\Product;
+use App\Models\Purchase;
+use App\Models\PurchaseOrder;
 use App\Models\Quotation;
+use App\Models\StockTransfer;
 use App\Models\StockMovement;
 use App\Models\User;
 use App\Services\PartyPhones;
@@ -212,4 +215,114 @@ class McpRecordToolsTest extends TestCase
         $this->assertTrue($this->tool($token, 'save_quotation', ['customer_name' => 'زائر', 'items' => [['product' => $p->public_id, 'quantity' => 1]]])['error']);
         $this->assertTrue($this->tool($token, 'save_quotation', ['items' => [['product' => $p->public_id, 'quantity' => 1]]])['error']);
     }
+
+    public function test_purchase_order_is_received_in_part_and_returned_on_undo(): void
+    {
+        [$token] = $this->connect('full');
+        $supplier = Party::where('establishment_id', $this->owner->establishment_id)->where('is_supplier', true)->firstOrFail();
+        $p = $this->stocked();
+        $this->ok($token, 'save_purchase_order', ['supplier' => $supplier->public_id, 'items' => [['product' => $p->public_id, 'quantity' => 10, 'unit_cost' => 5]]]);
+        $po = PurchaseOrder::with('items')->latest('id')->firstOrFail();
+        $loc = Location::findOrFail($po->location_id);
+        $stock = $this->level($loc, $p);
+        $purchases = Purchase::count();
+
+        $dry = $this->ok($token, 'receive_purchase_order', ['order' => $po->number, 'items' => [['product' => $p->public_id, 'quantity' => 4]], 'dry_run' => true]);
+        $this->assertEquals(4, $dry['items'][0]['quantity']);
+        $this->assertEquals(6, $dry['items'][0]['remaining_after']);
+        $this->assertSame($purchases, Purchase::count());
+        $this->assertTrue($this->tool($token, 'receive_purchase_order', ['order' => $po->number, 'items' => [['product' => $p->public_id, 'quantity' => 11]]])['error']);
+
+        $res = $this->ok($token, 'receive_purchase_order', ['order' => $po->number, 'items' => [['product' => $p->public_id, 'quantity' => 4]], 'supplier_invoice_number' => 'INV-77']);
+        $purchase = Purchase::where('purchase_order_id', $po->id)->where('kind', '!=', 'purchase_return')->firstOrFail();
+        $this->assertSame($purchase->number, $res['purchase']['number']);
+        $this->assertSame('INV-77', $purchase->supplier_invoice_number);
+        $this->assertSame('partial', $po->fresh()->status);
+        $this->assertEquals($stock + 4, $this->level($loc, $p));
+
+        // التراجع: مرتجع شراء بالكمية نفسها، والأمر يعود كما كان قبل الاستلام
+        $this->ok($token, 'undo_change', ['change' => $res['change_id']]);
+        $this->assertEquals($stock, $this->level($loc, $p));
+        $this->assertTrue(Purchase::where('original_purchase_id', $purchase->id)->exists());
+        $this->assertSame('sent', $po->fresh()->status);
+        $this->assertEquals(0, (float) $po->items()->first()->received_quantity);
+
+        // بلا items يُستلم كل الباقي
+        $this->ok($token, 'receive_purchase_order', ['order' => $po->number]);
+        $this->assertSame('received', $po->fresh()->status);
+        $this->assertTrue($this->tool($token, 'receive_purchase_order', ['order' => $po->number])['error']);
+    }
+
+    public function test_stock_transfer_moves_between_locations_and_undo_moves_it_back(): void
+    {
+        [$token] = $this->connect('full');
+        $p = $this->stocked();
+        $from = $this->location();
+        $to = Location::whereIn('branch_id', $this->owner->branchIds())->where('is_active', true)->whereKeyNot($from->id)->orderBy('id')->first()
+            ?? Location::create(['branch_id' => $from->branch_id, 'name' => 'مستودع التحويل', 'is_active' => true]);
+        DB::table('stock_levels')->updateOrInsert(['location_id' => $from->id, 'product_id' => $p->id], ['quantity' => 50]);
+        $toBefore = $this->level($to, $p);
+
+        $dry = $this->ok($token, 'transfer_stock', ['from_location' => $from->public_id, 'to_location' => $to->public_id, 'items' => [['product' => $p->public_id, 'quantity' => 5]], 'dry_run' => true]);
+        $this->assertEquals(50, $dry['items'][0]['from_before']);
+        $this->assertEquals(50, $this->level($from, $p));
+
+        $res = $this->ok($token, 'transfer_stock', ['from_location' => $from->public_id, 'to_location' => $to->public_id, 'items' => [['product' => $p->public_id, 'quantity' => 5]]]);
+        $this->assertSame('received', $res['transfer']['status']);
+        $this->assertEquals(45, $this->level($from, $p));
+        $this->assertEquals($toBefore + 5, $this->level($to, $p));
+        $this->ok($token, 'undo_change', ['change' => $res['change_id']]);
+        $this->assertEquals(50, $this->level($from, $p));
+        $this->assertEquals($toBefore, $this->level($to, $p));
+
+        // مرسل فقط: ينتظر استلام الوجهة، والتراجع يلغيه
+        $res = $this->ok($token, 'transfer_stock', ['from_location' => $from->public_id, 'to_location' => $to->public_id, 'items' => [['product' => $p->public_id, 'quantity' => 2]], 'receive' => false]);
+        $this->assertSame('sent', $res['transfer']['status']);
+        $this->assertEquals(48, $this->level($from, $p));
+        $this->ok($token, 'undo_change', ['change' => $res['change_id']]);
+        $this->assertSame('cancelled', StockTransfer::where('public_id', $res['transfer']['id'])->value('status'));
+        $this->assertEquals(50, $this->level($from, $p));
+
+        $this->assertTrue($this->tool($token, 'transfer_stock', ['from_location' => $from->public_id, 'to_location' => $from->public_id, 'items' => [['product' => $p->public_id, 'quantity' => 1]]])['error']);
+    }
+
+    public function test_quotation_moves_through_its_statuses_and_undo_restores_the_previous_one(): void
+    {
+        [$token] = $this->connect('full');
+        $customer = Party::where('establishment_id', $this->owner->establishment_id)->where('is_customer', true)->firstOrFail();
+        $p = $this->stocked();
+        $this->ok($token, 'save_quotation', ['customer' => $customer->code, 'items' => [['product' => $p->public_id, 'quantity' => 1, 'price' => 10]], 'valid_until' => now()->addDays(7)->toDateString()]);
+        $q = Quotation::latest('id')->firstOrFail();
+
+        $dry = $this->ok($token, 'update_quotation', ['quotation' => $q->number, 'action' => 'accept', 'dry_run' => true]);
+        $this->assertSame(['draft', 'accepted'], [$dry['status_before'], $dry['status_after']]);
+        $this->assertSame('draft', $q->fresh()->status);
+
+        $sent = $this->ok($token, 'update_quotation', ['quotation' => $q->number, 'action' => 'send']);
+        $this->assertSame('sent', $q->fresh()->status);
+        $order = $this->ok($token, 'update_quotation', ['quotation' => $q->public_id, 'action' => 'order']);
+        $this->assertSame('order_draft', $q->fresh()->status);
+        $this->assertNotNull($q->fresh()->order_number);
+
+        $this->ok($token, 'undo_change', ['change' => $order['change_id']]);
+        $this->assertSame('sent', $q->fresh()->status);
+        $this->assertNull($q->fresh()->order_number);
+        // تراجع قديم بعد أن تغيّر العرض يُرفض
+        $this->ok($token, 'update_quotation', ['quotation' => $q->number, 'action' => 'reject', 'reason' => 'السعر مرتفع']);
+        $this->assertTrue($this->tool($token, 'undo_change', ['change' => $sent['change_id']])['error']);
+        $this->assertSame('rejected', $q->fresh()->status);
+        $this->assertTrue($this->tool($token, 'update_quotation', ['quotation' => $q->number, 'action' => 'accept'])['error']);
+        $this->assertTrue($this->tool($token, 'update_quotation', ['quotation' => $q->number, 'action' => 'fly'])['error']);
+    }
+
+    public function test_new_tools_follow_sections_and_permissions(): void
+    {
+        [$token, $grant] = $this->connect('full');
+        foreach (['receive_purchase_order', 'transfer_stock', 'update_quotation'] as $tool) {
+            $this->assertContains($tool, $this->names($token));
+        }
+        $this->setAccess($grant, ['purchases' => 'read', 'inventory' => 'read', 'accounting' => 'read']);
+        $this->assertEmpty(array_intersect(['receive_purchase_order', 'transfer_stock', 'update_quotation'], $this->names($token)));
+    }
 }
+

@@ -5,7 +5,10 @@ namespace App\Mcp;
 use App\Models\Branch;
 use App\Models\Location;
 use App\Models\Party;
+use App\Models\Purchase;
+use App\Models\PurchaseOrder;
 use App\Models\Quotation;
+use App\Models\StockTransfer;
 use App\Services\PartyPhones;
 use App\Services\QuotationService;
 use Illuminate\Support\Facades\DB;
@@ -40,8 +43,21 @@ trait RecordTools
                 ['customer' => $id('معرّف العميل أو رمزه'), 'customer_name' => ['type' => 'string', 'maxLength' => 255], 'branch' => $id('معرّف الفرع'),
                     'items' => ['type' => 'array', 'maxItems' => 200, 'items' => ['type' => 'object', 'properties' => ['product' => ['type' => 'string'], 'quantity' => ['type' => 'number', 'exclusiveMinimum' => 0], 'price' => ['type' => 'number', 'minimum' => 0], 'discount' => ['type' => 'number', 'minimum' => 0], 'description' => ['type' => 'string']], 'required' => ['product', 'quantity']]],
                     'valid_until' => ['type' => 'string', 'description' => 'آخر يوم لصلاحية العرض (YYYY-MM-DD)'], 'notes' => ['type' => ['string', 'null']], 'terms' => ['type' => ['string', 'null']], 'dry_run' => $dry, 'summary' => $summary], ['items']],
+            'receive_purchase_order' => ['purchases.write', false, 'يستلم أمر شراء (رقمه أو معرّفه من list_purchase_orders): items [{product, quantity بوحدة الأمر}] للاستلام الجزئي، وبدونها يُستلم كل الباقي. تنشأ فاتورة شراء بتكلفة الأمر ويدخل المخزون موقع الأمر، والمبلغ آجل على المورد (يُسدَّد بسند صرف save_voucher). supplier_invoice_number رقم فاتورة المورد، وpurchase_date، وnotes. التراجع مرتجع شراء بالكميات نفسها ويعيدها إلى باقي الأمر. dry_run يعرض الكميات والإجمالي دون حفظ.',
+                ['order' => $id('رقم أمر الشراء أو معرّفه'), 'items' => ['type' => 'array', 'maxItems' => 200, 'items' => ['type' => 'object', 'properties' => ['product' => ['type' => 'string'], 'quantity' => ['type' => 'number', 'exclusiveMinimum' => 0]], 'required' => ['product', 'quantity']]],
+                    'supplier_invoice_number' => ['type' => ['string', 'null'], 'maxLength' => 100], 'purchase_date' => ['type' => 'string', 'description' => 'YYYY-MM-DD (الافتراضي اليوم)'], 'notes' => ['type' => ['string', 'null']], 'dry_run' => $dry, 'summary' => $summary], ['order']],
+            'transfer_stock' => ['inventory.write', false, 'ينقل أصنافًا مخزنية من موقع إلى موقع (من list_branches أو get_stock): from_location، وto_location، وitems [{product, quantity}]، وnotes. receive=true (الافتراضي) يستلمه في الوجهة فورًا، وfalse يتركه «مرسلًا» حتى يستلمه موظف الوجهة من لوحة التحكم. يحتاج صلاحية تحويل المخزون لمن ربط المساعد. التراجع يلغي التحويل المرسل أو ينقل الكمية المستلمة عائدةً. dry_run يعرض الأرصدة في الموقعين.',
+                ['from_location' => $id('الموقع المصدر'), 'to_location' => $id('موقع الوجهة'), 'items' => ['type' => 'array', 'maxItems' => 200, 'items' => ['type' => 'object', 'properties' => ['product' => ['type' => 'string'], 'quantity' => ['type' => 'number', 'exclusiveMinimum' => 0]], 'required' => ['product', 'quantity']]],
+                    'receive' => ['type' => 'boolean'], 'notes' => ['type' => ['string', 'null']], 'dry_run' => $dry, 'summary' => $summary], ['from_location', 'to_location', 'items']],
+            'update_quotation' => ['accounting.write', false, 'يغيّر حالة عرض سعر (رقمه أو معرّفه من list_quotations): action = send (مرسل للعميل دون بريد؛ للإرسال بالبريد استعمل send_email)، أو accept (قبله العميل)، أو reject مع reason، أو order (أمر بيع مسودة برقم SO دون حجز)، أو confirm (أمر بيع مؤكد يحجز الكمية من location ويُسلَّم في delivery_on)، أو cancel مع reason. الفوترة من نقطة البيع (أوامر البيع). التراجع يعيد الحالة السابقة ما لم يتغير العرض بعدها. dry_run يعرض الحالة قبل وبعد.',
+                ['quotation' => $id('رقم العرض أو معرّفه'), 'action' => ['type' => 'string', 'enum' => array_keys(self::QUOTATION_ACTIONS)], 'reason' => ['type' => ['string', 'null'], 'maxLength' => 255],
+                    'location' => $id('المستودع الذي يُحجز منه عند confirm (الافتراضي مستودع العرض أو أول موقع في فرعه)'), 'delivery_on' => ['type' => 'string', 'description' => 'YYYY-MM-DD'], 'dry_run' => $dry, 'summary' => $summary], ['quotation', 'action']],
         ];
     }
+
+    /** إجراءات عرض السعر: [الحالة الناتجة، الوصف] */
+    public const QUOTATION_ACTIONS = ['send' => ['sent', 'مرسل للعميل'], 'accept' => ['accepted', 'قبول'], 'reject' => ['rejected', 'رفض'], 'order' => ['order_draft', 'أمر بيع مسودة'],
+        'confirm' => ['ordered', 'تأكيد أمر البيع'], 'cancel' => ['cancelled', 'إلغاء']];
 
     // ───────────── العملاء والموردون ─────────────
 
@@ -159,4 +175,107 @@ trait RecordTools
 
         return $this->changeResult($change) + ($q ? ['quotation' => ['id' => $q->public_id, 'number' => $q->number, 'status' => $q->status, 'total' => $this->money($q->total)]] : []);
     }
+
+    // ───────────── استلام أوامر الشراء ─────────────
+
+    private function receivePurchaseOrder(array $a): array
+    {
+        $this->needCan('purchase');
+        $d = $this->validate($a, ['supplier_invoice_number' => ['nullable', 'string', 'max:100'], 'purchase_date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'], 'notes' => ['nullable', 'string', 'max:2000'],
+            'items' => ['nullable', 'array', 'max:200'], 'items.*.product' => ['required', 'string'], 'items.*.quantity' => ['required', 'numeric', 'gt:0']]);
+        $po = $this->purchaseOrder((string) ($a['order'] ?? ''));
+        in_array($po->status, ['draft', 'sent', 'partial'], true) || throw new RuntimeException(__('أمر الشراء :status — لا يمكن الاستلام.', ['status' => __(PurchaseOrder::STATUSES[$po->status])]));
+        $this->grant->user->branchIds()->contains($po->branch_id) || throw new RuntimeException(__('أمر الشراء خارج فروع من ربط المساعد.'));
+        $qty = [];
+        if (empty($d['items'])) {
+            foreach ($po->items as $i) {
+                $i->remaining() > 0.0005 && $qty[$i->id] = round($i->remaining(), 3);
+            }
+        } else {
+            foreach ($d['items'] as $row) {
+                $p = $this->ownProduct($row['product']);
+                $item = $po->items->first(fn ($i) => $i->product_id === $p->id && $i->remaining() - ($qty[$i->id] ?? 0) > 0.0005)
+                    ?? throw new RuntimeException(__('«:name» ليس في أمر الشراء أو استُلم كله.', ['name' => $p->name]));
+                $qty[$item->id] = round(($qty[$item->id] ?? 0) + (float) $row['quantity'], 3);
+                $qty[$item->id] <= $item->remaining() + 0.0005 || throw new RuntimeException(__('«:name»: المستلم أكثر من الباقي (:remaining :unit).', ['name' => $item->name, 'remaining' => $item->remaining(), 'unit' => $item->unit_name]));
+            }
+        }
+        $qty || throw new RuntimeException(__('لا يوجد باقٍ للاستلام في أمر الشراء.'));
+        $lines = $po->items->filter(fn ($i) => isset($qty[$i->id]))->map(fn ($i) => ['name' => $i->name, 'unit' => $i->unit_name, 'quantity' => $qty[$i->id], 'remaining_after' => round($i->remaining() - $qty[$i->id], 3),
+            'total' => $this->money($qty[$i->id] * (float) $i->unit_cost * (1 + (float) $i->vat_rate / 100))])->values()->all();
+        $out = ['order' => $po->number, 'supplier' => $po->supplier?->name, 'items' => $lines, 'total' => $this->money(array_sum(array_column($lines, 'total')))];
+        if (! empty($a['dry_run'])) {
+            return ['dry_run' => true] + $out;
+        }
+        $payload = ['purchase_order_id' => $po->id, 'qty' => $qty, 'extra' => array_filter(['supplier_invoice_number' => $d['supplier_invoice_number'] ?? null, 'purchase_date' => $d['purchase_date'] ?? null, 'notes' => $d['notes'] ?? null])];
+        $change = Changes::record($this->grant, 'receive_purchase_order', $a['summary'] ?? __('استلام أمر الشراء :number', ['number' => $po->number]), 'po_receipt', null, null, $payload);
+        $purchase = $change->status === 'applied' ? Purchase::find($change->fresh()->target_id) : null;
+
+        return $this->changeResult($change) + $out + ($purchase ? ['purchase' => ['id' => $purchase->public_id, 'number' => $purchase->number, 'total' => $this->money($purchase->total)]] : []);
+    }
+
+    // ───────────── تحويل المخزون ─────────────
+
+    private function transferStock(array $a): array
+    {
+        $this->needCan('stock-transfer');
+        $user = $this->grant->user;
+        $d = $this->validate($a, ['items' => ['required', 'array', 'min:1', 'max:200'], 'items.*.product' => ['required', 'string'], 'items.*.quantity' => ['required', 'numeric', 'gt:0'], 'notes' => ['nullable', 'string', 'max:1000']]);
+        $loc = fn ($ref) => Location::with('branch')->where('public_id', (string) $ref)->whereIn('branch_id', $user->branchIds())->first()
+            ?? throw new RuntimeException(__('الموقع غير موجود أو خارج فروع من ربط المساعد. استعمل list_branches.'));
+        [$from, $to] = [$loc($a['from_location'] ?? ''), $loc($a['to_location'] ?? '')];
+        $from->id !== $to->id || throw new RuntimeException(__('اختر موقعًا مختلفًا.'));
+        $items = [];
+        foreach ($d['items'] as $row) {
+            $p = $this->ownProduct($row['product']);
+            $p->isStocked() || throw new RuntimeException(__('«:name» ليس صنفًا مخزنيًا، فلا رصيد له.', ['name' => $p->name]));
+            ! $p->has_variants && ! $p->track_serials || throw new RuntimeException(__('«:name» له متغيرات أو أرقام تسلسلية: حوّله من لوحة التحكم.', ['name' => $p->name]));
+            $items[$p->id] ??= ['product_id' => $p->id, 'quantity' => 0.0, 'name' => $p->name];
+            $items[$p->id]['quantity'] = round($items[$p->id]['quantity'] + (float) $row['quantity'], 3);
+        }
+        $level = fn ($l, $pid) => (float) DB::table('stock_levels')->where(['location_id' => $l, 'product_id' => $pid])->value('quantity');
+        $show = array_map(fn ($i) => ['product' => $i['name'], 'quantity' => $i['quantity'], 'from_before' => $level($from->id, $i['product_id']), 'to_before' => $level($to->id, $i['product_id'])], array_values($items));
+        $receive = (bool) ($a['receive'] ?? true);
+        $out = ['from' => $from->name.' — '.$from->branch->name, 'to' => $to->name.' — '.$to->branch->name, 'receive' => $receive, 'items' => $show];
+        if (! empty($a['dry_run'])) {
+            return ['dry_run' => true] + $out;
+        }
+        $payload = ['from_location_id' => $from->id, 'to_location_id' => $to->id, 'items' => array_map(fn ($i) => array_intersect_key($i, array_flip(['product_id', 'quantity'])), array_values($items)),
+            'notes' => $d['notes'] ?? null, 'receive' => $receive];
+        $change = Changes::record($this->grant, 'transfer_stock', $a['summary'] ?? __('تحويل :n صنف من :from إلى :to', ['n' => count($items), 'from' => $from->name, 'to' => $to->name]), 'stock_transfer', null, null, $payload);
+        $t = $change->status === 'applied' ? StockTransfer::find($change->fresh()->target_id) : null;
+
+        return $this->changeResult($change) + $out + ($t ? ['transfer' => ['id' => $t->public_id, 'number' => $t->number, 'status' => $t->status]] : []);
+    }
+
+    // ───────────── حالة عرض السعر ─────────────
+
+    private function updateQuotation(array $a): array
+    {
+        $this->needCan('quote');
+        $user = $this->grant->user;
+        $d = $this->validate($a, ['action' => ['required', Rule::in(array_keys(self::QUOTATION_ACTIONS))], 'reason' => ['nullable', 'string', 'max:255'], 'delivery_on' => ['nullable', 'date_format:Y-m-d']]);
+        $ref = trim((string) ($a['quotation'] ?? ''));
+        $q = Quotation::with('branch')->where('establishment_id', $this->grant->establishment_id)->where(fn ($w) => $w->where('number', $ref)->orWhere('order_number', $ref)->orWhere('public_id', $ref))->first()
+            ?? throw new RuntimeException(__('عرض السعر غير موجود: :id', ['id' => $ref]));
+        $user->branchIds()->contains($q->branch_id) || throw new RuntimeException(__('العرض خارج فروع من ربط المساعد.'));
+        [$status, $label] = self::QUOTATION_ACTIONS[$d['action']];
+        $location = null;
+        if ($d['action'] === 'confirm') {
+            $location = filled($a['location'] ?? null)
+                ? (Location::where('public_id', (string) $a['location'])->where('branch_id', $q->branch_id)->first() ?? throw new RuntimeException(__('المستودع غير موجود في فرع العرض. استعمل list_branches.')))
+                : ($q->location_id ? Location::find($q->location_id) : Location::where('branch_id', $q->branch_id)->orderBy('id')->first());
+            $location || throw new RuntimeException(__('حدد المستودع الذي يُحجز منه (location).'));
+        }
+        $out = ['quotation' => $q->number, 'order_number' => $q->order_number, 'status_before' => $q->status, 'status_after' => $status, 'action' => __($label)] + ($location ? ['location' => $location->name] : []);
+        if (! empty($a['dry_run'])) {
+            return ['dry_run' => true] + $out;
+        }
+        $payload = ['quotation_id' => $q->id, 'action' => $d['action'], 'reason' => $d['reason'] ?? null, 'location_id' => $location?->id, 'delivery_on' => $d['delivery_on'] ?? null];
+        $change = Changes::record($this->grant, 'update_quotation', $a['summary'] ?? __(':action: عرض السعر :number', ['action' => __($label), 'number' => $q->number]), 'quotation_status', null, null, $payload);
+        $q->refresh();
+
+        return $this->changeResult($change) + $out + ['quotation_now' => ['number' => $q->number, 'order_number' => $q->order_number, 'status' => $q->status]];
+    }
 }
+
