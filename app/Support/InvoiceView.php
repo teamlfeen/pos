@@ -80,7 +80,7 @@ class InvoiceView
     private static function branchLogo(array $terms, Invoice $invoice): array
     {
         if (BranchBrand::ownLogo($invoice->branch)) {
-            $terms['logo'] = InvoiceTerms::logoUri(BranchBrand::logoPath($invoice->branch)) ?? $terms['logo'];
+            $terms['logo'] = InvoiceTerms::printLogoUri(BranchBrand::logoPath($invoice->branch)) ?? $terms['logo'];
         }
 
         return $terms;

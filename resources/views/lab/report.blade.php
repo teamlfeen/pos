@@ -4,7 +4,7 @@
     $tz = config('app.display_timezone');
     $est = $order->establishment;
     $en = app()->getLocale() === 'en';
-    $logo = \App\Support\InvoiceTerms::logoUri(\App\Support\BranchBrand::logoPath($order->branch, false, $est));
+    $logo = \App\Support\InvoiceTerms::printLogoUri(\App\Support\BranchBrand::logoPath($order->branch, false, $est));
     $items = $order->items->where('status', '!=', 'cancelled');
     if ($pdf) { $items = $items->where('status', 'approved'); }
     $age = $order->ageYears();

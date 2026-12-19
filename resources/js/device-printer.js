@@ -88,7 +88,7 @@ const inlineUrls = async (css, base) => {
     return css.replace(/url\((['"]?)([^'")]+)\1\)/g, (m, q, u) => (map[u] ? `url("${map[u]}")` : m));
 };
 
-const loadFrame = (url, widthPx) => new Promise((resolve, reject) => {
+const loadFrame = (url, widthPx, pre) => new Promise((resolve, reject) => {
     const f = document.createElement('iframe');
     f.setAttribute('aria-hidden', 'true');
     f.style.cssText = `position:fixed;left:-10000px;top:0;width:${widthPx}px;height:200px;border:0;visibility:hidden`;
@@ -99,14 +99,15 @@ const loadFrame = (url, widthPx) => new Promise((resolve, reject) => {
         try { await f.contentDocument.fonts?.ready; await Promise.all([...f.contentDocument.images].map((i) => (i.complete ? null : new Promise((r) => { i.onload = i.onerror = r; })))); } catch { /* */ }
         resolve(f);
     };
-    f.src = u.href;
+    if (pre) f.srcdoc = pre; // الإيصال جاهز مع رد الإصدار (TAS-3643): لا طلب للخادم
+    else f.src = u.href;
     document.body.appendChild(f);
 });
 
 /** صفحة المستند → أجزاء (كل جزء يُقص بعده) من الصور النقطية بعرض dots */
-export const rasterize = async (url, paper) => {
+export const rasterize = async (url, paper, pre) => {
     const dots = DOTS[paper] || 576, mm = MM[paper] || 72;
-    const frame = await loadFrame(url, Math.ceil((mm + 12) * PX_PER_MM));
+    const frame = await loadFrame(url, Math.ceil((mm + 12) * PX_PER_MM), pre);
     try {
         const doc = frame.contentDocument;
         if (!doc?.body) throw new Error(__('تعذر تحميل المستند (:s).').replace(':s', '—'));
@@ -188,9 +189,9 @@ export const escpos = (parts) => {
 };
 
 /** طباعة المستند على الطابعة المربوطة: يُرجع 'serial' أو 'usb' للسجل */
-export const print = async (printer, url, copies = 1) => {
+export const print = async (printer, url, copies = 1, pre = null) => {
     const kind = pairing(printer.id)?.kind;
-    const [conn, parts] = await Promise.all([connect(printer.id), rasterize(url, printer.paper)]);
+    const [conn, parts] = await Promise.all([connect(printer.id), rasterize(url, printer.paper, pre)]);
     const bytes = escpos(parts);
     try {
         for (let c = 0; c < copies; c++) {

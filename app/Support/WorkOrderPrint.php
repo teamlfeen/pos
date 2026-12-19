@@ -109,7 +109,7 @@ class WorkOrderPrint
         $color = self::color($s, $branch, $est);
 
         return [
-            'logo' => InvoiceTerms::logoUri(BranchBrand::logoPath($branch, false, $est)),
+            'logo' => InvoiceTerms::printLogoUri(BranchBrand::logoPath($branch, false, $est)),
             'name' => BranchBrand::name($branch, $est, $s['lang']),
             'legal' => $est->name,
             'color' => $color,

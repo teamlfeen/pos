@@ -44,14 +44,14 @@ class InvoiceTerms
      *
      * @return array{closing: string, footer: ?string, logo: ?string, logo_size: array<string, int>, logo_place: array<string, string>, footer_place: array<string, string>, terms: list<array{title: ?string, text: string}>, position: string, thermal: bool, accounting_copy: bool}
      */
-    public static function for(?Establishment $est): array
+    public static function for(?Establishment $est, bool $print = false): array
     {
         $s = $est?->settings['invoice'] ?? [];
 
         return [
             'closing' => trim((string) ($s['closing'] ?? '')) ?: self::DEFAULT_CLOSING,
             'footer' => trim((string) ($s['footer'] ?? '')) ?: null,
-            'logo' => self::logoUri($s['logo'] ?? null),
+            'logo' => $print ? self::printLogoUri($s['logo'] ?? null) : self::logoUri($s['logo'] ?? null),
             'logo_size' => collect(self::LOGO_SIZES)->map(fn ($r, $k) => max($r[1], min($r[2], (int) ($s['logo_size'][$k] ?? $r[0]))))->all(),
             'logo_place' => collect(self::FORMATS)->map(fn ($l, $k) => self::pick(self::LOGO_PLACES[$k === 'a4' ? 'a4' : 'thermal'], $s['logo_place'][$k] ?? null))->all(),
             'footer_place' => collect(self::FORMATS)->map(fn ($l, $k) => self::pick(self::FOOTER_PLACES, $s['footer_place'][$k] ?? null))->all(),
@@ -65,7 +65,7 @@ class InvoiceTerms
     /** للطباعة: الشروط ومعها بند سياسة الاسترجاع والاستبدال حين يُختار طبعه من «البيع والسياسات» (TAS-2769) */
     public static function forPrint(?Establishment $est): array
     {
-        $terms = self::for($est);
+        $terms = self::for($est, true);
         if ($term = SalesPolicy::invoiceTerm($est)) {
             $terms['terms'][] = $term;
         }
@@ -88,5 +88,53 @@ class InvoiceTerms
         $mime = str_ends_with($path, '.png') ? 'image/png' : 'image/jpeg';
 
         return 'data:'.$mime.';base64,'.base64_encode(Storage::disk('local')->get($path));
+    }
+
+    /**
+     * الشعار في المستندات المطبوعة (الفاتورة والسندات): نسخة مصغّرة على خلفية بيضاء محفوظة بجانب الأصل، لا الأصل الكبير
+     * في كل فاتورة (TAS-3643: كان شعار بعض المنشآت 0.2–2 ميجابايت في كل إيصال فيتأخر وصوله ورسمه). الشاشات تبقى على logoUri.
+     */
+    public static function printLogoUri(?string $path): ?string
+    {
+        $disk = Storage::disk('local');
+        if (! $path || ! $disk->exists($path)) {
+            return null;
+        }
+        $png = str_ends_with($path, '.png');
+        $small = 'print-logos/'.md5($path.'|'.$disk->lastModified($path).'|'.$disk->size($path)).($png ? '.png' : '.jpg');
+        if (! $disk->exists($small)) {
+            $disk->put($small, self::shrink($disk->get($path), $png));
+        }
+
+        return 'data:'.($png ? 'image/png' : 'image/jpeg').';base64,'.base64_encode($disk->get($small));
+    }
+
+    /**
+     * أطول ضلع 600 نقطة (أكبر شعار: 70 ملم على رأس حراري 203 نقطة/بوصة = 560، و45 ملم في A4 بدقة 300 = 530)، على خلفية بيضاء
+     * كالورق. والملف الثقيل بعدها يصير لوحة 256 لونًا، وهي تكفي شعارًا مطبوعًا.
+     */
+    private static function shrink(string $bytes, bool $png): string
+    {
+        $src = @imagecreatefromstring($bytes);
+        if (! $src || (max(imagesx($src), imagesy($src)) <= 600 && strlen($bytes) <= 60_000)) {
+            return $bytes;
+        }
+        $ratio = min(1, 600 / max(imagesx($src), imagesy($src)));
+        $dst = imagecreatetruecolor(max(1, (int) round(imagesx($src) * $ratio)), max(1, (int) round(imagesy($src) * $ratio)));
+        imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255));
+        imagecopyresampled($dst, $src, 0, 0, 0, 0, imagesx($dst), imagesy($dst), imagesx($src), imagesy($src));
+        $encode = function () use ($dst, $png): string {
+            ob_start();
+            $png ? imagepng($dst, null, 9) : imagejpeg($dst, null, 85);
+
+            return (string) ob_get_clean();
+        };
+        $out = $encode();
+        if ($png && strlen($out) > 60_000) {
+            imagetruecolortopalette($dst, true, 256);
+            $out = $encode();
+        }
+
+        return $out !== '' && strlen($out) < strlen($bytes) ? $out : $bytes;
     }
 }

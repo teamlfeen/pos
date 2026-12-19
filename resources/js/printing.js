@@ -50,19 +50,22 @@ const qz = async (cfg) => {
     }
 };
 
-// صفحة المستند كما يراها المتصفح (بجلسة المستخدم)، بلا سكربتاتها، وروابطها النسبية من الموقع
-const html = async (url) => {
+// صفحة المستند كما يراها المتصفح (بجلسة المستخدم)، بلا سكربتاتها، وروابطها النسبية من الموقع.
+// pre = نص المستند جاهزًا (الإيصال مع رد إصدار الفاتورة، TAS-3643) فلا يُطلب من الخادم
+const clean = (text) => text.replace(/<script\b[\s\S]*?<\/script>/gi, '').replace(/<head([^>]*)>/i, `<head$1><base href="${location.origin}/">`);
+const html = async (url, pre) => {
+    if (pre) return clean(pre);
     const u = new URL(abs(url)); u.searchParams.delete('autoprint');
     const r = await fetch(u, { credentials: 'same-origin' });
     if (!r.ok) throw new Error(__('تعذر تحميل المستند (:s).').replace(':s', r.status));
-    return (await r.text()).replace(/<script\b[\s\S]*?<\/script>/gi, '').replace(/<head([^>]*)>/i, `<head$1><base href="${location.origin}/">`);
+    return clean(await r.text());
 };
 
 // عرض الورق بالملم (للطابعة المحلية) وبالنقاط (لطابعة الشبكة الحرارية بدقة 203 نقطة/بوصة)
 const MM = { thermal80: 72, thermal58: 48, a4: 210, label: 50 };
 const DOTS = { thermal80: 576, thermal58: 384 };
-const viaQz = async (cfg, printer, url, copies) => {
-    const q = await qz(cfg), doc = await html(url);
+const viaQz = async (cfg, printer, url, copies, pre) => {
+    const [q, doc] = await Promise.all([qz(cfg), html(url, pre)]);
     if (printer.connection === 'network') {
         const c = q.configs.create({ host: printer.host, port: +printer.port || 9100 }, { copies });
         await q.print(c, [
@@ -80,7 +83,7 @@ const viaQz = async (cfg, printer, url, copies) => {
 const DEVICE_KEY = 'lfeen.print.device.';
 const device = () => import('./device-printer.js');
 const pairedHere = (cfg) => Object.values(cfg?.printers || {}).filter((p) => p.connection === 'device' && localStorage.getItem(DEVICE_KEY + p.id)).map((p) => p.id);
-const direct = (cfg, printer, url, copies) => (printer.connection === 'device' ? device().then((m) => m.print(printer, url, copies)) : viaQz(cfg, printer, url, copies));
+const direct = (cfg, printer, url, copies, pre) => (printer.connection === 'device' ? device().then((m) => m.print(printer, url, copies, pre)) : viaQz(cfg, printer, url, copies, pre));
 
 // المقاس في رابط المستند (الفاتورة والسندات تقبل format وwidth)
 const sized = (url, format) => {
@@ -106,6 +109,7 @@ const DOC_NAMES = { invoice: 'الفاتورة', refund: 'المرتجع', vouch
  * lfeenPrint(doc, url, {title, printer, copies, mode, fallback}) → Promise<status>.
  * بلا إعداد صندوق على الجهاز: fallback = 'frame' (الإطار المخفي كما كان) أو 'dialog' (المعاينة كما كانت، الافتراضي).
  * asIs: الرابط بمقاسه كما هو (المقاس الذي اختاره المستخدم في نافذة المعاينة) لا مقاس إعداد المستند.
+ * html وhtmlFormat: نص المستند جاهزًا بمقاسه (80 أو 58 أو a4)، يُطبع فورًا بلا طلب ثانٍ إن طابق مقاس إعداد المستند (TAS-3643).
  */
 window.lfeenPrint = async (doc, url, opts = {}) => {
     const cfg = await config();
@@ -114,6 +118,7 @@ window.lfeenPrint = async (doc, url, opts = {}) => {
     const copies = Math.max(1, Math.min(5, +(opts.copies || s.copies || 1)));
     const mode = opts.mode || s.mode || (opts.fallback === 'frame' ? 'direct' : 'preview');
     const target = s.format && cfg?.docs?.[doc] && !opts.asIs ? sized(url, s.format) : abs(url);
+    const pre = opts.html && !opts.asIs && s.format && s.format === opts.htmlFormat ? opts.html : null;
     const title = opts.title || __(DOC_NAMES[doc] || 'المستند');
     const base = { printer_id: printer?.id || null, document: doc, title, url: target, copies };
     if (mode === 'preview') {
@@ -123,7 +128,7 @@ window.lfeenPrint = async (doc, url, opts = {}) => {
     }
     if (printer && printer.connection !== 'browser') {
         try {
-            const via = await direct(cfg, printer, target, copies);
+            const via = await direct(cfg, printer, target, copies, pre);
             log(cfg, { ...base, status: 'printed', via });
             return 'printed';
         } catch (e) {
@@ -134,7 +139,7 @@ window.lfeenPrint = async (doc, url, opts = {}) => {
             return 'fallback';
         }
     }
-    for (let i = 0; i < copies; i++) { if (i) await wait(2500); window.printFrame(withAutoprint(target)); }
+    for (let i = 0; i < copies; i++) { if (i) await wait(2500); window.printFrame(withAutoprint(target), pre); }
     // تطبيق سطح المكتب يطبع مباشرة على طابعته المحفوظة، والمتصفح يعرض نافذته (BUG-3716): يُميَّزان في السجل
     const desktop = Boolean(window.sabeelDesktop);
     if (cfg) log(cfg, { ...base, status: 'sent', via: desktop ? 'desktop' : 'browser' });

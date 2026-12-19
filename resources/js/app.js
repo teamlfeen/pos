@@ -1150,10 +1150,15 @@ document.addEventListener('keydown', (e) => {
 
 // طباعة صفحة في إطار مخفي بدل فتح تبويب: الصفحة تطبع نفسها عند التحميل (autoprint). للطباعة الصامتة بلا نافذة الطباعة
 // يُشغَّل Chrome على جهاز الكاشير بالخيار ‎--kiosk-printing فتذهب للطابعة الافتراضية مباشرة.
-window.printFrame = (url) => {
+// html: الصفحة جاهزة (الإيصال مع رد إصدار الفاتورة، TAS-3643) فتُطبع حين تكتمل خطوطها بلا طلب للخادم. تطبيق سطح المكتب
+// يطبع الإطار من رابطه، فيبقى له الرابط.
+window.printFrame = (url, html = null) => {
     const f = document.createElement('iframe');
     f.style.cssText = 'position:fixed;width:0;height:0;border:0;inset-inline-start:-9999px';
-    f.src = url;
+    if (html && !window.sabeelDesktop) {
+        f.onload = () => (f.contentDocument.fonts?.ready ?? Promise.resolve()).then(() => f.contentWindow.print());
+        f.srcdoc = html;
+    } else f.src = url;
     document.body.append(f);
     setTimeout(() => f.remove(), 120000);
 };

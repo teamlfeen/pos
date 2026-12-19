@@ -72,7 +72,6 @@ use App\Services\Tax;
 use App\Services\TouristSales;
 use App\Support\Barcode;
 use App\Support\Countries;
-use App\Support\InvoiceTerms;
 use App\Support\RichText;
 use App\Support\ScaleBarcode;
 use App\Support\StoreDomain;
@@ -458,7 +457,32 @@ class PosController extends Controller
         $urls = RestaurantController::ticketUrls($tickets);
 
         return response()->json(self::invoicePayload($invoice) + ['kitchen_url' => $urls['ticket_url'], 'kitchen_urls' => $urls['ticket_urls'], 'kitchen_keys' => $urls['ticket_keys'], 'kitchen_print' => $urls['kitchen_print'],
-            'pay_link' => null], 201);
+            'pay_link' => null] + self::receiptHtml($request, $invoice), 201);
+    }
+
+    /**
+     * الإيصال جاهزًا مع رد الإصدار (TAS-3643): نقطة البيع تطلبه بمقاس طباعتها (receipt = 80 أو 58 أو a4) فتطبعه لحظة وصول الرد،
+     * بلا طلب ثانٍ لصفحة الطباعة. هو نفسه ما تعرضه صفحة الطباعة، والفشل لا يمس الفاتورة (يطبع الجهاز من الرابط كما كان).
+     */
+    private static function receiptHtml(Request $request, Invoice $invoice): array
+    {
+        $format = $request->input('receipt');
+        if (! in_array($format, ['80', '58', 'a4'], true)) {
+            return [];
+        }
+        $query = $format === 'a4' ? ['format' => 'a4'] : ['format' => 'thermal', 'width' => (int) $format];
+        $page = Request::create(route('invoices.print', $invoice, false), 'GET', $query);
+        $page->setUserResolver(fn () => $request->user());
+        $locale = app()->getLocale();
+        try {
+            return ['print_html' => app(InvoiceController::class)->print($page, $invoice)->render(), 'print_format' => $format];
+        } catch (\Throwable $e) {
+            report($e);
+
+            return [];
+        } finally {
+            app()->setLocale($locale); // الفاتورة المطبوعة بالعربية، والرد بلغة الكاشير
+        }
     }
 
     /** طلب ينتظر الدفع بالرابط: الرابط وحالته ووسيلة إرساله، والفاتورة بعد صدورها (ورمز QR للعرض على الشاشة عند الطلب) */
@@ -1089,7 +1113,7 @@ class PosController extends Controller
             // قسيمة المنتجات الرقمية (TAS-2775): الرموز والتراخيص وQR التحميل، حرارية منفصلة
             'digital_url' => ($n = DigitalDelivery::where('invoice_id', $invoice->id)->count()) ? route('invoices.digital', $invoice) : null,
             'digital_count' => $n,
-            'accounting_url' => InvoiceTerms::for($invoice->establishment)['accounting_copy'] ? route('invoices.print', [$invoice, 'copy' => 'accounting']) : null,
+            'accounting_url' => ! empty($invoice->establishment->settings['invoice']['accounting_copy']) ? route('invoices.print', [$invoice, 'copy' => 'accounting']) : null,
             // سند استلام العميل حين يتطلبه الإعداد (TAS-2757): شاشة التوقيع وطباعته
             'receipt' => ($r = DeliveryReceipt::where('invoice_id', $invoice->id)->first(['id', 'number'])) ? [
                 'number' => $r->number, 'sign_url' => route('invoices.receipt.sign', $invoice), 'print_url' => route('invoices.receipt', [$invoice, 'autoprint' => 1]),

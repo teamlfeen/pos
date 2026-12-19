@@ -2196,7 +2196,7 @@
         function invoices() { $('ivQ').value = ''; ivScope = OPEN ? 'shift' : 'register'; $('invDlg').showModal(); $('ivQ').focus(); ivLoad(); }
         // الفاتورة ثم أوراق الفسح معها تلقائيًا (طلب حسن: «الفسح ينطبع مع الفاتورة»)، كلٌّ بإعداد مستنده في الصندوق
         async function printSale(data) {
-            const st = await lfeenPrint('invoice', data.print_url, {title: __('فاتورة :n').replace(':n', data.number)});
+            const st = await lfeenPrint('invoice', data.print_url, {title: __('فاتورة :n').replace(':n', data.number), html: data.print_html, htmlFormat: data.print_format});
             for (const r of data.release_slips || []) {
                 await new Promise(ok => setTimeout(ok, st === 'sent' ? 2500 : 400));
                 await lfeenPrint('release_slip', r.url + '&format=thermal', {fallback: 'frame', title: __('ورقة فسح :n').replace(':n', data.number) + ' · ' + r.name});
@@ -2536,6 +2536,7 @@
                 delivery: shipPayload(),
                 items: saleItems(),
                 draft_id: draft?.id || undefined,
+                receipt: isLink ? undefined : receiptFormat(),
                 pos_state: isLink ? snapshot() : undefined, // تُستعاد السلة كما هي إن لم يكتمل الدفع (TAS-3279)
                 pay_link: isLink ? (isLater ? {methods: [linkDraft.later], phone: linkDraft.phone} : {methods: linkDraft.methods, phone: linkNeedsPhone() ? linkDraft.phone : null, via: linkDraft.via, minutes: linkDraft.minutes}) : undefined,
                 payments: pays.map(p => ({method: p.method, amount: +p.amount || 0, payment_terminal_id: p.method === 'card' ? p.payment_terminal_id : null, terminal_transaction: p.method === 'card' && p.tx?.amount === (+p.amount || 0) ? p.tx.uuid : null, financial_account_id: p.method === 'transfer' ? p.financial_account_id : null, reference: p.reference || null, due_date: p.method === 'credit' ? (p.due_date || dueDefault()) : null, gift_card: p.gift_card, gift_card_pin: p.gift_card_pin, ...(['cash', 'card', 'transfer'].includes(p.method) ? payExtras(p) : {})})),
@@ -2595,7 +2596,7 @@
             // سند استلام، نسخة المحاسبة) أو للفاتورة المدفوعة برابط، وإلا تنبيه بالرقم والباقي ويبدأ البيع التالي (طلب حسن 09/12)
             const kind = fromLink ? (AUTO_PRINT ? 'thermal' : 'none') : printKind();
             if (kind === 'thermal') printSale(data);
-            else if (kind === 'a4') printFrame(data.a4_url);
+            else if (kind === 'a4') printFrame(data.a4_url, data.print_format === 'a4' ? data.print_html : null);
             if (kind === 'thermal' && data.digital_url) setTimeout(() => printFrame(data.digital_url + '?print=1'), 2500);
             if (fromLink || rel.length || acc || dig || rcp) return $('done').showModal();
             window.toast?.(__('تم إصدار الفاتورة') + ' ' + data.number + ' · ' + $('dChange').textContent, 'success');
@@ -2604,6 +2605,8 @@
         // نوع الطباعة لهذا الصندوق على الجهاز (حرارية، A4، بدون)
         const PK_KEY = 'pos.printKind.' + register;
         const printKind = () => { const v = localStorage.getItem(PK_KEY); return ['thermal', 'a4', 'none'].includes(v) ? v : (AUTO_PRINT ? 'thermal' : 'none'); };
+        // مقاس الإيصال الذي سيُطبع بعد الإصدار، فيعود جاهزًا مع رد الإصدار ويُطبع لحظة وصوله بلا طلب ثانٍ (TAS-3643)
+        const receiptFormat = () => { const k = printKind(), d = window.PRINT_CFG?.docs?.invoice; return k === 'a4' ? 'a4' : k === 'thermal' && d?.mode !== 'preview' && ['80', '58', 'a4'].includes(d?.format) ? d.format : undefined; };
         const renderPk = () => document.querySelectorAll('#qPr [data-pk]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.pk === printKind())));
         $('qPr').addEventListener('click', e => { const b = e.target.closest('[data-pk]'); if (!b) return; localStorage.setItem(PK_KEY, b.dataset.pk); renderPk(); });
         renderPk();
