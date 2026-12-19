@@ -108,12 +108,14 @@ class McpServerTest extends TestCase
 
     public function test_the_assistant_has_one_name_set_in_config_for_the_connection_the_instructions_and_the_page(): void
     {
-        config(['brand.assistant' => 'سند']);
+        config(['brand.assistant' => 'سند', 'brand.assistant_en' => 'Sanad']);
+        $this->assertSame('Sanad', \App\Support\Brand::assistant('en'));
         [$token] = $this->connect(['store.read']);
         $init = $this->rpc($token, 'initialize', ['protocolVersion' => '2025-06-18', 'capabilities' => [], 'clientInfo' => ['name' => 'claude']])->assertOk();
         $this->assertSame('lfeen-pos', $init->json('result.serverInfo.name'));
         $this->assertStringStartsWith('سند · ', $init->json('result.serverInfo.title'));
         $this->assertStringStartsWith('أنت «سند»، مساعد التاجر', $init->json('result.instructions'));
+        $this->assertStringContainsString('daily_brief', $init->json('result.instructions'));
         $this->actingAs(User::where('email', 'admin@sabeel.test')->first())->get(route('ai-assistants.index'))->assertOk()->assertSee('«سند» مساعدك', false);
     }
 

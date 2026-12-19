@@ -20,6 +20,7 @@ use App\Models\OrderDeliverable;
 use App\Models\OrderUpload;
 use App\Models\Product;
 use App\Models\ProductLibraryItem;
+use App\Models\Promotion;
 use App\Models\StoreBadge;
 use App\Models\StoreBanner;
 use App\Models\StorePage;
@@ -122,6 +123,7 @@ class Tools
             'get_product' => [['products.read', 'orders.fulfil'], true, 'تفاصيل منتج.', ['product' => $id('معرّف المنتج')], ['product']],
             'dashboard_summary' => ['dashboard.read', true, 'ملخص المبيعات (الصافي وعدد الفواتير ومتوسطها) وطلبات المتجر الجديدة والأكثر مبيعًا لفترة.',
                 ['period' => ['type' => 'string', 'enum' => ['today', 'week', 'month']]], []],
+            'daily_brief' => ['dashboard.read', true, 'ملخص يوم التاجر وأولوياته: المبيعات حتى الآن مقارنةً بالأمس وبنفس اليوم من الأسبوع الماضي حتى الساعة نفسها، والطلبات النشطة وأقدم طلب جديد، والنواقص، والعروض القريبة من الانتهاء، والتعديلات المنتظرة لموافقته. ومعها priorities مرتبة «ماذا أفعل اليوم» [{urgency high|medium|low, title, why, tool}]، وtool الأداة التي تنفّذ البند أو تفصّله (null إن لم تكن متاحة لهذا الربط). ابدأ بها حين يسأل التاجر عن يومه.', [], []],
             'list_changes' => [null, true, 'سجل تعديلات المساعد: المنشورة والمعلّقة بانتظار موافقة التاجر والمتراجع عنها.', ['status' => ['type' => 'string', 'enum' => array_keys(McpChange::STATUSES)]], []],
             'update_store_design' => ['store.design', false, 'يعدّل مفاتيح من تصميم المتجر (دمج على المفتاح كله، بالشكل نفسه الذي تعيده get_store_design). المفاتيح: '.implode('، ', self::DESIGN_KEYS).'. sections [{key, on, title, title_en, subtitle, subtitle_en}] بالترتيب (العنوان الفرعي حتى 120 حرفًا تحت عنوان القسم). intro (الواجهة الرئيسية Hero) يُدمج مع الحالي: show ('.implode('|', array_keys(StoreLook::INTRO_SHOW)).'؛ auto حين لا توجد بنرات)، وtitle وtitle_en وtext وtext_en، وcta_on وcta وcta_en وlink (بلا رابط = صفحة المنتجات)، وalign ('.implode('|', array_keys(StoreLook::INTRO_ALIGN)).') وvalign ('.implode('|', array_keys(StoreLook::INTRO_VALIGN)).') وheight ('.implode('|', array_keys(StoreLook::INTRO_HEIGHTS)).') وtitle_size ('.implode('|', array_keys(StoreLook::INTRO_TITLE_SIZES)).') وoverlay (0–80 بخطوة 10) وbg وfg (#rrggbb أو null)؛ وصورتها تُرفع بـ upload_store_media kind=hero، وimage=null يحذفها. perks (عبارات الخدمات تحت الواجهة) يُدمج: on، وauto {'.implode(', ', array_keys(StoreLook::PERKS)).'} لإظهار التلقائية أو إخفائها، وitems [{text, text_en}] حتى '.StoreLook::MAX_PERKS.' عبارات تظهر أولًا، وstyle (pill|plain) وalign. header (الرأس) يُدمج: bg وfg وbg_dark وfg_dark، وlogo ('.implode('|', array_keys(StoreLook::LOGO_SIZES)).')، وlogo_at (موضع الشعار على هذا الجهاز: '.implode('|', array_keys(StoreLook::LOGO_PLACES)).'؛ center بين زر القائمة والأيقونات)، وname (اسم العلامة بجوار الشعار على هذا الجهاز، والجوال أيضًا)، وname_text وname_text_en (نص مختصر لكل لغة حتى '.StoreLook::NAME_MAX.' حرفًا بدل الاسم الطويل، وnull = اسم العلامة بلغة الصفحة)، وname_size ('.implode('|', array_keys(StoreLook::NAME_SIZES)).')، وsearch (زر البحث في الرأس)، وaccount (زر العميل بعد الدخول: '.implode('|', array_keys(StoreLook::ACCOUNT_STYLES)).') وaccount_tone ('.implode('|', array_keys(StoreLook::ACCOUNT_TONES)).'). style (مشترك للجهازين، بلا device) يُدمج: bg وbg_dark (خلفية المتجر)، وfont ('.implode('|', array_keys(CustomTheme::FONTS)).' أو null)، وscale وheading ('.implode('|', array_keys(StoreLook::TEXT_SCALES)).')، وhead_align (محاذاة عناوين أقسام الرئيسية: '.implode('|', array_keys(StoreLook::HEAD_ALIGN)).') وmore_at (رابط «عرض الكل»: '.implode('|', array_keys(StoreLook::MORE_PLACES)).')، وmode (وضع العرض: '.implode('|', array_keys(StoreLook::THEME_MODES)).'؛ toggle يُظهر زر الفاتح والداكن، وauto يتبع جهاز العميل بلا زر، وlight أو dark ثابت بلا زر). hero يُدمج أيضًا، وفيه cols (1|2|3 بنرات ظاهرة معًا). listing يُدمج مع الحالي: cols (البطاقات في الصف على الشاشات الواسعة '.implode('|', OnlineStore::LIST_COLS).') وcols_mobile (على الجوال '.implode('|', OnlineStore::LIST_COLS_MOBILE).')، وللبطاقة الواحدة في الصف one_width ('.implode('|', array_keys(OnlineStore::ONE_WIDTHS)).') وone_layout ('.implode('|', array_keys(OnlineStore::ONE_LAYOUTS)).'؛ side = الصورة بجانب النص)، وlisting.card فيه frame (إطار البطاقة: '.implode('|', array_keys(OnlineStore::CARD_FRAMES)).') وbg وbg_dark وfg وborder وbtn_bg وbtn_bg_dark (لون زر «أضف للسلة»، null = لون الهوية) وbtn ('.implode('|', array_keys(StoreLook::CARD_BTN_STYLES)).') وbtn_shape ('.implode('|', array_keys(StoreLook::CARD_BTN_SHAPES)).') وpad ('.implode('|', array_keys(StoreLook::CARD_PADS)).') وfit (contain|cover) وactions (مكان زري المفضلة والعرض السريع: '.implode('|', array_keys(OnlineStore::CARD_ACTIONS)).')، والخيارات على البطاقة (TAS-2936، لكل جهاز): swatches (إظهارها) وsw_shape ('.implode('|', array_keys(OnlineStore::SW_SHAPES)).'؛ thumb صورة المتغير المصغرة) وsw_size ('.implode('|', array_keys(OnlineStore::SW_SIZES)).') وsw_place ('.implode('|', array_keys(OnlineStore::SW_PLACES)).'؛ image على الصورة) وsw_max ('.implode('|', OnlineStore::SW_MAX).' ثم +N) وsw_switch ('.implode('|', array_keys(OnlineStore::SW_SWITCH)).'). pdp (صفحة المنتج، لكل جهاز) يُدمج: trust (شريط الثقة تحت زر الشراء: on، وitems [{icon ('.implode('|', OnlineStore::TRUST_ICONS).'), text, text_en}] حتى '.OnlineStore::TRUST_MAX.'، وبلا items: تسوّق آمن وتوصيل سريع وخدمة العملاء)، open (طريقة فتح المنتج عند الضغط عليه: '.implode('|', array_keys(OnlineStore::PDP_OPEN)).'؛ right وleft لوحة جانبية (drawer تعني right)، وmodal نافذة في الوسط (وورقة من الأسفل على الجوال)، والرابط المباشر صفحة كاملة دائمًا)، وorder (ترتيب أقسام الصفحة بعد العنوان: '.implode('|', array_keys(OnlineStore::PDP_SECTIONS)).'؛ الناقص يُكمل بالترتيب الافتراضي). cart (صفحة السلة، مشتركة للجهازين، تُستبدل كلها): layout ('.implode('|', array_keys(OnlineStore::CART_LAYOUTS)).'؛ below = الملخص تحت المنتجات)، وcoupon (مربع كود الخصم) وcontinue (رابط «متابعة التسوق») وfree_bar (شريط التقدم نحو التوصيل المجاني) وsuggest («قد يعجبك أيضًا» من الأكثر مبيعًا)، وnotice وnotice_en وtone ('.implode('|', array_keys(OnlineStore::CO_TONES)).'). catrow (بطاقات التصنيفات) يُدمج مع الحالي: shape ('.implode('|', array_keys(OnlineStore::CAT_SHAPES)).')، وsize ('.implode('|', array_keys(OnlineStore::CAT_SIZES)).')، وfit (cover تملأ الصورة الشكل كله، contain كاملة بهامش)، وlayout ('.implode('|', array_keys(OnlineStore::CAT_LAYOUTS)).')، وalign ('.implode('|', array_keys(OnlineStore::CAT_ALIGN)).'؛ center يوسّط العنوان والبطاقات)، وtone وcolor وcount وsubs وmenu، وitems [{cat, on}] للترتيب والإظهار (الصور تبقى، وتُرفع بـ upload_category_image). dry_run=true يعيد النتيجة دون حفظ.',
                 ['store' => $store, 'device' => ['type' => 'string', 'enum' => ['general', 'desktop', 'mobile'], 'description' => 'general = المشترك (الافتراضي)'],
@@ -474,6 +476,90 @@ class Tools
             'new_online_orders' => OnlineOrder::whereIn('online_store_id', OnlineStore::where('establishment_id', $est)->select('id'))->where('status', 'new')->count(),
             'top_products' => $top->map(fn ($r) => ['name' => $names[$r->product_id] ?? '—', 'quantity' => (float) $r->qty, 'amount' => round((float) $r->amount, 2)])->all(),
             'currency' => 'SAR'];
+    }
+
+    /** ملخص اليوم وأولوياته (TAS-3627): كل قسم يظهر بحسب صلاحية الربط، ولا يحمل بيانات العملاء */
+    private function dailyBrief(array $a): array
+    {
+        $est = $this->grant->establishment_id;
+        $tz = config('app.display_timezone');
+        $now = now($tz);
+        $start = $now->copy()->startOfDay();
+        $net = function ($from, $to) use ($est) {
+            $inv = Invoice::where('establishment_id', $est)->where('status', 'issued')
+                ->whereBetween('issued_at', [$from->copy()->setTimezone(config('app.timezone')), $to->copy()->setTimezone(config('app.timezone'))]);
+
+            return round((float) (clone $inv)->where('kind', 'sale')->sum('total') - (float) (clone $inv)->where('kind', 'credit_note')->sum('total'), 2);
+        };
+        $can = fn (string $section) => Access::satisfies($this->grant->mode($section), 'read');
+        $tools = $this->available();
+        $tool = fn (string $name) => isset($tools[$name]) ? $name : null;
+        $items = [];
+        $add = function (int $rank, string $urgency, string $title, string $why, ?string $tool) use (&$items) {
+            $items[] = [$rank, ['urgency' => $urgency, 'title' => $title, 'why' => $why, 'tool' => $tool]];
+        };
+
+        $sales = ['today' => $net($start, $now), 'yesterday_same_time' => $net($start->copy()->subDay(), $now->copy()->subDay()),
+            'last_week_same_time' => $net($start->copy()->subWeek(), $now->copy()->subWeek()),
+            'invoices_today' => Invoice::where('establishment_id', $est)->where('status', 'issued')->where('kind', 'sale')->where('issued_at', '>=', $start->copy()->setTimezone(config('app.timezone')))->count()];
+        $sales['change_vs_yesterday_percent'] = $sales['yesterday_same_time'] > 0 ? round(($sales['today'] - $sales['yesterday_same_time']) / $sales['yesterday_same_time'] * 100, 1) : null;
+        $out = ['date' => $start->toDateString(), 'time' => $now->format('H:i'), 'currency' => 'SAR', 'sales' => $sales];
+
+        if ($can('orders')) {
+            $active = ['new', 'accepted', 'ready', 'out_for_delivery', 'preorder'];
+            $counts = OnlineOrder::where('establishment_id', $est)->whereIn('status', $active)->reorder()->groupBy('status')->selectRaw('status, count(*) as n')->pluck('n', 'status');
+            $new = OnlineOrder::where('establishment_id', $est)->where('status', 'new')->oldest('created_at')->limit(5)->get(['number', 'total', 'created_at']);
+            $waited = fn ($o) => (int) $o->created_at->diffInMinutes(now(), true);
+            $out['orders'] = ['by_status' => collect($active)->mapWithKeys(fn ($s) => [$s => (int) ($counts[$s] ?? 0)])->all(),
+                'oldest_new_waiting_minutes' => $new->isNotEmpty() ? $waited($new->first()) : null,
+                'new' => $new->map(fn ($o) => ['number' => $o->number, 'total' => round((float) $o->total, 2), 'waiting_minutes' => $waited($o)])->all()];
+            $late = $new->filter(fn ($o) => $waited($o) > 15);
+            if ($late->isNotEmpty()) {
+                $add(2, 'high', __('طلبات جديدة تنتظر القبول'), __(':n طلب جديد ينتظر منذ أكثر من 15 دقيقة، أقدمها :number منذ :m دقيقة.', ['n' => $late->count(), 'number' => $late->first()->number, 'm' => $waited($late->first())]), $tool('update_order_status'));
+            }
+        }
+
+        if ($can('inventory')) {
+            $low = DB::table('stock_levels as s')->join('products as p', 'p.id', '=', 's.product_id')->join('locations as l', 'l.id', '=', 's.location_id')
+                ->where('p.establishment_id', $est)->whereNull('l.deleted_at')->where('s.reorder_level', '>', 0)->whereColumn('s.quantity', '<=', 's.reorder_level');
+            $outCount = (clone $low)->where('s.quantity', '<=', 0)->count();
+            $lowCount = (clone $low)->count();
+            $out['stock'] = ['low' => $lowCount, 'out' => $outCount,
+                'items' => $low->orderBy('s.quantity')->orderBy('p.name')->limit(10)->get(['p.public_id as product', 'p.name', 'l.name as location', 's.quantity', 's.reorder_level'])
+                    ->map(fn ($r) => ['product' => $r->product, 'name' => $r->name, 'location' => $r->location, 'quantity' => (float) $r->quantity, 'reorder_level' => (float) $r->reorder_level])->all()];
+            if ($outCount) {
+                $add(3, 'high', __('أصناف نفدت'), __(':n صنف نفد من المخزون وله حد إعادة طلب.', ['n' => $outCount]), $tool('get_stock'));
+            }
+            if ($lowCount > $outCount) {
+                $add(5, 'medium', __('نواقص تحتاج إعادة طلب'), __(':n صنف وصل إلى حد إعادة الطلب أو أقل.', ['n' => $lowCount - $outCount]), $tool('get_stock'));
+            }
+        }
+
+        if ($can('promotions')) {
+            $promos = Promotion::where('establishment_id', $est)->where('is_active', true)->get()->filter(fn ($p) => $p->state() === 'active');
+            $ending = $promos->filter(fn ($p) => $p->ends_at && $p->ends_at->lte(now()->addDays(3)))->sortBy('ends_at');
+            $usedUp = $promos->filter(fn ($p) => $p->max_uses && $p->uses_count >= 0.9 * $p->max_uses);
+            $out['promotions'] = [
+                'ending_soon' => $ending->map(fn ($p) => ['id' => $p->public_id, 'name' => $p->name, 'code' => $p->code, 'ends_at' => $p->ends_at->copy()->setTimezone($tz)->format('Y-m-d H:i')])->values()->all(),
+                'almost_used_up' => $usedUp->map(fn ($p) => ['id' => $p->public_id, 'name' => $p->name, 'code' => $p->code, 'remaining_uses' => $p->remainingUses()])->values()->all()];
+            if ($ending->isNotEmpty() || $usedUp->isNotEmpty()) {
+                $add(6, 'low', __('عروض تقترب من نهايتها'), __(':n عرض ينتهي خلال 3 أيام أو استُهلك 90% من استخداماته: مدّده أو جهّز بديلًا.', ['n' => $ending->merge($usedUp)->unique('id')->count()]), $tool('save_promotion'));
+            }
+        }
+
+        $pending = McpChange::where('establishment_id', $est)->where('status', 'pending')->count();
+        $out['approvals'] = ['pending' => $pending];
+        if ($pending) {
+            $add(4, 'medium', __('تعديلات تنتظر موافقتك'), __(':n تعديل من المساعد لن يظهر للعملاء حتى توافق عليه من الإعدادات ← المساعدات الذكية.', ['n' => $pending]), $tool('list_changes'));
+        }
+
+        if ($sales['yesterday_same_time'] > 0 && $sales['today'] < 0.7 * $sales['yesterday_same_time']) {
+            $add(8, 'low', __('المبيعات أقل من الأمس'), __('صافي اليوم :today مقابل :yesterday أمس حتى الساعة نفسها.', ['today' => number_format($sales['today'], 2), 'yesterday' => number_format($sales['yesterday_same_time'], 2)]), $tool('dashboard_summary'));
+        }
+        usort($items, fn ($x, $y) => $x[0] <=> $y[0]);
+        $out['priorities'] = array_column($items, 1);
+
+        return $out;
     }
 
     private function listChanges(array $a): array

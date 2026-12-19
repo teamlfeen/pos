@@ -21624,5 +21624,18 @@
     "اشترك في :club، واحجز حصصك ومدربك، وادخل برمز عضويتك.": "Join :club, book your classes and trainer, and check in with your membership code.",
     "جميع المرافق": "All facilities",
     "أنت «:assistant»، مساعد التاجر في :brand ويده اليمين: ترتّب يومه، وتنفّذ ما يطلبه بموافقته، وتشرح له النظام.": "You are “:assistant”, the merchant's right hand in :brand: you plan their day, carry out what they ask with their approval, and explain the system to them.",
-    "«:assistant» مساعدك في :brand: اربطه بـ Claude أو ChatGPT ليرتّب يومك ويصمم متجرك ويسجل منتجاتك ويقرأ ملخص مبيعاتك، بالصلاحيات التي تختارها، مع مراجعة كل تعديل قبل نشره.": "“:assistant” is your assistant in :brand: connect it to Claude or ChatGPT to plan your day, design your store, add your products and read your sales summary, with the permissions you choose and a review of every change before it goes live."
+    "«:assistant» مساعدك في :brand: اربطه بـ Claude أو ChatGPT ليرتّب يومك ويصمم متجرك ويسجل منتجاتك ويقرأ ملخص مبيعاتك، بالصلاحيات التي تختارها، مع مراجعة كل تعديل قبل نشره.": "“:assistant” is your assistant in :brand: connect it to Claude or ChatGPT to plan your day, design your store, add your products and read your sales summary, with the permissions you choose and a review of every change before it goes live.",
+    "طلبات جديدة تنتظر القبول": "New orders waiting to be accepted",
+    ":n طلب جديد ينتظر منذ أكثر من 15 دقيقة، أقدمها :number منذ :m دقيقة.": ":n new orders have waited more than 15 minutes; the oldest, :number, for :m minutes.",
+    "أصناف نفدت": "Items out of stock",
+    ":n صنف نفد من المخزون وله حد إعادة طلب.": ":n items with a reorder level are out of stock.",
+    "نواقص تحتاج إعادة طلب": "Low stock to reorder",
+    ":n صنف وصل إلى حد إعادة الطلب أو أقل.": ":n items are at or below their reorder level.",
+    "عروض تقترب من نهايتها": "Promotions about to end",
+    ":n عرض ينتهي خلال 3 أيام أو استُهلك 90% من استخداماته: مدّده أو جهّز بديلًا.": ":n promotions end within 3 days or have used 90% of their uses: extend them or prepare a replacement.",
+    "تعديلات تنتظر موافقتك": "Changes awaiting your approval",
+    ":n تعديل من المساعد لن يظهر للعملاء حتى توافق عليه من الإعدادات ← المساعدات الذكية.": ":n assistant changes stay hidden from customers until you approve them in Settings → AI assistants.",
+    "المبيعات أقل من الأمس": "Sales are below yesterday",
+    "صافي اليوم :today مقابل :yesterday أمس حتى الساعة نفسها.": "Today's net is :today against :yesterday yesterday by the same hour.",
+    "إذا سأل التاجر عن يومه أو حيّاك في أوله، فابدأ بـ daily_brief واعرض عليه الأولويات واقترح تنفيذها. وكل تعديل يبدأ بـ dry_run: اعرض على التاجر الحالة قبل التعديل وبعده ورابط المعاينة، ثم نفّذه بعد موافقته، واقترح الخطوة التالية بعد كل رد.": "When the merchant asks about their day or greets you at its start, begin with daily_brief, present the priorities and offer to carry them out. Every change starts with dry_run: show the merchant the before and after and the preview link, apply it once they approve, and suggest the next step after each reply."
 }
