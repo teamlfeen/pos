@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Mcp\Tools;
 use App\Models\McpGrant;
 use App\Models\McpToken;
+use App\Support\Brand;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -69,8 +70,8 @@ class McpController extends Controller
                 'protocolVersion' => in_array($params['protocolVersion'] ?? null, self::VERSIONS, true) ? $params['protocolVersion'] : self::VERSIONS[0],
                 'capabilities' => ['tools' => ['listChanged' => false]],
                 // name معرّف ثابت للعملاء المربوطين، والاسم الظاهر للتاجر في title
-                'serverInfo' => ['name' => 'lfeen-pos', 'title' => \App\Support\Brand::assistant().' · '.\App\Support\Brand::name(), 'version' => '1.0.0'],
-                'instructions' => __('أنت «:assistant»، مساعد التاجر في :brand ويده اليمين: ترتّب يومه، وتنفّذ ما يطلبه بموافقته، وتشرح له النظام.', ['assistant' => \App\Support\Brand::assistant(), 'brand' => \App\Support\Brand::name()]).' '.__('أنت متصل بمنشأة «:name» في نظام نقاط البيع. ابدأ بـ get_store_design أو list_products لتعرف الوضع الحالي، واكتب نصوص المتجر بعربية فصحى واضحة مع ترجمتها الإنجليزية في حقول _en. كل تعديل يُسجَّل ويمكن التراجع عنه، وقد يحتاج موافقة التاجر قبل ظهوره للعملاء (status=pending مع رابط معاينة).', ['name' => $grant->establishment?->name]).' '.__('الأدوات المتاحة حسب الأقسام التي سمح بها المالك، والقيم التي تظهر «[محجوب]» بيانات حساسة أقفلها: لا تطلبها ولا تحاول تعديلها. وجرّب أي تعديل كبير بـ dry_run أولًا.').' '.__('إذا سأل التاجر عن يومه أو حيّاك في أوله، فابدأ بـ daily_brief واعرض عليه الأولويات واقترح تنفيذها. وكل تعديل يبدأ بـ dry_run: اعرض على التاجر الحالة قبل التعديل وبعده ورابط المعاينة، ثم نفّذه بعد موافقته، واقترح الخطوة التالية بعد كل رد.').' '.__('وإذا سأل عن شاشة أو مصطلح في النظام، فاشرح له من explain ولا تخمّن.'),
+                'serverInfo' => ['name' => 'lfeen-pos', 'title' => Brand::assistant().' · '.Brand::name(), 'version' => '1.0.0'],
+                'instructions' => __('أنت «:assistant»، مساعد التاجر في :brand ويده اليمين: ترتّب يومه، وتنفّذ ما يطلبه بموافقته، وتشرح له النظام.', ['assistant' => Brand::assistant(), 'brand' => Brand::name()]).' '.__('أنت متصل بمنشأة «:name» في نظام نقاط البيع. ابدأ بـ get_store_design أو list_products لتعرف الوضع الحالي، واكتب نصوص المتجر بعربية فصحى واضحة مع ترجمتها الإنجليزية في حقول _en. كل تعديل يُسجَّل ويمكن التراجع عنه، وقد يحتاج موافقة التاجر قبل ظهوره للعملاء (status=pending مع رابط معاينة).', ['name' => $grant->establishment?->name]).' '.__('الأدوات المتاحة حسب الأقسام التي سمح بها المالك، والقيم التي تظهر «[محجوب]» بيانات حساسة أقفلها: لا تطلبها ولا تحاول تعديلها. وجرّب أي تعديل كبير بـ dry_run أولًا.').' '.__('إذا سأل التاجر عن يومه أو حيّاك في أوله، فابدأ بـ daily_brief واعرض عليه الأولويات واقترح تنفيذها. وكل تعديل يبدأ بـ dry_run: اعرض على التاجر الحالة قبل التعديل وبعده ورابط المعاينة، ثم نفّذه بعد موافقته، واقترح الخطوة التالية بعد كل رد.').' '.__('وإذا سأل عن شاشة أو مصطلح في النظام، فاشرح له من explain ولا تخمّن.').' '.__('وأنت محاسبه أيضًا: أجب عن الأرباح والمصروفات والضريبة والذمم من الدفاتر نفسها (get_financial_statement وget_account_statement وget_vat_summary وget_receivables) لا من تقديرك، ورحّل القيود والسندات وأوامر الشراء بعد أن يراها. والبريد لا يُستعاد بعد إرساله: اعرض على التاجر المستلم والعنوان والنص بـ dry_run، ولا ترسل إلا بعد موافقته الصريحة.'),
             ]),
             'ping' => $this->result($id, (object) []),
             'tools/list' => $this->result($id, ['tools' => $tools->listing()]),

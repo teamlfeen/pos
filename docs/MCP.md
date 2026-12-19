@@ -111,10 +111,13 @@
 | `branches` | الفروع والصناديق ونقطة البيع | `list_branches`، `update_branch` (لا عنوان للفرع السحابي)، `update_register`، `get/update_pos_settings` (سياسات البيع، والمخزون السالب، ونصوص الفاتورة) |
 | `staff` | الموظفون والأدوار | `list_staff` (بلا هوية ولا راتب ولا آيبان)، `list_roles`، `save_role` (لا يعدّل أدوار النظام ولا يمنح `settings` ولا `RESTRICTED`) |
 | `settings` | بيانات المنشأة | `get/update_business_settings` |
+| `accounting` | المحاسبة والفواتير (TAS-3628، `App\Mcp\FinanceTools`) | القراءة (بصلاحية `accounting` لمن ربط): `list_ledger_accounts` (الرمز `code` هو معرّف الحساب، والرصيد حتى اليوم)، `get_financial_statement` (trial_balance\|income_statement\|balance_sheet من `Accounting\Statements`)، `get_account_statement` (حتى 500 حركة، وparty داخل حساب الذمم)، `list_journal_entries`، `get_journal_entry`، `get_vat_summary` (`VatFiling::summary` ومقارنة الدفاتر)، `get_receivables` (`Services\Aging` للعملاء أو الموردين)، `list_invoices`، `get_invoice`، `list_quotations`. والكتابة عمليات (`App\Mcp\Actions`): `save_journal_entry` (`Journal::create`، والتراجع يعكسه)، `reverse_journal_entry` (`Journal::reverse`، بلا تراجع)، `save_voucher` (`PartyVoucherService::create` على صندوق من فروع من ربط، بصلاحية `manage-cash`، والتراجع يلغي السند) |
+| `purchases` | المشتريات والموردون | `list_suppliers`، `list_purchase_orders`، `get_purchase_order`، `list_purchases` (بصلاحية `purchase`)، و`save_purchase_order` (مسودة بـ `PurchaseOrderService::save`، وdry_run يحسبها داخل معاملة تُلغى، والتراجع يلغي الأمر) |
+| `mail` | البريد الإلكتروني | `list_mail` (العناوين بمفتاح `customer_email` فتُحجب، إلا المورد)، `send_email` (مستند بقالبه ومرفقه عبر `MailService::sendDocument`: invoice\|quotation\|purchase_order\|statement، أو رسالة حرة لطرف أو لعناوين `to`). عنوان الطرف لا يُحفظ في السجل ولا يعود للمساعد (`to = null` يُقرأ من بطاقته وقت الإرسال)، والبريد لا يُتراجع عنه، وفي وضع «بموافقتي» لا يُرسل قبل الاعتماد |
 
 التعديلات على إعدادات المنشأة هدفها `establishment` بلقطة مسارات (`settings.loyalty.earn_rate` أو عمود مثل `name`)، فالتراجع يعيد المسارات المعدّلة وحدها. وكل أداة تعديل تقبل `dry_run` و`summary`.
 
-**القوالب** (`Access::TEMPLATES`، تُختار في صفحة الموافقة وفي الإعدادات): قراءة فقط، ومصمم، ومدير متجر، ومحاسب، وكل الأقسام. و«أراجع التعديلات» في صفحة الموافقة يجعل كل قسم `write` في القالب `approve`.
+**القوالب** (`Access::TEMPLATES`، تُختار في صفحة الموافقة وفي الإعدادات): قراءة فقط، ومصمم، ومدير متجر (والمشتريات بالتعديل والبريد بموافقتي)، ومحاسب (المحاسبة والبريد بموافقتي، والمشتريات قراءة)، وكل الأقسام. والروابط المحفوظة قبل TAS-3628 تبقى أقسامها الجديدة «مخفي» حتى يفتحها المالك. و«أراجع التعديلات» في صفحة الموافقة يجعل كل قسم `write` في القالب `approve`.
 
 **الأقفال** (`Access::LOCKS`): `customers` (بيانات العملاء)، و`customer_files` (مرفقاتهم)، و`business_ids` (الرقم الموحد والسجل والرقم الضريبي)، و`bank` (الآيبان وحساب التسوية)، و`identity` (الهويات)، و`secrets` (كلمات المرور ومفاتيح الربط، مقفل دائمًا: `Access::FIXED`). كل قفل قائمة مفاتيح:
 - في الردود: `Access::mask` يستبدل قيمة أي مفتاح مقفل بـ `[محجوب]` على كل المستويات، بعد كل أداة (`Tools::call`).
@@ -129,6 +132,7 @@
 
 ## سجل التعديلات والموافقة (`App\Mcp\Changes`)
 
+- العمليات (TAS-3628، `Actions::TYPES`: `journal_entry`، `journal_reversal`، `voucher`، `purchase_order`، `email`) بلا «قبل»: «بعد» مدخلات العملية، تُنفَّذ بخدمة النظام نفسها عند النشر أو الاعتماد ويُحفظ ما أنشأته في `target_id`، والتراجع عملية عكسية. `Changes::record` ينشئ السجل وينفّذ في معاملة واحدة، فالعملية المرفوضة (قيد غير متوازن، فترة مقفلة، صندوق مغلق) لا تترك سجلًا. والمساعد لا يتجاوز صلاحيات من ربطه في اللوحة (`needCan`).
 - كل كتابة سجل في `mcp_changes`: الهدف (`store_design`، `theme`، `page`، `product`، `category`، `categories_order`، `store`، `banner`، `logo`، `payments`؛ و`digital_codes` سجل فقط) ولقطتا «قبل» و«بعد».
 - الربط بلا موافقة: يُنشر فورًا (`applied`). وبموافقة: `pending` مع `preview_url` موقّع لساعتين (`store.mcp-preview`: الرئيسية بالتصميم المعلّق، أو الصفحة قبل إنشائها). التعديل التالي على الهدف نفسه يبني على المعلّق.
 - التاجر يعتمد أو يرفض من صفحة الإعدادات. التراجع (من الصفحة أو `undo_change`) يعيد «قبل» بشرط ألا يكون الهدف تغيّر بعده. المنتج الجديد الذي بيع لا يُحذف عند التراجع بل يُوقف، والمتجر الجديد الذي فيه طلبات لا يُحذف.

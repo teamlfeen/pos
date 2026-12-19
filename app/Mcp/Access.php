@@ -25,6 +25,9 @@ class Access
         'branches' => ['الفروع والصناديق ونقطة البيع', 'الفروع وساعاتها، والصناديق، وإعدادات نقطة البيع.'],
         'staff' => ['الموظفون والأدوار', 'قائمة الموظفين والأدوار وصلاحياتها.'],
         'settings' => ['الإعدادات العامة', 'اسم المنشأة وبيانات التواصل والعنوان والفاتورة.'],
+        'accounting' => ['المحاسبة والفواتير', 'القوائم المالية وكشوف الحسابات والقيود والضريبة وأعمار الذمم، وفواتير البيع وعروض الأسعار، وترحيل القيود وعكسها وسندات القبض والصرف.'],
+        'purchases' => ['المشتريات والموردون', 'الموردون وأوامر الشراء وفواتير الشراء، وإنشاء أوامر الشراء.'],
+        'mail' => ['البريد الإلكتروني', 'قراءة بريد المنشأة، وإرسال الفواتير وعروض الأسعار وأوامر الشراء وكشوف الحساب والرسائل من بريدها.'],
     ];
 
     /**
@@ -53,10 +56,12 @@ class Access
     public const TEMPLATES = [
         'read_only' => ['قراءة فقط', 'يقرأ كل الأقسام ولا يعدّل شيئًا.', ['*' => 'read'], []],
         'designer' => ['مصمم', 'يصمم المتجر والمنيو ويقرأ الأصناف، ولا يرى الطلبات ولا العملاء.', ['store' => 'write', 'menu' => 'write', 'catalog' => 'read', 'promotions' => 'read'], []],
-        'store_manager' => ['مدير متجر', 'يدير الأصناف والمخزون والمنيو والمتجر والعروض والطلبات، ويقرأ الفروع والتقارير.',
-            ['dashboard' => 'write', 'catalog' => 'write', 'inventory' => 'write', 'menu' => 'write', 'store' => 'write', 'promotions' => 'write', 'orders' => 'write', 'customers' => 'read', 'branches' => 'read', 'settings' => 'read'], []],
-        'accountant' => ['محاسب', 'يقرأ التقارير والمبيعات والأسعار والمخزون والطلبات، بلا تعديل.',
-            ['dashboard' => 'read', 'catalog' => 'read', 'inventory' => 'read', 'orders' => 'read', 'promotions' => 'read', 'customers' => 'read', 'branches' => 'read', 'settings' => 'read'], []],
+        'store_manager' => ['مدير متجر', 'يدير الأصناف والمخزون والمنيو والمتجر والعروض والطلبات والمشتريات، ويرسل البريد بموافقتك، ويقرأ الفروع والتقارير.',
+            ['dashboard' => 'write', 'catalog' => 'write', 'inventory' => 'write', 'menu' => 'write', 'store' => 'write', 'promotions' => 'write', 'orders' => 'write', 'customers' => 'read', 'branches' => 'read', 'settings' => 'read',
+                'purchases' => 'write', 'mail' => 'approve'], []],
+        'accountant' => ['محاسب', 'يقرأ الدفاتر والتقارير والمبيعات والمشتريات، ويرحّل القيود والسندات ويرسل المستندات بالبريد بعد موافقتك.',
+            ['dashboard' => 'read', 'catalog' => 'read', 'inventory' => 'read', 'orders' => 'read', 'promotions' => 'read', 'customers' => 'read', 'branches' => 'read', 'settings' => 'read',
+                'accounting' => 'approve', 'purchases' => 'read', 'mail' => 'approve'], []],
         'full' => ['الصلاحيات الكاملة', 'يقرأ ويعدّل كل الأقسام، وتبقى البيانات الحساسة مقفلة حتى تفتحها.', ['*' => 'write'], []],
     ];
 

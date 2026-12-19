@@ -60,7 +60,18 @@ class McpGrant extends Model
     /** وضع القسم: off|read|write|approve */
     public function mode(string $section): string
     {
-        return ($this->access ?? Access::fromScopes($this->scopes ?? [], (bool) $this->needs_approval))[$section] ?? 'off';
+        $modes = $this->access ?? Access::fromScopes($this->scopes ?? [], (bool) $this->needs_approval);
+        if (isset($modes[$section])) {
+            return $modes[$section];
+        }
+        // قسم أُضيف بعد حفظ الصلاحيات (TAS-3628): الربط المحفوظ بقالب يأخذه من القالب نفسه، وبموافقة التاجر إن كان الربط كله بموافقته
+        if ($this->access !== null && isset(Access::TEMPLATES[$this->template ?? ''], Access::SECTIONS[$section])) {
+            $mode = Access::template($this->template)[$section];
+
+            return $mode === 'write' && in_array('approve', $this->access, true) && ! in_array('write', $this->access, true) ? 'approve' : $mode;
+        }
+
+        return 'off';
     }
 
     public function modes(): array

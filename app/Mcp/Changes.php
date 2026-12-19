@@ -44,7 +44,8 @@ class Changes
     public const TYPES = ['store_design' => 'تصميم المتجر', 'theme' => 'ألوان الهوية', 'page' => 'صفحة', 'product' => 'منتج', 'category' => 'تصنيف', 'categories_order' => 'ترتيب التصنيفات',
         'store' => 'متجر', 'banner' => 'بنر', 'logo' => 'الشعار', 'digital_codes' => 'رموز رقمية', 'payments' => 'طرق الدفع', 'order_form' => 'نموذج طلب منتج', 'order' => 'طلب', 'access' => 'صلاحيات الربط',
         'vehicle' => 'سيارة', 'vehicle_settings' => 'قالب السيارات والتمويل', 'vehicle_lead' => 'طلب سيارة', 'store_compare' => 'مقارنة المنتجات', 'gifting_settings' => 'إعدادات الهدايا والتوصيل', 'prices' => 'أسعار', 'reorder_levels' => 'حدود إعادة الطلب', 'establishment' => 'إعدادات المنشأة', 'promotion' => 'عرض أو كود خصم',
-        'branch' => 'فرع', 'register' => 'صندوق', 'role' => 'دور', 'zone' => 'منطقة توصيل', 'branch_menu' => 'منيو الفرع', 'menu_default' => 'المنيو الافتراضي', 'branch_menu_design' => 'تصميم منيو الفرع', 'branch_brand' => 'هوية الفرع', 'menu_design' => 'تصميم المنيو', 'store_marks' => 'شارات الذيل والعلامات التجارية', 'reminder' => 'تذكير'];
+        'branch' => 'فرع', 'register' => 'صندوق', 'role' => 'دور', 'zone' => 'منطقة توصيل', 'branch_menu' => 'منيو الفرع', 'menu_default' => 'المنيو الافتراضي', 'branch_menu_design' => 'تصميم منيو الفرع', 'branch_brand' => 'هوية الفرع', 'menu_design' => 'تصميم المنيو', 'store_marks' => 'شارات الذيل والعلامات التجارية', 'reminder' => 'تذكير',
+        'journal_entry' => 'قيد يومية', 'journal_reversal' => 'عكس قيد', 'voucher' => 'سند قبض أو صرف', 'purchase_order' => 'أمر شراء', 'email' => 'بريد'];
 
     /** أنواع تُسجَّل للاطلاع فقط ولا يُتراجع عنها: الرموز السرية، وتنفيذ الطلبات (TAS-2928)، وتغيير التاجر للصلاحيات */
     public const LOG_ONLY = ['digital_codes', 'order', 'access', 'vehicle_lead'];
@@ -61,15 +62,18 @@ class Changes
     /** يسجل التعديل وينشره، أو يتركه بانتظار الموافقة */
     public static function record(McpGrant $grant, string $tool, string $summary, string $type, ?int $id, ?array $before, ?array $after): McpChange
     {
-        $change = McpChange::create([
-            'establishment_id' => $grant->establishment_id, 'mcp_grant_id' => $grant->id, 'tool' => $tool, 'summary' => mb_substr($summary, 0, 255),
-            'target_type' => $type, 'target_id' => $id, 'before' => $before, 'after' => $after, 'status' => ($approval = $grant->needsApproval($tool)) ? 'pending' : 'applied',
-        ]);
-        if (! $approval) {
-            DB::transaction(fn () => self::write($change, $after));
-        }
+        // السجل والتنفيذ في معاملة واحدة: عملية فشلت (قيد غير متوازن، فترة مقفلة…) لا تترك سجلًا «منشورًا» بلا أثر
+        return DB::transaction(function () use ($grant, $tool, $summary, $type, $id, $before, $after) {
+            $change = McpChange::create([
+                'establishment_id' => $grant->establishment_id, 'mcp_grant_id' => $grant->id, 'tool' => $tool, 'summary' => mb_substr($summary, 0, 255),
+                'target_type' => $type, 'target_id' => $id, 'before' => $before, 'after' => $after, 'status' => ($approval = $grant->needsApproval($tool)) ? 'pending' : 'applied',
+            ]);
+            if (! $approval) {
+                self::write($change, $after);
+            }
 
-        return $change;
+            return $change;
+        });
     }
 
     /**
@@ -128,6 +132,17 @@ class Changes
         }
         if (in_array($change->target_type, self::LOG_ONLY, true)) {
             throw new RuntimeException(__('هذا سجل للاطلاع، ولا يُتراجع عنه من هنا.'));
+        }
+        if (in_array($change->target_type, Actions::TYPES, true)) {
+            DB::transaction(function () use ($change, $by) {
+                $locked = McpChange::lockForUpdate()->findOrFail($change->id);
+                self::assertStatus($locked, 'applied');
+                Actions::undo($locked);
+                $locked->forceFill(['status' => 'undone', 'decided_by' => $by?->id, 'decided_at' => now()])->save();
+            });
+            $change->refresh();
+
+            return;
         }
         if ($change->target_type === 'store' && $change->before === null && OnlineOrder::where('online_store_id', $change->target_id)->exists()) {
             throw new RuntimeException(__('في المتجر طلبات، فلا يُحذف. أوقفه بدلًا من ذلك.'));
@@ -244,6 +259,11 @@ class Changes
     /** يكتب لقطة على الهدف: null = حذف (أو إيقاف المنتج الذي له حركة)، والسجل غير الموجود يُنشأ */
     private static function write(McpChange $change, ?array $state): void
     {
+        if (in_array($change->target_type, Actions::TYPES, true)) {
+            Actions::run($change); // يُستدعى بـ after عند النشر أو الاعتماد، والتراجع في undo
+
+            return;
+        }
         switch ($change->target_type) {
             case 'store_design':
                 OnlineStore::whereKey($change->target_id)->firstOrFail()->forceFill(['design' => $state])->save();

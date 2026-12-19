@@ -76,6 +76,7 @@ use Throwable;
 class Tools
 {
     use BusinessTools;
+    use FinanceTools;
 
     /** مفاتيح التصميم التي يعدّلها المساعد (بلا الصور والبنرات والنوافذ: تُرفع من لوحة التحكم) */
     public const DESIGN_KEYS = ['sections', 'announcements', 'announce_mode', 'announce_shape', 'announce_close', 'hero', 'strip', 'toplinks',
@@ -303,6 +304,7 @@ class Tools
             'update_vehicle_lead' => ['orders.read', false, 'يحدّث طلب سيارة: status، وstaff_note ملاحظة الموظف (null يمسح)، وpreferred_on موعد تجربة القيادة YYYY-MM-DD.',
                 ['lead' => $id('معرّف الطلب من list_vehicle_leads'), 'status' => ['type' => 'string', 'enum' => array_keys(VehicleLead::STATUSES)], 'staff_note' => ['type' => ['string', 'null']], 'preferred_on' => ['type' => ['string', 'null']]], ['lead']],
             ...self::businessDefinitions(),
+            ...self::financeDefinitions(),
             'undo_change' => [null, false, 'يتراجع عن تعديل منشور أجراه المساعد (من list_changes).', ['change' => $id('معرّف التعديل')], ['change']],
         ];
     }

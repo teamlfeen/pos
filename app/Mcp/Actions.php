@@ -1,0 +1,134 @@
+<?php
+
+namespace App\Mcp;
+
+use App\Accounting\Journal;
+use App\Mailbox\MailService;
+use App\Models\CashMovement;
+use App\Models\CashRegister;
+use App\Models\Invoice;
+use App\Models\JournalEntry;
+use App\Models\MailAccount;
+use App\Models\McpChange;
+use App\Models\Party;
+use App\Models\PurchaseOrder;
+use App\Models\Quotation;
+use App\Models\User;
+use App\Services\PartyVoucherService;
+use App\Services\PurchaseOrderService;
+use App\Services\QuotationService;
+use Illuminate\Validation\ValidationException;
+use RuntimeException;
+use Throwable;
+
+/**
+ * عمليات المساعد التي تُنفَّذ بخدمات النظام نفسها (TAS-3628): قيد يومية، وعكس قيد، وسند قبض أو صرف، وأمر شراء، وبريد.
+ * تُسجَّل في Changes بلا «قبل» (after = مدخلات العملية)، فتُنفَّذ فورًا أو عند موافقة التاجر، والتراجع عملية عكسية
+ * (عكس القيد، إلغاء السند، إلغاء أمر الشراء). عكس القيد والبريد المرسل لا يُتراجع عنهما.
+ */
+class Actions
+{
+    public const TYPES = ['journal_entry', 'journal_reversal', 'voucher', 'purchase_order', 'email'];
+
+    public const IRREVERSIBLE = ['journal_reversal' => 'عكس القيد لا يُتراجع عنه: أنشئ قيدًا جديدًا بدلًا منه.', 'email' => 'البريد المرسل لا يُستعاد.'];
+
+    /** المنفّذ: من ربط المساعد (صلاحياته وفروعه هي حدود العملية) */
+    private static function user(McpChange $change): User
+    {
+        return $change->grant?->user ?? throw new RuntimeException(__('حساب من ربط المساعد غير موجود.'));
+    }
+
+    /** ينفذ العملية ويحفظ معرّف ما أنشأته في target_id */
+    public static function run(McpChange $change): void
+    {
+        $a = (array) $change->after;
+        $user = self::user($change);
+        try {
+            $id = match ($change->target_type) {
+                'journal_entry' => app(Journal::class)->create($a, $user)->id,
+                'journal_reversal' => self::reverse($change, $user, $a)->id,
+                'voucher' => self::voucher($a, $user)->id,
+                'purchase_order' => app(PurchaseOrderService::class)->save(null, $a, $user)->id,
+                'email' => self::email($change, $a, $user)->id,
+            };
+        } catch (ValidationException $e) {
+            throw new RuntimeException(self::message($e));
+        }
+        if ($change->target_type !== 'journal_reversal') {
+            $change->forceFill(['target_id' => $id])->save();
+        }
+    }
+
+    public static function undo(McpChange $change): void
+    {
+        if (isset(self::IRREVERSIBLE[$change->target_type])) {
+            throw new RuntimeException(__(self::IRREVERSIBLE[$change->target_type]));
+        }
+        $user = self::user($change);
+        $reason = __('تراجع عن عملية المساعد الذكي: :summary', ['summary' => $change->summary]);
+        try {
+            match ($change->target_type) {
+                'journal_entry' => app(Journal::class)->reverse(JournalEntry::where('establishment_id', $change->establishment_id)->findOrFail($change->target_id), $user, $reason),
+                'voucher' => app(PartyVoucherService::class)->cancel(CashMovement::findOrFail($change->target_id), $user, $reason),
+                'purchase_order' => app(PurchaseOrderService::class)->cancel(PurchaseOrder::where('establishment_id', $change->establishment_id)->findOrFail($change->target_id), $reason),
+            };
+        } catch (ValidationException $e) {
+            throw new RuntimeException(self::message($e));
+        }
+    }
+
+    /** أول رسالة تحقق بدل «مدخلات غير صحيحة» العامة */
+    public static function message(Throwable $e): string
+    {
+        return $e instanceof ValidationException ? (string) collect($e->errors())->flatten()->first() : $e->getMessage();
+    }
+
+    private static function reverse(McpChange $change, User $user, array $a): JournalEntry
+    {
+        $entry = JournalEntry::with('lines')->where('establishment_id', $change->establishment_id)->findOrFail($change->target_id);
+
+        return app(Journal::class)->reverse($entry, $user, $a['reason'], $a['entry_date'] ?? null);
+    }
+
+    private static function voucher(array $a, User $user): CashMovement
+    {
+        $party = Party::where('establishment_id', $user->establishment_id)->findOrFail($a['party_id']);
+        $register = CashRegister::forUser($user)->with('branch', 'openSession')->findOrFail($a['cash_register_id']);
+
+        return app(PartyVoucherService::class)->create($party, $register, $a['direction'], $a['payment'], $user, $a['description'] ?? null);
+    }
+
+    private static function email(McpChange $change, array $a, User $user)
+    {
+        $est = $change->establishment_id;
+        $party = ! empty($a['party_id']) ? Party::where('establishment_id', $est)->find($a['party_id']) : null;
+        $to = $a['to'] ?: array_values(array_filter([$party?->email]));
+        $to || throw new RuntimeException(__('لا يوجد بريد مسجل لهذا الطرف. أضف بريده في بطاقته أو أرسل to.'));
+        $mail = app(MailService::class);
+        if ($doc = $a['document'] ?? null) {
+            $model = match ($doc['type']) {
+                'invoice' => Invoice::where('establishment_id', $est)->findOrFail($doc['id']),
+                'quotation' => Quotation::where('establishment_id', $est)->findOrFail($doc['id']),
+                'purchase_order' => PurchaseOrder::where('establishment_id', $est)->findOrFail($doc['id']),
+                'statement' => Party::where('establishment_id', $est)->findOrFail($doc['id']),
+            };
+            // كما يفعل زر الإرسال في اللوحة: المسودة تصير «مرسلة» ويُفتح رابطها العام
+            if ($model instanceof Quotation && $model->status === 'draft') {
+                app(QuotationService::class)->markSent($model);
+            }
+            if ($model instanceof PurchaseOrder && $model->status === 'draft') {
+                MailService::$paused = true;
+                try {
+                    app(PurchaseOrderService::class)->send($model);
+                } finally {
+                    MailService::$paused = false;
+                }
+            }
+
+            return $mail->sendDocument($model, ['to' => $to, 'cc' => $a['cc'] ?? [], 'subject' => $a['subject'], 'body' => $a['body'], 'attach' => (bool) ($a['attach'] ?? true)], $user);
+        }
+        $account = MailAccount::for($est, $a['branch_id'] ?? null) ?? throw new RuntimeException(__('لا يوجد بريد مربوط بالمنشأة أو بهذا الفرع. يربطه التاجر من الإعدادات ← البريد الإلكتروني.'));
+
+        return $mail->queue($account, ['kind' => 'other', 'to' => $to, 'cc' => $a['cc'] ?? [], 'subject' => $a['subject'], 'body' => $a['body'], 'party_id' => $party?->id], $user);
+    }
+}
