@@ -98,6 +98,8 @@ class MenuBrandLookTest extends TestCase
         $this->assertStringContainsString('data-made-with-lfeen', $html);
         $this->assertStringContainsString('أنشئ منيوك', $html);
         $this->assertStringNotContainsString('أنشئ متجرك', $html);
+        // نافذة الصنف: المشاركة أولًا ثم الاسم الثابت عند التمرير ثم الإغلاق
+        $this->assertMatchesRegularExpression('#id="mItemBar".*?id="mShare".*?id="mItemBarName".*?id="mItemX"#s', $html);
         // المشاركة ترسل العنوان والرابط فقط، فيُنسخ الرابط لا الاسم
         $this->assertStringNotContainsString('navigator.share({title: cur.card || cur.name, text:', $html);
 

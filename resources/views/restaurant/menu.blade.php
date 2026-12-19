@@ -577,10 +577,12 @@
         {{-- نافذة الصنف (TAS-3642): الصورة بعرض النافذة ثم الاسم والوصف وسطر المعلومات والمجموعات، كلها تتمرر معًا، والشريط السفلي ثابت.
              الإغلاق والمشاركة دائرتان فوقها لا تتحركان مع التمرير (BUG-3296، TAS-3404) --}}
         <form method="dialog" id="mItemForm" class="relative flex max-h-[calc(100dvh-2em-6px)] flex-col">
-            <div class="pointer-events-none absolute inset-x-0 top-0 z-30 flex justify-between gap-3 p-3">
-                <button type="button" id="mItemX" class="pointer-events-auto relative grid size-11 place-items-center rounded-full bg-white/95 text-slate-900 shadow-md ring-1 ring-black/10 backdrop-blur-sm before:absolute before:-inset-2 before:content-[''] hover:bg-white dark:bg-slate-800/95 dark:text-white dark:ring-white/15" onclick="event.stopPropagation(); this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}" data-gal-close><svg class="size-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-                <span id="mShareOk" role="status" class="hidden min-w-0 self-center truncate rounded-full bg-slate-900 px-3 py-1.5 text-xs font-bold text-white shadow-md dark:bg-white dark:text-slate-900"></span>
+            {{-- المشاركة في البداية والإغلاق في النهاية، وعند التمرير يثبت اسم الصنف بينهما على شريط (طلب حسن، TAS-3645) --}}
+            <div id="mItemBar" class="group pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center justify-between gap-3 p-3 transition-colors data-[stuck]:bg-white/95 data-[stuck]:shadow-sm data-[stuck]:backdrop-blur-sm dark:data-[stuck]:bg-slate-900/95">
                 <button type="button" id="mShare" class="pointer-events-auto relative grid size-11 place-items-center rounded-full bg-white/95 text-slate-900 shadow-md ring-1 ring-black/10 backdrop-blur-sm before:absolute before:-inset-2 before:content-[''] hover:bg-white dark:bg-slate-800/95 dark:text-white dark:ring-white/15" aria-label="{{ __('مشاركة الصنف') }}" data-share><svg class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5"/><path d="M8 10H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-2"/></svg></button>
+                <b id="mItemBarName" aria-hidden="true" class="min-w-0 flex-1 truncate text-center text-base font-bold opacity-0 transition-opacity group-data-[stuck]:opacity-100"></b>
+                <span id="mShareOk" role="status" class="absolute inset-x-16 top-full mx-auto hidden w-fit max-w-[calc(100%-8rem)] truncate rounded-full bg-slate-900 px-3 py-1.5 text-xs font-bold text-white shadow-md dark:bg-white dark:text-slate-900"></span>
+                <button type="button" id="mItemX" class="pointer-events-auto relative grid size-11 place-items-center rounded-full bg-white/95 text-slate-900 shadow-md ring-1 ring-black/10 backdrop-blur-sm before:absolute before:-inset-2 before:content-[''] hover:bg-white dark:bg-slate-800/95 dark:text-white dark:ring-white/15" onclick="event.stopPropagation(); this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}" data-gal-close><svg class="size-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
             </div>
             <div id="mItemBody" class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
             {{-- معرض الصنف (TAS-3125): الفيديو (TAS-2970) ثم الصور شرائح تُسحب بنقاط تحتها وأسهم على الشاشة الكبيرة، والصورة بعرض النافذة (TAS-3642)، والضغط عليها يكبّرها --}}
@@ -1282,14 +1284,14 @@
             // نافذة الصنف: كل مجموعة إضافات بخياراتها (واحد فقط = اختيار واحد، وإلا مربعات)
             function openItem(id) {
                 cur = MENU[id]; qty = Q(cur.id).min;
-                $('mItemName').textContent = cur.card || cur.name; $('mItemDesc').textContent = cur.desc || '';
+                $('mItemName').textContent = $('mItemBarName').textContent = cur.card || cur.name; $('mItemDesc').textContent = cur.desc || '';
                 $('mItemTags').innerHTML = (cur.tags || []).filter(t => BADGES[['new', 'spicy'].includes(t) ? t : 'other']).map(t => `<span class="rounded-full border border-slate-300 px-2 py-0.5 text-[11px] font-bold dark:border-slate-600">${esc(TAGS[t])}</span>`).join('');
                 if ($('mViewHint')) $('mViewHint').textContent = cur.out ? T.out : T.ask;
                 $('mNote').value = ''; noteShow(false); $('mItemErr').classList.add('hidden');
                 $('mNav').innerHTML = '';
                 paintMedia(); paintFacts(); paintInfo(); paintOpts(); paintMods(); paintRel(); paintNav();
                 $('mItemMain').classList.toggle('hidden', !cur.mods.length && !cur.opts && !$('mCartBtn') && !$('mRel').innerHTML && !$('mInfo').innerHTML); // العرض فقط بلا خيارات ولا تفاصيل (الحجم والمسببات والقيمة الغذائية تظهر في العرض أيضًا)
-                paintItem(); paintNa(); $('mItemBody').scrollTop = 0; if (!$('mItem').open) $('mItem').showModal();
+                paintItem(); paintNa(); $('mItemBody').scrollTop = 0; if (!$('mItem').open) $('mItem').showModal(); barStick();
             }
             // صف الملاحظة (TAS-3428): يفتح الحقل ويركّز عليه، و«تم» يطويه ويعرض الملاحظة مختصرة، و«حذف» يمسحها
             function noteShow(open) {
@@ -1351,6 +1353,9 @@
             });
             // التمرير يحدّث القسم النشط (إلا لحظة الانتقال بالضغط)
             let navLock = 0;
+            // الاسم يثبت في الشريط العلوي متى مرّ تحته
+            const barStick = () => $('mItemBar').toggleAttribute('data-stuck', $('mItemName').getBoundingClientRect().bottom < $('mItemBar').getBoundingClientRect().bottom);
+            $('mItemBody').addEventListener('scroll', barStick, {passive: true});
             $('mItemBody').addEventListener('scroll', () => {
                 if (!$('mNav').children.length || Date.now() - navLock < 600) return;
                 const top = $('mItemBody').getBoundingClientRect().top + 24, secs = [...$('mItemBody').querySelectorAll('[data-sec]')];
