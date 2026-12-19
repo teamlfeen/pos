@@ -18,8 +18,8 @@
     @endif
     <form method="POST" action="/login" class="space-y-5" data-once>
         @csrf
-        {{-- الجوال أولًا وبلا كلمة مرور: يُرسل إليه رمز يكمل الدخول (TAS-3199)، والبريد مع كلمة المرور --}}
-        @php $loginVia = old('via', 'phone') === 'email' ? 'email' : 'phone'; @endphp
+        {{-- الجوال بلا كلمة مرور: يُرسل إليه رمز يكمل الدخول (TAS-3199)، والبريد مع كلمة المرور. النوع من المكتوب (TAS-3644) --}}
+        @php $loginVia = ($typed = (string) old('identifier', old('email', old('phone', '')))) !== '' ? \App\Support\LoginIdentifier::kind($typed) : 'phone'; @endphp
         @include('partials.login-identifier', ['defaultVia' => 'phone'])
         <div data-only-via="email" @class(['hidden' => $loginVia !== 'email'])>
             <label class="label" for="password">{{ __('كلمة المرور') }}</label>

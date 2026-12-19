@@ -1,42 +1,46 @@
-{{-- تبويبا الدخول بالبريد أو برقم الجوال (TAS-3101). الحقل غير الظاهر معطّل فلا يُرسل.
-     $defaultVia: التبويب الأول (الجوال في دخول المتاجر، TAS-3199). وما عليه data-only-via في النموذج يظهر مع تبويبه فقط --}}
-@php $via = old('via', $defaultVia ?? 'email') === 'phone' ? 'phone' : 'email'; @endphp
-<div data-login-via>
+{{-- حقل الدخول الموحّد «رقم الجوال أو البريد الإلكتروني» بدل التبويبات (TAS-3644، كان TAS-3101).
+     يُعرف النوع أثناء الكتابة ويظهر بشارة داخل الحقل، والخادم يعرفه بالقاعدة نفسها (LoginIdentifier).
+     $defaultVia: النوع والحقل الفارغ (الجوال في دخول المتاجر، TAS-3199). وما عليه data-only-via في النموذج يظهر مع نوعه فقط --}}
+@php
+    $default = ($defaultVia ?? 'email') === 'phone' ? 'phone' : 'email';
+    $value = (string) old('identifier', old('email', old('phone', '')));
+    $via = $value !== '' ? \App\Support\LoginIdentifier::kind($value) : $default;
+    $error = $errors->first('identifier') ?: ($errors->first('email') ?: $errors->first('phone'));
+@endphp
+<div data-login-via data-default-via="{{ $default }}">
     <input type="hidden" name="via" value="{{ $via }}">
-    <div class="mb-4 grid grid-cols-2 rounded-xl bg-slate-100 p-1 text-sm font-medium dark:bg-slate-800" role="tablist">
-        @foreach (['email' => __('البريد الإلكتروني'), 'phone' => __('رقم الجوال')] as $key => $label)
-            <button type="button" role="tab" data-via="{{ $key }}" aria-selected="{{ $via === $key ? 'true' : 'false' }}"
-                class="rounded-lg py-2 text-slate-500 aria-selected:bg-white aria-selected:text-slate-900 aria-selected:shadow-sm dark:aria-selected:bg-slate-950 dark:aria-selected:text-white">{{ $label }}</button>
-        @endforeach
+    <label class="label" for="identifier">{{ __('رقم الجوال أو البريد الإلكتروني') }}</label>
+    {{-- النص من اليسار دائمًا (أرقام وبريد)، فالشارة على اليمين بموضع ثابت في اللغتين --}}
+    <div class="relative" dir="ltr">
+        <input id="identifier" name="identifier" type="text" value="{{ $value }}" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"
+            @class(['input py-3 [&:not(:placeholder-shown)]:pr-28', 'border-red-500' => $error]) required autofocus dir="ltr" placeholder="05XXXXXXXX · name@company.com" aria-describedby="identifier-kind">
+        <span id="identifier-kind" data-via-badge="{{ $via }}" aria-live="polite" @class(['pointer-events-none absolute inset-y-0 right-2 my-auto flex h-7 items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200', 'hidden' => $value === ''])>
+            <svg data-kind="phone" @class(['size-3.5', 'hidden' => $via !== 'phone']) viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg>
+            <svg data-kind="email" @class(['size-3.5', 'hidden' => $via !== 'email']) viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+            <span data-kind="phone" @class(['hidden' => $via !== 'phone']) dir="auto">{{ __('رقم جوال') }}</span>
+            <span data-kind="email" @class(['hidden' => $via !== 'email']) dir="auto">{{ __('بريد إلكتروني') }}</span>
+        </span>
     </div>
-    <div data-via-field="email" @class(['hidden' => $via !== 'email'])>
-        <label class="label" for="email">{{ __('البريد الإلكتروني') }}</label>
-        <input id="email" name="email" type="email" value="{{ old('email') }}" autocomplete="username" @class(['input py-3', 'border-red-500' => $errors->has('email')]) required @disabled($via !== 'email') @if ($via === 'email') autofocus @endif dir="ltr" placeholder="name@company.com">
-        @error('email')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
-    </div>
-    <div data-via-field="phone" @class(['hidden' => $via !== 'phone'])>
-        <label class="label" for="phone">{{ __('رقم الجوال') }}</label>
-        <input id="phone" name="phone" type="tel" inputmode="tel" value="{{ old('phone') }}" autocomplete="tel" @class(['input py-3', 'border-red-500' => $errors->has('phone')]) required @disabled($via !== 'phone') @if ($via === 'phone') autofocus @endif dir="ltr" placeholder="05XXXXXXXX">
-        @error('phone')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
-    </div>
+    @if ($error)<p class="mt-1 text-sm text-red-600">{{ $error }}</p>@endif
 </div>
 <script>
     (() => {
         const box = document.currentScript.previousElementSibling;
-        box.querySelectorAll('[data-via]').forEach(tab => tab.addEventListener('click', () => {
-            box.querySelector('[name=via]').value = tab.dataset.via;
-            box.querySelectorAll('[data-via]').forEach(t => t.setAttribute('aria-selected', t === tab ? 'true' : 'false'));
-            box.querySelectorAll('[data-via-field]').forEach(f => {
-                const on = f.dataset.viaField === tab.dataset.via;
-                f.classList.toggle('hidden', !on);
-                f.querySelector('input').disabled = !on;
-                if (on) f.querySelector('input').focus();
-            });
+        const input = box.querySelector('#identifier'), badge = box.querySelector('[data-via-badge]');
+        const sync = () => {
+            const v = input.value.trim();
+            const via = v === '' ? box.dataset.defaultVia : (/^[\d\s+()\-٠-٩۰-۹]+$/.test(v) ? 'phone' : 'email');
+            box.querySelector('[name=via]').value = via;
+            badge.classList.toggle('hidden', v === '');
+            badge.dataset.viaBadge = via;
+            badge.querySelectorAll('[data-kind]').forEach(el => el.classList.toggle('hidden', el.dataset.kind !== via));
             box.closest('form')?.querySelectorAll('[data-only-via]').forEach(el => {
-                const on = el.dataset.onlyVia === tab.dataset.via;
+                const on = el.dataset.onlyVia === via;
                 el.classList.toggle('hidden', !on);
                 el.querySelectorAll('input').forEach(i => { if (i.dataset.viaInput !== undefined) i.disabled = !on; });
             });
-        }));
+        };
+        input.addEventListener('input', sync);
+        sync();
     })();
 </script>

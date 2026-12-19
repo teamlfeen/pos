@@ -36,12 +36,44 @@ class PasswordlessPhoneLoginTest extends TestCase
         return $m[1];
     }
 
-    public function test_login_page_opens_on_the_phone_tab_without_a_password(): void
+    public function test_login_page_has_one_field_that_defaults_to_the_phone_without_a_password(): void
     {
-        $html = $this->get('/login')->assertOk()->assertSee(__('إرسال رمز الدخول'))->getContent();
-        $this->assertMatchesRegularExpression('/data-via="phone" aria-selected="true"/', $html);
+        // حقل واحد بلا تبويبات (TAS-3644): فارغًا يكون جوالًا، فكلمة المرور مخفية ومعطّلة
+        $html = $this->get('/login')->assertOk()->assertSee(__('إرسال رمز الدخول'))->assertSee(__('رقم الجوال أو البريد الإلكتروني'))->getContent();
+        $this->assertStringNotContainsString('role="tablist"', $html);
+        $this->assertMatchesRegularExpression('/<input type="hidden" name="via" value="phone">/', $html);
+        $this->assertMatchesRegularExpression('/<input id="identifier" name="identifier"[^>]*autocomplete="username"/', $html);
         $this->assertMatchesRegularExpression('/<input id="password"[^>]*disabled/', $html);
-        $this->assertMatchesRegularExpression('/<input id="phone"(?![^>]*disabled)[^>]*>/', $html);
+    }
+
+    public function test_the_single_field_knows_a_phone_from_an_email(): void
+    {
+        // أرقام فقط = جوال: يُرسل الرمز بلا كلمة مرور
+        $this->post('/login', ['via' => 'email', 'identifier' => ' 055 111 2222 '])->assertRedirect(route('login.verify'));
+        $this->assertDatabaseHas('message_logs', ['kind' => 'login_code', 'phone' => '0551112222']);
+        $this->assertGuest();
+
+        // فيه @ = بريد: يحتاج كلمة المرور، ولو أرسل السكربت via=phone
+        $this->post('/login', ['via' => 'phone', 'identifier' => 'cashier@sabeel.test'])->assertSessionHasErrors('password');
+        $this->post('/login', ['identifier' => 'cashier@sabeel.test', 'password' => 'Cashier@123'])->assertRedirect();
+        $this->assertAuthenticatedAs($this->cashier());
+    }
+
+    public function test_a_failed_email_login_keeps_the_email_and_shows_the_password(): void
+    {
+        $this->from('/login')->post('/login', ['identifier' => 'cashier@sabeel.test', 'password' => 'wrong'])->assertRedirect('/login');
+        $html = $this->get('/login')->getContent();
+        $this->assertMatchesRegularExpression('/<input id="identifier"[^>]*value="cashier@sabeel.test"/', $html);
+        $this->assertMatchesRegularExpression('/<input type="hidden" name="via" value="email">/', $html);
+        $this->assertMatchesRegularExpression('/<input id="password"(?![^>]*disabled)[^>]*>/', $html);
+    }
+
+    public function test_platform_admin_login_page_uses_the_single_field(): void
+    {
+        $html = $this->get('/admin/login')->assertOk()->getContent();
+        $this->assertStringNotContainsString('role="tablist"', $html);
+        $this->assertMatchesRegularExpression('/<input id="identifier" name="identifier"/', $html);
+        $this->post('/admin/login', ['identifier' => '0512345678'])->assertSessionHasErrors('password');
     }
 
     public function test_staff_member_enters_with_the_phone_and_the_sms_code_only(): void

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\LoginSecurity;
+use App\Support\LoginIdentifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -25,6 +26,7 @@ class LoginController extends Controller
      */
     public function login(Request $request): RedirectResponse
     {
+        LoginIdentifier::apply($request);
         if ($request->input('via') === 'phone') {
             $data = $request->validate(['phone' => ['required', 'string', 'max:20']], [], ['phone' => __('رقم الجوال')]);
             $request->session()->put('login_2fa.web', LoginSecurity::phoneLogin($data['phone'], $request, 'web', ['remember' => $request->boolean('remember')]));

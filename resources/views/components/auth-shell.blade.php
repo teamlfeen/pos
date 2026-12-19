@@ -6,7 +6,7 @@
     @include('partials.auth-head', ['title' => $title])
     @include('partials.domain-verify-meta', ['est' => $store])
 </head>
-{{-- صفحات الدخول والتسجيل: لوحة العلامة بجانب النموذج على الشاشات الواسعة، والنموذج وحده على الجوال --}}
+{{-- صفحات الدخول والتسجيل: لوحة العلامة بجانب النموذج على الشاشات الواسعة، والنموذج وحده على الجوال من أعلى الشاشة بلا فراغ (TAS-3644) --}}
 {{-- على نطاق متجر خاص (TAS-2727): النموذج وحده بشعار المنشأة وعلامتها، بلا لوحة تسويق المنصة --}}
 <body class="min-h-screen bg-white font-sans text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-100">
 <div @class(['grid min-h-screen', 'lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]' => ! $store])>
@@ -51,7 +51,7 @@
                 {{ $langSwitch }}
             </div>
         </div>
-        <div @class(['mx-auto flex w-full flex-1 flex-col justify-center py-10', 'max-w-xl' => $wide, 'max-w-sm' => ! $wide])>
+        <div @class(['mx-auto flex w-full flex-1 flex-col pb-10 pt-12 sm:justify-center sm:py-10', 'max-w-xl' => $wide, 'max-w-sm' => ! $wide])>
             @if ($store)
                 <div class="mb-8 flex flex-col items-center gap-3 text-center" data-store-brand>
                     @if ($logo = $store->logoUrl())

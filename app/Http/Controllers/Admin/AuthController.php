@@ -6,6 +6,7 @@ use App\Http\Controllers\Auth\CompletesLogin;
 use App\Http\Controllers\Controller;
 use App\Models\PlatformAdmin;
 use App\Services\LoginSecurity;
+use App\Support\LoginIdentifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -23,6 +24,7 @@ class AuthController extends Controller
     /** البريد أو الجوال مع كلمة المرور، ثم رمز التحقق (إجباري على المشرفين، TAS-3101) */
     public function login(Request $request): RedirectResponse
     {
+        LoginIdentifier::apply($request);
         $via = $request->input('via') === 'phone' ? 'phone' : 'email';
         $data = $request->validate([
             $via => $via === 'phone' ? ['required', 'string', 'max:20'] : ['required', 'email'],
