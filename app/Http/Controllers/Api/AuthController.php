@@ -4,16 +4,19 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
+use App\Models\CashRegister;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\ApiSessions;
 use App\Services\LoginSecurity;
+use App\Services\PosApprovalService;
 use App\Support\Addons;
 use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 
 /** دخول تطبيق الموظف: جلسة لكل جهاز بأكسس توكن قصير ورفرش يُستبدل مع كل تجديد (TAS-3066، ApiSessions) */
@@ -145,6 +148,41 @@ class AuthController extends Controller
     public function me(Request $request): JsonResponse
     {
         return response()->json(['user' => self::profile($request->user())]);
+    }
+
+    /**
+     * تبديل الموظف على جهاز مشترك برمزه السريع (رمز الموافقة في المستخدمين، TAS-3624): جلسة للموظف صاحب الرمز على الجهاز نفسه،
+     * وتُغلق جلسة من قبله. الموظف يحتاج صلاحية البيع، ومع cash_register_id يحتاج الوصول إلى الصندوق. خمس محاولات خاطئة بالدقيقة للجهاز.
+     */
+    public function switchUser(Request $request): JsonResponse
+    {
+        $data = $request->validate(['pin' => ['required', 'digits_between:4,6'], 'cash_register_id' => ['nullable', 'integer']],
+            ['pin.digits_between' => __('الرمز من 4 إلى 6 أرقام.')]);
+        $current = ApiSessions::current($request);
+        $key = 'api-pin:'.$request->user()->establishment_id.':'.($current?->device_id ?? $current?->id ?? $request->user()->id);
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            throw ValidationException::withMessages(['pin' => __('محاولات كثيرة — انتظر :seconds ثانية.', ['seconds' => RateLimiter::availableIn($key)])]);
+        }
+        $user = PosApprovalService::byPin($request->user()->establishment_id, $data['pin']);
+        $register = $user && ! empty($data['cash_register_id']) ? CashRegister::forUser($user)->find($data['cash_register_id']) : null;
+        $error = match (true) {
+            ! $user => __('الرمز غير صحيح.'),
+            ! $user->can('sell') => __('«:name» ليست لديه صلاحية البيع.', ['name' => $user->name]),
+            ! empty($data['cash_register_id']) && ! $register => __('«:name» لا يعمل على هذا الصندوق.', ['name' => $user->name]),
+            default => null,
+        };
+        if ($error) {
+            RateLimiter::hit($key, 60);
+            LoginSecurity::log('web', $user, 'failed', $request, 'api', 'pin');
+            throw ValidationException::withMessages(['pin' => $error]);
+        }
+        RateLimiter::clear($key);
+        $device = ['device_name' => $current?->device_name ?? (string) $request->user()->currentAccessToken()?->name, 'device_id' => $current?->device_id, 'platform' => $current?->platform];
+        if ($user->isNot($request->user())) {
+            $current ? ApiSessions::revoke($current, 'switch') : $request->user()->currentAccessToken()?->delete();
+        }
+
+        return $this->open($request, $user, $device, 'pin');
     }
 
     /** يغلق جلسة هذا الجهاز (أكسس ورفرش) */

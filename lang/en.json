@@ -21677,5 +21677,7 @@
     "المساعد الذكي وصلاحياته": "The AI assistant and its permissions",
     "يربط التاجر المساعد بـ Claude أو ChatGPT من الإعدادات ← المساعدات الذكية، ولكل قسم وضع: مخفي، أو قراءة فقط، أو قراءة وتعديل، أو تعديل بموافقتي. البيانات الحساسة مقفلة حتى يفتحها المالك. كل تعديل يُسجَّل ويمكن التراجع عنه، وفي وضع «بموافقتي» لا يظهر للعملاء حتى يعتمده التاجر.": "The merchant connects the assistant to Claude or ChatGPT from Settings → AI assistants, and each section has a mode: hidden, read only, read and edit, or edit with my approval. Sensitive data stays locked until the owner opens it. Every change is logged and can be undone, and in \"with my approval\" mode it stays hidden from customers until the merchant approves it.",
     "موضوع غير معروف. استدعِ explain بلا topic لترى المواضيع.": "Unknown topic. Call explain without a topic to see the topics.",
-    "وإذا سأل عن شاشة أو مصطلح في النظام، فاشرح له من explain ولا تخمّن.": "When they ask about a screen or term in the system, explain it from explain rather than guessing."
+    "وإذا سأل عن شاشة أو مصطلح في النظام، فاشرح له من explain ولا تخمّن.": "When they ask about a screen or term in the system, explain it from explain rather than guessing.",
+    "«:name» ليست لديه صلاحية البيع.": "“:name” has no permission to sell.",
+    "«:name» لا يعمل على هذا الصندوق.": "“:name” does not work on this register."
 }

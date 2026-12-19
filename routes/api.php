@@ -92,6 +92,7 @@ Route::prefix('v1')->group(function () {
     Route::post('/auth/refresh', [AuthController::class, 'refresh'])->middleware('throttle:30,1');
     Route::middleware(['auth:sanctum', 'throttle:60,1'])->group(function () {
         Route::post('/auth/logout', [AuthController::class, 'logout']);
+        Route::post('/auth/switch', [AuthController::class, 'switchUser'])->middleware('throttle:20,1');
         Route::get('/auth/sessions', [AuthController::class, 'sessions']);
         Route::delete('/auth/sessions', [AuthController::class, 'endOtherSessions']);
         Route::delete('/auth/sessions/{session}', [AuthController::class, 'endSession']);
