@@ -308,7 +308,9 @@ class RestaurantController extends Controller
         $branch = $tickets ? Branch::find($tickets[0]->branch_id) : null;
 
         // kitchen_print: أين تُطبع حسب طريقة الفرع (always | device | none)
-        return ['ticket_url' => $urls[0] ?? null, 'ticket_urls' => $urls, 'kitchen_print' => $branch ? RestaurantOrders::printAt($branch) : 'device'];
+        // ticket_keys: مفاتيح التذاكر نفسها لطباعتها على طابعة الجهاز من التطبيق (GET /api/v1/print/kitchen/{key}، TAS-3624)
+        return ['ticket_url' => $urls[0] ?? null, 'ticket_urls' => $urls, 'ticket_keys' => array_map(fn ($t) => $t->public_id, $tickets),
+            'kitchen_print' => $branch ? RestaurantOrders::printAt($branch) : 'device'];
     }
 
     private function saved(RestaurantOrder $order, array $tickets, int $status = 200): JsonResponse

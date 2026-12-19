@@ -457,7 +457,7 @@ class PosController extends Controller
 
         $urls = RestaurantController::ticketUrls($tickets);
 
-        return response()->json(self::invoicePayload($invoice) + ['kitchen_url' => $urls['ticket_url'], 'kitchen_urls' => $urls['ticket_urls'], 'kitchen_print' => $urls['kitchen_print'],
+        return response()->json(self::invoicePayload($invoice) + ['kitchen_url' => $urls['ticket_url'], 'kitchen_urls' => $urls['ticket_urls'], 'kitchen_keys' => $urls['ticket_keys'], 'kitchen_print' => $urls['kitchen_print'],
             'pay_link' => null], 201);
     }
 
@@ -1079,6 +1079,8 @@ class PosController extends Controller
             'number' => $invoice->number,
             'total' => (float) $invoice->total,
             'change_due' => (float) $invoice->change_due,
+            // طلب المطعم الذي أغلقته الفاتورة: رقمه اليومي للنداء ونوعه وطاولته (TAS-3624)
+            'restaurant' => $invoice->meta['restaurant'] ?? null,
             'show_url' => route('invoices.show', $invoice),
             'print_url' => route('invoices.print', [$invoice, 'autoprint' => 1]),
             'a4_url' => route('invoices.print', [$invoice, 'format' => 'a4', 'autoprint' => 1]),
