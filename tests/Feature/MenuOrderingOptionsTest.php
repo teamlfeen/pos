@@ -93,7 +93,7 @@ class MenuOrderingOptionsTest extends TestCase
         $this->assertSame(['model' => 'off', 'color' => 'optional', 'plate' => 'required', 'spot' => 'off'], $s['curbside']['fields']);
         $this->assertCount(1, $s['delivery']['zones']); // المضلع بنقطة واحدة يُهمل
         // الصيغة القديمة (days) تُحفظ مدة بالأيام (TAS-3637)
-        $this->assertSame(['slot' => 60, 'ahead' => 1, 'unit' => 'day', 'lead' => 45, 'capacity' => 2, 'hours' => true], MenuOrdering::schedule($this->branch));
+        $this->assertSame(['slot' => 60, 'ahead' => 1, 'unit' => 'day', 'lead' => 45, 'capacity' => 2, 'hours' => true, 'mode' => 'slots', 'times' => []], MenuOrdering::schedule($this->branch));
         $this->assertSame('بوابة 3 — مجمع المطابخ', MenuOrdering::point($this->branch)['name']);
         $this->assertEqualsWithDelta(24.7, $this->branch->lat, 0.0001);
     }
@@ -214,7 +214,7 @@ class MenuOrderingOptionsTest extends TestCase
         $this->hours('10:00', '22:00');
         $this->enable(['pickup' => ['on' => 1, 'minutes' => 20, 'timing' => 'both'], 'delivery' => ['on' => 1, 'timing' => 'now'],
             'schedule' => ['slot' => 60, 'ahead' => 2, 'unit' => 'month', 'lead' => 30, 'capacity' => 1, 'hours' => 1]]);
-        $this->assertSame(['slot' => 60, 'ahead' => 2, 'unit' => 'month', 'lead' => 30, 'capacity' => 1, 'hours' => true], MenuOrdering::schedule($this->branch));
+        $this->assertSame(['slot' => 60, 'ahead' => 2, 'unit' => 'month', 'lead' => 30, 'capacity' => 1, 'hours' => true, 'mode' => 'slots', 'times' => []], MenuOrdering::schedule($this->branch));
         $this->assertSame('2027-02-01', MenuOrdering::lastDay($this->branch)->format('Y-m-d'));
         $this->assertSame('شهران', MenuOrdering::aheadText($this->branch));
         $this->assertCount(MenuOrdering::PRELOAD_DAYS + 1, MenuOrdering::slots($this->branch, 'pickup')); // اليوم + 7 أيام فقط

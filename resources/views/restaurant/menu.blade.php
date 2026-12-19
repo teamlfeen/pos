@@ -1174,7 +1174,7 @@
                         .then(j => { dayCache[k] = j.day || null; }).catch(() => { dayCache[k] = null; }).finally(() => { if ($('fDay').value === date) paintTimes(WAYS[way]); });
                 } else {
                     d = d || null;
-                    $('fAt').innerHTML = (d?.slots || []).map(x => `<option value="${esc(x.at)}">${esc(x.time)}</option>`).join('');
+                    $('fAt').innerHTML = (d?.slots || []).map(x => `<option value="${esc(x.at)}">${esc(x.label || x.time)}</option>`).join('');
                     if (d?.slots.some(x => x.at === keep)) $('fAt').value = keep;
                     note.textContent = [d ? d.label : (date ? WT.day_none : ''), note.dataset.upto].filter(Boolean).join(' · ');
                     note.classList.toggle('text-rose-600', !d && !!date);

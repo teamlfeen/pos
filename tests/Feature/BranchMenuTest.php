@@ -200,6 +200,15 @@ class BranchMenuTest extends TestCase
         $this->assertTrue($this->tool($token, 'update_branch_menu', ['branch' => $this->jeddah->public_id, 'hidden_categories' => ['nope']])['error']);
         $this->ok($token, 'update_branch_menu', ['branch' => $this->jeddah->public_id, 'follow_default' => true]);
         $this->assertNull($this->jeddah->fresh()->menu_layout);
+
+        // مواعيد الطلب المجدول (TAS-3639): مواعيد محددة بإقفالها، والمعاينة لا تحفظ
+        $times = [['time' => '18:00', 'name' => 'المغرب', 'cutoff' => '15:00'], ['time' => '13:00', 'cutoff' => '11:00']];
+        $dry = $this->ok($token, 'update_branch_menu', ['branch' => $this->jeddah->public_id, 'schedule' => ['mode' => 'fixed', 'times' => $times], 'dry_run' => true]);
+        $this->assertSame(['fixed', '13:00'], [$dry['schedule']['mode'], $dry['schedule']['times'][0]['time']]);
+        $this->assertSame('slots', \App\Services\MenuOrdering::schedule($this->jeddah->fresh())['mode']);
+        $this->ok($token, 'update_branch_menu', ['branch' => $this->jeddah->public_id, 'schedule' => ['mode' => 'fixed', 'times' => $times]]);
+        $this->assertSame('المغرب', $this->ok($token, 'get_branch_menu', ['branch' => $this->jeddah->public_id])['schedule']['times'][1]['name']);
+        $this->assertTrue($this->tool($token, 'update_branch_menu', ['branch' => $this->jeddah->public_id, 'schedule' => ['mode' => 'fixed', 'times' => []]])['error']);
     }
 
     private function connect(array $scopes): string

@@ -167,7 +167,51 @@ class MenuOrdering
             'lead' => max(0, min(1440, (int) ($s['lead'] ?? 30))),
             'capacity' => max(0, min(500, (int) ($s['capacity'] ?? 0))),
             'hours' => (bool) ($s['hours'] ?? true),
+            // مواعيد محددة (TAS-3639): fixed = أوقات يضعها التاجر بإقفال لكل منها، وslots = نوافذ متتالية
+            'mode' => ($s['mode'] ?? 'slots') === 'fixed' ? 'fixed' : 'slots',
+            'times' => self::cleanTimes((array) ($s['times'] ?? [])),
         ];
+    }
+
+    /** أقصى عدد للمواعيد المحددة */
+    public const MAX_TIMES = 12;
+
+    /**
+     * المواعيد المحددة منظفة ومرتبة بالوقت: الوقت، والاسم، وآخر وقت للطلب عليه (cutoff في يوم الموعد أو اليوم السابق cutoff_day=1)،
+     * والأيام (فارغ = كل الأيام، 0 الأحد)، والطرق (فارغ = كلها)، والسعة (0 = سعة الجدولة العامة).
+     *
+     * @return list<array{id: string, time: string, name: ?string, name_en: ?string, cutoff: ?string, cutoff_day: int, days: list<int>, methods: list<string>, capacity: int}>
+     */
+    public static function cleanTimes(array $times): array
+    {
+        $hm = fn ($v) => is_string($v) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $v) ? $v : null;
+        $out = [];
+        foreach ($times as $t) {
+            $t = (array) $t;
+            if (! ($time = $hm($t['time'] ?? null))) {
+                continue;
+            }
+            $out[$time] = [
+                'id' => preg_match('/^[a-z0-9]{1,12}$/', (string) ($t['id'] ?? '')) ? $t['id'] : 't'.str_replace(':', '', $time),
+                'time' => $time,
+                'name' => Str::limit(trim((string) ($t['name'] ?? '')), 40, '') ?: null,
+                'name_en' => Str::limit(trim((string) ($t['name_en'] ?? '')), 40, '') ?: null,
+                'cutoff' => $hm($t['cutoff'] ?? null),
+                'cutoff_day' => (int) ($t['cutoff_day'] ?? 0) === 1 ? 1 : 0,
+                'days' => array_values(array_unique(array_map('intval', array_filter((array) ($t['days'] ?? []), fn ($d) => is_numeric($d) && $d >= 0 && $d <= 6)))),
+                'methods' => array_values(array_intersect(array_keys(self::METHODS), (array) ($t['methods'] ?? []))),
+                'capacity' => max(0, min(500, (int) ($t['capacity'] ?? 0))),
+            ];
+        }
+        ksort($out);
+
+        return array_slice(array_values($out), 0, self::MAX_TIMES);
+    }
+
+    /** اسم الموعد المحدد بلغة العرض */
+    public static function timeName(array $t): ?string
+    {
+        return app()->getLocale() !== 'ar' && filled($t['name_en'] ?? null) ? $t['name_en'] : ($t['name'] ?? null);
     }
 
     /** آخر يوم يُقبل فيه موعد مجدول: اليوم + المدة (0 أيام = اليوم فقط) */
@@ -462,6 +506,18 @@ class MenuOrdering
             'ordering.schedule.lead' => ['nullable', 'integer', 'min:0', 'max:1440'],
             'ordering.schedule.capacity' => ['nullable', 'integer', 'min:0', 'max:500'],
             'ordering.schedule.hours' => ['nullable', 'boolean'],
+            // المواعيد المحددة (TAS-3639): times_sent يميّز القائمة الفارغة عن غيابها
+            'ordering.schedule.mode' => ['nullable', 'in:slots,fixed'],
+            'ordering.schedule.times_sent' => ['nullable', 'boolean'],
+            'ordering.schedule.times' => ['nullable', 'array', 'max:'.self::MAX_TIMES],
+            'ordering.schedule.times.*.time' => ['required', 'date_format:H:i'],
+            'ordering.schedule.times.*.name' => ['nullable', 'string', 'max:40'],
+            'ordering.schedule.times.*.name_en' => ['nullable', 'string', 'max:40'],
+            'ordering.schedule.times.*.cutoff' => ['nullable', 'date_format:H:i'],
+            'ordering.schedule.times.*.cutoff_day' => ['nullable', 'in:0,1'],
+            'ordering.schedule.times.*.days' => ['nullable', 'array'], 'ordering.schedule.times.*.days.*' => ['integer', 'between:0,6'],
+            'ordering.schedule.times.*.methods' => ['nullable', 'array'], 'ordering.schedule.times.*.methods.*' => ['in:'.implode(',', array_keys(self::METHODS))],
+            'ordering.schedule.times.*.capacity' => ['nullable', 'integer', 'min:0', 'max:500'],
             'ordering.changes' => ['nullable', 'array'], 'ordering.changes.customer' => ['nullable', 'boolean'],
             'ordering.changes.until' => ['nullable', 'integer', 'min:0', 'max:1440'],
             'ordering.lat' => ['nullable', 'numeric', 'between:-90,90'],
@@ -509,6 +565,10 @@ class MenuOrdering
         $unit = isset(self::AHEAD_UNITS[$sch['unit'] ?? '']) ? $sch['unit'] : 'day';
         $out['schedule'] = array_map('intval', array_intersect_key($sch, array_flip(['slot', 'lead', 'capacity'])))
             + ['ahead' => max($unit === 'day' ? 0 : 1, min(self::AHEAD_UNITS[$unit], (int) $sch['ahead'])), 'unit' => $unit, 'hours' => $sch['hours']];
+        // المواعيد المحددة (TAS-3639): القائمة تُستبدل متى أُرسلت، والطريقة الثابتة بلا مواعيد تعود إلى النوافذ
+        $times = ! empty($in['schedule']['times_sent']) ? self::cleanTimes((array) ($in['schedule']['times'] ?? [])) : self::schedule($branch)['times'];
+        $mode = ($in['schedule']['mode'] ?? self::schedule($branch)['mode']) === 'fixed' && $times ? 'fixed' : 'slots';
+        $out['schedule'] += ['mode' => $mode, 'times' => $times];
         // نقاط الاستلام (TAS-3234): القائمة من إعداد المنيو (points_sent يميّز القائمة الفارغة)، والصيغة القديمة (point) تعدّل النقطة الأولى
         $pts = ! empty($in['points_sent']) ? (array) ($in['points'] ?? []) : null;
         if ($pts === null && trim((string) ($in['point']['name'] ?? '')) !== '') {
@@ -546,6 +606,9 @@ class MenuOrdering
         $tz = config('app.display_timezone');
         $now = ($now ?? now())->copy()->tz($tz);
         $lead = max($sch['lead'], self::settings($branch)[$method]['minutes'] ?? 0);
+        if ($sch['mode'] === 'fixed' && ($times = array_values(array_filter($sch['times'], fn ($t) => ! $t['methods'] || in_array($method, $t['methods'], true))))) {
+            return self::fixedSlots($branch, $method, $sch, $times, $lead, $now, $date);
+        }
         $step = $sch['slot'];
         $start = $now->copy()->addMinutes($lead)->second(0);
         $mins = $start->hour * 60 + $start->minute;
@@ -587,6 +650,62 @@ class MenuOrdering
         }
 
         return array_values($days);
+    }
+
+    /**
+     * المواعيد المحددة (TAS-3639): كل موعد في أيامه، ويُعرض ما دام وقت إقفاله لم يمض (أو المهلة إن لم يكن له إقفال)،
+     * وبسعته. وإن لم يبق شيء في الأيام الأولى فأقرب يوم فيه موعد خلال المدة.
+     */
+    private static function fixedSlots(Branch $branch, string $method, array $sch, array $times, int $lead, Carbon $now, ?string $date): array
+    {
+        $tz = config('app.display_timezone');
+        $last = self::lastDay($branch, $now);
+        $today = $now->copy()->startOfDay();
+        if ($date !== null) {
+            $from = rescue(fn () => Carbon::createFromFormat('!Y-m-d', $date, $tz), null, false);
+            if (! $from || $from->gt($last) || $from->lt($today)) {
+                return [];
+            }
+            $to = $from->copy()->addDay();
+        } else {
+            $from = $today->copy();
+            $to = $today->copy()->addDays(self::PRELOAD_DAYS + 1)->min($last->copy()->addDay());
+        }
+        $taken = $sch['capacity'] || collect($times)->contains(fn ($t) => $t['capacity'] > 0) ? self::taken($branch, $from, $to) : [];
+        $days = [];
+        for ($d = $from->copy(); $d < $to; $d->addDay()) {
+            foreach ($times as $t) {
+                if ($t['days'] && ! in_array($d->dayOfWeek, $t['days'], true)) {
+                    continue;
+                }
+                $at = $d->copy()->setTimeFromTimeString($t['time']);
+                $open = $t['cutoff'] ? $now < $d->copy()->subDays($t['cutoff_day'])->setTimeFromTimeString($t['cutoff']) && $now < $at : $at >= $now->copy()->addMinutes($lead);
+                $cap = $t['capacity'] ?: $sch['capacity'];
+                $key = $at->format('Y-m-d H:i');
+                if (! $open || ($cap && ($taken[$key] ?? 0) >= $cap)) {
+                    continue;
+                }
+                $ds = $d->format('Y-m-d');
+                $name = self::timeName($t);
+                $days[$ds] ??= ['date' => $ds, 'label' => self::dayLabel($d, $now), 'slots' => []];
+                $days[$ds]['slots'][] = ['at' => $key, 'time' => $t['time'], 'name' => $name, 'label' => $name ? $name.' · '.$t['time'] : $t['time']];
+            }
+        }
+        for ($d = $to->copy(), $i = 0; ! $days && $date === null && $d->lte($last) && $i < 60; $d->addDay(), $i++) {
+            $days = self::fixedSlots($branch, $method, $sch, $times, $lead, $now, $d->format('Y-m-d'));
+        }
+
+        return array_values($days);
+    }
+
+    /** وقت الموعد، ومعه اسم الموعد المحدد إن كان له اسم («المغرب · 18:00») */
+    public static function slotLabel(Branch $branch, string $method, Carbon $at): string
+    {
+        $sch = self::schedule($branch);
+        $t = $sch['mode'] === 'fixed' ? collect($sch['times'])->first(fn ($t) => $t['time'] === $at->format('H:i') && (! $t['methods'] || in_array($method, $t['methods'], true))) : null;
+        $name = $t ? self::timeName($t) : null;
+
+        return $name ? $name.' · '.$at->format('H:i') : $at->format('H:i');
     }
 
     /** الموعد من مواعيد يومه المتاحة (يُرفض ما بعد أقصى مدة، وما خارج الساعات، والنافذة الممتلئة) */
@@ -664,7 +783,7 @@ class MenuOrdering
             $methods[$m] = ['label' => self::label($branch, $m), 'minutes' => $x['minutes'], 'timing' => $x['timing'],
                 // الفوري متاح في ساعات العمل فقط، والمجدول متى وُجدت مواعيد
                 'now' => $x['timing'] !== 'scheduled' && $open, 'slots' => $slots, 'range' => $x['timing'] !== 'now' ? self::range($branch, $slots) : null, 'pay' => $mp->options($branch, $m, $x['pay'], $ready),
-                'next' => isset($slots[0]) ? $slots[0]['label'].' '.$slots[0]['slots'][0]['time'] : null,
+                'next' => isset($slots[0]) ? $slots[0]['label'].' '.($slots[0]['slots'][0]['label'] ?? $slots[0]['slots'][0]['time']) : null,
             ] + match ($m) {
                 'dine_in' => ['seating' => array_map(fn ($k) => ['key' => $k, 'label' => __(self::SEATING[$k])], $x['seating']),
                     'sessions' => array_map(fn ($k) => ['key' => $k, 'label' => __(self::SESSIONS[$k])], $x['sessions']), 'guests' => $x['guests'], 'max_guests' => $x['max_guests']],
@@ -881,7 +1000,7 @@ class MenuOrdering
         }
         $contact = array_filter([
             'name' => trim($data['name']), 'phone' => $phone, 'at' => $at?->format('Y-m-d H:i'),
-            'time' => $at ? self::dayLabel($at, now()->tz(config('app.display_timezone'))).' '.$at->format('H:i') : null, 'car' => $car ?: null,
+            'time' => $at ? self::dayLabel($at, now()->tz(config('app.display_timezone'))).' '.self::slotLabel($branch, $method, $at) : null, 'car' => $car ?: null,
             'spot' => $method === 'curbside' ? (trim((string) ($data['spot'] ?? '')) ?: null) : null, 'seating' => $seat['seating'] ?? null, 'session' => $seat['session'] ?? null,
             'address' => $method === 'delivery' ? trim($data['address']) : null, 'map' => $map, 'zone' => $zone['name'] ?? null, 'fee' => $fee ?: null,
             'point' => $point['name'] ?? null,

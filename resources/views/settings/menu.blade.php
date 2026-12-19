@@ -292,6 +292,45 @@
                             <input id="sCap" type="number" min="0" max="500" name="ordering[schedule][capacity]" class="input" dir="ltr" inputmode="numeric" value="{{ old('ordering.schedule.capacity', $sch['capacity'] ?: '') }}" placeholder="{{ __('بلا حد') }}">
                         </div>
                     </div>
+
+                    {{-- مواعيد محددة بإقفال لكل موعد (TAS-3639): الطلب بعد الإقفال يذهب إلى أقرب موعد متاح ولو في الغد --}}
+                    @php
+                        $smode = old('ordering.schedule.mode', $sch['mode']);
+                        $stimes = array_values((array) old('ordering.schedule.times', $sch['times']));
+                        $smethods = \App\Services\MenuOrdering::methods($branch);
+                    @endphp
+                    <div class="mt-4 border-t border-slate-200 pt-3 dark:border-slate-800" data-fixed-times>
+                        <span class="label">{{ __('طريقة المواعيد') }}</span>
+                        <div class="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+                            <label class="flex items-center gap-2"><input type="radio" name="ordering[schedule][mode]" value="slots" @checked($smode !== 'fixed')> {{ __('نوافذ متتالية بطول النافذة') }}</label>
+                            <label class="flex items-center gap-2"><input type="radio" name="ordering[schedule][mode]" value="fixed" @checked($smode === 'fixed')> {{ __('مواعيد محددة، ولكل موعد وقت إقفال') }}</label>
+                        </div>
+                        <input type="hidden" name="ordering[schedule][times_sent]" value="1">
+                        <div @class(['mt-3', 'hidden' => $smode !== 'fixed']) data-times-box>
+                            <p class="mb-2 text-xs text-slate-500">{{ __('مثال: موعد «المغرب» 18:00 يُقفل 15:00؛ فمن يطلب بعد الثالثة يُعرض عليه أقرب موعد متاح، ولو كان غدًا. وبلا إقفال يُعرض الموعد حتى مهلة التجهيز الدنيا قبله.') }}</p>
+                            @error('ordering.schedule.times*')<p class="mb-2 text-sm text-red-600">{{ $message }}</p>@enderror
+                            <div class="space-y-3" data-times-list>
+                                @foreach ($stimes as $i => $t)
+                                    @include('settings.partials.menu-fixed-time', ['i' => $i, 't' => (array) $t, 'methods' => $smethods])
+                                @endforeach
+                            </div>
+                            <template data-time-tpl>@include('settings.partials.menu-fixed-time', ['i' => '__I__', 't' => [], 'methods' => $smethods])</template>
+                            <button type="button" class="btn btn-ghost mt-3 border border-slate-300 dark:border-slate-700" data-time-add>{{ __('+ إضافة موعد') }}</button>
+                        </div>
+                    </div>
+                    <script>
+                        (() => {
+                            const box = document.querySelector('[data-fixed-times]'), list = box.querySelector('[data-times-list]'), tpl = box.querySelector('[data-time-tpl]');
+                            let n = Date.now();
+                            box.addEventListener('change', (e) => { if (e.target.name === 'ordering[schedule][mode]') box.querySelector('[data-times-box]').classList.toggle('hidden', e.target.value !== 'fixed'); });
+                            box.querySelector('[data-time-add]').addEventListener('click', () => {
+                                if (list.children.length >= {{ \App\Services\MenuOrdering::MAX_TIMES }}) return window.toast(@js(__('وصلت إلى أقصى عدد للمواعيد.')), 'warning');
+                                list.insertAdjacentHTML('beforeend', tpl.innerHTML.replaceAll('__I__', 'n' + (n++)));
+                                list.lastElementChild.querySelector('input[type=time]').focus();
+                            });
+                            list.addEventListener('click', (e) => { const b = e.target.closest('[data-time-del]'); if (b) b.closest('[data-time-row]').remove(); });
+                        })();
+                    </script>
                     <label class="mt-3 flex items-center gap-2 text-sm"><input type="hidden" name="ordering[schedule][hours]" value="0"><input type="checkbox" name="ordering[schedule][hours]" value="1" @checked(old('ordering.schedule.hours', $sch['hours']))> {{ __('المواعيد داخل ساعات عمل الفرع فقط') }} <a href="{{ route('menu-settings.layout', ['branch' => $branch->id]) }}" class="text-xs underline">{{ __('ساعات الطلب') }}</a></label>
                     {{-- تعديل الطلب المجدول (TAS-3403): المطعم يقترح دائمًا، والعميل يطلب تعديلًا إن سُمح له وقبل المهلة --}}
                     @php $chg = \App\Services\MenuOrderChanges::settings($branch); @endphp
