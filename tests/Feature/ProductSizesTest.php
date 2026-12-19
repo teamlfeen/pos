@@ -132,6 +132,40 @@ class ProductSizesTest extends TestCase
         $this->assertSame(['كبير جدًا', 'عادي', 'عائلي'], array_column($burger->formValues()['sizes'], 'name'));
     }
 
+    /** BUG-4477: صنف بحجمين يحذف التاجر أحدهما فيبقى بحجم واحد، والمحذوف يُوقف بفواتيره، ويظهر الباقي في المنيو صنفًا بلا اختيار */
+    public function test_a_sized_item_can_drop_to_one_size_but_not_to_none(): void
+    {
+        $burger = $this->createBurger(['sizes' => array_slice($this->sizes(), 0, 2)]);
+        $kids = $this->children($burger);
+        $form = ['name' => 'برجر دجاج', 'sku' => 'BRG', 'type' => 'made', 'unit' => 'حبة', 'price' => 20, 'is_active' => 1, 'sizes_form' => 1, 'has_sizes' => 1];
+
+        $this->put(route('products.update', $burger), $form + ['sizes' => [
+            ['id' => $kids['وسط']->id, 'name' => 'وسط', 'name_en' => 'Medium', 'price' => 25, 'sku' => $kids['وسط']->sku],
+        ]])->assertSessionHasNoErrors();
+        $burger->refresh();
+        $this->assertTrue($burger->has_variants);
+        $this->assertSame(['وسط'], $burger->variant_options[0]['values']);
+        $this->assertFalse($kids['عادي']->fresh()->is_active, 'الحجم المحذوف يُوقف ولا يُحذف');
+        $this->assertSame(['وسط'], array_column($burger->formValues()['sizes'], 'name'));
+
+        // الحجم الباقي صنف واحد في المنيو بلا قائمة أحجام
+        $items = collect(app(TableRequests::class)->menu($this->branch->fresh()))->pluck('items')->flatten(1);
+        $item = $items->firstWhere('id', $kids['وسط']->id);
+        $this->assertNotNull($item);
+        $this->assertArrayNotHasKey('opts', $item);
+
+        // حذف آخر حجم مرفوض برسالة واضحة، ولا يتغير شيء
+        $this->put(route('products.update', $burger), $form + ['sizes' => []])->assertSessionHasErrors(['sizes' => __('أبقِ حجمًا واحدًا على الأقل. لإيقاف الصنف كله أوقفه من قائمة الأصناف.')]);
+        $this->assertTrue($kids['وسط']->fresh()->is_active);
+
+        // ويعود الحجم المحذوف بإضافته باسمه
+        $this->put(route('products.update', $burger), $form + ['sizes' => [
+            ['id' => $kids['وسط']->id, 'name' => 'وسط', 'price' => 25, 'sku' => $kids['وسط']->sku], ['name' => 'عادي', 'price' => 20, 'sku' => ''],
+        ]])->assertSessionHasNoErrors();
+        $this->assertTrue($kids['عادي']->fresh()->is_active);
+        $this->assertCount(2, Product::where('parent_id', $burger->id)->get());
+    }
+
     public function test_sizes_need_two_unique_named_priced_rows_and_free_skus(): void
     {
         $this->actingAs($this->owner)->post(route('products.store'), ['name' => 'شاي', 'sku' => 'TEA', 'type' => 'made', 'unit' => 'كوب', 'price' => 5, 'is_active' => 1])->assertSessionHasNoErrors();

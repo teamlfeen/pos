@@ -107,8 +107,12 @@ class VariantService
         if (count($current) > 1) {
             throw ValidationException::withMessages(['sizes' => __('الصنف له أكثر من خيار (مثل اللون والمقاس) — عدّل متغيراته من صفحة المتغيرات.')]);
         }
-        if ($rows->count() < 2) {
-            throw ValidationException::withMessages(['sizes' => __('أضف حجمين على الأقل، لكل حجم اسمه وسعره.')]);
+        // تحويل صنف عادي إلى أحجام يحتاج حجمين، أما الصنف القائم بأحجام فيبقى بحجم واحد إن حذف التاجر غيره (BUG-4477):
+        // الحجم المحذوف يُوقف ولا يُحذف، فتبقى فواتيره ومخزونه، ويظهر الحجم الباقي في المنيو صنفًا بلا اختيار
+        if ($rows->count() < ($parent->has_variants ? 1 : 2)) {
+            throw ValidationException::withMessages(['sizes' => $parent->has_variants
+                ? __('أبقِ حجمًا واحدًا على الأقل. لإيقاف الصنف كله أوقفه من قائمة الأصناف.')
+                : __('أضف حجمين على الأقل، لكل حجم اسمه وسعره.')]);
         }
         if ($rows->count() > 20) {
             throw ValidationException::withMessages(['sizes' => __('حتى :max حجمًا للصنف.', ['max' => 20])]);
