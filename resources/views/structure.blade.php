@@ -58,6 +58,8 @@
         <div id="activities" class="mt-5 scroll-mt-20 border-t border-slate-200 pt-4 dark:border-slate-800" data-activities>
             <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <span class="font-bold">{{ __('النشاط') }}</span>
+                {{-- الفئات تظهر لمن يفعّلها بنفسه فقط؛ النشاط المحدد عند التسجيل (المقفل) تظهر فئته تحت اسمه، فلا تكرار ولا «غير مفعّلة» بلا فائدة --}}
+                @unless ($aaFrozen)
                 <div class="flex flex-wrap items-center gap-2 text-sm" data-activity-modes>
                     <span class="text-xs text-slate-500">{{ __('الفئات') }}</span>
                     @foreach (Activity::MODES as $mode => $label)
@@ -79,6 +81,7 @@
                         </span>
                     @endforeach
                 </div>
+                @endunless
             </div>
             <ul class="divide-y divide-slate-200 rounded-xl border border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-800">
                 @foreach ($activeActs as $activity)
@@ -90,13 +93,17 @@
                         </span>
                         <span @class(['badge shrink-0', 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' => $activity->is_primary, 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' => ! $activity->is_primary])>{{ $activity->is_primary ? __('رئيسي') : __('فرعي') }}</span>
                         <a href="{{ route('branches.index', ['activity' => $activity->id]) }}" class="shrink-0 text-xs text-slate-500 hover:underline">{{ __(':n فرع', ['n' => $activity->branches_count]) }}</a>
-                        @if ($isOwner)<button type="button" class="btn btn-ghost shrink-0 !px-2 !py-0.5 text-xs" onclick='openForm("dlg-activity-{{ $activity->mode }}", {{ json_encode(["name" => $activity->name, "kind" => $activity->kind, "kind_label" => $activity->kindName(), "mode" => $activity->mode, "is_primary" => $activity->is_primary]) }}, "{{ route('manage.update', ['activity', $activity->id]) }}")'>{{ __('تعديل') }}</button>@endif
-                        @if ($isOwner && $aaFrozen)
-                            @if (in_array($activity->id, $aaBusy))<span class="badge shrink-0 border border-dashed border-slate-400 text-slate-600 dark:text-slate-300" data-activity-pending>{{ __('طلب قيد المراجعة') }}</span>
-                            @else
-                                <button type="button" class="btn btn-ghost shrink-0 border border-slate-300 !px-2 !py-0.5 text-xs dark:border-slate-700" onclick='openForm("dlg-act-change", {{ json_encode(["activity_id" => $activity->id, "current" => $activity->kindName()]) }})' data-activity-change>{{ __('طلب تغيير') }}</button>
-                                @unless (\App\Platform\ActivityChanges::stopBlocker($activity))<button type="button" class="btn btn-ghost shrink-0 !px-2 !py-0.5 text-xs" onclick='openForm("dlg-act-stop", {{ json_encode(["activity_id" => $activity->id, "current" => $activity->kindName()]) }})' data-activity-stop>{{ __('طلب إيقاف') }}</button>@endunless
-                            @endif
+                        @php $aaWait = $aaFrozen && in_array($activity->id, $aaBusy); @endphp
+                        @if ($isOwner && $aaWait)<span class="badge shrink-0 border border-dashed border-slate-400 text-slate-600 dark:text-slate-300" data-activity-pending>{{ __('طلب قيد المراجعة') }}</span>@endif
+                        @if ($isOwner)
+                            {{-- إجراءات النشاط في قائمة واحدة بدل صف أزرار يلتف أو يُقص (طلب حسن 19/12) --}}
+                            <x-menu :label="__('إجراءات')" class="shrink-0 [&>summary]:!px-2.5 [&>summary]:!py-1 [&>summary]:text-xs" data-activity-menu>
+                                <button type="button" role="menuitem" class="menu-item" onclick='openForm("dlg-activity-{{ $activity->mode }}", {{ json_encode(["name" => $activity->name, "kind" => $activity->kind, "kind_label" => $activity->kindName(), "mode" => $activity->mode, "is_primary" => $activity->is_primary]) }}, "{{ route('manage.update', ['activity', $activity->id]) }}")'>{{ $aaFrozen ? __('تعديل الاسم أو جعله رئيسيًا') : __('تعديل') }}</button>
+                                @if ($aaFrozen && ! $aaWait)
+                                    <button type="button" role="menuitem" class="menu-item" onclick='openForm("dlg-act-change", {{ json_encode(["activity_id" => $activity->id, "current" => $activity->kindName()]) }})' data-activity-change>{{ __('طلب تغيير النشاط') }}<small>{{ __('تراجعه المنصة ثم يُطبَّق') }}</small></button>
+                                    @unless (\App\Platform\ActivityChanges::stopBlocker($activity))<button type="button" role="menuitem" class="menu-item" onclick='openForm("dlg-act-stop", {{ json_encode(["activity_id" => $activity->id, "current" => $activity->kindName()]) }})' data-activity-stop>{{ __('طلب إيقاف النشاط') }}</button>@endunless
+                                @endif
+                            </x-menu>
                         @endif
                     </li>
                 @endforeach
@@ -104,6 +111,7 @@
             @if ($isOwner && $aaFrozen)
                 <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
                     <button type="button" class="text-xs font-semibold text-slate-600 hover:underline dark:text-slate-300" onclick='openForm("dlg-act-add", {})' data-activity-add-request>+ {{ __('طلب إضافة نشاط') }}</button>
+                    <span class="text-xs text-slate-500" data-activity-frozen-note>{{ __('حُدد النشاط عند التسجيل، وتغييره بطلب تراجعه المنصة.') }}</span>
                 </div>
             @elseif ($isOwner)
                 <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1">
@@ -116,13 +124,14 @@
             @endif
         </div>
 
-        @if ($aaFrozen || $aaLocked || $aaRequests->isNotEmpty())
+        @if ($aaFrozen && $aaRequests->isEmpty())
+            <span id="activity-access" data-activity-access="frozen" hidden></span>
+        @elseif ($aaFrozen || $aaLocked || $aaRequests->isNotEmpty())
             <div class="mt-3 rounded-xl border border-dashed border-slate-300 p-3 text-sm dark:border-slate-700" id="activity-access" data-activity-access="{{ $aaFrozen ? 'frozen' : ($aaLocked ? 'locked' : 'open') }}">
                 <div class="flex flex-wrap items-start justify-between gap-2">
                     <div class="min-w-0 flex-1">
-                        <span class="inline-flex items-center gap-1.5 font-semibold"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M7 11V8a5 5 0 0110 0v3M5 11h14v10H5z"/></svg>{{ $aaFrozen ? __('تغيير النشاط بطلب') : ($aaLocked ? __('فئات النشاط محددة من المنصة') : __('فئات النشاط مفتوحة')) }}</span>
+                        <span class="inline-flex items-center gap-1.5 font-semibold"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M7 11V8a5 5 0 0110 0v3M5 11h14v10H5z"/></svg>{{ $aaFrozen ? __('طلبات النشاط') : ($aaLocked ? __('فئات النشاط محددة من المنصة') : __('فئات النشاط مفتوحة')) }}</span>
                         @if ($aaFrozen)
-                            <p class="mt-1 text-xs text-slate-500">{{ __('نشاط منشأتك ثابت بعد إنشائها: إضافة نشاط أو تغيير نوعه أو إيقافه يصل طلبًا إلى المنصة، ويُطبَّق بعد قبوله. تعديل الاسم واختيار النشاط الرئيسي متاحان لك مباشرة.') }}</p>
                         @elseif ($aaLocked)
                             <p class="mt-1 text-xs text-slate-500">{{ __('تحدد المنصة فئات نشاط منشأتك حسب سجلها التجاري، فتظهر لك الأنشطة المسموحة فقط عند إضافة نشاط أو تغيير نوعه. أنشطتك الحالية تبقى كما هي.') }}</p>
                             <p class="mt-2 text-xs"><span class="text-slate-500">{{ __('المسموحة:') }}</span> {{ collect(\App\Platform\ActivityAccess::sectors($est))->map(fn ($k) => __(\App\Support\ActivityCatalog::SECTORS[$k]['label']))->implode('، ') }}</p>

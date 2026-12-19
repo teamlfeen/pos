@@ -21760,5 +21760,10 @@
     "توثيق يدوي واعتماد": "Verify manually and approve",
     "لا توجد طلبات تحقق يدوي.": "There are no manual verification requests.",
     "تعذّر التحقق الآلي من البنك مرتين، فأحلنا الآيبان إلى فريق المنصة ليتحقق منه يدويًا. لا يلزمك أي إجراء، ويصلك إشعار بالنتيجة. يعمل الدفع الإلكتروني الآن، ويبقى رصيدك محفوظًا في محفظة المدفوعات.": "Automatic verification with the bank failed twice, so we referred the IBAN to the platform team to verify it manually. You don't need to do anything, and you will be notified of the result. Online payments work now, and your balance stays safe in the payments wallet.",
-    "حُفظ حساب التسوية :iban. تعذّر التحقق الآلي من البنك مرتين، فأحلناه إلى فريق المنصة للتحقق اليدوي، ويصلك إشعار بالنتيجة.": "Settlement account :iban saved. Automatic verification with the bank failed twice, so we referred it to the platform team for manual verification. You will be notified of the result."
+    "حُفظ حساب التسوية :iban. تعذّر التحقق الآلي من البنك مرتين، فأحلناه إلى فريق المنصة للتحقق اليدوي، ويصلك إشعار بالنتيجة.": "Settlement account :iban saved. Automatic verification with the bank failed twice, so we referred it to the platform team for manual verification. You will be notified of the result.",
+    "تعديل الاسم أو جعله رئيسيًا": "Rename or make primary",
+    "تراجعه المنصة ثم يُطبَّق": "Reviewed by the platform, then applied",
+    "طلب إيقاف النشاط": "Request to stop the activity",
+    "حُدد النشاط عند التسجيل، وتغييره بطلب تراجعه المنصة.": "The activity was set at sign-up; changing it is a request the platform reviews.",
+    "طلبات النشاط": "Activity requests"
 }
