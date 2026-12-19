@@ -839,6 +839,8 @@ class ProductController extends Controller
             // حقول قائمة الطعام تأتي من نافذة الصنف حين تكون إضافة المطعم مفعّلة، وإلا تبقى كما هي
             ...($request->has('grocery_form') ? $this->groceryAttributes($data) : []),
             ...(! $request->has('grocery_form') && $request->has('allergens_form') ? ['allergens' => $this->groceryAttributes($data)['allergens']] : []),
+            // الحقائق الغذائية لكل حصة من قسم قائمة الطعام (TAS-3642)، و«الطاقة» من قسم البقالة تبقى كما هي
+            ...(! $request->has('grocery_form') && $request->has('nutrition_form') ? ['nutrition' => (array_intersect_key((array) $product?->nutrition, ['energy' => 1]) + (array) $this->groceryAttributes($data)['nutrition']) ?: null] : []),
             // «غير متاح حاليًا» (TAS-3409): وقت الإيقاف يبقى كما هو عند الحفظ التالي، وإلغاؤه يُشعر من ينتظره
             ...($request->has('menu_form') ? ['unavailable_at' => $request->boolean('unavailable') ? ($product?->unavailable_at ?? now()) : null,
                 'back_at' => $request->boolean('unavailable') && filled($data['back_at'] ?? null) ? \Illuminate\Support\Carbon::parse($data['back_at'], config('app.display_timezone'))->tz(config('app.timezone')) : null] : []),

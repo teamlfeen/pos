@@ -241,12 +241,13 @@ class McpServerTest extends TestCase
         $gp = Product::where('public_id', $g0)->firstOrFail();
         // البقالة (TAS-2970): المسببات والحجم وخطوة الكمية والقيمة الغذائية، والقائمة الفارغة تمسح
         $g = $this->tool($token, 'save_product', ['product' => $g0, 'allergens' => ['milk', 'nuts'], 'net_amount' => 330, 'net_unit' => 'ml', 'pack_count' => 6,
-            'order_step' => 2, 'order_max' => 24, 'nutrition' => ['energy' => 140, 'sugars' => 35, 'bogus' => 1]]);
+            'order_step' => 2, 'order_max' => 24, 'nutrition' => ['energy' => 140, 'sugars' => 35, 'caffeine' => 32, 'bogus' => 1], 'calories' => 140]);
         $this->assertFalse($g['error'], json_encode($g['data'], JSON_UNESCAPED_UNICODE));
         $fresh = $gp->fresh();
         $this->assertSame(['milk', 'nuts'], $fresh->allergens);
         $this->assertSame('6 × 330 '.__('مل'), $fresh->sizeLabel());
-        $this->assertEquals(['energy' => 140, 'sugars' => 35], $fresh->nutrition);
+        $this->assertEquals(['energy' => 140, 'sugars' => 35, 'caffeine' => 32], $fresh->nutrition); // والكافيين للحقائق الغذائية (TAS-3642)
+        $this->assertEquals(140, $fresh->calories);
         $this->assertEquals(['step' => 2, 'min' => 2, 'max' => 24, 'weighed' => false], $fresh->orderRules());
         $this->assertTrue($this->tool($token, 'save_product', ['product' => $g0, 'allergens' => ['plastic']])['error']);
         $this->tool($token, 'save_product', ['product' => $g0, 'allergens' => [], 'net_amount' => 0]);

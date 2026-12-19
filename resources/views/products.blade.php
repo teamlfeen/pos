@@ -335,6 +335,16 @@
             @if ($sections['allergens'] === 'menu')
                 <input type="hidden" name="allergens_form" value="1">
                 @include('partials.product-allergens')
+                {{-- الحقائق الغذائية لكل حصة (TAS-3642): تظهر في نافذة الصنف بالمنيو بجدول منسق، ولا يظهر القسم إن بقيت فارغة. والسعرات من حقلها أعلاه --}}
+                <fieldset class="sm:col-span-2 min-w-0">
+                    <legend class="label">{{ __('الحقائق الغذائية لكل حصة (اختياري)') }}</legend>
+                    <input type="hidden" name="nutrition_form" value="1">
+                    <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        @foreach (\Illuminate\Support\Arr::except(\App\Models\Product::NUTRIENTS, ['energy']) as $k => $n)
+                            <div><label class="text-xs text-slate-500" for="p-n-{{ $k }}">{{ __($n[0]) }} ({{ \App\Models\Product::nutrientUnit($n[1]) }})</label><input id="p-n-{{ $k }}" name="nutrition_{{ $k }}" type="number" min="0" step="any" class="input" dir="ltr"></div>
+                        @endforeach
+                    </div>
+                </fieldset>
             @endif
             @if ($sections['video'] === 'menu') @include('partials.product-video') @endif
             @include('products._sizes')
@@ -357,7 +367,7 @@
                 <legend class="label">{{ __('القيمة الغذائية لكل 100 غ أو مل (اختياري)') }}</legend>
                 <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     @foreach (\App\Models\Product::NUTRIENTS as $k => $n)
-                        <div><label class="text-xs text-slate-500" for="p-n-{{ $k }}">{{ __($n[0]) }} ({{ __($n[1] === 'kcal' ? 'سعرة' : 'غ') }})</label><input id="p-n-{{ $k }}" name="nutrition_{{ $k }}" type="number" min="0" step="any" class="input" dir="ltr"></div>
+                        <div><label class="text-xs text-slate-500" for="p-n-{{ $k }}">{{ __($n[0]) }} ({{ \App\Models\Product::nutrientUnit($n[1]) }})</label><input id="p-n-{{ $k }}" name="nutrition_{{ $k }}" type="number" min="0" step="any" class="input" dir="ltr"></div>
                     @endforeach
                 </div>
             </fieldset>

@@ -301,7 +301,8 @@ class TableMenuController extends Controller
         }
         $request->session()->put('menu_lang', $request->query('lang'));
 
-        return redirect($clean);
+        // رابط الصنف المشارَك (TAS-3642) يبقى مفتوحًا على الصنف نفسه بعد اختيار اللغة
+        return redirect($clean.(ctype_digit((string) $request->query('item')) ? '?item='.$request->query('item') : ''));
     }
 
     public function order(Request $request, string $token): JsonResponse

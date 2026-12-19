@@ -565,31 +565,37 @@
 
     {{-- الصنف: الإضافات والكمية والملاحظة --}}
     <dialog id="mItem" class="m-auto w-full max-w-md overflow-hidden sm:has-[#mNav:not(:empty)]:max-w-xl rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/50 max-sm:mb-0 max-sm:max-w-none max-sm:rounded-b-none dark:bg-slate-900 dark:text-slate-100" aria-labelledby="mItemName">
-        {{-- عمود بطول الشاشة: الصورة بنسبتها حتى 40٪، والخيارات تتمرر، وزر الإضافة ظاهر دائمًا (BUG-3296) --}}
-        <form method="dialog" id="mItemForm" class="flex max-h-[calc(100dvh-1rem)] flex-col">
-            {{-- معرض الصنف (TAS-3125): الفيديو (TAS-2970) ثم الصور شرائح تُسحب بنقاط تحتها وأسهم على الشاشة الكبيرة، والصورة بنسبتها دون قص، والضغط عليها يكبّرها --}}
-            <div id="mGal" class="relative hidden shrink-0 bg-slate-100 dark:bg-slate-800">
+        {{-- نافذة الصنف (TAS-3642): الصورة بعرض النافذة ثم الاسم والوصف وسطر المعلومات والمجموعات، كلها تتمرر معًا، والشريط السفلي ثابت.
+             الإغلاق والمشاركة دائرتان فوقها لا تتحركان مع التمرير (BUG-3296، TAS-3404) --}}
+        <form method="dialog" id="mItemForm" class="relative flex max-h-[calc(100dvh-2em-6px)] flex-col">
+            <div class="pointer-events-none absolute inset-x-0 top-0 z-30 flex justify-between gap-3 p-3">
+                <button type="button" id="mItemX" class="pointer-events-auto relative grid size-11 place-items-center rounded-full bg-white/95 text-slate-900 shadow-md ring-1 ring-black/10 backdrop-blur-sm before:absolute before:-inset-2 before:content-[''] hover:bg-white dark:bg-slate-800/95 dark:text-white dark:ring-white/15" onclick="event.stopPropagation(); this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}" data-gal-close><svg class="size-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+                <span id="mShareOk" role="status" class="hidden min-w-0 self-center truncate rounded-full bg-slate-900 px-3 py-1.5 text-xs font-bold text-white shadow-md dark:bg-white dark:text-slate-900"></span>
+                <button type="button" id="mShare" class="pointer-events-auto relative grid size-11 place-items-center rounded-full bg-white/95 text-slate-900 shadow-md ring-1 ring-black/10 backdrop-blur-sm before:absolute before:-inset-2 before:content-[''] hover:bg-white dark:bg-slate-800/95 dark:text-white dark:ring-white/15" aria-label="{{ __('مشاركة الصنف') }}" data-share><svg class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5"/><path d="M8 10H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-2"/></svg></button>
+            </div>
+            <div id="mItemBody" class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            {{-- معرض الصنف (TAS-3125): الفيديو (TAS-2970) ثم الصور شرائح تُسحب بنقاط تحتها وأسهم على الشاشة الكبيرة، والصورة بعرض النافذة (TAS-3642)، والضغط عليها يكبّرها --}}
+            <div id="mGal" class="relative hidden bg-slate-100 dark:bg-slate-800">
                 <div id="mSlides" class="flex snap-x snap-mandatory items-center overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"></div>
                 <button type="button" data-gs="-1" class="absolute start-2 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-slate-900 shadow max-sm:hidden" aria-label="{{ __('السابقة') }}"><svg class="size-4 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
                 <button type="button" data-gs="1" class="absolute end-2 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-slate-900 shadow max-sm:hidden" aria-label="{{ __('التالية') }}"><svg class="size-4 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button>
                 <div id="mDots" class="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center gap-1.5"></div>
-                {{-- الإغلاق أعلى الصورة حين يكون للصنف صورة أو فيديو: 44px ومنطقة لمس أوسع حوله، والضغط عليه لا يصل إلى الصورة فلا يكبّرها (TAS-3404) --}}
-                <button type="button" class="absolute end-2.5 top-2.5 z-20 grid size-11 place-items-center rounded-full bg-black/60 text-white shadow-lg ring-1 ring-white/30 backdrop-blur-sm before:absolute before:-inset-2 before:content-[''] hover:bg-black/75" onclick="event.stopPropagation(); this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}" data-gal-close><svg class="size-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
             </div>
-            <div class="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
-                <div class="min-w-0"><h3 id="mItemName" class="text-lg font-bold"></h3><div id="mItemTags" class="mt-1 flex flex-wrap gap-1 empty:hidden"></div><p id="mItemDesc" class="text-sm text-slate-500"></p><p id="mItemCal" class="mt-0.5 text-xs text-slate-500"></p><p id="mItemNa" class="mt-1.5 hidden text-sm font-semibold" data-item-na></p></div>
-                <button type="button" id="mItemX" class="grid size-8 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
+            <div id="mItemHead" class="px-5 pt-4 pb-3">
+                <h3 id="mItemName" class="text-xl font-bold leading-snug"></h3><div id="mItemTags" class="mt-1.5 flex flex-wrap gap-1 empty:hidden"></div><p id="mItemDesc" class="mt-1 text-[15px] leading-relaxed text-slate-600 empty:hidden dark:text-slate-300"></p><p id="mItemNa" class="mt-1.5 hidden text-sm font-semibold" data-item-na></p>
+                {{-- سطر المعلومات (TAS-3642): السعرات، و«تنبيهات» لمسببات الحساسية، و«الحقائق الغذائية» بجدول منسق، وكل زر يفتح لوحته تحته ويغلق الأخرى --}}
+                <div id="mFacts" class="mt-3 border-t border-slate-200 pt-3 empty:hidden dark:border-slate-800" data-facts></div>
             </div>
-            <div id="mItemBody" class="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+            <div id="mItemMain" class="space-y-4 px-5 pt-1 pb-4">
                 <div id="mInfo" class="space-y-3 text-sm empty:hidden"></div>
                 {{-- أقسام الصنف (TAS-3404): الحجم ثم مجموعات الإضافات، وشريط جانبي بها حين تكون قسمين فأكثر: ✓ للمكتمل و«إجباري» لما ينقصه،
                      والضغط ينقل إلى القسم والتمرير يحدّث النشط. وتحت 360px يصير الشريط أفقيًا ثابتًا أعلى المحتوى --}}
                 <div class="has-[#mNav:not(:empty)]:grid has-[#mNav:not(:empty)]:grid-cols-[6.75rem_minmax(0,1fr)] has-[#mNav:not(:empty)]:gap-4 max-[360px]:!block">
-                    <nav id="mNav" data-sec-nav class="sticky top-0 z-10 flex flex-col gap-1 self-start empty:hidden max-[360px]:-mx-5 max-[360px]:mb-3 max-[360px]:flex-row max-[360px]:overflow-x-auto max-[360px]:border-b max-[360px]:border-slate-200 max-[360px]:bg-white max-[360px]:px-5 max-[360px]:pb-2 dark:max-[360px]:border-slate-800 dark:max-[360px]:bg-slate-900" aria-label="{{ __('أقسام الصنف') }}"></nav>
+                    <nav id="mNav" data-sec-nav class="sticky top-16 z-10 flex flex-col gap-1 self-start empty:hidden max-[360px]:-mx-5 max-[360px]:mb-3 max-[360px]:flex-row max-[360px]:overflow-x-auto max-[360px]:border-b max-[360px]:border-slate-200 max-[360px]:bg-white max-[360px]:px-5 max-[360px]:pb-2 dark:max-[360px]:border-slate-800 dark:max-[360px]:bg-slate-900" aria-label="{{ __('أقسام الصنف') }}"></nav>
                     <div class="min-w-0 space-y-4">
                         <div id="mResetBar" class="flex justify-end empty:hidden"></div>
                         <div id="mOpts" class="empty:hidden"></div>
-                        <div id="mMods" class="space-y-4"></div>
+                        <div id="mMods" class="[&>*+*]:mt-4 [&>*+*]:border-t [&>*+*]:border-slate-200 [&>*+*]:pt-4 dark:[&>*+*]:border-slate-800"></div>
                     </div>
                 </div>
                 <div id="mRel" class="empty:hidden"></div>
@@ -607,13 +613,14 @@
                 </div>
                 <p id="mItemErr" class="hidden text-sm font-semibold text-rose-600" role="alert"></p>
             </div>
+            </div>
             {{-- «نبّهني عند الإتاحة» (TAS-3409): بجوال العميل الداخل، أو برقم يكتبه الزائر --}}
             <div id="mNa" class="hidden shrink-0 space-y-2 border-t border-slate-200 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-slate-800" data-notify>
                 <input id="mNaPhone" type="tel" inputmode="tel" dir="ltr" autocomplete="tel" maxlength="20" class="input hidden" placeholder="05xxxxxxxx" aria-label="{{ __('رقم جوالك للتنبيه') }}">
                 <button type="button" id="mNaBtn" class="btn btn-primary w-full gap-2"><svg class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span>{{ __('نبّهني عند الإتاحة') }}</span></button>
             </div>
             <div id="mBuy" class="flex shrink-0 items-center gap-2 border-t border-slate-200 px-4 pt-3 min-[380px]:gap-3 min-[380px]:px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-slate-800">
-                <div @class(['flex h-14 shrink-0 items-center rounded-2xl border border-slate-300 dark:border-slate-700', '!hidden' => ! $ordering])>
+                <div @class(['flex h-14 shrink-0 items-center rounded-2xl bg-slate-100 dark:bg-slate-800', '!hidden' => ! $ordering])>
                     <button type="button" class="h-full w-10 text-xl" data-q="-1" aria-label="{{ __('إنقاص') }}">−</button>
                     <span id="mQty" class="min-w-7 px-0.5 text-center text-lg font-bold tabular-nums">1</span>
                     <button type="button" class="h-full w-10 text-xl" data-q="1" aria-label="{{ __('زيادة') }}">+</button>
@@ -985,6 +992,9 @@
                 'empty' => __('السلة فارغة.'), 'cal' => __(':n سعرة'), 'out' => __('نفد اليوم'), 'na' => __('غير متاح حاليًا'), 'na_back' => __('غير متاح حاليًا · يعود :d'), 'na_phone' => __('اكتب رقم جوالك لنرسل لك التنبيه.'), 'ask' => $table ? __('اطلبه من النادل') : (empty($contact['store']) ? __('اطلبه عند الصندوق') : __('اطلبه أونلاين أو عند الصندوق')), 'held' => __('سُجّل طلبك على الطاولة، ويصل المطبخ بعد الدفع عند الصندوق.'),
             ]);
             const LOGO = @js($logo), BRAND = @js($brand), TAGS = @js($tags), SHOW = @js($show), BADGES = @js($d['badges']), ALG = @js($allergens), ADD_DIRECT = @js($d['add_button'] === 'add' && $ordering);
+            const F = @js(['alerts' => __('الحساسية'), 'facts' => __('الحقائق الغذائية'), 'contains' => __('يحتوي على مسببات الحساسية التالية'), 'per' => $retail ? __('لكل 100 غ أو مل') : __('لكل حصة'),
+                'energy' => __('الطاقة'), 'kcal' => __('سعرة'), 'copied' => __('نُسخ رابط الصنف'), 'one' => __('اختيار واحد'), 'upto' => __('حتى :n اختيارات'), 'exact' => __('اختر :n'),
+                'range' => __('من :min إلى :max'), 'many' => __('اختيار متعدد'), 'need' => __('مطلوب'), 'opt' => __('اختياري')]);
             const G = @js(['allergens' => __('مسببات الحساسية'), 'nutrition' => __('القيمة الغذائية لكل 100 غ أو مل'), 'specs' => __('المواصفات'), 'kg' => __('كغ'), 'per_kg' => __('السعر للكيلو'),
                 'step' => __('الكمية بخطوة :s'), 'limits' => __('من :min إلى :max'), 'from' => __(':min على الأقل'), 'track' => __('طلبك رقم :n — تابع حالته'), 'zone' => __('منطقة التوصيل')]);
             const SK = 'tq.' + @js($table?->qr_token ?? 'm'.$branch->menu_token), CK = SK + '.cart';
@@ -1265,12 +1275,11 @@
                 cur = MENU[id]; qty = Q(cur.id).min;
                 $('mItemName').textContent = cur.card || cur.name; $('mItemDesc').textContent = cur.desc || '';
                 $('mItemTags').innerHTML = (cur.tags || []).filter(t => BADGES[['new', 'spicy'].includes(t) ? t : 'other']).map(t => `<span class="rounded-full border border-slate-300 px-2 py-0.5 text-[11px] font-bold dark:border-slate-600">${esc(TAGS[t])}</span>`).join('');
-                $('mItemCal').textContent = cur.cal && SHOW.cal ? T.cal.replace(':n', cur.cal) : '';
                 if ($('mViewHint')) $('mViewHint').textContent = cur.out ? T.out : T.ask;
                 $('mNote').value = ''; noteShow(false); $('mItemErr').classList.add('hidden');
                 $('mNav').innerHTML = '';
-                paintMedia(); paintInfo(); paintOpts(); paintMods(); paintRel(); paintNav();
-                $('mItemBody').classList.toggle('hidden', !cur.mods.length && !cur.opts && !$('mCartBtn') && !$('mRel').innerHTML && !$('mInfo').innerHTML); // العرض فقط بلا خيارات ولا تفاصيل (الحجم والمسببات والقيمة الغذائية تظهر في العرض أيضًا)
+                paintMedia(); paintFacts(); paintInfo(); paintOpts(); paintMods(); paintRel(); paintNav();
+                $('mItemMain').classList.toggle('hidden', !cur.mods.length && !cur.opts && !$('mCartBtn') && !$('mRel').innerHTML && !$('mInfo').innerHTML); // العرض فقط بلا خيارات ولا تفاصيل (الحجم والمسببات والقيمة الغذائية تظهر في العرض أيضًا)
                 paintItem(); paintNa(); $('mItemBody').scrollTop = 0; if (!$('mItem').open) $('mItem').showModal();
             }
             // صف الملاحظة (TAS-3428): يفتح الحقل ويركّز عليه، و«تم» يطويه ويعرض الملاحظة مختصرة، و«حذف» يمسحها
@@ -1291,7 +1300,7 @@
                 const na = cur.out && cur.na;
                 $('mBuy').classList.toggle('hidden', !!na); $('mNa').classList.toggle('hidden', !na); $('mItemNa').classList.toggle('hidden', !na);
                 $('mNoteRow').style.display = na || cur.note === false ? 'none' : ''; // لا ملاحظة لصنف لا يُطلب، ولا لصنف أوقف التاجر ملاحظته (TAS-3428)
-                if (na && !$('mRel').innerHTML && !$('mInfo').innerHTML) $('mItemBody').classList.add('hidden');
+                if (na && !$('mRel').innerHTML && !$('mInfo').innerHTML) $('mItemMain').classList.add('hidden');
                 if (!na) return;
                 $('mItemNa').textContent = cur.na.back ? T.na_back.replace(':d', cur.na.back) : T.na;
                 $('mNaPhone').value = ''; $('mNaPhone').classList.toggle('hidden', !!(typeof acc !== 'undefined' && acc?.customer?.phone));
@@ -1304,7 +1313,7 @@
             });
             // خيارات الشراء (TAS-3046): اختيار واحد إجباري، لكل خيار اسمه ووصفه وسعره، والنافد معطّل
             function paintOpts() {
-                $('mOpts').innerHTML = cur.opts ? `<fieldset data-sec="opt" class="scroll-mt-3"><legend class="mb-1.5 flex w-full items-center justify-between text-sm font-bold"><span>${esc(cur.otitle || T.opt_title)}</span><span class="text-xs font-normal text-slate-500">${T.req} · ${T.one}</span></legend><div class="space-y-1.5">
+                $('mOpts').innerHTML = cur.opts ? `<fieldset data-sec="opt" class="scroll-mt-16"><legend class="mb-1.5 flex w-full items-center justify-between text-sm font-bold"><span>${esc(cur.otitle || T.opt_title)}</span><span class="text-xs font-normal text-slate-500">${T.req} · ${T.one}</span></legend><div class="space-y-1.5">
                     ${cur.opts.map(o => `<label class="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 px-3 py-2.5 has-[:checked]:border-slate-900 has-[:disabled]:cursor-default has-[:disabled]:opacity-50 dark:border-slate-700 dark:has-[:checked]:border-white"><input type="radio" name="opt" value="${o.id}" ${o.id === cur.id ? 'checked' : ''} ${o.out ? 'disabled' : ''} class="md-pick"><span class="min-w-0 flex-1"><span class="block font-semibold">${esc(o.name)}</span>${o.desc ? `<span class="block text-xs text-slate-500">${esc(o.desc)}</span>` : ''}</span><b class="shrink-0 text-sm tabular-nums">${o.out ? esc(T.out) : money(o.price)}</b></label>`).join('')}</div></fieldset>` : '';
             }
             $('mOpts').addEventListener('change', e => {
@@ -1352,15 +1361,20 @@
             // الإضافات: كل مجموعة بخياراتها، وما اختاره الزبون يبقى عند تبديل خيار الشراء إن وُجد فيه.
             // الراديو للمجموعة الإجبارية بخيار واحد فقط، والاختيارية مربعات تُلغى (BUG-4005)
             function paintMods(keep = null) {
+                // رأس المجموعة (TAS-3642): الاسم ونوع الاختيار تحته، وشارة «مطلوب» أو «اختياري»، والخيارات بخطوط فاصلة
+                const kind = g => g.max === 1 && !g.qty ? F.one : g.max && g.min === g.max ? F.exact.replace(':n', g.max) : g.max ? (g.min > 1 ? F.range.replace(':min', g.min).replace(':max', g.max) : F.upto.replace(':n', g.max)) : F.many;
+                const head = g => `<legend class="mb-1 flex w-full items-start justify-between gap-3"><span class="min-w-0"><span class="block text-base font-bold leading-snug">${esc(g.name)}</span><span class="block text-xs text-slate-500 dark:text-slate-400">${esc(kind(g))}</span></span>${g.min
+                    ? `<span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold dark:bg-slate-800"><svg class="size-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1 5h2v7h-2Zm0 9h2v2h-2Z"/></svg>${esc(F.need)}</span>`
+                    : `<span class="shrink-0 rounded-full px-2.5 py-1 text-xs text-slate-500 dark:text-slate-400">${esc(F.opt)}</span>`}</legend>`;
                 $('mMods').innerHTML = cur.mods.map(g => {
                     const single = g.max === 1 && !g.qty, radio = single && g.min > 0;
                     // التكرار بعدد (TAS-3640): − والعدد و+ لكل خيار، وعدّاد «اخترت 4 من 6» يمنع الإضافة حتى يكتمل الحد الأدنى
-                    if (g.qty) return `<fieldset data-g="${g.id}" data-sec="g${g.id}" data-qty class="scroll-mt-3"><legend class="mb-1.5 flex w-full items-center justify-between text-sm font-bold"><span>${esc(g.name)}</span><span class="text-xs font-normal text-slate-500">${g.min ? T.req : T.opt}</span></legend>
+                    if (g.qty) return `<fieldset data-g="${g.id}" data-sec="g${g.id}" data-qty class="scroll-mt-16">${head(g)}
                         <div data-qc class="mb-1 px-2 text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-300" aria-live="polite"></div>
                         ${g.options.map(o => { const n = keep ? keep.filter(k => k === String(o.id)).length : o.def ? 1 : 0; return `<div data-mo="${o.id}" class="flex min-h-12 items-center gap-3 rounded-xl px-2 py-1.5 data-[on]:bg-slate-100 dark:data-[on]:bg-slate-800/70"><span class="min-w-0 flex-1">${esc(o.name)}${o.price ? ` <span class="text-sm tabular-nums text-slate-500">+${money(o.price)}</span>` : ''}</span>
                             <button type="button" data-step="-1" class="grid size-9 place-items-center rounded-full border border-slate-300 text-lg font-bold disabled:opacity-30 dark:border-slate-600" aria-label="${esc(T.dec)} ${esc(o.name)}">−</button><output class="w-6 text-center font-bold tabular-nums">${n}</output><button type="button" data-step="1" class="grid size-9 place-items-center rounded-full border border-slate-300 text-lg font-bold disabled:opacity-30 dark:border-slate-600" aria-label="${esc(T.inc)} ${esc(o.name)}">+</button></div>`; }).join('')}</fieldset>`;
-                    return `<fieldset data-g="${g.id}" data-sec="g${g.id}" class="scroll-mt-3"><legend class="mb-1.5 flex w-full items-center justify-between text-sm font-bold"><span>${esc(g.name)}</span><span class="text-xs font-normal text-slate-500">${g.min ? T.req : T.opt}${single ? ' · ' + T.one : g.max ? ' · ' + T.upto.replace(':n', g.max) : ''}</span></legend>
-                        ${g.options.map(o => `<label class="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl px-2 py-2 has-[:checked]:bg-slate-100 has-[:disabled]:cursor-default has-[:disabled]:opacity-50 dark:has-[:checked]:bg-slate-800/70"><input type="${radio ? 'radio' : 'checkbox'}" name="g${g.id}" value="${o.id}" ${(keep ? keep.includes(String(o.id)) : o.def) ? 'checked' : ''} class="md-pick"><span class="flex-1">${esc(o.name)}</span>${o.price ? `<span class="text-sm tabular-nums text-slate-500">+${money(o.price)}</span>` : ''}</label>`).join('')}</fieldset>`;
+                    return `<fieldset data-g="${g.id}" data-sec="g${g.id}" class="scroll-mt-16">${head(g)}
+                        <div class="divide-y divide-slate-100 dark:divide-slate-800">${g.options.map(o => `<label class="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl px-2 py-2 has-[:checked]:bg-slate-100 has-[:disabled]:cursor-default has-[:disabled]:opacity-50 dark:has-[:checked]:bg-slate-800/70"><input type="${radio ? 'radio' : 'checkbox'}" name="g${g.id}" value="${o.id}" ${(keep ? keep.includes(String(o.id)) : o.def) ? 'checked' : ''} class="md-pick"><span class="flex-1">${esc(o.name)}</span>${o.price ? `<span class="text-sm tabular-nums text-slate-500">+${money(o.price)}</span>` : ''}</label>`).join('')}</div></fieldset>`;
                 }).join('');
                 cur.mods.forEach(g => g.qty ? qtyMods(g) : limitMods(g));
             }
@@ -1397,10 +1411,10 @@
             function paintMedia() {
                 media = SHOW.images ? [...(cur.video ? [{v: cur.video.url, img: cur.video.poster || cur.img}] : []), ...(cur.gallery || (cur.img ? [cur.img] : [])).map(u => ({img: u}))] : [];
                 $('mGal').classList.toggle('hidden', !media.length);
-                $('mItemX').classList.toggle('hidden', !!media.length);
+                $('mItemHead').classList.toggle('pt-[4.25rem]', !media.length); // بلا صورة: الاسم تحت دائرتي الإغلاق والمشاركة
                 $('mSlides').innerHTML = media.map((m, k) => `<div class="flex w-full shrink-0 snap-center justify-center">${m.v
-                    ? `<video src="${esc(m.v)}" ${m.img ? `poster="${esc(m.img)}"` : ''} class="h-52 w-full bg-black object-contain" controls muted playsinline preload="metadata"></video>`
-                    : `<img src="${esc(m.img)}" alt="" data-z="${k}" class="max-h-[40dvh] w-full cursor-zoom-in object-contain" ${k ? 'loading="lazy"' : ''}>`}</div>`).join('');
+                    ? `<video src="${esc(m.v)}" ${m.img ? `poster="${esc(m.img)}"` : ''} class="aspect-video w-full bg-black object-contain" controls muted playsinline preload="metadata"></video>`
+                    : `<img src="${esc(m.img)}" alt="" data-z="${k}" class="max-h-[55dvh] w-full cursor-zoom-in object-cover" ${k ? 'loading="lazy"' : ''}>`}</div>`).join('');
                 $('mGal').querySelectorAll('[data-gs]').forEach(b => b.classList.toggle('!hidden', media.length < 2));
                 sGo($('mSlides'), 0, true); paintDots(0);
             }
@@ -1458,13 +1472,46 @@
                 if (!p) return;
                 o ? openItem(p.id) : quickAdd(p);
             });
-            // الحجم والعلامة، والمسببات بأيقوناتها، والقيمة الغذائية، والمواصفات، وقاعدة الكمية
+            // سطر المعلومات (TAS-3642): السعرات، و«تنبيهات» بمسببات الحساسية، و«الحقائق الغذائية» بجدول. كل زر يفتح لوحته تحته ويغلق الأخرى
+            const ICO_I = '<svg class="size-[1.15rem] shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.25"/><path d="M12 11v5.5M12 7.6v.1"/></svg>';
+            function paintFacts() {
+                const cal = cur.cal && SHOW.cal, nut = [...(cal && !(cur.nutrition || []).some(n => n.code === 'energy') ? [{name: F.energy, value: cur.cal, unit: F.kcal}] : []), ...(cur.nutrition || [])];
+                const btn = (k, label) => `<button type="button" data-fact="${k}" aria-expanded="false" aria-controls="mFact_${k}" class="inline-flex min-h-9 items-center gap-1.5 rounded-lg font-semibold underline-offset-4 hover:underline aria-expanded:underline">${ICO_I}${esc(label)}</button>`;
+                const line = [cal ? `<span class="inline-flex min-h-9 items-center gap-1.5 font-semibold"><svg class="size-[1.15rem] shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21c-3.9 0-7-2.8-7-6.6 0-2.7 1.6-4.6 3.2-6.2.3 1.6 1.1 2.7 2.3 3.2C10.3 7.6 12 4.6 14.6 3c-.3 2.7.7 4.4 2.1 6 1.3 1.4 2.3 3 2.3 5.4C19 18.2 15.9 21 12 21Z"/></svg><span class="tabular-nums">${esc(T.cal.replace(':n', cur.cal))}</span></span>` : '',
+                    cur.allergens ? btn('alg', F.alerts) : '', cur.nutrition ? btn('nut', F.facts) : ''].filter(Boolean);
+                const box = 'mt-2 rounded-2xl bg-slate-100 p-4 text-sm dark:bg-slate-800';
+                $('mFacts').innerHTML = line.length ? `<div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-700 dark:text-slate-200">${line.join('')}</div>`
+                    + (cur.allergens ? `<div id="mFact_alg" class="${box}" hidden><p class="mb-2 font-bold">${esc(F.contains)}</p><div class="flex flex-wrap gap-1.5">${cur.allergens.map(a => `<span class="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-xs font-semibold dark:bg-slate-900"><span aria-hidden="true">${ALG[a]?.[1] || ''}</span>${esc(ALG[a]?.[0] || a)}</span>`).join('')}</div></div>` : '')
+                    + (cur.nutrition ? `<div id="mFact_nut" class="${box}" hidden><p class="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3 font-bold"><span>${esc(F.facts)}</span><span class="text-xs font-normal text-slate-500 dark:text-slate-400">${esc(F.per)}</span></p>
+                        <dl class="grid gap-x-6 min-[340px]:grid-cols-2">${nut.map(n => `<div class="flex items-baseline justify-between gap-2 border-b border-slate-200 py-1.5 dark:border-slate-700"><dt class="text-slate-600 dark:text-slate-300">${esc(n.name)} <span class="text-xs text-slate-500 dark:text-slate-400">(${esc(n.unit)})</span></dt><dd class="font-bold tabular-nums" dir="ltr">${esc(+(+n.value).toFixed(2))}</dd></div>`).join('')}</dl></div>` : '') : '';
+            }
+            $('mFacts').addEventListener('click', e => {
+                const b = e.target.closest('[data-fact]'); if (!b) return;
+                const on = b.getAttribute('aria-expanded') !== 'true';
+                $('mFacts').querySelectorAll('[data-fact]').forEach(x => { const me = x === b && on; x.setAttribute('aria-expanded', me ? 'true' : 'false'); $(x.getAttribute('aria-controls')).hidden = !me; });
+            });
+            // المشاركة (TAS-3642): نافذة المشاركة في الجهاز، وإلا يُنسخ رابط الصنف. والرابط ‎?item=<id> يفتح المنيو على الصنف نفسه
+            const itemUrl = id => { const u = new window.URL(location.href); u.hash = ''; u.searchParams.set('item', id); return u.href; };
+            function copyText(t) {
+                if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(t);
+                const a = Object.assign(document.createElement('textarea'), {value: t, readOnly: true}); a.style.cssText = 'position:fixed;opacity:0';
+                $('mItem').append(a); a.select(); const ok = document.execCommand('copy'); a.remove();
+                return ok ? Promise.resolve() : Promise.reject();
+            }
+            $('mShare').addEventListener('click', async e => {
+                e.stopPropagation();
+                const url = itemUrl(cur.id), say = t => { const el = $('mShareOk'); el.textContent = t; el.classList.remove('hidden'); clearTimeout(say.t); say.t = setTimeout(() => el.classList.add('hidden'), 2500); };
+                if (navigator.share) {
+                    try { return await navigator.share({title: cur.card || cur.name, text: [cur.card || cur.name, BRAND].filter(Boolean).join(' — '), url}); } catch (err) { if (err?.name === 'AbortError') return; }
+                }
+                copyText(url).then(() => say(F.copied), () => say(url));
+            });
+            $('mItem').addEventListener('close', () => { $('mShareOk').classList.add('hidden'); const u = new window.URL(location.href); if (u.searchParams.has('item')) { u.searchParams.delete('item'); history.replaceState(history.state, '', u.href); } });
+            // الحجم والعلامة، والمواصفات، وقاعدة الكمية
             function paintInfo() {
                 const q = Q(cur.id), out = [];
                 const chips = [cur.brand, cur.size, q.weighed ? G.per_kg : null].filter(Boolean);
                 if (chips.length) out.push(`<div class="flex flex-wrap gap-1.5">${chips.map(c => `<span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold dark:bg-slate-800">${esc(c)}</span>`).join('')}</div>`);
-                if (cur.allergens) out.push(`<div><p class="mb-1 text-xs font-bold text-slate-500">${esc(G.allergens)}</p><div class="flex flex-wrap gap-1.5">${cur.allergens.map(a => `<span class="inline-flex items-center gap-1 rounded-full border border-slate-300 px-2 py-0.5 text-xs dark:border-slate-600"><span aria-hidden="true">${ALG[a]?.[1] || ''}</span>${esc(ALG[a]?.[0] || a)}</span>`).join('')}</div></div>`);
-                if (cur.nutrition) out.push(`<details class="rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700"><summary class="cursor-pointer text-xs font-bold">${esc(G.nutrition)}</summary><dl class="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">${cur.nutrition.map(n => `<dt class="text-slate-500">${esc(n.name)}</dt><dd class="text-end tabular-nums">${esc(n.value)} ${esc(n.unit || '')}</dd>`).join('')}</dl></details>`);
                 if (cur.specs) out.push(`<details class="rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700"><summary class="cursor-pointer text-xs font-bold">${esc(G.specs)}</summary><dl class="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">${Object.entries(cur.specs).map(([k, v]) => `<dt class="text-slate-500">${esc(k)}</dt><dd class="text-end">${esc(v)}</dd>`).join('')}</dl></details>`);
                 if (q.step !== 1 || q.min > 1 || q.max) out.push(`<p class="text-xs text-slate-500">${esc([q.step !== 1 ? G.step.replace(':s', fmtQ(cur.id, q.step)) : null, q.max ? G.limits.replace(':min', fmtQ(cur.id, q.min)).replace(':max', fmtQ(cur.id, q.max)) : q.min > 1 ? G.from.replace(':min', fmtQ(cur.id, q.min)) : null].filter(Boolean).join(' · '))}</p>`);
                 $('mInfo').innerHTML = out.join('');
@@ -1503,6 +1550,7 @@
                 if (e.target.closest('[data-step]')) return;
                 add && ADD_DIRECT ? quickAdd(MENU[+add.dataset.add]) : openItem(+b.dataset.p);
             }));
+            { const id = +new window.URL(location.href).searchParams.get('item'); if (id && MENU[id]) openItem(id); } // رابط الصنف المشارَك (TAS-3642)
             function stepLine(id, dir) {
                 const i = cart.findLastIndex(l => l.id === id); if (i < 0) return;
                 const l = cart[i], q = Q(id), next = Math.round((l.qty + dir * q.step) * 1000) / 1000;

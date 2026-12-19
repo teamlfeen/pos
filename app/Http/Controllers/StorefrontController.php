@@ -357,6 +357,7 @@ class StorefrontController extends Controller
             'sizeGuide' => $source->has_variants ? $source->size_guide : null,
             'picker' => true,
             'specs' => $this->specs($source, $models[$selected['id']]),
+            'facts' => ['allergens' => $source->allergenList(), 'nutrition' => $source->nutritionRows()], // الحقائق الغذائية (TAS-3642)
             // معرض السيارات (TAS-2931): ورقة كل فئة، وتصنيف الصور، والتمويل والعربون
             'vehicle' => $this->vehicle($store, $source, $models),
             'groups' => $models->map(fn (Product $m) => $this->optionGroups($store, $m)),

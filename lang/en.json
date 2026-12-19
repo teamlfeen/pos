@@ -21933,5 +21933,20 @@
     "أقصى عدد لهذا الخيار": "Maximum quantity of this option",
     "يختار العميل أكثر من خيار، وكل خيار مرة واحدة.": "The customer picks several options, each once.",
     "يختار العميل عددًا من كل خيار، والمجموع بين الحدين.": "The customer picks a quantity of each option, with the total between the two limits.",
-    "يوزّع العميل :n على الخيارات بالعدد، مثل كلاسيك 2 وماربل 3 وسموزر 1.": "The customer spreads :n across the options, e.g. Classic 2, Marble 3, S'mores 1."
+    "يوزّع العميل :n على الخيارات بالعدد، مثل كلاسيك 2 وماربل 3 وسموزر 1.": "The customer spreads :n across the options, e.g. Classic 2, Marble 3, S'mores 1.",
+    "مشاركة الصنف": "Share item",
+    "الحقائق الغذائية": "Nutrition facts",
+    "يحتوي على مسببات الحساسية التالية": "Contains the following allergens",
+    "لكل 100 غ أو مل": "Per 100 g or ml",
+    "لكل حصة": "Per serving",
+    "نُسخ رابط الصنف": "Item link copied",
+    "اختيار واحد": "Choose one",
+    "حتى :n اختيارات": "Up to :n",
+    "الحقائق الغذائية لكل حصة (اختياري)": "Nutrition facts per serving (optional)",
+    "الدهون المتحولة": "Trans fat",
+    "الكوليسترول": "Cholesterol",
+    "الصوديوم": "Sodium",
+    "السكر المضاف": "Added sugars",
+    "الكافيين": "Caffeine",
+    "ملغ": "mg"
 }

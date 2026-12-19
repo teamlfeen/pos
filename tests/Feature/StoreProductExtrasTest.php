@@ -93,6 +93,17 @@ class StoreProductExtrasTest extends TestCase
         $this->get(route('store.product', [$this->store->slug, $this->product->public_id]))->assertSee('data-specs', false)->assertSee('100 مل');
     }
 
+    public function test_product_page_shows_allergens_and_nutrition_facts_only_when_written(): void
+    {
+        $url = route('store.product', [$this->store->slug, $this->product->public_id]);
+        $this->get($url)->assertOk()->assertDontSee('data-facts', false);
+
+        // الحقائق الغذائية (TAS-3642): المسببات بأيقوناتها، والجدول بالوحدة، والصفر قيمة مكتوبة
+        $this->product->update(['allergens' => ['milk'], 'nutrition' => ['sodium' => 640, 'fat' => 12.5, 'trans' => 0]]);
+        $this->get($url)->assertOk()->assertSee('data-facts', false)->assertSee('الحقائق الغذائية')->assertSee('الحليب')
+            ->assertSeeInOrder(['الدهون', '12.5', 'الدهون المتحولة', '0', 'الصوديوم', 'ملغ', '640'])->assertDontSee('الكافيين');
+    }
+
     public function test_product_page_lists_option_groups_with_free_and_paid_options_and_the_card_links_to_it(): void
     {
         $this->product->update(['store_note' => true, 'store_gift' => true]);

@@ -173,7 +173,8 @@ class Tools
                     'net_amount' => ['type' => 'number', 'minimum' => 0, 'description' => 'الحجم أو الوزن الصافي للعبوة (0 يمسحه)'], 'net_unit' => ['type' => 'string', 'enum' => array_keys(Product::NET_UNITS)],
                     'pack_count' => ['type' => 'integer', 'minimum' => 0, 'description' => 'عدد الحبات في العبوة (كرتون 12)'],
                     'order_step' => ['type' => 'number', 'minimum' => 0, 'description' => 'خطوة كمية الطلب (الموزون بالكيلو، مثل 0.25)'], 'order_min' => ['type' => 'number', 'minimum' => 0], 'order_max' => ['type' => 'number', 'minimum' => 0],
-                    'nutrition' => ['type' => 'object', 'description' => 'القيمة الغذائية لكل 100 غ أو مل بمفاتيح: '.implode(', ', array_keys(Product::NUTRIENTS)).' ({} يمسحها)'],
+                    'nutrition' => ['type' => 'object', 'description' => 'القيمة الغذائية (لكل 100 غ أو مل في البقالة، ولكل حصة في المطعم) بمفاتيح: '.collect(Product::NUTRIENTS)->map(fn ($n, $k) => $k.' ('.$n[1].')')->join(', ').' ({} يمسحها). تظهر «الحقائق الغذائية» في نافذة الصنف بالمنيو'],
+                    'calories' => ['type' => 'integer', 'description' => 'السعرات الحرارية للحصة (0 يمسحها)'],
                     // المنيو الإبداعي (TAS-2973)
                     'menu_icon' => ['type' => 'string', 'enum' => [...MenuArt::iconKeys(), 'none'], 'description' => 'أيقونة الصنف بجانب اسمه في المنيو الإلكتروني (none يمسحها)'],
                     // خيارات الشراء (TAS-3046): متغيرات الصنف تظهر في المنيو بطاقة واحدة يختار الزبون منها
@@ -909,7 +910,7 @@ class Tools
             'allergens' => ['nullable', 'array'], 'allergens.*' => [Rule::in(array_keys(Product::ALLERGENS))],
             'net_amount' => ['nullable', 'numeric', 'min:0', 'max:999999'], 'net_unit' => ['nullable', Rule::in(array_keys(Product::NET_UNITS))], 'pack_count' => ['nullable', 'integer', 'min:0', 'max:10000'],
             'order_step' => ['nullable', 'numeric', 'min:0', 'max:10000'], 'order_min' => ['nullable', 'numeric', 'min:0', 'max:10000'], 'order_max' => ['nullable', 'numeric', 'min:0', 'max:10000'],
-            'nutrition' => ['nullable', 'array'], 'nutrition.*' => ['numeric', 'min:0', 'max:99999'],
+            'nutrition' => ['nullable', 'array'], 'nutrition.*' => ['numeric', 'min:0', 'max:99999'], 'calories' => ['nullable', 'integer', 'min:0', 'max:9999'],
             'menu_icon' => ['nullable', Rule::in([...MenuArt::iconKeys(), 'none'])],
             'variant_desc' => ['nullable', 'string', 'max:160'], 'variant_desc_en' => ['nullable', 'string', 'max:160'],
         ]);
@@ -931,6 +932,9 @@ class Tools
         }
         if (array_key_exists('nutrition', $d)) {
             $after['nutrition'] = array_intersect_key(array_map('floatval', (array) $d['nutrition']), Product::NUTRIENTS) ?: null;
+        }
+        if (array_key_exists('calories', $d)) {
+            $after['calories'] = ((int) $d['calories']) ?: null;
         }
         foreach (['net_amount', 'pack_count', 'order_step', 'order_min', 'order_max'] as $k) {
             if (array_key_exists($k, $d)) {

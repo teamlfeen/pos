@@ -29,11 +29,20 @@ class Product extends Model
     /** وحدة الحجم أو الوزن الصافي للعبوة */
     public const NET_UNITS = ['g' => 'غ', 'kg' => 'كغ', 'ml' => 'مل', 'l' => 'لتر', 'pc' => 'حبة'];
 
-    /** القيمة الغذائية لكل 100 غ أو مل: الرمز ← الاسم والوحدة */
+    /** القيمة الغذائية (لكل 100 غ أو مل في البقالة، ولكل حصة في المطعم): الرمز ← الاسم والوحدة.
+     *  المتحولة والكوليسترول والصوديوم والمضاف والكافيين للحقائق الغذائية في المنيو (TAS-3642) */
     public const NUTRIENTS = [
-        'energy' => ['الطاقة', 'kcal'], 'fat' => ['الدهون', 'g'], 'saturated' => ['الدهون المشبعة', 'g'], 'carbs' => ['الكربوهيدرات', 'g'],
-        'sugars' => ['السكريات', 'g'], 'fiber' => ['الألياف', 'g'], 'protein' => ['البروتين', 'g'], 'salt' => ['الملح', 'g'],
+        'energy' => ['الطاقة', 'kcal'], 'fat' => ['الدهون', 'g'], 'saturated' => ['الدهون المشبعة', 'g'], 'trans' => ['الدهون المتحولة', 'g'],
+        'cholesterol' => ['الكوليسترول', 'mg'], 'sodium' => ['الصوديوم', 'mg'], 'carbs' => ['الكربوهيدرات', 'g'], 'fiber' => ['الألياف', 'g'],
+        'sugars' => ['السكريات', 'g'], 'added_sugars' => ['السكر المضاف', 'g'], 'protein' => ['البروتين', 'g'], 'salt' => ['الملح', 'g'],
+        'caffeine' => ['الكافيين', 'mg'],
     ];
+
+    /** وحدة العنصر الغذائي للعرض */
+    public static function nutrientUnit(string $unit): string
+    {
+        return __(['kcal' => 'سعرة', 'mg' => 'ملغ'][$unit] ?? 'غ');
+    }
 
     /** فيديو الصنف: دقيقة على الأكثر، و50 ميغابايت */
     public const VIDEO_SECONDS = 60;
@@ -572,11 +581,11 @@ class Product extends Model
         return collect(self::ALLERGENS)->only((array) ($this->allergens ?? []))->map(fn ($a, $k) => ['code' => $k, 'name' => __($a[0]), 'icon' => $a[1]])->values()->all();
     }
 
-    /** القيمة الغذائية المكتوبة فقط: [code, name, value, unit] لكل 100 غ أو مل */
+    /** القيمة الغذائية المكتوبة فقط: [code, name, value, unit] */
     public function nutritionRows(): array
     {
         return collect(self::NUTRIENTS)->filter(fn ($n, $k) => isset($this->nutrition[$k]))
-            ->map(fn ($n, $k) => ['code' => $k, 'name' => __($n[0]), 'value' => (float) $this->nutrition[$k], 'unit' => __($n[1] === 'kcal' ? 'سعرة' : 'غ')])->values()->all();
+            ->map(fn ($n, $k) => ['code' => $k, 'name' => __($n[0]), 'value' => (float) $this->nutrition[$k], 'unit' => self::nutrientUnit($n[1])])->values()->all();
     }
 
     /**
