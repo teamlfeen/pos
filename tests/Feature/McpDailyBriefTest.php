@@ -289,7 +289,7 @@ class McpDailyBriefTest extends TestCase
         $this->assertCount(count(Explain::TOPICS), $this->tool($token, 'explain')['data']['topics']);
         $inv = $this->tool($token, 'explain', ['topic' => 'inventory'])['data'];
         $this->assertSame(route('products'), $inv['screen']);
-        $this->assertSame(['get_stock', 'set_reorder_levels'], $inv['tools']);
+        $this->assertSame(['get_stock', 'set_reorder_levels', 'adjust_stock'], $inv['tools']);
         $this->assertTrue($this->tool($token, 'explain', ['topic' => 'nope'])['error']);
 
         // ربط بقسم واحد للقراءة يرى explain، ولا تُقترح عليه أدوات لا يملكها

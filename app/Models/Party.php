@@ -46,13 +46,14 @@ class Party extends Model
         });
     }
 
-    /** الرمز التالي (C-0001 / S-0001): يبدأ من العدد + 1 ويتخطى أي رمز مستخدم (بعد الحذف أو الإدخال اليدوي) */
+    /** الرمز التالي (C-0001 / S-0001): يبدأ من العدد + 1 ويتخطى أي رمز مستخدم (ولو لطرف محذوف، أو بالإدخال اليدوي) */
     public static function nextCode(int $estId, string $prefix): string
     {
-        $n = static::where('establishment_id', $estId)->where('code', 'like', $prefix.'%')->count() + 1;
+        // المحذوف حذفًا ناعمًا يبقى برمزه في الجدول (والرمز فريد في المنشأة)، فيُحسب ولا يُعاد استعماله
+        $n = static::withTrashed()->where('establishment_id', $estId)->where('code', 'like', $prefix.'%')->count() + 1;
         do {
             $code = $prefix.str_pad((string) $n++, 4, '0', STR_PAD_LEFT);
-        } while (static::where('establishment_id', $estId)->where('code', $code)->exists());
+        } while (static::withTrashed()->where('establishment_id', $estId)->where('code', $code)->exists());
 
         return $code;
     }

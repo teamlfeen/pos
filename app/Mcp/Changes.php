@@ -45,7 +45,8 @@ class Changes
         'store' => 'متجر', 'banner' => 'بنر', 'logo' => 'الشعار', 'digital_codes' => 'رموز رقمية', 'payments' => 'طرق الدفع', 'order_form' => 'نموذج طلب منتج', 'order' => 'طلب', 'access' => 'صلاحيات الربط',
         'vehicle' => 'سيارة', 'vehicle_settings' => 'قالب السيارات والتمويل', 'vehicle_lead' => 'طلب سيارة', 'store_compare' => 'مقارنة المنتجات', 'gifting_settings' => 'إعدادات الهدايا والتوصيل', 'prices' => 'أسعار', 'reorder_levels' => 'حدود إعادة الطلب', 'establishment' => 'إعدادات المنشأة', 'promotion' => 'عرض أو كود خصم',
         'branch' => 'فرع', 'register' => 'صندوق', 'role' => 'دور', 'zone' => 'منطقة توصيل', 'branch_menu' => 'منيو الفرع', 'menu_default' => 'المنيو الافتراضي', 'branch_menu_design' => 'تصميم منيو الفرع', 'branch_brand' => 'هوية الفرع', 'menu_design' => 'تصميم المنيو', 'store_marks' => 'شارات الذيل والعلامات التجارية', 'reminder' => 'تذكير',
-        'journal_entry' => 'قيد يومية', 'journal_reversal' => 'عكس قيد', 'voucher' => 'سند قبض أو صرف', 'purchase_order' => 'أمر شراء', 'email' => 'بريد'];
+        'journal_entry' => 'قيد يومية', 'journal_reversal' => 'عكس قيد', 'voucher' => 'سند قبض أو صرف', 'purchase_order' => 'أمر شراء', 'email' => 'بريد',
+        'party' => 'عميل أو مورد', 'stock_count' => 'جرد رصيد', 'quotation' => 'عرض سعر'];
 
     /** أنواع تُسجَّل للاطلاع فقط ولا يُتراجع عنها: الرموز السرية، وتنفيذ الطلبات (TAS-2928)، وتغيير التاجر للصلاحيات */
     public const LOG_ONLY = ['digital_codes', 'order', 'access', 'vehicle_lead'];

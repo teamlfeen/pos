@@ -8,27 +8,33 @@ use App\Models\CashMovement;
 use App\Models\CashRegister;
 use App\Models\Invoice;
 use App\Models\JournalEntry;
+use App\Models\Location;
 use App\Models\MailAccount;
 use App\Models\McpChange;
 use App\Models\Party;
+use App\Models\Product;
 use App\Models\PurchaseOrder;
 use App\Models\Quotation;
 use App\Models\User;
+use App\Services\PartyPhones;
 use App\Services\PartyVoucherService;
 use App\Services\PurchaseOrderService;
 use App\Services\QuotationService;
+use App\Services\StockService;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Throwable;
 
 /**
- * عمليات المساعد التي تُنفَّذ بخدمات النظام نفسها (TAS-3628): قيد يومية، وعكس قيد، وسند قبض أو صرف، وأمر شراء، وبريد.
+ * عمليات المساعد التي تُنفَّذ بخدمات النظام نفسها (TAS-3628): قيد يومية، وعكس قيد، وسند قبض أو صرف، وأمر شراء، وبريد،
+ * ومن TAS-3632: عميل أو مورد جديد، وجرد رصيد، وعرض سعر.
  * تُسجَّل في Changes بلا «قبل» (after = مدخلات العملية)، فتُنفَّذ فورًا أو عند موافقة التاجر، والتراجع عملية عكسية
- * (عكس القيد، إلغاء السند، إلغاء أمر الشراء). عكس القيد والبريد المرسل لا يُتراجع عنهما.
+ * (عكس القيد، إلغاء السند، إلغاء أمر الشراء، حذف الطرف بلا حركات، عكس فرق الجرد، إلغاء العرض). عكس القيد والبريد المرسل لا يُتراجع عنهما.
  */
 class Actions
 {
-    public const TYPES = ['journal_entry', 'journal_reversal', 'voucher', 'purchase_order', 'email'];
+    public const TYPES = ['journal_entry', 'journal_reversal', 'voucher', 'purchase_order', 'email', 'party', 'stock_count', 'quotation'];
 
     public const IRREVERSIBLE = ['journal_reversal' => 'عكس القيد لا يُتراجع عنه: أنشئ قيدًا جديدًا بدلًا منه.', 'email' => 'البريد المرسل لا يُستعاد.'];
 
@@ -50,6 +56,9 @@ class Actions
                 'voucher' => self::voucher($a, $user)->id,
                 'purchase_order' => app(PurchaseOrderService::class)->save(null, $a, $user)->id,
                 'email' => self::email($change, $a, $user)->id,
+                'party' => self::party($change, $a)->id,
+                'stock_count' => self::stockCount($change, $a, $user),
+                'quotation' => app(QuotationService::class)->save(null, $a, $user)->id,
             };
         } catch (ValidationException $e) {
             throw new RuntimeException(self::message($e));
@@ -71,6 +80,9 @@ class Actions
                 'journal_entry' => app(Journal::class)->reverse(JournalEntry::where('establishment_id', $change->establishment_id)->findOrFail($change->target_id), $user, $reason),
                 'voucher' => app(PartyVoucherService::class)->cancel(CashMovement::findOrFail($change->target_id), $user, $reason),
                 'purchase_order' => app(PurchaseOrderService::class)->cancel(PurchaseOrder::where('establishment_id', $change->establishment_id)->findOrFail($change->target_id), $reason),
+                'party' => self::removeParty(Party::where('establishment_id', $change->establishment_id)->findOrFail($change->target_id)),
+                'stock_count' => self::stockCount($change, $change->after, $user, true),
+                'quotation' => app(QuotationService::class)->cancel(Quotation::where('establishment_id', $change->establishment_id)->findOrFail($change->target_id), $reason),
             };
         } catch (ValidationException $e) {
             throw new RuntimeException(self::message($e));
@@ -88,6 +100,50 @@ class Actions
         $entry = JournalEntry::with('lines')->where('establishment_id', $change->establishment_id)->findOrFail($change->target_id);
 
         return app(Journal::class)->reverse($entry, $user, $a['reason'], $a['entry_date'] ?? null);
+    }
+
+    /** الطرف الجديد: الجوال يُفحص مرة أخرى عند التنفيذ (قد يُعتمد بعد أن سُجّل الرقم لطرف آخر) */
+    private static function party(McpChange $change, array $a): Party
+    {
+        if ($owner = PartyPhones::owner($change->establishment_id, $a['phone'] ?? null)) {
+            throw new RuntimeException(PartyPhones::taken($owner));
+        }
+
+        return Party::create($a + ['establishment_id' => $change->establishment_id, 'balance' => 0]);
+    }
+
+    /** التراجع عن إضافة طرف: يُحذف (حذفًا ناعمًا) ما دام بلا مستندات ولا رصيد، وإلا يبقى ويُعدَّل من بطاقته */
+    private static function removeParty(Party $party): void
+    {
+        $used = (float) $party->balance != 0.0 || collect(['invoices', 'quotations', 'purchases', 'purchase_orders', 'journal_lines', 'cash_movements', 'online_orders'])
+            ->contains(fn ($t) => DB::table($t)->where('party_id', $party->id)->exists());
+        $used && throw new RuntimeException(__('«:name» له مستندات أو رصيد بعد إضافته، فلا يُحذف. عدّله أو أوقفه من بطاقته.', ['name' => $party->name]));
+        $party->delete();
+    }
+
+    /**
+     * جرد الرصيد: يضبط الكمية على المعدود بحركة «تسوية» (كما يفعل جرد الصنف في لوحة التحكم) ويحفظ الفرق المُرحَّل في after،
+     * والتراجع يعكس ذلك الفرق نفسه (لا يعيد الرصيد القديم، فالمبيعات التي حدثت بعد الجرد تبقى).
+     */
+    private static function stockCount(McpChange $change, array $a, User $user, bool $undo = false): ?int
+    {
+        $stock = app(StockService::class);
+        $applied = [];
+        DB::transaction(function () use ($change, $a, $user, $undo, $stock, &$applied) {
+            foreach ($a['items'] as $i => $row) {
+                $product = Product::where('establishment_id', $change->establishment_id)->findOrFail($row['product_id']);
+                Location::whereIn('branch_id', $user->branchIds())->findOrFail($row['location_id']);
+                $current = (float) DB::table('stock_levels')->where(['location_id' => $row['location_id'], 'product_id' => $product->id])->lockForUpdate()->value('quantity');
+                $delta = $undo ? -(float) ($row['applied'] ?? 0) : round((float) $row['counted'] - $current, 3);
+                $stock->move((int) $row['location_id'], $product, $delta, 'adjustment', null, $user, null, true);
+                $applied[$i] = $row + ['applied' => $delta];
+            }
+        });
+        if (! $undo) {
+            $change->forceFill(['after' => ['items' => $applied]]);
+        }
+
+        return null;
     }
 
     private static function voucher(array $a, User $user): CashMovement

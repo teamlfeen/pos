@@ -58,7 +58,7 @@ trait BusinessTools
             // المخزون
             'get_stock' => ['inventory.read', true, 'أرصدة المخزون لكل منتج في كل موقع (الكمية، والمحجوز للأوامر، والمتاح، وحد إعادة الطلب). product أو location للتصفية، وlow=true للنواقص فقط (الكمية عند حد إعادة الطلب أو أقل). 100 في الصفحة.',
                 ['product' => $id('معرّف المنتج'), 'location' => $id('معرّف الموقع'), 'low' => ['type' => 'boolean'], 'page' => ['type' => 'integer', 'minimum' => 1]], []],
-            'set_reorder_levels' => ['inventory.write', false, 'يضبط حد إعادة الطلب لمنتج في موقع: items [{product, location, reorder_level}] (null أو 0 يلغي التنبيه). الكميات نفسها لا تُعدَّل هنا: تتغير بالجرد والحركات من لوحة التحكم. dry_run متاح.',
+            'set_reorder_levels' => ['inventory.write', false, 'يضبط حد إعادة الطلب لمنتج في موقع: items [{product, location, reorder_level}] (null أو 0 يلغي التنبيه). الكميات نفسها تُضبط بالجرد (adjust_stock) وتتغير بالحركات. dry_run متاح.',
                 ['items' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['product' => ['type' => 'string'], 'location' => ['type' => 'string'], 'reorder_level' => ['type' => ['number', 'null'], 'minimum' => 0]]]], 'dry_run' => $dry, 'summary' => $summary], ['items']],
             // البدائل والصيدلية (TAS-2980)
             'get_alternatives' => ['inventory.read', true, 'بدائل منتج متوفرة: ما حدده التاجر (بديل ومشابه ويُشترى معه)، والبديل الجنيس (دواء بالمادة الفعالة والتركيز نفسيهما)، والمقترح من التصنيف نفسه بسعر قريب. المتوفر أولًا ثم الأرخص، ومعها بيانات الدواء وهل يُصرف بوصفة. أو ingredient للبحث بالمادة الفعالة في الصيدلية.',
