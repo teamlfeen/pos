@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\Establishment;
 use App\Models\FinancialAccount;
+use App\Models\IbanManualReview;
+use App\Models\IbanVerificationAttempt;
 use App\Models\StorePayoutAccount;
 use App\Models\User;
 use App\Notifications\PayoutAccountDecision;
@@ -28,6 +30,8 @@ use Illuminate\Validation\ValidationException;
  * التحقق الآلي (TAS-2960): إن كان مفعّلًا يُسأل البنك عبر vIBAN أن الآيبان يخص رقم المنشأة قبل الإرسال؛ الرفض يوقف الإرسال،
  * وتعذّر الخدمة يرسله «لم يُتحقق آليًا» ليعيد المراجع التحقق. النتيجة واسم صاحب الحساب لدى البنك تُحفظ مع الحساب.
  * تأكيد البنك أن الآيبان يخص المنشأة (والاسم لديه لا يخالفها) يعتمد الحساب آليًا بلا انتظار (TAS-3500)، وللمنصة رفضه بعدها بسبب.
+ * التحقق اليدوي (TAS-3629): كل محاولة تُسجَّل، وفشلان للآيبان نفسه (رفض البنك أو تعذّر الخدمة) يوقفان التحقق الآلي ويُرسلان الحساب
+ * «قيد التحقق اليدوي» بطلب في لوحة المنصة. الاعتماد يوثّقه يدويًا ويعتمد الحساب، والرفض يعيده إلى التاجر بالسبب ويفتح دورة محاولات جديدة.
  */
 class PayoutAccounts
 {
@@ -55,10 +59,11 @@ class PayoutAccounts
             throw ValidationException::withMessages(['certificate' => __('أرفق شهادة الآيبان من البنك.')]);
         }
 
-        $verify = $this->verification($est, $iban, $holder, $current);
+        $verify = $this->verification($est, $user, $iban, $holder, $current);
         if ($unchanged) {
-            // لا تغيير في البيانات: تُحدَّث نتيجة التحقق فقط إن أُعيد (كانت الخدمة متعذّرة)
-            $verify && $current->update($verify);
+            // لا تغيير في البيانات: تُحدَّث نتيجة التحقق فقط إن أُعيد (كانت الخدمة متعذّرة)، والحساب المرفوض يعود بها إلى المراجعة
+            $verify && $current->update($verify + ($current->status === 'rejected' ? ['status' => 'pending', 'reason' => null, 'submitted_by' => $user->id, 'submitted_at' => now()] : []));
+            $this->openManualReview($current);
 
             return $this->autoApprove($current);
         }
@@ -92,6 +97,11 @@ class PayoutAccounts
             return $account;
         });
         $this->autoApprove($account);
+        // آيبان آخر: يُغلق طلب التحقق اليدوي المفتوح للآيبان السابق
+        IbanManualReview::query()->where('establishment_id', $est->id)->where('iban', '!=', $iban)->where('status', 'pending')->update(['status' => 'cancelled', 'decided_at' => now()]);
+        if ($this->openManualReview($account)) {
+            return $account;
+        }
 
         $admins = AdminAccess::recipients('store_payments'); // القسم المعني (TAS-3177)
         $admins->isNotEmpty() && rescue(fn () => Notification::send($admins, new PlatformEvent($est, 'مراجعة حساب تسوية', [
@@ -131,6 +141,9 @@ class PayoutAccounts
         if ($action === 'reject' && blank($reason)) {
             throw ValidationException::withMessages(['reason' => __('اكتب سبب الرفض ليعرفه التاجر.')]);
         }
+        if ($account->verify_status === IbanVerification::MANUAL_REVIEW) {
+            throw ValidationException::withMessages(['action' => __('الآيبان في التحقق اليدوي: اعتمده أو ارفضه من «التحقق اليدوي».')]);
+        }
         if ($action === 'approve' && $account->verify_status === IbanVerification::MISMATCH) {
             throw ValidationException::withMessages(['action' => __('لم يؤكد البنك أن الآيبان يخص المنشأة، فلا يُعتمد. ارفضه بسبب، أو أعد التحقق بعد تصحيح بيانات التوثيق.')]);
         }
@@ -169,7 +182,7 @@ class PayoutAccounts
      *
      * @throws ValidationException
      */
-    private function verification(Establishment $est, string $iban, string $holder, ?StorePayoutAccount $current): ?array
+    private function verification(Establishment $est, User $user, string $iban, string $holder, ?StorePayoutAccount $current): ?array
     {
         if (! IbanVerification::enabled()) {
             return null;
@@ -178,8 +191,9 @@ class PayoutAccounts
         if (! $identity) {
             throw ValidationException::withMessages(['iban' => __('أكمل طلب التوثيق أولًا: نتحقق من البنك أن الآيبان يخص المنشأة برقمها الموحد، أو برقم هوية صاحب وثيقة العمل الحر.')]);
         }
-        if ($current && $current->iban === $iban && $current->verify_identity === $identity && $current->verify_status === IbanVerification::VERIFIED) {
-            return null;
+        if ($current && $current->iban === $iban && ($current->verify_identity === $identity && $current->verify_status === IbanVerification::VERIFIED
+            || in_array($current->verify_status, [IbanVerification::MANUAL, IbanVerification::MANUAL_REVIEW], true))) {
+            return null; // موثّق، أو ينتظر فريق المنصة: لا محاولة آلية جديدة
         }
         $key = 'iban-verify:'.$est->id;
         $max = max(1, (int) config('iban.attempts_per_hour', 5));
@@ -189,11 +203,100 @@ class PayoutAccounts
         RateLimiter::hit($key, 3600);
 
         $r = app(IbanVerification::class)->verify($iban, $identity, $holder);
+        IbanVerificationAttempt::create([
+            'establishment_id' => $est->id, 'user_id' => $user->id, 'iban' => $iban, 'identity' => $identity, 'status' => $r['status'],
+            'note' => $r['note'] ? Str::limit($r['note'], 200, '') : null, 'verify_name' => $r['name'] ? Str::limit($r['name'], 150, '') : null,
+            'verify_bank' => $r['bank'] ? Str::limit($r['bank'], 100, '') : null,
+        ]);
+        if ($r['status'] !== IbanVerification::VERIFIED && self::openFailures($est->id, $iban) >= IbanManualReview::FAILURES) {
+            // الفشل الثاني: يتوقف التحقق الآلي ويُرسل الحساب إلى فريق المنصة بلا خطوة جديدة على التاجر
+            return ['verify_status' => IbanVerification::MANUAL_REVIEW] + self::verifyColumns($r, $identity);
+        }
         if ($r['status'] === IbanVerification::MISMATCH) {
-            throw ValidationException::withMessages(['iban' => __('لم يؤكد البنك أن هذا الآيبان يخص المنشأة صاحبة الرقم :id. تأكد من الأرقام، ومن أنه حساب المنشأة نفسها لا حساب شخصي آخر.', ['id' => $identity])]);
+            throw ValidationException::withMessages(['iban' => __('لم يؤكد البنك أن هذا الآيبان يخص المنشأة صاحبة الرقم :id. تأكد من الأرقام، ومن أنه حساب المنشأة نفسها لا حساب شخصي آخر.', ['id' => $identity])
+                .' '.__('إن تكرر ذلك مع الآيبان نفسه يُحال إلى فريق المنصة للتحقق اليدوي.')]);
         }
 
         return self::verifyColumns($r, $identity);
+    }
+
+    /** محاولات التحقق الآلي الفاشلة للآيبان في المنشأة منذ آخر طلب تحقق يدوي */
+    public static function openFailures(int $estId, string $iban): int
+    {
+        return IbanVerificationAttempt::query()->where('establishment_id', $estId)->where('iban', $iban)->whereNull('iban_manual_review_id')
+            ->whereIn('status', [IbanVerification::MISMATCH, IbanVerification::UNAVAILABLE])->count();
+    }
+
+    /**
+     * حساب «قيد التحقق اليدوي» بلا طلب مفتوح: يُنشأ الطلب في لوحة المنصة بمحاولاته الفاشلة، ويُنبَّه فريق «مدفوعات المتاجر».
+     * يعيد الطلب المفتوح، أو null إن لم يكن الحساب في التحقق اليدوي.
+     */
+    private function openManualReview(StorePayoutAccount $account): ?IbanManualReview
+    {
+        if ($account->verify_status !== IbanVerification::MANUAL_REVIEW) {
+            return null;
+        }
+        if ($review = $account->manualReview()) {
+            $review->update(['holder' => $account->holder]);
+
+            return $review;
+        }
+        $est = $account->establishment;
+        $review = DB::transaction(function () use ($account) {
+            $review = IbanManualReview::create([
+                'establishment_id' => $account->establishment_id, 'iban' => $account->iban, 'holder' => $account->holder,
+                'bank_name' => $account->verify_bank ?: $account->bank_name, 'identity' => $account->verify_identity, 'status' => 'pending',
+            ]);
+            IbanVerificationAttempt::query()->where('establishment_id', $account->establishment_id)->where('iban', $account->iban)
+                ->whereNull('iban_manual_review_id')->update(['iban_manual_review_id' => $review->id]);
+
+            return $review;
+        });
+
+        $admins = AdminAccess::recipients('store_payments');
+        $admins->isNotEmpty() && rescue(fn () => Notification::send($admins, new PlatformEvent($est, 'طلب تحقق يدوي من الآيبان', array_merge([
+            'فشل التحقق الآلي من آيبان حساب التسوية مرتين، فتوقف وأُحيل إليكم.',
+            'الآيبان: '.$account->ibanFormatted().($review->bank_name ? ' ('.$review->bank_name.')' : '').'.',
+            'صاحب الحساب: '.$account->holder.'.',
+        ], $review->attempts->map(fn ($a, $i) => 'المحاولة '.($i + 1).': '.$a->reason().'.')->all(), [
+            'راجع شهادة الآيبان ثم اعتمده يدويًا أو ارفضه بسبب من «مدفوعات المتاجر» ← «التحقق اليدوي».',
+        ]))));
+
+        return $review;
+    }
+
+    /**
+     * قرار فريق المنصة في طلب التحقق اليدوي: approve يوثّق الآيبان يدويًا ويعتمد حساب التسوية (فيعمل في التسويات وبوابة لفين)،
+     * وreject يعيد الحساب إلى التاجر بالسبب ويفتح له محاولة تحقق جديدة. القرار يُسجَّل في الطلب (من، متى، السبب).
+     *
+     * @throws ValidationException
+     */
+    public function decideManual(IbanManualReview $review, string $action, ?string $reason, ?int $adminId): IbanManualReview
+    {
+        if (! $review->isPending()) {
+            throw ValidationException::withMessages(['action' => __('اتُّخذ القرار في هذا الطلب من قبل.')]);
+        }
+        if ($action === 'reject' && blank($reason)) {
+            throw ValidationException::withMessages(['reason' => __('اكتب سبب الرفض ليعرفه التاجر.')]);
+        }
+        $approve = $action === 'approve';
+        $reason = filled($reason) ? Str::limit(trim($reason), 300, '') : null;
+        $account = self::for($review->establishment_id);
+        $account = $account?->iban === $review->iban ? $account : null;
+
+        DB::transaction(function () use ($review, $account, $approve, $reason, $adminId) {
+            $review->update(['status' => $approve ? 'approved' : 'rejected', 'reason' => $reason, 'decided_by' => $adminId, 'decided_at' => now()]);
+            $account?->update($approve
+                ? ['verify_status' => IbanVerification::MANUAL, 'verified_at' => now(), 'status' => 'approved', 'reason' => null, 'reviewed_by' => $adminId, 'reviewed_at' => now()]
+                : ['verify_status' => null, 'status' => 'rejected', 'reason' => $reason, 'reviewed_by' => $adminId, 'reviewed_at' => now()]);
+        });
+        if ($account) {
+            $approve && app(Merchants::class)->enrollQuietly($account->establishment);
+            $owners = User::query()->where('establishment_id', $account->establishment_id)->where('role', 'owner')->where('is_active', true)->get();
+            $owners->isNotEmpty() && rescue(fn () => Notification::send($owners, new PayoutAccountDecision($account)));
+        }
+
+        return $review;
     }
 
     /** المراجع يعيد التحقق من البنك (بلا حد المحاولات): يحفظ النتيجة بما فيها الرفض، ولا يغيّر حالة المراجعة */
@@ -206,6 +309,9 @@ class PayoutAccounts
         }
         if (! $identity) {
             throw ValidationException::withMessages(['verify' => __('لا يوجد للمنشأة رقم موحد أو رقم هوية صحيح في طلب التوثيق.')]);
+        }
+        if (in_array($account->verify_status, [IbanVerification::MANUAL_REVIEW, IbanVerification::MANUAL], true)) {
+            throw ValidationException::withMessages(['verify' => __('الآيبان في التحقق اليدوي، فلا يُعاد التحقق الآلي منه.')]);
         }
         $account->update(self::verifyColumns(app(IbanVerification::class)->verify($account->iban, $identity, $account->holder), $identity));
 

@@ -407,6 +407,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::put('/store-payments/apple-pay', [Admin\StorePaymentController::class, 'applePay'])->name('store-payments.apple-pay');
         Route::post('/store-payments/stores/{store}/review', [Admin\StorePaymentController::class, 'review'])->wherePublicId('store')->name('store-payments.review');
         Route::post('/store-payments/accounts/{store}/decide', [Admin\StorePaymentController::class, 'decideAccount'])->wherePublicId('store')->name('store-payments.account');
+        Route::post('/store-payments/iban-reviews/{ibanReview}/decide', [Admin\StorePaymentController::class, 'decideIbanReview'])->wherePublicId('ibanReview')->name('store-payments.iban-review');
         Route::post('/store-payments/accounts/{store}/verify', [Admin\StorePaymentController::class, 'reverifyAccount'])->wherePublicId('store')->middleware('throttle:10,1')->name('store-payments.account.verify');
         // التحقق من الآيبان صار صفحة في «التكاملات» (TAS-3050)، والرابط القديم يحوّل إليها
         Route::permanentRedirect('/store-payments/iban-verification', '/admin/iban-verification');

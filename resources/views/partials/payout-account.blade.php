@@ -32,12 +32,15 @@
         </dl>
         @if ($payAcc->verify_status || $payVerify)
             <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-payout-verify="{{ $payAcc->verify_status ?? 'none' }}">
-                <span class="badge {{ $payAcc->verifyBadge() }}">{{ $payAcc->verify_status === 'verified' ? '✓' : '!' }} {{ $payAcc->verifyLabel() }}</span>
+                <span class="badge {{ $payAcc->verifyBadge() }}">{{ $payAcc->ibanTrusted() ? '✓' : '!' }} {{ $payAcc->verifyLabel() }}</span>
                 @if ($payAcc->verify_name)<span class="min-w-0 break-words text-slate-600 dark:text-slate-400">{{ __('الاسم لدى البنك:') }} <bdi>{{ $payAcc->verify_name }}</bdi></span>@endif
                 @if ($payAcc->verified_at)<span class="text-xs text-slate-500 tabular-nums"><bdi dir="ltr">{{ $payAcc->verified_at->timezone(config('app.display_timezone'))->format('Y-m-d') }}</bdi></span>@endif
             </div>
         @endif
-        @if ($payAcc->status === 'pending')
+        @if ($payAcc->status === 'pending' && $payAcc->verify_status === 'manual_review')
+            {{-- التحقق اليدوي (TAS-3629): لا خطوة على التاجر --}}
+            <p class="mt-3 rounded-lg bg-amber-50 p-2.5 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-200" data-payout-manual>{{ __('تعذّر التحقق الآلي من البنك مرتين، فأحلنا الآيبان إلى فريق المنصة ليتحقق منه يدويًا. لا يلزمك أي إجراء، ويصلك إشعار بالنتيجة. يعمل الدفع الإلكتروني الآن، ويبقى رصيدك محفوظًا في محفظة المدفوعات.') }}</p>
+        @elseif ($payAcc->status === 'pending')
             <p class="mt-3 rounded-lg bg-amber-50 p-2.5 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">{{ __('يعمل الدفع الإلكتروني الآن، وتراجع المنصة الحساب وشهادته قبل أول تحويل إليه. يبقى رصيدك محفوظًا في محفظة المدفوعات.') }}</p>
         @elseif ($payAcc->status === 'rejected')
             <p class="mt-3 rounded-lg bg-rose-50 p-2.5 text-sm text-rose-800 dark:bg-rose-500/10 dark:text-rose-200" data-payout-reason>{{ __('لم تعتمد المنصة الحساب. السبب: :reason', ['reason' => $payAcc->reason]) }} {{ __('صحّح البيانات أو أرفق الشهادة الصحيحة ثم احفظ.') }}</p>

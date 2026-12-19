@@ -102,7 +102,7 @@ class PayoutAccountVerificationTest extends TestCase
     public function test_iban_the_bank_rejects_is_not_sent(): void
     {
         $this->fakeProvider(0, null, 'IBAN does not belong to identity');
-        $this->submit()->assertSessionHasErrors(['iban' => __('لم يؤكد البنك أن هذا الآيبان يخص المنشأة صاحبة الرقم :id. تأكد من الأرقام، ومن أنه حساب المنشأة نفسها لا حساب شخصي آخر.', ['id' => '7001234567'])]);
+        $this->submit()->assertSessionHasErrors(['iban' => __('لم يؤكد البنك أن هذا الآيبان يخص المنشأة صاحبة الرقم :id. تأكد من الأرقام، ومن أنه حساب المنشأة نفسها لا حساب شخصي آخر.', ['id' => '7001234567']).' '.__('إن تكرر ذلك مع الآيبان نفسه يُحال إلى فريق المنصة للتحقق اليدوي.')]);
         $this->assertSame(0, StorePayoutAccount::count());
     }
 

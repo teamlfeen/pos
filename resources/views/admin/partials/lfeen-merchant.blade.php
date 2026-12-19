@@ -44,7 +44,7 @@
             </dl>
             @if ($lpAcc->status === 'rejected' && $lpAcc->reason)<p class="mt-3 text-slate-600 dark:text-slate-300">{{ __('السبب المُبلغ للتاجر: :reason', ['reason' => $lpAcc->reason]) }}</p>@endif
             <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
-                @if ($lpAcc->status === 'pending' && $lpAcc->verify_status !== \App\Payments\IbanVerification::MISMATCH && auth('platform')->user()?->allows('store_payments', 'manage'))
+                @if ($lpAcc->status === 'pending' && ! in_array($lpAcc->verify_status, [\App\Payments\IbanVerification::MISMATCH, \App\Payments\IbanVerification::MANUAL_REVIEW], true) && auth('platform')->user()?->allows('store_payments', 'manage'))
                     <form method="POST" action="{{ route('admin.store-payments.account', $store) }}" data-lfeen-approve-account>@csrf<input type="hidden" name="action" value="approve"><button class="btn btn-primary !py-1.5 text-sm">{{ __('اعتماد الحساب') }}</button></form>
                 @endif
                 <a href="{{ route('admin.store-payments.index', ['tab' => 'accounts']) }}" class="btn btn-ghost border border-slate-300 !py-1.5 text-sm dark:border-slate-700">{{ __('المراجعة والرفض في مدفوعات المتاجر') }}</a>

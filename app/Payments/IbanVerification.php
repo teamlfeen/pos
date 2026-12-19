@@ -33,6 +33,11 @@ class IbanVerification
 
     public const UNAVAILABLE = 'unavailable';
 
+    /** فشل التحقق الآلي مرتين فأُحيل الآيبان إلى فريق المنصة (TAS-3629)، ثم «موثّق يدويًا» بعد اعتماده */
+    public const MANUAL_REVIEW = 'manual_review';
+
+    public const MANUAL = 'manual';
+
     /** يعمل التحقق الآلي: التجريبي، أو الحقيقي بكامل مفاتيحه */
     public static function enabled(): bool
     {

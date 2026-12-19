@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Payments\IbanVerification;
 use App\Support\Iban;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -21,6 +22,9 @@ class StorePayoutAccount extends Model
         'verified' => ['تحقق البنك من أن الآيبان يخص المنشأة', 'تحقق البنك: الآيبان يخص رقم المنشأة', 'badge-good'],
         'unavailable' => ['لم يكتمل التحقق من البنك، وتراجع المنصة الشهادة', 'لم يُتحقق آليًا: خدمة التحقق لم تستجب', 'badge-warn'],
         'mismatch' => ['لم يؤكد البنك أن الآيبان يخص المنشأة', 'رفض البنك: الآيبان لا يخص رقم المنشأة', 'badge-bad'],
+        // التحقق اليدوي بعد فشلين (TAS-3629)
+        'manual_review' => ['قيد التحقق اليدوي من فريق المنصة', 'فشل التحقق الآلي مرتين: بانتظار التحقق اليدوي', 'badge-warn'],
+        'manual' => ['وثّق فريق المنصة الآيبان يدويًا', 'موثّق يدويًا من فريق المنصة', 'badge-good'],
     ];
 
     protected function casts(): array
@@ -71,6 +75,18 @@ class StorePayoutAccount extends Model
     public function verifyLabel(bool $merchant = true): string
     {
         return __(self::VERIFY[$this->verify_status][$merchant ? 0 : 1] ?? 'لم يُتحقق آليًا (التحقق غير مفعّل)');
+    }
+
+    /** الآيبان موثّق: بتأكيد البنك أو يدويًا من فريق المنصة */
+    public function ibanTrusted(): bool
+    {
+        return in_array($this->verify_status, [IbanVerification::VERIFIED, IbanVerification::MANUAL], true);
+    }
+
+    /** طلب التحقق اليدوي المفتوح لهذا الآيبان (TAS-3629) */
+    public function manualReview(): ?IbanManualReview
+    {
+        return IbanManualReview::query()->where('establishment_id', $this->establishment_id)->where('iban', $this->iban)->where('status', 'pending')->latest('id')->first();
     }
 
     public function verifyBadge(): string

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Payments\IbanVerification;
 use App\Services\PayoutAccounts;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,9 +28,11 @@ class PayoutAccountController extends Controller
 
         return back()->with('status', $before === [$account->status, $account->updated_at?->toJSON()]
             ? __('لا تغيير في حساب التسوية.')
-            : ($account->isApproved()
+            : ($account->verify_status === IbanVerification::MANUAL_REVIEW
+                ? __('حُفظ حساب التسوية :iban. تعذّر التحقق الآلي من البنك مرتين، فأحلناه إلى فريق المنصة للتحقق اليدوي، ويصلك إشعار بالنتيجة.', ['iban' => $account->ibanFormatted()])
+                : ($account->isApproved()
                 ? __('حُفظ حساب التسوية :iban، وأكّد البنك أنه لمنشأتك فاعتُمد.', ['iban' => $account->ibanFormatted()])
-                : __('حُفظ حساب التسوية :iban، وتُحوَّل إليه المبالغ بعد أن تراجع المنصة الشهادة.', ['iban' => $account->ibanFormatted()])));
+                : __('حُفظ حساب التسوية :iban، وتُحوَّل إليه المبالغ بعد أن تراجع المنصة الشهادة.', ['iban' => $account->ibanFormatted()]))));
     }
 
     public function certificate(Request $request): StreamedResponse

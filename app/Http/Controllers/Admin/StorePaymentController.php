@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Establishment;
 use App\Models\EstablishmentDomain;
+use App\Models\IbanManualReview;
 use App\Models\Invoice;
 use App\Models\LfeenPaymentCall;
 use App\Models\LfeenPayMerchant;
@@ -49,14 +50,15 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class StorePaymentController extends Controller
 {
-    public const TABS = ['approvals' => 'اعتماد المتاجر', 'accounts' => 'حسابات التسوية', 'payouts' => 'التسويات', 'wallets' => 'أرصدة المنشآت', 'payments' => 'مدفوعات العملاء', 'settlements' => 'تسويات تابي وتمارا', 'settings' => 'الإعداد'];
+    public const TABS = ['approvals' => 'اعتماد المتاجر', 'accounts' => 'حسابات التسوية', 'manual' => 'التحقق اليدوي', 'payouts' => 'التسويات', 'wallets' => 'أرصدة المنشآت', 'payments' => 'مدفوعات العملاء', 'settlements' => 'تسويات تابي وتمارا', 'settings' => 'الإعداد'];
 
     public function index(Request $request): View
     {
         $pendingCount = OnlineStore::whereIn('payments_status', ['pending', 'active'])->count(); // إعادة تشغيل، ومراجعة لاحقة لما يعمل تلقائيًا
         $accountsPending = StorePayoutAccount::where('status', 'pending')->count();
+        $manualPending = IbanManualReview::where('status', 'pending')->count();
         // تفتح على طلبات الاعتماد حين يوجد طلب ينتظر، ثم حسابات التسوية بانتظار المراجعة، وإلا على التسويات
-        $tab = array_key_exists((string) $request->query('tab'), self::TABS) ? $request->query('tab') : ($pendingCount ? 'approvals' : ($accountsPending ? 'accounts' : 'payouts'));
+        $tab = array_key_exists((string) $request->query('tab'), self::TABS) ? $request->query('tab') : ($pendingCount ? 'approvals' : ($manualPending ? 'manual' : ($accountsPending ? 'accounts' : 'payouts')));
         $status = array_key_exists((string) $request->query('status'), StoreApproval::STATUSES + StorePayoutAccount::STATUSES) ? $request->query('status') : null;
         $now = now();
 
@@ -75,6 +77,10 @@ class StorePaymentController extends Controller
             ],
             'pendingCount' => $pendingCount,
             'accountsPending' => $accountsPending,
+            'manualPending' => $manualPending,
+            // طلبات التحقق اليدوي من الآيبان (TAS-3629): المفتوحة أولًا، ومعها المحاولات والقرار
+            'reviews' => $tab === 'manual' ? IbanManualReview::with('establishment:id,public_id,name,cr_number', 'attempts.user:id,name', 'decider:id,name')
+                ->orderByRaw("CASE status WHEN 'pending' THEN 0 ELSE 1 END")->latest('id')->paginate(30)->withQueryString() : null,
             'accounts' => $tab === 'accounts' ? StorePayoutAccount::with('establishment:id,public_id,name,name_en,cr_number,legal_id_number,legal_nafath_id,legal_nafath_at,legal_absher_id,legal_absher_at')
                 ->when($status && isset(StorePayoutAccount::STATUSES[$status]), fn ($q) => $q->where('status', $status))
                 ->orderByRaw("CASE status WHEN 'pending' THEN 0 WHEN 'rejected' THEN 1 ELSE 2 END")->latest('submitted_at')->paginate(30)->withQueryString() : null,
@@ -425,6 +431,18 @@ class StorePaymentController extends Controller
         return back()->with('status', $data['action'] === 'approve'
             ? __('اعتُمد حساب التسوية لـ«:name»، وتُنشأ تسوياته من الدورة القادمة.', ['name' => $store->name])
             : __('رُفض حساب التسوية لـ«:name»، وأُبلغ المالك بالسبب.', ['name' => $store->name]));
+    }
+
+    /** قرار فريق المنصة في طلب التحقق اليدوي من الآيبان (TAS-3629) */
+    public function decideIbanReview(Request $request, IbanManualReview $ibanReview, PayoutAccounts $accounts): RedirectResponse
+    {
+        $data = $request->validate(['action' => ['required', Rule::in(['approve', 'reject'])], 'reason' => ['nullable', 'string', 'max:300']]);
+        $accounts->decideManual($ibanReview, $data['action'], $data['reason'] ?? null, auth('platform')->id());
+        $name = $ibanReview->establishment->name;
+
+        return back()->with('status', $data['action'] === 'approve'
+            ? __('وُثّق الآيبان يدويًا واعتُمد حساب التسوية لـ«:name».', ['name' => $name])
+            : __('رُفض طلب التحقق اليدوي لـ«:name»، وأُبلغ المالك بالسبب.', ['name' => $name]));
     }
 
     /** المراجع يعيد التحقق من البنك لحساب التسوية (TAS-2960) */

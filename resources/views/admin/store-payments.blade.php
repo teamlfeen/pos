@@ -13,7 +13,7 @@
 
     <div class="mt-4 flex flex-wrap items-center gap-2" role="tablist">
         @foreach (\App\Http\Controllers\Admin\StorePaymentController::TABS as $k => $label)
-            <a href="?tab={{ $k }}" role="tab" aria-selected="{{ $tab === $k ? 'true' : 'false' }}" @class(['btn !py-1.5 text-sm', 'btn-primary' => $tab === $k, 'btn-ghost' => $tab !== $k])>{{ __($label) }}@if ($k === 'approvals' && $pendingCount)<span class="ms-1.5 rounded-full bg-amber-500 px-1.5 text-xs font-bold text-white" data-approvals-count>{{ $pendingCount }}</span>@endif @if ($k === 'accounts' && $accountsPending)<span class="ms-1.5 rounded-full bg-amber-500 px-1.5 text-xs font-bold text-white" data-accounts-count>{{ $accountsPending }}</span>@endif</a>
+            <a href="?tab={{ $k }}" role="tab" aria-selected="{{ $tab === $k ? 'true' : 'false' }}" @class(['btn !py-1.5 text-sm', 'btn-primary' => $tab === $k, 'btn-ghost' => $tab !== $k])>{{ __($label) }}@if ($k === 'approvals' && $pendingCount)<span class="ms-1.5 rounded-full bg-amber-500 px-1.5 text-xs font-bold text-white" data-approvals-count>{{ $pendingCount }}</span>@endif @if ($k === 'accounts' && $accountsPending)<span class="ms-1.5 rounded-full bg-amber-500 px-1.5 text-xs font-bold text-white" data-accounts-count>{{ $accountsPending }}</span>@endif @if ($k === 'manual' && $manualPending)<span class="ms-1.5 rounded-full bg-amber-500 px-1.5 text-xs font-bold text-white" data-manual-count>{{ $manualPending }}</span>@endif</a>
         @endforeach
         @if ($tab === 'payouts')
             <form method="POST" action="{{ route('admin.store-payments.prepare') }}" class="ms-auto">@csrf<button class="btn btn-ghost border border-slate-300 dark:border-slate-700">{{ __('إنشاء التسويات المستحقة الآن') }}</button></form>
@@ -152,12 +152,16 @@
                         @php $idm = $a->establishment ? \App\Services\LegalVerification::identityMethod($a->establishment) : null; @endphp
                         <span class="badge {{ $idm ? 'badge-good' : 'badge-warn' }}" data-verify-identity="{{ $idm ?? 'none' }}">{{ match ($idm) { 'nafath' => __('هوية المالك: متحققة عبر نفاذ'), 'absher' => __('هوية المالك: متحققة برمز أبشر'), default => __('هوية المالك: لم يُتحقق منها') } }}</span>
                         @if ($a->verified_at)<span class="text-xs text-slate-500 tabular-nums"><bdi dir="ltr">{{ $fmt($a->verified_at) }}</bdi></span>@endif
-                        @if (\App\Payments\IbanVerification::enabled())
+                        @if (\App\Payments\IbanVerification::enabled() && ! in_array($a->verify_status, ['manual_review', 'manual'], true))
                             <form method="POST" action="{{ route('admin.store-payments.account.verify', $a->establishment) }}" class="ms-auto">@csrf<button class="btn btn-ghost border border-slate-300 !py-1 text-xs dark:border-slate-700" data-reverify>{{ $a->verify_status ? __('إعادة التحقق من البنك') : __('تحقق من البنك') }}</button></form>
                         @endif
                     </div>
                     @if ($a->status === 'rejected' && $a->reason)<p class="mt-3 rounded-lg bg-slate-100 p-2 text-sm dark:bg-slate-800">{{ __('السبب المُبلغ للتاجر: :reason', ['reason' => $a->reason]) }}</p>@endif
                     <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
+                        @if ($a->verify_status === 'manual_review')
+                            {{-- القرار في طلب التحقق اليدوي (TAS-3629) --}}
+                            <a class="btn btn-primary !py-1.5 text-sm" href="?tab=manual" data-open-manual>{{ __('فتح طلب التحقق اليدوي') }}</a>
+                        @else
                         @if ($a->status !== 'approved' && $a->verify_status !== 'mismatch')
                             <form method="POST" action="{{ route('admin.store-payments.account', $a->establishment) }}" data-approve-account>@csrf<input type="hidden" name="action" value="approve"><button class="btn btn-primary !py-1.5 text-sm">{{ __('اعتماد الحساب') }}</button></form>
                         @endif
@@ -168,6 +172,7 @@
                                 <button class="btn btn-ghost shrink-0 border border-slate-300 !py-1.5 text-sm dark:border-slate-700">{{ __('رفض') }}</button>
                             </form>
                         @endif
+                        @endif
                     </div>
                 </section>
             @empty
@@ -175,6 +180,61 @@
             @endforelse
         </div>
         <div class="mt-3">{{ $accounts->links() }}</div>
+    @elseif ($tab === 'manual')
+        {{-- طلبات التحقق اليدوي من الآيبان بعد فشل التحقق الآلي مرتين (TAS-3629) --}}
+        <p class="mt-4 text-sm text-slate-500">{{ __('حين يفشل التحقق الآلي من آيبان مرتين يتوقف ويصل هنا. راجع الشهادة والمحاولات، ثم وثّقه يدويًا أو ارفضه بسبب يصل إلى التاجر ويفتح له محاولة جديدة.') }}</p>
+        <div class="mt-3 space-y-3" data-reviews>
+            @forelse ($reviews as $r)
+                @php $acc = \App\Services\PayoutAccounts::for($r->establishment_id); $acc = $acc?->iban === $r->iban ? $acc : null; @endphp
+                <section class="card" data-review="{{ $r->public_id }}" data-status="{{ $r->status }}">
+                    <div class="flex flex-wrap items-start gap-3">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <h2 class="font-bold"><a class="hover:underline" href="{{ route('admin.stores.show', $r->establishment) }}">{{ $r->establishment->name }}</a></h2>
+                                <span class="badge {{ $r->statusBadge() }}">{{ $r->statusLabel() }}</span>
+                            </div>
+                            @if ($r->identity)<p class="mt-0.5 text-sm text-slate-500">{{ __('رقم التحقق') }} <bdi dir="ltr" class="font-mono">{{ $r->identity }}</bdi></p>@endif
+                        </div>
+                        <p class="text-xs text-slate-500">{{ __('فُتح في') }} <bdi>{{ $fmt($r->created_at) }}</bdi></p>
+                    </div>
+                    <dl class="mt-3 grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-[max-content_1fr_1.5fr_1fr]">
+                        <div class="min-w-0"><dt class="text-xs text-slate-500">{{ __('الآيبان') }}</dt><dd><bdi dir="ltr" class="font-mono sm:whitespace-nowrap">{{ $r->ibanFormatted() }}</bdi></dd></div>
+                        <div><dt class="text-xs text-slate-500">{{ __('البنك') }}</dt><dd><x-bank :iban="$r->iban" :name="$r->bank_name" fallback="—" /></dd></div>
+                        <div class="min-w-0"><dt class="text-xs text-slate-500">{{ __('صاحب الحساب') }}</dt><dd class="break-words">{{ $r->holder }}</dd></div>
+                        <div><dt class="text-xs text-slate-500">{{ __('شهادة الآيبان') }}</dt><dd>@if ($acc?->certificate_path)<a data-preview data-preview-title="{{ __('شهادة الآيبان') }}" class="underline" href="{{ route('admin.store-payments.account.certificate', $r->establishment) }}" target="_blank" rel="noopener" data-certificate>{{ __('فتح الشهادة') }}</a>@else<span class="badge badge-warn">{{ __('لم تُرفق') }}</span>@endif</dd></div>
+                    </dl>
+                    <ol class="mt-3 divide-y divide-slate-200 rounded-lg border border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-800" data-attempts>
+                        @foreach ($r->attempts as $i => $at)
+                            <li class="flex flex-wrap items-center gap-x-3 gap-y-1 p-2.5" data-attempt="{{ $at->status }}">
+                                <span class="font-semibold">{{ __('المحاولة :n', ['n' => $i + 1]) }}</span>
+                                <span class="badge {{ \App\Models\StorePayoutAccount::VERIFY[$at->status][2] ?? 'badge' }}">{{ __(\App\Models\StorePayoutAccount::VERIFY[$at->status][1] ?? $at->status) }}</span>
+                                @if ($at->note)<bdi dir="ltr" class="min-w-0 break-words font-mono text-xs text-slate-500">{{ $at->note }}</bdi>@endif
+                                @if ($at->verify_name)<span class="min-w-0 break-words">{{ __('الاسم لدى البنك:') }} <bdi>{{ $at->verify_name }}</bdi></span>@endif
+                                <span class="ms-auto text-xs text-slate-500">@if ($at->user){{ $at->user->name }} · @endif<bdi class="tabular-nums">{{ $fmt($at->created_at) }}</bdi></span>
+                            </li>
+                        @endforeach
+                    </ol>
+                    @if ($r->decided_at && $r->status !== 'pending')
+                        <p class="mt-3 rounded-lg bg-slate-100 p-2 text-sm dark:bg-slate-800" data-decision>
+                            {{ $r->statusLabel() }}@if ($r->decider) — {{ $r->decider->name }}@endif — <bdi>{{ $fmt($r->decided_at) }}</bdi>@if ($r->reason)<br>{{ __('السبب المُبلغ للتاجر: :reason', ['reason' => $r->reason]) }}@endif
+                        </p>
+                    @endif
+                    @if ($r->isPending() && auth('platform')->user()?->allows('store_payments', 'manage'))
+                        <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
+                            <form method="POST" action="{{ route('admin.store-payments.iban-review', $r) }}" data-approve-review>@csrf<input type="hidden" name="action" value="approve"><button class="btn btn-primary !py-1.5 text-sm">{{ __('توثيق يدوي واعتماد') }}</button></form>
+                            <form method="POST" action="{{ route('admin.store-payments.iban-review', $r) }}" class="flex min-w-0 flex-1 items-center gap-2 max-sm:basis-full" data-reject-review>@csrf
+                                <input type="hidden" name="action" value="reject">
+                                <input name="reason" class="input min-w-0 flex-1 !py-1.5 text-sm" maxlength="300" required placeholder="{{ __('سبب الرفض (يصل إلى التاجر)') }}" aria-label="{{ __('سبب الرفض') }}">
+                                <button class="btn btn-ghost shrink-0 border border-slate-300 !py-1.5 text-sm dark:border-slate-700">{{ __('رفض') }}</button>
+                            </form>
+                        </div>
+                    @endif
+                </section>
+            @empty
+                <div class="card text-center text-sm text-slate-500">{{ __('لا توجد طلبات تحقق يدوي.') }}</div>
+            @endforelse
+        </div>
+        <div class="mt-3">{{ $reviews->links() }}</div>
     @elseif ($tab === 'wallets')
         <section class="card mt-4 overflow-x-auto p-0">
             <table class="table">
