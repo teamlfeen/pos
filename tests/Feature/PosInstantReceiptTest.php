@@ -57,6 +57,18 @@ class PosInstantReceiptTest extends TestCase
         $this->assertSame(substr_count($page, '<tr'), substr_count($html, '<tr'));
     }
 
+    public function test_static_receipt_head_ends_before_the_invoice_details(): void
+    {
+        // الطابعة الموصولة بالجهاز تطبع ما قبل العلامة لحظة «إصدار» (رأس محفوظ من آخر إيصال)، فلا يكون فيه شيء يتغير بين فاتورة وأخرى
+        $res = $this->sell(['receipt' => '80']);
+        $html = (string) $res->json('print_html');
+        $this->assertSame(1, substr_count($html, 'data-print-head'));
+        $head = strstr($html, 'data-print-head', true);
+        $this->assertStringContainsString('الرقم الضريبي', $head);
+        $this->assertStringNotContainsString($res->json('number'), strstr($head, '<body'));
+        $this->assertStringNotContainsString('alt="QR"', $head);
+    }
+
     public function test_a4_receipt_and_no_receipt_unless_requested(): void
     {
         $a4 = $this->sell(['receipt' => 'a4']);

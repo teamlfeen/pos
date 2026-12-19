@@ -70,10 +70,13 @@
     @php $prevBlock = null; $glued = ['title|meta', 'meta|title', 'qr|closing', 'closing|qr']; @endphp
     @foreach ($tpl['order'] ?? \App\Support\PrintTemplates::order([], (string) $w) as $block)
         @continue(! $on($block) || ($block === 'terms' && ! ($terms['thermal'] && $terms['terms'])))
+        {{-- نهاية رأس الإيصال الثابت (الشعار واسم المتجر ورقمه الضريبي): تطبعه الطابعة الموصولة بالجهاز لحظة «إصدار» قبل رد الخادم (TAS-3643) --}}
+        @if ($block !== 'shop' && ! isset($headEnd))<i data-print-head></i>@php $headEnd = true; @endphp@endif
         @if ($prevBlock && ! in_array($prevBlock.'|'.$block, $glued, true))<hr>@endif
         @include('invoices.thermal.'.$block)
         @php $prevBlock = $block; @endphp
     @endforeach
+    @isset($headEnd)@else<i data-print-head></i>@endisset
     @if ($banner === 'bottom')@include('invoices.thermal.banner')@endif
     @isset($releaseGroups)@include('invoices.partials.accounting-release', ['thermal' => true])@endisset
     {{-- القسائم الصادرة مع الفاتورة: كل قسيمة في صفحة مستقلة بعد الفاتورة، فتقصّها الطابعة الحرارية تلقائيًا (ضبط القص بعد كل صفحة)، وخط القص للطابعات التي لا تقص --}}

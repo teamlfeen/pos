@@ -126,6 +126,7 @@ export const rasterize = async (url, paper, pre) => {
         // القص بين الأجزاء التي تبدأ صفحة جديدة عند الطباعة (القسيمة، وإيصال الشبكة)
         const cuts = [...doc.querySelectorAll('.coupon, .r + .r')].map(top).filter((v) => v > y0 && v < y1).sort((a, b) => a - b);
         const W = Math.ceil(win.innerWidth), H = Math.ceil(Math.max(doc.documentElement.scrollHeight, y1));
+        const mark = doc.querySelector('[data-print-head]'), headY = mark ? top(mark) : 0; // نهاية رأس الإيصال الثابت (TAS-3643)
 
         // نسخة الصفحة بلا سكربتات وشريط أدوات، وبأنماط الطباعة، وخطوطها وصورها مضمّنة
         const clone = doc.documentElement.cloneNode(true);
@@ -151,6 +152,8 @@ export const rasterize = async (url, paper, pre) => {
             const h = bounds[i + 1] - bounds[i];
             if (h > 4) parts.push({ width: cw, height: h, data: ctx.getImageData(0, bounds[i], cw, h).data });
         }
+        const head = Math.round((headY - y0) * scale);
+        if (parts[0] && head > 8 && head < parts[0].height) parts.head = head;
         return parts;
     } finally {
         frame.remove();
@@ -172,30 +175,83 @@ const mono = ({ width, height, data }) => {
     while (last > 0 && out.subarray((last - 1) * bpr, last * bpr).every((b) => !b)) last--;
     return { bpr, height: Math.max(1, last), bits: out };
 };
-export const escpos = (parts) => {
-    const chunks = [Uint8Array.of(0x1b, 0x40)]; // تهيئة
-    for (const part of parts) {
-        const { bpr, height, bits } = mono(part);
-        for (let y = 0; y < height; y += 256) {
-            const h = Math.min(256, height - y);
-            chunks.push(Uint8Array.of(0x1d, 0x76, 0x30, 0, bpr & 255, bpr >> 8, h & 255, h >> 8), bits.subarray(y * bpr, (y + h) * bpr));
-        }
-        chunks.push(Uint8Array.of(0x1d, 0x56, 0x41, 0x10)); // تغذية ثم قص جزئي
-    }
+const join = (chunks) => {
     const out = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
     let o = 0;
     for (const c of chunks) { out.set(c, o); o += c.length; }
     return out;
 };
+const band = (chunks, bpr, bits, from, to) => {
+    for (let y = from; y < to; y += 256) {
+        const h = Math.min(256, to - y);
+        chunks.push(Uint8Array.of(0x1d, 0x76, 0x30, 0, bpr & 255, bpr >> 8, h & 255, h >> 8), bits.subarray(y * bpr, (y + h) * bpr));
+    }
+};
+const CUT = () => Uint8Array.of(0x1d, 0x56, 0x41, 0x10); // تغذية ثم قص جزئي
+/** skip: أسطر من أول جزء طُبعت مسبقًا (رأس الإيصال، TAS-3643)، فيُكمل بعدها بلا تهيئة تمسح ما في ذاكرة الطابعة */
+export const escpos = (parts, skip = 0) => {
+    const chunks = skip ? [] : [Uint8Array.of(0x1b, 0x40)]; // تهيئة
+    parts.forEach((part, i) => {
+        const { bpr, height, bits } = mono(part);
+        band(chunks, bpr, bits, i === 0 ? Math.min(skip, height) : 0, height);
+        chunks.push(CUT());
+    });
+    return join(chunks);
+};
+
+// ===== رأس الإيصال أولًا (TAS-3643): رأس الفاتورة الثابت (الشعار واسم المتجر ورقمه الضريبي) يُحفظ من آخر فاتورة طُبعت،
+// ويُرسل للطابعة لحظة الضغط على «إصدار» فتبدأ الطباعة فورًا، ويُكمل الباقي (الرقم والأصناف ورمز QR) حين يرد الخادم.
+// وإن تغيّر الرأس (عُدّل الشعار أو البيانات) يُقص الرأس القديم ويُطبع الإيصال كاملًا. وإن لم تصدر الفاتورة يبقى الرأس لما بعدها.
+const HEAD_KEY = 'lfeen.print.head.';
+const primed = {};
+const sigOf = (bits) => { let h = 2166136261; for (let i = 0; i < bits.length; i++) h = Math.imul(h ^ bits[i], 16777619); return (h >>> 0).toString(36) + ':' + bits.length; };
+const headOf = (printer) => {
+    try {
+        const c = JSON.parse(localStorage.getItem(HEAD_KEY + printer.id) || 'null');
+        if (!c || c.paper !== printer.paper) return null;
+        return { ...c, bits: Uint8Array.from(atob(c.b64), (ch) => ch.charCodeAt(0)) };
+    } catch { return null; }
+};
+const saveHead = (printer, bpr, rows, bits) => {
+    const slice = bits.subarray(0, rows * bpr), sig = sigOf(slice);
+    const old = headOf(printer);
+    if (old?.sig === sig) return sig;
+    let b = ''; for (let i = 0; i < slice.length; i += 8192) b += String.fromCharCode(...slice.subarray(i, i + 8192));
+    try { localStorage.setItem(HEAD_KEY + printer.id, JSON.stringify({ paper: printer.paper, bpr, rows, sig, b64: btoa(b) })); } catch { /* */ }
+    return sig;
+};
+/** يُستدعى لحظة «إصدار»: يرسل الرأس المحفوظ للطابعة (مرة واحدة حتى يُكمل إيصال بعده). true = أُرسل أو ينتظر */
+export const prime = async (printer) => {
+    if (primed[printer.id]) return true;
+    const h = headOf(printer);
+    if (!h || !pairing(printer.id)) return false;
+    const conn = await connect(printer.id);
+    const chunks = []; // بلا تهيئة (ESC @): تمسح ذاكرة الطابعة وقد يكون فيها ذيل الإيصال السابق
+    band(chunks, h.bpr, h.bits, 0, h.rows);
+    primed[printer.id] = h.sig; // قبل الكتابة: طباعة تصل أثناءها تُكمل عليه
+    try { await conn.write(join(chunks)); } catch (e) { delete primed[printer.id]; await conn.drop?.(); delete open[printer.id]; throw e; }
+    return true;
+};
 
 /** طباعة المستند على الطابعة المربوطة: يُرجع 'serial' أو 'usb' للسجل */
-export const print = async (printer, url, copies = 1, pre = null) => {
+export const print = async (printer, url, copies = 1, pre = null, head = false) => {
     const kind = pairing(printer.id)?.kind;
     const [conn, parts] = await Promise.all([connect(printer.id), rasterize(url, printer.paper, pre)]);
     const bytes = escpos(parts);
+    // رأس أُرسل لحظة «إصدار»: يُكمل الإيصال بعده إن طابق، وإلا يُقص قبل الطباعة (ومستند آخر على الطابعة يقصّه أيضًا)
+    const sent = primed[printer.id];
+    delete primed[printer.id];
+    let first = bytes;
+    if (head && parts.head) {
+        const m = mono(parts[0]);
+        const sig = m.height >= parts.head ? saveHead(printer, m.bpr, parts.head, m.bits) : null;
+        if (sent && sig === sent) first = escpos(parts, parts.head);
+        else if (sent) first = join([CUT(), bytes]);
+    } else if (sent) first = join([CUT(), bytes]);
     try {
         for (let c = 0; c < copies; c++) {
-            for (let o = 0; o < bytes.length; o += 16384) await conn.write(bytes.subarray(o, o + 16384));
+            const b = c ? bytes : first;
+            for (let o = 0; o < b.length; o += 16384) await conn.write(b.subarray(o, o + 16384));
         }
     } catch (e) {
         // انقطع الاتصال (فُصل الكيبل أو أُطفئت الطابعة): يُعاد فتحه في الطباعة التالية

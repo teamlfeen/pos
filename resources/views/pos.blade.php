@@ -2513,6 +2513,7 @@
             const isLink = pays.some(p => p.method === 'link' && +p.amount > 0), isLater = isLink && pays.some(p => p.k === 'later');
             const waWin = isLink && !isLater && linkDraft.via === 'whatsapp' ? window.open('', '_blank') : null;
             if (waWin) waWin.opener = null;
+            if (!isLink && printKind() === 'thermal') lfeenPrint.prime?.('invoice', receiptFormat()); // الطابعة تبدأ برأس الإيصال الآن (TAS-3643)
             try { await chargeLocal(); } catch (e) {
                 waWin?.close();
                 const box = $('payDlg').open ? $('qErr') : $('err');

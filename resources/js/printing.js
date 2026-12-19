@@ -83,7 +83,7 @@ const viaQz = async (cfg, printer, url, copies, pre) => {
 const DEVICE_KEY = 'lfeen.print.device.';
 const device = () => import('./device-printer.js');
 const pairedHere = (cfg) => Object.values(cfg?.printers || {}).filter((p) => p.connection === 'device' && localStorage.getItem(DEVICE_KEY + p.id)).map((p) => p.id);
-const direct = (cfg, printer, url, copies, pre) => (printer.connection === 'device' ? device().then((m) => m.print(printer, url, copies, pre)) : viaQz(cfg, printer, url, copies, pre));
+const direct = (cfg, printer, url, copies, pre, head = false) => (printer.connection === 'device' ? device().then((m) => m.print(printer, url, copies, pre, head)) : viaQz(cfg, printer, url, copies, pre));
 
 // المقاس في رابط المستند (الفاتورة والسندات تقبل format وwidth)
 const sized = (url, format) => {
@@ -128,7 +128,7 @@ window.lfeenPrint = async (doc, url, opts = {}) => {
     }
     if (printer && printer.connection !== 'browser') {
         try {
-            const via = await direct(cfg, printer, target, copies, pre);
+            const via = await direct(cfg, printer, target, copies, pre, doc === 'invoice' && Boolean(pre));
             log(cfg, { ...base, status: 'printed', via });
             return 'printed';
         } catch (e) {
@@ -145,6 +145,18 @@ window.lfeenPrint = async (doc, url, opts = {}) => {
     if (cfg) log(cfg, { ...base, status: 'sent', via: desktop ? 'desktop' : 'browser' });
     if (!desktop) browserHint();
     return 'sent';
+};
+
+// لحظة «إصدار الفاتورة» (TAS-3643): الطابعة الموصولة بالجهاز تبدأ برأس الإيصال قبل رد الخادم، ويُكمل lfeenPrint الباقي.
+// format: المقاس الذي طُلب به الإيصال مع الإصدار؛ لا يُرسل الرأس إلا إن طابق مقاس الطابعة فيكمل عليه الإيصال نفسه
+window.lfeenPrint.prime = async (doc, format) => {
+    try {
+        const cfg = window.PRINT_CFG, s = cfg?.docs?.[doc];
+        const printer = s?.printer_id ? cfg.printers?.[s.printer_id] : null;
+        if (!printer || printer.connection !== 'device' || s.mode === 'preview' || !format || s.format !== format) return false;
+        if (!localStorage.getItem(DEVICE_KEY + printer.id)) return false;
+        return await (await device()).prime(printer);
+    } catch { return false; }
 };
 
 // طابعة الجهاز من المتصفح تمر بنافذة الطباعة دائمًا: يُشرح للكاشير مرة كل أسبوع على الجهاز كيف يطبع دونها
