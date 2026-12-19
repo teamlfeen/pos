@@ -116,6 +116,7 @@ class McpServerTest extends TestCase
         $this->assertStringStartsWith('سند · ', $init->json('result.serverInfo.title'));
         $this->assertStringStartsWith('أنت «سند»، مساعد التاجر', $init->json('result.instructions'));
         $this->assertStringContainsString('daily_brief', $init->json('result.instructions'));
+        $this->assertStringContainsString('explain', $init->json('result.instructions'));
         $this->actingAs(User::where('email', 'admin@sabeel.test')->first())->get(route('ai-assistants.index'))->assertOk()->assertSee('«سند» مساعدك', false);
     }
 

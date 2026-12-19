@@ -96,6 +96,9 @@ class Tools
 
     public const FILE_PARAMS = ['upload_store_media' => ['file'], 'upload_category_image' => ['file'], 'upload_digital_product' => ['file'], 'upload_product_images' => ['files'], 'deliver_order_file' => ['file']];
 
+    /** أدوات بلا قسم متاحة لكل ربط (والباقي بلا قسم لمن يعدّل) */
+    public const FOR_ALL = ['list_changes', 'explain'];
+
     public const WRITE_SCOPES = ['store.design', 'products.write', 'products.order', 'store.manage', 'store.media', 'digital.write', 'orders.fulfil'];
 
     public const MAX_IMAGE_KB = 8192;
@@ -132,6 +135,8 @@ class Tools
                 ['reminder' => ['type' => 'string', 'description' => 'معرّف التذكير من list_reminders'], 'title' => ['type' => 'string', 'maxLength' => 160], 'notes' => ['type' => ['string', 'null']],
                     'due_at' => ['type' => ['string', 'null'], 'description' => 'YYYY-MM-DD أو YYYY-MM-DD HH:MM'], 'priority' => ['type' => 'string', 'enum' => array_keys(MerchantReminder::PRIORITIES)],
                     'done' => ['type' => 'boolean'], 'delete' => ['type' => 'boolean'], 'dry_run' => ['type' => 'boolean'], 'summary' => ['type' => 'string']], []],
+            'explain' => [null, true, 'يشرح شاشة أو مصطلحًا في النظام من نص ثابت معتمد: العنوان والشرح ورابط الشاشة والأدوات المتاحة منه. بلا topic يعيد قائمة المواضيع. اشرح للتاجر منه ولا تخمّن.',
+                ['topic' => ['type' => 'string', 'enum' => array_keys(Explain::TOPICS)]], []],
             'list_changes' => [null, true, 'سجل تعديلات المساعد: المنشورة والمعلّقة بانتظار موافقة التاجر والمتراجع عنها.', ['status' => ['type' => 'string', 'enum' => array_keys(McpChange::STATUSES)]], []],
             'update_store_design' => ['store.design', false, 'يعدّل مفاتيح من تصميم المتجر (دمج على المفتاح كله، بالشكل نفسه الذي تعيده get_store_design). المفاتيح: '.implode('، ', self::DESIGN_KEYS).'. sections [{key, on, title, title_en, subtitle, subtitle_en}] بالترتيب (العنوان الفرعي حتى 120 حرفًا تحت عنوان القسم). intro (الواجهة الرئيسية Hero) يُدمج مع الحالي: show ('.implode('|', array_keys(StoreLook::INTRO_SHOW)).'؛ auto حين لا توجد بنرات)، وtitle وtitle_en وtext وtext_en، وcta_on وcta وcta_en وlink (بلا رابط = صفحة المنتجات)، وalign ('.implode('|', array_keys(StoreLook::INTRO_ALIGN)).') وvalign ('.implode('|', array_keys(StoreLook::INTRO_VALIGN)).') وheight ('.implode('|', array_keys(StoreLook::INTRO_HEIGHTS)).') وtitle_size ('.implode('|', array_keys(StoreLook::INTRO_TITLE_SIZES)).') وoverlay (0–80 بخطوة 10) وbg وfg (#rrggbb أو null)؛ وصورتها تُرفع بـ upload_store_media kind=hero، وimage=null يحذفها. perks (عبارات الخدمات تحت الواجهة) يُدمج: on، وauto {'.implode(', ', array_keys(StoreLook::PERKS)).'} لإظهار التلقائية أو إخفائها، وitems [{text, text_en}] حتى '.StoreLook::MAX_PERKS.' عبارات تظهر أولًا، وstyle (pill|plain) وalign. header (الرأس) يُدمج: bg وfg وbg_dark وfg_dark، وlogo ('.implode('|', array_keys(StoreLook::LOGO_SIZES)).')، وlogo_at (موضع الشعار على هذا الجهاز: '.implode('|', array_keys(StoreLook::LOGO_PLACES)).'؛ center بين زر القائمة والأيقونات)، وname (اسم العلامة بجوار الشعار على هذا الجهاز، والجوال أيضًا)، وname_text وname_text_en (نص مختصر لكل لغة حتى '.StoreLook::NAME_MAX.' حرفًا بدل الاسم الطويل، وnull = اسم العلامة بلغة الصفحة)، وname_size ('.implode('|', array_keys(StoreLook::NAME_SIZES)).')، وsearch (زر البحث في الرأس)، وaccount (زر العميل بعد الدخول: '.implode('|', array_keys(StoreLook::ACCOUNT_STYLES)).') وaccount_tone ('.implode('|', array_keys(StoreLook::ACCOUNT_TONES)).'). style (مشترك للجهازين، بلا device) يُدمج: bg وbg_dark (خلفية المتجر)، وfont ('.implode('|', array_keys(CustomTheme::FONTS)).' أو null)، وscale وheading ('.implode('|', array_keys(StoreLook::TEXT_SCALES)).')، وhead_align (محاذاة عناوين أقسام الرئيسية: '.implode('|', array_keys(StoreLook::HEAD_ALIGN)).') وmore_at (رابط «عرض الكل»: '.implode('|', array_keys(StoreLook::MORE_PLACES)).')، وmode (وضع العرض: '.implode('|', array_keys(StoreLook::THEME_MODES)).'؛ toggle يُظهر زر الفاتح والداكن، وauto يتبع جهاز العميل بلا زر، وlight أو dark ثابت بلا زر). hero يُدمج أيضًا، وفيه cols (1|2|3 بنرات ظاهرة معًا). listing يُدمج مع الحالي: cols (البطاقات في الصف على الشاشات الواسعة '.implode('|', OnlineStore::LIST_COLS).') وcols_mobile (على الجوال '.implode('|', OnlineStore::LIST_COLS_MOBILE).')، وللبطاقة الواحدة في الصف one_width ('.implode('|', array_keys(OnlineStore::ONE_WIDTHS)).') وone_layout ('.implode('|', array_keys(OnlineStore::ONE_LAYOUTS)).'؛ side = الصورة بجانب النص)، وlisting.card فيه frame (إطار البطاقة: '.implode('|', array_keys(OnlineStore::CARD_FRAMES)).') وbg وbg_dark وfg وborder وbtn_bg وbtn_bg_dark (لون زر «أضف للسلة»، null = لون الهوية) وbtn ('.implode('|', array_keys(StoreLook::CARD_BTN_STYLES)).') وbtn_shape ('.implode('|', array_keys(StoreLook::CARD_BTN_SHAPES)).') وpad ('.implode('|', array_keys(StoreLook::CARD_PADS)).') وfit (contain|cover) وactions (مكان زري المفضلة والعرض السريع: '.implode('|', array_keys(OnlineStore::CARD_ACTIONS)).')، والخيارات على البطاقة (TAS-2936، لكل جهاز): swatches (إظهارها) وsw_shape ('.implode('|', array_keys(OnlineStore::SW_SHAPES)).'؛ thumb صورة المتغير المصغرة) وsw_size ('.implode('|', array_keys(OnlineStore::SW_SIZES)).') وsw_place ('.implode('|', array_keys(OnlineStore::SW_PLACES)).'؛ image على الصورة) وsw_max ('.implode('|', OnlineStore::SW_MAX).' ثم +N) وsw_switch ('.implode('|', array_keys(OnlineStore::SW_SWITCH)).'). pdp (صفحة المنتج، لكل جهاز) يُدمج: trust (شريط الثقة تحت زر الشراء: on، وitems [{icon ('.implode('|', OnlineStore::TRUST_ICONS).'), text, text_en}] حتى '.OnlineStore::TRUST_MAX.'، وبلا items: تسوّق آمن وتوصيل سريع وخدمة العملاء)، open (طريقة فتح المنتج عند الضغط عليه: '.implode('|', array_keys(OnlineStore::PDP_OPEN)).'؛ right وleft لوحة جانبية (drawer تعني right)، وmodal نافذة في الوسط (وورقة من الأسفل على الجوال)، والرابط المباشر صفحة كاملة دائمًا)، وorder (ترتيب أقسام الصفحة بعد العنوان: '.implode('|', array_keys(OnlineStore::PDP_SECTIONS)).'؛ الناقص يُكمل بالترتيب الافتراضي). cart (صفحة السلة، مشتركة للجهازين، تُستبدل كلها): layout ('.implode('|', array_keys(OnlineStore::CART_LAYOUTS)).'؛ below = الملخص تحت المنتجات)، وcoupon (مربع كود الخصم) وcontinue (رابط «متابعة التسوق») وfree_bar (شريط التقدم نحو التوصيل المجاني) وsuggest («قد يعجبك أيضًا» من الأكثر مبيعًا)، وnotice وnotice_en وtone ('.implode('|', array_keys(OnlineStore::CO_TONES)).'). catrow (بطاقات التصنيفات) يُدمج مع الحالي: shape ('.implode('|', array_keys(OnlineStore::CAT_SHAPES)).')، وsize ('.implode('|', array_keys(OnlineStore::CAT_SIZES)).')، وfit (cover تملأ الصورة الشكل كله، contain كاملة بهامش)، وlayout ('.implode('|', array_keys(OnlineStore::CAT_LAYOUTS)).')، وalign ('.implode('|', array_keys(OnlineStore::CAT_ALIGN)).'؛ center يوسّط العنوان والبطاقات)، وtone وcolor وcount وsubs وmenu، وitems [{cat, on}] للترتيب والإظهار (الصور تبقى، وتُرفع بـ upload_category_image). dry_run=true يعيد النتيجة دون حفظ.',
                 ['store' => $store, 'device' => ['type' => 'string', 'enum' => ['general', 'desktop', 'mobile'], 'description' => 'general = المشترك (الافتراضي)'],
@@ -303,7 +308,7 @@ class Tools
     }
 
     /**
-     * الأدوات المتاحة للربط (list_changes دائمًا، وundo_change لمن يعدّل). الربط القديم بصلاحياته الدقيقة،
+     * الأدوات المتاحة للربط (FOR_ALL دائمًا، وundo_change لمن يعدّل). الربط القديم بصلاحياته الدقيقة،
      * والجديد (TAS-2967) بوضع قسم الأداة: القراءة لأي وضع غير مخفي، والتعديل لـ write أو approve، والأداة المقفلة تختفي حتى يُفتح قفلها.
      */
     public function available(): array
@@ -311,13 +316,13 @@ class Tools
         if ($this->grant->access === null) {
             $writer = (bool) array_intersect($this->grant->scopes ?? [], self::WRITE_SCOPES);
 
-            return array_filter(self::definitions(), fn ($d, $name) => $d[0] ? collect((array) $d[0])->contains(fn ($scope) => $this->grant->allows($scope)) : ($name === 'list_changes' || $writer), ARRAY_FILTER_USE_BOTH);
+            return array_filter(self::definitions(), fn ($d, $name) => $d[0] ? collect((array) $d[0])->contains(fn ($scope) => $this->grant->allows($scope)) : (in_array($name, self::FOR_ALL, true) || $writer), ARRAY_FILTER_USE_BOTH);
         }
         $writer = collect($this->grant->modes())->contains(fn ($m) => Access::satisfies($m, 'write'));
 
         return array_filter(self::definitions(), function ($d, $name) use ($writer) {
             if (! $d[0]) {
-                return $name === 'list_changes' || $writer;
+                return in_array($name, self::FOR_ALL, true) || $writer;
             }
             if (isset(Access::TOOL_LOCKS[$name]) && ! $this->grant->unlocked(Access::TOOL_LOCKS[$name])) {
                 return false;
@@ -636,6 +641,16 @@ class Tools
         $made = $change->status === 'applied' ? MerchantReminder::find($change->fresh()->target_id) : null;
 
         return $this->changeResult($change) + ($made ? ['reminder' => $this->reminderOut($made)] : ['reminder' => $d]);
+    }
+
+    private function explain(array $a): array
+    {
+        $topic = $a['topic'] ?? null;
+        if ($topic && ! isset(Explain::TOPICS[$topic])) {
+            throw new RuntimeException(__('موضوع غير معروف. استدعِ explain بلا topic لترى المواضيع.'));
+        }
+
+        return Explain::topic($topic, $this->available());
     }
 
     private function listChanges(array $a): array

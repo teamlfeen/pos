@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Mcp\Access;
+use App\Mcp\Explain;
+use App\Mcp\Tools;
 use App\Models\CashRegister;
 use App\Models\McpChange;
 use App\Models\McpGrant;
@@ -226,5 +228,25 @@ class McpDailyBriefTest extends TestCase
         $this->setAccess($grant, ['dashboard' => 'write']);
         $this->assertTrue($this->tool($token, 'save_reminder', ['reminder' => $foreign->public_id, 'done' => true])['error']);
         $this->assertNull($foreign->fresh()->done_at);
+    }
+
+    public function test_explain_answers_from_fixed_texts_and_offers_only_the_tools_this_connection_has(): void
+    {
+        foreach (Explain::TOPICS as $key => [$title, $route, $text, $tools]) {
+            $this->assertTrue(\Illuminate\Support\Facades\Route::has($route), $key.': '.$route);
+            $this->assertSame([], array_diff($tools, array_keys(Tools::definitions())), $key);
+            $this->assertNotSame($text, __($text, [], 'en'), $key.' بلا ترجمة');
+        }
+        [$token, $grant] = $this->connect($this->owner);
+        $this->assertCount(count(Explain::TOPICS), $this->tool($token, 'explain')['data']['topics']);
+        $inv = $this->tool($token, 'explain', ['topic' => 'inventory'])['data'];
+        $this->assertSame(route('products'), $inv['screen']);
+        $this->assertSame(['get_stock', 'set_reorder_levels'], $inv['tools']);
+        $this->assertTrue($this->tool($token, 'explain', ['topic' => 'nope'])['error']);
+
+        // ربط بقسم واحد للقراءة يرى explain، ولا تُقترح عليه أدوات لا يملكها
+        $this->setAccess($grant, ['catalog' => 'read']);
+        $this->assertContains('explain', $this->names($token));
+        $this->assertSame([], $this->tool($token, 'explain', ['topic' => 'inventory'])['data']['tools']);
     }
 }
