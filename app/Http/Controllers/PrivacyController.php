@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\DataRequest;
-use App\Models\PlatformAdmin;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
@@ -56,7 +55,7 @@ class PrivacyController extends Controller
         $req = DataRequest::create($data + ['ip' => $request->ip()]);
 
         // إشعار بريد الدعم ومشرفي المنصة
-        $to = PlatformAdmin::query()->pluck('email')->push(config('platform.support_email'))->filter()->unique()->all();
+        $to = \App\Platform\AdminAccess::recipients('data_requests')->pluck('email')->push(config('platform.support_email'))->filter()->unique()->all();
         rescue(fn () => Mail::raw(
             "طلب بيانات جديد #{$req->id}: ".DataRequest::TYPES[$req->type]."\nالاسم: {$req->name}\nالبريد: {$req->email}\nالجوال: {$req->phone}\nالمتجر: {$req->store_name}\n\n{$req->message}\n\nيُرد عليه خلال ".DataRequest::REPLY_DAYS.' يومًا من لوحة المنصة.',
             fn ($m) => $m->to($to)->subject('طلب بيانات جديد #'.$req->id)

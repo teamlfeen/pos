@@ -66,9 +66,8 @@ class PurchaseRequestService
     /** $quantities [item_id => الكمية المعتمدة] اختياري؛ الصفر يشيل السطر من الطلب للمورد */
     public function approve(PurchaseRequest $req, User $user, array $quantities = [], ?string $note = null): PurchaseRequest
     {
-        $this->expect($req, ['pending']);
-
         return DB::transaction(function () use ($req, $user, $quantities, $note) {
+            $req = $this->locked($req, ['pending']);
             foreach ($req->items as $i) {
                 if (array_key_exists($i->id, $quantities) && $quantities[$i->id] !== null && $quantities[$i->id] !== '') {
                     $q = round(max(0, (float) $quantities[$i->id]), 3);
@@ -89,8 +88,12 @@ class PurchaseRequestService
 
     public function reject(PurchaseRequest $req, User $user, string $note): PurchaseRequest
     {
-        $this->expect($req, ['pending', 'approved']);
-        $req->update(['status' => 'rejected', 'reviewed_by' => $user->id, 'reviewed_at' => now(), 'review_note' => $note]);
+        $req = DB::transaction(function () use ($req, $user, $note) {
+            $req = $this->locked($req, ['pending', 'approved']);
+            $req->update(['status' => 'rejected', 'reviewed_by' => $user->id, 'reviewed_at' => now(), 'review_note' => $note]);
+
+            return $req;
+        });
         StaffUpdate::send($req->requester, $user, new StaffUpdate('purchase_request.rejected', 'رُفض طلب الشراء '.$req->number, 'السبب: '.$note.' — '.$user->name, 'purchase_request', $req->id, 'bad'));
 
         return $req;
@@ -99,11 +102,14 @@ class PurchaseRequestService
     /** الطالب يلغي طلبه قبل الاعتماد */
     public function cancel(PurchaseRequest $req, User $user): PurchaseRequest
     {
-        $this->expect($req, ['pending']);
         abort_unless($req->requested_by === $user->id || $user->can('purchase'), 403);
-        $req->update(['status' => 'cancelled']);
 
-        return $req;
+        return DB::transaction(function () use ($req) {
+            $req = $this->locked($req, ['pending']);
+            $req->update(['status' => 'cancelled']);
+
+            return $req;
+        });
     }
 
     /**
@@ -111,10 +117,10 @@ class PurchaseRequestService
      *
      * @return array{location_id:int, rows:array, requests:Collection}
      */
-    public function toOrder(array $ids, User $user): array
+    public function toOrder(array $ids, User $user, bool $lock = false): array
     {
         $reqs = PurchaseRequest::with('items')->where('establishment_id', $user->establishment_id)->whereIn('branch_id', $user->branchIds())
-            ->whereIn('id', $ids)->get();
+            ->whereIn('id', $ids)->when($lock, fn ($q) => $q->lockForUpdate())->get();
         if ($reqs->isEmpty() || $reqs->contains(fn ($r) => $r->status !== 'approved')) {
             throw ValidationException::withMessages(['requests' => __('اختر طلبات معتمدة فقط.')]);
         }
@@ -142,12 +148,22 @@ class PurchaseRequestService
     /** بعد حفظ أمر الشراء من الطلبات */
     public function markOrdered(array $ids, PurchaseOrder $po, User $user): void
     {
-        $this->toOrder($ids, $user); // نفس التحقق
+        // نفس التحقق على الطلبات مقفولة: أمرا شراء متزامنان من الطلب نفسه لا يُحفظان معًا
+        $this->toOrder($ids, $user, true);
         PurchaseRequest::whereIn('id', $ids)->update(['status' => 'ordered', 'purchase_order_id' => $po->id]);
         foreach (PurchaseRequest::with('requester')->whereIn('id', $ids)->get() as $r) {
             StaffUpdate::send($r->requester, $user, new StaffUpdate('purchase_request.ordered', 'طلب الشراء '.$r->number.' انطلب من المورد',
                 'أمر الشراء '.$po->number.' — '.$po->supplier->name.($po->expected_on ? '، التسليم المتوقع '.$po->expected_on->toDateString() : ''), 'purchase_request', $r->id, 'good'));
         }
+    }
+
+    /** يقفل الطلب ويفحص حالته المحفوظة، فلا تتعارض قرارات متزامنة عليه (اعتماد ورفض، أو رفض وإلغاء) */
+    private function locked(PurchaseRequest $req, array $statuses): PurchaseRequest
+    {
+        $req = PurchaseRequest::whereKey($req->id)->lockForUpdate()->firstOrFail();
+        $this->expect($req, $statuses);
+
+        return $req;
     }
 
     private function expect(PurchaseRequest $req, array $statuses): void

@@ -1,4 +1,3 @@
-@php use App\Http\Controllers\LabelController as L; @endphp
 <x-layouts.app :title="__('ملصقات الباركود')">
     <form method="POST" action="{{ route('labels.print') }}" target="_blank" id="lblForm" class="grid gap-6 xl:grid-cols-3">
         @csrf
@@ -20,11 +19,21 @@
         </div>
 
         <div class="card h-fit space-y-4">
+            @if ($registers->isNotEmpty())
             <div>
-                <label class="label">{{ __('الورق') }}</label>
-                <select name="template" id="lblTemplate" class="input">
-                    @foreach (L::TEMPLATES as $k => $t)<option value="{{ $k }}">{{ __($t[0]) }}</option>@endforeach
+                <label class="label" for="lblRegister">{{ __('الجهاز') }}</label>
+                <select name="register_id" id="lblRegister" class="input">
+                    <option value="">{{ __('بلا جهاز (افتراضي المنشأة)') }}</option>
+                    @foreach ($registers as $r)<option value="{{ $r['id'] }}">{{ $r['name'] }}{{ $r['branch'] ? ' · '.$r['branch'] : '' }}</option>@endforeach
                 </select>
+            </div>
+            @endif
+            <div>
+                <div class="flex items-center justify-between gap-2"><label class="label" for="lblTemplate">{{ __('قالب الملصق') }}</label>@can('settings')<a href="{{ route('label-templates.index') }}" class="mb-1 text-xs text-slate-500 underline">{{ __('إدارة القوالب') }}</a>@endcan</div>
+                <select name="label_template" id="lblTemplate" class="input">
+                    @foreach ($templates as $t)<option value="{{ $t['key'] }}" data-a4="{{ $t['a4'] ? 1 : 0 }}" data-size="{{ $t['size'] }}" @selected($t['key'] === $defaultKey)>{{ $t['name'] }}</option>@endforeach
+                </select>
+                <p class="mt-1 text-xs text-slate-500"><b id="lblSize" class="font-medium text-slate-700 dark:text-slate-200"></b> · {{ __('القالب يحدد المقاس وما يظهر على الملصق وترتيبه، ومنه الشعار واسم العلامة التجارية.') }}</p>
             </div>
             <div id="lblSkipBox" class="hidden">
                 <label class="label">{{ __('تخطي ملصقات مستخدمة في أول الورقة') }}</label>
@@ -36,17 +45,9 @@
                     @foreach ($branches as $b)<option value="{{ $b->id }}" @selected($b->id === $branchId)>{{ $b->code }} · {{ $b->name }}</option>@endforeach
                 </select>
             </div>
-            <div>
-                <div class="label">{{ __('يظهر على الملصق') }}</div>
-                <div class="grid grid-cols-2 gap-2 text-sm">
-                    @foreach (L::FIELDS as $k => $l)
-                        <label class="flex items-center gap-2"><input type="checkbox" name="fields[]" value="{{ $k }}" @checked($k !== 'store' && $k !== 'sku')> {{ __($l) }}</label>
-                    @endforeach
-                </div>
-            </div>
             <div class="rounded-xl bg-slate-50 p-3 text-sm text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
                 {{ __('المجموع') }} <b id="lblCount" class="tabular-nums">0</b> {{ __('ملصق. السعر شامل الضريبة، والباركود Code 128 يقرأه أي قارئ.') }}
-                <div class="mt-1 text-xs">{{ __('الصنف الموزون: اكتب وزن العبوة ليُطبع ملصق بباركود الميزان (تقرؤه نقطة البيع بالوزن والسعر)') }}@unless ($scale['enabled']) — {{ __('فعّل «باركود الميزان» من') }} <a href="{{ route('structure') }}#tab-sales" class="underline">{{ __('المنشأة ← البيع والميزان') }}</a> {{ __('أولًا') }}@endunless{{ __('، أو اتركه فارغًا لملصق رف بسعر الكيلو.') }}</div>
+                <div class="mt-1 text-xs">{{ __('الصنف الموزون: اكتب وزن العبوة ليُطبع ملصق بباركود الميزان (تقرؤه نقطة البيع بالوزن والسعر)') }}@unless ($scale['enabled']) — {{ __('فعّل «باركود الميزان» من') }} <a href="{{ route('sales-policies.index') }}#scale" class="underline">{{ __('البيع والسياسات ← الميزان') }}</a> {{ __('أولًا') }}@endunless{{ __('، أو اتركه فارغًا لملصق رف بسعر الكيلو.') }}</div>
             </div>
             <button class="btn btn-primary w-full" id="lblPrint" disabled>{{ __('معاينة وطباعة') }}</button>
         </div>
@@ -123,7 +124,18 @@
             render();
         });
         $('lblRows').addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (b) { rows.splice(+b.dataset.del, 1); render(); } });
-        $('lblTemplate').addEventListener('change', e => $('lblSkipBox').classList.toggle('hidden', !e.target.value.startsWith('a4')));
+        // الجهاز: قالبه الافتراضي (أو افتراضي المنشأة)، ويُحفظ اختياره في هذا المتصفح. الصندوق الذي فتح المستخدم ورديته يُختار أولًا
+        const regs = @json($registers), defKey = @json($defaultKey), tplSel = $('lblTemplate'), regSel = $('lblRegister');
+        const skipSync = () => { $('lblSkipBox').classList.toggle('hidden', tplSel.selectedOptions[0]?.dataset.a4 !== '1'); $('lblSize').textContent = tplSel.selectedOptions[0]?.dataset.size || ''; };
+        const pickTpl = () => { const r = regs.find(x => String(x.id) === regSel?.value); tplSel.value = (r && r.template) || defKey; if (!tplSel.value) tplSel.selectedIndex = 0; skipSync(); };
+        if (regSel) {
+            const saved = localStorage.getItem('lbl.register'), mine = regs.find(r => r.mine);
+            regSel.value = mine ? mine.id : (regs.some(r => String(r.id) === saved) ? saved : '');
+            regSel.addEventListener('change', () => { localStorage.setItem('lbl.register', regSel.value); pickTpl(); });
+            pickTpl();
+        }
+        tplSel.addEventListener('change', skipSync);
+        skipSync();
         document.addEventListener('click', e => { if (!e.target.closest('#lblHits, #lblSearch')) $('lblHits').classList.add('hidden'); });
         render();
 

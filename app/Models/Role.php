@@ -24,6 +24,7 @@ class Role extends Model
             'deliver' => 'توصيل طلبات المتجر (مندوب: التسليم والتحصيل)',
             'collect' => 'تحصيل دفعات العملاء من التطبيق (النقد عهدة على المحصّل)',
             'kitchen' => 'شاشة المطبخ: تحضير الطلبات وتحديث حالتها',
+            'intake' => 'استقبال أوامر الشغل من التطبيق: الاستلام والفحص والصور وتوقيع العميل (بلا أسعار)',
         ],
         'الصندوق' => [
             'open-registers' => 'فتح الصناديق وإغلاقها (الورديات)',
@@ -90,6 +91,11 @@ class Role extends Model
         'المطبخ' => ['kitchen'],
     ];
 
+    /** أدوار إضافة الورشة وأوامر الشغل (تنشأ عند تفعيلها، TAS-3286) */
+    public const WORKSHOP_DEFAULTS = [
+        'موظف استقبال' => ['intake'],
+    ];
+
     /** حد الخصم الافتراضي للأدوار الجاهزة (%) — الباقي بدون حد */
     public const DEFAULT_DISCOUNT_LIMITS = ['كاشير' => 10];
 
@@ -145,5 +151,13 @@ class Role extends Model
         }
 
         return $out;
+    }
+
+    /** أدوار الورشة الجاهزة لمنشأة (لا تتكرر) */
+    public static function seedWorkshop(int $establishmentId): void
+    {
+        foreach (self::WORKSHOP_DEFAULTS as $name => $permissions) {
+            self::firstOrCreate(['establishment_id' => $establishmentId, 'name' => $name], ['permissions' => self::expand($permissions), 'is_system' => true]);
+        }
     }
 }

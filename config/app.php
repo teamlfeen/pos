@@ -15,6 +15,9 @@ return [
 
     'name' => env('APP_NAME', 'Laravel'),
 
+    // ملف esbuild التنفيذي لتخفيض سكربتات الصفحات للمحركات القديمة (App\Support\LegacyScripts)؛ فارغ = يُبحث عنه تلقائيًا
+    'esbuild' => env('ESBUILD_BINARY'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Environment

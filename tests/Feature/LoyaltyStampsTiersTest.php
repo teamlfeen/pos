@@ -63,7 +63,7 @@ class LoyaltyStampsTiersTest extends TestCase
     {
         $this->post(route('loyalty.goals.store'), ['metric' => 'visits', 'amount' => 3, 'min' => 60, 'period' => 'invoice', 'type' => 'voucher', 'reward' => 20, 'active' => 1])
             ->assertSessionHasErrors('period');
-        $this->post(route('loyalty.goals.store'), ['metric' => 'visits', 'name' => 'بطاقة الزيارات', 'amount' => 3, 'min' => 60, 'period' => 'lifetime', 'type' => 'voucher', 'reward' => 20, 'active' => 1])
+        $this->post(route('loyalty.goals.store'), ['metric' => 'visits', 'name' => 'بطاقة الزيارات', 'amount' => 3, 'min' => 60, 'per_day' => 0, 'period' => 'lifetime', 'type' => 'voucher', 'reward' => 20, 'active' => 1])
             ->assertSessionHasNoErrors();
 
         $this->sale([[$this->other, 1]]); // 57.5 مع الضريبة أو 50: أقل من 60 فلا تُحسب

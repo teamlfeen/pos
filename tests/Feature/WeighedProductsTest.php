@@ -83,12 +83,12 @@ class WeighedProductsTest extends TestCase
         $this->put(route('manage.establishment'), ['name' => 'اسم جديد', 'address' => ['city' => 'الرياض']])->assertSessionHasNoErrors();
         $this->assertSame('22', ScaleBarcode::settings($est->fresh())['prefix']);
         $this->assertTrue($est->fresh()->settings['block_below_cost']);
-        $this->get(route('structure'))->assertOk()->assertSee('الميزان')->assertSee('dlg-sales', false)->assertSee('dlg-scale', false);
+        $this->get(route('sales-policies.index'))->assertOk()->assertSee('الميزان')->assertSee('dlg-sales', false)->assertSee('dlg-scale', false);
 
         // نافذة الميزان منفصلة: حفظها لا يغيّر إعدادات البيع، والعكس
-        $this->put(route('manage.sales-settings'), ['scale' => ['enabled' => 1, 'prefix' => '21', 'plu_digits' => 5, 'mode' => 'weight']])->assertRedirectContains('#tab-scale');
+        $this->put(route('manage.sales-settings'), ['scale' => ['enabled' => 1, 'prefix' => '21', 'plu_digits' => 5, 'mode' => 'weight']])->assertRedirectContains('#scale');
         $this->assertTrue($est->fresh()->settings['block_below_cost']);
-        $this->put(route('manage.sales-settings'), ['allow_negative_stock' => 0, 'block_below_cost' => 0])->assertRedirectContains('#tab-sales');
+        $this->put(route('manage.sales-settings'), ['allow_negative_stock' => 0, 'block_below_cost' => 0])->assertRedirectContains('#rules');
         $this->assertSame('21', ScaleBarcode::settings($est->fresh())['prefix']);
         $this->assertFalse($est->fresh()->settings['block_below_cost']);
     }
@@ -104,7 +104,7 @@ class WeighedProductsTest extends TestCase
         $est = $this->owner->establishment;
         $est->update(['settings' => array_merge($est->settings, ['block_below_cost' => true])]);
         $sale($this->cashier, 20)->assertUnprocessable()->assertJsonValidationErrors('items'); // 78.26 < 80
-        $this->assertStringContainsString('بأقل من التكلفة', $sale($this->cashier, 20)->json('errors.items.0'));
+        $this->assertStringContainsString('بأقل من تكلفته', $sale($this->cashier, 20)->json('errors.items.0'));
         $sale($this->cashier, 10)->assertCreated(); // 82.61 فوق التكلفة
         $sale($this->owner, 20)->assertCreated(); // المالك بدون حد خصم
     }

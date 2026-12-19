@@ -43,7 +43,7 @@ class PaymentRecorder
             default => throw ValidationException::withMessages(['payments' => __('طريقة دفع غير معروفة.')]),
         };
 
-        return CashMovement::create([
+        $movement = CashMovement::create([
             'establishment_id' => $register->branch->establishment_id,
             'branch_id' => $register->branch_id,
             'cash_register_id' => $register->id,
@@ -60,7 +60,11 @@ class PaymentRecorder
             'party_id' => $partyId,
             'description' => $description,
             'user_id' => $user->id,
+            'details' => $payment['details'] ?? null,
         ]);
+        PaymentMethods::persist($movement, $payment);
+
+        return $movement;
     }
 
     public function terminal(CashRegister $register, $id): PaymentTerminal

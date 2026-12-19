@@ -5,9 +5,13 @@
         return ($cur - $prev) / abs($prev) * 100;
     };
     $methodMax = max(1, $methods->max('in'));
+    // ما يخص البيع من الصندوق (الورديات، والكاشير، وطلبات الفواتير) لا يظهر لمتجر إلكتروني وحده (TAS-3558)
+    $dashEst = auth()->user()->establishment;
+    $dashPos = ! $dashEst || in_array('pos', \App\Platform\PosControls::scopes($dashEst), true);
 @endphp
 <x-layouts.app :title="__('لوحة التحكم')">
     {{-- الفلاتر في سطر العنوان (ثابتة معه عند التمرير) --}}
+    <x-slot:titleAside>@include('dashboard.switch', ['active' => null])</x-slot:titleAside>
     <x-slot:actions>
     <form method="GET" class="flex flex-wrap items-center gap-2">
         {{-- صف واحد: الفترة (باختصاراتها) والفرع، والتطبيق يعرض مباشرة --}}
@@ -19,13 +23,45 @@
     </form>
     </x-slot:actions>
 
+
+    {{-- «ابدأ هنا» (TAS-2976): خطوات الإعداد حتى تكتمل أو يخفيها المالك --}}
+    @if ($onboarding)
+        @php $ob = $onboarding['progress']; @endphp
+        <section class="card mb-6" data-getting-started aria-labelledby="gs-title">
+            <div class="flex flex-wrap items-center gap-3">
+                <div class="w-full min-w-0 sm:w-auto sm:flex-1">
+                    <h2 id="gs-title" class="text-lg font-bold">{{ __('ابدأ هنا') }}</h2>
+                    <p class="text-sm text-slate-500">{{ __('أكمل إعداد منشأتك لتبدأ البيع: :done من :total خطوات مكتملة.', ['done' => $ob['done'], 'total' => $ob['total']]) }}</p>
+                </div>
+                <a href="{{ route('onboarding', $onboarding['next'] ?? null) }}" class="btn btn-primary">{{ $ob['done'] > 1 ? __('أكمل الإعداد') : __('ابدأ الإعداد') }}</a>
+                <form method="POST" action="{{ route('onboarding.hide') }}">@csrf<button class="btn btn-ghost" title="{{ __('تعود إليها من «الإعدادات»') }}">{{ __('إخفاء') }}</button></form>
+            </div>
+            <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" role="progressbar" aria-valuemin="0" aria-valuemax="{{ $ob['total'] }}" aria-valuenow="{{ $ob['done'] }}" aria-labelledby="gs-title">
+                <div class="h-full rounded-full bg-slate-900 dark:bg-white" style="width: {{ $ob['percent'] }}%"></div>
+            </div>
+            <ol class="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+                @foreach ($onboarding['steps'] as $k => $s)
+                    <li>
+                        <a href="{{ route('onboarding', $k) }}" @class(['flex h-full items-center gap-2 rounded-xl border px-3 py-2 text-sm transition hover:border-slate-400 dark:hover:border-slate-500', 'border-slate-200 dark:border-slate-700' => ! $s['done'], 'border-transparent bg-slate-50 text-slate-500 dark:bg-slate-800/60 dark:text-slate-400' => $s['done']])>
+                            <span @class(['grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-bold', 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' => $s['done'], 'border border-dashed border-slate-400 text-slate-500' => ! $s['done']])>
+                                @if ($s['done'])<svg class="size-3.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12l5 5 9-10"/></svg><span class="sr-only">{{ __('مكتملة') }}</span>@else{{ $loop->iteration }}@endif
+                            </span>
+                            <span @class(['min-w-0 font-medium', 'line-through decoration-slate-400' => $s['done']])>{{ __($s['title']) }}</span>
+                            @if ($s['skipped'])<span class="badge ms-auto shrink-0">{{ __('تخطيتها') }}</span>@endif
+                        </a>
+                    </li>
+                @endforeach
+            </ol>
+        </section>
+    @endif
+
     {{-- المؤشرات: كل بطاقة مقارنة بالفترة السابقة بنفس الطول --}}
     @php
         $prevLabel = $prevRange[0] === $prevRange[1] ? $prevRange[0] : $prevRange[0].' → '.$prevRange[1];
         $q = array_filter(['from' => $filters['from'], 'to' => $filters['to'], 'branch_id' => $filters['branch_id']]);
         $rep = fn ($key) => auth()->user()->can('reports') ? route('reports.show', [$key] + $q) : null;
         $cards = [
-            ['صافي المبيعات', 'net', true, false, __('شامل الضريبة · منها ضريبة :vat', ['vat' => $f($current['vat'])]), 'cart', $rep('sales-summary')],
+            ['صافي المبيعات', 'net', true, false, (filled($dashEst?->vat_number) || $current['vat'] > 0 ? __('شامل الضريبة · منها ضريبة :vat', ['vat' => $f($current['vat'])]) : null), 'cart', $rep('sales-summary')],
             ['عدد الفواتير', 'count', false, false, null, 'receipt', route('invoices.index', ['kind' => 'sale'] + $q)],
             ['متوسط الفاتورة', 'avg', true, false, null, 'chart', $rep('sales-by-hour')],
             ['مجمل الربح', 'gross', true, false, __('هامش :margin · قبل الضريبة', ['margin' => $current['margin'] !== null ? number_format($current['margin'], 1).'%' : '—']), 'trend', $rep('sales-by-product')],
@@ -102,9 +138,24 @@
                 </div>
             @endif
         </div>
-        <x-stat :label="__('مستحق لنا من العملاء')" :value="$receivables" money tone="warn" :href="auth()->user()->can('reports') ? route('reports.show', ['receivables-aging']) : null" :hint="__('مستحق للموردين :amount', ['amount' => $f($payables)])" />
-        <x-stat :label="__('طلبات فواتير بانتظار الصندوق')" :value="$pendingRequests" icon="clock" :href="route('invoice-requests.index')" :tone="$pendingRequests ? 'warn' : null" />
+        <x-stat @class(['xl:col-span-2' => ! $dashPos && ! $pendingRequests]) :label="__('مستحق لنا من العملاء')" :value="$receivables" money tone="warn" :href="auth()->user()->can('reports') ? route('reports.show', ['receivables-aging']) : null" :hint="__('مستحق للموردين :amount', ['amount' => $f($payables)])" />
+        @if ($dashPos || $pendingRequests)<x-stat :label="__('طلبات فواتير بانتظار الصندوق')" :value="$pendingRequests" icon="clock" :href="route('invoice-requests.index')" :tone="$pendingRequests ? 'warn' : null" />@endif
     </div>
+
+    @if ($gym)
+        <section class="mb-6" aria-labelledby="dash-gym">
+            <div class="mb-2 flex items-center justify-between gap-2">
+                <h2 id="dash-gym" class="font-bold">{{ __('النادي الرياضي') }}</h2>
+                @can('reports')<a href="{{ route('gym.reports') }}" class="text-sm font-semibold underline-offset-4 hover:underline">{{ __('تقارير النادي') }}</a>@endcan
+            </div>
+            <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <x-stat :label="__('العضويات النشطة')" :value="number_format($gym['active'])" :href="route('gym.index', ['state' => 'active'])" />
+                <x-stat :label="__('تنتهي خلال 7 أيام')" :value="number_format($gym['expiring'])" :tone="$gym['expiring'] ? 'warn' : null" :href="route('gym.index', ['state' => 'expiring'])" />
+                <x-stat :label="__('مجمّدة الآن')" :value="number_format($gym['frozen'])" :href="route('gym.index', ['state' => 'frozen'])" />
+                <x-stat :label="__('زيارات اليوم')" :value="number_format($gym['today'])" :href="route('gym.checkins')" />
+            </div>
+        </section>
+    @endif
 
     @if (count($alerts = \App\Support\Alerts::for(auth()->user())))
         <div class="card mb-6 !p-3" id="alerts">
@@ -208,6 +259,7 @@
                     </div>
                 @endforeach
             </div>
+            @if ($dashPos || $openSessions->isNotEmpty())
             <div class="mt-6 border-t border-slate-200 pt-4 dark:border-slate-800">
                 <div class="mb-2 text-sm font-semibold">{{ __('الورديات المفتوحة (:count)', ['count' => $openSessions->count()]) }}</div>
                 @forelse ($openSessions as $s)
@@ -216,10 +268,12 @@
                     <div class="text-sm text-slate-500">{{ __('لا توجد ورديات مفتوحة.') }}</div>
                 @endforelse
             </div>
+            @endif
         </div>
     </div>
 
-    <div class="mb-6 grid gap-6 lg:grid-cols-3">
+    @php $dashCashier = $dashPos || $byCashier->isNotEmpty(); @endphp
+    <div @class(['mb-6 grid gap-6', 'lg:grid-cols-3' => $dashCashier, 'lg:grid-cols-2' => ! $dashCashier])>
         <div class="card">
             <h2 class="mb-3 font-bold">{{ __('المبيعات حسب الفرع') }}</h2>
             <table class="table"><tbody>
@@ -234,6 +288,7 @@
                 @empty<tr><td class="py-4 text-center text-slate-500">{{ __('لا توجد مبيعات في الفترة.') }}</td></tr>@endforelse
             </tbody></table>
         </div>
+        @if ($dashCashier)
         <div class="card">
             <h2 class="mb-3 font-bold">{{ __('أداء الكاشير') }}</h2>
             <table class="table"><tbody>
@@ -241,6 +296,7 @@
                 @empty<tr><td class="py-4 text-center text-slate-500">{{ __('لا توجد مبيعات في الفترة.') }}</td></tr>@endforelse
             </tbody></table>
         </div>
+        @endif
     </div>
 
     <div class="grid gap-6 xl:grid-cols-3">
@@ -259,7 +315,7 @@
                         <td @class(['whitespace-nowrap text-end font-semibold tabular-nums', 'text-emerald-600 dark:text-emerald-400' => $m->direction === 'in', 'text-rose-600 dark:text-rose-400' => $m->direction === 'out'])>{{ $m->direction === 'in' ? '+' : '−' }}{{ $f($m->amount) }}</td>
                     </tr>
                 @empty
-                    <tr><td colspan="6" class="py-6 text-center text-slate-500">{{ __('لا توجد حركات.') }}</td></tr>
+                    <x-empty-row cols="6">{{ __('لا توجد حركات.') }}</x-empty-row>
                 @endforelse
                 </tbody>
             </table>

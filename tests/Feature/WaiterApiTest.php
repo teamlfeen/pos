@@ -35,10 +35,10 @@ class WaiterApiTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->post('/signup', [
+        $this->signupStore([
             'store_name' => 'مطعم الاختبار', 'owner_name' => 'سالم', 'email' => 'chef@food.test', 'phone' => '0501112244',
             'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'plan' => Plan::SINGLE, 'cycle' => 'monthly', 'terms' => '1', 'business_mode' => 'restaurant',
-        ])->assertRedirect(route('subscription.show'));
+        ])->assertRedirect(route('onboarding', 'identity'));
         auth()->logout();
         $this->owner = User::where('email', 'chef@food.test')->first();
         $this->register = CashRegister::whereHas('branch', fn ($q) => $q->where('establishment_id', $this->owner->establishment_id))->first();
@@ -109,6 +109,27 @@ class WaiterApiTest extends TestCase
 
         // الإلغاء بعد وصول المطبخ للمدير فقط
         $this->postJson('/api/v1/restaurant/orders/'.$order->public_id.'/cancel')->assertForbidden();
+    }
+
+    public function test_tablet_cashier_sells_a_takeaway_order_and_gets_its_number_and_kitchen_ticket(): void
+    {
+        // الكاشير اللوحي للمقهى (TAS-3624): البيع المباشر يفتح طلب السفري ويغلقه، ويرجع رقمه للنداء ومفتاح تذكرة المطبخ لطابعة الجهاز
+        Sanctum::actingAs($this->owner);
+        $this->postJson('/api/v1/registers/'.$this->register->id.'/session', ['opening_cash' => 0])->assertCreated();
+        $line = ['product_id' => $this->burger->id, 'quantity' => 2, 'note' => 'بدون بصل', 'modifiers' => [$this->option('كبير')]];
+        $sale = $this->postJson('/api/v1/pos/sales', [
+            'cash_register_id' => $this->register->id, 'client_uuid' => (string) \Illuminate\Support\Str::uuid(),
+            'items' => [$line], 'restaurant' => ['service' => 'takeaway', 'items' => [$line]],
+            'payments' => [['method' => 'cash', 'amount' => 100]],
+        ])->assertCreated();
+
+        $this->assertEquals(70, $sale->json('total'));
+        $order = RestaurantOrder::where('branch_id', $this->register->branch_id)->sole();
+        $this->assertSame(['paid', 'takeaway'], [$order->status, $order->service]);
+        $sale->assertJsonPath('restaurant.number', $order->number)->assertJsonPath('restaurant.service', 'takeaway');
+        $ticket = KitchenTicket::where('restaurant_order_id', $order->id)->sole();
+        $this->assertSame([$ticket->public_id], $sale->json('kitchen_keys'));
+        $this->getJson('/api/v1/print/kitchen/'.$ticket->public_id)->assertOk()->assertJsonPath('data.dots', 384);
     }
 
     public function test_retail_registers_have_no_waiter_mode(): void

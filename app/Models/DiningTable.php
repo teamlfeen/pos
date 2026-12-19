@@ -3,12 +3,13 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
+use App\Support\StoreDomain;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Str;
 
-/** طاولة في صالة الفرع (وضع المطعم) */
+/** طاولة في قسم من طابق في صالة الفرع (وضع المطعم)، وسعتها من min_seats إلى seats */
 class DiningTable extends Model
 {
     use HasPublicId;
@@ -29,7 +30,7 @@ class DiningTable extends Model
     /** رابط قائمة الطعام الذي يحمله رمز QR الطاولة */
     public function menuUrl(): string
     {
-        return \App\Support\StoreDomain::route('table.menu', $this->qr_token);
+        return StoreDomain::route('table.menu', $this->qr_token);
     }
 
     /** تجديد الرمز: الرمز المطبوع القديم يتوقف عن العمل */
@@ -41,6 +42,28 @@ class DiningTable extends Model
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class);
+    }
+
+    public function floor(): BelongsTo
+    {
+        return $this->belongsTo(DiningFloor::class, 'dining_floor_id');
+    }
+
+    public function section(): BelongsTo
+    {
+        return $this->belongsTo(DiningSection::class, 'dining_section_id');
+    }
+
+    /** نوع الطاولة الفعلي: نوعها الخاص، وإلا نوع قسمها (TAS-3616) */
+    public function effectiveKind(): string
+    {
+        return $this->kind ?: ($this->section?->kind ?: 'mixed');
+    }
+
+    /** مكان الطاولة «الطابق · القسم» بلغة الواجهة (بديل المنطقة القديمة) */
+    public function place(): ?string
+    {
+        return implode(' · ', array_filter([$this->floor?->label(), $this->section?->label()])) ?: null;
     }
 
     /** الطلب المفتوح على الطاولة (الطاولة مشغولة) */

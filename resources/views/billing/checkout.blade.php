@@ -53,9 +53,9 @@
                 <div class="flex justify-between gap-3 border-t border-slate-200 pt-2 text-base dark:border-slate-800"><dt class="font-bold">{{ __('الإجمالي') }}</dt><dd class="font-extrabold"><bdi>{{ number_format($payment->amount, 2) }}</bdi> <x-sar /></dd></div>
             </dl>
             @if ($payment->save_card)
-                <p class="mt-3 text-xs text-slate-500">{{ __('بالدفع توافق على خصم المبلغ نفسه من هذه البطاقة عند نهاية كل مدة حتى توقف التجديد من صفحة الاشتراك.') }} <a class="underline" href="{{ app()->isLocale('en') ? route('terms.en') : route('terms') }}" target="_blank">{{ __('الشروط') }}</a></p>
+                <p class="mt-3 text-xs text-slate-500">{{ __('بالدفع توافق على خصم المبلغ نفسه من هذه البطاقة عند نهاية كل مدة حتى توقف التجديد من صفحة الاشتراك.') }} @php $termsUrl = app()->isLocale('en') ? route('terms.en') : route('terms'); @endphp<a class="underline" href="{{ $termsUrl }}" target="_blank" data-peek="{{ $termsUrl }}">{{ __('الشروط') }}</a></p>
             @endif
-            <a href="{{ $payment->purpose === 'addon' ? route('addons.index') : route('subscription.show') }}" class="btn btn-ghost mt-4 w-full border border-slate-300 dark:border-slate-700">{{ __('تغيير وسيلة الدفع') }}</a>
+            <a href="{{ match ($payment->purpose) { 'addon' => route('addons.index'), 'credits' => route('message-credits.show'), default => route('subscription.show') } }}" class="btn btn-ghost mt-4 w-full border border-slate-300 dark:border-slate-700">{{ __('تغيير وسيلة الدفع') }}</a>
         </aside>
     </div>
     <style>

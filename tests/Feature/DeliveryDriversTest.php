@@ -11,11 +11,15 @@ use App\Models\PaymentTerminal;
 use App\Models\Product;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\AccountTransferService;
 use App\Services\OnlineOrderService;
 use App\Services\RegisterSessionService;
+use App\Services\SaleService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class DeliveryDriversTest extends TestCase
@@ -40,7 +44,7 @@ class DeliveryDriversTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         $this->owner = User::where('email', 'admin@sabeel.test')->first();
         $this->register = CashRegister::whereHas('openSession')->with('openSession')->firstOrFail();
-        $this->store = OnlineStore::create(['establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id,
+        $this->store = OnlineStore::create(['require_login' => false, 'establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id,
             'slug' => 'drv-shop', 'name' => 'متجر', 'is_active' => true, 'pickup' => true, 'delivery' => true, 'delivery_fee' => 10]);
         $this->product = Product::where('type', 'stock')->where('track_serials', false)->where('track_batches', false)->where('has_variants', false)->whereNull('parent_id')
             ->whereIn('id', DB::table('stock_levels')->where('location_id', $this->store->location_id)->where('quantity', '>=', 10)->pluck('product_id'))->firstOrFail();
@@ -70,7 +74,7 @@ class DeliveryDriversTest extends TestCase
 
         // موظف بدون صلاحية التوصيل ما ينعيّن
         $employee = User::where('email', 'employee@sabeel.test')->first();
-        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $this->expectException(ValidationException::class);
         $this->svc->assign($order, $this->owner, $employee->id);
     }
 
@@ -108,11 +112,11 @@ class DeliveryDriversTest extends TestCase
         try {
             $this->svc->settle($this->driver, $this->register, [$a->id], $this->owner);
             $this->fail('settled twice');
-        } catch (\Illuminate\Validation\ValidationException) {
+        } catch (ValidationException) {
         }
 
         // إلغاء السند يرجّع الطلب للعهدة
-        app(\App\Services\AccountTransferService::class)->cancel($t, $this->owner, 'خطأ');
+        app(AccountTransferService::class)->cancel($t, $this->owner, 'خطأ');
         $this->assertTrue($a->fresh()->inCustody());
         $this->assertEquals(220, $custody->fresh()->balance);
     }
@@ -137,11 +141,11 @@ class DeliveryDriversTest extends TestCase
         try {
             $this->svc->deliver($o, $this->owner, 'cash');
             $this->fail('no driver');
-        } catch (\Illuminate\Validation\ValidationException $e) {
+        } catch (ValidationException $e) {
             $this->assertStringContainsString('عيّن مندوب', $e->getMessage());
         }
         // متطفل: custody_account_id من الطلب يتجاهل
-        $this->assertArrayNotHasKey('custody_account_id', app(\App\Services\SaleService::class)->normalizePayments([['method' => 'cash', 'amount' => 5, 'custody_account_id' => 1]], 5, null)[0]);
+        $this->assertArrayNotHasKey('custody_account_id', app(SaleService::class)->normalizePayments([['method' => 'cash', 'amount' => 5, 'custody_account_id' => 1]], 5, null)[0]);
     }
 
     public function test_web_screens_assign_deliver_and_settle(): void
@@ -165,7 +169,7 @@ class DeliveryDriversTest extends TestCase
         $o = $this->svc->place($this->store, ['name' => 'هند', 'phone' => '0551234567', 'fulfilment' => 'delivery', 'address' => 'حي الورود', 'items' => [['product_id' => $this->product->id, 'quantity' => 1]]]);
         $this->svc->accept($o, $this->owner);
         $this->svc->assign($o, $this->owner, $this->driver->id);
-        \Laravel\Sanctum\Sanctum::actingAs($this->driver);
+        Sanctum::actingAs($this->driver);
 
         $list = $this->getJson('/api/v1/deliveries')->assertOk();
         $this->assertSame($o->number, $list->json('data.0.number'));
@@ -187,7 +191,7 @@ class DeliveryDriversTest extends TestCase
         $other->update(['driver_id' => null]);
         $this->getJson("/api/v1/deliveries/{$other->public_id}")->assertNotFound();
         $this->app['auth']->forgetGuards();
-        \Laravel\Sanctum\Sanctum::actingAs(User::where('email', 'employee@sabeel.test')->first());
+        Sanctum::actingAs(User::where('email', 'employee@sabeel.test')->first());
         $this->getJson('/api/v1/deliveries')->assertForbidden();
     }
 
@@ -199,7 +203,7 @@ class DeliveryDriversTest extends TestCase
         $later = $this->outOrder();
         $first = $this->outOrder();
         $first->update(['out_at' => now()->subMinutes(30)]);
-        \Laravel\Sanctum\Sanctum::actingAs($this->driver);
+        Sanctum::actingAs($this->driver);
 
         $list = $this->getJson('/api/v1/deliveries')->assertOk();
         $this->assertSame([$first->id, $later->id, $waiting->id], collect($list->json('data'))->pluck('id')->all());

@@ -92,6 +92,31 @@ class VatFilingTest extends TestCase
         $this->actingAs(User::where('email', 'cashier@sabeel.test')->first())->get(route('accounting.vat'))->assertForbidden();
     }
 
+    /** BUG-4278: سداد سجّله طلب متزامن بعد أن حمّل هذا الطلب الإقرار يُحسب من الصف المقفول، فلا يتكرر السداد */
+    public function test_payment_recorded_by_a_concurrent_request_is_not_paid_again(): void
+    {
+        $svc = app(VatFiling::class);
+        $r = $svc->file($this->owner, 'quarterly', '2026-10-01', ['filed_on' => '2027-01-04']);
+        $stale = VatReturn::find($r->id); // كما حمّله طلب السداد الثاني من المسار
+        $bank = FinancialAccount::where('type', 'bank')->first();
+        $open = abs($r->booksNet());
+        $once = false;
+        VatReturn::retrieved(function (VatReturn $v) use (&$once, $svc, $bank, $open) {
+            if (! $once) {
+                $once = true; // الطلب الأول ينتهي من السداد قبل أن يقرأ هذا الإقرار
+                $svc->pay(VatReturn::find($v->id), $bank->id, $open, '2027-01-05', $this->owner, 'SADAD-1');
+            }
+        });
+
+        try {
+            $svc->pay($stale, $bank->id, $open, '2027-01-05', $this->owner, 'SADAD-2');
+            $this->fail('paid the return twice');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            // (السداد «المتزامن» هنا داخل معاملة هذا الطلب فيُلغى معه؛ في الواقع يُحفظ في طلبه، وقبل الإصلاح كان يُسجَّل السدادان)
+            $this->assertSame('الإقرار مسوّى بالكامل.', collect($e->errors())->flatten()->first());
+        }
+    }
+
     public function test_undo_restores_lock_and_removes_settlement(): void
     {
         $this->actingAs($this->owner)->post(route('accounting.vat.file'), ['frequency' => 'monthly', 'period_start' => '2026-11-01', 'filed_on' => '2027-01-02', 'lock' => 1])->assertSessionHasNoErrors();

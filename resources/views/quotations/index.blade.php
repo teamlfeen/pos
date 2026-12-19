@@ -4,7 +4,7 @@
     $tabs = ['open' => 'العروض المفتوحة', 'order_draft' => 'أوامر بيع مسودة', 'ordered' => 'أوامر البيع القائمة', 'invoiced' => 'المفوترة', 'expired' => 'منتهية الصلاحية', 'closed' => 'مرفوضة وملغاة', 'all' => 'الكل'];
 @endphp
 <x-layouts.app :title="__('عروض الأسعار وأوامر البيع')" :subtitle="__('عرض سعر يُرسل للعميل برابط أو PDF فيقبله من جواله، ثم يُؤكَّد أمرَ بيع يحجز الكمية في المستودع، ثم يتحول إلى فاتورة بالأسعار المتفق عليها.')">
-    <x-slot:actions><a href="{{ request()->fullUrlWithQuery(['export' => 'xlsx', 'page' => null]) }}" class="btn btn-ghost" title="{{ __('تصدير القائمة الحالية بالتصفية نفسها') }}">{{ __('تصدير Excel') }}</a><a href="{{ route('quotations.create', ['as' => 'order']) }}" class="btn btn-ghost">+ {{ __('أمر بيع جديد') }}</a><a href="{{ route('quotations.create') }}" class="btn btn-primary">+ {{ __('عرض سعر جديد') }}</a></x-slot:actions>
+    <x-slot:actions><a href="{{ request()->fullUrlWithQuery(['export' => 'xlsx', 'page' => null]) }}" class="btn btn-ghost" title="{{ __('تصدير القائمة الحالية بالتصفية نفسها') }}">{{ __('تصدير Excel') }}</a>@if (auth()->user()->canRoute('quotations.create'))<a href="{{ route('quotations.create', ['as' => 'order']) }}" class="btn btn-ghost">+ {{ __('أمر بيع جديد') }}</a><a href="{{ route('quotations.create') }}" class="btn btn-primary">+ {{ __('عرض سعر جديد') }}</a>@endif</x-slot:actions>
 
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <x-stat :label="__('قيمة العروض المفتوحة')" :value="$summary['open_value']" money :hint="__(':count عرض بانتظار العميل', ['count' => $counts['open']])" />
@@ -58,7 +58,7 @@
                     @endif</td>
                 </tr>
             @empty
-                <tr><td colspan="8" class="py-10 text-center text-slate-500">{{ __('لا توجد عروض هنا.') }} <a href="{{ route('quotations.create') }}" class="underline">{{ __('أنشئ عرض سعر') }}</a>.</td></tr>
+                <x-empty-row cols="8">{{ __('لا توجد عروض هنا') }}<x-slot:action>@if (auth()->user()->canRoute('quotations.create'))<a href="{{ route('quotations.create') }}" class="btn btn-primary">{{ __('أنشئ عرض سعر') }}</a>@endif</x-slot:action></x-empty-row>
             @endforelse
             </tbody>
         </table>

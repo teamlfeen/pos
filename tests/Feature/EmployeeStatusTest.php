@@ -43,7 +43,7 @@ class EmployeeStatusTest extends TestCase
     private function employee(array $attrs = []): Employee
     {
         return Employee::create($attrs + [
-            'establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->branch->id, 'code' => 'EMP-'.random_int(1000, 9999),
+            'establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->branch->id, 'code' => 'TST-'.uniqid(),
             'name' => 'موظف تجربة', 'nationality' => 'SA', 'hire_date' => '2026-01-01', 'basic_salary' => 6000, 'housing_allowance' => 0,
             'transport_allowance' => 0, 'other_allowance' => 0, 'shift_start' => '09:00', 'shift_end' => '17:00', 'weekly_off' => [5, 6],
         ]);

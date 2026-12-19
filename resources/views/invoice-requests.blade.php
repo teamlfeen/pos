@@ -7,7 +7,7 @@
         <x-stat :label="__('قيمة الفواتير الصادرة')" :value="$invoiced" money />
         <x-stat :label="__('مرفوض / ملغي')" :value="(int) ($counts['rejected'] ?? 0) + (int) ($counts['cancelled'] ?? 0)" :tone="($counts['rejected'] ?? 0) ? 'bad' : null" />
     </div>
-    <x-filter-bar :range="$range" :search="__('رقم الطلب')" :keep="['status' => request('status')]">
+    <x-filter-bar :range="$range" :search="__('ابحث برقم الطلب')" :keep="['status' => request('status')]">
         <div><label class="label !text-xs">{{ __('الصندوق') }}</label><select name="register" class="input !w-52"><option value="">{{ __('كل الصناديق') }}</option>@foreach ($registers as $reg)<option value="{{ $reg->id }}" @selected(request('register') == $reg->id)>{{ $reg->branch->name }} · {{ $reg->name }}</option>@endforeach</select></div>
         @can('sell')<div><label class="label !text-xs">{{ __('الموظف') }}</label><select name="requester" class="input !w-44"><option value="">{{ __('الكل') }}</option>@foreach ($requesters as $u)<option value="{{ $u->id }}" @selected(request('requester') == $u->id)>{{ $u->name }}</option>@endforeach</select></div>@endcan
     </x-filter-bar>
@@ -35,7 +35,7 @@
                         <td class="whitespace-nowrap">
                             @if ($r->status === 'pending')
                                 @can('sell')
-                                    <a class="btn btn-primary !px-3 !py-1" href="{{ route('pos', ['register' => $r->cash_register_id]) }}">{{ __('تحصيل') }}</a>
+                                    <a class="btn btn-primary !px-3 !py-1" href="{{ route('pos', ['register' => $r->cash_register_id, 'request' => $r->id]) }}">{{ __('تحصيل') }}</a>
                                     <form method="POST" action="{{ route('invoice-requests.reject', $r) }}" class="inline" onsubmit="const x=prompt('{{ __('سبب الرفض') }}');if(!x)return false;this.reason.value=x">@csrf<input type="hidden" name="reason"><button class="btn btn-ghost !px-3 !py-1">{{ __('رفض') }}</button></form>
                                 @endcan
                                 @if ($r->requested_by === auth()->id())
@@ -45,7 +45,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="7" class="py-6 text-center text-slate-500">{{ __('لا توجد طلبات.') }}</td></tr>
+                    <x-empty-row cols="7">{{ __('لا توجد طلبات.') }}</x-empty-row>
                 @endforelse
                 </tbody>
             </table>

@@ -9,6 +9,7 @@ use App\Models\TerminalTransaction;
 use App\Payments\Terminals\TerminalManager;
 use App\Payments\Terminals\TerminalPaymentService;
 use App\Payments\Terminals\TerminalResult;
+use App\Services\CustomerScreens;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -27,7 +28,7 @@ class TerminalBridgeController extends Controller
     public function start(Request $request, PaymentTerminal $terminal, TerminalManager $manager, TerminalPaymentService $payments): JsonResponse
     {
         $this->authorizeTerminal($request, $terminal);
-        abort_unless($manager->runsInBrowser($terminal), 422, __('هذا الجهاز لا يعمل عبر المتصفح.'));
+        abort_unless($manager->bridged($terminal), 422, __('هذا الجهاز لا يعمل عبر المتصفح.'));
 
         $data = $request->validate([
             'cash_register_id' => ['required', 'integer', Rule::exists('cash_registers', 'id')->where('branch_id', $terminal->branch_id)],
@@ -39,6 +40,10 @@ class TerminalBridgeController extends Controller
             throw ValidationException::withMessages(['amount' => __('الجهاز مخصص لصندوق آخر.')]);
         }
 
+        if ($manager->runsOnScreen($terminal)) {
+            $this->assertScreenReady($terminal, $register);
+        }
+
         $tx = $payments->start($terminal, $register, (float) $data['amount'], $request->user(),
             category: ($data['purpose'] ?? null) === 'deposit' ? 'deposit' : null);
 
@@ -46,56 +51,69 @@ class TerminalBridgeController extends Controller
             'uuid' => $tx->uuid,
             'amount' => (float) $tx->amount,
             'minor' => (int) round($tx->amount * 100), // بالهللة كما تطلبه الأجهزة
-            'reference' => substr(str_replace('-', '', $tx->uuid), 0, 12),
+            'reference' => $tx->reference(),
             'result_url' => route('terminals.bridge.result', $tx->uuid),
+            // شاشة العميل ترسل النتيجة بنفسها، ونقطة البيع تتابع الحالة وتستطيع الإلغاء قبل أن يبدأ العميل
+            'status_url' => route('terminals.bridge.status', $tx->uuid),
+            'cancel_url' => route('terminals.bridge.cancel', $tx->uuid),
             'terminal' => $manager->bridgeConfig($terminal),
         ]);
     }
 
-    public function result(Request $request, string $uuid, TerminalPaymentService $payments): JsonResponse
+    /** SoftPOS من خلف شاشة العميل: المزوّد مفعّل، وللصندوق شاشة متصلة الآن */
+    private function assertScreenReady(PaymentTerminal $terminal, CashRegister $register): void
+    {
+        if (! TerminalManager::softposReady($terminal->driver)) {
+            throw ValidationException::withMessages(['amount' => __('ربط «:name» لم يُفعَّل بعد على المنصة. استخدم جهاز شبكة آخر أو سجّل العملية يدويًا.', ['name' => __(TerminalManager::DRIVERS[$terminal->driver])])]);
+        }
+        $online = CustomerScreens::screens($register)
+            ->contains(fn ($p) => $p->last_seen_at && $p->last_seen_at->gte(now()->subSeconds((int) config('softpos.screen_online_seconds', 90))));
+        if (! $online) {
+            throw ValidationException::withMessages(['amount' => __('لا توجد شاشة عميل متصلة بهذا الصندوق. شغّل شاشة العميل أو اختر طريقة دفع أخرى.')]);
+        }
+    }
+
+    /** حالة العملية لنقطة البيع أثناء انتظار شاشة العميل */
+    public function status(Request $request, string $uuid): JsonResponse
+    {
+        $tx = $this->own($request, $uuid);
+
+        return $this->payload($tx);
+    }
+
+    /** إلغاء من نقطة البيع: قبل أن تبدأ شاشة العميل فقط، وبعدها يُلغى من الشاشة أو تطبيق المزوّد */
+    public function cancel(Request $request, string $uuid, TerminalPaymentService $payments): JsonResponse
+    {
+        $tx = $this->own($request, $uuid);
+        if ($tx->status === 'pending') {
+            if ($tx->screenClaimed()) {
+                return response()->json(['message' => __('بدأ العميل الدفع على شاشة العميل. انتظر النتيجة أو ألغِ من الشاشة.')] + $this->payload($tx)->getData(true), 409);
+            }
+            try {
+                $tx = $payments->complete($tx, new TerminalResult('cancelled', message: __('ألغاها الكاشير قبل الدفع.'), raw: ['via' => 'pos']));
+            } catch (InvalidArgumentException) {
+                $tx->refresh();
+            }
+        }
+
+        return $this->payload($tx);
+    }
+
+    private function own(Request $request, string $uuid): TerminalTransaction
     {
         $tx = TerminalTransaction::where('uuid', $uuid)->firstOrFail();
         $this->authorizeTerminal($request, $tx->terminal);
         abort_unless($tx->user_id === $request->user()->id, 403);
 
-        $data = $request->validate([
-            'status' => ['required', Rule::in(['approved', 'declined', 'cancelled', 'timeout', 'failed'])],
-            'rrn' => ['nullable', 'required_if:status,approved', 'string', 'max:20'],
-            'auth_code' => ['nullable', 'string', 'max:12'],
-            'card_scheme' => ['nullable', 'string', 'max:20'],
-            'masked_pan' => ['nullable', 'string', 'max:25'],
-            'response_code' => ['nullable', 'string', 'max:10'],
-            'message' => ['nullable', 'string', 'max:255'],
-            'amount' => ['nullable', 'numeric'],
-            'raw' => ['nullable', 'array'],
-        ], ['rrn.required_if' => __('لم يرجع الجهاز رقم العملية (RRN).')]);
+        return $tx;
+    }
 
-        if ($tx->status !== 'pending') {
-            return $this->payload($tx); // إعادة إرسال النتيجة نفسها بعد انقطاع لا تكرر الحركة
-        }
-        if ($tx->created_at->lt(now()->subMinutes(self::TTL_MINUTES))) {
-            $data = ['status' => 'timeout', 'message' => 'وصلت النتيجة بعد انتهاء مهلة العملية — راجع الجهاز وألغِ الخصم إن تم.', 'raw' => $data];
-        } elseif ($data['status'] === 'approved' && isset($data['amount']) && abs((float) $data['amount'] - (float) $tx->amount) > 0.004) {
-            // الجهاز خصم مبلغًا غير المطلوب: لا نسجلها مقبولة
-            $data = ['status' => 'failed', 'message' => 'المبلغ المخصوم في الجهاز ('.$data['amount'].') يختلف عن المطلوب.', 'raw' => $data];
-        }
+    public function result(Request $request, string $uuid, TerminalPaymentService $payments): JsonResponse
+    {
+        $tx = $this->own($request, $uuid);
+        $data = $request->validate(TerminalPaymentService::RESULT_RULES, ['rrn.required_if' => __('لم يرجع الجهاز رقم العملية (RRN).')]);
 
-        try {
-            $tx = $payments->complete($tx, new TerminalResult(
-                $data['status'],
-                rrn: $data['rrn'] ?? null,
-                authCode: $data['auth_code'] ?? null,
-                cardScheme: isset($data['card_scheme']) ? strtolower($data['card_scheme']) : null,
-                maskedPan: $data['masked_pan'] ?? null,
-                responseCode: $data['response_code'] ?? null,
-                message: $data['message'] ?? TerminalTransaction::STATUSES[$data['status']],
-                raw: ($data['raw'] ?? []) + ['via' => 'browser'],
-            ));
-        } catch (InvalidArgumentException) {
-            $tx->refresh();
-        }
-
-        return $this->payload($tx);
+        return $this->payload($payments->bridgeResult($tx, $data, 'browser', self::TTL_MINUTES));
     }
 
     private function payload(TerminalTransaction $tx): JsonResponse
@@ -107,6 +125,7 @@ class TerminalBridgeController extends Controller
             'rrn' => $tx->rrn,
             'auth_code' => $tx->auth_code,
             'message' => $tx->message,
+            'claimed' => $tx->screenClaimed(),
         ]);
     }
 

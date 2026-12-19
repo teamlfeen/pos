@@ -126,4 +126,24 @@ class PosSalesOrderTest extends TestCase
         $this->post(route('quotations.cancel', $q));
         $this->close($q, [['product_id' => $this->a->id, 'quantity' => 1]])->assertStatus(422)->assertJsonValidationErrors('quotation');
     }
+
+    public function test_cancel_racing_the_invoice_does_not_mark_an_invoiced_order_cancelled(): void
+    {
+        $q = $this->order();
+        // الفوترة في طلب آخر تنتهي بينما الإلغاء ينتظر قفل الأمر: الإلغاء يقرأ الأمر بعدها فيرفض
+        $done = false;
+        DB::beforeExecuting(function (string $sql) use ($q, &$done) {
+            if (! $done && str_starts_with(strtolower($sql), 'select') && str_contains($sql, 'quotations')) {
+                $done = true;
+                DB::table('quotations')->where('id', $q->id)->update(['status' => 'invoiced']);
+            }
+        });
+        try {
+            app(\App\Services\QuotationService::class)->cancel($q, 'race');
+            $this->fail('cancelled an invoiced order');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertArrayHasKey('quotation', $e->errors());
+        }
+        $this->assertTrue($done);
+    }
 }

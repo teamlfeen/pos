@@ -6,11 +6,14 @@ use App\Models\CashRegister;
 use App\Models\Invoice;
 use App\Models\Product;
 use App\Models\User;
+use App\Support\InvoiceTerms;
+use App\Support\LogoBackground;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 /** شعار المنشأة ورسالة التذييل في الفاتورة، والفاتورة بلا ضريبة لمنشأة بلا رقم ضريبي، ومشاركة PDF */
@@ -20,7 +23,7 @@ class InvoiceBrandingTest extends TestCase
 
     private User $owner;
 
-    private function sell(): \Illuminate\Testing\TestResponse
+    private function sell(): TestResponse
     {
         $register = CashRegister::whereHas('openSession')->first();
         $product = Product::where('type', 'stock')->where('track_batches', false)->where('track_serials', false)->first();
@@ -76,7 +79,7 @@ class InvoiceBrandingTest extends TestCase
         foreach (['a4' => 40, '80' => 25, '58' => 12] as $f => $mm) {
             $this->put(route('print-templates.standard', $f), ['logo_size' => $mm])->assertRedirect();
         }
-        $this->assertSame(['a4' => 40, '80' => 25, '58' => 12], \App\Support\InvoiceTerms::for($this->owner->establishment->fresh())['logo_size']);
+        $this->assertSame(['a4' => 40, '80' => 25, '58' => 12], InvoiceTerms::for($this->owner->establishment->fresh())['logo_size']);
 
         $invoice = Invoice::findOrFail($this->sell()->json('id'));
         $this->get(route('invoices.print', [$invoice, 'format' => 'a4']))->assertSee('max-height: 40mm', false);
@@ -135,24 +138,24 @@ class InvoiceBrandingTest extends TestCase
         $this->assertStringStartsWith('%PDF', $this->get(route('invoices.public.pdf', $invoice->public_token))->assertOk()->getContent());
     }
 
-    public function test_logo_background_becomes_transparent_but_inner_white_stays(): void
+    public function test_logo_background_and_inner_holes_become_transparent(): void
     {
-        // شعار: خلفية بيضاء، ومربع أسود في الوسط بداخله نقطة بيضاء (تبقى معتمة لأنها غير متصلة بالحواف)
+        // شعار: خلفية بيضاء، ومربع أسود في الوسط بداخله فتحة بيضاء (تصير شفافة مثل الخلفية، طلب حسن 30/11)
         $img = imagecreatetruecolor(40, 40);
         imagefill($img, 0, 0, imagecolorallocate($img, 255, 255, 255));
         imagefilledrectangle($img, 10, 10, 29, 29, imagecolorallocate($img, 0, 0, 0));
         imagefilledrectangle($img, 18, 18, 21, 21, imagecolorallocate($img, 255, 255, 255));
         ob_start();
         imagepng($img);
-        $png = \App\Support\LogoBackground::clear((string) ob_get_clean());
+        $png = LogoBackground::clear((string) ob_get_clean());
 
         $out = imagecreatefromstring($png);
         $alpha = fn ($x, $y) => imagecolorat($out, $x, $y) >> 24 & 127;
         $this->assertSame(127, $alpha(0, 0));
         $this->assertSame(0, $alpha(12, 12));
-        $this->assertSame(0, $alpha(19, 19));
+        $this->assertSame(127, $alpha(19, 19));
         // خلفية شفافة أصلًا: لا تغيير
-        $this->assertNull(\App\Support\LogoBackground::clear($png));
+        $this->assertNull(LogoBackground::clear($png));
     }
 
     public function test_invoice_header_has_no_payment_status_pill_and_thermal_no_duplicate_number(): void
@@ -173,7 +176,7 @@ class InvoiceBrandingTest extends TestCase
         foreach ($places as $f => [$logo, $footer]) {
             $this->put(route('print-templates.standard', $f), ['logo_place' => $logo, 'footer_place' => $footer])->assertRedirect();
         }
-        $terms = \App\Support\InvoiceTerms::for($this->owner->establishment->fresh());
+        $terms = InvoiceTerms::for($this->owner->establishment->fresh());
         $this->assertSame(['a4' => 'start', '80' => 'none', '58' => 'bottom'], $terms['logo_place']);
         $this->assertSame(['a4' => 'top', '80' => 'none', '58' => 'bottom'], $terms['footer_place']);
         $this->assertSame('رسالة التذييل للاختبار', $terms['footer'], 'حفظ المحتوى لا يمسح شكل القوالب ولا العكس');

@@ -51,7 +51,8 @@ class HrSamplesTest extends TestCase
             'work_order' => ['WO-2026-00042', 'شركة الأفق التجارية', 'استبدال الشاشة بقطعة أصلية'],
         ];
         foreach ($expect as $doc => $strings) {
-            $res = $this->actingAs($this->owner)->get(route('print-templates.sample', [$doc, 'a4']))->assertOk()->assertSee('class="pb-logo"', false);
+            // أوراق أمر الشغل برأسها الخاص (WorkOrderPrint): الشعار في الرأس
+            $res = $this->actingAs($this->owner)->get(route('print-templates.sample', [$doc, 'a4']))->assertOk()->assertSee($doc === 'work_order' ? 'src="data:image/png;base64' : 'class="pb-logo"', false);
             foreach ($strings as $str) {
                 $res->assertSee($str);
             }

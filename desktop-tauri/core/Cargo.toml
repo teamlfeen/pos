@@ -1,0 +1,14 @@
+[package]
+name = "lfeen-core"
+version = "2.0.0"
+edition = "2021"
+description = "LFEEN POS desktop decisions without a webview (license, navigation, printing, offline queue, updates): tested with cargo test"
+publish = false
+
+[dependencies]
+url = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+ed25519-dalek = "2"
+base64 = "0.22"

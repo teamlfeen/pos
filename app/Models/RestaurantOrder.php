@@ -3,9 +3,11 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
+use App\Services\MenuOrdering;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * طلب المطعم: يُفتح من نقطة البيع (طاولة أو سفري أو توصيل)، ويُرسل إلى المطبخ على دفعات،
@@ -28,7 +30,7 @@ class RestaurantOrder extends Model
 
     protected function casts(): array
     {
-        return ['items' => 'array', 'delivery' => 'array', 'total' => 'decimal:2', 'closed_at' => 'datetime', 'held' => 'boolean'];
+        return ['items' => 'array', 'delivery' => 'array', 'total' => 'decimal:2', 'closed_at' => 'datetime', 'release_at' => 'datetime', 'held' => 'boolean'];
     }
 
     /** @return array<string, 'before'|'after'> قاعدة الدفع لكل نوع طلب (establishments.settings.restaurant_pay) */
@@ -42,6 +44,30 @@ class RestaurantOrder extends Model
     public static function payFirst(Establishment $est, string $service): bool
     {
         return (self::payRules($est)[$service] ?? 'after') === 'before';
+    }
+
+    /** في الطلب أصناف أضافها النادل لم يرسلها الكاشير إلى المطبخ بعد (الإرسال اليدوي والطباعة الواحدة، TAS-2969) */
+    public function awaitsCashier(): bool
+    {
+        return ! $this->held && collect($this->items ?? [])->contains(fn ($i) => (float) $i['quantity'] - (float) ($i['sent'] ?? $i['quantity']) > 0.0005);
+    }
+
+    /** طلب المنيو المدفوع إلكترونيًا الذي أنشأ هذا الطلب (TAS-3389) */
+    /** طلب المنيو الذي أنشأ هذا الطلب (مدفوعًا أو لا) */
+    public function menuRequest(): HasOne
+    {
+        return $this->hasOne(TableRequest::class)->whereNotNull('service');
+    }
+
+    public function prepaidRequest(): HasOne
+    {
+        return $this->hasOne(TableRequest::class)->whereNotNull('paid_at');
+    }
+
+    /** مدفوع مسبقًا من المنيو وبانتظار التسليم (TAS-3398): الفاتورة تصدر عند تسليمه لا عند الدفع */
+    public function awaitsDelivery(): bool
+    {
+        return $this->status === 'open' && ! $this->invoice_id && $this->prepaidRequest !== null;
     }
 
     public function branch(): BelongsTo
@@ -67,6 +93,11 @@ class RestaurantOrder extends Model
     public function invoice(): BelongsTo
     {
         return $this->belongsTo(Invoice::class);
+    }
+
+    public function deliveryOrder(): BelongsTo
+    {
+        return $this->belongsTo(DeliveryOrder::class);
     }
 
     public function onlineOrder(): BelongsTo
@@ -106,6 +137,12 @@ class RestaurantOrder extends Model
     {
         $time = ($d['time'] ?? null) ? __('الاستلام :time', ['time' => $d['time']]) : null;
 
-        return collect([$d['name'] ?? null, $d['phone'] ?? null, $d['address'] ?? null, $time])->filter()->implode(' — ') ?: null;
+        $spot = ($d['spot'] ?? null) ? __('الموقف: :s', ['s' => $d['spot']]) : null;
+
+        $zone = ($d['zone'] ?? null) ? __('منطقة :z', ['z' => $d['zone']]) : null;
+
+        $gift = ($d['gift'] ?? null) ? MenuOrdering::giftText($d['gift']) : null;
+
+        return collect([$d['name'] ?? null, $d['phone'] ?? null, $d['car'] ?? null, $spot, $gift, $d['address'] ?? null, $d['landmark'] ?? null, $zone, $time])->filter()->implode(' — ') ?: null;
     }
 }

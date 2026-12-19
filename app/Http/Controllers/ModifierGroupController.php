@@ -5,9 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\Category;
 use App\Models\ModifierGroup;
 use App\Models\Product;
+use App\Support\ProductImage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -19,8 +22,10 @@ class ModifierGroupController extends Controller
         $est = $request->user()->establishment_id;
 
         return view('restaurant.modifiers', [
-            'groups' => ModifierGroup::with('options.product:id,public_id,name,unit')->withCount('products')->with('products:id,public_id,name')->where('establishment_id', $est)->orderBy('sort')->orderBy('id')->get(),
-            'products' => Product::query()->where(['establishment_id' => $est, 'is_active' => true, 'is_sellable' => true])->orderBy('name')->get(['id', 'public_id', 'name', 'category_id']),
+            'groups' => ModifierGroup::with(['options.product:id,public_id,name,unit', 'products' => fn ($q) => $q->whereNull('products.parent_id')->select('products.id', 'products.public_id', 'products.name')])
+                ->withCount(['products' => fn ($q) => $q->whereNull('products.parent_id')])->where('establishment_id', $est)->orderBy('sort')->orderBy('id')->get(),
+            // الصنف ذو الأحجام يظهر بأبيه وحده، فالإضافات تُربط بالأب وتنطبق على كل أحجامه (TAS-3404)
+            'products' => Product::linkable()->where(['establishment_id' => $est, 'is_active' => true, 'is_sellable' => true])->orderBy('name')->get(['id', 'public_id', 'name', 'category_id']),
             // المكونات التي يخصمها الخيار من المخزون: الأصناف المخزنية (ومنها الخامات غير المعروضة للبيع)
             'parts' => Product::query()->where(['establishment_id' => $est, 'is_active' => true, 'type' => 'stock'])->orderBy('name')->get(['id', 'public_id', 'name', 'unit']),
             'categories' => Category::query()->where('establishment_id', $est)->orderBy('name')->pluck('name', 'id'),
@@ -74,6 +79,8 @@ class ModifierGroupController extends Controller
             'options.*.is_default' => ['nullable', 'boolean'],
             'options.*.product_id' => ['nullable', 'integer'],
             'options.*.quantity' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'options.*.image' => ['nullable', 'image', 'max:6144'],
+            'options.*.remove_image' => ['nullable', 'boolean'],
             'products' => ['nullable', 'array'],
             'products.*' => ['integer'],
         ], [], ['name' => __('اسم المجموعة'), 'max_select' => __('أقصى عدد'), 'options' => __('الخيارات')]);
@@ -122,12 +129,27 @@ class ModifierGroupController extends Controller
             $row = ['name' => trim($o['name']), 'name_en' => trim((string) ($o['name_en'] ?? '')) ?: null, 'price' => round((float) ($o['price'] ?? 0), 2), 'product_id' => $part, 'quantity' => $part ? round((float) $o['quantity'], 4) : null,
                 'is_default' => ! empty($o['is_default']), 'sort' => $n + 1];
             $opt = ! empty($o['id']) ? $group->options()->find((int) $o['id']) : null;
+            // صورة الخيار (لون الباقة، التغليف…): الجديدة تحل محل القديمة، و«إزالة» تحذفها
+            if (($o['image'] ?? null) instanceof UploadedFile || ! empty($o['remove_image'])) {
+                $opt?->image && Storage::disk('local')->delete($opt->image);
+                $row['image'] = ($o['image'] ?? null) instanceof UploadedFile ? ProductImage::modifierOptionImage($group->establishment_id, $o['image']) : null;
+            }
             $opt ? $opt->update($row) : $opt = $group->options()->create($row);
             $keep[] = $opt->id;
         }
         $group->options()->whereNotIn('id', $keep)->delete();
-        $ids = Product::query()->where('establishment_id', $group->establishment_id)->whereIn('id', array_map('intval', $data['products'] ?? []))->pluck('id');
-        $group->products()->sync($ids);
+        // الصنف الأب يُربط مع كل أحجامه كما في نافذة الصنف (ProductController::syncModifierGroups)
+        $ids = Product::linkable()->where('establishment_id', $group->establishment_id)->whereIn('id', array_map('intval', $data['products'] ?? []))->pluck('id');
+        $group->products()->sync($ids->merge(Product::whereIn('parent_id', $ids)->pluck('id')));
+    }
+
+    /** صورة خيار للمتجر واللوحة (عامة مثل صور المنتجات، باسم عشوائي) */
+    public function image(string $file)
+    {
+        $path = 'modifier-options/'.$file;
+        abort_unless(Storage::disk('local')->exists($path), 404);
+
+        return response(Storage::disk('local')->get($path), 200, ['Content-Type' => 'image/webp', 'Cache-Control' => 'public, max-age=604800, immutable']);
     }
 
     private function own(Request $request, ModifierGroup $group): void

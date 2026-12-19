@@ -47,18 +47,18 @@
                     <span class="badge {{ $cls }} shrink-0">{{ __($label) }}</span>
                 </div>
                 <dl class="mt-3 space-y-1 text-xs text-slate-500">
-                    <div class="flex gap-2"><dt class="w-14 shrink-0">{{ __('على') }}</dt><dd class="line-clamp-2 text-slate-700 dark:text-slate-300">{{ $target ?: '—' }}</dd></div>
-                    <div class="flex gap-2"><dt class="w-14 shrink-0">{{ __('الفترة') }}</dt><dd class="tabular-nums">{{ $p->starts_at?->timezone($tz)->format('Y-m-d H:i') ?? __('من الآن') }} {{ app()->isLocale('en') ? '→' : '←' }} {{ $p->ends_at?->timezone($tz)->format('Y-m-d H:i') ?? __('مفتوح') }}</dd></div>
+                    <div class="flex gap-2"><dt class="min-w-14 shrink-0">{{ __('على') }}</dt><dd class="line-clamp-2 text-slate-700 dark:text-slate-300">{{ $target ?: '—' }}</dd></div>
+                    <div class="flex gap-2"><dt class="min-w-14 shrink-0">{{ __('الفترة') }}</dt><dd class="tabular-nums">{{ $p->starts_at?->timezone($tz)->format('Y-m-d H:i') ?? __('من الآن') }} {{ app()->isLocale('en') ? '→' : '←' }} {{ $p->ends_at?->timezone($tz)->format('Y-m-d H:i') ?? __('مفتوح') }}</dd></div>
                     @if ($p->weekdays || $p->time_from)
-                        <div class="flex gap-2"><dt class="w-14 shrink-0">{{ __('التوقيت') }}</dt><dd>{{ $p->weekdays ? collect($p->weekdays)->sort()->map(fn ($d) => __(Promotion::WEEKDAYS[$d]))->join(app()->isLocale('en') ? ', ' : '، ') : __('كل الأيام') }}@if ($p->time_from) · <span class="tabular-nums" dir="ltr">{{ substr($p->time_from, 0, 5) }}–{{ substr($p->time_to, 0, 5) }}</span>@endif</dd></div>
+                        <div class="flex gap-2"><dt class="min-w-14 shrink-0">{{ __('التوقيت') }}</dt><dd>{{ $p->weekdays ? collect($p->weekdays)->sort()->map(fn ($d) => __(Promotion::WEEKDAYS[$d]))->join(app()->isLocale('en') ? ', ' : '، ') : __('كل الأيام') }}@if ($p->time_from) · <span class="tabular-nums" dir="ltr">{{ substr($p->time_from, 0, 5) }}–{{ substr($p->time_to, 0, 5) }}</span>@endif</dd></div>
                     @endif
                     @if ($p->max_uses !== null)
-                        <div class="flex gap-2"><dt class="w-14 shrink-0">{{ __('الاستخدام') }}</dt><dd class="tabular-nums">{{ __(':used من :max (المتبقي :left)', ['used' => $p->uses_count, 'max' => $p->max_uses, 'left' => $p->remainingUses()]) }}</dd></div>
+                        <div class="flex gap-2"><dt class="min-w-14 shrink-0">{{ __('الاستخدام') }}</dt><dd class="tabular-nums">{{ __(':used من :max (المتبقي :left)', ['used' => $p->uses_count, 'max' => $p->max_uses, 'left' => $p->remainingUses()]) }}</dd></div>
                     @endif
-                    <div class="flex gap-2"><dt class="w-14 shrink-0">{{ __('الفروع') }}</dt><dd>{{ $p->branch_ids ? $branches->whereIn('id', $p->branch_ids)->pluck('name')->join('، ') : __('كل الفروع') }}</dd></div>
+                    <div class="flex gap-2"><dt class="min-w-14 shrink-0">{{ __('الفروع') }}</dt><dd>{{ $p->branch_ids ? $branches->whereIn('id', $p->branch_ids)->pluck('name')->join('، ') : __('كل الفروع') }}</dd></div>
                 </dl>
                 <div class="mt-auto flex items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs dark:border-slate-800" style="margin-top: 1rem">
-                    <span class="tabular-nums text-slate-500">{{ $u ? __(':count فاتورة · خصم :amount', ['count' => $u->invoices, 'amount' => $f($u->discount)]) : __('لم يُستخدم بعد') }}</span>
+                    <span class="tabular-nums text-slate-500">{{ $u ? trans_choice(':count فاتورة · خصم :amount', $u->invoices, ['amount' => $f($u->discount)]) : __('لم يُستخدم بعد') }}</span>
                     <span class="flex gap-1">
                         <button type="button" class="btn btn-ghost !px-3 !py-1 text-xs" onclick="openForm('dlg-promo', {{ json_encode($values, JSON_UNESCAPED_UNICODE) }}, '{{ route('promotions.update', $p) }}')">{{ __('تعديل') }}</button>
                         <form method="POST" action="{{ route('promotions.toggle', $p) }}">@csrf<button class="btn btn-ghost !px-3 !py-1 text-xs">{{ $p->is_active ? __('إيقاف') : __('تفعيل') }}</button></form>
@@ -76,7 +76,7 @@
         <div><label class="label">{{ __('طريقة التطبيق') }}</label><select name="apply" class="input" data-on-open onchange="promoApply(this.value)"><option value="auto">{{ __('تلقائي على كل بيع') }}</option><option value="code">{{ __('بكود خصم يُدخله الكاشير أو العميل') }}</option></select></div>
         <div data-a="code" class="hidden"><label class="label">{{ __('كود الخصم') }}</label><div class="flex gap-2"><input name="code" class="input font-mono uppercase tracking-wider" dir="ltr" maxlength="40" pattern="[A-Za-z0-9_\-]+" placeholder="WINTER25" title="{{ __('حروف إنجليزية وأرقام و - و _ فقط') }}"><button type="button" class="btn btn-ghost shrink-0" onclick="promoCodeGen()">{{ __('توليد') }}</button></div></div>
         <div><label class="label">{{ __('حد الاستخدام (اختياري)') }}</label><input name="max_uses" type="number" min="1" step="1" class="input" dir="ltr" placeholder="{{ __('بلا حد') }}"><p class="mt-1 text-xs text-slate-500">{{ __('عدد الفواتير والطلبات التي يُطبَّق عليها العرض، ثم يتوقف.') }}</p></div>
-        <div><label class="label">{{ __('نوع العرض') }}</label><select name="type" class="input" data-on-open onchange="promoType(this.value)">@foreach (Promotion::TYPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+        <div><label class="label">{{ __('نوع العرض') }}</label><select required name="type" class="input" data-on-open onchange="promoType(this.value)">@foreach (Promotion::TYPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
         <div data-t="value"><label class="label" id="valLabel">{{ __('القيمة') }}</label><input name="value" type="number" step="0.01" min="0" class="input" dir="ltr"></div>
         <div data-t="bxgy" class="hidden grid grid-cols-3 gap-2 sm:col-span-2">
             <div><label class="label">{{ __('اشترِ (X)') }}</label><input name="buy_qty" type="number" min="1" class="input" dir="ltr"></div>
@@ -85,7 +85,7 @@
         </div>
         <div data-t="value"><label class="label">{{ __('أقل كمية (اختياري)') }}</label><input name="min_qty" type="number" step="any" min="0" class="input" dir="ltr" placeholder="{{ __('بالوحدة الأساسية') }}"></div>
         <div class="fd-sec">{{ __('الأصناف') }}</div>
-        <div><label class="label">{{ __('ينطبق على') }}</label><select name="scope" class="input" data-on-open onchange="promoScope(this.value)">@foreach (Promotion::SCOPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+        <div><label class="label">{{ __('ينطبق على') }}</label><select required name="scope" class="input" data-on-open onchange="promoScope(this.value)">@foreach (Promotion::SCOPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
         <div data-s="categories" class="hidden sm:col-span-2"><label class="label">{{ __('التصنيفات') }}</label><div class="flex flex-wrap gap-2">@foreach ($categories as $c)<label class="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1 text-sm dark:border-slate-700"><input type="checkbox" name="category_ids[]" value="{{ $c->id }}"> {{ $c->name }}</label>@endforeach</div></div>
         <div data-s="products" class="sm:col-span-2">
             <label class="label">{{ __('الأصناف') }}</label>

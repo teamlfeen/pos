@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -160,7 +161,7 @@ class OrgDocumentController extends Controller
         }
         $existing = $document && ! $renewing ? $document->files()->count() : 0;
         if ($existing + count($request->file('files', [])) > self::MAX_FILES) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['files' => __('الحد :max مرفقات لكل وثيقة.', ['max' => self::MAX_FILES])]);
+            throw ValidationException::withMessages(['files' => __('الحد :max مرفقات لكل وثيقة.', ['max' => self::MAX_FILES])]);
         }
 
         return $data;
@@ -181,6 +182,6 @@ class OrgDocumentController extends Controller
 
     private function back(string $status): RedirectResponse
     {
-        return redirect(route(self::BACK).'#tab-documents')->with('status', $status);
+        return redirect(route(self::BACK).'#documents')->with('status', $status);
     }
 }

@@ -2,6 +2,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+    @include('partials.pd-frame')
 <meta charset="utf-8">
     @include('partials.print-fonts')
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -201,5 +202,6 @@
     </table>
     @include('partials.print-brand', ['doc' => 'quotation', 'part' => 'bottom'])
 </div>
+@if (! empty($public) && ! $forPdf)<x-made-with-lfeen :est="$est" plain />@endif
 </body>
 </html>

@@ -20,17 +20,24 @@ class OnlineOrder extends Model
         'out_for_delivery' => 'مع المندوب',
         'completed' => 'مكتمل',
         'cancelled' => 'ملغي',
+        'preorder' => 'طلب مسبق', // ينتظر وصول المنتج (TAS-2878)
+        'pending_payment' => 'بانتظار الدفع', // لا يصل التاجر حتى يتأكد الدفع الإلكتروني (TAS-2771)
+        'unpaid' => 'لم يكتمل الدفع',
     ];
 
     public const TONES = [
         'new' => 'badge badge-warn', 'accepted' => 'badge', 'ready' => 'badge badge-good',
         'out_for_delivery' => 'badge', 'completed' => 'badge badge-good', 'cancelled' => 'badge badge-bad',
+        'pending_payment' => 'badge badge-warn', 'unpaid' => 'badge', 'preorder' => 'badge',
     ];
 
-    public const FULFILMENTS = ['pickup' => 'استلام من الفرع', 'delivery' => 'توصيل'];
+    public const FULFILMENTS = ['pickup' => 'استلام من الفرع', 'delivery' => 'توصيل', 'digital' => 'تسليم رقمي'];
 
     /** الحالات اللي تحجز المخزون (مقبولة وما انفوترت) */
     public const HOLDING = ['accepted', 'ready', 'out_for_delivery'];
+
+    /** طلبات لم يكتمل دفعها الإلكتروني: لا تظهر للتاجر ولا في التقارير */
+    public const UNPAID = ['pending_payment', 'unpaid'];
 
     protected $guarded = ['id'];
 
@@ -39,16 +46,57 @@ class OnlineOrder extends Model
         static::creating(function (OnlineOrder $order) {
             $order->public_token ??= Str::random(40);
         });
+        // وصول الشحنة (BUG-4247): من التتبع الآلي أو إشعار الشركة أو التحديث اليدوي، يُسجَّل وقت التوصيل مرة واحدة
+        static::saving(function (OnlineOrder $order) {
+            if ($order->shipping_carrier_id && $order->isDirty('shipment_status') && $order->shipment_status === 'delivered' && ! $order->delivered_at) {
+                // وقت آخر حدث في سجل الشحنة (حدث التسليم لدى الشركة)، وإلا وقت معرفتنا به
+                $last = collect($order->shipment_events ?? [])->pluck('at')->filter()->map(function ($at) {
+                    try {
+                        return \Illuminate\Support\Carbon::parse($at);
+                    } catch (\Throwable) {
+                        return null;
+                    }
+                })->filter(fn ($at) => $at && ! $at->isFuture())->max();
+                $order->delivered_at = $last ?? now();
+            }
+        });
     }
 
     protected function casts(): array
     {
         return [
-            'subtotal' => 'decimal:2', 'delivery_fee' => 'decimal:2', 'total' => 'decimal:2', 'paid_online' => 'boolean',
+            'subtotal' => 'decimal:2', 'delivery_fee' => 'decimal:2', 'total' => 'decimal:2', 'paid_online' => 'boolean', 'holds_stock' => 'boolean',
             'assigned_at' => 'datetime', 'delivered_at' => 'datetime', 'settled_at' => 'datetime', 'collected_amount' => 'decimal:2',
-            'lat' => 'float', 'lng' => 'float',
-            'accepted_at' => 'datetime', 'ready_at' => 'datetime', 'out_at' => 'datetime', 'arrived_at' => 'datetime', 'completed_at' => 'datetime', 'cancelled_at' => 'datetime',
+            'pickup_split' => 'boolean', 'lat' => 'float', 'lng' => 'float', 'weight' => 'float', 'shipment_events' => 'array', 'address_meta' => 'array', 'shipped_at' => 'datetime', 'tracked_at' => 'datetime',
+            'accepted_at' => 'datetime', 'ready_at' => 'datetime', 'out_at' => 'datetime', 'arrived_at' => 'datetime', 'completed_at' => 'datetime', 'cancelled_at' => 'datetime', 'removed_items' => 'array', 'customer_notes' => 'array', 'gift' => 'array', 'deliver_on' => 'date',
+            'preorder' => 'boolean', 'preorder_eta' => 'date', 'pay_amount' => 'decimal:2', 'balance_used' => 'decimal:2', 'preorder_arrived_at' => 'datetime',
         ];
+    }
+
+    public function carrier(): BelongsTo
+    {
+        return $this->belongsTo(ShippingCarrier::class, 'shipping_carrier_id');
+    }
+
+    /** الحالة للعرض: «مع شركة الشحن» بدل «مع المندوب» للطلب المشحون، و«تم التوصيل» حين تصل شحنته قبل الفاتورة */
+    public function statusLabel(): string
+    {
+        if ($this->stage() === 'delivered') {
+            return __('تم التوصيل');
+        }
+
+        return $this->status === 'out_for_delivery' && $this->shipping_carrier_id ? __('مع شركة الشحن') : __(self::STATUSES[$this->status] ?? (string) $this->status);
+    }
+
+    /** المرحلة في خط الحالة: الطلب المشحون الذي وصلت شحنته (BUG-4247) في «تم التوصيل» حتى تصدر فاتورته */
+    public function stage(): string
+    {
+        return $this->status === 'out_for_delivery' && $this->shipping_carrier_id && $this->delivered_at ? 'delivered' : (string) $this->status;
+    }
+
+    public function trackingUrl(): ?string
+    {
+        return $this->awb && $this->carrier ? \App\Shipping\Carriers::driver($this->carrier)->trackingUrl($this->awb) : null;
     }
 
     public function hasPin(): bool
@@ -88,7 +136,7 @@ class OnlineOrder extends Model
     /** مع المندوب وتعدّى مدة المنطقة */
     public function isLate(): bool
     {
-        return $this->status === 'out_for_delivery' && $this->out_at && $this->eta_minutes && $this->out_at->copy()->addMinutes($this->eta_minutes)->isPast();
+        return $this->stage() === 'out_for_delivery' && $this->out_at && $this->eta_minutes && $this->out_at->copy()->addMinutes($this->eta_minutes)->isPast();
     }
 
     /** رسالة واتساب جاهزة من المندوب للعميل لما يوصل */
@@ -122,6 +170,21 @@ class OnlineOrder extends Model
         return $this->belongsTo(Party::class);
     }
 
+    public function payment(): BelongsTo
+    {
+        return $this->belongsTo(OnlinePayment::class, 'online_payment_id');
+    }
+
+    /** طريقة الدفع للعرض: عند الاستلام، أو الإلكترونية (البطاقات البنكية، تابي، تمارا) */
+    public function paymentLabel(): string
+    {
+        if ($this->payment_method === 'lfeen_pay') {
+            return 'LFEEN Pay';
+        }
+
+        return $this->payment_method ? __(\App\Services\StorePayments::METHODS[$this->payment_method][0] ?? $this->payment_method) : __('الدفع عند الاستلام');
+    }
+
     public function invoice(): BelongsTo
     {
         return $this->belongsTo(Invoice::class);
@@ -148,9 +211,45 @@ class OnlineOrder extends Model
         return $this->belongsTo(User::class, 'processed_by');
     }
 
+    /** روابط LFEEN Pay للطلب (TAS-2824) */
+    public function payRequests(): HasMany
+    {
+        return $this->hasMany(PayRequest::class);
+    }
+
+    /** ملفات وروابط سُلِّمت للعميل (TAS-2928) */
+    public function deliverables(): HasMany
+    {
+        return $this->hasMany(OrderDeliverable::class)->orderBy('id');
+    }
+
     public function items(): HasMany
     {
         return $this->hasMany(OnlineOrderItem::class);
+    }
+
+    /** ما يُدفع إلكترونيًا عند الطلب: العربون في الطلب المسبق (TAS-2878)، وإلا الإجمالي */
+    public function payNow(): float
+    {
+        return $this->pay_amount !== null ? (float) $this->pay_amount : (float) $this->total;
+    }
+
+    /** المدفوع إلكترونيًا مسبقًا */
+    public function prepaid(): float
+    {
+        return $this->paid_online ? min((float) $this->total, $this->payNow()) : 0.0;
+    }
+
+    /** ما يُحصَّل عند الاستلام: بعد المدفوع إلكترونيًا والمحجوز من الرصيد المدفوع مسبقًا (TAS-3372) */
+    public function dueOnDelivery(): float
+    {
+        return round(max(0, (float) $this->total - $this->prepaid() - (float) $this->balance_used), 2);
+    }
+
+    /** دُفع كله قبل التسليم: إلكترونيًا أو من الرصيد أو بهما */
+    public function settledUpfront(): bool
+    {
+        return ($this->paid_online || (float) $this->balance_used > 0) && $this->dueOnDelivery() <= 0;
     }
 
     public function isOpen(): bool
@@ -161,11 +260,25 @@ class OnlineOrder extends Model
     /** خطوات التتبع للعميل: [المفتاح، العنوان، الوقت] حسب طريقة الاستلام */
     public function timeline(): array
     {
-        $steps = [['new', __('استلمنا طلبك'), $this->created_at], ['accepted', __('قيد التجهيز'), $this->accepted_at], ['ready', $this->fulfilment === 'delivery' ? __('جاهز للتوصيل') : __('جاهز للاستلام'), $this->ready_at]];
+        // التسليم الرقمي أو عن بُعد (BUG-4238): لا استلام ولا توصيل، فالخطوات تنفيذ ثم تسليم في صفحة الطلب
+        $remote = $this->fulfilment === 'digital';
+        $steps = [['new', __('استلمنا طلبك'), $this->created_at], ['accepted', $remote ? __('قيد التنفيذ') : __('قيد التجهيز'), $this->accepted_at],
+            ['ready', $remote ? __('جاهز للتسليم') : ($this->fulfilment === 'delivery' ? __('جاهز للتوصيل') : __('جاهز للاستلام')), $this->ready_at]];
         if ($this->fulfilment === 'delivery') {
-            $steps[] = ['out_for_delivery', __('مع المندوب'), $this->out_at];
+            $steps[] = ['out_for_delivery', $this->shipping_carrier_id ? __('مع شركة الشحن') : __('مع المندوب'), $this->out_at];
         }
-        $steps[] = ['completed', $this->fulfilment === 'delivery' ? __('تم التوصيل') : __('تم الاستلام'), $this->completed_at];
+        if ($this->fulfilment === 'delivery' && $this->shipping_carrier_id) {
+            // المشحون: وصول الشحنة خطوة، وإغلاق الطلب بالفاتورة بعد أن تحوّل الشركة المبلغ خطوة أخرى (BUG-4247)
+            $steps[] = ['delivered', __('تم التوصيل'), $this->delivered_at];
+            $steps[] = ['completed', __('اكتمل الطلب'), $this->completed_at];
+        } else {
+            $steps[] = ['completed', $remote ? __('تم التسليم') : ($this->fulfilment === 'delivery' ? __('تم التوصيل') : __('تم الاستلام')), $this->completed_at];
+        }
+        // الطلب المسبق (TAS-2878): يبدأ بانتظار وصول المنتج
+        if ($this->preorder) {
+            $steps[0] = ['new', __('وصل المنتج'), $this->preorder_arrived_at];
+            array_unshift($steps, ['preorder', __('استلمنا طلبك المسبق'), $this->created_at]);
+        }
 
         return $steps;
     }
@@ -176,6 +289,6 @@ class OnlineOrder extends Model
         return $this->items->map(fn (OnlineOrderItem $i) => [
             'product_id' => $i->product_id, 'unit_id' => $i->product_unit_id, 'quantity' => (float) $i->quantity,
             'price' => (float) $i->price, 'discount' => (float) $i->discount,
-        ])->all();
+        ] + ($i->modifiers ? ['modifier_lines' => $i->modifiers] : []))->all();
     }
 }

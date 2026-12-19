@@ -2,7 +2,7 @@
 <x-layouts.app :title="__('نتيجة الدفع')" :subtitle="$payment->label()">
     @php
         $fmt = fn ($d) => $d?->timezone(config('app.display_timezone'))->format('Y-m-d');
-        $back = $payment->purpose === 'addon' ? route('addons.index') : route('subscription.show');
+        $back = match (true) { $payment->purpose === 'addon' => route('addons.index'), $payment->purpose === 'credits' => route('message-credits.show'), $payment->purpose === 'service' && $payment->serviceOrder => route('platform-services.show', $payment->serviceOrder), default => route('subscription.show') };
         $tone = ['paid' => 'good', 'pending' => 'warn', 'initiated' => 'warn'][$payment->status] ?? 'bad';
     @endphp
     @if (in_array($payment->status, ['pending', 'initiated'], true))<meta http-equiv="refresh" content="5">@endif
@@ -22,14 +22,22 @@
             </h2>
             <p class="mt-2 text-sm text-slate-500">
                 @if ($tone === 'good')
-                    @if ($payment->purpose === 'addon')
+                    @if ($payment->purpose === 'service')
+                        {{ __('وصل طلبك إلى فريق المنصة، ويصلك إشعار عند بدء التنفيذ وعند انتهائه.') }}
+                    @elseif ($payment->purpose === 'credits')
+                        {{ __('أُضيف :amount ريال إلى رصيد الرسائل.', ['amount' => number_format((float) $payment->credits, 2)]) }}
+                    @elseif ($payment->purpose === 'addon')
                         {{ __('فُعّلت الإضافة حتى :date.', ['date' => $fmt($addonSub?->ends_at)]) }}
                     @else
                         {{ __('اشتراكك فعال حتى :date.', ['date' => $fmt($sub?->ends_at)]) }}
                     @endif
                     @if ($payment->card){{ __('وحُفظت البطاقة للتجديد التلقائي.') }}@endif
                 @elseif ($tone === 'warn')
-                    {{ __('ننتظر تأكيد البنك، وتتحدث هذه الصفحة تلقائيًا. لا تدفع مرة أخرى.') }}
+                    @if (isset(\App\Payments\Bnpl::NAMES[$payment->provider]))
+                        {{ __('ننتظر تأكيد :provider، وتتحدث هذه الصفحة تلقائيًا. لا تدفع مرة أخرى.', ['provider' => __(\App\Payments\Bnpl::NAMES[$payment->provider])]) }}
+                    @else
+                        {{ __('ننتظر تأكيد البنك، وتتحدث هذه الصفحة تلقائيًا. لا تدفع مرة أخرى.') }}
+                    @endif
                 @else
                     {{ $reason ?? __('لم تكتمل عملية الدفع.') }} {{ __('لم يُخصم أي مبلغ.') }}
                 @endif
@@ -43,7 +51,7 @@
                 @endif
             </dl>
             <div class="mt-6 flex flex-wrap justify-center gap-2">
-                <a href="{{ $back }}" @class(['btn', 'btn-primary' => $tone !== 'bad', 'btn-ghost border border-slate-300 dark:border-slate-700' => $tone === 'bad'])>{{ $payment->purpose === 'addon' ? __('العودة إلى الإضافات') : __('العودة إلى الاشتراك') }}</a>
+                <a href="{{ $back }}" @class(['btn', 'btn-primary' => $tone !== 'bad', 'btn-ghost border border-slate-300 dark:border-slate-700' => $tone === 'bad'])>{{ match ($payment->purpose) { 'addon' => __('العودة إلى الإضافات'), 'credits' => __('العودة إلى رصيد الرسائل'), 'service' => __('العودة إلى الطلب'), default => __('العودة إلى الاشتراك') } }}</a>
                 @if ($tone === 'bad')<a href="{{ $back }}#pay" class="btn btn-primary">{{ __('حاول مرة أخرى') }}</a>@endif
             </div>
         </section>

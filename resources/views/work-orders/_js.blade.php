@@ -14,7 +14,7 @@
     // رسمة السيارة: النقر يضيف نقطة (نسبة مئوية من المنظر)، ولكل نقطة وصف وحذف، وتُرسل intake[damage][i][v|x|y|note]
     function woCar(el) {
         if (!el || el.dataset.ready) return; el.dataset.ready = 1;
-        const NS = 'http://www.w3.org/2000/svg', VIEWS = @json(collect(\App\Models\WorkOrder::VIEWS)->map(fn ($l) => __($l)));
+        const NS = 'http://www.w3.org/2000/svg', VIEWS = @json(collect(\App\Models\WorkOrder::VIEWS + \App\Models\WorkOrder::DEVICE_VIEWS)->map(fn ($l) => __($l)));
         let pts = JSON.parse(el.querySelector('[data-car-init]').textContent || '[]');
         const list = el.querySelector('[data-car-list]'), esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
         const draw = () => {
@@ -27,7 +27,7 @@
                     c.innerHTML = `<circle cx="${x}" cy="${y}" r="7" fill="currentColor" stroke="none"/><text x="${x}" y="${y + 3.2}" text-anchor="middle" font-size="9" font-weight="700" fill="#fff" stroke="none">${i + 1}</text>`;
                     g.append(c); });
             });
-            list.innerHTML = pts.map((p, i) => `<li class="flex items-center gap-2"><span class="grid size-6 shrink-0 place-items-center rounded-full bg-rose-600 text-xs font-bold text-white">${i + 1}</span><span class="w-14 shrink-0 text-xs text-slate-500">${esc(VIEWS[p.v])}</span>
+            list.innerHTML = pts.map((p, i) => `<li class="flex items-center gap-2"><span class="grid size-6 shrink-0 place-items-center rounded-full bg-rose-600 text-xs font-bold text-white">${i + 1}</span><span class="w-20 shrink-0 text-xs text-slate-500">${esc(VIEWS[p.v])}</span>
                 <input class="input !py-1 min-w-0 flex-1 text-sm" maxlength="120" name="intake[damage][${i}][note]" value="${esc(p.note)}" placeholder="${__('خدش، صدمة، كسر…')}" data-i="${i}">
                 <input type="hidden" name="intake[damage][${i}][v]" value="${p.v}"><input type="hidden" name="intake[damage][${i}][x]" value="${p.x}"><input type="hidden" name="intake[damage][${i}][y]" value="${p.y}">
                 <button type="button" class="text-slate-400 hover:text-rose-600" data-del="${i}" aria-label="${__('حذف')}">✕</button></li>`).join('');
@@ -95,5 +95,56 @@
         };
         (lines || []).forEach((l) => add(l));
         return {add, sum, clear: () => { box.innerHTML = ''; sum(); }};
+    }
+
+    // أمر التفصيل: حقول المقاس حسب القطعة (intake[measure][values][اسم المقاس])، والتفصيلات من خيارات القالب (اختيار أو كتابة)،
+    // ومقاسات العميل المحفوظة تُجلب عند اختياره وتملأ النموذج. setParty(publicId) من نافذة الأمر الجديد
+    function woTailor(root) {
+        if (!root || root.__tl) return root?.__tl;
+        const T = JSON.parse(root.querySelector('[data-tl-tpl]').textContent || '{}'), init = JSON.parse(root.querySelector('[data-tl-init]').textContent || '{}');
+        const $ = (s) => root.querySelector(s), tpl = $('[data-tl-template]'), fields = $('[data-tl-fields]'), styles = root.parentElement.querySelector('[data-tl-styles]');
+        const saved = $('[data-tl-saved]'), esc = (x) => String(x ?? '').replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+        let list = [], values = {...(init.measure?.values || {})}, chosen = {...(init.style || {})};
+        const read = () => fields.querySelectorAll('input[data-f]').forEach((i) => { if (i.value.trim() === '') delete values[i.dataset.f]; else values[i.dataset.f] = i.value.trim(); });
+        const readStyles = () => styles?.querySelectorAll('input[data-s]').forEach((i) => { chosen[i.dataset.s] = i.value.trim(); });
+        const draw = () => {
+            const t = T[tpl.value] || {fields: [], styles: []}, known = t.fields.map((f) => f.k);
+            // مقاسات محفوظة بأسماء ليست في القالب الحالي (بعد تعديله) تبقى ظاهرة حتى لا تضيع
+            const extra = Object.keys(values).filter((k) => !known.includes(k)).map((k) => ({k, l: k}));
+            fields.innerHTML = [...t.fields, ...extra].map((f, n) => `<label class="block min-w-0"><span class="label truncate" title="${esc(f.l)}">${esc(f.l)}</span>
+                <input class="input tabular-nums" dir="ltr" inputmode="decimal" maxlength="10" data-f="${esc(f.k)}" name="intake[measure][values][${esc(f.k)}]" value="${esc(values[f.k] ?? '')}" placeholder="${__('سم')}"></label>`).join('');
+            if (styles) styles.innerHTML = t.styles.length ? t.styles.map((s, n) => `<div class="min-w-0"><label class="label" for="${root.id || 'tl'}-s${n}">${esc(s.l)}</label>
+                <input id="${root.id || 'tl'}-s${n}" class="input" maxlength="60" list="${root.id || 'tl'}-sl${n}" data-s="${esc(s.k)}" name="intake[style][${esc(s.k)}]" value="${esc(chosen[s.k] ?? '')}" placeholder="${__('اختر أو اكتب')}">
+                <datalist id="${root.id || 'tl'}-sl${n}">${s.o.map((o) => `<option value="${esc(o.k)}">${o.l !== o.k ? esc(o.l) : ''}</option>`).join('')}</datalist></div>`).join('')
+                : `<p class="text-sm text-slate-500 sm:col-span-2">${__('لا خيارات تفصيل لهذه القطعة. اكتبها في «تفصيلات أخرى».')}</p>`;
+        };
+        root.id ||= 'tl' + Math.random().toString(36).slice(2, 7);
+        tpl.addEventListener('change', () => { read(); readStyles(); draw(); });
+        fields.addEventListener('input', read);
+        const fill = (m) => {
+            $('[data-tl-id]').value = m?.id ?? ''; $('[data-tl-person]').value = m?.person ?? ''; $('[data-tl-notes]').value = m?.notes ?? '';
+            values = {...(m?.measures || {})};
+            if (m && T[m.template]) tpl.value = m.template;
+            draw();
+        };
+        saved.addEventListener('change', () => fill(list.find((x) => String(x.id) === saved.value) || null));
+        const setParty = async (pid) => {
+            list = []; saved.innerHTML = `<option value="">${__('— مقاس جديد —')}</option>`;
+            $('[data-tl-saved-box]').hidden = $('[data-tl-save-box]').hidden = !pid;
+            $('[data-tl-save]').disabled = !pid;
+            if (!pid) return;
+            try {
+                const r = await fetch(root.dataset.url.replace('__P__', encodeURIComponent(pid)), {headers: {Accept: 'application/json'}});
+                list = r.ok ? await r.json() : [];
+            } catch { list = []; }
+            saved.insertAdjacentHTML('beforeend', list.map((x) => `<option value="${x.id}">${esc(x.title)} · ${esc(x.updated)}</option>`).join(''));
+            $('[data-tl-saved-box]').hidden = !list.length;
+            const cur = $('[data-tl-id]').value;
+            if (cur && list.some((x) => String(x.id) === cur)) saved.value = cur;
+        };
+        const reset = () => { values = {}; chosen = {}; tpl.selectedIndex = 0; $('[data-tl-id]').value = ''; saved.value = ''; draw(); };
+        draw();
+        setParty(root.dataset.party || '');
+        return (root.__tl = {setParty, reset});
     }
 </script>

@@ -208,6 +208,29 @@ class GiftCardsTest extends TestCase
         $this->assertSame('active', $card->fresh()->status);
         $this->assertBooks();
 
+        // شحن تزامن مع إلغاء البطاقة (مفقودة): الحالة تُقرأ بعد القفل، فلا تعود الملغاة نشطة ولا يُقبض مبلغ
+        $stale = GiftCard::find($card->id);
+        app(GiftCardService::class)->cancel($card->fresh(), $this->owner, 'بطاقة مفقودة');
+        $movements = CashMovement::count();
+        try {
+            app(GiftCardService::class)->topUp($stale, $this->register, ['amount' => 70, 'method' => 'cash'], $this->owner);
+            $this->fail('شُحنت بطاقة ملغاة');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertArrayHasKey('amount', $e->errors());
+        }
+        $this->assertSame('cancelled', $card->fresh()->status);
+        $this->assertEqualsWithDelta(0, (float) $card->fresh()->balance, 0.001);
+        $this->assertSame($movements, CashMovement::count());
+        $logs = DB::table('gift_card_transactions')->where('gift_card_id', $card->id)->count();
+        try {
+            app(GiftCardService::class)->cancel($stale, $this->owner, 'إلغاء مكرر');
+            $this->fail('أُلغيت البطاقة مرتين');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertArrayHasKey('note', $e->errors());
+        }
+        $this->assertSame($logs, DB::table('gift_card_transactions')->where('gift_card_id', $card->id)->count());
+        $this->assertBooks();
+
         $cashier = User::where('establishment_id', $this->owner->establishment_id)->where('role', '!=', 'owner')->whereHas('roleModel', fn ($q) => $q->where('name', 'كاشير'))->first();
         if ($cashier) {
             $this->actingAs($cashier)->post(route('gift-cards.promo'), ['amount' => 50, 'note' => 'x'])->assertForbidden();
@@ -261,6 +284,15 @@ class GiftCardsTest extends TestCase
         $this->get(route('gift-cards.print', [$card, 'format' => '80']))->assertOk()
             ->assertSeeInOrder(['<img class="logo" src="'.$logo.'"', 'سبيل', $est->name, __(GiftCard::TYPES[$card->type])], false);
         $this->get(route('gift-cards.print', [$card, 'format' => 'card', 'pdf' => 1]))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+
+        // أزرار المقاس في نافذة المعاينة: الثلاثة كلها، والمحدد هو المقاس المعروض فعلًا (لا «حراري 80» فوق البطاقة)
+        $bar = fn ($html) => preg_replace('/\s+/', ' ', $html);
+        $html = $bar($this->get(route('gift-cards.print', $card))->assertOk()->getContent());
+        $this->assertMatchesRegularExpression('/href="\?format=card" data-pd-format data-pd-active /', $html);
+        $this->assertDoesNotMatchRegularExpression('/href="\?format=80" data-pd-format data-pd-active /', $html);
+        $html = $bar($this->get(route('gift-cards.print', [$card, 'format' => '80']))->assertOk()->getContent());
+        $this->assertMatchesRegularExpression('/href="\?format=80" data-pd-format data-pd-active /', $html);
+        $this->assertDoesNotMatchRegularExpression('/href="\?format=card" data-pd-format data-pd-active /', $html);
     }
 
     public function test_monochrome_logo_is_white_on_the_black_face_and_colored_logo_keeps_its_chip(): void
@@ -295,5 +327,57 @@ class GiftCardsTest extends TestCase
         $this->get(route('gift-cards.print', $card))->assertOk()
             ->assertSee('<span class="chip"><img', false)->assertDontSee('class="flogo"', false);
         $this->get(route('gift-cards.print', [$card, 'format' => 'card', 'pdf' => 1]))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    }
+
+    public function test_expiry_reads_the_card_after_locking_it(): void
+    {
+        $spent = $this->sell(100, ['validity' => 'custom', 'expires_on' => '2026-12-31']);
+        $extended = $this->sell(100, ['validity' => 'custom', 'expires_on' => '2026-12-31']);
+        $this->assertSame('2026-12-31', $spent->expires_on->format('Y-m-d'));
+        Carbon::setTestNow(Carbon::parse('2027-01-02 09:00', config('app.display_timezone')));
+        // بعد أن قرأ أمر الانتهاء القائمة: سُدد 60 من بطاقة، ومُدّدت الأخرى (BUG-4349)
+        $done = [];
+        GiftCard::retrieved(function (GiftCard $card) use (&$done, $spent, $extended) {
+            if (isset($done[$card->id]) || $card->status !== 'active') {
+                return;
+            }
+            $done[$card->id] = true;
+            match ($card->id) {
+                $spent->id => DB::table('gift_cards')->where('id', $card->id)->update(['balance' => 40]),
+                $extended->id => DB::table('gift_cards')->where('id', $card->id)->update(['expires_on' => '2027-06-30']),
+                default => null,
+            };
+        });
+        $this->assertSame(1, app(GiftCardService::class)->expire());
+        $this->assertCount(2, $done);
+        $this->assertSame('expired', $spent->fresh()->status);
+        $this->assertEqualsWithDelta(-40, (float) $spent->transactions()->where('type', 'expire')->value('amount'), 0.001, 'الإيراد = الرصيد المتبقي فعلًا');
+        $this->assertSame('active', $extended->fresh()->status);
+        $this->assertEqualsWithDelta(100, (float) $extended->fresh()->balance, 0.001);
+    }
+
+    public function test_extend_refuses_a_card_expired_or_cancelled_meanwhile(): void
+    {
+        $card = $this->sell(100, ['validity' => 'custom', 'expires_on' => '2026-12-31']);
+        // نسخة الصفحة قديمة: أُلغيت البطاقة من جهاز آخر قبل «تمديد» (BUG-4349)
+        DB::table('gift_cards')->where('id', $card->id)->update(['status' => 'cancelled', 'balance' => 0]);
+        try {
+            app(GiftCardService::class)->extend($card, '2027-12-31', $this->owner);
+            $this->fail('مُدّدت بطاقة ملغاة');
+        } catch (\Illuminate\Validation\ValidationException) {
+            $this->assertSame('2026-12-31', $card->fresh()->expires_on->format('Y-m-d'));
+        }
+    }
+
+    public function test_action_dialogs_are_titled_by_their_action_not_add(): void
+    {
+        $card = $this->sell(100);
+        $this->actingAs($this->owner)->get(route('gift-cards.index'))->assertOk()
+            ->assertSee('data-fixed-title="بيع بطاقة هدية"', false)->assertSee('data-fixed-title="إصدار قسائم ترويجية"', false)
+            ->assertDontSee('إضافة بطاقة هدية')->assertDontSee('إضافة قسائم ترويجية');
+        $this->get(route('gift-cards.show', $card))->assertOk()
+            ->assertSee('data-fixed-title="إلغاء البطاقة"', false)->assertSee('data-fixed-title="تغيير تصميم البطاقة"', false)
+            ->assertSee('data-fixed-title="شحن رصيد"', false)->assertSee('data-fixed-title="تمديد الصلاحية"', false)
+            ->assertDontSee('إضافة إلغاء البطاقة')->assertDontSee('إضافة تصميم البطاقة')->assertDontSee('إضافة شحن رصيد');
     }
 }

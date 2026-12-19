@@ -1,4 +1,4 @@
-{{-- حقول الاستلام حسب النوع (data-k): السيارة (العداد والوقود)، والجهاز (رمز القفل)، والملحقات والحالة للكل.
+{{-- حقول الاستلام حسب النوع (data-k): السيارة (العداد والوقود)، والجهاز (رمز القفل)، والخياطة (المقاس والتفصيلات والقماش والبروفة)، والملحقات والحالة لغير الخياطة.
      عناصر مباشرة لشبكة النافذة/النموذج، و$in بيانات الاستلام الحالية، و$order الأمر (أو null للجديد) --}}
 @php
     $in = $in ?? [];
@@ -7,9 +7,9 @@
     $other = collect($acc)->reject(fn ($a) => in_array($a, $known, true))->join('، ');
     $fuelLabels = \App\Models\WorkOrder::FUEL;
 @endphp
-<div><label class="label" for="{{ $p }}-item"><span data-k="vehicle">{{ __('المركبة') }}</span><span data-k="device">{{ __('الجهاز') }}</span><span data-k="general">{{ __('الجهاز / المركبة') }}</span></label>
-    <input id="{{ $p }}-item" name="item" class="input" required maxlength="150" value="{{ $order?->item }}" data-ph-vehicle="{{ __('الشركة والطراز والسنة: تويوتا كامري 2020') }}" data-ph-device="{{ __('النوع والطراز: آيفون 13 برو') }}" data-ph-general="{{ __('مثال: مكيف سبليت، غسالة') }}"></div>
-<div><label class="label" for="{{ $p }}-id"><span data-k="vehicle">{{ __('رقم اللوحة') }}</span><span data-k="device">{{ __('الرقم التسلسلي / IMEI') }}</span><span data-k="general">{{ __('الرقم المميز') }}</span></label>
+<div><label class="label" for="{{ $p }}-item"><span data-k="vehicle">{{ __('المركبة') }}</span><span data-k="device">{{ __('الجهاز') }}</span><span data-k="tailoring">{{ __('القطعة') }}</span><span data-k="general">{{ __('الجهاز / المركبة') }}</span></label>
+    <input id="{{ $p }}-item" name="item" class="input" required maxlength="150" value="{{ $order?->item }}" data-ph-vehicle="{{ __('الشركة والطراز والسنة: تويوتا كامري 2020') }}" data-ph-device="{{ __('النوع والطراز: آيفون 13 برو') }}" data-ph-tailoring="{{ __('مثال: ثوبان شتويان، عباية') }}" data-ph-general="{{ __('مثال: مكيف سبليت، غسالة') }}"></div>
+<div data-k="vehicle device general"><label class="label" for="{{ $p }}-id"><span data-k="vehicle">{{ __('رقم اللوحة') }}</span><span data-k="device">{{ __('الرقم التسلسلي / IMEI') }}</span><span data-k="general">{{ __('الرقم المميز') }}</span></label>
     <input id="{{ $p }}-id" name="identifier" class="input" dir="auto" maxlength="60" value="{{ $order?->identifier }}"></div>
 <div data-k="vehicle"><label class="label" for="{{ $p }}-odo">{{ __('قراءة العداد (كم)') }}</label><input id="{{ $p }}-odo" name="intake[odometer]" type="number" min="0" max="9999999" step="1" class="input tabular-nums" dir="ltr" value="{{ $in['odometer'] ?? '' }}"></div>
 <div data-k="vehicle"><label class="label" for="{{ $p }}-fuel">{{ __('مستوى الوقود') }} <output class="ms-1 font-bold" data-fuel-out>{{ isset($in['fuel']) ? __($fuelLabels[$in['fuel']]) : '—' }}</output></label>
@@ -25,5 +25,8 @@
             @endforeach
         @endforeach
     </div></div>
-<div class="sm:col-span-2"><label class="label" for="{{ $p }}-acc">{{ __('ملحقات أخرى') }}</label><input id="{{ $p }}-acc" name="intake[accessories][]" class="input" maxlength="60" value="{{ $other }}" placeholder="{{ __('اكتب ما لم يُذكر أعلاه') }}"></div>
-<div class="sm:col-span-2"><label class="label" for="{{ $p }}-cond">{{ __('الحالة عند الاستلام') }}</label><textarea id="{{ $p }}-cond" name="intake[condition]" rows="2" class="input" maxlength="1000" placeholder="{{ __('خدوش، كسر، أجزاء ناقصة، يعمل أو لا يعمل…') }}">{{ $in['condition'] ?? '' }}</textarea></div>
+<div class="sm:col-span-2" data-k="vehicle device general"><label class="label" for="{{ $p }}-acc">{{ __('ملحقات أخرى') }}</label><input id="{{ $p }}-acc" name="intake[accessories][]" class="input" maxlength="60" value="{{ $other }}" placeholder="{{ __('اكتب ما لم يُذكر أعلاه') }}"></div>
+<div class="sm:col-span-2" data-k="vehicle device general"><label class="label" for="{{ $p }}-cond">{{ __('الحالة عند الاستلام') }}</label><textarea id="{{ $p }}-cond" name="intake[condition]" rows="2" class="input" maxlength="1000" placeholder="{{ __('خدوش، كسر، أجزاء ناقصة، يعمل أو لا يعمل…') }}">{{ $in['condition'] ?? '' }}</textarea></div>
+@if (! empty($templates))
+    @include('work-orders._tailoring', ['p' => $p, 'in' => $in, 'templates' => $templates, 'party' => $party ?? null])
+@endif

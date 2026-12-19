@@ -4,6 +4,7 @@ namespace App\Zatca;
 
 use App\Models\Invoice;
 use App\Models\TaxRate;
+use App\Rules\ItemName;
 use Carbon\CarbonInterface;
 
 /**
@@ -17,9 +18,27 @@ class XmlBuilder
 
     public const PAYMENT_CODES = ['cash' => '10', 'transfer' => '42', 'card' => '48', 'credit' => '30'];
 
+    /**
+     * وصف الصنف (BT-153): الهيئة تحذّر من اسم أقل من ثلاثة أحرف أو بلا حروف (رقم أو باركود)،
+     * فيُكمَّل الاسم القديم الذي لا يحقق ذلك باسمه الإنجليزي أو تصنيفه (الأسماء الجديدة يمنعها ItemName).
+     */
+    public static function itemName($item): string
+    {
+        $name = trim((string) $item->name);
+        if (ItemName::ok($name)) {
+            return $name;
+        }
+        $hint = collect([$item->product?->name_en, $item->product?->category?->name])
+            ->map(fn ($v) => trim((string) $v))->first(fn ($v) => ItemName::ok($v) && $v !== $name);
+
+        $hint ??= 'صنف';
+
+        return $name === '' ? $hint : $name.' — '.$hint;
+    }
+
     public static function build(Invoice $invoice, int $icv, string $pih, CarbonInterface $issuedKsa): string
     {
-        $invoice->loadMissing('establishment', 'branch.establishment', 'items', 'party', 'payments', 'originalInvoice', 'depositUses.deposit.invoice');
+        $invoice->loadMissing('establishment', 'branch.establishment', 'items.product.category', 'party', 'payments', 'originalInvoice', 'depositUses.deposit.invoice');
         $est = $invoice->establishment;
         // عنوان البائع = عنوان الفرع الذي أصدر الفاتورة (وإلا عنوان المنشأة)، وهو المطبوع في الفاتورة
         $addr = $invoice->branch ? $invoice->branch->sellerAddress() : (array) ($est->address ?? []);
@@ -53,7 +72,7 @@ class XmlBuilder
             $lines .= '<cac:InvoiceLine>'.$el('ID', $i + 1)
                 .'<cbc:InvoicedQuantity unitCode="PCE">'.self::qty($qty).'</cbc:InvoicedQuantity>'.$amt('LineExtensionAmount', $net)
                 .'<cac:TaxTotal>'.$amt('TaxAmount', $vat).$amt('RoundingAmount', $net + $vat).'</cac:TaxTotal>'
-                .'<cac:Item>'.$el('Name', $item->name).'<cac:ClassifiedTaxCategory>'.$el('ID', $cat).'<cbc:Percent>'.number_format($rate, 2, '.', '').'</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:ClassifiedTaxCategory></cac:Item>'
+                .'<cac:Item>'.$el('Name', self::itemName($item)).'<cac:ClassifiedTaxCategory>'.$el('ID', $cat).'<cbc:Percent>'.number_format($rate, 2, '.', '').'</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:ClassifiedTaxCategory></cac:Item>'
                 .'<cac:Price><cbc:PriceAmount currencyID="'.$cur.'">'.self::price($price).'</cbc:PriceAmount></cac:Price></cac:InvoiceLine>';
         }
         // خصم الدفعات المقدمة (الضريبة احتُسبت في فاتورة 386 وقت القبض)
@@ -106,8 +125,8 @@ class XmlBuilder
             $p = $invoice->party;
             $pa = (array) ($p->address ?? []);
             $x .= ($p->cr_number ?? null ? '<cac:PartyIdentification><cbc:ID schemeID="CRN">'.$e($p->cr_number).'</cbc:ID></cac:PartyIdentification>' : '')
-                .'<cac:PostalAddress>'.$el('StreetName', $pa['street'] ?? null).$el('BuildingNumber', $pa['building'] ?? $pa['building_number'] ?? null)
-                .$el('CitySubdivisionName', $pa['district'] ?? null).$el('CityName', $pa['city'] ?? null).$el('PostalZone', $pa['postal_code'] ?? null)
+                .'<cac:PostalAddress>'.$el('StreetName', $pa['street'] ?? null).$el('BuildingNumber', $pa['building'] ?? $pa['building_number'] ?? null).$el('PlotIdentification', $pa['additional_number'] ?? null)
+                .$el('CitySubdivisionName', $pa['district'] ?? null).$el('CityName', $pa['city'] ?? null).$el('PostalZone', $pa['postal_code'] ?? null).$el('CountrySubentity', $pa['region'] ?? null)
                 .'<cac:Country><cbc:IdentificationCode>SA</cbc:IdentificationCode></cac:Country></cac:PostalAddress>'
                 .($p->vat_number ? '<cac:PartyTaxScheme>'.$el('CompanyID', $p->vat_number).'<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>' : '')
                 .'<cac:PartyLegalEntity>'.$el('RegistrationName', $p->name).'</cac:PartyLegalEntity>';

@@ -9,6 +9,8 @@ use Illuminate\Notifications\Notification;
 /** تنبيه المالك قبل انتهاء التجربة أو الفترة المدفوعة: بالبريد وفي جرس التطبيق */
 class SubscriptionEnding extends Notification
 {
+    use Concerns\LocalizedTexts;
+
     public function __construct(public Subscription $sub) {}
 
     public function via(object $notifiable): array
@@ -44,17 +46,17 @@ class SubscriptionEnding extends Notification
     public function toMail(object $notifiable): MailMessage
     {
         return (new MailMessage)
-            ->subject($this->title().' — '.config('app.name'))
+            ->subject($this->title().' — '.\App\Support\Brand::name())
             ->greeting(__('مرحبًا :name', ['name' => $notifiable->name]))
-            ->line(__(':title لمتجر «:store» على باقة «:plan».', ['title' => $this->title(), 'store' => $this->sub->establishment->name, 'plan' => $this->sub->plan->name]))
+            ->line(__(':title لمتجر «:store» على باقة «:plan».', ['title' => $this->title(), 'store' => $this->sub->establishment->displayName(), 'plan' => $this->sub->plan->name]))
             ->line($this->body())
             ->action(__('الاشتراك والدفع'), route('subscription.show'))
             ->line(__('بياناتك محفوظة كما هي، وتعود كاملة عند التجديد.'))
-            ->salutation(__('فريق :app', ['app' => config('app.name')]));
+            ->salutation(__('فريق :app', ['app' => \App\Support\Brand::name()]));
     }
 
     public function toArray(object $notifiable): array
     {
-        return ['kind' => 'subscription_ending', 'title' => $this->title(), 'body' => $this->body(), 'ref_type' => 'subscription', 'ref_id' => $this->sub->id, 'tone' => 'bad'];
+        return ['kind' => 'subscription_ending', 'title' => $this->title(), 'body' => $this->body(), 'i18n' => $this->texts(), 'ref_type' => 'subscription', 'ref_id' => $this->sub->id, 'tone' => 'bad'];
     }
 }

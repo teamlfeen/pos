@@ -22,7 +22,7 @@ class SerialNumber extends Model
 
     protected function casts(): array
     {
-        return ['received_on' => DateOnly::class, 'sold_at' => 'datetime', 'cost' => 'decimal:4'];
+        return ['received_on' => DateOnly::class, 'sold_at' => 'datetime', 'reserved_until' => 'datetime', 'cost' => 'decimal:4'];
     }
 
     public function product(): BelongsTo
@@ -53,6 +53,18 @@ class SerialNumber extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Party::class, 'party_id');
+    }
+
+    /** الطلب الذي حجز القطعة بعربون (TAS-2931) */
+    public function reservedOrder(): BelongsTo
+    {
+        return $this->belongsTo(OnlineOrder::class, 'reserved_order_id');
+    }
+
+    /** محجوزة الآن (لم ينتهِ موعد الحجز) */
+    public function isReserved(): bool
+    {
+        return $this->reserved_order_id !== null && $this->reserved_until !== null && $this->reserved_until->isFuture();
     }
 
     public function moves(): HasMany

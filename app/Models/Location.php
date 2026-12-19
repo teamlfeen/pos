@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
+use App\Support\StockSites;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -15,6 +16,14 @@ class Location extends Model
     public const TYPES = ['showroom' => 'معرض', 'warehouse' => 'مستودع', 'service_center' => 'مركز صيانة'];
 
     protected $guarded = ['id'];
+
+    protected static function booted(): void
+    {
+        // الموقع المخزني الفعّال يجعل الفرع فرعًا فعليًا يُحوَّل إليه (TAS-3532)
+        $forget = fn (self $l) => StockSites::forget(Branch::withTrashed()->whereKey($l->branch_id)->value('establishment_id'));
+        static::saved($forget);
+        static::deleted($forget);
+    }
 
     protected function casts(): array
     {

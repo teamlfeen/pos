@@ -145,6 +145,36 @@ class TransferRequestTest extends TestCase
         $this->assertEqualsWithDelta(50, $this->level($this->jedStore, $this->a), 0.001);
     }
 
+    public function test_a_stale_copy_cannot_dispatch_a_request_twice_or_after_cancel(): void
+    {
+        // صرفان متزامنان (نقرتان أو أمينا مخزن) يقرأ كل منهما الطلب «معلّقًا» قبل أن يُحفظ الأول
+        $service = app(\App\Services\TransferRequestService::class);
+        $r = $this->submit();
+        $stale = TransferRequest::find($r->id);
+        $service->dispatch(TransferRequest::find($r->id), $this->jedKeeper);
+        try {
+            $service->dispatch($stale, $this->jedKeeper);
+            $this->fail('الصرف الثاني نجح');
+        } catch (\Illuminate\Validation\ValidationException) {
+        }
+        $this->assertSame(1, StockTransfer::where('notes', 'like', '%'.$r->number.'%')->count());
+        $this->assertEqualsWithDelta(38, $this->level($this->jedStore, $this->a), 0.001);
+
+        // الإلغاء يسبق الصرف: لا تحويل ولا خصم
+        $r2 = $this->submit([['product_id' => $this->b->id, 'quantity' => 3]]);
+        $stale = TransferRequest::find($r2->id);
+        $service->cancel(TransferRequest::find($r2->id), $this->employee);
+        foreach (['dispatch' => fn () => $service->dispatch($stale, $this->jedKeeper), 'reject' => fn () => $service->reject($stale, $this->jedKeeper, 'x')] as $op => $call) {
+            try {
+                $call();
+                $this->fail("$op نجح على طلب ملغي");
+            } catch (\Illuminate\Validation\ValidationException) {
+            }
+        }
+        $this->assertSame('cancelled', $r2->fresh()->status);
+        $this->assertEqualsWithDelta(46, $this->level($this->jedStore, $this->b), 0.001);
+    }
+
     public function test_app_dispatch_reject_and_receive_with_rejected_quantity(): void
     {
         $r = $this->submit();

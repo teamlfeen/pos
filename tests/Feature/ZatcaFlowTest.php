@@ -89,7 +89,7 @@ class ZatcaFlowTest extends TestCase
         $this->assertSame('active', $egs->status);
         $this->assertSame(0, (int) $egs->invoice_counter);
         $this->assertNotNull($egs->certificate_expires_at);
-        $this->assertStringStartsWith('1-SABEEL|2-1.0|3-', $egs->serial);
+        $this->assertStringStartsWith('1-LFEEN|2-1.0|3-', $egs->serial);
 
         $samples = Http::recorded(fn (Request $r) => str_ends_with($r->url(), '/compliance/invoices'));
         $this->assertCount(6, $samples);
@@ -175,6 +175,42 @@ class ZatcaFlowTest extends TestCase
         $this->assertSame($a->uuid, $call['uuid']);
     }
 
+    /** بيع دون اتصال (التطبيق أو المتصفح) يصل عند عودة الشبكة: يُوقَّع بوقت البيع الفعلي ويُرفع للهيئة، وإعادة الإرسال لا تكرره */
+    public function test_offline_sale_synced_later_is_signed_with_sale_time_and_reported_once(): void
+    {
+        $this->fakeZatca(['*/invoices/reporting/single' => Http::response(['reportingStatus' => 'REPORTED', 'validationResults' => ['status' => 'PASS', 'warningMessages' => []]])]);
+        $this->onboard();
+        $online = $this->sell();
+
+        $p = Product::first();
+        $at = now()->subHours(5)->startOfMinute();
+        $body = [
+            'cash_register_id' => $this->register->id,
+            'items' => [['product_id' => $p->id, 'quantity' => 1]],
+            'payments' => [['method' => 'cash', 'amount' => 115]],
+            'client_uuid' => (string) \Illuminate\Support\Str::uuid(), 'offline_at' => $at->toIso8601String(), 'expected_total' => 115,
+        ];
+        $res = $this->actingAs($this->owner)->postJson(route('pos.store'), $body)->assertCreated();
+        $off = Invoice::find($res->json('id'));
+
+        $this->assertSame('pending_report', $off->zatca_status);
+        $this->assertSame((int) $online->zatca_icv + 1, (int) $off->zatca_icv); // يكمل السلسلة بترتيب الوصول
+        $this->assertSame($online->zatca_hash, $off->zatca_pih);
+        $ksa = $at->copy()->timezone('Asia/Riyadh');
+        $xml = base64_decode($off->zatca_xml);
+        $this->assertStringContainsString('<cbc:IssueDate>'.$ksa->format('Y-m-d').'</cbc:IssueDate>', $xml);
+        $this->assertStringContainsString('<cbc:IssueTime>'.$ksa->format('H:i:s').'</cbc:IssueTime>', $xml);
+        $this->assertSame($ksa->format('Y-m-d\TH:i:s'), Qr::decode($off->zatca_qr)[3]);
+
+        // الرد ضاع فأعاد الجهاز الإرسال: الفاتورة نفسها، ولا توقيع ثانٍ
+        $this->postJson(route('pos.store'), $body)->assertOk()->assertJson(['duplicate' => true, 'number' => $off->number]);
+        $this->assertSame((int) $off->zatca_icv, (int) ZatcaEgsUnit::first()->invoice_counter);
+
+        $this->artisan('zatca:report')->assertSuccessful();
+        $this->assertSame('reported', $off->refresh()->zatca_status);
+        $this->assertCount(1, Http::recorded(fn (Request $r) => str_contains($r->url(), 'reporting/single') && $r['uuid'] === $off->uuid));
+    }
+
     public function test_credit_note_continues_chain(): void
     {
         $this->fakeZatca();
@@ -239,8 +275,69 @@ class ZatcaFlowTest extends TestCase
         $this->assertSame('not_applicable', $this->sell()->zatca_status);
     }
 
+    public function test_gateway_403_without_zatca_body_is_transient_and_keeps_the_unit_active(): void
+    {
+        // ما حدث في في اي بي (08/12): 429 و5xx ثم 403 بصفحة فارغة من البوابة
+        $this->fakeZatca(['*/invoices/reporting/single' => Http::response('', 403)]);
+        $egs = $this->onboard();
+        $inv = $this->sell();
+        app(Reporter::class)->run();
+
+        $this->assertSame('active', $egs->refresh()->status);
+        $this->assertSame('pending_report', $inv->refresh()->zatca_status);
+        $this->assertEqualsWithDelta(now()->addMinute()->timestamp, $inv->zatca_next_attempt_at->timestamp, 2);
+        $this->assertSame('pending_report', $this->sell()->zatca_status, 'تبقى الفواتير الجديدة موقّعة');
+    }
+
+    public function test_suspended_unit_is_rechecked_hourly_and_comes_back_on_first_acceptance(): void
+    {
+        $this->fakeZatca(['*/invoices/reporting/single' => Http::sequence()
+            ->push(['message' => 'Unauthorized'], 401)
+            ->push(['reportingStatus' => 'REPORTED', 'validationResults' => ['warningMessages' => []]])
+            ->push(['reportingStatus' => 'REPORTED', 'validationResults' => ['warningMessages' => []]])]);
+        $egs = $this->onboard();
+        $first = $this->sell();
+        $second = $this->sell();
+        $this->travelTo(now());
+        app(Reporter::class)->run();
+
+        $this->assertSame('suspended', $egs->refresh()->status);
+        $this->assertSame(1, $first->zatcaSubmissions()->count() + $second->zatcaSubmissions()->count(), 'فاتورة واحدة تفحص الصلاحية');
+
+        $this->travel(30)->minutes();
+        app(Reporter::class)->run();
+        $this->assertSame('suspended', $egs->refresh()->status, 'لا فحص قبل ساعة');
+
+        $this->travel(31)->minutes();
+        app(Reporter::class)->run();
+        $this->assertSame('active', $egs->refresh()->status);
+        $this->assertNull($egs->last_error);
+        $this->assertSame('reported', $first->refresh()->zatca_status);
+        $this->assertSame('reported', $second->refresh()->zatca_status);
+    }
+
+    public function test_follow_up_table_explains_gateway_errors_and_shows_the_next_attempt_date(): void
+    {
+        $this->fakeZatca();
+        $egs = $this->onboard();
+        $inv = $this->sell();
+        $inv->forceFill(['zatca_attempts' => 2, 'zatca_next_attempt_at' => now()->addDay(), 'zatca_response' => ['http' => 0, 'status' => null, 'warnings' => [],
+            'errors' => ['NETWORK cURL error 28: Operation timed out after 30001 milliseconds']]])->save();
+        $egs->forceFill(['status' => 'suspended', 'last_error' => ['step' => 'report', 'status' => 403, 'message' => 'بدون تفاصيل']])->save();
+
+        $html = $this->actingAs($this->owner)->get(route('zatca.index'))->assertOk()
+            ->assertSee('تعذّر الاتصال ببوابة الهيئة (انقطاع أو انتهاء المهلة).')
+            ->assertSee(now()->addDay()->timezone(config('app.display_timezone'))->format('Y-m-d'))
+            ->assertSee('data-zatca-recheck', false)->getContent();
+        $this->assertStringNotContainsString('cURL', $html);
+    }
+
     public function test_classification_rules(): void
     {
+        $this->assertSame('accepted', Reporter::classify(409, ['reportingStatus' => 'REPORTED_SUCCESSFULLY_EARLIER'], false));
+        $this->assertSame('auth_failed', Reporter::classify(403, ['errorMessages' => [['message' => 'Forbidden']]], false));
+        $this->assertSame('transient', Reporter::classify(403, ['raw' => ''], false));
+        $this->assertSame('transient', Reporter::classify(403, ['raw' => '<html>Access Denied</html>'], true));
         $this->assertSame('accepted', Reporter::classify(200, ['reportingStatus' => 'REPORTED'], false));
         $this->assertSame('rejected', Reporter::classify(200, ['reportingStatus' => 'NOT_REPORTED'], false));
         $this->assertSame('rejected', Reporter::classify(400, [], false));

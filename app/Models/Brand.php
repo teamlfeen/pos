@@ -9,6 +9,17 @@ class Brand extends Model
 {
     protected $guarded = ['id'];
 
+    protected function casts(): array
+    {
+        return ['in_store' => 'boolean'];
+    }
+
+    /** الاسم بلغة الواجهة (TAS-2962) */
+    public function label(): string
+    {
+        return app()->isLocale('en') && $this->name_en ? $this->name_en : $this->name;
+    }
+
     public function products(): HasMany
     {
         return $this->hasMany(Product::class);

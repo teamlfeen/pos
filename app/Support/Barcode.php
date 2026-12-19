@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use BaconQrCode\Common\ErrorCorrectionLevel;
+use BaconQrCode\Encoder\Encoder;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
 use BaconQrCode\Renderer\RendererStyle\RendererStyle;
@@ -24,16 +26,17 @@ class Barcode
         '114131', '311141', '411131', '211412', '211214', '211232', '2331112',
     ];
 
-    public static function qrSvg(string $text, int $size = 180): string
+    /** $high = تصحيح أخطاء عالٍ (30%) ليُوضع الشعار في وسط الرمز ويبقى مقروءًا */
+    public static function qrSvg(string $text, int $size = 180, bool $high = false): string
     {
         $renderer = new ImageRenderer(new RendererStyle($size, 1), new SvgImageBackEnd);
 
-        return preg_replace('/^<\?xml[^>]*>\s*/', '', (new Writer($renderer))->writeString($text));
+        return preg_replace('/^<\?xml[^>]*>\s*/', '', (new Writer($renderer))->writeString($text, Encoder::DEFAULT_BYTE_MODE_ENCODING, $high ? ErrorCorrectionLevel::H() : null));
     }
 
-    public static function qrDataUri(string $text, int $size = 180): string
+    public static function qrDataUri(string $text, int $size = 180, bool $high = false): string
     {
-        return 'data:image/svg+xml;base64,'.base64_encode(self::qrSvg($text, $size));
+        return 'data:image/svg+xml;base64,'.base64_encode(self::qrSvg($text, $size, $high));
     }
 
     /** Code128-B (حروف ASCII المطبوعة) */
@@ -66,6 +69,36 @@ class Barcode
 
         return sprintf('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %.2f %d" width="%.2f" height="%d" preserveAspectRatio="none"><rect width="100%%" height="100%%" fill="#fff"/><g fill="#000">%s</g></svg>', $total, $height, $total, $height, $bars);
     }
+
+    /** باركود Code 39 (بطاقة العميل، TAS-3368): 9 عناصر لكل حرف (1 = عريض)، بين نجمتي البداية والنهاية، وفاصل ضيق بين الحروف */
+    public static function code39Svg(string $text, int $height = 50, float $module = 1.4): string
+    {
+        $x = 10 * $module;
+        $bars = '';
+        foreach (str_split('*'.preg_replace('~[^0-9A-Z .$/+%-]~', '', strtoupper($text)).'*') as $ch) {
+            foreach (str_split(self::C39[$ch]) as $i => $w) {
+                $width = ($w === '1' ? 3 : 1) * $module;
+                if ($i % 2 === 0) {
+                    $bars .= sprintf('<rect x="%.2f" y="0" width="%.2f" height="%d"/>', $x, $width, $height);
+                }
+                $x += $width;
+            }
+            $x += $module;
+        }
+        $total = $x + 9 * $module;
+
+        return sprintf('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %.2f %d" width="%.2f" height="%d" preserveAspectRatio="none"><rect width="100%%" height="100%%" fill="#fff"/><g fill="#000">%s</g></svg>', $total, $height, $total, $height, $bars);
+    }
+
+    private const C39 = [
+        '0' => '000110100', '1' => '100100001', '2' => '001100001', '3' => '101100000', '4' => '000110001', '5' => '100110000', '6' => '001110000',
+        '7' => '000100101', '8' => '100100100', '9' => '001100100', 'A' => '100001001', 'B' => '001001001', 'C' => '101001000', 'D' => '000011001',
+        'E' => '100011000', 'F' => '001011000', 'G' => '000001101', 'H' => '100001100', 'I' => '001001100', 'J' => '000011100', 'K' => '100000011',
+        'L' => '001000011', 'M' => '101000010', 'N' => '000010011', 'O' => '100010010', 'P' => '001010010', 'Q' => '000000111', 'R' => '100000110',
+        'S' => '001000110', 'T' => '000010110', 'U' => '110000001', 'V' => '011000001', 'W' => '111000000', 'X' => '010010001', 'Y' => '110010000',
+        'Z' => '011010000', '-' => '010000101', '.' => '110000100', ' ' => '011000100', '$' => '010101000', '/' => '010100010', '+' => '010001010',
+        '%' => '000101010', '*' => '010010100',
+    ];
 
     public static function code128DataUri(string $text, int $height = 50): string
     {

@@ -3,31 +3,28 @@
 namespace App\Http\Controllers;
 
 use App\Models\Branch;
+use App\Models\CashRegister;
 use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\StockBatch;
 use App\Services\Tax;
 use App\Support\Barcode;
+use App\Support\LabelTemplates;
 use App\Support\ScaleBarcode;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 /**
- * ملصقات الباركود: يختار المستخدم الأصناف (أو الوحدات/الدفعات) وعدد النسخ وقالب الورق،
+ * ملصقات الباركود: يختار المستخدم الأصناف (أو الوحدات/الدفعات) وعدد النسخ والجهاز وقالب الملصق (LabelTemplates)،
  * ويطبع على طابعة ملصقات حرارية (رول) أو ورق A4 جاهز. السعر شامل الضريبة (إلزامي في العرض للمستهلك).
  */
 class LabelController extends Controller
 {
-    /** [الاسم، العرض مم، الارتفاع مم، أعمدة A4 أو null للرول] */
-    public const TEMPLATES = [
-        '50x25' => ['رول 50×25 مم', 50, 25, null],
-        '38x25' => ['رول 38×25 مم', 38, 25, null],
-        '58x40' => ['رول 58×40 مم', 58, 40, null],
-        'a4-24' => ['A4 — 24 ملصق (70×37)', 70, 37, 3],
-        'a4-40' => ['A4 — 40 ملصق (52×29.7)', 52.5, 29.7, 4],
-    ];
+    /** مقاسات الورق (الطلب القديم template=المقاس وfields) */
+    public const TEMPLATES = LabelTemplates::SIZES;
 
+    /** حقول الطلب القديم (LabelTemplates::legacy) */
     public const FIELDS = ['name' => 'الاسم', 'price' => 'السعر', 'sku' => 'الرمز', 'variant' => 'المتغير', 'batch' => 'الدفعة والانتهاء', 'store' => 'اسم المنشأة'];
 
     public function index(Request $request): View
@@ -37,9 +34,20 @@ class LabelController extends Controller
         $branches = Branch::whereIn('id', $user->branchIds())->orderBy('id')->get(['id', 'public_id', 'name', 'code']);
         $branchId = (int) ($request->query('branch_id') ?: $branches->first()?->id);
 
+        $est = $user->establishment;
+        $registers = CashRegister::with('branch:id,public_id,name', 'labelTemplate:id,public_id', 'openSession:id,cash_register_id,opened_by')
+            ->whereIn('branch_id', $user->branchIds())->orderBy('branch_id')->orderBy('name')->get();
+
         return view('labels', [
             'branches' => $branches,
             'branchId' => $branchId,
+            'templates' => collect(LabelTemplates::catalog($est))->map(fn ($t) => ['key' => $t['key'], 'name' => $t['name'],
+                'size' => __(LabelTemplates::SIZES[$t['options']['size']][0]).($t['options']['size'] === 'custom' ? ' '.$t['options']['width'].'×'.$t['options']['height'] : ''),
+                'a4' => (bool) LabelTemplates::SIZES[$t['options']['size']][3]])->values(),
+            'defaultKey' => LabelTemplates::defaultKey($est),
+            // الجهاز: قالبه الافتراضي، والصندوق الذي فتح المستخدم ورديته يُختار تلقائيًا (وإلا آخر جهاز اختاره في هذا المتصفح)
+            'registers' => $registers->map(fn ($r) => ['id' => $r->id, 'name' => $r->name, 'branch' => $r->branch?->name,
+                'template' => $r->labelTemplate?->public_id, 'mine' => $r->openSession?->opened_by === $user->id])->values(),
             'catalog' => $this->catalog($user->establishment, $branchId),
             'scale' => ScaleBarcode::settings($user->establishment),
             'preset' => $this->preset($request),
@@ -51,7 +59,9 @@ class LabelController extends Controller
         $user = $request->user();
         abort_unless($user->can('stock') || $user->can('purchase'), 403);
         $data = $request->validate([
-            'template' => ['required', 'in:'.implode(',', array_keys(self::TEMPLATES))],
+            'label_template' => ['nullable', 'string', 'max:24'],
+            'register_id' => ['nullable', 'integer'],
+            'template' => ['nullable', 'in:'.implode(',', array_keys(self::TEMPLATES))],
             'branch_id' => ['nullable', 'integer'],
             'fields' => ['nullable', 'array'],
             'fields.*' => ['in:'.implode(',', array_keys(self::FIELDS))],
@@ -70,7 +80,11 @@ class LabelController extends Controller
         $products = Product::with('units', 'barcodes', 'branchPrices', 'taxRate')->where('establishment_id', $est->id)
             ->whereIn('id', array_column($data['items'], 'product_id'))->get()->keyBy('id');
         $batches = StockBatch::whereIn('id', array_filter(array_column($data['items'], 'batch_id')))->get()->keyBy('id');
-        $fields = $data['fields'] ?? ['name', 'price', 'variant', 'batch'];
+        $register = ($data['register_id'] ?? null) ? CashRegister::whereIn('branch_id', $user->branchIds())->find($data['register_id']) : null;
+        // القالب: المختار في الشاشة ← قالب الجهاز ← افتراضي المنشأة. والطلب القديم (المقاس والحقول) قالب مؤقت بالمقاس نفسه
+        $tpl = ! ($data['label_template'] ?? null) && ($data['template'] ?? null)
+            ? ['key' => null, 'name' => __(self::TEMPLATES[$data['template']][0]), 'options' => LabelTemplates::legacy($data['template'], $data['fields'] ?? ['name', 'price', 'variant', 'batch'])]
+            : LabelTemplates::resolve($est, $register, $data['label_template'] ?? null);
         $scale = ScaleBarcode::settings($est);
         $today = now(config('app.display_timezone'))->format('Y-m-d');
 
@@ -113,14 +127,20 @@ class LabelController extends Controller
             }
         }
 
-        return view('labels-print', [
-            'labels' => $labels,
-            'template' => self::TEMPLATES[$data['template']],
-            'templateKey' => $data['template'],
-            'fields' => array_flip($fields),
-            'skip' => self::TEMPLATES[$data['template']][3] ? (int) ($data['skip'] ?? 0) : 0,
-            'store' => $est->name,
-        ]);
+        return view('labels-print', self::printData($est, $tpl, $labels, (int) ($data['skip'] ?? 0)));
+    }
+
+    /** متغيرات صفحة الطباعة (والمعاينة الحية في LabelTemplateController) */
+    public static function printData($est, array $tpl, array $labels, int $skip = 0, bool $preview = false): array
+    {
+        $o = $tpl['options'];
+
+        return [
+            'labels' => $labels, 'o' => $o, 'tplName' => $tpl['name'], 'preview' => $preview,
+            'skip' => LabelTemplates::SIZES[$o['size']][3] ? $skip : 0,
+            'brand' => LabelTemplates::brand($est, $o),
+            'logo' => LabelTemplates::logoUrl($est, $o),
+        ];
     }
 
     /** السعر للمستهلك شامل الضريبة (لو الأسعار غير شاملة نضيفها) */

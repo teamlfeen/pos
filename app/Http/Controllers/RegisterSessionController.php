@@ -61,7 +61,8 @@ class RegisterSessionController extends Controller
         ], [], ['opening_cash' => __('العهدة النقدية')]);
         $this->sessions->open($register, (float) ($data['opening_cash'] ?? 0), $request->user(), $data['denominations'] ?? []);
 
-        return redirect()->route('pos', ['register' => $register->id])->with('status', __('تم فتح الوردية.'));
+        // من نقطة التأجير يعود إليها على الصندوق نفسه
+        return redirect()->route($request->input('next') === 'rentals' ? 'rentals.pos' : 'pos', ['register' => $register->id])->with('status', __('تم فتح الوردية.'));
     }
 
     public function show(Request $request, RegisterSession $session): View

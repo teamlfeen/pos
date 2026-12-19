@@ -31,7 +31,7 @@ class CashRegister extends Model
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean', 'is_locked' => 'boolean', 'auto_print' => 'boolean', 'locked_at' => 'datetime'];
+        return ['is_active' => 'boolean', 'is_locked' => 'boolean', 'auto_print' => 'boolean', 'locked_at' => 'datetime', 'print_settings' => 'array'];
     }
 
     public function locker(): BelongsTo
@@ -48,6 +48,12 @@ class CashRegister extends Model
     public function printTemplate(): BelongsTo
     {
         return $this->belongsTo(PrintTemplate::class);
+    }
+
+    /** قالب ملصقات الباركود لهذا الجهاز (LabelTemplates)، وnull = افتراضي المنشأة */
+    public function labelTemplate(): BelongsTo
+    {
+        return $this->belongsTo(PrintTemplate::class, 'label_template_id');
     }
 
     /** نوع طباعة الجهاز: a4 أو 80 أو 58 */

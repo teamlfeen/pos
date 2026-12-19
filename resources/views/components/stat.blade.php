@@ -28,7 +28,7 @@
         'text-emerald-600 dark:text-emerald-400' => $tone === 'good',
         'text-rose-600 dark:text-rose-400' => $tone === 'bad',
         'text-amber-600 dark:text-amber-400' => $tone === 'warn',
-    ])><bdi dir="ltr">{{ $money ? number_format((float) $value, 2) : $value }}</bdi>@if ($money) <x-sar class="text-[0.6em] opacity-60" />@endif</span>
+    ])><bdi dir="ltr">{{ $money ? number_format((float) str_replace(",", "", (string) $value), 2) : $value }}</bdi>@if ($money) <x-sar class="text-[0.6em] opacity-60" />@endif</span>
     @if ($hint)<span class="mt-1 block text-xs text-slate-500 dark:text-slate-400">{{ $hint }}</span>@endif
     {{ $slot }}
 </{{ $tag }}>

@@ -649,8 +649,9 @@ class HrController extends Controller
             'issued_on' => ['nullable', 'date', 'before_or_equal:'.now($this->tz())->toDateString()],
             'financial_account_id' => ['required', 'integer'],
             'reason' => ['nullable', 'string', 'max:255'],
-            'advance_type_id' => ['nullable', 'integer'],
-        ], [], ['amount' => __('المبلغ'), 'installments' => __('عدد الأقساط'), 'start_month' => __('شهر أول قسط'), 'financial_account_id' => __('الحساب')]);
+            // إجباري متى كانت للموظف أنواع سلف متاحة (القائمة تظهر في النافذة حينها)
+            'advance_type_id' => [Rule::requiredIf(fn () => AdvanceType::availableTo($u)->isNotEmpty()), 'nullable', 'integer'],
+        ], [], ['amount' => __('المبلغ'), 'installments' => __('عدد الأقساط'), 'start_month' => __('شهر أول قسط'), 'financial_account_id' => __('الحساب'), 'advance_type_id' => __('نوع السلفة')]);
         $employee = $this->scope($u)->findOrFail($data['employee_id']);
         $advance = $advances->issue($employee, $data, $u);
 

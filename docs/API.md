@@ -1,23 +1,46 @@
 # API تطبيق الموظف — v1
 
 الأساس: `https://<الدومين>/api/v1` · كل الطلبات والردود JSON · أرسل `Accept: application/json`.
-الأخطاء: `401` بدون توكن أو توكن ملغي، `403` بدون صلاحية، `404` غير موجود، `422` تحقق (`{message, errors: {field: [..]}}`)، `429` تجاوز الحد.
-الحدود: الدخول 10 محاولات بالدقيقة، والباقي 120 طلب بالدقيقة لكل مستخدم.
+الأخطاء: `401` بدون توكن أو بتوكن ملغى أو منتهٍ (جدّده بالرفرش)، `403` بدون صلاحية، `404` غير موجود، `422` تحقق (`{message, errors: {field: [..]}}`)، `429` تجاوز الحد.
+الحدود: الدخول 10 محاولات بالدقيقة، والتجديد 30، والجلسات وتسجيل الخروج 60، والباقي 120 طلبًا بالدقيقة لكل مستخدم.
+اللغة: رسائل الأخطاء والتحقق بلغة ترويسة `X-Locale` (`ar` أو `en`، أو `?lang=`)، ثم لغة المستخدم المحفوظة، والعربية إن غابتا. ولا تُعتمد `Accept-Language` لأن المتصفح يرسلها بلغة الجهاز. والرد يحمل `Content-Language`.
 
-## الدخول
-`POST /auth/login` — `{email, password, device_name}` ← `{token, token_type: "Bearer", user}`
-- توكن واحد لكل جهاز: الدخول من نفس `device_name` يلغي توكنه القديم.
-- بعدها أرسل `Authorization: Bearer <token>` مع كل طلب.
+## الدخول والجلسات (TAS-3066)
+`POST /auth/login` — `{email, password, device_name, device_id?, platform? (android|ios|web|windows|macos|linux)}` ←
+`{access_token, token (نفسه، للنسخ القديمة), token_type: "Bearer", expires_in: 3600, expires_at, refresh_token, refresh_expires_at, session_id, user}`
+- جلسة لكل جهاز. `device_id` معرّف ثابت يولّده التطبيق مرة لكل تثبيت، والدخول من الجهاز نفسه يغلق جلسته السابقة (بلا `device_id` يُقارن `device_name`).
+- أرسل `Authorization: Bearer <access_token>` مع كل طلب. الأكسس توكن صالح 60 دقيقة (`API_ACCESS_MINUTES`).
+- الرفرش توكن يُستخدم مرة واحدة. الجلسة 90 يومًا (`API_REFRESH_DAYS`) تبدأ من آخر تجديد (`refresh_expires_at`): كل تجديد يمدّها، فلا يخرج إلا من غاب عن التطبيق أكثر منها. يُحفظ في الخادم بصمته فقط.
 
-`GET /me` ← `{user: {id, name, email, role, permissions[], establishment{id, name, vat_number, prices_include_vat, currency}, branches[{id, code, name}]}}`
-`POST /auth/logout` — يلغي التوكن الحالي.
+**الدخول بالجوال والتحقق بخطوتين (TAS-3101):** يُقبل `phone` (‏05XXXXXXXX أو ‎+966…) بدل `email`. إن كان على الحساب تحقق بخطوتين (إجباري على المالك برمز على الجوال، وإلا البريد؛ واختياري لغيره) يُرسل الرمز ويكون الرد `422`:
+`{message, code: "TWO_FACTOR_REQUIRED", two_factor: {challenge, expires_in: 900, method (sms|email|totp), destination (مخفية)، methods[], resend_in, can_resend, debug_code? (غير الإنتاج، وفي حساب التجربة دائمًا 111111 مع sandbox: true), notice}}` — النسخ القديمة تعرض `message` فقط. و`notice` نص يظهر حين تعذّر إرسال الرمز بالطريقة الحالية (مثل حد رسائل الرقم في الساعة) وللحساب طريقة أخرى أو رموز استرداد: يُعرض للمستخدم، ويختار بديلًا من `methods` عبر resend أو يكتب رمز استرداد. وفي غير ذلك `null`.
+- `POST /auth/two-factor` — `{challenge, code}` (الرمز من 6 أرقام، أو رمز استرداد `xxxxx-xxxxx`) ← نفس رد الدخول (الجلسة بحقول الجهاز المرسلة في الدخول). الرمز الخاطئ `422` على `code` (خمس محاولات للرمز، وعشر للتحدي)، والتحدي المنتهي أو المستعمل `401` مع `code: "TWO_FACTOR_EXPIRED"` ← العودة إلى الدخول.
+- `POST /auth/two-factor/resend` — `{challenge, method?}` ← `{message, two_factor}`: إعادة الإرسال بعد 60 ثانية (خمسة رموز للتحدي)، أو التحويل إلى طريقة أخرى من `methods`.
+- **الجوال بلا كلمة مرور (TAS-3199):** `{phone, device_name, …}` دون `password` ← يُرسل رمز SMS إلى الجوال، والرد `422` نفسه (`TWO_FACTOR_REQUIRED`) مع `two_factor.passwordless: true` و`method: "sms"`، ثم `/auth/two-factor`. الرقم غير المسجّل أو الموقوف `422` على `phone`، ولكل رقم خمسة رموز كل 15 دقيقة. من اختار تطبيق المصادقة يأتيه بعد رمز الجوال `422` ثانٍ بتحدي `totp`. والجوال مع `password` يعمل كما كان، والبريد يحتاج `password` دائمًا.
+- عشر محاولات كلمة مرور خاطئة لحساب واحد توقفه 15 دقيقة. كل دخول وفشل يُسجَّل في «سجل الدخول» بصفحة «حسابي».
+
+`POST /auth/refresh` — `{refresh_token}` (بلا Authorization، الحد 30 بالدقيقة) ← نفس حقول الدخول بلا `user`: أكسس ورفرش جديدان، والقديمان لا يعملان.
+- الرفض `401` مع `{message, code}`: `REFRESH_INVALID` (مجهول أو جلسة منتهية)، `REFRESH_EXPIRED` (انتهت مدة الجلسة)، `REFRESH_REUSED` (رفرش استُبدل من قبل فاستُخدم مرة ثانية، فتُلغى الجلسة كلها حماية من السرقة)، `USER_INACTIVE`. في كل الحالات يعود التطبيق إلى شاشة الدخول.
+- على التطبيق أن يجدد بطلب واحد مشترك: إذا ردّت عدة طلبات متوازية بـ `401` فتنتظر كلها التجديد نفسه ثم تُعاد، لأن إرسال الرفرش نفسه مرتين يُعد إعادة استخدام.
+
+`GET /me` ← `{user: {id, name, email, role, permissions[], establishment{id, name, name_en, brand (العلامة بلغة الطلب), vat_number, prices_include_vat, currency}, branches[{id, code, name}]}}`
+`POST /auth/logout` — يغلق جلسة هذا الجهاز (الأكسس والرفرش).
+`POST /auth/switch` — `{pin, cash_register_id?}` ← نفس رد الدخول: تبديل الموظف على جهاز مشترك (كاشير لوحي، TAS-3624) برمزه السريع، وهو «رمز الموافقة» في المستخدمين (4–6 أرقام، فريد في المنشأة). تُفتح جلسة لصاحب الرمز بحقول جهاز الجلسة الحالية، وتُغلق الجلسة الحالية إن كان موظفًا آخر. يلزمه صلاحية `sell`، ومع `cash_register_id` أن يكون الصندوق من صناديقه. الخطأ `422` على `pin`، وبعد خمس محاولات خاطئة للجهاز ينتظر دقيقة.
+`GET /auth/sessions` ← `{data: [{id, device_name, platform, ip, last_used_at, created_at, expires_at, current}]}` — الأجهزة المتصلة بحساب المستخدم.
+`DELETE /auth/sessions/{id}` — ينهي جلسة جهاز من جلسات المستخدم نفسه. `DELETE /auth/sessions` ينهي كل الأجهزة إلا هذا (`{count}`).
+- مسارات الجلسات تعمل ولو انتهى اشتراك المنشأة. وتُنهى جلسات المستخدم كلها عند تغيير كلمة مروره أو تعيينها من الرابط، وعند «الخروج من الأجهزة الأخرى» في «حسابي»، وعند إيقافه (وتوكن المستخدم الموقوف يُرفض دائمًا). وتظهر الأجهزة في «حسابي» على الويب مع زر إنهاء لكل جهاز.
+- التوكنات الصادرة قبل الجلسات تبقى صالحة 14 يومًا من الترحيل ثم تنتهي.
+
+`POST /device-info` (الحد 10 بالدقيقة) — `{manufacturer?, brand?, model?, device?, android?, app_version?, sunmi_service?, printer_packages[]?, print_services[]?, webview?, webview_package?}` ← `{ok}`. يرسله التطبيق مرة لكل نسخة من التطبيق أو من محرك الويب. يُحفظ الطراز والأندرويد ونسخة التطبيق ونسخة محرك الويب (Android System WebView، مثل `97.0.4692.98`) في جلسة الجهاز (`api_sessions.device`)، فيظهر الجهاز في «حسابي»، ونسخة المحرك للدعم في سجل المتجر بلوحة المنصة (مع إشارة «محرك قديم: النسخة المتوافقة» إن كان أقدم من Chrome 111). التطبيق لا يطلب من المستخدم تحديث المحرك، والصفحات تتكيف معه (TAS-3482).
 
 الصلاحيات المهمة للتطبيق: `request-invoice` (إرسال طلب فاتورة)، `discount` (بدونها أي خصم يتصفّر).
 
 ## بيانات البيع
 `GET /registers` ← الصناديق في فروع المستخدم: `{id, code, name, branch{id, code, name}, location{id, name}, is_open, restaurant}` — `restaurant` = وضع المطعم في فرع الصندوق (تبويب «الطاولات»)
-`GET /categories` ← `{id, name}`
-`GET /products?register_id=&q=&category_id=&per_page=50&page=1`
+`GET /categories` ← `{id, public_id, name, name_en, parent_id, depth, path, image, icon, icon_svg}` مرتبة شجريًا (الأب ثم فروعه)، و`path` مثل «أغذية › ألبان»، و`image` رابط WebP أو null، و`icon` مفتاح أيقونة من المكتبة و`icon_svg` رسمها (خطي 24×24 بلون `currentColor`) أو null. العرض بالأولوية: الصورة ثم الأيقونة ثم الحرف الأول.
+`PATCH /categories/{public_id}` (صلاحية المخزون) ← `{name?, name_en?, icon?}`، و`icon: null` يحذف الأيقونة، واختيار أيقونة يحذف صورة التصنيف. يُرجع التصنيف.
+`GET /category-icons` ← `[{group, name, icons: [{key, name, svg}]}]` مكتبة الأيقونات بمجموعاتها.
+`GET /products?register_id=&q=&category_id=&per_page=50&page=1` — `category_id` يشمل التصنيف وكل فروعه.
 - الأسعار بسعر فرع الصندوق، والرصيد من معرض الصندوق (`stock` = null للخدمات).
 - كل صنف: `{id, sku, name, name_en, category, type, unit, price, vat_rate, stock, barcodes[], units[{id, name, factor, price, barcode}], warranty_months, modifiers[]}`
 - `modifiers` إضافات الصنف (وضع المطعم): `[{id, name, min, max, options[{id, name, price, default}]}]` — `min` 1 = إجباري، و`max` 1 = خيار واحد وnull = بلا حد، وسعر الخيار يزيد سعر الوحدة.
@@ -34,8 +57,14 @@
 `POST /customers/{id}/statement-link` (`renew`: true يبدّل الرابط ويبطل القديم) ← `{statement_url, whatsapp_url}` — رابط الكشف العام `/st/{token}` (بدون دخول، طباعة وPDF).
 
 ### تحصيل دفعة من العميل (صلاحية `collect`)
-- `collect` في `GET /customers/{id}/account` = `{terminals[{id, name, terminal_id, branch_id}], accounts[{id, name, type}]}` لمن عنده الصلاحية، وإلا null.
+- `collect` في `GET /customers/{id}/account` = `{terminals[{id, name, terminal_id, branch_id, fields, attachments}], accounts[{id, name, type, fields, attachments}], cash, cheque}` لمن عنده الصلاحية، وإلا null.
 `POST /customers/{id}/payments` `{method: cash|card|transfer|cheque, amount, payment_terminal_id (للشبكة), financial_account_id + reference (للتحويل), cheque_number + cheque_bank + due_date (للشيك — يدخل «تحت التحصيل» مو العهدة), allocations?: {<open_documents.id>: amount} (فواتير محددة، الباقي على الأقدم), note?, register_id?}` ← 201 `{id, amount, method, method_label, in_custody, balance, voucher_number (RV-…), voucher_url (رابط السند العام A4/حراري/PDF), receipt_whatsapp_url}`
+- طرق الدفع (TAS-2696): كل جهاز وحساب في `collect` معه `fields[{key, label, input: text|date|phone|last4|id, required}]` و`attachments[{key, label, required}]`، ومعهما `collect.cash` و`collect.cheque` لهذين النوعين. أرسل القيم في `details: {<key>: value}` (المرجع `reference` في حقله كما هو)، والمرفقات أرقامًا في `attachments: {<key>: id}` بعد رفعها. الناقص أو غير الصحيح ← 422 على `reference` أو `details.<key>` أو `attachments.<key>`.
+
+### طرق الدفع والمرفقات
+`GET /payment-methods` ← `{data: [{type: cash|card|bank|wallet|bnpl|cheque, label, methods: [{method: cash|card|transfer|cheque, id (الجهاز أو الحساب، null للنقد والشيك), name, provider?, terminal_id?, integrated?, fields[…], attachments[…]}]}]}` — النوع ثم طرقه (البنوك تحت التحويل، والأجهزة تحت الشبكة، وتابي وتمارا تحت الدفع الآجل)، والأنواع بلا طرق لا تظهر.
+`POST /payment-attachments` (multipart: `kind` = transfer_receipt | card_slip | order_confirmation | cheque_image | payer_id_copy | other، و`file` صورة أو PDF حتى 5 ميجابايت) ← 201 `{data: {id, kind, label, name, size}}`. المرفق لمن رفعه فقط ويُستخدم مرة واحدة.
+
 - النقد يدخل عهدة المحصّل (`in_custody` = true، خارج وردية الدرج) ويظهر في «عهدة المندوبين» على الويب ليتسلّمه الكاشير بسند تحويل. الشبكة على حساب الجهاز (صندوق فرع الجهاز)، والتحويل على الحساب المختار. رصيد العميل ينقص فوراً.
 - `custody.amount` في `GET /deliveries` يشمل التحصيلات النقدية اللي ما تسلّمت.
 
@@ -44,6 +73,8 @@
 `GET /collections/mine?days=1..31` (صلاحية collect) ← `{today: {count, total, by_method[{method, label, amount}]}, custody: {amount, count, oldest_at, balance, limit}, cheques_held: {count, amount} (أوراق شيكات مع المحصّل ما تسلّمت للمكتب — تظهر في items مهما كان تاريخها), days, items[{id, amount, method, method_label, reference, at, party{id,name}, via, status: custody|settled|direct|cheque_held|cheque_<pending|collected|bounced|cancelled>, status_label, settlement{number,date}|null}]}`
 - `custody.amount` = التحصيلات الميدانية في العهدة، و`balance` = رصيد العهدة كامل (مع نقد التوصيل)، و`limit` = حد العهدة (null = بدون حد). `GET customers/{id}/account` يرجّع `collect.custody {balance, limit, available}`؛ التحصيل النقدي فوق الحد ← 422 على `amount` (الشبكة والتحويل ما يتأثرون).
 - القائمة = تحصيلاتك الميدانية في آخر `days` يوم + أي نقد لسه في عهدتك مهما كان قديم. يتسلّم من «عهدة المندوبين» على الويب فيصير `settled` برقم سند التسليم. تقرير الويب: «تحصيلات المحصّلين» (`/reports/collector-collections`).
+
+أحجام الصنف (TAS-3404): `GET /products/{parent}/variants` يرجّع في `parent` الحقل `sizes` = true حين تكون المتغيرات بخيار واحد (الحجم: عادي، وسط، كبير)، وكل متغير فيه `variant_en` (اسم الحجم بالإنجليزية أو null) و`modifiers` (إضافاته، وهي إضافات الصنف الأب نفسها). يُطلب الحجم برقم المتغير نفسه في `product_id`، والسعر من الخادم.
 
 قوائم الأسعار: أضف `party_id=` لـ `/products` و`/products/barcode/{code}` و`/products/{parent}/variants` فيرجع `price` حسب قائمة العميل (لكمية 1) و`base_price` = سعر التجزئة. شرائح الكمية تنحسب عند الإصدار، و`estimated_total` في الطلب يطبّق القائمة.
 
@@ -64,6 +95,19 @@
 
 `GET /invoice-requests?status=pending|accepted|rejected|cancelled` ← طلبات المستخدم (20 بالصفحة).
 `GET /invoice-requests/{id}` · `POST /invoice-requests/{id}/cancel` (المعلّق فقط، ولصاحبه).
+
+بعد إصدار الطلب تعرض `items` أسطر الفاتورة كما صدرت (السعر شامل الضريبة حين أسعار المنشأة شاملة)، و`invoice.key` لطباعتها على طابعة الجهاز.
+
+## جهاز الكاشير: البيع من الجهاز والطباعة (صلاحية `sell` — TAS-3284)
+- `POST /pos/total` `{cash_register_id, party_id?, promo_code?, items}` ← `{data: {total, vat, terminals: [{id, name}]}}`: الإجمالي كما ستصدر الفاتورة (قائمة أسعار العميل والعروض) بلا حفظ، وأجهزة الشبكة غير المربوطة آليًا في فرع الصندوق.
+- `POST /pos/sales` بحقول البيع في نقطة البيع نفسها (`cash_register_id`، `client_uuid`، `party_id`، `items`، `payments[{method: cash|card|credit…, amount, payment_terminal_id?, reference?}]`) ← `201` بيانات الفاتورة (`id`، `key`، `number`، `total`، `change_due`…) و`print`. يحتاج وردية مفتوحة، و`client_uuid` نفسه يعيد الفاتورة نفسها (`duplicate: true`). وفي وضع المطعم يُرسل معها `restaurant {service, table_id?, guests?, order_id?, revision?, items[{product_id, quantity, note?, modifiers[]}]}` فيُغلق الطلب بالفاتورة نفسها (أو يُنشأ ويُغلق للسفري المباشر)، والرد فيه `restaurant {order_id, number, service, table?}` (رقم الطلب اليومي للنداء) و`kitchen_keys` مفاتيح تذاكر المطبخ لطباعتها بـ `GET /print/kitchen/{key}` حين `kitchen_print` = `device` (TAS-3624).
+- رابط الدفع (TAS-3306): `POST /pos/total` يرجّع أيضًا `pay_link` (‏`methods[{key,label,brands?}]`، و`later` لتابي وتمارا، و`minutes`، و`minutesOptions[{m,label}]`، و`send[{key,label,auto}]`) أو `null` بلا دفع إلكتروني مفعّل. البيع به: `payments: [{method: link, amount: <الإجمالي>}]` و`pay_link: {methods, phone?, via?: whatsapp|sms|qr|copy, minutes?}` (‏`phone` إجباري إلا مع `qr` و`copy`، وبلا جوال لا يُنشأ ملف عميل، TAS-3361) ← `201` بلا فاتورة: `{pending: true, pay_request_id, reference, total, pay_link{url, text, state, whatsapp, sms, qr?, expires_ts, now_ts, paying, direct, failed}, sent}`، و`failed` ‏`{id, key, reason, at, ts, retrying, left}` آخر محاولة رفضها البنك والرابط ما زال صالحًا (TAS-3361) أو null: ‏`retrying=true` رفض لم يُنهِ الدفعة والعميل يجرّب بطاقة أخرى في صفحة الدفع نفسها و`left` المحاولات الباقية (TAS-3425)، و`key` يتغير مع كل رفض (للتنبيه مرة لكل رفض). الفاتورة تصدر عند نجاح الدفع فقط.
+- `GET /pos/pay-links/{id}` (يُستطلع حتى يُدفع) و`POST /pos/pay-links/{id}/send {via, phone?}` (‏`phone` لرابط صدر بلا جوال ثم يُرسل برسالة أو واتساب) و`/cancel` و`/expiry {minutes}` ← الشكل نفسه، و`invoice` بعد الصدور ومعه `key` و`print` لطابعة الجهاز.
+- `GET /pos/invoices?register=<id>&scope=shift|today|register&q=&page=` ← `{last, items[{key, number, kind, total, reprints…}], more}`.
+- `GET /print/{invoice|gift-card|kitchen|session|test}/{key}[?copy=reprint][&size=58|80|a4]` ← `{data: print}` (test بمفتاح الصندوق `key` من `/registers`). `size` (‏TAS-3385): ‏58 افتراضيًا، و80 لطابعة إيصالات على الشبكة (‏576 نقطة، 72 ملم)، وa4 لـ AirPrint وطباعة النظام (الفاتورة وبطاقة الهدية؛ والباقي يرجع 80).
+- `GET /printers` ← `{data: [{id, name, host, port, paper: thermal80|thermal58|a4|label, branch}]}`: طابعات الشبكة الفعّالة في فروع المستخدم (‏TAS-3385). يطبع عليها التطبيق مباشرة بأوامر ESC/POS على `host:port`.
+- `print` = `{url, dots: 384, mm: 48, size: "58", expires_at}` (وبمقاس 80: ‏`dots: 576, mm: 72`، وa4: ‏`dots: 0, mm: 210`): رابط موقّع لعشر دقائق لصفحة الإيصال نفسها في الموقع بعرض 58 ملم (بلا شريط الأدوات). يفتحه التطبيق بلا توكن، ويرسمه بعرض 384 نقطة ويطبعه على الطابعة المدمجة (Sunmi). `copy=reprint` يطبع «نسخة — إعادة طباعة» ويسجلها في الفاتورة.
+- الوردية (صلاحية `open-registers`): `GET /registers/{id}/session` ← `{register, session: {key, opened_at, opened_by, opening_cash, summary}|null, can_open}`، و`POST /registers/{id}/session {opening_cash}` ← `201`، و`POST /sessions/{key}/close {counted_cash, notes?}` ← `{…, difference, print}` (تقرير الإغلاق Z).
 
 ## عروض الأسعار (صلاحية `quote`)
 `POST /quotations`
@@ -90,7 +134,34 @@
 }
 ```
 - `estimated_total` تقدير بأسعار الفرع الحالية؛ الإجمالي النهائي في `invoice.total` بعد الإصدار.
+- `below_cost_mode` إعداد المنشأة للبيع بأقل من التكلفة (`allow` | `warn` | `block`)، و`items[].below_cost` رسالة السطر الذي صافي سعره بعد الخصم أقل من تكلفته (وإلا `null`): يعلّمه التطبيق، ويتصرف الصندوق حسب الإعداد عند التحصيل (TAS-3219).
 - `public_url` رابط الفاتورة للعميل (فيه QR الهيئة)، و`pdf_url` نسخة PDF.
+
+## موظف الاستقبال: استلام السيارة أو الجهاز وفحصه (إضافة `workshop`، صلاحية `sell` أو `request-invoice` أو `intake` — TAS-3285 وTAS-3286)
+`GET /work-orders/meta` ← الفروع ومراكز الصيانة، و`kinds`، و`fuel` (0–8)، و`check_states` (`ok` سليم | `attention` يحتاج متابعة | `damaged` تالف)، و`technicians`، و`max_photos`، و:
+- `by_kind.vehicle` و`by_kind.device`: لكل نوع `item_label` و`identifier_label` (رقم اللوحة، أو الرقم التسلسلي / IMEI)، و`checks` (بنود فحص النوع بترتيبها)، و`views` (مناظر رسمته: `key` و`label` و`view_box` و`svg`)، و`accessories`، وأعلام الحقول `odometer` و`fuel` (السيارة) و`passcode` (رمز قفل الجهاز).
+- مناظر الجهاز: `screen` (الأمام والشاشة)، و`rear` (الخلف)، و`edges` (الأطراف والمنافذ)، و`laptop`. وبنود فحصه: `screen`، `battery`، `charging`، `cameras`، `audio`، `buttons`، `frame`، `back_cover`، `network`، `biometrics`، `liquid`، `power`.
+- `checks` و`views` في الجذر هي قائمة السيارة كما كانت (توافق التطبيق 1.2).
+
+الدور الجاهز «موظف استقبال» (صلاحية `intake` وحدها، ويُنشأ مع تفعيل إضافة الورشة): يفتح الأوامر ويعدّل الاستلام والفحص، ويصوّر، ويأخذ التوقيع، ويرسل تقرير الفحص. لا يرى الأسعار (لا `estimate` ولا `lines` ولا `total` ولا `registers` في الرد، و`next` فارغة)، وتُهمل `estimate` و`technician_id` و`promised_on` في الإنشاء، ويُرفض بـ `403` تعديل `items` أو `estimate` أو `report` أو `technician_id` أو `promised_on`، وتغيير الحالة، وطلب الفاتورة. والرد الكامل فيه `can: {prices, status, invoice}`.
+
+`POST /work-orders`
+```json
+{ "branch_id": 1, "location_id": null, "kind": "vehicle", "party_id": null, "customer_name": "سالم", "customer_phone": "0551112233",
+  "item": "تويوتا كامري 2020", "identifier": "أ ب ج 1234", "problem": "صوت في الفرامل",
+  "intake": { "odometer": 85230, "fuel": 3, "accessories": ["الإطار الاحتياطي"], "condition": "…",
+    "damage": [{ "v": "side", "x": 40, "y": 55, "note": "خدش الباب" }],
+    "checks": { "tires": { "s": "attention", "note": "الإطار الأمامي ممسوح" }, "lights": { "s": "ok" } } } }
+```
+- `damage[].x` و`y` نسبة مئوية (0–100) من `view_box` للمنظر `v`، ويُقبل فقط منظر من رسمة نوع الأمر. البنود غير المعروفة لنوع الأمر في `checks` تُهمل، وترتيبها يؤخذ من `meta.by_kind.<kind>.checks` لا من الرد. وللجهاز `intake.passcode` (رمز القفل، لا يُطبع في الإيصال).
+- ← `201 {data: {id, key, number, status, next[], customer, item, identifier, intake, photos[], approved, signed, lines[], total, report_url, registers[], …}}`. المسارات التالية بـ `key`.
+
+`GET /work-orders?status=open|new|in_progress|ready|delivered|cancelled&q=&mine=1` · `GET /work-orders/{key}` · `PATCH /work-orders/{key}` (`intake` كاملة تستبدل السابقة، و`report` و`estimate` و`items[]` كالموقع) · `POST /work-orders/{key}/status {status}` (حسب `next`).
+
+- الصور: `POST /work-orders/{key}/photos` (multipart: `photo`، و`caption` مثل «الأمام»، و`stage` الافتراضي `intake`) ← `{id, key, stage, caption, url}`، والعرض `GET` على `url` بالتوكن، والحذف `DELETE /work-orders/{key}/photos/{photoKey}`. الحد 12 صورة، وتُصغَّر إلى 1280 بكسل WebP.
+- التوقيع: `POST /work-orders/{key}/sign {name, signature}` (`signature` صورة PNG بصيغة data URL)، و`{undo: true}` للتراجع.
+- تقرير الفحص للعميل: `POST /work-orders/{key}/share` ← `{url, pdf_url, text, whatsapp_url}`. الرابط `/wo/i/<token>` ثابت للأمر، ويعرض بلا دخول السيارة أو الجهاز (والعداد والوقود للسيارة) وقائمة الفحص والأضرار على الرسمة وصور الاستلام والتوقيع، بلا أسعار.
+- الفاتورة: `POST /work-orders/{key}/invoice {cash_register_id}` يرسل طلب فاتورة بالقطع والأجور إلى صندوق الفرع، فيُحصَّل من نقطة البيع أو من جهاز الكاشير.
 
 ## التجربة السريعة
 ```bash
@@ -108,10 +179,40 @@ curl -s $BASE/api/v1/products?q=كيبل -H "Authorization: Bearer $TOKEN" -H 'A
 | POST | `/deliveries/{id}/pickup` | استلمت الطلب من الفرع وطلعت (accepted/ready → out_for_delivery) |
 | POST | `/deliveries/{id}/arrived` | وصلت عند العميل (out_for_delivery فقط، مرة وحدة): يسجّل `arrived_at` (يظهر للعميل في صفحة التتبع) ويرجّع `whatsapp_url` برسالة جاهزة فيها رقم الطلب والمبلغ |
 | POST | `/deliveries/{id}/deliver` | `method` = `cash` أو `card` (+ `payment_terminal_id`). تصدر الفاتورة فوراً من صندوق المتجر (أو أي صندوق مفتوح في الفرع)؛ النقد يدخل حساب عهدة المندوب، والشبكة على الجهاز |
+| POST | `/deliveries/{id}/receipt` | توقيع العميل على سند الاستلام بعد التسليم (TAS-2757، حين يكون للفاتورة سند): `recipient_name`، و`recipient_id_number` و`recipient_phone` اختياريان، و`signature` صورة PNG بصيغة `data:image/png;base64,…` أو `photo` ملف (صورة أو PDF حتى 8 ميغابايت) للسند الورقي الموقّع. الطلب في كل الردود فيه `receipt {number, signed, signed_at, recipient_name}` أو null. بلا سند أو موقّع من قبل = 422 |
 
 - الطلب لمندوب ثاني = 404. بدون صلاحية `deliver` = 403.
 - تسليم العهدة للصندوق من الويب: الطلبات ← «عهدة المندوبين» (سند تحويل من حساب العهدة لنقدية الصندوق، يدخل في الوردية المفتوحة).
 - إشعار `kind=delivery` (`ref_type=online_order`) يوصل للمندوب عند تعيينه.
+
+## شركة الشحن والتوصيل (إضافة `courier`، صلاحية `stock` أو `deliver`)
+
+تظهر «الشحنات» في التطبيق حين `establishment.courier` في `/me` صحيح (الإضافة مختارة صراحة). المنطق نفسه في لوحة التحكم (`App\Courier\Operations`). المعرّفات `key` هي `public_id`، ورقم البوليصة 12 رقمًا وباركود القطعة `الرقم-01`.
+
+| الطريقة | المسار | الوصف |
+|---|---|---|
+| GET | `/courier` | `data {points[{key, name, type}], run, manifests[]}`. ‏`run` جولتي المفتوحة أو الخارجة (لمن عنده `deliver`) أو null: `{key, number, status (open/out), status_label, point, cod_expected, cod_collected, shipments[]}`، وكل شحنة `{key, number, status, status_label, receiver {name, phone, city, district, national_address, address}, type, pieces, contents, cod_amount, cod_method, note (سبب التعذّر), needs {signature, photo, id_check}}`. ‏`manifests` الكشوف قيد التحميل أو في الطريق `{key, number, status, from, to, count, received}` |
+| POST | `/courier/scan` | استلام قطعة أو شحنة في محطة: `code`، `point` (key المحطة) ← `{number, status, receiver, city, method, pieces, scanned, total, changed, compartment}`. المسح في خزانة ذكية إيداع: تُختار أصغر خانة فارغة تتسع للشحنة، و`compartment` رقمها (يفتحها جهاز الخزانة)، ويصل المستلمَ رمز الفتح |
+| POST | `/courier/lookup` | نقطة الاستلام تبحث عن شحنة لتسليمها لمستلمها (صلاحية `deliver`): `code` ← الشحنة مع `deliverable` (جاهزة للاستلام) و`point` نقطة التسليم، ثم التسليم بـ `/courier/shipments/{key}/deliver` مع رمز التسليم |
+| POST | `/courier/manifests/{key}/load` | تحميل بالمسح في كشف قيد التحميل: `code` ← `count` |
+| POST | `/courier/manifests/{key}/receive` | استلام بالمسح في الوجهة لكشف في الطريق: `code` ← `scanned`، `total`، `received`، `count` |
+| POST | `/courier/runs/{key}/start` | المندوب يبدأ جولته (تصل المستلمين رسالة برمز التسليم) ← الجولة |
+| POST | `/courier/shipments/{key}/deliver` | multipart: `recipient_name`، `relation` (self/family/colleague/other)، `code` رمز التسليم (إلزامي في الاستلام من نقطة)، `id_number`، `cod_method` (cash/card إن كان عليها تحصيل)، `signature` (`data:image/png;base64,…`)، `photo` صورة، `lat`/`lng`. التوقيع والصورة والهوية إلزامية حسب نوع الشحن (`needs`) ← الشحنة |
+| POST | `/courier/ping` | التتبع الحي (صلاحية `deliver`، حتى 30 في الدقيقة): `lat`، `lng` ← `tracking` (false = لا جولة خارجة، فيتوقف التطبيق عن الإرسال). يُحفظ آخر موقع فقط، ويظهر للمستلم في صفحة التتبع ما دامت شحنته خرجت للتوصيل ووصل الموقع خلال 15 دقيقة |
+| POST | `/courier/shipments/{key}/fail` | تعذّر التسليم: `note` إلزامي ← الشحنة (تعود إلى المحطة عند إغلاق الجولة) |
+
+- بلا الإضافة = 404، وبلا الصلاحيتين = 403. جولة مندوب آخر أو شحنة فيها = 404. فتح الجولات وإسنادها وإغلاقها بالمبلغ المسلَّم من لوحة التحكم.
+
+
+## جهاز الخزانة الذكية (`/api/locker`، بلا مستخدم — TAS-3370)
+
+يصادق الجهاز بتوكنه: `Authorization: Bearer lk_…` (يُنشأ من صفحة الخزانة في اللوحة «توكن جهاز الخزانة»، ويُعرض مرة واحدة، وإنشاء توكن جديد يُبطل السابق). التوكن الخطأ أو لخزانة معطلة ← 401.
+
+| الطريقة | المسار | الوصف |
+|---|---|---|
+| GET | `/locker/status` | `data {locker {key, name, code}, compartments[{code, size, cold, status}], open[]}`. ‏`open` رموز الخانات المطلوب فتحها (إيداع، أو سحب، أو فتح يدوي من اللوحة). يُستدعى دوريًا |
+| POST | `/locker/opened` | تأكيد الفتح: `codes[]` ← `acknowledged` |
+| POST | `/locker/pickup` | استلام المستلم: `pin` رمز الفتح (6 أرقام) أو نص QR من صفحة التتبع (`token.code`) ← `compartment` الخانة التي يفتحها الجهاز، وتصير الشحنة «سُلِّمت». الرمز الخطأ ← 422، وبعد 5 محاولات خطأ ← 429 لمدة 15 دقيقة |
 
 ## الحضور والانصراف (حساب مربوط بملف موظف)
 
@@ -129,8 +230,8 @@ curl -s $BASE/api/v1/products?q=كيبل -H "Authorization: Bearer $TOKEN" -H 'A
 
 | الطريقة | المسار | الوصف |
 |---|---|---|
-| GET | `/restaurant?register_id=` | `data {enabled, tables[{id, name, area, seats, order_id}], orders[], sold_out[], requests[]}` — `enabled` false = فرع الصندوق ليس بوضع المطعم (القوائم فارغة). `sold_out` أرقام الأصناف النافدة في الفرع حتى نهاية اليوم: إرسال صنف منها من جديد = 422 |
-| POST | `/restaurant/orders` | طلب جديد ويُرسل للمطبخ: `cash_register_id`، `service` (`dine_in`/`takeaway`/`delivery`)، `table_id`، `guests`، `party_id`، `notes`، `items[{product_id, unit_id?, quantity, note?, modifiers[] (أرقام الخيارات)}]` ← `201 {order, ticket_urls}` |
+| GET | `/restaurant?register_id=` | `data {enabled, tables[{id, name, area, seats, min_seats, kind, shape, floor_id, floor, section_id, section, section_kind, order_id}], orders[], sold_out[], requests[]}` — `enabled` false = فرع الصندوق ليس بوضع المطعم (القوائم فارغة). الطاولات مرتبة بالطابق ثم القسم، و`area` اسم القسم، و`kind` نوع الطاولة الفعلي (`families`، `individuals`، `mixed`). الفرع السحابي بلا صالة: `tables` فارغة. `sold_out` أرقام الأصناف النافدة في الفرع حتى نهاية اليوم: إرسال صنف منها من جديد = 422 |
+| POST | `/restaurant/orders` | طلب جديد ويُرسل للمطبخ: `cash_register_id`، `service` (`dine_in`/`takeaway`/`delivery`)، `table_id`، `guests`، `party_id`، `notes`، `items[{product_id, unit_id?, quantity, note?, modifiers[] (أرقام الخيارات)}]` ← `201 {order, ticket_urls, ticket_keys, kitchen_print}` (`ticket_keys` لطباعة التذاكر على الجهاز) |
 | GET | `/restaurant/orders/{id}` | `order` بآخر نسخة |
 | POST | `/restaurant/orders/{id}` | تعديل بالجسم نفسه + `revision`: يصل المطبخ الفرق فقط (المضاف، والمحذوف «ملغى»). نسخة قديمة (عدّله جهاز آخر) أو طلب مغلق = 422 |
 | POST | `/restaurant/orders/{id}/cancel` | `revision`. إذا وصل شيء إلى المطبخ يلزم صلاحية `approve` (403) |
@@ -140,3 +241,40 @@ curl -s $BASE/api/v1/products?q=كيبل -H "Authorization: Bearer $TOKEN" -H 'A
 - `order`: `{id, number, service, service_label, place, table_id, guests, party, notes, items[{key, product_id, name, unit, quantity, sent, note, modifiers[]}], total, revision, user, minutes}`.
 - الطاولة المشغولة بطلب آخر، أو الإضافة الإجبارية الناقصة = 422 برسالة واضحة.
 
+
+## رابط الدفع العام (بلا دخول، بشكل باك إقامتك — TAS-2822)
+كل دفعة إلكترونية لطلب المتجر لها رابط موحّد `/pay/{token}` (الرمز 43 حرفًا base64url، صلاحيته 30 دقيقة، والطريقة مقفلة عليه). رابط واحد مفتوح لكل طلب: الجديد يُنهي الأقدم، ويُرفض ما دامت دفعة سابقة قيد التأكيد. الرمز لا يُسجَّل، بل بصمته (أول 8 من SHA-256).
+
+| الطلب | الوصف |
+|---|---|
+| `GET /api/payments/link/{token}` | للقراءة فقط ولا يفتح جلسة. يرد `orderNumber, storeName, amount, currencyCode, method (mada\|card\|applepay\|tabby\|tamara\|mispay\|neo), methodLabel, provider (HyperPay\|Tabby\|Tamara\|MISpay\|NEO), hyperPayBrands, status, canPay, expiresAtUtc, requiredPayerFields ([]), applePay, unavailableReasonCode, unavailableReason`. الرابط المنتهي أو المعالج يرد 200 مع `canPay=false`، والمجهول 404 `LINK_NOT_FOUND`. |
+| `POST /api/payments/checkout/{token}` | يفتح جلسة المزود، والاستدعاء المكرر يعيد الجلسة نفسها. يرد `checkoutId, checkoutWidgetUrl, integrity, hyperPayBrands, shopperResultUrl` للبطاقات (ضع `hyperPayBrands` في `data-brands` لنموذج COPYandPAY)، و`checkoutUrl` لتابي وتمارا، مع `amount, currencyCode, orderNumber, provider`. |
+| `GET /api/payments/verify/{token}` | قابل للتكرار: النتيجة النهائية من القاعدة، و«قيد التأكيد» لا يغيّر شيئًا. يرد `isSuccessful, paymentStatus, method, amount, currencyCode, orderNumber, orderConfirmed, errorMessage, requiresReconciliation, orderUrl`. |
+
+- `status` و`paymentStatus`: `Pending` (لم تُفتح جلسة)، `CheckoutCreated`، `Expired`، `Processing` (قيد التأكيد لدى المزود)، `Paid`، `Failed`.
+- رموز الرفض (`errorCode`): `TOKEN_EXPIRED` (410)، و`ALREADY_PROCESSED`، و`ORDER_INVALID`، و`METHOD_DISABLED`، و`APPLE_PAY_NOT_AVAILABLE`، و`AMOUNT_CHANGED` (409، والرابط يُنهى)، و`GATEWAY_ERROR` (502، والدفعة تُغلق مرفوضة).
+- الحد: 60 طلبًا في الدقيقة، و10 لفتح الجلسة. نتائج البطاقات تُطابق أيضًا كل دقيقتين (`store-payments:reconcile`) للدفعات بين 10 دقائق و48 ساعة، احتياطًا مع الـ webhook.
+- طرق الدفع للعميل شجرة (`StorePayments::methodTree`): «البطاقة البنكية» ← مدى / فيزا وماستركارد / Apple Pay، و«ادفع لاحقًا» ← تابي / تمارا؛ الأب المعطّل يخفي أبناءه. فيزا وماستركارد تستخدم `HYPERPAY_ENTITY_DEFAULT` إن لم يكن لها Entity خاص.
+
+## ترخيص تطبيق سطح المكتب (بلا جلسة، برمز الجهاز — TAS-3110)
+
+`POST /api/v1/desktop/check` برأس `Authorization: Bearer <رمز الجهاز>` وجسم `{"device": "<uuid>", "version": "1.0.0"}` (30 طلبًا في الدقيقة).
+- `200` ‏`{status: "active", store, device, check_minutes, offline_hours, server_time}`.
+- `402` ‏`{status: "locked", state: "expired"|"suspended", message}`: الاشتراك منتهٍ أو موقوف، والترخيص باقٍ.
+- `410` ‏`{status: "revoked", reason: "subscription_cancelled"|"merchant"|"platform"|"replaced"|null, message}`: تمسح النسخة بياناتها.
+
+التفاصيل في docs/DESKTOP.md.
+
+## تطبيق «لفين — التاجر» (`/api/v1/merchant`، TAS-3384)
+الدخول نفسه (`/auth/login` والتحقق بخطوتين والتجديد). كل نقطة تحترم صلاحيات الدور وفروعه كما في الويب، و`branch_id` خارج فروع المستخدم ← 403.
+
+| الطريقة | المسار | الوصف |
+|---|---|---|
+| GET | `/merchant/home` | المنشأة (الاسم والشعار)، والفروع، والفترات (`today`، `yesterday`، `week`، `7d`، `30d`، `month`)، والتبويبات المتاحة `tabs.{dashboard,sell,sales,stock}` (اللوحة للمالك ولمن له التقارير، والبيع لمن له البيع أو طلب الفاتورة)، وعدد الإشعارات غير المقروءة |
+| GET | `/merchant/dashboard?range&from&to&branch_id` | `current` و`previous` (net، sales، returns، count، avg، vat، net_ex_vat، gross، margin، expenses، income، net_profit) و`previous_range`، و`target`، و`stock`، و`methods`، و`top_products`، و`by_branch`، و`open_sessions`، و`pending_requests`، و`receivables`/`payables`. الأرقام من `App\Services\DashboardFigures` التي تبني لوحة الويب نفسها |
+| GET | `/merchant/sales?range&from&to&branch_id&q&kind` | فواتير البيع والمرتجع في الفترة (30 في الصفحة) و`summary` بأرقام اللوحة، وكل فاتورة برابط صفحتها في الويب `url` |
+| GET | `/merchant/stock?branch_id&q&filter=all\|low\|out` | الأصناف المخزنية بكمياتها في مواقع الفروع (40 في الصفحة)، و`status` ‏ok/low/out، و`summary` (العدد، والنافد، والمنخفض، وقيمة المخزون) |
+| GET | `/merchant/menu` | أقسام قائمة الويب وعناصرها كما يراها المستخدم (`main`، و`settings` لمن له دخول الإعدادات)، وكل عنصر `{label, icon, url}` أو `{heading}`. المصدر `App\Support\Navigation` المشترك مع القائمة الجانبية |
+| POST | `/merchant/web-session` `{url}` | رابط لمرة واحدة (دقيقة) `/app/enter/{token}` يفتح صفحة الويب داخل التطبيق بجلسة المستخدم، والصفحة بلا قائمة جانبية ولا رأس (`html.in-frame.in-app`). الروابط الخارجية ← 422، ويُسجَّل الدخول في سجل الدخول بقناة `app` |
+
+الإشعارات من `/notifications` المعروضة أعلاه.

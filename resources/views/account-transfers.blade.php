@@ -50,7 +50,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="11" class="py-8 text-center text-slate-500">{{ __('لا توجد تحويلات في هذه الفترة.') }}</td></tr>
+                <x-empty-row cols="11">{{ __('لا توجد تحويلات في هذه الفترة.') }}</x-empty-row>
             @endforelse
             </tbody>
         </table>

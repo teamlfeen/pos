@@ -46,7 +46,7 @@ const DRIVERS = {
         return { status: 'approved', rrn: n(12), auth_code: n(6), card_scheme: 'mada', masked_pan: '446404******' + n(4), response_code: '00', message: 'تمت الموافقة', amount: tx.amount };
     },
 
-    // البروتوكول الموحد لوكيل سبيل المحلي (docs/ECR-BRIDGE.md): وكيل يترجم إلى بروتوكول الجهاز
+    // البروتوكول الموحد لوكيل لفين المحلي (docs/ECR-BRIDGE.md): وكيل يترجم إلى بروتوكول الجهاز
     geidea: (t, tx, onStatus) => agent(t, tx, onStatus),
     neoleap: (t, tx, onStatus) => agent(t, tx, onStatus),
 };
@@ -69,6 +69,7 @@ function agent(t, tx, onStatus) {
  */
 async function pay(startUrl, registerId, amount, onStatus, purpose = 'sale') {
     const tx = await post(startUrl, { cash_register_id: registerId, amount, purpose });
+    if (tx.terminal.mode === 'screen') return onScreen(tx, onStatus);
     const driver = DRIVERS[tx.terminal.driver];
     let r;
     try { r = driver ? await driver(tx.terminal, tx, onStatus) : { status: 'failed', message: 'هذا المزود لا يعمل عبر المتصفح.' }; } catch (e) { r = { status: 'failed', message: e.message }; }
@@ -78,7 +79,40 @@ async function pay(startUrl, registerId, amount, onStatus, purpose = 'sale') {
     }
 }
 
-window.Terminals = { pay, local: (driver) => driver in DRIVERS };
+// الدفع اللاتلامسي من خلف شاشة العميل (TAS-3614): شاشة العميل تستدعي تطبيق المزوّد وترسل النتيجة للخادم،
+// ونقطة البيع تتابع حالة العملية. «إلغاء» يعمل قبل أن يبدأ العميل، وبعدها يُنتظر رد الشاشة.
+const SCREEN = ['screen_simulator', 'hala', 'surepay'];
+const tr = (s) => (window.__ ? window.__(s) : s);
+let current = null;
+const get = async (url) => {
+    const res = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' }, cache: 'no-store' });
+    if (!res.ok) throw new Error(tr('تعذّر الاتصال بالخادم.'));
+    return res.json();
+};
+async function onScreen(tx, onStatus) {
+    const until = Date.now() + ((tx.terminal.timeout || 120) + 30) * 1000;
+    current = tx;
+    try {
+        for (let fails = 0; ; ) {
+            await new Promise((ok) => setTimeout(ok, 1000));
+            let r;
+            try { r = await get(tx.status_url); fails = 0; } catch (e) { if (++fails >= 10) throw e; continue; }
+            if (r.status !== 'pending') return r;
+            current.claimed = r.claimed;
+            onStatus?.(r.claimed ? tr('العميل يدفع الآن على شاشة العميل…') : tr('أُرسل المبلغ إلى شاشة العميل. بانتظار العميل…'));
+            // انتهت المهلة قبل أن يبدأ العميل: تُلغى العملية. وإن بدأ يبقى الانتظار حتى ترد الشاشة
+            if (Date.now() > until && !r.claimed) { const c = await cancel(); if (c && c.status !== 'pending') return c; }
+        }
+    } finally { current = null; }
+}
+async function cancel() {
+    if (!current) return null;
+    const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
+    const res = await fetch(current.cancel_url, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrf || '' } });
+    return res.json().catch(() => null);
+}
+
+window.Terminals = { pay, cancel, waiting: () => !!current && !current.claimed, local: (driver) => driver in DRIVERS || SCREEN.includes(driver) };
 
 // نموذج «إرسال للجهاز» في صفحة الصناديق: <form data-terminal-bridge="رابط البدء" data-register="id">
 document.addEventListener('submit', async (e) => {

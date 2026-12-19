@@ -2,6 +2,8 @@
 
 namespace App\Reports\Sales;
 
+use App\Models\Category;
+use App\Models\Product;
 use App\Reports\Report;
 use App\Reports\ReportContext;
 use Illuminate\Support\Collection;
@@ -10,13 +12,25 @@ use Illuminate\Support\Facades\DB;
 /** الأصناف (أو التصنيفات) المباعة: الكمية الصافية بعد المرتجع، المبيعات قبل الضريبة، التكلفة والربح */
 class SalesByProduct extends Report
 {
-    public static function key(): string { return 'sales-by-product'; }
+    public static function key(): string
+    {
+        return 'sales-by-product';
+    }
 
-    public static function title(): string { return __('المبيعات حسب الصنف'); }
+    public static function title(): string
+    {
+        return __('المبيعات حسب الصنف');
+    }
 
-    public static function group(): string { return 'sales'; }
+    public static function group(): string
+    {
+        return 'sales';
+    }
 
-    public static function description(): string { return __('الكمية المباعة وصافي المبيعات والتكلفة والربح وهامش كل صنف.'); }
+    public static function description(): string
+    {
+        return __('الكمية المباعة وصافي المبيعات والتكلفة والربح وهامش كل صنف.');
+    }
 
     protected bool $byCategory = false;
 
@@ -25,7 +39,13 @@ class SalesByProduct extends Report
 
     protected bool $byBrand = false;
 
-    public function filters(): array { return ['range', 'branch', 'department', 'cashier', 'category', 'product']; }
+    /** المنتجات الرقمية فقط (TAS-2775) */
+    protected bool $digitalOnly = false;
+
+    public function filters(): array
+    {
+        return ['range', 'branch', 'department', 'cashier', 'category', 'product'];
+    }
 
     public function columns(ReportContext $ctx): array
     {
@@ -44,8 +64,9 @@ class SalesByProduct extends Report
             ->leftJoin('products as parents', 'parents.id', '=', 'products.parent_id')
             ->leftJoin('categories', 'categories.id', '=', 'products.category_id')
             ->leftJoin('brands', 'brands.id', '=', 'products.brand_id')
-            ->when($ctx->int('category'), fn ($q, $v) => $q->where('products.category_id', $v))
+            ->when($ctx->int('category'), fn ($q, $v) => $q->whereIn('products.category_id', Category::subtree($v)))
             ->when($ctx->int('product'), fn ($q, $v) => $q->where('invoice_items.product_id', $v))
+            ->when($this->digitalOnly, fn ($q) => $q->where('products.type', 'digital'))
             ->groupBy($key)
             ->selectRaw(match (true) {
                 $this->byBrand => 'COALESCE(MAX(brands.name), '.DB::escape(__('بدون ماركة')).') name, COUNT(DISTINCT invoice_items.product_id) products',
@@ -90,7 +111,7 @@ class SalesByProduct extends Report
             ->groupBy('invoice_items.product_id')
             ->selectRaw("MAX(products.parent_id) parent_id, invoice_items.product_id, SUM($s * (invoice_items.line_total - invoice_items.vat)) net")
             ->get()->sortByDesc('net')->unique('parent_id');
-        $labels = \App\Models\Product::whereIn('id', $sales->pluck('product_id'))->get()->mapWithKeys(fn ($p) => [$p->id => $p->variantLabel()]);
+        $labels = Product::whereIn('id', $sales->pluck('product_id'))->get()->mapWithKeys(fn ($p) => [$p->id => $p->variantLabel()]);
 
         return $sales->mapWithKeys(fn ($r) => [$r->parent_id => $labels[$r->product_id] ?? '—'])->all();
     }

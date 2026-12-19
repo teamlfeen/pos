@@ -41,6 +41,7 @@ php artisan db:import-sqlite database/database.sqlite --fresh
 ## الاختبارات
 
 - الافتراضي SQLite في الذاكرة (`php artisan test`)، وهو أسرع.
+- قاعدة الذاكرة تُبنى من جديد قبل كل اختبار، فتبدأ من لقطة `database/schema/sqlite-schema.sql` (المخطط والبيانات الأولية) ثم تُشغَّل الترحيلات الأحدث منها فقط. أعد توليدها بـ `php artisan schema:dump-testing` كلما تراكمت ترحيلات جديدة بعدها، أو عند تعديل ترحيل قديم.
 - على MySQL، قبل أي إصدار، أنشئ قاعدة `sabeel_test` ثم شغّل:
 
 ```

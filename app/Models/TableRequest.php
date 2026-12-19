@@ -17,12 +17,22 @@ class TableRequest extends Model
 
     protected function casts(): array
     {
-        return ['items' => 'array', 'total' => 'decimal:2', 'handled_at' => 'datetime'];
+        return ['items' => 'array', 'contact' => 'array', 'total' => 'decimal:2', 'handled_at' => 'datetime'];
+    }
+
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
     }
 
     public function diningTable(): BelongsTo
     {
         return $this->belongsTo(DiningTable::class);
+    }
+
+    public function restaurantOrder(): BelongsTo
+    {
+        return $this->belongsTo(RestaurantOrder::class);
     }
 
     public function kindLabel(): string

@@ -18,7 +18,7 @@ use Illuminate\Validation\ValidationException;
  */
 class Onboarding
 {
-    public const SOLUTION = 'SABEEL';
+    public const SOLUTION = 'LFEEN';
 
     public const VERSION = '1.0';
 

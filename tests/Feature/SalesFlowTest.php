@@ -302,6 +302,11 @@ class SalesFlowTest extends TestCase
         $this->assertSame('pending', $req->status);
 
         $this->actingAs($this->cashier)->get(route('pos', ['register' => $this->register->id]))->assertOk()->assertSee($req->number);
+        // «تحصيل» من صفحة الطلبات يفتح نقطة البيع على الطلب نفسه فتتحمّل أصنافه مباشرة
+        $this->actingAs($this->owner)->get(route('invoice-requests.index'))->assertOk()
+            ->assertSee(e(route('pos', ['register' => $this->register->id, 'request' => $req->id])), false);
+        $this->actingAs($this->cashier)->get(route('pos', ['register' => $this->register->id, 'request' => $req->id]))->assertOk()
+            ->assertSee('data-req="r'.$req->id.'"]', false);
 
         $res = $this->actingAs($this->cashier)->postJson(route('invoice-requests.accept', $req), [
             'payments' => [['method' => 'cash', 'amount' => 230]],
@@ -506,7 +511,8 @@ class SalesFlowTest extends TestCase
         $invoice = Invoice::find($res->json('id'));
 
         $this->actingAs($this->cashier)->get(route('invoices.show', $invoice))->assertOk()->assertSee($invoice->number);
-        $this->actingAs($this->cashier)->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 58]))->assertOk()->assertSee('58mm', false);
+        $this->actingAs($this->cashier)->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 58]))->assertOk()->assertSee('width: 48mm', false)->assertSee('const width = 58;', false)
+            ->assertSee('.r, .paper { margin-left: 5mm !important; margin-right: 5mm !important; padding-left: 2.5mm !important; padding-right: 2.5mm !important; }', false);
         $this->actingAs($this->cashier)->get(route('invoices.print', [$invoice, 'format' => 'a4']))->assertOk()->assertSee('فاتورة ضريبية مبسطة');
         $this->actingAs($this->cashier)->get(route('invoices.index'))->assertOk()->assertSee($invoice->number);
 

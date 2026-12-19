@@ -54,7 +54,7 @@
                     <td class="text-end tabular-nums">{{ $f($s->cost) }}</td>
                 </tr>
             @empty
-                <tr><td colspan="7" class="py-10 text-center text-slate-500">{{ request('q') ? __('لا توجد قطع بهذا الرقم') : __('لا توجد قطع') }} — {{ __('فعّل «تتبع الرقم التسلسلي» في الصنف وسجّل الأرقام عند الشراء.') }}</td></tr>
+                <x-empty-row cols="7">{{ request('q') ? __('لا توجد قطع بهذا الرقم') : __('لا توجد قطع') }} — {{ __('فعّل «تتبع الرقم التسلسلي» في الصنف وسجّل الأرقام عند الشراء.') }}</x-empty-row>
             @endforelse
             </tbody>
         </table>

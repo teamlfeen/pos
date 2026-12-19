@@ -1,11 +1,12 @@
 <!DOCTYPE html>
-<html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
+<html class="cs-fluid" lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
 <head>
     @php
-        $brand = $establishment ? ($establishment->brand_name ?: $establishment->name) : config('app.name');
+        $brand = $establishment ? ($establishment->brand_name ?: $establishment->name) : \App\Support\Brand::name();
     @endphp
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    @include('screens.app-meta', ['manifest' => route('screens.code.manifest')])
     <meta name="robots" content="noindex">
     <link rel="icon" type="image/png" href="{{ asset('brand/favicon.png') }}">
     <title>{{ __('ربط شاشة العميل') }} — {{ $brand }}</title>
@@ -34,6 +35,7 @@
         <div id="fail" class="mt-8 hidden rounded-3xl border border-slate-200 bg-white p-8 dark:border-slate-800 dark:bg-slate-900">
             <div class="text-xl font-bold">{{ __('لم يكتمل الربط') }}</div>
             <p class="mt-2 text-slate-500">{{ __('اختير رقم آخر أو انتهت صلاحية الرمز. أنشئ رمزًا جديدًا من نقطة البيع وامسحه مرة أخرى.') }}</p>
+            <a href="{{ route('screens.code') }}" class="btn btn-primary mt-5">{{ __('ربط من جديد') }}</a>
         </div>
         <script>
         (() => {
@@ -59,6 +61,7 @@
                 <div class="text-xl font-bold">{{ __('رمز الربط غير صالح') }}</div>
                 <p class="mt-2 text-slate-500">{{ __('انتهت صلاحية الرمز أو استُخدم من جهاز آخر. أنشئ رمزًا جديدًا من نقطة البيع وامسحه مرة أخرى.') }}</p>
             @endif
+            <a href="{{ route('screens.code') }}" class="btn btn-primary mt-5">{{ __('ربط من جديد') }}</a>
         </div>
     @endif
 </main>

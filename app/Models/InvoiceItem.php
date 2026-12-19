@@ -51,6 +51,12 @@ class InvoiceItem extends Model
         return $this->belongsTo(WarrantyAgent::class);
     }
 
+    /** مطالبات الضمان على هذا السطر، الأحدث أولًا (TAS-3447) */
+    public function warrantyClaims(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(WarrantyClaim::class)->orderByDesc('id');
+    }
+
     public function hasWarranty(): bool
     {
         return (int) $this->warranty_months > 0;
@@ -71,6 +77,18 @@ class InvoiceItem extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
+    }
+
+    /** طريقة الاستلام لغير «الآن» (TAS-2903): استلام لاحقًا أو توصيل */
+    public function fulfilmentLabel(): ?string
+    {
+        return $this->fulfilment ? __(Product::FULFILMENTS[$this->fulfilment] ?? $this->fulfilment) : null;
+    }
+
+    /** يُسلَّم بورقة فسح لا من نقطة البيع مباشرة: مكان صرف آخر أو استلام لاحق أو توصيل */
+    public function needsRelease(): bool
+    {
+        return (bool) ($this->location_id || $this->fulfilment);
     }
 
     /** مكان الصرف لو غير موقع الفاتورة (ورقة فسح) */

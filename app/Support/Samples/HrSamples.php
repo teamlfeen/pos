@@ -13,13 +13,17 @@ use App\Models\FinancialAccount;
 use App\Models\Party;
 use App\Models\PayrollItem;
 use App\Models\PayrollRun;
+use App\Models\RentalContract;
+use App\Models\RentalContractLine;
+use App\Models\RentalItem;
+use App\Models\RentalUnit;
 use App\Models\User;
 use App\Models\WorkOrder;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 /**
- * عيّنات الموارد البشرية والورشة في الذاكرة (لا يُحفظ منها شيء): سند السلفة، ومخالصة نهاية الخدمة، وقسائم الرواتب، وإيصال أمر الشغل.
+ * عيّنات الموارد البشرية والورشة في الذاكرة (لا يُحفظ منها شيء): سند السلفة، ومخالصة نهاية الخدمة، وقسائم الرواتب، وإيصال أمر الشغل، وعقد إيجار المعدات.
  * المنشأة وفرعها الأول حقيقيان، والموظف والعميل والمبالغ تجريبية.
  */
 class HrSamples
@@ -33,6 +37,7 @@ class HrSamples
             'eos' => self::eos($est, $user, $branch),
             'payslip' => self::payslip($est, $branch),
             'work_order' => self::workOrder($est, $user, $branch),
+            'rental_contract' => self::rentalContract($est, $branch),
             default => abort(404),
         };
     }
@@ -151,8 +156,35 @@ class HrSamples
                 ['type' => 'addition', 'text' => __('تركيب لاصقة حماية زجاجية')],
             ],
             'notes' => __('هذا أمر شغل عيّنة لمعاينة القالب.'), 'estimate' => 850, 'promised_on' => now()->addDays(3)->format('Y-m-d'), 'created_at' => now()]);
-        $order->setRelation('party', $party)->setRelation('branch', $branch)->setRelation('location', null)->setRelation('technician', $user);
+        $order->setRelation('party', $party)->setRelation('branch', $branch)->setRelation('location', null)->setRelation('technician', $user)
+            ->setRelation('user', $user)->setRelation('deposits', collect())->setRelation('photos', collect());
+        $s = \App\Support\WorkOrderPrint::settings($est);
 
-        return view('work-orders.print', ['order' => $order, 'est' => $est]);
+        return view('work-orders.print', ['order' => $order, 'est' => $est, 's' => $s, 'h' => \App\Support\WorkOrderPrint::head($order, $est, $s)]);
+    }
+
+    private static function rentalContract(Establishment $est, Branch $branch): View
+    {
+        if (! request()->has('tpl')) {
+            request()->query->set('tpl', '');
+        }
+        $party = (new Party)->forceFill(['name' => __('مؤسسة البناء الحديث للمقاولات'), 'phone' => '0551234567', 'cr_number' => '1010123456']);
+        $start = now()->startOfHour();
+        $line = function (string $name, ?string $serial, int $qty, string $breakdown, float $amount, float $deposit) {
+            $l = (new RentalContractLine)->forceFill(['quantity' => $qty, 'breakdown' => $breakdown, 'amount' => $amount, 'deposit' => $deposit]);
+
+            return $l->setRelation('item', (new RentalItem)->forceFill(['name' => $name]))->setRelation('unit', $serial ? (new RentalUnit)->forceFill(['serial' => $serial]) : null);
+        };
+        $c = (new RentalContract)->forceFill(['public_id' => self::id(), 'number' => 'RC-2026-00018', 'status' => 'reserved', 'fulfilment' => 'delivery',
+            'delivery_address' => __('حي النرجس، شارع الأمير محمد بن سلمان، الرياض'), 'starts_at' => $start, 'ends_at' => $start->copy()->addDays(10), 'created_at' => now(),
+            'rent_total' => 3270, 'discount' => 170, 'delivery_fee' => 250, 'security_amount' => 4500, 'down_payment' => 1000,
+            'notes' => __('هذا عقد عيّنة لمعاينة القالب.')]);
+        $c->setRelation('party', $party)->setRelation('branch', $branch)->setRelation('invoice', null)->setRelation('lines', collect([
+            $line(__('مولد كهربائي 20 كيلوواط'), 'GEN-0007', 1, 'week:1|day:3', 1650, 2500),
+            $line(__('سقالة حديد 2م'), null, 40, 'week:1|day:3', 1200, 1600),
+            $line(__('خلاطة خرسانة'), 'MIX-0002', 1, 'week:1|day:3', 420, 400),
+        ]));
+
+        return view('rentals.print', ['c' => $c, 'est' => $est, 'terms' => \App\Services\Rentals::settings($est)['terms']]);
     }
 }

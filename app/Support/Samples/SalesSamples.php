@@ -18,6 +18,7 @@ use App\Models\RestaurantOrder;
 use App\Models\User;
 use App\Support\Barcode;
 use App\Support\InvoiceTerms;
+use App\Support\StoreDomain;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -32,6 +33,7 @@ class SalesSamples
         return match ($doc) {
             'quotation' => self::quotation($est, $user),
             'release_slip' => self::releaseSlip($est, $user, $format),
+            'delivery_receipt' => self::deliveryReceipt($est, $user, $format),
             'restaurant_bill' => self::restaurantBill($est, $user, $format),
             'price_list' => self::priceList($est),
         };
@@ -103,7 +105,7 @@ class SalesSamples
         $q->public_id = Str::lower(Str::random(20));
         $q->setRelation('items', $items)->setRelation('party', self::party($est))->setRelation('branch', self::branch($est))
             ->setRelation('establishment', $est)->setRelation('user', $user)->setRelation('salesperson', null)->setRelation('deposits', collect());
-        $url = \App\Support\StoreDomain::route('quotations.public', $q->public_token);
+        $url = StoreDomain::route('quotations.public', $q->public_token);
 
         return view('quotations.a4', [
             'q' => $q, 'est' => $est, 'title' => __('عرض سعر'), 'titleEn' => 'Quotation', 'publicUrl' => $url,
@@ -141,6 +143,26 @@ class SalesSamples
         ]);
     }
 
+    /** سند استلام العميل (TAS-2757): غير موقّع، بالأرقام التسلسلية والضمان */
+    private static function deliveryReceipt(Establishment $est, User $user, string $format): View
+    {
+        $items = collect(self::lines())->map(function ($l, $i) {
+            [$name, $sku, $qty, , , $unit] = $l;
+            $item = (new InvoiceItem)->forceFill(['name' => $name, 'quantity' => $qty, 'unit_name' => $unit, 'serials' => $i === 1 ? ['SN-24A7731'] : null,
+                'warranty_months' => $i === 1 ? 24 : 0, 'warranty_by' => 'agent', 'warranty_ends_on' => now()->addYears(2)]);
+
+            return $item->setRelation('product', (new Product)->forceFill(['sku' => $sku]));
+        });
+        $invoice = (new Invoice)->forceFill(['number' => 'INV-2026-000123', 'kind' => 'sale', 'status' => 'issued', 'buyer_name' => __('شركة الأفق التجارية')]);
+        $invoice->issued_at = now();
+        $invoice->setRelation('establishment', $est)->setRelation('branch', self::branch($est))->setRelation('party', self::party($est))
+            ->setRelation('user', $user)->setRelation('cashRegister', null)->setRelation('items', $items);
+        $receipt = (new \App\Models\DeliveryReceipt)->forceFill(['number' => 'DLV-2026-000041', 'reason' => 'amount', 'prints' => 1, 'last_printed_at' => now()]);
+
+        return view('invoices.receipt', \App\Http\Controllers\DeliveryReceiptController::printData($invoice, $receipt, $format, $format === 'a4' ? 80 : (int) $format)
+            + ['backUrl' => self::sampleUrl('delivery_receipt')]);
+    }
+
     // ───────────────────────── حساب الطاولة ─────────────────────────
 
     private static function restaurantBill(Establishment $est, User $user, string $format): View
@@ -170,7 +192,7 @@ class SalesSamples
             'order' => $order, 'est' => $est, 'lines' => $lines, 'total' => $total,
             'net' => round(array_sum(array_column($lines, 'net')), 2), 'vat' => round(array_sum(array_column($lines, 'vat')), 2),
             'saving' => round(array_sum(array_column($lines, 'discount')), 2),
-            'terms' => InvoiceTerms::for($est), 'width' => (int) $format,
+            'terms' => InvoiceTerms::forPrint($est), 'width' => (int) $format,
         ]);
     }
 

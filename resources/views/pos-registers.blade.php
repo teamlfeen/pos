@@ -4,8 +4,9 @@
     $canOpen = $u->can('open-registers');
     $canLock = $u->can('settings');
     $dv = fn ($v) => rtrim(rtrim(number_format($v, 2), '0'), '.');
+    $enter ??= 'pos'; // نقطة البيع أو نقطة التأجير (rentals.pos)
 @endphp
-<x-layouts.app :title="__('نقطة البيع')" :subtitle="__('اختر الصندوق للبدء. الصندوق المغلق يُفتح بجرد الدرج.')">
+<x-layouts.app :title="$enter === 'rentals.pos' ? __('نقطة التأجير') : __('نقطة البيع')" :subtitle="__('اختر الصندوق للبدء. الصندوق المغلق يُفتح بجرد الدرج.')">
     @if ($errors->any())<div class="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{{ $errors->first() }}</div>@endif
     @if ($registers->isEmpty())
         <div class="card text-center text-slate-500">{{ __('لا يوجد صندوق متاح لك. اطلب من المدير ربطك بفرع.') }}</div>
@@ -51,7 +52,7 @@
 
                         <div class="mt-auto flex flex-wrap items-center gap-2">
                             @if ($s)
-                                <a href="{{ route('pos', ['register' => $r->id]) }}" class="btn btn-primary flex-1" data-ws="same">{{ __('دخول') }}</a>
+                                <a href="{{ route($enter, ['register' => $r->id]) }}" class="btn btn-primary flex-1" data-ws="same">{{ __('دخول') }}</a>
                                 @if ($canOpen)<a href="{{ route('sessions.show', $s) }}" class="btn btn-ghost">{{ __('إغلاق الوردية') }}</a>@endif
                             @elseif (! $r->is_locked && $canOpen)
                                 <button type="button" class="btn btn-primary flex-1" data-open-register="{{ $r->id }}" data-name="{{ $r->name }}" data-action="{{ route('sessions.open', $r) }}">{{ __('فتح الوردية') }}</button>
@@ -76,6 +77,7 @@
     <dialog id="openDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="openTitle">
         <form method="POST" id="openForm" class="space-y-4">
             @csrf
+            @if ($enter === 'rentals.pos')<input type="hidden" name="next" value="rentals">@endif
             <div class="flex items-center justify-between"><h3 id="openTitle" class="text-lg font-bold"></h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
             <p class="text-sm text-slate-500">{{ __('عُدّ النقد الموجود في الدرج من كل فئة، والمجموع يصير عهدة الافتتاح.') }}</p>
             @if ($errors->any())<div class="rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{{ $errors->first() }}</div>@endif

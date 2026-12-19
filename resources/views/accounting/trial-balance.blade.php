@@ -35,7 +35,7 @@
                     <td class="text-end">{{ Money::show(max(0, -$r['closing'])) }}</td>
                 </tr>
             @empty
-                <tr><td colspan="8" class="py-8 text-center text-slate-500">{{ __('لا توجد حركة في هذه الفترة.') }}</td></tr>
+                <x-empty-row cols="8">{{ __('لا توجد حركة في هذه الفترة.') }}</x-empty-row>
             @endforelse
             </tbody>
             <tfoot><tr class="border-t-2 border-slate-900 font-bold dark:border-white">

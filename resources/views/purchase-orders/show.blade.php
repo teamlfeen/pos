@@ -59,12 +59,14 @@
                 <div class="flex gap-2"><input id="po-link" class="input !py-1.5 text-xs" dir="ltr" readonly value="{{ $link }}"><button type="button" class="btn btn-ghost !px-3 text-sm" onclick="navigator.clipboard.writeText(document.getElementById('po-link').value); this.textContent = @js(__('تم'))">{{ __('نسخ') }}</button></div>
                 <div class="flex flex-wrap gap-2">
                     @if ($wa)<a href="{{ $wa }}" target="_blank" rel="noopener" class="btn btn-ghost text-sm">{{ __('واتساب المورد') }}</a>@endif
-                    <a href="{{ route('purchase-orders.pdf', $po) }}" target="_blank" class="btn btn-ghost text-sm">{{ __('PDF للبريد الإلكتروني') }}</a>
+                    <a href="{{ route('purchase-orders.pdf', $po) }}" target="_blank" class="btn btn-ghost text-sm">{{ __('تحميل PDF') }}</a>
+                    @include('partials.mail-send', ['doc' => $po, 'action' => route('purchase-orders.email', $po)])
                 </div>
                 <p class="text-xs text-slate-500">{{ __('الرابط يعرض الأمر للمورد بدون دخول ويسجّل وقت اطّلاعه.') }}</p>
             @elseif ($po->status === 'draft')
                 <p class="text-sm text-slate-500">{{ __('الأمر مسودة. جهّزه للإرسال ليظهر رابط المورد.') }}</p>
                 <form method="POST" action="{{ route('purchase-orders.send', $po) }}">@csrf<button class="btn btn-primary w-full">{{ __('تجهيز للإرسال') }}</button></form>
+                <div class="flex flex-wrap gap-2">@include('partials.mail-send', ['doc' => $po, 'action' => route('purchase-orders.email', $po), 'btnClass' => 'btn btn-ghost w-full justify-center text-sm'])</div>
             @else
                 <p class="text-sm text-slate-500">—</p>
             @endif
@@ -127,7 +129,7 @@
                             <td><span class="badge">{{ __(['paid' => 'مدفوع', 'partial' => 'جزئي', 'unpaid' => 'آجل'][$p->payment_status] ?? $p->payment_status) }}</span>@if ($p->advance_applied > 0)<div class="mt-0.5 text-xs text-slate-500">{{ __('منها دفعة مقدمة') }} {{ $f($p->advance_applied) }}</div>@endif</td>
                         </tr>
                     @empty
-                        <tr><td colspan="6" class="py-6 text-center text-sm text-slate-500">{{ __('لم يُستلم شيء بعد. عند وصول البضاعة اضغط «استلام بضاعة» — يمكنك الاستلام على دفعات.') }}</td></tr>
+                        <x-empty-row cols="6" compact>{{ __('لم يُستلم شيء بعد. عند وصول البضاعة اضغط «استلام بضاعة» — يمكنك الاستلام على دفعات.') }}</x-empty-row>
                     @endforelse
                 </tbody>
             </table>

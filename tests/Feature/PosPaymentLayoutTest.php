@@ -30,8 +30,8 @@ class PosPaymentLayoutTest extends TestCase
         $html = $this->actingAs($this->owner)->get(route('pos', ['register' => $register->id]))->assertOk()->getContent();
 
         $dialog = substr($html, strpos($html, 'id="payDlg"'), strpos($html, '</dialog>', strpos($html, 'id="payDlg"')) - strpos($html, 'id="payDlg"'));
-        // كل طرق الدفع في شبكة واحدة (البطاقة والنقاط والعربون معها)، ولا زر «تقسيم»: المبلغ الأقل يُكمل بطريقة أخرى تلقائيًا
-        foreach (['id="pays"', 'id="tRest"', 'id="qMethods"', 'id="giftBtn"', 'id="depBtn"', 'id="ptsBtn"', 'id="qCardAmt"', 'id="qTrAmt"', 'id="qPre"', 'يُكمَل بطريقة أخرى'] as $needle) {
+        // طرق الدفع في حقل اختيار واحد (TAS-2900)، والبطاقة والنقاط والعربون في آخر قائمته، ولا زر «تقسيم»: المبلغ الأقل يُكمل بطريقة أخرى تلقائيًا
+        foreach (['id="pays"', 'id="tRest"', 'id="qPick"', 'id="qList"', 'id="giftBtn"', 'id="depBtn"', 'id="ptsBtn"', 'id="qCardAmt"', 'id="qTrAmt"', 'id="qPre"', 'يُكمَل بطريقة أخرى'] as $needle) {
             $this->assertStringContainsString($needle, $dialog);
         }
         $this->assertStringNotContainsString('تقسيم المبلغ', $dialog);
