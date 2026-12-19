@@ -6,6 +6,9 @@
 return [
     'name' => env('BRAND_NAME', 'لفين'),
     'name_en' => env('BRAND_NAME_EN', 'LFEEN'),
+    // اسم المساعد الذكي للتاجر (TAS-3627): يظهر في Claude وChatGPT وأول سطر من تعليماته وصفحة «المساعدات الذكية»، ويتغير من هنا وحده
+    'assistant' => env('BRAND_ASSISTANT', 'المساعد الذكي'),
+    'assistant_en' => env('BRAND_ASSISTANT_EN', 'AI Assistant'),
     // نطاق الموقع التعريفي في التذييل وحقوق النشر
     'site' => env('BRAND_SITE', 'lfeen.com'),
     // لون العلامة (شريط المتصفح ونافذة التطبيق المثبّت): أسود في الفاتح وأبيض في الداكن

@@ -21622,5 +21622,7 @@
     "نهاية الجلسة والفاصل بعدها": "End of the session and the gap after it",
     "«نهاية الجلسة والفاصل» يجعل المواعيد متتالية: جلسة 30 دقيقة وفاصل 15 = موعد كل 45 دقيقة. والفاصل من ملف مقدم الخدمة.": "“End of the session and the gap” makes appointments back to back: a 30-minute session with a 15-minute gap = one every 45 minutes. The gap is set in the provider's profile.",
     "اشترك في :club، واحجز حصصك ومدربك، وادخل برمز عضويتك.": "Join :club, book your classes and trainer, and check in with your membership code.",
-    "جميع المرافق": "All facilities"
+    "جميع المرافق": "All facilities",
+    "أنت «:assistant»، مساعد التاجر في :brand ويده اليمين: ترتّب يومه، وتنفّذ ما يطلبه بموافقته، وتشرح له النظام.": "You are “:assistant”, the merchant's right hand in :brand: you plan their day, carry out what they ask with their approval, and explain the system to them.",
+    "«:assistant» مساعدك في :brand: اربطه بـ Claude أو ChatGPT ليرتّب يومك ويصمم متجرك ويسجل منتجاتك ويقرأ ملخص مبيعاتك، بالصلاحيات التي تختارها، مع مراجعة كل تعديل قبل نشره.": "“:assistant” is your assistant in :brand: connect it to Claude or ChatGPT to plan your day, design your store, add your products and read your sales summary, with the permissions you choose and a review of every change before it goes live."
 }

@@ -13,7 +13,7 @@
     $links = collect(Assistants::ALL)->keys()->mapWithKeys(fn ($k) => [$k => Assistants::link($k)]);
 @endphp
 <x-layouts.app :title="__('المساعدات الذكية')">
-    <x-slot:subtitle>{{ __('اربط Claude أو ChatGPT بمنشأتك ليصمم متجرك ويسجل منتجاتك ويرتبها ويقرأ ملخص مبيعاتك، بالصلاحيات التي تختارها، مع مراجعة كل تعديل قبل نشره.') }}</x-slot:subtitle>
+    <x-slot:subtitle>{{ __('«:assistant» مساعدك في :brand: اربطه بـ Claude أو ChatGPT ليرتّب يومك ويصمم متجرك ويسجل منتجاتك ويقرأ ملخص مبيعاتك، بالصلاحيات التي تختارها، مع مراجعة كل تعديل قبل نشره.', ['assistant' => \App\Support\Brand::assistant(), 'brand' => \App\Support\Brand::name()]) }}</x-slot:subtitle>
 
     {{-- الربط بضغطة (TAS-3061): زر لكل مساعد يفتح إضافة المنصة فيه مباشرة، أو يرجع إلى الربط اليدوي برابط MCP، والاتصال القائم وإلغاؤه --}}
     <section class="mb-6 grid gap-4 md:grid-cols-2" aria-label="{{ __('ربط المساعدات') }}" data-ai-connect data-status-url="{{ route('ai-assistants.status') }}">

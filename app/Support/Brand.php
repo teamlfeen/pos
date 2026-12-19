@@ -23,6 +23,12 @@ class Brand
     public const MED_PATHS = ['medical', 'medical/*', 'lab', 'lab/*'];
 
     /** اسم المنصة بلغة الواجهة */
+    /** اسم المساعد الذكي للتاجر (config brand.assistant) */
+    public static function assistant(?string $locale = null): string
+    {
+        return ($locale ?? app()->getLocale()) === 'en' ? (string) config('brand.assistant_en') : (string) config('brand.assistant');
+    }
+
     public static function name(?string $locale = null): string
     {
         if (self::onMed()) {

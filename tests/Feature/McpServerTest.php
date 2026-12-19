@@ -106,6 +106,17 @@ class McpServerTest extends TestCase
         $this->actingAs(User::where('email', 'cashier@sabeel.test')->first())->get('/oauth/authorize?'.http_build_query(['client_id' => $client, 'redirect_uri' => self::REDIRECT, 'code_challenge' => str_repeat('a', 43), 'code_challenge_method' => 'S256']))->assertForbidden();
     }
 
+    public function test_the_assistant_has_one_name_set_in_config_for_the_connection_the_instructions_and_the_page(): void
+    {
+        config(['brand.assistant' => 'سند']);
+        [$token] = $this->connect(['store.read']);
+        $init = $this->rpc($token, 'initialize', ['protocolVersion' => '2025-06-18', 'capabilities' => [], 'clientInfo' => ['name' => 'claude']])->assertOk();
+        $this->assertSame('lfeen-pos', $init->json('result.serverInfo.name'));
+        $this->assertStringStartsWith('سند · ', $init->json('result.serverInfo.title'));
+        $this->assertStringStartsWith('أنت «سند»، مساعد التاجر', $init->json('result.instructions'));
+        $this->actingAs(User::where('email', 'admin@sabeel.test')->first())->get(route('ai-assistants.index'))->assertOk()->assertSee('«سند» مساعدك', false);
+    }
+
     public function test_protocol_and_tools_follow_the_chosen_scopes(): void
     {
         [$token, $refresh] = $this->connect(['store.read', 'products.read']);
