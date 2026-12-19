@@ -980,7 +980,7 @@
                 'note_add' => __('إضافة ملاحظة'), 'note_edit' => __('ملاحظتك على الصنف'),
                 'pending' => __('طلبك بانتظار تأكيد الموظف'), 'accepted' => __('وصل طلبك إلى المطبخ ويُحضَّر الآن'), 'rejected' => __('اعتذر المطعم عن طلبك. اسأل النادل.'),
                 'waiter' => __('أُبلغ النادل، وسيأتيك قريبًا'), 'bill' => __('طلبت الحساب، وسيحضره النادل'), 'sent' => $direct ? __('وصل طلبك إلى المطبخ') : __('أُرسل طلبك'), 'called' => __('وصل طلبك إلى الموظفين'),
-                'opt_title' => __('اختر الخيار'), 'reset' => __('إعادة تعيين'), 'done' => __('مكتمل'), 'with' => __('يُطلب معه'), 'add_x' => __('أضف «:x»'), 'pick' => __('اختر «:g».'), 'max' => __('«:g»: :n على الأكثر.'), 'one' => __('اختر واحدًا'), 'upto' => __('حتى :n'), 'req' => __('إجباري'), 'opt' => __('اختياري'),
+                'opt_title' => __('اختر الخيار'), 'reset' => __('إعادة تعيين'), 'done' => __('مكتمل'), 'with' => __('يُطلب معه'), 'add_x' => __('أضف «:x»'), 'pick' => __('اختر «:g».'), 'max' => __('«:g»: :n على الأكثر.'), 'one' => __('اختر واحدًا'), 'picked_of' => __('اخترت :n من :max'), 'picked_n' => __('اخترت :n'), 'pick_n' => __('«:g»: اختر :min (اخترت :n).'), 'inc' => __('زيادة'), 'dec' => __('إنقاص'), 'upto' => __('حتى :n'), 'req' => __('إجباري'), 'opt' => __('اختياري'),
                 'table' => __('طلب الطاولة رقم :n'), 'total' => __('الإجمالي حتى الآن'), 'remove' => __('حذف'), 'net' => __('تعذّر الاتصال. أعد المحاولة.'),
                 'empty' => __('السلة فارغة.'), 'cal' => __(':n سعرة'), 'out' => __('نفد اليوم'), 'na' => __('غير متاح حاليًا'), 'na_back' => __('غير متاح حاليًا · يعود :d'), 'na_phone' => __('اكتب رقم جوالك لنرسل لك التنبيه.'), 'ask' => $table ? __('اطلبه من النادل') : (empty($contact['store']) ? __('اطلبه عند الصندوق') : __('اطلبه أونلاين أو عند الصندوق')), 'held' => __('سُجّل طلبك على الطاولة، ويصل المطبخ بعد الدفع عند الصندوق.'),
             ]);
@@ -991,6 +991,8 @@
             const csrf = document.querySelector('meta[name=csrf-token]').content;
             const $ = id => document.getElementById(id);
             const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
+            // الخيار المكرر بعدد يُعرض مرة واحدة «ماربل ×3»
+            const modsText = (m, sep) => Object.values(m.reduce((a, o) => ((a[o.id] ??= {name: o.name, n: 0}).n++, a), {})).map(x => x.name + (x.n > 1 ? ' ×' + x.n : '')).join(sep);
             const money = v => (+v).toFixed(2) + ' ⃁';
             let cart = JSON.parse(localStorage.getItem(CK) || '[]').filter(l => MENU[l.id] && !MENU[l.id].out);
             let mine = JSON.parse(localStorage.getItem(SK) || '[]'); // [{id, kind, at}] طلبات هذا الجهاز
@@ -1050,7 +1052,7 @@
                 const amt = sum + (WAYS && way === 'delivery' ? (+(zone?.fee ?? $('fStoreZone')?.selectedOptions[0]?.dataset.fee ?? WAYS.delivery?.fee) || 0) : 0);
                 if (amt !== payAmt) { payAmt = amt; paintPay(); }
                 $('mLines').innerHTML = cart.map((l, i) => `<li class="flex items-start gap-3 py-2.5">${cartThumb(MENU[l.id])}
-                    <div class="min-w-0 flex-1"><div class="font-semibold">${esc(MENU[l.id].name)}</div>${l.mods.length ? `<div class="text-xs text-slate-500">${esc(l.mods.map(o => o.name).join(@js(__('، '))))}</div>` : ''}${l.note ? `<div class="text-xs text-slate-500">${esc(l.note)}</div>` : ''}<b class="text-sm tabular-nums">${money(lineSum(l))}</b></div>
+                    <div class="min-w-0 flex-1"><div class="font-semibold">${esc(MENU[l.id].name)}</div>${l.mods.length ? `<div class="text-xs text-slate-500">${esc(modsText(l.mods, @js(__('، '))))}</div>` : ''}${l.note ? `<div class="text-xs text-slate-500">${esc(l.note)}</div>` : ''}<b class="text-sm tabular-nums">${money(lineSum(l))}</b></div>
                     <div class="flex items-center rounded-lg border border-slate-300 dark:border-slate-700"><button type="button" class="size-8" data-l="${i}" data-d="-1" aria-label="${l.qty > Q(l.id).min ? '−' : T.remove}">${l.qty > Q(l.id).min ? '−' : '✕'}</button><span class="min-w-6 px-0.5 text-center text-sm font-bold tabular-nums">${fmtQ(l.id, l.qty)}</span><button type="button" class="size-8" data-l="${i}" data-d="1" aria-label="+">+</button></div>
                 </li>`).join('');
             }
@@ -1307,13 +1309,13 @@
             }
             $('mOpts').addEventListener('change', e => {
                 if (e.target.name !== 'opt') return;
-                const keep = [...$('mMods').querySelectorAll(':checked')].map(i => i.value);
+                const keep = cur.mods.flatMap(selIds).map(String);
                 cur = MENU[+e.target.value]; qty = clampQ(cur.id, qty);
                 paintMods(keep); paintMedia(); paintInfo(); paintRel(); paintItem(); paintNav();
             });
             // شريط الأقسام: قسم لكل اختيار (الحجم ثم كل مجموعة إضافات) حين تكون قسمين فأكثر
             const navSecs = () => [...(cur.opts ? [{id: 'opt', name: cur.otitle || T.opt_title, min: 1}] : []), ...cur.mods.map(g => ({id: 'g' + g.id, name: g.name, min: g.min, max: g.max}))];
-            const secCount = id => id === 'opt' ? 1 : $('mMods').querySelectorAll(`[name=${id}]:checked`).length;
+            const secCount = id => id === 'opt' ? 1 : selIds(cur.mods.find(g => 'g' + g.id === id) || {id: 0}).length;
             function paintNav() {
                 const secs = navSecs(), on = $('mNav').querySelector('[aria-current=true]')?.dataset.nav;
                 $('mNav').innerHTML = secs.length > 1 ? secs.map((s, k) => {
@@ -1351,12 +1353,34 @@
             // الراديو للمجموعة الإجبارية بخيار واحد فقط، والاختيارية مربعات تُلغى (BUG-4005)
             function paintMods(keep = null) {
                 $('mMods').innerHTML = cur.mods.map(g => {
-                    const single = g.max === 1, radio = single && g.min > 0;
+                    const single = g.max === 1 && !g.qty, radio = single && g.min > 0;
+                    // التكرار بعدد (TAS-3640): − والعدد و+ لكل خيار، وعدّاد «اخترت 4 من 6» يمنع الإضافة حتى يكتمل الحد الأدنى
+                    if (g.qty) return `<fieldset data-g="${g.id}" data-sec="g${g.id}" data-qty class="scroll-mt-3"><legend class="mb-1.5 flex w-full items-center justify-between text-sm font-bold"><span>${esc(g.name)}</span><span class="text-xs font-normal text-slate-500">${g.min ? T.req : T.opt}</span></legend>
+                        <div data-qc class="mb-1 px-2 text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-300" aria-live="polite"></div>
+                        ${g.options.map(o => { const n = keep ? keep.filter(k => k === String(o.id)).length : o.def ? 1 : 0; return `<div data-mo="${o.id}" class="flex min-h-12 items-center gap-3 rounded-xl px-2 py-1.5 data-[on]:bg-slate-100 dark:data-[on]:bg-slate-800/70"><span class="min-w-0 flex-1">${esc(o.name)}${o.price ? ` <span class="text-sm tabular-nums text-slate-500">+${money(o.price)}</span>` : ''}</span>
+                            <button type="button" data-step="-1" class="grid size-9 place-items-center rounded-full border border-slate-300 text-lg font-bold disabled:opacity-30 dark:border-slate-600" aria-label="${esc(T.dec)} ${esc(o.name)}">−</button><output class="w-6 text-center font-bold tabular-nums">${n}</output><button type="button" data-step="1" class="grid size-9 place-items-center rounded-full border border-slate-300 text-lg font-bold disabled:opacity-30 dark:border-slate-600" aria-label="${esc(T.inc)} ${esc(o.name)}">+</button></div>`; }).join('')}</fieldset>`;
                     return `<fieldset data-g="${g.id}" data-sec="g${g.id}" class="scroll-mt-3"><legend class="mb-1.5 flex w-full items-center justify-between text-sm font-bold"><span>${esc(g.name)}</span><span class="text-xs font-normal text-slate-500">${g.min ? T.req : T.opt}${single ? ' · ' + T.one : g.max ? ' · ' + T.upto.replace(':n', g.max) : ''}</span></legend>
                         ${g.options.map(o => `<label class="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl px-2 py-2 has-[:checked]:bg-slate-100 has-[:disabled]:cursor-default has-[:disabled]:opacity-50 dark:has-[:checked]:bg-slate-800/70"><input type="${radio ? 'radio' : 'checkbox'}" name="g${g.id}" value="${o.id}" ${(keep ? keep.includes(String(o.id)) : o.def) ? 'checked' : ''} class="md-pick"><span class="flex-1">${esc(o.name)}</span>${o.price ? `<span class="text-sm tabular-nums text-slate-500">+${money(o.price)}</span>` : ''}</label>`).join('')}</fieldset>`;
                 }).join('');
-                cur.mods.forEach(g => limitMods(g));
+                cur.mods.forEach(g => g.qty ? qtyMods(g) : limitMods(g));
             }
+            // الخيارات المختارة في مجموعة: المكرر بعدده
+            const selIds = g => g.qty
+                ? [...$('mMods').querySelectorAll(`[data-g="${g.id}"] [data-mo]`)].flatMap(r => Array(+r.querySelector('output').value).fill(+r.dataset.mo))
+                : [...$('mMods').querySelectorAll(`[name=g${g.id}]:checked`)].map(i => +i.value);
+            // عدّاد مجموعة التكرار، و+ يتعطل عند حد المجموعة أو حد الخيار
+            function qtyMods(g) {
+                const fs = $('mMods').querySelector(`[data-g="${g.id}"]`), n = selIds(g).length;
+                fs?.querySelectorAll('[data-mo]').forEach(r => { const o = g.options.find(x => x.id === +r.dataset.mo), v = +r.querySelector('output').value;
+                    r.querySelector('[data-step="-1"]').disabled = !v; r.querySelector('[data-step="1"]').disabled = !!((g.max && n >= g.max) || (o.max && v >= o.max)); r.toggleAttribute('data-on', v > 0); });
+                if (fs) fs.querySelector('[data-qc]').textContent = (g.max ? T.picked_of.replace(':max', g.max) : T.picked_n).replace(':n', n);
+            }
+            $('mMods').addEventListener('click', e => {
+                const b = e.target.closest('[data-step]'); if (!b || b.disabled) return;
+                const out = b.closest('[data-mo]').querySelector('output'), g = cur.mods.find(m => m.id === +b.closest('[data-g]').dataset.g);
+                out.value = Math.max(0, +out.value + +b.dataset.step);
+                qtyMods(g); $('mItemErr').classList.add('hidden'); paintItem(); paintNav();
+            });
             // حد المجموعة: بخيار واحد يحل الجديد محل السابق، وبأكثر تُقفل البقية عند بلوغ الحد
             function limitMods(g, changed = null) {
                 const boxes = [...$('mMods').querySelectorAll(`input[type=checkbox][name=g${g.id}]`)];
@@ -1446,7 +1470,7 @@
                 $('mInfo').innerHTML = out.join('');
             }
             $('mItem').addEventListener('close', () => $('mSlides').querySelectorAll('video').forEach(v => v.pause()));
-            const picked = () => cur.mods.flatMap(g => [...$('mMods').querySelectorAll(`[name=g${g.id}]:checked`)].map(i => g.options.find(o => o.id === +i.value)));
+            const picked = () => cur.mods.flatMap(g => selIds(g).map(id => g.options.find(o => o.id === id)));
             function paintItem() {
                 $('mQty').textContent = fmtQ(cur.id, qty);
                 $('mItemSum').textContent = money((cur.price + picked().reduce((s, o) => s + o.price, 0)) * qty);
@@ -1459,8 +1483,8 @@
             $('mItem').addEventListener('click', e => { const b = e.target.closest('[data-q]'); if (b) { qty = clampQ(cur.id, qty + +b.dataset.q * Q(cur.id).step); paintItem(); } });
             $('mItemForm').addEventListener('submit', e => {
                 for (const g of cur.mods) {
-                    const n = $('mMods').querySelectorAll(`[name=g${g.id}]:checked`).length;
-                    const err = n < g.min ? T.pick.replace(':g', g.name) : g.max && n > g.max ? T.max.replace(':g', g.name).replace(':n', g.max) : '';
+                    const n = selIds(g).length;
+                    const err = n < g.min ? (g.qty && g.min > 1 ? T.pick_n.replace(':g', g.name).replace(':min', g.min).replace(':n', n) : T.pick.replace(':g', g.name)) : g.max && n > g.max ? T.max.replace(':g', g.name).replace(':n', g.max) : '';
                     if (err) { e.preventDefault(); $('mItemErr').textContent = err; $('mItemErr').classList.remove('hidden'); $('mMods').querySelector(`[data-sec="g${g.id}"]`)?.scrollIntoView({block: 'start', behavior: 'smooth'}); return; }
                 }
                 addLine(cur.id, qty, picked().map(o => ({id: o.id, name: o.name, price: o.price})), $('mNote').value.trim());

@@ -68,8 +68,11 @@ class ModifierGroupController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:80'],
             'name_en' => ['nullable', 'string', 'max:80'],
+            'kind' => ['nullable', 'in:single,multiple'],
             'required' => ['nullable', 'boolean'],
-            'max_select' => ['nullable', 'integer', 'min:1', 'max:50'],
+            'min_select' => ['nullable', 'integer', 'min:1', 'max:100'],
+            'max_select' => ['nullable', 'integer', 'min:1', 'max:100'],
+            'allow_qty' => ['nullable', 'boolean'],
             'is_active' => ['nullable', 'boolean'],
             'options' => ['required', 'array', 'min:1', 'max:50'],
             'options.*.id' => ['nullable', 'integer'],
@@ -79,11 +82,12 @@ class ModifierGroupController extends Controller
             'options.*.is_default' => ['nullable', 'boolean'],
             'options.*.product_id' => ['nullable', 'integer'],
             'options.*.quantity' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'options.*.max_qty' => ['nullable', 'integer', 'min:1', 'max:100'],
             'options.*.image' => ['nullable', 'image', 'max:6144'],
             'options.*.remove_image' => ['nullable', 'boolean'],
             'products' => ['nullable', 'array'],
             'products.*' => ['integer'],
-        ], [], ['name' => __('اسم المجموعة'), 'max_select' => __('أقصى عدد'), 'options' => __('الخيارات')]);
+        ], [], ['name' => __('اسم المجموعة'), 'min_select' => __('الحد الأدنى'), 'max_select' => __('الحد الأقصى'), 'options' => __('الخيارات')]);
         // الصفوف الفارغة تُهمل، ويلزم خيار واحد على الأقل
         $data['options'] = array_values(array_filter($data['options'], fn ($o) => trim((string) ($o['name'] ?? '')) !== ''));
         if (! $data['options']) {
@@ -104,11 +108,8 @@ class ModifierGroupController extends Controller
         if (count($names) !== count(array_unique($names))) {
             throw ValidationException::withMessages(['options' => __('اسم الخيار مكرر في المجموعة.')]);
         }
-        $max = $data['max_select'] ?? null;
-        if ($max && $max > count($data['options'])) {
-            $data['max_select'] = count($data['options']);
-        }
-        if ($max === 1 && count(array_filter($data['options'], fn ($o) => ! empty($o['is_default']))) > 1) {
+        $data['rules'] = ModifierGroup::rules($data, count($data['options']));
+        if ($data['rules']['max_select'] === 1 && count(array_filter($data['options'], fn ($o) => ! empty($o['is_default']))) > 1) {
             throw ValidationException::withMessages(['options' => __('المجموعة بخيار واحد: اجعل خيارًا واحدًا فقط افتراضيًا.')]);
         }
 
@@ -117,7 +118,7 @@ class ModifierGroupController extends Controller
 
     private function fields(array $data): array
     {
-        return ['name' => trim($data['name']), 'name_en' => trim((string) ($data['name_en'] ?? '')) ?: null, 'min_select' => ! empty($data['required']) ? 1 : 0, 'max_select' => $data['max_select'] ?? null];
+        return ['name' => trim($data['name']), 'name_en' => trim((string) ($data['name_en'] ?? '')) ?: null] + $data['rules'];
     }
 
     /** الخيارات بترتيبها في النافذة (الموجود يُحدَّث والمحذوف من النافذة يُحذف)، والأصناف المربوطة من المنشأة نفسها */
@@ -127,6 +128,7 @@ class ModifierGroupController extends Controller
         foreach ($data['options'] as $n => $o) {
             $part = (int) ($o['product_id'] ?? 0) ?: null;
             $row = ['name' => trim($o['name']), 'name_en' => trim((string) ($o['name_en'] ?? '')) ?: null, 'price' => round((float) ($o['price'] ?? 0), 2), 'product_id' => $part, 'quantity' => $part ? round((float) $o['quantity'], 4) : null,
+                'max_qty' => $data['rules']['allow_qty'] && ! empty($o['max_qty']) ? (int) $o['max_qty'] : null,
                 'is_default' => ! empty($o['is_default']), 'sort' => $n + 1];
             $opt = ! empty($o['id']) ? $group->options()->find((int) $o['id']) : null;
             // صورة الخيار (لون الباقة، التغليف…): الجديدة تحل محل القديمة، و«إزالة» تحذفها

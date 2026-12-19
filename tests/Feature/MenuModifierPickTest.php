@@ -45,7 +45,7 @@ class MenuModifierPickTest extends TestCase
 
         $this->actingAs($owner)->get(route('pos', ['register' => $register->id]))->assertOk()
             ->assertSee("type=\"\${one && g.min > 0 ? 'radio' : 'checkbox'}\"", false)
-            ->assertSee("if (g?.max === 1 && e.target.checked) fs.querySelectorAll(':checked')", false)
+            ->assertSee("if (g?.max === 1 && !g.qty && e.target.checked) fs.querySelectorAll(':checked')", false)
             ->assertDontSee("type=\"\${one ? 'radio' : 'checkbox'}\"", false);
     }
 }

@@ -205,8 +205,8 @@ class PosController extends Controller
                     'track' => (bool) $p->track_serials, 'sn' => $p->track_serials ? ($serials[$p->id] ?? []) : [],
                     'warranty' => $p->hasWarranty() ? ['months' => (int) $p->warranty_months, 'by' => $p->warranty_by ?: 'store'] : null,
                     // الإضافات: تُختار في نافذة عند إضافة الصنف، وسعر الخيار يزيد سعر الوحدة
-                    'mods' => $p->modifierGroups->filter(fn ($g) => $g->options->isNotEmpty())->map(fn ($g) => ['id' => $g->id, 'name' => $g->name, 'min' => $g->min_select, 'max' => $g->max_select,
-                        'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'name' => $o->name, 'price' => (float) $o->price, 'def' => $o->is_default])->values()])->values(),
+                    'mods' => $p->modifierGroups->filter(fn ($g) => $g->options->isNotEmpty())->map(fn ($g) => ['id' => $g->id, 'name' => $g->name, 'min' => $g->min_select, 'max' => $g->max_select, 'qty' => $g->allow_qty,
+                        'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'name' => $o->name, 'price' => (float) $o->price, 'def' => $o->is_default, 'max' => $o->max_qty])->values()])->values(),
                     'barcodes' => $p->barcodes->map(fn ($b) => ['code' => $b->barcode, 'qty' => (float) $b->quantity, 'price' => $b->price ? (float) $b->price : null]),
                     // البدائل (TAS-2980): المحددة [[id, النوع]…]، ومفتاح الجنيس (المادة الفعالة والتركيز)، ووصف الدواء للبحث، ويُصرف بوصفة
                     'alts' => $alts[$p->id] ?? null, 'gk' => $p->drug_key, 'ing' => $p->drugLabel(), 'rx' => (bool) $p->rx_required,
@@ -1200,7 +1200,7 @@ class PosController extends Controller
             'items.*.serial_number' => ['nullable', 'string', 'max:100'],
             'items.*.serials' => ['nullable', 'array', 'max:1000'],
             'items.*.serials.*' => ['string', 'max:60'],
-            'items.*.modifiers' => ['nullable', 'array', 'max:40'],
+            'items.*.modifiers' => ['nullable', 'array', 'max:100'],
             'items.*.modifiers.*' => ['integer'],
             'items.*.goal_reward_id' => ['nullable', 'integer'], // استبدال مكافأة «صنف مجاني» (TAS-3407، CustomerGoals::claim)
             'payments' => ['required', 'array', 'min:1', 'max:10'],
@@ -1257,7 +1257,7 @@ class PosController extends Controller
             'restaurant.items.*.unit_id' => ['nullable', 'integer'],
             'restaurant.items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:100000'],
             'restaurant.items.*.note' => ['nullable', 'string', 'max:120'],
-            'restaurant.items.*.modifiers' => ['nullable', 'array', 'max:40'],
+            'restaurant.items.*.modifiers' => ['nullable', 'array', 'max:100'],
             'restaurant.items.*.modifiers.*' => ['integer'],
         ];
     }

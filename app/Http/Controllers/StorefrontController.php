@@ -100,7 +100,7 @@ class StorefrontController extends Controller
 {
     /** سطر السلة: خيارات المنتج وخدماته الإضافية، وملاحظة العميل، ومفتاح السطر في سلة الجهاز (TAS-2786) */
     private const LINE_RULES = [
-        'items.*.modifiers' => ['nullable', 'array', 'max:40'], 'items.*.modifiers.*' => ['integer'],
+        'items.*.modifiers' => ['nullable', 'array', 'max:100'], 'items.*.modifiers.*' => ['integer'],
         'items.*.note' => ['nullable', 'string', 'max:300'], 'items.*.key' => ['nullable', 'string', 'max:120'],
         // نموذج الطلب (TAS-2924): {f: قيم الحقول، a: كميات الخدمات الإضافية، rush}، والتحقق والتسعير في OrderForms::resolve
         'items.*.form' => ['nullable', 'array'], 'items.*.form.f' => ['nullable', 'array', 'max:40'], 'items.*.form.a' => ['nullable', 'array', 'max:30'],
@@ -1876,8 +1876,8 @@ class StorefrontController extends Controller
         $vat = Tax::forSale($product, $est)['vat_rate'];
 
         return $product->modifierGroups->filter(fn ($g) => $g->options->isNotEmpty())->map(fn ($g) => [
-            'id' => $g->id, 'name' => app()->getLocale() === 'en' && $g->name_en ? $g->name_en : $g->name, 'min' => (int) $g->min_select, 'max' => $g->max_select ? (int) $g->max_select : null,
-            'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'name' => app()->getLocale() === 'en' && $o->name_en ? $o->name_en : $o->name, 'default' => (bool) $o->is_default, 'img' => $o->imageUrl(),
+            'id' => $g->id, 'name' => app()->getLocale() === 'en' && $g->name_en ? $g->name_en : $g->name, 'min' => (int) $g->min_select, 'max' => $g->max_select ? (int) $g->max_select : null, 'qty' => (bool) $g->allow_qty,
+            'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'name' => app()->getLocale() === 'en' && $o->name_en ? $o->name_en : $o->name, 'default' => (bool) $o->is_default, 'img' => $o->imageUrl(), 'max' => $o->max_qty,
                 'price' => (float) $o->price > 0 ? Pricing::line(1, (float) $o->price, 0, $vat, (bool) $est->prices_include_vat)['line_total'] : 0.0])->values()->all(),
         ])->values()->all();
     }

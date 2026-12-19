@@ -384,7 +384,7 @@
                     const p = products.find(x => x.id === i.product_id);
                     if (!p) { lost.push(i.name); return null; }
                     const u = i.unit_id ? p.units.find(x => x.id === i.unit_id) : null, base = u?.price ?? p.price, manual = i.price !== undefined && i.price !== null;
-                    const mods = p.mods?.length ? (i.modifiers || []).map(m => ({id: m.id, name: m.name, price: +m.price})) : null, mx = modsExtra(mods);
+                    const mods = p.mods?.length ? (i.modifiers || []).flatMap(m => Array.from({length: m.qty || 1}, () => ({id: m.id, name: m.name, price: Math.round(+m.price / (m.qty || 1) * 100) / 100}))) : null, mx = modsExtra(mods);
                     return {id: p.id, name: p.name, unit_id: u?.id ?? null, unit: u?.name ?? p.unit, factor: u?.factor ?? 1, price: manual ? +i.price : base + mx, base, fixed: manual, manual, qty: +i.quantity, discount: +i.discount || 0, vat: p.vat, warranty: p.warranty, serial: '', kn: i.note || undefined, mods, mx};
                 }).filter(Boolean);
                 st = {service: o.service, table: data.tables.find(t => t.id === o.table_id) || null, guests: o.guests, delivery: o.delivery || null, order: o};

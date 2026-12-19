@@ -15,7 +15,7 @@ class ModifierOption extends Model
 
     protected function casts(): array
     {
-        return ['price' => 'decimal:2', 'quantity' => 'decimal:4', 'is_default' => 'boolean', 'is_active' => 'boolean'];
+        return ['price' => 'decimal:2', 'quantity' => 'decimal:4', 'max_qty' => 'integer', 'is_default' => 'boolean', 'is_active' => 'boolean'];
     }
 
     public function group(): BelongsTo

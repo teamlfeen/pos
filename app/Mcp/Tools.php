@@ -15,6 +15,7 @@ use App\Models\McpChange;
 use App\Models\McpGrant;
 use App\Models\McpUpload;
 use App\Models\MerchantReminder;
+use App\Models\ModifierGroup;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
 use App\Models\OrderDeliverable;
@@ -156,6 +157,13 @@ class Tools
             'list_category_icons' => ['products.read', true, 'مكتبة أيقونات التصنيفات: المفتاح والاسم والمجموعة (طعام، مشروبات، أزياء، إلكترونيات، المنزل…). يُمرَّر المفتاح في save_category.', [], []],
             'save_category' => ['products.write', false, 'ينشئ تصنيفًا أو يعدّل اسمه وأبه وأيقونته. icon مفتاح من list_category_icons، وفارغ يحذف الأيقونة. الأيقونة تحل محل صورة التصنيف في العرض (الصورة ثم الأيقونة ثم الحرف الأول).',
                 ['category' => $id('للتعديل'), 'name' => ['type' => 'string'], 'name_en' => ['type' => 'string'], 'parent' => $id('التصنيف الأب'), 'icon' => ['type' => 'string', 'description' => 'مفتاح أيقونة، أو فارغ للحذف']], ['name']],
+            'list_modifier_groups' => ['products.read', true, 'مجموعات إضافات الأصناف (الحجم، الإضافات، النكهات…): لكل مجموعة kind (single خيار واحد | multiple متعدد)، وrequired، وmin وmax، وallow_qty (يتكرر الخيار بعدد، والحدّان على مجموع الأعداد مثل بكج 6 حبات)، وactive، وخياراتها {id, name, name_en, price الزيادة على سعر الصنف, default, max_qty حد الخيار مع التكرار, part المكوّن المخزني وpart_qty كميته}، والأصناف المربوطة.', [], []],
+            'save_modifier_group' => ['products.write', false, 'ينشئ مجموعة إضافات أو يعدّلها (group للتعديل) أو يحذفها (delete=true). kind: single خيار واحد، أو multiple متعدد بحدين min وmax (بلا max = بلا حد). required=true إجبارية (min على الأقل 1). allow_qty (للمتعدد فقط) يجعل العميل يختار عددًا من كل خيار بأزرار + و−، والحدّان على مجموع الأعداد (مثلًا 6 حبات بالضبط: min=6 وmax=6)، وmax_qty لكل خيار حد اختياري. options تستبدل الخيارات كاملة بترتيبها (بلا options تبقى كما هي): {id للإبقاء على خيار موجود, name, name_en, price, default, max_qty, part معرّف صنف مخزني يُخصم, part_qty كميته لكل وحدة مبيعة}. products تستبدل الأصناف المربوطة (المعرّفات العامة، والصنف ذو الأحجام بأبيه). السعر الإضافي يُضرب في العدد، والمكوّن يُخصم بالعدد. dry_run=true يعيد النتيجة دون حفظ.',
+                ['group' => $id('معرّف المجموعة للتعديل'), 'name' => ['type' => 'string'], 'name_en' => ['type' => 'string'], 'kind' => ['type' => 'string', 'enum' => ['single', 'multiple']],
+                    'required' => ['type' => 'boolean'], 'min' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100], 'max' => ['type' => ['integer', 'null'], 'minimum' => 1, 'maximum' => 100], 'allow_qty' => ['type' => 'boolean'], 'active' => ['type' => 'boolean'],
+                    'options' => ['type' => 'array', 'maxItems' => 50, 'items' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'name' => ['type' => 'string'], 'name_en' => ['type' => 'string'], 'price' => ['type' => 'number', 'minimum' => 0],
+                        'default' => ['type' => 'boolean'], 'max_qty' => ['type' => ['integer', 'null'], 'minimum' => 1, 'maximum' => 100], 'part' => ['type' => 'string'], 'part_qty' => ['type' => 'number', 'exclusiveMinimum' => 0]], 'required' => ['name']]],
+                    'products' => ['type' => 'array', 'items' => ['type' => 'string']], 'delete' => ['type' => 'boolean'], 'dry_run' => ['type' => 'boolean'], 'summary' => ['type' => 'string']], []],
             'save_product' => [['products.write', 'orders.fulfil'], false, 'ينشئ منتجًا (مخزني أو خدمة، أو رقمي مع digital_kind) أو يعدّل اسمه ووصفه وسعره وتصنيفه وحالته. الأسعار بالريال شاملة حسب إعداد المنشأة. ربط «تنفيذ الطلبات» وحده ينشئ المنتجات الرقمية ويعدّلها فقط.',
                 ['product' => $id('للتعديل'), 'name' => ['type' => 'string'], 'name_en' => ['type' => 'string'], 'description' => ['type' => 'string'], 'description_en' => ['type' => 'string'],
                     'price' => ['type' => 'number', 'minimum' => 0], 'cost' => ['type' => 'number', 'minimum' => 0], 'category' => $id('معرّف التصنيف'), 'type' => ['type' => 'string', 'enum' => ['stock', 'service']],
@@ -1058,6 +1066,88 @@ class Tools
         }
 
         return $this->saveForm($p, $form, 'save_order_field', $summary);
+    }
+
+    private function listModifierGroups(): array
+    {
+        return ModifierGroup::with(['options.product:id,public_id,name', 'products' => fn ($q) => $q->whereNull('products.parent_id')->select('products.id', 'products.public_id', 'products.name')])
+            ->where('establishment_id', $this->grant->establishment_id)->orderBy('sort')->orderBy('id')->get()->map(fn (ModifierGroup $g) => $this->modifierGroupOut($g))->all();
+    }
+
+    private function modifierGroupOut(ModifierGroup $g): array
+    {
+        return ['id' => $g->public_id, 'name' => $g->name, 'name_en' => $g->name_en, 'kind' => $g->kind(), 'required' => $g->min_select > 0, 'min' => (int) $g->min_select, 'max' => $g->max_select,
+            'allow_qty' => (bool) $g->allow_qty, 'rule' => $g->ruleLabel(), 'active' => (bool) $g->is_active,
+            'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'name' => $o->name, 'name_en' => $o->name_en, 'price' => (float) $o->price, 'default' => (bool) $o->is_default, 'max_qty' => $o->max_qty]
+                + ($o->product ? ['part' => $o->product->public_id, 'part_name' => $o->product->name, 'part_qty' => (float) $o->quantity] : []))->all(),
+            'products' => $g->products->map(fn ($p) => ['id' => $p->public_id, 'name' => $p->name])->all()];
+    }
+
+    /** مجموعة إضافات (TAS-3640): القواعد من ModifierGroup::rules كما في صفحة الإعداد، وتُسجَّل لقطة كاملة يمكن التراجع عنها */
+    private function saveModifierGroup(array $a): array
+    {
+        $est = $this->grant->establishment_id;
+        $g = filled($a['group'] ?? null) ? (ModifierGroup::with('options')->where('establishment_id', $est)->where('public_id', (string) $a['group'])->first() ?? throw new RuntimeException(__('المجموعة غير موجودة: :id', ['id' => $a['group']]))) : null;
+        $before = $g ? Changes::modifierGroup($g) : null;
+        if (! empty($a['delete'])) {
+            if (! $g) {
+                throw new RuntimeException(__('حدّد المجموعة (group) لحذفها.'));
+            }
+            if (! empty($a['dry_run'])) {
+                return ['dry_run' => true, 'delete' => $this->modifierGroupOut($g)];
+            }
+
+            return $this->changeResult(Changes::record($this->grant, 'save_modifier_group', $a['summary'] ?? __('حذف مجموعة الإضافات «:name»', ['name' => $g->name]), 'modifier_group', $g->id, $before, null));
+        }
+        $d = $this->validate($a, ['name' => [$g ? 'sometimes' : 'required', 'string', 'max:80'], 'name_en' => ['nullable', 'string', 'max:80'], 'kind' => ['nullable', 'in:single,multiple'],
+            'min' => ['nullable', 'integer', 'min:1', 'max:100'], 'max' => ['nullable', 'integer', 'min:1', 'max:100'], 'options' => [$g ? 'sometimes' : 'required', 'array', 'min:1', 'max:50'],
+            'options.*.name' => ['required', 'string', 'max:80'], 'options.*.name_en' => ['nullable', 'string', 'max:80'], 'options.*.price' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'options.*.max_qty' => ['nullable', 'integer', 'min:1', 'max:100'], 'options.*.part_qty' => ['nullable', 'numeric', 'gt:0', 'max:100000'], 'products' => ['nullable', 'array']]);
+        // الخيارات: المرسلة تستبدل الحالية بترتيبها، وid يبقي خيارًا من هذه المجموعة، والمكوّن صنف مخزني من المنشأة
+        $options = $before['options'] ?? [];
+        if (isset($d['options'])) {
+            $known = collect($options)->keyBy('id');
+            $options = [];
+            foreach ($a['options'] as $o) {
+                $part = filled($o['part'] ?? null) ? $this->product($o['part']) : null;
+                if ($part && $part->type !== 'stock') {
+                    throw new RuntimeException(__('مكوّن «:name» يجب أن يكون صنفًا مخزنيًا.', ['name' => $o['name']]));
+                }
+                $options[] = ['id' => isset($o['id']) && $known->has((int) $o['id']) ? (int) $o['id'] : null, 'name' => trim($o['name']), 'name_en' => trim((string) ($o['name_en'] ?? '')) ?: null,
+                    'price' => round((float) ($o['price'] ?? 0), 2), 'is_default' => ! empty($o['default']), 'max_qty' => isset($o['max_qty']) ? (int) $o['max_qty'] : null,
+                    'product_id' => $part?->id, 'quantity' => $part ? round((float) ($o['part_qty'] ?? 1), 4) : null];
+            }
+            $names = array_map(fn ($o) => mb_strtolower($o['name']), $options);
+            if (count($names) !== count(array_unique($names))) {
+                throw new RuntimeException(__('اسم الخيار مكرر في المجموعة.'));
+            }
+        }
+        $old = $before['group'] ?? [];
+        $rules = ModifierGroup::rules([
+            'kind' => $d['kind'] ?? ($g?->kind() ?? 'single'),
+            'required' => $a['required'] ?? (($old['min_select'] ?? 0) > 0),
+            'min_select' => $d['min'] ?? (($old['min_select'] ?? 0) ?: null),
+            'max_select' => array_key_exists('max', $a) ? $a['max'] : ($old['max_select'] ?? null),
+            'allow_qty' => $a['allow_qty'] ?? ($old['allow_qty'] ?? false),
+        ], count($options));
+        if ($rules['max_select'] === 1 && count(array_filter($options, fn ($o) => $o['is_default'])) > 1) {
+            throw new RuntimeException(__('المجموعة بخيار واحد: اجعل خيارًا واحدًا فقط افتراضيًا.'));
+        }
+        $options = array_map(fn ($o) => $rules['allow_qty'] ? $o : ['max_qty' => null] + $o, $options);
+        $products = $before['products'] ?? [];
+        if (isset($a['products'])) {
+            $products = collect($a['products'])->map(fn ($id) => $this->product($id))
+                ->each(fn ($p) => $p->parent_id ? throw new RuntimeException(__('اربط الصنف ذا الأحجام بأبيه: :name', ['name' => $p->name])) : null)->pluck('id')->sort()->values()->all();
+        }
+        $after = ['group' => ['name' => trim($d['name'] ?? $old['name']), 'name_en' => array_key_exists('name_en', $a) ? (trim((string) $a['name_en']) ?: null) : ($old['name_en'] ?? null)] + $rules
+            + ['is_active' => (bool) ($a['active'] ?? ($old['is_active'] ?? true))], 'options' => array_values($options), 'products' => $products];
+        if (! empty($a['dry_run'])) {
+            return ['dry_run' => true, 'before' => $before, 'after' => $after];
+        }
+        $change = Changes::record($this->grant, 'save_modifier_group', $a['summary'] ?? (($g ? __('تعديل مجموعة الإضافات') : __('مجموعة إضافات جديدة')).' «'.$after['group']['name'].'»'), 'modifier_group', $g?->id, $before, $after);
+        $saved = $change->target_id ? ModifierGroup::with(['options.product', 'products'])->find($change->target_id) : null;
+
+        return $this->changeResult($change) + ($saved && $change->status === 'applied' ? ['group' => $this->modifierGroupOut($saved)] : []);
     }
 
     private function saveOrderAddon(array $a): array

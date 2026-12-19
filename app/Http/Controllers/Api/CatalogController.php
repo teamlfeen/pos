@@ -200,10 +200,11 @@ class CatalogController extends Controller
             'barcodes' => $p->barcodes->pluck('barcode')->values(),
             'units' => $p->units->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor, 'price' => $price($u), 'barcode' => $u->barcode])->values(),
             'warranty_months' => $p->hasWarranty() ? (int) $p->warranty_months : null,
-            // الإضافات (وضع المطعم): min/max لكل مجموعة، وسعر الخيار يزيد سعر الوحدة
+            // الإضافات (وضع المطعم): min/max لكل مجموعة، وسعر الخيار يزيد سعر الوحدة. allow_qty: يتكرر الخيار بعدد (يُرسل رقمه مكررًا)،
+            // والحدّان على مجموع الأعداد، وmax_qty حد الخيار الواحد
             'modifiers' => $p->relationLoaded('modifierGroups') ? $p->modifierGroups->filter(fn ($g) => $g->options->isNotEmpty())->map(fn ($g) => [
-                'id' => $g->id, 'name' => $g->name, 'min' => (int) $g->min_select, 'max' => $g->max_select ? (int) $g->max_select : null,
-                'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'name' => $o->name, 'price' => (float) $o->price, 'default' => (bool) $o->is_default])->values(),
+                'id' => $g->id, 'name' => $g->name, 'min' => (int) $g->min_select, 'max' => $g->max_select ? (int) $g->max_select : null, 'allow_qty' => (bool) $g->allow_qty,
+                'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'name' => $o->name, 'price' => (float) $o->price, 'default' => (bool) $o->is_default, 'max_qty' => $o->max_qty])->values(),
             ])->values() : [],
         ];
     }

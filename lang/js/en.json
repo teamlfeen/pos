@@ -1858,5 +1858,15 @@
     "طاولة واحدة": "1 table",
     "طاولتان": "2 tables",
     ":n طاولات": ":n tables",
-    ":n طاولة": ":n tables"
+    ":n طاولة": ":n tables",
+    "أقصى عدد": "Max qty",
+    "أقصى عدد لهذا الخيار": "Maximum quantity of this option",
+    "يختار العميل أكثر من خيار، وكل خيار مرة واحدة.": "The customer picks several options, each once.",
+    "يختار العميل عددًا من كل خيار، والمجموع بين الحدين.": "The customer picks a quantity of each option, with the total between the two limits.",
+    "يوزّع العميل :n على الخيارات بالعدد، مثل كلاسيك 2 وماربل 3 وسموزر 1.": "The customer spreads :n across the options, e.g. Classic 2, Marble 3, S'mores 1.",
+    "اخترت :n": ":n chosen",
+    "اخترت :n من :max": ":n of :max chosen",
+    "«:g»: اختر :min (اخترت :n).": "“:g”: choose :min (you chose :n).",
+    "اختر :n": "Choose :n",
+    "بالعدد": "by quantity"
 }

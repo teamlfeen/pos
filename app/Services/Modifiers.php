@@ -14,14 +14,17 @@ use Illuminate\Validation\ValidationException;
 class Modifiers
 {
     /**
-     * @param  array<int|string>|null  $ids  null = لم تُرسل خيارات (فاتورة من خارج نقطة البيع)، فلا يُفرض الحد الأدنى
-     * @return list<array{id: int, group: string, name: string, price: float, product_id?: int, quantity?: float, cost?: float}>
+     * @param  array<int|string>|null  $ids  null = لم تُرسل خيارات (فاتورة من خارج نقطة البيع)، فلا يُفرض الحد الأدنى.
+     *                                       في مجموعة allow_qty يتكرر رقم الخيار بعدد مرات اختياره (TAS-3640)، وفي غيرها يُحسب مرة واحدة
+     * @return list<array{id: int, group: string, name: string, price: float, qty?: int, product_id?: int, quantity?: float, cost?: float}>
+     *                                                                                                                                      سطر الخيار المكرر: السعر والكمية والتكلفة للعدد كله، وqty عدده
      */
     public static function resolve(Product $product, ?array $ids): array
     {
         $strict = $ids !== null;
         $groups = $product->relationLoaded('modifierGroups') ? $product->modifierGroups : $product->modifierGroups()->get();
-        $ids = array_values(array_unique(array_map('intval', $ids ?? [])));
+        $counts = array_count_values(array_map('intval', $ids ?? []));
+        $ids = array_keys($counts);
         if ($groups->isEmpty()) {
             if ($ids) {
                 throw ValidationException::withMessages(['items' => __('«:name» ليس له إضافات.', ['name' => $product->name])]);
@@ -34,19 +37,30 @@ class Modifiers
         foreach ($groups as $g) {
             $chosen = $g->options->whereIn('id', $ids);
             $known = array_merge($known, $chosen->pluck('id')->all());
-            if ($g->max_select && $chosen->count() > $g->max_select) {
+            $qty = fn ($o) => $g->allow_qty ? $counts[$o->id] : 1;
+            // في التكرار الحدّان على مجموع الكميات (6 حبات بالضبط)، ولكل خيار حد اختياري
+            $n = $chosen->sum($qty);
+            foreach ($g->allow_qty ? $chosen : [] as $o) {
+                if ($o->max_qty && $counts[$o->id] > $o->max_qty) {
+                    throw ValidationException::withMessages(['items' => __('«:option» في «:name»: :n على الأكثر.', ['option' => $o->name, 'name' => $product->name, 'n' => $o->max_qty])]);
+                }
+            }
+            if ($g->max_select && $n > $g->max_select) {
                 throw ValidationException::withMessages(['items' => $g->max_select === 1
                     ? __('«:group» في «:name»: اختر خيارًا واحدًا فقط.', ['group' => $g->name, 'name' => $product->name])
                     : __('«:group» في «:name»: :n خيارات على الأكثر.', ['group' => $g->name, 'name' => $product->name, 'n' => $g->max_select])]);
             }
             // الحد الأدنى يُفرض متى أُرسلت الخيارات (نقطة البيع ترسلها دائمًا للصنف ذي الإضافات)
-            if ($strict && $chosen->count() < $g->min_select) {
-                throw ValidationException::withMessages(['items' => __('اختر «:group» لـ«:name».', ['group' => $g->name, 'name' => $product->name])]);
+            if ($strict && $n < $g->min_select) {
+                throw ValidationException::withMessages(['items' => $g->allow_qty && $g->min_select > 1
+                    ? __('«:group» في «:name»: اختر :min (اخترت :n).', ['group' => $g->name, 'name' => $product->name, 'min' => $g->min_select, 'n' => $n])
+                    : __('اختر «:group» لـ«:name».', ['group' => $g->name, 'name' => $product->name])]);
             }
             foreach ($chosen as $o) {
-                $row = ['id' => $o->id, 'group' => $g->name, 'name' => $o->name, 'price' => round((float) $o->price, 2)];
+                $q = $qty($o);
+                $row = ['id' => $o->id, 'group' => $g->name, 'name' => $o->name, 'price' => round((float) $o->price * $q, 2)] + ($q > 1 ? ['qty' => $q] : []);
                 if ($o->product_id && (float) $o->quantity > 0 && $o->product?->isStocked()) {
-                    $row += ['product_id' => $o->product_id, 'quantity' => (float) $o->quantity, 'cost' => round((float) $o->product->cost * (float) $o->quantity, 4)];
+                    $row += ['product_id' => $o->product_id, 'quantity' => (float) $o->quantity * $q, 'cost' => round((float) $o->product->cost * (float) $o->quantity * $q, 4)];
                 }
                 $picked[] = $row;
             }
@@ -56,6 +70,19 @@ class Modifiers
         }
 
         return $picked;
+    }
+
+    /** أرقام الخيارات من النسخة، والمكرر بعدده، لإعادة التحقق أو مقارنة السطور */
+    public static function ids(?array $picked): array
+    {
+        $ids = [];
+        foreach ($picked ?? [] as $m) {
+            if (isset($m['id'])) {
+                array_push($ids, ...array_fill(0, max(1, (int) ($m['qty'] ?? 1)), (int) $m['id']));
+            }
+        }
+
+        return $ids;
     }
 
     /** مجموع الزيادة على سعر الوحدة */
@@ -87,10 +114,10 @@ class Modifiers
         return $parts;
     }
 
-    /** نص الخيارات تحت اسم الصنف: «كبير، + جبن إضافي» */
+    /** نص الخيارات تحت اسم الصنف: «كبير، + جبن إضافي»، والمكرر بعدده «ماربل ×3» */
     public static function text(?array $picked): string
     {
         // سطر «طلب مستعجل» من نموذج الطلب (TAS-2924) نصه ثابت فيُترجم عند العرض
-        return implode(__('، '), array_map(fn ($m) => ($m['form'] ?? null) === 'rush' ? __($m['name']) : $m['name'], $picked ?? []));
+        return implode(__('، '), array_map(fn ($m) => (($m['form'] ?? null) === 'rush' ? __($m['name']) : $m['name']).(($m['qty'] ?? 1) > 1 ? ' ×'.$m['qty'] : ''), $picked ?? []));
     }
 }

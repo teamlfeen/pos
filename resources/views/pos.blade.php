@@ -1502,17 +1502,19 @@
         const scanMods = p => p.mods?.length && !p.mods.some(g => g.min > 0) ? p.mods.flatMap(g => g.options.filter(o => o.def).map(o => ({id: o.id, name: o.name, price: o.price}))) : undefined;
         const modsExtra = m => Math.round((m || []).reduce((s, o) => s + (+o.price || 0), 0) * 100) / 100;
         const modsKey = m => (m || []).map(o => o.id).sort((a, b) => a - b).join(',');
-        const modsText = m => (m || []).map(o => o.name).join(__('، '));
+        // الخيار المكرر بعدد (TAS-3640) يتكرر في القائمة، فيُعرض مرة واحدة بعدده «ماربل ×3»
+        const modsText = m => Object.values((m || []).reduce((a, o) => ((a[o.id] ??= {name: o.name, n: 0}).n++, a), {})).map(x => x.name + (x.n > 1 ? ' ×' + x.n : '')).join(__('، '));
+        const modsCount = m => (m || []).reduce((c, o) => c.set(o.id, (c.get(o.id) || 0) + 1), new Map());
         let modCtx = null;
         // نافذة الاختيار: خيار واحد = أزرار اختيار، وأكثر = مربعات؛ والإجباري لا يُحفظ قبل اختياره. l = سطر يُعدَّل
         // sizes (TAS-3404): أحجام الصنف قسم أول بأزرار اختيار وأسعارها، وتبديل الحجم يعيد رسم إضافاته ويبقي ما اختير منها
         function pickMods(p, l, done, sizes = null) {
-            const chosen = new Set((l ? l.mods || [] : (p.mods || []).flatMap(g => g.options.filter(o => o.def).map(o => o))).map(o => o.id));
+            const chosen = modsCount(l ? l.mods || [] : (p.mods || []).flatMap(g => g.options.filter(o => o.def).map(o => o)));
             modCtx = {p, l, done, sizes};
             $('modTitle').textContent = sizes ? p.group : p.name;
             modRender(chosen);
             $('modErr').classList.add('hidden');
-            modPaint();
+            modQty(); modPaint();
             $('modDlg').showModal();
             ($('modBody').querySelector('input:checked') || $('modBody').querySelector('input'))?.focus(); // لوحة المفاتيح: الأسهم والمسافة ثم Enter للإضافة
         }
@@ -1525,7 +1527,17 @@
                         <input type="radio" name="msize" value="${v.id}" ${v.id === p.id ? 'checked' : ''} ${v.out ? 'disabled' : ''}>
                         <span class="min-w-0 flex-1 font-semibold">${esc(sizeName(v))}</span><span class="whitespace-nowrap text-sm tabular-nums" dir="ltr">${money(v.price)}</span></label>`; }).join('')}</div></fieldset>` : '';
             $('modBody').innerHTML = sizeBox + (p.mods || []).map(g => {
-                const one = g.max === 1, rule = [g.min > 0 ? (g.min > 1 ? __('إجباري (:n على الأقل)').replace(':n', g.min) : __('إجباري')) : __('اختياري'), one ? __('خيار واحد') : g.max ? __('حتى :n').replace(':n', g.max) : ''].filter(Boolean).join(' · ');
+                const one = g.max === 1 && !g.qty, rule = [g.min > 0 ? (g.min > 1 ? __('إجباري (:n على الأقل)').replace(':n', g.min) : __('إجباري')) : __('اختياري'), one ? __('خيار واحد') : g.max ? __('حتى :n').replace(':n', g.max) : ''].filter(Boolean).join(' · ');
+                const qrule = g.min > 0 && g.min === g.max ? __('اختر :n').replace(':n', g.min) + ' · ' + __('بالعدد') : rule + ' · ' + __('بالعدد');
+                // التكرار بعدد: لكل خيار − والعدد و+، والعدّاد «اخترت 4 من 6» في رأس المجموعة
+                if (g.qty) return `<fieldset data-mg="${g.id}" data-qty class="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                    <legend class="px-1 text-sm font-bold">${esc(g.name)} <span class="ms-1 text-xs font-normal ${g.min > 0 ? 'text-rose-600' : 'text-slate-500'}">${qrule}</span></legend>
+                    <div data-qc class="mb-2 text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-300" aria-live="polite"></div>
+                    <div class="grid gap-2 sm:grid-cols-2">${g.options.map(o => `<div data-mo="${o.id}" class="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-1.5 dark:border-slate-700">
+                        <span class="min-w-0 flex-1">${esc(o.name)}${o.price ? ` <span class="whitespace-nowrap text-sm tabular-nums text-slate-500" dir="ltr">+${money(o.price)}</span>` : ''}</span>
+                        <button type="button" data-step="-1" class="grid h-9 w-9 place-items-center rounded-lg border border-slate-300 text-lg font-bold disabled:opacity-30 dark:border-slate-600" aria-label="${__('إنقاص')} ${esc(o.name)}">−</button>
+                        <output class="w-6 text-center font-bold tabular-nums">${chosen.get(o.id) || 0}</output>
+                        <button type="button" data-step="1" class="grid h-9 w-9 place-items-center rounded-lg border border-slate-300 text-lg font-bold disabled:opacity-30 dark:border-slate-600" aria-label="${__('زيادة')} ${esc(o.name)}">+</button></div>`).join('')}</div></fieldset>`;
                 return `<fieldset data-mg="${g.id}" class="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
                     <legend class="px-1 text-sm font-bold">${esc(g.name)} <span class="ms-1 text-xs font-normal ${g.min > 0 ? 'text-rose-600' : 'text-slate-500'}">${rule}</span></legend>
                     <div class="grid gap-2 sm:grid-cols-2">${g.options.map(o => `<label class="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 has-[:checked]:border-slate-900 has-[:checked]:bg-slate-100 dark:border-slate-700 dark:has-[:checked]:border-slate-100 dark:has-[:checked]:bg-slate-800">
@@ -1535,9 +1547,28 @@
         }
         function modRead() {
             const out = [];
-            (modCtx.p.mods || []).forEach(g => g.options.forEach(o => { if ($('modBody').querySelector(`[name="mg${g.id}"][value="${o.id}"]`)?.checked) out.push({id: o.id, name: o.name, price: o.price}); }));
+            (modCtx.p.mods || []).forEach(g => g.options.forEach(o => {
+                const n = g.qty ? +($('modBody').querySelector(`[data-mg="${g.id}"] [data-mo="${o.id}"] output`)?.value || 0) : $('modBody').querySelector(`[name="mg${g.id}"][value="${o.id}"]`)?.checked ? 1 : 0;
+                for (let i = 0; i < n; i++) out.push({id: o.id, name: o.name, price: o.price});
+            }));
             return out;
         }
+        // عدّاد مجموعة التكرار: «اخترت 4 من 6»، و+ يتعطل عند الحد الأقصى للمجموعة أو للخيار
+        function modQty() {
+            (modCtx.p.mods || []).filter(g => g.qty).forEach(g => {
+                const fs = $('modBody').querySelector(`[data-mg="${g.id}"]`); if (!fs) return;
+                const rows = [...fs.querySelectorAll('[data-mo]')], n = rows.reduce((s, r) => s + +r.querySelector('output').value, 0);
+                rows.forEach(r => { const o = g.options.find(x => x.id === +r.dataset.mo), v = +r.querySelector('output').value;
+                    r.querySelector('[data-step="-1"]').disabled = !v; r.querySelector('[data-step="1"]').disabled = (g.max && n >= g.max) || (o?.max && v >= o.max);
+                    r.classList.toggle('border-slate-900', v > 0); r.classList.toggle('dark:border-slate-100', v > 0); });
+                fs.querySelector('[data-qc]').textContent = g.max ? __('اخترت :n من :max').replace(':n', n).replace(':max', g.max) : __('اخترت :n').replace(':n', n);
+            });
+        }
+        $('modBody').addEventListener('click', e => {
+            const b = e.target.closest('[data-step]'); if (!b || b.disabled) return;
+            const out = b.closest('[data-mo]').querySelector('output'); out.value = Math.max(0, +out.value + +b.dataset.step);
+            $('modErr').classList.add('hidden'); modQty(); modPaint();
+        });
         function modPaint() {
             const {p, l} = modCtx, base = l ? l.base : p.price;
             $('modBase').textContent = money(base) + (modsExtra(modRead()) ? ' + ' + money(modsExtra(modRead())) : '');
@@ -1545,23 +1576,23 @@
         }
         $('modBody').addEventListener('change', e => {
             if (e.target.name === 'msize') {
-                const keep = new Set(modRead().map(o => o.id));
+                const keep = modsCount(modRead());
                 modCtx.p = products.find(x => x.id === +e.target.value) || modCtx.p;
-                modRender(keep); $('modErr').classList.add('hidden'); modPaint();
+                modRender(keep); $('modErr').classList.add('hidden'); modQty(); modPaint();
                 $('modBody').querySelector('[name=msize]:checked')?.focus();
                 return;
             }
             // الحد الأعلى للمربعات: لا يزيد الاختيار عن حد المجموعة
             const fs = e.target.closest('[data-mg]'), g = (modCtx.p.mods || []).find(x => x.id === +fs?.dataset.mg);
             // كما في المنيو (TAS-3603): الدائري للإجباري بخيار واحد فقط، والاختيارية مربعات، وفي مجموعة الخيار الواحد يلغي الاختيار ما قبله ويمكن إلغاؤه
-            if (g?.max === 1 && e.target.checked) fs.querySelectorAll(':checked').forEach(c => { if (c !== e.target) c.checked = false; });
+            if (g?.max === 1 && !g.qty && e.target.checked) fs.querySelectorAll(':checked').forEach(c => { if (c !== e.target) c.checked = false; });
             if (g?.max > 1 && e.target.checked && fs.querySelectorAll(':checked').length > g.max) { e.target.checked = false; $('modErr').textContent = __('«:g»: :n خيارات على الأكثر.').replace(':g', g.name).replace(':n', g.max); $('modErr').classList.remove('hidden'); }
             modPaint();
         });
         $('modForm').addEventListener('submit', e => {
             e.preventDefault();
-            const m = modRead(), miss = (modCtx.p.mods || []).find(g => m.filter(o => g.options.some(x => x.id === o.id)).length < g.min);
-            if (miss) { $('modErr').textContent = __('اختر «:g».').replace(':g', miss.name); $('modErr').classList.remove('hidden'); return; }
+            const m = modRead(), cnt = g => m.filter(o => g.options.some(x => x.id === o.id)).length, miss = (modCtx.p.mods || []).find(g => cnt(g) < g.min);
+            if (miss) { $('modErr').textContent = miss.qty && miss.min > 1 ? __('«:g»: اختر :min (اخترت :n).').replace(':g', miss.name).replace(':min', miss.min).replace(':n', cnt(miss)) : __('اختر «:g».').replace(':g', miss.name); $('modErr').classList.remove('hidden'); return; }
             const {done, p} = modCtx; $('modDlg').close(); done(m, p);
         });
         $('modDlg').addEventListener('close', () => { modCtx = null; focusScan(); });

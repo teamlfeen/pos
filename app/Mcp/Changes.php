@@ -10,6 +10,7 @@ use App\Models\Establishment;
 use App\Models\McpChange;
 use App\Models\McpGrant;
 use App\Models\MerchantReminder;
+use App\Models\ModifierGroup;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
 use App\Models\OnlineStoreZone;
@@ -46,7 +47,7 @@ class Changes
         'vehicle' => 'سيارة', 'vehicle_settings' => 'قالب السيارات والتمويل', 'vehicle_lead' => 'طلب سيارة', 'store_compare' => 'مقارنة المنتجات', 'gifting_settings' => 'إعدادات الهدايا والتوصيل', 'prices' => 'أسعار', 'reorder_levels' => 'حدود إعادة الطلب', 'establishment' => 'إعدادات المنشأة', 'promotion' => 'عرض أو كود خصم',
         'branch' => 'فرع', 'register' => 'صندوق', 'role' => 'دور', 'zone' => 'منطقة توصيل', 'branch_menu' => 'منيو الفرع', 'menu_default' => 'المنيو الافتراضي', 'branch_menu_design' => 'تصميم منيو الفرع', 'branch_brand' => 'هوية الفرع', 'menu_design' => 'تصميم المنيو', 'store_marks' => 'شارات الذيل والعلامات التجارية', 'reminder' => 'تذكير',
         'journal_entry' => 'قيد يومية', 'journal_reversal' => 'عكس قيد', 'voucher' => 'سند قبض أو صرف', 'purchase_order' => 'أمر شراء', 'email' => 'بريد',
-        'party' => 'عميل أو مورد', 'stock_count' => 'جرد رصيد', 'quotation' => 'عرض سعر'];
+        'party' => 'عميل أو مورد', 'stock_count' => 'جرد رصيد', 'quotation' => 'عرض سعر', 'modifier_group' => 'مجموعة إضافات'];
 
     /** أنواع تُسجَّل للاطلاع فقط ولا يُتراجع عنها: الرموز السرية، وتنفيذ الطلبات (TAS-2928)، وتغيير التاجر للصلاحيات */
     public const LOG_ONLY = ['digital_codes', 'order', 'access', 'vehicle_lead'];
@@ -193,6 +194,7 @@ class Changes
             'payments' => ($store = OnlineStore::find($change->target_id)) ? collect($after)->map(fn ($v, $m) => (bool) (StorePayments::setting($store, $m)['on'] ?? true))->all() : null,
             'categories_order' => Category::whereIn('id', array_keys($after))->pluck('sort', 'id')->map(fn ($s) => (int) $s)->all(),
             'order_form' => ($p = Product::withTemplates()->find($change->target_id)) ? ['order_form' => $p->order_form] : null,
+            'modifier_group' => ($g = ModifierGroup::find($change->target_id)) ? self::modifierGroup($g) : null,
             'vehicle' => ($p = Product::withTemplates()->with('variants')->find($change->target_id)) ? ['head' => $p->vehicle, 'variants' => $p->variants->mapWithKeys(fn ($v) => [$v->id => $v->vehicle])->all()] : null,
             'vehicle_settings' => (array) (Establishment::find($change->target_id)?->settings['vehicles'] ?? []),
             'store_compare' => OnlineStore::find($change->target_id)?->compare_settings,
@@ -210,6 +212,48 @@ class Changes
                 ? (($m = self::MODELS[$change->target_type]::find($change->target_id)) ? self::raw($m, array_keys($after ?: (array) $change->before)) : null)
                 : (($m = self::MODELS[$change->target_type]::find($change->target_id)) ? array_intersect_key(self::attributes($m), $after ?: array_flip(array_keys((array) $change->before))) : null),
         };
+    }
+
+    /** لقطة مجموعة الإضافات (TAS-3640): قواعدها وخياراتها بترتيبها والأصناف المربوطة (الآباء فقط) */
+    public static function modifierGroup(ModifierGroup $g): array
+    {
+        return [
+            'group' => ['name' => $g->name, 'name_en' => $g->name_en, 'min_select' => (int) $g->min_select, 'max_select' => $g->max_select, 'allow_qty' => (bool) $g->allow_qty, 'is_active' => (bool) $g->is_active],
+            'options' => $g->options()->get()->map(fn ($o) => ['id' => $o->id, 'name' => $o->name, 'name_en' => $o->name_en, 'price' => round((float) $o->price, 2), 'is_default' => (bool) $o->is_default,
+                'max_qty' => $o->max_qty, 'product_id' => $o->product_id, 'quantity' => $o->product_id ? round((float) $o->quantity, 4) : null])->all(),
+            'products' => $g->products()->whereNull('products.parent_id')->pluck('products.id')->sort()->values()->all(),
+        ];
+    }
+
+    /** يكتب لقطة المجموعة: null = حذف، والخيار بلا رقم أو برقم من غيرها يُنشأ، وما ليس في اللقطة يُحذف، والصنف الأب يُربط مع أحجامه */
+    private static function writeModifierGroup(McpChange $change, ?array $state): void
+    {
+        $g = $change->target_id ? ModifierGroup::where('establishment_id', $change->establishment_id)->whereKey($change->target_id)->first() : null;
+        if ($state === null) {
+            $g?->delete();
+
+            return;
+        }
+        if (! $g) {
+            $g = ModifierGroup::create(['establishment_id' => $change->establishment_id, 'sort' => (int) ModifierGroup::where('establishment_id', $change->establishment_id)->max('sort') + 1] + $state['group']);
+            $change->forceFill(['target_id' => $g->id])->save();
+        } else {
+            $g->update($state['group']);
+        }
+        $keep = [];
+        foreach ($state['options'] as $n => $o) {
+            $row = Arr::except($o, ['id']) + ['sort' => $n + 1];
+            $opt = ! empty($o['id']) ? $g->options()->find($o['id']) : null;
+            $opt ? $opt->update($row) : $opt = $g->options()->create($row);
+            $keep[] = $opt->id;
+        }
+        $g->options()->whereNotIn('id', $keep)->delete();
+        $ids = Product::linkable()->where('establishment_id', $change->establishment_id)->whereIn('id', $state['products'])->pluck('id');
+        $g->products()->sync($ids->merge(Product::whereIn('parent_id', $ids)->pluck('id')));
+        // عند النشر تُحفظ اللقطة بأرقام الخيارات الجديدة، فيعرف التراجع أنها لم تتغير بعده
+        if ($state == $change->after) {
+            $change->forceFill(['after' => self::modifierGroup($g)])->save();
+        }
     }
 
     /** قيم السجل الخام لمفاتيح محددة (JSON مفكوك) */
@@ -394,6 +438,10 @@ class Changes
                 if (array_key_exists('settings.loyalty.card', (array) $state)) {
                     RefreshLoyaltyCards::dispatch($est->id, null)->afterCommit();
                 }
+
+                return;
+            case 'modifier_group':
+                self::writeModifierGroup($change, $state);
 
                 return;
             case 'categories_order':

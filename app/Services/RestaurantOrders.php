@@ -247,7 +247,7 @@ class RestaurantOrders
         if (! $req || ! (($req->contact ?? [])['at'] ?? null)) {
             return;
         }
-        $key = fn (array $l) => $l['product_id'].':'.round((float) $l['quantity'], 3).':'.implode(',', array_map('intval', (array) (isset($l['modifiers'][0]['id']) ? array_column($l['modifiers'], 'id') : ($l['modifiers'] ?? []))));
+        $key = fn (array $l) => $l['product_id'].':'.round((float) $l['quantity'], 3).':'.implode(',', array_map('intval', (array) (isset($l['modifiers'][0]['id']) ? Modifiers::ids($l['modifiers']) : ($l['modifiers'] ?? []))));
         $old = collect($order->items ?? [])->map($key)->sort()->values()->all();
         $new = collect($lines)->map($key)->sort()->values()->all();
         if ($old !== $new) {
@@ -278,7 +278,7 @@ class RestaurantOrders
                     }
                     $lines = array_map(fn ($i) => array_filter(['product_id' => $i['product_id'], 'unit_id' => $i['unit_id'] ?? null, 'quantity' => $i['quantity'],
                         'price' => $i['price'] ?? null, 'discount' => $i['discount'] ?? null, 'note' => $i['note'] ?? null,
-                        'modifiers' => isset($i['modifiers']) ? array_column($i['modifiers'], 'id') : null], fn ($v) => $v !== null), $order->items ?? []);
+                        'modifiers' => isset($i['modifiers']) ? Modifiers::ids($i['modifiers']) : null], fn ($v) => $v !== null), $order->items ?? []);
                     [$items, $ticketLines] = $this->diff($order->establishment_id, [], $lines);
                     $order->fill(['items' => $items, 'held' => false, 'revision' => $order->revision + 1] + ($order->invoice_id ? ['status' => 'paid', 'closed_at' => now()] : []))->save();
                     $this->ticket($order, $ticketLines, null);
@@ -622,7 +622,7 @@ class RestaurantOrders
             $unit = ! empty($l['unit_id']) ? $p->units->firstWhere('id', (int) $l['unit_id']) : null;
             $note = trim((string) ($l['note'] ?? ''));
             $mods = Modifiers::resolve($p, array_key_exists('modifiers', $l) ? (array) ($l['modifiers'] ?? []) : null);
-            $modIds = array_column($mods, 'id');
+            $modIds = Modifiers::ids($mods);
             sort($modIds);
             $key = $p->id.'|'.($unit?->id ?? '').'|'.$note.($modIds ? '|m'.implode(',', $modIds) : '');
             $qty = round((float) $l['quantity'], 3);

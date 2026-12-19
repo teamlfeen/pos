@@ -30,6 +30,7 @@ use App\Support\Alerts;
 use App\Support\Countries;
 use App\Support\DocumentNumber;
 use App\Support\Gifting;
+use App\Support\StockSites;
 use App\Support\Vehicles;
 use App\Wallet\Prepaid;
 use Illuminate\Http\Client\ConnectionException;
@@ -106,7 +107,7 @@ class OnlineOrderService
         foreach ($data['items'] ?? [] as $i) {
             $id = (int) ($i['product_id'] ?? 0);
             $qty = round((float) ($i['quantity'] ?? 0), 3);
-            $mods = array_values(array_unique(array_map('intval', (array) ($i['modifiers'] ?? []))));
+            $mods = array_map('intval', (array) ($i['modifiers'] ?? [])); // المكرر يبقى: عدد الخيار في مجموعة allow_qty
             sort($mods);
             $note = mb_substr(trim(strip_tags((string) ($i['note'] ?? ''))), 0, 300) ?: null;
             // نموذج الطلب (TAS-2924): الحقول الإلزامية تُفرض هنا، والمرفقات تُقبل فقط مما رفعه هذا العميل ولم يُربط بطلب
@@ -977,7 +978,7 @@ class OnlineOrderService
                 $name = collect($lines)->first(fn ($l) => $l['product']->id === $id)['product']->label();
                 $msg = __('«:name»: المتوفر :qty فقط.', ['name' => $name, 'qty' => Reservations::fmt(max(0, $avail[$id]))]);
                 if ($here && $store->pooledStock()) {
-                    $msg .= ' '.(\App\Support\StockSites::canTransfer($store->establishment)
+                    $msg .= ' '.(StockSites::canTransfer($store->establishment)
                         ? __('حوّل الطلب إلى موقع يغطيه، أو انقل الكمية إلى هذا الموقع بتحويل مخزون.')
                         : __('حوّل الطلب إلى موقع يغطيه.'));
                 }

@@ -107,8 +107,8 @@ class TableRequests
                 ...($p->parent_id ? ['parent' => $p->parent_id, 'opt' => $optLabel($p), 'otitle' => collect((array) $p->parent?->variant_options)->pluck('name')->map(fn ($n) => __((string) $n))->join(' / ') ?: null, 'odesc' => RichText::plain($tr($p, 'variant_desc')) ?: null, 'sort' => (int) $p->variant_sort,
                     'pname' => $p->parent ? $tr($p->parent) : null, 'pdesc' => ($d = $p->parent ? RichText::plain($tr($p->parent, 'description')) : '') !== '' ? mb_substr($d, 0, 240) : null] : []),
                 'mods' => $p->modifierGroups->filter(fn ($g) => $g->options->isNotEmpty())->map(fn ($g) => [
-                    'id' => $g->id, 'name' => $tr($g), 'min' => (int) $g->min_select, 'max' => $g->max_select ? (int) $g->max_select : null,
-                    'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'name' => $tr($o), 'price' => (float) $o->price > 0 ? $gross((float) $o->price, $vat) : 0.0, 'def' => (bool) $o->is_default])->values()->all(),
+                    'id' => $g->id, 'name' => $tr($g), 'min' => (int) $g->min_select, 'max' => $g->max_select ? (int) $g->max_select : null, 'qty' => (bool) $g->allow_qty,
+                    'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'name' => $tr($o), 'price' => (float) $o->price > 0 ? $gross((float) $o->price, $vat) : 0.0, 'def' => (bool) $o->is_default, 'max' => $o->max_qty])->values()->all(),
                 ])->values()->all(),
             ];
         }
@@ -239,7 +239,7 @@ class TableRequests
             $total += $unit;
             $items[] = array_filter([
                 'product_id' => $p->id, 'name' => $p->name, 'quantity' => $qty, 'total' => $unit, 'vat' => $priced['vat'], // الضريبة لإيصال الزبون (TAS-3140)
-                'modifiers' => array_column($mods, 'id') ?: null, 'mods' => Modifiers::text($mods) ?: null, 'note' => $p->menu_note ? (trim((string) ($l['note'] ?? '')) ?: null) : null, // صنف بلا ملاحظة: تُتجاهل (TAS-3428)
+                'modifiers' => Modifiers::ids($mods) ?: null, 'mods' => Modifiers::text($mods) ?: null, 'note' => $p->menu_note ? (trim((string) ($l['note'] ?? '')) ?: null) : null, // صنف بلا ملاحظة: تُتجاهل (TAS-3428)
             ], fn ($v) => $v !== null);
         }
 
@@ -281,7 +281,7 @@ class TableRequests
             $order = RestaurantOrder::query()->where(['dining_table_id' => $req->dining_table_id, 'status' => 'open'])->lockForUpdate()->first();
             $lines = array_map(fn ($i) => array_filter([
                 'product_id' => $i['product_id'], 'unit_id' => $i['unit_id'] ?? null, 'quantity' => $i['quantity'], 'price' => $i['price'] ?? null, 'discount' => $i['discount'] ?? null,
-                'note' => $i['note'] ?? null, 'modifiers' => isset($i['modifiers']) ? array_column($i['modifiers'], 'id') : null,
+                'note' => $i['note'] ?? null, 'modifiers' => isset($i['modifiers']) ? Modifiers::ids($i['modifiers']) : null,
             ], fn ($v) => $v !== null), $order?->items ?? []);
             foreach ($req->items as $i) {
                 $lines[] = ['product_id' => $i['product_id'], 'quantity' => $i['quantity'], 'note' => $i['note'] ?? null, 'modifiers' => $i['modifiers'] ?? []];

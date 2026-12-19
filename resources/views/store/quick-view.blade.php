@@ -68,7 +68,12 @@
     const cache = {};
     let d = null, cur = null;
     const groups = () => (d.groups[cur.id] || []);
-    const picked = () => groups().flatMap(g => [...q('[data-qv-mods]').querySelectorAll(`[data-qv-group="${g.id}"] input:checked`)].map(i => ({g, o: g.options.find(o => o.id === +i.value)})));
+    // الخيارات المختارة في مجموعة: المكرر بعدده (TAS-3640)
+    const selIds = g => g.qty
+        ? [...q('[data-qv-mods]').querySelectorAll(`[data-qv-group="${g.id}"] [data-mo]`)].flatMap(r => Array(+r.querySelector('output').value).fill(+r.dataset.mo))
+        : [...q('[data-qv-mods]').querySelectorAll(`[data-qv-group="${g.id}"] input:checked`)].map(i => +i.value);
+    const picked = () => groups().flatMap(g => selIds(g).map(id => ({g, o: g.options.find(o => o.id === id)})));
+    const pickedNames = list => Object.values(list.reduce((a, p) => ((a[p.o.id] ??= {name: p.o.name, n: 0}).n++, a), {})).map(x => x.name + (x.n > 1 ? ' ×' + x.n : ''));
     const plus = () => picked().reduce((s, p) => s + p.o.price, 0);
     const qty = () => Math.max(1, parseInt(q('[data-qv-qty]').value, 10) || 1);
     function images() {
@@ -80,6 +85,10 @@
     }
     function mods() {
         q('[data-qv-mods]').innerHTML = groups().map(g => {
+            if (g.qty) return `<fieldset data-qv-group="${g.id}" class="min-w-0"><legend class="mb-2 flex w-full items-center justify-between gap-2 text-sm font-bold"><span>${esc(g.name)}</span><span class="text-xs font-normal text-slate-500">${g.min > 0 ? __('إجباري') : __('اختياري')}</span></legend>
+                <div data-qc class="mb-2 text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-300" aria-live="polite"></div>
+                <div class="grid gap-2">${g.options.map(o => `<div data-mo="${o.id}" class="flex items-center gap-2 rounded-xl border px-3 py-1.5 text-sm data-[on]:border-current"><span class="min-w-0 flex-1">${esc(o.name)}${o.price > 0 ? ` <span class="whitespace-nowrap text-xs font-semibold tabular-nums">+${money(o.price)} ${CUR}</span>` : ''}</span>
+                    <button type="button" data-step="-1" class="grid size-8 shrink-0 place-items-center rounded-full border text-lg font-bold disabled:opacity-30" aria-label="${__('إنقاص')} ${esc(o.name)}">−</button><output class="w-6 text-center font-bold tabular-nums">${o.default ? 1 : 0}</output><button type="button" data-step="1" class="grid size-8 shrink-0 place-items-center rounded-full border text-lg font-bold disabled:opacity-30" aria-label="${__('زيادة')} ${esc(o.name)}">+</button></div>`).join('')}</div></fieldset>`;
             const one = g.max === 1, rule = [g.min > 0 ? __('إجباري') : __('اختياري'), one ? __('اختر واحدًا') : g.max ? __('حتى :n').replace(':n', g.max) : __('اختر ما يناسبك')].join(' · ');
             return `<fieldset data-qv-group="${g.id}" class="min-w-0"><legend class="mb-2 flex w-full items-center justify-between gap-2 text-sm font-bold"><span>${esc(g.name)}</span><span class="text-xs font-normal text-slate-500">${rule}</span></legend>
                 <div class="grid gap-2">${g.options.map(o => `<label class="qv-opt flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-2 text-sm"><input type="${one ? 'radio' : 'checkbox'}" name="qv${g.id}" value="${o.id}" class="h-4 w-4 shrink-0 accent-current" ${o.default ? 'checked' : ''}><span class="min-w-0 flex-1">${esc(o.name)}</span><span class="shrink-0 text-xs font-semibold tabular-nums">${o.price > 0 ? '+' + money(o.price) + ' ' + CUR : __('مجانًا')}</span></label>`).join('')}</div></fieldset>`;
@@ -88,6 +97,13 @@
     }
     function limits() {
         groups().forEach(g => {
+            if (g.qty) {
+                const box = q(`[data-qv-group="${g.id}"]`), n = selIds(g).length;
+                box.querySelectorAll('[data-mo]').forEach(r => { const o = g.options.find(x => x.id === +r.dataset.mo), v = +r.querySelector('output').value;
+                    r.querySelector('[data-step="-1"]').disabled = !v; r.querySelector('[data-step="1"]').disabled = !!((g.max && n >= g.max) || (o.max && v >= o.max)); r.toggleAttribute('data-on', v > 0); });
+                box.querySelector('[data-qc]').textContent = (g.max ? __('اخترت :n من :max').replace(':max', g.max) : __('اخترت :n')).replace(':n', n);
+                return;
+            }
             if (g.max === 1 || !g.max) return;
             const box = q(`[data-qv-group="${g.id}"]`), n = box.querySelectorAll('input:checked').length;
             box.querySelectorAll('input').forEach(i => i.disabled = !i.checked && n >= g.max);
@@ -149,6 +165,11 @@
         if (dot) { const box = q('[data-qv-imgs]'); box.scrollTo({left: -Math.abs(box.clientWidth * +dot.dataset.qvDot) * (getComputedStyle(box).direction === 'rtl' ? 1 : -1), behavior: 'smooth'}); }
     });
     q('[data-qv-imgs]').addEventListener('scroll', e => { const i = Math.round(Math.abs(e.target.scrollLeft) / e.target.clientWidth); q('[data-qv-dots]').querySelectorAll('[data-qv-dot]').forEach((b, n) => { b.classList.toggle('bg-slate-900', n === i); b.classList.toggle('dark:bg-white', n === i); b.classList.toggle('bg-slate-300', n !== i); b.classList.toggle('dark:bg-slate-600', n !== i); }); }, {passive: true});
+    q('[data-qv-mods]').addEventListener('click', e => {
+        const b = e.target.closest('[data-step]'); if (!b || b.disabled) return;
+        const out = b.closest('[data-mo]').querySelector('output'); out.value = Math.max(0, +out.value + +b.dataset.step);
+        b.closest('[data-qv-group]')?.classList.remove('is-invalid'); limits(); render();
+    });
     q('[data-qv-mods]').addEventListener('change', e => { e.target.closest('[data-qv-group]')?.classList.remove('is-invalid'); limits(); render(); });
     q('[data-qv-minus]').onclick = () => { q('[data-qv-qty]').value = Math.max(1, qty() - 1); render(); };
     q('[data-qv-plus]').onclick = () => { q('[data-qv-qty]').value = cur.stock !== null ? Math.min(cur.stock, qty() + 1) : qty() + 1; render(); };
@@ -164,9 +185,9 @@
         // منتج له نموذج طلب (TAS-2924): يُملأ في صفحة المنتج
         if (d.form) { location.href = d.url + (d.variants.length > 1 ? '?v=' + cur.pid : ''); return; }
         // المجموعات الإجبارية قبل الإضافة
-        const miss = groups().find(g => q(`[data-qv-group="${g.id}"]`).querySelectorAll('input:checked').length < g.min);
+        const miss = groups().find(g => selIds(g).length < g.min);
         if (miss) { const box = q(`[data-qv-group="${miss.id}"]`); box.classList.add('is-invalid'); box.scrollIntoView({block: 'center', behavior: 'smooth'}); Cart.toast(__('اختر «:group».').replace(':group', miss.name)); return; }
-        const list = picked(), extra = list.length ? {mods: list.map(p => p.o.id), note: '', label: list.map(p => p.o.name).join(__('، ')), plus: plus()} : null;
+        const list = picked(), extra = list.length ? {mods: list.map(p => p.o.id), note: '', label: pickedNames(list).join(__('، ')), plus: plus()} : null;
         if (Cart.add(cur.id, qty(), cur.stock, extra)) dlg.close();
     };
 })();

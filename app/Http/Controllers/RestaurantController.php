@@ -16,6 +16,7 @@ use App\Models\TableRequest;
 use App\Services\DiningLayout;
 use App\Services\MenuOrderChanges;
 use App\Services\MenuPayments;
+use App\Services\Modifiers;
 use App\Services\RestaurantOrders;
 use App\Services\SaleService;
 use App\Services\TableRequests;
@@ -252,7 +253,7 @@ class RestaurantController extends Controller
         $est = $order->branch->establishment;
         $lines = $sales->priceLines($est, array_map(fn ($i) => [
             'product_id' => $i['product_id'], 'unit_id' => $i['unit_id'] ?? null, 'quantity' => $i['quantity'], 'price' => $i['price'] ?? null, 'discount' => $i['discount'] ?? 0,
-        ] + (isset($i['modifiers']) ? ['modifiers' => array_column($i['modifiers'], 'id')] : []), $order->items), $order->branch_id);
+        ] + (isset($i['modifiers']) ? ['modifiers' => Modifiers::ids($i['modifiers'])] : []), $order->items), $order->branch_id);
         $total = round(array_sum(array_column($lines, 'line_total')), 2);
 
         return view('restaurant.bill', [
@@ -346,7 +347,7 @@ class RestaurantController extends Controller
             'items.*.price' => ['nullable', 'numeric', 'min:0'],
             'items.*.discount' => ['nullable', 'numeric', 'min:0'],
             'items.*.note' => ['nullable', 'string', 'max:120'],
-            'items.*.modifiers' => ['nullable', 'array', 'max:40'],
+            'items.*.modifiers' => ['nullable', 'array', 'max:100'],
             'items.*.modifiers.*' => ['integer'],
         ], [], ['items' => __('الأصناف'), 'guests' => __('عدد الأشخاص'), 'delivery.name' => __('اسم المستلم'), 'delivery.phone' => __('جوال العميل'), 'delivery.address' => __('عنوان التوصيل')]);
         if (! empty($data['party_id']) && ! Party::query()->where('establishment_id', $request->user()->establishment_id)->whereKey($data['party_id'])->exists()) {

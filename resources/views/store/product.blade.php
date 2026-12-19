@@ -431,6 +431,12 @@
     const groups = () => GROUPS[cur.id] || [];
     function renderMods() {
         $('mods').innerHTML = groups().map(g => {
+            // التكرار بعدد (TAS-3640): − والعدد و+ لكل خيار، والعدّاد «اخترت 4 من 6»
+            if (g.qty) return `<fieldset data-group="${g.id}" data-qty class="min-w-0"><legend class="mb-2 flex w-full items-center justify-between gap-2 text-sm font-bold"><span>${esc(g.name)}</span><span class="text-xs font-normal text-slate-500">${g.min > 0 ? __('إجباري') : __('اختياري')}</span></legend>
+                <div data-qc class="mb-2 text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-300" aria-live="polite"></div>
+                <div class="grid gap-2 sm:grid-cols-2">${g.options.map(o => `<div data-mo="${o.id}" class="opt flex items-center gap-2 rounded-xl border px-3 py-2 text-sm data-[on]:border-slate-900 dark:data-[on]:border-white">${o.img ? `<img src="${esc(o.img)}" alt="" loading="lazy" class="size-10 shrink-0 rounded-lg object-cover">` : ''}<span class="min-w-0 flex-1">${esc(o.name)}${o.price > 0 ? ` <span class="whitespace-nowrap text-xs font-semibold tabular-nums">+${money(o.price)} ${CUR}</span>` : ''}</span>
+                    <button type="button" data-step="-1" class="grid size-9 shrink-0 place-items-center rounded-full border text-lg font-bold disabled:opacity-30" aria-label="${__('إنقاص')} ${esc(o.name)}">−</button><output class="w-6 text-center font-bold tabular-nums">${o.default ? 1 : 0}</output><button type="button" data-step="1" class="grid size-9 shrink-0 place-items-center rounded-full border text-lg font-bold disabled:opacity-30" aria-label="${__('زيادة')} ${esc(o.name)}">+</button></div>`).join('')}</div>
+                <p class="mt-1 hidden text-xs text-rose-600" data-group-err></p></fieldset>`;
             const one = g.max === 1, rule = [g.min > 0 ? (g.min > 1 ? __('إجباري (:n على الأقل)').replace(':n', g.min) : __('إجباري')) : __('اختياري'), one ? __('اختر واحدًا') : g.max ? __('حتى :n').replace(':n', g.max) : __('اختر ما يناسبك')].join(' · ');
             return `<fieldset data-group="${g.id}" class="min-w-0"><legend class="mb-2 flex w-full items-center justify-between gap-2 text-sm font-bold"><span>${esc(g.name)}</span><span class="text-xs font-normal text-slate-500">${rule}</span></legend>
                 ${g.options.some(o => o.img) ? `<div class="grid grid-cols-3 gap-2 sm:grid-cols-4" data-opt-tiles>${g.options.map(o => `<label class="opt opt-tile relative flex cursor-pointer flex-col overflow-hidden rounded-xl border text-center text-sm has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:has-[:checked]:border-white dark:has-[:checked]:ring-white"><input type="${one ? 'radio' : 'checkbox'}" name="g${g.id}" value="${o.id}" class="absolute end-2 top-2 h-4 w-4 accent-current" ${o.default ? 'checked' : ''}>${o.img ? `<img src="${esc(o.img)}" alt="" loading="lazy" class="aspect-square w-full bg-slate-50 object-cover dark:bg-slate-800">` : '<span class="grid aspect-square w-full place-items-center bg-slate-50 text-2xl text-slate-300 dark:bg-slate-800">✿</span>'}<span class="px-1.5 pt-1.5 leading-tight">${esc(o.name)}</span><span class="pb-1.5 text-xs font-semibold tabular-nums ${o.price > 0 ? '' : 'text-emerald-700 dark:text-emerald-400'}">${o.price > 0 ? '+' + money(o.price) + ' ' + CUR : __('مجانًا')}</span></label>`).join('')}</div>` : `<div class="grid gap-2 sm:grid-cols-2">${g.options.map(o => `<label class="opt flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 text-sm"><input type="${one ? 'radio' : 'checkbox'}" name="g${g.id}" value="${o.id}" class="h-4 w-4 shrink-0 accent-current" ${o.default ? 'checked' : ''}><span class="min-w-0 flex-1">${esc(o.name)}</span><span class="shrink-0 text-xs font-semibold tabular-nums ${o.price > 0 ? '' : 'text-emerald-700 dark:text-emerald-400'}">${o.price > 0 ? '+' + money(o.price) + ' ' + CUR : __('مجانًا')}</span></label>`).join('')}</div>`}
@@ -438,14 +444,27 @@
         }).join('');
         limits();
     }
+    // الخيارات المختارة في مجموعة: المكرر بعدده
+    const selIds = g => g.qty
+        ? [...$('mods').querySelectorAll(`[data-group="${g.id}"] [data-mo]`)].flatMap(r => Array(+r.querySelector('output').value).fill(+r.dataset.mo))
+        : [...$('mods').querySelectorAll(`[data-group="${g.id}"] input:checked`)].map(i => +i.value);
     function limits() {
         groups().forEach(g => {
+            if (g.qty) {
+                const box = $('mods').querySelector(`[data-group="${g.id}"]`), n = selIds(g).length;
+                box.querySelectorAll('[data-mo]').forEach(r => { const o = g.options.find(x => x.id === +r.dataset.mo), v = +r.querySelector('output').value;
+                    r.querySelector('[data-step="-1"]').disabled = !v; r.querySelector('[data-step="1"]').disabled = !!((g.max && n >= g.max) || (o.max && v >= o.max)); r.toggleAttribute('data-on', v > 0); });
+                box.querySelector('[data-qc]').textContent = (g.max ? __('اخترت :n من :max').replace(':max', g.max) : __('اخترت :n')).replace(':n', n);
+                return;
+            }
             if (g.max === 1 || !g.max) return;
             const box = $('mods').querySelector(`[data-group="${g.id}"]`), n = box.querySelectorAll('input:checked').length;
             box.querySelectorAll('input').forEach(i => i.disabled = !i.checked && n >= g.max);
         });
     }
-    const picked = () => groups().flatMap(g => [...$('mods').querySelectorAll(`[data-group="${g.id}"] input:checked`)].map(i => ({g, o: g.options.find(o => o.id === +i.value)})));
+    const picked = () => groups().flatMap(g => selIds(g).map(id => ({g, o: g.options.find(o => o.id === id)})));
+    // الخيار المكرر يُكتب مرة واحدة بعدده «ماربل ×3»
+    const pickedNames = list => Object.values(list.reduce((a, p) => ((a[p.o.id] ??= {name: p.o.name, n: 0}).n++, a), {})).map(x => x.name + (x.n > 1 ? ' ×' + x.n : ''));
     // نموذج الطلب: الحقول بشروط إظهارها، والمرفقات تُرفع فورًا وتُرسل رموزها، والخدمات الإضافية والمستعجل. الزيادة هنا للعرض، والخادم يحسبها من جديد
     const OF = OFB && (() => {
         const fields = [...OFB.querySelectorAll('[data-field]')], files = {};
@@ -553,14 +572,14 @@
     function extra() {
         let bad = null;
         groups().forEach(g => {
-            const box = $('mods').querySelector(`[data-group="${g.id}"]`), n = box.querySelectorAll('input:checked').length, miss = n < g.min;
-            box.classList.toggle('is-invalid', miss); const err = box.querySelector('[data-group-err]'); err.textContent = miss ? __('اختر «:group».').replace(':group', g.name) : ''; err.classList.toggle('hidden', !miss);
+            const box = $('mods').querySelector(`[data-group="${g.id}"]`), n = selIds(g).length, miss = n < g.min;
+            box.classList.toggle('is-invalid', miss); const err = box.querySelector('[data-group-err]'); err.textContent = miss ? (g.qty && g.min > 1 ? __('«:g»: اختر :min (اخترت :n).').replace(':g', g.name).replace(':min', g.min).replace(':n', n) : __('اختر «:group».').replace(':group', g.name)) : ''; err.classList.toggle('hidden', !miss);
             if (miss && !bad) bad = box;
         });
         if (bad) { bad.scrollIntoView({block: 'center', behavior: 'smooth'}); Cart.toast(bad.querySelector('[data-group-err]').textContent); return false; }
         if (OF && !OF.check()) return false;
         const list = picked();
-        return {mods: list.map(p => p.o.id), note: ($('lineNote')?.value || '').trim().slice(0, 300), label: [...list.map(p => p.o.name), ...(OF ? OF.labels() : [])].join(__('، ')), plus: plus(), form: OF ? OF.collect() : null};
+        return {mods: list.map(p => p.o.id), note: ($('lineNote')?.value || '').trim().slice(0, 300), label: [...pickedNames(list), ...(OF ? OF.labels() : [])].join(__('، ')), plus: plus(), form: OF ? OF.collect() : null};
     }
     const unitPrice = () => cur.offer ? (cur.price + plus()) * cur.offer.price / cur.price : cur.price + plus();
     function render() {
@@ -630,6 +649,13 @@
     // زر الاختيار في مجموعة اختيارية يُلغى بالضغط عليه مرة أخرى
     $('mods').addEventListener('pointerdown', e => { const i = e.target.closest('label.opt')?.querySelector('input[type=radio]'); if (i) i.dataset.was = i.checked ? '1' : ''; });
     $('mods').addEventListener('click', e => {
+        const b = e.target.closest('[data-step]');
+        if (b && !b.disabled) {
+            const out = b.closest('[data-mo]').querySelector('output'), box = b.closest('[data-group]');
+            out.value = Math.max(0, +out.value + +b.dataset.step);
+            box.classList.remove('is-invalid'); box.querySelector('[data-group-err]')?.classList.add('hidden'); limits(); render();
+            return;
+        }
         const i = e.target;
         if (i.type !== 'radio' || i.dataset.was !== '1') return;
         i.dataset.was = '';

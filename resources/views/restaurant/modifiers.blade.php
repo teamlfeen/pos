@@ -22,7 +22,7 @@
                     </div>
                     <ul class="mt-3 flex flex-wrap gap-1.5 text-sm">
                         @foreach ($g->options as $o)
-                            <li @class(['rounded-lg border border-slate-200 px-2 py-0.5 dark:border-slate-700', 'opacity-50 line-through' => ! $o->is_active])>{{ $o->name }}@if ((float) $o->price) <span class="tabular-nums text-slate-500">+{{ number_format((float) $o->price, 2) }}</span>@endif @if ($o->is_default)<span class="text-xs text-slate-500">· {{ __('افتراضي') }}</span>@endif @if ($o->product)<span class="text-xs text-slate-500" title="{{ __('يُخصم من المخزون عن كل وحدة مبيعة') }}">· {{ $o->product->name }} × <bdi class="tabular-nums">{{ rtrim(rtrim(number_format((float) $o->quantity, 4, '.', ''), '0'), '.') }}</bdi></span>@endif</li>
+                            <li @class(['rounded-lg border border-slate-200 px-2 py-0.5 dark:border-slate-700', 'opacity-50 line-through' => ! $o->is_active])>{{ $o->name }}@if ((float) $o->price) <span class="tabular-nums text-slate-500">+{{ number_format((float) $o->price, 2) }}</span>@endif @if ($o->is_default)<span class="text-xs text-slate-500">· {{ __('افتراضي') }}</span>@endif @if ($g->allow_qty && $o->max_qty)<span class="text-xs text-slate-500">· {{ __('حتى :n', ['n' => $o->max_qty]) }}</span>@endif @if ($o->product)<span class="text-xs text-slate-500" title="{{ __('يُخصم من المخزون عن كل وحدة مبيعة') }}">· {{ $o->product->name }} × <bdi class="tabular-nums">{{ rtrim(rtrim(number_format((float) $o->quantity, 4, '.', ''), '0'), '.') }}</bdi></span>@endif</li>
                         @endforeach
                     </ul>
                     @if ($g->products->isNotEmpty())
@@ -32,8 +32,8 @@
                     @endif
                     <div class="mt-3 flex items-center gap-3 text-sm">
                         <button type="button" class="text-slate-600 underline-offset-4 hover:underline dark:text-slate-300" onclick='openMod({{ json_encode([
-                            'name' => $g->name, 'name_en' => $g->name_en, 'required' => $g->min_select > 0 ? '1' : '0', 'max_select' => $g->max_select, 'is_active' => $g->is_active ? '1' : '0',
-                            'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'image_url' => $o->imageUrl(), 'name' => $o->name, 'name_en' => $o->name_en, 'price' => (float) $o->price, 'is_default' => $o->is_default, 'product_id' => $o->product_id, 'quantity' => $o->product_id ? (float) $o->quantity : null])->values(),
+                            'name' => $g->name, 'name_en' => $g->name_en, 'kind' => $g->kind(), 'required' => $g->min_select > 0 ? '1' : '0', 'min_select' => $g->min_select ?: null, 'max_select' => $g->max_select, 'allow_qty' => $g->allow_qty ? '1' : '0', 'is_active' => $g->is_active ? '1' : '0',
+                            'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'image_url' => $o->imageUrl(), 'name' => $o->name, 'name_en' => $o->name_en, 'price' => (float) $o->price, 'is_default' => $o->is_default, 'product_id' => $o->product_id, 'quantity' => $o->product_id ? (float) $o->quantity : null, 'max_qty' => $o->max_qty])->values(),
                             'products' => $g->products->pluck('id')->values(),
                         ]) }}, "{{ route('restaurant.modifiers.update', $g) }}")'>{{ __('تعديل') }}</button>
                         <form method="POST" action="{{ route('restaurant.modifiers.destroy', $g) }}" onsubmit="return confirm(@js(__('حذف «:name»؟ لا تتأثر الفواتير السابقة.', ['name' => $g->name])))">@csrf @method('DELETE')<button class="text-rose-600 underline-offset-4 hover:underline">{{ __('حذف') }}</button></form>
@@ -47,12 +47,15 @@
         <div class="fd-sec">{{ __('المجموعة والخيارات') }}</div>
         <div><label class="label" for="m-name">{{ __('اسم المجموعة') }}</label><input id="m-name" name="name" class="input" required maxlength="80" placeholder="{{ __('الحجم، الإضافات، بدون…') }}"></div>
         <div><label class="label" for="m-name-en">{{ __('الاسم بالإنجليزي') }}</label><input id="m-name-en" name="name_en" class="input" maxlength="80" dir="ltr" placeholder="Size, Extras…"></div>
+        <div><label class="label" for="m-kind">{{ __('نوع الاختيار') }}</label><select id="m-kind" name="kind" class="input"><option value="single">{{ __('خيار واحد') }}</option><option value="multiple">{{ __('اختيار متعدد') }}</option></select></div>
         <div><label class="label" for="m-req">{{ __('الاختيار') }}</label><select id="m-req" name="required" class="input"><option value="0">{{ __('اختياري') }}</option><option value="1">{{ __('إجباري (لا يُضاف الصنف قبل الاختيار)') }}</option></select></div>
-        <div><label class="label" for="m-max">{{ __('أقصى عدد للاختيار') }}</label><select id="m-max" name="max_select" class="input">
-            <option value="1">{{ __('خيار واحد') }}</option>
-            @foreach ([2, 3, 4, 5] as $n)<option value="{{ $n }}">{{ __('حتى :n', ['n' => $n]) }}</option>@endforeach
-            <option value="">{{ __('بلا حد') }}</option>
-        </select></div>
+        {{-- الاختيار المتعدد (TAS-3640): الحدّان، والتكرار بعدد يجعلهما على مجموع الأعداد (بكج 6 حبات: 6 و6) --}}
+        <div data-multi class="sm:col-span-2 grid gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-3 dark:border-slate-700">
+            <div data-min><label class="label" for="m-min">{{ __('الحد الأدنى') }}</label><input id="m-min" name="min_select" type="number" min="1" max="100" step="1" class="input tabular-nums" dir="ltr" placeholder="1"></div>
+            <div><label class="label" for="m-max">{{ __('الحد الأقصى') }}</label><input id="m-max" name="max_select" type="number" min="1" max="100" step="1" class="input tabular-nums" dir="ltr" placeholder="{{ __('بلا حد') }}"></div>
+            <label class="flex items-start gap-2 self-end rounded-lg border border-slate-200 px-3 py-2 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-slate-100"><input type="hidden" name="allow_qty" value="0"><input id="m-qty" type="checkbox" name="allow_qty" value="1" class="mt-0.5 rounded"><span><span class="font-semibold">{{ __('يتكرر الخيار بعدد') }}</span><span class="block text-xs text-slate-500">{{ __('أزرار + و− لكل خيار') }}</span></span></label>
+            <p id="m-rule" class="text-xs text-slate-500 sm:col-span-3"></p>
+        </div>
         <div data-edit-only class="hidden sm:col-span-2"><label class="label" for="m-active">{{ __('الحالة') }}</label><select id="m-active" name="is_active" class="input"><option value="1">{{ __('مفعّلة') }}</option><option value="0">{{ __('موقوفة (لا تظهر في نقطة البيع)') }}</option></select></div>
         <div class="sm:col-span-2">
             <div class="mb-1 flex items-center justify-between gap-2">
@@ -118,12 +121,15 @@
                     </select>
                     <input name="options[${n}][quantity]" type="number" min="0" step="0.001" class="input w-24 !py-1 text-sm tabular-nums" placeholder="${__('الكمية')}" aria-label="${__('الكمية لكل وحدة مبيعة')}" dir="ltr">
                     <span data-unit-label class="shrink-0 text-xs text-slate-500"></span>
+                    <label data-qty-only class="flex shrink-0 items-center gap-1 text-xs text-slate-500">${__('أقصى عدد')}<input name="options[${n}][max_qty]" type="number" min="1" max="100" step="1" class="input w-16 !py-1 text-sm tabular-nums" placeholder="—" aria-label="${__('أقصى عدد لهذا الخيار')}" dir="ltr"></label>
                 </div>`;
             div.querySelector('[name$="[name]"]').value = o.name || '';
             div.querySelector('[name$="[name_en]"]').value = o.name_en || '';
             div.querySelector('[name$="[price]"]').value = o.price ? (+o.price).toFixed(2) : '';
             div.querySelector('[type=checkbox]').checked = !!o.is_default;
             const part = div.querySelector('[name$="[product_id]"]'), qty = div.querySelector('[name$="[quantity]"]');
+            div.querySelector('[name$="[max_qty]"]').value = o.max_qty || '';
+            div.querySelector('[data-qty-only]').classList.toggle('hidden', !mQtyOn());
             part.value = o.product_id || ''; qty.value = o.product_id && o.quantity ? +o.quantity : '';
             const sync = () => { qty.disabled = !part.value; qty.required = !!part.value; if (part.value && !qty.value) qty.value = 1; if (!part.value) qty.value = ''; div.querySelector('[data-unit-label]').textContent = part.selectedOptions[0]?.dataset.unit || ''; };
             part.addEventListener('change', sync); sync();
@@ -139,11 +145,28 @@
         // فتح النافذة: الخيارات صفوف تُبنى من القيم، والأصناف مربعات products[]
         function openMod(v = null, url = null) {
             const opts = v?.options?.length ? v.options : [{}, {}];
-            openForm('dlg-mod', v ? {name: v.name, name_en: v.name_en || '', required: v.required, max_select: v.max_select ?? '', is_active: v.is_active, products: v.products || []} : {max_select: '1', products: []}, url);
-            mOpts.innerHTML = ''; mRow = 0; opts.forEach(mAddRow);
+            openForm('dlg-mod', v ? {name: v.name, name_en: v.name_en || '', kind: v.kind || (+v.max_select === 1 ? 'single' : 'multiple'), required: v.required, min_select: v.min_select || '', max_select: v.max_select ?? '', allow_qty: v.allow_qty ? '1' : '', is_active: v.is_active, products: v.products || []} : {kind: 'single', products: []}, url);
+            document.getElementById('m-qty').checked = !!(v && +v.allow_qty);
+            mOpts.innerHTML = ''; mRow = 0; opts.forEach(mAddRow); mKind();
             mDlg.querySelectorAll('[data-edit-only]').forEach(el => el.classList.toggle('hidden', !url));
             document.getElementById('m-q').value = ''; mFilter(); mCount();
         }
+        // نوع الاختيار: المتعدد يُظهر الحدين والتكرار، والحد الأدنى للإجباري فقط، وحد الخيار مع التكرار فقط
+        const mQtyOn = () => document.getElementById('m-kind').value === 'multiple' && document.getElementById('m-qty').checked;
+        function mKind() {
+            const multi = document.getElementById('m-kind').value === 'multiple', req = document.getElementById('m-req').value === '1', qty = mQtyOn();
+            const box = mDlg.querySelector('[data-multi]'), min = document.getElementById('m-min'), max = document.getElementById('m-max');
+            box.classList.toggle('hidden', !multi);
+            box.querySelectorAll('input').forEach(i => i.disabled = !multi);
+            mDlg.querySelector('[data-min]').classList.toggle('hidden', !req);
+            min.disabled = !multi || !req;
+            mOpts.querySelectorAll('[data-qty-only]').forEach(el => el.classList.toggle('hidden', !qty));
+            const lo = req ? (+min.value || 1) : 0, hi = +max.value || 0;
+            document.getElementById('m-rule').textContent = !multi ? '' : qty
+                ? (lo && lo === hi ? __('يوزّع العميل :n على الخيارات بالعدد، مثل كلاسيك 2 وماربل 3 وسموزر 1.').replace(':n', hi) : __('يختار العميل عددًا من كل خيار، والمجموع بين الحدين.'))
+                : __('يختار العميل أكثر من خيار، وكل خيار مرة واحدة.');
+        }
+        ['m-kind', 'm-req', 'm-qty', 'm-min', 'm-max'].forEach(id => document.getElementById(id).addEventListener(id === 'm-min' || id === 'm-max' ? 'input' : 'change', mKind));
         window.FD_REOPEN = Object.assign(window.FD_REOPEN || {}, {'dlg-mod': (v, url) => openMod({...v, options: Object.values(v.options || {}), products: (v.products || []).map(Number)}, url)});
         function mFilter() {
             const q = document.getElementById('m-q').value.trim().toLowerCase();

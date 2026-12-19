@@ -19,7 +19,7 @@ class Explain
             ['list_invoices', 'get_invoice', 'send_email', 'dashboard_summary', 'run_report']],
         'products' => ['الأصناف والأسعار', 'products',
             'لكل صنف اسم وسعر وتكلفة وتصنيف ونوع: مخزني أو خدمة. ويمكن أن تكون له وحدات (علبة أو كرتون بمعامل وسعر وباركود)، وسعر خاص لكل فرع، ومتغيرات مثل المقاس واللون. السعر في الصنف هو السعر الرسمي، وقوائم الأسعار والعروض تغيّره عند البيع فقط.',
-            ['list_products', 'save_product', 'update_prices']],
+            ['list_products', 'save_product', 'update_prices', 'list_modifier_groups', 'save_modifier_group']],
         'inventory' => ['المخزون وحد إعادة الطلب', 'products',
             'لكل صنف رصيد في كل موقع (صالة أو مستودع). حد إعادة الطلب ينبّه حين يصل الرصيد إليه أو أقل، فيظهر في النواقص وفي ملخص اليوم. الكمية لا تُكتب يدويًا: تتغير بالبيع والشراء والمرتجع والتحويل والجرد، وكل تغيير حركة مسجلة.',
             ['get_stock', 'set_reorder_levels', 'adjust_stock']],

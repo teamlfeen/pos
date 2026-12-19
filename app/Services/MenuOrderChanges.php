@@ -370,7 +370,7 @@ class MenuOrderChanges
     {
         return [
             'items' => ['required', 'array', 'min:1', 'max:40'], 'items.*.product_id' => ['required', 'integer'],
-            'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:500'], 'items.*.modifiers' => ['nullable', 'array', 'max:20'], 'items.*.modifiers.*' => ['integer'],
+            'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:500'], 'items.*.modifiers' => ['nullable', 'array', 'max:100'], 'items.*.modifiers.*' => ['integer'],
             'items.*.note' => ['nullable', 'string', 'max:120'],
             'at' => ['nullable', 'date_format:Y-m-d H:i'], 'notes' => ['nullable', 'string', 'max:300'],
             'reason' => [$merchant ? 'required' : 'nullable', 'string', 'max:300'],

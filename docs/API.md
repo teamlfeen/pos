@@ -43,7 +43,8 @@
 `GET /products?register_id=&q=&category_id=&per_page=50&page=1` — `category_id` يشمل التصنيف وكل فروعه.
 - الأسعار بسعر فرع الصندوق، والرصيد من معرض الصندوق (`stock` = null للخدمات).
 - كل صنف: `{id, sku, name, name_en, category, type, unit, price, vat_rate, stock, barcodes[], units[{id, name, factor, price, barcode}], warranty_months, modifiers[]}`
-- `modifiers` إضافات الصنف (وضع المطعم): `[{id, name, min, max, options[{id, name, price, default}]}]` — `min` 1 = إجباري، و`max` 1 = خيار واحد وnull = بلا حد، وسعر الخيار يزيد سعر الوحدة.
+- `modifiers` إضافات الصنف (وضع المطعم): `[{id, name, min, max, allow_qty, options[{id, name, price, default, max_qty}]}]` — `min` 1 = إجباري، و`max` 1 = خيار واحد وnull = بلا حد، وسعر الخيار يزيد سعر الوحدة.
+- `allow_qty` = true (TAS-3640): يتكرر الخيار بعدد (بكج 6 حبات: كلاسيك 2، ماربل 3…). يُرسل رقم الخيار في `modifiers[]` مكررًا بعدده، و`min`/`max` على مجموع الأعداد، و`max_qty` حد الخيار الواحد (null = بلا حد). السعر الإضافي والمكوّن المخزني يُضربان في العدد، وفي نسخة السطر (`modifiers` في الطلب والفاتورة) يحمل الخيار المكرر `qty` وسعره للعدد كله، والنص «ماربل ×3». وفي غير هذه المجموعات يُحسب الرقم المكرر مرة واحدة.
 - `unit` = الوحدة الأساسية (المخزون بها)، و`units` = علبة/كرتون: `factor` كم وحدة أساسية فيها.
 - المتغيرات (لون/مقاس) أصناف عادية: `parent_id` = الصنف الأب، و`variant` = `{"اللون": "أسود", "المقاس": "42"}` (null للصنف العادي). الصنف الأب نفسه ما يرجع (ما يُباع).
 - `meta: {current_page, last_page, per_page, total}`
