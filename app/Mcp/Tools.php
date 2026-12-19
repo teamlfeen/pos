@@ -14,6 +14,7 @@ use App\Models\McpCall;
 use App\Models\McpChange;
 use App\Models\McpGrant;
 use App\Models\McpUpload;
+use App\Models\MerchantReminder;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
 use App\Models\OrderDeliverable;
@@ -57,6 +58,7 @@ use App\Support\StoreMarks;
 use App\Support\Vehicles;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -124,6 +126,12 @@ class Tools
             'dashboard_summary' => ['dashboard.read', true, 'ملخص المبيعات (الصافي وعدد الفواتير ومتوسطها) وطلبات المتجر الجديدة والأكثر مبيعًا لفترة.',
                 ['period' => ['type' => 'string', 'enum' => ['today', 'week', 'month']]], []],
             'daily_brief' => ['dashboard.read', true, 'ملخص يوم التاجر وأولوياته: المبيعات حتى الآن مقارنةً بالأمس وبنفس اليوم من الأسبوع الماضي حتى الساعة نفسها، والطلبات النشطة وأقدم طلب جديد، والنواقص، والعروض القريبة من الانتهاء، والتعديلات المنتظرة لموافقته. ومعها priorities مرتبة «ماذا أفعل اليوم» [{urgency high|medium|low, title, why, tool}]، وtool الأداة التي تنفّذ البند أو تفصّله (null إن لم تكن متاحة لهذا الربط). ابدأ بها حين يسأل التاجر عن يومه.', [], []],
+            'list_reminders' => ['dashboard.read', true, 'تذكيرات التاجر: العنوان والملاحظات والموعد (بتوقيت المنشأة) والأولوية، وoverdue للمتأخر. status: open (الافتراضي، المفتوحة بالموعد الأقرب) أو done أو all.',
+                ['status' => ['type' => 'string', 'enum' => ['open', 'done', 'all']]], []],
+            'save_reminder' => ['dashboard.write', false, 'ينشئ تذكيرًا للتاجر أو يعدّله (reminder للتعديل، والمرسل فقط يتغير): title، وnotes، وdue_at (تاريخ أو تاريخ ووقت بتوقيت المنشأة، null بلا موعد)، وpriority (high|medium|low). done=true يعلّمه منجزًا وfalse يعيد فتحه، وdelete=true يحذفه. يظهر المتأخر وتذكيرات اليوم في daily_brief. dry_run متاح.',
+                ['reminder' => ['type' => 'string', 'description' => 'معرّف التذكير من list_reminders'], 'title' => ['type' => 'string', 'maxLength' => 160], 'notes' => ['type' => ['string', 'null']],
+                    'due_at' => ['type' => ['string', 'null'], 'description' => 'YYYY-MM-DD أو YYYY-MM-DD HH:MM'], 'priority' => ['type' => 'string', 'enum' => array_keys(MerchantReminder::PRIORITIES)],
+                    'done' => ['type' => 'boolean'], 'delete' => ['type' => 'boolean'], 'dry_run' => ['type' => 'boolean'], 'summary' => ['type' => 'string']], []],
             'list_changes' => [null, true, 'سجل تعديلات المساعد: المنشورة والمعلّقة بانتظار موافقة التاجر والمتراجع عنها.', ['status' => ['type' => 'string', 'enum' => array_keys(McpChange::STATUSES)]], []],
             'update_store_design' => ['store.design', false, 'يعدّل مفاتيح من تصميم المتجر (دمج على المفتاح كله، بالشكل نفسه الذي تعيده get_store_design). المفاتيح: '.implode('، ', self::DESIGN_KEYS).'. sections [{key, on, title, title_en, subtitle, subtitle_en}] بالترتيب (العنوان الفرعي حتى 120 حرفًا تحت عنوان القسم). intro (الواجهة الرئيسية Hero) يُدمج مع الحالي: show ('.implode('|', array_keys(StoreLook::INTRO_SHOW)).'؛ auto حين لا توجد بنرات)، وtitle وtitle_en وtext وtext_en، وcta_on وcta وcta_en وlink (بلا رابط = صفحة المنتجات)، وalign ('.implode('|', array_keys(StoreLook::INTRO_ALIGN)).') وvalign ('.implode('|', array_keys(StoreLook::INTRO_VALIGN)).') وheight ('.implode('|', array_keys(StoreLook::INTRO_HEIGHTS)).') وtitle_size ('.implode('|', array_keys(StoreLook::INTRO_TITLE_SIZES)).') وoverlay (0–80 بخطوة 10) وbg وfg (#rrggbb أو null)؛ وصورتها تُرفع بـ upload_store_media kind=hero، وimage=null يحذفها. perks (عبارات الخدمات تحت الواجهة) يُدمج: on، وauto {'.implode(', ', array_keys(StoreLook::PERKS)).'} لإظهار التلقائية أو إخفائها، وitems [{text, text_en}] حتى '.StoreLook::MAX_PERKS.' عبارات تظهر أولًا، وstyle (pill|plain) وalign. header (الرأس) يُدمج: bg وfg وbg_dark وfg_dark، وlogo ('.implode('|', array_keys(StoreLook::LOGO_SIZES)).')، وlogo_at (موضع الشعار على هذا الجهاز: '.implode('|', array_keys(StoreLook::LOGO_PLACES)).'؛ center بين زر القائمة والأيقونات)، وname (اسم العلامة بجوار الشعار على هذا الجهاز، والجوال أيضًا)، وname_text وname_text_en (نص مختصر لكل لغة حتى '.StoreLook::NAME_MAX.' حرفًا بدل الاسم الطويل، وnull = اسم العلامة بلغة الصفحة)، وname_size ('.implode('|', array_keys(StoreLook::NAME_SIZES)).')، وsearch (زر البحث في الرأس)، وaccount (زر العميل بعد الدخول: '.implode('|', array_keys(StoreLook::ACCOUNT_STYLES)).') وaccount_tone ('.implode('|', array_keys(StoreLook::ACCOUNT_TONES)).'). style (مشترك للجهازين، بلا device) يُدمج: bg وbg_dark (خلفية المتجر)، وfont ('.implode('|', array_keys(CustomTheme::FONTS)).' أو null)، وscale وheading ('.implode('|', array_keys(StoreLook::TEXT_SCALES)).')، وhead_align (محاذاة عناوين أقسام الرئيسية: '.implode('|', array_keys(StoreLook::HEAD_ALIGN)).') وmore_at (رابط «عرض الكل»: '.implode('|', array_keys(StoreLook::MORE_PLACES)).')، وmode (وضع العرض: '.implode('|', array_keys(StoreLook::THEME_MODES)).'؛ toggle يُظهر زر الفاتح والداكن، وauto يتبع جهاز العميل بلا زر، وlight أو dark ثابت بلا زر). hero يُدمج أيضًا، وفيه cols (1|2|3 بنرات ظاهرة معًا). listing يُدمج مع الحالي: cols (البطاقات في الصف على الشاشات الواسعة '.implode('|', OnlineStore::LIST_COLS).') وcols_mobile (على الجوال '.implode('|', OnlineStore::LIST_COLS_MOBILE).')، وللبطاقة الواحدة في الصف one_width ('.implode('|', array_keys(OnlineStore::ONE_WIDTHS)).') وone_layout ('.implode('|', array_keys(OnlineStore::ONE_LAYOUTS)).'؛ side = الصورة بجانب النص)، وlisting.card فيه frame (إطار البطاقة: '.implode('|', array_keys(OnlineStore::CARD_FRAMES)).') وbg وbg_dark وfg وborder وbtn_bg وbtn_bg_dark (لون زر «أضف للسلة»، null = لون الهوية) وbtn ('.implode('|', array_keys(StoreLook::CARD_BTN_STYLES)).') وbtn_shape ('.implode('|', array_keys(StoreLook::CARD_BTN_SHAPES)).') وpad ('.implode('|', array_keys(StoreLook::CARD_PADS)).') وfit (contain|cover) وactions (مكان زري المفضلة والعرض السريع: '.implode('|', array_keys(OnlineStore::CARD_ACTIONS)).')، والخيارات على البطاقة (TAS-2936، لكل جهاز): swatches (إظهارها) وsw_shape ('.implode('|', array_keys(OnlineStore::SW_SHAPES)).'؛ thumb صورة المتغير المصغرة) وsw_size ('.implode('|', array_keys(OnlineStore::SW_SIZES)).') وsw_place ('.implode('|', array_keys(OnlineStore::SW_PLACES)).'؛ image على الصورة) وsw_max ('.implode('|', OnlineStore::SW_MAX).' ثم +N) وsw_switch ('.implode('|', array_keys(OnlineStore::SW_SWITCH)).'). pdp (صفحة المنتج، لكل جهاز) يُدمج: trust (شريط الثقة تحت زر الشراء: on، وitems [{icon ('.implode('|', OnlineStore::TRUST_ICONS).'), text, text_en}] حتى '.OnlineStore::TRUST_MAX.'، وبلا items: تسوّق آمن وتوصيل سريع وخدمة العملاء)، open (طريقة فتح المنتج عند الضغط عليه: '.implode('|', array_keys(OnlineStore::PDP_OPEN)).'؛ right وleft لوحة جانبية (drawer تعني right)، وmodal نافذة في الوسط (وورقة من الأسفل على الجوال)، والرابط المباشر صفحة كاملة دائمًا)، وorder (ترتيب أقسام الصفحة بعد العنوان: '.implode('|', array_keys(OnlineStore::PDP_SECTIONS)).'؛ الناقص يُكمل بالترتيب الافتراضي). cart (صفحة السلة، مشتركة للجهازين، تُستبدل كلها): layout ('.implode('|', array_keys(OnlineStore::CART_LAYOUTS)).'؛ below = الملخص تحت المنتجات)، وcoupon (مربع كود الخصم) وcontinue (رابط «متابعة التسوق») وfree_bar (شريط التقدم نحو التوصيل المجاني) وsuggest («قد يعجبك أيضًا» من الأكثر مبيعًا)، وnotice وnotice_en وtone ('.implode('|', array_keys(OnlineStore::CO_TONES)).'). catrow (بطاقات التصنيفات) يُدمج مع الحالي: shape ('.implode('|', array_keys(OnlineStore::CAT_SHAPES)).')، وsize ('.implode('|', array_keys(OnlineStore::CAT_SIZES)).')، وfit (cover تملأ الصورة الشكل كله، contain كاملة بهامش)، وlayout ('.implode('|', array_keys(OnlineStore::CAT_LAYOUTS)).')، وalign ('.implode('|', array_keys(OnlineStore::CAT_ALIGN)).'؛ center يوسّط العنوان والبطاقات)، وtone وcolor وcount وsubs وmenu، وitems [{cat, on}] للترتيب والإظهار (الصور تبقى، وتُرفع بـ upload_category_image). dry_run=true يعيد النتيجة دون حفظ.',
                 ['store' => $store, 'device' => ['type' => 'string', 'enum' => ['general', 'desktop', 'mobile'], 'description' => 'general = المشترك (الافتراضي)'],
@@ -547,6 +555,16 @@ class Tools
             }
         }
 
+        $open = MerchantReminder::where('establishment_id', $est)->whereNull('done_at')->whereNotNull('due_at')->where('due_at', '<', $start->copy()->addDay()->setTimezone(config('app.timezone')))->orderBy('due_at')->get();
+        [$late, $due] = $open->partition(fn (MerchantReminder $r) => $r->overdue());
+        $out['reminders'] = ['overdue' => $late->map(fn ($r) => $this->reminderOut($r))->values()->all(), 'today' => $due->map(fn ($r) => $this->reminderOut($r))->values()->all()];
+        foreach ($late as $r) {
+            $add(1, 'high', $r->title, __('تذكير متأخر منذ :at.', ['at' => $r->due_at->copy()->setTimezone($tz)->format('Y-m-d H:i')]), $tool('save_reminder'));
+        }
+        foreach ($due as $r) {
+            $add(7, $r->priority === 'high' ? 'medium' : 'low', $r->title, __('تذكير اليوم الساعة :time.', ['time' => $r->due_at->copy()->setTimezone($tz)->format('H:i')]), $tool('save_reminder'));
+        }
+
         $pending = McpChange::where('establishment_id', $est)->where('status', 'pending')->count();
         $out['approvals'] = ['pending' => $pending];
         if ($pending) {
@@ -560,6 +578,64 @@ class Tools
         $out['priorities'] = array_column($items, 1);
 
         return $out;
+    }
+
+    private function reminderOut(MerchantReminder $r): array
+    {
+        return ['id' => $r->public_id, 'title' => $r->title, 'notes' => $r->notes, 'due_at' => $r->due_at?->copy()->setTimezone(config('app.display_timezone'))->format('Y-m-d H:i'),
+            'priority' => $r->priority, 'done' => (bool) $r->done_at, 'overdue' => $r->overdue()];
+    }
+
+    private function listReminders(array $a): array
+    {
+        $status = $a['status'] ?? 'open';
+        $rows = MerchantReminder::where('establishment_id', $this->grant->establishment_id)
+            ->when($status === 'open', fn ($q) => $q->whereNull('done_at')->orderByRaw('due_at is null')->orderBy('due_at'))
+            ->when($status === 'done', fn ($q) => $q->whereNotNull('done_at')->latest('done_at'))
+            ->when($status === 'all', fn ($q) => $q->latest('id'))->limit(100)->get();
+
+        return ['reminders' => $rows->map(fn ($r) => $this->reminderOut($r))->all()];
+    }
+
+    /** تذكير عبر سجل التعديلات: إنشاء وتعديل وإنجاز وحذف، بتراجع وموافقة التاجر */
+    private function saveReminder(array $a): array
+    {
+        $est = $this->grant->establishment_id;
+        $rem = ! empty($a['reminder']) ? (MerchantReminder::where('establishment_id', $est)->where('public_id', $a['reminder'])->first() ?? throw new RuntimeException(__('التذكير غير موجود.'))) : null;
+        if (! empty($a['delete'])) {
+            $rem || throw new RuntimeException(__('حدد التذكير المطلوب حذفه.'));
+            if (! empty($a['dry_run'])) {
+                return ['dry_run' => true, 'delete' => $this->reminderOut($rem)];
+            }
+            $before = Changes::raw($rem, ['public_id', 'establishment_id', 'mcp_grant_id', 'title', 'notes', 'due_at', 'priority', 'done_at', 'created_at']);
+
+            return $this->changeResult(Changes::record($this->grant, 'save_reminder', $a['summary'] ?? __('حذف التذكير «:title»', ['title' => $rem->title]), 'reminder', $rem->id, $before, null));
+        }
+        $d = $this->validate($a, ['title' => [$rem ? 'sometimes' : 'required', 'string', 'max:160'], 'notes' => ['sometimes', 'nullable', 'string', 'max:1000'],
+            'due_at' => ['sometimes', 'nullable', 'date'], 'priority' => ['sometimes', Rule::in(array_keys(MerchantReminder::PRIORITIES))], 'done' => ['sometimes', 'boolean']]);
+        $stamp = fn ($t) => $t->setTimezone(config('app.timezone'))->format('Y-m-d H:i:s');
+        if (array_key_exists('due_at', $d)) {
+            $d['due_at'] = $d['due_at'] === null ? null : $stamp(Carbon::parse($d['due_at'], config('app.display_timezone')));
+        }
+        if (array_key_exists('done', $d)) {
+            $d['done_at'] = $d['done'] ? ($rem?->done_at ? $rem->getRawOriginal('done_at') : $stamp(now())) : null;
+            unset($d['done']);
+        }
+        $d || throw new RuntimeException(__('لا يوجد ما يُعدَّل.'));
+        if ($rem) {
+            $label = array_key_exists('done_at', $d) && count($d) === 1 ? ($d['done_at'] ? 'إنجاز التذكير «:title»' : 'إعادة فتح التذكير «:title»') : 'تعديل التذكير «:title»';
+
+            return $this->modelChange('save_reminder', 'reminder', $rem, $d, $a, __($label, ['title' => $rem->title]));
+        }
+        $d += ['priority' => 'medium'];
+        if (! empty($a['dry_run'])) {
+            return ['dry_run' => true, 'reminder' => $d];
+        }
+        $change = Changes::record($this->grant, 'save_reminder', $a['summary'] ?? __('تذكير جديد «:title»', ['title' => $d['title']]), 'reminder', null, null,
+            $d + ['establishment_id' => $est, 'mcp_grant_id' => $this->grant->id]);
+        $made = $change->status === 'applied' ? MerchantReminder::find($change->fresh()->target_id) : null;
+
+        return $this->changeResult($change) + ($made ? ['reminder' => $this->reminderOut($made)] : ['reminder' => $d]);
     }
 
     private function listChanges(array $a): array

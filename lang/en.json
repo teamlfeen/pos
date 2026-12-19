@@ -12739,7 +12739,7 @@
     "الرمز صالح :minutes دقيقة. أو افتح الرابط من أي جهاز:": "The code is valid for :minutes minutes. Or open the link from any device:",
     "توثيق البريد": "Verify email",
     "لوحة التحكم والتقارير": "Dashboard and reports",
-    "ملخص المبيعات والأكثر مبيعًا وكل التقارير.": "Sales summary, best sellers and every report.",
+    "ملخص المبيعات والأكثر مبيعًا وكل التقارير، وملخص اليوم والتذكيرات.": "Sales summary, best sellers and every report, plus the daily brief and reminders.",
     "الأصناف والتصنيفات والأسعار": "Products, categories and prices",
     "المنتجات والتصنيفات والأسعار ونماذج الطلب والمنتجات الرقمية والسيارات.": "Products, categories, prices, order forms, digital products and vehicles.",
     "الأرصدة في كل موقع، والنواقص، وحدود إعادة الطلب.": "Balances in every location, shortages and reorder levels.",
@@ -21637,5 +21637,14 @@
     ":n تعديل من المساعد لن يظهر للعملاء حتى توافق عليه من الإعدادات ← المساعدات الذكية.": ":n assistant changes stay hidden from customers until you approve them in Settings → AI assistants.",
     "المبيعات أقل من الأمس": "Sales are below yesterday",
     "صافي اليوم :today مقابل :yesterday أمس حتى الساعة نفسها.": "Today's net is :today against :yesterday yesterday by the same hour.",
-    "إذا سأل التاجر عن يومه أو حيّاك في أوله، فابدأ بـ daily_brief واعرض عليه الأولويات واقترح تنفيذها. وكل تعديل يبدأ بـ dry_run: اعرض على التاجر الحالة قبل التعديل وبعده ورابط المعاينة، ثم نفّذه بعد موافقته، واقترح الخطوة التالية بعد كل رد.": "When the merchant asks about their day or greets you at its start, begin with daily_brief, present the priorities and offer to carry them out. Every change starts with dry_run: show the merchant the before and after and the preview link, apply it once they approve, and suggest the next step after each reply."
+    "إذا سأل التاجر عن يومه أو حيّاك في أوله، فابدأ بـ daily_brief واعرض عليه الأولويات واقترح تنفيذها. وكل تعديل يبدأ بـ dry_run: اعرض على التاجر الحالة قبل التعديل وبعده ورابط المعاينة، ثم نفّذه بعد موافقته، واقترح الخطوة التالية بعد كل رد.": "When the merchant asks about their day or greets you at its start, begin with daily_brief, present the priorities and offer to carry them out. Every change starts with dry_run: show the merchant the before and after and the preview link, apply it once they approve, and suggest the next step after each reply.",
+    "تذكير متأخر منذ :at.": "Reminder overdue since :at.",
+    "تذكير اليوم الساعة :time.": "Reminder today at :time.",
+    "التذكير غير موجود.": "Reminder not found.",
+    "حدد التذكير المطلوب حذفه.": "Specify the reminder to delete.",
+    "حذف التذكير «:title»": "Delete the reminder “:title”",
+    "إنجاز التذكير «:title»": "Mark the reminder “:title” done",
+    "إعادة فتح التذكير «:title»": "Reopen the reminder “:title”",
+    "تعديل التذكير «:title»": "Edit the reminder “:title”",
+    "تذكير جديد «:title»": "New reminder “:title”"
 }

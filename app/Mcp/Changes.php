@@ -9,6 +9,7 @@ use App\Models\Category;
 use App\Models\Establishment;
 use App\Models\McpChange;
 use App\Models\McpGrant;
+use App\Models\MerchantReminder;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
 use App\Models\OnlineStoreZone;
@@ -35,15 +36,15 @@ use RuntimeException;
 class Changes
 {
     public const MODELS = ['page' => StorePage::class, 'product' => Product::class, 'category' => Category::class, 'store' => OnlineStore::class, 'banner' => StoreBanner::class,
-        'promotion' => Promotion::class, 'branch' => Branch::class, 'register' => CashRegister::class, 'role' => Role::class, 'zone' => OnlineStoreZone::class];
+        'promotion' => Promotion::class, 'branch' => Branch::class, 'register' => CashRegister::class, 'role' => Role::class, 'zone' => OnlineStoreZone::class, 'reminder' => MerchantReminder::class];
 
     /** سجلات TAS-2967: تُقارن بقيمها الخام (التواريخ نص، وJSON مفكوك) */
-    public const RAW_MODELS = ['promotion', 'branch', 'register', 'role', 'zone'];
+    public const RAW_MODELS = ['promotion', 'branch', 'register', 'role', 'zone', 'reminder'];
 
     public const TYPES = ['store_design' => 'تصميم المتجر', 'theme' => 'ألوان الهوية', 'page' => 'صفحة', 'product' => 'منتج', 'category' => 'تصنيف', 'categories_order' => 'ترتيب التصنيفات',
         'store' => 'متجر', 'banner' => 'بنر', 'logo' => 'الشعار', 'digital_codes' => 'رموز رقمية', 'payments' => 'طرق الدفع', 'order_form' => 'نموذج طلب منتج', 'order' => 'طلب', 'access' => 'صلاحيات الربط',
         'vehicle' => 'سيارة', 'vehicle_settings' => 'قالب السيارات والتمويل', 'vehicle_lead' => 'طلب سيارة', 'store_compare' => 'مقارنة المنتجات', 'gifting_settings' => 'إعدادات الهدايا والتوصيل', 'prices' => 'أسعار', 'reorder_levels' => 'حدود إعادة الطلب', 'establishment' => 'إعدادات المنشأة', 'promotion' => 'عرض أو كود خصم',
-        'branch' => 'فرع', 'register' => 'صندوق', 'role' => 'دور', 'zone' => 'منطقة توصيل', 'branch_menu' => 'منيو الفرع', 'menu_default' => 'المنيو الافتراضي', 'branch_menu_design' => 'تصميم منيو الفرع', 'branch_brand' => 'هوية الفرع', 'menu_design' => 'تصميم المنيو', 'store_marks' => 'شارات الذيل والعلامات التجارية'];
+        'branch' => 'فرع', 'register' => 'صندوق', 'role' => 'دور', 'zone' => 'منطقة توصيل', 'branch_menu' => 'منيو الفرع', 'menu_default' => 'المنيو الافتراضي', 'branch_menu_design' => 'تصميم منيو الفرع', 'branch_brand' => 'هوية الفرع', 'menu_design' => 'تصميم المنيو', 'store_marks' => 'شارات الذيل والعلامات التجارية', 'reminder' => 'تذكير'];
 
     /** أنواع تُسجَّل للاطلاع فقط ولا يُتراجع عنها: الرموز السرية، وتنفيذ الطلبات (TAS-2928)، وتغيير التاجر للصلاحيات */
     public const LOG_ONLY = ['digital_codes', 'order', 'access', 'vehicle_lead'];

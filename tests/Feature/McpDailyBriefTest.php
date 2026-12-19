@@ -4,7 +4,9 @@ namespace Tests\Feature;
 
 use App\Mcp\Access;
 use App\Models\CashRegister;
+use App\Models\McpChange;
 use App\Models\McpGrant;
+use App\Models\MerchantReminder;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
 use App\Models\Party;
@@ -54,6 +56,18 @@ class McpDailyBriefTest extends TestCase
         $this->assertFalse($res->json('result.isError'), (string) $res->json('result.content.0.text'));
 
         return json_decode($res->json('result.content.0.text'), true);
+    }
+
+    private function tool(string $token, string $name, array $args = []): array
+    {
+        $res = $this->withHeader('Authorization', 'Bearer '.$token)->postJson('/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => $name, 'arguments' => $args]])->assertOk();
+
+        return ['error' => (bool) $res->json('result.isError'), 'data' => json_decode($res->json('result.content.0.text'), true)];
+    }
+
+    private function names(string $token): array
+    {
+        return collect($this->withHeader('Authorization', 'Bearer '.$token)->postJson('/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'])->json('result.tools'))->pluck('name')->all();
     }
 
     private function setAccess(McpGrant $grant, array $modes): void
@@ -143,5 +157,74 @@ class McpDailyBriefTest extends TestCase
         $own = json_encode($this->brief($mine), JSON_UNESCAPED_UNICODE);
         $this->assertStringNotContainsString('خامة المطعم النافدة', $own);
         $this->assertStringNotContainsString('عرض المطعم الخاص', $own);
+    }
+
+    public function test_reminders_are_created_done_undone_and_deleted_through_the_change_log(): void
+    {
+        [$token] = $this->connect($this->owner);
+        $tz = config('app.display_timezone');
+        $dry = $this->tool($token, 'save_reminder', ['title' => 'اطلب الحليب', 'due_at' => now($tz)->addDay()->format('Y-m-d').' 09:30', 'dry_run' => true]);
+        $this->assertTrue($dry['data']['dry_run']);
+        $this->assertSame(0, MerchantReminder::count());
+
+        $made = $this->tool($token, 'save_reminder', ['title' => 'اطلب الحليب', 'notes' => 'من المورد المعتاد', 'due_at' => now($tz)->addDay()->format('Y-m-d').' 09:30', 'priority' => 'high'])['data'];
+        $this->assertSame('applied', $made['status']);
+        $this->assertSame(now($tz)->addDay()->format('Y-m-d').' 09:30', $made['reminder']['due_at']);
+        $id = $made['reminder']['id'];
+        $this->assertSame([$id], array_column($this->tool($token, 'list_reminders')['data']['reminders'], 'id'));
+
+        $done = $this->tool($token, 'save_reminder', ['reminder' => $id, 'done' => true])['data'];
+        $this->assertNotNull(MerchantReminder::where('public_id', $id)->value('done_at'));
+        $this->assertSame([], $this->tool($token, 'list_reminders')['data']['reminders']);
+        $this->assertSame([$id], array_column($this->tool($token, 'list_reminders', ['status' => 'done'])['data']['reminders'], 'id'));
+        $this->assertFalse($this->tool($token, 'undo_change', ['change' => $done['change_id']])['error']);
+        $this->assertNull(MerchantReminder::where('public_id', $id)->value('done_at'));
+
+        $gone = $this->tool($token, 'save_reminder', ['reminder' => $id, 'delete' => true])['data'];
+        $this->assertSame(0, MerchantReminder::count());
+        $u = $this->tool($token, 'undo_change', ['change' => $gone['change_id']]); $this->assertFalse($u['error'], json_encode($u, JSON_UNESCAPED_UNICODE));
+        $back = MerchantReminder::where('public_id', $id)->firstOrFail();
+        $this->assertSame('اطلب الحليب', $back->title);
+        $this->assertSame('high', $back->priority);
+
+        $fresh = $this->tool($token, 'save_reminder', ['title' => 'تذكير عابر'])['data'];
+        $this->assertFalse($this->tool($token, 'undo_change', ['change' => $fresh['change_id']])['error']); // التراجع عن الإنشاء يحذفه
+        $this->assertFalse(MerchantReminder::where('title', 'تذكير عابر')->exists());
+        $this->assertTrue($this->tool($token, 'save_reminder', ['title' => ''])['error']);
+    }
+
+    public function test_reminders_follow_access_and_overdue_ones_lead_the_day(): void
+    {
+        [$token, $grant] = $this->connect($this->owner);
+        $this->setAccess($grant, ['dashboard' => 'approve']);
+        $pending = $this->tool($token, 'save_reminder', ['title' => 'بانتظار الموافقة'])['data'];
+        $this->assertSame('pending', $pending['status']);
+        $this->assertSame(0, MerchantReminder::count());
+        $this->actingAs($this->owner)->post(route('ai-assistants.changes', McpChange::where('public_id', $pending['change_id'])->first()), ['action' => 'approve'])->assertRedirect();
+        auth()->logout();
+        $this->assertSame(1, MerchantReminder::count());
+
+        $this->setAccess($grant, ['dashboard' => 'read']);
+        $this->assertContains('list_reminders', $this->names($token));
+        $this->assertNotContains('save_reminder', $this->names($token));
+
+        $est = $this->owner->establishment_id;
+        MerchantReminder::create(['establishment_id' => $est, 'title' => 'جدّد السجل التجاري', 'due_at' => now()->subHours(3), 'priority' => 'high']);
+        MerchantReminder::create(['establishment_id' => $est, 'title' => 'اتصل بالمورد', 'due_at' => now(config('app.display_timezone'))->endOfDay()->subMinute(), 'priority' => 'medium']);
+        MerchantReminder::create(['establishment_id' => $est, 'title' => 'منجز من قبل', 'due_at' => now()->subDay(), 'done_at' => now()]);
+        $brief = $this->brief($token);
+        $this->assertSame(['جدّد السجل التجاري'], array_column($brief['reminders']['overdue'], 'title'));
+        $this->assertSame(['اتصل بالمورد'], array_column($brief['reminders']['today'], 'title'));
+        $this->assertSame('جدّد السجل التجاري', $brief['priorities'][0]['title']);
+        $this->assertSame('high', $brief['priorities'][0]['urgency']);
+        $this->assertNull($brief['priorities'][0]['tool']); // القراءة فقط: لا أداة تعديل لهذا الربط
+
+        // تذكيرات منشأة أخرى لا تظهر ولا تُعدَّل
+        $other = User::where('email', 'restaurant@sabeel.test')->firstOrFail();
+        $foreign = MerchantReminder::create(['establishment_id' => $other->establishment_id, 'title' => 'تذكير المطعم الخاص', 'due_at' => now()->subHour()]);
+        $this->assertStringNotContainsString('تذكير المطعم الخاص', json_encode($this->brief($token), JSON_UNESCAPED_UNICODE));
+        $this->setAccess($grant, ['dashboard' => 'write']);
+        $this->assertTrue($this->tool($token, 'save_reminder', ['reminder' => $foreign->public_id, 'done' => true])['error']);
+        $this->assertNull($foreign->fresh()->done_at);
     }
 }

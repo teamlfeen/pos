@@ -14,7 +14,7 @@ class Access
     public const MODES = ['off' => 'مخفي', 'read' => 'قراءة فقط', 'write' => 'قراءة وتعديل', 'approve' => 'تعديل بموافقتي'];
 
     public const SECTIONS = [
-        'dashboard' => ['لوحة التحكم والتقارير', 'ملخص المبيعات والأكثر مبيعًا وكل التقارير.'],
+        'dashboard' => ['لوحة التحكم والتقارير', 'ملخص المبيعات والأكثر مبيعًا وكل التقارير، وملخص اليوم والتذكيرات.'],
         'catalog' => ['الأصناف والتصنيفات والأسعار', 'المنتجات والتصنيفات والأسعار ونماذج الطلب والمنتجات الرقمية والسيارات.'],
         'inventory' => ['المخزون', 'الأرصدة في كل موقع، والنواقص، وحدود إعادة الطلب.'],
         'menu' => ['المنيو وتصميمه', 'منيو كل فرع وترتيبه وساعاته، وتصميم المنيو الإلكتروني.'],
@@ -54,7 +54,7 @@ class Access
         'read_only' => ['قراءة فقط', 'يقرأ كل الأقسام ولا يعدّل شيئًا.', ['*' => 'read'], []],
         'designer' => ['مصمم', 'يصمم المتجر والمنيو ويقرأ الأصناف، ولا يرى الطلبات ولا العملاء.', ['store' => 'write', 'menu' => 'write', 'catalog' => 'read', 'promotions' => 'read'], []],
         'store_manager' => ['مدير متجر', 'يدير الأصناف والمخزون والمنيو والمتجر والعروض والطلبات، ويقرأ الفروع والتقارير.',
-            ['dashboard' => 'read', 'catalog' => 'write', 'inventory' => 'write', 'menu' => 'write', 'store' => 'write', 'promotions' => 'write', 'orders' => 'write', 'customers' => 'read', 'branches' => 'read', 'settings' => 'read'], []],
+            ['dashboard' => 'write', 'catalog' => 'write', 'inventory' => 'write', 'menu' => 'write', 'store' => 'write', 'promotions' => 'write', 'orders' => 'write', 'customers' => 'read', 'branches' => 'read', 'settings' => 'read'], []],
         'accountant' => ['محاسب', 'يقرأ التقارير والمبيعات والأسعار والمخزون والطلبات، بلا تعديل.',
             ['dashboard' => 'read', 'catalog' => 'read', 'inventory' => 'read', 'orders' => 'read', 'promotions' => 'read', 'customers' => 'read', 'branches' => 'read', 'settings' => 'read'], []],
         'full' => ['الصلاحيات الكاملة', 'يقرأ ويعدّل كل الأقسام، وتبقى البيانات الحساسة مقفلة حتى تفتحها.', ['*' => 'write'], []],
