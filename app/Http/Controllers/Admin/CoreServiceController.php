@@ -28,6 +28,7 @@ class CoreServiceController extends Controller
             // عدد المشتركين في كل خدمة
             'counts' => $subs->flatten()->countBy()->all(),
             'example' => ServicePricing::quote(['pos', 'menu'], 'yearly', ['branches' => 2, 'registers' => 5, 'users' => 12]),
+            'paidAddons' => ServicePricing::paidAddons(),
         ]);
     }
 
@@ -82,6 +83,13 @@ class CoreServiceController extends Controller
             'users.pack' => ['required', 'integer', 'min:1', 'max:1000'],
             'users.monthly' => ['required', 'numeric', 'min:0', 'max:100000'],
             'users.yearly' => ['required', 'numeric', 'min:0', 'max:1000000'],
+            'unified.monthly' => ['required', 'numeric', 'min:0', 'max:100000'],
+            'unified.yearly' => ['required', 'numeric', 'min:0', 'max:1000000'],
+            'unified.renewal' => ['required', 'numeric', 'min:0', 'max:1000000'],
+            'unified.branch_monthly' => ['required', 'numeric', 'min:0', 'max:100000'],
+            'unified.branch_yearly' => ['required', 'numeric', 'min:0', 'max:1000000'],
+            'unified.registers' => ['required', 'integer', 'min:0', 'max:1000'],
+            'unified.users' => ['required', 'integer', 'min:0', 'max:1000'],
             'suggest' => ['required', 'array'],
             'suggest.*' => ['array'],
             'suggest.*.*' => ['array', 'min:1'],
@@ -90,6 +98,9 @@ class CoreServiceController extends Controller
             'bundle.2' => __('خصم خدمتين'), 'bundle.3' => __('خصم ثلاث خدمات'), 'branch_tiers.*.from' => __('من الفرع'), 'branch_tiers.*.pct' => __('نسبة الخصم'),
             'register.monthly' => __('سعر الصندوق الإضافي'), 'register.yearly' => __('سعر الصندوق الإضافي'), 'users.pack' => __('حزمة المستخدمين'),
             'users.monthly' => __('سعر حزمة المستخدمين'), 'users.yearly' => __('سعر حزمة المستخدمين'),
+            'unified.monthly' => __('السعر الشهري'), 'unified.yearly' => __('سعر السنة الأولى'), 'unified.renewal' => __('سعر التجديد السنوي'),
+            'unified.branch_monthly' => __('سعر الفرع الإضافي'), 'unified.branch_yearly' => __('سعر الفرع الإضافي'),
+            'unified.registers' => __('الصناديق المشمولة'), 'unified.users' => __('المستخدمون المشمولون'),
         ]);
         $suggest = [];
         foreach (array_keys(Activity::MODES) as $mode) {
@@ -97,6 +108,7 @@ class CoreServiceController extends Controller
                 $suggest[$mode][$sells] = array_values(array_intersect($keys, (array) ($data['suggest'][$mode][$sells] ?? []))) ?: ServicePricing::DEFAULTS['suggest'][$mode][$sells] ?? ['pos'];
             }
         }
+        $wasOn = ServicePricing::unified() !== null;
         PlatformSetting::put('service_pricing', [
             'bundle' => ['2' => (float) $data['bundle'][2], '3' => (float) $data['bundle'][3]],
             'branch_tiers' => collect($data['branch_tiers'] ?? [])->filter(fn ($t) => filled($t['from'] ?? null) && filled($t['pct'] ?? null))
@@ -104,8 +116,14 @@ class CoreServiceController extends Controller
             'register' => ['monthly' => (float) $data['register']['monthly'], 'yearly' => (float) $data['register']['yearly']],
             'users' => ['pack' => (int) $data['users']['pack'], 'monthly' => (float) $data['users']['monthly'], 'yearly' => (float) $data['users']['yearly']],
             'suggest' => $suggest,
+            // السعر الأساسي الموحد (TAS-3635)
+            'unified' => ['on' => $request->boolean('unified.on')] + array_map('floatval', array_diff_key($data['unified'], ['registers' => 1, 'users' => 1]))
+                + ['registers' => (int) $data['unified']['registers'], 'users' => (int) $data['unified']['users']],
         ]);
 
-        return back()->with('status', __('حُفظت الخصومات وأسعار الزيادة وجدول الاقتراح.'));
+        // تفعيل السعر الموحد بعد إيقافه: من يرتفع سعره يبقى على سعره حتى نهاية فترته ويُشعر
+        $n = ! $wasOn ? ServicePricing::announceUnified() : 0;
+
+        return back()->with('status', __('حُفظت الأسعار والخصومات وجدول الاقتراح.').($n ? ' '.__('أُشعر :n مشتركًا بتغيّر سعرهم.', ['n' => $n]) : ''));
     }
 }

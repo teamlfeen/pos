@@ -71,7 +71,10 @@
                 $fmtN = fn ($v) => number_format($v, fmod((float) $v, 1) ? 2 : 0);
                 $picked = old('services', \App\Platform\ServicePricing::suggest($mode, $sells));
                 $svcCycle = in_array(old('cycle', $cycle), \App\Platform\ServicePricing::CYCLES, true) ? old('cycle', $cycle) : 'yearly';
-                $calc = ['services' => $coreServices->mapWithKeys(fn ($s) => [$s->key => ['monthly' => $s->price('monthly'), 'yearly' => $s->price('yearly')]]), 'bundle' => $servicePricing['bundle'], 'suggest' => $servicePricing['suggest']];
+                $calc = ['services' => $coreServices->mapWithKeys(fn ($s) => [$s->key => ['monthly' => $s->price('monthly'), 'yearly' => $s->price('yearly')]]), 'bundle' => $servicePricing['bundle'], 'suggest' => $servicePricing['suggest'],
+                    // السعر الموحد (TAS-3635): سعر واحد مهما كانت الخدمات
+                    'unified' => $servicePricing['unified']['on'] ? ['monthly' => $servicePricing['unified']['monthly'], 'yearly' => $servicePricing['unified']['yearly']] : null];
+                $u = $servicePricing['unified']['on'] ? $servicePricing['unified'] : null;
             @endphp
             <fieldset class="sm:col-span-2" data-services data-calc="{{ json_encode($calc) }}">
                 <legend class="label">{{ __('الخدمات التي تحتاجها') }}</legend>
@@ -81,8 +84,12 @@
                         <label class="flex cursor-pointer flex-col rounded-xl border border-slate-200 p-3 has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:ring-white">
                             <span class="flex items-center gap-2 font-bold"><input type="checkbox" name="services[]" value="{{ $svc->key }}" @checked(in_array($svc->key, (array) $picked, true))> {{ $svc->label() }}</span>
                             <span class="mt-1 text-xs text-slate-500">{{ $svc->label('description') }}</span>
+                            @if ($u)
+                                <span class="mt-2 text-xs text-slate-500">{{ __('ضمن السعر الأساسي') }}</span>
+                            @else
                             <span class="mt-2 text-sm"><bdi class="font-bold">{{ $fmtN($svc->price('yearly')) }}</bdi> <x-sar /> {{ __('سنويًا') }}</span>
                             <span class="text-xs text-slate-500">{{ $svc->priceNote('yearly') }}</span>
+                            @endif
                         </label>
                     @endforeach
                 </div>
@@ -97,7 +104,11 @@
                 </div>
                 <p class="mt-2 hidden text-xs text-slate-500" data-bundle-note>{!! str_replace(':pct', '<span data-v="pct"></span>', e(__('يشمل خصم الجمع :pct%.'))) !!}</p>
                 @error('cycle')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                @if ($u)
+                    <p class="mt-2 text-xs text-slate-500" data-unified-note>{{ __('سعر واحد لكل الأنشطة، يشمل كل الخدمات لفرع واحد فيه :registers و:users. السنوي :yearly ريال للسنة الأولى (:month ريال شهريًا بدل :monthly)، ثم :renewal ريال لكل تجديد. وما يزيد يُضاف تلقائيًا إلى فاتورتك القادمة.', ['registers' => trans_choice(\App\Models\CoreService::REGISTERS, $u['registers'], ['count' => $u['registers']]), 'users' => trans_choice(\App\Models\CoreService::USERS, $u['users'], ['count' => $u['users']]), 'yearly' => $fmtN($u['yearly']), 'month' => $fmtN($u['yearly'] / 12), 'monthly' => $fmtN($u['monthly']), 'renewal' => $fmtN($u['renewal'])]) }}</p>
+                @else
                 <p class="mt-2 text-xs text-slate-500">{{ __('السعر لفرع واحد. نقطة البيع تشمل صندوقين و5 مستخدمين لكل فرع، وما يزيد يُضاف تلقائيًا إلى فاتورتك القادمة.') }}</p>
+                @endif
                 <p class="mt-1 text-xs text-slate-500">{{ $trialDays > 0
                     ? __('متجرك جاهز فور التسجيل بتجربة مجانية :days دون دفع، وعند نهايتها تدفع إلكترونيًا بمدى أو فيزا أو ماستركارد لتستمر. الأسعار لا تشمل ضريبة القيمة المضافة.', ['days' => $trialText])
                     : __('متجرك جاهز فور التسجيل، وتكمل الدفع إلكترونيًا خلال :days أيام بمدى أو فيزا أو ماستركارد. الأسعار لا تشمل ضريبة القيمة المضافة.', ['days' => $paymentDays]) }}</p>
@@ -162,9 +173,9 @@
             const picked = () => [...box.querySelectorAll('[name="services[]"]:checked')].map(i => i.value);
             const pct = (n) => Object.entries(calc.bundle).reduce((p, [k, v]) => (+k > 1 && +k <= n ? Math.max(p, +v) : p), 0);
             const update = () => {
-                const keys = picked(), off = pct(keys.length);
+                const keys = picked(), off = calc.unified ? 0 : pct(keys.length);
                 box.querySelectorAll('[data-cycle-card]').forEach(card => {
-                    const sum = keys.reduce((t, k) => t + (calc.services[k]?.[card.dataset.cycleCard] || 0), 0);
+                    const sum = calc.unified ? calc.unified[card.dataset.cycleCard] : keys.reduce((t, k) => t + (calc.services[k]?.[card.dataset.cycleCard] || 0), 0);
                     card.querySelector('[data-v="total"]').textContent = keys.length ? fmt(Math.round(sum * (100 - off)) / 100) : '—';
                 });
                 box.querySelector('[data-bundle-note]').classList.toggle('hidden', off <= 0);

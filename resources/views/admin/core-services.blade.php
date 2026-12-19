@@ -1,5 +1,9 @@
-<x-layouts.admin title="الخدمات الأساسية وأسعارها" subtitle="يختار التاجر الخدمات التي يحتاجها، ويُحسب سعره منها ومن فروعه. كل سعر هنا يُطبّق على الدفع والتجديد التاليين.">
-    @php $fmtN = fn ($v) => number_format((float) $v, fmod((float) $v, 1) ? 2 : 0); @endphp
+<x-layouts.admin title="الخدمات الأساسية وأسعارها" subtitle="يختار التاجر الخدمات التي يحتاجها، وسعره من السعر الأساسي أو من خدماته، ومن فروعه. كل سعر هنا يُطبّق على الدفع والتجديد التاليين.">
+    @php
+        $fmtN = fn ($v) => number_format((float) $v, fmod((float) $v, 1) ? 2 : 0);
+        $u = $settings['unified']['on'] ? $settings['unified'] : null;
+        $uv = $settings['unified'];
+    @endphp
     <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3" data-core-services>
         @foreach ($services as $svc)
             <div class="card flex flex-col" data-service="{{ $svc->key }}">
@@ -10,15 +14,21 @@
                     </div>
                     <span class="badge shrink-0 {{ $svc->is_active ? 'badge-good' : 'badge-bad' }}">{{ $svc->is_active ? __('مفعلة') : __('مخفية') }}</span>
                 </div>
+                @if ($u)
+                    <p class="mt-4 rounded-lg bg-slate-100 p-2 text-sm dark:bg-slate-800" data-in-base>{{ __('ضمن السعر الأساسي الموحد') }}</p>
+                @else
                 <div class="mt-4 grid grid-cols-2 gap-2 text-sm">
                     <div class="rounded-lg bg-slate-100 p-2 dark:bg-slate-800">{{ __('شهري') }}<div class="font-bold"><bdi>{{ $fmtN($svc->price_monthly) }}</bdi> <x-sar /></div></div>
                     <div class="rounded-lg bg-slate-100 p-2 dark:bg-slate-800">{{ __('سنوي') }}<div class="font-bold"><bdi>{{ $fmtN($svc->price_yearly) }}</bdi> <x-sar /></div></div>
                 </div>
+                @endif
                 <dl class="mt-3 grid flex-1 content-start gap-1 text-sm">
+                    @unless ($u)
                     <div class="flex justify-between gap-2"><dt class="text-slate-500">{{ __('الفرع الإضافي') }}</dt>
                         <dd>@if ($svc->perBranch())<bdi>{{ $fmtN($svc->branch_yearly) }}</bdi> {{ __('/ سنويًا') }}@if ($svc->branch_discount) · {{ __('عليه خصم الفروع') }}@endif @else{{ __('لا تُسعّر بالفروع') }}@endif</dd></div>
                     <div class="flex justify-between gap-2"><dt class="text-slate-500">{{ __('تشمل') }}</dt>
                         <dd>{{ $svc->includesText() }}</dd></div>
+                    @endunless
                     @if ($svc->products_included)<div class="flex justify-between gap-2"><dt class="text-slate-500">{{ __('المنتجات') }}</dt><dd><bdi>{{ number_format($svc->products_included) }}</bdi></dd></div>@endif
                     @if ($svc->addons)<div class="flex justify-between gap-2"><dt class="text-slate-500">{{ __('تفتح') }}</dt><dd class="text-end">{{ collect($svc->addons)->map(fn ($k) => __(\App\Support\Addons::ALL[$k][0] ?? $k))->implode('، ') }}</dd></div>@endif
                 </dl>
@@ -32,10 +42,23 @@
 
     <form method="POST" action="{{ route('admin.plans.services.settings') }}" class="card mt-6 grid gap-6" data-service-settings>
         @csrf @method('PUT')
+        {{-- السعر الأساسي الموحد (TAS-3635): سعر واحد لكل الأنشطة، والفرق في الفروع والصناديق والمستخدمين والإضافات --}}
+        <fieldset class="min-w-0" data-unified>
+            <legend class="font-bold">{{ __('السعر الأساسي الموحد') }}</legend>
+            <label class="mt-2 flex items-center gap-2 text-sm"><input type="hidden" name="unified[on]" value="0"><input type="checkbox" name="unified[on]" value="1" @checked(old('unified.on', $uv['on']))> {{ __('سعر واحد لكل الأنشطة يشمل كل الخدمات لفرع واحد (عند إيقافه تُسعّر كل خدمة بسعرها)') }}</label>
+            <div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                @foreach (['monthly' => __('شهريًا'), 'yearly' => __('السنة الأولى'), 'renewal' => __('التجديد السنوي'), 'branch_monthly' => __('فرع إضافي شهريًا'), 'branch_yearly' => __('فرع إضافي سنويًا')] as $k => $label)
+                    <div><label class="label" for="u-{{ $k }}">{{ $label }}</label><input id="u-{{ $k }}" name="unified[{{ $k }}]" type="number" step="0.01" min="0" class="input" value="{{ old('unified.'.$k, $uv[$k]) }}" required></div>
+                @endforeach
+                <div><label class="label" for="u-registers">{{ __('صناديق لكل فرع') }}</label><input id="u-registers" name="unified[registers]" type="number" min="0" class="input" value="{{ old('unified.registers', $uv['registers']) }}" required></div>
+                <div><label class="label" for="u-users">{{ __('مستخدمون لكل فرع') }}</label><input id="u-users" name="unified[users]" type="number" min="0" class="input" value="{{ old('unified.users', $uv['users']) }}" required></div>
+            </div>
+            <p class="mt-2 text-xs text-slate-500">{{ __('سعر الشهر في السنة الأولى :first ريال، وفي التجديد :renewal ريال. والإضافات المدفوعة (الولاء، وشاشة المطبخ، والتسويق، والربط…) بأسعارها في صفحة الإضافات.', ['first' => $fmtN($uv['yearly'] / 12), 'renewal' => $fmtN($uv['renewal'] / 12)]) }}</p>
+        </fieldset>
         <div class="grid gap-6 lg:grid-cols-3">
             <fieldset class="min-w-0">
                 <legend class="font-bold">{{ __('خصم الجمع') }}</legend>
-                <p class="mt-1 text-xs text-slate-500">{{ __('على مجموع الخدمات حسب عددها.') }}</p>
+                <p class="mt-1 text-xs text-slate-500">{{ $u ? __('لا يُطبّق مع السعر الموحد، فكل الخدمات ضمن سعر واحد.') : __('على مجموع الخدمات حسب عددها.') }}</p>
                 <div class="mt-3 grid grid-cols-2 gap-3">
                     <div><label class="label" for="bundle-2">{{ __('خدمتان') }}</label><div class="flex items-center gap-1"><input id="bundle-2" name="bundle[2]" type="number" step="0.1" min="0" max="90" class="input" value="{{ old('bundle.2', $settings['bundle']['2'] ?? 0) }}" required>%</div></div>
                     <div><label class="label" for="bundle-3">{{ __('ثلاث خدمات') }}</label><div class="flex items-center gap-1"><input id="bundle-3" name="bundle[3]" type="number" step="0.1" min="0" max="90" class="input" value="{{ old('bundle.3', $settings['bundle']['3'] ?? 0) }}" required>%</div></div>
@@ -93,7 +116,7 @@
 
         <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4 dark:border-slate-800">
             {{-- مثال حي بالأسعار الحالية ليرى المشرف أثر الخصومات --}}
-            <p class="text-sm text-slate-500" data-price-example>{{ __('مثال سنوي: الكاشير والمنيو لفرعين، و5 صناديق، و12 مستخدمًا = :total ريال (منه خصم الجمع :bundle، والزيادة :extra).', ['total' => $fmtN($example['total']), 'bundle' => $fmtN($example['bundle']), 'extra' => $fmtN($example['registers_amount'] + $example['users_amount'])]) }}</p>
+            <p class="text-sm text-slate-500" data-price-example>{{ $u ? __('مثال للسنة الأولى: الكاشير والمنيو لفرعين، و5 صناديق، و12 مستخدمًا = :total ريال (منه الفرع الثاني :branch، والزيادة :extra).', ['total' => $fmtN($example['total']), 'branch' => $fmtN($example['lines'][0]['branches_amount'] ?? 0), 'extra' => $fmtN($example['registers_amount'] + $example['users_amount'])]) : __('مثال سنوي: الكاشير والمنيو لفرعين، و5 صناديق، و12 مستخدمًا = :total ريال (منه خصم الجمع :bundle، والزيادة :extra).', ['total' => $fmtN($example['total']), 'bundle' => $fmtN($example['bundle']), 'extra' => $fmtN($example['registers_amount'] + $example['users_amount'])]) }}</p>
             <button class="btn btn-primary">{{ __('حفظ') }}</button>
         </div>
     </form>

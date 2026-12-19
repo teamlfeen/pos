@@ -50,6 +50,8 @@ class SubscriptionBilling
                 'renew_attempts' => 0, 'next_renew_at' => null, 'renew_error' => null,
                 // الشروط المحفوظة تبقى حتى موعد التغيير المعلن، وبعده (أو بتغيير الباقة أو المدة) تصير شروط هذه الدفعة
                 ...(isset($q['base']) && ! (! empty($q['kept']) && $sub->price_change_at?->isFuture()) ? ['price_terms' => PlanPricing::terms($q), 'price_change_at' => null] : []),
+                // السعر الموحد (TAS-3635): من دفع بالسعر الجديد انتهت شروطه القديمة
+                ...(($q['pricing'] ?? null) === 'services' && empty($q['kept']) && ($sub->price_terms['legacy'] ?? false) ? ['price_terms' => null, 'price_change_at' => null] : []),
             ] + ($sub->status === 'cancelled' ? ['cancel_requested_at' => null, 'cancel_reason' => null, 'cancel_refund' => false, 'cancelled_at' => null] : []));
 
             return $payment;

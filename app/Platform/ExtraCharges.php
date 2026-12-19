@@ -40,6 +40,8 @@ class ExtraCharges
             'sub' => $sub, 'pay' => $pay, 'fraction' => $fraction,
             'covered' => $last ? (float) $last->after_total : (float) $pay->breakdown['state_total'],
             'state' => $last ? $last->state : ['services' => $pay->breakdown['services'] ?? [], ...($pay->breakdown['counts'] ?? [])],
+            // تُحسب الزيادة بتسعير الدفعة نفسها: الموحد (وهل هي تجديد) أو القديم حسب الخدمة (TAS-3635)
+            'opts' => ['renewal' => (bool) ($pay->breakdown['renewal'] ?? false), 'legacy' => ! ($pay->breakdown['unified'] ?? false)],
         ];
     }
 
@@ -51,7 +53,7 @@ class ExtraCharges
                 return null;
             }
             $sub = $ctx['sub'];
-            $q = ServicePricing::quote((array) $sub->services, $sub->cycle, ServicePricing::counts($estId));
+            $q = ServicePricing::quote((array) $sub->services, $sub->cycle, ServicePricing::counts($estId), $ctx['opts']);
             $now = (float) $q['state_total'];
             $state = ['services' => $q['services'], ...$q['counts']];
             if ($now > $ctx['covered'] + 0.004) {
@@ -60,7 +62,7 @@ class ExtraCharges
                 }
 
                 return SubscriptionCharge::create([
-                    'establishment_id' => $estId, 'subscription_id' => $sub->id, 'added' => self::diff($ctx['state'], $state, $sub->cycle), 'state' => $state,
+                    'establishment_id' => $estId, 'subscription_id' => $sub->id, 'added' => self::diff($ctx['state'], $state, $sub->cycle, $ctx['opts']), 'state' => $state,
                     'before_total' => $ctx['covered'], 'after_total' => $now, 'fraction' => $ctx['fraction'],
                     'amount' => round(($now - $ctx['covered']) * $ctx['fraction'], 2), 'period_to' => $sub->ends_at,
                 ]);
@@ -91,9 +93,9 @@ class ExtraCharges
         }
         $sub = $ctx['sub'];
         $counts = ServicePricing::counts($estId);
-        $now = ServicePricing::quote((array) $sub->services, $sub->cycle, $counts)['state_total'];
+        $now = ServicePricing::quote((array) $sub->services, $sub->cycle, $counts, $ctx['opts'])['state_total'];
         $counts[$kind] = ($counts[$kind] ?? 0) + 1;
-        $next = ServicePricing::quote((array) $sub->services, $sub->cycle, $counts)['state_total'];
+        $next = ServicePricing::quote((array) $sub->services, $sub->cycle, $counts, $ctx['opts'])['state_total'];
 
         return round(max(0, $next - max($ctx['covered'], $now)) * $ctx['fraction'], 2);
     }
@@ -104,16 +106,16 @@ class ExtraCharges
         if (! $ctx = self::context($estId)) {
             return null;
         }
-        $next = ServicePricing::quote($keys, $ctx['sub']->cycle, ServicePricing::counts($estId))['state_total'];
+        $next = ServicePricing::quote($keys, $ctx['sub']->cycle, ServicePricing::counts($estId), $ctx['opts'])['state_total'];
 
         return round(max(0, $next - $ctx['covered']) * $ctx['fraction'], 2);
     }
 
     /** ما زاد بين حالتين: الخدمات المضافة وزيادة الفروع والصناديق والمستخدمين */
-    private static function diff(array $from, array $to, string $cycle): array
+    private static function diff(array $from, array $to, string $cycle, array $opts = []): array
     {
         // الصناديق والمستخدمون بما زاد على المشمول (لا بالعدد كله: الصندوق الثاني مشمول)
-        $q = fn (array $st) => ServicePricing::quote((array) ($st['services'] ?? []), $cycle, $st);
+        $q = fn (array $st) => ServicePricing::quote((array) ($st['services'] ?? []), $cycle, $st, $opts);
         [$a, $b] = [$q($from), $q($to)];
         $out = ['services' => array_values(array_diff($to['services'] ?? [], $from['services'] ?? []))];
         foreach (['branches' => [(int) ($from['branches'] ?? 1), (int) ($to['branches'] ?? 1)], 'registers' => [$a['extra_registers'], $b['extra_registers']], 'users' => [$a['extra_users'], $b['extra_users']]] as $k => [$x, $y]) {

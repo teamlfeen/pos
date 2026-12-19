@@ -6,7 +6,7 @@
 <div class="flex flex-wrap items-start justify-between gap-3" data-sub-services>
     <div class="min-w-0">
         <p class="text-sm text-slate-500">{{ __('خدماتك') }}</p>
-        <h2 class="mt-1 text-2xl font-extrabold">{{ collect($q['lines'])->pluck('name')->implode(app()->isLocale('ar') ? '، ' : ', ') }}</h2>
+        <h2 class="mt-1 text-2xl font-extrabold">{{ collect($q['names'] ?? collect($q['lines'])->pluck('name'))->implode(app()->isLocale('ar') ? '، ' : ', ') }}</h2>
         <p class="mt-1 text-sm text-slate-500">{{ __(\App\Models\Subscription::CYCLES[$sub->cycle] ?? $sub->cycle) }} · <bdi>{{ $fmtN($q['state_total']) }}</bdi> <x-sar /></p>
     </div>
     <span class="badge {{ $sub->stateBadge() }}" data-sub-state="{{ $sub->state() }}">{{ __($sub->stateLabel()) }}</span>
@@ -18,6 +18,12 @@
             <dd><bdi>{{ $fmtN($line['amount']) }}</bdi></dd>
         </div>
     @endforeach
+    @if (! empty($q['kept']))
+        {{-- السعر الموحد (TAS-3635): باقٍ على سعره القديم حتى موعد التغيير المعلن --}}
+        <p class="text-xs text-slate-500" data-kept-price>{{ __('باقٍ على سعرك الحالي حتى :date، ثم السعر الأساسي الموحد.', ['date' => $sub->price_change_at->timezone(config('app.display_timezone'))->format('Y-m-d')]) }}</p>
+    @elseif (! empty($q['unified']) && $sub->cycle === 'yearly' && ! $q['renewal'])
+        <p class="text-xs text-slate-500" data-renewal-price>{{ __('سعر السنة الأولى. وكل تجديد سنوي بعدها :amount ريال.', ['amount' => $fmtN(\App\Platform\ServicePricing::basePrice('yearly', true))]) }}</p>
+    @endif
     @if ($q['bundle'] > 0)
         <div class="flex justify-between gap-3 text-slate-500"><dt>{{ __('خصم الجمع :pct%', ['pct' => rtrim(rtrim(number_format($q['bundle_pct'], 1), '0'), '.')]) }}</dt><dd><bdi>−{{ $fmtN($q['bundle']) }}</bdi></dd></div>
     @endif
@@ -44,7 +50,7 @@
             <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                 <div class="h-full rounded-full bg-slate-900 dark:bg-white" style="width: {{ $inc ? min(100, round($used / max(1, $inc) * 100)) : 100 }}%"></div>
             </div>
-            <p class="mt-1.5 text-xs text-slate-500">{{ $inc === null ? __('كل فرع بسعر خدمته') : ($used > $inc ? __('الزيادة محسوبة في السعر') : __('مشمول في سعرك')) }}</p>
+            <p class="mt-1.5 text-xs text-slate-500">{{ $inc === null ? (! empty($q['unified']) ? __('كل فرع إضافي :amount ريال', ['amount' => $fmtN(\App\Platform\ServicePricing::settings()['unified']['branch_'.$sub->cycle] ?? 0)]) : __('كل فرع بسعر خدمته')) : ($used > $inc ? __('الزيادة محسوبة في السعر') : __('مشمول في سعرك')) }}</p>
         </div>
     @endforeach
 </div>

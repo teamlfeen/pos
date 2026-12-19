@@ -83,7 +83,9 @@ class PlatformTest extends TestCase
     {
         $this->assertSame(1, Plan::forPricing()->count());
         // التسعير حسب الخدمة (TAS-3498): الخدمات الأساسية بدل الاشتراك الواحد
-        $this->get('/')->assertOk()->assertSee('ادفع فقط مقابل ما تحتاجه')->assertSee('نقطة البيع (الكاشير)')->assertSee('data-home-services', false)->assertSee('ضمان استرداد كامل لمدة شهر')->assertDontSee('سنتين من أول دفعة')
+        // والسعر الأساسي الموحد (TAS-3635): سعر واحد لكل الأنشطة، والشريط العلوي يوافقه (BUG-4403)
+        $this->get('/')->assertOk()->assertSee('سعر واحد لكل الأنشطة')->assertSee('كان 90 وصار 62.5')->assertSee('نقطة البيع (الكاشير)')->assertSee('data-unified-pricing', false)->assertSee('ضمان استرداد كامل لمدة شهر')->assertDontSee('سنتين من أول دفعة')
+            ->assertDontSee('اشتراك واحد بكل المزايا')
             ->assertSee(route('terms'), false)
             // تجربة مجانية 3 أيام (TAS-3386): الزر والسؤال الشائع، ولا يبقى «لماذا لا توجد تجربة مجانية»
             ->assertSee('ابدأ تجربتك المجانية 3 أيام')->assertSee('هل توجد تجربة مجانية؟')->assertDontSee('لماذا لا توجد تجربة مجانية');
@@ -322,7 +324,7 @@ class PlatformTest extends TestCase
     {
         $this->get('/')->assertOk()->assertSee('dir="rtl"', false)->assertSee('href="'.route('welcome.en').'"', false);
         $this->get('/en')->assertOk()->assertSee('lang="en" dir="ltr"', false)
-            ->assertSee('Everything your store needs')->assertSee('Pay only for what you need')->assertSee('Point of sale (POS)')
+            ->assertSee('Everything your store needs')->assertSee('One price for every business')->assertSee('Was 90, now 62.5')->assertSee('Point of sale (POS)')
             ->assertSee('Full refund guarantee for one month')->assertDontSee('two years of your first')->assertSee(route('terms.en'), false)
             ->assertSee('/en/signup', false)->assertDontSee('كل ما يحتاجه متجرك');
         // خدمة بلا نص إنجليزي تعرض اسمها العربي

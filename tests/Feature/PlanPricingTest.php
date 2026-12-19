@@ -100,6 +100,8 @@ class PlanPricingTest extends TestCase
 
     public function test_unified_price_is_the_base_and_a_sector_may_have_its_own(): void
     {
+        // أسعار الفئات للباقة القديمة، وتظهر فقط حين يكون السعر الأساسي الموحد (TAS-3635) موقوفًا
+        \App\Models\PlatformSetting::put('service_pricing', ['unified' => ['on' => false]]);
         $plan = Plan::current();
         $this->assertSame(150.0, PlanPricing::quote($plan, 'monthly', 'food_service')['total']);
 

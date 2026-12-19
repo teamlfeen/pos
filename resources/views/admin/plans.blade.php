@@ -2,6 +2,9 @@
     <x-slot:actions>
         <button type="button" class="btn btn-primary" onclick="openForm('dlg-plan', {is_active: true})">{{ __('إضافة باقة') }}</button>
     </x-slot:actions>
+    @if ($unified = \App\Platform\ServicePricing::unified())
+        <div class="card mb-4 text-sm" data-unified-note>{{ __('السعر الأساسي موحد لكل الأنشطة: :monthly ريال شهريًا، و:yearly للسنة الأولى، و:renewal لكل تجديد سنوي. هذه الباقات للاشتراكات القديمة فقط.', ['monthly' => (float) $unified['monthly'], 'yearly' => (float) $unified['yearly'], 'renewal' => (float) $unified['renewal']]) }} <a href="{{ route('admin.plans.services') }}" class="underline">{{ __('الخدمات الأساسية وأسعارها') }}</a></div>
+    @endif
     <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         @foreach ($plans as $plan)
             <div class="card flex flex-col">
@@ -84,6 +87,8 @@
         <div><label class="label">{{ __('حد الفروع') }}</label><input name="max_branches" type="number" min="1" class="input" placeholder="{{ __('بلا حد') }}"></div>
         <div><label class="label">{{ __('حد المستخدمين النشطين') }}</label><input name="max_users" type="number" min="1" class="input" placeholder="{{ __('بلا حد') }}"></div>
         <div><label class="label">{{ __('حد الصناديق') }}</label><input name="max_registers" type="number" min="1" class="input" placeholder="{{ __('بلا حد') }}"></div>
+        {{-- السعر الأساسي موحد لكل الأنشطة (TAS-3635): لا أسعار خاصة للفئات ما دام مفعّلًا، والحفظ يزيل القديم منها --}}
+        @unless (\App\Platform\ServicePricing::unified())
         <div class="fd-sec">{{ __('أسعار الفئات') }}</div>
         <p class="text-sm text-slate-500 sm:col-span-2">{{ __('السعر الموحد للباقة هو الأساس. اكتب سعرًا خاصًا لفئة نشاط إن أردت، ويُطبّق حسب فئة النشاط الرئيسي للمنشأة. الفارغ = سعر الباقة.') }}</p>
         <div class="overflow-x-auto sm:col-span-2" data-sector-prices>
@@ -96,6 +101,7 @@
                 </tbody>
             </table>
         </div>
+        @endunless
         <div class="fd-sec">{{ __('النشاط الإضافي') }}</div>
         <p class="text-sm text-slate-500 sm:col-span-2">{{ __('النشاط الأول مشمول في سعر الباقة، وكل نشاط فعّال بعده يُضاف بهذا السعر. 0 = بلا رسوم.') }}</p>
         <div><label class="label">{{ __('شهريًا') }}</label><input name="extra_activity_monthly" type="number" step="0.01" min="0" class="input" placeholder="0"></div>

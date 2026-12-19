@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\CashRegister;
 use App\Models\OnlinePayment;
 use App\Models\Plan;
+use App\Models\PlatformSetting;
 use App\Models\Subscription;
 use App\Models\SubscriptionCharge;
 use App\Models\SubscriptionPayment;
@@ -38,6 +39,8 @@ class ServicePricingTest extends TestCase
             'hyperpay.entities' => ['mada' => 'ENT-MADA', 'card' => 'ENT-CARD'], 'hyperpay.recurring_entities' => ['mada' => null, 'card' => 'ENT-CARD-MIT'],
         ]);
         Notification::fake();
+        // هذه الاختبارات للتسعير حسب الخدمة؛ السعر الموحد (TAS-3635) في UnifiedPricingTest
+        PlatformSetting::put('service_pricing', ['unified' => ['on' => false]]);
         Http::fake(function (HttpRequest $r) {
             $path = parse_url($r->url(), PHP_URL_PATH);
             $ok = ['code' => '000.100.110', 'description' => 'Request successfully processed'];
@@ -196,7 +199,8 @@ class ServicePricingTest extends TestCase
         }
         $suggest['retail']['online'] = ['store', 'menu'];
         $base = ['bundle' => [2 => '15', 3 => '25'], 'branch_tiers' => [['from' => '4', 'pct' => '10'], ['from' => '', 'pct' => '']],
-            'register' => ['monthly' => '10', 'yearly' => '100'], 'users' => ['pack' => '3', 'monthly' => '10', 'yearly' => '90'], 'suggest' => $suggest];
+            'register' => ['monthly' => '10', 'yearly' => '100'], 'users' => ['pack' => '3', 'monthly' => '10', 'yearly' => '90'], 'suggest' => $suggest,
+            'unified' => ['on' => '0', 'monthly' => '90', 'yearly' => '750', 'renewal' => '600', 'branch_monthly' => '30', 'branch_yearly' => '300', 'registers' => '2', 'users' => '5']];
         $this->put(route('admin.plans.services.settings'), $base)->assertSessionHasNoErrors();
         $s = ServicePricing::settings();
         $this->assertSame([15.0, [['from' => 4, 'pct' => 10.0]], 100.0, 3], [$s['bundle']['2'], $s['branch_tiers'], $s['register']['yearly'], $s['users']['pack']]);

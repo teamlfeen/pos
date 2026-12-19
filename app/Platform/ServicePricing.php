@@ -7,7 +7,12 @@ use App\Models\Establishment;
 use App\Models\PlatformSetting;
 use App\Models\Subscription;
 use App\Models\SubscriptionCharge;
+use App\Models\SubscriptionPayment;
+use App\Models\User;
+use App\Notifications\PriceChangeNotice;
+use App\Support\Addons;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -48,6 +53,10 @@ class ServicePricing
     ];
 
     public const DEFAULTS = [
+        // السعر الأساسي الموحد (TAS-3635، قرار حسن 19/12): سعر واحد لكل الأنشطة يشمل كل الخدمات لفرع واحد،
+        // والفرق في الفروع والصناديق والمستخدمين والإضافات المدفوعة. السنة الأولى yearly، وكل تجديد سنوي بعدها renewal.
+        // on = false يعيد التسعير حسب الخدمة (أسعار core_services وخصم الجمع)
+        'unified' => ['on' => true, 'monthly' => 90, 'yearly' => 750, 'renewal' => 600, 'branch_monthly' => 30, 'branch_yearly' => 300, 'registers' => 2, 'users' => 5],
         // خصم الجمع حسب عدد الخدمات (%)
         'bundle' => ['2' => 10, '3' => 20],
         // خصم الفروع في الخدمات التي عليها خصم الفروع: من الفرع رقم from بنسبة pct
@@ -73,8 +82,41 @@ class ServicePricing
         $s['users'] = ((array) $s['users']) + self::DEFAULTS['users'];
         $s['users'] = ['pack' => max(1, (int) $s['users']['pack']), 'monthly' => (float) $s['users']['monthly'], 'yearly' => (float) $s['users']['yearly']];
         $s['suggest'] = array_replace_recursive(self::DEFAULTS['suggest'], (array) $s['suggest']);
+        $u = ((array) $s['unified']) + self::DEFAULTS['unified'];
+        $s['unified'] = ['on' => (bool) $u['on']] + array_map('floatval', array_diff_key($u, ['on' => 1, 'registers' => 1, 'users' => 1]))
+            + ['registers' => (int) $u['registers'], 'users' => (int) $u['users']];
 
         return $s;
+    }
+
+    /** إعداد السعر الموحد إن كان مفعّلًا، أو null (التسعير حسب الخدمة) */
+    public static function unified(): ?array
+    {
+        $u = self::settings()['unified'];
+
+        return $u['on'] ? $u : null;
+    }
+
+    /** سعر المدة الأساسي الموحد: الشهري، أو السنة الأولى، أو التجديد السنوي */
+    public static function basePrice(string $cycle, bool $renewal = false): float
+    {
+        $u = self::settings()['unified'];
+
+        return $cycle === 'monthly' ? $u['monthly'] : ($renewal ? $u['renewal'] : $u['yearly']);
+    }
+
+    /** دفع المنشأة سنة كاملة من قبل، فالسنة القادمة تجديد بسعر التجديد */
+    public static function isRenewal(int $estId): bool
+    {
+        return SubscriptionPayment::query()->where('establishment_id', $estId)->where('cycle', 'yearly')->where('amount', '>', 0)->where('method', '!=', 'free')->exists();
+    }
+
+    /** الإضافات المدفوعة بأسعارها السنوية والشهرية (الفرق بين الأنشطة يأتي منها) */
+    public static function paidAddons(): Collection
+    {
+        return collect(Addons::prices())->filter(fn ($p, $key) => isset(Addons::catalog()[$key]) && Addons::isPaid($key) && ($p->price('yearly') > 0 || $p->price('monthly') > 0))
+            ->map(fn ($p, $key) => ['key' => $key, 'name' => Addons::name($key), 'monthly' => $p->price('monthly'), 'yearly' => $p->price('yearly')])
+            ->sortBy('name')->values();
     }
 
     /** كل الخدمات بترتيبها (المفعّلة فقط إن طُلب) */
@@ -131,8 +173,9 @@ class ServicePricing
      * سعر المدة لخدمات وعدد فروع وصناديق ومستخدمين.
      *
      * @param  array{branches?:int, registers?:int, users?:int}  $counts
+     * @param  array{renewal?:bool, legacy?:bool}  $opts  renewal = السنة القادمة تجديد، legacy = التسعير القديم حسب الخدمة (لمن بقي على سعره)
      */
-    public static function quote(array $keys, string $cycle, array $counts = []): array
+    public static function quote(array $keys, string $cycle, array $counts = [], array $opts = []): array
     {
         $cycle = in_array($cycle, self::CYCLES, true) ? $cycle : 'yearly';
         $s = self::settings();
@@ -142,7 +185,22 @@ class ServicePricing
         $subtotal = 0.0;
         $incRegisters = 0;
         $incUsers = 0;
-        foreach ($services as $svc) {
+        $unified = empty($opts['legacy']) && $s['unified']['on'];
+        $renewal = $unified && $cycle === 'yearly' && ! empty($opts['renewal']);
+        if ($unified) {
+            // سعر واحد يشمل كل الخدمات المختارة لفرع واحد، وكل فرع بعده بسعر الفرع (وعليه خصم الفروع)
+            $u = $s['unified'];
+            $base = self::basePrice($cycle, $renewal);
+            $branchesAmount = 0.0;
+            for ($i = 2; $i <= $branches; $i++) {
+                $branchesAmount += $u['branch_'.$cycle] * (1 - self::branchPct($i) / 100);
+            }
+            $incRegisters = $u['registers'] * $branches;
+            $incUsers = $u['users'] * $branches;
+            $subtotal = round($base + $branchesAmount, 2);
+            $lines[] = ['key' => 'base', 'name' => __('الاشتراك الأساسي'), 'base' => round($base, 2), 'extra_branches' => $branches - 1, 'branches_amount' => round($branchesAmount, 2), 'amount' => $subtotal];
+        }
+        foreach ($unified ? [] : $services as $svc) {
             $base = $svc->price($cycle);
             $extraBranches = 0;
             $branchesAmount = 0.0;
@@ -171,6 +229,7 @@ class ServicePricing
 
         return [
             'pricing' => 'services', 'cycle' => $cycle, 'services' => $services->pluck('key')->all(), 'lines' => $lines,
+            'unified' => $unified, 'renewal' => $renewal, 'legacy' => ! empty($opts['legacy']), 'names' => $services->map(fn ($svc) => $svc->label())->all(),
             'counts' => ['branches' => $branches, 'registers' => (int) ($counts['registers'] ?? 0), 'users' => (int) ($counts['users'] ?? 0)],
             'included' => ['registers' => $incRegisters, 'users' => $incUsers],
             'subtotal' => round($subtotal, 2), 'bundle_pct' => $pct, 'bundle' => $bundle,
@@ -193,19 +252,62 @@ class ServicePricing
         $keys ??= Subscription::query()->where('establishment_id', $id)->value('services');
         $keys = is_string($keys) ? json_decode($keys, true) : $keys;
 
-        return self::quote((array) $keys, $cycle, self::counts($id));
+        return self::quote((array) $keys, $cycle, self::counts($id), ['renewal' => self::isRenewal($id)]);
     }
 
-    /** ما يُدفع للتجديد: سعر المدة القادمة، وبنود الفاتورة القادمة المعلقة (الإضافات بنسبة المدة) */
+    /**
+     * ما يُدفع للتجديد: سعر المدة القادمة، وبنود الفاتورة القادمة المعلقة (الإضافات بنسبة المدة).
+     * من أُعلن له ارتفاع سعره عند توحيد السعر يبقى على التسعير القديم حتى موعد التغيير، إن كان أقل.
+     */
     public static function forSubscription(Subscription $sub, string $cycle): array
     {
-        $q = self::quote((array) $sub->services, $cycle, self::counts($sub->establishment_id));
+        $counts = self::counts($sub->establishment_id);
+        $q = self::quote((array) $sub->services, $cycle, $counts, ['renewal' => self::isRenewal($sub->establishment_id)]);
+        if ($q['unified'] && ($sub->price_terms['legacy'] ?? false) && $sub->cycle === $cycle && $sub->price_change_at?->isFuture()) {
+            $old = self::quote((array) $sub->services, $cycle, $counts, ['legacy' => true]);
+            $old['state_total'] < $q['state_total'] && $q = $old + ['kept' => true];
+        }
         $pending = SubscriptionCharge::query()->where('subscription_id', $sub->id)->pending()->orderBy('id')->get(['id', 'amount']);
         $q['charges'] = $pending->pluck('id')->all();
         $q['charges_total'] = round((float) $pending->sum('amount'), 2);
         $q['total'] = round($q['state_total'] + $q['charges_total'], 2);
 
         return $q;
+    }
+
+    /**
+     * عند تفعيل السعر الموحد (TAS-3635): المشترك الساري الذي يرتفع سعره يبقى على سعره القديم حتى نهاية فترته
+     * وما لا يقل عن NOTICE_DAYS يومًا من الآن، ويُشعر. ومن لم يدفع بعد (تجربة أو بانتظار الدفع) يُشعر فقط.
+     * ومن ينخفض سعره يُطبّق عليه الجديد في الدفعة القادمة بلا إشعار. يُرجع عدد من أُشعروا.
+     */
+    public static function announceUnified(): int
+    {
+        if (! self::unified()) {
+            return 0;
+        }
+        $n = 0;
+        Subscription::query()->with('establishment')->whereNotNull('services')->whereIn('status', ['active', 'trial', 'pending'])->orderBy('id')
+            ->each(function (Subscription $sub) use (&$n) {
+                if (! $sub->establishment || ! in_array($sub->cycle, self::CYCLES, true) || ($sub->price_terms['legacy'] ?? false)) {
+                    return;
+                }
+                $counts = self::counts($sub->establishment_id);
+                $old = self::quote((array) $sub->services, $sub->cycle, $counts, ['legacy' => true])['state_total'];
+                $new = self::quote((array) $sub->services, $sub->cycle, $counts, ['renewal' => self::isRenewal($sub->establishment_id)])['state_total'];
+                if ($new <= $old + 0.005) {
+                    return;
+                }
+                $at = null;
+                if ($sub->status === 'active') {
+                    $at = max($sub->ends_at ?? now(), now()->addDays(PlanPricing::NOTICE_DAYS));
+                    $sub->forceFill(['price_terms' => ['legacy' => true, 'total' => $old], 'price_change_at' => $at])->save();
+                }
+                $owners = User::query()->where('establishment_id', $sub->establishment_id)->where('role', 'owner')->where('is_active', true)->get();
+                $owners->isNotEmpty() && rescue(fn () => Notification::send($owners, new PriceChangeNotice($sub, $old, $new, $at)));
+                $n++;
+            });
+
+        return $n;
     }
 
     /** خدمات صالحة من مدخلات (مفعّلة وبالترتيب) */

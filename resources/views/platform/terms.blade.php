@@ -4,10 +4,13 @@
     // التواصل: بريد الدعم، وإلا جواله، وإلا صفحة طلب البيانات
     $email = config('platform.support_email') ?: (config('platform.support_phone') ?: route($en ? 'data-request.en' : 'data-request'));
     $legal = $en ? config('platform.company.legal_en') : config('platform.company.legal'); // مزوّد الخدمة النظامي
+    $unified = \App\Platform\ServicePricing::unified() && \App\Platform\ServicePricing::activeKeys(); // السعر الأساسي الموحد (TAS-3635)
     // الأقسام: [المعرّف، العنوان، الفقرات]. النص الرسمي بالعربية، والإنجليزي ترجمة له
     $sections = $en ? [
         ['subscription', 'Subscription and payment', [
-            "{$app} is offered as one subscription that includes every feature of the system, paid monthly, yearly or every two years; the longer the period, the lower the monthly price. Prices are in Saudi riyals and exclude VAT.",
+            $unified
+                ? "{$app} has one base price for every type of business. It covers its core services for one branch with the registers and users included in it, and is paid monthly or yearly: the first year has its price, and each yearly renewal after it costs less. Extra branches, registers and users beyond what is included, and paid add-ons, are charged at the prices published on the pricing page. Prices are in Saudi riyals and exclude VAT."
+                : "{$app} is offered as one subscription that includes every feature of the system, paid monthly, yearly or every two years; the longer the period, the lower the monthly price. Prices are in Saudi riyals and exclude VAT.",
             "A store registered on the website starts with a free trial of {$trialText} from the moment of registration, with every feature and no payment. We remind you one day before it ends; when it ends, access stops until you pay the subscription online (mada, Visa or Mastercard), and your data stays saved. The free trial is offered once per establishment.",
             'If you pay before the trial ends, the paid period starts when the trial ends, so you lose none of it.',
             'Each payment extends the subscription for the period you chose, starting from the end of the current period.',
@@ -51,7 +54,9 @@
         ]],
     ] : [
         ['subscription', 'الاشتراك والدفع', [
-            "يُقدَّم {$app} اشتراكًا واحدًا يشمل كل مزايا النظام، ويُدفع شهريًا أو سنويًا أو كل سنتين، وكلما طالت المدة قلّ سعر الشهر. والأسعار بالريال السعودي ولا تشمل ضريبة القيمة المضافة.",
+            $unified
+                ? "لـ{$app} سعر أساسي واحد لكل الأنشطة، يشمل خدماته الأساسية لفرع واحد بما فيه من صناديق ومستخدمين، ويُدفع شهريًا أو سنويًا: للسنة الأولى سعرها، ولكل تجديد سنوي بعدها سعر أقل. وتُحسب الفروع والصناديق والمستخدمون فوق المشمول، والإضافات المدفوعة، بأسعارها المعلنة في صفحة الأسعار. والأسعار بالريال السعودي ولا تشمل ضريبة القيمة المضافة."
+                : "يُقدَّم {$app} اشتراكًا واحدًا يشمل كل مزايا النظام، ويُدفع شهريًا أو سنويًا أو كل سنتين، وكلما طالت المدة قلّ سعر الشهر. والأسعار بالريال السعودي ولا تشمل ضريبة القيمة المضافة.",
             "يبدأ المتجر الذي يُسجَّل من الموقع بتجربة مجانية مدتها {$trialText} من لحظة التسجيل، بكل المزايا ودون دفع. نذكّرك قبل نهايتها بيوم، وعند نهايتها يتوقف الدخول حتى تدفع الاشتراك إلكترونيًا (مدى أو فيزا أو ماستركارد)، وتبقى بياناتك محفوظة. والتجربة المجانية مرة واحدة لكل منشأة.",
             'إن دفعت قبل نهاية التجربة تبدأ الفترة المدفوعة عند نهايتها، فلا يضيع منها شيء.',
             'كل دفعة تمدّد الاشتراك للمدة التي اخترتها، بدءًا من نهاية الفترة الحالية.',

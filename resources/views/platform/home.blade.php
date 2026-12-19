@@ -70,7 +70,12 @@
 
 <main>
     <section class="mx-auto max-w-6xl px-4 pb-16 pt-14 text-center sm:pt-20">
-        <span class="badge">{{ __('تجربة مجانية :days · اشتراك واحد بكل المزايا · ضمان استرداد لمدة شهر', ['days' => $trialText]) }}</span>
+        {{-- الشريط يوافق التسعير المعروض (BUG-4403): سعر واحد لكل الأنشطة، أو الخدمات، أو الباقة --}}
+        <span class="badge">{{ match (true) {
+            \App\Platform\ServicePricing::unified() && \App\Platform\ServicePricing::activeKeys() => __('تجربة مجانية :days · سعر واحد لكل الأنشطة · ضمان استرداد لمدة شهر', ['days' => $trialText]),
+            (bool) \App\Platform\ServicePricing::activeKeys() => __('تجربة مجانية :days · ادفع مقابل ما تحتاجه · ضمان استرداد لمدة شهر', ['days' => $trialText]),
+            default => __('تجربة مجانية :days · اشتراك واحد بكل المزايا · ضمان استرداد لمدة شهر', ['days' => $trialText]),
+        } }}</span>
         <h1 class="mx-auto mt-5 max-w-3xl text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl">{{ __('نظام واحد لإدارة متجرك: البيع والمخزون والمحاسبة') }}</h1>
         <p class="mx-auto mt-5 max-w-2xl text-base text-slate-600 sm:text-lg dark:text-slate-300">{{ __('نقطة بيع سريعة، وفواتير متوافقة مع هيئة الزكاة والضريبة والجمارك، ومخزون لكل فرع، وتقارير تعرف منها ربحك الحقيقي كل يوم.') }}</p>
         <div class="mt-8 flex flex-wrap justify-center gap-3">
@@ -108,7 +113,7 @@
     <section id="pricing" class="scroll-mt-20 py-16">
         <div class="mx-auto max-w-6xl px-4">
             @if (($homeServices = \App\Platform\ServicePricing::catalog(true))->isNotEmpty())
-                @include('platform.partials.service-pricing')
+                @include(\App\Platform\ServicePricing::unified() ? 'platform.partials.unified-pricing' : 'platform.partials.service-pricing')
             @else
             @if ($plans->count() === 1)
                 <h2 class="text-center text-2xl font-extrabold sm:text-3xl">{{ __('اشتراك واحد بكل المزايا') }}</h2>
