@@ -293,6 +293,10 @@ class MenuSettingsController extends Controller
             'slides_add' => ['nullable', 'array', 'max:'.MenuDesign::SLIDES_MAX], 'slides_add.*' => ['file', 'mimes:jpg,jpeg,png,webp', 'max:'.MenuDesign::IMAGE_KB],
             'offers' => ['nullable', 'array'], 'offers.title' => ['nullable', 'string', 'max:'.MenuDesign::TEXT_MAX], 'offers.title_en' => ['nullable', 'string', 'max:'.MenuDesign::TEXT_MAX],
             'offers.ids' => ['nullable', 'array', 'max:'.MenuDesign::OFFERS_MAX], 'offers.ids.*' => ['integer', Rule::exists('products', 'id')->where('establishment_id', $est->id)],
+            // «الأكثر طلبًا» (TAS-3636)
+            'popular' => ['nullable', 'array'], 'popular.source' => ['nullable', Rule::in(array_keys(MenuDesign::POPULAR_SOURCES))], 'popular.limit' => ['nullable', 'integer', 'min:1', 'max:'.MenuDesign::POPULAR_MAX],
+            'popular.title' => ['nullable', 'string', 'max:'.MenuDesign::TEXT_MAX], 'popular.title_en' => ['nullable', 'string', 'max:'.MenuDesign::TEXT_MAX],
+            'popular.ids' => ['nullable', 'array', 'max:'.MenuDesign::POPULAR_MAX], 'popular.ids.*' => ['integer', Rule::exists('products', 'id')->where('establishment_id', $est->id)],
             'block_style' => ['nullable', 'array'], ...collect(MenuDesign::STYLED_BLOCKS)->mapWithKeys(fn ($k) => ["block_style.$k" => ['nullable', Rule::in(array_keys(MenuDesign::BLOCK_STYLES))]])->all(),
         ], [], [
             'slides_add.*' => __('صورة الشريحة'), 'offers.ids' => __('العروض المختارة'), 'offers.title' => __('عنوان العروض'), 'offers.title_en' => __('عنوان العروض بالإنجليزية'),
@@ -351,8 +355,10 @@ class MenuSettingsController extends Controller
                 unset($data['bottomnav']["{$k}_on"]);
             }
         }
-        if ($request->has('offers')) {
-            $data['offers']['ids'] = $data['offers']['ids'] ?? [];
+        foreach (['offers', 'popular'] as $k) {
+            if ($request->has($k)) {
+                $data[$k]['ids'] = $data[$k]['ids'] ?? [];
+            }
         }
         // الشرائح: الحالية من ملفات المنشأة فقط بترتيبها، وما عُلّم للحذف يُحذف، والمرفوعة تُضاف بعدها
         if ($request->has('slides')) {

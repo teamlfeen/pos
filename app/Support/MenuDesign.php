@@ -56,7 +56,7 @@ class MenuDesign
     public const COVER_HEIGHTS = ['sm' => ['منخفض', 170], 'md' => ['متوسط', 250], 'lg' => ['مرتفع', 360]];
 
     /** ما يظهر على الصنف */
-    public const SHOW = ['images' => 'صور الأصناف', 'desc' => 'الوصف والمكونات', 'cal' => 'السعرات', 'popular_row' => 'شريط «الأكثر طلبًا» أعلى القائمة', 'price_note' => 'سطر العملة والضريبة أسفل المنيو'];
+    public const SHOW = ['images' => 'صور الأصناف', 'desc' => 'الوصف والمكونات', 'cal' => 'السعرات', 'popular_row' => 'قسم «الأكثر طلبًا»', 'price_note' => 'سطر العملة والضريبة أسفل المنيو'];
 
     /** الشارات: popular تُحسب من المبيعات، والباقي من وسوم الصنف (other = بقية الوسوم مثل نباتي وتوصية الشيف) */
     public const BADGES = ['new' => 'جديد', 'popular' => 'الأكثر طلبًا', 'spicy' => 'حار', 'other' => 'بقية الوسوم (نباتي، توصية الشيف…)'];
@@ -138,6 +138,11 @@ class MenuDesign
 
     /** العروض المختارة: أصناف يختارها التاجر بعنوان يكتبه */
     public const OFFERS_MAX = 12;
+
+    /** «الأكثر طلبًا» (TAS-3636): أصنافه تلقائيًا من مبيعات الفرع أو يختارها التاجر، وعددها، وعنوانها */
+    public const POPULAR_SOURCES = ['auto' => 'تلقائيًا من مبيعات آخر 30 يومًا', 'manual' => 'أصناف أختارها بنفسي'];
+
+    public const POPULAR_MAX = 12;
 
     /** عرض الأقسام (TAS-3046): كل الأقسام بالتمرير، أو القسم المختار وحده */
     public const CAT_MODES = ['scroll' => 'كل الأقسام بالتمرير', 'single' => 'القسم المختار وحده'];
@@ -318,6 +323,7 @@ class MenuDesign
         'ui' => self::UI,
         'slides' => ['items' => [], 'shape' => 'wide'],
         'offers' => ['title' => null, 'title_en' => null, 'ids' => []],
+        'popular' => ['source' => 'auto', 'ids' => [], 'limit' => 6, 'title' => null, 'title_en' => null],
         'block_style' => ['popular' => 'row', 'offers' => 'row'],
         'contact' => ['pos' => 'page', 'style' => 'brand', 'map' => true, 'whatsapp' => null, 'phone' => null, 'instagram' => null, 'snapchat' => null, 'tiktok' => null, 'x' => null, 'website' => null],
         'logo' => ['src' => 'brand', 'image' => null],
@@ -431,7 +437,7 @@ class MenuDesign
             $out['cover'][$k] = $design['cover'][$k];
         }
         // هوية التاجر لا تتبع القالب: التواصل والشعار والتنقل
-        foreach (['contact', 'logo', 'cats_mode', 'search', 'add_button', 'tabs', 'tab_icons', 'tabs_style', 'header', 'slides', 'offers', 'block_style', 'tagline', 'ui'] as $k) {
+        foreach (['contact', 'logo', 'cats_mode', 'search', 'add_button', 'tabs', 'tab_icons', 'tabs_style', 'header', 'slides', 'offers', 'popular', 'block_style', 'tagline', 'ui'] as $k) {
             $out[$k] = $design[$k];
         }
         // أسماء التبويبات التي كتبها التاجر تبقى، وشكل الشريط السفلي من القالب (TAS-3412)
@@ -650,6 +656,13 @@ class MenuDesign
         $out['offers'] = [
             'title' => $text($of['title'] ?? null, self::TEXT_MAX), 'title_en' => $text($of['title_en'] ?? null, self::TEXT_MAX),
             'ids' => array_slice(array_values(array_unique(array_map('intval', array_filter((array) ($of['ids'] ?? []), fn ($v) => is_numeric($v) && (int) $v > 0)))), 0, self::OFFERS_MAX),
+        ];
+        $pp = (array) ($d['popular'] ?? []);
+        $out['popular'] = [
+            'source' => $pick($pp['source'] ?? null, self::POPULAR_SOURCES, 'auto'),
+            'ids' => array_slice(array_values(array_unique(array_map('intval', array_filter((array) ($pp['ids'] ?? []), fn ($v) => is_numeric($v) && (int) $v > 0)))), 0, self::POPULAR_MAX),
+            'limit' => max(1, min(self::POPULAR_MAX, (int) ($pp['limit'] ?? 6))),
+            'title' => $text($pp['title'] ?? null, self::TEXT_MAX), 'title_en' => $text($pp['title_en'] ?? null, self::TEXT_MAX),
         ];
         foreach (self::STYLED_BLOCKS as $k) {
             $out['block_style'][$k] = $pick($d['block_style'][$k] ?? null, self::BLOCK_STYLES, $b['block_style'][$k]);

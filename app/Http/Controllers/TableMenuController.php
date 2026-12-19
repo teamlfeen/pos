@@ -264,7 +264,10 @@ class TableMenuController extends Controller
         $logo = MenuDesign::logoPath($branch, $design);
         $logoUrl = route('branch.menu.logo', ['token' => $branch->menu_token ?: tap($branch)->renewMenuToken()->menu_token, 'v' => substr(md5((string) $logo), 0, 8)]);
 
-        $popular = collect(TableRequests::popular($branch))->map(fn ($id) => $byId[$id] ?? null)->filter(fn ($p) => $p && ! $p['out'])->unique('id')->take(6)->values();
+        // «الأكثر طلبًا» (TAS-3636): من المبيعات أو بأصناف يختارها التاجر وترتيبه، بالعدد الذي يحدده؛ والنافد لا يظهر
+        $pp = $design['popular'];
+        $popular = collect($pp['source'] === 'manual' ? $pp['ids'] : TableRequests::popular($branch))->map(fn ($id) => $byId[$id] ?? null)
+            ->filter(fn ($p) => $p && ! $p['out'])->unique('id')->take($pp['limit'])->values();
 
         return view('restaurant.menu', [
             // العروض المختارة (TAS-3166): بترتيب التاجر، والمتغير يظهر ببطاقة أصله

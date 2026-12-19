@@ -21827,5 +21827,18 @@
     "الطلب المسبق متاح حتى :d (:n). اختر تاريخًا أقرب.": "Advance orders are available until :d (:n). Choose an earlier date.",
     "لا مواعيد متاحة في هذا اليوم. اختر يومًا آخر.": "No times are available on this day. Choose another day.",
     "الطلب المسبق حتى :d (:n)": "Advance orders until :d (:n)",
-    "جارٍ تحميل المواعيد…": "Loading times…"
+    "جارٍ تحميل المواعيد…": "Loading times…",
+    "قسم «الأكثر طلبًا»": "The “Most ordered” section",
+    "تلقائيًا من مبيعات آخر 30 يومًا": "Automatically from the last 30 days of sales",
+    "أصناف أختارها بنفسي": "Items I pick myself",
+    "مكانه:": "Position:",
+    "أعلى الصفحة": "Top of the page",
+    "قبل الأصناف مباشرة": "Right before the items",
+    "بعد الأصناف": "After the items",
+    "ابحث عن صنف للأكثر طلبًا": "Search for an item to add to most ordered",
+    "نُقل «الأكثر طلبًا» إلى أعلى الصفحة.": "“Most ordered” moved to the top of the page.",
+    "نُقل «الأكثر طلبًا» قبل الأصناف.": "“Most ordered” moved right before the items.",
+    "نُقل «الأكثر طلبًا» بعد الأصناف.": "“Most ordered” moved after the items.",
+    "«الأكثر طلبًا» حتى :n صنفًا.": "“Most ordered” holds up to :n items.",
+    "التلقائي يعرض أكثر الأصناف مبيعًا في الفرع آخر 30 يومًا، واليدوي يعرض ما تختاره بالترتيب. والنافد لا يظهر. إظهار القسم من «يظهر على الصنف»، وعلامته على البطاقات من «الشارات».": "Automatic shows the branch’s best sellers of the last 30 days, and manual shows the items you pick, in order. Sold-out items are hidden. Show the section from “Shown on the item” and its mark on the cards from “Badges”."
 }

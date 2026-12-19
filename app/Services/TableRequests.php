@@ -168,8 +168,8 @@ class TableRequests
         return $out;
     }
 
-    /** @return list<int> الأكثر طلبًا في الفرع آخر 30 يومًا (فواتير البيع، بلا المرتجعات) */
-    public static function popular(Branch $branch, int $limit = 8): array
+    /** @return list<int> الأكثر طلبًا في الفرع آخر 30 يومًا (فواتير البيع، بلا المرتجعات)؛ أكثر من حد القسم ليبقى العدد بعد النافد */
+    public static function popular(Branch $branch, int $limit = 24): array
     {
         return Cache::remember('menu.popular.'.$branch->id, 600, fn () => DB::table('invoice_items')
             ->join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')

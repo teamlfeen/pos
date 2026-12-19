@@ -322,7 +322,7 @@
         @endif
             @elseif ($block === 'popular')
         @if ($popular)
-            @include('restaurant.partials.menu-strip', ['id' => 'mTop', 'key' => 'popular', 'title' => __('الأكثر طلبًا'), 'items' => $popular, 'look' => $d['block_style']['popular']])
+            @include('restaurant.partials.menu-strip', ['id' => 'mTop', 'key' => 'popular', 'title' => ($en ? $d['popular']['title_en'] : null) ?: ($en ? null : $d['popular']['title']) ?: __('الأكثر طلبًا'), 'items' => $popular, 'look' => $d['block_style']['popular'], 'mark' => $d['badges']['popular'] ? __('الأكثر طلبًا') : null])
         @endif
             @elseif ($block === 'offers')
         @if ($offers ?? [])

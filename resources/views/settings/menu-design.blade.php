@@ -542,6 +542,32 @@
                         </div>
                         <p class="text-xs text-slate-500">{{ __('حتى :n صنفًا تظهر في كتلة «العروض المختارة» بأسلوبها، وتضعها في الصفحة من الترتيب أعلاه.', ['n' => MenuDesign::OFFERS_MAX]) }}</p>
                     </div>
+                    {{-- «الأكثر طلبًا» (TAS-3636): مكانه، ومصدر أصنافه، وعددها، وعنوانه؛ وإظهاره وعلامته من «العرض» و«الشارات» --}}
+                    @php $pp = $d['popular']; @endphp
+                    <div class="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700" data-popular>
+                        <span class="label">{{ __('الأكثر طلبًا') }}</span>
+                        <div class="flex flex-wrap items-center gap-2 text-sm">
+                            <span class="text-slate-500">{{ __('مكانه:') }}</span>
+                            <button type="button" class="btn btn-ghost border border-slate-300 !py-1 dark:border-slate-700" data-popular-pos="top">{{ __('أعلى الصفحة') }}</button>
+                            <button type="button" class="btn btn-ghost border border-slate-300 !py-1 dark:border-slate-700" data-popular-pos="before">{{ __('قبل الأصناف مباشرة') }}</button>
+                            <button type="button" class="btn btn-ghost border border-slate-300 !py-1 dark:border-slate-700" data-popular-pos="bottom">{{ __('بعد الأصناف') }}</button>
+                        </div>
+                        <div class="grid gap-3 sm:grid-cols-3">
+                            <div><label class="label" for="ppTitle">{{ __('العنوان') }}</label><input id="ppTitle" name="popular[title]" value="{{ $pp['title'] }}" class="input" maxlength="{{ MenuDesign::TEXT_MAX }}" placeholder="{{ __('الأكثر طلبًا') }}"></div>
+                            <div><label class="label" for="ppTitleEn">{{ __('العنوان بالإنجليزية') }}</label><input id="ppTitleEn" name="popular[title_en]" value="{{ $pp['title_en'] }}" class="input" dir="ltr" maxlength="{{ MenuDesign::TEXT_MAX }}" placeholder="Most ordered"></div>
+                            <div><label class="label" for="ppLimit">{{ __('عدد الأصناف') }}</label><input id="ppLimit" type="number" min="1" max="{{ MenuDesign::POPULAR_MAX }}" name="popular[limit]" value="{{ $pp['limit'] }}" class="input" dir="ltr" inputmode="numeric"></div>
+                        </div>
+                        <div class="grid gap-2 sm:grid-cols-2">@foreach (MenuDesign::POPULAR_SOURCES as $k => $n)<label class="{{ $seg }} !px-2 text-center text-sm"><input type="radio" name="popular[source]" value="{{ $k }}" class="sr-only" @checked($pp['source'] === $k)>{{ __($n) }}</label>@endforeach</div>
+                        <div class="space-y-2" data-popular-pick @if ($pp['source'] !== 'manual') hidden @endif>
+                            <input type="search" class="input" placeholder="{{ __('ابحث عن صنف') }}" aria-label="{{ __('ابحث عن صنف للأكثر طلبًا') }}" data-popular-q>
+                            <div class="max-h-52 space-y-1 overflow-y-auto rounded-xl border border-slate-200 p-2 dark:border-slate-700" data-popular-list>
+                                @foreach (collect($offerProducts)->sortBy(fn ($p) => in_array($p['id'], $pp['ids'], true) ? array_search($p['id'], $pp['ids'], true) : 1e6) as $op)
+                                    <label class="flex items-center gap-2 rounded-lg px-2 py-1 text-sm hover:bg-slate-50 dark:hover:bg-slate-800/60" data-popular-name="{{ mb_strtolower($op['name']) }}"><input type="checkbox" name="popular[ids][]" value="{{ $op['id'] }}" class="size-4" @checked(in_array($op['id'], $pp['ids'], true))> {{ $op['name'] }}</label>
+                                @endforeach
+                            </div>
+                        </div>
+                        <p class="text-xs text-slate-500">{{ __('التلقائي يعرض أكثر الأصناف مبيعًا في الفرع آخر 30 يومًا، واليدوي يعرض ما تختاره بالترتيب. والنافد لا يظهر. إظهار القسم من «يظهر على الصنف»، وعلامته على البطاقات من «الشارات».') }}</p>
+                    </div>
                     <div class="grid gap-3 sm:grid-cols-2">
                         <div><label class="label" for="nText">{{ __('النص الحر') }}</label><textarea id="nText" name="note[text]" rows="2" class="input" maxlength="{{ MenuDesign::NOTE_MAX }}" placeholder="{{ __('مثال: نخبز كل صباح بكميات محدودة') }}">{{ $d['note']['text'] }}</textarea></div>
                         <div><label class="label" for="nTextEn">{{ __('النص الحر بالإنجليزية') }}</label><textarea id="nTextEn" name="note[text_en]" rows="2" class="input" dir="ltr" maxlength="{{ MenuDesign::NOTE_MAX }}">{{ $d['note']['text_en'] }}</textarea></div>
@@ -875,7 +901,22 @@
                 set('features[on]', 1); paintOrder(); snap(); settle(); later();
                 window.toast?.(b.dataset.ftPos === 'top' ? @js(__('نُقل الشريط إلى أعلى المنيو.')) : @js(__('نُقل الشريط إلى أسفل المنيو.')), 'success');
             }));
-            form.addEventListener('input', e => { if (!e.target.matches('[type=file], [data-offers-q]')) later(); });
+            // «الأكثر طلبًا» (TAS-3636): مكانه في «ترتيب الصفحة» (أعلاها، أو قبل الأصناف، أو بعدها)، واختيار أصنافه يدويًا
+            form.querySelectorAll('[data-popular-pos]').forEach(b => b.addEventListener('click', () => {
+                snap();
+                const li = orderBox.querySelector('[data-block="popular"]'), menu = orderBox.querySelector('[data-block="menu"]'), pos = b.dataset.popularPos;
+                pos === 'top' ? orderBox.prepend(li) : pos === 'before' ? menu.before(li) : menu.after(li);
+                set('show[popular_row]', 1); paintOrder(); settle(); later();
+                window.toast?.({top: @js(__('نُقل «الأكثر طلبًا» إلى أعلى الصفحة.')), before: @js(__('نُقل «الأكثر طلبًا» قبل الأصناف.')), bottom: @js(__('نُقل «الأكثر طلبًا» بعد الأصناف.'))}[pos], 'success');
+            }));
+            const paintPopular = () => { form.querySelector('[data-popular-pick]').hidden = form.querySelector('[name="popular[source]"]:checked')?.value !== 'manual'; };
+            form.querySelectorAll('[name="popular[source]"]').forEach(r => r.addEventListener('change', paintPopular));
+            const popularQ = form.querySelector('[data-popular-q]');
+            popularQ?.addEventListener('input', () => { const q = popularQ.value.trim().toLowerCase(); form.querySelectorAll('[data-popular-name]').forEach(l => { l.hidden = q !== '' && !l.dataset.popularName.includes(q); }); });
+            form.querySelector('[data-popular-list]')?.addEventListener('change', e => {
+                if (e.target.checked && form.querySelectorAll('[name="popular[ids][]"]:checked').length > {{ MenuDesign::POPULAR_MAX }}) { e.target.checked = false; window.toast?.(@js(__('«الأكثر طلبًا» حتى :n صنفًا.', ['n' => MenuDesign::POPULAR_MAX])), 'warning'); }
+            });
+            form.addEventListener('input', e => { if (!e.target.matches('[type=file], [data-offers-q], [data-popular-q]')) later(); });
             form.addEventListener('change', e => { if (!e.target.matches('[type=file], [data-template]')) later(); });
             // الشعار الخاص: حقل الرفع يظهر عند اختياره
             const paintLogo = () => { form.querySelector('[data-logo-own]').hidden = form.querySelector('[data-logo-src]:checked')?.value !== 'own'; };
