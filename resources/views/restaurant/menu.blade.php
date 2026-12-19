@@ -48,7 +48,8 @@
     // العبارة (TAS-3392): «تلقائي» في الغلاف إن كان فيه ما يحملها، وإلا شريطًا أعلى الصفحة. والغلاف بلا محتوى لا يُرسم
     $tg = $d['tagline']; $coverHas = $coverLogo || $coverName || $coverImg || $coverVid || $d['decor']['top'] !== 'none';
     $tagPos = ! $coverLine ? 'off' : match ($tg['pos']) {
-        'auto' => $cover['on'] ? ($coverHas ? 'cover' : 'bar') : 'off',
+        // وصف المتجر يظهر دائمًا ما دام مكتوبًا (TAS-3645): في الغلاف إن كان فيه ما يحمله، وإلا شريطًا أعلى الصفحة
+        'auto' => $cover['on'] && $coverHas ? 'cover' : 'bar',
         'cover' => $cover['on'] ? 'cover' : 'off',
         default => $tg['pos'],
     };
@@ -90,14 +91,15 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="robots" content="noindex">
     @include('partials.domain-verify-meta', ['est' => $est])
-    <title>{{ $brand }} — {{ __('قائمة الطعام') }}</title>
-    @php $shareText = $table ? __('اطلب من طاولتك مباشرة، وتابع طلبك حتى يصل.') : __('تصفح قائمة الطعام والأسعار والإضافات.').($address ? ' '.$address : ''); @endphp
+    {{-- العنوان ومعاينة الرابط بوصف المتجر (عبارة الغلاف) إن كُتب، لا «قائمة الطعام» (TAS-3645) --}}
+    <title>{{ $brand }} — {{ $coverLine ?: __('قائمة الطعام') }}</title>
+    @php $shareText = $table ? __('اطلب من طاولتك مباشرة، وتابع طلبك حتى يصل.') : ($coverLine ?: __('تصفح قائمة الطعام والأسعار والإضافات.')).($address ? ' '.$address : ''); @endphp
     <meta name="description" content="{{ $shareText }}">
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#0f172a" media="(prefers-color-scheme: dark)">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="{{ $brand }}">
-    <meta property="og:title" content="{{ $brand }} — {{ __('قائمة الطعام') }}">
+    <meta property="og:title" content="{{ $brand }} — {{ $coverLine ?: __('قائمة الطعام') }}">
     <meta property="og:description" content="{{ $shareText }}">
     <meta property="og:url" content="{{ url()->current() }}">
     <meta property="og:image" content="{{ $shareImage }}">
@@ -131,6 +133,12 @@
         .md-chip{border-radius:999px}
         .md-accent{color:var(--md-accent)}
         .md-pick{width:1.375rem;height:1.375rem;flex-shrink:0;cursor:pointer;accent-color:var(--md-accent,#0f172a)}.dark .md-pick{accent-color:var(--md-accent,#f8fafc)}
+        /* علامة ✓ لكل إضافة مختارة (TAS-3645): دائرة للخيار الواحد ومربع للمتعدد، تمتلئ بلون العلامة وفيها ✓ بلون الصفحة */
+        .md-tick{display:grid;place-items:center;width:1.5rem;height:1.5rem;flex-shrink:0;border:2px solid #cbd5e1;border-radius:.5rem;color:transparent;transition:background-color .15s,border-color .15s}.dark .md-tick{border-color:#475569}
+        input[type=radio]+.md-tick{border-radius:9999px}
+        :checked+.md-tick,[data-on]>.md-tick{background:var(--md-accent);border-color:var(--md-accent);color:var(--md-bgc,#fff)}
+        :focus-visible+.md-tick{outline:2px solid var(--md-accent);outline-offset:2px}
+        [data-mo]:not([data-on])>.md-tick{display:none}
         .md-cart-fab.flex{animation:mdFab .25s ease-out}.md-cart-fab:active{transform:scale(.98)}
         @keyframes mdFab{from{opacity:0;transform:translateY(1rem)}}
         /* TAS-3395: نتيجة الإضافة في البطاقة نفسها (العدّاد ينبض) وزر السلة يرتد */
@@ -516,7 +524,7 @@
         @endif
         @if ($d['show']['price_note'])<p class="text-center text-xs text-slate-500" data-price-note>{{ ! $est->vat_number ? __('الأسعار بالريال السعودي.') : ($est->prices_include_vat ? __('الأسعار بالريال السعودي شاملة ضريبة القيمة المضافة.') : __('الأسعار بالريال السعودي ولا تشمل ضريبة القيمة المضافة.')) }}</p>@endif
         @if (! empty($contact['address']))<p class="mt-1 text-center text-xs text-slate-500">@if ($switch){{ $branch->name }} — @endif{{ $contact['address'] }}</p>@endif
-        <x-made-with-lfeen :est="$est" type="restaurant" class="mt-2 text-slate-500" />
+        <x-made-with-lfeen :est="$est" :cta="false" type="restaurant" class="mt-2 text-slate-500" />
         </div>
     </main>
     @if ($d['decor']['bottom'] !== 'none')
@@ -1372,10 +1380,10 @@
                     // التكرار بعدد (TAS-3640): − والعدد و+ لكل خيار، وعدّاد «اخترت 4 من 6» يمنع الإضافة حتى يكتمل الحد الأدنى
                     if (g.qty) return `<fieldset data-g="${g.id}" data-sec="g${g.id}" data-qty class="scroll-mt-16">${head(g)}
                         <div data-qc class="mb-1 px-2 text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-300" aria-live="polite"></div>
-                        ${g.options.map(o => { const n = keep ? keep.filter(k => k === String(o.id)).length : o.def ? 1 : 0; return `<div data-mo="${o.id}" class="flex min-h-12 items-center gap-3 rounded-xl px-2 py-1.5 data-[on]:bg-slate-100 dark:data-[on]:bg-slate-800/70"><span class="min-w-0 flex-1">${esc(o.name)}${o.price ? ` <span class="text-sm tabular-nums text-slate-500">+${money(o.price)}</span>` : ''}</span>
-                            <button type="button" data-step="-1" class="grid size-9 place-items-center rounded-full border border-slate-300 text-lg font-bold disabled:opacity-30 dark:border-slate-600" aria-label="${esc(T.dec)} ${esc(o.name)}">−</button><output class="w-6 text-center font-bold tabular-nums">${n}</output><button type="button" data-step="1" class="grid size-9 place-items-center rounded-full border border-slate-300 text-lg font-bold disabled:opacity-30 dark:border-slate-600" aria-label="${esc(T.inc)} ${esc(o.name)}">+</button></div>`; }).join('')}</fieldset>`;
+                        ${g.options.map(o => { const n = keep ? keep.filter(k => k === String(o.id)).length : o.def ? 1 : 0; return `<div data-mo="${o.id}" class="flex min-h-12 items-center gap-3 rounded-xl px-2 py-1.5 data-[on]:bg-slate-100 dark:data-[on]:bg-slate-800/70"><span class="md-tick" aria-hidden="true"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span><span class="min-w-0 flex-1">${esc(o.name)}${o.price ? ` <span class="text-sm tabular-nums text-slate-500">+${money(o.price)}</span>` : ''}</span>
+                            <button type="button" data-step="-1" class="grid size-9 place-items-center rounded-full border border-slate-300 text-lg font-bold disabled:hidden data-[trash]:border-red-200 data-[trash]:bg-red-50 data-[trash]:text-red-600 dark:border-slate-600 dark:data-[trash]:border-red-900 dark:data-[trash]:bg-red-950/50 dark:data-[trash]:text-red-400"><span data-minus aria-hidden="true">−</span><svg data-bin class="hidden size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M10 11v6M14 11v6"/></svg></button><output class="w-6 text-center font-bold tabular-nums [[data-mo]:not([data-on])_&]:hidden">${n}</output><button type="button" data-step="1" class="grid size-9 place-items-center rounded-full border border-slate-300 text-lg font-bold disabled:opacity-30 dark:border-slate-600" aria-label="${esc(T.inc)} ${esc(o.name)}">+</button></div>`; }).join('')}</fieldset>`;
                     return `<fieldset data-g="${g.id}" data-sec="g${g.id}" class="scroll-mt-16">${head(g)}
-                        <div class="divide-y divide-slate-100 dark:divide-slate-800">${g.options.map(o => `<label class="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl px-2 py-2 has-[:checked]:bg-slate-100 has-[:disabled]:cursor-default has-[:disabled]:opacity-50 dark:has-[:checked]:bg-slate-800/70"><input type="${radio ? 'radio' : 'checkbox'}" name="g${g.id}" value="${o.id}" ${(keep ? keep.includes(String(o.id)) : o.def) ? 'checked' : ''} class="md-pick"><span class="flex-1">${esc(o.name)}</span>${o.price ? `<span class="text-sm tabular-nums text-slate-500">+${money(o.price)}</span>` : ''}</label>`).join('')}</div></fieldset>`;
+                        <div class="divide-y divide-slate-100 dark:divide-slate-800">${g.options.map(o => `<label class="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl px-2 py-2 has-[:checked]:bg-slate-100 has-[:disabled]:cursor-default has-[:disabled]:opacity-50 dark:has-[:checked]:bg-slate-800/70"><input type="${radio ? 'radio' : 'checkbox'}" name="g${g.id}" value="${o.id}" ${(keep ? keep.includes(String(o.id)) : o.def) ? 'checked' : ''} class="sr-only"><span class="md-tick" aria-hidden="true"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span><span class="flex-1">${esc(o.name)}</span>${o.price ? `<span class="text-sm tabular-nums text-slate-500">+${money(o.price)}</span>` : ''}</label>`).join('')}</div></fieldset>`;
                 }).join('');
                 cur.mods.forEach(g => g.qty ? qtyMods(g) : limitMods(g));
             }
@@ -1387,7 +1395,11 @@
             function qtyMods(g) {
                 const fs = $('mMods').querySelector(`[data-g="${g.id}"]`), n = selIds(g).length;
                 fs?.querySelectorAll('[data-mo]').forEach(r => { const o = g.options.find(x => x.id === +r.dataset.mo), v = +r.querySelector('output').value;
-                    r.querySelector('[data-step="-1"]').disabled = !v; r.querySelector('[data-step="1"]').disabled = !!((g.max && n >= g.max) || (o.max && v >= o.max)); r.toggleAttribute('data-on', v > 0); });
+                    // − يختفي بلا عدد، ويصير سلة حذف حمراء عند الواحد (TAS-3645)
+                    const m = r.querySelector('[data-step="-1"]'); m.disabled = !v; m.toggleAttribute('data-trash', v === 1);
+                    m.querySelector('[data-minus]').classList.toggle('hidden', v === 1); m.querySelector('[data-bin]').classList.toggle('hidden', v !== 1);
+                    m.setAttribute('aria-label', `${v === 1 ? T.remove : T.dec} ${o.name}`);
+                    r.querySelector('[data-step="1"]').disabled = !!((g.max && n >= g.max) || (o.max && v >= o.max)); r.toggleAttribute('data-on', v > 0); });
                 if (fs) fs.querySelector('[data-qc]').textContent = (g.max ? T.picked_of.replace(':max', g.max) : T.picked_n).replace(':n', n);
             }
             $('mMods').addEventListener('click', e => {
@@ -1491,7 +1503,8 @@
                 const on = b.getAttribute('aria-expanded') !== 'true';
                 $('mFacts').querySelectorAll('[data-fact]').forEach(x => { const me = x === b && on; x.setAttribute('aria-expanded', me ? 'true' : 'false'); $(x.getAttribute('aria-controls')).hidden = !me; });
             });
-            // المشاركة (TAS-3642): نافذة المشاركة في الجهاز، وإلا يُنسخ رابط الصنف. والرابط ‎?item=<id> يفتح المنيو على الصنف نفسه
+            // المشاركة (TAS-3642): نافذة المشاركة في الجهاز، وإلا يُنسخ رابط الصنف. والرابط ‎?item=<id> يفتح المنيو على الصنف نفسه.
+            // بلا text: في iOS يُنسخ النص بدل الرابط عند وجوده (TAS-3645)، والاسم يصل في العنوان ومعاينة الرابط
             const itemUrl = id => { const u = new window.URL(location.href); u.hash = ''; u.searchParams.set('item', id); return u.href; };
             function copyText(t) {
                 if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(t);
@@ -1503,7 +1516,7 @@
                 e.stopPropagation();
                 const url = itemUrl(cur.id), say = t => { const el = $('mShareOk'); el.textContent = t; el.classList.remove('hidden'); clearTimeout(say.t); say.t = setTimeout(() => el.classList.add('hidden'), 2500); };
                 if (navigator.share) {
-                    try { return await navigator.share({title: cur.card || cur.name, text: [cur.card || cur.name, BRAND].filter(Boolean).join(' — '), url}); } catch (err) { if (err?.name === 'AbortError') return; }
+                    try { return await navigator.share({title: [cur.card || cur.name, BRAND].filter(Boolean).join(' — '), url}); } catch (err) { if (err?.name === 'AbortError') return; }
                 }
                 copyText(url).then(() => say(F.copied), () => say(url));
             });

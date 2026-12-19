@@ -85,6 +85,28 @@ class MenuBrandLookTest extends TestCase
         $this->assertStringNotContainsString('data-menu-tagline="bar"', $html);
     }
 
+    public function test_the_store_description_shows_and_titles_the_shared_link_and_the_menu_has_no_merchant_call(): void
+    {
+        // TAS-3645: الغلاف موقوف والموضع «تلقائي»: الوصف يبقى ظاهرًا شريطًا، وهو عنوان الصفحة ومعاينة الرابط بدل «قائمة الطعام»
+        $this->save(['cover' => ['on' => 0]])->assertSessionHasNoErrors();
+        $html = $this->menu();
+        $this->assertStringContainsString('data-menu-tagline="bar"', $html);
+        $this->assertMatchesRegularExpression('#<title>[^<]*نكهات إيطالية وسعودية#u', $html);
+        $this->assertMatchesRegularExpression('#<meta property="og:description" content="نكهات إيطالية وسعودية#u', $html);
+        $this->assertMatchesRegularExpression('#<title>[^<]*Italian and Saudi flavours#', $this->menu('en'));
+        // منيو للزبون: «صُنع بحب في لفين» بلا دعوة «أنشئ متجرك» الموجهة للتجار
+        $this->assertStringContainsString('data-made-with-lfeen', $html);
+        $this->assertStringNotContainsString('أنشئ متجرك', $html);
+        // المشاركة ترسل العنوان والرابط فقط، فيُنسخ الرابط لا الاسم
+        $this->assertStringNotContainsString('navigator.share({title: cur.card || cur.name, text:', $html);
+
+        // بلا وصف: يبقى «قائمة الطعام»
+        $this->save(['cover' => ['on' => 0, 'tagline' => '', 'tagline_en' => '']])->assertSessionHasNoErrors();
+        $html = $this->menu();
+        $this->assertStringNotContainsString('data-menu-tagline', $html);
+        $this->assertStringContainsString('— قائمة الطعام</title>', $html);
+    }
+
     public function test_the_merchant_places_the_tagline_in_the_header_as_a_bar_or_hides_it(): void
     {
         $this->save(['tagline' => ['pos' => 'header']])->assertSessionHasNoErrors();
