@@ -108,7 +108,7 @@ class TableRequests
                     'pname' => $p->parent ? $tr($p->parent) : null, 'pdesc' => ($d = $p->parent ? RichText::plain($tr($p->parent, 'description')) : '') !== '' ? mb_substr($d, 0, 240) : null] : []),
                 'mods' => $p->modifierGroups->filter(fn ($g) => $g->options->isNotEmpty())->map(fn ($g) => [
                     'id' => $g->id, 'name' => $tr($g), 'min' => (int) $g->min_select, 'max' => $g->max_select ? (int) $g->max_select : null, 'qty' => (bool) $g->allow_qty,
-                    'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'name' => $tr($o), 'price' => (float) $o->price > 0 ? $gross((float) $o->price, $vat) : 0.0, 'def' => (bool) $o->is_default, 'max' => $o->max_qty])->values()->all(),
+                    'options' => $g->options->reject->isOut()->map(fn ($o) => ['id' => $o->id, 'name' => $tr($o), 'price' => (float) $o->price > 0 ? $gross((float) $o->price, $vat) : 0.0, 'img' => $o->imageUrl(), 'def' => (bool) $o->is_default, 'max' => $o->max_qty])->values()->all(),
                 ])->values()->all(),
             ];
         }

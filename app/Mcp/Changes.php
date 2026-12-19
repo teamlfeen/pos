@@ -219,7 +219,7 @@ class Changes
     {
         return [
             'group' => ['name' => $g->name, 'name_en' => $g->name_en, 'min_select' => (int) $g->min_select, 'max_select' => $g->max_select, 'allow_qty' => (bool) $g->allow_qty, 'is_active' => (bool) $g->is_active],
-            'options' => $g->options()->get()->map(fn ($o) => ['id' => $o->id, 'name' => $o->name, 'name_en' => $o->name_en, 'price' => round((float) $o->price, 2), 'is_default' => (bool) $o->is_default,
+            'options' => $g->options()->get()->map(fn ($o) => ['id' => $o->id, 'item_id' => $o->item_id, 'name' => $o->name, 'name_en' => $o->name_en, 'price' => round((float) $o->price, 2), 'is_default' => (bool) $o->is_default,
                 'max_qty' => $o->max_qty, 'product_id' => $o->product_id, 'quantity' => $o->product_id ? round((float) $o->quantity, 4) : null])->all(),
             'products' => $g->products()->whereNull('products.parent_id')->pluck('products.id')->sort()->values()->all(),
         ];

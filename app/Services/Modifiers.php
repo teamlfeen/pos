@@ -35,7 +35,7 @@ class Modifiers
         $picked = [];
         $known = [];
         foreach ($groups as $g) {
-            $chosen = $g->options->whereIn('id', $ids);
+            $chosen = $g->options->reject->isOut()->whereIn('id', $ids); // خيار صنف موقوف لا يُباع (TAS-3647)
             $known = array_merge($known, $chosen->pluck('id')->all());
             $qty = fn ($o) => $g->allow_qty ? $counts[$o->id] : 1;
             // في التكرار الحدّان على مجموع الكميات (6 حبات بالضبط)، ولكل خيار حد اختياري

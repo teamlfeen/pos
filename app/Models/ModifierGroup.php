@@ -25,7 +25,7 @@ class ModifierGroup extends Model
 
     public function options(): HasMany
     {
-        return $this->hasMany(ModifierOption::class)->orderBy('sort')->orderBy('id');
+        return $this->hasMany(ModifierOption::class)->with('item')->orderBy('sort')->orderBy('id');
     }
 
     /** الأصناف المربوطة، ومنها الصنف الأب ذو الأحجام (يُستبعد عادةً بنطاق templates) فتنطبق المجموعة على كل أحجامه */

@@ -157,12 +157,12 @@ class Tools
             'list_category_icons' => ['products.read', true, 'مكتبة أيقونات التصنيفات: المفتاح والاسم والمجموعة (طعام، مشروبات، أزياء، إلكترونيات، المنزل…). يُمرَّر المفتاح في save_category.', [], []],
             'save_category' => ['products.write', false, 'ينشئ تصنيفًا أو يعدّل اسمه وأبه وأيقونته. icon مفتاح من list_category_icons، وفارغ يحذف الأيقونة. الأيقونة تحل محل صورة التصنيف في العرض (الصورة ثم الأيقونة ثم الحرف الأول).',
                 ['category' => $id('للتعديل'), 'name' => ['type' => 'string'], 'name_en' => ['type' => 'string'], 'parent' => $id('التصنيف الأب'), 'icon' => ['type' => 'string', 'description' => 'مفتاح أيقونة، أو فارغ للحذف']], ['name']],
-            'list_modifier_groups' => ['products.read', true, 'مجموعات إضافات الأصناف (الحجم، الإضافات، النكهات…): لكل مجموعة kind (single خيار واحد | multiple متعدد)، وrequired، وmin وmax، وallow_qty (يتكرر الخيار بعدد، والحدّان على مجموع الأعداد مثل بكج 6 حبات)، وactive، وخياراتها {id, name, name_en, price الزيادة على سعر الصنف, default, max_qty حد الخيار مع التكرار, part المكوّن المخزني وpart_qty كميته}، والأصناف المربوطة.', [], []],
-            'save_modifier_group' => ['products.write', false, 'ينشئ مجموعة إضافات أو يعدّلها (group للتعديل) أو يحذفها (delete=true). kind: single خيار واحد، أو multiple متعدد بحدين min وmax (بلا max = بلا حد). required=true إجبارية (min على الأقل 1). allow_qty (للمتعدد فقط) يجعل العميل يختار عددًا من كل خيار بأزرار + و−، والحدّان على مجموع الأعداد (مثلًا 6 حبات بالضبط: min=6 وmax=6)، وmax_qty لكل خيار حد اختياري. options تستبدل الخيارات كاملة بترتيبها (بلا options تبقى كما هي): {id للإبقاء على خيار موجود, name, name_en, price, default, max_qty, part معرّف صنف مخزني يُخصم, part_qty كميته لكل وحدة مبيعة}. products تستبدل الأصناف المربوطة (المعرّفات العامة، والصنف ذو الأحجام بأبيه). السعر الإضافي يُضرب في العدد، والمكوّن يُخصم بالعدد. dry_run=true يعيد النتيجة دون حفظ.',
+            'list_modifier_groups' => ['products.read', true, 'مجموعات إضافات الأصناف (الحجم، الإضافات، النكهات…): لكل مجموعة kind (single خيار واحد | multiple متعدد)، وrequired، وmin وmax، وallow_qty (يتكرر الخيار بعدد، والحدّان على مجموع الأعداد مثل بكج 6 حبات)، وactive، وخياراتها {id, name, name_en, price الزيادة على سعر الصنف, default, max_qty حد الخيار مع التكرار, item صنف المتجر الذي يمثله الخيار, part المكوّن المخزني وpart_qty كميته}، والأصناف المربوطة.', [], []],
+            'save_modifier_group' => ['products.write', false, 'ينشئ مجموعة إضافات أو يعدّلها (group للتعديل) أو يحذفها (delete=true). kind: single خيار واحد، أو multiple متعدد بحدين min وmax (بلا max = بلا حد). required=true إجبارية (min على الأقل 1). allow_qty (للمتعدد فقط) يجعل العميل يختار عددًا من كل خيار بأزرار + و−، والحدّان على مجموع الأعداد (مثلًا 6 حبات بالضبط: min=6 وmax=6)، وmax_qty لكل خيار حد اختياري. options تستبدل الخيارات كاملة بترتيبها (بلا options تبقى كما هي): {id للإبقاء على خيار موجود, item معرّف صنف من أصناف المتجر يكون هو الخيار (يأخذ اسميه وصورته ويتزامن معه ويُخفى عند إيقافه، فلا يلزم name)، name, name_en, price الزيادة (0 داخل البكج), default, max_qty, part معرّف صنف مخزني يُخصم, part_qty كميته لكل وحدة مبيعة}. products تستبدل الأصناف المربوطة (المعرّفات العامة، والصنف ذو الأحجام بأبيه). السعر الإضافي يُضرب في العدد، والمكوّن يُخصم بالعدد. dry_run=true يعيد النتيجة دون حفظ.',
                 ['group' => $id('معرّف المجموعة للتعديل'), 'name' => ['type' => 'string'], 'name_en' => ['type' => 'string'], 'kind' => ['type' => 'string', 'enum' => ['single', 'multiple']],
                     'required' => ['type' => 'boolean'], 'min' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100], 'max' => ['type' => ['integer', 'null'], 'minimum' => 1, 'maximum' => 100], 'allow_qty' => ['type' => 'boolean'], 'active' => ['type' => 'boolean'],
                     'options' => ['type' => 'array', 'maxItems' => 50, 'items' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'name' => ['type' => 'string'], 'name_en' => ['type' => 'string'], 'price' => ['type' => 'number', 'minimum' => 0],
-                        'default' => ['type' => 'boolean'], 'max_qty' => ['type' => ['integer', 'null'], 'minimum' => 1, 'maximum' => 100], 'part' => ['type' => 'string'], 'part_qty' => ['type' => 'number', 'exclusiveMinimum' => 0]], 'required' => ['name']]],
+                        'default' => ['type' => 'boolean'], 'max_qty' => ['type' => ['integer', 'null'], 'minimum' => 1, 'maximum' => 100], 'item' => ['type' => 'string'], 'part' => ['type' => 'string'], 'part_qty' => ['type' => 'number', 'exclusiveMinimum' => 0]]]],
                     'products' => ['type' => 'array', 'items' => ['type' => 'string']], 'delete' => ['type' => 'boolean'], 'dry_run' => ['type' => 'boolean'], 'summary' => ['type' => 'string']], []],
             'save_product' => [['products.write', 'orders.fulfil'], false, 'ينشئ منتجًا (مخزني أو خدمة، أو رقمي مع digital_kind) أو يعدّل اسمه ووصفه وسعره وتصنيفه وحالته. الأسعار بالريال شاملة حسب إعداد المنشأة. ربط «تنفيذ الطلبات» وحده ينشئ المنتجات الرقمية ويعدّلها فقط.',
                 ['product' => $id('للتعديل'), 'name' => ['type' => 'string'], 'name_en' => ['type' => 'string'], 'description' => ['type' => 'string'], 'description_en' => ['type' => 'string'],
@@ -1083,6 +1083,7 @@ class Tools
         return ['id' => $g->public_id, 'name' => $g->name, 'name_en' => $g->name_en, 'kind' => $g->kind(), 'required' => $g->min_select > 0, 'min' => (int) $g->min_select, 'max' => $g->max_select,
             'allow_qty' => (bool) $g->allow_qty, 'rule' => $g->ruleLabel(), 'active' => (bool) $g->is_active,
             'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'name' => $o->name, 'name_en' => $o->name_en, 'price' => (float) $o->price, 'default' => (bool) $o->is_default, 'max_qty' => $o->max_qty]
+                + ($o->item ? ['item' => $o->item->public_id, 'out' => $o->isOut()] : [])
                 + ($o->product ? ['part' => $o->product->public_id, 'part_name' => $o->product->name, 'part_qty' => (float) $o->quantity] : []))->all(),
             'products' => $g->products->map(fn ($p) => ['id' => $p->public_id, 'name' => $p->name])->all()];
     }
@@ -1105,7 +1106,7 @@ class Tools
         }
         $d = $this->validate($a, ['name' => [$g ? 'sometimes' : 'required', 'string', 'max:80'], 'name_en' => ['nullable', 'string', 'max:80'], 'kind' => ['nullable', 'in:single,multiple'],
             'min' => ['nullable', 'integer', 'min:1', 'max:100'], 'max' => ['nullable', 'integer', 'min:1', 'max:100'], 'options' => [$g ? 'sometimes' : 'required', 'array', 'min:1', 'max:50'],
-            'options.*.name' => ['required', 'string', 'max:80'], 'options.*.name_en' => ['nullable', 'string', 'max:80'], 'options.*.price' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'options.*.name' => ['required_without:options.*.item', 'nullable', 'string', 'max:80'], 'options.*.item' => ['nullable', 'string'], 'options.*.name_en' => ['nullable', 'string', 'max:80'], 'options.*.price' => ['nullable', 'numeric', 'min:0', 'max:100000'],
             'options.*.max_qty' => ['nullable', 'integer', 'min:1', 'max:100'], 'options.*.part_qty' => ['nullable', 'numeric', 'gt:0', 'max:100000'], 'products' => ['nullable', 'array']]);
         // الخيارات: المرسلة تستبدل الحالية بترتيبها، وid يبقي خيارًا من هذه المجموعة، والمكوّن صنف مخزني من المنشأة
         $options = $before['options'] ?? [];
@@ -1113,11 +1114,20 @@ class Tools
             $known = collect($options)->keyBy('id');
             $options = [];
             foreach ($a['options'] as $o) {
+                // خيار من أصناف المتجر (TAS-3647): اسماه منه، والصنف المخزني بلا مكوّن يُخصم هو نفسه
+                $item = filled($o['item'] ?? null) ? $this->product($o['item']) : null;
+                if ($item) {
+                    $o['name'] = mb_substr((string) $item->name, 0, 80);
+                    $o['name_en'] = $item->name_en ? mb_substr($item->name_en, 0, 80) : null;
+                    if ($item->type === 'stock' && blank($o['part'] ?? null)) {
+                        $o['part'] = $item->public_id;
+                    }
+                }
                 $part = filled($o['part'] ?? null) ? $this->product($o['part']) : null;
                 if ($part && $part->type !== 'stock') {
                     throw new RuntimeException(__('مكوّن «:name» يجب أن يكون صنفًا مخزنيًا.', ['name' => $o['name']]));
                 }
-                $options[] = ['id' => isset($o['id']) && $known->has((int) $o['id']) ? (int) $o['id'] : null, 'name' => trim($o['name']), 'name_en' => trim((string) ($o['name_en'] ?? '')) ?: null,
+                $options[] = ['id' => isset($o['id']) && $known->has((int) $o['id']) ? (int) $o['id'] : null, 'item_id' => $item?->id, 'name' => trim($o['name']), 'name_en' => trim((string) ($o['name_en'] ?? '')) ?: null,
                     'price' => round((float) ($o['price'] ?? 0), 2), 'is_default' => ! empty($o['default']), 'max_qty' => isset($o['max_qty']) ? (int) $o['max_qty'] : null,
                     'product_id' => $part?->id, 'quantity' => $part ? round((float) ($o['part_qty'] ?? 1), 4) : null];
             }

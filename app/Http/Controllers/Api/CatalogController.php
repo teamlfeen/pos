@@ -204,7 +204,7 @@ class CatalogController extends Controller
             // والحدّان على مجموع الأعداد، وmax_qty حد الخيار الواحد
             'modifiers' => $p->relationLoaded('modifierGroups') ? $p->modifierGroups->filter(fn ($g) => $g->options->isNotEmpty())->map(fn ($g) => [
                 'id' => $g->id, 'name' => $g->name, 'min' => (int) $g->min_select, 'max' => $g->max_select ? (int) $g->max_select : null, 'allow_qty' => (bool) $g->allow_qty,
-                'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'name' => $o->name, 'price' => (float) $o->price, 'default' => (bool) $o->is_default, 'max_qty' => $o->max_qty])->values(),
+                'options' => $g->options->reject->isOut()->map(fn ($o) => ['id' => $o->id, 'name' => $o->name, 'price' => (float) $o->price, 'default' => (bool) $o->is_default, 'max_qty' => $o->max_qty])->values(),
             ])->values() : [],
         ];
     }

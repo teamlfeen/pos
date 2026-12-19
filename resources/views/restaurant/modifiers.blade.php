@@ -33,7 +33,7 @@
                     <div class="mt-3 flex items-center gap-3 text-sm">
                         <button type="button" class="text-slate-600 underline-offset-4 hover:underline dark:text-slate-300" onclick='openMod({{ json_encode([
                             'name' => $g->name, 'name_en' => $g->name_en, 'kind' => $g->kind(), 'required' => $g->min_select > 0 ? '1' : '0', 'min_select' => $g->min_select ?: null, 'max_select' => $g->max_select, 'allow_qty' => $g->allow_qty ? '1' : '0', 'is_active' => $g->is_active ? '1' : '0',
-                            'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'image_url' => $o->imageUrl(), 'name' => $o->name, 'name_en' => $o->name_en, 'price' => (float) $o->price, 'is_default' => $o->is_default, 'product_id' => $o->product_id, 'quantity' => $o->product_id ? (float) $o->quantity : null, 'max_qty' => $o->max_qty])->values(),
+                            'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'item_id' => $o->item_id, 'own_image' => (bool) $o->image, 'image_url' => $o->imageUrl(), 'name' => $o->name, 'name_en' => $o->name_en, 'price' => (float) $o->price, 'is_default' => $o->is_default, 'product_id' => $o->product_id, 'quantity' => $o->product_id ? (float) $o->quantity : null, 'max_qty' => $o->max_qty])->values(),
                             'products' => $g->products->pluck('id')->values(),
                         ]) }}, "{{ route('restaurant.modifiers.update', $g) }}")'>{{ __('تعديل') }}</button>
                         <form method="POST" action="{{ route('restaurant.modifiers.destroy', $g) }}" onsubmit="return confirm(@js(__('حذف «:name»؟ لا تتأثر الفواتير السابقة.', ['name' => $g->name])))">@csrf @method('DELETE')<button class="text-rose-600 underline-offset-4 hover:underline">{{ __('حذف') }}</button></form>
@@ -97,13 +97,27 @@
     <script>
         const mDlg = document.getElementById('dlg-mod'), mOpts = document.getElementById('m-opts');
         // الخامات المخزنية التي يمكن أن يخصمها الخيار
+        // أصناف المتجر التي يمكن أن يكون الخيار أحدها (TAS-3647): يأخذ اسميها وصورتها، والسعر الإضافي يحدده التاجر
+        const mItems = {{ \Illuminate\Support\Js::from($items->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'name_en' => $p->name_en, 'price' => (float) $p->price, 'img' => $p->imageUrl()])->values()) }};
         const mParts = {{ \Illuminate\Support\Js::from($parts->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'unit' => \App\Models\Product::unitLabel($p->unit)])->values()) }};
         const mEsc = t => String(t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
         let mRow = 0;
         function mAddRow(o = {}) {
             const n = mRow++, div = document.createElement('div');
             div.className = 'rounded-lg border border-slate-200 p-2 dark:border-slate-700';
-            div.innerHTML = `<div class="flex items-center gap-2"><input type="hidden" name="options[${n}][id]" value="${o.id || ''}">
+            div.innerHTML = `<div class="mb-2 flex flex-wrap items-center gap-2 text-sm">
+                    <span class="shrink-0 text-xs text-slate-500">${__('الخيار')}</span>
+                    <div class="inline-flex shrink-0 rounded-lg border border-slate-200 p-0.5 text-xs dark:border-slate-700" role="group">
+                        <button type="button" data-src="manual" class="rounded-md px-2.5 py-1 aria-pressed:bg-slate-900 aria-pressed:text-white dark:aria-pressed:bg-white dark:aria-pressed:text-slate-900">${__('كتابة يدوية')}</button>
+                        <button type="button" data-src="item" class="rounded-md px-2.5 py-1 aria-pressed:bg-slate-900 aria-pressed:text-white dark:aria-pressed:bg-white dark:aria-pressed:text-slate-900">${__('صنف من المتجر')}</button>
+                    </div>
+                    <select name="options[${n}][item_id]" class="input hidden min-w-0 flex-1 !py-1 text-sm" aria-label="${__('صنف من المتجر')}">
+                        <option value="">${mItems.length ? __('— اختر الصنف —') : __('لا توجد أصناف')}</option>
+                        ${mItems.map(p => `<option value="${p.id}">${mEsc(p.name)} — ${(+p.price).toFixed(2)}</option>`).join('')}
+                    </select>
+                    <button type="button" data-item-price class="hidden shrink-0 text-xs text-slate-600 underline underline-offset-4 dark:text-slate-300"></button>
+                </div>
+                <div class="flex items-center gap-2"><input type="hidden" name="options[${n}][id]" value="${o.id || ''}">
                 <label class="relative grid h-10 w-10 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-lg border border-dashed border-slate-300 text-slate-400 hover:border-slate-500 dark:border-slate-600" title="${__('صورة الخيار (تظهر في المتجر)')}" data-opt-img>
                     ${o.image_url ? `<img src="${mEsc(o.image_url)}" alt="" class="h-full w-full object-cover">` : '<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-8 7"/></svg>'}
                     <input type="file" name="options[${n}][image]" accept="image/*" class="sr-only" aria-label="${__('صورة الخيار (تظهر في المتجر)')}">
@@ -133,6 +147,26 @@
             part.value = o.product_id || ''; qty.value = o.product_id && o.quantity ? +o.quantity : '';
             const sync = () => { qty.disabled = !part.value; qty.required = !!part.value; if (part.value && !qty.value) qty.value = 1; if (!part.value) qty.value = ''; div.querySelector('[data-unit-label]').textContent = part.selectedOptions[0]?.dataset.unit || ''; };
             part.addEventListener('change', sync); sync();
+            // المصدر: كتابة يدوية، أو صنف من المتجر يملأ الاسمين والصورة ويقفل الاسم (يتزامن مع الصنف بعد الحفظ)
+            const itemSel = div.querySelector('[name$="[item_id]"]'), nameIn = div.querySelector('[name$="[name]"]'), enIn = div.querySelector('[name$="[name_en]"]'), priceIn = div.querySelector('[name$="[price]"]'), useP = div.querySelector('[data-item-price]');
+            const src = on => {
+                div.querySelectorAll('[data-src]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.src === 'item') === on)));
+                itemSel.classList.toggle('hidden', !on); itemSel.required = on; if (!on) itemSel.value = '';
+                pick();
+            };
+            const pick = () => {
+                const it = mItems.find(p => p.id === +itemSel.value);
+                [nameIn, enIn].forEach(i => { i.readOnly = !!it; i.classList.toggle('opacity-60', !!it); });
+                if (it) { nameIn.value = it.name; enIn.value = it.name_en || ''; }
+                useP.classList.toggle('hidden', !it || !it.price);
+                if (it) useP.textContent = __('سعر الصنف :p').replace(':p', (+it.price).toFixed(2));
+                const box = div.querySelector('[data-opt-img]');
+                if (it && !o.own_image && !box.querySelector('[type=file]').files.length) { box.querySelector('img,svg,span')?.remove(); box.insertAdjacentHTML('afterbegin', it.img ? `<img src="${mEsc(it.img)}" alt="" class="h-full w-full object-cover">` : '<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-8 7"/></svg>'); }
+            };
+            div.querySelectorAll('[data-src]').forEach(b => b.addEventListener('click', () => src(b.dataset.src === 'item')));
+            itemSel.addEventListener('change', pick);
+            useP.addEventListener('click', () => { const it = mItems.find(p => p.id === +itemSel.value); if (it) priceIn.value = (+it.price).toFixed(2); });
+            itemSel.value = o.item_id || ''; src(!!o.item_id);
             // معاينة الصورة المختارة، والنقر المزدوج يزيل الحالية
             const img = div.querySelector('[data-opt-img]'), file = img.querySelector('[type=file]');
             file.addEventListener('change', () => { const f = file.files[0]; if (!f) return; img.querySelector('img,svg')?.remove(); img.insertAdjacentHTML('afterbegin', `<img src="${URL.createObjectURL(f)}" alt="" class="h-full w-full object-cover">`); img.querySelector('[name$="[remove_image]"]').value = '0'; });

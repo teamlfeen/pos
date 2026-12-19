@@ -1868,5 +1868,9 @@
     "اخترت :n من :max": ":n of :max chosen",
     "«:g»: اختر :min (اخترت :n).": "“:g”: choose :min (you chose :n).",
     "اختر :n": "Choose :n",
-    "بالعدد": "by quantity"
+    "بالعدد": "by quantity",
+    "كتابة يدوية": "Type manually",
+    "صنف من المتجر": "Store item",
+    "— اختر الصنف —": "— Choose the item —",
+    "سعر الصنف :p": "Item price :p"
 }

@@ -198,6 +198,12 @@ class ModifierQuantityTest extends TestCase
         $saved = $tool('save_modifier_group', $args);
         $this->assertFalse($saved['error']);
         $g = ModifierGroup::where('name', 'علبة 12')->firstOrFail();
+        // خيار من أصناف المتجر (TAS-3647): item بلا name، فيأخذ اسم الصنف، والمخزني يُخصم هو نفسه
+        $mixed = $tool('save_modifier_group', ['name' => 'من الأصناف', 'kind' => 'multiple', 'options' => [['item' => $this->dough->public_id], ['name' => 'كلاسيك']]]);
+        $this->assertFalse($mixed['error']);
+        $o = ModifierOption::whereHas('group', fn ($q) => $q->where('name', 'من الأصناف'))->where('item_id', $this->dough->id)->firstOrFail();
+        $this->assertSame(['عجينة ماربل', $this->dough->id], [$o->name, $o->product_id]);
+        $this->assertSame($this->dough->public_id, collect($tool('list_modifier_groups')['data'])->firstWhere('name', 'من الأصناف')['options'][0]['item']);
         $this->assertSame([12, 12, true], [$g->min_select, $g->max_select, $g->allow_qty]);
         $this->assertSame([null, 4], $g->options->pluck('max_qty')->all());
         $this->assertSame([$this->box->id], $g->products()->pluck('products.id')->all());

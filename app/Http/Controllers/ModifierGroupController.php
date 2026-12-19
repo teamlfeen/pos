@@ -26,6 +26,8 @@ class ModifierGroupController extends Controller
                 ->withCount(['products' => fn ($q) => $q->whereNull('products.parent_id')])->where('establishment_id', $est)->orderBy('sort')->orderBy('id')->get(),
             // الصنف ذو الأحجام يظهر بأبيه وحده، فالإضافات تُربط بالأب وتنطبق على كل أحجامه (TAS-3404)
             'products' => Product::linkable()->where(['establishment_id' => $est, 'is_active' => true, 'is_sellable' => true])->orderBy('name')->get(['id', 'public_id', 'name', 'category_id']),
+            // أصناف المتجر التي يمكن أن يكون الخيار أحدها (TAS-3647): باسميها وسعرها وصورتها
+            'items' => Product::query()->where(['establishment_id' => $est, 'is_active' => true, 'is_sellable' => true])->orderBy('name')->get(),
             // المكونات التي يخصمها الخيار من المخزون: الأصناف المخزنية (ومنها الخامات غير المعروضة للبيع)
             'parts' => Product::query()->where(['establishment_id' => $est, 'is_active' => true, 'type' => 'stock'])->orderBy('name')->get(['id', 'public_id', 'name', 'unit']),
             'categories' => Category::query()->where('establishment_id', $est)->orderBy('name')->pluck('name', 'id'),
@@ -80,6 +82,7 @@ class ModifierGroupController extends Controller
             'options.*.name_en' => ['nullable', 'string', 'max:80'],
             'options.*.price' => ['nullable', 'numeric', 'min:0', 'max:100000'],
             'options.*.is_default' => ['nullable', 'boolean'],
+            'options.*.item_id' => ['nullable', 'integer'],
             'options.*.product_id' => ['nullable', 'integer'],
             'options.*.quantity' => ['nullable', 'numeric', 'min:0', 'max:100000'],
             'options.*.max_qty' => ['nullable', 'integer', 'min:1', 'max:100'],
@@ -88,6 +91,24 @@ class ModifierGroupController extends Controller
             'products' => ['nullable', 'array'],
             'products.*' => ['integer'],
         ], [], ['name' => __('اسم المجموعة'), 'min_select' => __('الحد الأدنى'), 'max_select' => __('الحد الأقصى'), 'options' => __('الخيارات')]);
+        // خيار من أصناف المتجر (TAS-3647): صنف بيع فعّال من المنشأة نفسها، واسماه منه
+        $est = $request->user()->establishment_id;
+        $itemIds = array_filter(array_map(fn ($o) => (int) ($o['item_id'] ?? 0), $data['options']));
+        $items = $itemIds ? Product::query()->where(['establishment_id' => $est, 'is_sellable' => true])->whereIn('id', $itemIds)->get(['id', 'name', 'name_en', 'type'])->keyBy('id') : collect();
+        foreach ($data['options'] as &$o) {
+            if (empty($o['item_id'])) {
+                continue;
+            }
+            $item = $items->get((int) $o['item_id']) ?? throw ValidationException::withMessages(['options' => __('الصنف المختار للخيار غير موجود في أصناف المتجر.')]);
+            $o['name'] = mb_substr((string) $item->name, 0, 80);
+            $o['name_en'] = $item->name_en ? mb_substr($item->name_en, 0, 80) : null;
+            // صنف مخزني بلا خامة محددة: يُخصم هو نفسه، حبة عن كل وحدة مبيعة
+            if ($item->type === 'stock' && empty($o['product_id'])) {
+                $o['product_id'] = $item->id;
+                $o['quantity'] = 1;
+            }
+        }
+        unset($o);
         // الصفوف الفارغة تُهمل، ويلزم خيار واحد على الأقل
         $data['options'] = array_values(array_filter($data['options'], fn ($o) => trim((string) ($o['name'] ?? '')) !== ''));
         if (! $data['options']) {
@@ -127,7 +148,7 @@ class ModifierGroupController extends Controller
         $keep = [];
         foreach ($data['options'] as $n => $o) {
             $part = (int) ($o['product_id'] ?? 0) ?: null;
-            $row = ['name' => trim($o['name']), 'name_en' => trim((string) ($o['name_en'] ?? '')) ?: null, 'price' => round((float) ($o['price'] ?? 0), 2), 'product_id' => $part, 'quantity' => $part ? round((float) $o['quantity'], 4) : null,
+            $row = ['item_id' => (int) ($o['item_id'] ?? 0) ?: null, 'name' => trim($o['name']), 'name_en' => trim((string) ($o['name_en'] ?? '')) ?: null, 'price' => round((float) ($o['price'] ?? 0), 2), 'product_id' => $part, 'quantity' => $part ? round((float) $o['quantity'], 4) : null,
                 'max_qty' => $data['rules']['allow_qty'] && ! empty($o['max_qty']) ? (int) $o['max_qty'] : null,
                 'is_default' => ! empty($o['is_default']), 'sort' => $n + 1];
             $opt = ! empty($o['id']) ? $group->options()->find((int) $o['id']) : null;

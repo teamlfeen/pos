@@ -69,6 +69,10 @@ class Product extends Model
         static::saving(fn (Product $p) => $p->drug_key = \App\Services\Alternatives::drugKey($p->drug_ingredient, $p->drug_strength));
         // BUG-3571: تغيير التكلفة يعيد تقييم الكمية الموجودة، فيبقى حساب المخزون = الكمية × التكلفة (الشراء يحسبها في StockService)
         static::updated(function (Product $p) {
+            // خيارات الإضافات المأخوذة من هذا الصنف تحمل اسمه (TAS-3647)
+            if ($p->wasChanged(['name', 'name_en'])) {
+                ModifierOption::syncFromItem($p);
+            }
             // «غير متاح حاليًا» (TAS-3409): عند إتاحته يصل إشعار واحد لكل من ينتظره، من أي مكان أُتيح (الصفحة أو MCP أو موعد العودة)
             if ($p->wasChanged('unavailable_at') && $p->unavailable_at === null && $p->getOriginal('unavailable_at') !== null) {
                 \App\Jobs\NotifyBackInStock::dispatch($p->id)->afterCommit();
