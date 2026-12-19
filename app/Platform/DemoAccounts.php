@@ -274,7 +274,7 @@ class DemoAccounts
         }
         // المشتركون: بيع من نقطة البيع بفاتورة، ثم حالات للعرض
         $sales = app(SaleService::class);
-        foreach ([[0, 2], [1, 0], [2, 1], [3, 4], [4, 6]] as [$c, $pl]) {
+        foreach ([[0, 2], [1, 3], [2, 1], [3, 4], [4, 6]] as [$c, $pl]) { // سارة في باقة النساء
             $plan = $plans[$pl];
             $sales->create($register, ['party_id' => $customers[$c]->id, 'items' => [['product_id' => $plan->product_id, 'quantity' => 1]],
                 'payments' => [['method' => 'cash', 'amount' => (float) $plan->price]]], $owner);

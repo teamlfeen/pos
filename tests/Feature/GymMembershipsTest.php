@@ -552,6 +552,7 @@ class GymMembershipsTest extends TestCase
             $this->assertSame($m->ends_on->format('Y-m-d'), $m->logs->whereNotNull('ends_after')->first()->ends_after->format('Y-m-d'), $m->holderName());
         }
         $sara = GymMembership::where('establishment_id', $est->id)->get()->first(fn ($m) => $m->holderName() === 'سارة المالكي');
+        $this->assertSame('female', $sara->plan->gender);
         $times = $sara->checkins->pluck('created_at')->map->getTimestamp()->all();
         $this->assertGreaterThan(1, count($times));
         $this->assertSame($times, collect($times)->sortDesc()->values()->all());
