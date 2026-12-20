@@ -103,6 +103,7 @@ class TransferRequestService
         DB::transaction(function () use ($req, $user, $note) {
             $this->lockPending($req);
             $req->update(['status' => 'rejected', 'reviewed_by' => $user->id, 'reviewed_at' => now(), 'review_note' => $note]);
+            PurchaseRequestService::syncFromTransfers([$req->id], 'rejected', $note);
         });
         StaffUpdate::send($req->requester, $user, new StaffUpdate('transfer_request.rejected', 'رُفض طلب التحويل '.$req->number, 'السبب: '.$note.' — '.$user->name, 'transfer_request', $req->id, 'bad'));
 
@@ -114,6 +115,7 @@ class TransferRequestService
         DB::transaction(function () use ($req) {
             $this->lockPending($req);
             $req->update(['status' => 'cancelled']);
+            PurchaseRequestService::syncFromTransfers([$req->id], 'cancelled');
         });
 
         return $req;
@@ -128,8 +130,11 @@ class TransferRequestService
             default => null,
         };
         if ($status) {
-            TransferRequest::where('stock_transfer_id', $transfer->id)->where('status', 'sent')
+            $ids = TransferRequest::where('stock_transfer_id', $transfer->id)->where('status', 'sent')->pluck('id')->all();
+            TransferRequest::whereIn('id', $ids)
                 ->update(['status' => $status] + ($status === 'cancelled' ? ['review_note' => 'أُلغي التحويل '.$transfer->number.' قبل الاستلام'] : []));
+            // الطلب المسبق المرتبط (TAS-3661): وصل، أو يعود لمسؤول المشتريات
+            PurchaseRequestService::syncFromTransfers($ids, $status, $status === 'cancelled' ? __('أُلغي التحويل :number قبل الاستلام', ['number' => $transfer->number]) : null);
         }
     }
 

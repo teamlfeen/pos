@@ -3,11 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Models\CashRegister;
+use App\Models\FinancialAccount;
 use App\Models\Location;
+use App\Models\PaymentTerminal;
 use App\Models\Product;
 use App\Models\PurchaseRequest;
 use App\Services\PurchaseOrderService;
 use App\Services\PurchaseRequestService;
+use App\Support\Addons;
+use App\Support\SalesPolicy;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -74,10 +78,20 @@ class PurchaseRequestController extends Controller
     public function show(Request $request, PurchaseRequest $purchaseRequest): View
     {
         $this->own($request, $purchaseRequest);
-        $purchaseRequest->load('items.product', 'location.branch', 'requester:id,public_id,name', 'reviewer:id,public_id,name', 'purchaseOrder', 'party:id,public_id,name', 'register:id,public_id,name');
+        $purchaseRequest->load('items.product', 'location.branch', 'requester:id,public_id,name', 'reviewer:id,public_id,name', 'purchaseOrder', 'party:id,public_id,name', 'register:id,public_id,name', 'transferRequest.fromLocation.branch');
+
+        $reviewer = $request->user()->can('purchase');
 
         return view('purchase-requests.show', [
             'req' => $purchaseRequest,
+            // مواقع أخرى تكفي كمياتها الطلب (لـ«طلب من فرع»)، وعربون العميل
+            'sources' => $reviewer && in_array($purchaseRequest->status, ['pending', 'approved'], true) ? $this->service->sources($purchaseRequest) : collect(),
+            'deposits' => $purchaseRequest->forCustomer() ? $purchaseRequest->deposits()->get() : collect(),
+            'canDeposit' => $canDeposit = $purchaseRequest->forCustomer() && $purchaseRequest->party_id && ! in_array($purchaseRequest->status, ['delivered', 'rejected', 'cancelled'], true)
+                && Addons::on($request->user()->establishment, 'deposits') && ($request->user()->can('sell') || $request->user()->can('manage-cash')),
+            'payRegisters' => $canDeposit ? CashRegister::with('branch', 'openSession')->forUser($request->user())->where('is_active', true)->get() : collect(),
+            'terminals' => $canDeposit ? PaymentTerminal::whereIn('branch_id', $request->user()->branchIds())->where('is_active', true)->orderBy('name')->get() : collect(),
+            'accounts' => $canDeposit ? FinancialAccount::where('establishment_id', $request->user()->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->orderBy('name')->get() : collect(),
             'stock' => DB::table('stock_levels')->where('location_id', $purchaseRequest->location_id)->pluck('quantity', 'product_id'),
             'reviewer' => $request->user()->can('purchase'),
             // طلبات معتمدة أخرى لنفس الموقع تنجمع معه في أمر واحد
@@ -137,12 +151,34 @@ class PurchaseRequestController extends Controller
         $req = $this->service->submit([
             'location_id' => $register->location_id, 'cash_register_id' => $register->id,
             'items' => [['product_id' => $d['product_id'], 'unit_id' => $d['unit_id'] ?? null, 'quantity' => $d['quantity']]],
+            'route' => SalesPolicy::for($u->establishment)['preorder']['route'],
         ] + Arr::only($d, ['reason', 'party_id', 'customer_name', 'customer_phone', 'needed_by', 'notes']), $u, 'pos');
+        $req->load('transferRequest.fromLocation.branch');
+        $from = $req->transferRequest ? __('طُلب من «:location».', ['location' => $req->transferRequest->fromLocation->branch->name.' — '.$req->transferRequest->fromLocation->name]) : __('أُرسل إلى مسؤول المشتريات.');
 
-        return response()->json(['number' => $req->number, 'url' => route('purchase-requests.show', $req),
-            'message' => $req->forCustomer()
+        return response()->json(['number' => $req->number, 'url' => route('purchase-requests.show', $req), 'slip' => route('purchase-requests.slip', $req),
+            'customer' => $req->forCustomer(),
+            'message' => ($req->forCustomer()
                 ? __('سُجّل الطلب المسبق :number للعميل :name، وسيُبلَّغ عند وصول الصنف.', ['number' => $req->number, 'name' => $req->customer_name])
-                : __('سُجّل الطلب المسبق :number لتغذية المستودع.', ['number' => $req->number])], 201);
+                : __('سُجّل الطلب المسبق :number لتغذية المستودع.', ['number' => $req->number])).' '.$from], 201);
+    }
+
+    /** مسؤول المشتريات يوفّره من فرع فيه الكمية بطلب تحويل */
+    public function toBranch(Request $request, PurchaseRequest $purchaseRequest): RedirectResponse
+    {
+        $this->own($request, $purchaseRequest, true);
+        $d = $request->validate(['from_location_id' => ['required', 'integer']]);
+        $r = $this->service->toBranch($purchaseRequest, (int) $d['from_location_id'], $request->user());
+
+        return back()->with('status', __('أُرسل طلب التحويل :number إلى الفرع.', ['number' => $r->transferRequest->number]));
+    }
+
+    /** إيصال الطلب المسبق للعميل: رقم الطلب والصنف (يعطيه الكاشير للعميل، ولا يقبض منه شيئًا) */
+    public function slip(Request $request, PurchaseRequest $purchaseRequest): View
+    {
+        $this->own($request, $purchaseRequest, sell: true);
+
+        return view('purchase-requests.slip', ['req' => $purchaseRequest->load('items.product', 'branch', 'location'), 'est' => $request->user()->establishment]);
     }
 
     public function arrived(Request $request, PurchaseRequest $purchaseRequest): RedirectResponse

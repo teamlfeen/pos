@@ -7,6 +7,7 @@ use App\Models\Party;
 use App\Models\Product;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequest;
+use App\Models\TransferRequest;
 use App\Models\User;
 use App\Models\WalletPass;
 use App\Notifications\StaffUpdate;
@@ -45,6 +46,10 @@ class PurchaseRequestService
             foreach ($lines as $i => $l) {
                 $req->items()->create($l + ['sort' => $i]);
             }
+            // «من فرع فيه الكمية تلقائيًا» في سياسة التاجر: طلب تحويل فورًا، وإلا يبقى لمسؤول المشتريات
+            if (($d['route'] ?? null) === 'branch_first' && ($from = $this->sourceFor($req->load('items')))) {
+                $this->sendToBranch($req, $from, $user);
+            }
 
             return $req->load('items');
         });
@@ -67,7 +72,11 @@ class PurchaseRequestService
             throw ValidationException::withMessages(['customer_phone' => __('اكتب جوال العميل لنبلغه عند وصول الصنف.')]);
         }
 
-        return ['reason' => 'customer', 'party_id' => $party?->id, 'customer_name' => mb_substr($name, 0, 120), 'customer_phone' => mb_substr($phone, 0, 20)];
+        // العميل يُربط بسجله (الموجود بالجوال، وإلا جديد) ليُقبض عربونه عليه ويُخصم عند الاستلام في نقطة البيع
+        $party ??= Party::where('establishment_id', $user->establishment_id)->where('is_customer', true)->where('phone', $phone)->orderBy('id')->first()
+            ?? Party::create(['establishment_id' => $user->establishment_id, 'kind' => 'individual', 'is_customer' => true, 'name' => mb_substr($name, 0, 120), 'phone' => $phone, 'notes' => __('من طلب مسبق في نقطة البيع')]);
+
+        return ['reason' => 'customer', 'party_id' => $party->id, 'customer_name' => mb_substr($name, 0, 120), 'customer_phone' => mb_substr($phone, 0, 20)];
     }
 
     private function lines(int $estId, array $items): array
@@ -187,6 +196,80 @@ class PurchaseRequestService
     }
 
     /**
+     * المواقع الأخرى التي تكفي كمياتها المتاحة (الرصيد ناقص المحجوز) كل أصناف الطلب، الأكبر كمية أولًا.
+     *
+     * @return Collection<int, array{location:Location, available:float}>
+     */
+    public function sources(PurchaseRequest $req): Collection
+    {
+        $need = $req->items->filter(fn ($i) => $i->finalQuantity() > 0)->groupBy('product_id')->map(fn ($g) => $g->sum(fn ($i) => $i->finalQuantity() * (float) $i->unit_factor));
+        if ($need->isEmpty()) {
+            return collect();
+        }
+        $levels = DB::table('stock_levels')->whereIn('product_id', $need->keys())->where('location_id', '!=', $req->location_id)->get(['location_id', 'product_id', 'quantity'])->groupBy('location_id');
+
+        return Location::with('branch')->where('is_active', true)->whereIn('id', $levels->keys())
+            ->whereHas('branch', fn ($b) => $b->where('establishment_id', $req->establishment_id))->get()
+            ->map(function (Location $l) use ($levels, $need) {
+                $held = Reservations::reserved($l->id, $need->keys()->all());
+                $min = INF;
+                foreach ($need as $pid => $q) {
+                    $avail = (float) ($levels[$l->id]->firstWhere('product_id', $pid)?->quantity ?? 0) - (float) ($held[$pid] ?? 0);
+                    if ($avail + 0.0005 < $q) {
+                        return null;
+                    }
+                    $min = min($min, $avail);
+                }
+
+                return ['location' => $l, 'available' => round($min, 3)];
+            })->filter()->sortByDesc('available')->values();
+    }
+
+    private function sourceFor(PurchaseRequest $req): ?Location
+    {
+        return $this->sources($req)->first()['location'] ?? null;
+    }
+
+    /** مسؤول المشتريات يوفّره من فرع آخر بدل المورد: طلب تحويل إلى موقع الطلب */
+    public function toBranch(PurchaseRequest $req, int $fromLocationId, User $user): PurchaseRequest
+    {
+        return DB::transaction(function () use ($req, $fromLocationId, $user) {
+            $req = $this->locked($req, ['pending', 'approved']);
+            $from = $this->sources($req->load('items'))->firstWhere('location.id', $fromLocationId)['location']
+                ?? throw ValidationException::withMessages(['from_location_id' => __('الكمية غير متاحة في هذا الموقع الآن.')]);
+            $this->sendToBranch($req, $from, $user);
+
+            return $req->fresh('transferRequest');
+        });
+    }
+
+    private function sendToBranch(PurchaseRequest $req, Location $from, User $user): void
+    {
+        $tr = app(TransferRequestService::class)->submit([
+            'from_location_id' => $from->id, 'to_location_id' => $req->location_id, 'priority' => $req->priority, 'needed_by' => $req->needed_by?->toDateString(),
+            'notes' => trim(__('للطلب المسبق :number', ['number' => $req->number]).($req->forCustomer() ? ' — '.__('طلب العميل :name', ['name' => $req->customer_name]) : '').($req->notes ? '. '.$req->notes : '')),
+            'items' => $req->items->filter(fn ($i) => $i->finalQuantity() > 0)->map(fn ($i) => ['product_id' => $i->product_id, 'quantity' => round($i->finalQuantity() * (float) $i->unit_factor, 3), 'note' => $i->note])->values()->all(),
+        ], $user, $req->source === 'app' ? 'app' : 'web');
+        $req->update(['status' => 'transfer', 'transfer_request_id' => $tr->id] + ($req->reviewed_by ? [] : ['reviewed_by' => $user->id, 'reviewed_at' => now()]));
+    }
+
+    /**
+     * حالة طلب التحويل تنعكس على الطلب المسبق: الاستلام = «وصل»، والرفض أو إلغاء التحويل = يعود لمسؤول المشتريات ليوفّره من المورد أو فرع آخر.
+     */
+    public static function syncFromTransfers(array $transferRequestIds, string $status, ?string $note = null): void
+    {
+        $self = app(self::class);
+        foreach (PurchaseRequest::whereIn('transfer_request_id', $transferRequestIds)->where('status', 'transfer')->lockForUpdate()->get() as $r) {
+            if ($status === 'received') {
+                $self->markArrived($r, null);
+            } elseif (in_array($status, ['rejected', 'cancelled'], true)) {
+                $r->update(['status' => 'pending', 'transfer_request_id' => null, 'reviewed_by' => null, 'reviewed_at' => null,
+                    'review_note' => mb_substr(__('لم يُوفَّر من الفرع: :note', ['note' => $note ?: __(TransferRequest::STATUSES[$status])]), 0, 500)]);
+            }
+        }
+    }
+
+    /**
      * وصول البضاعة (TAS-3661): بعد استلام أمر الشراء تصير طلباته «وصل» حين اكتمل استلام كل أصنافها فيه،
      * فيُبلَّغ الطالب، ويُبلَّغ العميل مرة واحدة في طلب العميل. يُستدعى داخل معاملة الاستلام، والإبلاغ بعدها.
      */
@@ -207,7 +290,7 @@ class PurchaseRequestService
     public function arrived(PurchaseRequest $req, User $user): PurchaseRequest
     {
         return DB::transaction(function () use ($req, $user) {
-            $req = $this->locked($req, ['approved', 'ordered']);
+            $req = $this->locked($req, ['approved', 'ordered', 'transfer']);
             $this->markArrived($req, $user);
 
             return $req;

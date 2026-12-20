@@ -136,4 +136,104 @@ class PosPreorderTest extends TestCase
         $this->preorder(['reason' => 'restock'], 403);
         $this->actingAs($this->cashier)->get(route('pos', ['register' => $this->register->id]))->assertOk()->assertDontSee('id="preDlg"', false);
     }
+
+    /** موقع آخر في المنشأة فيه كمية من الصنف */
+    private function otherStock(float $qty = 10): \App\Models\Location
+    {
+        $loc = \App\Models\Location::where('is_active', true)->where('id', '!=', $this->register->location_id)
+            ->whereHas('branch', fn ($b) => $b->where('establishment_id', $this->cashier->establishment_id))->orderBy('id')->first();
+        // لا كمية في غيره (بيانات التجربة فيها أرصدة)
+        \Illuminate\Support\Facades\DB::table('stock_levels')->where('product_id', $this->p->id)->where('location_id', '!=', $this->register->location_id)->update(['quantity' => 0]);
+        \Illuminate\Support\Facades\DB::table('stock_levels')->updateOrInsert(['location_id' => $loc->id, 'product_id' => $this->p->id], ['quantity' => $qty]);
+
+        return $loc;
+    }
+
+    private function policy(string $route): void
+    {
+        $est = $this->owner->establishment;
+        $est->update(['settings' => array_replace_recursive($est->settings ?? [], ['policies' => ['preorder' => ['route' => $route]]])]);
+        $this->cashier->unsetRelation('establishment');
+    }
+
+    public function test_walk_in_customer_gets_a_customer_record_a_slip_and_a_deposit_taken_by_accounting(): void
+    {
+        $res = $this->preorder(['reason' => 'customer', 'customer_name' => 'ريم', 'customer_phone' => '0557778888']);
+        $req = PurchaseRequest::latest('id')->first();
+        $this->assertNotNull($req->party_id);
+        $this->assertSame(['ريم', true], [$req->party->name, (bool) $req->party->is_customer]);
+        $res->assertJsonPath('customer', true)->assertJsonPath('slip', route('purchase-requests.slip', $req));
+
+        // طلب آخر بالجوال نفسه يستعمل السجل نفسه
+        $this->preorder(['reason' => 'customer', 'customer_name' => 'ريم', 'customer_phone' => '0557778888']);
+        $this->assertSame($req->party_id, PurchaseRequest::latest('id')->first()->party_id);
+
+        // الإيصال برقم الطلب، بلا مبالغ
+        $this->get(route('purchase-requests.slip', $req))->assertOk()->assertSee($req->number)->assertSee('ريم')->assertSee('إيصال طلب مسبق');
+
+        // العربون يقبضه من يملك الصلاحية على سجل العميل، ويظهر في الطلب
+        $register = CashRegister::forUser($this->owner)->whereHas('openSession')->first() ?? $this->register;
+        $this->actingAs($this->owner)->post(route('deposits.store'), [
+            'party_id' => $req->party_id, 'purchase_request_id' => $req->id, 'amount' => 50, 'purpose' => 'طلب مسبق', 'method' => 'cash', 'cash_register_id' => $register->id,
+        ])->assertRedirect(route('purchase-requests.show', $req));
+        $this->assertEquals(50, $req->deposits()->sum('amount'));
+        $this->assertEquals(50, \App\Models\CustomerDeposit::where(['party_id' => $req->party_id, 'status' => 'open'])->sum('amount'));
+        $this->get(route('purchase-requests.show', $req))->assertOk()->assertSee('قبض عربون')->assertSee('50.00');
+    }
+
+    public function test_branch_first_policy_requests_it_from_the_branch_with_stock_and_receiving_the_transfer_marks_it_arrived(): void
+    {
+        $this->policy('branch_first');
+        $from = $this->otherStock(10);
+        $res = $this->preorder(['reason' => 'customer', 'customer_name' => 'سعد', 'customer_phone' => '0551234567']);
+        $req = PurchaseRequest::with('transferRequest')->latest('id')->first();
+        $this->assertSame('transfer', $req->status);
+        $this->assertSame([$from->id, $req->location_id, 'pending'], [$req->transferRequest->from_location_id, $req->transferRequest->to_location_id, $req->transferRequest->status]);
+        $this->assertStringContainsString($from->name, $res->json('message'));
+
+        $transfer = app(\App\Services\TransferRequestService::class)->dispatch($req->transferRequest, $this->owner);
+        $this->assertSame('transfer', $req->fresh()->status);
+        app(\App\Services\StockTransferService::class)->receive($transfer, [], null, $this->owner);
+        $req->refresh();
+        $this->assertSame('received', $req->status);
+        $this->assertNotNull($req->customer_notified_at);
+        $this->assertSame(1, MessageLog::where('kind', 'preorder_ready')->count());
+    }
+
+    public function test_without_stock_elsewhere_it_goes_to_purchasing_and_a_rejected_transfer_returns_it_there(): void
+    {
+        $this->policy('branch_first');
+        $this->otherStock(0);
+        $this->preorder(['reason' => 'restock']);
+        $this->assertSame(['pending', null], [PurchaseRequest::latest('id')->first()->status, PurchaseRequest::latest('id')->first()->transfer_request_id]);
+
+        // المسؤول يختار فرعًا فيه الكمية من صفحة الطلب
+        $this->policy('purchasing');
+        $from = $this->otherStock(10);
+        $this->preorder(['reason' => 'restock']);
+        $req = PurchaseRequest::latest('id')->first();
+        $this->assertSame('pending', $req->status);
+        $this->actingAs($this->owner)->get(route('purchase-requests.show', $req))->assertOk()->assertSee('متوفر في فرع آخر')->assertSee($from->name);
+        $this->post(route('purchase-requests.to-branch', $req), ['from_location_id' => $from->id])->assertRedirect()->assertSessionHasNoErrors();
+        $req->refresh();
+        $this->assertSame('transfer', $req->status);
+
+        // الفرع يرفض ← يعود الطلب لمسؤول المشتريات بالسبب
+        app(\App\Services\TransferRequestService::class)->reject($req->transferRequest, $this->owner, 'محجوز لعميل');
+        $req->refresh();
+        $this->assertSame(['pending', null], [$req->status, $req->transfer_request_id]);
+        $this->assertStringContainsString('محجوز لعميل', $req->review_note);
+
+        // موقع لا تكفي كميته مرفوض
+        \Illuminate\Support\Facades\DB::table('stock_levels')->where(['location_id' => $from->id, 'product_id' => $this->p->id])->update(['quantity' => 1]);
+        $this->post(route('purchase-requests.to-branch', $req), ['from_location_id' => $from->id])->assertSessionHasErrors('from_location_id');
+    }
+
+    public function test_owner_sets_the_preorder_source_in_sales_policies(): void
+    {
+        $this->actingAs($this->owner)->get(route('sales-policies.index'))->assertOk()->assertSee('الطلب المسبق')->assertSee('يقرر مسؤول المشتريات: من المورد أو من فرع');
+        $this->put(route('sales-policies.update', 'preorder'), ['route' => 'branch_first'])->assertRedirect();
+        $this->assertSame('branch_first', \App\Support\SalesPolicy::for($this->owner->establishment->fresh())['preorder']['route']);
+        $this->put(route('sales-policies.update', 'preorder'), ['route' => 'x'])->assertSessionHasErrors('route');
+    }
 }

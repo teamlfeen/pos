@@ -11,7 +11,7 @@
     $edit = fn (string $dlg, array $values, string $url) => $isOwner ? '<button type="button" class="btn btn-ghost shrink-0 whitespace-nowrap !px-3 !py-1 text-sm" onclick=\'openForm('.e(json_encode($dlg)).', '.e(json_encode($values)).', '.e(json_encode($url)).')\'>'.e(__('تعديل')).'</button>' : '';
     $sections = array_filter([
         'rules' => __('قواعد البيع'), 'scale' => $scaleOn ? __('الميزان') : null, 'discount' => __('الخصم'), 'returns' => __('المرتجع والاستبدال'),
-        'rounding' => __('التقريب'), 'pos' => __('الدفع في نقطة البيع'), 'warranty' => __('الضمان'), 'terms' => __('شروط الفاتورة'), 'store' => __('سياسات المتجر'),
+        'rounding' => __('التقريب'), 'pos' => __('الدفع في نقطة البيع'), 'warranty' => __('الضمان'), 'preorder' => __('الطلب المسبق'), 'terms' => __('شروط الفاتورة'), 'store' => __('سياسات المتجر'),
     ]);
 @endphp
 <x-layouts.app :title="__('البيع والسياسات')">
@@ -116,6 +116,15 @@
                 <p class="mt-1 text-xs text-slate-500">{{ __('على الحساب دين على العميل بتاريخ استحقاق يُتابَع في «أعمار الديون». أما تابي وتمارا فتحوّلان المبلغ إليك، فالذمة عليهما لا على العميل.') }}</p>
             </section>
 
+            {{-- الطلب المسبق من نقطة البيع (TAS-3661) --}}
+            <section id="preorder" class="card scroll-mt-20" data-policy="preorder">
+                <div class="mb-3 flex items-center justify-between gap-2"><h2 class="text-lg font-bold">{{ __('الطلب المسبق') }}</h2><div class="flex shrink-0 gap-2"><a href="{{ route('purchase-requests.index', ['tab' => 'customer']) }}" class="btn btn-ghost shrink-0 whitespace-nowrap !px-3 !py-1 text-sm">{{ __('طلبات العملاء') }}</a>{!! $edit('dlg-preorder', $policy['preorder'], route('sales-policies.update', 'preorder')) !!}</div></div>
+                <dl class="space-y-2 text-sm">
+                    {!! $row(__('مصدر الصنف'), __(SalesPolicy::PREORDER_ROUTES[$policy['preorder']['route']])) !!}
+                </dl>
+                <p class="mt-2 text-xs text-slate-500">{{ __('حين لا يتوفر الصنف يسجّل الكاشير طلبًا مسبقًا للعميل أو لتغذية المستودع، ويعطي العميل إيصالًا برقم الطلب. والعربون يقبضه من يملك صلاحية القبض من صفحة الطلب، ويُخصم عند الاستلام في نقطة البيع.') }}</p>
+            </section>
+
             {{-- الضمان --}}
             <section id="warranty" class="card scroll-mt-20" data-policy="warranty">
                 <div class="mb-3 flex items-center justify-between gap-2"><h2 class="text-lg font-bold">{{ __('الضمان') }}</h2><div class="flex shrink-0 gap-2">@if ($warrantyOn)<a href="{{ route('warranty.index') }}" class="btn btn-ghost shrink-0 whitespace-nowrap !px-3 !py-1 text-sm">{{ __('الضمانات') }}</a>@endif{!! $edit('dlg-warranty', $policy['warranty'], route('sales-policies.update', 'warranty')) !!}</div></div>
@@ -195,6 +204,14 @@
         <label class="fd-check sm:col-span-2"><input type="hidden" name="print" value="0"><input type="checkbox" name="print" value="1"><span><span class="block font-medium">{{ __('طباعة السياسة على الفاتورة') }}</span><span class="text-xs text-slate-500">{{ __('تُضاف بندًا في آخر شروط الفاتورة') }}</span></span></label>
     </x-form-dialog>
 
+    <x-form-dialog id="dlg-preorder" :label="__('الطلب المسبق')" :action="route('sales-policies.update', 'preorder')" :hint="__('من أين يُوفَّر الصنف الذي يطلبه الكاشير لعميل أو للمستودع.')">
+        <fieldset class="grid gap-2 sm:col-span-2">
+            <legend class="label">{{ __('مصدر الصنف') }}</legend>
+            @foreach (SalesPolicy::PREORDER_ROUTES as $k => $l)
+                <label class="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-200 p-3 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white"><input type="radio" name="route" value="{{ $k }}" class="mt-0.5" required><span><b class="block">{{ __($l) }}</b><span class="text-xs text-slate-500">{{ __(['purchasing' => 'يصل الطلب مسؤولَ المشتريات، فيطلبه من المورد بأمر شراء، أو من فرع آخر بطلب تحويل.', 'branch_first' => 'يُرسل طلب تحويل فورًا إلى الفرع الذي فيه أكبر كمية متاحة، وإن لم تتوفر في أي فرع وصل مسؤولَ المشتريات.'][$k]) }}</span></span></label>
+            @endforeach
+        </fieldset>
+    </x-form-dialog>
     <x-form-dialog id="dlg-warranty" :label="__('الضمان')" :action="route('sales-policies.update', 'warranty')" :hint="__('حين يرجع العميل بجهاز تعطل وضمانه سارٍ، فيُصلَح أو يُستبدل.')">
         <fieldset class="grid gap-2 sm:col-span-2">
             <legend class="label">{{ __('مدة الضمان بعد المطالبة') }}</legend>

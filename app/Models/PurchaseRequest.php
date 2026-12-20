@@ -12,9 +12,9 @@ class PurchaseRequest extends Model
 {
     use HasPublicId;
 
-    public const STATUSES = ['pending' => 'بانتظار الاعتماد', 'approved' => 'معتمد', 'ordered' => 'تم الطلب من المورد', 'received' => 'وصل', 'delivered' => 'سُلّم للعميل', 'rejected' => 'مرفوض', 'cancelled' => 'ملغي'];
+    public const STATUSES = ['pending' => 'بانتظار الاعتماد', 'approved' => 'معتمد', 'ordered' => 'تم الطلب من المورد', 'transfer' => 'طُلب من فرع', 'received' => 'وصل', 'delivered' => 'سُلّم للعميل', 'rejected' => 'مرفوض', 'cancelled' => 'ملغي'];
 
-    public const TONES = ['pending' => 'badge-warn', 'approved' => 'badge-good', 'ordered' => '', 'received' => 'badge-good', 'delivered' => '', 'rejected' => 'badge-bad', 'cancelled' => ''];
+    public const TONES = ['pending' => 'badge-warn', 'approved' => 'badge-good', 'ordered' => '', 'transfer' => '', 'received' => 'badge-good', 'delivered' => '', 'rejected' => 'badge-bad', 'cancelled' => ''];
 
     /** سبب الطلب (TAS-3661): تغذية المستودع، أو طلب عميل من نقطة البيع يُبلَّغ عند الوصول */
     public const REASONS = ['restock' => 'تغذية المستودع', 'customer' => 'طلب عميل'];
@@ -34,6 +34,16 @@ class PurchaseRequest extends Model
     public function party(): BelongsTo
     {
         return $this->belongsTo(Party::class);
+    }
+
+    public function transferRequest(): BelongsTo
+    {
+        return $this->belongsTo(TransferRequest::class);
+    }
+
+    public function deposits(): HasMany
+    {
+        return $this->hasMany(CustomerDeposit::class);
     }
 
     public function register(): BelongsTo

@@ -1704,6 +1704,8 @@ Route::middleware('auth')->group(function () {
         Route::post('/{purchaseRequest}/approve', 'approve')->name('approve');
         Route::post('/{purchaseRequest}/reject', 'reject')->name('reject');
         Route::post('/{purchaseRequest}/cancel', 'cancel')->name('cancel');
+        Route::get('/{purchaseRequest}/slip', 'slip')->name('slip');
+        Route::post('/{purchaseRequest}/to-branch', 'toBranch')->name('to-branch');
         Route::post('/{purchaseRequest}/arrived', 'arrived')->name('arrived');
         Route::post('/{purchaseRequest}/delivered', 'delivered')->name('delivered');
         Route::post('/{purchaseRequest}/notify', 'notify')->middleware('throttle:10,1')->name('notify');
@@ -2196,7 +2198,7 @@ Route::middleware('auth')->group(function () {
         Route::put('/establishment/domain/{domain}/redirect', [DomainController::class, 'redirect'])->name('manage.domain.redirect');
         Route::delete('/establishment/domain/{domain}', [DomainController::class, 'destroy'])->name('manage.domain.destroy');
         Route::get('/sales-policies', [SalesPolicyController::class, 'index'])->middleware('can:settings')->name('sales-policies.index');
-        Route::put('/sales-policies/{section}', [SalesPolicyController::class, 'update'])->whereIn('section', ['discount', 'returns', 'rounding', 'pos', 'warranty', 'store'])->name('sales-policies.update');
+        Route::put('/sales-policies/{section}', [SalesPolicyController::class, 'update'])->whereIn('section', ['discount', 'returns', 'rounding', 'pos', 'warranty', 'preorder', 'store'])->name('sales-policies.update');
         Route::put('/activities/{mode}', [ManageController::class, 'activityMode'])->whereIn('mode', ['retail', 'restaurant'])->name('manage.activity-mode');
         Route::post('/activity-access/requests', [ActivityAccessController::class, 'request'])->middleware('throttle:10,1')->name('activity-access.request');
         Route::post('/activity-access/changes', [ActivityAccessController::class, 'change'])->middleware('throttle:10,1')->name('activity-access.change');

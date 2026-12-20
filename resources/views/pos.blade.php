@@ -892,6 +892,17 @@
                 <button id="preSave" class="btn btn-primary">{{ __('تسجيل الطلب المسبق') }}</button>
             </div>
         </form>
+        {{-- بعد التسجيل: رقم الطلب للعميل وإيصاله، فلا يقبض الكاشير شيئًا --}}
+        <div id="preDone" class="hidden p-6 text-center">
+            <div class="mx-auto grid size-12 place-items-center rounded-full bg-slate-900 text-xl text-white dark:bg-white dark:text-slate-900" aria-hidden="true">✓</div>
+            <p class="mt-3 text-sm text-slate-500">{{ __('رقم الطلب المسبق') }}</p>
+            <p id="preNum" class="text-3xl font-bold tabular-nums" dir="ltr"></p>
+            <p id="preMsg" class="mx-auto mt-2 max-w-md text-sm"></p>
+            <div class="mt-5 flex flex-wrap justify-center gap-2">
+                <button type="button" id="preSlip" class="btn btn-primary">{{ __('طباعة إيصال العميل') }}</button>
+                <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('تم') }}</button>
+            </div>
+        </div>
     </dialog>
     @endif
 
@@ -4563,7 +4574,7 @@
         }
         function preorder(p = null) {
             if (!PREORD) return;
-            preP = null; $('preForm').reset(); $('prePick').classList.add('hidden'); $('preHits').classList.add('hidden'); $('preUnit').innerHTML = '';
+            preP = null; $('preForm').reset(); $('preForm').classList.remove('hidden'); $('preDone').classList.add('hidden'); $('prePick').classList.add('hidden'); $('preHits').classList.add('hidden'); $('preUnit').innerHTML = '';
             document.querySelectorAll('[data-pre-err]').forEach(e => e.textContent = '');
             const o = $('party').selectedOptions[0];
             $('prePhone').value = o?.value ? (o.dataset.phone || '') : '';
@@ -4602,7 +4613,10 @@
                         return;
                     }
                     if (!r.ok) return flash(j.message || __('تعذّر تسجيل الطلب المسبق.'), 'error');
-                    $('preDlg').close(); flash(j.message, 'success');
+                    $('preForm').classList.add('hidden'); $('preDone').classList.remove('hidden');
+                    $('preNum').textContent = j.number; $('preMsg').textContent = j.message;
+                    $('preSlip').classList.toggle('hidden', !j.customer); $('preSlip').onclick = () => window.printDialog ? window.printDialog.open(j.slip) : window.open(j.slip);
+                    (j.customer ? $('preSlip') : $('preDone').querySelector('.btn-ghost')).focus();
                 } catch { flash(__('تعذّر تسجيل الطلب المسبق.'), 'error'); } finally { $('preSave').disabled = false; }
             });
             $('preDlg').addEventListener('close', () => focusScan());

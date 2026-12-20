@@ -29,6 +29,12 @@ class SalesPolicy
      * مدة الضمان بعد مطالبة ضمان (TAS-3447): ask = يختار الموظف عند كل مطالبة،
      * وrestart = ضمان جديد كامل من تاريخ المطالبة دائمًا، وcontinue = إكمال المدة المتبقية دائمًا.
      */
+    /** مصدر الطلب المسبق من نقطة البيع (TAS-3661): كل تاجر وطريقته */
+    public const PREORDER_ROUTES = [
+        'purchasing' => 'يقرر مسؤول المشتريات: من المورد أو من فرع',
+        'branch_first' => 'من فرع فيه الكمية تلقائيًا، وإلا إلى مسؤول المشتريات',
+    ];
+
     public const WARRANTY_CLAIM_TERMS = [
         'ask' => 'يختار الموظف عند كل مطالبة',
         'restart' => 'ضمان جديد من تاريخ المطالبة',
@@ -64,6 +70,7 @@ class SalesPolicy
             'rounding' => ['fraction' => (bool) ($p['rounding']['fraction'] ?? true)],
             'pos' => self::pos($p['pos'] ?? []),
             'warranty' => ['claim_term' => isset(self::WARRANTY_CLAIM_TERMS[$p['warranty']['claim_term'] ?? '']) ? $p['warranty']['claim_term'] : 'ask'],
+            'preorder' => ['route' => isset(self::PREORDER_ROUTES[$p['preorder']['route'] ?? '']) ? $p['preorder']['route'] : 'purchasing'],
             'store' => ['show' => (bool) ($p['store']['show'] ?? true)] + collect(self::STORE_TEXTS)->map(fn ($l, $k) => $text($p['store'][$k] ?? null))->all(),
         ];
         if ($raw) {
