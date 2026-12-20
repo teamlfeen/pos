@@ -176,12 +176,47 @@
                         ${x.kind === 'order' ? `<button type="button" data-rq-no="${x.id}" class="btn btn-ghost !py-1.5 text-sm">${__('رفض')}</button>` : ''}
                     </div></div>`).join('');
             }
+            // رفض طلب المنيو (طلب حسن، TAS-3657): نافذة تطلب السبب ثم تأكيدًا صريحًا، فلا يُرفض طلب بضغطة خاطئة، ويرى الضيف السبب
+            const REJECT_WHY = [__('نفدت بعض الأصناف'), __('المطعم مشغول الآن'), __('خارج منطقة التوصيل'), __('خارج ساعات العمل')];
+            function askReason(x) {
+                return new Promise(done => {
+                    const d = document.createElement('dialog');
+                    d.className = 'w-[min(28rem,calc(100vw-2rem))] rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-black/50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100';
+                    d.setAttribute('data-reject-dlg', '');
+                    d.innerHTML = `<form method="dialog" class="flex max-h-[85dvh] flex-col">
+                        <div class="border-b border-slate-200 px-4 py-3 dark:border-slate-800"><b class="block">${esc(__('رفض طلب «:t»').replace(':t', x.table))}</b>
+                            <span class="mt-0.5 block text-xs text-slate-500">${esc(x.paid ? __('يُرد المبلغ إلى وسيلة الدفع نفسها، ويرى الضيف سبب الرفض.') : __('يرى الضيف سبب الرفض في حالة طلبه.'))}</span></div>
+                        <div class="space-y-2 overflow-y-auto px-4 py-3">
+                            <p class="text-sm font-semibold">${esc(__('سبب الرفض'))}</p>
+                            ${REJECT_WHY.map((w, i) => `<label class="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white"><input type="radio" name="why" value="${esc(w)}"> ${esc(w)}</label>`).join('')}
+                            <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white"><input type="radio" name="why" value=""> ${esc(__('سبب آخر'))}</label>
+                            <input name="other" class="input hidden" maxlength="200" placeholder="${esc(__('اكتب السبب'))}" data-reject-other>
+                            <p class="hidden text-sm text-rose-600" data-reject-err>${esc(__('اختر سبب الرفض أو اكتبه.'))}</p>
+                        </div>
+                        <div class="flex gap-2 border-t border-slate-200 px-4 py-3 dark:border-slate-800">
+                            <button type="submit" value="ok" class="btn flex-1 !bg-rose-600 !text-white hover:!bg-rose-700" data-reject-confirm>${esc(__('تأكيد الرفض'))}</button>
+                            <button type="submit" value="cancel" class="btn btn-ghost" formnovalidate>${esc(__('تراجع'))}</button></div></form>`;
+                    document.body.append(d);
+                    const f = d.querySelector('form'), other = f.other;
+                    f.addEventListener('change', () => { const on = f.querySelector('[name=why]:checked')?.value === ''; other.classList.toggle('hidden', !on); if (on) other.focus(); });
+                    f.addEventListener('submit', e => {
+                        if (e.submitter?.value !== 'ok') return;
+                        const pick = f.querySelector('[name=why]:checked'), why = pick ? (pick.value || other.value.trim()) : '';
+                        if (!why) { e.preventDefault(); f.querySelector('[data-reject-err]').classList.remove('hidden'); return; }
+                        d.dataset.why = why;
+                    });
+                    d.addEventListener('close', () => { done(d.returnValue === 'ok' ? d.dataset.why || null : null); d.remove(); });
+                    d.showModal();
+                });
+            }
             async function handleReq(id, ok) {
                 const x = (data.requests || []).find(r => r.id === id);
-                if (!x || (!ok && !confirm((x.paid ? __('رفض طلب «:t» المدفوع؟ يُرد المبلغ إلى وسيلة الدفع نفسها، ويظهر للضيف أن المطعم اعتذر عنه.') : __('رفض طلب «:t»؟ يظهر للضيف أن المطعم اعتذر عنه.')).replace(':t', x.table)))) return;
+                if (!x) return;
+                const reason = ok ? null : await askReason(x);
+                if (!ok && !reason) return;
                 document.querySelectorAll(`[data-rq-ok="${id}"],[data-rq-no="${id}"]`).forEach(b => b.disabled = true);
                 try {
-                    const r = await fetch(ok ? x.accept_url : x.reject_url, {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf}, body: JSON.stringify({register})});
+                    const r = await fetch(ok ? x.accept_url : x.reject_url, {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf}, body: JSON.stringify(ok ? {register} : {register, reason})});
                     const d = await r.json().catch(() => ({}));
                     if (!r.ok) throw new Error(d.errors ? Object.values(d.errors).flat()[0] : (d.message || __('تعذّر الحفظ.')));
                     if (d.order) {

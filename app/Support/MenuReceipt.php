@@ -28,6 +28,7 @@ class MenuReceipt
             $r->status === 'rejected' && ! $r->handled_by && $r->pay_request_id => ['rejected', __('لم يكتمل الدفع')],
             // رفض العميل اقتراح المطعم فأُلغي الطلب (TAS-3403): الإلغاء منه لا من المطعم
             ($r->status === 'rejected' || $o?->status === 'cancelled') && MenuOrderChanges::cancelledByCustomer($r) => ['rejected', __('أُلغي الطلب برفضك التعديل')],
+            $r->status === 'rejected' && filled($r->contact['reject_reason'] ?? null) => ['rejected', __('اعتذر المطعم عن الطلب: :reason', ['reason' => $r->contact['reject_reason']])],
             $r->status === 'rejected' || $o?->status === 'cancelled' => ['rejected', __('اعتذر المطعم عن الطلب')],
             $o?->status === 'paid' => ['paid', __('مدفوع ومكتمل')],
             $ready => ['ready', match ($r->service) {

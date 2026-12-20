@@ -21961,5 +21961,6 @@
     "انتهت مهلة طلب الربط أو استُخدم من جهاز آخر. اضغط «ربط من جديد» واكتب الكود مرة أخرى.": "The link request timed out or was used by another device. Press “Link again” and enter the code again.",
     "تسليم عن بُعد بلا استلام ولا توصيل: يتابع المتجر طلبك بعد تأكيد الدفع": "Delivered remotely, no pickup or delivery: the store follows up on your order once payment is confirmed",
     "خدمة تُنفَّذ عن بُعد: بلا شحن ولا استلام من الفرع، ويسلّمك المتجر العمل في صفحة الطلب.": "A service done remotely: no shipping or branch pickup, and the store delivers the work on the order page.",
-    "طلباتك السابقة (:n)": "Your past orders (:n)"
+    "طلباتك السابقة (:n)": "Your past orders (:n)",
+    "اعتذر المطعم عن الطلب: :reason": "The restaurant declined the order: :reason"
 }

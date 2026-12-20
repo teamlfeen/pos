@@ -351,10 +351,13 @@ class TableRequests
             ($c['point'] ?? null) ? __('نقطة الاستلام: :p', ['p' => $c['point']]) : null, ($c['zone'] ?? null) ? __('المنطقة: :z', ['z' => $c['zone']]) : null])->filter()->implode(' — ') ?: null;
     }
 
-    public function reject(TableRequest $req, User $user, CashRegister $register): void
+    public function reject(TableRequest $req, User $user, CashRegister $register, ?string $reason = null): void
     {
-        DB::transaction(function () use ($req, $register, $user) {
+        DB::transaction(function () use ($req, $register, $user, $reason) {
             $req = $this->pending($req, $register);
+            if (filled($reason = trim((string) $reason))) {
+                $req->contact = [...(array) $req->contact, 'reject_reason' => $reason]; // يراه الضيف في حالة طلبه (TAS-3657)
+            }
             $this->close($req, 'rejected', $user);
             // المدفوع إلكترونيًا (TAS-3389): يُرد المبلغ إلى الوسيلة نفسها
             app(MenuPayments::class)->refund($req, __('اعتذر المطعم عن طلب المنيو :ref', ['ref' => MenuReceipt::ref($req)]));

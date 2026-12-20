@@ -203,8 +203,12 @@ class MenuPaymentsTest extends TestCase
         $req = TableRequest::sole();
         $this->assertSame('70.00', PayRequest::sole()->amount); // رسوم التوصيل مع الأصناف
         $p = $this->payByCard(PayRequest::sole());
-        $this->actingAs($this->owner)->postJson(route('restaurant.requests.reject', $req), ['register' => $this->register->id])->assertOk();
+        // TAS-3657: لا رفض بلا سبب، والسبب يظهر للضيف في حالة طلبه
+        $this->actingAs($this->owner)->postJson(route('restaurant.requests.reject', $req), ['register' => $this->register->id])->assertStatus(422)->assertJsonValidationErrors('reason');
+        $this->assertSame(0.0, (float) $p->fresh()->refunded_amount);
+        $this->postJson(route('restaurant.requests.reject', $req), ['register' => $this->register->id, 'reason' => 'نفدت بعض الأصناف'])->assertOk();
         $this->assertSame('rejected', $req->fresh()->status);
+        $this->assertSame(['rejected', 'اعتذر المطعم عن الطلب: نفدت بعض الأصناف'], \App\Support\MenuReceipt::state($req->fresh(), false));
         $this->assertEqualsWithDelta(70, (float) $p->fresh()->refunded_amount, 0.001);
         $this->assertSame(0, Invoice::where('establishment_id', $this->owner->establishment_id)->where('total', 70)->count());
     }

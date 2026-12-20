@@ -133,7 +133,7 @@ class RestaurantModeTest extends TestCase
     public function test_pos_and_menu_switch_to_restaurant_mode_only_for_restaurant_branches(): void
     {
         $this->actingAs($this->owner)->get(route('pos', ['register' => $this->register->id]))->assertOk()
-            ->assertSee('rTablesDlg', false)->assertSee('إرسال للمطبخ')->assertSee('orders?register='.$this->register->id, false);
+            ->assertSee('rTablesDlg', false)->assertSee('إرسال للمطبخ')->assertSee('function askReason(x)', false)->assertSee('تأكيد الرفض')->assertSee('orders?register='.$this->register->id, false);
         $this->actingAs($this->owner)->get(route('dashboard'))->assertSee(route('kitchen.index'), false);
 
         // متجر التجزئة في السيدر (كل الإضافات مفعّلة) لا يتغير

@@ -1872,5 +1872,17 @@
     "كتابة يدوية": "Type manually",
     "صنف من المتجر": "Store item",
     "— اختر الصنف —": "— Choose the item —",
-    "سعر الصنف :p": "Item price :p"
+    "سعر الصنف :p": "Item price :p",
+    "نفدت بعض الأصناف": "Some items ran out",
+    "المطعم مشغول الآن": "The restaurant is busy right now",
+    "خارج منطقة التوصيل": "Outside the delivery area",
+    "خارج ساعات العمل": "Outside working hours",
+    "رفض طلب «:t»": "Decline order “:t”",
+    "يُرد المبلغ إلى وسيلة الدفع نفسها، ويرى الضيف سبب الرفض.": "The amount is refunded to the same payment method, and the guest sees the reason.",
+    "يرى الضيف سبب الرفض في حالة طلبه.": "The guest sees the reason in their order status.",
+    "سبب الرفض": "Reason for declining",
+    "سبب آخر": "Another reason",
+    "اكتب السبب": "Write the reason",
+    "اختر سبب الرفض أو اكتبه.": "Choose or write the reason for declining.",
+    "تأكيد الرفض": "Confirm decline"
 }

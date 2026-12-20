@@ -68,8 +68,10 @@ class RestaurantController extends Controller
     public function rejectRequest(Request $request, TableRequest $tableRequest, TableRequests $service): JsonResponse
     {
         abort_unless($request->user()->can('sell'), 403);
-        $register = $this->register($request, (int) $request->validate(['register' => ['required', 'integer']])['register']);
-        $service->reject($tableRequest, $request->user(), $register);
+        // سبب الرفض إجباري في نقطة البيع (طلب حسن، TAS-3657) فلا يُرفض طلب بضغطة خاطئة، واختياري لنسخ التطبيق القديمة
+        $data = $request->validate(['register' => ['required', 'integer'], 'reason' => [$request->is('api/*') ? 'nullable' : 'required', 'string', 'max:200']], [], ['reason' => __('سبب الرفض')]);
+        $register = $this->register($request, (int) $data['register']);
+        $service->reject($tableRequest, $request->user(), $register, $data['reason'] ?? null);
 
         return response()->json(['ok' => true]);
     }
