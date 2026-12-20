@@ -4189,7 +4189,7 @@
         // العميل جاء يستلم: السلة فارغة وله طلب واحد وصل ← يُضاف إليها، وإلا يُنبَّه الكاشير ويختاره من نافذة الدفع
         $('party').addEventListener('change', () => {
             preLink = null; const l = preOf();
-            if (l.length === 1 && !cart.length && !requestId) { preCollect(l[0].id); return flash(__('أُضيف الطلب المسبق :n إلى السلة، ويُخصم عربونه عند الدفع.').replace(':n', l[0].number)); }
+            if (l.length === 1 && !cart.length && !requestId) { preCollect(l[0].id); return flash(__('أُضيف الطلب المسبق :n إلى السلة، ويُخصم عربونه عند الدفع.').replace(':n', l[0].number), 'success'); }
             if (l.length) flash(__('للعميل طلب مسبق وصل: :n. اختر «استلام الطلب المسبق» في نافذة الدفع.').replace(':n', l.map(r => r.number).join(__('، '))));
         });
         $('qPartyUse').addEventListener('click', e => { const pb = e.target.closest('[data-qpre]'); if (pb) return preCollect(+pb.dataset.qpre); });
