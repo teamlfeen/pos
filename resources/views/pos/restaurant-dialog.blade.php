@@ -99,9 +99,9 @@
                     <label for="rItemNote" class="text-sm font-semibold">{{ __('ملاحظة للمطبخ') }}</label>
                     <span id="rItemSent"></span>
                 </div>
-                <textarea id="rItemNote" rows="2" maxlength="120" class="input mt-1.5 w-full resize-none" placeholder="{{ __('ملاحظة للمطبخ: بدون بصل، حار…') }}"></textarea>
+                <textarea id="rItemNote" rows="2" maxlength="120" class="input mt-1.5 w-full resize-none" placeholder="{{ ($noteHint = \App\Support\NoteHints::forBranch($register->branch))['kitchen'] }}"></textarea>
                 <div class="mt-1.5 flex flex-wrap gap-1.5">
-                    @foreach ([__('بدون بصل'), __('حار'), __('بدون ثلج'), __('سكر خفيف'), __('تغليف منفصل')] as $chip)
+                    @foreach ($noteHint['chips'] as $chip)
                     <button type="button" data-chip="{{ $chip }}" class="rounded-full border border-slate-300 px-2.5 py-0.5 text-xs text-slate-600 hover:border-slate-500 hover:text-slate-900 dark:border-slate-600 dark:text-slate-300 dark:hover:border-slate-400 dark:hover:text-white">{{ $chip }}</button>
                     @endforeach
                 </div>

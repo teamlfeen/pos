@@ -618,7 +618,7 @@
                         <svg class="size-4 shrink-0 text-slate-400 transition-transform rtl:rotate-180 [[aria-expanded=true]>&]:rotate-90" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
                     </button>
                     <div id="mNoteBox" class="mt-2 hidden">
-                        <textarea id="mNote" class="input min-h-20" rows="2" maxlength="120" placeholder="{{ __('مثال: بدون بصل، أو صوص على الجانب') }}" aria-label="{{ __('ملاحظة على الصنف') }}"></textarea>
+                        <textarea id="mNote" class="input min-h-20" rows="2" maxlength="120" placeholder="{{ \App\Support\NoteHints::forBranch($branch)['menu'] }}" aria-label="{{ __('ملاحظة على الصنف') }}"></textarea>
                         <div class="mt-2 flex items-center justify-between gap-2"><span class="text-xs text-slate-500 tabular-nums" id="mNoteLeft" dir="ltr"></span><span class="flex gap-2"><button type="button" id="mNoteClear" class="btn btn-ghost">{{ __('حذف') }}</button><button type="button" id="mNoteDone" class="btn btn-primary">{{ __('تم') }}</button></span></div>
                     </div>
                 </div>
