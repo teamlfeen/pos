@@ -3,7 +3,7 @@
      و«موقعي» يطلبه التطبيق من الجهاز ثم يستدعي window.mapGo(lat, lng) --}}
 <x-layouts.app :title="__('موقع التوصيل')">
     @vite('resources/js/menu-map.js')
-    <div class="flex h-[calc(100dvh-1.5rem)] flex-col gap-2">
+    <div class="fixed inset-0 z-50 flex flex-col gap-2 bg-white p-3 dark:bg-slate-950">
         <form id="mpFind" class="flex gap-1.5" role="search">
             <label class="sr-only" for="mpQ">{{ __('ابحث عن حي أو شارع أو معلم') }}</label>
             <input id="mpQ" type="search" class="input min-w-0 flex-1" autocomplete="off" placeholder="{{ __('ابحث عن حي أو شارع أو معلم') }}">

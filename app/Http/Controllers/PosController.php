@@ -363,7 +363,9 @@ class PosController extends Controller
 
     private static function addressRow(PartyAddress $a): array
     {
-        return ['id' => $a->public_id, 'label' => $a->label, 'line' => $a->line(), 'contact' => $a->contact_name, 'phone' => $a->phone, 'default' => (bool) $a->is_default, 'pin' => $a->hasPin()];
+        return ['id' => $a->public_id, 'label' => $a->label, 'line' => $a->line(), 'contact' => $a->contact_name, 'phone' => $a->phone, 'default' => (bool) $a->is_default, 'pin' => $a->hasPin(),
+            // موقع العنوان المحفوظ يصير موقع طلب التوصيل في التطبيق (TAS-3695)، فتُحسب منطقة التوصيل منه
+            'lat' => $a->lat, 'lng' => $a->lng];
     }
 
     public function promoCode(Request $request): JsonResponse

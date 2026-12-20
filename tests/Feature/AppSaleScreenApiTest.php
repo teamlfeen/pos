@@ -75,6 +75,7 @@ class AppSaleScreenApiTest extends TestCase
             ->assertCreated()->json('address');
         $this->assertTrue($first['default']);
         $this->assertTrue($first['pin']);
+        $this->assertEqualsWithDelta(24.85, $first['lat'], 0.0001);
         $this->postJson("/api/v1/customers/{$party->id}/addresses", ['label' => 'العمل', 'city' => 'الرياض'])->assertCreated();
         $list = $this->getJson("/api/v1/customers/{$party->id}/addresses")->assertOk()->json('addresses');
         $this->assertCount(2, $list);
