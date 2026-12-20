@@ -687,6 +687,21 @@ class Product extends Model
         return $this->type === 'digital';
     }
 
+    /**
+     * هل تناسب المنتجاتُ الرقمية المنشأةَ (TAS-3646، سؤال حسن عن مطعم حلويات سحابي): لا تظهر شاشتها ولا نوعها في نافذة الصنف
+     * لمنشأة أنشطتها الفعّالة مطاعم أو شحن فقط، إلا إن كان فيها منتج رقمي فعلًا. والتجزئة وبلا أنشطة تبقى كما هي.
+     */
+    public static function digitalFits(?Establishment $est): bool
+    {
+        if (! $est) {
+            return true;
+        }
+        $modes = Activity::query()->where(['establishment_id' => $est->id, 'is_active' => true])->distinct()->pluck('mode');
+
+        return $modes->isEmpty() || $modes->contains('retail')
+            || static::withTrashed()->where(['establishment_id' => $est->id, 'type' => 'digital'])->exists();
+    }
+
     /** طقم / باقة: يُباع كصنف واحد ويخصم مكوناته من المخزون */
     public function isBundle(): bool
     {

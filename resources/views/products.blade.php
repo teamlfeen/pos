@@ -1,4 +1,4 @@
-@php $canStock = auth()->user()->can('stock'); $u = auth()->user(); $canCreate = $u->canRoute('products.store', 'POST'); $canImport = $u->canRoute('imports.index'); $canLabels = $u->canRoute('labels.index'); $canCount = auth()->user()->can('stock-count'); $canCost = auth()->user()->can('stock-cost'); @endphp
+@php $canStock = auth()->user()->can('stock'); $u = auth()->user(); $canCreate = $u->canRoute('products.store', 'POST'); $canImport = $u->canRoute('imports.index'); $canLabels = $u->canRoute('labels.index'); $canCount = auth()->user()->can('stock-count'); $canCost = auth()->user()->can('stock-cost'); $types = \App\Models\Product::digitalFits($u->establishment) ? \App\Models\Product::TYPES : \Illuminate\Support\Arr::except(\App\Models\Product::TYPES, 'digital'); @endphp
 <x-layouts.app :title="__('الأصناف والمخزون')">
     {{-- الأزرار الثانوية في قائمة «الإجراءات» و«+ صنف» وحده ظاهرًا (طلب حسن 02/12) --}}
     <x-slot:actions>
@@ -38,7 +38,7 @@
             <label class="relative min-w-0 flex-1 basis-48 sm:max-w-md"><input name="q" value="{{ $search }}" type="search" class="input" autocomplete="off" data-cam-scan placeholder="{{ __('ابحث بالاسم أو رقم الصنف أو الباركود') }}" aria-label="{{ __('بحث') }}"></label>
             <button type="button" class="btn btn-ghost sm:hidden" data-filters-toggle aria-expanded="false"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M4 6h16M7 12h10M10 18h4"/></svg>{{ __('الفلاتر') }} <span class="tab-count" data-filters-n hidden></span></button>
             <div class="list-filters max-sm:hidden" data-filters>
-                <select name="type" class="input w-40{{ $selStyle(request('type')) }}" aria-label="{{ __('النوع') }}"><option value="">{{ __('كل الأنواع') }}</option>@foreach (App\Models\Product::TYPES as $k => [$tl])<option value="{{ $k }}" @selected(request('type') === $k)>{{ __($tl) }}</option>@endforeach</select>
+                <select name="type" class="input w-40{{ $selStyle(request('type')) }}" aria-label="{{ __('النوع') }}"><option value="">{{ __('كل الأنواع') }}</option>@foreach ($types as $k => [$tl])<option value="{{ $k }}" @selected(request('type') === $k)>{{ __($tl) }}</option>@endforeach</select>
                 <select name="status" class="input w-36{{ $selStyle(request('status')) }}" aria-label="{{ __('الحالة') }}"><option value="">{{ __('كل الحالات') }}</option><option value="active" @selected(request('status') === 'active')>{{ __('مفعّل') }}</option><option value="inactive" @selected(request('status') === 'inactive')>{{ __('موقوف') }}</option></select>
                 <select name="stock" class="input w-40{{ $selStyle($stockFilter) }}" aria-label="{{ __('المخزون') }}"><option value="">{{ __('كل المخزون') }}</option><option value="available" @selected($stockFilter === 'available')>{{ __('متوفر') }}</option><option value="low" @selected($stockFilter === 'low')>{{ __('وصل حد الطلب') }}</option><option value="out" @selected($stockFilter === 'out')>{{ __('نافد') }}</option></select>
                 <select name="category" class="input w-44{{ $selStyle(request('category')) }}" aria-label="{{ __('التصنيف') }}"><option value="">{{ __('كل التصنيفات') }}</option>@foreach ($categories as $c)<option value="{{ $c->id }}" @selected(request('category') == $c->id)>{{ str_repeat('— ', $c->depth) }}{{ $c->name }}</option>@endforeach</select>
@@ -191,8 +191,8 @@
         {{-- نوع الصنف أولًا (TAS-2887): بطاقات اختيار، وكل نوع تظهر حقوله فقط --}}
         <fieldset class="min-w-0 sm:col-span-2" data-type-cards>
             <legend class="label">{{ __('نوع الصنف') }}</legend>
-            <div class="grid grid-cols-2 gap-2 sm:grid-cols-5">
-                @foreach (\App\Models\Product::TYPES as $k => [$tLabel, $tHint])
+            <div class="grid grid-cols-2 gap-2 {{ count($types) > 4 ? 'sm:grid-cols-5' : 'sm:grid-cols-4' }}">
+                @foreach ($types as $k => [$tLabel, $tHint])
                     <label class="pick-card"><input type="radio" name="type" value="{{ $k }}" class="sr-only" required @checked($k === 'stock')><span class="block text-sm font-semibold">{{ __($tLabel) }}</span><span class="mt-0.5 block text-xs leading-5 text-slate-500">{{ __($tHint) }}</span></label>
                 @endforeach
             </div>
