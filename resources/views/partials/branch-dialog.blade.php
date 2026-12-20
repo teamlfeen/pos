@@ -20,6 +20,7 @@
     <div class="fd-sec">{{ __('بيانات المستندات') }}</div>
     <p class="-mt-1 text-xs text-slate-500 sm:col-span-2">{{ __('تظهر في ترويسة عقد الإيجار مع الجوال والواتساب والعنوان. والسجل التجاري يحل محل سجل المنشأة إن كان للفرع سجل فرعي.') }}</p>
     <div><label class="label" for="br-ci-en">{{ __('اسم الفرع بالإنجليزية') }}</label><input id="br-ci-en" name="contact_info[name_en]" class="input" dir="ltr" maxlength="120" placeholder="Jazan Branch"></div>
+    <div><label class="label" for="br-ci-addr-en">{{ __('عنوان الفرع بالإنجليزية') }}</label><input id="br-ci-addr-en" name="contact_info[address_en]" class="input" dir="ltr" maxlength="200" placeholder="King Fahd Rd, Al Rawdah, Jazan"></div>
     <div><label class="label" for="br-ci-tel">{{ __('الهاتف الثابت') }}</label><input id="br-ci-tel" name="contact_info[landline]" class="input" dir="ltr" inputmode="tel" maxlength="20" placeholder="0173221100"></div>
     <div><label class="label" for="br-ci-mail">{{ __('البريد الإلكتروني') }}</label><input id="br-ci-mail" name="contact_info[email]" type="email" class="input" dir="ltr" maxlength="120" placeholder="jazan@example.com"></div>
     <div><label class="label" for="br-ci-web">{{ __('الموقع الإلكتروني') }}</label><input id="br-ci-web" name="contact_info[website]" class="input" dir="ltr" maxlength="120" placeholder="example.com"></div>

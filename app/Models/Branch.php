@@ -151,6 +151,18 @@ class Branch extends Model
     }
 
     /** شارات فرع النادي في البوابة: «نسائي»، «بريميوم» */
+    /** اسم الفرع بلغة العرض: الإنجليزي من بيانات الترويسة إن وُجد (TAS-3618) */
+    public function label(): string
+    {
+        return app()->getLocale() !== 'ar' && filled($this->contact_info['name_en'] ?? null) ? $this->contact_info['name_en'] : $this->name;
+    }
+
+    /** سطر العنوان بلغة العرض: الإنجليزي المكتوب في نافذة الفرع، وإلا العنوان الوطني */
+    public function addressLabel(): string
+    {
+        return app()->getLocale() !== 'ar' && filled($this->contact_info['address_en'] ?? null) ? $this->contact_info['address_en'] : self::addressLine($this->sellerAddress());
+    }
+
     public function clubLabels(): array
     {
         return array_values(array_filter([

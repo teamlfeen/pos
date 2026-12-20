@@ -483,6 +483,7 @@ class ManageController extends Controller
                 // بيانات الفرع في ترويسة المستندات (TAS-3230)
                 'contact_info' => ['sometimes', 'nullable', 'array'],
                 'contact_info.name_en' => ['nullable', 'string', 'max:120'],
+                'contact_info.address_en' => ['nullable', 'string', 'max:200'], // عنوان الفرع في الواجهة الإنجليزية (TAS-3618)
                 'contact_info.landline' => ['nullable', 'string', 'max:20', 'regex:/^\+?[0-9\s-]{6,20}$/'],
                 'contact_info.email' => ['nullable', 'email', 'max:120'],
                 'contact_info.website' => ['nullable', 'string', 'max:120', 'regex:/^(https?:\/\/)?[^\s\/]+\.[^\s]+$/i'],

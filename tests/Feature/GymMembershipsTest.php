@@ -802,7 +802,10 @@ class GymMembershipsTest extends TestCase
             // ترتيب التاجر: الباقات قبل نقاط التميز، والمعرض قبل الفروع
             ->assertSeeInOrder(['data-gym-plans', 'data-gym-features', 'data-gym-gallery', 'data-gym-branches', 'data-gym-cta'], false)->getContent();
         $this->assertStringContainsString('})("dark")', $page);
+        // الفرع بالإنجليزية من بيانات نافذته: الاسم والعنوان (TAS-3618)
+        Branch::where('establishment_id', $this->est->id)->update(['contact_info' => ['name_en' => 'Al Malqa Branch', 'address_en' => 'Anas Ibn Malik Rd, Al Malqa, Riyadh']]);
         $this->followingRedirects()->get(route('store.membership', [$portal->slug, 'lang' => 'en'], false))->assertOk()
-            ->assertSee('<span class="gp-text">today</span>', false)->assertSee('Olympic pool');
+            ->assertSee('<span class="gp-text">today</span>', false)->assertSee('Olympic pool')
+            ->assertSee('Al Malqa Branch')->assertSee('Anas Ibn Malik Rd, Al Malqa, Riyadh')->assertDontSee('الرياض، الملقا');
     }
 }

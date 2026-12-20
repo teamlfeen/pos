@@ -44,7 +44,7 @@ final class Letterhead
     public const TEXTS = ['lh_tagline' => 120, 'lh_tagline_en' => 120];
 
     /** بيانات الفرع الإضافية (branches.contact_info) بحدودها */
-    public const BRANCH_KEYS = ['name_en' => 120, 'landline' => 20, 'email' => 120, 'website' => 120, 'cr_number' => 20];
+    public const BRANCH_KEYS = ['name_en' => 120, 'address_en' => 200, 'landline' => 20, 'email' => 120, 'website' => 120, 'cr_number' => 20];
 
     public static function supports(string $doc): bool
     {
