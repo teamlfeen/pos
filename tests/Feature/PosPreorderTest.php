@@ -199,6 +199,58 @@ class PosPreorderTest extends TestCase
         $this->get(route('deposits.index'))->assertRedirect();
     }
 
+    /** طلب عميل وصل، وعليه عربون 20، وللعميل عربون آخر أقدم 40 */
+    private function arrivedWithDeposit(): array
+    {
+        $this->preorder(['reason' => 'customer', 'customer_name' => 'ريم', 'customer_phone' => '0557778888']);
+        $req = PurchaseRequest::latest('id')->first();
+        $register = CashRegister::forUser($this->owner)->whereHas('openSession')->whereNotNull('location_id')->first();
+        $this->actingAs($this->owner)->post(route('deposits.store'), ['party_id' => $req->party_id, 'amount' => 40, 'purpose' => 'عربون آخر', 'method' => 'cash', 'cash_register_id' => $register->id])->assertRedirect();
+        $this->post(route('deposits.store'), ['party_id' => $req->party_id, 'purchase_request_id' => $req->id, 'amount' => 20, 'purpose' => 'طلب مسبق', 'method' => 'cash', 'cash_register_id' => $register->id])->assertRedirect();
+        $this->post(route('purchase-requests.approve', $req))->assertSessionHasNoErrors();
+        $this->post(route('purchase-requests.arrived', $req))->assertSessionHasNoErrors();
+        $this->assertSame('received', $req->fresh()->status);
+        $this->p->update(['price' => 115, 'no_discount' => false]);
+        \Illuminate\Support\Facades\DB::table('stock_levels')->updateOrInsert(['location_id' => $register->location_id, 'product_id' => $this->p->id], ['quantity' => 10]);
+
+        return [$req, $register];
+    }
+
+    public function test_collecting_an_arrived_preorder_at_the_pos_uses_its_deposit_and_marks_it_delivered(): void
+    {
+        [$req, $register] = $this->arrivedWithDeposit();
+        // نقطة البيع تعرف الطلب الجاهز وعربونه
+        $this->actingAs($this->owner)->get(route('pos', ['register' => $register->id]))->assertOk()->assertSee($req->number);
+
+        $sale = fn (?int $party, array $extra = []) => $this->postJson(route('pos.store'), $extra + ['cash_register_id' => $register->id, 'party_id' => $party,
+            'items' => [['product_id' => $this->p->id, 'quantity' => 2]], 'payments' => [['method' => 'deposit', 'amount' => 20], ['method' => 'cash', 'amount' => 210]]]);
+        // عميل آخر لا يستلم طلبه
+        $other = \App\Models\Party::where('establishment_id', $req->establishment_id)->where('id', '!=', $req->party_id)->where('is_customer', true)->value('id');
+        $sale($other, ['preorder_id' => $req->id])->assertStatus(422);
+
+        $sale($req->party_id, ['preorder_id' => $req->id])->assertCreated();
+        $inv = \App\Models\Invoice::latest('id')->first();
+        $req->refresh();
+        $this->assertSame(['delivered', $inv->id], [$req->status, $req->invoice_id]);
+        $this->assertNotNull($req->delivered_at);
+        // عربون الطلب نفسه هو الذي استُهلك، لا العربون الأقدم
+        $this->assertSame('used', $req->deposits()->first()->status);
+        $this->assertEqualsWithDelta(40, \App\Models\CustomerDeposit::where(['party_id' => $req->party_id, 'status' => 'open'])->get()->sum(fn ($d) => $d->remaining()), 0.01);
+        $this->get(route('purchase-requests.show', $req))->assertOk()->assertSee('فاتورة الاستلام')->assertSee($inv->number);
+        // سُلّم: لا يُستلم مرة ثانية
+        $sale($req->party_id, ['preorder_id' => $req->id])->assertStatus(422);
+    }
+
+    public function test_selling_the_preorder_items_to_its_customer_without_choosing_it_still_delivers_it(): void
+    {
+        [$req, $register] = $this->arrivedWithDeposit();
+        $this->actingAs($this->owner)->postJson(route('pos.store'), ['cash_register_id' => $register->id, 'party_id' => $req->party_id,
+            'items' => [['product_id' => $this->p->id, 'quantity' => 2]], 'payments' => [['method' => 'deposit', 'amount' => 20], ['method' => 'cash', 'amount' => 210]]])->assertCreated();
+        $req->refresh();
+        $this->assertSame('delivered', $req->status);
+        $this->assertSame('used', $req->deposits()->first()->status);
+    }
+
     public function test_branch_first_policy_requests_it_from_the_branch_with_stock_and_receiving_the_transfer_marks_it_arrived(): void
     {
         $this->policy('branch_first');

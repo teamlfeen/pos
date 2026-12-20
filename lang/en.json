@@ -22080,5 +22080,9 @@
     "في كوب": "In a cup",
     "في بسكويت": "In a cone",
     "بدون صوص": "No sauce",
-    "بدون إضافات": "No extras"
+    "بدون إضافات": "No extras",
+    "الطلب المسبق غير متاح للاستلام (سُلّم أو لم يصل بعد).": "This pre-order cannot be collected (already delivered or not arrived yet).",
+    "الطلب المسبق :number لعميل آخر: اختر عميله في الفاتورة.": "Pre-order :number belongs to another customer: choose its customer on the invoice.",
+    "أضف صنف الطلب المسبق :number إلى الفاتورة.": "Add the item of pre-order :number to the invoice.",
+    "فاتورة الاستلام": "Collection invoice"
 }

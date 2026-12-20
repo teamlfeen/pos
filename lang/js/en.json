@@ -1891,5 +1891,8 @@
     "تسجيل الطلب المسبق يحتاج اتصالًا بالإنترنت.": "Recording a pre-order needs an internet connection.",
     "تعذّر تسجيل الطلب المسبق.": "Could not record the pre-order.",
     "يطلبه العميل بكمية أكبر؟": "Customer needs more than is in stock?",
-    "غير متوفر؟ سجّل طلبًا مسبقًا للعميل أو للمستودع.": "Out of stock? Record a pre-order for the customer or the warehouse."
+    "غير متوفر؟ سجّل طلبًا مسبقًا للعميل أو للمستودع.": "Out of stock? Record a pre-order for the customer or the warehouse.",
+    "استلام الطلب المسبق": "Collect pre-order",
+    "للعميل طلب مسبق وصل: :n. اختر «استلام الطلب المسبق» في نافذة الدفع.": "This customer has an arrived pre-order: :n. Choose “Collect pre-order” in the payment dialog.",
+    "أُضيف الطلب المسبق :n إلى السلة، ويُخصم عربونه عند الدفع.": "Pre-order :n was added to the cart; its deposit is deducted at payment."
 }

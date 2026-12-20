@@ -31,6 +31,12 @@ class PurchaseRequest extends Model
         return $this->reason === 'customer';
     }
 
+    /** فاتورة الاستلام في نقطة البيع */
+    public function invoice(): BelongsTo
+    {
+        return $this->belongsTo(Invoice::class);
+    }
+
     public function party(): BelongsTo
     {
         return $this->belongsTo(Party::class);

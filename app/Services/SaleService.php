@@ -261,6 +261,8 @@ class SaleService
                 }
             }
 
+            // استلام الطلب المسبق (TAS-3661) قبل الدفعات، فيُخصم عربونه هو أولًا
+            app(PurchaseRequestService::class)->collect($invoice, isset($data['preorder_id']) ? (int) $data['preorder_id'] : null, $invoice->items()->pluck('product_id')->all());
             $this->applyPayments($invoice, $register, $payments, $charged, $party, $user, 'in', 'sale');
             app(Loyalty::class)->earn($invoice, $user);
             app(Cashback::class)->earn($invoice, $user);

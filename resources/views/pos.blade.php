@@ -1089,6 +1089,10 @@
     window.__ ??= s => (window.I18N && window.I18N[s]) || s; // app.js (module) يُحمَّل بعد هذا السكربت
     const POS = (() => {
         const products = @json($products);
+        // طلبات العملاء المسبقة التي وصلت (TAS-3661)
+        const PRE_READY = @json($preordersReady);
+        let preLink = null;
+        const preOf = () => PRE_READY.filter(r => String(r.party) === $('party').value);
         const RX_LOAD = @json($rxLoad ?? null); // وصفة زيارة المجمع الطبي (?rx=)
         const CAT_ART = @json((object) $catArt);
         const TOURIST = @json($tourist ?? null); // وضع السائح: {countries, nationality, min} أو null
@@ -2425,7 +2429,7 @@
             render();
         }
 
-        function clear() { if ($('rxNo')) { $('rxNo').value = ''; $('rxDoc').value = ''; } custOk = false; invDisc = null; codePromo = null; tourist = null; approval = null; $('note').value = ''; cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; acceptUrl = null; hold = {}; draft = null; $('reqBadge').classList.add('hidden'); $('party').value = ''; $('type').value = 'simplified'; if ($('plSel')) $('plSel').value = ''; $('err').classList.add('hidden'); RST?.reset(); syncDeposit(); render(); }
+        function clear() { preLink = null; if ($('rxNo')) { $('rxNo').value = ''; $('rxDoc').value = ''; } custOk = false; invDisc = null; codePromo = null; tourist = null; approval = null; $('note').value = ''; cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; acceptUrl = null; hold = {}; draft = null; $('reqBadge').classList.add('hidden'); $('party').value = ''; $('type').value = 'simplified'; if ($('plSel')) $('plSel').value = ''; $('err').classList.add('hidden'); RST?.reset(); syncDeposit(); render(); }
 
         // ===== الإصدار (ومع انقطاع الشبكة: طابور على الجهاز يتزامن تلقائيًا) =====
         // كل محاولة لها معرّف ثابت client_uuid، فلو الرد ضاع والخادم سجّلها ما تتكرر عند المزامنة
@@ -2597,6 +2601,7 @@
                 tourist: tourist || undefined,
                 type: $('type').value,
                 restaurant: RST ? RST.payload() : undefined,
+                preorder_id: ($('party').value && preNow()?.id) || undefined,
                 delivery: shipPayload(),
                 items: saleItems(),
                 draft_id: draft?.id || undefined,
@@ -3293,6 +3298,12 @@
             pays = pays.filter(p => PRE.includes(p.method)); // العربون/النقاط/البطاقة تبقى، والمبالغ الجزئية تُدخل من جديد
             qDraft = {details: {}, attachments: {}}; qDraftKey = null; $('qCardRef').value = ''; $('qTrRef').value = '';
             if (!pays.length) pays = [{method: 'cash', amount: money(totals().total)}];
+            const pre = $('party').value ? preNow() : null; // عربون الطلب المسبق المستلم يُخصم تلقائيًا
+            if (pre && pre.deposit > 0 && depositOf() > 0 && !pays.some(p => p.method === 'deposit')) {
+                const a = Math.min(pre.deposit, depositOf(), totals().total);
+                if (pays.length === 1 && pays[0].method === 'cash' && !pays[0].touched) pays[0].amount = money(Math.max(0, totals().total - a));
+                pays.unshift({method: 'deposit', amount: money(a), touched: true});
+            }
             qRefresh();
             syncType();
             $('qNote').value = $('note').value; $('qNoteRow').classList.toggle('hidden', !$('note').value.trim()); $('qNoteBtn').classList.toggle('hidden', !!$('note').value.trim());
@@ -4154,12 +4165,34 @@
             const o = $('party').selectedOptions[0], on = !!o?.value;
             $('qParty').textContent = on ? o.textContent.split(' · ')[0].trim() : __('عميل نقدي');
             const meta = on ? [o.dataset.phone ? `<span dir="ltr">${esc(o.dataset.phone)}</span>` : '', LOY && +o.dataset.points ? `${(+o.dataset.points).toLocaleString('en')} ${__('نقطة')}` : '', +o.dataset.cashback ? `${__('كاش باك')} ${money(+o.dataset.cashback)}` : '', +o.dataset.lfeen ? `${(+o.dataset.lfeen).toLocaleString('en')} ${__('نقطة لفين')}` : '', +o.dataset.deposit ? `${__('الرصيد')} ${money(+o.dataset.deposit)}` : ''].filter(Boolean) : [];
+            const pre = on ? preNow() : null;
+            if (pre) meta.push(`${__('استلام الطلب المسبق')} <span dir="ltr">${esc(pre.number)}</span>`);
             $('qPartyMeta').innerHTML = meta.join(' · '); $('qPartyMeta').classList.toggle('hidden', !meta.length);
             // استخدام النقاط والعربون من هنا مباشرة (حدود الولاء: الحد الأدنى للاستبدال ونسبته من الفاتورة)
             const chip = (act, label, val) => `<button type="button" data-quse="${act}" class="inline-flex items-center gap-1.5 rounded-full border border-slate-300 px-3 py-1 text-xs font-semibold hover:border-slate-500 dark:border-slate-600 dark:hover:border-slate-400">${ico(act, 'size-3.5')} ${label} <span class="tabular-nums text-slate-500">${money(val)}</span></button>`;
-            const use = on ? [pointsMax() > 0 && !pays.some(p => p.method === 'points') ? chip('points', __('استخدام النقاط حتى'), pointsMax()) : '', cashbackMax() > 0 && !pays.some(p => p.method === 'cashback') ? chip('cashback', __('استخدام الكاش باك حتى'), cashbackMax()) : '', lfeenMax() > 0 && !pays.some(p => p.method === 'lfeen_points') ? chip('lfeen_points', __('استخدام نقاط لفين حتى'), lfeenMax()) : '', depositOf() > 0 && !pays.some(p => p.method === 'deposit') ? chip('deposit', __('استخدام رصيد العميل'), depositOf()) : ''].filter(Boolean) : [];
+            const use = on ? [pointsMax() > 0 && !pays.some(p => p.method === 'points') ? chip('points', __('استخدام النقاط حتى'), pointsMax()) : '', cashbackMax() > 0 && !pays.some(p => p.method === 'cashback') ? chip('cashback', __('استخدام الكاش باك حتى'), cashbackMax()) : '', lfeenMax() > 0 && !pays.some(p => p.method === 'lfeen_points') ? chip('lfeen_points', __('استخدام نقاط لفين حتى'), lfeenMax()) : '', depositOf() > 0 && !pays.some(p => p.method === 'deposit') ? chip('deposit', __('استخدام رصيد العميل'), depositOf()) : '',
+                ...preOf().filter(r => r.id !== pre?.id).map(r => `<button type="button" data-qpre="${r.id}" class="inline-flex items-center gap-1.5 rounded-full border border-slate-900 px-3 py-1 text-xs font-semibold dark:border-white">${__('استلام الطلب المسبق')} <span dir="ltr">${esc(r.number)}</span>${r.deposit > 0 ? ` <span class="tabular-nums text-slate-500">${__('عربون')} ${money(r.deposit)}</span>` : ''}</button>`)].filter(Boolean) : [];
             $('qPartyUse').innerHTML = use.join(''); $('qPartyUse').classList.toggle('hidden', !use.length); $('qPartyUse').classList.toggle('flex', !!use.length);
         }
+        // استلام الطلب المسبق الذي وصل (TAS-3661): يُربط بالفاتورة فيصير «سُلّم» ويُخصم عربونه تلقائيًا
+        function preNow() {
+            const ids = new Set(cart.map(l => l.id)), list = preOf();
+            return list.find(r => r.id === preLink && r.items.some(i => ids.has(i.p))) || list.find(r => r.items.length && r.items.every(i => ids.has(i.p))) || null;
+        }
+        function preCollect(id) {
+            const r = PRE_READY.find(x => x.id === id);
+            if (!r) return;
+            r.items.forEach(i => { const p = products.find(x => x.id === i.p); if (p && !cart.some(l => l.id === i.p)) add(p, i.q, null, null, null, null); });
+            preLink = id; render();
+            if ($('payDlg').open) { $('payDlg').close(); quickPay(); }
+        }
+        // العميل جاء يستلم: السلة فارغة وله طلب واحد وصل ← يُضاف إليها، وإلا يُنبَّه الكاشير ويختاره من نافذة الدفع
+        $('party').addEventListener('change', () => {
+            preLink = null; const l = preOf();
+            if (l.length === 1 && !cart.length && !requestId) { preCollect(l[0].id); return flash(__('أُضيف الطلب المسبق :n إلى السلة، ويُخصم عربونه عند الدفع.').replace(':n', l[0].number)); }
+            if (l.length) flash(__('للعميل طلب مسبق وصل: :n. اختر «استلام الطلب المسبق» في نافذة الدفع.').replace(':n', l.map(r => r.number).join(__('، '))));
+        });
+        $('qPartyUse').addEventListener('click', e => { const pb = e.target.closest('[data-qpre]'); if (pb) return preCollect(+pb.dataset.qpre); });
         $('qPartyUse').addEventListener('click', e => { const b = e.target.closest('[data-quse]'); if (!b) return; addPay(b.dataset.quse); if (split) renderPays(); qParty(); qMethod(qm); });
 
         // ===== التوصيل في نافذة الدفع (TAS-2911) =====

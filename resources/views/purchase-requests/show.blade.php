@@ -126,6 +126,7 @@
                         @if ($req->register)<div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('الصندوق') }}</dt><dd>{{ $req->register->name }}</dd></div>@endif
                         @if ($req->arrived_at)<div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('وصل في') }}</dt><dd class="tabular-nums">{{ $req->arrived_at->timezone($tz)->format('Y-m-d H:i') }}</dd></div>@endif
                         @if ($req->delivered_at)<div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('سُلّم في') }}</dt><dd class="tabular-nums">{{ $req->delivered_at->timezone($tz)->format('Y-m-d H:i') }}</dd></div>@endif
+                        @if ($req->invoice)<div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('فاتورة الاستلام') }}</dt><dd><a href="{{ route('invoices.show', $req->invoice) }}" class="hover:underline" dir="ltr">{{ $req->invoice->number }}</a></dd></div>@endif
                     </dl>
                     <div class="mt-3 border-t border-slate-100 pt-3 text-sm dark:border-slate-800">
                         <div class="flex items-center justify-between gap-2"><span class="text-slate-500">{{ __('العربون') }}</span>

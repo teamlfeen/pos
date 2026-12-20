@@ -32,6 +32,7 @@ use App\Models\Product;
 use App\Models\ProductLibrary as ProductLibraryModel;
 use App\Models\ProductLibraryItem;
 use App\Models\Promotion;
+use App\Models\PurchaseRequest;
 use App\Models\Quotation;
 use App\Models\RestaurantOrder;
 use App\Models\SerialNumber;
@@ -295,6 +296,13 @@ class PosController extends Controller
             // نقاط لفين (TAS-3375): تظهر فقط حين يفعّلها لفين والمتجر مشارك
             'lfeenPoints' => LfeenPoints::participates($user->establishment) ? Arr::only(LfeenPoints::settings(), ['point_value', 'min_redeem', 'max_redeem_pct', 'earn_rate']) : null,
             'goalOn' => (bool) CustomerGoals::settings($user->establishment),
+            // طلبات العملاء المسبقة التي وصلت لفرع الصندوق (TAS-3661): تُعرض عند اختيار العميل، ويُخصم عربونها عند الاستلام
+            'preordersReady' => $register ? PurchaseRequest::where('establishment_id', $user->establishment_id)->where('branch_id', $register->branch_id)
+                ->where('reason', 'customer')->where('status', 'received')->whereNotNull('party_id')
+                ->with(['items:id,purchase_request_id,product_id,quantity,approved_quantity', 'deposits' => fn ($q) => $q->where('status', 'open')])->latest('arrived_at')->limit(300)->get()
+                ->map(fn (PurchaseRequest $r) => ['id' => $r->id, 'number' => $r->number, 'party' => $r->party_id,
+                    'items' => $r->items->map(fn ($i) => ['p' => $i->product_id, 'q' => $i->finalQuantity()])->values(),
+                    'deposit' => round((float) $r->deposits->sum(fn ($d) => $d->remaining()), 2)])->values() : [],
             // وضع المطعم: الطاولات والطلبات المفتوحة تُحمَّل من الخادم (يشترك فيها كل أجهزة الفرع والمطبخ)
             // توصيل سطور الفاتورة (TAS-2911): المندوبون وشركات الشحن، وعناوين العميل تُحمَّل عند الحاجة
             'delivery' => $register ? PosDelivery::options($user->establishment_id, (int) $register->branch_id) + [
@@ -1261,6 +1269,7 @@ class PosController extends Controller
             'prescription' => ['nullable', 'array:number,doctor'],
             'prescription.number' => ['nullable', 'string', 'max:40'],
             'prescription.doctor' => ['nullable', 'string', 'max:120'],
+            'preorder_id' => ['nullable', 'integer'], // استلام طلب مسبق وصل (TAS-3661)
             'restaurant' => ['nullable', 'array'],
             'restaurant.order_id' => ['nullable', 'integer'],
             'restaurant.revision' => ['nullable', 'integer'],

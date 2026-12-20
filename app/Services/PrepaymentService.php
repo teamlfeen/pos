@@ -10,6 +10,7 @@ use App\Models\Invoice;
 use App\Models\InvoicePayment;
 use App\Models\Party;
 use App\Models\PrepaidExpense;
+use App\Models\PurchaseRequest;
 use App\Models\User;
 use App\Support\DocumentNumber;
 use App\Support\ZatcaQr;
@@ -136,9 +137,11 @@ class PrepaymentService
     public function consume(Invoice $invoice, Party $party, float $amount, User $user): void
     {
         $left = round($amount, 2);
-        // عربون أمر البيع نفسه أولًا، ثم الأقدم
+        // عربون أمر البيع أو الطلب المسبق المستلم بهذه الفاتورة أولًا، ثم الأقدم
+        $preorders = $invoice->exists ? PurchaseRequest::where('invoice_id', $invoice->id)->pluck('id')->all() : [];
         $deposits = CustomerDeposit::where('party_id', $party->id)->where('status', 'open')
             ->when($invoice->quotation_id, fn ($q, $id) => $q->orderByRaw('CASE WHEN quotation_id = ? THEN 0 ELSE 1 END', [$id]))
+            ->when($preorders, fn ($q) => $q->orderByRaw('CASE WHEN purchase_request_id IN ('.implode(',', array_map('intval', $preorders)).') THEN 0 ELSE 1 END'))
             ->orderBy('received_on')->orderBy('id')->lockForUpdate()->get();
         foreach ($deposits as $dep) {
             if ($left <= 0.004) {

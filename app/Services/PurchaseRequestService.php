@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Invoice;
 use App\Models\Location;
 use App\Models\Party;
 use App\Models\Product;
@@ -348,6 +349,39 @@ class PurchaseRequestService
 
             return $req;
         });
+    }
+
+    /**
+     * استلام الطلب المسبق في نقطة البيع (داخل معاملة الفاتورة، قبل الدفعات): يصير «سُلّم للعميل» ويرتبط بالفاتورة،
+     * فيُخصم عربونه هو أولًا (PrepaymentService::consume). الطلب المختار يُفحص (العميل نفسه، وصنف منه في الفاتورة)،
+     * وبلا اختيار يُربط تلقائيًا كل طلب «وصل» لعميل الفاتورة إن كانت أصنافه كلها فيها.
+     *
+     * @param  int[]  $productIds  أصناف الفاتورة
+     */
+    public function collect(Invoice $invoice, ?int $preorderId, array $productIds): void
+    {
+        $base = PurchaseRequest::where('establishment_id', $invoice->establishment_id)->where('reason', 'customer')->where('status', 'received');
+        if ($preorderId) {
+            $req = (clone $base)->whereKey($preorderId)->lockForUpdate()->first();
+            if (! $req) {
+                throw ValidationException::withMessages(['preorder_id' => __('الطلب المسبق غير متاح للاستلام (سُلّم أو لم يصل بعد).')]);
+            }
+            if (! $invoice->party_id || (int) $req->party_id !== (int) $invoice->party_id) {
+                throw ValidationException::withMessages(['preorder_id' => __('الطلب المسبق :number لعميل آخر: اختر عميله في الفاتورة.', ['number' => $req->number])]);
+            }
+            if (! $req->items()->whereIn('product_id', $productIds)->exists()) {
+                throw ValidationException::withMessages(['preorder_id' => __('أضف صنف الطلب المسبق :number إلى الفاتورة.', ['number' => $req->number])]);
+            }
+            $reqs = collect([$req]);
+        } elseif ($invoice->party_id) {
+            $reqs = (clone $base)->where('party_id', $invoice->party_id)->with('items:id,purchase_request_id,product_id')->lockForUpdate()->get()
+                ->filter(fn (PurchaseRequest $r) => $r->items->isNotEmpty() && $r->items->every(fn ($i) => in_array($i->product_id, $productIds)));
+        } else {
+            return;
+        }
+        foreach ($reqs as $r) {
+            $r->update(['status' => 'delivered', 'delivered_at' => now(), 'invoice_id' => $invoice->id]);
+        }
     }
 
     /** يقفل الطلب ويفحص حالته المحفوظة، فلا تتعارض قرارات متزامنة عليه (اعتماد ورفض، أو رفض وإلغاء) */
