@@ -238,6 +238,8 @@ class AuthController extends Controller
             'print_services' => ['nullable', 'array', 'max:20'], 'print_services.*' => ['string', 'max:120'],
             // محرك الويب في الجهاز (TAS-3482)
             'webview' => ['nullable', 'string', 'max:40'], 'webview_package' => ['nullable', 'string', 'max:120'],
+            // سجل اتصال طابعة البلوتوث (BUG-4551): للدعم فقط، في سجل الخادم
+            'bluetooth_log' => ['nullable', 'array', 'max:40'], 'bluetooth_log.*' => ['string', 'max:300'],
         ]);
         $u = $request->user();
         Log::info('staff-device', $data + ['user_id' => $u->id, 'establishment_id' => $u->establishment_id]);

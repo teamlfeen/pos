@@ -175,4 +175,14 @@ class DevicePrintTest extends TestCase
         \Illuminate\Support\Facades\Log::shouldHaveReceived('info')->withArgs(fn ($m, $c) => $m === 'staff-device' && $c['manufacturer'] === 'VSTC' && $c['user_id'] === $this->owner->id)->once();
         $this->postJson('/api/v1/device-info', ['printer_packages' => 'x'])->assertUnprocessable();
     }
+
+    public function test_the_bluetooth_printer_connection_log_reaches_the_server_log_for_support(): void
+    {
+        \Illuminate\Support\Facades\Log::spy();
+        $lines = ['12-20 13:40:01 send 66:22:AA:01:02:03 type=dual mode=auto bytes=48211', '12-20 13:40:04 spp/secure: IOException read failed'];
+        $this->actingAs($this->owner, 'sanctum')->postJson('/api/v1/device-info', ['manufacturer' => 'HONOR', 'model' => 'X9b', 'bluetooth_log' => $lines])->assertOk();
+        \Illuminate\Support\Facades\Log::shouldHaveReceived('info')->withArgs(fn ($m, $c) => $m === 'staff-device' && $c['bluetooth_log'] === $lines)->once();
+        $this->postJson('/api/v1/device-info', ['bluetooth_log' => array_fill(0, 41, 'x')])->assertUnprocessable();
+        $this->postJson('/api/v1/device-info', ['bluetooth_log' => [str_repeat('x', 301)]])->assertUnprocessable();
+    }
 }
