@@ -12,15 +12,33 @@ class PurchaseRequest extends Model
 {
     use HasPublicId;
 
-    public const STATUSES = ['pending' => 'بانتظار الاعتماد', 'approved' => 'معتمد', 'ordered' => 'تم الطلب من المورد', 'rejected' => 'مرفوض', 'cancelled' => 'ملغي'];
+    public const STATUSES = ['pending' => 'بانتظار الاعتماد', 'approved' => 'معتمد', 'ordered' => 'تم الطلب من المورد', 'received' => 'وصل', 'delivered' => 'سُلّم للعميل', 'rejected' => 'مرفوض', 'cancelled' => 'ملغي'];
 
-    public const TONES = ['pending' => 'badge-warn', 'approved' => 'badge-good', 'ordered' => '', 'rejected' => 'badge-bad', 'cancelled' => ''];
+    public const TONES = ['pending' => 'badge-warn', 'approved' => 'badge-good', 'ordered' => '', 'received' => 'badge-good', 'delivered' => '', 'rejected' => 'badge-bad', 'cancelled' => ''];
+
+    /** سبب الطلب (TAS-3661): تغذية المستودع، أو طلب عميل من نقطة البيع يُبلَّغ عند الوصول */
+    public const REASONS = ['restock' => 'تغذية المستودع', 'customer' => 'طلب عميل'];
 
     protected $guarded = ['id'];
 
     protected function casts(): array
     {
-        return ['needed_by' => 'date', 'reviewed_at' => 'datetime'];
+        return ['needed_by' => 'date', 'reviewed_at' => 'datetime', 'arrived_at' => 'datetime', 'customer_notified_at' => 'datetime', 'delivered_at' => 'datetime'];
+    }
+
+    public function forCustomer(): bool
+    {
+        return $this->reason === 'customer';
+    }
+
+    public function party(): BelongsTo
+    {
+        return $this->belongsTo(Party::class);
+    }
+
+    public function register(): BelongsTo
+    {
+        return $this->belongsTo(CashRegister::class, 'cash_register_id');
     }
 
     public function items(): HasMany

@@ -3,12 +3,16 @@
 namespace App\Services;
 
 use App\Models\Location;
+use App\Models\Party;
 use App\Models\Product;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequest;
 use App\Models\User;
+use App\Models\WalletPass;
 use App\Notifications\StaffUpdate;
+use App\Support\BranchBrand;
 use App\Support\DocumentNumber;
+use App\Wallet\CardDesign;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -19,26 +23,51 @@ use Illuminate\Validation\ValidationException;
  */
 class PurchaseRequestService
 {
-    /** $d: location_id, priority, needed_by, notes, items[{product_id, unit_id, quantity, note}] */
+    /**
+     * $d: location_id, priority, needed_by, notes, items[{product_id, unit_id, quantity, note}]
+     * والطلب المسبق من نقطة البيع (TAS-3661): reason (restock|customer)، وcash_register_id، وللعميل party_id أو customer_name وcustomer_phone
+     */
     public function submit(array $d, User $user, string $source = 'web'): PurchaseRequest
     {
         $location = Location::with('branch')->whereIn('branch_id', $user->branchIds())->where('is_active', true)->find($d['location_id'] ?? 0)
             ?? throw ValidationException::withMessages(['location_id' => __('الموقع غير متاح لك.')]);
         $lines = $this->lines($user->establishment_id, $d['items'] ?? []);
+        $customer = $this->customer($d, $user);
 
-        return DB::transaction(function () use ($d, $user, $location, $lines, $source) {
+        return DB::transaction(function () use ($d, $user, $location, $lines, $source, $customer) {
             $req = PurchaseRequest::create([
                 'establishment_id' => $user->establishment_id, 'branch_id' => $location->branch_id, 'location_id' => $location->id,
                 'number' => DocumentNumber::next($user->establishment_id, $location->branch_id, 'purchase_request', $location->branch->code),
                 'status' => 'pending', 'priority' => ($d['priority'] ?? 'normal') === 'urgent' ? 'urgent' : 'normal',
                 'needed_by' => $d['needed_by'] ?? null, 'notes' => $d['notes'] ?? null, 'source' => $source, 'requested_by' => $user->id,
-            ]);
+                'cash_register_id' => $d['cash_register_id'] ?? null,
+            ] + $customer);
             foreach ($lines as $i => $l) {
                 $req->items()->create($l + ['sort' => $i]);
             }
 
             return $req->load('items');
         });
+    }
+
+    /** سبب الطلب وبيانات العميل: العميل المختار في الفاتورة، أو اسم وجوال يكتبهما الكاشير (الجوال لإبلاغه عند الوصول) */
+    private function customer(array $d, User $user): array
+    {
+        if (($d['reason'] ?? 'restock') !== 'customer') {
+            return ['reason' => 'restock'];
+        }
+        $party = ! empty($d['party_id']) ? Party::where('establishment_id', $user->establishment_id)->find($d['party_id']) : null;
+        $name = trim((string) ($d['customer_name'] ?? '')) ?: $party?->name;
+        $raw = trim((string) ($d['customer_phone'] ?? '')) ?: (string) $party?->phone;
+        $phone = $raw !== '' ? (OnlineOrderService::phone($raw) ?? '') : '';
+        if (! $name) {
+            throw ValidationException::withMessages(['customer_name' => __('اكتب اسم العميل أو اختره في الفاتورة.')]);
+        }
+        if ($phone === '') {
+            throw ValidationException::withMessages(['customer_phone' => __('اكتب جوال العميل لنبلغه عند وصول الصنف.')]);
+        }
+
+        return ['reason' => 'customer', 'party_id' => $party?->id, 'customer_name' => mb_substr($name, 0, 120), 'customer_phone' => mb_substr($phone, 0, 20)];
     }
 
     private function lines(int $estId, array $items): array
@@ -155,6 +184,87 @@ class PurchaseRequestService
             StaffUpdate::send($r->requester, $user, new StaffUpdate('purchase_request.ordered', 'طلب الشراء '.$r->number.' انطلب من المورد',
                 'أمر الشراء '.$po->number.' — '.$po->supplier->name.($po->expected_on ? '، التسليم المتوقع '.$po->expected_on->toDateString() : ''), 'purchase_request', $r->id, 'good'));
         }
+    }
+
+    /**
+     * وصول البضاعة (TAS-3661): بعد استلام أمر الشراء تصير طلباته «وصل» حين اكتمل استلام كل أصنافها فيه،
+     * فيُبلَّغ الطالب، ويُبلَّغ العميل مرة واحدة في طلب العميل. يُستدعى داخل معاملة الاستلام، والإبلاغ بعدها.
+     */
+    public function arrivedFromOrder(PurchaseOrder $po): void
+    {
+        $lines = $po->items()->get();
+        $reqs = PurchaseRequest::with('items')->where('purchase_order_id', $po->id)->where('status', 'ordered')->lockForUpdate()->get();
+        foreach ($reqs as $r) {
+            $done = $r->items->every(fn ($i) => $i->finalQuantity() <= 0
+                || $lines->where('product_id', $i->product_id)->every(fn ($l) => $l->remaining() <= 0.0005) && $lines->contains('product_id', $i->product_id));
+            if ($done) {
+                $this->markArrived($r, null);
+            }
+        }
+    }
+
+    /** «وصل» يدويًا: البضاعة وصلت بطريق آخر (تحويل من فرع، أو شراء مباشر) */
+    public function arrived(PurchaseRequest $req, User $user): PurchaseRequest
+    {
+        return DB::transaction(function () use ($req, $user) {
+            $req = $this->locked($req, ['approved', 'ordered']);
+            $this->markArrived($req, $user);
+
+            return $req;
+        });
+    }
+
+    private function markArrived(PurchaseRequest $req, ?User $by): void
+    {
+        $req->update(['status' => 'received', 'arrived_at' => now()]);
+        $id = $req->id;
+        DB::afterCommit(function () use ($id, $by) {
+            $r = PurchaseRequest::with(['requester', 'items.product', 'branch.establishment', 'party'])->find($id);
+            if (! $r) {
+                return;
+            }
+            $names = $r->items->map(fn ($i) => $i->product?->name)->filter()->implode(__('، '));
+            StaffUpdate::send($r->requester, $by, new StaffUpdate('purchase_request.received', __('وصل الطلب :number', ['number' => $r->number]),
+                ($r->forCustomer() ? __('طلب العميل :name (:phone): :items', ['name' => $r->customer_name, 'phone' => $r->customer_phone, 'items' => $names]) : $names), 'purchase_request', $r->id, 'good'));
+            if ($r->forCustomer()) {
+                $this->notifyCustomer($r);
+            }
+        });
+    }
+
+    /** إبلاغ العميل بوصول صنفه: على بطاقة المحفظة إن كانت مضافة، وإلا برسالة نصية من رصيد المنشأة */
+    public function notifyCustomer(PurchaseRequest $r): string
+    {
+        $r->loadMissing(['items.product', 'branch.establishment', 'party']);
+        $est = $r->branch->establishment;
+        $text = __('وصل «:items» الذي طلبته من :store، وهو محجوز لك. رقم الطلب :number.', [
+            'items' => $r->items->map(fn ($i) => $i->product?->name)->filter()->implode(__('، ')),
+            'store' => BranchBrand::name($r->branch, $est), 'number' => $r->number,
+        ]);
+        $pass = $r->party_id ? WalletPass::query()->where(['kind' => 'member', 'party_id' => $r->party_id])->first() : null;
+        if ($pass && ($pass->google_issued_at || $pass->devices()->exists()) && CardDesign::for($est)['notify']) {
+            rescue(fn () => WalletPass::refreshFor($r->party, $text));
+            $channel = 'wallet';
+        } else {
+            $channel = Outbox::send($est, $r->customer_phone, $text, 'preorder_ready') ? 'sms' : 'failed';
+        }
+        $r->forceFill(['customer_notified_at' => now(), 'notify_channel' => $channel])->save();
+
+        return $channel;
+    }
+
+    /** العميل استلم صنفه (طلب العميل بعد وصوله) */
+    public function delivered(PurchaseRequest $req, User $user): PurchaseRequest
+    {
+        return DB::transaction(function () use ($req) {
+            $req = $this->locked($req, ['received']);
+            if (! $req->forCustomer()) {
+                throw ValidationException::withMessages(['request' => __('التسليم للعميل خاص بطلبات العملاء.')]);
+            }
+            $req->update(['status' => 'delivered', 'delivered_at' => now()]);
+
+            return $req;
+        });
     }
 
     /** يقفل الطلب ويفحص حالته المحفوظة، فلا تتعارض قرارات متزامنة عليه (اعتماد ورفض، أو رفض وإلغاء) */

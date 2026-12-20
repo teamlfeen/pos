@@ -1117,6 +1117,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/pos/pay-links/{payRequest}/discard', [PosController::class, 'payLinkDiscard'])->name('pos.pay-links.discard');
     Route::post('/pos/pay-links/{payRequest}/expiry', [PosController::class, 'payLinkExpiry'])->middleware('throttle:20,1')->name('pos.pay-links.expiry');
     Route::post('/pos/orders/{quotation}/invoice', [PosOrderController::class, 'invoice'])->middleware('throttle:60,1')->name('pos.orders.invoice');
+    Route::post('/pos/preorders', [PurchaseRequestController::class, 'pos'])->middleware('throttle:30,1')->name('pos.preorders.store');
     Route::post('/pos/approve', [PosController::class, 'approve'])->name('pos.approve');
     Route::post('/pos/below-cost', [PosController::class, 'belowCost'])->middleware('throttle:240,1')->name('pos.below-cost');
     Route::post('/pos/cash', [PosController::class, 'cash'])->middleware('throttle:30,1')->name('pos.cash');
@@ -1703,6 +1704,9 @@ Route::middleware('auth')->group(function () {
         Route::post('/{purchaseRequest}/approve', 'approve')->name('approve');
         Route::post('/{purchaseRequest}/reject', 'reject')->name('reject');
         Route::post('/{purchaseRequest}/cancel', 'cancel')->name('cancel');
+        Route::post('/{purchaseRequest}/arrived', 'arrived')->name('arrived');
+        Route::post('/{purchaseRequest}/delivered', 'delivered')->name('delivered');
+        Route::post('/{purchaseRequest}/notify', 'notify')->middleware('throttle:10,1')->name('notify');
     });
 
     Route::middleware('can:purchase')->controller(PurchaseOrderController::class)->prefix('purchase-orders')->name('purchase-orders.')->group(function () {

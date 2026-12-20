@@ -1884,5 +1884,12 @@
     "سبب آخر": "Another reason",
     "اكتب السبب": "Write the reason",
     "اختر سبب الرفض أو اكتبه.": "Choose or write the reason for declining.",
-    "تأكيد الرفض": "Confirm decline"
+    "تأكيد الرفض": "Confirm decline",
+    "العميل في الفاتورة: :x": "Invoice customer: :x",
+    "لم يُعثر على صنف مخزني بهذا الرمز أو الاسم.": "No stock item found with this code or name.",
+    "اختر الصنف المطلوب.": "Choose the requested item.",
+    "تسجيل الطلب المسبق يحتاج اتصالًا بالإنترنت.": "Recording a pre-order needs an internet connection.",
+    "تعذّر تسجيل الطلب المسبق.": "Could not record the pre-order.",
+    "يطلبه العميل بكمية أكبر؟": "Customer needs more than is in stock?",
+    "غير متوفر؟ سجّل طلبًا مسبقًا للعميل أو للمستودع.": "Out of stock? Record a pre-order for the customer or the warehouse."
 }

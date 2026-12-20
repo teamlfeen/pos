@@ -10,6 +10,12 @@
         @if ($reviewer && $req->status === 'approved')
             <a href="{{ route('purchase-orders.create', ['requests' => [$req->id]]) }}" class="btn btn-primary">{{ __('إنشاء أمر شراء') }}</a>
         @endif
+        @if ($reviewer && in_array($req->status, ['approved', 'ordered'], true))
+            <form method="POST" action="{{ route('purchase-requests.arrived', $req) }}" onsubmit="return confirm(@js($req->forCustomer() ? __('تسجيل وصول الصنف وإبلاغ العميل؟') : __('تسجيل وصول الصنف؟')))">@csrf<button class="btn btn-ghost">{{ __('وصل الصنف') }}</button></form>
+        @endif
+        @if ($req->forCustomer() && $req->status === 'received')
+            <form method="POST" action="{{ route('purchase-requests.delivered', $req) }}">@csrf<button class="btn btn-primary">{{ __('سُلّم للعميل') }}</button></form>
+        @endif
         @if ($req->status === 'pending' && ($req->requested_by === auth()->id() || $reviewer))
             <form method="POST" action="{{ route('purchase-requests.cancel', $req) }}" onsubmit="return confirm(@js(__('إلغاء الطلب؟')))">@csrf<button class="btn btn-ghost text-rose-600">{{ __('إلغاء الطلب') }}</button></form>
         @endif
@@ -18,7 +24,10 @@
     @if ($errors->any())<div class="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">{{ $errors->first() }}</div>@endif
 
     {{-- مسار الحالة --}}
-    @php $steps = ['pending' => 'تم الطلب', 'approved' => 'الاعتماد', 'ordered' => 'أمر شراء للمورد']; $at = array_search($req->status, array_keys($steps), true); @endphp
+    @php
+        $steps = ['pending' => 'تم الطلب', 'approved' => 'الاعتماد', 'ordered' => 'أمر شراء للمورد', 'received' => 'وصل'] + ($req->forCustomer() ? ['delivered' => 'سُلّم للعميل'] : []);
+        $at = array_search($req->status, array_keys($steps), true);
+    @endphp
     <div class="card mb-4 !py-3">
         @if (in_array($req->status, ['rejected', 'cancelled'], true))
             <div class="flex flex-wrap items-center gap-2"><span class="badge {{ PR::TONES[$req->status] }}">{{ __(PR::STATUSES[$req->status]) }}</span>
@@ -56,7 +65,7 @@
                             <td class="text-end tabular-nums">
                                 @if ($canApprove)
                                     <input name="quantities[{{ $i->id }}]" type="number" step="any" min="0" max="{{ $i->quantity }}" value="{{ $qty($i->quantity) }}" class="input !px-2 !py-1 text-end text-sm" dir="ltr" aria-label="{{ __('الكمية المعتمدة لـ :name', ['name' => $i->product->name]) }}">
-                                @elseif (in_array($req->status, ['approved', 'ordered'], true))
+                                @elseif (in_array($req->status, ['approved', 'ordered', 'received', 'delivered'], true))
                                     <span @class(['font-semibold', 'text-amber-600' => $i->approved_quantity !== null])>{{ $qty($i->finalQuantity()) }}</span>
                                 @else — @endif
                             </td>
@@ -77,8 +86,9 @@
             <div class="card">
                 <dl class="space-y-2 text-sm">
                     <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('الحالة') }}</dt><dd><span class="badge {{ PR::TONES[$req->status] }}">{{ __(PR::STATUSES[$req->status]) }}</span>@if ($req->priority === 'urgent') <span class="badge badge-bad">{{ __('عاجل') }}</span>@endif</dd></div>
+                    <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('السبب') }}</dt><dd>{{ __(PR::REASONS[$req->reason] ?? PR::REASONS['restock']) }}</dd></div>
                     <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('الموقع') }}</dt><dd>{{ $req->location->branch->name }} — {{ $req->location->name }}</dd></div>
-                    <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('الطالب') }}</dt><dd>{{ $req->requester->name }}{{ $req->source === 'app' ? ' ('.__('من التطبيق').')' : '' }}</dd></div>
+                    <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('الطالب') }}</dt><dd>{{ $req->requester->name }}{{ $req->source === 'app' ? ' ('.__('من التطبيق').')' : ($req->source === 'pos' ? ' ('.__('من نقطة البيع').')' : '') }}</dd></div>
                     <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('التاريخ') }}</dt><dd class="tabular-nums">{{ $req->created_at->timezone($tz)->format('Y-m-d H:i') }}</dd></div>
                     <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('مطلوب قبل') }}</dt><dd class="tabular-nums">{{ $req->needed_by?->toDateString() ?? '—' }}</dd></div>
                     @if ($req->notes)<div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('ملاحظات') }}</dt><dd class="whitespace-pre-line">{{ $req->notes }}</dd></div>@endif
@@ -88,6 +98,22 @@
                     @if ($req->purchaseOrder)<div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('أمر الشراء') }}</dt><dd>@if ($reviewer)<a href="{{ route('purchase-orders.show', $req->purchaseOrder) }}" class="font-medium hover:underline" dir="ltr">{{ $req->purchaseOrder->number }}</a>@else<span dir="ltr">{{ $req->purchaseOrder->number }}</span>@endif · {{ __(App\Models\PurchaseOrder::STATUSES[$req->purchaseOrder->status]) }}</dd></div>@endif
                 </dl>
             </div>
+            @if ($req->forCustomer())
+                <div class="card">
+                    <div class="mb-2 flex items-center justify-between gap-2"><span class="font-semibold">{{ __('طلب عميل') }}</span>
+                        @if ($req->customer_notified_at)<span class="badge {{ $req->notify_channel === 'failed' ? 'badge-bad' : 'badge-good' }}">{{ $req->notify_channel === 'failed' ? __('تعذّر الإبلاغ') : ($req->notify_channel === 'wallet' ? __('أُبلغ على بطاقة المحفظة') : __('أُبلغ برسالة')) }}</span>@endif</div>
+                    <dl class="space-y-2 text-sm">
+                        <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('العميل') }}</dt><dd>@if ($req->party)<a href="{{ route('parties.show', $req->party) }}" class="font-medium hover:underline">{{ $req->customer_name }}</a>@else{{ $req->customer_name }}@endif</dd></div>
+                        <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('الجوال') }}</dt><dd><a href="tel:{{ $req->customer_phone }}" class="tabular-nums hover:underline" dir="ltr">{{ $req->customer_phone }}</a></dd></div>
+                        @if ($req->register)<div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('الصندوق') }}</dt><dd>{{ $req->register->name }}</dd></div>@endif
+                        @if ($req->arrived_at)<div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('وصل في') }}</dt><dd class="tabular-nums">{{ $req->arrived_at->timezone($tz)->format('Y-m-d H:i') }}</dd></div>@endif
+                        @if ($req->delivered_at)<div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('سُلّم في') }}</dt><dd class="tabular-nums">{{ $req->delivered_at->timezone($tz)->format('Y-m-d H:i') }}</dd></div>@endif
+                    </dl>
+                    @if ($req->status === 'received')
+                        <form method="POST" action="{{ route('purchase-requests.notify', $req) }}" class="mt-3">@csrf<button class="btn btn-ghost w-full">{{ $req->customer_notified_at ? __('إبلاغ العميل مرة أخرى') : __('إبلاغ العميل') }}</button></form>
+                    @endif
+                </div>
+            @endif
             @if ($siblings->isNotEmpty() && $reviewer)
                 <div class="card text-sm">
                     <div class="mb-2 text-slate-500">{{ __('طلبات معتمدة أخرى للموقع نفسه — اجمعها في أمر واحد:') }}</div>

@@ -85,6 +85,8 @@ class PurchaseRequestController extends Controller
         return [
             'id' => $r->id, 'key' => $r->public_id, 'number' => $r->number, 'status' => $r->status, 'status_label' => PurchaseRequest::STATUSES[$r->status],
             'priority' => $r->priority, 'needed_by' => $r->needed_by?->toDateString(), 'notes' => $r->notes,
+            'reason' => $r->reason, 'customer' => $r->forCustomer() ? ['name' => $r->customer_name, 'phone' => $r->customer_phone, 'notified_at' => $r->customer_notified_at?->toIso8601String()] : null,
+            'arrived_at' => $r->arrived_at?->toIso8601String(), 'delivered_at' => $r->delivered_at?->toIso8601String(),
             'location' => ['id' => $r->location_id, 'name' => $r->location->name, 'branch' => $r->location->branch->name],
             'created_at' => $r->created_at->toIso8601String(),
             'review' => $r->reviewed_at ? ['by' => $r->reviewer?->name, 'at' => $r->reviewed_at->toIso8601String(), 'note' => $r->review_note] : null,

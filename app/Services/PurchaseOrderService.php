@@ -261,6 +261,8 @@ class PurchaseOrderService
             }
             $done = $po->items()->get()->every(fn ($i) => $i->remaining() <= 0.0005);
             $po->update(['status' => $done ? 'received' : 'partial', 'sent_at' => $po->sent_at ?? now()]);
+            // طلبات الشراء الداخلية التي اكتمل استلام أصنافها تصير «وصل»، ويُبلَّغ عميل الطلب المسبق (TAS-3661)
+            app(PurchaseRequestService::class)->arrivedFromOrder($po);
 
             return $purchase;
         });

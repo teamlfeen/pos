@@ -1,0 +1,139 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CashRegister;
+use App\Models\MessageLog;
+use App\Models\Party;
+use App\Models\Product;
+use App\Models\PurchaseOrder;
+use App\Models\PurchaseRequest;
+use App\Models\User;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/** الطلب المسبق من الكاشير لصنف غير متوفر (TAS-3661): لعميل أو لتغذية المستودع، ثم الوصول والإبلاغ والتسليم */
+class PosPreorderTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    private User $cashier;
+
+    private CashRegister $register;
+
+    private Product $p;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $this->register = CashRegister::forUser($this->cashier)->whereNotNull('location_id')->orderBy('id')->first();
+        $this->p = Product::where('type', 'stock')->where('track_batches', false)->where('track_serials', false)->whereDoesntHave('units')->orderBy('id')->first();
+    }
+
+    private function preorder(array $d, int $status = 201)
+    {
+        return $this->actingAs($this->cashier)->postJson(route('pos.preorders.store'), $d + [
+            'register' => $this->register->id, 'product_id' => $this->p->id, 'quantity' => 2,
+        ])->assertStatus($status);
+    }
+
+    public function test_cashier_records_a_customer_preorder_from_the_pos_and_it_shows_in_the_pos(): void
+    {
+        $this->actingAs($this->cashier)->get(route('pos', ['register' => $this->register->id]))->assertOk()
+            ->assertSee('طلب مسبق لصنف غير متوفر')->assertSee('id="preDlg"', false);
+
+        $res = $this->preorder(['reason' => 'customer', 'customer_name' => 'سعد', 'customer_phone' => '0551234567', 'notes' => 'اللون الأسود']);
+        $req = PurchaseRequest::with('items')->latest('id')->first();
+        $this->assertSame(['customer', 'pending', 'pos', 'سعد', $this->register->id, $this->register->location_id], [$req->reason, $req->status, $req->source, $req->customer_name, $req->cash_register_id, $req->location_id]);
+        $this->assertNotEmpty($req->customer_phone);
+        $this->assertEquals(2, $req->items[0]->quantity);
+        $res->assertJsonPath('number', $req->number);
+        $this->assertStringContainsString('سعد', $res->json('message'));
+
+        // يظهر في طلبات الشراء ببيانات العميل وفي تبويب «طلبات العملاء»
+        $this->actingAs($this->owner)->get(route('purchase-requests.index', ['tab' => 'customer']))->assertOk()->assertSee($req->number)->assertSee('طلب عميل')->assertSee('من نقطة البيع');
+        $this->get(route('purchase-requests.show', $req))->assertOk()->assertSee('سعد')->assertSee('اللون الأسود');
+    }
+
+    public function test_customer_preorder_needs_a_name_and_phone_unless_the_invoice_customer_is_chosen(): void
+    {
+        $this->preorder(['reason' => 'customer', 'customer_phone' => '0551234567'], 422)->assertJsonValidationErrors('customer_name');
+        $this->preorder(['reason' => 'customer', 'customer_name' => 'سعد', 'customer_phone' => '12'], 422)->assertJsonValidationErrors('customer_phone');
+
+        $party = Party::where('establishment_id', $this->cashier->establishment_id)->where('is_customer', true)->first();
+        $party->update(['phone' => '0559876543']);
+        $this->preorder(['reason' => 'customer', 'party_id' => $party->id]);
+        $req = PurchaseRequest::latest('id')->first();
+        $this->assertSame([$party->id, $party->name], [$req->party_id, $req->customer_name]);
+        $this->assertNotEmpty($req->customer_phone);
+
+        // تغذية المستودع بلا عميل، وصنف من منشأة أخرى أو صندوق ليس للكاشير مرفوضان
+        $this->preorder(['reason' => 'restock', 'customer_name' => 'يُتجاهل']);
+        $this->assertSame(['restock', null, null], [PurchaseRequest::latest('id')->first()->reason, PurchaseRequest::latest('id')->first()->party_id, PurchaseRequest::latest('id')->first()->customer_name]);
+        $this->preorder(['reason' => 'restock', 'register' => 999999], 404);
+        $this->preorder(['reason' => 'restock', 'quantity' => 0], 422)->assertJsonValidationErrors('quantity');
+    }
+
+    public function test_receiving_the_purchase_order_marks_it_arrived_notifies_the_customer_then_delivered(): void
+    {
+        $this->preorder(['reason' => 'customer', 'customer_name' => 'سعد', 'customer_phone' => '0551234567']);
+        $req = PurchaseRequest::with('items')->latest('id')->first();
+
+        $this->actingAs($this->owner)->post(route('purchase-requests.approve', $req))->assertRedirect();
+        $supplier = Party::where('is_supplier', true)->first();
+        $this->post(route('purchase-orders.store'), [
+            'party_id' => $supplier->id, 'location_id' => $req->location_id, 'purchase_request_ids' => [$req->id],
+            'items' => [['product_id' => $this->p->id, 'quantity' => 2, 'unit_cost' => 10]],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $po = PurchaseOrder::with('items')->latest('id')->first();
+        $this->assertSame('ordered', $req->fresh()->status);
+
+        // استلام جزئي لا يكفي، والاكتمال يجعله «وصل» ويبلّغ العميل مرة واحدة
+        $line = $po->items->first();
+        $this->post(route('purchase-orders.receive', $po), ['lines' => [$line->id => 1]])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('ordered', $req->fresh()->status);
+        $this->post(route('purchase-orders.receive', $po), ['lines' => [$line->id => 1]])->assertRedirect()->assertSessionHasNoErrors();
+        $req->refresh();
+        $this->assertSame('received', $req->status);
+        $this->assertNotNull($req->arrived_at);
+        $this->assertNotNull($req->customer_notified_at);
+        $this->assertSame(1, MessageLog::where('kind', 'preorder_ready')->count());
+        $this->assertTrue($this->cashier->notifications()->where('data->kind', 'purchase_request.received')->exists());
+
+        // الكاشير (بائع في الفرع) يسلّمه للعميل، ولا يُسلَّم مرتين
+        $this->actingAs($this->cashier)->post(route('purchase-requests.delivered', $req))->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('delivered', $req->fresh()->status);
+        $this->post(route('purchase-requests.delivered', $req))->assertSessionHasErrors('request');
+    }
+
+    public function test_manual_arrival_for_stock_that_came_another_way_and_restock_has_no_delivery(): void
+    {
+        $this->preorder(['reason' => 'restock']);
+        $req = PurchaseRequest::latest('id')->first();
+        $this->actingAs($this->owner)->post(route('purchase-requests.approve', $req))->assertRedirect();
+
+        // الكاشير لا يسجّل الوصول، والمسؤول يسجّله
+        $this->actingAs($this->cashier)->post(route('purchase-requests.arrived', $req))->assertForbidden();
+        $this->actingAs($this->owner)->post(route('purchase-requests.arrived', $req))->assertRedirect()->assertSessionHasNoErrors();
+        $req->refresh();
+        $this->assertSame('received', $req->status);
+        $this->assertNull($req->customer_notified_at);
+        $this->assertSame(0, MessageLog::where('kind', 'preorder_ready')->count());
+        $this->post(route('purchase-requests.delivered', $req))->assertSessionHasErrors('request');
+    }
+
+    public function test_staff_without_the_purchase_request_permission_cannot_record_and_sees_no_button(): void
+    {
+        $role = \App\Models\Role::create(['establishment_id' => $this->cashier->establishment_id, 'name' => 'بائع فقط', 'permissions' => ['sell']]);
+        $this->cashier->update(['role_id' => $role->id]);
+        $this->cashier->refresh();
+        $this->preorder(['reason' => 'restock'], 403);
+        $this->actingAs($this->cashier)->get(route('pos', ['register' => $this->register->id]))->assertOk()->assertDontSee('id="preDlg"', false);
+    }
+}

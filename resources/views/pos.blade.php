@@ -54,6 +54,9 @@
             ['onclick' => 'POS.parked()', 'title' => 'F7', 'label' => __('الفواتير المعلقة'), 'badge' => '<span class="badge !px-1.5 tabular-nums" data-park-count>0</span>'],
             ['onclick' => 'POS.staffRequests()', 'title' => '', 'label' => __('طلبات الموظفين'), 'badge' => '<span class="badge !px-1.5 tabular-nums'.($requests->isNotEmpty() ? ' badge-warn' : '').'">'.$requests->count().'</span>'],
         ];
+        // الطلب المسبق لصنف غير متوفر (TAS-3661): في التجزئة لمن يطلب الشراء
+        $preorder = ! $restaurant && auth()->user()->can('request-purchase') && $register->location_id;
+        if ($preorder) $reqBtns[] = ['onclick' => 'POS.preorder()', 'title' => '', 'label' => __('طلب مسبق لصنف غير متوفر'), 'badge' => ''];
         if (auth()->user()->can('sell')) $reqBtns[] = ['onclick' => 'POS.salesOrders()', 'title' => '', 'label' => __('أوامر البيع'), 'badge' => '<span class="badge !px-1.5 tabular-nums" data-so-count>0</span>'];
         if ($payLink) $reqBtns[] = ['onclick' => 'POS.payLinks()', 'title' => '', 'label' => __('روابط الدفع'), 'badge' => '<span class="badge !px-1.5 tabular-nums" data-link-count>0</span>'];
         if (auth()->user()->can('sell')) $reqBtns[] = ['onclick' => 'POS.onlineOrders()', 'title' => '', 'label' => __('طلبات المتجر الإلكتروني'), 'badge' => '<span class="badge !px-1.5 tabular-nums" data-online-count>0</span>'];
@@ -352,6 +355,10 @@
                     <svg class="size-5 shrink-0 text-slate-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>{{ __('إصدار مباشر نقدًا') }}</button>
                 <button type="button" class="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-start text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('details').open = false; POS.priceCheck()">
                     <svg class="size-5 shrink-0 text-slate-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9-9-9z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>{{ __('فحص السعر') }}</button>
+                @if ($preorder)
+                <button type="button" class="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-start text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('details').open = false; POS.preorder()">
+                    <svg class="size-5 shrink-0 text-slate-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"/></svg>{{ __('طلب مسبق لصنف غير متوفر') }}</button>
+                @endif
                 <div class="my-1 border-t border-slate-100 dark:border-slate-800"></div>
                 <button type="button" class="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-start text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800 text-rose-600 dark:text-rose-400" onclick="this.closest('details').open = false; POS.clearAsk()">
                     <svg class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>{{ __('مسح الفاتورة الحالية') }}</button>
@@ -840,8 +847,53 @@
         <div class="mb-1 flex items-start justify-between gap-3"><h3 id="altTitle" class="text-lg font-bold"></h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
         <p id="altIng" class="mb-2 hidden text-sm text-slate-500" dir="auto"></p>
         <div id="altList" class="divide-y divide-slate-100 dark:divide-slate-800"></div>
-        <div class="mt-4 flex flex-wrap justify-end gap-2"><button type="button" id="altAnyway" class="btn btn-ghost"></button></div>
+        <div class="mt-4 flex flex-wrap justify-end gap-2">@if ($preorder)<button type="button" id="altPre" class="btn btn-ghost">{{ __('طلب مسبق') }}</button>@endif<button type="button" id="altAnyway" class="btn btn-ghost"></button></div>
     </dialog>
+
+    @if ($preorder)
+    {{-- الطلب المسبق (TAS-3661): نافذة عرضية بعمودين، رأسها وزر الحفظ ظاهران دائمًا --}}
+    <dialog id="preDlg" class="m-auto w-full max-w-3xl overflow-hidden rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="preTitle">
+        <form id="preForm" class="flex max-h-[90dvh] flex-col" novalidate>
+            <div class="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 dark:border-slate-800">
+                <div><h3 id="preTitle" class="text-lg font-bold">{{ __('طلب مسبق لصنف غير متوفر') }}</h3>
+                <p class="text-xs text-slate-500">{{ __('يصل مسؤولَ المشتريات طلبَ شراء إلى «:location»، ويُبلَّغ العميل برسالة عند وصول الصنف.', ['location' => $register->location?->name]) }}</p></div>
+                <button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
+            </div>
+            <div class="grid flex-1 gap-5 overflow-y-auto px-5 py-4 sm:grid-cols-2">
+                <div class="space-y-3">
+                    <div class="relative"><label class="label" for="preQ">{{ __('الصنف') }}</label>
+                        <input id="preQ" class="input" data-cam-scan="fill" placeholder="{{ __('باركود / رقم الصنف / الاسم') }}" autocomplete="off">
+                        <div id="preHits" class="mt-1 hidden max-h-44 space-y-1 overflow-y-auto rounded-xl border border-slate-200 p-1 dark:border-slate-700"></div>
+                        <div id="prePick" class="mt-2 hidden rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700"></div>
+                        <p class="pk-err" data-pre-err="product_id"></p></div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div><label class="label" for="preQty">{{ __('الكمية') }}</label><input id="preQty" type="number" step="any" min="0.001" value="1" class="input tabular-nums" dir="ltr"><p class="pk-err" data-pre-err="quantity"></p></div>
+                        <div><label class="label" for="preUnit">{{ __('الوحدة') }}</label><select id="preUnit" class="input"></select></div>
+                    </div>
+                    <div><label class="label" for="preBy">{{ __('مطلوب قبل') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input id="preBy" type="date" class="input" dir="ltr"><p class="pk-err" data-pre-err="needed_by"></p></div>
+                </div>
+                <div class="space-y-3">
+                    <fieldset><legend class="label">{{ __('سبب الطلب') }}</legend>
+                        <div class="grid grid-cols-2 gap-2">
+                            @foreach (\App\Models\PurchaseRequest::REASONS as $k => $l)
+                                <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 text-sm has-[:checked]:border-slate-900 has-[:checked]:bg-slate-100 dark:border-slate-700 dark:has-[:checked]:border-slate-100 dark:has-[:checked]:bg-slate-800"><input type="radio" name="preReason" value="{{ $k }}" @checked($k === 'customer')><span class="font-semibold">{{ __($l) }}</span></label>
+                            @endforeach
+                        </div></fieldset>
+                    <div id="preCust" class="space-y-3">
+                        <p id="preParty" class="hidden rounded-lg bg-slate-100 px-3 py-2 text-sm dark:bg-slate-800"></p>
+                        <div><label class="label" for="preName">{{ __('اسم العميل') }}</label><input id="preName" class="input" maxlength="120" autocomplete="off"><p class="pk-err" data-pre-err="customer_name"></p></div>
+                        <div><label class="label" for="prePhone">{{ __('جوال العميل') }}</label><input id="prePhone" type="tel" class="input" dir="ltr" maxlength="20" placeholder="05XXXXXXXX" autocomplete="off"><p class="pk-err" data-pre-err="customer_phone"></p></div>
+                    </div>
+                    <div><label class="label" for="preNote">{{ __('ملاحظة') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><textarea id="preNote" rows="2" maxlength="1000" class="input" placeholder="{{ __('مثال: اللون الأسود، المقاس 42') }}"></textarea></div>
+                </div>
+            </div>
+            <div class="flex justify-end gap-2 border-t border-slate-100 px-5 py-3 dark:border-slate-800">
+                <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('إلغاء') }}</button>
+                <button id="preSave" class="btn btn-primary">{{ __('تسجيل الطلب المسبق') }}</button>
+            </div>
+        </form>
+    </dialog>
+    @endif
 
     @if ($canPin)
     <dialog id="favDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="favTitle">
@@ -3714,7 +3766,9 @@
                 <div class="mt-3 flex justify-between text-sm"><span>${__('المتوفر في هذا الصندوق')}</span><span class="tabular-nums font-semibold">${stockTxt}</span></div>
                 ${p.stocked && !p.bundle ? `<div id="pcAvail" class="mt-2 text-sm text-slate-500">${__('جارٍ تحميل بقية الفروع…')}</div>` : ''}
                 ${p.ing ? `<p class="mt-2 text-sm"><span class="text-slate-500">${__('المادة الفعالة')}:</span> <span dir="auto">${esc(p.ing)}</span>${p.rx ? ` <span class="badge ms-1">${__('بوصفة طبية')}</span>` : ''}</p>` : ''}
+                ${PREORD && p.stocked && !p.bundle ? `<div class="mt-3 flex items-center justify-between gap-3 rounded-xl border border-dashed border-slate-300 px-3 py-2 text-sm dark:border-slate-600"><span class="text-slate-500">${p.stock > 0 ? __('يطلبه العميل بكمية أكبر؟') : __('غير متوفر؟ سجّل طلبًا مسبقًا للعميل أو للمستودع.')}</span><button type="button" class="btn btn-ghost !py-1.5 text-sm" data-pc-pre>${__('طلب مسبق')}</button></div>` : ''}
                 ${(pcAlts = altsOf(p)).length ? `<div class="mt-3"><div class="mb-1 text-xs font-semibold text-slate-500">${__('البدائل والمشابهة')}</div><div class="divide-y divide-slate-100 text-sm dark:divide-slate-800">${pcAlts.map(a => altRow(a, false)).join('')}</div></div>` : ''}`;
+            $('pcOut').querySelector('[data-pc-pre]')?.addEventListener('click', () => { $('priceDlg').close(); preorder(p); });
             if (!p.stocked || p.bundle) return;
             fetch(`{{ url('/pos/availability') }}/${p.id}`, {headers: {Accept: 'application/json'}})
                 .then(r => r.ok ? r.json() : Promise.reject())
@@ -4471,7 +4525,7 @@
         function offerAlts(p, anyway) {
             const list = altsOf(p).filter(a => availOf(a.p) > 0);
             if (!list.length) return false;
-            altCtx = {anyway};
+            altCtx = {anyway, p};
             $('altTitle').textContent = __('«:x» غير متوفر — البدائل المتاحة').replace(':x', p.name);
             $('altIng').textContent = p.ing || ''; $('altIng').classList.toggle('hidden', !p.ing);
             $('altList').innerHTML = list.map(a => altRow(a, true)).join('');
@@ -4486,6 +4540,74 @@
         });
         $('altAnyway').addEventListener('click', () => { const go = altCtx?.anyway; altCtx = null; $('altDlg').close(); go?.(); });
         $('altDlg').addEventListener('close', () => focusScan());
+        // ===== الطلب المسبق لصنف غير متوفر (TAS-3661) =====
+        // من «الطلبات»، أو من نافذة البدائل، أو من فحص السعر. للعميل (المختار في الفاتورة أو باسمه وجواله) أو لتغذية المستودع
+        const PREORD = document.getElementById('preDlg') ? {url: @json(route('pos.preorders.store'))} : null;
+        let preP = null, preHitsList = [];
+        function prePick(p) {
+            preP = p; $('preHits').classList.add('hidden');
+            const n = availOf(p);
+            $('prePick').innerHTML = `<div class="flex items-center justify-between gap-3"><div class="min-w-0"><div class="font-semibold">${esc(p.name)}${p.variant ? ` <span class="font-normal text-slate-500">${esc(p.variant)}</span>` : ''}</div><div class="text-xs text-slate-500" dir="ltr">${esc(p.sku || '')}</div></div>
+                <span class="whitespace-nowrap text-xs ${n > 0 ? 'text-slate-500' : 'text-rose-600'}">${n > 0 ? __('متوفر · :n').replace(':n', (+n).toLocaleString('en-US', {maximumFractionDigits: 3})) : __('نفد')}</span></div>`;
+            $('prePick').classList.remove('hidden');
+            $('preUnit').innerHTML = `<option value="">${esc(p.unit)}</option>` + (p.units || []).filter(u => u.id && (u.factor !== 1 || u.name !== p.unit)).map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('');
+            $('preQ').value = '';
+        }
+        function preReason() { return document.querySelector('input[name=preReason]:checked')?.value || 'customer'; }
+        function preSync() {
+            const cust = preReason() === 'customer', o = $('party').selectedOptions[0];
+            $('preCust').classList.toggle('hidden', !cust);
+            $('preParty').classList.toggle('hidden', !o?.value);
+            if (o?.value) $('preParty').textContent = __('العميل في الفاتورة: :x').replace(':x', o.textContent.split(' · ')[0].trim());
+            $('preName').closest('div').classList.toggle('hidden', !!o?.value);
+        }
+        function preorder(p = null) {
+            if (!PREORD) return;
+            preP = null; $('preForm').reset(); $('prePick').classList.add('hidden'); $('preHits').classList.add('hidden'); $('preUnit').innerHTML = '';
+            document.querySelectorAll('[data-pre-err]').forEach(e => e.textContent = '');
+            const o = $('party').selectedOptions[0];
+            $('prePhone').value = o?.value ? (o.dataset.phone || '') : '';
+            preSync();
+            if (p) prePick(p);
+            $('preDlg').showModal();
+            (p ? $('preQty') : $('preQ')).focus();
+        }
+        if (PREORD) {
+            document.querySelectorAll('input[name=preReason]').forEach(r => r.addEventListener('change', preSync));
+            $('preQ').addEventListener('keydown', e => {
+                if (e.key !== 'Enter') return;
+                e.preventDefault();
+                preHitsList = pcFind(e.target.value).filter(h => h.p.stocked && !h.p.bundle);
+                if (preHitsList.length === 1) return prePick(preHitsList[0].p);
+                $('preHits').innerHTML = preHitsList.length ? preHitsList.map((h, i) => `<button type="button" data-i="${i}" class="flex w-full justify-between gap-2 rounded-lg px-3 py-2 text-start text-sm hover:bg-slate-100 dark:hover:bg-slate-800"><span class="min-w-0 truncate">${esc(h.p.name)}${h.p.variant ? ' · ' + esc(h.p.variant) : ''}</span><span class="text-xs ${availOf(h.p) > 0 ? 'text-slate-500' : 'text-rose-600'}">${availOf(h.p) > 0 ? __('متوفر') : __('نفد')}</span></button>`).join('')
+                    : `<p class="px-3 py-2 text-sm text-slate-500">${__('لم يُعثر على صنف مخزني بهذا الرمز أو الاسم.')}</p>`;
+                $('preHits').classList.remove('hidden');
+            });
+            $('preHits').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) { prePick(preHitsList[+b.dataset.i].p); $('preQty').focus(); } });
+            $('preForm').addEventListener('submit', async e => {
+                e.preventDefault();
+                document.querySelectorAll('[data-pre-err]').forEach(x => x.textContent = '');
+                if (!preP) { document.querySelector('[data-pre-err=product_id]').textContent = __('اختر الصنف المطلوب.'); return $('preQ').focus(); }
+                if (!online) return flash(__('تسجيل الطلب المسبق يحتاج اتصالًا بالإنترنت.'));
+                const cust = preReason() === 'customer', o = $('party').selectedOptions[0];
+                const body = {register, product_id: preP.id, unit_id: +$('preUnit').value || null, quantity: +$('preQty').value, reason: preReason(),
+                    needed_by: $('preBy').value || null, notes: $('preNote').value.trim() || null,
+                    ...(cust ? {party_id: o?.value ? +o.value : null, customer_name: o?.value ? null : $('preName').value.trim(), customer_phone: $('prePhone').value.trim()} : {})};
+                $('preSave').disabled = true;
+                try {
+                    const r = await fetch(PREORD.url, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf}, body: JSON.stringify(body)});
+                    const j = await r.json().catch(() => ({}));
+                    if (r.status === 422 && j.errors) {
+                        Object.entries(j.errors).forEach(([k, v]) => { const el = document.querySelector(`[data-pre-err="${k.replace(/^items\..*$/, 'product_id')}"]`); if (el) el.textContent = v[0]; else flash(v[0], 'error'); });
+                        return;
+                    }
+                    if (!r.ok) return flash(j.message || __('تعذّر تسجيل الطلب المسبق.'), 'error');
+                    $('preDlg').close(); flash(j.message, 'success');
+                } catch { flash(__('تعذّر تسجيل الطلب المسبق.'), 'error'); } finally { $('preSave').disabled = false; }
+            });
+            $('preDlg').addEventListener('close', () => focusScan());
+            $('altPre')?.addEventListener('click', () => { const p = altCtx?.p; altCtx = null; $('altDlg').close(); if (p) preorder(p); });
+        }
         // الوصفة الطبية: تظهر حين تكون في السلة أصناف تُصرف بوصفة، أو حين تُحمَّل وصفة زيارة
         function rxItems() { return [...new Set(cart.filter(l => products.find(x => x.id === l.id)?.rx).map(l => l.name))]; }
         function rxSync() {
@@ -4517,7 +4639,7 @@
             $('tourDlg').close(); render();
             flash(__('فاتورة سائح: السلع المعفاة بلا ضريبة.'), 'success');
         });
-        return {tourist: touristDlg, touristClear: () => { tourist = null; render(); }, promoCode: promoCodeDlg, promoCodeClear: () => { codePromo = null; render(); }, invoices, reprintLast, note: editNote, discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, screens, loadRequest, onlineOrders, salesOrders, ignoreFraction, staffRequests: () => $('staffDlg').showModal(), payLinks, tables: r => RST?.tables(r), rSend: () => RST?.send(), rCancel: () => RST?.cancel(), rDetach: () => RST?.detach(), rSplit: () => RST?.split(), rBill: () => RST?.bill(), rOut: () => RST?.outDlg(), rSplitOff: () => RST?.splitOff(), rMap: () => RST?.map(), giftDialog, qDueSet: v => { qDraft.due_date = v; }, quickPay, splitPay, direct, park: () => park(), parked, keys, priceCheck, cashDlg, focusMode, dropApproval: () => { approval = null; render(); }};
+        return {tourist: touristDlg, touristClear: () => { tourist = null; render(); }, promoCode: promoCodeDlg, promoCodeClear: () => { codePromo = null; render(); }, invoices, reprintLast, note: editNote, discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, screens, loadRequest, onlineOrders, salesOrders, ignoreFraction, staffRequests: () => $('staffDlg').showModal(), payLinks, tables: r => RST?.tables(r), rSend: () => RST?.send(), rCancel: () => RST?.cancel(), rDetach: () => RST?.detach(), rSplit: () => RST?.split(), rBill: () => RST?.bill(), rOut: () => RST?.outDlg(), rSplitOff: () => RST?.splitOff(), rMap: () => RST?.map(), giftDialog, qDueSet: v => { qDraft.due_date = v; }, quickPay, splitPay, direct, park: () => park(), parked, keys, priceCheck, preorder: () => preorder(), cashDlg, focusMode, dropApproval: () => { approval = null; render(); }};
     })();
     </script>
     @endif

@@ -12,13 +12,13 @@
         <x-stat :label="__('بانتظار الاعتماد')" :value="$counts['pending'] ?? 0" :tone="($counts['pending'] ?? 0) ? 'warn' : null" :hint="$urgent ? __(':n عاجل', ['n' => $urgent]) : __('لا يوجد عاجل')" />
         <x-stat :label="__('معتمدة لم تُطلب')" :value="$counts['approved'] ?? 0" :hint="__('حوّلها لأمر شراء')" />
         <x-stat :label="__('تم طلبها من المورد')" :value="$counts['ordered'] ?? 0" />
-        <x-stat :label="__('مرفوضة')" :value="$counts['rejected'] ?? 0" />
+        <x-stat :label="__('طلبات العملاء')" :value="$customers" :tone="$waiting ? 'warn' : null" :hint="$waiting ? __(':n وصلت بانتظار التسليم', ['n' => $waiting]) : __('من نقطة البيع')" />
     </div>
 
     <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800">
             @foreach (C::TABS as $k => $l)
-                <a href="{{ route('purchase-requests.index', array_filter(['tab' => $k, 'q' => request('q')])) }}" @class(['whitespace-nowrap rounded-lg px-3 py-1', 'bg-white font-semibold shadow-sm dark:bg-slate-950' => $tab === $k, 'text-slate-500' => $tab !== $k])>{{ __($l) }} <span class="text-xs tabular-nums text-slate-400">{{ $k === 'all' ? $counts->sum() : ($counts[$k] ?? 0) }}</span></a>
+                <a href="{{ route('purchase-requests.index', array_filter(['tab' => $k, 'q' => request('q')])) }}" @class(['whitespace-nowrap rounded-lg px-3 py-1', 'bg-white font-semibold shadow-sm dark:bg-slate-950' => $tab === $k, 'text-slate-500' => $tab !== $k])>{{ __($l) }} <span class="text-xs tabular-nums text-slate-400">{{ $k === 'all' ? $counts->sum() : ($k === 'customer' ? $customers : ($counts[$k] ?? 0)) }}</span></a>
             @endforeach
         </div>
         <form class="flex gap-2"><input type="hidden" name="tab" value="{{ $tab }}"><input name="q" value="{{ request('q') }}" class="input !w-44 !py-1.5 text-sm" placeholder="{{ __('ابحث برقم الطلب') }}"></form>
@@ -41,7 +41,8 @@
                             @if ($reviewer && $tab === 'approved')<td><input type="checkbox" name="requests[]" value="{{ $r->id }}" data-loc="{{ $r->location_id }}" class="pr-pick size-4" aria-label="{{ __('تحديد :n', ['n' => $r->number]) }}"></td>@endif
                             <td class="whitespace-nowrap"><a href="{{ route('purchase-requests.show', $r) }}" class="font-medium hover:underline" dir="ltr">{{ $r->number }}</a>
                                 @if ($r->priority === 'urgent')<span class="badge badge-bad ms-1">{{ __('عاجل') }}</span>@endif
-                                <div class="text-xs tabular-nums text-slate-400">{{ $r->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}{{ $r->source === 'app' ? ' · '.__('من التطبيق') : '' }}</div></td>
+                                <div class="text-xs tabular-nums text-slate-400">{{ $r->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}{{ $r->source === 'app' ? ' · '.__('من التطبيق') : ($r->source === 'pos' ? ' · '.__('من نقطة البيع') : '') }}</div>
+                                @if ($r->forCustomer())<div class="mt-0.5 text-xs"><span class="badge">{{ __('طلب عميل') }}</span> {{ $r->customer_name }} <span class="tabular-nums text-slate-500" dir="ltr">{{ $r->customer_phone }}</span></div>@endif</td>
                             <td class="text-sm">{{ $r->location->name }}<div class="text-xs text-slate-400">{{ $r->location->branch->name }}</div></td>
                             <td class="text-sm">{{ $r->requester->name }}</td>
                             <td class="max-w-72 text-sm">{{ $r->items->take(3)->map(fn ($i) => ($i->product->name ?? '').' × '.$qty($i->finalQuantity()))->implode(__('، ')) }}@if ($r->items->count() > 3)<span class="text-slate-400"> +{{ $r->items->count() - 3 }}</span>@endif</td>
