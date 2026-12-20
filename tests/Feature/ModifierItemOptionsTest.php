@@ -96,6 +96,22 @@ class ModifierItemOptionsTest extends TestCase
         Modifiers::resolve($this->box->fresh(), [$lotus->id, $this->opt($this->nutella)->id]);
     }
 
+    public function test_the_cashier_and_the_staff_app_show_the_linked_item_image(): void
+    {
+        $this->saveGroup([['item_id' => $this->lotus->id], ['name' => 'كلاسيك']])->assertSessionHasNoErrors();
+        $this->lotus->forceFill(['image_path' => 'products/1-lotus.webp'])->saveQuietly();
+        $url = $this->lotus->fresh()->imageUrl();
+        $this->assertNotNull($url);
+
+        $pos = $this->actingAs($this->owner)->get(route('pos', ['register' => $this->register->id]))->assertOk()->viewData('products')->firstWhere('id', $this->box->id);
+        $this->assertEquals(['كوكيز لوتس' => $url, 'كلاسيك' => null], collect($pos['mods'][0]['options'])->pluck('img', 'name')->all());
+
+        auth()->logout();
+        $token = $this->postJson('/api/v1/auth/login', ['email' => 'items@cookie.test', 'password' => 'Secret123', 'device_name' => 'iPad'])->assertOk()->json('token');
+        $item = collect($this->getJson('/api/v1/products?register_id='.$this->register->id, ['Authorization' => 'Bearer '.$token])->assertOk()->json('data'))->firstWhere('id', $this->box->id);
+        $this->assertEquals(['كوكيز لوتس' => $url, 'كلاسيك' => null], collect($item['modifiers'][0]['options'])->pluck('image', 'name')->all());
+    }
+
     public function test_only_sellable_items_of_the_same_store_can_be_options(): void
     {
         $other = Product::where('establishment_id', '!=', $this->owner->establishment_id)->firstOrFail();

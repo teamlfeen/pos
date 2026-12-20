@@ -205,7 +205,7 @@ class PosController extends Controller
                     'warranty' => $p->hasWarranty() ? ['months' => (int) $p->warranty_months, 'by' => $p->warranty_by ?: 'store'] : null,
                     // الإضافات: تُختار في نافذة عند إضافة الصنف، وسعر الخيار يزيد سعر الوحدة
                     'mods' => $p->modifierGroups->filter(fn ($g) => $g->options->isNotEmpty())->map(fn ($g) => ['id' => $g->id, 'name' => $g->name, 'min' => $g->min_select, 'max' => $g->max_select, 'qty' => $g->allow_qty,
-                        'options' => $g->options->reject->isOut()->map(fn ($o) => ['id' => $o->id, 'name' => $o->name, 'price' => (float) $o->price, 'def' => $o->is_default, 'max' => $o->max_qty])->values()])->values(),
+                        'options' => $g->options->reject->isOut()->map(fn ($o) => ['id' => $o->id, 'name' => $o->name, 'price' => (float) $o->price, 'def' => $o->is_default, 'max' => $o->max_qty, 'img' => $o->imageUrl()])->values()])->values(),
                     'barcodes' => $p->barcodes->map(fn ($b) => ['code' => $b->barcode, 'qty' => (float) $b->quantity, 'price' => $b->price ? (float) $b->price : null]),
                     // البدائل (TAS-2980): المحددة [[id, النوع]…]، ومفتاح الجنيس (المادة الفعالة والتركيز)، ووصف الدواء للبحث، ويُصرف بوصفة
                     'alts' => $alts[$p->id] ?? null, 'gk' => $p->drug_key, 'ing' => $p->drugLabel(), 'rx' => (bool) $p->rx_required,

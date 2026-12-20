@@ -1597,7 +1597,7 @@
                     <legend class="px-1 text-sm font-bold">${esc(g.name)} <span class="ms-1 text-xs font-normal ${g.min > 0 ? 'text-rose-600' : 'text-slate-500'}">${qrule}</span></legend>
                     <div data-qc class="mb-2 text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-300" aria-live="polite"></div>
                     <div class="grid gap-2 sm:grid-cols-2">${g.options.map(o => `<div data-mo="${o.id}" class="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-1.5 dark:border-slate-700">
-                        <span class="min-w-0 flex-1">${esc(o.name)}${o.price ? ` <span class="whitespace-nowrap text-sm tabular-nums text-slate-500" dir="ltr">+${money(o.price)}</span>` : ''}</span>
+                        ${o.img ? `<img src="${esc(o.img)}" alt="" loading="lazy" class="h-9 w-9 shrink-0 rounded-md bg-white object-contain">` : ''}<span class="min-w-0 flex-1">${esc(o.name)}${o.price ? ` <span class="whitespace-nowrap text-sm tabular-nums text-slate-500" dir="ltr">+${money(o.price)}</span>` : ''}</span>
                         <button type="button" data-step="-1" class="grid h-9 w-9 place-items-center rounded-lg border border-slate-300 text-lg font-bold disabled:opacity-30 dark:border-slate-600" aria-label="${__('إنقاص')} ${esc(o.name)}">−</button>
                         <output class="w-6 text-center font-bold tabular-nums">${chosen.get(o.id) || 0}</output>
                         <button type="button" data-step="1" class="grid h-9 w-9 place-items-center rounded-lg border border-slate-300 text-lg font-bold disabled:opacity-30 dark:border-slate-600" aria-label="${__('زيادة')} ${esc(o.name)}">+</button></div>`).join('')}</div></fieldset>`;
@@ -1605,7 +1605,7 @@
                     <legend class="px-1 text-sm font-bold">${esc(g.name)} <span class="ms-1 text-xs font-normal ${g.min > 0 ? 'text-rose-600' : 'text-slate-500'}">${rule}</span></legend>
                     <div class="grid gap-2 sm:grid-cols-2">${g.options.map(o => `<label class="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 has-[:checked]:border-slate-900 has-[:checked]:bg-slate-100 dark:border-slate-700 dark:has-[:checked]:border-slate-100 dark:has-[:checked]:bg-slate-800">
                         <input type="${one && g.min > 0 ? 'radio' : 'checkbox'}" name="mg${g.id}" value="${o.id}" ${chosen.has(o.id) ? 'checked' : ''} class="${one && g.min > 0 ? '' : 'rounded'}">
-                        <span class="min-w-0 flex-1">${esc(o.name)}</span>${o.price ? `<span class="whitespace-nowrap text-sm tabular-nums text-slate-500" dir="ltr">+${money(o.price)}</span>` : ''}</label>`).join('')}</div></fieldset>`;
+                        ${o.img ? `<img src="${esc(o.img)}" alt="" loading="lazy" class="h-9 w-9 shrink-0 rounded-md bg-white object-contain">` : ''}<span class="min-w-0 flex-1">${esc(o.name)}</span>${o.price ? `<span class="whitespace-nowrap text-sm tabular-nums text-slate-500" dir="ltr">+${money(o.price)}</span>` : ''}</label>`).join('')}</div></fieldset>`;
             }).join('');
         }
         function modRead() {
