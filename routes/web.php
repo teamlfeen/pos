@@ -1144,6 +1144,8 @@ Route::middleware('auth')->group(function () {
     // إعداد الأجهزة على هذا الجهاز (TAS-3383): عند أول فتح لنقطة البيع ومن قائمتها، وصفحة اختبار الطابعة لمن يبيع
     Route::get('/pos/devices', [DeviceSetupController::class, 'index'])->name('pos.devices');
     Route::get('/pos/devices/test/{printer}', [DeviceSetupController::class, 'test'])->wherePublicId('printer')->name('pos.devices.test');
+    // موقع التوصيل من الخريطة داخل تطبيق الموظف (TAS-3695): الخريطة نفسها في نقطة البيع، والنتيجة تُرسل إلى التطبيق
+    Route::get('/pos/map-pick', [PosController::class, 'mapPick'])->name('pos.map-pick');
     Route::get('/pos/parties/{party:id}/addresses', [PosController::class, 'addresses'])->name('pos.addresses');
     Route::post('/pos/parties/{party:id}/addresses', [PosController::class, 'addressStore'])->middleware('throttle:30,1')->name('pos.addresses.store');
     // وضع المطعم: طلبات الطاولات والسفري والتوصيل من نقطة البيع، وتذكرة المطبخ، وشاشة المطبخ

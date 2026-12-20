@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\GiftCardController;
+use App\Http\Controllers\PartyController;
+use App\Http\Controllers\PosController as WebPos;
 use App\Models\CashRegister;
 use App\Models\Category;
 use App\Models\Party;
@@ -12,6 +14,7 @@ use App\Models\Product;
 use App\Models\ProductUnit;
 use App\Services\CategoryTree;
 use App\Services\GiftCardService;
+use App\Services\PartyAddressService;
 use App\Services\PriceLists;
 use App\Services\RestaurantOrders;
 use App\Services\Tax;
@@ -38,6 +41,9 @@ class CatalogController extends Controller
             'restaurant' => RestaurantOrders::on($r), // وضع المطعم: الطاولات وإرسال الطلب للمطبخ من التطبيق
             // أنواع الطلب المتاحة في فرع الصندوق كما في نقطة البيع بالويب (الفرع السحابي: توصيل، واستلام إن فُعّل)
             'services' => RestaurantOrders::on($r) ? RestaurantOrders::services($r->branch) : [],
+            // شريط نقطة البيع في التطبيق كما في الويب (TAS-3695): وقت فتح الوردية، ومكان التصنيفات (عمود جانبي أو صف أعلى الأصناف)
+            'opened_at' => $r->openSession?->opened_at?->toIso8601String(),
+            'cat_layout' => $r->cat_layout === 'top' ? 'top' : 'side',
         ])]);
     }
 
@@ -177,6 +183,26 @@ class CatalogController extends Controller
 
                 return $p->only(['id', 'name', 'kind', 'phone', 'vat_number', 'loyalty_points']) + ['key' => $p->public_id, 'balance' => (float) $p->balance, 'price_list' => $list?->only(['id', 'name'])];
             })]);
+    }
+
+    /** عميل جديد من نقطة البيع في التطبيق (TAS-3695): الإضافة السريعة نفسها في الموقع (الاسم والجوال، والجوال المسجل لعميل آخر يرجع به existing) */
+    public function storeCustomer(Request $request): JsonResponse
+    {
+        $request->merge(['type' => 'customer', 'kind' => $request->input('kind') === 'company' ? 'company' : 'individual']);
+
+        return app(PartyController::class)->quick($request);
+    }
+
+    /** عناوين توصيل العميل، والعنوان الافتراضي أولًا (يملأ عنوان طلب التوصيل في التطبيق) */
+    public function customerAddresses(Request $request, Party $party): JsonResponse
+    {
+        return app(WebPos::class)->addresses($request, $party);
+    }
+
+    /** عنوان جديد للعميل بحقول ملفه نفسها، ومعه الموقع من الخريطة */
+    public function storeCustomerAddress(Request $request, Party $party, PartyAddressService $service): JsonResponse
+    {
+        return app(WebPos::class)->addressStore($request, $party, $service);
     }
 
     private function product(Product $p, CashRegister $register, $stock): array

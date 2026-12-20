@@ -56,7 +56,9 @@ class PosController extends Controller
 
         return response()->json(['data' => ['total' => round((float) $invoice->total, 2), 'vat' => round((float) $invoice->vat, 2), 'terminals' => $terminals,
             // رابط الدفع كما في نقطة البيع على الموقع (TAS-3306): الطرق والصلاحية ووسائل الإرسال، أو null بلا دفع إلكتروني مفعّل
-            'pay_link' => app(PosPayLinks::class)->forPos($register)]]);
+            'pay_link' => app(PosPayLinks::class)->forPos($register),
+            // طرق التحويل كما في نافذة الدفع على الموقع (TAS-3695): البنوك والمحافظ وتابي وتمارا وتطبيقات التوصيل، والحقول المطلوبة لكل منها
+            'accounts' => WebPos::payAccounts($request->user())->values()]]);
     }
 
     /** حالة رابط الدفع حتى يُدفع (TAS-3306)، ومعها رابط طباعة الفاتورة على الجهاز بعد صدورها */

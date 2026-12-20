@@ -110,6 +110,9 @@ Route::prefix('v1')->group(function () {
         Route::get('/products/{parent}/variants', [CatalogController::class, 'variants']);
         Route::get('/products/barcode/{code}', [CatalogController::class, 'barcode'])->where('code', '[A-Za-z0-9_-]{1,64}');
         Route::get('/customers', [CatalogController::class, 'customers']);
+        Route::post('/customers', [CatalogController::class, 'storeCustomer'])->middleware('throttle:30,1');
+        Route::get('/customers/{party:id}/addresses', [CatalogController::class, 'customerAddresses'])->whereNumber('party');
+        Route::post('/customers/{party:id}/addresses', [CatalogController::class, 'storeCustomerAddress'])->whereNumber('party')->middleware('throttle:30,1');
         Route::get('/customers/{party}/account', [CustomerAccountController::class, 'show']);
         Route::post('/customers/{party}/statement-link', [CustomerAccountController::class, 'statementLink']);
         Route::post('/customers/{party}/payments', [CustomerAccountController::class, 'collect'])->middleware('throttle:30,1');

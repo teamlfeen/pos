@@ -265,7 +265,7 @@ class AuthController extends Controller
             'email' => $user->email,
             'role' => $user->roleName(),
             'permissions' => array_values(array_filter(Role::keys(), fn ($p) => $user->can($p))),
-            'establishment' => ['id' => $est->id, 'name' => $est->name, 'name_en' => $est->name_en, 'brand' => $est->displayBrand(), 'vat_number' => $est->vat_number, 'prices_include_vat' => (bool) $est->prices_include_vat, 'currency' => 'SAR',
+            'establishment' => ['id' => $est->id, 'name' => $est->name, 'name_en' => $est->name_en, 'brand' => $est->displayBrand(), 'logo' => $est->logoUrl(), 'logo_mono' => (bool) ($est->logoUrl() && $est->logoMono()), 'vat_number' => $est->vat_number, 'prices_include_vat' => (bool) $est->prices_include_vat, 'currency' => 'SAR',
                 // إضافة الورشة: يظهر «استلام السيارات» لموظف المعاينة في التطبيق (TAS-3285)
                 'workshop' => Addons::on($est, 'workshop'),
                 // شركة الشحن: تظهر «الشحنات» في التطبيق (TAS-3370)

@@ -249,9 +249,7 @@ class PosController extends Controller
                 ->orderByRaw('cash_register_id = ? desc', [$register->id])->get(['id', 'name', 'terminal_id', 'provider', 'integration', 'driver', 'cash_register_id', 'requirements'])
                 ->map(fn ($t) => $t->only('id', 'name', 'terminal_id', 'provider', 'integration', 'driver', 'cash_register_id') + ['req' => PaymentMethods::describe(PaymentMethods::rulesFor($user->establishment, 'card', $t), 'card')]) : collect(),
             // حسابات مدفوعات المتجر الإلكتروني (المحفظة ومستحقات البوابة وتابي وتمارا) تُسجَّل آليًا، فلا تظهر طرق دفع للكاشير (TAS-3003)
-            'accounts' => FinancialAccount::where('establishment_id', $user->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)
-                ->where(fn ($q) => $q->whereNull('system_key')->orWhereNotIn('system_key', StorePayments::SYSTEM_ACCOUNTS))->orderBy('name')->get(['id', 'name', 'type', 'bank_name', 'requirements'])
-                ->map(fn ($a) => $a->only('id', 'name', 'type', 'bank_name') + ['req' => PaymentMethods::describe(PaymentMethods::rulesFor($user->establishment, $a->type, $a), $a->type)]),
+            'accounts' => self::payAccounts($user),
             // رابط الدفع (TAS-3003): الطرق المفعّلة في متجر المنشأة، أو null فلا يظهر الخيار
             'payLink' => $register && $user->can('sell') ? app(PosPayLinks::class)->forPos($register) : null,
             'cashReq' => PaymentMethods::describe(PaymentMethods::rulesFor($user->establishment, 'cash', $register ? FinancialAccount::find($register->cash_account_id) : null), 'cash'),
@@ -325,6 +323,25 @@ class PosController extends Controller
     }
 
     // كود الخصم: يُتحقق منه على الخادم ثم يدخل العرض في حساب السلة (والبيع يتحقق مرة أخرى)
+    /** نافذة موقع التوصيل لتطبيق الموظف (TAS-3695): خريطة الفرع ومناطق توصيله، والبحث، والعنوان من الموقع؛ التأكيد يرسل {lat,lng,address,zone} إلى قناة LfeenMap */
+    public function mapPick(Request $request): View
+    {
+        $user = $request->user();
+        abort_unless($user->can('sell'), 403);
+        $register = CashRegister::with('branch')->forUser($user)->where('is_active', true)->findOrFail($request->integer('register'));
+        $start = is_numeric($request->query('lat')) && is_numeric($request->query('lng')) ? [round((float) $request->query('lat'), 6), round((float) $request->query('lng'), 6)] : null;
+
+        return view('pos.map-pick', ['map' => RestaurantOrders::mapConfig($register->branch), 'start' => $start]);
+    }
+
+    /** حسابات طرق الدفع بالتحويل (البنوك والمحافظ وتابي وتمارا وتطبيقات التوصيل) لنافذة الدفع في الموقع والتطبيق، بلا حسابات مدفوعات المتجر الآلية */
+    public static function payAccounts(\App\Models\User $user): \Illuminate\Support\Collection
+    {
+        return FinancialAccount::where('establishment_id', $user->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)
+            ->where(fn ($q) => $q->whereNull('system_key')->orWhereNotIn('system_key', StorePayments::SYSTEM_ACCOUNTS))->orderBy('name')->get(['id', 'name', 'type', 'bank_name', 'requirements'])
+            ->map(fn ($a) => $a->only('id', 'name', 'type', 'bank_name') + ['req' => PaymentMethods::describe(PaymentMethods::rulesFor($user->establishment, $a->type, $a), $a->type)]);
+    }
+
     /** عناوين توصيل العميل لنافذة الدفع (TAS-2911) */
     public function addresses(Request $request, Party $party): JsonResponse
     {
