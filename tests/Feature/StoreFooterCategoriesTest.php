@@ -162,6 +162,13 @@ class StoreFooterCategoriesTest extends TestCase
         // مجموعة حُفظت قبل الإصلاح بعنوان إنجليزي فارغ تُترجم في الواجهة الإنجليزية
         $this->followingRedirects()->get('/s/foot-shop?lang=en')->assertOk()->assertSee('Important links')->assertDontSee('روابط مهمة');
         $this->followingRedirects()->get('/s/foot-shop?lang=ar')->assertOk()->assertSee('روابط مهمة');
+
+        // BUG-4407: عنوان «إنجليزي» حُفظ بالعربية يُترجم من نصوص النظام
+        $design = (array) $this->store->fresh()->design;
+        $design['footer']['groups'][0]['title_en'] = 'روابط مهمة';
+        $this->store->update(['design' => $design]);
+        $this->followingRedirects()->get('/s/foot-shop?lang=en')->assertOk()->assertSee('Important links')->assertDontSee('روابط مهمة');
+        $this->followingRedirects()->get('/s/foot-shop?lang=ar');
     }
 
     public function test_payment_methods_enabled_after_saving_the_footer_appear_unless_the_merchant_hid_them(): void

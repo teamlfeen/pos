@@ -124,6 +124,13 @@ class StoreProductProofTest extends TestCase
         $this->assertNull(ProductProof::last($this->owner->establishment_id, [$this->product->id], 3));
         $this->assertNull(ProductProof::mask('عميل نقدي'));
         $this->assertSame('S***', ProductProof::mask('sara'));
+        $this->assertSame('ا***', ProductProof::mask('احمد'));
+
+        // BUG-4385: بالإنجليزية يُعرض «ا***» معكوسًا «***ا» فيُقرأ «***I»، فالاسم غير اللاتيني يصير «A customer»
+        app()->setLocale('en');
+        $this->assertNull(ProductProof::mask('احمد'));
+        $this->assertSame('S***', ProductProof::mask('sara'));
+        app()->setLocale('ar');
     }
 
     public function test_loyalty_points_from_the_running_program(): void

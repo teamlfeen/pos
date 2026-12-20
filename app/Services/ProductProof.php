@@ -90,6 +90,12 @@ class ProductProof
             return null;
         }
 
-        return mb_strtoupper(mb_substr($name, 0, 1)).'***';
+        $first = mb_substr($name, 0, 1);
+        // في واجهة غير عربية يظهر الحرف العربي «ا***» معكوسًا «***ا» فيُقرأ «***I»، فتُستعمل العبارة العامة
+        if (! app()->isLocale('ar') && ! preg_match('/^\p{Latin}$/u', $first)) {
+            return null;
+        }
+
+        return mb_strtoupper($first).'***';
     }
 }

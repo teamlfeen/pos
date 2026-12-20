@@ -75,6 +75,18 @@ class SlowStockTest extends TestCase
         $this->assertSame('dead', SlowStock::rows($this->owner->establishment, collect([$this->branch->id]))->first()['grade']);
     }
 
+    public function test_last_sale_today_or_yesterday_is_worded_as_today_and_yesterday(): void
+    {
+        // BUG-4425: لا «منذ 0 يومًا» ولا «منذ 1 يومًا»
+        $this->item('TODAY', 100, 40, 500, 200, [0 => 1]);
+        $this->item('YEST', 100, 40, 500, 200, [1 => 1]);
+        $this->item('WEEK', 100, 40, 500, 200, [7 => 1]);
+
+        $this->actingAs($this->owner)->get(route('promotions.slow-stock'))->assertOk()
+            ->assertSee('صنف TODAY')->assertSee('أمس')->assertSee('منذ 7 يومًا')
+            ->assertDontSee('منذ 0 يومًا')->assertDontSee('منذ 1 يومًا');
+    }
+
     public function test_the_suggested_discount_follows_the_grade_and_never_eats_the_minimum_margin(): void
     {
         $rows = collect([

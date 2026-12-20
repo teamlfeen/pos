@@ -71,7 +71,7 @@
                             @elseif ($r['expiring'])<span class="badge badge-bad" title="{{ __('أقرب انتهاء صلاحية') }}">{{ __('تنتهي :d', ['d' => $r['expires_on']->format('Y-m-d')]) }}</span>@endif
                             @if ($r['on_order'])<div class="mt-1 text-xs text-slate-500">{{ __('عليه أمر شراء مفتوح') }}</div>@endif
                         </td>
-                        <td class="whitespace-nowrap text-sm">{{ $r['last_sale'] ? __('منذ :n يومًا', ['n' => $r['idle']]) : __('لم يُبع إطلاقًا') }}<div class="text-xs text-slate-500">{{ __('بيع :qty في :n يومًا', ['qty' => $q($r['sold']), 'n' => $settings['window']]) }}</div></td>
+                        <td class="whitespace-nowrap text-sm">{{ ! $r['last_sale'] ? __('لم يُبع إطلاقًا') : match ((int) $r['idle']) { 0 => __('اليوم'), 1 => __('أمس'), default => __('منذ :n يومًا', ['n' => $r['idle']]) } }}<div class="text-xs text-slate-500">{{ __('بيع :qty في :n يومًا', ['qty' => $q($r['sold']), 'n' => $settings['window']]) }}</div></td>
                         <td class="tabular-nums">{{ $q($r['qty']) }}</td>
                         <td class="tabular-nums whitespace-nowrap">{{ $f($r['value']) }}</td>
                         <td class="whitespace-nowrap text-sm">{{ $r['cover'] === null ? '—' : __(':n يومًا', ['n' => $r['cover']]) }}</td>
