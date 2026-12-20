@@ -145,6 +145,18 @@ class StoreProductProofTest extends TestCase
         $this->assertStringNotContainsString('data-proof-loyalty>', $this->page());
     }
 
+    public function test_a_remote_service_page_promises_neither_pickup_nor_pay_on_collection(): void
+    {
+        // BUG-4387: خدمة تسليمها «جلسة عن بُعد» — الإتمام بلا استلام ولا دفع عند الاستلام، فالصفحة كذلك
+        $this->assertStringContainsString('الاستلام من الفرع الذي تختاره', $this->page());
+        $this->product->update(['type' => 'service', 'order_form' => ['fields' => [], 'extras' => [], 'settings' => ['delivery' => 'online']]]);
+        $this->assertSame('online', \App\Services\OrderForms::of($this->product->fresh())['settings']['delivery']);
+        $html = $this->page();
+        $this->assertStringContainsString('data-remote-service', $html);
+        $this->assertStringNotContainsString('الاستلام من الفرع الذي تختاره', $html);
+        $this->assertStringNotContainsString('الدفع عند الاستلام: نقدًا أو بالشبكة', $html);
+    }
+
     public function test_installment_boxes_only_for_enabled_tabby_and_tamara(): void
     {
         $this->store->update(['addons' => ['store_online_payment'], 'payments_status' => 'approved']);
@@ -155,8 +167,11 @@ class StoreProductProofTest extends TestCase
         $html = $this->page();
         $this->assertStringContainsString('data-proof-bnpl="tabby"', $html);
         $this->assertStringContainsString('data-proof-bnpl="tamara"', $html);
-        $this->assertStringContainsString('<span data-proof-part>25.00</span>', $html);
+        // كل مزوّد بعدد دفعاته كما في الإتمام: تابي 4 بـ 25، وتمارا 3 بـ 33.33 (BUG-4387)
+        $this->assertStringContainsString('<span data-proof-part data-parts="4">25.00</span>', $html);
+        $this->assertStringContainsString('<span data-proof-part data-parts="3">33.33</span>', $html);
         $this->assertStringContainsString('قسّمها على 4 دفعات', $html);
+        $this->assertStringContainsString('قسّمها على 3 دفعات', $html);
 
         // تمارا موقوفة في المتجر: تابي وحدها
         $this->store->update(['payment_settings' => ['tamara' => ['on' => false]]]);

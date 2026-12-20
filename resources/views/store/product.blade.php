@@ -152,7 +152,7 @@
 
             {{-- التوفر فوق أزرار الشراء: فرع الاستلام وتغييره، أو حالة المخزون للتوصيل فقط --}}
             <div class="mt-6">
-                @if ($branches && ! $digital)
+                @if ($branches && ! $digital && ! $remote)
                     @include('store.pickup-row', ['id' => 'pickupRow'])
                 @else
                     <div id="stockMsg" class="text-sm font-medium"></div>
@@ -177,13 +177,15 @@
             <ul class="mt-6 space-y-2 rounded-2xl bg-white p-4 text-sm text-slate-600 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-800">
                 @if ($digital)
                     @include('store.digital-ways', ['mark' => '✓ '])
+                @elseif ($remote)
+                    <li data-remote-service>✓ {{ __('تسليم عن بُعد بلا استلام ولا توصيل: يتابع المتجر طلبك بعد تأكيد الدفع') }}</li>
                 @else
                 @php $preInfo = \App\Services\Preorders::info($head, $store); @endphp
                 {{-- الصنف المسبق (TAS-2878): الاستلام بعد وصوله لا «خلال دقائق» --}}
                 @if ($store->pickup)<li>✓ {{ $preInfo ? ($preInfo['eta_label'] ? __('الاستلام من الفرع الذي تختاره بعد وصول المنتج (المتوقع :date)', ['date' => $preInfo['eta_label']]) : __('الاستلام من الفرع الذي تختاره بعد وصول المنتج')) : __('الاستلام من الفرع الذي تختاره خلال :n دقيقة تقريبًا', ['n' => $store->prep_minutes]) }}</li>@endif
                 @if ($store->delivery && ! $ownDelivery)<li>✓ {{ __('توصيل بشركة شحن، ورسومه تظهر عند إتمام الطلب') }}</li>@elseif ($store->delivery)<li>✓ {{ $zones->isNotEmpty() ? __('توصيل لمناطق محددة') : ((float) $store->delivery_fee ? __('توصيل برسوم :fee', ['fee' => $f($store->delivery_fee).' '.$cur]) : __('توصيل مجاني')) }}</li>@endif
                 @endif
-                <li>✓ {{ $cod ? ($digital ? __('الدفع للمتجر مباشرة، ويصلك المنتج بعد أن يؤكده') : __('الدفع عند الاستلام: نقدًا أو بالشبكة')) : __('دفع إلكتروني آمن عند إتمام الطلب') }}</li>
+                <li>✓ {{ $cod && ! ($remote && ! $digital) ? ($digital ? __('الدفع للمتجر مباشرة، ويصلك المنتج بعد أن يؤكده') : __('الدفع عند الاستلام: نقدًا أو بالشبكة')) : __('دفع إلكتروني آمن عند إتمام الطلب') }}</li>
             </ul>
             </div>
         </div>
@@ -221,6 +223,9 @@
                     @if ($digital)
                     @include('store.digital-ways', ['full' => true])
                     <li>{{ __('بلا شحن ولا استلام من الفرع.') }}</li>
+                    @elseif ($remote)
+                    <li>{{ __('خدمة تُنفَّذ عن بُعد: بلا شحن ولا استلام من الفرع، ويسلّمك المتجر العمل في صفحة الطلب.') }}</li>
+                    <li>{{ __('يمكن إلغاء الطلب من صفحة تتبعه قبل أن يبدأ الفرع تجهيزه.') }}</li>
                     <li>{{ __('المنتج الرقمي لا يُسترد بعد فتح الرمز أو تحميل الملف.') }}@if ($store->phone) {{ __('للاستفسار:') }} <a href="tel:{{ $store->phone }}" class="underline" dir="ltr">{{ $store->phone }}</a>@endif</li>
                     @else
                     @if ($store->pickup)<li>{{ ($preInfo ?? null) ? __('الاستلام من الفرع الذي تختاره بعد وصول المنتج.') : __('الاستلام من الفرع الذي تختاره بعد التجهيز خلال :n دقيقة تقريبًا.', ['n' => $store->prep_minutes]) }}</li>@endif

@@ -44,7 +44,9 @@
             @continue
         @endif
         <div class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2.5 text-sm dark:border-slate-700" data-proof-bnpl="{{ $p }}">
-            <span class="min-w-0">{!! __('قسّمها على :n دفعات بـ :amount بلا فوائد', ['n' => $proof['parts'], 'amount' => '<b class="whitespace-nowrap tabular-nums"><span data-proof-part>'.$money($price / $proof['parts']).'</span> '.e($cur).'</b>']) !!}</span>
+            {{-- عدد دفعات كل مزوّد كما في الإتمام: تابي 4، وتمارا 3 (BUG-4387) --}}
+            @php $parts = \App\Payments\Bnpl::INSTALMENTS[$p] ?? $proof['parts']; @endphp
+            <span class="min-w-0">{!! __('قسّمها على :n دفعات بـ :amount بلا فوائد', ['n' => $parts, 'amount' => '<b class="whitespace-nowrap tabular-nums"><span data-proof-part data-parts="'.$parts.'">'.$money($price / $parts).'</span> '.e($cur).'</b>']) !!}</span>
             @include('store.pay-icons', ['only' => [$p]])
         </div>
     @endforeach

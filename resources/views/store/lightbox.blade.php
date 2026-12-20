@@ -64,7 +64,7 @@
             const total = unit * qty, money = v => (+v).toLocaleString('en', {minimumFractionDigits: 2, maximumFractionDigits: 2});
             const pts = box.querySelector('[data-proof-points]');
             if (pts) { const n = Math.floor(Math.round(total * +box.dataset.rate * 1e4) / 1e4); pts.textContent = '+' + n.toLocaleString('en'); box.querySelector('[data-proof-loyalty]').classList.toggle('hidden', n < 1); }
-            box.querySelectorAll('[data-proof-part]').forEach(s => s.textContent = money(total / +box.dataset.parts));
+            box.querySelectorAll('[data-proof-part]').forEach(s => s.textContent = money(total / +(s.dataset.parts || box.dataset.parts)));
             box.querySelectorAll('tamara-widget').forEach(w => { const a = (+total).toFixed(2); if (w.getAttribute('amount') !== a) { w.setAttribute('amount', a); window.TamaraWidgetV2?.refresh?.(); } });
             box.querySelectorAll('[data-tabby]').forEach(w => w.dataset.price = (+total).toFixed(2)); window.tabbyRender?.(box);
         },
