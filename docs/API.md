@@ -36,7 +36,7 @@
 الصلاحيات المهمة للتطبيق: `request-invoice` (إرسال طلب فاتورة)، `discount` (بدونها أي خصم يتصفّر).
 
 ## بيانات البيع
-`GET /registers` ← الصناديق في فروع المستخدم: `{id, code, name, branch{id, code, name}, location{id, name}, is_open, restaurant}` — `restaurant` = وضع المطعم في فرع الصندوق (تبويب «الطاولات»)
+`GET /registers` ← الصناديق في فروع المستخدم: `{id, code, name, branch{id, code, name}, location{id, name}, is_open, restaurant, services[]}` — `restaurant` = وضع المطعم في فرع الصندوق (تبويب «الطاولات»)، و`services` أنواع الطلب المتاحة في الفرع كما في نقطة البيع بالويب (`dine_in`، `takeaway`، `pickup`، `delivery`؛ الفرع السحابي: `delivery`، و`pickup` إن فُعّل الاستلام في طرق الطلب). فارغة خارج وضع المطعم
 `GET /categories` ← `{id, public_id, name, name_en, parent_id, depth, path, image, icon, icon_svg}` مرتبة شجريًا (الأب ثم فروعه)، و`path` مثل «أغذية › ألبان»، و`image` رابط WebP أو null، و`icon` مفتاح أيقونة من المكتبة و`icon_svg` رسمها (خطي 24×24 بلون `currentColor`) أو null. العرض بالأولوية: الصورة ثم الأيقونة ثم الحرف الأول.
 `PATCH /categories/{public_id}` (صلاحية المخزون) ← `{name?, name_en?, icon?}`، و`icon: null` يحذف الأيقونة، واختيار أيقونة يحذف صورة التصنيف. يُرجع التصنيف.
 `GET /category-icons` ← `[{group, name, icons: [{key, name, svg}]}]` مكتبة الأيقونات بمجموعاتها.

@@ -70,7 +70,12 @@ class WaiterApiTest extends TestCase
     public function test_waiter_sees_tables_and_the_menu_with_modifiers(): void
     {
         Sanctum::actingAs($this->waiter);
-        $this->getJson('/api/v1/registers')->assertOk()->assertJsonPath('data.0.restaurant', true);
+        $this->getJson('/api/v1/registers')->assertOk()->assertJsonPath('data.0.restaurant', true)
+            ->assertJsonPath('data.0.services', ['dine_in', 'takeaway', 'pickup', 'delivery']);
+        // الفرع السحابي (طلب حسن 20/12): أنواع الطلب كما في الويب — التوصيل فقط ما لم يُفعّل الاستلام
+        $this->register->branch->forceFill(['site_type' => 'cloud'])->save();
+        $this->getJson('/api/v1/registers')->assertOk()->assertJsonPath('data.0.services', ['delivery']);
+        $this->register->branch->forceFill(['site_type' => 'store'])->save();
         $this->getJson('/api/v1/restaurant?register_id='.$this->register->id)->assertOk()
             ->assertJsonPath('data.enabled', true)->assertJsonCount(10, 'data.tables')->assertJsonPath('data.tables.0.order_id', null);
         $burger = collect($this->getJson('/api/v1/products?register_id='.$this->register->id)->assertOk()->json('data'))->firstWhere('id', $this->burger->id);
@@ -137,7 +142,7 @@ class WaiterApiTest extends TestCase
         $employee = User::where('email', 'cashier@sabeel.test')->firstOrFail();
         $register = CashRegister::forUser($employee)->firstOrFail();
         Sanctum::actingAs($employee);
-        $this->getJson('/api/v1/registers')->assertOk()->assertJsonPath('data.0.restaurant', false);
+        $this->getJson('/api/v1/registers')->assertOk()->assertJsonPath('data.0.restaurant', false)->assertJsonPath('data.0.services', []);
         $this->getJson('/api/v1/restaurant?register_id='.$register->id)->assertOk()->assertJsonPath('data.enabled', false);
         $this->postJson('/api/v1/restaurant/orders', ['cash_register_id' => $register->id, 'service' => 'takeaway', 'items' => [['product_id' => Product::where('establishment_id', $employee->establishment_id)->value('id'), 'quantity' => 1]]])->assertStatus(422);
         // طلب مطعم من منشأة أخرى غير موجود

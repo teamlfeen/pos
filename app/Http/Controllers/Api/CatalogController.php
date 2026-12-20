@@ -36,6 +36,8 @@ class CatalogController extends Controller
             'location' => $r->location?->only(['id', 'name']),
             'is_open' => (bool) $r->openSession,
             'restaurant' => RestaurantOrders::on($r), // وضع المطعم: الطاولات وإرسال الطلب للمطبخ من التطبيق
+            // أنواع الطلب المتاحة في فرع الصندوق كما في نقطة البيع بالويب (الفرع السحابي: توصيل، واستلام إن فُعّل)
+            'services' => RestaurantOrders::on($r) ? RestaurantOrders::services($r->branch) : [],
         ])]);
     }
 
