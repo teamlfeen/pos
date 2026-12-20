@@ -69,7 +69,7 @@
             @endif
 
             <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <x-stat :label="__('زيارات اليوم')" :value="number_format($stats['today'])" :href="route('gym.checkins')" />
+                <x-stat :label="__('زيارات اليوم')" :value="number_format($stats['today'])" :href="route('gym.checkins')" data-today />
                 <x-stat :label="__('العضويات النشطة')" :value="number_format($stats['active'])" :href="route('gym.index', ['state' => 'active'])" />
                 <x-stat :label="__('تنتهي خلال 7 أيام')" :value="number_format($stats['expiring'])" :tone="$stats['expiring'] ? 'warn' : null" :href="route('gym.index', ['state' => 'expiring'])" />
                 <x-stat :label="__('مجمّدة الآن')" :value="number_format($stats['frozen'])" :href="route('gym.index', ['state' => 'frozen'])" />
@@ -161,6 +161,7 @@
             });
             function show(d) {
                 const m = d.member;
+                if (d.today !== undefined) document.querySelector('[data-today] .font-extrabold').textContent = Number(d.today).toLocaleString('en-US');
                 mBox.classList.add('hidden');
                 box.classList.remove('hidden');
                 box.className = 'card border-2 ' + (d.allowed ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40' : 'border-rose-600 bg-rose-50 dark:bg-rose-950/40');

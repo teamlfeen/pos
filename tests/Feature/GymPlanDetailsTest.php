@@ -108,6 +108,12 @@ class GymPlanDetailsTest extends TestCase
         $this->assertSame(50, $p->refresh()->birth_date->age);
         $this->assertSame(0, OnlineOrder::where('party_id', $p->id)->count());
         $this->get(route('store.membership.join', [$slug, $this->plan->public_id], false))->assertDontSee('name="birth_date"', false)->assertSee('data-age-problem', false);
+        // بعد الرفض: الرسالة مرة واحدة، وزر الدفع معطّل لأن الرفض معروف قبل الضغط (TAS-3622)
+        $this->from(route('store.membership.join', [$slug, $this->plan->public_id], false))
+            ->post(route('store.membership.subscribe', [$slug, $this->plan->public_id], false), ['payment' => 'card', 'consent' => 1])->assertSessionHasErrors('birth_date');
+        $html = $this->get(route('store.membership.join', [$slug, $this->plan->public_id], false))->getContent();
+        $this->assertSame(1, substr_count($html, 'عمر العضو 50 سنة'));
+        $this->assertMatchesRegularExpression('/<button class="btn btn-primary w-full[^"]*"\s+disabled/', $html);
     }
 
     public function test_reception_at_a_facility_admits_only_plans_that_include_it(): void
@@ -117,13 +123,34 @@ class GymPlanDetailsTest extends TestCase
         $this->actingAs($this->owner);
 
         $this->get(route('gym.reception', ['facility' => 'pool']))->assertOk()->assertSee('id="rc-facility"', false);
-        $this->postJson(route('gym.reception.checkin', $m))->assertOk()->assertJsonPath('allowed', false)->assertJsonPath('reason', __('الباقة لا تشمل هذا المرفق'));
+        $this->postJson(route('gym.reception.checkin', $m))->assertOk()->assertJsonPath('allowed', false)->assertJsonPath('reason', __('الباقة لا تشمل هذا المرفق'))->assertJsonPath('today', $today = GymMemberships::visitsToday($this->est));
 
-        $this->get(route('gym.reception', ['facility' => 'cardio']))->assertOk();
-        $this->postJson(route('gym.reception.checkin', $m))->assertJsonPath('allowed', true);
+        // رد الدخول يحمل عداد «زيارات اليوم» فتتحدث البطاقة في مكانها، والدخول المتكرر لا يزيده (TAS-3622)
+        $this->get(route('gym.reception', ['facility' => 'cardio']))->assertOk()->assertSee('data-today', false);
+        $this->postJson(route('gym.reception.checkin', $m))->assertJsonPath('allowed', true)->assertJsonPath('today', $today + 1);
         $this->get(route('gym.reception', ['facility' => '']))->assertOk();
-        $this->postJson(route('gym.reception.checkin', $m))->assertJsonPath('allowed', true);
+        $this->postJson(route('gym.reception.checkin', $m))->assertJsonPath('allowed', true)->assertJsonPath('today', $today + 1);
         $this->assertSame([null, 'cardio', 'pool'], GymCheckin::where('gym_membership_id', $m->id)->orderByDesc('id')->pluck('facility')->all());
+    }
+
+    public function test_old_generated_history_lines_become_templates_shown_in_the_viewer_language(): void
+    {
+        $this->plan->update(['perks' => ['inbody' => 2]]);
+        $m = app(GymMemberships::class)->subscribe($this->plan, $this->member('0553334466', null), ['source' => 'manual'], $this->owner);
+        $migration = require database_path('migrations/2027_04_30_000000_add_meta_to_gym_membership_logs.php');
+        $migration->down();
+        $rows = [['perk_used', 'قياس InBody (1 من 2)'], ['pt_used', 'موعد APT-0007'], ['pt_returned', 'إلغاء الموعد APT-0007'], ['cancelled', 'سفر']];
+        foreach ($rows as [$action, $note]) {
+            \DB::table('gym_membership_logs')->insert(['gym_membership_id' => $m->id, 'action' => $action, 'note' => $note, 'by' => 'staff', 'created_at' => now()]);
+        }
+        $migration->up();
+
+        $logs = GymMembershipLog::where('gym_membership_id', $m->id)->whereIn('action', ['perk_used', 'pt_used', 'pt_returned', 'cancelled'])->orderBy('id')->get();
+        $this->assertSame('inbody', $logs[0]->meta['perk']);
+        $this->assertSame(['قياس InBody (1 من 2)', 'موعد APT-0007', 'إلغاء الموعد APT-0007', 'سفر'], $logs->map->noteText()->all());
+        app()->setLocale('en');
+        $this->assertSame(['InBody scan (1 of 2)', 'Appointment APT-0007', 'Appointment APT-0007 cancelled', 'سفر'], $logs->map->noteText()->all());
+        app()->setLocale('ar');
     }
 
     public function test_free_services_become_a_member_balance_used_from_the_member_file_and_added_on_renewal(): void
@@ -140,6 +167,10 @@ class GymPlanDetailsTest extends TestCase
         $this->post(route('gym.perk', $m), ['perk' => 'nope'])->assertSessionHasErrors('perk');
         $this->assertSame(1, $m->refresh()->perks['diet']['used']);
         $this->assertSame(1, GymMembershipLog::where('gym_membership_id', $m->id)->where('action', 'perk_used')->count());
+        // سطر السجل والشارة بلغة العارض لا بلغة من نفّذ الإجراء (TAS-3622)
+        $this->get(route('gym.show', $m))->assertSee('برنامج غذائي (1 من 1)')->assertSee('استُنفدت');
+        $this->withSession(['locale' => 'en'])->get(route('gym.show', $m))->assertSee('Nutrition plan (1 of 1)')->assertSee('Used up')->assertDontSee('(1 من 1)');
+        $this->withSession(['locale' => 'ar']);
 
         // التمديد يضيف رصيد الباقة إلى ما بقي، واسم الخدمة محفوظ ولو عدّل النادي قائمته
         $this->put(route('gym.catalog'), ['facilities' => [['key' => 'gym', 'name' => 'صالة الحديد']],

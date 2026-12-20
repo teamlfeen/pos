@@ -22049,5 +22049,7 @@
     "تتبدّل العبارة بين «جرّب» وأسماء الأصناف الأكثر طلبًا في الفرع، بلغة الصفحة.": "The phrase rotates through “Try” and the branch's most ordered items, in the page language.",
     "السرعة": "Speed",
     "تتوقف الحركة حين يضغط الزبون على الحقل أو يكتب فيه، وتبقى العبارة الأولى ثابتة لمن فعّل تقليل الحركة في جهازه. والنص الفارغ بلغة يعرض العبارة الافتراضية.": "Motion stops when the customer taps the field or types in it, and the first phrase stays still for anyone who turned on reduced motion. An empty text in a language shows the default phrase.",
-    "شكل الحركة": "Animation"
+    "شكل الحركة": "Animation",
+    "استُنفدت": "Used up",
+    "عنوان الفرع بالإنجليزية": "Branch address in English"
 }

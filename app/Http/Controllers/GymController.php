@@ -73,6 +73,7 @@ class GymController extends Controller
     {
         $this->own($request->user(), $membership);
         $membership->load('plan', 'party', 'branch:id,name', 'logs.user:id,name', 'logs.plan:id,name,name_en', 'checkins.branch:id,name');
+        $membership->logs->each->setRelation('membership', $membership);
 
         return view('gym.show', ['m' => $membership, 'branches' => $this->branches($request->user()),
             'others' => GymMembership::where('establishment_id', $membership->establishment_id)->where('party_id', $membership->party_id)->whereKeyNot($membership->id)
@@ -207,7 +208,7 @@ class GymController extends Controller
         }
         $c = $this->gym->checkin($est, $data['code'], $this->branchId($request), $request->user(), $this->facility($request));
 
-        return response()->json(self::result($c));
+        return response()->json(self::result($c) + ['today' => GymMemberships::visitsToday($est)]);
     }
 
     /** دخول من نتيجة البحث في الاستقبال: الموظف اختار المشترك بنفسه، فالتحقق كالدخول اليدوي من الملف */
@@ -215,7 +216,9 @@ class GymController extends Controller
     {
         $this->own($request->user(), $membership);
 
-        return response()->json(self::result($this->gym->manualCheckin($membership, $this->branchId($request), $request->user(), $this->facility($request))));
+        $c = $this->gym->manualCheckin($membership, $this->branchId($request), $request->user(), $this->facility($request));
+
+        return response()->json(self::result($c) + ['today' => GymMemberships::visitsToday($request->user()->establishment)]);
     }
 
     private static function memberRow(GymMembership $m): array

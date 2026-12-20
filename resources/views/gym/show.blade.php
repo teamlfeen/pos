@@ -58,7 +58,7 @@
                                     @if ($left > 0 && $m->status !== 'cancelled')
                                         <form method="POST" action="{{ route('gym.perk', $m) }}" onsubmit="return confirm(@js(__('تسجيل استخدام «:name» للعضو؟', ['name' => \App\Services\GymMemberships::localized($row, 'name')])))">@csrf<input type="hidden" name="perk" value="{{ $k }}"><button class="btn btn-ghost !py-1">{{ __('استخدام') }}</button></form>
                                     @else
-                                        <span class="badge">{{ __('نفد') }}</span>
+                                        <span class="badge">{{ __('استُنفدت') }}</span>
                                     @endif
                                 </li>
                             @endforeach
@@ -93,7 +93,7 @@
                         <tbody>
                             @foreach ($m->logs as $l)
                                 <tr>
-                                    <td><div class="font-semibold">{{ __(\App\Models\GymMembershipLog::ACTIONS[$l->action] ?? $l->action) }}@if ($l->plan) <span class="font-normal text-slate-500">· {{ $l->plan->displayName() }}</span>@endif</div>@if ($l->note)<div class="text-xs text-slate-500">{{ $l->note }}</div>@endif</td>
+                                    <td><div class="font-semibold">{{ __(\App\Models\GymMembershipLog::ACTIONS[$l->action] ?? $l->action) }}@if ($l->plan) <span class="font-normal text-slate-500">· {{ $l->plan->displayName() }}</span>@endif</div>@if ($note = $l->noteText())<div class="text-xs text-slate-500">{{ $note }}</div>@endif</td>
                                     <td class="tabular-nums" dir="ltr">{{ $l->days === null ? '—' : ($l->days > 0 ? '+'.$l->days : $l->days) }}</td>
                                     <td class="tabular-nums" dir="ltr">{{ $l->ends_before?->format('Y-m-d') ?? '—' }}</td>
                                     <td class="tabular-nums" dir="ltr">{{ $l->ends_after?->format('Y-m-d') ?? '—' }}</td>

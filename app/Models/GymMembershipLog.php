@@ -19,7 +19,23 @@ class GymMembershipLog extends Model
 
     protected function casts(): array
     {
-        return ['ends_before' => DateOnly::class, 'ends_after' => DateOnly::class, 'days' => 'integer', 'reversed_at' => 'datetime'];
+        return ['ends_before' => DateOnly::class, 'ends_after' => DateOnly::class, 'days' => 'integer', 'reversed_at' => 'datetime', 'meta' => 'array'];
+    }
+
+    /** نص السطر بلغة العارض: سطر النظام من قالبه في meta (TAS-3622)، وملاحظة الموظف كما كتبها */
+    public function noteText(): ?string
+    {
+        $meta = (array) $this->meta;
+        if (! isset($meta['t'])) {
+            return $this->note;
+        }
+        $args = array_diff_key($meta, ['t' => 1, 'perk' => 1]);
+        if (array_key_exists('name', $args)) {
+            $perk = isset($meta['perk']) ? ($this->membership?->perks[$meta['perk']] ?? null) : null;
+            $args['name'] = ($perk ? \App\Services\GymMemberships::localized($perk, 'name') : null) ?? $args['name'];
+        }
+
+        return __($meta['t'], $args);
     }
 
     public function membership(): BelongsTo

@@ -455,7 +455,7 @@ class GymMemberships
             $perks[$key]['used']++;
             $m->forceFill(['perks' => $perks])->save();
             $this->log($m, 'perk_used', $user, ['ends_before' => $m->ends_on, 'ends_after' => $m->ends_on,
-                'note' => __(':name (:a من :b)', ['name' => self::localized($perks[$key], 'name'), 'a' => $perks[$key]['used'], 'b' => $perks[$key]['total']])]);
+                'meta' => ['t' => ':name (:a من :b)', 'perk' => $key, 'name' => $perks[$key]['name'] ?? $key, 'a' => $perks[$key]['used'], 'b' => $perks[$key]['total']]]);
 
             return $m;
         });
@@ -641,7 +641,7 @@ class GymMemberships
         }
         $m->decrement('pt_sessions_left');
         $this->log($m, 'pt_used', $user, ['ends_before' => $m->ends_on, 'ends_after' => $m->ends_on, 'by' => $user ? 'staff' : 'member',
-            'note' => __('موعد :n', ['n' => $a->number])]);
+            'meta' => ['t' => 'موعد :n', 'n' => $a->number]]);
     }
 
     /** إلغاء موعد غطّته جلسة مدرب: تعود الجلسة إلى العضوية */
@@ -651,7 +651,7 @@ class GymMemberships
             return;
         }
         $m->increment('pt_sessions_left');
-        $this->log($m, 'pt_returned', $user, ['ends_before' => $m->ends_on, 'ends_after' => $m->ends_on, 'note' => __('إلغاء الموعد :n', ['n' => $a->number])]);
+        $this->log($m, 'pt_returned', $user, ['ends_before' => $m->ends_on, 'ends_after' => $m->ends_on, 'meta' => ['t' => 'إلغاء الموعد :n', 'n' => $a->number]]);
     }
 
     // ───────────────────────── مساعدات ─────────────────────────
@@ -859,13 +859,19 @@ class GymMemberships
     {
         $today = self::today()->toDateString();
         $base = GymMembership::where('establishment_id', $est->id)->where('status', 'active');
-        $start = now(config('app.display_timezone'))->startOfDay()->timezone(config('app.timezone'));
-
         return [
             'active' => (clone $base)->where('starts_on', '<=', $today)->where('ends_on', '>=', $today)->count(),
             'expiring' => (clone $base)->whereBetween('ends_on', [$today, self::today()->addDays(7)->toDateString()])->count(),
             'frozen' => (clone $base)->where('frozen_from', '<=', $today)->where('frozen_until', '>=', $today)->count(),
-            'today' => GymCheckin::where('establishment_id', $est->id)->where('allowed', true)->where('counted', true)->where('created_at', '>=', $start)->count(),
+            'today' => self::visitsToday($est),
         ];
+    }
+
+    /** زيارات اليوم المحسوبة: بطاقة الاستقبال ولوحة النادي، ورد الدخول يحدّثها في مكانها (TAS-3622) */
+    public static function visitsToday(Establishment $est): int
+    {
+        $start = now(config('app.display_timezone'))->startOfDay()->timezone(config('app.timezone'));
+
+        return GymCheckin::where('establishment_id', $est->id)->where('allowed', true)->where('counted', true)->where('created_at', '>=', $start)->count();
     }
 }

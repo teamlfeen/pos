@@ -63,7 +63,7 @@
                             <p class="mt-1 text-xs text-slate-500">{{ __('الباقة لأعمار :range، ويُحفظ التاريخ في ملفك.', ['range' => $plan->ageLabel()]) }}</p></div>
                     @endif
                     @if ($ageProblem)<p class="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:bg-rose-950/40 dark:text-rose-300" data-age-problem>{{ $ageProblem }}</p>@endif
-                    @error('birth_date')<p class="text-sm text-rose-600">{{ $message }}</p>@enderror
+                    @unless ($ageProblem) @error('birth_date')<p class="text-sm text-rose-600">{{ $message }}</p>@enderror @endunless
                     <label class="flex items-start gap-2 text-sm">
                         <input type="checkbox" name="consent" value="1" class="mt-1" required @checked(old('consent'))>
                         <span>{{ __('أوافق على شروط النادي، وعلى مشاركة اسمي ورقم جوالي معه.') }}</span>
@@ -82,7 +82,7 @@
                         </label>
                         @error('waiver')<p class="text-sm text-rose-600">{{ $message }}</p>@enderror
                     @endif
-                    <button class="btn btn-primary w-full !py-3 text-base">{{ __('ادفع :amount واشترك', ['amount' => $money($plan->price)]) }} <x-sar /></button>
+                    <button class="btn btn-primary w-full !py-3 text-base disabled:cursor-not-allowed disabled:opacity-50" @disabled($ageProblem)>{{ __('ادفع :amount واشترك', ['amount' => $money($plan->price)]) }} <x-sar /></button>
                 </form>
             @else
                 <p class="text-sm text-slate-600 dark:text-slate-300" data-join-offline>{{ __('الدفع الإلكتروني غير متاح الآن. اشترك من استقبال النادي، وتظهر عضويتك هنا فور تسجيلها.') }}</p>
