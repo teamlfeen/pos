@@ -23,7 +23,7 @@ class MedPortalTest extends TestCase
             'app.url' => 'https://pos.lfeen.com',
             'brand.hosts' => ['pos' => 'pos.lfeen.com', 'admin' => 'adminpos.lfeen.com', 'store' => 'store.lfeen.com', 'menu' => 'menu.lfeen.com', 'mcp' => 'msps.lfeen.com', 'med' => 'med.lfeen.com'],
         ]);
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $est = $this->owner->establishment;
         foreach (['medical', 'lab', 'appointments'] as $key) {
             \App\Support\Addons::enableFor($est, $key);

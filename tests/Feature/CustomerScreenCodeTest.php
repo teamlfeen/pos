@@ -18,7 +18,7 @@ class CustomerScreenCodeTest extends TestCase
     private function cashier(): array
     {
         $this->seed(DatabaseSeeder::class);
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $register = CashRegister::whereHas('openSession')->whereIn('branch_id', $cashier->branchIds())->first();
 
         return [$cashier, $register];

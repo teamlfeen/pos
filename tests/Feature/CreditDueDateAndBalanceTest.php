@@ -33,7 +33,7 @@ class CreditDueDateAndBalanceTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->register = CashRegister::whereHas('openSession')->firstOrFail();
         $this->client = Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'individual', 'code' => 'C-DUE', 'name' => 'عميل الآجل', 'phone' => '0551234567', 'is_customer' => true]);
         $this->product = Product::where('type', 'stock')->firstOrFail();

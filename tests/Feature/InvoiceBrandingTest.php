@@ -41,7 +41,7 @@ class InvoiceBrandingTest extends TestCase
         parent::setUp();
         Storage::fake('local');
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
     }
 
     public function test_owner_uploads_logo_and_footer_printed_on_thermal_and_a4(): void

@@ -21,7 +21,7 @@ class InvoiceRequestRaceTest extends TestCase
     public function test_cancel_or_reject_on_a_stale_copy_keeps_an_accepted_request_accepted(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $register = CashRegister::whereHas('openSession')->firstOrFail();
         $product = Product::where('establishment_id', $register->branch->establishment_id)->where('type', 'stock')->where('track_serials', false)->where('track_batches', false)
             ->where('has_variants', false)->whereNull('parent_id')->firstOrFail();

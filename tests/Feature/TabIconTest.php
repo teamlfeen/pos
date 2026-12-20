@@ -102,7 +102,7 @@ class TabIconTest extends TestCase
     public function test_page_links_an_icon_per_color_scheme(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $est = $owner->establishment;
         // بلا شعار: الحرف الأول بـ SVG يتبدل لونه بنفسه
         $this->actingAs($owner)->get(route('invoices.index'))->assertSee(rawurlencode('@media (prefers-color-scheme:dark)'), false);

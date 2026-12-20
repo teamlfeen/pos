@@ -28,7 +28,7 @@ class PrintDocumentsTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->est = $this->owner->establishment;
     }
 
@@ -98,7 +98,7 @@ class PrintDocumentsTest extends TestCase
         // A4 للسند نفسه يبقى بالقياسي، والمعاينة الحية للمالك فقط
         $this->get(route('vouchers.show', $v))->assertOk()->assertDontSee('حوّل على الحساب SA00');
         $this->get(route('vouchers.show', [$v, 'preview' => ['note' => 'ملاحظة معاينة', 'logo_place' => 'none']]))->assertSee('ملاحظة معاينة')->assertDontSee('class="pb-logo"', false);
-        $manager = User::where('email', 'manager@sabeel.test')->first();
+        $manager = User::where('email', 'manager@lfeen.test')->first();
         if ($manager && $manager->can('manage-cash')) {
             $this->actingAs($manager)->get(route('vouchers.show', [$v, 'preview' => ['note' => 'ملاحظة معاينة']]))->assertDontSee('ملاحظة معاينة');
         }

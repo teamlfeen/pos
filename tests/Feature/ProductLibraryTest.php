@@ -37,7 +37,7 @@ class ProductLibraryTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->grocery = Library::where('key', 'grocery')->firstOrFail();
     }
 
@@ -121,7 +121,7 @@ class ProductLibraryTest extends TestCase
         $this->postJson(route('products.library.adopt', $cafe->items()->where('name', 'موكا')->first()))->assertNotFound();
 
         // من لا يملك صلاحية المخزون
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         if (! $cashier->can('stock')) {
             $this->actingAs($cashier)->getJson(route('products.library.search', ['q' => 'حليب']))->assertForbidden();
         }
@@ -188,7 +188,7 @@ class ProductLibraryTest extends TestCase
     {
         Storage::fake('local');
         Http::fake(['https://img.example.com/*' => Http::response($this->png(), 200, ['Content-Type' => 'image/png'])]);
-        $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $admin = PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
         $this->actingAs($admin, 'platform')->get(route('admin.libraries.index'))->assertOk()->assertSee('بقالة وسوبر ماركت');
 
         $this->post(route('admin.libraries.store'), ['name' => 'صيدلية تجريبية', 'name_en' => 'Test pharmacy', 'kinds' => ['pharmacy'], 'is_active' => 1])->assertRedirect();

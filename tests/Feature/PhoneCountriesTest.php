@@ -26,7 +26,7 @@ class PhoneCountriesTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $register = CashRegister::whereHas('openSession')->firstOrFail();
         $this->store = OnlineStore::create(['establishment_id' => $owner->establishment_id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id,
             'slug' => 'cc-shop', 'name' => 'متجر الدول', 'is_active' => true, 'pickup' => true, 'require_login' => true]);
@@ -34,7 +34,7 @@ class PhoneCountriesTest extends TestCase
 
     private function admin(): static
     {
-        return $this->actingAs(PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail(), 'platform');
+        return $this->actingAs(PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail(), 'platform');
     }
 
     public function test_saudi_alone_by_default_keeps_the_old_format(): void

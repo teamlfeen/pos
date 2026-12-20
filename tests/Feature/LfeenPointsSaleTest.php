@@ -42,7 +42,7 @@ class LfeenPointsSaleTest extends TestCase
         parent::setUp();
         Carbon::setTestNow(Carbon::parse('2026-12-11 10:00', config('app.display_timezone')));
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::with('openSession')->whereHas('openSession')->first();
         $this->customer = Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'individual', 'name' => 'عميل لفين', 'code' => 'C-LP', 'phone' => '0555000111', 'is_customer' => true]);
         $this->account = CustomerAccount::create(['phone' => '0555000111', 'name' => 'عميل لفين']);

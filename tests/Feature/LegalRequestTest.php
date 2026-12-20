@@ -36,8 +36,8 @@ class LegalRequestTest extends TestCase
         $this->withoutMiddleware(ThrottleRequests::class);
         Notification::fake();
         Storage::fake('local');
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
-        $this->admin = PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
+        $this->admin = PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
         $this->est = $this->owner->establishment;
         $this->est->forceFill(['legal_status' => 'none', 'cr_number' => null])->save();
     }
@@ -96,7 +96,7 @@ class LegalRequestTest extends TestCase
         // التاجر يرى الحالة والرقم مخفيًا، ويفتح ملفه، والكاشير لا يصل إليه
         $this->actingAs($this->owner->fresh())->get(route('structure'))->assertOk()->assertSee('data-status="pending"', false)->assertSee('10••••••08')->assertDontSee('data-legal-missing', false);
         $this->get(route('legal-request.document'))->assertOk();
-        $this->actingAs(User::where('email', 'cashier@sabeel.test')->first())->get(route('legal-request.document'))->assertForbidden();
+        $this->actingAs(User::where('email', 'cashier@lfeen.test')->first())->get(route('legal-request.document'))->assertForbidden();
 
         // السجل التجاري يُقفل في نافذة المنشأة ما دام الطلب قائمًا
         $this->actingAs($this->owner->fresh())->from(route('structure'))->put(route('manage.establishment'), ['name' => $est->name, 'cr_number' => '2050000000'])->assertSessionHasErrors('cr_number');

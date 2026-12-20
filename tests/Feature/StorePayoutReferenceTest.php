@@ -35,7 +35,7 @@ class StorePayoutReferenceTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
         config(['hyperpay.mode' => 'simulator', 'hyperpay.token' => null, 'hyperpay.entities' => ['mada' => null, 'card' => null, 'applepay' => null, 'default' => null]]);
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->register = CashRegister::whereHas('openSession')->firstOrFail();
         OnlineStore::create(['require_login' => false, 'establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id,
             'slug' => 'pos-card', 'name' => 'متجر البطاقات', 'is_active' => true, 'pickup' => true,
@@ -101,7 +101,7 @@ class StorePayoutReferenceTest extends TestCase
         $this->assertSame(0, StoreWalletEntry::where('online_payment_id', $p2->id)->where('kind', 'refund')->count());
 
         // الأدمن: الكشف بالمراجع روابطَ، والفاتورة والإشعار يُفتحان للقراءة، وما ليس مرجعًا في الكشف لا يُفتح
-        $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $admin = PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
         $page = $this->actingAs($admin, 'platform')->get(route('admin.store-payments.show', $payout))->assertOk()
             ->assertSee(route('admin.store-payments.invoice', [$payout, $card]), false)->assertSee(route('admin.store-payments.invoice', [$payout, $cardNote]), false)
             ->assertSee('data-returned', false)->assertSee($cashNote->number)->getContent();

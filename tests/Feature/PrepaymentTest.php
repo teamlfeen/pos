@@ -42,7 +42,7 @@ class PrepaymentTest extends TestCase
         parent::setUp();
         Carbon::setTestNow(Carbon::parse('2026-11-25 10:00', config('app.display_timezone')));
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::with('openSession')->whereHas('openSession')->first();
         $this->customer = Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'individual', 'name' => 'عميل العربون', 'code' => 'C-DEP', 'is_customer' => true]);
     }

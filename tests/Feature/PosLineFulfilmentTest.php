@@ -30,7 +30,7 @@ class PosLineFulfilmentTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::whereHas('openSession')->whereHas('branch', fn ($b) => $b->where('establishment_id', $this->owner->establishment_id))->firstOrFail();
         $this->product = Product::where('establishment_id', $this->owner->establishment_id)->where('type', 'stock')
             ->whereNull('parent_id')->where('has_variants', false)->where('track_serials', false)->where('is_active', true)->doesntHave('components')->orderBy('id')->firstOrFail();

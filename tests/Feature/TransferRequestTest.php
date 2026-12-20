@@ -38,16 +38,16 @@ class TransferRequestTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
-        $this->employee = User::where('email', 'employee@sabeel.test')->first();
-        $store = User::where('email', 'store@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
+        $this->employee = User::where('email', 'employee@lfeen.test')->first();
+        $store = User::where('email', 'store@lfeen.test')->first();
         // أمين مستودع لكل فرع لوحده
         // أرقام السيدر بالترتيب (العداد في MySQL لا يرجع للبداية بين الاختبارات)
         $locations = Location::orderBy('id')->pluck('id');
         [$this->mainShow, $this->jedStore] = [$locations[0], $locations[4]];
         $branches = Branch::where('establishment_id', $store->establishment_id)->orderBy('id')->pluck('id');
         foreach (['jedKeeper' => 2, 'mainKeeper' => 1] as $prop => $n) {
-            $u = User::create(['establishment_id' => $store->establishment_id, 'name' => 'أمين '.$n, 'email' => "keeper{$n}@sabeel.test", 'role' => 'storekeeper', 'role_id' => $store->role_id, 'password' => 'Keeper@123']);
+            $u = User::create(['establishment_id' => $store->establishment_id, 'name' => 'أمين '.$n, 'email' => "keeper{$n}@lfeen.test", 'role' => 'storekeeper', 'role_id' => $store->role_id, 'password' => 'Keeper@123']);
             $u->branches()->attach($branches[$n - 1], ['role' => 'storekeeper']);
             $this->{$prop} = $u;
         }
@@ -229,7 +229,7 @@ class TransferRequestTest extends TestCase
         // قائمة التجهيز للطلب المعلّق، ومن خارج الفروع ما يشوفه
         $p = $this->submit();
         $this->actingAs($this->jedKeeper)->get(route('transfer-requests.print', $p))->assertOk()->assertSee('قائمة تجهيز')->assertSee('المتوفر بالمصدر');
-        $other = User::create(['establishment_id' => $this->employee->establishment_id, 'name' => 'آخر', 'email' => 'other@sabeel.test', 'role' => 'cashier', 'role_id' => $this->employee->role_id, 'password' => 'Other@123']);
+        $other = User::create(['establishment_id' => $this->employee->establishment_id, 'name' => 'آخر', 'email' => 'other@lfeen.test', 'role' => 'cashier', 'role_id' => $this->employee->role_id, 'password' => 'Other@123']);
         $this->actingAs($other)->get(route('transfer-requests.print', $p))->assertNotFound();
     }
 

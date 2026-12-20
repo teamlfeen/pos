@@ -22,7 +22,7 @@ class EmptyStateTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
     }
 
     public function test_icon_and_hint_follow_the_page_kind(): void

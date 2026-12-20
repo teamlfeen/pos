@@ -18,7 +18,7 @@ class CustomerScreenAppTest extends TestCase
     private function pairedScreen(): DisplayPairing
     {
         $this->seed(DatabaseSeeder::class);
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $register = CashRegister::whereHas('openSession')->whereIn('branch_id', $cashier->branchIds())->first();
         $this->get(route('screens.code'))->assertOk();
         $p = DisplayPairing::where('origin', 'screen')->latest('id')->firstOrFail();

@@ -32,7 +32,7 @@ class ZatcaFlowTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::whereHas('openSession')->first();
     }
 
@@ -417,7 +417,7 @@ class ZatcaFlowTest extends TestCase
 
     public function test_zatca_settings_are_owner_only(): void
     {
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->actingAs($cashier)->get(route('zatca.index'))->assertForbidden();
         $this->post(route('zatca.prepare', $this->register->branch), ['environment' => 'simulation'])->assertForbidden();
     }

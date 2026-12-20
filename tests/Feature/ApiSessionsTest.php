@@ -23,12 +23,12 @@ class ApiSessionsTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->user = User::where('email', 'employee@sabeel.test')->firstOrFail();
+        $this->user = User::where('email', 'employee@lfeen.test')->firstOrFail();
     }
 
     private function login(string $device = 'phone-1'): array
     {
-        return $this->postJson('/api/v1/auth/login', ['email' => 'employee@sabeel.test', 'password' => 'Employee@123', 'device_name' => 'sabeel-staff-android', 'device_id' => $device, 'platform' => 'android'])
+        return $this->postJson('/api/v1/auth/login', ['email' => 'employee@lfeen.test', 'password' => 'Employee@123', 'device_name' => 'sabeel-staff-android', 'device_id' => $device, 'platform' => 'android'])
             ->assertOk()->assertJsonStructure(['token', 'access_token', 'token_type', 'expires_in', 'expires_at', 'refresh_token', 'refresh_expires_at', 'session_id', 'user' => ['id']])
             ->json();
     }
@@ -111,7 +111,7 @@ class ApiSessionsTest extends TestCase
         $this->as($again['access_token'], 'GET', '/api/v1/me')->assertOk();
 
         // جلسة مستخدم آخر لا تُنهى
-        $other = User::where('email', 'cashier@sabeel.test')->firstOrFail();
+        $other = User::where('email', 'cashier@lfeen.test')->firstOrFail();
         $foreign = $this->postJson('/api/v1/auth/login', ['email' => $other->email, 'password' => 'Cashier@123', 'device_name' => 'x'])->json('session_id');
         $this->as($again['access_token'], 'DELETE', '/api/v1/auth/sessions/'.$foreign)->assertNotFound();
 
@@ -126,7 +126,7 @@ class ApiSessionsTest extends TestCase
         AccountSecurity::changePassword($this->user, 'New@12345', request());
         $this->refresh($t['refresh_token'])->assertUnauthorized();
 
-        $t = $this->postJson('/api/v1/auth/login', ['email' => 'employee@sabeel.test', 'password' => 'New@12345', 'device_name' => 'x'])->assertOk()->json();
+        $t = $this->postJson('/api/v1/auth/login', ['email' => 'employee@lfeen.test', 'password' => 'New@12345', 'device_name' => 'x'])->assertOk()->json();
         $legacy = $this->user->createToken('old-app')->plainTextToken; // توكن ما قبل الجلسات
         $this->user->update(['is_active' => false]);
         $this->refresh($t['refresh_token'])->assertUnauthorized();

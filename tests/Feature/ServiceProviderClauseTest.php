@@ -19,7 +19,7 @@ class ServiceProviderClauseTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         $this->get(route('terms'))->assertOk()->assertSee('يحق للتاجر تزويد طرف ثالث هو مزوّد الخدمة')->assertSee('شركة حلول المسافر الذكي');
         $this->get(route('privacy'))->assertOk()->assertSee('عملاء المتاجر: يحق للتاجر تزويد مزوّد الخدمة')->assertSee('شركة حلول المسافر الذكي');
-        $owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $register = CashRegister::whereHas('openSession')->firstOrFail();
         $store = OnlineStore::create(['establishment_id' => $owner->establishment_id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id,
             'slug' => 'clause-shop', 'name' => 'متجر البند', 'is_active' => true, 'pickup' => true]);

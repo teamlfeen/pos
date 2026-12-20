@@ -25,13 +25,13 @@ class MerchantApiTest extends TestCase
         DB::table('stock_levels')->update(['quantity' => 100]);
         // بيعتان اليوم من صندوق مفتوح
         $register = CashRegister::whereHas('openSession')->first();
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         foreach (Product::where('type', 'stock')->whereNull('parent_id')->orderBy('id')->take(2)->get() as $p) {
             app(SaleService::class)->create($register, ['items' => [['product_id' => $p->id, 'quantity' => 2]], 'payments' => [['method' => 'cash', 'amount' => 100000]]], $cashier);
         }
     }
 
-    private function auth(string $email = 'admin@sabeel.test', string $password = 'Admin@123'): array
+    private function auth(string $email = 'admin@lfeen.test', string $password = 'Admin@123'): array
     {
         $token = $this->postJson('/api/v1/auth/login', ['email' => $email, 'password' => $password, 'device_name' => 'iPhone 16'])->assertOk()->json('token');
 
@@ -48,7 +48,7 @@ class MerchantApiTest extends TestCase
 
     public function test_home_lists_branches_periods_and_tabs(): void
     {
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $home = $this->getJson('/api/v1/merchant/home', $this->auth())->assertOk()
             ->assertJsonStructure(['establishment' => ['name', 'logo_url'], 'user' => ['name', 'owner'], 'branches', 'periods', 'tabs', 'unread_notifications']);
         $this->assertCount($owner->branchIds()->count(), $home->json('branches'));
@@ -58,7 +58,7 @@ class MerchantApiTest extends TestCase
 
     public function test_dashboard_matches_the_web_dashboard_for_the_same_branch_and_period(): void
     {
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $auth = $this->auth();
         $branch = Branch::whereIn('id', $owner->branchIds())->first();
         foreach ([['range' => '30d'], ['range' => 'month', 'branch_id' => $branch->id], ['range' => 'today']] as $q) {
@@ -109,8 +109,8 @@ class MerchantApiTest extends TestCase
 
     public function test_cashier_without_reports_does_not_see_what_the_web_hides(): void
     {
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
-        $auth = $this->auth('cashier@sabeel.test', 'Cashier@123');
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
+        $auth = $this->auth('cashier@lfeen.test', 'Cashier@123');
         $home = $this->getJson('/api/v1/merchant/home', $auth)->assertOk();
         $this->assertSame($cashier->canRoute('products'), $home->json('tabs.stock'));
         // الكاشير بلا تقارير يبدأ بالبيع، ولا يرى أرقام اللوحة
@@ -136,7 +136,7 @@ class MerchantApiTest extends TestCase
 
     public function test_web_session_opens_a_page_once_without_the_sidebar(): void
     {
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $url = $this->postJson('/api/v1/merchant/web-session', ['url' => route('products')], $this->auth())->assertOk()->json('url');
         $this->app['auth']->forgetGuards();
         $this->get($url)->assertRedirect('/products');

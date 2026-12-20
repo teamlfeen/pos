@@ -20,7 +20,7 @@ class PosAutoRefreshTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
     }
 
     public function test_ping_and_page_carry_the_same_build_version(): void

@@ -33,7 +33,7 @@ class EndOfServiceTest extends TestCase
         parent::setUp();
         Carbon::setTestNow(Carbon::parse('2026-11-25 10:00', config('app.display_timezone')));
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $main = Branch::where('code', 'MAIN')->first();
         $this->emp = Employee::create([
             'establishment_id' => $this->owner->establishment_id, 'branch_id' => $main->id, 'department_id' => $main->departments()->value('id'),
@@ -189,7 +189,7 @@ class EndOfServiceTest extends TestCase
         $q = $svc->quote($this->emp->fresh(), '2026-11-20', 'resignation');
         $this->assertEqualsWithDelta($q['full_award'] / 3, $q['award'], 0.01, 'استقالة 2-5 سنوات = الثلث');
 
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->actingAs($cashier)->get(route('hr.eos'))->assertForbidden();
         $this->actingAs($cashier)->post(route('hr.eos.accrue'), ['month' => '2026-11'])->assertForbidden();
     }

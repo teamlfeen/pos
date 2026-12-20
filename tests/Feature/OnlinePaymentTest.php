@@ -76,7 +76,7 @@ class OnlinePaymentTest extends TestCase
 
     private function owner(): User
     {
-        return User::where('email', 'trial@sabeel.test')->first();
+        return User::where('email', 'trial@lfeen.test')->first();
     }
 
     private function sub(): Subscription
@@ -136,7 +136,7 @@ class OnlinePaymentTest extends TestCase
         Http::assertSent(fn (HttpRequest $r) => $r->url() === 'https://eu-test.oppwa.com/v1/checkouts' && $r->hasHeader('Authorization', 'Bearer test-token')
             && $r['entityId'] === 'ENT-CARD' && $r['amount'] === '150.00' && $r['currency'] === 'SAR' && $r['paymentType'] === 'DB'
             && $r['createRegistration'] === 'true' && $r['standingInstruction.mode'] === 'INITIAL' && $r['standingInstruction.source'] === 'CIT'
-            && $r['testMode'] === 'INTERNAL' && $r['customParameters[3DS2_enrolled]'] === 'true' && $r['merchantTransactionId'] === $p->merchant_reference && $r['customer.email'] === 'trial@sabeel.test' && $r['billing.country'] === 'SA');
+            && $r['testMode'] === 'INTERNAL' && $r['customParameters[3DS2_enrolled]'] === 'true' && $r['merchantTransactionId'] === $p->merchant_reference && $r['customer.email'] === 'trial@lfeen.test' && $r['billing.country'] === 'SA');
 
         $this->get("/settings/subscription/pay/{$p->public_id}")->assertOk()
             ->assertSee('https://eu-test.oppwa.com/v1/paymentWidgets.js?checkoutId='.$p->checkout_id, false)
@@ -329,7 +329,7 @@ class OnlinePaymentTest extends TestCase
         $sub = $this->sub();
         $this->assertNull($sub->next_renew_at);
         Notification::assertSentTo($this->owner(), RenewalResult::class, fn ($n) => $n->kind === 'stopped');
-        Notification::assertSentTo(PlatformAdmin::where('email', 'platform@sabeel.test')->first(), PlatformEvent::class);
+        Notification::assertSentTo(PlatformAdmin::where('email', 'platform@lfeen.test')->first(), PlatformEvent::class);
 
         $this->travel(5)->hours();
         $this->artisan('billing:renew');
@@ -381,7 +381,7 @@ class OnlinePaymentTest extends TestCase
 
     public function test_paid_addon_needs_a_subscription_paid_online(): void
     {
-        $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->first();
+        $admin = PlatformAdmin::where('email', 'platform@lfeen.test')->first();
         $this->actingAs($admin, 'platform')->put('/admin/addons', ['prices' => ['hr' => ['monthly' => 49, 'yearly' => 490]]])->assertSessionHas('status');
         $this->actingAs($admin, 'platform')->get('/admin/addons')->assertOk()->assertSee('مدفوعة');
         Once::flush();

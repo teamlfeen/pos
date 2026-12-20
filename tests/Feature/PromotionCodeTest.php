@@ -33,8 +33,8 @@ class PromotionCodeTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         DB::table('stock_levels')->update(['quantity' => 500]);
         Promotion::query()->delete();
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
-        $this->cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
+        $this->cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->register = CashRegister::whereHas('openSession')->first();
         $this->product = Product::where('type', 'stock')->whereDoesntHave('units')->whereDoesntHave('branchPrices')->first();
     }

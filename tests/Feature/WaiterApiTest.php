@@ -139,7 +139,7 @@ class WaiterApiTest extends TestCase
 
     public function test_retail_registers_have_no_waiter_mode(): void
     {
-        $employee = User::where('email', 'cashier@sabeel.test')->firstOrFail();
+        $employee = User::where('email', 'cashier@lfeen.test')->firstOrFail();
         $register = CashRegister::forUser($employee)->firstOrFail();
         Sanctum::actingAs($employee);
         $this->getJson('/api/v1/registers')->assertOk()->assertJsonPath('data.0.restaurant', false)->assertJsonPath('data.0.services', []);

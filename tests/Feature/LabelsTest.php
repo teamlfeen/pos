@@ -20,7 +20,7 @@ class LabelsTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
     }
 
     public function test_builder_prefills_from_product_variants_purchase_and_batch(): void
@@ -40,7 +40,7 @@ class LabelsTest extends TestCase
         $this->assertSame($batch->id, $preset[0]['batch_id']);
 
         // الكاشير بدون صلاحية مخزون ولا مشتريات
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         if ($cashier && ! $cashier->can('stock') && ! $cashier->can('purchase')) {
             $this->actingAs($cashier)->get(route('labels.index'))->assertForbidden();
         }

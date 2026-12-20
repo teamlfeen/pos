@@ -18,7 +18,7 @@ class NetworkAccountManualTerminalTest extends TestCase
     public function test_network_payment_method_without_a_device_shows_card_in_pos(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $register = CashRegister::whereHas('openSession')->first();
         PaymentTerminal::where('branch_id', $register->branch_id)->delete();
 

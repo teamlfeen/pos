@@ -32,7 +32,7 @@ class VehicleView360Test extends TestCase
         parent::setUp();
         Storage::fake('local');
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->est = $this->owner->establishment;
         $this->est->update(['addons' => ['online_store', 'vehicles']]);
         $register = CashRegister::whereHas('openSession')->firstOrFail();

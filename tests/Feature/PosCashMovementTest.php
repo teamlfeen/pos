@@ -26,7 +26,7 @@ class PosCashMovementTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $this->cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->register = CashRegister::with('openSession')->whereHas('openSession')->whereIn('branch_id', $this->cashier->branchIds())->first();
         $this->bank = FinancialAccount::where('establishment_id', $this->cashier->establishment_id)->where('type', 'bank')->first();
     }
@@ -92,7 +92,7 @@ class PosCashMovementTest extends TestCase
     }
     public function test_petty_cash_on_an_employee_advance_or_custody(): void
     {
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $est = $owner->establishment_id;
         $employee = \App\Models\Employee::create([
             'establishment_id' => $est, 'branch_id' => $this->register->branch_id, 'code' => 'EMP-POS',

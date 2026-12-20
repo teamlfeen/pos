@@ -27,12 +27,12 @@ class CustomReportTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
     }
 
     private function sell(): void
     {
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $register = CashRegister::whereHas('openSession')->first();
         $products = \App\Models\Product::where('type', 'stock')->take(2)->get();
         DB::table('stock_levels')->where('location_id', $register->location_id)->update(['quantity' => 50]);
@@ -130,7 +130,7 @@ class CustomReportTest extends TestCase
         $this->post(route('reports.custom.store'), $this->payload(['sort_column' => 'm.cost.sum']))->assertSessionHasErrors('sort_column');
         $this->post(route('reports.custom.store'), $this->payload(['source' => 'raw']))->assertSessionHasErrors('source');
         $this->post(route('reports.custom.store'), $this->payload(['schedule' => 'daily', 'emails' => '']))->assertSessionHasErrors('emails');
-        $other = User::where('email', 'restaurant@sabeel.test')->first();
+        $other = User::where('email', 'restaurant@lfeen.test')->first();
         $this->post(route('reports.custom.store'), $this->payload(['filters' => ['party' => \App\Models\Party::where('establishment_id', $other->establishment_id)->value('id') ?? 999999]]))->assertSessionHasErrors('filters.party');
         $this->assertSame(0, ReportDefinition::count());
     }
@@ -141,7 +141,7 @@ class CustomReportTest extends TestCase
         $this->post(route('reports.custom.store'), $this->payload(['name' => 'خاص بي', 'visibility' => 'me']))->assertRedirect();
         [$shared, $private] = [ReportDefinition::where('visibility', 'all')->first(), ReportDefinition::where('visibility', 'me')->first()];
 
-        $other = User::where('email', 'restaurant@sabeel.test')->first();
+        $other = User::where('email', 'restaurant@lfeen.test')->first();
         $this->actingAs($other)->get(route('reports.custom.show', $shared))->assertNotFound();
         $this->get(route('reports.custom.export', [$shared, 'csv']))->assertNotFound();
         $this->put(route('reports.custom.update', $shared), $this->payload())->assertForbidden();
@@ -149,7 +149,7 @@ class CustomReportTest extends TestCase
         $this->get(route('reports.index'))->assertOk()->assertDontSee('مبيعاتي حسب التصنيف');
 
         // المدير يرى المشترك ولا يعدّله، ولا يرى الخاص
-        $manager = User::where('email', 'manager@sabeel.test')->first();
+        $manager = User::where('email', 'manager@lfeen.test')->first();
         if ($manager->can('reports-sales') && ! $manager->can('settings')) {
             $this->actingAs($manager)->get(route('reports.custom.show', $shared))->assertOk()->assertDontSee('حذف التقرير');
             $this->put(route('reports.custom.update', $shared), $this->payload())->assertForbidden();
@@ -158,7 +158,7 @@ class CustomReportTest extends TestCase
         $this->get(route('reports.index'))->assertDontSee('خاص بي');
 
         // من لا يملك صلاحية التقارير لا ينشئ
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->assertFalse($cashier->can('reports'));
         $this->actingAs($cashier)->post(route('reports.custom.store'), $this->payload())->assertForbidden();
         $this->assertContains($this->get(route('reports.custom.show', $shared))->status(), [403, 404]);

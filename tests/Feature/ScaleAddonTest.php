@@ -18,7 +18,7 @@ class ScaleAddonTest extends TestCase
     public function test_scale_shows_and_works_only_with_its_addon(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $est = $owner->establishment;
         $est->update(['addons' => ['promotions'], 'settings' => array_merge($est->settings ?? [], ['scale' => ['enabled' => true, 'prefix' => '2', 'plu_digits' => 5, 'mode' => 'weight']])]);
         $p = Product::create(['establishment_id' => $est->id, 'name' => 'جبن موزون', 'sku' => 'CH-KG', 'type' => 'stock', 'unit' => 'kg', 'price' => 40, 'cost' => 25, 'is_weighed' => true, 'scale_code' => '77']);

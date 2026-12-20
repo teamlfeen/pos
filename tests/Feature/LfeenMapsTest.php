@@ -28,7 +28,7 @@ class LfeenMapsTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->est = $this->owner->establishment;
         $this->est->forceFill(['name' => 'شركة قهوة الصباح المحدودة', 'brand_name' => 'قهوة الصباح', 'brand_name_en' => 'Morning Coffee'])->save();
         $this->jeddah = Branch::where(['establishment_id' => $this->est->id, 'code' => 'JED'])->firstOrFail();

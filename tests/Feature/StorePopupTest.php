@@ -28,7 +28,7 @@ class StorePopupTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $register = CashRegister::whereHas('openSession')->firstOrFail();
         $this->store = OnlineStore::create(['establishment_id' => $this->owner->establishment_id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id,
             'slug' => 'popup-shop', 'name' => 'متجر النوافذ', 'is_active' => true, 'pickup' => true, 'require_login' => false]);

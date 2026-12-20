@@ -31,7 +31,7 @@ class B2bInvoiceTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::with('openSession')->whereHas('openSession')->first();
         $this->product = Product::where('type', 'stock')->where('is_active', true)->whereDoesntHave('units')->firstOrFail();
         DB::table('stock_levels')->updateOrInsert(['location_id' => $this->register->location_id, 'product_id' => $this->product->id], ['quantity' => 20]);

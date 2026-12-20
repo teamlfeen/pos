@@ -27,7 +27,7 @@ class CustomerScreenDesignTest extends TestCase
         parent::setUp();
         Storage::fake('local');
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->register = CashRegister::forUser($this->owner)->where('is_active', true)->orderBy('id')->firstOrFail();
     }
 
@@ -135,7 +135,7 @@ class CustomerScreenDesignTest extends TestCase
             'slides_add' => array_map(fn ($i) => UploadedFile::fake()->image("s$i.jpg", 640, 360), range(1, CustomerScreenDesign::SLIDES_MAX + 1)),
         ]))->assertSessionHasErrors('slides_add');
 
-        $cashier = User::where('email', 'cashier@sabeel.test')->firstOrFail();
+        $cashier = User::where('email', 'cashier@lfeen.test')->firstOrFail();
         $this->actingAs($cashier)->get(route('customer-screen.edit'))->assertForbidden();
         $this->put(route('customer-screen.save'), $this->form())->assertForbidden();
         $this->post(route('customer-screen.preview'), $this->form())->assertForbidden();

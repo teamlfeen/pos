@@ -32,7 +32,7 @@ class TailoringTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::whereHas('openSession')->whereIn('branch_id', $this->owner->branchIds())->first();
         $this->customer = Party::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'سالم الخياط', 'phone' => '0551112233', 'is_customer' => true]);
     }

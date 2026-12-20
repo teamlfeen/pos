@@ -25,7 +25,7 @@ class ProductListFiltersTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $est = $this->owner->establishment_id;
         $location = Location::whereIn('branch_id', $this->owner->branchIds())->firstOrFail();
         $this->inStock = Product::create(['establishment_id' => $est, 'name' => 'صنف فلتر متوفر', 'sku' => 'FLT-IN', 'type' => 'stock', 'price' => 10, 'cost' => 5, 'unit' => 'pcs', 'is_active' => true, 'track_batches' => true]);

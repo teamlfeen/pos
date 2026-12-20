@@ -32,7 +32,7 @@ class StorePaymentLinkTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
         config(['hyperpay.mode' => 'simulator', 'hyperpay.token' => null, 'hyperpay.entities' => ['mada' => null, 'card' => null, 'applepay' => null, 'default' => null]]);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $register = CashRegister::whereHas('openSession')->firstOrFail();
         $this->store = OnlineStore::create(['require_login' => false, 'establishment_id' => $owner->establishment_id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id,
             'slug' => 'link-shop', 'name' => 'متجر الرابط', 'is_active' => true, 'pickup' => true, 'delivery' => true,

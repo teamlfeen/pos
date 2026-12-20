@@ -37,7 +37,7 @@ class AbandonedCartsTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         MessageCredits::move($this->owner->establishment_id, 'grant', 10); // رسائل التذكير من رصيد المنشأة (TAS-2883)
         $register = CashRegister::whereHas('openSession')->firstOrFail();
         $this->store = OnlineStore::create(['establishment_id' => $this->owner->establishment_id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id, 'stock_source' => 'location',

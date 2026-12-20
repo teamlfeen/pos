@@ -21,7 +21,7 @@ class AdminSpacesTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->admin = PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $this->admin = PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
     }
 
     private function member(string $role, string $email): PlatformAdmin

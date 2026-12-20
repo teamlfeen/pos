@@ -20,7 +20,7 @@ class AdminPortalEnglishTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->admin = PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $this->admin = PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
         $this->actingAs($this->admin, 'platform')->post(route('locale'), ['locale' => 'en']);
     }
 
@@ -42,7 +42,7 @@ class AdminPortalEnglishTest extends TestCase
 
     public function test_store_record_tabs_and_welcome_credit_are_english(): void
     {
-        $store = User::where('email', 'admin@sabeel.test')->firstOrFail()->establishment;
+        $store = User::where('email', 'admin@lfeen.test')->firstOrFail()->establishment;
         \App\Services\MessageCredits::move($store, 'grant', 10, 'رصيد ترحيبي');
         $this->get(route('admin.stores.show', $store))->assertOk()
             ->assertSeeInOrder(['Overview', 'Channels and branches', 'Subscription and add-ons', 'Settings', 'History'])

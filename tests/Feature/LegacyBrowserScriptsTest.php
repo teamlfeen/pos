@@ -86,7 +86,7 @@ class LegacyBrowserScriptsTest extends TestCase
         $this->assertNoModernSyntax($this->page('/login'), 'login');
         $this->assertNoModernSyntax($this->page(route('screens.code')), 'cs');
 
-        $retail = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $retail = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->actingAs($retail);
         $this->assertNoModernSyntax($this->page(route('pos')), 'pos');
         $this->assertNoModernSyntax($this->page(route('dashboard')), 'dashboard');

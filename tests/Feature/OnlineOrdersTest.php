@@ -36,7 +36,7 @@ class OnlineOrdersTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class); // حد الطلبات (6 بالدقيقة) يتجرب في test_order_is_throttled
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::whereHas('openSession')->firstOrFail();
         $this->store = OnlineStore::create(['require_login' => false, 'establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id,
             'slug' => 'test-shop', 'name' => 'متجر التجربة', 'is_active' => true, 'pickup' => true, 'delivery' => true]);
@@ -194,7 +194,7 @@ class OnlineOrdersTest extends TestCase
     public function test_platform_can_lock_the_reservation_and_hide_it_from_merchants(): void
     {
         $this->store->update(['reserve_on' => 'accept']);
-        $admin = \App\Models\PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $admin = \App\Models\PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
         $this->actingAs($admin, 'platform')->get(route('admin.store-settings.edit'))->assertOk()->assertSee('حجز الكمية لطلبات المتجر');
         $this->put(route('admin.store-settings.update'), ['reserve' => 'order'])->assertSessionHasNoErrors();
         $this->assertSame('order', OnlineStore::reserveLock());
@@ -214,7 +214,7 @@ class OnlineOrdersTest extends TestCase
     {
         // TAS-2879: التثبيت لمتجر منشأة بعينها من صفحتها في لوحة المنصة (ضوابط المنشأة)، ويتقدم على العام
         $this->store->update(['reserve_on' => 'order']);
-        $admin = \App\Models\PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $admin = \App\Models\PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
         $est = $this->store->establishment;
         $this->actingAs($admin, 'platform')->get(route('admin.stores.show', $est))->assertOk()->assertSee('حجز كمية طلبات المتجر الإلكتروني');
         $this->put(route('admin.stores.pos-controls', $est), ['c' => ['online_reserve' => 'accept'], 'reason' => 'متجر مرتجعات كثيرة'])->assertSessionHasNoErrors();
@@ -328,7 +328,7 @@ class OnlineOrdersTest extends TestCase
         $this->get('/s/new-shop')->assertOk();
 
         // موظف بدون صلاحية البيع
-        $employee = User::where('email', 'employee@sabeel.test')->first();
+        $employee = User::where('email', 'employee@lfeen.test')->first();
         $this->actingAs($employee)->get(route('online-orders.index'))->assertForbidden();
         $this->actingAs($employee)->post(route('online-orders.action', [$order, 'accept']))->assertForbidden();
     }

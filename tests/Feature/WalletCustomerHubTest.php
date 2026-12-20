@@ -45,7 +45,7 @@ class WalletCustomerHubTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $est = $this->owner->establishment;
         $this->customer = Party::where(['establishment_id' => $est->id, 'is_customer' => true])->whereNotNull('phone')->orderBy('id')->firstOrFail();
         $this->store = OnlineStore::where('establishment_id', $est->id)->first()

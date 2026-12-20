@@ -30,8 +30,8 @@ class PosPreorderTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
-        $this->cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
+        $this->cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->register = CashRegister::forUser($this->cashier)->whereNotNull('location_id')->orderBy('id')->first();
         $this->p = Product::where('type', 'stock')->where('track_batches', false)->where('track_serials', false)->whereDoesntHave('units')->orderBy('id')->first();
     }

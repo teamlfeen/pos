@@ -127,7 +127,7 @@ class KitchenStationsTest extends TestCase
         $this->send(['G1'])->assertCreated();
         $this->assertNull($this->tickets()->latest('id')->first()->kitchen_station_id);
 
-        $other = User::where('email', 'admin@sabeel.test')->first();
+        $other = User::where('email', 'admin@lfeen.test')->first();
         $this->actingAs($other)->delete(route('restaurant.stations.destroy', $grill))->assertNotFound();
         $this->actingAs($this->owner)->delete(route('restaurant.stations.destroy', $grill))->assertRedirect();
         $this->assertNull($this->p['G1']->category->fresh()->kitchen_station_id);

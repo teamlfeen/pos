@@ -33,7 +33,7 @@ class SmartReorderTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->loc = Location::whereIn('branch_id', $this->owner->branchIds())->orderBy('id')->first();
         $this->s1 = Party::where('is_supplier', true)->orderBy('id')->first();
         $this->s2 = Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'company', 'code' => 'S-T2', 'name' => 'مورد الاختبار الثاني',
@@ -157,7 +157,7 @@ class SmartReorderTest extends TestCase
         $this->s2->update(['phone' => '0551234567']);
         $this->s2->branches()->update(['phone' => null]);
 
-        $this->actingAs(User::where('email', 'cashier@sabeel.test')->first())->get(route('smart-reorder.index'))->assertForbidden();
+        $this->actingAs(User::where('email', 'cashier@lfeen.test')->first())->get(route('smart-reorder.index'))->assertForbidden();
 
         $this->actingAs($this->owner)->post(route('smart-reorder.store-all'), ['location' => $this->loc->id])->assertRedirect()->assertSessionHasNoErrors();
         $pos = PurchaseOrder::where('source', 'smart')->get();
@@ -183,7 +183,7 @@ class SmartReorderTest extends TestCase
         $stock = DB::table('stock_levels')->where('location_id', $this->loc->id)->whereIn('product_id', [$a->id, $b->id, $c->id])->pluck('quantity', 'product_id');
         $k = fn ($p) => $this->loc->id.':'.$p->id;
 
-        $this->actingAs(User::where('email', 'cashier@sabeel.test')->first())->post(route('smart-reorder.drafts'), ['lines' => [$k($a) => ['pick' => 1, 'qty' => 1]]])->assertForbidden();
+        $this->actingAs(User::where('email', 'cashier@lfeen.test')->first())->post(route('smart-reorder.drafts'), ['lines' => [$k($a) => ['pick' => 1, 'qty' => 1]]])->assertForbidden();
 
         $this->actingAs($this->owner)->post(route('smart-reorder.drafts'), ['save_preferred' => 1, 'lines' => [
             $k($a) => ['pick' => 1, 'qty' => 5, 'supplier_id' => $this->s1->id],

@@ -32,8 +32,8 @@ class PartyVoucherTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
-        $this->cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
+        $this->cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->register = CashRegister::with('openSession')->whereHas('openSession')->first();
         $this->client = Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'individual', 'code' => 'C-RV', 'name' => 'عميل السندات',
             'phone' => '0551112299', 'is_customer' => true]);
@@ -206,7 +206,7 @@ class PartyVoucherTest extends TestCase
     {
         $this->creditSale(50, 1);
         $v = $this->receipt(50);
-        $employee = User::where('email', 'employee@sabeel.test')->first();
+        $employee = User::where('email', 'employee@lfeen.test')->first();
         $this->actingAs($employee)->get(route('vouchers.index'))->assertForbidden();
         $this->actingAs($employee)->post(route('vouchers.cancel', $v), ['reason' => 'x'])->assertForbidden();
         $this->actingAs($employee)->get(route('vouchers.show', $v))->assertForbidden();

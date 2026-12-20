@@ -31,7 +31,7 @@ class CostRevaluationTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->location = Location::whereHas('branch', fn ($q) => $q->where('establishment_id', $this->owner->establishment_id))->orderBy('id')->first();
         $this->product = Product::where('establishment_id', $this->owner->establishment_id)->where('type', 'stock')->where('has_variants', false)->where('cost', '>', 0)->orderBy('id')->first();
         $this->actingAs($this->owner);

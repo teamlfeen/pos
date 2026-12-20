@@ -31,7 +31,7 @@ class PurchaseReturnTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $register = CashRegister::whereHas('openSession')->first();
         $this->warehouse = Location::where('branch_id', $register->branch_id)->where('type', 'warehouse')->first();
         $this->supplier = Party::where('is_supplier', true)->first();
@@ -138,7 +138,7 @@ class PurchaseReturnTest extends TestCase
         $this->post(route('purchases.returns', $purchase), ['lines' => [$item->id => 5], 'reason' => 'excess', 'refund_method' => 'credit'])->assertSessionHasErrors('items');
         $this->assertSame(0, Purchase::where('kind', 'purchase_return')->count());
 
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->actingAs($cashier)->get(route('purchases.show', $purchase))->assertForbidden();
         $this->actingAs($cashier)->post(route('purchases.returns', $purchase), ['lines' => [$item->id => 1], 'reason' => 'other', 'refund_method' => 'credit'])->assertForbidden();
     }

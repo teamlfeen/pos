@@ -21,7 +21,7 @@ class InvoiceDiscountLayoutTest extends TestCase
     public function test_discounted_invoice_shows_before_discount_discount_and_after_discount_in_print(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $register = CashRegister::whereHas('openSession')->first();
         $p = Product::where('establishment_id', $owner->establishment_id)->where('type', 'stock')->where('track_serials', false)->where('track_batches', false)->where('has_variants', false)->firstOrFail();
         $p->update(['price' => 115, 'no_discount' => false]);

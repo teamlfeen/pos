@@ -26,7 +26,7 @@ class BankLogosTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
     }
 
     public function test_bank_comes_from_the_iban_code_or_a_saved_name_and_every_logo_file_exists(): void

@@ -120,7 +120,7 @@ class SignupFlowTest extends TestCase
         $this->travel(61)->seconds();
 
         // تعديل البريد: يُصفَّر توثيقه ويُرسل رمز جديد، ويبقى الجوال موثقًا
-        $this->post(route('signup.contact'), ['field' => 'email', 'value' => 'admin@sabeel.test'])->assertSessionHasErrors('value');
+        $this->post(route('signup.contact'), ['field' => 'email', 'value' => 'admin@lfeen.test'])->assertSessionHasErrors('value');
         $this->post(route('signup.contact'), ['field' => 'email', 'value' => 'new@tailor.test'])->assertRedirect(route('signup.verification'))->assertSessionHas('status');
         $req = $this->req();
         $this->assertSame('new@tailor.test', $req->email);
@@ -222,7 +222,7 @@ class SignupFlowTest extends TestCase
 
     public function test_a_taken_email_is_refused_at_the_first_step(): void
     {
-        $this->post('/signup', ['email' => 'admin@sabeel.test'] + self::DETAILS)->assertSessionHasErrors('email');
+        $this->post('/signup', ['email' => 'admin@lfeen.test'] + self::DETAILS)->assertSessionHasErrors('email');
         $this->assertSame(0, SignupRequest::count());
     }
 

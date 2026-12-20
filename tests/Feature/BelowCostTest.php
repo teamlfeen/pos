@@ -29,8 +29,8 @@ class BelowCostTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
-        $this->cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
+        $this->cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->register = CashRegister::whereHas('openSession')->whereIn('branch_id', $this->cashier->branchIds())->first();
         DB::table('promotions')->update(['is_active' => false]);
         $this->product = Product::where('sku', 'VEG-TOM')->first();
@@ -182,7 +182,7 @@ class BelowCostTest extends TestCase
         $this->actingAs($this->cashier)->get(route('pos', ['register' => $this->register->id]))->assertOk()
             ->assertSee(route('pos.below-cost', [], false), false)->assertSee('id="belowBox"', false)->assertSee('const BELOW_MODE = "warn"', false);
 
-        $employee = User::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'موظف صالة', 'email' => 'emp3219@sabeel.test', 'role' => 'employee', 'password' => 'Emp@12345']);
+        $employee = User::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'موظف صالة', 'email' => 'emp3219@lfeen.test', 'role' => 'employee', 'password' => 'Emp@12345']);
         $employee->branches()->attach($this->register->branch_id, ['role' => 'employee']);
         $this->actingAs($employee, 'sanctum')->postJson('/api/v1/invoice-requests', ['cash_register_id' => $this->register->id, 'items' => [['product_id' => $this->product->id, 'quantity' => 1]]])
             ->assertCreated()->assertJsonPath('data.below_cost_mode', 'warn')

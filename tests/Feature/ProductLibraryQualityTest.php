@@ -173,7 +173,7 @@ class ProductLibraryQualityTest extends TestCase
 
     public function test_admin_form_and_csv_import_reject_items_that_break_the_rule(): void
     {
-        $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $admin = PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
         $lib = Library::where('key', 'grocery')->firstOrFail();
         $this->actingAs($admin, 'platform');
         $base = ['brand' => 'الصافي', 'brand_en' => 'Al Safi', 'category' => 'ألبان وأجبان', 'net_amount' => 1, 'net_unit' => 'l', 'unit' => 'pcs', 'price' => 7];

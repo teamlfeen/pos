@@ -29,7 +29,7 @@ class StorePayoutCycleTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         Storage::fake('local');
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->admin = PlatformAdmin::query()->firstOrFail();
         $this->actingAs($this->owner)->put(route('payout-account.update'), [
             'iban' => 'SA03 8000 0000 6080 1016 7519', 'holder' => $this->owner->establishment->name,

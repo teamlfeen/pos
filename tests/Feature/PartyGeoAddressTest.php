@@ -22,7 +22,7 @@ class PartyGeoAddressTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
     }
 
     private const ADDR = ['short_address' => 'rdba7938', 'region' => 'الرياض', 'city' => 'الرياض', 'district' => 'الدار البيضاء', 'street' => 'الفتحي',

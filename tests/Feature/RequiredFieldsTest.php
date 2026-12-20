@@ -61,14 +61,14 @@ class RequiredFieldsTest extends TestCase
 
     public function test_store_forms_match_server_rules(): void
     {
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $this->actingAs($owner);
         $this->audit('auth', $owner->establishment_id, 100);
     }
 
     public function test_platform_forms_match_server_rules(): void
     {
-        $this->actingAs(PlatformAdmin::where('email', 'platform@sabeel.test')->first(), 'platform');
+        $this->actingAs(PlatformAdmin::where('email', 'platform@lfeen.test')->first(), 'platform');
         $this->audit('auth:platform', null, 5);
     }
 

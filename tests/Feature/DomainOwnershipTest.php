@@ -27,7 +27,7 @@ class DomainOwnershipTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $est = $this->owner->establishment;
         $this->store = OnlineStore::where('establishment_id', $est->id)->orderBy('id')->first()
             ?? OnlineStore::create(['establishment_id' => $est->id, 'branch_id' => $est->branches()->value('id'), 'location_id' => $est->locations()->value('locations.id'), 'name' => 'المتجر', 'slug' => 'shop-'.$est->id, 'is_active' => true]);
@@ -134,7 +134,7 @@ class DomainOwnershipTest extends TestCase
         $this->get('http://pending.owner-test.com/google1234abcd.html')->assertNotFound();
         $this->get('http://shop.owner-test.com/other1234.html')->assertNotFound();
         // ملف منشأة لا يُخدم على نطاق منشأة أخرى
-        $other = User::where('email', 'trial@sabeel.test')->firstOrFail();
+        $other = User::where('email', 'trial@lfeen.test')->firstOrFail();
         EstablishmentDomain::create(['establishment_id' => $other->establishment_id, 'purpose' => 'main', 'domain' => 'pos.other-test.com', 'verified_at' => now()]);
         $this->get('http://pos.other-test.com/google1234abcd.html')->assertNotFound();
     }
@@ -225,12 +225,12 @@ class DomainOwnershipTest extends TestCase
         $this->add(['platform' => 'meta', 'method' => 'meta', 'meta_tag' => 'abc123']);
         $v = DomainVerification::firstOrFail();
 
-        $cashier = User::where('email', 'cashier@sabeel.test')->firstOrFail();
+        $cashier = User::where('email', 'cashier@lfeen.test')->firstOrFail();
         $this->assertFalse($cashier->can('settings'));
         $this->actingAs($cashier)->get(route('domain-ownership.index'))->assertForbidden();
         $this->actingAs($cashier)->post(route('domain-ownership.store'), ['platform' => 'meta', 'method' => 'meta', 'meta_tag' => 'x'])->assertForbidden();
 
-        $other = User::where('email', 'trial@sabeel.test')->firstOrFail();
+        $other = User::where('email', 'trial@lfeen.test')->firstOrFail();
         $this->actingAs($other)->put(route('domain-ownership.update', $v), ['platform' => 'meta', 'method' => 'meta', 'meta_tag' => 'hacked'])->assertNotFound();
         $this->actingAs($other)->delete(route('domain-ownership.destroy', $v))->assertNotFound();
         $this->actingAs($other)->post(route('domain-ownership.check', $v))->assertNotFound();

@@ -59,7 +59,7 @@ class LfeenPaymentsCheckoutTest extends TestCase
         // HyperPay بلا مفاتيح: كل ما يظهر من البطاقات يأتي من لفين
         config(['lfeenpay.mode' => 'mock', 'lfeenpay.client_id' => null, 'lfeenpay.client_secret' => null, 'lfeenpay.scope' => null, 'lfeenpay.mock.confirm_seconds' => 3,
             'hyperpay.mode' => 'test', 'hyperpay.token' => null, 'hyperpay.entities' => ['mada' => null, 'card' => null, 'applepay' => null, 'default' => null]]);
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->register = CashRegister::whereHas('openSession')->firstOrFail();
         $this->store = OnlineStore::create(['require_login' => false, 'establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id,
             'slug' => 'lfeen-pay', 'name' => 'متجر لفين', 'is_active' => true, 'pickup' => true, 'delivery' => false,

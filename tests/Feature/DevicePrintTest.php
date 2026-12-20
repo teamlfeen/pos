@@ -27,7 +27,7 @@ class DevicePrintTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::whereHas('openSession')->first();
         $this->product = Product::where('type', 'stock')->where('track_batches', false)->where('track_serials', false)->first();
         DB::table('stock_levels')->where(['location_id' => $this->register->location_id, 'product_id' => $this->product->id])->update(['quantity' => 50]);
@@ -124,7 +124,7 @@ class DevicePrintTest extends TestCase
 
     public function test_employee_without_register_rights_cannot_close_or_open(): void
     {
-        $employee = User::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'موظف صالة', 'email' => 'emp3284@sabeel.test', 'role' => 'employee', 'password' => 'Emp@12345']);
+        $employee = User::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'موظف صالة', 'email' => 'emp3284@lfeen.test', 'role' => 'employee', 'password' => 'Emp@12345']);
         $this->assertFalse($employee->can('open-registers'));
         $key = $this->register->openSession->public_id;
         $status = $this->actingAs($employee, 'sanctum')->postJson('/api/v1/sessions/'.$key.'/close', ['counted_cash' => 1])->status();

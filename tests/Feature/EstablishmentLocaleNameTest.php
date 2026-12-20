@@ -53,7 +53,7 @@ class EstablishmentLocaleNameTest extends TestCase
 
     public function test_dashboard_header_and_title_show_the_english_name_in_english(): void
     {
-        $owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $owner->establishment->forceFill(['name' => 'مؤسسة الشخص المهم', 'name_en' => 'Important Person Trading Establishment', 'brand_name' => 'في اي بي | VIP'])->save();
 
         $this->actingAs($owner)->get(route('dashboard'))->assertOk()
@@ -67,7 +67,7 @@ class EstablishmentLocaleNameTest extends TestCase
 
     public function test_establishment_dialog_saves_the_english_brand(): void
     {
-        $owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->actingAs($owner)->put(route('manage.establishment'), ['name' => 'متجر النخبة', 'name_en' => 'Elite Store', 'brand_name' => 'النخبة', 'brand_name_en' => 'Elite'])
             ->assertSessionHasNoErrors();
         $est = $owner->establishment->fresh();
@@ -78,7 +78,7 @@ class EstablishmentLocaleNameTest extends TestCase
 
     public function test_menu_uses_the_brand_of_the_menu_language(): void
     {
-        $food = User::where('email', 'restaurant@sabeel.test')->firstOrFail();
+        $food = User::where('email', 'restaurant@lfeen.test')->firstOrFail();
         $food->establishment->forceFill(['brand_name' => 'برجر البيت', 'brand_name_en' => 'Burger House'])->save();
         $branch = Branch::where('establishment_id', $food->establishment_id)->orderBy('id')->first();
         $token = $branch->menu_token ?: tap($branch)->renewMenuToken()->menu_token;
@@ -91,7 +91,7 @@ class EstablishmentLocaleNameTest extends TestCase
 
     public function test_online_store_shows_its_english_name_in_the_english_interface(): void
     {
-        $owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $est = $owner->establishment;
         $est->forceFill(['name' => 'أسواق الوفرة', 'name_en' => 'Al Wafra Market', 'brand_name' => null, 'brand_name_en' => null])->save();
         $register = \App\Models\CashRegister::whereIn('branch_id', $est->branches()->pluck('id'))->firstOrFail();
@@ -135,7 +135,7 @@ class EstablishmentLocaleNameTest extends TestCase
         $this->assertSame('Sunrise Coffee', $est->name_en);
 
         auth()->logout();
-        $this->actingAs(PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail(), 'platform');
+        $this->actingAs(PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail(), 'platform');
         $this->post('/admin/stores', ['store_name' => 'Blue Shop', 'owner_name' => 'Huda', 'email' => 'blue@store.test',
             'plan_id' => Plan::current()->id, 'cycle' => 'monthly', 'trial_days' => 0])->assertSessionHasNoErrors();
         $blue = User::where('email', 'blue@store.test')->firstOrFail()->establishment;

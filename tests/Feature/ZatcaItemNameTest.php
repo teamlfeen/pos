@@ -20,7 +20,7 @@ class ZatcaItemNameTest extends TestCase
     public function test_product_forms_reject_names_zatca_warns_about(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $this->actingAs($owner);
 
         foreach (['jj', '9005', '6977623106348', '  أ '] as $bad) {
@@ -37,7 +37,7 @@ class ZatcaItemNameTest extends TestCase
     public function test_xml_completes_old_short_names_without_touching_valid_ones(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $estId = User::where('email', 'admin@sabeel.test')->value('establishment_id');
+        $estId = User::where('email', 'admin@lfeen.test')->value('establishment_id');
         $cat = Category::where('establishment_id', $estId)->first();
         $cat->update(['name' => 'مشروبات']);
 

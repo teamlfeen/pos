@@ -39,8 +39,8 @@ class PriceListTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         DB::table('stock_levels')->update(['quantity' => 500]);
         Promotion::query()->delete();
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
-        $this->cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
+        $this->cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->register = CashRegister::whereHas('openSession')->first();
         $this->product = Product::where('type', 'stock')->whereDoesntHave('units')->whereDoesntHave('branchPrices')->where('price', '>', 10)->first();
         $this->customer = Party::where('is_customer', true)->where('kind', 'individual')->where('name', '!=', 'عميل نقدي')->first();
@@ -190,7 +190,7 @@ class PriceListTest extends TestCase
     {
         $list = $this->list([], [['product_id' => $this->product->id, 'min_quantity' => 1, 'price' => 6]]);
         $this->customer->update(['price_list_id' => $list->id]);
-        $token = $this->postJson('/api/v1/auth/login', ['email' => 'employee@sabeel.test', 'password' => 'Employee@123', 'device_name' => 't'])->json('token');
+        $token = $this->postJson('/api/v1/auth/login', ['email' => 'employee@lfeen.test', 'password' => 'Employee@123', 'device_name' => 't'])->json('token');
         $h = ['Authorization' => 'Bearer '.$token];
         $row = collect($this->getJson('/api/v1/products?per_page=100&register_id='.$this->register->id.'&party_id='.$this->customer->id, $h)->assertOk()->json('data'))->firstWhere('id', $this->product->id);
         $this->assertEquals(6, $row['price']);

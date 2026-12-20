@@ -38,7 +38,7 @@ class CloudBranchTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->owner->establishment->update(['address' => ['building_number' => '1111', 'street' => 'شارع المنشأة', 'district' => 'العليا', 'city' => 'الرياض', 'postal_code' => '12211']]);
         $this->register = CashRegister::whereHas('openSession')->firstOrFail();
         $this->cloud = $this->register->branch;
@@ -143,7 +143,7 @@ class CloudBranchTest extends TestCase
     public function test_sale_at_a_cloud_register_prints_the_establishment_address_and_shows_in_reports(): void
     {
         DB::table('stock_levels')->where('location_id', $this->register->location_id)->update(['quantity' => 50]);
-        $this->actingAs(User::where('email', 'cashier@sabeel.test')->first())->postJson(route('pos.store'), [
+        $this->actingAs(User::where('email', 'cashier@lfeen.test')->first())->postJson(route('pos.store'), [
             'cash_register_id' => $this->register->id,
             'items' => [['product_id' => $this->product->id, 'quantity' => 2]],
             'payments' => [['method' => 'cash', 'amount' => 500]],

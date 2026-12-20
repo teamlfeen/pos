@@ -78,7 +78,7 @@ class NafathEgressTest extends TestCase
         $admin->post(route('admin.nafath.test.status'))->assertSessionHas('nf_probe.status', 'WAITING');
 
         // التوثيق من المتجر يخرج من المسار نفسه
-        $owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         app(Nafath::class)->start($owner->establishment, $owner, '1000000008', '10.0.0.5');
 
         $this->assertCount(4, $this->options);

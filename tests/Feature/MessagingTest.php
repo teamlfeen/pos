@@ -41,7 +41,7 @@ class MessagingTest extends TestCase
         $this->withoutMiddleware(ThrottleRequests::class);
         Storage::fake('local');
         Mail::fake();
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $est = $this->owner->establishment;
         $est->update(['addons' => [...($est->addons ?? []), 'messages', 'online_store']]);
         $register = CashRegister::whereHas('openSession')->firstOrFail();
@@ -230,7 +230,7 @@ class MessagingTest extends TestCase
         $this->assertSame($this->owner->id, $t->created_by_user_id);
         $this->actingAs($this->owner)->get(route('support.index'))->assertOk()->assertSee('تقرير الشبكة لا يطابق');
 
-        $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $admin = PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
         $this->actingAs($admin, 'platform')->get(route('admin.support.index'))->assertOk()->assertSee('تقرير الشبكة لا يطابق');
         $this->actingAs($admin, 'platform')->get(route('admin.dashboard'))->assertOk()->assertSee(route('admin.support.index'), false);
         $this->actingAs($admin, 'platform')->get(route('admin.support.show', $t))->assertOk()->assertSee('report.pdf');

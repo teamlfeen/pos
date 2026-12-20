@@ -33,13 +33,13 @@ class PosControlsTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::whereHas('openSession')->first();
     }
 
     private function admin(): PlatformAdmin
     {
-        return PlatformAdmin::where('email', 'platform@sabeel.test')->first();
+        return PlatformAdmin::where('email', 'platform@lfeen.test')->first();
     }
 
     private function est(): Establishment
@@ -177,7 +177,7 @@ class PosControlsTest extends TestCase
     /** منشأة بلا فواتير (بقالة التجربة) بإضافات محددة */
     private function storeWith(array $addons): Establishment
     {
-        $est = User::where('email', 'trial@sabeel.test')->first()->establishment()->first();
+        $est = User::where('email', 'trial@lfeen.test')->first()->establishment()->first();
         $est->forceFill(['addons' => $addons])->save();
         $this->assertFalse(DB::table('invoices')->where('establishment_id', $est->id)->exists());
 

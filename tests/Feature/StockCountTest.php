@@ -25,7 +25,7 @@ class StockCountTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->location = CashRegister::whereHas('openSession')->first()->location;
     }
 
@@ -111,13 +111,13 @@ class StockCountTest extends TestCase
         $this->assertSame('cancelled', $count->fresh()->status);
         $this->assertSame($before, StockMovement::count());
 
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         if (! $cashier->can('stock')) {
             $this->actingAs($cashier)->get(route('stock-counts.index'))->assertForbidden();
             $this->actingAs($cashier)->get(route('stock-counts.show', $count))->assertForbidden();
         }
         $other = Location::where('branch_id', '!=', $this->location->branch_id)->first();
-        $limited = User::where('email', 'employee@sabeel.test')->first();
+        $limited = User::where('email', 'employee@lfeen.test')->first();
         if ($other && $limited && $limited->can('stock') && ! $limited->branchIds()->contains($other->branch_id)) {
             $this->actingAs($limited)->post(route('stock-counts.store'), ['location_id' => $other->id, 'scope' => 'full'])->assertNotFound();
         }

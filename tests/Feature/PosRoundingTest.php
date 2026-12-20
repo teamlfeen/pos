@@ -17,7 +17,7 @@ class PosRoundingTest extends TestCase
     {
         $this->seed(DatabaseSeeder::class);
         $register = CashRegister::whereHas('openSession')->firstOrFail();
-        $html = $this->actingAs(User::where('email', 'admin@sabeel.test')->firstOrFail())
+        $html = $this->actingAs(User::where('email', 'admin@lfeen.test')->firstOrFail())
             ->get(route('pos', ['register' => $register->id]))->assertOk()->getContent();
 
         $this->assertStringContainsString('const floor2 = n => Math.floor(n * 100 + 1e-6) / 100;', $html);

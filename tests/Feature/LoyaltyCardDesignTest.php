@@ -34,7 +34,7 @@ class LoyaltyCardDesignTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         Storage::fake('local');
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->customer = Party::where(['establishment_id' => $this->owner->establishment_id, 'is_customer' => true])->orderBy('id')->firstOrFail();
         config(['wallet.google' => ['issuer_id' => '3388000000012345678', 'service_account' => null, 'api_url' => 'https://wallet.test/v1']]);
     }

@@ -17,7 +17,7 @@ class CustomerJoinTest extends TestCase
     public function test_customer_joins_from_the_display_qr_and_pos_picks_them(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $register = CashRegister::whereHas('openSession')->whereIn('branch_id', $cashier->branchIds())->first();
         $est = $register->branch->establishment_id;
         $url = CustomerJoinController::url($register);

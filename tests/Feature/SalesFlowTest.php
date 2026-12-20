@@ -34,8 +34,8 @@ class SalesFlowTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
-        $this->cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
+        $this->cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->register = CashRegister::with('openSession', 'terminals')->whereHas('openSession')->first();
     }
 
@@ -288,7 +288,7 @@ class SalesFlowTest extends TestCase
     public function test_employee_invoice_request_is_collected_by_cashier(): void
     {
         $p = $this->product(115);
-        $employee = User::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'موظف صالة', 'email' => 'emp@sabeel.test', 'role' => 'employee', 'password' => 'Emp@12345']);
+        $employee = User::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'موظف صالة', 'email' => 'emp@lfeen.test', 'role' => 'employee', 'password' => 'Emp@12345']);
         $employee->branches()->attach($this->register->branch_id, ['role' => 'employee']);
 
         // الموظف ما يقدر يبيع مباشرة

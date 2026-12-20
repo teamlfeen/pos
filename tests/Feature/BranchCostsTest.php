@@ -39,7 +39,7 @@ class BranchCostsTest extends TestCase
         parent::setUp();
         Carbon::setTestNow(Carbon::parse('2026-11-25 10:00', config('app.display_timezone')));
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::with('openSession')->whereHas('openSession')->first();
         // فرع آخر غير فرع الصندوق: الإيجار والفواتير تُحمَّل عليه وإن دُفعت من صندوق الإدارة
         $this->branch = Branch::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'فرع الشمال', 'code' => 'BN', 'is_active' => true]);
@@ -219,7 +219,7 @@ class BranchCostsTest extends TestCase
     public function test_permissions_and_tenant_isolation(): void
     {
         $lease = $this->lease(['file' => null]);
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->actingAs($cashier)->post(route('branch-lease-payments.pay', $lease->payments[0]->id), ['cash_register_id' => $this->register->id, 'method' => 'cash'])->assertForbidden();
         $this->actingAs($cashier)->post(route('branches.leases.store', $this->branch), [])->assertForbidden();
         $this->actingAs($cashier)->get(route('accounting.branch-profit'))->assertForbidden();

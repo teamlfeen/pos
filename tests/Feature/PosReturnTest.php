@@ -28,7 +28,7 @@ class PosReturnTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::whereHas('openSession')->first();
         $this->product = Product::where('type', 'stock')->where('track_serials', false)->where('track_batches', false)->first();
         $this->product->update(['price' => 50]);

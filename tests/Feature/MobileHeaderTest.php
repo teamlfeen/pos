@@ -19,7 +19,7 @@ class MobileHeaderTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
     }
 
     public function test_short_brand_keeps_short_names_and_cuts_long_ones_by_words(): void

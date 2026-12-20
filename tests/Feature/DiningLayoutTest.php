@@ -161,7 +161,7 @@ class DiningLayoutTest extends TestCase
         $this->actingAs($this->owner)->post(route('restaurant.tables.bulk'), ['dining_section_id' => $section->id, 'prefix' => 'X', 'from' => 1, 'to' => 500, 'seats' => 4])->assertSessionHasErrors('to');
         $this->actingAs($this->owner)->post(route('restaurant.tables.bulk'), ['dining_section_id' => $section->id, 'prefix' => 'X', 'from' => 5, 'to' => 2, 'seats' => 4])->assertSessionHasErrors('to');
         // قسم منشأة أخرى ممنوع
-        $other = User::where('email', 'restaurant@sabeel.test')->firstOrFail(); // مطعم منشأة أخرى
+        $other = User::where('email', 'restaurant@lfeen.test')->firstOrFail(); // مطعم منشأة أخرى
         $this->actingAs($other)->post(route('restaurant.tables.bulk'), ['dining_section_id' => $section->id, 'prefix' => 'Z', 'from' => 1, 'to' => 2, 'seats' => 4])->assertNotFound();
     }
 

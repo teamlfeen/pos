@@ -28,7 +28,7 @@ class PublicApiOAuthTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
-        $this->developer = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->developer = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->signupStore([
             'store_name' => 'متجر التاجر', 'owner_name' => 'سعد', 'email' => 'merchant@shop.test', 'phone' => '0501112266',
             'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'plan' => Plan::SINGLE, 'cycle' => 'monthly', 'terms' => '1', 'business_mode' => 'retail',

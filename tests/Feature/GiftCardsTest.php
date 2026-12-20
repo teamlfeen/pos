@@ -33,7 +33,7 @@ class GiftCardsTest extends TestCase
         parent::setUp();
         Carbon::setTestNow(Carbon::parse('2026-11-25 10:00', config('app.display_timezone')));
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::with('openSession')->whereHas('openSession')->first();
         $this->product = Product::where('type', 'stock')->where('track_batches', false)->where('track_serials', false)->first();
         $this->product->update(['price' => 115, 'cost' => 60]);

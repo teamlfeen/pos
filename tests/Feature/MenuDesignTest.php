@@ -107,7 +107,7 @@ class MenuDesignTest extends TestCase
         $this->assertNull($this->jeddah->fresh()->menu_design);
 
         // فرع منشأة أخرى غير متاح، ومستخدم بلا صلاحية الإعدادات ممنوع
-        $other = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $other = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->actingAs($other)->put(route('menu-settings.design.save'), $this->form(['branch' => $this->jeddah->id]))->assertNotFound();
     }
 

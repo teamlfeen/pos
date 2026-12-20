@@ -26,7 +26,7 @@ class BranchSiteTypesTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $est = $this->owner->establishment_id;
         $this->grocery = Activity::create(['establishment_id' => $est, 'name' => 'بقالة الحي', 'mode' => 'retail', 'kind' => 'grocery', 'is_active' => true]);
         $this->repair = Activity::create(['establishment_id' => $est, 'name' => 'صيانة الجوالات', 'mode' => 'retail', 'kind' => 'device_repair', 'is_active' => true]);

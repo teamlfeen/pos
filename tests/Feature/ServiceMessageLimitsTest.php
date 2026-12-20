@@ -32,7 +32,7 @@ class ServiceMessageLimitsTest extends TestCase
 
     private function owner(): User
     {
-        return User::where('email', 'admin@sabeel.test')->first();
+        return User::where('email', 'admin@lfeen.test')->first();
     }
 
     private function services(array $keys): void
@@ -94,7 +94,7 @@ class ServiceMessageLimitsTest extends TestCase
 
     public function test_platform_admin_edits_the_limits(): void
     {
-        $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->first();
+        $admin = PlatformAdmin::where('email', 'platform@lfeen.test')->first();
         $this->actingAs($admin, 'platform')->get('/admin/messaging')->assertOk()->assertSee('data-basic-tiers', false);
         $this->put('/admin/messaging', [
             'price' => ['sms' => '0.08', 'whatsapp' => '0.06', 'call' => '0.3'], 'cost' => ['sms' => '0.04', 'whatsapp' => '0.03', 'call' => '0.2'],

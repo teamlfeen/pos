@@ -37,7 +37,7 @@ class IbanManualVerificationTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         Storage::fake('local');
         Notification::fake();
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->admin = PlatformAdmin::query()->firstOrFail();
         $this->owner->establishment->update(['legal_type' => 'company', 'cr_number' => '7001234567']);
         IbanVerification::save('live', ['base_url' => 'https://viban.test', 'endpoint' => '/api/validate', 'app_id' => 'app-1', 'app_key' => 'secret-key']);

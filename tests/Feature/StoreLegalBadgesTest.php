@@ -39,8 +39,8 @@ class StoreLegalBadgesTest extends TestCase
         $this->withoutMiddleware(ThrottleRequests::class);
         Notification::fake();
         Storage::fake('local');
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
-        $this->admin = PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
+        $this->admin = PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
         $this->est = $this->owner->establishment;
         $register = CashRegister::whereHas('openSession')->firstOrFail();
         OnlineStore::create(['establishment_id' => $this->est->id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id,

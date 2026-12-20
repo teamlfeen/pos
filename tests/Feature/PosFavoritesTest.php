@@ -30,7 +30,7 @@ class PosFavoritesTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->register = CashRegister::whereHas('openSession')->whereHas('branch', fn ($q) => $q->where('establishment_id', $this->owner->establishment_id))->firstOrFail();
         foreach (['A' => 'قهوة المفضلة', 'B' => 'شاي المفضلة'] as $sku => $name) {
             $this->actingAs($this->owner)->post(route('products.store'), ['name' => $name, 'sku' => 'FAV-'.$sku, 'type' => 'service', 'unit' => 'حبة', 'price' => 10, 'is_active' => 1])->assertSessionHasNoErrors();
@@ -82,7 +82,7 @@ class PosFavoritesTest extends TestCase
 
     public function test_pinning_needs_settings_and_the_stores_own_items(): void
     {
-        $cashier = User::where('email', 'cashier@sabeel.test')->firstOrFail();
+        $cashier = User::where('email', 'cashier@lfeen.test')->firstOrFail();
         $this->actingAs($cashier)->putJson(route('pos-favorites.update'), ['ids' => [$this->a->id]])->assertForbidden();
 
         $foreign = Product::where('establishment_id', '!=', $this->owner->establishment_id)->value('id');
@@ -98,7 +98,7 @@ class PosFavoritesTest extends TestCase
             ->assertSee('id="favBox"', false)->assertSee('id="favDlg"', false)->assertSee('Shift+F1..F9')
             ->assertSee('"pinned":['.$this->a->id.']', false);
 
-        $cashier = User::where('email', 'cashier@sabeel.test')->firstOrFail();
+        $cashier = User::where('email', 'cashier@lfeen.test')->firstOrFail();
         $this->actingAs($cashier)->get(route('pos', ['register' => $this->register->id]))->assertOk()
             ->assertSee('id="favBox"', false)->assertDontSee('id="favDlg"', false);
     }

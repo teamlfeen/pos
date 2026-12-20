@@ -29,7 +29,7 @@ class PlatformTeamDemoSeeder extends Seeder
         }
         $cs = PlatformDepartment::where('name', 'خدمة العملاء')->first();
         $cs?->update(['head_id' => PlatformAdmin::where('email', 'noura@lfeen.test')->value('id')]);
-        PlatformAdmin::where('email', 'platform@sabeel.test')->update(['job_title' => 'المدير التنفيذي']);
+        PlatformAdmin::where('email', 'platform@lfeen.test')->update(['job_title' => 'المدير التنفيذي']);
         // تذاكر الدعم المفتوحة: الأولى لريم والباقي بلا مسؤول
         Conversation::where('channel', 'support')->where('status', 'open')->orderBy('id')->limit(1)->update(['assigned_admin_id' => PlatformAdmin::where('email', 'reem@lfeen.test')->value('id')]);
     }

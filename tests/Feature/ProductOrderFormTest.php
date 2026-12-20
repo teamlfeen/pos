@@ -40,7 +40,7 @@ class ProductOrderFormTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
         Storage::fake('local');
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $register = CashRegister::whereHas('openSession')->firstOrFail();
         $est = $this->owner->establishment_id;
         OnlineStore::where('establishment_id', $est)->delete();

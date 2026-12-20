@@ -23,7 +23,7 @@ class PosRegistersTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->closed = CashRegister::where('is_active', true)->whereDoesntHave('openSession')->firstOrFail();
     }
 

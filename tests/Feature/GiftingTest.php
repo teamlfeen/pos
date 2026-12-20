@@ -40,7 +40,7 @@ class GiftingTest extends TestCase
         Storage::fake('local');
         // الأربعاء 2 ديسمبر 2026 الساعة 9:30 صباحًا
         $this->travelTo(CarbonImmutable::parse('2026-12-02 09:30'));
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $est = $this->owner->establishment;
         $est->update(['addons' => ['gifting', 'promotions', 'online_store'], 'settings' => array_merge($est->settings ?? [], ['gifting' => [
             'windows' => [['from' => '10:00', 'to' => '13:00'], ['from' => '16:00', 'to' => '19:00']], 'lead_hours' => 3, 'days_ahead' => 5,

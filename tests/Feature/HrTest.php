@@ -30,7 +30,7 @@ class HrTest extends TestCase
         // الأربعاء 25 نوفمبر 2026، 09:00 الرياض
         Carbon::setTestNow(Carbon::parse('2026-11-25 09:00', config('app.display_timezone')));
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->branch = Branch::where('code', 'MAIN')->first();
     }
 
@@ -91,7 +91,7 @@ class HrTest extends TestCase
 
     public function test_staff_without_hr_permission_is_blocked(): void
     {
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->actingAs($cashier)->get(route('hr.index'))->assertForbidden();
         $this->actingAs($cashier)->get(route('hr.payroll'))->assertForbidden();
     }
@@ -228,7 +228,7 @@ class HrTest extends TestCase
 
     public function test_employee_checks_in_from_app(): void
     {
-        $user = User::where('email', 'employee@sabeel.test')->first();
+        $user = User::where('email', 'employee@lfeen.test')->first();
         $token = $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'Employee@123', 'device_name' => 'test'])->json('token');
         $auth = ['Authorization' => 'Bearer '.$token];
 

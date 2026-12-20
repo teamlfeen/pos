@@ -33,7 +33,7 @@ class CustomerCollectionTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::whereHas('openSession')->with('openSession')->firstOrFail();
         $this->collector = User::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'سامي المحصّل', 'email' => 'collector@test.sa', 'role' => 'employee',
             'role_id' => Role::where('establishment_id', $this->owner->establishment_id)->where('name', 'مندوب توصيل')->value('id'), 'password' => 'Pass@1234', 'phone' => '0550002222']);
@@ -79,7 +79,7 @@ class CustomerCollectionTest extends TestCase
         $this->assertEquals(425, $this->client->fresh()->balance);
 
         // بدون صلاحية collect: يشوف الحساب بدون خيارات تحصيل، والتحصيل ممنوع
-        Sanctum::actingAs(User::where('email', 'cashier@sabeel.test')->first());
+        Sanctum::actingAs(User::where('email', 'cashier@lfeen.test')->first());
         $this->getJson('/api/v1/customers/'.$this->client->public_id.'/account')->assertOk()->assertJsonPath('data.collect', null);
         $this->postJson('/api/v1/customers/'.$this->client->public_id.'/payments', ['method' => 'cash', 'amount' => 10])->assertForbidden();
     }
@@ -214,7 +214,7 @@ class CustomerCollectionTest extends TestCase
         $this->assertNotNull($settled['settlement']['number']);
 
         // بدون collect ممنوع
-        Sanctum::actingAs(User::where('email', 'cashier@sabeel.test')->first());
+        Sanctum::actingAs(User::where('email', 'cashier@lfeen.test')->first());
         $this->getJson('/api/v1/collections/mine')->assertForbidden();
     }
 

@@ -37,14 +37,14 @@ class BranchBrandTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
         Storage::fake('local');
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::whereHas('openSession')->firstOrFail();
         $this->branch = $this->register->branch;
     }
 
     private function admin(): PlatformAdmin
     {
-        return PlatformAdmin::where('email', 'platform@sabeel.test')->first();
+        return PlatformAdmin::where('email', 'platform@lfeen.test')->first();
     }
 
     private function grant(bool $on = true): void
@@ -65,7 +65,7 @@ class BranchBrandTest extends TestCase
         $product = Product::where('establishment_id', $this->owner->establishment_id)->where('type', 'stock')->where('track_serials', false)->where('track_batches', false)
             ->where('has_variants', false)->whereNull('parent_id')->firstOrFail();
         DB::table('stock_levels')->updateOrInsert(['location_id' => $this->register->location_id, 'product_id' => $product->id], ['quantity' => 10]);
-        $this->actingAs(User::where('email', 'cashier@sabeel.test')->first())->postJson(route('pos.store'), [
+        $this->actingAs(User::where('email', 'cashier@lfeen.test')->first())->postJson(route('pos.store'), [
             'cash_register_id' => $this->register->id, 'items' => [['product_id' => $product->id, 'quantity' => 1]], 'payments' => [['method' => 'cash', 'amount' => 1000]],
         ])->assertSuccessful();
 

@@ -30,7 +30,7 @@ class OrgDocumentsTest extends TestCase
         Carbon::setTestNow(Carbon::parse('2026-11-25 10:00', config('app.display_timezone')));
         Storage::fake('local');
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->branch = Branch::where('establishment_id', $this->owner->establishment_id)->orderBy('id')->firstOrFail();
     }
 

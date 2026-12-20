@@ -21,7 +21,7 @@ class InvoiceReturnedMarkTest extends TestCase
     public function test_printed_invoice_carries_the_returned_stamp_only_after_a_return(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $register = CashRegister::whereHas('openSession')->firstOrFail();
         $product = Product::where('establishment_id', $owner->establishment_id)->where('type', 'stock')->where('track_serials', false)->where('track_batches', false)
             ->where('has_variants', false)->whereNull('parent_id')->firstOrFail();

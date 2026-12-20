@@ -26,7 +26,7 @@ class ProductInHouseTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->supplier = Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'company', 'code' => 'S-IH', 'name' => 'مطاحن الاختبار', 'is_supplier' => true]);
         $this->save(['name' => 'دقيق اختبار', 'sku' => 'IH-FLOUR', 'type' => 'stock', 'unit' => 'غ', 'price' => 0, 'cost' => 0.01, 'preferred_supplier_id' => $this->supplier->id, 'is_purchasable' => 1])->assertSessionHasNoErrors();
         $this->flour = Product::where('sku', 'IH-FLOUR')->firstOrFail();

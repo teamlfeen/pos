@@ -26,7 +26,7 @@ class McpVehicleToolsTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->owner->establishment->update(['addons' => ['online_store', 'vehicles']]);
         $mk = fn ($x) => Product::withTemplates()->create(array_replace(['establishment_id' => $this->owner->establishment_id, 'price' => 90000, 'vat_rate' => 0, 'type' => 'service', 'is_active' => true], $x));
         $this->car = $mk(['sku' => 'CAR', 'name' => 'شاين', 'has_variants' => true, 'variant_options' => [['name' => 'اللون', 'values' => ['أبيض', 'أحمر']], ['name' => 'الفئة', 'values' => ['Standard', 'Flagship']]]]);

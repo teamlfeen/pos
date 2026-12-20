@@ -39,7 +39,7 @@ class WalletPassTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->customer = Party::where(['establishment_id' => $this->owner->establishment_id, 'is_customer' => true])->whereNotNull('phone')->orderBy('id')->firstOrFail();
 
         // شهادة موقّعة ذاتيًا بدل شهادة Pass Type ID، ومفتاح حساب خدمة Google للتجربة
@@ -118,7 +118,7 @@ class WalletPassTest extends TestCase
         $this->assertSame(0, $verify->run(), $verify->getErrorOutput());
 
         // منشأة أخرى لا تفتح بطاقة عميل غيرها
-        $other = User::where('email', 'restaurant@sabeel.test')->first();
+        $other = User::where('email', 'restaurant@lfeen.test')->first();
         $this->actingAs($other)->get(route('parties.wallet-card', $this->customer))->assertNotFound();
     }
 

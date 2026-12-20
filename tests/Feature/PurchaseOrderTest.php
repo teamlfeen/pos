@@ -31,7 +31,7 @@ class PurchaseOrderTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->supplier = Party::where('is_supplier', true)->whereNotNull('vat_number')->first();
         $this->loc = Location::orderBy('id')->first();
         [$this->a, $this->b] = Product::where('type', 'stock')->where('track_batches', false)->whereDoesntHave('units')->take(2)->get()->all();
@@ -234,7 +234,7 @@ class PurchaseOrderTest extends TestCase
         \App\Support\Alerts::forget($this->owner);
         $this->assertContains('po_late', array_column(\App\Support\Alerts::for($this->owner->fresh()), 'key'));
 
-        $this->actingAs(User::where('email', 'cashier@sabeel.test')->first())->get(route('purchase-orders.index'))->assertForbidden();
+        $this->actingAs(User::where('email', 'cashier@lfeen.test')->first())->get(route('purchase-orders.index'))->assertForbidden();
     }
 
     public function test_supplier_performance_report(): void

@@ -42,7 +42,7 @@ class McpAccessTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
     }
 
     /** ربط بقالب جاهز من صفحة الموافقة */
@@ -176,7 +176,7 @@ class McpAccessTest extends TestCase
         $this->assertSame(['bank'], $grant->unlocks);
         $this->assertFalse($grant->unlocked('secrets'));
 
-        $manager = User::where('email', 'manager@sabeel.test')->first();
+        $manager = User::where('email', 'manager@lfeen.test')->first();
         if ($manager && $manager->can('settings') && ! $manager->isOwner()) {
             $this->actingAs($manager)->put(route('ai-assistants.update', $grant), ['access' => $grant->modes(), 'unlocks' => ['customers', 'identity']]);
             $this->assertSame(['bank'], $grant->fresh()->unlocks);

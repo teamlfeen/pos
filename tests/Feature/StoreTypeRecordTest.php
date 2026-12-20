@@ -28,7 +28,7 @@ class StoreTypeRecordTest extends TestCase
 
     private function store(array $addons, ?array $services = null): Establishment
     {
-        $est = User::where('email', 'trial@sabeel.test')->first()->establishment()->first();
+        $est = User::where('email', 'trial@lfeen.test')->first()->establishment()->first();
         $est->forceFill(['addons' => $addons])->save();
         Subscription::query()->where('establishment_id', $est->id)->update(['services' => $services === null ? null : json_encode($services)]);
         $this->assertFalse(DB::table('invoices')->where('establishment_id', $est->id)->exists());
@@ -38,7 +38,7 @@ class StoreTypeRecordTest extends TestCase
 
     private function page(Establishment $est)
     {
-        return $this->actingAs(PlatformAdmin::where('email', 'platform@sabeel.test')->first(), 'platform')->get(route('admin.stores.show', $est))->assertOk();
+        return $this->actingAs(PlatformAdmin::where('email', 'platform@lfeen.test')->first(), 'platform')->get(route('admin.stores.show', $est))->assertOk();
     }
 
     public function test_online_only_store_has_no_registers_desktop_or_menu(): void
@@ -105,7 +105,7 @@ class StoreTypeRecordTest extends TestCase
     public function test_online_only_merchant_sees_no_register_screens(): void
     {
         $est = $this->store(['online_store', 'promotions'], ['store']);
-        $owner = User::where('email', 'trial@sabeel.test')->first();
+        $owner = User::where('email', 'trial@lfeen.test')->first();
 
         $this->actingAs($owner)->get(route('dashboard'))->assertOk()
             ->assertDontSee('href="'.route('pos').'"', false)->assertDontSee('href="'.route('desktop-app').'"', false)
@@ -127,7 +127,7 @@ class StoreTypeRecordTest extends TestCase
         $est = $this->store(['online_store'], ['store']);
         $est->forceFill(['legal_type' => 'freelance', 'freelance_number' => 'FL-3558', 'vat_number' => null, 'cr_number' => null])->save();
 
-        $this->actingAs(User::where('email', 'trial@sabeel.test')->first())->get(route('structure'))->assertOk()
+        $this->actingAs(User::where('email', 'trial@lfeen.test')->first())->get(route('structure'))->assertOk()
             ->assertSee('FL-3558')->assertDontSee('<dt class="text-slate-500">الرقم الضريبي</dt>', false)
             ->assertDontSee('<dt class="text-slate-500">السجل التجاري</dt>', false)
             ->assertSee('وثيقة العمل الحر، والرخص، وتواريخ انتهائها مع التنبيه');

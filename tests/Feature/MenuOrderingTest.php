@@ -211,7 +211,7 @@ class MenuOrderingTest extends TestCase
         $this->get($url)->assertOk()->assertDontSee('name="maps-key"', false)->assertSee('data-map-search', false);
 
         // مفتاح Google من لوحة المنصة (TAS-3151) يصل صفحة المنيو فترسم به الخريطة والبحث
-        $admin = \App\Models\PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $admin = \App\Models\PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
         $this->actingAs($admin, 'platform')->put(route('admin.maps.update'), ['key' => 'AIzaSyTestKey_0123456789abcdefghij'])->assertSessionHas('status');
         $this->actingAs($admin, 'platform')->get(route('admin.maps.edit'))->assertOk()->assertSee('Places API (New)');
         auth('platform')->logout();

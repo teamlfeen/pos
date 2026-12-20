@@ -34,7 +34,7 @@ class ProductLibraryOffTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
     }
 
     private function hit(string $code, array $extra = []): array
@@ -145,7 +145,7 @@ class ProductLibraryOffTest extends TestCase
         $library = Library::where('key', OpenFoodFacts::KEY)->firstOrFail();
         $this->assertStringContainsString('HTTP 503', $library->sync['error']);
 
-        $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $admin = PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
         $this->actingAs($admin, 'platform')->get(route('admin.libraries.show', $library))->assertOk()
             ->assertSee('Open Food Facts')->assertSee(__('آخر محاولة فشلت:'))->assertSee(__('يُقترح صنفها بمسح الباركود في كل المتاجر، ولو لم تُفعّل المكتبة.'));
     }
@@ -212,7 +212,7 @@ class ProductLibraryOffTest extends TestCase
     {
         $calls = [];
         $this->fakeSource($calls);
-        $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $admin = PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
         $this->actingAs($admin, 'platform')->get(route('admin.libraries.index'))->assertOk()->assertSee(__('استيراد من Open Food Facts'))->assertSee(__('أصناف المنصة (يدوي أو ملف CSV)'));
         $this->post(route('admin.libraries.sync'))->assertRedirect()->assertSessionHas('status');
         $library = Library::where('key', OpenFoodFacts::KEY)->firstOrFail();

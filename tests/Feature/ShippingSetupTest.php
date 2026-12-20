@@ -46,7 +46,7 @@ class ShippingSetupTest extends TestCase
         $this->withoutMiddleware(ThrottleRequests::class);
         Http::preventStrayRequests();
         Storage::fake('local');
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $register = CashRegister::whereHas('openSession')->firstOrFail();
         $this->store = OnlineStore::create(['require_login' => false, 'establishment_id' => $this->owner->establishment_id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id,
             'slug' => 'ship-setup', 'name' => 'متجر الأصول', 'is_active' => true, 'pickup' => true, 'delivery' => true]);
@@ -248,7 +248,7 @@ class ShippingSetupTest extends TestCase
 
     public function test_platform_admin_connects_oto_as_a_second_provider(): void
     {
-        $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $admin = PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
         $this->actingAs($admin, 'platform')->get(route('admin.shipping.edit'))->assertOk()->assertSee('حساب OTO للمنصة')->assertSee('data-oto-account', false);
         $this->put(route('admin.shipping.oto'), ['refresh_token' => ''])->assertSessionHasErrors('refresh_token');
         $this->put(route('admin.shipping.oto'), ['refresh_token' => 'oto-refresh', 'test_mode' => 1, 'active' => 1])->assertSessionHasNoErrors();

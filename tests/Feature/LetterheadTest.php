@@ -24,7 +24,7 @@ class LetterheadTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->branch = Branch::where('establishment_id', $this->owner->establishment_id)->orderBy('id')->firstOrFail();
         $this->owner->establishment->update(['cr_number' => '1010999999', 'name_en' => 'Fares Al-Binaa Est.']);
     }

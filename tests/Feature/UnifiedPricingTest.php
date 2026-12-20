@@ -57,7 +57,7 @@ class UnifiedPricingTest extends TestCase
 
     private function owner(): User
     {
-        return User::where('email', 'trial@sabeel.test')->first();
+        return User::where('email', 'trial@lfeen.test')->first();
     }
 
     private function sub(): Subscription

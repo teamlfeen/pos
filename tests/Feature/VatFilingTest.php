@@ -25,13 +25,13 @@ class VatFilingTest extends TestCase
         parent::setUp();
         Carbon::setTestNow(Carbon::parse('2026-11-20 10:00', config('app.display_timezone')));
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         // بيع نقدي (ضريبة مخرجات)
         $register = \App\Models\CashRegister::whereHas('openSession')->first();
         $p = \App\Models\Product::where('type', 'stock')->first();
         $p->update(['price' => 115, 'cost' => 60]);
         \Illuminate\Support\Facades\DB::table('stock_levels')->where(['location_id' => $register->location_id, 'product_id' => $p->id])->update(['quantity' => 20]);
-        $this->actingAs(User::where('email', 'cashier@sabeel.test')->first())->postJson(route('pos.store'), [
+        $this->actingAs(User::where('email', 'cashier@lfeen.test')->first())->postJson(route('pos.store'), [
             'cash_register_id' => $register->id, 'items' => [['product_id' => $p->id, 'quantity' => 4]], 'payments' => [['method' => 'cash', 'amount' => 460]],
         ])->assertCreated();
         // أصل ثابت بضريبة مدخلات يدخل الإقرار
@@ -89,7 +89,7 @@ class VatFilingTest extends TestCase
         $this->get(route('accounting.vat'))->assertOk()->assertSee('مقدّم ومسوّى')->assertSee('VAT-Q4-777');
         $this->get(route('reports.show', ['vat-return', 'from' => '2026-10-01', 'to' => '2026-12-31']))->assertOk();
 
-        $this->actingAs(User::where('email', 'cashier@sabeel.test')->first())->get(route('accounting.vat'))->assertForbidden();
+        $this->actingAs(User::where('email', 'cashier@lfeen.test')->first())->get(route('accounting.vat'))->assertForbidden();
     }
 
     /** BUG-4278: سداد سجّله طلب متزامن بعد أن حمّل هذا الطلب الإقرار يُحسب من الصف المقفول، فلا يتكرر السداد */

@@ -39,7 +39,7 @@ class DeliveryReceiptTest extends TestCase
         parent::setUp();
         Storage::fake('local');
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::whereHas('openSession')->whereHas('branch', fn ($b) => $b->where('establishment_id', $this->owner->establishment_id))->firstOrFail();
         [$this->product, $this->other] = Product::where('establishment_id', $this->owner->establishment_id)->where('type', 'stock')
             ->whereNull('parent_id')->where('has_variants', false)->where('track_serials', false)->where('track_batches', false)->where('is_active', true)
@@ -103,7 +103,7 @@ class DeliveryReceiptTest extends TestCase
 
     public function test_settings_are_owner_only_and_validated(): void
     {
-        $employee = User::where('email', 'employee@sabeel.test')->first();
+        $employee = User::where('email', 'employee@lfeen.test')->first();
         $this->actingAs($employee)->put(route('manage.delivery-receipt'), ['enabled' => 1])->assertForbidden();
         $this->actingAs($this->owner)->put(route('manage.delivery-receipt'), ['enabled' => 1, 'product_ids' => [999999]])->assertSessionHasErrors('product_ids.0');
         $this->actingAs($this->owner)->get(route('print-templates.index'))->assertOk()->assertSee('إنشاء السند تلقائيًا للفواتير التالية');

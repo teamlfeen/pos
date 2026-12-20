@@ -42,7 +42,7 @@ class DeliveryDriversTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::whereHas('openSession')->with('openSession')->firstOrFail();
         $this->store = OnlineStore::create(['require_login' => false, 'establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id,
             'slug' => 'drv-shop', 'name' => 'متجر', 'is_active' => true, 'pickup' => true, 'delivery' => true, 'delivery_fee' => 10]);
@@ -73,7 +73,7 @@ class DeliveryDriversTest extends TestCase
         $this->assertSame('delivery', $this->driver->notifications()->first()->data['kind']);
 
         // موظف بدون صلاحية التوصيل ما ينعيّن
-        $employee = User::where('email', 'employee@sabeel.test')->first();
+        $employee = User::where('email', 'employee@lfeen.test')->first();
         $this->expectException(ValidationException::class);
         $this->svc->assign($order, $this->owner, $employee->id);
     }
@@ -161,7 +161,7 @@ class DeliveryDriversTest extends TestCase
         $this->get(route('reports.show', 'driver-deliveries'))->assertOk()->assertSee('ماجد المندوب')->assertSee('110.00');
 
         // الكاشير بدون صلاحية التوصيل يقدر يشوف، والموظف بدون بيع لا
-        $this->actingAs(User::where('email', 'employee@sabeel.test')->first())->get(route('online-orders.drivers'))->assertForbidden();
+        $this->actingAs(User::where('email', 'employee@lfeen.test')->first())->get(route('online-orders.drivers'))->assertForbidden();
     }
 
     public function test_driver_app_lists_picks_up_and_delivers(): void
@@ -191,7 +191,7 @@ class DeliveryDriversTest extends TestCase
         $other->update(['driver_id' => null]);
         $this->getJson("/api/v1/deliveries/{$other->public_id}")->assertNotFound();
         $this->app['auth']->forgetGuards();
-        Sanctum::actingAs(User::where('email', 'employee@sabeel.test')->first());
+        Sanctum::actingAs(User::where('email', 'employee@lfeen.test')->first());
         $this->getJson('/api/v1/deliveries')->assertForbidden();
     }
 

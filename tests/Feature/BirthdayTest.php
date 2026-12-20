@@ -17,7 +17,7 @@ class BirthdayTest extends TestCase
     public function test_upcoming_birthdays_greeting_link_alert_and_message_template(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $estId = $owner->establishment_id;
         Party::where('establishment_id', $estId)->update(['birth_date' => null]);
         $today = now(config('app.display_timezone'));
@@ -40,13 +40,13 @@ class BirthdayTest extends TestCase
 
         $this->put(route('customers.birthday-message'), ['birthday_message' => 'مبروك {name} من {store}'])->assertRedirect();
         $this->assertSame('مبروك ريم من '.$owner->establishment->name, Birthdays::message($owner->establishment->fresh(), $a));
-        $this->actingAs(User::where('email', 'cashier@sabeel.test')->first())->put(route('customers.birthday-message'), ['birthday_message' => 'x'])->assertForbidden();
+        $this->actingAs(User::where('email', 'cashier@lfeen.test')->first())->put(route('customers.birthday-message'), ['birthday_message' => 'x'])->assertForbidden();
     }
 
     public function test_birthday_loyalty_gift_once_a_year_with_journal_entry(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $est = $owner->establishment;
         Party::where('establishment_id', $est->id)->update(['birth_date' => null]);
         $today = now(config('app.display_timezone'));

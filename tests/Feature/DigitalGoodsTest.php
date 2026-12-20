@@ -44,15 +44,15 @@ class DigitalGoodsTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::with('openSession')->whereHas('openSession')->first();
     }
 
     /** بريد المنشأة المربوط (SMTP) */
     private function mailbox(): MailAccount
     {
-        return MailAccount::create(['establishment_id' => $this->owner->establishment_id, 'provider' => 'gmail', 'from_name' => 'متجر سبيل', 'from_address' => 'sales@sabeel.test',
-            'username' => 'sales@sabeel.test', 'secret' => 'x', 'smtp_host' => 'smtp.gmail.com', 'smtp_port' => 587, 'smtp_encryption' => 'tls', 'is_active' => true]);
+        return MailAccount::create(['establishment_id' => $this->owner->establishment_id, 'provider' => 'gmail', 'from_name' => 'متجر سبيل', 'from_address' => 'sales@lfeen.test',
+            'username' => 'sales@lfeen.test', 'secret' => 'x', 'smtp_host' => 'smtp.gmail.com', 'smtp_port' => 587, 'smtp_encryption' => 'tls', 'is_active' => true]);
     }
 
     private function product(string $kind, array $extra = []): Product

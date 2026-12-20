@@ -29,7 +29,7 @@ class DeepQaFixesTest extends TestCase
 
     private function apiLogin(string $lang = 'ar'): string
     {
-        return $this->postJson('/api/v1/auth/login', ['email' => 'employee@sabeel.test', 'password' => 'Employee@123', 'device_name' => 'qa'], ['Accept-Language' => $lang])
+        return $this->postJson('/api/v1/auth/login', ['email' => 'employee@lfeen.test', 'password' => 'Employee@123', 'device_name' => 'qa'], ['Accept-Language' => $lang])
             ->assertOk()->json('access_token');
     }
 
@@ -82,7 +82,7 @@ class DeepQaFixesTest extends TestCase
 
     public function test_setting_the_locale_stores_a_plain_cookie_for_error_pages(): void
     {
-        $owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $owner->forceFill(['ui_prefs' => ['locale' => 'en'] + (array) $owner->ui_prefs])->save();
         $this->actingAs($owner)->get(route('dashboard'))->assertCookie('locale', 'en', false);
     }
@@ -99,7 +99,7 @@ class DeepQaFixesTest extends TestCase
 
     public function test_alert_links_are_cached_as_paths_so_each_portal_keeps_its_host(): void
     {
-        $owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         Cache::flush();
         foreach (Alerts::for($owner) as $a) {
             $this->assertStringStartsWith('/', $a['url'], $a['key']);
@@ -109,7 +109,7 @@ class DeepQaFixesTest extends TestCase
     public function test_store_rejects_a_fraction_of_a_piece_product(): void
     {
         $this->withoutMiddleware(ThrottleRequests::class);
-        $owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $register = CashRegister::whereHas('openSession')->firstOrFail();
         $store = OnlineStore::create(['require_login' => false, 'establishment_id' => $owner->establishment_id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id,
             'slug' => 'qa-shop', 'name' => 'متجر الفحص', 'is_active' => true, 'pickup' => true, 'delivery' => true]);
@@ -127,7 +127,7 @@ class DeepQaFixesTest extends TestCase
 
     public function test_pos_is_not_opened_without_the_sell_permission(): void
     {
-        $employee = User::where('email', 'employee@sabeel.test')->firstOrFail();
+        $employee = User::where('email', 'employee@lfeen.test')->firstOrFail();
         $this->assertFalse($employee->can('sell'));
         $this->actingAs($employee)->get(route('pos'))
             ->assertRedirect($employee->can('request-invoice') ? route('invoice-requests.index') : null);
@@ -135,7 +135,7 @@ class DeepQaFixesTest extends TestCase
 
     public function test_pos_products_carry_a_plain_description_and_a_translated_unit(): void
     {
-        $owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $register = CashRegister::whereHas('openSession')->firstOrFail();
         $product = Product::where('establishment_id', $owner->establishment_id)->where('unit', 'pcs')->where('is_active', true)->whereNull('parent_id')->firstOrFail();
         $product->update(['description' => "**مواصفات** السماعة\n# العنوان\n- بطارية تدوم"]);
@@ -149,7 +149,7 @@ class DeepQaFixesTest extends TestCase
 
     public function test_floor_employee_cannot_manage_parties_but_can_quick_add_a_customer_without_opening_balance(): void
     {
-        $employee = User::where('email', 'employee@sabeel.test')->firstOrFail();
+        $employee = User::where('email', 'employee@lfeen.test')->firstOrFail();
         $this->actingAs($employee)->get(route('suppliers'))->assertForbidden();
         $this->get(route('customers'))->assertForbidden();
         $this->post(route('parties.store'), ['name' => 'مورد من موظف', 'is_supplier' => 1, 'opening_balance' => 1])->assertForbidden();
@@ -159,7 +159,7 @@ class DeepQaFixesTest extends TestCase
         $this->postJson(route('parties.quick'), ['type' => 'customer', 'kind' => 'individual', 'name' => 'عميل سريع', 'phone' => '0551234987', 'opening_balance' => 50])->assertSuccessful();
         $this->assertEquals(0, (float) \App\Models\Party::where('name', 'عميل سريع')->value('balance'));
 
-        $cashier = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $cashier = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->actingAs($cashier)->get(route('suppliers'))->assertOk();
     }
 }

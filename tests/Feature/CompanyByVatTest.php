@@ -22,7 +22,7 @@ class CompanyByVatTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $this->cashier = User::where('email', 'cashier@lfeen.test')->first();
     }
 
     private function lookup(string $vat): \Illuminate\Testing\TestResponse

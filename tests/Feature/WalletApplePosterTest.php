@@ -34,7 +34,7 @@ class WalletApplePosterTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $est = $this->owner->establishment;
         $loyalty = array_merge($est->settings['loyalty'] ?? [], ['enabled' => true, 'point_value' => 0.1]);
         $est->update(['addons' => null, 'settings' => array_merge($est->settings ?? [], ['loyalty' => $loyalty])]);

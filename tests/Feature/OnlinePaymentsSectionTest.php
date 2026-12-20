@@ -30,7 +30,7 @@ class OnlinePaymentsSectionTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->est = $this->owner->establishment;
         // منشأة بلا متجر إلكتروني ولا إضافته (مثل مطعم يبيع بنقطة البيع والمنيو فقط)
         OnlineStore::where('establishment_id', $this->est->id)->get()->each->delete();
@@ -142,7 +142,7 @@ class OnlinePaymentsSectionTest extends TestCase
         $this->get(route('store.show', $acc->slug))->assertNotFound();
         $this->get(route('store.show', $acc->slug).'/products')->assertNotFound();
         // ولا يظهر في «المتاجر الإلكترونية» بسجل التاجر في لوحة المنصة
-        $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $admin = PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
         $this->actingAs($admin, 'platform')->get(route('admin.stores.show', $this->est))->assertOk()
             ->assertDontSee('data-record-store="', false)->assertDontSee($acc->slug);
         auth('platform')->logout();

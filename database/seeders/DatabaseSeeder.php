@@ -134,7 +134,7 @@ class DatabaseSeeder extends Seeder
         $owner = User::create([
             'establishment_id' => $est->id,
             'name' => 'مدير النظام',
-            'email' => 'admin@sabeel.test',
+            'email' => 'admin@lfeen.test',
             'phone' => '0500000000',
             'role' => 'owner',
             'password' => 'Admin@123',
@@ -142,7 +142,7 @@ class DatabaseSeeder extends Seeder
         $cashier = User::create([
             'establishment_id' => $est->id,
             'name' => 'كاشير الفرع الرئيسي',
-            'email' => 'cashier@sabeel.test',
+            'email' => 'cashier@lfeen.test',
             'role' => 'cashier',
             'role_id' => $roles['كاشير']->id,
             'password' => 'Cashier@123',
@@ -152,7 +152,7 @@ class DatabaseSeeder extends Seeder
         $manager = User::create([
             'establishment_id' => $est->id,
             'name' => 'مشرف الفرع',
-            'email' => 'manager@sabeel.test',
+            'email' => 'manager@lfeen.test',
             'role' => 'manager',
             'role_id' => $roles['مدير فرع']->id,
             'password' => 'Manager@123',
@@ -162,7 +162,7 @@ class DatabaseSeeder extends Seeder
         $employee = User::create([
             'establishment_id' => $est->id,
             'name' => 'موظف الصالة',
-            'email' => 'employee@sabeel.test',
+            'email' => 'employee@lfeen.test',
             'role' => 'employee',
             'role_id' => $roles['موظف صالة']->id,
             'password' => 'Employee@123',
@@ -170,7 +170,7 @@ class DatabaseSeeder extends Seeder
         $storekeeper = User::create([
             'establishment_id' => $est->id,
             'name' => 'أمين المستودع',
-            'email' => 'store@sabeel.test',
+            'email' => 'store@lfeen.test',
             'role' => 'storekeeper',
             'role_id' => $roles['أمين مستودع']->id,
             'password' => 'Store@123',
@@ -178,7 +178,7 @@ class DatabaseSeeder extends Seeder
         $driver = User::create([
             'establishment_id' => $est->id,
             'name' => 'ماجد المندوب',
-            'email' => 'driver@sabeel.test',
+            'email' => 'driver@lfeen.test',
             'phone' => '0550001111',
             'custody_limit' => 1500,
             'role' => 'employee',
@@ -337,7 +337,7 @@ class DatabaseSeeder extends Seeder
 
         // حساب الفحص الآلي (سكربتات اللقطات)، حتى لا يتغير حساب المدير الذي يجرب به صاحب المشروع
         if (! $this->brief()) {
-            $qa = User::create(['establishment_id' => $est->id, 'name' => 'حساب الفحص', 'email' => 'qa@sabeel.test', 'role' => 'owner', 'password' => 'Qa@12345']);
+            $qa = User::create(['establishment_id' => $est->id, 'name' => 'حساب الفحص', 'email' => 'qa@lfeen.test', 'role' => 'owner', 'password' => 'Qa@12345']);
             Branch::where('establishment_id', $est->id)->get()->each(fn ($b) => $b->users()->attach($qa->id, ['role' => 'owner']));
         }
     }
@@ -355,10 +355,10 @@ class DatabaseSeeder extends Seeder
             'method' => 'transfer', 'reference' => 'TRX-1001', 'period_from' => now(), 'period_to' => now()->addYear(),
         ]);
         app(StoreProvisioner::class)->create([
-            'store_name' => 'بقالة النخيل', 'owner_name' => 'سعد الحربي', 'email' => 'trial@sabeel.test', 'phone' => '0551234567',
+            'store_name' => 'بقالة النخيل', 'owner_name' => 'سعد الحربي', 'email' => 'trial@lfeen.test', 'phone' => '0551234567',
             'password' => 'Trial@123', 'city' => 'جدة',
         ], $plan);
-        PlatformAdmin::query()->firstOrCreate(['email' => 'platform@sabeel.test'], ['name' => 'مشرف المنصة', 'password' => 'Platform@123']);
+        PlatformAdmin::query()->firstOrCreate(['email' => 'platform@lfeen.test'], ['name' => 'مشرف المنصة', 'password' => 'Platform@123']);
         $this->seedRestaurant($plan);
         if (! app()->runningUnitTests()) {
             $this->seedAddonPricing($est); // الاختبارات تفترض الإضافات مجانية
@@ -417,11 +417,11 @@ class DatabaseSeeder extends Seeder
         $log('loyalty', 'activated', ['cycle' => 'free', 'created_at' => now()->subDays(90)]);
     }
 
-    /** مطعم للتجربة (restaurant@sabeel.test): قائمة طعام، وطلب مفتوح على طاولة 3 وطلب سفري في المطبخ */
+    /** مطعم للتجربة (restaurant@lfeen.test): قائمة طعام، وطلب مفتوح على طاولة 3 وطلب سفري في المطبخ */
     private function seedRestaurant(Plan $plan): void
     {
         $owner = app(StoreProvisioner::class)->create([
-            'store_name' => 'مطعم الديرة', 'owner_name' => 'ماجد العتيبي', 'email' => 'restaurant@sabeel.test', 'phone' => '0559876543',
+            'store_name' => 'مطعم الديرة', 'owner_name' => 'ماجد العتيبي', 'email' => 'restaurant@lfeen.test', 'phone' => '0559876543',
             'password' => 'Food@1234', 'business_mode' => 'restaurant',
         ], $plan, 'yearly', 365);
         $est = $owner->establishment;
@@ -757,7 +757,7 @@ class DatabaseSeeder extends Seeder
     private function seedPurchaseRequests(Establishment $est, User $owner): void
     {
         $svc = app(PurchaseRequestService::class);
-        $cashier = User::where('establishment_id', $est->id)->where('email', 'cashier@sabeel.test')->first() ?? $owner;
+        $cashier = User::where('establishment_id', $est->id)->where('email', 'cashier@lfeen.test')->first() ?? $owner;
         $showroom = Location::whereIn('branch_id', $cashier->branchIds())->where('type', 'showroom')->orderBy('id')->first();
         $p = Product::where('establishment_id', $est->id)->whereIn('name', ['كيبل USB-C', 'سماعة بلوتوث', 'طقم أكواب 6 قطع', 'غلاية كهربائية'])->pluck('id', 'name');
         if (! $showroom || $p->count() < 4) {
@@ -1541,7 +1541,7 @@ class DatabaseSeeder extends Seeder
         $svc->ready($ready, $cashier);
         $svc->accept($place('ريم الشهري', '0539998877', 'delivery', [[4, 3], [0, 1]], $address), $cashier);
         // المندوب: طلب في الطريق، وطلبين سلّمهم نقدًا (واحد في عهدته وواحد سلّمه للصندوق)، وواحد بالشبكة
-        $driver = User::where('email', 'driver@sabeel.test')->first();
+        $driver = User::where('email', 'driver@lfeen.test')->first();
         $center = ['address' => 'حي الملز، شارع الجامعة، عمارة 4 — الدور الثاني', 'zone_id' => $zones[0]->id];
         $out = fn ($o) => $svc->dispatch($svc->accept($o, $cashier), $cashier, $driver->id);
         $out($place('نواف القحطاني', '0583332211', 'delivery', [[2, 1], [5, 1]], $center));
@@ -1609,7 +1609,7 @@ class DatabaseSeeder extends Seeder
         }
         // الشيكات (لشاشة «الشيكات»): مستلمة جا تاريخها وقادمة ومحصّلة ومرتدة، وصادرة للمورد تستحق قريب ومصروفة
         if ($bank) {
-            $owner = User::where('establishment_id', $est->id)->where('email', 'admin@sabeel.test')->first() ?? $cashier;
+            $owner = User::where('establishment_id', $est->id)->where('email', 'admin@lfeen.test')->first() ?? $cashier;
             $cheques = app(ChequeService::class);
             $chq = function (Party $party, string $dir, float $amount, string $number, string $bankName, int $dueIn, int $agoDays) use ($vouchers, $register, $cashier) {
                 $v = $vouchers->create($party, $register, $dir, ['method' => 'cheque', 'amount' => $amount, 'cheque_number' => $number, 'cheque_bank' => $bankName,

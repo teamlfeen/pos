@@ -24,7 +24,7 @@ class WebPagesTest extends TestCase
 
     private function owner(): User
     {
-        return User::where('email', 'admin@sabeel.test')->first();
+        return User::where('email', 'admin@lfeen.test')->first();
     }
 
     public function test_guest_is_redirected_to_login(): void
@@ -36,13 +36,13 @@ class WebPagesTest extends TestCase
 
     public function test_login_with_seeded_owner(): void
     {
-        $this->post('/login', ['email' => 'admin@sabeel.test', 'password' => 'Admin@123'])->assertRedirect('/');
+        $this->post('/login', ['email' => 'admin@lfeen.test', 'password' => 'Admin@123'])->assertRedirect('/');
         $this->assertAuthenticatedAs($this->owner());
     }
 
     public function test_wrong_password_is_rejected(): void
     {
-        $this->post('/login', ['email' => 'admin@sabeel.test', 'password' => 'wrong'])
+        $this->post('/login', ['email' => 'admin@lfeen.test', 'password' => 'wrong'])
             ->assertSessionHasErrors('email');
         $this->assertGuest();
     }
@@ -66,7 +66,7 @@ class WebPagesTest extends TestCase
         $this->get('/settings/accounts')->assertRedirect('/settings/payment-methods'); // الرابط القديم للحسابات المالية
         $this->get('/settings/payment-methods')->assertOk()->assertSee('البنك الأهلي - المبيعات')->assertSee('id="pm-bank"', false)->assertSee('الآيبان / الرقم'); // جدول لكل نوع
         $this->get('/settings/roles')->assertOk()->assertSee('أمين مستودع');
-        $this->get('/settings/users')->assertOk()->assertSee('cashier@sabeel.test');
+        $this->get('/settings/users')->assertOk()->assertSee('cashier@lfeen.test');
     }
 
     public function test_dashboard_chart_filters(): void
@@ -111,7 +111,7 @@ class WebPagesTest extends TestCase
 
     public function test_settings_area_is_hidden_from_regular_staff(): void
     {
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->actingAs($cashier)->get('/')->assertOk()->assertDontSee('الإعدادات');
         foreach (['/settings', '/settings/home', '/settings/registers', '/settings/payment-methods', '/settings/users', '/settings/roles'] as $url) {
             $this->get($url)->assertForbidden();

@@ -29,7 +29,7 @@ class CardSlipTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->register = CashRegister::whereHas('openSession')->whereHas('branch', fn ($q) => $q->where('establishment_id', $this->owner->establishment_id))->firstOrFail();
         $this->terminal = PaymentTerminal::where('branch_id', $this->register->branch_id)->where('is_active', true)->where('integration', 'manual')->firstOrFail();
         // الجهاز اليدوي: الكاشير يكتب رقم الموافقة وآخر 4 أرقام من البطاقة (حقلان يختارهما التاجر لطريقة الدفع)

@@ -21,7 +21,7 @@ class PosPaymentLayoutTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
     }
 
     public function test_split_payments_live_in_the_payment_dialog_and_lines_have_unit_and_price_columns(): void

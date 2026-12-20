@@ -23,8 +23,8 @@ class ApiPinSwitchTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->employee = User::where('email', 'employee@sabeel.test')->firstOrFail();
-        $this->cashier = User::where('email', 'cashier@sabeel.test')->firstOrFail();
+        $this->employee = User::where('email', 'employee@lfeen.test')->firstOrFail();
+        $this->cashier = User::where('email', 'cashier@lfeen.test')->firstOrFail();
         $this->cashier->update(['pos_pin' => '4821']);
     }
 
@@ -37,7 +37,7 @@ class ApiPinSwitchTest extends TestCase
 
     private function login(): array
     {
-        return $this->postJson('/api/v1/auth/login', ['email' => 'employee@sabeel.test', 'password' => 'Employee@123', 'device_name' => 'lfeen-tablet', 'device_id' => 'tab-1', 'platform' => 'android'])->assertOk()->json();
+        return $this->postJson('/api/v1/auth/login', ['email' => 'employee@lfeen.test', 'password' => 'Employee@123', 'device_name' => 'lfeen-tablet', 'device_id' => 'tab-1', 'platform' => 'android'])->assertOk()->json();
     }
 
     public function test_the_pin_opens_a_session_for_its_owner_on_the_same_device_and_ends_the_previous_one(): void

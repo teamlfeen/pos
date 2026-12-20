@@ -55,12 +55,12 @@ class PlatformTest extends TestCase
 
     private function admin(): PlatformAdmin
     {
-        return PlatformAdmin::where('email', 'platform@sabeel.test')->first();
+        return PlatformAdmin::where('email', 'platform@lfeen.test')->first();
     }
 
     private function storeOwner(): User
     {
-        return User::where('email', 'trial@sabeel.test')->first();
+        return User::where('email', 'trial@lfeen.test')->first();
     }
 
     /** باقات محدودة (الاشتراك الواحد بلا حدود)، لاختبار الحدود وتعدد الباقات */
@@ -140,7 +140,7 @@ class PlatformTest extends TestCase
 
     public function test_signup_validation(): void
     {
-        $this->signup(['email' => 'admin@sabeel.test'])->assertSessionHasErrors('email');
+        $this->signup(['email' => 'admin@lfeen.test'])->assertSessionHasErrors('email');
         $this->signup(['phone' => '123'])->assertSessionHasErrors('phone');
         $this->signup(['password' => 'short', 'password_confirmation' => 'short'])->assertSessionHasErrors('password');
         $this->signup(['terms' => null])->assertSessionHasErrors('terms');
@@ -189,7 +189,7 @@ class PlatformTest extends TestCase
 
     public function test_establishment_without_subscription_is_unrestricted(): void
     {
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         Subscription::where('establishment_id', $owner->establishment_id)->delete();
         $this->actingAs($owner)->get('/')->assertOk()->assertDontSee('فترة التجربة');
         $this->post('/settings/manage/branch', ['name' => 'فرع جديد', 'code' => 'NEW1'])->assertSessionHasNoErrors();
@@ -227,13 +227,13 @@ class PlatformTest extends TestCase
     {
         $this->get('/admin')->assertRedirect('/admin/login');
         // مستخدم المتجر ليس مشرفًا للمنصة
-        $this->actingAs(User::where('email', 'admin@sabeel.test')->first())->get('/admin/plans')->assertRedirect('/admin/login');
-        $this->post('/admin/login', ['email' => 'admin@sabeel.test', 'password' => 'Admin@123'])->assertSessionHasErrors('email');
+        $this->actingAs(User::where('email', 'admin@lfeen.test')->first())->get('/admin/plans')->assertRedirect('/admin/login');
+        $this->post('/admin/login', ['email' => 'admin@lfeen.test', 'password' => 'Admin@123'])->assertSessionHasErrors('email');
 
-        $this->post('/admin/login', ['email' => 'platform@sabeel.test', 'password' => 'Platform@123'])->assertRedirect('/admin/plans'); // يعود إلى الصفحة التي طلبها
+        $this->post('/admin/login', ['email' => 'platform@lfeen.test', 'password' => 'Platform@123'])->assertRedirect('/admin/plans'); // يعود إلى الصفحة التي طلبها
         $this->assertAuthenticatedAs($this->admin(), 'platform');
         $this->get('/admin')->assertOk()->assertSee('بقالة النخيل');
-        $this->get('/admin/stores')->assertOk()->assertSee('trial@sabeel.test');
+        $this->get('/admin/stores')->assertOk()->assertSee('trial@lfeen.test');
         $this->get('/admin/stores?state=pending')->assertOk()->assertSee('بقالة النخيل')->assertDontSee('مؤسسة لفين التجارية');
         $this->get('/admin/stores?q=0551234567')->assertOk()->assertSee('بقالة النخيل');
         $this->get('/admin/plans')->assertOk()->assertSee('الاشتراك الكامل');

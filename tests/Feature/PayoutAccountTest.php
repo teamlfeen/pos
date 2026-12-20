@@ -34,7 +34,7 @@ class PayoutAccountTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         Storage::fake('local');
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->admin = PlatformAdmin::query()->firstOrFail();
     }
 
@@ -167,7 +167,7 @@ class PayoutAccountTest extends TestCase
         // الشهادة تُعرض معاينةً في الصفحة نفسها (Hassan #103-ب)
         $this->actingAs($this->owner)->get(route('online-stores.payouts'))->assertSee('data-preview data-preview-title="'.__('شهادة الآيبان').'"', false);
 
-        $cashier = User::where('email', 'cashier@sabeel.test')->firstOrFail();
+        $cashier = User::where('email', 'cashier@lfeen.test')->firstOrFail();
         $this->actingAs($cashier)->put(route('payout-account.update'), ['iban' => self::IBAN, 'holder' => 'x'])->assertForbidden();
 
         $this->actingAs($this->admin, 'platform')->get(route('admin.store-payments.index'))->assertOk()

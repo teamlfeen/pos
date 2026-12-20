@@ -23,7 +23,7 @@ class PublicApiTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
     }
 
     private function newKey(array $scopes = ['products:write'], array $extra = []): string
@@ -56,7 +56,7 @@ class PublicApiTest extends TestCase
         $this->post(route('developers.keys.store'), ['name' => 'x', 'scopes' => ['admin:all'], 'rate_limit' => 120])->assertSessionHasErrors('scopes.0');
         $this->post(route('developers.keys.store'), ['name' => 'x', 'scopes' => ['products:read'], 'rate_limit' => 120, 'allowed_ips' => '10.0.0.300'])->assertSessionHasErrors('allowed_ips');
 
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         if ($cashier) {
             $this->actingAs($cashier)->get(route('developers.index'))->assertForbidden();
         }

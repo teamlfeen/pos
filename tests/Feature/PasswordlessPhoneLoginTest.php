@@ -21,12 +21,12 @@ class PasswordlessPhoneLoginTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         config(['auth.two_factor.default' => true]);
-        User::where('email', 'cashier@sabeel.test')->update(['phone' => '0551112222']);
+        User::where('email', 'cashier@lfeen.test')->update(['phone' => '0551112222']);
     }
 
     private function cashier(): User
     {
-        return User::where('email', 'cashier@sabeel.test')->firstOrFail();
+        return User::where('email', 'cashier@lfeen.test')->firstOrFail();
     }
 
     private function debugCode(TestResponse $page): string
@@ -54,16 +54,16 @@ class PasswordlessPhoneLoginTest extends TestCase
         $this->assertGuest();
 
         // فيه @ = بريد: يحتاج كلمة المرور، ولو أرسل السكربت via=phone
-        $this->post('/login', ['via' => 'phone', 'identifier' => 'cashier@sabeel.test'])->assertSessionHasErrors('password');
-        $this->post('/login', ['identifier' => 'cashier@sabeel.test', 'password' => 'Cashier@123'])->assertRedirect();
+        $this->post('/login', ['via' => 'phone', 'identifier' => 'cashier@lfeen.test'])->assertSessionHasErrors('password');
+        $this->post('/login', ['identifier' => 'cashier@lfeen.test', 'password' => 'Cashier@123'])->assertRedirect();
         $this->assertAuthenticatedAs($this->cashier());
     }
 
     public function test_a_failed_email_login_keeps_the_email_and_shows_the_password(): void
     {
-        $this->from('/login')->post('/login', ['identifier' => 'cashier@sabeel.test', 'password' => 'wrong'])->assertRedirect('/login');
+        $this->from('/login')->post('/login', ['identifier' => 'cashier@lfeen.test', 'password' => 'wrong'])->assertRedirect('/login');
         $html = $this->get('/login')->getContent();
-        $this->assertMatchesRegularExpression('/<input id="identifier"[^>]*value="cashier@sabeel.test"/', $html);
+        $this->assertMatchesRegularExpression('/<input id="identifier"[^>]*value="cashier@lfeen.test"/', $html);
         $this->assertMatchesRegularExpression('/<input type="hidden" name="via" value="email">/', $html);
         $this->assertMatchesRegularExpression('/<input id="password"(?![^>]*disabled)[^>]*>/', $html);
         // النوع يظهر في التسمية فوق الحقل لا داخله (طلب حسن): «البريد الإلكتروني» ظاهرة والتسمية العامة مخفية
@@ -99,7 +99,7 @@ class PasswordlessPhoneLoginTest extends TestCase
     {
         $this->post('/login', ['via' => 'phone', 'phone' => '+966500000000'])->assertRedirect(route('login.verify'));
         $this->post(route('login.verify.submit'), ['code' => $this->debugCode($this->get(route('login.verify')))])->assertRedirect();
-        $this->assertAuthenticatedAs(User::where('email', 'admin@sabeel.test')->first());
+        $this->assertAuthenticatedAs(User::where('email', 'admin@lfeen.test')->first());
     }
 
     public function test_unknown_or_suspended_numbers_get_a_clear_error_and_no_message(): void
@@ -196,8 +196,8 @@ class PasswordlessPhoneLoginTest extends TestCase
 
     public function test_email_tab_still_needs_the_password(): void
     {
-        $this->post('/login', ['via' => 'email', 'email' => 'cashier@sabeel.test'])->assertSessionHasErrors('password');
-        $this->post('/login', ['via' => 'email', 'email' => 'cashier@sabeel.test', 'password' => 'Cashier@123'])->assertRedirect();
+        $this->post('/login', ['via' => 'email', 'email' => 'cashier@lfeen.test'])->assertSessionHasErrors('password');
+        $this->post('/login', ['via' => 'email', 'email' => 'cashier@lfeen.test', 'password' => 'Cashier@123'])->assertRedirect();
         $this->assertAuthenticatedAs($this->cashier());
     }
 
@@ -220,6 +220,6 @@ class PasswordlessPhoneLoginTest extends TestCase
             ->assertStatus(422)->assertJsonValidationErrors(['phone' => __('لا يوجد حساب بهذا الرقم — ادخل بالبريد الإلكتروني.')]);
         // النسخ السابقة من التطبيق: الجوال مع كلمة المرور يعمل كما كان، والبريد يحتاجها
         $this->postJson('/api/v1/auth/login', ['phone' => '0551112222', 'password' => 'Cashier@123'] + self::DEVICE)->assertOk()->assertJsonStructure(['access_token']);
-        $this->postJson('/api/v1/auth/login', ['email' => 'cashier@sabeel.test'] + self::DEVICE)->assertStatus(422)->assertJsonValidationErrors('password');
+        $this->postJson('/api/v1/auth/login', ['email' => 'cashier@lfeen.test'] + self::DEVICE)->assertStatus(422)->assertJsonValidationErrors('password');
     }
 }

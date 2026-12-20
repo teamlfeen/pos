@@ -28,7 +28,7 @@ class TaxTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::whereHas('openSession')->first();
         DB::table('stock_levels')->update(['quantity' => 50]);
     }
@@ -121,7 +121,7 @@ class TaxTest extends TestCase
         $this->assertFalse($default->fresh()->is_default);
         $this->assertSame('0.00', $this->owner->establishment->fresh()->vat_rate);
 
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->actingAs($cashier)->get(route('taxes.index'))->assertForbidden();
     }
 

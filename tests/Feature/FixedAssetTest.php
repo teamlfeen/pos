@@ -29,7 +29,7 @@ class FixedAssetTest extends TestCase
         parent::setUp();
         Carbon::setTestNow(Carbon::parse('2026-11-25 10:00', config('app.display_timezone')));
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
     }
 
     private function bal(string $key, ?int $departmentId = null): float
@@ -120,7 +120,7 @@ class FixedAssetTest extends TestCase
         $this->get(route('accounting.assets.show', $decor))->assertSee('متوقع');
         $this->put(route('accounting.assets.update', $decor), ['name' => 'ديكور المعرض الرئيسي', 'department_id' => $dept->id])->assertSessionHasNoErrors();
         $this->assertSame($dept->branch_id, $decor->fresh()->branch_id);
-        $this->actingAs(User::where('email', 'cashier@sabeel.test')->first())->get(route('accounting.assets'))->assertForbidden();
+        $this->actingAs(User::where('email', 'cashier@lfeen.test')->first())->get(route('accounting.assets'))->assertForbidden();
     }
 
     public function test_disposal_needs_previous_depreciation_and_scrap_books_loss(): void

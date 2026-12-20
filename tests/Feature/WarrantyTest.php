@@ -29,7 +29,7 @@ class WarrantyTest extends TestCase
         $charger = Product::where('name', 'like', 'شاحن%')->first();
         DB::table('stock_levels')->where('location_id', $register->location_id)->update(['quantity' => 20]);
 
-        $this->actingAs(User::where('email', 'cashier@sabeel.test')->first())->postJson(route('pos.store'), [
+        $this->actingAs(User::where('email', 'cashier@lfeen.test')->first())->postJson(route('pos.store'), [
             'cash_register_id' => $register->id,
             'items' => [['product_id' => $headset->id, 'quantity' => 1, 'serial_number' => 'SN-ABC-1'], ['product_id' => $charger->id, 'quantity' => 1]],
             'payments' => [['method' => 'cash', 'amount' => 500]],
@@ -49,7 +49,7 @@ class WarrantyTest extends TestCase
 
         $this->get(route('invoices.public', $invoice->public_token))->assertOk()
             ->assertSee('شركة الإلكترونيات المتحدة')->assertSee('مركز صيانة سامسونج', false)->assertSee('على المحل');
-        $this->actingAs(User::where('email', 'admin@sabeel.test')->first())
+        $this->actingAs(User::where('email', 'admin@lfeen.test')->first())
             ->get(route('warranty.index', ['q' => 'SN-ABC-1']))->assertOk()->assertSee($invoice->number);
     }
 
@@ -59,7 +59,7 @@ class WarrantyTest extends TestCase
         $register = CashRegister::whereHas('openSession')->first();
         $headset = Product::where('name', 'سماعة بلوتوث')->first();
         DB::table('stock_levels')->where('location_id', $register->location_id)->update(['quantity' => 20]);
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $sell = fn () => $this->actingAs($cashier)->postJson(route('pos.store'), [
             'cash_register_id' => $register->id, 'items' => [['product_id' => $headset->id, 'quantity' => 1]], 'payments' => [['method' => 'cash', 'amount' => 500]],
         ])->assertSuccessful();
@@ -100,7 +100,7 @@ class WarrantyTest extends TestCase
         $this->assertSame(1, $itemB->warrantyClaims()->count());
 
         // إعداد التاجر (سياسات البيع): «إكمال المدة المتبقية» دائمًا، فيُتجاهل ما يرسله الموظف وتظهر الطريقة وحدها
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $this->actingAs($owner)->put(route('sales-policies.update', 'warranty'), ['claim_term' => 'never'])->assertSessionHasErrors('claim_term');
         $this->put(route('sales-policies.update', 'warranty'), ['claim_term' => 'continue'])->assertSessionHasNoErrors();
         $this->get(route('sales-policies.index'))->assertOk()->assertSee('مدة الضمان بعد المطالبة');
@@ -117,7 +117,7 @@ class WarrantyTest extends TestCase
 
     public function test_product_warranty_validation(): void
     {
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $p = Product::where('name', 'شماغ')->first();
         $base = $p->only(['name', 'sku', 'type', 'unit', 'price']) + ['is_active' => 1];
         $this->actingAs($owner)->put(route('products.update', $p), $base + ['warranty_months' => 12, 'warranty_by' => 'agent'])->assertSessionHasErrors('warranty_agent_id');
@@ -137,12 +137,12 @@ class WarrantyTest extends TestCase
         $headset = Product::where('name', 'سماعة بلوتوث')->first();
         $agent = $headset->warrantyAgent;
         DB::table('stock_levels')->where('location_id', $register->location_id)->update(['quantity' => 20]);
-        $this->actingAs(User::where('email', 'cashier@sabeel.test')->first())->postJson(route('pos.store'), [
+        $this->actingAs(User::where('email', 'cashier@lfeen.test')->first())->postJson(route('pos.store'), [
             'cash_register_id' => $register->id, 'items' => [['product_id' => $headset->id, 'quantity' => 1]], 'payments' => [['method' => 'cash', 'amount' => 500]],
         ])->assertSuccessful();
         WarrantyAgent::create(['establishment_id' => $agent->establishment_id, 'name' => 'وكيل موقوف', 'is_active' => false]);
 
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $page = $this->actingAs($owner)->get(route('warranty.agents'))->assertOk()->assertSee($agent->name)->assertSee('وكيل موقوف');
         $row = collect($page->viewData('agents')->items())->firstWhere('id', $agent->id);
         $this->assertSame(Product::where('warranty_agent_id', $agent->id)->count(), $row->products_count);

@@ -36,7 +36,7 @@ class StoreCardPayFormTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
         config(['hyperpay.mode' => 'simulator', 'hyperpay.token' => null, 'hyperpay.entities' => ['mada' => null, 'card' => null, 'applepay' => null, 'default' => null]]);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $register = CashRegister::whereHas('openSession')->firstOrFail();
         $this->store = OnlineStore::create(['require_login' => false, 'establishment_id' => $owner->establishment_id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id,
             'slug' => 'card-form-shop', 'name' => 'متجر البطاقة', 'is_active' => true, 'pickup' => true, 'delivery' => true,
@@ -198,7 +198,7 @@ class StoreCardPayFormTest extends TestCase
 
     public function test_subscription_pays_with_one_bank_card_option_and_the_checkout_starts_on_pay_now(): void
     {
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $plan = Plan::where('is_active', true)->get()->first(fn (Plan $p) => $p->price($p->cycles()[0]) > 0);
         $this->actingAs($owner)->get(route('subscription.show'))->assertOk()->assertSee('data-pay-options', false)->assertSee('بطاقة بنكية')
             ->assertSee('data-brands="mada card"', false)->assertDontSee('value="applepay"', false); // بلا Apple Pay للاشتراكات (TAS-3067)
@@ -267,7 +267,7 @@ class StoreCardPayFormTest extends TestCase
 
     public function test_a_wrong_3ds_code_on_the_subscription_shows_the_reason_on_the_result_page(): void
     {
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $plan = Plan::where('is_active', true)->get()->first(fn (Plan $p) => $p->price($p->cycles()[0]) > 0);
         $s = $this->actingAs($owner)->postJson(route('subscription.pay'), ['purpose' => 'subscription', 'plan_id' => $plan->id, 'cycle' => $plan->cycles()[0], 'method' => 'card'])->assertOk()->json();
         $p = OnlinePayment::sole();

@@ -25,7 +25,7 @@ class PosLineDiscountTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::whereHas('branch', fn ($b) => $b->where('establishment_id', $this->owner->establishment_id))->whereHas('openSession')->first();
         $this->product = Product::where('establishment_id', $this->owner->establishment_id)->where('type', 'stock')->where('track_serials', false)->where('track_batches', false)
             ->where('has_variants', false)->whereDoesntHave('units')->whereDoesntHave('modifierGroups')->where('price', '>', 20)->firstOrFail();

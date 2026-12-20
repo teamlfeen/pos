@@ -38,7 +38,7 @@ class SandboxAccountsTest extends TestCase
         Storage::fake('local');
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
     }
 
     /** متجر منشأة التجربة ومتجر حقيقي لمنشأة أخرى */
@@ -104,7 +104,7 @@ class SandboxAccountsTest extends TestCase
         Mail::fake();
         $before = MessageLog::count();
 
-        $this->post('/login', ['email' => 'admin@sabeel.test', 'password' => 'Admin@123'])->assertRedirect(route('login.verify'));
+        $this->post('/login', ['email' => 'admin@lfeen.test', 'password' => 'Admin@123'])->assertRedirect(route('login.verify'));
         $this->assertSame($before, MessageLog::count());
         $this->get(route('login.verify'))->assertOk()->assertSee(__('حساب تجربة: لا تُرسل رسائل، والرمز:'))->assertSee('<b dir="ltr">111111</b>', false);
         $this->post(route('login.verify.submit'), ['code' => '123456'])->assertSessionHasErrors('code');
@@ -113,7 +113,7 @@ class SandboxAccountsTest extends TestCase
 
         // BUG-4399: والتطبيق (API v1) كذلك — التحدي يحمل 111111 ويقبله
         auth()->logout();
-        $tf = $this->postJson('/api/v1/auth/login', ['email' => 'admin@sabeel.test', 'password' => 'Admin@123', 'device_name' => 'qa', 'device_id' => 'd-4399', 'platform' => 'android'])
+        $tf = $this->postJson('/api/v1/auth/login', ['email' => 'admin@lfeen.test', 'password' => 'Admin@123', 'device_name' => 'qa', 'device_id' => 'd-4399', 'platform' => 'android'])
             ->assertStatus(422)->assertJsonPath('code', 'TWO_FACTOR_REQUIRED')->assertJsonPath('two_factor.debug_code', Sandbox::CODE)->json('two_factor');
         $this->postJson('/api/v1/auth/two-factor', ['challenge' => $tf['challenge'], 'code' => Sandbox::CODE])->assertOk()->assertJsonStructure(['access_token']);
         $this->assertSame($before, MessageLog::count());

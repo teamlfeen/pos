@@ -22,7 +22,7 @@ class StoreLoginPageTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         config(['platform.signup_enabled' => true]);
-        $this->est = User::where('email', 'admin@sabeel.test')->firstOrFail()->establishment;
+        $this->est = User::where('email', 'admin@lfeen.test')->firstOrFail()->establishment;
         $this->est->forceFill(['brand_name' => 'متجر النخبة'])->save();
         $this->est->domains()->create(['purpose' => 'main', 'domain' => 'vip.mystore.test', 'verified_at' => now()]);
     }

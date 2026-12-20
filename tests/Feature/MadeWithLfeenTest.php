@@ -33,7 +33,7 @@ class MadeWithLfeenTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
         Cache::flush();
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->est = $this->owner->establishment;
     }
 
@@ -56,7 +56,7 @@ class MadeWithLfeenTest extends TestCase
         $p = Product::first();
         $p->update(['price' => 115]);
         DB::table('stock_levels')->where(['location_id' => $register->location_id, 'product_id' => $p->id])->update(['quantity' => 10]);
-        $cashier = User::where('email', 'cashier@sabeel.test')->firstOrFail();
+        $cashier = User::where('email', 'cashier@lfeen.test')->firstOrFail();
         $res = $this->actingAs($cashier)->postJson(route('pos.store'), ['cash_register_id' => $register->id,
             'items' => [['product_id' => $p->id, 'quantity' => 1]], 'payments' => [['method' => 'cash', 'amount' => 115]]])->assertSuccessful();
         $invoice = Invoice::findOrFail($res->json('id'));

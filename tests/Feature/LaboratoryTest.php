@@ -37,7 +37,7 @@ class LaboratoryTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
         Storage::fake('local');
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->est = $this->owner->establishment;
         $this->branch = (int) $this->owner->branchIds()->first();
         $this->actingAs($this->owner)->post(route('lab.catalog.starter'))->assertRedirect()->assertSessionHasNoErrors();

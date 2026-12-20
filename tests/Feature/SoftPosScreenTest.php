@@ -32,7 +32,7 @@ class SoftPosScreenTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $this->cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->register = CashRegister::whereHas('openSession')->whereIn('branch_id', $this->cashier->branchIds())->first();
         $this->terminal = PaymentTerminal::where('branch_id', $this->register->branch_id)->where('integration', 'integrated')->first()
             ?? PaymentTerminal::where('branch_id', $this->register->branch_id)->firstOrFail();

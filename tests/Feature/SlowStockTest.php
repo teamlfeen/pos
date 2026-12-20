@@ -27,7 +27,7 @@ class SlowStockTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->owner->establishment->update(['prices_include_vat' => false]);
         $this->branch = Branch::where('establishment_id', $this->owner->establishment_id)->orderBy('id')->firstOrFail();
         $this->location = (int) DB::table('locations')->where('branch_id', $this->branch->id)->where('is_sellable', true)->orderBy('id')->value('id');

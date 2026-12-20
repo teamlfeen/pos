@@ -28,7 +28,7 @@ class AiAssistantConnectTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
     }
 
     /** ما يفعله المساعد بعد الضغط على الزر: تسجيل العميل، وموافقة التاجر بقالب، وتبادل الرمز — [client_id, access, refresh] */
@@ -48,7 +48,7 @@ class AiAssistantConnectTest extends TestCase
 
     private function admin()
     {
-        return $this->actingAs(PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail(), 'platform');
+        return $this->actingAs(PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail(), 'platform');
     }
 
     public function test_buttons_fall_back_to_the_manual_mcp_link_when_no_plugin_link_is_set(): void
@@ -119,7 +119,7 @@ class AiAssistantConnectTest extends TestCase
     public function test_status_and_disconnect_need_settings_and_stay_inside_the_establishment(): void
     {
         $this->connect(self::CLAUDE, 'Claude');
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->actingAs($cashier)->getJson(route('ai-assistants.status'))->assertForbidden();
         $this->actingAs($cashier)->delete(route('ai-assistants.disconnect', 'claude'))->assertForbidden();
 

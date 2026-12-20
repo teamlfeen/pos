@@ -30,7 +30,7 @@ class BillingBnplTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
         config(['hyperpay.billing_online' => true]);
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->owner->update(['phone' => '0501234567']);
         $this->plan = Plan::where('is_active', true)->get()->first(fn (Plan $p) => $p->price($p->cycles()[0]) > 0);
     }
@@ -145,7 +145,7 @@ class BillingBnplTest extends TestCase
 
         // مسؤول بصلاحية العرض فقط لا يرى الزر ولا يسترد
         $role = \App\Models\PlatformRole::create(['name' => 'مراجع المدفوعات', 'permissions' => ['billing' => 'view']]);
-        $viewer = PlatformAdmin::create(['name' => 'مراجع', 'email' => 'viewer@sabeel.test', 'password' => 'Secret#12345', 'role_id' => $role->id]);
+        $viewer = PlatformAdmin::create(['name' => 'مراجع', 'email' => 'viewer@lfeen.test', 'password' => 'Secret#12345', 'role_id' => $role->id]);
         $this->actingAs($viewer, 'platform')->get(route('admin.payments.index'))->assertOk()->assertDontSee('data-refund=', false);
         $this->actingAs($viewer, 'platform')->post(route('admin.payments.refund', $p), ['amount' => 1, 'reason' => 'x'])->assertForbidden();
     }

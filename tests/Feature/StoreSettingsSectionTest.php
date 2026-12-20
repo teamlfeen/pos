@@ -24,7 +24,7 @@ class StoreSettingsSectionTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $register = \App\Models\CashRegister::whereHas('openSession')->firstOrFail();
         $this->store = OnlineStore::create(['establishment_id' => $this->owner->establishment_id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id,
             'slug' => 'first-shop', 'name' => 'المتجر الأول', 'phone' => '0500000001', 'is_active' => true, 'pickup' => true, 'delivery' => true]);
@@ -119,7 +119,7 @@ class StoreSettingsSectionTest extends TestCase
 
     private function otherOwner(): User
     {
-        $u = User::where('email', 'restaurant@sabeel.test')->firstOrFail();
+        $u = User::where('email', 'restaurant@lfeen.test')->firstOrFail();
         $this->assertNotSame($this->owner->establishment_id, $u->establishment_id);
         if (is_array($addons = $u->establishment->addons)) {
             $u->establishment->update(['addons' => array_values(array_unique([...$addons, 'online_store']))]);

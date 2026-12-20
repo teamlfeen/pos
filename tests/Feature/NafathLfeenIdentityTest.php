@@ -41,7 +41,7 @@ class NafathLfeenIdentityTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         Storage::fake('local');
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->est = $this->owner->establishment;
         config(['nafath.mode' => 'live', 'nafath.base_url' => null, 'nafath.app_id' => null, 'nafath.app_key' => null, 'nafath.proxy' => null, 'nafath.require_proxy' => true,
             'nafath.identity_url' => self::BASE, 'nafath.identity_client_id' => 'idc_test_abc', 'nafath.identity_client_secret' => 'ids_test_xyz', 'nafath.identity_webhook_secret' => 'whsec_test']);

@@ -40,7 +40,7 @@ class MailTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         MailService::$transport = $this->smtp = new FakeTransport;
         $this->imap = new FakeImap;
         MailService::$imapFactory = fn () => $this->imap;
@@ -57,7 +57,7 @@ class MailTest extends TestCase
     private function account(array $extra = []): MailAccount
     {
         $this->actingAs($this->owner)->post(route('mail-accounts.store'), $extra + [
-            'provider' => 'gmail', 'from_name' => 'متجر سبيل', 'from_address' => 'Sales@Sabeel.test', 'username' => 'sales@sabeel.test', 'secret' => 'app-pass-123',
+            'provider' => 'gmail', 'from_name' => 'متجر سبيل', 'from_address' => 'Sales@Lfeen.test', 'username' => 'sales@lfeen.test', 'secret' => 'app-pass-123',
             'smtp_host' => 'smtp.gmail.com', 'smtp_port' => 587, 'smtp_encryption' => 'tls',
             'imap_enabled' => '1', 'imap_host' => 'imap.gmail.com', 'imap_port' => 993, 'imap_encryption' => 'ssl', 'imap_scope' => 'related',
         ])->assertRedirect(route('mail-accounts.index'))->assertSessionHasNoErrors();
@@ -97,26 +97,26 @@ class MailTest extends TestCase
     {
         $this->actingAs($this->owner)->get(route('mail-accounts.index'))->assertOk()->assertSee(__('لم يُربط بريد بعد'));
         $a = $this->account();
-        $this->assertSame('sales@sabeel.test', $a->from_address);
+        $this->assertSame('sales@lfeen.test', $a->from_address);
         $this->assertSame('ok', $a->status);
         $this->assertSame(['connect', 'select', 'logout'], $this->imap->calls);
         $this->assertNotSame('app-pass-123', DB::table('mail_accounts')->where('id', $a->id)->value('secret'));
         $this->assertSame('app-pass-123', $a->secret);
-        $this->actingAs($this->owner)->get(route('mail-accounts.index'))->assertOk()->assertSee('sales@sabeel.test')->assertDontSee('app-pass-123');
+        $this->actingAs($this->owner)->get(route('mail-accounts.index'))->assertOk()->assertSee('sales@lfeen.test')->assertDontSee('app-pass-123');
 
         // تعديل بلا كلمة مرور يُبقي المحفوظة، والبريد الافتراضي الثاني مرفوض
-        $this->actingAs($this->owner)->put(route('mail-accounts.update', $a), ['provider' => 'gmail', 'from_name' => 'سبيل', 'from_address' => 'sales@sabeel.test', 'username' => 'sales@sabeel.test',
+        $this->actingAs($this->owner)->put(route('mail-accounts.update', $a), ['provider' => 'gmail', 'from_name' => 'سبيل', 'from_address' => 'sales@lfeen.test', 'username' => 'sales@lfeen.test',
             'smtp_host' => 'smtp.gmail.com', 'smtp_port' => 587, 'smtp_encryption' => 'tls', 'imap_enabled' => '0'])->assertSessionHasNoErrors();
         $this->assertSame('app-pass-123', $a->fresh()->secret);
-        $this->actingAs($this->owner)->post(route('mail-accounts.store'), ['provider' => 'smtp', 'from_name' => 'x', 'from_address' => 'x@sabeel.test', 'username' => 'x', 'secret' => 'y',
-            'smtp_host' => 'mail.sabeel.test', 'smtp_port' => 465, 'smtp_encryption' => 'ssl'])->assertSessionHasErrors('branch_id');
+        $this->actingAs($this->owner)->post(route('mail-accounts.store'), ['provider' => 'smtp', 'from_name' => 'x', 'from_address' => 'x@lfeen.test', 'username' => 'x', 'secret' => 'y',
+            'smtp_host' => 'mail.lfeen.test', 'smtp_port' => 465, 'smtp_encryption' => 'ssl'])->assertSessionHasErrors('branch_id');
     }
 
     public function test_branch_account_is_used_for_its_documents(): void
     {
         $default = $this->account();
         $branch = Branch::where('establishment_id', $this->owner->establishment_id)->orderBy('id')->first();
-        $own = $this->account(['branch_id' => $branch->id, 'from_address' => 'branch@sabeel.test', 'username' => 'branch@sabeel.test']);
+        $own = $this->account(['branch_id' => $branch->id, 'from_address' => 'branch@lfeen.test', 'username' => 'branch@lfeen.test']);
         $this->assertTrue(MailAccount::for($this->owner->establishment_id, $branch->id)->is($own));
         $this->assertTrue(MailAccount::for($this->owner->establishment_id, 999999)->is($default));
         $this->assertTrue(MailAccount::for($this->owner->establishment_id)->is($default));
@@ -141,7 +141,7 @@ class MailTest extends TestCase
         $this->assertStringContainsString('/i/'.$inv->public_token, $m->body);
 
         $email = $this->smtp->sent[0];
-        $this->assertSame('sales@sabeel.test', $email->getFrom()[0]->getAddress());
+        $this->assertSame('sales@lfeen.test', $email->getFrom()[0]->getAddress());
         $this->assertSame($m->message_id, $email->getHeaders()->get('Message-ID')->getId());
         $this->assertCount(1, $email->getAttachments());
         $this->assertSame($inv->number.'.pdf', $email->getAttachments()[0]->getFilename());
@@ -284,7 +284,7 @@ class MailTest extends TestCase
 
     private static function raw(string $from, string $subject, string $body, ?string $inReplyTo = null, bool $attach = false): string
     {
-        $h = "From: {$from}\r\nTo: sales@sabeel.test\r\nSubject: =?UTF-8?B?".base64_encode($subject)."?=\r\nMessage-ID: <".uniqid('m', true)."@vendor.test>\r\nDate: Mon, 30 Nov 2026 10:00:00 +0300\r\nMIME-Version: 1.0\r\n";
+        $h = "From: {$from}\r\nTo: sales@lfeen.test\r\nSubject: =?UTF-8?B?".base64_encode($subject)."?=\r\nMessage-ID: <".uniqid('m', true)."@vendor.test>\r\nDate: Mon, 30 Nov 2026 10:00:00 +0300\r\nMIME-Version: 1.0\r\n";
         if ($inReplyTo) {
             $h .= "In-Reply-To: <{$inReplyTo}>\r\nReferences: <{$inReplyTo}>\r\n";
         }

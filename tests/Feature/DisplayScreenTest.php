@@ -34,7 +34,7 @@ class DisplayScreenTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $est = $this->owner->establishment;
         $est->update(['addons' => array_values(array_unique([...Addons::enabled($est), 'signage']))]);
         $this->branch = Branch::where('establishment_id', $est->id)->orderBy('id')->firstOrFail();
@@ -119,7 +119,7 @@ class DisplayScreenTest extends TestCase
     public function test_permissions_other_stores_and_the_addon(): void
     {
         $screen = $this->screen();
-        $cashier = User::where('email', 'cashier@sabeel.test')->firstOrFail();
+        $cashier = User::where('email', 'cashier@lfeen.test')->firstOrFail();
         $this->actingAs($cashier)->get(route('display-screens.index'))->assertForbidden();
         $this->actingAs($cashier)->post(route('display-screens.renew', $screen))->assertForbidden();
 

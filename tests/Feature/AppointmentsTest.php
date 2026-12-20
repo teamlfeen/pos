@@ -42,7 +42,7 @@ class AppointmentsTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->est = $this->owner->establishment;
         $this->day = CarbonImmutable::now(Bookings::tz())->addDays(2)->toDateString();
         $branch = $this->owner->branchIds()->first();

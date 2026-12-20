@@ -24,8 +24,8 @@ class WorkOrderTest extends TestCase
     {
         Storage::fake('local');
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $register = CashRegister::whereHas('openSession')->whereIn('branch_id', $cashier->branchIds())->first();
         $product = Product::where('establishment_id', $owner->establishment_id)->where('is_active', true)->where('price', '>', 0)->first();
 
@@ -97,8 +97,8 @@ class WorkOrderTest extends TestCase
     public function test_work_order_value_without_labour_lines_is_invoiced_as_labour_with_the_parts(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $register = CashRegister::whereHas('openSession')->whereIn('branch_id', $cashier->branchIds())->first();
         $part = Product::where('establishment_id', $owner->establishment_id)->where('type', 'stock')->where('is_active', true)->where('price', '>', 0)->first();
 
@@ -146,8 +146,8 @@ class WorkOrderTest extends TestCase
     public function test_invoice_carries_the_work_order_as_a_main_line_with_its_parts_and_labour(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $register = CashRegister::whereHas('openSession')->whereIn('branch_id', $cashier->branchIds())->first();
         $part = Product::where('establishment_id', $owner->establishment_id)->where('type', 'stock')->where('is_active', true)->where('price', '>', 0)->first();
         $labour = Product::create(['establishment_id' => $owner->establishment_id, 'sku' => 'LAB-T1', 'name' => 'أجرة فحص وإصلاح', 'type' => 'service', 'price' => 0, 'cost' => 0, 'is_active' => true]);
@@ -197,7 +197,7 @@ class WorkOrderTest extends TestCase
     public function test_other_establishment_cannot_open_the_order(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $wo = WorkOrder::create(['establishment_id' => $owner->establishment_id, 'branch_id' => $owner->branchIds()->first(), 'number' => 'WO-X-1',
             'item' => 'جهاز', 'problem' => 'عطل', 'user_id' => $owner->id]);
         $stranger = User::where('establishment_id', '!=', $owner->establishment_id)->first();
@@ -213,7 +213,7 @@ class WorkOrderTest extends TestCase
     {
         Storage::fake('local');
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $branch = $owner->branchIds()->first();
 
         // بنود العمل من نافذة الإضافة (البند الفارغ يُحذف)
@@ -261,7 +261,7 @@ class WorkOrderTest extends TestCase
     {
         Storage::fake('local');
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $branch = $owner->branchIds()->first();
         $register = CashRegister::where('branch_id', $branch)->where('is_active', true)->first();
         $part = Product::where('establishment_id', $owner->establishment_id)->where('is_active', true)->where('price', '>', 0)->first();
@@ -327,7 +327,7 @@ class WorkOrderTest extends TestCase
     public function test_price_without_override_permission_only_for_unpriced_items(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $part = Product::where('establishment_id', $cashier->establishment_id)->where('is_active', true)->where('price', '>', 0)->first();
         $labor = Product::create(['establishment_id' => $cashier->establishment_id, 'name' => 'أجرة', 'sku' => 'LAB-2', 'type' => 'service', 'price' => 0, 'unit' => 'piece', 'is_active' => true]);
         $this->assertFalse($cashier->can('price-override'));

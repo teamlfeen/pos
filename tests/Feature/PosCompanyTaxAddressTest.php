@@ -26,7 +26,7 @@ class PosCompanyTaxAddressTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
     }
 
     public function test_quick_add_company_saves_the_national_address_not_a_delivery_address(): void

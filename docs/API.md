@@ -167,7 +167,7 @@
 ## التجربة السريعة
 ```bash
 TOKEN=$(curl -s -X POST $BASE/api/v1/auth/login -H 'Accept: application/json' \
-  -d email=employee@sabeel.test -d password=Employee@123 -d device_name=test | jq -r .token)
+  -d email=employee@lfeen.test -d password=Employee@123 -d device_name=test | jq -r .token)
 curl -s $BASE/api/v1/products?q=كيبل -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json'
 ```
 

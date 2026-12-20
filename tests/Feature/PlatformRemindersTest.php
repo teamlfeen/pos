@@ -28,7 +28,7 @@ class PlatformRemindersTest extends TestCase
 
     private function trialOwner(): User
     {
-        return User::where('email', 'trial@sabeel.test')->first();
+        return User::where('email', 'trial@lfeen.test')->first();
     }
 
     private function sub(User $owner): Subscription
@@ -115,8 +115,8 @@ class PlatformRemindersTest extends TestCase
     public function test_platform_admins_are_emailed_on_signup_and_plan_request(): void
     {
         Notification::fake();
-        $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->first();
-        $off = PlatformAdmin::create(['name' => 'موقوف', 'email' => 'off@sabeel.test', 'password' => 'Secret123', 'is_active' => false]);
+        $admin = PlatformAdmin::where('email', 'platform@lfeen.test')->first();
+        $off = PlatformAdmin::create(['name' => 'موقوف', 'email' => 'off@lfeen.test', 'password' => 'Secret123', 'is_active' => false]);
 
         $this->signupStore([
             'store_name' => 'متجر التنبيه', 'owner_name' => 'سارة', 'email' => 'alert@store.test', 'phone' => '0501112299', 'city' => 'جدة',
@@ -153,7 +153,7 @@ class PlatformRemindersTest extends TestCase
     public function test_admins_are_told_about_a_guarantee_cancellation(): void
     {
         Notification::fake();
-        $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->first();
+        $admin = PlatformAdmin::where('email', 'platform@lfeen.test')->first();
         $owner = $this->trialOwner();
         $sub = $this->sub($owner);
         SubscriptionPayment::create(['establishment_id' => $owner->establishment_id, 'plan_id' => $sub->plan_id, 'cycle' => 'yearly', 'amount' => 990, 'period_from' => now(), 'period_to' => now()->addYear()]);

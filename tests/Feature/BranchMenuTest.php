@@ -167,7 +167,7 @@ class BranchMenuTest extends TestCase
             ->assertOk()->assertSee('data-menu-preview', false);
 
         // مستخدم من منشأة أخرى لا يصل إلى فروعها
-        $other = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $other = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->actingAs($other)->put(route('menu-settings.layout.save'), ['branch' => $this->jeddah->id, 'mode' => 'default'])->assertNotFound();
     }
 

@@ -48,7 +48,7 @@ class VehicleStockTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
         config(['hyperpay.mode' => 'simulator', 'hyperpay.token' => null, 'hyperpay.entities' => ['mada' => null, 'card' => null, 'applepay' => null]]);
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->est = $this->owner->establishment;
         $this->est->update(['addons' => ['online_store', 'vehicles', 'deposits', 'serials']]);
         $this->register = CashRegister::whereHas('openSession')->firstOrFail();

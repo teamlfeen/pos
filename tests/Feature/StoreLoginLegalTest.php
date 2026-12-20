@@ -22,7 +22,7 @@ class StoreLoginLegalTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
-        $est = User::where('email', 'admin@sabeel.test')->value('establishment_id');
+        $est = User::where('email', 'admin@lfeen.test')->value('establishment_id');
         $register = CashRegister::whereHas('openSession')->firstOrFail();
         $this->store = OnlineStore::create(['establishment_id' => $est, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id,
             'slug' => 'legal-shop', 'name' => 'متجر الشروط', 'is_active' => true, 'pickup' => true]);

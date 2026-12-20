@@ -28,7 +28,7 @@ class DesktopAppTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'trial@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'trial@lfeen.test')->firstOrFail();
         $this->dir = sys_get_temp_dir().'/desktop-test-'.getmypid();
         @mkdir($this->dir);
         file_put_contents($this->dir.'/LFEEN-POS-Setup.exe', 'MZ-installer');
@@ -141,7 +141,7 @@ class DesktopAppTest extends TestCase
     {
         $token = $this->link();
         $device = DesktopDevice::sole();
-        $other = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $other = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->actingAs($other)->delete(route('desktop.revoke', $device))->assertNotFound();
         $this->assertNull($device->fresh()->revoked_at);
 
@@ -155,7 +155,7 @@ class DesktopAppTest extends TestCase
         $token = $this->link();
         $this->link('b1b2c3d4-e5f6-7890-abcd-ef0123456789');
         $store = $this->owner->establishment;
-        $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $admin = PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
         $this->actingAs($admin, 'platform')->get(route('admin.stores.show', $store))->assertOk()->assertSee('id="desktop-devices"', false)->assertSee('صندوق 1');
 
         $this->delete(route('admin.stores.desktop.revoke', [$store, DesktopDevice::orderBy('id')->first()]))->assertRedirect();
@@ -182,7 +182,7 @@ class DesktopAppTest extends TestCase
 
     public function test_any_cashier_downloads_the_app_for_their_system_from_the_pos_and_the_menu(): void
     {
-        $cashier = User::where('email', 'cashier@sabeel.test')->firstOrFail();
+        $cashier = User::where('email', 'cashier@lfeen.test')->firstOrFail();
         $register = CashRegister::whereHas('openSession')->get()->first(fn ($r) => $cashier->canUseRegister($r) && $r->branch->establishment_id === $cashier->establishment_id);
         $this->assertNotNull($register);
         $this->actingAs($cashier);

@@ -28,7 +28,7 @@ class ApplePayDomainTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         config(['hyperpay.mode' => 'simulator']);
         $this->admin = PlatformAdmin::query()->firstOrFail();
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
     }
 
     protected function tearDown(): void

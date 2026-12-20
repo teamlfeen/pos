@@ -29,7 +29,7 @@ class SallaIntegrationTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         config(['services.salla.client_id' => 'sid', 'services.salla.client_secret' => 'ssecret', 'services.salla.webhook_secret' => null]);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $register = CashRegister::whereHas('openSession')->firstOrFail();
         $this->store = OnlineStore::create(['establishment_id' => $this->owner->establishment_id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id,
             'slug' => 'salla-shop', 'name' => 'متجر سلة', 'is_active' => true, 'pickup' => true, 'delivery' => true]);

@@ -37,7 +37,7 @@ class LegalOwnerIdentityTest extends TestCase
         Notification::fake();
         Storage::fake('local');
         config(['nafath.mode' => 'off']);
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->est = $this->owner->establishment;
         $this->est->forceFill(['legal_status' => 'none', 'cr_number' => null])->save();
     }
@@ -92,7 +92,7 @@ class LegalOwnerIdentityTest extends TestCase
         $this->assertStringContainsString('1410', LegalVerification::date($est, 'birth'));
 
         // المنصة تراجع بيانات المالك ثم تعتمد، وتغيير لاحق في الجنسية يعيد الطلب إلى المراجعة
-        $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $admin = PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
         $this->actingAs($admin, 'platform')->get(route('admin.stores.show', $est))->assertOk()
             ->assertSee('data-admin-legal-owner', false)->assertSee('data-admin-legal-id-image', false)->assertSee(__('مصري'));
         $this->actingAs($admin, 'platform')->get(route('admin.stores.legal.id-image', $est))->assertOk();

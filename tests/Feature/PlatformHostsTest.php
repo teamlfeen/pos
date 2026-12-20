@@ -29,7 +29,7 @@ class PlatformHostsTest extends TestCase
             'brand.hosts' => ['pos' => 'pos.lfeen.com', 'admin' => 'adminpos.lfeen.com', 'store' => 'store.lfeen.com', 'menu' => 'menu.lfeen.com', 'mcp' => 'msps.lfeen.com'],
             'brand.legacy_hosts' => 'pos.roydigi.com',
         ]);
-        $owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $register = CashRegister::whereHas('openSession')->firstOrFail();
         $this->store = OnlineStore::create(['establishment_id' => $owner->establishment_id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id,
             'slug' => 'pro-shop', 'name' => 'متجر الاحتراف', 'is_active' => true, 'pickup' => true, 'delivery' => true]);
@@ -109,7 +109,7 @@ class PlatformHostsTest extends TestCase
         $this->get('https://msps.lfeen.com/dashboard')->assertRedirect('https://pos.lfeen.com/dashboard');
         $this->assertSame('https://msps.lfeen.com/mcp', Brand::mcpUrl());
 
-        $owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->actingAs($owner)->get('https://pos.lfeen.com'.route('ai-assistants.index', [], false))->assertOk()->assertSee('https://msps.lfeen.com/mcp');
     }
 
@@ -171,7 +171,7 @@ class PlatformHostsTest extends TestCase
     public function test_admin_marketer_page_shows_the_referral_link_on_the_pos_host(): void
     {
         $m = \App\Models\Marketer::create(['name' => 'Omar', 'phone' => '0555777111', 'code' => 'OM1', 'status' => 'approved']);
-        $admin = \App\Models\PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $admin = \App\Models\PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
         $this->actingAs($admin, 'platform')->get('https://adminpos.lfeen.com/admin/marketers/'.$m->public_id)->assertOk()
             ->assertSee('https://pos.lfeen.com/r/OM1')->assertDontSee('adminpos.lfeen.com/r/');
     }

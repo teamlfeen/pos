@@ -33,7 +33,7 @@ class RegisterScopeTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $est = $this->owner->establishment_id;
         $branch = Branch::where('establishment_id', $est)->whereHas('cashRegisters', null, '>=', 2)->firstOrFail();
         [$this->mine, $this->sibling] = $branch->cashRegisters()->orderBy('id')->take(2)->get()->all();
@@ -41,7 +41,7 @@ class RegisterScopeTest extends TestCase
 
         $role = Role::create(['establishment_id' => $est, 'name' => 'كاشير مقيد', 'permissions' => ['sell', 'manage-cash', 'quote', 'request-invoice']]);
         $this->cashier = User::create([
-            'establishment_id' => $est, 'role_id' => $role->id, 'name' => 'كاشير مقيد', 'email' => 'scoped@sabeel.test',
+            'establishment_id' => $est, 'role_id' => $role->id, 'name' => 'كاشير مقيد', 'email' => 'scoped@lfeen.test',
             'password' => 'Scoped1234', 'is_active' => true, 'cash_register_ids' => [$this->mine->id],
         ]);
         $this->cashier->branches()->sync([$branch->id]);

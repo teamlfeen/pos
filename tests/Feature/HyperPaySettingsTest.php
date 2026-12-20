@@ -106,7 +106,7 @@ class HyperPaySettingsTest extends TestCase
 
     public function test_only_platform_admins_can_save_or_check(): void
     {
-        $owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->actingAs($owner)->put(route('admin.store-payments.hyperpay'), ['hp' => ['token' => 'x']])->assertRedirect();
         $this->actingAs($owner)->post(route('admin.store-payments.hyperpay.check'))->assertRedirect();
         $this->assertSame([], PlatformSetting::get('hyperpay'));

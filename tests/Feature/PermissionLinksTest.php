@@ -16,7 +16,7 @@ class PermissionLinksTest extends TestCase
     public function test_cashier_pages_have_no_links_to_reports(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->assertFalse($cashier->can('reports'));
         $customer = Party::where('establishment_id', $cashier->establishment_id)->where('is_customer', true)->first();
 
@@ -33,7 +33,7 @@ class PermissionLinksTest extends TestCase
         $links = collect(\App\Support\Alerts::for($cashier))->flatten()->filter(fn ($v) => is_string($v) && str_starts_with($v, 'http'));
         $this->assertFalse($links->contains(fn ($l) => str_contains($l, '/reports/')), $links->implode(' '));
 
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $this->actingAs($owner)->get('/')->assertOk()->assertSee(url('/reports/stock-planning'), false);
     }
 }

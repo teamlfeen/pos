@@ -71,7 +71,7 @@ class GymMemberProfileTest extends TestCase
         $m = $this->membership($p);
         $this->postJson(route('gym.scan'), ['code' => 'القحطاني الاختباري'])->assertOk()->assertJsonPath('matches.0.photo', $p->photoUrl())->assertJsonPath('matches.0.waiver', null);
         $this->get(route('gym.show', $m))->assertOk()->assertSee($p->photoUrl(), false)->assertSee(__('عميل محتمل'))->assertSee(__('سعودي'));
-        $other = User::where('email', 'admin@sabeel.test')->sole();
+        $other = User::where('email', 'admin@lfeen.test')->sole();
         $this->actingAs($other)->get($p->photoUrl())->assertNotFound();
 
         // حذف الصورة من التعديل، والجنسية غير المعروفة مرفوضة
@@ -86,7 +86,7 @@ class GymMemberProfileTest extends TestCase
 
     public function test_a_shop_keeps_the_customer_form_with_company_and_address(): void
     {
-        $shop = User::where('email', 'admin@sabeel.test')->sole();
+        $shop = User::where('email', 'admin@lfeen.test')->sole();
         $this->assertFalse(GymMemberships::club($shop->establishment));
         $this->actingAs($shop)->get(route('customers'))->assertOk()->assertSee('value="company"', false)->assertSee('primary[label]', false)->assertDontSee('name="nationality"', false);
     }

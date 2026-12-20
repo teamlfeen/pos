@@ -41,7 +41,7 @@ class BillingLfeenTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
         config(['lfeenpay.mode' => 'mock', 'lfeenpay.client_id' => null, 'lfeenpay.client_secret' => null, 'lfeenpay.scope' => null, 'lfeenpay.mock.confirm_seconds' => 3]);
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->plan = Plan::where('is_active', true)->get()->first(fn (Plan $p) => $p->price($p->cycles()[0]) > 0);
         // منشأة المنصة لدى محاكي لفين
         $this->merchant = 'mer_'.strtolower(str()->random(16));
@@ -126,7 +126,7 @@ class BillingLfeenTest extends TestCase
         $this->assertSame('failed', $p->fresh()->status);
         $this->assertNull($p->fresh()->subscription_payment_id);
 
-        $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->first();
+        $admin = PlatformAdmin::where('email', 'platform@lfeen.test')->first();
         $this->actingAs($admin, 'platform')->put('/admin/addons', ['prices' => ['hr' => ['monthly' => 49, 'yearly' => 490]]])->assertSessionHas('status');
         Once::flush();
         $addon = 'hr';

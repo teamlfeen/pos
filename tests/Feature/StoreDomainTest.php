@@ -29,7 +29,7 @@ class StoreDomainTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         config(['platform.domain_ip' => '203.0.113.10', 'platform.domain_cname' => 'edge.platform.test', 'platform.reserved_suffix' => 'platform.test']);
         StoreDomain::$resolver = fn (string $d) => match ($d) {
             'pos.mystore.test' => [['type' => 'A', 'ip' => '203.0.113.10']],

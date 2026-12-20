@@ -31,7 +31,7 @@ class AutoRemindersTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         Notification::fake();
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         Addons::enableFor($this->owner->establishment, 'rental');
         PlatformSetting::put('messaging', ['price' => ['sms' => 0.1, 'whatsapp' => 0.06, 'call' => 0.3], 'cost' => ['sms' => 0.04, 'whatsapp' => 0.03, 'call' => 0.2],
             'basic_daily' => 10, 'low_alert' => 5, 'packs' => [['amount' => 50, 'bonus' => 0]]]);

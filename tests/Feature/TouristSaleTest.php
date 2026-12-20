@@ -29,7 +29,7 @@ class TouristSaleTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'manager@sabeel.test')->first();
+        $this->owner = User::where('email', 'manager@lfeen.test')->first();
         $this->register = CashRegister::whereHas('openSession')->whereIn('branch_id', $this->owner->branchIds())->first();
         $est = $this->owner->establishment;
         $est->update(['vat_number' => $est->vat_number ?: '300000000000003', 'prices_include_vat' => true, 'addons' => ['tourist', 'promotions']]);

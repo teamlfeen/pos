@@ -25,7 +25,7 @@ class BranchGeoAddressTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->activity = Activity::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'بقالة العنوان', 'mode' => 'retail', 'kind' => 'grocery', 'is_active' => true]);
     }
 

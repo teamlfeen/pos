@@ -38,12 +38,12 @@ class PlatformServicesTest extends TestCase
         Cache::forever('lfeenpay:mock:m:'.$merchant, ['id' => $merchant, 'client' => config('lfeenpay.mock.client_id'), 'reference' => 'platform', 'status' => 'active',
             'capabilities' => array_fill_keys(['card', 'mada', 'apple_pay'], ['status' => 'active']), 'limits' => ['per_transaction' => 5_000_000], 'documents' => [], 'domains' => [], 'stale' => [], 'iban' => 'SA0380000000608010167519', 'legal_name' => 'Lfeen']);
         Settings::save(null, ['billing_merchant' => $merchant], [], true);
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
     }
 
     private function admin(): PlatformAdmin
     {
-        return PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        return PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
     }
 
     private function ads(): PlatformService
@@ -120,7 +120,7 @@ class PlatformServicesTest extends TestCase
         $cashier = User::where('establishment_id', $this->owner->establishment_id)->where('role', '!=', 'owner')->firstOrFail();
         $this->actingAs($cashier)->post(route('platform-services.store', $this->ads()), ['package' => $week->id, 'brief' => $this->brief()])->assertForbidden();
         // طلب منشأة أخرى لا يُفتح
-        $foreign = User::where('email', 'trial@sabeel.test')->firstOrFail();
+        $foreign = User::where('email', 'trial@lfeen.test')->firstOrFail();
         $this->actingAs($foreign)->get(route('platform-services.show', $order))->assertNotFound();
     }
 

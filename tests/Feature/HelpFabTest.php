@@ -21,7 +21,7 @@ class HelpFabTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
     }
 
     public function test_dashboard_pages_show_the_button_and_the_panel_loads_help_for_that_screen(): void
@@ -49,7 +49,7 @@ class HelpFabTest extends TestCase
         $this->get(route('me.help'))->assertOk()->assertDontSee(route('hr.index'), false);
 
         // الموظف بلا الإعدادات ولا المحاسبة لا يرى شرحها، ويرى ما يصل إليه
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->actingAs($cashier)->get(route('me.help'))->assertOk()->assertDontSee(route('accounting.home'), false);
         $this->assertTrue($topics($cashier)->every(fn ($t) => $t['url'] === null || $cashier->canRoute(\Illuminate\Support\Facades\Route::getRoutes()->match(request()->create($t['url']))->getName())));
     }
@@ -80,7 +80,7 @@ class HelpFabTest extends TestCase
 
     public function test_sections_follow_the_users_permissions_and_count_what_waits(): void
     {
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $panel = HelpPanel::for($cashier);
         $this->assertSame($cashier->canRoute('ai-assistants.index'), $panel['assistant'] !== null);
         $this->assertNotEmpty($panel['topics']);

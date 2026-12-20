@@ -52,12 +52,12 @@ class AddonPricingTest extends TestCase
 
     private function admin(): PlatformAdmin
     {
-        return PlatformAdmin::where('email', 'platform@sabeel.test')->first();
+        return PlatformAdmin::where('email', 'platform@lfeen.test')->first();
     }
 
     private function owner(): User
     {
-        return User::where('email', 'trial@sabeel.test')->first();
+        return User::where('email', 'trial@lfeen.test')->first();
     }
 
     private function price(string $key, array $p): void

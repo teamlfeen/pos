@@ -31,7 +31,7 @@ class StoreMarksTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
         Storage::fake('local');
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $register = CashRegister::whereHas('openSession')->firstOrFail();
         $this->store = OnlineStore::create(['establishment_id' => $this->owner->establishment_id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id,
             'slug' => 'marks-shop', 'name' => 'متجر الشارات', 'is_active' => true, 'pickup' => true]);
@@ -96,7 +96,7 @@ class StoreMarksTest extends TestCase
 
     public function test_store_of_another_business_is_refused(): void
     {
-        $other = User::where('email', 'restaurant@sabeel.test')->first() ?? $this->markTestSkipped('لا منشأة ثانية في البيانات');
+        $other = User::where('email', 'restaurant@lfeen.test')->first() ?? $this->markTestSkipped('لا منشأة ثانية في البيانات');
         $this->actingAs($other)->post(route('online-stores.badges.store', $this->store), ['title' => 'x'])->assertNotFound();
         $this->assertSame(0, StoreBadge::count());
     }

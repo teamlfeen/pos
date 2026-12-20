@@ -88,7 +88,7 @@ class MenuSlugTest extends TestCase
 
     public function test_another_merchant_cannot_change_the_slug(): void
     {
-        $stranger = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $stranger = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->actingAs($stranger)->put(route('menu-settings.link', $this->branch), ['menu_slug' => 'hijack'])->assertNotFound();
         $this->assertNull($this->branch->fresh()->menu_slug);
     }

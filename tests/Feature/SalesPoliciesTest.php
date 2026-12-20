@@ -33,8 +33,8 @@ class SalesPoliciesTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
-        $this->cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
+        $this->cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->register = CashRegister::whereHas('openSession')->first();
     }
 
@@ -89,7 +89,7 @@ class SalesPoliciesTest extends TestCase
             ->assertSee('data-policy="rounding"', false)->assertSee('data-policy="warranty"', false)->assertSee('data-policy="terms"', false)
             ->assertSee('data-policy="store"', false)->assertSee('كاشير');
         $this->actingAs($this->cashier)->get(route('sales-policies.index'))->assertForbidden();
-        $manager = User::where('email', 'manager@sabeel.test')->first();
+        $manager = User::where('email', 'manager@lfeen.test')->first();
         if ($manager->can('settings')) {
             $this->actingAs($manager)->put(route('sales-policies.update', 'discount'), ['discount_cap' => 5])->assertForbidden();
         }

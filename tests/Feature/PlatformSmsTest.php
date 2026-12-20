@@ -26,7 +26,7 @@ class PlatformSmsTest extends TestCase
 
     private function admin(): static
     {
-        return $this->actingAs(PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail(), 'platform');
+        return $this->actingAs(PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail(), 'platform');
     }
 
     public function test_admin_sets_madar_and_the_key_is_stored_encrypted_and_kept_when_left_empty(): void

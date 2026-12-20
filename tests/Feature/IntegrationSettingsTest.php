@@ -105,7 +105,7 @@ class IntegrationSettingsTest extends TestCase
     {
         Http::fake([self::BASE.'/api/v1/mfa/request?*' => Http::response(['transId' => 't-1', 'random' => '12'])]);
         Nafath::save('live', ['base_url' => self::BASE, 'app_id' => 'panel-id', 'app_key' => 'panel-key']);
-        $owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
 
         app(Nafath::class)->start($owner->establishment, $owner, '1000000008', null);
         Http::assertSent(fn (Request $r) => $r->header('APP-ID')[0] === 'panel-id' && $r->header('APP-KEY')[0] === 'panel-key');

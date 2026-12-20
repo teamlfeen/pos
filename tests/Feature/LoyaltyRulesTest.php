@@ -41,7 +41,7 @@ class LoyaltyRulesTest extends TestCase
         parent::setUp();
         Carbon::setTestNow(Carbon::parse('2026-12-11 10:00', config('app.display_timezone'))); // الجمعة
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::with('openSession')->whereHas('openSession')->first();
         $this->customer = Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'individual', 'name' => 'عميل القواعد', 'code' => 'C-LR', 'is_customer' => true]);
         [$this->a, $this->b] = Product::where('establishment_id', $this->owner->establishment_id)->where('type', 'stock')->where('track_batches', false)->where('track_serials', false)

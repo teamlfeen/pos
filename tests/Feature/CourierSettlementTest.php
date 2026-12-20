@@ -129,7 +129,7 @@ class CourierSettlementTest extends TestCase
         $this->assertSame([4, 2, 50.0, 1, 1], [$jed['total'], $jed['delivered'], $jed['first'], $jed['returned'], $jed['open']]);
 
         // كشف شركة أخرى لا يُفتح
-        $other = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $other = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->assertContains($this->actingAs($other)->get(route('courier.remittances.show', $r))->status(), [403, 404]);
     }
 }

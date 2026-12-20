@@ -20,7 +20,7 @@ class CustomThemeTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'manager@sabeel.test')->first();
+        $this->owner = User::where('email', 'manager@lfeen.test')->first();
     }
 
     private function payload(array $over = []): array
@@ -94,7 +94,7 @@ class CustomThemeTest extends TestCase
 
     public function test_requires_settings_permission(): void
     {
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->assertFalse($cashier->can('settings'));
         $this->actingAs($cashier)->get(route('appearance.index'))->assertForbidden();
         $this->actingAs($cashier)->put(route('appearance.update'), $this->payload())->assertForbidden();
@@ -117,16 +117,16 @@ class CustomThemeTest extends TestCase
         }
 
         // الكاشير في المنشأة نفسها يرى التخصيص
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->actingAs($cashier)->get(route('pos'))->assertSee('.marker-tas2724', false);
 
         // منشأة أخرى لا ترى شيئًا
-        $other = User::where('email', 'restaurant@sabeel.test')->first();
+        $other = User::where('email', 'restaurant@lfeen.test')->first();
         $this->assertNotSame($this->owner->establishment_id, $other->establishment_id);
         $this->actingAs($other)->get(route('dashboard'))->assertOk()->assertDontSee('est-custom-css', false)->assertDontSee('marker-tas2724', false);
 
         // لوحة المنصة لا يُحقن فيها
-        $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->first();
+        $admin = PlatformAdmin::where('email', 'platform@lfeen.test')->first();
         $this->actingAs($admin, 'platform')->get(route('admin.dashboard'))->assertOk()->assertDontSee('est-custom-css', false);
     }
 
@@ -203,7 +203,7 @@ class CustomThemeTest extends TestCase
             ->assertJsonStructure(['modes' => ['light' => ['surface', 'side_text', 'on_primary']], 'css', 'warnings']);
         $this->assertArrayNotHasKey('theme', $this->owner->establishment->fresh()->settings ?? []);
 
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->actingAs($cashier)->postJson(route('appearance.preview'), [])->assertForbidden();
     }
 

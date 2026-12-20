@@ -38,7 +38,7 @@ class WorkshopAppointmentsTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->est = $this->owner->establishment;
         $this->day = CarbonImmutable::now(Bookings::tz())->addDays(2)->toDateString();
         Bookings::save($this->est, array_merge(Bookings::settings($this->est), ['vehicles' => true, 'max_vehicles' => 3]));

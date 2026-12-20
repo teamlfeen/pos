@@ -25,7 +25,7 @@ class WorkOrderPrintTest extends TestCase
         parent::setUp();
         Storage::fake('local');
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->branch = $this->owner->branchIds()->first();
         Storage::disk('local')->put('logos/t.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='));
         $est = $this->owner->establishment;
@@ -100,7 +100,7 @@ class WorkOrderPrintTest extends TestCase
             ->assertDontSee('توقيع العميل')->assertDontSee('window.print()', false);
         $this->assertArrayNotHasKey('print', $this->owner->establishment->fresh()->settings['work_orders'] ?? []);
 
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->assertFalse($cashier->can('settings'));
         $wo->update(['branch_id' => $cashier->branchIds()->first()]);
         $this->actingAs($cashier)->get(route('work-orders.print', $wo).'?'.http_build_query($q))->assertOk()->assertDontSee('نص المعاينة')->assertSee('توقيع العميل');

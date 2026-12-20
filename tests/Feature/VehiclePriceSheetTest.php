@@ -41,7 +41,7 @@ class VehiclePriceSheetTest extends TestCase
         Storage::fake('local');
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->est = $this->owner->establishment;
         $this->est->update(['addons' => ['online_store', 'vehicles', 'deposits', 'serials'], 'prices_include_vat' => false]);
         $this->register = CashRegister::whereHas('openSession')->firstOrFail();
@@ -107,7 +107,7 @@ class VehiclePriceSheetTest extends TestCase
 
         // متغير ليس من السيارة، وسيارة منشأة أخرى
         $this->actingAs($this->owner)->get(route('vehicles.price-sheet', ['product' => $this->car, 'v' => $this->used->public_id]))->assertNotFound();
-        $other = User::where('email', '!=', 'admin@sabeel.test')->whereNotNull('establishment_id')->where('establishment_id', '!=', $this->est->id)->first();
+        $other = User::where('email', '!=', 'admin@lfeen.test')->whereNotNull('establishment_id')->where('establishment_id', '!=', $this->est->id)->first();
         if ($other) {
             $this->assertNotSame(200, $this->actingAs($other)->get(route('vehicles.price-sheet', ['product' => $this->car]))->status());
         }

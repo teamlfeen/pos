@@ -37,12 +37,12 @@ class MessageCreditsTest extends TestCase
 
     private function owner(): User
     {
-        return User::where('email', 'admin@sabeel.test')->first();
+        return User::where('email', 'admin@lfeen.test')->first();
     }
 
     private function admin(): PlatformAdmin
     {
-        return PlatformAdmin::where('email', 'platform@sabeel.test')->first();
+        return PlatformAdmin::where('email', 'platform@lfeen.test')->first();
     }
 
     private function pricing(array $over = []): void
@@ -163,7 +163,7 @@ class MessageCreditsTest extends TestCase
     {
         $this->pricing();
         $owner = $this->owner();
-        $this->actingAs(User::where('email', 'cashier@sabeel.test')->first())->get('/settings/message-credits')->assertForbidden();
+        $this->actingAs(User::where('email', 'cashier@lfeen.test')->first())->get('/settings/message-credits')->assertForbidden();
 
         $this->actingAs($owner)->get('/settings/message-credits')->assertOk()->assertSee('رصيد الرسائل')->assertSee('مجانية حتى 2 رسالة يوميًا');
         $this->put('/settings/message-credits/alert', ['low_alert' => '20'])->assertSessionHasNoErrors();
@@ -188,7 +188,7 @@ class MessageCreditsTest extends TestCase
     public function test_platform_sets_prices_and_grants_credit_with_a_reason(): void
     {
         // المتجر المسجّل من المنصة يبدأ برصيد ترحيبي
-        $trial = User::where('email', 'trial@sabeel.test')->first()->establishment;
+        $trial = User::where('email', 'trial@lfeen.test')->first()->establishment;
         $this->assertEqualsWithDelta(10, MessageCredits::balance($trial), 0.0001);
         $this->assertSame('رصيد ترحيبي', MessageCreditMove::where('establishment_id', $trial->id)->value('note'));
 

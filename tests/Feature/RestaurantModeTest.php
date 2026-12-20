@@ -137,7 +137,7 @@ class RestaurantModeTest extends TestCase
         $this->actingAs($this->owner)->get(route('dashboard'))->assertSee(route('kitchen.index'), false);
 
         // متجر التجزئة في السيدر (كل الإضافات مفعّلة) لا يتغير
-        $retail = User::where('email', 'admin@sabeel.test')->first();
+        $retail = User::where('email', 'admin@lfeen.test')->first();
         $reg = CashRegister::whereIn('branch_id', $retail->branchIds())->first();
         $this->actingAs($retail)->get(route('pos', ['register' => $reg->id]))->assertOk()->assertDontSee('rTablesDlg', false)->assertDontSee('إرسال للمطبخ');
         $this->actingAs($retail)->get(route('dashboard'))->assertDontSee(route('kitchen.index'), false);
@@ -189,7 +189,7 @@ class RestaurantModeTest extends TestCase
         $this->assertStringContainsString('id="rItemDlg"', $html);
         $this->assertStringContainsString('id="rLineMenu"', $html);
 
-        $retail = User::where('email', 'admin@sabeel.test')->first();
+        $retail = User::where('email', 'admin@lfeen.test')->first();
         $reg = CashRegister::whereIn('branch_id', $retail->branchIds())->first();
         $html = $this->actingAs($retail)->get(route('pos', ['register' => $reg->id]))->assertOk()
             ->assertDontSee('id="rCats"', false)->assertDontSee('pos-rest', false)->assertSee('const REST = false', false)->getContent();
@@ -339,7 +339,7 @@ class RestaurantModeTest extends TestCase
         // الطاهي لا يبيع ولا يفتح طلبات
         $this->actingAs($cook)->postJson(route('restaurant.orders.store'), ['cash_register_id' => $this->register->id, 'service' => 'takeaway', 'items' => [['product_id' => $this->burger->id, 'quantity' => 1]]])->assertForbidden();
         // منشأة أخرى لا ترى التذاكر
-        $other = User::where('email', 'admin@sabeel.test')->first();
+        $other = User::where('email', 'admin@lfeen.test')->first();
         $this->actingAs($other)->postJson($url)->assertNotFound();
     }
 
@@ -388,7 +388,7 @@ class RestaurantModeTest extends TestCase
 
     public function test_activity_categories_are_switched_on_and_off(): void
     {
-        $retail = User::where('email', 'admin@sabeel.test')->first();
+        $retail = User::where('email', 'admin@lfeen.test')->first();
         $est = $retail->establishment;
         $this->actingAs($retail)->get(route('structure'))->assertOk()->assertSee(route('manage.activity-mode', 'restaurant'), false)
             ->assertSee('+ نشاط فرعي في التجزئة')->assertDontSee('+ نشاط فرعي في المطاعم والمقاهي'); // الإضافة تحت الفئة المفعّلة فقط

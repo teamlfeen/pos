@@ -61,7 +61,7 @@ class PrivacyPagesTest extends TestCase
         $req = DataRequest::firstOrFail();
         $this->assertSame(['delete', 'new', 'متجر النخبة'], [$req->type, $req->status, $req->store_name]);
 
-        $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->first();
+        $admin = PlatformAdmin::where('email', 'platform@lfeen.test')->first();
         $this->actingAs($admin, 'platform')->get(route('admin.data-requests.index'))->assertOk()->assertSee('sara@example.com');
         $this->actingAs($admin, 'platform')->put(route('admin.data-requests.update', $req), ['status' => 'done', 'note' => 'حُذف الحساب'])->assertSessionHas('status');
         $this->assertNotNull($req->fresh()->handled_at);

@@ -41,7 +41,7 @@ class BranchMapLinkTest extends TestCase
 
     public function test_branch_dialog_saves_validates_and_normalizes_the_map_link(): void
     {
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $branch = Branch::where('establishment_id', $owner->establishment_id)->orderBy('id')->first();
         $form = fn (array $over) => array_merge(['code' => $branch->code, 'name' => $branch->name, 'is_active' => 1], $over);
 
@@ -58,14 +58,14 @@ class BranchMapLinkTest extends TestCase
     {
         // منيو فرع المطعم: الرابط المحفوظ بدل البحث بالعنوان، في أيقونة الموقع بين أيقونات التواصل
         // (منيو الطلب بلا شريط سفلي منذ TAS-3234، فلا زرّا «الاتجاهات» و«مشاركة الموقع» فيه)
-        $food = User::where('email', 'restaurant@sabeel.test')->first();
+        $food = User::where('email', 'restaurant@lfeen.test')->first();
         $fb = Branch::where('establishment_id', $food->establishment_id)->orderBy('id')->first();
         $fb->update(['map_url' => self::LINK]);
         $this->get(route('branch.menu', $fb->menu_token ?: tap($fb)->renewMenuToken()->menu_token))->assertOk()
             ->assertSee('href="'.self::LINK.'"', false)->assertSee('data-contact="map"', false);
 
         // المتجر الإلكتروني (استلام من الفرع): بلا رابط محفوظ يُبنى رابط بحث من العنوان، ومعه الرابط المحفوظ
-        $est = User::where('email', 'admin@sabeel.test')->first()->establishment;
+        $est = User::where('email', 'admin@lfeen.test')->first()->establishment;
         $est->forceFill(['addons' => null])->save();
         $store = OnlineStore::create(['establishment_id' => $est->id, 'branch_id' => $est->branches()->value('id'), 'location_id' => $est->locations()->value('locations.id'),
             'name' => 'متجر التجربة', 'slug' => 'map-shop', 'is_active' => true, 'pickup' => true])->load('branch');

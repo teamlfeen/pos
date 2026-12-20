@@ -57,7 +57,7 @@ use Illuminate\Support\Str;
  */
 class DemoAccounts
 {
-    public const DOMAIN = 'demo.sabeel.sa';
+    public const DOMAIN = 'demo.lfeen.com';
 
     /** رقم التواصل في المعرض التجريبي (طلب حسن): لا يُعرض رقم قد يكون لشخص حقيقي */
     public const NO_PHONE = '0000000000';

@@ -35,7 +35,7 @@ class McpDailyBriefTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
     }
 
     private function connect(User $user, string $template = 'full'): array
@@ -147,7 +147,7 @@ class McpDailyBriefTest extends TestCase
 
     public function test_two_merchants_each_see_only_their_own_day(): void
     {
-        $other = User::where('email', 'restaurant@sabeel.test')->firstOrFail();
+        $other = User::where('email', 'restaurant@lfeen.test')->firstOrFail();
         $this->assertNotSame($this->owner->establishment_id, $other->establishment_id);
         [$mine] = $this->connect($this->owner);
         [$theirs] = $this->connect($other);
@@ -223,7 +223,7 @@ class McpDailyBriefTest extends TestCase
         $this->assertNull($brief['priorities'][0]['tool']); // القراءة فقط: لا أداة تعديل لهذا الربط
 
         // تذكيرات منشأة أخرى لا تظهر ولا تُعدَّل
-        $other = User::where('email', 'restaurant@sabeel.test')->firstOrFail();
+        $other = User::where('email', 'restaurant@lfeen.test')->firstOrFail();
         $foreign = MerchantReminder::create(['establishment_id' => $other->establishment_id, 'title' => 'تذكير المطعم الخاص', 'due_at' => now()->subHour()]);
         $this->assertStringNotContainsString('تذكير المطعم الخاص', json_encode($this->brief($token), JSON_UNESCAPED_UNICODE));
         $this->setAccess($grant, ['dashboard' => 'write']);

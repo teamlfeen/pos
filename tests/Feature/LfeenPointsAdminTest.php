@@ -21,7 +21,7 @@ class LfeenPointsAdminTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $this->owner = PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
     }
 
     private function rules(array $over = []): array

@@ -39,7 +39,7 @@ class VehicleShowcaseTest extends TestCase
         Storage::fake('local');
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->est = $this->owner->establishment;
         $this->est->update(['addons' => ['online_store', 'vehicles'], 'prices_include_vat' => false]);
         $register = CashRegister::whereHas('openSession')->firstOrFail();

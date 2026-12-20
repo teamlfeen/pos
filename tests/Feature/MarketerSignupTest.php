@@ -29,7 +29,7 @@ class MarketerSignupTest extends TestCase
 
     private function admin(): PlatformAdmin
     {
-        return PlatformAdmin::where('email', 'platform@sabeel.test')->first();
+        return PlatformAdmin::where('email', 'platform@lfeen.test')->first();
     }
 
     private function join(array $over = []): Marketer
@@ -103,7 +103,7 @@ class MarketerSignupTest extends TestCase
         $m = $this->join();
         $this->get(route('marketer.ref', $m->code))->assertRedirect(route('signup'));
         $this->get(route('marketer.ref', $m->code));
-        $owner = User::where('email', 'trial@sabeel.test')->first();
+        $owner = User::where('email', 'trial@lfeen.test')->first();
         $est = $owner->establishment;
         $est->forceFill(['marketer_id' => $m->id, 'marketer_at' => now()])->save();
         MarketerCommission::create(['marketer_id' => $m->id, 'establishment_id' => $est->id, 'kind' => 'first', 'base' => 1500, 'discount' => 50, 'paid' => 1450, 'amount' => 100, 'status' => 'pending', 'available_at' => now()->addDays(30)]);
@@ -127,7 +127,7 @@ class MarketerSignupTest extends TestCase
 
     public function test_no_commission_on_own_store_by_email_or_cr_and_custom_rate(): void
     {
-        $owner = User::where('email', 'trial@sabeel.test')->first();
+        $owner = User::where('email', 'trial@lfeen.test')->first();
         $est = $owner->establishment;
         $est->forceFill(['cr_number' => '1010123456'])->save();
         $m = Marketer::create(['name' => 'Mona', 'phone' => '0555777000', 'email' => strtoupper($owner->email), 'code' => 'MONA1', 'status' => 'approved']);

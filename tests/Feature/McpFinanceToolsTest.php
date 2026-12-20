@@ -38,7 +38,7 @@ class McpFinanceToolsTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         MailService::$transport = new McpFakeTransport;
         Storage::fake('local');
     }
@@ -246,7 +246,7 @@ class McpFinanceToolsTest extends TestCase
     {
         [$token, $grant] = $this->connect('full');
         $this->assertTrue($this->tool($token, 'send_email', ['party' => $this->customer()->public_id, 'subject' => 'x', 'body' => 'y'])['error']); // لا بريد مربوط
-        MailAccount::create(['establishment_id' => $this->owner->establishment_id, 'provider' => 'custom', 'from_name' => 'متجر', 'from_address' => 'sales@sabeel.test', 'username' => 'sales@sabeel.test',
+        MailAccount::create(['establishment_id' => $this->owner->establishment_id, 'provider' => 'custom', 'from_name' => 'متجر', 'from_address' => 'sales@lfeen.test', 'username' => 'sales@lfeen.test',
             'secret' => 'x', 'smtp_host' => 'smtp.example.com', 'smtp_port' => 587, 'smtp_encryption' => 'tls', 'is_active' => true]);
         $party = $this->customer();
         $party->update(['email' => 'client@example.com']);

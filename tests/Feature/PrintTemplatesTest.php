@@ -26,7 +26,7 @@ class PrintTemplatesTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::whereHas('openSession')->first();
     }
 
@@ -57,7 +57,7 @@ class PrintTemplatesTest extends TestCase
         $this->get(route('print-templates.index'))->assertSee('إيصال مختصر');
 
         // صاحب صلاحية الإعدادات غير المالك يرى ولا يعدّل
-        $manager = User::where('email', 'manager@sabeel.test')->first();
+        $manager = User::where('email', 'manager@lfeen.test')->first();
         $this->actingAs($manager)->post(route('print-templates.store'), ['name' => 'x', 'format' => 'a4'])->assertForbidden();
     }
 

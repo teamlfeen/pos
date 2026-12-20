@@ -104,7 +104,7 @@ class ProductModifiersTest extends TestCase
         $this->actingAs($this->owner)->post(route('restaurant.modifiers.store'), ['name' => 'x', 'options' => [['name' => 'أ'], ['name' => 'أ']]])->assertSessionHasErrors('options');
 
         // منشأة أخرى لا تعدّل المجموعة
-        $other = User::where('email', 'admin@sabeel.test')->first();
+        $other = User::where('email', 'admin@lfeen.test')->first();
         $this->actingAs($other)->delete(route('restaurant.modifiers.destroy', $this->size))->assertNotFound();
         $this->actingAs($this->owner)->delete(route('restaurant.modifiers.destroy', $this->extras))->assertRedirect();
         $this->assertNull(ModifierGroup::find($this->extras->id));

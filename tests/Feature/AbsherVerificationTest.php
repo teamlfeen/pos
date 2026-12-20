@@ -44,7 +44,7 @@ class AbsherVerificationTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         Storage::fake('local');
         Cache::flush();
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->est = $this->owner->establishment;
         config(['nafath.mode' => 'off', 'absher.mode' => 'live', 'absher.base_url' => 'https://absher.test/', 'absher.endpoint' => 'AbsherOTPService',
             'absher.client_id' => 'lfeen-client', 'absher.client_authorization' => 'secret-auth', 'absher.template_id' => 'LFEEN-OTP-01', 'absher.cert_path' => null, 'absher.proxy' => null]);

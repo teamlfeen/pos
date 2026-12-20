@@ -24,7 +24,7 @@ class ExcelExportTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
     }
 
     /** يقرا ملف xlsx الراجع بنفس قارئ الاستيراد */
@@ -46,7 +46,7 @@ class ExcelExportTest extends TestCase
         DB::table('stock_levels')->update(['quantity' => 500]);
         $product = Product::where('type', 'stock')->whereDoesntHave('units')->first();
         foreach ([1, 2] as $qty) {
-            $this->actingAs(User::where('email', 'cashier@sabeel.test')->first())->postJson(route('pos.store'), [
+            $this->actingAs(User::where('email', 'cashier@lfeen.test')->first())->postJson(route('pos.store'), [
                 'cash_register_id' => CashRegister::whereHas('openSession')->first()->id,
                 'items' => [['product_id' => $product->id, 'quantity' => $qty]], 'payments' => [['method' => 'cash', 'amount' => 99999]],
             ])->assertCreated();

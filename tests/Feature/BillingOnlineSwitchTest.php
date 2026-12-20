@@ -26,7 +26,7 @@ class BillingOnlineSwitchTest extends TestCase
         config(['hyperpay.billing_online' => false]);
         $this->assertFalse(Billing::online());
         $this->assertSame([], app(Billing::class)->methods());
-        $owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->actingAs($owner)->get(route('subscription.show'))->assertOk()->assertSee('data-pay-off', false)->assertDontSee('طلب التجديد')->assertDontSee('data-bank-transfer', false);
         $this->actingAs($owner)->post(route('subscription.pay'), ['purpose' => 'subscription', 'method' => 'card'])->assertNotFound();
         $this->assertSame(['renewed' => 0, 'failed' => 0], app(Billing::class)->renewDue());

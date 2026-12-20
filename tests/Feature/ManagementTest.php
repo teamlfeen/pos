@@ -26,7 +26,7 @@ class ManagementTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
     }
 
     public function test_cash_account_belongs_to_a_branch_and_others_are_private_or_shared(): void
@@ -131,7 +131,7 @@ class ManagementTest extends TestCase
 
     public function test_cashier_cannot_manage_structure(): void
     {
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->actingAs($cashier)->post(route('manage.store', 'branch'), ['code' => 'X', 'name' => 'x'])->assertForbidden();
         $this->actingAs($cashier)->post(route('products.store'), ['name' => 'x'])->assertForbidden();
     }
@@ -185,10 +185,10 @@ class ManagementTest extends TestCase
 
         $branch = Branch::first();
         $this->post(route('users.store'), [
-            'name' => 'سالم', 'email' => 'salem@sabeel.test', 'password' => 'Salem1234',
+            'name' => 'سالم', 'email' => 'salem@lfeen.test', 'password' => 'Salem1234',
             'role_id' => $role->id, 'branches' => [$branch->id], 'is_active' => 1,
         ])->assertSessionHasNoErrors();
-        $salem = User::where('email', 'salem@sabeel.test')->firstOrFail();
+        $salem = User::where('email', 'salem@lfeen.test')->firstOrFail();
         $this->assertTrue($salem->can('stock'));
         $this->assertFalse($salem->can('sell'));
         $this->assertSame([$branch->id], $salem->branchIds()->all());
@@ -197,7 +197,7 @@ class ManagementTest extends TestCase
         $this->actingAs($salem)->get(route('users.index'))->assertForbidden();
 
         // إيقاف المستخدم يمنع صلاحياته
-        $this->actingAs($this->owner)->put(route('users.update', $salem), ['name' => 'سالم', 'email' => 'salem@sabeel.test', 'role_id' => $role->id, 'branches' => [$branch->id], 'is_active' => 0])->assertSessionHasNoErrors();
+        $this->actingAs($this->owner)->put(route('users.update', $salem), ['name' => 'سالم', 'email' => 'salem@lfeen.test', 'role_id' => $role->id, 'branches' => [$branch->id], 'is_active' => 0])->assertSessionHasNoErrors();
         $this->assertFalse($salem->fresh()->can('stock'));
         $this->actingAs($this->owner)->get(route('users.index'))->assertOk()->assertSee('مشرف مستودع');
     }
@@ -218,10 +218,10 @@ class ManagementTest extends TestCase
         $role = \App\Models\Role::where(['establishment_id' => $this->owner->establishment_id, 'name' => 'كاشير'])->first();
         $this->actingAs($this->owner)->get(route('users.index'))->assertOk()->assertSee('name="cash_register_ids[]"', false);
         $this->actingAs($this->owner)->post(route('users.store'), [
-            'name' => 'كاشير الصندوق', 'email' => 'bound@sabeel.test', 'password' => 'Bound1234', 'role_id' => $role->id,
+            'name' => 'كاشير الصندوق', 'email' => 'bound@lfeen.test', 'password' => 'Bound1234', 'role_id' => $role->id,
             'branches' => [$branch->id], 'cash_register_ids' => [$r1->id], 'is_active' => 1,
         ])->assertSessionHasNoErrors();
-        $u = User::where('email', 'bound@sabeel.test')->first();
+        $u = User::where('email', 'bound@lfeen.test')->first();
         $this->assertSame([$r1->id], $u->cash_register_ids);
         $this->assertTrue($u->canUseRegister($r1));
         $this->assertFalse($u->canUseRegister($r2));

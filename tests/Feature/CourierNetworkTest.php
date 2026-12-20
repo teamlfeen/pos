@@ -83,7 +83,7 @@ class CourierNetworkTest extends TestCase
         $this->assertArrayHasKey('logistics', ActivityCatalog::sectors('courier'));
         $this->assertSame('courier', ActivityCatalog::modeOf('lockers'));
 
-        $retail = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $retail = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->assertFalse(ServicePoint::where('establishment_id', $retail->establishment_id)->exists());
     }
 
@@ -149,7 +149,7 @@ class CourierNetworkTest extends TestCase
         $this->assertSame('صيدلية النهدي', $p->operator);
 
         // منشأة أخرى لا ترى نقاط غيرها
-        $other = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $other = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $this->actingAs($other)->put(route('courier.network.update', $p), $base + ['type' => 'point'])->assertNotFound();
     }
 
@@ -229,12 +229,12 @@ class CourierNetworkTest extends TestCase
     {
         Notification::fake();
         $this->withoutMiddleware(ThrottleRequests::class);
-        $retail = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $retail = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $act = Activity::where(['establishment_id' => $retail->establishment_id, 'is_primary' => true])->firstOrFail();
         $this->actingAs($retail)->from(route('structure'))->post(route('activity-access.change'), ['type' => 'change', 'activity_id' => $act->id, 'kind' => 'last_mile', 'reason' => 'صرنا شركة توصيل'])
             ->assertSessionHasNoErrors();
         $req = SectorRequest::where(['establishment_id' => $retail->establishment_id, 'type' => 'change'])->firstOrFail();
-        $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $admin = PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
         $this->actingAs($admin, 'platform')->from(route('admin.stores.show', $req->establishment_id))
             ->post(route('admin.sector-requests.decide', $req), ['action' => 'approve'])->assertSessionHasNoErrors();
 

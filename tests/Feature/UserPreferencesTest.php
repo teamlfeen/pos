@@ -27,7 +27,7 @@ class UserPreferencesTest extends TestCase
     public function test_page_saves_only_changes_and_applies_them_to_the_layout(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
 
         $this->actingAs($owner)->get(route('dashboard'))->assertOk()->assertSee(route('preferences'), false);
         $this->get(route('preferences'))->assertOk()->assertSee('pref-nav', false)->assertSee('name="nav_expand" value="hover" class="sr-only" required checked', false);
@@ -62,7 +62,7 @@ class UserPreferencesTest extends TestCase
     public function test_header_buttons_save_theme_and_sidebar_quickly(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
 
         $this->actingAs($cashier)->postJson(route('me.preferences'), ['theme' => 'dark'])->assertNoContent();
         $this->postJson(route('me.preferences'), ['nav_collapsed' => true])->assertNoContent();
@@ -79,7 +79,7 @@ class UserPreferencesTest extends TestCase
     public function test_choosing_system_after_dark_is_not_overridden_by_the_browser_copy(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $this->assertFalse(UserPrefs::themeSet($owner), 'مستخدم لم يختر بعد: يُنقل اختيار متصفحه القديم مرة');
         $this->actingAs($owner)->get(route('dashboard'))->assertOk()->assertSee('"theme_set":false', false);
 
@@ -96,7 +96,7 @@ class UserPreferencesTest extends TestCase
     public function test_pos_follows_user_preference_over_register_setting(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $this->actingAs($owner);
 
         // الافتراضي: القائمة تُطوى في نقطة البيع ولا تُطوى في غيرها
@@ -112,7 +112,7 @@ class UserPreferencesTest extends TestCase
     public function test_bell_hides_chosen_groups(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $alerts = [['key' => 'low_stock', 'level' => 'info'], ['key' => 'orders_late', 'level' => 'bad'], ['key' => 'leaves', 'level' => 'info']];
 
         $this->assertCount(3, UserPrefs::bellAlerts($owner, $alerts));
@@ -123,19 +123,19 @@ class UserPreferencesTest extends TestCase
     public function test_login_opens_the_chosen_home_page_unless_another_page_was_requested(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         UserPrefs::save($owner, ['home' => 'invoices.index']);
         $this->assertArrayHasKey('pos', UserPrefs::homes($owner));
 
-        $this->post(route('login'), ['email' => 'admin@sabeel.test', 'password' => 'Admin@123'])->assertRedirect(route('invoices.index'));
+        $this->post(route('login'), ['email' => 'admin@lfeen.test', 'password' => 'Admin@123'])->assertRedirect(route('invoices.index'));
         auth()->logout();
 
         // من الجذر: يُعامل كطلب الصفحة الافتراضية
-        $this->withSession(['url.intended' => route('dashboard')])->post(route('login'), ['email' => 'admin@sabeel.test', 'password' => 'Admin@123'])->assertRedirect(route('invoices.index'));
+        $this->withSession(['url.intended' => route('dashboard')])->post(route('login'), ['email' => 'admin@lfeen.test', 'password' => 'Admin@123'])->assertRedirect(route('invoices.index'));
         auth()->logout();
 
         // صفحة محددة طُلبت قبل الدخول: يعود إليها
         $this->get(route('products'));
-        $this->post(route('login'), ['email' => 'admin@sabeel.test', 'password' => 'Admin@123'])->assertRedirect(route('products'));
+        $this->post(route('login'), ['email' => 'admin@lfeen.test', 'password' => 'Admin@123'])->assertRedirect(route('products'));
     }
 }

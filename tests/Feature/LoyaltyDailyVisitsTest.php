@@ -36,7 +36,7 @@ class LoyaltyDailyVisitsTest extends TestCase
         Carbon::setTestNow(Carbon::parse('2026-11-25 10:00', config('app.display_timezone')));
         $this->seed(DatabaseSeeder::class);
         DB::table('promotions')->delete();
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::with('openSession')->whereHas('openSession')->first();
         $this->customer = Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'individual', 'name' => 'عميل المقهى', 'is_customer' => true]);
         [$this->coffee, $this->cake] = Product::where('type', 'stock')->where('track_batches', false)->whereDoesntHave('units')->whereDoesntHave('branchPrices')->take(2)->get()->all();

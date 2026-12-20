@@ -19,7 +19,7 @@ class InvoiceShareTest extends TestCase
     public function test_share_message_uses_brand_and_branch_and_the_pdf_is_attached_not_linked(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $owner->establishment->update(['brand_name' => 'في آي بي']);
         $register = CashRegister::whereHas('openSession')->first();
         $product = Product::where('type', 'stock')->where('track_batches', false)->where('track_serials', false)->first();

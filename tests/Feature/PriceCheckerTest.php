@@ -28,7 +28,7 @@ class PriceCheckerTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $est = $this->owner->establishment;
         $est->update(['addons' => array_values(array_unique([...Addons::enabled($est), 'price_checker']))]);
         $this->branch = Branch::where('establishment_id', $est->id)->orderBy('id')->firstOrFail();

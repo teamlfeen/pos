@@ -26,7 +26,7 @@ class WorkOrderDeviceIntakeApiTest extends TestCase
         parent::setUp();
         Storage::fake('local');
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->branch = $this->owner->branchIds()->first();
         Sanctum::actingAs($this->owner);
     }

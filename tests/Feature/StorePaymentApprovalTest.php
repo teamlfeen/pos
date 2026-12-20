@@ -39,7 +39,7 @@ class StorePaymentApprovalTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
         config(['hyperpay.mode' => 'simulator', 'hyperpay.token' => null, 'hyperpay.entities' => ['mada' => null, 'card' => null, 'applepay' => null]]);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $register = CashRegister::whereHas('openSession')->firstOrFail();
         $this->store = OnlineStore::create(['require_login' => false, 'establishment_id' => $this->owner->establishment_id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id,
             'slug' => 'approve-shop', 'name' => 'متجر الاعتماد', 'is_active' => true, 'pickup' => true, 'delivery' => true,
@@ -202,7 +202,7 @@ class StorePaymentApprovalTest extends TestCase
         $this->owner->forceFill(['email' => ''])->saveQuietly();
         $this->actingAs($this->owner->fresh())->get(route('online-stores.payments', $this->store))->assertOk()
             ->assertSee('بريد المالك')->assertSee('data-approval-next', false)->assertSee(route('me.account'), false)->assertSee('أكمل التفعيل');
-        $this->owner->forceFill(['email' => 'admin@sabeel.test'])->saveQuietly();
+        $this->owner->forceFill(['email' => 'admin@lfeen.test'])->saveQuietly();
 
         // اعتمدت المنصة الحساب: يبقى التسجيل لدى لفين (آليًا)، ثم تفعيلها
         StorePayoutAccount::query()->update(['status' => 'approved']);

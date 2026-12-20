@@ -35,7 +35,7 @@ class SerialNumbersTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::with('openSession')->whereHas('openSession')->first();
         $this->supplier = Party::where('establishment_id', $this->owner->establishment_id)->where('is_supplier', true)->first();
         $this->actingAs($this->owner)->post(route('products.store'), [
@@ -125,7 +125,7 @@ class SerialNumbersTest extends TestCase
             ->assertSee(route('purchases.show', $p), false)->assertSee(route('invoices.show', $inv), false);
 
         // الكاشير يرى رقم فاتورة الشراء بلا رابط (صفحتها 403 له)، ورابط فاتورة البيع يبقى
-        $cashier = User::where('email', 'cashier@sabeel.test')->firstOrFail();
+        $cashier = User::where('email', 'cashier@lfeen.test')->firstOrFail();
         $this->assertFalse($cashier->can('purchase'));
         $this->actingAs($cashier)->get(route('serials.show', ['serial' => 'K1']))->assertOk()
             ->assertSee($p->number)->assertDontSee(route('purchases.show', $p), false)->assertSee(route('invoices.show', $inv), false);

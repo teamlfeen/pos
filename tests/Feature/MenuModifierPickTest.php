@@ -40,7 +40,7 @@ class MenuModifierPickTest extends TestCase
     public function test_pos_modifier_dialog_follows_the_menu_rule(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $register = CashRegister::whereHas('openSession')->whereIn('branch_id', $owner->branchIds())->firstOrFail();
 
         $this->actingAs($owner)->get(route('pos', ['register' => $register->id]))->assertOk()

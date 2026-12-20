@@ -21,7 +21,7 @@ class InvoiceA4Test extends TestCase
     private function sell(?Party $party): Invoice
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $register = CashRegister::whereHas('openSession')->first();
         $product = Product::where('type', 'stock')->where('track_batches', false)->where('track_serials', false)->first();
         DB::table('stock_levels')->where(['location_id' => $register->location_id, 'product_id' => $product->id])->update(['quantity' => 50]);
@@ -80,7 +80,7 @@ class InvoiceA4Test extends TestCase
     public function test_owner_sets_closing_message_and_terms_printed_on_front_back_and_thermal(): void
     {
         $invoice = $this->sell(null);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
 
         $this->actingAs($owner)->put(route('manage.invoice-settings'), [
             'closing' => 'نسعد بخدمتكم دائمًا', 'position' => 'front', 'thermal' => 1,
@@ -114,7 +114,7 @@ class InvoiceA4Test extends TestCase
     public function test_only_owner_can_change_invoice_terms(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $other = User::where('email', '!=', 'admin@sabeel.test')->get()->first(fn ($u) => ! $u->isOwner() && $u->can('settings')) ?? User::where('email', '!=', 'admin@sabeel.test')->get()->first(fn ($u) => ! $u->isOwner());
+        $other = User::where('email', '!=', 'admin@lfeen.test')->get()->first(fn ($u) => ! $u->isOwner() && $u->can('settings')) ?? User::where('email', '!=', 'admin@lfeen.test')->get()->first(fn ($u) => ! $u->isOwner());
         $this->assertFalse($other->isOwner());
         $this->actingAs($other)->put(route('manage.invoice-settings'), ['position' => 'front'])->assertForbidden();
     }

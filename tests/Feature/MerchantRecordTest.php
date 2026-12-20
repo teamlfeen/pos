@@ -34,7 +34,7 @@ class MerchantRecordTest extends TestCase
             'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'plan' => Plan::SINGLE, 'cycle' => 'monthly', 'terms' => '1', 'business_mode' => 'restaurant',
         ]);
         $this->owner = User::where('email', 'record@food.test')->firstOrFail();
-        $this->admin = PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $this->admin = PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
         auth()->logout();
     }
 

@@ -17,7 +17,7 @@ class InstallableAppTest extends TestCase
     {
         $this->seed(DatabaseSeeder::class);
 
-        return User::where('email', 'admin@sabeel.test')->firstOrFail();
+        return User::where('email', 'admin@lfeen.test')->firstOrFail();
     }
 
     public function test_the_manifest_opens_the_dashboard_standalone_with_the_platform_name_and_real_icons(): void

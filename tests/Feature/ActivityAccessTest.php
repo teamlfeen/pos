@@ -33,12 +33,12 @@ class ActivityAccessTest extends TestCase
         \App\Platform\ActivityAccess::saveDefaults(false, [], false); // تعديل النشاط المباشر؛ القفل بطلب في ActivityChangesTest (TAS-3141)
         $this->withoutMiddleware(ThrottleRequests::class);
         Notification::fake();
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
     }
 
     private function admin(): PlatformAdmin
     {
-        return PlatformAdmin::where('email', 'platform@sabeel.test')->first();
+        return PlatformAdmin::where('email', 'platform@lfeen.test')->first();
     }
 
     private function est(): Establishment
@@ -141,7 +141,7 @@ class ActivityAccessTest extends TestCase
         $this->actingAs($this->owner)->post(route('activity-access.request'), ['sector' => 'food'])->assertSessionHasErrors('sector');
         $this->actingAs($this->owner)->post(route('activity-access.request'), ['sector' => 'automotive', 'reason' => 'أضفنا قطع الغيار إلى السجل'])->assertSessionHasNoErrors();
         $this->actingAs($this->owner)->post(route('activity-access.request'), ['sector' => 'automotive'])->assertSessionHasErrors('sector');
-        $this->actingAs(User::where('email', 'cashier@sabeel.test')->first())->post(route('activity-access.request'), ['sector' => 'electronics'])->assertForbidden();
+        $this->actingAs(User::where('email', 'cashier@lfeen.test')->first())->post(route('activity-access.request'), ['sector' => 'electronics'])->assertForbidden();
         Notification::assertSentTo($this->admin(), PlatformEvent::class);
 
         $req = SectorRequest::where('establishment_id', $est->id)->sole();

@@ -22,7 +22,7 @@ class PlatformAdminDesignTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->admin = PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $this->admin = PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
     }
 
     public function test_every_page_has_the_grouped_sidebar_with_lfeen_branding(): void
@@ -64,7 +64,7 @@ class PlatformAdminDesignTest extends TestCase
 
     public function test_overview_shows_kpis_revenue_months_and_recent_activity(): void
     {
-        $est = User::where('email', 'admin@sabeel.test')->firstOrFail()->establishment;
+        $est = User::where('email', 'admin@lfeen.test')->firstOrFail()->establishment;
         SubscriptionPayment::create(['establishment_id' => $est->id, 'plan_id' => $est->subscription->plan_id, 'cycle' => 'monthly', 'amount' => 321.5, 'period_from' => now(), 'period_to' => now()->addMonth()]);
 
         $this->actingAs($this->admin, 'platform')->get(route('admin.dashboard'))->assertOk()

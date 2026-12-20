@@ -31,7 +31,7 @@ class McpServerTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->store = OnlineStore::where('establishment_id', $this->owner->establishment_id)->first()
             ?? OnlineStore::create(['establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->owner->establishment->branches()->value('id'),
                 'location_id' => Location::value('id'), 'slug' => 'mcp-shop', 'name' => 'متجر', 'is_active' => true, 'pickup' => true]);
@@ -103,7 +103,7 @@ class McpServerTest extends TestCase
         $this->actingAs($this->owner)->get('/oauth/authorize?'.http_build_query(['client_id' => $client, 'redirect_uri' => 'https://evil.example/cb', 'code_challenge' => str_repeat('a', 43), 'code_challenge_method' => 'S256']))
             ->assertStatus(400)->assertSee('غير صالح');
         // الكاشير بلا صلاحية الإعدادات لا يربط
-        $this->actingAs(User::where('email', 'cashier@sabeel.test')->first())->get('/oauth/authorize?'.http_build_query(['client_id' => $client, 'redirect_uri' => self::REDIRECT, 'code_challenge' => str_repeat('a', 43), 'code_challenge_method' => 'S256']))->assertForbidden();
+        $this->actingAs(User::where('email', 'cashier@lfeen.test')->first())->get('/oauth/authorize?'.http_build_query(['client_id' => $client, 'redirect_uri' => self::REDIRECT, 'code_challenge' => str_repeat('a', 43), 'code_challenge_method' => 'S256']))->assertForbidden();
     }
 
     public function test_the_assistant_has_one_name_set_in_config_for_the_connection_the_instructions_and_the_page(): void
@@ -117,7 +117,7 @@ class McpServerTest extends TestCase
         $this->assertStringStartsWith('أنت «سند»، مساعد التاجر', $init->json('result.instructions'));
         $this->assertStringContainsString('daily_brief', $init->json('result.instructions'));
         $this->assertStringContainsString('explain', $init->json('result.instructions'));
-        $this->actingAs(User::where('email', 'admin@sabeel.test')->first())->get(route('ai-assistants.index'))->assertOk()->assertSee('«سند» مساعدك', false);
+        $this->actingAs(User::where('email', 'admin@lfeen.test')->first())->get(route('ai-assistants.index'))->assertOk()->assertSee('«سند» مساعدك', false);
     }
 
     public function test_protocol_and_tools_follow_the_chosen_scopes(): void

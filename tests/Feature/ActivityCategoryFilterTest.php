@@ -38,7 +38,7 @@ class ActivityCategoryFilterTest extends TestCase
             $this->assertNotEmpty(ActivityCatalog::sectors($mode));
         }
 
-        $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $admin = PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
         $this->actingAs($admin, 'platform')->get(route('admin.stores.index'))->assertOk()
             ->assertSee('data-picker="activity" data-picker-groups="1"', false);
     }

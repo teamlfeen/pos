@@ -53,7 +53,7 @@ class CourierMerchantTest extends TestCase
         $this->party = Party::create(['establishment_id' => $this->courier->establishment_id, 'kind' => 'company', 'name' => 'متجر الورد', 'phone' => '0551110000', 'is_customer' => true]);
 
         // التاجر: المتجر التجريبي بإضافة الشحن
-        $this->merchant = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->merchant = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $register = CashRegister::whereHas('openSession')->firstOrFail();
         $this->store = OnlineStore::create(['require_login' => false, 'establishment_id' => $this->merchant->establishment_id, 'branch_id' => $register->branch_id,
             'location_id' => $register->location_id, 'slug' => 'ward-shop', 'name' => 'متجر الورد', 'is_active' => true, 'pickup' => true, 'delivery' => true]);

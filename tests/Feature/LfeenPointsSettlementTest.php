@@ -39,7 +39,7 @@ class LfeenPointsSettlementTest extends TestCase
         parent::setUp();
         Carbon::setTestNow(Carbon::parse('2026-12-11 10:00', config('app.display_timezone')));
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::with('openSession')->whereHas('openSession')->first();
         $this->customer = Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'individual', 'name' => 'عميل لفين', 'code' => 'C-LP', 'phone' => '0555000111', 'is_customer' => true]);
         $account = CustomerAccount::create(['phone' => '0555000111', 'name' => 'عميل لفين']);
@@ -102,7 +102,7 @@ class LfeenPointsSettlementTest extends TestCase
         $this->assertSame(1, LfeenPointTransaction::whereNull('lfeen_settlement_id')->where('type', 'earn')->count());
 
         // إدارة لفين تسجّل الدفع: يُصفّى 2113 بالصافي مقابل حساب المتجر، والفحص يبقى سليمًا
-        $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $admin = PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
         $this->actingAs($admin, 'platform')->get(route('admin.lfeen-points.index'))->assertOk()->assertSee($s->number)->assertSee('data-lfeen-settlement-pay', false);
         $this->actingAs($admin, 'platform')->post(route('admin.lfeen-points.pay', $s), ['reference' => 'TRX-991'])->assertRedirect()->assertSessionHas('status');
         $s->refresh();

@@ -43,7 +43,7 @@ class PlatformShippingTest extends TestCase
         $this->withoutMiddleware(ThrottleRequests::class);
         Http::preventStrayRequests();
         Storage::fake('local');
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $register = CashRegister::whereHas('openSession')->firstOrFail();
         $this->store = OnlineStore::create(['require_login' => false, 'establishment_id' => $this->owner->establishment_id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id,
             'slug' => 'sabeel-ship', 'name' => 'متجر الشحن', 'is_active' => true, 'pickup' => true, 'delivery' => true]);
@@ -97,7 +97,7 @@ class PlatformShippingTest extends TestCase
 
     public function test_platform_admin_saves_encrypted_torod_keys_and_checks_connection(): void
     {
-        $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $admin = PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
         $this->actingAs($admin, 'platform')->get(route('admin.shipping.edit'))->assertOk()->assertSee('حساب طرود للمنصة')->assertSee('بلا مفاتيح');
         $this->put(route('admin.shipping.update'), ['client_id' => '', 'client_secret' => ''])->assertSessionHasErrors(['client_id', 'client_secret']);
         $this->put(route('admin.shipping.update'), ['client_id' => 'plat-id', 'client_secret' => 'plat-sec', 'test_mode' => 1, 'active' => 1])->assertSessionHasNoErrors();
@@ -190,7 +190,7 @@ class PlatformShippingTest extends TestCase
         $err = $this->quote($c, 'جدة')->json('couriers.'.$c->id.'.error');
         $this->assertSame(__('تعذّر جلب أسعار الشحن الآن — حاول بعد قليل.'), $err);
         $this->assertNotEmpty(PlatformTorod::settings()['wallet_empty_at']);
-        $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $admin = PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
         $this->actingAs($admin, 'platform')->get(route('admin.shipping.edit'))->assertOk()->assertSee('data-torod-wallet', false)->assertSee('الرصيد نفد');
 
         // بعد شحن المحفظة: أول سعر ناجح يزيل التنبيه
@@ -236,7 +236,7 @@ class PlatformShippingTest extends TestCase
         $this->assertEquals(0, StorePayments::balances($this->owner->establishment_id)['available']);
         $this->assertSame(2, StoreWalletEntry::where('online_order_id', $order->id)->where('kind', 'ship_void')->count());
 
-        $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $admin = PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
         $this->actingAs($admin, 'platform')->get(route('admin.shipping.edit'))->assertOk()->assertSee('تكلفة شحنة')->assertSee($order->number)->assertSee('متجر الشحن');
     }
 
@@ -271,7 +271,7 @@ class PlatformShippingTest extends TestCase
         $ids = fn () => $this->store->fresh()->carriers()->pluck('id')->all();
         $this->assertEqualsCanonicalizing([$sabeel->id, $own->id], $ids());
 
-        $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $admin = PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
         $this->actingAs($admin, 'platform')->get(route('admin.shipping.edit'))->assertOk()->assertSee('تكامل طرود (حساب المتجر)')->assertSee('شحن لفين (حساب المنصة)');
 
         // إيقاف تكامل المتجر وحده: يختفي من إتمام الطلب، ويبقى إيقافه بعد أن يحفظ المتجر إعداده

@@ -22,7 +22,7 @@ class ActivityPrimaryTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         \App\Platform\ActivityAccess::saveDefaults(false, [], false); // تعديل النشاط المباشر؛ القفل بطلب في ActivityChangesTest (TAS-3141)
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
     }
 
     private function acts()
