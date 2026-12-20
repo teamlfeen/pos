@@ -315,6 +315,60 @@ class McpRecordToolsTest extends TestCase
         $this->assertTrue($this->tool($token, 'update_quotation', ['quotation' => $q->number, 'action' => 'fly'])['error']);
     }
 
+    public function test_dry_run_and_submit_reject_what_would_fail_on_approval(): void
+    {
+        [$token] = $this->connect('full');
+        $p = $this->stocked();
+        $from = $this->location();
+        $to = Location::whereIn('branch_id', $this->owner->branchIds())->where('is_active', true)->whereKeyNot($from->id)->orderBy('id')->first()
+            ?? Location::create(['branch_id' => $from->branch_id, 'name' => 'مستودع التحويل', 'is_active' => true]);
+        DB::table('stock_levels')->updateOrInsert(['location_id' => $from->id, 'product_id' => $p->id], ['quantity' => 17]);
+        DB::table('stock_levels')->updateOrInsert(['location_id' => $to->id, 'product_id' => $p->id], ['quantity' => 0]);
+        $changes = McpChange::count();
+
+        // كمية أكبر من الرصيد: ترفضها المعاينة والإرسال، ولا يُنشأ تعديل ينتظر الموافقة
+        $big = ['from_location' => $from->public_id, 'to_location' => $to->public_id, 'items' => [['product' => $p->public_id, 'quantity' => 500]]];
+        $this->assertTrue($this->tool($token, 'transfer_stock', $big + ['dry_run' => true])['error']);
+        $this->assertTrue($this->tool($token, 'transfer_stock', $big)['error']);
+        $this->assertEquals(17, $this->level($from, $p));
+        $this->assertSame(0, StockTransfer::count());
+        $this->assertSame($changes, McpChange::count());
+
+        $customer = Party::where('establishment_id', $this->owner->establishment_id)->where('is_customer', true)->firstOrFail();
+        $this->ok($token, 'save_quotation', ['customer' => $customer->code, 'items' => [['product' => $p->public_id, 'quantity' => 2, 'price' => 10]], 'valid_until' => now()->addDays(7)->toDateString()]);
+        $q = Quotation::latest('id')->firstOrFail();
+        $changes = McpChange::count();
+
+        // أمر البيع يحفظ موعد التسليم، والتأكيد من موقع بلا رصيد يُرفض قبل الموافقة
+        $this->ok($token, 'update_quotation', ['quotation' => $q->number, 'action' => 'order', 'delivery_on' => now()->addDays(8)->toDateString()]);
+        $this->assertSame(now()->addDays(8)->toDateString(), $q->fresh()->delivery_on?->toDateString());
+        $changes = McpChange::count();
+        $this->assertTrue($this->tool($token, 'update_quotation', ['quotation' => $q->number, 'action' => 'confirm', 'location' => $to->public_id, 'dry_run' => true])['error']);
+        $this->assertTrue($this->tool($token, 'update_quotation', ['quotation' => $q->number, 'action' => 'confirm', 'location' => $to->public_id])['error']);
+        $this->assertSame('order_draft', $q->fresh()->status);
+        $this->assertSame($changes, McpChange::count());
+
+        // عرض ملغى لا يُرسل
+        $this->ok($token, 'update_quotation', ['quotation' => $q->number, 'action' => 'cancel', 'reason' => 'اختبار']);
+        $changes = McpChange::count();
+        $this->assertTrue($this->tool($token, 'update_quotation', ['quotation' => $q->number, 'action' => 'send', 'dry_run' => true])['error']);
+        $this->assertTrue($this->tool($token, 'update_quotation', ['quotation' => $q->number, 'action' => 'send'])['error']);
+        $this->assertSame($changes, McpChange::count());
+        $this->assertSame('cancelled', $q->fresh()->status);
+    }
+
+    public function test_list_purchases_shows_the_received_purchase_with_its_supplier(): void
+    {
+        [$token] = $this->connect('full');
+        $supplier = Party::where('establishment_id', $this->owner->establishment_id)->where('is_supplier', true)->firstOrFail();
+        $this->ok($token, 'save_purchase_order', ['supplier' => $supplier->public_id, 'items' => [['product' => $this->stocked()->public_id, 'quantity' => 3, 'unit_cost' => 5]]]);
+        $res = $this->ok($token, 'receive_purchase_order', ['order' => PurchaseOrder::latest('id')->value('number')]);
+
+        $row = collect($this->ok($token, 'list_purchases')['purchases'])->firstWhere('number', $res['purchase']['number']);
+        $this->assertNotNull($row, json_encode($this->ok($token, 'list_purchases'), JSON_UNESCAPED_UNICODE));
+        $this->assertSame($supplier->public_id, $row['supplier']['id']);
+    }
+
     public function test_new_tools_follow_sections_and_permissions(): void
     {
         [$token, $grant] = $this->connect('full');

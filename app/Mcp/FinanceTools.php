@@ -508,7 +508,7 @@ trait FinanceTools
         $this->needCan('purchase');
         [$from, $to] = $this->period($a);
         $supplier = filled($a['supplier'] ?? null) ? $this->party($a['supplier'], 'supplier') : null;
-        $q = Purchase::with(['party', 'branch:id,name'])->where('establishment_id', $this->grant->establishment_id)->whereBetween('purchase_date', [$from, $to])
+        $q = Purchase::with(['supplier', 'branch:id,name'])->where('establishment_id', $this->grant->establishment_id)->whereBetween('purchase_date', [$from, $to.' 23:59:59'])
             ->when($supplier, fn ($q) => $q->where('party_id', $supplier->id))
             ->when(! empty($a['unpaid']), fn ($q) => $q->where('kind', 'purchase')->whereRaw('total - paid - allocated > 0.004'))
             ->orderByDesc('purchase_date')->orderByDesc('id');
@@ -517,7 +517,7 @@ trait FinanceTools
 
         return ['from' => $from, 'to' => $to, 'total' => $total, 'page' => $page, 'pages' => (int) ceil($total / 50), 'sum' => $this->money((clone $q)->sum('total')),
             'purchases' => $q->forPage($page, 50)->get()->map(fn (Purchase $p) => ['id' => $p->public_id, 'number' => $p->number, 'supplier_invoice' => $p->supplier_invoice_number, 'kind' => $p->kind,
-                'date' => $p->purchase_date?->toDateString(), 'due_date' => $p->due_date?->toDateString(), 'supplier' => $p->party ? ['id' => $p->party->public_id, 'name' => $p->party->name] : null,
+                'date' => $p->purchase_date?->toDateString(), 'due_date' => $p->due_date?->toDateString(), 'supplier' => $p->supplier ? ['id' => $p->supplier->public_id, 'name' => $p->supplier->name] : null,
                 'branch' => $p->branch?->name, 'total' => $this->money($p->total), 'paid' => $this->money((float) $p->paid + (float) $p->allocated),
                 'due' => $this->money(max(0, (float) $p->total - (float) $p->paid - (float) $p->allocated)), 'payment_status' => $p->payment_status])->all()];
     }

@@ -238,8 +238,17 @@ class Actions
         $user->branchIds()->contains($q->branch_id) || throw new RuntimeException(__('العرض خارج فروع من ربط المساعد.'));
         $keep = ['status', 'sent_at', 'accepted_at', 'accepted_via', 'drafted_at', 'ordered_at', 'ordered_by', 'order_number', 'location_id', 'delivery_on', 'close_reason', 'closed_at'];
         $previous = array_intersect_key($q->getRawOriginal(), array_flip($keep));
+        self::applyQuotation($q, $a, $user);
+        $change->forceFill(['after' => $a + ['previous' => $previous, 'result' => $q->fresh()->status]]);
+
+        return $q->id;
+    }
+
+    /** ينقل العرض إلى حالته بخدمة العروض نفسها (تستعمله المعاينة داخل معاملة تُلغى) */
+    public static function applyQuotation(Quotation $q, array $a, User $user): void
+    {
         $service = app(QuotationService::class);
-        if ($a['action'] === 'confirm' && $a['location_id'] && $q->location_id !== $a['location_id']) {
+        if ($a['action'] === 'confirm' && ($a['location_id'] ?? null) && $q->location_id !== $a['location_id']) {
             $q->update(['location_id' => $a['location_id']]);
         }
         match ($a['action']) {
@@ -250,9 +259,9 @@ class Actions
             'confirm' => $service->confirm($q, $user, $a['delivery_on'] ?? null),
             'cancel' => $service->cancel($q, $a['reason'] ?? null),
         };
-        $change->forceFill(['after' => $a + ['previous' => $previous, 'result' => $q->fresh()->status]]);
-
-        return $q->id;
+        if ($a['action'] === 'order' && ! empty($a['delivery_on'])) {
+            $q->forceFill(['delivery_on' => $a['delivery_on']])->save();
+        }
     }
 
     /** يعيد حالة العرض السابقة ما دام على الحالة التي وضعها المساعد (لم يُفوتر ولم يغيّره أحد بعدها) */

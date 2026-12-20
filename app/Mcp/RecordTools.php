@@ -11,8 +11,10 @@ use App\Models\Quotation;
 use App\Models\StockTransfer;
 use App\Services\PartyPhones;
 use App\Services\QuotationService;
+use App\Services\StockTransferService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
 /**
@@ -46,10 +48,10 @@ trait RecordTools
             'receive_purchase_order' => ['purchases.write', false, 'يستلم أمر شراء (رقمه أو معرّفه من list_purchase_orders): items [{product, quantity بوحدة الأمر}] للاستلام الجزئي، وبدونها يُستلم كل الباقي. تنشأ فاتورة شراء بتكلفة الأمر ويدخل المخزون موقع الأمر، والمبلغ آجل على المورد (يُسدَّد بسند صرف save_voucher). supplier_invoice_number رقم فاتورة المورد، وpurchase_date، وnotes. التراجع مرتجع شراء بالكميات نفسها ويعيدها إلى باقي الأمر. dry_run يعرض الكميات والإجمالي دون حفظ.',
                 ['order' => $id('رقم أمر الشراء أو معرّفه'), 'items' => ['type' => 'array', 'maxItems' => 200, 'items' => ['type' => 'object', 'properties' => ['product' => ['type' => 'string'], 'quantity' => ['type' => 'number', 'exclusiveMinimum' => 0]], 'required' => ['product', 'quantity']]],
                     'supplier_invoice_number' => ['type' => ['string', 'null'], 'maxLength' => 100], 'purchase_date' => ['type' => 'string', 'description' => 'YYYY-MM-DD (الافتراضي اليوم)'], 'notes' => ['type' => ['string', 'null']], 'dry_run' => $dry, 'summary' => $summary], ['order']],
-            'transfer_stock' => ['inventory.write', false, 'ينقل أصنافًا مخزنية من موقع إلى موقع (من list_branches أو get_stock): from_location، وto_location، وitems [{product, quantity}]، وnotes. receive=true (الافتراضي) يستلمه في الوجهة فورًا، وfalse يتركه «مرسلًا» حتى يستلمه موظف الوجهة من لوحة التحكم. يحتاج صلاحية تحويل المخزون لمن ربط المساعد. التراجع يلغي التحويل المرسل أو ينقل الكمية المستلمة عائدةً. dry_run يعرض الأرصدة في الموقعين.',
+            'transfer_stock' => ['inventory.write', false, 'ينقل أصنافًا مخزنية من موقع إلى موقع (من list_branches أو get_stock): from_location، وto_location، وitems [{product, quantity}]، وnotes. receive=true (الافتراضي) يستلمه في الوجهة فورًا، وfalse يتركه «مرسلًا» حتى يستلمه موظف الوجهة من لوحة التحكم. يحتاج صلاحية تحويل المخزون لمن ربط المساعد. التراجع يلغي التحويل المرسل أو ينقل الكمية المستلمة عائدةً. dry_run يتحقق من الرصيد ويعرض الأرصدة في الموقعين.',
                 ['from_location' => $id('الموقع المصدر'), 'to_location' => $id('موقع الوجهة'), 'items' => ['type' => 'array', 'maxItems' => 200, 'items' => ['type' => 'object', 'properties' => ['product' => ['type' => 'string'], 'quantity' => ['type' => 'number', 'exclusiveMinimum' => 0]], 'required' => ['product', 'quantity']]],
                     'receive' => ['type' => 'boolean'], 'notes' => ['type' => ['string', 'null']], 'dry_run' => $dry, 'summary' => $summary], ['from_location', 'to_location', 'items']],
-            'update_quotation' => ['accounting.write', false, 'يغيّر حالة عرض سعر (رقمه أو معرّفه من list_quotations): action = send (مرسل للعميل دون بريد؛ للإرسال بالبريد استعمل send_email)، أو accept (قبله العميل)، أو reject مع reason، أو order (أمر بيع مسودة برقم SO دون حجز)، أو confirm (أمر بيع مؤكد يحجز الكمية من location ويُسلَّم في delivery_on)، أو cancel مع reason. الفوترة من نقطة البيع (أوامر البيع). التراجع يعيد الحالة السابقة ما لم يتغير العرض بعدها. dry_run يعرض الحالة قبل وبعد.',
+            'update_quotation' => ['accounting.write', false, 'يغيّر حالة عرض سعر (رقمه أو معرّفه من list_quotations): action = send (مرسل للعميل دون بريد؛ للإرسال بالبريد استعمل send_email)، أو accept (قبله العميل)، أو reject مع reason، أو order (أمر بيع مسودة برقم SO دون حجز)، أو confirm (أمر بيع مؤكد يحجز الكمية من location)، وdelivery_on موعد التسليم مع order أو confirm، أو cancel مع reason. الفوترة من نقطة البيع (أوامر البيع). التراجع يعيد الحالة السابقة ما لم يتغير العرض بعدها. dry_run يتحقق من الانتقال والرصيد ويعرض الحالة قبل وبعد.',
                 ['quotation' => $id('رقم العرض أو معرّفه'), 'action' => ['type' => 'string', 'enum' => array_keys(self::QUOTATION_ACTIONS)], 'reason' => ['type' => ['string', 'null'], 'maxLength' => 255],
                     'location' => $id('المستودع الذي يُحجز منه عند confirm (الافتراضي مستودع العرض أو أول موقع في فرعه)'), 'delivery_on' => ['type' => 'string', 'description' => 'YYYY-MM-DD'], 'dry_run' => $dry, 'summary' => $summary], ['quotation', 'action']],
         ];
@@ -237,11 +239,12 @@ trait RecordTools
         $show = array_map(fn ($i) => ['product' => $i['name'], 'quantity' => $i['quantity'], 'from_before' => $level($from->id, $i['product_id']), 'to_before' => $level($to->id, $i['product_id'])], array_values($items));
         $receive = (bool) ($a['receive'] ?? true);
         $out = ['from' => $from->name.' — '.$from->branch->name, 'to' => $to->name.' — '.$to->branch->name, 'receive' => $receive, 'items' => $show];
+        $payload = ['from_location_id' => $from->id, 'to_location_id' => $to->id, 'items' => array_map(fn ($i) => array_intersect_key($i, array_flip(['product_id', 'quantity'])), array_values($items)),
+            'notes' => $d['notes'] ?? null, 'receive' => $receive];
+        $this->rehearse(fn () => app(StockTransferService::class)->transfer($payload, $user, $receive));
         if (! empty($a['dry_run'])) {
             return ['dry_run' => true] + $out;
         }
-        $payload = ['from_location_id' => $from->id, 'to_location_id' => $to->id, 'items' => array_map(fn ($i) => array_intersect_key($i, array_flip(['product_id', 'quantity'])), array_values($items)),
-            'notes' => $d['notes'] ?? null, 'receive' => $receive];
         $change = Changes::record($this->grant, 'transfer_stock', $a['summary'] ?? __('تحويل :n صنف من :from إلى :to', ['n' => count($items), 'from' => $from->name, 'to' => $to->name]), 'stock_transfer', null, null, $payload);
         $t = $change->status === 'applied' ? StockTransfer::find($change->fresh()->target_id) : null;
 
@@ -267,15 +270,29 @@ trait RecordTools
                 : ($q->location_id ? Location::find($q->location_id) : Location::where('branch_id', $q->branch_id)->orderBy('id')->first());
             $location || throw new RuntimeException(__('حدد المستودع الذي يُحجز منه (location).'));
         }
-        $out = ['quotation' => $q->number, 'order_number' => $q->order_number, 'status_before' => $q->status, 'status_after' => $status, 'action' => __($label)] + ($location ? ['location' => $location->name] : []);
+        $out = ['quotation' => $q->number, 'order_number' => $q->order_number, 'status_before' => $q->status, 'status_after' => $status, 'action' => __($label)] + ($location ? ['location' => $location->name] : [])
+            + (filled($d['delivery_on'] ?? null) ? ['delivery_on' => $d['delivery_on']] : []);
+        $payload = ['quotation_id' => $q->id, 'action' => $d['action'], 'reason' => $d['reason'] ?? null, 'location_id' => $location?->id, 'delivery_on' => $d['delivery_on'] ?? null];
+        $this->rehearse(fn () => Actions::applyQuotation(Quotation::findOrFail($q->id), $payload, $user));
         if (! empty($a['dry_run'])) {
             return ['dry_run' => true] + $out;
         }
-        $payload = ['quotation_id' => $q->id, 'action' => $d['action'], 'reason' => $d['reason'] ?? null, 'location_id' => $location?->id, 'delivery_on' => $d['delivery_on'] ?? null];
         $change = Changes::record($this->grant, 'update_quotation', $a['summary'] ?? __(':action: عرض السعر :number', ['action' => __($label), 'number' => $q->number]), 'quotation_status', null, null, $payload);
         $q->refresh();
 
         return $this->changeResult($change) + $out + ['quotation_now' => ['number' => $q->number, 'order_number' => $q->order_number, 'status' => $q->status]];
     }
-}
 
+    /** يجرّب العملية بخدمة النظام نفسها داخل معاملة تُلغى، فترفض المعاينة والإرسال ما سيفشل عند موافقة التاجر */
+    private function rehearse(callable $run): void
+    {
+        DB::beginTransaction();
+        try {
+            $run();
+        } catch (ValidationException|RuntimeException $e) {
+            throw new RuntimeException(Actions::message($e));
+        } finally {
+            DB::rollBack();
+        }
+    }
+}
