@@ -261,6 +261,11 @@ class MenuSettingsController extends Controller
             'features.style.icon_size' => ['nullable', Rule::in(array_keys(MenuDesign::FEATURE_ICON_SIZES))], 'features.style.per_row' => ['nullable', Rule::in(array_keys(MenuDesign::FEATURE_ROWS))],
             'features.style.bg_color' => $color, ...collect(['icon_color', 'text_color'])->flatMap(fn ($k) => ["features.style.$k" => $color, "features.style.{$k}_on" => ['nullable', 'boolean']])->all(),
             'note' => ['array'], 'note.text' => ['nullable', 'string', 'max:'.MenuDesign::NOTE_MAX], 'note.text_en' => ['nullable', 'string', 'max:'.MenuDesign::NOTE_MAX],
+            'search_hint' => ['array'], 'search_hint.mode' => ['nullable', Rule::in(array_keys(MenuDesign::SEARCH_HINT_MODES))], 'search_hint.source' => ['nullable', Rule::in(array_keys(MenuDesign::SEARCH_HINT_SOURCES))],
+            'search_hint.effect' => ['nullable', Rule::in(array_keys(MenuDesign::SEARCH_HINT_EFFECTS))], 'search_hint.speed' => ['nullable', Rule::in(array_keys(MenuDesign::SEARCH_HINT_SPEEDS))],
+            'search_hint.text' => ['nullable', 'string', 'max:'.MenuDesign::SEARCH_HINT_MAX], 'search_hint.text_en' => ['nullable', 'string', 'max:'.MenuDesign::SEARCH_HINT_MAX],
+            'search_hint.phrases' => ['nullable', 'array', 'max:'.MenuDesign::SEARCH_HINT_COUNT], 'search_hint.phrases.*' => ['nullable', 'string', 'max:'.MenuDesign::SEARCH_HINT_MAX],
+            'search_hint.phrases_en' => ['nullable', 'array', 'max:'.MenuDesign::SEARCH_HINT_COUNT], 'search_hint.phrases_en.*' => ['nullable', 'string', 'max:'.MenuDesign::SEARCH_HINT_MAX],
             'price_note' => ['array'], 'price_note.text' => ['nullable', 'string', 'max:'.MenuDesign::PRICE_NOTE_MAX], 'price_note.text_en' => ['nullable', 'string', 'max:'.MenuDesign::PRICE_NOTE_MAX],
             'order' => ['nullable', 'array'], 'order.*' => [Rule::in(array_keys(MenuDesign::BLOCKS))],
             // التنقل والتواصل والشعار (TAS-3046)

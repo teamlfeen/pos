@@ -306,7 +306,7 @@
         @if ($d['search'] === 'page')
             <div class="mb-5">
                 <label class="sr-only" for="mQ">{{ __('ابحث في القائمة') }}</label>
-                <input id="mQ" type="text" inputmode="search" class="input !rounded-full !py-2.5" placeholder="{{ __('ابحث في القائمة') }}" autocomplete="off" enterkeyhint="search">
+                <input id="mQ" type="text" inputmode="search" class="input !rounded-full !py-2.5" @include('restaurant.partials.menu-search-hint', ['default' => __('ابحث في القائمة')]) autocomplete="off" enterkeyhint="search">
             </div>
         @endif
             @elseif ($block === 'contact')
@@ -2089,6 +2089,49 @@
             document.addEventListener('input', e => (e.target.id === 'mGuests' || e.target.name === 'fSeating') && run());
             document.addEventListener('change', e => e.target.name === 'fSeating' && run());
         })();
+    </script>
+    {{-- عبارات البحث المتحركة (TAS-3682): كتابة حرفًا حرفًا في الـ placeholder، أو انزلاق في طبقة فوق الحقل.
+         تتوقف عند التركيز أو الكتابة وتعود بعدهما، والعبارة الأولى ثابتة مع prefers-reduced-motion --}}
+    <script>
+        document.querySelectorAll('input[data-hints]').forEach(inp => {
+            const list = JSON.parse(inp.dataset.hints), ms = +inp.dataset.hintMs || 3000, slide = inp.dataset.hintFx === 'slide';
+            if (list.length < 2 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            let i = 0, t = null, layer = null;
+            const busy = () => document.activeElement === inp || inp.value !== '';
+            if (slide) {
+                const cs = getComputedStyle(inp);
+                if (getComputedStyle(inp.parentElement).position === 'static') inp.parentElement.style.position = 'relative';
+                layer = document.createElement('span');
+                layer.setAttribute('aria-hidden', 'true'); layer.dataset.hintLayer = '';
+                Object.assign(layer.style, { position: 'absolute', display: 'flex', alignItems: 'center', overflow: 'hidden', pointerEvents: 'none', whiteSpace: 'nowrap', boxSizing: 'border-box',
+                    paddingInline: cs.paddingInlineStart + ' ' + cs.paddingInlineEnd, font: cs.font, color: 'color-mix(in srgb, currentColor 50%, transparent)' });
+                const fit = () => Object.assign(layer.style, { top: inp.offsetTop + 'px', left: inp.offsetLeft + 'px', width: inp.offsetWidth + 'px', height: inp.offsetHeight + 'px' });
+                layer.innerHTML = '<span></span>';
+                addEventListener('resize', fit);
+                inp.after(layer); fit();
+            }
+            const show = (text) => {
+                if (!slide) { inp.placeholder = text; return; }
+                inp.placeholder = ''; layer.hidden = false;
+                const s = layer.firstChild; s.textContent = text;
+                s.animate([{ transform: 'translateY(90%)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' });
+            };
+            const type = (text, n = 0) => {
+                inp.placeholder = text.slice(0, n) + (n < text.length ? '|' : '');
+                t = n < text.length ? setTimeout(() => type(text, n + 1), 55) : setTimeout(next, ms);
+            };
+            const next = () => {
+                clearTimeout(t);
+                if (busy()) return;
+                i = (i + 1) % list.length;
+                if (slide) { show(list[i]); t = setTimeout(next, ms); } else type(list[i]);
+            };
+            const pause = () => { clearTimeout(t); inp.placeholder = list[i]; if (layer) layer.hidden = true; };
+            const resume = () => { if (busy()) return; if (slide) show(list[i]); clearTimeout(t); t = setTimeout(next, ms); };
+            inp.addEventListener('focus', pause); inp.addEventListener('input', () => busy() ? pause() : resume()); inp.addEventListener('blur', resume);
+            if (slide) show(list[0]);
+            t = setTimeout(next, ms);
+        });
     </script>
 </body>
 </html>

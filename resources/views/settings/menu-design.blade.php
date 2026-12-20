@@ -483,6 +483,32 @@
                             <div class="grid gap-2">@foreach (MenuDesign::ADD_BUTTONS as $k => $n)<label class="{{ $seg }}"><input type="radio" name="add_button" value="{{ $k }}" class="sr-only" @checked($d['add_button'] === $k)>{{ __($n) }}</label>@endforeach</div>
                             <p class="mt-1 text-xs text-slate-500">{{ __('الضغط على الصنف نفسه يفتح صوره ووصفه دائمًا. والصنف الذي فيه خيار إجباري تُفتح نافذته ليختار الزبون.') }}</p></div>
                     </div>
+                    {{-- عبارة حقل البحث (TAS-3682) --}}
+                    @php $sh = $d['search_hint']; @endphp
+                    <div data-search-hint><span class="label">{{ __('عبارة حقل البحث') }}</span>
+                        <div class="grid gap-2 sm:grid-cols-3">@foreach (MenuDesign::SEARCH_HINT_MODES as $k => $n)<label class="{{ $seg }}"><input type="radio" name="search_hint[mode]" value="{{ $k }}" class="sr-only" @checked($sh['mode'] === $k)>{{ __($n) }}</label>@endforeach</div>
+                        <div class="mt-3 grid gap-3 sm:grid-cols-2" data-sh="fixed">
+                            <div><label class="label" for="shText">{{ __('العبارة') }}</label><input id="shText" name="search_hint[text]" class="input" maxlength="{{ MenuDesign::SEARCH_HINT_MAX }}" value="{{ $sh['text'] }}" placeholder="{{ __('مثال: ابحث عن الكوكيز المفضل لك') }}"></div>
+                            <div><label class="label" for="shTextEn">{{ __('العبارة بالإنجليزية') }}</label><input id="shTextEn" name="search_hint[text_en]" class="input" dir="ltr" maxlength="{{ MenuDesign::SEARCH_HINT_MAX }}" value="{{ $sh['text_en'] }}" placeholder="Search for your favourite cookie"></div>
+                        </div>
+                        <div class="mt-3 space-y-3" data-sh="rotate">
+                            <div class="grid gap-2 sm:grid-cols-2">@foreach (MenuDesign::SEARCH_HINT_SOURCES as $k => $n)<label class="{{ $seg }}"><input type="radio" name="search_hint[source]" value="{{ $k }}" class="sr-only" @checked($sh['source'] === $k)>{{ __($n) }}</label>@endforeach</div>
+                            <div class="grid gap-3 sm:grid-cols-2" data-sh-src="custom">
+                                <fieldset class="space-y-1.5"><legend class="label">{{ __('العبارات (حتى :n)', ['n' => MenuDesign::SEARCH_HINT_COUNT]) }}</legend>
+                                    @for ($i = 0; $i < MenuDesign::SEARCH_HINT_COUNT; $i++)<input name="search_hint[phrases][]" class="input !py-1.5 text-sm" maxlength="{{ MenuDesign::SEARCH_HINT_MAX }}" value="{{ $sh['phrases'][$i] ?? '' }}" aria-label="{{ __('العبارة :n', ['n' => $i + 1]) }}" @if ($i === 0) placeholder="{{ __('مثال: ابحث عن بكج مكس…') }}" @elseif ($i === 1) placeholder="{{ __('مثال: جرّب كوكيز ماتشا…') }}" @endif>@endfor
+                                </fieldset>
+                                <fieldset class="space-y-1.5"><legend class="label">{{ __('العبارات بالإنجليزية') }}</legend>
+                                    @for ($i = 0; $i < MenuDesign::SEARCH_HINT_COUNT; $i++)<input name="search_hint[phrases_en][]" class="input !py-1.5 text-sm" dir="ltr" maxlength="{{ MenuDesign::SEARCH_HINT_MAX }}" value="{{ $sh['phrases_en'][$i] ?? '' }}" aria-label="{{ __('العبارة بالإنجليزية :n', ['n' => $i + 1]) }}" @if ($i === 0) placeholder="Search for a mix box…" @elseif ($i === 1) placeholder="Try matcha cookies…" @endif>@endfor
+                                </fieldset>
+                            </div>
+                            <p class="text-xs text-slate-500" data-sh-src="popular">{{ __('تتبدّل العبارة بين «جرّب» وأسماء الأصناف الأكثر طلبًا في الفرع، بلغة الصفحة.') }}</p>
+                            <div class="grid gap-3 sm:grid-cols-2">
+                                <div><span class="label">{{ __('شكل الحركة') }}</span><div class="grid grid-cols-2 gap-2">@foreach (MenuDesign::SEARCH_HINT_EFFECTS as $k => $n)<label class="{{ $seg }} !px-2 text-center"><input type="radio" name="search_hint[effect]" value="{{ $k }}" class="sr-only" @checked($sh['effect'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
+                                <div><label class="label" for="shSpeed">{{ __('السرعة') }}</label><select id="shSpeed" name="search_hint[speed]" class="input">@foreach (MenuDesign::SEARCH_HINT_SPEEDS as $k => $n)<option value="{{ $k }}" @selected($sh['speed'] === $k)>{{ __($n) }}</option>@endforeach</select></div>
+                            </div>
+                        </div>
+                        <p class="mt-1 text-xs text-slate-500">{{ __('تتوقف الحركة حين يضغط الزبون على الحقل أو يكتب فيه، وتبقى العبارة الأولى ثابتة لمن فعّل تقليل الحركة في جهازه. والنص الفارغ بلغة يعرض العبارة الافتراضية.') }}</p>
+                    </div>
                     <div><span class="label">{{ __('أيقونات التواصل') }}</span>
                         <div class="grid gap-2 sm:grid-cols-3">@foreach (MenuDesign::CONTACT_POS as $k => $n)<label class="{{ $seg }}"><input type="radio" name="contact[pos]" value="{{ $k }}" class="sr-only" @checked($d['contact']['pos'] === $k)>{{ __($n) }}</label>@endforeach</div>
                         <div class="mt-2 grid gap-2 sm:grid-cols-2">@foreach (MenuDesign::CONTACT_STYLES as $k => $n)<label class="{{ $seg }}"><input type="radio" name="contact[style]" value="{{ $k }}" class="sr-only" @checked($d['contact']['style'] === $k)>{{ __($n) }}</label>@endforeach</div>
@@ -704,6 +730,14 @@
             const paintHdr = () => { form.querySelector('[data-header-custom]').hidden = form.querySelector('[name="header[style]"]:checked')?.value !== 'custom'; };
             form.querySelectorAll('[name="header[style]"]').forEach(r => r.addEventListener('change', paintHdr));
             // شكل الشريط يخص العبارة شريطًا فقط
+            // عبارة البحث (TAS-3682): حقول النمط المختار فقط
+            const paintHint = () => {
+                const box = form.querySelector('[data-search-hint]'), mode = box.querySelector('[name="search_hint[mode]"]:checked')?.value, src = box.querySelector('[name="search_hint[source]"]:checked')?.value;
+                box.querySelectorAll('[data-sh]').forEach(e => e.hidden = e.dataset.sh !== mode);
+                box.querySelectorAll('[data-sh-src]').forEach(e => e.hidden = e.dataset.shSrc !== src);
+            };
+            form.querySelectorAll('[name="search_hint[mode]"], [name="search_hint[source]"]').forEach(r => r.addEventListener('change', paintHint));
+            paintHint();
             const paintTag = () => { const p = form.querySelector('[name="tagline[pos]"]:checked')?.value; form.querySelector('[data-tagline-look]').classList.toggle('opacity-50', p === 'off' || p === 'cover' || p === 'header'); };
             form.querySelectorAll('[name="tagline[pos]"]').forEach(r => r.addEventListener('change', paintTag)); paintTag();
 

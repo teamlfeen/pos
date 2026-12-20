@@ -198,6 +198,22 @@ class MenuDesign
     /** حد أسماء التبويبات التي يكتبها التاجر */
     public const NAV_LABEL_MAX = 16;
 
+    /** عبارة حقل البحث (TAS-3682): الافتراضية، أو ثابتة يكتبها التاجر، أو عبارات تتبدّل بحركة كتابة أو انزلاق */
+    public const SEARCH_HINT_MODES = ['default' => 'الافتراضية', 'fixed' => 'عبارة ثابتة', 'rotate' => 'عبارات متحركة'];
+
+    public const SEARCH_HINT_SOURCES = ['custom' => 'عبارات أكتبها', 'popular' => 'من الأصناف الأكثر طلبًا'];
+
+    public const SEARCH_HINT_EFFECTS = ['type' => 'كتابة حرفًا حرفًا', 'slide' => 'انزلاق'];
+
+    public const SEARCH_HINT_SPEEDS = ['slow' => 'بطيئة', 'normal' => 'متوسطة', 'fast' => 'سريعة'];
+
+    /** مدة بقاء كل عبارة بالمللي ثانية لكل سرعة */
+    public const SEARCH_HINT_MS = ['slow' => 4200, 'normal' => 3000, 'fast' => 2000];
+
+    public const SEARCH_HINT_MAX = 40;
+
+    public const SEARCH_HINT_COUNT = 6;
+
     /** أعلى عدم شفافية للشريط الزجاجي، والقيمة التي يأخذها حين يختاره التاجر من شكل معتم (TAS-3681) */
     public const GLASS_OPACITY_MAX = 85;
 
@@ -342,6 +358,8 @@ class MenuDesign
         'slides' => ['items' => [], 'shape' => 'wide'],
         'offers' => ['title' => null, 'title_en' => null, 'ids' => []],
         'popular' => ['as' => 'cat', 'source' => 'auto', 'ids' => [], 'limit' => 6, 'title' => null, 'title_en' => null],
+        // TAS-3682
+        'search_hint' => ['mode' => 'default', 'text' => null, 'text_en' => null, 'source' => 'custom', 'phrases' => [], 'phrases_en' => [], 'effect' => 'type', 'speed' => 'normal'],
         'block_style' => ['popular' => 'row', 'offers' => 'row'],
         'contact' => ['pos' => 'page', 'style' => 'brand', 'map' => true, 'whatsapp' => null, 'phone' => null, 'instagram' => null, 'snapchat' => null, 'tiktok' => null, 'x' => null, 'website' => null],
         'logo' => ['src' => 'brand', 'image' => null],
@@ -685,6 +703,16 @@ class MenuDesign
             'limit' => max(1, min(self::POPULAR_MAX, (int) ($pp['limit'] ?? 6))),
             'title' => $text($pp['title'] ?? null, self::TEXT_MAX), 'title_en' => $text($pp['title_en'] ?? null, self::TEXT_MAX),
         ];
+        $sh = (array) ($d['search_hint'] ?? []);
+        $phrases = fn ($list) => array_values(array_slice(array_filter(array_map(fn ($v) => $text($v, self::SEARCH_HINT_MAX), (array) $list)), 0, self::SEARCH_HINT_COUNT));
+        $out['search_hint'] = [
+            'mode' => $pick($sh['mode'] ?? null, self::SEARCH_HINT_MODES, 'default'),
+            'text' => $text($sh['text'] ?? null, self::SEARCH_HINT_MAX), 'text_en' => $text($sh['text_en'] ?? null, self::SEARCH_HINT_MAX),
+            'source' => $pick($sh['source'] ?? null, self::SEARCH_HINT_SOURCES, 'custom'),
+            'phrases' => $phrases($sh['phrases'] ?? []), 'phrases_en' => $phrases($sh['phrases_en'] ?? []),
+            'effect' => $pick($sh['effect'] ?? null, self::SEARCH_HINT_EFFECTS, 'type'),
+            'speed' => $pick($sh['speed'] ?? null, self::SEARCH_HINT_SPEEDS, 'normal'),
+        ];
         foreach (self::STYLED_BLOCKS as $k) {
             $out['block_style'][$k] = $pick($d['block_style'][$k] ?? null, self::BLOCK_STYLES, $b['block_style'][$k]);
         }
@@ -978,6 +1006,28 @@ class MenuDesign
         }
 
         return $out;
+    }
+
+    /**
+     * عبارة حقل البحث بلغة الصفحة (TAS-3682): العبارة الأولى للـ placeholder، والقائمة للتبديل حين تكون أكثر من واحدة.
+     * الثابتة والمتحركة بلا نص بلغة الصفحة تعود إلى الافتراضية، و«من الأكثر طلبًا» = «جرّب <اسم الصنف>».
+     *
+     * @param  iterable<string>  $popularNames
+     * @return array{first: string, list: list<string>, effect: string, ms: int}
+     */
+    public static function searchHint(array $d, bool $en, iterable $popularNames, string $default): array
+    {
+        $h = $d['search_hint'] ?? self::BASE['search_hint'];
+        $list = match ($h['mode']) {
+            'fixed' => array_filter([$en ? $h['text_en'] : $h['text']]),
+            'rotate' => $h['source'] === 'popular'
+                ? collect($popularNames)->filter()->take(self::SEARCH_HINT_COUNT)->map(fn ($n) => __('جرّب :name', ['name' => $n]))->values()->all()
+                : ($en ? $h['phrases_en'] : $h['phrases']),
+            default => [],
+        };
+        $list = array_values($list) ?: [$default];
+
+        return ['first' => $list[0], 'list' => $h['mode'] === 'rotate' && count($list) > 1 ? $list : [], 'effect' => $h['effect'], 'ms' => self::SEARCH_HINT_MS[$h['speed']]];
     }
 
     /** سطر العملة أسفل المنيو: نص التاجر بلغة الصفحة، وإلا النص التلقائي حسب تسجيل المنشأة في الضريبة (TAS-3680) */

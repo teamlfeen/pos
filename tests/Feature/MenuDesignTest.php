@@ -357,6 +357,43 @@ class MenuDesignTest extends TestCase
         $this->actingAs($this->owner)->put(route('menu-settings.design.save'), $this->form(['price_note' => ['text' => str_repeat('ر', MenuDesign::PRICE_NOTE_MAX + 1)]]))->assertSessionHasErrors('price_note.text');
     }
 
+    public function test_merchant_picks_the_search_phrase_fixed_or_rotating_in_both_languages(): void
+    {
+        $token = $this->riyadh->fresh()->menu_token ?: tap($this->riyadh)->renewMenuToken()->menu_token;
+        $en = fn () => $this->followingRedirects()->get(route('branch.menu', $token).'?lang=en')->assertOk();
+        $ar = fn () => $this->followingRedirects()->get(route('branch.menu', $token).'?lang=ar')->assertOk();
+        // الافتراضي كما هو: «ابحث في القائمة» بلا حركة
+        $ar()->assertSee('placeholder="ابحث في القائمة"', false)->assertDontSee('data-hints=', false);
+        $this->actingAs($this->owner)->get(route('menu-settings.design'))->assertOk()->assertSee('data-search-hint', false)->assertSee('name="search_hint[phrases][]"', false);
+
+        $this->put(route('menu-settings.design.save'), $this->form(['search_hint' => ['mode' => 'fixed', 'text' => 'ابحث عن الكوكيز المفضل لك', 'text_en' => 'Find your cookie']]))->assertSessionHasNoErrors();
+        auth()->logout();
+        $ar()->assertSee('placeholder="ابحث عن الكوكيز المفضل لك" aria-label="ابحث في القائمة"', false)->assertDontSee('data-hints=', false);
+        $en()->assertSee('placeholder="Find your cookie"', false);
+
+        $this->actingAs($this->owner)->put(route('menu-settings.design.save'), $this->form(['search_hint' => ['mode' => 'rotate', 'source' => 'custom', 'effect' => 'slide', 'speed' => 'fast',
+            'phrases' => ['ابحث عن بكج مكس…', ' ', 'جرّب كوكيز ماتشا…', '', '', ''], 'phrases_en' => ['Search for a mix box…', '', '', '', '', '']]]))->assertSessionHasNoErrors();
+        $sh = MenuDesign::defaults($this->owner->establishment->fresh())['search_hint'];
+        $this->assertSame([['ابحث عن بكج مكس…', 'جرّب كوكيز ماتشا…'], ['Search for a mix box…'], 'slide', 'fast'], [$sh['phrases'], $sh['phrases_en'], $sh['effect'], $sh['speed']]);
+        auth()->logout();
+        $ar()->assertSee('placeholder="ابحث عن بكج مكس…"', false)
+            ->assertSee('data-hints="'.e(json_encode(['ابحث عن بكج مكس…', 'جرّب كوكيز ماتشا…'], JSON_UNESCAPED_UNICODE)).'" data-hint-fx="slide" data-hint-ms="2000"', false)
+            ->assertSee("matchMedia('(prefers-reduced-motion: reduce)')", false);
+        // عبارة إنجليزية واحدة: ثابتة بلا حركة
+        $en()->assertSee('placeholder="Search for a mix box…"', false)->assertDontSee('data-hints=', false);
+
+        // من الأكثر طلبًا: «جرّب <الصنف>» بأسماء أصناف «الأكثر طلبًا» المختارة
+        $ids = Product::query()->where('establishment_id', $this->owner->establishment_id)->orderBy('id')->take(2)->pluck('name', 'id');
+        $this->actingAs($this->owner)->put(route('menu-settings.design.save'), $this->form(['popular' => ['source' => 'manual', 'ids' => $ids->keys()->all()], 'search_hint' => ['mode' => 'rotate', 'source' => 'popular']]))->assertSessionHasNoErrors();
+        auth()->logout();
+        $ar()->assertSee(e('جرّب '.$ids->first()), false)->assertSee('data-hint-fx="type"', false);
+
+        // التحقق: الطول والعدد والقيم المقبولة
+        $this->actingAs($this->owner)->put(route('menu-settings.design.save'), $this->form(['search_hint' => ['mode' => 'rotate', 'phrases' => array_fill(0, MenuDesign::SEARCH_HINT_COUNT + 1, 'عبارة')]]))->assertSessionHasErrors('search_hint.phrases');
+        $this->put(route('menu-settings.design.save'), $this->form(['search_hint' => ['mode' => 'fixed', 'text' => str_repeat('ع', MenuDesign::SEARCH_HINT_MAX + 1)]]))->assertSessionHasErrors('search_hint.text');
+        $this->put(route('menu-settings.design.save'), $this->form(['search_hint' => ['mode' => 'blink', 'effect' => 'spin']]))->assertSessionHasErrors(['search_hint.mode', 'search_hint.effect']);
+    }
+
     private function connect(array $scopes): string
     {
         $redirect = 'https://chatgpt.com/connector_platform_oauth_redirect';

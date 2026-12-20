@@ -280,6 +280,7 @@ class TableMenuController extends Controller
         return view('restaurant.menu', [
             // العروض المختارة (TAS-3166): بترتيب التاجر، والمتغير يظهر ببطاقة أصله
             'offers' => collect($design['offers']['ids'])->map(fn ($id) => $byId[$id] ?? null)->filter()->unique('id')->values()->all(),
+            'searchNames' => $popular->pluck('name')->all(), // «من الأكثر طلبًا» في عبارة البحث (TAS-3682)
             'design' => $design, 'popular' => $design['show']['popular_row'] && ! $popCat ? $popular->all() : [], 'popularIds' => $design['badges']['popular'] ? $popular->pluck('id')->all() : [],
             'table' => $table, 'tableName' => $table ? self::tableName($table) : null, 'branch' => $branch, 'est' => $est, 'brandName' => BranchBrand::name($branch, $est), 'branchCss' => BranchBrand::css($branch), 'logo' => $logo && Storage::disk('local')->exists($logo) ? $logoUrl.'&clear=1' : null, 'shareImage' => $logoUrl, 'address' => $address,
             'closed' => $open ? null : BranchMenu::hoursText($branch), 'preview' => $layout !== null,
