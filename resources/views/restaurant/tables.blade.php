@@ -145,10 +145,11 @@
                 <form method="POST" action="{{ route('restaurant.tables.menu-qr.renew', ['branch' => $branch->id]) }}" onsubmit="return confirm(@js(__('تجديد رابط القائمة؟ يتوقف الرابط المنشور والرمز المطبوع الحاليان.')))">@csrf<button class="text-xs text-slate-500 underline-offset-4 hover:underline">{{ __('تجديد الرابط') }}</button></form>
             </div>
         </div>
-        {{-- أنواع الطلب التي يقدّمها الفرع في نقطة البيع (TAS-3699): نوع واحد = يُختار تلقائيًا بلا شريط أنواع --}}
+        {{-- أنواع الطلب التي يقدّمها الفرع في نقطة البيع (TAS-3699): نوع واحد = يُختار تلقائيًا بلا شريط أنواع.
+             وحقل العميل لكل نوع: ظاهر افتراضيًا، والتاجر يخفيه حيث لا يحتاجه --}}
         @unless ($branch->isCloud())
-            @php $posSvc = \App\Services\RestaurantOrders::services($branch); @endphp
-            <form method="POST" action="{{ route('restaurant.tables.pos-services') }}" class="card mt-4 !p-4">
+            @php $posSvc = \App\Services\RestaurantOrders::services($branch); $posOff = (array) ($branch->pos_customer_off ?? []); @endphp
+            <form method="POST" action="{{ route('restaurant.tables.pos-services') }}" class="card mt-4 !p-4" id="posServices">
                 @csrf
                 <input type="hidden" name="branch_id" value="{{ $branch->id }}">
                 <div class="flex flex-wrap items-start justify-between gap-3">
@@ -158,13 +159,19 @@
                     </div>
                     <button class="btn btn-primary shrink-0">{{ __('حفظ') }}</button>
                 </div>
-                <div class="mt-3 flex flex-wrap gap-2">
+                <div class="mt-3 divide-y divide-slate-200 rounded-xl border border-slate-200 dark:divide-slate-700 dark:border-slate-700">
                     @foreach (\App\Models\RestaurantOrder::SERVICES as $key => $label)
-                        <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-slate-100">
-                            <input type="checkbox" name="services[]" value="{{ $key }}" class="rounded" @checked(in_array($key, $posSvc, true))> {{ __($label) }}
-                        </label>
+                        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3 py-2.5" data-pos-svc="{{ $key }}">
+                            <label class="flex min-w-0 cursor-pointer items-center gap-2 text-sm font-semibold">
+                                <input type="checkbox" name="services[]" value="{{ $key }}" class="rounded" @checked(in_array($key, $posSvc, true))> {{ \App\Models\RestaurantOrder::serviceName($key) }}
+                            </label>
+                            <label class="flex cursor-pointer items-center gap-2 text-sm text-slate-600 dark:text-slate-300" title="{{ __('بحث واختيار عميل أو إضافة عميل جديد في لوحة الطلب') }}">
+                                <input type="checkbox" name="customer[]" value="{{ $key }}" class="rounded" @checked(! in_array($key, $posOff, true))> {{ __('حقل العميل') }}
+                            </label>
+                        </div>
                     @endforeach
                 </div>
+                <p class="mt-2 text-xs text-slate-500">{{ __('حين يُخفى حقل العميل في الاستلام أو التوصيل يكتب الكاشير جوال العميل فقط.') }}</p>
             </form>
         @endunless
         {{-- وقت الدفع لكل نوع طلب: «قبل التحضير» = يُحفظ الطلب ولا يصل المطبخ حتى يُدفع --}}

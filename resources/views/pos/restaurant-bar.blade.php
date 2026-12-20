@@ -7,15 +7,16 @@
             <button type="button" role="radio" data-svc="{{ $key }}" aria-checked="false" class="rounded-lg px-2 py-1.5 text-sm font-semibold text-slate-600 aria-checked:bg-brand-600 aria-checked:text-on-brand dark:text-slate-300">{{ $label }}</button>
         @endforeach
     </div>
+    {{-- حقل عميل واحد كما في التجزئة (TAS-3699): بحث واختيار أو «+ عميل جديد»، ومنه جوال الاستلام والتوصيل واسمه.
+         حقل #party نفسه ينتقل إلى هنا، ويظهر في الأنواع التي لم يُخفه فيها التاجر من إعدادات الطاولات --}}
+    <div id="rCust"></div>
     <div id="rDine" class="flex items-center gap-2">
         <button type="button" id="rTableBtn" class="btn btn-ghost min-w-0 flex-1 justify-between !py-1.5" onclick="POS.tables()"><span class="truncate" id="rTableTxt">{{ __('اختر الطاولة') }}</span><svg class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
         <label class="sr-only" for="rGuests">{{ __('عدد الأشخاص') }}</label>
         <input id="rGuests" type="number" min="1" max="500" inputmode="numeric" class="input w-24 !py-1.5 text-center tabular-nums" placeholder="{{ __('الأشخاص') }}" title="{{ __('عدد الأشخاص') }}">
     </div>
     <div id="rDel" class="hidden grid-cols-2 gap-1.5">
-        {{-- حقل عميل واحد كما في التجزئة (TAS-3699): بحث واختيار أو «+ عميل جديد»، ومنه الجوال والاسم. حقل #party نفسه ينتقل إلى هنا --}}
-        <div id="rCust" class="col-span-2"></div>
-        {{-- الجوال يظهر فقط حين لا يُعرف من العميل (عميل بلا جوال، أو طلب قديم أو من المتجر بلا عميل)، والاسم يبقى من الطلب --}}
+        {{-- الجوال يظهر فقط حين لا يُعرف من العميل (عميل بلا جوال، أو طلب بلا عميل، أو حقل العميل مخفي في هذا النوع)، والاسم يبقى من الطلب --}}
         <label class="sr-only" for="rDelPhone">{{ __('جوال العميل') }}</label>
         <input id="rDelPhone" type="tel" dir="ltr" maxlength="30" autocomplete="off" inputmode="tel" class="input col-span-2 hidden !py-1.5 text-end tabular-nums" placeholder="{{ __('جوال العميل') }}">
         <input id="rDelName" type="hidden">

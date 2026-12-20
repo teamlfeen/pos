@@ -488,6 +488,14 @@ class RestaurantOrders
         return ['delivery', ...(MenuOrdering::settings($branch)['pickup']['on'] ? ['pickup'] : [])];
     }
 
+    /** أنواع الطلب التي يظهر فيها حقل العميل في لوحة الطلب (TAS-3699): الافتراضي كلها، والتاجر يخفيه لما لا يحتاجه (السحابي يبقيه دائمًا) */
+    public static function customerField(Branch $branch): array
+    {
+        $off = $branch->isCloud() ? [] : (array) ($branch->pos_customer_off ?? []);
+
+        return array_values(array_diff(self::services($branch), $off));
+    }
+
     /** إعداد خريطة عنوان التوصيل في نقطة البيع: موقع الفرع ومناطق توصيله (نفس حساب المنيو) */
     public static function mapConfig(Branch $branch): array
     {

@@ -24,6 +24,7 @@ use App\Platform\ActivityAccess;
 use App\Reports\ReportContext;
 use App\Reports\Sales\SalesByService;
 use App\Services\RegisterSessionService;
+use App\Services\RestaurantOrders;
 use App\Services\ReturnService;
 use App\Services\SaleService;
 use App\Support\Addons;
@@ -654,6 +655,38 @@ class RestaurantModeTest extends TestCase
         $this->assertSame(['Pickup', 'Receive'], [RestaurantOrder::serviceName('pickup'), __('استلام')]);
         app()->setLocale('ar');
         $this->assertSame('استلام', RestaurantOrder::serviceName('pickup'));
+    }
+
+    public function test_the_merchant_chooses_per_order_type_whether_the_customer_field_shows(): void
+    {
+        // TAS-3699: حقل العميل ظاهر افتراضيًا في كل الأنواع، والتاجر يخفيه لكل نوع من إعدادات الطاولات
+        $branch = $this->register->branch;
+        $all = array_keys(RestaurantOrder::SERVICES);
+        $this->assertSame($all, RestaurantOrders::customerField($branch));
+        $this->actingAs($this->owner)->get(route('restaurant.tables.index', ['branch' => $branch->id]))->assertOk()
+            ->assertSee('حقل العميل')->assertSee('name="customer[]" value="takeaway" class="rounded" checked', false);
+
+        $save = fn (array $svc, array $cust) => $this->actingAs($this->owner)->post(route('restaurant.tables.pos-services'), ['branch_id' => $branch->id, 'services' => $svc, 'customer' => $cust]);
+        $save($all, ['pickup', 'delivery', 'bad'])->assertSessionHasErrors('customer.2');
+        $save($all, ['pickup', 'delivery'])->assertSessionHasNoErrors();
+        $this->assertSame(['dine_in', 'takeaway'], $branch->fresh()->pos_customer_off);
+        $this->assertSame(['pickup', 'delivery'], RestaurantOrders::customerField($branch->fresh()));
+        $this->actingAs($this->owner)->get(route('restaurant.tables.index', ['branch' => $branch->id]))->assertOk()
+            ->assertSee('name="customer[]" value="takeaway" class="rounded" >', false)
+            ->assertSee('name="customer[]" value="pickup" class="rounded" checked', false);
+        // نقطة البيع تأخذ القائمة نفسها، والحقل يبقى في الصفحة لينتقل بين الأنواع
+        $this->actingAs($this->owner)->get(route('pos', ['register' => $this->register->id]))->assertOk()->assertSee('id="rCust"', false);
+        $this->assertSame(['pickup', 'delivery'], $this->actingAs($this->owner)->get(route('pos', ['register' => $this->register->id]))->viewData('restaurant')['customer']);
+
+        // الاستلام بلا حقل عميل: الجوال وحده يكفي
+        $save(['takeaway', 'pickup'], ['takeaway'])->assertSessionHasNoErrors();
+        $this->assertSame(['takeaway'], RestaurantOrders::customerField($branch->fresh()));
+        $this->send([['product_id' => $this->burger->id, 'quantity' => 1]], ['service' => 'pickup', 'table_id' => null, 'delivery' => ['phone' => '0501112233']])->assertCreated()
+            ->assertJsonPath('order.delivery.phone', '0501112233');
+
+        // كل الأنواع ظاهرة = بلا إعداد
+        $save($all, $all)->assertSessionHasNoErrors();
+        $this->assertNull($branch->fresh()->pos_customer_off);
     }
 
     public function test_the_kitchen_marks_items_sold_out_for_its_branch(): void

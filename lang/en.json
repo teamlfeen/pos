@@ -22107,5 +22107,8 @@
     "حُفظت أنواع الطلب في نقطة البيع لفرع «:name».": "Order types at the point of sale saved for «:name».",
     "أنواع الطلب في نقطة البيع": "Order types at the point of sale",
     "ما يقدّمه الفرع فقط يظهر للكاشير. وإذا اخترت نوعًا واحدًا يُختار تلقائيًا ولا يظهر شريط الأنواع.": "The cashier sees only what this branch offers. With a single type, it is chosen automatically and the type bar is hidden.",
-    "استلام (نوع طلب)": "Pickup"
+    "استلام (نوع طلب)": "Pickup",
+    "حقل العميل": "Customer field",
+    "بحث واختيار عميل أو إضافة عميل جديد في لوحة الطلب": "Search and pick a customer, or add a new one, in the order panel",
+    "حين يُخفى حقل العميل في الاستلام أو التوصيل يكتب الكاشير جوال العميل فقط.": "When the customer field is hidden for pickup or delivery, the cashier types only the customer's mobile."
 }
