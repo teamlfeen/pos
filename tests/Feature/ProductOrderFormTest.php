@@ -207,7 +207,8 @@ class ProductOrderFormTest extends TestCase
         $this->order([$this->line(['f' => $base + ['docs' => [$other->token]]])])->assertStatus(422);
 
         // الإدارة تفتحه برابط موقّع فقط
-        $this->actingAs($this->owner)->get(route('online-orders.show', $order))->assertOk()->assertSee('data-order-file', false);
+        $this->actingAs($this->owner)->get(route('online-orders.show', $order))->assertOk()->assertSee('data-order-file', false)
+            ->assertSee('<bdi dir="ltr">', false); // BUG-4405: اسم الملف لا ينعكس في السطر العربي
         $this->actingAs($this->owner)->get($row->fresh()->url())->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
         $this->actingAs($this->owner)->get(route('online-orders.file', $row->token))->assertForbidden();
         auth()->logout();
