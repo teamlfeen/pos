@@ -260,7 +260,7 @@ final class Addons
     /** الإضافة التي يتبع لها المسار (بالبادئة)، أو null لشاشات الأساس */
     public static function forRoute(?string $name): ?string
     {
-        if (! $name || self::isPaymentRoute($name)) {
+        if (! $name || self::isPaymentRoute($name) || in_array($name, self::OPEN_ROUTES, true)) {
             return null;
         }
         foreach (self::ALL as $key => $a) {
@@ -284,6 +284,9 @@ final class Addons
     {
         return Str::startsWith($name, self::PAYMENT_ROUTES);
     }
+
+    /** مسارات تفتح دائمًا: سند عربون الطلب المسبق يُقبض دون إضافة «العربون» (TAS-3661) */
+    public const OPEN_ROUTES = ['deposits.voucher'];
 
     /** شاشات تشترك فيها إضافتان: تفتح بأي منهما (إضافات الأصناف للمطعم ولمحل الهدايا، TAS-2934) */
     public const SHARED_ROUTES = ['restaurant.modifiers.' => ['restaurant', 'gifting']];

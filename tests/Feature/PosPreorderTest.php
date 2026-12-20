@@ -181,6 +181,24 @@ class PosPreorderTest extends TestCase
         $this->get(route('purchase-requests.show', $req))->assertOk()->assertSee('قبض عربون')->assertSee('50.00');
     }
 
+    public function test_preorder_deposit_does_not_need_the_deposits_addon(): void
+    {
+        // متجر بلا إضافة «العربون» (معاينة السوبرماركت): زر القبض في الطلب، والسند يفتح
+        $this->owner->establishment->update(['addons' => ['online_store']]);
+        $this->preorder(['reason' => 'customer', 'customer_name' => 'ريم', 'customer_phone' => '0557778888']);
+        $req = PurchaseRequest::latest('id')->first();
+        $this->actingAs($this->owner->refresh())->get(route('purchase-requests.show', $req))->assertOk()->assertSee('id="dlg-pr-deposit"', false);
+
+        $register = CashRegister::forUser($this->owner)->whereHas('openSession')->first() ?? $this->register;
+        $this->post(route('deposits.store'), [
+            'party_id' => $req->party_id, 'purchase_request_id' => $req->id, 'amount' => 30, 'purpose' => 'طلب مسبق', 'method' => 'cash', 'cash_register_id' => $register->id,
+        ])->assertRedirect(route('purchase-requests.show', $req));
+        $dep = $req->deposits()->first();
+        $this->get(route('deposits.voucher', $dep))->assertOk()->assertSee($dep->number);
+        // صفحة العرابين نفسها تبقى للإضافة
+        $this->get(route('deposits.index'))->assertRedirect();
+    }
+
     public function test_branch_first_policy_requests_it_from_the_branch_with_stock_and_receiving_the_transfer_marks_it_arrived(): void
     {
         $this->policy('branch_first');

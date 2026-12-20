@@ -10,7 +10,6 @@ use App\Models\Product;
 use App\Models\PurchaseRequest;
 use App\Services\PurchaseOrderService;
 use App\Services\PurchaseRequestService;
-use App\Support\Addons;
 use App\Support\SalesPolicy;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -87,8 +86,9 @@ class PurchaseRequestController extends Controller
             // مواقع أخرى تكفي كمياتها الطلب (لـ«طلب من فرع»)، وعربون العميل
             'sources' => $reviewer && in_array($purchaseRequest->status, ['pending', 'approved'], true) ? $this->service->sources($purchaseRequest) : collect(),
             'deposits' => $purchaseRequest->forCustomer() ? $purchaseRequest->deposits()->get() : collect(),
+            // عربون الطلب المسبق جزء منه، فلا يحتاج إضافة «العربون» (خصمه في نقطة البيع لا يحتاجها أيضًا)
             'canDeposit' => $canDeposit = $purchaseRequest->forCustomer() && $purchaseRequest->party_id && ! in_array($purchaseRequest->status, ['delivered', 'rejected', 'cancelled'], true)
-                && Addons::on($request->user()->establishment, 'deposits') && ($request->user()->can('sell') || $request->user()->can('manage-cash')),
+                && ($request->user()->can('sell') || $request->user()->can('manage-cash')),
             'payRegisters' => $canDeposit ? CashRegister::with('branch', 'openSession')->forUser($request->user())->where('is_active', true)->get() : collect(),
             'terminals' => $canDeposit ? PaymentTerminal::whereIn('branch_id', $request->user()->branchIds())->where('is_active', true)->orderBy('name')->get() : collect(),
             'accounts' => $canDeposit ? FinancialAccount::where('establishment_id', $request->user()->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->orderBy('name')->get() : collect(),
