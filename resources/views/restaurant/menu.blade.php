@@ -980,7 +980,7 @@
                 : ($ways ? ['order' => route('branch.menu.order', $branch->menu_token, false), 'status' => route('branch.menu.status', $branch->menu_token, false), 'slots' => route('branch.menu.slots', $branch->menu_token, false)] : null));
             const WAYS = @js($ways ?: null), ICONS = @js($wayIcons);
             const WT = @js([
-                'order_n' => __('طلب رقم :n'), 'order_ref' => __('طلب :r'), 'active_1' => __('طلبك النشط'), 'active_n' => __('طلباتك النشطة (:n)'), 'view' => __('عرض'), 'when_at' => __('الموعد :t'),
+                'order_n' => __('طلب رقم :n'), 'order_ref' => __('طلب :r'), 'active_1' => __('طلبك النشط'), 'active_n' => __('طلباتك النشطة (:n)'), 'past_n' => __('طلباتك السابقة (:n)'), 'view' => __('عرض'), 'when_at' => __('الموعد :t'),
                 'tab_current' => __('الحالية'), 'tab_upcoming' => __('القادمة'), 'tab_past' => __('السابقة'), 'none_current' => __('لا توجد طلبات حالية.'), 'none_upcoming' => __('لا توجد طلبات مجدولة.'), 'none_past' => __('لا توجد طلبات سابقة.'),
                 'receipt' => __('الإيصال'), 'track' => __('المتابعة'), 'pay' => __('أكمل الدفع'), 'again' => __('أعد الطلب'),
                 'ready_in' => __('جاهز خلال :n دقيقة تقريبًا'), 'arrive_in' => __('يصل خلال :n دقيقة تقريبًا'), 'fee' => __('رسوم التوصيل'), 'free' => __('توصيل مجاني'), 'by_loc' => __('تُحسب بعد تحديد الموقع'), 'sub' => __('الأصناف'), 'total' => __('الإجمالي'),
@@ -1690,7 +1690,10 @@
                     <span class="min-w-0 flex-1"><b class="block text-sm">${esc(act.length > 1 ? WT.active_n.replace(':n', act.length) : WT.active_1)}</b>
                         <span class="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400"><span class="shrink-0 font-semibold text-slate-700 dark:text-slate-200">${esc(rcName(o))}</span><span aria-hidden="true">·</span><span class="truncate">${esc(o.state_label)}</span></span></span>
                     <span class="flex shrink-0 items-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300">${esc(WT.view)}<svg class="size-4 rtl:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>` : '';
-                const rows = [bar, ...devExtra].filter(Boolean);
+                // بلا طلب نشط يبقى طريق إلى «طلباتي» (السابقة و«اطلب مرة أخرى») ما لم يكن في الشريط السفلي تبويب لها (BUG-4390)
+                const past = !o && all.length && !document.querySelector('[data-tab="orders"]') ? `<button type="button" data-ord-open data-past-orders="${all.length}" class="flex w-full items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-start text-sm font-semibold hover:border-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-slate-500">
+                    <span class="truncate">${esc(WT.past_n.replace(':n', all.length))}</span><span class="flex shrink-0 items-center gap-1 text-xs text-slate-600 dark:text-slate-300">${esc(WT.view)}<svg class="size-4 rtl:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>` : '';
+                const rows = [bar || past, ...devExtra].filter(Boolean);
                 $('mStatus').innerHTML = rows.join(''); $('mStatus').classList.toggle('hidden', !rows.length);
                 if ($('mOrd')?.open) paintOrd();
                 // نافذة الإيصال المفتوحة تتبع حالة طلبها: يظهر «أكمل الدفع» أو يختفي

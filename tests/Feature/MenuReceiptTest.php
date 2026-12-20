@@ -185,7 +185,8 @@ class MenuReceiptTest extends TestCase
         $this->withHeader('Accept-Language', 'ar-SA,ar;q=0.9');
 
         // المنيو فيه النافذة السفلية، والإيصال المضمّن بلا زر العودة ولا التذييل، وروابطه تفتح في المنيو نفسه
-        $this->get('/m/'.$this->token())->assertOk()->assertSee('id="mRc"', false)->assertSee('id="mRcFrame"', false)->assertSee('id="mOrd"', false)->assertSee('طلباتك النشطة (:n)')->assertSee('أكمل الدفع');
+        $this->get('/m/'.$this->token())->assertOk()->assertSee('id="mRc"', false)->assertSee('id="mRcFrame"', false)->assertSee('id="mOrd"', false)->assertSee('طلباتك النشطة (:n)')->assertSee('أكمل الدفع')
+            ->assertSee('طلباتك السابقة (:n)')->assertSee('data-past-orders', false); // BUG-4390: طريق إلى «طلباتي» بلا طلب نشط
         $this->get($receipt.'?embed=1')->assertOk()->assertSee('<base target="_top">', false)->assertSee('#'.$order->number)
             ->assertDontSee('العودة إلى القائمة')->assertSee('تحميل PDF');
         $this->get($receipt)->assertOk()->assertDontSee('<base target="_top">', false)->assertSee('العودة إلى القائمة');
