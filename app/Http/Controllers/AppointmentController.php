@@ -221,7 +221,8 @@ class AppointmentController extends Controller
             'product_id' => ['nullable', 'integer', Rule::exists('products', 'id')->where('establishment_id', $u->establishment_id)],
             'is_active' => ['boolean'], 'sort' => ['nullable', 'integer', 'min:0', 'max:9999'],
             'gym_cover' => ['nullable', Rule::in(array_keys(BookableService::GYM_COVER))],
-        ], [], ['name' => __('اسم الخدمة'), 'duration' => __('المدة'), 'price' => __('السعر'), 'deposit' => __('العربون')]);
+            'gender' => ['nullable', Rule::in(array_keys(BookableService::GENDERS))],
+        ], [],['name' => __('اسم الخدمة'), 'duration' => __('المدة'), 'price' => __('السعر'), 'deposit' => __('العربون')]);
         if ($data['prepay'] === 'full' && (float) $data['price'] <= 0) {
             throw ValidationException::withMessages(['prepay' => __('الخدمة بلا سعر لا تُدفع مقدمًا.')]);
         }
@@ -230,7 +231,7 @@ class AppointmentController extends Controller
         }
 
         return ['deposit' => $data['prepay'] === 'deposit' ? $data['deposit'] : null, 'is_active' => $request->boolean('is_active', true), 'sort' => (int) ($data['sort'] ?? 0),
-            'gym_cover' => ($data['gym_cover'] ?? null) ?: null] + $data;
+            'gym_cover' => ($data['gym_cover'] ?? null) ?: null, 'gender' => ($data['gender'] ?? null) ?: 'any'] + $data;
     }
 
     public function storeService(Request $request): RedirectResponse

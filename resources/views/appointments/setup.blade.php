@@ -36,11 +36,12 @@
                             <span>{{ __(\App\Models\BookableService::PREPAY[$s->prepay]) }}@if ($s->prepay === 'deposit') ({{ $money($s->deposit) }} {{ $cur }})@endif</span>
                             <span>{{ match ($s->providers_count) { 0 => __('بلا مقدم خدمة'), 1 => __('مقدم واحد'), 2 => __('مقدمان'), default => __(':n مقدمين', ['n' => $s->providers_count]) } }}</span>
                             @if ($s->product)<span>{{ __('صنف الفاتورة: :name', ['name' => $s->product->name]) }}</span>@endif
+                            @if (($s->gender ?? 'any') !== 'any')<span>{{ $s->gender === 'female' ? __('للنساء') : __('للرجال') }}</span>@endif
                         </div>
                     </div>
                     <div class="font-bold tabular-nums">{{ (float) $s->price > 0 ? $money($s->price).' '.$cur : __('مجانية') }}</div>
                     <div class="flex gap-1.5">
-                        <button type="button" class="btn btn-ghost !py-1.5" onclick='openForm("dlg-service", {{ json_encode($s->only(['name', 'name_en', 'description', 'description_en', 'duration', 'price', 'modes', 'prepay', 'deposit', 'product_id', 'sort', 'gym_cover']) + ['is_active' => $s->is_active ? 1 : 0]) }}, {{ json_encode(route('appointments.setup.services.update', $s)) }})'>{{ __('تعديل') }}</button>
+                        <button type="button" class="btn btn-ghost !py-1.5" onclick='openForm("dlg-service", {{ json_encode($s->only(['name', 'name_en', 'description', 'description_en', 'duration', 'price', 'modes', 'prepay', 'deposit', 'product_id', 'sort', 'gym_cover', 'gender']) + ['is_active' => $s->is_active ? 1 : 0]) }}, {{ json_encode(route('appointments.setup.services.update', $s)) }})'>{{ __('تعديل') }}</button>
                         <form method="POST" action="{{ route('appointments.setup.services.destroy', $s) }}" onsubmit="return confirm(@js(__('حذف الخدمة؟')))">@csrf @method('DELETE')<button class="btn btn-ghost !py-1.5 !text-rose-600">{{ __('حذف') }}</button></form>
                     </div>
                 </div>
@@ -141,8 +142,9 @@
         <div data-sv-deposit><label class="label" for="sv-dep">{{ __('العربون') }}</label><input id="sv-dep" name="deposit" type="number" step="0.01" min="1" class="input tabular-nums"></div>
         <div><label class="label" for="sv-product">{{ __('صنف الفاتورة') }}</label><select id="sv-product" name="product_id" class="input"><option value="">{{ __('—') }}</option>@foreach ($products as $pr)<option value="{{ $pr->id }}">{{ $pr->name }}</option>@endforeach</select><p class="mt-1 text-xs text-slate-500">{{ __('صنف من نوع «خدمة» يُباع في نقطة البيع.') }}</p></div>
         <div><label class="label" for="sv-sort">{{ __('الترتيب') }}</label><input id="sv-sort" name="sort" type="number" min="0" class="input tabular-nums"></div>
+        <div><label class="label" for="sv-gender">{{ __('مخصصة لـ') }}</label><select id="sv-gender" name="gender" class="input">@foreach (\App\Models\BookableService::GENDERS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
         @if (\App\Services\GymMemberships::on(auth()->user()->establishment))
-            <div class="sm:col-span-2"><label class="label" for="sv-gym">{{ __('مع عضوية النادي') }}</label><select id="sv-gym" name="gym_cover" class="input"><option value="">{{ __('تُدفع كغيرها') }}</option>@foreach (\App\Models\BookableService::GYM_COVER as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select>
+            <div><label class="label" for="sv-gym">{{ __('مع عضوية النادي') }}</label><select id="sv-gym" name="gym_cover" class="input"><option value="">{{ __('تُدفع كغيرها') }}</option>@foreach (\App\Models\BookableService::GYM_COVER as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select>
                 <p class="mt-1 text-xs text-slate-500">{{ __('الحصة الجماعية: مقدم خدمة (القاعة أو المدرب) بسعة عدد المقاعد. والتغطية للمشترك الذي يحجز له الموظف أو يدخل البوابة بجواله.') }}</p></div>
         @endif
         <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1"> {{ __('متاحة للحجز') }}</label>

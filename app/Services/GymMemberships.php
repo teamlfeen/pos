@@ -632,6 +632,30 @@ class GymMemberships
             ->with('plan')->orderBy('ends_on')->get()->first(fn (GymMembership $m) => $m->state($day) === 'active' || ($m->state($day) === 'exhausted' && $service->gym_cover === 'pt'));
     }
 
+    /** جنس العضو: من ملفه، وإلا من باقة عضويته النشطة المخصصة لجنس (للخدمات المخصصة لجنس، TAS-3622) */
+    public static function memberGender(?Party $member): ?string
+    {
+        if (! $member) {
+            return null;
+        }
+        if (in_array($member->gender, ['male', 'female'], true)) {
+            return $member->gender;
+        }
+        $g = GymMembership::where('establishment_id', $member->establishment_id)->where('party_id', $member->id)->where('status', 'active')
+            ->where('ends_on', '>=', now(config('app.display_timezone'))->toDateString())->with('plan:id,gender')->get()
+            ->pluck('plan.gender')->first(fn ($g) => in_array($g, ['male', 'female'], true));
+
+        return $g ?: null;
+    }
+
+    /** هل الخدمة لا تناسب جنس هذا العضو (والجنس معروف) */
+    public static function genderMismatch(BookableService $service, ?Party $member): bool
+    {
+        $g = ($service->gender ?? 'any') !== 'any' ? self::memberGender($member) : null;
+
+        return $g !== null && $g !== $service->gender;
+    }
+
     /** جلسة مدرب من رصيد العضوية لموعد (داخل معاملة الحجز) */
     public function usePt(GymMembership $m, Appointment $a, ?User $user): void
     {

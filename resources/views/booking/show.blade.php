@@ -40,6 +40,7 @@
                     @if ($sv->displayDescription())<p class="mt-0.5 text-sm text-slate-500">{{ $sv->displayDescription() }}</p>@endif
                     <div class="mt-1.5 flex flex-wrap gap-1.5 text-xs">
                         @if ($covered($sv))<span class="badge !bg-slate-900 font-semibold !text-white dark:!bg-white dark:!text-slate-900" data-covered>{{ $sv->gym_cover === 'pt' ? __('من جلسات باقتك') : __('مشمولة في عضويتك') }}</span>@endif
+                        @if (($sv->gender ?? 'any') !== 'any')<span class="badge" data-gender>{{ $sv->gender === 'female' ? __('للنساء') : __('للرجال') }}</span>@endif
                         <span class="badge">{{ __(':n دقيقة', ['n' => $sv->duration]) }}</span>
                         @foreach ($sv->modeList() as $m)<span class="badge">{{ __(\App\Models\Appointment::MODES[$m]) }}</span>@endforeach
                         @if ($sv->payNow() > 0 && $payOnline)<span class="badge font-semibold">{{ $sv->prepay === 'full' ? __('الدفع عند الحجز') : __('عربون :amount :cur', ['amount' => $money($sv->payNow()), 'cur' => $cur]) }}</span>@endif

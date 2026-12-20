@@ -145,6 +145,11 @@ class Bookings
 
     public static function manageUrl(Appointment $a): string
     {
+        // من داخل بوابة النادي (TAS-3622) تبقى صفحة الموعد على نطاقها برأس البوابة وتبويباتها، فلا ينتقل المشترك إلى نطاق اللوحة
+        if (Brand::onFit() && $a->establishment && GymMemberships::on($a->establishment)) {
+            return Brand::root('fit').route('booking.manage', $a->token, false);
+        }
+
         return StoreDomain::route('booking.manage', $a->token, true, $a->establishment);
     }
 
@@ -296,7 +301,10 @@ class Bookings
             }
             $party = $member ?? (! empty($data['party_id']) ? Party::where('establishment_id', $est->id)->find($data['party_id'])
                 : ($phone ? Party::where('establishment_id', $est->id)->where('is_customer', true)->where('phone', $phone)->first() : null));
-            $pending = $payNow > 0 && $store;
+            if (GymMemberships::genderMismatch($service, $party)) {
+                throw ValidationException::withMessages(['service' => $service->gender === 'female' ? __('هذه الخدمة مخصصة للنساء.') : __('هذه الخدمة مخصصة للرجال.')]);
+            }
+            $pending =$payNow > 0 && $store;
             $s = self::settings($est);
 
             $appt = Appointment::create([

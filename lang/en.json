@@ -22084,5 +22084,10 @@
     "الطلب المسبق غير متاح للاستلام (سُلّم أو لم يصل بعد).": "This pre-order cannot be collected (already delivered or not arrived yet).",
     "الطلب المسبق :number لعميل آخر: اختر عميله في الفاتورة.": "Pre-order :number belongs to another customer: choose its customer on the invoice.",
     "أضف صنف الطلب المسبق :number إلى الفاتورة.": "Add the item of pre-order :number to the invoice.",
-    "فاتورة الاستلام": "Collection invoice"
+    "فاتورة الاستلام": "Collection invoice",
+    "للنساء": "Women only",
+    "للرجال": "Men only",
+    "مخصصة لـ": "Available to",
+    "هذه الخدمة مخصصة للنساء.": "This service is for women only.",
+    "هذه الخدمة مخصصة للرجال.": "This service is for men only."
 }

@@ -8,6 +8,7 @@ use App\Models\BookableService;
 use App\Models\Branch;
 use App\Models\Establishment;
 use App\Services\Bookings;
+use App\Services\GymMemberships;
 use App\Services\OnlineOrderService;
 use App\Services\StoreCustomers;
 use App\Support\StoreDomain;
@@ -49,7 +50,9 @@ class BookingController extends Controller
         $branches = Branch::where('establishment_id', $est->id)->where('is_active', true)
             ->whereHas('appointmentProviders', fn ($q) => $q->where('is_active', true))->orderBy('id')->get();
         $branch = $branches->count() > 1 ? $branches->firstWhere('public_id', $request->query('branch')) : null;
-        $services = $this->services($est, $branch);
+        // الخدمة المخصصة للجنس الآخر لا تظهر للعميل الداخل الذي يُعرف جنسه (TAS-3622)
+        $viewer = StoreCustomers::current($est->id);
+        $services = $this->services($est, $branch)->reject(fn ($sv) => GymMemberships::genderMismatch($sv, $viewer))->values();
         $service = $services->firstWhere('public_id', $request->query('service')) ?? ($services->count() === 1 ? $services->first() : null);
         $payOnline = $this->bookings->payStore($est, $branch?->id) !== null; // بلا دفع إلكتروني جاهز يُدفع عند الموعد
         $view = ['est' => $est, 'settings' => $s, 'branches' => $branches, 'branch' => $branch, 'services' => $services, 'service' => $service, 'payOnline' => $payOnline];
