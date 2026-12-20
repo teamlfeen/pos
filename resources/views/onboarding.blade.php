@@ -171,17 +171,26 @@
                             <div class="mb-4 rounded-xl border border-slate-200 p-4 dark:border-slate-700" data-library-step>
                                 <div class="text-sm font-semibold">{{ __('ابدأ بمكتبة منتجات جاهزة') }}</div>
                                 <p class="mt-1 text-xs text-slate-500">{{ __('لا تُنسخ المنتجات إلى حسابك. ابحث عن أي منتج في نقطة البيع أو صفحة الأصناف، أو امسح باركوده، فيُضاف إلى أصنافك بسعره المقترح من السوق، وتعدّل السعر متى شئت.') }}</p>
+                                {{-- مكتبة واحدة فقط (TAS-3697): المختارة وحدها، والبقية خلف «تغيير المكتبة» --}}
+                                @php $chosenLib = $libraries->firstWhere('enabled', true); @endphp
                                 <div class="mt-3 space-y-2">
-                                    @foreach ($libraries as $lib)
-                                        <form method="POST" action="{{ route('products.library.toggle', $lib) }}" class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-slate-50 px-3 py-2 dark:bg-slate-800/60">
-                                            @csrf <input type="hidden" name="on" value="{{ $lib->enabled ? 0 : 1 }}">
-                                            <div class="min-w-0 flex-1 basis-48">
-                                                <div class="text-sm font-medium">{{ $lib->label() }} @if ($lib->suggested)<span class="badge">{{ __('لنشاطك') }}</span>@endif</div>
-                                                <div class="text-xs text-slate-500">{{ trans_choice('{1} صنف واحد|{2} صنفان|[3,10] :count أصناف|[11,*] :count صنفًا', $lib->items_count, ['count' => $lib->items_count]) }}@if ($lib->description && app()->getLocale() !== 'en') · {{ $lib->description }}@endif</div>
-                                            </div>
-                                            <button @class(['btn !py-1.5 text-sm', 'btn-primary' => ! $lib->enabled, 'btn-ghost' => $lib->enabled])>{{ $lib->enabled ? __('مفعّلة · إيقاف') : __('تفعيل المكتبة') }}</button>
-                                        </form>
-                                    @endforeach
+                                    @if ($chosenLib)
+                                        @include('partials.library-choice', ['lib' => $chosenLib])
+                                        @if ($libraries->count() > 1)
+                                            <details class="group" data-library-change>
+                                                <summary class="btn btn-ghost !py-1.5 text-sm">{{ __('تغيير المكتبة') }}</summary>
+                                                <div class="mt-2 space-y-2">
+                                                    @foreach ($libraries->reject(fn ($l) => $l->id === $chosenLib->id) as $lib)
+                                                        @include('partials.library-choice', ['lib' => $lib])
+                                                    @endforeach
+                                                </div>
+                                            </details>
+                                        @endif
+                                    @else
+                                        @foreach ($libraries as $lib)
+                                            @include('partials.library-choice', ['lib' => $lib])
+                                        @endforeach
+                                    @endif
                                 </div>
                             </div>
                         @endif

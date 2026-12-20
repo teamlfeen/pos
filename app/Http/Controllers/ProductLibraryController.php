@@ -38,7 +38,7 @@ class ProductLibraryController extends Controller
         return back()->with('status', __('أُضيف «:name» إلى أصنافك بسعر :price. عدّل السعر متى شئت.', ['name' => $product->name, 'price' => number_format((float) $product->price, 2)]));
     }
 
-    /** تفعيل مكتبة أو إيقافها للمنشأة */
+    /** اختيار مكتبة المنشأة (واحدة فقط، تحل محل السابقة — TAS-3697) أو إيقافها */
     public function toggle(Request $request, Library $library): RedirectResponse
     {
         abort_unless($request->user()->can('stock'), 403);
@@ -46,7 +46,7 @@ class ProductLibraryController extends Controller
         $this->library->enable($request->user()->establishment, $library, $on);
 
         return back()->with('status', $on
-            ? __('فعّلت مكتبة «:name». ابحث عن أي منتج فيها يظهر لك، واختره ليُضاف إلى أصنافك بسعره المقترح.', ['name' => $library->label()])
+            ? __('اخترت مكتبة «:name». ابحث عن أي منتج فيها يظهر لك، واختره ليُضاف إلى أصنافك بسعره المقترح.', ['name' => $library->label()])
             : __('أوقفت مكتبة «:name». الأصناف التي أضفتها منها تبقى عندك.', ['name' => $library->label()]));
     }
 

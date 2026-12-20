@@ -154,6 +154,32 @@ class ProductLibraryTest extends TestCase
         $this->assertSame('Grocery & supermarket', $this->grocery->label());
     }
 
+    /** TAS-3697: التاجر يختار مكتبة واحدة؛ اختيار أخرى يحل محلها، والمختارة وحدها ظاهرة والبقية خلف «تغيير المكتبة» */
+    public function test_merchant_chooses_a_single_library(): void
+    {
+        $est = $this->owner->establishment;
+        $cafe = Library::where('key', 'cafe')->firstOrFail();
+        $this->assertSame([$this->grocery->id], app(ProductLibrary::class)->enabledIds($est->refresh()));
+
+        $this->actingAs($this->owner)->post(route('products.library.toggle', $cafe), ['on' => 1])->assertSessionHas('status');
+        $this->assertSame([$cafe->id], app(ProductLibrary::class)->enabledIds($est->refresh()));
+        $this->getJson(route('products.library.search', ['q' => 'أرز بسمتي']))->assertOk()->assertJsonCount(0, 'items');
+
+        // المنشأة القديمة التي فعّلت أكثر من مكتبة تُعامل بأولاها
+        $est->forceFill(['settings' => [...(array) $est->settings, 'product_libraries' => [$cafe->id, $this->grocery->id]]])->save();
+        $this->assertSame([$cafe->id], app(ProductLibrary::class)->enabledIds($est->refresh()));
+
+        $page = $this->get(route('onboarding', 'products'))->assertOk()->assertSee('data-library-change', false)->assertSee(__('تغيير المكتبة'))->getContent();
+        $this->assertSame(1, substr_count($page, __('المختارة')));
+        $this->assertSame(1, substr_count($page, 'name="on" value="0"'));
+        $this->get(route('products'))->assertOk()->assertSee(__('تغيير المكتبة'))->assertSee(__('مفعّلة · إيقاف'));
+
+        // بلا مكتبة مختارة: كل المكتبات بزر «اختيار هذه المكتبة» ولا «تغيير»
+        $this->post(route('products.library.toggle', $cafe), ['on' => 0]);
+        $this->assertSame([], app(ProductLibrary::class)->enabledIds($est->refresh()));
+        $this->get(route('onboarding', 'products'))->assertOk()->assertSee(__('اختيار هذه المكتبة'))->assertDontSee('data-library-change', false);
+    }
+
     public function test_activating_library_completes_onboarding_products_step(): void
     {
         $est = \App\Models\Establishment::create(['name' => 'متجر جديد']);

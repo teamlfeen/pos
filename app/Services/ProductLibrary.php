@@ -22,10 +22,10 @@ use Illuminate\Validation\ValidationException;
  */
 class ProductLibrary
 {
-    /** مفاتيح المكتبات المفعّلة للمنشأة */
+    /** مفتاح المكتبة المختارة للمنشأة: واحدة فقط (TAS-3697)، والمنشآت القديمة التي فعّلت أكثر تُعامل بأولاها */
     public function enabledIds(Establishment $est): array
     {
-        return array_values(array_map('intval', (array) data_get($est->settings, 'product_libraries', [])));
+        return array_slice(array_values(array_map('intval', (array) data_get($est->settings, 'product_libraries', []))), 0, 1);
     }
 
     /** المكتبات المتاحة للمنشأة: المقترحة لنشاطها أولًا */
@@ -49,8 +49,9 @@ class ProductLibrary
     }
 
     /**
-     * المتجر الجديد يبدأ بمكتبات نشاطه مفعّلة (TAS-3103)، فيجد البحث منتجاتها من أول يوم. لا يُنسخ منها شيء حتى يختار صنفًا،
-     * ويوقفها من صفحة الأصناف متى شاء. المنشأة التي اختارت مكتباتها (ولو أوقفتها كلها) لا تُمس.
+     * المتجر الجديد يبدأ بمكتبة نشاطه مفعّلة (TAS-3103)، فيجد البحث منتجاتها من أول يوم. لا يُنسخ منها شيء حتى يختار صنفًا،
+     * ويغيّرها أو يوقفها من صفحة الأصناف متى شاء. المنشأة التي اختارت مكتبتها (ولو أوقفتها) لا تُمس.
+     * مكتبة واحدة فقط (TAS-3697): مكتبة النشاط الخاصة أولًا، ومكتبة البحث بالباركود تعمل بالمسح دون تفعيل.
      * product_libraries_auto: التفعيل من النظام لا من التاجر، فلا تُعدّ به خطوة «أول المنتجات» في الإعداد (Onboarding).
      */
     public function enableSuggested(Establishment $est): void
@@ -59,18 +60,17 @@ class ProductLibrary
             return;
         }
         $settings = (array) $est->settings;
-        $settings['product_libraries'] = $this->available($est)->filter(fn (Library $l) => $l->suggested)->pluck('id')->values()->all();
+        $pick = $this->available($est)->filter(fn (Library $l) => $l->suggested)->sortBy(fn (Library $l) => $l->barcode_lookup ? 1 : 0)->first();
+        $settings['product_libraries'] = $pick ? [$pick->id] : [];
         $settings['product_libraries_auto'] = true;
         $est->forceFill(['settings' => $settings])->save();
     }
 
+    /** التاجر يختار مكتبة واحدة (TAS-3697): اختيار مكتبة يحل محل السابقة، والإيقاف يتركه بلا مكتبة */
     public function enable(Establishment $est, Library $library, bool $on = true): void
     {
         abort_unless($library->is_active, 404);
-        $ids = collect($this->enabledIds($est))->reject(fn ($id) => $id === $library->id);
-        if ($on) {
-            $ids->push($library->id);
-        }
+        $ids = $on ? collect([$library->id]) : collect($this->enabledIds($est))->reject(fn ($id) => $id === $library->id);
         $settings = (array) $est->settings;
         $settings['product_libraries'] = $ids->values()->all();
         unset($settings['product_libraries_auto']);

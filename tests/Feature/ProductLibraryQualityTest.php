@@ -154,9 +154,9 @@ class ProductLibraryQualityTest extends TestCase
     {
         $est = Establishment::create(['name' => 'صيدلية']);
         $lib = app(ProductLibrary::class);
-        foreach (['grocery', 'pharmacy', 'electronics'] as $key) {
-            $lib->enable($est, Library::where('key', $key)->firstOrFail());
-        }
+        // مكتبة واحدة في كل مرة (TAS-3697)
+        $use = fn (string $key) => $lib->enable($est, Library::where('key', $key)->firstOrFail());
+        $use('grocery');
         $milk = $lib->search($est, 'حليب المراعي');
         $this->assertNotEmpty($milk);
         $this->assertStringStartsWith('المراعي', $milk->first()->name);
@@ -164,11 +164,14 @@ class ProductLibraryQualityTest extends TestCase
         app()->setLocale('en');
         $row = $lib->row($lib->search($est, 'almarai milk')->first());
         $this->assertStringStartsWith('Almarai', $row['name']);
-        $this->assertNotEmpty($lib->search($est, 'panadol'));
-        $this->assertNotEmpty($lib->search($est, 'بانادول'));
-        $this->assertNotEmpty($lib->search($est, 'iphone'));
         $names = $lib->search($est, 'حليب', 20)->pluck('name')->all();
         $this->assertSame($names, array_values(array_unique($names)));
+        $use('pharmacy');
+        $this->assertNotEmpty($lib->search($est, 'panadol'));
+        $this->assertNotEmpty($lib->search($est, 'بانادول'));
+        $this->assertEmpty($lib->search($est, 'حليب المراعي'));
+        $use('electronics');
+        $this->assertNotEmpty($lib->search($est, 'iphone'));
     }
 
     public function test_admin_form_and_csv_import_reject_items_that_break_the_rule(): void

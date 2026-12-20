@@ -13302,7 +13302,6 @@
     "من مكتبة المنتجات": "From the product library",
     "مكتبة المنتجات الجاهزة": "Ready product library",
     "السعر المقترح من السوق — عدّله قبل الإضافة إن شئت": "Suggested market price — change it before adding if you like",
-    "أصناف جاهزة بأسمائها وتصنيفاتها وأحجامها وأسعار مقترحة من السوق. فعّل مكتبة نشاطك، ثم ابحث عن أي منتج هنا أو في نقطة البيع ليُضاف إلى أصنافك فورًا.": "Ready items with names, categories, sizes and suggested market prices. Turn on your business's library, then search for any product here or at the POS to add it to your items at once.",
     "ليست في أصنافك بعد. أضفها بالسعر المقترح أو بسعرك، وعدّلها لاحقًا كأي صنف.": "Not in your items yet. Add them at the suggested price or your own, and edit them later like any item.",
     "منتج جديد من المكتبة": "New product from the library",
     "صنف المكتبة غير موجود أو مكتبته غير مفعّلة. ابحث أولًا بـ library_search.": "The library item does not exist or its library is off. Search with library_search first.",
@@ -22096,5 +22095,11 @@
     "جارٍ البحث…": "Searching…",
     "لا نتائج. جرّب اسم الحي أو انقر الموقع على الخريطة.": "No results. Try the district name or click the location on the map.",
     "تعذّر البحث الآن. انقر الموقع على الخريطة.": "Search isn't available right now. Click the location on the map.",
-    "تعذّر تحميل الخريطة. حدّث الصفحة وحاول مرة أخرى.": "The map couldn't load. Refresh the page and try again."
+    "تعذّر تحميل الخريطة. حدّث الصفحة وحاول مرة أخرى.": "The map couldn't load. Refresh the page and try again.",
+    "تغيير المكتبة": "Change library",
+    "اختيار هذه المكتبة": "Choose this library",
+    "المختارة": "Selected",
+    "اختيار": "Choose",
+    "اخترت مكتبة «:name». ابحث عن أي منتج فيها يظهر لك، واختره ليُضاف إلى أصنافك بسعره المقترح.": "You chose the “:name” library. Search for any of its products and pick one to add it to your items at its suggested price.",
+    "أصناف جاهزة بأسمائها وتصنيفاتها وأحجامها وأسعار مقترحة من السوق. اختر مكتبة نشاطك، ثم ابحث عن أي منتج هنا أو في نقطة البيع ليُضاف إلى أصنافك فورًا.": "Ready items with names, categories, sizes and suggested market prices. Choose your business's library, then search for any product here or at the POS to add it to your items at once."
 }
