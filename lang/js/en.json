@@ -1590,6 +1590,7 @@
     "أضف «:x» على أي حال": "Add “:x” anyway",
     "أُضيفت أدوية الوصفة :n، وليست في الصيدلية: :x": "Drugs of prescription :n were added; not in the pharmacy: :x",
     "أُضيفت أدوية الوصفة :n إلى السلة.": "Drugs of prescription :n were added to the cart.",
+    "الوصفة :n مفتوحة في هذه الفاتورة.": "Prescription :n is already open in this invoice.",
     "العلاقة": "Relation",
     "مكمل": "Complementary",
     "عرض الشريك": "View partner",

@@ -191,6 +191,13 @@ class ProductAlternativesTest extends TestCase
         $this->assertSame($party->id, $load['party_id']);
         $this->assertSame([$drug->id, null], array_column($load['items'], 'product_id'));
 
+        // تُحمَّل مرة واحدة: لا تُحمَّل والصفحة تنتقل لإعداد الأجهزة (تعود إليها من next)، ولا وهي مفتوحة في فاتورة، ورقمها يُحفظ مع الفاتورة
+        $this->get(route('pos', ['register' => $this->register->id, 'rx' => 'VIS-000777']))
+            ->assertSee('window.POS_LEAVING = true;', false)
+            ->assertSee('if (RX_LOAD && OPEN && !window.POS_LEAVING)', false)
+            ->assertSee('t.snap?.rx?.no === RX_LOAD.number', false)
+            ->assertSee("rx: \$('rxNo')?.value.trim()", false);
+
         $this->sell([[$drug->id, 1]], ['number' => 'VIS-000777'])->assertCreated();
         $invoice = Invoice::where('kind', 'sale')->latest('id')->firstOrFail();
         $this->assertSame($visit->id, $invoice->meta['prescription']['visit_id']);

@@ -1150,6 +1150,7 @@
         window.PRINT_CFG = {{ \Illuminate\Support\Js::from(\App\Services\Printing::client($register, auth()->user())) }};
         // أول فتح لنقطة البيع على هذا الجهاز (TAS-3383): شاشة إعداد الأجهزة مرة واحدة حتى «إنهاء» أو «لاحقًا»، والجوال أيضًا (أجهزة سونمي اليدوية بعرض 360). لا دون اتصال
         if (!localStorage.getItem('lfeen.devices.setup') && navigator.onLine && !new URLSearchParams(location.search).has('order')) {
+            window.POS_LEAVING = true; // لا يُحمَّل ?rx الآن، فهو يُحمَّل بعد العودة من next (TAS-2980)
             location.replace({{ \Illuminate\Support\Js::from(route('pos.devices', ['register' => $register->id, 'first' => 1])) }} + '&next=' + encodeURIComponent(location.pathname + location.search));
         }
         const AUTO_PRINT = @json($up['pos_auto_print'] === 'register' ? (bool) $register->auto_print : $up['pos_auto_print'] === 'on');
@@ -3561,12 +3562,13 @@
         // حالة الفاتورة الحالية (للتعليق وتابات الفواتير)
         function snapshot() {
             const party = $('party').selectedOptions[0];
-            return {id: Date.now(), at: new Date().toISOString(), party: $('party').value, partyName: party?.value ? party.textContent.split(' · ')[0] : __('عميل نقدي'), type: $('type').value, pl: $('plSel')?.value || '', total: totals().total, cart: JSON.parse(JSON.stringify(cart)), invDisc, codePromo, approval, note: $('note').value, requestId, acceptUrl, hold, requestNo: $('reqBadge').classList.contains('hidden') ? null : $('reqBadge').textContent, rest: RST?.state(), draft};
+            return {id: Date.now(), at: new Date().toISOString(), party: $('party').value, partyName: party?.value ? party.textContent.split(' · ')[0] : __('عميل نقدي'), type: $('type').value, pl: $('plSel')?.value || '', total: totals().total, cart: JSON.parse(JSON.stringify(cart)), invDisc, codePromo, approval, note: $('note').value, requestId, acceptUrl, hold, requestNo: $('reqBadge').classList.contains('hidden') ? null : $('reqBadge').textContent, rest: RST?.state(), draft, rx: $('rxNo')?.value.trim() ? {no: $('rxNo').value.trim(), doc: $('rxDoc').value.trim()} : null};
         }
         function restoreSnap(x) {
             clear(); RST?.restore(x.rest);
             $('party').value = x.party || ''; $('type').value = x.type; if ($('plSel')) $('plSel').value = x.pl;
             approval = x.approval || null; invDisc = x.invDisc || null; codePromo = x.codePromo || null; $('note').value = x.note || '';
+            if (x.rx && $('rxNo')) { $('rxNo').value = x.rx.no; $('rxDoc').value = x.rx.doc || ''; }
             // القطع المباعة بعد التعليق ما ترجع
             const lost = [];
             cart = x.cart.filter(l => products.some(p => p.id === l.id)).map(l => {
@@ -4666,7 +4668,11 @@
         function rxPayload() { return $('rxNo')?.value.trim() ? {number: $('rxNo').value.trim(), doctor: $('rxDoc').value.trim() || null} : undefined; }
         // صرف وصفة زيارة المجمع الطبي (?rx=VIS-…)
         // بعد استعادة الفاتورة المحفوظة (microtask)، وفي فاتورة جديدة إن كانت الحالية غير فارغة
-        if (RX_LOAD && OPEN) setTimeout(() => {
+        // والوصفة المفتوحة في فاتورة لا تُحمَّل مرة ثانية (العودة من إعداد الأجهزة، أو فتح الرابط مرتين)
+        if (RX_LOAD && OPEN && !window.POS_LEAVING) setTimeout(() => {
+            const dropRx = () => history.replaceState(null, '', location.pathname + location.search.replace(/([?&])rx=[^&]*&?/, '$1').replace(/[?&]$/, ''));
+            const open = $('rxNo').value.trim() === RX_LOAD.number ? tabs.active : tabs.list.find(t => t.id !== tabs.active && t.snap?.rx?.no === RX_LOAD.number)?.id;
+            if (open) { switchTab(open); dropRx(); return flash(__('الوصفة :n مفتوحة في هذه الفاتورة.').replace(':n', RX_LOAD.number), 'warning'); }
             if (cart.length || $('party').value) { const n = tabs.list.length; newTab(); if (tabs.list.length === n) return; }
             const missing = [];
             RX_LOAD.items.forEach(i => { const p = i.product_id && products.find(x => x.id === i.product_id); if (p) { altSkip = true; add(p, i.quantity, null, null, null, null); altSkip = false; } else missing.push(i.name); });
@@ -4674,7 +4680,7 @@
             if (RX_LOAD.party_id && [...$('party').options].some(o => o.value == RX_LOAD.party_id)) { $('party').value = RX_LOAD.party_id; $('party').dispatchEvent(new Event('change', {bubbles: true})); }
             rxSync();
             flash(missing.length ? __('أُضيفت أدوية الوصفة :n، وليست في الصيدلية: :x').replace(':n', RX_LOAD.number).replace(':x', missing.join(__('، '))) : __('أُضيفت أدوية الوصفة :n إلى السلة.').replace(':n', RX_LOAD.number), missing.length ? 'warning' : 'success');
-            history.replaceState(null, '', location.pathname + location.search.replace(/([?&])rx=[^&]*&?/, '$1').replace(/[?&]$/, ''));
+            dropRx();
         }, 0);
         function touristDlg() {
             $('tourN').value = tourist?.name || ''; $('tourP').value = tourist?.passport || ''; $('tourC').value = tourist?.nationality || '';
