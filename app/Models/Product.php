@@ -696,9 +696,9 @@ class Product extends Model
         if (! $est) {
             return true;
         }
-        $modes = Activity::query()->where(['establishment_id' => $est->id, 'is_active' => true])->distinct()->pluck('mode');
+        $modes = Activity::activeModes($est);
 
-        return $modes->isEmpty() || $modes->contains('retail')
+        return $modes === [] || in_array('retail', $modes, true)
             || static::withTrashed()->where(['establishment_id' => $est->id, 'type' => 'digital'])->exists();
     }
 

@@ -12,6 +12,22 @@ class Activity extends Model
     /** الفئة تحدد السلوك: التجزئة (المعرض والمستودع) أو وضع المطعم (الطاولات والمطبخ) */
     public const MODES = ['retail' => 'التجزئة', 'restaurant' => 'المطاعم والمقاهي', 'courier' => 'الشحن والتوصيل'];
 
+    /**
+     * طرق البيع للأنشطة الفعّالة في المنشأة (retail، restaurant، courier). القائمة والصفحة تسألان عنها في الطلب نفسه،
+     * فتُحفظ للطلب الحالي ولنسخة المنشأة نفسها (WeakMap: طلب جديد أو نسخة جديدة يقرآن من القاعدة) @return list<string>
+     */
+    public static function activeModes(?Establishment $est): array
+    {
+        if (! $est) {
+            return [];
+        }
+        static $memo;
+        $memo ??= new \WeakMap;
+        $perRequest = $memo[request()] ??= new \WeakMap;
+
+        return $perRequest[$est] ??= static::query()->where(['establishment_id' => $est->id, 'is_active' => true])->distinct()->pluck('mode')->all();
+    }
+
     /** الأنشطة الفعلية حسب طريقة البيع (من دليل الأنشطة App\Support\ActivityCatalog): [mode => [kind => label]] */
     public static function kinds(?string $mode = null): array
     {

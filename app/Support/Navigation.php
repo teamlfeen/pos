@@ -26,7 +26,7 @@ class Navigation
         $cars = Vehicles::on($u->establishment); // قسم السيارات لمعرض السيارات (TAS-2931)
         $gifts = Gifting::on($u->establishment); // محل الهدايا والورد (TAS-2934)
         // شاشات المطعم تظهر للمنشأة التي لها نشاط «مطاعم» فعّال (والإضافة مفعّلة)
-        $food = Activity::query()->where(['establishment_id' => $u->establishment_id, 'mode' => 'restaurant', 'is_active' => true])->exists();
+        $food = in_array('restaurant', Activity::activeModes($u->establishment), true);
         // [route, label, icon, visible, params?]، و[null, label] عنوان فرعي داخل القسم
         $storeCtx = $inSettings && Addons::on($u->establishment, 'online_store') ? StoreNav::current($u) : null;
         // بلا رقم ضريبي لا تظهر الضرائب ولا الفوترة الإلكترونية (طلب حسن #120): تظهران بعد إضافته في بيانات المنشأة
