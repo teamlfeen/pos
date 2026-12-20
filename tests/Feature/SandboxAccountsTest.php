@@ -111,6 +111,13 @@ class SandboxAccountsTest extends TestCase
         $this->post(route('login.verify.submit'), ['code' => Sandbox::CODE])->assertRedirect();
         $this->assertAuthenticatedAs($this->owner);
 
+        // BUG-4399: والتطبيق (API v1) كذلك — التحدي يحمل 111111 ويقبله
+        auth()->logout();
+        $tf = $this->postJson('/api/v1/auth/login', ['email' => 'admin@sabeel.test', 'password' => 'Admin@123', 'device_name' => 'qa', 'device_id' => 'd-4399', 'platform' => 'android'])
+            ->assertStatus(422)->assertJsonPath('code', 'TWO_FACTOR_REQUIRED')->assertJsonPath('two_factor.debug_code', Sandbox::CODE)->json('two_factor');
+        $this->postJson('/api/v1/auth/two-factor', ['challenge' => $tf['challenge'], 'code' => Sandbox::CODE])->assertOk()->assertJsonStructure(['access_token']);
+        $this->assertSame($before, MessageLog::count());
+
         $this->assertSame(Sandbox::CODE, AccountSecurity::requestChange($this->owner->fresh(), 'email', 'new-owner@example.com'));
         Mail::assertNothingSent();
         $this->assertSame($before, MessageLog::count());
