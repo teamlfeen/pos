@@ -37,6 +37,17 @@ class PrintSampleTest extends TestCase
         $this->get(route('print-templates.sample', ['quotation', '80']))->assertNotFound();
     }
 
+    public function test_the_sample_renders_for_a_store_without_a_vat_number(): void
+    {
+        // BUG-4577: متجر غير مسجل في الضريبة: فاتورة العيّنة بلا رمز للهيئة، والمعاينة لا ترمي خطأ 500
+        $this->est->forceFill(['vat_number' => null])->save();
+        foreach (['a4', '80', '58'] as $f) {
+            $html = $this->actingAs($this->owner)->get(route('print-templates.sample', ['invoice', $f, 'tpl' => 'standard']))->assertOk()
+                ->assertSee('INV-2026-000123')->getContent();
+            $this->assertStringNotContainsString('alt="ZATCA QR"', $html);
+        }
+    }
+
     public function test_layout_orders_blocks_hides_fields_and_keeps_mandatory_ones(): void
     {
         $this->actingAs($this->owner)->post(route('print-templates.store'), [

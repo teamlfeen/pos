@@ -135,7 +135,7 @@
                         @if ($terms['logo'] && $terms['logo_place']['a4'] === 'center')<img class="logo" src="{{ $terms['logo'] }}" alt="{{ $est->name }}">@endif
                         @if (! empty($branchBrand))<div style="margin-top:4px;font-weight:bold">{{ $branchBrand }}</div>@endif
                     @else
-                        @unless ($taxFree)<img src="{{ $zatcaQr }}" style="width:96px;height:96px" alt="ZATCA QR">@endunless
+                        @if (! $taxFree && $zatcaQr)<img src="{{ $zatcaQr }}" style="width:96px;height:96px" alt="ZATCA QR">@endif
                     @endif
                 </td>
             @endforeach
