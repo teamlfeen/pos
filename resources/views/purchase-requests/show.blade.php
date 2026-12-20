@@ -109,7 +109,7 @@
                     <p class="mb-2 text-xs text-slate-500">{{ __('اطلبه من الفرع بطلب تحويل بدل الشراء من المورد. يصبح «وصل» عند استلام التحويل.') }}</p>
                     <div class="space-y-1.5">
                         @foreach ($sources as $src)
-                            <label class="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white"><span class="flex items-center gap-2"><input type="radio" name="from_location_id" value="{{ $src['location']->id }}" @checked($loop->first)>{{ $src['location']->branch->name }} — {{ $src['location']->name }}</span><span class="tabular-nums text-slate-500">{{ __('متاح :n', ['n' => $qty($src['available'])]) }}</span></label>
+                            <label class="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white"><span class="flex items-center gap-2"><input type="radio" name="from_location_id" value="{{ $src['location']->id }}" required @checked($loop->first)>{{ $src['location']->branch->name }} — {{ $src['location']->name }}</span><span class="tabular-nums text-slate-500">{{ __('متاح :n', ['n' => $qty($src['available'])]) }}</span></label>
                         @endforeach
                     </div>
                     <button class="btn btn-ghost mt-3 w-full">{{ __('طلب من الفرع') }}</button>
