@@ -331,6 +331,32 @@ class MenuDesignTest extends TestCase
         $this->menu($this->riyadh)->assertSee('الأسعار بالريال السعودي ولا تشمل ضريبة القيمة المضافة.');
     }
 
+    public function test_merchant_writes_the_currency_line_in_arabic_and_english_and_empty_falls_back_to_the_automatic_text(): void
+    {
+        $est = $this->owner->establishment;
+        $est->forceFill(['vat_number' => null])->save();
+        $this->actingAs($this->owner)->get(route('menu-settings.design'))->assertOk()
+            ->assertSee('name="price_note[text]"', false)->assertSee('name="price_note[text_en]"', false)->assertSee('placeholder="Prices are in Saudi riyals."', false);
+
+        $this->put(route('menu-settings.design.save'), $this->form(['show' => ['price_note' => 1], 'price_note' => ['text' => 'كل الأسعار بالريال وتشمل التغليف', 'text_en' => 'All prices in SAR, packaging included']]))->assertSessionHasNoErrors();
+        $this->assertSame('كل الأسعار بالريال وتشمل التغليف', MenuDesign::defaults($est->fresh())['price_note']['text']);
+        auth()->logout();
+        $token = $this->riyadh->fresh()->menu_token ?: tap($this->riyadh)->renewMenuToken()->menu_token;
+        $this->menu($this->riyadh)->assertSee('كل الأسعار بالريال وتشمل التغليف')->assertDontSee('الأسعار بالريال السعودي.');
+        $this->followingRedirects()->get(route('branch.menu', $token).'?lang=en')->assertSee('All prices in SAR, packaging included');
+
+        // بلا نص إنجليزي: الصفحة الإنجليزية تعرض النص التلقائي المترجم لا النص العربي
+        $this->actingAs($this->owner)->put(route('menu-settings.design.save'), $this->form(['show' => ['price_note' => 1], 'price_note' => ['text' => 'كل الأسعار بالريال', 'text_en' => '']]))->assertSessionHasNoErrors();
+        auth()->logout();
+        $this->followingRedirects()->get(route('branch.menu', $token).'?lang=en')->assertSee('Prices are in Saudi riyals.')->assertDontSee('كل الأسعار بالريال');
+
+        // الإخفاء يبقى بيد التاجر
+        $this->actingAs($this->owner)->put(route('menu-settings.design.save'), $this->form(['show' => ['price_note' => 0], 'price_note' => ['text' => 'كل الأسعار بالريال']]))->assertSessionHasNoErrors();
+        auth()->logout();
+        $this->menu($this->riyadh)->assertDontSee('data-price-note', false);
+        $this->actingAs($this->owner)->put(route('menu-settings.design.save'), $this->form(['price_note' => ['text' => str_repeat('ر', MenuDesign::PRICE_NOTE_MAX + 1)]]))->assertSessionHasErrors('price_note.text');
+    }
+
     private function connect(array $scopes): string
     {
         $redirect = 'https://chatgpt.com/connector_platform_oauth_redirect';

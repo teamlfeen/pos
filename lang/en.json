@@ -21953,8 +21953,6 @@
     "أول قسم بين الأقسام": "First section among the categories",
     "كتلة مستقلة في الصفحة": "Separate block on the page",
     "الصنف المختار للخيار غير موجود في أصناف المتجر.": "The item chosen for the option is not among the store items.",
-    "أنشئ منيوك": "Create your menu",
-    "أنشئ منيوك على نظام لفين": "Create your menu on LFEEN System",
     "اختير رقم آخر أو انتهت مهلة الطلب. اضغط «ربط من جديد» واكتب الكود مرة أخرى.": "A different number was picked or the request timed out. Press “Link again” and enter the code again.",
     "رفض الكاشير طلب الربط. اضغط «ربط من جديد» واكتب الكود، ثم اطلب من الكاشير قبوله.": "The cashier declined the link request. Press “Link again”, enter the code, then ask the cashier to accept it.",
     "لربطها مرة أخرى اضغط «ربط من جديد» واكتب الكود، ثم يقبل الكاشير الطلب في نقطة البيع.": "To link it again, press “Link again” and enter the code, then the cashier accepts the request at the POS.",
@@ -22025,5 +22023,9 @@
     "طلب مسبق :number": "Pre-order :number",
     "إيصال طلب مسبق": "Pre-order slip",
     "نبلغك برسالة عند وصول الصنف. احتفظ برقم الطلب، وأبرزه عند الاستلام.": "We will message you when the item arrives. Keep your request number and show it at pickup.",
-    "رقم الطلب المسبق": "Pre-order number"
+    "رقم الطلب المسبق": "Pre-order number",
+    "ابدأ مع لفين": "Start with LFEEN",
+    "نص سطر العملة": "Currency line text",
+    "نص سطر العملة بالإنجليزية": "Currency line text in English",
+    "يظهر أسفل المنيو عند تفعيل «سطر العملة والضريبة أسفل المنيو». اتركه فارغًا ليظهر النص التلقائي حسب تسجيلك في ضريبة القيمة المضافة.": "Shown at the bottom of the menu when “Currency and VAT line at the bottom of the menu” is on. Leave it empty to show the automatic text based on your VAT registration."
 }

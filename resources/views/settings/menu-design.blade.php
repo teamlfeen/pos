@@ -220,6 +220,12 @@
                             <p class="text-xs text-slate-500">{{ __('«جديد» و«حار» وغيرهما من وسوم الصنف في صفحته، و«الأكثر طلبًا» من مبيعات الفرع تلقائيًا.') }}</p>
                         </fieldset>
                     </div>
+                    {{-- نص سطر العملة أسفل المنيو (TAS-3680): الفارغ يعرض النص التلقائي حسب الضريبة --}}
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div><label class="label" for="pnText">{{ __('نص سطر العملة') }}</label><input id="pnText" name="price_note[text]" class="input" maxlength="{{ MenuDesign::PRICE_NOTE_MAX }}" value="{{ $d['price_note']['text'] }}" placeholder="{{ $priceNoteAuto['ar'] }}"></div>
+                        <div><label class="label" for="pnTextEn">{{ __('نص سطر العملة بالإنجليزية') }}</label><input id="pnTextEn" name="price_note[text_en]" class="input" dir="ltr" maxlength="{{ MenuDesign::PRICE_NOTE_MAX }}" value="{{ $d['price_note']['text_en'] }}" placeholder="{{ $priceNoteAuto['en'] }}"></div>
+                        <p class="text-xs text-slate-500 sm:col-span-2">{{ __('يظهر أسفل المنيو عند تفعيل «سطر العملة والضريبة أسفل المنيو». اتركه فارغًا ليظهر النص التلقائي حسب تسجيلك في ضريبة القيمة المضافة.') }}</p>
+                    </div>
                 </section>
 
                 {{-- المنيو الإبداعي (TAS-2973): صورة الصنف وشارة السعر --}}

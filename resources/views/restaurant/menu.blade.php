@@ -522,7 +522,7 @@
         @if ($contactPos === 'footer' && $links)
             @include('restaurant.partials.contact-links', ['class' => 'mb-4 mt-2', 'brand' => $brandIcons])
         @endif
-        @if ($d['show']['price_note'])<p class="text-center text-xs text-slate-500" data-price-note>{{ ! $est->vat_number ? __('الأسعار بالريال السعودي.') : ($est->prices_include_vat ? __('الأسعار بالريال السعودي شاملة ضريبة القيمة المضافة.') : __('الأسعار بالريال السعودي ولا تشمل ضريبة القيمة المضافة.')) }}</p>@endif
+        @if ($d['show']['price_note'])<p class="text-center text-xs text-slate-500" data-price-note>{{ \App\Support\MenuDesign::priceNote($d, $est, $en) }}</p>@endif
         @if (! empty($contact['address']))<p class="mt-1 text-center text-xs text-slate-500">@if ($switch){{ $branch->name }} — @endif{{ $contact['address'] }}</p>@endif
         <x-made-with-lfeen :est="$est" menu type="restaurant" class="mt-2 text-slate-500" />
         </div>

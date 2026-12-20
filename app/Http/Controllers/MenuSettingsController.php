@@ -178,6 +178,7 @@ class MenuSettingsController extends Controller
         return view('settings.menu-design', [
             'branches' => $branches, 'branch' => $branch, 'custom' => $branch ? MenuDesign::custom($branch) : true,
             'design' => $design, 'presets' => $presets, 'preview' => $branch ?? $branches->first(),
+            'priceNoteAuto' => ['ar' => MenuDesign::autoPriceNote($est, 'ar'), 'en' => MenuDesign::autoPriceNote($est, 'en')],
             'media' => ['image' => MenuDesign::mediaUrl($design['cover']['image']), 'video' => MenuDesign::mediaUrl($design['cover']['video']), 'bg' => MenuDesign::mediaUrl($design['bg']['image']), 'logo' => MenuDesign::mediaUrl($design['logo']['image'])],
             'following' => $branches->filter(fn ($b) => ! MenuDesign::custom($b))->pluck('name')->all(),
             // أصناف «العروض المختارة» (TAS-3166)
@@ -260,6 +261,7 @@ class MenuSettingsController extends Controller
             'features.style.icon_size' => ['nullable', Rule::in(array_keys(MenuDesign::FEATURE_ICON_SIZES))], 'features.style.per_row' => ['nullable', Rule::in(array_keys(MenuDesign::FEATURE_ROWS))],
             'features.style.bg_color' => $color, ...collect(['icon_color', 'text_color'])->flatMap(fn ($k) => ["features.style.$k" => $color, "features.style.{$k}_on" => ['nullable', 'boolean']])->all(),
             'note' => ['array'], 'note.text' => ['nullable', 'string', 'max:'.MenuDesign::NOTE_MAX], 'note.text_en' => ['nullable', 'string', 'max:'.MenuDesign::NOTE_MAX],
+            'price_note' => ['array'], 'price_note.text' => ['nullable', 'string', 'max:'.MenuDesign::PRICE_NOTE_MAX], 'price_note.text_en' => ['nullable', 'string', 'max:'.MenuDesign::PRICE_NOTE_MAX],
             'order' => ['nullable', 'array'], 'order.*' => [Rule::in(array_keys(MenuDesign::BLOCKS))],
             // التنقل والتواصل والشعار (TAS-3046)
             'cats_mode' => ['nullable', Rule::in(array_keys(MenuDesign::CAT_MODES))], 'search' => ['nullable', Rule::in(array_keys(MenuDesign::SEARCH_POS))], 'ways_pos' => ['nullable', Rule::in(array_keys(MenuDesign::WAYS_POS))], 'ways_icon' => ['nullable', Rule::in(array_keys(MenuDesign::WAYS_ICON))],

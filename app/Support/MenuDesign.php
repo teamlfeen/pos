@@ -293,6 +293,8 @@ class MenuDesign
 
     public const NOTE_MAX = 300;
 
+    public const PRICE_NOTE_MAX = 120;
+
     /** نماذج مزايا تملأ الشريط الفارغ عند اختيار قالب فيه مزايا */
     private const FEATURE_SAMPLES = [
         'homemade' => [['home', 'محضّر منزليًا بكل حب', 'Homemade with love'], ['cookie', 'قوام طري ومقرمش', 'Soft and crunchy'], ['diamond', 'مكونات عالية الجودة', 'Premium ingredients']],
@@ -318,6 +320,8 @@ class MenuDesign
         'bg' => ['kind' => 'plain', 'image' => null],
         'features' => ['on' => false, 'items' => [], 'style' => self::FEATURE_STYLE],
         'note' => ['text' => null, 'text_en' => null],
+        // نص سطر العملة أسفل المنيو بالعربية والإنجليزية، والفارغ = النص التلقائي حسب الضريبة (TAS-3680)
+        'price_note' => ['text' => null, 'text_en' => null],
         'order' => ['ways', 'search', 'contact', 'slides', 'features', 'popular', 'offers', 'cats', 'note', 'menu'],
         // TAS-3046
         'cats_mode' => 'scroll', 'search' => 'header', 'add_button' => 'add', 'ways_pos' => 'page', 'ways_icon' => 'side',
@@ -598,6 +602,7 @@ class MenuDesign
             'per_row' => $pick(isset($fs['per_row']) ? (string) $fs['per_row'] : null, self::FEATURE_ROWS, 'auto'),
         ]];
         $out['note'] = ['text' => $text($d['note']['text'] ?? null, self::NOTE_MAX), 'text_en' => $text($d['note']['text_en'] ?? null, self::NOTE_MAX)];
+        $out['price_note'] = ['text' => $text($d['price_note']['text'] ?? null, self::PRICE_NOTE_MAX), 'text_en' => $text($d['price_note']['text_en'] ?? null, self::PRICE_NOTE_MAX)];
         // الترتيب: الكتل المعروفة بترتيب التاجر، والناقص يُكمل بالترتيب الافتراضي: كتل TAS-3046 في الأول،
         // وما أُضيف بعدها (الشرائح والعروض، TAS-3166) قبل أول كتلة تليها في الترتيب الافتراضي
         $order = array_values(array_unique(array_filter((array) ($d['order'] ?? []), fn ($k) => is_string($k) && isset(self::BLOCKS[$k]))));
@@ -964,6 +969,19 @@ class MenuDesign
         }
 
         return $out;
+    }
+
+    /** سطر العملة أسفل المنيو: نص التاجر بلغة الصفحة، وإلا النص التلقائي حسب تسجيل المنشأة في الضريبة (TAS-3680) */
+    public static function priceNote(array $d, Establishment $est, bool $en): string
+    {
+        $custom = $en ? ($d['price_note']['text_en'] ?? null) : ($d['price_note']['text'] ?? null);
+
+        return $custom ?: self::autoPriceNote($est);
+    }
+
+    public static function autoPriceNote(Establishment $est, ?string $locale = null): string
+    {
+        return __(! $est->vat_number ? 'الأسعار بالريال السعودي.' : ($est->prices_include_vat ? 'الأسعار بالريال السعودي شاملة ضريبة القيمة المضافة.' : 'الأسعار بالريال السعودي ولا تشمل ضريبة القيمة المضافة.'), [], $locale);
     }
 
     /** وصف قصير للتصميم (للمساعد الذكي ولبطاقة الإعدادات) */

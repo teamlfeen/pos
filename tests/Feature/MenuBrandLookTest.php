@@ -94,9 +94,9 @@ class MenuBrandLookTest extends TestCase
         $this->assertMatchesRegularExpression('#<title>[^<]*نكهات إيطالية وسعودية#u', $html);
         $this->assertMatchesRegularExpression('#<meta property="og:description" content="نكهات إيطالية وسعودية#u', $html);
         $this->assertMatchesRegularExpression('#<title>[^<]*Italian and Saudi flavours#', $this->menu('en'));
-        // الدعوة تتبع نوع الصفحة: في المنيو «أنشئ منيوك» لا «أنشئ متجرك»
+        // الدعوة تتبع نوع الصفحة: في المنيو «ابدأ مع لفين» لا «أنشئ متجرك» (TAS-3680)
         $this->assertStringContainsString('data-made-with-lfeen', $html);
-        $this->assertStringContainsString('أنشئ منيوك', $html);
+        $this->assertStringContainsString('ابدأ مع لفين', $html);
         $this->assertStringNotContainsString('أنشئ متجرك', $html);
         // نافذة الصنف: المشاركة أولًا ثم الاسم الثابت عند التمرير ثم الإغلاق
         $this->assertMatchesRegularExpression('#id="mItemBar".*?id="mShare".*?id="mItemBarName".*?id="mItemX"#s', $html);
