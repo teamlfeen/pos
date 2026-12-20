@@ -1221,13 +1221,38 @@
             // العناوين المحفوظة على الجهاز (TAS-3122): {key, label, address, landmark, lat, lng}، واحد لكل اسم (البيت، العمل، آخر)
             const AK = 'menu.addresses';
             let addrs = JSON.parse(localStorage.getItem(AK) || '[]');
+            // العميل المسجّل (BUG-4427): العناوين في حسابه فتظهر من أي جهاز، والضيف على الجهاز. addrSeen = معرّفات آخر قائمة من الخادم لمعرفة المحذوف
+            const ADDR_URL = @js($acct ? route('branch.menu.account.addresses', $branch->menuKey(), false) : null);
+            let addrServer = false, addrSeen = [];
+            const addrMax = () => addrServer ? 20 : 6;
+            function storeAddrs() {
+                if (!addrServer) return localStorage.setItem(AK, JSON.stringify(addrs));
+                const ids = new Set(addrs.map(a => a.id).filter(Boolean)), removed = addrSeen.filter(id => !ids.has(id));
+                post(ADDR_URL, {addresses: addrs.map(({id, key, address, landmark, lat, lng}) => ({id: id || null, key, address, landmark: landmark || null, lat: lat ?? null, lng: lng ?? null})), removed})
+                    .then(d => { addrs = d.addresses || []; addrSeen = addrs.map(a => a.id); paintAddrs(); if ($('mAcct')?.open) paintAcct(); })
+                    .catch(err => toast(err.message));
+            }
+            function acctAddrs(d) {
+                if (d?.customer && Array.isArray(d.addresses) && ADDR_URL) {
+                    addrServer = true; addrs = d.addresses; addrSeen = addrs.map(a => a.id);
+                    // عناوين هذا الجهاز قبل الدخول تنتقل إلى الحساب مرة واحدة (بلا تكرار البيت ومكان العمل)
+                    const local = JSON.parse(localStorage.getItem(AK) || '[]');
+                    if (local.length) {
+                        localStorage.removeItem(AK);
+                        const known = new Set(addrs.map(a => a.address)), kinds = new Set(addrs.map(a => a.key).filter(k => k !== 'other'));
+                        const add = local.filter(a => a.address && !known.has(a.address) && !kinds.has(a.key)).map(({key, label, address, landmark, lat, lng}) => ({key, label, address, landmark, lat, lng}));
+                        if (add.length) { addrs = [...addrs, ...add].slice(0, 20); storeAddrs(); }
+                    }
+                } else if (addrServer) { addrServer = false; addrSeen = []; addrs = JSON.parse(localStorage.getItem(AK) || '[]'); }
+                paintAddrs();
+            }
             function paintAddrs() {
                 const box = $('fAddrs'); if (!box) return;
                 box.innerHTML = addrs.map((a, i) => `<span class="inline-flex items-center rounded-full border border-slate-300 text-sm dark:border-slate-700"><button type="button" class="max-w-56 truncate py-1.5 ps-3 pe-1 font-semibold" data-addr="${i}" title="${esc(a.address)}">${esc(a.label)} <span class="font-normal text-slate-500">· <bdi>${esc(a.address)}</bdi></span></button><button type="button" class="grid size-7 place-items-center rounded-full text-slate-400 hover:text-rose-600" data-addr-del="${i}" aria-label="${esc(WT.addr_del.replace(':a', a.label))}">✕</button></span>`).join('');
             }
             $('fAddrs')?.addEventListener('click', e => {
                 const del = e.target.closest('[data-addr-del]'), use = e.target.closest('[data-addr]');
-                if (del) { addrs.splice(+del.dataset.addrDel, 1); localStorage.setItem(AK, JSON.stringify(addrs)); return paintAddrs(); }
+                if (del) { addrs.splice(+del.dataset.addrDel, 1); storeAddrs(); return paintAddrs(); }
                 if (!use) return;
                 const a = addrs[+use.dataset.addr];
                 $('fAddress').value = a.address || ''; $('fLandmark').value = a.landmark || '';
@@ -1239,8 +1264,8 @@
             function keepAddr() {
                 const c = document.querySelector('[name=fSaveAs]:checked'), address = ($('fAddress')?.value || '').trim();
                 if (!c || !address) return;
-                addrs = [{key: c.value, label: c.dataset.label, address, landmark: ($('fLandmark')?.value || '').trim(), lat: loc?.lat ?? null, lng: loc?.lng ?? null}, ...addrs.filter(a => a.key !== c.value || c.value === 'other' && a.address !== address)].slice(0, 6);
-                localStorage.setItem(AK, JSON.stringify(addrs)); c.checked = false; paintAddrs();
+                addrs = [{key: c.value, label: c.dataset.label, address, landmark: ($('fLandmark')?.value || '').trim(), lat: loc?.lat ?? null, lng: loc?.lng ?? null}, ...addrs.filter(a => a.key !== c.value || c.value === 'other' && a.address !== address)].slice(0, addrMax());
+                storeAddrs(); c.checked = false; paintAddrs();
             }
             paintAddrs();
             document.querySelectorAll('[name=fFor]').forEach(r => r.addEventListener('change', () => { $('fGiftBox').classList.toggle('hidden', !$('fGift').checked); if ($('fGift').checked) $('fGiftName').focus(); }));
@@ -1828,7 +1853,7 @@
                 if (!AURL) return;
                 try { const r = await fetch(AURL, {headers: {Accept: 'application/json'}, cache: 'no-store'}); if (r.ok) setAcc(await r.json()); } catch {}
             }
-            function setAcc(d) { acc = d; paintWho(); paintPts(); paintHdrAcct(); paintActive(); if ($('mAcct')?.open) paintAcct(); paintOffer(); }
+            function setAcc(d) { acc = d; acctAddrs(d); paintWho(); paintPts(); paintHdrAcct(); paintActive(); if ($('mAcct')?.open) paintAcct(); paintOffer(); }
             // بطاقة الولاء عند الدخول (TAS-3409): مرة واحدة بعد إغلاق أي نافذة مفتوحة، ولا تعود بعد إضافتها أو «لاحقًا»
             const OURL = @js($acct ? route('branch.menu.account.card-seen', $branch->menuKey(), false) : null);
             let offerShown = false;
@@ -1938,9 +1963,9 @@
                 const items = addrs.map((a, i) => aEdit === i ? addrForm(a, i) : `<div class="flex items-start gap-3 px-3 py-3" data-more-addr="${i}"><span class="min-w-0 flex-1"><b class="block">${esc(AT.a_kinds[a.key] || a.label)}${i === 0 ? ` <span class="ms-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300" data-addr-def>${esc(AT.a_def)}</span>` : ''}</b><span class="block text-slate-500"><bdi>${esc(a.address)}</bdi></span>${a.landmark ? `<span class="block text-xs text-slate-500"><bdi>${esc(a.landmark)}</bdi></span>` : ''}
                     <span class="mt-1.5 flex flex-wrap gap-x-3 text-xs font-semibold">${i ? `<button type="button" class="underline" data-addr-top="${i}">${esc(AT.a_make_def)}</button>` : ''}<button type="button" class="underline" data-addr-edit="${i}">${esc(AT.a_edit)}</button><button type="button" class="text-rose-600 underline" data-addr-rm="${i}">${esc(AT.a_del)}</button></span></span></div>`);
                 if (aEdit === -1) items.push(addrForm(null, -1));
-                return `<div class="${box}" data-more-addrs>${items.join('') || `<p class="px-3 py-3 text-slate-500">${esc(AT.a_none)}</p>`}${aEdit === null && addrs.length < 6 ? row(`<span class="font-semibold">+ ${esc(AT.a_add)}</span>`, '', 'data-addr-new') : ''}</div>`;
+                return `<div class="${box}" data-more-addrs>${items.join('') || `<p class="px-3 py-3 text-slate-500">${esc(AT.a_none)}</p>`}${aEdit === null && addrs.length < addrMax() ? row(`<span class="font-semibold">+ ${esc(AT.a_add)}</span>`, '', 'data-addr-new') : ''}</div>`;
             }
-            const keepAddrs = () => { localStorage.setItem(AK, JSON.stringify(addrs)); paintAddrs(); paintAcct(); };
+            const keepAddrs = () => { storeAddrs(); paintAddrs(); paintAcct(); };
             $('mAcct')?.addEventListener('click', e => {
                 const t = e.target.closest('[data-addr-new], [data-addr-edit], [data-addr-rm], [data-addr-top], [data-addr-cancel]'); if (!t) return;
                 if (t.hasAttribute('data-addr-new')) aEdit = -1;
@@ -1955,10 +1980,10 @@
                 e.preventDefault(); e.stopImmediatePropagation();
                 const address = $('aAddr').value.trim(); if (!address) return $('aAddr').reportValidity();
                 const i = +f.dataset.addrForm, key = f.querySelector('[name=aKind]:checked')?.value || 'other', old = addrs[i];
-                const a = {key, label: AT.a_kinds[key], address, landmark: $('aLand').value.trim(), lat: old?.address === address ? old.lat ?? null : null, lng: old?.address === address ? old.lng ?? null : null};
+                const a = {id: old?.id, key, label: AT.a_kinds[key], address, landmark: $('aLand').value.trim(), lat: old?.address === address ? old.lat ?? null : null, lng: old?.address === address ? old.lng ?? null : null};
                 // البيت ومكان العمل واحد لكل منهما، و«آخر» يتعدد
                 const rest = addrs.filter((x, j) => j !== i && (key === 'other' || x.key !== key));
-                addrs = (i === -1 ? [...rest, a] : [...rest.slice(0, Math.min(i, rest.length)), a, ...rest.slice(Math.min(i, rest.length))]).slice(0, 6);
+                addrs = (i === -1 ? [...rest, a] : [...rest.slice(0, Math.min(i, rest.length)), a, ...rest.slice(Math.min(i, rest.length))]).slice(0, addrMax());
                 aEdit = null; keepAddrs(); toast(AT.a_saved);
             }, true);
             function openAcct(view, then) {

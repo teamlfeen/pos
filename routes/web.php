@@ -656,6 +656,7 @@ Route::prefix('m/{token}/account')->where(['token' => '[A-Za-z0-9][A-Za-z0-9-]{2
     // «نبّهني عند الإتاحة» (TAS-3409) وإغلاق نافذة بطاقة الولاء
     Route::post('/notify', 'notify')->middleware('throttle:10,1,menu-notify')->name('.notify');
     Route::post('/card-seen', 'cardSeen')->middleware('throttle:20,1')->name('.card-seen');
+    Route::post('/addresses', 'addresses')->middleware('throttle:30,1')->name('.addresses'); // BUG-4427
 });
 // خرائط لفين (TAS-3206): جذر maps.lfeen.com خريطة كل المتاجر المنشورة، وبياناتها، وخريطة الموقع
 Route::middleware('throttle:60,1')->controller(LfeenMapsController::class)->name('lfeen-maps.')->group(function () {

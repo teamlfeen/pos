@@ -13,6 +13,7 @@ use App\Services\Loyalty;
 use App\Services\MenuOrdering;
 use App\Services\MenuSlug;
 use App\Services\OnlineOrderService;
+use App\Services\StoreAddresses;
 use App\Services\StoreCustomers;
 use App\Support\MenuReceipt;
 use App\Models\WalletPass;
@@ -95,6 +96,55 @@ class MenuAccountController extends Controller
         return response()->json(['ok' => true]);
     }
 
+    /**
+     * العناوين المحفوظة في حساب العميل (BUG-4427): دفتر عناوين المتجر نفسه (StoreAddresses::book)، فتظهر من أي جهاز.
+     * addresses = قائمة المنيو كما هي بعد التعديل (الأول الافتراضي)، وremoved = ما حذفه، وما لم يُذكر يبقى كما هو.
+     */
+    public function addresses(Request $request, string $token): JsonResponse
+    {
+        $branch = $this->branch($token);
+        $party = StoreCustomers::current($branch->establishment_id) ?? abort(401);
+        $data = $request->validate([
+            'addresses' => ['present', 'array', 'max:'.StoreAddresses::MAX], 'addresses.*.id' => ['nullable', 'string', 'max:24'],
+            'addresses.*.key' => ['required', 'in:'.implode(',', array_keys(self::ADDRESS_KINDS))], 'addresses.*.address' => ['required', 'string', 'max:150'],
+            'addresses.*.landmark' => ['nullable', 'string', 'max:255'], 'addresses.*.lat' => ['nullable', 'numeric', 'between:-90,90'], 'addresses.*.lng' => ['nullable', 'numeric', 'between:-180,180'],
+            'removed' => ['nullable', 'array', 'max:50'], 'removed.*' => ['string', 'max:24'],
+        ]);
+        foreach ($data['removed'] ?? [] as $id) {
+            if ($row = StoreAddresses::book($party)->where('public_id', $id)->first()) {
+                StoreAddresses::delete($row);
+            }
+        }
+        foreach ($data['addresses'] as $i => $a) {
+            $row = filled($a['id'] ?? null) ? StoreAddresses::book($party)->where('public_id', $a['id'])->first() : null;
+            $fields = ['label' => self::ADDRESS_KINDS[$a['key']], 'details' => $a['landmark'] ?? null, 'lat' => $a['lat'] ?? null, 'lng' => $a['lng'] ?? null, 'is_default' => $i === 0];
+            // نص العنوان تغيّر (أو عنوان جديد): يُكتب في الشارع، وتُفرغ حقول العنوان الوطني القديمة
+            if (! $row || trim($a['address']) !== self::addressText($row)) {
+                $fields += ['street' => trim($a['address'])] + array_fill_keys(['short_address', 'region', 'city', 'district', 'building', 'additional_number', 'postal_code'], null);
+            }
+            StoreAddresses::save($party, $fields, $row);
+        }
+
+        return response()->json(['addresses' => self::addressList($party)]);
+    }
+
+    /** البيت ومكان العمل والآخر كما في المنيو، والتسمية بالعربية في الدفتر كبقية عناوين المتجر */
+    private const ADDRESS_KINDS = ['home' => 'البيت', 'work' => 'مكان العمل', 'other' => 'آخر'];
+
+    private static function addressText($row): string
+    {
+        return $row->replicate()->fill(['details' => null])->line();
+    }
+
+    /** الدفتر بصيغة المنيو: {id, key, label, address, landmark, lat, lng}، والافتراضي أولًا */
+    private static function addressList(Party $party): array
+    {
+        return StoreAddresses::list($party)->map(fn ($a) => [
+            'id' => $a->public_id, 'key' => array_search($a->label, self::ADDRESS_KINDS, true) ?: 'other', 'label' => $a->label,
+            'address' => self::addressText($a) ?: $a->label, 'landmark' => $a->details, 'lat' => $a->lat !== null ? (float) $a->lat : null, 'lng' => $a->lng !== null ? (float) $a->lng : null,
+        ])->values()->all();
+    }
+
     public function show(string $token): JsonResponse
     {
         return response()->json($this->me($this->branch($token)));
@@ -115,6 +165,7 @@ class MenuAccountController extends Controller
         }
         $est = $branch->establishment;
         $out['customer'] = ['name' => $party->name, 'phone' => $party->phone];
+        $out['addresses'] = self::addressList($party);
         if (Loyalty::enabled($est)) {
             $s = Loyalty::settings($est);
             $points = (int) $party->loyalty_points;

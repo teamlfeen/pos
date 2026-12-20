@@ -168,6 +168,40 @@ class MenuMoreTabTest extends TestCase
         $this->assertArrayNotHasKey('wallet', $this->getJson(route('branch.menu.account', $this->token()))->json());
     }
 
+    public function test_saved_addresses_live_in_the_customer_account_and_follow_them_to_another_device(): void
+    {
+        // BUG-4427: العنوان يُحفظ في حساب العميل لا في المتصفح
+        $this->enable(['delivery' => ['on' => 1], 'customer' => 'both']);
+        $url = route('branch.menu.account.addresses', $this->token());
+        $this->postJson($url, ['addresses' => []])->assertUnauthorized(); // الضيف على جهازه فقط
+
+        $this->login();
+        $this->assertSame([], $this->getJson(route('branch.menu.account', $this->token()))->json('addresses'));
+        $list = $this->postJson($url, ['addresses' => [
+            ['key' => 'home', 'address' => 'حي الملقا، شارع 12', 'landmark' => 'بيت 5', 'lat' => 24.8, 'lng' => 46.6],
+            ['key' => 'work', 'address' => 'طريق الملك فهد', 'landmark' => null],
+        ]])->assertOk()->json('addresses');
+        $this->assertCount(2, $list);
+        $this->assertSame(['home', 'حي الملقا، شارع 12', 'بيت 5', 24.8], [$list[0]['key'], $list[0]['address'], $list[0]['landmark'], $list[0]['lat']]);
+
+        // جهاز آخر: خروج ثم دخول بالرقم نفسه
+        $this->postJson(route('branch.menu.account.logout', $this->token()))->assertOk();
+        $this->assertArrayNotHasKey('addresses', $this->getJson(route('branch.menu.account', $this->token()))->json());
+        $this->travel(2)->minutes();
+        $me = $this->login();
+        $this->assertSame(['حي الملقا، شارع 12', 'طريق الملك فهد'], array_column($me['addresses'], 'address'));
+
+        // تعديل الملاحظة يبقي المعرّف، والحذف يُرسل في removed، والأول افتراضي
+        [$home, $work] = $me['addresses'];
+        $list = $this->postJson($url, ['addresses' => [['id' => $work['id'], 'key' => 'work', 'address' => $work['address'], 'landmark' => 'الدور 3']], 'removed' => [$home['id']]])->assertOk()->json('addresses');
+        $this->assertSame([[$work['id'], 'الدور 3']], array_map(fn ($a) => [$a['id'], $a['landmark']], $list));
+        $party = Party::where('establishment_id', $this->owner->establishment_id)->where('phone', $me['customer']['phone'])->first();
+        $this->assertTrue((bool) \App\Services\StoreAddresses::list($party)->first()->is_default);
+
+        // عنوان عميل آخر لا يُحذف
+        $this->postJson($url, ['addresses' => [], 'removed' => ['xxxxxxxx']])->assertOk()->assertJsonCount(1, 'addresses');
+    }
+
     public function test_the_old_default_account_icon_becomes_the_more_icon(): void
     {
         $d = MenuDesign::clean(['tab_icons' => ['account' => 't-user', 'orders' => 't-user']]);
