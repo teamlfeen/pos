@@ -2037,6 +2037,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/qr-mode', 'qrMode')->name('qr-mode');
             Route::post('/menu-qr', 'renewMenuQr')->name('menu-qr.renew');
             Route::post('/pay-rules', 'payRules')->name('pay-rules');
+            Route::post('/pos-services', 'posServices')->name('pos-services');
         });
         // صفحة الفروع العامة (TAS-3204): النشر والرابط والفروع الظاهرة وحسابات التواصل وساعات الدوام
         Route::middleware('can:settings')->controller(BranchesPageSettingsController::class)->prefix('branches-page')->name('branches-page-settings.')->group(function () {

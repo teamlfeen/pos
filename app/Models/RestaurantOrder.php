@@ -112,7 +112,13 @@ class RestaurantOrder extends Model
 
     public function serviceLabel(): string
     {
-        return __(self::SERVICES[$this->service] ?? $this->service);
+        return self::serviceName($this->service);
+    }
+
+    /** اسم نوع الطلب بلغة الواجهة: «استلام» نوعَ طلب هو Pickup، لا Receive كما في استلام البضاعة (TAS-3699) */
+    public static function serviceName(string $key): string
+    {
+        return $key === 'pickup' && ! app()->isLocale('ar') ? __('استلام (نوع طلب)') : __(self::SERVICES[$key] ?? $key);
     }
 
     /** «طاولة 3» أو «سفري» — للعرض في الشاشات والطباعة */

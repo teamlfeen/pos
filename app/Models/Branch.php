@@ -89,7 +89,7 @@ class Branch extends Model
 
     protected function casts(): array
     {
-        return ['address' => 'array', 'contact_info' => 'array', 'menu_ordering' => 'array', 'menu_layout' => 'array', 'menu_design' => 'array', 'customer_screen' => 'array', 'brand' => 'array', 'is_active' => 'boolean', 'lat' => 'float', 'lng' => 'float', 'owned_since' => DateOnly::class, 'property_value' => 'decimal:2'];
+        return ['address' => 'array', 'contact_info' => 'array', 'menu_ordering' => 'array', 'pos_services' => 'array', 'menu_layout' => 'array', 'menu_design' => 'array', 'customer_screen' => 'array', 'brand' => 'array', 'is_active' => 'boolean', 'lat' => 'float', 'lng' => 'float', 'owned_since' => DateOnly::class, 'property_value' => 'decimal:2'];
     }
 
     /**

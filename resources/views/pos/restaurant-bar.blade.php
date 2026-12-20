@@ -1,7 +1,8 @@
 {{-- وضع المطعم: نوع الطلب، والطاولة وعدد الأشخاص، والطلب المفتوح المحمّل --}}
 <div id="rBar" class="mb-3 space-y-2 border-b border-slate-200 pb-3 dark:border-slate-800">
-    {{-- الأنواع المتاحة في الفرع: السحابي توصيل فقط، والاستلام إن فعّله (TAS-2997) --}}
-    <div class="grid gap-1 rounded-xl border border-slate-200 p-1 dark:border-slate-700" style="grid-template-columns: repeat({{ count($restaurant['services']) }}, minmax(0, 1fr))" role="radiogroup" aria-label="{{ __('نوع الطلب') }}">
+    {{-- الأنواع المتاحة في الفرع: السحابي توصيل فقط، والاستلام إن فعّله (TAS-2997)، والعادي ما اختاره في إعدادات الطاولات (TAS-3699).
+         نوع واحد يُختار تلقائيًا بلا شريط --}}
+    <div @class(['gap-1 rounded-xl border border-slate-200 p-1 dark:border-slate-700', count($restaurant['services']) < 2 ? 'hidden' : 'grid']) style="grid-template-columns: repeat({{ count($restaurant['services']) }}, minmax(0, 1fr))" role="radiogroup" aria-label="{{ __('نوع الطلب') }}">
         @foreach ($restaurant['services'] as $key => $label)
             <button type="button" role="radio" data-svc="{{ $key }}" aria-checked="false" class="rounded-lg px-2 py-1.5 text-sm font-semibold text-slate-600 aria-checked:bg-brand-600 aria-checked:text-on-brand dark:text-slate-300">{{ $label }}</button>
         @endforeach
@@ -12,11 +13,12 @@
         <input id="rGuests" type="number" min="1" max="500" inputmode="numeric" class="input w-24 !py-1.5 text-center tabular-nums" placeholder="{{ __('الأشخاص') }}" title="{{ __('عدد الأشخاص') }}">
     </div>
     <div id="rDel" class="hidden grid-cols-2 gap-1.5">
+        {{-- حقل عميل واحد كما في التجزئة (TAS-3699): بحث واختيار أو «+ عميل جديد»، ومنه الجوال والاسم. حقل #party نفسه ينتقل إلى هنا --}}
+        <div id="rCust" class="col-span-2"></div>
+        {{-- الجوال يظهر فقط حين لا يُعرف من العميل (عميل بلا جوال، أو طلب قديم أو من المتجر بلا عميل)، والاسم يبقى من الطلب --}}
         <label class="sr-only" for="rDelPhone">{{ __('جوال العميل') }}</label>
-        <input id="rDelPhone" type="tel" dir="ltr" maxlength="30" autocomplete="off" inputmode="tel" class="input !py-1.5 text-end tabular-nums" placeholder="{{ __('جوال العميل') }}">
-        <label class="sr-only" for="rDelName">{{ __('اسم المستلم') }}</label>
-        <input id="rDelName" type="text" maxlength="120" autocomplete="off" class="input !py-1.5" placeholder="{{ __('اسم المستلم') }}">
-        <label class="sr-only" for="rDelAddr">{{ __('عنوان التوصيل') }}</label>
+        <input id="rDelPhone" type="tel" dir="ltr" maxlength="30" autocomplete="off" inputmode="tel" class="input col-span-2 hidden !py-1.5 text-end tabular-nums" placeholder="{{ __('جوال العميل') }}">
+        <input id="rDelName" type="hidden">
         {{-- عنوان التوصيل من الخريطة (TAS-2997): الدبوس يملأ الحي والشارع، والمنطقة من مناطق توصيل الفرع --}}
         <div id="rDelGeo" class="col-span-2 flex items-center gap-1.5">
             <label class="sr-only" for="rDelAddr">{{ __('عنوان التوصيل') }}</label>

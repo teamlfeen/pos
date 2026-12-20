@@ -145,6 +145,28 @@
                 <form method="POST" action="{{ route('restaurant.tables.menu-qr.renew', ['branch' => $branch->id]) }}" onsubmit="return confirm(@js(__('تجديد رابط القائمة؟ يتوقف الرابط المنشور والرمز المطبوع الحاليان.')))">@csrf<button class="text-xs text-slate-500 underline-offset-4 hover:underline">{{ __('تجديد الرابط') }}</button></form>
             </div>
         </div>
+        {{-- أنواع الطلب التي يقدّمها الفرع في نقطة البيع (TAS-3699): نوع واحد = يُختار تلقائيًا بلا شريط أنواع --}}
+        @unless ($branch->isCloud())
+            @php $posSvc = \App\Services\RestaurantOrders::services($branch); @endphp
+            <form method="POST" action="{{ route('restaurant.tables.pos-services') }}" class="card mt-4 !p-4">
+                @csrf
+                <input type="hidden" name="branch_id" value="{{ $branch->id }}">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div class="min-w-0">
+                        <div class="font-semibold">{{ __('أنواع الطلب في نقطة البيع') }}</div>
+                        <p class="text-sm text-slate-500">{{ __('ما يقدّمه الفرع فقط يظهر للكاشير. وإذا اخترت نوعًا واحدًا يُختار تلقائيًا ولا يظهر شريط الأنواع.') }}</p>
+                    </div>
+                    <button class="btn btn-primary shrink-0">{{ __('حفظ') }}</button>
+                </div>
+                <div class="mt-3 flex flex-wrap gap-2">
+                    @foreach (\App\Models\RestaurantOrder::SERVICES as $key => $label)
+                        <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-slate-100">
+                            <input type="checkbox" name="services[]" value="{{ $key }}" class="rounded" @checked(in_array($key, $posSvc, true))> {{ __($label) }}
+                        </label>
+                    @endforeach
+                </div>
+            </form>
+        @endunless
         {{-- وقت الدفع لكل نوع طلب: «قبل التحضير» = يُحفظ الطلب ولا يصل المطبخ حتى يُدفع --}}
         @php $payRules = \App\Models\RestaurantOrder::payRules($branch->establishment); @endphp
         <form method="POST" action="{{ route('restaurant.tables.pay-rules') }}" class="card mt-4 !p-4">

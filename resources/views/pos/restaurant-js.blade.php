@@ -6,6 +6,9 @@
             const SVC0 = Object.keys(CFG.services)[0]; // الفرع السحابي يبدأ بالتوصيل (TAS-2997)
             let st = {service: SVC0, table: null, guests: null, delivery: null, order: null}; // order = آخر نسخة محفوظة من الطلب المحمّل
             let data = {tables: [], orders: [], requests: []};
+            let opening = false; // فتح طلب محفوظ يضبط عميله برمجيًا: لا يستبدل جوال الطلب واسمه بما في ملف العميل
+            // حقل العميل نفسه (بحثه و«+ عميل جديد») يصير حقل الاستلام والتوصيل (TAS-3699)، وفي المحلي والسفري يبقى السطر الصغير في الملخص
+            $('rCust').append($('partyBox')); $('partyBox').classList.remove('hidden');
             // «الدفع قبل التحضير» لنوع الطلب: الحفظ لا يرسل للمطبخ، والدفع يرسله (وما وصل المطبخ قبلها يبقى بلا حجز)
             const holds = () => (CFG.payFirst || []).includes(st.service) && (!st.order || st.order.held);
             let seenReq = null; // أرقام الطلبات المعروفة: الجديد منها ينبّه الكاشير
@@ -39,7 +42,15 @@
                 $('rDelGeo').classList.toggle('hidden', !del); $('rDelMark').classList.toggle('hidden', !del); $('rDelTimeL').classList.toggle('hidden', st.service !== 'pickup');
                 $('rDelMark').value = st.delivery?.landmark || '';
                 paintLoc();
-                $('rDelPhone').placeholder = st.service === 'pickup' ? __('جوال الزبون (مطلوب)') : __('جوال العميل');
+                // الجوال من العميل المختار، والحقل يظهر فقط لعميل بلا جوال أو لطلب فيه جوال بلا عميل (من المتجر أو قديم)
+                const pty = $('party').selectedOptions[0], chosen = !!pty?.value;
+                const askPhone = contact && (chosen ? !pty.dataset.phone : !!st.delivery?.phone);
+                $('rDelPhone').classList.toggle('hidden', !askPhone);
+                $('rDelPhone').placeholder = st.service === 'pickup' ? __('جوال العميل (مطلوب للاستلام)') : __('جوال العميل');
+                // في نافذة البحث الخيار الفارغ «بدون عميل»، وفي الحقل نفسه دعوة للبحث أو الإضافة
+                $('party').options[0].textContent = contact ? __('بدون عميل') : __('عميل نقدي');
+                const pkl = $('party-pk')?.querySelector('[data-pk-label]'); if (pkl && !chosen) pkl.textContent = contact ? __('ابحث عن العميل أو أضفه') : __('عميل نقدي');
+                if (typeof sideMeta === 'function') sideMeta();
                 $('rDelPhone').value = st.delivery?.phone || ''; $('rDelName').value = st.delivery?.name || ''; $('rDelAddr').value = st.delivery?.address || ''; $('rDelTime').value = st.delivery?.time || '';
                 const o = st.order;
                 const hold = holds();
@@ -57,7 +68,7 @@
             document.querySelectorAll('[data-svc]').forEach(b => b.addEventListener('click', () => {
                 st.service = b.dataset.svc; if (st.service !== 'dine_in') st.table = null;
                 if (CONTACT.includes(st.service) && !st.delivery?.phone) { const ph = $('party').selectedOptions[0]?.dataset.phone; if (ph) st.delivery = {...(st.delivery || {}), phone: ph}; }
-                paint(); if (CONTACT.includes(st.service) && !st.delivery?.phone) $('rDelPhone').focus();
+                paint(); if (CONTACT.includes(st.service) && !$('party').value && !st.delivery?.phone) $('party-pk')?.focus();
             }));
             $('rGuests').addEventListener('input', e => st.guests = +e.target.value || null);
             // بيانات التوصيل: الجوال من ملف العميل المختار، وجوال معروف يختار عميله (ما يُترك فارغًا يكمله الخادم من ملف العميل)
@@ -136,10 +147,13 @@
                 const opt = [...$('party').options].find(o => o.value && digits(o.dataset.phone) === n);
                 if (opt) { $('party').value = opt.value; $('party').dispatchEvent(new Event('change')); flash(__('العميل: :name').replace(':name', opt.textContent.trim())); }
             });
+            // اختيار عميل آخر يأخذ جواله واسمه (الاسم يكمله الخادم من ملفه)، وإزالته تمسحهما
             $('party').addEventListener('change', () => {
-                if (!CONTACT.includes(st.service) || $('rDelPhone').value.trim()) return;
-                const ph = $('party').selectedOptions[0]?.dataset.phone;
-                if (ph) { $('rDelPhone').value = ph; st.delivery = delOf(); }
+                if (opening || !CONTACT.includes(st.service)) return;
+                const ph = $('party').selectedOptions[0]?.dataset.phone || '';
+                $('rDelPhone').value = ph; $('rDelName').value = '';
+                st.delivery = delOf(); paint();
+                if ($('party').value && !ph) $('rDelPhone').focus();
             });
 
             async function refresh() {
@@ -423,7 +437,7 @@
                     return {id: p.id, name: p.name, unit_id: u?.id ?? null, unit: u?.name ?? p.unit, factor: u?.factor ?? 1, price: manual ? +i.price : base + mx, base, fixed: manual, manual, qty: +i.quantity, discount: +i.discount || 0, vat: p.vat, warranty: p.warranty, serial: '', kn: i.note || undefined, mods, mx};
                 }).filter(Boolean);
                 st = {service: o.service, table: data.tables.find(t => t.id === o.table_id) || null, guests: o.guests, delivery: o.delivery || null, order: o};
-                $('party').value = o.party_id || ''; $('party').dispatchEvent(new Event('change'));
+                opening = true; $('party').value = o.party_id || ''; $('party').dispatchEvent(new Event('change')); opening = false;
                 $('note').value = o.notes || '';
                 render(); paint(); $('rTablesDlg').close(); focusScan();
                 if (lost.length) flash(__('أصناف لم تعد متاحة للبيع: ') + lost.join(__('، ')));
@@ -674,6 +688,7 @@
             queueMicrotask(refresh);
             return {
                 send, tables, cancel, row, bill, outDlg, split: splitOpen, splitOff, map: openMap,
+                contact: () => CONTACT.includes(st.service), // حقل العميل ظاهر في اللوحة: لا سطر له في الملخص
                 reset: () => { split = null; st = {service: st.service, table: null, guests: null, delivery: null, order: null}; paint(); },
                 detach: () => { if (st.order && dirty() && !confirm(__('في الطلب أصناف لم تُرسل إلى المطبخ وستُحذف من الشاشة. متابعة؟'))) return; clear(); renderHits(); },
                 payload: () => ({split: split ? true : undefined, order_id: st.order?.id || null, revision: st.order?.revision ?? null, service: st.service, table_id: st.service === 'dine_in' ? (st.table?.id || null) : null, guests: st.guests, delivery: CONTACT.includes(st.service) ? (st.delivery || {}) : undefined, items: lines()}),

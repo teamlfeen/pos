@@ -249,7 +249,7 @@
                 {{-- TAS-3001: الملخص مختصر — العميل وقائمة الأسعار وتغييرها والخصومات والملاحظة في نافذة الدفع (F4).
                      هنا سطر صغير يظهر فقط حين يُختار عميل أو تُفعَّل قائمة أسعار، ويفتح اختيار العميل (F3). الحقل الأصلي مخفي ويبقى مصدر القيمة --}}
                 {{-- التجزئة: حقل العميل ظاهر (#64)، والخصم في نافذة الدفع (Alt+D)، والملاحظة تحت الإجمالي (#66). المطعم: سطر صغير بعد الاختيار --}}
-                <div @class(['hidden' => $restaurant, 'mb-2' => ! $restaurant])>
+                <div id="partyBox" @class(['hidden' => $restaurant, 'mb-2' => ! $restaurant])>
                     <select id="party" class="input" data-picker="customer">
                         <option value="">{{ __('عميل نقدي') }}</option>
                         @foreach ($parties as $p)
@@ -1863,7 +1863,7 @@
         // سطر العميل وقائمة الأسعار في الملخص (TAS-3001): يظهر فقط حين يُختار عميل أو تُفعَّل قائمة
         function sideMeta() {
             // التجزئة: الحقل نفسه ظاهر فلا سطر للعميل هنا، وقيمة الخصم على زرّه
-            const o = $('party').selectedOptions[0], on = REST && !!o?.value, pl = !$('plBadge')?.classList.contains('hidden') && !!$('plBadge');
+            const o = $('party').selectedOptions[0], on = REST && !!o?.value && !RST?.contact?.(), pl = !$('plBadge')?.classList.contains('hidden') && !!$('plBadge');
             if ($('sideDiscV')) { const t = $('tDisc').classList.contains('hidden') ? '' : $('tDisc').textContent; $('sideDiscV').textContent = t; $('sideDiscV').classList.toggle('hidden', !t); }
             $('sidePartyName').textContent = on ? o.textContent.split(' · ')[0].trim() : '';
             $('sideParty').classList.toggle('hidden', !on); $('sideParty').classList.toggle('flex', on);

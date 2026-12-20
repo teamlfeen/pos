@@ -6637,7 +6637,6 @@
     "وقت الاستلام": "Pickup time",
     "متى يأتي الزبون لاستلام طلبه (اختياري)": "When the customer comes to collect the order (optional)",
     "الاستلام :time": "Pickup :time",
-    "اكتب جوال الزبون لطلب الاستلام.": "Enter the customer's mobile for a pickup order.",
     "اللغة": "Language",
     "سجّل الدخول للمتابعة": "Log in to continue",
     "هذه الصفحة تحتاج إلى تسجيل الدخول.": "This page requires you to log in.",
@@ -22101,5 +22100,12 @@
     "المختارة": "Selected",
     "اختيار": "Choose",
     "اخترت مكتبة «:name». ابحث عن أي منتج فيها يظهر لك، واختره ليُضاف إلى أصنافك بسعره المقترح.": "You chose the “:name” library. Search for any of its products and pick one to add it to your items at its suggested price.",
-    "أصناف جاهزة بأسمائها وتصنيفاتها وأحجامها وأسعار مقترحة من السوق. اختر مكتبة نشاطك، ثم ابحث عن أي منتج هنا أو في نقطة البيع ليُضاف إلى أصنافك فورًا.": "Ready items with names, categories, sizes and suggested market prices. Choose your business's library, then search for any product here or at the POS to add it to your items at once."
+    "أصناف جاهزة بأسمائها وتصنيفاتها وأحجامها وأسعار مقترحة من السوق. اختر مكتبة نشاطك، ثم ابحث عن أي منتج هنا أو في نقطة البيع ليُضاف إلى أصنافك فورًا.": "Ready items with names, categories, sizes and suggested market prices. Choose your business's library, then search for any product here or at the POS to add it to your items at once.",
+    "اختر العميل أو اكتب جواله لطلب الاستلام.": "Choose the customer or enter their mobile for a pickup order.",
+    "اختر نوع طلب واحدًا على الأقل.": "Choose at least one order type.",
+    "أنواع طلب الفرع السحابي من إعدادات المنيو.": "A cloud branch's order types are set in the menu settings.",
+    "حُفظت أنواع الطلب في نقطة البيع لفرع «:name».": "Order types at the point of sale saved for «:name».",
+    "أنواع الطلب في نقطة البيع": "Order types at the point of sale",
+    "ما يقدّمه الفرع فقط يظهر للكاشير. وإذا اخترت نوعًا واحدًا يُختار تلقائيًا ولا يظهر شريط الأنواع.": "The cashier sees only what this branch offers. With a single type, it is chosen automatically and the type bar is hidden.",
+    "استلام (نوع طلب)": "Pickup"
 }

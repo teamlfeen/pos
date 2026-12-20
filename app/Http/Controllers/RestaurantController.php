@@ -161,6 +161,23 @@ class RestaurantController extends Controller
         return back()->with('status', __('حُفظ وقت الدفع لكل نوع طلب.'));
     }
 
+    /** أنواع الطلب التي يقدّمها الفرع في نقطة البيع (TAS-3699): نوع واحد على الأقل، ونوع واحد = بلا شريط أنواع */
+    public function posServices(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'branch_id' => ['required', 'integer'],
+            'services' => ['required', 'array', 'min:1'],
+            'services.*' => ['string', Rule::in(array_keys(RestaurantOrder::SERVICES))],
+        ], ['services.required' => __('اختر نوع طلب واحدًا على الأقل.'), 'services.min' => __('اختر نوع طلب واحدًا على الأقل.')]);
+        $branch = $this->branch($request, (int) $data['branch_id']);
+        abort_if($branch->isCloud(), 422, __('أنواع طلب الفرع السحابي من إعدادات المنيو.'));
+        $set = array_values(array_intersect(array_keys(RestaurantOrder::SERVICES), $data['services']));
+        // الأنواع كلها = بلا إعداد، فيبقى الفرع على الافتراضي إن أُضيف نوع جديد مستقبلًا
+        $branch->forceFill(['pos_services' => count($set) === count(RestaurantOrder::SERVICES) ? null : $set])->save();
+
+        return back()->with('status', __('حُفظت أنواع الطلب في نقطة البيع لفرع «:name».', ['name' => $branch->name]));
+    }
+
     /** ما يتيحه رمز QR للضيف: الطلب من الطاولة، أو عرض القائمة فقط */
     public function qrMode(Request $request): RedirectResponse
     {

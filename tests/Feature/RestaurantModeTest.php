@@ -607,6 +607,55 @@ class RestaurantModeTest extends TestCase
         $this->assertTrue($this->lastOrder()->held);
     }
 
+    public function test_the_branch_offers_only_its_order_types_and_a_single_type_hides_the_bar(): void
+    {
+        // TAS-3699: أنواع الطلب لكل فرع من إعدادات الطاولات، ونوع واحد يُختار تلقائيًا بلا شريط
+        $branch = $this->register->branch;
+        $pos = fn () => $this->actingAs($this->owner)->get(route('pos', ['register' => $this->register->id]))->assertOk()->getContent();
+        $bar = fn (string $html) => preg_match('/<div class="([^"]*)" style="grid-template-columns[^"]*" role="radiogroup"/', $html, $m) ? $m[1] : '';
+        $this->actingAs($this->owner)->get(route('restaurant.tables.index', ['branch' => $branch->id]))->assertOk()
+            ->assertSee('أنواع الطلب في نقطة البيع')->assertSee('name="services[]" value="dine_in" class="rounded" checked', false);
+        $this->assertStringContainsString('grid', $bar($pos()));
+
+        $save = fn (array $svc, ?int $id = null) => $this->actingAs($this->owner)->post(route('restaurant.tables.pos-services'), ['branch_id' => $id ?? $branch->id, 'services' => $svc]);
+        $save([])->assertSessionHasErrors('services');
+        $save(['pickup', 'takeaway', 'nope'])->assertSessionHasErrors('services.2');
+        $save(['pickup', 'takeaway'])->assertSessionHasNoErrors();
+        $this->assertSame(['takeaway', 'pickup'], $branch->fresh()->pos_services); // بترتيب الأنواع
+        $html = $pos();
+        $this->assertStringContainsString('data-svc="takeaway"', $html);
+        $this->assertStringNotContainsString('data-svc="dine_in"', $html);
+        $this->assertStringContainsString('grid', $bar($html));
+        $items = [['product_id' => $this->burger->id, 'quantity' => 1]];
+        $this->send($items)->assertUnprocessable()->assertJsonValidationErrors('service'); // المحلي لم يعد متاحًا
+
+        $save(['pickup'])->assertSessionHasNoErrors();
+        $html = $pos();
+        $this->assertStringContainsString('hidden', $bar($html));
+        $this->assertStringContainsString('id="rCust"', $html);
+        $this->assertStringContainsString('id="partyBox"', $html);
+
+        // حقل عميل واحد: الجوال والاسم من ملف العميل المختار، وبلا عميل ولا جوال يُطلب أحدهما
+        $party = Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'individual', 'name' => 'رشا', 'phone' => '0507776655', 'is_customer' => true]);
+        $this->send($items, ['service' => 'pickup', 'table_id' => null, 'delivery' => []])->assertUnprocessable()
+            ->assertJsonValidationErrors(['delivery.phone' => 'اختر العميل أو اكتب جواله لطلب الاستلام.']);
+        $this->send($items, ['service' => 'pickup', 'table_id' => null, 'party_id' => $party->id, 'delivery' => ['time' => '20:15']])->assertCreated()
+            ->assertJsonPath('order.delivery', ['name' => 'رشا', 'phone' => '0507776655', 'time' => '20:15']);
+
+        $save(array_keys(RestaurantOrder::SERVICES))->assertSessionHasNoErrors();
+        $this->assertNull($branch->fresh()->pos_services); // الكل = الافتراضي
+
+        // فرع منشأة أخرى مرفوض
+        $other = CashRegister::whereIn('branch_id', User::where('email', 'admin@lfeen.test')->first()->branchIds())->first();
+        $save(['takeaway'], $other->branch_id)->assertNotFound();
+
+        // «استلام» نوعَ طلب بالإنجليزية Pickup، واستلام البضاعة يبقى Receive
+        app()->setLocale('en');
+        $this->assertSame(['Pickup', 'Receive'], [RestaurantOrder::serviceName('pickup'), __('استلام')]);
+        app()->setLocale('ar');
+        $this->assertSame('استلام', RestaurantOrder::serviceName('pickup'));
+    }
+
     public function test_the_kitchen_marks_items_sold_out_for_its_branch(): void
     {
         $branch = $this->register->branch_id;

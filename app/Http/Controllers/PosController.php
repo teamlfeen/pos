@@ -311,7 +311,7 @@ class PosController extends Controller
                 'orders' => route('restaurant.orders', ['register' => $register->id]),
                 'store' => route('restaurant.orders.store'),
                 'sold_out' => route('restaurant.sold-out'),
-                'services' => array_map(fn ($s) => __($s), array_intersect_key(RestaurantOrder::SERVICES, array_flip(RestaurantOrders::services($register->branch)))),
+                'services' => collect(array_intersect(array_keys(RestaurantOrder::SERVICES), RestaurantOrders::services($register->branch)))->mapWithKeys(fn ($s) => [$s => RestaurantOrder::serviceName($s)])->all(),
                 'map' => RestaurantOrders::mapConfig($register->branch), // عنوان التوصيل من الخريطة (TAS-2997)
                 'payFirst' => array_keys(array_filter(RestaurantOrder::payRules($user->establishment), fn ($r) => $r === 'before')), // تُحفظ ولا تصل المطبخ حتى تُدفع
                 'canCancel' => $user->can('approve'),

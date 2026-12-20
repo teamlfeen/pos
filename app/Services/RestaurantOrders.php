@@ -479,7 +479,10 @@ class RestaurantOrders
     public static function services(Branch $branch): array
     {
         if (! $branch->isCloud()) {
-            return array_keys(RestaurantOrder::SERVICES);
+            // ما يقدّمه الفرع من «أنواع الطلب» في إعدادات الطاولات (TAS-3699)، بترتيب الأنواع، وبلا إعداد = الأنواع كلها
+            $set = array_values(array_intersect(array_keys(RestaurantOrder::SERVICES), (array) ($branch->pos_services ?? [])));
+
+            return $set ?: array_keys(RestaurantOrder::SERVICES);
         }
 
         return ['delivery', ...(MenuOrdering::settings($branch)['pickup']['on'] ? ['pickup'] : [])];
@@ -498,7 +501,7 @@ class RestaurantOrders
         $service = $data['service'] ?? $order->service ?? $allowed[0];
         // الطلب القائم يبقى بنوعه (مثل طلب وصل من المتجر)، والجديد أو المتغير بالأنواع المتاحة في الفرع فقط
         if ($service !== $order->service && ! in_array($service, $allowed, true)) {
-            throw ValidationException::withMessages(['service' => __('نوع الطلب «:s» غير متاح في هذا الفرع.', ['s' => __(RestaurantOrder::SERVICES[$service] ?? $service)])]);
+            throw ValidationException::withMessages(['service' => __('نوع الطلب «:s» غير متاح في هذا الفرع.', ['s' => RestaurantOrder::serviceName($service)])]);
         }
         $tableId = $service === 'dine_in' && ! empty($data['table_id']) ? (int) $data['table_id'] : null;
         if ($tableId) {
@@ -517,7 +520,7 @@ class RestaurantOrders
         ]);
         $order->delivery = in_array($service, RestaurantOrder::CONTACT, true) ? $this->delivery($order, $data, $service, $register->branch) : null;
         if ($service === 'pickup' && ! ($order->delivery['phone'] ?? null)) {
-            throw ValidationException::withMessages(['delivery.phone' => __('اكتب جوال الزبون لطلب الاستلام.')]);
+            throw ValidationException::withMessages(['delivery.phone' => __('اختر العميل أو اكتب جواله لطلب الاستلام.')]);
         }
     }
 
