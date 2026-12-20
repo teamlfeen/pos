@@ -417,6 +417,7 @@
                         @php $bn = $d['bottomnav']; $range = 'w-full accent-slate-900 dark:accent-white'; @endphp
                         <div data-bottomnav-settings><span class="label">{{ __('شكل الشريط السفلي') }}</span>
                             <div class="grid grid-cols-2 gap-2">@foreach (\App\Models\OnlineStore::NAV_STYLES as $k => $n)<label class="{{ $seg }} !px-2 text-center"><input type="radio" name="bottomnav[style]" value="{{ $k }}" class="sr-only" @checked($bn['style'] === $k)>{{ __($n) }}</label>@endforeach</div>
+                            <p class="mt-1 text-xs text-slate-500">{{ __('الزجاجي عائم فوق الصفحة يُظهر ما خلفه مموّهًا، وعدم الشفافية فيه حتى :max%. وعلى الأجهزة التي لا تدعم التمويه تصير خلفيته شبه معتمة ليبقى مقروءًا.', ['max' => MenuDesign::GLASS_OPACITY_MAX]) }}</p>
                             <span class="label mt-3">{{ __('إبراز التبويب النشط') }}</span>
                             <div class="grid grid-cols-2 gap-2">@foreach (\App\Models\OnlineStore::NAV_ACTIVE as $k => $n)<label class="{{ $seg }} !px-2 text-center"><input type="radio" name="bottomnav[active]" value="{{ $k }}" class="sr-only" @checked($bn['active'] === $k)>{{ __($n) }}</label>@endforeach</div>
                             <span class="label mt-3">{{ __('الزر الأوسط') }}</span>
@@ -709,6 +710,14 @@
             // قيم المنزلقات بجانب أسمائها
             const paintRange = r => { r.closest('label').querySelector('[data-range-out]').textContent = r.value + r.dataset.unit; };
             form.querySelectorAll('[data-range]').forEach(r => r.addEventListener('input', () => paintRange(r)));
+            // الزجاجي (TAS-3681): الخادم يحد عدم الشفافية فيه بـ {{ MenuDesign::GLASS_OPACITY_MAX }}%، واختياره من شكل معتم يبدأ بـ {{ MenuDesign::GLASS_OPACITY }}% ليظهر المحتوى خلفه
+            const navOp = form.querySelector('[name="bottomnav[opacity]"]');
+            form.querySelectorAll('[name="bottomnav[style]"]').forEach(r => r.addEventListener('change', () => {
+                const glass = r.value === 'glass';
+                if (glass && +navOp.value > {{ MenuDesign::GLASS_OPACITY_MAX }}) navOp.value = {{ MenuDesign::GLASS_OPACITY }};
+                else if (!glass && +navOp.value === {{ MenuDesign::GLASS_OPACITY }}) navOp.value = {{ MenuDesign::BOTTOMNAV['opacity'] }};
+                paintRange(navOp);
+            }));
 
             // القالب: يملأ الحقول بإعداداته، ونصوص الغلاف ووسائطه تبقى
             const set = (name, v) => form.querySelectorAll(`[name="${name}"]`).forEach(el => {

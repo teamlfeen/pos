@@ -22027,5 +22027,6 @@
     "ابدأ مع لفين": "Start with LFEEN",
     "نص سطر العملة": "Currency line text",
     "نص سطر العملة بالإنجليزية": "Currency line text in English",
-    "يظهر أسفل المنيو عند تفعيل «سطر العملة والضريبة أسفل المنيو». اتركه فارغًا ليظهر النص التلقائي حسب تسجيلك في ضريبة القيمة المضافة.": "Shown at the bottom of the menu when “Currency and VAT line at the bottom of the menu” is on. Leave it empty to show the automatic text based on your VAT registration."
+    "يظهر أسفل المنيو عند تفعيل «سطر العملة والضريبة أسفل المنيو». اتركه فارغًا ليظهر النص التلقائي حسب تسجيلك في ضريبة القيمة المضافة.": "Shown at the bottom of the menu when “Currency and VAT line at the bottom of the menu” is on. Leave it empty to show the automatic text based on your VAT registration.",
+    "الزجاجي عائم فوق الصفحة يُظهر ما خلفه مموّهًا، وعدم الشفافية فيه حتى :max%. وعلى الأجهزة التي لا تدعم التمويه تصير خلفيته شبه معتمة ليبقى مقروءًا.": "Glass floats above the page and shows what is behind it blurred, with opacity up to :max%. On devices without blur support its background turns nearly solid so it stays readable."
 }

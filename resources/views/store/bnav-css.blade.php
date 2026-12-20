@@ -6,7 +6,7 @@
         .store-bnav { --bn-h: 4rem; --bn-r: 1.5rem; --bn-op: 96%; --bn-base: var(--color-white); --bn-fg: var(--color-slate-500); --bn-active: var(--color-brand-600); --bn-line: var(--color-slate-200); --bn-ic: 1.5rem; --bn-in: .75rem; --bn-cx: 50%; --bn-cell: 4.25rem; --bn-cw: 4.5rem; --bn-on: var(--color-on-brand); --bn-sh: 0 10px 30px -10px rgb(15 23 42 / .25); }
         .store-bnav-icons { --bn-cell: 3.25rem; }
         .dark .store-bnav { --bn-base: var(--color-slate-900); --bn-fg: var(--color-slate-400); --bn-line: var(--color-slate-700); }
-        .store-bnav-bar { position: relative; background: color-mix(in srgb, var(--bn-base) var(--bn-op), transparent); backdrop-filter: blur(12px); }
+        .store-bnav-bar { position: relative; background: var(--bn-base); background: color-mix(in srgb, var(--bn-base) var(--bn-op), transparent); backdrop-filter: blur(12px); }
         .store-bnav-docked .store-bnav-bar { border-top: 1px solid var(--bn-line); padding-bottom: env(safe-area-inset-bottom); }
         .store-bnav-floating, .store-bnav-glass, .store-bnav-island { padding: 0 var(--bn-in) calc(var(--bn-in) + env(safe-area-inset-bottom)); }
         .store-bnav-floating .store-bnav-bar, .store-bnav-glass .store-bnav-bar, .store-bnav-island .store-bnav-bar { border: 1px solid var(--bn-line); border-radius: var(--bn-r); box-shadow: var(--bn-sh); padding: 0 .25rem; }
@@ -31,9 +31,17 @@
         .store-bnav-notch .store-bnav-bar::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: var(--bn-r) var(--bn-r) 0 0; background: color-mix(in srgb, var(--bn-base) var(--bn-op), transparent); backdrop-filter: blur(12px);
             -webkit-mask: radial-gradient(circle 2.3rem at var(--bn-cx) .5rem, transparent 98%, #000 100%); mask: radial-gradient(circle 2.3rem at var(--bn-cx) .5rem, transparent 98%, #000 100%); }
         .store-bnav-notch.store-bnav-raised .store-bnav-logo > b { box-shadow: 0 8px 20px -6px rgb(15 23 42 / .35); }
-        /* زجاجي: شفاف بتمويه قوي فوق المحتوى، وحافة فاتحة رقيقة */
-        .store-bnav-glass .store-bnav-bar { backdrop-filter: blur(22px) saturate(180%); -webkit-backdrop-filter: blur(22px) saturate(180%); border-color: color-mix(in srgb, var(--color-white) 45%, transparent); }
-        .dark .store-bnav-glass .store-bnav-bar { border-color: color-mix(in srgb, var(--color-white) 12%, transparent); }
+        /* زجاجي «Liquid Glass» (TAS-3681): شفاف بتمويه وتشبّع قويين فوق المحتوى، ولمعة علوية وحافة داخلية فاتحة كالزجاج،
+           وعلى المتصفحات بلا backdrop-filter تصير الخلفية شبه معتمة (92% على الأقل، أو معتمة بلا color-mix) فيبقى النص مقروءًا */
+        .store-bnav-glass .store-bnav-bar { backdrop-filter: blur(24px) saturate(190%); -webkit-backdrop-filter: blur(24px) saturate(190%); border-color: color-mix(in srgb, var(--color-white) 55%, transparent);
+            background-image: linear-gradient(180deg, rgb(255 255 255 / .38), rgb(255 255 255 / .06) 55%, rgb(255 255 255 / .14));
+            box-shadow: var(--bn-sh), inset 0 1px 0 rgb(255 255 255 / .65), inset 0 -1px 0 rgb(255 255 255 / .18); }
+        .dark .store-bnav-glass .store-bnav-bar { border-color: color-mix(in srgb, var(--color-white) 14%, transparent);
+            background-image: linear-gradient(180deg, rgb(255 255 255 / .10), rgb(255 255 255 / .02) 55%, rgb(255 255 255 / .05));
+            box-shadow: var(--bn-sh), inset 0 1px 0 rgb(255 255 255 / .16); }
+        @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+            .store-bnav-bar, .store-bnav-glass .store-bnav-bar { background-color: var(--bn-base); background-color: color-mix(in srgb, var(--bn-base) max(var(--bn-op), 92%), transparent); }
+        }
         .store-bnav-item > span > svg, .store-bnav-item > span > img { width: var(--bn-ic) !important; height: var(--bn-ic) !important; }
         .store-bnav-item { position: relative; isolation: isolate; display: flex; width: 100%; height: var(--bn-h); flex-direction: column; align-items: center; justify-content: center; gap: .15rem; font-size: 11px; font-weight: 500; color: var(--bn-fg); }
         .store-bnav-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 .25rem; }

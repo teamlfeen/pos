@@ -134,6 +134,30 @@ class MenuBottomNavTest extends TestCase
         $this->assertStringContainsString('<span class="store-bnav-label">More</span>', $en);
     }
 
+    public function test_glass_bar_floats_translucent_with_icons_only_and_falls_back_to_a_solid_background(): void
+    {
+        $this->enable(['pickup' => ['on' => 1]]);
+        $this->actingAs($this->owner)->get(route('menu-settings.design'))->assertOk()->assertSee('عدم الشفافية فيه حتى 85%');
+        // الزجاجي بخلفية شبه معتمة ليس زجاجيًا: يحدّه الخادم بـ GLASS_OPACITY_MAX
+        $this->save(['tabs_style' => 'icons', 'bottomnav' => ['style' => 'glass', 'opacity' => 96, 'shadow' => 'soft']])->assertSessionHasNoErrors();
+        $bn = MenuDesign::defaults($this->owner->establishment->fresh())['bottomnav'];
+        $this->assertSame(['glass', MenuDesign::GLASS_OPACITY_MAX], [$bn['style'], $bn['opacity']]);
+        $html = $this->menu();
+        $this->assertStringContainsString('store-bnav-glass store-bnav-ind-color store-bnav-icons store-bnav-shadow-soft', $html);
+        $this->assertStringContainsString('data-tabs-style="icons" data-bnav="glass"', $html);
+        $this->assertStringContainsString('--bn-op:85%', $html);
+        $this->assertStringContainsString('backdrop-filter: blur(24px) saturate(190%)', $html);
+        $this->assertStringContainsString('@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)))', $html);
+        $this->assertStringNotContainsString('<span class="store-bnav-label">', $html);
+        // العائم يترك مسافة سفلية بقدر الشريط وهامشه فلا يغطي آخر الأصناف
+        $this->assertStringContainsString('padding-bottom: calc(5.5rem + 12px + env(safe-area-inset-bottom))', $html);
+
+        // المصمت الملتصق يبقى بشفافيته كما اختارها التاجر
+        $this->save(['bottomnav' => ['style' => 'docked', 'opacity' => 96]])->assertSessionHasNoErrors();
+        $this->assertSame(96, MenuDesign::defaults($this->owner->establishment->fresh())['bottomnav']['opacity']);
+        $this->assertStringContainsString('data-bnav="docked"', $this->menu());
+    }
+
     public function test_invalid_values_are_rejected_and_cleaning_clamps_them(): void
     {
         $this->save(['bottomnav' => ['style' => 'neon', 'active' => 'glow', 'center' => 'search', 'opacity' => 10, 'radius' => 40, 'inset' => -1, 'height' => 'huge', 'bg' => 'red',

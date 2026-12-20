@@ -198,6 +198,11 @@ class MenuDesign
     /** حد أسماء التبويبات التي يكتبها التاجر */
     public const NAV_LABEL_MAX = 16;
 
+    /** أعلى عدم شفافية للشريط الزجاجي، والقيمة التي يأخذها حين يختاره التاجر من شكل معتم (TAS-3681) */
+    public const GLASS_OPACITY_MAX = 85;
+
+    public const GLASS_OPACITY = 72;
+
     /** ارتفاع الشريط بالـ rem لكل ارتفاع، ومنه المسافة السفلية للصفحة */
     public const NAV_HEIGHT_REM = ['compact' => 3.5, 'normal' => 4, 'tall' => 4.75];
 
@@ -735,6 +740,10 @@ class MenuDesign
             'raised' => (bool) ($n['raised'] ?? $b['raised']),
             'names' => [],
         ];
+        // الزجاجي لا يكون زجاجيًا بخلفية شبه معتمة: عدم الشفافية فيه حتى GLASS_OPACITY_MAX (TAS-3681)
+        if ($out['style'] === 'glass') {
+            $out['opacity'] = min($out['opacity'], self::GLASS_OPACITY_MAX);
+        }
         // المنحني قائم على زر بارز في الوسط
         if ($out['style'] === 'notch') {
             $out['raised'] = true;
