@@ -128,7 +128,10 @@ class GymPlanDetailsTest extends TestCase
         // رد الدخول يحمل عداد «زيارات اليوم» فتتحدث البطاقة في مكانها، والدخول المتكرر لا يزيده (TAS-3622)
         $this->get(route('gym.reception', ['facility' => 'cardio']))->assertOk()->assertSee('data-today', false);
         $this->postJson(route('gym.reception.checkin', $m))->assertJsonPath('allowed', true)->assertJsonPath('today', $today + 1);
-        $this->get(route('gym.reception', ['facility' => '']))->assertOk();
+        // اسم الفرع بالإنجليزية في شاشات النادي (TAS-3618)
+        \App\Models\Branch::where('establishment_id', $this->est->id)->update(['contact_info' => ['name_en' => 'Al Malqa Branch']]);
+        $this->withSession(['locale' => 'en'])->get(route('gym.checkins'))->assertOk()->assertSee('Al Malqa Branch');
+        $this->withSession(['locale' => 'ar'])->get(route('gym.reception', ['facility' => '']))->assertOk();
         $this->postJson(route('gym.reception.checkin', $m))->assertJsonPath('allowed', true)->assertJsonPath('today', $today + 1);
         $this->assertSame([null, 'cardio', 'pool'], GymCheckin::where('gym_membership_id', $m->id)->orderByDesc('id')->pluck('facility')->all());
     }

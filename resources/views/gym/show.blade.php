@@ -25,7 +25,7 @@
                         <div class="mt-0.5 flex flex-wrap gap-x-3 text-sm text-slate-500">
                             @if ($m->party?->phone)<span dir="ltr">{{ $m->party->phone }}</span>@endif
                             <span>{{ __('رقم العضوية') }} <span class="tabular-nums" dir="ltr">{{ $m->number }}</span></span>
-                            @if ($m->branch)<span>{{ $m->branch->name }}</span>@endif
+                            @if ($m->branch)<span>{{ $m->branch->label() }}</span>@endif
                             @if ($m->party?->national_id)<span>{{ __('الهوية') }} <span class="tabular-nums" dir="ltr">{{ $m->party->national_id }}</span></span>@endif
                             @if ($nat)<span>{{ __(\App\Models\Employee::NATIONALITIES[$nat] ?? $nat) }}</span>@endif
                             @if ($m->party?->birth_date)<span>{{ __(':n سنة', ['n' => $m->party->birth_date->age]) }}</span>@endif
@@ -112,7 +112,7 @@
                     <div class="flex items-center gap-3 border-b border-slate-100 px-5 py-2 text-sm last:border-0 dark:border-slate-800">
                         <span @class(['size-2 rounded-full', 'bg-emerald-500' => $c->allowed, 'bg-rose-500' => ! $c->allowed])></span>
                         <span class="tabular-nums" dir="ltr">{{ $c->created_at->timezone($tz)->format('Y-m-d H:i') }}</span>
-                        <span class="text-slate-500">{{ $c->branch?->name }}</span>
+                        <span class="text-slate-500">{{ $c->branch?->label() }}</span>
                         <span class="ms-auto">{{ $c->allowed ? ($c->counted ? __('دخل النادي') : __('دخول متكرر')) : __(\App\Models\GymCheckin::REASONS[$c->reason] ?? '') }}</span>
                     </div>
                 @empty

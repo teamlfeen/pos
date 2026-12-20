@@ -200,7 +200,7 @@
 
         <div class="fd-sec">{{ __('الفروع والبيع') }}</div>
         <div class="sm:col-span-2"><span class="label">{{ __('الفروع المسموحة') }}</span>
-            <div class="flex flex-wrap gap-x-4 gap-y-1.5">@foreach ($branches as $b)<label class="flex items-center gap-2 text-sm"><input type="checkbox" name="branch_ids[]" value="{{ $b->id }}"> {{ $b->name }}</label>@endforeach</div>
+            <div class="flex flex-wrap gap-x-4 gap-y-1.5">@foreach ($branches as $b)<label class="flex items-center gap-2 text-sm"><input type="checkbox" name="branch_ids[]" value="{{ $b->id }}"> {{ $b->label() }}</label>@endforeach</div>
             <p class="mt-1 text-xs text-slate-500">{{ __('بلا اختيار = كل الفروع.') }}</p></div>
         <div><label class="label" for="gp-desc">{{ __('الوصف') }}</label><textarea id="gp-desc" name="description" rows="2" class="input" maxlength="500"></textarea></div>
         <div><label class="label" for="gp-descen">{{ __('الوصف بالإنجليزية') }}</label><textarea id="gp-descen" name="description_en" rows="2" class="input" dir="ltr" maxlength="500"></textarea></div>

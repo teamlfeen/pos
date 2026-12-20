@@ -72,7 +72,7 @@ class GymController extends Controller
     public function show(Request $request, GymMembership $membership): View
     {
         $this->own($request->user(), $membership);
-        $membership->load('plan', 'party', 'branch:id,name', 'logs.user:id,name', 'logs.plan:id,name,name_en', 'checkins.branch:id,name');
+        $membership->load('plan', 'party', 'branch:id,name,contact_info', 'logs.user:id,name', 'logs.plan:id,name,name_en', 'checkins.branch:id,name,contact_info');
         $membership->logs->each->setRelation('membership', $membership);
 
         return view('gym.show', ['m' => $membership, 'branches' => $this->branches($request->user()),
@@ -140,7 +140,7 @@ class GymController extends Controller
 
     private function branches(User $u)
     {
-        return Branch::whereIn('id', $u->branchIds())->orderBy('id')->get(['id', 'name']);
+        return Branch::whereIn('id', $u->branchIds())->orderBy('id')->get(['id', 'name', 'contact_info']);
     }
 
     /** فرع الاستقبال: المختار في الجلسة، وإلا أول فروع الموظف */
@@ -264,7 +264,7 @@ class GymController extends Controller
             'day' => $day->timezone(config('app.display_timezone'))->toDateString(),
             'rows' => GymCheckin::where('establishment_id', $u->establishment_id)->whereIn('branch_id', $u->branchIds())
                 ->whereBetween('created_at', [$from, $from->copy()->addDay()])->when($request->query('denied'), fn ($q) => $q->where('allowed', false))
-                ->with('membership.party:id,name,phone', 'membership.plan:id,name,name_en', 'branch:id,name', 'user:id,name')->latest('id')->paginate(50)->withQueryString(),
+                ->with('membership.party:id,name,phone', 'membership.plan:id,name,name_en', 'branch:id,name,contact_info', 'user:id,name')->latest('id')->paginate(50)->withQueryString(),
         ]);
     }
 

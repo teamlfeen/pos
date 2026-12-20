@@ -6,7 +6,7 @@
         @if ($branches->count() > 1)
             <form method="GET" class="flex items-center gap-2">
                 <label class="text-sm text-slate-500" for="rc-branch">{{ __('الفرع') }}</label>
-                <select id="rc-branch" name="branch" class="input !w-auto" onchange="this.form.submit()">@foreach ($branches as $b)<option value="{{ $b->id }}" @selected($b->id === $branch)>{{ $b->name }}</option>@endforeach</select>
+                <select id="rc-branch" name="branch" class="input !w-auto" onchange="this.form.submit()">@foreach ($branches as $b)<option value="{{ $b->id }}" @selected($b->id === $branch)>{{ $b->label() }}</option>@endforeach</select>
             </form>
         @endif
         {{-- مرفق نقطة الاستقبال (TAS-3621): بوابة المسبح أو الساونا تتحقق من أن الباقة تشمله --}}

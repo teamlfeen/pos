@@ -19,7 +19,7 @@
                             <td>{{ $c->membership?->plan?->displayName() }}</td>
                             <td>@if ($c->allowed)<span class="badge !bg-emerald-600 !text-white">{{ $c->counted ? __('دخل النادي') : __('دخول متكرر') }}</span>@else<span class="text-rose-600">{{ __(\App\Models\GymCheckin::REASONS[$c->reason] ?? '') }}</span>@endif</td>
                             <td>{{ __($methods[$c->method] ?? $c->method) }}</td>
-                            <td>{{ $c->branch?->name }}</td>
+                            <td>{{ $c->branch?->label() }}</td>
                             <td>{{ $c->user?->name }}</td>
                         </tr>
                     @empty

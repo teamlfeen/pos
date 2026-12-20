@@ -32,7 +32,7 @@ class GymPlanController extends Controller
             'plans' => GymPlan::withCount(['memberships', 'memberships as active_count' => fn ($q) => $q->where('status', 'active')->where('starts_on', '<=', $today)->where('ends_on', '>=', $today)])
                 ->with('product')->where('establishment_id', $est->id)->ordered()->get(),
             'categories' => GymPlan::where('establishment_id', $est->id)->whereNotNull('category')->ordered()->pluck('category')->unique()->values(),
-            'branches' => Branch::where('establishment_id', $est->id)->orderBy('id')->get(['id', 'name']),
+            'branches' => Branch::where('establishment_id', $est->id)->orderBy('id')->get(['id', 'name', 'contact_info']),
             'settings' => GymMemberships::settings($est), 'est' => $est, 'look' => GymMemberships::look($est),
             'waiver' => GymMemberships::waiver($est), 'corporates' => CustomerGroup::with('priceList:id,adjust_pct,is_active')->withCount('parties')->where('establishment_id', $est->id)->orderBy('name')->get(),
             'portalStore' => GymMemberships::portal($est), 'catalog' => GymMemberships::catalog($est),
