@@ -159,10 +159,11 @@ class CustomerScreenCodeTest extends TestCase
         auth()->logout();
         $this->post(route('screens.request'), ['code' => $p->short_code])->assertRedirect();
 
-        // الرفض يلغي الطلب، والشاشة ترى أنه لم يكتمل
+        // الرفض يلغي الطلب، والشاشة ترى أن الكاشير رفضه فتطلب كتابة الكود لا مسح رمز (BUG-4430)
         $this->actingAs($cashier)->deleteJson(route('pos.screens.destroy', $p->fresh()))->assertOk()->assertJsonCount(0, 'screens');
         auth()->logout();
-        $this->getJson(route('screens.pair.status', $p->token))->assertJson(['status' => 'expired']);
+        $this->getJson(route('screens.pair.status', $p->token))->assertJson(['status' => 'rejected']);
+        $this->get(route('screens.pair', $p->token))->assertDontSee('امسح');
 
         // كود صندوق انتهت صلاحيته لا يقبل
         $p = DisplayPairing::where('public_id', $this->actingAs($cashier)->postJson(route('pos.screens.create'), ['register' => $register->id])->json('key'))->firstOrFail();

@@ -21954,5 +21954,9 @@
     "كتلة مستقلة في الصفحة": "Separate block on the page",
     "الصنف المختار للخيار غير موجود في أصناف المتجر.": "The item chosen for the option is not among the store items.",
     "أنشئ منيوك": "Create your menu",
-    "أنشئ منيوك على نظام لفين": "Create your menu on LFEEN System"
+    "أنشئ منيوك على نظام لفين": "Create your menu on LFEEN System",
+    "اختير رقم آخر أو انتهت مهلة الطلب. اضغط «ربط من جديد» واكتب الكود مرة أخرى.": "A different number was picked or the request timed out. Press “Link again” and enter the code again.",
+    "رفض الكاشير طلب الربط. اضغط «ربط من جديد» واكتب الكود، ثم اطلب من الكاشير قبوله.": "The cashier declined the link request. Press “Link again”, enter the code, then ask the cashier to accept it.",
+    "لربطها مرة أخرى اضغط «ربط من جديد» واكتب الكود، ثم يقبل الكاشير الطلب في نقطة البيع.": "To link it again, press “Link again” and enter the code, then the cashier accepts the request at the POS.",
+    "انتهت مهلة طلب الربط أو استُخدم من جهاز آخر. اضغط «ربط من جديد» واكتب الكود مرة أخرى.": "The link request timed out or was used by another device. Press “Link again” and enter the code again."
 }

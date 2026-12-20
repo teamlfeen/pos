@@ -73,7 +73,8 @@ class CustomerScreenController extends Controller
     public function destroy(Request $request, DisplayPairing $pairing): JsonResponse
     {
         $register = $this->own($request, $pairing);
-        $pairing->update(['status' => 'revoked']);
+        // طلب ربط ينتظر الكاشير فرفضه: «rejected» لتقول الشاشة إن الكاشير رفض (BUG-4430)
+        $pairing->update(['status' => $pairing->status === 'scanned' && $pairing->isOpen() ? 'rejected' : 'revoked']);
 
         return response()->json(['screens' => $this->list($register)]);
     }
@@ -161,7 +162,7 @@ class CustomerScreenController extends Controller
     public function pairStatus(string $token): JsonResponse
     {
         $p = DisplayPairing::where('token', $token)->first();
-        $status = ! $p ? 'expired' : ($p->status === 'paired' || $p->isOpen() ? $p->status : 'expired');
+        $status = ! $p ? 'expired' : (in_array($p->status, ['paired', 'rejected'], true) || $p->isOpen() ? $p->status : 'expired');
 
         return response()->json(['status' => $status]);
     }
