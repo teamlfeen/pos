@@ -110,6 +110,9 @@ class StoreLook
     /** موضع الشعار في الرأس (TAS-2976): البداية (يمين الصفحة العربية)، أو الوسط بين القائمة والأيقونات، أو النهاية */
     public const LOGO_PLACES = ['start' => 'في البداية', 'center' => 'في الوسط', 'end' => 'في النهاية'];
 
+    /** لون الشعار في الرأس (طلب حسن #19): تلقائي يعكس الشعار الخطّي فوق رأس بلون مقارب، أو الأصلي دائمًا، أو أبيض، أو أسود */
+    public const LOGO_TONES = ['auto' => 'تلقائي', 'original' => 'الأصلي', 'light' => 'أبيض', 'dark' => 'أسود'];
+
     /** ارتفاع الشعار وأقصى عرضه بالبكسل، وارتفاع الرأس */
     public const LOGO_PX = ['sm' => [32, 96, 64], 'md' => [40, 112, 64], 'lg' => [48, 144, 72], 'xl' => [60, 180, 84]];
 
@@ -292,6 +295,7 @@ class StoreLook
             'bg_dark' => self::color($h['bg_dark'] ?? null), 'fg_dark' => self::color($h['fg_dark'] ?? null),
             'logo' => self::pick($h, 'logo', self::LOGO_SIZES, 'md'),
             'logo_at' => self::pick($h, 'logo_at', self::LOGO_PLACES, 'start'),
+            'logo_tone' => self::pick($h, 'logo_tone', self::LOGO_TONES, 'auto'),
             'name' => (bool) ($h['name'] ?? true), // اسم العلامة بجوار الشعار على هذا الجهاز (الجوال أيضًا منذ #75)
             // نص مختصر لكل لغة بدل الاسم الكامل حين يطول، وبلا نص: اسم العلامة بلغة الصفحة
             'name_text' => self::text($h, 'name_text', self::NAME_MAX), 'name_text_en' => self::text($h, 'name_text_en', self::NAME_MAX),
@@ -385,6 +389,31 @@ class StoreLook
         ];
     }
 
+    /**
+     * لون الشعار في الرأس (طلب حسن #19): الصريح يُفرض في الوضعين. والتلقائي يعكس الشعار حسب حبره (كلاس logo-ink-dark/light
+     * من Establishment::logoInk، وlogo-mono للأحادي) ولون خلفية الرأس لكل وضع: الداكن أبيض فوق الرأس الداكن، والفاتح أسود فوق الفاتح.
+     */
+    public static function logoToneCss(array $h): string
+    {
+        $img = '[data-store-header] .logo-img';
+        $white = 'filter:brightness(0) invert(1)!important';
+        $black = 'filter:brightness(0)!important';
+        if (($h['logo_tone'] ?? 'auto') !== 'auto') {
+            return $img.'{'.match ($h['logo_tone']) { 'light' => $white, 'dark' => $black, default => 'filter:none!important' }.'}';
+        }
+        $out = '';
+        foreach (['html:not(.dark) ' => $h['bg'] ?? null, '.dark ' => $h['bg_dark'] ?? null] as $pre => $bg) {
+            if (! $bg) {
+                continue; // رأس النظام: الفاتح أبيض، والداكن في app.css
+            }
+            $out .= CustomTheme::luminance($bg) < 0.4
+                ? "$pre$img.logo-ink-dark,$pre$img.logo-mono{".$white.'}'
+                : "$pre$img.logo-ink-light{".$black."}$pre$img.logo-mono{filter:none!important}";
+        }
+
+        return $out;
+    }
+
     /** أنماط المتجر من الإعدادات: الخلفية والخط والأحجام والرأس والبطاقات */
     public static function css(array $design): string
     {
@@ -414,6 +443,7 @@ class StoreLook
                 $out[] = $pre.'[data-store-header]{'.($bg ? 'background-color:'.$bg.'!important;border-color:color-mix(in srgb,'.$fg.' 14%,transparent)!important;' : '').'color:'.$fg.'!important;--tw-backdrop-blur: }';
             }
         }
+        $out[] = self::logoToneCss($h);
         if ($h['logo'] !== 'md') {
             [$px, $maxw, $row] = self::LOGO_PX[$h['logo']];
             $out[] = '[data-store-header] .logo-img{height:'.$px.'px!important;max-width:'.$maxw.'px!important}[data-store-header]>div{height:'.$row.'px!important}';

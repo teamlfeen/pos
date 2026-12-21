@@ -10,11 +10,8 @@ class ServiceWalletEntry extends Model
 {
     public const UPDATED_AT = null;
 
-    /** الإضافة إلى الرصيد */
-    public const CREDIT_TYPES = ['topup', 'transfer', 'refund', 'adjust'];
-
     public const TYPES = [
-        'topup' => 'شحن', 'transfer' => 'تحويل من محفظة المدفوعات', 'subscription' => 'اشتراك', 'addon' => 'إضافة',
+        'topup' => 'شحن', 'transfer' => 'تحويل', 'subscription' => 'اشتراك', 'addon' => 'الإضافة',
         'shipment' => 'بوليصة شحن', 'messages' => 'رسائل', 'ai' => 'ذكاء اصطناعي', 'service' => 'خدمة من المنصة',
         'refund' => 'استرداد', 'adjust' => 'تعديل من المنصة',
     ];

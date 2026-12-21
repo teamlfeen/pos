@@ -36,6 +36,11 @@
             <legend class="label">{{ __('حجم الشعار') }}</legend>
             <div class="flex flex-wrap gap-2">@foreach ($L::LOGO_SIZES as $v => $l)<label class="chip"><input type="radio" name="header[logo]" value="{{ $v }}" class="sr-only" @checked($hd['logo'] === $v) data-hd-size>{{ __($l) }}</label>@endforeach</div>
         </fieldset>
+        <fieldset class="mt-2">
+            <legend class="label">{{ __('لون الشعار') }}</legend>
+            <div class="flex flex-wrap gap-2">@foreach ($L::LOGO_TONES as $v => $l)<label class="chip"><input type="radio" name="header[logo_tone]" value="{{ $v }}" class="sr-only" @checked($hd['logo_tone'] === $v) data-hd-tone>{{ __($l) }}</label>@endforeach</div>
+            <p class="mt-1 text-xs text-slate-500">{{ __('التلقائي يعكس الشعار أبيض فوق الرأس الداكن وأسود فوق الفاتح إن لم يظهر بلونه.') }}</p>
+        </fieldset>
         <fieldset class="mt-2 sm:col-span-2">
             <legend class="label">{{ __('موضع الشعار') }}</legend>
             <div class="flex flex-wrap gap-2">@foreach ($L::LOGO_PLACES as $v => $l)<label class="chip"><input type="radio" name="header[logo_at]" value="{{ $v }}" class="sr-only" @checked($hd['logo_at'] === $v) data-hd-at>{{ __($l) }}</label>@endforeach</div>

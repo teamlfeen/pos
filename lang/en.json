@@ -22711,5 +22711,9 @@
     "رسائل": "Messages",
     "ذكاء اصطناعي": "AI",
     "رصيد خدمات لفين": "LFEEN services balance",
-    "اشتراكات وخدمات لفين": "LFEEN subscriptions & services"
+    "اشتراكات وخدمات لفين": "LFEEN subscriptions & services",
+    "طريقة أساسية": "Primary",
+    "الأصلي": "Original",
+    "أسود": "Black",
+    "التلقائي يعكس الشعار أبيض فوق الرأس الداكن وأسود فوق الفاتح إن لم يظهر بلونه.": "Automatic shows the logo in white on a dark header and in black on a light one when its own colors would not stand out."
 }

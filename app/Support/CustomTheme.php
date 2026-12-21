@@ -253,9 +253,11 @@ class CustomTheme
                 // الشعار فوق شريط داكن في الوضع الفاتح يأخذ معالجة الوضع الداكن (هالة، والأحادي يُعكس)، والعكس للشريط الفاتح في الداكن
                 $darkBar = self::luminance($side['surface']) < 0.4;
                 if ($mode === 'light' && $darkBar) {
-                    $out[] = "$root :is(.app-side,.app-top) .logo-img{filter:drop-shadow(0 0 1px rgb(255 255 255 / .85)) drop-shadow(0 0 2px rgb(255 255 255 / .35))}$root :is(.app-side,.app-top) .logo-img.logo-mono{filter:invert(1)}";
+                    $out[] = "$root :is(.app-side,.app-top) .logo-img{filter:drop-shadow(0 0 1px rgb(255 255 255 / .85)) drop-shadow(0 0 2px rgb(255 255 255 / .35))}$root :is(.app-side,.app-top) .logo-img.logo-mono{filter:invert(1)}"
+                        // والشعار الخطّي الداكن الملوّن يُعكس أبيض (طلب حسن #19)، فالهالة وحدها لا تُظهره
+                        ."$root :is(.app-side,.app-top) .logo-img.logo-ink-dark{filter:brightness(0) invert(1)}";
                 } elseif ($mode === 'dark' && ! $darkBar) {
-                    $out[] = "$root :is(.app-side,.app-top) .logo-img{filter:none}";
+                    $out[] = "$root :is(.app-side,.app-top) .logo-img{filter:none}$root :is(.app-side,.app-top) .logo-img.logo-ink-light{filter:brightness(0)}";
                 }
             }
         }
@@ -614,7 +616,7 @@ class CustomTheme
         return '#'.implode('', array_map(fn ($i) => sprintf('%02x', (int) round(hexdec(substr($a, $i, 2)) * (1 - $t) + hexdec(substr($b, $i, 2)) * $t)), [1, 3, 5]));
     }
 
-    private static function luminance(string $hex): float
+    public static function luminance(string $hex): float
     {
         $c = array_map(function ($i) use ($hex) {
             $v = hexdec(substr($hex, $i, 2)) / 255;

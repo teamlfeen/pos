@@ -116,7 +116,7 @@ class StoreLookTest extends TestCase
         $this->save(['style_form' => 1, 'style' => ['bg' => '#F5F5F4', 'bg_on' => 1, 'bg_dark_on' => 0, 'font' => 'naskh', 'scale' => 'lg', 'heading' => 'xl']], 'general')->assertSessionHasNoErrors();
 
         $d = $this->store->fresh()->designed('desktop');
-        $this->assertSame(['#1e3a8a', null, '#000000', '#facc15', 'xl', 'start', false, null, null, 'md', false, 'avatar', 'dark'], array_values($d['header']));
+        $this->assertSame(['#1e3a8a', null, '#000000', '#facc15', 'xl', 'start', 'auto', false, null, null, 'md', false, 'avatar', 'dark'], array_values($d['header']));
         $this->assertSame(['#fff7ed', '#fdba74', 'lg', 'cover', 'md'], [$d['listing']['card']['bg'], $d['listing']['card']['border'], $d['listing']['card']['pad'], $d['listing']['card']['fit'], $d['listing']['card']['radius']]);
         $this->assertSame(['#f5f5f4', null, 'naskh', 'lg', 'xl', 'toggle', 'start', 'side'], array_values($d['style']));
 

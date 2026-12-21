@@ -417,6 +417,8 @@ html.density-compact main { padding-top: .5rem; }
 /* الشعار بلون واحد (Establishment::logoMono): أبيض على الداكن بلا هالة ولا خلفية */
 /* الشعار الأحادي (أسود) يُقلب في الوضع الداكن: الرأس والقائمة والتذييل وشريط التنقل السفلي وصور الأقسام البديلة */
 .dark .logo-mono, .logo-mono:where(.dark *) { filter: invert(1); }
+/* الشعار الخطّي الداكن (ملوّنًا) فوق رأس المتجر الداكن يُعكس أبيض (طلب حسن #19) */
+.dark [data-store-header] .logo-img.logo-ink-dark { filter: brightness(0) invert(1); }
 
 /* خريطة العنوان (address-map.js): البلاطات بألوان خافتة في الوضع الداكن، والخلفية بلون البطاقة */
 .dark .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9); }

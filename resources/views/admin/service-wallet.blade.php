@@ -35,8 +35,8 @@
             @forelse ($entries as $e)
                 <tr data-entry="{{ $e->type }}">
                     <td class="whitespace-nowrap tabular-nums">{{ $e->created_at?->timezone($tz)->format('d/m/Y H:i') }}</td>
-                    <td><span @class(['badge', 'badge-good' => (float) $e->amount > 0])>{{ $e->label() }}</span></td>
-                    <td class="min-w-48 whitespace-normal">{{ $e->note ?: '—' }}@if ($e->reference) <span class="text-xs text-slate-500" dir="ltr">· {{ $e->reference }}</span>@endif @if ($e->by_name ?? $e->user?->name)<span class="block text-xs text-slate-500">{{ $e->by_name ?? $e->user?->name }}</span>@endif</td>
+                    <td><span @class(['badge whitespace-nowrap', 'badge-good' => (float) $e->amount > 0])>{{ $e->label() }}</span></td>
+                    <td class="min-w-48 whitespace-normal">{{ $e->note }}@if ($e->reference) <span class="text-xs text-slate-500" dir="ltr">{{ $e->note ? '· ' : '' }}{{ $e->reference }}</span>@endif @if (! $e->note && ! $e->reference)—@endif @if ($e->by_name ?? $e->user?->name)<span class="block text-xs text-slate-500">{{ $e->by_name ?? $e->user?->name }}</span>@endif</td>
                     <td class="text-end tabular-nums font-semibold" dir="ltr">{{ (float) $e->amount > 0 ? '+' : '' }}{{ $f($e->amount) }}</td>
                     <td class="text-end tabular-nums" dir="ltr">{{ $f($e->balance_after) }}</td>
                     <td class="min-w-56">

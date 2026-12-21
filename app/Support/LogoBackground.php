@@ -90,6 +90,27 @@ class LogoBackground
     }
 
     /**
+     * حبر الشعار الخطّي على خلفية شفافة (طلب حسن #19 في TAS-3748): 'dark' أو 'light'، فيُعكس فوق رأس بلون مقارب
+     * (الداكن أبيض فوق الرأس الداكن، والفاتح أسود فوق الفاتح). الشعار المعبّأ (شارة أو مربع بخلفيته) null فيبقى كما هو.
+     */
+    public static function ink(string $bytes): ?string
+    {
+        $img = @imagecreatefromstring($bytes);
+        if (! $img) {
+            return null;
+        }
+        if (! imageistruecolor($img)) {
+            imagepalettetotruecolor($img);
+        }
+        $img = self::trim($img);
+        if (self::coverage($img) > 0.6) {
+            return null;
+        }
+
+        return self::isDarkInk($img) ? 'dark' : 'light';
+    }
+
+    /**
      * الألوان الغالبة في الشعار (TAS-2864) لاقتراح لوني الهوية: تُجمع البكسلات الظاهرة في خانات (‎4 بت لكل قناة)
      * بلا الأبيض والشفاف، وتُقدَّم الألوان المشبعة على الرمادية، ويُحذف اللون القريب من لون سبقه. الأكثر انتشارًا أولًا.
      */

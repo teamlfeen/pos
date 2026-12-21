@@ -29,6 +29,8 @@
     <div class="mt-4 flex flex-wrap items-center gap-2">
         @if ($canPay)
             <button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-topup').showModal()" data-topup>{{ __('شحن الرصيد') }}</button>
+        @elseif ($isOwner)
+            <span class="text-sm text-slate-500" data-topup-off>{{ __('للشحن تواصل مع الدعم') }}@if (config('platform.support_phone')): <bdi dir="ltr">{{ config('platform.support_phone') }}</bdi>@endif</span>
         @endif
         @if ($isOwner)
             <button type="button" class="btn btn-ghost border border-slate-300 dark:border-slate-700" onclick="document.getElementById('dlg-transfer').showModal()" data-transfer @disabled($storeAvailable <= 0)>{{ __('تحويل من محفظة المدفوعات') }}</button>
@@ -45,9 +47,9 @@
             <h2 class="font-bold">{{ __('طريقة التجديد التلقائي') }}</h2>
             <ol class="mt-3 space-y-2 text-sm">
                 @php
-                    $steps = [['wallet', __('رصيد الخدمات'), $money($balance).' '.__('ريال')]];
+                    $steps = [['wallet', __('رصيد الخدمات'), $money($balance)]];
                     if ($wallet->use_store_wallet) {
-                        $steps[] = ['store', __('محفظة المدفوعات'), $money($storeAvailable).' '.__('ريال')];
+                        $steps[] = ['store', __('محفظة المدفوعات'), $money($storeAvailable)];
                     }
                     $cardStep = ['card', __('البطاقة المحفوظة'), $card ? $card->brand.' •••• '.$card->last4 : __('لا توجد بطاقة')];
                     $wallet->renew_source === 'card' ? array_unshift($steps, $cardStep) : $steps[] = $cardStep;
@@ -57,9 +59,9 @@
                         <span class="flex items-center gap-2">
                             <span class="grid size-6 place-items-center rounded-full bg-slate-900 text-xs font-bold text-white dark:bg-white dark:text-slate-900">{{ $i + 1 }}</span>
                             <span class="font-semibold">{{ $label }}</span>
-                            @if ($i === 0)<span class="badge">{{ __('أساسية') }}</span>@endif
+                            @if ($i === 0)<span class="badge">{{ __('طريقة أساسية') }}</span>@endif
                         </span>
-                        <bdi class="text-xs text-slate-500">{{ $detail }}</bdi>
+                        <span class="whitespace-nowrap text-xs text-slate-500"><bdi>{{ $detail }}</bdi>@if ($key !== 'card') <x-sar />@endif</span>
                     </li>
                 @endforeach
             </ol>
@@ -92,9 +94,10 @@
                     @foreach ($entries as $e)
                         <tr data-entry="{{ $e->type }}">
                             <td class="whitespace-nowrap tabular-nums">{{ $e->created_at?->timezone($tz)->format('d/m/Y H:i') }}</td>
-                            <td><span @class(['badge', 'badge-good' => (float) $e->amount > 0])>{{ $e->label() }}</span></td>
-                            <td class="min-w-48 whitespace-normal">
-                                {{ $e->note ?: '—' }}@if ($e->source && $e->source !== 'platform') <span class="text-xs text-slate-500">· {{ __(\App\Models\ServiceWalletEntry::SOURCES[$e->source] ?? $e->source) }}</span>@endif
+                            <td><span @class(['badge whitespace-nowrap', 'badge-good' => (float) $e->amount > 0])>{{ $e->label() }}</span></td>
+                            <td class="min-w-40 whitespace-normal">
+                                @php $src = $e->source && $e->source !== 'platform' ? __(\App\Models\ServiceWalletEntry::SOURCES[$e->source] ?? $e->source) : null; @endphp
+                                {{ $e->note ?: ($src ?? '—') }}@if ($e->note && $src) <span class="text-xs text-slate-500">· {{ $src }}</span>@endif
                                 @if ($e->online_payment_id) · <a class="underline" href="{{ route('subscription.invoice', $e->online_payment_id) }}" target="_blank" rel="noopener">{{ __('الفاتورة') }}</a>@endif
                             </td>
                             <td class="whitespace-nowrap tabular-nums font-semibold" dir="ltr">{{ (float) $e->amount > 0 ? '+' : '' }}{{ $money($e->amount) }}</td>
@@ -150,40 +153,38 @@
         </x-form-dialog>
 
         <x-form-dialog id="dlg-wallet-settings" :label="__('الإعدادات')" :title="__('إعدادات رصيد الخدمات')" :action="route('service-wallet.settings')" wide>
-            <div class="grid gap-4 md:grid-cols-2">
-                <fieldset class="fd-sec">
-                    <legend class="font-semibold">{{ __('طريقة التجديد التلقائي') }}</legend>
-                    @foreach (\App\Models\ServiceWallet::RENEW_SOURCES as $k => $label)
-                        <label class="mt-2 flex items-start gap-2 text-sm">
-                            <input type="radio" name="renew_source" value="{{ $k }}" class="mt-1" required @checked(old('renew_source', $wallet->renew_source) === $k) @disabled($k === 'card' && ! $card)>
-                            <span>{{ __($label) }}@if ($k === 'card')<span class="block text-xs text-slate-500">{{ $card ? $card->brand.' •••• '.$card->last4 : __('لا توجد بطاقة محفوظة') }}</span>@else<span class="block text-xs text-slate-500">{{ __('وإن لم يكفِ فمن البطاقة') }}</span>@endif</span>
-                        </label>
-                    @endforeach
-                    @error('renew_source')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
-                    <label class="mt-3 flex items-start gap-2 text-sm">
-                        <input type="hidden" name="use_store_wallet" value="0">
-                        <input type="checkbox" name="use_store_wallet" value="1" class="mt-1" @checked(old('use_store_wallet', $wallet->use_store_wallet))>
-                        <span>{{ __('أكمل النقص من محفظة المدفوعات') }}<span class="block text-xs text-slate-500">{{ __('قبل البطاقة، من المتاح للتسوية') }}</span></span>
+            <p class="fd-sec">{{ __('طريقة التجديد التلقائي') }}</p>
+            <div class="col-span-full grid gap-2 sm:grid-cols-2" data-renew-options>
+                @foreach (\App\Models\ServiceWallet::RENEW_SOURCES as $k => $label)
+                    <label class="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-200 px-3 py-2.5 text-sm has-[:checked]:border-slate-900 has-[:disabled]:opacity-60 dark:border-slate-800 dark:has-[:checked]:border-white">
+                        <input type="radio" name="renew_source" value="{{ $k }}" class="mt-1" required @checked(old('renew_source', $wallet->renew_source) === $k) @disabled($k === 'card' && ! $card)>
+                        <span><span class="font-semibold">{{ __($label) }}</span><span class="block text-xs text-slate-500">{{ $k === 'card' ? ($card ? $card->brand.' •••• '.$card->last4 : __('لا توجد بطاقة محفوظة')) : __('وإن لم يكفِ فمن البطاقة') }}</span></span>
                     </label>
-                </fieldset>
-                <fieldset class="fd-sec">
-                    <legend class="font-semibold">{{ __('التنبيه والشحن التلقائي') }}</legend>
-                    <label class="mt-2 block text-sm">{{ __('حد التنبيه') }}
-                        <span class="mt-1 flex items-center gap-2"><input type="number" name="low_alert" step="1" min="0" class="input" dir="ltr" required value="{{ old('low_alert', (float) $wallet->low_alert) }}"><x-sar /></span>
-                    </label>
-                    <label class="mt-3 flex items-start gap-2 text-sm">
-                        <input type="hidden" name="auto_topup" value="0">
-                        <input type="checkbox" name="auto_topup" value="1" class="mt-1" @checked(old('auto_topup', $wallet->auto_topup)) @disabled(! $card)>
-                        <span>{{ __('شحن تلقائي من البطاقة') }}@unless ($card)<span class="block text-xs text-slate-500">{{ __('يحتاج بطاقة محفوظة') }}</span>@endunless</span>
-                    </label>
-                    @error('auto_topup')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
-                    <div class="mt-2 grid grid-cols-2 gap-2">
-                        <label class="block text-sm">{{ __('حين يقل الرصيد عن') }}<input type="number" name="auto_topup_below" step="1" min="0" class="input mt-1" dir="ltr" value="{{ old('auto_topup_below', $wallet->auto_topup_below !== null ? (float) $wallet->auto_topup_below : 50) }}"></label>
-                        <label class="block text-sm">{{ __('مبلغ الشحن التلقائي') }}<input type="number" name="auto_topup_amount" step="1" min="{{ \App\Http\Controllers\BillingController::TOPUP_MIN }}" class="input mt-1" dir="ltr" value="{{ old('auto_topup_amount', $wallet->auto_topup_amount !== null ? (float) $wallet->auto_topup_amount : 200) }}"></label>
-                    </div>
-                    @error('auto_topup_amount')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
-                </fieldset>
+                @endforeach
             </div>
+            @error('renew_source')<p class="col-span-full text-xs text-rose-600">{{ $message }}</p>@enderror
+            <label class="col-span-full flex items-start gap-2 text-sm">
+                <input type="hidden" name="use_store_wallet" value="0">
+                <input type="checkbox" name="use_store_wallet" value="1" class="mt-1" @checked(old('use_store_wallet', $wallet->use_store_wallet))>
+                <span>{{ __('أكمل النقص من محفظة المدفوعات') }}<span class="block text-xs text-slate-500">{{ __('قبل البطاقة، من المتاح للتسوية') }}</span></span>
+            </label>
+            <p class="fd-sec">{{ __('التنبيه والشحن التلقائي') }}</p>
+            <label class="block text-sm">{{ __('حد التنبيه') }}
+                <span class="mt-1 flex items-center gap-2"><input type="number" name="low_alert" step="1" min="0" class="input" dir="ltr" required value="{{ old('low_alert', (float) $wallet->low_alert) }}"><x-sar /></span>
+            </label>
+            <label class="flex items-start gap-2 self-end text-sm">
+                <input type="hidden" name="auto_topup" value="0">
+                <input type="checkbox" name="auto_topup" value="1" class="mt-1" @checked(old('auto_topup', $wallet->auto_topup)) @disabled(! $card)>
+                <span>{{ __('شحن تلقائي من البطاقة') }}@unless ($card)<span class="block text-xs text-slate-500">{{ __('يحتاج بطاقة محفوظة') }}</span>@endunless</span>
+            </label>
+            @error('auto_topup')<p class="col-span-full text-xs text-rose-600">{{ $message }}</p>@enderror
+            <label class="block text-sm">{{ __('حين يقل الرصيد عن') }}
+                <span class="mt-1 flex items-center gap-2"><input type="number" name="auto_topup_below" step="1" min="0" class="input" dir="ltr" value="{{ old('auto_topup_below', $wallet->auto_topup_below !== null ? (float) $wallet->auto_topup_below : 50) }}"><x-sar /></span>
+            </label>
+            <label class="block text-sm">{{ __('مبلغ الشحن التلقائي') }}
+                <span class="mt-1 flex items-center gap-2"><input type="number" name="auto_topup_amount" step="1" min="{{ \App\Http\Controllers\BillingController::TOPUP_MIN }}" class="input" dir="ltr" value="{{ old('auto_topup_amount', $wallet->auto_topup_amount !== null ? (float) $wallet->auto_topup_amount : 200) }}"><x-sar /></span>
+            </label>
+            @error('auto_topup_amount')<p class="col-span-full text-xs text-rose-600">{{ $message }}</p>@enderror
         </x-form-dialog>
         @if ($errors->has('amount'))<script>document.getElementById('dlg-transfer').showModal();</script>@endif
         @if ($errors->hasAny(['renew_source', 'auto_topup', 'auto_topup_amount', 'auto_topup_below', 'low_alert']))<script>document.getElementById('dlg-wallet-settings').showModal();</script>@endif

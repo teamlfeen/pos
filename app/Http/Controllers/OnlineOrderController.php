@@ -812,7 +812,7 @@ class OnlineOrderController extends Controller
             'steps.tone_hex' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'], 'steps.card' => $in(StoreLook::STEP_CARDS), 'steps.head_align' => $in(StoreLook::INTRO_ALIGN),
             'header' => ['nullable', 'array'],
             ...$this->colorRules('header', ['bg', 'fg', 'bg_dark', 'fg_dark']),
-            'header.logo' => $in(StoreLook::LOGO_SIZES), 'header.logo_at' => $in(StoreLook::LOGO_PLACES), 'header.name' => ['nullable', 'boolean'], 'header.name_size' => $in(StoreLook::NAME_SIZES),
+            'header.logo' => $in(StoreLook::LOGO_SIZES), 'header.logo_at' => $in(StoreLook::LOGO_PLACES), 'header.logo_tone' => $in(StoreLook::LOGO_TONES), 'header.name' => ['nullable', 'boolean'], 'header.name_size' => $in(StoreLook::NAME_SIZES),
             'header.search' => ['nullable', 'boolean'], 'header.account' => $in(StoreLook::ACCOUNT_STYLES), 'header.account_tone' => $in(StoreLook::ACCOUNT_TONES),
             'header.name_text' => ['nullable', 'string', 'max:'.StoreLook::NAME_MAX], 'header.name_text_en' => ['nullable', 'string', 'max:'.StoreLook::NAME_MAX],
             'style' => ['nullable', 'array'],

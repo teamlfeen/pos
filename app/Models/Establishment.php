@@ -223,6 +223,17 @@ class Establishment extends Model
             fn () => LogoBackground::isMonochrome(Storage::disk('local')->get($path)));
     }
 
+    /** حبر الشعار الخطّي (LogoBackground::ink) لمسار شعار المنشأة أو الفرع، محفوظ لكل ملف */
+    public static function logoInk(?string $path): ?string
+    {
+        if (! $path || ! Storage::disk('local')->exists($path)) {
+            return null;
+        }
+        $ink = Cache::rememberForever('logo-ink:'.md5($path), fn () => LogoBackground::ink(Storage::disk('local')->get($path)) ?? 'none');
+
+        return $ink === 'none' ? null : $ink;
+    }
+
     public function activities(): HasMany
     {
         return $this->hasMany(Activity::class);

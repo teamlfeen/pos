@@ -94,7 +94,7 @@
                     </div>
                     <dl class="mt-4 grid flex-1 content-start gap-3 text-sm">
                         <div data-renew-wallet><dt class="text-slate-500">{{ __('طريقة التجديد') }}</dt>
-                            <dd class="flex flex-wrap items-center gap-2 font-bold">{{ __(\App\Models\ServiceWallet::RENEW_SOURCES[$sw->renew_source]) }} <span class="badge">{{ __('أساسية') }}</span>
+                            <dd class="flex flex-wrap items-center gap-2 font-bold">{{ __(\App\Models\ServiceWallet::RENEW_SOURCES[$sw->renew_source]) }} <span class="badge">{{ __('طريقة أساسية') }}</span>
                                 <a href="{{ route('service-wallet.show') }}" class="text-xs font-normal underline">{{ __('رصيد الخدمات :amount ريال', ['amount' => number_format((float) $sw->balance, 2)]) }}</a></dd></div>
                         <div><dt class="text-slate-500">{{ __('البطاقة') }}</dt>
                             <dd class="font-bold">@if ($card)<bdi>{{ $card->label() }}</bdi>@else<span class="font-normal text-slate-500">{{ __('لا توجد بطاقة محفوظة.') }}</span>@endif</dd></div>
