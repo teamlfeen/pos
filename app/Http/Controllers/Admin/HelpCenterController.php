@@ -143,13 +143,13 @@ class HelpCenterController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'name_en' => ['nullable', 'string', 'max:120'],
-            'slug' => ['required', 'regex:/^[a-z0-9-]+$/', 'max:80', 'not_in:search', Rule::unique('help_categories', 'slug')->ignore($category?->id)],
+            'slug' => ['filled', 'regex:/^[a-z0-9-]+$/', 'max:80', 'not_in:search', Rule::unique('help_categories', 'slug')->ignore($category?->id)],
             'description' => ['nullable', 'string', 'max:300'],
             'description_en' => ['nullable', 'string', 'max:300'],
             'icon' => ['required', Rule::in(array_keys(HelpCategory::ICONS))],
             'sort' => ['nullable', 'integer', 'min:0', 'max:999'],
             'is_active' => ['nullable', 'boolean'],
-        ], ['slug.required' => __('اكتب الاسم بالإنجليزية أو المعرّف في الرابط بحروف إنجليزية.')]);
+        ], ['slug.filled' => __('اكتب الاسم بالإنجليزية أو المعرّف في الرابط بحروف إنجليزية.')]);
 
         return $data + ['sort' => 0, 'is_active' => $request->boolean('is_active')];
     }
@@ -161,7 +161,7 @@ class HelpCenterController extends Controller
             'help_category_id' => ['required', 'exists:help_categories,id'],
             'title' => ['required', 'string', 'max:200'],
             'title_en' => ['nullable', 'string', 'max:200'],
-            'slug' => ['required', 'regex:/^[a-z0-9-]+$/', 'max:120', Rule::unique('help_articles', 'slug')->ignore($article?->id)],
+            'slug' => ['filled', 'regex:/^[a-z0-9-]+$/', 'max:120', Rule::unique('help_articles', 'slug')->ignore($article?->id)],
             'summary' => ['nullable', 'string', 'max:400'],
             'summary_en' => ['nullable', 'string', 'max:400'],
             'body' => ['required', 'string', 'max:60000'],
@@ -179,7 +179,7 @@ class HelpCenterController extends Controller
             'is_featured' => ['nullable', 'boolean'],
             'sort' => ['nullable', 'integer', 'min:0', 'max:999'],
         ], [
-            'slug.required' => __('اكتب العنوان بالإنجليزية أو المعرّف في الرابط بحروف إنجليزية.'),
+            'slug.filled' => __('اكتب العنوان بالإنجليزية أو المعرّف في الرابط بحروف إنجليزية.'),
             'video_url.regex' => __('رابط الفيديو من يوتيوب أو فيميو فقط.'),
         ]);
         // الشاشات: أسماء مسارات لوحة التاجر مفصولة بفواصل أو أسطر

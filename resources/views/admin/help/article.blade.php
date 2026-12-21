@@ -30,8 +30,9 @@
                     <div><label class="label" for="a-title">{{ __('عنوان المقالة') }}</label><input id="a-title" dir="rtl" name="title" value="{{ $v('title', request('title')) }}" class="input text-lg font-bold" required maxlength="200"></div>
                     <div><label class="label" for="a-summary">{{ __('الملخص') }}</label><textarea id="a-summary" dir="rtl" name="summary" rows="2" maxlength="400" class="input">{{ $v('summary') }}</textarea><p class="mt-1 text-xs text-slate-500">{{ __('سطران يظهران تحت العنوان وفي نتائج البحث.') }}</p></div>
                     <div>
-                        <div class="flex items-center justify-between gap-2"><label class="label" for="a-body">{{ __('النص') }}</label>@if ($preview)<button type="button" class="text-xs font-semibold underline underline-offset-4" data-preview-toggle>{{ __('معاينة المحفوظ') }}</button>@endif</div>
+                        <label class="label" for="a-body">{{ __('النص') }}</label>
                         <textarea id="a-body" dir="rtl" name="body" rows="22" class="input text-[15px] leading-8" required>{{ $v('body') }}</textarea>
+                        @if ($preview)<button type="button" class="mt-2 text-xs font-semibold underline underline-offset-4" data-preview-toggle>{{ __('معاينة المحفوظ') }}</button>@endif
                         @if ($preview)<div class="help-body mt-3 hidden rounded-2xl border border-slate-200 p-5 dark:border-slate-800" data-preview>{!! $preview !!}</div>@endif
                     </div>
                 </div>
@@ -63,7 +64,7 @@
         <aside class="space-y-5 xl:sticky xl:top-20">
             <section class="card space-y-4">
                 <div><label class="label" for="a-cat">{{ __('قسم المقالة') }}</label><select id="a-cat" name="help_category_id" class="input" required><option value=""></option>@foreach ($categories as $c)<option value="{{ $c->id }}" @selected((string) $v('help_category_id') === (string) $c->id)>{{ $c->label() }}</option>@endforeach</select></div>
-                <div><label class="label" for="a-status">{{ __('الحالة') }}</label><select id="a-status" name="status" class="input">@foreach ($A::STATUSES as $k => $l)<option value="{{ $k }}" @selected($v('status') === $k)>{{ __($l) }}</option>@endforeach</select></div>
+                <div><label class="label" for="a-status">{{ __('الحالة') }}</label><select id="a-status" name="status" class="input" required>@foreach ($A::STATUSES as $k => $l)<option value="{{ $k }}" @selected($v('status') === $k)>{{ __($l) }}</option>@endforeach</select></div>
                 <label class="fd-check"><input type="checkbox" name="is_featured" value="1" @checked($v('is_featured'))><span>{{ __('مقالة مختارة (تظهر في الصفحة الرئيسية)') }}</span></label>
                 <div class="grid grid-cols-2 gap-3">
                     <div class="col-span-2"><label class="label" for="a-slug">{{ __('المعرّف في الرابط') }}</label><input id="a-slug" name="slug" value="{{ $v('slug') }}" class="input" maxlength="120" dir="ltr" placeholder="commercial-registration"></div>

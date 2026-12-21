@@ -137,7 +137,7 @@
                 <span class="label">{{ __('الأيقونة') }}</span>
                 <div class="grid grid-cols-5 gap-2">
                     @foreach ($C::ICONS as $k => $path)
-                        <label class="fd-check justify-center !p-2.5" title="{{ $k }}"><input type="radio" name="icon" value="{{ $k }}" class="sr-only"><svg class="size-6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ $path }}"/></svg><span class="sr-only">{{ $k }}</span></label>
+                        <label class="fd-check justify-center !p-2.5" title="{{ $k }}"><input type="radio" name="icon" value="{{ $k }}" class="sr-only" required><svg class="size-6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ $path }}"/></svg><span class="sr-only">{{ $k }}</span></label>
                     @endforeach
                 </div>
             </div>
