@@ -24,6 +24,7 @@ final class AddonFit
         'messages' => ['all' => true],
         'loyalty' => ['all' => true],
         'gift_cards' => ['all' => true],
+        'digital_goods' => ['all' => true],
         // العربون ورصيد العميل المقدم (مراجعة TAS-2950): يخصان كل نشاط، فالسوبرماركت والمقهى يأخذان رصيدًا مقدمًا أيضًا
         'deposits' => ['all' => true],
         'promotions' => ['all' => true],

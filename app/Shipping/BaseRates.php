@@ -57,6 +57,16 @@ final class BaseRates
             ->map(fn ($p) => ($p['name_ar'] ?? '') ?: $p['name'])->values()->all();
     }
 
+    /** مدة التوصيل من المزود («3 Days» أو «2-3 days») بلغة الواجهة، وغير المفهوم يبقى كما هو */
+    public static function eta(?string $eta): ?string
+    {
+        if (! preg_match('/^\s*(\d+)(?:\s*-\s*(\d+))?\s*days?\s*$/i', (string) $eta, $m)) {
+            return $eta ?: null;
+        }
+
+        return isset($m[2]) ? __(':from–:to أيام', ['from' => $m[1], 'to' => $m[2]]) : trans_choice('{1} يوم واحد|{2} يومان|[3,10] :count أيام|[11,*] :count يومًا', (int) $m[1]);
+    }
+
     /**
      * يجلب الأسعار من كل مزود مفعّل ويحفظها.
      *

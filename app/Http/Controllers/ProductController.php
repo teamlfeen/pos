@@ -682,7 +682,7 @@ class ProductController extends Controller
             'category_id' => ['nullable', Rule::exists('categories', 'id')->where('establishment_id', $estId)],
             'extra_category_ids' => ['nullable', 'array', 'max:20'],
             'extra_category_ids.*' => ['integer', Rule::exists('categories', 'id')->where('establishment_id', $estId)],
-            'type' => ['required', Rule::in(['stock', 'service', 'bundle', 'made', 'digital'])],
+            'type' => ['required', Rule::in(['stock', 'service', 'bundle', 'made', ...(Product::digitalFits($request->user()->establishment) || $product?->type === 'digital' ? ['digital'] : [])])],
             // المنتج الرقمي (TAS-2775): شكله وإعداداته، والملف والرموز من صفحة «المنتجات الرقمية»
             'digital_kind' => ['nullable', 'required_if:type,digital', Rule::in(array_keys(DigitalGoods::KINDS))],
             'digital_max_downloads' => ['nullable', 'integer', 'min:1', 'max:100'],

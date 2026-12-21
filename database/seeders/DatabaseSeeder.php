@@ -1432,6 +1432,7 @@ class DatabaseSeeder extends Seeder
     /** المنتجات الرقمية (TAS-2775): بطاقة شحن برموز مستوردة، وترخيص يُولَّد، ودليل PDF للتحميل */
     private function seedDigital(Establishment $est, User $owner): void
     {
+        \App\Support\Addons::enableFor($est, 'digital_goods');
         $cat = Category::firstOrCreate(['establishment_id' => $est->id, 'name' => 'منتجات رقمية']);
         $card = Product::create(['establishment_id' => $est->id, 'category_id' => $cat->id, 'sku' => 'DG-TOPUP50', 'type' => 'digital', 'digital_kind' => 'codes',
             'digital' => ['low_at' => 5, 'instructions' => 'افتح المتجر ← استرداد بطاقة، ثم أدخل الرمز.'], 'name' => 'بطاقة شحن متجر الألعاب 50 ريال', 'name_en' => 'Game store top-up card 50 SAR', 'price' => 50, 'cost' => 38, 'unit' => 'بطاقة']);

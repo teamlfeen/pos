@@ -79,6 +79,38 @@ class DigitalGoodsTest extends TestCase
         return $this->actingAs($this->owner)->post(route('digital.import', $p), ['codes' => $codes] + $extra);
     }
 
+    public function test_digital_products_need_their_addon(): void
+    {
+        // طلب حسن #34: بلا الإضافة لا رابط في القائمة ولا شاشة ولا نوع «منتج رقمي» في نافذة الصنف، والخادم يرفضه
+        $est = $this->owner->establishment;
+        $est->update(['addons' => array_values(array_diff(\App\Support\Addons::enabled($est), ['digital_goods']))]);
+        \App\Models\Product::where('establishment_id', $est->id)->where('type', 'digital')->forceDelete();
+        $this->actingAs($this->owner);
+        $this->get(route('digital.index'))->assertRedirect();
+        $this->get(route('products'))->assertOk()->assertDontSee(route('digital.index'))->assertDontSee('name="type" value="digital"', false);
+        $cat = \App\Models\Category::where('establishment_id', $est->id)->value('id');
+        $this->post(route('products.store'), ['name' => 'بطاقة شحن', 'price' => 50, 'category_id' => $cat, 'type' => 'digital', 'digital_kind' => 'codes'])->assertSessionHasErrors('type');
+
+        \App\Support\Addons::enableFor($est, 'digital_goods');
+        $this->get(route('digital.index'))->assertOk();
+        $this->get(route('products'))->assertOk()->assertSee(route('digital.index'))->assertSee('name="type" value="digital"', false);
+    }
+
+    public function test_establishments_with_digital_products_keep_the_addon_after_the_migration(): void
+    {
+        $est = $this->owner->establishment;
+        $est->update(['addons' => ['promotions']]);
+        \App\Models\Product::where('establishment_id', $est->id)->firstOrFail()->forceFill(['type' => 'digital'])->saveQuietly();
+        $other = \App\Models\Establishment::where('id', '!=', $est->id)->first();
+        $other?->update(['addons' => ['promotions']]);
+        \App\Models\Product::where('establishment_id', $other?->id)->where('type', 'digital')->forceDelete();
+        (require database_path('migrations/2027_05_20_000000_digital_goods_addon.php'))->up();
+        $this->assertSame(['promotions', 'digital_goods'], $est->fresh()->addons);
+        if ($other) {
+            $this->assertSame(['promotions'], $other->fresh()->addons);
+        }
+    }
+
     public function test_codes_are_imported_encrypted_without_duplicates_and_counted_as_stock(): void
     {
         $p = $this->product('codes', ['digital_low_at' => 2]);
@@ -344,6 +376,7 @@ class DigitalGoodsTest extends TestCase
         // الصنف الرقمي لا يُرى لمنشأة أخرى
         $other = User::where('establishment_id', '!=', $this->owner->establishment_id)->first();
         if ($other) {
+            \App\Support\Addons::enableFor($other->establishment, 'digital_goods'); // بالإضافة مفعّلة يبقى الصنف مخفيًا عنها
             $this->actingAs($other)->get(route('digital.product', $p))->assertNotFound();
         }
     }

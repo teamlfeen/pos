@@ -47,14 +47,27 @@
         <div class="overflow-x-auto">
             <table class="table">
                 <thead><tr><th>{{ __('الشركة') }}</th><th>{{ __('الحالة') }}</th><th>{{ __('السعر الأساسي') }}</th><th>{{ __('سعرنا للتاجر') }}</th><th>{{ __('ربح المنصة') }}</th><th>{{ __('سعر البيع المقترح') }}</th><th>{{ __('المتاجر') }}</th><th>{{ __('حسابات التجار') }}</th><th></th></tr></thead>
-                <tbody>
-                    @foreach ($catalog as $c)
+                {{-- الشركات مجمّعة حسب نوع الخدمة بترتيب الأنواع (طلب حسن #31)، وداخل كل نوع: المفعّلة ثم الأرخص --}}
+                @foreach (collect(\App\Models\PlatformCarrier::SERVICES)->map(fn ($sv, $k) => $catalog->filter(fn ($c) => $c->serviceKey() === $k))->filter->isNotEmpty() as $k => $list)
+                @php $sv = \App\Models\PlatformCarrier::SERVICES[$k]; @endphp
+                <tbody data-service-group="{{ $k }}">
+                    <tr class="bg-slate-50 dark:bg-slate-900/60">
+                        <th colspan="9" class="!py-2.5 text-start">
+                            <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                                <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-white ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700"><x-icon :name="$sv[2]" class="size-4" /></span>
+                                <span class="font-bold">{{ __($sv[0]) }}</span>
+                                <span class="badge">{{ __('مفعّل :n من :total', ['n' => $list->where('is_active', true)->count(), 'total' => $list->count()]) }}</span>
+                                <span class="text-xs font-normal text-slate-500">{{ __($sv[1]) }}</span>
+                            </div>
+                        </th>
+                    </tr>
+                    @foreach ($list as $c)
                         @php $b = $base[$c->code] ?? null; $logo = $logos[$c->code] ?? null; @endphp
                         <tr @class(['opacity-60' => ! $c->is_active]) data-catalog-row="{{ $c->code }}">
                             <td>
                                 <div class="flex items-center gap-3">
                                     <span class="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100 ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700" data-carrier-logo><span class="text-xs font-bold uppercase text-slate-500" aria-hidden="true">{{ mb_substr($c->name(), 0, 2) }}</span>@if ($logo)<img src="{{ $logo }}" alt="" class="absolute inset-0 size-full bg-white object-contain p-1" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">@endif</span>
-                                    <span class="min-w-0"><span class="block whitespace-nowrap font-semibold">{{ $c->name() }}</span><span class="block whitespace-nowrap text-xs text-slate-500" data-carrier-service>{{ \App\Models\PlatformCarrier::serviceName($c->serviceKey()) }}@if ($eta = $c->eta ?: ($b['eta'] ?? null)) · {{ $eta }}@endif</span></span>
+                                    <span class="min-w-0"><span class="block whitespace-nowrap font-semibold">{{ $c->name() }}</span>@if ($eta = $c->eta ?: \App\Shipping\BaseRates::eta($b['eta'] ?? null))<span class="block whitespace-nowrap text-xs text-slate-500" data-carrier-eta>{!! preg_replace('/(\d+)\s*[–-]\s*(\d+)/u', '<bdi dir="ltr">$1–$2</bdi>', e($eta)) !!}</span>@endif</span>
                                 </div>
                             </td>
                             <td><span class="badge {{ $c->is_active ? 'badge-good' : '' }}">{{ $c->is_active ? __('متاحة للتجار') : __('موقوفة') }}</span></td>
@@ -68,6 +81,7 @@
                         </tr>
                     @endforeach
                 </tbody>
+                @endforeach
             </table>
         </div>
         @if ($unknown)

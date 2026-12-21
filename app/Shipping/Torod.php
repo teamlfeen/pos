@@ -177,7 +177,7 @@ class Torod extends Carrier
         return $this->emailFor($order->establishment_id);
     }
 
-    private function emailFor(int $establishmentId): string
+    protected function emailFor(int $establishmentId): string
     {
         return (string) (User::where('establishment_id', $establishmentId)->whereNotNull('email')->orderBy('id')->value('email')
             ?: 'orders@'.(parse_url((string) config('app.url'), PHP_URL_HOST) ?: 'example.com'));

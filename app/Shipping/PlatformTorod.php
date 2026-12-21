@@ -90,6 +90,17 @@ class PlatformTorod extends Torod
         return $key === 'courier' ? 'cheapest' : parent::setting($key, $default);
     }
 
+    /** بريد المنصة لدى طرود وشركات الشحن (الحساب حساب المنصة، فلا يُرسل بريد التاجر ولا العميل فتُنشأ به حسابات لدى الشركات) */
+    public static function contactEmail(): string
+    {
+        return (string) (config('platform.support_email') ?: 'orders@'.(parse_url((string) config('app.url'), PHP_URL_HOST) ?: 'example.com'));
+    }
+
+    protected function emailFor(int $establishmentId): string
+    {
+        return self::contactEmail();
+    }
+
     /**
      * عنوان استلام مرجعي للمنصة في مدينة (الأسعار الأساسية في لوحة المنصة): يُسجَّل لدى طرود مرة لكل بيئة ومدينة،
      * باسم المنصة وجوال دعمها (وإلا جوال أول مشرف)، ولا تُشحن منه طلبات.
@@ -109,7 +120,7 @@ class PlatformTorod extends Torod
         $code = 'lfref'.$slug;
         $body = ['warehouse_name' => mb_substr(\App\Support\Brand::name().' — '.__('عنوان مرجعي للأسعار').' — '.$city, 0, 90), 'warehouse' => $code,
             'contact_name' => \App\Support\Brand::name(), 'phone_number' => $phone,
-            'email' => (string) (config('platform.support_email') ?: 'orders@'.(parse_url((string) config('app.url'), PHP_URL_HOST) ?: 'example.com')),
+            'email' => self::contactEmail(),
             'type' => 'address', 'locate_address' => $city.'، السعودية'];
         try {
             $code = (string) ($me->call('post', 'create/address', $body)['data']['warehouse'] ?? $code);

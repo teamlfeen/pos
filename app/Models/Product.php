@@ -786,6 +786,10 @@ class Product extends Model
         if (! $est) {
             return true;
         }
+        // إضافة «المنتجات الرقمية» (طلب حسن #34): لا شاشة ولا نوع صنف رقمي حتى تُفعَّل
+        if (! \App\Support\Addons::on($est, 'digital_goods')) {
+            return false;
+        }
         $modes = Activity::activeModes($est);
 
         return $modes === [] || in_array('retail', $modes, true)

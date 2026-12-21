@@ -164,6 +164,23 @@ class PlatformShippingTest extends TestCase
         $this->assertMatchesRegularExpression('/data-catalog-row="smsa".*?data-platform-margin><bdi[^>]*>2\.00/su', $this->get(route('admin.shipping.edit'))->getContent());
         $this->put(route('admin.shipping.catalog', 'smsa'), ['cost' => 16, 'price' => 28, 'base_weight' => 1, 'is_active' => 1]);
         $this->assertMatchesRegularExpression('/data-catalog-row="smsa".*?data-platform-margin><bdi class="text-rose-600[^>]*>-2\.00/su', $this->get(route('admin.shipping.edit'))->getContent());
+
+        // مجمّعة حسب نوع الخدمة بترتيب الأنواع (طلب حسن #31): سمسا تحت «اعتيادي»، وريد بوكس تحت «اقتصادي»، والنوع لا يتكرر تحت اسم الشركة
+        $html = $this->get(route('admin.shipping.edit'))->assertSee('شحن اقتصادي')->assertDontSee('data-carrier-service', false)->getContent();
+        $this->assertMatchesRegularExpression('/data-service-group="standard".*?data-catalog-row="smsa".*?data-service-group="economy".*?data-catalog-row="redbox"/su', $html);
+        $this->assertStringNotContainsString('data-service-group="cold"></tbody>', $html);
+    }
+
+    public function test_provider_eta_reads_in_the_interface_language(): void
+    {
+        app()->setLocale('ar');
+        $this->assertSame('3 أيام', \App\Shipping\BaseRates::eta('3 Days'));
+        $this->assertSame('يومان', \App\Shipping\BaseRates::eta('2 days'));
+        $this->assertSame('1–3 أيام', \App\Shipping\BaseRates::eta('1-3 Days'));
+        $this->assertSame('خلال 24 ساعة', \App\Shipping\BaseRates::eta('خلال 24 ساعة'));
+        $this->assertNull(\App\Shipping\BaseRates::eta(null));
+        app()->setLocale('en');
+        $this->assertSame('3 days', \App\Shipping\BaseRates::eta('3 Days'));
     }
 
     public function test_store_enables_sabeel_shipping_with_one_click_and_no_keys(): void
@@ -289,6 +306,11 @@ class PlatformShippingTest extends TestCase
         $order->refresh();
         $this->assertSame(['TR-5501', 'ناقل إكسبرس'], [$order->awb, $order->carrier_service]);
         Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/order/ship/process') && $r['courier_partner_id'] === '18' && $r->header('Authorization')[0] === 'Bearer tok-p');
+        // حساب المنصة لا يرسل بريد التاجر (طلب حسن #32: فعّلت RedBox فأنشأت حسابًا ببريد صاحبة المتجر)
+        $mail = \App\Shipping\PlatformTorod::contactEmail();
+        $this->assertStringNotContainsString((string) $this->owner->email, json_encode(collect(Http::recorded())->map(fn ($p) => $p[0]->data())->all()));
+        Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/create/address') && $r['email'] === $mail);
+        Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/order/create') && $r['email'] === $mail);
 
         // التكلفة على المتجر: حركة شحن متاحة فورًا تُخصم من رصيده
         $e = StoreWalletEntry::where('online_order_id', $order->id)->where('kind', 'shipping')->firstOrFail();
