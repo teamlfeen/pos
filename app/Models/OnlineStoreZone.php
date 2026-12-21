@@ -16,7 +16,7 @@ class OnlineStoreZone extends Model
 
     protected function casts(): array
     {
-        return ['cities' => 'array', 'is_active' => 'boolean', 'fee' => 'decimal:2', 'min_order' => 'decimal:2', 'free_over' => 'decimal:2'];
+        return ['cities' => 'array', 'carriers' => 'array', 'is_active' => 'boolean', 'fee' => 'decimal:2', 'min_order' => 'decimal:2', 'free_over' => 'decimal:2'];
     }
 
     public function store(): BelongsTo

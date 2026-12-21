@@ -39,6 +39,7 @@ use App\Services\StoreOpenAlerts;
 use App\Services\StorePageBlocks;
 use App\Services\StorePopups;
 use App\Shipping\Carrier;
+use App\Shipping\Carriers;
 use App\Support\Barcode;
 use App\Support\CustomTheme;
 use App\Support\ProductImage;
@@ -1431,14 +1432,20 @@ class OnlineOrderController extends Controller
             'free_over' => ['nullable', 'numeric', 'min:0'],
             'eta_minutes' => ['nullable', 'integer', 'min:0', 'max:1440'],
             'sort' => ['nullable', 'integer', 'min:0', 'max:999'],
+            // شركات الشحن للمنطقة (TAS-3723): all = كل شركات المتجر، وpick = المختارة فقط (لا شيء = مندوب المتجر وحده)
+            'carriers_mode' => ['nullable', Rule::in(['all', 'pick'])],
+            'carriers' => ['nullable', 'array', 'max:30'],
+            'carriers.*' => ['string', 'distinct', Rule::in(array_keys(Carriers::LIST))],
         ], ['name.unique' => __('توجد منطقة بنفس الاسم في هذا المتجر.'), 'cities.required' => __('اختر مدينة واحدة على الأقل.')]);
+        $data['carriers'] = ($data['carriers_mode'] ?? 'all') === 'pick' ? array_values($data['carriers'] ?? []) : null;
+        unset($data['carriers_mode']);
         $data['cities'] = array_values(array_intersect(array_keys(SaudiCities::LIST), $data['cities'])); // ترتيب القائمة
         $data['fee'] = (float) ($data['fee'] ?? 0);
         $data['sort'] = (int) ($data['sort'] ?? ($zone?->sort ?? $store->zones()->max('sort') + 1));
         $data['is_active'] = $request->boolean('is_active');
         $zone ? $zone->update($data) : $store->zones()->create($data);
 
-        return redirect()->route('online-stores.shipping', $store)->with('status', __('تم حفظ منطقة «:name».', ['name' => $data['name']]));
+        return $this->zonesPage($request, $store)->with('status', __('تم حفظ منطقة «:name».', ['name' => $data['name']]));
     }
 
     /** الحذف: المنطقة اللي عليها طلبات تتوقف بدل ما تنحذف (الطلبات القديمة تحتفظ باسمها) */
@@ -1448,10 +1455,16 @@ class OnlineOrderController extends Controller
         if (OnlineOrder::where('zone_id', $zone->id)->exists()) {
             $zone->update(['is_active' => false]);
 
-            return redirect()->route('online-stores.shipping', $store)->with('status', __('المنطقة عليها طلبات سابقة — تم إيقافها بدل الحذف.'));
+            return $this->zonesPage($request, $store)->with('status', __('المنطقة عليها طلبات سابقة — تم إيقافها بدل الحذف.'));
         }
         $zone->delete();
 
-        return redirect()->route('online-stores.shipping', $store)->with('status', __('تم حذف المنطقة.'));
+        return $this->zonesPage($request, $store)->with('status', __('تم حذف المنطقة.'));
+    }
+
+    /** العودة إلى الصفحة التي عُدّلت منها المنطقة: قسم «الشحن والتوصيل» (TAS-3723) أو صفحة المتجر */
+    private function zonesPage(Request $request, OnlineStore $store): RedirectResponse
+    {
+        return $request->input('_to') === 'shipping' ? redirect()->route('shipping.zones', ['store' => $store->public_id]) : redirect()->route('online-stores.shipping', $store);
     }
 }

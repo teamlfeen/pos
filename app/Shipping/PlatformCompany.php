@@ -5,6 +5,7 @@ namespace App\Shipping;
 use App\Models\Branch;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
+use App\Models\PlatformCarrier;
 use App\Models\ShippingCarrier;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
@@ -113,6 +114,11 @@ class PlatformCompany extends Carrier
             // OTO لا تُرجع التكلفة مع البوليصة: سعر الخيار نفسه من آخر تسعير
             $best = self::best($this->carrier, $order->branch, (string) $order->city, $this->weight($order), (float) $order->subtotal, $this->cod($order) > 0);
             $res['cost'] = $best && $best['id'] === $p.':'.$id ? $best['cost'] : null;
+        }
+
+        // شركة من قائمة المنصة (TAS-3723): التاجر يدفع سعر المنصة المعلن لا تكلفة المزود
+        if ($this->carrier->fromCatalog() && ($pc = PlatformCarrier::for($this->carrier->code))) {
+            $res['cost'] = $pc->costFor($this->weight($order));
         }
 
         return ['service' => $this->carrier->publicName()] + $res;

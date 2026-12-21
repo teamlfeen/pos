@@ -38,7 +38,7 @@ class StoreSettingsSectionTest extends TestCase
         $html = $page->getContent();
         $this->assertStringContainsString('المتجر الإلكتروني', $html);
         // روابط القسم على متجر الصفحة المفتوحة، والعناوين الفرعية بالترتيب
-        foreach (['online-stores.maintenance', 'online-stores.banners', 'online-stores.compare', 'online-stores.payments', 'online-stores.shipping', 'online-stores.addons'] as $r) {
+        foreach (['online-stores.maintenance', 'online-stores.banners', 'online-stores.compare', 'online-stores.payments', 'online-stores.addons'] as $r) {
             $page->assertSee('href="'.route($r, $this->second).'"', false);
         }
         $page->assertSeeInOrder(['العامة', 'المتاجر والحالة', 'التصميم والمحتوى', 'تصميم المتجر', 'المنتجات', 'التقييمات', 'الدفع والشحن', 'محفظة المدفوعات', 'التسويات', 'العملاء والرسائل', 'السلال المتروكة', 'الإضافات', 'إضافات المتجر']);
@@ -114,7 +114,7 @@ class StoreSettingsSectionTest extends TestCase
         OnlineStore::where('establishment_id', $owner->establishment_id)->delete();
         $page = $this->actingAs($owner)->get(route('online-stores.overview'))->assertOk()->assertSee('data-no-store', false);
         // بلا متجر: لا تظهر في القائمة إلا الصفحات التي لا تحتاجه
-        $page->assertSee('href="'.route('online-stores.index').'"', false)->assertDontSee('/maintenance"', false)->assertDontSee('/shipping"', false);
+        $page->assertSee('href="'.route('online-stores.index').'"', false)->assertDontSee('/maintenance"', false)->assertDontSee('/banners"', false);
     }
 
     private function otherOwner(): User

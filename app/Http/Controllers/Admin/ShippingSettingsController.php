@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\PlatformCarrier;
 use App\Models\PlatformSetting;
 use App\Models\ShippingCarrier;
 use App\Models\StoreWalletEntry;
@@ -41,6 +42,9 @@ class ShippingSettingsController extends Controller
             'stores' => ShippingCarrier::with('store:id,name,slug,establishment_id')->latest('id')->get()
                 ->filter(fn ($c) => in_array($c->code, Carriers::LEGACY, true) || $c->viaPlatform())->sortByDesc(fn ($c) => $c->code !== 'torod')->values(),
             'oto' => PlatformOto::settings(), 'otoOn' => PlatformOto::enabled(),
+            // شركات الشحن للتجار وأسعارها (TAS-3723)، وعدد المنشآت التي فعّلت كلًّا منها
+            'catalog' => PlatformCarrier::board(),
+            'usage' => ShippingCarrier::where('is_active', true)->get(['code', 'establishment_id', 'settings'])->filter->fromCatalog()->groupBy('code')->map(fn ($g) => $g->unique('establishment_id')->count()),
             'own' => PlatformTorod::ownAllowed(),
             'month' => [
                 'count' => StoreWalletEntry::where('kind', 'shipping')->where('created_at', '>=', $month)->count(),
@@ -91,6 +95,32 @@ class ShippingSettingsController extends Controller
         $store = $carrier->store?->name;
 
         return back()->with('status', __($stop ? 'أُوقف :name في :store.' : 'أُعيد :name في :store.', ['name' => $carrier->displayName(), 'store' => (string) $store]));
+    }
+
+    /**
+     * شركة في قائمة التجار (TAS-3723): سعر المنصة (يُخصم من محفظة التاجر لكل شحنة) وسعر البيع المقترح، والأساسي يشمل base_weight كجم.
+     * إيقافها يخفيها عن عملاء كل التجار الذين فعّلوها، والشحنات القائمة تكمل.
+     */
+    public function catalog(Request $request, string $code): RedirectResponse
+    {
+        $data = $request->validate([
+            'cost' => ['required', 'numeric', 'min:0', 'max:10000'],
+            'cost_per_kg' => ['nullable', 'numeric', 'min:0', 'max:1000'],
+            'price' => ['required', 'numeric', 'min:0', 'max:10000'],
+            'price_per_kg' => ['nullable', 'numeric', 'min:0', 'max:1000'],
+            'base_weight' => ['required', 'numeric', 'min:0.1', 'max:100'],
+            'eta' => ['nullable', 'string', 'max:40'],
+            'sort' => ['nullable', 'integer', 'min:0', 'max:999'],
+        ], [], ['cost' => __('سعر المنصة'), 'price' => __('سعر البيع المقترح'), 'base_weight' => __('الوزن الأساسي')]);
+        $on = $request->boolean('is_active');
+        PlatformCarrier::updateOrCreate(['code' => $code], [
+            'cost' => $data['cost'], 'cost_per_kg' => (float) ($data['cost_per_kg'] ?? 0), 'price' => $data['price'], 'price_per_kg' => (float) ($data['price_per_kg'] ?? 0),
+            'base_weight' => $data['base_weight'], 'eta' => $data['eta'] ?? null, 'sort' => (int) ($data['sort'] ?? 0), 'is_active' => $on,
+        ]);
+        $name = __(Carriers::name($code));
+
+        return back()->with('status', $on ? __('حُفظت :name: متاحة للتجار بسعر منصة :cost وسعر بيع مقترح :price.', ['name' => $name, 'cost' => number_format((float) $data['cost'], 2), 'price' => number_format((float) $data['price'], 2)])
+            : __('حُفظت :name موقوفة: لا تظهر للتجار ولا لعملائهم.', ['name' => $name]));
     }
 
     /** OTO مزودًا ثانيًا بحساب المنصة (TAS-3388): المفتاح مشفّر، والفارغ يُبقي المحفوظ، وتغيير الحساب أو البيئة ينسى عناوين الاستلام */

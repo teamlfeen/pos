@@ -2,6 +2,10 @@
 @php
     $s = $store;
     $f = fn ($v) => number_format((float) $v, 2);
+    // شركات الشحن لكل منطقة (TAS-3723): شركات المتجر المفعّلة، والعودة بعد الحفظ إلى الصفحة التي فُتحت منها
+    $zoneCarriers ??= $s->shippingCarriers()->where('is_active', true)->get();
+    $zoneTo ??= null;
+    $carrierName = fn (string $code) => optional($zoneCarriers->firstWhere('code', $code))->displayName() ?? __(\App\Shipping\Carriers::name($code));
 @endphp
 <section class="card scroll-mt-20" id="zones" data-zones>
     <div class="flex flex-wrap items-center gap-2">
@@ -26,6 +30,7 @@
                                             <div class="font-medium">{{ $z->name }}@unless ($z->is_active) <span class="badge">{{ __('متوقفة') }}</span>@endunless</div>
                                             @if ($z->cities)<div class="mt-0.5 flex flex-wrap gap-1" data-zone-cities>@foreach ($z->cityNames() as $cn)<span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-slate-800">{{ $cn }}</span>@endforeach</div>@else<div class="text-xs text-amber-700 dark:text-amber-300">{{ __('بلا مدينة: عدّلها واختر مدنها.') }}</div>@endif
                                             @if ($z->areas)<div class="truncate text-xs text-slate-500" title="{{ $z->areas }}">{{ $z->areas }}</div>@endif
+                                            <div class="mt-1 text-xs text-slate-500" data-zone-carriers>{{ __('شركات الشحن') }}: <span class="text-slate-800 dark:text-slate-100">{{ ! is_array($z->carriers) ? __('كل شركات المتجر') : ($z->carriers ? implode('، ', array_map($carrierName, $z->carriers)) : __('مندوب المتجر فقط')) }}</span></div>
                                             <div class="mt-1 flex flex-wrap gap-x-3 text-xs text-slate-500">
                                                 <span>{{ __('الرسوم') }} <b class="tabular-nums text-slate-800 dark:text-slate-100">{{ (float) $z->fee ? $f($z->fee) : __('مجاني') }}</b></span>
                                                 @if ($zMin)<span>{{ __('أقل طلب') }} <span class="tabular-nums">{{ $zMin }}</span></span>@endif
@@ -34,8 +39,8 @@
                                             </div>
                                         </div>
                                         <div class="flex shrink-0 items-center gap-3 text-xs">
-                                            <button type="button" class="underline" onclick="openForm('dlg-zone', {{ json_encode($z->only(['name', 'areas', 'eta_minutes', 'sort']) + ['cities' => $z->cities ?? [], 'fee' => (float) $z->fee, 'min_order' => $z->min_order, 'free_over' => $z->free_over, 'is_active' => $z->is_active]) }}, '{{ route('online-stores.zones.update', [$s, $z]) }}')">{{ __('تعديل') }}</button>
-                                            <form method="POST" action="{{ route('online-stores.zones.destroy', [$s, $z]) }}" onsubmit="return confirm('{{ __('حذف منطقة :name؟', ['name' => $z->name]) }}')">@csrf @method('DELETE')<button class="text-rose-600 underline">{{ __('حذف') }}</button></form>
+                                            <button type="button" class="underline" onclick="openForm('dlg-zone', {{ json_encode($z->only(['name', 'areas', 'eta_minutes', 'sort']) + ['cities' => $z->cities ?? [], 'carriers_mode' => is_array($z->carriers) ? 'pick' : 'all', 'carriers' => $z->carriers ?? [], 'fee' => (float) $z->fee, 'min_order' => $z->min_order, 'free_over' => $z->free_over, 'is_active' => $z->is_active]) }}, '{{ route('online-stores.zones.update', [$s, $z]) }}')">{{ __('تعديل') }}</button>
+                                            <form method="POST" action="{{ route('online-stores.zones.destroy', [$s, $z]) }}" onsubmit="return confirm('{{ __('حذف منطقة :name؟', ['name' => $z->name]) }}')">@csrf @method('DELETE')@if ($zoneTo)<input type="hidden" name="_to" value="{{ $zoneTo }}">@endif<button class="text-rose-600 underline">{{ __('حذف') }}</button></form>
                                         </div>
                                     </li>
                                 @endforeach
@@ -55,5 +60,21 @@
         <div><label class="label" for="z-free">{{ __('توصيل مجاني فوق') }}</label><input id="z-free" name="free_over" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="{{ __('حد المتجر') }}"></div>
         <div><label class="label" for="z-sort">{{ __('الترتيب') }}</label><input id="z-sort" name="sort" type="number" min="0" max="999" class="input" dir="ltr" placeholder="{{ __('تلقائي') }}"></div>
         <label class="flex items-center gap-2 self-end pb-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('التوصيل متاح لها') }}</label>
+        @if ($zoneTo)<input type="hidden" name="_to" value="{{ $zoneTo }}">@endif
+        <fieldset class="sm:col-span-2" data-zone-carrier-pick>
+            <legend class="label">{{ __('شركات الشحن في المنطقة') }}</legend>
+            <div class="flex flex-wrap gap-4 text-sm">
+                <label class="flex items-center gap-2"><input type="radio" name="carriers_mode" value="all" checked> {{ __('كل شركات المتجر') }}</label>
+                <label class="flex items-center gap-2"><input type="radio" name="carriers_mode" value="pick"> {{ __('شركات محددة') }}</label>
+            </div>
+            <div class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3" data-when="carriers_mode=pick">
+                @forelse ($zoneCarriers as $c)
+                    <label class="flex items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-2 text-sm dark:border-slate-800"><input type="checkbox" name="carriers[]" value="{{ $c->code }}"> {{ $c->displayName() }}</label>
+                @empty
+                    <p class="col-span-full text-xs text-slate-500">{{ __('لا توجد شركة شحن مفعّلة بعد، فيوصل مندوب المتجر وحده.') }}</p>
+                @endforelse
+            </div>
+            <p class="mt-1 text-xs text-slate-500">{{ __('العميل الذي عنوانه في مدن المنطقة يرى الشركات المحددة فقط. بلا شركة محددة يوصل مندوب المتجر وحده.') }}</p>
+        </fieldset>
         <p class="text-xs text-slate-500 sm:col-span-2">{{ __('الحقل الفارغ يأخذ شرط المتجر العام. لا يقل أقل طلب للمنطقة عن حد المتجر.') }}</p>
     </x-form-dialog>

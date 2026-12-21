@@ -105,6 +105,7 @@ use App\Http\Controllers\OAuthAppController;
 use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\OnlineOrderController;
 use App\Http\Controllers\OnlinePaymentsController;
+use App\Http\Controllers\ShippingController;
 use App\Http\Controllers\OrderFileController;
 use App\Http\Controllers\OrgDocumentController;
 use App\Http\Controllers\PartyAddressController;
@@ -435,6 +436,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::put('/shipping/oto', [Admin\ShippingSettingsController::class, 'oto'])->name('shipping.oto');
         Route::post('/shipping/oto/check', [Admin\ShippingSettingsController::class, 'otoCheck'])->middleware('throttle:10,1')->name('shipping.oto-check');
         Route::post('/shipping/carriers/{carrier}/toggle', [Admin\ShippingSettingsController::class, 'toggle'])->wherePublicId('carrier')->name('shipping.toggle');
+        // شركات الشحن وأسعارها للتجار (TAS-3723)
+        Route::put('/shipping/catalog/{code}', [Admin\ShippingSettingsController::class, 'catalog'])->whereIn('code', array_keys(\App\Shipping\Carriers::MATCH))->name('shipping.catalog');
         // حجز الكمية لطلبات المتاجر (TAS-2879)
         Route::get('/store-settings', [Admin\StoreSettingsController::class, 'edit'])->name('store-settings.edit');
         Route::put('/store-settings', [Admin\StoreSettingsController::class, 'update'])->name('store-settings.update');
@@ -2259,6 +2262,13 @@ Route::middleware('auth')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::put('/addons/{key}', 'addon')->where('key', '[a-z_]+')->name('addon');
             Route::put('/methods/{method}', 'switch')->whereIn('method', OnlinePaymentsController::SWITCHES)->name('switch');
+        });
+        // الشحن والتوصيل قسم مستقل للمنشأة (TAS-3723): شركات المنصة بسعر التاجر، ومناطق التوصيل وشركاتها
+        Route::middleware('can:settings')->controller(ShippingController::class)->prefix('shipping')->name('shipping.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/zones', 'zones')->name('zones');
+            Route::put('/carriers/{carrier}', 'save')->name('carriers.update');
+            Route::delete('/carriers/{carrier}', 'disable')->name('carriers.destroy');
         });
         // طرق الدفع بدل الحسابات المالية (TAS-2696)، والرابط القديم يحوّل إليها
         Route::get('/payment-methods', [PaymentMethodController::class, 'index'])->name('accounts');

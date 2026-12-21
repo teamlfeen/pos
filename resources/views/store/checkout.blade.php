@@ -486,7 +486,9 @@ const CO = (() => {
         (quote?.carriers || []).forEach(c => {
             const r = document.querySelector(`[name=carrier_id][value="${c.id}"]:not([data-courier])`), lb = r?.closest('label');
             if (!lb) return;
-            const out = !!city && c.cities?.length > 0 && !c.cities.some(x => String(x).replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').toLowerCase().replace(/^(ال|al[ -]?)/, '').replace(/[^\p{L}\p{N}]+/gu, '') === city);
+            const norm = x => String(x).replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').toLowerCase().replace(/^(ال|al[ -]?)/, '').replace(/[^\p{L}\p{N}]+/gu, '');
+            // ومناطق التوصيل التي اختارت شركات أخرى (TAS-3723)
+            const out = !!city && ((c.cities?.length > 0 && !c.cities.some(x => norm(x) === city)) || (c.except || []).some(x => norm(x) === city));
             lb.hidden = out; if (out && r.checked) { r.checked = false; syncFulfilment(); }
         });
         (quote?.carriers || []).forEach(c => { const el = document.querySelector(`[data-fee="${c.id}"]`); if (el) el.innerHTML = c.fee > 0 ? money(c.fee) + ' ' + esc(CUR) : (c.base > 0 ? `<s class="me-1 text-xs font-normal text-slate-400">${money(c.base)}</s>` : '') + `<span class="rounded-md bg-emerald-600 px-2 py-0.5 text-xs text-white">${__('مجاني')}</span>`; });

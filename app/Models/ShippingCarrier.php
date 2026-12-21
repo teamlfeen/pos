@@ -51,7 +51,14 @@ class ShippingCarrier extends Model
         return (bool) ($this->settings['platform_stopped'] ?? false)
             || ($this->code === 'torod' && ! PlatformTorod::ownAllowed())
             || ($this->code === PlatformTorod::CODE && ! PlatformTorod::enabled())
-            || ($this->viaPlatform() && ! Carriers::providers());
+            || ($this->viaPlatform() && ! Carriers::providers())
+            || ($this->fromCatalog() && ! PlatformCarrier::for($this->code));
+    }
+
+    /** فعّلها التاجر من قائمة شركات المنصة بسعرها (TAS-3723): تكلفة الشحنة سعر المنصة، وتتوقف إذا أوقفتها المنصة */
+    public function fromCatalog(): bool
+    {
+        return (bool) ($this->settings['catalog'] ?? false) && $this->viaPlatform();
     }
 
     /** تُشحن عبر حساب المنصة (طرود أو OTO خلف الكواليس) لا بحساب المتجر لدى الشركة (TAS-3388) */
@@ -60,10 +67,21 @@ class ShippingCarrier extends Model
         return ($this->settings['via'] ?? 'own') === 'platform' && isset(Carriers::MATCH[$this->code]);
     }
 
-    /** مدن تغطيتها (فارغ = كل المدن) */
+    /** مدن تغطيتها (فارغ = كل المدن)، عدا مدن مناطق التوصيل التي اختارت شركات أخرى (TAS-3723) */
     public function covers(?string $city): bool
     {
-        return SaudiCities::covers($this->settings['cities'] ?? null, $city);
+        $except = $this->zoneExcluded();
+
+        return SaudiCities::covers($this->settings['cities'] ?? null, $city) && ! ($except && SaudiCities::covers($except, $city));
+    }
+
+    /** مدن مناطق المتجر التي حددت شركاتها ولم تخترها، ما لم تخدم المدينة منطقة أخرى تقبلها */
+    public function zoneExcluded(): array
+    {
+        $zones = $this->store?->activeZones ?? collect();
+        [$no, $yes] = $zones->partition(fn (OnlineStoreZone $z) => is_array($z->carriers) && ! in_array($this->code, $z->carriers, true));
+
+        return array_values(array_diff($no->flatMap(fn ($z) => $z->cities ?? [])->unique()->all(), $yes->flatMap(fn ($z) => $z->cities ?? [])->all()));
     }
 
     /** وزن تقديري للطلب بعدد القطع */
@@ -86,6 +104,6 @@ class ShippingCarrier extends Model
     /** للعميل في صفحة الإتمام */
     public function payload(float $subtotal, float $pieces): array
     {
-        return ['id' => $this->id, 'code' => $this->code, 'name' => $this->publicName(), 'cities' => array_values(array_merge($this->settings['cities'] ?? [], array_map(fn ($c) => SaudiCities::LIST[$c][1] ?? $c, $this->settings['cities'] ?? []))), 'fee' => $this->rateFor($subtotal, $this->weightFor($pieces)), 'base' => (float) $this->base_fee, 'eta' => $this->eta];
+        return ['id' => $this->id, 'code' => $this->code, 'name' => $this->publicName(), 'cities' => array_values(array_merge($this->settings['cities'] ?? [], array_map(fn ($c) => SaudiCities::LIST[$c][1] ?? $c, $this->settings['cities'] ?? []))), 'except' => array_values(array_merge($except = $this->zoneExcluded(), array_map(fn ($c) => SaudiCities::LIST[$c][1] ?? $c, $except))), 'fee' => $this->rateFor($subtotal, $this->weightFor($pieces)), 'base' => (float) $this->base_fee, 'eta' => $this->eta];
     }
 }

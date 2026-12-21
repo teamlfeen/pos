@@ -96,6 +96,44 @@
     </form>
     <form id="o-check" method="POST" action="{{ route('admin.shipping.oto-check') }}" class="hidden">@csrf</form>
 
+    {{-- شركات الشحن للتجار وأسعارها (TAS-3723): التاجر يرى المفعّل هنا فقط ويختار سعر بيعه --}}
+    <section class="card mt-5 overflow-x-auto p-0" id="catalog" data-carrier-catalog>
+        <div class="flex flex-wrap items-center gap-2 p-4 pb-2">
+            <h2 class="font-bold">{{ __('شركات الشحن للتجار') }}</h2>
+            <span class="badge">{{ __(':n مفعّلة', ['n' => $catalog->where('is_active', true)->count()]) }}</span>
+            <p class="w-full text-xs leading-5 text-slate-500">{{ __('سعر المنصة يُخصم من محفظة التاجر عن كل شحنة، وسعر البيع المقترح هو ما يظهر للتاجر افتراضيًا ويغيّره كما يشاء. الأساسي يشمل الوزن الأساسي، وكل كجم زائد بسعره. والمزود الوسيط يُختار خلف الكواليس.') }}</p>
+        </div>
+        <table class="table">
+            <thead><tr><th>{{ __('الشركة') }}</th><th>{{ __('الحالة') }}</th><th>{{ __('سعر المنصة') }}</th><th>{{ __('سعر البيع المقترح') }}</th><th>{{ __('هامش التاجر') }}</th><th>{{ __('الوزن الأساسي') }}</th><th>{{ __('مدة التوصيل') }}</th><th>{{ __('منشآت فعّلتها') }}</th><th></th></tr></thead>
+            <tbody>
+                @foreach ($catalog as $c)
+                    <tr @class(['opacity-60' => ! $c->is_active]) data-catalog-row="{{ $c->code }}">
+                        <td class="whitespace-nowrap font-semibold">{{ $c->name() }}</td>
+                        <td><span class="badge {{ $c->is_active ? 'badge-good' : '' }}">{{ $c->is_active ? __('متاحة للتجار') : __('موقوفة') }}</span></td>
+                        <td class="whitespace-nowrap tabular-nums">@if ($c->exists)<bdi>{{ $f($c->cost) }}</bdi>@if ((float) $c->cost_per_kg)<span class="text-xs text-slate-500"> + <bdi>{{ $f($c->cost_per_kg) }}</bdi>/{{ __('كجم') }}</span>@endif @else — @endif</td>
+                        <td class="whitespace-nowrap tabular-nums">@if ($c->exists)<bdi>{{ $f($c->price) }}</bdi>@if ((float) $c->price_per_kg)<span class="text-xs text-slate-500"> + <bdi>{{ $f($c->price_per_kg) }}</bdi>/{{ __('كجم') }}</span>@endif @else — @endif</td>
+                        <td class="whitespace-nowrap tabular-nums">@if ($c->exists)<bdi @class(['text-rose-600 dark:text-rose-400' => (float) $c->price < (float) $c->cost])>{{ $f((float) $c->price - (float) $c->cost) }}</bdi>@else — @endif</td>
+                        <td class="whitespace-nowrap tabular-nums">{{ __(':w كجم', ['w' => rtrim(rtrim(number_format((float) ($c->base_weight ?? 1), 2), '0'), '.')]) }}</td>
+                        <td class="whitespace-nowrap text-sm">{{ $c->eta ?: '—' }}</td>
+                        <td class="tabular-nums">{{ $usage[$c->code] ?? 0 }}</td>
+                        <td class="text-end"><button type="button" class="underline" onclick="document.getElementById('dlg-catalog').dataset.label = {{ Js::from($c->name()) }}; openForm('dlg-catalog', {{ Js::from(['cost' => $c->exists ? (float) $c->cost : null, 'cost_per_kg' => (float) $c->cost_per_kg, 'price' => $c->exists ? (float) $c->price : null, 'price_per_kg' => (float) $c->price_per_kg, 'base_weight' => (float) ($c->base_weight ?? 1), 'eta' => $c->eta, 'sort' => $c->sort, 'is_active' => $c->exists ? $c->is_active : true]) }}, '{{ route('admin.shipping.catalog', $c->code) }}')">{{ __('تعديل') }}</button></td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    </section>
+    <x-form-dialog id="dlg-catalog" :label="__('شركة شحن')" :action="'#'">
+        <div><label class="label" for="pc-cost">{{ __('سعر المنصة للشحنة') }}</label><input id="pc-cost" name="cost" type="number" step="0.01" min="0" class="input" dir="ltr" required></div>
+        <div><label class="label" for="pc-cost-kg">{{ __('سعر المنصة لكل كجم زائد') }}</label><input id="pc-cost-kg" name="cost_per_kg" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="0"></div>
+        <div><label class="label" for="pc-price">{{ __('سعر البيع المقترح') }}</label><input id="pc-price" name="price" type="number" step="0.01" min="0" class="input" dir="ltr" required></div>
+        <div><label class="label" for="pc-price-kg">{{ __('سعر البيع لكل كجم زائد') }}</label><input id="pc-price-kg" name="price_per_kg" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="0"></div>
+        <div><label class="label" for="pc-weight">{{ __('الوزن الأساسي (كجم)') }}</label><input id="pc-weight" name="base_weight" type="number" step="0.1" min="0.1" class="input" dir="ltr" required></div>
+        <div><label class="label" for="pc-eta">{{ __('مدة التوصيل') }}</label><input id="pc-eta" name="eta" class="input" maxlength="40" placeholder="{{ __('مثل: 1–3 أيام') }}"></div>
+        <div><label class="label" for="pc-sort">{{ __('الترتيب') }}</label><input id="pc-sort" name="sort" type="number" min="0" max="999" class="input" dir="ltr" placeholder="{{ __('تلقائي') }}"></div>
+        <label class="flex items-center gap-2 self-end pb-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('متاحة للتجار') }}</label>
+        <p class="text-xs text-slate-500 sm:col-span-2">{{ __('إيقاف الشركة يخفيها عن عملاء كل التجار الذين فعّلوها، والشحنات القائمة تكمل.') }}</p>
+    </x-form-dialog>
+
     <section class="card mt-5" data-platform-partners>
         <div class="mb-3 flex items-center gap-2"><h2 class="font-bold">{{ __('شركات الشحن في حساب المنصة') }}</h2>@if ($partners)<span class="badge">{{ count($partners) }}</span>@endif</div>
         @if ($partners)

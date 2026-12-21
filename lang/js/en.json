@@ -1904,5 +1904,9 @@
     "النسبة من الفاتورة %": "Percent of the invoice %",
     "الخصم من الفاتورة": "Amount off the invoice",
     "الكود محفوظ، ويُطبَّق على فاتورة من :min (المشمول الآن :x).": "Code saved; it applies to invoices from :min (eligible now :x).",
-    "اختر العميل أو اكتب جواله لطلب الاستلام.": "Choose the customer or enter their mobile for a pickup order."
+    "اختر العميل أو اكتب جواله لطلب الاستلام.": "Choose the customer or enter their mobile for a pickup order.",
+    "تفعيل :label": "Enable :label",
+    "تكلفة الشحنة عليك :cost ر.س (سعر المنصة)، وسعرك للعميل تختاره أنت.": "Each shipment costs you :cost SAR (platform price), and you choose your price to the customer.",
+    "خسارة :amount ر.س في كل شحنة": "A loss of :amount SAR on every shipment",
+    "ربحك :amount ر.س في كل شحنة": "Your profit is :amount SAR on every shipment"
 }
