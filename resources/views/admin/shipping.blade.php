@@ -67,7 +67,7 @@
                             <td>
                                 <div class="flex items-center gap-3">
                                     <span class="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100 ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700" data-carrier-logo><span class="text-xs font-bold uppercase text-slate-500" aria-hidden="true">{{ mb_substr($c->name(), 0, 2) }}</span>@if ($logo)<img src="{{ $logo }}" alt="" class="absolute inset-0 size-full bg-white object-contain p-1" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">@endif</span>
-                                    <span class="min-w-0"><span class="block whitespace-nowrap font-semibold">{{ $c->name() }}</span>@if ($eta = $c->eta ?: \App\Shipping\BaseRates::eta($b['eta'] ?? null))<span class="block whitespace-nowrap text-xs text-slate-500" data-carrier-eta>{!! preg_replace('/(\d+)\s*[–-]\s*(\d+)/u', '<bdi dir="ltr">$1–$2</bdi>', e($eta)) !!}</span>@endif</span>
+                                    <span class="min-w-0"><span class="block whitespace-nowrap font-semibold">{{ $c->name() }}</span>@if ($eta = \App\Shipping\BaseRates::etaHtml($c->eta ?: ($b['eta'] ?? null)))<span class="block whitespace-nowrap text-xs text-slate-500" data-carrier-eta>{{ $eta }}</span>@endif</span>
                                 </div>
                             </td>
                             <td><span class="badge {{ $c->is_active ? 'badge-good' : '' }}">{{ $c->is_active ? __('متاحة للتجار') : __('موقوفة') }}</span></td>

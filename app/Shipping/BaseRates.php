@@ -67,6 +67,14 @@ final class BaseRates
         return isset($m[2]) ? __(':from–:to أيام', ['from' => $m[1], 'to' => $m[2]]) : trans_choice('{1} يوم واحد|{2} يومان|[3,10] :count أيام|[11,*] :count يومًا', (int) $m[1]);
     }
 
+    /** مدة التوصيل للعرض: بلغة الواجهة، والمدى («2–7») معزول من اليسار لليمين فلا ينقلب داخل النص العربي */
+    public static function etaHtml(?string $eta): ?\Illuminate\Support\HtmlString
+    {
+        $eta = self::eta($eta);
+
+        return $eta === null ? null : new \Illuminate\Support\HtmlString(preg_replace('/(\d+)\s*[–-]\s*(\d+)/u', '<bdi dir="ltr">$1–$2</bdi>', e($eta)));
+    }
+
     /**
      * يجلب الأسعار من كل مزود مفعّل ويحفظها.
      *

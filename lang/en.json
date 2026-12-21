@@ -22806,5 +22806,6 @@
     "غيّر المكتبة أو أضف أصنافك الخاصة من صفحة الأصناف.": "Change the library or add your own items from the items page.",
     ":from–:to أيام": ":from–:to days",
     "{1} يوم واحد|{2} يومان|[3,10] :count أيام|[11,*] :count يومًا": "{1} 1 day|[2,*] :count days",
-    "بيع الرموز والقسائم والملفات والتراخيص في نقطة البيع والمتجر الإلكتروني، مع مخزون للرموز وتسليمها للعميل بالبريد أو واتساب وصفحة «مشترياتي الرقمية».": "Sell codes, vouchers, files and licences at the POS and in the online store, with a code inventory and delivery to the customer by email or WhatsApp and a \"My digital purchases\" page."
+    "بيع الرموز والقسائم والملفات والتراخيص في نقطة البيع والمتجر الإلكتروني، مع مخزون للرموز وتسليمها للعميل بالبريد أو واتساب وصفحة «مشترياتي الرقمية».": "Sell codes, vouchers, files and licences at the POS and in the online store, with a code inventory and delivery to the customer by email or WhatsApp and a \"My digital purchases\" page.",
+    "كل شركات :name (:n)": "All :name carriers (:n)"
 }

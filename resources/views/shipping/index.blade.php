@@ -73,12 +73,21 @@
                             </button>
                             <button type="button" class="grid size-8 shrink-0 place-items-center rounded-full border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:hover:bg-slate-800 dark:hover:text-white" onclick="document.getElementById('dlg-svc-{{ $k }}').showModal()" aria-label="{{ __('إدارة :name', ['name' => __($sv[0])]) }}" data-service-open><x-icon name="wrench" class="size-4" /></button>
                         </div>
-                        <div class="flex flex-wrap items-center gap-1.5">
-                            @foreach ($list->take(7) as $c)
-                                <span @class(['rounded-xl', 'opacity-70' => ! $isOn($c)])>@include('shipping._logo', ['name' => $c->name(), 'logo' => $logoOf($c), 'class' => 'size-9 rounded-xl'])</span>
+                        {{-- شركات النوع بأسمائها وحالتها وسعرها، والمفعّلة أولًا (طلب حسن #33) --}}
+                        <ul class="-my-1 divide-y divide-slate-100 dark:divide-slate-800" data-service-carriers>
+                            @foreach ($list->sortBy(fn ($c) => ! $isOn($c))->take(5) as $c)
+                                @php $row = $mine[$c->code] ?? null; $on = $isOn($c); @endphp
+                                <li class="flex items-center gap-3 py-2.5" data-service-carrier="{{ $c->code }}" @if ($on) data-on @endif>
+                                    @include('shipping._logo', ['name' => $c->name(), 'logo' => $logoOf($c), 'class' => 'size-9 rounded-xl'])
+                                    <div class="min-w-0 flex-1">
+                                        <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5"><span class="truncate text-sm font-semibold">{{ $c->name() }}</span>@if ($on)<span class="badge badge-good">{{ __('مفعّلة') }}</span>@endif</div>
+                                        <div class="text-xs text-slate-500">@if ($on){{ __('سعرك للعميل') }}: <bdi class="font-semibold text-slate-700 dark:text-slate-200">{{ $f($row->base_fee) }}</bdi> <x-sar />@else{{ __('التكلفة عليك') }}: <bdi>{{ $f($c->cost) }}</bdi> <x-sar />@endif @if ($c->eta) · {{ \App\Shipping\BaseRates::etaHtml($c->eta) }}@endif</div>
+                                    </div>
+                                    <button type="button" class="btn btn-ghost shrink-0 !px-3 !py-1 text-xs" onclick="document.getElementById('dlg-svc-{{ $k }}').showModal()">{{ $on ? __('تعديل') : __('تفعيل') }}</button>
+                                </li>
                             @endforeach
-                            @if ($list->count() > 7)<span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold dark:bg-slate-800"><bdi>+{{ $list->count() - 7 }}</bdi></span>@endif
-                        </div>
+                        </ul>
+                        @if ($list->count() > 5)<button type="button" class="self-start text-xs font-semibold underline" onclick="document.getElementById('dlg-svc-{{ $k }}').showModal()">{{ __('كل شركات :name (:n)', ['name' => __($sv[0]), 'n' => $list->count()]) }}</button>@endif
                         <form id="svc-off-{{ $k }}" method="POST" action="{{ route('shipping.services.destroy', $k) }}" class="hidden">@csrf @method('DELETE')</form>
                     </article>
 
@@ -110,7 +119,7 @@
                                             <div class="flex flex-wrap items-center gap-2"><span class="font-semibold">{{ $c->name() }}</span>
                                                 @if ($active)<span class="badge badge-good">{{ __('مفعّلة') }}</span><span class="badge" data-connection="{{ $via }}">{{ $viaName[$via] }}</span>@if ($row->platformStopped())<span class="badge badge-bad">{{ __('أوقفتها المنصة') }}</span>@endif @endif
                                                 @if ($active && $via === 'contract')<form method="POST" action="{{ route('shipping.carriers.check', $c) }}" class="inline" data-contract-check>@csrf<button class="text-xs underline">{{ __('فحص الربط') }}</button></form>@if (! empty($row->settings['checked_at']))<span class="text-xs text-slate-500">{{ __('آخر فحص: :t', ['t' => \Illuminate\Support\Carbon::parse($row->settings['checked_at'])->timezone('Asia/Riyadh')->format('Y-m-d H:i')]) }}</span>@endif @endif</div>
-                                            <div class="mt-1 text-xs text-slate-500">{{ __('التكلفة عليك') }}: <bdi class="font-semibold text-slate-700 dark:text-slate-200">{{ $f($c->cost) }}</bdi> <x-sar />@if ($c->flat()) {{ __('للشحنة') }}@else {{ __('لأول :w كجم', ['w' => $kg($c->base_weight)]) }} · + <bdi>{{ $f($c->cost_per_kg) }}</bdi> {{ __('لكل كجم إضافي') }}@endif @if ($c->eta) · {{ $c->eta }}@endif</div>
+                                            <div class="mt-1 text-xs text-slate-500">{{ __('التكلفة عليك') }}: <bdi class="font-semibold text-slate-700 dark:text-slate-200">{{ $f($c->cost) }}</bdi> <x-sar />@if ($c->flat()) {{ __('للشحنة') }}@else {{ __('لأول :w كجم', ['w' => $kg($c->base_weight)]) }} · + <bdi>{{ $f($c->cost_per_kg) }}</bdi> {{ __('لكل كجم إضافي') }}@endif @if ($c->eta) · {{ \App\Shipping\BaseRates::etaHtml($c->eta) }}@endif</div>
                                             @if ($c->free_packaging)<div class="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-slate-700 dark:text-slate-200"><svg class="size-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/></svg>{{ __('مواد تغليف مجانية') }}</div>@endif
                                             @if ($active && $via !== 'platform')<div class="mt-0.5 text-xs text-slate-500">{{ __('سعرك للعميل') }}: <bdi class="font-semibold text-slate-700 dark:text-slate-200">{{ $f($price) }}</bdi> <x-sar /> · {{ $via === 'contract' ? __('التكلفة من عقدك مع الشركة') : __('تدفع للشركة مباشرة') }}</div>
                                             @elseif ($active)<div class="mt-0.5 text-xs text-slate-500">{{ __('سعرك للعميل') }}: <bdi class="font-semibold text-slate-700 dark:text-slate-200">{{ $f($price) }}</bdi> <x-sar /> · {{ __('ربحك') }} <bdi @class(['font-semibold', 'text-rose-600 dark:text-rose-400' => $price < (float) $c->cost])>{{ $f($price - (float) $c->cost) }}</bdi></div>

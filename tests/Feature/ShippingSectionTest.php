@@ -125,6 +125,11 @@ class ShippingSectionTest extends TestCase
         $this->assertSame([32.0, 2.0, 5.0, 400.0], [(float) $c->base_fee, (float) $c->base_weight, (float) $c->per_kg, (float) $c->free_over]);
         $this->assertContains('store_shipping', $this->store->fresh()->addons); // إضافة الشحن تُفعَّل تلقائيًا
         $this->get(route('shipping.index'))->assertSee('مفعّلة')->assertSee('32.00')->assertSee('12.00'); // ربحه 32 − 20
+        // بطاقة النوع تعرض شركاته بأسمائها، والمفعّلة أولًا بسعر التاجر (طلب حسن #33)
+        preg_match('/<li[^>]*data-service-carrier="smsa"\s+data-on\s*>(.*?)<\/li>/s', $this->get(route('shipping.index'))->getContent(), $li);
+        $this->assertStringContainsString('سمسا إكسبريس', $li[1] ?? '');
+        $this->assertStringContainsString('badge-good', $li[1]);
+        $this->assertStringContainsString('32.00', $li[1]);
 
         // العميل يرى سمسا بسعر التاجر: 4 قطع × 0.5 = 2 كجم داخل الأساسي، و6 قطع = 3 كجم فكجم زائد بـ5
         auth()->logout();
