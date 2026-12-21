@@ -15,7 +15,7 @@
     <meta name="robots" content="noindex">
     @if ($s?->status === 'out_for_delivery')<meta http-equiv="refresh" content="60">@endif
     <title>{{ $s ? __('تتبع الشحنة :number', ['number' => $s->number]) : __('تتبع شحنة') }}</title>
-    <script>if (matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.classList.add('dark');</script>
+    <script>if (localStorage.theme === 'dark') document.documentElement.classList.add('dark');</script>
     <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
     @vite(['resources/css/app.css'])
 </head>

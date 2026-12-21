@@ -9,7 +9,7 @@
     <meta name="robots" content="noindex">
     <title>{{ isset($title) ? __($title) : __('لوحة المنصة') }} — {{ __('لوحة منصة لفين') }}</title>
     <script>
-        if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
+        if (localStorage.theme === 'dark') {
             document.documentElement.classList.add('dark');
         }
     </script>

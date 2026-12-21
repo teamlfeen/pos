@@ -15,7 +15,7 @@ class UserPrefs
         'nav_collapsed' => false,        // القائمة الجانبية مطوية افتراضيًا (الشاشات من 1280)
         'nav_expand' => 'hover',         // hover | click: توسّع المطوية بالمرور أو بالنقر فقط
         'nav_pos_collapse' => true,      // طيّها تلقائيًا في نقطة البيع
-        'theme' => 'system',             // system | light | dark
+        'theme' => 'light',              // system | light | dark — الفاتح افتراضيًا لا الجهاز (طلب حسن #41)
         'font_size' => 'md',             // sm | md | lg
         'density' => 'comfortable',      // comfortable | compact
         'date_format' => 'ymd',          // ymd 2026-11-30 | dmy 30/11/2026 | long 30 نوفمبر 2026

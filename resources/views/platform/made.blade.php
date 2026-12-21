@@ -34,7 +34,7 @@
     <meta name="description" content="{{ __('ابدأ متجرك على نظام لفين: نقطة بيع ومتجر إلكتروني ومخزون وفوترة إلكترونية في اشتراك واحد.') }}">
     <meta name="robots" content="noindex">
     <script>
-        if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
+        if (localStorage.theme === 'dark') {
             document.documentElement.classList.add('dark');
         }
     </script>

@@ -758,7 +758,7 @@ class GymMemberships
         'gallery' => 'المرافق والصور', 'branches' => 'الفروع', 'cta' => 'دعوة الاشتراك',
     ];
 
-    public const MODES = ['toggle' => 'حسب الجهاز مع زر للتبديل', 'light' => 'فاتح دائمًا', 'dark' => 'داكن دائمًا'];
+    public const MODES = ['toggle' => 'فاتح مع زر للتبديل', 'light' => 'فاتح دائمًا', 'dark' => 'داكن دائمًا'];
 
     /** الزوايا: [البطاقات، الأزرار] */
     public const RADII = ['sharp' => ['حادة', '0.25rem', '0.25rem'], 'soft' => ['ناعمة', '0.875rem', '0.75rem'], 'round' => ['دائرية', '1.5rem', '9999px']];

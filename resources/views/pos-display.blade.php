@@ -36,7 +36,7 @@
         @if ($fixedMode)
         document.documentElement.classList.toggle('dark', {{ $fixedMode === 'dark' ? 'true' : 'false' }});
         @else
-        if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
+        if (localStorage.theme === 'dark') {
             document.documentElement.classList.add('dark');
         }
         @endif

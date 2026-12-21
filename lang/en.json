@@ -22827,5 +22827,6 @@
     "البوليصة: أنشئها في موقع :name، ثم اكتب رقمها في صفحة الطلب ليتابعه عميلك.": "Waybill: create it on the :name website, then enter its number on the order page so your customer can track it.",
     "{1} تخدم مدينة واحدة اخترتها.|{2} تخدم مدينتين اخترتهما.|[3,10] تخدم :count مدن اخترتها.|[11,*] تخدم :count مدينة اخترتها.": "{1} Serves the one city you chose.|[2,*] Serves the :count cities you chose.",
     "استلام من خزانة أو نقطة قريبة": "Pick up from a nearby locker or point",
-    "، ولكل كجم زائد :per ر.س": ", plus SAR :per per extra kg"
+    "، ولكل كجم زائد :per ر.س": ", plus SAR :per per extra kg",
+    "فاتح مع زر للتبديل": "Light, with a toggle"
 }

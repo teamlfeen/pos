@@ -25,7 +25,7 @@
     <meta name="description" content="{{ __('اختر المعدات والمدة، واطلب الاستلام أو التوصيل والتجهيز.') }}">
     <meta property="og:title" content="{{ $brand }} — {{ __('تأجير المعدات') }}">
     @if ($logo)<meta property="og:image" content="{{ $logo }}"><link rel="icon" href="{{ $logo }}">@endif
-    <script>if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark');</script>
+    <script>if (localStorage.theme === 'dark') document.documentElement.classList.add('dark');</script>
     <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
     @vite(['resources/css/app.css'])
     @include('partials.surface-theme', ['surface' => 'menu'])

@@ -7,7 +7,7 @@
     <link rel="icon" type="image/png" href="{{ asset('brand/favicon.png') }}">
     <title>{{ __('معاينة الأسعار') }} — {{ \App\Support\Brand::name() }}</title>
     <script>
-        if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
+        if (localStorage.theme === 'dark') {
             document.documentElement.classList.add('dark');
         }
     </script>

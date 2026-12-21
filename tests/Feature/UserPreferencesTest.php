@@ -17,7 +17,7 @@ class UserPreferencesTest extends TestCase
     {
         return $over + [
             'nav_collapsed' => '0', 'nav_expand' => 'hover', 'nav_pos_collapse' => '1',
-            'theme' => 'system', 'font_size' => 'md', 'density' => 'comfortable',
+            'theme' => 'light', 'font_size' => 'md', 'density' => 'comfortable',
             'locale' => 'ar', 'date_format' => 'ymd', 'time_format' => '12', 'digits' => 'latn',
             'pos_mode' => 'register', 'pos_auto_print' => 'register', 'pos_sounds' => '1',
             'bell_sound' => '0', 'home' => 'dashboard',
@@ -70,7 +70,7 @@ class UserPreferencesTest extends TestCase
         // الحفظ السريع لا يقبل غير هذين، ولا قيمًا خاطئة
         $this->postJson(route('me.preferences'), ['home' => 'pos'])->assertUnprocessable();
         $this->postJson(route('me.preferences'), ['theme' => 'pink'])->assertUnprocessable();
-        $this->postJson(route('me.preferences'), ['theme' => 'system', 'nav_collapsed' => false])->assertNoContent();
+        $this->postJson(route('me.preferences'), ['theme' => 'light', 'nav_collapsed' => false])->assertNoContent(); // الفاتح هو الافتراضي (طلب حسن #41)
         $this->assertArrayNotHasKey('p', $cashier->fresh()->ui_prefs ?? []);
         auth()->logout();
         $this->postJson(route('me.preferences'), ['theme' => 'dark'])->assertUnauthorized();

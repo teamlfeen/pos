@@ -28,7 +28,7 @@
         @if ($theme === 'dark')
         document.documentElement.classList.add('dark');
         @elseif ($theme === 'toggle')
-        if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark');
+        if (localStorage.theme === 'dark') document.documentElement.classList.add('dark');
         @endif
     </script>
     <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>

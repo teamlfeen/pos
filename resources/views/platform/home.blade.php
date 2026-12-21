@@ -9,7 +9,7 @@
     <title>{{ \App\Support\Brand::name() }} — {{ __('نظام نقاط البيع والمخزون للمتاجر') }}</title>
     <meta name="description" content="{{ __('نظام سحابي لنقاط البيع والمخزون والمحاسبة، متوافق مع الفوترة الإلكترونية لهيئة الزكاة والضريبة والجمارك.') }}">
     <script>
-        if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
+        if (localStorage.theme === 'dark') {
             document.documentElement.classList.add('dark');
         }
     </script>

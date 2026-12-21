@@ -19,7 +19,7 @@
     <meta property="og:site_name" content="{{ __('مركز مساعدة :app', ['app' => $app]) }}">
     <link rel="alternate" hreflang="{{ $en ? 'ar' : 'en' }}" href="{{ $switch }}">
     <script>
-        if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
+        if (localStorage.theme === 'dark') {
             document.documentElement.classList.add('dark');
         }
     </script>

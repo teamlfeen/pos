@@ -8,7 +8,7 @@
     <meta name="robots" content="noindex">
     <title>{{ __('دخول لوحة المنصة') }} — {{ __('لفين') }}</title>
     <script>
-        if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
+        if (localStorage.theme === 'dark') {
             document.documentElement.classList.add('dark');
         }
     </script>

@@ -13,7 +13,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ __('كشف التسوية') }} {{ $payout->number }}</title>
-    <script>if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark');</script>
+    <script>if (localStorage.theme === 'dark') document.documentElement.classList.add('dark');</script>
     @vite(['resources/css/app.css'])
     <style>@media print { .no-print { display: none !important; } html.dark { color-scheme: light; } body { background: #fff !important; color: #000 !important; } @page { size: A4; margin: 12mm; } }</style>
 </head>

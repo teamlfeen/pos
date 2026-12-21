@@ -24,7 +24,7 @@
             const P = window.PREFS, h = document.documentElement;
             // اختيار قديم محفوظ في المتصفح قبل التفضيلات: يُعتمد مرة ويُنقل إلى الحساب (app.js)
             // ومن اختار «حسب الجهاز» في التفضيلات (theme_set) لا يُرجعه اختيار المتصفح القديم إلى داكن (TAS-2768)
-            if (P.theme === 'system' && !P.theme_set && localStorage.theme && !localStorage.themeSynced) { P.theme = localStorage.theme; P.migrateTheme = true; }
+            if (!P.theme_set && localStorage.theme && !localStorage.themeSynced) { P.theme = localStorage.theme; P.migrateTheme = true; }
             if (P.theme === 'dark' || (P.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)) h.classList.add('dark');
             // نسخة في المتصفح للصفحات العامة (المتجر، والدخول…) على الجهاز نفسه
             if (P.theme === 'system') localStorage.removeItem('theme'); else localStorage.theme = P.theme;

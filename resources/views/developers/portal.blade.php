@@ -12,7 +12,7 @@
     <meta name="description" content="{{ __('دليل الواجهة البرمجية العامة لنظام لفين: المفاتيح، وربط التطبيقات بـ OAuth، والموارد، ونقاط Webhooks، وبيئة التجربة.') }}">
     <title>{{ __('بوابة المطورين') }} — {{ $brand }}</title>
     <script>
-        if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
+        if (localStorage.theme === 'dark') {
             document.documentElement.classList.add('dark');
         }
     </script>

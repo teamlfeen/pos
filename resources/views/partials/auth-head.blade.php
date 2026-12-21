@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ $title }} — {{ $store ? $store->brandLabel() : \App\Support\Brand::name() }}</title>
 <script>
-    if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
+    if (localStorage.theme === 'dark') {
         document.documentElement.classList.add('dark');
     }
 </script>

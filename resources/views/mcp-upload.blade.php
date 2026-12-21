@@ -14,7 +14,7 @@
     <meta name="robots" content="noindex">
     @include('partials.tab-icon', ['est' => $est])
     <title>{{ __('رفع الملفات للمساعد الذكي') }} — {{ $est?->name }}</title>
-    <script>if (matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.classList.add('dark');</script>
+    <script>if (localStorage.theme === 'dark') document.documentElement.classList.add('dark');</script>
     @vite(['resources/css/app.css'])
 </head>
 <body class="min-h-screen bg-slate-50 font-sans text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-100">

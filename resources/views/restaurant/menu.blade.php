@@ -110,7 +110,7 @@
     <link rel="icon" href="{{ $shareImage }}">
     <script>
         @if ($d['mode'] === 'toggle')
-        if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
+        if (localStorage.theme === 'dark') {
             document.documentElement.classList.add('dark');
         }
         @elseif ($d['mode'] === 'dark')
