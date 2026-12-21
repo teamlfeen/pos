@@ -6,8 +6,9 @@
 @php
     $adR = fn ($name, $params = []) => route($name, [$store->slug, ...$params], false);
 @endphp
-<dialog id="addrDlg" aria-labelledby="addrTitle" class="m-auto max-h-[calc(100dvh-1.5rem)] w-[min(44rem,calc(100%-1.5rem))] overflow-hidden rounded-2xl bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-black/50 dark:bg-slate-900 dark:text-slate-100">
-    <form class="flex max-h-[calc(100dvh-1.5rem)] flex-col" novalidate>
+{{-- سفاري iOS 26 يطفو شريطه السفلي فوق الصفحة و100dvh يشمل ما تحته: على الجوال النافذة من الأعلى وبارتفاع svh مع مسافة للشريط، فيبقى زر الحفظ ظاهرًا --}}
+<dialog id="addrDlg" aria-labelledby="addrTitle" class="mx-auto mt-3 mb-auto max-h-[calc(100svh-6rem)] sm:m-auto sm:max-h-[calc(100dvh-1.5rem)] w-[min(44rem,calc(100%-1.5rem))] overflow-hidden rounded-2xl bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-black/50 dark:bg-slate-900 dark:text-slate-100">
+    <form class="flex max-h-[calc(100svh-6rem)] flex-col sm:max-h-[calc(100dvh-1.5rem)]" novalidate>
         <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
             <h2 id="addrTitle" class="text-lg font-bold">{{ __('إضافة عنوان جديد') }}</h2>
             <button type="button" class="icon-btn text-xl" data-ad-close aria-label="{{ __('إغلاق') }}">×</button>
@@ -70,7 +71,7 @@
             <div class="hidden rounded-lg bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300" data-ad-err role="alert"></div>
         </div>
         {{-- التذييل يظهر مع الحقول فقط، فلا تبقى مساحة فارغة تحت الخريطة (#69)، والإغلاق قبلها من × --}}
-        <div class="flex justify-end gap-2 border-t border-slate-200 px-5 py-3 dark:border-slate-800" data-ad-fields>
+        <div class="flex shrink-0 justify-end gap-2 border-t border-slate-200 px-5 pt-3 pb-[max(.75rem,env(safe-area-inset-bottom))] dark:border-slate-800" data-ad-fields>
             <button class="btn btn-primary flex-1 sm:flex-none" data-ad-save>{{ __('حفظ العنوان') }}</button>
             <button type="button" class="btn btn-ghost" data-ad-close>{{ __('إلغاء') }}</button>
         </div>
