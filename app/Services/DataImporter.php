@@ -483,9 +483,8 @@ class DataImporter
         }
         $col = array_search('stock_managed', $import->mapping(), true);
         $unmanaged = $col === false ? 0 : collect($import->rows)->filter(fn ($r) => self::bool((string) ($r[$col] ?? '')) === false)->count();
-        $est = \App\Models\Establishment::find($import->establishment_id);
-        if ($unmanaged && ! ($est?->settings['allow_negative_stock'] ?? false)) {
-            $out[] = __(':n صنفًا بلا إدارة مخزون في النظام السابق. تُضاف أصنافًا مخزنية حتى يمكن شراؤها وجردها، ولن تُباع قبل إدخال رصيدها. لبيعها الآن فعّل «السماح بالبيع بدون رصيد» من إعدادات المنشأة، أو أدخل الرصيد بالجرد أو المشتريات.', ['n' => $unmanaged]);
+        if ($unmanaged) {
+            $out[] = __(':n صنفًا بلا إدارة مخزون في النظام السابق تُضاف بـ«كمية غير محدودة»: تُباع في نقطة البيع والمتجر دون رصيد. لمتابعة رصيد أي منها ألغِ الخيار من نافذة الصنف ثم أدخل رصيده بالجرد أو المشتريات.', ['n' => $unmanaged]);
         }
 
         return $out;
@@ -719,6 +718,10 @@ class DataImporter
                 $data[$f] = $b;
             }
         }
+        // بلا إدارة مخزون في النظام السابق = «كمية غير محدودة» للجاهز (TAS-3771): يُباع دون رصيد
+        if (($managed = self::bool($raw['stock_managed'] ?? '')) !== null) {
+            $data['unlimited_stock'] = ! $managed;
+        }
         // ما تصنعه المنشأة لا مورّد له ولا يُشترى (TAS-3602)
         if (($data['in_house'] ?? false) || ($data['type'] ?? null) === 'made') {
             if (isset($data['preferred_supplier_id'])) {
@@ -851,6 +854,9 @@ class DataImporter
         $attrs = collect($d)->only(['name', 'name_en', 'description', 'sku', 'type', 'unit', 'price', 'compare_price', 'cost', 'weight', 'tax_rate_id', 'preferred_supplier_id', 'in_house', 'is_active', 'is_sellable', 'is_purchasable', 'is_weighed', 'track_batches', 'track_serials'])->all();
         if (! empty($d['branch_prices'])) {
             $attrs['branch_pricing'] = true;
+        }
+        if (isset($d['unlimited_stock'])) {
+            $attrs['unlimited_stock'] = $d['unlimited_stock'] && ($d['type'] ?? 'stock') === 'stock' && empty($d['in_house']);
         }
         if (isset($d['brand'])) {
             $attrs['brand_id'] = \App\Models\Brand::resolve($estId, $d['brand']);

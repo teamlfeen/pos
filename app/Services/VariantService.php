@@ -302,6 +302,7 @@ class VariantService
             'warranty_by' => $parent->warranty_by, 'warranty_agent_id' => $parent->warranty_agent_id, 'warranty_terms' => $parent->warranty_terms,
             'return_rule' => $parent->return_rule, 'return_days' => $parent->return_days,
             'description' => $parent->description, 'is_sellable' => (bool) ($parent->is_sellable ?? true), 'is_purchasable' => (bool) ($parent->is_purchasable ?? true),
+            'unlimited_stock' => (bool) $parent->unlimited_stock, // كمية غير محدودة (TAS-3771)
         ];
     }
 

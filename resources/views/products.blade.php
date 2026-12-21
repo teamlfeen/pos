@@ -228,6 +228,8 @@
         </fieldset>
         {{-- «تفعيل المخزون» لما يُحضَّر عندنا (TAS-3602): يُحضَّر مسبقًا بدفعات ويُخزَّن، وبدونه يُحضَّر عند الطلب بلا رصيد --}}
         <label class="fd-check hidden sm:col-span-2 [form:has([name=type][value=made]:checked)_&]:flex" data-track-stock><input type="hidden" name="track_stock" value="0"><input type="checkbox" name="track_stock" value="1" data-stock-on><span><span class="block font-medium">{{ __('تفعيل المخزون') }}</span><span class="text-xs text-slate-500">{{ __('يُحضَّر مسبقًا ويُخزَّن (كوكيز، حلى، عجين مفرزن): أمر الإنتاج يخصم الخامات ويضيف إلى رصيده. بدونه يُحضَّر عند الطلب بلا رصيد.') }}</span></span></label>
+        {{-- «كمية غير محدودة» للجاهز (TAS-3771): منتج يوفّره المورد عند الطلب، يُباع بلا رصيد بدل تحويله إلى «يُحضَّر عندنا» --}}
+        <label class="fd-check hidden sm:col-span-2 [form:has([name=type][value=stock]:checked)_&]:flex" data-unlimited-stock><input type="hidden" name="unlimited_stock" value="0"><input type="checkbox" name="unlimited_stock" value="1"><span><span class="block font-medium">{{ __('كمية غير محدودة') }}</span><span class="text-xs text-slate-500">{{ __('لا يُتابَع رصيده: يُباع في نقطة البيع والمتجر دون فحص الكمية، ولا يظهر «نفدت الكمية». مناسب لما يوفّره المورد عند الطلب.') }}</span></span></label>
         <div><label class="label">{{ __('اسم الصنف') }}</label><input name="name" class="input" required></div>
         <div><label class="label">{{ __('الاسم بالإنجليزي') }}</label><input name="name_en" class="input" dir="ltr"></div>
         <div><label class="label">{{ __('رقم الصنف (SKU)') }}</label><input name="sku" class="input" required dir="ltr"></div>

@@ -5639,7 +5639,6 @@
     "يظهر في نقطة البيع وعروض الأسعار": "Shown in the POS and quotations",
     "يُشترى": "Purchasable",
     "يظهر في فواتير الشراء وأوامره": "Shown in purchase invoices and orders",
-    ":n صنفًا بلا إدارة مخزون في النظام السابق. تُضاف أصنافًا مخزنية حتى يمكن شراؤها وجردها، ولن تُباع قبل إدخال رصيدها. لبيعها الآن فعّل «السماح بالبيع بدون رصيد» من إعدادات المنشأة، أو أدخل الرصيد بالجرد أو المشتريات.": ":n products had no stock management in the previous system. They are added as stock products so they can be purchased and counted, and cannot be sold before their stock is entered. To sell them now, enable \"Allow selling without stock\" in the business settings, or enter the stock with a count or a purchase.",
     "أعمدة المواقع في الملف": "Location columns in the file",
     "سعر البيع وسعر الجملة والتكلفة والضريبة تُقرأ من كل المواقع (الأكثر تكرارًا). اربط الموقع بمكانه عندنا لتُستورد كمياته، ويصير سعره سعرًا خاصًا لفرعه إذا اختلف.": "Selling price, wholesale price, cost and tax are read from all locations (the most frequent value). Link a location to one of ours to import its quantities; its price becomes a branch price if it differs.",
     "الموقع «:key»": "Location \":key\"",
@@ -22908,5 +22907,8 @@
     "يستلم من الفرع": "Picks up from the branch",
     "تسليم في فرع الشركة": "Drop off at the carrier",
     "يظهر مشطوبًا بجانب السعر في المتجر الإلكتروني إذا كان أكبر منه": "Shown struck through next to the price in the online store when it is higher",
-    "روابط الصور": "Image links"
+    "روابط الصور": "Image links",
+    ":n صنفًا بلا إدارة مخزون في النظام السابق تُضاف بـ«كمية غير محدودة»: تُباع في نقطة البيع والمتجر دون رصيد. لمتابعة رصيد أي منها ألغِ الخيار من نافذة الصنف ثم أدخل رصيده بالجرد أو المشتريات.": ":n items without stock management in the previous system are added with “Unlimited quantity”: they sell at the POS and in the store without stock. To track stock for any of them, turn the option off in the item window, then enter its stock through a count or purchases.",
+    "كمية غير محدودة": "Unlimited quantity",
+    "لا يُتابَع رصيده: يُباع في نقطة البيع والمتجر دون فحص الكمية، ولا يظهر «نفدت الكمية». مناسب لما يوفّره المورد عند الطلب.": "Stock is not tracked: it sells at the POS and in the store without a quantity check and never shows “Out of stock”. Suited to items the supplier provides on demand."
 }

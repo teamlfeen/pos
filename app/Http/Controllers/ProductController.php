@@ -703,6 +703,7 @@ class ProductController extends Controller
             'price' => ['required', 'numeric', 'min:0', 'max:9999999'],
             'min_price' => ['nullable', 'numeric', 'min:0', 'lte:price'],
             'compare_price' => ['nullable', 'numeric', 'min:0', 'max:9999999'], // السعر قبل الخصم (TAS-3771): مشطوب في المتجر حين يكون أكبر من السعر
+            'unlimited_stock' => ['boolean'], // كمية غير محدودة للجاهز (TAS-3771)
             'cost' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'wholesale_price' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'online_price' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
@@ -877,6 +878,8 @@ class ProductController extends Controller
             // الإضافة السريعة لا ترسلهما: يبقى الصنف قابلًا للبيع والشراء
             'is_sellable' => $request->has('is_sellable') ? $request->boolean('is_sellable') : ($product?->is_sellable ?? true),
             'no_discount' => $request->has('no_discount') ? $request->boolean('no_discount') : ($product?->no_discount ?? false),
+            // «كمية غير محدودة» للجاهز فقط (TAS-3771)، والإضافة السريعة لا ترسله فيبقى كما هو
+            ...($request->has('unlimited_stock') || $data['type'] !== 'stock' || $request->boolean('in_house') ? ['unlimited_stock' => $data['type'] === 'stock' && ! $request->boolean('in_house') && $request->boolean('unlimited_stock')] : []),
             // الإضافة السريعة والنافذة القديمة لا ترسلانه فيبقى كما هو
             ...($request->has('weight') ? ['weight' => filled($data['weight'] ?? null) ? round((float) $data['weight'], 3) : null] : []),
             // ما تصنعه المنشأة (بدفعات أو عند البيع) لا يُشترى ولا مورّد له (TAS-3602)
