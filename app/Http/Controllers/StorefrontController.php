@@ -56,6 +56,7 @@ use App\Services\StoreCompare;
 use App\Services\StoreCustomers;
 use App\Services\StoreFavorites;
 use App\Services\StoreLanding;
+use App\Services\StoreLook;
 use App\Services\StoreOpenAlerts;
 use App\Services\StorePageBlocks;
 use App\Services\StorePayments;
@@ -82,8 +83,8 @@ use App\Wallet\StoreInfo;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Response;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -1087,6 +1088,15 @@ class StorefrontController extends Controller
         abort_unless($path && Storage::disk('local')->exists($path), 404);
 
         return response()->file(Storage::disk('local')->path($path), ['Content-Type' => 'image/webp', 'Cache-Control' => 'public, max-age=31536000, immutable']);
+    }
+
+    /** ملف الخط الخاص للمتجر (TAS-3771): الملف المختار في التصميم فقط */
+    public function font(string $slug, string $file): BinaryFileResponse
+    {
+        $path = $this->store($slug)->designed()['style']['font_file'];
+        abort_unless($path && basename($path) === $file && Storage::disk('local')->exists($path), 404);
+
+        return response()->file(Storage::disk('local')->path($path), ['Content-Type' => StoreLook::FONT_TYPES[pathinfo($path, PATHINFO_EXTENSION)][2], 'Cache-Control' => 'public, max-age=31536000, immutable']);
     }
 
     /** صورة قسم في صف الأقسام (TAS-2785) */

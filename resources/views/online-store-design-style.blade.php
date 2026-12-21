@@ -20,7 +20,22 @@
             <select id="style-font" name="style[font]" class="input" data-st="font">
                 <option value="">{{ __('من «الألوان والخط»') }}</option>
                 @foreach ($fonts as $k => [$name, $stack])<option value="{{ $k }}" data-stack="{{ $stack }}" @selected($st['font'] === $k)>{{ __($name) }}</option>@endforeach
+                <option value="custom" data-stack="'StoreFont', {{ $fonts['cairo'][1] }}" @selected($st['font'] === 'custom')>{{ __('خط خاص (ملف ترفعه)') }}{{ $st['font_name'] ? ' — '.$st['font_name'] : '' }}</option>
             </select>
+            {{-- الخط الخاص (TAS-3771): ملف خط تملك حق استخدامه، والحروف التي لا يغطيها تظهر بخط Cairo --}}
+            <div class="mt-2 space-y-2 rounded-lg border border-dashed border-slate-300 p-3 dark:border-slate-600" data-st-custom @if ($st['font'] !== 'custom') hidden @endif>
+                @if ($st['font_file'])
+                    <style>@font-face{font-family:'StoreFont';src:url('{{ $store->fontUrl($st['font_file']) }}');font-display:swap}</style>
+                    <p class="text-xs text-slate-600 dark:text-slate-300" data-st-font-file>{{ __('الملف الحالي') }}: <span dir="ltr">{{ basename($st['font_file']) }}</span></p>
+                @endif
+                <div class="grid gap-2 sm:grid-cols-2">
+                    <label class="text-xs text-slate-500">{{ $st['font_file'] ? __('استبدال ملف الخط') : __('ملف الخط') }}
+                        <input type="file" name="style[font_upload]" accept=".woff2,.woff,.ttf,.otf" class="input mt-0.5 !py-1.5 text-sm" data-st-font-upload></label>
+                    <label class="text-xs text-slate-500">{{ __('اسم الخط (اختياري)') }}
+                        <input name="style[font_name]" value="{{ $st['font_name'] }}" maxlength="40" class="input mt-0.5 !py-1.5 text-sm" dir="auto" placeholder="PingAR LT"></label>
+                </div>
+                <p class="text-xs text-slate-500">{{ __('الصيغ: woff2 (الأخف) أو woff أو ttf أو otf، حتى 3 ميغابايت. ارفع خطًا تملك ترخيص استخدامه على الويب.') }}</p>
+            </div>
         </div>
         @foreach (['scale' => [$L::TEXT_SCALES, __('حجم النص'), __('كل نصوص المتجر وأزراره تكبر أو تصغر معًا.')], 'heading' => [$L::HEADING_SIZES, __('حجم عناوين الأقسام'), __('عناوين أقسام الرئيسية مثل «الأكثر مبيعًا».')], 'head_align' => [$L::HEAD_ALIGN, __('محاذاة عناوين الأقسام'), __('العنوان وعنوانه الفرعي في بداية السطر أو في وسطه.')], 'more_at' => [$L::MORE_PLACES, __('رابط «عرض الكل»'), __('بجانب عنوان القسم، أو تحته، أو زر بعد منتجات القسم.')], 'mode' => [$L::THEME_MODES, __('الوضع الفاتح والداكن'), __('«زر للتبديل» يُظهر زر القمر في الرأس والقائمة. الخيارات الأخرى تخفيه: حسب إعداد جهاز العميل، أو وضع ثابت.')]] as $k => [$list, $label, $hint])
             <fieldset>
@@ -75,6 +90,14 @@
                 box.querySelectorAll('[data-st-t]').forEach(t => t.style.fontSize = (0.875 * scale) + 'rem');
             });
         };
+        // الخط الخاص (TAS-3771): حقوله تظهر باختياره، والملف المختار يُعاين قبل الحفظ
+        const fontSel = card.querySelector('[data-st="font"]'), custom = card.querySelector('[data-st-custom]');
+        fontSel.addEventListener('change', () => custom.hidden = fontSel.value !== 'custom');
+        card.querySelector('[data-st-font-upload]').addEventListener('change', async e => {
+            const f = e.target.files[0]; if (!f) return;
+            try { const face = new FontFace('StoreFont', await f.arrayBuffer()); await face.load(); document.fonts.add(face); } catch (_) { window.toast?.(@js(__('ملف الخط غير صالح. الصيغ المقبولة: woff2، woff، ttf، otf.')), 'error'); }
+            draw();
+        });
         card.addEventListener('input', draw); card.addEventListener('change', draw); draw();
     })();
 </script>

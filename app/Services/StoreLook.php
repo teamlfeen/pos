@@ -310,13 +310,38 @@ class StoreLook
     {
         return [
             'bg' => self::color($s['bg'] ?? null), 'bg_dark' => self::color($s['bg_dark'] ?? null), // بلا لون = خلفية «الألوان والخط»
-            'font' => isset(CustomTheme::FONTS[$s['font'] ?? '']) ? $s['font'] : null, // null = خط «الألوان والخط»
+            // null = خط «الألوان والخط»، وcustom = خط رفعه التاجر (TAS-3771) ولا يُقبل بلا ملفه
+            'font' => isset(CustomTheme::FONTS[$s['font'] ?? '']) || (($s['font'] ?? null) === 'custom' && self::fontFile($s['font_file'] ?? null)) ? $s['font'] : null,
             'scale' => self::pick($s, 'scale', self::TEXT_SCALES, 'md'),
             'heading' => self::pick($s, 'heading', self::HEADING_SIZES, 'md'),
             'mode' => self::pick($s, 'mode', self::THEME_MODES, 'toggle'),
             'head_align' => self::pick($s, 'head_align', self::HEAD_ALIGN, 'start'),
             'more_at' => self::pick($s, 'more_at', self::MORE_PLACES, 'side'),
+            'font_file' => self::fontFile($s['font_file'] ?? null),
+            'font_name' => self::text($s, 'font_name', 40),
         ];
+    }
+
+    /** صيغ الخط الخاص المسموحة، وتوقيع أول الملف لكل صيغة، ونوعه في @font-face وفي الاستجابة */
+    public const FONT_TYPES = [
+        'woff2' => ['wOF2', 'woff2', 'font/woff2'], 'woff' => ['wOFF', 'woff', 'font/woff'],
+        'ttf' => ["\x00\x01\x00\x00", 'truetype', 'font/ttf'], 'otf' => ['OTTO', 'opentype', 'font/otf'],
+    ];
+
+    public const FONT_MAX_KB = 3072;
+
+    /** مسار ملف الخط الخاص إن كان بصيغة المنصة (store-fonts/<منشأة>/<16 حرفًا>.<صيغة>) */
+    public static function fontFile(mixed $path): ?string
+    {
+        return is_string($path) && preg_match('#^store-fonts/\d+/[a-z0-9]{16}\.('.implode('|', array_keys(self::FONT_TYPES)).')$#', $path) ? $path : null;
+    }
+
+    /** هل محتوى الملف خط فعلًا بصيغة امتداده (ttf قد يبدأ بـ true أيضًا) */
+    public static function isFont(string $head, string $ext): bool
+    {
+        $sig = self::FONT_TYPES[$ext][0] ?? null;
+
+        return $sig !== null && (str_starts_with($head, $sig) || ($ext === 'ttf' && str_starts_with($head, 'true')));
     }
 
     /** اسم العلامة الظاهر بجوار الشعار بلغة الصفحة */
@@ -399,7 +424,9 @@ class StoreLook
         $white = 'filter:brightness(0) invert(1)!important';
         $black = 'filter:brightness(0)!important';
         if (($h['logo_tone'] ?? 'auto') !== 'auto') {
-            return $img.'{'.match ($h['logo_tone']) { 'light' => $white, 'dark' => $black, default => 'filter:none!important' }.'}';
+            return $img.'{'.match ($h['logo_tone']) {
+                'light' => $white, 'dark' => $black, default => 'filter:none!important'
+            }.'}';
         }
         $out = '';
         foreach (['html:not(.dark) ' => $h['bg'] ?? null, '.dark ' => $h['bg_dark'] ?? null] as $pre => $bg) {
@@ -415,7 +442,7 @@ class StoreLook
     }
 
     /** أنماط المتجر من الإعدادات: الخلفية والخط والأحجام والرأس والبطاقات */
-    public static function css(array $design): string
+    public static function css(array $design, ?OnlineStore $store = null): string
     {
         $s = $design['style'];
         $h = $design['header'];
@@ -424,7 +451,14 @@ class StoreLook
         if ($s['scale'] !== 'md') {
             $out[] = 'html{font-size:'.self::TEXT_PX[$s['scale']].'px}';
         }
-        if ($s['font']) {
+        if ($s['font'] === 'custom') {
+            // الخط الخاص (TAS-3771) أولًا، وخط Cairo بعده لأي حرف لا يغطيه الملف
+            if ($store) {
+                $ext = pathinfo($s['font_file'], PATHINFO_EXTENSION);
+                $out[] = "@font-face{font-family:'StoreFont';src:url('".$store->fontUrl($s['font_file'])."') format('".self::FONT_TYPES[$ext][1]."');font-display:swap}";
+            }
+            $out[] = ":root{--font-sans:'SaudiRiyal', 'StoreFont', ".CustomTheme::FONTS['cairo'][1].'}';
+        } elseif ($s['font']) {
             $out[] = ":root{--font-sans:'SaudiRiyal', ".CustomTheme::FONTS[$s['font']][1].'}';
         }
         if ($s['heading'] !== 'md') {

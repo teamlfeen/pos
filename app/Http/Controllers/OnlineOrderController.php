@@ -728,7 +728,7 @@ class OnlineOrderController extends Controller
             'perks' => $request->has('perks_form') ? $this->perksFrom($data['perks'] ?? []) : ($store->design['perks'] ?? null),
             'steps' => $request->has('steps_form') ? StoreLook::steps($data['steps'] ?? []) : ($store->design['steps'] ?? null),
             'header' => $request->has('header_form') ? StoreLook::header(self::colorsFrom($data['header'] ?? [], ['bg', 'fg', 'bg_dark', 'fg_dark']) + ['name' => $request->boolean('header.name'), 'search' => $request->boolean('header.search')]) : ($store->design['header'] ?? null),
-            'style' => $request->has('style_form') ? StoreLook::style(self::colorsFrom($data['style'] ?? [], ['bg', 'bg_dark'])) : ($store->design['style'] ?? null),
+            'style' => $request->has('style_form') ? StoreLook::style(['font_file' => $this->fontFrom($request, $store)] + self::colorsFrom($data['style'] ?? [], ['bg', 'bg_dark'])) : ($store->design['style'] ?? null),
             'featured' => ! $request->has('featured_form') && ! $request->has('featured') ? ($store->design['featured'] ?? []) : array_values(array_filter(array_map('intval', $data['featured'] ?? []), fn ($id) => in_array($id, $ids, true))),
             // الفروع غير المختارة تُخفى من «التوفر في الفروع» في صفحة المنتج (بلا الحقل = كما هي)
             // صفحة مواقع الفروع (TAS-2917): العرض والرسالة الجاهزة لواتساب
@@ -875,7 +875,9 @@ class OnlineOrderController extends Controller
             'header.name_text' => ['nullable', 'string', 'max:'.StoreLook::NAME_MAX], 'header.name_text_en' => ['nullable', 'string', 'max:'.StoreLook::NAME_MAX],
             'style' => ['nullable', 'array'],
             ...$this->colorRules('style', ['bg', 'bg_dark']),
-            'style.font' => ['nullable', Rule::in(array_keys(CustomTheme::FONTS))],
+            'style.font' => ['nullable', Rule::in([...array_keys(CustomTheme::FONTS), 'custom'])],
+            'style.font_upload' => ['nullable', 'file', 'max:'.StoreLook::FONT_MAX_KB],
+            'style.font_name' => ['nullable', 'string', 'max:40'],
             'style.scale' => $in(StoreLook::TEXT_SCALES), 'style.heading' => $in(StoreLook::HEADING_SIZES), 'style.head_align' => $in(StoreLook::HEAD_ALIGN), 'style.more_at' => $in(StoreLook::MORE_PLACES), 'style.mode' => $in(StoreLook::THEME_MODES),
         ];
     }
@@ -914,6 +916,34 @@ class OnlineOrderController extends Controller
         $p['auto'] = collect(StoreLook::PERKS)->map(fn ($_, $k) => ! empty($p['auto'][$k]))->all();
 
         return StoreLook::perks($p);
+    }
+
+    /**
+     * ملف الخط الخاص (TAS-3771): الملف الجديد بعد التحقق من توقيعه، وإلا ملف المتجر الحالي. المسار من الخادم وحده لا من الطلب.
+     * «خط خاص» بلا ملف مرفوع خطأ تحقق.
+     */
+    private function fontFrom(Request $request, OnlineStore $store): ?string
+    {
+        $old = StoreLook::fontFile($store->design['style']['font_file'] ?? null);
+        $file = $request->file('style.font_upload');
+        if ($file) {
+            $ext = strtolower($file->getClientOriginalExtension());
+            $fh = fopen($file->getRealPath(), 'rb');
+            $head = (string) fread($fh, 4);
+            fclose($fh);
+            if (! StoreLook::isFont($head, $ext)) {
+                throw ValidationException::withMessages(['style.font_upload' => __('ملف الخط غير صالح. الصيغ المقبولة: woff2، woff، ttf، otf.')]);
+            }
+            $path = 'store-fonts/'.$store->establishment_id.'/'.Str::lower(Str::random(16)).'.'.$ext;
+            Storage::disk('local')->put($path, file_get_contents($file->getRealPath()));
+
+            return $path;
+        }
+        if ($request->input('style.font') === 'custom' && ! $old) {
+            throw ValidationException::withMessages(['style.font_upload' => __('ارفع ملف الخط الخاص أولًا.')]);
+        }
+
+        return $old;
     }
 
     private function heroFrom(array $data): array

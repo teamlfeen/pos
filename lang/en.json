@@ -22889,5 +22889,12 @@
     "صورة الجوال — تغيير": "Mobile image — change",
     "صورة للجوال (اختيارية)": "Mobile image (optional)",
     "صورة الجوال": "Mobile image",
-    "وصورة الجوال اختيارية: تظهر على الشاشات الضيقة بدل صورة سطح المكتب، وبدونها تظهر الصورة نفسها على كل الشاشات.": "The mobile image is optional: it replaces the desktop image on narrow screens, and without it the same image shows on every screen."
+    "وصورة الجوال اختيارية: تظهر على الشاشات الضيقة بدل صورة سطح المكتب، وبدونها تظهر الصورة نفسها على كل الشاشات.": "The mobile image is optional: it replaces the desktop image on narrow screens, and without it the same image shows on every screen.",
+    "خط خاص (ملف ترفعه)": "Custom font (upload a file)",
+    "استبدال ملف الخط": "Replace font file",
+    "ملف الخط": "Font file",
+    "اسم الخط (اختياري)": "Font name (optional)",
+    "الصيغ: woff2 (الأخف) أو woff أو ttf أو otf، حتى 3 ميغابايت. ارفع خطًا تملك ترخيص استخدامه على الويب.": "Formats: woff2 (lightest), woff, ttf or otf, up to 3 MB. Upload a font you are licensed to use on the web.",
+    "ملف الخط غير صالح. الصيغ المقبولة: woff2، woff، ttf، otf.": "The font file is not valid. Accepted formats: woff2, woff, ttf and otf.",
+    "ارفع ملف الخط الخاص أولًا.": "Upload the custom font file first."
 }

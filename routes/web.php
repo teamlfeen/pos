@@ -835,6 +835,7 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
         Route::get('/cart/restore/{token}', [StorefrontController::class, 'restoreCart'])->where('token', '[A-Za-z0-9]{32}')->name('cart.restore');
         Route::get('/search', [StorefrontController::class, 'search'])->name('search');
         Route::get('/banner/{file}', [StorefrontController::class, 'banner'])->where('file', '[a-z0-9]{16}\.webp')->name('banner');
+        Route::get('/font/{file}', [StorefrontController::class, 'font'])->where('file', '[a-z0-9]{16}\.(woff2|woff|ttf|otf)')->name('font');
         Route::get('/mark/{file}', [StorefrontController::class, 'mark'])->where('file', '[a-z0-9]{16}\.webp')->name('mark');
         // البنرات الإعلانية (TAS-2838): الصورة، والنقر يمر على العدّاد ثم يحوّل، والظهور من المتصفح مرة لكل جلسة
         Route::get('/pb/{file}', [StorePromoController::class, 'image'])->where('file', '[a-z0-9]{16}\.webp')->name('promo-image');

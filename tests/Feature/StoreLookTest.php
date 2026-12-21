@@ -118,7 +118,7 @@ class StoreLookTest extends TestCase
         $d = $this->store->fresh()->designed('desktop');
         $this->assertSame(['#1e3a8a', null, '#000000', '#facc15', 'xl', 'start', 'auto', false, null, null, 'md', false, 'avatar', 'dark'], array_values($d['header']));
         $this->assertSame(['#fff7ed', '#fdba74', 'lg', 'cover', 'md'], [$d['listing']['card']['bg'], $d['listing']['card']['border'], $d['listing']['card']['pad'], $d['listing']['card']['fit'], $d['listing']['card']['radius']]);
-        $this->assertSame(['#f5f5f4', null, 'naskh', 'lg', 'xl', 'toggle', 'start', 'side'], array_values($d['style']));
+        $this->assertSame(['#f5f5f4', null, 'naskh', 'lg', 'xl', 'toggle', 'start', 'side', null, null], array_values($d['style']));
 
         $this->get('/s/haa?device=desktop')->assertOk()->assertSee('id="store-look"', false)
             ->assertSee('html:not(.dark) [data-store-header]{background-color:#1e3a8a!important', false)->assertSee('color:#ffffff!important', false)

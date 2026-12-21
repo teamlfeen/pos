@@ -722,7 +722,7 @@ class OnlineStore extends Model
         $out = [];
         $design ??= (array) ($this->design ?? []);
         array_walk_recursive($design, function ($v, $k) use (&$out) {
-            if (in_array($k, ['image', 'mobile_image'], true) && is_string($v) && $v !== '') { // ومنها صورة البنر للجوال (TAS-3771)
+            if (in_array($k, ['image', 'mobile_image', 'font_file'], true) && is_string($v) && $v !== '') { // ومنها صورة البنر للجوال وملف الخط الخاص (TAS-3771)
                 $out[] = $v;
             }
         });
@@ -1386,6 +1386,12 @@ class OnlineStore extends Model
     public function bannerUrl(string $path): string
     {
         return StoreDomain::route('store.banner', [$this->slug, basename($path)]);
+    }
+
+    /** رابط ملف الخط الخاص (TAS-3771) */
+    public function fontUrl(string $path): string
+    {
+        return StoreDomain::route('store.font', [$this->slug, basename($path)]);
     }
 
     public function state(): string

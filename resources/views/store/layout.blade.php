@@ -71,7 +71,7 @@
     <script>document.addEventListener('error', (e) => { const i = e.target; if (!(i instanceof HTMLImageElement) || !i.hasAttribute('data-fb')) return; const s = document.createElement('span'); s.className = i.dataset.fbClass || ''; s.setAttribute('aria-hidden', 'true'); s.textContent = i.dataset.fb; i.parentElement?.querySelectorAll('[data-card-img2]').forEach((x) => x.remove()); i.replaceWith(s); }, true);</script>
     @include('partials.surface-theme', ['surface' => 'store'])
     {{-- خلفية المتجر والخط والأحجام وألوان الرأس والبطاقات من «تصميم المتجر» (TAS-2923)، بعد مظهر المنشأة ليغلبه --}}
-    @php $lookCss = \App\Services\StoreLook::css($store->designed()); @endphp
+    @php $lookCss = \App\Services\StoreLook::css($store->designed(), $store); @endphp
     @if ($lookCss !== '')<style id="store-look">{!! $lookCss !!}</style>@endif
     @if ($gpTheme)<style id="gym-portal-theme">{!! \App\Services\GymMemberships::themeCss($gpTheme) !!}body[data-store-body]{overflow-x:clip}.gp-bg{background-color:var(--gp-a)!important;color:var(--gp-on)!important}.gp-text{color:var(--gp-a)}.gp-border{border-color:var(--gp-a)!important}.gp-ring{box-shadow:0 0 0 2px var(--gp-a)}.gp-soft{background-color:color-mix(in srgb,var(--gp-a) 14%,transparent);color:var(--gp-a)}.gp-card{border-radius:var(--gp-r)!important}.gp-btn{border-radius:var(--gp-rb)!important}.gp-inv{background-color:var(--gp-on)!important;color:var(--gp-a)!important}.gp-glow{background:radial-gradient(60% 50% at 50% 0%,color-mix(in srgb,var(--gp-a) 22%,transparent),transparent)}</style>@endif
 </head>
