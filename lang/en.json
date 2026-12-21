@@ -22867,5 +22867,8 @@
     "وصف الصفحة في محركات البحث": "Search engine page description",
     "يُستعمل اسم المنتج واسم المتجر": "The product and store names are used",
     "يُستعمل أول 160 حرفًا من وصف المنتج": "The first 160 characters of the description are used",
-    "دُفع هذا الطلب بالفعل.": "This order has already been paid."
+    "دُفع هذا الطلب بالفعل.": "This order has already been paid.",
+    "قائمة التجهيز": "Pick list",
+    "قائمة تجهيز طلب المتجر": "Online order pick list",
+    "بوليصة الشحن": "Shipping waybill"
 }

@@ -28,6 +28,9 @@ class Printing
         'kitchen' => ['تذكرة المطبخ', false, 'direct'],
         'restaurant_bill' => ['فاتورة الطاولة قبل الدفع', false, 'direct'],
         'label' => ['الملصقات', false, 'preview'],
+        // طلبات المتجر (TAS-3779): ورقة التجهيز بمقاسها، والبوليصة على طابعتها كالفاتورة
+        'pick_list' => ['قائمة تجهيز طلب المتجر', true, 'preview'],
+        'waybill' => ['بوليصة الشحن', false, 'direct'],
         'z_report' => ['تقرير الوردية', false, 'preview'],
     ];
 

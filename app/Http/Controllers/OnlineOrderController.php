@@ -131,7 +131,26 @@ class OnlineOrderController extends Controller
         ]);
     }
 
-    /** ملصق الشحنة: ملف الشركة (PDF أو رابطها)، وإلا ملصق من النظام برقم البوليصة وباركودها */
+    /**
+     * ورقة التجهيز (TAS-3779): رقم الطلب وباركوده، والأصناف بكمياتها وأكوادها وخياراتها وملاحظاتها، بلا أسعار.
+     * حراري 80/58 أو A4، وتُطبع حسب إعداد «قائمة التجهيز» في صندوق الجهاز (مباشرة على طابعة أو معاينة يُختار فيها المقاس)
+     */
+    public function pickList(Request $request, OnlineOrder $order): View
+    {
+        $this->authorizeOrder($request, $order);
+        $order->load('items.product:id,public_id,sku,storage', 'items.product.barcodes', 'items.product.units', 'branch.establishment', 'store', 'location');
+        $a4 = $request->query('format') === 'a4';
+        $width = $request->integer('width') === 58 ? 58 : 80;
+        $url = fn (array $q) => route('online-orders.pick-list', $order).'?'.http_build_query($q);
+        $formats = [
+            ['label' => __('80 ملم'), 'url' => $url(['format' => 'thermal', 'width' => 80]), 'active' => ! $a4 && $width === 80],
+            ['label' => __('58 ملم'), 'url' => $url(['format' => 'thermal', 'width' => 58]), 'active' => ! $a4 && $width === 58],
+            ['label' => 'A4', 'url' => $url(['format' => 'a4']), 'active' => $a4],
+        ];
+
+        return view('online-orders.pick-list', ['order' => $order, 'a4' => $a4, 'width' => $width, 'formats' => $formats, 'est' => $order->branch->establishment]);
+    }
+
     /** أسعار شركات الشحن عبر طرود للطلب (JSON لنافذة الشحن) */
     public function quotes(Request $request, OnlineOrder $order): JsonResponse
     {
@@ -145,7 +164,8 @@ class OnlineOrderController extends Controller
     {
         $this->authorizeOrder($request, $order);
         abort_unless($order->awb, 404);
-        if ($order->label_path && str_starts_with($order->label_path, 'https://')) {
+        // ملف الشركة على رابطها: يُنزَّل مرة ويُحفظ عندنا (TAS-3779)، فيُطبع من النافذة أو على الطابعة كأي مستند من الموقع
+        if ($order->label_path && str_starts_with($order->label_path, 'https://') && ! $this->keepLabel($order)) {
             return redirect()->away($order->label_path);
         }
         if ($order->label_path && Storage::disk('local')->exists($order->label_path)) {
@@ -153,8 +173,26 @@ class OnlineOrderController extends Controller
         }
         $order->load('branch.establishment', 'store', 'items');
 
-        // ?preview=1: داخل نافذة المعاينة في صفحة الطلب، فلا تبدأ الطباعة تلقائيًا
-        return view('online-orders.shipping-label', ['order' => $order, 'preview' => $request->boolean('preview')]);
+        // تبدأ الطباعة تلقائيًا مع ?autoprint=1 فقط (الإطار المخفي وصفحة مستقلة)، لا في نافذة المعاينة
+        return view('online-orders.shipping-label', ['order' => $order, 'preview' => ! $request->boolean('autoprint')]);
+    }
+
+    /** نسخة محلية من ملف البوليصة (PDF) بدل رابط الشركة؛ false إن تعذر تنزيله أو لم يكن PDF، فيبقى الرابط */
+    private function keepLabel(OnlineOrder $order): bool
+    {
+        try {
+            $res = \Illuminate\Support\Facades\Http::timeout(15)->get($order->label_path);
+        } catch (\Throwable) {
+            return false;
+        }
+        if (! $res->successful() || ! str_starts_with($res->body(), '%PDF')) {
+            return false;
+        }
+        $path = 'shipping-labels/'.$order->public_id.'.pdf';
+        Storage::disk('local')->put($path, $res->body());
+        $order->forceFill(['label_path' => $path])->save();
+
+        return true;
     }
 
     public function action(Request $request, OnlineOrder $order, string $action): RedirectResponse

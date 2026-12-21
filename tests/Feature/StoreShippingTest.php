@@ -278,14 +278,75 @@ class StoreShippingTest extends TestCase
         $this->post(route('online-orders.action', [$order, 'ship']), ['awb' => 'SPL-778899'])->assertSessionHasNoErrors();
         $this->assertSame('SPL-778899', $order->fresh()->awb);
         // بلا ملف من الشركة: ملصق من النظام
-        $this->get(route('online-orders.shipping-label', $order))->assertOk()->assertSee('SPL-778899')->assertSee('جدة')->assertSee('onload="window.print()"', false);
-        // زر الطباعة يفتح معاينة في صفحة الطلب، ولا تبدأ الطباعة تلقائيًا داخلها
-        $this->get(route('online-orders.show', $order))->assertOk()->assertSee('data-label-open', false)->assertSee('data-label-dialog', false)
-            ->assertSee('shipping-label?preview=1', false);
-        $this->get(route('online-orders.shipping-label', $order).'?preview=1')->assertOk()->assertSee('SPL-778899')->assertDontSee('window.print()', false);
+        $this->get(route('online-orders.shipping-label', $order).'?autoprint=1')->assertOk()->assertSee('SPL-778899')->assertSee('جدة')->assertSee('onload="window.print()"', false);
+        // زر الطباعة رابط المستند (الطباعة الموحدة: طابعة الصندوق أو المعاينة، TAS-3779)، ولا تبدأ الطباعة تلقائيًا في المعاينة
+        $this->get(route('online-orders.show', $order))->assertOk()->assertSee('data-label-open', false)
+            ->assertSee(route('online-orders.shipping-label', $order), false);
+        $this->get(route('online-orders.shipping-label', $order))->assertOk()->assertSee('SPL-778899')->assertDontSee('window.print()', false);
         $this->post(route('online-orders.action', [$order, 'track']), ['status' => 'in_transit'])->assertSessionHasNoErrors();
         $this->assertSame('in_transit', $order->fresh()->shipment_status);
         Http::assertNothingSent();
+    }
+
+    public function test_pick_list_prints_codes_and_quantities_without_prices_in_each_size(): void
+    {
+        // TAS-3779: ورقة التجهيز مستند مستقل بمقاساته، لا طباعة صفحة الطلب
+        $this->enableShipping();
+        $this->product->update(['sku' => 'SKU-3779']);
+        $this->placeOrder($this->carrier('spl'), 3)->assertCreated();
+        $order = OnlineOrder::latest('id')->first();
+        $this->actingAs($this->owner)->get(route('online-orders.show', $order))->assertOk()
+            ->assertSee('data-pick-list-print', false)->assertSee(route('online-orders.pick-list', $order), false);
+
+        $url = route('online-orders.pick-list', $order);
+        $this->get($url)->assertOk()->assertSee('قائمة التجهيز')->assertSee($order->number)->assertSee('SKU-3779')->assertSee($this->product->name)
+            ->assertSee('<svg', false)->assertSee('data-pd-toolbar', false)->assertSee('width=58', false)->assertSee('format=a4', false)
+            ->assertDontSee('50.00')->assertDontSee('ر.س')->assertDontSee('print()));', false);
+        $this->get($url.'?format=a4')->assertOk()->assertSee('size: A4', false);
+        $this->get($url.'?format=thermal&width=58')->assertOk()->assertSee('size: 48mm', false);
+        $this->get($url.'?autoprint=1')->assertOk()->assertSee('print()));', false);
+
+        // منشأة أخرى لا ترى الطلب
+        $other = User::where('establishment_id', '!=', $this->owner->establishment_id)->first();
+        if ($other) {
+            $this->assertNotSame(200, $this->actingAs($other)->get($url)->status());
+        }
+    }
+
+    public function test_pick_list_and_waybill_have_print_settings_per_register(): void
+    {
+        $docs = \App\Services\Printing::settings($this->register);
+        $this->assertSame(['preview', 'direct'], [$docs['pick_list']['mode'], $docs['waybill']['mode']]);
+        $printer = \App\Models\Printer::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'حرارية التجهيز', 'connection' => 'network', 'host' => '192.168.1.50', 'port' => 9100, 'paper' => 'thermal80']);
+        $this->actingAs($this->owner)->put(route('printers.register', $this->register), ['docs' => [
+            'pick_list' => ['printer_id' => $printer->id, 'format' => '58', 'copies' => 2, 'mode' => 'direct'],
+            'waybill' => ['printer_id' => $printer->id, 'format' => 'auto', 'copies' => 1, 'mode' => 'direct'],
+        ]])->assertRedirect();
+        $docs = \App\Services\Printing::settings($this->register->fresh());
+        $this->assertSame([$printer->id, '58', 2, 'direct'], array_values($docs['pick_list']));
+        $this->assertSame($printer->id, $docs['waybill']['printer_id']);
+        $this->get(route('printers.index'))->assertOk()->assertSee('قائمة تجهيز طلب المتجر')->assertSee('بوليصة الشحن');
+    }
+
+    public function test_carrier_pdf_waybill_is_kept_locally_and_served_from_our_site(): void
+    {
+        // TAS-3779: ملف الشركة على رابطها يُنزَّل مرة، فيُطبع من نافذة الطباعة أو على الطابعة كأي مستند من الموقع
+        $this->enableShipping();
+        $order = $this->acceptedOrder($this->carrier('spl'));
+        $order->forceFill(['awb' => 'AWB-3779', 'label_path' => 'https://labels.carrier.test/AWB-3779.pdf'])->save();
+        Http::fake(['labels.carrier.test/*' => Http::response('%PDF-1.4 test label', 200, ['Content-Type' => 'application/pdf'])]);
+        $this->actingAs($this->owner)->get(route('online-orders.shipping-label', $order))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $path = $order->fresh()->label_path;
+        $this->assertStringStartsWith('shipping-labels/', $path);
+        Storage::disk('local')->assertExists($path);
+        // الطلب التالي من النسخة المحلية بلا اتصال بالشركة
+        $this->get(route('online-orders.shipping-label', $order))->assertOk();
+        Http::assertSentCount(1);
+
+        // ملف ليس PDF (صفحة خطأ مثلًا): يبقى التحويل إلى رابط الشركة
+        $order->forceFill(['label_path' => 'https://pages.carrier.test/html'])->save();
+        Http::fake(['pages.carrier.test/html' => Http::response('<html>error</html>', 200)]);
+        $this->get(route('online-orders.shipping-label', $order))->assertRedirect('https://pages.carrier.test/html');
     }
 
     public function test_waybill_alone_waits_for_the_carrier_pickup_then_follows_its_updates(): void

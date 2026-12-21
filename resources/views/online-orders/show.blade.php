@@ -16,7 +16,8 @@
             <a href="{{ $chat ? route('inbox.show', $chat) : route('inbox.index', ['order' => $order->public_id]) }}" class="btn btn-ghost" data-order-chat>{{ $chat ? __('محادثة العميل') : __('مراسلة العميل') }}@if ($chat?->merchant_unread) <span class="badge tabular-nums">{{ $chat->merchant_unread }}</span>@endif</a>
         @endif
         <a href="{{ $track }}" target="_blank" class="btn btn-ghost">{{ __('صفحة التتبع') }} ↗</a>
-        <button type="button" class="btn btn-ghost print:hidden" onclick="print()">{{ __('طباعة قائمة التجهيز') }}</button>
+        {{-- حسب إعداد «قائمة تجهيز طلب المتجر» في صندوق الجهاز: مباشرة على طابعة، أو معاينة يُختار فيها المقاس (TAS-3779) --}}
+        <a href="{{ route('online-orders.pick-list', $order) }}" target="_blank" class="btn btn-ghost print:hidden" data-pick-list-print>{{ __('طباعة قائمة التجهيز') }}</a>
         <a href="{{ route('online-orders.index') }}" class="btn btn-ghost">{{ __('كل الطلبات') }}</a>
     </x-slot:actions>
 
@@ -269,7 +270,7 @@
                             </ol>
                         @endif
                         <div class="flex flex-wrap gap-2 print:hidden">
-                            <button type="button" class="btn btn-ghost !py-1.5" onclick="labelPreview()" data-label-open>{{ __('طباعة البوليصة') }}</button>
+                            <a href="{{ route('online-orders.shipping-label', $order) }}" target="_blank" class="btn btn-ghost !py-1.5" data-label-open>{{ __('طباعة البوليصة') }}</a>
                             @if ($order->isOpen() && $driver?->automatic())
                                 <form method="POST" action="{{ route('online-orders.action', [$order, 'track']) }}">@csrf<button class="btn btn-ghost !py-1.5">{{ __('تحديث الحالة') }}</button></form>
                             @endif
@@ -425,35 +426,6 @@
         </aside>
     </div>
 
-    @if ($order->awb)
-        {{-- معاينة البوليصة قبل الطباعة: ملصق النظام أو ملف الشركة داخل النافذة، والطباعة منها --}}
-        @php $labelUrl = route('online-orders.shipping-label', $order); $labelOut = $order->label_path && str_starts_with($order->label_path, 'https://'); @endphp
-        <dialog id="dlg-label" class="m-auto w-full max-w-3xl overflow-clip rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl backdrop:bg-black/50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="dlg-label-title" data-label-dialog>
-            <div class="flex items-center gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
-                <h3 id="dlg-label-title" class="flex-1 font-bold">{{ __('البوليصة') }} <bdi dir="ltr" class="font-mono">{{ $order->awb }}</bdi></h3>
-                <button type="button" class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
-            </div>
-            <div class="bg-slate-100 p-3 dark:bg-slate-950">
-                <iframe title="{{ __('البوليصة') }}" class="h-[70vh] w-full rounded-lg border-0 bg-white" data-label-frame></iframe>
-                @if ($labelOut)<p class="mt-2 text-xs text-slate-500">{{ __('إن لم يظهر ملف شركة الشحن هنا فافتحه في نافذة جديدة.') }}</p>@endif
-            </div>
-            <div class="flex flex-wrap justify-end gap-2 border-t border-slate-200 px-5 py-3 dark:border-slate-800">
-                <a href="{{ $labelUrl }}" target="_blank" rel="noopener" class="btn btn-ghost">{{ __('فتح في نافذة جديدة') }} ↗</a>
-                <button type="button" class="btn btn-primary" onclick="labelPrint()" data-label-print>{{ __('طباعة') }}</button>
-            </div>
-        </dialog>
-        <script>
-            function labelPreview() {
-                const d = document.getElementById('dlg-label'), f = d.querySelector('[data-label-frame]');
-                if (!f.src) f.src = @js($labelUrl.'?preview=1');
-                d.showModal();
-            }
-            function labelPrint() {
-                const f = document.querySelector('[data-label-frame]');
-                try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { window.open(@js($labelUrl), '_blank', 'noopener'); }
-            }
-        </script>
-    @endif
 
     <dialog id="dlg-cancel" class="m-auto w-full max-w-md rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl backdrop:bg-black/50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
         <form method="POST" action="{{ route('online-orders.action', [$order, 'cancel']) }}" class="space-y-4 p-6">@csrf

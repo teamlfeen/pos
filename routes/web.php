@@ -1363,6 +1363,7 @@ Route::middleware('auth')->group(function () {
         Route::delete('/{order}/deliverables/{deliverable}', 'deliverableDestroy')->wherePublicId('order')->whereNumber('deliverable')->name('deliverables.destroy');
         Route::post('/{order}/{action}', 'action')->wherePublicId('order')->whereIn('action', ['accept', 'ready', 'dispatch', 'assign', 'deliver', 'cancel', 'relocate', 'ship', 'track', 'cancel-shipment'])->name('action');
         Route::get('/{order}/shipping-label', 'label')->wherePublicId('order')->name('shipping-label');
+        Route::get('/{order}/pick-list', 'pickList')->wherePublicId('order')->name('pick-list');
         Route::get('/{order}/shipping-quotes', 'quotes')->wherePublicId('order')->name('shipping-quotes');
         Route::post('/{order}/lfeen-pay', [LfeenPayController::class, 'merchantSend'])->wherePublicId('order')->name('lfeen-pay');
         Route::post('/{order}/lfeen-pay/{payRequest}/cancel', [LfeenPayController::class, 'merchantCancel'])->wherePublicId('order')->whereNumber('payRequest')->name('lfeen-pay.cancel');

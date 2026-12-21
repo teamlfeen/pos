@@ -103,7 +103,17 @@ const why = (e, printer) => {
         ? __('تعذر الوصول إلى الطابعة :h عبر وسيط الطباعة. تأكد أن الوسيط يعمل على هذا الجهاز وأن الطابعة موصولة بالشبكة.').replace(':h', `${printer.host}:${+printer.port || 9100}`)
         : __('تعذرت الطباعة المباشرة. تأكد أن وسيط الطباعة يعمل على هذا الجهاز وأن الطابعة موصولة.');
 };
-const DOC_NAMES = { invoice: 'الفاتورة', refund: 'المرتجع', voucher: 'السند', release_slip: 'ورقة الفسح', kitchen: 'تذكرة المطبخ', restaurant_bill: 'فاتورة الطاولة', label: 'الملصقات', z_report: 'تقرير الوردية', test: 'صفحة الاختبار' };
+// المستند ملف PDF؟ {pdf: base64} إن كان، وإلا {} فيُطبع كصفحة
+const pdfOf = async (url) => {
+    const r = await fetch(abs(url), { credentials: 'same-origin' });
+    if (!r.ok) throw new Error(String(r.status));
+    if (!/pdf/i.test(r.headers.get('content-type') || '')) return {};
+    const b = new Uint8Array(await r.arrayBuffer());
+    let s = '';
+    for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768));
+    return { pdf: btoa(s) };
+};
+const DOC_NAMES = { invoice: 'الفاتورة', refund: 'المرتجع', voucher: 'السند', release_slip: 'ورقة الفسح', kitchen: 'تذكرة المطبخ', restaurant_bill: 'فاتورة الطاولة', label: 'الملصقات', z_report: 'تقرير الوردية', pick_list: 'قائمة التجهيز', waybill: 'البوليصة', test: 'صفحة الاختبار' };
 
 /**
  * lfeenPrint(doc, url, {title, printer, copies, mode, fallback}) → Promise<status>.
@@ -121,6 +131,25 @@ window.lfeenPrint = async (doc, url, opts = {}) => {
     const pre = opts.html && !opts.asIs && s.format && s.format === opts.htmlFormat ? opts.html : null;
     const title = opts.title || __(DOC_NAMES[doc] || 'المستند');
     const base = { printer_id: printer?.id || null, document: doc, title, url: target, copies };
+    // البوليصة قد تكون ملف الشركة (PDF، TAS-3779): يُطبع على طابعة معرّفة في الجهاز عبر الوسيط، وإلا من نافذة الطباعة
+    if (doc === 'waybill' && mode !== 'preview') {
+        const file = await pdfOf(target).catch(() => ({ failed: true }));
+        if (file.pdf || file.failed) {
+            if (file.pdf && printer?.connection === 'local') {
+                try {
+                    const q = await qz(cfg);
+                    await q.print(q.configs.create(printer.device, { copies, units: 'mm', scaleContent: true, margins: 0 }), [{ type: 'pixel', format: 'pdf', flavor: 'base64', data: file.pdf }]);
+                    log(cfg, { ...base, status: 'printed', via: 'qz' });
+                    return 'printed';
+                } catch (e) {
+                    window.toast?.(__('تعذرت الطباعة على «:p»: :e. فُتحت نافذة الطباعة.').replace(':p', printer.name).replace(':e', why(e, printer).replace(/[.\s]+$/, '')), 'warning');
+                }
+            }
+            window.printDialog.open(withoutAutoprint(target));
+            if (cfg) log(cfg, { ...base, status: 'preview', via: 'dialog' });
+            return 'preview';
+        }
+    }
     if (mode === 'preview') {
         window.printDialog.open(withoutAutoprint(target));
         if (cfg) log(cfg, { ...base, status: 'preview', via: 'dialog' });
@@ -175,6 +204,8 @@ const DOC_OF = [
     [/^\/sessions\/[^/]+\/report$/, 'z_report'],
     [/\/tickets\/[^/]+\/print$/, 'kitchen'],
     [/\/bill$/, 'restaurant_bill'],
+    [/^\/online-orders\/[^/]+\/pick-list$/, 'pick_list'],
+    [/^\/online-orders\/[^/]+\/shipping-label$/, 'waybill'],
 ];
 window.lfeenPrint.docOf = (href) => {
     try { const p = new URL(href, location.href).pathname; return DOC_OF.find(([re]) => re.test(p))?.[1] || null; } catch { return null; }
