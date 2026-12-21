@@ -204,7 +204,7 @@
                                 <div class="truncate font-medium">{{ $item->label() }}</div>
                                 <div class="truncate text-xs text-slate-500">{!! collect([$item->brandLabel(), $item->sizeLabel(), $item->categoryLabel()])->filter()->map(fn ($v) => '<bdi>'.e($v).'</bdi>')->join(' · ') !!}@if ($item->barcode) · <bdi dir="ltr">{{ $item->barcode }}</bdi>@endif</div>
                             </div>
-                            <label class="w-24 shrink-0"><span class="sr-only">{{ __('سعر البيع') }}</span><input name="price" type="number" step="0.01" min="0" required @if ($item->price > 0) value="{{ app(\App\Services\ProductLibrary::class)->priceFor(auth()->user()->establishment, $item) }}" title="{{ __('السعر المقترح من السوق — عدّله قبل الإضافة إن شئت') }}" @else placeholder="{{ __('سعرك') }}" title="{{ __('لا سعر مقترح لهذا الصنف — اكتب سعر البيع') }}" @endif class="input !py-1.5 text-sm tabular-nums" dir="ltr"></label>
+                            <label class="w-24 shrink-0"><span class="sr-only">{{ __('سعر البيع') }}</span><input name="price" type="number" step="0.01" min="0" @if ($item->price > 0) value="{{ app(\App\Services\ProductLibrary::class)->priceFor(auth()->user()->establishment, $item) }}" title="{{ __('السعر المقترح من السوق — عدّله قبل الإضافة إن شئت') }}" @else placeholder="{{ __('سعرك') }}" title="{{ __('لا سعر مقترح لهذا الصنف — اكتب سعر البيع') }}" @endif class="input !py-1.5 text-sm tabular-nums" dir="ltr"></label>
                             <button class="btn btn-primary shrink-0 !px-3 !py-1.5 text-sm">{{ __('إضافة') }}</button>
                         </form>
                     @endforeach

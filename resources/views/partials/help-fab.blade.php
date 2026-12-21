@@ -256,7 +256,7 @@
         document.addEventListener('keydown', (e) => {
             if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest('input,textarea,select,[contenteditable]') && !document.querySelector('dialog[open]')) { e.preventDefault(); open(); }
         });
-        // والنافذة مغلقة: تتحدث شارة الزر كل دقيقة تقريبًا والصفحة ظاهرة، فيعرف التاجر برد الفريق دون تحديث الصفحة
+        // والنافذة مغلقة: تتحدث شارة الزر دوريًا (POLL_IDLE) والصفحة ظاهرة، فيعرف التاجر برد الفريق دون تحديث الصفحة
         setInterval(() => { if (!document.hidden && !panel.open) getJson(URLS.poll).then(d => setCounts(d.counts, d.badge)).catch(() => {}); }, {{ \App\Support\SupportBox::POLL_IDLE }} * 1000);
         // تنكمش الكبسولة إلى دائرة أثناء النزول في الصفحة، وتعود عند الصعود أو التوقف في الأعلى
         // التمرير قد يكون في النافذة أو في عنصر داخلي: نسمعه كله ونتجاهل العناصر الصغيرة (الجداول والقوائم)

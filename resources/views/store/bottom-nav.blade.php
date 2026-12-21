@@ -82,7 +82,7 @@
                     @php [$tag, $attrs] = $bnavLink($i['action']); $label = \App\Models\OnlineStore::navLabel(collect($bnav['items'])->firstWhere('key', $i['action'])); @endphp
                     <li class="min-w-0"><{{ $tag }} @foreach ($attrs as $k => $v) {{ $k }}="{{ $v }}" @endforeach @if ($bnavActive === $i['action']) aria-current="page" @endif class="store-bnav-item store-bnav-logo store-bnav-center" aria-label="{{ $label }}" data-bnav-item="{{ $i['action'] }}"><b>@include('store.nav-icon', ['icon' => $i['action'] === 'cart' && isset($ic) ? $ic['cart'] : collect($bnav['items'])->firstWhere('key', $i['action'])['icon'], 'class' => 'h-6 w-6'])@if ($i['action'] === 'cart')<span data-cart-count class="absolute -top-1 -end-1 hidden min-w-[1.125rem] rounded-full bg-slate-900 px-1 text-center text-[10px] font-bold leading-[1.125rem] text-white tabular-nums ring-2 ring-white dark:bg-white dark:text-slate-900 dark:ring-slate-900">0</span>@endif</b></{{ $tag }}></li>
                 @else
-                <li class="min-w-0"><a href="{{ $home }}" class="store-bnav-item store-bnav-logo" aria-label="{{ $store->title() }}" data-bnav-item="logo"><b>@if ($logo)<img src="{{ $logo }}" alt="" @class(['logo-img', $est->logoTone()])>@else<span>{{ mb_substr($store->title(), 0, 1) }}</span>@endif</b></a></li>
+                <li class="min-w-0"><a href="{{ $home }}" class="store-bnav-item store-bnav-logo" aria-label="{{ $store->title() }}" data-bnav-item="logo"><b>@if ($logo)<img src="{{ $logo }}" alt="" @class(['logo-img', ...array_filter([$est->logoTone()])])>@else<span>{{ mb_substr($store->title(), 0, 1) }}</span>@endif</b></a></li>
                 @endif
                 @continue
             @endif

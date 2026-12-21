@@ -33,7 +33,7 @@
     <div class="mx-auto grid max-w-none grid-cols-2 gap-x-6 gap-y-8 px-4 py-10 text-sm sm:flex sm:flex-row sm:flex-wrap sm:gap-8 lg:px-8 2xl:px-12">
         <div class="col-span-2 min-w-0 sm:basis-full lg:max-w-sm lg:basis-80 lg:flex-none" data-footer-about>
             <a href="{{ $home }}" class="inline-flex items-center gap-2.5">
-                @if ($fd['logo'] && $logo)<img src="{{ $logo }}" alt="" @class(['logo-img h-12 w-auto max-w-32 object-contain', $est->logoTone()]) data-footer-logo>@endif
+                @if ($fd['logo'] && $logo)<img src="{{ $logo }}" alt="" @class(['logo-img h-12 w-auto max-w-32 object-contain', ...array_filter([$est->logoTone()])]) data-footer-logo>@endif
                 <span class="text-base font-bold">{{ $store->title() }}</span>
             </a>
             <p class="mt-3 whitespace-pre-line leading-6 text-slate-500 dark:text-slate-400">{{ $about }}</p>
