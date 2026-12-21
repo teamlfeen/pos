@@ -14,7 +14,7 @@
 <meta charset="utf-8">
     @include('partials.print-fonts')
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ $closed ? __('تقرير Z') : __('تقرير X') }} — {{ __('وردية :name', ['name' => $session->id]) }}</title>
+<title>{{ $closed ? __('تقرير Z') : __('تقرير X') }} — {{ __('وردية :name', ['name' => $number]) }}</title>
 <style>
     @unless ($forPdf) @page { size: {{ $w == 58 ? 48 : 72 }}mm 297mm; margin: 0; } @endunless
     * { box-sizing: border-box; }
@@ -49,7 +49,8 @@
     <div class="c">{{ $session->cashRegister->branch->name }} · {{ $session->cashRegister->name }}</div>
     <hr>
     <div class="c b lg">{{ $closed ? __('تقرير إغلاق وردية (Z)') : __('تقرير وردية مفتوحة (X)') }}</div>
-    <div class="c sm">{{ __('رقم الوردية') }} <span dir="ltr">#{{ $session->id }}</span></div>
+    <div class="c b">{{ __('رقم التقرير') }} <span dir="ltr">{{ $number }}</span></div>
+    <div class="c" style="margin-top:3px"><img src="{{ $barcode }}" style="width:{{ $w == 58 ? 40 : 56 }}mm;height:9mm" alt="{{ $number }}"></div>
     <table class="sm" style="margin-top:4px">
         <tr><td>{{ __('الفتح') }}</td><td class="n">{{ $session->opened_at->timezone($tz)->format('Y-m-d H:i') }}</td></tr>
         <tr><td colspan="2">{{ $session->opener->name }}</td></tr>
@@ -72,11 +73,30 @@
     <hr>
     <div class="b">{{ __('حسب طريقة الدفع (الصافي)') }}</div>
     <table>
-        @foreach ($summary['methods'] as $k => $row)
-            <tr class="b"><td>{{ __($m[$k]) }}</td><td class="n">{{ $f($row['net']) }}</td></tr>
-            <tr class="sm"><td colspan="2">{{ __('داخل') }} {{ $f($row['in']) }} · {{ __('خارج') }} {{ $f($row['out']) }}</td></tr>
-        @endforeach
+        {{-- طرق الدفع المستخدمة فعلًا بأسماء حساباتها (TAS-3705)؛ والورديات القديمة بالطرق الثلاث --}}
+        @isset($summary['payments'])
+            @forelse ($summary['payments'] as $p)
+                <tr class="b"><td>{{ $p['label'] }} ({{ $p['count'] }})</td><td class="n">{{ $f($p['net']) }}</td></tr>
+                @if ($p['refunds'] > 0)<tr class="sm"><td colspan="2">{{ __('بيع') }} {{ $f($p['sales']) }} · {{ __('مرتجع') }} {{ $f($p['refunds']) }}</td></tr>@endif
+            @empty
+                <tr><td colspan="2" class="sm">{{ __('لا مدفوعات في هذه الوردية.') }}</td></tr>
+            @endforelse
+        @else
+            @foreach ($summary['methods'] as $k => $row)
+                <tr class="b"><td>{{ __($m[$k]) }}</td><td class="n">{{ $f($row['net']) }}</td></tr>
+                <tr class="sm"><td colspan="2">{{ __('داخل') }} {{ $f($row['in']) }} · {{ __('خارج') }} {{ $f($row['out']) }}</td></tr>
+            @endforeach
+        @endisset
     </table>
+    @if (! empty($summary['movements']))
+        <hr>
+        <div class="b">{{ __('حركات الصندوق الأخرى') }}</div>
+        <table>
+            @foreach ($summary['movements'] as $mv)
+                <tr><td>{{ $mv['label'] }} ({{ $mv['count'] }})</td><td class="n">{{ $mv['in'] - $mv['out'] < 0 ? '-' : '' }}{{ $f(abs($mv['in'] - $mv['out'])) }}</td></tr>
+            @endforeach
+        </table>
+    @endif
     <hr>
     <div class="b">{{ __('أجهزة الشبكة') }}</div>
     @php $checks = $summary['terminal_check'] ?? null; @endphp

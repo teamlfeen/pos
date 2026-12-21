@@ -91,7 +91,9 @@ class SalesPolicy
      * الدفع في نقطة البيع (TAS-2900، TAS-2889): إظهار «على الحساب» و«اشترِ الآن وادفع لاحقًا» (تابي وتمارا)،
      * وتنبيه الكاشير حين يدفع بلا عميل. credit_days (TAS-2950): مدة السداد للبيع على الحساب لعميل بلا مدة في ملفه (null = يوم الفاتورة).
      *
-     * @return array{credit: bool, bnpl: bool, customer_prompt: string, customer_prompt_min: ?float, credit_days: ?int}
+     * shift_denominations (TAS-3705): الكاشير يعدّ النقد بالفئات عند إغلاق الوردية (لا يكفي كتابة المجموع).
+     *
+     * @return array{credit: bool, bnpl: bool, customer_prompt: string, customer_prompt_min: ?float, credit_days: ?int, shift_denominations: bool}
      */
     private static function pos(array $p): array
     {
@@ -103,6 +105,7 @@ class SalesPolicy
             'customer_prompt' => isset(self::CUSTOMER_PROMPTS[$mode]) ? $mode : 'always',
             'customer_prompt_min' => isset($p['customer_prompt_min']) && $p['customer_prompt_min'] !== '' ? (float) $p['customer_prompt_min'] : null,
             'credit_days' => isset($p['credit_days']) && $p['credit_days'] !== '' ? max(0, min(365, (int) $p['credit_days'])) : null,
+            'shift_denominations' => (bool) ($p['shift_denominations'] ?? false),
         ];
     }
 

@@ -16,6 +16,7 @@ use App\Services\PosPayLinks;
 use App\Services\RegisterSessionService;
 use App\Services\SaleService;
 use App\Support\DevicePrint;
+use App\Support\SalesPolicy;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -139,13 +140,24 @@ class PosController extends Controller
     /** وردية الصندوق المفتوحة وملخصها (النقد المتوقع والمبيعات والمرتجعات)، أو null إن كان مغلقًا */
     public function session(Request $request, int $register, RegisterSessionService $sessions): JsonResponse
     {
-        $reg = CashRegister::with('openSession.opener:id,name')->forUser($request->user())->findOrFail($register);
+        $reg = CashRegister::with('openSession.opener:id,name', 'openSession.cashRegister', 'branch.establishment')->forUser($request->user())->findOrFail($register);
         $s = $reg->openSession;
+        $summary = $s ? $sessions->summary($s) : null;
 
         return response()->json(['data' => [
             'register' => ['id' => $reg->id, 'key' => $reg->public_id, 'name' => $reg->name],
-            'session' => $s ? $this->sessionRow($s) + ['summary' => $sessions->summary($s)] : null,
+            'session' => $s ? $this->sessionRow($s) + [
+                'summary' => $summary,
+                // أجهزة الشبكة التي يُدخل الكاشير إجمالي تسويتها عند الإغلاق
+                'terminals' => $sessions->terminalsFor($s, $summary)->map(fn ($t) => [
+                    'id' => $t->id, 'name' => $t->name, 'tid' => $t->terminal_id,
+                    'expected' => round(collect($summary['terminals'])->where('id', $t->id)->sum(fn ($x) => $x['in'] - $x['out']), 2),
+                ])->values(),
+            ] : null,
             'can_open' => $request->user()->can('open-registers') && $request->user()->canUseRegister($reg),
+            // عدّ النقد بالفئات (TAS-3705): الفئات دائمًا متاحة، وإجبارية إن فرضها التاجر
+            'denominations' => RegisterSessionService::DENOMINATIONS,
+            'count_denominations' => SalesPolicy::for($reg->branch->establishment)['pos']['shift_denominations'],
         ]]);
     }
 
@@ -171,15 +183,21 @@ class PosController extends Controller
         abort_unless($user->canAccessBranch($s->cashRegister->branch_id), 404);
         abort_unless($user->can('open-registers'), 403, __('إغلاق الصناديق يحتاج صلاحية «فتح الصناديق وإغلاقها».'));
         $data = $request->validate([
-            'counted_cash' => ['required', 'numeric', 'min:0', 'max:9999999'],
+            'counted_cash' => ['required_without:denominations', 'nullable', 'numeric', 'min:0', 'max:9999999'],
+            'denominations' => ['nullable', 'array'], 'denominations.*' => ['nullable', 'integer', 'min:0', 'max:100000'],
+            'terminals' => ['nullable', 'array'], 'terminals.*' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'notes' => ['nullable', 'string', 'max:500'],
         ], [], ['counted_cash' => __('النقد المعدود')]);
         if (! $s->isOpen()) {
             throw ValidationException::withMessages(['counted_cash' => __('الوردية مغلقة.')]);
         }
-        $s = $sessions->close($s, (float) $data['counted_cash'], $user, $data['notes'] ?? null);
+        $denoms = $sessions->assertCount($s, $data);
+        $s = $sessions->close($s, (float) ($data['counted_cash'] ?? 0), $user, $data['notes'] ?? null, $denoms, $data['terminals'] ?? []);
 
         return response()->json(['data' => $this->sessionRow($s) + [
+            'number' => $s->zNumber(),
+            'counted_cash' => (float) $s->counted_cash,
+            'expected_cash' => (float) $s->expected_cash,
             'difference' => round((float) ($s->totals['difference'] ?? 0), 2),
             'print' => DevicePrint::payload($user, 'session', $s),
         ]]);

@@ -59,7 +59,7 @@
                 </div>
                 <div>
                     <label class="label">{{ __('النقد المعدود فعليًا') }}</label>
-                    <input name="counted_cash" type="number" step="0.01" min="0" class="input text-lg tabular-nums" data-counted value="{{ old('counted_cash') }}" placeholder="{{ __('مجموع الفئات أو اكتبه مباشرة') }}">
+                    <input name="counted_cash" type="number" step="0.01" min="0" class="input text-lg tabular-nums" data-counted value="{{ old('counted_cash') }}" placeholder="{{ $mustCount ? __('مجموع الفئات') : __('مجموع الفئات أو اكتبه مباشرة') }}" @readonly($mustCount)>
                     <div class="mt-1 flex justify-between text-sm"><span class="text-slate-500">{{ __('المتوقع') }} {{ $f($summary['expected_cash']) }}</span><span class="font-semibold tabular-nums" data-diff></span></div>
                 </div>
                 @if ($terms->isNotEmpty())

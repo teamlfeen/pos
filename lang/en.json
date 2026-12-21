@@ -22110,5 +22110,11 @@
     "استلام (نوع طلب)": "Pickup",
     "حقل العميل": "Customer field",
     "بحث واختيار عميل أو إضافة عميل جديد في لوحة الطلب": "Search and pick a customer, or add a new one, in the order panel",
-    "حين يُخفى حقل العميل في الاستلام أو التوصيل يكتب الكاشير جوال العميل فقط.": "When the customer field is hidden for pickup or delivery, the cashier types only the customer's mobile."
+    "حين يُخفى حقل العميل في الاستلام أو التوصيل يكتب الكاشير جوال العميل فقط.": "When the customer field is hidden for pickup or delivery, the cashier types only the customer's mobile.",
+    "عدّ النقد بالفئات عند إغلاق الوردية": "Count cash by denomination when closing a shift",
+    "يعدّ الكاشير كل فئة (500، 100، 50…) بدل كتابة المجموع فقط، في الويب وتطبيق الموظف": "The cashier counts each denomination (500, 100, 50…) instead of typing only the total, on the web and in the staff app",
+    "عُدّ النقد بالفئات قبل الإغلاق.": "Count the cash by denomination before closing.",
+    "رقم التقرير": "Report no.",
+    "لا مدفوعات في هذه الوردية.": "No payments in this shift.",
+    "حركات الصندوق الأخرى": "Other drawer movements"
 }

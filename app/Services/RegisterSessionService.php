@@ -4,10 +4,14 @@ namespace App\Services;
 
 use App\Models\CashMovement;
 use App\Models\CashRegister;
+use App\Models\FinancialAccount;
 use App\Models\Invoice;
+use App\Models\InvoicePayment;
 use App\Models\PaymentTerminal;
 use App\Models\RegisterSession;
 use App\Models\User;
+use App\Support\InvoiceView;
+use App\Support\SalesPolicy;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -70,6 +74,8 @@ class RegisterSessionService
             ->selectRaw('action, COUNT(*) as count, SUM(amount) as amount')->groupBy('action')->get()->keyBy('action');
 
         return [
+            'payments' => $this->payments($session),
+            'movements' => $this->movements($session),
             'voids' => ['count' => (int) $voids->sum('count'), 'amount' => round((float) $voids->sum('amount'), 2),
                 'cleared' => (int) ($voids['sale_cleared']->count ?? 0)],
             'opening_cash' => (float) $session->opening_cash,
@@ -81,6 +87,52 @@ class RegisterSessionService
         ];
     }
 
+    /**
+     * طرق الدفع الفعلية في الوردية (TAS-3705): كل حساب استُخدم (نقد، مدى، تحويل، تابي، تمارا…) وكل طريقة بلا حساب (آجل، بطاقة هدية، نقاط…)،
+     * البيع والمرتجع والصافي، بترتيب أول ظهور للطريقة. لا تُعرض طريقة لم تُستخدم.
+     *
+     * @return list<array{key: string, method: string, label: string, sales: float, refunds: float, net: float, count: int}>
+     */
+    public function payments(RegisterSession $session): array
+    {
+        $rows = InvoicePayment::query()->join('invoices', 'invoices.id', '=', 'invoice_payments.invoice_id')
+            ->where('invoices.register_session_id', $session->id)->where('invoices.status', 'issued')
+            ->selectRaw('invoice_payments.method as pay_method, invoice_payments.financial_account_id as account_id, invoices.kind as doc_kind, SUM(invoice_payments.amount) as amount, COUNT(*) as n, MIN(invoice_payments.id) as first_id')
+            ->groupBy('invoice_payments.method', 'invoice_payments.financial_account_id', 'invoices.kind')->get();
+        $names = FinancialAccount::whereIn('id', $rows->pluck('account_id')->filter()->unique())->pluck('name', 'id');
+
+        // النقد والشبكة طريقة واحدة لكل منهما (أجهزة الشبكة لها قسمها)، وغيرهما باسم حسابه كأزرار نافذة الدفع (بنك، تابي، تمارا، محفظة)
+        $byAccount = fn ($r) => $r->account_id && ! in_array($r->pay_method, ['cash', 'card'], true);
+
+        return $rows->groupBy(fn ($r) => $r->pay_method.':'.($byAccount($r) ? $r->account_id : ''))->map(function ($g, $key) use ($names, $byAccount) {
+            $r = $g->first();
+            $sales = round((float) $g->where('doc_kind', '!=', 'credit_note')->sum('amount'), 2);
+            $refunds = round((float) $g->where('doc_kind', 'credit_note')->sum('amount'), 2);
+
+            return ['key' => $key, 'method' => $r->pay_method, 'first' => (int) $g->min('first_id'),
+                'label' => ($byAccount($r) ? $names[$r->account_id] ?? null : null) ?? __(InvoiceView::PAYMENT_METHODS[$r->pay_method] ?? $r->pay_method),
+                'sales' => $sales, 'refunds' => $refunds, 'net' => round($sales - $refunds, 2), 'count' => (int) $g->sum('n')];
+        })->sortBy('first')->map(fn ($p) => collect($p)->except('first')->all())->values()->all();
+    }
+
+    /**
+     * حركات الصندوق غير البيع والمرتجع (TAS-3705): المشتريات والمصروفات والإيداع والسحب والعربون… كل نوع داخل وخارج، بكل الطرق.
+     *
+     * @return list<array{category: string, label: string, in: float, out: float, count: int}>
+     */
+    public function movements(RegisterSession $session): array
+    {
+        return CashMovement::where('register_session_id', $session->id)->whereNotIn('category', ['sale', 'sale_return'])
+            ->selectRaw('category, direction, SUM(amount) as total, COUNT(*) as n')->groupBy('category', 'direction')->get()
+            ->groupBy('category')->map(fn ($g, $cat) => [
+                'category' => (string) $cat,
+                'label' => __(CashMovement::CATEGORIES[$cat] ?? (string) $cat),
+                'in' => round((float) $g->where('direction', 'in')->sum('total'), 2),
+                'out' => round((float) $g->where('direction', 'out')->sum('total'), 2),
+                'count' => (int) $g->sum('n'),
+            ])->sortBy(fn ($m) => array_search($m['category'], array_keys(CashMovement::CATEGORIES), true))->values()->all();
+    }
+
     /** أجهزة المطابقة: المستخدمة في الوردية + النشطة المربوطة بالصندوق */
     public function terminalsFor(RegisterSession $session, array $summary)
     {
@@ -89,6 +141,24 @@ class RegisterSessionService
         return PaymentTerminal::where('branch_id', $session->cashRegister->branch_id)
             ->where(fn ($q) => $q->whereIn('id', $used)->orWhere(fn ($q) => $q->where('cash_register_id', $session->cash_register_id)->where('is_active', true)))
             ->orderBy('name')->get();
+    }
+
+    /**
+     * تحقق مدخلات الإغلاق (الويب والتطبيق): الفئات المعدودة [قيمة => عدد] بلا الأصفار، أو النقد المكتوب.
+     * إن فرض التاجر عدّ الفئات (shift_denominations، TAS-3705) لا يكفي المجموع المكتوب.
+     */
+    public function assertCount(RegisterSession $session, array $data): array
+    {
+        $denoms = array_filter($data['denominations'] ?? [], fn ($n) => (int) $n > 0);
+        $est = $session->cashRegister->branch->establishment;
+        if (! $denoms && SalesPolicy::for($est)['pos']['shift_denominations']) {
+            throw ValidationException::withMessages(['denominations' => __('عُدّ النقد بالفئات قبل الإغلاق.')]);
+        }
+        if (! $denoms && ($data['counted_cash'] ?? null) === null) {
+            throw ValidationException::withMessages(['counted_cash' => __('اكتب النقد المعدود أو عُدّ الفئات.')]);
+        }
+
+        return $denoms;
     }
 
     /** فئات الريال للعدّ (ورق ثم معدن) */

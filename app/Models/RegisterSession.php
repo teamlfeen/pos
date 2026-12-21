@@ -51,4 +51,17 @@ class RegisterSession extends Model
     {
         return $this->closed_at === null;
     }
+
+    /**
+     * رقم تقرير الوردية (TAS-3705): Z-<رمز الصندوق>-<تسلسل الوردية في الصندوق>، مثل Z-POS1-00012.
+     * التسلسل لكل صندوق فلا يكشف عدد ورديات المنصة، والرمز غير اللاتيني يُستبدل برقم الصندوق ليُقرأ في الباركود.
+     */
+    public function zNumber(): string
+    {
+        $code = (string) $this->cashRegister?->code;
+        $code = preg_match('/^[A-Za-z0-9-]{1,12}$/', $code) ? strtoupper($code) : 'R'.$this->cash_register_id;
+        $seq = static::where('cash_register_id', $this->cash_register_id)->where('id', '<=', $this->id)->count();
+
+        return 'Z-'.$code.'-'.str_pad((string) $seq, 5, '0', STR_PAD_LEFT);
+    }
 }

@@ -17,6 +17,7 @@ use App\Models\LedgerAccount;
 use App\Models\Party;
 use App\Models\RegisterSession;
 use App\Models\User;
+use App\Support\Barcode;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -188,6 +189,12 @@ class FinanceSamples
                 'card' => ['in' => 2185.00, 'out' => 0.0, 'net' => 2185.00],
                 'transfer' => ['in' => 300.00, 'out' => 0.0, 'net' => 300.00],
             ],
+            'payments' => [
+                ['key' => 'cash:', 'method' => 'cash', 'label' => __('نقد'), 'sales' => 1365.00, 'refunds' => 115.00, 'net' => 1250.00, 'count' => 15],
+                ['key' => 'card:', 'method' => 'card', 'label' => __('مدى'), 'sales' => 2185.00, 'refunds' => 0.0, 'net' => 2185.00, 'count' => 27],
+                ['key' => 'transfer:', 'method' => 'transfer', 'label' => __('تابي'), 'sales' => 300.00, 'refunds' => 0.0, 'net' => 300.00, 'count' => 1],
+            ],
+            'movements' => [['category' => 'expense', 'label' => __('مصروف'), 'in' => 0.0, 'out' => 35.0, 'count' => 1]],
             'terminals' => [['id' => null, 'terminal' => __('جهاز الشبكة 1'), 'tid' => '60012345', 'in' => 2185.00, 'out' => 0.0, 'count' => 27]],
             'opening_cash' => 500.0, 'expected_cash' => 1750.0, 'difference' => -5.0,
             'denominations' => [
@@ -198,6 +205,7 @@ class FinanceSamples
         $back = route('print-templates.index', ['doc' => 'z_report']);
 
         return view('sessions.z-report', ['session' => $session, 'est' => $est, 'forPdf' => false, 'summary' => $summary,
-            'width' => $format === '58' ? 58 : 80, 'pdfUrl' => $back, 'backUrl' => $back]);
+            'width' => $format === '58' ? 58 : 80, 'pdfUrl' => $back, 'backUrl' => $back,
+            'number' => 'Z-POS1-00128', 'barcode' => Barcode::code128DataUri('Z-POS1-00128', 40)]);
     }
 }

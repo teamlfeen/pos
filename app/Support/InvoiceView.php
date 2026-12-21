@@ -13,6 +13,9 @@ use App\Services\StorePayments;
 /** بيانات العرض المشتركة بين A4 والحراري وPDF والرابط العام */
 class InvoiceView
 {
+    /** أسماء طرق دفع الفاتورة (invoice_payments.method) */
+    public const PAYMENT_METHODS = CashMovement::METHODS + ['credit' => 'آجل', 'deposit' => 'من العربون', 'points' => 'نقاط الولاء', 'cashback' => 'كاش باك', 'lfeen_points' => 'نقاط لفين', 'gift_card' => 'بطاقة هدية', 'rental_security' => 'من تأمين الإيجار', 'insurance' => 'حصة شركة التأمين', 'voucher_clawback' => 'خصم قسيمة مستخدمة'];
+
     /**
      * بيانات الطباعة بقالب النوع (PrintTemplates::resolve): المطلوب بمفتاحه، وإلا قالب الجهاز، وإلا افتراضي المنشأة.
      * $preview: خيارات غير محفوظة فوق القالب (المعاينة الحية في صفحة القوالب).
@@ -65,7 +68,7 @@ class InvoiceView
             'zatcaQr' => filled($invoice->zatca_qr) ? Barcode::qrDataUri($invoice->zatca_qr, 200) : null,
             'linkQr' => Barcode::qrDataUri(StoreDomain::route('invoices.public', $invoice->public_token), 160),
             'barcode' => Barcode::code128DataUri($invoice->number, 40),
-            'methods' => CashMovement::METHODS + ['credit' => 'آجل', 'deposit' => 'من العربون', 'points' => 'نقاط الولاء', 'cashback' => 'كاش باك', 'lfeen_points' => 'نقاط لفين', 'gift_card' => 'بطاقة هدية', 'rental_security' => 'من تأمين الإيجار', 'insurance' => 'حصة شركة التأمين', 'voucher_clawback' => 'خصم قسيمة مستخدمة'],
+            'methods' => self::PAYMENT_METHODS,
             'loyalty' => self::loyalty($invoice),
             'cashback' => self::cashback($invoice),
             'visits' => self::visits($invoice),
