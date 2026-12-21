@@ -77,10 +77,13 @@
                         </span>
                         <div class="min-w-0 flex-1">
                             <div class="flex flex-wrap items-center gap-2">
-                                <h2 class="font-bold">@if ($details)<a href="{{ $details($b) }}" class="hover:underline" data-details>{{ $b['name'] }}</a>@else{{ $b['name'] }}@endif</h2>
+                                <h2 class="font-bold">@if ($details && $details($b))<a href="{{ $details($b) }}" class="hover:underline" data-details>{{ $b['name'] }}</a>@else{{ $b['name'] }}@endif</h2>
+                                {{-- نقطة استلام الفرع السحابي (TAS-3771) --}}
+                                @if ($b['point'] ?? false)<span class="rounded-full border border-slate-300 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:border-slate-600 dark:text-slate-300">{{ __('نقطة استلام') }}</span>@endif
                                 @if ($b['store'])<span class="rounded-full bg-slate-900 px-2 py-0.5 text-[11px] font-semibold text-white dark:bg-white dark:text-slate-900">{{ $badge }}</span>@endif
                             </div>
                             @if ($b['address'])<p class="mt-1 text-sm leading-6 text-slate-600 dark:text-slate-300">{{ $b['address'] }}</p>@endif
+                            @if (($b['point'] ?? false) && $b['hours'])<p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ __('ساعات الاستلام:') }} <span dir="auto">{{ $b['hours'] }}</span></p>@endif
                             {{-- حالة الدوام من ساعات الفرع إن حُددت --}}
                             @if ($b['open'] !== null)
                                 <p class="mt-1 flex flex-wrap items-center gap-x-2 text-xs"><span @class(['inline-flex items-center gap-1 font-semibold', 'text-emerald-700 dark:text-emerald-400' => $b['open'], 'text-rose-600 dark:text-rose-400' => ! $b['open']])><span class="size-1.5 rounded-full bg-current" aria-hidden="true"></span>{{ $b['open'] ? __('مفتوح الآن') : __('مغلق الآن') }}</span><span class="text-slate-500">{{ $b['hours'] }}</span></p>

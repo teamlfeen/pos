@@ -24,7 +24,7 @@ class BranchesPageController extends Controller
         $title = (string) BranchesPage::title($est);
         $logo = $est->logoUrl();
         $url = BranchesPage::url($est);
-        $branches = array_map(fn ($b) => $b + ['url' => BranchesPage::branchUrl($est, $b['public_id'])], $branches);
+        $branches = array_map(fn ($b) => $b + ['url' => ($b['point'] ?? false) ? null : BranchesPage::branchUrl($est, $b['public_id'])], $branches); // نقطة الاستلام بلا صفحة تفاصيل
 
         return view('branches-page.show', [
             'est' => $est, 'settings' => $s, 'title' => $title, 'logo' => $logo, 'url' => $url,
@@ -38,7 +38,7 @@ class BranchesPageController extends Controller
     {
         $est = $this->establishment($request, $slug);
         $s = BranchesPage::settings($est);
-        $b = collect(BranchesPage::branches($est))->firstWhere('public_id', $branch) ?? abort(404);
+        $b = collect(BranchesPage::branches($est))->first(fn ($b) => $b['public_id'] === $branch && ! ($b['point'] ?? false)) ?? abort(404);
         $title = (string) BranchesPage::title($est);
         $logo = $est->logoUrl();
         $b['url'] = BranchesPage::branchUrl($est, $b['public_id']);

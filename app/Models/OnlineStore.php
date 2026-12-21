@@ -252,7 +252,8 @@ class OnlineStore extends Model
      */
     public function showsBranches(): bool
     {
-        return ! $this->branch?->isCloud() || ($this->offersPickup() && $this->locations() !== []);
+        // السحابي: فروع الاستلام الفعلية، أو نقاط استلام فرعه (TAS-3771)
+        return ! $this->branch?->isCloud() || ($this->offersPickup() && $this->locations() !== []) || \App\Services\MenuOrdering::points($this->branch) !== [];
     }
 
     public function locations(): array

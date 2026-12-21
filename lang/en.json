@@ -22910,5 +22910,6 @@
     "روابط الصور": "Image links",
     ":n صنفًا بلا إدارة مخزون في النظام السابق تُضاف بـ«كمية غير محدودة»: تُباع في نقطة البيع والمتجر دون رصيد. لمتابعة رصيد أي منها ألغِ الخيار من نافذة الصنف ثم أدخل رصيده بالجرد أو المشتريات.": ":n items without stock management in the previous system are added with “Unlimited quantity”: they sell at the POS and in the store without stock. To track stock for any of them, turn the option off in the item window, then enter its stock through a count or purchases.",
     "كمية غير محدودة": "Unlimited quantity",
-    "لا يُتابَع رصيده: يُباع في نقطة البيع والمتجر دون فحص الكمية، ولا يظهر «نفدت الكمية». مناسب لما يوفّره المورد عند الطلب.": "Stock is not tracked: it sells at the POS and in the store without a quantity check and never shows “Out of stock”. Suited to items the supplier provides on demand."
+    "لا يُتابَع رصيده: يُباع في نقطة البيع والمتجر دون فحص الكمية، ولا يظهر «نفدت الكمية». مناسب لما يوفّره المورد عند الطلب.": "Stock is not tracked: it sells at the POS and in the store without a quantity check and never shows “Out of stock”. Suited to items the supplier provides on demand.",
+    "ساعات الاستلام:": "Pickup hours:"
 }

@@ -127,24 +127,39 @@ class BranchesPage
         $hidden = array_diff($hidden, [(int) $first]);
         $wa = $waText ?: __(OnlineStore::BRANCH_WA_TEXT);
 
-        return Branch::with('establishment', 'activity')->where('establishment_id', $est->id)->where('is_active', true)->where('site_type', '!=', 'cloud')->whereNotIn('id', $hidden ?: [0])
-            ->get(['id', 'public_id', 'establishment_id', 'activity_id', 'name', 'phone', 'whatsapp', 'map_url', 'address', 'lat', 'lng', 'menu_layout', 'menu_token', 'menu_slug'])
-            ->sortBy(fn (Branch $b) => [$b->id === (int) $first ? 0 : 1, $b->name])->values()
-            ->map(function (Branch $b) use ($wa, $title, $first) {
-                $own = $b->hasOwnAddress() || $b->id === (int) $first;
-                $addr = $own ? $b->sellerAddress() : [];
-                $waNumber = OnlineStore::waNumber($b->whatsapp);
-                // حالة الدوام من ساعات الفرع إن حُددت (TAS-2917)
-                $hours = BranchMenu::for($b)['hours'];
+        $all = Branch::with('establishment', 'activity')->where('establishment_id', $est->id)->where('is_active', true)->whereNotIn('id', $hidden ?: [0])
+            ->get(['id', 'public_id', 'establishment_id', 'activity_id', 'name', 'site_type', 'phone', 'whatsapp', 'map_url', 'address', 'lat', 'lng', 'menu_layout', 'menu_token', 'menu_slug', 'menu_ordering'])
+            ->sortBy(fn (Branch $b) => [$b->id === (int) $first ? 0 : 1, $b->name])->values();
+        $waLink = fn (Branch $b) => ($n = OnlineStore::waNumber($b->whatsapp)) ? 'https://wa.me/'.$n.'?text='.rawurlencode(strtr($wa, ['{store}' => $title, '{branch}' => $b->name])) : null;
 
-                return ['id' => $b->id, 'public_id' => $b->public_id, 'name' => $b->name, 'address' => Branch::addressLine(array_intersect_key($addr, array_flip(['building_number', 'street', 'district', 'city']))) ?: null,
-                    'city' => $addr['city'] ?? null, 'district' => $addr['district'] ?? null, 'postal_code' => $addr['postal_code'] ?? null, 'street' => trim(($addr['building_number'] ?? '').' '.($addr['street'] ?? '')) ?: null,
-                    'phone' => $b->phone, 'map' => $own ? $b->directionsUrl() : $b->map_url,
-                    'whatsapp' => $waNumber ? 'https://wa.me/'.$waNumber.'?text='.rawurlencode(strtr($wa, ['{store}' => $title, '{branch}' => $b->name])) : null,
-                    'open' => $hours['on'] ? BranchMenu::openNow($b) : null, 'hours' => $hours['on'] ? BranchMenu::hoursText($b) : null, 'hours_raw' => $hours['on'] ? $hours : null,
-                    'menu' => BranchMenu::enabled($b) ? $b->menuUrl() : null,
-                    'lat' => $b->lat, 'lng' => $b->lng, 'store' => $b->id === (int) $first, 'kind' => $b->activity?->kind];
-            })->all();
+        return $all->flatMap(function (Branch $b) use ($waLink, $first) {
+            if (! $b->isCloud()) {
+                return [$b];
+            }
+
+            // الفرع السحابي بلا موقع للزوار، ويظهر بنقاط استلامه (TAS-3771): الاسم والعنوان ورابط الخرائط والساعات، بمعرّف سالب لا يتعارض مع الفروع
+            return collect(MenuOrdering::points($b))->values()->map(fn (array $pt, int $i) => [
+                'id' => -($b->id * 100 + $i + 1), 'public_id' => $b->public_id, 'name' => $pt['name'], 'address' => $pt['address'] ?: null, 'city' => null, 'district' => null, 'postal_code' => null, 'street' => null,
+                'phone' => $b->phone, 'map' => $pt['map'], 'whatsapp' => $waLink($b), 'open' => null, 'hours' => $pt['hours'] ?: null, 'hours_raw' => null, 'menu' => null,
+                'lat' => $pt['lat'], 'lng' => $pt['lng'], 'store' => $b->id === (int) $first, 'kind' => $b->activity?->kind, 'point' => true,
+            ])->all();
+        })->map(function (Branch|array $b) use ($waLink, $first) {
+            if (is_array($b)) {
+                return $b;
+            }
+            $own = $b->hasOwnAddress() || $b->id === (int) $first;
+            $addr = $own ? $b->sellerAddress() : [];
+            // حالة الدوام من ساعات الفرع إن حُددت (TAS-2917)
+            $hours = BranchMenu::for($b)['hours'];
+
+            return ['id' => $b->id, 'public_id' => $b->public_id, 'name' => $b->name, 'address' => Branch::addressLine(array_intersect_key($addr, array_flip(['building_number', 'street', 'district', 'city']))) ?: null,
+                'city' => $addr['city'] ?? null, 'district' => $addr['district'] ?? null, 'postal_code' => $addr['postal_code'] ?? null, 'street' => trim(($addr['building_number'] ?? '').' '.($addr['street'] ?? '')) ?: null,
+                'phone' => $b->phone, 'map' => $own ? $b->directionsUrl() : $b->map_url,
+                'whatsapp' => $waLink($b),
+                'open' => $hours['on'] ? BranchMenu::openNow($b) : null, 'hours' => $hours['on'] ? BranchMenu::hoursText($b) : null, 'hours_raw' => $hours['on'] ? $hours : null,
+                'menu' => BranchMenu::enabled($b) ? $b->menuUrl() : null,
+                'lat' => $b->lat, 'lng' => $b->lng, 'store' => $b->id === (int) $first, 'kind' => $b->activity?->kind];
+        })->all();
     }
 
     /** فروع الصفحة العامة بإعدادها */
