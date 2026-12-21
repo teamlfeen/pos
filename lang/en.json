@@ -22144,5 +22144,11 @@
     "مثل: 7": "e.g. 7",
     "اختر الجلسة": "Choose a lounge",
     "اختر الغرفة": "Choose a room",
-    "القائمة المنظمة: وحدات معرّفة أعلاه بسعتها ومكانها، يختار منها الكاشير. والإدخال الحر: يكتب الكاشير الرقم أو الاسم بلا قائمة.": "Organized list: units defined above with their capacity and area, picked by the cashier. Free entry: the cashier types the number or name with no list."
+    "القائمة المنظمة: وحدات معرّفة أعلاه بسعتها ومكانها، يختار منها الكاشير. والإدخال الحر: يكتب الكاشير الرقم أو الاسم بلا قائمة.": "Organized list: units defined above with their capacity and area, picked by the cashier. Free entry: the cashier types the number or name with no list.",
+    "تذكرة التحضير": "Preparation ticket",
+    "تذكرة لكل قسم": "A ticket per station",
+    "تُقسم الطلبية تذكرة لكل قسم مطبخ، فتصل شاشة القسم وطابعته وحده.": "The order is split into a ticket per kitchen station, each reaching only its station's screen and printer.",
+    "تذكرة واحدة مجمّعة": "One combined ticket",
+    "تذكرة واحدة بكل الأصناف مرتبة تحت عناوين أقسامها، وتصل وجهة المطبخ العام (شاشته أو طابعته).": "One ticket with all items grouped under their station headings, sent to the main kitchen destination (its screen or printer).",
+    "مع «طباعة واحدة عند الكاشير» تُطبع دائمًا تذكرة واحدة مجمّعة بعناوين الأقسام.": "With «One print at the cashier» one combined ticket with station headings is always printed."
 }

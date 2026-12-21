@@ -20,6 +20,8 @@
     td { padding: 3px 0; vertical-align: top; font-size: 1.15em; }
     td.q { width: 3.2em; font-weight: 800; direction: ltr; text-align: right; white-space: nowrap; }
     .note { font-size: .85em; font-weight: 400; }
+    tr.sec td { padding: 6px 0 2px; }
+    tr.sec span { display: block; background: #000; color: #fff; font-weight: 800; padding: 1px 6px; border-radius: 3px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .void td { text-decoration: line-through; }
     .tag { display: inline-block; border: 1.5px solid #000; padding: 0 6px; border-radius: 4px; font-weight: 700; font-size: .8em; text-decoration: none; }
     .meta { display: flex; justify-content: space-between; gap: 6px; font-size: .9em; }
@@ -69,7 +71,13 @@
     @endif
     <hr>
     <table>
+        @php $sec = null; @endphp
         @foreach ($ticket->items as $i)
+            {{-- التذكرة المجمّعة (TAS-3704): عنوان القسم فوق أصنافه --}}
+            @if (array_key_exists('station', $i) && $i['station'] !== $sec)
+                @php $sec = $i['station']; @endphp
+                <tr class="sec"><td colspan="2"><span>{{ $sec !== '' ? $sec : __('المطبخ العام') }}</span></td></tr>
+            @endif
             <tr @class(['void' => ! empty($i['void'])])>
                 <td class="q">{{ $q($i['qty']) }} ×</td>
                 <td><b>{{ $i['name'] }}</b>@if (! empty($i['unit']) && ! in_array($i['unit'], ['حبة', 'pcs'], true)) <span class="note">({{ $i['unit'] }})</span>@endif

@@ -204,4 +204,43 @@ class KitchenFlowTest extends TestCase
         $this->actingAs($this->owner)->get(route('kitchen.index'))->assertOk()->assertSee('?? "off"', false);
         $this->actingAs($this->owner)->get(route('kitchen.feed', ['branch' => $this->register->branch_id]))->assertOk()->assertJsonCount(2, 'tickets');
     }
+
+    public function test_the_merchant_chooses_one_combined_ticket_with_station_headings_instead_of_a_ticket_per_station(): void
+    {
+        $b = $this->register->branch_id;
+        $this->actingAs($this->owner)->get(route('restaurant.stations.index'))->assertOk()->assertSee('تذكرة التحضير')
+            ->assertSee('name="ticket['.$b.']" value="split" class="mt-0.5 shrink-0" checked', false)->assertSee('تذكرة واحدة مجمّعة');
+        $this->actingAs($this->owner)->put(route('restaurant.stations.flow'), ['flow' => [$b => 'screen'], 'ticket' => [$b => 'mixed']])->assertSessionHasErrors('ticket.'.$b);
+        $this->actingAs($this->owner)->put(route('restaurant.stations.flow'), ['flow' => [$b => 'screen'], 'ticket' => [$b => 'combined']])->assertSessionHasNoErrors();
+        $this->assertSame('combined', Branch::find($b)->kitchen_ticket);
+
+        // الكاشير والنادل: تذكرة واحدة للمطبخ العام، وأصنافها بترتيب الأقسام تحت أسمائها
+        $this->cashierSend($this->items(2, 1))->assertCreated()->assertJsonCount(1, 'ticket_urls')->assertJsonCount(1, 'ticket_keys');
+        $t = $this->tickets()->sole();
+        $this->assertNull($t->kitchen_station_id);
+        $this->assertSame([['مشويات مشكلة', 'المشويات'], ['قهوة', 'المشروبات']], array_map(fn ($i) => [$i['name'], $i['station']], $t->items));
+        $this->waiterSend($this->items(1, 1))->assertCreated()->assertJsonCount(1, 'ticket_urls');
+        $this->assertSame(2, $this->tickets()->count());
+
+        // الطباعة والشاشة تعرضان عنوان كل قسم فوق أصنافه
+        $this->actingAs($this->owner)->get(route('restaurant.tickets.print', $t))->assertOk()
+            ->assertSeeInOrder(['<tr class="sec"><td colspan="2"><span>المشويات</span>', 'مشويات مشكلة', '<tr class="sec"><td colspan="2"><span>المشروبات</span>', 'قهوة'], false);
+        $this->actingAs($this->owner)->getJson(route('kitchen.feed', ['branch' => $b]))->assertOk()->assertJsonFragment(['name' => 'قهوة', 'station' => 'المشروبات']);
+
+        // قسم واحد في الإرسال: بلا عناوين
+        $order = RestaurantOrder::findOrFail($t->restaurant_order_id);
+        $this->cashierSend($this->items(3, 1), $order->fresh())->assertOk()->assertJsonCount(1, 'ticket_urls');
+        $this->assertArrayNotHasKey('station', $this->tickets()->latest('id')->first()->items[0]);
+
+        // والعودة إلى «تذكرة لكل قسم»
+        $this->actingAs($this->owner)->put(route('restaurant.stations.flow'), ['flow' => [$b => 'screen'], 'ticket' => [$b => 'split']])->assertSessionHasNoErrors();
+        $this->cashierSend($this->items(4, 2), $order->fresh())->assertOk()->assertJsonCount(2, 'ticket_urls');
+    }
+
+    public function test_single_print_always_combines_and_titles_the_sections(): void
+    {
+        $this->flow('single'); // خيار التذكرة معطّل في الصفحة فلا يُرسل
+        $this->cashierSend($this->items())->assertCreated()->assertJsonCount(1, 'ticket_urls');
+        $this->assertSame(['المشويات', 'المشروبات'], array_column($this->tickets()->sole()->items, 'station'));
+    }
 }

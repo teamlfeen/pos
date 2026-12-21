@@ -22,6 +22,10 @@
             'printer' => [__('إرسال مباشر لطابعة كل قسم'), __('يصل الطلب مباشرة من الكاشير والنادل والطاولات، ويطبعه جهاز كل قسم على طابعته (الطباعة التلقائية تعمل افتراضيًا).')],
             'screen' => [__('شاشة المطبخ'), __('يصل الطلب مباشرة إلى شاشة المطبخ وأقسامها، ويتابع المطبخ حالته من الشاشة. ويطبع الكاشير نسخة إن فعّل الطباعة على جهازه.')],
         ];
+        $tickets = [
+            'split' => [__('تذكرة لكل قسم'), __('تُقسم الطلبية تذكرة لكل قسم مطبخ، فتصل شاشة القسم وطابعته وحده.')],
+            'combined' => [__('تذكرة واحدة مجمّعة'), __('تذكرة واحدة بكل الأصناف مرتبة تحت عناوين أقسامها، وتصل وجهة المطبخ العام (شاشته أو طابعته).')],
+        ];
     @endphp
     @if ($branches->isNotEmpty())
     <form method="POST" action="{{ route('restaurant.stations.flow') }}" class="card mb-6 !p-4" id="kitchenFlow">
@@ -40,9 +44,33 @@
                         </label>
                     @endforeach
                 </div>
+                {{-- شكل تذكرة التحضير (TAS-3704) --}}
+                @php $mode = \App\Services\RestaurantOrders::ticketMode($b); @endphp
+                <div class="mt-3 text-sm font-semibold">{{ __('تذكرة التحضير') }}</div>
+                <div class="mt-2 grid gap-2 sm:grid-cols-2" data-ticket="{{ $b->id }}">
+                    @foreach ($tickets as $key => [$label, $hint])
+                        <label class="flex cursor-pointer gap-2.5 rounded-xl border border-slate-200 p-3 has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50 dark:border-slate-700 dark:has-[:checked]:border-slate-100 dark:has-[:checked]:ring-slate-100">
+                            <input type="radio" name="ticket[{{ $b->id }}]" value="{{ $key }}" class="mt-0.5 shrink-0" @checked($mode === $key)>
+                            <span class="min-w-0"><span class="block text-sm font-semibold">{{ $label }}</span><span class="mt-0.5 block text-xs leading-5 text-slate-500">{{ $hint }}</span></span>
+                        </label>
+                    @endforeach
+                </div>
+                <p class="mt-1.5 hidden text-xs text-slate-500" data-ticket-single="{{ $b->id }}">{{ __('مع «طباعة واحدة عند الكاشير» تُطبع دائمًا تذكرة واحدة مجمّعة بعناوين الأقسام.') }}</p>
             </fieldset>
         @endforeach
         <div class="mt-3 flex justify-end"><button class="btn btn-primary">{{ __('حفظ') }}</button></div>
+        <script>
+            // الطباعة الواحدة تعني تذكرة واحدة: خيار التذكرة لا يُختار معها
+            (() => {
+                const f = document.getElementById('kitchenFlow');
+                const sync = () => f.querySelectorAll('[data-ticket]').forEach(box => {
+                    const id = box.dataset.ticket, single = f.querySelector(`input[name="flow[${id}]"]:checked`)?.value === 'single';
+                    box.querySelectorAll('input').forEach(i => i.disabled = single);
+                    f.querySelector(`[data-ticket-single="${id}"]`).classList.toggle('hidden', ! single);
+                });
+                f.addEventListener('change', sync); sync();
+            })();
+        </script>
     </form>
     @endif
 

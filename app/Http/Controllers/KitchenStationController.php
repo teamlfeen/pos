@@ -35,9 +35,12 @@ class KitchenStationController extends Controller
     public function flow(Request $request): RedirectResponse
     {
         $branches = $this->restaurantBranches($request)->keyBy('id');
-        $data = $request->validate(['flow' => ['required', 'array'], 'flow.*' => ['required', Rule::in(RestaurantOrders::FLOWS)]]);
+        $data = $request->validate([
+            'flow' => ['required', 'array'], 'flow.*' => ['required', Rule::in(RestaurantOrders::FLOWS)],
+            'ticket' => ['nullable', 'array'], 'ticket.*' => ['required', Rule::in(RestaurantOrders::TICKETS)], // شكل تذكرة التحضير (TAS-3704)
+        ]);
         foreach ($data['flow'] as $id => $flow) {
-            $branches[(int) $id]?->update(['kitchen_flow' => $flow]);
+            $branches[(int) $id]?->update(['kitchen_flow' => $flow] + (isset($data['ticket'][$id]) ? ['kitchen_ticket' => $data['ticket'][$id]] : []));
         }
 
         return back()->with('status', __('حُفظت طريقة وصول الطلب إلى المطبخ.'));

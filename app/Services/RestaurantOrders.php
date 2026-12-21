@@ -54,6 +54,23 @@ class RestaurantOrders
         return in_array($branch->kitchen_flow, self::FLOWS, true) ? $branch->kitchen_flow : 'screen';
     }
 
+    /**
+     * شكل تذكرة التحضير لكل فرع (TAS-3704): split = تذكرة لكل قسم تصل شاشته وطابعته،
+     * combined = تذكرة واحدة مجمّعة بعناوين الأقسام تصل وجهة المطبخ العام.
+     */
+    public const TICKETS = ['split', 'combined'];
+
+    public static function ticketMode(Branch $branch): string
+    {
+        return in_array($branch->kitchen_ticket, self::TICKETS, true) ? $branch->kitchen_ticket : 'split';
+    }
+
+    /** تذكرة واحدة: باختيار التاجر، أو لأن الطباعة واحدة عند الكاشير */
+    public static function combinedTicket(Branch $branch): bool
+    {
+        return self::ticketMode($branch) === 'combined' || self::flow($branch) === 'single';
+    }
+
     /** الطباعة اليدوية والطباعة الواحدة: طلب النادل والضيف ينتظر أن يرسله الكاشير */
     public static function cashierSends(Branch $branch): bool
     {
@@ -691,6 +708,8 @@ class RestaurantOrders
     /**
      * تذاكر المطبخ: تذكرة لكل قسم حسب تصنيف الصنف (بترتيب الأقسام، والمطبخ العام أخيرًا)،
      * والتصنيف الجاهز (skip_kitchen) لا يصل المطبخ. بلا أقسام = تذكرة واحدة كما كانت.
+     * التذكرة المجمّعة (TAS-3704) والطباعة الواحدة: تذكرة واحدة للمطبخ العام، وأصنافها مرتبة بالأقسام وكل صنف يحمل اسم قسمه
+     * (station، والفارغ = المطبخ العام) ليُطبع عنوان القسم فوق أصنافه.
      *
      * @return list<KitchenTicket>
      */
@@ -702,19 +721,29 @@ class RestaurantOrders
         $route = Product::query()->whereIn('products.id', array_unique(array_column($lines, 'pid')))
             ->leftJoin('categories', 'categories.id', '=', 'products.category_id')
             ->leftJoin('kitchen_stations', fn ($j) => $j->on('kitchen_stations.id', '=', 'categories.kitchen_station_id')->where('kitchen_stations.is_active', true))
-            ->get(['products.id', 'products.sku', 'categories.skip_kitchen', 'kitchen_stations.id as station_id', 'kitchen_stations.sort as station_sort'])->keyBy('id');
-        $single = self::flow($order->branch) === 'single'; // طباعة واحدة: تذكرة واحدة بلا أقسام
+            ->get(['products.id', 'products.sku', 'categories.skip_kitchen', 'kitchen_stations.id as station_id', 'kitchen_stations.sort as station_sort', 'kitchen_stations.name as station_name'])->keyBy('id');
         $groups = [];
         foreach ($lines as $l) {
             $r = $route[$l['pid']] ?? null;
             if ($r?->skip_kitchen || $r?->sku === 'DELIVERY') { // رسوم التوصيل ليست صنفًا يُحضَّر
                 continue;
             }
-            $sid = ! $single && $r?->station_id ? (int) $r->station_id : 0;
+            $sid = $r?->station_id ? (int) $r->station_id : 0;
             $groups[$sid]['sort'] = $sid ? [0, (int) $r->station_sort, $sid] : [1, 0, 0];
+            $groups[$sid]['name'] = $sid ? (string) $r->station_name : '';
             $groups[$sid]['items'][] = array_diff_key($l, ['pid' => 1]);
         }
         uasort($groups, fn ($a, $b) => $a['sort'] <=> $b['sort']);
+        if ($groups && self::combinedTicket($order->branch)) {
+            $titled = count($groups) > 1; // قسم واحد: لا حاجة إلى عنوان
+            $items = [];
+            foreach ($groups as $g) {
+                foreach ($g['items'] as $i) {
+                    $items[] = $titled ? $i + ['station' => $g['name']] : $i;
+                }
+            }
+            $groups = [0 => ['items' => $items]];
+        }
         $seq = (int) $order->tickets()->max('seq') + 1; // رقم الإرسال: تذاكر الأقسام من الإرسال نفسه تحمل الرقم نفسه
         $tickets = [];
         foreach ($groups as $sid => $g) {
