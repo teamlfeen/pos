@@ -11,7 +11,7 @@
          حقل #party نفسه ينتقل إلى هنا، ويظهر في الأنواع التي لم يُخفه فيها التاجر من إعدادات الطاولات --}}
     <div id="rCust"></div>
     <div id="rDine" class="flex items-center gap-2">
-        <button type="button" id="rTableBtn" class="btn btn-ghost min-w-0 flex-1 justify-between !py-1.5" onclick="POS.tables()"><span class="truncate" id="rTableTxt">{{ __('اختر الطاولة') }}</span><svg class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+        <button type="button" id="rTableBtn" class="btn btn-ghost min-w-0 flex-1 justify-between !py-1.5" onclick="POS.tables()"><span class="truncate" id="rTableTxt">{{ $restaurant['pick'] }}</span><svg class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
         <label class="sr-only" for="rGuests">{{ __('عدد الأشخاص') }}</label>
         <input id="rGuests" type="number" min="1" max="500" inputmode="numeric" class="input w-24 !py-1.5 text-center tabular-nums" placeholder="{{ __('الأشخاص') }}" title="{{ __('عدد الأشخاص') }}">
     </div>

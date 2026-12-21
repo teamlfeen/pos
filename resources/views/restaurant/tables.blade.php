@@ -1,6 +1,10 @@
 @php
     $kinds = \App\Services\DiningLayout::KINDS;
     $shapes = \App\Services\DiningLayout::SHAPES;
+    // طريقة الجلوس (TAS-3703): وحدات الطرق المنظمة تُعرّف هنا، ولأكثر من طريقة يُختار نوع كل وحدة
+    $seating = \App\Services\Seating::config($branch);
+    $unitTypes = collect(\App\Services\Seating::listTypes($branch))->mapWithKeys(fn ($t) => [$t => \App\Services\Seating::unit($branch, $t)])->all();
+    $unitLabel = count($unitTypes) === 1 ? reset($unitTypes) : __('وحدة جلوس');
     // كل الأقسام للقوائم المنسدلة (القسم مجمّع تحت طابقه)
     $allSections = $floors->flatMap(fn ($f) => $f->sections->map(fn ($s) => ['id' => $s->id, 'floor' => $f->name, 'name' => $s->name, 'kind' => $s->kind]));
     $sectionOptions = fn () => $floors->map(fn ($f) => $f->sections->isEmpty() ? '' : '<optgroup label="'.e($f->label()).'">'.$f->sections->map(fn ($s) => '<option value="'.$s->id.'">'.e($s->label()).' — '.e(__($kinds[$s->kind] ?? '')).'</option>')->join('').'</optgroup>')->join('');
@@ -19,7 +23,7 @@
         @if ($branch && $branch->diningTables->where('is_active', true)->isNotEmpty())<a href="{{ route('restaurant.tables.qr', ['branch' => $branch->id]) }}" target="_blank" class="btn btn-ghost">{{ __('طباعة رموز QR') }}</a>@endif
         @if ($branch && $allSections->isNotEmpty())
             <button type="button" class="btn btn-ghost" onclick="openForm('dlg-bulk', {dining_section_id: @js($floor?->sections->first()?->id ?? $allSections->first()['id']), prefix: 'T', from: {{ $branch->diningTables->count() + 1 }}, to: {{ $branch->diningTables->count() + 10 }}, seats: 4, min_seats: 1})">{{ __('إنشاء جماعي') }}</button>
-            <button type="button" class="btn btn-primary" onclick="openForm('dlg-table', {dining_section_id: @js($floor?->sections->first()?->id ?? $allSections->first()['id']), seats: 4, min_seats: 1})">+ {{ __('طاولة') }}</button>
+            <button type="button" class="btn btn-primary" onclick="openForm('dlg-table', {dining_section_id: @js($floor?->sections->first()?->id ?? $allSections->first()['id']), seats: 4, min_seats: 1, unit_type: @js(array_key_first($unitTypes) ?: 'table')})">+ {{ $unitLabel }}</button>
         @endif
     </x-slot:actions>
 
@@ -81,13 +85,14 @@
                                         <div class="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
                                             <div class="min-w-0">
                                                 <div class="truncate font-bold">{{ $t->name }}</div>
+                                                @if (count($seating) > 1)<div class="text-xs font-semibold text-slate-600 dark:text-slate-300" data-unit="{{ $t->unit_type }}">{{ \App\Services\Seating::unit($branch, $t->unit_type) }}@unless (isset($unitTypes[$t->unit_type])) · {{ __('غير مفعّلة') }}@endunless</div>@endif
                                                 <div class="text-xs text-slate-500">{!! __('السعة :n', ['n' => '<bdi dir="ltr">'.e($cap).'</bdi>']) !!}@if ($t->shape) · {{ __($shapes[$t->shape] ?? '') }}@endif</div>
                                             </div>
                                             @if ($t->openOrder)<span class="badge badge-warn shrink-0">{{ __('مشغولة #:n', ['n' => $t->openOrder->number]) }}</span>@elseif (! $t->is_active)<span class="badge shrink-0">{{ __('موقوفة') }}</span>@endif
                                         </div>
                                         @if ($t->kind && $t->kind !== $sec->kind)<div class="mt-1.5"><span class="badge" title="{{ __('نوع الطاولة يختلف عن نوع القسم') }}">{{ __($kinds[$kind]) }}</span></div>@endif
                                         <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-100 pt-2 text-sm dark:border-slate-800">
-                                            <button type="button" class="text-slate-600 underline-offset-4 hover:underline dark:text-slate-300" onclick='openForm("dlg-table", {{ json_encode(['name' => $t->name, 'dining_section_id' => $t->dining_section_id, 'min_seats' => $t->min_seats, 'seats' => $t->seats, 'kind' => $t->kind, 'shape' => $t->shape, 'sort' => $t->sort, 'is_active' => $t->is_active ? '1' : '0']) }}, "{{ route('restaurant.tables.update', $t) }}")'>{{ __('تعديل') }}</button>
+                                            <button type="button" class="text-slate-600 underline-offset-4 hover:underline dark:text-slate-300" onclick='openForm("dlg-table", {{ json_encode(['name' => $t->name, 'dining_section_id' => $t->dining_section_id, 'min_seats' => $t->min_seats, 'seats' => $t->seats, 'kind' => $t->kind, 'shape' => $t->shape, 'unit_type' => $t->unit_type, 'sort' => $t->sort, 'is_active' => $t->is_active ? '1' : '0']) }}, "{{ route('restaurant.tables.update', $t) }}")'>{{ __('تعديل') }}</button>
                                             @if ($t->is_active)
                                                 <a href="{{ route('restaurant.tables.qr', ['branch' => $branch->id, 'table' => $t->id]) }}" target="_blank" class="font-semibold underline-offset-4 hover:underline">{{ __('رمز QR') }}</a>
                                             @endif
@@ -173,6 +178,9 @@
                 </div>
                 <p class="mt-2 text-xs text-slate-500">{{ __('حين يُخفى حقل العميل في الاستلام أو التوصيل يكتب الكاشير جوال العميل فقط.') }}</p>
             </form>
+            @if (in_array('dine_in', $posSvc, true))
+                @include('restaurant.partials.seating', ['branch' => $branch, 'seating' => $seating])
+            @endif
         @endunless
         {{-- وقت الدفع لكل نوع طلب: «قبل التحضير» = يُحفظ الطلب ولا يصل المطبخ حتى يُدفع --}}
         @php $payRules = \App\Models\RestaurantOrder::payRules($branch->establishment); @endphp
@@ -215,10 +223,11 @@
             <div><label class="label" for="'.$p.'-min">'.e(__('أقل عدد')).'</label><input id="'.$p.'-min" name="min_seats" type="number" min="1" max="100" class="input" dir="ltr"></div>
             <div><label class="label" for="'.$p.'-seats">'.e(__('أكثر عدد')).'</label><input id="'.$p.'-seats" name="seats" type="number" min="1" max="100" value="4" class="input" required dir="ltr"></div>
             <div><label class="label" for="'.$p.'-kind">'.e(__('النوع')).'</label><select id="'.$p.'-kind" name="kind" class="input"><option value="">'.e(__('نوع القسم')).'</option>'.collect($kinds)->map(fn ($l, $k) => '<option value="'.$k.'">'.e(__($l)).'</option>')->join('').'</select></div>
+            '.(count($unitTypes) > 1 ? '<div><label class="label" for="'.$p.'-unit">'.e(__('طريقة الجلوس')).'</label><select id="'.$p.'-unit" name="unit_type" class="input">'.collect($unitTypes)->map(fn ($l, $k) => '<option value="'.$k.'">'.e($l).'</option>')->join('').'</select></div>' : '<input type="hidden" name="unit_type" value="'.e(array_key_first($unitTypes) ?: 'table').'">').'
             <div><label class="label" for="'.$p.'-shape">'.e(__('الشكل (اختياري)')).'</label><select id="'.$p.'-shape" name="shape" class="input"><option value="">—</option>'.collect($shapes)->map(fn ($l, $k) => '<option value="'.$k.'">'.e(__($l)).'</option>')->join('').'</select></div>'; @endphp
 
-        <x-form-dialog id="dlg-table" :label="__('طاولة')" :action="route('restaurant.tables.store')">
-            <div><label class="label" for="t-name">{{ __('اسم الطاولة') }}</label><input id="t-name" name="name" class="input" required maxlength="50" placeholder="T1"></div>
+        <x-form-dialog id="dlg-table" :label="$unitLabel" :action="route('restaurant.tables.store')">
+            <div><label class="label" for="t-name">{{ __('الاسم أو الرقم') }}</label><input id="t-name" name="name" class="input" required maxlength="50" placeholder="T1"></div>
             <div><label class="label" for="t-section">{{ __('القسم') }}</label><select id="t-section" name="dining_section_id" class="input" required>{!! $sectionOptions() !!}</select></div>
             {!! $capacity('t') !!}
             <div data-edit-only class="hidden"><label class="label" for="t-sort">{{ __('الترتيب') }}</label><input id="t-sort" name="sort" type="number" min="0" class="input" dir="ltr"></div>

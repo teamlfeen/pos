@@ -67,6 +67,7 @@ use App\Services\ReleaseSlips;
 use App\Services\Reservations;
 use App\Services\RestaurantOrders;
 use App\Services\SaleService;
+use App\Services\Seating;
 use App\Services\StockService;
 use App\Services\StorePayments;
 use App\Services\Tax;
@@ -319,6 +320,10 @@ class PosController extends Controller
                 'flow' => RestaurantOrders::flow($register->branch), // طريقة وصول الطلب إلى المطبخ (TAS-2969)
                 'dining' => $dining = DiningLayout::hasDining($register->branch), // فيه صالة: الطاولات ومخططها (TAS-3616)
                 'tables' => $dining && $user->can('settings') ? route('restaurant.tables.index', ['branch' => $register->branch_id]) : null,
+                // طريقة الجلوس في «محلي» (TAS-3703): الطرق المفعّلة بأسمائها، وزر الاختيار بتسميتها
+                'seating' => $dining ? Seating::payload($register->branch) : [],
+                'pick' => Seating::pickLabel($register->branch),
+                'pickHint' => __('اختر :unit الطلب، ثم اضغط «إرسال للمطبخ» مرة أخرى.', ['unit' => count(Seating::config($register->branch)) > 1 ? __('مكان') : Seating::unit($register->branch, array_key_first(Seating::config($register->branch)))]),
             ] : null,
         ]);
     }
@@ -336,7 +341,7 @@ class PosController extends Controller
     }
 
     /** حسابات طرق الدفع بالتحويل (البنوك والمحافظ وتابي وتمارا وتطبيقات التوصيل) لنافذة الدفع في الموقع والتطبيق، بلا حسابات مدفوعات المتجر الآلية */
-    public static function payAccounts(\App\Models\User $user): \Illuminate\Support\Collection
+    public static function payAccounts(User $user): Collection
     {
         return FinancialAccount::where('establishment_id', $user->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)
             ->where(fn ($q) => $q->whereNull('system_key')->orWhereNotIn('system_key', StorePayments::SYSTEM_ACCOUNTS))->orderBy('name')->get(['id', 'name', 'type', 'bank_name', 'requirements'])
@@ -1296,6 +1301,7 @@ class PosController extends Controller
             'restaurant.split' => ['nullable', 'boolean'],
             'restaurant.service' => ['required_with:restaurant', Rule::in(array_keys(RestaurantOrder::SERVICES))],
             'restaurant.table_id' => ['nullable', 'integer'],
+            'restaurant.seat_type' => ['nullable', 'string', 'max:8'], 'restaurant.seat_label' => ['nullable', 'string', 'max:50'],
             'restaurant.guests' => ['nullable', 'integer', 'min:1', 'max:500'],
             'restaurant.delivery' => ['nullable', 'array'],
             'restaurant.delivery.name' => ['nullable', 'string', 'max:120'],

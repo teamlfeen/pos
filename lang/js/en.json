@@ -1896,5 +1896,8 @@
     "للعميل طلب مسبق وصل: :n. اختر «استلام الطلب المسبق» في نافذة الدفع.": "This customer has an arrived pre-order: :n. Choose “Collect pre-order” in the payment dialog.",
     "أُضيف الطلب المسبق :n إلى السلة، ويُخصم عربونه عند الدفع.": "Pre-order :n was added to the cart; its deposit is deducted at payment.",
     "جوال العميل (مطلوب للاستلام)": "Customer mobile (required for pickup)",
-    "ابحث عن العميل أو أضفه": "Find or add the customer"
+    "ابحث عن العميل أو أضفه": "Find or add the customer",
+    "اختر المكان": "Choose a place",
+    "طريقة الجلوس": "Seating type",
+    "رمز الطاولة لا يخص هذا الفرع أو أُوقف.": "This table code is not from this branch or was turned off."
 }

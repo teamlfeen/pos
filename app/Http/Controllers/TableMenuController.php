@@ -15,6 +15,7 @@ use App\Services\MenuOrdering;
 use App\Services\MenuPayments;
 use App\Services\MenuSlug;
 use App\Services\RestaurantOrders;
+use App\Services\Seating;
 use App\Services\StoreCustomers;
 use App\Services\TableRequests;
 use App\Support\Barcode;
@@ -411,6 +412,8 @@ class TableMenuController extends Controller
         self::locale(request());
         $table = DiningTable::with('branch.establishment', 'branch.activity', 'floor', 'section')->where(['qr_token' => $token, 'is_active' => true])->firstOrFail();
         abort_unless(RestaurantOrders::branchOn($table->branch), 404);
+        // رمز الوحدة يعمل ما دامت طريقتها مفعّلة بقائمة منظمة ورمزها غير موقوف (TAS-3703)
+        abort_unless(in_array($table->unit_type, Seating::listTypes($table->branch), true) && Seating::qr($table->branch, $table->unit_type), 404);
 
         return $table;
     }

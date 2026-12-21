@@ -363,7 +363,7 @@ class RestaurantOrders
     private function stamp(Invoice $invoice, RestaurantOrder $order, bool $part = false): void
     {
         $invoice->forceFill(['restaurant_order_id' => $order->id, 'meta' => array_merge($invoice->meta ?? [], ['restaurant' => array_filter([
-            'order_id' => $order->id, 'number' => $order->number, 'service' => $order->service, 'table' => $order->diningTable?->name, 'guests' => $order->guests,
+            'order_id' => $order->id, 'number' => $order->number, 'service' => $order->service, 'table' => $order->seatName(), 'seat_type' => $order->seat_type, 'guests' => $order->guests,
             'delivery' => $order->contact(), 'part' => $part ?: null,
         ], fn ($v) => $v !== null)])])->save();
     }
@@ -520,8 +520,24 @@ class RestaurantOrders
                 throw ValidationException::withMessages(['table_id' => __('«:table» مشغولة بالطلب رقم :n. افتحه من «الطاولات» أو اختر طاولة أخرى.', ['table' => $table->name, 'n' => $busy])]);
             }
         }
+        // طريقة الجلوس (TAS-3703): الوحدة المنظمة من طريقة مفعّلة، والطريقة الحرة يكتب الكاشير رقمها أو اسمها
+        $branch = $register->branch;
+        $seatType = null;
+        $seatLabel = null;
+        if ($tableId) {
+            $seatType = $table->unit_type ?: 'table';
+            if (! in_array($seatType, Seating::listTypes($branch), true) && $tableId !== $order->dining_table_id) {
+                throw ValidationException::withMessages(['table_id' => __('«:unit» غير متاحة في هذا الفرع.', ['unit' => Seating::plural($seatType)])]);
+            }
+        } elseif ($service === 'dine_in' && trim((string) ($data['seat_label'] ?? '')) !== '') {
+            $seatType = $data['seat_type'] ?? null;
+            if (! Seating::isFree($branch, $seatType) && ! ($seatType === $order->seat_type && $order->seat_label)) {
+                throw ValidationException::withMessages(['seat_label' => __('اختر :unit من القائمة.', ['unit' => Seating::unit($branch, $seatType)])]);
+            }
+            $seatLabel = mb_substr(trim((string) $data['seat_label']), 0, 50);
+        }
         $order->fill([
-            'service' => $service, 'dining_table_id' => $tableId,
+            'service' => $service, 'dining_table_id' => $tableId, 'seat_type' => $seatType, 'seat_label' => $seatLabel,
             'guests' => $service === 'dine_in' && ! empty($data['guests']) ? (int) $data['guests'] : null,
             'party_id' => $data['party_id'] ?? $order->party_id,
             'notes' => array_key_exists('notes', $data) ? ($data['notes'] ?: null) : $order->notes,

@@ -86,10 +86,11 @@ class DiningLayout
             'dining_floor_id' => $section->dining_floor_id, 'dining_section_id' => $section->id];
     }
 
-    /** الطاولات الفعّالة في فرع بمكانها، مرتبة بالطابق ثم القسم ثم الطاولة */
+    /** الطاولات الفعّالة في فرع بمكانها، مرتبة بالطابق ثم القسم ثم الطاولة (والجلسات والغرف معها، كل وحدة بنوعها) */
     public static function tables(Branch $branch): Collection
     {
         return DiningTable::with('floor', 'section')->where(['dining_tables.branch_id' => $branch->id, 'dining_tables.is_active' => true])
+            ->whereIn('dining_tables.unit_type', Seating::listTypes($branch)) // وحدات الطرق المنظمة المفعّلة فقط (TAS-3703)
             ->leftJoin('dining_floors as df', 'df.id', '=', 'dining_tables.dining_floor_id')
             ->leftJoin('dining_sections as ds', 'ds.id', '=', 'dining_tables.dining_section_id')
             ->where(fn ($q) => $q->whereNull('df.id')->orWhere('df.is_active', true))
@@ -101,7 +102,7 @@ class DiningLayout
     /** بيانات الطاولة لنقطة البيع وتطبيق النادل والمنيو */
     public static function payload(DiningTable $t): array
     {
-        return ['id' => $t->id, 'name' => $t->name, 'area' => $t->section?->label(), 'seats' => (int) $t->seats, 'min_seats' => $t->min_seats ? (int) $t->min_seats : null,
+        return ['id' => $t->id, 'name' => $t->name, 'unit_type' => $t->unit_type ?: 'table', 'unit' => Seating::unit($t->branch, $t->unit_type), 'area' => $t->section?->label(), 'seats' => (int) $t->seats, 'min_seats' => $t->min_seats ? (int) $t->min_seats : null,
             'kind' => $t->effectiveKind(), 'shape' => $t->shape,
             'floor_id' => $t->dining_floor_id, 'floor' => $t->floor?->label(), 'section_id' => $t->dining_section_id, 'section' => $t->section?->label(), 'section_kind' => $t->section?->kind ?: 'mixed'];
     }

@@ -10,6 +10,7 @@ use App\Http\Controllers\Admin;
 use App\Http\Controllers\AiAssistantController;
 use App\Http\Controllers\ApiAppController;
 use App\Http\Controllers\ApiKeyController;
+use App\Http\Controllers\AppDownloadController;
 use App\Http\Controllers\AppearanceController;
 use App\Http\Controllers\AppManifestController;
 use App\Http\Controllers\AppointmentController;
@@ -37,7 +38,6 @@ use App\Http\Controllers\CourierShipmentController;
 use App\Http\Controllers\CustomerAccountController;
 use App\Http\Controllers\CustomerGroupController;
 use App\Http\Controllers\CustomerJoinController;
-use App\Http\Controllers\AppDownloadController;
 use App\Http\Controllers\CustomerScreenController;
 use App\Http\Controllers\CustomerScreenDesignController;
 use App\Http\Controllers\CustomFieldController;
@@ -2038,6 +2038,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/menu-qr', 'renewMenuQr')->name('menu-qr.renew');
             Route::post('/pay-rules', 'payRules')->name('pay-rules');
             Route::post('/pos-services', 'posServices')->name('pos-services');
+            Route::post('/pos-seating', 'posSeating')->name('pos-seating');
         });
         // صفحة الفروع العامة (TAS-3204): النشر والرابط والفروع الظاهرة وحسابات التواصل وساعات الدوام
         Route::middleware('can:settings')->controller(BranchesPageSettingsController::class)->prefix('branches-page')->name('branches-page-settings.')->group(function () {

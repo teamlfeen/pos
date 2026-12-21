@@ -8,6 +8,7 @@ use App\Models\DiningSection;
 use App\Models\DiningTable;
 use App\Models\RestaurantOrder;
 use App\Services\DiningLayout;
+use App\Services\Seating;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -201,18 +202,19 @@ class DiningLayoutController extends Controller
             'seats' => ['required', 'integer', 'min:1', 'max:100'],
             'kind' => ['nullable', Rule::in(array_keys(DiningLayout::KINDS))],
             'shape' => ['nullable', Rule::in(array_keys(DiningLayout::SHAPES))],
+            'unit_type' => ['nullable', Rule::in(array_keys(Seating::TYPES))], // طاولة أو جلسة أو غرفة (TAS-3703)
         ];
     }
 
     private function names(): array
     {
-        return ['dining_section_id' => __('القسم'), 'min_seats' => __('أقل عدد'), 'seats' => __('أكثر عدد'), 'kind' => __('النوع'), 'shape' => __('الشكل')];
+        return ['dining_section_id' => __('القسم'), 'min_seats' => __('أقل عدد'), 'seats' => __('أكثر عدد'), 'kind' => __('النوع'), 'shape' => __('الشكل'), 'unit_type' => __('طريقة الجلوس')];
     }
 
     /** النوع الفارغ = يُورث من القسم */
     private function tableAttrs(array $data): array
     {
-        return collect($data)->only('name', 'seats')->all() + ['min_seats' => $data['min_seats'] ?? null, 'kind' => $data['kind'] ?? null, 'shape' => $data['shape'] ?? null];
+        return collect($data)->only('name', 'seats')->all() + ['unit_type' => $data['unit_type'] ?? 'table', 'min_seats' => $data['min_seats'] ?? null, 'kind' => $data['kind'] ?? null, 'shape' => $data['shape'] ?? null];
     }
 
     private function branch(Request $request, int $id): Branch

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
 use App\Services\MenuOrdering;
+use App\Services\Seating;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -124,7 +125,20 @@ class RestaurantOrder extends Model
     /** «طاولة 3» أو «سفري» — للعرض في الشاشات والطباعة */
     public function place(): string
     {
-        return $this->service === 'dine_in' && $this->diningTable ? $this->diningTable->name : $this->serviceLabel();
+        return $this->seatName() ?? $this->serviceLabel();
+    }
+
+    /** مكان الطلب المحلي (TAS-3703): اسم الوحدة المنظمة، أو الإدخال الحر باسم طريقته («جلسة 4»)، وإلا null */
+    public function seatName(): ?string
+    {
+        if ($this->service !== 'dine_in') {
+            return null;
+        }
+        if ($this->diningTable) {
+            return $this->diningTable->name;
+        }
+
+        return $this->seat_label ? Seating::freeName($this->branch, $this->seat_type, $this->seat_label) : null;
     }
 
     /** سطر الزبون المقروء: الاسم — الجوال — العنوان (التوصيل) أو وقت الاستلام */

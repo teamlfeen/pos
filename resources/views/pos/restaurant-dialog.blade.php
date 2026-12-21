@@ -18,6 +18,14 @@
         </div>
         @if ($restaurant['dining'])
             {{-- مخطط الطاولات (TAS-3616): تبويب لكل طابق، وتصفية بالنوع، والطاولات مجمّعة حسب القسم --}}
+            {{-- طرق الجلوس بالإدخال الحر (TAS-3703): يكتب الكاشير رقم الطاولة أو الجلسة أو الغرفة بلا قائمة --}}
+            @foreach (collect($restaurant['seating'])->where('mode', 'free') as $fs)
+                <form data-rfree="{{ $fs['key'] }}" class="mb-3 flex flex-wrap items-end gap-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                    <div class="min-w-0 flex-1 basis-48"><label class="label" for="rFree-{{ $fs['key'] }}">{{ $fs['unit'] }}: {{ __('الرقم أو الاسم') }}</label>
+                        <input id="rFree-{{ $fs['key'] }}" name="label" class="input" maxlength="50" autocomplete="off" placeholder="{{ __('مثل: 7') }}"></div>
+                    <button class="btn btn-primary">{{ __('اختيار') }}</button>
+                </form>
+            @endforeach
             <div id="rFloorBar" class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2"></div>
             <div id="rTables"></div>
         @endif

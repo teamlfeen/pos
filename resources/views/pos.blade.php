@@ -3848,6 +3848,7 @@
             // Alt+Enter = ملء الشاشة (معالج الاختصارات)، لا إدخال ولا دفع (TAS-2908)
             if (e.key !== 'Enter' || e.altKey) return;
             e.preventDefault(); e.target.placeholder = SCAN_PH;
+            if (RST?.scanSeat(e.target.value.trim())) { e.target.value = ''; return renderHits(); } // رمز QR طاولة (TAS-3703)
             let v = e.target.value.trim().replace(/[٠-٩]/g, d => d.charCodeAt(0) - 1632).replace('٫', '.'), times = 1;
             // رقم بخانة أو خانتين = كمية دائمًا (حتى لو طابق رقم صنف)، والأطول كمية إذا لم يكن رمز صنف
             const isQty = x => SHORT_QTY.test(x) || (/^\d{1,5}(?:[.,]\d{1,3})?$/.test(x) && !codeHit(x));

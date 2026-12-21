@@ -19,6 +19,7 @@ use App\Services\MenuPayments;
 use App\Services\Modifiers;
 use App\Services\RestaurantOrders;
 use App\Services\SaleService;
+use App\Services\Seating;
 use App\Services\TableRequests;
 use App\Support\Barcode;
 use App\Support\InvoiceTerms;
@@ -45,7 +46,9 @@ class RestaurantController extends Controller
         return response()->json([
             // الطابق والقسم والسعة والنوع لمخطط الطاولات (TAS-3616)، والفرع السحابي بلا صالة فبلا طاولات
             'tables' => (DiningLayout::hasDining($register->branch) ? DiningLayout::tables($register->branch) : collect())
-                ->map(fn ($t) => DiningLayout::payload($t) + ['order_id' => ($o = $orders->firstWhere('dining_table_id', $t->id))?->id, 'order_key' => $o?->public_id])->values(),
+                ->map(fn ($t) => DiningLayout::payload($t) + ['order_id' => ($o = $orders->firstWhere('dining_table_id', $t->id))?->id, 'order_key' => $o?->public_id,
+                    'qr' => Seating::qr($register->branch, $t->unit_type) ? $t->qr_token : null])->values(), // المسح في نقطة البيع يختار الوحدة (TAS-3703)
+            'seating' => DiningLayout::hasDining($register->branch) ? Seating::payload($register->branch) : [],
             'orders' => $orders->map(fn ($o) => self::payload($o)),
             'sold_out' => SoldOutItem::ids($register->branch_id),
             // طلبات الضيوف من رمز QR الطاولة بانتظار التأكيد، والاستدعاءات
@@ -122,7 +125,9 @@ class RestaurantController extends Controller
         if ($request->boolean('menu')) {
             $cards = collect([['name' => __('قائمة الطعام'), 'area' => $branch->name, 'qr' => Barcode::qrDataUri($branch->menuUrl(), 320, true), 'hint' => __('امسح الرمز لعرض القائمة'), 'small' => __('الأسعار والإضافات والأصناف المتاحة اليوم')]]);
         } else {
-            $tables = DiningLayout::tables($branch)->when($request->integer('table'), fn ($c, $id) => $c->where('id', $id))->values();
+            // الطريقة التي أوقف التاجر رمزها (TAS-3703) لا تُطبع بطاقاتها
+            $tables = DiningLayout::tables($branch)->when($request->integer('table'), fn ($c, $id) => $c->where('id', $id))
+                ->filter(fn ($t) => Seating::qr($branch, $t->unit_type))->values();
             abort_if($tables->isEmpty(), 404);
             $hint = TableRequests::ordering($branch) ? __('امسح الرمز لتطلب من القائمة') : __('امسح الرمز لعرض القائمة');
             $cards = $tables->map(fn ($t) => ['table' => true, 'name' => $t->name, 'area' => $t->place(), 'qr' => Barcode::qrDataUri($t->menuUrl(), 320, true), 'hint' => $hint, 'small' => __('وتستدعي النادل أو تطلب الحساب من جوالك')]);
@@ -159,6 +164,25 @@ class RestaurantController extends Controller
         $est->save();
 
         return back()->with('status', __('حُفظ وقت الدفع لكل نوع طلب.'));
+    }
+
+    /** طريقة الجلوس في «محلي» (TAS-3703): طاولات أو جلسات أو غرف، ولكل طريقة قائمة منظمة أو إدخال حر، واسمها، ورمز QR */
+    public function posSeating(Request $request): RedirectResponse
+    {
+        $types = array_keys(Seating::TYPES);
+        $data = $request->validate([
+            'branch_id' => ['required', 'integer'],
+            'types' => ['required', 'array', 'min:1'], 'types.*' => ['string', Rule::in($types)],
+            'mode' => ['nullable', 'array'], 'mode.*' => [Rule::in(array_keys(Seating::MODES))],
+            'qr' => ['nullable', 'array'],
+            'name' => ['nullable', 'array'], 'name.*' => ['nullable', 'string', 'max:30'],
+            'name_en' => ['nullable', 'array'], 'name_en.*' => ['nullable', 'string', 'max:30'],
+        ], ['types.required' => __('اختر طريقة جلوس واحدة على الأقل.'), 'types.min' => __('اختر طريقة جلوس واحدة على الأقل.')], ['name.*' => __('الاسم'), 'name_en.*' => __('الاسم بالإنجليزية')]);
+        $branch = $this->branch($request, (int) $data['branch_id']);
+        abort_if($branch->isCloud(), 422);
+        $branch->forceFill(['pos_seating' => Seating::normalize($data['types'], $data['mode'] ?? [], $data['qr'] ?? [], $data['name'] ?? [], $data['name_en'] ?? [])])->save();
+
+        return back()->withFragment('posSeating')->with('status', __('حُفظت طريقة الجلوس لفرع «:name».', ['name' => $branch->name]));
     }
 
     /** أنواع الطلب التي يقدّمها الفرع في نقطة البيع (TAS-3699): نوع واحد على الأقل، ونوع واحد = بلا شريط أنواع، وحقل العميل لكل نوع */
@@ -291,7 +315,7 @@ class RestaurantController extends Controller
     {
         return [
             'id' => $o->id, 'key' => $o->public_id, 'number' => $o->number, 'service' => $o->service, 'service_label' => $o->serviceLabel(), 'place' => $o->place(),
-            'table_id' => $o->dining_table_id, 'guests' => $o->guests, 'party_id' => $o->party_id, 'party' => $o->party?->name,
+            'table_id' => $o->dining_table_id, 'seat_type' => $o->seat_type, 'seat_label' => $o->seat_label, 'guests' => $o->guests, 'party_id' => $o->party_id, 'party' => $o->party?->name,
             'delivery' => $o->contact(),
             'notes' => $o->notes, 'items' => $o->items, 'held' => (bool) $o->held,
             // المجدول من المنيو: محجوز حتى وقت تحضيره، ويظهر بموعده
@@ -350,6 +374,7 @@ class RestaurantController extends Controller
             'cash_register_id' => ['required', 'integer'],
             'service' => ['required', Rule::in(array_keys(RestaurantOrder::SERVICES))],
             'table_id' => ['nullable', 'integer'],
+            'seat_type' => ['nullable', 'string', 'max:8'], 'seat_label' => ['nullable', 'string', 'max:50'],
             'guests' => ['nullable', 'integer', 'min:1', 'max:500'],
             'party_id' => ['nullable', 'integer'],
             'notes' => ['nullable', 'string', 'max:500'],
