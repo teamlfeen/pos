@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\QuotationController;
 use App\Http\Controllers\Api\RestaurantController;
 use App\Http\Controllers\Api\TransferRequestController;
 use App\Http\Controllers\Api\WorkOrderController;
+use App\Http\Controllers\CustomerScreenController;
 use App\Http\Controllers\DeliveryWebhookController;
 use App\Http\Controllers\DesktopController;
 use App\Http\Controllers\PaymentAttachmentController;
@@ -222,6 +223,12 @@ Route::prefix('v1')->group(function () {
         Route::get('/registers/{register}/session', [PosController::class, 'session'])->whereNumber('register');
         Route::post('/registers/{register}/session', [PosController::class, 'open'])->whereNumber('register');
         Route::post('/sessions/{session}/close', [PosController::class, 'close'])->where('session', '[a-z0-9]{20}');
+        // «الأجهزة والربط» (TAS-3715): فحص الصندوق ووارديته وأجهزة الشبكة والمطبخ وشاشات العميل، وربط شاشة العميل بكودها وإرسال السلة إليها
+        Route::get('/pos/diagnostics', [PosController::class, 'diagnostics'])->middleware('throttle:60,1');
+        Route::get('/pos/screens', [CustomerScreenController::class, 'index']);
+        Route::post('/pos/screens/claim', [CustomerScreenController::class, 'claim'])->middleware('throttle:20,1');
+        Route::delete('/pos/screens/{pairing}', [CustomerScreenController::class, 'destroy']);
+        Route::post('/pos/screens-push', [CustomerScreenController::class, 'push'])->middleware('throttle:240,1');
 
         Route::get('/attendance', [AttendanceController::class, 'show']);
         Route::post('/attendance/{action}', [AttendanceController::class, 'punch'])->where('action', 'check-in|check-out');

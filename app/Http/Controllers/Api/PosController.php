@@ -13,6 +13,7 @@ use App\Models\PayRequest;
 use App\Models\Printer;
 use App\Models\Promotion;
 use App\Models\RegisterSession;
+use App\Services\PosDiagnostics;
 use App\Services\PosPayLinks;
 use App\Services\Promotions;
 use App\Services\RegisterSessionService;
@@ -144,6 +145,18 @@ class PosController extends Controller
             'id' => $p->id, 'name' => $p->name, 'host' => $p->host, 'port' => $p->port ?: 9100,
             'paper' => $p->paper, 'branch' => $p->branch?->name,
         ])->values()]);
+    }
+
+    /**
+     * «الأجهزة والربط» في تطبيق الموظف (TAS-3715): ما يعرفه الخادم عن الصندوق (الوردية، وأجهزة الشبكة، والمطبخ، وشاشات العميل)،
+     * ووقت الخادم ليقيس الجهاز سرعة الرد. الطابعة والمزامنة والشاشة الثانية يفحصها الجهاز نفسه
+     */
+    public function diagnostics(Request $request, PosDiagnostics $diagnostics): JsonResponse
+    {
+        $data = $request->validate(['register' => ['required', 'integer']]);
+        $register = CashRegister::forUser($request->user())->findOrFail($data['register']);
+
+        return response()->json(['data' => $diagnostics->for($register, $request->user()) + ['server_time' => now()->toIso8601String()]]);
     }
 
     /** وردية الصندوق المفتوحة وملخصها (النقد المتوقع والمبيعات والمرتجعات)، أو null إن كان مغلقًا */
