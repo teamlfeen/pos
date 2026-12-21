@@ -49,7 +49,7 @@ class SalesPolicy
     ];
 
     /**
-     * @return array{discount_cap: ?float, returns: array{enabled: bool, days: ?int, exchange_days: ?int, conditions: ?string, print: bool, bnpl_refund: string}, rounding: array{fraction: bool}, warranty: array{claim_term: string}, pos: array{credit: bool, bnpl: bool, customer_prompt: string, customer_prompt_min: ?float}, store: array{show: bool, shipping: ?string, warranty: ?string, privacy: ?string}}
+     * @return array{discount_cap: ?float, discounts: array{line: bool, invoice: bool, codes: bool}, returns: array{enabled: bool, days: ?int, exchange_days: ?int, conditions: ?string, print: bool, bnpl_refund: string}, rounding: array{fraction: bool}, warranty: array{claim_term: string}, pos: array{credit: bool, bnpl: bool, customer_prompt: string, customer_prompt_min: ?float}, store: array{show: bool, shipping: ?string, warranty: ?string, privacy: ?string}}
      */
     public static function for(?Establishment $est, bool $raw = false): array
     {
@@ -59,6 +59,8 @@ class SalesPolicy
 
         $out = [
             'discount_cap' => isset($p['discount_cap']) && $p['discount_cap'] !== '' ? (float) $p['discount_cap'] : null,
+            // أزرار الخصم في نقطة البيع (TAS-3702): ظاهرة افتراضيًا، وتبقى صلاحية «الخصم» وحد الدور فوقها
+            'discounts' => ['line' => (bool) ($p['discounts']['line'] ?? true), 'invoice' => (bool) ($p['discounts']['invoice'] ?? true), 'codes' => (bool) ($p['discounts']['codes'] ?? true)],
             'returns' => [
                 'enabled' => (bool) ($p['returns']['enabled'] ?? true),
                 'days' => $int($p['returns']['days'] ?? null),

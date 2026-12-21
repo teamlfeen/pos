@@ -519,7 +519,7 @@
                 note: '<svg viewBox="0 0 20 20" fill="currentColor" class="size-3 shrink-0" aria-hidden="true"><path d="M13.6 2.6a2 2 0 0 1 2.8 2.8l-8.7 8.7-3.6.9.9-3.6 8.6-8.8ZM3 16.5h14v1.5H3z"/></svg>',
                 more: '<svg viewBox="0 0 20 20" fill="currentColor" class="size-4" aria-hidden="true"><circle cx="10" cy="4" r="1.6"/><circle cx="10" cy="10" r="1.6"/><circle cx="10" cy="16" r="1.6"/></svg>',
             };
-            const canDisc = l => !l.locked && !nodOf(l);
+            const canDisc = l => DISC.line && !l.locked && !nodOf(l); // خصم السطر يخفيه التاجر من سياسات البيع (TAS-3702)
             const hasMods = l => !!products.find(p => p.id === l.id)?.mods?.length;
             function sentTag(l) {
                 const s = sentOf()[keyOf(l)] || 0, q = +l.qty || 0;

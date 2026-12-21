@@ -12,7 +12,11 @@ class Promotion extends Model
 {
     use HasPublicId;
 
-    public const TYPES = ['percent' => 'خصم نسبة %', 'amount' => 'خصم مبلغ لكل وحدة', 'fixed_price' => 'سعر خاص للوحدة', 'bxgy' => 'اشترِ X واحصل على Y'];
+    public const TYPES = ['percent' => 'خصم نسبة %', 'amount' => 'خصم مبلغ لكل وحدة', 'fixed_price' => 'سعر خاص للوحدة', 'bxgy' => 'اشترِ X واحصل على Y',
+        'order_percent' => 'خصم نسبة % على الفاتورة', 'order_amount' => 'خصم مبلغ على الفاتورة'];
+
+    /** خصم الفاتورة كاملة (TAS-3702): بكود فقط، ويتوزع على الأصناف المشمولة بنسبة قيمتها، بحد أدنى للفاتورة وسقف للنسبة */
+    public const ORDER_TYPES = ['order_percent', 'order_amount'];
 
     public const SCOPES = ['all' => 'كل الأصناف', 'categories' => 'تصنيفات محددة', 'products' => 'أصناف محددة'];
 
@@ -23,7 +27,7 @@ class Promotion extends Model
     protected function casts(): array
     {
         return [
-            'value' => 'float', 'max_uses' => 'integer', 'uses_count' => 'integer', 'get_percent' => 'float', 'min_qty' => 'float', 'is_active' => 'boolean',
+            'value' => 'float', 'max_uses' => 'integer', 'uses_count' => 'integer', 'get_percent' => 'float', 'min_qty' => 'float', 'min_total' => 'float', 'max_discount' => 'float', 'is_active' => 'boolean',
             'product_ids' => 'array', 'category_ids' => 'array', 'branch_ids' => 'array', 'weekdays' => 'array',
             'starts_at' => 'datetime', 'ends_at' => 'datetime',
         ];
@@ -95,6 +99,42 @@ class Promotion extends Model
         };
     }
 
+    public function isOrder(): bool
+    {
+        return in_array($this->type, self::ORDER_TYPES, true);
+    }
+
+    /**
+     * خصم الفاتورة موزعًا على أساس كل سطر مشمول (قيمته بعد خصمه، بأساس سعر البيع): النسبة من كل سطر،
+     * والمبلغ (أو سقف النسبة) يتوزع بنسبة الأساس والفرق من التقريب على أكبر سطر. نفس الحساب في نقطة البيع (JS).
+     * أقل من الحد الأدنى = بلا خصم.
+     *
+     * @param  array<int|string, float>  $bases
+     * @return array<int|string, float>
+     */
+    public function orderShares(array $bases): array
+    {
+        $bases = array_filter($bases, fn ($b) => $b > 0);
+        $total = round(array_sum($bases), 2);
+        if (! $bases || ! $this->isOrder() || ($this->min_total && $total + 0.004 < $this->min_total)) {
+            return [];
+        }
+        if ($this->type === 'order_percent') {
+            $shares = array_map(fn ($b) => round($b * min(100, $this->value) / 100, 2), $bases);
+            if (! $this->max_discount || array_sum($shares) <= $this->max_discount + 0.004) {
+                return $shares;
+            }
+            $amount = $this->max_discount;
+        } else {
+            $amount = min($this->value, $total);
+        }
+        $shares = array_map(fn ($b) => min($b, round($amount * $b / $total, 2)), $bases);
+        $big = array_search(max($bases), $bases, true);
+        $shares[$big] = round(max(0, min($bases[$big], $shares[$big] + round($amount, 2) - round(array_sum($shares), 2))), 2);
+
+        return $shares;
+    }
+
     /** خصم السطر: الكمية بالوحدة الأساسية وسعر الوحدة الأساسية، ولا يتجاوز قيمة السطر */
     public function discountFor(float $baseQty, float $basePrice, float $gross): float
     {
@@ -123,9 +163,12 @@ class Promotion extends Model
             'percent' => __('خصم :value%', ['value' => $n($this->value)]),
             'amount' => __('خصم :value ر.س للوحدة', ['value' => $n($this->value)]),
             'fixed_price' => __('السعر :value ر.س للوحدة', ['value' => $n($this->value)]),
+            'order_percent' => __('خصم :value% على الفاتورة', ['value' => $n($this->value)]).($this->max_discount ? ' '.__('(حتى :max ر.س)', ['max' => $n($this->max_discount)]) : ''),
+            'order_amount' => __('خصم :value ر.س على الفاتورة', ['value' => $n($this->value)]),
             'bxgy' => $this->get_percent >= 100 ? __('اشترِ :buy واحصل على :get مجانًا', ['buy' => $this->buy_qty, 'get' => $this->get_qty]) : __('اشترِ :buy واحصل على :get بخصم :pct%', ['buy' => $this->buy_qty, 'get' => $this->get_qty, 'pct' => $n($this->get_percent)]),
             default => '',
-        }.($this->min_qty && $this->type !== 'bxgy' ? ' '.__('(من :qty وحدة)', ['qty' => $n($this->min_qty)]) : '');
+        }.($this->min_qty && $this->type !== 'bxgy' && ! $this->isOrder() ? ' '.__('(من :qty وحدة)', ['qty' => $n($this->min_qty)]) : '')
+        .($this->min_total && $this->isOrder() ? ' '.__('(لفاتورة من :min ر.س)', ['min' => $n($this->min_total)]) : '');
     }
 
     /** شكل العرض في نقطة البيع (نفس الحساب في JS) */
@@ -134,6 +177,7 @@ class Promotion extends Model
         return [
             'id' => $this->id, 'name' => $this->name, 'code' => $this->code, 'type' => $this->type, 'value' => $this->value,
             'buy' => $this->buy_qty, 'get' => $this->get_qty, 'get_pct' => $this->get_percent, 'min_qty' => $this->min_qty,
+            'min_total' => $this->min_total, 'max_discount' => $this->max_discount,
             'scope' => $this->scope, 'products' => array_map('intval', $this->product_ids ?? []), 'categories' => array_map('intval', $this->category_ids ?? []),
             'summary' => $this->summary(),
             // الجدولة عشان الشاشة تشغّل/توقف العرض بنفسها (مثلًا ساعة الخصم) بدون تحديث الصفحة

@@ -30,7 +30,7 @@
                 };
                 $values = [
                     'name' => $p->name, 'apply' => $p->code ? 'code' : 'auto', 'code' => $p->code, 'max_uses' => $p->max_uses, 'type' => $p->type, 'value' => $p->type === 'bxgy' ? null : $p->value, 'buy_qty' => $p->buy_qty, 'get_qty' => $p->get_qty,
-                    'get_percent' => $p->get_percent, 'min_qty' => $p->min_qty, 'scope' => $p->scope,
+                    'get_percent' => $p->get_percent, 'min_qty' => $p->min_qty, 'min_total' => $p->min_total, 'max_discount' => $p->max_discount, 'scope' => $p->scope,
                     'product_ids[]' => array_map('strval', $p->product_ids ?? []), 'category_ids[]' => array_map('strval', $p->category_ids ?? []),
                     'branch_ids[]' => array_map('strval', $p->branch_ids ?? $branches->pluck('id')->all()), 'weekdays[]' => array_map('strval', $p->weekdays ?? range(0, 6)),
                     'time_from' => $p->time_from ? substr($p->time_from, 0, 5) : null, 'time_to' => $p->time_to ? substr($p->time_to, 0, 5) : null,
@@ -77,13 +77,16 @@
         <div data-a="code" class="hidden"><label class="label">{{ __('كود الخصم') }}</label><div class="flex gap-2"><input name="code" class="input font-mono uppercase tracking-wider" dir="ltr" maxlength="40" pattern="[A-Za-z0-9_\-]+" placeholder="WINTER25" title="{{ __('حروف إنجليزية وأرقام و - و _ فقط') }}"><button type="button" class="btn btn-ghost shrink-0" onclick="promoCodeGen()">{{ __('توليد') }}</button></div></div>
         <div><label class="label">{{ __('حد الاستخدام (اختياري)') }}</label><input name="max_uses" type="number" min="1" step="1" class="input" dir="ltr" placeholder="{{ __('بلا حد') }}"><p class="mt-1 text-xs text-slate-500">{{ __('عدد الفواتير والطلبات التي يُطبَّق عليها العرض، ثم يتوقف.') }}</p></div>
         <div><label class="label">{{ __('نوع العرض') }}</label><select required name="type" class="input" data-on-open onchange="promoType(this.value)">@foreach (Promotion::TYPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
-        <div data-t="value"><label class="label" id="valLabel">{{ __('القيمة') }}</label><input name="value" type="number" step="0.01" min="0" class="input" dir="ltr"></div>
+        <div data-t="percent amount fixed_price order_percent order_amount"><label class="label" id="valLabel">{{ __('القيمة') }}</label><input name="value" type="number" step="0.01" min="0" class="input" dir="ltr"></div>
         <div data-t="bxgy" class="hidden grid grid-cols-3 gap-2 sm:col-span-2">
             <div><label class="label">{{ __('اشترِ (X)') }}</label><input name="buy_qty" type="number" min="1" class="input" dir="ltr"></div>
             <div><label class="label">{{ __('واحصل على (Y)') }}</label><input name="get_qty" type="number" min="1" class="input" dir="ltr"></div>
             <div><label class="label">{{ __('خصم Y %') }}</label><input name="get_percent" type="number" min="1" max="100" class="input" dir="ltr" placeholder="{{ __('100 = مجانًا') }}"></div>
         </div>
-        <div data-t="value"><label class="label">{{ __('أقل كمية (اختياري)') }}</label><input name="min_qty" type="number" step="any" min="0" class="input" dir="ltr" placeholder="{{ __('بالوحدة الأساسية') }}"></div>
+        <div data-t="percent amount fixed_price"><label class="label">{{ __('أقل كمية (اختياري)') }}</label><input name="min_qty" type="number" step="any" min="0" class="input" dir="ltr" placeholder="{{ __('بالوحدة الأساسية') }}"></div>
+        {{-- خصم الفاتورة بكود (TAS-3702): حد أدنى للفاتورة، وسقف لخصم النسبة --}}
+        <div data-t="order_percent order_amount" class="hidden"><label class="label">{{ __('أقل مبلغ للفاتورة (اختياري)') }}</label><input name="min_total" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="{{ __('بلا حد أدنى') }}"><p class="mt-1 text-xs text-slate-500">{{ __('مجموع الأصناف المشمولة في السلة بعد خصوماتها.') }}</p></div>
+        <div data-t="order_percent" class="hidden"><label class="label">{{ __('أعلى خصم (اختياري)') }} (⃁)</label><input name="max_discount" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="{{ __('بلا سقف') }}"></div>
         <div class="fd-sec">{{ __('الأصناف') }}</div>
         <div><label class="label">{{ __('ينطبق على') }}</label><select required name="scope" class="input" data-on-open onchange="promoScope(this.value)">@foreach (Promotion::SCOPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
         <div data-s="categories" class="hidden sm:col-span-2"><label class="label">{{ __('التصنيفات') }}</label><div class="flex flex-wrap gap-2">@foreach ($categories as $c)<label class="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1 text-sm dark:border-slate-700"><input type="checkbox" name="category_ids[]" value="{{ $c->id }}"> {{ $c->name }}</label>@endforeach</div></div>
@@ -100,12 +103,16 @@
         <div><label class="label">{{ __('إلى الساعة') }}</label><input name="time_to" type="time" class="input" dir="ltr"></div>
         <div class="sm:col-span-2"><label class="label">{{ __('الفروع') }}</label><div class="flex flex-wrap gap-2">@foreach ($branches as $b)<label class="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1 text-sm dark:border-slate-700"><input type="checkbox" name="branch_ids[]" value="{{ $b->id }}" checked> {{ $b->name }}</label>@endforeach</div></div>
         <label class="sm:col-span-2 flex items-center gap-2 text-sm"><input type="checkbox" name="is_active" value="1" checked> {{ __('مفعّل') }}</label>
-        <p class="sm:col-span-2 text-xs text-slate-500">{{ __('العرض التلقائي يُطبَّق على كل سطر في نقطة البيع والمتجر الإلكتروني وطلبات الفواتير، وعرض الكود لا يُطبَّق إلا بعد إدخال كوده. إذا انطبق أكثر من عرض يُختار الأفضل للعميل بلا تراكم. السعر المعدّل يدويًا لا يأخذ عرضًا.') }}</p>
+        <p class="sm:col-span-2 text-xs text-slate-500">{{ __('العرض التلقائي يُطبَّق على كل سطر في نقطة البيع والمتجر الإلكتروني وطلبات الفواتير، وعرض الكود لا يُطبَّق إلا بعد إدخال كوده. إذا انطبق أكثر من عرض يُختار الأفضل للعميل بلا تراكم. السعر المعدّل يدويًا لا يأخذ عرضًا.') }} {{ __('وخصم الفاتورة بكود يتوزع على الأصناف المشمولة التي ليس عليها عرض آخر، ولا يشمل الصنف بسعر نهائي.') }}</p>
     </x-form-dialog>
     <script>
         function promoType(t) {
-            document.querySelectorAll('#dlg-promo [data-t]').forEach(el => el.classList.toggle('hidden', (el.dataset.t === 'bxgy') !== (t === 'bxgy')));
-            document.getElementById('valLabel').textContent = {percent: __('النسبة %'), amount: __('الخصم لكل وحدة') + ' (⃁)', fixed_price: __('سعر الوحدة في العرض') + ' (⃁)'}[t] || __('القيمة');
+            document.querySelectorAll('#dlg-promo [data-t]').forEach(el => el.classList.toggle('hidden', !el.dataset.t.split(' ').includes(t)));
+            document.getElementById('valLabel').textContent = {percent: __('النسبة %'), amount: __('الخصم لكل وحدة') + ' (⃁)', fixed_price: __('سعر الوحدة في العرض') + ' (⃁)', order_percent: __('النسبة من الفاتورة %'), order_amount: __('الخصم من الفاتورة') + ' (⃁)'}[t] || __('القيمة');
+            // خصم الفاتورة بكود فقط
+            const ap = document.querySelector('#dlg-promo [name=apply]'), order = t.startsWith('order_');
+            if (order && ap.value !== 'code') { ap.value = 'code'; promoApply('code'); }
+            ap.querySelector('option[value=auto]').disabled = order;
         }
         function promoApply(a) { document.querySelectorAll('#dlg-promo [data-a]').forEach(el => el.classList.toggle('hidden', el.dataset.a !== a)); document.querySelector('#dlg-promo [name=code]').required = a === 'code'; }
         function promoCodeGen() {

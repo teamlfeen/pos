@@ -77,6 +77,8 @@ class PromotionController extends Controller
             'get_qty' => ['nullable', 'required_if:type,bxgy', 'integer', 'min:1', 'max:1000'],
             'get_percent' => ['nullable', 'numeric', 'min:1', 'max:100'],
             'min_qty' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'min_total' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+            'max_discount' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'scope' => ['required', Rule::in(array_keys(Promotion::SCOPES))],
             'product_ids' => ['nullable', 'required_if:scope,products', 'array'],
             'product_ids.*' => ['integer', Rule::exists('products', 'id')->where('establishment_id', $estId)],
@@ -99,7 +101,11 @@ class PromotionController extends Controller
             'code.regex' => __('الكود حروف إنجليزية وأرقام و - و _ فقط.'),
             'code.unique' => __('هذا الكود مستخدم في عرض آخر.'),
         ]);
-        if ($d['type'] === 'percent' && (float) $d['value'] > 100) {
+        $order = in_array($d['type'], Promotion::ORDER_TYPES, true);
+        if ($order && empty($d['code'])) { // خصم الفاتورة بكود فقط (TAS-3702)
+            throw ValidationException::withMessages(['apply' => __('خصم الفاتورة يُطبَّق بكود خصم: اختر «بكود» واكتب الكود.')]);
+        }
+        if (in_array($d['type'], ['percent', 'order_percent'], true) && (float) $d['value'] > 100) {
             throw ValidationException::withMessages(['value' => __('النسبة لا تتجاوز 100%.')]);
         }
         // التواريخ تُدخل بتوقيت المنشأة وتُخزن بتوقيت التطبيق
@@ -116,7 +122,9 @@ class PromotionController extends Controller
             'buy_qty' => $d['type'] === 'bxgy' ? $d['buy_qty'] : null,
             'get_qty' => $d['type'] === 'bxgy' ? $d['get_qty'] : null,
             'get_percent' => $d['type'] === 'bxgy' ? (float) ($d['get_percent'] ?? 100) : 100,
-            'min_qty' => $d['type'] !== 'bxgy' && ($d['min_qty'] ?? 0) > 0 ? $d['min_qty'] : null,
+            'min_qty' => $d['type'] !== 'bxgy' && ! $order && ($d['min_qty'] ?? 0) > 0 ? $d['min_qty'] : null,
+            'min_total' => $order && ($d['min_total'] ?? 0) > 0 ? round((float) $d['min_total'], 2) : null,
+            'max_discount' => $d['type'] === 'order_percent' && ($d['max_discount'] ?? 0) > 0 ? round((float) $d['max_discount'], 2) : null,
             'scope' => $d['scope'],
             'product_ids' => $d['scope'] === 'products' ? array_values(array_map('intval', $d['product_ids'])) : null,
             'category_ids' => $d['scope'] === 'categories' ? array_values(array_map('intval', $d['category_ids'])) : null,

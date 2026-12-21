@@ -48,10 +48,13 @@ class SalesPolicyController extends Controller
 
         switch ($section) {
             case 'discount':
-                $data = $request->validate(['discount_cap' => ['nullable', 'numeric', 'min:0', 'max:100']]);
+                $data = $request->validate(['discount_cap' => ['nullable', 'numeric', 'min:0', 'max:100'], 'line' => ['boolean'], 'invoice' => ['boolean'], 'codes' => ['boolean']]);
+                // أزرار الخصم في نقطة البيع (TAS-3702)
+                $saved = SalesPolicy::for($est, raw: true)['discounts'];
+                $policies['discounts'] = array_map(fn ($k) => array_key_exists($k, $data) ? (bool) $data[$k] : $saved[$k], ['line' => 'line', 'invoice' => 'invoice', 'codes' => 'codes']);
                 // المثبّت من المنصة (TAS-3020) لا يتغير من هنا، ويبقى المحفوظ ليعود عند فتح القفل
                 PosControls::lock($est, 'discount_cap') || $policies['discount_cap'] = $data['discount_cap'] === null ? null : round((float) $data['discount_cap'], 2);
-                $msg = __('تم حفظ الحد الأعلى للخصم.');
+                $msg = __('تم حفظ إعدادات الخصم.');
                 break;
             case 'returns':
                 $data = $request->validate([

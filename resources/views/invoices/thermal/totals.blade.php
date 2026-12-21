@@ -4,6 +4,7 @@
         @if ($split)
             <tr><td>الإجمالي قبل الخصم</td><td class="n">{!! $amt($split['before']) !!}</td></tr>
             <tr><td>الخصم</td><td class="n">({!! $amt($split['discount']) !!})</td></tr>
+            @if ($pc = $invoice->meta['promo_code'] ?? null)<tr><td>منه كود الخصم {{ $pc['code'] }}</td><td class="n">({!! $amt($pc['discount']) !!})</td></tr>@endif
         @endif
         @unless ($taxFree)
             <tr><td>{{ $split ? 'الإجمالي بعد الخصم (قبل الضريبة)' : 'قبل الضريبة' }}</td><td class="n">{!! $amt($invoice->subtotal) !!}</td></tr>

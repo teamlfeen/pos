@@ -1900,5 +1900,8 @@
     "اختر المكان": "Choose a place",
     "طريقة الجلوس": "Seating type",
     "رمز الطاولة لا يخص هذا الفرع أو أُوقف.": "This table code is not from this branch or was turned off.",
-    "المطبخ العام": "Main kitchen"
+    "المطبخ العام": "Main kitchen",
+    "النسبة من الفاتورة %": "Percent of the invoice %",
+    "الخصم من الفاتورة": "Amount off the invoice",
+    "الكود محفوظ، ويُطبَّق على فاتورة من :min (المشمول الآن :x).": "Code saved; it applies to invoices from :min (eligible now :x)."
 }

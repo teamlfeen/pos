@@ -75,6 +75,7 @@ use App\Services\TouristSales;
 use App\Support\Barcode;
 use App\Support\Countries;
 use App\Support\RichText;
+use App\Support\SalesPolicy;
 use App\Support\ScaleBarcode;
 use App\Support\StoreDomain;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -264,7 +265,8 @@ class PosController extends Controller
             'autoOrder' => $order && $register && $order->branch_id === $register->branch_id ? $order->id : null,
             // العروض المفعّلة لهذا الفرع وما انتهت؛ الشاشة تتحقق من اليوم والساعة لحظة الحساب
             'remoteScreens' => $register && CustomerScreens::hasScreens($register), // شاشات عميل مربوطة على أجهزة أخرى
-            'promoCodes' => $register && Promotion::where('establishment_id', $user->establishment_id)->where('is_active', true)->whereNotNull('code')->exists(),
+            'discounts' => SalesPolicy::for($user->establishment)['discounts'], // أزرار الخصم الظاهرة (TAS-3702)
+            'promoCodes' => $register && SalesPolicy::for($user->establishment)['discounts']['codes'] && Promotion::where('establishment_id', $user->establishment_id)->where('is_active', true)->whereNotNull('code')->exists(),
             'promotions' => $register ? Promotion::where('establishment_id', $user->establishment_id)->where('is_active', true)->whereNull('code')
                 ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>=', now()))->get()
                 ->filter(fn ($p) => ! $p->exhausted() && (! $p->branch_ids || in_array((int) $register->branch_id, array_map('intval', $p->branch_ids), true)))
@@ -378,6 +380,7 @@ class PosController extends Controller
     {
         $user = $request->user();
         $register = CashRegister::forUser($user)->where('is_active', true)->findOrFail($request->integer('register'));
+        abort_unless(SalesPolicy::for($user->establishment)['discounts']['codes'], 422, __('كود الخصم غير متاح في نقطة البيع (سياسات البيع).'));
         [$promo, $error] = Promotions::byCode($user->establishment_id, (int) $register->branch_id, (string) $request->query('code'));
 
         return $promo ? response()->json(['promotion' => $promo->forPos()]) : response()->json(['message' => $error], 422);

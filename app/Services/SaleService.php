@@ -78,12 +78,27 @@ class SaleService
         // فاتورة بدون اتصال: العروض تُحسب بوقت البيع على الجهاز، والإجمالي لازم يطابق اللي دفعه العميل
         // كود الخصم: يُرفض الكود الخطأ أو المنتهي بدل تجاهله (بيع بدون اتصال يُحسب بوقت البيع)
         $code = Promotions::normalize($data['promo_code'] ?? null);
+        if ($code && ! empty($data['enforce_discount_limit']) && ! SalesPolicy::for($est)['discounts']['codes']) {
+            throw ValidationException::withMessages(['promo_code' => __('كود الخصم غير متاح في نقطة البيع (سياسات البيع).')]);
+        }
         if ($code && ($err = Promotions::byCode($est->id, (int) $register->branch_id, $code, $extra['offline_at'] ?? null)[1])) {
             throw ValidationException::withMessages(['promo_code' => $err]);
         }
         // استبدال مكافأة «صنف مجاني» (TAS-3407): السطر بسعر صفر، ولا تسري عليه فحوص الخصم والحد الأدنى والخسارة
         $data['items'] = array_values(CustomerGoals::claim($party, array_values($data['items'] ?? [])));
         $lines = $this->lines($est, $data['items'], (int) $register->branch_id, $priceList, $extra['offline_at'] ?? null, $code, Loyalty::tierPromotion($party, $est), (bool) $tourist);
+        if ($code && ($oc = $this->orderCode) && ! in_array($oc['promotion']->id, array_column($lines, 'promotion_id'), true)) {
+            $p = $oc['promotion'];
+            throw ValidationException::withMessages(['promo_code' => $oc['base'] > 0 && $p->min_total
+                ? __('كود الخصم «:code» لفاتورة من :min ر.س، والمشمول في السلة :total ر.س.', ['code' => $p->code, 'min' => number_format($p->min_total, 2), 'total' => number_format($oc['base'], 2)])
+                : __('كود الخصم «:code» لا يشمل أصناف السلة.', ['code' => $p->code])]);
+        }
+        if ($code && ($oc = $this->orderCode)) { // سطر الكود في الإيصال وA4 (TAS-3702)
+            // بأساس سطر «الخصم» في الإجماليات (قبل الضريبة): السعر الشامل يُقسم على نسبة سطره
+            $off = round(array_sum(array_map(fn ($l) => $l['promotion_id'] === $oc['promotion']->id
+                ? $l['promotion_discount'] / ($est->prices_include_vat && ! $l['tourist_free'] ? 1 + (float) $l['vat_rate'] / 100 : 1) : 0, $lines)), 2);
+            $extra['meta'] = array_merge($extra['meta'] ?? [], ['promo_code' => ['code' => $oc['promotion']->code, 'name' => $oc['promotion']->name, 'discount' => $off]]);
+        }
         $free = array_filter(array_map(fn ($i) => $i['goal_reward_id'] ?? null, $data['items']));
         foreach ($free as $k => $id) {
             $lines[$k]['customer_goal_reward_id'] = (int) $id;
@@ -107,6 +122,7 @@ class SaleService
         }
         if (! empty($data['enforce_discount_limit'])) {
             self::assertNoDiscount($paidItems, $paidLines);
+            self::assertDiscountsShown($est, $paidItems);
         }
         // البيع بأقل من التكلفة حسب اختيار المالك (TAS-3045)
         $belowMode = BelowCost::mode($est);
@@ -359,6 +375,23 @@ class SaleService
         }
     }
 
+    /**
+     * أزرار الخصم المخفية في سياسات البيع (TAS-3702): بلا خصم سطر ولا فاتورة يُرفض الخصم اليدوي، إلا السطر بسعر مثبّت من طلب أو أمر بيع،
+     * والكود المخفي يُرفض (يُفحص قبل حساب الأسطر في create)
+     */
+    public static function assertDiscountsShown($est, array $items): void
+    {
+        $shown = SalesPolicy::for($est)['discounts'];
+        if ($shown['line'] || $shown['invoice']) {
+            return;
+        }
+        foreach ($items as $item) {
+            if ((float) ($item['discount'] ?? 0) > 0.004 && (! isset($item['price']) || $item['price'] === null)) {
+                throw ValidationException::withMessages(['items' => __('الخصم اليدوي غير متاح في نقطة البيع (سياسات البيع).')]);
+            }
+        }
+    }
+
     public static function assertMinPrices(array $items, array $lines): void
     {
         foreach ($lines as $k => $l) {
@@ -408,6 +441,9 @@ class SaleService
         return ['mode' => $mode, 'blocked' => $mode === 'block' && $out && PosApprovalService::limit($user) !== null, 'lines' => $out];
     }
 
+    /** كود خصم الفاتورة في آخر حساب للأسطر: العرض وأساس الأصناف المشمولة (لرسالة الحد الأدنى) */
+    private ?array $orderCode = null;
+
     public function priceLines($est, array $items, int $branchId, ?PriceList $list = null, $at = null, ?string $code = null): array
     {
         return $this->lines($est, $items, $branchId, $list, $at, $code);
@@ -427,6 +463,7 @@ class SaleService
             throw ValidationException::withMessages(['items' => __('«:name» عليه استدعاء مفتوح (:recall) — البيع موقوف حتى يُغلق الاستدعاء.', ['name' => $p->name, 'recall' => $blocked[$p->id]])]);
         }
         $running = Promotions::running($est->id, $branchId, $at, $code);
+        $raw = [];
         $touristOut = $tourist ? TouristSales::excludedIds($est->id) : [];
         if ($tier) {
             $running->push($tier); // خصم مستوى العميل (بلا رقم عرض)
@@ -490,6 +527,9 @@ class SaleService
                 $calc = ['vat' => 0.0, 'line_total' => $calc['net']] + $calc;
             }
 
+            // خصم الفاتورة بكود (TAS-3702): يُحسب بعد الأسطر كلها على السطر المشمول بلا عرض آخر ولا سعر يدوي ولا سعر نهائي
+            $raw[] = ['qty' => $qty, 'price' => $price, 'discount' => $discount, 'vat_rate' => $tax['vat_rate'], 'tourist_free' => $touristFree,
+                'order_ok' => $promoDiscount <= 0 && ! $manual && empty($item['locked_promotion']['id']) && ! $product->no_discount && ! ($listed && ! $list->with_promotions), 'product' => $product];
             $lines[] = [
                 'product' => $product,
                 'product_id' => $product->id,
@@ -529,6 +569,26 @@ class SaleService
                 'serial_number' => isset($item['serial_number']) ? (mb_substr(trim((string) $item['serial_number']), 0, 100) ?: null) : null,
                 'serials' => $product->track_serials ? (SerialNumber::parse($item['serials'] ?? ($item['serial_number'] ?? null)) ?: null) : null,
             ];
+        }
+        $order = $running->first(fn ($p) => $p->code && $p->isOrder());
+        $this->orderCode = $order ? ['promotion' => $order, 'base' => 0.0] : null;
+        if ($order) {
+            $bases = [];
+            foreach ($raw as $k => $r) {
+                if ($r['order_ok'] && $order->appliesTo($r['product'])) {
+                    $bases[$k] = round(max(0, $r['qty'] * $r['price'] - $r['discount']), 2);
+                }
+            }
+            $this->orderCode['base'] = round(array_sum($bases), 2);
+            foreach ($order->orderShares($bases) as $k => $share) {
+                $r = $raw[$k];
+                $calc = Pricing::line($r['qty'], $r['price'], $r['discount'] + $share, $r['vat_rate'], (bool) $est->prices_include_vat);
+                if ($r['tourist_free']) {
+                    $calc = ['vat' => 0.0, 'line_total' => $calc['net']] + $calc;
+                }
+                $lines[$k] = array_merge($lines[$k], ['unit_price' => $calc['unit_price'], 'discount' => $calc['discount'], 'promotion_id' => $share > 0 ? $order->id : null,
+                    'promotion_name' => $share > 0 ? $order->name : null, 'promotion_discount' => $share, 'vat' => $calc['vat'], 'line_total' => $calc['line_total'], 'net' => $calc['net']]);
+            }
         }
 
         return $lines;

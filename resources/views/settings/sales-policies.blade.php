@@ -50,11 +50,18 @@
 
             {{-- الخصم: سقف المنشأة فوق حد كل دور --}}
             <section id="discount" class="card scroll-mt-20" data-policy="discount">
-                <div class="mb-3 flex items-center justify-between gap-2"><h2 class="text-lg font-bold">{{ __('الخصم') }}</h2>{!! $edit('dlg-discount', ['discount_cap' => $policy['discount_cap']], route('sales-policies.update', 'discount')) !!}</div>
+                <div class="mb-3 flex items-center justify-between gap-2"><h2 class="text-lg font-bold">{{ __('الخصم') }}</h2>{!! $edit('dlg-discount', ['discount_cap' => $policy['discount_cap']] + $policy['discounts'], route('sales-policies.update', 'discount')) !!}</div>
                 <dl class="space-y-2 text-sm">
                     {!! $row(__('الحد الأعلى للخصم اليدوي في المنشأة'), $policy['discount_cap'] === null ? __('بلا حد (حد كل دور فقط)') : rtrim(rtrim(number_format($policy['discount_cap'], 2), '0'), '.').'%') !!}
                 </dl>
                 <x-platform-lock :lock="$locks['discount_cap'] ?? null" control="discount_cap" class="mt-2" />
+                {{-- أزرار الخصم في نقطة البيع (TAS-3702) --}}
+                <dl class="mt-3 space-y-2 text-sm" data-pos-discounts>
+                    {!! $row(__('خصم السطر في نقطة البيع'), $policy['discounts']['line'] ? __('ظاهر') : __('مخفي')) !!}
+                    {!! $row(__('خصم الفاتورة في نقطة البيع'), $policy['discounts']['invoice'] ? __('ظاهر') : __('مخفي')) !!}
+                    {!! $row(__('كود الخصم في نقطة البيع'), $policy['discounts']['codes'] ? __('ظاهر') : __('مخفي')) !!}
+                </dl>
+                <p class="mt-2 text-xs text-slate-500">{{ __('يُطبَّق في الويب وتطبيق الموظف، ويرفض الخادم المخفي. أكواد الخصم تُنشأ من') }} <a href="{{ route('promotions.index') }}" class="font-semibold underline underline-offset-4">{{ __('العروض') }}</a>.</p>
                 <div class="mt-4 overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
                     <table class="w-full text-sm">
                         <thead><tr class="bg-slate-50 text-xs text-slate-500 dark:bg-slate-900"><th class="px-3 py-2 text-start font-medium">{{ __('الدور') }}</th><th class="px-3 py-2 text-start font-medium">{{ __('حد الدور') }}</th><th class="px-3 py-2 text-start font-medium">{{ __('الحد الفعلي') }}</th></tr></thead>
@@ -190,9 +197,12 @@
         </x-form-dialog>
     @endif
 
-    <x-form-dialog id="dlg-discount" :label="__('الخصم')" :action="route('sales-policies.update', 'discount')" :hint="__('سقف واحد لكل المستخدمين فوق حد أدوارهم. اتركه فارغًا ليبقى حد كل دور وحده.')">
+    <x-form-dialog id="dlg-discount" :label="__('الخصم')" :action="route('sales-policies.update', 'discount')" :hint="__('سقف واحد لكل المستخدمين فوق حد أدوارهم. اتركه فارغًا ليبقى حد كل دور وحده. وتحته أزرار الخصم الظاهرة في نقطة البيع.')">
         <div class="sm:col-span-2"><label class="label">{{ __('الحد الأعلى للخصم اليدوي (%)') }}</label><input name="discount_cap" type="number" class="input" min="0" max="100" step="0.01" inputmode="decimal" placeholder="{{ __('بلا حد') }}" @disabled($locks['discount_cap'] ?? null)>
             <x-platform-lock :lock="$locks['discount_cap'] ?? null" control="discount_cap" class="mt-1" /></div>
+        <label class="fd-check sm:col-span-2"><input type="hidden" name="line" value="0"><input type="checkbox" name="line" value="1"><span><span class="block font-medium">{{ __('خصم السطر') }}</span><span class="text-xs text-slate-500">{{ __('زر «+ خصم» على كل صنف في السلة') }}</span></span></label>
+        <label class="fd-check sm:col-span-2"><input type="hidden" name="invoice" value="0"><input type="checkbox" name="invoice" value="1"><span><span class="block font-medium">{{ __('خصم الفاتورة') }}</span><span class="text-xs text-slate-500">{{ __('نسبة أو مبلغ على الفاتورة كاملة يتوزع على أصنافها') }}</span></span></label>
+        <label class="fd-check sm:col-span-2"><input type="hidden" name="codes" value="0"><input type="checkbox" name="codes" value="1"><span><span class="block font-medium">{{ __('كود الخصم') }}</span><span class="text-xs text-slate-500">{{ __('يُدخله الكاشير من السلة أو نافذة الدفع، ويتحقق منه الخادم') }}</span></span></label>
     </x-form-dialog>
 
     <x-form-dialog id="dlg-returns" :label="__('المرتجع والاستبدال')" :action="route('sales-policies.update', 'returns')" wide :hint="__('اترك المدة فارغة لتكون بلا حد. ومدة الاستبدال الفارغة تساوي مدة الاسترجاع.')">

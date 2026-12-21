@@ -488,7 +488,7 @@
             <input id="codeInput" class="input text-center font-mono text-lg uppercase tracking-widest" dir="ltr" maxlength="40" autocomplete="off" required placeholder="WINTER25">
             <p id="codeErr" class="hidden text-sm font-semibold text-rose-600" role="alert"></p>
             <p class="text-xs text-slate-500">{{ __('يُطبَّق العرض على الأصناف المشمولة في السلة، ويُتحقق من صلاحيته وحد استخدامه عند الدفع.') }}</p>
-            <button type="button" class="text-sm font-medium text-slate-600 underline underline-offset-4 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white" onclick="this.closest('dialog').close(); POS.discount()">{{ __('خصم بنسبة أو مبلغ بدل الكود') }}</button>
+            <button type="button" class="text-sm font-medium text-slate-600 underline underline-offset-4 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white" onclick="this.closest('dialog').close(); POS.discount()" @if (! ($discounts['invoice'] ?? true)) hidden @endif>{{ __('خصم بنسبة أو مبلغ بدل الكود') }}</button>
             <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('إلغاء') }}</button><button class="btn btn-primary" id="codeOk">{{ __('تطبيق') }}</button></div>
         </form>
     </dialog>
@@ -1118,6 +1118,7 @@
         const LISTS = @json($priceLists);
         const CAN_PRICE = @json($canPriceList); // تعديل سعر السطر (والصنف بلا سعر يكتب سعره أي بائع)
         const BELOW_MODE = @json(\App\Services\BelowCost::mode(auth()->user()->establishment)), BELOW_WARN = BELOW_MODE === 'warn'; // البيع بأقل من التكلفة (TAS-3045)
+        const DISC = @json($discounts ?? ['line' => true, 'invoice' => true, 'codes' => true]); // أزرار الخصم الظاهرة من سياسات البيع (TAS-3702)
         const DISC_LIMIT = @json($discountLimit); // أعلى خصم يعطيه الكاشير على السطر (%)، null = بدون حد
         const PAY_POL = @json(\App\Support\SalesPolicy::for(auth()->user()->establishment)['pos']); // إظهار «على الحساب» و«اشترِ الآن وادفع لاحقًا» وتنبيه الدفع بلا عميل (TAS-2900، TAS-2889)
         // نوع الدفعة في القائمة (التحويل حسب نوع حسابه: بنك أو محفظة أو آجل)
@@ -1267,7 +1268,7 @@
         function line(l, inv = true) {
             // التقريب نفسه الذي يحسب به الخادم (Pricing::line): كل سطر إلى هللتين، فيتطابق الإجمالي مع الفاتورة
             const r100 = n => Math.round((n + Number.EPSILON) * 100) / 100;
-            const gross = r100(l.qty * l.price - r100((l.discount || 0) + (inv ? l.idisc || 0 : 0)) - (promoFor(l)?.d || 0)), r = (l.vat ?? products.find(p => p.id === l.id)?.vat ?? VAT) / 100;
+            const gross = r100(l.qty * l.price - r100((l.discount || 0) + (inv ? l.idisc || 0 : 0)) - (promoFor(l)?.d || 0) - (inv ? l.cdisc || 0 : 0)), r = (l.vat ?? products.find(p => p.id === l.id)?.vat ?? VAT) / 100;
             if (INCL) { const net = r100(gross / (1 + r)); return touristFree(l, r) ? {net, vat: 0, total: net} : {net, vat: r100(gross - net), total: gross}; }
             if (touristFree(l, r)) return {net: gross, vat: 0, total: gross};
             const vat = r100(gross * r);
@@ -1282,7 +1283,29 @@
         let invDisc = null, codePromo = null; // codePromo = عرض الكود المُدخل (شكل forPos)
         const r2 = n => Math.round(n * 100) / 100;
         const floor2 = n => Math.floor(n * 100 + 1e-6) / 100; // لأسفل بلا خطأ الكسور: 71.1 × 100 = 7109.99… فتصير 71.09 (BUG-4253)
-        function applyInvDisc() {
+        function applyInvDisc() { manualInvDisc(); applyOrderCode(); }
+        // كود خصم الفاتورة (TAS-3702): نفس Promotion::orderShares في الخادم — على أساس كل سطر مشمول بعد خصمه (بلا عرض آخر ولا سعر يدوي أو نهائي)،
+        // النسبة من كل سطر، والمبلغ (أو سقف النسبة) يتوزع بنسبة الأساس والفرق من التقريب على أكبر سطر. أقل من الحد الأدنى = بلا خصم
+        let codeBase = 0;
+        function applyOrderCode() {
+            cart.forEach(l => l.cdisc = 0); codeBase = 0;
+            const p = codePromo;
+            if (!p || !String(p.type).startsWith('order_')) return;
+            const ok = l => !l.locked && !l.manual && !nodOf(l) && !promoFor(l) && !(l.listed && !activeList()?.promos)
+                && (p.scope === 'all' || (p.scope === 'categories' ? inCats(products.find(x => x.id === l.id), p.categories) : p.products.includes(l.id)));
+            const rows = cart.filter(ok).map(l => ({l, b: r2(Math.max(0, l.qty * l.price - r2((+l.discount || 0) + (l.idisc || 0))))})).filter(x => x.b > 0);
+            codeBase = r2(rows.reduce((t, x) => t + x.b, 0));
+            if (!rows.length || (p.min_total && codeBase + 0.004 < p.min_total)) return;
+            if (p.type === 'order_percent') {
+                rows.forEach(x => x.l.cdisc = r2(x.b * Math.min(100, p.value) / 100));
+                if (!p.max_discount || rows.reduce((t, x) => t + x.l.cdisc, 0) <= p.max_discount + 0.004) return;
+            }
+            const A = p.type === 'order_percent' ? p.max_discount : Math.min(p.value, codeBase);
+            rows.forEach(x => x.l.cdisc = Math.min(x.b, r2(A * x.b / codeBase)));
+            const big = rows.reduce((a, x) => x.b > a.b ? x : a, rows[0]);
+            big.l.cdisc = r2(Math.max(0, Math.min(big.b, big.l.cdisc + r2(A) - r2(rows.reduce((t, x) => t + x.l.cdisc, 0)))));
+        }
+        function manualInvDisc() {
             cart.forEach(l => l.idisc = 0);
             if (!invDisc || !cart.length) return;
             const rows = cart.filter(l => !nodOf(l)).map(l => ({l, base: Math.max(0, l.qty * l.price - (l.discount || 0) - (promoFor(l)?.d || 0)), tot: line(l, false).total, r: (l.vat ?? VAT) / 100}));
@@ -1296,9 +1319,12 @@
             big.l.idisc = Math.max(0, Math.min(big.base, r2(big.l.idisc + r2(want) - r2(rows.reduce((s, x) => s + x.l.idisc, 0)))));
         }
         function renderInvDisc() {
-            const off = r2(totals(false).total - totals().total), on = !!invDisc && cart.length > 0;
+            const off = r2(totals(false).total - totals().total), on = (!!invDisc || cart.some(l => l.cdisc > 0)) && cart.length > 0;
             const pct = invDisc?.type === 'pct' ? r2(invDisc.value) : pctOf(off, totals(false).total);
-            $('discBtn').innerHTML = on ? `${__('خصم الفاتورة')} ${pctBadge(pct)} <span aria-hidden="true">✎</span>` : __('+ خصم');
+            // خصم الفاتورة مخفي: الزر لكود الخصم وحده، أو لا زر (TAS-3702)
+            $('discBtn').closest('div').hidden = !DISC.invoice && !DISC.codes;
+            $('discBtn').innerHTML = !DISC.invoice ? (codePromo ? __('كود الخصم') + ' <span aria-hidden="true">✎</span>' : __('+ كود خصم'))
+                : invDisc ? `${__('خصم الفاتورة')} ${pctBadge(pct)} <span aria-hidden="true">✎</span>` : __('+ خصم');
             $('tDisc').innerHTML = sarHtml(off, '−');
             $('tDisc').classList.toggle('hidden', !on); $('discX').classList.toggle('hidden', !invDisc);
             if ($('codeTag')) {
@@ -1314,6 +1340,7 @@
             }
         }
         function discountDlg() {
+            if (!DISC.invoice) return DISC.codes && promoCodeDlg();
             if (!cart.length) return flash(__('أضف أصنافًا أولًا'));
             const before = () => totals(false).total;
             openPad({
@@ -1773,12 +1800,14 @@
             const d = +l.discount || 0;
             if (l.locked) return d > 0 ? `<span class="block text-center text-xs tabular-nums text-emerald-700 dark:text-emerald-400" title="${__('خصم مثبّت من الطلب')}">−${money(d)}</span>` : '';
             if (nodOf(l)) return `<span class="block text-center text-[11px] text-slate-400" title="${__('سعر نهائي لا يقبل الخصم')}">${__('سعر نهائي')}</span>`;
+            if (!DISC.line) return d > 0 ? `<span class="block text-center text-xs tabular-nums text-emerald-700 dark:text-emerald-400">−${money(d)}</span>` : '';
             if (!(d > 0)) return `<button type="button" data-disc="${i}" class="btn btn-ghost w-full whitespace-nowrap !px-2 !py-1 text-xs text-slate-500" aria-label="${__('خصم على السطر')}">${__('+ خصم')}</button>`;
             return `<button type="button" data-dmenu="${i}" aria-haspopup="menu" class="w-full rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-xs font-semibold tabular-nums text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"><span class="whitespace-nowrap">−${money(d)}</span>${l.dtype === 'pct' ? ` <span class="whitespace-nowrap font-normal">(${pctTxt(l.dval)}%)</span>` : ''}</button>`;
         }
         // النسبة تتبع الكمية والسعر، والصنف بسعر نهائي لا يحمل خصمًا
         function discSync() { cart.forEach(l => { if (l.locked) return; if (nodOf(l)) { l.discount = 0; l.dtype = null; return; } if (l.dtype === 'pct') l.discount = r2(l.qty * l.price * Math.min(100, l.dval) / 100); }); }
         function lineDisc(l) {
+            if (!DISC.line) return; // خصم السطر مخفي في سياسات البيع (TAS-3702)
             const b = () => l.qty * l.price;
             openPad({title: __('خصم السطر — ') + l.name, seg: true, type: l.dtype || 'amt', value: l.discount ? String(l.dtype === 'pct' ? l.dval : l.discount) : '',
                 chips: t => t === 'pct' ? [5, 10, 15, 20, 25, 50].map(v => ({label: v + '%', value: v})) : [],
@@ -4543,7 +4572,11 @@
                 if (!res.ok) return err(j.message || __('تعذّر التحقق من الكود.'));
                 codePromo = j.promotion; $('codeDlg').close(); render();
                 const p = codePromo, inScope = l => p.scope === 'all' || (p.scope === 'categories' ? inCats(products.find(x => x.id === l.id), p.categories) : p.products.includes(l.id));
-                if (cart.some(l => promoFor(l)?.name === p.name)) flash(__('تم تطبيق «:name».').replace(':name', p.name), 'success');
+                if (String(p.type).startsWith('order_')) {
+                    if (cart.some(l => l.cdisc > 0)) flash(__('تم تطبيق «:name».').replace(':name', p.name), 'success');
+                    else if (p.min_total && codeBase > 0) flash(__('الكود محفوظ، ويُطبَّق على فاتورة من :min (المشمول الآن :x).').replace(':min', money(p.min_total)).replace(':x', money(codeBase)));
+                    else flash(__('تم حفظ الكود، ولا يشمل أصناف السلة الحالية.'));
+                } else if (cart.some(l => promoFor(l)?.name === p.name)) flash(__('تم تطبيق «:name».').replace(':name', p.name), 'success');
                 else if (cart.some(inScope)) flash(__('الكود محفوظ، وعلى أصناف السلة عرض أفضل للعميل.'));
                 else flash(__('تم حفظ الكود، ولا يشمل أصناف السلة الحالية.'));
             } catch { err(__('التحقق من الكود يحتاج اتصالًا بالإنترنت.')); } finally { $('codeOk').disabled = false; }
