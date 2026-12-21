@@ -2309,6 +2309,10 @@ Route::middleware('auth')->group(function () {
             Route::get('/zones', 'zones')->name('zones');
             Route::put('/carriers/{carrier}', 'save')->name('carriers.update');
             Route::delete('/carriers/{carrier}', 'disable')->name('carriers.destroy');
+            // حساب التاجر الخاص لدى الشركة، وشركة توصيل على لفين، والربط السابق (TAS-3760)
+            Route::post('/carriers/{carrier}/check', 'check')->middleware('throttle:10,1')->name('carriers.check');
+            Route::put('/courier', 'courier')->middleware('throttle:10,1')->name('courier');
+            Route::put('/linked/{carrier}', 'legacy')->wherePublicId('carrier')->name('legacy');
             Route::delete('/services/{service}', 'disableService')->whereIn('service', array_keys(\App\Models\PlatformCarrier::SERVICES))->name('services.destroy');
         });
         // طرق الدفع بدل الحسابات المالية (TAS-2696)، والرابط القديم يحوّل إليها
@@ -2460,6 +2464,7 @@ Route::middleware('auth')->group(function () {
         Route::middleware('can:settings')->controller(StoreAddonController::class)->prefix('online-stores/{store}')->name('online-stores.')->group(function () {
             Route::get('/addons', 'index')->name('addons');
             Route::get('/payments', 'payments')->name('payments');
+            // صفحة الشحن للمتجر صارت «الإعدادات ← الشحن والتوصيل» (TAS-3760): الرابط القديم يحوّل إليها
             Route::get('/shipping', 'shipping')->name('shipping');
             Route::put('/addons/{key}', 'toggle')->where('key', '[a-z_]+')->name('addons.update');
             Route::post('/carriers', 'saveCarrier')->name('carriers.store');

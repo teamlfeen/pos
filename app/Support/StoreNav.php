@@ -150,7 +150,7 @@ class StoreNav
 
         return array_values(array_filter([
             $item('products', 'أصناف معروضة في المتجر', 'الأصناف النشطة القابلة للبيع تظهر فيه تلقائيًا', OnlineOrderService::catalogQuery($s)->exists(), true, route('products')),
-            $item('fulfil', 'طريقة استلام أو توصيل', 'استلام من الفرع، أو توصيل بمناطقه أو بشركة شحن', $s->pickup || $s->delivery, true, route('online-stores.shipping', $s)),
+            $item('fulfil', 'طريقة استلام أو توصيل', 'استلام من الفرع، أو توصيل بمناطقه أو بشركة شحن', $s->pickup || $s->delivery, true, route('shipping.zones', ['store' => $s->public_id])),
             $item('contact', 'رقم تواصل للعملاء', 'يظهر في المتجر وفي رسائل الطلب', filled($s->phone), true, route('online-stores.index')),
             $item('logo', 'شعار المنشأة', 'يظهر في رأس المتجر وفي الفاتورة', (bool) $est?->logoUrl(), false, route('structure')),
             $item('design', 'تصميم المتجر', 'رتّب الرئيسية والرأس والبطاقات بهويتك', ! empty($s->design), false, route('online-stores.design', $s)),

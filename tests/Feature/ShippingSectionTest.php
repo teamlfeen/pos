@@ -168,7 +168,7 @@ class ShippingSectionTest extends TestCase
         // منطقة الرياض بمندوب المتجر فقط، ومنطقة جدة بكل الشركات
         $this->post(route('online-stores.zones.store', $this->store), ['cities' => ['الرياض'], 'fee' => 10, 'is_active' => 1, 'carriers_mode' => 'pick', '_to' => 'shipping'])
             ->assertRedirect(route('shipping.zones', ['store' => $this->store->public_id]));
-        $this->post(route('online-stores.zones.store', $this->store), ['cities' => ['جدة'], 'fee' => 20, 'is_active' => 1, 'carriers_mode' => 'all'])->assertRedirect(route('online-stores.shipping', $this->store));
+        $this->post(route('online-stores.zones.store', $this->store), ['cities' => ['جدة'], 'fee' => 20, 'is_active' => 1, 'carriers_mode' => 'all'])->assertRedirect(route('shipping.zones', ['store' => $this->store->public_id]));
         $this->post(route('online-stores.zones.store', $this->store), ['cities' => ['الدمام'], 'fee' => 20, 'is_active' => 1, 'carriers_mode' => 'pick', 'carriers' => ['torodx']])->assertSessionHasErrors('carriers.0');
         [$riyadh, $jeddah] = $this->store->zones()->orderBy('id')->get()->all();
         $this->assertSame([], $riyadh->carriers);

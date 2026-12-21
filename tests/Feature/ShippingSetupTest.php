@@ -121,7 +121,7 @@ class ShippingSetupTest extends TestCase
         // التعديل يحفظ المدن، والصفحة تعرضها ونافذتها تحمل قائمة المدن
         $this->put(route('online-stores.zones.update', [$this->store, $z]), ['cities' => ['الرياض'], 'name' => 'شمال الرياض', 'areas' => 'الملقا، الياسمين', 'fee' => 20, 'is_active' => 1])->assertSessionHasNoErrors();
         $this->assertSame(['الرياض'], $z->fresh()->cities);
-        $this->get(route('online-stores.shipping', $this->store))->assertOk()->assertSee('data-zone-cities', false)->assertSee('data-city-picker', false)
+        $this->get(route('shipping.zones', ['store' => $this->store->public_id]))->assertOk()->assertSee('data-zone-cities', false)->assertSee('data-city-picker', false)
             ->assertSee('value="حائل"', false)->assertSee('شمال الرياض');
         // في صفحة الدفع: مدن المنطقة بالعربية والإنجليزية لاختيارها تلقائيًا من عنوان العميل
         auth()->logout();
@@ -131,13 +131,9 @@ class ShippingSetupTest extends TestCase
     public function test_add_dialog_lists_actual_companies_only(): void
     {
         $this->providers(true, false);
-        $page = $this->get(route('online-stores.shipping', $this->store))->assertOk();
-        foreach (['سمسا إكسبريس', 'أرامكس', 'برق', 'ناقل إكسبريس', 'ثابت'] as $name) {
-            $page->assertSee('>'.$name.'</option>', false);
-        }
-        $page->assertDontSee('طرود (شركات شحن متعددة)')->assertDontSee('شحن لفين (شركات شحن متعددة)')->assertDontSee('تفعيل شحن لفين')
-            ->assertSee('عبر حساب المنصة')->assertSee('حسابي لدى الشركة')->assertSee('data-platform-hint', false)
-            // ولا يُطبع خيار المنصة الوسيطة أصلًا (Safari على iOS يعرض الخيار المخفي)، ولا يُذكر اسم طرود
+        // الصفحة الواحدة (TAS-3760): طرق الربط الثلاث، ولا يُذكر المزود الوسيط ولا الربط القديم
+        $this->get(route('online-stores.shipping', $this->store))->assertRedirect(route('shipping.index', ['store' => $this->store->public_id]));
+        $this->get(route('shipping.index'))->assertOk()->assertSee('عبر لفين')->assertSee('عقدي مع الشركة')->assertSee('يدوي')
             ->assertDontSee('value="torod"', false)->assertDontSee('value="sabeel"', false)
             ->assertDontSee('شركات شحن متعددة بحسابك')->assertDontSee('كل شركات الشحن المتاحة')->assertDontSee('طرود');
         // المنصات الوسيطة لا تُضاف شركاتٍ
@@ -168,7 +164,6 @@ class ShippingSetupTest extends TestCase
         $c = ShippingCarrier::where('code', 'smsa')->firstOrFail();
         $this->assertTrue($c->viaPlatform() && Carriers::live($c));
         $this->assertNull($c->credentials);
-        $this->get(route('online-stores.shipping', $this->store))->assertSee('عبر حساب المنصة')->assertDontSee('data-platform-hint', false);
 
         // العميل يرى سمسا وحدها بأرخص سعر بين المزودين: OTO (26 + 1 عند الاستلام) أرخص من طرود (30)، + هامش المتجر 3
         auth()->logout();

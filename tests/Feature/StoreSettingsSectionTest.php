@@ -102,10 +102,10 @@ class StoreSettingsSectionTest extends TestCase
         $this->get(route('online-stores.payments', $this->store))->assertOk()->assertSee('data-store-payments', false)->assertDontSee('data-need-addon', false);
         // مناطق التوصيل انتقلت إلى «الشحن والتوصيل»، وحفظها يعود إليها
         $this->store->update(['delivery' => true]);
-        $this->get(route('online-stores.shipping', $this->store))->assertOk()->assertSee('data-zones', false)->assertSee('dlg-zone', false)->assertSee('data-need-addon', false);
-        $this->post(route('online-stores.zones.store', $this->store), ['name' => 'شمال المدينة', 'cities' => ['المدينة المنورة'], 'fee' => 15, 'is_active' => 1])->assertRedirect(route('online-stores.shipping', $this->store));
-        $this->get(route('online-stores.shipping', $this->store))->assertSee('شمال المدينة');
-        $this->get(route('online-stores.index'))->assertOk()->assertDontSee('dlg-zone', false)->assertSee(route('online-stores.shipping', $this->store), false);
+        $this->get(route('shipping.zones', ['store' => $this->store->public_id]))->assertOk()->assertSee('data-zones', false)->assertSee('dlg-zone', false);
+        $this->post(route('online-stores.zones.store', $this->store), ['name' => 'شمال المدينة', 'cities' => ['المدينة المنورة'], 'fee' => 15, 'is_active' => 1])->assertRedirect(route('shipping.zones', ['store' => $this->store->public_id]));
+        $this->get(route('shipping.zones', ['store' => $this->store->public_id]))->assertSee('شمال المدينة');
+        $this->get(route('online-stores.index'))->assertOk()->assertDontSee('dlg-zone', false)->assertSee(route('shipping.index', ['store' => $this->store->public_id]), false);
     }
 
     public function test_overview_without_a_store_invites_to_create_one(): void

@@ -47,7 +47,7 @@
                 $groups = [
                     ['payments', __('طرق الدفع'), route('online-stores.payments', $s), 'M3 6h18v12H3zM3 10h18M7 15h3',
                         collect([$codOff ? ($codShown ? __('عند الاستلام متوقف، ويظهر مؤقتًا') : __('عند الاستلام متوقف')) : __('الدفع عند الاستلام'), $online ? __(':count طرق إلكترونية', ['count' => count($online)]) : __('بلا دفع إلكتروني')])->join(' · '), []],
-                    ['shipping', __('الشحن والتوصيل'), route('online-stores.shipping', $s), 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 100-4 2 2 0 000 4zM17 19a2 2 0 100-4 2 2 0 000 4z',
+                    ['shipping', __('الشحن والتوصيل'), route('shipping.index', ['store' => $s->public_id]), 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 100-4 2 2 0 000 4zM17 19a2 2 0 100-4 2 2 0 000 4z',
                         collect([$s->pickup ? __('استلام من الفرع') : null,
                             $s->delivery ? ($zonesOn->isNotEmpty() ? __('توصيل لـ :count مناطق', ['count' => $zonesOn->count()]) : __('توصيل').' '.((float) $s->delivery_fee ? $f($s->delivery_fee) : __('مجاني'))) : null,
                             (float) $s->min_order ? __('أقل طلب').' '.$f($s->min_order) : null])->filter()->join(' · ') ?: __('لا استلام ولا توصيل'), []],

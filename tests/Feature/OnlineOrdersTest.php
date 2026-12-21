@@ -381,7 +381,7 @@ class OnlineOrdersTest extends TestCase
         $this->assertFalse($north->fresh()->is_active);
         $this->delete(route('online-stores.zones.destroy', [$this->store, $near]))->assertRedirect();
         $this->assertNull($near->fresh());
-        $this->get(route('online-stores.shipping', $this->store))->assertOk()->assertSee('شمال الرياض');
+        $this->get(route('shipping.zones', ['store' => $this->store->public_id]))->assertOk()->assertSee('شمال الرياض');
     }
 
     public function test_delivery_keeps_the_exact_location_from_gps_or_a_pasted_maps_link(): void

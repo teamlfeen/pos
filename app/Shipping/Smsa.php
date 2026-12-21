@@ -63,6 +63,18 @@ class Smsa extends Carrier
         return ['status' => $last ? self::status((string) ($last['ScanType'] ?? ''), (string) ($last['ScanDescription'] ?? '')) : null, 'events' => $events];
     }
 
+    /** «فحص الربط» (TAS-3760): رفض المفتاح = 401/403، وأي رد آخر يعني أن سمسا قبلته */
+    public function verify(): void
+    {
+        $res = $this->http()->get($this->base().'/api/track/single/0');
+        if (in_array($res->status(), [401, 403], true)) {
+            throw new ShippingException(__('رفضت سمسا مفتاح الواجهة: :msg', ['msg' => $this->error($res)]));
+        }
+        if ($res->serverError()) {
+            throw new ShippingException(__('تعذّر الوصول إلى سمسا الآن (:msg) — حاول بعد قليل.', ['msg' => 'HTTP '.$res->status()]));
+        }
+    }
+
     public static function status(string $type, string $text): string
     {
         $t = strtoupper($type);

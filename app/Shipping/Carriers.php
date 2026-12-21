@@ -75,6 +75,9 @@ final class Carriers
         if ($carrier->viaPlatform()) {
             return new PlatformCompany($carrier);
         }
+        if ($carrier->settings['manual'] ?? false) {
+            return new Manual($carrier);
+        }
         $class = self::LIST[$carrier->code][1] ?? Manual::class;
 
         return new $class($carrier);

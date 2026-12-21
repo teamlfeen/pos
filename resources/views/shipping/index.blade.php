@@ -1,5 +1,6 @@
 {{-- «الشحن والتوصيل» قسم مستقل للمنشأة (TAS-3723): شركات المنصة بسعر التاجر، ومناطق التوصيل وشركات كل منطقة --}}
 @php
+    use App\Shipping\Carriers;
     $f = fn ($v) => number_format((float) $v, 2);
     $kg = fn ($v) => rtrim(rtrim(number_format((float) $v, 2), '0'), '.');
     $on = $catalog->filter(fn ($c) => ($mine[$c->code] ?? null)?->is_active);
@@ -17,7 +18,9 @@
     @elseif ($tab === 'carriers')
         @php
             $logoOf = fn ($c) => $logos[$c->code] ?? null;
-            $isOn = fn ($c) => ($r = $mine[$c->code] ?? null) && $r->is_active && $r->fromCatalog();
+            $isOn = fn ($c) => ($r = $mine[$c->code] ?? null) && $r->is_active && $r->inSettings();
+            $contract = \App\Models\PlatformCarrier::contractCodes();
+            $viaName = ['platform' => __('عبر لفين'), 'contract' => __('بعقدك مع الشركة'), 'manual' => __('يدوي')];
             $groups = collect(\App\Models\PlatformCarrier::SERVICES)->map(fn ($sv, $k) => $catalog->filter(fn ($c) => $c->serviceKey() === $k)->values())->filter->isNotEmpty();
         @endphp
         {{-- بطاقة الخدمة: الشركات المتاحة ومزاياها (TAS-3723، على نمط حسن 21/12) --}}
@@ -94,21 +97,26 @@
                                         $price = $active ? (float) $row->base_fee : (float) $c->price;
                                         $perKg = $active ? (float) $row->per_kg : (float) $c->price_per_kg;
                                         $eta = ($active ? $row->eta : null) ?: $c->eta;
-                                        $vals = ['price' => $price, 'price_per_kg' => $perKg, 'free_over' => $active ? $row->free_over : null, 'eta' => $eta, 'cities' => $active ? ($row->settings['cities'] ?? []) : []];
-                                        $info = ['name' => $c->name(), 'logo' => $logoOf($c), 'cost' => (float) $c->cost, 'cost_kg' => (float) $c->cost_per_kg, 'weight' => $kg($c->base_weight), 'eta' => $c->eta, 'flat' => $c->flat(), 'active' => $active];
+                                        $via = $active ? $row->connection() : 'platform';
+                                        $canContract = \App\Models\PlatformCarrier::contractAllowed($c->code);
+                                        $vals = ['via' => $via, 'price' => $price, 'price_per_kg' => $perKg, 'free_over' => $active ? $row->free_over : null, 'eta' => $eta, 'cities' => $active ? ($row->settings['cities'] ?? []) : []];
+                                        $info = ['name' => $c->name(), 'code' => $c->code, 'logo' => $logoOf($c), 'cost' => (float) $c->cost, 'cost_kg' => (float) $c->cost_per_kg, 'weight' => $kg($c->base_weight), 'eta' => $c->eta, 'flat' => $c->flat(), 'active' => $active,
+                                            'contract' => $canContract || $via === 'contract', 'saved' => $via === 'contract' && $row->credentials];
                                         $open = 'carrierDialog('.Js::from($vals).", '".route('shipping.carriers.update', $c)."', ".Js::from($info).')';
                                     @endphp
                                     <li class="flex flex-wrap items-center gap-3 py-4" data-carrier-row="{{ $c->code }}">
                                         @include('shipping._logo', ['name' => $c->name(), 'logo' => $logoOf($c), 'class' => 'size-12 rounded-xl'])
                                         <div class="min-w-0 flex-1">
                                             <div class="flex flex-wrap items-center gap-2"><span class="font-semibold">{{ $c->name() }}</span>
-                                                @if ($active)<span class="badge badge-good">{{ __('مفعّلة') }}</span>@if ($row->platformStopped())<span class="badge badge-bad">{{ __('أوقفتها المنصة') }}</span>@endif @endif</div>
+                                                @if ($active)<span class="badge badge-good">{{ __('مفعّلة') }}</span><span class="badge" data-connection="{{ $via }}">{{ $viaName[$via] }}</span>@if ($row->platformStopped())<span class="badge badge-bad">{{ __('أوقفتها المنصة') }}</span>@endif @endif
+                                                @if ($active && $via === 'contract')<form method="POST" action="{{ route('shipping.carriers.check', $c) }}" class="inline" data-contract-check>@csrf<button class="text-xs underline">{{ __('فحص الربط') }}</button></form>@if (! empty($row->settings['checked_at']))<span class="text-xs text-slate-500">{{ __('آخر فحص: :t', ['t' => \Illuminate\Support\Carbon::parse($row->settings['checked_at'])->timezone('Asia/Riyadh')->format('Y-m-d H:i')]) }}</span>@endif @endif</div>
                                             <div class="mt-1 text-xs text-slate-500">{{ __('التكلفة عليك') }}: <bdi class="font-semibold text-slate-700 dark:text-slate-200">{{ $f($c->cost) }}</bdi> <x-sar />@if ($c->flat()) {{ __('للشحنة') }}@else {{ __('لأول :w كجم', ['w' => $kg($c->base_weight)]) }} · + <bdi>{{ $f($c->cost_per_kg) }}</bdi> {{ __('لكل كجم إضافي') }}@endif @if ($c->eta) · {{ $c->eta }}@endif</div>
                                             @if ($c->free_packaging)<div class="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-slate-700 dark:text-slate-200"><svg class="size-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/></svg>{{ __('مواد تغليف مجانية') }}</div>@endif
-                                            @if ($active)<div class="mt-0.5 text-xs text-slate-500">{{ __('سعرك للعميل') }}: <bdi class="font-semibold text-slate-700 dark:text-slate-200">{{ $f($price) }}</bdi> <x-sar /> · {{ __('ربحك') }} <bdi @class(['font-semibold', 'text-rose-600 dark:text-rose-400' => $price < (float) $c->cost])>{{ $f($price - (float) $c->cost) }}</bdi></div>
+                                            @if ($active && $via !== 'platform')<div class="mt-0.5 text-xs text-slate-500">{{ __('سعرك للعميل') }}: <bdi class="font-semibold text-slate-700 dark:text-slate-200">{{ $f($price) }}</bdi> <x-sar /> · {{ $via === 'contract' ? __('التكلفة من عقدك مع الشركة') : __('تدفع للشركة مباشرة') }}</div>
+                                            @elseif ($active)<div class="mt-0.5 text-xs text-slate-500">{{ __('سعرك للعميل') }}: <bdi class="font-semibold text-slate-700 dark:text-slate-200">{{ $f($price) }}</bdi> <x-sar /> · {{ __('ربحك') }} <bdi @class(['font-semibold', 'text-rose-600 dark:text-rose-400' => $price < (float) $c->cost])>{{ $f($price - (float) $c->cost) }}</bdi></div>
                                             @else<div class="mt-0.5 text-xs text-slate-500">{{ __('السعر المقترح للعميل') }}: <bdi>{{ $f($price) }}</bdi> <x-sar /></div>@endif
                                         </div>
-                                        <button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm" onclick="{{ $open }}">{{ $active ? __('تسعير الشحن') : __('تفعيل') }}</button>
+                                        <button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm" onclick="{{ $open }}">{{ $active ? __('الربط والتسعير') : __('تفعيل') }}</button>
                                         <button type="button" role="switch" aria-checked="{{ $active ? 'true' : 'false' }}" aria-label="{{ $c->name() }}" @class(['relative h-6 w-11 shrink-0 rounded-full transition', 'bg-slate-900 dark:bg-white' => $active, 'bg-slate-300 dark:bg-slate-700' => ! $active])
                                             onclick="{{ $active ? 'confirm('.Js::from(__('إيقاف :name؟ لا تظهر لعملائك، والشحنات القائمة تكمل.', ['name' => $c->name()])).") && document.getElementById('off-{$c->code}').submit()" : $open }}">
                                             <span @class(['absolute top-0.5 size-5 rounded-full bg-white shadow transition-all dark:bg-slate-900', 'start-[1.375rem]' => $active, 'start-0.5 dark:!bg-slate-400' => ! $active])></span>
@@ -122,14 +130,40 @@
                 @endforeach
             </div>
         @endif
-        <p class="mt-3 text-xs leading-5 text-slate-500">{{ __('يرى العميل الشركات المفعّلة بسعرك عند إتمام الطلب، وتُخصم تكلفة كل شحنة من محفظة مدفوعاتك عند إنشاء البوليصة، وتُرد إذا أُلغيت. التفعيل يشمل كل متاجرك، ولكل منطقة توصيل أن تختار شركاتها.') }}</p>
+        <p class="mt-3 text-xs leading-5 text-slate-500">{{ __('يرى العميل الشركات المفعّلة بسعرك عند إتمام الطلب. عبر لفين تُخصم تكلفة كل شحنة من محفظة مدفوعاتك وتُرد إذا أُلغيت، وبعقدك تُنشأ البوليصة على حسابك لدى الشركة، ويدويًا تكتب رقمها من موقع الشركة. التفعيل يشمل كل متاجرك، ولكل منطقة توصيل أن تختار شركاتها.') }}</p>
 
-        @if ($ownRows->isNotEmpty())
-            <section class="card mt-5" data-own-carriers>
-                <h2 class="font-bold">{{ __('شركات مربوطة بحسابك لدى الشركة') }}</h2>
+        {{-- شركات توصيل محلية تعمل على لفين (TAS-3370): مفتاح الربط من لوحة الشركة --}}
+        <section class="card mt-5 flex flex-wrap items-center gap-4" data-lfeen-courier>
+            <span class="grid size-12 shrink-0 place-items-center rounded-xl bg-slate-100 dark:bg-slate-800"><x-icon name="bag" class="size-6" /></span>
+            <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-2"><h2 class="font-bold">{{ __('شركات توصيل محلية على لفين') }}</h2>
+                    @if ($courier)<span @class(['badge', 'badge-good' => $courier->is_active])>{{ $courier->is_active ? __('مربوطة') : __('متوقفة') }}</span>@endif</div>
+                <p class="mt-0.5 text-xs leading-5 text-slate-500">{{ __('شركة توصيل تعمل على نظام لفين تعطيك مفتاح ربط: تصلها شحناتك مباشرة بلا موقع خارجي، والسعر من اتفاقك معها، والحالة تصل الطلب فور تغيّرها.') }}</p>
+            </div>
+            <div class="flex w-full gap-2 sm:w-auto [&>*]:flex-1 sm:[&>*]:flex-none">
+            <button type="button" class="btn btn-ghost" onclick="openForm('dlg-courier', {{ Js::from(['price' => $courier ? (float) $courier->base_fee : null]) }}, '{{ route('shipping.courier') }}')">{{ $courier ? __('تعديل الربط') : __('ربط بمفتاح') }}</button>
+            @if ($courier)
+                <form method="POST" action="{{ route('shipping.legacy', $courier) }}">@csrf @method('PUT')<input type="hidden" name="on" value="{{ $courier->is_active ? 0 : 1 }}"><button class="btn btn-ghost w-full">{{ $courier->is_active ? __('إيقاف') : __('تشغيل') }}</button></form>
+            @endif
+            </div>
+        </section>
+        <x-form-dialog id="dlg-courier" :label="__('شركة توصيل على لفين')" :action="route('shipping.courier')">
+            <div class="sm:col-span-2"><label class="label" for="lc-key">{{ __('مفتاح الربط من شركة الشحن') }}</label><input id="lc-key" name="link_key" class="input font-mono" dir="ltr" maxlength="255" autocomplete="off" @unless ($courier) required @endunless placeholder="{{ $courier ? __('اتركه فارغًا لإبقاء المفتاح المحفوظ') : '' }}"></div>
+            <div><label class="label" for="lc-price">{{ __('رسوم الشحن للعميل') }}</label><input id="lc-price" name="price" type="number" step="0.01" min="0" class="input" dir="ltr" required></div>
+        </x-form-dialog>
+
+        {{-- ربط سابق يبقى يعمل ولا يُضاف جديدًا --}}
+        @if ($legacyRows->isNotEmpty())
+            <section class="card mt-5" data-legacy-carriers>
+                <h2 class="font-bold">{{ __('ربط سابق') }}</h2>
+                <p class="mt-0.5 text-xs text-slate-500">{{ __('يبقى يعمل كما هو، ولا يُضاف جديدًا. الشركات أعلاه تغني عنه.') }}</p>
                 <ul class="mt-2 divide-y divide-slate-100 text-sm dark:divide-slate-800">
-                    @foreach ($ownRows as $o)
-                        <li class="flex flex-wrap items-center gap-2 py-2"><span class="font-medium">{{ $o->displayName() }}</span><span class="text-xs text-slate-500">{{ $o->store?->name }}</span><a href="{{ route('online-stores.shipping', $o->store) }}#carriers" class="ms-auto underline">{{ __('إدارتها') }}</a></li>
+                    @foreach ($legacyRows->unique('code') as $o)
+                        <li class="flex flex-wrap items-center gap-2 py-2" data-legacy="{{ $o->code }}"><span class="font-medium">{{ $o->displayName() }}</span>
+                            <span @class(['badge', 'badge-good' => $o->is_active && ! $o->platformStopped(), 'badge-bad' => $o->platformStopped()])>{{ $o->platformStopped() ? __('أوقفتها المنصة') : ($o->is_active ? __('متاحة') : __('متوقفة')) }}</span>
+                            @if ($o->code === 'torod')<form method="POST" action="{{ route('online-stores.carriers.check', [$o->store, $o]) }}">@csrf<button class="underline">{{ __('فحص الربط') }}</button></form>@endif
+                            <form method="POST" action="{{ route('shipping.legacy', $o) }}" class="ms-auto">@csrf @method('PUT')<input type="hidden" name="on" value="{{ $o->is_active ? 0 : 1 }}"><button class="underline">{{ $o->is_active ? __('إيقاف') : __('تشغيل') }}</button></form>
+                        </li>
                     @endforeach
                 </ul>
             </section>
@@ -141,8 +175,8 @@
             <p class="mt-0.5 text-xs text-slate-500">{{ __('مناطق التوصيل ومندوبوك، والاستلام من المتجر، ومحفظة تكاليف الشحن.') }}</p>
             <div class="mt-3 grid gap-3 sm:grid-cols-2">
                 @foreach (array_filter([
-                    [route('shipping.zones', $store ? ['store' => $store->public_id] : []), 'scale', __('مناطق التوصيل'), __('المدن ورسومها، ومن يوصل لكل منطقة.')],
-                    $store ? [route('online-stores.shipping', $store), 'bag', __('الاستلام وحسابك لدى شركة'), __('الاستلام من الفرع، وربط عقدك الخاص مع شركة.')] : null,
+                    [route('shipping.zones', $store ? ['store' => $store->public_id] : []), 'pin', __('مناطق التوصيل'), __('المدن ورسومها، ومن يوصل لكل منطقة.')],
+                    [route('online-stores.index'), 'bag', __('الاستلام والتوصيل في المتاجر'), __('تشغيل الاستلام من الفرع والتوصيل، ومدة التجهيز، من «تعديل المتجر».')],
                     [route('online-stores.wallet'), 'wallet', __('محفظة المدفوعات'), __('رصيدك، وتكلفة كل شحنة، والمردود منها.')],
                     [route('online-orders.index'), 'box', __('طلبات المتجر'), __('إصدار البوليصة وتتبع الشحنات.')],
                 ]) as [$href, $icon, $title, $desc])
@@ -160,7 +194,21 @@
                 <span class="relative grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-white ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700"><span class="text-xs font-bold text-slate-500" data-ship-initials></span><img alt="" class="absolute inset-0 hidden size-full bg-white object-contain p-1" referrerpolicy="no-referrer" data-ship-logo onerror="this.classList.add('hidden')"></span>
                 <div class="min-w-0"><div class="text-lg font-bold" data-ship-name></div><span class="badge" data-ship-state></span></div>
             </div>
-            <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 sm:col-span-2 dark:border-slate-800 dark:bg-slate-800/60" data-cost-note>
+            <fieldset class="sm:col-span-2" data-ship-via><legend class="label">{{ __('طريقة الربط') }}</legend>
+                <div class="grid gap-2 sm:grid-cols-3">
+                    @foreach (['platform' => [__('عبر لفين'), __('بسعر المنصة بلا عقد، وتُخصم التكلفة من محفظة مدفوعاتك.')], 'contract' => [__('عقدي مع الشركة'), __('بمفاتيح حسابك لديها: البوليصة آليًا على عقدك بلا خصم من المحفظة.')], 'manual' => [__('يدوي'), __('تنشئ البوليصة في موقع الشركة وتكتب رقمها في الطلب.')]] as $v => [$t, $d])
+                        <label class="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-200 p-3 text-sm has-[:checked]:border-slate-900 has-[:disabled]:opacity-50 dark:border-slate-700 dark:has-[:checked]:border-white" data-via-opt="{{ $v }}"><input type="radio" name="via" value="{{ $v }}" class="mt-0.5" onchange="shipVia(this.form)" @if ($v === 'platform') checked @endif><span><b class="block">{{ $t }}</b><span class="text-xs text-slate-500">{{ $d }}</span></span></label>
+                    @endforeach
+                </div>
+                <p class="mt-1 hidden text-xs text-slate-500" data-contract-off>{{ __('ربط الحساب الخاص غير متاح لهذه الشركة الآن.') }}</p>
+            </fieldset>
+            @foreach ($contract ?? [] as $code)
+                @foreach (Carriers::LIST[$code][2] as $k => $label)
+                    <div data-ship-cred="{{ $code }}" hidden><label class="label" for="sc-{{ $code }}-{{ $k }}">{{ __($label) }}</label><input id="sc-{{ $code }}-{{ $k }}" name="credentials[{{ $k }}]" class="input" dir="ltr" maxlength="255" autocomplete="off" disabled @if (in_array($k, ['password', 'api_key', 'account_pin'], true)) type="password" @endif></div>
+                @endforeach
+            @endforeach
+            <p class="hidden text-xs text-slate-500 sm:col-span-2" data-cred-note></p>
+            <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 sm:col-span-2 dark:border-slate-800 dark:bg-slate-800/60" data-cost-note data-platform-only>
                 <div class="text-sm font-semibold">{{ __('التكلفة عليك كتاجر (شاملة الضريبة)') }}</div>
                 <div class="mt-2 grid gap-2 text-sm sm:grid-cols-3">
                     <div><span class="text-slate-500" data-cost-first></span> <bdi class="font-bold" data-cost-base></bdi> <x-sar /></div>
@@ -172,7 +220,7 @@
             <div><label class="label" for="sh-price">{{ __('رسوم الشحن للعميل') }}</label><input id="sh-price" name="price" type="number" step="0.01" min="0" class="input" dir="ltr" required oninput="shipProfit(this.form)"><p class="mt-1 text-xs text-slate-500">{{ __('تظهر للعميل في صفحة إتمام الطلب.') }}</p></div>
             <div><label class="label" for="sh-kg">{{ __('لكل كجم زائد') }}</label><input id="sh-kg" name="price_per_kg" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="0"></div>
             <div><label class="label" for="sh-free">{{ __('شحن مجاني فوق') }}</label><input id="sh-free" name="free_over" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="{{ __('بلا') }}"></div>
-            <div class="rounded-xl border border-slate-200 p-3 text-sm sm:col-span-2 dark:border-slate-800" data-price-summary>
+            <div class="rounded-xl border border-slate-200 p-3 text-sm sm:col-span-2 dark:border-slate-800" data-price-summary data-platform-only>
                 <div class="font-semibold">{{ __('ملخص التسعير') }}</div>
                 <dl class="mt-2 grid grid-cols-3 gap-2 text-center">
                     <div><dt class="text-xs text-slate-500">{{ __('يدفع العميل') }}</dt><dd class="font-bold tabular-nums"><bdi data-sum-price>—</bdi></dd></div>
@@ -189,7 +237,7 @@
                 const d = document.getElementById('dlg-ship'), q = (s) => d.querySelector(s);
                 d.dataset.label = info.name; d.dataset.cost = info.cost;
                 openForm('dlg-ship', vals, url);
-                q('[data-title]').textContent = (info.active ? __('تسعير :label') : __('تفعيل :label')).replace(':label', info.name);
+                q('[data-title]').textContent = (info.active ? __(':label — الربط والتسعير') : __('تفعيل :label')).replace(':label', info.name);
                 q('[data-ship-name]').textContent = info.name;
                 q('[data-ship-initials]').textContent = info.name.slice(0, 2);
                 const img = q('[data-ship-logo]');
@@ -202,7 +250,21 @@
                 q('[data-cost-kg]').textContent = Number(info.cost_kg).toFixed(2);
                 q('[data-cost-eta]').textContent = info.eta || '—';
                 q('[data-sum-cost]').textContent = Number(info.cost).toFixed(2);
+                d.dataset.code = info.code; d.dataset.contract = info.contract ? 1 : ''; d.dataset.saved = info.saved ? 1 : '';
+                const c = q('[data-via-opt=contract] input'); c.disabled = !info.contract;
+                q('[data-contract-off]').classList.toggle('hidden', !!info.contract || !@js($contract ?? []).includes(info.code));
+                q('[data-via-opt=contract]').hidden = !@js($contract ?? []).includes(info.code);
+                shipVia(q('form'));
                 shipProfit(q('form'));
+            }
+            // طريقة الربط (TAS-3760): التكلفة والملخص لـ«عبر لفين»، والمفاتيح لـ«عقدي مع الشركة»
+            function shipVia(form) {
+                const d = form.closest('dialog'), via = form.querySelector('[name=via]:checked')?.value || 'platform';
+                d.querySelectorAll('[data-platform-only]').forEach(e => e.hidden = via !== 'platform');
+                d.querySelectorAll('[data-ship-cred]').forEach(e => { const on = via === 'contract' && e.dataset.shipCred === d.dataset.code, i = e.querySelector('input'); e.hidden = !on; i.disabled = !on; i.required = on && !d.dataset.saved; i.value = ''; });
+                const note = d.querySelector('[data-cred-note]');
+                note.classList.toggle('hidden', via === 'platform');
+                note.textContent = via === 'contract' ? (d.dataset.saved ? __('المفاتيح محفوظة مشفّرة. اترك الحقل فارغًا لإبقاء القيمة المحفوظة.') : __('من لوحة حسابك لدى الشركة. تُحفظ مشفّرة، وبعد الحفظ اضغط «فحص الربط».')) : __('لا ربط آلي: أنشئ البوليصة في موقع الشركة، واكتب رقمها في صفحة الطلب، وحدّث حالتها يدويًا.');
             }
             function shipProfit(form) {
                 const d = form.closest('dialog'), p = parseFloat(form.price.value), c = parseFloat(d.dataset.cost || 0), el = d.querySelector('[data-profit]');

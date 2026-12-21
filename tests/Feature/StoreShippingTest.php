@@ -85,7 +85,7 @@ class StoreShippingTest extends TestCase
 
         $this->enableShipping();
         $this->assertTrue(\App\Support\Addons::storeOn($this->store, 'store_shipping'));
-        $this->get(route('online-stores.shipping', $this->store))->assertSee('+ شركة شحن', false);
+        $this->get(route('online-stores.shipping', $this->store))->assertRedirect(route('shipping.index', ['store' => $this->store->public_id]));
 
         // المدفوعة تحتاج اشتراكًا
         \App\Models\AddonPrice::create(['addon_key' => 'store_coupons', 'model' => 'recurring', 'price_monthly' => 30, 'price_yearly' => 0]);
@@ -99,11 +99,11 @@ class StoreShippingTest extends TestCase
     {
         $this->enableShipping();
         $this->post(route('online-stores.carriers.store', $this->store), ['code' => 'smsa', 'base_fee' => 25, 'per_kg' => 4, 'is_active' => 1, 'test_mode' => 1, 'credentials' => ['api_key' => 'secret-key-1']])
-            ->assertRedirect(route('online-stores.shipping', $this->store));
+            ->assertRedirect(route('shipping.index', ['store' => $this->store->public_id]));
         $c = ShippingCarrier::where('online_store_id', $this->store->id)->firstOrFail();
         $this->assertSame('secret-key-1', $c->credentials['api_key']);
         $this->assertStringNotContainsString('secret-key-1', (string) DB::table('shipping_carriers')->value('credentials'));
-        $this->get(route('online-stores.shipping', $this->store))->assertDontSee('secret-key-1');
+        $this->get(route('shipping.index'))->assertOk()->assertDontSee('secret-key-1');
 
         $this->put(route('online-stores.carriers.update', [$this->store, $c]), ['base_fee' => 30, 'is_active' => 1, 'credentials' => ['api_key' => '']])->assertSessionHasNoErrors();
         $this->assertSame('secret-key-1', $c->fresh()->credentials['api_key']);

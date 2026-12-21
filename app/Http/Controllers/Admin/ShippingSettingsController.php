@@ -9,6 +9,7 @@ use App\Models\ShippingCarrier;
 use App\Models\StoreWalletEntry;
 use App\Shipping\BaseRates;
 use App\Shipping\Carriers;
+use App\Shipping\LegacyShipping;
 use App\Shipping\PlatformOto;
 use App\Shipping\PlatformTorod;
 use App\Shipping\ShippingException;
@@ -51,6 +52,9 @@ class ShippingSettingsController extends Controller
             // الأسعار الأساسية من حساب المنصة لدى المزودين وشعارات الشركات (طلب حسن 21/12)
             'rates' => BaseRates::get(), 'logos' => BaseRates::logos(), 'unknown' => BaseRates::unknownPartners(),
             'usage' => ShippingCarrier::where('is_active', true)->get(['code', 'establishment_id', 'settings'])->filter->fromCatalog()->groupBy('code')->map(fn ($g) => $g->unique('establishment_id')->count()),
+            // التجار الذين ربطوا حسابهم الخاص لدى كل شركة (TAS-3760)
+            'contracts' => ShippingCarrier::where('is_active', true)->whereIn('code', PlatformCarrier::contractCodes())->get(['code', 'establishment_id', 'settings'])
+                ->filter(fn (ShippingCarrier $c) => $c->connection() === 'contract')->groupBy('code')->map(fn ($g) => $g->unique('establishment_id')->count()),
             'own' => PlatformTorod::ownAllowed(),
             'month' => [
                 'count' => StoreWalletEntry::where('kind', 'shipping')->where('created_at', '>=', $month)->count(),
@@ -123,8 +127,11 @@ class ShippingSettingsController extends Controller
             'cost' => $data['cost'], 'cost_per_kg' => (float) ($data['cost_per_kg'] ?? 0), 'price' => $data['price'], 'price_per_kg' => (float) ($data['price_per_kg'] ?? 0),
             'base_weight' => $data['base_weight'], 'eta' => $data['eta'] ?? null, 'sort' => (int) ($data['sort'] ?? 0), 'is_active' => $on,
             'service' => $data['service'] ?? null, 'free_packaging' => $request->boolean('free_packaging'),
+            'own_allowed' => $request->boolean('own_allowed', true),
         ]);
         $name = __(Carriers::name($code));
+        // متاجر الربط القديم تنتقل إلى الشركات المفعّلة بمجرد أن تتاح أول شركة (TAS-3760)
+        $on && LegacyShipping::migrate();
 
         return back()->with('status', $on ? __('حُفظت :name: متاحة للتجار بسعر منصة :cost وسعر بيع مقترح :price.', ['name' => $name, 'cost' => number_format((float) $data['cost'], 2), 'price' => number_format((float) $data['price'], 2)])
             : __('حُفظت :name موقوفة: لا تظهر للتجار ولا لعملائهم.', ['name' => $name]));

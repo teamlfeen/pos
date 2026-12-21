@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
 use App\Shipping\Carriers;
+use App\Shipping\Manual;
 use App\Shipping\PlatformTorod;
 use App\Support\SaudiCities;
 use Illuminate\Database\Eloquent\Model;
@@ -52,7 +53,24 @@ class ShippingCarrier extends Model
             || ($this->code === 'torod' && ! PlatformTorod::ownAllowed())
             || ($this->code === PlatformTorod::CODE && ! PlatformTorod::enabled())
             || ($this->viaPlatform() && ! Carriers::providers())
-            || ($this->fromCatalog() && ! PlatformCarrier::for($this->code));
+            || ($this->fromCatalog() && ! PlatformCarrier::for($this->code))
+            || ($this->connection() === 'contract' && $this->inSettings() && ! PlatformCarrier::contractAllowed($this->code));
+    }
+
+    /** أُعدّت من «الإعدادات ← الشحن والتوصيل» لكل متاجر المنشأة (TAS-3760)، بأي طريقة ربط */
+    public function inSettings(): bool
+    {
+        return (bool) ($this->settings['catalog'] ?? false);
+    }
+
+    /** طريقة الربط (TAS-3760): platform = عبر لفين من المحفظة، contract = عقد التاجر ومفاتيحه، manual = رقم البوليصة يدويًا */
+    public function connection(): string
+    {
+        return match (true) {
+            $this->viaPlatform() => 'platform',
+            (bool) ($this->settings['manual'] ?? false), (Carriers::LIST[$this->code][1] ?? Manual::class) === Manual::class => 'manual',
+            default => 'contract',
+        };
     }
 
     /** فعّلها التاجر من قائمة شركات المنصة بسعرها (TAS-3723): تكلفة الشحنة سعر المنصة، وتتوقف إذا أوقفتها المنصة */

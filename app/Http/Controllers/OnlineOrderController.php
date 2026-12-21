@@ -1471,9 +1471,9 @@ class OnlineOrderController extends Controller
         return $this->zonesPage($request, $store)->with('status', __('تم حذف المنطقة.'));
     }
 
-    /** العودة إلى الصفحة التي عُدّلت منها المنطقة: قسم «الشحن والتوصيل» (TAS-3723) أو صفحة المتجر */
+    /** العودة إلى مناطق المتجر في قسم «الشحن والتوصيل» (TAS-3723، وصفحة شحن المتجر دُمجت فيه في TAS-3760) */
     private function zonesPage(Request $request, OnlineStore $store): RedirectResponse
     {
-        return $request->input('_to') === 'shipping' ? redirect()->route('shipping.zones', ['store' => $store->public_id]) : redirect()->route('online-stores.shipping', $store);
+        return redirect()->route('shipping.zones', ['store' => $store->public_id]);
     }
 }

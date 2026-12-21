@@ -38,7 +38,7 @@ class PlatformCarrier extends Model
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean', 'cost' => 'decimal:2', 'cost_per_kg' => 'decimal:2', 'price' => 'decimal:2', 'price_per_kg' => 'decimal:2', 'base_weight' => 'decimal:2', 'free_packaging' => 'boolean'];
+        return ['is_active' => 'boolean', 'cost' => 'decimal:2', 'cost_per_kg' => 'decimal:2', 'price' => 'decimal:2', 'price_per_kg' => 'decimal:2', 'base_weight' => 'decimal:2', 'free_packaging' => 'boolean', 'own_allowed' => 'boolean'];
     }
 
     public function getRouteKeyName(): string
@@ -66,6 +66,17 @@ class PlatformCarrier extends Model
     public static function for(string $code): ?self
     {
         return self::query()->where('code', $code)->where('is_active', true)->first();
+    }
+
+    /** شركات يربطها التاجر بعقده ومفاتيح حسابه لديها (TAS-3760): ربط آلي بالواجهة، والمنصة تسمح به لكل شركة أو توقفه */
+    public static function contractCodes(): array
+    {
+        return array_values(array_filter(array_keys(Carriers::MATCH), fn ($code) => (Carriers::LIST[$code][2] ?? []) !== []));
+    }
+
+    public static function contractAllowed(string $code): bool
+    {
+        return in_array($code, self::contractCodes(), true) && ! self::query()->where('code', $code)->where('own_allowed', false)->exists();
     }
 
     public function name(): string

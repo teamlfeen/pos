@@ -96,6 +96,12 @@ class Aramex extends Carrier
         return ['status' => $last ? self::status((string) ($last['UpdateCode'] ?? ''), (string) ($last['UpdateDescription'] ?? '')) : null, 'events' => $events];
     }
 
+    /** «فحص الربط» (TAS-3760): تتبع رقم وهمي يكفي لتتحقق أرامكس من بيانات الحساب */
+    public function verify(): void
+    {
+        $this->call('/Tracking/Service_1_0.svc/json/TrackShipments', ['Shipments' => ['0'], 'GetLastTrackingUpdateOnly' => true]);
+    }
+
     public static function status(string $code, string $text): string
     {
         $l = strtolower($text);

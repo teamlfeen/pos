@@ -105,8 +105,8 @@ class TorodShippingTest extends TestCase
         $this->assertSame(['cold', 'fastest'], [$c->settings['type'], $c->settings['courier']]);
         $this->assertStringNotContainsString('sec-9', (string) DB::table('shipping_carriers')->where('id', $c->id)->value('credentials'));
 
-        $page = $this->get(route('online-stores.shipping', $this->store))->assertOk()->assertSee('شركات شحن متعددة بحسابك')->assertSee('فحص الربط');
-        $page->assertSee(str_replace('/', '\/', route('shipping.torod-webhook', $c)), false);
+        // في «الشحن والتوصيل» تحت «ربط سابق» (TAS-3760)
+        $this->get(route('shipping.index'))->assertOk()->assertSee('شركات شحن متعددة بحسابك')->assertSee('data-legacy="torod"', false)->assertSee('فحص الربط');
 
         // تعديل بلا مفاتيح يُبقيها، ويُبقي عناوين الاستلام المسجّلة
         $c->forceFill(['settings' => $c->settings + ['warehouses' => ['test' => [1 => 'WH-1']]]])->save();
@@ -118,12 +118,9 @@ class TorodShippingTest extends TestCase
         $this->post(route('online-stores.carriers.store', $this->store), ['code' => 'torod', 'base_fee' => 1, 'settings' => ['courier' => 'random']])->assertSessionHasErrors(['code', 'settings.courier']);
 
         $this->fakeTorod();
-        $this->get(route('online-stores.shipping', $this->store))->assertSee('اضغط «فحص الربط»');
         $this->post(route('online-stores.carriers.check', [$this->store, $c]))->assertSessionHas('status', fn ($s) => str_contains($s, '2 شركة شحن') && str_contains($s, '2 مدينة'));
         // شركات طرود المتاحة تظهر للتاجر بشعارها ومدتها (والشعار بغير https يُهمل)، وتبقى بعد تعديل الإعداد
         $this->assertSame(['المجرة', 'برق'], array_column($c->fresh()->settings['partners'], 'name_ar'));
-        $this->get(route('online-stores.shipping', $this->store))->assertSee('شركات الشحن المتاحة لـ')->assertSee('المجرة')->assertSee('4 ساعات')
-            ->assertSee('CarrierLogo/Galaxy.png', false)->assertDontSee('javascript:alert', false);
         $this->put(route('online-stores.carriers.update', [$this->store, $c]), ['base_fee' => 30, 'is_active' => 1, 'test_mode' => 1, 'settings' => ['courier' => 'cheapest']])->assertSessionHasNoErrors();
         $this->assertCount(2, $c->fresh()->settings['partners']);
         Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), 'demo.stage.torod.co/en/api/token') && $r['client_id'] === 'cid-9' && $r['client_secret'] === 'sec-9');

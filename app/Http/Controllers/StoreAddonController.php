@@ -49,12 +49,12 @@ class StoreAddonController extends Controller
         return $this->page($request, $store, 'payments', $standalone);
     }
 
-    /** الشحن والتوصيل (TAS-2954): مناطق التوصيل وشركات الشحن في صفحة واحدة */
-    public function shipping(Request $request, OnlineStore $store): View
+    /** الشحن والتوصيل صفحة واحدة للمنشأة (TAS-3760): رابط شحن المتجر يحوّل إليها، و#zones إلى مناطق المتجر */
+    public function shipping(Request $request, OnlineStore $store): RedirectResponse
     {
-        $store->load('zones');
+        $this->own($request, $store);
 
-        return $this->page($request, $store, 'shipping');
+        return redirect()->route($request->query('tab') === 'zones' ? 'shipping.zones' : 'shipping.index', ['store' => $store->public_id], 301);
     }
 
     /** صفحات المتجر الثلاث من قالب واحد: part = addons|payments|shipping */
@@ -187,7 +187,7 @@ class StoreAddonController extends Controller
             ? $carrier->update($data)
             : $store->shippingCarriers()->create($data + ['establishment_id' => $store->establishment_id, 'code' => $code]);
 
-        return redirect()->route('online-stores.shipping', $store)->with('status', $via === 'platform' && ! $carrier
+        return redirect()->route('shipping.index', ['store' => $store->public_id])->with('status', $via === 'platform' && ! $carrier
             ? __('أُضيفت :name عبر حساب المنصة: تُخصم تكلفة كل شحنة من محفظة مدفوعاتك.', ['name' => $data['label'] ?: __(Carriers::name($code))]) : __('تم حفظ شركة الشحن.'));
     }
 
