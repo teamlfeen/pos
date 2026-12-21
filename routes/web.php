@@ -778,6 +778,10 @@ Route::middleware([StoreLocale::class])->prefix('my-account')->name('customer.')
     Route::get('/adopt', 'adopt')->middleware('throttle:30,1,store-sso')->name('adopt');
 });
 
+// خريطة موقع المتجر لمحركات البحث (TAS-3778): قبل مسار ملفات إثبات الملكية لأن نمطه يشمل ‎.xml
+Route::get('/s/{slug}/sitemap.xml', [StorefrontController::class, 'sitemap'])->where('slug', '[a-z0-9-]{3,40}')
+    ->middleware(['throttle:store', StoreGate::class])->name('store.sitemap');
+
 // ملف إثبات ملكية النطاق تحت رابط المتجر على نطاق المنصة (store.lfeen.com/{slug}/google1234.html، TAS-3281):
 // خارج بوابة المتجر لأن المنصات تطلبه ولو كان المتجر مغلقًا أو في الصيانة
 Route::get('/s/{slug}/{verifyFile}', [DomainOwnershipController::class, 'storeFile'])->where(['slug' => '[a-z0-9-]{3,40}', 'verifyFile' => DomainOwnership::FILE_PATTERN])
@@ -788,6 +792,8 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
     Route::get('/s/{slug}', [StorefrontController::class, 'show'])->where('slug', '[a-z0-9-]{3,40}')->name('store.show');
     Route::prefix('s/{slug}')->where(['slug' => '[a-z0-9-]{3,40}'])->name('store.')->group(function () {
         Route::get('/products', [StorefrontController::class, 'products'])->name('products');
+        // رابط مقروء للقسم (TAS-3778): ‎/c/{رمز القسم}-{اسمه}، والاسم للقراءة فقط
+        Route::get('/c/{category}', [StorefrontController::class, 'category'])->where('category', '[a-z0-9]{20}(-[^/]{1,150})?')->name('category');
         Route::get('/p/{product}', [StorefrontController::class, 'product'])->wherePublicId('product')->name('product');
         // أي رابط منتج آخر (مقطوع عند النسخ، أو رمز بصيغة قديمة) يبقى في المتجر بدل صفحة 404 عامة (BUG-3256)
         Route::get('/p/{gone}', [StorefrontController::class, 'productGone'])->where('gone', '[^/]{1,200}')->name('product-gone');

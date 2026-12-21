@@ -39,6 +39,7 @@
     <title>@yield('title', $store->title())</title>
     <meta name="description" content="@yield('description', $store->gym_portal ? $gymText : ($store->tagline ?: ($store->delivery ? __('اطلب من :store واستلم من الفرع أو بالتوصيل', ['store' => $store->title()]) : __('اطلب من :store واستلم من الفرع', ['store' => $store->title()]))))">
     <link rel="alternate" hreflang="{{ $other }}" href="{{ $switch }}">
+    @hasSection('canonical')<link rel="canonical" href="@yield('canonical')">@endif{{-- الرابط الأساسي للصفحة (TAS-3778) --}}
     @hasSection('og')
         @yield('og')
     @else

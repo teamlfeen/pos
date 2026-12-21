@@ -137,4 +137,25 @@ class StoreAuditTest extends TestCase
         $this->store->update(['tracking' => null]);
         $this->get(route('store.show', $this->store->slug, false))->assertDontSee('fbevents.js', false)->assertSee('window.storeTrack = () => {}', false);
     }
+
+    public function test_sitemap_readable_category_urls_and_product_seo_fields(): void
+    {
+        $this->store->update(['require_login' => false]);
+        $cat = $this->product->category;
+        $this->product->update(['seo_title' => 'عنوان مخصص للبحث', 'seo_description' => 'وصف مخصص لمحركات البحث']);
+
+        $xml = $this->get(route('store.sitemap', $this->store->slug, false))->assertOk()->assertHeader('Content-Type', 'application/xml; charset=UTF-8')->getContent();
+        $this->assertStringContainsString('<urlset', $xml);
+        $this->assertStringContainsString('/p/'.$this->product->public_id, $xml);
+        $this->assertStringContainsString('/c/'.$cat->public_id.'-', $xml);
+
+        // الرابط المقروء يفتح القسم نفسه، وصفحة القسم القديمة تشير إليه بالرابط الأساسي
+        $readable = \App\Http\Controllers\StorefrontController::categoryUrl($this->store, $cat->public_id, $cat->label());
+        $this->get(parse_url($readable, PHP_URL_PATH))->assertOk()->assertSee($this->product->name);
+        $this->get($this->url('products', ['c' => $cat->public_id]))->assertOk()->assertSee('<link rel="canonical" href="'.e($readable).'">', false);
+
+        $this->get($this->url('product', [$this->product->public_id]))->assertOk()
+            ->assertSee('<title>عنوان مخصص للبحث</title>', false)->assertSee('content="وصف مخصص لمحركات البحث"', false);
+        $this->actingAs($this->owner)->get(route('online-stores.index'))->assertSee('data-sitemap', false);
+    }
 }

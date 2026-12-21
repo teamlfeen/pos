@@ -24,6 +24,7 @@
     $jump = $scroll ? $cats->mapWithKeys(fn ($c) => [$c['cat'] => $sections->first(fn ($s) => $s['cat'] === $c['cat'] || in_array($c['cat'], $s['tiles']->first()['cats'], true))['cat'] ?? null])->filter(fn ($v) => $v !== null)->all() : [];
 @endphp
 @section('title', $heading.' — '.$store->title())
+@if (blank($q) && ! $promo)@section('canonical', $cat !== '' && $trail->isNotEmpty() ? \App\Http\Controllers\StorefrontController::categoryUrl($store, $cat, $trail->last()['name']) : \App\Support\StoreDomain::route('store.products', $store->slug))@endif
 @section('own_head', '1')
 
 @section('content')

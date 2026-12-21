@@ -82,6 +82,7 @@ use App\Wallet\StoreInfo;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Response;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
@@ -1096,6 +1097,42 @@ class StorefrontController extends Controller
         abort_unless($path && Storage::disk('local')->exists($path), 404);
 
         return response()->file(Storage::disk('local')->path($path), ['Content-Type' => 'image/webp', 'Cache-Control' => 'public, max-age=31536000, immutable']);
+    }
+
+    /** القسم برابط مقروء (TAS-3778): صفحة المنتجات نفسها مفلترة بالقسم */
+    public function category(Request $request, string $slug, string $category): View
+    {
+        $request->query->set('c', substr($category, 0, 20));
+
+        return $this->products($request, $slug);
+    }
+
+    /** رابط القسم المقروء: الرمز ثم الاسم بحروفه (العربية تبقى عربية) */
+    public static function categoryUrl(OnlineStore $store, string $publicId, string $name): string
+    {
+        $words = trim((string) preg_replace('/[^\p{L}\p{N}]+/u', '-', mb_strtolower($name)), '-');
+
+        return StoreDomain::route('store.category', [$store->slug, $publicId.($words !== '' ? '-'.mb_substr($words, 0, 80) : '')]);
+    }
+
+    /** خريطة الموقع (TAS-3778): الرئيسية والمنتجات والأقسام والصفحات والسياسات، بالروابط الكاملة على نطاق المتجر */
+    public function sitemap(string $slug): Response
+    {
+        $store = $this->store($slug);
+        $r = fn (string $name, array $p = []) => StoreDomain::route('store.'.$name, [$store->slug, ...$p]);
+        $urls = collect([['loc' => StoreDomain::route('store.show', $store->slug), 'priority' => '1.0'], ['loc' => $r('products'), 'priority' => '0.8']]);
+        foreach ($this->categoryNodes($store, null) as $n) {
+            $urls->push(['loc' => self::categoryUrl($store, $n['cat'], $n['name']), 'priority' => '0.7']);
+        }
+        OnlineOrderService::catalogQuery($store)->whereNull('parent_id')->orderBy('id')->get(['id', 'public_id', 'updated_at'])
+            ->each(fn (Product $p) => $urls->push(['loc' => $r('product', [$p->public_id]), 'lastmod' => $p->updated_at?->toAtomString(), 'priority' => '0.6']));
+        $store->pages()->where('is_active', true)->get(['slug', 'updated_at'])
+            ->each(fn ($pg) => $urls->push(['loc' => $r('page', [$pg->slug]), 'lastmod' => $pg->updated_at?->toAtomString(), 'priority' => '0.4']));
+        if (SalesPolicy::for($store->establishment)['store']['show']) {
+            $urls->push(['loc' => $r('policies'), 'priority' => '0.3']);
+        }
+
+        return response()->view('store.sitemap', ['urls' => $urls->unique('loc')->values()])->header('Content-Type', 'application/xml; charset=UTF-8');
     }
 
     /** صفحة يكتبها التاجر (TAS-2785) */

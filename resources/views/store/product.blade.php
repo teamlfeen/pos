@@ -11,8 +11,8 @@
     $pdp = $proof['design']; // عناصر الصفحة التي يختارها التاجر (TAS-2842)
     $swatches = ! empty($head->option_images['option']) && ! empty($head->option_images['values']); // صورة اللون على زر المتغير (TAS-2871)
 @endphp
-@section('title', $name.' — '.$store->title())
-@section('description', \Illuminate\Support\Str::limit($desc ?: __(':name من :store', ['name' => $name, 'store' => $store->title()]), 160))
+@section('title', $head->seo_title ?: $name.' — '.$store->title()){{-- عنوان التاجر لمحركات البحث أولًا (TAS-3778) --}}
+@section('description', $head->seo_description ?: \Illuminate\Support\Str::limit($desc ?: __(':name من :store', ['name' => $name, 'store' => $store->title()]), 160))
 @section('og')
     <meta property="og:type" content="product">
     <meta property="og:title" content="{{ $name }}">

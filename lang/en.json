@@ -22860,5 +22860,11 @@
     "رد المبلغ خلال (أيام)": "Refund within (days)",
     "التتبع والتسويق": "Tracking & marketing",
     "الصق معرّف كل منصة فقط. يقيس المتجر الزيارات والإضافة إلى السلة وبدء الدفع والشراء بقيمته، لتقيس حملاتك الإعلانية.": "Paste only each platform's ID. The store reports visits, add-to-cart, checkout start and purchases with their value, so you can measure your ad campaigns.",
-    "معرّف :platform": ":platform ID"
+    "معرّف :platform": ":platform ID",
+    "خريطة الموقع لمحركات البحث:": "Sitemap for search engines:",
+    "أضفها في Google Search Console ليفهرس المنتجات والأقسام أسرع.": "Add it in Google Search Console so products and categories are indexed faster.",
+    "عنوان الصفحة في محركات البحث": "Search engine page title",
+    "وصف الصفحة في محركات البحث": "Search engine page description",
+    "يُستعمل اسم المنتج واسم المتجر": "The product and store names are used",
+    "يُستعمل أول 160 حرفًا من وصف المنتج": "The first 160 characters of the description are used"
 }

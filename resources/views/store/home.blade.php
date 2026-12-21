@@ -8,6 +8,7 @@
     $r = fn ($name, $params = []) => \App\Support\StoreDomain::route('store.'.$name, [$store->slug, ...$params]);
 @endphp
 @section('title', $store->title().($store->tagline ? ' — '.$store->tagline : ''))
+@section('canonical', \App\Support\StoreDomain::route('store.show', $store->slug))
 
 @section('announcement')
     @if ($bars)

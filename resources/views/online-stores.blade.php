@@ -84,6 +84,11 @@
                     <img src="{{ Barcode::qrDataUri($s->url(), 200) }}" alt="QR {{ $s->name }}" class="hidden size-32 shrink-0 self-start rounded-xl border border-slate-200 bg-white p-2 sm:block dark:border-slate-700">
                 </div>
 
+                {{-- خريطة الموقع لمحركات البحث (TAS-3778): يُضيفها التاجر في Google Search Console --}}
+                <p class="border-t border-slate-200 px-4 py-2 text-xs text-slate-500 sm:px-5 dark:border-slate-800" data-sitemap>{{ __('خريطة الموقع لمحركات البحث:') }}
+                    <a href="{{ \App\Support\StoreDomain::route('store.sitemap', $s->slug) }}" target="_blank" class="font-mono underline" dir="ltr">{{ \App\Support\StoreDomain::route('store.sitemap', $s->slug) }}</a>
+                    <span class="block">{{ __('أضفها في Google Search Console ليفهرس المنتجات والأقسام أسرع.') }}</span></p>
+
                 {{-- 2. الإعدادات مجمّعة --}}
                 <div class="border-t border-slate-200 p-4 sm:p-5 dark:border-slate-800">
                     <div class="mb-3 flex items-center gap-2">

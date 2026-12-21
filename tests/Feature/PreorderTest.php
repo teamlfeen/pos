@@ -74,8 +74,11 @@ class PreorderTest extends TestCase
     {
         $values = collect($this->product->formValues())->except(['units', 'branch_prices', 'gallery', 'modifier_groups', 'menu_tags'])->filter(fn ($v) => ! is_array($v))->all();
         $this->actingAs($this->owner)->put(route('products.update', $this->product), [...$values, 'store_form' => 1, 'barcodes' => '',
-            'preorder' => 1, 'preorder_eta' => '2027-01-15', 'preorder_pay' => 'deposit', 'preorder_deposit' => 30, 'preorder_limit' => 50])->assertSessionHasNoErrors();
+            'preorder' => 1, 'preorder_eta' => '2027-01-15', 'preorder_pay' => 'deposit', 'preorder_deposit' => 30, 'preorder_limit' => 50,
+            'seo_title' => ' عنوان البحث ', 'seo_description' => ''])->assertSessionHasNoErrors();
         $p = $this->product->fresh();
+        $this->assertSame(['عنوان البحث', null], [$p->seo_title, $p->seo_description]); // حقول محركات البحث في القسم نفسه (TAS-3778)
+        $this->assertSame('عنوان البحث', $p->formValues()['seo_title']);
         $this->assertTrue($p->preorder);
         $this->assertSame('2027-01-15', $p->preorder_eta->toDateString());
         $this->assertSame(['deposit', 30, 50.0], [$p->preorder_pay, $p->preorder_deposit, $p->preorder_limit]);
