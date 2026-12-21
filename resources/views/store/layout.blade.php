@@ -51,6 +51,7 @@
     @endif
     @include('partials.tab-icon', ['est' => $est, 'branch' => $storeBranch])
     @include('partials.domain-verify-meta', ['est' => $est])
+    @unless ($embed || \App\Services\StoreCustomers::sandbox($store))@include('store.tracking')@else<script>window.storeTrack = () => {};</script>@endunless
     @php
         // وضع العرض الذي اختاره التاجر (#76): الزر لا يظهر إلا مع «زر للتبديل»، وبدونه لا يُقرأ اختيار العميل السابق
         $look = $store->designed();
@@ -654,6 +655,7 @@
             if (stock !== null && ofProduct(c, id) + qty > stock) { toast(stock > 0 ? __('المتوفر :n فقط').replace(':n', stock) : __('نفدت الكمية')); return false; }
             if (key !== String(id)) { const x = extras(); x[key] = {mods: extra.mods || [], note: extra.note || '', label: extra.label || '', plus: +extra.plus || 0, ...(extra.form ? {form: extra.form} : {})}; localStorage.setItem(XKEY, JSON.stringify(x)); }
             c[key] = (c[key] || 0) + qty; write(c);
+            window.storeTrack?.('add', {items: [{id, qty}]}); // أكواد التتبع (TAS-3778)
             // داخل اللوحة أو النافذة (TAS-2925): الصفحة الأصلية تعرض التنبيه وتغلقها
             if (EMBED) parent.postMessage({type: 'store:added', text: __('أُضيف إلى السلة')}, location.origin); else toast(__('أُضيف إلى السلة'));
             return true;

@@ -120,4 +120,21 @@ class StoreAuditTest extends TestCase
         $this->assertFalse(StoreCustomers::codesBlocked($this->store));
         $this->get($this->url('checkout'))->assertRedirect();
     }
+
+    public function test_tracking_ids_are_validated_saved_and_load_the_official_scripts(): void
+    {
+        $base = $this->store->only(['name', 'slug', 'branch_id', 'location_id', 'stock_source']) + ['pickup' => 1, 'is_active' => 1];
+        $this->actingAs($this->owner)->put(route('online-stores.update', $this->store), $base + ['tracking' => ['meta' => '<script>alert(1)</script>']])->assertSessionHasErrors('tracking.meta');
+        $this->put(route('online-stores.update', $this->store), $base + ['tracking' => ['ga4' => 'g-abc1234', 'meta' => '123456789012345', 'snap' => '', 'tiktok' => 'C4ABCDEFGHIJ1234567', 'gtm' => 'GTM-AB12CD']])->assertSessionHasNoErrors();
+        $this->assertEquals(['ga4' => 'G-ABC1234', 'meta' => '123456789012345', 'tiktok' => 'C4ABCDEFGHIJ1234567', 'gtm' => 'GTM-AB12CD'], $this->store->fresh()->tracking);
+        $this->get(route('online-stores.index'))->assertSee('name="tracking[ga4]"', false)->assertSee('tracking[meta]', false);
+
+        $home = $this->get(route('store.show', $this->store->slug, false))->assertOk();
+        $home->assertSee('googletagmanager.com/gtag/js?id=G-ABC1234', false)->assertSee('fbevents.js', false)->assertSee('analytics.tiktok.com', false)
+            ->assertSee('gtm.js', false)->assertDontSee('sc-static.net', false)->assertSee("storeTrack('page')", false);
+
+        // بلا أكواد: لا سكربت خارجي، والدالة فارغة لا تكسر الصفحة
+        $this->store->update(['tracking' => null]);
+        $this->get(route('store.show', $this->store->slug, false))->assertDontSee('fbevents.js', false)->assertSee('window.storeTrack = () => {}', false);
+    }
 }

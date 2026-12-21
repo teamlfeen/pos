@@ -309,6 +309,7 @@
 
 @push('scripts')
 @if ($referral)@vite('resources/js/store-scan.js')@endif
+<script>addEventListener('DOMContentLoaded', () => window.storeTrack?.('begin', {items: (window.Cart?.items() || []).map(i => ({id: i.product_id, qty: i.quantity}))}));</script>{{-- بدء الدفع لأكواد التتبع (TAS-3778) --}}
 <script>
 const CO = (() => {
     const products = {{ Illuminate\Support\Js::from(collect($products)->map(fn ($p) => \Illuminate\Support\Arr::only($p, ['id', 'name', 'group', 'variant', 'thumb', 'price', 'stock', 'digital', 'remote', 'dways', 'pre']))) }};

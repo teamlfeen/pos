@@ -89,7 +89,7 @@
                     <div class="mb-3 flex items-center gap-2">
                         <h4 class="text-sm font-bold">{{ __('الإعدادات') }}</h4>
                         <span class="ms-auto"></span>
-                        <button type="button" class="btn btn-ghost !py-1.5 text-sm" data-edit-store="{{ $s->public_id }}" onclick="openForm('dlg-store', {{ json_encode($s->only(['name', 'name_en', 'slug', 'branch_id', 'location_id', 'stock_source', 'reserve_on', 'tagline', 'notice', 'phone', 'prep_minutes']) + ['stock_included' => array_values(array_diff($sellLocs, array_map('intval', $s->stock_excluded ?? []))), 'state' => $s->state(), 'pickup' => $s->pickup, 'delivery' => $s->delivery, 'own_delivery' => $s->own_delivery, 'require_login' => $s->require_login, 'login_at' => $s->login_at, 'customer_cancel_items' => $s->customer_cancel_items, 'customer_cancel_order' => $s->customer_cancel_order, 'customer_notes' => $s->customer_notes, 'delivery_fee' => (float) $s->delivery_fee, 'free_delivery_over' => $s->free_delivery_over, 'min_order' => (float) $s->min_order]) }}, '{{ route('online-stores.update', $s) }}')">{{ __('تعديل') }}</button>
+                        <button type="button" class="btn btn-ghost !py-1.5 text-sm" data-edit-store="{{ $s->public_id }}" onclick="openForm('dlg-store', {{ json_encode($s->only(['name', 'name_en', 'slug', 'branch_id', 'location_id', 'stock_source', 'reserve_on', 'tagline', 'notice', 'phone', 'prep_minutes']) + ['stock_included' => array_values(array_diff($sellLocs, array_map('intval', $s->stock_excluded ?? []))), 'state' => $s->state(), 'pickup' => $s->pickup, 'delivery' => $s->delivery, 'own_delivery' => $s->own_delivery, 'require_login' => $s->require_login, 'login_at' => $s->login_at,] + collect(\App\Support\StoreTracking::ids($s))->mapWithKeys(fn ($v, $k) => ["tracking[$k]" => $v])->all() + [ 'customer_cancel_items' => $s->customer_cancel_items, 'customer_cancel_order' => $s->customer_cancel_order, 'customer_notes' => $s->customer_notes, 'delivery_fee' => (float) $s->delivery_fee, 'free_delivery_over' => $s->free_delivery_over, 'min_order' => (float) $s->min_order]) }}, '{{ route('online-stores.update', $s) }}')">{{ __('تعديل') }}</button>
                     </div>
                     <div class="grid gap-2 sm:grid-cols-2" data-store-settings>
                         @foreach ($groups as [$key, $title, $href, $icon, $summary, $subs])
@@ -173,6 +173,12 @@
         <label class="fd-check"><input type="hidden" name="customer_cancel_items" value="0"><input type="checkbox" name="customer_cancel_items" value="1" checked><span><span class="block font-medium">{{ __('إلغاء بعض المنتجات') }}</span><span class="text-xs text-slate-500">{{ __('يُعاد حساب الإجمالي والتوصيل والعروض، ويُسترد الفرق المدفوع إلكترونيًا.') }}</span></span></label>
         <label class="fd-check"><input type="hidden" name="customer_cancel_order" value="0"><input type="checkbox" name="customer_cancel_order" value="1" checked><span><span class="block font-medium">{{ __('إلغاء الطلب كله') }}</span><span class="text-xs text-slate-500">{{ __('ويُسترد المدفوع إلكترونيًا كاملًا.') }}</span></span></label>
         <label class="fd-check sm:col-span-2"><input type="hidden" name="customer_notes" value="0"><input type="checkbox" name="customer_notes" value="1" checked><span><span class="block font-medium">{{ __('إضافة ملاحظة على الطلب') }}</span><span class="text-xs text-slate-500">{{ __('ما دام الطلب مفتوحًا، وتظهر لك في صفحة الطلب بوقتها.') }}</span></span></label>
+        {{-- أكواد التتبع والتسويق (TAS-3778): المعرّف فقط، والسكربت الرسمي يكتبه المتجر ويطلق زيارة الصفحة والإضافة للسلة وبدء الدفع والشراء --}}
+        <div class="fd-sec">{{ __('التتبع والتسويق') }}</div>
+        <p class="-mt-2 text-xs text-slate-500 sm:col-span-2">{{ __('الصق معرّف كل منصة فقط. يقيس المتجر الزيارات والإضافة إلى السلة وبدء الدفع والشراء بقيمته، لتقيس حملاتك الإعلانية.') }}</p>
+        @foreach (\App\Support\StoreTracking::PLATFORMS as $key => [$tLabel, $tExample])
+            <div><label class="label" for="st-tr-{{ $key }}">{{ $tLabel }}</label><input id="st-tr-{{ $key }}" name="tracking[{{ $key }}]" class="input font-mono text-sm" dir="ltr" maxlength="60" placeholder="{{ $tExample }}" autocomplete="off"></div>
+        @endforeach
     </x-form-dialog>
 
     <script>

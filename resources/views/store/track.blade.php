@@ -292,6 +292,17 @@
 @endsection
 
 @push('scripts')
+@if (! in_array($order->status, [...OnlineOrder::UNPAID, 'cancelled'], true))
+{{-- حدث الشراء لأكواد التتبع (TAS-3778): مرة واحدة لكل طلب في هذا المتصفح، بعد تأكيد الدفع أو للدفع عند الاستلام --}}
+<script>
+(() => {
+    const k = 'store.tracked.' + @json($order->public_token);
+    if (localStorage.getItem(k)) return;
+    localStorage.setItem(k, '1');
+    window.storeTrack?.('purchase', {id: @json($order->number), value: {{ (float) $order->total }}, items: {{ \Illuminate\Support\Js::from($order->items->map(fn ($i) => ['id' => $i->product_id, 'name' => $i->name, 'qty' => (float) $i->quantity, 'price' => (float) $i->price])->values()) }}});
+})();
+</script>
+@endif
 <script>
 (() => {
     const form = document.querySelector('[data-items-form]'), toggle = document.querySelector('[data-edit-items]');

@@ -22857,5 +22857,8 @@
     "نوع الرسوم": "Fee type",
     "شحن المرتجع": "Return shipping",
     "لا يُذكر": "Not stated",
-    "رد المبلغ خلال (أيام)": "Refund within (days)"
+    "رد المبلغ خلال (أيام)": "Refund within (days)",
+    "التتبع والتسويق": "Tracking & marketing",
+    "الصق معرّف كل منصة فقط. يقيس المتجر الزيارات والإضافة إلى السلة وبدء الدفع والشراء بقيمته، لتقيس حملاتك الإعلانية.": "Paste only each platform's ID. The store reports visits, add-to-cart, checkout start and purchases with their value, so you can measure your ad campaigns.",
+    "معرّف :platform": ":platform ID"
 }
