@@ -7,6 +7,7 @@
 <footer class="border-t border-slate-200 py-8 text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
     <div class="mx-auto max-w-5xl space-y-3 px-4 text-center">
         <nav class="flex flex-wrap justify-center gap-x-4 gap-y-1" aria-label="{{ __('السياسات') }}">
+            <a class="font-semibold hover:text-slate-900 hover:underline dark:hover:text-white" href="{{ route($en ? 'help.en.home' : 'help.home') }}">{{ __('مركز المساعدة') }}</a>
             <a class="hover:text-slate-900 hover:underline dark:hover:text-white" href="{{ route('terms'.$sfx) }}" data-peek="{{ route('terms'.$sfx) }}">{{ __('الشروط والأحكام') }}</a>
             <a class="hover:text-slate-900 hover:underline dark:hover:text-white" href="{{ route('terms'.$sfx) }}#refund" data-peek="{{ route('terms'.$sfx) }}#refund">{{ __('سياسة الاسترداد') }}</a>
             <a class="hover:text-slate-900 hover:underline dark:hover:text-white" href="{{ route('privacy'.$sfx) }}" data-peek="{{ route('privacy'.$sfx) }}">{{ __('سياسة الخصوصية') }}</a>

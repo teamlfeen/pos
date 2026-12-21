@@ -30,6 +30,7 @@ class AdminAccess
         'الدعم' => [
             'support' => ['تذاكر الدعم', 'الرد على تذاكر التجار وإسنادها وإغلاقها'],
             'data_requests' => ['طلبات البيانات', 'طلبات الاطلاع على البيانات الشخصية أو حذفها'],
+            'help_center' => ['مركز المساعدة', 'أقسام مركز المساعدة ومقالاته، وتقييمات التجار وكلمات البحث'],
         ],
         'المدفوعات' => [
             'store_payments' => ['مدفوعات المتاجر', 'اعتماد الدفع الإلكتروني للمتاجر، وحسابات التسوية، والتسويات، ولفين للمدفوعات'],
@@ -59,6 +60,7 @@ class AdminAccess
         'admin.libraries.' => 'libraries',
         'admin.support.' => 'support',
         'admin.data-requests.' => 'data_requests',
+        'admin.help.' => 'help_center',
         'admin.store-payments.' => 'store_payments',
         'admin.lfeen-points.' => 'lfeen_points',
         'admin.stores.lfeen.' => 'store_payments',
@@ -85,7 +87,7 @@ class AdminAccess
         ]],
         ['خدمة العملاء', 'الرد على التجار ومتابعة تذاكرهم وطلباتهم', [
             ['موظف خدمة العملاء', 'يرد على التذاكر ويطّلع على ملفات المتاجر', ['support' => 'manage', 'stores' => 'view', 'data_requests' => 'view', 'services' => 'view']],
-            ['مشرف خدمة العملاء', 'يوزّع التذاكر ويعالج طلبات المتاجر والبيانات', ['support' => 'manage', 'stores' => 'manage', 'data_requests' => 'manage', 'services' => 'manage', 'messaging' => 'view', 'preview_links' => 'manage', 'team' => 'view']],
+            ['مشرف خدمة العملاء', 'يوزّع التذاكر ويعالج طلبات المتاجر والبيانات', ['support' => 'manage', 'help_center' => 'manage', 'stores' => 'manage', 'data_requests' => 'manage', 'services' => 'manage', 'messaging' => 'view', 'preview_links' => 'manage', 'team' => 'view']],
         ]],
         ['المبيعات والاشتراكات', 'جذب المتاجر والاشتراكات والمسوقين', [
             ['مسؤول مبيعات', 'يتابع المتاجر ويرسل روابط المعاينة', ['stores' => 'manage', 'preview_links' => 'manage', 'plans' => 'view', 'services' => 'manage', 'marketers' => 'view', 'support' => 'view']],

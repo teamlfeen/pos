@@ -64,6 +64,7 @@
             panel.querySelector('[data-help-empty]').classList.toggle('hidden', shown > 0);
             panel.querySelector('[data-help-now]')?.toggleAttribute('hidden', words.length > 0);
             panel.querySelector('[data-help-actions]')?.toggleAttribute('hidden', words.length > 0);
+            panel.querySelector('[data-help-screen-articles]')?.toggleAttribute('hidden', words.length > 0);
             panel.querySelector('[data-help-count]').textContent = words.length ? shown + ' / ' + topics.length : '';
         };
         search.addEventListener('input', filter);

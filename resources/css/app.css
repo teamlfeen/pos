@@ -547,3 +547,26 @@ html:has(#helpPanel[open]) #helpFab { opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .help-fab-ping, .help-panel[open] { animation: none; } }
 /* مسافة أسفل المحتوى بقدر الزر العائم، فلا يغطي آخر أزرار الصفحة */
 html:has(#helpFab) main { padding-bottom: 6rem; }
+
+/* نص مقالات مركز المساعدة (TAS-3748): Markdown بخطوات مرقمة دائرية، وتنويهات بإطار، وجداول وصور */
+@layer components {
+    .help-body { @apply text-[1.0625rem] leading-8 text-slate-700 dark:text-slate-300; }
+    .help-body > * + * { @apply mt-4; }
+    .help-body h2 { @apply mt-10 scroll-mt-24 text-2xl font-extrabold text-slate-950 dark:text-white; }
+    .help-body h3 { @apply mt-8 scroll-mt-24 text-lg font-bold text-slate-950 dark:text-white; }
+    .help-body a { @apply font-semibold text-slate-950 underline underline-offset-4 dark:text-white; }
+    .help-body strong { @apply font-bold text-slate-950 dark:text-white; }
+    .help-body ul { @apply list-disc space-y-1.5 ps-6 marker:text-slate-400; }
+    .help-body ol { counter-reset: step; @apply space-y-3 ps-0; }
+    .help-body ol > li { counter-increment: step; @apply relative list-none ps-11; }
+    .help-body ol > li::before { content: counter(step); @apply absolute start-0 top-0.5 grid size-7 place-items-center rounded-full bg-slate-950 text-sm font-bold leading-7 text-white dark:bg-white dark:text-slate-950; }
+    .help-body ol > li > ul { @apply mt-2; }
+    .help-body code { @apply rounded bg-slate-100 px-1.5 py-0.5 text-[.9em] dark:bg-slate-800; }
+    .help-body img { @apply rounded-2xl border border-slate-200 dark:border-slate-800; }
+    .help-body table { @apply w-full border-collapse overflow-hidden rounded-xl text-sm; }
+    .help-body th, .help-body td { @apply border border-slate-200 px-3 py-2 text-start dark:border-slate-800; }
+    .help-body th { @apply bg-slate-50 font-bold dark:bg-slate-900; }
+    .help-body blockquote { @apply rounded-2xl border border-slate-200 bg-slate-50 px-5 py-4 text-[.95rem] leading-7 dark:border-slate-800 dark:bg-slate-900; }
+    .help-body blockquote.help-callout { @apply border-s-4 border-s-slate-950 dark:border-s-white; }
+    .help-body blockquote.help-callout[data-tone='warn'] { @apply border-slate-950 bg-white dark:border-white dark:bg-slate-950; }
+}

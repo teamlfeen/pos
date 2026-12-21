@@ -67,6 +67,7 @@ class AdminNav
             ],
             'الدعم' => [
                 ['admin.support.index', 'تذاكر الدعم', 'M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12zM9.5 9.5a2.5 2.5 0 114 2c-.9.5-1.5 1-1.5 2M12 16.5h.01', 'support'],
+                ['admin.help.index', 'مركز المساعدة', 'M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zM4 5v16M8 7h7M8 11h5', null],
             ],
             'المدفوعات' => [
                 ['admin.payments.index', 'المدفوعات الإلكترونية', 'M3 6h18v12H3zM3 10h18M7 15h3', null],

@@ -8,6 +8,18 @@
     </section>
 @endif
 
+@if ($help['articles']['screen'])
+    <section class="space-y-2" data-help-screen-articles>
+        <p class="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ __('مقالات لهذه الشاشة') }}</p>
+        @foreach ($help['articles']['screen'] as $a)
+            <a href="{{ $a['url'] }}" target="_blank" rel="noopener" class="flex items-start gap-3 rounded-2xl border border-slate-200 p-3 hover:border-slate-900 dark:border-slate-800 dark:hover:border-white">
+                <svg class="mt-0.5 size-5 shrink-0 text-slate-500" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h4"/></svg>
+                <span class="min-w-0 flex-1"><span class="block text-sm font-bold text-slate-900 dark:text-white">{{ $a['title'] }}</span>@if ($a['summary'])<span class="mt-0.5 line-clamp-2 block text-xs leading-5 text-slate-500">{{ $a['summary'] }}</span>@endif</span>
+            </a>
+        @endforeach
+    </section>
+@endif
+
 @if ($help['assistant'] || $help['support'])
     <section class="grid gap-3 {{ $help['assistant'] && $help['support'] ? 'sm:grid-cols-2' : '' }}" data-help-actions>
         @if ($a = $help['assistant'])
@@ -59,7 +71,20 @@
                 </div>
             </details>
         @endforeach
+        @foreach ($help['articles']['all'] as $a)
+            <details class="group/t" data-help-topic data-search="{{ $a['title'].' '.$a['summary'].' '.$a['category'] }}">
+                <summary class="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-900 [&::-webkit-details-marker]:hidden">
+                    <span class="min-w-0 flex-1">{{ $a['title'] }}</span>
+                    <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">{{ __('مقالة') }}</span>
+                </summary>
+                <div class="px-4 pb-4">
+                    @if ($a['summary'])<p class="text-sm leading-7 text-slate-600 dark:text-slate-300">{{ $a['summary'] }}</p>@endif
+                    <a href="{{ $a['url'] }}" target="_blank" rel="noopener" class="mt-2 inline-block text-sm font-bold underline underline-offset-4">{{ __('اقرأ المقالة') }} {{ $arrow }}</a>
+                </div>
+            </details>
+        @endforeach
     </div>
+    <a href="{{ $help['articles']['home'] }}" target="_blank" rel="noopener" class="mt-3 flex items-center justify-center gap-2 rounded-2xl bg-slate-100 px-4 py-3 text-sm font-bold hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800" data-help-center-link>{{ __('تصفح مركز المساعدة') }} {{ $arrow }}</a>
     <p class="hidden rounded-2xl border border-dashed border-slate-300 p-4 text-center text-sm text-slate-500 dark:border-slate-700" data-help-empty>
         {{ __('لا يوجد شرح بهذه الكلمات.') }}
         @if ($help['support']['new'] ?? null)<a href="{{ $help['support']['new'] }}" class="font-bold underline underline-offset-4">{{ __('اسأل فريق الدعم') }}</a>@endif

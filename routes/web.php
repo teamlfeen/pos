@@ -64,6 +64,7 @@ use App\Http\Controllers\GiftCardController;
 use App\Http\Controllers\GiftingController;
 use App\Http\Controllers\GymController;
 use App\Http\Controllers\GymPlanController;
+use App\Http\Controllers\HelpCenterController;
 use App\Http\Controllers\HelpPanelController;
 use App\Http\Controllers\HrController;
 use App\Http\Controllers\IconSearchController;
@@ -272,6 +273,17 @@ Route::get('/en/terms', [PlatformController::class, 'terms'])->defaults('locale'
 // خطوات تركيب أجهزة نقطة البيع (TAS-3383): عامة، يفتحها رمز QR على جوال الكاشير
 Route::get('/devices-guide', [DeviceSetupController::class, 'guide'])->name('devices.guide');
 Route::get('/en/devices-guide', [DeviceSetupController::class, 'guide'])->defaults('locale', 'en')->name('devices.guide.en');
+// مركز المساعدة العام (TAS-3748): /help و/en/help، والتقييم بطلب واحد للغتين
+foreach (['' => 'help.', 'en/' => 'help.en.'] as $prefix => $as) {
+    Route::prefix($prefix.'help')->name($as)->controller(HelpCenterController::class)->group(function () use ($prefix) {
+        $en = fn ($r) => $prefix ? $r->defaults('locale', 'en') : $r;
+        $en(Route::get('/', 'home')->name('home'));
+        $en(Route::get('/search', 'search')->middleware('throttle:60,1')->name('search'));
+        $en(Route::get('/{category}', 'category')->where('category', '[a-z0-9-]+')->name('category'));
+        $en(Route::get('/{category}/{article}', 'article')->where(['category' => '[a-z0-9-]+', 'article' => '[a-z0-9-]+'])->name('article'));
+    });
+}
+Route::post('/help-feedback/{article}', [HelpCenterController::class, 'feedback'])->where('article', '[a-z0-9-]+')->middleware('throttle:20,1')->name('help.feedback');
 // سياسة الخصوصية والكوكيز وطلب حذف البيانات
 Route::get('/privacy', [PrivacyController::class, 'privacy'])->name('privacy');
 Route::get('/en/privacy', [PrivacyController::class, 'privacy'])->defaults('locale', 'en')->name('privacy.en');
@@ -430,6 +442,20 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::put('/sms/countries', [Admin\SmsSettingsController::class, 'countries'])->name('sms.countries');
         // سجل الشحنات في لوحة التحكم (طلب حسن 21/12)
         Route::get('/shipments', [Admin\ShipmentsController::class, 'index'])->name('shipments.index');
+        // مركز المساعدة (TAS-3748): الأقسام والمقالات والإحصاءات
+        Route::controller(Admin\HelpCenterController::class)->prefix('help')->name('help.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/categories', 'storeCategory')->name('categories.store');
+            Route::put('/categories/{category:id}', 'updateCategory')->name('categories.update');
+            Route::delete('/categories/{category:id}', 'destroyCategory')->name('categories.destroy');
+            Route::get('/articles/create', 'create')->name('articles.create');
+            Route::post('/articles', 'store')->name('articles.store');
+            Route::get('/articles/{article:id}', 'edit')->name('articles.edit');
+            Route::put('/articles/{article:id}', 'update')->name('articles.update');
+            Route::delete('/articles/{article:id}', 'destroy')->name('articles.destroy');
+            Route::post('/articles/{article:id}/toggle', 'toggle')->name('articles.toggle');
+            Route::delete('/searches/{search}', 'dismissSearch')->name('searches.destroy');
+        });
         // شحن لفين عبر حساب طرود للمنصة (TAS-2858)
         Route::get('/shipping', [Admin\ShippingSettingsController::class, 'edit'])->name('shipping.edit');
         Route::put('/shipping', [Admin\ShippingSettingsController::class, 'update'])->name('shipping.update');

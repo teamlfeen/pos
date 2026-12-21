@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Mcp\Explain;
 use App\Models\Conversation;
+use App\Models\HelpArticle;
 use App\Models\McpChange;
 use App\Models\McpGrant;
 use App\Models\User;
@@ -65,7 +66,13 @@ class HelpPanel
                 ->map(fn ($c) => ['subject' => $c->subject, 'unread' => (int) $c->merchant_unread, 'url' => route('support.show', $c)])->all(),
         ] : null;
 
-        return ['current' => $current, 'topics' => $topics->all(), 'assistant' => $assistant, 'support' => $support,
+        // مقالات مركز المساعدة (TAS-3748): مقالات هذه الشاشة أولًا، وكل المقالات تدخل في البحث
+        $link = fn ($a) => ['title' => $a->label(), 'summary' => (string) $a->intro(), 'category' => $a->category->label(), 'url' => HelpCenter::url('article', [$a->category, $a])];
+        $articles = ['screen' => HelpCenter::forScreen($route)->map($link)->all(),
+            'all' => HelpArticle::query()->live()->with('category')->orderBy('sort')->limit(200)->get()->map($link)->all(),
+            'home' => HelpCenter::url('home')];
+
+        return ['current' => $current, 'topics' => $topics->all(), 'articles' => $articles, 'assistant' => $assistant, 'support' => $support,
             'badge' => ($assistant['pending'] ?? 0) + collect($support['open'] ?? [])->sum('unread')];
     }
 
