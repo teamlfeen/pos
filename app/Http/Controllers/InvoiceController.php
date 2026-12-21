@@ -116,13 +116,17 @@ class InvoiceController extends Controller
         ] : [];
         // إعادة طباعة من نقطة البيع (TAS-2892): علامة «نسخة» على المطبوع، وتُسجَّل في سجل الفاتورة (من طبع ومتى وبأي مقاس)
         if ($request->query('copy') === 'reprint') {
-            $accounting = ['copyLabel' => 'نسخة — إعادة طباعة']; // بالعربية كبقية الفاتورة المطبوعة، لا بلغة واجهة الكاشير (BUG-3685)
+            $accounting = [];
             // من معاينة نقطة البيع (log=print): لا تُسجَّل بفتح المعاينة ولا بتبديل المقاس، بل حين يضغط «طباعة» في النافذة (TAS-3608)
             if ($request->query('log') === 'print') {
                 $accounting['printLogUrl'] = route('invoices.reprinted', [$invoice, 'format' => $request->query('format') === 'a4' ? 'a4' : 'thermal']);
+                $n = count($invoice->meta['reprints'] ?? []) + 1;
             } else {
                 $this->logReprint($request, $invoice);
+                $n = max(1, count($invoice->meta['reprints'] ?? []));
             }
+            // رقم الإعادة على النسخة (طلب حسن 21/12)، بالعربية كبقية الفاتورة المطبوعة لا بلغة واجهة الكاشير (BUG-3685)
+            $accounting['copyLabel'] = 'نسخة — إعادة طباعة رقم '.$n;
         }
 
         // قالب الطباعة: ?tpl لقالب بعينه، وpreview خيارات غير محفوظة للمعاينة الحية (لصاحب إعدادات الطباعة)

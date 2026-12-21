@@ -82,9 +82,12 @@ class PosInvoicesTest extends TestCase
     public function test_reprint_is_marked_as_copy_and_logged(): void
     {
         $invoice = $this->sell();
-        $this->actingAs($this->owner)->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'copy' => 'reprint']))->assertOk()->assertSee('نسخة — إعادة طباعة');
-        $this->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'copy' => 'reprint']))->assertOk(); // تحديث خلال دقيقة لا يُكرر السطر
-        $this->get(route('invoices.print', [$invoice, 'format' => 'a4', 'copy' => 'reprint']))->assertOk()->assertSee('نسخة — إعادة طباعة');
+        // رقم الإعادة على النسخة (طلب حسن 21/12)
+        $this->actingAs($this->owner)->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'copy' => 'reprint']))->assertOk()->assertSee('نسخة — إعادة طباعة رقم 1');
+        $this->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'copy' => 'reprint']))->assertOk()->assertSee('إعادة طباعة رقم 1'); // تحديث خلال دقيقة لا يُكرر السطر ولا الرقم
+        $this->get(route('invoices.print', [$invoice, 'format' => 'a4', 'copy' => 'reprint']))->assertOk()->assertSee('نسخة — إعادة طباعة رقم 2');
+        // معاينة نقطة البيع (تُسجَّل عند «طباعة»): تعرض رقم الإعادة القادمة
+        $this->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'copy' => 'reprint', 'log' => 'print']))->assertOk()->assertSee('إعادة طباعة رقم 3');
 
         $log = $invoice->fresh()->meta['reprints'];
         $this->assertCount(2, $log);
