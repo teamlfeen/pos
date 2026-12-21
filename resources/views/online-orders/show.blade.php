@@ -38,7 +38,7 @@
                     @if ($order->invoice)<a href="{{ route('invoices.show', $order->invoice) }}" class="badge badge-good" dir="ltr">{{ $order->invoice->number }}</a>@endif
                     <span class="ms-auto text-sm text-slate-500 tabular-nums">{{ $order->created_at->timezone($tz)->format('Y-m-d H:i') }}</span>
                 </div>
-                <ol @class(['grid gap-2', 'sm:grid-cols-7' => count($order->timeline()) === 7, 'sm:grid-cols-6' => count($order->timeline()) === 6, 'sm:grid-cols-5' => count($order->timeline()) === 5, 'sm:grid-cols-4' => count($order->timeline()) === 4])>
+                <ol @class(['grid gap-2', 'sm:grid-cols-8' => count($order->timeline()) === 8, 'sm:grid-cols-7' => count($order->timeline()) === 7, 'sm:grid-cols-6' => count($order->timeline()) === 6, 'sm:grid-cols-5' => count($order->timeline()) === 5, 'sm:grid-cols-4' => count($order->timeline()) === 4])>
                     @foreach ($order->timeline() as $n => [$key, $label, $at])
                         @php $on = $order->status !== 'cancelled' && $reached !== false && $n <= $reached; @endphp
                         <li @class(['rounded-xl border p-2 text-center text-sm', 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' => $on, 'border-slate-200 text-slate-400 dark:border-slate-800' => ! $on])>

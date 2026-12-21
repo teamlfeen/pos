@@ -22277,5 +22277,7 @@
     "رسوم الشحن هي سعر كل شركة كما ضبطته في «شركات الشحن»، فلا رسوم للمنطقة.": "The shipping fee is each carrier's price as you set it in «Shipping companies», so the zone has no fee of its own.",
     "يوصل مندوبك برسوم المنطقة وشروطها أدناه.": "Your driver delivers with the zone's fee and conditions below.",
     "بلا مندوب المتجر": "No store driver",
-    "اختر شركة شحن واحدة على الأقل للمنطقة، أو فعّل مندوب المتجر.": "Choose at least one carrier for the zone, or enable the store driver."
+    "اختر شركة شحن واحدة على الأقل للمنطقة، أو فعّل مندوب المتجر.": "Choose at least one carrier for the zone, or enable the store driver.",
+    "بانتظار استلام شركة الشحن": "Awaiting carrier pickup",
+    "صدرت بوليصة طلبك، وينتظر أن تستلمه :carrier.": "Your order's waybill is issued and it is waiting for :carrier to pick it up."
 }

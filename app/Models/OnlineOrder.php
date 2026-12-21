@@ -48,6 +48,10 @@ class OnlineOrder extends Model
         });
         // وصول الشحنة (BUG-4247): من التتبع الآلي أو إشعار الشركة أو التحديث اليدوي، يُسجَّل وقت التوصيل مرة واحدة
         static::saving(function (OnlineOrder $order) {
+            // استلام الشركة للشحنة (BUG-4592): أول حالة بعد «أُنشئت البوليصة» (استلام، أو في الطريق، أو تسليم…)
+            if ($order->shipping_carrier_id && $order->isDirty('shipment_status') && ! in_array($order->shipment_status, [null, 'created'], true) && ! $order->picked_at) {
+                $order->picked_at = now();
+            }
             if ($order->shipping_carrier_id && $order->isDirty('shipment_status') && $order->shipment_status === 'delivered' && ! $order->delivered_at) {
                 // وقت آخر حدث في سجل الشحنة (حدث التسليم لدى الشركة)، وإلا وقت معرفتنا به
                 $last = collect($order->shipment_events ?? [])->pluck('at')->filter()->map(function ($at) {
@@ -68,7 +72,7 @@ class OnlineOrder extends Model
             'subtotal' => 'decimal:2', 'delivery_fee' => 'decimal:2', 'total' => 'decimal:2', 'paid_online' => 'boolean', 'holds_stock' => 'boolean',
             'assigned_at' => 'datetime', 'delivered_at' => 'datetime', 'settled_at' => 'datetime', 'collected_amount' => 'decimal:2',
             'pickup_split' => 'boolean', 'lat' => 'float', 'lng' => 'float', 'weight' => 'float', 'shipment_events' => 'array', 'address_meta' => 'array', 'shipped_at' => 'datetime', 'tracked_at' => 'datetime',
-            'accepted_at' => 'datetime', 'ready_at' => 'datetime', 'out_at' => 'datetime', 'arrived_at' => 'datetime', 'completed_at' => 'datetime', 'cancelled_at' => 'datetime', 'removed_items' => 'array', 'customer_notes' => 'array', 'gift' => 'array', 'deliver_on' => 'date',
+            'accepted_at' => 'datetime', 'ready_at' => 'datetime', 'out_at' => 'datetime', 'picked_at' => 'datetime', 'arrived_at' => 'datetime', 'completed_at' => 'datetime', 'cancelled_at' => 'datetime', 'removed_items' => 'array', 'customer_notes' => 'array', 'gift' => 'array', 'deliver_on' => 'date',
             'preorder' => 'boolean', 'preorder_eta' => 'date', 'pay_amount' => 'decimal:2', 'balance_used' => 'decimal:2', 'preorder_arrived_at' => 'datetime',
         ];
     }
@@ -84,6 +88,9 @@ class OnlineOrder extends Model
         if ($this->stage() === 'delivered') {
             return __('تم التوصيل');
         }
+        if ($this->awaitingPickup()) {
+            return __('بانتظار استلام شركة الشحن');
+        }
 
         return $this->status === 'out_for_delivery' && $this->shipping_carrier_id ? __('مع شركة الشحن') : __(self::STATUSES[$this->status] ?? (string) $this->status);
     }
@@ -91,7 +98,17 @@ class OnlineOrder extends Model
     /** المرحلة في خط الحالة: الطلب المشحون الذي وصلت شحنته (BUG-4247) في «تم التوصيل» حتى تصدر فاتورته */
     public function stage(): string
     {
-        return $this->status === 'out_for_delivery' && $this->shipping_carrier_id && $this->delivered_at ? 'delivered' : (string) $this->status;
+        return match (true) {
+            $this->status === 'out_for_delivery' && $this->shipping_carrier_id && $this->delivered_at => 'delivered',
+            $this->status === 'out_for_delivery' && $this->shipping_carrier_id && $this->picked_at => 'with_carrier',
+            default => (string) $this->status,
+        };
+    }
+
+    /** صدرت البوليصة ولم تستلم الشركة الشحنة بعد (BUG-4592) */
+    public function awaitingPickup(): bool
+    {
+        return $this->stage() === 'out_for_delivery' && $this->shipping_carrier_id;
     }
 
     public function trackingUrl(): ?string
@@ -265,9 +282,11 @@ class OnlineOrder extends Model
         $steps = [['new', __('استلمنا طلبك'), $this->created_at], ['accepted', $remote ? __('قيد التنفيذ') : __('قيد التجهيز'), $this->accepted_at],
             ['ready', $remote ? __('جاهز للتسليم') : ($this->fulfilment === 'delivery' ? __('جاهز للتوصيل') : __('جاهز للاستلام')), $this->ready_at]];
         if ($this->fulfilment === 'delivery') {
-            $steps[] = ['out_for_delivery', $this->shipping_carrier_id ? __('مع شركة الشحن') : __('مع المندوب'), $this->out_at];
+            $steps[] = ['out_for_delivery', $this->shipping_carrier_id ? __('بانتظار استلام شركة الشحن') : __('مع المندوب'), $this->out_at];
         }
         if ($this->fulfilment === 'delivery' && $this->shipping_carrier_id) {
+            // البوليصة وحدها لا تعني الاستلام: «مع شركة الشحن» من أول تحديث للشركة بعدها (BUG-4592)
+            $steps[] = ['with_carrier', __('مع شركة الشحن'), $this->picked_at];
             // المشحون: وصول الشحنة خطوة، وإغلاق الطلب بالفاتورة بعد أن تحوّل الشركة المبلغ خطوة أخرى (BUG-4247)
             $steps[] = ['delivered', __('تم التوصيل'), $this->delivered_at];
             $steps[] = ['completed', __('اكتمل الطلب'), $this->completed_at];

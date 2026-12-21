@@ -375,7 +375,7 @@ class OnlineOrderService
             Storage::disk('local')->delete($order->label_path);
         }
         $order->forceFill([
-            'awb' => null, 'carrier_ref' => null, 'carrier_service' => null, 'shipping_cost' => null, 'label_path' => null, 'shipment_status' => null, 'shipped_at' => null,
+            'awb' => null, 'carrier_ref' => null, 'carrier_service' => null, 'shipping_cost' => null, 'label_path' => null, 'shipment_status' => null, 'shipped_at' => null, 'picked_at' => null,
             'shipment_events' => [...($order->shipment_events ?? []), ['at' => now()->toIso8601String(), 'text' => $note]],
         ])->save();
     }

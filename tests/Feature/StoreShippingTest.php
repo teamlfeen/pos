@@ -260,6 +260,35 @@ class StoreShippingTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_waybill_alone_waits_for_the_carrier_pickup_then_follows_its_updates(): void
+    {
+        // BUG-4592: البوليصة وحدها لا تعني أن الشركة استلمت الشحنة
+        $this->enableShipping();
+        $order = $this->acceptedOrder($this->carrier('spl'));
+        $this->post(route('online-orders.action', [$order, 'ship']), ['awb' => 'SPL-4592'])->assertSessionHasNoErrors();
+        $order->refresh();
+        $this->assertSame(['out_for_delivery', 'out_for_delivery', null], [$order->status, $order->stage(), $order->picked_at]);
+        $this->assertTrue($order->awaitingPickup());
+        $this->assertSame('بانتظار استلام شركة الشحن', $order->statusLabel());
+        $this->get(route('online-orders.index'))->assertOk()->assertSee('بانتظار استلام شركة الشحن');
+        $this->get(route('online-orders.show', $order))->assertOk()->assertSeeInOrder(['بانتظار استلام شركة الشحن', 'مع شركة الشحن', 'تم التوصيل']);
+        $this->get(route('store.track', $order->public_token))->assertOk()->assertSee('صدرت بوليصة طلبك، وينتظر أن تستلمه');
+
+        // أول تحديث من الشركة بعد البوليصة: «مع شركة الشحن»
+        $this->post(route('online-orders.action', [$order, 'track']), ['status' => 'picked_up'])->assertSessionHasNoErrors();
+        $order->refresh();
+        $this->assertNotNull($order->picked_at);
+        $this->assertSame(['with_carrier', 'مع شركة الشحن', false], [$order->stage(), $order->statusLabel(), $order->awaitingPickup()]);
+        $this->get(route('store.track', $order->public_token))->assertOk()->assertDontSee('وينتظر أن تستلمه')->assertSee('استلمتها شركة الشحن');
+        $picked = $order->picked_at;
+
+        // ثم التسليم من تحديثها، ولا يتغير وقت الاستلام
+        $this->post(route('online-orders.action', [$order, 'track']), ['status' => 'delivered'])->assertSessionHasNoErrors();
+        $order->refresh();
+        $this->assertSame(['delivered', 'تم التوصيل'], [$order->stage(), $order->statusLabel()]);
+        $this->assertEquals($picked, $order->picked_at);
+    }
+
     public function test_tracking_command_advances_test_carrier_until_delivered(): void
     {
         $this->enableShipping();
@@ -287,7 +316,7 @@ class StoreShippingTest extends TestCase
             $this->artisan('shipping:track')->assertSuccessful();
         }
         $this->assertNull($order->fresh()->delivered_at);
-        $this->assertSame('out_for_delivery', $order->fresh()->stage());
+        $this->assertSame('with_carrier', $order->fresh()->stage()); // استلمتها الشركة (BUG-4592)
 
         // وصول الشحنة من التتبع الآلي: وقت التوصيل والمرحلة، والطلب مفتوح حتى الفاتورة (BUG-4247)
         $this->travelTo(now()->setTime(15, 40));
@@ -299,9 +328,9 @@ class StoreShippingTest extends TestCase
         $this->assertNotNull($order->delivered_at);
         $this->assertSame('delivered', $order->stage());
         $this->assertFalse($order->forceFill(['eta_minutes' => 30])->isLate()); // وصل: لا تأخير
-        $this->assertSame(['new', 'accepted', 'ready', 'out_for_delivery', 'delivered', 'completed'], array_column($order->timeline(), 0));
+        $this->assertSame(['new', 'accepted', 'ready', 'out_for_delivery', 'with_carrier', 'delivered', 'completed'], array_column($order->timeline(), 0));
         $this->get(route('online-orders.show', $order))->assertOk()->assertSee('اكتمل الطلب')->assertSee('وصلت الشحنة للعميل')
-            ->assertSee('sm:grid-cols-6', false);
+            ->assertSee('sm:grid-cols-7', false);
         $this->get(route('store.track', $order->public_token))->assertOk()->assertSee('وصل طلبك. شكرًا لك!')->assertSee('تم التوصيل');
 
         // تحديث لاحق لا يغيّر وقت التوصيل
