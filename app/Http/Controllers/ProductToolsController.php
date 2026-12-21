@@ -106,19 +106,23 @@ class ProductToolsController extends Controller
         ]);
     }
 
-    /** التعديل الجماعي: التفعيل والإيقاف، والقنوات، والتصنيف، والسعر (نسبة أو مبلغ) على الأصناف المحددة */
+    /** التعديل الجماعي: التفعيل والإيقاف، والقنوات، والتصنيف، والسعر (نسبة أو مبلغ)، والشراء المسبق (TAS-3778) على الأصناف المحددة */
     public function bulk(Request $request): RedirectResponse
     {
         $u = $request->user();
         abort_unless($u->can('stock'), 403);
         $data = $request->validate([
             'ids' => ['required', 'array', 'min:1', 'max:'.self::BULK_MAX], 'ids.*' => ['string', 'max:40'],
-            'action' => ['required', Rule::in(['activate', 'deactivate', 'channels', 'category', 'price'])],
+            'action' => ['required', Rule::in(['activate', 'deactivate', 'channels', 'category', 'price', 'preorder'])],
             'channels' => ['nullable', 'array'], 'channels.*' => [Rule::in(array_keys(Product::CHANNELS))],
             'category_id' => ['required_if:action,category', 'nullable', Rule::exists('categories', 'id')->where('establishment_id', $u->establishment_id)],
             'category_mode' => ['nullable', Rule::in(['primary', 'add'])],
             'price_mode' => ['required_if:action,price', 'nullable', Rule::in(['percent', 'amount', 'set'])],
             'price_value' => ['required_if:action,price', 'nullable', 'numeric', 'between:-100000,1000000'],
+            'preorder' => ['required_if:action,preorder', 'nullable', 'boolean'],
+            'preorder_eta' => ['nullable', 'date'],
+            'preorder_pay' => ['nullable', Rule::in(array_keys(\App\Services\Preorders::PAY))],
+            'preorder_deposit' => ['nullable', Rule::requiredIf(fn () => $request->input('action') === 'preorder' && $request->boolean('preorder') && $request->input('preorder_pay') === 'deposit'), 'integer', 'min:1', 'max:99'],
         ], ['ids.required' => __('حدد صنفًا واحدًا على الأقل.')]);
         $products = Product::withTemplates()->where('establishment_id', $u->establishment_id)->whereNull('parent_id')->whereIn('public_id', $data['ids'])->get();
         abort_if($products->isEmpty(), 404);
@@ -130,12 +134,25 @@ class ProductToolsController extends Controller
                 'channels' => $this->setChannels($products, $data['channels'] ?? [], 'bulk'),
                 'category' => $this->setCategory($products, (int) $data['category_id'], $data['category_mode'] ?? 'primary'),
                 'price' => $this->setPrices($products, $data['price_mode'], (float) $data['price_value']),
+                'preorder' => $this->setPreorder($products, $data),
             });
         } finally {
             Product::$logAction = 'updated';
         }
 
         return back()->with('status', __('عُدّل :n صنف.', ['n' => $n]));
+    }
+
+    /** الشراء المسبق (TAS-2878) لأصناف كثيرة معًا: التشغيل بموعده وطريقة دفعه، أو الإيقاف. الحد الأقصى يبقى لكل صنف كما هو */
+    private function setPreorder($products, array $data): int
+    {
+        $on = (bool) $data['preorder'];
+        $pay = $data['preorder_pay'] ?? 'full';
+        $values = $on ? ['preorder' => true, 'preorder_eta' => $data['preorder_eta'] ?? null, 'preorder_pay' => $pay, 'preorder_deposit' => $pay === 'deposit' ? (int) $data['preorder_deposit'] : null]
+            : ['preorder' => false];
+        $products->each(fn (Product $p) => $p->update($values));
+
+        return $products->count();
     }
 
     /** القنوات المعروضة ← المخفية؛ الأب ومتغيراته معًا */

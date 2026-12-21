@@ -108,6 +108,7 @@
         <button type="button" class="btn btn-ghost !py-1.5" onclick="openBulk('channels')">{{ __('قنوات العرض') }}</button>
         <button type="button" class="btn btn-ghost !py-1.5" onclick="openBulk('category')">{{ __('التصنيف') }}</button>
         <button type="button" class="btn btn-ghost !py-1.5" onclick="openBulk('price')">{{ __('السعر') }}</button>
+        <button type="button" class="btn btn-ghost !py-1.5" onclick="openBulk('preorder')">{{ __('شراء مسبق') }}</button>
         <button type="button" class="btn btn-ghost !py-1.5" onclick="location.href = {{ json_encode(route('products.pricing')) }} + '?ids=' + encodeURIComponent([...bulkSel].join(','))">{{ __('جدول الأسعار') }}</button>
         <button type="button" class="ms-auto text-sm text-slate-600 underline underline-offset-4 dark:text-slate-300" onclick="bulkClear()">{{ __('إلغاء التحديد') }}</button>
     </div>
@@ -1058,8 +1059,16 @@
         <div class="sm:col-span-2"><label class="label" for="bulkAction">{{ __('الإجراء') }}</label>
             <select id="bulkAction" name="action" class="input" required data-on-open>
                 <option value="activate">{{ __('تفعيل') }}</option><option value="deactivate">{{ __('إيقاف') }}</option>
-                <option value="channels">{{ __('قنوات العرض') }}</option><option value="category">{{ __('التصنيف') }}</option><option value="price">{{ __('السعر') }}</option>
+                <option value="channels">{{ __('قنوات العرض') }}</option><option value="category">{{ __('التصنيف') }}</option><option value="price">{{ __('السعر') }}</option><option value="preorder">{{ __('شراء مسبق') }}</option>
             </select></div>
+        {{-- الشراء المسبق جماعيًا (TAS-3778) --}}
+        <div data-when="action=preorder"><label class="label" for="bulkPre">{{ __('الشراء المسبق') }}</label>
+            <select id="bulkPre" name="preorder" class="input"><option value="1">{{ __('تشغيل') }}</option><option value="0">{{ __('إيقاف') }}</option></select></div>
+        <div data-when="action=preorder"><label class="label" for="bulkPreEta">{{ __('الوصول المتوقع') }}</label><input id="bulkPreEta" name="preorder_eta" type="date" class="input" dir="ltr"></div>
+        <div data-when="action=preorder"><label class="label" for="bulkPrePay">{{ __('الدفع') }}</label>
+            <select id="bulkPrePay" name="preorder_pay" class="input">@foreach (\App\Services\Preorders::PAY as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+        <div data-when="action=preorder"><label class="label" for="bulkPreDep">{{ __('نسبة العربون') }} (%)</label><input id="bulkPreDep" name="preorder_deposit" type="number" min="1" max="99" step="1" class="input" dir="ltr" placeholder="30"></div>
+        <p class="sm:col-span-2 text-xs text-slate-500" data-when="action=preorder">{{ __('يظهر الصنف في المتجر بزر «اطلب مسبقًا» ولا يحتاج إلى رصيد. الموعد والعربون يُطبَّقان عند التشغيل فقط، وأقصى كمية تبقى لكل صنف كما هي.') }}</p>
         <div class="sm:col-span-2 space-y-2" data-when="action=channels">
             @foreach ($channels as $key => [$cLabel, $cHint])
                 <label class="fd-check"><input type="checkbox" name="channels[]" value="{{ $key }}" checked><span><span class="block font-medium">{{ __($cLabel) }}</span><span class="text-xs text-slate-500">{{ __($cHint) }}</span></span></label>

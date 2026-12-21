@@ -42,6 +42,17 @@
             <x-stat :label="__('قيمة المستعادة')" :value="$money($stats['recovered_total'])" :hint="__('طلبات بعد الترك في الفترة')" />
         </div>
 
+        {{-- رصيد الرسائل ورموز التحقق (TAS-3778): التذكير بالرسالة النصية يُخصم من الرصيد، والرموز مجانية حتى الحد ثم من الرصيد --}}
+        <div @class(['card mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm', '!border-amber-500' => $sms['blocked']]) data-sms-balance>
+            <div><span class="text-slate-500">{{ __('رصيد الرسائل') }}</span> <b><bdi>{{ $money($sms['balance']) }}</bdi> <x-sar /></b>
+                @if ($sms['price'] > 0)<span class="text-slate-500">({{ __('نحو :n رسالة', ['n' => (int) floor($sms['balance'] / $sms['price'])]) }})</span>@endif</div>
+            <div><span class="text-slate-500">{{ __('رموز التحقق المجانية اليوم') }}</span> <b><bdi>{{ $sms['today'] }} / {{ $sms['limits']['daily'] }}</bdi></b></div>
+            <p class="basis-full text-xs leading-5 text-slate-500">{{ $sms['blocked']
+                ? __('رموز التحقق متوقفة الآن: انتهى الحد المجاني والرصيد لا يكفي رسالة. حتى تشحن الرصيد يطلب العميل باسمه وجواله دون رمز، فلا يتوقف البيع.')
+                : __('رموز دخول العملاء مجانية حتى الحد اليومي، وبعده تُخصم من الرصيد. وإن نفد الرصيد بعد الحد يطلب العميل باسمه وجواله دون رمز. وتذكير السلة برسالة نصية يُخصم من الرصيد دائمًا، وواتساب مجاني.') }}</p>
+            @can('settings')<a href="{{ route('message-credits.show') }}" class="btn btn-ghost ms-auto !py-1.5 text-sm">{{ __('شحن الرصيد') }}</a>@endcan
+        </div>
+
         <div class="mb-3 flex flex-wrap gap-1">
             @foreach ($tabs as $k => $label)
                 <a href="{{ route('online-stores.carts', ['tab' => $k] + request()->only('store', 'days')) }}" @class(['btn !py-1.5', 'btn-primary' => $tab === $k, 'btn-ghost' => $tab !== $k])>{{ $label }} <span class="tabular-nums opacity-70">{{ $counts[$k] }}</span></a>

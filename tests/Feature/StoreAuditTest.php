@@ -7,6 +7,9 @@ use App\Models\OnlineStore;
 use App\Models\Product;
 use App\Models\User;
 use App\Support\StoreNav;
+use App\Models\MessageBalance;
+use App\Models\PlatformSetting;
+use App\Services\StoreCustomers;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
@@ -98,5 +101,23 @@ class StoreAuditTest extends TestCase
         $this->assertTrue($contact()['done']);
 
         $this->actingAs($this->owner)->get($contact()['url'])->assertOk()->assertSee('data-edit-store="'.$this->store->public_id.'"', false);
+    }
+
+    public function test_when_codes_cannot_be_sent_the_customer_orders_without_a_code(): void
+    {
+        $this->store->update(['login_at' => 'start']);
+        $this->get($this->url('checkout'))->assertRedirect();
+
+        // انتهى الحد المجاني ولا رصيد: لا يتوقف البيع عند «تعذر إرسال الرمز»
+        PlatformSetting::put('messaging', ['basic_daily' => 0, 'basic_tiers' => [['daily' => 0, 'monthly' => 0]]]);
+        MessageBalance::updateOrCreate(['establishment_id' => $this->store->establishment_id], ['balance' => 0]);
+        $this->assertTrue(StoreCustomers::codesBlocked($this->store));
+        $this->get($this->url('checkout'))->assertOk()->assertSee('id="c-phone"', false);
+        $this->order(['name' => 'منى', 'phone' => '0551239876'])->assertCreated();
+
+        // بعد الشحن يعود التحقق
+        MessageBalance::where('establishment_id', $this->store->establishment_id)->update(['balance' => 10]);
+        $this->assertFalse(StoreCustomers::codesBlocked($this->store));
+        $this->get($this->url('checkout'))->assertRedirect();
     }
 }

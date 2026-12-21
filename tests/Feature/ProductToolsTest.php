@@ -179,6 +179,28 @@ class ProductToolsTest extends TestCase
         $this->post(route('products.bulk'), ['action' => 'activate'])->assertSessionHasErrors('ids');
     }
 
+    public function test_bulk_preorder_turns_on_with_date_and_deposit_then_off(): void
+    {
+        $a = $this->product('PO-1');
+        $b = $this->product('PO-2', ['preorder_limit' => 5]);
+        $this->actingAs($this->owner)->get(route('products'))->assertOk()->assertSee("openBulk('preorder')", false)->assertSee('id="bulkPreEta"', false);
+        $ids = [$a->public_id, $b->public_id];
+
+        $this->post(route('products.bulk'), ['ids' => $ids, 'action' => 'preorder', 'preorder' => 1, 'preorder_pay' => 'deposit'])->assertSessionHasErrors('preorder_deposit');
+        $this->post(route('products.bulk'), ['ids' => $ids, 'action' => 'preorder', 'preorder' => 1, 'preorder_eta' => '2027-01-15', 'preorder_pay' => 'deposit', 'preorder_deposit' => 30])->assertSessionHas('status');
+        foreach ([$a, $b] as $p) {
+            $p->refresh();
+            $this->assertTrue($p->preorder);
+            $this->assertSame('2027-01-15', $p->preorder_eta->toDateString());
+            $this->assertSame(['deposit', 30], [$p->preorder_pay, $p->preorder_deposit]);
+        }
+        $this->assertSame(5.0, (float) $b->preorder_limit); // الحد الأقصى لكل صنف لا يتغير
+
+        $this->post(route('products.bulk'), ['ids' => [$a->public_id], 'action' => 'preorder', 'preorder' => 0])->assertSessionHas('status');
+        $this->assertFalse($a->fresh()->preorder);
+        $this->assertTrue($b->fresh()->preorder);
+    }
+
     public function test_track_page_shows_sales_stock_reviews_and_history(): void
     {
         $p = $this->product('TR-1');

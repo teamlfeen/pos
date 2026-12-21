@@ -189,7 +189,17 @@ class StoreCustomers
     /** الطلب يحتاج حساب عميل: مفعّل في المتجر ويمكن إرسال الرمز */
     public static function required(OnlineStore $store): bool
     {
-        return $store->require_login && Sms::available();
+        return $store->require_login && Sms::available() && ! self::codesBlocked($store);
+    }
+
+    /**
+     * رموز التحقق لا تصل الآن (TAS-3778): انتهى الحد المجاني اليومي أو الشهري للرسائل الأساسية ورصيد رسائل المنشأة لا يكفي رسالة.
+     * حينها لا يُشترط الدخول، فيطلب العميل باسمه وجواله بدل أن يتوقف البيع عند «تعذر إرسال الرمز».
+     */
+    public static function codesBlocked(OnlineStore $store): bool
+    {
+        return ! self::sandbox($store) && ! MessageCredits::basicFree($store->establishment_id)
+            && MessageCredits::balance($store->establishment_id) < MessageCredits::price('sms');
     }
 
     /** التحقق مؤجل إلى «تأكيد الطلب» (TAS-3778): صفحة إتمام الطلب تُفتح بلا دخول، والرمز يصل عند الإرسال */

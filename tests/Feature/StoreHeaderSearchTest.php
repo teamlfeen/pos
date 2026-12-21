@@ -115,6 +115,12 @@ class StoreHeaderSearchTest extends TestCase
     /** TAS-2867: قبل الكتابة: الأقسام بصورها والأكثر مبيعًا، والنافذة تملأ شاشة الجوال */
     public function test_search_start_returns_categories_and_popular_products(): void
     {
+        // بلا صورة ولا أيقونة لا يظهر القسم في مربعات البحث (TAS-3778)
+        $top = $this->product->category->parent ?? $this->product->category;
+        $top->update(['icon' => null, 'image_path' => null]);
+        $this->assertNotContains($top->label(), array_column($this->getJson($this->url('search'))->json('cats'), 'name'));
+        $top->update(['icon' => 'basket']);
+
         $res = $this->getJson($this->url('search'))->assertOk()->assertJsonPath('start', true)
             ->assertJsonStructure(['total', 'url', 'items' => [['name', 'url', 'img', 'price', 'out']], 'cats' => [['name', 'img', 'count', 'url']]]);
         $this->assertLessThanOrEqual(6, count($res->json('items')));

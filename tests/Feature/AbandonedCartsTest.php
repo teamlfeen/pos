@@ -184,7 +184,7 @@ class AbandonedCartsTest extends TestCase
         StoreCarts::sweep();
         $cart = StoreCart::sole();
 
-        $this->actingAs($this->owner)->get(route('online-stores.carts'))->assertOk()->assertSee('سارة الأحمد')->assertSee('0551112255')->assertSee($this->product->name);
+        $this->actingAs($this->owner)->get(route('online-stores.carts'))->assertOk()->assertSee('data-sms-balance', false)->assertSee('رموز التحقق المجانية اليوم')->assertSee('سارة الأحمد')->assertSee('0551112255')->assertSee($this->product->name);
         $this->actingAs($this->owner)->get(route('online-stores.index'))->assertOk()->assertSee('data-carts-link', false);
 
         $this->actingAs($this->owner)->put(route('online-stores.cart-recovery', $this->store), ['delay' => 120, 'auto' => 2, 'second' => 12, 'code' => ''])->assertSessionHasNoErrors();

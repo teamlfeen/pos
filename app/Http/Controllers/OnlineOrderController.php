@@ -332,7 +332,10 @@ class OnlineOrderController extends Controller
             ->paginate(25)->withQueryString();
 
         return view('online-stores-carts', ['all' => $all, 'stores' => $stores, 'store' => $store, 'tab' => $tab, 'days' => $days, 'stats' => $stats, 'counts' => $counts, 'carts' => $carts,
-            'codes' => StoreCarts::codes($est), 'smsOn' => Sms::available()]);
+            'codes' => StoreCarts::codes($est), 'smsOn' => Sms::available(),
+            // رصيد الرسائل وحد رموز التحقق المجاني ظاهران هنا (TAS-3778)، مع حال الرموز حين ينفد الرصيد
+            'sms' => ['balance' => \App\Services\MessageCredits::balance($est), 'price' => \App\Services\MessageCredits::price('sms'), 'today' => \App\Services\MessageCredits::basicToday($est),
+                'limits' => \App\Services\MessageCredits::basicLimits($est), 'blocked' => $stores->first() && \App\Services\StoreCustomers::codesBlocked($stores->first())]]);
     }
 
     /** إعدادات السلة المتروكة للمتجر: مدة الترك، والتذكير التلقائي، وكود الخصم */

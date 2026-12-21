@@ -995,7 +995,8 @@ class StorefrontController extends Controller
         };
 
         if ($match->empty()) {
-            $nodes = $this->categoryNodes($store, $products)->where('depth', 0)->take(12)->values();
+            // التصنيف بلا صورة ولا أيقونة لا يظهر في البحث (TAS-3778): مربع بشعار المتجر لا يدل على القسم. والفارغ مستبعد في categoryNodes
+            $nodes = $this->categoryNodes($store, $products)->where('depth', 0)->filter(fn ($n) => $n['img'] || $n['icon'])->take(12)->values();
 
             return response()->json([
                 'total' => $all->count(), 'url' => $url(['c' => $cat]), 'start' => true,
