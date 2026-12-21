@@ -21,7 +21,7 @@
     <main class="mx-auto max-w-xl px-4 py-8 sm:py-14">
         <div class="mb-6 flex items-center justify-between gap-3">
             <div class="flex min-w-0 items-center gap-3">
-                @if ($logo)<img src="{{ $logo }}" alt="" class="logo-img {{ $est->logoMono() ? 'logo-mono' : '' }} h-10 w-12 shrink-0 object-contain">@endif
+                @if ($logo)<img src="{{ $logo }}" alt="" class="logo-img {{ $est->logoTone() }} h-10 w-12 shrink-0 object-contain">@endif
                 <b class="truncate text-lg">{{ $est?->name }}</b>
             </div>
             <a href="{{ request()->fullUrlWithQuery(['lang' => $other]) }}" class="btn btn-ghost !py-1.5 text-sm" lang="{{ $other }}">{{ $other === 'en' ? 'English' : 'العربية' }}</a>

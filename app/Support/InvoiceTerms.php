@@ -101,9 +101,9 @@ class InvoiceTerms
             return null;
         }
         $png = str_ends_with($path, '.png');
-        $small = 'print-logos/'.md5($path.'|'.$disk->lastModified($path).'|'.$disk->size($path)).($png ? '.png' : '.jpg');
+        $small = 'print-logos/'.md5($path.'|'.$disk->lastModified($path).'|'.$disk->size($path).'|paper').($png ? '.png' : '.jpg');
         if (! $disk->exists($small)) {
-            $disk->put($small, self::shrink($disk->get($path), $png));
+            $disk->put($small, self::shrink($png ? LogoBackground::forPaper($disk->get($path)) : $disk->get($path), $png));
         }
 
         return 'data:'.($png ? 'image/png' : 'image/jpeg').';base64,'.base64_encode($disk->get($small));

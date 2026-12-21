@@ -211,6 +211,27 @@ function isMono(cv) {
     return visible > 0 && colored / visible < 0.03;
 }
 
+/**
+ * حبر الشعار الخطّي على خلفية شفافة (LogoBackground::ink): 'light' أو 'dark'، والمعبّأ (أكثر من 60% من مساحته ظاهرة) null.
+ * الفاتح يظهر أسود فوق الخلفيات الفاتحة (الرأس الفاتح والفاتورة والإيصال) ويبقى كما هو على الداكن (طلب حسن 21/12).
+ */
+function ink(cv) {
+    const step = Math.max(1, Math.floor(Math.max(cv.width, cv.height) / 120));
+    const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+    let all = 0, n = 0, sum = 0;
+    for (let y = 0; y < cv.height; y += step) {
+        for (let x = 0; x < cv.width; x += step) {
+            const i = (y * cv.width + x) * 4;
+            all++;
+            if (d[i + 3] < 54) continue;
+            n++;
+            sum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+        }
+    }
+    if (!n || n / all > 0.6) return null;
+    return sum / n < 128 ? 'dark' : 'light';
+}
+
 let frame = 0;
 function render() {
     cancelAnimationFrame(frame);
@@ -219,10 +240,12 @@ function render() {
         const url = cv.toDataURL('image/png');
         previews.forEach((p) => { p.src = url; });
         // الشعار بلون واحد يظهر أبيض على الداكن وعلى البطاقة بلا مربع (مثل Establishment::logoMono وWallet\Images)
-        const mono = isMono(cv);
+        // والفاتح أسود على الخلفيات الفاتحة، وكما هو على الداكن والبطاقة بلا مربع أبيض يخفيه
+        const light = ink(cv) === 'light', mono = !light && isMono(cv);
+        ['light', 'a4', 'thermal'].forEach((k) => { dlg.querySelector(`[data-pv="${k}"]`).style.filter = light ? 'brightness(0)' : ''; });
         dlg.querySelector('[data-pv="dark"]').classList.toggle('logo-mono', mono);
         dlg.querySelector('[data-pv="wallet"]').classList.toggle('invert', mono);
-        dlg.querySelector('[data-pv-tile]').classList.toggle('bg-white', !mono);
+        dlg.querySelector('[data-pv-tile]').classList.toggle('bg-white', !mono && !light);
         dlg.querySelector('[data-info]').textContent = `${t('المقاس الناتج')}: ${cv.width} × ${cv.height}`;
     });
 }

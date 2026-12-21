@@ -417,6 +417,9 @@ html.density-compact main { padding-top: .5rem; }
 /* الشعار بلون واحد (Establishment::logoMono): أبيض على الداكن بلا هالة ولا خلفية */
 /* الشعار الأحادي (أسود) يُقلب في الوضع الداكن: الرأس والقائمة والتذييل وشريط التنقل السفلي وصور الأقسام البديلة */
 .dark .logo-mono, .logo-mono:where(.dark *) { filter: invert(1); }
+/* الشعار الخطّي الفاتح (Establishment::logoTone، كريمي أو أبيض على شفاف) يظهر أسود فوق الخلفيات الفاتحة ويبقى كما هو في الداكن (طلب حسن 21/12).
+   بأدنى أولوية (:where) فتغلبه أنماط الرأس الداكن في StoreLook وCustomTheme */
+:where(html:not(.dark)) .logo-ink-light:where(:not(.dark *)) { filter: brightness(0); }
 /* الشعار الخطّي الداكن (ملوّنًا) فوق رأس المتجر الداكن يُعكس أبيض (طلب حسن #19) */
 .dark [data-store-header] .logo-img.logo-ink-dark { filter: brightness(0) invert(1); }
 

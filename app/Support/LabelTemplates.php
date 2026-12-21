@@ -179,7 +179,7 @@ class LabelTemplates
         if (! Storage::disk('local')->exists($path)) {
             return null;
         }
-        $png = Cache::rememberForever('label-logo:'.md5($path), fn () => base64_encode((string) LogoBackground::mono(Storage::disk('local')->get($path))));
+        $png = Cache::rememberForever('label-logo2:'.md5($path), fn () => base64_encode((string) LogoBackground::mono(LogoBackground::forPaper(Storage::disk('local')->get($path)))));
 
         return $png === '' ? null : base64_decode($png);
     }

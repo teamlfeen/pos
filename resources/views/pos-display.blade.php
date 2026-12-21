@@ -12,6 +12,7 @@
         $logo = $logoPath ? ($remote ? $remote['logo'].'?v='.substr(md5($logoPath), 0, 8) : \App\Support\BranchBrand::logoUrl($bb)) : null;
         $logoDark = $darkPath && $darkPath !== $logoPath ? ($remote ? $remote['logo'].'?dark=1&v='.substr(md5($darkPath), 0, 8) : \App\Support\BranchBrand::logoUrl($bb, true)) : null;
         $logoMono = $logo && ! \App\Support\BranchBrand::ownLogo($bb) && $establishment->logoMono();
+        $logoTone = $logoMono ? 'logo-mono' : ($logo && \App\Models\Establishment::logoInk($logoPath) === 'light' ? 'logo-ink-light' : '');
         // تصميم التاجر (TAS-3478): القالب ولونه، والنصوص، والشرائح، وما يظهر
         $design ??= \App\Support\CustomerScreenDesign::for($bb, $establishment);
         $preview ??= null;
@@ -49,7 +50,7 @@
 <div class="flex h-full flex-col">
     <header @class(['flex items-center justify-between gap-4 border-b px-6 py-4', 'border-transparent bg-brand-600 text-on-brand' => $brandT, 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900' => ! $brandT])>
         <div class="flex min-w-0 items-center gap-3">
-            @if ($logo)<img src="{{ $logo }}" alt="" @class(['logo-img h-11 max-w-28 shrink-0 object-contain', 'logo-mono' => $logoMono, 'dark:hidden' => $logoDark])>@endif
+            @if ($logo)<img src="{{ $logo }}" alt="" @class(['logo-img h-11 max-w-28 shrink-0 object-contain', $logoTone, 'dark:hidden' => $logoDark])>@endif
             @if ($logoDark)<img src="{{ $logoDark }}" alt="" class="hidden h-11 max-w-28 shrink-0 object-contain dark:block">@endif
             <div class="min-w-0">
                 <div class="truncate text-lg font-bold leading-6">{{ $brand }}</div>
@@ -92,7 +93,7 @@
         <div class="flex flex-col items-center">
             <div @class(['text-xl font-medium tracking-wide', 'opacity-80' => $brandT, 'text-slate-500' => ! $brandT])>{{ $welcome }}</div>
             <div class="mt-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
-                @if ($logo)<img src="{{ $logo }}" alt="" class="logo-img {{ $logoMono ? 'logo-mono' : '' }} h-28 max-w-72 object-contain lg:h-36">
+                @if ($logo)<img src="{{ $logo }}" alt="" class="logo-img {{ $logoTone }} h-28 max-w-72 object-contain lg:h-36">
                     <span @class(['h-20 w-0.5 rounded-full lg:h-24', 'bg-current opacity-40' => $brandT, 'bg-slate-300 dark:bg-slate-600' => ! $brandT]) aria-hidden="true"></span>@endif
                 <div class="text-5xl font-black leading-tight lg:text-6xl">{{ $brand }}</div>
             </div>

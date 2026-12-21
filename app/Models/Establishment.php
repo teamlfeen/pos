@@ -220,7 +220,19 @@ class Establishment extends Model
         }
 
         return Cache::rememberForever('logo-mono:'.md5($path),
-            fn () => LogoBackground::isMonochrome(Storage::disk('local')->get($path)));
+            fn () => LogoBackground::isMonochrome(Storage::disk('local')->get($path))) && ! $this->logoLight();
+    }
+
+    /** شعار خطّي فاتح (كريمي أو أبيض على شفاف)؟ يختفي فوق الخلفيات الفاتحة، فيظهر أسود عليها ولا يُعكس في الداكن */
+    public function logoLight(): bool
+    {
+        return self::logoInk($this->settings['invoice']['logo'] ?? null) === 'light';
+    }
+
+    /** كلاس شعار المنشأة في الواجهات: logo-mono للأحادي الداكن (يُعكس في الداكن)، وlogo-ink-light للفاتح (أسود في الفاتح، app.css) */
+    public function logoTone(): string
+    {
+        return $this->logoMono() ? 'logo-mono' : ($this->logoLight() ? 'logo-ink-light' : '');
     }
 
     /** حبر الشعار الخطّي (LogoBackground::ink) لمسار شعار المنشأة أو الفرع، محفوظ لكل ملف */

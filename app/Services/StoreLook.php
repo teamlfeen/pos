@@ -407,7 +407,7 @@ class StoreLook
                 continue; // رأس النظام: الفاتح أبيض، والداكن في app.css
             }
             $out .= CustomTheme::luminance($bg) < 0.4
-                ? "$pre$img.logo-ink-dark,$pre$img.logo-mono{".$white.'}'
+                ? "$pre$img.logo-ink-dark,$pre$img.logo-mono{".$white."}$pre$img.logo-ink-light{filter:none!important}"
                 : "$pre$img.logo-ink-light{".$black."}$pre$img.logo-mono{filter:none!important}";
         }
 

@@ -38,7 +38,7 @@
     <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
         <div class="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-3 px-4">
             <a href="{{ $url }}" class="flex min-w-0 items-center gap-2.5" data-home>
-                @if ($logo)<img src="{{ $logo }}" alt="" @class(['logo-img h-10 w-auto max-w-28 shrink-0 object-contain', 'logo-mono' => $est->logoMono()])>@endif
+                @if ($logo)<img src="{{ $logo }}" alt="" @class(['logo-img h-10 w-auto max-w-28 shrink-0 object-contain', $est->logoTone()])>@endif
                 <span class="truncate text-lg font-extrabold">{{ $title }}</span>
             </a>
             <div class="flex shrink-0 items-center gap-1.5">
@@ -62,7 +62,7 @@
         <div class="mx-auto grid w-full max-w-7xl gap-6 px-4 py-8 sm:grid-cols-2">
             <div>
                 <div class="flex items-center gap-2.5">
-                    @if ($logo)<img src="{{ $logo }}" alt="" @class(['logo-img h-9 w-auto max-w-24 object-contain', 'logo-mono' => $est->logoMono()])>@endif
+                    @if ($logo)<img src="{{ $logo }}" alt="" @class(['logo-img h-9 w-auto max-w-24 object-contain', $est->logoTone()])>@endif
                     <span class="font-extrabold">{{ $title }}</span>
                 </div>
                 @if ($about)<p class="mt-3 max-w-md text-sm leading-7 text-slate-600 dark:text-slate-300" data-about>{{ $about }}</p>@endif

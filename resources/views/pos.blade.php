@@ -72,7 +72,7 @@
     @php $est = auth()->user()->establishment; $posLogo = $est?->logoUrl(); @endphp
     {{-- شريط وضع ملء الشاشة: هوية المتجر والصندوق والوردية والكاشير، وزر الخروج (مخفي خارج الوضع) --}}
     <div id="focusBar" class="mb-3 hidden items-center gap-3 border-b border-slate-200 pb-3 dark:border-slate-800">
-        @if ($posLogo)<img src="{{ $posLogo }}" alt="" class="logo-img {{ $est->logoMono() ? 'logo-mono' : '' }} h-9 w-12 shrink-0 object-contain">@endif
+        @if ($posLogo)<img src="{{ $posLogo }}" alt="" class="logo-img {{ $est->logoTone() }} h-9 w-12 shrink-0 object-contain">@endif
         <div class="min-w-0">
             <b class="block truncate text-base leading-tight">{{ $est?->name }}</b>
             <span class="block truncate text-xs text-slate-500">{{ $register->branch->name }} · {{ $register->name }}@if ($since) · {{ __('وردية منذ :time', ['time' => $since]) }}@endif</span>

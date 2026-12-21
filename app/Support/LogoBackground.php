@@ -183,6 +183,25 @@ class LogoBackground
     }
 
     /**
+     * الشعار على ورق أبيض (الفاتورة والإيصال والملصق): الشعار الخطّي الفاتح يُطبع أسود بشكله وشفافيته، لأنه يختفي على الورق
+     * (طلب حسن 21/12: شعار كريمي بعد إزالة خلفيته العنابية). وغيره يبقى كما هو.
+     */
+    public static function forPaper(string $bytes): string
+    {
+        if (self::ink($bytes) !== 'light' || ! ($img = @imagecreatefromstring($bytes))) {
+            return $bytes;
+        }
+        imagepalettetotruecolor($img);
+        imagealphablending($img, false);
+        imagesavealpha($img, true);
+        imagefilter($img, IMG_FILTER_BRIGHTNESS, -255);
+        ob_start();
+        imagepng($img);
+
+        return (string) ob_get_clean();
+    }
+
+    /**
      * نسخة بلونين فقط (أسود على شفاف) للطابعة الحرارية: البكسل الظاهر الأغمق من الحد يصير أسود، والفاتح والشفاف يُحذفان.
      * تُصغَّر إلى 600 بكسل على الأكثر لأن الملصق صغير.
      */

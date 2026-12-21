@@ -55,7 +55,7 @@
             @if ($store)
                 <div class="mb-8 flex flex-col items-center gap-3 text-center" data-store-brand>
                     @if ($logo = $store->logoUrl())
-                        <img src="{{ $logo }}" alt="{{ $store->brandLabel() }}" class="logo-img {{ $store->logoMono() ? 'logo-mono' : '' }} h-20 max-w-56 object-contain">
+                        <img src="{{ $logo }}" alt="{{ $store->brandLabel() }}" class="logo-img {{ $store->logoTone() }} h-20 max-w-56 object-contain">
                     @else
                         <span class="grid size-16 place-items-center rounded-2xl bg-brand-600 text-3xl font-bold text-on-brand" aria-hidden="true">{{ mb_substr($store->brandLabel(), 0, 1) }}</span>
                     @endif

@@ -16,7 +16,7 @@
     <div class="flex h-16 w-full items-center gap-3 px-4 lg:px-8 2xl:px-12">
         <a href="{{ $pr('membership') }}" class="flex min-w-0 items-center gap-2.5">
             @if ($pLogo)
-                <img src="{{ $pLogo }}" alt="" @class(['logo-img size-10 shrink-0 rounded-xl object-contain', 'logo-mono' => $est->logoMono()])>
+                <img src="{{ $pLogo }}" alt="" @class(['logo-img size-10 shrink-0 rounded-xl object-contain', $est->logoTone()])>
             @else
                 <span class="grid size-10 shrink-0 place-items-center rounded-xl gp-bg text-lg font-bold" aria-hidden="true">{{ mb_substr($est->displayBrand(), 0, 1) }}</span>
             @endif

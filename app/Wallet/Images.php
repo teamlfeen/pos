@@ -65,7 +65,12 @@ class Images
     private static function tile(Establishment $est, int $size, ?string $override = null): string
     {
         $custom = self::storeLogo($est, $override) === $override && $override;
-        if (($custom ? CardDesign::logoIsMono($override) : $est->logoMono()) && ($white = LogoBackground::invert(self::source($est, true, $override)))) {
+        // الشعار الخطّي الفاتح (كريمي أو أبيض على شفاف) يظهر كما هو على البطاقة الداكنة: لا يُعكس ولا يوضع على مربع أبيض يخفيه
+        $src = self::source($est, true, $override);
+        if (LogoBackground::ink($src) === 'light') {
+            return self::transparentFit($src, $size);
+        }
+        if (($custom ? CardDesign::logoIsMono($override) : $est->logoMono()) && ($white = LogoBackground::invert($src))) {
             return self::transparentFit($white, $size);
         }
         $ss = 4;

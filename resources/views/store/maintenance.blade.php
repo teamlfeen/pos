@@ -34,7 +34,7 @@
     @endif
     <div class="mx-auto flex w-full max-w-5xl items-center justify-between gap-3 px-4 py-4">
         <span class="flex min-w-0 items-center gap-2.5">
-            @if ($logo)<img src="{{ $logo }}" alt="" @class(['logo-img h-9 w-auto max-w-24 shrink-0 object-contain', 'logo-mono' => $est->logoMono()])>@endif
+            @if ($logo)<img src="{{ $logo }}" alt="" @class(['logo-img h-9 w-auto max-w-24 shrink-0 object-contain', $est->logoTone()])>@endif
             <span class="truncate font-extrabold">{{ $store->title() }}</span>
         </span>
         <a href="{{ request()->fullUrlWithQuery(['lang' => $other]) }}" hreflang="{{ $other }}" lang="{{ $other }}" class="shrink-0 text-sm font-medium hover:underline" data-lang>{{ $other === 'en' ? 'English' : 'العربية' }}</a>
@@ -44,7 +44,7 @@
         @if ($image)
             <img src="{{ $image }}" alt="" class="mb-6 max-h-56 w-full rounded-3xl object-cover" data-m-image>
         @elseif ($p['logo'] && $logo)
-            <img src="{{ $logo }}" alt="{{ $store->title() }}" @class(['logo-img mb-6 h-20 w-auto max-w-48 object-contain', 'logo-mono' => $est->logoMono()]) data-m-logo>
+            <img src="{{ $logo }}" alt="{{ $store->title() }}" @class(['logo-img mb-6 h-20 w-auto max-w-48 object-contain', $est->logoTone()]) data-m-logo>
         @else
             <span class="mb-6 grid size-16 place-items-center rounded-full bg-slate-900 text-white dark:bg-white dark:text-slate-900" aria-hidden="true">
                 <svg class="size-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg>

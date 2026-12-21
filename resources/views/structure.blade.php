@@ -15,7 +15,7 @@
     <div class="card mb-6 min-w-0">
         <div class="flex flex-wrap items-start justify-between gap-4">
             <div class="flex items-center gap-3">
-                @if ($invoiceTerms['logo'])<img src="{{ $invoiceTerms['logo'] }}" alt="{{ __('الشعار') }}" class="logo-img {{ $est->logoMono() ? 'logo-mono' : '' }} h-14 max-w-40 object-contain">@endif
+                @if ($invoiceTerms['logo'])<img src="{{ $invoiceTerms['logo'] }}" alt="{{ __('الشعار') }}" class="logo-img {{ $est->logoTone() }} h-14 max-w-40 object-contain">@endif
                 <div>
                     {{-- الاسم بلغة الواجهة أولًا، والآخر تحته --}}
                     <h2 class="text-xl font-bold">{{ $est->displayName() }}</h2>

@@ -4,7 +4,7 @@
     {{-- أيقونة التبويب وشعار القائمة: شعار المنشأة إن رُفع، وإلا الحرف الأول من اسمها (لا شعار المنصة) --}}
     @php
         $estLogo = auth()->user()?->establishment?->logoUrl();
-        $estLogoMono = $estLogo && auth()->user()->establishment->logoMono();
+        $estLogoTone = $estLogo ? auth()->user()->establishment->logoTone() : '';
     @endphp
     @include('partials.tab-icon', ['est' => auth()->user()?->establishment])
     <meta charset="utf-8">
@@ -97,7 +97,7 @@
     <div class="side-rail shrink-0 print:hidden">
     <aside tabindex="-1" class="app-side print:!hidden sticky top-0 hidden h-screen w-72 outline-none shrink-0 flex-col border-e border-slate-200 bg-white p-4 lg:flex dark:border-slate-800 dark:bg-slate-900">
         <div class="mb-5 flex items-center gap-3 px-2">
-            @if ($estLogo)<img src="{{ $estLogo }}" alt="" class="logo-img {{ $estLogoMono ? 'logo-mono' : '' }} h-12 w-14 shrink-0 object-contain">@endif
+            @if ($estLogo)<img src="{{ $estLogo }}" alt="" class="logo-img {{ $estLogoTone }} h-12 w-14 shrink-0 object-contain">@endif
             <div class="rail-text min-w-0">
                 <div class="truncate font-bold">{{ $storeName }}</div>
                 @if ($estSub = \App\Support\Brand::onMed() ? \App\Support\Brand::name() : $u->establishment?->displaySubtitle())<div class="truncate text-xs text-slate-500">{{ $estSub }}</div>@endif
@@ -157,7 +157,7 @@
             {{-- الجوال (TAS-2849): شعار المنشأة أو اسمها المختصر، ثم قائمة الشاشات بدل صف التبويبات. الشاشات الأكبر: تابات العمل — ws في app.js --}}
             <a href="{{ route('dashboard') }}" id="mBrand" class="flex h-10 max-w-[5.5rem] shrink-0 items-center sm:hidden" title="{{ $storeName }}" aria-label="{{ $storeName }}">
                 @if ($estLogo)
-                    <img src="{{ $estLogo }}" alt="" class="logo-img {{ $estLogoMono ? 'logo-mono' : '' }} max-h-9 max-w-full object-contain">
+                    <img src="{{ $estLogo }}" alt="" class="logo-img {{ $estLogoTone }} max-h-9 max-w-full object-contain">
                 @else
                     <span class="truncate text-sm font-extrabold leading-tight">{{ $u->establishment?->shortBrand() ?? \App\Support\Brand::name() }}</span>
                 @endif

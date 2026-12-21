@@ -66,4 +66,30 @@ class StoreLogoToneTest extends TestCase
         $this->get('/s/care-shop')->assertOk()->assertSee('logo-ink-dark', false)
             ->assertSee('html:not(.dark) [data-store-header] .logo-img.logo-ink-dark', false);
     }
+
+    /** شعار كريمي على شفاف (طلب حسن 21/12: «عناية واهتمام» بعد إزالة خلفيته العنابية): لا يُعكس داكنًا في الوضع الداكن، ويظهر أسود على الفاتح والورق */
+    public function test_a_light_line_logo_turns_black_on_light_backgrounds_and_paper(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $user = User::where('email', 'admin@lfeen.test')->firstOrFail();
+        $est = $user->establishment;
+        Storage::disk('local')->put('logos/cream.png', $this->png([250, 245, 235]));
+        $est->update(['settings' => array_replace_recursive($est->settings ?? [], ['invoice' => ['logo' => 'logos/cream.png']])]);
+        $est->refresh();
+
+        $this->assertTrue($est->logoLight());
+        $this->assertFalse($est->logoMono()); // الأحادي يُعكس في الداكن فيختفي الكريمي
+        $this->assertSame('logo-ink-light', $est->logoTone());
+        $this->actingAs($user)->get('/')->assertOk()->assertSee('logo-ink-light', false);
+
+        // الورق: كل بكسل ظاهر أسود بشفافيته، والشفاف يبقى شفافًا
+        $paper = imagecreatefromstring(LogoBackground::forPaper(Storage::disk('local')->get('logos/cream.png')));
+        $this->assertSame(0, imagecolorat($paper, 6, 10) & 0xFFFFFF);
+        $this->assertSame(127, (imagecolorat($paper, 12, 10) >> 24) & 0x7F);
+        $dark = $this->png([80, 20, 40]);
+        $this->assertSame($dark, LogoBackground::forPaper($dark)); // الداكن يبقى كما هو
+
+        // رأس متجر داكن لا يسوّد الشعار الفاتح
+        $this->assertStringContainsString('logo-ink-light{filter:none!important}', StoreLook::logoToneCss(StoreLook::header(['bg' => '#4f1d2c'])));
+    }
 }
