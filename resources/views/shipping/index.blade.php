@@ -5,10 +5,6 @@
     $on = $catalog->filter(fn ($c) => ($mine[$c->code] ?? null)?->is_active);
 @endphp
 <x-layouts.app :title="__('الشحن والتوصيل')" :subtitle="__('شركات الشحن التي تتعامل معها وأسعارها لعملائك، ومناطق التوصيل وشركات كل منطقة.')">
-    <x-slot:actions>
-        @if ($store)<a href="{{ route('online-stores.shipping', $store) }}" class="btn btn-ghost">{{ __('الاستلام وحسابك لدى شركة') }}</a>@endif
-        <a href="{{ route('online-stores.wallet') }}" class="btn btn-ghost">{{ __('محفظة المدفوعات') }}</a>
-    </x-slot:actions>
 
     <nav class="mb-4 flex gap-1 border-b border-slate-200 dark:border-slate-800" data-shipping-tabs>
         @foreach (['carriers' => __('شركات الشحن'), 'zones' => __('مناطق التوصيل')] as $k => $label)
@@ -19,49 +15,113 @@
     @if ($stores->isEmpty())
         <div class="card text-sm text-slate-600 dark:text-slate-300" data-no-store>{{ __('أنشئ متجرًا إلكترونيًا أولًا: شركات الشحن ومناطق التوصيل تظهر لعملائه في إتمام الطلب.') }} <a href="{{ route('online-stores.index') }}" class="underline">{{ __('المتاجر') }}</a></div>
     @elseif ($tab === 'carriers')
-        <div class="mb-4 grid gap-3 sm:grid-cols-3">
-            <x-stat :label="__('شركات مفعّلة')" :value="$on->count()" />
-            <x-stat :label="__('متاحة من المنصة')" :value="$catalog->count()" />
-            <x-stat :label="__('متاجر تشملها')" :value="$stores->count()" />
-        </div>
-        @unless ($ready)
-            <div class="mb-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200" data-not-ready>{{ __('الشحن عبر المنصة غير متاح الآن، فلا تظهر الشركات لعملائك حتى يعود.') }}</div>
-        @endunless
-        <section class="card overflow-x-auto p-0" data-catalog>
-            <table class="table">
-                <thead><tr><th>{{ __('الشركة') }}</th><th>{{ __('سعرك للعميل') }}</th><th>{{ __('تكلفة الشحنة عليك') }}</th><th>{{ __('ربحك') }}</th><th>{{ __('مدة التوصيل') }}</th><th>{{ __('الحالة') }}</th><th></th></tr></thead>
-                <tbody>
-                    @forelse ($catalog as $c)
-                        @php
-                            $row = $mine[$c->code] ?? null;
-                            $active = $row && $row->is_active && $row->fromCatalog();
-                            $price = $active ? (float) $row->base_fee : (float) $c->price;
-                            $perKg = $active ? (float) $row->per_kg : (float) $c->price_per_kg;
-                            $profit = $price - (float) $c->cost;
-                        @endphp
-                        <tr data-carrier-row="{{ $c->code }}">
-                            <td class="whitespace-nowrap"><div class="font-semibold">{{ $c->name() }}</div>
-                                <div class="text-xs text-slate-500">{{ __('حتى :w كجم', ['w' => $kg($c->base_weight)]) }}@if ($active && ($cc = $row->settings['cities'] ?? [])) · {{ count($cc) > 3 ? __(':list +:n', ['list' => implode('، ', array_map([\App\Support\SaudiCities::class, 'label'], array_slice($cc, 0, 3))), 'n' => count($cc) - 3]) : implode('، ', array_map([\App\Support\SaudiCities::class, 'label'], $cc)) }}@endif</div></td>
-                            <td class="whitespace-nowrap tabular-nums"><bdi class="font-semibold">{{ $f($price) }}</bdi> <x-sar />@if ($perKg)<div class="text-xs text-slate-500">+ <bdi>{{ $f($perKg) }}</bdi> {{ __('لكل كجم زائد') }}</div>@endif
-                                @if ($active && $row->free_over !== null)<div class="text-xs text-slate-500">{{ __('مجاني فوق :amount', ['amount' => $f($row->free_over)]) }}</div>@endif
-                                @unless ($active)<div class="text-xs text-slate-500">{{ __('السعر المقترح') }}</div>@endunless</td>
-                            <td class="whitespace-nowrap tabular-nums"><bdi>{{ $f($c->cost) }}</bdi> <x-sar />@if ((float) $c->cost_per_kg)<div class="text-xs text-slate-500">+ <bdi>{{ $f($c->cost_per_kg) }}</bdi> {{ __('لكل كجم زائد') }}</div>@endif</td>
-                            <td class="whitespace-nowrap tabular-nums"><bdi @class(['font-semibold', 'text-rose-600 dark:text-rose-400' => $profit < 0])>{{ $f($profit) }}</bdi></td>
-                            <td class="whitespace-nowrap text-sm">{{ ($active ? $row->eta : null) ?: ($c->eta ?: '—') }}</td>
-                            <td class="whitespace-nowrap">@if ($active)<span class="badge badge-good">{{ __('مفعّلة') }}</span>@if ($row->platformStopped()) <span class="badge badge-bad">{{ __('أوقفتها المنصة') }}</span>@endif @else<span class="badge">{{ __('غير مفعّلة') }}</span>@endif</td>
-                            <td class="whitespace-nowrap text-end text-sm">
-                                @php $vals = ['price' => $price, 'price_per_kg' => $perKg, 'free_over' => $active ? $row->free_over : null, 'eta' => ($active ? $row->eta : null) ?? $c->eta, 'cities' => $active ? ($row->settings['cities'] ?? []) : []]; @endphp
-                                <button type="button" @class(['btn !py-1', 'btn-primary' => ! $active, 'btn-ghost' => $active]) onclick="carrierDialog({{ Js::from($c->name()) }}, {{ Js::from($vals) }}, '{{ route('shipping.carriers.update', $c) }}', {{ Js::from(['cost' => (float) $c->cost, 'active' => $active]) }})">{{ $active ? __('تعديل') : __('تفعيل') }}</button>
-                                @if ($active)<form method="POST" action="{{ route('shipping.carriers.destroy', $c) }}" class="inline" onsubmit="return confirm(@js(__('إيقاف :name؟ لا تظهر لعملائك، والشحنات القائمة تكمل.', ['name' => $c->name()])))">@csrf @method('DELETE')<button class="ms-2 text-rose-600 underline dark:text-rose-400">{{ __('إيقاف') }}</button></form>@endif
-                            </td>
-                        </tr>
-                    @empty
-                        <x-empty-row cols="7" compact>{{ __('لا توجد شركات شحن من المنصة الآن. تظهر هنا حين تتيحها المنصة.') }}</x-empty-row>
-                    @endforelse
-                </tbody>
-            </table>
+        @php
+            $logoOf = fn ($c) => $logos[$c->code] ?? null;
+            $isOn = fn ($c) => ($r = $mine[$c->code] ?? null) && $r->is_active && $r->fromCatalog();
+            $groups = collect(\App\Models\PlatformCarrier::SERVICES)->map(fn ($sv, $k) => $catalog->filter(fn ($c) => $c->serviceKey() === $k)->values())->filter->isNotEmpty();
+        @endphp
+        {{-- بطاقة الخدمة: الشركات المتاحة ومزاياها (TAS-3723، على نمط حسن 21/12) --}}
+        <section class="card overflow-hidden p-0" data-ship-hero>
+            <div class="flex flex-wrap items-center gap-4 p-5">
+                <span class="grid size-12 shrink-0 place-items-center rounded-xl bg-slate-100 dark:bg-slate-800"><x-icon name="truck" class="size-6" /></span>
+                <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-3">
+                        <h2 class="text-lg font-bold">{{ __('شحن لفين') }}</h2>
+                        @if ($catalog->isNotEmpty())
+                            <span class="flex -space-x-2 rtl:space-x-reverse" data-hero-logos>
+                                @foreach ($catalog->take(6) as $c)@include('shipping._logo', ['name' => $c->name(), 'logo' => $logoOf($c), 'class' => 'size-8 rounded-full ring-2 !ring-white dark:!ring-slate-900'])@endforeach
+                            </span>
+                        @endif
+                    </div>
+                    <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">{{ __('شركات الشحن الفعلية بأسعار المنصة: فعّل ما تتعامل معه بضغطة، وحدد سعرك لعملائك.') }}</p>
+                </div>
+                <div class="text-end" data-hero-count>
+                    <div class="text-2xl font-bold tabular-nums"><bdi>{{ $on->count() }} / {{ $catalog->count() }}</bdi></div>
+                    <div class="text-xs text-slate-500">{{ __('شركات مفعّلة') }}</div>
+                </div>
+            </div>
+            <ul class="flex flex-wrap gap-x-6 gap-y-2 border-t border-slate-200 bg-slate-50 px-5 py-3 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-300">
+                @foreach ([__('تفعيل بضغطة، بلا عقود ولا رسوم'), __('أسعار منافسة من حساب المنصة'), __('البوليصة من صفحة الطلب'), __('تتبع الشحنة حتى التسليم'), __('التكلفة من محفظة المدفوعات، وتُرد عند الإلغاء')] as $feat)
+                    <li class="flex items-center gap-1.5"><x-icon name="check" class="size-4" />{{ $feat }}</li>
+                @endforeach
+            </ul>
         </section>
-        <p class="mt-2 text-xs leading-5 text-slate-500">{{ __('يرى العميل الشركات المفعّلة بسعرك عند إتمام الطلب، وتُخصم تكلفة كل شحنة من محفظة مدفوعاتك عند إنشاء البوليصة، وتُرد إذا أُلغيت. التفعيل يشمل كل متاجرك، ولكل منطقة توصيل أن تختار شركاتها.') }}</p>
+        @unless ($ready)
+            <div class="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200" data-not-ready>{{ __('الشحن عبر المنصة غير متاح الآن، فلا تظهر الشركات لعملائك حتى يعود.') }}</div>
+        @endunless
+
+        {{-- الشركات مجمّعة حسب نوع الخدمة: المفتاح يوقف النوع كله، والترس يفتح شركاته --}}
+        @if ($groups->isEmpty())
+            <div class="card mt-4 text-sm text-slate-500" data-catalog-empty>{{ __('لا توجد شركات شحن من المنصة الآن. تظهر هنا حين تتيحها المنصة.') }}</div>
+        @else
+            <div class="mt-4 grid gap-4 lg:grid-cols-2" data-catalog>
+                @foreach ($groups as $k => $list)
+                    @php $sv = \App\Models\PlatformCarrier::SERVICES[$k]; $n = $list->filter($isOn)->count(); @endphp
+                    <article @class(['card flex flex-col gap-4', 'lg:col-span-2' => $loop->first && $groups->count() % 2 === 1]) data-service="{{ $k }}">
+                        <div class="flex items-start gap-3">
+                            <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-slate-100 dark:bg-slate-800"><x-icon :name="$sv[2]" class="size-5" /></span>
+                            <div class="min-w-0 flex-1">
+                                <div class="flex flex-wrap items-baseline gap-x-2"><h3 class="font-bold">{{ __($sv[0]) }}</h3><span class="text-xs text-slate-500" data-service-count>{{ __('مفعّل :n من :total', ['n' => $n, 'total' => $list->count()]) }}</span></div>
+                                <p class="mt-0.5 text-xs leading-5 text-slate-500">{{ __($sv[1]) }}</p>
+                            </div>
+                            <button type="button" role="switch" aria-checked="{{ $n ? 'true' : 'false' }}" aria-label="{{ __($sv[0]) }}" @class(['relative mt-1 h-6 w-11 shrink-0 rounded-full transition', 'bg-slate-900 dark:bg-white' => $n, 'bg-slate-300 dark:bg-slate-700' => ! $n])
+                                onclick="{{ $n ? "confirm(".Js::from(__('إيقاف :name؟ لا تظهر شركاته لعملائك، والشحنات القائمة تكمل.', ['name' => __($sv[0])])).") && document.getElementById('svc-off-$k').submit()" : "document.getElementById('dlg-svc-$k').showModal()" }}">
+                                <span @class(['absolute top-0.5 size-5 rounded-full bg-white shadow transition-all dark:bg-slate-900', 'start-[1.375rem]' => $n, 'start-0.5 dark:!bg-slate-400' => ! $n])></span>
+                            </button>
+                            <button type="button" class="grid size-8 shrink-0 place-items-center rounded-full border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:hover:bg-slate-800 dark:hover:text-white" onclick="document.getElementById('dlg-svc-{{ $k }}').showModal()" aria-label="{{ __('إدارة :name', ['name' => __($sv[0])]) }}" data-service-open><x-icon name="wrench" class="size-4" /></button>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            @foreach ($list->take(7) as $c)
+                                <span @class(['rounded-xl', 'opacity-70' => ! $isOn($c)])>@include('shipping._logo', ['name' => $c->name(), 'logo' => $logoOf($c), 'class' => 'size-9 rounded-xl'])</span>
+                            @endforeach
+                            @if ($list->count() > 7)<span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold dark:bg-slate-800"><bdi>+{{ $list->count() - 7 }}</bdi></span>@endif
+                        </div>
+                        <form id="svc-off-{{ $k }}" method="POST" action="{{ route('shipping.services.destroy', $k) }}" class="hidden">@csrf @method('DELETE')</form>
+                    </article>
+
+                    {{-- شركات النوع: لكل شركة تكلفتها عليك، وسعرك وربحك إن كانت مفعّلة --}}
+                    <dialog id="dlg-svc-{{ $k }}" class="m-auto w-full max-w-2xl overflow-clip rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100" data-service-dialog="{{ $k }}">
+                        <div class="flex max-h-[90vh] flex-col">
+                            <div class="flex items-start gap-3 border-b border-slate-200 px-6 py-4 dark:border-slate-800">
+                                <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-slate-100 dark:bg-slate-800"><x-icon :name="$sv[2]" class="size-5" /></span>
+                                <div class="min-w-0 flex-1"><h3 class="text-lg font-bold">{{ __($sv[0]) }}</h3><p class="text-xs text-slate-500">{{ __('مفعّل :n من :total', ['n' => $n, 'total' => $list->count()]) }} · {{ __('الأسعار للشحنة شاملة الضريبة') }}</p></div>
+                                <button type="button" class="grid size-8 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
+                            </div>
+                            <ul class="flex-1 divide-y divide-slate-100 overflow-y-auto px-6 dark:divide-slate-800">
+                                @foreach ($list as $c)
+                                    @php
+                                        $row = $mine[$c->code] ?? null; $active = $isOn($c);
+                                        $price = $active ? (float) $row->base_fee : (float) $c->price;
+                                        $perKg = $active ? (float) $row->per_kg : (float) $c->price_per_kg;
+                                        $eta = ($active ? $row->eta : null) ?: $c->eta;
+                                        $vals = ['price' => $price, 'price_per_kg' => $perKg, 'free_over' => $active ? $row->free_over : null, 'eta' => $eta, 'cities' => $active ? ($row->settings['cities'] ?? []) : []];
+                                        $info = ['name' => $c->name(), 'logo' => $logoOf($c), 'cost' => (float) $c->cost, 'cost_kg' => (float) $c->cost_per_kg, 'weight' => $kg($c->base_weight), 'eta' => $c->eta, 'active' => $active];
+                                        $open = 'carrierDialog('.Js::from($vals).", '".route('shipping.carriers.update', $c)."', ".Js::from($info).')';
+                                    @endphp
+                                    <li class="flex flex-wrap items-center gap-3 py-4" data-carrier-row="{{ $c->code }}">
+                                        @include('shipping._logo', ['name' => $c->name(), 'logo' => $logoOf($c), 'class' => 'size-12 rounded-xl'])
+                                        <div class="min-w-0 flex-1">
+                                            <div class="flex flex-wrap items-center gap-2"><span class="font-semibold">{{ $c->name() }}</span>
+                                                @if ($active)<span class="badge badge-good">{{ __('مفعّلة') }}</span>@if ($row->platformStopped())<span class="badge badge-bad">{{ __('أوقفتها المنصة') }}</span>@endif @endif</div>
+                                            <div class="mt-1 text-xs text-slate-500">{{ __('التكلفة عليك') }}: <bdi class="font-semibold text-slate-700 dark:text-slate-200">{{ $f($c->cost) }}</bdi> <x-sar /> {{ __('لأول :w كجم', ['w' => $kg($c->base_weight)]) }}@if ((float) $c->cost_per_kg) · + <bdi>{{ $f($c->cost_per_kg) }}</bdi> {{ __('لكل كجم إضافي') }}@endif @if ($c->eta) · {{ $c->eta }}@endif</div>
+                                            @if ($active)<div class="mt-0.5 text-xs text-slate-500">{{ __('سعرك للعميل') }}: <bdi class="font-semibold text-slate-700 dark:text-slate-200">{{ $f($price) }}</bdi> <x-sar /> · {{ __('ربحك') }} <bdi @class(['font-semibold', 'text-rose-600 dark:text-rose-400' => $price < (float) $c->cost])>{{ $f($price - (float) $c->cost) }}</bdi></div>
+                                            @else<div class="mt-0.5 text-xs text-slate-500">{{ __('السعر المقترح للعميل') }}: <bdi>{{ $f($price) }}</bdi> <x-sar /></div>@endif
+                                        </div>
+                                        <button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm" onclick="{{ $open }}">{{ $active ? __('تسعير الشحن') : __('تفعيل') }}</button>
+                                        <button type="button" role="switch" aria-checked="{{ $active ? 'true' : 'false' }}" aria-label="{{ $c->name() }}" @class(['relative h-6 w-11 shrink-0 rounded-full transition', 'bg-slate-900 dark:bg-white' => $active, 'bg-slate-300 dark:bg-slate-700' => ! $active])
+                                            onclick="{{ $active ? 'confirm('.Js::from(__('إيقاف :name؟ لا تظهر لعملائك، والشحنات القائمة تكمل.', ['name' => $c->name()])).") && document.getElementById('off-{$c->code}').submit()" : $open }}">
+                                            <span @class(['absolute top-0.5 size-5 rounded-full bg-white shadow transition-all dark:bg-slate-900', 'start-[1.375rem]' => $active, 'start-0.5 dark:!bg-slate-400' => ! $active])></span>
+                                        </button>
+                                        @if ($active)<form id="off-{{ $c->code }}" method="POST" action="{{ route('shipping.carriers.destroy', $c) }}" class="hidden">@csrf @method('DELETE')</form>@endif
+                                    </li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    </dialog>
+                @endforeach
+            </div>
+        @endif
+        <p class="mt-3 text-xs leading-5 text-slate-500">{{ __('يرى العميل الشركات المفعّلة بسعرك عند إتمام الطلب، وتُخصم تكلفة كل شحنة من محفظة مدفوعاتك عند إنشاء البوليصة، وتُرد إذا أُلغيت. التفعيل يشمل كل متاجرك، ولكل منطقة توصيل أن تختار شركاتها.') }}</p>
 
         @if ($ownRows->isNotEmpty())
             <section class="card mt-5" data-own-carriers>
@@ -74,28 +134,80 @@
             </section>
         @endif
 
-        <x-form-dialog id="dlg-ship" :label="__('شركة شحن')" :action="'#'">
-            <div class="sm:col-span-2 rounded-xl bg-slate-50 p-3 text-sm dark:bg-slate-800/60" data-cost-note></div>
-            <div><label class="label" for="sh-price">{{ __('سعرك للعميل') }}</label><input id="sh-price" name="price" type="number" step="0.01" min="0" class="input" dir="ltr" required oninput="shipProfit(this.form)"><p class="mt-1 text-xs" data-profit></p></div>
+        {{-- إدارة عمليات الشحن: كل ما يتصل بالشحن في مكان واحد --}}
+        <section class="mt-6" data-ship-ops>
+            <h2 class="font-bold">{{ __('إدارة عمليات الشحن') }}</h2>
+            <p class="mt-0.5 text-xs text-slate-500">{{ __('مناطق التوصيل ومندوبوك، والاستلام من المتجر، ومحفظة تكاليف الشحن.') }}</p>
+            <div class="mt-3 grid gap-3 sm:grid-cols-2">
+                @foreach (array_filter([
+                    [route('shipping.zones', $store ? ['store' => $store->public_id] : []), 'scale', __('مناطق التوصيل'), __('المدن ورسومها، ومن يوصل لكل منطقة.')],
+                    $store ? [route('online-stores.shipping', $store), 'bag', __('الاستلام وحسابك لدى شركة'), __('الاستلام من الفرع، وربط عقدك الخاص مع شركة.')] : null,
+                    [route('online-stores.wallet'), 'wallet', __('محفظة المدفوعات'), __('رصيدك، وتكلفة كل شحنة، والمردود منها.')],
+                    [route('online-orders.index'), 'box', __('طلبات المتجر'), __('إصدار البوليصة وتتبع الشحنات.')],
+                ]) as [$href, $icon, $title, $desc])
+                    <a href="{{ $href }}" class="card group flex items-center gap-3 !p-4 hover:border-slate-400 dark:hover:border-slate-600">
+                        <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-slate-100 dark:bg-slate-800"><x-icon :name="$icon" class="size-5" /></span>
+                        <span class="min-w-0 flex-1"><span class="block font-semibold">{{ $title }}</span><span class="block text-xs text-slate-500">{{ $desc }}</span></span>
+                        <span class="text-slate-400 group-hover:text-slate-900 dark:group-hover:text-white rtl:rotate-180">›</span>
+                    </a>
+                @endforeach
+            </div>
+        </section>
+
+        <x-form-dialog id="dlg-ship" :label="__('شركة شحن')" :action="'#'" :tabs="true" :wide="true">
+            <div class="flex items-center gap-3 sm:col-span-2" data-ship-head>
+                <span class="relative grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-white ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700"><span class="text-xs font-bold text-slate-500" data-ship-initials></span><img alt="" class="absolute inset-0 hidden size-full bg-white object-contain p-1" referrerpolicy="no-referrer" data-ship-logo onerror="this.classList.add('hidden')"></span>
+                <div class="min-w-0"><div class="text-lg font-bold" data-ship-name></div><span class="badge" data-ship-state></span></div>
+            </div>
+            <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 sm:col-span-2 dark:border-slate-800 dark:bg-slate-800/60" data-cost-note>
+                <div class="text-sm font-semibold">{{ __('التكلفة عليك كتاجر (شاملة الضريبة)') }}</div>
+                <div class="mt-2 grid gap-2 text-sm sm:grid-cols-3">
+                    <div><span class="text-slate-500" data-cost-first></span> <bdi class="font-bold" data-cost-base></bdi> <x-sar /></div>
+                    <div><span class="text-slate-500">{{ __('لكل كجم إضافي:') }}</span> <bdi class="font-bold" data-cost-kg></bdi> <x-sar /></div>
+                    <div><span class="text-slate-500">{{ __('مدة التوصيل من الشركة:') }}</span> <span class="font-bold" data-cost-eta></span></div>
+                </div>
+            </div>
+            <div class="fd-sec">{{ __('تسعير الشحن') }}</div>
+            <div><label class="label" for="sh-price">{{ __('رسوم الشحن للعميل') }}</label><input id="sh-price" name="price" type="number" step="0.01" min="0" class="input" dir="ltr" required oninput="shipProfit(this.form)"><p class="mt-1 text-xs text-slate-500">{{ __('تظهر للعميل في صفحة إتمام الطلب.') }}</p></div>
             <div><label class="label" for="sh-kg">{{ __('لكل كجم زائد') }}</label><input id="sh-kg" name="price_per_kg" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="0"></div>
             <div><label class="label" for="sh-free">{{ __('شحن مجاني فوق') }}</label><input id="sh-free" name="free_over" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="{{ __('بلا') }}"></div>
-            <div><label class="label" for="sh-eta">{{ __('مدة التوصيل') }}</label><input id="sh-eta" name="eta" class="input" maxlength="40" placeholder="{{ __('مثل: 1–3 أيام') }}"></div>
+            <div class="rounded-xl border border-slate-200 p-3 text-sm sm:col-span-2 dark:border-slate-800" data-price-summary>
+                <div class="font-semibold">{{ __('ملخص التسعير') }}</div>
+                <dl class="mt-2 grid grid-cols-3 gap-2 text-center">
+                    <div><dt class="text-xs text-slate-500">{{ __('يدفع العميل') }}</dt><dd class="font-bold tabular-nums"><bdi data-sum-price>—</bdi></dd></div>
+                    <div><dt class="text-xs text-slate-500">{{ __('تدفع للشحن') }}</dt><dd class="font-bold tabular-nums"><bdi data-sum-cost>—</bdi></dd></div>
+                    <div><dt class="text-xs text-slate-500" data-sum-label>{{ __('ربحك في كل شحنة') }}</dt><dd class="font-bold tabular-nums"><bdi data-profit>—</bdi></dd></div>
+                </dl>
+            </div>
+            <div class="fd-sec">{{ __('التغطية والتوصيل') }}</div>
+            <div class="sm:col-span-2"><label class="label" for="sh-eta">{{ __('مدة التوصيل التي يراها العميل') }}</label><input id="sh-eta" name="eta" class="input" maxlength="40" placeholder="{{ __('مثل: 1–3 أيام') }}"></div>
             @include('partials.city-picker', ['id' => 'sh-cities', 'label' => __('مدن التغطية (اختياري)'), 'empty' => __('كل المدن التي تصلها الشركة.'), 'hint' => __('اتركها فارغة لتظهر الشركة لكل العناوين.')])
         </x-form-dialog>
         <script>
-            function carrierDialog(name, vals, url, info) {
-                const d = document.getElementById('dlg-ship');
-                d.dataset.label = name; d.dataset.cost = info.cost;
+            function carrierDialog(vals, url, info) {
+                const d = document.getElementById('dlg-ship'), q = (s) => d.querySelector(s);
+                d.dataset.label = info.name; d.dataset.cost = info.cost;
                 openForm('dlg-ship', vals, url);
-                d.querySelector('[data-title]').textContent = (info.active ? __('تعديل :label') : __('تفعيل :label')).replace(':label', name);
-                d.querySelector('[data-cost-note]').textContent = __('تكلفة الشحنة عليك :cost ر.س (سعر المنصة)، وسعرك للعميل تختاره أنت.').replace(':cost', Number(info.cost).toFixed(2));
-                shipProfit(d.querySelector('form'));
+                q('[data-title]').textContent = (info.active ? __('تسعير :label') : __('تفعيل :label')).replace(':label', info.name);
+                q('[data-ship-name]').textContent = info.name;
+                q('[data-ship-initials]').textContent = info.name.slice(0, 2);
+                const img = q('[data-ship-logo]');
+                img.classList.toggle('hidden', !info.logo); if (info.logo) img.src = info.logo; else img.removeAttribute('src');
+                const st = q('[data-ship-state]');
+                st.textContent = info.active ? __('مفعّلة') : __('غير مفعّلة'); st.className = 'badge' + (info.active ? ' badge-good' : '');
+                q('[data-cost-first]').textContent = __('لأول :w كجم:').replace(':w', info.weight);
+                q('[data-cost-base]').textContent = Number(info.cost).toFixed(2);
+                q('[data-cost-kg]').textContent = Number(info.cost_kg).toFixed(2);
+                q('[data-cost-eta]').textContent = info.eta || '—';
+                q('[data-sum-cost]').textContent = Number(info.cost).toFixed(2);
+                shipProfit(q('form'));
             }
             function shipProfit(form) {
-                const p = parseFloat(form.price.value), c = parseFloat(form.closest('dialog').dataset.cost || 0), el = form.querySelector('[data-profit]');
-                if (isNaN(p)) { el.textContent = ''; return; }
-                el.textContent = (p - c < 0 ? __('خسارة :amount ر.س في كل شحنة') : __('ربحك :amount ر.س في كل شحنة')).replace(':amount', Math.abs(p - c).toFixed(2));
-                el.className = 'mt-1 text-xs ' + (p - c < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500');
+                const d = form.closest('dialog'), p = parseFloat(form.price.value), c = parseFloat(d.dataset.cost || 0), el = d.querySelector('[data-profit]');
+                d.querySelector('[data-sum-price]').textContent = isNaN(p) ? '—' : p.toFixed(2);
+                d.querySelector('[data-sum-label]').textContent = !isNaN(p) && p < c ? __('خسارتك في كل شحنة') : __('ربحك في كل شحنة');
+                el.textContent = isNaN(p) ? '—' : Math.abs(p - c).toFixed(2);
+                el.className = !isNaN(p) && p < c ? 'text-rose-600 dark:text-rose-400' : '';
             }
         </script>
     @else

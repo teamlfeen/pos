@@ -220,4 +220,32 @@ class ShippingSectionTest extends TestCase
         $this->assertEquals(-26, StoreWalletEntry::where('online_order_id', $order->fresh()->id)->where('kind', 'shipping')->value('amount'));
         $this->assertEquals(26, $order->fresh()->shipping_cost);
     }
+
+    public function test_carriers_are_grouped_by_service_and_a_whole_service_can_be_stopped(): void
+    {
+        $this->catalog();
+        $admin = $this->actingAs($this->admin(), 'platform');
+        // برق سريع افتراضيًا، والمنصة تنقل أرامكس إلى الدولي
+        $admin->put(route('admin.shipping.catalog', 'barq'), ['cost' => 15, 'price' => 22, 'base_weight' => 1, 'is_active' => 1])->assertSessionHasNoErrors();
+        $admin->put(route('admin.shipping.catalog', 'aramex'), ['cost' => 40, 'price' => 55, 'base_weight' => 1, 'is_active' => 1, 'service' => 'international'])->assertSessionHasNoErrors();
+        $admin->put(route('admin.shipping.catalog', 'jt'), ['cost' => 18, 'price' => 24, 'base_weight' => 1, 'is_active' => 1, 'service' => 'space'])->assertSessionHasErrors('service');
+        $this->assertSame(['fast', 'international', 'standard'], [PlatformCarrier::for('barq')->serviceKey(), PlatformCarrier::for('aramex')->serviceKey(), PlatformCarrier::for('smsa')->serviceKey()]);
+        $this->get(route('admin.shipping.edit'))->assertSee('شحن دولي');
+
+        $page = $this->actingAs($this->owner)->get(route('shipping.index'))->assertOk();
+        $html = $page->getContent();
+        $this->assertMatchesRegularExpression('/data-service-dialog="fast".*?data-carrier-row="barq"/su', $html);
+        $this->assertMatchesRegularExpression('/data-service-dialog="international".*?data-carrier-row="aramex"/su', $html);
+        $page->assertDontSee('data-service="cold"', false)->assertSee('مفعّل 0 من 1');
+
+        $this->put(route('shipping.carriers.update', 'smsa'), ['price' => 30])->assertSessionHasNoErrors();
+        $this->put(route('shipping.carriers.update', 'barq'), ['price' => 25])->assertSessionHasNoErrors();
+        $this->get(route('shipping.index'))->assertSee('مفعّل 1 من 1')->assertSee('2 / 3');
+
+        // مفتاح «شحن سريع» يوقف برق وحدها، وسمسا (اعتيادي) تبقى
+        $this->delete(route('shipping.services.destroy', 'fast'))->assertRedirect(route('shipping.index'))->assertSessionHas('status');
+        $rows = ShippingCarrier::where('online_store_id', $this->store->id)->pluck('is_active', 'code');
+        $this->assertSame([false, true], [(bool) $rows['barq'], (bool) $rows['smsa']]);
+        $this->delete('/settings/shipping/services/space')->assertNotFound();
+    }
 }

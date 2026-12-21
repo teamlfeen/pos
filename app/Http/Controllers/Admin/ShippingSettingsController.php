@@ -17,6 +17,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /** شحن لفين (TAS-2858): حساب طرود للمنصة (مفاتيح مشفّرة، وتجربة/إنتاج، وفحص الربط)، والمتاجر المفعّلة، وتكلفة شحناتها */
@@ -115,11 +116,13 @@ class ShippingSettingsController extends Controller
             'base_weight' => ['required', 'numeric', 'min:0.1', 'max:100'],
             'eta' => ['nullable', 'string', 'max:40'],
             'sort' => ['nullable', 'integer', 'min:0', 'max:999'],
+            'service' => ['nullable', Rule::in(array_keys(PlatformCarrier::SERVICES))],
         ], [], ['cost' => __('سعر المنصة'), 'price' => __('سعر البيع المقترح'), 'base_weight' => __('الوزن الأساسي')]);
         $on = $request->boolean('is_active');
         PlatformCarrier::updateOrCreate(['code' => $code], [
             'cost' => $data['cost'], 'cost_per_kg' => (float) ($data['cost_per_kg'] ?? 0), 'price' => $data['price'], 'price_per_kg' => (float) ($data['price_per_kg'] ?? 0),
             'base_weight' => $data['base_weight'], 'eta' => $data['eta'] ?? null, 'sort' => (int) ($data['sort'] ?? 0), 'is_active' => $on,
+            'service' => $data['service'] ?? null,
         ]);
         $name = __(Carriers::name($code));
 

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\OnlineStore;
 use App\Models\PlatformCarrier;
 use App\Models\ShippingCarrier;
+use App\Shipping\BaseRates;
 use App\Shipping\Carriers;
 use App\Support\SaudiCities;
 use App\Support\StoreNav;
@@ -45,6 +46,7 @@ class ShippingController extends Controller
             'ownRows' => $this->rows($stores)->reject->fromCatalog()->where('is_active', true)->values(),
             'storeCarriers' => $store ? $store->shippingCarriers()->where('is_active', true)->get() : collect(),
             'ready' => Carriers::providers() !== [],
+            'logos' => BaseRates::logos(),
         ]);
     }
 
@@ -102,6 +104,15 @@ class ShippingController extends Controller
         $this->rows($this->stores($request->user()->establishment_id))->where('code', $carrier->code)->filter->fromCatalog()->each->update(['is_active' => false]);
 
         return redirect()->route('shipping.index')->with('status', __('أُوقفت :name: لا تظهر لعملائك، والشحنات القائمة تكمل.', ['name' => $carrier->name()]));
+    }
+
+    /** إيقاف كل شركات نوع خدمة (مفتاح البطاقة في الصفحة) */
+    public function disableService(Request $request, string $service): RedirectResponse
+    {
+        $codes = PlatformCarrier::catalog()->filter(fn (PlatformCarrier $c) => $c->serviceKey() === $service)->pluck('code')->all();
+        $this->rows($this->stores($request->user()->establishment_id))->whereIn('code', $codes)->filter->fromCatalog()->each->update(['is_active' => false]);
+
+        return redirect()->route('shipping.index')->with('status', __('أُوقف :name: لا تظهر شركاته لعملائك، والشحنات القائمة تكمل.', ['name' => PlatformCarrier::serviceName($service)]));
     }
 
     private function stores(int $est): Collection

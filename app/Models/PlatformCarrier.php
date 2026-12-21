@@ -14,6 +14,28 @@ class PlatformCarrier extends Model
 {
     protected $guarded = ['id'];
 
+    /** أنواع خدمة الشحن بترتيب عرضها للتاجر: key => [الاسم، الوصف، الأيقونة] */
+    public const SERVICES = [
+        'fast' => ['شحن سريع', 'توصيل في اليوم نفسه أو التالي داخل المدن الرئيسية.', 'clock'],
+        'standard' => ['شحن اعتيادي', 'توصيل إلى كل مدن المملكة خلال أيام العمل المعتادة.', 'truck'],
+        'economy' => ['شحن اقتصادي', 'أقل تكلفة للطلبات غير العاجلة، والاستلام من نقاط وخزائن.', 'tag'],
+        'cold' => ['شحن مبرّد', 'نقل الأغذية والأدوية بدرجة حرارة مضبوطة.', 'box'],
+        'international' => ['شحن دولي', 'شحن إلى دول الخليج والعالم.', 'arrows'],
+    ];
+
+    /** النوع الافتراضي لكل شركة حتى تغيّره المنصة (غير المذكورة: اعتيادي) */
+    public const SERVICE_DEFAULTS = ['barq' => 'fast', 'fastlo' => 'fast', 'spl' => 'economy', 'redbox' => 'economy', 'prolo' => 'cold', 'dhl' => 'international'];
+
+    public function serviceKey(): string
+    {
+        return isset(self::SERVICES[$this->service]) ? $this->service : (self::SERVICE_DEFAULTS[$this->code] ?? 'standard');
+    }
+
+    public static function serviceName(string $key): string
+    {
+        return __(self::SERVICES[$key][0] ?? $key);
+    }
+
     protected function casts(): array
     {
         return ['is_active' => 'boolean', 'cost' => 'decimal:2', 'cost_per_kg' => 'decimal:2', 'price' => 'decimal:2', 'price_per_kg' => 'decimal:2', 'base_weight' => 'decimal:2'];

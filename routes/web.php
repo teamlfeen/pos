@@ -2272,6 +2272,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/zones', 'zones')->name('zones');
             Route::put('/carriers/{carrier}', 'save')->name('carriers.update');
             Route::delete('/carriers/{carrier}', 'disable')->name('carriers.destroy');
+            Route::delete('/services/{service}', 'disableService')->whereIn('service', array_keys(\App\Models\PlatformCarrier::SERVICES))->name('services.destroy');
         });
         // طرق الدفع بدل الحسابات المالية (TAS-2696)، والرابط القديم يحوّل إليها
         Route::get('/payment-methods', [PaymentMethodController::class, 'index'])->name('accounts');

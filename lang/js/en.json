@@ -1908,5 +1908,11 @@
     "تفعيل :label": "Enable :label",
     "تكلفة الشحنة عليك :cost ر.س (سعر المنصة)، وسعرك للعميل تختاره أنت.": "Each shipment costs you :cost SAR (platform price), and you choose your price to the customer.",
     "خسارة :amount ر.س في كل شحنة": "A loss of :amount SAR on every shipment",
-    "ربحك :amount ر.س في كل شحنة": "Your profit is :amount SAR on every shipment"
+    "ربحك :amount ر.س في كل شحنة": "Your profit is :amount SAR on every shipment",
+    "تسعير :label": "Pricing: :label",
+    "مفعّلة": "Enabled",
+    "غير مفعّلة": "Not enabled",
+    "لأول :w كجم:": "First :w kg:",
+    "خسارتك في كل شحنة": "Your loss per shipment",
+    "ربحك في كل شحنة": "Your profit per shipment"
 }
