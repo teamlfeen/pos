@@ -24,7 +24,7 @@ class PosDiagnostics
     public const SCREEN_ONLINE_MINUTES = 3;
 
     /** تذكرة في طابور طابعة القسم أقدم من هذا ولم تُطبع: لا جهاز في الفرع يطبع الطابور */
-    public const STUCK_MINUTES = 2;
+    public const STUCK_MINUTES = 2; // نص التنبيه يقول «أكثر من دقيقتين»: غيّره معه
 
     public function for(CashRegister $register, User $user): array
     {
@@ -96,7 +96,7 @@ class PosDiagnostics
                 __('أضف حساب الشبكة وجهازه من الإعدادات ← طرق الدفع، فيظهر الزر وحده.'), $extra);
         }
         if ($usable->isEmpty()) {
-            return $this->item('warn', trans_choice('{1} جهاز شبكة واحد|[2,*] :count أجهزة شبكة', $all->count(), ['count' => $all->count()]),
+            return $this->item('warn', trans_choice('{1} جهاز شبكة واحد|{2} جهازا شبكة|[3,10] :count أجهزة شبكة|[11,*] :count جهاز شبكة', $all->count(), ['count' => $all->count()]),
                 __('أجهزة الفرع مربوطة آليًا، والدفع الآلي عليها يعمل من نقطة البيع في الموقع فقط، فلا يظهر زر «شبكة» هنا.'),
                 __('أضف جهازًا يدويًا للفرع من الإعدادات ← طرق الدفع (يُدخل الكاشير المبلغ في الجهاز ويسجّل رقم العملية)، أو ادفع من نقطة البيع في الموقع.'), $extra);
         }
@@ -143,7 +143,7 @@ class PosDiagnostics
             default => __('تذاكر المطبخ تُطبع على طابعات الأقسام'),
         };
         if ($stuck > 0) {
-            $issues[] = trans_choice('{1} تذكرة واحدة تنتظر الطباعة منذ أكثر من :m دقيقة.|[2,*] :count تذاكر تنتظر الطباعة منذ أكثر من :m دقيقة.', $stuck, ['count' => $stuck, 'm' => self::STUCK_MINUTES]);
+            $issues[] = trans_choice('{1} تذكرة واحدة تنتظر الطباعة منذ أكثر من دقيقتين.|{2} تذكرتان تنتظران الطباعة منذ أكثر من دقيقتين.|[3,10] :count تذاكر تنتظر الطباعة منذ أكثر من دقيقتين.|[11,*] :count تذكرة تنتظر الطباعة منذ أكثر من دقيقتين.', $stuck, ['count' => $stuck]);
         }
         if ($issues) {
             return $this->item('error', $title, implode("\n", $issues),
@@ -167,12 +167,12 @@ class PosDiagnostics
                 __('افتح :link على الجهاز الثاني (أو فعّل الشاشة الأمامية في جهاز بشاشتين)، ثم اكتب كود الربط الظاهر عليه هنا.', ['link' => preg_replace('#^https?://#', '', route('screens.code'))]), $extra);
         }
         $offline = collect($rows)->where('online', false)->count();
-        $title = trans_choice('{1} شاشة عميل مربوطة|[2,*] :count شاشات عميل مربوطة', count($rows), ['count' => count($rows)]);
+        $title = trans_choice('{1} شاشة عميل مربوطة|{2} شاشتا عميل مربوطتان|[3,10] :count شاشات عميل مربوطة|[11,*] :count شاشة عميل مربوطة', count($rows), ['count' => count($rows)]);
         if ($offline === count($rows)) {
             return $this->item('error', $title, __('الشاشة المربوطة لا تتصل بالخادم الآن.'), __('شغّل جهاز الشاشة وتأكد من اتصاله بالإنترنت وأن صفحة الشاشة مفتوحة عليه.'), $extra);
         }
         if ($offline > 0) {
-            return $this->item('warn', $title, trans_choice('{1} شاشة واحدة لا تتصل الآن.|[2,*] :count شاشات لا تتصل الآن.', $offline, ['count' => $offline]), __('شغّل الشاشة غير المتصلة أو ألغِ ربطها إن لم تعد تستعملها.'), $extra);
+            return $this->item('warn', $title, trans_choice('{1} شاشة واحدة لا تتصل الآن.|{2} شاشتان لا تتصلان الآن.|[3,10] :count شاشات لا تتصل الآن.|[11,*] :count شاشة لا تتصل الآن.', $offline, ['count' => $offline]), __('شغّل الشاشة غير المتصلة أو ألغِ ربطها إن لم تعد تستعملها.'), $extra);
         }
 
         return $this->item('ok', $title, null, null, $extra);

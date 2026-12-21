@@ -22204,7 +22204,6 @@
     "لا يوجد جهاز شبكة": "No card terminal",
     "لا يظهر زر «شبكة» في الدفع لأن فرع الصندوق بلا جهاز شبكة مفعّل.": "The “Card” payment button does not show because the register’s branch has no active card terminal.",
     "أضف حساب الشبكة وجهازه من الإعدادات ← طرق الدفع، فيظهر الزر وحده.": "Add the card account and its terminal in Settings → Payment methods, and the button appears by itself.",
-    "{1} جهاز شبكة واحد|[2,*] :count أجهزة شبكة": "{1} One card terminal|[2,*] :count card terminals",
     "أجهزة الفرع مربوطة آليًا، والدفع الآلي عليها يعمل من نقطة البيع في الموقع فقط، فلا يظهر زر «شبكة» هنا.": "The branch terminals are integrated, and integrated payment works from the web POS only, so the “Card” button does not show here.",
     "أضف جهازًا يدويًا للفرع من الإعدادات ← طرق الدفع (يُدخل الكاشير المبلغ في الجهاز ويسجّل رقم العملية)، أو ادفع من نقطة البيع في الموقع.": "Add a manual terminal for the branch in Settings → Payment methods (the cashier enters the amount on the terminal and records the transaction number), or take the payment in the web POS.",
     "لا مطبخ في هذا الفرع": "No kitchen in this branch",
@@ -22215,13 +22214,14 @@
     "تذاكر المطبخ تُطبع على طابعة هذا الجهاز": "Kitchen tickets print on this device’s printer",
     "تذاكر المطبخ: شاشة المطبخ، وطابعة هذا الجهاز إن فعّلت الطباعة التلقائية": "Kitchen tickets: the kitchen screen, and this device’s printer when auto print is on",
     "تذاكر المطبخ تُطبع على طابعات الأقسام": "Kitchen tickets print on the station printers",
-    "{1} تذكرة واحدة تنتظر الطباعة منذ أكثر من :m دقيقة.|[2,*] :count تذاكر تنتظر الطباعة منذ أكثر من :m دقيقة.": "{1} One ticket has been waiting to print for over :m minutes.|[2,*] :count tickets have been waiting to print for over :m minutes.",
     "تأكد أن طابعة القسم مشغّلة وعلى شبكة الفرع، وأن جهاز الطباعة في الفرع (برنامج سطح المكتب أو المتصفح الذي فيه وسيط الطباعة) يعمل، ثم راجع أقسام المطبخ في الإعدادات.": "Make sure the station printer is on and on the branch network, and that the branch print device (the desktop app or the browser with the print agent) is running, then review the kitchen stations in settings.",
     "لا توجد شاشة عميل مربوطة بهذا الصندوق": "No customer display is linked to this register",
     "افتح :link على الجهاز الثاني (أو فعّل الشاشة الأمامية في جهاز بشاشتين)، ثم اكتب كود الربط الظاهر عليه هنا.": "Open :link on the second device (or start the front screen on a dual-screen device), then type the code shown on it here.",
-    "{1} شاشة عميل مربوطة|[2,*] :count شاشات عميل مربوطة": "{1} One linked customer display|[2,*] :count linked customer displays",
     "الشاشة المربوطة لا تتصل بالخادم الآن.": "The linked display is not connecting to the server now.",
     "شغّل جهاز الشاشة وتأكد من اتصاله بالإنترنت وأن صفحة الشاشة مفتوحة عليه.": "Turn on the display device, make sure it is online, and that the display page is open on it.",
-    "{1} شاشة واحدة لا تتصل الآن.|[2,*] :count شاشات لا تتصل الآن.": "{1} One display is not connecting now.|[2,*] :count displays are not connecting now.",
-    "شغّل الشاشة غير المتصلة أو ألغِ ربطها إن لم تعد تستعملها.": "Turn on the offline display, or unlink it if you no longer use it."
+    "شغّل الشاشة غير المتصلة أو ألغِ ربطها إن لم تعد تستعملها.": "Turn on the offline display, or unlink it if you no longer use it.",
+    "{1} جهاز شبكة واحد|{2} جهازا شبكة|[3,10] :count أجهزة شبكة|[11,*] :count جهاز شبكة": "{1} One card terminal|[2,*] :count card terminals",
+    "{1} تذكرة واحدة تنتظر الطباعة منذ أكثر من دقيقتين.|{2} تذكرتان تنتظران الطباعة منذ أكثر من دقيقتين.|[3,10] :count تذاكر تنتظر الطباعة منذ أكثر من دقيقتين.|[11,*] :count تذكرة تنتظر الطباعة منذ أكثر من دقيقتين.": "{1} One ticket has been waiting to print for over 2 minutes.|[2,*] :count tickets have been waiting to print for over 2 minutes.",
+    "{1} شاشة عميل مربوطة|{2} شاشتا عميل مربوطتان|[3,10] :count شاشات عميل مربوطة|[11,*] :count شاشة عميل مربوطة": "{1} One linked customer display|[2,*] :count linked customer displays",
+    "{1} شاشة واحدة لا تتصل الآن.|{2} شاشتان لا تتصلان الآن.|[3,10] :count شاشات لا تتصل الآن.|[11,*] :count شاشة لا تتصل الآن.": "{1} One display is not connecting now.|[2,*] :count displays are not connecting now."
 }
