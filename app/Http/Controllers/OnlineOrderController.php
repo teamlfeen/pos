@@ -8,6 +8,7 @@ use App\Models\CashMovement;
 use App\Models\CashRegister;
 use App\Models\Category;
 use App\Models\Cheque;
+use App\Models\DigitalDelivery;
 use App\Models\FinancialAccount;
 use App\Models\Influencer;
 use App\Models\Location;
@@ -25,6 +26,7 @@ use App\Models\User;
 use App\Services\CategoryTree;
 use App\Services\Influencers;
 use App\Services\LfeenPay;
+use App\Services\MessageCredits;
 use App\Services\OnlineOrderService;
 use App\Services\OrderDeliverables;
 use App\Services\Outbox;
@@ -33,6 +35,7 @@ use App\Services\Preorders;
 use App\Services\SaleService;
 use App\Services\StockAlerts;
 use App\Services\StoreCarts;
+use App\Services\StoreCustomers;
 use App\Services\StoreLanding;
 use App\Services\StoreLook;
 use App\Services\StoreOpenAlerts;
@@ -49,11 +52,13 @@ use App\Support\SocialBrand;
 use App\Support\StoreDomain;
 use App\Support\StoreIcons;
 use App\Support\StoreMarks;
+use App\Support\StoreTracking;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -127,7 +132,7 @@ class OnlineOrderController extends Controller
             'payRequests' => $order->payRequests()->with('user:id,name')->latest('id')->get(),
             'lfeenOn' => $order->status === 'pending_payment' && app(LfeenPay::class)->on($order->store),
             // TAS-3561: ما سُلِّم رقميًا، وإرساله بواتساب من هنا
-            'digital' => \App\Models\DigitalDelivery::with('product', 'code')->where('online_order_id', $order->id)->orderBy('id')->get(),
+            'digital' => DigitalDelivery::with('product', 'code')->where('online_order_id', $order->id)->orderBy('id')->get(),
         ]);
     }
 
@@ -181,7 +186,7 @@ class OnlineOrderController extends Controller
     private function keepLabel(OnlineOrder $order): bool
     {
         try {
-            $res = \Illuminate\Support\Facades\Http::timeout(15)->get($order->label_path);
+            $res = Http::timeout(15)->get($order->label_path);
         } catch (\Throwable) {
             return false;
         }
@@ -372,8 +377,8 @@ class OnlineOrderController extends Controller
         return view('online-stores-carts', ['all' => $all, 'stores' => $stores, 'store' => $store, 'tab' => $tab, 'days' => $days, 'stats' => $stats, 'counts' => $counts, 'carts' => $carts,
             'codes' => StoreCarts::codes($est), 'smsOn' => Sms::available(),
             // رصيد الرسائل وحد رموز التحقق المجاني ظاهران هنا (TAS-3778)، مع حال الرموز حين ينفد الرصيد
-            'sms' => ['balance' => \App\Services\MessageCredits::balance($est), 'price' => \App\Services\MessageCredits::price('sms'), 'today' => \App\Services\MessageCredits::basicToday($est),
-                'limits' => \App\Services\MessageCredits::basicLimits($est), 'blocked' => $stores->first() && \App\Services\StoreCustomers::codesBlocked($stores->first())]]);
+            'sms' => ['balance' => MessageCredits::balance($est), 'price' => MessageCredits::price('sms'), 'today' => MessageCredits::basicToday($est),
+                'limits' => MessageCredits::basicLimits($est), 'blocked' => $stores->first() && StoreCustomers::codesBlocked($stores->first())]]);
     }
 
     /** إعدادات السلة المتروكة للمتجر: مدة الترك، والتذكير التلقائي، وكود الخصم */
@@ -505,13 +510,13 @@ class OnlineOrderController extends Controller
             'prep_minutes' => ['nullable', 'integer', 'min:0', 'max:1440'],
             'state' => ['nullable', Rule::in(array_keys(OnlineStore::STATES))],
             'login_at' => ['nullable', 'in:start,confirm'],
-            ...\App\Support\StoreTracking::rules(),
-        ], ['slug.regex' => __('الرابط حروف إنجليزية صغيرة وأرقام وشرطة فقط.')], \App\Support\StoreTracking::attributes());
+            ...StoreTracking::rules(),
+        ], ['slug.regex' => __('الرابط حروف إنجليزية صغيرة وأرقام وشرطة فقط.')], StoreTracking::attributes());
         $data += ['is_active' => $request->boolean('is_active'), 'pickup' => $request->boolean('pickup'), 'delivery' => $request->boolean('delivery'), 'own_delivery' => $request->boolean('own_delivery', true), 'require_login' => $request->boolean('require_login'),
             // سياسة تعديل الطلب: ما يستطيعه العميل في صفحة طلبه قبل التجهيز
             'customer_cancel_items' => $request->boolean('customer_cancel_items', true), 'customer_cancel_order' => $request->boolean('customer_cancel_order', true), 'customer_notes' => $request->boolean('customer_notes', true)];
         $data['login_at'] = $request->input('login_at') === 'confirm' ? 'confirm' : 'start'; // وقت التحقق من جوال العميل (TAS-3778)
-        $data['tracking'] = \App\Support\StoreTracking::clean($data['tracking'] ?? null); // أكواد التتبع (TAS-3778)
+        $data['tracking'] = StoreTracking::clean($data['tracking'] ?? null); // أكواد التتبع (TAS-3778)
         // حالة المتجر (TAS-2920): مفتوح أو مغلق مؤقتًا أو صيانة، و«يستقبل طلبات» القديم = مفتوح أو مغلق
         $data = array_merge($data, OnlineStore::stateFields($data['state'] ?? ($data['is_active'] ? 'open' : 'closed')));
         unset($data['state']);
@@ -1090,8 +1095,6 @@ class OnlineOrderController extends Controller
             'footer.groups.*.links.*.label_en' => ['nullable', 'string', 'max:60'],
             'footer.badges' => ['nullable', 'array'],
             'footer.badges.*' => ['nullable', Rule::in(OnlineStore::BADGE_KEYS)],
-            'footer.payments' => ['nullable', 'array'],
-            'footer.payments.*' => [Rule::in(array_keys(OnlineStore::PAY_LOGOS))],
             'footer.copyright' => ['nullable', 'string', 'max:160'],
             'footer.whatsapp_float' => ['nullable', 'boolean'],
             'footer.social_style' => ['nullable', Rule::in(array_keys(SocialBrand::STYLES))],
@@ -1346,8 +1349,6 @@ class OnlineOrderController extends Controller
             'contact' => array_filter((array) ($f['contact'] ?? [])),
             'groups' => $groups,
             'badges' => array_values(array_filter((array) ($f['badges'] ?? []))),
-            // ما أخفاه التاجر فقط، فالطريقة التي تُفعَّل بعد الحفظ تظهر وحدها (طلب حسن 07/12: تابي وتمارا لم يظهرا)
-            'payments_off' => array_values(array_diff(array_keys(OnlineStore::PAY_LOGOS), (array) ($f['payments'] ?? []))),
             'copyright' => $f['copyright'] ?? null,
             'whatsapp_float' => (bool) ($f['whatsapp_float'] ?? false),
             'social_style' => $f['social_style'] ?? null,
@@ -1484,7 +1485,9 @@ class OnlineOrderController extends Controller
         ], ['name.unique' => __('توجد منطقة بنفس الاسم في هذا المتجر.'), 'cities.required' => __('اختر مدينة واحدة على الأقل.')]);
         // من يوصل المنطقة: شركات الشحن (رسوم كل شركة من سعرها) و/أو مندوب المتجر (برسوم المنطقة)
         $mode = $data['carriers_mode'] ?? 'all';
-        $data['carriers'] = match ($mode) { 'pick' => array_values($data['carriers'] ?? []), 'none' => [], default => null };
+        $data['carriers'] = match ($mode) {
+            'pick' => array_values($data['carriers'] ?? []), 'none' => [], default => null
+        };
         $data['own_delivery'] = $request->boolean('own_delivery', true);
         if (! $data['own_delivery'] && ($data['carriers'] === [] || ($data['carriers'] === null && $store->shippingCarriers()->where('is_active', true)->doesntExist()))) {
             throw ValidationException::withMessages(['carriers_mode' => __('اختر شركة شحن واحدة على الأقل للمنطقة، أو فعّل مندوب المتجر.')]);

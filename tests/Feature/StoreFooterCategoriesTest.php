@@ -78,7 +78,6 @@ class StoreFooterCategoriesTest extends TestCase
                 ['title' => 'فارغة', 'links' => [['kind' => 'page', 'target' => 'gone']]],
             ],
             'badges' => ['sbc', 'freelance'],
-            'payments' => ['cod', 'mada', 'tabby'],
             'copyright' => '© متجر التذييل',
             'whatsapp_float' => 1,
         ];
@@ -120,21 +119,21 @@ class StoreFooterCategoriesTest extends TestCase
         // شعارات الدفع الأصلية داخل عمود النبذة أعلى التذييل، لا في شريط مستقل (#122)
         $this->assertStringContainsString('images/pay/tabby.png', $html);
         $this->assertMatchesRegularExpression('#data-footer-about[\s\S]*?data-payment-methods[\s\S]*?aria-label="تسوّق"#', $html);
-        $this->assertStringNotContainsString('aria-label="Mastercard"', $html);
+        $this->assertStringContainsString('aria-label="Mastercard"', $html); // كل المفعّل يظهر بلا اختيار يدوي (TAS-3771)
 
         // بالإنجليزية: العناوين والنبذة والأسماء بالإنجليزية
         $this->get('/s/foot-shop?lang=en');
         $this->get('/s/foot-shop')->assertOk()->assertSee('Perfumes since 2010')->assertSee('Important links')->assertSee('About us')->assertSee('Maroof');
         $this->get('/s/foot-shop?lang=ar');
 
-        // تذييل فارغ: لا تواصل ولا روابط ولا شارات ولا دفع ولا زر عائم — إلا «راسلنا» ما دامت المراسلة ظاهرة في المتجر (TAS-2916)
+        // تذييل فارغ: لا تواصل ولا روابط ولا شارات ولا زر عائم — إلا «راسلنا» ما دامت المراسلة ظاهرة في المتجر (TAS-2916). وشعارات الدفع تتبع المفعّل وحده (TAS-3771)
         $this->save(['footer_form' => 1, 'footer' => ['groups' => null, 'payments' => null, 'logo' => 0]]);
         $est = $this->store->establishment;
         $this->get('/s/foot-shop')->assertOk()->assertSee('data-contact="chat"', false);
         $est->update(['settings' => [...($est->settings ?? []), 'messaging' => ['store_button' => false]]]);
         auth()->logout();
         $this->get('/s/foot-shop')->assertOk()->assertDontSee('data-footer-contact', false)->assertDontSee('data-footer-group', false)
-            ->assertDontSee('data-payment-methods', false)->assertDontSee('data-wa-float', false)->assertDontSee('data-footer-logo', false)->assertDontSee('روابط مهمة');
+            ->assertSee('data-payment-methods', false)->assertDontSee('data-wa-float', false)->assertDontSee('data-footer-logo', false)->assertDontSee('روابط مهمة');
 
         // الحفظ من تبويب آخر بلا حقول التذييل يبقيه كما هو
         $this->save(['footer_form' => 1, 'footer' => $footer]);
@@ -171,32 +170,31 @@ class StoreFooterCategoriesTest extends TestCase
         $this->followingRedirects()->get('/s/foot-shop?lang=ar');
     }
 
-    public function test_payment_methods_enabled_after_saving_the_footer_appear_unless_the_merchant_hid_them(): void
+    public function test_footer_payment_logos_follow_the_enabled_methods_without_manual_setup(): void
     {
+        // TAS-3771: الشعارات تلقائية من الطرق المفعّلة؛ لا خانات في التصميم، وما حُفظ قديمًا لإخفائها لا يؤثر
         $tabby = fn () => str_contains($this->get('/s/foot-shop')->assertOk()->getContent(), 'images/pay/tabby.png');
         $enable = function () {
             $this->store->update(['addons' => ['store_online_payment', 'store_bnpl'], 'payments_status' => 'approved']);
             \Illuminate\Support\Facades\DB::table('addon_prices')->whereIn('addon_key', ['store_online_payment', 'store_bnpl'])->delete();
         };
 
-        // تذييل محفوظ بالصيغة القديمة (قائمة المعروض يوم الحفظ، بلا تابي وتمارا)
         $design = $this->store->design ?? [];
-        $design['footer'] = ['saved' => true, 'payments' => ['mada', 'visa', 'mastercard', 'applepay']];
+        $design['footer'] = ['saved' => true, 'payments_off' => ['tabby', 'mada']];
         $this->store->update(['design' => $design]);
-        $enable();
-        $this->assertTrue($tabby());
-
-        // حفظ جديد قبل التفعيل بالتحديد الافتراضي: يظهر تابي حين يُفعَّل
-        $this->store->update(['addons' => [], 'payments_status' => null]);
-        $this->actingAs($this->owner)->get(route('online-stores.design', [$this->store, 'device' => 'general', 'tab' => 'footer']))->assertOk()
-            ->assertSee('name="footer[payments][]" value="tabby" checked', false);
-        $this->save(['footer_form' => 1, 'footer' => ['payments' => array_keys(OnlineStore::PAY_LOGOS)]]);
         $this->assertFalse($tabby());
+        $page = fn () => $this->actingAs($this->owner)->get(route('online-stores.design', [$this->store, 'device' => 'general', 'tab' => 'footer']))->assertOk();
+        $page()->assertDontSee('name="footer[payments][]"', false)->assertSee('data-pay-state="tabby:off"', false)
+            ->assertSee('data-pay-state="cod:on"', false)->assertSee(route('online-stores.payments', $this->store), false);
+
         $enable();
         $this->assertTrue($tabby());
+        $page()->assertSee('data-pay-state="tabby:on"', false)->assertSee('data-pay-state="mada:on"', false);
 
-        // ما أخفاه التاجر يبقى مخفيًا وإن كان مفعّلًا
-        $this->save(['footer_form' => 1, 'footer' => ['payments' => ['mada', 'visa']]]);
+        // حفظ التذييل لا يخفي شيئًا، والإيقاف يخفي الشعار وحده
+        $this->save(['footer_form' => 1, 'footer' => ['copyright' => 'حقوق']]);
+        $this->assertTrue($tabby());
+        $this->store->update(['addons' => [], 'payments_status' => null]);
         auth()->logout();
         $this->assertFalse($tabby());
     }

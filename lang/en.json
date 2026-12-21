@@ -22870,5 +22870,7 @@
     "دُفع هذا الطلب بالفعل.": "This order has already been paid.",
     "قائمة التجهيز": "Pick list",
     "قائمة تجهيز طلب المتجر": "Online order pick list",
-    "بوليصة الشحن": "Shipping waybill"
+    "بوليصة الشحن": "Shipping waybill",
+    "تظهر في التذييل تلقائيًا من طرق الدفع المفعّلة في متجرك، وتختفي حين تُوقف طريقة منها. لا تحتاج إلى ضبطها هنا.": "They appear in the footer automatically from the payment methods enabled in your store, and disappear when a method is turned off. Nothing to set here.",
+    "إدارة طرق الدفع": "Manage payment methods"
 }

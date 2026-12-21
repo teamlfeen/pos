@@ -89,16 +89,18 @@
 
         <section class="card">
             <h2 class="text-base font-bold">{{ __('وسائل الدفع') }}</h2>
-            <p class="mt-1 text-xs text-slate-500">{{ __('يظهر من المحدد ما فعّلته في طرق الدفع فقط، وما تفعّله لاحقًا يظهر تلقائيًا ما دام محددًا.') }}</p>
-            <input type="hidden" name="footer[payments]" value="">
-            <div class="mt-3 flex flex-wrap gap-2">
+            <p class="mt-1 text-xs text-slate-500">{{ __('تظهر في التذييل تلقائيًا من طرق الدفع المفعّلة في متجرك، وتختفي حين تُوقف طريقة منها. لا تحتاج إلى ضبطها هنا.') }}</p>
+            @php $livePay = $store->livePaymentLogos(); @endphp
+            <div class="mt-3 flex flex-wrap gap-2" data-pay-status>
                 @foreach ($S::PAY_LOGOS as $k => $label)
-                    <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white">
-                        <input type="checkbox" name="footer[payments][]" value="{{ $k }}" @checked(in_array($k, $f['payments'], true))>
+                    @php $on = in_array($k, $livePay, true); @endphp
+                    <span @class(['flex items-center gap-2 rounded-xl border px-3 py-2 text-xs', 'border-slate-900 dark:border-white' => $on, 'border-dashed border-slate-200 opacity-50 dark:border-slate-700' => ! $on]) data-pay-state="{{ $k }}:{{ $on ? 'on' : 'off' }}">
                         @if ($k === 'cod'){{ __($label) }}@else @include('store.pay-icons', ['only' => [$k]])@endif
-                    </label>
+                        @unless ($on)<span class="text-slate-500">{{ __('غير مفعّلة') }}</span>@endunless
+                    </span>
                 @endforeach
             </div>
+            <a href="{{ route('online-stores.payments', $store) }}" class="mt-3 inline-block text-xs font-semibold underline underline-offset-4">{{ __('إدارة طرق الدفع') }}</a>
         </section>
 
         <section class="card">
