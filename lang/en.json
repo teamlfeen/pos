@@ -22904,5 +22904,7 @@
     "إضافة أو خصم كمية": "Add or subtract a quantity",
     "تصفير الرصيد": "Reset to zero",
     "الرصيد لا يكون سالبًا.": "Stock cannot be negative.",
-    "يُسجَّل الفرق حركة تسوية لكل صنف كما في الجرد. «إضافة» بقيمة سالبة تخصم ولا تنزل بالرصيد عن صفر، و«تصفير» لا يحتاج إلى كمية. الخدمات والأصناف ذات المتغيرات لا تتغير.": "The difference is recorded as an adjustment movement per item, as in a stock count. “Add” with a negative value subtracts without going below zero, and “Reset to zero” needs no quantity. Services and items with variants are not changed."
+    "يُسجَّل الفرق حركة تسوية لكل صنف كما في الجرد. «إضافة» بقيمة سالبة تخصم ولا تنزل بالرصيد عن صفر، و«تصفير» لا يحتاج إلى كمية. الخدمات والأصناف ذات المتغيرات لا تتغير.": "The difference is recorded as an adjustment movement per item, as in a stock count. “Add” with a negative value subtracts without going below zero, and “Reset to zero” needs no quantity. Services and items with variants are not changed.",
+    "يستلم من الفرع": "Picks up from the branch",
+    "تسليم في فرع الشركة": "Drop off at the carrier"
 }

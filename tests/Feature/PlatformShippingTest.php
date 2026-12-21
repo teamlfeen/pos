@@ -119,6 +119,13 @@ class PlatformShippingTest extends TestCase
         $this->fakeTorod();
         $this->post(route('admin.shipping.check'))->assertSessionHas('status', fn ($s) => str_contains($s, '1 شركة شحن'));
         $this->assertSame('ناجز إكسبرس', PlatformTorod::settings()['partners'][0]['name_ar']);
+        // طريقة الاستلام من pickup_status: ناجز يأتي إلى الفرع
+        $this->assertTrue(PlatformTorod::settings()['partners'][0]['pickup']);
+        PlatformSetting::put('torod', ['partners' => [['name' => 'SMSA', 'name_ar' => 'سمسا', 'pickup' => true], ['name' => 'RedBox', 'name_ar' => 'ريد بوكس', 'pickup' => false], ['name' => 'Aramex', 'name_ar' => 'أرامكس']]] + PlatformTorod::settings());
+        $this->assertSame(['smsa' => true, 'redbox' => false], \App\Shipping\BaseRates::pickups());
+        $this->get(route('admin.shipping.edit'))->assertSee('data-carrier-pickup="branch"', false)->assertSee('يستلم من الفرع')->assertSee('data-carrier-pickup="dropoff"', false);
+        $this->fakeTorod();
+        $this->post(route('admin.shipping.check'));
         Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), 'demo.stage.torod.co/en/api/token') && $r['client_id'] === 'plat-id' && $r['client_secret'] === 'plat-sec');
         $this->get(route('admin.shipping.edit'))->assertSee('متاح للمتاجر')->assertSee('ناجز إكسبرس')->assertSee(route('shipping.torod-platform-webhook'));
 
@@ -361,6 +368,14 @@ class PlatformShippingTest extends TestCase
             'torod_shipment_tracking_url' => 'https://x', 'aws_label' => 'https://x'])->assertOk()->assertJson(['matched' => true]);
         $this->postJson($hook, ['tracking_id' => 'TR-77', 'status' => 'DELIVERED', 'torod_description_ar' => 'تم التسليم'], ['Authorization' => 'plat-sec'])->assertOk()->assertJson(['matched' => true]);
         $this->assertSame('delivered', $order->fresh()->shipment_status);
+
+        // «توقيع الإشعارات» في طرود: X-Torod-Signature = HMAC-SHA256 للنص الخام بالمفتاح السري، بلا المفتاح في الجسم
+        $raw = json_encode(['tracking_id' => 'TR-77', 'status' => 'Returned', 'shipment_status' => 'RETURNED']);
+        $signed = fn (string $sig) => $this->call('POST', $hook, [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json', 'HTTP_X_TOROD_SIGNATURE' => $sig], $raw);
+        $signed(hash_hmac('sha256', $raw, 'wrong'))->assertOk()->assertJson(['matched' => false]);
+        $signed(hash_hmac('sha256', $raw.' ', 'plat-sec'))->assertOk()->assertJson(['matched' => false]); // نص معدّل
+        $this->assertSame('delivered', $order->fresh()->shipment_status);
+        $signed(strtoupper(hash_hmac('sha256', $raw, 'plat-sec')))->assertOk()->assertJson(['matched' => true]);
     }
 
     public function test_platform_stops_torod_per_store_or_for_all_own_accounts(): void

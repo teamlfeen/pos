@@ -52,6 +52,22 @@ final class BaseRates
         return $logos;
     }
 
+    /**
+     * طريقة الاستلام لكل شركة من قائمة طرود لحساب المنصة (pickup_status): true = يأتي المندوب إلى عنوان الاستلام (الفرع)،
+     * false = يسلّم التاجر الشحنة في فرع الشركة أو نقطتها. الشركة الغائبة عن القائمة لا تظهر لها حالة.
+     */
+    public static function pickups(): array
+    {
+        $out = [];
+        foreach (PlatformTorod::settings()['partners'] ?? [] as $p) {
+            if (array_key_exists('pickup', $p) && ($code = self::codeFor($p['name'].' '.($p['name_ar'] ?? '')))) {
+                $out[$code] = ($out[$code] ?? false) || (bool) $p['pickup'];
+            }
+        }
+
+        return $out;
+    }
+
     /** شركات في حساب المنصة ليست في قائمتنا بعد (تظهر للمشرف ليطلب إضافتها) */
     public static function unknownPartners(): array
     {

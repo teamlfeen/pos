@@ -50,7 +50,7 @@ class ShippingSettingsController extends Controller
             // المفعّلة أولًا بترتيبها، ثم ما له سعر أساسي من الأرخص، ثم البقية
             'catalog' => PlatformCarrier::board()->sortBy(fn ($c) => [! $c->is_active, $c->is_active ? 0 : ! isset($base[$c->code]), $c->is_active ? 0 : ($base[$c->code]['cost'] ?? 0)])->values(),
             // الأسعار الأساسية من حساب المنصة لدى المزودين وشعارات الشركات (طلب حسن 21/12)
-            'rates' => BaseRates::get(), 'logos' => BaseRates::logos(), 'unknown' => BaseRates::unknownPartners(),
+            'rates' => BaseRates::get(), 'logos' => BaseRates::logos(), 'pickups' => BaseRates::pickups(), 'unknown' => BaseRates::unknownPartners(),
             'usage' => ShippingCarrier::where('is_active', true)->get(['code', 'establishment_id', 'settings'])->filter->fromCatalog()->groupBy('code')->map(fn ($g) => $g->unique('establishment_id')->count()),
             // التجار الذين ربطوا حسابهم الخاص لدى كل شركة (TAS-3760)
             'contracts' => ShippingCarrier::where('is_active', true)->whereIn('code', PlatformCarrier::contractCodes())->get(['code', 'establishment_id', 'settings'])

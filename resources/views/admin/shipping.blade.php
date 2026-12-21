@@ -67,7 +67,9 @@
                             <td>
                                 <div class="flex items-center gap-3">
                                     <span class="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100 ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700" data-carrier-logo><span class="text-xs font-bold uppercase text-slate-500" aria-hidden="true">{{ mb_substr($c->name(), 0, 2) }}</span>@if ($logo)<img src="{{ $logo }}" alt="" class="absolute inset-0 size-full bg-white object-contain p-1" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">@endif</span>
-                                    <span class="min-w-0"><span class="block whitespace-nowrap font-semibold">{{ $c->name() }}</span>@if ($eta = \App\Shipping\BaseRates::etaHtml($c->eta ?: ($b['eta'] ?? null)))<span class="block whitespace-nowrap text-xs text-slate-500" data-carrier-eta>{{ $eta }}</span>@endif</span>
+                                    <span class="min-w-0"><span class="block whitespace-nowrap font-semibold">{{ $c->name() }}</span>@if ($eta = \App\Shipping\BaseRates::etaHtml($c->eta ?: ($b['eta'] ?? null)))<span class="block whitespace-nowrap text-xs text-slate-500" data-carrier-eta>{{ $eta }}</span>@endif
+                                        {{-- طريقة الاستلام من طرود (pickup_status): يأتي المندوب إلى الفرع، أو يسلّم التاجر في فرع الشركة --}}
+                                        @isset($pickups[$c->code])<span class="mt-0.5 block whitespace-nowrap text-xs {{ $pickups[$c->code] ? 'text-slate-700 dark:text-slate-200' : 'text-slate-500' }}" data-carrier-pickup="{{ $pickups[$c->code] ? 'branch' : 'dropoff' }}">{{ $pickups[$c->code] ? __('يستلم من الفرع') : __('تسليم في فرع الشركة') }}</span>@endisset</span>
                                 </div>
                             </td>
                             <td><span class="badge {{ $c->is_active ? 'badge-good' : '' }}">{{ $c->is_active ? __('متاحة للتجار') : __('موقوفة') }}</span></td>

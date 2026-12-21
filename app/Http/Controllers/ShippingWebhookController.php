@@ -58,7 +58,14 @@ class ShippingWebhookController extends Controller
 
     private static function authorized(Request $request, string $secret): bool
     {
-        // طرود يرسل المفتاح في جسم الإشعار (client_secret_key) بلا ترويسة (إشعارات 13/12 الحقيقية)، والترويسة مقبولة أيضًا
+        if ($secret === '') {
+            return false;
+        }
+        // «توقيع الإشعارات» في طرود: HMAC-SHA256 للنص الخام بالمفتاح السري (hex)، ولا يُرسل المفتاح نفسه بعد تفعيله
+        if ($request->hasHeader('X-Torod-Signature')) {
+            return hash_equals(hash_hmac('sha256', $request->getContent(), $secret), strtolower(trim((string) $request->header('X-Torod-Signature'))));
+        }
+        // بلا توقيع: طرود يرسل المفتاح في جسم الإشعار (client_secret_key) بلا ترويسة (إشعارات 13/12 الحقيقية)، والترويسة مقبولة أيضًا
         $given = trim(preg_replace('/^Bearer\s+/i', '', (string) ($request->header('Authorization') ?: $request->input('client_secret_key'))));
 
         return $secret !== '' && hash_equals($secret, $given);
