@@ -44,15 +44,34 @@ class StoreHeroAnnouncementsTest extends TestCase
         ]);
     }
 
-    public function test_defaults_keep_the_current_banner_look(): void
+    public function test_defaults_show_the_banner_at_its_own_ratio(): void
     {
         $hero = $this->store->designed()['hero'];
         $this->assertSame(['auto', 'auto', 'cover', 'center', 'lg', 'content', null], [$hero['mobile'], $hero['desktop'], $hero['fit'], $hero['position'], $hero['radius'], $hero['width'], $hero['bg']]);
 
+        // «تلقائي» (TAS-3765): البنر بنسبة صورته نفسها، فلا إطار بنسبة ثابتة يقصه ولا فراغ حوله
         Storage::fake('local');
         $this->save(['banners' => [['file' => UploadedFile::fake()->image('b.jpg', 1600, 600)]]])->assertRedirect();
-        $this->get('/s/hero-shop')->assertOk()->assertSee('aspect-[16/9]', false)->assertSee('sm:aspect-[21/8]', false)->assertSee('object-cover', false)
-            ->assertSee('rounded-3xl', false)->assertSee('data-hero-width="content"', false);
+        $html = $this->get('/s/hero-shop')->assertOk()->assertSee('rounded-3xl', false)->assertSee('data-hero-width="content"', false)->getContent();
+        $img = substr($html, strpos($html, 'store-hero__img'), 200);
+        $this->assertStringContainsString('h-auto sm:h-auto', $img);
+        $this->assertStringNotContainsString('aspect-', $img);
+        $this->assertStringNotContainsString('--hero-', substr($html, strpos($html, 'id="hero"'), 120));
+        $this->assertStringContainsString('items-start', substr($html, strpos($html, 'id="heroTrack"') - 160, 170));
+    }
+
+    public function test_full_width_banner_with_a_fixed_height_warns_about_cropping_and_auto_fixes_it(): void
+    {
+        // حالة «عناية واهتمام»: بعرض الشاشة وارتفاع «متوسط» ثابت، فالإطار أعرض من صورة 1600×600 ويقصها
+        Storage::fake('local');
+        $this->save(['hero_form' => 1, 'hero_desktop' => 'md', 'hero_mobile' => 'md', 'hero_width' => 'full', 'banners' => [['file' => UploadedFile::fake()->image('b.jpg', 1600, 600)]]])->assertRedirect();
+        $this->get('/s/hero-shop')->assertSee('--hero-m:220px;--hero-d:380px', false)->assertSee('sm:h-[var(--hero-d)]', false);
+        $this->actingAs($this->owner)->get(route('online-stores.design', [$this->store, 'tab' => 'hero']))->assertOk()
+            ->assertSee('data-hp-crop-warn hidden', false)->assertSee('تلقائي (بنسبة الصورة، بلا قص ولا فراغ)');
+
+        $keep = basename($this->store->fresh()->designed()['banners'][0]['image']);
+        $this->save(['hero_form' => 1, 'hero_desktop' => 'auto', 'hero_mobile' => 'auto', 'hero_width' => 'full', 'banners' => [['keep' => $keep]]])->assertRedirect();
+        $this->get('/s/hero-shop')->assertDontSee('--hero-d:', false)->assertSee('h-auto sm:h-auto', false)->assertSee('-mx-4 lg:-mx-8', false);
     }
 
     public function test_owner_sets_banner_size_per_screen_fit_position_radius_and_width(): void

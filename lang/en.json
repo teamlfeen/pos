@@ -8805,7 +8805,7 @@
     "نص الشريط": "Bar text",
     "ألوان الهوية": "Brand colours",
     "وقت الانتهاء بعد وقت البداية.": "The end time must be after the start time.",
-    "تلقائي (نسبة الصورة الحالية)": "Automatic (current image ratio)",
+    "تلقائي (بنسبة الصورة، بلا قص ولا فراغ)": "Automatic (the image's own ratio, no cropping or gaps)",
     "ارتفاع مخصص": "Custom height",
     "ملء مع قص": "Fill and crop",
     "الصورة كاملة بخلفية": "Whole image with a background",
@@ -22721,5 +22721,6 @@
     "رتّبها بالأسهم، واختر صورة لكل قسم بمقاس شكلها (:square بكسل للدائرة والمربع، و:wide للمستطيل). بلا صورة تظهر صورة التصنيف، ثم شعار المنشأة. ولا يظهر القسم الذي ليس فيه منتجات.": "Order them with the arrows and choose an image for each category in its shape's size (:square px for the circle and squares, :wide for the rectangle). Without one, the category image is shown, then the business logo. Categories with no products are not shown.",
     "إعادة القص": "Re-crop",
     "تعذّرت قراءة الصورة.": "Couldn't read the image.",
-    "مستطيل": "Rectangle"
+    "مستطيل": "Rectangle",
+    "نسبة الإطار تختلف عن نسبة الصورة، فيُقص جزء منها. اختر «تلقائي» ليظهر البنر بنسبته كاملًا بلا قص ولا فراغ، أو «الصورة كاملة بخلفية».": "The frame's proportions differ from the image's, so part of it is cropped. Choose “Automatic” to show the whole banner at its own ratio with no cropping or gaps, or “Whole image with a background”."
 }

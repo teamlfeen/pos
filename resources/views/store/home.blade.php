@@ -58,12 +58,12 @@
                     @if ($introFirst)@include('store.intro')@endif
                     @if (count($banners))
                         @php
-                            // مقاس البنر وشكله (TAS-2802): الارتفاع لكل شاشة بمتغيرين، و«تلقائي» = النسبة القديمة
+                            // مقاس البنر وشكله (TAS-2802): الارتفاع لكل شاشة بمتغيرين، و«تلقائي» = نسبة الصورة نفسها بلا قص ولا فراغ (TAS-3765)
                             $hero = $design['hero'];
                             $heroH = fn ($screen) => $hero[$screen] === 'full' ? 'calc(100svh - 4rem'.($screen === 'mobile' ? ' - var(--bnav-h, 0px)' : ($design['catrow']['menu'] === 'bar' ? ' - 2.75rem - 1px' : '')).')' : \App\Models\OnlineStore::heroPx($hero, $screen).'px';
                             $heroImg = [
-                                $hero['mobile'] === 'auto' ? 'aspect-[16/9]' : 'h-[var(--hero-m)]',
-                                $hero['desktop'] === 'auto' ? 'sm:aspect-[21/8] sm:h-auto' : 'sm:aspect-auto sm:h-[var(--hero-d)]',
+                                $hero['mobile'] === 'auto' ? 'h-auto' : 'h-[var(--hero-m)]',
+                                $hero['desktop'] === 'auto' ? 'sm:h-auto' : 'sm:h-[var(--hero-d)]',
                                 $hero['fit'] === 'contain' ? 'object-contain' : 'object-cover',
                                 ['top' => 'object-top', 'center' => 'object-center', 'bottom' => 'object-bottom'][$hero['position']],
                                 'bg-slate-100 dark:bg-slate-900' => $hero['fit'] === 'contain' && ! $hero['bg'],
@@ -73,7 +73,7 @@
                         @endphp
                         <div @class(['store-hero relative overflow-hidden', 'mt-3' => $introFirst, ['none' => 'rounded-none', 'sm' => 'rounded-lg', 'md' => 'rounded-2xl', 'lg' => 'rounded-3xl'][$hero['radius']], '-mx-4 lg:-mx-8 2xl:-mx-12' => $hero['width'] === 'full']) id="hero" style="{{ $heroVars }}"
                             data-hero-mobile="{{ $hero['mobile'] }}" data-hero-desktop="{{ $hero['desktop'] }}" data-hero-fit="{{ $hero['fit'] }}" data-hero-width="{{ $hero['width'] }}" data-hero-cols="{{ $hero['cols'] }}">
-                            <div @class(['flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none]', 'gap-3' => $hero['cols'] > 1]) id="heroTrack" @if ($hero['cols'] > 1) style="--bcols:{{ $hero['cols'] }}" @endif>
+                            <div @class(['flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none]', 'gap-3' => $hero['cols'] > 1, 'items-start' => in_array('auto', [$hero['mobile'], $hero['desktop']], true)]) id="heroTrack" @if ($hero['cols'] > 1) style="--bcols:{{ $hero['cols'] }}" @endif>
                                 @foreach ($banners as $i => $b)
                                     @php $tag = filled($b['link'] ?? null) ? 'a' : 'div'; @endphp
                                     <{{ $tag }} @if ($tag === 'a') href="{{ $b['link'] }}" @endif @class(['relative block w-full shrink-0', 'snap-center' => $hero['cols'] === 1, 'snap-start w-[calc((100%-(var(--bcols)-1)*0.75rem)/var(--bcols))] overflow-hidden rounded-[inherit]' => $hero['cols'] > 1, 'max-sm:!w-full' => $hero['cols'] > 1 && $device !== 'mobile'])>
