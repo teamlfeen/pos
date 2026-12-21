@@ -38,7 +38,7 @@ class PlatformCarrier extends Model
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean', 'cost' => 'decimal:2', 'cost_per_kg' => 'decimal:2', 'price' => 'decimal:2', 'price_per_kg' => 'decimal:2', 'base_weight' => 'decimal:2'];
+        return ['is_active' => 'boolean', 'cost' => 'decimal:2', 'cost_per_kg' => 'decimal:2', 'price' => 'decimal:2', 'price_per_kg' => 'decimal:2', 'base_weight' => 'decimal:2', 'free_packaging' => 'boolean'];
     }
 
     public function getRouteKeyName(): string
@@ -76,6 +76,12 @@ class PlatformCarrier extends Model
     private function extraKg(float $weight): int
     {
         return max(0, (int) ceil($weight - (float) $this->base_weight - 0.0001));
+    }
+
+    /** سعر ثابت للشحنة مهما كان وزنها (لا سعر للكجم الإضافي) */
+    public function flat(): bool
+    {
+        return ! (float) $this->cost_per_kg;
     }
 
     /** سعر المنصة لشحنة بوزن معيّن */

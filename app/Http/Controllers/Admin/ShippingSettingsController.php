@@ -122,7 +122,7 @@ class ShippingSettingsController extends Controller
         PlatformCarrier::updateOrCreate(['code' => $code], [
             'cost' => $data['cost'], 'cost_per_kg' => (float) ($data['cost_per_kg'] ?? 0), 'price' => $data['price'], 'price_per_kg' => (float) ($data['price_per_kg'] ?? 0),
             'base_weight' => $data['base_weight'], 'eta' => $data['eta'] ?? null, 'sort' => (int) ($data['sort'] ?? 0), 'is_active' => $on,
-            'service' => $data['service'] ?? null,
+            'service' => $data['service'] ?? null, 'free_packaging' => $request->boolean('free_packaging'),
         ]);
         $name = __(Carriers::name($code));
 

@@ -95,7 +95,7 @@
                                         $perKg = $active ? (float) $row->per_kg : (float) $c->price_per_kg;
                                         $eta = ($active ? $row->eta : null) ?: $c->eta;
                                         $vals = ['price' => $price, 'price_per_kg' => $perKg, 'free_over' => $active ? $row->free_over : null, 'eta' => $eta, 'cities' => $active ? ($row->settings['cities'] ?? []) : []];
-                                        $info = ['name' => $c->name(), 'logo' => $logoOf($c), 'cost' => (float) $c->cost, 'cost_kg' => (float) $c->cost_per_kg, 'weight' => $kg($c->base_weight), 'eta' => $c->eta, 'active' => $active];
+                                        $info = ['name' => $c->name(), 'logo' => $logoOf($c), 'cost' => (float) $c->cost, 'cost_kg' => (float) $c->cost_per_kg, 'weight' => $kg($c->base_weight), 'eta' => $c->eta, 'flat' => $c->flat(), 'active' => $active];
                                         $open = 'carrierDialog('.Js::from($vals).", '".route('shipping.carriers.update', $c)."', ".Js::from($info).')';
                                     @endphp
                                     <li class="flex flex-wrap items-center gap-3 py-4" data-carrier-row="{{ $c->code }}">
@@ -103,7 +103,8 @@
                                         <div class="min-w-0 flex-1">
                                             <div class="flex flex-wrap items-center gap-2"><span class="font-semibold">{{ $c->name() }}</span>
                                                 @if ($active)<span class="badge badge-good">{{ __('مفعّلة') }}</span>@if ($row->platformStopped())<span class="badge badge-bad">{{ __('أوقفتها المنصة') }}</span>@endif @endif</div>
-                                            <div class="mt-1 text-xs text-slate-500">{{ __('التكلفة عليك') }}: <bdi class="font-semibold text-slate-700 dark:text-slate-200">{{ $f($c->cost) }}</bdi> <x-sar /> {{ __('لأول :w كجم', ['w' => $kg($c->base_weight)]) }}@if ((float) $c->cost_per_kg) · + <bdi>{{ $f($c->cost_per_kg) }}</bdi> {{ __('لكل كجم إضافي') }}@endif @if ($c->eta) · {{ $c->eta }}@endif</div>
+                                            <div class="mt-1 text-xs text-slate-500">{{ __('التكلفة عليك') }}: <bdi class="font-semibold text-slate-700 dark:text-slate-200">{{ $f($c->cost) }}</bdi> <x-sar />@if ($c->flat()) {{ __('للشحنة') }}@else {{ __('لأول :w كجم', ['w' => $kg($c->base_weight)]) }} · + <bdi>{{ $f($c->cost_per_kg) }}</bdi> {{ __('لكل كجم إضافي') }}@endif @if ($c->eta) · {{ $c->eta }}@endif</div>
+                                            @if ($c->free_packaging)<div class="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-slate-700 dark:text-slate-200"><svg class="size-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/></svg>{{ __('مواد تغليف مجانية') }}</div>@endif
                                             @if ($active)<div class="mt-0.5 text-xs text-slate-500">{{ __('سعرك للعميل') }}: <bdi class="font-semibold text-slate-700 dark:text-slate-200">{{ $f($price) }}</bdi> <x-sar /> · {{ __('ربحك') }} <bdi @class(['font-semibold', 'text-rose-600 dark:text-rose-400' => $price < (float) $c->cost])>{{ $f($price - (float) $c->cost) }}</bdi></div>
                                             @else<div class="mt-0.5 text-xs text-slate-500">{{ __('السعر المقترح للعميل') }}: <bdi>{{ $f($price) }}</bdi> <x-sar /></div>@endif
                                         </div>
@@ -163,7 +164,7 @@
                 <div class="text-sm font-semibold">{{ __('التكلفة عليك كتاجر (شاملة الضريبة)') }}</div>
                 <div class="mt-2 grid gap-2 text-sm sm:grid-cols-3">
                     <div><span class="text-slate-500" data-cost-first></span> <bdi class="font-bold" data-cost-base></bdi> <x-sar /></div>
-                    <div><span class="text-slate-500">{{ __('لكل كجم إضافي:') }}</span> <bdi class="font-bold" data-cost-kg></bdi> <x-sar /></div>
+                    <div data-cost-kg-row><span class="text-slate-500">{{ __('لكل كجم إضافي:') }}</span> <bdi class="font-bold" data-cost-kg></bdi> <x-sar /></div>
                     <div><span class="text-slate-500">{{ __('مدة التوصيل من الشركة:') }}</span> <span class="font-bold" data-cost-eta></span></div>
                 </div>
             </div>
@@ -195,7 +196,8 @@
                 img.classList.toggle('hidden', !info.logo); if (info.logo) img.src = info.logo; else img.removeAttribute('src');
                 const st = q('[data-ship-state]');
                 st.textContent = info.active ? __('مفعّلة') : __('غير مفعّلة'); st.className = 'badge' + (info.active ? ' badge-good' : '');
-                q('[data-cost-first]').textContent = __('لأول :w كجم:').replace(':w', info.weight);
+                q('[data-cost-first]').textContent = info.flat ? __('سعر الشحن:') : __('لأول :w كجم:').replace(':w', info.weight);
+                q('[data-cost-kg-row]').classList.toggle('hidden', !!info.flat);
                 q('[data-cost-base]').textContent = Number(info.cost).toFixed(2);
                 q('[data-cost-kg]').textContent = Number(info.cost_kg).toFixed(2);
                 q('[data-cost-eta]').textContent = info.eta || '—';

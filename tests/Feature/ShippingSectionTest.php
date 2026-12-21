@@ -82,6 +82,31 @@ class ShippingSectionTest extends TestCase
         $this->assertSame(['smsa'], PlatformCarrier::catalog()->pluck('code')->all());
     }
 
+    /** أسعارنا للتاجر من بوليصات سلة (TAS-3750): الوزن الأساسي والكجم الإضافي، والسعر الثابت، ومواد التغليف، ولا يتغير التفعيل */
+    public function test_merchant_prices_follow_salla_waybills(): void
+    {
+        $smsa = PlatformCarrier::where('code', 'smsa')->firstOrFail();
+        $this->assertSame([29.5, 15.0, 2.43, '2–7 أيام', false], [(float) $smsa->cost, (float) $smsa->base_weight, (float) $smsa->cost_per_kg, $smsa->eta, $smsa->is_active]);
+        $this->assertSame([29.5, 29.5, 41.65], [$smsa->costFor(1), $smsa->costFor(15), $smsa->costFor(19.4)]);
+        $naqel = PlatformCarrier::where('code', 'naqel')->firstOrFail();
+        $this->assertTrue($naqel->flat());
+        $this->assertSame([23.0, 23.0], [$naqel->costFor(1), $naqel->costFor(40)]);
+        $this->assertSame([34.5, 10.0], [(float) PlatformCarrier::where('code', 'ajex')->value('cost'), (float) PlatformCarrier::where('code', 'ajex')->value('base_weight')]);
+        $this->assertTrue(PlatformCarrier::where('code', 'aramex')->value('free_packaging'));
+        $this->assertSame(0, PlatformCarrier::where('code', 'imile')->count()); // بلا سعر في الرسالة
+
+        // المنصة تتيحها فيراها التاجر كما في سلة
+        PlatformCarrier::whereIn('code', ['smsa', 'naqel', 'aramex'])->update(['is_active' => true]);
+        $page = $this->actingAs($this->owner)->get(route('shipping.index'))->assertOk();
+        $page->assertSee('لأول 15 كجم')->assertSee('2.43')->assertSee('للشحنة')->assertSee('مواد تغليف مجانية')->assertSee('شاملة الضريبة')->assertSee('يوم واحد');
+        $page->assertSee('\\u0022flat\\u0022:true', false);
+
+        // الأدمن يعدّل مواد التغليف
+        $this->actingAs($this->admin(), 'platform')->put(route('admin.shipping.catalog', 'smsa'), ['cost' => 29.5, 'cost_per_kg' => 2.43, 'price' => 35, 'base_weight' => 15, 'free_packaging' => 1, 'is_active' => 1])
+            ->assertSessionHasNoErrors();
+        $this->assertTrue(PlatformCarrier::where('code', 'smsa')->value('free_packaging'));
+    }
+
     public function test_merchant_sees_only_what_the_platform_offers_and_enables_it_at_their_price(): void
     {
         $this->catalog();
