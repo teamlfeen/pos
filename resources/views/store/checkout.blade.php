@@ -114,6 +114,7 @@
                                 <div><label class="label" for="c-name">{{ __('الاسم') }}</label><input id="c-name" name="name" class="input" required minlength="2" maxlength="120" autocomplete="name"></div>
                                 <div><label class="label" for="c-phone">{{ __('الجوال') }}</label>@include('store.phone-input', ['id' => 'c-phone', 'name' => 'phone', 'required' => true])</div>
                             </div>
+                            @if ($verifyAtConfirm ?? false)<p class="mt-2 text-xs text-slate-500" data-verify-note>{{ __('أكمل اختيار الشحن والدفع، وعند «تأكيد الطلب» يصلك رمز تحقق على هذا الرقم.') }}</p>@endif
                             @if ($loginOn)<p class="mt-2 text-xs text-slate-500">{{ __('لديك حساب؟') }} <a class="underline" href="{{ \App\Support\StoreDomain::route('store.login', [$store->slug, 'next' => 'checkout']) }}" data-login data-login-checkout>{{ __('سجّل الدخول برقم جوالك') }}</a> {{ __('لمتابعة طلباتك.') }}</p>@endif
                         @endif
                         @if ($guided){!! $nextBtn(__('متابعة')) !!}@endif
@@ -741,6 +742,8 @@ const CO = (() => {
         try {
             const res = await fetch({{ Illuminate\Support\Js::from(route('store.order', $store->slug, false)) }}, {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf()}, body: JSON.stringify(body)});
             const data = await res.json().catch(() => ({}));
+            // التحقق عند التأكيد (TAS-3778): الرمز على الجوال المكتوب، ثم يُرسل الطلب نفسه دون أن يضيع ما اختاره العميل
+            if (res.status === 401 && data.verify && window.StoreLogin?.confirm) { btn.disabled = false; btn.textContent = sendLabel(); StoreLogin.confirm(body.phone, body.name, () => form.requestSubmit()); return; }
             if (res.status === 401 && data.login) { window.StoreLogin ? StoreLogin.open('', true) : location.href = data.login; return; }
             if (!res.ok) throw new Error(res.status === 429 ? __('طلبات كثيرة — انتظر دقيقة وحاول مرة أخرى.') : res.status === 419 ? __('انتهت الجلسة — حدّث الصفحة.') : Object.values(data.errors || {}).flat().join(' ') || data.message || __('تعذر إرسال الطلب.'));
             const prev = (() => { try { return JSON.parse(localStorage.getItem(ME) || '{}'); } catch { return {}; } })();

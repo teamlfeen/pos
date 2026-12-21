@@ -43,6 +43,7 @@ class Subscription extends Model
             'trial_ends_at' => 'datetime',
             'ends_at' => 'datetime',
             'reminded_for' => 'datetime',
+            'last_call_for' => 'datetime',
             'ended_notified_for' => 'datetime',
             'requested_at' => 'datetime',
             'pay_by' => 'datetime',

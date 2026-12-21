@@ -151,7 +151,8 @@ class StoreNav
         return array_values(array_filter([
             $item('products', 'أصناف معروضة في المتجر', 'الأصناف النشطة القابلة للبيع تظهر فيه تلقائيًا', OnlineOrderService::catalogQuery($s)->exists(), true, route('products')),
             $item('fulfil', 'طريقة استلام أو توصيل', 'استلام من الفرع، أو توصيل بمناطقه أو بشركة شحن', $s->pickup || $s->delivery, true, route('shipping.zones', ['store' => $s->public_id])),
-            $item('contact', 'رقم تواصل للعملاء', 'يظهر في المتجر وفي رسائل الطلب', filled($s->phone), true, route('online-stores.index')),
+            // واتساب المتجر أو هاتفه في التذييل يكفي (TAS-3778)، والرابط يفتح نافذة المتجر على حقل الجوال مباشرة
+            $item('contact', 'رقم تواصل للعملاء', 'يظهر في المتجر وفي رسائل الطلب', filled($s->phone) || filled(array_filter(array_intersect_key((array) ($s->designed()['footer']['contact'] ?? []), ['whatsapp' => 1, 'phone' => 1]))), true, route('online-stores.index', ['edit' => $s->public_id, 'focus' => 'phone'])),
             $item('logo', 'شعار المنشأة', 'يظهر في رأس المتجر وفي الفاتورة', (bool) $est?->logoUrl(), false, route('structure')),
             $item('design', 'تصميم المتجر', 'رتّب الرئيسية والرأس والبطاقات بهويتك', ! empty($s->design), false, route('online-stores.design', $s)),
             $item('pages', 'صفحات التعريف والسياسات', 'من نحن، والاسترجاع، والخصوصية', $s->pages()->exists(), false, route('online-stores.design', [$s, 'device' => 'general', 'tab' => 'pages'])),

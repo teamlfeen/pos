@@ -22828,5 +22828,18 @@
     "{1} تخدم مدينة واحدة اخترتها.|{2} تخدم مدينتين اخترتهما.|[3,10] تخدم :count مدن اخترتها.|[11,*] تخدم :count مدينة اخترتها.": "{1} Serves the one city you chose.|[2,*] Serves the :count cities you chose.",
     "استلام من خزانة أو نقطة قريبة": "Pick up from a nearby locker or point",
     "، ولكل كجم زائد :per ر.س": ", plus SAR :per per extra kg",
-    "فاتح مع زر للتبديل": "Light, with a toggle"
+    "فاتح مع زر للتبديل": "Light, with a toggle",
+    "متى يُطلب رمز التحقق؟": "When is the verification code requested?",
+    "قبل صفحة إتمام الطلب": "Before the checkout page",
+    "عند تأكيد الطلب، بعد اختيار الشحن والدفع": "When confirming the order, after choosing shipping and payment",
+    "الخيار الثاني يرى فيه العميل الشحن والدفع والإجمالي أولًا، فلا يتوقف قبل أن يعرف التكلفة.": "With the second option the customer sees shipping, payment and the total first, so they do not stop before knowing the cost.",
+    "أكمل اختيار الشحن والدفع، وعند «تأكيد الطلب» يصلك رمز تحقق على هذا الرقم.": "Choose shipping and payment; when you confirm the order, a verification code is sent to this number.",
+    "خطوة أخيرة: أكّد رقم جوالك ليُرسل طلبك، وتتابعه من «طلباتي».": "One last step: verify your mobile number to send your order and follow it from “My orders”.",
+    "ما الذي توقف؟": "What has stopped?",
+    "ماذا يحدث عند نهاية التجربة؟": "What happens when the trial ends?",
+    "تتوقف لوحة التحكم ونقطة البيع وتطبيق الموظف حتى يُدفع الاشتراك، ولا تبقى إلا صفحة «الاشتراك والدفع».": "The dashboard, the point of sale and the staff app stop until the subscription is paid; only the “Subscription & billing” page stays open.",
+    "لا مهلة بعد التجربة المجانية. مهلة الأيام الثلاثة للاشتراك المدفوع عند التجديد فقط.": "There is no grace period after the free trial. The three-day grace period applies only to paid subscriptions at renewal.",
+    "متجرك الإلكتروني يبقى ظاهرًا للعملاء، وتنتظرك طلباته في لوحة التحكم بعد الدفع.": "Your online store stays visible to customers, and its orders wait for you in the dashboard after you pay.",
+    "بياناتك كلها محفوظة: الأصناف والفواتير والعملاء والإعدادات، وتعود إليها فور الدفع.": "All your data is kept: products, invoices, customers and settings, and you get back to them as soon as you pay.",
+    "يصلك تذكير بالبريد وفي الإشعارات قبل النهاية بيوم على الأقل، ثم تذكير أخير يوم النهاية.": "You get a reminder by email and in notifications at least one day before the end, then a final reminder on the last day."
 }

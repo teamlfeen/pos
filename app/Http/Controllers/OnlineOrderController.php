@@ -463,10 +463,12 @@ class OnlineOrderController extends Controller
             'min_order' => ['nullable', 'numeric', 'min:0'],
             'prep_minutes' => ['nullable', 'integer', 'min:0', 'max:1440'],
             'state' => ['nullable', Rule::in(array_keys(OnlineStore::STATES))],
+            'login_at' => ['nullable', 'in:start,confirm'],
         ], ['slug.regex' => __('الرابط حروف إنجليزية صغيرة وأرقام وشرطة فقط.')]);
         $data += ['is_active' => $request->boolean('is_active'), 'pickup' => $request->boolean('pickup'), 'delivery' => $request->boolean('delivery'), 'own_delivery' => $request->boolean('own_delivery', true), 'require_login' => $request->boolean('require_login'),
             // سياسة تعديل الطلب: ما يستطيعه العميل في صفحة طلبه قبل التجهيز
             'customer_cancel_items' => $request->boolean('customer_cancel_items', true), 'customer_cancel_order' => $request->boolean('customer_cancel_order', true), 'customer_notes' => $request->boolean('customer_notes', true)];
+        $data['login_at'] = $request->input('login_at') === 'confirm' ? 'confirm' : 'start'; // وقت التحقق من جوال العميل (TAS-3778)
         // حالة المتجر (TAS-2920): مفتوح أو مغلق مؤقتًا أو صيانة، و«يستقبل طلبات» القديم = مفتوح أو مغلق
         $data = array_merge($data, OnlineStore::stateFields($data['state'] ?? ($data['is_active'] ? 'open' : 'closed')));
         unset($data['state']);

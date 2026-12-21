@@ -20,7 +20,7 @@
 </div>
 @endif
 @php $loginNote = ($membership ?? false) ? __('ادخل برقم جوالك المسجّل في النادي لعرض عضويتك ورمز الدخول.') : __('ادخل برقم جوالك لمتابعة طلباتك.'); @endphp {{-- مشترك النادي من «عضويتي» (TAS-3618) --}}
-<p @class(['mt-2 text-sm text-slate-500', 'hidden' => $acct]) id="l-note" data-default="{{ $loginNote }}" data-checkout="{{ __('سجّل الدخول برقم جوالك لإتمام طلبك ومتابعته من «طلباتي».') }}">{{ ($checkout ?? false) ? __('سجّل الدخول برقم جوالك لإتمام طلبك ومتابعته من «طلباتي».') : $loginNote }}</p>
+<p @class(['mt-2 text-sm text-slate-500', 'hidden' => $acct]) id="l-note" data-default="{{ $loginNote }}" data-checkout="{{ __('سجّل الدخول برقم جوالك لإتمام طلبك ومتابعته من «طلباتي».') }}" data-confirm="{{ __('خطوة أخيرة: أكّد رقم جوالك ليُرسل طلبك، وتتابعه من «طلباتي».') }}">{{ ($checkout ?? false) ? __('سجّل الدخول برقم جوالك لإتمام طلبك ومتابعته من «طلباتي».') : $loginNote }}</p>
 <form id="stepPhone" @class(['mt-6 space-y-3', 'hidden' => $acct]) onsubmit="StoreLogin.send(event)">
     <div><label class="label" for="l-phone">{{ __('رقم الجوال') }}</label>@include('store.phone-input', ['id' => 'l-phone', 'class' => 'text-lg tracking-wide', 'required' => true])</div>
     <button class="btn btn-primary w-full !py-3 text-base" id="sendBtn">{{ __('إرسال رمز التحقق') }}</button>
@@ -83,7 +83,9 @@ window.StoreLogin = (() => {
     }
     // الجلسة تتجدد بعد الدخول، فالصفحة تُحمَّل من جديد برأس العميل ورمز الحماية الجديد
     // وعلى النطاق الخاص تمر الجلسة بنطاق المنصة (sync) ثم تعود إلى الوجهة، فيعمل الحساب في المتاجر الأخرى أيضًا
+    let after = null;
     function done(data) {
+        if (after) { const f = after; after = null; dlg?.close(); f(); return; } // التحقق عند تأكيد الطلب: يكمل الإرسال في الصفحة نفسها
         const to = next && next !== location.href ? new URL(next, location.href).href : location.href;
         if (data && data.sync) { location.href = data.sync + '&back=' + encodeURIComponent(to); return; }
         if (to !== location.href) location.href = to; else location.reload();
@@ -115,6 +117,19 @@ window.StoreLogin = (() => {
         document.querySelectorAll('dialog[open]').forEach(d => d !== dlg && d.close());
         dlg.showModal(); (acct ? $('continueBtn') : phone ? $('l-code') : $('l-phone')).focus();
     }
+    // «عند تأكيد الطلب» (TAS-3778): الرمز يُرسل مباشرة إلى الجوال الذي كتبه العميل في صفحة الدفع، والاسم جاهز لخطوة الحساب الجديد
+    async function confirm(to, nm, then) {
+        if (!dlg) { location.href = base + '?next=checkout'; return; }
+        next = ''; after = then; phone = '';
+        if ($('l-name') && nm) $('l-name').value = nm;
+        $('l-note').textContent = $('l-note').dataset.confirm || $('l-note').dataset.checkout;
+        document.querySelectorAll('dialog[open]').forEach(d => d !== dlg && d.close());
+        dlg.addEventListener('close', () => { after = null; }, {once: true});
+        if (acct) { step('stepContinue'); dlg.showModal(); $('continueBtn').focus(); return; } // صاحب حساب موحّد داخل: «متابعة باسم…» تكفي
+        step('stepPhone'); dlg.showModal();
+        const data = await post('/code', {phone: to});
+        if (data) shown(data); else $('l-phone').focus();
+    }
     @if ($store)
     if (dlg) {
         // وأي رابط آخر إلى صفحة الدخول أو إلى صفحة تحتاج الدخول (روابط الشريط العلوي والقوائم التي يضيفها التاجر)
@@ -137,7 +152,7 @@ window.StoreLogin = (() => {
         dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
     }
     @endif
-    return {send, resend, verify, name, back, open, proceed, other};
+    return {send, resend, verify, name, back, open, proceed, other, confirm};
 })();
 </script>
 @endpush

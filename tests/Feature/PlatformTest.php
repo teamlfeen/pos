@@ -132,7 +132,7 @@ class PlatformTest extends TestCase
         // تعمل الشاشات الأساسية من أول دخول، مع شريط التجربة
         $this->get('/')->assertOk()->assertSee('تجربتك المجانية مستمرة، والمتبقي 3 أيام');
         $this->get('/pos')->assertOk();
-        $this->get('/settings/subscription')->assertOk()->assertSee('data-sub-services', false)->assertSee('تجربة مجانية')->assertSee('نهاية التجربة المجانية')->assertSee('data-trial-note', false)->assertSee('يبدأ الضمان من أول دفعة')
+        $this->get('/settings/subscription')->assertOk()->assertSee('data-sub-services', false)->assertSee('تجربة مجانية')->assertSee('نهاية التجربة المجانية')->assertSee('data-trial-note', false)->assertSee('data-trial-expiry', false)->assertSee('لا مهلة بعد التجربة المجانية')->assertSee('يبدأ الضمان من أول دفعة')
             ->assertSee('ادفع الاشتراك')->assertDontSee(config('platform.bank.iban')); // الدفع إلكتروني فقط (TAS-3030)
         // لا يرى بيانات المنشأة الأخرى
         $this->get('/products')->assertOk()->assertDontSee('كيبل USB-C');

@@ -11,7 +11,8 @@ class SubscriptionEnding extends Notification
 {
     use Concerns\LocalizedTexts;
 
-    public function __construct(public Subscription $sub) {}
+    /** @param  bool  $lastCall  التذكير الأخير يوم نهاية التجربة (TAS-3778) */
+    public function __construct(public Subscription $sub, public bool $lastCall = false) {}
 
     public function via(object $notifiable): array
     {
@@ -20,14 +21,18 @@ class SubscriptionEnding extends Notification
 
     public function title(): string
     {
-        $days = $this->sub->daysLeft();
+        // بالأيام في التقويم لا بالساعات (TAS-3778): ما ينتهي غدًا الساعة 15:00 «غدًا» حتى لو بقيت 30 ساعة
+        $tz = config('app.display_timezone');
+        $days = (int) now($tz)->startOfDay()->diffInDays($this->sub->endsOn()->timezone($tz)->startOfDay());
         $what = match ($this->sub->status) {
             'pending' => 'مهلة دفع الاشتراك',
             'trial' => 'فترة التجربة المجانية',
             default => 'اشتراكك',
         };
         $when = match (true) {
-            $days <= 1 => 'غدًا',
+            $this->lastCall => 'اليوم الساعة '.$this->sub->endsOn()->timezone(config('app.display_timezone'))->format('H:i'),
+            $days <= 0 => 'اليوم',
+            $days === 1 => 'غدًا',
             $days === 2 => 'بعد يومين',
             default => 'بعد '.Subscription::daysText($days),
         };
@@ -38,7 +43,11 @@ class SubscriptionEnding extends Notification
     public function body(): string
     {
         $end = $this->sub->endsOn()->timezone(config('app.display_timezone'))->format('d/m/Y');
-        $grace = in_array($this->sub->status, ['pending', 'trial'], true) ? 'ويتوقف الدخول إلى النظام بعدها' : 'ويتوقف الدخول بعد مهلة '.config('platform.grace_days').' أيام';
+        // التجربة (TAS-3778): ما يتوقف وما يبقى، فلا يفاجأ المالك
+        if ($this->sub->status === 'trial') {
+            return 'تاريخ الانتهاء '.$end.'. بعدها تتوقف لوحة التحكم ونقطة البيع حتى تدفع الاشتراك، بلا مهلة إضافية، ويبقى متجرك الإلكتروني ظاهرًا للعملاء وبياناتك محفوظة كما هي. ادفع من صفحة «الاشتراك والدفع» فتبدأ الفترة المدفوعة عند نهاية التجربة.';
+        }
+        $grace = $this->sub->status === 'pending' ? 'ويتوقف الدخول إلى النظام بعدها' : 'ويتوقف الدخول بعد مهلة '.config('platform.grace_days').' أيام';
 
         return 'تاريخ الانتهاء '.$end.'، '.$grace.'. '.($this->sub->status === 'pending' ? 'أكمل الدفع' : 'جدّد').' من صفحة «الاشتراك».';
     }

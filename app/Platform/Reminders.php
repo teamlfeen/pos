@@ -16,8 +16,14 @@ class Reminders
     /** قبل كم يوم من الانتهاء يُنبَّه المالك */
     public const DAYS_BEFORE = 3;
 
-    /** التجربة المجانية قصيرة (3 أيام من التسجيل، TAS-3386)، فتذكيرها قبل نهايتها بيوم */
-    public const TRIAL_DAYS_BEFORE = 1;
+    /**
+     * التجربة المجانية قصيرة (3 أيام من التسجيل، TAS-3386)، فلا تذكير عند التسجيل. والأمر يعمل مرة يوميًا (09:00)،
+     * فنافذة يومين تضمن وصول التذكير الأول قبل النهاية بيوم كامل على الأقل (TAS-3778)، ثم تذكير أخير في الـ 24 ساعة الأخيرة.
+     */
+    public const TRIAL_DAYS_BEFORE = 2;
+
+    /** @var list<int> اشتراكات وصلها التذكير الأول في هذه الجولة */
+    private array $justReminded = [];
 
     /**
      * تنبيه واحد لكل تاريخ انتهاء (reminded_for)، فالتجديد يفتح تنبيهًا للفترة الجديدة.
@@ -48,10 +54,37 @@ class Reminders
                     Notification::send($owners, new SubscriptionEnding($sub));
                     $count++;
                 }
+                $this->justReminded[] = $sub->id;
                 $sub->forceFill(['reminded_for' => $end])->save();
             });
 
-        return $count + $this->trialsEnded();
+        return $count + $this->trialsLastCall() + $this->trialsEnded();
+    }
+
+    /** يوم نهاية التجربة (TAS-3778): تذكير أخير بالساعة لمن وصله التذكير الأول، فلا يفاجأ المالك بتوقف الدخول */
+    private function trialsLastCall(): int
+    {
+        $count = 0;
+        Subscription::query()->with('establishment', 'plan')->where('status', 'trial')
+            ->where('trial_ends_at', '>', now())->where('trial_ends_at', '<=', now()->addDay())
+            ->orderBy('id')
+            ->each(function (Subscription $sub) use (&$count) {
+                $end = $sub->trial_ends_at;
+                if ($sub->last_call_for?->equalTo($end)) {
+                    return;
+                }
+                // التذكير الأول وصل في هذه الجولة نفسها: لا رسالتان معًا
+                if ($sub->reminded_for?->equalTo($end) && ! in_array($sub->id, $this->justReminded, true)) {
+                    $owners = User::query()->where('establishment_id', $sub->establishment_id)->where('role', 'owner')->where('is_active', true)->get();
+                    if ($owners->isNotEmpty() && $sub->establishment) {
+                        Notification::send($owners, new SubscriptionEnding($sub, lastCall: true));
+                        $count++;
+                    }
+                }
+                $sub->forceFill(['last_call_for' => $end])->save();
+            });
+
+        return $count;
     }
 
     /**

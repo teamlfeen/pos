@@ -192,6 +192,18 @@ class StoreCustomers
         return $store->require_login && Sms::available();
     }
 
+    /** التحقق مؤجل إلى «تأكيد الطلب» (TAS-3778): صفحة إتمام الطلب تُفتح بلا دخول، والرمز يصل عند الإرسال */
+    public static function atConfirm(OnlineStore $store): bool
+    {
+        return self::required($store) && $store->login_at === 'confirm';
+    }
+
+    /** الدخول مطلوب قبل فتح صفحة إتمام الطلب نفسها */
+    public static function requiredBefore(OnlineStore $store): bool
+    {
+        return self::required($store) && ! self::atConfirm($store);
+    }
+
     public static function enabled(): bool
     {
         return Sms::available();

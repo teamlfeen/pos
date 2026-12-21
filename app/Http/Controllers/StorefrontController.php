@@ -690,7 +690,7 @@ class StorefrontController extends Controller
     {
         $store = $this->store($slug);
         $customer = StoreCustomers::current($store->establishment_id);
-        if (! $customer && StoreCustomers::required($store)) {
+        if (! $customer && StoreCustomers::requiredBefore($store)) {
             return redirect(StoreDomain::route('store.login', [$store->slug, 'next' => 'checkout']));
         }
         $last = $customer ? OnlineOrder::where('party_id', $customer->id)->where('online_store_id', $store->id)->where('fulfilment', 'delivery')->latest('id')->first(['address', 'zone_id', 'lat', 'lng', 'city', 'shipping_carrier_id', 'courier_id']) : null;
@@ -1422,7 +1422,9 @@ class StorefrontController extends Controller
         // العميل المسجّل: اسمه وجواله المتحقق منه من حسابه
         $customer = StoreCustomers::current($store->establishment_id);
         if (! $customer && StoreCustomers::required($store)) {
-            return response()->json(['message' => __('سجّل الدخول برقم جوالك لإتمام الطلب.'), 'login' => StoreDomain::route('store.login', [$store->slug, 'next' => 'checkout'])], 401);
+            // التحقق عند التأكيد (TAS-3778): الصفحة تفتح نافذة الرمز على الجوال المكتوب ثم تعيد إرسال الطلب كما هو
+            return response()->json(['message' => __('سجّل الدخول برقم جوالك لإتمام الطلب.'), 'login' => StoreDomain::route('store.login', [$store->slug, 'next' => 'checkout'])]
+                + (StoreCustomers::atConfirm($store) ? ['verify' => true] : []), 401);
         }
         if ($customer) {
             $request->merge(['name' => $customer->name, 'phone' => $customer->phone]);
@@ -1809,7 +1811,7 @@ class StorefrontController extends Controller
         $cats = $this->categoryNodes($store, $products);
 
         return ['store' => $store, 'est' => $store->establishment, 'products' => $products ?? [], 'zones' => $zones, 'cats' => $cats,
-            'customer' => $customer = StoreCustomers::current($store->establishment_id), 'loginOn' => StoreCustomers::enabled(), 'loginRequired' => ! $customer && StoreCustomers::required($store), 'cur' => Currency::symbol($store->establishment->currency),
+            'customer' => $customer = StoreCustomers::current($store->establishment_id), 'loginOn' => StoreCustomers::enabled(), 'loginRequired' => ! $customer && StoreCustomers::requiredBefore($store), 'verifyAtConfirm' => ! $customer && StoreCustomers::atConfirm($store), 'cur' => Currency::symbol($store->establishment->currency),
             'hasDigital' => $customer && (DigitalDelivery::where('party_id', $customer->id)->exists() || OrderDeliverable::where('establishment_id', $store->establishment_id)->whereHas('order', fn ($q) => $q->where('party_id', $customer->id))->exists()), 'favIds' => $customer ? StoreFavorites::ids($store, $customer) : null, 'alertIds' => $customer ? StockAlerts::ids($store, $customer) : null,
             'cartSync' => $customer && StoreCarts::on($store),
             'quickView' => $store->designed()['listing']['quick'], // زر العرض السريع في البطاقات (TAS-2817)

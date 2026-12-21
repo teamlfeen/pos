@@ -41,13 +41,14 @@ class PlatformRemindersTest extends TestCase
         Notification::fake();
         $owner = $this->trialOwner();
         $sub = $this->sub($owner);
-        // التجربة قصيرة (3 أيام، TAS-3386)، فتذكيرها قبل نهايتها بيوم لا عند التسجيل
+        // التجربة قصيرة (3 أيام، TAS-3386)، فلا تذكير عند التسجيل، والأول قبل النهاية بيوم إلى يومين (TAS-3778)
+        $this->travelTo(now()->setTime(9, 0));
         $sub->update(['status' => 'trial', 'trial_ends_at' => now()->addDays(3)]);
 
         $this->artisan('platform:remind')->assertSuccessful();
         Notification::assertNotSentTo($owner, SubscriptionEnding::class);
 
-        $sub->update(['trial_ends_at' => now()->addHours(20)]);
+        $sub->update(['trial_ends_at' => now()->addHours(30)]);
         $this->artisan('platform:remind')->assertSuccessful();
         Notification::assertSentTo($owner, SubscriptionEnding::class, function (SubscriptionEnding $n, array $channels) use ($owner) {
             $mail = $n->toMail($owner);
@@ -57,7 +58,25 @@ class PlatformRemindersTest extends TestCase
                 && str_contains($mail->subject, 'تنتهي') && $mail->actionUrl === route('subscription.show');
         });
 
-        // مرة واحدة لنفس تاريخ الانتهاء
+        // مرة واحدة لنفس تاريخ الانتهاء في الجولة نفسها
+        $this->artisan('platform:remind')->assertSuccessful();
+        Notification::assertSentToTimes($owner, SubscriptionEnding::class, 1);
+
+        // في اليوم التالي (قبل النهاية بست ساعات): تذكير أخير بالساعة، مرة واحدة
+        $this->travel(24)->hours();
+        $this->artisan('platform:remind')->assertSuccessful();
+        $this->artisan('platform:remind')->assertSuccessful();
+        Notification::assertSentToTimes($owner, SubscriptionEnding::class, 2);
+        Notification::assertSentTo($owner, SubscriptionEnding::class, fn (SubscriptionEnding $n) => $n->lastCall && str_contains($n->title(), 'اليوم الساعة')
+            && str_contains($n->body(), 'بلا مهلة') && str_contains($n->body(), 'متجرك الإلكتروني'));
+    }
+
+    public function test_a_first_reminder_on_the_last_day_is_not_followed_by_a_second_one(): void
+    {
+        Notification::fake();
+        $owner = $this->trialOwner();
+        $this->sub($owner)->update(['status' => 'trial', 'trial_ends_at' => now()->addHours(5)]);
+        $this->artisan('platform:remind')->assertSuccessful();
         $this->artisan('platform:remind')->assertSuccessful();
         Notification::assertSentToTimes($owner, SubscriptionEnding::class, 1);
     }

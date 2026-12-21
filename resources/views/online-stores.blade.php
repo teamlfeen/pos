@@ -89,7 +89,7 @@
                     <div class="mb-3 flex items-center gap-2">
                         <h4 class="text-sm font-bold">{{ __('الإعدادات') }}</h4>
                         <span class="ms-auto"></span>
-                        <button type="button" class="btn btn-ghost !py-1.5 text-sm" data-edit-store onclick="openForm('dlg-store', {{ json_encode($s->only(['name', 'name_en', 'slug', 'branch_id', 'location_id', 'stock_source', 'reserve_on', 'tagline', 'notice', 'phone', 'prep_minutes']) + ['stock_included' => array_values(array_diff($sellLocs, array_map('intval', $s->stock_excluded ?? []))), 'state' => $s->state(), 'pickup' => $s->pickup, 'delivery' => $s->delivery, 'own_delivery' => $s->own_delivery, 'require_login' => $s->require_login, 'customer_cancel_items' => $s->customer_cancel_items, 'customer_cancel_order' => $s->customer_cancel_order, 'customer_notes' => $s->customer_notes, 'delivery_fee' => (float) $s->delivery_fee, 'free_delivery_over' => $s->free_delivery_over, 'min_order' => (float) $s->min_order]) }}, '{{ route('online-stores.update', $s) }}')">{{ __('تعديل') }}</button>
+                        <button type="button" class="btn btn-ghost !py-1.5 text-sm" data-edit-store="{{ $s->public_id }}" onclick="openForm('dlg-store', {{ json_encode($s->only(['name', 'name_en', 'slug', 'branch_id', 'location_id', 'stock_source', 'reserve_on', 'tagline', 'notice', 'phone', 'prep_minutes']) + ['stock_included' => array_values(array_diff($sellLocs, array_map('intval', $s->stock_excluded ?? []))), 'state' => $s->state(), 'pickup' => $s->pickup, 'delivery' => $s->delivery, 'own_delivery' => $s->own_delivery, 'require_login' => $s->require_login, 'login_at' => $s->login_at, 'customer_cancel_items' => $s->customer_cancel_items, 'customer_cancel_order' => $s->customer_cancel_order, 'customer_notes' => $s->customer_notes, 'delivery_fee' => (float) $s->delivery_fee, 'free_delivery_over' => $s->free_delivery_over, 'min_order' => (float) $s->min_order]) }}, '{{ route('online-stores.update', $s) }}')">{{ __('تعديل') }}</button>
                     </div>
                     <div class="grid gap-2 sm:grid-cols-2" data-store-settings>
                         @foreach ($groups as [$key, $title, $href, $icon, $summary, $subs])
@@ -157,6 +157,12 @@
         </div>
         @if ($branches->contains(fn ($b) => $b->isCloud()))<p class="-mt-1 text-xs text-slate-500 sm:col-span-2">{{ __('الفرع السحابي لا يُستلم منه: يظهر «الاستلام من الفرع» للعميل فقط حين يكون في مصدر المخزون فرع له محل.') }}</p>@endif
         <label class="fd-check sm:col-span-2"><input type="hidden" name="require_login" value="0"><input type="checkbox" name="require_login" value="1" checked><span><span class="block font-medium">{{ __('دخول العميل برقم الجوال عند إتمام الطلب') }}</span><span class="text-xs text-slate-500">{{ \App\Support\Sms::available() ? __('يصله رمز تحقق برسالة نصية، ويُربط الطلب بحسابه ويتابعه من «طلباتي».') : __('يحتاج ضبط مزوّد الرسائل النصية في الخادم. حتى ذلك يطلب العميل باسمه وجواله.') }}</span></span></label>
+        <div class="sm:col-span-2"><label class="label" for="st-login-at">{{ __('متى يُطلب رمز التحقق؟') }}</label>
+            <select id="st-login-at" name="login_at" class="input">
+                <option value="start">{{ __('قبل صفحة إتمام الطلب') }}</option>
+                <option value="confirm">{{ __('عند تأكيد الطلب، بعد اختيار الشحن والدفع') }}</option>
+            </select>
+            <p class="mt-1 text-xs text-slate-500">{{ __('الخيار الثاني يرى فيه العميل الشحن والدفع والإجمالي أولًا، فلا يتوقف قبل أن يعرف التكلفة.') }}</p></div>
         <div><label class="label" for="st-fee">{{ __('رسوم التوصيل') }}</label><input id="st-fee" name="delivery_fee" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="0"></div>
         <div><label class="label" for="st-free">{{ __('توصيل مجاني فوق') }}</label><input id="st-free" name="free_delivery_over" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="{{ __('بدون') }}"></div>
         <div><label class="label" for="st-min">{{ __('أقل قيمة للطلب') }}</label><input id="st-min" name="min_order" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="0"></div>
@@ -170,6 +176,14 @@
     </x-form-dialog>
 
     <script>
+        // رابط مباشر إلى حقل في نافذة متجر (?edit=<public_id>&focus=phone) من شريط الجاهزية (TAS-3778)
+        addEventListener('DOMContentLoaded', () => {
+            const q = new URLSearchParams(location.search), b = q.get('edit') && document.querySelector('[data-edit-store="' + CSS.escape(q.get('edit')) + '"]');
+            if (!b) return;
+            b.click();
+            const f = q.get('focus') && document.querySelector('#dlg-store [name="' + CSS.escape(q.get('focus')) + '"]');
+            if (f) setTimeout(() => { f.scrollIntoView({block: 'center'}); f.focus(); }, 60);
+        });
         // مصدر المخزون: شرح الخيار، وقائمة المواقع المستثناة (مواقع الفرع فقط في «كل مواقع الفرع»، وموقع التجهيز لا يُستثنى)
         function stockSourceUi(f) {
             const src = f.stock_source.value, box = document.getElementById('st-excl');

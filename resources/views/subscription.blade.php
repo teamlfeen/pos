@@ -20,14 +20,7 @@
             <div @class(['card', 'lg:col-span-2' => $canManage, 'lg:col-span-3' => ! $canManage])>
                 @if ($sub->services)
                     @include('partials.subscription-services')
-                {{-- التجربة المجانية (TAS-3386): الدفع قبل نهايتها لا يضيّع ما بقي منها، وبعدها يعود الدخول بالدفع --}}
-                @if ($sub->status === 'trial')
-                    <p class="mt-4 rounded-xl bg-slate-100 p-3 text-sm dark:bg-slate-800" data-trial-note>
-                        {{ $sub->state() === 'trial'
-                            ? __('أنت في التجربة المجانية. ادفع الاشتراك متى شئت قبل نهايتها، وتبدأ الفترة المدفوعة عند نهاية التجربة فلا يضيع منها شيء.')
-                            : __('انتهت تجربتك المجانية. ادفع الاشتراك لتعود إلى العمل فورًا، وبياناتك محفوظة كما هي.') }}
-                    </p>
-                @endif
+                @if ($sub->status === 'trial')@include('partials.trial-expiry')@endif
                 @else
                 <div class="flex flex-wrap items-start justify-between gap-3">
                     <div>
@@ -53,14 +46,7 @@
                     @if ($sub->daysLeft() !== null)<div><dt class="text-slate-500">{{ __('الأيام المتبقية') }}</dt><dd class="font-bold">{{ $sub->daysLeft() }}</dd></div>@endif
                     @if ($sub->state() === 'suspended' && $sub->suspend_reason)<div class="sm:col-span-2"><dt class="text-slate-500">{{ __('سبب الإيقاف') }}</dt><dd class="font-bold">{{ $sub->suspend_reason }}</dd></div>@endif
                 </dl>
-                {{-- التجربة المجانية (TAS-3386): الدفع قبل نهايتها لا يضيّع ما بقي منها، وبعدها يعود الدخول بالدفع --}}
-                @if ($sub->status === 'trial')
-                    <p class="mt-4 rounded-xl bg-slate-100 p-3 text-sm dark:bg-slate-800" data-trial-note>
-                        {{ $sub->state() === 'trial'
-                            ? __('أنت في التجربة المجانية. ادفع الاشتراك متى شئت قبل نهايتها، وتبدأ الفترة المدفوعة عند نهاية التجربة فلا يضيع منها شيء.')
-                            : __('انتهت تجربتك المجانية. ادفع الاشتراك لتعود إلى العمل فورًا، وبياناتك محفوظة كما هي.') }}
-                    </p>
-                @endif
+                @if ($sub->status === 'trial')@include('partials.trial-expiry')@endif
                 <div class="mt-5 grid gap-3 sm:grid-cols-3">
                     @foreach (\App\Models\Plan::LIMIT_LABELS as $key => $label)
                         @php $max = $sub->plan->limit($key); $used = $usage[$key]; @endphp
