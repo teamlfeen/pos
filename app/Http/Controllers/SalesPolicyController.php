@@ -64,6 +64,10 @@ class SalesPolicyController extends Controller
                     'conditions' => ['nullable', 'string', 'max:600'],
                     'print' => ['boolean'],
                     'bnpl_refund' => ['nullable', Rule::in(array_keys(SalesPolicy::BNPL_REFUNDS))],
+                    'fee' => ['nullable', 'numeric', 'min:0', 'max:100000', Rule::when($request->input('fee_type') === 'percent', ['max:100'])],
+                    'fee_type' => ['nullable', Rule::in(['fixed', 'percent'])],
+                    'shipping' => ['nullable', Rule::in(array_keys(SalesPolicy::RETURN_SHIPPING))],
+                    'refund_days' => ['nullable', 'integer', 'min:1', 'max:90'],
                 ]);
                 $policies['returns'] = [
                     'enabled' => (bool) ($data['enabled'] ?? false),
@@ -72,6 +76,10 @@ class SalesPolicyController extends Controller
                     'conditions' => trim((string) ($data['conditions'] ?? '')) ?: null,
                     'print' => (bool) ($data['print'] ?? false),
                     'bnpl_refund' => $data['bnpl_refund'] ?? 'same_or_exchange',
+                    'fee' => isset($data['fee']) && (float) $data['fee'] > 0 ? round((float) $data['fee'], 2) : null,
+                    'fee_type' => $data['fee_type'] ?? 'fixed',
+                    'shipping' => $data['shipping'] ?? null,
+                    'refund_days' => $data['refund_days'] ?? null,
                 ];
                 $msg = __('تم حفظ سياسة المرتجع والاستبدال.');
                 break;

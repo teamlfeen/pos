@@ -96,6 +96,23 @@ class SalesPoliciesTest extends TestCase
         $this->actingAs($this->owner)->put(route('sales-policies.update', 'returns'), ['enabled' => 1, 'days' => 500])->assertSessionHasErrors('days');
     }
 
+    public function test_return_fee_shipping_and_refund_period_enter_the_policy_text(): void
+    {
+        $this->actingAs($this->owner)->put(route('sales-policies.update', 'returns'), ['enabled' => 1, 'days' => 7, 'fee' => 150, 'fee_type' => 'percent'])->assertSessionHasErrors('fee');
+        $this->put(route('sales-policies.update', 'returns'), ['enabled' => 1, 'days' => 7, 'fee' => 15, 'fee_type' => 'fixed', 'shipping' => 'customer', 'refund_days' => 5, 'conditions' => 'بحالته الأصلية'])->assertSessionHasNoErrors();
+        $text = SalesPolicy::returnsText($this->owner->establishment->fresh());
+        $this->assertStringContainsString('خلال 7 أيام', $text);
+        $this->assertStringContainsString('رسوم استرجاع 15 ريال', $text);
+        $this->assertStringContainsString('شحن المرتجع على العميل', $text);
+        $this->assertStringContainsString('يُرد المبلغ خلال 5 أيام', $text);
+        $this->assertStringEndsWith('بحالته الأصلية', $text);
+
+        $this->put(route('sales-policies.update', 'returns'), ['enabled' => 1, 'days' => 7, 'fee' => 10, 'fee_type' => 'percent']);
+        $text = SalesPolicy::returnsText($this->owner->establishment->fresh());
+        $this->assertStringContainsString('10٪ من قيمة المنتج', $text);
+        $this->assertStringNotContainsString('شحن المرتجع', $text);
+    }
+
     public function test_establishment_discount_cap_limits_every_role(): void
     {
         $this->assertSame(10.0, PosApprovalService::limit($this->cashier));

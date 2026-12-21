@@ -211,6 +211,12 @@
         <div><label class="label">{{ __('مدة الاستبدال (أيام)') }}</label><input name="exchange_days" type="number" class="input" min="0" max="365" inputmode="numeric" placeholder="{{ __('مثل مدة الاسترجاع') }}"></div>
         <div class="sm:col-span-2"><label class="label" for="ret-bnpl">{{ __('رد فواتير تابي وتمارا') }}</label><select id="ret-bnpl" name="bnpl_refund" class="input">@foreach (SalesPolicy::BNPL_REFUNDS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select>
             <p class="mt-1 text-xs text-slate-500">{{ __('العميل يقسّط المبلغ عند المزود، ورده عبر المزود يخفّض أقساطه. ورابط الدفع يُسترد آليًا، والدفعة المسجَّلة يدويًا تستردها من بوابة المزود.') }}</p></div>
+        {{-- تفاصيل سياسة المتجر (TAS-3778): تدخل في نص السياسة على صفحة المتجر والفاتورة --}}
+        <div><label class="label" for="ret-fee">{{ __('رسوم الاسترجاع') }}</label>
+            <div class="flex gap-2"><input id="ret-fee" name="fee" type="number" class="input" min="0" step="0.01" dir="ltr" placeholder="{{ __('بلا رسوم') }}">
+                <select name="fee_type" class="input !w-auto" aria-label="{{ __('نوع الرسوم') }}"><option value="fixed">{{ __('ريال') }}</option><option value="percent">%</option></select></div></div>
+        <div><label class="label" for="ret-ship">{{ __('شحن المرتجع') }}</label><select id="ret-ship" name="shipping" class="input"><option value="">{{ __('لا يُذكر') }}</option>@foreach (SalesPolicy::RETURN_SHIPPING as $k => [$l])<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+        <div><label class="label" for="ret-refund">{{ __('رد المبلغ خلال (أيام)') }}</label><input id="ret-refund" name="refund_days" type="number" class="input" min="1" max="90" inputmode="numeric" placeholder="{{ __('لا يُذكر') }}"></div>
         <div class="sm:col-span-2"><label class="label">{{ __('الشروط') }}</label><textarea name="conditions" class="input" rows="3" maxlength="600" placeholder="{{ __('مثل: أن يكون المنتج بحالته الأصلية وبتغليفه مع الفاتورة. ولا تُسترجع العطور المفتوحة.') }}"></textarea></div>
         <label class="fd-check sm:col-span-2"><input type="hidden" name="print" value="0"><input type="checkbox" name="print" value="1"><span><span class="block font-medium">{{ __('طباعة السياسة على الفاتورة') }}</span><span class="text-xs text-slate-500">{{ __('تُضاف بندًا في آخر شروط الفاتورة') }}</span></span></label>
     </x-form-dialog>

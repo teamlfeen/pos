@@ -22845,5 +22845,17 @@
     "يظهر الصنف في المتجر بزر «اطلب مسبقًا» ولا يحتاج إلى رصيد. الموعد والعربون يُطبَّقان عند التشغيل فقط، وأقصى كمية تبقى لكل صنف كما هي.": "The product shows in the store with a “Pre-order” button and needs no stock. The date and deposit apply only when turning it on; each product keeps its own maximum quantity.",
     "رموز التحقق المجانية اليوم": "Free verification codes today",
     "رموز التحقق متوقفة الآن: انتهى الحد المجاني والرصيد لا يكفي رسالة. حتى تشحن الرصيد يطلب العميل باسمه وجواله دون رمز، فلا يتوقف البيع.": "Verification codes are paused: the free limit is used up and the balance does not cover a message. Until you top up, customers order with their name and mobile without a code, so sales do not stop.",
-    "رموز دخول العملاء مجانية حتى الحد اليومي، وبعده تُخصم من الرصيد. وإن نفد الرصيد بعد الحد يطلب العميل باسمه وجواله دون رمز. وتذكير السلة برسالة نصية يُخصم من الرصيد دائمًا، وواتساب مجاني.": "Customer login codes are free up to the daily limit, then they are charged to the balance. If the balance runs out after the limit, customers order with their name and mobile without a code. Cart reminders by SMS are always charged to the balance; WhatsApp is free."
+    "رموز دخول العملاء مجانية حتى الحد اليومي، وبعده تُخصم من الرصيد. وإن نفد الرصيد بعد الحد يطلب العميل باسمه وجواله دون رمز. وتذكير السلة برسالة نصية يُخصم من الرصيد دائمًا، وواتساب مجاني.": "Customer login codes are free up to the daily limit, then they are charged to the balance. If the balance runs out after the limit, customers order with their name and mobile without a code. Cart reminders by SMS are always charged to the balance; WhatsApp is free.",
+    "على العميل": "Paid by the customer",
+    "وتكلفة شحن المرتجع على العميل، إلا إذا كان المنتج معيبًا أو مخالفًا للطلب.": "Return shipping is paid by the customer, unless the product is defective or not as ordered.",
+    "وتكلفة شحن المرتجع على المتجر.": "Return shipping is paid by the store.",
+    "وتُخصم رسوم استرجاع :fee٪ من قيمة المنتج.": "A return fee of :fee% of the product value is deducted.",
+    "وتُخصم رسوم استرجاع :fee ريال.": "A return fee of SAR :fee is deducted.",
+    "ويُرد المبلغ خلال :period من استلام المرتجع، بطريقة الدفع نفسها.": "The amount is refunded within :period of receiving the return, by the same payment method.",
+    "رسوم الاسترجاع": "Return fee",
+    "بلا رسوم": "No fee",
+    "نوع الرسوم": "Fee type",
+    "شحن المرتجع": "Return shipping",
+    "لا يُذكر": "Not stated",
+    "رد المبلغ خلال (أيام)": "Refund within (days)"
 }

@@ -19,6 +19,12 @@ class SalesPolicy
      * رد مرتجع فاتورة مدفوعة بتابي أو تمارا (TAS-3200): العميل يقسّط عند المزود، فالأصل أن يُرد المبلغ عبره.
      * same_or_exchange = عبر المزود أو استبدال، وsame = عبر المزود فقط، وany = أي طريقة رد يختارها الكاشير.
      */
+    /** من يتحمل شحن المرتجع (TAS-3778): [التسمية، والجملة في نص السياسة] */
+    public const RETURN_SHIPPING = [
+        'customer' => ['على العميل', 'وتكلفة شحن المرتجع على العميل، إلا إذا كان المنتج معيبًا أو مخالفًا للطلب.'],
+        'store' => ['على المتجر', 'وتكلفة شحن المرتجع على المتجر.'],
+    ];
+
     public const BNPL_REFUNDS = [
         'same_or_exchange' => 'عبر المزود نفسه أو استبدال',
         'same' => 'عبر المزود نفسه فقط',
@@ -68,6 +74,11 @@ class SalesPolicy
                 'conditions' => $text($p['returns']['conditions'] ?? null),
                 'print' => (bool) ($p['returns']['print'] ?? false),
                 'bnpl_refund' => isset(self::BNPL_REFUNDS[$p['returns']['bnpl_refund'] ?? '']) ? $p['returns']['bnpl_refund'] : 'same_or_exchange',
+                // تفاصيل سياسة المتجر (TAS-3778): رسوم الاسترجاع، ومن يدفع شحن المرتجع، ومدة رد المبلغ
+                'fee' => isset($p['returns']['fee']) && $p['returns']['fee'] !== '' && (float) $p['returns']['fee'] > 0 ? (float) $p['returns']['fee'] : null,
+                'fee_type' => ($p['returns']['fee_type'] ?? 'fixed') === 'percent' ? 'percent' : 'fixed',
+                'shipping' => isset(self::RETURN_SHIPPING[$p['returns']['shipping'] ?? '']) ? $p['returns']['shipping'] : null,
+                'refund_days' => $int($p['returns']['refund_days'] ?? null),
             ],
             'rounding' => ['fraction' => (bool) ($p['rounding']['fraction'] ?? true)],
             'pos' => self::pos($p['pos'] ?? []),
@@ -189,6 +200,12 @@ class SalesPolicy
         $parts[] = $r['days'] === null ? __('يُقبل الاسترجاع بالفاتورة.') : ($r['days'] === 0 ? __('يُقبل الاسترجاع في يوم الشراء فقط.') : __('يُقبل الاسترجاع خلال :period من تاريخ الشراء.', ['period' => self::days($r['days'])]));
         $ex = $r['exchange_days'] ?? $r['days'];
         $parts[] = $ex === null ? __('ويُقبل الاستبدال بالفاتورة.') : ($ex === 0 ? __('ويُقبل الاستبدال في يوم الشراء فقط.') : __('ويُقبل الاستبدال خلال :period.', ['period' => self::days($ex)]));
+        if ($r['fee']) {
+            $parts[] = $r['fee_type'] === 'percent' ? __('وتُخصم رسوم استرجاع :fee٪ من قيمة المنتج.', ['fee' => rtrim(rtrim(number_format($r['fee'], 2, '.', ''), '0'), '.')])
+                : __('وتُخصم رسوم استرجاع :fee ريال.', ['fee' => rtrim(rtrim(number_format($r['fee'], 2, '.', ''), '0'), '.')]);
+        }
+        $r['shipping'] && $parts[] = __(self::RETURN_SHIPPING[$r['shipping']][1]);
+        $r['refund_days'] !== null && $parts[] = __('ويُرد المبلغ خلال :period من استلام المرتجع، بطريقة الدفع نفسها.', ['period' => self::days(max(1, $r['refund_days']))]);
         $r['conditions'] && $parts[] = $r['conditions'];
 
         return implode(' ', $parts);
