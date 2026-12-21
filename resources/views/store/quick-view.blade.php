@@ -112,7 +112,7 @@
     function render() {
         const out = cur.stock !== null && cur.stock <= 0, price = cur.offer ? (cur.price + plus()) * cur.offer.price / cur.price : cur.price + plus();
         q('[data-qv-price]').textContent = money(price);
-        q('[data-qv-was]').textContent = cur.offer ? money(cur.price + plus()) : '';
+        q('[data-qv-was]').textContent = cur.offer ? money(cur.price + plus()) : cur.was ? money(cur.was + plus()) : '';
         const st = q('[data-qv-stock]');
         st.textContent = cur.pre ? (out ? __('اكتملت الطلبات المسبقة') : __('طلب مسبق') + (cur.pre.eta_label ? ' · ' + __('الوصول المتوقع :date').replace(':date', cur.pre.eta_label) : '')) : out ? __('نفدت الكمية') : d.stock_status === false ? '' : cur.stock === null ? __('متوفر') : cur.stock === 1 ? __('آخر قطعة') : cur.stock <= 5 ? __('بقي :n فقط').replace(':n', cur.stock) : __('متوفر');
         st.className = 'mt-1 text-sm font-medium ' + (out ? 'text-rose-600' : cur.stock !== null && cur.stock <= 5 ? 'text-amber-600' : 'text-emerald-700 dark:text-emerald-400');

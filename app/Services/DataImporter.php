@@ -37,10 +37,14 @@ class DataImporter
             'extra_categories' => ['تصنيفات إضافية', ['additional categories', 'extra categories', 'التصنيفات الإضافية'], false, ''],
             'brand' => ['الماركة', ['brand', 'العلامة التجارية', 'الماركه', 'manufacturer', 'الشركة المصنعة'], false, 'Anker'],
             'description' => ['الوصف', ['description', 'وصف', 'وصف الصنف', 'details'], false, ''],
+            // روابط الصور مفصولة بـ | (TAS-3771): الأولى صورة الصنف والباقي المعرض، تُنزَّل في الخلفية
+            'images' => ['روابط الصور', ['image', 'images', 'image url', 'image urls', 'image src', 'product images', 'صورة', 'الصورة', 'الصور', 'صور المنتج', 'رابط الصورة', 'روابط الصور'], false, 'https://example.com/1.jpg | https://example.com/2.jpg'],
             'type' => ['النوع', ['type', 'نوع الصنف'], false, 'مخزني'],
             'unit' => ['الوحدة', ['unit', 'وحدة القياس', 'uom'], false, 'حبة'],
             'price' => ['سعر البيع', ['السعر', 'price', 'sale price', 'selling price', 'retail price', 'سعر'], true, '79'],
             'wholesale_price' => ['سعر الجملة', ['wholesale price', 'wholesale', 'سعر الجمله'], false, '70'],
+            // السعر قبل الخصم (TAS-3771): مشطوب في المتجر حين يكون أكبر من سعر البيع
+            'compare_price' => ['السعر قبل الخصم', ['compare price', 'compare at price', 'compare-at price', 'regular price', 'original price', 'price before discount', 'السعر الأصلي', 'السعر الاصلي', 'السعر قبل التخفيض', 'السعر قبل الخصم'], false, '99'],
             'online_price' => ['سعر الأونلاين', ['online price', 'online', 'سعر الاونلاين', 'سعر المتجر الإلكتروني', 'سعر المتجر الالكتروني'], false, '85'],
             'cost' => ['التكلفة', ['cost', 'سعر الشراء', 'سعر التكلفة', 'cost price', 'purchase price'], false, '45'],
             'tax' => ['الضريبة', ['tax', 'vat', 'نوع الضريبة', 'نسبة الضريبة', 'tax code'], false, '15'],
@@ -624,12 +628,12 @@ class DataImporter
         if (($raw['description'] ?? '') !== '') {
             $data['description'] = mb_substr($raw['description'], 0, 5000);
         }
-        foreach (['price' => 'سعر البيع', 'wholesale_price' => 'سعر الجملة', 'online_price' => 'سعر الأونلاين', 'cost' => 'التكلفة', 'weight' => 'الوزن', 'reorder_level' => 'حد الطلب', 'quantity' => 'الكمية'] as $f => $label) {
+        foreach (['price' => 'سعر البيع', 'wholesale_price' => 'سعر الجملة', 'online_price' => 'سعر الأونلاين', 'compare_price' => 'السعر قبل الخصم', 'cost' => 'التكلفة', 'weight' => 'الوزن', 'reorder_level' => 'حد الطلب', 'quantity' => 'الكمية'] as $f => $label) {
             if (($raw[$f] ?? '') === '') {
                 continue;
             }
             $n = self::number($raw[$f]);
-            if (($n === null || $n < 0 || $n > 9999999) && in_array($f, ['cost', 'wholesale_price', 'online_price', 'weight', 'reorder_level'], true)) {
+            if (($n === null || $n < 0 || $n > 9999999) && in_array($f, ['cost', 'wholesale_price', 'online_price', 'compare_price', 'weight', 'reorder_level'], true)) {
                 $warn[] = $label.' «'.$raw[$f].'» ليس رقمًا صحيحًا — لم يُستورد.'; // حقل ثانوي: يُضاف الصنف بدونه
             } elseif ($n === null || $n < 0 || $n > 9999999) {
                 $msg[] = $label.' «'.$raw[$f].'» ليس رقمًا صحيحًا.';
@@ -642,6 +646,23 @@ class DataImporter
         $groups = $raw['_groups'] ?? [];
         if ($groups) {
             $this->groupPrices($groups, $raw, $ctx, $data, $warn);
+        }
+        if (isset($data['compare_price'], $data['price']) && $data['compare_price'] > 0 && $data['compare_price'] <= $data['price']) {
+            $warn[] = 'السعر قبل الخصم «'.$raw['compare_price'].'» ليس أكبر من سعر البيع — لن يظهر مشطوبًا.';
+        }
+        if (($raw['images'] ?? '') !== '') {
+            $urls = collect(preg_split('/\s*[|\n]\s*|\s+(?=https?:)|,\s*(?=https?:)/u', trim($raw['images']), -1, PREG_SPLIT_NO_EMPTY))->map(fn ($u) => trim($u))->unique()->values();
+            $bad = $urls->reject(fn ($u) => preg_match('~^https://[^\s]+$~i', $u));
+            if ($bad->isNotEmpty()) {
+                $warn[] = 'روابط صور غير صالحة (المقبول https فقط) لم تُستورد: '.$bad->take(2)->join('، ').($bad->count() > 2 ? '…' : '');
+            }
+            $urls = $urls->diff($bad)->take(1 + \App\Support\ProductImage::MAX_GALLERY)->values();
+            if ($urls->isNotEmpty() && $existing?->image_path) {
+                $warn[] = 'للصنف صورة — تُضاف الروابط إلى معرضه ولا تستبدلها.';
+            }
+            if ($urls->isNotEmpty()) {
+                $data['images'] = $urls->all();
+            }
         }
         if (! $isUpdate && ! isset($data['price']) && ! in_array('سعر البيع «'.($raw['price'] ?? '').'» ليس رقمًا صحيحًا.', $msg, true)) {
             $msg[] = 'سعر البيع مطلوب.';
@@ -827,7 +848,7 @@ class DataImporter
         if (isset($d['category']) && ! is_int($d['category'])) {
             $d['category'] = Category::firstOrCreate(['establishment_id' => $estId, 'name' => $d['category']])->id;
         }
-        $attrs = collect($d)->only(['name', 'name_en', 'description', 'sku', 'type', 'unit', 'price', 'cost', 'weight', 'tax_rate_id', 'preferred_supplier_id', 'in_house', 'is_active', 'is_sellable', 'is_purchasable', 'is_weighed', 'track_batches', 'track_serials'])->all();
+        $attrs = collect($d)->only(['name', 'name_en', 'description', 'sku', 'type', 'unit', 'price', 'compare_price', 'cost', 'weight', 'tax_rate_id', 'preferred_supplier_id', 'in_house', 'is_active', 'is_sellable', 'is_purchasable', 'is_weighed', 'track_batches', 'track_serials'])->all();
         if (! empty($d['branch_prices'])) {
             $attrs['branch_pricing'] = true;
         }
@@ -862,6 +883,9 @@ class DataImporter
         }
         if (isset($d['online_price'])) {
             PriceLists::setOnline($product, (float) $d['online_price'] ?: null);
+        }
+        if (! empty($d['images'])) {
+            \App\Jobs\ImportProductImages::dispatch($product->id, $d['images'])->afterCommit(); // بعد حفظ الصنف، فلا يبطئ الاستيراد
         }
         if ($product->type === 'stock') {
             foreach ($d['stock'] ?? [] as $locId => $qty) {

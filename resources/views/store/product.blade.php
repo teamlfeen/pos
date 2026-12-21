@@ -61,7 +61,7 @@
                     </button>
                 @endif
                 <div id="noImg" class="aspect-square items-center justify-center text-8xl font-bold text-slate-200 {{ $img ? 'hidden' : 'flex' }}">{{ mb_substr(trim($name), 0, 1) }}</div>
-                <span id="offerBadge" class="absolute start-4 top-4 rounded-full bg-accent-600 px-3 py-1 text-xs font-bold text-on-accent {{ $sel['offer'] ? '' : 'hidden' }}">{{ __('Sale') }}</span>
+                <span id="offerBadge" class="absolute start-4 top-4 rounded-full bg-accent-600 px-3 py-1 text-xs font-bold text-on-accent {{ $sel['offer'] || ($sel['was'] ?? null) ? '' : 'hidden' }}">{{ __('Sale') }}</span>
             </div>
             @if ($vehicle)<div id="vehTabs" class="mt-3 flex gap-1.5 overflow-x-auto" role="tablist" aria-label="{{ __('تصنيف الصور') }}"></div>@endif
             <div id="thumbs" class="mt-3 flex gap-2 overflow-x-auto"></div>
@@ -396,7 +396,7 @@
     chip.querySelector('[data-stars-clear]').addEventListener('click', () => setStars(stars));
 })();
 (() => {
-    const V = {{ Illuminate\Support\Js::from($variants->map(fn ($v) => ['id' => $v['id'], 'pid' => $v['pid'], 'price' => $v['price'], 'offer' => $v['offer'], 'stock' => $v['stock'], 'pre' => $v['pre'] ?? null, 'vals' => (object) $v['vals'], 'label' => $v['variant'] ?: $v['name']])) }};
+    const V = {{ Illuminate\Support\Js::from($variants->map(fn ($v) => ['id' => $v['id'], 'pid' => $v['pid'], 'price' => $v['price'], 'offer' => $v['offer'], 'was' => $v['was'] ?? null, 'stock' => $v['stock'], 'pre' => $v['pre'] ?? null, 'vals' => (object) $v['vals'], 'label' => $v['variant'] ?: $v['name']])) }};
     const IMG = {{ Illuminate\Support\Js::from($images) }}, BR = {{ Illuminate\Support\Js::from($branches) }};
     const PAY = {{ Illuminate\Support\Js::from(\App\Support\StoreDomain::route('store.checkout', $store->slug)) }}, GROUPS = {{ Illuminate\Support\Js::from($groups) }}, SLUG = @json($store->slug);
     // داخل لوحة المتجر أو نافذته (TAS-2925) يفتح إتمام الطلب في الصفحة الأصلية
@@ -606,7 +606,8 @@
         // العرض الترويجي يشمل زيادة الخيارات بنسبته (كما يحسبها الخادم)
         const out = cur.stock !== null && cur.stock <= 0, price = unitPrice();
         $('price').textContent = money(price);
-        $('was').textContent = money(cur.price + plus()); $('was').classList.toggle('hidden', !cur.offer); $('offerBadge').classList.toggle('hidden', !cur.offer);
+        // السعر قبل الخصم من التاجر (TAS-3771) يُشطب حين لا يوجد عرض تلقائي
+        $('was').textContent = money((cur.offer ? cur.price : cur.was || cur.price) + plus()); $('was').classList.toggle('hidden', !cur.offer && !cur.was); $('offerBadge').classList.toggle('hidden', !cur.offer && !cur.was);
         $('offerName').textContent = cur.offer?.name || ''; $('offerName').classList.toggle('hidden', !cur.offer);
         const pre = cur.pre;
         if ($('stockMsg')) $('stockMsg').textContent = pre ? (out ? __('اكتملت الطلبات المسبقة') : cur.stock !== null && cur.stock <= 10 ? __('بقي :n للطلب المسبق').replace(':n', cur.stock) : '') : out ? __('نفدت الكمية') : !STOCK ? '' : cur.stock === null ? __('متوفر') : cur.stock === 1 ? __('آخر قطعة') : cur.stock <= 5 ? __('بقي :n فقط').replace(':n', cur.stock) : __('متوفر');

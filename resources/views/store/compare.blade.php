@@ -49,7 +49,7 @@
                         @php
                             $out = $t['stock'] !== null && $t['stock'] <= 0;
                             $price = $t['offer'] ?? $t['price'];
-                            $was = ($t['offer'] ?? null) !== null && $t['price'] > $t['offer'] ? $t['price'] : null;
+                            $was = ($t['offer'] ?? null) !== null ? ($t['price'] > $t['offer'] ? $t['price'] : null) : ($t['was'] ?? null);
                         @endphp
                         <th scope="col" class="relative border-b border-s border-slate-200 bg-white p-3 text-start align-top font-normal dark:border-slate-800 dark:bg-slate-900" data-cmp-col="{{ $t['pid'] }}">
                             <button type="button" class="absolute end-2 top-2 z-[1] grid h-8 w-8 place-items-center rounded-full bg-white/90 text-slate-500 ring-1 ring-slate-200 hover:text-slate-900 dark:bg-slate-900/90 dark:ring-slate-700 dark:hover:text-white" data-cmp-remove="{{ $t['pid'] }}" aria-label="{{ __('إزالة :name من المقارنة', ['name' => $t['name']]) }}" title="{{ __('إزالة') }}">

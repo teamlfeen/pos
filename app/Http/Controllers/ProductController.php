@@ -702,6 +702,7 @@ class ProductController extends Controller
             'unit' => ['required', 'string', 'max:20'],
             'price' => ['required', 'numeric', 'min:0', 'max:9999999'],
             'min_price' => ['nullable', 'numeric', 'min:0', 'lte:price'],
+            'compare_price' => ['nullable', 'numeric', 'min:0', 'max:9999999'], // السعر قبل الخصم (TAS-3771): مشطوب في المتجر حين يكون أكبر من السعر
             'cost' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'wholesale_price' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'online_price' => ['nullable', 'numeric', 'min:0', 'max:9999999'],

@@ -418,7 +418,7 @@ class StorefrontController extends Controller
             'url' => StoreDomain::route('store.product', [$store->slug, $source->public_id]),
             'desc' => $desc === '' ? null : Str::limit(RichText::plain($desc), 280),
             'selected' => $selected['id'],
-            'variants' => $variants->map(fn ($p) => ['id' => $p['id'], 'pid' => $p['pid'], 'label' => $p['variant'] ?: $p['name'], 'price' => $p['price'], 'offer' => $p['offer'], 'stock' => $p['stock'], 'pre' => $p['pre'], 'vals' => (object) $p['vals']])->values(),
+            'variants' => $variants->map(fn ($p) => ['id' => $p['id'], 'pid' => $p['pid'], 'label' => $p['variant'] ?: $p['name'], 'price' => $p['price'], 'offer' => $p['offer'], 'was' => $p['was'] ?? null, 'stock' => $p['stock'], 'pre' => $p['pre'], 'vals' => (object) $p['vals']])->values(),
             'images' => $variants->mapWithKeys(fn ($p) => [$p['id'] => array_slice($models[$p['id']]->galleryUrls() ?: $source->galleryUrls(), 0, 8)]),
             // صف لكل خيار (TAS-2872) بالقالب نفسه في صفحة المنتج، وnull = أزرار المتغيرات
             'picker' => ($rows = $this->optionRows($source, $variants, $variants->mapWithKeys(fn ($p) => [$p['id'] => $models[$p['id']]->galleryUrls() ?: $source->galleryUrls()])->all()))->isNotEmpty()
@@ -1210,7 +1210,7 @@ class StorefrontController extends Controller
                     'newest' => $tiles->sortByDesc('created'),
                     'category' => $tiles->filter(fn ($t) => $b['category'] && in_array($b['category'], $t['cats'], true)),
                     'picked' => $tiles->filter(fn ($t) => in_array($t['pid'], $b['products'], true))->sortBy(fn ($t) => array_search($t['pid'], $b['products'], true)),
-                    'offers' => $tiles->filter(fn ($t) => $t['offer'] !== null)->sortBy(fn ($t) => $t['offer'] / max($t['price'], 0.01)),
+                    'offers' => $tiles->filter(fn ($t) => $t['offer'] !== null || $t['was'] !== null)->sortBy(fn ($t) => $t['offer'] !== null ? $t['offer'] / max($t['price'], 0.01) : $t['price'] / max($t['was'], 0.01)),
                     default => ! $best ? $tiles->sortByDesc('created') : $tiles->filter(fn ($t) => array_intersect($t['ids'], $best))->sortBy(fn ($t) => min(array_map(fn ($id) => array_search($id, $best, true), array_values(array_intersect($t['ids'], $best))))),
                 })->take($b['limit'])->values();
             }
@@ -1774,6 +1774,8 @@ class StorefrontController extends Controller
             $base = $p->salePrice(null, (int) $store->branch_id);
             $price = $list?->priceFor($p, null, 1, $base)['price'] ?? $base;
             $gross = Pricing::line(1, $price, 0, Tax::forSale($p, $est)['vat_rate'], (bool) $est->prices_include_vat)['line_total'];
+            // السعر قبل الخصم (TAS-3771) بالضريبة نفسها، ويُشطب فقط حين يكون أكبر من سعر المتجر
+            $was = (float) $p->compare_price > 0 ? Pricing::line(1, (float) $p->compare_price, 0, Tax::forSale($p, $est)['vat_rate'], (bool) $est->prices_include_vat)['line_total'] : null;
             $stock = $p->isBundle() ? $levels->sum(fn ($l) => $p->bundleAvailable($l)) : ($p->isStocked() ? max(0, $avail[$p->id] ?? 0) : ($p->digital_kind === 'codes' ? $codes[$p->id] ?? 0 : null));
             if ($pre = Preorders::info($p, $store)) {
                 $stock = $preLeft[$p->id] ?? null;
@@ -1801,6 +1803,7 @@ class StorefrontController extends Controller
                 // للبطاقة (TAS-2841): الصورة الثانية، وتقييم المنتج (على الأب للمتغير)، والمبيعات، والسعر بعد العرض التلقائي
                 'img2' => $p->hoverThumbUrl(), 'rating_avg' => ($p->parent ?? $p)->rating_avg, 'rating_count' => (int) ($p->parent ?? $p)->rating_count,
                 'sold' => $sold[$p->id] ?? 0, 'offer' => $offers[$p->id] ?? null, 'offer_ends' => $offerEnds[$p->id] ?? null,
+                'was' => $was !== null && $was > $gross + 0.004 ? $was : null,
             ];
         })->filter(fn ($p) => $p['price'] > 0)->values()->all();
     }
@@ -1915,8 +1918,9 @@ class StorefrontController extends Controller
                 'rating_avg' => $first['rating_avg'] !== null ? (float) $first['rating_avg'] : null, 'rating_count' => $first['rating_count'] ?? 0,
                 'sold' => $g->sum('sold'),
                 'offer' => $g->contains(fn ($p) => $p['offer'] !== null) ? $g->min(fn ($p) => $p['offer'] ?? $p['price']) : null,
+                'was' => $g->sortBy('price')->first()['was'] ?? null, // السعر قبل الخصم للخيار الأرخص (سعر البطاقة)
                 'offer_ends' => $g->max('offer_ends'), // أي خيار عليه عرض له تاريخ انتهاء (TAS-2976)
-                'variants' => $first['parent_id'] ? $g->sortBy('vsort')->map(fn ($p) => ['id' => $p['id'], 'vals' => $p['vals'], 'label' => $p['variant'], 'img' => $p['thumb'], 'price' => $p['price'], 'offer' => $p['offer'],
+                'variants' => $first['parent_id'] ? $g->sortBy('vsort')->map(fn ($p) => ['id' => $p['id'], 'vals' => $p['vals'], 'label' => $p['variant'], 'img' => $p['thumb'], 'price' => $p['price'], 'offer' => $p['offer'], 'was' => $p['was'],
                     'stock' => $p['stock'], 'url' => $p['url'], 'add' => $p['choose'] ? null : $p['id']])->values()->all() : [],
             ];
         })->values();

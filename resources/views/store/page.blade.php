@@ -251,7 +251,7 @@
             @php
                 $st = $sticky['tile'];
                 $stPrice = $st ? ($st['offer'] ?? $st['price']) : null;
-                $stWas = $st && $st['offer'] !== null && $st['price'] > $st['offer'] ? $st['price'] : null;
+                $stWas = $st ? ($st['offer'] !== null ? ($st['price'] > $st['offer'] ? $st['price'] : null) : ($st['was'] ?? null)) : null;
                 $stOut = $st && $st['stock'] !== null && $st['stock'] <= 0;
             @endphp
             {{-- آخر عنصر في المحتوى وملتصق بأسفل الشاشة (sticky لا fixed، كشريط التنقل) فوق شريط التنقل إن ظهر --}}

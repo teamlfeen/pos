@@ -170,6 +170,7 @@ class Product extends Model
             'custom_fields' => 'array', 'rating_avg' => 'float',
             'price' => 'decimal:2',
             'min_price' => 'decimal:2',
+            'compare_price' => 'decimal:2', // السعر قبل الخصم في المتجر (TAS-3771)
             'cost' => 'decimal:4',
             'is_weighed' => 'boolean',
             'vat_rate' => 'decimal:2',
@@ -428,7 +429,7 @@ class Product extends Model
     {
         $index = $this->units->values()->mapWithKeys(fn ($u, $i) => [$u->id => $i]);
 
-        return ['unit' => self::unitLabel($this->unit), 'has_variants' => $this->has_variants, 'brand' => $this->brand?->name] + $this->only(['name', 'name_en', 'description', 'description_en', 'calories', 'sku', 'category_id', 'price', 'min_price', 'no_discount', 'weight', 'store_note', 'store_gift', 'seo_title', 'seo_description', 'menu_note', 'cost', 'tax_rate_id', 'preferred_supplier_id', 'is_weighed', 'scale_code', 'is_active', 'is_sellable', 'is_purchasable', 'track_batches', 'track_serials', 'branch_pricing', 'warranty_months', 'warranty_by', 'warranty_agent_id', 'warranty_terms', 'return_rule', 'return_days', 'digital_kind', 'preorder', 'preorder_pay', 'preorder_deposit', 'preorder_limit']) + [
+        return ['unit' => self::unitLabel($this->unit), 'has_variants' => $this->has_variants, 'brand' => $this->brand?->name] + $this->only(['name', 'name_en', 'description', 'description_en', 'calories', 'sku', 'category_id', 'price', 'min_price', 'compare_price', 'no_discount', 'weight', 'store_note', 'store_gift', 'seo_title', 'seo_description', 'menu_note', 'cost', 'tax_rate_id', 'preferred_supplier_id', 'is_weighed', 'scale_code', 'is_active', 'is_sellable', 'is_purchasable', 'track_batches', 'track_serials', 'branch_pricing', 'warranty_months', 'warranty_by', 'warranty_agent_id', 'warranty_terms', 'return_rule', 'return_days', 'digital_kind', 'preorder', 'preorder_pay', 'preorder_deposit', 'preorder_limit']) + [
             // المخزني in_house يُعرض «يُحضَّر عندنا» مع «تفعيل المخزون» (TAS-3602)
             'type' => $this->in_house && $this->type === 'stock' ? 'made' : $this->type, 'track_stock' => $this->type === 'stock' && $this->in_house,
             'preorder_eta' => $this->preorder_eta?->toDateString(),

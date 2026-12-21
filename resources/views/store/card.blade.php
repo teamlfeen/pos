@@ -6,8 +6,9 @@
     $money = fn ($v) => number_format((float) $v, 2);
     $offer = $t['offer'] ?? null;
     $price = $offer ?? $t['price'];
-    $was = $offer !== null && $t['price'] > $offer ? $t['price'] : null;
-    $pct = $was ? (int) round((1 - $offer / $was) * 100) : 0;
+    // المشطوب: السعر قبل العرض التلقائي، وإلا «السعر قبل الخصم» الذي يضعه التاجر (TAS-3771)
+    $was = $offer !== null ? ($t['price'] > $offer ? $t['price'] : null) : ($t['was'] ?? null);
+    $pct = $was ? (int) round((1 - $price / $was) * 100) : 0;
     $isNew = ($t['created'] ?? 0) >= now()->subDays(\App\Models\OnlineStore::CARD_NEW_DAYS)->timestamp;
     $rated = $c['rating'] && ($reviewsOn ?? false) && ($t['rating_count'] ?? 0) > 0;
     $sold = $c['sold'] && ($t['sold'] ?? 0) >= $c['sold_min'];
@@ -57,7 +58,7 @@
     $bellIcon = '<svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>';
 @endphp
 <article @class(['store-card group relative flex flex-col transition', $frameCls, $radius => $frame !== 'none', $shadow => $frame === 'line']) data-frame="{{ $frame }}" data-tile="{{ $t['key'] }}" data-cart="{{ $c['cart'] }}"
-    @if ($swatches->isNotEmpty()) data-card-variants="{{ json_encode($variants->map(fn ($v) => ['id' => $v['id'], 'img' => $v['img'], 'price' => $money($v['offer'] ?? $v['price']), 'was' => ($v['offer'] ?? null) !== null && $v['price'] > $v['offer'] ? $money($v['price']) : null, 'stock' => $v['stock'], 'url' => $v['url'], 'add' => $oneOption ? $v['add'] : null])->keyBy('id'), JSON_UNESCAPED_UNICODE) }}" @endif>
+    @if ($swatches->isNotEmpty()) data-card-variants="{{ json_encode($variants->map(fn ($v) => ['id' => $v['id'], 'img' => $v['img'], 'price' => $money($v['offer'] ?? $v['price']), 'was' => ($v['offer'] ?? null) !== null ? ($v['price'] > $v['offer'] ? $money($v['price']) : null) : (($v['was'] ?? null) ? $money($v['was']) : null), 'stock' => $v['stock'], 'url' => $v['url'], 'add' => $oneOption ? $v['add'] : null])->keyBy('id'), JSON_UNESCAPED_UNICODE) }}" @endif>
     <div @class(['store-card-media relative bg-white dark:bg-slate-800', $ratio, 'overflow-hidden '.$radius => $frame === 'none'])>
         <a href="{{ $t['url'] }}" class="absolute inset-0 block overflow-hidden" tabindex="-1" aria-hidden="true" data-product-link>
             @if ($t['img'])

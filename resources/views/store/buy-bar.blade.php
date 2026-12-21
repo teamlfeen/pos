@@ -11,7 +11,7 @@
         <div class="min-w-0">
             <div class="flex flex-wrap items-baseline gap-x-2">
                 <span class="whitespace-nowrap"><span class="text-2xl font-bold tabular-nums" id="price">{{ $f($price) }}</span> <span class="text-sm text-slate-500">{{ $cur }}</span></span>
-                <span id="was" class="text-base text-slate-400 line-through tabular-nums {{ $sel['offer'] ? '' : 'hidden' }}">{{ $f($sel['price']) }}</span>
+                <span id="was" class="text-base text-slate-400 line-through tabular-nums {{ $sel['offer'] || ($sel['was'] ?? null) ? '' : 'hidden' }}">{{ $f($sel['offer'] ? $sel['price'] : ($sel['was'] ?? $sel['price'])) }}</span>
             </div>
             <div class="text-xs text-slate-500"><span id="offerName" dir="auto" class="font-medium text-accent-600 {{ $sel['offer'] ? '' : 'hidden' }}">{{ $sel['offer']['name'] ?? '' }}</span> {{ __('شامل الضريبة') }}</div>
         </div>
