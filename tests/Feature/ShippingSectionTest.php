@@ -147,6 +147,36 @@ class ShippingSectionTest extends TestCase
         $this->assertFalse($c->fresh()->is_active);
     }
 
+    public function test_enabling_a_carrier_sends_a_structured_message_without_the_hidden_provider(): void
+    {
+        \Illuminate\Support\Facades\Notification::fake();
+        $this->catalog();
+        $this->actingAs($this->owner)->put(route('shipping.carriers.update', 'smsa'), ['price' => 32, 'price_per_kg' => 5])->assertSessionHasNoErrors();
+        $sent = null;
+        \Illuminate\Support\Facades\Notification::assertSentTo($this->owner, \App\Notifications\CarrierEnabled::class, function ($n) use (&$sent) {
+            $sent = $n;
+
+            return true;
+        });
+        $mail = implode("\n", $sent->toMail($this->owner)->introLines);
+        $data = $sent->toArray($this->owner);
+        // الاسم والخدمة والسعر للعميل والتكلفة والاستلام والبوليصة، بلا اسم المزود الوسيط
+        foreach (['سمسا إكسبريس', 'شحن اعتيادي', '32.00 ر.س للشحنة حتى 2 كجم', '5.00 ر.س لكل كجم زائد', 'التكلفة عليك: 20.00 ر.س', 'الاستلام:', 'إنشاء البوليصة لدى سمسا إكسبريس'] as $text) {
+            $this->assertStringContainsString($text, $mail);
+        }
+        $this->assertStringNotContainsStringIgnoringCase('طرود', $mail.$data['body']);
+        $this->assertStringNotContainsStringIgnoringCase('torod', $mail.$data['body']);
+        $this->assertSame('shipping', $data['ref_type']);
+        $this->assertStringContainsString('is now enabled', $data['i18n']['en']['title']);
+
+        // تعديل السعر لا يكرر الرسالة، وتغيير طريقة الربط يرسلها
+        \Illuminate\Support\Facades\Notification::fake();
+        $this->put(route('shipping.carriers.update', 'smsa'), ['price' => 35])->assertSessionHasNoErrors();
+        \Illuminate\Support\Facades\Notification::assertNothingSent();
+        $this->put(route('shipping.carriers.update', 'smsa'), ['price' => 35, 'via' => 'manual'])->assertSessionHasNoErrors();
+        \Illuminate\Support\Facades\Notification::assertSentTo($this->owner, \App\Notifications\CarrierEnabled::class, fn ($n) => str_contains($n->body(), 'اكتب رقمها في صفحة الطلب'));
+    }
+
     public function test_enabling_covers_every_store_and_never_replaces_an_own_account_link(): void
     {
         $this->catalog();

@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\OnlineStore;
 use App\Models\PlatformCarrier;
 use App\Models\ShippingCarrier;
+use App\Models\User;
+use App\Notifications\CarrierEnabled;
 use App\Courier\Merchants;
 use App\Shipping\BaseRates;
 use App\Shipping\Carriers;
@@ -16,6 +18,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -107,6 +110,8 @@ class ShippingController extends Controller
             }
         }
         $cities = array_values(array_intersect(array_keys(SaudiCities::LIST), $data['cities'] ?? []));
+        // رسالة التفعيل (TAS-3774) عند التفعيل أو تغيير طريقة الربط، لا عند تعديل السعر
+        $was = $this->rows($stores)->where('code', $carrier->code)->first(fn (ShippingCarrier $c) => $c->inSettings() && $c->is_active)?->connection();
         $blocked = [];
         foreach ($stores as $store) {
             $row = $store->shippingCarriers()->where('code', $carrier->code)->first();
@@ -126,6 +131,12 @@ class ShippingController extends Controller
             if (! in_array('store_shipping', $store->addons ?? \App\Support\Addons::STORE_DEFAULT, true)) {
                 ($why = StoreAddonController::cannotEnable($store, 'store_shipping')) ? $blocked[] = $why : StoreAddonController::setAddon($store, 'store_shipping', true);
             }
+        }
+
+        $row = $stores->first()->shippingCarriers()->where('code', $carrier->code)->first();
+        if ($row && $was !== $row->connection()) {
+            $to = User::query()->where('establishment_id', $request->user()->establishment_id)->where('role', 'owner')->where('is_active', true)->get()->push($request->user())->unique('id');
+            rescue(fn () => Notification::send($to, new CarrierEnabled($carrier, $row)));
         }
 
         $msg = match ($via) {

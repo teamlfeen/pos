@@ -229,7 +229,7 @@
                             @foreach ($mine as $n)
                                 <a href="{{ route('my-notifications.open', $n->id) }}" @class(['flex items-start gap-3 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800', 'opacity-60' => $n->read_at]) data-notif="{{ $n->read_at ? 'read' : 'unread' }}">
                                     <span @class(['mt-1.5 size-2 shrink-0 rounded-full', 'border border-slate-300 dark:border-slate-600' => $n->read_at, 'bg-emerald-500' => ! $n->read_at && ($n->data['tone'] ?? '') === 'good', 'bg-rose-500' => ! $n->read_at && ($n->data['tone'] ?? '') === 'bad', 'bg-slate-400' => ! $n->read_at && ! in_array($n->data['tone'] ?? '', ['good', 'bad'], true)])></span>
-                                    <span class="min-w-0 flex-1"><span @class(['block text-sm', 'font-medium' => ! $n->read_at])>{{ \App\Support\NotificationText::get($n, 'title') }}</span><span class="block text-xs text-slate-500">{{ \App\Support\NotificationText::get($n, 'body') }}</span></span>
+                                    <span class="min-w-0 flex-1"><span @class(['block text-sm', 'font-medium' => ! $n->read_at])>{{ \App\Support\NotificationText::get($n, 'title') }}</span><span class="line-clamp-3 whitespace-pre-line text-xs text-slate-500">{{ \App\Support\NotificationText::get($n, 'body') }}</span></span>
                                     <span class="whitespace-nowrap text-[11px] text-slate-400">{{ $n->created_at->diffForHumans(short: true) }}</span>
                                 </a>
                             @endforeach

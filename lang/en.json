@@ -22809,5 +22809,22 @@
     "بيع الرموز والقسائم والملفات والتراخيص في نقطة البيع والمتجر الإلكتروني، مع مخزون للرموز وتسليمها للعميل بالبريد أو واتساب وصفحة «مشترياتي الرقمية».": "Sell codes, vouchers, files and licences at the POS and in the online store, with a code inventory and delivery to the customer by email or WhatsApp and a \"My digital purchases\" page.",
     "كل شركات :name (:n)": "All :name carriers (:n)",
     "مثال: 0.75": "e.g. 0.75",
-    "يُحسب منه وزن الشحنة وسعرها: الكمية × الوزن": "Used for the shipment weight and price: quantity × weight"
+    "يُحسب منه وزن الشحنة وسعرها: الكمية × الوزن": "Used for the shipment weight and price: quantity × weight",
+    "فُعّلت :name لشحن طلبات متجرك": ":name is now enabled for your store's orders",
+    "الخدمة: :service.": "Service: :service.",
+    "السعر للعميل: :price ر.س للشحنة حتى :kg كجم": "Customer price: SAR :price per shipment up to :kg kg",
+    "، و:per ر.س لكل كجم زائد": ", plus SAR :per per extra kg",
+    "، ومجاني للطلبات من :min ر.س": ", free for orders from SAR :min",
+    "تخدم كل المدن التي تصل إليها الشركة.": "Serves every city the carrier reaches.",
+    "التكلفة عليك: :cost ر.س للشحنة": "Your cost: SAR :cost per shipment",
+    "، تُخصم من محفظة مدفوعاتك عند إصدار البوليصة، وتُرد إذا أُلغيت الشحنة قبل استلامها.": ", deducted from your payments wallet when the waybill is issued and refunded if the shipment is cancelled before pickup.",
+    "الاستلام: يأتي مندوب :name إلى عنوان الفرع المسجّل في المتجر.": "Pickup: a :name courier collects from the branch address registered for the store.",
+    "البوليصة: اقبل الطلب، ثم اضغط «إنشاء البوليصة لدى :name» في صفحته واطبعها وألصقها على الشحنة. التتبع يصلك ويصل عميلك تلقائيًا.": "Waybill: accept the order, press \"Create waybill with :name\" on its page, then print it and stick it on the parcel. Tracking reaches you and your customer automatically.",
+    "التكلفة عليك: حسب عقدك مع :name، ولا خصم من محفظتك.": "Your cost: as per your contract with :name; nothing is deducted from your wallet.",
+    "الاستلام: حسب ما اتفقت عليه مع :name في عقدك.": "Pickup: as agreed with :name in your contract.",
+    "البوليصة: اقبل الطلب، ثم اضغط «إنشاء البوليصة لدى :name» في صفحته فتُنشأ على حسابك لديها. اضغط «فحص الربط» في صفحة الشحن للتأكد من المفاتيح.": "Waybill: accept the order and press \"Create waybill with :name\" on its page; it is created on your account with them. Press \"Test connection\" on the shipping page to verify your keys.",
+    "التكلفة عليك: حسب اتفاقك مع :name.": "Your cost: as agreed with :name.",
+    "الاستلام: تتفق مع :name على استلام الشحنات أو تسليمها في فروعها.": "Pickup: arrange collection with :name or drop parcels at their branches.",
+    "البوليصة: أنشئها في موقع :name، ثم اكتب رقمها في صفحة الطلب ليتابعه عميلك.": "Waybill: create it on the :name website, then enter its number on the order page so your customer can track it.",
+    "{1} تخدم مدينة واحدة اخترتها.|{2} تخدم مدينتين اخترتهما.|[3,10] تخدم :count مدن اخترتها.|[11,*] تخدم :count مدينة اخترتها.": "{1} Serves the one city you chose.|[2,*] Serves the :count cities you chose."
 }

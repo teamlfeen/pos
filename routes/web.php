@@ -1337,6 +1337,7 @@ Route::middleware('auth')->group(function () {
             'payout_account' => route('structure').'#payout-account',
             'conversation' => ($cv = Conversation::find($n->data['ref_id'])) && $cv->establishment_id === $request->user()->establishment_id ? route('inbox.show', $cv) : route('inbox.index'),
             'support' => ($cv = Conversation::find($n->data['ref_id'])) && $cv->establishment_id === $request->user()->establishment_id ? route('support.show', $cv) : route('support.index'),
+            'shipping' => route('shipping.index'),
             'store_payments' => ($st = OnlineStore::find($n->data['ref_id'])) && $st->establishment_id === $request->user()->establishment_id ? route('online-stores.payments', $st) : route('dashboard'),
             // طلب المنيو و«الطلب جاهز» (BUG-3557): نقطة البيع على صندوق فرع الطلب (المفتوح أولًا) ونافذة الطاولات والطلبات مفتوحة
             'table_request', 'restaurant_order' => PosController::restaurantUrl($request->user(), $n->data['ref_type'], (int) ($n->data['ref_id'] ?? 0)),
