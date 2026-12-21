@@ -19,9 +19,11 @@ use App\Services\PriceLists;
 use App\Services\RestaurantOrders;
 use App\Services\Tax;
 use App\Support\CategoryIcons;
+use App\Support\NoteHints;
 use App\Support\ProductImage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
@@ -44,6 +46,8 @@ class CatalogController extends Controller
             // شريط نقطة البيع في التطبيق كما في الويب (TAS-3695): وقت فتح الوردية، ومكان التصنيفات (عمود جانبي أو صف أعلى الأصناف)
             'opened_at' => $r->openSession?->opened_at?->toIso8601String(),
             'cat_layout' => $r->cat_layout === 'top' ? 'top' : 'side',
+            // تلميح ملاحظة المطبخ واقتراحاتها حسب نشاط الفرع كما في الويب (TAS-3700): للمقهى «سكر خفيف، ثلج قليل» لا «بدون بصل»
+            'note_hint' => RestaurantOrders::on($r) ? Arr::only(NoteHints::forBranch($r->branch), ['kitchen', 'chips']) : null,
         ])]);
     }
 
