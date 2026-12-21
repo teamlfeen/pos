@@ -430,6 +430,43 @@ class StorePayments
         }
     }
 
+    /** حالات المزود التي تعني أن العميل لم يكمل الدفع بعد (تمارا new، وتابي CREATED) */
+    public const BNPL_OPEN = ['new', 'CREATED'];
+
+    /**
+     * قبل محاولة دفع جديدة (طلب حسن #51 و#52): جلسة تابي أو تمارا السابقة التي لم يكملها العميل تُلغى لدى المزود
+     * فلا يُدفع الطلب مرتين، ثم تُغلق عندنا، فتُفتح صفحة الدفع الجديدة بدل «دفعة سابقة قيد التأكيد».
+     * وما أكمله العميل فعلًا يُعتمد كما هو، وما تعذّر سؤال المزود عنه يبقى ليحسمه الإشعار.
+     */
+    private function releaseAbandonedBnpl(OnlineOrder $order): void
+    {
+        $store = $order->store;
+        foreach (OnlinePayment::where('online_order_id', $order->id)->whereIn('status', ['initiated', 'pending'])->get() as $p) {
+            if (! Bnpl::is($p->provider) || ! $p->gateway_id || ! $store) {
+                continue;
+            }
+            try {
+                $bnpl = $this->bnpl($store, $p->provider);
+                $r = $bnpl->confirm($p);
+            } catch (\Throwable $e) {
+                report($e);
+
+                continue;
+            }
+            if ($r['status'] !== 'pending' || ! in_array($r['message'], self::BNPL_OPEN, true)) {
+                $r['status'] === 'pending' || $this->apply($p, $r['status'], ['gateway_id' => $r['id'] ?? $p->gateway_id, 'result_message' => $r['message'] ? Str::limit($r['message'], 250) : null]);
+
+                continue;
+            }
+            $void = method_exists($bnpl, 'void') ? $bnpl->void($p) : 'voided';
+            if ($void === 'completed') {
+                $this->verify($p->fresh());
+            } elseif ($void === 'voided') {
+                OnlinePayment::whereKey($p->id)->whereIn('status', ['initiated', 'pending'])->update(['status' => 'failed', 'result_message' => 'abandoned', 'link_expires_at' => now(), 'updated_at' => now()]);
+            }
+        }
+    }
+
     /**
      * رجع العميل من صفحة الدفع دون إتمامه: تُغلق محاولاته المفتوحة، وتُلغى نية الدفع لدى لفين فلا يُدفع من تبويب قديم.
      * يُرجع null إن صار الطلب قابلًا للإلغاء، أو 'paid' أو 'pending' إن دُفع أو كانت دفعته قيد التأكيد فلا يُلغى، أو 'cancelled' إن أُلغي قبلها.
@@ -477,6 +514,10 @@ class StorePayments
         }
         if ($method === 'card') {
             $brand = in_array($brand, $this->cardBrands($store), true) ? $brand : ($this->cardBrands($store)[0] ?? 'card');
+        }
+        $this->releaseAbandonedBnpl($order);
+        if ($order->fresh()->status !== 'pending_payment') {
+            throw ValidationException::withMessages(['order' => __('دُفع هذا الطلب بالفعل.')]);
         }
         if (OnlinePayment::where('online_order_id', $order->id)->where('status', 'pending')->exists()) {
             throw ValidationException::withMessages(['payment' => __('دفعة سابقة لهذا الطلب قيد التأكيد. انتظر نتيجتها قبل محاولة أخرى.')]);
@@ -805,8 +846,10 @@ class StorePayments
 
                 return $payment;
             }
-            if ($r['status'] === 'pending' && $payment->status === 'initiated' && self::inStore($payment) && in_array($r['message'], ['new', 'CREATED'], true)) {
-                return $payment; // رسالة المزود لم يكملها العميل بعد: يبقى الطلب قابلًا للإلغاء من الكاشير
+            if ($r['status'] === 'pending' && $payment->status === 'initiated' && in_array($r['message'], self::BNPL_OPEN, true)) {
+                // لم يكمل العميل الدفع لدى المزود (تراجع أو ما زال في صفحته): تبقى الدفعة مفتوحة لا «قيد التأكيد»،
+                // فيعود إلى صفحة الدفع ويجرّب من جديد (طلب حسن #51)، ويبقى طلب نقطة البيع قابلًا للإلغاء من الكاشير
+                return $payment;
             }
             if ($r['status'] === 'paid' && $r['amount'] !== null && abs($r['amount'] - (float) $payment->amount) > 0.005) {
                 $r = ['status' => 'failed', 'message' => 'Amount mismatch'] + $r;

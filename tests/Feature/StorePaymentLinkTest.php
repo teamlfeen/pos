@@ -120,7 +120,9 @@ class StorePaymentLinkTest extends TestCase
         $order = OnlineOrder::latest('id')->first();
         $first = OnlinePayment::where('online_order_id', $order->id)->sole();
         $second = app(StorePayments::class)->createLink($order, 'tamara');
-        $this->getJson(route('api.payments.link', $first->link_token))->assertJson(['status' => 'Expired', 'canPay' => false]);
+        // جلسة تابي السابقة التي لم يكملها العميل تُلغى لدى المزود وتُغلق (طلب حسن #51)
+        $this->getJson(route('api.payments.link', $first->link_token))->assertJson(['canPay' => false]);
+        $this->assertSame(['failed', 'abandoned'], [$first->fresh()->status, $first->fresh()->result_message]);
         $this->getJson(route('api.payments.link', $second->link_token))->assertJson(['status' => 'Pending', 'canPay' => true, 'provider' => 'Tamara', 'hyperPayBrands' => null]);
 
         $second->update(['status' => 'pending']);

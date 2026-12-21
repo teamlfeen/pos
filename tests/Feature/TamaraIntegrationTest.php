@@ -147,6 +147,36 @@ class TamaraIntegrationTest extends TestCase
         $this->assertSame('new', $p->order->fresh()->status);
     }
 
+    /** طلب حسن #51 و#52: تراجع العميل في تمارا لا يجعل الدفعة «قيد التأكيد»، والمحاولة التالية تفتح صفحة الدفع */
+    public function test_a_customer_who_backs_out_of_tamara_can_pay_again(): void
+    {
+        $this->order()->assertCreated();
+        $order = OnlineOrder::latest('id')->first();
+        $p = OnlinePayment::where('online_order_id', $order->id)->sole();
+        $payments = app(\App\Services\StorePayments::class);
+
+        // المتابعة أو صفحة الرجوع تسأل تمارا والطلب عندها new: تبقى الدفعة مفتوحة
+        $this->assertSame('initiated', $payments->verify($p)->status);
+
+        // دفعة علقت «قيد التأكيد» قبل الإصلاح: المحاولة الجديدة تغلقها وتبدأ جلسة جديدة بدل الرفض
+        $p->update(['status' => 'pending']);
+        $new = $payments->createLink($order->fresh(), 'tamara');
+        $this->assertSame(['failed', 'abandoned'], [$p->fresh()->status, $p->fresh()->result_message]);
+        $this->assertSame('initiated', $new->status);
+        $this->assertNotSame($p->id, $new->id);
+
+        // ما دفعه العميل فعلًا لا يُلغى: يُعتمد ويُرفض بدء دفعة أخرى
+        $paid = $payments->checkout($new, '127.0.0.1');
+        $new->refresh();
+        \App\Payments\BnplSimulator::decide($new->gateway_id, true);
+        try {
+            $payments->createLink($order->fresh(), 'tamara');
+            $this->fail('expected a validation error');
+        } catch (\Illuminate\Validation\ValidationException) {
+        }
+        $this->assertSame('paid', $new->fresh()->status);
+    }
+
     public function test_an_authorised_order_with_a_different_amount_is_cancelled_at_tamara(): void
     {
         $this->platformKeys();
