@@ -156,4 +156,19 @@ class InvoiceDiscountCodeTest extends TestCase
         $this->sale(null, [['product_id' => $this->a->id, 'quantity' => 1, 'discount' => 5]], $this->owner)->assertCreated();
         $this->sale('BILL10', [], $this->owner)->assertCreated();
     }
+
+    public function test_the_staff_app_previews_the_code_and_reads_the_discount_buttons(): void
+    {
+        $this->code(['type' => 'order_amount', 'value' => 30, 'min_total' => 150, 'code' => 'OFF30']);
+        Sanctum::actingAs($this->cashier);
+        $this->getJson('/api/v1/registers')->assertOk()->assertJsonPath('data.0.discounts', ['line' => true, 'invoice' => true, 'codes' => true]);
+        $body = ['cash_register_id' => $this->register->id, 'promo_code' => 'off30', 'items' => [['product_id' => $this->a->id, 'quantity' => 1], ['product_id' => $this->b->id, 'quantity' => 2]]];
+        $plain = $this->postJson('/api/v1/pos/total', ['promo_code' => null] + $body)->assertOk()->assertJsonPath('data.promo', null)->json('data.total');
+        $res = $this->postJson('/api/v1/pos/total', $body)->assertOk()
+            ->assertJsonPath('data.promo.code', 'OFF30')->assertJsonPath('data.promo.invoice', true)->assertJsonPath('data.promo.lines', [15, 15]);
+        $this->assertEquals(30.0, $res->json('data.promo.discount'));
+        $this->assertEqualsWithDelta($plain - 30 * ($this->a->establishment->prices_include_vat ? 1 : 1.15), $res->json('data.total'), 0.02);
+        // تحت الحد الأدنى: سبب واضح قبل الدفع
+        $this->postJson('/api/v1/pos/total', ['items' => [['product_id' => $this->b->id, 'quantity' => 1]]] + $body)->assertStatus(422)->assertJsonValidationErrors('promo_code');
+    }
 }

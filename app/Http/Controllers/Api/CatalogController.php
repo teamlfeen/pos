@@ -21,6 +21,7 @@ use App\Services\RestaurantOrders;
 use App\Services\Tax;
 use App\Support\CategoryIcons;
 use App\Support\NoteHints;
+use App\Support\SalesPolicy;
 use App\Support\ProductImage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -50,6 +51,8 @@ class CatalogController extends Controller
             // تلميح ملاحظة المطبخ واقتراحاتها حسب نشاط الفرع كما في الويب (TAS-3700): للمقهى «سكر خفيف، ثلج قليل» لا «بدون بصل»
             'note_hint' => RestaurantOrders::on($r) ? Arr::only(NoteHints::forBranch($r->branch), ['kitchen', 'chips']) : null,
             // شريط «الأكثر استخدامًا» كما في الويب (TAS-3111، TAS-3700): المثبتة بترتيب التاجر ثم الأكثر مبيعًا في فرع الصندوق
+            // أزرار الخصم الظاهرة في نقطة البيع من سياسات البيع (TAS-3702): خصم السطر وخصم الفاتورة وكود الخصم
+            'discounts' => SalesPolicy::for($r->branch->establishment)['discounts'],
             'favorites' => ($fav = PosFavorites::for($r->branch->establishment, (int) $r->branch_id)) + [
                 'ids' => array_slice(array_values(array_unique([...$fav['pinned'], ...$fav['top']])), 0, PosFavorites::MAX),
             ],

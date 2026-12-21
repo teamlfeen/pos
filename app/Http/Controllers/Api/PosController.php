@@ -11,8 +11,10 @@ use App\Models\KitchenTicket;
 use App\Models\PaymentTerminal;
 use App\Models\PayRequest;
 use App\Models\Printer;
+use App\Models\Promotion;
 use App\Models\RegisterSession;
 use App\Services\PosPayLinks;
+use App\Services\Promotions;
 use App\Services\RegisterSessionService;
 use App\Services\SaleService;
 use App\Support\DevicePrint;
@@ -55,7 +57,14 @@ class PosController extends Controller
         $terminals = PaymentTerminal::where('branch_id', $register->branch_id)->where('is_active', true)->orderBy('name')->get()
             ->reject(fn (PaymentTerminal $t) => $t->isIntegrated())->map(fn ($t) => ['id' => $t->id, 'name' => $t->name])->values();
 
-        return response()->json(['data' => ['total' => round((float) $invoice->total, 2), 'vat' => round((float) $invoice->vat, 2), 'terminals' => $terminals,
+        // كود الخصم (TAS-3702): اسمه وخصمه في السلة وخصم كل سطر بترتيب الأصناف، ليعرضه التطبيق كما ستصدر الفاتورة
+        $code = Promotions::normalize($data['promo_code'] ?? null);
+        $promo = $code ? Promotion::where('establishment_id', $register->branch->establishment_id)->where('code', $code)->first() : null;
+        $promo = $promo ? ['code' => $promo->code, 'name' => $promo->name, 'summary' => $promo->summary(), 'invoice' => $promo->isOrder(),
+            'discount' => round((float) $invoice->items->where('promotion_id', $promo->id)->sum('promotion_discount'), 2),
+            'lines' => $invoice->items->map(fn ($i) => $i->promotion_id === $promo->id ? round((float) $i->promotion_discount, 2) : 0.0)->values()] : null;
+
+        return response()->json(['data' => ['total' => round((float) $invoice->total, 2), 'vat' => round((float) $invoice->vat, 2), 'terminals' => $terminals, 'promo' => $promo,
             // رابط الدفع كما في نقطة البيع على الموقع (TAS-3306): الطرق والصلاحية ووسائل الإرسال، أو null بلا دفع إلكتروني مفعّل
             'pay_link' => app(PosPayLinks::class)->forPos($register),
             // طرق التحويل كما في نافذة الدفع على الموقع (TAS-3695): البنوك والمحافظ وتابي وتمارا وتطبيقات التوصيل، والحقول المطلوبة لكل منها

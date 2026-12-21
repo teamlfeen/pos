@@ -307,7 +307,7 @@ class SaleService
             'vat' => round(array_sum(array_column($lines, 'vat')), 2), 'total' => $total,
         ]);
 
-        return $invoice->setRelation('items', collect($lines)->map(fn ($l) => new InvoiceItem(array_intersect_key($l, array_flip(['product_id', 'name', 'quantity', 'unit_price', 'discount', 'vat', 'line_total'])))));
+        return $invoice->setRelation('items', collect($lines)->map(fn ($l) => new InvoiceItem(array_intersect_key($l, array_flip(['product_id', 'name', 'quantity', 'unit_price', 'discount', 'promotion_id', 'promotion_name', 'promotion_discount', 'vat', 'line_total'])))));
     }
 
     /** مكونات الإضافات المخزنية (جبن إضافي ← شريحة جبن): تُخصم بكميتها عن كل وحدة مبيعة وبتكلفتها في نسخة السطر */
