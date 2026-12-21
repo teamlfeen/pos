@@ -8,6 +8,7 @@ use App\Models\CashRegister;
 use App\Models\GiftCard;
 use App\Models\Invoice;
 use App\Models\KitchenTicket;
+use App\Models\OnlineOrder;
 use App\Models\PaymentTerminal;
 use App\Models\PayRequest;
 use App\Models\Printer;
@@ -127,6 +128,9 @@ class PosController extends Controller
             'kitchen' => ($t = KitchenTicket::where('public_id', $key)->first()) && $user->canAccessBranch($t->branch_id) ? $t : null,
             'session' => ($s = RegisterSession::with('cashRegister')->where('public_id', $key)->first()) && $user->canAccessBranch($s->cashRegister?->branch_id) ? $s : null,
             'test' => CashRegister::forUser($user)->where('public_id', $key)->first(),
+            // طلب المتجر (TAS-3779): بصلاحية البيع في فرع الطلب كما في صفحته، والبوليصة بعد إنشائها
+            'pick-list', 'waybill' => ($o = OnlineOrder::where('establishment_id', $est)->where('public_id', $key)->first())
+                && $user->can('sell') && $user->canAccessBranch($o->branch_id) && ($kind === 'pick-list' || $o->awb) ? $o : null,
         };
         abort_unless($model, 404);
         $copy = $kind === 'invoice' && $request->query('copy') === 'reprint' ? 'reprint' : null;

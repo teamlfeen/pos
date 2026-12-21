@@ -349,6 +349,41 @@ class StoreShippingTest extends TestCase
         $this->get(route('online-orders.shipping-label', $order))->assertRedirect('https://pages.carrier.test/html');
     }
 
+    public function test_staff_app_prints_pick_list_and_waybill_on_its_own_printer(): void
+    {
+        // TAS-3779: صفحة الطلب داخل التطبيق ترسل المستند إليه، فيطلب رابط الطباعة ويطبعه على طابعته المحفوظة
+        $this->enableShipping();
+        $this->product->update(['sku' => 'SKU-APP']);
+        $order = $this->acceptedOrder($this->carrier('spl'));
+        $api = fn (string $kind, string $size = '80') => $this->actingAs($this->owner, 'sanctum')->getJson("/api/v1/print/$kind/{$order->public_id}?size=$size");
+
+        $job = $api('pick-list')->assertOk()->json('data');
+        $this->assertSame([576, 72, '80', false], [$job['dots'], $job['mm'], $job['size'], $job['pdf']]);
+        $this->get($job['url'])->assertOk()->assertSee('SKU-APP')->assertSee('id="device-print"', false)->assertDontSee('50.00');
+        $this->assertSame('a4', $api('pick-list', 'a4')->json('data.size'));
+        // البوليصة بعد إنشائها فقط
+        $api('waybill')->assertNotFound();
+
+        // ملصقنا (شحن يدوي) مصغّر لعرض الورق
+        $this->actingAs($this->owner)->post(route('online-orders.action', [$order, 'ship']), ['awb' => 'SPL-APP1'])->assertSessionHasNoErrors();
+        $job = $api('waybill', '58')->assertOk()->json('data');
+        $this->assertFalse($job['pdf']);
+        $this->get($job['url'])->assertOk()->assertSee('SPL-APP1')->assertSee('.l { zoom: 0.48; }', false);
+
+        // ملف الشركة PDF: يُرسل كما هو ليرسمه التطبيق
+        Storage::disk('local')->put('shipping-labels/'.$order->public_id.'.pdf', '%PDF-1.4 app label');
+        $order->forceFill(['label_path' => 'shipping-labels/'.$order->public_id.'.pdf'])->save();
+        $job = $api('waybill')->assertOk()->json('data');
+        $this->assertTrue($job['pdf']);
+        $this->get($job['url'])->assertOk()->assertHeader('Content-Type', 'application/pdf');
+
+        // منشأة أخرى لا تطبع الطلب
+        $other = User::where('establishment_id', '!=', $this->owner->establishment_id)->first();
+        if ($other) {
+            $this->actingAs($other, 'sanctum')->getJson("/api/v1/print/pick-list/{$order->public_id}")->assertNotFound();
+        }
+    }
+
     public function test_waybill_alone_waits_for_the_carrier_pickup_then_follows_its_updates(): void
     {
         // BUG-4592: البوليصة وحدها لا تعني أن الشركة استلمت الشحنة

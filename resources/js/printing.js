@@ -113,6 +113,19 @@ const pdfOf = async (url) => {
     for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768));
     return { pdf: btoa(s) };
 };
+// داخل تطبيق «لفين plus» (TAS-3779): المستند الذي يعرفه التطبيق يُرسل إليه فيطبعه فورًا على طابعته المحفوظة (قناة LfeenPrint في WebPageScreen)
+const APP_DOCS = {
+    invoice: ['invoice', /^\/invoices\/([a-z0-9]{20})\/print$/],
+    pick_list: ['pick-list', /^\/online-orders\/([a-z0-9]{20})\/pick-list$/],
+    waybill: ['waybill', /^\/online-orders\/([a-z0-9]{20})\/shipping-label$/],
+};
+const appPrint = (doc, url) => {
+    if (!window.LfeenPrint || !APP_DOCS[doc]) return false;
+    const u = new URL(abs(url)), m = u.pathname.match(APP_DOCS[doc][1]);
+    if (!m) return false;
+    window.LfeenPrint.postMessage(JSON.stringify({ kind: APP_DOCS[doc][0], key: m[1], copy: u.searchParams.get('copy') || null }));
+    return true;
+};
 const DOC_NAMES = { invoice: 'الفاتورة', refund: 'المرتجع', voucher: 'السند', release_slip: 'ورقة الفسح', kitchen: 'تذكرة المطبخ', restaurant_bill: 'فاتورة الطاولة', label: 'الملصقات', z_report: 'تقرير الوردية', pick_list: 'قائمة التجهيز', waybill: 'البوليصة', test: 'صفحة الاختبار' };
 
 /**
@@ -122,6 +135,7 @@ const DOC_NAMES = { invoice: 'الفاتورة', refund: 'المرتجع', vouch
  * html وhtmlFormat: نص المستند جاهزًا بمقاسه (80 أو 58 أو a4)، يُطبع فورًا بلا طلب ثانٍ إن طابق مقاس إعداد المستند (TAS-3643).
  */
 window.lfeenPrint = async (doc, url, opts = {}) => {
+    if (appPrint(doc, url)) return 'sent';
     const cfg = await config();
     const s = cfg?.docs?.[doc] || {};
     const printer = opts.printer || (s.printer_id ? cfg?.printers?.[s.printer_id] : null);
@@ -213,7 +227,7 @@ window.lfeenPrint.docOf = (href) => {
 // يُستدعى من معالج روابط الطباعة: true = تولّاها (مستند معروف وجهاز له صندوق)
 window.lfeenPrint.route = (href) => {
     const doc = window.lfeenPrint.docOf(href);
-    if (!doc || !(window.PRINT_CFG || localStorage.getItem(REG_KEY))) return false;
+    if (!doc || !(window.PRINT_CFG || localStorage.getItem(REG_KEY) || (window.LfeenPrint && APP_DOCS[doc]))) return false;
     window.lfeenPrint(doc, href);
     return true;
 };
