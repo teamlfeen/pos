@@ -37,7 +37,7 @@ class CarrierEnabled extends Notification
         $lines = [
             __('الخدمة: :service.', ['service' => PlatformCarrier::serviceName($c->serviceKey())]),
             __('السعر للعميل: :price ر.س للشحنة حتى :kg كجم', ['price' => $money($this->row->base_fee), 'kg' => rtrim(rtrim(number_format((float) $this->row->base_weight, 2), '0'), '.')])
-                .((float) $this->row->per_kg > 0 ? __('، و:per ر.س لكل كجم زائد', ['per' => $money($this->row->per_kg)]) : '')
+                .((float) $this->row->per_kg > 0 ? __('، ولكل كجم زائد :per ر.س', ['per' => $money($this->row->per_kg)]) : '')
                 .($this->row->free_over !== null ? __('، ومجاني للطلبات من :min ر.س', ['min' => $money($this->row->free_over)]) : '').'.',
             $cities ? trans_choice('{1} تخدم مدينة واحدة اخترتها.|{2} تخدم مدينتين اخترتهما.|[3,10] تخدم :count مدن اخترتها.|[11,*] تخدم :count مدينة اخترتها.', count($cities), ['count' => count($cities)])
                 : __('تخدم كل المدن التي تصل إليها الشركة.'),
@@ -45,7 +45,7 @@ class CarrierEnabled extends Notification
 
         return [...$lines, ...match ($this->row->connection()) {
             'platform' => [
-                __('التكلفة عليك: :cost ر.س للشحنة', ['cost' => $money($c->cost)]).((float) $c->cost_per_kg > 0 ? __('، و:per ر.س لكل كجم زائد', ['per' => $money($c->cost_per_kg)]) : '')
+                __('التكلفة عليك: :cost ر.س للشحنة', ['cost' => $money($c->cost)]).((float) $c->cost_per_kg > 0 ? __('، ولكل كجم زائد :per ر.س', ['per' => $money($c->cost_per_kg)]) : '')
                     .__('، تُخصم من محفظة مدفوعاتك عند إصدار البوليصة، وتُرد إذا أُلغيت الشحنة قبل استلامها.'),
                 __('الاستلام: يأتي مندوب :name إلى عنوان الفرع المسجّل في المتجر.', ['name' => $c->name()]),
                 __('البوليصة: اقبل الطلب، ثم اضغط «إنشاء البوليصة لدى :name» في صفحته واطبعها وألصقها على الشحنة. التتبع يصلك ويصل عميلك تلقائيًا.', ['name' => $c->name()]),

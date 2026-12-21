@@ -161,7 +161,7 @@ class ShippingSectionTest extends TestCase
         $mail = implode("\n", $sent->toMail($this->owner)->introLines);
         $data = $sent->toArray($this->owner);
         // الاسم والخدمة والسعر للعميل والتكلفة والاستلام والبوليصة، بلا اسم المزود الوسيط
-        foreach (['سمسا إكسبريس', 'شحن اعتيادي', '32.00 ر.س للشحنة حتى 2 كجم', '5.00 ر.س لكل كجم زائد', 'التكلفة عليك: 20.00 ر.س', 'الاستلام:', 'إنشاء البوليصة لدى سمسا إكسبريس'] as $text) {
+        foreach (['سمسا إكسبريس', 'شحن اعتيادي', '32.00 ر.س للشحنة حتى 2 كجم', 'ولكل كجم زائد 5.00 ر.س', 'التكلفة عليك: 20.00 ر.س', 'الاستلام:', 'إنشاء البوليصة لدى سمسا إكسبريس'] as $text) {
             $this->assertStringContainsString($text, $mail);
         }
         $this->assertStringNotContainsStringIgnoringCase('طرود', $mail.$data['body']);
