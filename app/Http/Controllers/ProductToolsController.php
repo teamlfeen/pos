@@ -4,18 +4,21 @@ namespace App\Http\Controllers;
 
 use App\Models\Category;
 use App\Models\Invoice;
+use App\Models\Location;
 use App\Models\OnlineOrder;
 use App\Models\Product;
 use App\Models\ProductLog;
 use App\Reports\ReportContext;
 use App\Reports\Stock\StockMovements;
 use App\Services\ProductDuplicator;
+use App\Services\StockService;
 use App\Support\Addons;
 use App\Support\ProductSections;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
@@ -113,7 +116,11 @@ class ProductToolsController extends Controller
         abort_unless($u->can('stock'), 403);
         $data = $request->validate([
             'ids' => ['required', 'array', 'min:1', 'max:'.self::BULK_MAX], 'ids.*' => ['string', 'max:40'],
-            'action' => ['required', Rule::in(['activate', 'deactivate', 'channels', 'category', 'price', 'preorder'])],
+            'action' => ['required', Rule::in(['activate', 'deactivate', 'channels', 'category', 'price', 'preorder', 'stock'])],
+            // المخزون جماعيًا (TAS-3771): تعيين أو إضافة أو تصفير في موقع، بحركة تسوية لكل صنف كالجرد الفردي
+            'stock_location_id' => ['required_if:action,stock', 'nullable', Rule::in($u->branchIds()->isEmpty() ? [] : Location::whereIn('branch_id', $u->branchIds())->pluck('id')->all())],
+            'stock_mode' => ['required_if:action,stock', 'nullable', Rule::in(['set', 'add', 'zero'])],
+            'stock_value' => [Rule::requiredIf(fn () => $request->input('action') === 'stock' && $request->input('stock_mode') !== 'zero'), 'nullable', 'numeric', 'between:-10000000,10000000'],
             'channels' => ['nullable', 'array'], 'channels.*' => [Rule::in(array_keys(Product::CHANNELS))],
             'category_id' => ['required_if:action,category', 'nullable', Rule::exists('categories', 'id')->where('establishment_id', $u->establishment_id)],
             'category_mode' => ['nullable', Rule::in(['primary', 'add'])],
@@ -126,6 +133,10 @@ class ProductToolsController extends Controller
         ], ['ids.required' => __('حدد صنفًا واحدًا على الأقل.')]);
         $products = Product::withTemplates()->where('establishment_id', $u->establishment_id)->whereNull('parent_id')->whereIn('public_id', $data['ids'])->get();
         abort_if($products->isEmpty(), 404);
+        abort_if($data['action'] === 'stock' && ! $u->can('stock-count'), 403);
+        if ($data['action'] === 'stock' && $data['stock_mode'] === 'set' && (float) $data['stock_value'] < 0) {
+            throw ValidationException::withMessages(['stock_value' => __('الرصيد لا يكون سالبًا.')]);
+        }
 
         Product::$logAction = 'bulk';
         try {
@@ -135,12 +146,36 @@ class ProductToolsController extends Controller
                 'category' => $this->setCategory($products, (int) $data['category_id'], $data['category_mode'] ?? 'primary'),
                 'price' => $this->setPrices($products, $data['price_mode'], (float) $data['price_value']),
                 'preorder' => $this->setPreorder($products, $data),
+                'stock' => $this->setStock($products, (int) $data['stock_location_id'], $data['stock_mode'], (float) ($data['stock_value'] ?? 0), $u),
             });
         } finally {
             Product::$logAction = 'updated';
         }
 
         return back()->with('status', __('عُدّل :n صنف.', ['n' => $n]));
+    }
+
+    /**
+     * رصيد أصناف كثيرة في موقع واحد (TAS-3771): «تعيين» يجعل الرصيد القيمة، و«إضافة» تزيد عليه أو تنقص منه (لا ينزل عن صفر)،
+     * و«تصفير» يجعله صفرًا. أصناف بلا رصيد (خدمات ومتغيرات أب) تُتخطى، والعدد المُرجَع ما تغيّر رصيده فعلًا.
+     */
+    private function setStock($products, int $locationId, string $mode, float $value, $user): int
+    {
+        $stock = app(StockService::class);
+        $n = 0;
+        foreach ($products as $p) {
+            if (! $p->isStocked() || $p->has_variants) {
+                continue;
+            }
+            $current = (float) DB::table('stock_levels')->where(['location_id' => $locationId, 'product_id' => $p->id])->lockForUpdate()->value('quantity');
+            $target = match ($mode) { 'set' => $value, 'add' => max(0, $current + $value), default => 0.0 };
+            if (abs($target - $current) > 0.0001) {
+                $stock->move($locationId, $p, $target - $current, 'adjustment', null, $user, null, true);
+                $n++;
+            }
+        }
+
+        return $n;
     }
 
     /** الشراء المسبق (TAS-2878) لأصناف كثيرة معًا: التشغيل بموعده وطريقة دفعه، أو الإيقاف. الحد الأقصى يبقى لكل صنف كما هو */

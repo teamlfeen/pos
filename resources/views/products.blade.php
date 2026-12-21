@@ -1063,7 +1063,17 @@
             <select id="bulkAction" name="action" class="input" required data-on-open>
                 <option value="activate">{{ __('تفعيل') }}</option><option value="deactivate">{{ __('إيقاف') }}</option>
                 <option value="channels">{{ __('قنوات العرض') }}</option><option value="category">{{ __('التصنيف') }}</option><option value="price">{{ __('السعر') }}</option><option value="preorder">{{ __('شراء مسبق') }}</option>
+                @can('stock-count')<option value="stock">{{ __('المخزون') }}</option>@endcan
             </select></div>
+        @can('stock-count')
+            {{-- المخزون جماعيًا (TAS-3771): بحركة تسوية لكل صنف كالجرد الفردي --}}
+            <div data-when="action=stock"><label class="label" for="bulkStockLoc">{{ __('الموقع') }}</label>
+                <select id="bulkStockLoc" name="stock_location_id" class="input">@foreach ($locations as $l)<option value="{{ $l->id }}">{{ $l->branch->name }} · {{ $l->name }}</option>@endforeach</select></div>
+            <div data-when="action=stock"><label class="label" for="bulkStockMode">{{ __('طريقة التعديل') }}</label>
+                <select id="bulkStockMode" name="stock_mode" class="input"><option value="set">{{ __('رصيد واحد للكل') }}</option><option value="add">{{ __('إضافة أو خصم كمية') }}</option><option value="zero">{{ __('تصفير الرصيد') }}</option></select></div>
+            <div data-when="action=stock"><label class="label" for="bulkStock">{{ __('الكمية') }}</label><input id="bulkStock" name="stock_value" type="number" step="0.001" class="input" dir="ltr" placeholder="0"></div>
+            <p class="sm:col-span-2 text-xs text-slate-500" data-when="action=stock">{{ __('يُسجَّل الفرق حركة تسوية لكل صنف كما في الجرد. «إضافة» بقيمة سالبة تخصم ولا تنزل بالرصيد عن صفر، و«تصفير» لا يحتاج إلى كمية. الخدمات والأصناف ذات المتغيرات لا تتغير.') }}</p>
+        @endcan
         {{-- الشراء المسبق جماعيًا (TAS-3778) --}}
         <div data-when="action=preorder"><label class="label" for="bulkPre">{{ __('الشراء المسبق') }}</label>
             <select id="bulkPre" name="preorder" class="input"><option value="1">{{ __('تشغيل') }}</option><option value="0">{{ __('إيقاف') }}</option></select></div>

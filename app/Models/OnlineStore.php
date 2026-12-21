@@ -128,6 +128,28 @@ class OnlineStore extends Model
         return array_values(array_unique([(int) $this->location_id, ...$others]));
     }
 
+    /**
+     * أصناف المتجر التي تظهر «نفدت الكمية» لأن رصيدها في مواقع أخرى (TAS-3771): بمصدر «موقع التجهيز فقط»،
+     * لا رصيد لها في موقع التجهيز ولها رصيد في موقع بيع نشط آخر للمنشأة. 0 بأي مصدر آخر.
+     */
+    public function stockElsewhereCount(): int
+    {
+        if (($this->stock_source ?? 'location') !== 'location') {
+            return 0;
+        }
+        $loc = (int) $this->location_id;
+        $here = \Illuminate\Support\Facades\DB::table('stock_levels')->where('location_id', $loc)->where('quantity', '>', 0)->select('product_id');
+
+        return \Illuminate\Support\Facades\DB::table('stock_levels')
+            ->join('locations', 'locations.id', '=', 'stock_levels.location_id')
+            ->where('stock_levels.location_id', '!=', $loc)->where('stock_levels.quantity', '>', 0)
+            ->where('locations.is_active', true)->where('locations.type', '!=', 'service_center')
+            ->whereIn('locations.branch_id', Branch::where('establishment_id', $this->establishment_id)->where('is_active', true)->select('id'))
+            ->whereIn('stock_levels.product_id', OnlineOrderService::catalogQuery($this)->where('type', 'stock')->select('id'))
+            ->whereNotIn('stock_levels.product_id', $here)
+            ->distinct()->count('stock_levels.product_id');
+    }
+
     /** المتاح لكل موقع: [location_id => [product_id => available]] (الرصيد − المحجوز لغير الطلب المستثنى) */
     public function stockByLocation(array $productIds, ?int $exceptOrderId = null, ?array $locationIds = null): array
     {

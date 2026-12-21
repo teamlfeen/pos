@@ -71,6 +71,14 @@
                         </div>
                         <p class="text-sm text-slate-500">{{ $s->branch->name }} · {{ __('التجهيز من :location', ['location' => $s->location->name]) }} · {{ __(':count دقيقة تجهيز', ['count' => $s->prep_minutes]) }}</p>
                         <p class="text-xs text-slate-500">{{ __('المخزون:') }} {{ __(\App\Models\OnlineStore::STOCK_SOURCES[$s->stock_source] ?? '') }} · {{ __('الحجز:') }} {{ __(\App\Models\OnlineStore::RESERVE_ON[$s->reserveOn()]) }}</p>
+                        @if ($elsewhere = $s->stockElsewhereCount())
+                            {{-- TAS-3771: أصناف تظهر «نفدت الكمية» ورصيدها في مواقع أخرى، فلا يظن التاجر أن المتجر لا يقرأ المخزون --}}
+                            <div class="rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-700 dark:border-slate-600 dark:bg-slate-800/60 dark:text-slate-200" data-stock-elsewhere="{{ $elsewhere }}">
+                                <p class="font-semibold">{{ trans_choice('{1} صنف واحد يظهر للعملاء «نفدت الكمية» ورصيده في موقع آخر.|{2} صنفان يظهران للعملاء «نفدت الكمية» ورصيدهما في مواقع أخرى.|[3,10] :count أصناف تظهر للعملاء «نفدت الكمية» ورصيدها في مواقع أخرى.|[11,*] :count صنفًا تظهر للعملاء «نفدت الكمية» ورصيدها في مواقع أخرى.', $elsewhere, ['count' => $elsewhere]) }}</p>
+                                <p class="mt-0.5">{{ __('مصدر المخزون «موقع التجهيز فقط» يعرض رصيد :location وحده. انقل الكمية إليه، أو اختر «كل مواقع الفرع» أو «كل الفروع» من «تعديل».', ['location' => $s->location->name]) }}</p>
+                                @can('stock-transfer')<a href="{{ route('transfers.index') }}" class="mt-1 inline-block font-medium underline underline-offset-2">{{ __('تحويل مخزون') }}</a>@endcan
+                            </div>
+                        @endif
                         <div class="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700">
                             <a href="{{ $s->url() }}" target="_blank" class="min-w-0 flex-1 truncate text-sm font-medium underline-offset-2 hover:underline" dir="ltr" style="text-align:right" data-store-url>{{ $s->url() }}</a>
                             <button type="button" class="shrink-0 text-xs font-medium text-slate-600 hover:underline dark:text-slate-300" onclick="navigator.clipboard?.writeText('{{ $s->url() }}').then(() => this.textContent = '{{ __('تم النسخ') }} ✓')">{{ __('نسخ') }}</button>

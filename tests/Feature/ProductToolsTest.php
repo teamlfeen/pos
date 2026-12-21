@@ -232,4 +232,32 @@ class ProductToolsTest extends TestCase
         $this->assertTrue($p->fresh()->is_active);
         $this->assertNull($p->fresh()->hidden_channels);
     }
+    public function test_bulk_stock_sets_adds_and_zeroes_with_an_adjustment_per_item(): void
+    {
+        // TAS-3771: تعديل المخزون جماعيًا في موقع واحد، بحركة تسوية لكل صنف كالجرد الفردي
+        $loc = CashRegister::whereHas('openSession')->firstOrFail()->location_id;
+        [$a, $b] = [$this->product('ST-A'), $this->product('ST-B')];
+        $svc = $this->product('ST-S', ['type' => 'service']);
+        DB::table('stock_levels')->insert(['product_id' => $a->id, 'location_id' => $loc, 'quantity' => 7]);
+        $ids = [$a->public_id, $b->public_id, $svc->public_id];
+        $qty = fn (Product $p) => (float) DB::table('stock_levels')->where(['product_id' => $p->id, 'location_id' => $loc])->value('quantity');
+        $this->actingAs($this->owner);
+
+        $this->post(route('products.bulk'), ['ids' => $ids, 'action' => 'stock', 'stock_location_id' => $loc, 'stock_mode' => 'set', 'stock_value' => 12])->assertRedirect()->assertSessionHas('status', 'عُدّل 2 صنف.');
+        $this->assertSame([12.0, 12.0], [$qty($a), $qty($b)]);
+        $this->assertSame(0, DB::table('stock_levels')->where('product_id', $svc->id)->count());
+        $this->assertSame(2, DB::table('stock_movements')->whereIn('product_id', [$a->id, $b->id])->where('reason', 'adjustment')->count());
+
+        $this->post(route('products.bulk'), ['ids' => $ids, 'action' => 'stock', 'stock_location_id' => $loc, 'stock_mode' => 'add', 'stock_value' => -20])->assertRedirect();
+        $this->assertSame([0.0, 0.0], [$qty($a), $qty($b)]);
+        $this->post(route('products.bulk'), ['ids' => $ids, 'action' => 'stock', 'stock_location_id' => $loc, 'stock_mode' => 'add', 'stock_value' => 3])->assertRedirect();
+        $this->post(route('products.bulk'), ['ids' => $ids, 'action' => 'stock', 'stock_location_id' => $loc, 'stock_mode' => 'zero'])->assertRedirect()->assertSessionHas('status', 'عُدّل 2 صنف.');
+        $this->assertSame([0.0, 0.0], [$qty($a), $qty($b)]);
+
+        // التحقق: الموقع من فروع المستخدم، والرصيد لا يكون سالبًا، والكمية مطلوبة إلا للتصفير
+        $this->post(route('products.bulk'), ['ids' => $ids, 'action' => 'stock', 'stock_location_id' => 999999, 'stock_mode' => 'set', 'stock_value' => 1])->assertSessionHasErrors('stock_location_id');
+        $this->post(route('products.bulk'), ['ids' => $ids, 'action' => 'stock', 'stock_location_id' => $loc, 'stock_mode' => 'set', 'stock_value' => -1])->assertSessionHasErrors('stock_value');
+        $this->post(route('products.bulk'), ['ids' => $ids, 'action' => 'stock', 'stock_location_id' => $loc, 'stock_mode' => 'add'])->assertSessionHasErrors('stock_value');
+        $this->get(route('products'))->assertOk()->assertSee('<option value="stock">', false)->assertSee('name="stock_mode"', false);
+    }
 }

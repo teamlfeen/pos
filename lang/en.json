@@ -22896,5 +22896,13 @@
     "اسم الخط (اختياري)": "Font name (optional)",
     "الصيغ: woff2 (الأخف) أو woff أو ttf أو otf، حتى 3 ميغابايت. ارفع خطًا تملك ترخيص استخدامه على الويب.": "Formats: woff2 (lightest), woff, ttf or otf, up to 3 MB. Upload a font you are licensed to use on the web.",
     "ملف الخط غير صالح. الصيغ المقبولة: woff2، woff، ttf، otf.": "The font file is not valid. Accepted formats: woff2, woff, ttf and otf.",
-    "ارفع ملف الخط الخاص أولًا.": "Upload the custom font file first."
+    "ارفع ملف الخط الخاص أولًا.": "Upload the custom font file first.",
+    "{1} صنف واحد يظهر للعملاء «نفدت الكمية» ورصيده في موقع آخر.|{2} صنفان يظهران للعملاء «نفدت الكمية» ورصيدهما في مواقع أخرى.|[3,10] :count أصناف تظهر للعملاء «نفدت الكمية» ورصيدها في مواقع أخرى.|[11,*] :count صنفًا تظهر للعملاء «نفدت الكمية» ورصيدها في مواقع أخرى.": "{1} One item shows “Out of stock” to customers while its stock is in another location.|[2,*] :count items show “Out of stock” to customers while their stock is in other locations.",
+    "مصدر المخزون «موقع التجهيز فقط» يعرض رصيد :location وحده. انقل الكمية إليه، أو اختر «كل مواقع الفرع» أو «كل الفروع» من «تعديل».": "The “Fulfilment location only” stock source shows the stock of :location alone. Move the quantity there, or choose “All branch locations” or “All branches” from “Edit”.",
+    "تحويل مخزون": "Stock transfer",
+    "رصيد واحد للكل": "One quantity for all",
+    "إضافة أو خصم كمية": "Add or subtract a quantity",
+    "تصفير الرصيد": "Reset to zero",
+    "الرصيد لا يكون سالبًا.": "Stock cannot be negative.",
+    "يُسجَّل الفرق حركة تسوية لكل صنف كما في الجرد. «إضافة» بقيمة سالبة تخصم ولا تنزل بالرصيد عن صفر، و«تصفير» لا يحتاج إلى كمية. الخدمات والأصناف ذات المتغيرات لا تتغير.": "The difference is recorded as an adjustment movement per item, as in a stock count. “Add” with a negative value subtracts without going below zero, and “Reset to zero” needs no quantity. Services and items with variants are not changed."
 }
