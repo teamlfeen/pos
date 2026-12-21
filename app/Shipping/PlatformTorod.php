@@ -193,7 +193,7 @@ class PlatformTorod extends Torod
         $margin = (float) ($carrier->settings['margin'] ?? 0);
 
         return ['options' => array_map(fn ($r) => [
-            'id' => $r['id'], 'name' => $r['name'], 'logo' => $r['logo'], 'eta' => $r['eta'],
+            'id' => $r['id'], 'name' => $r['name'], 'logo' => $r['logo'] ?: (($k = BaseRates::codeFor((string) $r['name'])) ? Carriers::localLogo($k) : null), 'eta' => $r['eta'],
             'cost' => round($r['rate'] + $r['cod_fee'], 2), 'fee' => $free ? 0.0 : round(max(0, $r['rate'] + $r['cod_fee'] + $margin), 2),
         ], $rates), 'error' => $rates ? null : __('لا توجد شركة شحن تصل إلى «:city» لهذا الطلب.', ['city' => $city])];
     }

@@ -171,7 +171,7 @@ class ShippingSetupTest extends TestCase
         $opts = $q->json('couriers.'.$c->id.'.options');
         $this->assertCount(1, $opts);
         $this->assertSame(['oto:7200', 'سمسا إكسبريس', 27.0, 30.0], [$opts[0]['id'], $opts[0]['name'], (float) $opts[0]['cost'], (float) $opts[0]['fee']]);
-        $this->assertNull($opts[0]['logo']); // شعار بغير https يُهمل
+        $this->assertStringEndsWith('/images/carriers/smsa.svg', $opts[0]['logo']); // شعار بغير https يُهمل ويحل محله الشعار المحلي (TAS-3774)
         $this->assertStringNotContainsStringIgnoringCase('oto', $opts[0]['name'].$opts[0]['eta']);
         $page = $this->get(route('store.checkout', $this->store->slug))->assertOk();
         $page->assertDontSee('طرود')->assertDontSee('شحن لفين');

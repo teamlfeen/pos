@@ -31,7 +31,7 @@ final class BaseRates
         return null;
     }
 
-    /** شعار كل شركة من قائمة حساب المنصة لدى طرود، ثم من آخر تحديث للأسعار: [code => url] */
+    /** شعار كل شركة من قائمة حساب المنصة لدى طرود، ثم من آخر تحديث للأسعار، ثم الشعار المحلي: [code => url] */
     public static function logos(): array
     {
         $logos = [];
@@ -44,6 +44,9 @@ final class BaseRates
             if ($r['logo'] ?? null) {
                 $logos[$code] ??= $r['logo'];
             }
+        }
+        foreach (array_keys(Carriers::MATCH) as $code) {
+            ($local = Carriers::localLogo($code)) && $logos[$code] ??= $local;
         }
 
         return $logos;

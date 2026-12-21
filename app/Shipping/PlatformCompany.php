@@ -42,7 +42,7 @@ class PlatformCompany extends Carrier
         $fee = ($carrier->settings['pricing'] ?? 'live') === 'fixed' ? $carrier->rateFor($subtotal, $weight)
             : ($free ? 0.0 : round(max(0, $best['cost'] + (float) ($carrier->settings['margin'] ?? 0)), 2));
 
-        return ['options' => [['id' => $best['id'], 'name' => $carrier->publicName(), 'logo' => $best['logo'], 'eta' => $carrier->eta ?: $best['eta'], 'cost' => $best['cost'], 'fee' => $fee]], 'error' => null];
+        return ['options' => [['id' => $best['id'], 'name' => $carrier->publicName(), 'logo' => $best['logo'] ?: Carriers::localLogo($carrier->code), 'eta' => $carrier->eta ?: $best['eta'], 'cost' => $best['cost'], 'fee' => $fee]], 'error' => null];
     }
 
     /** الأرخص للشركة بين المزودين المفعّلين: [id = مزود:خيار، cost، eta، logo] أو null */

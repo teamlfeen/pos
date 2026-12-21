@@ -225,7 +225,7 @@ class PlatformShippingTest extends TestCase
         $this->assertSame(['برق', 'ناقل إكسبرس'], array_column($opts, 'name'));
         $this->assertEquals([26, 27], array_column($opts, 'fee'));
         $this->assertEquals([21, 22], array_column($opts, 'cost'));
-        $this->assertNull($opts[1]['logo']);
+        $this->assertStringEndsWith('/images/carriers/naqel.svg', $opts[1]['logo']); // بلا شعار من المزود: الشعار المحلي (TAS-3774)
         $this->assertStringStartsWith('https://', $opts[0]['logo']);
         Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/courier/partners/list') && (int) $r['customer_city_id'] === 14 && $r['payment'] === 'COD'
             && $r['warehouse'] === 'WH-PLAT' && (int) $r['weight'] === 1 && (int) $r['order_total'] === 100 && $r->header('Authorization')[0] === 'Bearer tok-p');

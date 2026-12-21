@@ -136,4 +136,10 @@ final class Carriers
     {
         return self::LIST[$code][0] ?? $code;
     }
+
+    /** الشعار المحلي الثابت للشركة (TAS-3774): بديل حين لا يرسل المزود شعارها */
+    public static function localLogo(string $code): ?string
+    {
+        return preg_match('/^[a-z]+$/', $code) && is_file(public_path("images/carriers/{$code}.svg")) ? asset("images/carriers/{$code}.svg") : null;
+    }
 }
