@@ -58,7 +58,9 @@ class ProductLog extends Model
         if (! $ready && ! ($ready = \Illuminate\Support\Facades\Schema::hasTable('product_logs'))) {
             return;
         }
-        self::query()->create(['establishment_id' => $p->establishment_id, 'product_id' => $p->id, 'user_id' => auth()->id(),
+        // في لوحة المنصة (حارس platform) المستخدم أدمن لا مستخدم منشأة، فلا يُنسب إليه
+        $user = auth()->user();
+        self::query()->create(['establishment_id' => $p->establishment_id, 'product_id' => $p->id, 'user_id' => $user instanceof User ? $user->id : null,
             'action' => $action, 'changes' => $changes, 'note' => $note !== null ? mb_substr($note, 0, 190) : null]);
     }
 
