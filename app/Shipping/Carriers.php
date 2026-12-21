@@ -24,6 +24,24 @@ final class Carriers
         'dhl' => ['دي إتش إل', Manual::class, [], 'https://www.dhl.com/sa-ar/home/tracking.html?tracking-id={awb}'],
         'imile' => ['آي مايل', Manual::class, [], null],
         'redbox' => ['ريد بوكس', Manual::class, [], null],
+        // بقية الشركات في حساب المنصة لدى طرود (طلب حسن 21/12): كلها في قائمة واحدة بأسعارها الأساسية
+        'delex' => ['ديليكس', Manual::class, [], null],
+        'drb' => ['درب', Manual::class, [], null],
+        'yamamah' => ['اليمامة', Manual::class, [], null],
+        'premium' => ['الشحن المميز', Manual::class, [], null],
+        'gulfpalm' => ['نخلة الخليج', Manual::class, [], null],
+        'roadlink' => ['رودلينك', Manual::class, [], null],
+        'karva' => ['كارفا', Manual::class, [], null],
+        'sama' => ['سما للخدمات اللوجستية', Manual::class, [], null],
+        'edex' => ['إيديكس إكسبريس', Manual::class, [], null],
+        'safwa' => ['صفوة الولاء', Manual::class, [], null],
+        'marsal' => ['مرسال', Manual::class, [], null],
+        'td' => ['تي دي لوجستكس', Manual::class, [], null],
+        'judhur' => ['جذور الإتقان', Manual::class, [], null],
+        'fastlo' => ['فاستلو', Manual::class, [], null],
+        'prolo' => ['برولو', Manual::class, [], null],
+        'massuul' => ['مسؤول', Manual::class, [], null],
+        'alkhaled' => ['الخالد للنقل', Manual::class, [], null],
         // ربط سابق (قبل TAS-3388) يبقى يعمل ولا يُضاف جديدًا: المنصات الوسيطة لا تظهر شركاتٍ للتاجر ولا للعميل
         PlatformTorod::CODE => ['كل شركات الشحن المتاحة', PlatformTorod::class, [], null],
         'torod' => ['شركات شحن متعددة بحسابك', Torod::class, ['client_id' => 'معرّف العميل (Client ID)', 'client_secret' => 'المفتاح السري (Client Secret)'], null],
@@ -43,6 +61,10 @@ final class Carriers
         'smsa' => ['smsa', 'سمسا'], 'aramex' => ['aramex', 'ارامكس'], 'spl' => ['spl', 'saudipost', 'سبل', 'البريدالسعودي'],
         'jt' => ['j&t', 'jtexpress', 'jandt', 'جياندتي', 'جيانتي'], 'naqel' => ['naqel', 'ناقل'], 'barq' => ['barq', 'برق'], 'thabit' => ['thabit', 'ثابت'],
         'ajex' => ['ajex', 'اجكس'], 'aymakan' => ['aymakan', 'ايمكان', 'ايمكان'], 'dhl' => ['dhl', 'ديتشال', 'ديإتشإل'], 'imile' => ['imile', 'ايمايل'], 'redbox' => ['redbox', 'ريدبوكس'],
+        'delex' => ['delex', 'ديليكس'], 'drb' => ['drb', 'درب'], 'yamamah' => ['yamamah', 'اليمامه'], 'premium' => ['premiumshipping', 'الشحنالمميز'],
+        'gulfpalm' => ['gulfpalm', 'نخلهالخليج'], 'roadlink' => ['roadlink', 'رودلينك'], 'karva' => ['karva', 'كارفا'], 'sama' => ['samalogistics', 'سمااللوجستيه'],
+        'edex' => ['edexexpress', 'ايديكس'], 'safwa' => ['safwatalwala', 'صفوهالولاء'], 'marsal' => ['marsal', 'مرسال'], 'td' => ['tdlogistics', 'تيدي'],
+        'judhur' => ['judhur', 'جذورالاتقان'], 'fastlo' => ['fastlo', 'فاستلو'], 'prolo' => ['prolo', 'برولو'], 'massuul' => ['massuul', 'مسؤول'], 'alkhaled' => ['alkhaled', 'الخالد'],
     ];
 
     /** المزودون الوسطاء بحساب المنصة: يعملون خلف الكواليس، ويُختار الأرخص منهم لكل شحنة */

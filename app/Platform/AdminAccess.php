@@ -64,6 +64,7 @@ class AdminAccess
         'admin.stores.lfeen.' => 'store_payments',
         'admin.stores.payment-env' => 'store_payments',
         'admin.shipping.' => 'integrations',
+        'admin.shipments.' => 'integrations',
         'admin.sms.' => 'integrations',
         'admin.maps.' => 'integrations',
         'admin.nafath.' => 'integrations',

@@ -78,7 +78,7 @@ class ShippingSectionTest extends TestCase
         $pc = PlatformCarrier::where('code', 'smsa')->firstOrFail();
         $this->assertTrue($pc->is_active);
         $this->assertSame([20.0, 26.0, 29.0], [$pc->costFor(1.5), $pc->costFor(4), $pc->costFor(4.2)]);
-        $this->get(route('admin.shipping.edit'))->assertSee('متاحة للتجار')->assertSee('8.00');
+        $this->get(route('admin.shipping.edit'))->assertSee('متاحة للتجار')->assertSee('20.00')->assertSee('28.00');
         $this->assertSame(['smsa'], PlatformCarrier::catalog()->pluck('code')->all());
     }
 

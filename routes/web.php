@@ -428,6 +428,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::put('/sms', [Admin\SmsSettingsController::class, 'update'])->name('sms.update');
         Route::post('/sms/test', [Admin\SmsSettingsController::class, 'test'])->middleware('throttle:5,1')->name('sms.test');
         Route::put('/sms/countries', [Admin\SmsSettingsController::class, 'countries'])->name('sms.countries');
+        // سجل الشحنات في لوحة التحكم (طلب حسن 21/12)
+        Route::get('/shipments', [Admin\ShipmentsController::class, 'index'])->name('shipments.index');
         // شحن لفين عبر حساب طرود للمنصة (TAS-2858)
         Route::get('/shipping', [Admin\ShippingSettingsController::class, 'edit'])->name('shipping.edit');
         Route::put('/shipping', [Admin\ShippingSettingsController::class, 'update'])->name('shipping.update');
@@ -437,6 +439,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/shipping/oto/check', [Admin\ShippingSettingsController::class, 'otoCheck'])->middleware('throttle:10,1')->name('shipping.oto-check');
         Route::post('/shipping/carriers/{carrier}/toggle', [Admin\ShippingSettingsController::class, 'toggle'])->wherePublicId('carrier')->name('shipping.toggle');
         // شركات الشحن وأسعارها للتجار (TAS-3723)
+        Route::post('/shipping/rates', [Admin\ShippingSettingsController::class, 'rates'])->middleware('throttle:6,1')->name('shipping.rates');
         Route::put('/shipping/catalog/{code}', [Admin\ShippingSettingsController::class, 'catalog'])->whereIn('code', array_keys(\App\Shipping\Carriers::MATCH))->name('shipping.catalog');
         // حجز الكمية لطلبات المتاجر (TAS-2879)
         Route::get('/store-settings', [Admin\StoreSettingsController::class, 'edit'])->name('store-settings.edit');

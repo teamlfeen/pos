@@ -117,6 +117,44 @@ class PlatformShippingTest extends TestCase
         $this->assertNotEmpty(PlatformTorod::settings()['client_secret']);
     }
 
+    /** الأسعار الأساسية (طلب حسن 21/12): سعر كل شركة في حساب المنصة لشحنة مرجعية، بشعارها، وعليه تضع المنصة سعرها */
+    public function test_platform_admin_fetches_base_rates_and_prices_each_carrier_in_one_list(): void
+    {
+        $admin = PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
+        $this->actingAs($admin, 'platform')->post(route('admin.shipping.rates'), ['from' => 'الرياض', 'to' => 'جدة'])->assertSessionHas('error'); // بلا حساب مزود
+        config(['platform.support_phone' => '0500000001']);
+        $this->platformKeys();
+        $ok = fn (array $data = []) => Http::response(['status' => true, 'code' => 200, 'message' => 'ok', 'data' => $data]);
+        $row = fn ($id, $title, $ar, $rate) => ['id' => $id, 'title' => $title, 'title_arabic' => $ar, 'carrier_logo' => 'https://demo.stage.torod.co/webshome/CarrierLogo/'.$title.'.png', 'approximate_delivery_time_arabic' => 'يومان', 'rate' => $rate, 'cod_fee' => 0, 'is_own' => 0];
+        $this->fakeTorod([
+            '*/courier/partners/list' => fn (HttpRequest $r) => $ok([$row(1, 'SMSA', 'سمسا', (int) $r['weight'] === 1 ? 18 : 21), $row(18, 'Najiz', 'ناجز إكسبرس', 15)]),
+            '*/get-all/courier/partners' => $ok([$row(1, 'SMSA', 'سمسا', 0), $row(18, 'Najiz', 'ناجز إكسبرس', 0)]),
+        ]);
+        $this->post(route('admin.shipping.check'))->assertSessionHas('status');
+
+        $this->post(route('admin.shipping.rates'), ['from' => 'الرياض', 'to' => 'جدة'])->assertSessionHas('status', fn ($s) => str_contains($s, '1 شركة'));
+        $rates = \App\Shipping\BaseRates::get();
+        $this->assertSame(['الرياض', 'جدة'], [$rates['from'], $rates['to']]);
+        $this->assertEquals(['cost' => 18, 'per_kg' => 3, 'provider' => 'torod'], array_intersect_key($rates['rows']['smsa'], array_flip(['cost', 'per_kg', 'provider'])));
+        $this->assertArrayNotHasKey('najiz', $rates['rows']);
+        // العنوان المرجعي يُسجَّل مرة واحدة باسم المنصة وجوال دعمها، والأسعار مدفوعة مسبقًا بوزن 1 ثم 2 كجم
+        Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/create/address') && str_starts_with($r['warehouse'], 'lfref') && $r['phone_number'] === '966500000001');
+        Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/courier/partners/list') && $r['warehouse'] === 'WH-PLAT' && $r['payment'] === 'Prepaid' && (int) $r['weight'] === 2);
+        $this->post(route('admin.shipping.rates'), ['from' => 'الرياض', 'to' => 'جدة'])->assertSessionHas('status');
+        $this->assertSame(1, collect(Http::recorded())->filter(fn ($p) => str_ends_with($p[0]->url(), '/create/address'))->count());
+
+        // قائمة واحدة: الشعار والسعر الأساسي في صف الشركة، ولا بطاقات مكررة، والشركة غير المعروفة في ملاحظة
+        $page = $this->get(route('admin.shipping.edit'))->assertOk()->assertDontSee('data-platform-partners', false)->assertSee('من الرياض إلى جدة');
+        $page->assertSee('CarrierLogo/SMSA.png', false)->assertSee('data-unknown-partners', false)->assertSee('ناجز إكسبرس');
+        $this->assertMatchesRegularExpression('/data-catalog-row="smsa".*?data-base-rate>\s*<bdi>18\.00<\/bdi>.*?3\.00/su', $page->getContent());
+
+        // سعرنا 20 على أساس 18: ربح المنصة 2، وسعر أقل من الأساسي يظهر بالأحمر
+        $this->put(route('admin.shipping.catalog', 'smsa'), ['cost' => 20, 'price' => 28, 'base_weight' => 1, 'is_active' => 1])->assertSessionHasNoErrors();
+        $this->assertMatchesRegularExpression('/data-catalog-row="smsa".*?data-platform-margin><bdi[^>]*>2\.00/su', $this->get(route('admin.shipping.edit'))->getContent());
+        $this->put(route('admin.shipping.catalog', 'smsa'), ['cost' => 16, 'price' => 28, 'base_weight' => 1, 'is_active' => 1]);
+        $this->assertMatchesRegularExpression('/data-catalog-row="smsa".*?data-platform-margin><bdi class="text-rose-600[^>]*>-2\.00/su', $this->get(route('admin.shipping.edit'))->getContent());
+    }
+
     public function test_store_enables_sabeel_shipping_with_one_click_and_no_keys(): void
     {
         // قبل مفاتيح المنصة: لا عرض. و«شحن لفين» لا يُضاف جديدًا (TAS-3388): المتجر يضيف الشركة الفعلية عبر حساب المنصة
@@ -226,6 +264,15 @@ class PlatformShippingTest extends TestCase
         $this->assertEquals(-22, $e->amount);
         $this->assertEquals(-22, StorePayments::balances($this->owner->establishment_id)['available']);
 
+        // سجل الشحنات في لوحة التحكم (طلب حسن 21/12): الشحنة بمتجرها وشركتها وما خُصم من محفظته وتكلفتها لدى المزود
+        $admin = PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
+        $this->actingAs($admin, 'platform')->get(route('admin.shipments.index'))->assertOk()->assertSee('data-shipment="'.$order->public_id.'"', false)
+            ->assertSee($order->number)->assertSee('متجر الشحن')->assertSee('TR-5501')->assertSee('22.00')->assertSee('عبر حساب المنصة')->assertSee('بانتظار الاستلام');
+        $this->get(route('admin.shipments.index', ['stage' => 'delivered']))->assertOk()->assertDontSee('data-shipment="'.$order->public_id.'"', false);
+        $this->get(route('admin.shipments.index', ['q' => 'TR-5501', 'via' => 'platform']))->assertSee('data-shipment="'.$order->public_id.'"', false);
+        $this->get(route('admin.shipments.index', ['via' => 'own']))->assertDontSee('data-shipment="'.$order->public_id.'"', false);
+        $this->actingAs($this->owner);
+
         // إلغاء الشحنة قبل الاستلام يرد التكلفة مرة واحدة، والشحن من جديد بالشركة نفسها يخصمها مرة أخرى
         $this->post(route('online-orders.action', [$order, 'cancel-shipment']))->assertSessionHasNoErrors();
         $this->assertEquals(0, StorePayments::balances($this->owner->establishment_id)['available']);
@@ -236,8 +283,8 @@ class PlatformShippingTest extends TestCase
         $this->assertEquals(0, StorePayments::balances($this->owner->establishment_id)['available']);
         $this->assertSame(2, StoreWalletEntry::where('online_order_id', $order->id)->where('kind', 'ship_void')->count());
 
-        $admin = PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
-        $this->actingAs($admin, 'platform')->get(route('admin.shipping.edit'))->assertOk()->assertSee('تكلفة شحنة')->assertSee($order->number)->assertSee('متجر الشحن');
+        // صفحة الإعداد لا تكرر السجل: رابط إليه فقط
+        $this->actingAs($admin, 'platform')->get(route('admin.shipping.edit'))->assertOk()->assertDontSee('data-platform-shipments', false)->assertSee(route('admin.shipments.index'))->assertSee('متجر الشحن');
     }
 
     public function test_platform_webhook_updates_orders_of_stores_using_sabeel_shipping(): void

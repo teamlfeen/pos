@@ -122,10 +122,17 @@ class PlatformOto extends Carrier
      */
     public function rates(Branch $from, string $city, float $weight, float $total, bool $cod): array
     {
-        $origin = self::city($from->sellerAddress()['city'] ?? null);
-        if ($origin === '') {
+        if (self::city($from->sellerAddress()['city'] ?? null) === '') {
             throw new ShippingException(__('أكمل مدينة الفرع «:name» ليكون عنوان الاستلام لدى شركة الشحن.', ['name' => $from->name]));
         }
+
+        return $this->ratesBetween((string) $from->sellerAddress()['city'], $city, $weight, $total, $cod);
+    }
+
+    /** الأسعار بين مدينتين (OTO لا تحتاج عنوان استلام مسجّلًا للتسعير) */
+    public function ratesBetween(string $from, string $city, float $weight, float $total, bool $cod): array
+    {
+        $origin = self::city($from);
         $rows = $this->call('post', 'checkOTODeliveryFee', [
             'originCity' => $origin, 'destinationCity' => self::city($city), 'weight' => max(0.1, round($weight, 2)),
             'totalDue' => $cod ? round($total, 2) : 0, 'currency' => 'SAR',

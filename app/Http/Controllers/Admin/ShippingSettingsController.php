@@ -7,6 +7,7 @@ use App\Models\PlatformCarrier;
 use App\Models\PlatformSetting;
 use App\Models\ShippingCarrier;
 use App\Models\StoreWalletEntry;
+use App\Shipping\BaseRates;
 use App\Shipping\Carriers;
 use App\Shipping\PlatformOto;
 use App\Shipping\PlatformTorod;
@@ -34,6 +35,7 @@ class ShippingSettingsController extends Controller
         $s = PlatformTorod::settings();
         $month = now()->startOfMonth();
         $kinds = ['shipping', 'ship_void'];
+        $base = BaseRates::get()['rows'] ?? [];
 
         return view('admin.shipping', [
             'settings' => $s, 'enabled' => PlatformTorod::enabled(), 'hasKeys' => filled($s['client_id'] ?? null) && filled($s['client_secret'] ?? null),
@@ -43,14 +45,16 @@ class ShippingSettingsController extends Controller
                 ->filter(fn ($c) => in_array($c->code, Carriers::LEGACY, true) || $c->viaPlatform())->sortByDesc(fn ($c) => $c->code !== 'torod')->values(),
             'oto' => PlatformOto::settings(), 'otoOn' => PlatformOto::enabled(),
             // شركات الشحن للتجار وأسعارها (TAS-3723)، وعدد المنشآت التي فعّلت كلًّا منها
-            'catalog' => PlatformCarrier::board(),
+            // المفعّلة أولًا بترتيبها، ثم ما له سعر أساسي من الأرخص، ثم البقية
+            'catalog' => PlatformCarrier::board()->sortBy(fn ($c) => [! $c->is_active, $c->is_active ? 0 : ! isset($base[$c->code]), $c->is_active ? 0 : ($base[$c->code]['cost'] ?? 0)])->values(),
+            // الأسعار الأساسية من حساب المنصة لدى المزودين وشعارات الشركات (طلب حسن 21/12)
+            'rates' => BaseRates::get(), 'logos' => BaseRates::logos(), 'unknown' => BaseRates::unknownPartners(),
             'usage' => ShippingCarrier::where('is_active', true)->get(['code', 'establishment_id', 'settings'])->filter->fromCatalog()->groupBy('code')->map(fn ($g) => $g->unique('establishment_id')->count()),
             'own' => PlatformTorod::ownAllowed(),
             'month' => [
                 'count' => StoreWalletEntry::where('kind', 'shipping')->where('created_at', '>=', $month)->count(),
                 'cost' => round(-(float) StoreWalletEntry::whereIn('kind', $kinds)->where('created_at', '>=', $month)->sum('amount'), 2),
             ],
-            'entries' => StoreWalletEntry::whereIn('kind', $kinds)->with('order:id,public_id,number,online_store_id,carrier_name,awb', 'order.store:id,name')->latest('id')->limit(30)->get(),
         ]);
     }
 
@@ -121,6 +125,23 @@ class ShippingSettingsController extends Controller
 
         return back()->with('status', $on ? __('حُفظت :name: متاحة للتجار بسعر منصة :cost وسعر بيع مقترح :price.', ['name' => $name, 'cost' => number_format((float) $data['cost'], 2), 'price' => number_format((float) $data['price'], 2)])
             : __('حُفظت :name موقوفة: لا تظهر للتجار ولا لعملائهم.', ['name' => $name]));
+    }
+
+    /** الأسعار الأساسية لكل الشركات من حساب المنصة لدى المزودين، لشحنة مرجعية بين مدينتين */
+    public function rates(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['from' => ['required', 'string', 'max:60'], 'to' => ['required', 'string', 'max:60']], [], ['from' => __('من مدينة'), 'to' => __('إلى مدينة')]);
+        if (! Carriers::providers()) {
+            return back()->with('error', __('فعّل حساب طرود أو OTO للمنصة أولًا لتُجلب الأسعار منه.'));
+        }
+        ['rows' => $rows, 'errors' => $errors] = BaseRates::refresh(trim($data['from']), trim($data['to']));
+        if (! $rows) {
+            return back()->with('error', $errors ? implode(' ', array_unique($errors)) : __('لم يُرجع المزود أسعارًا لهذا المسار — جرّب مدينتين أخريين.'));
+        }
+
+        $back = back()->with('status', __('حُدّثت الأسعار الأساسية لـ :n شركة (من :from إلى :to).', ['n' => count($rows), 'from' => $data['from'], 'to' => $data['to']]));
+
+        return $errors ? $back->with('warning', implode(' ', array_unique($errors))) : $back;
     }
 
     /** OTO مزودًا ثانيًا بحساب المنصة (TAS-3388): المفتاح مشفّر، والفارغ يُبقي المحفوظ، وتغيير الحساب أو البيئة ينسى عناوين الاستلام */

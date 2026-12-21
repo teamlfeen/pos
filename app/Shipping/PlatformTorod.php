@@ -88,6 +88,41 @@ class PlatformTorod extends Torod
         return $key === 'courier' ? 'cheapest' : parent::setting($key, $default);
     }
 
+    /**
+     * عنوان استلام مرجعي للمنصة في مدينة (الأسعار الأساسية في لوحة المنصة): يُسجَّل لدى طرود مرة لكل بيئة ومدينة،
+     * باسم المنصة وجوال دعمها (وإلا جوال أول مشرف)، ولا تُشحن منه طلبات.
+     */
+    public static function referenceWarehouse(string $city): string
+    {
+        $env = (self::settings()['test_mode'] ?? true) ? 'test' : 'live';
+        $slug = substr(md5(self::normalize($city)), 0, 10);
+        if ($code = self::settings()['ref_warehouses'][$env][$slug] ?? null) {
+            return $code;
+        }
+        $phone = self::phone(config('platform.support_phone') ?: \App\Models\PlatformAdmin::whereNotNull('phone')->where('phone', '!=', '')->orderBy('id')->value('phone'));
+        if ($phone === '') {
+            throw new ShippingException(__('أضف رقم جوال لحسابك في المنصة (أو جوال دعم المنصة) ليكون رقم التواصل في العنوان المرجعي لدى طرود.'));
+        }
+        $me = self::platform();
+        $code = 'lfref'.$slug;
+        $body = ['warehouse_name' => mb_substr(\App\Support\Brand::name().' — '.__('عنوان مرجعي للأسعار').' — '.$city, 0, 90), 'warehouse' => $code,
+            'contact_name' => \App\Support\Brand::name(), 'phone_number' => $phone,
+            'email' => (string) (config('platform.support_email') ?: 'orders@'.(parse_url((string) config('app.url'), PHP_URL_HOST) ?: 'example.com')),
+            'type' => 'address', 'locate_address' => $city.'، السعودية'];
+        try {
+            $code = (string) ($me->call('post', 'create/address', $body)['data']['warehouse'] ?? $code);
+        } catch (ShippingException $e) {
+            if (! collect($me->call('get', 'address/list')['data'] ?? [])->contains('warehouse', $code)) {
+                throw $e; // مسجّل من قبل: يُستعمل رمزه نفسه
+            }
+        }
+        $s = self::settings();
+        $s['ref_warehouses'][$env][$slug] = $code;
+        PlatformSetting::put('torod', $s);
+
+        return $code;
+    }
+
     /** فحص المنصة: تُحفظ قائمة الشركات في إعدادها لتظهر للمشرف وللمتاجر */
     public function check(): array
     {

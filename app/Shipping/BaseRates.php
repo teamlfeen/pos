@@ -1,0 +1,103 @@
+<?php
+
+namespace App\Shipping;
+
+use App\Models\PlatformSetting;
+use Illuminate\Http\Client\ConnectionException;
+
+/**
+ * الأسعار الأساسية لشركات الشحن في لوحة المنصة (طلب حسن 21/12): سعر كل شركة الفعلي في حساب المنصة لدى المزودين،
+ * لشحنة مرجعية مدفوعة مسبقًا (الوزن الأساسي 1 كجم، وكيلو زائد من فرق سعر 2 كجم) بين مدينتين يختارهما المشرف.
+ * الأرخص بين المزودين لكل شركة، ويُحفظ في PlatformSetting «shipping_rates» حتى التحديث التالي، وعليه تضع المنصة سعرها.
+ */
+final class BaseRates
+{
+    public const KEY = 'shipping_rates';
+
+    public static function get(): array
+    {
+        return PlatformSetting::get(self::KEY);
+    }
+
+    /** الشركة في قائمتنا لاسم المزود، أو null */
+    public static function codeFor(string $name): ?string
+    {
+        foreach (array_keys(Carriers::MATCH) as $code) {
+            if (Carriers::matches($code, $name)) {
+                return $code;
+            }
+        }
+
+        return null;
+    }
+
+    /** شعار كل شركة من قائمة حساب المنصة لدى طرود، ثم من آخر تحديث للأسعار: [code => url] */
+    public static function logos(): array
+    {
+        $logos = [];
+        foreach (PlatformTorod::settings()['partners'] ?? [] as $p) {
+            if (($p['logo'] ?? null) && ($code = self::codeFor($p['name'].' '.($p['name_ar'] ?? '')))) {
+                $logos[$code] ??= $p['logo'];
+            }
+        }
+        foreach (self::get()['rows'] ?? [] as $code => $r) {
+            if ($r['logo'] ?? null) {
+                $logos[$code] ??= $r['logo'];
+            }
+        }
+
+        return $logos;
+    }
+
+    /** شركات في حساب المنصة ليست في قائمتنا بعد (تظهر للمشرف ليطلب إضافتها) */
+    public static function unknownPartners(): array
+    {
+        return collect(PlatformTorod::settings()['partners'] ?? [])
+            ->reject(fn ($p) => self::codeFor($p['name'].' '.($p['name_ar'] ?? '')))
+            ->map(fn ($p) => ($p['name_ar'] ?? '') ?: $p['name'])->values()->all();
+    }
+
+    /**
+     * يجلب الأسعار من كل مزود مفعّل ويحفظها.
+     *
+     * @return array{rows: array<string, array{cost:float, per_kg:float, eta:?string, logo:?string, provider:string}>, errors: array<string, string>}
+     */
+    public static function refresh(string $from, string $to): array
+    {
+        $rows = $errors = [];
+        foreach (Carriers::providers() as $name => $cls) {
+            try {
+                if ($name === 'torod') {
+                    $wh = PlatformTorod::referenceWarehouse($from);
+                    $p = PlatformTorod::platform();
+                    [$one, $two] = [$p->ratesFrom($wh, $to, 1, 100, false), $p->ratesFrom($wh, $to, 2, 100, false)];
+                } else {
+                    $p = $cls::platform();
+                    [$one, $two] = [$p->ratesBetween($from, $to, 1, 100, false), $p->ratesBetween($from, $to, 2, 100, false)];
+                }
+            } catch (ShippingException|ConnectionException $e) {
+                $errors[$name] = $e instanceof ShippingException ? $e->getMessage() : __('تعذّر الاتصال بالمزود — حاول بعد قليل.');
+
+                continue;
+            }
+            $two = collect($two)->keyBy('id');
+            foreach ($one as $r) {
+                $code = self::codeFor(($r['key'] ?? '').' '.$r['name']);
+                if (! $code) {
+                    continue;
+                }
+                $cost = round($r['rate'] + $r['cod_fee'], 2);
+                $next = $two[$r['id']] ?? null;
+                if (! isset($rows[$code]) || $cost < $rows[$code]['cost']) {
+                    $rows[$code] = ['cost' => $cost, 'per_kg' => $next ? max(0, round($next['rate'] - $r['rate'], 2)) : 0.0,
+                        'eta' => $r['eta'] ?? null, 'logo' => $r['logo'] ?? null, 'provider' => $name];
+                }
+            }
+        }
+        if ($rows || ! $errors) {
+            PlatformSetting::put(self::KEY, ['from' => $from, 'to' => $to, 'checked_at' => now()->toIso8601String(), 'rows' => $rows]);
+        }
+
+        return ['rows' => $rows, 'errors' => $errors];
+    }
+}

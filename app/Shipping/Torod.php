@@ -74,7 +74,7 @@ class Torod extends Carrier
     }
 
     /** نداء بالرمز؛ عند 401 يُجدَّد الرمز مرة واحدة */
-    private function call(string $method, string $path, array $data = [], bool $retry = true): array
+    protected function call(string $method, string $path, array $data = [], bool $retry = true): array
     {
         $http = Http::withToken($this->token())->acceptJson()->timeout(30);
         $url = $this->base().'/'.ltrim($path, '/');
@@ -160,7 +160,7 @@ class Torod extends Carrier
         return null;
     }
 
-    private static function phone(?string $p): string
+    protected static function phone(?string $p): string
     {
         $d = preg_replace('/\D/', '', (string) $p);
 
@@ -288,9 +288,17 @@ class Torod extends Carrier
      */
     public function rates(Branch $from, string $city, float $weight, float $total, bool $cod): array
     {
+        $this->cityId($city) ?? throw new ShippingException(__('لا يصل الشحن إلى «:city» — تأكد من المدينة في العنوان.', ['city' => $city]));
+
+        return $this->ratesFrom($this->warehouseFor($from), $city, $weight, $total, $cod);
+    }
+
+    /** الأسعار من عنوان استلام مسجّل لدى طرود (فرع متجر، أو العنوان المرجعي للمنصة في الأسعار الأساسية) */
+    public function ratesFrom(string $warehouse, string $city, float $weight, float $total, bool $cod): array
+    {
         $cityId = $this->cityId($city) ?? throw new ShippingException(__('لا يصل الشحن إلى «:city» — تأكد من المدينة في العنوان.', ['city' => $city]));
         $rows = $this->call('post', 'courier/partners/list', [
-            'warehouse' => $this->warehouseFor($from), 'customer_city_id' => $cityId, 'payment' => $cod ? 'COD' : 'Prepaid',
+            'warehouse' => $warehouse, 'customer_city_id' => $cityId, 'payment' => $cod ? 'COD' : 'Prepaid',
             'weight' => max(1, (int) ceil($weight)), 'order_total' => (int) ceil($total), 'no_of_box' => 1,
             'type' => ucfirst($this->setting('type', 'normal')), 'filter_by' => 'cheapest', 'is_insurance' => 0,
         ])['data'] ?? [];
