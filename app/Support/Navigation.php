@@ -199,6 +199,7 @@ class Navigation
             ],
             'المخزون' => [
                 ['products', 'الأصناف والمخزون', 'M20 7l-8-4-8 4m16 0v10l-8 4m8-14l-8 4m0 10L4 17V7m8 14V11', true],
+                ['products.library', 'مكتبة المنتجات', 'M4 19.5V5a2 2 0 012-2h3v18H6a2 2 0 01-2-1.5zM9 3h4v18H9zM14.5 4.2l3.8-1 3.6 16.6-3.8 1z', $u->can('stock') && \Illuminate\Support\Facades\Cache::remember('product-libraries-on', 600, fn () => \App\Models\ProductLibrary::query()->where('is_active', true)->exists())],
                 ['stock-counts.index', 'جرد المخزون', 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4', $u->can('stock-count')],
                 ['transfers.index', 'تحويل المخزون', 'M7 7h13l-3-3M17 17H4l3 3', $transfers && $u->can('stock-transfer')],
                 ['stock-orders.index', 'التعبئة والإنتاج والإتلاف', 'M4 7l8-4 8 4-8 4zM4 7v10l8 4 8-4V7M12 11v10', $u->can('stock-orders')],

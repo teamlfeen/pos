@@ -274,7 +274,7 @@
                 })();
             </script>
         @endif
-        <div class="mt-6">{{ $page->onEachSide(1)->links() }}</div>
+        <div class="mt-6">{{ $page->onEachSide(1)->links('pagination::tailwind') }}</div>
     @endif
     @if ($listing['view_toggle'] && $page->isNotEmpty())
         {{-- اختيار الزائر محفوظ لكل متجر، ويُطبق قبل الرسم حتى لا يومض العرض الافتراضي --}}

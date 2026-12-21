@@ -32,7 +32,7 @@
                     </a>
                 @endforeach
             </div>
-            <div class="mt-3">{{ $conversations->links() }}</div>
+            <div class="mt-3">{{ $conversations->links('pagination::tailwind') }}</div>
         @endif
     </x-store.account>
 

@@ -3,18 +3,43 @@
 namespace App\Http\Controllers;
 
 use App\Models\ProductLibrary as Library;
+use App\Models\Product;
 use App\Models\ProductLibraryItem;
 use App\Services\ProductLibrary;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /** مكتبة المنتجات الجاهزة من جهة التاجر (TAS-2978): التفعيل، والبحث، وإضافة صنف منها إلى حسابه */
 class ProductLibraryController extends Controller
 {
     public function __construct(private ProductLibrary $library) {}
+
+    /**
+     * صفحة المكتبة المستقلة (طلب حسن 21/12 #28): اختيار مكتبة النشاط أو تغييرها، وتصفح أصنافها أو البحث فيها، وإضافة أي صنف
+     * بسعره المقترح أو بسعر التاجر. الأصناف الموجودة عند التاجر بالاسم نفسه لا تُعرض.
+     */
+    public function index(Request $request): View
+    {
+        abort_unless($request->user()->can('stock'), 403);
+        $est = $request->user()->establishment;
+        $libraries = $this->library->available($est)->filter(fn ($l) => $l->items_count > 0)->values();
+        $chosen = $libraries->firstWhere('enabled', true);
+        $q = trim((string) $request->query('q'));
+        $items = null;
+        if ($chosen) {
+            $items = $q !== ''
+                ? $this->library->search($est, $q, 48)
+                : ProductLibraryItem::query()->where('product_library_id', $chosen->id)->where('is_valid', true)
+                    ->whereNotIn('name', Product::query()->where('establishment_id', $est->id)->select('name'))
+                    ->orderByDesc('adopted')->orderByDesc('price')->orderBy('name')->paginate(24)->withQueryString();
+        }
+
+        return view('products.library', ['libraries' => $libraries, 'chosen' => $chosen, 'items' => $items, 'q' => $q]);
+    }
 
     public function search(Request $request): JsonResponse
     {

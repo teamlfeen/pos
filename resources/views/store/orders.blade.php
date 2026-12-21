@@ -184,7 +184,7 @@
                     </article>
                 @endforeach
             </div>
-            <div class="mt-6">{{ $orders->links() }}</div>
+            <div class="mt-6">{{ $orders->links('pagination::tailwind') }}</div>
         @endif
     </section>
     </x-store.account>

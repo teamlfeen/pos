@@ -168,7 +168,6 @@ class ProductController extends Controller
             'taxRates' => TaxRate::where('establishment_id', $est->id)->where('is_active', true)->orderByDesc('is_default')->orderBy('category')->get(),
             'search' => $search,
             // مكتبة المنتجات (TAS-2978): المكتبات المتاحة، ونتائج البحث فيها بعد أصناف المتجر
-            'libraries' => $request->user()->can('stock') ? app(ProductLibrary::class)->available($est)->filter(fn ($l) => $l->items_count > 0)->values() : collect(),
             'libraryHits' => $request->user()->can('stock') && $search !== '' ? app(ProductLibrary::class)->search($est, $search, 12) : collect(),
             'agents' => WarrantyAgent::where('establishment_id', $est->id)->where('is_active', true)->orderBy('name')->get(['id', 'public_id', 'name', 'brand']),
             // المطعم (بلا نشاط تجزئة فعّال): الصنف الجديد «يُحضَّر عند البيع» افتراضيًا

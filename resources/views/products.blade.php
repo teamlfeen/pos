@@ -187,7 +187,7 @@
             @endfragment
         </table>
         @fragment('pager')<div id="listPager" class="px-5 py-3 empty:hidden">{{ $products->links() }}</div>@endfragment
-        {{-- مكتبة المنتجات (TAS-2978): نتائجها عند البحث، وبطاقة تفعيل مكتبة النشاط بلا بحث --}}
+        {{-- مكتبة المنتجات (TAS-2978): نتائجها عند البحث فقط، واختيار المكتبة وتصفحها في صفحتها (products.library) --}}
         @fragment('library')
         <div id="listExtra" class="empty:hidden">@if ($libraryHits->isNotEmpty())
             <section class="border-t border-slate-200 px-5 py-4 dark:border-slate-800" data-library-hits>
@@ -208,39 +208,6 @@
                             <button class="btn btn-primary shrink-0 !px-3 !py-1.5 text-sm">{{ __('إضافة') }}</button>
                         </form>
                     @endforeach
-                </div>
-            </section>
-        @elseif ($search === '' && $libraries->isNotEmpty() && ($libraries->contains('enabled', true) || $libraries->contains('suggested', true)))
-            <section class="flex flex-wrap items-center gap-3 border-t border-slate-200 px-5 py-4 dark:border-slate-800" data-library-card>
-                <svg class="size-6 shrink-0 text-slate-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 19.5V5a2 2 0 012-2h3v18H6a2 2 0 01-2-1.5zM9 3h4v18H9zM14.5 4.2l3.8-1 3.6 16.6-3.8 1z"/></svg>
-                <div class="min-w-0 flex-1 basis-60">
-                    <h2 class="font-bold">{{ __('مكتبة المنتجات الجاهزة') }}</h2>
-                    <p class="text-sm text-slate-500">{{ __('أصناف جاهزة بأسمائها وتصنيفاتها وأحجامها وأسعار مقترحة من السوق. اختر مكتبة نشاطك، ثم ابحث عن أي منتج هنا أو في نقطة البيع ليُضاف إلى أصنافك فورًا.') }}</p>
-                </div>
-                <div class="flex flex-wrap gap-2">
-                    {{-- مكتبة واحدة فقط (TAS-3697): المختارة وحدها مع «تغيير»، وقبل الاختيار مكتبات النشاط --}}
-                    @php $chosenLib = $libraries->firstWhere('enabled', true); @endphp
-                    @foreach ($chosenLib ? [$chosenLib] : $libraries->filter(fn ($l) => $l->suggested) as $lib)
-                        <form method="POST" action="{{ route('products.library.toggle', $lib) }}" class="flex items-center gap-2 rounded-full border border-slate-200 py-1 pe-1 ps-3 text-sm dark:border-slate-700">
-                            @csrf <input type="hidden" name="on" value="{{ $lib->enabled ? 0 : 1 }}">
-                            <span>{{ $lib->label() }} <span class="text-xs text-slate-500">({{ trans_choice('{1} صنف واحد|{2} صنفان|[3,10] :count أصناف|[11,*] :count صنفًا', $lib->items_count, ['count' => $lib->items_count]) }})</span></span>
-                            <button @class(['btn !rounded-full !px-3 !py-1 text-xs', 'btn-primary' => ! $lib->enabled, 'btn-ghost' => $lib->enabled])>{{ $lib->enabled ? __('مفعّلة · إيقاف') : __('اختيار') }}</button>
-                        </form>
-                    @endforeach
-                    @if ($chosenLib && $libraries->count() > 1)
-                        <details class="group open:basis-full" data-library-change>
-                            <summary class="btn btn-ghost !rounded-full !px-3 !py-1 text-xs">{{ __('تغيير المكتبة') }}</summary>
-                            <div class="mt-2 flex flex-wrap gap-2">
-                                @foreach ($libraries->reject(fn ($l) => $l->id === $chosenLib->id) as $lib)
-                                    <form method="POST" action="{{ route('products.library.toggle', $lib) }}" class="flex items-center gap-2 rounded-full border border-slate-200 py-1 pe-1 ps-3 text-sm dark:border-slate-700">
-                                        @csrf <input type="hidden" name="on" value="1">
-                                        <span>{{ $lib->label() }} <span class="text-xs text-slate-500">({{ trans_choice('{1} صنف واحد|{2} صنفان|[3,10] :count أصناف|[11,*] :count صنفًا', $lib->items_count, ['count' => $lib->items_count]) }})</span></span>
-                                        <button class="btn btn-primary !rounded-full !px-3 !py-1 text-xs">{{ __('اختيار') }}</button>
-                                    </form>
-                                @endforeach
-                            </div>
-                        </details>
-                    @endif
                 </div>
             </section>
         @endif</div>

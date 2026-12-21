@@ -145,7 +145,11 @@ class ProductLibraryTest extends TestCase
     public function test_products_page_and_onboarding_show_library(): void
     {
         $this->actingAs($this->owner)->get(route('products', ['q' => 'شامبو']))->assertOk()->assertSee('data-library-hits', false)->assertSee('بانتين شامبو العناية اليومية 400 مل');
-        $this->get(route('products'))->assertOk()->assertSee('data-library-card', false)->assertSee(__('مفعّلة · إيقاف'));
+        // اختيار المكتبة وتصفحها في صفحتها المستقلة لا في صفحة الأصناف (طلب حسن 21/12)
+        $this->get(route('products'))->assertOk()->assertDontSee('data-library-card', false)->assertSee(route('products.library'), false);
+        $this->get(route('products.library'))->assertOk()->assertSee('data-library-card', false)->assertSee(__('مفعّلة · إيقاف'))
+            ->assertSee('data-library-item', false)->assertSee('data-pager', false);
+        $this->get(route('products.library', ['q' => 'شامبو']))->assertOk()->assertSee('بانتين شامبو العناية اليومية 400 مل');
         $this->withHeader('X-Live', '1')->get(route('products', ['q' => 'شامبو']))->assertOk()->assertSee('listExtra', false);
         $this->flushHeaders();
 
@@ -172,7 +176,8 @@ class ProductLibraryTest extends TestCase
         $page = $this->get(route('onboarding', 'products'))->assertOk()->assertSee('data-library-change', false)->assertSee(__('تغيير المكتبة'))->getContent();
         $this->assertSame(1, substr_count($page, __('المختارة')));
         $this->assertSame(1, substr_count($page, 'name="on" value="0"'));
-        $this->get(route('products'))->assertOk()->assertSee(__('تغيير المكتبة'))->assertSee(__('مفعّلة · إيقاف'));
+        $lib = $this->get(route('products.library'))->assertOk()->assertSee(__('تغيير إليها'))->assertSee(__('مفعّلة · إيقاف'))->getContent();
+        $this->assertSame(1, substr_count($lib, 'name="on" value="0"'));
 
         // بلا مكتبة مختارة: كل المكتبات بزر «اختيار هذه المكتبة» ولا «تغيير»
         $this->post(route('products.library.toggle', $cafe), ['on' => 0]);

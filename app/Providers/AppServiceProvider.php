@@ -28,6 +28,8 @@ class AppServiceProvider extends ServiceProvider
     {
         // الروابط المولَّدة على نطاق منصة (لوحة المنصة، المتجر…) لصفحة لا يخدمها تُبنى بنطاق غرضها (BUG-3857)
         \Illuminate\Support\Facades\URL::formatHostUsing(\App\Http\Middleware\PlatformHosts::linkRoot(...));
+        // ترقيم الصفحات بأزرار مستديرة بالأبيض والأسود في اللوحة ولوحة المنصة (طلب حسن 21/12)، والمتجر يبقى على ترقيمه بألوان قالبه
+        \Illuminate\Pagination\Paginator::defaultView('pagination.lfeen');
 
         // حساب التجربة (TAS-3182): إشعارات مستخدميه تبقى داخل النظام، ولا يخرج منها بريد ولا رسالة
         \Illuminate\Support\Facades\Event::listen(\Illuminate\Notifications\Events\NotificationSending::class,

@@ -1046,6 +1046,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/products/relation-options', [ProductController::class, 'relationOptions'])->name('products.relation-options');
     Route::get('/products/{product}/relations', [ProductController::class, 'relations'])->name('products.relations');
     Route::post('/products', [ProductController::class, 'store'])->name('products.store');
+    // مكتبة المنتجات الجاهزة في صفحة مستقلة (طلب حسن 21/12 #28)
+    Route::get('/library', [ProductLibraryController::class, 'index'])->name('products.library');
     Route::get('/library/search', [ProductLibraryController::class, 'search'])->middleware('throttle:120,1')->name('products.library.search');
     Route::post('/library/items/{item}', [ProductLibraryController::class, 'adopt'])->middleware('throttle:60,1')->name('products.library.adopt');
     Route::post('/library/{library}/toggle', [ProductLibraryController::class, 'toggle'])->name('products.library.toggle');

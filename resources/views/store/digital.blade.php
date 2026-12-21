@@ -28,7 +28,7 @@
     @elseif ($deliveries->isNotEmpty())
         <div>
             @include('digital._items', ['rows' => $deliveries, 'inline' => false])
-            <div class="mt-6">{{ $deliveries->links() }}</div>
+            <div class="mt-6">{{ $deliveries->links('pagination::tailwind') }}</div>
         </div>
     @endif
     </x-store.account>
