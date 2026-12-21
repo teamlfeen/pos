@@ -131,6 +131,36 @@ class StoreAccountController extends Controller
         return redirect(StoreDomain::route('store.orders', $store->slug).'#profile')->with('status', __('حُفظت بياناتك.'));
     }
 
+    /** إزالة جهاز من أجهزة الحساب الموحّد (TAS-3761) */
+    public function endDevice(string $slug, string $device): RedirectResponse
+    {
+        $store = $this->store($slug);
+        $account = $this->deviceAccount($store);
+        $name = \App\Services\CustomerDevices::end($account, $device);
+
+        return redirect(StoreDomain::route('store.orders', $store->slug).'#profile')
+            ->with('status', $name ? __('أُزيل الجهاز :device، وسيُطلب منه تسجيل الدخول من جديد.', ['device' => $name]) : __('هذا الجهاز لم يعد مسجّلًا.'));
+    }
+
+    /** الخروج من كل الأجهزة الأخرى، ويبقى هذا الجهاز (TAS-3761) */
+    public function endOtherDevices(string $slug): RedirectResponse
+    {
+        $store = $this->store($slug);
+        $n = \App\Services\CustomerDevices::endOthers($this->deviceAccount($store));
+
+        return redirect(StoreDomain::route('store.orders', $store->slug).'#profile')
+            ->with('status', $n ? __('سجّلنا الخروج من أجهزتك الأخرى.') : __('لا أجهزة أخرى مسجّلة.'));
+    }
+
+    private function deviceAccount(OnlineStore $store): CustomerAccount
+    {
+        abort_if(StoreCustomers::sandbox($store), 403);
+        $account = CustomerAccounts::current();
+        abort_unless($account, 403);
+
+        return $account;
+    }
+
     /** تحويل نقاط الإحالة: رصيد شراء فوري أو طلب سحب يعتمده المتجر (TAS-2974) */
     public function cashout(Request $request, string $slug, ReferralCashouts $service): RedirectResponse
     {

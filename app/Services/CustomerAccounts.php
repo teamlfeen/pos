@@ -23,7 +23,6 @@ class CustomerAccounts
 
     public const TOKEN_TTL = 120;
 
-    private static array $memo = [];
 
     public static function current(): ?CustomerAccount
     {
@@ -32,7 +31,19 @@ class CustomerAccounts
             return null;
         }
 
-        return self::$memo[$id] ??= CustomerAccount::find($id);
+        // مرة لكل طلب (خصائص الطلب لا متغير ثابت، فيُعاد الفحص في كل طلب حتى داخل الاختبارات)
+        $memo = request()->attributes;
+        if (! $memo->has(self::SESSION)) {
+            $account = CustomerAccount::find($id);
+            // جهاز أُزيل من جهاز آخر (TAS-3761): يخرج الحساب من هذه الجلسة
+            if ($account && ! CustomerDevices::check($account)) {
+                self::logout();
+                $account = null;
+            }
+            $memo->set(self::SESSION, $account);
+        }
+
+        return $memo->get(self::SESSION);
     }
 
     public static function byPhone(string $phone): ?CustomerAccount
@@ -49,14 +60,17 @@ class CustomerAccounts
     {
         session()->put(self::SESSION, $account->id);
         session()->regenerate();
+        CustomerDevices::register($account);
         $account->forceFill(['last_login_at' => now()])->save();
-        self::$memo[$account->id] = $account;
+        request()->attributes->set(self::SESSION, $account);
     }
 
     /** الخروج من الحساب على هذا النطاق، ومعه جلسات المتاجر القديمة (قبل الحساب الموحّد) */
     public static function logout(): void
     {
+        CustomerDevices::forget();
         session()->forget([self::SESSION, 'store_customer']);
+        request()->attributes->remove(self::SESSION);
         session()->regenerateToken();
     }
 

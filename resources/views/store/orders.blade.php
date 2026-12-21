@@ -17,18 +17,108 @@
         </div>
     </section>
 
-    {{-- بياناتي: الاسم والبريد، والجوال ثابت لأنه هوية الدخول --}}
-    <section id="profile" class="card hidden" data-panel>
-        @php $acct = \App\Services\StoreCustomers::sandbox($store) ? null : \App\Services\CustomerAccounts::current(); @endphp
-        <h2 class="font-bold">{{ __('بياناتي') }}</h2>
-        @if ($acct)<p class="mt-1 text-xs text-slate-500">{{ __('بياناتك في حساب :brand الموحّد، وتتحدث في كل المتاجر.', ['brand' => \App\Services\CustomerAccounts::brand()]) }} <a class="underline" href="{{ \App\Services\CustomerAccounts::platformUrl('customer.account') }}">{{ __('حسابي في :brand', ['brand' => \App\Services\CustomerAccounts::brand()]) }}</a></p>@endif
-        <form method="post" action="{{ \App\Support\StoreDomain::route('store.profile', $store->slug) }}" class="mt-4 grid gap-4 sm:grid-cols-3">@csrf
-            <div><label class="label" for="pf-name">{{ __('الاسم') }}</label><input id="pf-name" name="name" class="input" required minlength="2" maxlength="120" value="{{ old('name', $customer->name) }}">@error('name')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror</div>
+    {{-- بياناتي (TAS-3761): بطاقات على نمط سلة — الملف، والإحالة، والأمان (الأجهزة والخروج من كلها)، والتفضيلات. الجوال ثابت لأنه هوية الدخول --}}
+    <section id="profile" class="hidden space-y-5" data-panel data-customer-profile>
+        @php
+            $acct = \App\Services\StoreCustomers::sandbox($store) ? null : \App\Services\CustomerAccounts::current();
+            $devices = $acct ? \App\Services\CustomerDevices::list($acct) : [];
+            $row = 'flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4';
+            $ib = 'grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200';
+            $sv = fn ($d) => '<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'.$d.'</svg>';
+            $btn = 'btn btn-ghost border border-slate-300 !py-1.5 text-sm dark:border-slate-700';
+            $themeToggle = ($store->designed()['style']['mode'] ?? null) === 'toggle';
+            $otherLang = app()->getLocale() === 'ar' ? 'en' : 'ar';
+        @endphp
+        <div class="card flex flex-wrap items-center gap-4" data-profile-head>
+            <span class="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-brand-600 text-xl font-bold text-on-brand" aria-hidden="true">{{ mb_substr(trim($customer->name), 0, 1) }}</span>
+            <div class="min-w-0 flex-1 basis-40">
+                <div class="text-lg font-bold">{{ $customer->name }}</div>
+                <div class="mt-0.5 flex flex-wrap gap-x-4 text-sm text-slate-500"><bdi dir="ltr">{{ $customer->phone }}</bdi>@if ($e = $acct?->email ?? $customer->email)<bdi dir="ltr">{{ $e }}</bdi>@endif</div>
+            </div>
+            <button type="button" class="{{ $btn }}" onclick="document.getElementById('profileDlg').showModal()" data-profile-edit>{{ __('تعديل البيانات') }}</button>
+        </div>
+        @if ($acct)<p class="-mt-3 px-1 text-xs text-slate-500">{{ __('بياناتك في حساب :brand الموحّد، وتتحدث في كل المتاجر.', ['brand' => \App\Services\CustomerAccounts::brand()]) }} <a class="underline" href="{{ \App\Services\CustomerAccounts::platformUrl('customer.account') }}">{{ __('حسابي في :brand', ['brand' => \App\Services\CustomerAccounts::brand()]) }}</a></p>@endif
+
+        {{-- برنامج الإحالة بنسخ الرمز والرابط وتحويل النقاط، في بطاقة مستقلة (لا يظهر إن لم يفعّله المتجر) --}}
+        @if (\App\Services\Referrals::on($store->establishment))
+            <div class="card [&>[data-referral]]:mt-0 [&>[data-referral]]:border-0 [&>[data-referral]]:pt-0">@include('partials.referral-share', ['party' => $customer, 'flat' => true, 'store' => $store])</div>
+        @endif
+
+        @if ($acct)
+            <div>
+                <h2 class="mb-2 px-1 text-sm font-semibold text-slate-500">{{ __('أمان الحساب') }}</h2>
+                <div class="card divide-y divide-slate-100 !p-0 dark:divide-slate-800" data-customer-security>
+                    <details class="group" data-customer-devices>
+                        <summary class="{{ $row }} cursor-pointer list-none hover:bg-slate-50 dark:hover:bg-slate-800/40 [&::-webkit-details-marker]:hidden">
+                            <span class="{{ $ib }}">{!! $sv('<rect x="3" y="5" width="18" height="11" rx="1"/><path d="M8 20h8M12 16v4"/>') !!}</span>
+                            <span class="min-w-0 flex-1 basis-40"><span class="block font-semibold">{{ __('الأجهزة المسجّلة') }}</span><span class="mt-0.5 block text-sm text-slate-500">{{ __('الأجهزة التي دخلت منها حسابك، ويمكنك إزالة أي جهاز منها.') }}</span></span>
+                            <span class="badge">{{ count($devices) }}</span>
+                            <svg class="h-5 w-5 shrink-0 text-slate-400 transition group-open:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+                        </summary>
+                        <ul class="divide-y divide-slate-100 border-t border-slate-100 px-5 dark:divide-slate-800 dark:border-slate-800">
+                            @foreach ($devices as $d)
+                                <li class="flex items-center gap-3 py-3" data-customer-device="{{ $d['current'] ? 'current' : 'other' }}">
+                                    <div class="min-w-0 flex-1">
+                                        <div class="text-sm font-medium">{{ $d['device'] }}</div>
+                                        <div class="text-xs text-slate-500"><bdi dir="ltr">{{ $d['host'] }}</bdi> · {{ $d['at']->gt(now()->subMinutes(5)) ? __('الآن') : $d['at']->diffForHumans() }}</div>
+                                    </div>
+                                    @if ($d['current'])
+                                        <span class="badge badge-good">{{ __('هذا الجهاز') }}</span>
+                                    @else
+                                        <form method="post" action="{{ \App\Support\StoreDomain::route('store.devices.end', [$store->slug, $d['id']]) }}" onsubmit="return confirm(@js(__('إزالة هذا الجهاز؟ سيُطلب منه تسجيل الدخول من جديد.')))">@csrf
+                                            <button class="btn btn-ghost !px-2 !py-1 text-xs text-rose-600">{{ __('إزالة') }}</button></form>
+                                    @endif
+                                </li>
+                            @endforeach
+                        </ul>
+                    </details>
+                    <div class="{{ $row }}" data-customer-logout-all>
+                        <span class="{{ $ib }}">{!! $sv('<path d="M15 4h3a2 2 0 012 2v12a2 2 0 01-2 2h-3M10 17l5-5-5-5M15 12H3"/>') !!}</span>
+                        <span class="min-w-0 flex-1 basis-40"><span class="block font-semibold">{{ __('تسجيل الخروج من جميع الأجهزة') }}</span><span class="mt-0.5 block text-sm text-slate-500">{{ __('يُسجَّل خروجك من كل أجهزتك الأخرى، ويبقى هذا الجهاز.') }}</span></span>
+                        <form method="post" action="{{ \App\Support\StoreDomain::route('store.devices.end-others', $store->slug) }}" onsubmit="return confirm(@js(__('تسجيل الخروج من كل أجهزتك الأخرى؟')))">@csrf
+                            <button class="{{ $btn }} text-rose-600">{{ __('تسجيل الخروج') }}</button></form>
+                    </div>
+                </div>
+            </div>
+        @endif
+
+        <div>
+            <h2 class="mb-2 px-1 text-sm font-semibold text-slate-500">{{ __('التفضيلات') }}</h2>
+            <div class="card divide-y divide-slate-100 !p-0 dark:divide-slate-800" data-customer-prefs>
+                <div class="{{ $row }}">
+                    <span class="{{ $ib }}">{!! $sv('<path d="M4 5h8M8 3v2m2 0c-.6 3.6-2.8 6.6-6 8.5M6.5 9c1 1.8 2.6 3.3 4.5 4.3M12.5 21l4-9 4 9m-6.8-3h5.6"/>') !!}</span>
+                    <span class="min-w-0 flex-1 basis-40"><span class="block font-semibold">{{ __('اللغة') }}</span><span class="mt-0.5 block text-sm text-slate-500">{{ __('لغة المتجر على هذا الجهاز.') }}</span></span>
+                    <div class="flex gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800" data-customer-lang>
+                        @foreach (['ar' => 'العربية', 'en' => 'English'] as $l => $name)
+                            <a href="{{ request()->fullUrlWithQuery(['lang' => $l]) }}#profile" lang="{{ $l }}" @class(['rounded-lg px-3 py-1 text-sm', 'bg-white font-semibold shadow-sm dark:bg-slate-900' => app()->getLocale() === $l, 'text-slate-500' => app()->getLocale() !== $l]) @if (app()->getLocale() === $l) aria-current="true" @endif>{{ $name }}</a>
+                        @endforeach
+                    </div>
+                </div>
+                @if ($themeToggle)
+                    <div class="{{ $row }}">
+                        <span class="{{ $ib }}">{!! $sv('<path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/>') !!}</span>
+                        <span class="min-w-0 flex-1 basis-40"><span class="block font-semibold">{{ __('الوضع الداكن') }}</span><span class="mt-0.5 block text-sm text-slate-500">{{ __('ألوان داكنة مريحة في الإضاءة الخافتة.') }}</span></span>
+                        <button type="button" role="switch" aria-label="{{ __('الوضع الداكن') }}" class="relative h-6 w-11 shrink-0 rounded-full bg-slate-300 transition dark:bg-brand-600" data-customer-theme
+                                onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'; this.setAttribute('aria-checked', localStorage.theme === 'dark')">
+                            <span class="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all start-0.5 dark:start-[1.375rem]"></span>
+                        </button>
+                        <script>document.querySelector('[data-customer-theme]')?.setAttribute('aria-checked', document.documentElement.classList.contains('dark'));</script>
+                    </div>
+                @endif
+            </div>
+        </div>
+
+        <dialog id="profileDlg" aria-labelledby="profileDlgTitle" class="m-auto w-[min(32rem,calc(100%-1.5rem))] overflow-hidden rounded-2xl bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-black/50 dark:bg-slate-900 dark:text-slate-100" @if ($errors->has('name') || $errors->has('email')) data-open @endif>
+            <div class="flex items-center justify-between border-b border-slate-100 px-5 py-3 dark:border-slate-800"><h2 id="profileDlgTitle" class="font-bold">{{ __('تعديل البيانات') }}</h2>
+                <button type="button" class="icon-btn" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
+        <form method="post" action="{{ \App\Support\StoreDomain::route('store.profile', $store->slug) }}" class="grid gap-4 p-5 sm:grid-cols-2">@csrf
+            <div class="sm:col-span-2"><label class="label" for="pf-name">{{ __('الاسم') }}</label><input id="pf-name" name="name" class="input" required minlength="2" maxlength="120" value="{{ old('name', $customer->name) }}">@error('name')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror</div>
             <div><label class="label" for="pf-email">{{ __('البريد الإلكتروني') }} <span class="font-normal text-slate-400">({{ __('اختياري') }})</span></label><input id="pf-email" name="email" type="email" class="input" dir="ltr" maxlength="190" value="{{ old('email', $acct?->email ?? $customer->email) }}">@error('email')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror</div>
             <div><label class="label" for="pf-phone">{{ __('رقم الجوال') }}</label><input id="pf-phone" class="input bg-slate-50 dark:bg-slate-800" dir="ltr" value="{{ $customer->phone }}" disabled></div>
-            <div class="sm:col-span-3"><button class="btn btn-primary">{{ __('حفظ البيانات') }}</button></div>
+            <div class="flex justify-end gap-2 sm:col-span-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('إلغاء') }}</button><button class="btn btn-primary">{{ __('حفظ البيانات') }}</button></div>
         </form>
-        @include('partials.referral-share', ['party' => $customer, 'flat' => true, 'store' => $store])
+        </dialog>
+        <script>document.querySelector('#profileDlg[data-open]')?.showModal();</script>
     </section>
 
     <section id="orders" data-panel>

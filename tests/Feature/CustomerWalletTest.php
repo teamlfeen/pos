@@ -123,7 +123,6 @@ class CustomerWalletTest extends TestCase
         $this->assertSame([300, 15.0, true, 1, 120], [$lf['points'], $lf['value'], $lf['can_redeem'], $lf['stores'], $lf['expiring']['points']]);
         $this->assertSame($this->a->title(), $lf['history'][0]['store']); // اسم المتجر الظاهر لا الاسم القانوني
         $this->assertSame(['lfeen_points', 15.0], [$wallet['rewards'][0]['type'], $wallet['rewards'][0]['amount']]);
-        (new \ReflectionProperty(\App\Services\CustomerAccounts::class, 'memo'))->setValue(null, []); // الحساب محفوظ في ذاكرة ثابتة بين طلبات الاختبار
         $this->get(route('customer.account'))->assertOk()->assertSee('data-lfeen-card', false)->assertSee('نقاط لفين تكفي للاستبدال')->assertSee('+300')->assertSee('data-lfeen-expiring', false);
 
         // تحت الحد: البطاقة بلا مكافأة

@@ -843,6 +843,9 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
         Route::post('/login/switch', [StoreAccountController::class, 'switchAccount'])->name('login.switch');
         Route::get('/sso', [StoreAccountController::class, 'sso'])->middleware('throttle:30,1,store-sso')->name('sso');
         Route::post('/profile', [StoreAccountController::class, 'profile'])->middleware('throttle:10,1')->name('profile');
+        // أجهزة الحساب (TAS-3761): إزالة جهاز، والخروج من كل الأجهزة الأخرى
+        Route::post('/devices/others/end', [StoreAccountController::class, 'endOtherDevices'])->middleware('throttle:10,1')->name('devices.end-others');
+        Route::post('/devices/{device}/end', [StoreAccountController::class, 'endDevice'])->where('device', '[A-Za-z0-9]{20}')->middleware('throttle:20,1')->name('devices.end');
         // تحويل نقاط الإحالة إلى رصيد شراء أو طلب سحب (TAS-2974)
         Route::post('/cashout', [StoreAccountController::class, 'cashout'])->middleware('throttle:10,1')->name('cashout');
         Route::post('/cashout/{cashout}/cancel', [StoreAccountController::class, 'cancelCashout'])->where('cashout', '[A-Za-z0-9]{20}')->middleware('throttle:10,1')->name('cashout.cancel');

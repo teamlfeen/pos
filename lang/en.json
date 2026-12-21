@@ -22622,5 +22622,10 @@
     "إزالة هذا الجهاز؟ سيُطلب منه تسجيل الدخول من جديد.": "Remove this device? It will have to sign in again.",
     "أُزيل الجهاز :device، وسيُطلب منه تسجيل الدخول من جديد.": "Removed :device. It will have to sign in again.",
     "هذا الجهاز لم يعد مسجّلًا.": "This device is no longer signed in.",
-    "إزالة جهاز": "Device removed"
+    "إزالة جهاز": "Device removed",
+    "الأجهزة التي دخلت منها حسابك، ويمكنك إزالة أي جهاز منها.": "Devices you signed in from. You can remove any of them.",
+    "يُسجَّل خروجك من كل أجهزتك الأخرى، ويبقى هذا الجهاز.": "You'll be signed out of all your other devices. This device stays signed in.",
+    "تسجيل الخروج من كل أجهزتك الأخرى؟": "Sign out of all your other devices?",
+    "لغة المتجر على هذا الجهاز.": "Store language on this device.",
+    "لا أجهزة أخرى مسجّلة.": "No other devices are signed in."
 }
