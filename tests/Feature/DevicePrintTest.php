@@ -66,6 +66,15 @@ class DevicePrintTest extends TestCase
         $this->assertStringContainsString('window.print = function () {};', $html);
         $this->assertStringContainsString('data:image/', $html); // رمز QR للزكاة صورة داخل الصفحة
         $this->assertStringNotContainsString('نسخة — إعادة طباعة', $html);
+        $this->assertStringNotContainsString('data-promo', $html);
+
+        // الرمز الترويجي وباركود الفاتورة من قالب التاجر يصلان إيصال التطبيق (TAS-3701)
+        $s = $this->owner->establishment->settings ?? [];
+        $s['invoice']['standard']['58'] = ['promo_target' => 'menu', 'promo_text' => 'منيو الفرع', 'show_barcode' => true];
+        $this->owner->establishment->forceFill(['settings' => $s])->save();
+        $html = $this->openAsDevice($data['print']['url'])->assertOk()->getContent();
+        $this->assertStringContainsString('منيو الفرع', $html);
+        $this->assertStringContainsString('alt="'.$invoice->number.'"', $html);
 
         // الرابط موقّع: تغيير المستخدم أو النوع يُرفض
         $other = User::where('establishment_id', '!=', $this->owner->establishment_id)->first() ?? User::factory()->create();

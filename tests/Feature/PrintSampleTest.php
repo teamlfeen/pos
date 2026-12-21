@@ -76,7 +76,7 @@ class PrintSampleTest extends TestCase
         // الحراري: ترتيب ناقص يكمَّل، ومفتاح غير معروف يُهمل، والرمز الإلزامي لا يُخفى
         $o = \App\Support\PrintTemplates::normalize(['order' => 'totals,nope,items', 'hide' => 'qr,cashier,loyalty'], '80');
         $this->assertLessThan(array_search('items', $o['order']), array_search('totals', $o['order']));
-        $this->assertCount(9, $o['order']);
+        $this->assertCount(10, $o['order']);
         $this->assertEqualsCanonicalizing(['cashier', 'loyalty'], $o['hide']);
         $this->get(route('print-templates.sample', ['invoice', '80', 'preview' => ['hide' => 'cashier,payments']]))->assertOk()
             ->assertDontSee('الكاشير')->assertDontSee('نقاط الولاء')->assertSee('الإجمالي');

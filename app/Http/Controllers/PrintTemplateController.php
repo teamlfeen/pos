@@ -182,6 +182,10 @@ class PrintTemplateController extends Controller
             'banner_size' => ['nullable', Rule::in(array_keys(PrintTemplates::BANNER_SIZES))],
             'banner_frame' => ['nullable', Rule::in(array_keys(PrintTemplates::BANNER_FRAMES))],
             'banner_place' => ['nullable', Rule::in(array_keys(PrintTemplates::BANNER_PLACES))],
+            // الرمز الترويجي (TAS-3701)
+            'promo_target' => ['nullable', Rule::in(array_keys(PrintTemplates::PROMO_TARGETS))],
+            'promo_url' => ['nullable', 'required_if:promo_target,url', 'url:http,https', 'max:300'],
+            'promo_text' => ['nullable', 'string', 'max:120'],
             // ترويسة المستندات الرسمية (TAS-3230)
             'lh_form' => ['nullable', 'boolean'],
             'lh_layout' => ['nullable', Rule::in(array_keys(Letterhead::LAYOUTS))],

@@ -259,6 +259,16 @@
                         </div>
                         <p class="text-xs text-slate-500">{{ __('إذا كان الشعار في مكان اللافتة نفسه، يُطبع داخل إطارها تحت الرسالة.') }}</p>
                     </fieldset>
+                    {{-- الرمز الترويجي (TAS-3701): رمز QR بوجهة يختارها التاجر، منفصل عن رمز هيئة الزكاة --}}
+                    <fieldset data-only="thermal" data-promo class="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                        <legend class="px-1 font-bold">{{ __('الرمز الترويجي') }}</legend>
+                        <p class="text-xs text-slate-500">{{ __('رمز QR يروّج لمتجرك، منفصل عن رمز هيئة الزكاة. ترتيبه وظهوره من قائمة الأقسام.') }}</p>
+                        <div class="grid gap-2 sm:grid-cols-2">
+                            <div><label class="label">{{ __('وجهة الرمز') }}</label><select name="promo_target" class="input" onchange="this.form.querySelector('[data-promo-url]').hidden = this.value !== 'url'">@foreach (PT::PROMO_TARGETS as $v => $l)<option value="{{ $v }}">{{ __($l) }}</option>@endforeach</select></div>
+                            <div><label class="label">{{ __('النص فوق الرمز') }}</label><input name="promo_text" class="input" maxlength="120" placeholder="{{ __('مثل: امسح الرمز وانضم لبطاقة الولاء') }}"></div>
+                        </div>
+                        <div data-promo-url hidden><label class="label">{{ __('الرابط') }}</label><input name="promo_url" type="url" class="input" dir="ltr" maxlength="300" placeholder="https://"></div>
+                    </fieldset>
                     <div><label class="label">{{ __('رسالة ختامية خاصة بالقالب') }}</label><input name="closing" class="input" maxlength="300" placeholder="{{ $terms['closing'] }}"><p class="mt-1 text-xs text-slate-500">{{ __('اتركها فارغة لتُطبع الرسالة العامة.') }}</p></div>
                     @else
                     @if ($hasLh)
@@ -307,6 +317,7 @@
                 form.elements.format.disabled = !!(t && !copy);
                 if (standard) dlg.querySelector('[data-title]').textContent = @js(__('تعديل القالب القياسي')) + ' — ' + form.elements.format.selectedOptions[0].text;
                 if (TPL.invoice) tplLayout(o, f);
+                if (form.elements.promo_target) form.querySelector('[data-promo-url]').hidden = form.elements.promo_target.value !== 'url';
                 if (TPL.lh) form.querySelectorAll('input[name="lh_show[]"]').forEach((i) => { i.checked = !(o.lh_hide || []).includes(i.value); });
                 tplSync();
             }

@@ -67,9 +67,9 @@
     @if ($banner === 'top')@include('invoices.thermal.banner')
     @elseif ($terms['logo'] && $place['logo'] === 'top')<div class="c" style="margin-bottom:3px"><img class="logo" src="{{ $terms['logo'] }}" alt=""></div>@endif
     {{-- الأقسام بترتيب القالب (PrintTemplates::BLOCKS) بخط متقطع بينها، إلا العنوان مع البيانات والرمز مع الرسالة الختامية --}}
-    @php $prevBlock = null; $glued = ['title|meta', 'meta|title', 'qr|closing', 'closing|qr']; @endphp
+    @php $prevBlock = null; $glued = ['title|meta', 'meta|title', 'qr|closing', 'closing|qr']; $promoUrl = isset($tpl) ? \App\Support\PrintTemplates::promoUrl($tpl, $invoice ?? null) : null; @endphp
     @foreach ($tpl['order'] ?? \App\Support\PrintTemplates::order([], (string) $w) as $block)
-        @continue(! $on($block) || ($block === 'terms' && ! ($terms['thermal'] && $terms['terms'])))
+        @continue(! $on($block) || ($block === 'terms' && ! ($terms['thermal'] && $terms['terms'])) || ($block === 'promo' && ! $promoUrl))
         {{-- نهاية رأس الإيصال الثابت (الشعار واسم المتجر ورقمه الضريبي): تطبعه الطابعة الموصولة بالجهاز لحظة «إصدار» قبل رد الخادم (TAS-3643) --}}
         @if ($block !== 'shop' && ! isset($headEnd))<i data-print-head></i>@php $headEnd = true; @endphp@endif
         @if ($prevBlock && ! in_array($prevBlock.'|'.$block, $glued, true))<hr>@endif

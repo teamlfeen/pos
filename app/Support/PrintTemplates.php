@@ -2,8 +2,12 @@
 
 namespace App\Support;
 
+use App\Http\Controllers\CustomerJoinController;
+use App\Models\Branch;
 use App\Models\CashRegister;
 use App\Models\Establishment;
+use App\Models\Invoice;
+use App\Models\OnlineStore;
 use App\Models\PrintTemplate;
 use Illuminate\Support\Collection;
 
@@ -86,6 +90,7 @@ class PrintTemplates
             'payments' => ['طرق الدفع ونقاط الولاء', false],
             'qr' => ['رمز الاستجابة السريعة', true],
             'closing' => ['الرسالة الختامية', false],
+            'promo' => ['الرمز الترويجي', false],
             'terms' => ['الشروط والأحكام', false],
         ],
     ];
@@ -272,7 +277,8 @@ class PrintTemplates
             'footer_place' => isset(InvoiceTerms::FOOTER_PLACES[$o['footer_place'] ?? '']) ? $o['footer_place'] : array_key_first(InvoiceTerms::FOOTER_PLACES),
             'show_terms' => $bool('show_terms'),
             'show_sku' => $bool('show_sku'),
-            'show_barcode' => $bool('show_barcode'),
+            // باركود رقم الفاتورة: يختاره التاجر، ومخفي افتراضيًا في الإيصال الحراري (TAS-3701)
+            'show_barcode' => filter_var($o['show_barcode'] ?? ! self::isThermal($format), FILTER_VALIDATE_BOOL),
             'font' => isset(self::FONTS[$o['font'] ?? '']) ? $o['font'] : 'md',
             'qr_size' => isset(self::QR_SIZES[$o['qr_size'] ?? '']) ? $o['qr_size'] : 'lg',
             'closing' => mb_substr(trim((string) ($o['closing'] ?? '')), 0, 300) ?: null,
@@ -298,7 +304,38 @@ class PrintTemplates
             'banner_size' => $pick(self::BANNER_SIZES, 'banner_size'),
             'banner_frame' => $pick(self::BANNER_FRAMES, 'banner_frame'),
             'banner_place' => $pick(self::BANNER_PLACES, 'banner_place'),
+            // الرمز الترويجي (TAS-3701): الرابط الحر http/https فقط
+            'promo_target' => $thermal ? $pick(self::PROMO_TARGETS, 'promo_target') : 'none',
+            'promo_url' => $thermal && preg_match('#^https?://[^\s]+$#i', $url = trim((string) ($o['promo_url'] ?? ''))) ? mb_substr($url, 0, 300) : null,
+            'promo_text' => $thermal ? (mb_substr(trim((string) ($o['promo_text'] ?? '')), 0, 120) ?: null) : null,
         ];
+    }
+
+    /**
+     * الرمز الترويجي في الإيصال الحراري (TAS-3701): رمز QR يختاره التاجر مع نص قصير، منفصل عن رمز هيئة الزكاة.
+     * loyalty = صفحة تسجيل العميل وبطاقة الولاء لصندوق الفاتورة، وstore = المتجر الإلكتروني، وmenu = منيو فرع الفاتورة، وurl = رابط يكتبه التاجر.
+     */
+    public const PROMO_TARGETS = ['none' => 'بلا رمز', 'loyalty' => 'الانضمام لبطاقة الولاء', 'store' => 'المتجر الإلكتروني', 'menu' => 'المنيو الإلكتروني', 'url' => 'رابط آخر'];
+
+    /** النص الافتراضي تحت الرمز لكل وجهة حين يتركه التاجر فارغًا */
+    public const PROMO_HINTS = ['loyalty' => 'امسح الرمز وانضم لبطاقة الولاء', 'store' => 'امسح الرمز وتسوّق من متجرنا الإلكتروني', 'menu' => 'امسح الرمز لتصفح المنيو', 'url' => 'امسح الرمز'];
+
+    /** رابط الرمز الترويجي للفاتورة، وnull = لا يُطبع (بلا وجهة، أو وجهة غير متاحة للمنشأة) */
+    public static function promoUrl(array $tpl, ?Invoice $invoice): ?string
+    {
+        if (! $invoice) {
+            return null;
+        }
+        $est = $invoice->establishment;
+
+        return match ($tpl['promo_target'] ?? 'none') {
+            'loyalty' => ($reg = $invoice->cashRegister ?? CashRegister::whereIn('branch_id', Branch::where('establishment_id', $est?->id)->select('id'))->where('is_active', true)->orderBy('id')->first())
+                ? CustomerJoinController::url($reg) : null,
+            'store' => ($store = OnlineStore::where('establishment_id', $est?->id)->where('is_active', true)->orderBy('id')->first()) ? $store->url() : null,
+            'menu' => ($branch = $invoice->branch?->exists ? $invoice->branch : Branch::where('establishment_id', $est?->id)->where('is_active', true)->orderBy('id')->first()) ? $branch->menuUrl() : null,
+            'url' => $tpl['promo_url'] ?? null,
+            default => null,
+        };
     }
 
     /** في اللافتة نص يُطبع */

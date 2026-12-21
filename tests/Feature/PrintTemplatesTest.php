@@ -154,8 +154,9 @@ class PrintTemplatesTest extends TestCase
         $this->actingAs($this->owner)->put(route('print-templates.standard', '58'), ['logo_place' => 'bottom', 'logo_size' => 20, 'footer_place' => 'top', 'show_terms' => 0, 'show_barcode' => 0, 'font' => 'sm'])->assertSessionHasNoErrors();
         $o = PrintTemplates::standard($this->owner->establishment->fresh(), '58');
         $this->assertSame(['bottom', 20, 'top', false, false, 'sm'], [$o['logo_place'], $o['logo_size'], $o['footer_place'], $o['show_terms'], $o['show_barcode'], $o['font']]);
-        // A4 والحراري 80 كما كانا
-        $this->assertTrue(PrintTemplates::standard($this->owner->establishment->fresh(), '80')['show_barcode']);
+        // الباركود ظاهر افتراضيًا في A4، ومخفي في الحراري حتى يضيفه التاجر (TAS-3701)
+        $this->assertTrue(PrintTemplates::standard($this->owner->establishment->fresh(), 'a4')['show_barcode']);
+        $this->assertFalse(PrintTemplates::standard($this->owner->establishment->fresh(), '80')['show_barcode']);
 
         $invoice = $this->invoice();
         $html = $this->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 58]))->assertOk()->getContent();
@@ -180,5 +181,54 @@ class PrintTemplatesTest extends TestCase
         $this->post(route('print-templates.store'), ['name' => 'رمز كبير جدًا', 'format' => '80', 'qr_size' => 'xl'])->assertSessionHasNoErrors();
         $qr(80, ['tpl' => PrintTemplate::where('name', 'رمز كبير جدًا')->value('public_id')])->assertSee('width:56mm;height:56mm', false);
         $this->post(route('print-templates.store'), ['name' => 'x', 'format' => '80', 'qr_size' => 'huge'])->assertSessionHasErrors('qr_size');
+    }
+
+    public function test_receipt_barcode_is_off_by_default_and_the_merchant_adds_it(): void
+    {
+        $invoice = $this->invoice();
+        $alt = 'alt="'.$invoice->number.'"';
+        $this->assertStringNotContainsString($alt, $this->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 80]))->assertOk()->getContent());
+
+        $this->put(route('print-templates.standard', '80'), ['layout' => 1, 'show' => ['shop', 'title', 'meta', 'items', 'totals', 'payments', 'qr', 'closing', 'show_barcode']])->assertSessionHasNoErrors();
+        $this->assertStringContainsString($alt, $this->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 80]))->getContent());
+    }
+
+    public function test_receipt_promo_qr_points_where_the_merchant_chooses(): void
+    {
+        $invoice = $this->invoice();
+        $est = $invoice->establishment;
+        $print = fn (array $q = []) => $this->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 80] + $q))->assertOk()->getContent();
+        $this->assertStringNotContainsString('data-promo', $print(), 'بلا وجهة لا يُطبع شيء');
+
+        // بطاقة الولاء: صفحة تسجيل العميل لصندوق الفاتورة، بالنص الافتراضي
+        $this->put(route('print-templates.standard', '80'), ['promo_target' => 'loyalty'])->assertSessionHasNoErrors();
+        $tpl = PrintTemplates::standard($est->fresh(), '80');
+        $this->assertSame(\App\Http\Controllers\CustomerJoinController::url($invoice->cashRegister), PrintTemplates::promoUrl($tpl, $invoice));
+        $html = $print();
+        $this->assertStringContainsString('data-promo', $html);
+        $this->assertStringContainsString('امسح الرمز وانضم لبطاقة الولاء', $html);
+
+        // المنيو: رابط منيو فرع الفاتورة
+        $this->put(route('print-templates.standard', '80'), ['promo_target' => 'menu', 'promo_text' => 'منيو الفرع'])->assertSessionHasNoErrors();
+        $this->assertSame($invoice->branch->menuUrl(), PrintTemplates::promoUrl(PrintTemplates::standard($est->fresh(), '80'), $invoice));
+        $this->assertStringContainsString('منيو الفرع', $print());
+
+        // رابط حر: http/https فقط وإجباري لهذه الوجهة
+        $this->put(route('print-templates.standard', '80'), ['promo_target' => 'url'])->assertSessionHasErrors('promo_url');
+        $this->put(route('print-templates.standard', '80'), ['promo_target' => 'url', 'promo_url' => 'javascript:alert(1)'])->assertSessionHasErrors('promo_url');
+        $this->put(route('print-templates.standard', '80'), ['promo_target' => 'url', 'promo_url' => 'https://example.com/join'])->assertSessionHasNoErrors();
+        $this->assertSame('https://example.com/join', PrintTemplates::promoUrl(PrintTemplates::standard($est->fresh(), '80'), $invoice));
+
+        // المتجر الإلكتروني غير موجود: لا يُطبع رمز فارغ
+        \App\Models\OnlineStore::where('establishment_id', $est->id)->update(['is_active' => false]);
+        $this->assertNull(PrintTemplates::promoUrl(['promo_target' => 'store'], $invoice));
+
+        // إخفاء القسم من قائمة الأقسام يخفيه مع بقاء الوجهة، والمعاينة الحية تتبع النموذج
+        $this->put(route('print-templates.standard', '80'), ['layout' => 1, 'show' => ['shop', 'title', 'meta', 'items', 'totals', 'payments', 'qr', 'closing']])->assertSessionHasNoErrors();
+        $this->assertStringNotContainsString('data-promo', $print());
+        $this->assertStringContainsString('عرض خاص', $this->get(route('print-templates.sample', ['doc' => 'invoice', 'format' => '80', 'tpl' => 'standard', 'preview' => ['promo_target' => 'menu', 'promo_text' => 'عرض خاص', 'hide' => '']]))->assertOk()->getContent());
+
+        // A4 لا يحمل الرمز الترويجي
+        $this->assertSame('none', PrintTemplates::normalize(['promo_target' => 'menu'], 'a4')['promo_target']);
     }
 }
