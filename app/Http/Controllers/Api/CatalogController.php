@@ -15,6 +15,7 @@ use App\Models\ProductUnit;
 use App\Services\CategoryTree;
 use App\Services\GiftCardService;
 use App\Services\PartyAddressService;
+use App\Services\PosFavorites;
 use App\Services\PriceLists;
 use App\Services\RestaurantOrders;
 use App\Services\Tax;
@@ -48,6 +49,10 @@ class CatalogController extends Controller
             'cat_layout' => $r->cat_layout === 'top' ? 'top' : 'side',
             // تلميح ملاحظة المطبخ واقتراحاتها حسب نشاط الفرع كما في الويب (TAS-3700): للمقهى «سكر خفيف، ثلج قليل» لا «بدون بصل»
             'note_hint' => RestaurantOrders::on($r) ? Arr::only(NoteHints::forBranch($r->branch), ['kitchen', 'chips']) : null,
+            // شريط «الأكثر استخدامًا» كما في الويب (TAS-3111، TAS-3700): المثبتة بترتيب التاجر ثم الأكثر مبيعًا في فرع الصندوق
+            'favorites' => ($fav = PosFavorites::for($r->branch->establishment, (int) $r->branch_id)) + [
+                'ids' => array_slice(array_values(array_unique([...$fav['pinned'], ...$fav['top']])), 0, PosFavorites::MAX),
+            ],
         ])]);
     }
 

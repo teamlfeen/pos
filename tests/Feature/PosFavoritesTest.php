@@ -11,6 +11,7 @@ use App\Services\PosFavorites;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 /** شريط «الأكثر استخدامًا» في نقطة البيع (TAS-3111) */
@@ -101,5 +102,21 @@ class PosFavoritesTest extends TestCase
         $cashier = User::where('email', 'cashier@lfeen.test')->firstOrFail();
         $this->actingAs($cashier)->get(route('pos', ['register' => $this->register->id]))->assertOk()
             ->assertSee('id="favBox"', false)->assertDontSee('id="favDlg"', false);
+    }
+
+    public function test_the_staff_app_gets_the_bar_of_the_register_branch_pinned_first(): void
+    {
+        foreach ([$this->a, $this->a, $this->b] as $p) {
+            $this->sell($p);
+        }
+        $this->actingAs($this->owner)->putJson(route('pos-favorites.update'), ['ids' => [$this->b->id]])->assertOk();
+        Cache::flush();
+        Sanctum::actingAs($this->owner);
+
+        $row = collect($this->getJson('/api/v1/registers')->assertOk()->json('data'))->firstWhere('id', $this->register->id);
+        $this->assertSame([$this->b->id], $row['favorites']['pinned']);
+        $this->assertSame([$this->b->id, $this->a->id], array_slice($row['favorites']['ids'], 0, 2));
+        $this->assertNotContains($this->b->id, $row['favorites']['top']);
+        $this->assertLessThanOrEqual(PosFavorites::MAX, count($row['favorites']['ids']));
     }
 }
