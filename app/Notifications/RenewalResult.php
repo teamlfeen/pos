@@ -55,14 +55,16 @@ class RenewalResult extends Notification
         if ($this->kind === 'renewed') {
             $p = $this->payment;
 
-            return 'خُصم '.number_format((float) $p->amount, 2).' ريال من البطاقة المنتهية بـ '.$p->last4.'. المرجع '.$p->merchant_reference.'.';
+            return $p->method === 'wallet'
+                ? 'خُصم '.number_format((float) $p->amount, 2).' ريال من رصيد الخدمات. المرجع '.$p->merchant_reference.'.'
+                : 'خُصم '.number_format((float) $p->amount, 2).' ريال من البطاقة المنتهية بـ '.$p->last4.'. المرجع '.$p->merchant_reference.'.';
         }
         $reason = 'السبب: '.($this->error !== '' ? $this->error : 'رفض البنك العملية').'.';
         if ($this->kind === 'failed') {
             return $reason.' سنعيد المحاولة '.($this->nextAt ? 'في '.$this->nextAt->timezone($tz)->format('d/m/Y H:i') : 'لاحقًا').'، أو ادفع الآن من صفحة «الاشتراك».';
         }
 
-        return $reason.' ادفع من صفحة «الاشتراك» ببطاقة أخرى أو بالتحويل البنكي حتى لا يتوقف الدخول بعد مهلة السداد.';
+        return $reason.' اشحن رصيد الخدمات أو ادفع من صفحة «الاشتراك» ببطاقة أخرى أو بالتحويل البنكي حتى لا يتوقف الدخول بعد مهلة السداد.';
     }
 
     public function toMail(object $notifiable): MailMessage

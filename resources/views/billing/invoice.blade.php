@@ -98,8 +98,8 @@
         </tbody>
         @else
         <tbody><tr>
-            <td>{{ match ($p->purpose) { 'addon' => __('إضافة: :name', ['name' => __(\App\Support\Addons::name((string) $p->addon_key))]), 'credits' => __('شحن رصيد الرسائل (:amount ريال رصيدًا)', ['amount' => number_format((float) $p->credits, 2)]), 'service' => __('خدمة المنصة: :name', ['name' => $p->serviceOrder?->title()]), default => __('اشتراك المنصة — :plan', ['plan' => $p->plan?->name]) } }}</td>
-            <td>{{ in_array($p->purpose, ['credits', 'service'], true) ? __('مرة واحدة') : __(($p->purpose === 'addon' ? \App\Models\AddonSubscription::CYCLES : \App\Models\Subscription::CYCLES)[$p->cycle] ?? $p->cycle) }}</td>
+            <td>{{ match ($p->purpose) { 'addon' => __('إضافة: :name', ['name' => __(\App\Support\Addons::name((string) $p->addon_key))]), 'credits' => __('شحن رصيد الرسائل (:amount ريال رصيدًا)', ['amount' => number_format((float) $p->credits, 2)]), 'wallet' => __('شحن رصيد الخدمات'), 'service' => __('خدمة المنصة: :name', ['name' => $p->serviceOrder?->title()]), default => __('اشتراك المنصة — :plan', ['plan' => $p->plan?->name]) } }}</td>
+            <td>{{ in_array($p->purpose, ['credits', 'service', 'wallet'], true) ? __('مرة واحدة') : __(($p->purpose === 'addon' ? \App\Models\AddonSubscription::CYCLES : \App\Models\Subscription::CYCLES)[$p->cycle] ?? $p->cycle) }}</td>
             <td><bdi>{{ $period }}</bdi></td>
             @php $b = $p->purpose === 'subscription' && is_array($p->breakdown) && ($p->breakdown['extra_count'] ?? 0) > 0 ? $p->breakdown : null; @endphp
             <td class="num"><bdi>{{ $f($b ? $b['base'] : ($p->list_amount ?? $p->amount)) }}</bdi></td>

@@ -15,6 +15,7 @@ use App\Payments\GatewayException;
 use App\Payments\HyperPay;
 use App\Payments\LfeenPayments\Payments as LfeenPayments;
 use App\Payments\Simulator;
+use App\Platform\InsufficientBalance;
 use App\Services\MessageCredits;
 use App\Services\StorePayments;
 use App\Support\AddonFit;
@@ -31,6 +32,11 @@ use Illuminate\View\View;
 /** الدفع الإلكتروني للمالك (HyperPay): الاشتراك والإضافات المدفوعة، والتجديد التلقائي والبطاقة المحفوظة، والـ webhook */
 class BillingController extends Controller
 {
+    /** حدّا مبلغ شحن رصيد الخدمات بالبطاقة (TAS-3762) */
+    public const TOPUP_MIN = 10;
+
+    public const TOPUP_MAX = 50000;
+
     public function __construct(private HyperPay $gateway, private Billing $billing) {}
 
     /** يبدأ الدفع؛ والبطاقة البنكية من نموذج الدفع الواحد تطلب JSON بجلسة البطاقة للمتصفح (TAS-3015) */
@@ -38,8 +44,78 @@ class BillingController extends Controller
     {
         abort_unless($request->user()->isOwner(), 403);
         abort_unless($this->billing->methods() !== [], 404);
+        $checked = $this->checked($request, false);
+        if (! is_array($checked)) {
+            return $checked;
+        }
+        [$data, $est, $plan, $order] = $checked;
+        $fail = fn (string $message, int $status = 422) => $request->wantsJson() ? response()->json(['message' => $message], $status) : back()->with('error', $message);
+
+        try {
+            $credits = $data['purpose'] === 'credits';
+            $once = $credits || $order !== null || $data['purpose'] === 'wallet';
+            $payment = $this->billing->start($est, $request->user(), $data['purpose'], $data['cycle'], $data['method'], ! $once && $request->boolean('save_card'), $plan, $data['addon'] ?? null, $request->ip(),
+                $this->pack($data), $order);
+        } catch (GatewayException $e) {
+            // حد المبلغ أو رفض تابي/تمارا أو رقم جوال ناقص: رسالته كما هي (TAS-3178)
+            return in_array($e->resultCode, ['LIMIT', 'REJECTED', 'PHONE'], true)
+                ? $fail($e->getMessage())
+                : $fail(__('تعذّر بدء الدفع الآن. حاول بعد قليل أو استخدم التحويل البنكي.'), 502);
+        }
+        // عبر بوابة دفع لفين (TAS-3042) أو تابي وتمارا (TAS-3178): التحويل إلى صفحة المزود
+        if ($payment->gateway === 'lfeen' || $payment->redirect_url) {
+            // لفين: ورقتها داخل صفحتنا إن أمكن (TAS-3193)، وإلا صفحتها
+            $url = LfeenPayments::embedScript($payment) ? route('subscription.checkout', $payment) : LfeenPayments::checkoutUrl($payment);
+
+            return $request->wantsJson() ? response()->json(['redirect' => $url]) : redirect()->away($url);
+        }
+        if ($request->wantsJson()) {
+            return response()->json($this->gateway->cardSession($payment, route('subscription.result', $payment), route('subscription.checkout', $payment)));
+        }
+
+        return redirect()->route('subscription.checkout', $payment);
+    }
+
+    /** الدفع من رصيد الخدمات (TAS-3762): النموذج نفسه بزر «ادفع من الرصيد»، فيُنفّذ فورًا أو يُرفض بالنقص */
+    public function payWallet(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->isOwner(), 403);
+        $checked = $this->checked($request, true);
+        if (! is_array($checked)) {
+            return $checked;
+        }
+        [$data, $est, $plan, $order] = $checked;
+        try {
+            $payment = $this->billing->payFromWallet($est, $request->user(), $data['purpose'], $data['cycle'], $plan, $data['addon'] ?? null, $this->pack($data), $order);
+        } catch (InsufficientBalance $e) {
+            return back()->with('error', $e->getMessage());
+        } catch (GatewayException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return redirect()->route('subscription.result', $payment);
+    }
+
+    private function pack(array $data): ?array
+    {
+        return match ($data['purpose']) {
+            'credits' => $data['pack'] === 'custom' ? MessageCredits::customPack((float) $data['credit_amount']) : MessageCredits::settings()['packs'][(int) $data['pack']],
+            'wallet' => ['amount' => round((float) $data['wallet_amount'], 2)],
+            default => null,
+        };
+    }
+
+    /**
+     * تحقق طلب الدفع المشترك بين البطاقة والرصيد: [البيانات، المنشأة، الباقة، طلب الخدمة] أو رد الخطأ.
+     *
+     * @return array{0: array, 1: \App\Models\Establishment, 2: ?Plan, 3: ?ServiceOrder}|RedirectResponse|JsonResponse
+     */
+    private function checked(Request $request, bool $fromWallet): array|RedirectResponse|JsonResponse
+    {
         $data = $request->validate([
-            'purpose' => ['required', Rule::in(['subscription', 'addon', 'credits', 'service'])],
+            'purpose' => ['required', Rule::in($fromWallet ? ['subscription', 'addon', 'credits', 'service'] : ['subscription', 'addon', 'credits', 'service', 'wallet'])],
+            // شحن رصيد الخدمات (TAS-3762)
+            'wallet_amount' => ['required_if:purpose,wallet', 'nullable', 'numeric', 'min:'.self::TOPUP_MIN, 'max:'.self::TOPUP_MAX],
             'service_order' => ['required_if:purpose,service', 'nullable', 'string', 'max:30'],
             'plan_id' => ['required_if:purpose,subscription', 'nullable', Rule::exists('plans', 'id')->where('is_active', true)],
             'addon' => ['required_if:purpose,addon', 'nullable', Rule::in(array_keys(Addons::catalog()))],
@@ -47,20 +123,23 @@ class BillingController extends Controller
             // مبلغ يختاره التاجر (TAS-3143) بين حدّي المنصة
             'credit_amount' => ['required_if:pack,custom', 'nullable', 'numeric', 'min:'.MessageCredits::settings()['custom_min'], 'max:'.MessageCredits::settings()['custom_max']],
             'cycle' => ['required', Rule::in([...array_keys(Subscription::CYCLES), 'once'])],
-            'method' => ['required', Rule::in($this->billing->methods())],
+            'method' => $fromWallet ? ['nullable'] : ['required', Rule::in($this->billing->methods())],
             'save_card' => ['nullable', 'boolean'],
         ], [
+            'wallet_amount.required_if' => __('اكتب مبلغ الشحن.'),
+            'wallet_amount.min' => __('أقل مبلغ للشحن :min ريال.', ['min' => self::TOPUP_MIN]),
+            'wallet_amount.max' => __('أعلى مبلغ للشحن :max ريال.', ['max' => number_format(self::TOPUP_MAX)]),
             'method.required' => __('اختر وسيلة الدفع.'),
             'credit_amount.required_if' => __('اكتب مبلغ الشحن.'),
             'credit_amount.min' => __('أقل مبلغ للشحن :min ريال.', ['min' => MessageCredits::money(MessageCredits::settings()['custom_min'])]),
             'credit_amount.max' => __('أعلى مبلغ للشحن :max ريال.', ['max' => MessageCredits::money(MessageCredits::settings()['custom_max'])]),
-        ], ['method' => __('وسيلة الدفع'), 'cycle' => __('المدة'), 'credit_amount' => __('مبلغ الشحن')]);
+        ], ['method' => __('وسيلة الدفع'), 'cycle' => __('المدة'), 'credit_amount' => __('مبلغ الشحن'), 'wallet_amount' => __('مبلغ الشحن')]);
         $est = $request->user()->establishment;
         $plan = $data['purpose'] === 'subscription' ? Plan::query()->findOrFail($data['plan_id']) : null;
         $available = match (true) {
             // الاشتراك بالخدمات (TAS-3498) شهري أو سنوي
             $plan !== null => \App\Models\Subscription::query()->where('establishment_id', $est->id)->value('services') ? \App\Platform\ServicePricing::CYCLES : $plan->cycles(),
-            in_array($data['purpose'], ['credits', 'service'], true) => ['once'],
+            in_array($data['purpose'], ['credits', 'service', 'wallet'], true) => ['once'],
             default => Addons::cycles((string) $data['addon']),
         };
         $fail = fn (string $message, int $status = 422) => $request->wantsJson() ? response()->json(['message' => $message], $status) : back()->with('error', $message);
@@ -83,30 +162,12 @@ class BillingController extends Controller
         if ($plan && Subscription::query()->where('establishment_id', $est->id)->where('status', 'suspended')->exists()) {
             return $fail(__('تم إيقاف حساب المتجر. تواصل مع الدعم الفني.'));
         }
-
-        try {
-            $credits = $data['purpose'] === 'credits';
-            $once = $credits || $order !== null;
-            $payment = $this->billing->start($est, $request->user(), $data['purpose'], $data['cycle'], $data['method'], ! $once && $request->boolean('save_card'), $plan, $data['addon'] ?? null, $request->ip(),
-                $credits ? ($data['pack'] === 'custom' ? MessageCredits::customPack((float) $data['credit_amount']) : MessageCredits::settings()['packs'][(int) $data['pack']]) : null, $order);
-        } catch (GatewayException $e) {
-            // حد المبلغ أو رفض تابي/تمارا أو رقم جوال ناقص: رسالته كما هي (TAS-3178)
-            return in_array($e->resultCode, ['LIMIT', 'REJECTED', 'PHONE'], true)
-                ? $fail($e->getMessage())
-                : $fail(__('تعذّر بدء الدفع الآن. حاول بعد قليل أو استخدم التحويل البنكي.'), 502);
-        }
-        // عبر بوابة دفع لفين (TAS-3042) أو تابي وتمارا (TAS-3178): التحويل إلى صفحة المزود
-        if ($payment->gateway === 'lfeen' || $payment->redirect_url) {
-            // لفين: ورقتها داخل صفحتنا إن أمكن (TAS-3193)، وإلا صفحتها
-            $url = LfeenPayments::embedScript($payment) ? route('subscription.checkout', $payment) : LfeenPayments::checkoutUrl($payment);
-
-            return $request->wantsJson() ? response()->json(['redirect' => $url]) : redirect()->away($url);
-        }
-        if ($request->wantsJson()) {
-            return response()->json($this->gateway->cardSession($payment, route('subscription.result', $payment), route('subscription.checkout', $payment)));
+        // تابي وتمارا لا تشحن رصيدًا
+        if ($data['purpose'] === 'wallet' && in_array($data['method'], Billing::BNPL, true)) {
+            return $fail(__('اشحن الرصيد ببطاقة أو Apple Pay.'));
         }
 
-        return redirect()->route('subscription.checkout', $payment);
+        return [$data, $est, $plan, $order];
     }
 
     /** صفحة الدفع: نموذج HyperPay (COPYandPAY) داخل صفحتنا */
@@ -183,8 +244,8 @@ class BillingController extends Controller
         $data = $request->validate(['on' => ['required', 'boolean'], 'addon' => ['nullable', Rule::in(array_keys(Addons::catalog()))]]);
         $estId = $request->user()->establishment_id;
         $on = (bool) $data['on'];
-        if ($on && ! PaymentCard::query()->where('establishment_id', $estId)->exists()) {
-            return back()->with('error', __('احفظ بطاقة أولًا: ادفع مرة واحدة واختر «احفظ البطاقة للتجديد التلقائي».'));
+        if ($on && ! Billing::renewable($estId)) {
+            return back()->with('error', __('اشحن رصيد الخدمات أو احفظ بطاقة أولًا: ادفع مرة واحدة واختر «احفظ البطاقة للتجديد التلقائي».'));
         }
         $target = ! empty($data['addon'])
             ? AddonSubscription::query()->where('establishment_id', $estId)->where('addon_key', $data['addon'])->firstOrFail()

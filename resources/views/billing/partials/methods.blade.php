@@ -16,6 +16,27 @@
         $later ? [['key' => 'later', 'label' => __('ادفع لاحقًا'), 'children' => $later]] : [],
     );
 @endphp
+{{-- رصيد الخدمات (TAS-3762) أولًا: يُنفّذ فورًا من الرصيد ثم محفظة المدفوعات، والزر يرسل النموذج نفسه إلى subscription.pay-wallet --}}
+@unless ($noWallet ?? false)
+    @php
+        $swEst = auth()->user()?->establishment_id;
+        $swBalance = $swEst ? \App\Platform\ServiceBalance::balance($swEst) : 0;
+        $swSpendable = $swEst ? \App\Platform\ServiceBalance::spendable($swEst) : 0;
+    @endphp
+    @if ($swEst)
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 px-3 py-2.5 dark:border-slate-800" data-wallet-pay data-spendable="{{ $swSpendable }}">
+            <span class="text-sm">
+                <span class="font-semibold">{{ __('رصيد الخدمات') }}</span> <bdi class="tabular-nums">{{ number_format($swBalance, 2) }}</bdi> <x-sar />
+                @if ($swSpendable > $swBalance + 0.004)<span class="block text-xs text-slate-500">{{ __('ومعه من محفظة المدفوعات حتى :amount ريال', ['amount' => number_format($swSpendable, 2)]) }}</span>@endif
+            </span>
+            @if ($swSpendable > 0)
+                <button type="submit" formaction="{{ route('subscription.pay-wallet') }}" formnovalidate class="btn btn-ghost border border-slate-900 dark:border-white" data-pay-wallet>{{ __('ادفع من الرصيد') }}</button>
+            @else
+                <a href="{{ route('service-wallet.show') }}#topup" class="text-sm underline">{{ __('اشحن الرصيد') }}</a>
+            @endif
+        </div>
+    @endif
+@endunless
 <div class="mt-4" data-methods>
     @include('store.pay-options', ['embedded' => true, 'tree' => $tree,
         'startUrl' => null, 'cardUrl' => route('subscription.pay'), 'amount' => $amount ?? 0, 'cur' => '', 'simulator' => $gw->mode() === 'simulator', 'live' => $gw->isLive()])

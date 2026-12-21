@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\OnlineOrder;
 use App\Models\ShippingCarrier;
+use App\Models\ServiceWalletEntry;
 use App\Models\StoreWalletEntry;
 use App\Shipping\BaseRates;
 use App\Shipping\Carriers;
@@ -54,12 +55,19 @@ class ShipmentsController extends Controller
         // ما خُصم من محفظة كل متجر عن شحنته (الشحن ناقص الرد)
         $charged = StoreWalletEntry::query()->whereIn('online_order_id', $list->pluck('id'))->whereIn('kind', self::KINDS)
             ->groupBy('online_order_id')->selectRaw('online_order_id, SUM(amount) AS total')->pluck('total', 'online_order_id');
+        // وما خُصم من رصيد خدماته (TAS-3762)
+        ServiceWalletEntry::query()->whereIn('online_order_id', $list->pluck('id'))->whereIn('type', ['shipment', 'refund'])
+            ->groupBy('online_order_id')->selectRaw('online_order_id, SUM(amount) AS total')->pluck('total', 'online_order_id')
+            ->each(function ($t, $id) use ($charged) {
+                $charged[$id] = (float) ($charged[$id] ?? 0) + (float) $t;
+            });
 
         $stats = ['total' => $base()->count(), 'month' => $base()->where('shipped_at', '>=', $month)->count()];
         foreach (array_keys(self::STAGES) as $s) {
             $stats[$s] = self::stage($base(), $s)->count();
         }
-        $stats['charged'] = round(-(float) StoreWalletEntry::whereIn('kind', self::KINDS)->where('created_at', '>=', $month)->sum('amount'), 2);
+        $stats['charged'] = round(-(float) StoreWalletEntry::whereIn('kind', self::KINDS)->where('created_at', '>=', $month)->sum('amount')
+            - (float) ServiceWalletEntry::whereNotNull('online_order_id')->whereIn('type', ['shipment', 'refund'])->where('created_at', '>=', $month)->sum('amount'), 2);
 
         return view('admin.shipments', [
             'list' => $list, 'charged' => $charged, 'stats' => $stats, 'platformIds' => array_flip($platformIds), 'logos' => BaseRates::logos(),

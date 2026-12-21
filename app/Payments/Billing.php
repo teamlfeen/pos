@@ -8,6 +8,8 @@ use App\Models\OnlinePayment;
 use App\Models\PaymentCard;
 use App\Models\Plan;
 use App\Models\PlatformSetting;
+use App\Models\ServiceWallet;
+use App\Models\ServiceWalletEntry;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Services\StorePayments;
@@ -16,6 +18,8 @@ use App\Notifications\RenewalResult;
 use App\Payments\LfeenPayments\LfeenPaymentsException;
 use App\Payments\LfeenPayments\Payments as LfeenPayments;
 use App\Platform\AddonLedger;
+use App\Platform\InsufficientBalance;
+use App\Platform\ServiceBalance;
 use App\Platform\Marketing;
 use App\Platform\PlanPricing;
 use App\Platform\SubscriptionBilling;
@@ -124,7 +128,7 @@ class Billing
     {
         $amount = match ($purpose) {
             'addon' => Addons::price((string) $addonKey, $cycle),
-            'credits' => (float) ($pack['amount'] ?? 0), // باقة رصيد الرسائل (TAS-2883)
+            'credits', 'wallet' => (float) ($pack['amount'] ?? 0), // باقة رصيد الرسائل (TAS-2883)، أو شحن رصيد الخدمات (TAS-3762)
             'service' => (float) $order?->price, // خدمة من المنصة بسعر طلبها (TAS-3147)
             default => ($q = $this->planQuote($est, $plan, $cycle))['total'], // حسب فئة النشاط والأنشطة الإضافية (TAS-3164)
         };
@@ -450,6 +454,11 @@ class Billing
 
             return;
         }
+        if ($p->purpose === 'wallet') {
+            ServiceBalance::topup($p); // شحن رصيد الخدمات (TAS-3762)
+
+            return;
+        }
         if ($p->purpose === 'credits') {
             MessageCredits::move($p->establishment_id, 'topup', (float) $p->credits, __('شحن :amount ريال', ['amount' => number_format((float) $p->amount, 2)]), null, $p);
 
@@ -466,7 +475,7 @@ class Billing
                 $from = $sub->recurring() && $sub->ends_at && $sub->ends_at->isFuture() ? $sub->ends_at->copy() : now();
                 $sub->fill([
                     'cycle' => $p->cycle, 'price' => $p->amount, 'ends_at' => $from->addMonthsNoOverflow(Plan::CYCLE_MONTHS[$p->cycle] ?? 1),
-                    'auto_renew' => $sub->exists && $sub->recurring() ? ($sub->auto_renew || $p->payment_card_id !== null || $p->recurring) : PaymentCard::query()->where('establishment_id', $p->establishment_id)->exists(),
+                    'auto_renew' => $sub->exists && $sub->recurring() ? ($sub->auto_renew || $p->payment_card_id !== null || $p->recurring || $p->method === 'wallet') : self::renewable($p->establishment_id),
                 ]);
             }
             $sub->fill(['started_at' => $wasPaid ? ($sub->started_at ?? now()) : now(), 'cancelled_at' => null, 'renew_attempts' => 0, 'next_renew_at' => null, 'renew_error' => null, 'reminded_for' => null])->save();
@@ -539,9 +548,6 @@ class Billing
         $maxAttempts = 1 + count((array) config('hyperpay.retry_hours'));
         $grace = (int) config('platform.grace_days');
         $out = ['renewed' => 0, 'failed' => 0];
-        if (! self::online()) {
-            return $out;
-        }
 
         $due = fn ($q) => $q->where('auto_renew', true)->whereNotNull('ends_at')->where('ends_at', '<=', $horizon)
             ->where('ends_at', '>', $now->copy()->subDays($grace))->where('renew_attempts', '<', $maxAttempts)
@@ -554,7 +560,9 @@ class Billing
                 $amount = $q['total'] ?? 0;
                 $mk = $amount > 0 ? $this->marketerFields(Establishment::query()->find($sub->establishment_id), 'subscription', $plan->id, $sub->cycle, $amount) : ['amount' => $amount, 'fields' => []];
                 $ok = $this->renew($sub, 'subscription', $mk['amount'], fn () => ['plan_id' => $plan->id, 'cycle' => $sub->cycle, 'breakdown' => $q, ...$mk['fields']]);
-                $out[$ok ? 'renewed' : 'failed']++;
+                if ($ok !== null) {
+                    $out[$ok ? 'renewed' : 'failed']++;
+                }
             });
 
         AddonSubscription::query()->whereIn('cycle', ['monthly', 'yearly'])->whereNull('cancelled_at')->tap($due)->orderBy('id')
@@ -567,16 +575,35 @@ class Billing
                     return;
                 }
                 $ok = $this->renew($sub, 'addon', Addons::price($sub->addon_key, $sub->cycle), fn () => ['addon_key' => $sub->addon_key, 'cycle' => $sub->cycle]);
-                $out[$ok ? 'renewed' : 'failed']++;
+                if ($ok !== null) {
+                    $out[$ok ? 'renewed' : 'failed']++;
+                }
             });
 
         return $out;
     }
 
-    /** @param  Subscription|AddonSubscription  $sub */
-    private function renew(Model $sub, string $purpose, float $amount, \Closure $fields): bool
+    /**
+     * مصادر التجديد بالترتيب (TAS-3762): رصيد الخدمات (ومعه محفظة المدفوعات إن سمح المالك) ثم البطاقة، أو البطاقة أولًا إن اختارها المالك.
+     * وبلا بوابة دفع إلكتروني يُجرَّب الرصيد وحده، ولا تُحسب محاولة فاشلة إن لم يكفِ.
+     *
+     * @param  Subscription|AddonSubscription  $sub
+     * @return bool|null null = لم يُحاول (بلا بوابة ولا رصيد كافٍ)
+     */
+    private function renew(Model $sub, string $purpose, float $amount, \Closure $fields): ?bool
     {
+        $wallet = ServiceBalance::wallet($sub->establishment_id);
+        $walletFirst = $wallet->renew_source === 'wallet';
+        if ($amount > 0 && $walletFirst && $this->renewFromWallet($sub, $purpose, $amount, $fields)) {
+            return true;
+        }
+        if (! self::online()) {
+            return null;
+        }
         $card = PaymentCard::query()->where('establishment_id', $sub->establishment_id)->latest('id')->first();
+        if ($amount > 0 && ! $walletFirst && (! $card || $card->expiresBefore(now())) && $this->renewFromWallet($sub, $purpose, $amount, $fields)) {
+            return true;
+        }
         $error = match (true) {
             $amount <= 0 => __('المدة الحالية لم تعد متاحة للتجديد.'),
             ! $card => __('لا توجد بطاقة محفوظة.'),
@@ -610,6 +637,11 @@ class Billing
                 return false;
             }
             $error = HyperPay::message($payment->result_code) ?? __('رفض البنك العملية.');
+            if (! $walletFirst && $this->renewFromWallet($sub, $purpose, $amount, $fields)) {
+                return true; // رفض البنك فدُفع من الرصيد
+            }
+        } elseif ($walletFirst && $amount > 0 && ServiceBalance::spendable($sub->establishment_id) > 0) {
+            $error = __('رصيد الخدمات غير كافٍ ولا توجد بطاقة صالحة للتجديد.');
         }
 
         $attempts = $sub->renew_attempts + 1;
@@ -664,13 +696,120 @@ class Billing
         return $n;
     }
 
-    /** إيقاف البطاقة المحفوظة: تُحذف لدى HyperPay ويتوقف التجديد التلقائي */
+    /** إيقاف البطاقة المحفوظة: تُحذف لدى HyperPay ويتوقف التجديد التلقائي، إلا إن كان التجديد من رصيد الخدمات */
     public function removeCard(PaymentCard $card): void
     {
         $this->gateway->deleteCard($card);
         $card->delete();
+        if (self::renewable($card->establishment_id)) {
+            return;
+        }
         Subscription::query()->where('establishment_id', $card->establishment_id)->update(['auto_renew' => false]);
         AddonSubscription::query()->where('establishment_id', $card->establishment_id)->update(['auto_renew' => false]);
+    }
+
+    /** يمكن تشغيل التجديد التلقائي: بطاقة محفوظة، أو رصيد خدمات فيه مال وهو طريقة التجديد (TAS-3762) */
+    public static function renewable(int $estId): bool
+    {
+        return PaymentCard::query()->where('establishment_id', $estId)->exists()
+            || (ServiceBalance::wallet($estId)->renew_source === 'wallet' && ServiceBalance::spendable($estId) > 0);
+    }
+
+    /**
+     * دفع من رصيد الخدمات (TAS-3762): دفعة مدفوعة فورًا بطريقة wallet، تمر بـ fulfil نفسه (الاشتراك والإضافة والرسائل والخدمة)،
+     * فتظهر في الفواتير كغيرها. يرمي InsufficientBalance إن لم يكفِ الرصيد ومحفظة المدفوعات.
+     *
+     * @throws InsufficientBalance|GatewayException
+     */
+    public function payFromWallet(Establishment $est, ?User $user, string $purpose, string $cycle, ?Plan $plan = null, ?string $addonKey = null, ?array $pack = null, ?\App\Models\ServiceOrder $order = null, string $source = 'owner'): OnlinePayment
+    {
+        $amount = match ($purpose) {
+            'addon' => Addons::price((string) $addonKey, $cycle),
+            'credits' => (float) ($pack['amount'] ?? 0),
+            'service' => (float) $order?->price,
+            default => ($q = $this->planQuote($est, $plan, $cycle))['total'],
+        };
+        if ($amount <= 0 || $purpose === 'wallet') {
+            throw new GatewayException(__('هذه المدة غير متاحة.'));
+        }
+        $mk = $this->marketerFields($est, $purpose, $plan?->id, $cycle, $amount);
+
+        return $this->walletPayment($est->id, $mk['amount'], [
+            'purpose' => $purpose, 'plan_id' => $purpose === 'subscription' ? $plan?->id : null, 'addon_key' => $purpose === 'addon' ? $addonKey : null,
+            'cycle' => $cycle, 'credits' => $purpose === 'credits' ? MessageCredits::packCredits($pack) : null, 'service_order_id' => $purpose === 'service' ? $order?->id : null,
+            'breakdown' => $purpose === 'subscription' ? $q : null, 'user_id' => $user?->id, 'source' => $source, ...$mk['fields'],
+        ]);
+    }
+
+    /** الدفعة نفسها والخصم والتنفيذ في معاملة واحدة: لا خصم بلا تنفيذ ولا العكس */
+    private function walletPayment(int $estId, float $amount, array $fields): OnlinePayment
+    {
+        return DB::transaction(function () use ($estId, $amount, $fields) {
+            $p = OnlinePayment::create($fields + [
+                'establishment_id' => $estId, 'amount' => $amount, 'currency' => config('hyperpay.currency'), 'method' => 'wallet', 'gateway' => 'wallet',
+                'merchant_reference' => $this->reference(), 'status' => 'paid', 'paid_at' => now(), 'save_card' => false,
+            ]);
+            $type = ServiceWalletEntry::PURPOSE_TYPES[$p->purpose] ?? 'service';
+            $label = match ($p->purpose) {
+                'subscription' => __('الاشتراك الأساسي'), 'addon' => __(Addons::name((string) $p->addon_key)),
+                'credits' => __('رصيد الرسائل'), default => __('خدمة من المنصة'),
+            };
+            ServiceBalance::spend($estId, $type, $amount, ['online_payment_id' => $p->id, 'reference' => $p->merchant_reference, 'user_id' => $p->user_id,
+                'note' => $p->recurring ? __(':what — تجديد تلقائي', ['what' => $label]) : $label]);
+            $this->fulfil($p);
+            $p->save();
+
+            return $p;
+        });
+    }
+
+    /** تجديد من الرصيد إن كفى، وإلا false بلا أثر */
+    private function renewFromWallet(Model $sub, string $purpose, float $amount, \Closure $fields): bool
+    {
+        if (ServiceBalance::spendable($sub->establishment_id) + 0.004 < $amount) {
+            return false;
+        }
+        try {
+            $payment = $this->walletPayment($sub->establishment_id, $amount, $fields() + ['purpose' => $purpose, 'recurring' => true, 'source' => 'renewal']);
+        } catch (InsufficientBalance) {
+            return false;
+        }
+        $sub->refresh()->forceFill(['renew_attempts' => 0, 'next_renew_at' => null, 'renew_error' => null])->save();
+        $this->notifyOwners($sub->establishment_id, new RenewalResult($payment, 'renewed'));
+
+        return true;
+    }
+
+    /** الشحن التلقائي من البطاقة المحفوظة حين يقل الرصيد عن حد المالك (ServiceBalance::watch) */
+    public function autoTopup(ServiceWallet $w): bool
+    {
+        $card = self::online() ? PaymentCard::query()->where('establishment_id', $w->establishment_id)->latest('id')->first() : null;
+        $error = match (true) {
+            ! $card => __('لا توجد بطاقة محفوظة.'),
+            $card->expiresBefore(now()) => __('انتهت صلاحية البطاقة المحفوظة (:date).', ['date' => $card->expiryText()]),
+            default => null,
+        };
+        if (! $error) {
+            $payment = OnlinePayment::create([
+                'establishment_id' => $w->establishment_id, 'purpose' => 'wallet', 'cycle' => 'once', 'amount' => (float) $w->auto_topup_amount, 'currency' => config('hyperpay.currency'),
+                'method' => $card->method, 'recurring' => true, 'merchant_reference' => $this->reference(), 'payment_card_id' => $card->id,
+                'source' => 'renewal', 'brand' => $card->brand, 'last4' => $card->last4,
+            ]);
+            try {
+                $data = $this->gateway->chargeCard($card, $payment);
+            } catch (\Throwable $e) {
+                report($e);
+                $data = ['result' => ['code' => 'NETWORK', 'description' => 'Gateway unreachable']];
+            }
+            $payment = $this->complete($payment, $data);
+            $error = match ($payment->status) {
+                'paid' => null, 'pending' => __('بانتظار نتيجة البنك.'),
+                default => HyperPay::message($payment->result_code) ?? __('رفض البنك العملية.'),
+            };
+        }
+        $w->refresh()->forceFill(['auto_topup_at' => now(), 'auto_topup_error' => $error ? Str::limit($error, 250) : null])->save();
+
+        return $error === null;
     }
 
     private function notifyOwners(int $estId, RenewalResult $n): void

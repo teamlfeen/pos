@@ -29,6 +29,7 @@ class Chart
         $expenses[] = ['5224', 'مصروف قسائم ترويجية', 'Promotional vouchers expense', 'expense', false, 'gift_card_promo'];
         $expenses[] = ['5225', 'مصروف الكاش باك', 'Cashback expense', 'expense', false, 'cashback_expense'];
         $expenses[] = ['5226', 'رسوم نقاط لفين', 'LFEEN Points fees', 'expense', false, 'lfeen_points_expense'];
+        $expenses[] = ['5227', 'اشتراكات وخدمات لفين', 'LFEEN subscriptions & services', 'expense', false, 'lfeen_services_expense'];
         $incomes = [];
         $n = 1;
         foreach (CashMovement::INCOME_TYPES as $key => $label) {
@@ -55,6 +56,7 @@ class Chart
                     ['1140', 'سلف وعهد الموظفين', 'Employee advances', 'asset', false, 'employee_advances'],
                     ['1150', 'مصروفات مدفوعة مقدمًا', 'Prepaid expenses', 'asset', false, 'prepaid_expenses'],
                     ['1160', 'دفعات مقدمة للموردين', 'Supplier advances', 'asset', false, 'supplier_advances'],
+                    ['1170', 'رصيد خدمات لفين', 'LFEEN services balance', 'asset', false, 'lfeen_service_balance'],
                 ]],
                 ['12', 'الأصول الثابتة', 'Fixed assets', 'asset', true, null, [
                     ['1201', 'الأثاث والتجهيزات', 'Furniture & fixtures', 'asset', false, 'asset_furniture'],

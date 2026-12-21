@@ -237,6 +237,11 @@ class Alerts
             $blocked = MessageLog::where('establishment_id', $est)->where('status', 'blocked')->where('created_at', '>=', now()->subDays(7))->count();
             $add('messages_blocked', 'bad', __('رسائل لعملائك لم تُرسل لنفاد رصيد الرسائل'), __('خلال 7 أيام — اشحن الرصيد لتعود'), $blocked, route('message-credits.show', ['status' => 'blocked']));
             $usesPaid = ! $blocked && MessageLog::where('establishment_id', $est)->where('tier', 'secondary')->where('created_at', '>=', now()->subDays(30))->exists();
+            // رصيد الخدمات (TAS-3762): لا يكفي تجديدًا قريبًا يُدفع منه، لمنشأة استعملت الرصيد
+            $sw = \App\Models\ServiceWallet::query()->where('establishment_id', $est)->first();
+            $swNeed = $sw && $sw->renew_source === 'wallet' && \App\Models\ServiceWalletEntry::query()->where('establishment_id', $est)->exists() ? \App\Platform\ServiceBalance::upcoming($est) : 0;
+            $add('service_balance_short', 'warn', __('رصيد الخدمات لا يكفي للتجديد القادم'), __('التجديد :amount ريال — اشحن الرصيد حتى لا يتوقف اشتراكك', ['amount' => number_format($swNeed, 2)]),
+                (int) ($swNeed > 0 && \App\Platform\ServiceBalance::spendable($est) + 0.004 < $swNeed), route('service-wallet.show'));
             $add('messages_low', 'warn', __('رصيد الرسائل منخفض'), __('المتبقي :amount ريال — اشحنه قبل أن تتوقف رسائل التذكير والتنبيه', ['amount' => number_format(MessageCredits::balance($est), 2)]), (int) ($usesPaid && MessageCredits::isLow($est)), route('message-credits.show'));
         }
         if ($u->can('hr')) {

@@ -13,7 +13,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class EnsureSubscriptionActive
 {
-    private const ALLOWED = ['subscription.*', 'logout', 'welcome'];
+    private const ALLOWED = ['subscription.*', 'service-wallet.*', 'logout', 'welcome'];
 
     public function handle(Request $request, Closure $next): Response
     {

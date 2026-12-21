@@ -8,6 +8,7 @@ use App\Models\PlatformCarrier;
 use App\Models\PlatformSetting;
 use App\Models\ShippingCarrier;
 use App\Models\StoreWalletEntry;
+use App\Platform\ServiceBalance;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
@@ -205,19 +206,26 @@ class PlatformTorod extends Torod
         return $this->carrier->exists && $this->carrier->code === self::CODE ? self::onlyEnabled($list) : $list;
     }
 
-    /** تكلفة الشحنة على المتجر بعد إنشاء البوليصة: تُخصم من محفظة مدفوعاته (متاحة فورًا للتسوية) */
+    /**
+     * تكلفة الشحنة على المتجر بعد إنشاء البوليصة: من رصيد الخدمات أولًا (TAS-3762)، والباقي من محفظة مدفوعاته (متاح فورًا للتسوية).
+     */
     public static function charge(OnlineOrder $order, float $cost): void
     {
         if ($cost <= 0) {
             return;
         }
-        StoreWalletEntry::create(['establishment_id' => $order->establishment_id, 'online_order_id' => $order->id, 'kind' => 'shipping', 'amount' => -round($cost, 2),
-            'available_at' => now(), 'description' => mb_substr(__('شحن الطلب :n — :c :awb', ['n' => $order->number, 'c' => $order->carrier_service, 'awb' => $order->awb]), 0, 160)]);
+        $label = mb_substr(__('شحن الطلب :n — :c :awb', ['n' => $order->number, 'c' => $order->carrier_service, 'awb' => $order->awb]), 0, 160);
+        $rest = round($cost - ServiceBalance::chargeShipment($order->establishment_id, $order->id, round($cost, 2), $label), 2);
+        if ($rest > 0) {
+            StoreWalletEntry::create(['establishment_id' => $order->establishment_id, 'online_order_id' => $order->id, 'kind' => 'shipping', 'amount' => -$rest,
+                'available_at' => now(), 'description' => $label]);
+        }
     }
 
-    /** إلغاء الشحنة قبل استلامها: تُرد تكلفتها للمتجر (طرود ترد المبلغ لحساب المنصة) */
+    /** إلغاء الشحنة قبل استلامها: تُرد تكلفتها لمصدرها، رصيد الخدمات أو محفظة المدفوعات (طرود ترد المبلغ لحساب المنصة) */
     public static function refund(OnlineOrder $order): void
     {
+        ServiceBalance::refundShipment($order->id, __('رد تكلفة شحنة ملغاة — الطلب :n', ['n' => $order->number]));
         $net = (float) StoreWalletEntry::where('online_order_id', $order->id)->whereIn('kind', ['shipping', 'ship_void'])->sum('amount');
         if ($net < -0.004) {
             StoreWalletEntry::create(['establishment_id' => $order->establishment_id, 'online_order_id' => $order->id, 'kind' => 'ship_void', 'amount' => round(-$net, 2),

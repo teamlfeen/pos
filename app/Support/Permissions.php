@@ -192,6 +192,7 @@ class Permissions
             'zatca' => ['الفوترة الإلكترونية', ['zatca'], ['settings']],
             'addons' => ['الإضافات', ['addons'], ['settings']],
             'message-credits' => ['رصيد الرسائل', ['message-credits'], ['settings']],
+            'service-wallet' => ['رصيد الخدمات', ['service-wallet'], ['settings']],
             'platform-services' => ['خدمات المنصة (الإعلان والترويج)', ['platform-services'], ['settings']],
             'support' => ['دعم المنصة (تذاكر الدعم)', ['support'], ['settings']],
             'online-stores' => ['المتجر الإلكتروني', ['online-stores'], ['settings']],

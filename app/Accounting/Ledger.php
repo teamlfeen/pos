@@ -98,6 +98,7 @@ class Ledger
             $source instanceof EosSettlement => $this->eosSettlement($source),
             $source instanceof CodRemittance => $this->codRemittance($source),
             $source instanceof \App\Models\LfeenSettlement => $this->lfeenSettlement($source),
+            $source instanceof \App\Models\ServiceWalletEntry => $this->serviceWallet($source),
             $source instanceof FinancialAccount => $this->openingCash($source),
             $source instanceof Party => $this->partyOpening($source),
             $source instanceof LoyaltyTransaction => $source->invoice_id ? $this->enqueue('invoice', (int) $source->invoice_id) : $this->loyalty($source),
@@ -145,6 +146,7 @@ class Ledger
                 $run(EosSettlement::where('establishment_id', $establishmentId), fn ($r) => $this->eosSettlement($r));
                 $run(CodRemittance::where('establishment_id', $establishmentId), fn ($r) => $this->codRemittance($r));
                 $run(\App\Models\LfeenSettlement::where('establishment_id', $establishmentId), fn ($r) => $this->lfeenSettlement($r));
+                $run(\App\Models\ServiceWalletEntry::where('establishment_id', $establishmentId), fn ($r) => $this->serviceWallet($r));
                 $run(FinancialAccount::withTrashed()->where('establishment_id', $establishmentId), fn ($r) => $this->openingCash($r));
                 $run(Party::where('establishment_id', $establishmentId)->where('opening_balance', '!=', 0), fn ($r) => $this->partyOpening($r));
                 $run(LoyaltyTransaction::where('establishment_id', $establishmentId)->whereNull('invoice_id'), fn ($r) => $this->loyalty($r));
@@ -620,6 +622,29 @@ class Ledger
             [Chart::forFinancial($fin)->id, (float) $s->net, 'description' => $label],
             ['lfeen_points_account', -(float) $s->net, 'description' => $label],
         ], null);
+    }
+
+    /**
+     * حركة رصيد خدمات لفين (TAS-3762): «رصيد خدمات لفين» أصل يزيد بالشحن ويقل بالدفع منه.
+     * الشحن بالبطاقة أو التحويل البنكي على جارٍ المالك (دفعه المالك)، والتحويل من محفظة المدفوعات على وسيط التحويلات،
+     * والدفع على «اشتراكات وخدمات لفين» (والبوليصة على مصروف النقل)، والاسترداد يعكس الأصل، وتعديل المنصة إيراد أو مصروف متنوع.
+     */
+    public function serviceWallet(\App\Models\ServiceWalletEntry $e): void
+    {
+        $amount = (float) $e->amount;
+        $spend = fn (string $type) => $type === 'shipment' ? 'expense_transport' : 'lfeen_services_expense';
+        $other = match ($e->type) {
+            'topup' => 'owner_current',
+            'transfer' => 'transfer_clearing',
+            'refund' => $spend((string) ($e->refund_of_id ? \App\Models\ServiceWalletEntry::query()->whereKey($e->refund_of_id)->value('type') : 'service')),
+            'adjust' => $amount > 0 ? 'income_other' : 'expense_other',
+            default => $spend($e->type),
+        };
+        $label = 'رصيد خدمات لفين — '.(\App\Models\ServiceWalletEntry::TYPES[$e->type] ?? $e->type).($e->note ? ': '.$e->note : '');
+        $this->write($e, 'service_wallet', $e->establishment_id, null, $e->created_at, mb_substr($label, 0, 250), $e->reference, [
+            ['lfeen_service_balance', $amount, 'description' => $label],
+            [$other, -$amount, 'description' => $label, 'party_id' => null],
+        ], $e->user_id);
     }
 
     public function partyOpening(Party $p): void

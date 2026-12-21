@@ -76,7 +76,12 @@
             </div>
             {{-- حالة التجديد التلقائي بجوار الباقة الحالية مكان بيانات التحويل البنكي (طلب حسن #103) --}}
             @if ($canManage)
-                @php $renewing = $sub->auto_renew && $card; @endphp
+                @php
+                    // رصيد الخدمات طريقة التجديد الأساسية (TAS-3762)، والبطاقة بعده أو قبله حسب اختيار المالك
+                    $sw = \App\Platform\ServiceBalance::wallet($sub->establishment_id);
+                    $swRenews = \App\Payments\Billing::renewable($sub->establishment_id);
+                    $renewing = $sub->auto_renew && $swRenews;
+                @endphp
                 <section class="card flex flex-col" data-auto-renew>
                     <div class="flex items-start justify-between gap-3">
                         <div class="flex min-w-0 items-center gap-3">
@@ -88,6 +93,9 @@
                         <span class="badge {{ $renewing ? 'badge-good' : '' }}">{{ $renewing ? __('يعمل') : __('متوقف') }}</span>
                     </div>
                     <dl class="mt-4 grid flex-1 content-start gap-3 text-sm">
+                        <div data-renew-wallet><dt class="text-slate-500">{{ __('طريقة التجديد') }}</dt>
+                            <dd class="flex flex-wrap items-center gap-2 font-bold">{{ __(\App\Models\ServiceWallet::RENEW_SOURCES[$sw->renew_source]) }} <span class="badge">{{ __('أساسية') }}</span>
+                                <a href="{{ route('service-wallet.show') }}" class="text-xs font-normal underline">{{ __('رصيد الخدمات :amount ريال', ['amount' => number_format((float) $sw->balance, 2)]) }}</a></dd></div>
                         <div><dt class="text-slate-500">{{ __('البطاقة') }}</dt>
                             <dd class="font-bold">@if ($card)<bdi>{{ $card->label() }}</bdi>@else<span class="font-normal text-slate-500">{{ __('لا توجد بطاقة محفوظة.') }}</span>@endif</dd></div>
                         @if ($card?->expiryText())<div><dt class="text-slate-500">{{ __('تنتهي البطاقة') }}</dt><dd class="font-bold"><bdi dir="ltr">{{ $card->expiryText() }}</bdi></dd></div>@endif
@@ -103,13 +111,14 @@
                             @if ($sub->next_renew_at) {{ __('المحاولة التالية :date.', ['date' => $sub->next_renew_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i')]) }}@else {{ __('توقفت المحاولات: اضغط «تجديد» في أعلى الصفحة.') }}@endif
                         </p>
                     @elseif (! $card)
-                        <p class="mt-3 text-xs text-slate-500">{{ __('عند التجديد اختر «احفظ البطاقة للتجديد التلقائي» ليُجدَّد اشتراكك بلا انقطاع.') }}</p>
+                        <p class="mt-3 text-xs text-slate-500">{{ __('اشحن رصيد الخدمات أو اختر عند التجديد «احفظ البطاقة للتجديد التلقائي» ليُجدَّد اشتراكك بلا انقطاع.') }}</p>
                     @endif
-                    @if ($card)
+                    @if ($card || $swRenews)
                         <div class="mt-4 flex flex-wrap gap-2">
                             <form method="POST" action="{{ route('subscription.auto-renew') }}">@csrf @method('PUT')<input type="hidden" name="on" value="{{ $sub->auto_renew ? 0 : 1 }}">
                                 <button @class(['btn', 'btn-ghost border border-slate-300 dark:border-slate-700' => $sub->auto_renew, 'btn-primary' => ! $sub->auto_renew])>{{ $sub->auto_renew ? __('إيقاف التجديد التلقائي') : __('تشغيل التجديد التلقائي') }}</button></form>
-                            <form method="POST" action="{{ route('subscription.card.destroy', $card) }}" onsubmit="return confirm(@js(__('حذف البطاقة يوقف التجديد التلقائي. متابعة؟')))">@csrf @method('DELETE')<button class="btn btn-ghost">{{ __('حذف البطاقة') }}</button></form>
+                            @if ($card)<form method="POST" action="{{ route('subscription.card.destroy', $card) }}" onsubmit="return confirm(@js(__('حذف البطاقة يوقف التجديد التلقائي. متابعة؟')))">@csrf @method('DELETE')<button class="btn btn-ghost">{{ __('حذف البطاقة') }}</button></form>@endif
+                            <a href="{{ route('service-wallet.show') }}#topup" class="btn btn-ghost">{{ __('شحن الرصيد') }}</a>
                         </div>
                     @endif
                 </section>

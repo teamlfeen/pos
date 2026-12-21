@@ -240,9 +240,11 @@ Schedule::command('platform:remind')->dailyAt('09:00')->timezone(config('app.dis
 // الدفع الإلكتروني: التجديد التلقائي من البطاقة المحفوظة مع إعادة المحاولة، ومتابعة الدفعات التي لم تعد نتيجتها
 Artisan::command('billing:renew', function () {
     $billing = app(\App\Payments\Billing::class);
+    // رصيد الخدمات أولًا (TAS-3762): الشحن التلقائي تحت الحد، وتنبيه الانخفاض قبل التجديد
+    $w = \App\Platform\ServiceBalance::watch($billing);
     $r = $billing->renewDue();
-    $this->info('التجديد التلقائي: نجح '.$r['renewed'].'، ولم ينجح '.$r['failed'].'. الدفعات المتابعة: '.$billing->reconcile());
-})->purpose('تجديد الاشتراكات والإضافات من البطاقات المحفوظة');
+    $this->info('التجديد التلقائي: نجح '.$r['renewed'].'، ولم ينجح '.$r['failed'].'. الدفعات المتابعة: '.$billing->reconcile().'. رصيد الخدمات: شحن تلقائي '.$w['topped'].'، وتنبيه '.$w['alerted']);
+})->purpose('تجديد الاشتراكات والإضافات من رصيد الخدمات والبطاقات المحفوظة');
 Schedule::command('billing:renew')->hourly()->withoutOverlapping();
 
 // مدفوعات المتجر الإلكتروني (TAS-2771): متابعة الدفعات التي لم تعد نتيجتها وإغلاق الطلبات المتروكة بلا دفع، والتسوية الأسبوعية

@@ -50,6 +50,7 @@ class AdminAccess
         'admin.stores.payment' => 'billing',
         'admin.stores.refund' => 'billing',
         'admin.payments.' => 'billing',
+        'admin.service-wallets.' => 'billing',
         'admin.plans.' => 'plans',
         'admin.addons.' => 'plans',
         'admin.services.' => 'services',

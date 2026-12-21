@@ -53,6 +53,7 @@ class Navigation
                 ['domains.index', 'النطاقات', 'M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01', $u->can('settings')],
                 ['domain-ownership.index', 'إثبات ملكية النطاق', 'M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6zM9 12l2 2 4-4', $u->can('settings')],
                 ['subscription.show', 'الاشتراك', 'M3 6h18v12H3zM3 10h18M7 15h3', $u->isOwner()],
+                ['service-wallet.show', 'رصيد الخدمات', 'M4 7a2 2 0 012-2h12v4M4 7v10a2 2 0 002 2h14V9H6a2 2 0 01-2-2zM16 14h.01', $u->can('settings')],
                 ['message-credits.show', 'رصيد الرسائل', 'M4 5h16v11H8l-4 4zM9 10h6', $u->can('settings')],
             ],
             'البيع والمدفوعات' => [

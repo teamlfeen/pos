@@ -15,7 +15,7 @@ class OnlinePayment extends Model
 
     protected $guarded = ['id'];
 
-    public const METHODS = ['mada' => 'مدى', 'card' => 'فيزا وماستركارد', 'applepay' => 'Apple Pay'];
+    public const METHODS = ['mada' => 'مدى', 'card' => 'فيزا وماستركارد', 'applepay' => 'Apple Pay', 'wallet' => 'رصيد الخدمات'];
 
     public const STATUSES = [
         'initiated' => ['لم يكتمل', 'badge'],

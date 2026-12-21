@@ -444,6 +444,11 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::put('/sms/countries', [Admin\SmsSettingsController::class, 'countries'])->name('sms.countries');
         // سجل الشحنات في لوحة التحكم (طلب حسن 21/12)
         Route::get('/shipments', [Admin\ShipmentsController::class, 'index'])->name('shipments.index');
+        // رصيد الخدمات للمنشآت (TAS-3762): الأرصدة والحركات، والتعديل بسبب، والشحن بتحويل بنكي، والاسترداد
+        Route::get('/service-wallets', [Admin\ServiceWalletController::class, 'index'])->name('service-wallets.index');
+        Route::get('/service-wallets/{store}', [Admin\ServiceWalletController::class, 'show'])->name('service-wallets.show');
+        Route::post('/service-wallets/{store}/adjust', [Admin\ServiceWalletController::class, 'adjust'])->name('service-wallets.adjust');
+        Route::post('/service-wallets/{store}/entries/{entry}/refund', [Admin\ServiceWalletController::class, 'refund'])->name('service-wallets.refund');
         // مركز المساعدة (TAS-3748): الأقسام والمقالات والإحصاءات
         Route::controller(Admin\HelpCenterController::class)->prefix('help')->name('help.')->group(function () {
             Route::get('/', 'index')->name('index');
@@ -1007,6 +1012,11 @@ Route::middleware('auth')->group(function () {
     Route::put('/settings/subscription/auto-renew', [BillingController::class, 'autoRenew'])->name('subscription.auto-renew');
     Route::get('/settings/subscription/invoices/{payment}', [BillingController::class, 'invoice'])->name('subscription.invoice');
     Route::delete('/settings/subscription/cards/{card}', [BillingController::class, 'removeCard'])->name('subscription.card.destroy');
+    Route::post('/settings/subscription/pay-wallet', [BillingController::class, 'payWallet'])->middleware('throttle:10,1')->name('subscription.pay-wallet');
+    // رصيد الخدمات (TAS-3762): متاح بعد انتهاء الاشتراك (EnsureSubscriptionActive) ليُشحن ويُجدَّد منه
+    Route::get('/settings/service-wallet', [\App\Http\Controllers\ServiceWalletController::class, 'show'])->middleware('can:settings')->name('service-wallet.show');
+    Route::post('/settings/service-wallet/transfer', [\App\Http\Controllers\ServiceWalletController::class, 'transfer'])->middleware('throttle:10,1')->name('service-wallet.transfer');
+    Route::post('/settings/service-wallet/settings', [\App\Http\Controllers\ServiceWalletController::class, 'settings'])->name('service-wallet.settings');
     Route::post('/sales-targets', [SalesTargetController::class, 'store'])->middleware('can:settings')->name('sales-targets.store');
     // البحث في مكتبة الأيقونات بالاسم (طلب حسن #47)
     Route::get('/icons/search', IconSearchController::class)->middleware('throttle:120,1')->name('icons.search');
@@ -1301,6 +1311,7 @@ Route::middleware('auth')->group(function () {
             'ledger_audit' => route('accounting.home'),
             'subscription' => route('subscription.show'),
             'addon' => route('addons.index'),
+            'service_wallet' => route('service-wallet.show'),
             'legal' => route('structure').'#legal',
             'payout_account' => route('structure').'#payout-account',
             'conversation' => ($cv = Conversation::find($n->data['ref_id'])) && $cv->establishment_id === $request->user()->establishment_id ? route('inbox.show', $cv) : route('inbox.index'),
