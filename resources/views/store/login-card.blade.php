@@ -128,7 +128,9 @@ window.StoreLogin = (() => {
         if (acct) { step('stepContinue'); dlg.showModal(); $('continueBtn').focus(); return; } // صاحب حساب موحّد داخل: «متابعة باسم…» تكفي
         step('stepPhone'); dlg.showModal();
         const data = await post('/code', {phone: to});
-        if (data) shown(data); else $('l-phone').focus();
+        if (data) { shown(data); return; }
+        $('l-phone').value = String(to || '').replace(/^\+966/, '0'); $('l-phone').focus(); // تعذّر الإرسال: الرقم جاهز لإعادة المحاولة
+
     }
     @if ($store)
     if (dlg) {
