@@ -82,7 +82,9 @@
                 <span class="text-sm text-slate-500">{{ __('يختار العميل الشركة عند إتمام الطلب، ويرى سعرها حسب وزن طلبه.') }}</span>
                 <button type="button" class="btn btn-primary ms-auto" onclick="openForm('dlg-carrier', {is_active: 1, test_mode: 1, base_weight: 1, item_weight: 0.5, 'settings[via]': @js(Carriers::providers() ? 'platform' : 'own'), 'settings[pricing]': 'live'})">+ {{ __('شركة شحن') }}</button>
             </div>
-            @php $sabeelOn = \App\Shipping\PlatformTorod::enabled(); $sabeelPartners = \App\Shipping\PlatformTorod::settings()['partners'] ?? []; $viaOn = Carriers::providers() !== []; @endphp
+            @php $sabeelOn = \App\Shipping\PlatformTorod::enabled(); // الربط السابق يعرض الشركات التي فعّلتها المنصة فقط، بشعارها ومدتها (طلب حسن 21/12)
+                $logos = \App\Shipping\BaseRates::logos();
+                $sabeelPartners = \App\Models\PlatformCarrier::catalog()->map(fn ($pc) => ['name' => $pc->name(), 'name_ar' => null, 'logo' => $logos[$pc->code] ?? null, 'eta' => $pc->eta, 'eta_ar' => null])->all(); $viaOn = Carriers::providers() !== []; @endphp
             @if ($viaOn && $carriers->isEmpty())
                 <div class="card mb-3 flex flex-wrap items-center gap-4" data-platform-hint>
                     <span class="grid size-12 shrink-0 place-items-center rounded-xl bg-slate-900 text-white dark:bg-white dark:text-slate-900">{!! '<svg viewBox="0 0 24 24" class="size-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.5"/><circle cx="17" cy="17.5" r="1.5"/></svg>' !!}</span>
@@ -132,9 +134,9 @@
                 @php $sb = $c->code === \App\Shipping\PlatformTorod::CODE; $partners = $sb ? $sabeelPartners : ($c->settings['partners'] ?? []); $ar = app()->getLocale() === 'ar'; @endphp
                 <div class="card mt-3" data-torod-partners>
                     <div class="mb-3 flex flex-wrap items-center gap-2">
-                        <h3 class="font-bold">{{ __('شركات الشحن المتاحة لـ«:name»', ['name' => $c->displayName()]) }}</h3>
+                        <h3 class="font-bold">{{ $sb ? __('شركات الشحن المتاحة لعملائك') : __('شركات الشحن المتاحة لـ«:name»', ['name' => $c->displayName()]) }}</h3>
                         @if ($partners)<span class="badge">{{ count($partners) }}</span>@endif
-                        @if (! empty($c->settings['checked_at']))<span class="text-xs text-slate-500">{{ __('آخر فحص: :t', ['t' => \Illuminate\Support\Carbon::parse($c->settings['checked_at'])->timezone('Asia/Riyadh')->format('Y-m-d H:i')]) }}</span>@endif
+                        @if (! $sb && ! empty($c->settings['checked_at']))<span class="text-xs text-slate-500">{{ __('آخر فحص: :t', ['t' => \Illuminate\Support\Carbon::parse($c->settings['checked_at'])->timezone('Asia/Riyadh')->format('Y-m-d H:i')]) }}</span>@endif
                         @unless ($sb)<form method="POST" action="{{ route('online-stores.carriers.check', [$store, $c]) }}" class="ms-auto">@csrf<button class="btn btn-ghost">{{ $partners ? __('تحديث القائمة') : __('فحص الربط') }}</button></form>@endunless
                     </div>
                     @if ($partners)
@@ -149,7 +151,7 @@
                         </ul>
                         <p class="mt-2 text-xs text-slate-500">{{ $sb ? __('يرى العميل في إتمام الطلب الشركات التي تصل مدينته بسعرها (سعر الشركة + هامشك)، وتُنشأ البوليصة بالشركة التي اختارها. تكلفة الشحنة تُخصم من محفظة مدفوعاتك، وتُرد إذا ألغيت الشحنة قبل استلامها.') : __('السعر الفعلي لكل شركة يظهر في صفحة الطلب عند «عرض الأسعار» حسب المدينة والوزن، وتفعيل الشركات أو إيقافها من لوحة حسابك.') }}</p>
                     @else
-                        <p class="text-sm text-slate-500">{{ __('اضغط «فحص الربط» بعد إدخال المفاتيح لتظهر هنا شركات الشحن المتاحة لحسابك.') }}</p>
+                        <p class="text-sm text-slate-500">{{ $sb ? __('لا توجد شركة شحن متاحة من المنصة الآن، فلن يرى عملاؤك خيار الشحن حتى تُتاح شركة.') : __('اضغط «فحص الربط» بعد إدخال المفاتيح لتظهر هنا شركات الشحن المتاحة لحسابك.') }}</p>
                     @endif
                 </div>
             @endforeach

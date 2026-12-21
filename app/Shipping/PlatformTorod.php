@@ -4,6 +4,7 @@ namespace App\Shipping;
 
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
+use App\Models\PlatformCarrier;
 use App\Models\PlatformSetting;
 use App\Models\ShippingCarrier;
 use App\Models\StoreWalletEntry;
@@ -168,7 +169,7 @@ class PlatformTorod extends Torod
         $weight = $carrier->weightFor($pieces);
         $key = 'torod:rates:'.md5(implode('|', [(int) (self::settings()['test_mode'] ?? true), $carrier->id, $store->branch_id, Torod::normalize($city), (int) ceil($weight), (int) ceil($subtotal), (int) $cod, ($carrier->settings['type'] ?? 'normal'), app()->getLocale()]));
         try {
-            $rates = Cache::remember($key, now()->addMinutes(10), fn () => (new self($carrier))->rates($store->branch, $city, $weight, $subtotal, $cod));
+            $rates = self::onlyEnabled(Cache::remember($key, now()->addMinutes(10), fn () => (new self($carrier))->rates($store->branch, $city, $weight, $subtotal, $cod)));
         } catch (ShippingException $e) {
             // رصيد المنصة لدى طرود شأن داخلي: العميل يرى رسالة عامة
             return ['options' => [], 'error' => $e->getCode() === ShippingException::WALLET ? __('تعذّر جلب أسعار الشحن الآن — حاول بعد قليل.') : $e->getMessage()];
@@ -183,6 +184,25 @@ class PlatformTorod extends Torod
             'id' => $r['id'], 'name' => $r['name'], 'logo' => $r['logo'], 'eta' => $r['eta'],
             'cost' => round($r['rate'] + $r['cod_fee'], 2), 'fee' => $free ? 0.0 : round(max(0, $r['rate'] + $r['cod_fee'] + $margin), 2),
         ], $rates), 'error' => $rates ? null : __('لا توجد شركة شحن تصل إلى «:city» لهذا الطلب.', ['city' => $city])];
+    }
+
+    /**
+     * الربط السابق «كل شركات الشحن المتاحة» (طلب حسن 21/12): لا يظهر للعميل ولا يُشحن إلا بالشركات التي فعّلتها المنصة
+     * للتجار في لوحة الشحن (platform_carriers)، لا بكل شركات حساب المنصة لدى طرود.
+     */
+    public static function onlyEnabled(array $options): array
+    {
+        $codes = PlatformCarrier::catalog()->pluck('code')->all();
+
+        return array_values(array_filter($options, fn ($o) => in_array(BaseRates::codeFor(($o['key'] ?? '').' '.$o['name']), $codes, true)));
+    }
+
+    /** شحنة متجر على الربط السابق: من الشركات المفعّلة فقط (فحص المنصة نفسها يرى الكل) */
+    protected function partners(OnlineOrder $order, string $filter): array
+    {
+        $list = parent::partners($order, $filter);
+
+        return $this->carrier->exists && $this->carrier->code === self::CODE ? self::onlyEnabled($list) : $list;
     }
 
     /** تكلفة الشحنة على المتجر بعد إنشاء البوليصة: تُخصم من محفظة مدفوعاته (متاحة فورًا للتسوية) */

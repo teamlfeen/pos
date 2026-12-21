@@ -258,7 +258,7 @@ class Torod extends Carrier
         return (string) $id;
     }
 
-    private function partners(OnlineOrder $order, string $filter): array
+    protected function partners(OnlineOrder $order, string $filter): array
     {
         $rows = $this->call('post', 'courier/partners', [
             'order_id' => $this->torodOrder($order), 'warehouse' => $this->warehouse($order),

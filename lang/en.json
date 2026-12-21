@@ -22565,5 +22565,7 @@
     "«:name»: أقل سعر بيع يجب ألا يتجاوز سعر البيع.": "“:name”: the minimum price must not exceed the selling price.",
     "لم يتغير أي سعر.": "No price changed.",
     "حُفظت أسعار :n صنف.": "Prices saved for :n items.",
-    "جدول الأسعار": "Price table"
+    "جدول الأسعار": "Price table",
+    "شركات الشحن المتاحة لعملائك": "Shipping carriers available to your customers",
+    "لا توجد شركة شحن متاحة من المنصة الآن، فلن يرى عملاؤك خيار الشحن حتى تُتاح شركة.": "No shipping carrier is available from the platform right now, so your customers will not see a shipping option until one is offered."
 }

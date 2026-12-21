@@ -7,6 +7,7 @@ use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
 use App\Models\Party;
 use App\Models\PlatformAdmin;
+use App\Models\PlatformCarrier;
 use App\Models\PlatformSetting;
 use App\Models\Product;
 use App\Models\ShippingCarrier;
@@ -18,6 +19,7 @@ use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -62,17 +64,26 @@ class PlatformShippingTest extends TestCase
     private function enable(float $margin = 5): ShippingCarrier
     {
         $this->platformKeys();
+        $this->offer('barq', 'naqel');
 
         return $this->store->shippingCarriers()->create(['establishment_id' => $this->store->establishment_id, 'code' => PlatformTorod::CODE, 'base_fee' => 0, 'base_weight' => 1, 'per_kg' => 0,
             'item_weight' => 0.5, 'test_mode' => false, 'is_active' => true, 'settings' => ['margin' => $margin, 'type' => 'normal']]);
+    }
+
+    /** الشركات التي فعّلتها المنصة للتجار في لوحة الشحن */
+    private function offer(string ...$codes): void
+    {
+        foreach ($codes as $code) {
+            PlatformCarrier::updateOrCreate(['code' => $code], ['cost' => 20, 'price' => 25, 'base_weight' => 1, 'is_active' => true]);
+        }
     }
 
     private function fakeTorod(array $over = []): void
     {
         $ok = fn (array $data = [], string $msg = 'ok') => Http::response(['status' => true, 'code' => 200, 'message' => $msg, 'data' => $data]);
         $partners = [
-            ['id' => 22, 'title' => 'Adwar Express', 'title_arabic' => 'أدوار اكسبرس', 'carrier_logo' => 'https://demo.stage.torod.co/webshome/CarrierLogo/Adwar.png', 'approximate_delivery_time_arabic' => '24 ساعة', 'rate' => 21, 'cod_fee' => 0, 'is_own' => 0],
-            ['id' => 18, 'title' => 'Najiz', 'title_arabic' => 'ناجز إكسبرس', 'carrier_logo' => 'javascript:alert(1)', 'approximate_delivery_time_arabic' => 'يومان', 'rate' => 19, 'cod_fee' => 3, 'is_own' => 0],
+            ['id' => 22, 'title' => 'Barq', 'title_arabic' => 'برق', 'carrier_logo' => 'https://demo.stage.torod.co/webshome/CarrierLogo/Barq.png', 'approximate_delivery_time_arabic' => '24 ساعة', 'rate' => 21, 'cod_fee' => 0, 'is_own' => 0],
+            ['id' => 18, 'title' => 'Naqel Express', 'title_arabic' => 'ناقل إكسبرس', 'carrier_logo' => 'javascript:alert(1)', 'approximate_delivery_time_arabic' => 'يومان', 'rate' => 19, 'cod_fee' => 3, 'is_own' => 0],
         ];
         Http::fake($over + [
             '*/token' => $ok(['bearer_token' => 'tok-p', 'expires_in' => '24 Hours']),
@@ -169,7 +180,13 @@ class PlatformShippingTest extends TestCase
         // الربط السابق يبقى يعمل ويُعدَّل
         $c = $this->store->shippingCarriers()->create(['establishment_id' => $this->store->establishment_id, 'code' => PlatformTorod::CODE, 'is_active' => true, 'item_weight' => 0.5, 'base_fee' => 0]);
         $this->assertSame([PlatformTorod::CODE, null, false], [$c->code, $c->credentials, (bool) $c->test_mode]);
-        $this->get(route('online-stores.shipping', $this->store))->assertDontSee('data-platform-hint', false)->assertSee('حساب المنصة')->assertSee('شركات الشحن المتاحة لـ')->assertSee('كل شركات الشحن المتاحة');
+        $this->get(route('online-stores.shipping', $this->store))->assertDontSee('data-platform-hint', false)->assertSee('حساب المنصة')->assertSee('كل شركات الشحن المتاحة')
+            ->assertSee('لا توجد شركة شحن متاحة من المنصة الآن');
+        // القائمة = ما فعّلته المنصة للتجار فقط، لا كل شركات حساب المنصة لدى طرود (طلب حسن 21/12)
+        $this->offer('barq');
+        PlatformCarrier::updateOrCreate(['code' => 'smsa'], ['cost' => 20, 'price' => 25, 'base_weight' => 1, 'is_active' => false]);
+        $this->get(route('online-stores.shipping', $this->store))->assertSee('شركات الشحن المتاحة لعملائك')->assertSee('برق')
+            ->assertDontSee('ناجز إكسبرس')->assertDontSee('سمسا إكسبرس');
 
         // الهامش من التعديل، وعناوين الاستلام المسجّلة تبقى
         $c->forceFill(['settings' => ['warehouses' => ['test' => [1 => 'WH-1']]]])->save();
@@ -192,7 +209,7 @@ class PlatformShippingTest extends TestCase
         // بالمدينة: كل شركة بسعرها (السعر + رسوم الاستلام + هامش المتجر)، من الأرخص، والشعار بـ https فقط
         $q = $this->quote($c, 'جدة')->json();
         $opts = $q['couriers'][$c->id]['options'];
-        $this->assertSame(['أدوار اكسبرس', 'ناجز إكسبرس'], array_column($opts, 'name'));
+        $this->assertSame(['برق', 'ناقل إكسبرس'], array_column($opts, 'name'));
         $this->assertEquals([26, 27], array_column($opts, 'fee'));
         $this->assertEquals([21, 22], array_column($opts, 'cost'));
         $this->assertNull($opts[1]['logo']);
@@ -218,10 +235,28 @@ class PlatformShippingTest extends TestCase
         $this->get(route('store.checkout', $this->store->slug))->assertOk()->assertSee('data-live="'.$c->id.'"', false)->assertSee('أضف عنوان التوصيل لعرض شركات الشحن وأسعارها.');
     }
 
+    public function test_legacy_platform_shipping_offers_only_carriers_the_platform_enabled(): void
+    {
+        $c = $this->enable(5);
+        $this->fakeTorod();
+        // أوقفت المنصة ناقل: لا تظهر للعميل، ولا يُشحن بها (طلب حسن 21/12)
+        PlatformCarrier::where('code', 'naqel')->update(['is_active' => false]);
+        $opts = $this->quote($c, 'جدة')->json('couriers.'.$c->id.'.options');
+        $this->assertSame(['برق'], array_column($opts, 'name'));
+        $this->assertTrue($this->quote($c, 'جدة', '18')->json('courier_required'));
+
+        // لا شركة مفعّلة = لا خيار شحن للعميل، برسالة واضحة
+        PlatformCarrier::query()->update(['is_active' => false]);
+        Cache::flush();
+        $q = $this->quote($c, 'جدة')->json('couriers.'.$c->id);
+        $this->assertSame([], $q['options']);
+        $this->assertStringContainsString('لا توجد شركة شحن', $q['error']);
+    }
+
     public function test_empty_platform_wallet_is_hidden_from_customers_and_flagged_for_the_admin(): void
     {
         $c = $this->enable(5);
-        $ok = Http::response(['status' => true, 'code' => 200, 'data' => [['id' => 22, 'title_arabic' => 'أدوار اكسبرس', 'rate' => 21, 'cod_fee' => 0, 'is_own' => 0]]]);
+        $ok = Http::response(['status' => true, 'code' => 200, 'data' => [['id' => 22, 'title_arabic' => 'برق', 'rate' => 21, 'cod_fee' => 0, 'is_own' => 0]]]);
         $this->fakeTorod(['*/courier/partners/list' => Http::sequence()->push(['status' => false, 'code' => 400, 'message' => 'Please recharge your wallet'], 400)->pushResponse($ok)]);
 
         // العميل يرى رسالة عامة لا رسالة طرود الإنجليزية
@@ -249,14 +284,14 @@ class PlatformShippingTest extends TestCase
 
         $this->postJson(route('store.order', $this->store->slug), $body + ['courier_id' => '18'])->assertCreated();
         $order = OnlineOrder::latest('id')->first();
-        $this->assertSame(['ناجز إكسبرس', '18'], [$order->carrier_name, $order->courier_id]);
+        $this->assertSame(['ناقل إكسبرس', '18'], [$order->carrier_name, $order->courier_id]);
         $this->assertEquals(27, $order->delivery_fee);
-        $this->get(route('store.track', $order->public_token))->assertOk()->assertSee('ناجز إكسبرس');
+        $this->get(route('store.track', $order->public_token))->assertOk()->assertSee('ناقل إكسبرس');
 
         $this->actingAs($this->owner)->post(route('online-orders.action', [$order, 'accept']))->assertSessionHasNoErrors();
         $this->post(route('online-orders.action', [$order, 'ship']))->assertSessionHasNoErrors();
         $order->refresh();
-        $this->assertSame(['TR-5501', 'ناجز إكسبرس'], [$order->awb, $order->carrier_service]);
+        $this->assertSame(['TR-5501', 'ناقل إكسبرس'], [$order->awb, $order->carrier_service]);
         Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/order/ship/process') && $r['courier_partner_id'] === '18' && $r->header('Authorization')[0] === 'Bearer tok-p');
 
         // التكلفة على المتجر: حركة شحن متاحة فورًا تُخصم من رصيده
