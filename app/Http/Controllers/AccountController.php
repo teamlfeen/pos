@@ -115,6 +115,15 @@ class AccountController extends Controller
     }
 
     /** إنهاء جلسة تطبيق الموظف على جهاز (TAS-3066) */
+    /** إزالة جهاز متصفح واحد من «الأجهزة المسجّلة» (TAS-3761) */
+    public function endSession(Request $request, string $key): RedirectResponse
+    {
+        abort_unless(preg_match('/^[a-f0-9]{24}$/', $key), 404);
+        $device = AccountSecurity::endSession($request->user(), $key, $request);
+
+        return redirect()->route('me.account')->with($device ? 'status' : 'error', $device ? __('أُزيل الجهاز :device، وسيُطلب منه تسجيل الدخول من جديد.', ['device' => $device]) : __('هذا الجهاز لم يعد مسجّلًا.'));
+    }
+
     public function endApp(Request $request, string $session): RedirectResponse
     {
         $row = $request->user()->apiSessions()->where('public_id', $session)->active()->firstOrFail();

@@ -22606,5 +22606,21 @@
     "من لوحة حسابك لدى الشركة. تُحفظ مشفّرة، وبعد الحفظ اضغط «فحص الربط».": "From your carrier account dashboard. Stored encrypted; after saving, press “Check connection”.",
     "يبقى يعمل كما هو، ولا يُضاف جديدًا. الشركات أعلاه تغني عنه.": "Keeps working as is, and can't be added anew. The carriers above replace it.",
     "يرى العميل الشركات المفعّلة بسعرك عند إتمام الطلب. عبر لفين تُخصم تكلفة كل شحنة من محفظة مدفوعاتك وتُرد إذا أُلغيت، وبعقدك تُنشأ البوليصة على حسابك لدى الشركة، ويدويًا تكتب رقمها من موقع الشركة. التفعيل يشمل كل متاجرك، ولكل منطقة توصيل أن تختار شركاتها.": "Customers see the enabled carriers at your price at checkout. Via LFEEN, each shipment's cost is deducted from your payments wallet and refunded if cancelled; with your contract, waybills are created on your carrier account; manually, you enter the number from the carrier's website. Enabling covers all your stores, and each delivery zone can pick its carriers.",
-    "السماح بربط حساب التاجر الخاص": "Allow merchants' own accounts"
+    "السماح بربط حساب التاجر الخاص": "Allow merchants' own accounts",
+    "لم يُضف بعد": "Not added yet",
+    "حساب محمي بالتحقق بخطوتين": "Protected with two-step verification",
+    "فعّل التحقق بخطوتين لحماية أقوى": "Turn on two-step verification for stronger protection",
+    "بعد كلمة المرور نطلب رمزًا يصلك برسالة نصية أو بالبريد أو من تطبيق المصادقة.": "After your password we ask for a code sent by text message, by email or from an authenticator app.",
+    "الأجهزة التي دخلت منها حسابك الآن، ويمكنك إزالة أي جهاز منها.": "Devices signed in to your account now. You can remove any of them.",
+    "تسجيل الخروج من جميع الأجهزة": "Sign out of all devices",
+    "لغة الواجهة على كل أجهزتك.": "Interface language on all your devices.",
+    "ألوان داكنة مريحة في الإضاءة الخافتة.": "Dark colours that are easy on the eyes in low light.",
+    "تفضيلات العرض": "Display preferences",
+    "الصفحة الرئيسية، وكثافة العرض، والتنبيهات.": "Home page, display density and notifications.",
+    "آخر التغييرات على بيانات الدخول والأمان، ومَن أجراها.": "Latest changes to your sign-in details and security, and who made them.",
+    "ثماني خانات على الأقل، فيها حروف وأرقام. يُسجَّل خروجك من أجهزتك الأخرى بعد التغيير.": "At least eight characters with letters and numbers. You are signed out of your other devices after the change.",
+    "إزالة هذا الجهاز؟ سيُطلب منه تسجيل الدخول من جديد.": "Remove this device? It will have to sign in again.",
+    "أُزيل الجهاز :device، وسيُطلب منه تسجيل الدخول من جديد.": "Removed :device. It will have to sign in again.",
+    "هذا الجهاز لم يعد مسجّلًا.": "This device is no longer signed in.",
+    "إزالة جهاز": "Device removed"
 }

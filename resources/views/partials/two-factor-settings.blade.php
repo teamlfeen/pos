@@ -7,7 +7,10 @@
     $labels = ['sms' => __('رمز على الجوال'), 'email' => __('رمز على البريد'), 'totp' => __('تطبيق المصادقة')];
     $events = ['login' => __('دخول ناجح'), 'failed' => __('كلمة مرور خاطئة'), 'code_failed' => __('رمز تحقق خاطئ'), 'logout' => __('تسجيل خروج'), 'remember_rejected' => __('انتهى «تذكرني» على جهاز')];
 @endphp
-<section class="card space-y-4 lg:col-span-2" id="two-factor" data-two-factor>
+@php $embedded ??= false; @endphp
+{{-- $embedded: داخل صف «التحقق بخطوتين» في صفحة «حسابي» (TAS-3761)، فالعنوان والحالة في الصف نفسه --}}
+<section @class(['space-y-4', 'card lg:col-span-2' => ! $embedded]) id="two-factor" data-two-factor>
+    @unless ($embedded)
     <div class="flex flex-wrap items-start justify-between gap-2">
         <div>
             <h2 class="font-bold">{{ __('التحقق بخطوتين') }}</h2>
@@ -19,6 +22,7 @@
             <span class="badge" data-tf-off>{{ __('غير مفعّل') }}</span>
         @endif
     </div>
+    @endunless
     @if ($tf['mandatory'])
         <p class="text-sm text-slate-600 dark:text-slate-300">{{ __('التحقق إجباري على حسابك لأنه يملك صلاحيات كاملة، ويمكنك اختيار طريقته.') }}</p>
     @endif

@@ -2,46 +2,58 @@
     $tz = config('app.display_timezone');
     $when = fn ($d) => $d?->timezone($tz)->format('Y-m-d H:i');
     $rows = [
-        'email' => [__('البريد الإلكتروني'), $u->email, $u->email_verified_at, __('تغيير البريد')],
-        'phone' => [__('رقم الجوال'), $u->phone, $u->phone_verified_at, $u->phone ? __('تغيير الجوال') : __('إضافة جوال')],
+        'email' => [__('البريد الإلكتروني'), $u->email, $u->email_verified_at, __('تغيير'), 'mail'],
+        'phone' => [__('رقم الجوال'), $u->phone, $u->phone_verified_at, $u->phone ? __('تغيير') : __('إضافة'), 'M7 3h10a1 1 0 011 1v16a1 1 0 01-1 1H7a1 1 0 01-1-1V4a1 1 0 011-1zM11 18h2'],
     ];
+    // صفحة «حسابي» ببطاقات على نمط سلة (TAS-3761): الملف، وبيانات الدخول، والأمان، والتفضيلات، والسجل
+    $ico = [
+        'key' => 'M15 7a3 3 0 11-6 0 3 3 0 016 0zM12 10v11M12 15h3M12 18h2',
+        'device' => 'M3 5h18v11H3zM8 20h8M12 16v4',
+        'logout' => 'M15 4h3a2 2 0 012 2v12a2 2 0 01-2 2h-3M10 17l5-5-5-5M15 12H3',
+        'lang' => 'M4 5h8M8 3v2m2 0c-.6 3.6-2.8 6.6-6 8.5M6.5 9c1 1.8 2.6 3.3 4.5 4.3M12.5 21l4-9 4 9m-6.8-3h5.6',
+        'moon' => 'M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z',
+    ];
+    $tfLabels = ['sms' => __('رمز على الجوال'), 'email' => __('رمز على البريد'), 'totp' => __('تطبيق المصادقة')];
+    $deviceCount = count($sessions) + $apps->count() + $legacyApps;
+    $tfOpen = session('recovery_codes') || $tf['setup'] || $errors->has('totp_code') || $errors->has('method');
+    $initials = collect(preg_split('/\s+/u', trim((string) $u->name)))->filter()->take(2)->map(fn ($w) => mb_substr($w, 0, 1))->implode('');
+    $cur = app()->getLocale();
 @endphp
 <x-layouts.app :title="__('حسابي')">
     <x-slot:subtitle>{{ __('بيانات دخولك وأمان حسابك. كل تغيير هنا يُسجَّل، ويُشعَر بريدك به.') }}</x-slot:subtitle>
 
-    <div class="grid max-w-5xl items-start gap-6 lg:grid-cols-2">
-        {{-- بيانات الدخول --}}
-        <section class="card space-y-4 lg:col-span-2" data-account-login>
-            <div>
-                <h2 class="font-bold">{{ __('بيانات الدخول') }}</h2>
-                <p class="mt-0.5 text-sm text-slate-500">{{ __('البريد أو الجوال الجديد لا يُعتمد إلا برمز يصل إليه، ثم يُسجَّل خروجك من أجهزتك الأخرى.') }}</p>
-            </div>
-            <div class="divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
-                <div class="flex flex-wrap items-center gap-3 px-4 py-3">
-                    {{-- كل بند في سطر واحد: التسمية ثم القيمة (طلب حسن 06/12) --}}
-                    <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1"><span class="w-28 shrink-0 text-sm text-slate-500">{{ __('الاسم') }}</span><span class="font-medium">{{ $u->name }}</span><span class="badge">{{ __($u->roleName()) }}</span></div>
+    <div class="max-w-3xl space-y-6" data-account-page>
+        {{-- الملف الشخصي --}}
+        <section class="card flex flex-wrap items-center gap-4" data-account-profile>
+            <span class="grid size-16 shrink-0 place-items-center rounded-full bg-slate-900 text-xl font-bold text-white dark:bg-white dark:text-slate-900" aria-hidden="true">{{ $initials ?: '؟' }}</span>
+            <div class="min-w-0 flex-1 basis-48">
+                <div class="flex flex-wrap items-center gap-2"><h2 class="text-lg font-bold">{{ $u->name }}</h2><span class="badge">{{ __($u->roleName()) }}</span></div>
+                <div class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-500">
+                    @if ($u->email)<bdi dir="ltr">{{ $u->email }}</bdi>@endif
+                    @if ($u->phone)<bdi dir="ltr">{{ $u->phone }}</bdi>@endif
                 </div>
-                @foreach ($rows as $field => [$label, $value, $verified, $btn])
+            </div>
+            <span @class(['badge max-sm:ms-20', 'badge-good' => $tf['method']]) data-security-level>{{ $tf['method'] ? __('حساب محمي بالتحقق بخطوتين') : __('فعّل التحقق بخطوتين لحماية أقوى') }}</span>
+        </section>
+
+        {{-- بيانات الدخول --}}
+        <section data-account-login>
+            <h2 class="mb-2 px-1 text-sm font-semibold text-slate-500">{{ __('بيانات الدخول') }}</h2>
+            <div class="card divide-y divide-slate-100 p-0 dark:divide-slate-800">
+                @foreach ($rows as $field => [$label, $value, $verified, $btn, $icon])
                     @php $p = $pending[$field]; @endphp
-                    <div class="px-4 py-3" data-account-row="{{ $field }}">
-                        <div class="flex flex-wrap items-center gap-3">
-                            <div class="flex min-w-0 flex-1 basis-52 flex-wrap items-center gap-x-3 gap-y-1">
-                                <span class="w-28 shrink-0 text-sm text-slate-500">{{ $label }}</span>
-                                <div class="flex flex-wrap items-center gap-2">
-                                    <span class="font-medium" dir="ltr">{{ $value ?: '—' }}</span>
-                                    @if ($value)
-                                        <span @class(['badge', 'badge-good' => $verified, 'badge-warn' => ! $verified]) data-verified="{{ $verified ? 1 : 0 }}">{{ $verified ? __('موثّق') : __('غير موثّق') }}</span>
-                                    @endif
-                                </div>
-                            </div>
-                            <div class="flex flex-wrap gap-2">
-                                @if ($field === 'email' && ! $verified)
-                                    <form method="POST" action="{{ route('me.account.verification') }}">@csrf<button class="btn btn-ghost border border-slate-300 dark:border-slate-700">{{ __('إرسال رابط التوثيق') }}</button></form>
-                                @endif
-                                <button type="button" class="btn btn-ghost border border-slate-300 dark:border-slate-700" onclick="openForm('dlg-{{ $field }}')" data-change="{{ $field }}">{{ $btn }}</button>
-                            </div>
-                        </div>
+                    <div data-account-row="{{ $field }}">
+                        <x-setting-row :icon="$icon" :title="$label" :desc="$value ?: __('لم يُضف بعد')">
+                            @if ($value)
+                                <span @class(['badge', 'badge-good' => $verified, 'badge-warn' => ! $verified]) data-verified="{{ $verified ? 1 : 0 }}">{{ $verified ? __('موثّق') : __('غير موثّق') }}</span>
+                            @endif
+                            @if ($field === 'email' && $value && ! $verified)
+                                <form method="POST" action="{{ route('me.account.verification') }}">@csrf<button class="btn btn-ghost px-3 py-1.5 text-sm">{{ __('إرسال رابط التوثيق') }}</button></form>
+                            @endif
+                            <button type="button" class="btn btn-ghost border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700" onclick="openForm('dlg-{{ $field }}')" data-change="{{ $field }}">{{ $btn }}</button>
+                        </x-setting-row>
                         @if ($p)
+                        <div class="px-5 pb-4">
                             {{-- طلب تغيير ينتظر الرمز --}}
                             <div class="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 dark:border-amber-500/40 dark:bg-amber-500/10" data-pending="{{ $field }}">
                                 <p class="text-sm">{{ __('بانتظار التأكيد: أرسلنا رمزًا إلى') }} <bdi dir="ltr" class="font-semibold">{{ $p->value }}</bdi>. {{ __('الرمز صالح :minutes دقائق.', ['minutes' => \App\Services\AccountSecurity::CODE_MINUTES]) }}</p>
@@ -60,36 +72,43 @@
                                     <form method="POST" action="{{ route('me.account.cancel', $field) }}">@csrf<button class="btn btn-ghost text-rose-600">{{ __('إلغاء التغيير') }}</button></form>
                                 </div>
                             </div>
+                        </div>
                         @endif
                     </div>
                 @endforeach
             </div>
+            <p class="mt-2 px-1 text-xs text-slate-500">{{ __('البريد أو الجوال الجديد لا يُعتمد إلا برمز يصل إليه، ثم يُسجَّل خروجك من أجهزتك الأخرى.') }}</p>
         </section>
 
-        {{-- كلمة المرور --}}
-        <section class="card space-y-4" data-account-password>
-            <div>
-                <h2 class="font-bold">{{ __('كلمة المرور') }}</h2>
-                <p class="mt-0.5 text-sm text-slate-500">{{ $u->password_set_at ? __('آخر تغيير: :at', ['at' => $when($u->password_set_at)]) : __('ثماني خانات على الأقل، فيها حروف وأرقام.') }}</p>
-            </div>
-            <form method="POST" action="{{ route('me.account.password') }}" class="space-y-3">
-                @csrf
-                <div><label class="label" for="cur-pass">{{ __('كلمة المرور الحالية') }}</label><input id="cur-pass" type="password" name="current_password" required autocomplete="current-password" class="input" dir="ltr">@if (! old('_fd'))@error('current_password')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror @endif</div>
-                <div><label class="label" for="new-pass">{{ __('كلمة المرور الجديدة') }}</label><input id="new-pass" type="password" name="password" required minlength="8" autocomplete="new-password" class="input" dir="ltr">@error('password')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror</div>
-                <div><label class="label" for="new-pass2">{{ __('تأكيد كلمة المرور الجديدة') }}</label><input id="new-pass2" type="password" name="password_confirmation" required autocomplete="new-password" class="input" dir="ltr"></div>
-                <div class="flex justify-end"><button class="btn btn-primary">{{ __('تغيير كلمة المرور') }}</button></div>
-            </form>
-        </section>
-
-        {{-- الأجهزة المسجّلة --}}
-        <section class="card space-y-4" data-account-sessions>
-            <div class="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                    <h2 class="font-bold">{{ __('الأجهزة المسجّلة') }}</h2>
-                    <p class="mt-0.5 text-sm text-slate-500">{{ __('الأجهزة التي دخلت منها حسابك الآن.') }}</p>
+        {{-- الأمان --}}
+        <section data-account-security>
+            <h2 class="mb-2 px-1 text-sm font-semibold text-slate-500">{{ __('أمان الحساب') }}</h2>
+            <div class="card divide-y divide-slate-100 p-0 dark:divide-slate-800">
+                <div data-account-password>
+                    <x-setting-row :icon="$ico['key']" :title="__('كلمة المرور')" :desc="$u->password_set_at ? __('آخر تغيير: :at', ['at' => $when($u->password_set_at)]) : __('ثماني خانات على الأقل، فيها حروف وأرقام.')">
+                        <button type="button" class="btn btn-ghost border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700" onclick="openForm('dlg-password')">{{ __('تغيير') }}</button>
+                    </x-setting-row>
                 </div>
-                <button type="button" class="btn btn-ghost border border-slate-300 dark:border-slate-700" onclick="openForm('dlg-sessions')">{{ __('الخروج من الأجهزة الأخرى') }}</button>
-            </div>
+                <details class="group" @if ($tfOpen) open @endif data-account-2fa>
+                    <x-setting-row tag="summary" icon="shield" :title="__('التحقق بخطوتين')" :desc="__('بعد كلمة المرور نطلب رمزًا يصلك برسالة نصية أو بالبريد أو من تطبيق المصادقة.')">
+                        @if ($tf['method'])
+                            <span class="badge badge-good" data-tf-on>{{ __('مفعّل: :method', ['method' => $tfLabels[$tf['method']]]) }}</span>
+                        @else
+                            <span class="badge" data-tf-off>{{ __('غير مفعّل') }}</span>
+                        @endif
+                    </x-setting-row>
+                    <div class="border-t border-slate-100 px-5 py-4 dark:border-slate-800">
+                        @include('partials.two-factor-settings', ['embedded' => true, 'hasPhone' => (bool) $u->phone, 'r' => [
+                            'method' => 'me.two-factor', 'totp' => 'me.two-factor.totp', 'confirm' => 'me.two-factor.totp.confirm',
+                            'cancel' => 'me.two-factor.totp.cancel', 'recovery' => 'me.two-factor.recovery', 'devices' => 'me.two-factor.devices',
+                        ]])
+                    </div>
+                </details>
+                <details class="group" data-account-sessions>
+                    <x-setting-row tag="summary" :icon="$ico['device']" :title="__('الأجهزة المسجّلة')" :desc="__('الأجهزة التي دخلت منها حسابك الآن، ويمكنك إزالة أي جهاز منها.')">
+                        <span class="badge" data-device-count>{{ $deviceCount }}</span>
+                    </x-setting-row>
+                    <div class="border-t border-slate-100 px-5 py-2 dark:border-slate-800">
             <ul class="divide-y divide-slate-100 dark:divide-slate-800">
                 @foreach ($sessions as $s)
                     <li class="flex items-center gap-3 py-2.5">
@@ -98,7 +117,14 @@
                             <div class="text-sm font-medium">{{ $s['device'] }}</div>
                             <div class="text-xs text-slate-500"><bdi dir="ltr">{{ $s['ip'] ?? '—' }}</bdi> · {{ $s['at']->gt(now()->subMinute()) ? __('الآن') : $s['at']->diffForHumans() }}</div>
                         </div>
-                        @if ($s['current'])<span class="badge badge-good">{{ __('هذا الجهاز') }}</span>@endif
+                        @if ($s['current'])
+                            <span class="badge badge-good">{{ __('هذا الجهاز') }}</span>
+                        @else
+                            <form method="post" action="{{ route('me.account.end-session', $s['key']) }}" onsubmit="return confirm(@js(__('إزالة هذا الجهاز؟ سيُطلب منه تسجيل الدخول من جديد.')))" data-end-session>
+                                @csrf
+                                <button class="btn btn-ghost px-2 py-1 text-xs text-rose-600">{{ __('إزالة') }}</button>
+                            </form>
+                        @endif
                     </li>
                 @endforeach
                 {{-- تطبيق الموظف: جلسة لكل جهاز (TAS-3066) --}}
@@ -123,17 +149,49 @@
                     </li>
                 @endif
             </ul>
+                    </div>
+                </details>
+                <div data-account-logout-all>
+                    <x-setting-row :icon="$ico['logout']" :title="__('تسجيل الخروج من جميع الأجهزة')" :desc="__('يُسجَّل خروجك من كل المتصفحات الأخرى ومن تطبيق الموظف، ويبقى هذا الجهاز.')">
+                        <button type="button" class="btn btn-ghost border border-slate-300 px-3 py-1.5 text-sm text-rose-600 dark:border-slate-700" onclick="openForm('dlg-sessions')">{{ __('تسجيل الخروج') }}</button>
+                    </x-setting-row>
+                </div>
+            </div>
         </section>
 
-        @include('partials.two-factor-settings', ['hasPhone' => (bool) $u->phone, 'r' => [
-            'method' => 'me.two-factor', 'totp' => 'me.two-factor.totp', 'confirm' => 'me.two-factor.totp.confirm',
-            'cancel' => 'me.two-factor.totp.cancel', 'recovery' => 'me.two-factor.recovery', 'devices' => 'me.two-factor.devices',
-        ]])
+        {{-- التفضيلات --}}
+        <section data-account-prefs>
+            <h2 class="mb-2 px-1 text-sm font-semibold text-slate-500">{{ __('التفضيلات') }}</h2>
+            <div class="card divide-y divide-slate-100 p-0 dark:divide-slate-800">
+                <x-setting-row :icon="$ico['lang']" :title="__('اللغة')" :desc="__('لغة الواجهة على كل أجهزتك.')">
+                    <div class="flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800" data-account-lang>
+                        @foreach (\App\Support\Locales::for($u) as $l)
+                            <form method="POST" action="{{ route('locale') }}">@csrf<input type="hidden" name="locale" value="{{ $l }}">
+                                <button @class(['rounded-lg px-3 py-1 text-sm', 'bg-white font-semibold shadow-sm dark:bg-slate-900' => $l === $cur, 'text-slate-500' => $l !== $cur]) lang="{{ $l }}" @if ($l === $cur) aria-current="true" @endif>{{ \App\Support\Locales::NAMES[$l] }}</button></form>
+                        @endforeach
+                    </div>
+                </x-setting-row>
+                <x-setting-row :icon="$ico['moon']" :title="__('الوضع الداكن')" :desc="__('ألوان داكنة مريحة في الإضاءة الخافتة.')">
+                    {{-- حالة المفتاح من كلاس dark على الصفحة نفسها، فيبقى صحيحًا بعد التبديل من الرأس أيضًا --}}
+                    <button type="button" role="switch" aria-label="{{ __('الوضع الداكن') }}" onclick="toggleTheme(); this.setAttribute('aria-checked', document.documentElement.classList.contains('dark'))" class="relative h-6 w-11 shrink-0 rounded-full bg-slate-300 transition dark:bg-white" data-theme-switch>
+                        <span class="absolute top-0.5 size-5 rounded-full bg-white shadow transition-all start-0.5 dark:start-[1.375rem] dark:bg-slate-900"></span>
+                    </button>
+                    <script>document.querySelector('[data-theme-switch]')?.setAttribute('aria-checked', document.documentElement.classList.contains('dark'));</script>
+                </x-setting-row>
+                <x-setting-row icon="columns" :title="__('تفضيلات العرض')" :desc="__('الصفحة الرئيسية، وكثافة العرض، والتنبيهات.')">
+                    <a href="{{ route('preferences') }}" class="btn btn-ghost border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700">{{ __('فتح') }}</a>
+                </x-setting-row>
+            </div>
+        </section>
 
         {{-- سجل التغييرات --}}
-        <section class="card overflow-x-auto p-0 lg:col-span-2" data-account-log>
-            <h2 class="px-5 pt-4 font-bold">{{ __('سجل تغييرات الحساب') }}</h2>
-            <table class="mt-3 w-full text-sm">
+        <section data-account-log>
+            <h2 class="mb-2 px-1 text-sm font-semibold text-slate-500">{{ __('السجل') }}</h2>
+            <div class="card p-0">
+                <details class="group">
+                    <x-setting-row tag="summary" icon="clock" :title="__('سجل تغييرات الحساب')" :desc="__('آخر التغييرات على بيانات الدخول والأمان، ومَن أجراها.')" />
+                    <div class="overflow-x-auto border-t border-slate-100 pb-2 dark:border-slate-800">
+            <table class="w-full text-sm">
                 <thead class="bg-slate-50 text-slate-500 dark:bg-slate-800/50"><tr>
                     <th class="px-5 py-2 text-start font-medium">{{ __('الوقت') }}</th><th class="px-3 py-2 text-start font-medium">{{ __('التغيير') }}</th>
                     <th class="px-3 py-2 text-start font-medium">{{ __('التفاصيل') }}</th><th class="px-3 py-2 text-start font-medium">{{ __('مَن غيّره') }}</th>
@@ -151,9 +209,17 @@
                     @endforelse
                 </tbody>
             </table>
+                    </div>
+                </details>
+            </div>
         </section>
     </div>
 
+    <x-form-dialog id="dlg-password" :label="__('كلمة المرور')" :title="__('تغيير كلمة المرور')" :action="route('me.account.password')" :submit="__('تغيير كلمة المرور')" :hint="__('ثماني خانات على الأقل، فيها حروف وأرقام. يُسجَّل خروجك من أجهزتك الأخرى بعد التغيير.')">
+        <div class="sm:col-span-2"><label class="label" for="cur-pass">{{ __('كلمة المرور الحالية') }}</label><input id="cur-pass" type="password" name="current_password" required autocomplete="current-password" class="input" dir="ltr"></div>
+        <div><label class="label" for="new-pass">{{ __('كلمة المرور الجديدة') }}</label><input id="new-pass" type="password" name="password" required minlength="8" autocomplete="new-password" class="input" dir="ltr"></div>
+        <div><label class="label" for="new-pass2">{{ __('تأكيد كلمة المرور الجديدة') }}</label><input id="new-pass2" type="password" name="password_confirmation" required autocomplete="new-password" class="input" dir="ltr"></div>
+    </x-form-dialog>
     <x-form-dialog id="dlg-email" :label="__('البريد')" :title="__('تغيير البريد الإلكتروني')" :action="route('me.account.request', 'email')" :submit="__('إرسال الرمز')" :hint="__('نرسل رمزًا إلى البريد الجديد، ويبقى الدخول بالبريد الحالي حتى تكتبه.')">
         <div class="sm:col-span-2"><label class="label">{{ __('البريد الجديد') }}</label><input type="email" name="value" required maxlength="190" class="input" dir="ltr" autocomplete="email"></div>
         <div class="sm:col-span-2"><label class="label">{{ __('كلمة المرور الحالية') }}</label><input type="password" name="current_password" required class="input" dir="ltr" autocomplete="current-password"></div>

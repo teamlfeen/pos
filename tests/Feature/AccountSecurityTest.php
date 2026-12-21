@@ -134,6 +134,46 @@ class AccountSecurityTest extends TestCase
         $this->assertDatabaseHas('account_changes', ['user_id' => $u->id, 'change_type' => 'password', 'actor' => 'self']);
     }
 
+    public function test_account_page_is_card_based_with_security_and_preferences(): void
+    {
+        $this->actingAs($this->owner)->get(route('me.account'))->assertOk()
+            ->assertSee('data-account-profile', false)->assertSee('data-account-security', false)->assertSee('data-account-2fa', false)
+            ->assertSee('data-account-logout-all', false)->assertSee('data-account-prefs', false)->assertSee('data-theme-switch', false)
+            ->assertSee('data-account-lang', false)->assertSee('id="dlg-password"', false)->assertSee(__('تسجيل الخروج من جميع الأجهزة'));
+    }
+
+    public function test_remove_one_browser_device_keeps_the_others_and_this_one(): void
+    {
+        $ua = 'Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/120.0 Safari/537.36';
+        DB::table('sessions')->insert([
+            ['id' => 'laptop-x', 'user_id' => $this->owner->id, 'payload' => '', 'user_agent' => $ua, 'last_activity' => time()],
+            ['id' => 'tablet-y', 'user_id' => $this->owner->id, 'payload' => '', 'user_agent' => null, 'last_activity' => time()],
+        ]);
+        $key = AccountSecurity::sessionKey('laptop-x');
+        $this->assertStringNotContainsString('laptop-x', $key);
+        $token = $this->owner->remember_token;
+
+        $this->actingAs($this->owner)->get(route('me.account'))->assertSee(route('me.account.end-session', $key), false)->assertDontSee('laptop-x');
+        $this->actingAs($this->owner)->post(route('me.account.end-session', $key))->assertRedirect(route('me.account'))->assertSessionHas('status');
+
+        $this->assertFalse(DB::table('sessions')->where('id', 'laptop-x')->exists());
+        $this->assertTrue(DB::table('sessions')->where('id', 'tablet-y')->exists());
+        $this->assertNotSame($token, $this->owner->fresh()->remember_token); // «تذكرني» لا يعيده
+        $this->assertDatabaseHas('account_changes', ['user_id' => $this->owner->id, 'change_type' => 'session', 'new_value' => 'Windows · Chrome']);
+
+        // مكرر أو مجهول: رسالة لا خطأ، ومفتاح بصيغة خاطئة 404
+        $this->actingAs($this->owner)->post(route('me.account.end-session', $key))->assertSessionHas('error');
+        $this->actingAs($this->owner)->post('/me/account/sessions/not-a-key/end')->assertNotFound();
+    }
+
+    public function test_cannot_remove_another_users_device(): void
+    {
+        $other = User::query()->where('id', '!=', $this->owner->id)->firstOrFail();
+        DB::table('sessions')->insert(['id' => 'their-phone', 'user_id' => $other->id, 'payload' => '', 'last_activity' => time()]);
+        $this->actingAs($this->owner)->post(route('me.account.end-session', AccountSecurity::sessionKey('their-phone')))->assertSessionHas('error');
+        $this->assertTrue(DB::table('sessions')->where('id', 'their-phone')->exists());
+    }
+
     public function test_logout_other_devices_button(): void
     {
         DB::table('sessions')->insert(['id' => 'phone-browser', 'user_id' => $this->owner->id, 'payload' => '', 'last_activity' => time()]);

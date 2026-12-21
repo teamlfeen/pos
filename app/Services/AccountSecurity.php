@@ -201,9 +201,35 @@ class AccountSecurity
     {
         return DB::table('sessions')->where('user_id', $user->id)->orderByDesc('last_activity')->limit(20)->get(['id', 'ip_address', 'user_agent', 'last_activity'])
             ->map(fn ($s) => [
-                'current' => $s->id === $current, 'ip' => $s->ip_address, 'device' => self::device((string) $s->user_agent),
+                'key' => self::sessionKey($s->id), 'current' => $s->id === $current, 'ip' => $s->ip_address, 'device' => self::device((string) $s->user_agent),
                 'at' => \Illuminate\Support\Carbon::createFromTimestamp($s->last_activity),
             ])->all();
+    }
+
+    /** معرّف جلسة المتصفح الظاهر في الصفحة: بصمة لا تكشف معرّف الجلسة نفسه (TAS-3761) */
+    public static function sessionKey(string $id): string
+    {
+        return substr(hash_hmac('sha256', $id, (string) config('app.key')), 0, 24);
+    }
+
+    /**
+     * إزالة جهاز واحد (TAS-3761): تُحذف جلسته، ويتجدد رمز «تذكرني» فلا يعود به. الأجهزة الأخرى تبقى داخلة بجلساتها،
+     * والجهاز الحالي لا يُزال من هنا. يرجع اسم الجهاز، أو null إن لم يوجد.
+     */
+    public static function endSession(User $user, string $key, ?Request $request = null): ?string
+    {
+        $current = $request?->hasSession() ? $request->session()->getId() : null;
+        $row = DB::table('sessions')->where('user_id', $user->id)->when($current, fn ($q) => $q->where('id', '!=', $current))
+            ->get(['id', 'user_agent'])->first(fn ($s) => hash_equals(self::sessionKey($s->id), $key));
+        if (! $row) {
+            return null;
+        }
+        DB::table('sessions')->where('id', $row->id)->delete();
+        $user->forceFill(['remember_token' => Str::random(60)])->save();
+        $device = self::device((string) $row->user_agent);
+        self::log($user, 'session', new: $device, request: $request);
+
+        return $device;
     }
 
     /** اسم مختصر للجهاز والمتصفح من user agent */
