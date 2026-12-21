@@ -39,8 +39,8 @@ class SupportController extends Controller
         ] + array_diff_key(Messaging::rules(), ['body' => 1]), [], Messaging::attributes() + ['subject' => __('الموضوع'), 'category' => __('التصنيف'), 'priority' => __('الأولوية')]);
 
         $c = Messaging::start([
-            'establishment_id' => $request->user()->establishment_id, 'channel' => 'support',
-            'subject' => $data['subject'], 'category' => $data['category'], 'priority' => $data['priority'],
+            'establishment_id' => $request->user()->establishment_id, 'channel' => 'support', 'kind' => 'ticket',
+            'subject' => $data['subject'], 'category' => $data['category'], 'priority' => $data['priority'], 'due_at' => Conversation::dueFor($data['priority']),
         ], 'merchant', $data['body'], $request->file('files', []), $request->user());
 
         return redirect()->route('support.show', $c)->with('status', __('وصلت تذكرتك إلى فريق المنصة، وستصلك الردود هنا وفي الإشعارات.'));

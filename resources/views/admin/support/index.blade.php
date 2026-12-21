@@ -13,6 +13,8 @@
         </nav>
         <form class="flex flex-wrap gap-2">
             <input type="hidden" name="tab" value="{{ $tab }}">
+            <select name="kind" class="input !w-auto !py-1.5 text-sm" onchange="this.form.submit()" aria-label="{{ __('النوع') }}" data-ticket-kind-filter><option value="">{{ __('التذاكر والمحادثات') }}</option>@foreach (Conversation::KINDS as $k => $l)<option value="{{ $k }}" @selected($kind === $k)>{{ __($l) }}</option>@endforeach</select>
+            @if ($overdue || request()->boolean('overdue'))<label class="inline-flex items-center gap-1.5 rounded-xl border border-slate-900 px-3 py-1.5 text-sm font-semibold dark:border-white" data-ticket-overdue-filter><input type="checkbox" name="overdue" value="1" @checked(request()->boolean('overdue')) onchange="this.form.submit()">{{ __('تجاوزت المهلة') }} <span class="tabular-nums">{{ $overdue }}</span></label>@endif
             <select name="category" class="input !w-auto !py-1.5 text-sm" onchange="this.form.submit()" aria-label="{{ __('التصنيف') }}"><option value="">{{ __('كل التصنيفات') }}</option>@foreach (Conversation::CATEGORIES as $k => $l)<option value="{{ $k }}" @selected(request('category') === $k)>{{ __($l) }}</option>@endforeach</select>
             <select name="assigned" class="input !w-auto !py-1.5 text-sm" onchange="this.form.submit()" aria-label="{{ __('المسؤول') }}" data-ticket-assigned-filter>
                 <option value="">{{ __('كل المسؤولين') }}</option>
@@ -31,7 +33,7 @@
             <tbody>
                 @forelse ($tickets as $t)
                     <tr @class(['font-semibold' => $t->other_unread > 0])>
-                        <td class="max-w-md"><a href="{{ route('admin.support.show', $t) }}" class="block truncate hover:underline">{{ $t->subject }}</a>
+                        <td class="max-w-md"><a href="{{ route('admin.support.show', $t) }}" class="flex items-center gap-2 hover:underline"><span class="min-w-0 truncate">{{ $t->subject }}</span>@if ($t->isChat())<span class="badge shrink-0 font-normal">{{ __('محادثة') }}</span>@endif @if ($t->overdue())<span class="badge shrink-0 border-slate-900 font-bold dark:border-white" data-overdue>{{ __('تجاوزت المهلة') }}</span>@endif</a>
                             <div class="truncate text-xs font-normal text-slate-500">{{ \Illuminate\Support\Str::limit(preg_replace('/\s+/u', ' ', (string) $t->latestMessage?->body), 90) }}</div></td>
                         <td class="whitespace-nowrap font-normal">{{ $t->establishment?->name }}<div class="text-xs text-slate-500">{{ $t->creator?->name }}</div></td>
                         <td class="whitespace-nowrap font-normal">{{ __(Conversation::CATEGORIES[$t->category] ?? 'أخرى') }}</td>

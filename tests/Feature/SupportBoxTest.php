@@ -1,0 +1,188 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Conversation;
+use App\Models\PlatformAdmin;
+use App\Models\PlatformNews;
+use App\Models\User;
+use App\Support\HelpPanel;
+use App\Support\SupportBox;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+/** صندوق الدعم في نافذة زر المساعدة (TAS-3767): الرئيسية والرسائل والأخبار والتذاكر، وإدارتها من /admin */
+class SupportBoxTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    private PlatformAdmin $admin;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
+        $this->admin = PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
+    }
+
+    public function test_the_window_has_four_tabs_and_the_home_greets_the_merchant(): void
+    {
+        $this->actingAs($this->owner)->get(route('products'))->assertOk()
+            ->assertSee('data-box-tab="home"', false)->assertSee('data-box-tab="messages"', false)
+            ->assertSee('data-box-tab="news"', false)->assertSee('data-box-tab="tickets"', false)
+            ->assertSee(str_replace('/', '\\/', route('me.help.chat')), false);
+
+        $this->get(route('me.help', ['screen' => 'products']))->assertOk()
+            ->assertSee(SupportBox::firstName($this->owner))->assertSee('جاهزون لمساعدتك.')
+            ->assertSee('data-box-pane="messages"', false)->assertSee('data-box-pane="news"', false)->assertSee('data-box-pane="tickets"', false)
+            ->assertSee('مساعد لفين')->assertSee('دعم لفين')->assertSee(route('support.store'), false)->assertSee('data-help-center-link', false);
+    }
+
+    public function test_live_chat_with_lfeen_support_both_ways_with_unread_counts(): void
+    {
+        Storage::fake('local');
+        $this->actingAs($this->owner)->get(route('me.help.chat'))->assertOk()->assertJsonPath('messages', []);
+
+        $r = $this->post(route('me.help.chat.send'), ['body' => 'كيف أربط جهاز الشبكة؟', 'files' => [UploadedFile::fake()->image('screen.jpg')]])->assertOk();
+        $this->assertSame('كيف أربط جهاز الشبكة؟', $r->json('messages.0.body'));
+        $this->assertTrue($r->json('messages.0.mine'));
+        $this->assertTrue($r->json('messages.0.files.0.image'));
+        $c = Conversation::where('kind', 'chat')->firstOrFail();
+        $this->assertSame('support', $c->channel);
+        $this->assertSame($this->owner->establishment_id, $c->establishment_id);
+
+        // الرسالة الثانية تذهب إلى المحادثة نفسها
+        $this->post(route('me.help.chat.send'), ['body' => 'الجهاز من نوع Nexgo'])->assertOk();
+        $this->assertSame(1, Conversation::where('kind', 'chat')->count());
+        $this->assertSame(2, $c->refresh()->other_unread);
+
+        // المنصة تراها في التذاكر بوسم «محادثة» وترد، فيصل الرد إلى الصندوق بعد آخر رسالة رآها التاجر
+        $this->actingAs($this->admin, 'platform')->get(route('admin.support.index', ['kind' => 'chat']))->assertOk()->assertSee('محادثة مع دعم لفين');
+        $last = (int) $c->messages()->max('id');
+        $this->actingAs($this->admin, 'platform')->get(route('admin.support.poll', $c))->assertOk()->assertJsonPath('last', $last);
+        $this->actingAs($this->admin, 'platform')->post(route('admin.support.reply', $c), ['body' => 'من الإعدادات ← الأجهزة.'])->assertRedirect();
+
+        $this->assertSame(['messages' => 1, 'tickets' => 0, 'news' => 0], SupportBox::counts($this->owner));
+        Cache::flush();
+        $this->assertGreaterThanOrEqual(1, HelpPanel::badge($this->owner));
+        $this->actingAs($this->owner)->get(route('me.help.poll'))->assertOk()->assertJsonPath('counts.messages', 1);
+
+        $r = $this->actingAs($this->owner)->get(route('me.help.chat', ['after' => $last]))->assertOk();
+        $this->assertCount(1, $r->json('messages'));
+        $this->assertSame('من الإعدادات ← الأجهزة.', $r->json('messages.0.body'));
+        $this->assertFalse($r->json('messages.0.mine'));
+        $this->assertStringContainsString('دعم لفين', $r->json('messages.0.name'));
+        $this->assertSame(0, $c->refresh()->merchant_unread);
+        $r->assertJsonPath('counts.messages', 0);
+
+        // ملف المحادثة لا يفتحه تاجر آخر
+        $other = User::where('establishment_id', '!=', $this->owner->establishment_id)->whereNotNull('establishment_id')->first();
+        if ($other) {
+            $this->actingAs($other)->get(route('me.help.chat'))->assertJsonPath('messages', []);
+        }
+    }
+
+    public function test_chat_and_tickets_need_the_support_permission(): void
+    {
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
+        $this->assertFalse(SupportBox::canChat($cashier) && ! $cashier->canRoute('support.index'));
+        if (! $cashier->canRoute('support.index')) {
+            $this->actingAs($cashier)->get(route('me.help.chat'))->assertForbidden();
+            $this->actingAs($cashier)->post(route('me.help.chat.send'), ['body' => 'مرحبا'])->assertForbidden();
+            $this->actingAs($cashier)->get(route('me.help'))->assertOk()->assertDontSee('data-box-support-row', false)->assertSee('مساعد لفين');
+        }
+        $this->actingAs($this->owner)->postJson(route('me.help.chat.send'), [])->assertStatus(422);
+    }
+
+    public function test_lfeen_assistant_answers_from_the_help_center_and_offers_the_team(): void
+    {
+        $r = $this->actingAs($this->owner)->postJson(route('me.help.ask'), ['q' => 'السجل التجاري'])->assertOk();
+        $this->assertNotEmpty($r->json('links'));
+        $this->assertNotNull($r->json('links.0.url'));
+        $this->assertTrue($r->json('escalate'));
+
+        $r = $this->postJson(route('me.help.ask'), ['q' => 'زززز ققققق'])->assertOk();
+        $this->assertSame([], $r->json('links'));
+        $this->assertStringContainsString('لم أجد', $r->json('text'));
+        $this->postJson(route('me.help.ask'), ['q' => ''])->assertStatus(422);
+    }
+
+    public function test_news_from_the_admin_with_image_tag_link_and_read_state_per_user(): void
+    {
+        Storage::fake('local');
+        $this->actingAs($this->admin, 'platform')->get(route('admin.help.news.index'))->assertOk()->assertSee('لا أخبار بعد');
+        $this->actingAs($this->admin, 'platform')->post(route('admin.help.news.store'), [
+            'title' => 'الدفع من رصيد الخدمات', 'title_en' => 'Pay from the services balance', 'body' => 'ادفع اشتراكك وشحناتك من رصيد واحد.',
+            'tag' => 'feature', 'link_url' => 'https://lfeen.com/help', 'is_published' => 1, 'image' => UploadedFile::fake()->image('n.png', 800, 400),
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->post(route('admin.help.news.store'), ['title' => 'مسودة لم تنشر', 'body' => 'نص', 'tag' => 'update'])->assertSessionHasNoErrors();
+        $this->post(route('admin.help.news.store'), ['title' => 'خبر الفعالية القادمة', 'body' => 'نص', 'tag' => 'event', 'is_published' => 1, 'published_at' => now()->addDays(2)->format('Y-m-d\TH:i')]);
+        $this->post(route('admin.help.news.store'), ['title' => 'رابط غير آمن', 'body' => 'نص', 'tag' => 'feature', 'link_url' => 'javascript:alert(1)'])->assertSessionHasErrors('link_url');
+        $news = PlatformNews::where('title', 'الدفع من رصيد الخدمات')->firstOrFail();
+        Storage::disk('local')->assertExists($news->image_path);
+
+        $this->assertSame(1, SupportBox::counts($this->owner)['news']);
+        $this->actingAs($this->owner)->get(route('me.help'))->assertOk()
+            ->assertSee('الدفع من رصيد الخدمات')->assertSee('ميزة جديدة')->assertSee('https://lfeen.com/help', false)
+            ->assertSee(route('me.help.news.image', $news->id), false)->assertDontSee('مسودة لم تنشر')->assertDontSee('خبر الفعالية القادمة');
+        $this->get(route('me.help.news.image', $news->id))->assertOk();
+        $draft = PlatformNews::where('title', 'مسودة لم تنشر')->first();
+        $this->get(route('me.help.news.image', $draft->id))->assertNotFound();
+
+        $this->post(route('me.help.news.read'))->assertOk()->assertJsonPath('counts.news', 0);
+        $this->post(route('me.help.news.read'))->assertOk();
+        $this->assertSame(1, $news->reads()->count());
+        // مستخدم آخر في المنشأة لم يقرأه بعد
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
+        $this->assertSame(1, SupportBox::counts($cashier)['news']);
+
+        app()->setLocale('en');
+        $this->assertSame('Pay from the services balance', $news->label());
+        app()->setLocale('ar');
+
+        $this->actingAs($this->admin, 'platform')->get(route('admin.help.news.index'))->assertOk()->assertSee('الدفع من رصيد الخدمات')->assertSee('مسودة')->assertSee('مجدول');
+        $this->put(route('admin.help.news.update', $news->id), ['title' => 'الدفع من الرصيد', 'body' => 'نص', 'tag' => 'improvement', 'is_published' => 1, 'remove_image' => 1])->assertSessionHasNoErrors();
+        $this->assertNull($news->refresh()->image_path);
+        $this->assertSame('improvement', $news->tag);
+        $this->delete(route('admin.help.news.destroy', $news->id))->assertRedirect();
+        $this->assertModelMissing($news);
+    }
+
+    public function test_tickets_get_a_response_deadline_that_admins_can_change_and_filter(): void
+    {
+        $this->actingAs($this->owner)->post(route('support.store'), ['subject' => 'الفاتورة لا تصل إلى زاتكا', 'category' => 'zatca', 'priority' => 'urgent', 'body' => 'منذ الصباح'])->assertRedirect();
+        $t = Conversation::where('subject', 'الفاتورة لا تصل إلى زاتكا')->firstOrFail();
+        $this->assertSame('ticket', $t->kind);
+        $this->assertEqualsWithDelta(now()->addHours(4)->timestamp, $t->due_at->timestamp, 60);
+        $this->actingAs($this->owner)->get(route('me.help'))->assertSee('الفاتورة لا تصل إلى زاتكا')->assertSee('data-box-ticket', false);
+
+        $t->forceFill(['due_at' => now()->subHour()])->save();
+        $this->assertTrue($t->overdue());
+        $this->actingAs($this->admin, 'platform')->get(route('admin.support.index', ['overdue' => 1]))->assertOk()->assertSee('الفاتورة لا تصل إلى زاتكا')->assertSee('data-overdue', false);
+        $this->get(route('admin.support.index', ['kind' => 'chat']))->assertOk()->assertDontSee('الفاتورة لا تصل إلى زاتكا');
+        $this->get(route('admin.support.show', $t))->assertOk()->assertSee('مهلة الرد')->assertSee('تجاوزت المهلة');
+
+        $this->put(route('admin.support.update', $t), ['status' => 'open', 'priority' => 'low', 'category' => 'zatca'])->assertRedirect();
+        $this->assertEqualsWithDelta(now()->addHours(72)->timestamp, $t->refresh()->due_at->timestamp, 60);
+        $this->put(route('admin.support.update', $t), ['status' => 'open', 'priority' => 'low', 'category' => 'zatca', 'due_at' => '2030-01-02T10:00'])->assertRedirect();
+        $this->assertSame('2030-01-02 07:00', $t->refresh()->due_at->utc()->format('Y-m-d H:i'));
+        // رد المنصة يوقف «تجاوزت المهلة» لأن الدور على التاجر
+        $t->forceFill(['due_at' => now()->subHour()])->save();
+        $this->post(route('admin.support.reply', $t), ['body' => 'نراجعها الآن.']);
+        $this->assertFalse($t->refresh()->overdue());
+    }
+
+    public function test_english_interface(): void
+    {
+        $this->owner->forceFill(['ui_prefs' => ['locale' => 'en']])->save();
+        $this->actingAs($this->owner)->get(route('products'))->assertOk()->assertSee('Messages')->assertSee('News')->assertSee('Tickets');
+        $this->get(route('me.help'))->assertOk()->assertSee('LFEEN assistant')->assertSee('LFEEN support')->assertDontSee('جاهزون لمساعدتك.');
+    }
+}

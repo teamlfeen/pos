@@ -176,6 +176,7 @@ use App\Http\Controllers\StoreReviewController;
 use App\Http\Controllers\StoreWalletController;
 use App\Http\Controllers\StructureController;
 use App\Http\Controllers\SubscriptionController;
+use App\Http\Controllers\SupportBoxController;
 use App\Http\Controllers\SupportController;
 use App\Http\Controllers\TableMenuController;
 use App\Http\Controllers\TailoringController;
@@ -374,6 +375,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::post('/{conversation}/reply', 'reply')->wherePublicId('conversation')->middleware('throttle:60,1')->name('reply');
             Route::put('/{conversation}', 'update')->wherePublicId('conversation')->name('update');
             Route::get('/{conversation}/files/{message}/{n}', 'file')->wherePublicId('conversation')->whereNumber(['message', 'n'])->name('file');
+            Route::get('/{conversation}/poll', 'poll')->wherePublicId('conversation')->name('poll');
         });
         Route::get('/stores/{store}/legal/document', [Admin\StoreController::class, 'legalDocument'])->name('stores.legal.document');
         Route::get('/stores/{store}/legal/id-image', [Admin\StoreController::class, 'legalIdImage'])->name('stores.legal.id-image');
@@ -462,6 +464,14 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::delete('/articles/{article:id}', 'destroy')->name('articles.destroy');
             Route::post('/articles/{article:id}/toggle', 'toggle')->name('articles.toggle');
             Route::delete('/searches/{search}', 'dismissSearch')->name('searches.destroy');
+        });
+        // أخبار المنصة في صندوق دعم التجار (TAS-3767)
+        Route::controller(Admin\PlatformNewsController::class)->prefix('help/news')->name('help.news.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->name('store');
+            Route::put('/{news:id}', 'update')->name('update');
+            Route::delete('/{news:id}', 'destroy')->name('destroy');
+            Route::get('/{news:id}/image', 'image')->name('image');
         });
         // شحن لفين عبر حساب طرود للمنصة (TAS-2858)
         Route::get('/shipping', [Admin\ShippingSettingsController::class, 'edit'])->name('shipping.edit');
@@ -1091,6 +1101,15 @@ Route::middleware('auth')->group(function () {
     Route::post('/me/preferences', [UserPreferenceController::class, 'patch'])->middleware('throttle:60,1')->name('me.preferences');
     // محتوى لوحة «تحتاج مساعدة؟» العائمة (TAS-3634): كل قسم فيها يتبع صلاحيات المستخدم وقائمته
     Route::get('/me/help', HelpPanelController::class)->middleware('throttle:60,1')->name('me.help');
+    // صندوق الدعم في النافذة نفسها (TAS-3767): المحادثة الفورية مع دعم لفين، ومساعد لفين، والأخبار، وعدّادات الزر
+    Route::controller(SupportBoxController::class)->prefix('me/help')->name('me.help.')->group(function () {
+        Route::get('/chat', 'chat')->middleware('throttle:120,1')->name('chat');
+        Route::post('/chat', 'send')->middleware('throttle:30,1')->name('chat.send');
+        Route::get('/poll', 'poll')->middleware('throttle:30,1')->name('poll');
+        Route::post('/ask', 'ask')->middleware('throttle:30,1')->name('ask');
+        Route::post('/news/read', 'readNews')->middleware('throttle:30,1')->name('news.read');
+        Route::get('/news/{news:id}/image', 'newsImage')->name('news.image');
+    });
     // «حسابي» (TAS-3051): البريد والجوال برمز تحقق، وكلمة المرور بالحالية، والخروج من الأجهزة الأخرى، وسجل التغييرات
     Route::controller(AccountController::class)->prefix('me/account')->name('me.account')->group(function () {
         Route::get('/', 'show')->name('');

@@ -28,16 +28,21 @@ class SupportController extends Controller
             'open' => $q->where('status', 'open'),
             default => $q->where('status', 'closed'),
         };
-        $base = fn () => Conversation::where('channel', 'support');
+        // النوع (TAS-3767): التذاكر أو المحادثات الفورية من صندوق الدعم، والمتأخرة عن مهلتها
+        $kind = isset(Conversation::KINDS[$k = (string) $request->query('kind')]) ? $k : null;
+        $base = fn () => Conversation::where('channel', 'support')->when($kind, fn ($w) => $w->where('kind', $kind));
         $q = trim((string) $request->query('q'));
         $assigned = (string) $request->query('assigned');
 
         return view('admin.support.index', [
             'tab' => $tab,
+            'kind' => $kind,
+            'overdue' => Conversation::where('channel', 'support')->where('status', 'open')->where('last_sender', 'merchant')->whereNotNull('due_at')->where('due_at', '<', now())->count(),
             'counts' => collect(self::TABS)->map(fn ($l, $k) => $scope($base(), $k)->count()),
             'tickets' => $scope($base(), $tab)
                 ->when(isset(Conversation::CATEGORIES[$request->query('category')]), fn ($w) => $w->where('category', $request->query('category')))
                 ->when(isset(Conversation::PRIORITIES[$request->query('priority')]), fn ($w) => $w->where('priority', $request->query('priority')))
+                ->when($request->boolean('overdue'), fn ($w) => $w->where('last_sender', 'merchant')->whereNotNull('due_at')->where('due_at', '<', now()))
                 ->when($assigned === 'me', fn ($w) => $w->where('assigned_admin_id', auth('platform')->id()))
                 ->when($assigned === 'none', fn ($w) => $w->whereNull('assigned_admin_id'))
                 ->when(ctype_digit($assigned), fn ($w) => $w->where('assigned_admin_id', (int) $assigned))
@@ -85,11 +90,23 @@ class SupportController extends Controller
             'priority' => ['required', Rule::in(array_keys(Conversation::PRIORITIES))],
             'category' => ['required', Rule::in(array_keys(Conversation::CATEGORIES))],
             'assigned_admin_id' => ['nullable', Rule::in(self::agents()->pluck('id')->all())],
-        ], [], ['assigned_admin_id' => __('المسؤول')]);
+            'due_at' => ['nullable', 'date'],
+        ], [], ['assigned_admin_id' => __('المسؤول'), 'due_at' => __('مهلة الرد')]);
         $data['status'] === 'closed' && $c->isOpen() ? Messaging::close($c) : ($data['status'] === 'open' && ! $c->isOpen() ? Messaging::reopen($c) : null);
-        $c->update(['priority' => $data['priority'], 'category' => $data['category'], 'assigned_admin_id' => $data['assigned_admin_id'] ?? null]);
+        // مهلة الرد بتوقيت الرياض، وتغيير الأولوية بلا مهلة مكتوبة يحسبها من جديد
+        $due = ! empty($data['due_at']) ? \Illuminate\Support\Carbon::parse($data['due_at'], config('app.display_timezone', 'Asia/Riyadh'))->timezone(config('app.timezone'))
+            : ($data['priority'] !== $c->priority ? Conversation::dueFor($data['priority']) : $c->due_at);
+        $c->update(['priority' => $data['priority'], 'category' => $data['category'], 'assigned_admin_id' => $data['assigned_admin_id'] ?? null, 'due_at' => $due]);
 
         return back()->with('status', __('حُفظت التذكرة.'));
+    }
+
+    /** آخر رسالة في التذكرة: صفحتها تسأل كل بضع ثوانٍ فتظهر رسالة التاجر الجديدة دون تحديث يدوي (TAS-3767) */
+    public function poll(Conversation $conversation): \Illuminate\Http\JsonResponse
+    {
+        $c = $this->support($conversation);
+
+        return response()->json(['last' => (int) $c->messages()->max('id')])->header('Cache-Control', 'no-store');
     }
 
     public function file(Request $request, Conversation $conversation, ConversationMessage $message, int $n): StreamedResponse

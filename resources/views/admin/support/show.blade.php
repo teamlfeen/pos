@@ -2,7 +2,7 @@
     use App\Models\Conversation;
     $tz = config('app.display_timezone');
 @endphp
-<x-layouts.admin :title="$c->subject" :subtitle="__('تذكرة من :store', ['store' => $c->establishment->name])">
+<x-layouts.admin :title="$c->subject" :subtitle="$c->isChat() ? __('محادثة من :store', ['store' => $c->establishment->name]) : __('تذكرة من :store', ['store' => $c->establishment->name])">
     <div class="mb-3"><a href="{{ route('admin.support.index') }}" class="btn btn-ghost">{{ __('كل التذاكر') }}</a></div>
     <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_19rem]">
         <div class="min-w-0 space-y-3">
@@ -26,6 +26,9 @@
                         <optgroup label="{{ $dept }}">@foreach ($list as $a)<option value="{{ $a->id }}" @selected($c->assigned_admin_id === $a->id)>{{ $a->name }}@if ($a->id === auth('platform')->id()) ({{ __('أنت') }})@endif</option>@endforeach</optgroup>
                     @endforeach
                 </select></div>
+                <div><label class="label" for="t-due">{{ __('مهلة الرد') }}</label><input id="t-due" name="due_at" type="datetime-local" class="input" dir="ltr" value="{{ $c->due_at?->timezone($tz)->format('Y-m-d\TH:i') }}">
+                    @if ($c->overdue())<p class="mt-1 text-xs font-bold" data-overdue>{{ __('تجاوزت المهلة منذ :t', ['t' => $c->due_at->locale(app()->getLocale())->diffForHumans(['parts' => 1, 'syntax' => \Carbon\CarbonInterface::DIFF_ABSOLUTE])]) }}</p>
+                    @else<p class="mt-1 text-xs text-slate-500">{{ __('بتوقيت الرياض. تتغير تلقائيًا مع الأولوية ما لم تكتبها.') }}</p>@endif</div>
                 <div><label class="label" for="t-category">{{ __('التصنيف') }}</label><select id="t-category" name="category" class="input">@foreach (Conversation::CATEGORIES as $k => $l)<option value="{{ $k }}" @selected($c->category === $k)>{{ __($l) }}</option>@endforeach</select></div>
                 <button class="btn btn-primary w-full justify-center">{{ __('حفظ') }}</button>
             </form>
@@ -46,5 +49,20 @@
             @endif
         </aside>
     </div>
-    <script>addEventListener('DOMContentLoaded', () => document.getElementById('end')?.scrollIntoView({ block: 'end' }));</script>
+    <script>
+        addEventListener('DOMContentLoaded', () => document.getElementById('end')?.scrollIntoView({ block: 'end' }));
+        // رسالة جديدة من التاجر (TAS-3767): تُحدَّث الصفحة وحدها إن لم يكن في خانة الرد نص، وإلا يظهر تنبيه
+        (() => {
+            let last = {{ (int) $c->messages->max('id') }}, told = false;
+            setInterval(() => {
+                if (document.hidden) return;
+                fetch(@json(route('admin.support.poll', $c)), {headers: {Accept: 'application/json'}}).then(r => r.ok ? r.json() : null).then(d => {
+                    if (!d || d.last <= last) return;
+                    const typed = [...document.querySelectorAll('textarea')].some(t => t.value.trim());
+                    if (!typed) return location.reload();
+                    if (!told) { told = true; window.toast?.(@json(__('وصلت رسالة جديدة من التاجر. احفظ ردك ثم حدّث الصفحة.')), 'warning'); }
+                }).catch(() => {});
+            }, 5000);
+        })();
+    </script>
 </x-layouts.admin>

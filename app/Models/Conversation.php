@@ -34,11 +34,33 @@ class Conversation extends Model
 
     public const PRIORITIES = ['low' => 'منخفضة', 'normal' => 'عادية', 'high' => 'عالية', 'urgent' => 'عاجلة'];
 
+    /** نوع محادثة الدعم (TAS-3767): تذكرة بموضوع وتصنيف ومهلة، أو محادثة فورية من صندوق الدعم */
+    public const KINDS = ['ticket' => 'تذكرة', 'chat' => 'محادثة'];
+
+    /** مهلة الرد الافتراضية على التذكرة بالساعات حسب الأولوية، ويعدّلها فريق المنصة لكل تذكرة */
+    public const SLA_HOURS = ['urgent' => 4, 'high' => 8, 'normal' => 24, 'low' => 72];
+
     protected $guarded = ['id'];
 
     protected function casts(): array
     {
-        return ['last_message_at' => 'datetime', 'closed_at' => 'datetime'];
+        return ['last_message_at' => 'datetime', 'closed_at' => 'datetime', 'due_at' => 'datetime'];
+    }
+
+    public function isChat(): bool
+    {
+        return $this->kind === 'chat';
+    }
+
+    /** تجاوزت التذكرة مهلتها وهي ما زالت بانتظار رد المنصة */
+    public function overdue(): bool
+    {
+        return $this->isOpen() && $this->due_at && $this->due_at->isPast() && $this->last_sender === 'merchant';
+    }
+
+    public static function dueFor(string $priority): \Illuminate\Support\Carbon
+    {
+        return now()->addHours(self::SLA_HOURS[$priority] ?? 24);
     }
 
     protected static function booted(): void

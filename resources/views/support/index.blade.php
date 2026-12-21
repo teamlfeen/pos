@@ -22,6 +22,7 @@
                     <span @class(['block truncate', 'font-bold' => $t->merchant_unread > 0, 'font-semibold' => ! $t->merchant_unread])>{{ $t->subject }}</span>
                     <span class="block truncate text-xs text-slate-500">{{ __(Conversation::CATEGORIES[$t->category] ?? 'أخرى') }} · {{ $t->creator?->name }} · <span dir="ltr">{{ $t->created_at->timezone($tz)->format('Y-m-d') }}</span></span>
                 </span>
+                @if ($t->isChat())<span class="badge">{{ __('محادثة') }}</span>@endif
                 @if ($t->priority === 'urgent' || $t->priority === 'high')<span class="badge">{{ __(Conversation::PRIORITIES[$t->priority]) }}</span>@endif
                 @if ($t->isOpen())
                     <span class="badge @if ($t->last_sender === 'platform') border-slate-900 dark:border-white @endif">{{ $t->last_sender === 'platform' ? __('رد فريق المنصة') : __('بانتظار فريق المنصة') }}</span>

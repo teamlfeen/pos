@@ -32,8 +32,9 @@ class HelpPanel
         return (int) Cache::remember('help-badge:'.$u->id, 30, function () use ($u) {
             $est = $u->establishment_id;
 
+            // ومعها رسائل المحادثة الفورية والأخبار غير المقروءة في صندوق الدعم (TAS-3767)
             return ($u->canRoute('ai-assistants.index') ? McpChange::where('establishment_id', $est)->where('status', 'pending')->count() : 0)
-                + ($u->canRoute('support.index') ? (int) Conversation::where('establishment_id', $est)->where('channel', 'support')->where('status', 'open')->sum('merchant_unread') : 0);
+                + array_sum(SupportBox::counts($u));
         });
     }
 
@@ -61,7 +62,7 @@ class HelpPanel
         ] : null;
         $support = $u->canRoute('support.index') ? [
             'url' => route('support.index'), 'new' => $u->can('support.create') ? route('support.index').'#new' : null,
-            'open' => Conversation::where('establishment_id', $est)->where('channel', 'support')->where('status', 'open')->latest('updated_at')->limit(3)
+            'open' => Conversation::where('establishment_id', $est)->where('channel', 'support')->where('kind', 'ticket')->where('status', 'open')->latest('updated_at')->limit(3)
                 ->get(['id', 'public_id', 'subject', 'merchant_unread', 'updated_at'])
                 ->map(fn ($c) => ['subject' => $c->subject, 'unread' => (int) $c->merchant_unread, 'url' => route('support.show', $c)])->all(),
         ] : null;
@@ -72,8 +73,20 @@ class HelpPanel
             'all' => HelpArticle::query()->live()->with('category')->orderBy('sort')->limit(200)->get()->map($link)->all(),
             'home' => HelpCenter::url('home')];
 
-        return ['current' => $current, 'topics' => $topics->all(), 'articles' => $articles, 'assistant' => $assistant, 'support' => $support,
-            'badge' => ($assistant['pending'] ?? 0) + collect($support['open'] ?? [])->sum('unread')];
+        // صندوق الدعم (TAS-3767): التحية والفريق والأخبار والمحادثة والتذاكر
+        $counts = SupportBox::counts($u);
+        $chat = $support ? SupportBox::chat($u) : null;
+        $box = [
+            'name' => SupportBox::firstName($u), 'greeting' => SupportBox::greeting(), 'team' => SupportBox::team(),
+            'counts' => $counts, 'news' => SupportBox::news($u),
+            'chat' => $chat ? ['unread' => (int) $chat->merchant_unread, 'last' => $chat->latestMessage, 'at' => $chat->last_message_at] : null,
+            'tickets' => $support ? Conversation::where('establishment_id', $est)->where('channel', 'support')->where('kind', 'ticket')
+                ->orderByRaw("CASE status WHEN 'open' THEN 0 ELSE 1 END")->latest('last_message_at')->limit(15)->get() : collect(),
+            'canTicket' => (bool) ($support['new'] ?? false),
+        ];
+
+        return ['current' => $current, 'topics' => $topics->all(), 'articles' => $articles, 'assistant' => $assistant, 'support' => $support, 'box' => $box,
+            'badge' => ($assistant['pending'] ?? 0) + array_sum($counts)];
     }
 
     /** موضوع الشاشة الحالية: مسار الموضوع نفسه، أو مسار من مجموعته (products.edit ← products) */
