@@ -1,6 +1,10 @@
 {{-- تصميم المتجر ← صف الأقسام (TAS-2785): الشكل والحجم والعدّاد، وصورة كل قسم وترتيبه وإظهاره --}}
 @php
-    $shapeClass = ['circle' => 'rounded-full', 'rounded' => 'rounded-2xl', 'square' => 'rounded-none'];
+    $shapeClass = ['circle' => 'rounded-full', 'rounded' => 'rounded-2xl', 'square' => 'rounded-none', 'wide' => 'rounded-xl'];
+    // مقاس الصورة المصغّرة لكل شكل (TAS-3764): المستطيل أفقي 3:2
+    // المقاسات معزولة باتجاه اليسار لليمين حتى لا تنقلب أرقامها داخل النص العربي
+    $cropSizes = ['square' => '<bdi dir="ltr">480×480</bdi>', 'wide' => '<bdi dir="ltr">720×480</bdi>'];
+    $thumbSize = ['circle' => 'size-14', 'rounded' => 'size-14', 'square' => 'size-14', 'wide' => 'h-14 w-[5.25rem]'];
     $catsOn = collect($design['sections'])->firstWhere('key', 'categories')['on'] ?? true;
 @endphp
 <div class="grid gap-5 lg:grid-cols-5" id="panel-categories" data-panel="categories">
@@ -45,14 +49,16 @@
         </fieldset>
         <fieldset>
             <legend class="label">{{ __('شكل الصورة') }}</legend>
-            <div class="grid grid-cols-3 gap-2">
+            <div class="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
                 @foreach (\App\Models\OnlineStore::CAT_SHAPES as $k => $label)
                     <label class="flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-slate-200 p-3 text-xs has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:ring-white">
                         <input type="radio" name="catrow_shape" value="{{ $k }}" class="sr-only" @checked($row['shape'] === $k) data-cr-shape>
-                        <span class="size-10 border-2 border-slate-400 bg-slate-100 dark:bg-slate-800 {{ $shapeClass[$k] }}"></span>{{ __($label) }}
+                        <span @class(['border-2 border-slate-400 bg-slate-100 dark:bg-slate-800', $shapeClass[$k], $k === 'wide' ? 'h-8 w-12' : 'size-10'])></span><span class="text-center leading-4">{{ __($label) }}</span>
                     </label>
                 @endforeach
             </div>
+            <p class="mt-1 text-xs text-slate-500">{!! __('إطار القص يتبع الشكل: :square للدائرة والمربع، و:wide للمستطيل.', $cropSizes) !!}</p>
+            <p class="mt-1 hidden text-xs font-medium text-slate-700 dark:text-slate-200" data-cr-recrop-hint>{{ __('تغيّرت نسبة الشكل، فأعد قص الصور الحالية من زر «إعادة القص» بجانب كل قسم.') }}</p>
         </fieldset>
         <div>
             <label class="label" for="cr-size">{{ __('الحجم') }}</label>
@@ -124,7 +130,7 @@
 
     <section class="card lg:col-span-3">
         <h2 class="text-base font-bold">{{ __('الأقسام') }}</h2>
-        <p class="mt-1 text-xs text-slate-500">{{ __('رتّبها بالأسهم، واختر صورة لكل قسم (مربعة، 480×480 بكسل أو أكبر). بلا صورة تظهر صورة التصنيف، ثم شعار المنشأة. ولا يظهر القسم الذي ليس فيه منتجات.') }}</p>
+        <p class="mt-1 text-xs text-slate-500">{!! __('رتّبها بالأسهم، واختر صورة لكل قسم بمقاس شكلها (:square بكسل للدائرة والمربع، و:wide للمستطيل). بلا صورة تظهر صورة التصنيف، ثم شعار المنشأة. ولا يظهر القسم الذي ليس فيه منتجات.', $cropSizes) !!}</p>
         @if ($cats->isEmpty())
             <div class="mt-3 rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700">{{ __('لا توجد أقسام بعد. أضفها من «الأصناف ← التصنيفات».') }}</div>
         @else
@@ -133,16 +139,16 @@
                     <li class="flex items-center gap-3 p-3" style="padding-inline-start: {{ 0.75 + min($c['depth'], 4) * 1.25 }}rem" data-cr-row>
                         <input type="hidden" data-n="cat" value="{{ $c['cat'] }}">
                         <label class="relative shrink-0 cursor-pointer" title="{{ __('تغيير الصورة') }}">
-                            <span class="flex size-14 items-center justify-center overflow-hidden border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800 {{ $shapeClass[$row['shape']] }}" data-cr-thumb>
+                            <span class="flex {{ $thumbSize[$row['shape']] }} items-center justify-center overflow-hidden border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800 {{ $shapeClass[$row['shape']] }}" data-cr-thumb>
                                 <img src="{{ $c['image'] ? $store->catImageUrl($c['image']) : ($c['own'] ?? '') }}" alt="" @class(['h-full w-full object-cover', 'hidden' => ! $c['image'] && ! $c['own']])>
                                 <span @class(['text-lg font-bold text-slate-300', 'hidden' => $c['image'] || $c['own']])>{{ mb_substr($c['name'], 0, 1) }}</span>
                             </span>
-                            <input type="file" data-n="file" accept="image/*" class="sr-only" data-crop="480x480" data-crop-shape="{{ $row['shape'] }}" data-crop-clear data-crop-title="{{ __('صورة القسم') }}">
+                            <input type="file" data-n="file" accept="image/*" class="sr-only" data-crop="{{ \App\Models\OnlineStore::CAT_CROP[$row['shape']] }}" data-crop-shape="{{ $row['shape'] }}" data-crop-clear data-crop-title="{{ __('صورة القسم') }}">
                         </label>
                         <div class="min-w-0 flex-1">
                             <div class="truncate text-sm font-medium">{{ $c['name'] }}@if ($c['depth'])<span class="ms-1.5 text-xs font-normal text-slate-400">{{ \Illuminate\Support\Str::beforeLast($c['path'], ' › ') }}</span>@endif</div>
                             <div class="text-xs text-slate-500">{{ app()->isLocale('en') ? $c['count'].' '.($c['count'] == 1 ? 'item' : 'items') : $c['count'].' منتج' }}@if (! $c['count']) · {{ __('لا يظهر') }}@endif</div>
-                            @if ($c['image'])<label class="mt-1 inline-flex items-center gap-1 text-xs text-slate-500"><input type="checkbox" data-n="remove_image" value="1"> {{ __('حذف الصورة') }}</label>@endif
+                            @if ($c['image'])<span class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1"><button type="button" class="text-xs font-medium underline-offset-2 hover:underline" data-cr-recrop="{{ $store->catImageUrl($c['image']) }}">{{ __('إعادة القص') }}</button><label class="inline-flex items-center gap-1 text-xs text-slate-500"><input type="checkbox" data-n="remove_image" value="1"> {{ __('حذف الصورة') }}</label></span>@endif
                         </div>
                         <label class="flex items-center gap-1.5 text-xs"><input type="hidden" data-n="on" value="0"><input type="checkbox" data-n="on" value="1" @checked($c['on'])> {{ __('ظاهر') }}</label>
                         <span class="flex gap-1">
@@ -158,7 +164,7 @@
 <script>
     (() => {
         const list = document.getElementById('catRow');
-        const shapes = @json($shapeClass);
+        const shapes = @json($shapeClass), sizes = @json($thumbSize), crops = @json(\App\Models\OnlineStore::CAT_CROP), saved = @json($row['shape']);
         const color = document.querySelector('[data-cr-color]'), swatch = document.querySelector('[data-cr-swatch]');
         document.querySelectorAll('[data-cr-menu]').forEach(r => r.addEventListener('change', () => {
             document.querySelector('[data-cr-btn]').hidden = r.value === 'bar';
@@ -166,9 +172,27 @@
         }));
         document.querySelectorAll('[data-cr-tone]').forEach(r => r.addEventListener('change', () => { color.hidden = r.value !== 'custom'; }));
         color?.addEventListener('input', () => { swatch.style.backgroundColor = color.value; });
-        document.querySelectorAll('[data-cr-shape]').forEach(r => r.addEventListener('change', () => document.querySelectorAll('[data-cr-thumb]').forEach(t => { Object.values(shapes).forEach(c => t.classList.remove(c)); t.classList.add(shapes[r.value]); })));
+        // الشكل (TAS-3764): الصورة المصغّرة وإطار القص يتبعانه فورًا، وتغيّر النسبة يطلب إعادة قص الصور الحالية
+        const cls = m => Object.values(m).join(' ').split(' ');
+        document.querySelectorAll('[data-cr-shape]').forEach(r => r.addEventListener('change', () => {
+            document.querySelectorAll('[data-cr-thumb]').forEach(t => { t.classList.remove(...cls(shapes), ...cls(sizes)); t.classList.add(shapes[r.value], ...sizes[r.value].split(' ')); });
+            document.querySelectorAll('#catRow input[type=file]').forEach(f => { f.dataset.crop = crops[r.value]; f.dataset.cropShape = r.value; });
+            document.querySelector('[data-cr-recrop-hint]')?.classList.toggle('hidden', crops[r.value] === crops[saved] || !document.querySelector('[data-cr-recrop]'));
+        }));
         if (!list) return;
         list.addEventListener('click', e => {
+            // إعادة القص: الصورة الحالية تُفتح في نافذة القص بإطار الشكل المختار، والناتج يُرفع كأنه صورة جديدة
+            const rc = e.target.closest('[data-cr-recrop]');
+            if (rc) {
+                const input = rc.closest('li').querySelector('input[type=file]');
+                fetch(rc.dataset.crRecrop).then(res => res.ok ? res.blob() : Promise.reject()).then(blob => {
+                    const dt = new DataTransfer();
+                    dt.items.add(new File([blob], 'category.' + (blob.type.split('/')[1] || 'webp'), { type: blob.type }));
+                    input.files = dt.files;
+                    input.dispatchEvent(new Event('change', { bubbles: true }));
+                }).catch(() => (window.toast || alert)(@json(__('تعذّرت قراءة الصورة.')), 'error'));
+                return;
+            }
             const b = e.target.closest('[data-cr-move]'); if (!b) return;
             const li = b.closest('li');
             +b.dataset.crMove < 0 ? li.previousElementSibling && list.insertBefore(li, li.previousElementSibling) : li.nextElementSibling && list.insertBefore(li.nextElementSibling, li);

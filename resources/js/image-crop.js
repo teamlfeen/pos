@@ -2,7 +2,7 @@
 // اختيار الصورة يفتح نافذة: الإطار ثابت بنسبة المقاس والصورة تتحرك تحته (سحب، وعجلة الفأرة أو قرصة الإصبعين للتكبير، وشريط التكبير)،
 // و«اعتماد» يضع الصورة المقصوصة بالمقاس نفسه (WebP) في الحقل ويطلق change من جديد، فتعمل المعاينات وسكربتات الصفحة كما هي.
 // «إلغاء» يفرّغ الحقل. data-crop-title عنوان النافذة (اختياري).
-// TAS-2922: معاينة حيّة بجانب الإطار بالشكل الذي تظهر به في المتجر (data-crop-shape="circle|rounded|rect")، فاتحًا وداكنًا،
+// TAS-2922: معاينة حيّة بجانب الإطار بالشكل الذي تظهر به في المتجر (data-crop-shape="circle|rounded|square|wide|rect")، فاتحًا وداكنًا،
 // وdata-crop-clear يعرض «خلفية شفافة» (لون الزوايا يُزال كما في محرر الشعار، والناتج PNG).
 // TAS-3123: data-crop-clear="auto" يجعل الإزالة مختارة من البداية مع معاينة «قبل» للرجوع إلى الأصل،
 // وdata-crop-contain يسمح بتصغير الصورة داخل الإطار (شعار عريض في مربع) فتبقى الأطراف شفافة والناتج PNG.
@@ -155,14 +155,14 @@ function preview() {
     pvFrame = requestAnimationFrame(() => {
         if (!state?.f) return;
         const url = crop(320).toDataURL('image/png'), [W, H] = state.size, side = 96;
-        const shape = { circle: 'rounded-full', rounded: 'rounded-2xl' }[state.input.dataset.cropShape] || 'rounded-md';
+        const shape = { circle: 'rounded-full', rounded: 'rounded-2xl', wide: 'rounded-xl', square: 'rounded-none' }[state.input.dataset.cropShape] || 'rounded-md';
         dlg.querySelectorAll('[data-pv]').forEach((p) => { p.src = url; });
         const before = dlg.querySelector('[data-before]');
         before.hidden = !clearOn();
         if (!before.hidden) before.querySelector('img').src = crop(160, false).toDataURL('image/png');
         dlg.querySelectorAll('[data-pv-frame]').forEach((f) => {
             Object.assign(f.style, { width: `${W >= H ? side * (W / H > 2 ? 1.6 : 1) : side * W / H}px`, height: `${W >= H ? side * (W / H > 2 ? 1.6 : 1) * H / W : side}px` });
-            f.classList.remove('rounded-full', 'rounded-2xl', 'rounded-md');
+            f.classList.remove('rounded-full', 'rounded-2xl', 'rounded-xl', 'rounded-none', 'rounded-md');
             f.classList.add(shape);
         });
     });

@@ -22715,5 +22715,11 @@
     "طريقة أساسية": "Primary",
     "الأصلي": "Original",
     "أسود": "Black",
-    "التلقائي يعكس الشعار أبيض فوق الرأس الداكن وأسود فوق الفاتح إن لم يظهر بلونه.": "Automatic shows the logo in white on a dark header and in black on a light one when its own colors would not stand out."
+    "التلقائي يعكس الشعار أبيض فوق الرأس الداكن وأسود فوق الفاتح إن لم يظهر بلونه.": "Automatic shows the logo in white on a dark header and in black on a light one when its own colors would not stand out.",
+    "إطار القص يتبع الشكل: :square للدائرة والمربع، و:wide للمستطيل.": "The crop frame follows the shape: :square for the circle and squares, :wide for the rectangle.",
+    "تغيّرت نسبة الشكل، فأعد قص الصور الحالية من زر «إعادة القص» بجانب كل قسم.": "The shape's proportions changed, so re-crop the current images with “Re-crop” next to each category.",
+    "رتّبها بالأسهم، واختر صورة لكل قسم بمقاس شكلها (:square بكسل للدائرة والمربع، و:wide للمستطيل). بلا صورة تظهر صورة التصنيف، ثم شعار المنشأة. ولا يظهر القسم الذي ليس فيه منتجات.": "Order them with the arrows and choose an image for each category in its shape's size (:square px for the circle and squares, :wide for the rectangle). Without one, the category image is shown, then the business logo. Categories with no products are not shown.",
+    "إعادة القص": "Re-crop",
+    "تعذّرت قراءة الصورة.": "Couldn't read the image.",
+    "مستطيل": "Rectangle"
 }

@@ -243,6 +243,49 @@ class StoreFooterCategoriesTest extends TestCase
         $this->assertNull($this->store->fresh()->designed()['catrow']['items'][0]['image']);
     }
 
+    public function test_category_image_shape_sets_the_crop_frame_and_the_storefront_proportions(): void
+    {
+        Storage::fake('local');
+        [$a, $b] = [$this->storeCategories()[0], $this->storeCategories()[1]];
+        $page = fn () => $this->actingAs($this->owner)->get(route('online-stores.design', [$this->store, 'tab' => 'categories']))->assertOk();
+
+        // الافتراضي دائرة بإطار قص مربع، والمستطيل خيار رابع
+        $page()->assertSee('name="catrow_shape" value="wide"', false)->assertSee('مستطيل')->assertSee('data-crop="480x480" data-crop-shape="circle"', false)->assertDontSee('data-cr-recrop=', false);
+
+        // المستطيل: صورة 720×480 تُحفظ بمقاسها (لا تُصغَّر إلى 480)، وإطار القص يتبعه
+        $this->save(['catrow_form' => 1, 'catrow_shape' => 'wide', 'catrow' => [
+            ['cat' => $a->public_id, 'on' => 1, 'file' => UploadedFile::fake()->image('a.jpg', 720, 480)],
+            ['cat' => $b->public_id, 'on' => 1],
+        ]])->assertRedirect()->assertSessionHasNoErrors();
+        $row = $this->store->fresh()->designed()['catrow'];
+        $this->assertSame('wide', $row['shape']);
+        $image = $row['items'][0]['image'];
+        $this->assertSame([720, 480], array_slice(getimagesize(Storage::disk('local')->path($image)), 0, 2));
+        $page()->assertSee('data-crop="720x480" data-crop-shape="wide"', false)->assertSee('h-14 w-[5.25rem]', false)
+            ->assertSee('data-cr-recrop="'.$this->store->catImageUrl($image).'"', false)->assertSee('إعادة القص');
+        $this->withSession(['locale' => 'en'])->get(route('online-stores.design', [$this->store, 'tab' => 'categories']))->assertOk()
+            ->assertSee('Rectangle')->assertSee('Re-crop')->assertSee('<bdi dir="ltr">720×480</bdi> for the rectangle', false);
+        $this->withSession(['locale' => 'ar']);
+        auth()->logout();
+
+        // المتجر: بطاقات أفقية 3:2 أعرض في الصف، والصورة تملؤها
+        $html = $this->get('/s/foot-shop')->assertOk()->getContent();
+        $section = substr($html, strpos($html, 'data-catrow'), strpos($html, '</section>', strpos($html, 'data-catrow')) - strpos($html, 'data-catrow'));
+        $this->assertStringContainsString('aspect-[3/2]', $section);
+        $this->assertStringNotContainsString('aspect-square', $section);
+        $this->assertStringContainsString('w-36 sm:w-48', $section);
+        $this->assertStringContainsString('rounded-xl', $section);
+
+        // شكل مربع بعده: يعود إطار 480×480 والبطاقات المربعة، والصورة المستطيلة باقية حتى يعيد قصها
+        $this->save(['catrow_form' => 1, 'catrow_shape' => 'rounded', 'catrow' => [['cat' => $a->public_id, 'on' => 1], ['cat' => $b->public_id, 'on' => 1]]])->assertRedirect();
+        $this->assertSame($image, $this->store->fresh()->designed()['catrow']['items'][0]['image']);
+        $this->get('/s/foot-shop')->assertOk()->assertSee('aspect-square', false);
+        $page()->assertSee('data-crop="480x480" data-crop-shape="rounded"', false);
+
+        // شكل غير معروف يُرفض
+        $this->save(['catrow_form' => 1, 'catrow_shape' => 'hexagon'])->assertSessionHasErrors('catrow_shape');
+    }
+
     public function test_owner_writes_store_pages_shown_on_the_store_domain(): void
     {
         $this->actingAs($this->owner)->get(route('online-stores.design', [$this->store, 'tab' => 'pages']))->assertOk()->assertSee('لا توجد صفحات بعد.');

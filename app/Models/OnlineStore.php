@@ -417,7 +417,10 @@ class OnlineStore extends Model
     public const ANNOUNCE_MODES = ['rotate' => 'تتناوب في مكان واحد', 'stack' => 'تظهر كلها بالترتيب'];
 
     /** صف الأقسام بالصور (TAS-2785): الشكل والحجم */
-    public const CAT_SHAPES = ['circle' => 'دائرة', 'rounded' => 'مربع بحواف مستديرة', 'square' => 'مربع'];
+    /** شكل صورة القسم (TAS-3764): مقاس القص 480×480، والمستطيل الأفقي 720×480 (نسبة 3:2) */
+    public const CAT_SHAPES = ['circle' => 'دائرة', 'rounded' => 'مربع بحواف مستديرة', 'square' => 'مربع', 'wide' => 'مستطيل'];
+
+    public const CAT_CROP = ['circle' => '480x480', 'rounded' => '480x480', 'square' => '480x480', 'wide' => '720x480'];
 
     public const CAT_SIZES = ['sm' => 'صغير', 'md' => 'متوسط', 'lg' => 'كبير'];
 

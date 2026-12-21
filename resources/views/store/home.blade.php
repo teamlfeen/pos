@@ -123,12 +123,14 @@
                     $setup = collect($row['items'])->keyBy('cat');
                     $rowCats = collect($cats)->when(! $row['subs'], fn ($c) => $c->where('parent', ''))->filter(fn ($c) => $setup[$c['cat']]['on'] ?? true)
                         ->sortBy(fn ($c) => ($i = $setup->keys()->search($c['cat'])) === false ? 1000 : $i)->values();
-                    $shape = ['circle' => 'rounded-full', 'rounded' => 'rounded-2xl', 'square' => 'rounded-none'][$row['shape']];
+                    $shape = ['circle' => 'rounded-full', 'rounded' => 'rounded-2xl', 'square' => 'rounded-none', 'wide' => 'rounded-xl'][$row['shape']];
+                    // المستطيل (TAS-3764) أفقي 3:2 وأعرض في الصف، وباقي الأشكال مربعة
+                    $wide = $row['shape'] === 'wide';
                     $layout = $row['layout'];
                     // overlay والشبكة بطاقات مستطيلة، فالدائرة فيها حواف مستديرة
-                    $cardShape = $layout === 'row' ? $shape : ($row['shape'] === 'square' ? 'rounded-none' : 'rounded-2xl');
-                    $width = ['sm' => 'w-20 sm:w-24', 'md' => 'w-24 sm:w-32', 'lg' => 'w-28 sm:w-40'][$row['size']];
-                    $cols = $layout === 'overlay'
+                    $cardShape = $layout === 'row' || $wide ? $shape : ($row['shape'] === 'square' ? 'rounded-none' : 'rounded-2xl');
+                    $width = ($wide ? ['sm' => 'w-28 sm:w-36', 'md' => 'w-36 sm:w-48', 'lg' => 'w-44 sm:w-60'] : ['sm' => 'w-20 sm:w-24', 'md' => 'w-24 sm:w-32', 'lg' => 'w-28 sm:w-40'])[$row['size']];
+                    $cols = $layout === 'overlay' || $wide
                         ? ['sm' => 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-6', 'md' => 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4', 'lg' => 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'][$row['size']]
                         : ['sm' => 'grid-cols-3 sm:grid-cols-5 lg:grid-cols-8', 'md' => 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-6', 'lg' => 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'][$row['size']];
                     // لون البطاقة، ولون النص المقروء عليه حين يختاره التاجر
@@ -188,10 +190,10 @@
                             @foreach ($rowCats as $c)
                                 <li @class(['store-cat-card', $width.' shrink-0 snap-start' => $layout === 'row']) data-cr-item>
                                     <a href="{{ $r('products', ['c' => $c['cat']]) }}" class="group flex flex-col items-center gap-2 text-center">
-                                        <span class="store-cat-img flex aspect-square w-full items-center justify-center overflow-hidden transition {{ $row['tone'] === 'none' ? '' : 'group-hover:shadow-md' }} {{ $cardShape }} {{ $tone }}" @if ($toneStyle) style="{{ $toneStyle }}" @endif>
+                                        <span class="store-cat-img flex {{ $wide ? 'aspect-[3/2]' : 'aspect-square' }} w-full items-center justify-center overflow-hidden transition {{ $row['tone'] === 'none' ? '' : 'group-hover:shadow-md' }} {{ $cardShape }} {{ $tone }}" @if ($toneStyle) style="{{ $toneStyle }}" @endif>
                                             @if ($c['img'])<img src="{{ $c['img'] }}" alt="" loading="lazy" class="h-full w-full {{ $imgFit }} transition group-hover:scale-105" data-cr-image data-fb="{{ mb_substr($c['name'], 0, 1) }}" data-fb-class="text-2xl font-bold opacity-40">
                                             @elseif ($c['icon'])<span class="grid h-full w-full place-items-center transition group-hover:scale-105" aria-hidden="true">{!! $c['icon'] !!}</span>
-                                            @elseif ($logoFill)<img src="{{ $logoFill['url'] }}" alt="" loading="lazy" @class(['h-full w-full object-contain transition group-hover:scale-105', 'p-[14%]' => ! $logoFill['square'], 'logo-mono' => $est->logoMono()]) data-cr-logo>
+                                            @elseif ($logoFill)<img src="{{ $logoFill['url'] }}" alt="" loading="lazy" @class(['h-full w-full object-contain transition group-hover:scale-105', 'p-[14%]' => ! $logoFill['square'], 'p-[8%]' => $logoFill['square'] && $wide, 'logo-mono' => $est->logoMono()]) data-cr-logo>
                                             @else<span class="text-2xl font-bold opacity-40">{{ mb_substr($c['name'], 0, 1) }}</span>@endif
                                         </span>
                                         <span class="store-cat-name line-clamp-2 text-sm font-medium leading-5">{{ $c['name'] }}</span>
