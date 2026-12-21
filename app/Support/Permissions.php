@@ -195,6 +195,7 @@ class Permissions
             'platform-services' => ['خدمات المنصة (الإعلان والترويج)', ['platform-services'], ['settings']],
             'support' => ['دعم المنصة (تذاكر الدعم)', ['support'], ['settings']],
             'online-stores' => ['المتجر الإلكتروني', ['online-stores'], ['settings']],
+            'shipping' => ['الشحن والتوصيل', ['shipping'], ['settings']],
             'online-payments' => ['الدفع الإلكتروني', ['online-payments'], ['settings']],
             'integrations' => ['ربط زد وسلة', ['integrations'], ['settings']],
             'developers' => ['الواجهة البرمجية: المفاتيح والتطبيقات ونقاط Webhooks وسجل الطلبات', ['developers', 'oauth-apps'], ['settings']],
