@@ -1085,7 +1085,7 @@
     <x-form-dialog id="dlg-bulk" :label="__('تعديل جماعي')" :title="__('تعديل جماعي')" :action="route('products.bulk')" :submit="__('تطبيق')">
         <p class="sm:col-span-2 text-sm font-semibold" data-bulk-summary></p>
         <div class="sm:col-span-2"><label class="label" for="bulkAction">{{ __('الإجراء') }}</label>
-            <select id="bulkAction" name="action" class="input" data-on-open>
+            <select id="bulkAction" name="action" class="input" required data-on-open>
                 <option value="activate">{{ __('تفعيل') }}</option><option value="deactivate">{{ __('إيقاف') }}</option>
                 <option value="channels">{{ __('قنوات العرض') }}</option><option value="category">{{ __('التصنيف') }}</option><option value="price">{{ __('السعر') }}</option>
             </select></div>
