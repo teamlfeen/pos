@@ -55,6 +55,18 @@ class ImportDefaultsTest extends TestCase
         $this->assertSame('مشروبات', Category::find(Product::where('establishment_id', $estId)->where('name', 'قهوة عربية')->value('category_id'))?->name);
     }
 
+    public function test_weight_column_imports_the_shipping_weight(): void
+    {
+        // عمود «الوزن» (TAS-3774): يُحفظ بالكيلوجرام، والقيمة خارج المدى تحذير ويُضاف الصنف بدونها
+        $import = $this->upload('products', [['الاسم', 'السعر', 'الوزن'], ['ماسك الوجه', '149', '0.25'], ['عطر', '90', '-3']]);
+        $this->put(route('imports.update', $import), ['mode' => 'create', 'mapping' => $import->mapping(), 'location_id' => $import->options['location_id']])->assertRedirect();
+        $this->post(route('imports.run', $import))->assertRedirect();
+        $this->assertSame(2, $import->fresh()->created_count);
+        $estId = $this->owner->establishment_id;
+        $this->assertSame(0.25, Product::where('establishment_id', $estId)->where('name', 'ماسك الوجه')->value('weight') + 0.0);
+        $this->assertNull(Product::where('establishment_id', $estId)->where('name', 'عطر')->value('weight'));
+    }
+
     public function test_default_can_satisfy_a_required_field_and_employee_choices(): void
     {
         $import = $this->upload('employees', [['الاسم', 'الجنسية'], ['أحمد علي', ''], ['Juan Cruz', 'PH']]);

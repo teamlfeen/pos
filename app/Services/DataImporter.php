@@ -45,6 +45,7 @@ class DataImporter
             'cost' => ['التكلفة', ['cost', 'سعر الشراء', 'سعر التكلفة', 'cost price', 'purchase price'], false, '45'],
             'tax' => ['الضريبة', ['tax', 'vat', 'نوع الضريبة', 'نسبة الضريبة', 'tax code'], false, '15'],
             'supplier' => ['المورد', ['supplier', 'vendor', 'المورد المفضل'], false, ''],
+            'weight' => ['الوزن (كجم)', ['weight', 'weight (kg)', 'الوزن', 'وزن المنتج', 'الوزن بالكيلو'], false, '0.5'], // وزن الشحن (TAS-3774)
             'reorder_level' => ['حد الطلب', ['reorder level', 'min stock', 'الحد الأدنى', 'حد إعادة الطلب'], false, '5'],
             'quantity' => ['الكمية الافتتاحية', ['الكمية', 'quantity', 'qty', 'stock', 'الرصيد', 'on hand'], false, '20'],
             'is_active' => ['مفعّل', ['active', 'status', 'الحالة', 'is active'], false, 'نعم'],
@@ -623,17 +624,19 @@ class DataImporter
         if (($raw['description'] ?? '') !== '') {
             $data['description'] = mb_substr($raw['description'], 0, 5000);
         }
-        foreach (['price' => 'سعر البيع', 'wholesale_price' => 'سعر الجملة', 'online_price' => 'سعر الأونلاين', 'cost' => 'التكلفة', 'reorder_level' => 'حد الطلب', 'quantity' => 'الكمية'] as $f => $label) {
+        foreach (['price' => 'سعر البيع', 'wholesale_price' => 'سعر الجملة', 'online_price' => 'سعر الأونلاين', 'cost' => 'التكلفة', 'weight' => 'الوزن', 'reorder_level' => 'حد الطلب', 'quantity' => 'الكمية'] as $f => $label) {
             if (($raw[$f] ?? '') === '') {
                 continue;
             }
             $n = self::number($raw[$f]);
-            if (($n === null || $n < 0 || $n > 9999999) && in_array($f, ['cost', 'wholesale_price', 'online_price', 'reorder_level'], true)) {
+            if (($n === null || $n < 0 || $n > 9999999) && in_array($f, ['cost', 'wholesale_price', 'online_price', 'weight', 'reorder_level'], true)) {
                 $warn[] = $label.' «'.$raw[$f].'» ليس رقمًا صحيحًا — لم يُستورد.'; // حقل ثانوي: يُضاف الصنف بدونه
             } elseif ($n === null || $n < 0 || $n > 9999999) {
                 $msg[] = $label.' «'.$raw[$f].'» ليس رقمًا صحيحًا.';
+            } elseif ($f === 'weight' && ($n <= 0 || $n > 1000)) {
+                $warn[] = $label.' «'.$raw[$f].'» خارج المدى (أكبر من 0 وحتى 1000 كجم) — لم يُستورد.';
             } else {
-                $data[$f] = $n;
+                $data[$f] = $f === 'weight' ? round($n, 3) : $n;
             }
         }
         $groups = $raw['_groups'] ?? [];
@@ -824,7 +827,7 @@ class DataImporter
         if (isset($d['category']) && ! is_int($d['category'])) {
             $d['category'] = Category::firstOrCreate(['establishment_id' => $estId, 'name' => $d['category']])->id;
         }
-        $attrs = collect($d)->only(['name', 'name_en', 'description', 'sku', 'type', 'unit', 'price', 'cost', 'tax_rate_id', 'preferred_supplier_id', 'in_house', 'is_active', 'is_sellable', 'is_purchasable', 'is_weighed', 'track_batches', 'track_serials'])->all();
+        $attrs = collect($d)->only(['name', 'name_en', 'description', 'sku', 'type', 'unit', 'price', 'cost', 'weight', 'tax_rate_id', 'preferred_supplier_id', 'in_house', 'is_active', 'is_sellable', 'is_purchasable', 'is_weighed', 'track_batches', 'track_serials'])->all();
         if (! empty($d['branch_prices'])) {
             $attrs['branch_pricing'] = true;
         }
