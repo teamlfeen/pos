@@ -63,6 +63,7 @@ use App\Services\StorePopups;
 use App\Services\StoreStats;
 use App\Services\Tax;
 use App\Shipping\Carriers;
+use App\Shipping\Load;
 use App\Support\Addons;
 use App\Support\Barcode;
 use App\Support\Currency;
@@ -1356,7 +1357,7 @@ class StorefrontController extends Controller
             $codeError = __('كود الخصم لا يشمل أصناف السلة.');
         }
         $subtotal = round(array_sum(array_column($lines, 'line_total')), 2);
-        $pieces = array_sum(array_map(fn ($i) => (float) $i['quantity'], $items));
+        $pieces = Load::of($items); // وزن السلة من أوزان الأصناف (TAS-3774)
         $fee = $fulfilment === 'delivery' && ! ($zoned && ! $zone) ? ($carrier ? $carrier->rateFor($subtotal, $carrier->weightFor($pieces)) : $store->deliveryFeeFor($subtotal, $zone)) : 0.0;
         // شحن لفين (TAS-2858): شركات الشحن الفعلية بأسعارها لمدينة العميل ووزن السلة، والدفع عند الاستلام قد يضيف رسومًا
         $couriers = [];

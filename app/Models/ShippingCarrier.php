@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
 use App\Shipping\Carriers;
+use App\Shipping\Load;
 use App\Shipping\Manual;
 use App\Shipping\PlatformTorod;
 use App\Support\SaudiCities;
@@ -102,10 +103,12 @@ class ShippingCarrier extends Model
         return array_values(array_diff($no->flatMap(fn ($z) => $z->cities ?? [])->unique()->all(), $yes->flatMap(fn ($z) => $z->cities ?? [])->all()));
     }
 
-    /** وزن تقديري للطلب بعدد القطع */
-    public function weightFor(float $pieces): float
+    /** وزن الطلب: أوزان الأصناف المعروفة، وما لا وزن له تقدير بعدد القطع (TAS-3774) */
+    public function weightFor(float|Load $pieces): float
     {
-        return round(max(0.1, $pieces * (float) $this->item_weight), 3);
+        $load = $pieces instanceof Load ? $pieces : new Load($pieces);
+
+        return round(max(0.1, $load->kg + $load->loose * (float) $this->item_weight), 3);
     }
 
     /** السعر المحلي: الأساسي يشمل base_weight كجم، وكل كجم زائد (مقرّبًا لأعلى) بسعر per_kg، ومجاني فوق free_over */
@@ -120,7 +123,7 @@ class ShippingCarrier extends Model
     }
 
     /** للعميل في صفحة الإتمام */
-    public function payload(float $subtotal, float $pieces): array
+    public function payload(float $subtotal, float|Load $pieces): array
     {
         return ['id' => $this->id, 'code' => $this->code, 'name' => $this->publicName(), 'cities' => array_values(array_merge($this->settings['cities'] ?? [], array_map(fn ($c) => SaudiCities::LIST[$c][1] ?? $c, $this->settings['cities'] ?? []))), 'except' => array_values(array_merge($except = $this->zoneExcluded(), array_map(fn ($c) => SaudiCities::LIST[$c][1] ?? $c, $except))), 'fee' => $this->rateFor($subtotal, $this->weightFor($pieces)), 'base' => (float) $this->base_fee, 'eta' => $this->eta];
     }

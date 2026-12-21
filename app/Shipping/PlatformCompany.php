@@ -23,7 +23,7 @@ class PlatformCompany extends Carrier
      *
      * @return array{options: list<array{id:string, name:string, logo:?string, eta:?string, cost:float, fee:float}>, error: ?string}
      */
-    public static function quote(ShippingCarrier $carrier, ?string $city, float $pieces, float $subtotal, bool $cod): array
+    public static function quote(ShippingCarrier $carrier, ?string $city, float|Load $pieces, float $subtotal, bool $cod): array
     {
         $city = trim((string) $city);
         if ($city === '') {

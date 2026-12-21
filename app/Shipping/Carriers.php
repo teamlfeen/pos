@@ -115,7 +115,7 @@ final class Carriers
     }
 
     /** الخيارات والسعر للعميل لشركة بالسعر الفعلي */
-    public static function quote(ShippingCarrier $carrier, ?string $city, float $pieces, float $subtotal, bool $cod): array
+    public static function quote(ShippingCarrier $carrier, ?string $city, float|Load $pieces, float $subtotal, bool $cod): array
     {
         return $carrier->viaPlatform() ? PlatformCompany::quote($carrier, $city, $pieces, $subtotal, $cod) : PlatformTorod::quote($carrier, $city, $pieces, $subtotal, $cod);
     }

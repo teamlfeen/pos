@@ -24,6 +24,7 @@ use App\Models\User;
 use App\Notifications\StaffUpdate;
 use App\Shipping\Carrier;
 use App\Shipping\Carriers;
+use App\Shipping\Load;
 use App\Shipping\PlatformTorod;
 use App\Shipping\ShippingException;
 use App\Support\Alerts;
@@ -170,12 +171,12 @@ class OnlineOrderService
         if ($subtotal + 0.004 < $min) {
             throw ValidationException::withMessages(['items' => ($zone ? __('أقل قيمة للطلب في :zone :min ر.س.', ['zone' => $zone->name, 'min' => number_format($min, 2)]) : __('أقل قيمة للطلب :min ر.س.', ['min' => number_format($min, 2)]))]);
         }
-        $weight = $carrier?->weightFor(array_sum(array_column($items, 'quantity')));
+        $weight = $carrier?->weightFor($load = Load::of($items));
         $fee = $fulfilment === 'delivery' ? ($carrier ? $carrier->rateFor($subtotal, $weight) : $store->deliveryFeeFor($subtotal, $zone)) : 0.0;
         // شحن لفين (TAS-2858): شركة الشحن الفعلية التي اختارها العميل بسعرها الآن (لا يُقبل سعر من المتصفح)
         $courier = null;
         if ($carrier && Carriers::live($carrier)) {
-            $q = Carriers::quote($carrier->setRelation('store', $store), $data['city'] ?? null, array_sum(array_column($items, 'quantity')), $subtotal, ! $pay);
+            $q = Carriers::quote($carrier->setRelation('store', $store), $data['city'] ?? null, $load, $subtotal, ! $pay);
             $courier = collect($q['options'])->firstWhere('id', (string) ($data['courier_id'] ?? ''))
                 ?? throw ValidationException::withMessages(['courier_id' => $q['error'] ?? __('اختر شركة الشحن.')]);
             $fee = $courier['fee'];
@@ -689,7 +690,7 @@ class OnlineOrderService
                 throw ValidationException::withMessages(['items' => __('بعد الإلغاء يقل طلبك عن الحد الأدنى (:min) — أبقِ منتجات أكثر أو ألغِ الطلب كله.', ['min' => number_format($min, 2)])]);
             }
             $carrier = $o->shipping_carrier_id ? ShippingCarrier::find($o->shipping_carrier_id) : null;
-            $weight = $carrier?->weightFor(array_sum(array_column($keep, 'quantity')));
+            $weight = $carrier?->weightFor(Load::of($keep));
             $fee = $o->fulfilment === 'delivery' ? ($carrier ? $carrier->rateFor($subtotal, $weight) : $store->deliveryFeeFor($subtotal, $zone)) : 0.0;
             if ($carrier && Carriers::live($carrier)) {
                 $fee = (float) $o->delivery_fee; // سعر شركة الشحن المختارة عند الطلب

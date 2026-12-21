@@ -105,7 +105,7 @@ abstract class Carrier
 
     protected function weight(OnlineOrder $order): float
     {
-        return max(0.1, (float) ($order->weight ?: $this->carrier->weightFor($order->items()->sum('quantity'))));
+        return max(0.1, (float) ($order->weight ?: $this->carrier->weightFor(Load::of($order->items()->get(['product_id', 'product_unit_id', 'quantity'])->toArray()))));
     }
 
     /** الدفع عند الاستلام: الشركة تحصّل قيمة الطلب ما لم يُدفع إلكترونيًا */

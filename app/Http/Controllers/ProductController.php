@@ -726,6 +726,7 @@ class ProductController extends Controller
             'is_purchasable' => ['boolean'],
             'track_batches' => ['boolean'],
             'track_serials' => ['boolean'],
+            'weight' => ['nullable', 'numeric', 'min:0.001', 'max:1000'], // وزن الشحن بالكيلوجرام (TAS-3774)
             'warranty_months' => ['nullable', 'integer', 'min:0', 'max:120'],
             'warranty_by' => ['nullable', 'required_with:warranty_months', Rule::in(array_keys(Product::WARRANTY_BY))],
             'warranty_agent_id' => ['nullable', 'required_if:warranty_by,agent', Rule::exists('warranty_agents', 'id')->where('establishment_id', $estId)],
@@ -872,6 +873,8 @@ class ProductController extends Controller
             // الإضافة السريعة لا ترسلهما: يبقى الصنف قابلًا للبيع والشراء
             'is_sellable' => $request->has('is_sellable') ? $request->boolean('is_sellable') : ($product?->is_sellable ?? true),
             'no_discount' => $request->has('no_discount') ? $request->boolean('no_discount') : ($product?->no_discount ?? false),
+            // الإضافة السريعة والنافذة القديمة لا ترسلانه فيبقى كما هو
+            ...($request->has('weight') ? ['weight' => filled($data['weight'] ?? null) ? round((float) $data['weight'], 3) : null] : []),
             // ما تصنعه المنشأة (بدفعات أو عند البيع) لا يُشترى ولا مورّد له (TAS-3602)
             'in_house' => $inHouse = $data['type'] === 'stock' && $request->boolean('in_house'),
             // ولا ضمان أجهزة لما تحضّره المنشأة

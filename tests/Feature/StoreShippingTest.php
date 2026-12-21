@@ -140,6 +140,34 @@ class StoreShippingTest extends TestCase
         $this->assertSame(0.0, (float) $this->postJson(route('store.quote', $this->store->slug), ['fulfilment' => 'delivery', 'carrier_id' => $c->id, 'items' => [['product_id' => $this->product->id, 'quantity' => 3]]])->json('delivery'));
     }
 
+    public function test_product_weight_drives_shipment_weight_and_unweighed_items_keep_the_estimate(): void
+    {
+        $this->enableShipping();
+        $c = $this->carrier('test');
+        // وزن الصنف من نافذته (TAS-3774)، والحقل فارغًا يلغيه
+        $form = fn (array $extra) => $extra + ['name' => $this->product->name, 'sku' => $this->product->sku, 'type' => 'stock', 'unit' => $this->product->unit ?: 'piece', 'price' => 50, 'cost' => 0, 'is_active' => 1];
+        $this->actingAs($this->owner)->put(route('products.update', $this->product), $form(['weight' => '2.5']))->assertSessionHasNoErrors();
+        $this->assertSame(2.5, $this->product->fresh()->weight);
+        $this->actingAs($this->owner)->put(route('products.update', $this->product), $form(['weight' => '-1']))->assertSessionHasErrors('weight');
+
+        // 2 × 2.5 = 5 كجم: الأساسي 20 يشمل 1 كجم، و4 كجم × 5
+        $q = $this->postJson(route('store.quote', $this->store->slug), ['fulfilment' => 'delivery', 'carrier_id' => $c->id, 'items' => [['product_id' => $this->product->id, 'quantity' => 2]]])->assertOk();
+        $this->assertSame(40.0, (float) $q->json('carriers.0.fee'));
+
+        // صنف بلا وزن في السلة نفسها يبقى على تقدير القطعة: 5 + 2 × 0.5 = 6 كجم
+        $other = Product::where('establishment_id', $this->owner->establishment_id)->where('type', 'stock')->where('track_serials', false)->where('track_batches', false)
+            ->where('has_variants', false)->whereNull('parent_id')->whereKeyNot($this->product->id)->firstOrFail();
+        $other->update(['price' => 10, 'tax_rate_id' => null, 'vat_rate' => null, 'weight' => null]);
+        DB::table('stock_levels')->updateOrInsert(['location_id' => $this->store->location_id, 'product_id' => $other->id], ['quantity' => 100]);
+        $this->placeOrder($c, 2, ['items' => [['product_id' => $this->product->id, 'quantity' => 2], ['product_id' => $other->id, 'quantity' => 2]]])->assertCreated();
+        $o = OnlineOrder::latest('id')->first();
+        $this->assertSame(6.0, $o->weight);
+        $this->assertSame(45.0, (float) $o->delivery_fee);
+
+        $this->actingAs($this->owner)->put(route('products.update', $this->product), $form(['weight' => '']))->assertSessionHasNoErrors();
+        $this->assertNull($this->product->fresh()->weight);
+    }
+
     public function test_product_page_does_not_promise_free_delivery_when_only_carriers_deliver(): void
     {
         $url = route('store.product', [$this->store->slug, $this->product->public_id]);

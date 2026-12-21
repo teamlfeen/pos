@@ -22807,5 +22807,7 @@
     ":from–:to أيام": ":from–:to days",
     "{1} يوم واحد|{2} يومان|[3,10] :count أيام|[11,*] :count يومًا": "{1} 1 day|[2,*] :count days",
     "بيع الرموز والقسائم والملفات والتراخيص في نقطة البيع والمتجر الإلكتروني، مع مخزون للرموز وتسليمها للعميل بالبريد أو واتساب وصفحة «مشترياتي الرقمية».": "Sell codes, vouchers, files and licences at the POS and in the online store, with a code inventory and delivery to the customer by email or WhatsApp and a \"My digital purchases\" page.",
-    "كل شركات :name (:n)": "All :name carriers (:n)"
+    "كل شركات :name (:n)": "All :name carriers (:n)",
+    "مثال: 0.75": "e.g. 0.75",
+    "يُحسب منه وزن الشحنة وسعرها: الكمية × الوزن": "Used for the shipment weight and price: quantity × weight"
 }
