@@ -413,6 +413,14 @@ class OnlineStore extends Model
 
     public const HERO_WIDTHS = ['content' => 'بعرض المحتوى', 'full' => 'بعرض الشاشة'];
 
+    /** نقاط السلايدر وأسهمه (TAS-3771): فوق الصورة، أو تحت البنر، أو مخفية */
+    public const HERO_DOTS = ['over' => 'فوق الصورة', 'below' => 'تحت البنر', 'none' => 'مخفية'];
+
+    public const HERO_ARROWS = ['none' => 'مخفية', 'over' => 'على جانبي الصورة', 'below' => 'تحت البنر'];
+
+    /** مدة التبديل التلقائي بالثواني، و0 = بلا تبديل تلقائي */
+    public const HERO_INTERVALS = [0, 3, 4, 5, 6, 8, 10, 15];
+
     /** أشرطة الإعلان (TAS-2802): حتى ثلاثة، تتناوب أو تظهر كلها بالترتيب */
     public const MAX_ANNOUNCEMENTS = 3;
 
@@ -1067,6 +1075,9 @@ class OnlineStore extends Model
             'radius' => isset(self::HERO_RADII[$h['radius'] ?? '']) ? $h['radius'] : 'lg',
             'width' => isset(self::HERO_WIDTHS[$h['width'] ?? '']) ? $h['width'] : 'content',
             'cols' => in_array($cols = (int) ($h['cols'] ?? 1), StoreLook::BANNER_COLS, true) ? $cols : 1, // بنرات ظاهرة معًا (TAS-2923)
+            'dots' => isset(self::HERO_DOTS[$h['dots'] ?? '']) ? $h['dots'] : 'over',
+            'arrows' => isset(self::HERO_ARROWS[$h['arrows'] ?? '']) ? $h['arrows'] : 'none',
+            'interval' => in_array($sec = (int) ($h['interval'] ?? 5), self::HERO_INTERVALS, true) ? $sec : 5,
         ];
     }
 

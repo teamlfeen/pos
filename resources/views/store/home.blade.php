@@ -71,16 +71,22 @@
                             ];
                             $heroVars = collect(['mobile' => '--hero-m', 'desktop' => '--hero-d'])->filter(fn ($v, $k) => $hero[$k] !== 'auto')->map(fn ($v, $k) => $v.':'.$heroH($k))->implode(';')
                                 .($hero['fit'] === 'contain' && $hero['bg'] ? ';--hero-bg:'.$hero['bg'] : '');
+                            // النقاط والأسهم (TAS-3771): فوق الصورة (والنص يرتفع فوق النقاط فلا تغطيه)، أو تحت البنر، أو مخفية
+                            $many = count($banners) > 1;
+                            $navOver = $many && $hero['dots'] === 'over';
+                            $navBelow = $many && in_array('below', [$hero['dots'], $hero['arrows']], true);
+                            $dotBtn = fn ($i, $tone) => '<button type="button" class="h-2 w-2 rounded-full '.$tone.' aria-[current=true]:w-5" data-dot="'.$i.'" aria-label="'.e(__('البنر :n', ['n' => $i + 1])).'"></button>';
+                            $arrowBtn = fn ($dir, $cls) => '<button type="button" class="'.$cls.'" data-hero-'.$dir.' aria-label="'.e($dir === 'prev' ? __('البنر السابق') : __('البنر التالي')).'"><svg class="h-5 w-5 '.($dir === 'prev' ? 'ltr:rotate-180' : 'rtl:rotate-180').'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>';
                         @endphp
                         <div @class(['store-hero relative overflow-hidden', 'mt-3' => $introFirst, ['none' => 'rounded-none', 'sm' => 'rounded-lg', 'md' => 'rounded-2xl', 'lg' => 'rounded-3xl'][$hero['radius']], '-mx-4 lg:-mx-8 2xl:-mx-12' => $hero['width'] === 'full']) id="hero" style="{{ $heroVars }}"
-                            data-hero-mobile="{{ $hero['mobile'] }}" data-hero-desktop="{{ $hero['desktop'] }}" data-hero-fit="{{ $hero['fit'] }}" data-hero-width="{{ $hero['width'] }}" data-hero-cols="{{ $hero['cols'] }}">
+                            data-hero-mobile="{{ $hero['mobile'] }}" data-hero-desktop="{{ $hero['desktop'] }}" data-hero-fit="{{ $hero['fit'] }}" data-hero-width="{{ $hero['width'] }}" data-hero-cols="{{ $hero['cols'] }}" data-hero-interval="{{ $hero['interval'] }}">
                             <div @class(['flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none]', 'gap-3' => $hero['cols'] > 1, 'items-start' => in_array('auto', [$hero['mobile'], $hero['desktop']], true)]) id="heroTrack" @if ($hero['cols'] > 1) style="--bcols:{{ $hero['cols'] }}" @endif>
                                 @foreach ($banners as $i => $b)
                                     @php $tag = filled($b['link'] ?? null) ? 'a' : 'div'; @endphp
                                     <{{ $tag }} @if ($tag === 'a') href="{{ $b['link'] }}" @endif @class(['relative block w-full shrink-0', 'snap-center' => $hero['cols'] === 1, 'snap-start w-[calc((100%-(var(--bcols)-1)*0.75rem)/var(--bcols))] overflow-hidden rounded-[inherit]' => $hero['cols'] > 1, 'max-sm:!w-full' => $hero['cols'] > 1 && $device !== 'mobile'])>
                                         <img src="{{ $store->bannerUrl($b['image']) }}" alt="{{ $b['title'] ?? $store->title() }}" @class(['store-hero__img block w-full', ...$heroImg]) @if ($hero['fit'] === 'contain' && $hero['bg']) style="background:var(--hero-bg)" @endif @if ($i) loading="lazy" @endif>
                                         @if (filled($b['title'] ?? null) || filled($b['subtitle'] ?? null))
-                                            <span class="absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-black/60 via-black/10 to-transparent p-5 text-white sm:p-10">
+                                            <span @class(['absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-black/60 via-black/10 to-transparent p-5 text-white sm:p-10', 'pb-10 sm:pb-14' => $navOver])>
                                                 @if (filled($b['title'] ?? null))<span class="text-2xl font-bold sm:text-4xl">{{ $b['title'] }}</span>@endif
                                                 @if (filled($b['subtitle'] ?? null))<span class="mt-1 text-sm opacity-90 sm:text-lg">{{ $b['subtitle'] }}</span>@endif
                                             </span>
@@ -88,10 +94,21 @@
                                     </{{ $tag }}>
                                 @endforeach
                             </div>
-                            @if (count($banners) > 1)
-                                <div class="absolute inset-x-0 bottom-3 flex justify-center gap-1.5">@foreach ($banners as $i => $b)<button type="button" class="h-2 w-2 rounded-full bg-white/60 aria-[current=true]:w-5 aria-[current=true]:bg-white" data-dot="{{ $i }}" aria-label="{{ __('البنر :n', ['n' => $i + 1]) }}"></button>@endforeach</div>
+                            @if ($navOver)
+                                <div class="absolute inset-x-0 bottom-3 flex justify-center gap-1.5" data-hero-dots="over">@foreach ($banners as $i => $b){!! $dotBtn($i, 'bg-white/60 aria-[current=true]:bg-white') !!}@endforeach</div>
+                            @endif
+                            @if ($many && $hero['arrows'] === 'over')
+                                {!! $arrowBtn('prev', 'absolute start-3 top-1/2 -translate-y-1/2 rounded-full bg-black/35 p-2 text-white backdrop-blur hover:bg-black/55') !!}
+                                {!! $arrowBtn('next', 'absolute end-3 top-1/2 -translate-y-1/2 rounded-full bg-black/35 p-2 text-white backdrop-blur hover:bg-black/55') !!}
                             @endif
                         </div>
+                        @if ($navBelow)
+                            <div class="mt-3 flex items-center justify-center gap-3" data-hero-nav="below">
+                                @if ($hero['arrows'] === 'below'){!! $arrowBtn('prev', 'rounded-full border border-slate-300 p-1.5 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800') !!}@endif
+                                @if ($hero['dots'] === 'below')<div class="flex gap-1.5" data-hero-dots="below">@foreach ($banners as $i => $b){!! $dotBtn($i, 'bg-slate-300 aria-[current=true]:bg-slate-900 dark:bg-slate-700 dark:aria-[current=true]:bg-white') !!}@endforeach</div>@endif
+                                @if ($hero['arrows'] === 'below'){!! $arrowBtn('next', 'rounded-full border border-slate-300 p-1.5 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800') !!}@endif
+                            </div>
+                        @endif
                     @endif
                     @if ($perks)
                         {{-- عبارات الخدمات (TAS-2923): عبارات التاجر ثم التلقائية التي لم يخفها --}}
@@ -290,20 +307,28 @@
 
 @push('scripts')
 <script>
-    // البنرات: تمرير تلقائي كل 5 ثوانٍ، والنقاط تتبع البنر الظاهر
+    // البنرات: تمرير تلقائي بالمدة التي اختارها التاجر (TAS-3771، و0 = يدوي)، والنقاط تتبع البنر الظاهر، والأسهم للسابق والتالي
     (() => {
-        const track = document.getElementById('heroTrack'), dots = [...document.querySelectorAll('[data-dot]')];
-        if (!track || dots.length < 2) return;
+        const track = document.getElementById('heroTrack'), hero = document.getElementById('hero'), dots = [...document.querySelectorAll('[data-dot]')];
+        if (!track || track.children.length < 2) return;
         // بأكثر من عمود (TAS-2923) تتبدّل صفحة بنرات كاملة، والنقاط بعدد الصفحات
         const per = () => Math.max(1, Math.round(track.clientWidth / (track.firstElementChild.offsetWidth || track.clientWidth)));
-        const pages = () => Math.ceil(dots.length / per());
+        const pages = () => Math.ceil(track.children.length / per());
         const at = () => Math.round(Math.abs(track.scrollLeft) / track.clientWidth);
-        const mark = () => dots.forEach((d, i) => { d.setAttribute('aria-current', i === at() ? 'true' : 'false'); d.hidden = i >= pages(); d.parentElement.hidden = pages() < 2; });
+        const navs = [...document.querySelectorAll('[data-hero-dots], [data-hero-nav], [data-hero-prev], [data-hero-next]')];
+        const mark = () => {
+            dots.forEach((d, i) => { d.setAttribute('aria-current', i === at() ? 'true' : 'false'); d.hidden = i >= pages(); });
+            navs.forEach(n => n.hidden = pages() < 2);
+        };
         const go = i => track.scrollTo({left: (document.dir === 'rtl' ? -1 : 1) * i * track.clientWidth, behavior: 'smooth'});
+        const step = d => go((at() + d + pages()) % pages());
         dots.forEach((d, i) => d.addEventListener('click', () => go(i)));
+        document.querySelectorAll('[data-hero-prev]').forEach(b => b.addEventListener('click', () => step(-1)));
+        document.querySelectorAll('[data-hero-next]').forEach(b => b.addEventListener('click', () => step(1)));
         track.addEventListener('scroll', mark, {passive: true}); mark();
         addEventListener('resize', mark);
-        setInterval(() => { if (!document.hidden && pages() > 1) go((at() + 1) % pages()); }, 5000);
+        const sec = +(hero?.dataset.heroInterval ?? 5);
+        if (sec > 0) setInterval(() => { if (!document.hidden && pages() > 1) step(1); }, sec * 1000);
     })();
     // «ملء الشاشة»: الارتفاع = ما بقي من الشاشة تحت أشرطة الإعلان والرأس، وفوق شريط التنقل في الجوال
     (() => {

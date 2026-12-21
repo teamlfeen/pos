@@ -29,8 +29,15 @@
             <div class="w-full overflow-hidden rounded-md bg-white shadow-sm transition-all dark:bg-slate-950" data-hp-frame>
                 <div class="h-3 bg-slate-200 dark:bg-slate-800" data-hp-head></div>
                 <div data-hp-pad>
-                    <div class="overflow-hidden" data-hp-box>
+                    <div class="relative overflow-hidden" data-hp-box>
                         <img alt="" class="block w-full" data-hp-img @if (count($design['banners'])) src="{{ $store->bannerUrl($design['banners'][0]['image']) }}" @endif>
+                        <span class="absolute inset-x-0 bottom-1 flex justify-center gap-0.5" data-hp-dots-over aria-hidden="true"><i class="h-1 w-2.5 rounded-full bg-white"></i><i class="h-1 w-1 rounded-full bg-white/60"></i><i class="h-1 w-1 rounded-full bg-white/60"></i></span>
+                        <span class="absolute inset-y-0 start-1 flex items-center text-[10px] text-white" data-hp-arrows-over aria-hidden="true">‹</span><span class="absolute inset-y-0 end-1 flex items-center text-[10px] text-white" data-hp-arrows-over aria-hidden="true">›</span>
+                    </div>
+                    <div class="mt-1 flex items-center justify-center gap-1 text-[10px] text-slate-500" data-hp-below aria-hidden="true">
+                        <span data-hp-arrows-below>‹</span>
+                        <span class="flex gap-0.5" data-hp-dots-below><i class="h-1 w-2.5 rounded-full bg-slate-700 dark:bg-slate-200"></i><i class="h-1 w-1 rounded-full bg-slate-400"></i><i class="h-1 w-1 rounded-full bg-slate-400"></i></span>
+                        <span data-hp-arrows-below>›</span>
                     </div>
                     <div class="mt-1.5 grid grid-cols-4 gap-1 opacity-60" aria-hidden="true">@for ($k = 0; $k < 4; $k++)<div class="aspect-[3/2] rounded bg-slate-100 dark:bg-slate-800"></div>@endfor</div>
                 </div>
@@ -74,6 +81,18 @@
             <div>
                 <label class="label" for="hero-cols">{{ __('بنرات ظاهرة معًا') }}</label>
                 <select id="hero-cols" name="hero_cols" class="input" data-hp="cols">@foreach (\App\Services\StoreLook::BANNER_COLS as $n)<option value="{{ $n }}" @selected($hero['cols'] === $n)>{{ $n === 1 ? __('بنر واحد بعرض كامل') : __(':n بنرات جنبًا إلى جنب', ['n' => $n]) }}</option>@endforeach</select>
+            </div>
+            <div>
+                <label class="label" for="hero-dots">{{ __('نقاط التنقل') }}</label>
+                <select id="hero-dots" name="hero_dots" class="input" data-hp="dots">@foreach (OnlineStore::HERO_DOTS as $k => $v)<option value="{{ $k }}" @selected($hero['dots'] === $k)>{{ __($v) }}</option>@endforeach</select>
+            </div>
+            <div>
+                <label class="label" for="hero-arrows">{{ __('أسهم التنقل') }}</label>
+                <select id="hero-arrows" name="hero_arrows" class="input" data-hp="arrows">@foreach (OnlineStore::HERO_ARROWS as $k => $v)<option value="{{ $k }}" @selected($hero['arrows'] === $k)>{{ __($v) }}</option>@endforeach</select>
+            </div>
+            <div>
+                <label class="label" for="hero-interval">{{ __('التبديل التلقائي') }}</label>
+                <select id="hero-interval" name="hero_interval" class="input">@foreach (OnlineStore::HERO_INTERVALS as $n)<option value="{{ $n }}" @selected($hero['interval'] === $n)>{{ $n ? __('كل :n ثوانٍ', ['n' => $n]) : __('متوقف (يدوي فقط)') }}</option>@endforeach</select>
             </div>
             <div class="sm:col-span-2" data-hp-bg-row @if ($hero['fit'] !== 'contain') hidden @endif>
                 <span class="label">{{ __('خلفية الصورة الكاملة') }}</span>
@@ -221,6 +240,13 @@
             card.querySelector('[data-hp-bg-row]').hidden = val('fit').value !== 'contain';
             val('bg').hidden = val('bg_auto').checked;
             card.querySelectorAll('[data-hp-px]').forEach(l => l.hidden = val(l.dataset.hpPx).value !== 'custom');
+            // نقاط السلايدر وأسهمه (TAS-3771) في موضعها المختار
+            const dots = val('dots').value, arrows = val('arrows').value;
+            card.querySelectorAll('[data-hp-dots-over]').forEach(e => e.hidden = dots !== 'over');
+            card.querySelectorAll('[data-hp-dots-below]').forEach(e => e.hidden = dots !== 'below');
+            card.querySelectorAll('[data-hp-arrows-over]').forEach(e => e.hidden = arrows !== 'over');
+            card.querySelectorAll('[data-hp-arrows-below]').forEach(e => e.hidden = arrows !== 'below');
+            card.querySelector('[data-hp-below]').hidden = dots !== 'below' && arrows !== 'below';
             caption.textContent = `${s.w} × ${Math.round(h)} px` + (size === 'auto' ? ' · ' + @js(__('تلقائي')) : '');
             // تنبيه القص: إطار ثابت يملؤه البنر بنسبة تختلف عن صورته بأكثر من 8%
             card.querySelector('[data-hp-crop-warn]').hidden = !(img.naturalWidth && size !== 'auto' && val('fit').value === 'cover' && h > 0 && Math.abs((w / h) / ratioOf(s) - 1) > .08);

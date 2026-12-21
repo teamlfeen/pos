@@ -193,4 +193,39 @@ class StoreHeroAnnouncementsTest extends TestCase
             ->assertSee('مقاس البنر وشكله')->assertSee('data-hp-frame', false)->assertSee('name="hero_desktop"', false)->assertSee('name="hero_mobile_px"', false)
             ->assertSee('id="announceTpl"', false)->assertSee('name="announce_mode"', false);
     }
+
+    public function test_slider_dots_arrows_and_interval_follow_the_merchant_choice(): void
+    {
+        // TAS-3771: الافتراضي يبقي شكل المتاجر القائمة (نقاط فوق الصورة، بلا أسهم، كل 5 ثوانٍ)
+        $hero = $this->store->designed()['hero'];
+        $this->assertSame(['over', 'none', 5], [$hero['dots'], $hero['arrows'], $hero['interval']]);
+
+        Storage::fake('local');
+        $two = [['file' => UploadedFile::fake()->image('a.jpg', 1600, 600), 'title' => 'تخفيضات الشتاء'], ['file' => UploadedFile::fake()->image('b.jpg', 1600, 600)]];
+        $this->save(['banners' => $two])->assertRedirect();
+        $html = $this->get('/s/hero-shop')->assertSee('data-hero-dots="over"', false)->assertSee('data-hero-interval="5"', false)->assertDontSee('data-hero-prev aria-label', false)->getContent();
+        // النص يرتفع فوق النقاط فلا تغطيه
+        $this->assertStringContainsString('pb-10 sm:pb-14', substr($html, strpos($html, 'sm:text-4xl">تخفيضات الشتاء') - 300, 300));
+
+        $keep = collect($this->store->fresh()->designed()['banners'])->map(fn ($b) => ['keep' => basename($b['image'])])->all();
+        $this->save(['hero_form' => 1, 'hero_dots' => 'below', 'hero_arrows' => 'over', 'hero_interval' => 0, 'banners' => $keep])->assertRedirect();
+        $hero = $this->store->fresh()->designed()['hero'];
+        $this->assertSame(['below', 'over', 0], [$hero['dots'], $hero['arrows'], $hero['interval']]);
+        $html = $this->get('/s/hero-shop')->assertSee('data-hero-nav="below"', false)->assertSee('data-hero-dots="below"', false)->assertDontSee('data-hero-dots="over"', false)
+            ->assertSee('data-hero-prev aria-label', false)->assertSee('data-hero-next aria-label', false)->assertSee('data-hero-interval="0"', false)->getContent();
+        $this->assertStringNotContainsString('pb-10 sm:pb-14', $html);
+
+        $this->save(['hero_form' => 1, 'hero_dots' => 'none', 'hero_arrows' => 'below', 'banners' => $keep])->assertRedirect();
+        $this->get('/s/hero-shop')->assertDontSee('data-dot=', false)->assertSee('data-hero-nav="below"', false)->assertSee('data-hero-prev aria-label', false);
+
+        $this->save(['hero_form' => 1, 'hero_dots' => 'side', 'hero_interval' => 7, 'banners' => $keep])->assertSessionHasErrors(['hero_dots', 'hero_interval']);
+        $this->actingAs($this->owner)->get(route('online-stores.design', [$this->store, 'tab' => 'hero']))->assertSee('name="hero_dots"', false)->assertSee('name="hero_interval"', false)->assertSee('متوقف (يدوي فقط)');
+    }
+
+    public function test_one_banner_has_no_slider_controls(): void
+    {
+        Storage::fake('local');
+        $this->save(['hero_form' => 1, 'hero_arrows' => 'over', 'hero_dots' => 'below', 'banners' => [['file' => UploadedFile::fake()->image('a.jpg', 1600, 600)]]])->assertRedirect();
+        $this->get('/s/hero-shop')->assertOk()->assertDontSee('data-dot=', false)->assertDontSee('data-hero-prev aria-label', false)->assertDontSee('data-hero-nav="below"', false);
+    }
 }

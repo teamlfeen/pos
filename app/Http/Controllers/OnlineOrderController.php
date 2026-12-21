@@ -819,6 +819,9 @@ class OnlineOrderController extends Controller
             'hero_radius' => ['nullable', Rule::in(array_keys(OnlineStore::HERO_RADII))],
             'hero_width' => ['nullable', Rule::in(array_keys(OnlineStore::HERO_WIDTHS))],
             'hero_cols' => ['nullable', Rule::in(StoreLook::BANNER_COLS)],
+            'hero_dots' => ['nullable', Rule::in(array_keys(OnlineStore::HERO_DOTS))],
+            'hero_arrows' => ['nullable', Rule::in(array_keys(OnlineStore::HERO_ARROWS))],
+            'hero_interval' => ['nullable', Rule::in(OnlineStore::HERO_INTERVALS)],
         ];
     }
 
@@ -917,6 +920,8 @@ class OnlineOrderController extends Controller
             'bg' => empty($data['hero_bg_auto']) && isset($data['hero_bg']) ? strtolower($data['hero_bg']) : null,
             'radius' => $data['hero_radius'] ?? 'lg', 'width' => $data['hero_width'] ?? 'content',
             'cols' => (int) ($data['hero_cols'] ?? 1),
+            'dots' => $data['hero_dots'] ?? 'over', 'arrows' => $data['hero_arrows'] ?? 'none',
+            'interval' => (int) ($data['hero_interval'] ?? 5),
         ];
     }
 

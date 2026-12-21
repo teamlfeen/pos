@@ -22875,5 +22875,15 @@
     "إدارة طرق الدفع": "Manage payment methods",
     "في رأس المتجر نفسه. أطفئ الخيار هنا وفي الشريط معًا ليختفي من المتجر كله.": "In the store header itself. Turn it off here and in the strip to hide it from the whole store.",
     "زر اللغة في الرأس": "Language button in the header",
-    "العملة في الرأس": "Currency in the header"
+    "العملة في الرأس": "Currency in the header",
+    "فوق الصورة": "Over the image",
+    "تحت البنر": "Below the banner",
+    "على جانبي الصورة": "On both sides of the image",
+    "نقاط التنقل": "Navigation dots",
+    "أسهم التنقل": "Navigation arrows",
+    "التبديل التلقائي": "Auto-advance",
+    "كل :n ثوانٍ": "Every :n seconds",
+    "متوقف (يدوي فقط)": "Off (manual only)",
+    "البنر السابق": "Previous banner",
+    "البنر التالي": "Next banner"
 }
