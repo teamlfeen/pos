@@ -655,6 +655,8 @@ class OnlineOrderController extends Controller
             'banners.*.subtitle' => ['nullable', 'string', 'max:140'],
             'banners.*.link' => $link,
             'banners.*.remove' => ['nullable', 'boolean'],
+            'banners.*.mobile_file' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192'],
+            'banners.*.remove_mobile' => ['nullable', 'boolean'],
             'banners.*.starts_at' => ['nullable', 'date'],
             'banners.*.ends_at' => ['nullable', 'date'],
             'announcements' => ['nullable', 'array', 'max:'.OnlineStore::MAX_ANNOUNCEMENTS],
@@ -680,7 +682,7 @@ class OnlineOrderController extends Controller
             'branches_page.view' => ['nullable', Rule::in(array_keys(OnlineStore::BRANCH_VIEWS))],
             'branches_page.wa_text' => ['nullable', 'string', 'max:300'],
             ...$this->catRowRules(), ...$this->footerRules(), ...$this->bottomNavRules(), ...$this->checkoutRules(), ...$this->cartRules(), ...$this->iconRules(), ...$this->buyBarRules(), ...$this->popupRules(),
-        ], ['announcement_link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.file.max' => __('الصورة أكبر من 8 ميغابايت.'), 'announcements.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'popups.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'popups.*.file.max' => __('الصورة أكبر من 8 ميغابايت.'),
+        ], ['announcement_link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.file.max' => __('الصورة أكبر من 8 ميغابايت.'), 'banners.*.mobile_file.max' => __('الصورة أكبر من 8 ميغابايت.'), 'announcements.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'popups.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'popups.*.file.max' => __('الصورة أكبر من 8 ميغابايت.'),
             ...collect(OnlineStore::SOCIALS)->mapWithKeys(fn ($l, $k) => ["footer.social.$k.regex" => __('اكتب اسم حسابك في :name أو رابط الحساب كاملًا.', ['name' => __($l)]),
                 "footer.social.$k.max" => __('رابط :name طويل جدًا.', ['name' => __($l)])])->all()]);
         $this->assertPeriods($data);
@@ -700,8 +702,11 @@ class OnlineOrderController extends Controller
             }
             $file = $request->file("banners.$i.file");
             $image = $file ? ProductImage::storeBanner($store->establishment_id, $file) : $kept['image'] ?? null;
+            // صورة الجوال (TAS-3771): اختيارية، تظهر على الشاشات الضيقة بدل صورة سطح المكتب
+            $mobileFile = $request->file("banners.$i.mobile_file");
+            $mobile = $mobileFile ? ProductImage::storeBanner($store->establishment_id, $mobileFile) : (empty($b['remove_mobile']) ? $kept['mobile_image'] ?? null : null);
             if ($image) {
-                $banners[] = ['image' => $image, 'title' => $b['title'] ?? null, 'subtitle' => $b['subtitle'] ?? null, 'link' => $b['link'] ?? null,
+                $banners[] = ['image' => $image, 'mobile_image' => $mobile, 'title' => $b['title'] ?? null, 'subtitle' => $b['subtitle'] ?? null, 'link' => $b['link'] ?? null,
                     'starts_at' => $this->riyadhTime($b['starts_at'] ?? null), 'ends_at' => $this->riyadhTime($b['ends_at'] ?? null)];
             }
         }

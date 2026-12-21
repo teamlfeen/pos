@@ -222,6 +222,29 @@ class StoreHeroAnnouncementsTest extends TestCase
         $this->actingAs($this->owner)->get(route('online-stores.design', [$this->store, 'tab' => 'hero']))->assertSee('name="hero_dots"', false)->assertSee('name="hero_interval"', false)->assertSee('متوقف (يدوي فقط)');
     }
 
+    public function test_banner_can_have_its_own_mobile_image(): void
+    {
+        // TAS-3771: صورة الجوال اختيارية، ويختارها عرض الشاشة نفسه (picture) لا تعرّف المتصفح
+        Storage::fake('local');
+        $this->save(['hero_form' => 1, 'banners' => [['file' => UploadedFile::fake()->image('d.jpg', 1600, 600), 'mobile_file' => UploadedFile::fake()->image('m.jpg', 1080, 1350)]]])->assertRedirect();
+        $b = $this->store->fresh()->designed()['banners'][0];
+        $this->assertNotNull($b['mobile_image']);
+        Storage::disk('local')->assertExists($b['mobile_image']);
+        $mobileUrl = $this->store->bannerUrl($b['mobile_image']);
+        $this->get('/s/hero-shop?device=desktop')->assertOk()->assertSee('<source media="(max-width: 639px)" srcset="'.$mobileUrl.'">', false);
+        $this->get(route('store.banner', [$this->store->slug, basename($b['mobile_image'])]))->assertOk();
+        $this->actingAs($this->owner)->get(route('online-stores.design', [$this->store, 'tab' => 'hero']))->assertSee('name="banners[0][remove_mobile]"', false)->assertSee('صورة الجوال — تغيير');
+
+        // تبقى عند الحفظ بلا ملف جديد، وتُحذف بخانتها فيُحذف ملفها
+        $keep = basename($b['image']);
+        $this->save(['hero_form' => 1, 'banners' => [['keep' => $keep, 'title' => 'جديد']]])->assertRedirect();
+        $this->assertSame($b['mobile_image'], $this->store->fresh()->designed()['banners'][0]['mobile_image']);
+        $this->save(['hero_form' => 1, 'banners' => [['keep' => $keep, 'remove_mobile' => 1]]])->assertRedirect();
+        $this->assertNull($this->store->fresh()->designed()['banners'][0]['mobile_image']);
+        Storage::disk('local')->assertMissing($b['mobile_image']);
+        $this->get('/s/hero-shop')->assertDontSee('<source media="(max-width: 639px)"', false);
+    }
+
     public function test_one_banner_has_no_slider_controls(): void
     {
         Storage::fake('local');

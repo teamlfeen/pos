@@ -22885,5 +22885,9 @@
     "كل :n ثوانٍ": "Every :n seconds",
     "متوقف (يدوي فقط)": "Off (manual only)",
     "البنر السابق": "Previous banner",
-    "البنر التالي": "Next banner"
+    "البنر التالي": "Next banner",
+    "صورة الجوال — تغيير": "Mobile image — change",
+    "صورة للجوال (اختيارية)": "Mobile image (optional)",
+    "صورة الجوال": "Mobile image",
+    "وصورة الجوال اختيارية: تظهر على الشاشات الضيقة بدل صورة سطح المكتب، وبدونها تظهر الصورة نفسها على كل الشاشات.": "The mobile image is optional: it replaces the desktop image on narrow screens, and without it the same image shows on every screen."
 }

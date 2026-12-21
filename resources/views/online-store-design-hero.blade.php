@@ -111,6 +111,7 @@
                 <div class="space-y-1.5">
                     <img src="{{ $store->bannerUrl($b['image']) }}" alt="" class="aspect-[16/9] w-full rounded-lg bg-slate-100 object-cover dark:bg-slate-800" data-banner-img>
                     <span class="{{ $badge }} {{ $badges[$st] }}" data-banner-state="{{ $st }}">{{ $stLabel }}</span>
+                    @include('online-store-design-banner-mobile', ['name' => "banners[$i]", 'mobile' => $b['mobile_image'] ?? null])
                 </div>
                 <div class="grid gap-2 sm:grid-cols-2">
                     <input type="hidden" name="banners[{{ $i }}][keep]" value="{{ basename($b['image']) }}">
@@ -126,7 +127,7 @@
         @endforeach
     </div>
     <button type="button" class="btn btn-ghost mt-3 !py-1.5 text-sm" id="addBanner">+ {{ __('بنر') }}</button>
-    <p class="mt-2 text-xs text-slate-500">{{ __('الأوقات بتوقيت الرياض، ويختفي البنر وحده بعد انتهاء مدته.') }}</p>
+    <p class="mt-2 text-xs text-slate-500">{{ __('الأوقات بتوقيت الرياض، ويختفي البنر وحده بعد انتهاء مدته.') }} {{ __('وصورة الجوال اختيارية: تظهر على الشاشات الضيقة بدل صورة سطح المكتب، وبدونها تظهر الصورة نفسها على كل الشاشات.') }}</p>
 </section>
 
 <section class="card" data-announce-card>
@@ -157,6 +158,7 @@
     <div class="grid gap-3 rounded-xl border border-dashed border-slate-300 p-3 sm:grid-cols-[10rem_1fr] dark:border-slate-600" data-banner>
         <label class="flex aspect-[16/9] cursor-pointer items-center justify-center rounded-lg bg-slate-100 text-xs text-slate-500 dark:bg-slate-800"><img alt="" class="hidden h-full w-full rounded-lg object-cover" data-banner-img><span>{{ __('اختر صورة') }}</span><input type="file" data-n="file" accept="image/*" class="sr-only" required data-crop="1920x1080,1600x600,1080x1350" data-crop-title="{{ __('صورة الواجهة') }}"></label>
         <div class="grid gap-2 sm:grid-cols-2">
+            <div class="sm:col-span-2">@include('online-store-design-banner-mobile', ['name' => null, 'mobile' => null])</div>
             <input data-n="title" class="input !py-1.5 text-sm" maxlength="80" placeholder="{{ __('العنوان (اختياري)') }}" aria-label="{{ __('العنوان') }}">
             <input data-n="subtitle" class="input !py-1.5 text-sm" maxlength="140" placeholder="{{ __('النص الفرعي (اختياري)') }}" aria-label="{{ __('النص الفرعي') }}">
             <input data-n="link" class="input !py-1.5 text-sm" dir="ltr" maxlength="300" placeholder="https://…" aria-label="{{ __('الرابط') }}">
@@ -184,6 +186,13 @@
             });
             document.getElementById('banners').append(el); syncLists();
         };
+        // معاينة صورة الجوال المختارة (TAS-3771)
+        document.getElementById('banners').addEventListener('change', e => {
+            if (!e.target.matches('[data-mobile-file]') || !e.target.files[0]) return;
+            const box = e.target.closest('[data-banner-mobile]'), img = box.querySelector('[data-mobile-img]');
+            img.src = URL.createObjectURL(e.target.files[0]); img.hidden = false;
+            box.querySelector('[data-mobile-label]').textContent = box.dataset.changeLabel;
+        });
         document.getElementById('addAnnounce').onclick = () => {
             document.getElementById('announcements').append(document.getElementById('announceTpl').content.firstElementChild.cloneNode(true)); syncLists();
         };

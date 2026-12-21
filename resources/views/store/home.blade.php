@@ -84,7 +84,11 @@
                                 @foreach ($banners as $i => $b)
                                     @php $tag = filled($b['link'] ?? null) ? 'a' : 'div'; @endphp
                                     <{{ $tag }} @if ($tag === 'a') href="{{ $b['link'] }}" @endif @class(['relative block w-full shrink-0', 'snap-center' => $hero['cols'] === 1, 'snap-start w-[calc((100%-(var(--bcols)-1)*0.75rem)/var(--bcols))] overflow-hidden rounded-[inherit]' => $hero['cols'] > 1, 'max-sm:!w-full' => $hero['cols'] > 1 && $device !== 'mobile'])>
-                                        <img src="{{ $store->bannerUrl($b['image']) }}" alt="{{ $b['title'] ?? $store->title() }}" @class(['store-hero__img block w-full', ...$heroImg]) @if ($hero['fit'] === 'contain' && $hero['bg']) style="background:var(--hero-bg)" @endif @if ($i) loading="lazy" @endif>
+                                        {{-- صورة خاصة بالجوال (TAS-3771) تختارها الشاشة الضيقة نفسها، فتعمل في أي متصفح وأي جهاز --}}
+                                        <picture class="contents">
+                                            @if (filled($b['mobile_image'] ?? null))<source media="(max-width: 639px)" srcset="{{ $store->bannerUrl($b['mobile_image']) }}">@endif
+                                            <img src="{{ $store->bannerUrl($b['image']) }}" alt="{{ $b['title'] ?? $store->title() }}" @class(['store-hero__img block w-full', ...$heroImg]) @if ($hero['fit'] === 'contain' && $hero['bg']) style="background:var(--hero-bg)" @endif @if ($i) loading="lazy" @endif>
+                                        </picture>
                                         @if (filled($b['title'] ?? null) || filled($b['subtitle'] ?? null))
                                             <span @class(['absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-black/60 via-black/10 to-transparent p-5 text-white sm:p-10', 'pb-10 sm:pb-14' => $navOver])>
                                                 @if (filled($b['title'] ?? null))<span class="text-2xl font-bold sm:text-4xl">{{ $b['title'] }}</span>@endif

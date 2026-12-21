@@ -722,7 +722,7 @@ class OnlineStore extends Model
         $out = [];
         $design ??= (array) ($this->design ?? []);
         array_walk_recursive($design, function ($v, $k) use (&$out) {
-            if ($k === 'image' && is_string($v) && $v !== '') {
+            if (in_array($k, ['image', 'mobile_image'], true) && is_string($v) && $v !== '') { // ومنها صورة البنر للجوال (TAS-3771)
                 $out[] = $v;
             }
         });
@@ -767,7 +767,7 @@ class OnlineStore extends Model
             'announce_close' => (bool) ($d['announce_close'] ?? false),
             'strip' => self::stripDesign((array) ($d['strip'] ?? [])),
             'popups' => StorePopups::all((array) ($d['popups'] ?? [])),
-            'banners' => array_values(array_map(fn ($b) => $b + ['starts_at' => null, 'ends_at' => null], array_filter($d['banners'] ?? [], fn ($b) => filled($b['image'] ?? null)))),
+            'banners' => array_values(array_map(fn ($b) => $b + ['starts_at' => null, 'ends_at' => null, 'mobile_image' => null], array_filter($d['banners'] ?? [], fn ($b) => filled($b['image'] ?? null)))),
             'hero' => $this->hero((array) ($d['hero'] ?? [])),
             // الواجهة الرئيسية وعبارات الخدمات والرأس والخلفية والخطوط (TAS-2923)
             'intro' => StoreLook::intro((array) ($d['intro'] ?? [])),
