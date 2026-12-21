@@ -67,6 +67,9 @@ final class Carriers
         'judhur' => ['judhur', 'جذورالاتقان'], 'fastlo' => ['fastlo', 'فاستلو'], 'prolo' => ['prolo', 'برولو'], 'massuul' => ['massuul', 'مسؤول'], 'alkhaled' => ['alkhaled', 'الخالد'],
     ];
 
+    /** شركات تسلّم في خزائن أو نقاط استلام لا إلى باب العميل (TAS-3774) */
+    public const LOCKERS = ['redbox'];
+
     /** المزودون الوسطاء بحساب المنصة: يعملون خلف الكواليس، ويُختار الأرخص منهم لكل شحنة */
     public const PROVIDERS = ['torod' => PlatformTorod::class, 'oto' => PlatformOto::class];
 

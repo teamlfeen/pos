@@ -1928,5 +1928,6 @@
     "المفاتيح محفوظة مشفّرة. اترك الحقل فارغًا لإبقاء القيمة المحفوظة.": "Keys are stored encrypted. Leave a field blank to keep the saved value.",
     "لا ربط آلي: أنشئ البوليصة في موقع الشركة، واكتب رقمها في صفحة الطلب، وحدّث حالتها يدويًا.": "No automatic link: create the waybill on the carrier's website, enter its number on the order page, and update its status manually.",
     "من لوحة حسابك لدى الشركة. تُحفظ مشفّرة، وبعد الحفظ اضغط «فحص الربط».": "From your carrier account dashboard. Stored encrypted; after saving, press “Check connection”.",
-    ":label — الربط والتسعير": ":label — connection & pricing"
+    ":label — الربط والتسعير": ":label — connection & pricing",
+    "استلام من خزانة أو نقطة قريبة": "Pick up from a nearby locker or point"
 }
