@@ -129,6 +129,7 @@ use App\Http\Controllers\PrintJobController;
 use App\Http\Controllers\PrintTemplateController;
 use App\Http\Controllers\PrivacyController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\ProductPricingController;
 use App\Http\Controllers\ProductToolsController;
 use App\Http\Controllers\ProductLibraryController;
 use App\Http\Controllers\ProductOrderFormController;
@@ -1026,6 +1027,10 @@ Route::middleware('auth')->group(function () {
     Route::post('/library/items/{item}', [ProductLibraryController::class, 'adopt'])->middleware('throttle:60,1')->name('products.library.adopt');
     Route::post('/library/{library}/toggle', [ProductLibraryController::class, 'toggle'])->name('products.library.toggle');
     // أدوات صفحة المنتجات (TAS-3752): التعديل الجماعي، والتكرار، وقنوات العرض، وتتبع المنتج
+    // تعديل الأسعار جماعيًا بمعاينة وجدول (TAS-3758)
+    Route::get('/products/bulk/pricing', [ProductPricingController::class, 'index'])->name('products.pricing');
+    Route::post('/products/bulk/pricing/preview', [ProductPricingController::class, 'preview'])->middleware('throttle:60,1')->name('products.pricing.preview');
+    Route::put('/products/bulk/pricing', [ProductPricingController::class, 'save'])->middleware('throttle:30,1')->name('products.pricing.save');
     Route::post('/products/bulk', [ProductToolsController::class, 'bulk'])->middleware('throttle:30,1')->name('products.bulk');
     Route::post('/products/{product}/duplicate', [ProductToolsController::class, 'duplicate'])->middleware('throttle:30,1')->name('products.duplicate');
     Route::put('/products/{product}/channels', [ProductToolsController::class, 'channels'])->name('products.channels');

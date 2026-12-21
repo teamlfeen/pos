@@ -1919,5 +1919,10 @@
     ":n صنف محدد": ":n selected",
     "حدد صنفًا واحدًا على الأقل.": "Select at least one item.",
     "يُطبَّق على :n صنف محدد.": "Applies to :n selected items.",
-    "انسخ الرابط:": "Copy the link:"
+    "انسخ الرابط:": "Copy the link:",
+    "أقل سعر بيع يجب ألا يتجاوز سعر البيع.": "The minimum price must not exceed the selling price.",
+    "السعر أقل من التكلفة": "Price is below cost",
+    "تعذّرت المعاينة.": "Preview failed.",
+    "تنبيه: :n صنف سيصير سعره أقل من تكلفته.": "Warning: :n items will be priced below cost.",
+    "عُرضت القيم الجديدة لـ :n صنف. راجعها ثم اضغط «حفظ».": "New values shown for :n items. Review them, then press “Save”."
 }

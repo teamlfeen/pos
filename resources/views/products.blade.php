@@ -15,6 +15,7 @@
                 @if ($u->can('reports'))<a role="menuitem" href="{{ route('reports.show', 'stock-movements') }}" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800">{{ __('سجل الكميات') }}</a>@endif
                 @if ($u->canRoute('price-lists.index'))<a role="menuitem" href="{{ route('price-lists.index') }}" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800">{{ __('قوائم الأسعار') }}</a>@endif
                 @if ($canStock)<button type="button" role="menuitem" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800" onclick="this.closest('details').open = false; bulkPickAll()" data-bulk-start>{{ __('تعديل جماعي') }}</button>@endif
+                @if ($canStock)<a role="menuitem" href="{{ route('products.pricing') }}" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800" data-pricing-link>{{ __('تعديل الأسعار') }}</a>@endif
             </div>
         </details>
         @if ($canCreate)<button type="button" class="btn btn-primary" onclick='openProduct({type: "stock", unit: {{ json_encode(__('حبة')) }}, is_active: 1})'>+ {{ __('صنف') }}</button>@endif
@@ -107,6 +108,7 @@
         <button type="button" class="btn btn-ghost !py-1.5" onclick="openBulk('channels')">{{ __('قنوات العرض') }}</button>
         <button type="button" class="btn btn-ghost !py-1.5" onclick="openBulk('category')">{{ __('التصنيف') }}</button>
         <button type="button" class="btn btn-ghost !py-1.5" onclick="openBulk('price')">{{ __('السعر') }}</button>
+        <button type="button" class="btn btn-ghost !py-1.5" onclick="location.href = {{ json_encode(route('products.pricing')) }} + '?ids=' + encodeURIComponent([...bulkSel].join(','))">{{ __('جدول الأسعار') }}</button>
         <button type="button" class="ms-auto text-sm text-slate-600 underline underline-offset-4 dark:text-slate-300" onclick="bulkClear()">{{ __('إلغاء التحديد') }}</button>
     </div>
     @endif
