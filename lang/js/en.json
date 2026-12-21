@@ -1903,5 +1903,6 @@
     "المطبخ العام": "Main kitchen",
     "النسبة من الفاتورة %": "Percent of the invoice %",
     "الخصم من الفاتورة": "Amount off the invoice",
-    "الكود محفوظ، ويُطبَّق على فاتورة من :min (المشمول الآن :x).": "Code saved; it applies to invoices from :min (eligible now :x)."
+    "الكود محفوظ، ويُطبَّق على فاتورة من :min (المشمول الآن :x).": "Code saved; it applies to invoices from :min (eligible now :x).",
+    "اختر العميل أو اكتب جواله لطلب الاستلام.": "Choose the customer or enter their mobile for a pickup order."
 }

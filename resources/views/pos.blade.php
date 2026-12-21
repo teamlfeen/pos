@@ -3314,6 +3314,7 @@
             if (!cart.length) return flash(__('السلة فارغة'));
             // التوصيل لعنوان العميل (TAS-2903): لا يُتابع بلا عميل
             if (!$('payBtn').disabled && !$('party').value && cart.some(l => fulOf(l) === 'delivery')) { flash(__('التوصيل يحتاج إلى عميل: اختر العميل أولًا.')); custWait = true; return document.getElementById('party-pk')?.click(); }
+            if (!$('payBtn').disabled && RST?.needPhone?.()) return flash(__('اختر العميل أو اكتب جواله لطلب الاستلام.'), 'error');
             // أسطر بأقل من التكلفة (TAS-3219): المنع يوقف هنا، والتنبيه يُسأل عنه أولًا: قبل سؤال العميل ونافذة الدفع
             if (below.rows.length && below.key === belowNow()) {
                 if (below.blocked && !approval) { flash(below.rows[0].message + ' ' + __('عدّل السعر أو الخصم، أو اطلب موافقة مدير.'), 'error'); return $('cart').querySelector('.pos-below')?.scrollIntoView({block: 'nearest'}); }

@@ -122,7 +122,8 @@ class InvoiceController extends Controller
                 $accounting['printLogUrl'] = route('invoices.reprinted', [$invoice, 'format' => $request->query('format') === 'a4' ? 'a4' : 'thermal']);
                 $n = count($invoice->meta['reprints'] ?? []) + 1;
             } else {
-                $this->logReprint($request, $invoice);
+                // autoprint (طباعة آخر فاتورة، والتطبيق) طبعة فعلية بكل فتح، وفتح الصفحة يدويًا يُحدَّث بلا تكرار
+                $this->logReprint($request, $invoice, $request->boolean('autoprint') ? 5 : 60);
                 $n = max(1, count($invoice->meta['reprints'] ?? []));
             }
             // رقم الإعادة على النسخة (طلب حسن 21/12)، بالعربية كبقية الفاتورة المطبوعة لا بلغة واجهة الكاشير (BUG-3685)
@@ -157,19 +158,19 @@ class InvoiceController extends Controller
     {
         $this->authorizeInvoice($request, $invoice);
         $request->validate(['format' => ['nullable', 'in:a4,thermal']]);
-        $this->logReprint($request, $invoice);
+        $this->logReprint($request, $invoice, 5);
 
         return response()->json(['reprints' => count($invoice->meta['reprints'] ?? [])]);
     }
 
-    /** سجل إعادة الطباعة في meta.reprints (آخر 50)؛ تحديث معاينة الطباعة نفسها خلال دقيقة لا يُكرر السطر */
-    private function logReprint(Request $request, Invoice $invoice): void
+    /** سجل إعادة الطباعة في meta.reprints (آخر 50)؛ تحديث صفحة الطباعة نفسها خلال دقيقة لا يُكرر السطر، و«طباعة» الصريحة تمنع النقرة المزدوجة فقط (5 ثوانٍ)، فكل طبعة بعدها نسخة جديدة برقمها */
+    private function logReprint(Request $request, Invoice $invoice, int $window = 60): void
     {
         $meta = $invoice->meta ?? [];
         $log = $meta['reprints'] ?? [];
         $format = $request->query('format') === 'a4' ? 'a4' : 'thermal';
         $prev = end($log) ?: null;
-        if ($prev && $prev['user_id'] === $request->user()->id && $prev['format'] === $format && now()->diffInSeconds(Carbon::parse($prev['at'])->addMinute(), false) > 0) {
+        if ($prev && $prev['user_id'] === $request->user()->id && $prev['format'] === $format && now()->diffInSeconds(Carbon::parse($prev['at'])->addSeconds($window), false) > 0) {
             return;
         }
         $log[] = ['user_id' => $request->user()->id, 'name' => $request->user()->name, 'at' => now()->toIso8601String(), 'format' => $format];

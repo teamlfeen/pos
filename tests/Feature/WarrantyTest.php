@@ -115,6 +115,15 @@ class WarrantyTest extends TestCase
         $this->assertSame(3, $itemA->warrantyClaims()->count());
     }
 
+    public function test_warranty_text_without_end_date_has_no_dangling_until(): void
+    {
+        $item = (new \App\Models\InvoiceItem)->forceFill(['warranty_months' => 12, 'warranty_by' => 'shop']);
+        $this->assertSame('ضمان سنة — على المحل', $item->warrantyText());
+        $item->warranty_ends_on = '2027-12-21';
+        $this->assertStringContainsString('حتى', $item->warrantyText());
+        $this->assertStringContainsString('2027-12-21', $item->warrantyText());
+    }
+
     public function test_product_warranty_validation(): void
     {
         $owner = User::where('email', 'admin@lfeen.test')->first();

@@ -511,7 +511,7 @@ const picker = (() => {
     const addOption = (p) => {
         let o = [...sel.options].find((x) => x.value === String(p.id));
         if (!o) {
-            o = new Option(p.label, p.id); o.dataset.vat = p.vat_number || ''; if (p.kind) o.dataset.kind = p.kind; if (p.gaps_text) o.dataset.gaps = p.gaps_text;
+            o = new Option(p.label, p.id); o.dataset.vat = p.vat_number || ''; if (p.phone) o.dataset.phone = p.phone; // حقل الجوال في الاستلام والتوصيل يُقرأ منه if (p.kind) o.dataset.kind = p.kind; if (p.gaps_text) o.dataset.gaps = p.gaps_text;
             const after = [...sel.options].find((x) => x.value !== '' && x.textContent.localeCompare(p.label, 'ar') > 0);
             sel.add(o, after || null);
         }

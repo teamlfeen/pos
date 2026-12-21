@@ -38,7 +38,7 @@ class SampleInvoice
             $total = round($qty * $price - $discount, 2);
             $vat = round($total * $rate / (100 + $rate), 2);
             $item = (new InvoiceItem)->forceFill(['name' => $name, 'quantity' => $qty, 'unit_price' => $price, 'discount' => $discount, 'line_total' => $total,
-                'vat' => $vat, 'vat_rate' => $rate, 'tax_category' => $rate > 0 ? 'S' : null, 'warranty_months' => $warranty,
+                'vat' => $vat, 'vat_rate' => $rate, 'tax_category' => $rate > 0 ? 'S' : null, 'warranty_months' => $warranty, 'warranty_ends_on' => $warranty ? now()->addMonths($warranty)->toDateString() : null,
                 'description' => $i === 0 ? __('محمصة طازجة، تحميص متوسط') : null]);
             $item->setRelation('product', (new Product)->forceFill(['name_en' => $nameEn, 'sku' => $sku]));
             $item->setRelation('warrantyAgent', null);

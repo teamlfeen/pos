@@ -99,6 +99,12 @@ class PosInvoicesTest extends TestCase
         $this->assertCount(2, $invoice->fresh()->meta['reprints']);
         $this->get(route('invoices.show', $invoice))->assertOk()->assertSee('سجل الطباعة');
         $this->getJson(route('pos.invoices', ['register' => $this->register->id]))->assertJsonPath('last.reprints', 2);
+
+        // «طباعة آخر فاتورة» (autoprint): كل طبعة بعد ثوانٍ تحمل رقمًا جديدًا، والنقرة المزدوجة طبعة واحدة
+        $this->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'copy' => 'reprint', 'autoprint' => 1]))->assertSee('إعادة طباعة رقم 3');
+        $this->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'copy' => 'reprint', 'autoprint' => 1]))->assertSee('إعادة طباعة رقم 3');
+        $this->travel(10)->seconds();
+        $this->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'copy' => 'reprint', 'autoprint' => 1]))->assertSee('إعادة طباعة رقم 4');
     }
 
     /** TAS-3387: A4 والعرض في نوافذ منبثقة داخل نقطة البيع: معاينة الطباعة بمقاساتها وPDF، والتفاصيل بنافذة الفاتورة */
@@ -133,7 +139,9 @@ class PosInvoicesTest extends TestCase
             ->assertSee('<meta name="pd-print-log" content="'.e(route('invoices.reprinted', [$invoice, 'format' => 'a4'])).'"', false);
         $this->assertEmpty($invoice->fresh()->meta['reprints'] ?? []);
         $this->postJson(route('invoices.reprinted', [$invoice, 'format' => 'a4']))->assertOk()->assertJsonPath('reprints', 1);
-        $this->postJson(route('invoices.reprinted', [$invoice, 'format' => 'a4']))->assertOk()->assertJsonPath('reprints', 1); // نقرة مكررة خلال دقيقة
+        $this->postJson(route('invoices.reprinted', [$invoice, 'format' => 'a4']))->assertOk()->assertJsonPath('reprints', 1); // نقرة مزدوجة
+        $this->travel(10)->seconds();
+        $this->postJson(route('invoices.reprinted', [$invoice, 'format' => 'a4']))->assertOk()->assertJsonPath('reprints', 2); // طبعة جديدة بعد ثوانٍ: رقم جديد
         $this->assertSame('a4', $invoice->fresh()->meta['reprints'][0]['format']);
         $this->assertStringContainsString("querySelector('meta[name=\"pd-print-log\"]')", file_get_contents(resource_path('js/app.js')));
         $print = $this->get($row['a4_url'])->assertOk()->getContent();

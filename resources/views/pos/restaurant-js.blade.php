@@ -723,6 +723,12 @@
             return {
                 send, tables, cancel, row, bill, outDlg, split: splitOpen, splitOff, map: openMap, scanSeat,
                 contact: () => custOn(), // حقل العميل ظاهر في اللوحة: لا سطر له في الملخص
+                // الاستلام بلا جوال يرفضه الخادم: يُطلب العميل أو جواله قبل الدفع، لا «متابعة بلا عميل» ثم رفض
+                needPhone: () => {
+                    if (st.service !== 'pickup' || st.delivery?.phone || $('party').selectedOptions[0]?.dataset.phone) return false;
+                    (custOn() && !$('party').value ? $('party-pk') : $('rDelPhone'))?.focus();
+                    return true;
+                },
                 reset: () => { split = null; st = {service: st.service, table: null, guests: null, delivery: null, order: null}; paint(); },
                 detach: () => { if (st.order && dirty() && !confirm(__('في الطلب أصناف لم تُرسل إلى المطبخ وستُحذف من الشاشة. متابعة؟'))) return; clear(); renderHits(); },
                 payload: () => ({split: split ? true : undefined, order_id: st.order?.id || null, revision: st.order?.revision ?? null, service: st.service, table_id: st.service === 'dine_in' ? (st.table?.id || null) : null, ...seatBody(), guests: st.guests, delivery: CONTACT.includes(st.service) ? (st.delivery || {}) : undefined, items: lines()}),

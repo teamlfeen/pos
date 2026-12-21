@@ -45,6 +45,8 @@ class PrintSampleTest extends TestCase
             $html = $this->actingAs($this->owner)->get(route('print-templates.sample', ['invoice', $f, 'tpl' => 'standard']))->assertOk()
                 ->assertSee('INV-2026-000123')->getContent();
             $this->assertStringNotContainsString('alt="ZATCA QR"', $html);
+            $this->assertStringNotContainsString('حتى ‎‎', $html); // سطر الضمان بتاريخ انتهائه لا «حتى» فارغ
+            $this->assertStringContainsString(now()->addYear()->format('Y-m-d'), $html);
         }
     }
 
