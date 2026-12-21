@@ -43,7 +43,7 @@
 `GET /categories` ← `{id, public_id, name, name_en, parent_id, depth, path, image, icon, icon_svg}` مرتبة شجريًا (الأب ثم فروعه)، و`path` مثل «أغذية › ألبان»، و`image` رابط WebP أو null، و`icon` مفتاح أيقونة من المكتبة و`icon_svg` رسمها (خطي 24×24 بلون `currentColor`) أو null. العرض بالأولوية: الصورة ثم الأيقونة ثم الحرف الأول.
 `PATCH /categories/{public_id}` (صلاحية المخزون) ← `{name?, name_en?, icon?}`، و`icon: null` يحذف الأيقونة، واختيار أيقونة يحذف صورة التصنيف. يُرجع التصنيف.
 `GET /category-icons` ← `[{group, name, icons: [{key, name, svg}]}]` مكتبة الأيقونات بمجموعاتها.
-`GET /products?register_id=&q=&category_id=&per_page=50&page=1` — `category_id` يشمل التصنيف وكل فروعه، والصنف يطابق بتصنيفه الأساسي أو بأي تصنيف إضافي له (TAS-3751).
+`GET /products?register_id=&q=&category_id=&per_page=50&page=1` — `category_id` يشمل التصنيف وكل فروعه، والصنف يطابق بتصنيفه الأساسي أو بأي تصنيف إضافي له (TAS-3751). والصنف المخفي عن قناة «نقطة البيع» (قنوات العرض، TAS-3752) لا يظهر في القائمة ولا في البحث.
 - الأسعار بسعر فرع الصندوق، والرصيد من معرض الصندوق (`stock` = null للخدمات).
 - كل صنف: `{id, sku, name, name_en, category, category_id, category_ids, type, unit, price, vat_rate, stock, barcodes[], units[{id, name, factor, price, barcode}], warranty_months, modifiers[]}`
 - `modifiers` إضافات الصنف (وضع المطعم): `[{id, name, min, max, allow_qty, options[{id, name, price, default, max_qty, image}]}]` — `image` صورة الخيار (المرفوعة له أو صورة الصنف المرتبط، وnull بلا صورة)، و`min` 1 = إجباري، و`max` 1 = خيار واحد وnull = بلا حد، وسعر الخيار يزيد سعر الوحدة.

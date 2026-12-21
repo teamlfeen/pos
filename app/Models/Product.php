@@ -56,6 +56,13 @@ class Product extends Model
         'sachet' => 'أكياس مسحوق', 'patch' => 'لصقات', 'other' => 'شكل آخر',
     ];
 
+    /** قنوات العرض (TAS-3752): أين يظهر الصنف للبيع. products.hidden_channels = المخفي عنها، وnull = يظهر في كلها */
+    public const CHANNELS = [
+        'pos' => ['نقطة البيع', 'شاشة الكاشير وتطبيق الموظف'],
+        'store' => ['المتجر الإلكتروني', 'صفحات المتجر والسلة'],
+        'menu' => ['المنيو الإلكتروني', 'منيو الفروع والطاولات'],
+    ];
+
     public const MENU_TAGS = ['new' => 'جديد', 'chef' => 'توصية الشيف', 'spicy' => 'حار', 'vegetarian' => 'نباتي', 'vegan' => 'نباتي صرف', 'healthy' => 'صحي', 'gluten_free' => 'خالٍ من الغلوتين'];
 
     /**
@@ -68,6 +75,9 @@ class Product extends Model
         // مفتاح البدائل الجنيسة (TAS-2980): المادة الفعالة والتركيز بصيغة موحدة
         static::saving(fn (Product $p) => $p->drug_key = \App\Services\Alternatives::drugKey($p->drug_ingredient, $p->drug_strength));
         // BUG-3571: تغيير التكلفة يعيد تقييم الكمية الموجودة، فيبقى حساب المخزون = الكمية × التكلفة (الشراء يحسبها في StockService)
+        // سجل المنتج (TAS-3752): الإنشاء والحقول التي تغيرت، و$logNote ملاحظة الإنشاء (مثل «نسخة من …»)
+        static::created(fn (Product $p) => ProductLog::write($p, self::$logNote ? 'duplicated' : 'created', null, self::$logNote));
+        static::updated(fn (Product $p) => ProductLog::recordUpdate($p, self::$logAction));
         static::updated(function (Product $p) {
             // خيارات الإضافات المأخوذة من هذا الصنف تحمل اسمه (TAS-3647)
             if ($p->wasChanged(['name', 'name_en'])) {
@@ -89,6 +99,24 @@ class Product extends Model
     public function isUnavailable(): bool
     {
         return $this->unavailable_at !== null && ($this->back_at === null || $this->back_at->isFuture());
+    }
+
+    /** ملاحظة سجل الإنشاء، ونوع سجل التعديل (bulk في الأدوات الجماعية) — يضبطهما من ينشئ أو يعدّل ثم يعيدهما */
+    public static ?string $logNote = null;
+
+    public static string $logAction = 'updated';
+
+    /** الأصناف الظاهرة في قناة (TAS-3752) */
+    public function scopeInChannel($query, string $channel)
+    {
+        $col = $query->getModel()->qualifyColumn('hidden_channels');
+
+        return $query->where(fn ($w) => $w->whereNull($col)->orWhereJsonDoesntContain($col, $channel));
+    }
+
+    public function showsIn(string $channel): bool
+    {
+        return ! in_array($channel, (array) ($this->hidden_channels ?? []), true);
     }
 
     /** التكلفة الجديدة من متوسط الشراء: StockService يسجّل إعادة التقييم بنفسه */
@@ -146,6 +174,7 @@ class Product extends Model
             'is_weighed' => 'boolean',
             'vat_rate' => 'decimal:2',
             'is_active' => 'boolean',
+            'hidden_channels' => 'array',
             'unavailable_at' => 'datetime', 'back_at' => 'datetime',
             'is_sellable' => 'boolean',
             'no_discount' => 'boolean',

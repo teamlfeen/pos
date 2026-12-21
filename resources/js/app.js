@@ -1339,7 +1339,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('click', (e) => {
     const el = e.target.closest('[data-peek]');
     if (!el || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
-    const inner = e.target.closest('a, button, input, select, label');
+    const inner = e.target.closest('a, button, input, select, label, summary, details');
     if (inner && inner !== el && el.contains(inner) && !inner.hasAttribute('data-peek-link')) return;
     e.preventDefault();
     window.peek.open(el.dataset.peek);
@@ -1480,6 +1480,14 @@ window.toast = (message, type = 'success') => {
     while (box.children.length > 4) box.firstElementChild.remove();
     return t;
 };
+// نسخ رابط ([data-copy-link]، مثل رابط المنتج في المتجر، TAS-3752)
+document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-copy-link]');
+    if (!b) return;
+    e.preventDefault();
+    const url = b.dataset.copyLink;
+    (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => window.toast(__('نُسخ الرابط.')), () => window.prompt(__('انسخ الرابط:'), url));
+});
 document.querySelectorAll('#toasts [data-toast]').forEach(armToast);
 if (document.querySelector('#toasts [data-toast]')) raiseToasts(toastBox());
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.querySelectorAll('#toasts [data-toast]').forEach(dismissToast); });

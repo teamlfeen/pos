@@ -95,7 +95,8 @@ class ProductController extends Controller
             ->where('establishment_id', $est->id)->whereNull('parent_id')
             ->when($search !== '', fn ($q) => $q->where(fn ($q) => $match($q)
                 ->orWhereIn('id', Product::where('establishment_id', $est->id)->whereNotNull('parent_id')->where($match)->select('parent_id'))))
-            ->when($request->query('category'), fn ($q, $v) => $q->inCategory((int) $v)) // كل تصنيفات الصنف (TAS-3751)
+            // كل تصنيفات الصنف (TAS-3751)، وnone = غير المصنفة (تنبيه «لديك n أصناف غير مصنفة»، TAS-3752)
+            ->when($request->query('category'), fn ($q, $v) => $v === 'none' ? $q->whereNull('category_id')->whereDoesntHave('extraCategories') : $q->inCategory((int) $v))
             ->when($request->query('brand'), fn ($q, $v) => $q->where('brand_id', $v))
             ->when($request->query('supplier'), fn ($q, $v) => $q->where('preferred_supplier_id', $v))
             ->when($request->query('agent'), fn ($q, $v) => $q->where('warranty_agent_id', $v))
@@ -134,20 +135,31 @@ class ProductController extends Controller
             ->join('locations', 'locations.id', '=', 'stock_levels.location_id')
             ->where('products.establishment_id', $est->id)->whereNull('products.deleted_at')->whereIn('locations.branch_id', $request->user()->branchIds());
 
-        // الخدمات والمنتجات الرقمية في استعلام واحد، والبريد يُفحص لمن يبيع منتجات رقمية فقط (تنبيه نافذة الصنف، TAS-3561)
-        $byType = $estProducts()->whereIn('type', ['service', 'digital'])->groupBy('type')->selectRaw('type, COUNT(*) as n')->pluck('n', 'type');
+        // عدادات الملخص في استعلام واحد: الأصناف والموقوفة والخدمات والرقمية (البريد يُفحص لمن يبيع منتجات رقمية فقط، TAS-3561)،
+        // وغير المصنفة (تنبيه «لديك n أصناف غير مصنفة»، TAS-3752) من الأصناف الأساسية مع قوالب المتغيرات
+        $counts = DB::table('products')->where('establishment_id', $est->id)->whereNull('deleted_at')->selectRaw('SUM(CASE WHEN has_variants = 0 THEN 1 ELSE 0 END) n,'
+            .' SUM(CASE WHEN has_variants = 0 AND is_active = 0 THEN 1 ELSE 0 END) inactive,'
+            ." SUM(CASE WHEN has_variants = 0 AND type = 'service' THEN 1 ELSE 0 END) services, SUM(CASE WHEN has_variants = 0 AND type = 'digital' THEN 1 ELSE 0 END) digital,"
+            .' SUM(CASE WHEN parent_id IS NULL AND category_id IS NULL AND NOT EXISTS (SELECT 1 FROM category_product cp WHERE cp.product_id = products.id) THEN 1 ELSE 0 END) uncategorized')->first();
+        $value = (clone $levels)->where('stock_levels.quantity', '>', 0)
+            ->selectRaw('COALESCE(SUM(stock_levels.quantity * products.cost), 0) cost, COALESCE(SUM(stock_levels.quantity * products.price), 0) retail')->first();
+        $sections = ProductSections::for($est);
         $view = view('products', ['cfFilters' => $cf, 'cf' => CustomField::selected($request->query('cf')), 'stockFilter' => $stockFilter,
-            'digitalMailReady' => ($byType['digital'] ?? 0) || $request->query('new') === 'digital' ? DigitalGoods::mailReady($est->id) : true,
+            'digitalMailReady' => (int) $counts->digital || $request->query('new') === 'digital' ? DigitalGoods::mailReady($est->id) : true,
             'summary' => [
-                'products' => $estProducts()->count(),
-                'inactive' => $estProducts()->where('is_active', false)->count(),
-                'services' => (int) ($byType['service'] ?? 0),
-                'stock_cost' => (float) (clone $levels)->where('stock_levels.quantity', '>', 0)->sum(DB::raw('stock_levels.quantity * products.cost')),
-                'stock_retail' => (float) (clone $levels)->where('stock_levels.quantity', '>', 0)->sum(DB::raw('stock_levels.quantity * products.price')),
+                'products' => (int) $counts->n,
+                'inactive' => (int) $counts->inactive,
+                'services' => (int) $counts->services,
+                'stock_cost' => (float) $value->cost,
+                'stock_retail' => (float) $value->retail,
                 'low' => (clone $levels)->where('products.type', 'stock')->whereColumn('stock_levels.quantity', '<=', 'stock_levels.reorder_level')->count(),
                 'manufactured' => DB::table('product_components')->join('products', 'products.id', '=', 'product_components.product_id')->where('products.establishment_id', $est->id)->distinct()->count('product_components.product_id'),
             ],
             'products' => $products,
+            'uncategorized' => (int) $counts->uncategorized,
+            // قائمة «المزيد» لكل صنف (TAS-3752): رابطه في المتجر، والقنوات التي تخص المنشأة
+            'storeSlug' => Addons::on($est, 'online_store') ? \App\Models\OnlineStore::where('establishment_id', $est->id)->where('is_active', true)->orderBy('id')->value('slug') : null,
+            'channels' => ProductToolsController::availableChannels($est, $sections),
             'storageCounts' => $estProducts()->where('type', 'stock')->whereNotNull('storage')->groupBy('storage')->selectRaw('storage, COUNT(*) as n')->pluck('n', 'storage'),
             'branches' => Branch::where('establishment_id', $est->id)->orderBy('code')->get(['id', 'public_id', 'code', 'name']),
             'locations' => Location::with('branch')->whereIn('branch_id', $request->user()->branchIds())->orderBy('branch_id')->get(),
@@ -162,9 +174,9 @@ class ProductController extends Controller
             // المطعم (بلا نشاط تجزئة فعّال): الصنف الجديد «يُحضَّر عند البيع» افتراضيًا
             'defaultType' => Activity::where(['establishment_id' => $est->id, 'is_active' => true])->pluck('mode')->unique()->values()->all() === ['restaurant'] ? 'made' : 'stock',
             'storeOn' => $storeOn = Addons::on($est, 'online_store'),
-            'modifierGroups' => $storeOn || ProductSections::for($est)['menu'] ? ModifierGroup::with('options')->where('establishment_id', $est->id)->orderBy('sort')->orderBy('id')->get() : collect(),
+            'modifierGroups' => $storeOn || $sections['menu'] ? ModifierGroup::with('options')->where('establishment_id', $est->id)->orderBy('sort')->orderBy('id')->get() : collect(),
             // أقسام النافذة حسب النشاط (TAS-3048): قائمة الطعام للمطعم، وتفاصيل الأغذية لأنشطة الأغذية، ومكان المسببات والفيديو
-            'sections' => $sections = ProductSections::for($est),
+            'sections' => $sections,
             'menuOn' => $sections['menu'],
             'waitingCount' => $sections['menu'] ? \App\Models\ProductAlert::query()->where('establishment_id', $request->user()->establishment_id)->whereNull('notified_at')->count() : 0,
             'groceryOn' => $sections['grocery'],

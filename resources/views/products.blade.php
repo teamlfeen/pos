@@ -10,6 +10,11 @@
                 @if ($menuOn)<a role="menuitem" href="{{ route('products.waitlist') }}" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800" data-waitlist-link>{{ __('بانتظار الإتاحة') }}@if ($waitingCount)<span class="ms-auto rounded-full bg-slate-900 px-2 text-xs font-bold text-white dark:bg-white dark:text-slate-900">{{ $waitingCount }}</span>@endif</a>@endif
                 @if ($canLabels)<a role="menuitem" href="{{ route('labels.index') }}" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800">{{ __('ملصقات') }}</a>@endif
                 @if ($canStock)<button type="button" role="menuitem" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800" onclick="this.closest('details').open = false; document.getElementById('dlg-cats').showModal()">{{ __('التصنيفات') }}</button>@endif
+                {{-- خدمات المنتجات (TAS-3752، مثل قائمة «خدمات» في سلة) --}}
+                @if ($canCount && $u->canRoute('stock-counts.index'))<a role="menuitem" href="{{ route('stock-counts.index') }}" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800">{{ __('جرد المنتجات') }}</a>@endif
+                @if ($u->can('reports'))<a role="menuitem" href="{{ route('reports.show', 'stock-movements') }}" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800">{{ __('سجل الكميات') }}</a>@endif
+                @if ($u->canRoute('price-lists.index'))<a role="menuitem" href="{{ route('price-lists.index') }}" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800">{{ __('قوائم الأسعار') }}</a>@endif
+                @if ($canStock)<button type="button" role="menuitem" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800" onclick="this.closest('details').open = false; bulkPickAll()" data-bulk-start>{{ __('تعديل جماعي') }}</button>@endif
             </div>
         </details>
         @if ($canCreate)<button type="button" class="btn btn-primary" onclick='openProduct({type: "stock", unit: {{ json_encode(__('حبة')) }}, is_active: 1})'>+ {{ __('صنف') }}</button>@endif
@@ -41,7 +46,7 @@
                 <select name="type" class="input w-40{{ $selStyle(request('type')) }}" aria-label="{{ __('النوع') }}"><option value="">{{ __('كل الأنواع') }}</option>@foreach ($types as $k => [$tl])<option value="{{ $k }}" @selected(request('type') === $k)>{{ __($tl) }}</option>@endforeach</select>
                 <select name="status" class="input w-36{{ $selStyle(request('status')) }}" aria-label="{{ __('الحالة') }}"><option value="">{{ __('كل الحالات') }}</option><option value="active" @selected(request('status') === 'active')>{{ __('مفعّل') }}</option><option value="inactive" @selected(request('status') === 'inactive')>{{ __('موقوف') }}</option></select>
                 <select name="stock" class="input w-40{{ $selStyle($stockFilter) }}" aria-label="{{ __('المخزون') }}"><option value="">{{ __('كل المخزون') }}</option><option value="available" @selected($stockFilter === 'available')>{{ __('متوفر') }}</option><option value="low" @selected($stockFilter === 'low')>{{ __('وصل حد الطلب') }}</option><option value="out" @selected($stockFilter === 'out')>{{ __('نافد') }}</option></select>
-                <select name="category" class="input w-44{{ $selStyle(request('category')) }}" aria-label="{{ __('التصنيف') }}"><option value="">{{ __('كل التصنيفات') }}</option>@foreach ($categories as $c)<option value="{{ $c->id }}" @selected(request('category') == $c->id)>{{ str_repeat('— ', $c->depth) }}{{ $c->name }}</option>@endforeach</select>
+                <select name="category" class="input w-44{{ $selStyle(request('category')) }}" aria-label="{{ __('التصنيف') }}"><option value="">{{ __('كل التصنيفات') }}</option>@if ($uncategorized || request('category') === 'none')<option value="none" @selected(request('category') === 'none')>{{ __('غير مصنفة') }}</option>@endif @foreach ($categories as $c)<option value="{{ $c->id }}" @selected(request('category') == $c->id)>{{ str_repeat('— ', $c->depth) }}{{ $c->name }}</option>@endforeach</select>
                 @php $moreN = collect(['brand', 'supplier', 'storage', 'tracking', 'agent'])->filter(fn ($k) => filled(request($k)))->count() + collect($cf)->filter(fn ($v) => $v !== '')->count(); @endphp
                 <details class="relative" data-dropdown data-more-filters>
                     <summary class="btn btn-ghost list-none max-sm:w-full">{{ __('فلاتر أخرى') }} <span class="tab-count" data-more-n @if (! $moreN) hidden @endif>{{ $moreN }}</span><svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
@@ -64,7 +69,7 @@
                 'type' => __(App\Models\Product::TYPES[request('type')][0] ?? '') ?: null,
                 'status' => ['active' => __('مفعّل'), 'inactive' => __('موقوف')][request('status')] ?? null,
                 'stock' => ['available' => __('متوفر'), 'low' => __('وصل حد الطلب'), 'out' => __('نافد')][$stockFilter] ?? null,
-                'category' => $categories->firstWhere('id', request('category'))?->name,
+                'category' => request('category') === 'none' ? __('غير مصنفة') : $categories->firstWhere('id', request('category'))?->name,
                 'brand' => $brands->firstWhere('id', request('brand'))?->name,
                 'supplier' => $suppliers->firstWhere('id', request('supplier'))?->name,
                 'storage' => isset(App\Models\Product::STORAGE[request('storage')]) ? __(App\Models\Product::STORAGE[request('storage')][0]) : null,
@@ -87,11 +92,29 @@
         </div>
     </div>
 
+    @if ($uncategorized && request('category') !== 'none')
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-800/50" data-uncategorized>
+            <span>{{ __('لديك :n صنف بلا تصنيف، فلا يظهر في أقسام المتجر والمنيو.', ['n' => $uncategorized]) }}</span>
+            <a href="{{ route('products', ['category' => 'none']) }}" class="font-medium underline underline-offset-4">{{ __('عرضها') }}</a>
+        </div>
+    @endif
+    @if ($canStock)
+    {{-- شريط التعديل الجماعي (TAS-3752): يظهر عند تحديد صنف أو أكثر --}}
+    <div id="bulkBar" class="sticky top-2 z-30 mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-slate-900 bg-white px-3 py-2 shadow-lg dark:border-white dark:bg-slate-900" hidden>
+        <b class="text-sm" data-bulk-n></b>
+        <button type="button" class="btn btn-ghost !py-1.5" onclick="openBulk('activate')">{{ __('تفعيل') }}</button>
+        <button type="button" class="btn btn-ghost !py-1.5" onclick="openBulk('deactivate')">{{ __('إيقاف') }}</button>
+        <button type="button" class="btn btn-ghost !py-1.5" onclick="openBulk('channels')">{{ __('قنوات العرض') }}</button>
+        <button type="button" class="btn btn-ghost !py-1.5" onclick="openBulk('category')">{{ __('التصنيف') }}</button>
+        <button type="button" class="btn btn-ghost !py-1.5" onclick="openBulk('price')">{{ __('السعر') }}</button>
+        <button type="button" class="ms-auto text-sm text-slate-600 underline underline-offset-4 dark:text-slate-300" onclick="bulkClear()">{{ __('إلغاء التحديد') }}</button>
+    </div>
+    @endif
     <div class="card list-scroll !p-0" data-live-busy>
         <table class="table" data-cols="products">
             <thead>
             <tr>
-                <th>{{ __('الصنف') }}</th><th>{{ __('التصنيف') }}</th><th>{{ __('الباركود') }}</th><th class="text-end">{{ __('السعر') }}</th>@if ($canCost)<th class="text-end">{{ __('التكلفة') }}</th>@endif
+                @if ($canStock)<th class="w-8"><input type="checkbox" class="size-4 align-middle" data-pick-all aria-label="{{ __('تحديد كل الأصناف في الصفحة') }}"></th>@endif<th>{{ __('الصنف') }}</th><th>{{ __('التصنيف') }}</th><th>{{ __('الباركود') }}</th><th class="text-end">{{ __('السعر') }}</th>@if ($canCost)<th class="text-end">{{ __('التكلفة') }}</th>@endif
                 @foreach ($locations as $location)
                     <th class="whitespace-nowrap text-center">{{ $location->branch->code }}<div class="text-xs font-normal">{{ $location->name }}</div></th>
                 @endforeach
@@ -109,6 +132,7 @@
                     $vPrices = $isParent ? $product->variants->where('is_active', true)->pluck('price')->map(fn ($p) => (float) $p) : collect();
                 @endphp
                 <tr @class(['cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40', 'opacity-50' => ! $product->is_active]) data-peek="{{ route('products.show', $product) }}">
+                    @if ($canStock)<td class="w-8"><input type="checkbox" class="size-4 align-middle" value="{{ $product->public_id }}" data-pick aria-label="{{ __('تحديد :name', ['name' => $product->name]) }}"></td>@endif
                     <td class="md:min-w-52"><div class="flex items-start gap-3">
                         @php $img = $product->imageUrl(); @endphp
                         <button type="button" @can('stock') onclick="openImage({{ json_encode(['id' => $product->public_id, 'name' => $product->name, 'url' => $img]) }})" @endcan class="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50 text-sm font-bold text-slate-400 dark:border-slate-700 dark:bg-slate-800" title="{{ $img ? __('تغيير الصورة') : __('إضافة صورة') }}" aria-label="{{ __('صورة :name', ['name' => $product->name]) }}">
@@ -135,10 +159,27 @@
                         </td>
                     @endforeach
                     <td class="text-center font-bold tabular-nums">{{ (float) ($isParent ? $vStock->sum() : $product->locations->sum('pivot.quantity')) }}</td>
-                    <td class="whitespace-nowrap">@if ($isParent)<a href="{{ route('products.variants', $product) }}" class="me-3 text-sm font-medium text-slate-700 hover:text-brand-600 dark:text-slate-200">{{ __('المتغيرات') }}</a>@endif @if ($product->order_form)<a href="{{ route('products.order-form', $product) }}" class="me-3 text-sm font-medium text-slate-700 hover:text-brand-600 dark:text-slate-200" data-order-form-row>{{ __('نموذج الطلب') }}</a>@endif @if ($canStock)@if (($product->type === 'stock' || $product->isBundle() || $product->isMade()) && ! $isParent)<button type="button" class="me-3 text-sm text-slate-500 hover:text-brand-600" onclick='openRecipe({{ json_encode(["id" => $product->id, "name" => $product->name, "bundle" => $product->isBundle(), "url" => route("products.components", $product), "rows" => $product->components->map(fn ($c) => ["component_id" => $c->id, "quantity" => (float) $c->pivot->quantity])->values()]) }})'>{{ $product->isBundle() ? __('المكونات') : __('الوصفة') }}</button>@endif @if ($canLabels)<a href="{{ route('labels.index', ['product' => $product->id]) }}" class="me-3 text-sm text-slate-500 hover:text-brand-600">{{ __('ملصق') }}</a>@endif<button type="button" class="act" title="{{ __('تعديل') }}" aria-label="{{ __('تعديل') }}" onclick='openProduct({{ json_encode($product->formValues()) }}, "{{ route('products.update', $product) }}")'><x-icon name="edit" class="size-4" /></button>@endif</td>
+                    <td class="whitespace-nowrap"><div class="flex items-center justify-end gap-1">@if ($isParent)<a href="{{ route('products.variants', $product) }}" class="me-2 text-sm font-medium text-slate-700 hover:text-brand-600 dark:text-slate-200">{{ __('المتغيرات') }}</a>@endif
+                        @if ($canStock)<button type="button" class="act" title="{{ __('تعديل') }}" aria-label="{{ __('تعديل') }}" onclick='openProduct({{ json_encode($product->formValues()) }}, "{{ route('products.update', $product) }}")'><x-icon name="edit" class="size-4" /></button>
+                        {{-- قائمة «المزيد» لكل صنف (TAS-3752، مثل سلة): التتبع، والتكرار، والقنوات، ونسخ الرابط، والوصفة، والملصق، ونموذج الطلب --}}
+                        @php $rowStoreUrl = $storeSlug && $product->is_active && $product->showsIn('store') ? \App\Support\StoreDomain::route('store.product', [$storeSlug, $product->public_id]) : null; @endphp
+                        <details class="relative" data-menu data-row-menu>
+                            <summary class="act list-none cursor-pointer [&::-webkit-details-marker]:hidden" title="{{ __('المزيد') }}" aria-label="{{ __('المزيد') }}"><svg class="size-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg></summary>
+                            <div class="absolute end-0 top-full z-40 mt-1 min-w-56 rounded-xl border border-slate-200 bg-white p-1.5 text-slate-800 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" role="menu">
+                                <a role="menuitem" href="{{ route('products.track', $product) }}" class="menu-item">{{ __('تتبع المنتج') }}<small>{{ __('المبيعات والطلبات والسجل') }}</small></a>
+                                <form method="POST" action="{{ route('products.duplicate', $product) }}">@csrf<button role="menuitem" class="menu-item">{{ __('تكرار المنتج') }}</button></form>
+                                <button type="button" role="menuitem" class="menu-item" onclick='openForm("dlg-channels", {channels: {{ json_encode(array_values(array_filter(array_keys(App\Models\Product::CHANNELS), fn ($c) => $product->showsIn($c)))) }}}, "{{ route('products.channels', $product) }}"); document.getElementById("chName").textContent = {{ json_encode($product->name) }}'>{{ __('قنوات العرض') }}<small>{{ collect($channels)->keys()->filter(fn ($c) => $product->showsIn($c))->count() }}/{{ count($channels) }}</small></button>
+                                @if ($rowStoreUrl)<button type="button" role="menuitem" class="menu-item" data-copy-link="{{ $rowStoreUrl }}">{{ __('نسخ رابط المنتج') }}</button>@endif
+                                @if (($product->type === 'stock' || $product->isBundle() || $product->isMade()) && ! $isParent)<button type="button" role="menuitem" class="menu-item" onclick='openRecipe({{ json_encode(["id" => $product->id, "name" => $product->name, "bundle" => $product->isBundle(), "url" => route("products.components", $product), "rows" => $product->components->map(fn ($c) => ["component_id" => $c->id, "quantity" => (float) $c->pivot->quantity])->values()]) }})'>{{ $product->isBundle() ? __('المكونات') : __('الوصفة') }}</button>@endif
+                                @if ($canLabels)<a role="menuitem" href="{{ route('labels.index', ['product' => $product->id]) }}" class="menu-item">{{ __('طباعة ملصق') }}</a>@endif
+                                @if (! $isParent || $product->order_form)<a role="menuitem" href="{{ route('products.order-form', $product) }}" class="menu-item" @if ($product->order_form) data-order-form-row @endif>{{ __('نموذج الطلب') }}@if ($product->order_form)<small>{{ __('مفعّل') }}</small>@endif</a>@endif
+                            </div>
+                        </details>
+                        @elseif ($product->order_form)<a href="{{ route('products.order-form', $product) }}" class="text-sm font-medium text-slate-700 hover:text-brand-600 dark:text-slate-200" data-order-form-row>{{ __('نموذج الطلب') }}</a>@endif
+                    </div></td>
                 </tr>
             @empty
-                <x-empty-row :cols="7 + $locations->count()">{{ __('لا توجد أصناف بعد') }}<x-slot:action>@if ($canCreate)<button type="button" class="btn btn-primary" onclick='openProduct({type: "stock", unit: {{ json_encode(__('حبة')) }}, is_active: 1})'>+ {{ __('صنف') }}</button>@endif @if ($canImport)<a href="{{ route('imports.index', ['type' => 'products']) }}" class="btn btn-ghost">{{ __('استيراد') }}</a>@endif</x-slot:action></x-empty-row>
+                <x-empty-row :cols="7 + $locations->count() + ($canStock ? 1 : 0)">{{ __('لا توجد أصناف بعد') }}<x-slot:action>@if ($canCreate)<button type="button" class="btn btn-primary" onclick='openProduct({type: "stock", unit: {{ json_encode(__('حبة')) }}, is_active: 1})'>+ {{ __('صنف') }}</button>@endif @if ($canImport)<a href="{{ route('imports.index', ['type' => 'products']) }}" class="btn btn-ghost">{{ __('استيراد') }}</a>@endif</x-slot:action></x-empty-row>
             @endforelse
             </tbody>
             @endfragment
@@ -1030,4 +1071,77 @@
             rLoad().then(() => { const none = !rBundle && !rProducts.some(p => !p.sellable && p.id !== rSelf); document.getElementById('recipeNone').classList.toggle('hidden', !none); });
         }
     </script>
+    @if ($canStock)
+    {{-- قنوات عرض صنف واحد، والتعديل الجماعي على المحدد (TAS-3752) --}}
+    <x-form-dialog id="dlg-channels" :label="__('قنوات العرض')" :title="__('قنوات العرض')" :action="'#'" :submit="__('حفظ القنوات')">
+        <div class="sm:col-span-2 text-sm font-semibold" id="chName"></div>
+        <p class="sm:col-span-2 -mt-2 text-xs text-slate-500">{{ __('اختر أين يظهر الصنف للبيع. الصنف الموقوف لا يظهر في أي قناة.') }}</p>
+        <div class="sm:col-span-2 space-y-2">
+            @foreach ($channels as $key => [$cLabel, $cHint])
+                <label class="fd-check"><input type="checkbox" name="channels[]" value="{{ $key }}"><span><span class="block font-medium">{{ __($cLabel) }}</span><span class="text-xs text-slate-500">{{ __($cHint) }}</span></span></label>
+            @endforeach
+        </div>
+    </x-form-dialog>
+    <x-form-dialog id="dlg-bulk" :label="__('تعديل جماعي')" :title="__('تعديل جماعي')" :action="route('products.bulk')" :submit="__('تطبيق')">
+        <p class="sm:col-span-2 text-sm font-semibold" data-bulk-summary></p>
+        <div class="sm:col-span-2"><label class="label" for="bulkAction">{{ __('الإجراء') }}</label>
+            <select id="bulkAction" name="action" class="input" data-on-open>
+                <option value="activate">{{ __('تفعيل') }}</option><option value="deactivate">{{ __('إيقاف') }}</option>
+                <option value="channels">{{ __('قنوات العرض') }}</option><option value="category">{{ __('التصنيف') }}</option><option value="price">{{ __('السعر') }}</option>
+            </select></div>
+        <div class="sm:col-span-2 space-y-2" data-when="action=channels">
+            @foreach ($channels as $key => [$cLabel, $cHint])
+                <label class="fd-check"><input type="checkbox" name="channels[]" value="{{ $key }}" checked><span><span class="block font-medium">{{ __($cLabel) }}</span><span class="text-xs text-slate-500">{{ __($cHint) }}</span></span></label>
+            @endforeach
+            <p class="text-xs text-slate-500">{{ __('القنوات المحددة يظهر فيها الصنف، وغير المحددة يُخفى منها.') }}</p>
+        </div>
+        <div data-when="action=category"><label class="label" for="bulkCat">{{ __('التصنيف') }}</label>
+            <select id="bulkCat" name="category_id" class="input" required>@foreach ($categories as $c)<option value="{{ $c->id }}">{{ str_repeat('— ', $c->depth) }}{{ $c->name }}</option>@endforeach</select></div>
+        <div data-when="action=category"><label class="label" for="bulkCatMode">{{ __('الطريقة') }}</label>
+            <select id="bulkCatMode" name="category_mode" class="input"><option value="primary">{{ __('تصنيف أساسي بدل الحالي') }}</option><option value="add">{{ __('تصنيف إضافي مع الحالي') }}</option></select></div>
+        <div data-when="action=price"><label class="label" for="bulkPriceMode">{{ __('طريقة التعديل') }}</label>
+            <select id="bulkPriceMode" name="price_mode" class="input"><option value="percent">{{ __('نسبة مئوية') }}</option><option value="amount">{{ __('مبلغ ثابت') }}</option><option value="set">{{ __('سعر واحد للكل') }}</option></select></div>
+        <div data-when="action=price"><label class="label" for="bulkPrice">{{ __('القيمة') }}</label><input id="bulkPrice" name="price_value" type="number" step="0.01" class="input" dir="ltr" required></div>
+        <p class="sm:col-span-2 text-xs text-slate-500" data-when="action=price">{{ __('القيمة الموجبة زيادة والسالبة خصم (مثل 10 أو −5). يُطبَّق على السعر الأساسي للصنف ومتغيراته، ولا ينزل السعر عن صفر.') }}</p>
+    </x-form-dialog>
+    <script>
+        // التحديد يبقى مع البحث والفلترة الفورية (الصفوف تُستبدل)، ويُرسل بأرقام الأصناف العامة
+        const bulkSel = new Set();
+        const bulkSync = () => {
+            const boxes = [...document.querySelectorAll('[data-pick]')];
+            boxes.forEach(b => b.checked = bulkSel.has(b.value));
+            const all = document.querySelector('[data-pick-all]');
+            if (all) { all.checked = boxes.length > 0 && boxes.every(b => b.checked); all.indeterminate = !all.checked && boxes.some(b => b.checked); }
+            const bar = document.getElementById('bulkBar');
+            bar.hidden = bulkSel.size === 0;
+            bar.querySelector('[data-bulk-n]').textContent = __(':n صنف محدد').replace(':n', bulkSel.size);
+        };
+        document.addEventListener('change', (e) => {
+            if (e.target.matches('[data-pick]')) { e.target.checked ? bulkSel.add(e.target.value) : bulkSel.delete(e.target.value); bulkSync(); }
+            if (e.target.matches('[data-pick-all]')) { document.querySelectorAll('[data-pick]').forEach(b => e.target.checked ? bulkSel.add(b.value) : bulkSel.delete(b.value)); bulkSync(); }
+        });
+        new MutationObserver(bulkSync).observe(document.querySelector('[data-cols=products]'), { childList: true, subtree: false });
+        function bulkPickAll() { document.querySelectorAll('[data-pick]').forEach(b => bulkSel.add(b.value)); bulkSync(); document.getElementById('bulkBar').scrollIntoView({ block: 'nearest' }); }
+        function bulkClear() { bulkSel.clear(); bulkSync(); }
+        function openBulk(action) {
+            if (!bulkSel.size) return window.toast(__('حدد صنفًا واحدًا على الأقل.'), 'warning');
+            openForm('dlg-bulk', { action });
+            const form = document.querySelector('#dlg-bulk form');
+            form.querySelectorAll('[data-bulk-id]').forEach(i => i.remove());
+            bulkSel.forEach(id => form.insertAdjacentHTML('beforeend', `<input type="hidden" name="ids[]" value="${String(id).replace(/[^A-Za-z0-9]/g, '')}" data-bulk-id>`));
+            form.querySelector('[data-bulk-summary]').textContent = __('يُطبَّق على :n صنف محدد.').replace(':n', bulkSel.size);
+        }
+        // قائمة «المزيد» داخل جدول يتمرر: تُثبَّت على الشاشة بجانب زرها فلا يقصها إطار الجدول
+        document.addEventListener('toggle', (e) => {
+            const d = e.target;
+            if (!d.matches?.('details[data-row-menu]') || !d.open) return;
+            const m = d.querySelector('[role=menu]'), r = d.querySelector('summary').getBoundingClientRect();
+            m.style.inset = 'auto'; m.style.position = 'fixed';
+            const w = m.offsetWidth, h = m.offsetHeight;
+            m.style.left = Math.max(8, Math.min(innerWidth - w - 8, document.dir === 'rtl' ? r.left : r.right - w)) + 'px';
+            m.style.top = (r.bottom + h + 8 > innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + 'px';
+        }, true);
+        addEventListener('scroll', () => document.querySelectorAll('details[data-row-menu][open]').forEach(d => d.open = false), true);
+    </script>
+    @endif
 </x-layouts.app>

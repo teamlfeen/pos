@@ -916,7 +916,7 @@ class OnlineOrderService
     public static function catalogQuery(OnlineStore $store)
     {
         return Product::where('establishment_id', $store->establishment_id)->where('is_active', true)
-            ->where('has_variants', false)->where('track_batches', false)->where('sku', '!=', 'DELIVERY');
+            ->where('has_variants', false)->where('track_batches', false)->where('sku', '!=', 'DELIVERY')->inChannel('store'); // قنوات العرض (TAS-3752)
     }
 
     /** 05xxxxxxxx من أي صيغة (+9665، 9665، 5، مسافات) */

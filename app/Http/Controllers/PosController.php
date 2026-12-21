@@ -178,7 +178,7 @@ class PosController extends Controller
             $catArt = $cats->filter(fn ($c) => $c->image_path || $c->icon)->mapWithKeys(fn ($c) => [$c->id => $c->image_path ? ['img' => $c->imageUrl()] : ['svg' => (string) $c->iconSvg('size-5 shrink-0')]])->all();
             $alts = Alternatives::posMap($user->establishment_id); // البدائل والمشابهة (TAS-2980)
             $products = Product::with('barcodes:id,product_id,barcode,quantity,price', 'units', 'branchPrices', 'category:id,public_id,name', 'taxRate', 'parent:id,name,image_path,gallery,option_images,variant_options', 'components:id,public_id,name', 'brand:id,name', 'modifierGroups')
-                ->where('establishment_id', $user->establishment_id)->where('is_active', true)->where('is_sellable', true)->orderBy('name')->get()
+                ->where('establishment_id', $user->establishment_id)->where('is_active', true)->where('is_sellable', true)->inChannel('pos')->orderBy('name')->get()
                 ->tap(function ($all) use (&$extraCats) {
                     $extraCats = Product::extraCategoryMap($all); // التصنيفات الإضافية (TAS-3751)
                     CategoryTree::ancestorsOf([...$all->pluck('category_id')->all(), ...array_merge([], ...array_values($extraCats))]); // أسلاف كل التصنيفات باستعلام واحد

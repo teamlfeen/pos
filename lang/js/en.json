@@ -1915,5 +1915,9 @@
     "لأول :w كجم:": "First :w kg:",
     "خسارتك في كل شحنة": "Your loss per shipment",
     "ربحك في كل شحنة": "Your profit per shipment",
-    "سعر الشحن:": "Shipping price:"
+    "سعر الشحن:": "Shipping price:",
+    ":n صنف محدد": ":n selected",
+    "حدد صنفًا واحدًا على الأقل.": "Select at least one item.",
+    "يُطبَّق على :n صنف محدد.": "Applies to :n selected items.",
+    "انسخ الرابط:": "Copy the link:"
 }

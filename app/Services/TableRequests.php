@@ -61,7 +61,7 @@ class TableRequests
         $out = SoldOutItem::ids($branch->id);
         $incl = (bool) $est->prices_include_vat;
         $products = Product::with('branchPrices', 'taxRate', 'parent:id,name,name_en,description,description_en,image_path,gallery,option_images,variant_options,unavailable_at,back_at', 'modifierGroups', 'brand:id,name')
-            ->where(['establishment_id' => $est->id, 'is_active' => true, 'is_sellable' => true])->orderBy('name')->get();
+            ->where(['establishment_id' => $est->id, 'is_active' => true, 'is_sellable' => true])->inChannel('menu')->orderBy('name')->get();
         $cats = Category::query()->where('establishment_id', $est->id)->orderBy('sort')->orderBy('name')->get(['id', 'public_id', 'name', 'name_en', 'image_path', 'icon'])->keyBy('id');
         // الأسماء بلغة القائمة: الإنجليزي إن كُتب، وإلا العربي
         $en = app()->getLocale() === 'en';
@@ -220,7 +220,7 @@ class TableRequests
     public function lines(Branch $branch, array $lines): array
     {
         $est = $branch->establishment;
-        $products = Product::with('branchPrices', 'taxRate', 'modifierGroups', 'parent:id,unavailable_at,back_at')->where(['establishment_id' => $est->id, 'is_active' => true, 'is_sellable' => true])
+        $products = Product::with('branchPrices', 'taxRate', 'modifierGroups', 'parent:id,unavailable_at,back_at')->where(['establishment_id' => $est->id, 'is_active' => true, 'is_sellable' => true])->inChannel('menu')
             ->whereIn('id', array_column($lines, 'product_id'))->get()->keyBy('id');
         $out = SoldOutItem::ids($branch->id);
         $layout = BranchMenu::for($branch);

@@ -129,6 +129,7 @@ use App\Http\Controllers\PrintJobController;
 use App\Http\Controllers\PrintTemplateController;
 use App\Http\Controllers\PrivacyController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\ProductToolsController;
 use App\Http\Controllers\ProductLibraryController;
 use App\Http\Controllers\ProductOrderFormController;
 use App\Http\Controllers\ProductReviewController;
@@ -1024,6 +1025,11 @@ Route::middleware('auth')->group(function () {
     Route::get('/library/search', [ProductLibraryController::class, 'search'])->middleware('throttle:120,1')->name('products.library.search');
     Route::post('/library/items/{item}', [ProductLibraryController::class, 'adopt'])->middleware('throttle:60,1')->name('products.library.adopt');
     Route::post('/library/{library}/toggle', [ProductLibraryController::class, 'toggle'])->name('products.library.toggle');
+    // أدوات صفحة المنتجات (TAS-3752): التعديل الجماعي، والتكرار، وقنوات العرض، وتتبع المنتج
+    Route::post('/products/bulk', [ProductToolsController::class, 'bulk'])->middleware('throttle:30,1')->name('products.bulk');
+    Route::post('/products/{product}/duplicate', [ProductToolsController::class, 'duplicate'])->middleware('throttle:30,1')->name('products.duplicate');
+    Route::put('/products/{product}/channels', [ProductToolsController::class, 'channels'])->name('products.channels');
+    Route::get('/products/{product}/track', [ProductToolsController::class, 'track'])->wherePublicId('product')->name('products.track');
     Route::post('/products/quick', [ProductController::class, 'quick'])->middleware('throttle:30,1')->name('products.quick');
     // «بانتظار الإتاحة» (TAS-3409)
     Route::get('/products/waitlist', [ProductWaitlistController::class, 'index'])->name('products.waitlist');

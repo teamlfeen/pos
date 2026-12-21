@@ -105,7 +105,7 @@ class CatalogController extends Controller
         $this->usePriceList($request, $register);
         $q = trim((string) $request->query('q'));
         $page = Product::with('units', 'branchPrices', 'barcodes:id,product_id,barcode', 'category:id,public_id,name', 'extraCategories:id', 'parent.extraCategories:id', 'taxRate', 'parent:id,image_path,gallery,option_images', 'components', 'modifierGroups')
-            ->where('establishment_id', $request->user()->establishment_id)->where('is_active', true)->where('is_sellable', true)
+            ->where('establishment_id', $request->user()->establishment_id)->where('is_active', true)->where('is_sellable', true)->inChannel('pos')
             ->when($q !== '', fn ($w) => $w->where(fn ($s) => $s->where('name', 'like', "%{$q}%")->orWhere('name_en', 'like', "%{$q}%")->orWhere('sku', $q)
                 ->orWhereHas('barcodes', fn ($b) => $b->where('barcode', $q))->orWhereHas('units', fn ($b) => $b->where('barcode', $q))))
             ->when($request->query('category_id'), fn ($w, $v) => $w->inCategory((int) $v)) // بكل تصنيفات الصنف (TAS-3751)
