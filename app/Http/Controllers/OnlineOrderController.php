@@ -1433,11 +1433,20 @@ class OnlineOrderController extends Controller
             'eta_minutes' => ['nullable', 'integer', 'min:0', 'max:1440'],
             'sort' => ['nullable', 'integer', 'min:0', 'max:999'],
             // شركات الشحن للمنطقة (TAS-3723): all = كل شركات المتجر، وpick = المختارة فقط (لا شيء = مندوب المتجر وحده)
-            'carriers_mode' => ['nullable', Rule::in(['all', 'pick'])],
+            'carriers_mode' => ['nullable', Rule::in(['all', 'pick', 'none'])],
             'carriers' => ['nullable', 'array', 'max:30'],
             'carriers.*' => ['string', 'distinct', Rule::in(array_keys(Carriers::LIST))],
         ], ['name.unique' => __('توجد منطقة بنفس الاسم في هذا المتجر.'), 'cities.required' => __('اختر مدينة واحدة على الأقل.')]);
-        $data['carriers'] = ($data['carriers_mode'] ?? 'all') === 'pick' ? array_values($data['carriers'] ?? []) : null;
+        // من يوصل المنطقة: شركات الشحن (رسوم كل شركة من سعرها) و/أو مندوب المتجر (برسوم المنطقة)
+        $mode = $data['carriers_mode'] ?? 'all';
+        $data['carriers'] = match ($mode) { 'pick' => array_values($data['carriers'] ?? []), 'none' => [], default => null };
+        $data['own_delivery'] = $request->boolean('own_delivery', true);
+        if (! $data['own_delivery'] && ($data['carriers'] === [] || ($data['carriers'] === null && $store->shippingCarriers()->where('is_active', true)->doesntExist()))) {
+            throw ValidationException::withMessages(['carriers_mode' => __('اختر شركة شحن واحدة على الأقل للمنطقة، أو فعّل مندوب المتجر.')]);
+        }
+        if (! $data['own_delivery']) {
+            $data = array_merge($data, ['fee' => 0, 'min_order' => null, 'free_over' => null, 'eta_minutes' => null]); // لا رسوم للمنطقة
+        }
         unset($data['carriers_mode']);
         $data['cities'] = array_values(array_intersect(array_keys(SaudiCities::LIST), $data['cities'])); // ترتيب القائمة
         $data['fee'] = (float) ($data['fee'] ?? 0);

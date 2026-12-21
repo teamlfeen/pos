@@ -148,7 +148,7 @@ class ShippingSectionTest extends TestCase
         [$riyadh, $jeddah] = $this->store->zones()->orderBy('id')->get()->all();
         $this->assertSame([], $riyadh->carriers);
         $this->assertNull($jeddah->carriers);
-        $this->get(route('shipping.zones'))->assertSee('مندوب المتجر فقط')->assertSee('كل شركات المتجر');
+        $this->get(route('shipping.zones'))->assertSee('بلا شركات')->assertSee('كل شركات المتجر');
 
         $c = $c->fresh()->setRelation('store', $this->store->fresh());
         $this->assertTrue($c->covers('جدة') && ! $c->covers('Riyadh'));
@@ -161,6 +161,35 @@ class ShippingSectionTest extends TestCase
         $this->actingAs($this->owner)->put(route('online-stores.zones.update', [$this->store, $riyadh]), ['cities' => ['الرياض'], 'fee' => 10, 'is_active' => 1, 'carriers_mode' => 'pick', 'carriers' => ['smsa']])->assertSessionHasNoErrors();
         $this->assertTrue($c->fresh()->setRelation('store', $this->store->fresh())->covers('الرياض'));
         $this->get(route('shipping.zones'))->assertSee('سمسا إكسبريس');
+    }
+
+    public function test_a_zone_served_by_carriers_only_has_no_zone_fee(): void
+    {
+        $this->catalog();
+        $this->actingAs($this->owner)->put(route('shipping.carriers.update', 'smsa'), ['price' => 30])->assertSessionHasNoErrors();
+        $route = route('online-stores.zones.store', $this->store);
+        // بلا مندوب ولا شركة: لا أحد يوصل
+        $this->post($route, ['cities' => ['الدمام'], 'fee' => 20, 'is_active' => 1, 'own_delivery' => 0, 'carriers_mode' => 'none'])->assertSessionHasErrors('carriers_mode');
+        // جدة بشركات الشحن وحدها: رسوم كل شركة من سعرها، وما كُتب في رسوم المنطقة يُهمل
+        $this->post($route, ['cities' => ['جدة'], 'fee' => 20, 'min_order' => 50, 'is_active' => 1, 'own_delivery' => 0, 'carriers_mode' => 'all'])->assertSessionHasNoErrors();
+        $z = $this->store->zones()->firstOrFail();
+        $this->assertSame([false, 0.0, null, null], [$z->own_delivery, (float) $z->fee, $z->min_order, $z->carriers]);
+        $this->get(route('shipping.zones'))->assertSee('بلا مندوب المتجر');
+
+        // المناطق كلها لشركات الشحن: لا توصيل بالمندوب ولا اختيار منطقة، والشركة بسعرها
+        $store = $this->store->fresh();
+        $this->assertFalse($store->ownDelivery());
+        $this->assertSame(0, $store->activeZones()->count());
+        auth()->logout();
+        $c = ShippingCarrier::where('code', 'smsa')->firstOrFail();
+        $q = $this->quote(['carrier_id' => $c->id, 'city' => 'جدة']);
+        $this->assertEquals(30, $q->json('delivery'));
+        $this->assertFalse((bool) $q->json('zone_required'));
+
+        // منطقة ثانية بالمندوب تعيده لمدنها
+        $this->actingAs($this->owner)->post($route, ['cities' => ['الرياض'], 'fee' => 15, 'is_active' => 1, 'own_delivery' => 1, 'carriers_mode' => 'none'])->assertSessionHasNoErrors();
+        $this->assertTrue($this->store->fresh()->ownDelivery());
+        $this->assertSame(['الرياض'], $this->store->fresh()->activeZones()->pluck('name')->all());
     }
 
     public function test_shipment_cost_is_the_platform_price_not_the_provider_cost(): void

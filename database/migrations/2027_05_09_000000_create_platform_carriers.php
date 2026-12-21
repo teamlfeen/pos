@@ -27,12 +27,13 @@ return new class extends Migration
         });
         Schema::table('online_store_zones', function (Blueprint $table) {
             $table->json('carriers')->nullable(); // رموز شركات الشحن للمنطقة
+            $table->boolean('own_delivery')->default(true); // يوصلها مندوب المتجر برسوم المنطقة (لا = شركات الشحن فقط، ورسوم كل شركة من سعرها)
         });
     }
 
     public function down(): void
     {
-        Schema::table('online_store_zones', fn (Blueprint $table) => $table->dropColumn('carriers'));
+        Schema::table('online_store_zones', fn (Blueprint $table) => $table->dropColumn(['carriers', 'own_delivery']));
         Schema::dropIfExists('platform_carriers');
     }
 };

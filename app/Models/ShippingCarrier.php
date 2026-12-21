@@ -78,7 +78,7 @@ class ShippingCarrier extends Model
     /** مدن مناطق المتجر التي حددت شركاتها ولم تخترها، ما لم تخدم المدينة منطقة أخرى تقبلها */
     public function zoneExcluded(): array
     {
-        $zones = $this->store?->activeZones ?? collect();
+        $zones = $this->store?->shippingZones ?? collect();
         [$no, $yes] = $zones->partition(fn (OnlineStoreZone $z) => is_array($z->carriers) && ! in_array($this->code, $z->carriers, true));
 
         return array_values(array_diff($no->flatMap(fn ($z) => $z->cities ?? [])->unique()->all(), $yes->flatMap(fn ($z) => $z->cities ?? [])->all()));

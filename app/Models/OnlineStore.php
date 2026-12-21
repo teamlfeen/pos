@@ -284,7 +284,14 @@ class OnlineStore extends Model
         return $this->hasMany(OnlineStoreZone::class)->orderBy('sort')->orderBy('name');
     }
 
+    /** مناطق يوصلها مندوب المتجر برسومها: للاختيار في إتمام الطلب ورسوم التوصيل */
     public function activeZones(): HasMany
+    {
+        return $this->zones()->where('is_active', true)->where('own_delivery', true);
+    }
+
+    /** كل المناطق المفعّلة، ومنها مناطق شركات الشحن وحدها (TAS-3723): لتقييد الشركات بمدنها */
+    public function shippingZones(): HasMany
     {
         return $this->zones()->where('is_active', true);
     }
@@ -308,7 +315,9 @@ class OnlineStore extends Model
     /** التوصيل بمندوب المتجر (مناطقه ورسومه): مفعّل، أو لا توجد شركة شحن بديلة */
     public function ownDelivery(): bool
     {
-        return $this->delivery && ($this->own_delivery || $this->carriers()->isEmpty());
+        // ومناطق المتجر كلها لشركات الشحن وحدها (TAS-3723): لا مندوب
+        return $this->delivery && ($this->own_delivery || $this->carriers()->isEmpty())
+            && ! (($zones = $this->relationLoaded('shippingZones') ? $this->shippingZones : $this->shippingZones()->get())->isNotEmpty() && ! $zones->contains('own_delivery', true));
     }
 
     public function carrierFor(mixed $id): ShippingCarrier
