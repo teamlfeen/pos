@@ -48,8 +48,8 @@ class OnlineOrder extends Model
         });
         // وصول الشحنة (BUG-4247): من التتبع الآلي أو إشعار الشركة أو التحديث اليدوي، يُسجَّل وقت التوصيل مرة واحدة
         static::saving(function (OnlineOrder $order) {
-            // استلام الشركة للشحنة (BUG-4592): أول حالة بعد «أُنشئت البوليصة» (استلام، أو في الطريق، أو تسليم…)
-            if ($order->shipping_carrier_id && $order->isDirty('shipment_status') && ! in_array($order->shipment_status, [null, 'created'], true) && ! $order->picked_at) {
+            // استلام الشركة للشحنة (BUG-4592): أول حالة بعد «أُنشئت البوليصة» (استلام، أو في الطريق، أو تسليم…)، والإلغاء ليس استلامًا
+            if ($order->shipping_carrier_id && $order->isDirty('shipment_status') && ! in_array($order->shipment_status, [null, 'created', 'cancelled'], true) && ! $order->picked_at) {
                 $order->picked_at = now();
             }
             if ($order->shipping_carrier_id && $order->isDirty('shipment_status') && $order->shipment_status === 'delivered' && ! $order->delivered_at) {

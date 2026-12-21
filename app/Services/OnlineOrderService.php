@@ -361,6 +361,8 @@ class OnlineOrderService
         } catch (ShippingException|ConnectionException $e) {
             throw ValidationException::withMessages(['awb' => $e instanceof ShippingException ? $e->getMessage() : __('تعذّر الاتصال بشركة الشحن — حاول بعد قليل.')]);
         }
+        // الشركة قد تكتب حالة الإلغاء على الطلب نفسه (مندوب لفين)، فيُمسح ما كتبته لا النسخة القديمة
+        $order->refresh();
         $this->clearShipment($order, __('أُلغيت الشحنة :awb', ['awb' => $order->awb]));
 
         return $this->move($order, ['out_for_delivery'], 'ready', $user, fn (OnlineOrder $o) => $o->out_at = null);

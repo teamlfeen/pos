@@ -274,6 +274,11 @@ class StoreShippingTest extends TestCase
         $this->get(route('online-orders.show', $order))->assertOk()->assertSeeInOrder(['بانتظار استلام شركة الشحن', 'مع شركة الشحن', 'تم التوصيل']);
         $this->get(route('store.track', $order->public_token))->assertOk()->assertSee('صدرت بوليصة طلبك، وينتظر أن تستلمه');
 
+        // إلغاء الشحنة لدى الشركة قبل الاستلام ليس استلامًا
+        $order->forceFill(['shipment_status' => 'cancelled'])->save();
+        $this->assertNull($order->fresh()->picked_at);
+        $order->forceFill(['shipment_status' => 'created'])->save();
+
         // أول تحديث من الشركة بعد البوليصة: «مع شركة الشحن»
         $this->post(route('online-orders.action', [$order, 'track']), ['status' => 'picked_up'])->assertSessionHasNoErrors();
         $order->refresh();

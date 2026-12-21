@@ -151,10 +151,12 @@ class CourierMerchantTest extends TestCase
         $order = $this->order($c);
         $this->actingAs($this->merchant)->post(route('online-orders.action', [$order, 'ship']))->assertSessionHasNoErrors();
         $s = Shipment::where('online_order_id', $order->id)->firstOrFail();
+        $this->assertTrue($order->fresh()->awaitingPickup()); // BUG-4592
 
         $this->post(route('online-orders.action', [$order, 'cancel-shipment']))->assertSessionHasNoErrors();
         $order->refresh();
         $this->assertSame(['ready', null], [$order->status, $order->awb]);
+        $this->assertSame(['ready', null, false], [$order->stage(), $order->picked_at, $order->awaitingPickup()]);
         $this->assertSame('cancelled', $s->fresh()->status);
 
         // إعادة الشحن تنشئ شحنة جديدة، ولا تُلغى بعد استلام الشركة لها
