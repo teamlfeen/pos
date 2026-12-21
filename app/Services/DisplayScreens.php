@@ -137,7 +137,7 @@ class DisplayScreens
         }
         $products = match ($promo->scope) {
             'products' => Product::query()->whereIn('id', array_map('intval', $promo->product_ids ?? [])),
-            'categories' => Product::query()->whereIn('category_id', DB::table('category_closure')->select('descendant_id')->whereIn('ancestor_id', array_map('intval', $promo->category_ids ?? []))),
+            'categories' => Product::query()->inCategory(array_map('intval', $promo->category_ids ?? [])) /* بكل تصنيفات الصنف (TAS-3751) */,
             default => null,
         };
         $items = $products ? self::items($products->where('establishment_id', $est->id)->where('is_active', true)->where('is_sellable', true)->orderBy('name')->limit(self::PROMO_ITEMS * 3)->get(),
@@ -155,7 +155,7 @@ class DisplayScreens
             return null;
         }
         $products = Product::query()->where('establishment_id', $est->id)->where('is_active', true)->where('is_sellable', true)
-            ->whereIn('category_id', CategoryTree::subtree($category->id))->orderBy('name')->limit(self::CATEGORY_ITEMS)->get();
+            ->inCategory($category->id)->orderBy('name')->limit(self::CATEGORY_ITEMS)->get();
         $items = self::items($products, $screen->branch, $est, $running, $screen->hide_out_of_stock)->values()->all();
         if (! $items) {
             return null;

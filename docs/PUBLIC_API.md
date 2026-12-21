@@ -141,7 +141,9 @@ GET /products?limit=50&starting_after=<id آخر عنصر>
 | POST | `/products` | `products:write` |
 | PATCH | `/products/{id}` | `products:write` |
 
-مرشحات القائمة: `category`، `search` (الاسم)، `sku`، `barcode`، `active` (true/false)، `updated_since` (تاريخ؛ للمزامنة التزايدية).
+`categories` كل تصنيفات الصنف (الأساسي `category` أولًا ثم الإضافية، TAS-3751).
+
+مرشحات القائمة: `category` (الأساسي أو الإضافي)، `search` (الاسم)، `sku`، `barcode`، `active` (true/false)، `updated_since` (تاريخ؛ للمزامنة التزايدية).
 
 الكائن:
 
@@ -149,7 +151,7 @@ GET /products?limit=50&starting_after=<id آخر عنصر>
 {
   "id": "a1b2…", "object": "product", "sku": "P00042", "name": "قهوة مختصة", "name_en": "Specialty coffee",
   "description": null, "description_en": null, "type": "stock", "unit": "pcs",
-  "price": "18.50", "cost": "9.00", "currency": "SAR", "category": "c9d8…", "parent": null, "has_variants": false,
+  "price": "18.50", "cost": "9.00", "currency": "SAR", "category": "c9d8…", "categories": ["c9d8…", "f1a2…"], "parent": null, "has_variants": false,
   "barcodes": [ { "barcode": "6281000000017", "quantity": 1 }, { "barcode": "6281000000024", "quantity": 12 } ],
   "active": true, "sellable": true, "purchasable": true, "image_url": null,
   "created_at": "2026-12-11T09:30:00Z", "updated_at": "2026-12-11T09:30:00Z"

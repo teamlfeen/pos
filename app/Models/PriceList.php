@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
-use App\Services\CategoryTree;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -112,7 +111,7 @@ class PriceList extends Model
             }
         }
         // قاعدة التصنيف: الأقرب في سلسلة أسلافه (التصنيف نفسه ثم أبوه…)، فقاعدة التصنيف الأب تشمل فروعه (TAS-2798)
-        foreach (CategoryTree::ancestorIds($product->category_id) as $catId) {
+        foreach ($product->categoryTreeIds() as $catId) { // ثم التصنيفات الإضافية وأسلافها (TAS-3751)
             if ($r = $pick($items->where('category_id', $catId)->whereNull('product_id'), $qty * $factor)) {
                 return ['price' => $this->adjusted($base, (float) $r->adjust_pct), 'source' => 'category'];
             }

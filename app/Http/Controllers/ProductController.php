@@ -63,8 +63,8 @@ class ProductController extends Controller
             : $p->locations->whereIn('branch_id', $branchIds)->sum('pivot.quantity');
 
         return Spreadsheet::download('products-'.now(config('app.display_timezone'))->format('Y-m-d'),
-            [__('رمز الصنف'), __('اسم الصنف'), __('الاسم بالإنجليزي'), __('الباركود'), __('التصنيف'), __('الماركة'), __('النوع'), __('الوحدة'), __('سعر البيع'), __('سعر الجملة'), __('سعر الأونلاين'), __('التكلفة'), __('الضريبة'), __('المورد'), __('الرصيد'), __('مفعّل'), __('يُباع'), __('يُشترى'), __('الوصف'), ...$fields->pluck('label')],
-            $products->map(fn ($p) => [$p->sku, $p->name, $p->name_en, $p->barcodes->first()?->barcode, $p->category?->name, $p->brand?->name,
+            [__('رمز الصنف'), __('اسم الصنف'), __('الاسم بالإنجليزي'), __('الباركود'), __('التصنيف'), __('تصنيفات إضافية'), __('الماركة'), __('النوع'), __('الوحدة'), __('سعر البيع'), __('سعر الجملة'), __('سعر الأونلاين'), __('التكلفة'), __('الضريبة'), __('المورد'), __('الرصيد'), __('مفعّل'), __('يُباع'), __('يُشترى'), __('الوصف'), ...$fields->pluck('label')],
+            $products->map(fn ($p) => [$p->sku, $p->name, $p->name_en, $p->barcodes->first()?->barcode, $p->category?->name, $p->extraCategories->pluck('name')->join(' | ') ?: null, $p->brand?->name,
                 match ($p->kind()) {
                     'service' => __('خدمة'), 'made' => __('يُحضَّر عند البيع'), 'produced' => __('يُحضَّر عندنا · بمخزون'), default => __('مخزني')
                 }, Product::unitLabel($p->unit), (float) $p->price, $p->wholesaleItem?->price, $p->onlineItem?->price, (float) $p->cost, $p->taxRate?->name ?? $defaultTax,
@@ -91,11 +91,11 @@ class ProductController extends Controller
         $stockFilter = in_array($v = $request->query('stock', $request->boolean('low') ? 'low' : null), ['out', 'low', 'available'], true) ? $v : null;
         $stockRows = DB::table('stock_levels')->join('products as p', 'p.id', '=', 'stock_levels.product_id')
             ->where('p.establishment_id', $est->id)->selectRaw('COALESCE(p.parent_id, p.id)');
-        $products = Product::withTemplates()->with(['category', 'barcodes', 'units', 'branchPrices', 'locations.branch', 'components', 'warrantyAgent', 'variants.locations', 'preferredSupplier:id,public_id,name', 'brand:id,name', 'wholesaleItem', 'onlineItem', 'modifierGroupLinks:id'])
+        $products = Product::withTemplates()->with(['category', 'barcodes', 'units', 'branchPrices', 'locations.branch', 'components', 'warrantyAgent', 'variants.locations', 'preferredSupplier:id,public_id,name', 'brand:id,name', 'wholesaleItem', 'onlineItem', 'modifierGroupLinks:id', 'extraCategories:id,name'])
             ->where('establishment_id', $est->id)->whereNull('parent_id')
             ->when($search !== '', fn ($q) => $q->where(fn ($q) => $match($q)
                 ->orWhereIn('id', Product::where('establishment_id', $est->id)->whereNotNull('parent_id')->where($match)->select('parent_id'))))
-            ->when($request->query('category'), fn ($q, $v) => $q->whereIn('category_id', Category::subtree((int) $v)))
+            ->when($request->query('category'), fn ($q, $v) => $q->inCategory((int) $v)) // كل تصنيفات الصنف (TAS-3751)
             ->when($request->query('brand'), fn ($q, $v) => $q->where('brand_id', $v))
             ->when($request->query('supplier'), fn ($q, $v) => $q->where('preferred_supplier_id', $v))
             ->when($request->query('agent'), fn ($q, $v) => $q->where('warranty_agent_id', $v))
@@ -235,6 +235,7 @@ class ProductController extends Controller
             $this->syncWholesale($request, $product, $data);
             $this->syncModifierGroups($request, $product, $data);
             $this->syncRelations($request, $product, $data);
+            $this->syncCategories($request, $product, $data);
             app(RentalCatalog::class)->fromProduct($request, $product);
             // الكمية الافتتاحية عند الإنشاء: رصيد أول في الموقع المختار بتكلفة الصنف (قيد «رصيد افتتاحي»)
             $qty = (float) ($data['opening_qty'] ?? 0);
@@ -324,6 +325,7 @@ class ProductController extends Controller
             $this->syncWholesale($request, $product, $data);
             $this->syncModifierGroups($request, $product, $data);
             $this->syncRelations($request, $product, $data);
+            $this->syncCategories($request, $product, $data);
             app(RentalCatalog::class)->fromProduct($request, $product);
             if ($product->has_variants) {
                 app(VariantService::class)->syncFromParent($product);
@@ -667,6 +669,8 @@ class ProductController extends Controller
             'brand' => ['nullable', 'string', 'max:100'],
             'sku' => ['required', 'alpha_dash', 'max:50', Rule::unique('products', 'sku')->where('establishment_id', $estId)->ignore($product?->id)],
             'category_id' => ['nullable', Rule::exists('categories', 'id')->where('establishment_id', $estId)],
+            'extra_category_ids' => ['nullable', 'array', 'max:20'],
+            'extra_category_ids.*' => ['integer', Rule::exists('categories', 'id')->where('establishment_id', $estId)],
             'type' => ['required', Rule::in(['stock', 'service', 'bundle', 'made', 'digital'])],
             // المنتج الرقمي (TAS-2775): شكله وإعداداته، والملف والرموز من صفحة «المنتجات الرقمية»
             'digital_kind' => ['nullable', 'required_if:type,digital', Rule::in(array_keys(DigitalGoods::KINDS))],
@@ -757,6 +761,14 @@ class ProductController extends Controller
     private const DRUG_FIELDS = ['drug_ingredient', 'drug_strength', 'drug_form', 'drug_maker', 'sfda_no', 'rx_required', 'sbs_code', 'nphies_type'];
 
     /** صفوف «البدائل والمنتجات المشابهة» من النافذة (TAS-2980): تُستبدل علاقات الصنف كلها */
+    /** التصنيفات الإضافية من النافذة (TAS-3751): بلا الأساسي، ولا تُلمس إن لم يُرسل القسم (مثل الإضافة السريعة) */
+    private function syncCategories(Request $request, Product $product, array $data): void
+    {
+        if ($request->has('categories_form')) {
+            $product->extraCategories()->sync(array_values(array_diff(array_unique(array_map('intval', $data['extra_category_ids'] ?? [])), [(int) $product->category_id])));
+        }
+    }
+
     private function syncRelations(Request $request, Product $product, array $data): void
     {
         if ($request->has('relations_form')) {
@@ -821,7 +833,7 @@ class ProductController extends Controller
     private function attributes(Request $request, array $data, ?Product $product = null): array
     {
         return [
-            ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price', 'online_price', 'opening_qty', 'opening_location_id', 'components', 'specs', 'storage', 'storage_public', 'fulfilments', 'store_note', 'store_gift', 'menu_note', 'preorder', 'preorder_eta', 'preorder_pay', 'preorder_deposit', 'preorder_limit', 'modifier_groups', 'sizes', 'size_option', 'digital_max_downloads', 'digital_link_days', 'digital_low_at', 'digital_pattern', 'digital_instructions', 'digital_send', 'allergens', 'net_amount', 'net_unit', 'pack_count', 'order_step', 'order_min', 'order_max', ...array_map(fn ($k) => 'nutrition_'.$k, array_keys(Product::NUTRIENTS)), 'relations', ...self::DRUG_FIELDS])->all(),
+            ...collect($data)->except(['extra_category_ids', 'barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price', 'online_price', 'opening_qty', 'opening_location_id', 'components', 'specs', 'storage', 'storage_public', 'fulfilments', 'store_note', 'store_gift', 'menu_note', 'preorder', 'preorder_eta', 'preorder_pay', 'preorder_deposit', 'preorder_limit', 'modifier_groups', 'sizes', 'size_option', 'digital_max_downloads', 'digital_link_days', 'digital_low_at', 'digital_pattern', 'digital_instructions', 'digital_send', 'allergens', 'net_amount', 'net_unit', 'pack_count', 'order_step', 'order_min', 'order_max', ...array_map(fn ($k) => 'nutrition_'.$k, array_keys(Product::NUTRIENTS)), 'relations', ...self::DRUG_FIELDS])->all(),
             ...$this->digitalAttributes($data, $product),
             // بيانات الدواء من قسمها في النافذة (نشاط الصيدلية)، وإلا تبقى كما هي
             ...($request->has('drug_section') ? collect(self::DRUG_FIELDS)->mapWithKeys(fn ($k) => [$k => $k === 'rx_required' ? $request->boolean('rx_required') : (trim((string) ($data[$k] ?? '')) ?: null)])->all() : []),

@@ -114,7 +114,9 @@
                         <button type="button" @can('stock') onclick="openImage({{ json_encode(['id' => $product->public_id, 'name' => $product->name, 'url' => $img]) }})" @endcan class="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50 text-sm font-bold text-slate-400 dark:border-slate-700 dark:bg-slate-800" title="{{ $img ? __('تغيير الصورة') : __('إضافة صورة') }}" aria-label="{{ __('صورة :name', ['name' => $product->name]) }}">
                             @if ($img)<img src="{{ $img }}" alt="" class="h-full w-full object-cover" loading="lazy">@else{{ mb_substr($product->name, 0, 1) }}@endif
                         </button><div class="min-w-0 break-words [overflow-wrap:anywhere]"><div class="font-medium">{{ $product->name }}@if ($product->rental) <span class="badge ms-1 align-middle text-[11px]">{{ __($product->rental === 'both' ? 'بيع وإيجار' : 'إيجار') }}</span>@endif</div><div class="text-xs text-slate-500">#{{ $product->sku }} · {{ App\Models\Product::unitLabel($product->unit) }}{{ $product->units->isNotEmpty() ? ' + '.$product->units->pluck('name')->join('، ') : '' }}{{ $product->type === 'service' ? ' · '.__('خدمة') : '' }}@if ($product->brand) · <span title="{{ __('الماركة') }}" class="font-medium text-slate-600 dark:text-slate-300">{{ $product->brand->name }}</span>@endif @if ($product->preferredSupplier) · <span title="{{ __('المورد') }}">{{ $product->preferredSupplier->name }}</span>@endif @foreach (\App\Models\CustomField::shown(\App\Models\CustomField::for($product->establishment_id, 'product'), $product->custom_fields, true) as $cfLabel => $cfValue) · <span title="{{ $cfLabel }}">{{ $cfLabel }}: {{ $cfValue }}</span>@endforeach</div>@if ($isParent)<a href="{{ route('products.variants', $product) }}" class="badge mt-1 me-1 whitespace-nowrap hover:underline">{{ App\Models\Product::variantsLabel($product->variants->where('is_active', true)->count()) }} · {{ collect($product->variant_options)->pluck('name')->join(' × ') }}</a>@endif @if ($st = $product->storageLabel())<span class="badge mt-1 me-1 whitespace-nowrap" title="{{ __('ظروف التخزين') }}" data-storage-badge>{{ $st }}</span>@endif @if ($product->hasWarranty())<span class="badge mt-1 me-1 whitespace-nowrap" title="{{ $product->warrantyAgent?->contactLine() }}">{{ __('ضمان :n شهر', ['n' => $product->warranty_months]) }} · {{ $product->warranty_by === 'agent' ? __('الوكيل') : __('المحل') }}</span>@endif @if ($product->isBundle())<span class="badge mt-1 whitespace-nowrap" title="{{ $product->components->map(fn ($c) => (float) $c->pivot->quantity.' '.$c->name)->join(' + ') }}">{{ __('طقم') }} · {{ __(':n مكوّن', ['n' => $product->components->count()]) }}@if ($product->components->isNotEmpty()) · {{ __('يوفّر') }} {{ number_format(max(0, $product->components->sum(fn ($c) => (float) $c->price * (float) $c->pivot->quantity) - (float) $product->price), 2) }}@endif</span>@elseif ($product->components->isNotEmpty())<span class="badge mt-1 whitespace-nowrap" title="{{ $product->components->map(fn ($c) => (float) $c->pivot->quantity.' '.$c->name)->join(' + ') }}">{{ __('مصنّع') }} · {{ __(':n مكوّن', ['n' => $product->components->count()]) }}</span>@endif</div></div></td>
-                    <td>{{ $product->category?->name }}</td>
+                    {{-- كل التصنيفات (TAS-3751): الأساسي والإضافي الأول، والباقي «+n» وأسماؤه في التلميح --}}
+                    @php $catNames = collect([$product->category?->name])->merge($product->extraCategories->pluck('name'))->filter()->unique()->values(); @endphp
+                    <td>{{ $catNames->take(2)->join('، ') }}@if ($catNames->count() > 2) <span class="badge align-middle text-[11px]" title="{{ $catNames->slice(2)->join('، ') }}">+{{ $catNames->count() - 2 }}</span>@endif</td>
                     <td class="text-xs text-slate-500 tabular-nums" dir="ltr">@if ($isParent)<span dir="rtl">{{ __('على المتغيرات') }}</span>@endif{{ $product->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? '×'.(float) $b->quantity : ''))->join(', ') }}</td>
                     <td class="text-end tabular-nums whitespace-nowrap">@if ($isParent && $vPrices->isNotEmpty() && $vPrices->min() != $vPrices->max()){{ number_format($vPrices->min(), 2) }} – {{ number_format($vPrices->max(), 2) }}@else{{ number_format($isParent && $vPrices->isNotEmpty() ? $vPrices->min() : $product->price, 2) }}@endif<span class="text-xs text-slate-500"> / {{ App\Models\Product::unitLabel($product->unit) }}</span>
                         @foreach ($product->units as $u)<div class="text-xs text-slate-500" title="{{ $u->barcode }}">{{ number_format($product->salePrice($u), 2) }} / {{ $u->name }} ({{ (float) $u->factor }})</div>@endforeach
@@ -218,7 +220,20 @@
         <div><label class="label">{{ __('اسم الصنف') }}</label><input name="name" class="input" required></div>
         <div><label class="label">{{ __('الاسم بالإنجليزي') }}</label><input name="name_en" class="input" dir="ltr"></div>
         <div><label class="label">{{ __('رقم الصنف (SKU)') }}</label><input name="sku" class="input" required dir="ltr"></div>
-        <div><label class="label">{{ __('التصنيف') }}</label><select name="category_id" class="input"><option value="">—</option>@foreach ($categories as $c)<option value="{{ $c->id }}" title="{{ $c->path_label }}">{{ str_repeat('— ', $c->depth) }}{{ $c->name }}</option>@endforeach</select></div>
+        <div><label class="label">{{ __('التصنيف') }}</label><select name="category_id" class="input" data-on-open onchange="extraCats()"><option value="">—</option>@foreach ($categories as $c)<option value="{{ $c->id }}" title="{{ $c->path_label }}">{{ str_repeat('— ', $c->depth) }}{{ $c->name }}</option>@endforeach</select></div>
+        {{-- تصنيفات إضافية (TAS-3751): يظهر الصنف في كل تصنيفاته في المتجر والمنيو ونقطة البيع، والأساسي للتقارير والمطبخ --}}
+        @if ($categories->count() > 1)
+            <div class="sm:col-span-2" data-extra-cats><input type="hidden" name="categories_form" value="1">
+                <div class="flex flex-wrap items-center justify-between gap-2"><label class="label mb-0">{{ __('تصنيفات إضافية') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label>
+                    <input type="search" class="input w-48 py-1 text-sm" placeholder="{{ __('ابحث عن تصنيف') }}" aria-label="{{ __('ابحث عن تصنيف') }}" data-extra-cats-q></div>
+                <p class="mt-1 text-xs text-slate-500">{{ __('يظهر الصنف أيضًا في هذه التصنيفات في المتجر والمنيو ونقطة البيع. التصنيف الأساسي يبقى للتقارير والمطبخ.') }}</p>
+                <div class="mt-2 flex max-h-32 flex-wrap gap-1.5 overflow-y-auto">
+                    @foreach ($categories as $c)
+                        <label class="flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-300 px-2.5 py-1 text-xs has-[:checked]:border-slate-900 has-[:checked]:bg-slate-900 has-[:checked]:text-white dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:bg-white dark:has-[:checked]:text-slate-900" title="{{ $c->path_label }}" data-cat-name="{{ mb_strtolower($c->path_label.' '.$c->name_en) }}"><input type="checkbox" name="extra_category_ids[]" value="{{ $c->id }}" class="sr-only"><bdi>{{ $c->path_label }}</bdi></label>
+                    @endforeach
+                </div>
+            </div>
+        @endif
         <div><label class="label">{{ __('الماركة') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input name="brand" class="input" list="brandList" maxlength="100" autocomplete="off" placeholder="{{ __('اكتب أو اختر — تُضاف الجديدة تلقائيًا') }}"><datalist id="brandList">@foreach ($brands as $b)<option value="{{ $b->name }}">@endforeach</datalist></div>
         <div><label class="label">{{ __('الوحدة') }}</label><input name="unit" class="input" required placeholder="{{ __('حبة / كرتون / كجم') }}"></div>
         <div class="sm:col-span-2"><label class="label">{{ __('الوصف') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><textarea name="description" rows="2" class="input" maxlength="5000" dir="auto" placeholder="{{ __('مواصفات الصنف أو ملاحظات عنه') }}"></textarea><p class="mt-1 text-xs text-slate-500">{{ __('يظهر تحت اسم الصنف في نقطة البيع والفاتورة') }}</p></div>
@@ -520,6 +535,18 @@
         const BRANCHES = {{ Illuminate\Support\Js::from($branches) }};
         let unitN = 0, bpValues = {};
         const pf = () => document.querySelector('#dlg-product form');
+        // التصنيفات الإضافية (TAS-3751): بحث بالاسم، والتصنيف الأساسي لا يتكرر فيها
+        const extraCats = () => {
+            const box = pf()?.querySelector('[data-extra-cats]');
+            if (!box) return;
+            const q = box.querySelector('[data-extra-cats-q]').value.trim().toLowerCase(), main = pf().elements.category_id.value;
+            box.querySelectorAll('[data-cat-name]').forEach(l => {
+                const i = l.querySelector('input'), isMain = i.value === main;
+                if (isMain) i.checked = false;
+                l.hidden = isMain || (q !== '' && !i.checked && !l.dataset.catName.includes(q));
+            });
+        };
+        document.addEventListener('input', e => e.target.matches?.('[data-extra-cats-q]') && extraCats());
         const escA = v => String(v ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
         function addUnitRow(u = {}) {
             const i = unitN++, row = document.createElement('div');

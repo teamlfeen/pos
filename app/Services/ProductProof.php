@@ -25,7 +25,7 @@ class ProductProof
             // نقاط الصنف ثم التصنيف ثم العامة × فترة المضاعفة السارية، بحساب Loyalty::forInvoice نفسه (TAS-3374)
             $s = Loyalty::settings($store->establishment);
             $product = $ids ? \App\Models\Product::find($ids[0], ['id', 'category_id']) : null;
-            $rate = Loyalty::rateFor($s, $product?->id, $product?->category_id) * (Loyalty::boostAt($s)['multiplier'] ?? 1);
+            $rate = Loyalty::rateFor($s, $product?->id, $product?->allCategoryIds() ?? []) * (Loyalty::boostAt($s)['multiplier'] ?? 1);
             $loyalty = $rate > 0 ? ['rate' => $rate, 'value' => $s['point_value']] : null;
         }
 

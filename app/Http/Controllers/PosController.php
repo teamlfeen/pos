@@ -179,7 +179,10 @@ class PosController extends Controller
             $alts = Alternatives::posMap($user->establishment_id); // البدائل والمشابهة (TAS-2980)
             $products = Product::with('barcodes:id,product_id,barcode,quantity,price', 'units', 'branchPrices', 'category:id,public_id,name', 'taxRate', 'parent:id,name,image_path,gallery,option_images,variant_options', 'components:id,public_id,name', 'brand:id,name', 'modifierGroups')
                 ->where('establishment_id', $user->establishment_id)->where('is_active', true)->where('is_sellable', true)->orderBy('name')->get()
-                ->tap(fn ($all) => CategoryTree::ancestorsOf($all->pluck('category_id')->all())) // أسلاف كل التصنيفات باستعلام واحد
+                ->tap(function ($all) use (&$extraCats) {
+                    $extraCats = Product::extraCategoryMap($all); // التصنيفات الإضافية (TAS-3751)
+                    CategoryTree::ancestorsOf([...$all->pluck('category_id')->all(), ...array_merge([], ...array_values($extraCats))]); // أسلاف كل التصنيفات باستعلام واحد
+                })
                 ->map(fn (Product $p) => [
                     'digital' => $p->isDigital() ? $p->digital_kind : null,
                     'id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'img' => $p->imageUrl(), 'price' => $p->salePrice(null, $branchId), 'unit' => __(Product::unitLabel($p->unit)),
@@ -195,7 +198,9 @@ class PosController extends Controller
                     'vat' => Tax::forSale($p, $est)['vat_rate'], 'tfx' => isset($touristOut[$p->id]),
                     'category' => $p->category?->name, 'category_id' => $p->category_id,
                     // سلسلة التصنيف من الجذر [[id, الاسم]…] لتنقّل شرائح اللمس، وcat_ids للعروض على تصنيف أب (TAS-2798)
-                    'cpath' => array_map(fn ($id) => [$id, $catNames[$id] ?? ''], array_reverse($ids = CategoryTree::ancestorIds($p->category_id))), 'cat_ids' => $ids,
+                    'cpath' => array_map(fn ($id) => [$id, $catNames[$id] ?? ''], array_reverse(CategoryTree::ancestorIds($p->category_id))), 'cat_ids' => $p->categoryTreeIds($extraCats[$p->id] ?? []),
+                    // الصنف في أكثر من تصنيف (TAS-3751): مسار لكل تصنيف (الأساسي أولًا) فيظهر في شرائح كل منها
+                    ...(($extraCats[$p->id] ?? []) ? ['cpaths' => array_map(fn ($c) => array_map(fn ($id) => [$id, $catNames[$id] ?? ''], array_reverse(CategoryTree::ancestorIds($c))), $p->allCategoryIds($extraCats[$p->id]))] : []),
                     'stocked' => $p->isStocked() || $p->isBundle() || isset($codes[$p->id]),
                     'ful' => $p->fulfilmentOptions() ?: null, // طرق الاستلام المتاحة لكل سطر (TAS-2903)
                     // الطقم: المتاح = أقل عدد أطقم تكمله المكونات في موقع الصندوق، والرموز الرقمية: المتاح منها

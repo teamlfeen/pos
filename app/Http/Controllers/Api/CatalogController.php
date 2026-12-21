@@ -104,11 +104,11 @@ class CatalogController extends Controller
         $register = $this->register($request);
         $this->usePriceList($request, $register);
         $q = trim((string) $request->query('q'));
-        $page = Product::with('units', 'branchPrices', 'barcodes:id,product_id,barcode', 'category:id,public_id,name', 'taxRate', 'parent:id,image_path,gallery,option_images', 'components', 'modifierGroups')
+        $page = Product::with('units', 'branchPrices', 'barcodes:id,product_id,barcode', 'category:id,public_id,name', 'extraCategories:id', 'parent.extraCategories:id', 'taxRate', 'parent:id,image_path,gallery,option_images', 'components', 'modifierGroups')
             ->where('establishment_id', $request->user()->establishment_id)->where('is_active', true)->where('is_sellable', true)
             ->when($q !== '', fn ($w) => $w->where(fn ($s) => $s->where('name', 'like', "%{$q}%")->orWhere('name_en', 'like', "%{$q}%")->orWhere('sku', $q)
                 ->orWhereHas('barcodes', fn ($b) => $b->where('barcode', $q))->orWhereHas('units', fn ($b) => $b->where('barcode', $q))))
-            ->when($request->query('category_id'), fn ($w, $v) => $w->whereIn('category_id', Category::subtree((int) $v)))
+            ->when($request->query('category_id'), fn ($w, $v) => $w->inCategory((int) $v)) // بكل تصنيفات الصنف (TAS-3751)
             // ids=1,2,3: أصناف السلة بعينها (لإعادة تسعيرها عند تغيير العميل)
             ->when($request->query('ids'), fn ($w, $v) => $w->whereIn('id', array_slice(array_map('intval', explode(',', (string) $v)), 0, 100)))
             // grouped=1 بدون بحث: كل صنف بمتغيرات يظهر مرة وحدة (أول متغير يمثله) والتطبيق يفتح اختيار المتغير
@@ -132,7 +132,7 @@ class CatalogController extends Controller
         $register = $this->register($request);
         $this->usePriceList($request, $register);
         $template = Product::withoutGlobalScope('templates')->where('establishment_id', $request->user()->establishment_id)->where('has_variants', true)->where('public_id', $parent)->firstOrFail();
-        $variants = Product::with('units', 'branchPrices', 'barcodes:id,product_id,barcode', 'category:id,public_id,name', 'taxRate', 'parent:id,image_path,gallery,option_images', 'modifierGroups')
+        $variants = Product::with('units', 'branchPrices', 'barcodes:id,product_id,barcode', 'category:id,public_id,name', 'extraCategories:id', 'parent.extraCategories:id', 'taxRate', 'parent:id,image_path,gallery,option_images', 'modifierGroups')
             ->where('parent_id', $template->id)->where('is_active', true)->orderBy('variant_sort')->orderBy('id')->get();
         $stock = DB::table('stock_levels')->where('location_id', $register->location_id)->whereIn('product_id', $variants->pluck('id'))->pluck('quantity', 'product_id');
 
@@ -176,7 +176,7 @@ class CatalogController extends Controller
         $productId = $unitRow->product_id
             ?? DB::table('product_barcodes')->where('establishment_id', $estId)->where('barcode', $code)->value('product_id')
             ?? Product::where('establishment_id', $estId)->where('sku', $code)->value('id');
-        $product = $productId ? Product::with('units', 'branchPrices', 'barcodes:id,product_id,barcode', 'category:id,public_id,name', 'taxRate', 'parent:id,image_path,gallery,option_images')->where('is_active', true)->find($productId) : null;
+        $product = $productId ? Product::with('units', 'branchPrices', 'barcodes:id,product_id,barcode', 'category:id,public_id,name', 'extraCategories:id', 'parent.extraCategories:id', 'taxRate', 'parent:id,image_path,gallery,option_images')->where('is_active', true)->find($productId) : null;
         abort_unless($product, 404, __('الباركود غير معروف.'));
         $stock = DB::table('stock_levels')->where(['location_id' => $register->location_id, 'product_id' => $product->id])->value('quantity') ?? 0;
 
@@ -230,6 +230,8 @@ class CatalogController extends Controller
         return [
             'id' => $p->id, 'key' => $p->public_id, 'sku' => $p->sku, 'name' => $p->name, 'name_en' => $p->name_en, 'image' => $p->imageUrl(),
             'category' => $p->category?->only(['id', 'name']),
+            // كل تصنيفات الصنف (TAS-3751): الأساسي أولًا، وcategory_id يبقى للتوافق
+            'category_id' => $p->category_id, 'category_ids' => $p->allCategoryIds(),
             'type' => $p->type, 'unit' => Product::unitLabel($p->unit),
             'parent_id' => $p->parent_id, 'variant' => $p->parent_id ? $p->variant_values : null, 'variant_en' => $p->parent_id ? $p->variant_en : null,
             'price' => $price(null),

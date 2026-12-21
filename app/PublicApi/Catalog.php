@@ -28,13 +28,15 @@ class Catalog
 
     public function product(Product $p): array
     {
-        $p->loadMissing(['category:id,public_id', 'parent:id,public_id', 'barcodes']);
+        $p->loadMissing(['category:id,public_id', 'parent:id,public_id', 'barcodes', 'extraCategories:id,public_id']);
 
         return [
             'id' => $p->public_id, 'object' => 'product', 'sku' => $p->sku, 'name' => $p->name, 'name_en' => $p->name_en,
             'description' => $p->description, 'description_en' => $p->description_en, 'type' => $p->type, 'unit' => $p->unit,
             'price' => self::money($p->price), 'cost' => self::money($p->cost), 'currency' => Currency::code($this->est->currency),
-            'category' => $p->category?->public_id, 'parent' => $p->parent?->public_id, 'has_variants' => (bool) $p->has_variants,
+            'category' => $p->category?->public_id,
+            'categories' => array_values(array_filter([$p->category?->public_id, ...$p->extraCategories->pluck('public_id')->reject(fn ($c) => $c === $p->category?->public_id)->all()])), // TAS-3751
+            'parent' => $p->parent?->public_id, 'has_variants' => (bool) $p->has_variants,
             'barcodes' => $p->barcodes->map(fn ($b) => ['barcode' => $b->barcode, 'quantity' => (float) $b->quantity])->values()->all(),
             'active' => (bool) $p->is_active, 'sellable' => (bool) $p->is_sellable, 'purchasable' => (bool) $p->is_purchasable,
             'image_url' => $p->imageUrl(), 'created_at' => $p->created_at?->toIso8601ZuluString(), 'updated_at' => $p->updated_at?->toIso8601ZuluString(),

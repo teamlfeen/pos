@@ -180,7 +180,7 @@ class CustomerGoals
     {
         return match ($g['scope']) {
             'products' => $q->whereIn('invoice_items.product_id', $g['ids'] ?: [0]),
-            'categories' => $q->whereIn('invoice_items.product_id', Product::whereIn('category_id', DB::table('category_closure')->select('descendant_id')->whereIn('ancestor_id', $g['ids'] ?: [0]))->select('id')),
+            'categories' => $q->whereIn('invoice_items.product_id', Product::inCategory($g['ids'] ?: [0])->select('id')),
             default => $q,
         };
     }

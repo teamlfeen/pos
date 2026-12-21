@@ -19,7 +19,7 @@ class ProductController extends Controller
         ])->validate();
         $cat = $this->catalog($request);
         $q = $cat->products()
-            ->when(filled($f['category'] ?? null), fn ($q) => $q->where('category_id', $cat->findCategory($f['category'])->id))
+            ->when(filled($f['category'] ?? null), fn ($q) => $q->inCategory($cat->findCategory($f['category'])->id, false)) // الأساسي أو الإضافي (TAS-3751)
             ->when(filled($f['search'] ?? null), fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', '%'.$f['search'].'%')->orWhere('name_en', 'like', '%'.$f['search'].'%')))
             ->when(filled($f['sku'] ?? null), fn ($q) => $q->where('sku', $f['sku']))
             ->when(filled($f['barcode'] ?? null), fn ($q) => $q->whereHas('barcodes', fn ($b) => $b->where('barcode', $f['barcode'])))

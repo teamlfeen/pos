@@ -224,7 +224,13 @@ class StorefrontController extends Controller
      */
     private function scrollSections(Collection $cats, Collection $tiles): Collection
     {
-        $byCat = $tiles->groupBy('cat');
+        // الصنف في كل أقسامه المباشرة (TAS-3751)
+        $byCat = collect();
+        foreach ($tiles as $t) {
+            foreach (array_keys($t['dcats'] ?? []) ?: [$t['cat']] as $c) {
+                $byCat[$c] = ($byCat[$c] ?? collect())->push($t);
+            }
+        }
         $rows = $cats->map(fn ($c) => ['cat' => $c['cat'], 'name' => $c['name'], 'path' => $c['depth'] > 0 ? implode(' › ', array_slice(explode(' › ', $c['path']), 0, -1)) : null, 'depth' => $c['depth']]);
         if ($byCat->has('')) {
             $rows->push(['cat' => '', 'name' => __('أخرى'), 'path' => null, 'depth' => 0]);
@@ -241,7 +247,15 @@ class StorefrontController extends Controller
         $rated = $tiles->filter(fn ($t) => $t['rating_count'] > 0);
         $rating = $on['rating'] && $rated->isNotEmpty() ? collect(OnlineStore::RATING_STEPS)->mapWithKeys(fn ($n) => [$n => $rated->filter(fn ($t) => round($t['rating_avg'], 1) >= $n)->count()])->filter()->all() : [];
         // الأقسام (TAS-2841): القسم المباشر لكل منتج في النتائج بعدده، ويظهر حين تكون في النتائج أقسام متعددة
-        $cats = $on['cats'] ? $tiles->filter(fn ($t) => $t['cat'] !== '')->groupBy('cat')->map(fn ($g) => ['name' => $g->first()['category'], 'n' => $g->count()])->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->all() : [];
+        $cats = [];
+        if ($on['cats']) {
+            foreach ($tiles as $t) {
+                foreach ($t['dcats'] ?? ($t['cat'] !== '' ? [$t['cat'] => $t['category']] : []) as $c => $name) {
+                    $cats[$c] = ['name' => $name, 'n' => ($cats[$c]['n'] ?? 0) + 1];
+                }
+            }
+            $cats = collect($cats)->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->all();
+        }
 
         $options = [];
         foreach ($tiles as $t) {
@@ -1019,8 +1033,9 @@ class StorefrontController extends Controller
         $publicIds = $all->pluck('public_id', 'id');
         if ($products === null) {
             $rows = OnlineOrderService::catalogQuery($store)->get(['id', 'parent_id', 'category_id']);
-            CategoryTree::ancestorsOf($rows->pluck('category_id')->filter()->all());
-            $products = $rows->map(fn (Product $p) => ['head' => $p->parent_id ?? $p->id, 'cats' => array_values(array_filter(array_map(fn ($id) => $publicIds[$id] ?? null, CategoryTree::ancestorIds($p->category_id))))])->all();
+            $extras = Product::extraCategoryMap($rows); // التصنيفات الإضافية (TAS-3751)
+            CategoryTree::ancestorsOf([...$rows->pluck('category_id')->filter()->all(), ...array_merge([], ...array_values($extras))]);
+            $products = $rows->map(fn (Product $p) => ['head' => $p->parent_id ?? $p->id, 'cats' => array_values(array_filter(array_map(fn ($id) => $publicIds[$id] ?? null, $p->categoryTreeIds($extras[$p->id] ?? []))))])->all();
         }
         $count = [];
         foreach (collect($products)->unique('head') as $p) {
@@ -1693,13 +1708,17 @@ class StorefrontController extends Controller
         $list = PriceLists::forStore($store->establishment_id, (int) $store->branch_id);
         $codes = DigitalGoods::available($products->where('digital_kind', 'codes')->where('type', 'digital')->pluck('id')->all());
         // سلسلة تصنيف كل صنف من الجذر (استعلامان مهما كان العمق): للفلترة بالتصنيف الأب ومسار التنقل
-        CategoryTree::ancestorsOf($products->pluck('category_id')->all());
+        // والتصنيفات الإضافية (TAS-3751): يظهر الصنف في كل تصنيف له وفروعه، ومسار التنقل من الأساسي
+        $extras = Product::extraCategoryMap($products);
+        CategoryTree::ancestorsOf([...$products->pluck('category_id')->all(), ...array_merge([], ...array_values($extras))]);
         $catRows = Category::where('establishment_id', $store->establishment_id)->get(['id', 'public_id', 'name', 'name_en'])->keyBy('id');
         $sold = $this->soldCounts($store, $products->pluck('id')->all());
         [$offers, $offerEnds] = $this->offerPrices($store, $products->pluck('id')->all());
 
-        return $products->map(function (Product $p) use ($est, $store, $avail, $levels, $list, $codes, $catRows, $sold, $offers, $offerEnds, $preLeft, $mailReady) {
+        return $products->map(function (Product $p) use ($est, $store, $avail, $levels, $list, $codes, $catRows, $sold, $offers, $offerEnds, $preLeft, $mailReady, $extras) {
             $chain = collect(array_reverse(CategoryTree::ancestorIds($p->category_id)))->map(fn ($id) => $catRows[$id] ?? null)->filter();
+            $extra = $extras[$p->id] ?? [];
+            $direct = collect($p->allCategoryIds($extra))->map(fn ($id) => $catRows[$id] ?? null)->filter();
 
             $base = $p->salePrice(null, (int) $store->branch_id);
             $price = $list?->priceFor($p, null, 1, $base)['price'] ?? $base;
@@ -1712,7 +1731,10 @@ class StorefrontController extends Controller
             return [
                 'id' => $p->id, 'name' => $p->label(), 'img' => $p->imageUrl(), 'thumb' => $p->thumbUrl(), 'parent_id' => $p->parent_id, 'group' => $p->parent?->label(), 'variant' => $p->parent_id ? $p->variantLabel() : null,
                 'url' => StoreDomain::route('store.product', [$store->slug, $p->parent?->public_id ?? $p->public_id]).($p->parent_id ? '?v='.$p->public_id : ''), 'pid' => $p->public_id, 'head' => $p->parent?->public_id ?? $p->public_id,
-                'category' => $p->category?->label() ?? __('أخرى'), 'cat' => $p->category?->public_id ?? '', 'cats' => $chain->pluck('public_id')->all(),
+                'category' => $p->category?->label() ?? __('أخرى'), 'cat' => $p->category?->public_id ?? '',
+                // سلسلة الأساسي من الجذر أولًا (للمشابهة ومسار التنقل)، ثم أسلاف التصنيفات الإضافية
+                'cats' => array_values(array_unique([...$chain->pluck('public_id')->all(), ...array_filter(array_map(fn ($id) => $catRows[$id]->public_id ?? null, $p->categoryTreeIds($extra)))])),
+                'dcats' => $direct->mapWithKeys(fn (Category $c) => [$c->public_id => $c->label()])->all(), // أقسامه المباشرة: الأساسي ثم الإضافية
                 'crumbs' => $chain->map(fn (Category $c) => ['cat' => $c->public_id, 'name' => $c->label()])->values()->all(), 'brand' => $p->brand?->name, 'unit' => Product::unitLabel($p->unit), 'price' => $gross,
                 'created' => ($p->parent ?? $p)->created_at?->timestamp ?? 0, 'desc' => $p->parent_id ? null : $p->descriptionLabel(),
                 'vals' => $p->parent_id ? array_filter(array_map('strval', (array) $p->variant_values), 'strlen') : [], // قيم المتغير لفلتر الخيارات
@@ -1831,7 +1853,7 @@ class StorefrontController extends Controller
                 'key' => $key, 'pid' => $first['head'], 'ids' => $g->pluck('id')->all(), 'name' => $first['group'] ?? $first['name'], 'url' => $first['parent_id'] ? strtok($first['url'], '?') : $first['url'],
                 'img' => $g->first(fn ($p) => $p['thumb'])['thumb'] ?? null, 'price' => $g->min('price'), 'price_max' => $g->max('price'),
                 'stock' => $stock, 'pre' => $first['pre'] ?? null, 'options' => $first['parent_id'] ? $g->count() : 0, 'add' => $first['parent_id'] || $first['choose'] ? null : $first['id'],
-                'cat' => $first['cat'], 'cats' => $first['cats'], 'category' => $first['category'], 'brand' => $first['brand'], 'created' => $first['created'],
+                'cat' => $first['cat'], 'cats' => $first['cats'], 'dcats' => $first['dcats'] ?? [], 'category' => $first['category'], 'brand' => $first['brand'], 'created' => $first['created'],
                 // أسماء المتغيرات والماركة والقسم وآبائه: «إلكترونيات» تجد الكيبلات والشواحن (TAS-2867)
                 'search' => $g->pluck('name')->join(' ').' '.$first['brand'].' '.collect($first['crumbs'])->pluck('name')->join(' '),
                 // قيم الخيارات في متغيرات البطاقة: {اللون: [أسود، أبيض]، المقاس: [42، 43]}

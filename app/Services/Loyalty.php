@@ -105,9 +105,16 @@ class Loyalty
     }
 
     /** نقاط لكل ريال لهذا السطر: نسبة الصنف، وإلا التصنيف، وإلا العامة */
-    public static function rateFor(array $s, ?int $productId, ?int $categoryId): float
+    /** نسبة الصنف، ثم أول تصنيف له نسبة (الأساسي ثم الإضافية، TAS-3751)، ثم العامة */
+    public static function rateFor(array $s, ?int $productId, int|array|null $categoryIds): float
     {
-        return $s['products'][$productId] ?? $s['categories'][$categoryId] ?? $s['earn_rate'];
+        foreach ((array) $categoryIds as $c) {
+            if (isset($s['categories'][$c])) {
+                return $s['products'][$productId] ?? $s['categories'][$c];
+            }
+        }
+
+        return $s['products'][$productId] ?? $s['earn_rate'];
     }
 
     /**
@@ -117,9 +124,9 @@ class Loyalty
     public static function forInvoice(Invoice $invoice, Establishment $est, float $tierMultiplier = 1): int
     {
         $s = self::settings($est);
-        $items = $invoice->items()->with('product:id,category_id')->get(['id', 'product_id', 'line_total']);
+        $items = $invoice->items()->with('product:id,parent_id,category_id')->get(['id', 'product_id', 'line_total']);
         $gross = (float) $items->sum('line_total');
-        $rate = $gross > 0 ? $items->sum(fn ($i) => (float) $i->line_total * self::rateFor($s, $i->product_id, $i->product?->category_id)) / $gross : $s['earn_rate'];
+        $rate = $gross > 0 ? $items->sum(fn ($i) => (float) $i->line_total * self::rateFor($s, $i->product_id, $i->product?->allCategoryIds())) / $gross : $s['earn_rate'];
         $byPoints = (float) $invoice->payments()->where('method', 'points')->sum('amount');
         $boost = self::boostAt($s, $invoice->created_at)['multiplier'] ?? 1;
 

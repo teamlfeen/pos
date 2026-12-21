@@ -78,6 +78,7 @@ class TableRequests
         $rel = fn (Product $p) => $complements->get($p->id, collect())->merge($complements->get($p->parent_id, collect()))
             ->reject(fn ($id) => $id === $p->id || $id === $firstVariant->get($p->parent_id))->unique()->take(6)->values()->all() ?: null;
 
+        $extras = Product::extraCategoryMap($products); // التصنيفات الإضافية (TAS-3751): الصنف في كل أقسامه
         $groups = [];
         foreach ($products as $p) {
             $vat = (float) Tax::forSale($p, $est)['vat_rate'];
@@ -85,9 +86,9 @@ class TableRequests
             if ($price <= 0) {
                 continue;
             }
-            $cid = $p->category_id && isset($cats[$p->category_id]) ? (int) $p->category_id : 0;
+            $cids = array_values(array_filter($p->allCategoryIds($extras[$p->id] ?? []), fn ($c) => isset($cats[$c]))) ?: [0];
             $na = BackInStock::unavailable($p);
-            $groups[$cid][] = [
+            $item = [
                 'id' => $p->id, 'name' => $p->parent_id ? trim(($p->parent ? $tr($p->parent) : '').' — '.$optLabel($p), ' —') : $tr($p),
                 'desc' => ($d = RichText::plain($tr($p, 'description'))) !== '' ? mb_substr($d, 0, 240) : null, 'img' => $p->imageUrl(), 'thumb' => $p->thumbUrl(), 'price' => $price, 'out' => $na || in_array($p->id, $out, true),
                 // «غير متاح حاليًا» (TAS-3409): يظهر بشارته وموعد عودته و«نبّهني عند الإتاحة»، ولا يُطلب
@@ -111,6 +112,9 @@ class TableRequests
                     'options' => $g->options->reject->isOut()->map(fn ($o) => ['id' => $o->id, 'name' => $tr($o), 'price' => (float) $o->price > 0 ? $gross((float) $o->price, $vat) : 0.0, 'img' => $o->imageUrl(), 'def' => (bool) $o->is_default, 'max' => $o->max_qty])->values()->all(),
                 ])->values()->all(),
             ];
+            foreach ($cids as $cid) {
+                $groups[$cid][] = $item;
+            }
         }
         $groups = array_map(self::withOptions(...), $groups);
         $menu = [];

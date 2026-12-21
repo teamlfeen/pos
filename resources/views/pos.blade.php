@@ -2160,10 +2160,12 @@
             if (cashbackMax() <= 0 && pays.some(p => p.method === 'cashback')) { pays = pays.filter(p => p.method !== 'cashback'); renderPays(); }
         }
         // نقاط الفاتورة بحساب Loyalty::forInvoice (TAS-3374): نقاط الصنف ثم التصنيف ثم العامة موزونة بالأسطر، × مضاعف المستوى × أعلى فترة مضاعفة سارية
+        // نقاط التصنيف: الأساسي ثم الإضافية (TAS-3751)
+        function loyCat(p) { if (!p) return undefined; for (const c of [p.category_id, ...(p.cpaths || []).map(cp => cp[cp.length - 1]?.[0])]) if (c && LOY.categories?.[c] != null) return LOY.categories[c]; }
         function loyEarn(base) {
             if (!LOY) return 0;
             const ls = cart.map(l => [l, line(l).total]), gross = ls.reduce((s, [, v]) => s + v, 0);
-            const rate = gross > 0 ? ls.reduce((s, [l, v]) => s + v * (LOY.products[l.id] ?? LOY.categories[products.find(p => p.id === l.id)?.category_id] ?? LOY.earn_rate), 0) / gross : LOY.earn_rate;
+            const rate = gross > 0 ? ls.reduce((s, [l, v]) => s + v * (LOY.products[l.id] ?? loyCat(products.find(p => p.id === l.id)) ?? LOY.earn_rate), 0) / gross : LOY.earn_rate;
             const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
             const boost = Math.max(1, ...(LOY.boosts || []).filter(b => b.from <= day && day <= b.to && (!b.days.length || b.days.includes(d.getDay()))).map(b => b.multiplier));
             return Math.floor(Math.round(Math.max(0, base) * rate * (+($('party').selectedOptions[0]?.dataset.tierMult || 1)) * boost * 1e4) / 1e4);
@@ -4033,10 +4035,12 @@
         function renderTiles() {
             if (!TOUCH && !REST) return;
             const all = products.filter(p => !FEE_SKUS.includes(p.sku)), cur = tileCat === '' ? null : +tileCat;
-            const trail = cur === null ? [] : (all.find(p => p.cpath?.some(c => c[0] === cur))?.cpath || []);
+            // مسارات التصنيف: الصنف في أكثر من تصنيف له مسار لكل منها (TAS-3751)
+            const paths = all.flatMap(p => p.cpaths || (p.cpath ? [p.cpath] : []));
+            const trail = cur === null ? [] : (paths.find(cp => cp.some(c => c[0] === cur)) || []);
             if (cur !== null && !trail.length) tileCat = '';
             const upto = trail.slice(0, trail.findIndex(c => c[0] === cur) + 1), kids = new Map();
-            all.forEach(p => { const c = p.cpath?.[upto.length]; if (c && (upto.length === 0 || p.cpath[upto.length - 1][0] === cur)) kids.set(c[0], c[1]); });
+            paths.forEach(cp => { const c = cp[upto.length]; if (c && (upto.length === 0 || cp[upto.length - 1][0] === cur)) kids.set(c[0], c[1]); });
             // الصورة أو الأيقونة قبل اسم التصنيف (TAS-2914)
             const art = id => { const a = CAT_ART[id]; return !a ? '' : a.img ? `<img src="${esc(a.img)}" alt="" class="size-6 shrink-0 rounded-full bg-white object-cover">` : a.svg; };
             const chip = (id, name, on) => `<button type="button" role="tab" aria-selected="${on}" data-cat="${id}" class="tile-cat${on ? ' tile-cat-on' : ''}${CAT_ART[id] ? ' inline-flex items-center gap-1.5 !ps-2' : ''}">${art(id)}${esc(name)}</button>`;
@@ -4047,7 +4051,7 @@
                 let path = upto, list = [...kids];
                 if (upto.length && !kids.size) {
                     path = upto.slice(0, -1); const sib = new Map(), par = path.length ? path[path.length - 1][0] : null;
-                    all.forEach(p => { const c = p.cpath?.[path.length]; if (c && (par === null || p.cpath[path.length - 1][0] === par)) sib.set(c[0], c[1]); });
+                    paths.forEach(cp => { const c = cp[path.length]; if (c && (par === null || cp[path.length - 1][0] === par)) sib.set(c[0], c[1]); });
                     list = [...sib];
                 }
                 $('rCats').innerHTML = row('', __('الرئيسية'), tileCat === '', 0, true)

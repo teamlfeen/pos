@@ -33,6 +33,8 @@ class DataImporter
             'sku' => ['رمز الصنف', ['الرمز', 'sku', 'product sku', 'code', 'كود', 'رقم الصنف', 'item code'], false, 'CH-20W'],
             'barcode' => ['الباركود', ['barcode', 'باركود', 'ean', 'upc', 'gtin'], false, '6281234567890'],
             'category' => ['التصنيف', ['category', 'الفئة', 'القسم', 'المجموعة'], false, 'إكسسوارات'],
+            // تصنيفات إضافية مفصولة بـ | (TAS-3751): يظهر الصنف فيها أيضًا
+            'extra_categories' => ['تصنيفات إضافية', ['additional categories', 'extra categories', 'التصنيفات الإضافية'], false, ''],
             'brand' => ['الماركة', ['brand', 'العلامة التجارية', 'الماركه', 'manufacturer', 'الشركة المصنعة'], false, 'Anker'],
             'description' => ['الوصف', ['description', 'وصف', 'وصف الصنف', 'details'], false, ''],
             'type' => ['النوع', ['type', 'نوع الصنف'], false, 'مخزني'],
@@ -669,6 +671,10 @@ class DataImporter
                 $warn[] = 'تصنيف جديد «'.trim($raw['category']).'» بينضاف.';
             }
         }
+        if (($raw['extra_categories'] ?? '') !== '') {
+            $data['extra_categories'] = collect(preg_split('/\s*[|،,]\s*/u', trim($raw['extra_categories'])))->filter()->take(20)
+                ->map(fn ($n) => $ctx['categories']->get(mb_strtolower($n))?->id ?? mb_substr($n, 0, 100))->unique()->values()->all();
+        }
         if (($raw['brand'] ?? '') !== '') {
             $data['brand'] = mb_substr(trim($raw['brand']), 0, 100);
         }
@@ -834,6 +840,10 @@ class DataImporter
         } else {
             $attrs['sku'] ??= $this->nextSku($estId);
             $product = Product::create($attrs + ['establishment_id' => $estId, 'type' => 'stock', 'unit' => 'حبة', 'cost' => 0, 'is_active' => true]);
+        }
+        if (! empty($d['extra_categories'])) {
+            $ids = array_map(fn ($c) => is_int($c) ? $c : Category::firstOrCreate(['establishment_id' => $estId, 'name' => $c])->id, $d['extra_categories']);
+            $product->extraCategories()->sync(array_values(array_diff(array_unique($ids), [(int) $product->category_id])));
         }
         if (! empty($d['custom'])) {
             $product->update(['custom_fields' => array_replace($product->custom_fields ?? [], $d['custom'])]);

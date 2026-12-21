@@ -140,7 +140,9 @@ class BranchMenu
     public static function assertVisible(Branch $branch, Product $p, ?array $layout = null): void
     {
         $layout ??= self::for($branch);
-        if (in_array($p->id, $layout['hidden_products'], true) || ($p->category_id && in_array((int) $p->category_id, $layout['hidden_categories'], true))) {
+        // بأقسامه كلها (TAS-3751): الصنف الظاهر في قسم إضافي غير مخفي يبقى متاحًا
+        $cats = $p->allCategoryIds();
+        if (in_array($p->id, $layout['hidden_products'], true) || ($cats && ! array_diff($cats, $layout['hidden_categories']))) {
             throw ValidationException::withMessages(['items' => __('«:name» غير متاح في هذا الفرع. احذفه من السلة.', ['name' => $p->name])]);
         }
     }
@@ -247,7 +249,14 @@ class BranchMenu
         $cats = Category::query()->where('establishment_id', $est->id)->orderBy('sort')->orderBy('name')->get(['id', 'name']);
         $products = Product::with('branchPrices')->where(['establishment_id' => $est->id, 'is_active' => true, 'is_sellable' => true])->orderBy('name')
             ->get(['id', 'name', 'category_id', 'price', 'parent_id']);
-        $byCat = $products->groupBy(fn ($p) => $p->category_id && $cats->contains('id', $p->category_id) ? (int) $p->category_id : 0);
+        // الصنف تحت كل أقسامه (TAS-3751)
+        $extras = Product::extraCategoryMap($products);
+        $byCat = collect();
+        foreach ($products as $p) {
+            foreach (array_values(array_filter($p->allCategoryIds($extras[$p->id] ?? []), fn ($c) => $cats->contains('id', $c))) ?: [0] as $c) {
+                $byCat[$c] = ($byCat[$c] ?? collect())->push($p);
+            }
+        }
         $rows = $cats->filter(fn ($c) => isset($byCat[$c->id]))->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'products' => $byCat[$c->id]])->values()->all();
         if (isset($byCat[0])) {
             $rows[] = ['id' => null, 'name' => __('أخرى'), 'products' => $byCat[0]];

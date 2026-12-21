@@ -195,6 +195,66 @@ class Product extends Model
         return $this->belongsTo(Category::class);
     }
 
+    /** التصنيفات الإضافية (TAS-3751)، والأساسي يبقى category_id للتقارير وأقسام المطبخ والجرد */
+    public function extraCategories(): BelongsToMany
+    {
+        return $this->belongsToMany(Category::class, 'category_product');
+    }
+
+    /**
+     * المنتج في التصنيف أو أحد فروعه: بتصنيفه الأساسي أو بأي تصنيف إضافي له أو لأصله (للمتغيرات).
+     * $categoryIds معرّف أو مصفوفة أو استعلام فرعي يُرجع معرّفات (مثل CategoryTree::subtree)، و$subtree يضم الفروع.
+     */
+    public function scopeInCategory($query, $categoryIds, bool $subtree = true)
+    {
+        $ids = $categoryIds instanceof \Illuminate\Database\Query\Builder ? $categoryIds : array_map('intval', (array) $categoryIds);
+        if ($subtree && is_array($ids)) {
+            $ids = \Illuminate\Support\Facades\DB::table('category_closure')->select('descendant_id')->whereIn('ancestor_id', $ids ?: [0]);
+        }
+        $table = $query->getModel()->getTable();
+
+        return $query->where(fn ($w) => $w->whereIn($table.'.category_id', $ids)
+            ->orWhereExists(fn ($s) => $s->from('category_product')->whereIn('category_product.category_id', $ids)
+                ->where(fn ($p) => $p->whereColumn('category_product.product_id', $table.'.id')->orWhereColumn('category_product.product_id', $table.'.parent_id'))));
+    }
+
+    /** التصنيفات الإضافية لعدة منتجات باستعلام واحد (المتغير يرث تصنيفات أصله): [منتج => [تصنيف…]] */
+    public static function extraCategoryMap(iterable $products): array
+    {
+        $products = collect($products);
+        $heads = $products->mapWithKeys(fn ($p) => [$p->id => $p->parent_id ?: $p->id]);
+        if ($heads->isEmpty()) {
+            return [];
+        }
+        $rows = \Illuminate\Support\Facades\DB::table('category_product')->whereIn('product_id', $heads->unique()->values())
+            ->orderBy('id')->get(['product_id', 'category_id'])->groupBy('product_id');
+
+        return $heads->map(fn ($head) => ($rows[$head] ?? collect())->pluck('category_id')->map(fn ($c) => (int) $c)->all())->all();
+    }
+
+    /** ذاكرة التصنيفات الإضافية لهذه النسخة من الصنف (لا تُحفظ) */
+    private ?array $extraCategoryIds = null;
+
+    /** كل تصنيفات المنتج: الأساسي أولًا ثم الإضافية بلا تكرار */
+    public function allCategoryIds(?array $extra = null): array
+    {
+        // المحمّلة مسبقًا (with extraCategories أو parent.extraCategories) تُغني عن الاستعلام
+        $head = $this->parent_id ? ($this->relationLoaded('parent') ? $this->parent : null) : $this;
+        $extra ??= $head?->relationLoaded('extraCategories') ? $head->extraCategories->pluck('id')->map(fn ($id) => (int) $id)->all()
+            : ($this->extraCategoryIds ??= self::extraCategoryMap([$this])[$this->id] ?? []);
+
+        return array_values(array_unique(array_filter([(int) $this->category_id, ...$extra])));
+    }
+
+    /** أسلاف كل تصنيفات المنتج مع ذواتها، بلا تكرار (للتطابق مع العروض وقوائم الأسعار وفلاتر الواجهات) */
+    public function categoryTreeIds(?array $extra = null): array
+    {
+        $ids = $this->allCategoryIds($extra);
+        \App\Services\CategoryTree::ancestorsOf($ids);
+
+        return array_values(array_unique(array_merge(...array_map(fn ($c) => \App\Services\CategoryTree::ancestorIds($c), $ids ?: [0]))));
+    }
+
     public const WARRANTY_BY = ['store' => 'المحل', 'agent' => 'الوكيل'];
 
     /** قاعدة الاسترجاع (TAS-3606): '' = حسب سياسة المنشأة، وnone لا يُسترجع، وdays ضمان استرجاع خاص بمدة */
@@ -347,6 +407,7 @@ class Product extends Model
             'barcodes' => $this->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? '×'.(float) $b->quantity : ''))->join("\n"),
             'has_units' => $this->units->isNotEmpty(),
             'menu_tags' => $this->menu_tags ?? [],
+            'extra_category_ids' => $this->id ? $this->extraCategories->pluck('id')->map(fn ($id) => (int) $id)->all() : [],
             // «غير متاح حاليًا» وموعد عودته بتوقيت العرض (TAS-3409)
             'unavailable' => $this->unavailable_at !== null, 'back_at' => $this->back_at?->tz(config('app.display_timezone'))->format('Y-m-d\TH:i'),
             // البدائل والمنتجات المشابهة وبيانات الدواء (TAS-2980)
