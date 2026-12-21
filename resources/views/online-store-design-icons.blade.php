@@ -91,6 +91,13 @@
             <div class="mt-3 grid gap-3 sm:grid-cols-2">
                 <label class="flex items-center gap-2 text-sm"><input type="hidden" name="strip[lang]" value="0"><input type="checkbox" name="strip[lang]" value="1" @checked($st['lang'])> {{ __('زر اللغة') }}</label>
                 <label class="flex items-center gap-2 text-sm"><input type="hidden" name="strip[currency]" value="0"><input type="checkbox" name="strip[currency]" value="1" @checked($st['currency'])> {{ __('العملة') }}</label>
+                <div class="rounded-xl border border-slate-200 p-3 sm:col-span-2 dark:border-slate-700" data-head-switches>
+                    <p class="text-xs text-slate-500">{{ __('في رأس المتجر نفسه. أطفئ الخيار هنا وفي الشريط معًا ليختفي من المتجر كله.') }}</p>
+                    <div class="mt-2 flex flex-wrap gap-x-6 gap-y-2">
+                        <label class="flex items-center gap-2 text-sm"><input type="hidden" name="strip[head_lang]" value="0"><input type="checkbox" name="strip[head_lang]" value="1" @checked($st['head_lang'])> {{ __('زر اللغة في الرأس') }}</label>
+                        <label class="flex items-center gap-2 text-sm"><input type="hidden" name="strip[head_currency]" value="0"><input type="checkbox" name="strip[head_currency]" value="1" @checked($st['head_currency'])> {{ __('العملة في الرأس') }}</label>
+                    </div>
+                </div>
                 <div class="sm:col-span-2"><label class="label" for="strip-contact">{{ __('التواصل (بريد أو جوال، اختياري)') }}</label><input id="strip-contact" name="strip[contact]" value="{{ $st['contact'] }}" class="input" dir="ltr" maxlength="80" placeholder="info@example.com"></div>
                 <div><label class="label" for="strip-dev">{{ __('يظهر على') }}</label><select id="strip-dev" name="strip[devices]" class="input"><option value="desktop" @selected($st['devices'] === 'desktop')>{{ __('سطح المكتب فقط') }}</option><option value="all" @selected($st['devices'] === 'all')>{{ __('الجوال وسطح المكتب') }}</option></select></div>
                 <div class="flex flex-wrap items-center gap-3 self-end pb-1.5 text-sm">

@@ -1231,6 +1231,8 @@ class OnlineOrderController extends Controller
             'strip.fg' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'strip.lang' => ['nullable', 'boolean'],
             'strip.currency' => ['nullable', 'boolean'],
+            'strip.head_lang' => ['nullable', 'boolean'],
+            'strip.head_currency' => ['nullable', 'boolean'],
             'strip.contact' => ['nullable', 'string', 'max:80'],
             'strip.devices' => ['nullable', Rule::in(['all', 'desktop'])],
         ];

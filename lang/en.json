@@ -22872,5 +22872,8 @@
     "قائمة تجهيز طلب المتجر": "Online order pick list",
     "بوليصة الشحن": "Shipping waybill",
     "تظهر في التذييل تلقائيًا من طرق الدفع المفعّلة في متجرك، وتختفي حين تُوقف طريقة منها. لا تحتاج إلى ضبطها هنا.": "They appear in the footer automatically from the payment methods enabled in your store, and disappear when a method is turned off. Nothing to set here.",
-    "إدارة طرق الدفع": "Manage payment methods"
+    "إدارة طرق الدفع": "Manage payment methods",
+    "في رأس المتجر نفسه. أطفئ الخيار هنا وفي الشريط معًا ليختفي من المتجر كله.": "In the store header itself. Turn it off here and in the strip to hide it from the whole store.",
+    "زر اللغة في الرأس": "Language button in the header",
+    "العملة في الرأس": "Currency in the header"
 }

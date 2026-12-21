@@ -78,7 +78,7 @@ class StoreStripAnnounceTest extends TestCase
             ],
             'strip' => ['lang' => 1, 'currency' => 1, 'contact' => 'info@strip.test', 'devices' => 'desktop', 'neutral' => 0, 'bg' => '#F5EFE6', 'fg' => '#334155'],
         ])->assertSessionHasNoErrors();
-        $this->assertSame(['bg' => '#f5efe6', 'fg' => '#334155', 'lang' => true, 'currency' => true, 'contact' => 'info@strip.test', 'devices' => 'desktop'], $this->store->fresh()->designed()['strip']);
+        $this->assertSame(['bg' => '#f5efe6', 'fg' => '#334155', 'lang' => true, 'currency' => true, 'head_lang' => true, 'head_currency' => true, 'contact' => 'info@strip.test', 'devices' => 'desktop'], $this->store->fresh()->designed()['strip']);
 
         $html = $this->home();
         $this->assertMatchesRegularExpression('~max-sm:hidden border-black/10"\s+style="background:#f5efe6;color:#334155"\s+data-store-strip~', $html);
@@ -98,6 +98,32 @@ class StoreStripAnnounceTest extends TestCase
         $this->assertStringContainsString('href="tel:+966551234567"', $html);
         $this->assertStringNotContainsString('lang-btn gap-2', $html, 'زر لغة الرأس لا يتكرر');
         $this->assertDoesNotMatchRegularExpression('~max-sm:hidden[^"]*"\s+data-store-strip~', $html);
+    }
+
+    public function test_language_and_currency_can_be_hidden_from_the_whole_store(): void
+    {
+        // TAS-3771: ظاهران افتراضيًا في الرأس والقائمة والذيل
+        $html = $this->home();
+        $this->assertStringContainsString('data-lang-switch', $html);
+        $this->assertStringContainsString('data-currency', $html);
+
+        // إطفاؤهما في الرأس والشريط معًا يخفيهما من المتجر كله
+        $this->save(['icons_form' => 1, 'strip' => ['lang' => 0, 'currency' => 0, 'head_lang' => 0, 'head_currency' => 0, 'devices' => 'desktop', 'neutral' => 1]])->assertSessionHasNoErrors();
+        $html = $this->home();
+        $this->assertStringNotContainsString('data-lang-switch', $html);
+        $this->assertStringNotContainsString('data-menu-lang', $html);
+        $this->assertStringNotContainsString('data-currency', $html);
+        $this->assertStringNotContainsString('>English<', $html);
+
+        // في الشريط فقط: يبقى هناك، ولا يتكرر في الرأس
+        $this->save(['icons_form' => 1, 'strip' => ['lang' => 1, 'currency' => 1, 'head_lang' => 0, 'head_currency' => 0, 'devices' => 'all', 'neutral' => 1]])->assertSessionHasNoErrors();
+        $html = $this->home();
+        $this->assertStringContainsString('data-strip-lang', $html);
+        $this->assertStringContainsString('data-strip-currency', $html);
+        $this->assertStringNotContainsString('icon-btn lang-btn', $html);
+
+        $this->actingAs($this->owner)->get(route('online-stores.design', [$this->store, 'tab' => 'icons']))->assertOk()
+            ->assertSee('name="strip[head_lang]"', false)->assertSee('زر اللغة في الرأس');
     }
 
     public function test_editor_shows_the_new_controls(): void

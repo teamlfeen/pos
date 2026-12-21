@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
+use App\Payments\Bnpl;
 use App\Platform\PosControls;
 use App\Services\BranchesPage;
 use App\Services\OnlineOrderService;
@@ -794,6 +795,8 @@ class OnlineStore extends Model
         return [
             'bg' => $color($s['bg'] ?? null), 'fg' => $color($s['fg'] ?? null),
             'lang' => (bool) ($s['lang'] ?? false), 'currency' => (bool) ($s['currency'] ?? false),
+            // زر اللغة وشارة العملة في الرأس نفسه (TAS-3771): ظاهران افتراضيًا، وإطفاؤهما مع الشريط يخفيهما من المتجر كله
+            'head_lang' => (bool) ($s['head_lang'] ?? true), 'head_currency' => (bool) ($s['head_currency'] ?? true),
             'contact' => $contact !== '' ? mb_substr($contact, 0, 80) : null,
             'devices' => in_array($s['devices'] ?? null, ['all', 'desktop'], true) ? $s['devices'] : 'desktop',
         ];
@@ -1211,7 +1214,7 @@ class OnlineStore extends Model
         $methods = rescue(fn () => $pay->methods($this), [], false);
         $brands = in_array('card', $methods, true) ? rescue(fn () => $pay->cardBrands($this), [], false) : [];
         $map = ['mada' => ['mada'], 'card' => ['visa', 'mastercard'], 'applepay' => ['applepay']];
-        $logos = [...($pay->cod($this) ? ['cod'] : []), ...collect($brands)->flatMap(fn ($b) => $map[$b] ?? [])->all(), ...array_intersect(\App\Payments\Bnpl::keys(), $methods)];
+        $logos = [...($pay->cod($this) ? ['cod'] : []), ...collect($brands)->flatMap(fn ($b) => $map[$b] ?? [])->all(), ...array_intersect(Bnpl::keys(), $methods)];
 
         return array_values(array_intersect(array_keys(self::PAY_LOGOS), $logos));
     }
@@ -1236,7 +1239,7 @@ class OnlineStore extends Model
         }
         $shown = (array) $f['payments'];
 
-        return array_values(array_diff($keys, $shown, $shown ? \App\Payments\Bnpl::keys() : []));
+        return array_values(array_diff($keys, $shown, $shown ? Bnpl::keys() : []));
     }
 
     /** التذييل بعد التطبيع. groups = null حين لم يحفظه التاجر بعد (تظهر «روابط مهمة» الافتراضية) */
