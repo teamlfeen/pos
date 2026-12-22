@@ -46,6 +46,7 @@ use App\Shipping\Carrier;
 use App\Shipping\Carriers;
 use App\Support\Barcode;
 use App\Support\CustomTheme;
+use App\Support\OrderUpdates;
 use App\Support\ProductImage;
 use App\Support\SaudiCities;
 use App\Support\Sms;
@@ -513,6 +514,8 @@ class OnlineOrderController extends Controller
             'prep_minutes' => ['nullable', Rule::requiredIf(fn () => $request->has('prep_minutes') && $request->boolean('pickup')), 'integer', 'min:0', 'max:1440'],
             'state' => ['nullable', Rule::in(array_keys(OnlineStore::STATES))],
             'login_at' => ['nullable', 'in:start,confirm'],
+            'order_updates' => ['nullable', 'array'],
+            'order_updates.*.text' => ['nullable', 'string', 'max:300'],
             ...StoreTracking::rules(),
         ], ['slug.regex' => __('الرابط حروف إنجليزية صغيرة وأرقام وشرطة فقط.')], StoreTracking::attributes());
         $data += ['is_active' => $request->boolean('is_active'), 'pickup' => $request->boolean('pickup'), 'delivery' => $request->boolean('delivery'), 'own_delivery' => $request->boolean('own_delivery', true), 'require_login' => $request->boolean('require_login'),
@@ -520,6 +523,12 @@ class OnlineOrderController extends Controller
             'customer_cancel_items' => $request->boolean('customer_cancel_items', true), 'customer_cancel_order' => $request->boolean('customer_cancel_order', true), 'customer_notes' => $request->boolean('customer_notes', true)];
         $data['login_at'] = $request->input('login_at') === 'confirm' ? 'confirm' : 'start'; // وقت التحقق من جوال العميل (TAS-3778)
         $data['tracking'] = StoreTracking::clean($data['tracking'] ?? null); // أكواد التتبع (TAS-3778)
+        // رسائل حالة الطلب للعميل (TAS-3280): تُحفظ حين ترسلها النافذة فقط
+        if ($request->has('order_updates')) {
+            $data['order_updates'] = OrderUpdates::clean((array) $request->input('order_updates'));
+        } else {
+            unset($data['order_updates']);
+        }
         // حالة المتجر (TAS-2920): مفتوح أو مغلق مؤقتًا أو صيانة، و«يستقبل طلبات» القديم = مفتوح أو مغلق
         $data = array_merge($data, OnlineStore::stateFields($data['state'] ?? ($data['is_active'] ? 'open' : 'closed')));
         unset($data['state']);

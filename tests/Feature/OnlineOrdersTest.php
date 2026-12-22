@@ -139,6 +139,38 @@ class OnlineOrdersTest extends TestCase
         $this->assertStringContainsString('aria-label="طلب واحد بانتظار الإجراء"', $this->actingAs($this->owner)->get(route('dashboard'))->getContent());
     }
 
+    /** TAS-3280: رسائل حالة الطلب للعميل تُرسل للحالة المفعّلة فقط، بنص التاجر ومتغيراته */
+    public function test_order_status_messages_follow_the_store_settings(): void
+    {
+        \App\Services\MessageCredits::move($this->owner->establishment, 'grant', 5);
+        $sent = fn () => \App\Models\MessageLog::where(['establishment_id' => $this->owner->establishment_id, 'kind' => 'order_status'])->count();
+
+        // الافتراضي مطفأ: القبول لا يرسل شيئًا
+        $order = OnlineOrder::where('number', $this->order(1)->json('number'))->first();
+        $this->actingAs($this->owner)->post(route('online-orders.action', [$order, 'accept']))->assertRedirect();
+        $this->assertSame(0, $sent());
+
+        // التاجر يفعّل «جاهز للاستلام» بنصه، ويبقى القبول مطفأ
+        $this->actingAs($this->owner)->put(route('online-stores.update', $this->store), $this->store->only(['name', 'slug', 'branch_id', 'location_id', 'stock_source']) + ['pickup' => 1, 'delivery' => 1, 'is_active' => 1,
+            'order_updates' => ['accepted' => ['on' => 0, 'text' => ''], 'ready' => ['on' => 1, 'text' => 'أهلًا {name}، طلبك {number} جاهز في {store} بمبلغ {total}: {url}'], 'out_for_delivery' => ['on' => 1, 'text' => '']]])
+            ->assertSessionHasNoErrors();
+        $conf = \App\Support\OrderUpdates::settings($this->store->fresh());
+        $this->assertTrue($conf['ready']['on']);
+        $this->assertFalse($conf['accepted']['on']);
+        $this->assertSame(__(\App\Support\OrderUpdates::STATUSES['out_for_delivery'][2]), $conf['out_for_delivery']['text']); // الفارغ = النص الافتراضي
+
+        $this->actingAs($this->owner)->post(route('online-orders.action', [$order, 'ready']))->assertRedirect();
+        $this->assertSame('ready', $order->fresh()->status);
+        $this->assertSame(1, $sent());
+        $text = \App\Support\OrderUpdates::render($order->fresh(), $conf['ready']['text']);
+        $this->assertStringStartsWith('أهلًا سارة، طلبك '.$order->number.' جاهز في متجر التجربة بمبلغ 40.00 ر.س: http', $text);
+        $this->assertStringContainsString($order->public_token, $text);
+
+        // حفظ المتجر من مكان لا يرسل الرسائل لا يمسحها
+        $this->actingAs($this->owner)->put(route('online-stores.update', $this->store), $this->store->only(['name', 'slug', 'branch_id', 'location_id', 'stock_source']) + ['pickup' => 1, 'delivery' => 1, 'is_active' => 1])->assertSessionHasNoErrors();
+        $this->assertTrue(\App\Support\OrderUpdates::settings($this->store->fresh())['ready']['on']);
+    }
+
     public function test_accepting_reserves_stock_and_cancelling_releases_it(): void
     {
         $order = OnlineOrder::where('number', $this->order(4)->json('number'))->first();

@@ -37,6 +37,7 @@ class Outbox
         'appointment_reminder' => ['secondary', 'تذكير بالموعد'],
         'lab_result' => ['basic', 'رابط نتيجة الفحص للمريض'],
         'shipment_status' => ['secondary', 'حالة الشحنة للمستلم'],
+        'order_status' => ['secondary', 'حالة طلب المتجر للعميل'],
         'back_in_stock' => ['secondary', 'تنبيه إتاحة الصنف'],
     ];
 

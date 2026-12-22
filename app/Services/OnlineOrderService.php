@@ -31,6 +31,7 @@ use App\Support\Alerts;
 use App\Support\Countries;
 use App\Support\DocumentNumber;
 use App\Support\Gifting;
+use App\Support\OrderUpdates;
 use App\Support\StockSites;
 use App\Support\Vehicles;
 use App\Wallet\Prepaid;
@@ -415,16 +416,19 @@ class OnlineOrderService
 
     public function accept(OnlineOrder $order, User $user): OnlineOrder
     {
-        return $this->move($order, ['new'], 'accepted', $user, function (OnlineOrder $o) use ($user) {
+        $order = $this->move($order, ['new'], 'accepted', $user, function (OnlineOrder $o) use ($user) {
             $this->assertStock($o->store, $this->orderLines($o), $o->id, $o->location_id);
             $o->accepted_at = now();
             app(RestaurantOrders::class)->fromOnline($o, $user); // فرع مطعم: يصل المطبخ عند القبول
         });
+        OrderUpdates::notify($order, 'accepted'); // رسالة الحالة للعميل إن فعّلها التاجر (TAS-3280)
+
+        return $order;
     }
 
     public function ready(OnlineOrder $order, User $user): OnlineOrder
     {
-        return $this->move($order, ['new', 'accepted'], 'ready', $user, function (OnlineOrder $o) use ($user) {
+        $order = $this->move($order, ['new', 'accepted'], 'ready', $user, function (OnlineOrder $o) use ($user) {
             // التجهيز فعلي: الكمية لازم تكون في موقع الطلب نفسه (لا يكفي مجموع الفروع)
             if ($o->status === 'new' || $o->store->pooledStock()) {
                 $this->assertStock($o->store, $this->orderLines($o), $o->id, $o->location_id, true);
@@ -435,6 +439,9 @@ class OnlineOrderService
             }
             $o->ready_at = now();
         });
+        OrderUpdates::notify($order, 'ready');
+
+        return $order;
     }
 
     public function dispatch(OnlineOrder $order, User $user, ?int $driverId = null): OnlineOrder
@@ -458,6 +465,7 @@ class OnlineOrderService
         if ($driver) {
             $this->notifyDriver($order, $driver, $user);
         }
+        OrderUpdates::notify($order, 'out_for_delivery');
 
         return $order;
     }
@@ -589,7 +597,7 @@ class OnlineOrderService
     private function notifyDriver(OnlineOrder $order, User $driver, User $by): void
     {
         StaffUpdate::send($driver, $by, new StaffUpdate('delivery', 'توصيل جديد '.$order->number,
-            $order->customer_name.($order->zone_name ? ' — '.$order->zone_name : '').' · حصّل '.number_format($order->dueOnDelivery(), 2).' ر.س', 'online_order', $order->id, 'warn'));
+            $order->customer_name.($order->zone_name ? ' — '.$order->zone_name : '').' · حصّل '.number_format($order->dueOnDelivery(), 2).' '.\App\Support\Currency::text($order->store?->establishment?->currency), 'online_order', $order->id, 'warn'));
     }
 
     public function cancel(OnlineOrder $order, string $reason, ?User $user = null, bool $external = false): OnlineOrder
