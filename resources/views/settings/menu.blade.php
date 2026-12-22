@@ -383,7 +383,7 @@
                         @csrf @method('PUT')
                         <label class="flex items-center gap-2 text-sm font-semibold"><input type="hidden" name="on" value="0"><input type="checkbox" name="on" value="1" @checked($ql['on'])> {{ __('شعار المتجر في وسط رموز QR') }}</label>
                         <p class="text-xs text-slate-500">{{ __('يظهر في رمز المنيو والطاولات، ورمز الانضمام لبطاقة الولاء، والرمز الترويجي في الإيصال، ورمز المتجر. ويبقى الرمز مقروءًا لأنه بتصحيح خطأ عالٍ.') }}</p>
-                        <div class="flex flex-wrap gap-2">@foreach (\App\Support\QrLogo::SHAPES as $k => $l)<label class="chip cursor-pointer"><input type="radio" name="shape" value="{{ $k }}" class="sr-only" @checked($ql['shape'] === $k)> {{ __($l) }}</label>@endforeach</div>
+                        <div class="flex flex-wrap gap-2">@foreach (\App\Support\QrLogo::SHAPES as $k => $l)<label class="chip cursor-pointer"><input type="radio" name="shape" value="{{ $k }}" class="sr-only" required @checked($ql['shape'] === $k)> {{ __($l) }}</label>@endforeach</div>
                         <label class="label" for="qrLogoFile">{{ __('شعار خاص بالرمز (اختياري)') }}</label>
                         <input id="qrLogoFile" type="file" name="image" accept="image/png,image/jpeg,image/webp" class="input" data-crop="512x512" data-crop-shape="{{ $ql['shape'] === 'circle' ? 'circle' : 'rounded' }}" data-crop-clear data-crop-contain data-crop-title="{{ __('قص شعار الرمز') }}">
                         <p class="text-xs text-slate-500">{{ $ql['image'] ? __('يُستعمل الشعار المقصوص الذي رفعته.') : __('بلا شعار خاص يُستعمل شعار المنشأة. قصّه هنا ليظهر واضحًا بلا فراغ.') }}</p>
