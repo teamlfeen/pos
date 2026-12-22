@@ -507,7 +507,8 @@ class OnlineOrderController extends Controller
             'delivery_fee' => ['nullable', 'numeric', 'min:0', 'max:1000'],
             'free_delivery_over' => ['nullable', 'numeric', 'min:0'],
             'min_order' => ['nullable', 'numeric', 'min:0'],
-            'prep_minutes' => ['nullable', 'integer', 'min:0', 'max:1440'],
+            // يُطلب صراحة مع الاستلام حين يأتي من النافذة (TAS-3771)، ومن لا يرسله يبقى كما هو
+            'prep_minutes' => ['nullable', Rule::requiredIf(fn () => $request->has('prep_minutes') && $request->boolean('pickup')), 'integer', 'min:0', 'max:1440'],
             'state' => ['nullable', Rule::in(array_keys(OnlineStore::STATES))],
             'login_at' => ['nullable', 'in:start,confirm'],
             ...StoreTracking::rules(),
@@ -538,7 +539,11 @@ class OnlineOrderController extends Controller
         $data['stock_excluded'] = array_values(array_diff(array_map('intval', $data['stock_excluded'] ?? []), [(int) $data['location_id']])) ?: null; // موقع التجهيز لا يُستثنى
         $data['delivery_fee'] = (float) ($data['delivery_fee'] ?? 0);
         $data['min_order'] = (float) ($data['min_order'] ?? 0);
-        $data['prep_minutes'] = (int) ($data['prep_minutes'] ?? 30);
+        if ($request->has('prep_minutes') || ! $store) {
+            $data['prep_minutes'] = isset($data['prep_minutes']) ? (int) $data['prep_minutes'] : null; // بلا افتراضي: لا يُعرض للعميل قبل ضبطه
+        } else {
+            unset($data['prep_minutes']);
+        }
         if (filled($data['phone'] ?? null)) {
             $data['phone'] = OnlineOrderService::phone($data['phone']) ?? $data['phone'];
         }

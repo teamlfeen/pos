@@ -389,7 +389,7 @@ class StoreLook
                     .($store->free_delivery_over !== null && (float) $store->delivery_fee ? ' · '.__('مجاني فوق :amount', ['amount' => $f($store->free_delivery_over)]) : '');
             }
         }
-        if ($a['prep']) {
+        if ($a['prep'] && $store->prep_minutes !== null) {
             $out[] = __('التجهيز خلال :minutes دقيقة تقريبًا', ['minutes' => $store->prep_minutes]);
         }
         if ($a['pay']) {

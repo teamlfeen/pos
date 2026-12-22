@@ -14,7 +14,7 @@
         <span @class(['badge', 'badge-good' => $s->delivery])>{{ $s->delivery ? __('التوصيل متاح') : __('التوصيل غير مفعّل') }}</span>
         <a href="{{ route('online-stores.index') }}" class="btn btn-ghost ms-auto !py-1 text-sm">{{ __('تغييرها من «تعديل» المتجر') }}</a>
     </div>
-    <p class="mt-2 text-sm text-slate-500">{{ __('مدة التجهيز :count دقيقة', ['count' => $s->prep_minutes]) }}@if ((float) $s->min_order) · {{ __('أقل طلب') }} {{ $f($s->min_order) }}@endif @if ($s->delivery && $s->zones->isEmpty()) · {{ __('رسوم التوصيل') }} {{ (float) $s->delivery_fee ? $f($s->delivery_fee) : __('مجاني') }}@endif</p>
+    <p class="mt-2 text-sm text-slate-500">{{ $s->prep_minutes !== null ? __('مدة التجهيز :count دقيقة', ['count' => $s->prep_minutes]) : __('مدة التجهيز غير محددة') }}@if ((float) $s->min_order) · {{ __('أقل طلب') }} {{ $f($s->min_order) }}@endif @if ($s->delivery && $s->zones->isEmpty()) · {{ __('رسوم التوصيل') }} {{ (float) $s->delivery_fee ? $f($s->delivery_fee) : __('مجاني') }}@endif</p>
                 @if ($s->delivery)
                     <div class="mt-4 border-t border-slate-200 pt-3 dark:border-slate-800">
                         <div class="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1"><h4 class="font-semibold">{{ __('مناطق التوصيل') }}</h4><span class="text-xs text-slate-500">{{ $s->zones->isEmpty() ? __('بدون مناطق: رسوم واحدة لكل العناوين') : __('العميل يختار منطقته، والرسوم حسبها') }}</span><button type="button" class="btn btn-ghost ms-auto !py-1 text-sm" onclick="openForm('dlg-zone', {is_active: 1}, '{{ route('online-stores.zones.store', $s) }}', 'POST')">+ {{ __('منطقة') }}</button></div>

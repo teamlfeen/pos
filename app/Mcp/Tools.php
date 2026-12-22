@@ -1377,7 +1377,7 @@ class Tools
             }
         }
         if (array_key_exists('prep_minutes', $d)) {
-            $out['prep_minutes'] = (int) ($d['prep_minutes'] ?? 30);
+            $out['prep_minutes'] = isset($d['prep_minutes']) ? (int) $d['prep_minutes'] : null;
         }
 
         return $out;
@@ -1674,7 +1674,7 @@ class Tools
         return ['id' => $s->public_id, 'url' => $s->url(), 'name' => $s->name, 'slug' => $s->slug, 'tagline' => $s->tagline, 'notice' => $s->notice, 'phone' => $s->phone,
             'is_active' => (bool) $s->is_active, 'require_login' => (bool) $s->require_login, 'pickup' => (bool) $s->pickup, 'delivery' => (bool) $s->delivery,
             'delivery_fee' => (float) $s->delivery_fee, 'free_delivery_over' => $s->free_delivery_over !== null ? (float) $s->free_delivery_over : null, 'min_order' => (float) $s->min_order,
-            'prep_minutes' => (int) $s->prep_minutes, 'branch' => $s->branch?->name, 'location' => $s->location?->name,
+            'prep_minutes' => $s->prep_minutes !== null ? (int) $s->prep_minutes : null, 'branch' => $s->branch?->name, 'location' => $s->location?->name,
             'payments_approval' => $s->payments_status ? __(StoreApproval::STATUSES[$s->payments_status][0] ?? $s->payments_status) : __('يعمل تلقائيًا حين تكتمل البيانات'),
             'editable_keys' => self::SETTINGS_KEYS];
     }

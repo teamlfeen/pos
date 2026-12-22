@@ -25,7 +25,7 @@
         @if (\App\Models\StoreSubscriber::whereIn('online_store_id', $stores->pluck('id'))->exists() || $stores->contains(fn ($s) => $s->designed()['popups']))
             <a href="{{ route('online-stores.subscribers') }}" class="btn btn-ghost" data-subscribers-link>{{ __('مشتركو العروض') }}</a>
         @endif
-        <button type="button" class="btn btn-primary" onclick="openForm('dlg-store', {state: 'open', pickup: 1, require_login: 1, customer_cancel_items: 1, customer_cancel_order: 1, customer_notes: 1, prep_minutes: 30, stock_source: 'location', reserve_on: 'order', stock_included: {{ json_encode($sellLocs) }}})">+ {{ __('متجر') }}</button>
+        <button type="button" class="btn btn-primary" onclick="openForm('dlg-store', {state: 'open', pickup: 1, require_login: 1, customer_cancel_items: 1, customer_cancel_order: 1, customer_notes: 1, stock_source: 'location', reserve_on: 'order', stock_included: {{ json_encode($sellLocs) }}})">+ {{ __('متجر') }}</button>
     </x-slot:actions>
 
     @if ($errors->any())<div class="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">{{ $errors->first() }}</div>@endif
@@ -69,7 +69,7 @@
                             <h3 class="text-lg font-bold leading-6">{{ $s->name }}</h3>
                             <span class="{{ $s->is_active ? 'badge badge-good' : 'badge' }} whitespace-nowrap" data-state-badge="{{ $s->state() }}">{{ ['open' => __('يستقبل طلبات'), 'closed' => __('مغلق مؤقتًا'), 'maintenance' => __('صيانة')][$s->state()] }}</span>
                         </div>
-                        <p class="text-sm text-slate-500">{{ $s->branch->name }} · {{ __('التجهيز من :location', ['location' => $s->location->name]) }} · {{ __(':count دقيقة تجهيز', ['count' => $s->prep_minutes]) }}</p>
+                        <p class="text-sm text-slate-500">{{ $s->branch->name }} · {{ __('التجهيز من :location', ['location' => $s->location->name]) }} · {{ $s->prep_minutes !== null ? __(':count دقيقة تجهيز', ['count' => $s->prep_minutes]) : __('مدة التجهيز غير محددة') }}</p>
                         <p class="text-xs text-slate-500">{{ __('المخزون:') }} {{ __(\App\Models\OnlineStore::STOCK_SOURCES[$s->stock_source] ?? '') }} · {{ __('الحجز:') }} {{ __(\App\Models\OnlineStore::RESERVE_ON[$s->reserveOn()]) }}</p>
                         @if ($elsewhere = $s->stockElsewhereCount())
                             {{-- TAS-3771: أصناف تظهر «نفدت الكمية» ورصيدها في مواقع أخرى، فلا يظن التاجر أن المتجر لا يقرأ المخزون --}}
@@ -179,7 +179,7 @@
         <div><label class="label" for="st-fee">{{ __('رسوم التوصيل') }}</label><input id="st-fee" name="delivery_fee" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="0"></div>
         <div><label class="label" for="st-free">{{ __('توصيل مجاني فوق') }}</label><input id="st-free" name="free_delivery_over" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="{{ __('بدون') }}"></div>
         <div><label class="label" for="st-min">{{ __('أقل قيمة للطلب') }}</label><input id="st-min" name="min_order" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="0"></div>
-        <div><label class="label" for="st-prep">{{ __('مدة التجهيز (دقيقة)') }}</label><input id="st-prep" name="prep_minutes" type="number" min="0" max="1440" class="input" dir="ltr"></div>
+        <div><label class="label" for="st-prep">{{ __('مدة التجهيز (دقيقة)') }}</label><input id="st-prep" name="prep_minutes" type="number" min="0" max="1440" class="input" dir="ltr"><p class="mt-1 text-xs text-slate-500">{{ __('يظهر للعميل في صفحة المنتج وإتمام الطلب. مطلوب مع الاستلام من الفرع، ولا يظهر شيء قبل ضبطه.') }}</p></div>
         <p class="text-xs text-slate-500 sm:col-span-2">{{ __('الأسعار والعروض الترويجية هي أسعار الفرع نفسها (شاملة الضريبة). رسوم التوصيل تدخل الفاتورة كخدمة «رسوم التوصيل».') }}</p>
         <div class="fd-sec">{{ __('سياسة تعديل الطلب') }}</div>
         <p class="-mt-2 text-xs text-slate-500 sm:col-span-2">{{ __('ما يستطيعه العميل في صفحة طلبه قبل أن يبدأ الفرع التجهيز.') }}</p>
