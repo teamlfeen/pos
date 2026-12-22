@@ -897,7 +897,10 @@
         <dialog id="dlg-cats" class="m-auto w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl backdrop:bg-black/50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="cats-title">
             <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
                 <h3 id="cats-title" class="text-lg font-bold">{{ __('التصنيفات') }}</h3>
-                <div class="flex items-center gap-2"><button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-cats').close(); openCategory({sort: {{ (int) $categories->max('sort') + 1 }}})">+ {{ __('تصنيف') }}</button><button type="button" class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
+                <div class="flex items-center gap-2">
+                    {{-- التصنيفات الجاهزة التي لم يُضف إليها شيء (TAS-3771): تُحذف معًا، والمتجر لا يعرضها أصلًا --}}
+                    @if ($unusedCategories)<form method="POST" action="{{ route('categories.destroy-unused') }}" onsubmit="return confirm(@js(__('حذف :n من التصنيفات غير المستخدمة (بلا أصناف ولا تصنيفات فرعية مستخدمة)؟', ['n' => count($unusedCategories)])))">@csrf @method('DELETE')<button class="btn btn-ghost text-rose-600" data-delete-unused>{{ __('حذف غير المستخدمة (:n)', ['n' => count($unusedCategories)]) }}</button></form>@endif
+                    <button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-cats').close(); openCategory({sort: {{ (int) $categories->max('sort') + 1 }}})">+ {{ __('تصنيف') }}</button><button type="button" class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
             </div>
             <ul class="max-h-[65vh] overflow-y-auto py-1" role="tree">
                 @forelse ($categories as $c)

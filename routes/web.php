@@ -1093,6 +1093,7 @@ Route::middleware('auth')->group(function () {
     Route::delete('/products/{product}/variants/images/{file}', [ProductVariantController::class, 'removeImage'])->where('file', '[0-9]+-[a-z0-9]{10}\.webp')->name('products.variants.images.destroy');
     Route::post('/categories', [ProductController::class, 'storeCategory'])->name('categories.store');
     Route::put('/categories/{category}', [ProductController::class, 'updateCategory'])->name('categories.update');
+    Route::delete('/categories/unused', [ProductController::class, 'destroyUnusedCategories'])->name('categories.destroy-unused');
     Route::delete('/categories/{category}', [ProductController::class, 'destroyCategory'])->name('categories.destroy');
 
     // الأعمدة المخفية في جداول القوائم (لكل مستخدم)

@@ -164,6 +164,7 @@ class ProductController extends Controller
             'branches' => Branch::where('establishment_id', $est->id)->orderBy('code')->get(['id', 'public_id', 'code', 'name']),
             'locations' => Location::with('branch')->whereIn('branch_id', $request->user()->branchIds())->orderBy('branch_id')->get(),
             'categories' => CategoryTree::flat($est->id, Category::where('establishment_id', $est->id)->withCount('products')->orderBy('sort')->orderBy('name')->get()),
+            'unusedCategories' => self::unusedCategoryIds($est->id), // زر «حذف غير المستخدمة» (TAS-3771)
             'brands' => Brand::where('establishment_id', $est->id)->withCount('products')->orderBy('name')->get(),
             'taxRates' => TaxRate::where('establishment_id', $est->id)->where('is_active', true)->orderByDesc('is_default')->orderBy('category')->get(),
             'search' => $search,
@@ -399,6 +400,45 @@ class ProductController extends Controller
         $category->delete();
 
         return back()->with('status', __('حُذف التصنيف «:name».', ['name' => $category->name]));
+    }
+
+    /**
+     * التصنيفات غير المستخدمة (TAS-3771): لا أصناف فيها ولا في فروعها (أساسيًا أو إضافيًا) ولا قواعد أسعار،
+     * كالتصنيفات الجاهزة من الإعداد الأولي التي لم يُضف إليها شيء
+     */
+    public static function unusedCategoryIds(int $estId): array
+    {
+        $cats = Category::where('establishment_id', $estId)->pluck('parent_id', 'id');
+        $used = collect([
+            ...Product::withTemplates()->where('establishment_id', $estId)->whereNotNull('category_id')->distinct()->pluck('category_id')->all(),
+            ...DB::table('category_product')->whereIn('category_id', $cats->keys())->distinct()->pluck('category_id')->all(),
+            ...DB::table('price_list_items')->whereIn('category_id', $cats->keys())->distinct()->pluck('category_id')->all(),
+        ])->map(fn ($id) => (int) $id)->unique();
+        // المستخدم يحمي آباءه أيضًا
+        $keep = [];
+        foreach ($used as $id) {
+            for ($i = 0; $id && ! isset($keep[$id]) && $i < 50; $i++) {
+                $keep[$id] = true;
+                $id = (int) ($cats[$id] ?? 0);
+            }
+        }
+
+        return $cats->keys()->map(fn ($id) => (int) $id)->reject(fn ($id) => isset($keep[$id]))->values()->all();
+    }
+
+    public function destroyUnusedCategories(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->can('stock'), 403);
+        $ids = self::unusedCategoryIds($request->user()->establishment_id);
+        // الأبناء قبل الآباء (المفتاح الأجنبي للأب)
+        $rows = Category::whereIn('id', $ids ?: [0])->get(['id', 'parent_id']);
+        while ($rows->isNotEmpty()) {
+            $leaves = $rows->reject(fn ($c) => $rows->contains('parent_id', $c->id));
+            Category::whereIn('id', $leaves->pluck('id'))->get()->each->delete();
+            $rows = $rows->diff($leaves);
+        }
+
+        return back()->with('status', trans_choice('{0} لا توجد تصنيفات غير مستخدمة.|{1} حُذف تصنيف واحد غير مستخدم.|{2} حُذف تصنيفان غير مستخدمين.|[3,10] حُذفت :count تصنيفات غير مستخدمة.|[11,*] حُذف :count تصنيفًا غير مستخدم.', count($ids)));
     }
 
     /** صورة التصنيف (عامة: نقطة البيع والمتجر والتطبيق)، والاسم فيه رمز عشوائي فتُخزَّن سنة */
