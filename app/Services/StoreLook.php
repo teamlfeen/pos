@@ -207,6 +207,42 @@ class StoreLook
         ];
     }
 
+    /** الشاشة الافتتاحية (TAS-3838): مقاس الشعار، ومدة الظهور بالثواني، ومتى تتكرر للزائر */
+    public const SPLASH_SIZES = ['sm' => 'صغير', 'md' => 'متوسط', 'lg' => 'كبير'];
+
+    public const SPLASH_PX = ['sm' => 120, 'md' => 180, 'lg' => 260];
+
+    public const SPLASH_SECONDS = [1, 2, 3, 4, 5];
+
+    public const SPLASH_EVERY = ['visit' => 'في كل زيارة', 'day' => 'مرة في اليوم'];
+
+    /**
+     * الشاشة الافتتاحية (TAS-3838): تغطي المتجر عند فتحه بلون الهوية وشعارها، ثم تختفي وحدها أو بزر «تخطي».
+     * مشتركة بين الأجهزة. بلا لون = لون المتجر، وبلا صورة = شعار المتجر
+     */
+    public static function splash(array $s): array
+    {
+        $sec = (int) ($s['seconds'] ?? 2);
+
+        return [
+            'on' => (bool) ($s['on'] ?? false),
+            'image' => is_string($s['image'] ?? null) && $s['image'] !== '' ? $s['image'] : null,
+            'bg' => self::color($s['bg'] ?? null),
+            'text' => self::text($s, 'text', 60), 'text_en' => self::text($s, 'text_en', 60),
+            'size' => self::pick($s, 'size', self::SPLASH_SIZES, 'md'),
+            'seconds' => in_array($sec, self::SPLASH_SECONDS, true) ? $sec : 2,
+            'every' => self::pick($s, 'every', self::SPLASH_EVERY, 'visit'),
+            'skip' => (bool) ($s['skip'] ?? true),
+        ];
+    }
+
+    /** خلفية الشاشة الافتتاحية: لونها المخصص، وإلا لون الهوية من محرر المتجر، وإلا لون المتجر الأساسي */
+    public static function splashColor(array $design, ?\App\Models\Establishment $est): string
+    {
+        return $design['splash']['bg'] ?? self::color($design['brand']['primary'] ?? null)
+            ?? self::color(CustomTheme::settingsFor($est, 'store')['light']['primary'] ?? null) ?? CustomTheme::DEFAULTS['light']['primary'];
+    }
+
     public static function perks(array $p): array
     {
         $auto = (array) ($p['auto'] ?? []);

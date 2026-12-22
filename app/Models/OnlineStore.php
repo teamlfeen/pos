@@ -838,6 +838,7 @@ class OnlineStore extends Model
             // الواجهة الرئيسية وعبارات الخدمات والرأس والخلفية والخطوط (TAS-2923)
             'intro' => StoreLook::intro((array) ($d['intro'] ?? [])),
             'perks' => StoreLook::perks((array) ($d['perks'] ?? [])),
+            'splash' => StoreLook::splash((array) ($d['splash'] ?? [])), // الشاشة الافتتاحية (TAS-3838)، مشتركة بين الأجهزة
             'steps' => StoreLook::steps((array) ($d['steps'] ?? [])), // «كيف نعمل؟» (TAS-3301)، مشترك بين الأجهزة
             'header' => StoreLook::header((array) ($d['header'] ?? [])),
             'style' => StoreLook::style((array) ($d['style'] ?? [])),

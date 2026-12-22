@@ -23534,5 +23534,20 @@
     "الوصف (اختياري)": "Description (optional)",
     "بطاقة الاستلام، وتحتها نقاط الاستلام": "Pickup card, with the pickup points under it",
     "من نقطة الاستلام التي تختارها": "From the pickup point you choose",
-    "أيقونة المتجر، وشعار كل نقطة استلام يظهر في قائمة النقاط تحتها": "Store icon; each pickup point's logo shows in the points list under it"
+    "أيقونة المتجر، وشعار كل نقطة استلام يظهر في قائمة النقاط تحتها": "Store icon; each pickup point's logo shows in the points list under it",
+    "الشاشة الافتتاحية": "Splash screen",
+    "تظهر عند فتح المتجر": "Show when the store opens",
+    "شاشة كاملة بلون هويتك وشعارك تظهر للزائر عند فتح المتجر، ثم تختفي وحدها بعد المدة التي تختارها. وإعدادها واحد للجوال وسطح المكتب.": "A full screen in your brand color and logo that visitors see when they open the store, then it disappears by itself after the time you choose. The same setting applies to phones and desktops.",
+    "تخطي": "Skip",
+    "شاهدها في المتجر": "See it in the store",
+    "صورة خاصة": "Custom image",
+    "بلا صورة خاصة يظهر شعار المتجر. الأنسب صورة PNG بخلفية شفافة.": "Without a custom image, the store logo is shown. A PNG with a transparent background works best.",
+    "مقاس الشعار": "Logo size",
+    "عبارة تحت الشعار": "Line under the logo",
+    "مدة الظهور": "Duration",
+    "تظهر للزائر": "Show to visitors",
+    "مرة في اليوم": "Once a day",
+    "زر «تخطي»": "“Skip” button",
+    "ثانية واحدة": "1 second",
+    "ثانيتان": "2 seconds"
 }

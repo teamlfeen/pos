@@ -735,6 +735,8 @@ class OnlineOrderController extends Controller
             // الواجهة الرئيسية وعبارات الخدمات والرأس (لكل جهاز) والخلفية والخطوط (مشتركة) (TAS-2923)
             'intro' => $request->has('intro_form') ? $this->introFrom($request, $store, $data['intro'] ?? []) : ($store->design['intro'] ?? null),
             'perks' => $request->has('perks_form') ? $this->perksFrom($data['perks'] ?? []) : ($store->design['perks'] ?? null),
+            // الشاشة الافتتاحية (TAS-3838)
+            'splash' => $request->has('splash_form') ? $this->splashFrom($request, $store, $data['splash'] ?? []) : ($store->design['splash'] ?? null),
             'steps' => $request->has('steps_form') ? StoreLook::steps($data['steps'] ?? []) : ($store->design['steps'] ?? null),
             'header' => $request->has('header_form') ? StoreLook::header(self::colorsFrom($data['header'] ?? [], ['bg', 'fg', 'bg_dark', 'fg_dark']) + ['name' => $request->boolean('header.name'), 'search' => $request->boolean('header.search')]) : ($store->design['header'] ?? null),
             'style' => $request->has('style_form') ? StoreLook::style(['font_file' => $this->fontFrom($request, $store)] + self::colorsFrom($data['style'] ?? [], ['bg', 'bg_dark'])) : ($store->design['style'] ?? null),
@@ -774,6 +776,7 @@ class OnlineOrderController extends Controller
             $after['devices'][$device] = array_intersect_key($design, array_flip($this->deviceKeys($device)));
             // خطوات «كيف نعمل؟» مشتركة بين الأجهزة وإن عُدّلت من صفحة جهاز (TAS-3301)
             $after['steps'] = $design['steps'];
+            $after['splash'] = $design['splash']; // والشاشة الافتتاحية كذلك (TAS-3838)
         } else {
             $after = $design + (isset($before['devices']) ? ['devices' => $before['devices']] : []);
         }
@@ -874,6 +877,14 @@ class OnlineOrderController extends Controller
             'intro.height' => $in(StoreLook::INTRO_HEIGHTS), 'intro.title_size' => $in(StoreLook::INTRO_TITLE_SIZES),
             'intro.overlay' => ['nullable', Rule::in(StoreLook::INTRO_OVERLAYS)],
             ...$this->colorRules('intro', ['bg', 'fg']),
+            'splash' => ['nullable', 'array'],
+            'splash.on' => ['nullable', 'boolean'], 'splash.skip' => ['nullable', 'boolean'],
+            'splash.file' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
+            'splash.remove_image' => ['nullable', 'boolean'],
+            'splash.text' => ['nullable', 'string', 'max:60'], 'splash.text_en' => ['nullable', 'string', 'max:60'],
+            'splash.size' => $in(StoreLook::SPLASH_SIZES), 'splash.every' => $in(StoreLook::SPLASH_EVERY),
+            'splash.seconds' => ['nullable', Rule::in(StoreLook::SPLASH_SECONDS)],
+            ...$this->colorRules('splash', ['bg']),
             'perks' => ['nullable', 'array'],
             'perks.on' => ['nullable', 'boolean'],
             'perks.auto' => ['nullable', 'array'],
@@ -933,6 +944,19 @@ class OnlineOrderController extends Controller
         unset($i['file'], $i['remove_image']);
 
         return StoreLook::intro($i);
+    }
+
+    private function splashFrom(Request $request, OnlineStore $store, array $s): array
+    {
+        $old = $store->designed()['splash']['image'];
+        $file = $request->file('splash.file');
+        $s = self::colorsFrom($s, ['bg']);
+        $s['image'] = $file ? ProductImage::storeBanner($store->establishment_id, $file) : (empty($s['remove_image']) ? $old : null);
+        $s['on'] = ! empty($s['on']);
+        $s['skip'] = ! empty($s['skip']);
+        unset($s['file'], $s['remove_image']);
+
+        return StoreLook::splash($s);
     }
 
     private function perksFrom(array $p): array

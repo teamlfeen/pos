@@ -131,6 +131,7 @@
                 </ol>
             </section>
 
+            @include('online-store-design-splash')
             @include('online-store-design-intro')
             @include('online-store-design-hero')
             @include('online-store-design-steps')
