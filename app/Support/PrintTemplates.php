@@ -333,7 +333,8 @@ class PrintTemplates
             'closing' => mb_substr(trim((string) ($o['closing'] ?? '')), 0, 300) ?: null,
             'note' => mb_substr(trim((string) ($o['note'] ?? '')), 0, 500) ?: null,
             'order' => self::order($o['order'] ?? [], $format),
-            'hide' => self::hidden($o['hide'] ?? [], $format),
+            // رمز عرض الفاتورة مخفي افتراضيًا لغير المسجل في الضريبة (يضيفه من القالب)، ورمز الهيئة يُطبع للضريبية دائمًا (shows)
+            'hide' => self::hidden($o['hide'] ?? ['qr'], $format),
             'header' => isset(self::HEADERS[$o['header'] ?? '']) ? $o['header'] : array_key_first(self::HEADERS),
             'swap' => $format === 'a4' ? array_values(array_intersect(self::SWAPPABLE, is_string($o['swap'] ?? null) ? explode(',', $o['swap']) : (array) ($o['swap'] ?? []))) : [],
         ] + self::banner($o, $format) + ($format === 'a4' ? Letterhead::options($o) : []);
@@ -379,7 +380,7 @@ class PrintTemplates
 
         return match ($tpl['promo_target'] ?? 'none') {
             'loyalty' => ($reg = $invoice->cashRegister ?? CashRegister::whereIn('branch_id', Branch::where('establishment_id', $est?->id)->select('id'))->where('is_active', true)->orderBy('id')->first())
-                ? CustomerJoinController::url($reg) : null,
+                ? CustomerJoinController::shortUrl($reg) : null,
             'store' => ($store = OnlineStore::where('establishment_id', $est?->id)->where('is_active', true)->orderBy('id')->first()) ? $store->url() : null,
             'menu' => ($branch = $invoice->branch?->exists ? $invoice->branch : Branch::where('establishment_id', $est?->id)->where('is_active', true)->orderBy('id')->first()) ? $branch->menuUrl() : null,
             'url' => $tpl['promo_url'] ?? null,

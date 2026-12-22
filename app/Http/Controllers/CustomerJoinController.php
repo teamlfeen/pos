@@ -23,6 +23,19 @@ class CustomerJoinController extends Controller
         return \App\Support\StoreDomain::signedRoute('join', ['register' => $register->public_id], $register->branch?->establishment);
     }
 
+    /** رابط قصير للإيصال الحراري (/j/<public_id>): الرابط الموقّع يملأ الرمز فتصغر مربعاته ولا يُقرأ من الورق، فيُطبع هذا ويحوّل إليه */
+    public static function shortUrl(CashRegister $register): string
+    {
+        return \App\Support\StoreDomain::route('join.short', ['register' => $register->public_id], true, $register->branch?->establishment);
+    }
+
+    public function short(string $register): RedirectResponse
+    {
+        $reg = CashRegister::with('branch.establishment')->where('is_active', true)->where('public_id', $register)->firstOrFail();
+
+        return redirect()->to(self::url($reg));
+    }
+
     private function register(string $id): CashRegister
     {
         return CashRegister::with('branch.establishment')->where('is_active', true)->where(ctype_digit($id) ? 'id' : 'public_id', $id)->firstOrFail(); // الرقم: روابط موقّعة قديمة

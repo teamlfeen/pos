@@ -46,6 +46,9 @@ class Barcode
     public static function qrBrandedSvg(string $text, int $size, ?\App\Models\Establishment $est, bool $mono = false): string
     {
         $svg = self::qrSvg($text, $size, true);
+        if ($mono) { // الإيصال الحراري: حواف حادة بلا تنعيم، فلا تُطبع حدود المربعات رمادية متداخلة
+            $svg = preg_replace('/<svg\b/', '<svg shape-rendering="crispEdges"', $svg, 1);
+        }
         $png = QrLogo::png($est, $mono);
 
         return $png ? QrLogo::embed($svg, $png, $size) : $svg;

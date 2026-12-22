@@ -681,6 +681,7 @@ Route::middleware('throttle:60,1')->group(function () {
     Route::get('/d/{token}', [CustomerScreenController::class, 'pair'])->where('token', '[A-Za-z0-9]{40}')->name('screens.pair');
     // تسجيل العميل نفسه من رمز QR على شاشة العميل (رابط موقّع لكل صندوق)
     Route::get('/join/{register}', [CustomerJoinController::class, 'show'])->whereAlphaNumeric('register')->middleware('signed')->name('join');
+    Route::get('/j/{register}', [CustomerJoinController::class, 'short'])->whereAlphaNumeric('register')->name('join.short');
     Route::post('/join/{register}', [CustomerJoinController::class, 'store'])->whereAlphaNumeric('register')->middleware(['signed', 'throttle:6,1,join'])->name('join.store');
     // بطاقات المحفظة: صفحة بطاقة العميل، وApple Wallet (‎.pkpass)، وGoogle Wallet، وشعار البطاقة
     Route::prefix('w/{serial}')->where(['serial' => '[A-Za-z0-9]{32}'])->controller(WalletController::class)->name('wallet.')->group(function () {

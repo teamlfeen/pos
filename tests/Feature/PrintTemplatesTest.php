@@ -203,8 +203,17 @@ class PrintTemplatesTest extends TestCase
         // بطاقة الولاء: صفحة تسجيل العميل لصندوق الفاتورة، بالنص الافتراضي
         $this->put(route('print-templates.standard', '80'), ['promo_target' => 'loyalty'])->assertSessionHasNoErrors();
         $tpl = PrintTemplates::standard($est->fresh(), '80');
-        $this->assertSame(\App\Http\Controllers\CustomerJoinController::url($invoice->cashRegister), PrintTemplates::promoUrl($tpl, $invoice));
+        // رابط قصير بلا توقيع في الرمز (أقل كثافة فيُقرأ من الورق الحراري)، يحوّل إلى صفحة التسجيل الموقّعة
+        $short = PrintTemplates::promoUrl($tpl, $invoice);
+        $this->assertSame(\App\Http\Controllers\CustomerJoinController::shortUrl($invoice->cashRegister), $short);
+        $this->assertStringNotContainsString('signature', $short);
+        $this->assertLessThan(70, strlen($short));
+        $this->get($short)->assertRedirect(\App\Http\Controllers\CustomerJoinController::url($invoice->cashRegister));
+        $this->get(route('join.short', 'nosuchregister000000'))->assertNotFound();
         $html = $print();
+        $this->assertMatchesRegularExpression('/data-promo.*?base64,([^"]+)/s', $html);
+        preg_match('/data-promo.*?base64,([^"]+)/s', $html, $m);
+        $this->assertStringContainsString('shape-rendering="crispEdges"', base64_decode($m[1]), 'حواف حادة بلا رمادي على الورق الحراري');
         $this->assertStringContainsString('data-promo', $html);
         $this->assertStringContainsString('امسح الرمز وانضم لبطاقة الولاء', $html);
 
@@ -241,6 +250,9 @@ class PrintTemplatesTest extends TestCase
         $this->assertEqualsWithDelta(0, (float) $invoice->vat, 0.001);
         $qr = 'alt="QR"';
         $print = fn () => $this->get(route('invoices.print', [$invoice->fresh(), 'format' => 'thermal', 'width' => 80]))->assertOk()->getContent();
+        // الافتراضي بلا رمز عرض الفاتورة (طلب حسن 22/12)، ويضيفه التاجر من القالب
+        $this->assertStringNotContainsString($qr, $print());
+        $this->put(route('print-templates.standard', '80'), ['layout' => 1, 'show' => ['shop', 'title', 'meta', 'items', 'totals', 'payments', 'qr', 'closing']])->assertSessionHasNoErrors();
         $this->assertStringContainsString('امسح الرمز لعرض الفاتورة', $print());
 
         // صفحة القوالب: «الفاتورة» لا «الفاتورة الضريبية»، والرمز اختياري
