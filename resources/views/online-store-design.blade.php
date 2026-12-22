@@ -49,6 +49,8 @@
                 @csrf @method('PUT')<input type="hidden" name="device" value="{{ $device }}"><input type="hidden" name="action" value="copy">
                 <button class="btn btn-ghost !py-1.5 text-sm">{{ $device === 'mobile' ? __('انسخ من سطح المكتب') : __('انسخ من الجوال') }}</button>
             </form>
+            {{-- المعاينة على الشاشات التي لا تتسع لها بجانب الإعدادات (TAS-3771): نافذة بالمعاينة نفسها --}}
+            <button type="button" class="btn btn-ghost !py-1.5 text-sm 2xl:hidden" data-preview-open>{{ __('معاينة') }}</button>
             @if ($own)
                 <form method="post" action="{{ route('online-stores.design.device', $store) }}" data-confirm="{{ __('ستُحذف إعدادات :device الخاصة ويعود إلى الإعدادات المشتركة. هل تريد المتابعة؟', ['device' => __(\App\Models\OnlineStore::DESIGN_DEVICES[$device])]) }}">
                     @csrf @method('PUT')<input type="hidden" name="device" value="{{ $device }}"><input type="hidden" name="action" value="reset">
@@ -200,7 +202,17 @@
                 </span>
             </div>
             <p class="mt-1 text-xs text-slate-500">{{ __('تعرض آخر ما حُفظ، وتتحدّث بعد كل حفظ.') }}</p>
-            @php [$pw, $ph] = $device === 'mobile' ? [390, 780] : [1280, 800]; @endphp
+            {{-- عرض الشاشة الحقيقي (TAS-3771): ما يتغير بين 1280 و1920 (مثل البنر بعرض الشاشة) أو بين جوال صغير وكبير يظهر كما هو --}}
+            @php
+                $screens = $device === 'mobile' ? [[360, 740], [390, 844], [430, 932]] : [[1280, 800], [1440, 900], [1920, 1080]];
+                [$pw, $ph] = $screens[$device === 'mobile' ? 1 : 0];
+            @endphp
+            <div class="mt-2 flex flex-wrap items-center gap-1 text-xs" role="group" aria-label="{{ __('عرض الشاشة') }}" data-preview-sizes="{{ $device }}">
+                @foreach ($screens as [$w, $h])
+                    <button type="button" class="rounded-full border border-slate-200 px-2.5 py-1 tabular-nums aria-pressed:border-slate-900 aria-pressed:bg-slate-900 aria-pressed:text-white dark:border-slate-700 dark:aria-pressed:border-white dark:aria-pressed:bg-white dark:aria-pressed:text-slate-900" data-preview-size="{{ $w }}x{{ $h }}" aria-pressed="{{ $w === $pw ? 'true' : 'false' }}" dir="ltr">{{ $w }}px</button>
+                @endforeach
+                <button type="button" class="ms-auto rounded-full border border-slate-200 px-2.5 py-1 2xl:hidden dark:border-slate-700" data-preview-close>{{ __('إغلاق') }}</button>
+            </div>
             <div class="mx-auto mt-3 overflow-hidden {{ $device === 'mobile' ? 'rounded-[2rem] border-[6px] border-slate-900 dark:border-slate-700' : 'rounded-lg border border-slate-200 dark:border-slate-700' }}" data-preview-box style="aspect-ratio: {{ $pw }} / {{ $ph }}">
                 <iframe src="{{ $previewUrl }}" title="{{ __('معاينة') }}" loading="lazy" class="origin-top-left bg-white rtl:origin-top-right" style="width: {{ $pw }}px; height: {{ $ph }}px" data-preview-frame tabindex="-1"></iframe>
             </div>
@@ -253,6 +265,31 @@
             const fit = () => frame.style.transform = `scale(${box.clientWidth / frame.offsetWidth})`;
             new ResizeObserver(fit).observe(box); fit();
             document.querySelector('[data-preview-reload]').addEventListener('click', () => frame.src = frame.src);
+            // عرض الشاشة (TAS-3771): يُحفظ اختياره لكل جهاز
+            const sizes = document.querySelector('[data-preview-sizes]'), key = 'designPreview.' + sizes.dataset.previewSizes;
+            const setSize = (v) => {
+                const btn = sizes.querySelector(`[data-preview-size="${v}"]`); if (!btn) return;
+                const [w, h] = v.split('x').map(Number);
+                Object.assign(frame.style, { width: w + 'px', height: h + 'px' }); box.style.aspectRatio = `${w} / ${h}`;
+                sizes.querySelectorAll('[data-preview-size]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+                localStorage.setItem(key, v); fit();
+            };
+            sizes.addEventListener('click', e => { const b = e.target.closest('[data-preview-size]'); if (b) setSize(b.dataset.previewSize); });
+            if (localStorage.getItem(key)) setSize(localStorage.getItem(key));
+            // الشاشات الأصغر: المعاينة في نافذة فوق الإعدادات، وتعود إلى مكانها عند الإغلاق
+            const aside = frame.closest('aside'), home = aside.parentNode, next = aside.nextSibling;
+            let dlg;
+            document.querySelector('[data-preview-open]')?.addEventListener('click', () => {
+                if (!dlg) {
+                    dlg = Object.assign(document.createElement('dialog'), { className: 'm-auto w-[min(56rem,calc(100%-1.5rem))] max-h-[92vh] overflow-y-auto rounded-2xl bg-transparent p-0 backdrop:bg-black/50' });
+                    dlg.setAttribute('aria-label', aside.querySelector('h2').textContent);
+                    dlg.addEventListener('close', () => { aside.classList.add('hidden'); home.insertBefore(aside, next); });
+                    document.body.append(dlg);
+                }
+                dlg.append(aside); aside.classList.remove('hidden'); dlg.showModal(); fit();
+                if (frame.getAttribute('loading') === 'lazy') { frame.removeAttribute('loading'); frame.src = frame.src; }
+            });
+            aside.querySelector('[data-preview-close]').addEventListener('click', () => dlg?.close());
         }
         // الألوان الاختيارية (TAS-2923): «مخصص» يُظهر منتقي اللون، وبدونه يتبع الألوان التلقائية
         document.addEventListener('change', e => {
