@@ -41,7 +41,8 @@ class StoreStockElsewhereTest extends TestCase
         $this->assertSame($base, $store->fresh()->stockElsewhereCount());
 
         $this->actingAs($owner)->get(route('online-stores.index'))->assertOk()
-            ->assertSee('data-stock-elsewhere="'.$base.'"', false)->assertSee('ورصيدها في مواقع أخرى')->assertSee(route('transfers.index'), false);
+            ->assertSee('data-stock-elsewhere="'.$base.'"', false)->assertSee(match ($base) { 1 => 'ورصيده في موقع آخر', 2 => 'ورصيدهما في مواقع أخرى', default => 'ورصيدها في مواقع أخرى' })
+            ->assertSee(route('transfers.index'), false); // صيغة العدد تتبع عدد الأصناف في بيانات التجربة
 
         // بعد نقل الكمية إلى موقع التجهيز يقل العدد، وبمصدر «كل مواقع الفرع» يختفي التنبيه
         DB::table('stock_levels')->insert(['product_id' => $products[0]->id, 'location_id' => $register->location_id, 'quantity' => 1]);
