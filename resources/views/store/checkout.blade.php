@@ -15,6 +15,8 @@
     $logo = $est->logoUrl();
     $payIcons = collect($payMethods)->flatMap(fn ($m) => $m === 'card' ? collect($cardBrands)->flatMap(fn ($b) => ['mada' => ['mada'], 'card' => ['visa', 'mastercard'], 'applepay' => ['applepay']][$b] ?? []) : (\App\Payments\Bnpl::is($m) ? [$m] : []))->unique()->values()->all();
     $policyOn = \App\Support\SalesPolicy::for($est)['store']['show'];
+    $W = \App\Support\FulfilmentWays::class;
+    $ways = $co['ways'] ?? [];
     // أيقونات الخطوات والبطاقات (خط واحد بلون النص)
     $ic = fn (string $d, string $cls = 'h-5 w-5') => '<svg class="'.$cls.' shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'.$d.'</svg>';
     $I = [
@@ -125,13 +127,17 @@
                 <section class="co-step card" data-step="fulfilment" data-state="locked">
                     {!! $stepHead('fulfilment', 2, __('اختر طريقة استلام طلبك.')) !!}
                     <div class="co-step-body mt-4" data-step-body>
-                        <div class="co-methods grid grid-cols-2 gap-2" role="radiogroup" aria-label="{{ __('طريقة الاستلام') }}">
+                        <div class="co-methods grid grid-cols-1 gap-2 min-[480px]:grid-cols-2" role="radiogroup" aria-label="{{ __('طريقة الاستلام') }}">
                             {{-- مدة التجهيز لا تُذكر قبل أن يضبطها التاجر (TAS-3771) --}}
                             @php
                                 $pickSub = $store->prep_minutes !== null ? __('من الفرع الذي تختاره · خلال :n دقيقة تقريبًا', ['n' => $store->prep_minutes]) : __('من الفرع الذي تختاره');
                             @endphp
-                            @if ($store->pickup)<label class="ff co-option flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm"><input type="radio" name="fulfilment" value="pickup" class="sr-only" @checked($store->pickup && ! $last)><span class="co-radio" aria-hidden="true"></span>@if ($pkLogo = $store->pickupLogo())<img src="{{ $pkLogo }}" alt="" class="size-8 shrink-0 rounded-lg bg-white object-contain p-0.5 ring-1 ring-slate-200 dark:ring-slate-700" data-pickup-logo>@else{!! $ic($I['store'], 'h-6 w-6 text-slate-500 max-sm:hidden') !!}@endif<span class="min-w-0"><b class="block">{{ __('استلام من الفرع') }}</b><span class="text-xs text-slate-500" id="pickSub" data-prep="{{ $pickSub }}">{{ $pickSub }}</span></span></label>@endif
-                            @if ($store->delivery)<label class="ff co-option flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm"><input type="radio" name="fulfilment" value="delivery" class="sr-only" @checked(! $store->pickup || $last)><span class="co-radio" aria-hidden="true"></span>{!! $ic($I['truck'], 'h-6 w-6 text-slate-500 max-sm:hidden') !!}<span class="min-w-0"><b class="block">{{ __('توصيل') }}</b><span class="text-xs text-slate-500">{{ ! $ownDelivery ? __('بشركة شحن') : ($zones->isNotEmpty() ? $deliveryFrom : ((float) $store->delivery_fee ? $f($store->delivery_fee).' '.$cur : __('مجاني'))) }}</span></span></label>@endif
+                            @if ($store->pickup)@php $wp = $W::view($ways, 'pickup', $pickSub); $pkLogo = $wp['logo'] ? $store->pickupLogo() : null; @endphp
+                                <label class="ff co-option co-way flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm" data-way="pickup"><input type="radio" name="fulfilment" value="pickup" class="sr-only" @checked($store->pickup && ! $last)><span class="co-radio" aria-hidden="true"></span>@if ($pkLogo)<img src="{{ $pkLogo }}" alt="" class="co-way-icon size-10 shrink-0 rounded-xl bg-white object-contain p-0.5 ring-1 ring-slate-200 dark:ring-slate-700" data-pickup-logo>@elseif ($wp['icon'])<span class="co-way-icon">{!! $wp['icon'] !!}</span>@endif<span class="min-w-0"><b class="block">{{ $wp['title'] }}</b><span class="text-xs text-slate-500" id="pickSub" data-prep="{{ $wp['sub'] }}">{{ $wp['sub'] }}</span></span></label>
+                            @endif
+                            @if ($store->delivery)@php $wd = $W::view($ways, 'delivery', ! $ownDelivery ? __('بشركة شحن') : ($zones->isNotEmpty() ? $deliveryFrom : ((float) $store->delivery_fee ? $f($store->delivery_fee).' '.$cur : __('مجاني')))); @endphp
+                                <label class="ff co-option co-way flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm" data-way="delivery"><input type="radio" name="fulfilment" value="delivery" class="sr-only" @checked(! $store->pickup || $last)><span class="co-radio" aria-hidden="true"></span>@if ($wd['icon'])<span class="co-way-icon">{!! $wd['icon'] !!}</span>@endif<span class="min-w-0"><b class="block">{{ $wd['title'] }}</b><span class="text-xs text-slate-500">{{ $wd['sub'] }}</span></span></label>
+                            @endif
                         </div>
                         @if ($store->pickup)<div id="pickBox" class="mt-4 hidden">@include('store.pickup-row', ['id' => 'pickupRow', 'split' => true])</div>@endif
                         {{-- عنوان التوصيل (TAS-2772): العناوين المحفوظة للاختيار، و«عنوان جديد» يفتح نافذة العنوان بالخريطة --}}
@@ -147,7 +153,7 @@
                         @if ($carriers->isNotEmpty())
                         <div id="shipBox" class="co-shipping mt-5 hidden"><div class="mb-2 text-sm font-bold">{{ __('طريقة التوصيل') }}</div>
                             <div class="grid gap-2" role="radiogroup" aria-label="{{ __('طريقة التوصيل') }}">
-                                @if ($ownDelivery)<label class="ff co-option co-carrier flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm"><input type="radio" name="carrier_id" value="" class="sr-only" @checked(! $last?->shipping_carrier_id)><span class="co-radio" aria-hidden="true"></span><span class="co-carrier-logo grid h-11 w-14 shrink-0 place-items-center rounded-lg bg-slate-100 dark:bg-slate-800">{!! $ic($I['truck'], 'h-6 w-6') !!}</span><span class="min-w-0 flex-1"><b class="block" data-carrier-name>{{ __('مندوب المتجر') }}</b><span class="text-xs text-slate-500">{{ __('توصيل مباشر من :store', ['store' => $store->title()]) }}</span></span><span class="co-price text-end text-sm font-semibold tabular-nums" data-fee="">{{ $zones->isNotEmpty() ? $deliveryFrom : ((float) $store->delivery_fee ? $f($store->delivery_fee).' '.$cur : __('مجاني')) }}</span></label>@endif
+                                @if ($ownDelivery)@php $wc = $W::view($ways, 'courier', __('توصيل مباشر من :store', ['store' => $store->title()])); @endphp<label class="ff co-option co-carrier flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm"><input type="radio" name="carrier_id" value="" class="sr-only" @checked(! $last?->shipping_carrier_id)><span class="co-radio" aria-hidden="true"></span><span class="co-carrier-logo co-way-icon" data-way="courier">{!! $wc['icon'] ?? $W::svg('scooter') !!}</span><span class="min-w-0 flex-1"><b class="block" data-carrier-name>{{ $wc['title'] }}</b><span class="text-xs text-slate-500">{{ $wc['sub'] }}</span></span><span class="co-price text-end text-sm font-semibold tabular-nums" data-fee="">{{ $zones->isNotEmpty() ? $deliveryFrom : ((float) $store->delivery_fee ? $f($store->delivery_fee).' '.$cur : __('مجاني')) }}</span></label>@endif
                                 @foreach ($carriers as $c)
                                     @if (\App\Shipping\Carriers::live($c))
                                     {{-- شحن لفين (TAS-2858): شركات الشحن الفعلية بأسعارها لمدينة العنوان المختار، يملؤها السكربت من حساب السلة --}}
@@ -155,9 +161,9 @@
                                     @continue
                                     @endif
                                     <label class="ff co-option co-carrier flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm" data-carrier="{{ $c->code }}"><input type="radio" name="carrier_id" value="{{ $c->id }}" class="sr-only" @checked($last?->shipping_carrier_id === $c->id || (! $ownDelivery && $loop->first && ! $last?->shipping_carrier_id))><span class="co-radio" aria-hidden="true"></span>
-                                        @php $cLogo = \App\Shipping\Carriers::localLogo($c->code); @endphp
-                                        <span class="co-carrier-logo group relative grid h-9 w-[5.4rem] shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-100 px-1 has-[img]:bg-transparent text-center text-[11px] font-extrabold leading-tight tracking-tight dark:bg-slate-800 dark:has-[img]:bg-transparent" dir="auto"><span class="group-has-[img]:invisible" aria-hidden="true">{{ mb_substr($c->publicName(), 0, 2) }}</span>@if ($cLogo)<img src="{{ $cLogo }}" alt="" class="absolute inset-0 h-full w-full object-contain" loading="lazy" onerror="this.remove()">@endif</span>
-                                        <span class="min-w-0 flex-1"><b class="block" data-carrier-name>{{ $c->publicName() }}</b><span class="text-xs text-slate-500">{{ in_array($c->code, \App\Shipping\Carriers::LOCKERS, true) ? __('استلام من خزانة أو نقطة قريبة') : ($c->eta ? __('التوصيل خلال :eta', ['eta' => $c->eta]) : __('شحن إلى عنوانك')) }}</span></span>
+                                        @php $cLogo = \App\Shipping\Carriers::localLogo($c->code); $isLocker = in_array($c->code, \App\Shipping\Carriers::LOCKERS, true); $wl = $isLocker ? $W::view($ways, 'locker', __('استلام من خزانة أو نقطة قريبة')) : null; @endphp
+                                        <span class="co-carrier-logo group relative grid h-9 w-[5.4rem] shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-100 px-1 has-[img]:bg-transparent text-center text-[11px] font-extrabold leading-tight tracking-tight dark:bg-slate-800 dark:has-[img]:bg-transparent" dir="auto">@if ($isLocker)<span class="group-has-[img]:invisible" aria-hidden="true">{!! $wl['icon'] ?? mb_substr($c->publicName(), 0, 2) !!}</span>@else<span class="group-has-[img]:invisible" aria-hidden="true">{{ mb_substr($c->publicName(), 0, 2) }}</span>@endif @if ($cLogo)<img src="{{ $cLogo }}" alt="" class="absolute inset-0 h-full w-full object-contain" loading="lazy" onerror="this.remove()">@endif</span>
+                                        <span class="min-w-0 flex-1"><b class="block" data-carrier-name>{{ $c->publicName() }}</b><span class="text-xs text-slate-500">{{ $isLocker ? $wl['sub'] : ($c->eta ? __('التوصيل خلال :eta', ['eta' => $c->eta]) : __('شحن إلى عنوانك')) }}</span></span>
                                         <span class="co-price text-end text-sm font-semibold tabular-nums" data-fee="{{ $c->id }}">{{ (float) $c->base_fee ? $f($c->base_fee).' '.$cur : __('مجاني') }}</span></label>
                                 @endforeach
                             </div>
@@ -288,6 +294,11 @@
         .dark .ff { border-color: rgb(51 65 85); }
         .dark .ff:has(input:checked) { border-color: #fff; }
         .ff:has(input:focus-visible) { outline: 2px solid currentColor; outline-offset: 2px; }
+        .co-way-icon { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; flex-shrink: 0; border-radius: .75rem; background: rgb(241 245 249); color: rgb(51 65 85); transition: background-color .15s, color .15s; }
+        .dark .co-way-icon { background: rgb(30 41 59); color: rgb(226 232 240); }
+        .ff:has(input:checked) .co-way-icon:not(img) { color: inherit; background: currentColor; }
+        .ff:has(input:checked) .co-way-icon:not(img) > svg { color: #fff; }
+        .dark .ff:has(input:checked) .co-way-icon:not(img) > svg { color: rgb(15 23 42); }
         .co-radio { width: 1.15rem; height: 1.15rem; flex-shrink: 0; border-radius: 9999px; border: 1.5px solid rgb(148 163 184); display: grid; place-items: center; }
         .co-radio::after { content: ''; width: .55rem; height: .55rem; border-radius: 9999px; background: transparent; }
         .ff:has(input:checked) .co-radio { border-color: currentColor; }

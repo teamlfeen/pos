@@ -1332,6 +1332,10 @@ class OnlineOrderController extends Controller
             'co.tone' => ['nullable', Rule::in(array_keys(OnlineStore::CO_TONES))],
             'co.notes' => ['nullable', 'boolean'], 'co.trust' => ['nullable', 'boolean'], 'co.thumbs' => ['nullable', 'boolean'],
             'co.notice' => $text, 'co.notice_en' => $text, 'co.footnote' => $text, 'co.footnote_en' => $text,
+            'co.ways' => ['nullable', 'array'],
+            'co.ways.*.icon' => ['nullable', Rule::in(['auto', 'none', 'logo', ...array_keys(\App\Support\FulfilmentWays::ICONS)])],
+            'co.ways.*.title' => ['nullable', 'string', 'max:40'], 'co.ways.*.title_en' => ['nullable', 'string', 'max:40'],
+            'co.ways.*.sub' => ['nullable', 'string', 'max:90'], 'co.ways.*.sub_en' => ['nullable', 'string', 'max:90'],
         ];
     }
 
@@ -1343,6 +1347,7 @@ class OnlineOrderController extends Controller
             'layout' => $c['layout'] ?? 'split', 'summary' => $c['summary'] ?? 'end', 'flow' => $c['flow'] ?? 'guided', 'tone' => $c['tone'] ?? 'info',
             'notes' => (bool) ($c['notes'] ?? false), 'trust' => (bool) ($c['trust'] ?? false), 'thumbs' => (bool) ($c['thumbs'] ?? false),
             'notice' => $text('notice'), 'notice_en' => $text('notice_en'), 'footnote' => $text('footnote'), 'footnote_en' => $text('footnote_en'),
+            'ways' => \App\Support\FulfilmentWays::clean((array) ($c['ways'] ?? [])),
         ];
     }
 

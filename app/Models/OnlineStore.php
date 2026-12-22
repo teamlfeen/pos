@@ -1101,6 +1101,7 @@ class OnlineStore extends Model
             'notice' => $text('notice'), 'notice_en' => $text('notice_en'),
             'tone' => isset(self::CO_TONES[$c['tone'] ?? '']) ? $c['tone'] : 'info',
             'footnote' => $text('footnote'), 'footnote_en' => $text('footnote_en'), // تحت زر التأكيد
+            'ways' => \App\Support\FulfilmentWays::clean((array) ($c['ways'] ?? [])), // أيقونات طرق الاستلام ونصوصها (TAS-3810)
         ];
     }
 

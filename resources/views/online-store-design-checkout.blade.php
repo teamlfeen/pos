@@ -43,6 +43,34 @@
             </div>
         </section>
 
+        {{-- طرق الاستلام (TAS-3810): أيقونة كل طريقة واسمها ووصفها، والفارغ يبقى على النص الافتراضي --}}
+        @php $W = \App\Support\FulfilmentWays::class; @endphp
+        <section class="card space-y-4" data-ways>
+            <div>
+                <h2 class="text-base font-bold">{{ __('أيقونات طرق الاستلام') }}</h2>
+                <p class="mt-1 text-xs text-slate-500">{{ __('اختر أيقونة كل طريقة، وغيّر اسمها ووصفها إن أردت. اترك الحقل فارغًا ليبقى النص الافتراضي. شركات الشحن تظهر دائمًا بشعارها.') }}</p>
+            </div>
+            @foreach ($W::WAYS as $key => [$title, $defIcon, $hint])
+                @php $w = $co['ways'][$key] ?? []; $wIcon = $w['icon'] ?? 'auto'; @endphp
+                <fieldset class="rounded-xl border border-slate-200 p-3 dark:border-slate-700" data-way-set="{{ $key }}">
+                    <legend class="px-1 text-sm font-bold">{{ __($title) }} <span class="text-xs font-normal text-slate-500">— {{ __($hint) }}</span></legend>
+                    <div class="flex flex-wrap gap-1.5" role="radiogroup" aria-label="{{ __('أيقونة :way', ['way' => __($title)]) }}">
+                        <label class="way-pick" title="{{ $key === 'pickup' ? __('شعار نقطة الاستلام إن رفعته، وإلا أيقونة المتجر') : __('الافتراضي') }}"><input type="radio" name="co[ways][{{ $key }}][icon]" value="auto" class="sr-only" @checked($wIcon === 'auto' || ($key === 'pickup' && $wIcon === 'logo'))><span>{!! $W::svg($defIcon, 'h-5 w-5') !!}<small>{{ __('تلقائي') }}</small></span></label>
+                        @foreach ($W::ICONS as $ik => [$iname])
+                            <label class="way-pick" title="{{ __($iname) }}"><input type="radio" name="co[ways][{{ $key }}][icon]" value="{{ $ik }}" class="sr-only" @checked($wIcon === $ik)><span>{!! $W::svg($ik, 'h-5 w-5') !!}<span class="sr-only">{{ __($iname) }}</span></span></label>
+                        @endforeach
+                        <label class="way-pick" title="{{ __('بلا أيقونة') }}"><input type="radio" name="co[ways][{{ $key }}][icon]" value="none" class="sr-only" @checked($wIcon === 'none')><span><small>{{ __('بلا') }}</small></span></label>
+                    </div>
+                    <div class="mt-3 grid gap-2 sm:grid-cols-2">
+                        <input name="co[ways][{{ $key }}][title]" value="{{ $w['title'] ?? '' }}" maxlength="40" class="input" dir="rtl" lang="ar" placeholder="{{ __($title) }}" aria-label="{{ __('الاسم') }}">
+                        <input name="co[ways][{{ $key }}][title_en]" value="{{ $w['title_en'] ?? '' }}" maxlength="40" class="input" dir="ltr" lang="en" placeholder="{{ __($title, [], 'en') }}" aria-label="{{ __('الاسم بالإنجليزية') }}">
+                        <input name="co[ways][{{ $key }}][sub]" value="{{ $w['sub'] ?? '' }}" maxlength="90" class="input" dir="rtl" lang="ar" placeholder="{{ __('الوصف (اختياري)') }}" aria-label="{{ __('الوصف') }}">
+                        <input name="co[ways][{{ $key }}][sub_en]" value="{{ $w['sub_en'] ?? '' }}" maxlength="90" class="input" dir="ltr" lang="en" placeholder="Description (optional)" aria-label="{{ __('الوصف بالإنجليزية') }}">
+                    </div>
+                </fieldset>
+            @endforeach
+        </section>
+
         <section class="card space-y-4">
             <div>
                 <h2 class="text-base font-bold">{{ __('نصوص وتنبيهات') }}</h2>
@@ -103,6 +131,14 @@
     </div>
 </div>
 <style>
+    .way-pick { cursor: pointer; }
+    .way-pick > span:last-child { display: grid; place-items: center; gap: 1px; min-width: 2.5rem; height: 2.5rem; padding: 0 .35rem; border-radius: .6rem; border: 1px solid rgb(226 232 240); color: rgb(51 65 85); }
+    .way-pick small { font-size: 9px; line-height: 1; }
+    .way-pick:hover > span:last-child { border-color: rgb(148 163 184); }
+    .way-pick input:checked + span { background: rgb(15 23 42); border-color: rgb(15 23 42); color: #fff; }
+    .way-pick input:focus-visible + span { outline: 2px solid currentColor; outline-offset: 2px; }
+    .dark .way-pick > span:last-child { border-color: rgb(51 65 85); color: rgb(226 232 240); }
+    .dark .way-pick input:checked + span { background: #fff; border-color: #fff; color: rgb(15 23 42); }
     [data-co-preview] .pv-grid { display: grid; }
     [data-co-preview][data-layout=split] .pv-grid { grid-template-columns: 3fr 2fr; }
     [data-co-preview][data-layout=split] .pv-sum { grid-column: 2; grid-row: 1; }
