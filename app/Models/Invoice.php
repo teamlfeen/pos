@@ -161,6 +161,21 @@ class Invoice extends Model
         return $this->hasMany(InvoicePayment::class);
     }
 
+    /**
+     * ما سلّمه العميل في دفعة: الدفعة تُحفظ بالمبلغ المطبق، والباقي خُصم من النقد بالترتيب (SaleService::normalizePayments)،
+     * فيعود إلى النقد في الإيصال: «نقد 500» ثم «الباقي 475» لا «نقد 25» (BUG-4672)
+     */
+    public function tendered(InvoicePayment $payment): float
+    {
+        $change = (float) $this->change_due;
+        if ($change <= 0 || $payment->method !== 'cash') {
+            return (float) $payment->amount;
+        }
+        $first = $this->payments->firstWhere('method', 'cash');
+
+        return round((float) $payment->amount + ($first?->is($payment) ? $change : 0), 2);
+    }
+
     public function zatcaSubmissions(): HasMany
     {
         return $this->hasMany(ZatcaSubmission::class);

@@ -97,6 +97,39 @@ class SalesFlowTest extends TestCase
         $this->assertSame('30.00', $qr[5]);
     }
 
+    public function test_receipt_cash_line_shows_what_the_customer_handed_over_then_the_change(): void
+    {
+        $p = $this->product(25);
+
+        $res = $this->sell([
+            'items' => [['product_id' => $p->id, 'quantity' => 1]],
+            'payments' => [['method' => 'cash', 'amount' => 500]],
+        ])->assertCreated()->assertJsonPath('change_due', 475);
+
+        $invoice = Invoice::with('payments')->find($res->json('id'));
+        $this->assertSame('25.00', $invoice->payments->first()->amount); // الدفتر بالمبلغ المطبق
+        $this->assertSame(500.0, $invoice->tendered($invoice->payments->first()));
+
+        foreach (['thermal', 'a4'] as $format) {
+            $html = $this->actingAs($this->owner)->get(route('invoices.print', [$invoice, 'format' => $format]))->assertOk()->getContent();
+            $this->assertStringContainsString('500.00', $html, $format);
+            $this->assertStringContainsString('475.00', $html, $format);
+        }
+
+        // نقد وشبكة: الباقي يعود إلى سطر النقد وحده
+        $terminal = $this->manualTerminal();
+        $res = $this->sell([
+            'items' => [['product_id' => $p->id, 'quantity' => 2]],
+            'payments' => [
+                ['method' => 'card', 'amount' => 30, 'payment_terminal_id' => $terminal->id, 'reference' => 'AUTH78'],
+                ['method' => 'cash', 'amount' => 100],
+            ],
+        ])->assertCreated()->assertJsonPath('change_due', 80);
+        $invoice = Invoice::with('payments')->find($res->json('id'));
+        $this->assertSame(30.0, $invoice->tendered($invoice->payments->firstWhere('method', 'card')));
+        $this->assertSame(100.0, $invoice->tendered($invoice->payments->firstWhere('method', 'cash')));
+    }
+
     public function test_integrated_terminal_is_charged_and_declined_card_blocks_invoice(): void
     {
         $p = $this->product(50.13);

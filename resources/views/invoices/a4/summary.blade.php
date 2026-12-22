@@ -18,7 +18,7 @@
                                     @if ($p->giftCard)<div class="en" style="text-align:right">{{ $p->giftLabel() }}</div>@endif
                                     @if ($p->reference)<div class="en" style="text-align:right">مرجع {{ $p->reference }}</div>@endif
                                 </td>
-                                <td class="v num">{{ V::money($p->amount) }}</td>
+                                <td class="v num">{{ V::money($invoice->tendered($p)) }}</td>
                             </tr>
                         @empty
                             <tr><td class="k" colspan="2">لا توجد دفعات</td></tr>
