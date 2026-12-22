@@ -213,6 +213,12 @@ class SalesPoliciesTest extends TestCase
         $this->actingAs($this->owner)->put(route('sales-policies.update', 'rounding'), ['fraction' => 0])->assertSessionHasNoErrors();
         $this->owner->unsetRelation('establishment');
         $this->actingAs($this->owner->fresh())->get(route('pos', ['register' => $this->register->id]))->assertOk()->assertSee('const FRACTION_OK = false', false);
+
+        // خطوة التقريب (TAS-3280): تصل نقطة البيع، والقيمة الغريبة مرفوضة
+        $this->actingAs($this->owner)->put(route('sales-policies.update', 'rounding'), ['fraction' => 1, 'step' => '0.25'])->assertSessionHasNoErrors();
+        $this->actingAs($this->owner->fresh())->get(route('pos', ['register' => $this->register->id]))->assertOk()->assertSee('const FRACTION_STEP = 0.25', false);
+        $this->actingAs($this->owner)->put(route('sales-policies.update', 'rounding'), ['fraction' => 1, 'step' => '0.3'])->assertSessionHasErrors('step');
+        $this->actingAs($this->owner->fresh())->get(route('sales-policies.index'))->assertSee(__('إلى أقرب 0.25'));
     }
 
     public function test_domains_page_tracks_ssl_and_redirects_platform_links(): void

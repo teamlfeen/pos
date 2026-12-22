@@ -90,8 +90,8 @@ class SalesPolicyController extends Controller
                 $msg = __('تم حفظ سياسة المرتجع والاستبدال.');
                 break;
             case 'rounding':
-                $data = $request->validate(['fraction' => ['boolean']]);
-                $policies['rounding'] = ['fraction' => (bool) ($data['fraction'] ?? false)];
+                $data = $request->validate(['fraction' => ['boolean'], 'step' => ['nullable', Rule::in(array_keys(SalesPolicy::ROUNDING_STEPS))]]);
+                $policies['rounding'] = ['fraction' => (bool) ($data['fraction'] ?? false), 'step' => (string) ($data['step'] ?? '1')];
                 $msg = __('تم حفظ إعدادات التقريب.');
                 break;
             case 'preorder':

@@ -1142,7 +1142,9 @@
         };
         const ico = (k, cls = 'size-5') => `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ICONS.cash}</svg>`;
         let custOk = false, custWait = false; // تنبيه الدفع بلا عميل: قرار الفاتورة الحالية، وانتظار اختيار عميل
-        const FRACTION_OK = {{ \App\Support\SalesPolicy::for(auth()->user()->establishment)['rounding']['fraction'] ? 'true' : 'false' }}; // زر «تجاهل الكسور» من «البيع والسياسات»
+        @php $rounding = \App\Support\SalesPolicy::for(auth()->user()->establishment)['rounding']; @endphp
+        const FRACTION_OK = {{ $rounding['fraction'] ? 'true' : 'false' }}; // زر «تجاهل الكسور» من «البيع والسياسات»
+        const FRACTION_STEP = {{ (float) $rounding['step'] }}; // خطوته: الإجمالي يُنزَّل إلى أقرب مضاعف لها (TAS-3280)
         const SHOP = {{ \Illuminate\Support\Js::from(['name' => $register->branch->establishment?->name, 'place' => $register->branch->name.' · '.$register->name]) }};
         // وضع الشاشة (لمس أو لوحة مفاتيح) والطباعة الفورية: من تفضيلات المستخدم إن اختارها، وإلا من إعدادات الصندوق (TAS-2768)
         @php $up = \App\Support\UserPrefs::get(auth()->user()); @endphp
@@ -3292,9 +3294,9 @@
         ['qTender', 'qCardAmt', 'qTrAmt'].forEach(id => $(id).addEventListener('input', e => { const v = e.target.value, c = v.replace(/[^0-9٠-٩.,٫]/g, ''); if (c !== v) e.target.value = c; }));
         ['qCardAmt', 'qTrAmt'].forEach(id => $(id).addEventListener('input', qMoreSync));
         // تجاهل المبالغ العشرية: خصم مبلغ على الفاتورة بقدر الكسر (مع تصحيح هللة التقريب إن لزم)
-        const fracOf = () => { const t = r2(totals().total); return r2(t - Math.floor(t + 0.0001)); };
+        const fracOf = () => { const t = r2(totals().total); return r2(t - r2(Math.floor(t / FRACTION_STEP + 0.0001) * FRACTION_STEP)); };
         function ignoreFraction() {
-            const frac = fracOf(), target = Math.floor(r2(totals().total) + 0.0001);
+            const frac = fracOf(), target = r2(r2(totals().total) - frac);
             if (!FRACTION_OK || frac <= 0 || invDisc?.type === 'pct') return;
             const base = invDisc?.value || 0;
             for (const d of [0, 0.01, -0.01, 0.02, -0.02]) {

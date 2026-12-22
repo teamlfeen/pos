@@ -101,7 +101,7 @@
             <section id="rounding" class="card scroll-mt-20" data-policy="rounding">
                 <div class="mb-3 flex items-center justify-between gap-2"><h2 class="text-lg font-bold">{{ __('التقريب') }}</h2>{!! $edit('dlg-rounding', $policy['rounding'], route('sales-policies.update', 'rounding')) !!}</div>
                 <dl class="space-y-2 text-sm">
-                    {!! $row(__('زر «تجاهل الكسور» في نقطة البيع'), $policy['rounding']['fraction'] ? __('ظاهر') : __('مخفي')) !!}
+                    {!! $row(__('زر «تجاهل الكسور» في نقطة البيع'), $policy['rounding']['fraction'] ? __('ظاهر').' · '.__(SalesPolicy::ROUNDING_STEPS[$policy['rounding']['step']]) : __('مخفي')) !!}
                     {!! $row(__('تقريب الأسطر والضريبة'), __('إلى هللتين لكل سطر (ثابت)')) !!}
                 </dl>
                 <p class="mt-2 text-xs text-slate-500">{{ __('تجاهل الكسور يحذف الهللات من إجمالي الفاتورة بخصم مسجَّل عليها، فتبقى الفاتورة والضريبة صحيحتين.') }}</p>
@@ -265,6 +265,7 @@
 
     <x-form-dialog id="dlg-rounding" :label="__('التقريب')" :action="route('sales-policies.update', 'rounding')">
         <label class="fd-check sm:col-span-2"><input type="hidden" name="fraction" value="0"><input type="checkbox" name="fraction" value="1"><span><span class="block font-medium">{{ __('إظهار زر «تجاهل الكسور» في نقطة البيع') }}</span><span class="text-xs text-slate-500">{{ __('يحذف الهللات من الإجمالي بخصم مسجَّل') }}</span></span></label>
+        <div class="sm:col-span-2"><label class="label" for="rnd-step">{{ __('التقريب') }}</label><select id="rnd-step" name="step" class="input">@foreach (SalesPolicy::ROUNDING_STEPS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select><p class="mt-1 text-xs text-slate-500">{{ __('مثال لإجمالي 47.80: إلى أقرب 1 يصير 47، وإلى أقرب 0.50 يصير 47.50، وإلى أقرب 0.25 يصير 47.75.') }}</p></div>
     </x-form-dialog>
 
     <x-form-dialog id="dlg-pos" :label="__('الدفع في نقطة البيع')" :action="route('sales-policies.update', 'pos')">

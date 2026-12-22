@@ -23599,5 +23599,11 @@
     "مرحبًا {name}،": "Hi {name},",
     "شكرًا لتسوقك من {store}.": "Thank you for shopping at {store}.",
     "مرفق فاتورتك رقم {number} بمبلغ {total}.": "Attached is your invoice {number} for {total}.",
-    "يُرسل مع ملف الفاتورة من نقطة البيع وصفحة الفاتورة. المتغيرات: :vars. وسطر {name} يُحذف حين لا عميل للفاتورة. فارغ = النص الافتراضي.": "Sent with the invoice file from the POS and the invoice page. Variables: :vars. The {name} line is dropped when the invoice has no customer. Empty = the default text."
+    "يُرسل مع ملف الفاتورة من نقطة البيع وصفحة الفاتورة. المتغيرات: :vars. وسطر {name} يُحذف حين لا عميل للفاتورة. فارغ = النص الافتراضي.": "Sent with the invoice file from the POS and the invoice page. Variables: :vars. The {name} line is dropped when the invoice has no customer. Empty = the default text.",
+    "إلى أقرب 1 (بلا كسور)": "To the nearest 1 (no fractions)",
+    "إلى أقرب 0.50": "To the nearest 0.50",
+    "إلى أقرب 0.25": "To the nearest 0.25",
+    "إلى أقرب 0.10": "To the nearest 0.10",
+    "إلى أقرب 0.05": "To the nearest 0.05",
+    "مثال لإجمالي 47.80: إلى أقرب 1 يصير 47، وإلى أقرب 0.50 يصير 47.50، وإلى أقرب 0.25 يصير 47.75.": "Example for a 47.80 total: to the nearest 1 it becomes 47, to the nearest 0.50 it becomes 47.50, and to the nearest 0.25 it becomes 47.75."
 }

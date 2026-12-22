@@ -20,6 +20,9 @@ class SalesPolicy
      * same_or_exchange = عبر المزود أو استبدال، وsame = عبر المزود فقط، وany = أي طريقة رد يختارها الكاشير.
      */
     /** من يتحمل شحن المرتجع (TAS-3778): [التسمية، والجملة في نص السياسة] */
+    /** خطوة «تجاهل الكسور» في نقطة البيع (TAS-3280): الإجمالي يُنزَّل إلى أقرب مضاعف لها */
+    public const ROUNDING_STEPS = ['1' => 'إلى أقرب 1 (بلا كسور)', '0.5' => 'إلى أقرب 0.50', '0.25' => 'إلى أقرب 0.25', '0.1' => 'إلى أقرب 0.10', '0.05' => 'إلى أقرب 0.05'];
+
     public const RETURN_SHIPPING = [
         'customer' => ['على العميل', 'وتكلفة شحن المرتجع على العميل، إلا إذا كان المنتج معيبًا أو مخالفًا للطلب.'],
         'store' => ['على المتجر', 'وتكلفة شحن المرتجع على المتجر.'],
@@ -80,7 +83,8 @@ class SalesPolicy
                 'shipping' => isset(self::RETURN_SHIPPING[$p['returns']['shipping'] ?? '']) ? $p['returns']['shipping'] : null,
                 'refund_days' => $int($p['returns']['refund_days'] ?? null),
             ],
-            'rounding' => ['fraction' => (bool) ($p['rounding']['fraction'] ?? true)],
+            'rounding' => ['fraction' => (bool) ($p['rounding']['fraction'] ?? true),
+                'step' => isset(self::ROUNDING_STEPS[(string) ($p['rounding']['step'] ?? '')]) ? (string) $p['rounding']['step'] : '1'],
             'pos' => self::pos($p['pos'] ?? []),
             'warranty' => ['claim_term' => isset(self::WARRANTY_CLAIM_TERMS[$p['warranty']['claim_term'] ?? '']) ? $p['warranty']['claim_term'] : 'ask'],
             'preorder' => ['route' => isset(self::PREORDER_ROUTES[$p['preorder']['route'] ?? '']) ? $p['preorder']['route'] : 'purchasing'],
