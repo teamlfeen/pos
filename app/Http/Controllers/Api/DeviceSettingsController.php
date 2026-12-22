@@ -27,17 +27,22 @@ class DeviceSettingsController extends Controller
 
     public function update(Request $request): JsonResponse
     {
+        // طابعة الفواتير وطابعة البوليصات (TAS-3840) بالشكل نفسه
+        $printer = fn (string $f) => [
+            $f => ['nullable', 'array'],
+            "$f.kind" => ["required_with:$f", 'string', 'in:'.implode(',', self::KINDS)],
+            "$f.id" => ['nullable', 'integer'],
+            "$f.name" => ['nullable', 'string', 'max:120'],
+            "$f.host" => ['nullable', 'string', 'max:255'],
+            "$f.port" => ['nullable', 'integer', 'between:1,65535'],
+            "$f.paper" => ['nullable', 'string', 'in:thermal80,thermal58,a4,label,label100'],
+            "$f.address" => ['nullable', 'string', 'max:64'],
+            "$f.mode" => ['nullable', 'string', 'max:20'],
+        ];
         $data = $request->validate([
             'model' => ['required', 'string', 'max:160'],
-            'printer' => ['nullable', 'array'],
-            'printer.kind' => ['required_with:printer', 'string', 'in:'.implode(',', self::KINDS)],
-            'printer.id' => ['nullable', 'integer'],
-            'printer.name' => ['nullable', 'string', 'max:120'],
-            'printer.host' => ['nullable', 'string', 'max:255'],
-            'printer.port' => ['nullable', 'integer', 'between:1,65535'],
-            'printer.paper' => ['nullable', 'string', 'in:thermal80,thermal58,a4,label'],
-            'printer.address' => ['nullable', 'string', 'max:64'],
-            'printer.mode' => ['nullable', 'string', 'max:20'],
+            ...$printer('printer'),
+            ...$printer('label_printer'),
             'printer_on' => ['nullable', 'boolean'],
             'auto_print' => ['nullable', 'boolean'],
             'sell_mode' => ['nullable', 'boolean'],
@@ -47,9 +52,11 @@ class DeviceSettingsController extends Controller
         $prefs = $user->ui_prefs ?? [];
         $devices = $prefs['devices'] ?? [];
         $key = self::key($data['model']);
-        $fields = array_intersect_key($data, array_flip(['printer', 'printer_on', 'auto_print', 'sell_mode', 'tables']));
-        if (isset($fields['printer'])) {
-            $fields['printer'] = array_intersect_key($fields['printer'], array_flip(['kind', 'id', 'name', 'host', 'port', 'paper', 'address', 'mode']));
+        $fields = array_intersect_key($data, array_flip(['printer', 'label_printer', 'printer_on', 'auto_print', 'sell_mode', 'tables']));
+        foreach (['printer', 'label_printer'] as $f) {
+            if (isset($fields[$f])) {
+                $fields[$f] = array_intersect_key($fields[$f], array_flip(['kind', 'id', 'name', 'host', 'port', 'paper', 'address', 'mode']));
+            }
         }
         $devices[$key] = array_merge($devices[$key] ?? [], ['model' => $data['model']], $fields, ['at' => now()->timestamp]);
         uasort($devices, fn ($a, $b) => ($b['at'] ?? 0) <=> ($a['at'] ?? 0));

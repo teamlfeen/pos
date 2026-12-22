@@ -38,7 +38,13 @@ class ApiDeviceSettingsTest extends TestCase
         $this->assertTrue($data['auto_print']);
         $this->assertArrayNotHasKey('at', $data);
 
-        $this->getJson('/api/v1/device-settings?model=SUNMI V2s')->assertOk()->assertJsonPath('data', null);
+        // طابعة البوليصات (TAS-3840) تُحفظ بجانبها، وnull يمسحها
+        $label = ['kind' => 'bluetooth', 'name' => 'POS-9200-L', 'address' => 'DC:0D:30:00:00:01', 'paper' => 'label100', 'mode' => 'auto'];
+        $this->putJson('/api/v1/device-settings', ['model' => 'HONOR NDL2-W09', 'label_printer' => $label])->assertOk()->assertJsonPath('data.label_printer.paper', 'label100');
+        $this->assertSame('XP-80', $this->getJson('/api/v1/device-settings?model=HONOR NDL2-W09')->json('data.printer.name'));
+        $this->putJson('/api/v1/device-settings', ['model' => 'HONOR NDL2-W09', 'label_printer' => null])->assertOk()->assertJsonPath('data.label_printer', null);
+
+                $this->getJson('/api/v1/device-settings?model=SUNMI V2s')->assertOk()->assertJsonPath('data', null);
         $this->putJson('/api/v1/device-settings', ['model' => 'X', 'printer' => ['kind' => 'fax']])->assertStatus(422)->assertJsonValidationErrors('printer.kind');
     }
 
