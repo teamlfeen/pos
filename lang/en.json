@@ -23561,5 +23561,10 @@
     "مدة كل صفحة": "Time per page",
     "حتى يغلقها الزائر": "Until the visitor closes it",
     "مرة واحدة فقط": "Only once",
-    "ابدأ التسوق": "Start shopping"
+    "ابدأ التسوق": "Start shopping",
+    "الرمزان غير متطابقين.": "The two PINs do not match.",
+    "أدخل رمزك الحالي.": "Enter your current PIN.",
+    "الرمز الحالي غير صحيح.": "The current PIN is incorrect.",
+    "هذا الرمز غير متاح — اختر رمزًا آخر.": "This PIN is not available — choose another one.",
+    "عُيّن رمزك السري.": "Your PIN has been set."
 }

@@ -15,6 +15,7 @@ use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
@@ -159,10 +160,7 @@ class AuthController extends Controller
         $data = $request->validate(['pin' => ['required', 'digits_between:4,6'], 'cash_register_id' => ['nullable', 'integer']],
             ['pin.digits_between' => __('الرمز من 4 إلى 6 أرقام.')]);
         $current = ApiSessions::current($request);
-        $key = 'api-pin:'.$request->user()->establishment_id.':'.($current?->device_id ?? $current?->id ?? $request->user()->id);
-        if (RateLimiter::tooManyAttempts($key, 5)) {
-            throw ValidationException::withMessages(['pin' => __('محاولات كثيرة — انتظر :seconds ثانية.', ['seconds' => RateLimiter::availableIn($key)])]);
-        }
+        $key = self::pinThrottle($request);
         $user = PosApprovalService::byPin($request->user()->establishment_id, $data['pin']);
         $register = $user && ! empty($data['cash_register_id']) ? CashRegister::forUser($user)->find($data['cash_register_id']) : null;
         $error = match (true) {
@@ -183,6 +181,45 @@ class AuthController extends Controller
         }
 
         return $this->open($request, $user, $device, 'pin');
+    }
+
+    /**
+     * تعيين الموظف رمزه السريع بنفسه من شاشة قفل الجهاز (BUG-4670): من لا رمز له يعيّنه ويؤكده بدل أن يُطلب منه رمز غير موجود،
+     * ومن له رمز يغيّره برمزه الحالي. يشارك حد المحاولات مع التبديل، فلا يصير رفض الرمز المكرر طريقًا لتخمين رموز الآخرين.
+     */
+    public function setPin(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $data = $request->validate([
+            'pin' => ['required', 'digits_between:4,6', 'confirmed'],
+            'current_pin' => [$user->pos_pin ? 'required' : 'nullable', 'string'],
+        ], ['pin.digits_between' => __('الرمز من 4 إلى 6 أرقام.'), 'pin.confirmed' => __('الرمزان غير متطابقين.'), 'current_pin.required' => __('أدخل رمزك الحالي.')]);
+        $key = self::pinThrottle($request);
+        $error = match (true) {
+            $user->pos_pin && ! Hash::check((string) $data['current_pin'], $user->pos_pin) => ['current_pin' => __('الرمز الحالي غير صحيح.')],
+            (bool) PosApprovalService::byPin($user->establishment_id, $data['pin'], $user->id) => ['pin' => __('هذا الرمز غير متاح — اختر رمزًا آخر.')],
+            default => null,
+        };
+        if ($error) {
+            RateLimiter::hit($key, 60);
+            throw ValidationException::withMessages($error);
+        }
+        RateLimiter::clear($key);
+        $user->forceFill(['pos_pin' => $data['pin']])->save();
+
+        return response()->json(['message' => __('عُيّن رمزك السري.'), 'user' => self::profile($user)]);
+    }
+
+    /** حد محاولات الرمز السريع على الجهاز: خمس محاولات خاطئة بالدقيقة للتبديل والتعيين معًا */
+    private static function pinThrottle(Request $request): string
+    {
+        $current = ApiSessions::current($request);
+        $key = 'api-pin:'.$request->user()->establishment_id.':'.($current?->device_id ?? $current?->id ?? $request->user()->id);
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            throw ValidationException::withMessages(['pin' => __('محاولات كثيرة — انتظر :seconds ثانية.', ['seconds' => RateLimiter::availableIn($key)])]);
+        }
+
+        return $key;
     }
 
     /** يغلق جلسة هذا الجهاز (أكسس ورفرش) */
@@ -264,6 +301,8 @@ class AuthController extends Controller
             'name' => $user->name,
             'email' => $user->email,
             'role' => $user->roleName(),
+            // للموظف رمز سريع؟ شاشة قفل التطبيق تطلب تعيينه بدل إدخاله (BUG-4670)
+            'has_pin' => (bool) $user->pos_pin,
             'permissions' => array_values(array_filter(Role::keys(), fn ($p) => $user->can($p))),
             'establishment' => ['id' => $est->id, 'name' => $est->name, 'name_en' => $est->name_en, 'brand' => $est->displayBrand(), 'logo' => $est->logoUrl(), 'logo_mono' => (bool) ($est->logoUrl() && $est->logoMono()), 'vat_number' => $est->vat_number, 'prices_include_vat' => (bool) $est->prices_include_vat, 'currency' => 'SAR',
                 // إضافة الورشة: يظهر «استلام السيارات» لموظف المعاينة في التطبيق (TAS-3285)

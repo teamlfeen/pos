@@ -94,6 +94,7 @@ Route::prefix('v1')->group(function () {
     Route::middleware(['auth:sanctum', 'throttle:60,1'])->group(function () {
         Route::post('/auth/logout', [AuthController::class, 'logout']);
         Route::post('/auth/switch', [AuthController::class, 'switchUser'])->middleware('throttle:20,1');
+        Route::post('/auth/pin', [AuthController::class, 'setPin'])->middleware('throttle:20,1');
         Route::get('/auth/sessions', [AuthController::class, 'sessions']);
         Route::delete('/auth/sessions', [AuthController::class, 'endOtherSessions']);
         Route::delete('/auth/sessions/{session}', [AuthController::class, 'endSession']);

@@ -35,9 +35,9 @@ class ApiPinSwitchTest extends TestCase
         return $this->postJson($uri, $data, ['Authorization' => 'Bearer '.$token]);
     }
 
-    private function login(): array
+    private function login(string $email = 'employee@lfeen.test', string $password = 'Employee@123'): array
     {
-        return $this->postJson('/api/v1/auth/login', ['email' => 'employee@lfeen.test', 'password' => 'Employee@123', 'device_name' => 'lfeen-tablet', 'device_id' => 'tab-1', 'platform' => 'android'])->assertOk()->json();
+        return $this->postJson('/api/v1/auth/login', ['email' => $email, 'password' => $password, 'device_name' => 'lfeen-tablet', 'device_id' => 'tab-1', 'platform' => 'android'])->assertOk()->json();
     }
 
     public function test_the_pin_opens_a_session_for_its_owner_on_the_same_device_and_ends_the_previous_one(): void
@@ -73,5 +73,40 @@ class ApiPinSwitchTest extends TestCase
         }
         $this->as($t, '/api/v1/auth/switch', ['pin' => '4821', 'cash_register_id' => $own->id])->assertStatus(422);
         $this->assertStringContainsString('محاولات كثيرة', $this->as($t, '/api/v1/auth/switch', ['pin' => '4821'])->json('errors.pin.0'));
+    }
+    /** BUG-4670: من لا رمز له يعيّنه من شاشة القفل ثم يفتح به الجهاز، ومن له رمز يغيّره برمزه الحالي */
+    public function test_an_employee_without_a_pin_sets_it_then_unlocks_with_it(): void
+    {
+        $this->cashier->update(['pos_pin' => null]);
+        $token = $this->login('cashier@lfeen.test', 'Cashier@123')['access_token'];
+        $this->app['auth']->forgetGuards();
+        $this->getJson('/api/v1/me', ['Authorization' => 'Bearer '.$token])->assertOk()->assertJsonPath('user.has_pin', false);
+
+        $this->as($token, '/api/v1/auth/pin', ['pin' => '13', 'pin_confirmation' => '13'])->assertStatus(422)->assertJsonValidationErrors('pin');
+        $this->as($token, '/api/v1/auth/pin', ['pin' => '7391', 'pin_confirmation' => '7392'])->assertStatus(422)->assertJsonValidationErrors('pin');
+        $this->as($token, '/api/v1/auth/pin', ['pin' => '7391', 'pin_confirmation' => '7391'])->assertOk()->assertJsonPath('user.has_pin', true);
+
+        $switched = $this->as($token, '/api/v1/auth/switch', ['pin' => '7391'])->assertOk()->json();
+        $this->assertSame($this->cashier->id, $switched['user']['id']);
+
+        $token = $switched['access_token'];
+        $this->as($token, '/api/v1/auth/pin', ['pin' => '5555', 'pin_confirmation' => '5555'])->assertStatus(422)->assertJsonValidationErrors('current_pin');
+        $this->as($token, '/api/v1/auth/pin', ['pin' => '5555', 'pin_confirmation' => '5555', 'current_pin' => '0000'])->assertStatus(422)->assertJsonValidationErrors('current_pin');
+        $this->as($token, '/api/v1/auth/pin', ['pin' => '5555', 'pin_confirmation' => '5555', 'current_pin' => '7391'])->assertOk();
+        $this->as($token, '/api/v1/auth/switch', ['pin' => '5555'])->assertOk()->assertJsonPath('user.id', $this->cashier->id);
+    }
+
+    /** رمز زميل لا يُقبل ولا يُكشف، ورفضه يُحسب من محاولات الجهاز نفسها مع التبديل */
+    public function test_a_colleagues_pin_is_refused_and_counts_against_the_device_limit(): void
+    {
+        $this->employee->update(['pos_pin' => null]);
+        $token = $this->login()['access_token'];
+        for ($i = 0; $i < 5; $i++) {
+            $this->as($token, '/api/v1/auth/pin', ['pin' => '4821', 'pin_confirmation' => '4821'])->assertStatus(422)
+                ->assertJsonPath('errors.pin.0', 'هذا الرمز غير متاح — اختر رمزًا آخر.');
+        }
+        $this->as($token, '/api/v1/auth/switch', ['pin' => '4821'])->assertStatus(422)->assertJsonValidationErrors('pin');
+        $this->as($token, '/api/v1/auth/pin', ['pin' => '8642', 'pin_confirmation' => '8642'])->assertStatus(422)->assertJsonValidationErrors('pin');
+        $this->assertNull($this->employee->fresh()->pos_pin);
     }
 }
