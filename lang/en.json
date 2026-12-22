@@ -22914,5 +22914,9 @@
     "ساعات الاستلام:": "Pickup hours:",
     "{0} لا توجد تصنيفات غير مستخدمة.|{1} حُذف تصنيف واحد غير مستخدم.|{2} حُذف تصنيفان غير مستخدمين.|[3,10] حُذفت :count تصنيفات غير مستخدمة.|[11,*] حُذف :count تصنيفًا غير مستخدم.": "{0} There are no unused categories.|{1} Deleted one unused category.|[2,*] Deleted :count unused categories.",
     "حذف :n من التصنيفات غير المستخدمة (بلا أصناف ولا تصنيفات فرعية مستخدمة)؟": "Delete :n unused categories (no items and no used subcategories)?",
-    "حذف غير المستخدمة (:n)": "Delete unused (:n)"
+    "حذف غير المستخدمة (:n)": "Delete unused (:n)",
+    ":p% + :x ر.س للعملية": ":p% + SAR :x per transaction",
+    ":p% للعملية": ":p% per transaction",
+    "الرسوم: :fee": "Fees: :fee",
+    "الرسوم:": "Fees:"
 }

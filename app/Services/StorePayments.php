@@ -998,6 +998,24 @@ class StorePayments
             : round($amount * self::bnplFeePercent($provider) / 100, 2);
     }
 
+    /**
+     * رسوم المنصة على الطريقة كما تُعرض للتاجر قبل التفعيل (TAS-3771): البطاقات وApple Pay «2.5% + 1 ر.س للعملية»،
+     * والتقسيط بنسبة مزوده. null = بلا رسوم من المنصة (الدفع عند الاستلام والمحفظة)
+     */
+    public static function feeLabel(string $method): ?string
+    {
+        $pct = fn (float $v) => rtrim(rtrim(number_format($v, 2), '0'), '.');
+        if (in_array($method, ['card', 'applepay', 'mada', 'visa', 'master', 'stc_pay'], true)) {
+            $s = self::platform();
+
+            return (float) $s['card_fee_fixed'] > 0
+                ? __(':p% + :x ر.س للعملية', ['p' => $pct((float) $s['card_fee_percent']), 'x' => $pct((float) $s['card_fee_fixed'])])
+                : __(':p% للعملية', ['p' => $pct((float) $s['card_fee_percent'])]);
+        }
+
+        return in_array($method, Bnpl::keys(), true) ? __(':p% للعملية', ['p' => $pct(self::bnplFeePercent($method))]) : null;
+    }
+
     /** عمولة المنصة على تابي أو تمارا (لكلٍّ نسبته، وإلا نسبة التقسيط العامة) */
     public static function bnplFeePercent(string $provider): float
     {

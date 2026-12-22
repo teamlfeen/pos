@@ -222,7 +222,7 @@
                             @endphp
                             <tr data-pay-row="{{ $m }}">
                                 <td class="whitespace-nowrap"><div class="flex flex-wrap items-center gap-2 font-semibold">@if ($standalone && $m === 'card')<bdi dir="ltr" class="whitespace-nowrap">LFEEN Pay</bdi>@else{{ __(StorePayments::METHODS[$m][0]) }}@endif @include('store.pay-icons', ['only' => $m === 'card' ? ['mada', 'visa', 'mastercard', 'applepay'] : [$m], 'wrap' => false])</div>@if ($standalone)<div class="text-xs text-slate-500">{{ $payHints[$m] }}</div>@endif</td>
-                                <td class="whitespace-nowrap text-sm">{{ ($ps['mode'] ?? 'platform') === 'own' ? __('حسابي الخاص') : __('حساب المنصة') }}@if (($ps['mode'] ?? '') === 'own' && \App\Services\StorePayments::sandbox($store, $m)) <span class="badge badge-warn" data-sandbox>{{ __('بيئة التجربة') }}</span>@endif
+                                <td class="whitespace-nowrap text-sm">{{ ($ps['mode'] ?? 'platform') === 'own' ? __('حسابي الخاص') : __('حساب المنصة') }}@if (($ps['mode'] ?? 'platform') !== 'own' && ($fee = StorePayments::feeLabel($m)))<span class="block text-xs text-slate-500" data-pay-fee>{{ __('الرسوم: :fee', ['fee' => $fee]) }}</span>@endif @if (($ps['mode'] ?? '') === 'own' && \App\Services\StorePayments::sandbox($store, $m)) <span class="badge badge-warn" data-sandbox>{{ __('بيئة التجربة') }}</span>@endif
                                     @if (($ps['mode'] ?? '') === 'own' && $m !== 'card')
                                         {{-- نتيجة «تحقق من المفاتيح» (TAS-3011) --}}
                                         @php $chk = $ps['checked'] ?? null; @endphp
@@ -272,7 +272,7 @@
             </div>
             <div class="sm:col-span-2"><span class="label">{{ __('الحساب الذي تدخل فيه المبالغ') }}</span>
                 <div class="grid gap-2 sm:grid-cols-2">
-                    <label class="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-300 p-3 text-sm dark:border-slate-700"><input type="radio" name="mode" value="platform" class="mt-1" required checked onchange="payUi(this.form)"><span><b>{{ __('حساب المنصة') }}</b><span class="block text-xs text-slate-500">{{ __('بلا تعاقد منك: المبالغ في محفظة مدفوعاتك وتُحوَّل إلى بنكك في دورة التسوية بعد خصم الرسوم.') }}</span></span></label>
+                    <label class="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-300 p-3 text-sm dark:border-slate-700"><input type="radio" name="mode" value="platform" class="mt-1" required checked onchange="payUi(this.form)"><span><b>{{ __('حساب المنصة') }}</b><span class="block text-xs text-slate-500">{{ __('بلا تعاقد منك: المبالغ في محفظة مدفوعاتك وتُحوَّل إلى بنكك في دورة التسوية بعد خصم الرسوم.') }}</span><span class="mt-1 block text-xs font-semibold text-slate-700 dark:text-slate-200" data-fee-for></span></span></label>
                     <label class="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-300 p-3 text-sm dark:border-slate-700"><input type="radio" name="mode" value="own" class="mt-1" required onchange="payUi(this.form)"><span><b>{{ __('حسابي الخاص') }}</b><span class="block text-xs text-slate-500">{{ __('اربط حسابك لدى المزود فتصلك المبالغ منه مباشرة.') }}</span></span></label>
                 </div>
             </div>
@@ -317,6 +317,9 @@
             function payUi(form) {
                 const m = form.pay_method.value, own = form.querySelector('[name=mode]:checked')?.value === 'own';
                 form.action = form.action.replace(/\/payments\/[a-z]+$/, '/payments/' + m);
+                // رسوم المنصة على الطريقة المختارة قبل التفعيل (TAS-3771)
+                const fee = @json(collect(array_keys(StorePayments::METHODS))->mapWithKeys(fn ($k) => [$k => StorePayments::feeLabel($k)])->filter()), feeEl = form.querySelector('[data-fee-for]');
+                if (feeEl) feeEl.textContent = fee[m] ? @js(__('الرسوم:')) + ' ' + fee[m] : '';
                 form.querySelector('[data-own]').hidden = !own;
                 form.querySelector('[data-own]').style.display = own ? '' : 'none';
                 form.querySelectorAll('[data-for]').forEach(d => { const on = d.dataset.for.split(' ').includes(m); d.hidden = !on; d.querySelectorAll('input').forEach(i => i.disabled = !on); });
