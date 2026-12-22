@@ -2433,6 +2433,14 @@ Route::middleware('auth')->group(function () {
             Route::put('/linked/{carrier}', 'legacy')->wherePublicId('carrier')->name('legacy');
             Route::delete('/services/{service}', 'disableService')->whereIn('service', array_keys(\App\Models\PlatformCarrier::SERVICES))->name('services.destroy');
         });
+        // جاهزية الشحن الدولي (TAS-3759): رمز التنسيق الجمركي والوزن وبلد المنشأ والوصف لكل صنف يُشحن
+        Route::middleware('can:settings')->controller(\App\Http\Controllers\IntlShippingController::class)->prefix('shipping/international')->name('shipping.international')->group(function () {
+            Route::get('/', 'index');
+            Route::get('/hs-codes', 'hs')->middleware('throttle:120,1')->name('.hs');
+            Route::post('/bulk', 'bulk')->name('.bulk');
+            Route::post('/import', 'import')->middleware('throttle:10,1')->name('.import');
+            Route::put('/{product}', 'update')->name('.update');
+        });
         // طرق الدفع بدل الحسابات المالية (TAS-2696)، والرابط القديم يحوّل إليها
         Route::get('/payment-methods', [PaymentMethodController::class, 'index'])->name('accounts');
         Route::redirect('/accounts', '/settings/payment-methods', 301);

@@ -34,10 +34,86 @@ class HelpCenterSeed
             $ids[$slug] = HelpCategory::create(['slug' => $slug, 'name' => $name, 'name_en' => $nameEn, 'description' => $desc,
                 'description_en' => $descEn, 'icon' => $icon, 'sort' => $i + 1])->id;
         }
-        foreach (self::articles() as $i => $a) {
-            HelpArticle::create(array_merge($a, ['help_category_id' => $ids[$a['help_category_id']], 'status' => HelpArticle::PUBLISHED,
-                'published_at' => now(), 'sort' => $i + 1]));
+        foreach ([...self::articles(), self::intlArticle()] as $i => $a) {
+            self::addArticle($a, $ids[$a['help_category_id']], $i + 1);
         }
+    }
+
+    public static function addArticle(array $a, int $categoryId, ?int $sort = null): void
+    {
+        HelpArticle::create(array_merge($a, ['help_category_id' => $categoryId, 'status' => HelpArticle::PUBLISHED,
+            'published_at' => now(), 'sort' => $sort ?? ((int) DB::table('help_articles')->max('sort') + 1)]));
+    }
+
+    /** مقالة «جاهزية الشحن الدولي» (TAS-3759)، ورابط «اعرف أكثر» في صفحتها */
+    public const INTL_SLUG = 'international-shipping-readiness';
+
+    public static function intlArticle(): array
+    {
+        return [
+            'help_category_id' => 'shipping', 'slug' => self::INTL_SLUG, 'screens' => ['shipping.international'],
+            'title' => 'جاهزية منتجاتك للشحن الدولي', 'title_en' => 'Getting your products ready for international shipping',
+            'summary' => 'ما تحتاجه شركات الشحن والجمارك لكل منتج: رمز التنسيق الجمركي، والوزن، وبلد المنشأ، والوصف بالعربية والإنجليزية.',
+            'summary_en' => 'What carriers and customs need for every product: the HS code, weight, country of origin, and an Arabic and English description.',
+            'body' => <<<'MD'
+الشحنة الدولية تمر بالجمارك في بلد الوصول، والجمارك تحتاج بيانات واضحة عن كل منتج فيها. وإذا نقصت هذه البيانات قد تتأخر الشحنة أو تُعاد إليك.
+
+## البيانات المطلوبة لكل منتج
+
+- **رمز التنسيق الجمركي (HS Code):** رقم دولي يصنّف نوع المنتج، ومنه تُحدَّد الرسوم والقيود. أول ستة أرقام موحدة في كل الدول، وقد تضيف الدولة أرقامًا بعدها حتى 12 رقمًا. مثال: العطور 330300، والتمور 080410، والهواتف الذكية 851713.
+- **الوزن الفعلي:** وزن المنتج الواحد مع تغليفه. يُحسب منه وزن الشحنة وسعرها.
+- **بلد المنشأ:** البلد الذي صُنع فيه المنتج أو أُنتج، لا البلد الذي اشتريته منه.
+- **الوصف بالعربية والإنجليزية:** وصف مختصر يبيّن ما المنتج ومادته، فالجمارك في أغلب الدول تقرأ الإنجليزية.
+
+## صفحة جاهزية الشحن الدولي
+
+1. افتح **الشحن والتوصيل ← جاهزية الشحن الدولي**.
+2. ترى منتجاتك المخزنية والأطقم، ونسبة جاهزية كل منتج: 20% لكل حقل من الحقول الخمسة.
+3. ابحث عن رمز التنسيق باسم المنتج أو بالرقم، واختر من القائمة، أو اكتب رمزًا صحيحًا غير موجود فيها.
+4. اكتب الوزن واختر الوحدة (جرام أو كيلوجرام)، واختر بلد المنشأ، ثم اضغط **حفظ** في السطر.
+5. اضغط على شارة الوصف لتكتب الوصف بالعربية أو بالإنجليزية.
+
+## التعبئة الجماعية والملفات
+
+- حدد عدة منتجات، ثم املأ لها رمز التنسيق أو بلد المنشأ أو الوزن مرة واحدة.
+- **التصدير** ينزّل ملف CSV بالبيانات الحالية. عدّله ثم ارفعه من **الاستيراد**، فتُحدَّث المنتجات برمز الصنف (SKU)، والخلية الفارغة لا تغيّر شيئًا.
+- **سجل العمليات** يعرض كل تغيير: من غيّره، ومتى، والقيمة قبله وبعده، ومصدره (السطر، أو التعبئة الجماعية، أو الاستيراد).
+
+> **نصيحة:** إن لم تعرف رمز منتجك، فابحث عنه في التعرفة الجمركية لهيئة الزكاة والضريبة والجمارك، أو اسأل شركة الشحن.
+MD,
+            'body_en' => <<<'MD'
+An international shipment goes through customs in the destination country, and customs needs clear data on every product in it. Missing data can delay the shipment or send it back to you.
+
+## What every product needs
+
+- **HS code (Harmonized System):** an international number that classifies the product and drives duties and restrictions. The first six digits are the same everywhere; countries may add digits up to 12. Examples: perfumes 330300, dates 080410, smartphones 851713.
+- **Actual weight:** the weight of one unit with its packaging. Shipment weight and price are calculated from it.
+- **Country of origin:** where the product was made or produced, not where you bought it.
+- **Arabic and English description:** a short description of what the product is and what it is made of. Customs in most countries reads English.
+
+## The international shipping readiness page
+
+1. Open **Shipping & delivery › International shipping readiness**.
+2. You see your stock products and bundles, and each product's readiness: 20% for each of the five fields.
+3. Search for the HS code by product name or number and pick it from the list, or type a valid code that is not listed.
+4. Enter the weight and choose the unit (grams or kilograms), choose the country of origin, then press **Save** on the row.
+5. Click a description chip to write the Arabic or English description.
+
+## Bulk fill and files
+
+- Select several products, then set the HS code, country of origin or weight for all of them at once.
+- **Export** downloads a CSV with the current data. Edit it and upload it with **Import**: products are matched by SKU, and an empty cell changes nothing.
+- **Activity log** lists every change: who made it, when, the value before and after, and its source (row, bulk fill or import).
+
+> **Tip:** If you do not know your product's code, look it up in the ZATCA customs tariff, or ask your carrier.
+MD,
+            'faqs' => [
+                ['q' => 'هل أحتاج هذه البيانات للشحن داخل المملكة؟', 'a' => 'لا، الشحن المحلي لا يحتاجها، لكن الوزن يحسّن دقة سعر الشحن في كل الأحوال.',
+                    'q_en' => 'Do I need this data for shipping within Saudi Arabia?', 'a_en' => 'No, domestic shipping does not need it, but the weight makes shipping prices more accurate either way.'],
+                ['q' => 'رمز منتجي غير موجود في القائمة، فماذا أفعل؟', 'a' => 'اكتبه كما هو: يُقبل أي رمز من 6 إلى 12 رقمًا.',
+                    'q_en' => 'My product\'s code is not in the list. What should I do?', 'a_en' => 'Type it as it is: any code of 6 to 12 digits is accepted.'],
+            ],
+        ];
     }
 
     private static function articles(): array

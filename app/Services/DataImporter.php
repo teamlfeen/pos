@@ -50,6 +50,9 @@ class DataImporter
             'tax' => ['الضريبة', ['tax', 'vat', 'نوع الضريبة', 'نسبة الضريبة', 'tax code'], false, '15'],
             'supplier' => ['المورد', ['supplier', 'vendor', 'المورد المفضل'], false, ''],
             'weight' => ['الوزن (كجم)', ['weight', 'weight (kg)', 'الوزن', 'وزن المنتج', 'الوزن بالكيلو'], false, '0.5'], // وزن الشحن (TAS-3774)
+            // الشحن الدولي (TAS-3759): رمز التنسيق من 6 إلى 12 رقمًا، وبلد المنشأ برمزه أو باسمه بالعربية أو الإنجليزية
+            'hs_code' => ['رمز التنسيق الجمركي', ['hs code', 'hs_code', 'hscode', 'customs code', 'tariff code', 'رمز جمركي', 'الرمز الجمركي', 'البند الجمركي'], false, '851762'],
+            'origin_country' => ['بلد المنشأ', ['origin', 'country of origin', 'origin country', 'origin_country', 'بلد الصنع', 'المنشأ'], false, 'CN'],
             'reorder_level' => ['حد الطلب', ['reorder level', 'min stock', 'الحد الأدنى', 'حد إعادة الطلب'], false, '5'],
             'quantity' => ['الكمية الافتتاحية', ['الكمية', 'quantity', 'qty', 'stock', 'الرصيد', 'on hand'], false, '20'],
             'is_active' => ['مفعّل', ['active', 'status', 'الحالة', 'is active'], false, 'نعم'],
@@ -655,6 +658,20 @@ class DataImporter
                 $data[$f] = $f === 'weight' ? round($n, 3) : $n;
             }
         }
+        if (($raw['hs_code'] ?? '') !== '') {
+            if (\App\Shipping\HsCodes::valid($raw['hs_code'])) {
+                $data['hs_code'] = \App\Shipping\HsCodes::normalize($raw['hs_code']);
+            } else {
+                $warn[] = 'رمز التنسيق الجمركي «'.$raw['hs_code'].'» ليس من 6 إلى 12 رقمًا — لم يُستورد.';
+            }
+        }
+        if (($raw['origin_country'] ?? '') !== '') {
+            if ($c = \App\Support\WorldCountries::resolve($raw['origin_country'])) {
+                $data['origin_country'] = $c;
+            } else {
+                $warn[] = 'بلد المنشأ «'.$raw['origin_country'].'» غير معروف — لم يُستورد.';
+            }
+        }
         $groups = $raw['_groups'] ?? [];
         if ($groups) {
             $this->groupPrices($groups, $raw, $ctx, $data, $warn);
@@ -868,7 +885,7 @@ class DataImporter
         if (isset($d['category']) && ! is_int($d['category'])) {
             $d['category'] = Category::firstOrCreate(['establishment_id' => $estId, 'name' => $d['category']])->id;
         }
-        $attrs = collect($d)->only(['name', 'name_en', 'description', 'sku', 'type', 'unit', 'price', 'compare_price', 'cost', 'weight', 'tax_rate_id', 'preferred_supplier_id', 'in_house', 'is_active', 'is_sellable', 'is_purchasable', 'is_weighed', 'track_batches', 'track_serials'])->all();
+        $attrs = collect($d)->only(['name', 'name_en', 'description', 'sku', 'type', 'unit', 'price', 'compare_price', 'cost', 'weight', 'hs_code', 'origin_country', 'tax_rate_id', 'preferred_supplier_id', 'in_house', 'is_active', 'is_sellable', 'is_purchasable', 'is_weighed', 'track_batches', 'track_serials'])->all();
         if (! empty($d['branch_prices'])) {
             $attrs['branch_pricing'] = true;
         }

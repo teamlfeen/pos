@@ -303,6 +303,8 @@ class VariantService
             'return_rule' => $parent->return_rule, 'return_days' => $parent->return_days,
             'description' => $parent->description, 'is_sellable' => (bool) ($parent->is_sellable ?? true), 'is_purchasable' => (bool) ($parent->is_purchasable ?? true),
             'unlimited_stock' => (bool) $parent->unlimited_stock, // كمية غير محدودة (TAS-3771)
+            // بيانات الشحن (TAS-3774، TAS-3759): الوزن ورمز التنسيق الجمركي وبلد المنشأ تُعدَّل في الصنف الأب
+            'weight' => $parent->weight, 'hs_code' => $parent->hs_code, 'origin_country' => $parent->origin_country,
         ];
     }
 

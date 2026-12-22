@@ -7,11 +7,7 @@
 @endphp
 <x-layouts.app :title="__('الشحن والتوصيل')" :subtitle="__('شركات الشحن التي تتعامل معها وأسعارها لعملائك، ومناطق التوصيل وشركات كل منطقة.')">
 
-    <nav class="mb-4 flex gap-1 border-b border-slate-200 dark:border-slate-800" data-shipping-tabs>
-        @foreach (['carriers' => __('شركات الشحن'), 'zones' => __('مناطق التوصيل')] as $k => $label)
-            <a href="{{ route($k === 'zones' ? 'shipping.zones' : 'shipping.index', $store ? ['store' => $store->public_id] : []) }}" @class(['-mb-px border-b-2 px-4 py-2 text-sm font-semibold', 'border-slate-900 dark:border-white' => $tab === $k, 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white' => $tab !== $k])>{{ $label }}</a>
-        @endforeach
-    </nav>
+    @include('shipping._tabs')
 
     @if ($stores->isEmpty())
         <div class="card text-sm text-slate-600 dark:text-slate-300" data-no-store>{{ __('أنشئ متجرًا إلكترونيًا أولًا: شركات الشحن ومناطق التوصيل تظهر لعملائه في إتمام الطلب.') }} <a href="{{ route('online-stores.index') }}" class="underline">{{ __('المتاجر') }}</a></div>

@@ -151,14 +151,14 @@ GET /products?limit=50&starting_after=<id آخر عنصر>
 {
   "id": "a1b2…", "object": "product", "sku": "P00042", "name": "قهوة مختصة", "name_en": "Specialty coffee",
   "description": null, "description_en": null, "type": "stock", "unit": "pcs",
-  "price": "18.50", "cost": "9.00", "currency": "SAR", "category": "c9d8…", "categories": ["c9d8…", "f1a2…"], "parent": null, "has_variants": false,
+  "price": "18.50", "cost": "9.00", "currency": "SAR", "weight": 0.25, "hs_code": "090121", "origin_country": "SA", "category": "c9d8…", "categories": ["c9d8…", "f1a2…"], "parent": null, "has_variants": false,
   "barcodes": [ { "barcode": "6281000000017", "quantity": 1 }, { "barcode": "6281000000024", "quantity": 12 } ],
   "active": true, "sellable": true, "purchasable": true, "image_url": null,
   "created_at": "2026-12-11T09:30:00Z", "updated_at": "2026-12-11T09:30:00Z"
 }
 ```
 
-حقول الإنشاء والتعديل: `name` (إلزامي عند الإنشاء)، `name_en`، `description`، `description_en`، `sku` (يتولد إن لم يُرسل)، `type` (`stock` أو `service`، عند الإنشاء فقط)، `unit`، `price` (إلزامي عند الإنشاء)، `cost`، `category` (معرّف التصنيف أو null)، `barcodes` (مصفوفة نصوص أو `{barcode, quantity}` للكرتون، وتستبدل الباركودات كلها)، `active`، `sellable`، `purchasable`.
+حقول الإنشاء والتعديل: `name` (إلزامي عند الإنشاء)، `name_en`، `description`، `description_en`، `sku` (يتولد إن لم يُرسل)، `type` (`stock` أو `service`، عند الإنشاء فقط)، `unit`، `price` (إلزامي عند الإنشاء)، `cost`، `category` (معرّف التصنيف أو null)، `barcodes` (مصفوفة نصوص أو `{barcode, quantity}` للكرتون، وتستبدل الباركودات كلها)، `active`، `sellable`، `purchasable`، و`weight` (الوزن بالكيلوجرام، من 0.001 حتى 1000)، و`hs_code` (رمز التنسيق الجمركي، من 6 إلى 12 رقمًا، وتُحذف المسافات والنقاط)، و`origin_country` (بلد المنشأ برمز ISO 3166-1 من حرفين). وnull يحذف القيمة (TAS-3759).
 
 - لا يوجد حذف للمنتج لأن له حركات وفواتير: أوقفه بـ `"active": false`.
 - المنتج الأب للمتغيرات (`has_variants`) تُنسخ تعديلاته إلى متغيراته، والمتغير له `parent`.

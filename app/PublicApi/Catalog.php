@@ -34,6 +34,8 @@ class Catalog
             'id' => $p->public_id, 'object' => 'product', 'sku' => $p->sku, 'name' => $p->name, 'name_en' => $p->name_en,
             'description' => $p->description, 'description_en' => $p->description_en, 'type' => $p->type, 'unit' => $p->unit,
             'price' => self::money($p->price), 'cost' => self::money($p->cost), 'currency' => Currency::code($this->est->currency),
+            // الشحن (TAS-3774، TAS-3759): الوزن بالكيلوجرام، ورمز التنسيق الجمركي، وبلد المنشأ ISO2
+            'weight' => $p->weight !== null ? (float) $p->weight : null, 'hs_code' => $p->hs_code, 'origin_country' => $p->origin_country,
             'category' => $p->category?->public_id,
             'categories' => array_values(array_filter([$p->category?->public_id, ...$p->extraCategories->pluck('public_id')->reject(fn ($c) => $c === $p->category?->public_id)->all()])), // TAS-3751
             'parent' => $p->parent?->public_id, 'has_variants' => (bool) $p->has_variants,
@@ -95,9 +97,17 @@ class Catalog
             'barcodes' => ['sometimes', 'array', 'max:20'], 'barcodes.*' => ['required'],
             'barcodes.*.barcode' => ['sometimes', 'string', 'max:64'], 'barcodes.*.quantity' => ['sometimes', 'numeric', 'min:1', 'max:100000'],
             'active' => ['sometimes', 'boolean'], 'sellable' => ['sometimes', 'boolean'], 'purchasable' => ['sometimes', 'boolean'],
+            'weight' => ['sometimes', 'nullable', 'numeric', 'min:0.001', 'max:1000'],
+            'hs_code' => ['sometimes', 'nullable', 'string', 'max:20', fn ($a, $v, $fail) => blank($v) || \App\Shipping\HsCodes::valid($v) ? null : $fail(__('رمز التنسيق الجمركي أرقام فقط، من 6 إلى 12 رقمًا.'))],
+            'origin_country' => ['sometimes', 'nullable', 'string', 'size:2', fn ($a, $v, $fail) => blank($v) || \App\Support\WorldCountries::has($v) ? null : $fail(__('اختر بلد المنشأ من القائمة.'))],
         ], ['type.prohibited' => __('لا يتغير نوع الصنف بعد إنشائه.')])->validate();
 
         $attrs = collect($d)->only(['name', 'name_en', 'description', 'description_en', 'unit', 'price', 'cost'])->all();
+        foreach (['weight' => fn ($v) => round((float) $v, 3), 'hs_code' => fn ($v) => \App\Shipping\HsCodes::normalize($v), 'origin_country' => fn ($v) => strtoupper($v)] as $k => $norm) {
+            if (array_key_exists($k, $d)) {
+                $attrs[$k] = filled($d[$k]) ? $norm($d[$k]) : null;
+            }
+        }
         foreach (['active' => 'is_active', 'sellable' => 'is_sellable', 'purchasable' => 'is_purchasable'] as $k => $col) {
             if (array_key_exists($k, $d)) {
                 $attrs[$col] = (bool) $d[$k];

@@ -149,14 +149,14 @@ The object:
 {
   "id": "a1b2…", "object": "product", "sku": "P00042", "name": "Specialty coffee", "name_en": "Specialty coffee",
   "description": null, "description_en": null, "type": "stock", "unit": "pcs",
-  "price": "18.50", "cost": "9.00", "currency": "SAR", "category": "c9d8…", "parent": null, "has_variants": false,
+  "price": "18.50", "cost": "9.00", "currency": "SAR", "weight": 0.25, "hs_code": "090121", "origin_country": "SA", "category": "c9d8…", "parent": null, "has_variants": false,
   "barcodes": [ { "barcode": "6281000000017", "quantity": 1 }, { "barcode": "6281000000024", "quantity": 12 } ],
   "active": true, "sellable": true, "purchasable": true, "image_url": null,
   "created_at": "2026-12-11T09:30:00Z", "updated_at": "2026-12-11T09:30:00Z"
 }
 ```
 
-Create and update fields: `name` (required on create), `name_en`, `description`, `description_en`, `sku` (generated if omitted), `type` (`stock` or `service`, on create only), `unit`, `price` (required on create), `cost`, `category` (a category ID or null), `barcodes` (an array of strings, or `{barcode, quantity}` for cartons; replaces all barcodes), `active`, `sellable`, `purchasable`.
+Create and update fields: `name` (required on create), `name_en`, `description`, `description_en`, `sku` (generated if omitted), `type` (`stock` or `service`, on create only), `unit`, `price` (required on create), `cost`, `category` (a category ID or null), `barcodes` (an array of strings, or `{barcode, quantity}` for cartons; replaces all barcodes), `active`, `sellable`, `purchasable`, `weight` (in kilograms, 0.001 to 1000), `hs_code` (HS customs code, 6 to 12 digits; spaces and dots are removed) and `origin_country` (country of origin, ISO 3166-1 alpha-2). null clears the value (TAS-3759).
 
 - Products cannot be deleted because they have stock movements and invoices: deactivate them with `"active": false`.
 - Updates to a variant parent (`has_variants`) are copied to its variants, and each variant has a `parent`.

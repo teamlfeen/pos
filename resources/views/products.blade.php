@@ -339,6 +339,16 @@
         </fieldset>
         {{-- وزن الشحن (TAS-3774): يُحسب منه وزن الشحنة، وبدونه تقدير ثابت لكل قطعة --}}
         <div class="hidden [form:has([name=type][value=stock]:checked,[name=type][value=bundle]:checked)_&]:block"><label class="label">{{ __('الوزن (كجم)') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input name="weight" type="number" step="0.001" min="0.001" max="1000" class="input" dir="ltr" placeholder="{{ __('مثال: 0.75') }}"><p class="mt-1 text-xs text-slate-500">{{ __('يُحسب منه وزن الشحنة وسعرها: الكمية × الوزن') }}</p></div>
+        {{-- الشحن الدولي (TAS-3759): رمز التنسيق الجمركي وبلد المنشأ، وللمخزني والأطقم فقط كالوزن --}}
+        <div class="hidden sm:col-span-2 [form:has([name=type][value=stock]:checked,[name=type][value=bundle]:checked)_&]:block" data-intl-fields>
+            <p class="text-sm font-semibold">{{ __('الشحن الدولي') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></p>
+            <div class="mt-2 grid gap-3 sm:grid-cols-2">
+                <div><label class="label" for="p-hs">{{ __('رمز التنسيق الجمركي (HS)') }}</label><input id="p-hs" name="hs_code" list="p-hs-list" class="input tabular-nums" dir="ltr" inputmode="numeric" maxlength="20" autocomplete="off" placeholder="330300">
+                    <datalist id="p-hs-list">@foreach (\App\Shipping\HsCodes::ALL as $hsCode => [$hsAr, $hsEn])<option value="{{ $hsCode }}">{{ app()->isLocale('en') ? $hsEn : $hsAr }}</option>@endforeach</datalist>
+                    <p class="mt-1 text-xs text-slate-500">{{ __('من 6 إلى 12 رقمًا، وتحتاجه الجمارك في الشحن الدولي') }}</p></div>
+                <div><label class="label" for="p-origin">{{ __('بلد المنشأ') }}</label><select id="p-origin" name="origin_country" class="input"><option value="">{{ __('اختر الدولة') }}</option>@foreach (\App\Support\WorldCountries::options() as $cCode => $cName)<option value="{{ $cCode }}">{{ $cName }}</option>@endforeach</select></div>
+            </div>
+        </div>
         <label class="fd-check [form:has([name=type]:not([value=stock]):checked)_&]:hidden"><input type="hidden" name="track_batches" value="0"><input type="checkbox" name="track_batches" value="1"><span><span class="block font-medium">{{ __('الدفعات والصلاحية') }}</span><span class="text-xs text-slate-500">{{ __('يصرف الأقرب انتهاءً أولًا') }}</span></span></label>
         <label class="fd-check [form:has([name=type]:not([value=stock]):checked)_&]:hidden"><input type="hidden" name="track_serials" value="0"><input type="checkbox" name="track_serials" value="1"><span><span class="block font-medium">{{ __('الرقم التسلسلي / IMEI') }}</span><span class="text-xs text-slate-500">{{ __('لكل قطعة رقم مربوط بالضمان') }}</span></span></label>
         @if (\App\Support\Addons::on(auth()->user()->establishment, 'scale'))

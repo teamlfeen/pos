@@ -18,9 +18,12 @@ class ProductLog extends Model
         'brand_id' => 'الماركة', 'price' => 'السعر', 'min_price' => 'أقل سعر', 'cost' => 'التكلفة', 'tax_rate_id' => 'الضريبة',
         'is_active' => 'الحالة', 'is_sellable' => 'للبيع', 'is_purchasable' => 'للشراء', 'no_discount' => 'سعر نهائي بلا خصم',
         'hidden_channels' => 'قنوات العرض', 'unavailable_at' => 'غير متاح حاليًا', 'preferred_supplier_id' => 'المورد', 'description' => 'الوصف',
+        // بيانات الشحن الدولي (TAS-3759)
+        'description_en' => 'الوصف بالإنجليزية', 'weight' => 'الوزن', 'hs_code' => 'رمز التنسيق الجمركي', 'origin_country' => 'بلد المنشأ',
     ];
 
-    public const ACTIONS = ['created' => 'إنشاء', 'updated' => 'تعديل', 'duplicated' => 'تكرار', 'bulk' => 'تعديل جماعي'];
+    public const ACTIONS = ['created' => 'إنشاء', 'updated' => 'تعديل', 'duplicated' => 'تكرار', 'bulk' => 'تعديل جماعي',
+        'intl_row' => 'الشحن الدولي', 'intl_bulk' => 'الشحن الدولي: تعبئة جماعية', 'intl_import' => 'الشحن الدولي: استيراد'];
 
     protected function casts(): array
     {
@@ -43,7 +46,8 @@ class ProductLog extends Model
                 if ($f === 'hidden_channels') {
                     [$before, $after] = [array_values((array) $before), array_values((array) $after)];
                 }
-                $changes[$f] = [self::plain($before), self::plain($after)];
+                // رمز التنسيق الجمركي نص بأصفاره (090121)، لا رقم
+                $changes[$f] = $f === 'hs_code' ? [$before, $after] : [self::plain($before), self::plain($after)];
             }
         }
         if ($changes) {

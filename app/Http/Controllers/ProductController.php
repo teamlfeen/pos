@@ -63,13 +63,14 @@ class ProductController extends Controller
             : $p->locations->whereIn('branch_id', $branchIds)->sum('pivot.quantity');
 
         return Spreadsheet::download('products-'.now(config('app.display_timezone'))->format('Y-m-d'),
-            [__('رمز الصنف'), __('اسم الصنف'), __('الاسم بالإنجليزي'), __('الباركود'), __('التصنيف'), __('تصنيفات إضافية'), __('الماركة'), __('النوع'), __('الوحدة'), __('سعر البيع'), __('سعر الجملة'), __('سعر الأونلاين'), __('التكلفة'), __('الضريبة'), __('المورد'), __('الرصيد'), __('مفعّل'), __('يُباع'), __('يُشترى'), __('الوصف'), ...$fields->pluck('label')],
+            [__('رمز الصنف'), __('اسم الصنف'), __('الاسم بالإنجليزي'), __('الباركود'), __('التصنيف'), __('تصنيفات إضافية'), __('الماركة'), __('النوع'), __('الوحدة'), __('سعر البيع'), __('سعر الجملة'), __('سعر الأونلاين'), __('التكلفة'), __('الضريبة'), __('المورد'), __('الرصيد'), __('مفعّل'), __('يُباع'), __('يُشترى'), __('الوصف'), __('الوزن (كجم)'), __('رمز التنسيق الجمركي'), __('بلد المنشأ'), ...$fields->pluck('label')],
             $products->map(fn ($p) => [$p->sku, $p->name, $p->name_en, $p->barcodes->first()?->barcode, $p->category?->name, $p->extraCategories->pluck('name')->join(' | ') ?: null, $p->brand?->name,
                 match ($p->kind()) {
                     'service' => __('خدمة'), 'made' => __('يُحضَّر عند البيع'), 'produced' => __('يُحضَّر عندنا · بمخزون'), default => __('مخزني')
                 }, Product::unitLabel($p->unit), (float) $p->price, $p->wholesaleItem?->price, $p->onlineItem?->price, (float) $p->cost, $p->taxRate?->name ?? $defaultTax,
                 $p->preferredSupplier?->name, in_array($p->type, ['service', 'made'], true) ? null : round((float) $qty($p), 3), $p->is_active ? __('نعم') : __('لا'),
                 $p->is_sellable ? __('نعم') : __('لا'), $p->is_purchasable ? __('نعم') : __('لا'), $p->description,
+                $p->weight, $p->hs_code, $p->origin_country, // الشحن (TAS-3774، TAS-3759)
                 ...$fields->map(fn ($f) => $f->display($p->custom_fields[$f->id] ?? null))]),
             $format, __('الأصناف'));
     }
@@ -777,6 +778,9 @@ class ProductController extends Controller
             'track_batches' => ['boolean'],
             'track_serials' => ['boolean'],
             'weight' => ['nullable', 'numeric', 'min:0.001', 'max:1000'], // وزن الشحن بالكيلوجرام (TAS-3774)
+            // الشحن الدولي (TAS-3759): رمز التنسيق الجمركي من 6 إلى 12 رقمًا، وبلد المنشأ ISO2
+            'hs_code' => ['nullable', 'string', 'max:20', fn ($a, $v, $fail) => blank($v) || \App\Shipping\HsCodes::valid($v) ? null : $fail(__('رمز التنسيق الجمركي أرقام فقط، من 6 إلى 12 رقمًا.'))],
+            'origin_country' => ['nullable', 'string', 'size:2', fn ($a, $v, $fail) => blank($v) || \App\Support\WorldCountries::has($v) ? null : $fail(__('اختر بلد المنشأ من القائمة.'))],
             'warranty_months' => ['nullable', 'integer', 'min:0', 'max:120'],
             'warranty_by' => ['nullable', 'required_with:warranty_months', Rule::in(array_keys(Product::WARRANTY_BY))],
             'warranty_agent_id' => ['nullable', 'required_if:warranty_by,agent', Rule::exists('warranty_agents', 'id')->where('establishment_id', $estId)],
@@ -939,6 +943,8 @@ class ProductController extends Controller
             ...($request->has('unlimited_stock') || $data['type'] !== 'stock' || $request->boolean('in_house') ? ['unlimited_stock' => $data['type'] === 'stock' && ! $request->boolean('in_house') && $request->boolean('unlimited_stock')] : []),
             // الإضافة السريعة والنافذة القديمة لا ترسلانه فيبقى كما هو
             ...($request->has('weight') ? ['weight' => filled($data['weight'] ?? null) ? round((float) $data['weight'], 3) : null] : []),
+            ...($request->has('hs_code') ? ['hs_code' => filled($data['hs_code'] ?? null) ? \App\Shipping\HsCodes::normalize($data['hs_code']) : null] : []),
+            ...($request->has('origin_country') ? ['origin_country' => filled($data['origin_country'] ?? null) ? strtoupper($data['origin_country']) : null] : []),
             // ما تصنعه المنشأة (بدفعات أو عند البيع) لا يُشترى ولا مورّد له (TAS-3602)
             'in_house' => $inHouse = $data['type'] === 'stock' && $request->boolean('in_house'),
             // ولا ضمان أجهزة لما تحضّره المنشأة

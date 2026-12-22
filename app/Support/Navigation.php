@@ -72,6 +72,7 @@ class Navigation
             'الشحن والتوصيل' => [
                 ['shipping.index', 'شركات الشحن', 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 100-4 2 2 0 000 4zM17 19a2 2 0 100-4 2 2 0 000 4z', $u->can('settings') && Addons::on($u->establishment, 'online_store')],
                 ['shipping.zones', 'مناطق التوصيل', 'M12 21s-7-6.2-7-11a7 7 0 0114 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z', $u->can('settings') && Addons::on($u->establishment, 'online_store')],
+                ['shipping.international', 'الشحن الدولي', 'M12 21a9 9 0 100-18 9 9 0 000 18zM3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 010 18M12 3a14 14 0 000 18', $u->can('settings') && Addons::on($u->establishment, 'online_store')],
             ],
             'المطعم والمنيو' => [
                 ['menu-settings.index', 'المنيو الإلكتروني', 'M6 3h12v18H6zM9 7h6M9 11h6M9 15h3', $menu && $u->can('settings')],
