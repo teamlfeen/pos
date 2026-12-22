@@ -130,16 +130,16 @@
                         <div class="co-methods grid grid-cols-1 gap-2 min-[480px]:grid-cols-2" role="radiogroup" aria-label="{{ __('طريقة الاستلام') }}">
                             {{-- مدة التجهيز لا تُذكر قبل أن يضبطها التاجر (TAS-3771) --}}
                             @php
-                                $pickSub = $store->prep_minutes !== null ? __('من الفرع الذي تختاره · خلال :n دقيقة تقريبًا', ['n' => $store->prep_minutes]) : __('من الفرع الذي تختاره');
+                                $pickSub = $store->prep_minutes !== null ? __('جاهز خلال :n دقيقة تقريبًا', ['n' => $store->prep_minutes]) : __('من نقطة الاستلام التي تختارها');
                             @endphp
-                            @if ($store->pickup)@php $wp = $W::view($ways, 'pickup', $pickSub); $pkLogo = $wp['logo'] ? $store->pickupLogo() : null; @endphp
-                                <label class="ff co-option co-way flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm" data-way="pickup"><input type="radio" name="fulfilment" value="pickup" class="sr-only" @checked($store->pickup && ! $last)><span class="co-radio" aria-hidden="true"></span>@if ($pkLogo)<img src="{{ $pkLogo }}" alt="" class="co-way-icon size-10 shrink-0 rounded-xl bg-white object-contain p-0.5 ring-1 ring-slate-200 dark:ring-slate-700" data-pickup-logo>@elseif ($wp['icon'])<span class="co-way-icon">{!! $wp['icon'] !!}</span>@endif<span class="min-w-0"><b class="block">{{ $wp['title'] }}</b><span class="text-xs text-slate-500" id="pickSub" data-prep="{{ $wp['sub'] }}">{{ $wp['sub'] }}</span></span></label>
+                            @if ($store->pickup)@php $wp = $W::view($ways, 'pickup', $pickSub); @endphp
+                                <label class="ff co-option co-way flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm" data-way="pickup"><input type="radio" name="fulfilment" value="pickup" class="sr-only" @checked($store->pickup && ! $last)><span class="co-radio" aria-hidden="true"></span>@if ($wp['icon'])<span class="co-way-icon">{!! $wp['icon'] !!}</span>@endif<span class="min-w-0"><b class="block">{{ $wp['title'] }}</b><span class="text-xs text-slate-500" id="pickSub" data-prep="{{ $wp['sub'] }}">{{ $wp['sub'] }}</span></span></label>
                             @endif
                             @if ($store->delivery)@php $wd = $W::view($ways, 'delivery', ! $ownDelivery ? __('بشركة شحن') : ($zones->isNotEmpty() ? $deliveryFrom : ((float) $store->delivery_fee ? $f($store->delivery_fee).' '.$cur : __('مجاني')))); @endphp
                                 <label class="ff co-option co-way flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm" data-way="delivery"><input type="radio" name="fulfilment" value="delivery" class="sr-only" @checked(! $store->pickup || $last)><span class="co-radio" aria-hidden="true"></span>@if ($wd['icon'])<span class="co-way-icon">{!! $wd['icon'] !!}</span>@endif<span class="min-w-0"><b class="block">{{ $wd['title'] }}</b><span class="text-xs text-slate-500">{{ $wd['sub'] }}</span></span></label>
                             @endif
                         </div>
-                        @if ($store->pickup)<div id="pickBox" class="mt-4 hidden">@include('store.pickup-row', ['id' => 'pickupRow', 'split' => true])</div>@endif
+                        @if ($store->pickup)<div id="pickBox" class="mt-4 hidden">@include('store.pickup-row', ['id' => 'pickupRow', 'split' => true, 'inline' => true])</div>@endif
                         {{-- عنوان التوصيل (TAS-2772): العناوين المحفوظة للاختيار، و«عنوان جديد» يفتح نافذة العنوان بالخريطة --}}
                         @if ($store->delivery)
                         <div id="addrBox" class="co-address mt-5 hidden">
@@ -493,7 +493,7 @@ const CO = (() => {
         if (pickup && !DIGITAL) {
             $('pickBox').classList.toggle('hidden', del || !quote?.pickup?.length);
             const pre = quote?.preorder?.items ? (quote.preorder.eta_label || true) : null;
-            if ($('pickSub')) $('pickSub').textContent = pre ? (pre === true ? __('من الفرع الذي تختاره · بعد وصول المنتج') : __('من الفرع الذي تختاره · بعد وصول المنتج (المتوقع :date)').replace(':date', pre)) : $('pickSub').dataset.prep;
+            if ($('pickSub')) $('pickSub').textContent = pre ? (pre === true ? __('بعد وصول المنتج') : __('بعد وصول المنتج (المتوقع :date)').replace(':date', pre)) : $('pickSub').dataset.prep;
             if (quote) pk = pickup.update({pre, list: quote.pickup || [], need: Object.fromEntries(rows.filter(r => products.find(p => p.id === r.id).stock !== null).map(r => [r.id, Cart.ofProduct(c, r.id)]))});
         }
         $('tDelRow').classList.toggle('hidden', !del); $('tDelRow').classList.toggle('flex', del);

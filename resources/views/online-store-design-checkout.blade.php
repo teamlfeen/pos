@@ -55,7 +55,7 @@
                 <fieldset class="rounded-xl border border-slate-200 p-3 dark:border-slate-700" data-way-set="{{ $key }}">
                     <legend class="px-1 text-sm font-bold">{{ __($title) }} <span class="text-xs font-normal text-slate-500">— {{ __($hint) }}</span></legend>
                     <div class="flex flex-wrap gap-1.5" role="radiogroup" aria-label="{{ __('أيقونة :way', ['way' => __($title)]) }}">
-                        <label class="way-pick" title="{{ $key === 'pickup' ? __('شعار نقطة الاستلام إن رفعته، وإلا أيقونة المتجر') : __('الافتراضي') }}"><input type="radio" name="co[ways][{{ $key }}][icon]" value="auto" class="sr-only" @checked($wIcon === 'auto' || ($key === 'pickup' && $wIcon === 'logo'))><span>{!! $W::svg($defIcon, 'h-5 w-5') !!}<small>{{ __('تلقائي') }}</small></span></label>
+                        <label class="way-pick" title="{{ $key === 'pickup' ? __('أيقونة المتجر، وشعار كل نقطة استلام يظهر في قائمة النقاط تحتها') : __('الافتراضي') }}"><input type="radio" name="co[ways][{{ $key }}][icon]" value="auto" class="sr-only" @checked($wIcon === 'auto' || ($key === 'pickup' && $wIcon === 'logo'))><span>{!! $W::svg($defIcon, 'h-5 w-5') !!}<small>{{ __('تلقائي') }}</small></span></label>
                         @foreach ($W::ICONS as $ik => [$iname])
                             <label class="way-pick" title="{{ __($iname) }}"><input type="radio" name="co[ways][{{ $key }}][icon]" value="{{ $ik }}" class="sr-only" @checked($wIcon === $ik)><span>{!! $W::svg($ik, 'h-5 w-5') !!}<span class="sr-only">{{ __($iname) }}</span></span></label>
                         @endforeach
@@ -63,7 +63,7 @@
                     </div>
                     <div class="mt-3 grid gap-2 sm:grid-cols-2">
                         <input name="co[ways][{{ $key }}][title]" value="{{ $w['title'] ?? '' }}" maxlength="40" class="input" dir="rtl" lang="ar" placeholder="{{ __($title) }}" aria-label="{{ __('الاسم') }}">
-                        <input name="co[ways][{{ $key }}][title_en]" value="{{ $w['title_en'] ?? '' }}" maxlength="40" class="input" dir="ltr" lang="en" placeholder="{{ __($title, [], 'en') }}" aria-label="{{ __('الاسم بالإنجليزية') }}">
+                        <input name="co[ways][{{ $key }}][title_en]" value="{{ $w['title_en'] ?? '' }}" maxlength="40" class="input" dir="ltr" lang="en" placeholder="{{ $key === 'pickup' ? 'Pickup' : __($title, [], 'en') }}" aria-label="{{ __('الاسم بالإنجليزية') }}">
                         <input name="co[ways][{{ $key }}][sub]" value="{{ $w['sub'] ?? '' }}" maxlength="90" class="input" dir="rtl" lang="ar" placeholder="{{ __('الوصف (اختياري)') }}" aria-label="{{ __('الوصف') }}">
                         <input name="co[ways][{{ $key }}][sub_en]" value="{{ $w['sub_en'] ?? '' }}" maxlength="90" class="input" dir="ltr" lang="en" placeholder="Description (optional)" aria-label="{{ __('الوصف بالإنجليزية') }}">
                     </div>

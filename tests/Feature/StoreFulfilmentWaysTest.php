@@ -44,7 +44,11 @@ class StoreFulfilmentWaysTest extends TestCase
             $this->assertMatchesRegularExpression('/data-way="'.$way.'">.*?<span class="co-way-icon"><svg/s', $html);
             $this->assertStringContainsString(FulfilmentWays::ICONS[$icon][1], $html);
         }
-        $this->assertStringContainsString('استلام من الفرع', $html);
+        // «استلام» وتحته نقاط الاستلام قائمة اختيار، لكل نقطة شعارها واسمها وموقعها (TAS-3836)
+        $this->assertStringContainsString('<b class="block">استلام</b>', $html);
+        $this->assertStringContainsString('data-pk-inline', $html);
+        $this->assertStringContainsString('نقاط الاستلام', $html);
+        $this->assertStringNotContainsString('data-pk-change', $html);
         $this->assertStringContainsString('<b class="block">توصيل</b>', $html);
         // الإعداد في تصميم المتجر: أربع طرق، ولكل طريقة «تلقائي» مختار
         $page = $this->actingAs($this->owner)->get(route('online-stores.design', [$this->store, 'tab' => 'checkout']))->assertOk()->getContent();

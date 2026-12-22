@@ -844,21 +844,22 @@
             if (one !== null) return {ok: false, tone: one > 0 ? WARN : 'text-slate-400', text: one > 0 ? __('المتوفر :n فقط').replace(':n', num(one)) : __('غير متوفر')};
             return {ok: false, tone: WARN, text: __('ينقصه :items').replace(':items', items(miss.length))};
         }
-        const current = list => list.find(b => b.id === +localStorage.getItem(KEY)) || list.find(b => b.store) || list[0] || null;
-        function open(list, need, hint, pick) {
-            const d = dlg(), cur = current(list);
-            const rows = list.map(b => ({b, s: status(b, need)})).sort((x, y) => y.s.ok - x.s.ok);
-            d.querySelector('[data-pk-hint]').textContent = hint || '';
-            // الصف كله قابل للاختيار (والرابط داخله يفتح الخريطة فقط)
-            d.querySelector('[data-pk-list]').innerHTML = rows.map(({b, s}) => `<li role="radio" tabindex="0" aria-checked="${b === cur}" data-pk-pick="${b.id}" class="flex cursor-pointer items-center gap-3 rounded-xl border p-3 transition hover:border-slate-400 dark:hover:border-slate-500 ${b === cur ? 'border-slate-900 ring-1 ring-slate-900 dark:border-white dark:ring-white' : 'border-slate-200 dark:border-slate-700'}">
+        // صف نقطة استلام قابل للاختيار كله (والرابط داخله يفتح الخريطة فقط): في النافذة وفي قائمة إتمام الطلب
+        const li = (b, s, cur) => `<li role="radio" tabindex="0" aria-checked="${b === cur}" data-pk-pick="${b.id}" class="flex cursor-pointer items-center gap-3 rounded-xl border p-3 transition hover:border-slate-400 dark:hover:border-slate-500 ${b === cur ? 'border-slate-900 ring-1 ring-slate-900 dark:border-white dark:ring-white' : 'border-slate-200 dark:border-slate-700'}">
                 <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${b === cur ? 'border-slate-900 dark:border-white' : 'border-slate-300 dark:border-slate-600'}">${b === cur ? '<span class="h-2.5 w-2.5 rounded-full bg-slate-900 dark:bg-white"></span>' : ''}</span>
-                ${b.logo ? `<img src="${esc(b.logo)}" alt="" class="size-9 shrink-0 rounded-lg bg-white object-contain p-0.5 ring-1 ring-slate-200 dark:ring-slate-700" data-pk-list-logo>` : ''}
+                ${b.logo ? `<img src="${esc(b.logo)}" alt="" class="size-9 shrink-0 rounded-lg bg-white object-contain p-0.5 ring-1 ring-slate-200 dark:ring-slate-700" data-pk-list-logo>` : `<span class="grid size-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-500 dark:bg-slate-800" aria-hidden="true"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l1.5-5h15L21 9M3 9h18M3 9v1a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0V9M5 13v7h14v-7M10 20v-4h4v4"/></svg></span>`}
                 <span class="min-w-0 flex-1">
                     <span class="flex flex-wrap items-center gap-x-2 gap-y-1"><span class="font-medium">${esc(b.name)}</span>${b.store ? '<span class="whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">' + __('فرع المتجر') + '</span>' : ''}</span>
                     ${b.address || b.city || b.map ? `<span class="mt-0.5 block text-xs text-slate-500">${esc(b.address || b.city || '')}${(b.address || b.city) && b.map ? ' · ' : ''}${b.map ? `<a href="${esc(b.map)}" target="_blank" rel="noopener" class="underline hover:text-slate-800 dark:hover:text-slate-200">${__('الاتجاهات')}</a>` : ''}</span>` : ''}
                 </span>
                 <span class="shrink-0 text-xs font-semibold ${s.tone}" data-pk-state="${b.id}">${s.text}</span>
-            </li>`).join('');
+            </li>`;
+        const current = list => list.find(b => b.id === +localStorage.getItem(KEY)) || list.find(b => b.store) || list[0] || null;
+        function open(list, need, hint, pick) {
+            const d = dlg(), cur = current(list);
+            const rows = list.map(b => ({b, s: status(b, need)})).sort((x, y) => y.s.ok - x.s.ok);
+            d.querySelector('[data-pk-hint]').textContent = hint || '';
+            d.querySelector('[data-pk-list]').innerHTML = rows.map(({b, s}) => li(b, s, cur)).join('');
             const choose = li => { localStorage.setItem(KEY, li.dataset.pkPick); d.close(); pick(); };
             d.querySelector('[data-pk-list]').onclick = e => { const li = e.target.closest('[data-pk-pick]'); if (li && !e.target.closest('a')) choose(li); };
             d.querySelector('[data-pk-list]').onkeydown = e => { const li = e.target.closest('[data-pk-pick]'); if (li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); choose(li); } };
@@ -870,12 +871,23 @@
         // سطر «الاستلام من» في صفحة: opts = {list, need, hint, onChange}
         function bind(row, opts) {
             let o = opts;
+            const inline = row.querySelector('[data-pk-inline]');
             function render() {
                 const list = o.list || [], b = current(list);
                 row.hidden = !b;
                 if (!b) return null;
                 const s = status(b, o.need, true), others = list.filter(x => x !== b && status(x, o.need).ok).length, out = o.out?.();
                 const split = !s.ok && (others || coverable(list, o.need)); // التوزيع ممكن فعلًا
+                if (inline) {
+                    // كل النقاط ظاهرة (TAS-3836)، فالملاحظة تكفي بلا عدّ الفروع الأخرى
+                    inline.innerHTML = list.map(x => li(x, status(x, o.need), b)).join('');
+                    const note = row.querySelector('[data-pk-note]');
+                    note.textContent = out || (s.ok ? '' : split ? __('لا يكفي فرع واحد لطلبك — يُجهَّز من أكثر من فرع، وقد يتأخر التجهيز قليلًا.') : Object.keys(o.need).length > 1 ? __('الكمية المطلوبة أكبر من المتوفر في كل الفروع — قلّل الكمية.') : '');
+                    note.classList.toggle('hidden', !note.textContent);
+                    row.querySelector('[data-pk-split]')?.classList.toggle('hidden', !!out || !split || others > 0);
+                    row.querySelector('[data-pk-split]')?.classList.toggle('flex', !out && split && !others);
+                    return {branch: b, ok: s.ok};
+                }
                 row.querySelector('[data-pk-name]').textContent = b.name;
                 // شعار نقطة الاستلام (TAS-3776) بدل أيقونة المتجر
                 const lg = row.querySelector('[data-pk-logo]');
@@ -896,8 +908,12 @@
                 row.querySelector('[data-pk-split]')?.classList.toggle('flex', !out && split);
                 return {branch: b, ok: s.ok};
             }
+            if (inline) {
+                const choose = el => { localStorage.setItem(KEY, el.dataset.pkPick); render(); o.onChange?.(); };
+                inline.onclick = e => { const el = e.target.closest('[data-pk-pick]'); if (el && !e.target.closest('a')) choose(el); };
+                inline.onkeydown = e => { const el = e.target.closest('[data-pk-pick]'); if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); choose(el); } };
             // «تغيير» أو النقر على السطر يفتح الفروع وتوفرها (ولو كان فرعًا واحدًا)
-            row.querySelector('[data-pk-open]').onclick = () => open(o.list || [], o.need, o.hint, () => { render(); o.onChange?.(); });
+            } else row.querySelector('[data-pk-open]').onclick = () => open(o.list || [], o.need, o.hint, () => { render(); o.onChange?.(); });
             return {render, update: next => { o = {...o, ...next}; return render(); }};
         }
         return {bind, current, status};

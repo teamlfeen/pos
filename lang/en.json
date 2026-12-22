@@ -23531,5 +23531,8 @@
     "اختر أيقونة كل طريقة، وغيّر اسمها ووصفها إن أردت. اترك الحقل فارغًا ليبقى النص الافتراضي. شركات الشحن تظهر دائمًا بشعارها.": "Pick an icon for each method and rename or describe it if you like. Leave a field empty to keep the default text. Carriers always show their own logo.",
     "أيقونة :way": ":way icon",
     "شعار نقطة الاستلام إن رفعته، وإلا أيقونة المتجر": "Your pickup point logo if uploaded, otherwise the store icon",
-    "الوصف (اختياري)": "Description (optional)"
+    "الوصف (اختياري)": "Description (optional)",
+    "بطاقة الاستلام، وتحتها نقاط الاستلام": "Pickup card, with the pickup points under it",
+    "من نقطة الاستلام التي تختارها": "From the pickup point you choose",
+    "أيقونة المتجر، وشعار كل نقطة استلام يظهر في قائمة النقاط تحتها": "Store icon; each pickup point's logo shows in the points list under it"
 }

@@ -11,7 +11,7 @@ class FulfilmentWays
 {
     /** الطريقة => [الاسم الافتراضي، الأيقونة الافتراضية، شرحها في الإعداد] */
     public const WAYS = [
-        'pickup' => ['استلام من الفرع', 'store', 'بطاقة الاستلام من الفرع'],
+        'pickup' => ['استلام', 'store', 'بطاقة الاستلام، وتحتها نقاط الاستلام'],
         'delivery' => ['توصيل', 'truck', 'بطاقة التوصيل إلى العنوان'],
         'courier' => ['مندوب المتجر', 'scooter', 'التوصيل بمندوبك داخل خيارات التوصيل'],
         'locker' => ['خزانة أو نقطة استلام', 'locker', 'شركة شحن تسلّم من خزانة أو نقطة قريبة'],
@@ -65,10 +65,10 @@ class FulfilmentWays
         $icon = $w['icon'] ?? 'auto';
 
         return [
-            'title' => ($en ? $w['title_en'] : null) ?? $w['title'] ?? __(self::WAYS[$key][0]),
+            // «استلام» مترجمة في مكان آخر إلى Receive (استلام البضاعة)، وهنا هي طريقة الطلب
+            'title' => ($en ? $w['title_en'] : null) ?? $w['title'] ?? ($en && $key === 'pickup' ? 'Pickup' : __(self::WAYS[$key][0])),
             'sub' => ($en ? $w['sub_en'] : null) ?? $w['sub'] ?? $defaultSub,
-            // الافتراضي للاستلام: شعار نقطة الاستلام إن رفعه التاجر، وإلا أيقونة المتجر
-            'logo' => $key === 'pickup' && in_array($icon, ['auto', 'logo'], true),
+            // شعار كل نقطة استلام في قائمة النقاط تحت البطاقة (TAS-3836)، فالبطاقة بأيقونتها («logo» القديمة = تلقائي)
             'icon' => $icon === 'none' ? null : self::svg($icon === 'auto' || $icon === 'logo' ? self::WAYS[$key][1] : $icon),
         ];
     }
