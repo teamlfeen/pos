@@ -305,11 +305,16 @@
                 const asked = Object.fromEntries((data.requests || []).map(x => [x.table_id, true]));
                 const byId = Object.fromEntries(data.orders.map(o => [o.id, o]));
                 if ($('rTables')) paintMap(byId, asked);
-                const others = data.orders.filter(o => o.service !== 'dine_in' || !o.table_id);
-                $('rOthers').innerHTML = others.length ? others.map(o => o.prepaid ? prepaidRow(o) : (o.menu_change ? `<div class="flex flex-col gap-2">` : '') + `<button type="button" data-ro="${o.id}" class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-start hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800 ${st.order?.id === o.id ? 'ring-2 ring-slate-900 dark:ring-white' : ''}">
-                        <span class="min-w-0"><span class="block font-semibold">#${o.number} · ${esc(o.service_label)}${o.scheduled ? ` <span class="badge badge-warn">${esc(__('مجدول: :t').replace(':t', o.scheduled))}</span>` : o.held ? ` <span class="badge">${__('بانتظار الدفع')}</span>` : ''}${o.waiting ? ` <span class="badge badge-warn">${__('بانتظار الإرسال')}</span>` : ''}</span><span class="block truncate text-xs text-slate-500">${esc([o.delivery?.name || o.party || (o.delivery?.phone ? '' : __('بدون عميل')), o.delivery?.phone].filter(Boolean).join(' · '))} · ${o.items.length} ${__('صنف')} · ${ago(o.minutes)}</span></span>
-                        <b class="shrink-0 tabular-nums">${money(o.total)}</b></button>` + (o.menu_change ? changeStrip(o) + '</div>' : '')).join('')
+                // المحلي بلا طاولة من القائمة (جلسة أو غرفة بالإدخال الحر، TAS-3703) في قسمه باسم مكانه، والسفري والتوصيل وحدهما
+                const seats = $('rSeats') ? data.orders.filter(o => o.service === 'dine_in' && !o.table_id) : [];
+                const others = data.orders.filter(o => o.service !== 'dine_in' || (!o.table_id && !$('rSeats')));
+                const place = o => o.service === 'dine_in' && !o.table_id ? (seatOf(o)?.name || o.place || o.service_label) : o.service_label;
+                if ($('rSeats')) { $('rSeatsWrap').classList.toggle('hidden', !seats.length); $('rSeats').innerHTML = seats.map(orderRow).join(''); }
+                $('rOthers').innerHTML = others.length ? others.map(orderRow).join('')
                     : `<p class="text-sm text-slate-500 sm:col-span-2">${__('لا توجد طلبات سفري أو توصيل مفتوحة.')}</p>`;
+                function orderRow(o) { return o.prepaid ? prepaidRow(o) : (o.menu_change ? `<div class="flex flex-col gap-2">` : '') + `<button type="button" data-ro="${o.id}" class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-start hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800 ${st.order?.id === o.id ? 'ring-2 ring-slate-900 dark:ring-white' : ''}">
+                        <span class="min-w-0"><span class="block font-semibold">#${o.number} · ${esc(place(o))}${o.scheduled ? ` <span class="badge badge-warn">${esc(__('مجدول: :t').replace(':t', o.scheduled))}</span>` : o.held ? ` <span class="badge">${__('بانتظار الدفع')}</span>` : ''}${o.waiting ? ` <span class="badge badge-warn">${__('بانتظار الإرسال')}</span>` : ''}</span><span class="block truncate text-xs text-slate-500">${esc([o.delivery?.name || o.party || (o.delivery?.phone ? '' : __('بدون عميل')), o.delivery?.phone].filter(Boolean).join(' · '))} · ${o.items.length} ${__('صنف')} · ${ago(o.minutes)}</span></span>
+                        <b class="shrink-0 tabular-nums">${money(o.total)}</b></button>` + (o.menu_change ? changeStrip(o) + '</div>' : ''); }
             }
             // مدفوع من المنيو بانتظار التسليم (TAS-3398): لا يُفتح في السلة، والتسليم يصدر فاتورته بالدفعة الإلكترونية
             function prepaidRow(o) {

@@ -28,6 +28,11 @@
             @endforeach
             <div id="rFloorBar" class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2"></div>
             <div id="rTables"></div>
+            {{-- الطلبات المحلية بلا طاولة من القائمة (جلسة أو غرفة بالإدخال الحر): باسم مكانها لا مع السفري --}}
+            <div id="rSeatsWrap" class="mt-5 hidden">
+                <h4 class="mb-2 text-sm font-semibold text-slate-500">{{ __('الطلبات المحلية المفتوحة') }}</h4>
+                <div id="rSeats" class="grid items-start gap-2 sm:grid-cols-2"></div>
+            </div>
         @endif
         <h4 @class(['mb-2 text-sm font-semibold text-slate-500', 'mt-5' => $restaurant['dining']])>{{ __('السفري والتوصيل') }}</h4>
         <div id="rOthers" class="grid items-start gap-2 sm:grid-cols-2"></div>

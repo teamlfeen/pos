@@ -124,6 +124,9 @@ class DineInSeatingTest extends TestCase
         $this->assertSame(['session', '4'], [$order->seat_type, $order->seat_label]);
         $this->assertSame('جلسة 4', $order->place());
         $this->orders()->assertJsonPath('orders.0.place', 'جلسة 4')->assertJsonPath('orders.0.seat_type', 'session')->assertJsonPath('orders.0.seat_label', '4');
+        // شاشة الطاولات: المحلي بلا طاولة من القائمة في قسمه، لا تحت «السفري والتوصيل»
+        $this->actingAs($this->owner)->get(route('pos', ['register' => $this->register->id]))->assertOk()
+            ->assertSeeInOrder(['id="rTables"', 'id="rSeatsWrap"', 'الطلبات المحلية المفتوحة', 'السفري والتوصيل'], false);
         $ticket = KitchenTicket::where('restaurant_order_id', $order->id)->firstOrFail();
         $this->actingAs($this->owner)->get(route('restaurant.tickets.print', $ticket))->assertOk()->assertSee('جلسة 4');
 
