@@ -64,6 +64,7 @@ use App\Http\Controllers\GiftCardController;
 use App\Http\Controllers\GiftingController;
 use App\Http\Controllers\GymController;
 use App\Http\Controllers\GymPlanController;
+use App\Http\Controllers\ComplaintController;
 use App\Http\Controllers\HelpCenterController;
 use App\Http\Controllers\HelpPanelController;
 use App\Http\Controllers\HrController;
@@ -286,6 +287,23 @@ foreach (['' => 'help.', 'en/' => 'help.en.'] as $prefix => $as) {
         $en(Route::get('/{category}/{article}', 'article')->where(['category' => '[a-z0-9-]+', 'article' => '[a-z0-9-]+'])->name('article'));
     });
 }
+// بوابة الشكاوى العامة (TAS-3766): /complaints و/en/complaints، والتقديم والتحقق والمتابعة بلا دخول
+foreach (['' => 'complaints.', 'en/' => 'complaints.en.'] as $prefix => $as) {
+    Route::prefix($prefix.'complaints')->name($as)->controller(ComplaintController::class)->group(function () use ($prefix) {
+        $en = fn ($r) => $prefix ? $r->defaults('locale', 'en') : $r;
+        $en(Route::get('/', 'create')->name('create'));
+        $en(Route::post('/', 'store')->middleware('throttle:5,10')->name('store'));
+        $en(Route::get('/verify', 'verifyForm')->name('verify'));
+        $en(Route::post('/verify', 'verify')->middleware('throttle:10,1')->name('verify.check'));
+        $en(Route::post('/verify/resend', 'resend')->middleware('throttle:5,10')->name('verify.resend'));
+        $en(Route::get('/track', 'trackForm')->name('track'));
+        $en(Route::post('/track', 'track')->middleware('throttle:10,1')->name('track.find'));
+        $en(Route::get('/t/{token}', 'show')->where('token', '[A-Za-z0-9]{48}')->name('show'));
+        $en(Route::post('/t/{token}/reply', 'reply')->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:10,1')->name('reply'));
+        $en(Route::post('/t/{token}/rate', 'rate')->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:5,1')->name('rate'));
+        $en(Route::get('/t/{token}/files/{message}/{n}', 'file')->where(['token' => '[A-Za-z0-9]{48}', 'message' => '\d+', 'n' => '\d'])->name('file'));
+    });
+}
 Route::post('/help-feedback/{article}', [HelpCenterController::class, 'feedback'])->where('article', '[a-z0-9-]+')->middleware('throttle:20,1')->name('help.feedback');
 // سياسة الخصوصية والكوكيز وطلب حذف البيانات
 Route::get('/privacy', [PrivacyController::class, 'privacy'])->name('privacy');
@@ -451,6 +469,14 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/service-wallets/{store}', [Admin\ServiceWalletController::class, 'show'])->name('service-wallets.show');
         Route::post('/service-wallets/{store}/adjust', [Admin\ServiceWalletController::class, 'adjust'])->name('service-wallets.adjust');
         Route::post('/service-wallets/{store}/entries/{entry}/refund', [Admin\ServiceWalletController::class, 'refund'])->name('service-wallets.refund');
+        // الشكاوى من البوابة العامة (TAS-3766)
+        Route::controller(Admin\ComplaintController::class)->prefix('complaints')->name('complaints.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/{complaint}', 'show')->name('show');
+            Route::post('/{complaint}/reply', 'reply')->name('reply');
+            Route::put('/{complaint}', 'update')->name('update');
+            Route::get('/{complaint}/files/{message}/{n}', 'file')->whereNumber(['message', 'n'])->name('file');
+        });
         // مركز المساعدة (TAS-3748): الأقسام والمقالات والإحصاءات
         Route::controller(Admin\HelpCenterController::class)->prefix('help')->name('help.')->group(function () {
             Route::get('/', 'index')->name('index');

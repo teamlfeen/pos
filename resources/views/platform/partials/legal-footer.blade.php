@@ -13,6 +13,7 @@
             <a class="hover:text-slate-900 hover:underline dark:hover:text-white" href="{{ route('privacy'.$sfx) }}" data-peek="{{ route('privacy'.$sfx) }}">{{ __('سياسة الخصوصية') }}</a>
             <a class="hover:text-slate-900 hover:underline dark:hover:text-white" href="{{ route('cookies'.$sfx) }}" data-peek="{{ route('cookies'.$sfx) }}">{{ __('سياسة الكوكيز') }}</a>
             <a class="hover:text-slate-900 hover:underline dark:hover:text-white" href="{{ route('data-request'.$sfx) }}">{{ __('طلب حذف البيانات') }}</a>
+            <a class="hover:text-slate-900 hover:underline dark:hover:text-white" href="{{ route($en ? 'complaints.en.create' : 'complaints.create') }}" data-footer-complaints>{{ __('تقديم شكوى') }}</a>
         </nav>
         <div class="flex flex-wrap justify-center gap-x-3 gap-y-1">
             <span>© {{ now()->year }} {{ $co['name'] ?: \App\Support\Brand::name() }}</span>

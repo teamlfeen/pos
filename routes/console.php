@@ -361,3 +361,14 @@ Artisan::command('legacy-js:prune', function () {
     $this->info('ملفات محذوفة: '.\App\Support\LegacyScripts::prune());
 })->purpose('حذف سكربتات المحركات القديمة المحوّلة التي لم تُستعمل منذ أسبوع');
 Schedule::command('legacy-js:prune')->dailyAt('03:30')->timezone(config('app.display_timezone'));
+// بوابة الشكاوى (TAS-3766): ما لم يُتحقق منه خلال يوم يُحذف مع مرفقاته
+Artisan::command('complaints:prune', function () {
+    $n = 0;
+    \App\Models\Complaint::query()->where('status', 'unverified')->where('created_at', '<', now()->subHours(\App\Services\Complaints::UNVERIFIED_HOURS))->each(function ($c) use (&$n) {
+        \Illuminate\Support\Facades\Storage::disk('local')->deleteDirectory('complaints/'.$c->id);
+        $c->delete();
+        $n++;
+    });
+    $this->info('حُذفت: '.$n);
+})->purpose('حذف الشكاوى غير المؤكدة');
+Schedule::command('complaints:prune')->dailyAt('04:10');

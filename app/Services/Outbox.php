@@ -21,6 +21,7 @@ class Outbox
         'verify_phone' => ['basic', 'تأكيد الجوال'],
         'pay_link' => ['basic', 'رابط الدفع'],
         'signup' => ['basic', 'تسجيل متجر'],
+        'complaint' => ['basic', 'الشكاوى'],
         'marketer_login' => ['basic', 'دخول المسوقين'],
         'abandoned_cart' => ['secondary', 'تذكير السلة المتروكة'],
         'back_in_stock' => ['secondary', 'عودة المنتج إلى المخزون'],

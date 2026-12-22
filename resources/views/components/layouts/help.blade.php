@@ -76,7 +76,10 @@
                 <h2 class="text-xl font-extrabold">{{ __('لم تجد جوابك؟') }}</h2>
                 <p class="mt-1 text-sm text-white/70 dark:text-slate-600">{{ __('فريق الدعم يرد عليك من داخل النظام، ويتابع طلبك حتى يُحل.') }}</p>
             </div>
-            <a href="{{ route('support.index') }}" class="inline-flex shrink-0 items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-slate-100 dark:bg-slate-950 dark:text-white dark:hover:bg-slate-800">{{ __('تواصل مع الدعم') }}</a>
+<div class="flex shrink-0 flex-wrap gap-2">
+                <a href="{{ route('support.index') }}" class="inline-flex shrink-0 items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-slate-100 dark:bg-slate-950 dark:text-white dark:hover:bg-slate-800">{{ __('تواصل مع الدعم') }}</a>
+                <a href="{{ route($en ? 'complaints.en.create' : 'complaints.create') }}" class="inline-flex shrink-0 items-center gap-2 rounded-full border border-white/40 px-5 py-2.5 text-sm font-bold hover:bg-white/10 dark:border-slate-950/30 dark:hover:bg-slate-950/5" data-help-complaint>{{ __('تقديم شكوى') }}</a>
+            </div>
         </div>
     </section>
 </main>
