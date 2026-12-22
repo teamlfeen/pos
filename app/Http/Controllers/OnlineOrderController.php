@@ -223,7 +223,8 @@ class OnlineOrderController extends Controller
             return redirect()->route('online-orders.index')->with('status', $order->number.': '.$done[$action]);
         }
 
-        return back()->with('status', $order->number.': '.$done[$action]);
+        // البوليصة تُطبع فور إصدارها على طابعة التطبيق أو طابعة الصندوق (TAS-3834)
+        return back()->with('status', $order->number.': '.$done[$action])->with('print_label', $action === 'ship');
     }
 
     /** عهدة المندوبين: نقد حصّلوه من طلبات التوصيل ولسه ما سلّموه، وطلباتهم الحالية */

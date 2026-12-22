@@ -438,6 +438,12 @@
             <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('رجوع') }}</button><button class="btn btn-primary">{{ __('إلغاء الطلب') }}</button></div>
         </form>
     </dialog>
+    @if (session('print_label') && $order->awb)
+        <script>
+            // البوليصة فور إصدارها (TAS-3834): التطبيق يطبعها على طابعته المحفوظة، والويب على طابعة البوليصة في صندوق الجهاز، وجهاز بلا إعداد طباعة لا يتغير
+            addEventListener('load', () => { const a = document.querySelector('[data-label-open]'); if (a) window.lfeenPrint?.route?.(a.href); });
+        </script>
+    @endif
     @if ($order->carrier?->code === 'torod' && ! $order->awb)
         <script>
             // أسعار شركات الشحن عبر طرود: تُملأ في القائمة (الاسم — السعر · المدة)، والأولى هي الأرخص أو الأسرع حسب الإعداد

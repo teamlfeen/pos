@@ -229,9 +229,12 @@ class StoreShippingTest extends TestCase
 
         // الاستلام بمندوب المتجر غير متاح لطلب الشحن
         $this->post(route('online-orders.action', [$order, 'dispatch']))->assertSessionHasErrors('order');
-        $this->post(route('online-orders.action', [$order, 'ship']))->assertSessionHasNoErrors();
+        $this->post(route('online-orders.action', [$order, 'ship']))->assertSessionHasNoErrors()->assertSessionHas('print_label', true);
         $order->refresh();
         $this->assertSame('231200021000', $order->awb);
+        // البوليصة تُطبع فور إصدارها (TAS-3834)، ولا تُطبع عند مجرد فتح الطلب
+        $this->withSession(['print_label' => true])->get(route('online-orders.show', $order))->assertOk()->assertSee('lfeenPrint?.route?.(a.href)', false);
+        $this->get(route('online-orders.show', $order))->assertOk()->assertDontSee('lfeenPrint?.route?.(a.href)', false);
         $this->assertSame('out_for_delivery', $order->status);
         $this->assertSame('created', $order->shipment_status);
         Storage::disk('local')->assertExists($order->label_path);
@@ -240,7 +243,7 @@ class StoreShippingTest extends TestCase
         $this->get(route('online-orders.shipping-label', $order))->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->get(route('online-orders.show', $order))->assertOk()->assertSee('231200021000')->assertSee('مع شركة الشحن');
 
-        $this->post(route('online-orders.action', [$order, 'track']))->assertSessionHasNoErrors();
+        $this->post(route('online-orders.action', [$order, 'track']))->assertSessionHasNoErrors()->assertSessionHas('print_label', false);
         $order->refresh();
         $this->assertSame('delivered', $order->shipment_status);
         $this->assertCount(2, $order->shipment_events);
