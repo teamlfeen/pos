@@ -386,6 +386,7 @@ class StoreShippingTest extends TestCase
         $this->assertSame([$fresh->number, $order->number], array_column($res['items'], 'number'));
         $row = $res['items'][1];
         $this->assertSame([$order->public_id, 'SPL-3840', 'سارة'], [$row['key'], $row['awb'], $row['customer']]);
+        $this->assertSame($c->displayName(), $row['carrier']);
         $this->assertEqualsWithDelta((float) $order->total, $row['total'], 0.001);
         $this->assertSame(route('online-orders.show', $order), $row['url']);
         $this->assertNull($row['invoice']);

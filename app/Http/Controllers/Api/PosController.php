@@ -136,7 +136,7 @@ class PosController extends Controller
         $tab = $data['tab'] ?? 'active';
         $base = OnlineOrder::where('establishment_id', $user->establishment_id)->whereIn('branch_id', $user->branchIds())->whereNotIn('status', OnlineOrder::UNPAID);
         $counts = (clone $base)->selectRaw('status, COUNT(*) c')->groupBy('status')->pluck('c', 'status');
-        $query = (clone $base)->with('items:id,online_order_id,quantity', 'invoice:id,public_id,number', 'carrier:id,name')
+        $query = (clone $base)->with('items:id,online_order_id,quantity', 'invoice:id,public_id,number', 'carrier:id,code,label')
             ->when($tab === 'active', fn ($q) => $q->whereIn('status', ['new', ...OnlineOrder::HOLDING]), fn ($q) => $q->where('status', $tab));
         if ($q = trim((string) ($data['q'] ?? ''))) {
             $query->where(fn ($w) => $w->where('number', 'like', "%{$q}%")->orWhere('customer_name', 'like', "%{$q}%")
@@ -170,7 +170,7 @@ class PosController extends Controller
                 'time' => $o->created_at->timezone($tz)->format('H:i'),
                 'invoice' => $o->invoice ? ['key' => $o->invoice->public_id, 'number' => $o->invoice->number] : null,
                 'awb' => $o->awb,
-                'carrier' => $o->carrier?->name,
+                'carrier' => $o->carrier?->displayName(),
                 'url' => route('online-orders.show', $o),
             ])->values(),
             'more' => $rows->count() > $per,
