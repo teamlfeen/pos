@@ -166,11 +166,11 @@ class ProductImage
         return $path;
     }
 
-    /** صورة قسم في صف أقسام المتجر (TAS-2785): 480×480 للدائرة والمربع، و720×480 للمستطيل (TAS-3764)، فالضلع الأطول حتى 720 بكسل */
+    /** صورة قسم في صف أقسام المتجر (TAS-2785): 480×480 للدائرة والمربع، و720×480 للمستطيل (TAS-3764)، و960×720 لبطاقات الاسم فوق الصورة (TAS-3771) */
     public static function storeCategoryImage(int $establishmentId, UploadedFile $file): string
     {
         $path = 'store-cats/'.$establishmentId.'/'.Str::lower(Str::random(16)).'.webp';
-        Storage::disk('local')->put($path, self::encode($file, 720, self::isTransparent($file)));
+        Storage::disk('local')->put($path, self::encode($file, 960, self::isTransparent($file)));
 
         return $path;
     }

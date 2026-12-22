@@ -280,6 +280,17 @@ class StoreFooterCategoriesTest extends TestCase
         $this->get('/s/foot-shop')->assertOk()->assertSee('aspect-square', false);
         $page()->assertSee('data-crop="480x480" data-crop-shape="rounded"', false);
 
+        // بطاقات بالاسم فوق الصورة (TAS-3771): الصورة تملأ بطاقة 4:3 كبيرة، فالقص 960×720 ويُحفظ بمقاسه
+        $this->save(['catrow_form' => 1, 'catrow_shape' => 'rounded', 'catrow_layout' => 'overlay', 'catrow' => [
+            ['cat' => $a->public_id, 'on' => 1, 'file' => UploadedFile::fake()->image('a.jpg', 960, 720)], ['cat' => $b->public_id, 'on' => 1],
+        ]])->assertRedirect()->assertSessionHasNoErrors();
+        $big = $this->store->fresh()->designed()['catrow']['items'][0]['image'];
+        $this->assertSame([960, 720], array_slice(getimagesize(Storage::disk('local')->path($big)), 0, 2));
+        $page()->assertSee('data-crop="960x720" data-crop-shape="rounded"', false);
+        auth()->logout();
+        $this->get('/s/foot-shop')->assertOk()->assertSee('aspect-[4/3]', false);
+        $this->actingAs($this->owner);
+
         // شكل غير معروف يُرفض
         $this->save(['catrow_form' => 1, 'catrow_shape' => 'hexagon'])->assertSessionHasErrors('catrow_shape');
     }

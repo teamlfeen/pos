@@ -455,6 +455,14 @@ class OnlineStore extends Model
 
     public const CAT_CROP = ['circle' => '480x480', 'rounded' => '480x480', 'square' => '480x480', 'wide' => '720x480'];
 
+    /** «بطاقات بالاسم فوق الصورة» بطاقة 4:3 تملأها الصورة من الحافة للحافة بعرض كبير (TAS-3771): قص 960×720 بدل المربع الصغير */
+    public const CAT_CROP_OVERLAY = '960x720';
+
+    public static function catCrop(string $shape, string $layout): string
+    {
+        return $layout === 'overlay' ? self::CAT_CROP_OVERLAY : self::CAT_CROP[$shape] ?? self::CAT_CROP['circle'];
+    }
+
     public const CAT_SIZES = ['sm' => 'صغير', 'md' => 'متوسط', 'lg' => 'كبير'];
 
     /** امتلاء صورة القسم (TAS-2922): تملأ الشكل كله (قص الأطراف)، أو تظهر كاملة بهامش (صور المنتجات المفرّغة) */

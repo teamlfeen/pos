@@ -143,7 +143,7 @@
                                 <img src="{{ $c['image'] ? $store->catImageUrl($c['image']) : ($c['own'] ?? '') }}" alt="" @class(['h-full w-full object-cover', 'hidden' => ! $c['image'] && ! $c['own']])>
                                 <span @class(['text-lg font-bold text-slate-300', 'hidden' => $c['image'] || $c['own']])>{{ mb_substr($c['name'], 0, 1) }}</span>
                             </span>
-                            <input type="file" data-n="file" accept="image/*" class="sr-only" data-crop="{{ \App\Models\OnlineStore::CAT_CROP[$row['shape']] }}" data-crop-shape="{{ $row['shape'] }}" data-crop-clear data-crop-title="{{ __('صورة القسم') }}">
+                            <input type="file" data-n="file" accept="image/*" class="sr-only" data-crop="{{ \App\Models\OnlineStore::catCrop($row['shape'], $row['layout']) }}" data-crop-shape="{{ $row['shape'] }}" data-crop-clear data-crop-title="{{ __('صورة القسم') }}">
                         </label>
                         <div class="min-w-0 flex-1">
                             <div class="truncate text-sm font-medium">{{ $c['name'] }}@if ($c['depth'])<span class="ms-1.5 text-xs font-normal text-slate-400">{{ \Illuminate\Support\Str::beforeLast($c['path'], ' › ') }}</span>@endif</div>
@@ -164,7 +164,7 @@
 <script>
     (() => {
         const list = document.getElementById('catRow');
-        const shapes = @json($shapeClass), sizes = @json($thumbSize), crops = @json(\App\Models\OnlineStore::CAT_CROP), saved = @json($row['shape']);
+        const shapes = @json($shapeClass), sizes = @json($thumbSize), crops = @json(\App\Models\OnlineStore::CAT_CROP), overlayCrop = @json(\App\Models\OnlineStore::CAT_CROP_OVERLAY), saved = @json(\App\Models\OnlineStore::catCrop($row['shape'], $row['layout']));
         const color = document.querySelector('[data-cr-color]'), swatch = document.querySelector('[data-cr-swatch]');
         document.querySelectorAll('[data-cr-menu]').forEach(r => r.addEventListener('change', () => {
             document.querySelector('[data-cr-btn]').hidden = r.value === 'bar';
@@ -174,11 +174,18 @@
         color?.addEventListener('input', () => { swatch.style.backgroundColor = color.value; });
         // الشكل (TAS-3764): الصورة المصغّرة وإطار القص يتبعانه فورًا، وتغيّر النسبة يطلب إعادة قص الصور الحالية
         const cls = m => Object.values(m).join(' ').split(' ');
+        // وتخطيط «بطاقات بالاسم فوق الصورة» (TAS-3771) بطاقة 4:3 كبيرة، فإطار القص 960×720 أيًّا كان الشكل
+        const syncCrop = () => {
+            const shape = document.querySelector('[data-cr-shape]:checked')?.value || 'circle', layout = document.querySelector('[name=catrow_layout]:checked')?.value;
+            const crop = layout === 'overlay' ? overlayCrop : crops[shape];
+            document.querySelectorAll('#catRow input[type=file]').forEach(f => { f.dataset.crop = crop; f.dataset.cropShape = shape; });
+            document.querySelector('[data-cr-recrop-hint]')?.classList.toggle('hidden', crop === saved || !document.querySelector('[data-cr-recrop]'));
+        };
         document.querySelectorAll('[data-cr-shape]').forEach(r => r.addEventListener('change', () => {
             document.querySelectorAll('[data-cr-thumb]').forEach(t => { t.classList.remove(...cls(shapes), ...cls(sizes)); t.classList.add(shapes[r.value], ...sizes[r.value].split(' ')); });
-            document.querySelectorAll('#catRow input[type=file]').forEach(f => { f.dataset.crop = crops[r.value]; f.dataset.cropShape = r.value; });
-            document.querySelector('[data-cr-recrop-hint]')?.classList.toggle('hidden', crops[r.value] === crops[saved] || !document.querySelector('[data-cr-recrop]'));
+            syncCrop();
         }));
+        document.querySelectorAll('[name=catrow_layout]').forEach(r => r.addEventListener('change', syncCrop));
         if (!list) return;
         list.addEventListener('click', e => {
             // إعادة القص: الصورة الحالية تُفتح في نافذة القص بإطار الشكل المختار، والناتج يُرفع كأنه صورة جديدة
