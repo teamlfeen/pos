@@ -879,12 +879,21 @@ class OnlineOrderController extends Controller
             ...$this->colorRules('intro', ['bg', 'fg']),
             'splash' => ['nullable', 'array'],
             'splash.on' => ['nullable', 'boolean'], 'splash.skip' => ['nullable', 'boolean'],
-            'splash.file' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
-            'splash.remove_image' => ['nullable', 'boolean'],
-            'splash.text' => ['nullable', 'string', 'max:60'], 'splash.text_en' => ['nullable', 'string', 'max:60'],
             'splash.size' => $in(StoreLook::SPLASH_SIZES), 'splash.every' => $in(StoreLook::SPLASH_EVERY),
             'splash.seconds' => ['nullable', Rule::in(StoreLook::SPLASH_SECONDS)],
             ...$this->colorRules('splash', ['bg']),
+            'splash.slides' => ['nullable', 'array', 'max:'.StoreLook::SPLASH_MAX],
+            'splash.slides.*.file' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192'],
+            'splash.slides.*.mobile_file' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192'],
+            'splash.slides.*.logo_file' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
+            'splash.slides.*.remove' => ['nullable', 'boolean'], 'splash.slides.*.remove_image' => ['nullable', 'boolean'],
+            'splash.slides.*.remove_mobile' => ['nullable', 'boolean'], 'splash.slides.*.remove_logo' => ['nullable', 'boolean'],
+            'splash.slides.*.fit' => $in(StoreLook::SPLASH_FITS), 'splash.slides.*.overlay' => ['nullable', 'boolean'], 'splash.slides.*.logo' => ['nullable', 'boolean'],
+            'splash.slides.*.title' => ['nullable', 'string', 'max:80'], 'splash.slides.*.title_en' => ['nullable', 'string', 'max:80'],
+            'splash.slides.*.text' => ['nullable', 'string', 'max:200'], 'splash.slides.*.text_en' => ['nullable', 'string', 'max:200'],
+            'splash.slides.*.cta' => ['nullable', 'string', 'max:30'], 'splash.slides.*.cta_en' => ['nullable', 'string', 'max:30'],
+            'splash.slides.*.product' => ['nullable', 'string', 'max:40'],
+            'splash.slides.*.link' => ['nullable', 'string', 'max:300', 'regex:#^(https?://|/(?!/)|\#)#i'],
             'perks' => ['nullable', 'array'],
             'perks.on' => ['nullable', 'boolean'],
             'perks.auto' => ['nullable', 'array'],
@@ -946,15 +955,34 @@ class OnlineOrderController extends Controller
         return StoreLook::intro($i);
     }
 
+    /**
+     * صفحات الترحيب (TAS-3838): كل صفحة بترتيبها في النموذج تقابل الصفحة المحفوظة في الموضع نفسه، فتبقى صورها ما لم تُستبدل أو تُحذف.
+     * المنتج من كتالوج المتجر وحده
+     */
     private function splashFrom(Request $request, OnlineStore $store, array $s): array
     {
-        $old = $store->designed()['splash']['image'];
-        $file = $request->file('splash.file');
+        $old = $store->designed()['splash']['slides'];
         $s = self::colorsFrom($s, ['bg']);
-        $s['image'] = $file ? ProductImage::storeBanner($store->establishment_id, $file) : (empty($s['remove_image']) ? $old : null);
         $s['on'] = ! empty($s['on']);
         $s['skip'] = ! empty($s['skip']);
-        unset($s['file'], $s['remove_image']);
+        $slides = [];
+        $sent = (array) ($s['slides'] ?? []);
+        ksort($sent); // الحقول والملفات تُدمج في الطلب فقد يختلف ترتيب المفاتيح
+        foreach (array_slice($sent, 0, StoreLook::SPLASH_MAX, true) as $i => $x) {
+            if (! empty($x['remove'])) {
+                continue;
+            }
+            $was = $old[$i] ?? [];
+            foreach (['image' => ['file', 'remove_image'], 'mobile_image' => ['mobile_file', 'remove_mobile'], 'logo_image' => ['logo_file', 'remove_logo']] as $k => [$f, $rm]) {
+                $file = $request->file("splash.slides.$i.$f");
+                $x[$k] = $file ? ProductImage::storeBanner($store->establishment_id, $file) : (empty($x[$rm]) ? $was[$k] ?? null : null);
+            }
+            $x['logo'] = ! empty($x['logo']);
+            $x['overlay'] = ! empty($x['overlay']);
+            $x['product'] = filled($x['product'] ?? null) && OnlineOrderService::catalogQuery($store)->where('public_id', $x['product'])->exists() ? $x['product'] : null;
+            $slides[] = $x;
+        }
+        $s['slides'] = $slides;
 
         return StoreLook::splash($s);
     }

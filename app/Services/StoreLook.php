@@ -207,32 +207,55 @@ class StoreLook
         ];
     }
 
-    /** الشاشة الافتتاحية (TAS-3838): مقاس الشعار، ومدة الظهور بالثواني، ومتى تتكرر للزائر */
+    /** صفحات الترحيب (TAS-3838): مقاس الشعار، ومدة كل صفحة بالثواني (0 = حتى يغلقها الزائر)، ومتى تتكرر، وعرض الصورة */
     public const SPLASH_SIZES = ['sm' => 'صغير', 'md' => 'متوسط', 'lg' => 'كبير'];
 
-    public const SPLASH_PX = ['sm' => 120, 'md' => 180, 'lg' => 260];
+    public const SPLASH_PX = ['sm' => 96, 'md' => 150, 'lg' => 220];
 
-    public const SPLASH_SECONDS = [1, 2, 3, 4, 5];
+    public const SPLASH_SECONDS = [0, 2, 3, 4, 5, 7, 10];
 
-    public const SPLASH_EVERY = ['visit' => 'في كل زيارة', 'day' => 'مرة في اليوم'];
+    public const SPLASH_EVERY = ['visit' => 'في كل زيارة', 'day' => 'مرة في اليوم', 'once' => 'مرة واحدة فقط'];
+
+    public const SPLASH_FITS = ['cover' => 'تملأ الشاشة', 'contain' => 'كاملة بلا قص'];
+
+    public const SPLASH_MAX = 4;
 
     /**
-     * الشاشة الافتتاحية (TAS-3838): تغطي المتجر عند فتحه بلون الهوية وشعارها، ثم تختفي وحدها أو بزر «تخطي».
-     * مشتركة بين الأجهزة. بلا لون = لون المتجر، وبلا صورة = شعار المتجر
+     * صفحات الترحيب (TAS-3838، طلب حسن): صفحة أو أكثر يصممها التاجر تغطي المتجر عند فتحه — ترحيب بالهوية، أو إعلان عن منتج، أو غير ذلك.
+     * لكل صفحة صورة (وصورة للجوال) وعنوان ونص وزر يفتح رابطًا أو منتجًا، والشعار اختياري. مشتركة بين الأجهزة.
+     * بلا لون = لون المتجر. الإعداد القديم (صورة وعبارة) يصير الصفحة الأولى
      */
     public static function splash(array $s): array
     {
-        $sec = (int) ($s['seconds'] ?? 2);
+        $sec = (int) ($s['seconds'] ?? 3);
+        $slides = $s['slides'] ?? (isset($s['image']) || isset($s['text']) ? [['logo_image' => $s['image'] ?? null, 'text' => $s['text'] ?? null, 'text_en' => $s['text_en'] ?? null, 'logo' => true]] : []);
+        $slides = array_values(array_filter(array_map(fn ($x) => is_array($x) ? self::splashSlide($x) : null, array_slice((array) $slides, 0, self::SPLASH_MAX))));
 
         return [
             'on' => (bool) ($s['on'] ?? false),
-            'image' => is_string($s['image'] ?? null) && $s['image'] !== '' ? $s['image'] : null,
+            'slides' => $slides ?: [self::splashSlide(['logo' => true])], // بلا صفحات: صفحة الهوية (اللون والشعار)
             'bg' => self::color($s['bg'] ?? null),
-            'text' => self::text($s, 'text', 60), 'text_en' => self::text($s, 'text_en', 60),
             'size' => self::pick($s, 'size', self::SPLASH_SIZES, 'md'),
-            'seconds' => in_array($sec, self::SPLASH_SECONDS, true) ? $sec : 2,
+            'seconds' => in_array($sec, self::SPLASH_SECONDS, true) ? $sec : 3,
             'every' => self::pick($s, 'every', self::SPLASH_EVERY, 'visit'),
             'skip' => (bool) ($s['skip'] ?? true),
+        ];
+    }
+
+    private static function splashSlide(array $x): array
+    {
+        $path = fn ($k) => is_string($x[$k] ?? null) && $x[$k] !== '' ? $x[$k] : null;
+
+        return [
+            'image' => $path('image'), 'mobile_image' => $path('mobile_image'), 'logo_image' => $path('logo_image'), // logo_image: شعار خاص بدل شعار المتجر
+            'fit' => self::pick($x, 'fit', self::SPLASH_FITS, 'cover'),
+            'overlay' => (bool) ($x['overlay'] ?? true), // تعتيم الصورة ليظهر النص فوقها
+            'logo' => (bool) ($x['logo'] ?? ! $path('image')),
+            'title' => self::text($x, 'title', 80), 'title_en' => self::text($x, 'title_en', 80),
+            'text' => self::text($x, 'text', 200), 'text_en' => self::text($x, 'text_en', 200),
+            'cta' => self::text($x, 'cta', 30), 'cta_en' => self::text($x, 'cta_en', 30),
+            'product' => is_string($x['product'] ?? null) && preg_match('/^[a-z0-9]{6,40}$/i', $x['product']) ? $x['product'] : null, // رمز المنتج العام
+            'link' => self::link($x['link'] ?? null),
         ];
     }
 

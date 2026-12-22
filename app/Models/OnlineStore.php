@@ -778,7 +778,7 @@ class OnlineStore extends Model
         $out = [];
         $design ??= (array) ($this->design ?? []);
         array_walk_recursive($design, function ($v, $k) use (&$out) {
-            if (in_array($k, ['image', 'mobile_image', 'font_file'], true) && is_string($v) && $v !== '') { // ومنها صورة البنر للجوال وملف الخط الخاص (TAS-3771)
+            if (in_array($k, ['image', 'mobile_image', 'logo_image', 'font_file'], true) && is_string($v) && $v !== '') { // ومنها صورة البنر للجوال وملف الخط الخاص (TAS-3771)
                 $out[] = $v;
             }
         });
