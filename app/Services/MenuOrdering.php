@@ -273,7 +273,7 @@ class MenuOrdering
             // رابط الاتجاهات: الرابط الذي لصقه التاجر، وإلا من الموقع المحدد على الخريطة (TAS-3047)
             $map = ($p['map'] ?? null) ?: ($lat !== null && $lng !== null ? 'https://www.google.com/maps/dir/?api=1&destination='.$lat.','.$lng : null);
             $out[] = ['id' => (string) ($p['id'] ?? 'p1'), 'on' => true, 'name' => trim($p['name']), 'address' => $p['address'] ?? null, 'map' => $map, 'note' => $p['note'] ?? null,
-                'hours' => $p['hours'] ?? null, 'photo' => MenuDesign::mediaUrl($p['photo'] ?? null), 'lat' => $lat, 'lng' => $lng];
+                'hours' => $p['hours'] ?? null, 'photo' => MenuDesign::mediaUrl($p['photo'] ?? null), 'logo' => MenuDesign::mediaUrl($p['logo'] ?? null), 'lat' => $lat, 'lng' => $lng];
         }
 
         return $out;
@@ -285,6 +285,12 @@ class MenuOrdering
         $all = self::points($branch);
 
         return $id === null ? ($all[0] ?? null) : (collect($all)->firstWhere('id', $id));
+    }
+
+    /** شعار نقطة الاستلام (TAS-3776): منفصل عن شعار المتجر، ويظهر في شارة الذيل وخيار الاستلام وصفحة الطلب. null = أيقونة متجر */
+    public static function pointLogo(?Branch $branch, ?string $id = null): ?string
+    {
+        return $branch ? (self::point($branch, $id)['logo'] ?? null) : null;
     }
 
     /** نقطة الطلب المحفوظ: بمعرّفها، وللطلبات القديمة بلا معرّف بالاسم */
@@ -308,6 +314,8 @@ class MenuOrdering
             "$prefix.note" => ['nullable', 'string', 'max:200'],
             "$prefix.lat" => ['nullable', 'numeric', 'between:-90,90', "required_with:$prefix.lng"],
             "$prefix.lng" => ['nullable', 'numeric', 'between:-180,180', "required_with:$prefix.lat"],
+            "$prefix.logo" => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:'.MenuDesign::IMAGE_KB],
+            "$prefix.logo_remove" => ['nullable', 'boolean'],
         ];
     }
 
@@ -350,10 +358,11 @@ class MenuOrdering
                 $photo && Storage::disk('local')->delete($photo);
                 $photo = ($p['photo'] ?? null) instanceof UploadedFile ? MenuDesign::storeMedia($branch->establishment, $p['photo'], 'photo') : null;
             }
-            $out[$id] = ['id' => $id] + self::cleanPoint(['on' => $p['on'] ?? true] + $p) + ['hours' => trim((string) ($p['hours'] ?? '')) ?: null, 'photo' => $photo];
+            $logo = self::keepLogo($branch, $old->get($id)['logo'] ?? null, $p);
+            $out[$id] = ['id' => $id] + self::cleanPoint(['on' => $p['on'] ?? true] + $p) + ['hours' => trim((string) ($p['hours'] ?? '')) ?: null, 'photo' => $photo, 'logo' => $logo];
         }
-        // صور النقاط المحذوفة
-        $old->each(fn ($p, $id) => ! isset($out[$id]) && ! empty($p['photo']) && Storage::disk('local')->delete($p['photo']));
+        // صور النقاط المحذوفة وشعاراتها
+        $old->each(fn ($p, $id) => ! isset($out[$id]) && array_map(fn ($f) => Storage::disk('local')->delete($f), array_filter([$p['photo'] ?? null, $p['logo'] ?? null])));
 
         return array_values($out);
     }
@@ -364,9 +373,22 @@ class MenuOrdering
         $point = self::cleanPoint($p);
         $points = self::rawPoints($branch);
         if ($point['name'] ?? null) {
-            $points[0] = ['id' => $points[0]['id'] ?? 'p1', 'on' => $points[0]['on'] ?? true] + Arr::except($point, ['on']) + ['hours' => $points[0]['hours'] ?? null, 'photo' => $points[0]['photo'] ?? null];
+            $points[0] = ['id' => $points[0]['id'] ?? 'p1', 'on' => $points[0]['on'] ?? true] + Arr::except($point, ['on'])
+                + ['hours' => $points[0]['hours'] ?? null, 'photo' => $points[0]['photo'] ?? null, 'logo' => self::keepLogo($branch, $points[0]['logo'] ?? null, $p)];
         }
         $branch->menu_ordering = array_merge((array) ($branch->menu_ordering ?? []), ['point' => $point, 'points' => array_values($points)]);
+    }
+
+    /** شعار النقطة كما يُحفظ: يُرفع جديد (PNG شفاف يبقى شفافًا) أو يُحذف أو يبقى الحالي */
+    private static function keepLogo(Branch $branch, ?string $old, array $p): ?string
+    {
+        $file = $p['logo'] ?? null;
+        if (! $file instanceof UploadedFile && empty($p['logo_remove'])) {
+            return $old;
+        }
+        $old && Storage::disk('local')->delete($old);
+
+        return $file instanceof UploadedFile ? MenuDesign::storeMedia($branch->establishment ?? auth()->user()->establishment, $file, 'logo') : null; // فرع جديد لم يُربط بمنشأته بعد
     }
 
     /** مناطق التوصيل الصالحة فقط: دائرة بنصف قطر (كم) حول المحل، أو مضلع بثلاث نقاط على الأقل */

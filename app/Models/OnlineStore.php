@@ -6,6 +6,7 @@ use App\Models\Concerns\HasPublicId;
 use App\Payments\Bnpl;
 use App\Platform\PosControls;
 use App\Services\BranchesPage;
+use App\Services\MenuOrdering;
 use App\Services\OnlineOrderService;
 use App\Services\Reservations;
 use App\Services\StoreLook;
@@ -22,6 +23,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /** متجر إلكتروني لفرع: كتالوج عام بالرابط /s/{slug}، والطلبات تتجهز من موقعه أو من مواقع مصدر مخزونه */
@@ -138,9 +140,9 @@ class OnlineStore extends Model
             return 0;
         }
         $loc = (int) $this->location_id;
-        $here = \Illuminate\Support\Facades\DB::table('stock_levels')->where('location_id', $loc)->where('quantity', '>', 0)->select('product_id');
+        $here = DB::table('stock_levels')->where('location_id', $loc)->where('quantity', '>', 0)->select('product_id');
 
-        return \Illuminate\Support\Facades\DB::table('stock_levels')
+        return DB::table('stock_levels')
             ->join('locations', 'locations.id', '=', 'stock_levels.location_id')
             ->where('stock_levels.location_id', '!=', $loc)->where('stock_levels.quantity', '>', 0)
             ->where('locations.is_active', true)->where('locations.type', '!=', 'service_center')
@@ -223,11 +225,17 @@ class OnlineStore extends Model
         return Branch::whereIn('id', $branches->all() ?: [0])->where('site_type', '!=', 'cloud')->where('is_active', true)->exists();
     }
 
+    /** شعار نقطة استلام فرع المتجر (TAS-3776)، وnull = أيقونة متجر */
+    public function pickupLogo(): ?string
+    {
+        return MenuOrdering::pointLogo($this->branch);
+    }
+
     /** فروع الاستلام للعرض: الاسم والمدينة ورابط الاتجاهات والمتاح من كل صنف */
     public function pickupBranches(array $productIds): array
     {
         $stock = $this->pickupStock($productIds);
-        $branches = Branch::whereIn('id', array_keys($stock))->where('is_active', true)->get(['id', 'establishment_id', 'name', 'map_url', 'address'])->keyBy('id');
+        $branches = Branch::whereIn('id', array_keys($stock))->where('is_active', true)->get(['id', 'establishment_id', 'name', 'map_url', 'address', 'menu_ordering'])->keyBy('id');
 
         // الفرع بلا عنوان خاص يأخذ عنوان المنشأة، وهذا يصح لفرع المتجر فقط (وإلا تظهر مدينة غيره واتجاهات خاطئة)
         return collect(array_keys($stock))->filter(fn ($id) => $branches->has($id))->map(function ($id) use ($branches, $stock) {
@@ -238,7 +246,8 @@ class OnlineStore extends Model
 
             return ['id' => $id, 'name' => $b->name, 'city' => $addr['city'] ?? null,
                 'address' => Branch::addressLine(array_intersect_key($addr, array_flip(['building_number', 'street', 'district', 'city']))) ?: null,
-                'map' => $own ? $b->directionsUrl() : $b->map_url, 'store' => $id === (int) $this->branch_id, 'qty' => (object) $stock[$id]];
+                'map' => $own ? $b->directionsUrl() : $b->map_url, 'store' => $id === (int) $this->branch_id, 'qty' => (object) $stock[$id],
+                'logo' => MenuOrdering::pointLogo($b)]; // شعار نقطة الاستلام (TAS-3776)
         })->values()->all();
     }
 
@@ -253,7 +262,7 @@ class OnlineStore extends Model
     public function showsBranches(): bool
     {
         // السحابي: فروع الاستلام الفعلية، أو نقاط استلام فرعه (TAS-3771)
-        return ! $this->branch?->isCloud() || ($this->offersPickup() && $this->locations() !== []) || \App\Services\MenuOrdering::points($this->branch) !== [];
+        return ! $this->branch?->isCloud() || ($this->offersPickup() && $this->locations() !== []) || MenuOrdering::points($this->branch) !== [];
     }
 
     public function locations(): array

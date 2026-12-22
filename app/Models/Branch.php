@@ -6,8 +6,10 @@ use App\Casts\DateOnly;
 use App\Jobs\LocateBranch;
 use App\Jobs\RefreshLoyaltyCards;
 use App\Models\Concerns\HasPublicId;
+use App\Services\MenuOrdering;
 use App\Support\Letterhead;
 use App\Support\MapLink;
+use App\Support\MenuDesign;
 use App\Support\StockSites;
 use App\Support\StoreDomain;
 use Illuminate\Database\Eloquent\Model;
@@ -227,7 +229,8 @@ class Branch extends Model
         return $this->only(['activity_id', 'code', 'name', 'phone', 'whatsapp', 'is_active', 'map_url', 'ownership', 'property_value', 'deed_number']) + ['club_gender' => $this->club_gender ?? '', 'club_tier' => $this->club_tier ?? '', 'site_type' => $this->site_type ?? 'store', 'owned_since' => $this->owned_since?->toDateString(), 'lat' => $this->lat ?? '', 'lng' => $this->lng ?? ''] // الخريطة تفتح على موقع الفرع (TAS-3390)
             + collect(self::ADDRESS_KEYS)->mapWithKeys(fn ($k) => ['address['.$k.']' => $a[$k] ?? ''])->all()
             + collect(Letterhead::BRANCH_KEYS)->mapWithKeys(fn ($m, $k) => ['contact_info['.$k.']' => ($this->contact_info ?? [])[$k] ?? ''])->all()
-            + collect(['on', 'name', 'address', 'note', 'lat', 'lng'])->mapWithKeys(fn ($k) => ['point['.$k.']' => $k === 'on' ? (int) (bool) ($p[$k] ?? false) : ($p[$k] ?? '')])->all();
+            + collect(['on', 'name', 'address', 'note', 'lat', 'lng'])->mapWithKeys(fn ($k) => ['point['.$k.']' => $k === 'on' ? (int) (bool) ($p[$k] ?? false) : ($p[$k] ?? '')])->all()
+            + ['point_logo_url' => MenuDesign::mediaUrl(MenuOrdering::rawPoints($this)[0]['logo'] ?? null) ?? '']; // معاينة شعار النقطة في النافذة (TAS-3776)
     }
 
     /** رابط الاتجاهات (TAS-2744): الموقع المحفوظ على الخريطة، وإلا بحث في Google Maps باسم المنشأة وعنوان الفرع */

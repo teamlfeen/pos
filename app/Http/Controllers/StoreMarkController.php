@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Brand;
 use App\Models\OnlineStore;
 use App\Models\StoreBadge;
+use App\Support\IconLibrary;
 use App\Support\StoreMarks;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,19 +30,36 @@ class StoreMarkController extends Controller
             'image' => ['nullable', 'file', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
             'remove_image' => ['boolean'],
             'is_visible' => ['boolean'],
-        ], ['link.regex' => __('الرابط يبدأ بـ https://')], ['title' => __('نص الشارة'), 'image' => __('الصورة')]);
+            // الأيقونة (TAS-3776): الوضع، ومفتاح المكتبة، وشركة الشحن
+            'icon_mode' => ['nullable', Rule::in(array_keys(StoreMarks::BADGE_ICONS))],
+            'icon_key' => ['nullable', 'required_if:icon_mode,icon', 'string', 'max:60', fn ($a, $v, $fail) => IconLibrary::has($v) || $fail(__('اختر أيقونة من المكتبة.'))],
+            'carrier' => ['nullable', 'required_if:icon_mode,carrier', Rule::in(array_keys(StoreMarks::carrierChoices()))],
+        ], ['link.regex' => __('الرابط يبدأ بـ https://'), 'icon_key.required_if' => __('اختر أيقونة من المكتبة.'), 'carrier.required_if' => __('اختر شركة الشحن.')],
+            ['title' => __('نص الشارة'), 'image' => __('الصورة'), 'carrier' => __('شركة الشحن')]);
+        $mode = $data['icon_mode'] ?? ($request->hasFile('image') ? 'image' : null);
         if (! $badge && StoreBadge::where('online_store_id', $store->id)->count() >= StoreBadge::MAX) {
             throw ValidationException::withMessages(['title' => __('الحد :n شارة لكل متجر.', ['n' => StoreBadge::MAX])]);
         }
         $badge ??= new StoreBadge(['online_store_id' => $store->id, 'sort' => (int) StoreBadge::where('online_store_id', $store->id)->max('sort') + 1]);
         $image = $badge->image;
-        if ($request->hasFile('image') || $request->boolean('remove_image')) {
+        // وضع غير «صورة» يحذف الصورة الحالية، و«صورة» بلا صورة محفوظة يحتاج ملفًا
+        if ($request->hasFile('image') || $request->boolean('remove_image') || ($mode && $mode !== 'image' && $image)) {
             StoreMarks::delete($image);
-            $image = $request->hasFile('image') ? StoreMarks::store($store->establishment_id, $request->file('image')) : null;
+            $image = $request->hasFile('image') && in_array($mode, [null, 'image'], true) ? StoreMarks::store($store->establishment_id, $request->file('image')) : null;
         }
+        if ($mode === 'image' && ! $image) {
+            throw ValidationException::withMessages(['image' => __('ارفع الصورة أو اختر نوعًا آخر للأيقونة.')]);
+        }
+        $icon = match ($mode) {
+            null => $badge->icon, // نماذج قديمة بلا الحقل تُبقي الأيقونة
+            'auto', 'image' => null,
+            'icon' => $data['icon_key'],
+            'carrier' => 'carrier:'.$data['carrier'],
+            default => $mode, // none | pickup
+        };
         $badge->fill([
             'title' => trim($data['title']), 'title_en' => $this->str($data['title_en'] ?? null), 'subtitle' => $this->str($data['subtitle'] ?? null),
-            'subtitle_en' => $this->str($data['subtitle_en'] ?? null), 'link' => $this->str($data['link'] ?? null), 'image' => $image,
+            'subtitle_en' => $this->str($data['subtitle_en'] ?? null), 'link' => $this->str($data['link'] ?? null), 'image' => $image, 'icon' => $icon,
             'is_visible' => $request->boolean('is_visible', true),
         ])->save();
 

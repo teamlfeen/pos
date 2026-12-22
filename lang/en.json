@@ -22949,5 +22949,18 @@
     "لا توجد منتجات في متجر :provider.": "There are no products in the :provider store.",
     "منتجات :provider": ":provider products",
     "يظهر في": "Shown in",
-    "ألغِ قناة ليختفي منها الصنف ويبقى في غيرها، مثل إخفائه من المتجر الإلكتروني مع بقائه في نقطة البيع.": "Untick a channel to hide the item there and keep it in the others, such as hiding it from the online store while keeping it at the POS."
+    "ألغِ قناة ليختفي منها الصنف ويبقى في غيرها، مثل إخفائه من المتجر الإلكتروني مع بقائه في نقطة البيع.": "Untick a channel to hide the item there and keep it in the others, such as hiding it from the online store while keeping it at the POS.",
+    "تلقائية حسب نص الشارة": "Automatic from the badge text",
+    "أيقونة من المكتبة": "Icon from the library",
+    "صورة أرفعها": "Image I upload",
+    "شعار شركة شحن": "Shipping company logo",
+    "شعار نقطة الاستلام": "Pickup point logo",
+    "شارة فيها اسم شركة شحن تأخذ شعارها، وشارة «استلام» تأخذ شعار نقطة الاستلام، وغيرهما أقرب أيقونة لنصها.": "A badge naming a shipping company takes its logo, a «pickup» badge takes the pickup point logo, and any other badge gets the icon closest to its text.",
+    "ابحث عن أيقونة: شحن، ضمان، هدية…": "Search icons: shipping, warranty, gift…",
+    "شركة الشحن": "Shipping company",
+    "من حقل «شعار نقطة الاستلام» في نافذة الفرع أو في إعدادات المنيو. بدونه تظهر أيقونة متجر.": "From the «Pickup point logo» field in the branch window or the menu settings. Without it, a store icon is shown.",
+    "ارفع الصورة أو اختر نوعًا آخر للأيقونة.": "Upload the image or choose another icon type.",
+    "شعار نقطة الاستلام (اختياري)": "Pickup point logo (optional)",
+    "مثل شعار المطعم أو المحل الذي يستلم منه الزبون. بدونه تظهر أيقونة متجر.": "Such as the logo of the restaurant or shop the customer picks up from. Without it, a store icon is shown.",
+    "شارات تضيفها بنفسك بجانب شارات التوثيق، مثل «معروف» و«شريك معتمد» وشهادات الجودة وشركات الشحن ونقطة الاستلام: أيقونة أو صورة، ونص، ورابط اختياري.": "Badges you add yourself next to the verification badges, such as «Maroof», «Certified partner», quality certificates, shipping companies and your pickup point: an icon or image, text, and an optional link."
 }

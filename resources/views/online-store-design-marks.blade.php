@@ -9,23 +9,24 @@
     <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="text-base font-bold">{{ __('شاراتك الخاصة') }}</h2>
         @if ($mkBadges->count() < \App\Models\StoreBadge::MAX)
-            <button type="button" class="btn btn-ghost border border-slate-300 !py-1 text-xs dark:border-slate-700" onclick='openForm("dlg-store-badge", {is_visible: true}, "{{ route('online-stores.badges.store', $store) }}", "POST")' data-badge-add>+ {{ __('شارة') }}</button>
+            <button type="button" class="btn btn-ghost border border-slate-300 !py-1 text-xs dark:border-slate-700" onclick='openForm("dlg-store-badge", {is_visible: true, icon_mode: "auto"}, "{{ route('online-stores.badges.store', $store) }}", "POST")' data-badge-add>+ {{ __('شارة') }}</button>
         @endif
     </div>
-    <p class="mt-1 text-xs text-slate-500">{{ __('شارات تضيفها بنفسك بجانب شارات التوثيق، مثل «معروف» و«شريك معتمد» وشهادات الجودة: صورة أو شعار، ونص، ورابط اختياري.') }}</p>
+    <p class="mt-1 text-xs text-slate-500">{{ __('شارات تضيفها بنفسك بجانب شارات التوثيق، مثل «معروف» و«شريك معتمد» وشهادات الجودة وشركات الشحن ونقطة الاستلام: أيقونة أو صورة، ونص، ورابط اختياري.') }}</p>
     <ol class="mt-3 space-y-2" data-badge-list>
         @forelse ($mkBadges as $i => $b)
             <li @class(['flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 p-2 dark:border-slate-700', 'opacity-60' => ! $b->is_visible]) data-badge-row="{{ $b->id }}">
-                <span class="grid size-11 shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-50 dark:bg-slate-800">
-                    @if ($b->image)<img src="{{ \App\Support\StoreMarks::url($store, $b->image) }}" alt="" class="max-h-10 max-w-10 object-contain">@else<svg class="size-6 text-slate-400" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4 5.5v6c0 5 3.4 8.8 8 10 4.6-1.2 8-5 8-10v-6l-8-3z"/></svg>@endif
+                @php $bv = \App\Support\StoreMarks::visual($store, $b); $bMode = \App\Support\StoreMarks::iconMode($b); @endphp
+                <span class="grid size-11 shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-50 dark:bg-slate-800" data-badge-visual="{{ $bv['kind'] }}">
+                    @if (in_array($bv['kind'], ['image', 'logo'], true))<img src="{{ $bv['src'] }}" alt="" class="max-h-10 max-w-10 rounded bg-white object-contain p-0.5">@elseif ($bv['kind'] === 'svg'){{ $bv['svg'] }}@else<span class="text-xs text-slate-400">—</span>@endif
                 </span>
                 <span class="min-w-0 flex-1"><span class="block truncate text-sm font-semibold">{{ $b->title }}</span>
-                    <span class="block truncate text-xs text-slate-500">{{ $b->subtitle ?: ($b->link ? parse_url($b->link, PHP_URL_HOST) : '—') }}@unless ($b->is_visible) · {{ __('مخفية') }}@endunless</span></span>
+                    <span class="block truncate text-xs text-slate-500">{{ $b->subtitle ?: ($b->link ? parse_url($b->link, PHP_URL_HOST) : '—') }} · {{ __(\App\Support\StoreMarks::BADGE_ICONS[$bMode]) }}@unless ($b->is_visible) · {{ __('مخفية') }}@endunless</span></span>
                 <span class="flex shrink-0 items-center gap-0.5">
                     <button type="button" class="{{ $mkBtn }}" data-mark-post="{{ route('online-stores.badges.action', [$store, $b->id]) }}" data-action="up" @disabled($i === 0) aria-label="{{ __('أعلى') }}">↑</button>
                     <button type="button" class="{{ $mkBtn }}" data-mark-post="{{ route('online-stores.badges.action', [$store, $b->id]) }}" data-action="down" @disabled($i === $mkBadges->count() - 1) aria-label="{{ __('أسفل') }}">↓</button>
                     <button type="button" class="{{ $mkBtn }}" data-mark-post="{{ route('online-stores.badges.action', [$store, $b->id]) }}" data-action="toggle">{{ $b->is_visible ? __('إخفاء') : __('إظهار') }}</button>
-                    <button type="button" class="{{ $mkBtn }}" onclick='openForm("dlg-store-badge", {{ json_encode($b->only(['title', 'title_en', 'subtitle', 'subtitle_en', 'link', 'is_visible']), JSON_HEX_APOS) }}, "{{ route('online-stores.badges.update', [$store, $b->id]) }}")'>{{ __('تعديل') }}</button>
+                    <button type="button" class="{{ $mkBtn }}" onclick='openForm("dlg-store-badge", {{ json_encode($b->only(['title', 'title_en', 'subtitle', 'subtitle_en', 'link', 'is_visible']) + ['icon_mode' => $bMode, 'icon_saved' => $bMode === 'icon' ? $b->icon : '', 'carrier' => $bMode === 'carrier' ? substr($b->icon, 8) : ''], JSON_HEX_APOS) }}, "{{ route('online-stores.badges.update', [$store, $b->id]) }}")'>{{ __('تعديل') }}</button>
                     <button type="button" class="{{ $mkBtn }} text-rose-600" data-mark-post="{{ route('online-stores.badges.action', [$store, $b->id]) }}" data-action="delete" data-confirm="{{ __('حذف شارة «:name»؟', ['name' => $b->title]) }}" aria-label="{{ __('حذف') }}">✕</button>
                 </span>
             </li>

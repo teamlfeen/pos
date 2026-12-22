@@ -2,7 +2,8 @@
      النقر على السطر يفتح نافذة الفروع وتوفرها. $split: خانة موافقة العميل على التجهيز من أكثر من فرع --}}
 <div id="{{ $id }}" hidden class="rounded-xl border border-slate-200 bg-white text-sm dark:border-slate-700 dark:bg-slate-900" data-pickup-row>
     <div class="flex cursor-pointer items-center gap-3 px-4 py-3" data-pk-open title="{{ __('فرع الاستلام') }}">
-        <svg class="h-5 w-5 shrink-0 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l1.5-5h15L21 9M3 9h18M3 9v1a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0V9M5 13v7h14v-7M10 20v-4h4v4"/></svg>
+        <img alt="" hidden class="size-9 shrink-0 rounded-lg bg-white object-contain p-0.5 ring-1 ring-slate-200 dark:ring-slate-700" data-pk-logo>
+        <svg data-pk-icon class="h-5 w-5 shrink-0 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l1.5-5h15L21 9M3 9h18M3 9v1a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0V9M5 13v7h14v-7M10 20v-4h4v4"/></svg>
         <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-x-1.5 leading-6">
                 <span class="sr-only">{{ __('الاستلام من:') }}</span>

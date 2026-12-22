@@ -4,8 +4,10 @@ namespace App\Support;
 
 use App\Models\Brand;
 use App\Models\OnlineStore;
+use App\Models\ShippingCarrier;
 use App\Models\StoreBadge;
 use App\Services\OnlineOrderService;
+use App\Shipping\Carriers;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
@@ -74,7 +76,68 @@ class StoreMarks
         return $b['on'] && ($b['place'] === 'both' || $b['place'] === $place);
     }
 
-    public const BADGE_FIELDS = ['image', 'title', 'title_en', 'subtitle', 'subtitle_en', 'link', 'sort', 'is_visible'];
+    /** أيقونة الشارة (TAS-3776): الوضع في النافذة، والمخزَّن في store_badges.icon (null = auto) */
+    public const BADGE_ICONS = ['auto' => 'تلقائية حسب نص الشارة', 'icon' => 'أيقونة من المكتبة', 'image' => 'صورة أرفعها', 'carrier' => 'شعار شركة شحن', 'pickup' => 'شعار نقطة الاستلام', 'none' => 'بلا أيقونة'];
+
+    /** وضع الأيقونة للنافذة من الشارة المحفوظة */
+    public static function iconMode(StoreBadge $b): string
+    {
+        return match (true) {
+            (bool) $b->image => 'image',
+            $b->icon === null => 'auto',
+            in_array($b->icon, ['none', 'pickup'], true) => $b->icon,
+            str_starts_with($b->icon, 'carrier:') => 'carrier',
+            default => 'icon',
+        };
+    }
+
+    /**
+     * ما يظهر بجانب نص الشارة: {kind: image|logo|svg|none, src?, svg?, carrier?}.
+     * الصورة المرفوعة أولًا، ثم اختيار التاجر، وإلا تلقائيًا: شركة شحن مذكورة في النص بشعارها (شركات المتجر أولًا)،
+     * أو «استلام» بشعار نقطة الاستلام (وبدونه أيقونة متجر)، أو أقرب أيقونة من المكتبة لنص الشارة.
+     */
+    public static function visual(OnlineStore $store, StoreBadge $b): array
+    {
+        if ($b->image) {
+            return ['kind' => 'image', 'src' => self::url($store, $b->image)];
+        }
+        $icon = $b->icon;
+        if ($icon === null) {
+            $text = trim($b->title.' '.$b->title_en);
+            $icon = ($code = self::carrierIn($store, $text)) ? 'carrier:'.$code
+                : (preg_match('/استلام|pick\s*-?up|collect/iu', $text) ? 'pickup' : IconLibrary::suggest($b->title));
+        }
+
+        return match (true) {
+            $icon === null, $icon === 'none' => ['kind' => 'none'],
+            $icon === 'pickup' => ($logo = $store->pickupLogo()) ? ['kind' => 'logo', 'src' => $logo] : ['kind' => 'svg', 'svg' => IconLibrary::svg('t-building-store', 'size-7 shrink-0')],
+            str_starts_with($icon, 'carrier:') => ($logo = Carriers::localLogo(substr($icon, 8))) ? ['kind' => 'logo', 'src' => $logo, 'carrier' => substr($icon, 8)] : ['kind' => 'svg', 'svg' => IconLibrary::svg('t-truck-delivery', 'size-7 shrink-0')],
+            IconLibrary::has($icon) => ['kind' => 'svg', 'svg' => IconLibrary::svg($icon, 'size-7 shrink-0')],
+            default => ['kind' => 'none'],
+        };
+    }
+
+    /** شركة الشحن المذكورة في النص: من شركات المتجر المفعّلة أولًا، ثم كل الشركات المعروفة */
+    public static function carrierIn(OnlineStore $store, string $text): ?string
+    {
+        $key = 'store-marks.carriers.'.$store->id; // مرة لكل طلب
+        $own = request()->attributes->get($key) ?? tap(ShippingCarrier::where('online_store_id', $store->id)->where('is_active', true)->pluck('code')->all(), fn ($c) => request()->attributes->set($key, $c));
+        foreach ([...array_intersect($own, array_keys(Carriers::MATCH)), ...array_keys(Carriers::MATCH)] as $code) {
+            if (Carriers::matches($code, $text)) {
+                return $code;
+            }
+        }
+
+        return null;
+    }
+
+    /** شركات الشحن التي لها شعار للاختيار في النافذة: الرمز ← الاسم */
+    public static function carrierChoices(): array
+    {
+        return collect(array_keys(Carriers::MATCH))->filter(fn ($c) => Carriers::localLogo($c))->mapWithKeys(fn ($c) => [$c => __(Carriers::name($c))])->all();
+    }
+
+    public const BADGE_FIELDS = ['image', 'icon', 'title', 'title_en', 'subtitle', 'subtitle_en', 'link', 'sort', 'is_visible'];
 
     public const BRAND_FIELDS = ['name_en', 'logo', 'in_store', 'sort'];
 

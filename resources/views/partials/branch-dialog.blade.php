@@ -1,5 +1,5 @@
 {{-- نافذة الفرع (يحتاج \$est): openForm('dlg-branch', \$branch->formValues(), route('manage.update', ['branch', \$branch->id])) --}}
-<x-form-dialog id="dlg-branch" :label="__('فرع')" :action="route('manage.store', 'branch')" wide :tabs="true">
+<x-form-dialog id="dlg-branch" :label="__('فرع')" :action="route('manage.store', 'branch')" wide :tabs="true" multipart>
     <div class="fd-sec">{{ __('البيانات') }}</div>
     <div><label class="label">{{ __('النشاط') }}</label><select name="activity_id" class="input" data-on-open onchange="const s = (this.selectedOptions[0]?.dataset.sites || '').split(','), t = this.form.elements.site_type; [...t.options].forEach((o) => { o.hidden = o.disabled = !s.includes(o.value) && o.value !== t.value; });">@foreach ($est->activities->where('is_active', true)->groupBy('mode') as $mode => $acts)<optgroup label="{{ __(\App\Models\Activity::MODES[$mode] ?? $mode) }}">@foreach ($acts as $a)<option value="{{ $a->id }}" data-sites="{{ implode(',', array_unique([...\App\Support\ActivityCatalog::siteTypes(\App\Models\Branch::SITE_TYPES, [$a->kind]), ...(\App\Support\Addons::chosen($est, 'workshop') ? ['service_center'] : [])])) }}">{{ $a->name }}</option>@endforeach</optgroup>@endforeach</select></div>
     <div><label class="label">{{ __('رمز الفرع') }}</label><input name="code" class="input" required dir="ltr" placeholder="DMM"></div>
@@ -31,6 +31,12 @@
         <select id="br-pt" name="point[on]" class="input"><option value="0">{{ __('لا: البيع بالتوصيل أو الشحن فقط') }}</option><option value="1">{{ __('نعم: يستلم الزبون طلبه من نقطة محددة') }}</option></select></div>
     <div data-pt><label class="label" for="br-pt-name">{{ __('اسم نقطة الاستلام') }}</label><input id="br-pt-name" name="point[name]" class="input" maxlength="80" placeholder="{{ __('مثل: بوابة 3 — مجمع المطابخ') }}"></div>
     <div data-pt><label class="label" for="br-pt-addr">{{ __('عنوان النقطة (اختياري)') }}</label><input id="br-pt-addr" name="point[address]" class="input" maxlength="200"></div>
+    {{-- شعار نقطة الاستلام (TAS-3776): منفصل عن شعار المتجر، ويظهر في شارة الذيل وخيار الاستلام وصفحة الطلب --}}
+    <div data-pt class="sm:col-span-2"><label class="label" for="br-pt-logo">{{ __('شعار نقطة الاستلام (اختياري)') }}</label>
+        <div class="flex items-center gap-3"><input type="text" hidden name="point_logo_url" disabled data-pt-logo-url><img alt="" hidden class="size-12 shrink-0 rounded-lg bg-white object-contain p-1 ring-1 ring-slate-200 dark:ring-slate-700" data-pt-logo-img>
+            <input id="br-pt-logo" type="file" name="point[logo]" accept="image/jpeg,image/png,image/webp" class="input min-w-0 flex-1"></div>
+        <label class="mt-1 hidden items-center gap-2 text-xs text-slate-500" data-pt-logo-rm><input type="hidden" name="point[logo_remove]" value="0"><input type="checkbox" name="point[logo_remove]" value="1" class="size-4">{{ __('حذف الشعار') }}</label>
+        <p class="mt-1 text-xs text-slate-500">{{ __('مثل شعار المطعم أو المحل الذي يستلم منه الزبون. بدونه تظهر أيقونة متجر.') }}</p></div>
     <div data-pt class="sm:col-span-2"><label class="label" for="br-pt-note">{{ __('الوصف وإرشادات الوصول') }}</label><input id="br-pt-note" name="point[note]" class="input" maxlength="200" placeholder="{{ __('مثل: المدخل الخلفي، اتصل عند الوصول') }}"></div>
     <div data-pt class="sm:col-span-2"><p class="label">{{ __('موقع النقطة على الخريطة') }}</p>@include('partials.place-picker', ['name' => 'point'])
         <p class="mt-1 text-xs text-slate-500">{{ __('يراها الزبون في المنيو والمتجر مع رابط الاتجاهات، وتعدّلها لاحقًا من هنا أو من إعدادات المنيو.') }}</p></div>
@@ -73,6 +79,9 @@
         const syncPt = () => dlg.querySelectorAll('[data-pt]').forEach((d) => { d.hidden = pt.value !== '1'; d.querySelector('[name="point[name]"]')?.toggleAttribute('required', !d.hidden && !pt.disabled); });
         sel.addEventListener('change', sync);
         pt.addEventListener('change', syncPt);
-        new MutationObserver(() => dlg.open && setTimeout(() => { sync(); syncPt(); })).observe(dlg, { attributes: true, attributeFilter: ['open'] });
+        // معاينة الشعار الحالي (القيمة من formValues في حقل مخفي معطّل لا يُرسل)
+        const syncLogo = () => { const url = dlg.querySelector('[data-pt-logo-url]').value, img = dlg.querySelector('[data-pt-logo-img]'), rm = dlg.querySelector('[data-pt-logo-rm]');
+            img.hidden = !url; url ? img.src = url : img.removeAttribute('src'); rm.classList.toggle('hidden', !url); rm.classList.toggle('flex', !!url); };
+        new MutationObserver(() => dlg.open && setTimeout(() => { sync(); syncPt(); syncLogo(); })).observe(dlg, { attributes: true, attributeFilter: ['open'] });
     })();
 </script>

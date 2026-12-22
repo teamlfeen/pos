@@ -1,6 +1,6 @@
 {{-- بطاقة نقطة استلام في إعداد المنيو (TAS-3234): $i مفتاح الحقول (أو __i__ في القالب)، و$p قيمها، و$center مركز الخريطة، و$open تفتح البطاقة --}}
 @php
-    $n = "ordering[points][$i]"; $e = "ordering.points.$i"; $photo = \App\Support\MenuDesign::mediaUrl($p['photo'] ?? null);
+    $n = "ordering[points][$i]"; $e = "ordering.points.$i"; $photo = \App\Support\MenuDesign::mediaUrl($p['photo'] ?? null); $logo = \App\Support\MenuDesign::mediaUrl($p['logo'] ?? null);
     $bad = $errors->has("$e.*"); $on = ! in_array($p['on'] ?? true, [false, '0', 0], true);
 @endphp
 <details @class(['group rounded-2xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900', 'border-rose-400' => $bad]) data-point @if ($open || $bad) open @endif>
@@ -45,6 +45,17 @@
                 @if ($photo)<label class="mt-1 flex items-center gap-2 text-xs text-slate-500"><input type="checkbox" name="{{ $n }}[photo_remove]" value="1" class="size-4">{{ __('حذف الصورة') }}</label>@endif
                 <p class="mt-1 text-xs text-slate-500">{{ __('صورة المدخل أو اللافتة تساعد الزبون على الوصول.') }}</p>
                 @error("$e.photo")<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+            </div>
+            {{-- شعار النقطة (TAS-3776): منفصل عن شعار المتجر، ويظهر في شارة الذيل وخيار الاستلام وصفحة الطلب --}}
+            <div>
+                <label class="label" for="pLogo-{{ $i }}">{{ __('شعار نقطة الاستلام (اختياري)') }}</label>
+                <div class="flex items-center gap-3">
+                    @if ($logo)<img src="{{ $logo }}" alt="" class="size-12 shrink-0 rounded-lg bg-white object-contain p-1 ring-1 ring-slate-200 dark:ring-slate-700" data-pt-logo>@endif
+                    <input id="pLogo-{{ $i }}" type="file" name="{{ $n }}[logo]" accept="image/jpeg,image/png,image/webp" class="input min-w-0 flex-1">
+                </div>
+                @if ($logo)<label class="mt-1 flex items-center gap-2 text-xs text-slate-500"><input type="checkbox" name="{{ $n }}[logo_remove]" value="1" class="size-4">{{ __('حذف الشعار') }}</label>@endif
+                <p class="mt-1 text-xs text-slate-500">{{ __('مثل شعار المطعم أو المحل الذي يستلم منه الزبون. بدونه تظهر أيقونة متجر.') }}</p>
+                @error("$e.logo")<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
             </div>
             <details class="text-sm" @if ($p['map'] ?? null) open @endif>
                 <summary class="cursor-pointer text-xs text-slate-500">{{ __('أو الصق رابط الموقع من Google Maps') }}</summary>

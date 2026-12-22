@@ -839,6 +839,7 @@
             // الصف كله قابل للاختيار (والرابط داخله يفتح الخريطة فقط)
             d.querySelector('[data-pk-list]').innerHTML = rows.map(({b, s}) => `<li role="radio" tabindex="0" aria-checked="${b === cur}" data-pk-pick="${b.id}" class="flex cursor-pointer items-center gap-3 rounded-xl border p-3 transition hover:border-slate-400 dark:hover:border-slate-500 ${b === cur ? 'border-slate-900 ring-1 ring-slate-900 dark:border-white dark:ring-white' : 'border-slate-200 dark:border-slate-700'}">
                 <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${b === cur ? 'border-slate-900 dark:border-white' : 'border-slate-300 dark:border-slate-600'}">${b === cur ? '<span class="h-2.5 w-2.5 rounded-full bg-slate-900 dark:bg-white"></span>' : ''}</span>
+                ${b.logo ? `<img src="${esc(b.logo)}" alt="" class="size-9 shrink-0 rounded-lg bg-white object-contain p-0.5 ring-1 ring-slate-200 dark:ring-slate-700" data-pk-list-logo>` : ''}
                 <span class="min-w-0 flex-1">
                     <span class="flex flex-wrap items-center gap-x-2 gap-y-1"><span class="font-medium">${esc(b.name)}</span>${b.store ? '<span class="whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">' + __('فرع المتجر') + '</span>' : ''}</span>
                     ${b.address || b.city || b.map ? `<span class="mt-0.5 block text-xs text-slate-500">${esc(b.address || b.city || '')}${(b.address || b.city) && b.map ? ' · ' : ''}${b.map ? `<a href="${esc(b.map)}" target="_blank" rel="noopener" class="underline hover:text-slate-800 dark:hover:text-slate-200">${__('الاتجاهات')}</a>` : ''}</span>` : ''}
@@ -863,6 +864,9 @@
                 const s = status(b, o.need, true), others = list.filter(x => x !== b && status(x, o.need).ok).length, out = o.out?.();
                 const split = !s.ok && (others || coverable(list, o.need)); // التوزيع ممكن فعلًا
                 row.querySelector('[data-pk-name]').textContent = b.name;
+                // شعار نقطة الاستلام (TAS-3776) بدل أيقونة المتجر
+                const lg = row.querySelector('[data-pk-logo]');
+                if (lg) { lg.hidden = !b.logo; b.logo ? lg.src = b.logo : lg.removeAttribute('src'); row.querySelector('[data-pk-icon]')?.classList.toggle('hidden', !!b.logo); }
                 const addr = row.querySelector('[data-pk-addr]');
                 addr.textContent = b.address || b.city || ''; addr.classList.toggle('hidden', !addr.textContent);
                 const st = row.querySelector('[data-pk-status]');

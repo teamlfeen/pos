@@ -141,7 +141,7 @@ class BranchesPage
             return collect(MenuOrdering::points($b))->values()->map(fn (array $pt, int $i) => [
                 'id' => -($b->id * 100 + $i + 1), 'public_id' => $b->public_id, 'name' => $pt['name'], 'address' => $pt['address'] ?: null, 'city' => null, 'district' => null, 'postal_code' => null, 'street' => null,
                 'phone' => $b->phone, 'map' => $pt['map'], 'whatsapp' => $waLink($b), 'open' => null, 'hours' => $pt['hours'] ?: null, 'hours_raw' => null, 'menu' => null,
-                'lat' => $pt['lat'], 'lng' => $pt['lng'], 'store' => $b->id === (int) $first, 'kind' => $b->activity?->kind, 'point' => true,
+                'lat' => $pt['lat'], 'lng' => $pt['lng'], 'store' => $b->id === (int) $first, 'kind' => $b->activity?->kind, 'point' => true, 'logo' => $pt['logo'],
             ])->all();
         })->map(function (Branch|array $b) use ($waLink, $first) {
             if (is_array($b)) {

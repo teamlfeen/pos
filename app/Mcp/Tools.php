@@ -2485,7 +2485,7 @@ class Tools
             case 'add_badge':
                 $badges->count() >= StoreBadge::MAX && throw new RuntimeException(__('الحد :n شارة لكل متجر.', ['n' => StoreBadge::MAX]));
                 filled($a['title'] ?? null) || throw new RuntimeException(__('اكتب نص الشارة (title).'));
-                $row = $text(['id' => max((int) StoreBadge::max('id'), (int) $badges->max('id')) + 1, 'image' => null, 'title' => '', 'title_en' => null, 'subtitle' => null, 'subtitle_en' => null, 'link' => null,
+                $row = $text(['id' => max((int) StoreBadge::max('id'), (int) $badges->max('id')) + 1, 'image' => null, 'icon' => null, 'title' => '', 'title_en' => null, 'subtitle' => null, 'subtitle_en' => null, 'link' => null,
                     'sort' => (int) $badges->max('sort') + 1, 'is_visible' => true]);
                 $row['image'] = $image(null);
                 $state['badges'][] = $row;
