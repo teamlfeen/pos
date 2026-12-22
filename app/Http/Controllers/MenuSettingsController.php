@@ -74,6 +74,32 @@ class MenuSettingsController extends Controller
     }
 
     /** امتداد رابط المنيو (TAS-3044): menu.lfeen.com/{slug}، والفارغ يعيد الرابط بالرمز. الرابط القديم يُحوَّل إلى الجديد */
+    /**
+     * شعار المتجر في وسط رموز QR للعملاء (TAS-3806): إظهاره، وشكل لوحته، وشعار مقصوص خاص بالرمز (من محرر القص) أو شعار المنشأة.
+     * يسري على رمز المنيو والطاولات، والانضمام لبطاقة الولاء، والرمز الترويجي في الإيصال، ورمز المتجر.
+     */
+    public function qrLogo(Request $request): RedirectResponse
+    {
+        $est = $request->user()->establishment;
+        $data = $request->validate([
+            'on' => ['nullable', 'boolean'],
+            'shape' => ['required', \Illuminate\Validation\Rule::in(array_keys(\App\Support\QrLogo::SHAPES))],
+            'image' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
+            'remove_image' => ['nullable', 'boolean'],
+        ], [], ['image' => __('شعار الرمز'), 'shape' => __('شكل الشعار')]);
+        $old = \App\Support\QrLogo::settings($est);
+        $image = $old['image'];
+        if ($request->boolean('remove_image') || $request->hasFile('image')) {
+            if ($image) {
+                \Illuminate\Support\Facades\Storage::disk('local')->delete($image);
+            }
+            $image = $request->hasFile('image') ? $request->file('image')->storeAs('qr-logos', 'est-'.$est->id.'-'.time().'.'.$request->file('image')->extension(), 'local') : null;
+        }
+        $est->update(['settings' => array_merge($est->settings ?? [], ['qr_logo' => ['on' => $request->boolean('on'), 'shape' => $data['shape'], 'image' => $image]])]);
+
+        return back()->with('status', $request->boolean('on') ? __('حُفظ شعار رموز QR، ويظهر في وسط رمز المنيو والطاولات والانضمام للولاء والإيصال.') : __('أُوقف الشعار في رموز QR.'));
+    }
+
     public function link(Request $request, Branch $branch): RedirectResponse
     {
         $user = $request->user();

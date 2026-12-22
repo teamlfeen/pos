@@ -2237,6 +2237,8 @@ Route::middleware('auth')->group(function () {
             Route::get('/design', 'design')->name('design');
             Route::put('/design', 'saveDesign')->name('design.save');
             Route::post('/design/preview', 'previewDesign')->name('design.preview');
+            // شعار المتجر في وسط رموز QR (TAS-3806)
+            Route::put('/qr-logo', 'qrLogo')->name('qr-logo');
             Route::put('/{branch}', 'update')->wherePublicId('branch')->name('update');
             // امتداد رابط المنيو (TAS-3044)
             Route::put('/{branch}/link', 'link')->wherePublicId('branch')->name('link');

@@ -370,12 +370,27 @@
                         <button type="button" class="btn btn-ghost shrink-0 !py-1.5" onclick="navigator.clipboard.writeText(document.getElementById('mUrl').value).then(() => toast(@js(__('نُسخ الرابط')), 'success'))">{{ __('نسخ') }}</button>
                     </div>
                     <div class="flex items-center gap-3">
-                        <img src="{{ \App\Support\Barcode::qrDataUri($url, 160, true) }}" alt="{{ __('رمز QR للمنيو') }}" class="size-20 shrink-0 rounded-lg border border-slate-200 bg-white p-1 dark:border-slate-700" data-menu-qr>
+                        <img src="{{ \App\Support\Barcode::qrBranded($url, 160, $branch->establishment) }}" alt="{{ __('رمز QR للمنيو') }}" class="size-20 shrink-0 rounded-lg border border-slate-200 bg-white p-1 dark:border-slate-700" data-menu-qr>
                         <div class="flex min-w-0 flex-col items-start gap-2">
                             <a href="{{ $url }}" target="_blank" rel="noopener" class="btn btn-ghost !py-1.5">{{ __('فتح المنيو') }}</a>
                             <a href="{{ route('restaurant.tables.qr', ['branch' => $branch->id, 'menu' => 1]) }}" target="_blank" class="btn btn-ghost !py-1.5">{{ __('طباعة رمز QR') }}</a>
                         </div>
                     </div>
+
+                    {{-- شعار المتجر في وسط رموز QR (TAS-3806): لكل الرموز التي يراها العملاء --}}
+                    @php $ql = \App\Support\QrLogo::settings($branch->establishment); @endphp
+                    <form method="POST" action="{{ route('menu-settings.qr-logo') }}" enctype="multipart/form-data" class="space-y-2 border-t border-slate-100 pt-3 dark:border-slate-800" data-qr-logo-form>
+                        @csrf @method('PUT')
+                        <label class="flex items-center gap-2 text-sm font-semibold"><input type="hidden" name="on" value="0"><input type="checkbox" name="on" value="1" @checked($ql['on'])> {{ __('شعار المتجر في وسط رموز QR') }}</label>
+                        <p class="text-xs text-slate-500">{{ __('يظهر في رمز المنيو والطاولات، ورمز الانضمام لبطاقة الولاء، والرمز الترويجي في الإيصال، ورمز المتجر. ويبقى الرمز مقروءًا لأنه بتصحيح خطأ عالٍ.') }}</p>
+                        <div class="flex flex-wrap gap-2">@foreach (\App\Support\QrLogo::SHAPES as $k => $l)<label class="chip cursor-pointer"><input type="radio" name="shape" value="{{ $k }}" class="sr-only" @checked($ql['shape'] === $k)> {{ __($l) }}</label>@endforeach</div>
+                        <label class="label" for="qrLogoFile">{{ __('شعار خاص بالرمز (اختياري)') }}</label>
+                        <input id="qrLogoFile" type="file" name="image" accept="image/png,image/jpeg,image/webp" class="input" data-crop="512x512" data-crop-shape="{{ $ql['shape'] === 'circle' ? 'circle' : 'rounded' }}" data-crop-clear data-crop-contain data-crop-title="{{ __('قص شعار الرمز') }}">
+                        <p class="text-xs text-slate-500">{{ $ql['image'] ? __('يُستعمل الشعار المقصوص الذي رفعته.') : __('بلا شعار خاص يُستعمل شعار المنشأة. قصّه هنا ليظهر واضحًا بلا فراغ.') }}</p>
+                        @if ($ql['image'])<label class="flex items-center gap-2 text-xs"><input type="checkbox" name="remove_image" value="1"> {{ __('حذف الشعار الخاص والعودة إلى شعار المنشأة') }}</label>@endif
+                        @error('image')<p class="text-xs text-red-600">{{ $message }}</p>@enderror
+                        <button class="btn btn-primary !py-1.5">{{ __('حفظ شعار الرمز') }}</button>
+                    </form>
 
                     <form method="POST" action="{{ route('menu-settings.link', $branch) }}" class="space-y-2 border-t border-slate-100 pt-3 dark:border-slate-800" data-menu-slug-form>
                         @csrf @method('PUT')

@@ -123,17 +123,19 @@ class RestaurantController extends Controller
         $est = $branch->establishment;
         // ?menu=1: بطاقة قائمة الفرع (بلا طاولة) للواجهة والكاونتر ووسائل التواصل
         if ($request->boolean('menu')) {
-            $cards = collect([['name' => __('قائمة الطعام'), 'area' => $branch->name, 'qr' => Barcode::qrDataUri($branch->menuUrl(), 320, true), 'hint' => __('امسح الرمز لعرض القائمة'), 'small' => __('الأسعار والإضافات والأصناف المتاحة اليوم')]]);
+            $cards = collect([['name' => __('قائمة الطعام'), 'area' => $branch->name, 'qr' => Barcode::qrBranded($branch->menuUrl(), 320, $est), 'hint' => __('امسح الرمز لعرض القائمة'), 'small' => __('الأسعار والإضافات والأصناف المتاحة اليوم')]]);
         } else {
             // الطريقة التي أوقف التاجر رمزها (TAS-3703) لا تُطبع بطاقاتها
             $tables = DiningLayout::tables($branch)->when($request->integer('table'), fn ($c, $id) => $c->where('id', $id))
                 ->filter(fn ($t) => Seating::qr($branch, $t->unit_type))->values();
             abort_if($tables->isEmpty(), 404);
             $hint = TableRequests::ordering($branch) ? __('امسح الرمز لتطلب من القائمة') : __('امسح الرمز لعرض القائمة');
-            $cards = $tables->map(fn ($t) => ['table' => true, 'name' => $t->name, 'area' => $t->place(), 'qr' => Barcode::qrDataUri($t->menuUrl(), 320, true), 'hint' => $hint, 'small' => __('وتستدعي النادل أو تطلب الحساب من جوالك')]);
+            $cards = $tables->map(fn ($t) => ['table' => true, 'name' => $t->name, 'area' => $t->place(), 'qr' => Barcode::qrBranded($t->menuUrl(), 320, $est), 'hint' => $hint, 'small' => __('وتستدعي النادل أو تطلب الحساب من جوالك')]);
         }
 
-        return view('restaurant.qr', ['branch' => $branch, 'est' => $est, 'logo' => InvoiceTerms::for($est)['logo'], 'cards' => $cards]);
+        // الشعار داخل الرمز (QrLogo، TAS-3806)، وإلا حرف المتجر فوقه ما لم يوقف التاجر الشعار
+        return view('restaurant.qr', ['branch' => $branch, 'est' => $est, 'logo' => InvoiceTerms::for($est)['logo'], 'cards' => $cards,
+            'mark' => \App\Support\QrLogo::settings($est)['on'] && ! \App\Support\QrLogo::path($est)]);
     }
 
     /** رمز جديد لقائمة الفرع: الرابط المنشور والبطاقة المطبوعة القديمان يتوقفان */

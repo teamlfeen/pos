@@ -87,10 +87,10 @@
                         <div class="flex flex-wrap gap-2">
                             <a href="{{ $s->state() !== 'open' ? \App\Http\Middleware\StoreGate::previewUrl($s) : $s->url() }}" target="_blank" class="btn btn-ghost !py-1.5 text-sm" @if ($s->state() !== 'open') data-preview-link @endif>{{ $s->state() !== 'open' ? __('معاينة المتجر') : __('فتح المتجر') }} ↗</a>
                             <a href="https://wa.me/?text={{ rawurlencode($shareText) }}" target="_blank" class="btn btn-ghost !py-1.5 text-sm">{{ __('مشاركة واتساب') }}</a>
-                            <a href="{{ Barcode::qrDataUri($s->url(), 600) }}" download="qr-{{ $s->slug }}.svg" class="btn btn-ghost !py-1.5 text-sm">{{ __('تحميل QR') }}</a>
+                            <a href="{{ Barcode::qrBranded($s->url(), 600, $s->establishment) }}" download="qr-{{ $s->slug }}.svg" class="btn btn-ghost !py-1.5 text-sm">{{ __('تحميل QR') }}</a>
                         </div>
                     </div>
-                    <img src="{{ Barcode::qrDataUri($s->url(), 200) }}" alt="QR {{ $s->name }}" class="hidden size-32 shrink-0 self-start rounded-xl border border-slate-200 bg-white p-2 sm:block dark:border-slate-700">
+                    <img src="{{ Barcode::qrBranded($s->url(), 200, $s->establishment) }}" alt="QR {{ $s->name }}" class="hidden size-32 shrink-0 self-start rounded-xl border border-slate-200 bg-white p-2 sm:block dark:border-slate-700">
                 </div>
 
                 {{-- خريطة الموقع لمحركات البحث (TAS-3778): يُضيفها التاجر في Google Search Console --}}

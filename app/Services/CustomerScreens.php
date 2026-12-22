@@ -198,7 +198,7 @@ class CustomerScreens
         $join = CustomerJoinController::url($register);
 
         return ['register' => $register, 'establishment' => $est, 'promotions' => $promotions,
-            'joinUrl' => $join, 'joinQr' => Barcode::qrDataUri($join, 220),
+            'joinUrl' => $join, 'joinQr' => Barcode::qrBranded($join, 220, $est),
             // الرابط على localhost لا يفتح من جوال العميل: افتح الشاشة بعنوان الشبكة أو النطاق
             'joinLocal' => in_array($host, ['localhost', '127.0.0.1', '::1'], true),
             'loyaltyOn' => Loyalty::enabled($est), 'remote' => null,

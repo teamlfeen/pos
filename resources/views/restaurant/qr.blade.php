@@ -39,7 +39,7 @@
                 </div>
                 <div class="qrbox">
                     <img class="qr" src="{{ $c['qr'] }}" alt="QR">
-                    <span class="mark">@if ($logo)<img src="{{ $logo }}" alt="">@else<b>{{ mb_substr($est->brand_name ?: $est->name, 0, 1) }}</b>@endif</span>
+                    @if ($mark)<span class="mark"><b>{{ mb_substr($est->brand_name ?: $est->name, 0, 1) }}</b></span>@endif
                 </div>
                 <div>
                     @if (! empty($c['table']) && is_numeric($c['name']))<div class="label">{{ __('طاولة') }}</div>@endif

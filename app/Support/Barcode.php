@@ -39,6 +39,23 @@ class Barcode
         return 'data:image/svg+xml;base64,'.base64_encode(self::qrSvg($text, $size, $high));
     }
 
+    /**
+     * رمز QR للعملاء بشعار المتجر في وسطه (QrLogo، TAS-3806) بتصحيح H، وبلا شعار إن أوقفه التاجر أو لم يرفعه.
+     * $mono للإيصال الحراري (أبيض وأسود).
+     */
+    public static function qrBrandedSvg(string $text, int $size, ?\App\Models\Establishment $est, bool $mono = false): string
+    {
+        $svg = self::qrSvg($text, $size, true);
+        $png = QrLogo::png($est, $mono);
+
+        return $png ? QrLogo::embed($svg, $png, $size) : $svg;
+    }
+
+    public static function qrBranded(string $text, int $size, ?\App\Models\Establishment $est, bool $mono = false): string
+    {
+        return 'data:image/svg+xml;base64,'.base64_encode(self::qrBrandedSvg($text, $size, $est, $mono));
+    }
+
     /** Code128-B (حروف ASCII المطبوعة) */
     public static function code128Svg(string $text, int $height = 50, float $module = 1.6): string
     {

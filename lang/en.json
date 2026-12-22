@@ -23499,5 +23499,18 @@
     "تظهر حين تضيف بطاقة أختام فعّالة من «برنامج الولاء ← أهداف الشراء وبطاقات الأختام».": "Shown once you add an active stamp card under «Loyalty program ← Purchase goals and stamp cards».",
     "شكل البطاقة في آيفون بنظام iOS 27 وما بعده.": "How the card looks on iPhone with iOS 27 and later.",
     "المطعم والمقهى بالمنيو الإلكتروني والطلب منه (محلي واستلام)، ومعه الطاولات والمطبخ، بلا متجر بسلة.": "Restaurants and cafés get the e-menu with ordering (dine-in and pickup), tables and the kitchen, without a cart store.",
-    "النادي ببوابة مشتركيه المستقلة: الاشتراك والعضوية والحجز، وتُنشأ معه تلقائيًا.": "Gyms get their own member portal (subscription, membership and booking), created automatically."
+    "النادي ببوابة مشتركيه المستقلة: الاشتراك والعضوية والحجز، وتُنشأ معه تلقائيًا.": "Gyms get their own member portal (subscription, membership and booking), created automatically.",
+    "مربع بزوايا مستديرة": "Rounded square",
+    "شعار الرمز": "QR logo",
+    "شكل الشعار": "Logo shape",
+    "حُفظ شعار رموز QR، ويظهر في وسط رمز المنيو والطاولات والانضمام للولاء والإيصال.": "QR logo saved. It appears in the middle of the menu, table, loyalty sign-up and receipt codes.",
+    "أُوقف الشعار في رموز QR.": "The logo in QR codes is turned off.",
+    "شعار المتجر في وسط رموز QR": "Store logo in the middle of QR codes",
+    "يظهر في رمز المنيو والطاولات، ورمز الانضمام لبطاقة الولاء، والرمز الترويجي في الإيصال، ورمز المتجر. ويبقى الرمز مقروءًا لأنه بتصحيح خطأ عالٍ.": "Shown in the menu and table codes, the loyalty sign-up code, the receipt promo code and the store code. The code stays readable thanks to high error correction.",
+    "شعار خاص بالرمز (اختياري)": "Logo for the code (optional)",
+    "قص شعار الرمز": "Crop the code logo",
+    "يُستعمل الشعار المقصوص الذي رفعته.": "Your cropped logo is used.",
+    "بلا شعار خاص يُستعمل شعار المنشأة. قصّه هنا ليظهر واضحًا بلا فراغ.": "Without a dedicated logo, the business logo is used. Crop it here so it shows clearly with no empty space.",
+    "حذف الشعار الخاص والعودة إلى شعار المنشأة": "Remove the dedicated logo and use the business logo",
+    "حفظ شعار الرمز": "Save code logo"
 }
