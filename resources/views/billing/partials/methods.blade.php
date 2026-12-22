@@ -37,11 +37,16 @@
         </div>
     @endif
 @endunless
+@if (! $methods)
+    {{-- لا بطاقة الآن: يبقى الدفع من الرصيد وحده، وزر «ادفع الآن» لا يُعرض عند المستدعي --}}
+    <p class="mt-3 text-xs text-slate-500" data-pay-off>{{ __('الدفع بالبطاقة غير متاح الآن. حاول بعد قليل أو تواصل مع الدعم.') }}</p>
+@else
 <div class="mt-4" data-methods>
     @include('store.pay-options', ['embedded' => true, 'tree' => $tree,
         'startUrl' => null, 'cardUrl' => route('subscription.pay'), 'amount' => $amount ?? 0, 'cur' => '', 'simulator' => $gw->mode() === 'simulator', 'live' => $gw->isLive()])
 </div>
-@unless ($viaLfeen || ($noSaveCard ?? false))
+@endif
+@unless ($viaLfeen || ($noSaveCard ?? false) || ! $methods)
 <label class="mt-3 flex items-start gap-2 text-sm" data-save-card>
     <input type="checkbox" name="save_card" value="1" class="mt-1">
     <span>{{ __('احفظ البطاقة للتجديد التلقائي') }}<span class="block text-xs text-slate-500">{{ __('يُخصم المبلغ نفسه عند نهاية كل مدة، وتوقفه متى شئت. Apple Pay يُدفع مرة واحدة.') }}</span></span>

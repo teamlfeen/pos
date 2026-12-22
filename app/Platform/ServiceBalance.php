@@ -51,6 +51,12 @@ class ServiceBalance
         return round((float) $w->balance + ($w->use_store_wallet ? self::storeAvailable($est) : 0), 2);
     }
 
+    /** «ادفع من الرصيد» متاح للمنشأة: يُعرض في نوافذ الدفع ولو لم تتوفر البطاقة */
+    public static function canSpend(Establishment|int|null $est): bool
+    {
+        return $est !== null && self::spendable($est) > 0;
+    }
+
     /**
      * حركة على الرصيد مع سجلها وقيدها. الخصم (amount سالب) يُرفض إن لم يكفِ الرصيد، إلا force (تعديل المنصة أو تكلفة شحنة مستحقة).
      *

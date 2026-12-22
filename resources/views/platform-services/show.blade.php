@@ -43,13 +43,13 @@
             @if ($order->status === 'awaiting_payment' && $isOwner)
                 <section class="card" data-pay>
                     <h2 class="font-bold">{{ __('الدفع') }}</h2>
-                    @if ($methods)
+                    @if ($methods || \App\Platform\ServiceBalance::canSpend($order->establishment_id))
                         <form method="POST" action="{{ route('subscription.pay') }}">
                             @csrf
                             <input type="hidden" name="purpose" value="service"><input type="hidden" name="cycle" value="once"><input type="hidden" name="service_order" value="{{ $order->public_id }}">
                             <p class="mt-2 text-sm text-slate-500">{{ __('دفعة واحدة بمبلغ :amount ريال شاملة الضريبة، وتصلك فاتورتها.', ['amount' => number_format((float) $order->price, 2)]) }}</p>
                             @include('billing.partials.methods', ['noSaveCard' => true])
-                            <button class="btn btn-primary mt-5 w-full" data-pay-now>{{ __('ادفع الآن') }}</button>
+                            @if ($methods)<button class="btn btn-primary mt-5 w-full" data-pay-now>{{ __('ادفع الآن') }}</button>@endif
                         </form>
                     @else
                         <p class="mt-2 text-sm text-slate-500">{{ __('للدفع تواصل مع الدعم') }}@if (config('platform.support_phone')): <bdi dir="ltr">{{ config('platform.support_phone') }}</bdi>@endif</p>

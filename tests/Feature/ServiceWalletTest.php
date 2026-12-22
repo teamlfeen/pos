@@ -285,4 +285,32 @@ class ServiceWalletTest extends TestCase
         $this->actingAs($this->owner())->get('/settings/subscription')->assertOk()->assertSee('data-pay-wallet', false)->assertSee('ادفع من الرصيد');
         $this->get('/settings/service-wallet')->assertOk()->assertSee('طريقة التجديد التلقائي')->assertSee('data-step="wallet"', false)->assertDontSee('data-pay-wallet', false);
     }
+
+    public function test_paying_from_the_balance_stays_offered_when_card_payment_is_off(): void
+    {
+        // حالة المراجع على try-pos: بوابة البطاقات غير مفعّلة والرصيد 200 والشهري 150
+        config(['hyperpay.billing_online' => false]);
+        $this->paidAddon();
+        $this->assertSame([], app(\App\Payments\Billing::class)->methods());
+        $this->actingAs($this->owner())->get('/settings/subscription')->assertOk()->assertDontSee('data-pay-wallet', false)->assertSee('data-pay-off', false);
+
+        ServiceBalance::adjust($this->estId(), 200, 'منحة', 'المنصة');
+        $this->get('/settings/subscription')->assertOk()->assertSee('data-pay-wallet', false)->assertSee('data-pay-off', false)->assertDontSee('data-pay-now', false)->assertDontSee('data-methods', false);
+        $this->get('/settings/message-credits')->assertOk()->assertSee('data-topup', false)->assertSee('data-pay-wallet', false);
+        $this->get('/settings/addons')->assertOk()->assertSee('data-buy', false)->assertSee('data-pay-wallet', false);
+
+        $this->post('/settings/subscription/pay-wallet', ['purpose' => 'addon', 'addon' => 'hr', 'cycle' => 'monthly'])->assertRedirect();
+        $p = OnlinePayment::latest('id')->first();
+        $this->assertSame(['wallet', 'paid', 'addon'], [$p->method, $p->status, $p->purpose]);
+        $this->assertTrue(Addons::subscribed($this->owner()->establishment, 'hr'));
+    }
+
+    public function test_the_marketer_code_field_is_optional_in_the_renewal_dialog(): void
+    {
+        $html = $this->actingAs($this->owner())->get('/settings/subscription')->assertOk()->getContent();
+        if (str_contains($html, 'id="marketer_code"')) {
+            $this->assertDoesNotMatchRegularExpression('/id="marketer_code"[^>]*\srequired/', $html);
+        }
+        $this->post(route('subscription.marketer'), ['marketer_code' => ''])->assertSessionHasErrors('marketer_code');
+    }
 }

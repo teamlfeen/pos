@@ -7,7 +7,8 @@
         $spent = array_sum(array_column($usage, 'cost'));
         $blocked = array_sum(array_column($usage, 'blocked'));
         $mask = fn (string $p) => '•••• '.mb_substr($p, -4);
-        $canPay = $isOwner && $methods;
+        // الدفع بالبطاقة أو من رصيد الخدمات (TAS-3762)
+        $canPay = $isOwner && ($methods || \App\Platform\ServiceBalance::canSpend(auth()->user()->establishment_id));
     @endphp
 
     @if ($low)
@@ -226,7 +227,7 @@
                 </div>
                 <p class="mt-2 text-xs text-slate-500">{{ __('دفعة واحدة، والرصيد لا ينتهي. يُضاف فور تأكيد الدفع، وتصلك فاتورته.') }}</p>
                 @include('billing.partials.methods', ['noSaveCard' => true])
-                <button class="btn btn-primary mt-5 w-full" data-pay-now>{{ __('ادفع الآن') }}</button>
+                @if ($methods)<button class="btn btn-primary mt-5 w-full" data-pay-now>{{ __('ادفع الآن') }}</button>@endif
             </form>
         </dialog>
         <script>

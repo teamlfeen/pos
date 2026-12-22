@@ -1,5 +1,6 @@
 {{-- سعر الإضافة ونوعه وحق المنشأة فيها (قسم الإضافات وإضافات المتجر، TAS-2882): مجانية، أو لمرة واحدة، أو شهري/سنوي، مع التجربة.
      $key و$name و$paid و$asub و$active و$isOwner و$methods و$hasCard --}}
+@php $canBuy = $methods || \App\Platform\ServiceBalance::canSpend(auth()->user()?->establishment_id); /* البطاقة أو رصيد الخدمات (TAS-3762) */ @endphp
 @php
     $model = \App\Support\Addons::model($key);
     $cycles = \App\Support\Addons::cycles($key);
@@ -41,7 +42,7 @@
                 <button class="btn btn-ghost border border-slate-300 !py-1.5 text-sm dark:border-slate-700" data-trial>{{ __('جرّبها مجانًا :n يومًا', ['n' => $trialDays]) }}</button>
             </form>
         @endif
-        @if ($isOwner && $methods)
+        @if ($isOwner && $canBuy)
             <button type="button" class="btn btn-primary !py-1.5 text-sm" onclick="document.getElementById('dlg-addon-{{ $key }}').showModal()" data-buy>
                 {{ $model === 'once' ? __('شراء') : ($asub && in_array($asub->cycle, ['monthly', 'yearly'], true) ? __('تجديد الاشتراك') : __('اشترك')) }}
             </button>
@@ -51,7 +52,7 @@
             <span class="text-xs text-slate-500">{{ __('يشترك فيها مالك المنشأة.') }}</span>
         @endif
     </div>
-    @if ($isOwner && $methods)
+    @if ($isOwner && $canBuy)
         <dialog id="dlg-addon-{{ $key }}" class="m-auto w-full max-w-md rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
             <form method="POST" action="{{ route('subscription.pay') }}" class="p-6">
                 @csrf
@@ -70,7 +71,7 @@
                 </div>
                 <p class="mt-2 text-xs text-slate-500">{{ $model === 'once' ? __('دفعة واحدة، والإضافة لك دائمًا بلا تجديد.') : __('يتجدد في نهاية كل فترة من بطاقتك المحفوظة، ونذكّرك قبلها بثلاثة أيام. يمكنك إيقاف التجديد في أي وقت.') }}</p>
                 @include('billing.partials.methods')
-                <button class="btn btn-primary mt-5 w-full" data-pay-now>{{ __('ادفع الآن') }}</button>
+                @if ($methods)<button class="btn btn-primary mt-5 w-full" data-pay-now>{{ __('ادفع الآن') }}</button>@endif
             </form>
         </dialog>
     @endif

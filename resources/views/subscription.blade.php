@@ -221,7 +221,7 @@
                     @elseif (\App\Platform\Marketing::canAttach($mkEst))
                         <form method="POST" action="{{ route('subscription.marketer') }}" class="mt-4 flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 p-4 dark:border-slate-800" data-marketer-form>@csrf
                             <div class="min-w-48 flex-1"><label class="label" for="marketer_code">{{ __('لديك رمز مسوّق؟') }}</label>
-                                <input id="marketer_code" name="marketer_code" class="input font-mono uppercase" dir="ltr" maxlength="30" value="{{ old('marketer_code') }}" required placeholder="CODE">
+                                <input id="marketer_code" name="marketer_code" class="input font-mono uppercase" dir="ltr" maxlength="30" value="{{ old('marketer_code') }}" placeholder="CODE">
                                 @error('marketer_code')<p class="mt-1 text-sm text-rose-600">{{ $message }}</p>@enderror</div>
                             <button class="btn btn-ghost border border-slate-300 dark:border-slate-700">{{ __('تطبيق') }}</button>
                             <p class="w-full text-xs text-slate-500">{{ __('يحصل اشتراكك على خصم، ويُستخدم الرمز قبل أول دفعة فقط.') }}</p>
@@ -251,10 +251,10 @@
                                     @foreach (\App\Models\Plan::LIMIT_LABELS as $key => $label){{ __($label) }}: {{ $plan->limit($key) ?? __('بلا حد') }}@if (! $loop->last) · @endif @endforeach
                                 </p>
                                 @endif
-                                @if ($methods)
+                                @if ($methods || \App\Platform\ServiceBalance::canSpend(auth()->user()->establishment_id))
                                     @include('billing.partials.methods')
                                     @error('method')<p class="mt-1 text-sm text-rose-600">{{ $message }}</p>@enderror
-                                    <button class="btn btn-primary mt-4 w-full" data-pay-now>{{ __('ادفع الآن') }}</button>
+                                    @if ($methods)<button class="btn btn-primary mt-4 w-full" data-pay-now>{{ __('ادفع الآن') }}</button>@endif
                                 @else
                                     {{-- الدفع إلكتروني فقط (طلب حسن 05/12): لا تحويل بنكي ولا طلب يدوي --}}
                                     <p class="mt-3 text-xs text-slate-500" data-pay-off>{{ __('الدفع بالبطاقة غير متاح الآن. حاول بعد قليل أو تواصل مع الدعم.') }}</p>
