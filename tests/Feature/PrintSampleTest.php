@@ -75,11 +75,13 @@ class PrintSampleTest extends TestCase
         $this->assertLessThan(strpos($html, 'البائع <span'), strpos($html, 'المشتري <span'));
         $this->assertLessThan(strpos($html, 'class="doc-title"'), strpos($html, 'alt="ZATCA QR"'));
 
-        // الحراري: ترتيب ناقص يكمَّل، ومفتاح غير معروف يُهمل، والرمز الإلزامي لا يُخفى
-        $o = \App\Support\PrintTemplates::normalize(['order' => 'totals,nope,items', 'hide' => 'qr,cashier,loyalty'], '80');
+        // الحراري: ترتيب ناقص يكمَّل، ومفتاح غير معروف يُهمل، وإخفاء الرمز يُحفظ لغير المسجل ولا يُطبَّق على الفاتورة الضريبية (BUG-4628)
+        $o = \App\Support\PrintTemplates::normalize(['order' => 'totals,nope,items', 'hide' => 'qr,cashier,loyalty,shop'], '80');
         $this->assertLessThan(array_search('items', $o['order']), array_search('totals', $o['order']));
         $this->assertCount(10, $o['order']);
-        $this->assertEqualsCanonicalizing(['cashier', 'loyalty'], $o['hide']);
+        $this->assertEqualsCanonicalizing(['cashier', 'loyalty', 'qr'], $o['hide']);
+        $this->assertTrue(\App\Support\PrintTemplates::shows($o, 'qr', '80', false));
+        $this->assertFalse(\App\Support\PrintTemplates::shows($o, 'qr', '80', true));
         $this->get(route('print-templates.sample', ['invoice', '80', 'preview' => ['hide' => 'cashier,payments']]))->assertOk()
             ->assertDontSee('الكاشير')->assertDontSee('نقاط الولاء')->assertSee('الإجمالي');
     }

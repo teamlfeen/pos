@@ -146,7 +146,7 @@
 
     {{-- الأقسام بترتيب القالب (PrintTemplates::BLOCKS)، والمخفي منها يُتخطّى؛ القسائم تُطبع دائمًا لأن رموزها للعميل --}}
     @foreach ($tpl['order'] ?? \App\Support\PrintTemplates::order([], 'a4') as $block)
-        @continue($block !== 'extras' && ! $on($block))
+        @continue($block !== 'extras' && ! \App\Support\PrintTemplates::shows($tpl ?? [], $block, 'a4', $taxFree))
         @include('invoices.a4.'.$block)
     @endforeach
     @isset($releaseGroups)@include('invoices.partials.accounting-release', ['thermal' => false])@endisset

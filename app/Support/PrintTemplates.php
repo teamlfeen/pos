@@ -95,6 +95,51 @@ class PrintTemplates
         ],
     ];
 
+    /** أقسام إلزاميتها للفاتورة الضريبية فقط (رمز الهيئة والتذييل النظامي): يضيفها غير المسجل في الضريبة أو يزيلها */
+    public const TAX_ONLY = ['a4' => ['legal'], 'thermal' => ['qr']];
+
+    /** المنشأة غير مسجلة في ضريبة القيمة المضافة (بلا رقم ضريبي)، فلا فاتورة ضريبية ولا رمز هيئة (InvoiceView::taxFree) */
+    public static function taxFree(?Establishment $est): bool
+    {
+        return ! filled($est?->vat_number);
+    }
+
+    /** اسم المستند في الواجهة: «الفاتورة» لغير المسجل في الضريبة بدل «الفاتورة الضريبية» */
+    public static function docName(string $doc, ?Establishment $est): string
+    {
+        return $doc === self::INVOICE && self::taxFree($est) ? 'الفاتورة' : self::DOCUMENTS[$doc][0];
+    }
+
+    /**
+     * أقسام المجموعة كما تظهر في نافذة القالب: [المفتاح => [الاسم، إلزامي]]. لغير المسجل في الضريبة يصير رمز الهيئة
+     * والتذييل النظامي اختياريين، واسم المتجر بلا «رقمه الضريبي».
+     *
+     * @return array<string, array{0: string, 1: bool}>
+     */
+    public static function blocks(string $group, bool $taxFree): array
+    {
+        $blocks = self::BLOCKS[$group];
+        if ($taxFree) {
+            foreach (self::TAX_ONLY[$group] as $k) {
+                $blocks[$k][1] = false;
+            }
+            if (isset($blocks['shop'])) {
+                $blocks['shop'][0] = 'اسم المتجر';
+            }
+            if (isset($blocks['qr'])) {
+                $blocks['qr'][0] = 'رمز عرض الفاتورة';
+            }
+        }
+
+        return $blocks;
+    }
+
+    /** القسم ظاهر في الطباعة؟ المخفي في القالب يُتخطّى، إلا الإلزامي للفاتورة الضريبية فيُطبع دائمًا لها */
+    public static function shows(array $tpl, string $block, string $format, bool $taxFree): bool
+    {
+        return ! in_array($block, $tpl['hide'] ?? [], true) || (! $taxFree && in_array($block, self::TAX_ONLY[self::group($format)], true));
+    }
+
     /**
      * الحقول الاختيارية داخل الأقسام: [المفتاح => [الاسم، القسم]]. show_sku وshow_barcode خياران قديمان يُحفظان كما هما،
      * وباقي الحقول المخفية في options.hide.
@@ -197,12 +242,16 @@ class PrintTemplates
         return $given;
     }
 
-    /** المخفي بعد التحقق: الأقسام غير الإلزامية (عدا الشروط) والحقول الجديدة فقط */
+    /**
+     * المخفي بعد التحقق: الأقسام غير الإلزامية (عدا الشروط) والحقول الجديدة فقط. ويُحفظ إخفاء أقسام الفاتورة الضريبية
+     * (TAX_ONLY) لغير المسجل، ولا يُطبَّق على فاتورة فيها ضريبة (shows).
+     */
     public static function hidden(mixed $hide, string $format): array
     {
         $g = self::group($format);
         $allowed = array_merge(
             array_keys(array_filter(self::BLOCKS[$g], fn ($b, $k) => ! $b[1] && $k !== 'terms', ARRAY_FILTER_USE_BOTH)),
+            self::TAX_ONLY[$g],
             array_diff(array_keys(self::FIELDS[$g]), self::LEGACY_FIELDS),
         );
 

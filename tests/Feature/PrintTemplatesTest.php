@@ -231,4 +231,37 @@ class PrintTemplatesTest extends TestCase
         // A4 لا يحمل الرمز الترويجي
         $this->assertSame('none', PrintTemplates::normalize(['promo_target' => 'menu'], 'a4')['promo_target']);
     }
+
+    public function test_tax_free_merchant_removes_the_receipt_qr_and_sees_plain_invoice_wording(): void
+    {
+        $est = $this->owner->establishment;
+        $vat = $est->vat_number;
+        $est->forceFill(['vat_number' => null])->save();
+        $invoice = $this->invoice();
+        $this->assertEqualsWithDelta(0, (float) $invoice->vat, 0.001);
+        $qr = 'alt="QR"';
+        $print = fn () => $this->get(route('invoices.print', [$invoice->fresh(), 'format' => 'thermal', 'width' => 80]))->assertOk()->getContent();
+        $this->assertStringContainsString('امسح الرمز لعرض الفاتورة', $print());
+
+        // صفحة القوالب: «الفاتورة» لا «الفاتورة الضريبية»، والرمز اختياري
+        $page = $this->get(route('print-templates.index'))->assertOk()->getContent();
+        $this->assertStringNotContainsString('الفاتورة الضريبية', $page);
+        $this->assertStringContainsString('رمز عرض الفاتورة', $page);
+        $this->assertDoesNotMatchRegularExpression('/name="show\[\]" value="qr"[^>]*data-locked/', $page);
+
+        // يزيل الرمز من القالب القياسي فيُطبع الإيصال بلا رمز
+        $this->put(route('print-templates.standard', '80'), ['layout' => 1, 'show' => ['shop', 'title', 'meta', 'items', 'totals', 'payments', 'closing']])->assertSessionHasNoErrors();
+        $this->assertStringNotContainsString($qr, $print());
+        $this->assertStringNotContainsString('امسح الرمز لعرض الفاتورة', $print());
+
+        // المسجل في الضريبة: رمز الهيئة إلزامي ويُطبع رغم الإخفاء المحفوظ، والقسم مقفل في النافذة
+        $est->forceFill(['vat_number' => $vat])->save();
+        $taxed = $this->invoice();
+        $this->assertStringContainsString($qr, $this->get(route('invoices.print', [$taxed, 'format' => 'thermal', 'width' => 80]))->assertOk()->getContent());
+        $page = $this->get(route('print-templates.index'))->assertOk()->getContent();
+        $this->assertStringContainsString('الفاتورة الضريبية', $page);
+        $this->assertMatchesRegularExpression('/name="show\[\]" value="qr"[^>]*data-locked/', $page);
+        $this->assertTrue(PrintTemplates::blocks('thermal', false)['qr'][1]);
+        $this->assertFalse(PrintTemplates::blocks('a4', true)['legal'][1]);
+    }
 }

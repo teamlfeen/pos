@@ -23487,5 +23487,8 @@
     "Birth month": "Month",
     "Birth year": "Year",
     "اختر يوم ميلادك وشهره وسنته، بتاريخ صحيح.": "Choose your birth day, month and year as a valid date.",
-    "أكمل التسجيل": "Complete sign-up"
+    "أكمل التسجيل": "Complete sign-up",
+    "رمز عرض الفاتورة": "Invoice view QR",
+    "أساس كل فاتورة": "Core part of every invoice",
+    "اسحب القسم أو انقله بالسهمين، واضغط على الحقل لإخفائه أو إظهاره. الأقسام الأساسية لا تُخفى.": "Drag a section or move it with the arrows, and tap a field to hide or show it. Core sections cannot be hidden."
 }

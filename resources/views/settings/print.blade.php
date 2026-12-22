@@ -8,7 +8,8 @@
         'url' => $t['model'] ? route('print-templates.update', $t['model']) : route('print-templates.standard', (string) $f)];
     $isInvoice = $doc === PT::INVOICE;
     $hasLh = \App\Support\Letterhead::supports($doc);
-    $docName = PT::DOCUMENTS[$doc][0];
+    $docName = PT::docName($doc, $est);
+    $taxFree = PT::taxFree($est);
     $formats = PT::formatsOf($doc);
     $firstFormat = (string) array_key_first($formats);
     $preview = fn (string $f, string $key) => isset($sample['urls'][$f]) ? $sample['urls'][$f].(str_contains($sample['urls'][$f], '?') ? '&' : '?').'tpl='.$key : null;
@@ -61,7 +62,7 @@
                                                 {{-- المخفي من العناصر (الأقسام والحقول)، والخط في الحراري --}}
                                                 @php
                                                     $g = PT::group((string) $f);
-                                                    $off = collect(PT::BLOCKS[$g])->keys()->filter(fn ($k) => $k === 'terms' ? ! $o['show_terms'] : in_array($k, $o['hide'], true))->map(fn ($k) => PT::BLOCKS[$g][$k][0])
+                                                    $off = collect(PT::BLOCKS[$g])->keys()->filter(fn ($k) => $k === 'terms' ? ! $o['show_terms'] : ! PT::shows($o, $k, $g === 'a4' ? 'a4' : '80', $taxFree))->map(fn ($k) => PT::blocks($g, $taxFree)[$k][0])
                                                         ->merge(collect(PT::FIELDS[$g])->filter(fn ($fl, $k) => isset($o[$k]) && is_bool($o[$k]) ? ! $o[$k] : in_array($k, $o['hide'], true))->map(fn ($fl) => $fl[0]));
                                                 @endphp
                                                 <li class="flex flex-wrap gap-1 pt-1">

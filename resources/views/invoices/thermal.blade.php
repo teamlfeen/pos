@@ -69,7 +69,7 @@
     {{-- الأقسام بترتيب القالب (PrintTemplates::BLOCKS) بخط متقطع بينها، إلا العنوان مع البيانات والرمز مع الرسالة الختامية --}}
     @php $prevBlock = null; $glued = ['title|meta', 'meta|title', 'qr|closing', 'closing|qr']; $promoUrl = isset($tpl) ? \App\Support\PrintTemplates::promoUrl($tpl, $invoice ?? null) : null; @endphp
     @foreach ($tpl['order'] ?? \App\Support\PrintTemplates::order([], (string) $w) as $block)
-        @continue(! $on($block) || ($block === 'terms' && ! ($terms['thermal'] && $terms['terms'])) || ($block === 'promo' && ! $promoUrl))
+        @continue(! \App\Support\PrintTemplates::shows($tpl ?? [], $block, (string) $w, $taxFree) || ($block === 'terms' && ! ($terms['thermal'] && $terms['terms'])) || ($block === 'promo' && ! $promoUrl))
         {{-- نهاية رأس الإيصال الثابت (الشعار واسم المتجر ورقمه الضريبي): تطبعه الطابعة الموصولة بالجهاز لحظة «إصدار» قبل رد الخادم (TAS-3643) --}}
         @if ($block !== 'shop' && ! isset($headEnd))<i data-print-head></i>@php $headEnd = true; @endphp@endif
         @if ($prevBlock && ! in_array($prevBlock.'|'.$block, $glued, true))<hr>@endif
