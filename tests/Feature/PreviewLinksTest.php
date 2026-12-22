@@ -204,7 +204,7 @@ class PreviewLinksTest extends TestCase
         $this->actingAs($this->admin, 'platform')->get(route('admin.preview-links.index'))->assertOk()
             ->assertSee('data-preview-link="'.$link->id.'"', false)->assertSee($link->url(), false)->assertSee(\App\Support\ActivityCatalog::kinds()['perfumes'], false)->assertSee('>4<', false);
         $this->post(route('admin.preview-links.store'), ['kind' => 'auto_parts', 'attachments' => ['store'], 'duration' => 'week'])->assertSessionHasErrors('kind');
-        $this->post(route('admin.preview-links.store'), ['kind' => 'cafe', 'attachments' => [], 'duration' => 'week'])->assertSessionHasErrors('attachments');
+        $this->post(route('admin.preview-links.store'), ['kind' => 'cafe', 'attachments' => ['bogus'], 'duration' => 'week'])->assertSessionHasErrors('attachments.0');
         $this->post(route('admin.preview-links.store'), ['kind' => 'cafe', 'attachments' => ['menu'], 'duration' => 'date', 'until' => now()->subDay()->toDateString()])->assertSessionHasErrors('until');
         $this->assertSame(1, PreviewLink::count());
 
@@ -213,4 +213,36 @@ class PreviewLinksTest extends TestCase
         $this->post(route('admin.preview-links.store'), ['kind' => 'cafe', 'attachments' => ['menu'], 'duration' => 'week'])->assertRedirect();
         $this->assertSame(1, PreviewLink::count());
     }
+
+    public function test_each_activity_gets_its_proper_experience_whatever_is_ticked(): void
+    {
+        // TAS-3803: المطعم والمقهى بالمنيو والطلب منه والطاولات والمطبخ، لا بمتجر بسلة ولو طُلب
+        foreach (['restaurant', 'cafe'] as $kind) {
+            $food = $this->make($kind, ['store']);
+            $this->assertSame(['menu_order'], $food->attachments, $kind);
+            $this->assertFalse(OnlineStore::where('establishment_id', $food->establishment_id)->exists(), $kind);
+            $this->assertSame(['menu'], array_keys(PreviewLinks::links($food)), $kind);
+            $branch = Branch::where('establishment_id', $food->establishment_id)->orderBy('id')->first();
+            $this->assertEqualsCanonicalizing(['dine_in', 'pickup'], MenuOrdering::enabled($branch), $kind);
+            $this->assertTrue(\App\Models\DiningTable::whereIn('branch_id', Branch::where('establishment_id', $food->establishment_id)->select('id'))->exists(), $kind);
+            $est = $food->establishment;
+            $this->assertTrue(\App\Support\Addons::on($est, 'restaurant'), $kind);
+            $this->assertFalse(\App\Support\Addons::on($est, 'online_store') && $est->addons !== null && in_array('online_store', $est->addons, true), $kind);
+        }
+
+        // التجزئة بالمتجر افتراضيًا، والنادي ببوابته المستقلة بلا متجر ولا منيو
+        $shop = $this->make('supermarket', []);
+        $this->assertSame(['store'], $shop->attachments);
+        $this->assertSame(['store'], array_keys(PreviewLinks::links($shop)));
+        $gym = $this->make('gym', ['store', 'menu']);
+        $this->assertSame([], $gym->attachments);
+        $this->assertFalse(OnlineStore::where('establishment_id', $gym->establishment_id)->shops()->exists());
+        $this->assertSame(['portal'], array_keys(PreviewLinks::links($gym)));
+        $this->assertSame([[], ['menu', 'menu_order'], ['store', 'menu', 'menu_order']], [PreviewLinks::allowed('gym'), PreviewLinks::allowed('cafe'), PreviewLinks::allowed('pharmacy')]);
+
+        // النموذج يحمل ما يصلح لكل نشاط
+        $this->get(route('admin.preview-links.index'))->assertOk()->assertSee('value="cafe" data-allowed="menu,menu_order" data-defaults="menu_order"', false)
+            ->assertSee('value="gym" data-allowed="" data-defaults=""', false);
+    }
 }
+

@@ -27,10 +27,10 @@ class PreviewLinkController extends Controller
     {
         $data = $request->validate([
             'kind' => ['required', Rule::in(array_keys(PreviewLinks::profiles()))],
-            'attachments' => ['present', 'array', 'min:1'], 'attachments.*' => [Rule::in(array_keys(PreviewLink::ATTACHMENTS))],
+            'attachments' => ['nullable', 'array'], 'attachments.*' => [Rule::in(array_keys(PreviewLink::ATTACHMENTS))],
             'note' => ['nullable', 'string', 'max:200'],
-        ] + self::durationRules(), ['attachments.present' => $pick = __('اختر ما يُرفق بالحساب: متجرًا أو منيو أو الاثنين.'), 'attachments.min' => $pick]);
-        $link = $previews->create($data['kind'], $data['attachments'], self::expiry($data), $request->user('platform'), $data['note'] ?? null);
+        ] + self::durationRules(), []);
+        $link = $previews->create($data['kind'], $data['attachments'] ?? [], self::expiry($data), $request->user('platform'), $data['note'] ?? null);
 
         return back()->with('status', __('أُنشئ رابط معاينة لنشاط «:kind».', ['kind' => __(ActivityCatalog::kinds()[$link->kind] ?? $link->kind)]));
     }

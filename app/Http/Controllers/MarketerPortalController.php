@@ -266,14 +266,14 @@ class MarketerPortalController extends Controller
         abort_unless($m && $m->approved(), 403);
         $data = $request->validate([
             'kind' => ['required', Rule::in(array_keys(PreviewLinks::profiles()))],
-            'attachments' => ['present', 'array', 'min:1'], 'attachments.*' => [Rule::in(array_keys(PreviewLink::ATTACHMENTS))],
+            'attachments' => ['nullable', 'array'], 'attachments.*' => [Rule::in(array_keys(PreviewLink::ATTACHMENTS))],
             'duration' => ['required', Rule::in(PreviewLink::MARKETER_DURATIONS)],
             'note' => ['nullable', 'string', 'max:120'],
-        ], ['attachments.present' => $pick = __('اختر ما يُرفق بالحساب: متجرًا أو منيو أو الاثنين.'), 'attachments.min' => $pick], ['kind' => __('النشاط'), 'note' => __('اسم العميل')]);
+        ], [], ['kind' => __('النشاط'), 'note' => __('اسم العميل')]);
         if (PreviewLink::active()->where('marketer_id', $m->id)->count() >= PreviewLink::MARKETER_ACTIVE) {
             throw ValidationException::withMessages(['kind' => __('لديك :n روابط تجربة صالحة، وهذا هو الحد. أوقف رابطًا لا تحتاجه ثم أنشئ غيره.', ['n' => PreviewLink::MARKETER_ACTIVE])]);
         }
-        $link = $previews->create($data['kind'], $data['attachments'], now()->addDays(PreviewLink::DURATIONS[$data['duration']][1]), null, $data['note'] ?? null, $m);
+        $link = $previews->create($data['kind'], $data['attachments'] ?? [], now()->addDays(PreviewLink::DURATIONS[$data['duration']][1]), null, $data['note'] ?? null, $m);
 
         return redirect()->to(route('marketer.home').'#previews')->with('status', __('أُنشئ رابط تجربة لنشاط «:kind». انسخه وأرسله لعميلك.', ['kind' => __(ActivityCatalog::kinds()[$link->kind] ?? $link->kind)]))->with('preview_new', $link->id);
     }

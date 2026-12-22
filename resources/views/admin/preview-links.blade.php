@@ -26,6 +26,7 @@
                                     @php $url = $urls[$a === 'menu_order' ? 'menu' : $a] ?? null; @endphp
                                     @if ($url)<a class="badge underline" href="{{ $url }}" target="_blank" rel="noopener">{{ __(\App\Models\PreviewLink::ATTACHMENTS[$a]) }}</a>@else<span class="badge">{{ __(\App\Models\PreviewLink::ATTACHMENTS[$a]) }}</span>@endif
                                 @endforeach
+                                @isset($urls['portal'])<a class="badge underline" href="{{ $urls['portal'] }}" target="_blank" rel="noopener">{{ __('بوابة المشتركين') }}</a>@endisset
                             </div>
                         </td>
                         <td class="whitespace-nowrap"><span class="badge {{ $stateClass }}">{{ __($stateLabel) }}</span><div class="mt-1 text-xs text-slate-500">{{ __('حتى') }} <bdi>{{ $fmt($link->expires_at) }}</bdi></div></td>

@@ -52,9 +52,33 @@ class PreviewLinks
         return $out;
     }
 
-    /** المرفقات المطلوبة كما تُنشأ: طلب منيو التجزئة يصل إلى متجر الفرع، فيُرفق المتجر معه */
+    /**
+     * ما يصلح لكل نشاط حسب أصوله (TAS-3803): المطعم والمقهى بالمنيو الإلكتروني (والطلب منه محليًا واستلامًا) لا بمتجر بسلة،
+     * والنادي ببوابته المستقلة على fit تُنشأ معه (لا متجر ولا منيو)، والتجزئة والخدمات بالمتجر والمنيو.
+     *
+     * @return list<string>
+     */
+    public static function allowed(string $kind): array
+    {
+        return match (true) {
+            in_array($kind, DemoAccounts::GYM_KINDS, true) => [],
+            ActivityCatalog::modeOf($kind) === 'restaurant' => ['menu', 'menu_order'],
+            default => array_keys(PreviewLink::ATTACHMENTS),
+        };
+    }
+
+    /** الافتراضي لكل نشاط: المنيو بالطلب للمطعم، والمتجر للتجزئة، ولا شيء للنادي (بوابته معه) */
+    public static function defaults(string $kind): array
+    {
+        $allowed = self::allowed($kind);
+
+        return $allowed === [] ? [] : (in_array('store', $allowed, true) ? ['store'] : ['menu_order']);
+    }
+
+    /** المرفقات كما تُنشأ: ما يصلح للنشاط فقط (وإلا الافتراضي)، وطلب منيو التجزئة يصل إلى متجر الفرع فيُرفق المتجر معه */
     public static function attachments(string $kind, array $attach): array
     {
+        $attach = array_values(array_intersect($attach, self::allowed($kind))) ?: self::defaults($kind);
         if (in_array('menu_order', $attach, true) && ActivityCatalog::modeOf($kind) !== 'restaurant') {
             $attach[] = 'store';
         }
@@ -106,10 +130,13 @@ class PreviewLinks
         return $m && $m->is_active && $m->approved() ? route('marketer.ref', ['code' => $m->code, 'type' => $type]) : route('signup', ['type' => $type]);
     }
 
-    /** روابط ما أُرفق بالحساب: المتجر ومنيو أول فرع */
+    /** روابط ما أُرفق بالحساب: المتجر ومنيو أول فرع، وبوابة النادي */
     public static function links(PreviewLink $link): array
     {
         $out = [];
+        if (in_array($link->kind, DemoAccounts::GYM_KINDS, true) && ($est = $link->establishment) && \App\Services\GymMemberships::portal($est)) {
+            $out['portal'] = \App\Services\GymMemberships::portalUrl($est);
+        }
         if (in_array('store', $link->attachments, true) && ($slug = \App\Models\OnlineStore::where('establishment_id', $link->establishment_id)->value('slug'))) {
             $out['store'] = \App\Support\StoreDomain::route('store.show', $slug);
         }
