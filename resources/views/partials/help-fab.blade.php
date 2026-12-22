@@ -258,6 +258,28 @@
         });
         // والنافذة مغلقة: تتحدث شارة الزر دوريًا (POLL_IDLE) والصفحة ظاهرة، فيعرف التاجر برد الفريق دون تحديث الصفحة
         setInterval(() => { if (!document.hidden && !panel.open) getJson(URLS.poll).then(d => setCounts(d.counts, d.badge)).catch(() => {}); }, {{ \App\Support\SupportBox::POLL_IDLE }} * 1000);
+        // لا يغطي أزرار شريط ثابت أسفل الصفحة (مثل «حفظ التصميم»، TAS-3771): يرتفع فوقها ما دامت تحته، ويعود حين تبتعد
+        let liftFrame = 0;
+        const lift = () => {
+            cancelAnimationFrame(liftFrame);
+            liftFrame = requestAnimationFrame(() => {
+                // الموضع الأصلي بلا الإزاحة الحالية (offset لا يتأثر بـ translate ولا بحركته)
+                const f = {left: fab.offsetLeft, top: fab.offsetTop, right: fab.offsetLeft + fab.offsetWidth, bottom: fab.offsetTop + fab.offsetHeight};
+                let up = 0;
+                document.querySelectorAll('main [class*="sticky"][class*="bottom-"], [data-fab-avoid]').forEach((bar) => {
+                    if (getComputedStyle(bar).position === 'static') return;
+                    bar.querySelectorAll('button, a, input, select').forEach((el) => {
+                        const r = el.getBoundingClientRect();
+                        if (r.width && r.height && r.left < f.right && r.right > f.left && r.top < f.bottom && r.bottom > f.top) up = Math.max(up, f.bottom - r.top + 12);
+                    });
+                });
+                fab.style.translate = up ? `0 -${Math.round(up)}px` : '';
+                fab.classList.toggle('is-lifted', up > 0); // دائرة بلا النص وهو مرفوع، فيغطي أقل
+            });
+        };
+        addEventListener('resize', lift);
+        document.addEventListener('scroll', lift, {capture: true, passive: true});
+        addEventListener('load', lift); lift();
         // تنكمش الكبسولة إلى دائرة أثناء النزول في الصفحة، وتعود عند الصعود أو التوقف في الأعلى
         // التمرير قد يكون في النافذة أو في عنصر داخلي: نسمعه كله ونتجاهل العناصر الصغيرة (الجداول والقوائم)
         let last = 0;

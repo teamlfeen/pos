@@ -117,12 +117,12 @@
             <input data-g="title_en" class="input !w-auto min-w-0 flex-1 !py-1.5 text-sm" dir="ltr" maxlength="60" placeholder="Title (English)" aria-label="{{ __('العنوان بالإنجليزية') }}">
             <button type="button" class="text-xs text-rose-600 underline" data-ft-del-group>{{ __('حذف المجموعة') }}</button>
         </div>
-        <ol class="mt-2 space-y-2" data-ft-links></ol>
+        <ol class="@container mt-2 space-y-2" data-ft-links></ol>
         <button type="button" class="btn btn-ghost mt-2 !py-1 text-xs" data-ft-add-link>+ {{ __('رابط') }}</button>
     </div>
 </template>
 <template id="ftLinkTpl">
-    <li class="grid gap-2 rounded-lg bg-slate-50 p-2 sm:grid-cols-[9rem_1fr_auto] dark:bg-slate-800/60" data-ft-link>
+    <li class="grid gap-2 rounded-lg bg-slate-50 p-2 @md:grid-cols-[9rem_1fr_auto] dark:bg-slate-800/60" data-ft-link>
         <select data-l="kind" class="input !py-1.5 text-sm" aria-label="{{ __('نوع الرابط') }}"></select>
         <div class="min-w-0">
             <select data-l="target-select" class="input !py-1.5 text-sm" aria-label="{{ __('الصفحة') }}"></select>
@@ -133,8 +133,8 @@
             <button type="button" class="btn btn-ghost !px-2 !py-1" data-ft-move="1" aria-label="{{ __('أسفل') }}">↓</button>
             <button type="button" class="btn btn-ghost !px-2 !py-1 text-rose-600" data-ft-del-link aria-label="{{ __('حذف') }}">✕</button>
         </span>
-        <input data-l="label" class="input !py-1.5 text-sm sm:col-start-2" maxlength="60" placeholder="{{ __('الاسم الظاهر (اختياري)') }}" aria-label="{{ __('الاسم الظاهر') }}">
-        <input data-l="label_en" class="input !py-1.5 text-sm sm:col-start-2" dir="ltr" maxlength="60" placeholder="Label (English)" aria-label="{{ __('الاسم بالإنجليزية') }}">
+        <input data-l="label" class="input !py-1.5 text-sm @md:col-start-2" maxlength="60" placeholder="{{ __('الاسم الظاهر (اختياري)') }}" aria-label="{{ __('الاسم الظاهر') }}">
+        <input data-l="label_en" class="input !py-1.5 text-sm @md:col-start-2" dir="ltr" maxlength="60" placeholder="Label (English)" aria-label="{{ __('الاسم بالإنجليزية') }}">
     </li>
 </template>
 <script>

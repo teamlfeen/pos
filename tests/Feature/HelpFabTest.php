@@ -29,7 +29,9 @@ class HelpFabTest extends TestCase
         // الصفحة ترسم الزر ورابط محتوى اللوحة فقط، والمحتوى يُطلب عند الفتح
         $this->actingAs($this->owner)->get(route('products'))->assertOk()
             ->assertSee('id="helpFab"', false)->assertSee('تحتاج مساعدة؟')
-            ->assertSee('help?screen=products', false)->assertDontSee('data-help-topic data-search', false)->assertDontSee('عن هذه الشاشة');
+            ->assertSee('help?screen=products', false)->assertDontSee('data-help-topic data-search', false)->assertDontSee('عن هذه الشاشة')
+            // يرتفع فوق أزرار شريط الحفظ الثابت ولا يغطيها (TAS-3771)
+            ->assertSee("main [class*=\"sticky\"][class*=\"bottom-\"], [data-fab-avoid]", false)->assertSee("classList.toggle('is-lifted'", false);
 
         $this->get(route('me.help', ['screen' => 'products.edit']))->assertOk()->assertHeader('Cache-Control')
             ->assertSee('عن هذه الشاشة')->assertSee(__('لكل صنف اسم وسعر وتكلفة'), false)
