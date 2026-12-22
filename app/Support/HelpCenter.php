@@ -24,29 +24,89 @@ class HelpCenter
         return trim(preg_replace('/\s+/u', ' ', preg_replace('/[^\p{L}\p{N}\s]+/u', ' ', $s)));
     }
 
+    /** كلمات السؤال التي لا تحدد موضوعًا (أدوات السؤال وأفعال عامة)، فلا يُشترط وجودها في المقالة */
+    private const STOP = ['كيف', 'ماذا', 'ما', 'هل', 'لماذا', 'متي', 'اين', 'في', 'من', 'علي', 'عن', 'الي', 'مع', 'او', 'ثم', 'هذا', 'هذه', 'ذلك', 'اريد', 'ابي', 'ابغي',
+        'اعمل', 'اسوي', 'اضيف', 'اضافه', 'انشئ', 'اسجل', 'جديد', 'جديده', 'طريقه', 'كيفيه', 'يمكن', 'ممكن', 'لا', 'لم', 'عند', 'كل', 'how', 'do', 'i', 'to', 'the', 'a', 'an', 'what', 'new', 'add'];
+
     /**
-     * المقالات المنشورة التي تحوي كل كلمات البحث (بالعربية أو الإنجليزية)، مرتبة بالصلة:
+     * جذر خفيف للكلمة المطبّعة (مراجعة TAS-3767): بلا «ال» وحروف الجر الملتصقة بها، وبلا ألف التنوين وجمع «ات»، وجمع «أفعال» إلى مفرده،
+     * فتتطابق «صنفًا» و«الأصناف»، و«مرتجعًا» و«المرتجعات». يُطبَّق على السؤال والنص معًا.
+     */
+    public static function stem(string $w): string
+    {
+        $w = preg_replace('/^(وال|فال|بال|كال|لل|ال)(?=\p{L}{2,})/u', '', $w);
+        if (mb_strlen($w) >= 5) {
+            $w = preg_replace('/ات$/u', '', $w);
+        }
+        if (mb_strlen($w) >= 4) {
+            $w = preg_replace('/ا$/u', '', $w);
+        }
+        if (preg_match('/^ا(\p{L}{2})ا(\p{L})$/u', $w, $m)) {
+            $w = $m[1].$m[2];
+        }
+
+        return $w;
+    }
+
+    /** كلمات البحث المؤثرة في السؤال: بلا أدوات السؤال، وإن لم يبق شيء فكل الكلمات */
+    public static function terms(string $q): array
+    {
+        $words = array_values(array_unique(array_filter(explode(' ', self::norm($q)), fn ($w) => mb_strlen($w) > 1)));
+        $content = array_values(array_filter($words, fn ($w) => ! in_array($w, self::STOP, true) && ! in_array(self::stem($w), self::STOP, true)));
+
+        return $content ?: $words;
+    }
+
+    /**
+     * درجة صلة نص بالسؤال: لكل كلمة وزن أول حقل يحويها (نصًا أو بجذرها). null = لم تتحقق الكلمات المطلوبة:
+     * كلها لسؤال من كلمة أو كلمتين، وثلثاها لما هو أطول.
+     *
+     * @param  array<int, array{0: string, 1: int}>  $fields  [النص، الوزن]
+     */
+    public static function score(array $terms, array $fields): ?int
+    {
+        if (! $terms) {
+            return null;
+        }
+        $fields = array_map(function ($f) {
+            $n = self::norm($f[0]);
+
+            return [$n, $f[1], array_flip(array_map([self::class, 'stem'], explode(' ', $n)))];
+        }, $fields);
+        $score = $hits = 0;
+        foreach ($terms as $w) {
+            $stem = self::stem($w);
+            $s = 0;
+            foreach ($fields as [$text, $weight, $stems]) {
+                if (str_contains($text, $w) || (mb_strlen($stem) > 1 && isset($stems[$stem]))) {
+                    $s += $weight;
+                }
+            }
+            $hits += $s > 0 ? 1 : 0;
+            $score += $s;
+        }
+        $need = count($terms) <= 2 ? count($terms) : (int) ceil(count($terms) * 2 / 3);
+
+        return $hits >= $need ? $score : null;
+    }
+
+    /**
+     * المقالات المنشورة المطابقة للبحث (بالعربية أو الإنجليزية)، مرتبة بالصلة:
      * العنوان أثقل من الملخص، والملخص أثقل من النص والأسئلة. المحتوى صغير فيُبحث فيه بعد التطبيع لا في SQL.
      */
     public static function search(string $q, int $limit = 30): Collection
     {
-        $words = array_values(array_filter(explode(' ', self::norm($q)), fn ($w) => mb_strlen($w) > 1));
-        if (! $words) {
+        $terms = self::terms($q);
+        if (! $terms) {
             return collect();
         }
 
         return HelpArticle::query()->live()->with('category')->get()
-            ->map(function (HelpArticle $a) use ($words) {
-                $title = self::norm($a->title.' '.$a->title_en);
-                $summary = self::norm($a->summary.' '.$a->summary_en);
-                $rest = self::norm($a->body.' '.$a->body_en.' '.collect($a->faqs ?? [])->flatten()->implode(' '));
-                $score = 0;
-                foreach ($words as $w) {
-                    $s = (str_contains($title, $w) ? 6 : 0) + (str_contains($summary, $w) ? 3 : 0) + (str_contains($rest, $w) ? 1 : 0);
-                    if ($s === 0) {
-                        return null;
-                    }
-                    $score += $s;
+            ->map(function (HelpArticle $a) use ($terms) {
+                $score = self::score($terms, [[$a->title.' '.$a->title_en, 6], [$a->summary.' '.$a->summary_en, 3],
+                    [$a->body.' '.$a->body_en.' '.collect($a->faqs ?? [])->flatten()->implode(' '), 1]]);
+                if ($score === null) {
+                    return null;
                 }
                 $a->score = $score + ($a->is_featured ? 1 : 0);
 

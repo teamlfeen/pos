@@ -112,6 +112,14 @@ class SupportBoxTest extends TestCase
         $this->assertSame([], $r->json('links'));
         $this->assertStringContainsString('لم أجد', $r->json('text'));
         $this->postJson(route('me.help.ask'), ['q' => ''])->assertStatus(422);
+
+        // مراجعة TAS-3767: صيغ الكلمة الواحدة تتطابق (صنفًا/الأصناف، مرتجعًا/المرتجعات)، وشرح الشاشة له رابطها
+        $r = $this->postJson(route('me.help.ask'), ['q' => 'كيف أعمل مرتجعًا؟'])->assertOk();
+        $this->assertSame('الفواتير والمرتجعات', $r->json('links.0.title'));
+        $this->assertSame(route('invoices.index'), $r->json('links.0.url'));
+        $r = $this->postJson(route('me.help.ask'), ['q' => 'كيف أضيف صنفًا جديدًا؟'])->assertOk();
+        $this->assertSame('الأصناف والأسعار', $r->json('links.0.title'));
+        $this->assertSame(route('products'), $r->json('links.0.url'));
     }
 
     public function test_news_from_the_admin_with_image_tag_link_and_read_state_per_user(): void

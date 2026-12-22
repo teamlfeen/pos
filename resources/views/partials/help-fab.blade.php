@@ -64,7 +64,7 @@
         'assistantHello' => __('أهلًا :name، أنا مساعد لفين. اكتب سؤالك عن أي شاشة أو عملية، وسأدلّك على الشرح المناسب.', ['name' => \App\Support\SupportBox::firstName(auth()->user())]),
         'support' => __('دعم لفين'), 'supportSub' => __('يرد الفريق هنا مباشرة، وتصلك الردود في التنبيهات أيضًا'),
         'supportHello' => __('اكتب سؤالك أو مشكلتك، وأرفق صورة الشاشة إن أمكن. يصلك رد الفريق هنا فور كتابته.'),
-        'toTeam' => __('تحدّث مع فريق الدعم'), 'read' => __('اقرأ المقالة'), 'you' => __('أنت'), 'sending' => __('يُرسل…'),
+        'toTeam' => __('تحدّث مع فريق الدعم'), 'read' => __('اقرأ المقالة'), 'openScreen' => __('فتح الشاشة'), 'you' => __('أنت'), 'sending' => __('يُرسل…'),
         'failed' => __('تعذّر الإرسال. حاول مرة أخرى.'), 'thinking' => __('أبحث في الشرح…'), 'file' => __('مرفق'), 'remove' => __('إزالة'),
         'askPlaceholder' => __('اسأل: كيف أعمل مرتجعًا؟'), 'msgPlaceholder' => __('اكتب رسالتك…'),
     ];
@@ -192,7 +192,7 @@
                 if (l.url) { card.href = l.url; card.target = '_blank'; card.rel = 'noopener'; }
                 card.append(el('span', 'block text-sm font-bold', l.title));
                 if (l.text) card.append(el('span', 'mt-0.5 line-clamp-3 block text-xs leading-5 opacity-75', l.text));
-                if (l.url) card.append(el('span', 'mt-1 block text-xs font-bold underline underline-offset-4', T.read));
+                if (l.url) card.append(el('span', 'mt-1 block text-xs font-bold underline underline-offset-4', l.kind === 'topic' ? T.openScreen : T.read)); // شرح الشاشة يفتح شاشته (مراجعة TAS-3767)
                 b.append(card);
             });
             if (d.escalate) {

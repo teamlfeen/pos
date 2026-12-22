@@ -9,8 +9,10 @@ use App\Models\PlatformAdmin;
 use App\Models\PlatformNews;
 use App\Models\PlatformNewsRead;
 use App\Models\User;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
 /**
@@ -83,15 +85,13 @@ class SupportBox
     {
         $articles = HelpCenter::search($q, 3);
         HelpCenter::record($q, $articles->count());
-        $words = array_filter(explode(' ', HelpCenter::norm($q)), fn ($w) => mb_strlen($w) > 1);
-        $topics = collect(Explain::TOPICS)->filter(function ($t) use ($words) {
-            $hay = HelpCenter::norm(__($t[0]).' '.__($t[2]).' '.$t[0].' '.$t[2]);
-
-            return $words && collect($words)->every(fn ($w) => str_contains($hay, $w));
-        })->take(2);
-        $links = $articles->map(fn ($a) => ['title' => $a->label(), 'text' => (string) $a->intro(), 'url' => HelpCenter::url('article', [$a->category, $a]), 'kind' => 'article'])
-            ->merge($topics->map(fn ($t) => ['title' => __($t[0]), 'text' => Str::limit(__($t[2]), 220), 'url' => null, 'kind' => 'topic']))
-            ->take(3)->values();
+        // شرح الشاشات (مراجعة TAS-3767) بالمطابقة نفسها، ويُرتَّب مع المقالات بالدرجة، ولكل شرح رابط شاشته
+        $terms = HelpCenter::terms($q);
+        $topics = collect(Explain::TOPICS)->map(fn ($t) => ['t' => $t, 'score' => HelpCenter::score($terms, [[__($t[0]).' '.$t[0], 6], [__($t[2]).' '.$t[2], 1]])])
+            ->filter(fn ($x) => $x['score'] !== null);
+        $links = $articles->map(fn ($a) => ['title' => $a->label(), 'text' => (string) $a->intro(), 'url' => HelpCenter::url('article', [$a->category, $a]), 'kind' => 'article', 'score' => $a->score])
+            ->merge($topics->map(fn ($x) => ['title' => __($x['t'][0]), 'text' => Str::limit(__($x['t'][2]), 220), 'url' => Route::has($x['t'][1]) ? route($x['t'][1]) : null, 'kind' => 'topic', 'score' => $x['score']]))
+            ->sortByDesc('score')->take(3)->map(fn ($l) => Arr::except($l, 'score'))->values();
 
         return [
             'text' => $links->isEmpty()
