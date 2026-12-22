@@ -19,8 +19,8 @@ use App\Models\TableRequest;
 use App\Models\User;
 use App\Notifications\StaffUpdate;
 use App\Support\Addons;
+use App\Support\BusinessDay;
 use App\Support\MenuReceipt;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
@@ -95,7 +95,7 @@ class RestaurantOrders
         if (! self::branchOn($online->branch) || RestaurantOrder::query()->where('online_order_id', $online->id)->exists()) {
             return null;
         }
-        $from = Carbon::now(config('app.display_timezone'))->startOfDay()->tz(config('app.timezone'));
+        $from = BusinessDay::start(BusinessDay::hour($online->branch->establishment));
         $last = (int) RestaurantOrder::query()->where('branch_id', $online->branch_id)->where('created_at', '>=', $from)->lockForUpdate()->max('number');
         $source = $online->source ? (StoreIntegration::PROVIDERS[$online->source] ?? $online->source).' '.$online->external_number : null;
         $order = new RestaurantOrder([
@@ -127,7 +127,7 @@ class RestaurantOrders
         if (! self::branchOn($delivery->branch) || RestaurantOrder::query()->where('delivery_order_id', $delivery->id)->exists()) {
             return null;
         }
-        $from = Carbon::now(config('app.display_timezone'))->startOfDay()->tz(config('app.timezone'));
+        $from = BusinessDay::start(BusinessDay::hour($delivery->branch->establishment));
         $last = (int) RestaurantOrder::query()->where('branch_id', $delivery->branch_id)->where('created_at', '>=', $from)->lockForUpdate()->max('number');
         $remarks = array_filter(array_map(fn ($i) => ! empty($i['remark']) ? $i['name'].': '.$i['remark'] : null, $delivery->items ?? []));
         $order = new RestaurantOrder([
@@ -475,10 +475,10 @@ class RestaurantOrders
             ($ticket->station ? $ticket->station->name.' — ' : '').$what, 'restaurant_order', $order->id, 'good'));
     }
 
-    /** رقم الطلب اليومي في الفرع (يبدأ من 1 كل يوم بتوقيت العرض) */
+    /** رقم الطلب اليومي في الفرع (يبدأ من 1 كل يوم تجاري بتوقيت العرض) */
     private function newOrder(CashRegister $register, ?User $user): RestaurantOrder
     {
-        $from = Carbon::now(config('app.display_timezone'))->startOfDay()->tz(config('app.timezone'));
+        $from = BusinessDay::start(BusinessDay::hour($register->branch?->establishment ?? $user?->establishment));
         $last = (int) RestaurantOrder::query()->where('branch_id', $register->branch_id)->where('created_at', '>=', $from)->lockForUpdate()->max('number');
 
         return new RestaurantOrder([

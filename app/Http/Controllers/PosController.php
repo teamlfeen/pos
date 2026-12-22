@@ -73,7 +73,9 @@ use App\Services\StorePayments;
 use App\Services\Tax;
 use App\Services\TouristSales;
 use App\Support\Barcode;
+use App\Support\BusinessDay;
 use App\Support\Countries;
+use App\Support\Currency;
 use App\Support\RichText;
 use App\Support\SalesPolicy;
 use App\Support\ScaleBarcode;
@@ -1071,7 +1073,7 @@ class PosController extends Controller
         $query = $base();
         match ($scope) {
             'shift' => $register->openSession ? $query->where('register_session_id', $register->openSession->id) : $query->whereRaw('1 = 0'),
-            'today' => $query->where('created_at', '>=', now(config('app.display_timezone'))->startOfDay()->timezone(config('app.timezone'))),
+            'today' => $query->where('created_at', '>=', BusinessDay::start(BusinessDay::hour($user->establishment))),
             default => $query->where('cash_register_id', $register->id),
         };
         if ($q = trim((string) ($data['q'] ?? ''))) {
@@ -1138,13 +1140,13 @@ class PosController extends Controller
             $lines = array_filter(preg_split('/\R/u', $custom), fn ($l) => $name || ! str_contains($l, '{name}'));
 
             return trim(strtr(implode("\n", $lines), ['{name}' => (string) $name, '{store}' => $store, '{number}' => (string) $invoice->number,
-                '{total}' => number_format((float) $invoice->total, 2).' '.\App\Support\Currency::text($est?->currency)]));
+                '{total}' => number_format((float) $invoice->total, 2).' '.Currency::text($est?->currency)]));
         }
 
         return implode("\n", array_filter([
             $name ? __('مرحبًا :name،', ['name' => $name]) : null,
             __('شكرًا لتسوقك من :store.', ['store' => $store]),
-            __('مرفق فاتورتك رقم :number بمبلغ :amount :cur.', ['cur' => \App\Support\Currency::text($est?->currency), 'number' => $invoice->number, 'amount' => number_format((float) $invoice->total, 2)]),
+            __('مرفق فاتورتك رقم :number بمبلغ :amount :cur.', ['cur' => Currency::text($est?->currency), 'number' => $invoice->number, 'amount' => number_format((float) $invoice->total, 2)]),
         ]));
     }
 

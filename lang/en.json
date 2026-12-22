@@ -23614,5 +23614,11 @@
     ":name، أدخل :secret للمتابعة. السلة كما تركتها.": ":name, enter :secret to continue. The cart is as you left it.",
     "رمزك السري": "your PIN",
     "كلمة مرورك": "your password",
-    "كلمة المرور غير صحيحة.": "The password is incorrect."
+    "كلمة المرور غير صحيحة.": "The password is incorrect.",
+    "اليوم التجاري": "Business day",
+    "بداية اليوم التجاري": "Business day starts at",
+    "منتصف الليل (00:00)": "Midnight (00:00)",
+    "تم حفظ بداية اليوم التجاري.": "Business day start saved.",
+    "ما يُباع قبل هذه الساعة يُحسب على اليوم السابق في لوحة التحكم والتقارير وفواتير «اليوم» ورقم طلب المطعم اليومي. الإقرار الضريبي والقيود المحاسبية تبقى بالتاريخ الفعلي.": "Sales before this hour count toward the previous day in the dashboard, reports, “Today” invoices and the restaurant daily order number. The VAT return and accounting entries keep the actual date.",
+    "مثال: إن بدأ اليوم 04:00 فالفاتورة الصادرة 02:30 فجرًا تُحسب على مبيعات أمس.": "Example: if the day starts at 04:00, an invoice issued at 02:30 counts toward yesterday’s sales."
 }

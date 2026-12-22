@@ -8,12 +8,14 @@ use Illuminate\Http\Request;
 /** فترة from/to من الطلب (بتوقيت العرض)، مع افتراضي وسقف، تستخدمها كل شاشات الجداول والتقارير */
 final class DateRange
 {
-    public function __construct(public readonly CarbonImmutable $from, public readonly CarbonImmutable $to) {}
+    /** $hour = بداية اليوم التجاري للمنشأة (BusinessDay)، فالفترة أيام تجارية */
+    public function __construct(public readonly CarbonImmutable $from, public readonly CarbonImmutable $to, public readonly int $hour = 0) {}
 
     public static function fromRequest(Request $request, string $default = 'month'): self
     {
         $tz = config('app.display_timezone');
-        $now = CarbonImmutable::now($tz);
+        $hour = BusinessDay::hour($request->user()?->establishment);
+        $now = BusinessDay::now($hour);
         [$df, $dt] = match ($default) {
             'today' => [$now, $now],
             'week' => [$now->startOfWeek(CarbonImmutable::SUNDAY), $now],
@@ -28,13 +30,15 @@ final class DateRange
             [$from, $to] = [$to->startOfDay(), $from->endOfDay()];
         }
 
-        return new self($from, $to);
+        return new self($from, $to, $hour);
     }
 
     /** للـ whereBetween على أعمدة timestamp */
     public function between(): array
     {
-        return [$this->from->setTimezone(config('app.timezone')), $this->to->setTimezone(config('app.timezone'))];
+        [$from, $to] = BusinessDay::window($this->from, $this->to, $this->hour);
+
+        return [$from->setTimezone(config('app.timezone')), $to->setTimezone(config('app.timezone'))];
     }
 
     public function dates(): array

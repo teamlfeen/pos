@@ -19,6 +19,7 @@ use App\Services\StockPlanning;
 use App\Services\StoreDashboard;
 use App\Services\StoreLiveCards;
 use App\Support\Addons;
+use App\Support\BusinessDay;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -38,9 +39,10 @@ class DashboardController extends Controller
 
         $presets = array_map(fn ($l) => __($l), DashboardFigures::PRESETS);
         // الفترة السابقة بنفس الطول للمقارنة
-        [$preset, $from, $to, $prevFrom, $prevTo] = DashboardFigures::period($request->query('range'), $request->query('from'), $request->query('to'));
-        $now = CarbonImmutable::now();
-        $figures = new DashboardFigures($est->id, $branchIds);
+        $hour = BusinessDay::hour($est);
+        [$preset, $from, $to, $prevFrom, $prevTo] = DashboardFigures::period($request->query('range'), $request->query('from'), $request->query('to'), $hour);
+        $now = BusinessDay::now($hour);
+        $figures = new DashboardFigures($est->id, $branchIds, $hour);
 
         // لوحة المتجر الإلكتروني (TAS-2885): ‎?store=<public_id>‎ بالفترة نفسها، والمبدّل بين الفروع والمتاجر أعلى الصفحة
         $stores = Addons::on($est, 'online_store') && $user->can('sell')
@@ -104,7 +106,7 @@ class DashboardController extends Controller
             $cGroup = 'week';
         }
         $cMetric = array_key_exists($request->query('c_metric'), SalesAnalytics::METRICS) ? $request->query('c_metric') : 'net';
-        $chart = $analytics->series($est->id, $branchIds, $cFrom, $cTo, $cGroup);
+        $chart = $analytics->series($est->id, $branchIds, $cFrom, $cTo, $cGroup, hour: $hour);
 
         [$methodsNow, $methodsPrev] = [$figures->byMethod($from, $to), $figures->byMethod($prevFrom, $prevTo)];
 

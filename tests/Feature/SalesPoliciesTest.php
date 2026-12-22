@@ -9,13 +9,20 @@ use App\Models\OnlineStore;
 use App\Models\OrgDocument;
 use App\Models\Product;
 use App\Models\User;
+use App\Services\DashboardFigures;
 use App\Services\PosApprovalService;
+use App\Services\SalesAnalytics;
+use App\Support\BusinessDay;
+use App\Support\DateRange;
 use App\Support\DocumentNumber;
 use App\Support\InvoiceView;
 use App\Support\SalesPolicy;
 use App\Support\StoreDomain;
+use Carbon\CarbonImmutable;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
@@ -225,7 +232,7 @@ class SalesPoliciesTest extends TestCase
     public function test_pos_auto_lock_survives_reload_and_unlocks_with_the_users_own_secret(): void
     {
         $pos = SalesPolicy::for($this->owner->establishment)['pos'];
-        $this->actingAs($this->owner)->put(route('sales-policies.update', 'pos'), ['customer_prompt' => $pos['customer_prompt'], 'lock_minutes' => 5] + \Illuminate\Support\Arr::only($pos, ['credit', 'bnpl', 'shift_denominations']))->assertSessionHasNoErrors();
+        $this->actingAs($this->owner)->put(route('sales-policies.update', 'pos'), ['customer_prompt' => $pos['customer_prompt'], 'lock_minutes' => 5] + Arr::only($pos, ['credit', 'bnpl', 'shift_denominations']))->assertSessionHasNoErrors();
         $this->assertSame(5, SalesPolicy::for($this->owner->establishment->fresh())['pos']['lock_minutes']);
         $this->actingAs($this->owner)->put(route('sales-policies.update', 'pos'), ['customer_prompt' => 'always', 'lock_minutes' => 7])->assertSessionHasErrors('lock_minutes');
 
@@ -287,5 +294,37 @@ class SalesPoliciesTest extends TestCase
 
         // النطاق الأساسي لا تحويل له، وغير المالك لا يغيّره
         $this->actingAs($this->cashier)->put(route('manage.domain.redirect', $d), ['redirect' => 1])->assertForbidden();
+    }
+
+    public function test_business_day_start_moves_after_midnight_sales_to_the_previous_day(): void
+    {
+        $this->actingAs($this->cashier)->put(route('sales-policies.update', 'day'), ['start' => 4])->assertForbidden();
+        $this->actingAs($this->owner)->put(route('sales-policies.update', 'day'), ['start' => 7])->assertSessionHasErrors('start');
+        $this->actingAs($this->owner)->put(route('sales-policies.update', 'day'), ['start' => 4])->assertSessionHasNoErrors();
+        $est = $this->owner->establishment->fresh();
+        $this->assertSame(4, BusinessDay::hour($est));
+        $this->actingAs($this->owner)->get(route('sales-policies.index'))->assertOk()->assertSee('04:00');
+
+        $this->travelTo(CarbonImmutable::parse('2026-12-22 10:00', 'Asia/Riyadh'));
+        $invoice = $this->sale();
+        DB::table('invoices')->where('id', '!=', $invoice->id)->where('establishment_id', $est->id)->update(['issued_at' => '2026-11-01 12:00:00']);
+        $invoice->forceFill(['issued_at' => CarbonImmutable::parse('2026-12-22 02:30', 'Asia/Riyadh')])->save();
+        $branches = collect([$this->register->branch_id]);
+
+        $count = function (int $hour, string $preset) use ($est, $branches) {
+            [, $a, $b] = DashboardFigures::period($preset, null, null, $hour);
+
+            return (new DashboardFigures($est->id, $branches, $hour))->kpi($a, $b)['count'];
+        };
+        $this->assertSame(1, $count(0, 'today'));
+        $this->assertSame(0, $count(4, 'today'));
+        $this->assertSame(1, $count(4, 'yesterday'));
+
+        // التقارير بالفترة نفسها، والرسم يجمّع الفاتورة على يوم أمس
+        $range = DateRange::fromRequest(Request::create('/', 'GET', ['from' => '2026-12-21', 'to' => '2026-12-21'])->setUserResolver(fn () => $this->owner));
+        $this->assertSame(1, Invoice::whereKey($invoice->id)->whereBetween('issued_at', $range->between())->count());
+        $series = app(SalesAnalytics::class)->series($est->id, $branches, CarbonImmutable::parse('2026-12-21'), CarbonImmutable::parse('2026-12-22'), hour: 4)->keyBy('key');
+        $this->assertSame(1, $series['2026-12-21']['count']);
+        $this->assertSame(0, $series['2026-12-22']['count']);
     }
 }

@@ -5,8 +5,10 @@ namespace App\Services;
 use App\Http\Controllers\ReportController;
 use App\Mail\ReportMail;
 use App\Models\ReportDefinition;
+use App\Platform\Sandbox;
 use App\Reports\Custom\CustomReport;
 use App\Reports\ReportContext;
+use App\Support\BusinessDay;
 use App\Support\DateRange;
 use App\Support\Spreadsheet;
 use Carbon\CarbonImmutable;
@@ -25,13 +27,13 @@ class ScheduledReports
         $sent = 0;
         ReportDefinition::whereNotNull('schedule')->with(['user', 'establishment'])->each(function (ReportDefinition $def) use ($today, &$sent) {
             $range = self::range($def->schedule, $today);
-            if (! $range || ! $def->user || ! $def->emails || \App\Platform\Sandbox::on($def->establishment) || $def->last_sent_on?->isSameDay($today) || ! $def->visibleTo($def->user)) {
+            if (! $range || ! $def->user || ! $def->emails || Sandbox::on($def->establishment) || $def->last_sent_on?->isSameDay($today) || ! $def->visibleTo($def->user)) {
                 return;
             }
             rescue(function () use ($def, $range, $today, &$sent) {
                 [$from, $to] = $range;
                 $report = new CustomReport($def);
-                $ctx = new ReportContext(Request::create('/', 'GET', ['from' => $from->toDateString(), 'to' => $to->toDateString()]), $def->user, new DateRange($from->startOfDay(), $to->endOfDay()));
+                $ctx = new ReportContext(Request::create('/', 'GET', ['from' => $from->toDateString(), 'to' => $to->toDateString()]), $def->user, new DateRange($from->startOfDay(), $to->endOfDay(), BusinessDay::hour($def->establishment)));
                 $rows = $report->rows($ctx)->values();
                 [$headers, $lines] = ReportController::table($report, $ctx, $rows, $report->totals($ctx, $rows));
                 $file = Spreadsheet::xlsx($headers, $lines->all(), mb_substr($def->name, 0, 31));

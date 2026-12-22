@@ -13,6 +13,8 @@ use App\Models\RegisterSession;
 use App\Models\SalesTarget;
 use App\Models\User;
 use App\Services\DashboardFigures;
+use App\Support\BusinessDay;
+use App\Support\Currency;
 use App\Support\Navigation;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -32,7 +34,7 @@ class MerchantController extends Controller
         $est = $user->establishment;
 
         return response()->json([
-            'establishment' => ['name' => $est->displayBrand(), 'logo_url' => $est->logoUrl(), 'currency' => \App\Support\Currency::text($est->currency)],
+            'establishment' => ['name' => $est->displayBrand(), 'logo_url' => $est->logoUrl(), 'currency' => Currency::text($est->currency)],
             'user' => ['name' => $user->name, 'owner' => $user->isOwner()],
             'branches' => $this->branches($user),
             'periods' => collect(DashboardFigures::PRESETS)->map(fn ($l, $k) => ['key' => $k, 'label' => __($l)])->values(),
@@ -55,8 +57,9 @@ class MerchantController extends Controller
         abort_unless(self::seesDashboard($user), 403);
         $est = $user->establishment;
         $branchIds = $this->branchIds($request);
-        [$preset, $from, $to, $prevFrom, $prevTo] = DashboardFigures::period($request->query('range'), $request->query('from'), $request->query('to'));
-        $figures = new DashboardFigures($est->id, $branchIds);
+        $hour = BusinessDay::hour($est);
+        [$preset, $from, $to, $prevFrom, $prevTo] = DashboardFigures::period($request->query('range'), $request->query('from'), $request->query('to'), $hour);
+        $figures = new DashboardFigures($est->id, $branchIds, $hour);
         $now = CarbonImmutable::now();
 
         $target = null;
@@ -95,8 +98,9 @@ class MerchantController extends Controller
         $request->validate(self::FILTERS + ['q' => ['nullable', 'string', 'max:60'], 'kind' => ['nullable', 'in:sale,credit_note']]);
         $user = $request->user();
         abort_unless($user->canRoute('invoices.index'), 403);
-        [$preset, $from, $to] = DashboardFigures::period($request->query('range'), $request->query('from'), $request->query('to'));
-        $figures = new DashboardFigures($user->establishment_id, $this->branchIds($request));
+        $hour = BusinessDay::hour($user->establishment);
+        [$preset, $from, $to] = DashboardFigures::period($request->query('range'), $request->query('from'), $request->query('to'), $hour);
+        $figures = new DashboardFigures($user->establishment_id, $this->branchIds($request), $hour);
         $page = $figures->invoices($from, $to)->with('branch:id,name', 'user:id,name')
             ->when($request->query('kind'), fn ($q, $v) => $q->where('kind', $v))
             ->when($request->query('q'), fn ($q, $v) => $q->where(fn ($w) => $w->where('number', 'like', "%{$v}%")->orWhere('buyer_name', 'like', "%{$v}%")))

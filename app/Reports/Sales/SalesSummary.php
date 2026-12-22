@@ -32,7 +32,7 @@ class SalesSummary extends Report
     {
         $group = $ctx->str('group_by', array_keys(SalesAnalytics::GROUPS), 'day');
 
-        return app(SalesAnalytics::class)->series($ctx->estId, $ctx->branchIds, $ctx->range->from, $ctx->range->to, $group, fn ($q) => $ctx->invoices($q))
+        return app(SalesAnalytics::class)->series($ctx->estId, $ctx->branchIds, $ctx->range->from, $ctx->range->to, $group, fn ($q) => $ctx->invoices($q), $ctx->range->hour)
             ->map(fn ($r) => [
                 'label' => $r['from'] === $r['to'] ? $r['from'] : $r['from'].' → '.$r['to'],
                 'count' => $r['count'], 'sales' => $r['sales'], 'returns' => $r['returns'], 'net' => $r['net'], 'vat' => $r['vat'],

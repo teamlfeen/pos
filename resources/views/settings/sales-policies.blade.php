@@ -11,7 +11,7 @@
     $edit = fn (string $dlg, array $values, string $url) => $isOwner ? '<button type="button" class="btn btn-ghost shrink-0 whitespace-nowrap !px-3 !py-1 text-sm" onclick=\'openForm('.e(json_encode($dlg)).', '.e(json_encode($values)).', '.e(json_encode($url)).')\'>'.e(__('تعديل')).'</button>' : '';
     $sections = array_filter([
         'rules' => __('قواعد البيع'), 'scale' => $scaleOn ? __('الميزان') : null, 'discount' => __('الخصم'), 'returns' => __('المرتجع والاستبدال'),
-        'rounding' => __('التقريب'), 'pos' => __('الدفع في نقطة البيع'), 'warranty' => __('الضمان'), 'preorder' => __('الطلب المسبق'), 'numbering' => __('ترقيم المستندات'), 'terms' => __('شروط الفاتورة'), 'store' => __('سياسات المتجر'),
+        'rounding' => __('التقريب'), 'pos' => __('الدفع في نقطة البيع'), 'warranty' => __('الضمان'), 'preorder' => __('الطلب المسبق'), 'numbering' => __('ترقيم المستندات'), 'day' => __('اليوم التجاري'), 'terms' => __('شروط الفاتورة'), 'store' => __('سياسات المتجر'),
     ]);
 @endphp
 <x-layouts.app :title="__('البيع والسياسات')">
@@ -135,6 +135,15 @@
                     @endforeach
                 </dl>
                 <p class="mt-2 text-xs text-slate-500">{{ __('الرقم المعروض هو الذي سيصدر للمستند التالي. ويُضاف رمز الفرع بعد البادئة، فلكل فرع تسلسله. ولا ينزل الرقم التالي عن آخر رقم صدر، حتى لا يتكرر رقم.') }}</p>
+            </section>
+
+            {{-- بداية اليوم التجاري (TAS-3280): للمطاعم التي تعمل بعد منتصف الليل --}}
+            <section id="day" class="card scroll-mt-20" data-policy="day">
+                <div class="mb-3 flex items-center justify-between gap-2"><h2 class="text-lg font-bold">{{ __('اليوم التجاري') }}</h2>{!! $edit('dlg-day', $policy['day'], route('sales-policies.update', 'day')) !!}</div>
+                <dl class="space-y-2 text-sm">
+                    {!! $row(__('بداية اليوم التجاري'), $policy['day']['start'] ? sprintf('%02d:00', $policy['day']['start']) : __('منتصف الليل (00:00)')) !!}
+                </dl>
+                <p class="mt-2 text-xs text-slate-500">{{ __('ما يُباع قبل هذه الساعة يُحسب على اليوم السابق في لوحة التحكم والتقارير وفواتير «اليوم» ورقم طلب المطعم اليومي. الإقرار الضريبي والقيود المحاسبية تبقى بالتاريخ الفعلي.') }}</p>
             </section>
 
             {{-- الطلب المسبق من نقطة البيع (TAS-3661) --}}
@@ -262,6 +271,10 @@
                 <label class="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-200 p-3 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white"><input type="radio" name="claim_term" value="{{ $k }}" class="mt-0.5" required><span><b class="block">{{ __($l) }}</b><span class="text-xs text-slate-500">{{ __(['ask' => 'تظهر للموظف الطريقتان في نافذة المطالبة، فيختار المناسب لكل حالة.', 'restart' => 'مثال: ضمان سنة تعطل بعد ثلاثة أشهر، فيصير الضمان سنة كاملة من يوم المطالبة.', 'continue' => 'مثال: ضمان سنة تعطل بعد ثلاثة أشهر، فيبقى له تسعة أشهر حتى التاريخ الأصلي.'][$k]) }}</span></span></label>
             @endforeach
         </fieldset>
+    </x-form-dialog>
+
+    <x-form-dialog id="dlg-day" :label="__('اليوم التجاري')" :action="route('sales-policies.update', 'day')">
+        <div class="sm:col-span-2"><label class="label" for="day-start">{{ __('بداية اليوم التجاري') }}</label><select id="day-start" name="start" class="input" dir="ltr">@foreach (\App\Support\BusinessDay::HOURS as $h)<option value="{{ $h }}">{{ $h ? sprintf('%02d:00', $h) : __('منتصف الليل (00:00)') }}</option>@endforeach</select><p class="mt-1 text-xs text-slate-500">{{ __('مثال: إن بدأ اليوم 04:00 فالفاتورة الصادرة 02:30 فجرًا تُحسب على مبيعات أمس.') }}</p></div>
     </x-form-dialog>
 
     <x-form-dialog id="dlg-rounding" :label="__('التقريب')" :action="route('sales-policies.update', 'rounding')">

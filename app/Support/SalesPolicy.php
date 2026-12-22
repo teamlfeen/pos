@@ -90,6 +90,7 @@ class SalesPolicy
                 'step' => isset(self::ROUNDING_STEPS[(string) ($p['rounding']['step'] ?? '')]) ? (string) $p['rounding']['step'] : '1'],
             'pos' => self::pos($p['pos'] ?? []),
             'warranty' => ['claim_term' => isset(self::WARRANTY_CLAIM_TERMS[$p['warranty']['claim_term'] ?? '']) ? $p['warranty']['claim_term'] : 'ask'],
+            'day' => ['start' => BusinessDay::hour($est)],
             'preorder' => ['route' => isset(self::PREORDER_ROUTES[$p['preorder']['route'] ?? '']) ? $p['preorder']['route'] : 'purchasing'],
             'store' => ['show' => (bool) ($p['store']['show'] ?? true)] + collect(self::STORE_TEXTS)->map(fn ($l, $k) => $text($p['store'][$k] ?? null))->all(),
         ];

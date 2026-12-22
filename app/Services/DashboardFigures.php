@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\CashMovement;
 use App\Models\Invoice;
+use App\Support\BusinessDay;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -14,13 +15,19 @@ class DashboardFigures
 {
     public const PRESETS = ['today' => 'اليوم', 'yesterday' => 'أمس', 'week' => 'هذا الأسبوع', '7d' => 'آخر 7 أيام', '30d' => 'آخر 30 يوم', 'month' => 'هذا الشهر'];
 
-    public function __construct(private int $establishmentId, private Collection $branchIds) {}
+    /** $hour = بداية اليوم التجاري (BusinessDay): الفترات أيام تجارية تُزاح قبل الاستعلام */
+    public function __construct(private int $establishmentId, private Collection $branchIds, private int $hour = 0) {}
+
+    private function w($a, $b): array
+    {
+        return BusinessDay::window($a, $b, $this->hour);
+    }
 
     /** الفترة المختارة والفترة السابقة بنفس الطول للمقارنة: [preset, from, to, prevFrom, prevTo] */
-    public static function period(?string $preset, ?string $from = null, ?string $to = null): array
+    public static function period(?string $preset, ?string $from = null, ?string $to = null, int $hour = 0): array
     {
         $preset ??= filled($from) ? 'custom' : 'today';
-        $now = CarbonImmutable::now();
+        $now = BusinessDay::now($hour);
         [$a, $b] = match ($preset) {
             'yesterday' => [$now->subDay()->startOfDay(), $now->subDay()->endOfDay()],
             '7d' => [$now->subDays(6)->startOfDay(), $now->endOfDay()],
@@ -39,7 +46,7 @@ class DashboardFigures
     public function invoices($a, $b): Builder
     {
         return Invoice::where('invoices.establishment_id', $this->establishmentId)->whereIn('invoices.branch_id', $this->branchIds)
-            ->where('invoices.status', 'issued')->whereIn('invoices.kind', Invoice::SALES_KINDS)->whereBetween('invoices.issued_at', [$a, $b]);
+            ->where('invoices.status', 'issued')->whereIn('invoices.kind', Invoice::SALES_KINDS)->whereBetween('invoices.issued_at', $this->w($a, $b));
     }
 
     /** صافي المبيعات والعدد والمتوسط والضريبة */
@@ -66,9 +73,9 @@ class DashboardFigures
         $k = $this->kpi($a, $b);
         $cogs = (float) DB::table('invoice_items')->join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')
             ->whereIn('invoices.kind', Invoice::SALES_KINDS)->where('invoices.establishment_id', $this->establishmentId)->whereIn('invoices.branch_id', $this->branchIds)->where('invoices.status', 'issued')
-            ->whereBetween('invoices.issued_at', [$a, $b])
+            ->whereBetween('invoices.issued_at', $this->w($a, $b))
             ->selectRaw("SUM(CASE WHEN invoices.kind = 'sale' THEN 1 ELSE -1 END * invoice_items.quantity * invoice_items.unit_cost) c")->value('c');
-        $cash = CashMovement::where('establishment_id', $this->establishmentId)->whereIn('branch_id', $this->branchIds)->whereBetween('created_at', [$a, $b])
+        $cash = CashMovement::where('establishment_id', $this->establishmentId)->whereIn('branch_id', $this->branchIds)->whereBetween('created_at', $this->w($a, $b))
             ->whereIn('category', ['expense', 'income'])
             ->selectRaw("category, SUM(CASE WHEN (category = 'expense' AND direction = 'out') OR (category = 'income' AND direction = 'in') THEN amount ELSE -amount END) v")
             ->groupBy('category')->pluck('v', 'category');
@@ -90,7 +97,7 @@ class DashboardFigures
     /** التحصيل والصرف حسب طريقة الدفع */
     public function byMethod($a, $b): Collection
     {
-        return CashMovement::where('establishment_id', $this->establishmentId)->whereIn('branch_id', $this->branchIds)->whereBetween('created_at', [$a, $b])
+        return CashMovement::where('establishment_id', $this->establishmentId)->whereIn('branch_id', $this->branchIds)->whereBetween('created_at', $this->w($a, $b))
             ->selectRaw('method, direction, SUM(amount) t, COUNT(*) c')->groupBy('method', 'direction')->get();
     }
 
@@ -112,7 +119,7 @@ class DashboardFigures
     {
         return DB::table('invoice_items')->join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')
             ->where('invoices.establishment_id', $this->establishmentId)->whereIn('invoices.branch_id', $this->branchIds)->where('invoices.status', 'issued')
-            ->where('invoices.kind', 'sale')->whereBetween('invoices.issued_at', [$a, $b])
+            ->where('invoices.kind', 'sale')->whereBetween('invoices.issued_at', $this->w($a, $b))
             ->selectRaw('invoice_items.name n, SUM(invoice_items.quantity * invoice_items.unit_factor) q, SUM(invoice_items.line_total) t')
             ->groupBy('invoice_items.name')->orderByDesc('t')->limit($limit)->get();
     }

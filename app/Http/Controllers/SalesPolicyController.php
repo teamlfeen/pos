@@ -6,6 +6,7 @@ use App\Models\Product;
 use App\Models\Role;
 use App\Platform\PosControls;
 use App\Support\Addons;
+use App\Support\BusinessDay;
 use App\Support\DocumentNumber;
 use App\Support\InvoiceTerms;
 use App\Support\SalesPolicy;
@@ -93,6 +94,11 @@ class SalesPolicyController extends Controller
                 $data = $request->validate(['fraction' => ['boolean'], 'step' => ['nullable', Rule::in(array_keys(SalesPolicy::ROUNDING_STEPS))]]);
                 $policies['rounding'] = ['fraction' => (bool) ($data['fraction'] ?? false), 'step' => (string) ($data['step'] ?? '1')];
                 $msg = __('تم حفظ إعدادات التقريب.');
+                break;
+            case 'day':
+                $data = $request->validate(['start' => ['required', 'integer', Rule::in(BusinessDay::HOURS)]]);
+                $policies['day'] = ['start' => (int) $data['start']];
+                $msg = __('تم حفظ بداية اليوم التجاري.');
                 break;
             case 'preorder':
                 $data = $request->validate(['route' => ['required', Rule::in(array_keys(SalesPolicy::PREORDER_ROUTES))]]);
