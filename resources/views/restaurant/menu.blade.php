@@ -108,6 +108,7 @@
     <meta property="og:locale" content="{{ app()->getLocale() === 'en' ? 'en_US' : 'ar_SA' }}">
     <meta name="twitter:card" content="summary">
     <link rel="icon" href="{{ $shareImage }}">
+    @include('partials.na-pin-js')
     <script>
         @if ($d['mode'] === 'toggle')
         if (localStorage.theme === 'dark') {
@@ -1248,7 +1249,7 @@
             }
             function paintAddrs() {
                 const box = $('fAddrs'); if (!box) return;
-                box.innerHTML = addrs.map((a, i) => `<span class="inline-flex items-center rounded-full border border-slate-300 text-sm dark:border-slate-700"><button type="button" class="max-w-56 truncate py-1.5 ps-3 pe-1 font-semibold" data-addr="${i}" title="${esc(a.address)}">${esc(a.label)} <span class="font-normal text-slate-500">· <bdi>${esc(a.address)}</bdi></span></button><button type="button" class="grid size-7 place-items-center rounded-full text-slate-400 hover:text-rose-600" data-addr-del="${i}" aria-label="${esc(WT.addr_del.replace(':a', a.label))}">✕</button></span>`).join('');
+                box.innerHTML = addrs.map((a, i) => `<span class="inline-flex items-center rounded-full border border-slate-300 text-sm dark:border-slate-700"><button type="button" class="max-w-56 truncate py-1.5 ps-3 pe-1 font-semibold" data-addr="${i}" title="${esc(a.address)}">${esc(a.label)} <span class="font-normal text-slate-500">· ${naPin()} <bdi>${esc(a.address)}</bdi></span></button><button type="button" class="grid size-7 place-items-center rounded-full text-slate-400 hover:text-rose-600" data-addr-del="${i}" aria-label="${esc(WT.addr_del.replace(':a', a.label))}">✕</button></span>`).join('');
             }
             $('fAddrs')?.addEventListener('click', e => {
                 const del = e.target.closest('[data-addr-del]'), use = e.target.closest('[data-addr]');
@@ -1960,7 +1961,7 @@
                 <label class="label" for="aLand">${esc(AT.a_landmark)}</label><input id="aLand" class="input" dir="auto" maxlength="150" placeholder="${esc(AT.a_ph2)}" value="${esc(a?.landmark || '')}">
                 <div class="flex gap-2 pt-1"><button class="btn btn-primary flex-1">${esc(AT.a_save)}</button><button type="button" class="btn btn-ghost flex-1" data-addr-cancel>${esc(AT.a_cancel)}</button></div></form>`;
             function addrList() {
-                const items = addrs.map((a, i) => aEdit === i ? addrForm(a, i) : `<div class="flex items-start gap-3 px-3 py-3" data-more-addr="${i}"><span class="min-w-0 flex-1"><b class="block">${esc(AT.a_kinds[a.key] || a.label)}${i === 0 ? ` <span class="ms-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300" data-addr-def>${esc(AT.a_def)}</span>` : ''}</b><span class="block text-slate-500"><bdi>${esc(a.address)}</bdi></span>${a.landmark ? `<span class="block text-xs text-slate-500"><bdi>${esc(a.landmark)}</bdi></span>` : ''}
+                const items = addrs.map((a, i) => aEdit === i ? addrForm(a, i) : `<div class="flex items-start gap-3 px-3 py-3" data-more-addr="${i}"><span class="min-w-0 flex-1"><b class="block">${esc(AT.a_kinds[a.key] || a.label)}${i === 0 ? ` <span class="ms-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300" data-addr-def>${esc(AT.a_def)}</span>` : ''}</b><span class="block text-slate-500">${naPin()} <bdi>${esc(a.address)}</bdi></span>${a.landmark ? `<span class="block text-xs text-slate-500"><bdi>${esc(a.landmark)}</bdi></span>` : ''}
                     <span class="mt-1.5 flex flex-wrap gap-x-3 text-xs font-semibold">${i ? `<button type="button" class="underline" data-addr-top="${i}">${esc(AT.a_make_def)}</button>` : ''}<button type="button" class="underline" data-addr-edit="${i}">${esc(AT.a_edit)}</button><button type="button" class="text-rose-600 underline" data-addr-rm="${i}">${esc(AT.a_del)}</button></span></span></div>`);
                 if (aEdit === -1) items.push(addrForm(null, -1));
                 return `<div class="${box}" data-more-addrs>${items.join('') || `<p class="px-3 py-3 text-slate-500">${esc(AT.a_none)}</p>`}${aEdit === null && addrs.length < addrMax() ? row(`<span class="font-semibold">+ ${esc(AT.a_add)}</span>`, '', 'data-addr-new') : ''}</div>`;

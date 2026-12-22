@@ -157,7 +157,7 @@
                 <ul class="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
                     @forelse ($addresses as $a)
                         <li class="flex items-start justify-between gap-3 py-3" data-address>
-                            <div class="min-w-0"><b>{{ $a->label }}</b> @if ($a->is_default)<span class="ms-1 rounded-full border border-slate-300 px-2 py-0.5 text-[11px] dark:border-slate-600">{{ __('الافتراضي') }}</span>@endif<p class="mt-0.5 text-sm text-slate-500">{{ $a->line() }}</p></div>
+                            <div class="min-w-0"><b>{{ $a->label }}</b> @if ($a->is_default)<span class="ms-1 rounded-full border border-slate-300 px-2 py-0.5 text-[11px] dark:border-slate-600">{{ __('الافتراضي') }}</span>@endif<p class="mt-0.5 text-sm text-slate-500"><x-na-pin /> {{ $a->line() }}</p></div>
                             <div class="flex shrink-0 gap-1">
                                 @unless ($a->is_default)
                                     <form method="POST" action="{{ route('customer.addresses.default', $a->public_id) }}">@csrf<button class="rounded-lg px-2 py-1 text-xs underline">{{ __('اجعله الافتراضي') }}</button></form>

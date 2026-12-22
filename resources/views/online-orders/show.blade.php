@@ -243,7 +243,7 @@
                 <div>{{ $order->customer_name }}@if ($order->party) · <a href="{{ route('parties.show', $order->party) }}" class="underline">{{ __('الملف') }}</a>@endif</div>
                 <div><a href="tel:{{ $order->customer_phone }}" class="tabular-nums underline" dir="ltr">{{ $order->customer_phone }}</a></div>
                 @if ($order->zone_name)<div><span class="text-slate-500">{{ __('المنطقة:') }}</span> {{ $order->zone_name }}@if ($order->eta_minutes) · {{ __(':minutes دقيقة توصيل', ['minutes' => $order->eta_minutes]) }}@endif</div>@endif
-                @if ($order->address)<div><span class="text-slate-500">{{ __('العنوان:') }}</span> @if ($order->city){{ $order->city }} — @endif{{ $order->address }} · <a href="{{ $order->mapUrl() }}" target="_blank" rel="noopener" class="underline">@if ($order->hasPin())<x-pin /> {{ __('الموقع الدقيق') }}@else {{ __('الخريطة') }}@endif</a></div>@endif
+                @if ($order->address)<div><span class="text-slate-500">{{ __('العنوان:') }}</span> <x-na-pin /> @if ($order->city){{ $order->city }} — @endif{{ $order->address }} · <a href="{{ $order->mapUrl() }}" target="_blank" rel="noopener" class="underline">@if ($order->hasPin())<x-pin /> {{ __('الموقع الدقيق') }}@else {{ __('الخريطة') }}@endif</a></div>@endif
                 @if ($order->notes)<div class="rounded-lg bg-amber-50 p-2 text-amber-800 dark:bg-amber-950 dark:text-amber-200">{{ __('ملاحظة العميل:') }} {{ $order->notes }}</div>@endif
                 @if ($order->processor)<div class="text-xs text-slate-500">{{ __('آخر إجراء:') }} {{ $order->processor->name }}</div>@endif
             </div>

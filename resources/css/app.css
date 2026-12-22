@@ -420,6 +420,8 @@ html.density-compact main { padding-top: .5rem; }
 /* الشعار الخطّي الفاتح (Establishment::logoTone، كريمي أو أبيض على شفاف) يظهر أسود فوق الخلفيات الفاتحة ويبقى كما هو في الداكن (طلب حسن 21/12).
    بأدنى أولوية (:where) فتغلبه أنماط الرأس الداكن في StoreLook وCustomTheme */
 :where(html:not(.dark)) .logo-ink-light:where(:not(.dark *)) { filter: brightness(0); }
+/* رمز العنوان الوطني (components/na-pin، TAS-3807): بنفسجي التدرّج الأوسط يفتح فوق الخلفية الداكنة ليبقى واضحًا */
+.dark .na-pin .na-mid { stop-color: #a197f2; }
 /* الشعار الخطّي الداكن (ملوّنًا) فوق رأس المتجر الداكن يُعكس أبيض (طلب حسن #19) */
 .dark [data-store-header] .logo-img.logo-ink-dark { filter: brightness(0) invert(1); }
 

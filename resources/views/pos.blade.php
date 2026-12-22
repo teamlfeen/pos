@@ -1085,6 +1085,7 @@
         <div id="linksList" class="max-h-[65vh] space-y-2 overflow-y-auto"></div>
     </dialog>
 
+    @include('partials.na-pin-js')
     <script>
     window.__ ??= s => (window.I18N && window.I18N[s]) || s; // app.js (module) يُحمَّل بعد هذا السكربت
     const POS = (() => {
@@ -4271,7 +4272,7 @@
                 : L.map(a => { const on = a.id === ship.addr; return `<button type="button" role="radio" aria-checked="${on}" data-addr="${esc(a.id)}" class="flex w-full items-start gap-2.5 rounded-lg border px-3 py-2 text-start text-sm transition ${on ? 'border-slate-900 dark:border-white' : 'border-slate-200 hover:border-slate-400 dark:border-slate-700 dark:hover:border-slate-500'}">
                     <span class="mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border ${on ? 'border-slate-900 dark:border-white' : 'border-slate-300 dark:border-slate-600'}">${on ? '<span class="size-2 rounded-full bg-slate-900 dark:bg-white"></span>' : ''}</span>
                     <span class="min-w-0 flex-1"><b class="block truncate">${esc(a.label)}${a.default ? ` <span class="ms-1 rounded-full border border-slate-300 px-1.5 text-[10px] font-medium text-slate-500 dark:border-slate-600">${__('افتراضي')}</span>` : ''}</b>
-                    <span class="block text-xs text-slate-500">${esc(a.line || '—')}</span>${a.contact || a.phone ? `<span class="block text-xs text-slate-500">${esc(a.contact || '')} <span dir="ltr">${esc(a.phone || '')}</span></span>` : ''}</span></button>`; }).join('');
+                    <span class="block text-xs text-slate-500">${naPin()} ${esc(a.line || '—')}</span>${a.contact || a.phone ? `<span class="block text-xs text-slate-500">${esc(a.contact || '')} <span dir="ltr">${esc(a.phone || '')}</span></span>` : ''}</span></button>`; }).join('');
             const can = {driver: DLV.drivers.length > 0, carrier: DLV.carriers.length > 0, pending: true};
             if (!ship.via || !can[ship.via]) ship.via = can.driver ? 'driver' : can.carrier ? 'carrier' : 'pending';
             document.querySelectorAll('#qVia [data-via]').forEach(b => { b.disabled = !can[b.dataset.via]; b.setAttribute('aria-checked', b.dataset.via === ship.via); });

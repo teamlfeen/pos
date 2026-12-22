@@ -56,7 +56,7 @@
         @if ($order->party || ! empty($dl['name']))<tr><td>{{ __('العميل') }}</td><td style="text-align:left">{{ $dl['name'] ?? $order->party->name }}</td></tr>@endif
         @if (! empty($dl['phone']))<tr><td>{{ __('الجوال') }}</td><td class="n">{{ $dl['phone'] }}</td></tr>@endif
         @if (! empty($dl['gift']))<tr><td>{{ __('هدية إلى') }}</td><td style="text-align:left">{{ $dl['gift']['name'] }}@if (! empty($dl['gift']['phone'])) <span dir="ltr">{{ $dl['gift']['phone'] }}</span>@endif</td></tr>@endif
-        @if (! empty($dl['address']))<tr><td>{{ __('العنوان') }}</td><td style="text-align:left">{{ $dl['address'] }}@if (! empty($dl['landmark'])) — {{ $dl['landmark'] }}@endif</td></tr>@endif
+        @if (! empty($dl['address']))<tr><td>{{ __('العنوان') }}</td><td style="text-align:left"><x-na-pin :print="true" /> {{ $dl['address'] }}@if (! empty($dl['landmark'])) — {{ $dl['landmark'] }}@endif</td></tr>@endif
         @if (! empty($dl['time']))<tr><td>{{ __('وقت الاستلام') }}</td><td class="n">{{ $dl['time'] }}</td></tr>@endif
     </table>
     <hr>

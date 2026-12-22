@@ -517,6 +517,7 @@
     </dialog>
 
     @unless ($c)
+    @include('partials.na-pin-js')
     <script>
     window.RP = (() => {
         const ITEMS = @js($items), LOCS = @js($locations), REG = @js($register->public_id ?? $register->id), KEY = 'rentalTabs:' + {{ $register->id }}, MAX_TABS = 8;
@@ -1103,7 +1104,7 @@
                 : L.map((a) => { const sel = a.id === T.addrId; return `<button type="button" role="radio" aria-checked="${sel}" data-addr="${esc(a.id)}" class="flex w-full items-start gap-2.5 rounded-lg border px-3 py-2 text-start text-sm transition ${sel ? 'border-slate-900 dark:border-white' : 'border-slate-200 hover:border-slate-400 dark:border-slate-700 dark:hover:border-slate-500'}">
                     <span class="mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border ${sel ? 'border-slate-900 dark:border-white' : 'border-slate-300 dark:border-slate-600'}">${sel ? '<span class="size-2 rounded-full bg-slate-900 dark:bg-white"></span>' : ''}</span>
                     <span class="min-w-0 flex-1"><b class="block truncate">${esc(a.label)}${a.default ? ` <span class="ms-1 rounded-full border border-slate-300 px-1.5 text-[10px] font-medium text-slate-500 dark:border-slate-600">${__('افتراضي')}</span>` : ''}</b>
-                    <span class="block text-xs text-slate-500">${esc(a.line || '—')}</span>${a.contact || a.phone ? `<span class="block text-xs text-slate-500">${esc(a.contact || '')} <span dir="ltr">${esc(a.phone || '')}</span></span>` : ''}</span></button>`; }).join(''));
+                    <span class="block text-xs text-slate-500">${naPin()} ${esc(a.line || '—')}</span>${a.contact || a.phone ? `<span class="block text-xs text-slate-500">${esc(a.contact || '')} <span dir="ltr">${esc(a.phone || '')}</span></span>` : ''}</span></button>`; }).join(''));
         }
         $('qAddrList').addEventListener('click', (e) => { const b = e.target.closest('[data-addr]'); if (!b) return; T.addrId = b.dataset.addr; save(); shipRender(); });
         $('qAddrNew').addEventListener('click', () => {

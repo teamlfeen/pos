@@ -314,6 +314,7 @@
 @push('scripts')
 @if ($referral)@vite('resources/js/store-scan.js')@endif
 <script>addEventListener('DOMContentLoaded', () => window.storeTrack?.('begin', {items: (window.Cart?.items() || []).map(i => ({id: i.product_id, qty: i.quantity}))}));</script>{{-- بدء الدفع لأكواد التتبع (TAS-3778) --}}
+@include('partials.na-pin-js')
 <script>
 const CO = (() => {
     const products = {{ Illuminate\Support\Js::from(collect($products)->map(fn ($p) => \Illuminate\Support\Arr::only($p, ['id', 'name', 'group', 'variant', 'thumb', 'price', 'stock', 'digital', 'remote', 'dways', 'pre']))) }};
@@ -550,7 +551,7 @@ const CO = (() => {
         if (!$('addrList')) return;
         $('addrList').innerHTML = addrs.map(a => `<label class="ff co-option flex cursor-pointer gap-3 rounded-xl border p-3 text-sm" data-addr="${esc(a.id)}"><input type="radio" name="address_pick" value="${esc(a.id)}" class="sr-only" ${a.id === pick ? 'checked' : ''}><span class="co-radio mt-0.5" aria-hidden="true"></span>
             <span class="min-w-0 flex-1"><span class="flex items-center gap-2"><b>${esc(a.label)}</b>${a.is_default ? `<span class="rounded-full bg-slate-100 px-2 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">${__('الافتراضي')}</span>` : ''}</span>
-            ${a.short_address ? `<span class="block font-mono text-xs font-semibold text-sky-700 dark:text-sky-400" dir="ltr">${esc(a.short_address)}</span>` : ''}<span class="mt-0.5 line-clamp-2 block text-xs text-slate-500">${esc(a.line)}</span></span>
+            ${a.short_address ? `<span class="block font-mono text-xs font-semibold text-sky-700 dark:text-sky-400" dir="ltr">${esc(a.short_address)}</span>` : ''}<span class="mt-0.5 line-clamp-2 block text-xs text-slate-500">${naPin()} ${esc(a.line)}</span></span>
             <button type="button" class="self-start text-xs text-slate-500 underline" data-edit="${esc(a.id)}">${__('تعديل')}</button></label>`).join('');
         $('addrList').classList.toggle('hidden', !addrs.length); $('addrEmpty').classList.toggle('hidden', addrs.length > 0); $('addrAdd').classList.toggle('hidden', !addrs.length || !LOGGED);
         $('addrList').querySelectorAll('[name=address_pick]').forEach(r => r.addEventListener('change', () => { pick = r.value; autoZone(); steps(); }));

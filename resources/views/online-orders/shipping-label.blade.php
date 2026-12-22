@@ -39,7 +39,7 @@
             <div class="big">{{ $order->customer_name }}</div>
             <div class="v" dir="ltr" style="text-align:right">{{ $order->customer_phone }}</div>
             <div class="v">{{ $order->city }}</div>
-            <div>{{ $order->address }}</div>
+            <div><x-na-pin :print="true" /> {{ $order->address }}</div>
         </div>
         <div class="box">
             <div class="k">{{ __('المرسل') }}</div>

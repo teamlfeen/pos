@@ -120,7 +120,7 @@
                     @if ($q->party?->vat_number)<div>الرقم الضريبي: {{ $q->party->vat_number }}</div>@endif
                     @if ($q->party?->cr_number)<div>السجل التجاري: {{ $q->party->cr_number }}</div>@endif
                     @if ($q->customerPhone())<div>الجوال: <span dir="ltr">{{ $q->customerPhone() }}</span></div>@endif
-                    @if ($q->party?->address)<div class="muted">{{ is_array($q->party->address) ? collect($q->party->address)->filter()->implode('، ') : $q->party->address }}</div>@endif
+                    @if ($q->party?->address)<div class="muted"><x-na-pin :print="true" /> {{ is_array($q->party->address) ? collect($q->party->address)->filter()->implode('، ') : $q->party->address }}</div>@endif
                 </div>
             </td>
         </tr>

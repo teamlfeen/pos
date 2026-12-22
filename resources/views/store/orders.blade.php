@@ -263,6 +263,7 @@
         @endif
     </section>
     </x-store.account>
+    @include('partials.na-pin-js')
     @include('store.address-dialog', ['mapsKey' => $mapsKey])
 @endsection
 
@@ -294,7 +295,7 @@
     function render() {
         box.innerHTML = list.map(a => `<div class="card flex flex-col gap-2" data-addr="${esc(a.id)}">
             <div class="flex items-center gap-2"><b>${esc(a.label)}</b>${a.is_default ? `<span class="rounded-full bg-slate-900 px-2 py-0.5 text-[11px] text-white dark:bg-white dark:text-slate-900">${__('الافتراضي')}</span>` : ''}</div>
-            <p class="text-sm text-slate-600 dark:text-slate-300">${esc(a.line)}</p>
+            <p class="text-sm text-slate-600 dark:text-slate-300">${naPin()} ${esc(a.line)}</p>
             ${a.lat ? `<a class="w-fit text-xs underline text-slate-500" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${a.lat},${a.lng}">${__('الموقع على الخريطة')}</a>` : ''}
             <div class="mt-auto flex flex-wrap gap-x-4 gap-y-1 border-t border-slate-100 pt-2 text-sm dark:border-slate-800">
                 <button type="button" class="font-medium underline" data-act="edit">${__('تعديل')}</button>

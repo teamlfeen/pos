@@ -61,7 +61,7 @@
                 @if (! empty($g['card']))<div>{{ __('البطاقة: :c', ['c' => $g['card']]) }}</div>@endif
                 @if (! empty($g['hide_price']))<div><b>{{ __('لا تُرفق الفاتورة ولا السعر مع الطلب') }}</b></div>@endif
             @endif
-            @if (! empty($order->delivery['address']))<div>{{ $order->delivery['address'] }}</div>@endif
+            @if (! empty($order->delivery['address']))<div><x-na-pin :print="true" /> {{ $order->delivery['address'] }}</div>@endif
             @if (! empty($order->delivery['landmark']))<div>{{ __('علامة مميزة: :m', ['m' => $order->delivery['landmark']]) }}</div>@endif
             @if (! empty($order->delivery['zone']))<div><b>{{ __('منطقة :z', ['z' => $order->delivery['zone']]) }}</b></div>@endif
             {{-- موقع العميل من الخريطة (TAS-2997): رمز يفتحه المندوب في الخرائط --}}
