@@ -249,7 +249,7 @@
                 <legend class="px-1 text-sm font-medium">{{ __($l) }}</legend>
                 <div class="grid grid-cols-3 gap-2">
                     <div><label class="text-xs text-slate-500" for="num-{{ $t }}-p">{{ __('البادئة') }}</label><input id="num-{{ $t }}-p" name="numbering[{{ $t }}][prefix]" class="input uppercase" dir="ltr" required maxlength="6" pattern="[A-Za-z0-9]{1,6}" aria-label="{{ __('بادئة :doc', ['doc' => __($l)]) }}"></div>
-                    <div><label class="text-xs text-slate-500" for="num-{{ $t }}-d">{{ __('الخانات') }}</label><select id="num-{{ $t }}-d" name="numbering[{{ $t }}][digits]" class="input" dir="ltr" required aria-label="{{ __('خانات :doc', ['doc' => __($l)]) }}">@foreach (\App\Support\DocumentNumber::DIGITS as $d)<option value="{{ $d }}">{{ $d }}</option>@endforeach</select></div>
+                    <div><label class="text-xs text-slate-500" for="num-{{ $t }}-d">{{ __('عدد الخانات') }}</label><select id="num-{{ $t }}-d" name="numbering[{{ $t }}][digits]" class="input" dir="ltr" required aria-label="{{ __('خانات :doc', ['doc' => __($l)]) }}">@foreach (\App\Support\DocumentNumber::DIGITS as $d)<option value="{{ $d }}">{{ $d }}</option>@endforeach</select></div>
                     <div><label class="text-xs text-slate-500" for="num-{{ $t }}-s">{{ __('ابدأ من') }}</label><input id="num-{{ $t }}-s" name="numbering[{{ $t }}][start]" type="number" class="input" dir="ltr" min="1" max="999999999" inputmode="numeric" placeholder="{{ $numbering[$t]['next'] }}" aria-label="{{ __('بداية :doc', ['doc' => __($l)]) }}"></div>
                 </div>
             </fieldset>
