@@ -211,6 +211,8 @@ class Preorders
             return;
         }
         $url = StoreDomain::route('store.track', $o->public_token, true, $o->store->establishment);
-        rescue(fn () => Outbox::send($o->establishment_id, $o->customer_phone, __('وصل طلبك المسبق :number من :store، ونجهّزه لك الآن: :url', ['number' => $o->number, 'store' => $o->store->name, 'url' => $url]), 'preorder_ready'));
+        $vars = ['number' => $o->number, 'store' => $o->store->name, 'url' => $url];
+        $text = \App\Support\MessageTexts::apply($o->store->establishment, 'preorder_ready', __('وصل طلبك المسبق :number من :store، ونجهّزه لك الآن: :url', $vars), $vars);
+        rescue(fn () => Outbox::send($o->establishment_id, $o->customer_phone, $text, 'preorder_ready'));
     }
 }

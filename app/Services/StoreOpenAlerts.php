@@ -40,7 +40,9 @@ class StoreOpenAlerts
                     break;
                 }
                 app()->setLocale($alert->locale ?: 'ar');
-                rescue(fn () => Outbox::send($store->establishment_id, $alert->phone, __('افتتح :store من جديد، ويسعدنا طلبك: :url', ['store' => $store->title(), 'url' => StoreDomain::route('store.show', $store->slug, true, $store->establishment)]), 'store_open'));
+                $vars = ['store' => $store->title(), 'url' => StoreDomain::route('store.show', $store->slug, true, $store->establishment)];
+                $text = \App\Support\MessageTexts::apply($store->establishment, 'store_open', __('افتتح :store من جديد، ويسعدنا طلبك: :url', $vars), $vars);
+                rescue(fn () => Outbox::send($store->establishment_id, $alert->phone, $text, 'store_open'));
                 $alert->forceFill(['notified_at' => now()])->save();
                 $sent++;
             }

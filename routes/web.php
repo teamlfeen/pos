@@ -2200,6 +2200,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/message-credits', [MessageCreditController::class, 'show'])->middleware('can:settings')->name('message-credits.show');
         Route::put('/message-credits/alert', [MessageCreditController::class, 'alert'])->middleware('can:settings')->name('message-credits.alert');
         Route::put('/message-credits/reminders', [MessageCreditController::class, 'reminders'])->middleware('can:settings')->name('message-credits.reminders');
+        Route::put('/message-credits/texts', [MessageCreditController::class, 'texts'])->middleware('can:settings')->name('message-credits.texts');
         // وضع المطعم: الطاولات لكل فرع
         // طوابق الصالة وأقسامها والإنشاء الجماعي (TAS-3616)، للفروع التي فيها صالة فقط
         Route::middleware('can:settings')->controller(DiningLayoutController::class)->prefix('tables')->name('restaurant.tables.')->group(function () {

@@ -609,7 +609,7 @@ class Bookings
         $args = ['store' => $a->establishment->brand_name ?: $a->establishment->name, 'service' => $service, 'provider' => $a->provider->name,
             'date' => $at->format('Y-m-d'), 'time' => $at->format('H:i'), 'link' => self::manageUrl($a)];
 
-        return match ($event) {
+        $default = match ($event) {
             'cancelled' => __('ألغي موعدك في :store (:service) يوم :date الساعة :time. التفاصيل: :link', $args),
             'rescheduled' => __('تغيّر موعدك في :store: :service مع :provider يوم :date الساعة :time. التفاصيل: :link', $args),
             'reminder' => $a->mode === 'remote'
@@ -619,6 +619,9 @@ class Bookings
                 ? __('حُجز موعدك عن بعد في :store: :service مع :provider يوم :date الساعة :time. رابط الدخول والتفاصيل: :link', $args)
                 : __('حُجز موعدك في :store: :service مع :provider يوم :date الساعة :time. التفاصيل: :link', $args),
         };
+        $kind = ['cancelled' => 'appointment_cancelled', 'rescheduled' => 'appointment_rescheduled', 'reminder' => 'appointment_reminder'][$event] ?? 'appointment_booked';
+
+        return \App\Support\MessageTexts::apply($a->establishment, $kind, $default, $args);
     }
 
     /** ملف تقويم (ics) للموعد: يضيفه العميل إلى تقويم جواله */

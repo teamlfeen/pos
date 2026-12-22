@@ -204,7 +204,8 @@ class ProductReviews
                     }
                     // مرة واحدة: من يحجز الطلب أولًا يرسل
                     if (OnlineOrder::whereKey($order->id)->whereNull('review_requested_at')->update(['review_requested_at' => now()])) {
-                        $text = __('كيف كانت تجربتك مع طلبك :number من :store؟ قيّم مشترياتك: :url', ['number' => $order->number, 'store' => $order->store->title(), 'url' => self::url($order)]);
+                        $vars = ['number' => $order->number, 'store' => $order->store->title(), 'url' => self::url($order)];
+                        $text = \App\Support\MessageTexts::apply($order->store->establishment, 'review_request', __('كيف كانت تجربتك مع طلبك :number من :store؟ قيّم مشترياتك: :url', $vars), $vars);
                         rescue(fn () => Outbox::send($order->establishment_id, $order->customer_phone, $text, 'review_request'));
                         $sent++;
                     }

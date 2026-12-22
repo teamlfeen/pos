@@ -73,6 +73,8 @@ class OrderDeliverables
             return;
         }
         $url = StoreDomain::route('store.track', $o->public_token, true, $o->store->establishment);
-        rescue(fn () => Outbox::send($o->establishment_id, $o->customer_phone, __('سلّمك :store عمل طلبك :number، وتجده في صفحة الطلب: :url', ['store' => $o->store->name, 'number' => $o->number, 'url' => $url]), 'order_delivered'));
+        $vars = ['store' => $o->store->name, 'number' => $o->number, 'url' => $url];
+        $text = \App\Support\MessageTexts::apply($o->store->establishment, 'order_delivered', __('سلّمك :store عمل طلبك :number، وتجده في صفحة الطلب: :url', $vars), $vars);
+        rescue(fn () => Outbox::send($o->establishment_id, $o->customer_phone, $text, 'order_delivered'));
     }
 }

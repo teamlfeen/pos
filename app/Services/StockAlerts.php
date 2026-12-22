@@ -156,7 +156,9 @@ class StockAlerts
             $name = $alert->product->parent_id ? ($alert->product->parent?->label() ?? $alert->product->label()).' — '.$alert->product->variantLabel() : $alert->product->label();
             $url = self::url($alert);
             if ($alert->phone) {
-                rescue(fn () => Outbox::send($alert->store->establishment_id, $alert->phone, __('عاد «:product» متوفرًا في :store: :url', ['product' => $name, 'store' => $alert->store->name, 'url' => $url]), 'back_in_stock'));
+                $vars = ['product' => $name, 'store' => $alert->store->name, 'url' => $url];
+                $text = \App\Support\MessageTexts::apply($alert->store->establishment, 'back_in_stock', __('عاد «:product» متوفرًا في :store: :url', $vars), $vars);
+                rescue(fn () => Outbox::send($alert->store->establishment_id, $alert->phone, $text, 'back_in_stock'));
             } elseif ($alert->email && ! \App\Platform\Sandbox::on($alert->store->establishment_id)) {
                 rescue(fn () => Mail::to($alert->email)->send(new BackInStock($alert->store->name, $name, $url, $alert->store->establishment)));
             }

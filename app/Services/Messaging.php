@@ -231,7 +231,9 @@ class Messaging
         $mail = fn () => rescue(fn () => Mail::to($email)->send(new AccountNotice(
             __('رد جديد من :store', ['store' => $name]), $c->counterpart(), [__('موضوع المحادثة: :subject', ['subject' => $c->subject]), $preview], url: $url, button: __('عرض المحادثة والرد'),
         )), null, false);
-        $sms = fn () => rescue(fn () => Outbox::send($c->establishment_id, $phone, __('رد :store على رسالتك: :text', ['store' => $name, 'text' => Str::limit($preview, 60)])."\n".$url, 'chat_reply'), false, false);
+        $vars = ['store' => $name, 'text' => Str::limit($preview, 60), 'url' => $url];
+        $smsText = \App\Support\MessageTexts::apply($c->establishment, 'chat_reply', __('رد :store على رسالتك: :text', $vars)."\n".$url, $vars);
+        $sms = fn () => rescue(fn () => Outbox::send($c->establishment_id, $phone, $smsText, 'chat_reply'), false, false);
 
         match (true) {
             $how === 'none' => null,

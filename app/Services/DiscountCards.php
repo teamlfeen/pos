@@ -303,8 +303,9 @@ class DiscountCards
             $this->applyRenewal($order);
         } else {
             $url = \App\Support\StoreDomain::route('store.track', $order->public_token, true, $store->establishment);
-            rescue(fn () => Outbox::send($order->establishment_id, $party->phone, __('حان تجديد اشتراك :plan في :store. ادفع :amount لتجديده: :url', [
-                'plan' => $plan->name, 'store' => $store->name, 'amount' => number_format((float) $order->total - (float) $order->balance_used, 2), 'url' => $url]), 'subscription_renewal'));
+            $vars = ['plan' => $plan->name, 'store' => $store->name, 'amount' => number_format((float) $order->total - (float) $order->balance_used, 2), 'url' => $url];
+            $text = \App\Support\MessageTexts::apply($store->establishment, 'subscription_renewal', __('حان تجديد اشتراك :plan في :store. ادفع :amount لتجديده: :url', $vars), $vars);
+            rescue(fn () => Outbox::send($order->establishment_id, $party->phone, $text, 'subscription_renewal'));
         }
 
         return $order->fresh();

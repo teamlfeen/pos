@@ -160,9 +160,16 @@ class StoreCarts
         try {
             $store = $cart->store;
             $code = self::code($store);
-            $text = __('مرحبًا :name، تركت في سلتك في :store أصنافًا بقيمة :total. أكمل طلبك من هنا: :url', [
-                'name' => Str::of($cart->party->name)->before(' ')->value() ?: $cart->party->name, 'store' => $store->name,
-                'total' => number_format((float) $cart->total, 2).' '.\App\Support\Currency::symbol($store->establishment->currency), 'url' => self::url($cart)]);
+            $vars = ['name' => Str::of($cart->party->name)->before(' ')->value() ?: $cart->party->name, 'store' => $store->name,
+                'total' => number_format((float) $cart->total, 2).' '.\App\Support\Currency::symbol($store->establishment->currency), 'url' => self::url($cart)];
+            $own = \App\Support\MessageTexts::saved($store->establishment)['abandoned_cart'] ?? null;
+            if ($own) {
+                // نص التاجر: الكود في موضع {code}، وإن لم يذكره يُلحق بآخر الرسالة
+                $text = \App\Support\MessageTexts::apply($store->establishment, 'abandoned_cart', '', $vars + ['code' => (string) $code]);
+
+                return $code && ! str_contains($own, '{code}') ? $text.' '.__('واستخدم الكود :code للخصم.', ['code' => $code]) : $text;
+            }
+            $text = __('مرحبًا :name، تركت في سلتك في :store أصنافًا بقيمة :total. أكمل طلبك من هنا: :url', $vars);
 
             return $code ? $text.' '.__('واستخدم الكود :code للخصم.', ['code' => $code]) : $text;
         } finally {

@@ -113,6 +113,25 @@
         </form>
     @endif
 
+    {{-- نصوص الرسائل للعملاء (TAS-3280): قالب لكل نوع، والفارغ يعيد النص الافتراضي بلغة العميل --}}
+    <form method="POST" action="{{ route('message-credits.texts') }}" class="card mt-4 space-y-4" id="texts" data-texts>
+        @csrf @method('PUT')
+        <div>
+            <h2 class="font-bold">{{ __('نصوص الرسائل') }}</h2>
+            <p class="mt-1 text-sm text-slate-500">{{ __('اكتب نص كل رسالة تصل إلى عملائك بأسلوب متجرك. المتغيرات بين القوسين تُستبدل عند الإرسال، والحقل الفارغ يعيد النص الافتراضي. رموز التحقق ورسائل الشحنات ثابتة لحماية عملائك.') }}</p>
+        </div>
+        <div class="grid gap-4 md:grid-cols-2">
+            @foreach ($textKinds as $kind => [$label, $default, $vars])
+                <div data-text-kind="{{ $kind }}">
+                    <label for="t-{{ $kind }}" class="label">{{ __($label) }}</label>
+                    <textarea id="t-{{ $kind }}" name="t[{{ $kind }}]" rows="3" maxlength="320" class="input" dir="auto" placeholder="{{ __($default) }}">{{ old("t.$kind", $texts[$kind] ?? __($default)) }}</textarea>
+                    <p class="mt-1 flex flex-wrap gap-1 text-xs text-slate-500">@foreach ($vars as $v)<bdi dir="ltr" class="rounded bg-slate-100 px-1.5 py-0.5 font-mono dark:bg-slate-800">{{ $v }}</bdi>@endforeach</p>
+                </div>
+            @endforeach
+        </div>
+        <div class="flex justify-end"><button class="btn btn-primary">{{ __('حفظ') }}</button></div>
+    </form>
+
     <div class="mb-3 mt-8 flex flex-wrap items-center justify-between gap-2">
         <h2 class="text-lg font-bold">{{ __('سجل الرسائل') }}</h2>
         <div class="flex flex-wrap gap-2 text-sm">

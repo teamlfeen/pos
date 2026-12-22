@@ -9,8 +9,8 @@ use App\Payments\Billing;
 use App\Services\AutoReminders;
 use App\Services\MessageCredits;
 use App\Services\Outbox;
-use App\Support\Addons;
 use App\Support\Calls;
+use App\Support\MessageTexts;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -45,6 +45,8 @@ class MessageCreditController extends Controller
             'reminders' => AutoReminders::rulesFor($est) ? AutoReminders::settings($est) : null,
             'reminderRules' => AutoReminders::rulesFor($est),
             'callsOn' => Calls::available(),
+            'textKinds' => MessageTexts::kindsFor($est),
+            'texts' => MessageTexts::saved($est),
         ]);
     }
 
@@ -78,5 +80,29 @@ class MessageCreditController extends Controller
         ]]))->all());
 
         return redirect()->to(route('message-credits.show').'#reminders')->with('status', __('حُفظ التذكير الآلي.'));
+    }
+
+    /** نصوص الرسائل للعملاء (TAS-3280): الفارغ يعيد النص الافتراضي، والنص الذي فيه رابط لا يُحفظ بدونه */
+    public function texts(Request $request): RedirectResponse
+    {
+        $est = $request->user()->establishment;
+        $kinds = MessageTexts::kindsFor($est);
+        $rules = [];
+        foreach ($kinds as $kind => $k) {
+            $need = array_values(array_intersect(MessageTexts::REQUIRED, $k[2]));
+            $rules["t.$kind"] = ['nullable', 'string', 'max:320', function ($attr, $value, $fail) use ($need) {
+                foreach ($need as $var) {
+                    if (! str_contains((string) $value, $var)) {
+                        $fail(__('أبقِ المتغير :var في النص، فبدونه لا يصل العميل إلى صفحته.', ['var' => $var]));
+                    }
+                }
+            }];
+        }
+        $data = $request->validate($rules, [], collect($kinds)->mapWithKeys(fn ($k, $kind) => ["t.$kind" => __($k[0])])->all());
+        $settings = $est->settings ?? [];
+        $settings['sms_templates'] = MessageTexts::clean((array) ($data['t'] ?? []), $kinds, MessageTexts::saved($est)) ?: null;
+        $est->forceFill(['settings' => array_filter($settings, fn ($v) => $v !== null)])->save();
+
+        return redirect()->to(route('message-credits.show').'#texts')->with('status', __('حُفظت نصوص الرسائل.'));
     }
 }

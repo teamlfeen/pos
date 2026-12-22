@@ -405,8 +405,9 @@ class Lab
     {
         $order->loadMissing('establishment');
 
-        return __('نتيجة فحصك في :store جاهزة (طلب :number). اطّلع عليها وحمّلها من الرابط، وأدخل آخر 4 أرقام من جوالك: :link', [
-            'store' => $order->establishment->brand_name ?: $order->establishment->name, 'number' => $order->number, 'link' => self::resultUrl($order)]);
+        $vars = ['store' => $order->establishment->brand_name ?: $order->establishment->name, 'number' => $order->number, 'link' => self::resultUrl($order)];
+
+        return \App\Support\MessageTexts::apply($order->establishment, 'lab_result', __('نتيجة فحصك في :store جاهزة (طلب :number). اطّلع عليها وحمّلها من الرابط، وأدخل آخر 4 أرقام من جوالك: :link', $vars), $vars);
     }
 
     public static function whatsappUrl(LabOrder $order): ?string

@@ -88,6 +88,7 @@ class BackInStock
             : (($locale === 'en' && filled($p->name_en)) ? $p->name_en : $p->name);
         $store = $branch ? BranchBrand::name($branch, $est) : '';
         $text = __('«:name» متاح الآن في :store. اطلبه من المنيو: :url', ['name' => $name, 'store' => $store, 'url' => $branch?->menuUrl() ?? ''], $locale);
+        $text = \App\Support\MessageTexts::apply($est, 'back_in_stock', $text, ['product' => $name, 'store' => $store, 'url' => $branch?->menuUrl() ?? '']);
 
         $pass = $a->party_id ? WalletPass::query()->where(['kind' => 'member', 'party_id' => $a->party_id])->first() : null;
         if ($pass && ($pass->google_issued_at || $pass->devices()->exists()) && CardDesign::for($est)['notify']) {
