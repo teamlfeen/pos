@@ -17,6 +17,9 @@ class StoreStats
 {
     public const SESSION_MINUTES = 30;
 
+    /** طول خانة الزيارات الحية بالدقائق (مقياس live، بُعده HH:MM) */
+    public const LIVE_MINUTES = 5;
+
     /** خطوات القمع: بت لكل خطوة، والوصول إلى خطوة يحسب ما قبلها (الإضافة إلى السلة من القائمة عرضٌ للمنتج) */
     public const FUNNEL = ['product' => 1, 'cart' => 2, 'checkout' => 4, 'order' => 8];
 
@@ -50,7 +53,7 @@ class StoreStats
         $now = now(config('app.display_timezone'));
         $day = $now->toDateString();
         [$first, $last, $at, $bits] = self::read($request, $store);
-        $pairs = $page ? [['visits', '']] : [];
+        $pairs = $page ? [['visits', ''], ['live', self::bucket($now)]] : [];
         $first ??= $day;
         if ($page && $last !== $day) {
             $pairs[] = ['visitors', $first === $day ? 'new' : 'returning'];
@@ -70,6 +73,38 @@ class StoreStats
         }
         self::bump($store->id, $pairs, $day);
         self::write($store, $first, $last ?? $day, $now->timestamp, $bits);
+    }
+
+    /** خانة الزيارات الحية (TAS-3769): بداية فترة الدقائق الخمس بصيغة HH:MM في يوم الزيارة */
+    public static function bucket(\DateTimeInterface $at): string
+    {
+        $m = (int) $at->format('i');
+
+        return $at->format('H').':'.str_pad((string) ($m - $m % self::LIVE_MINUTES), 2, '0', STR_PAD_LEFT);
+    }
+
+    /** الزيارات في آخر ساعة لكل متجر [store_id => عدد]: آخر 12 خانة من خانات الدقائق الخمس، وتعبر منتصف الليل إلى اليوم السابق */
+    public static function lastHour(array $storeIds): array
+    {
+        $now = now(config('app.display_timezone'));
+        $slots = collect(range(0, 60 / self::LIVE_MINUTES - 1))->map(fn ($i) => $now->copy()->subMinutes($i * self::LIVE_MINUTES))
+            ->map(fn ($t) => $t->toDateString().' '.self::bucket($t))->flip();
+        $rows = $storeIds ? DB::table('store_stats')->whereIn('online_store_id', $storeIds)->where('metric', 'live')
+            ->whereIn('day', [$now->toDateString(), $now->copy()->subHour()->toDateString()])->get(['online_store_id', 'day', 'dim', 'hits']) : collect();
+        $out = array_fill_keys($storeIds, 0);
+        foreach ($rows as $r) {
+            if ($slots->has(substr((string) $r->day, 0, 10).' '.$r->dim)) {
+                $out[$r->online_store_id] += (int) $r->hits;
+            }
+        }
+
+        return $out;
+    }
+
+    /** خانات الزيارات الحية لا تلزم بعد يومين، فتُحذف حتى لا يكبر الجدول بلا فائدة */
+    public static function pruneLive(): int
+    {
+        return DB::table('store_stats')->where('metric', 'live')->where('day', '<', now(config('app.display_timezone'))->subDays(2)->toDateString())->delete();
     }
 
     /** الطلب تم: آخر خطوة في القمع لهذه الجلسة */

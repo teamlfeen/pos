@@ -23089,5 +23089,18 @@
     "المحلولة والمغلقة": "Resolved and closed",
     "شكاوى العملاء والتجار والزوار من البوابة العامة: الرد والإسناد والحالة": "Complaints from customers, merchants and visitors via the public portal: replies, assignment and status",
     "شكاوى العملاء والتجار والزوار من البوابة العامة: العاجل أولًا، ثم الأقرب مهلة.": "Complaints from customers, merchants and visitors via the public portal: urgent first, then nearest due.",
-    "لا بأس بها": "Fair"
+    "لا بأس بها": "Fair",
+    "الزيارات في آخر ساعة": "Visits in the last hour",
+    "أحدث الطلبات": "Latest orders",
+    "تحليلات المتجر": "Store analytics",
+    "كل السلات المتروكة": "All abandoned carts",
+    "مجموع الزيارات": "Total visits",
+    "قيمة السلات المفتوحة": "Open carts value",
+    "لا زيارات في آخر 60 دقيقة. تُحسب زيارات الزوار فقط، لا زياراتك أنت ولا روابط المعاينة.": "No visits in the last 60 minutes. Only shopper visits are counted, not your own visits or preview links.",
+    "استرجاع السلات المتروكة غير مفعّل في متاجرك. فعّل الإضافة لترى السلات وترسل التذكير.": "Abandoned cart recovery is not enabled in your stores. Enable the add-on to see carts and send reminders.",
+    "لا سلات متروكة الآن.": "No abandoned carts right now.",
+    "حُذفت :n خانة زيارات حية قديمة": "Deleted :n old live visit buckets",
+    "عدد السلات: :n": "Carts: :n",
+    "الأصناف: :n": "Items: :n",
+    "سلات أخرى: :n": "More carts: :n"
 }

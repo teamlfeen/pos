@@ -1383,6 +1383,8 @@ Route::middleware('auth')->group(function () {
 
         return back();
     })->name('my-notifications.read-all');
+    // البطاقات الحية في لوحة التحكم (TAS-3769): زر التحديث يجلب البطاقة وحدها
+    Route::get('/dashboard/live/{card}', [App\Http\Controllers\DashboardController::class, 'live'])->whereIn('card', App\Services\StoreLiveCards::CARDS)->middleware(['can:sell', 'throttle:60,1'])->name('dashboard.live');
     Route::prefix('online-orders')->name('online-orders.')->middleware('can:sell')->controller(OnlineOrderController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/{order}', 'show')->wherePublicId('order')->name('show');

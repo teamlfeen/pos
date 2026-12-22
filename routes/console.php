@@ -187,6 +187,12 @@ Artisan::command('carts:abandon', function () {
 })->purpose('تعليم السلال المتروكة في المتجر الإلكتروني وإرسال التذكير التلقائي');
 Schedule::command('carts:abandon')->everyFifteenMinutes()->withoutOverlapping();
 
+// خانات الزيارات الحية في لوحة التحكم (TAS-3769) لا تلزم بعد يومين
+Artisan::command('store-stats:prune-live', function () {
+    $this->info(__('حُذفت :n خانة زيارات حية قديمة', ['n' => App\Services\StoreStats::pruneLive()]));
+})->purpose('حذف خانات الزيارات الحية القديمة من إحصاءات المتجر');
+Schedule::command('store-stats:prune-live')->dailyAt('04:35')->timezone(config('app.display_timezone'));
+
 // طلب تقييم المشتريات (TAS-2843): رسالة نصية بعد اكتمال الطلب بالمدة التي يضبطها التاجر، مرة لكل طلب
 Artisan::command('reviews:request', function () {
     $this->info(__('أُرسل :n طلب تقييم', ['n' => app(App\Services\ProductReviews::class)->sendRequests()]));

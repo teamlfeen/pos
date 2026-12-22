@@ -164,6 +164,34 @@
         </div>
     @endif
 
+    {{-- المتجر الإلكتروني الآن (TAS-3769): بطاقات حية، وزر التحديث يجلب البطاقة وحدها --}}
+    @if ($live)
+        <div class="mb-6 grid gap-6 xl:grid-cols-3" data-live-cards>
+            @foreach ($live as $card => $data)
+                @include('dashboard.live', ['card' => $card] + $data)
+            @endforeach
+        </div>
+        <script>
+            document.addEventListener('click', async (e) => {
+                const btn = e.target.closest('[data-live-refresh]');
+                if (!btn || btn.disabled) return;
+                const card = btn.closest('[data-live-card]');
+                btn.disabled = true;
+                btn.querySelector('svg')?.classList.add('animate-spin');
+                card.setAttribute('aria-busy', 'true');
+                const html = await fetch(btn.dataset.liveRefresh, {headers: {Accept: 'text/html', 'X-Requested-With': 'XMLHttpRequest'}}).then(r => r.ok ? r.text() : null).catch(() => null);
+                if (html) {
+                    card.outerHTML = html;
+                    return;
+                }
+                btn.disabled = false;
+                btn.querySelector('svg')?.classList.remove('animate-spin');
+                card.removeAttribute('aria-busy');
+                window.toast(__('تعذّر تحديث البطاقة، حاول مرة أخرى'), 'error');
+            });
+        </script>
+    @endif
+
     <div class="mb-6 grid gap-6 xl:grid-cols-3">
         {{-- اتجاه المبيعات: فلتر خاص (فترة/تجميع/مؤشر)، والمؤشر المختار سلسلة واحدة --}}
         @php

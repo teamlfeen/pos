@@ -1932,5 +1932,6 @@
     "استلام من خزانة أو نقطة قريبة": "Pick up from a nearby locker or point",
     "قائمة التجهيز": "Pick list",
     "البوليصة": "Waybill",
-    "الصورة كاملة بلا قص": "Whole image, no crop"
+    "الصورة كاملة بلا قص": "Whole image, no crop",
+    "تعذّر تحديث البطاقة، حاول مرة أخرى": "Could not refresh the card, please try again."
 }
