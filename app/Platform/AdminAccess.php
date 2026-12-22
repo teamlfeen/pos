@@ -32,6 +32,7 @@ class AdminAccess
             'complaints' => ['الشكاوى', 'شكاوى العملاء والتجار والزوار من البوابة العامة: الرد والإسناد والحالة'],
             'data_requests' => ['طلبات البيانات', 'طلبات الاطلاع على البيانات الشخصية أو حذفها'],
             'help_center' => ['مركز المساعدة', 'أقسام مركز المساعدة ومقالاته، وتقييمات التجار وكلمات البحث'],
+            'community' => ['مجتمع التجار', 'الإشراف على مجتمع التجار: الأقسام والمواضيع والبلاغات وإيقاف الأعضاء، والرد بشارة «فريق لفين»'],
         ],
         'المدفوعات' => [
             'store_payments' => ['مدفوعات المتاجر', 'اعتماد الدفع الإلكتروني للمتاجر، وحسابات التسوية، والتسويات، ولفين للمدفوعات'],
@@ -63,6 +64,7 @@ class AdminAccess
         'admin.support.' => 'support',
         'admin.data-requests.' => 'data_requests',
         'admin.help.' => 'help_center',
+        'admin.community.' => 'community',
         'admin.complaints.' => 'complaints',
         'admin.store-payments.' => 'store_payments',
         'admin.lfeen-points.' => 'lfeen_points',
@@ -90,7 +92,7 @@ class AdminAccess
         ]],
         ['خدمة العملاء', 'الرد على التجار ومتابعة تذاكرهم وطلباتهم', [
             ['موظف خدمة العملاء', 'يرد على التذاكر ويطّلع على ملفات المتاجر', ['support' => 'manage', 'stores' => 'view', 'data_requests' => 'view', 'services' => 'view']],
-            ['مشرف خدمة العملاء', 'يوزّع التذاكر ويعالج طلبات المتاجر والبيانات', ['support' => 'manage', 'complaints' => 'manage', 'help_center' => 'manage', 'stores' => 'manage', 'data_requests' => 'manage', 'services' => 'manage', 'messaging' => 'view', 'preview_links' => 'manage', 'team' => 'view']],
+            ['مشرف خدمة العملاء', 'يوزّع التذاكر ويعالج طلبات المتاجر والبيانات', ['support' => 'manage', 'complaints' => 'manage', 'help_center' => 'manage', 'community' => 'manage', 'stores' => 'manage', 'data_requests' => 'manage', 'services' => 'manage', 'messaging' => 'view', 'preview_links' => 'manage', 'team' => 'view']],
         ]],
         ['المبيعات والاشتراكات', 'جذب المتاجر والاشتراكات والمسوقين', [
             ['مسؤول مبيعات', 'يتابع المتاجر ويرسل روابط المعاينة', ['stores' => 'manage', 'preview_links' => 'manage', 'plans' => 'view', 'services' => 'manage', 'marketers' => 'view', 'support' => 'view']],

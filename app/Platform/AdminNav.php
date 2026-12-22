@@ -69,6 +69,7 @@ class AdminNav
                 ['admin.support.index', 'تذاكر الدعم', 'M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12zM9.5 9.5a2.5 2.5 0 114 2c-.9.5-1.5 1-1.5 2M12 16.5h.01', 'support'],
                 ['admin.complaints.index', 'الشكاوى', 'M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z', 'complaints'],
                 ['admin.help.index', 'مركز المساعدة', 'M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zM4 5v16M8 7h7M8 11h5', null],
+                ['admin.community.index', 'مجتمع التجار', 'M17 20h5v-2a3 3 0 00-5.4-1.8M9 20H2v-2a3 3 0 015.4-1.8M15 7a3 3 0 11-6 0 3 3 0 016 0zM7 20v-2a5 5 0 0110 0v2', 'community'],
                 ['admin.help.news.index', 'أخبار المنصة', 'M4 5h13v14H6a2 2 0 01-2-2zM17 9h3v8a2 2 0 01-2 2M8 9h5M8 13h5', null],
             ],
             'المدفوعات' => [
@@ -173,6 +174,7 @@ class AdminNav
             'data_requests' => DataRequest::where('status', 'new')->count(),
             'marketer_payouts' => MarketerPayout::where('status', 'pending')->count(),
             'service_orders' => \App\Models\ServiceOrder::where('status', 'new')->count(),
+            'community_reports' => \App\Models\CommunityReport::where('status', 'open')->count(),
             'support' => Conversation::where('channel', 'support')->where('status', 'open')->where('last_sender', 'merchant')->count(),
         ];
 
@@ -182,6 +184,7 @@ class AdminNav
             'data_requests' => $detail['data_requests'],
             'marketers' => $detail['marketer_payouts'],
             'support' => $detail['support'],
+            'community' => $detail['community_reports'],
             'services' => $detail['service_orders'],
             'detail' => $detail,
         ];

@@ -64,6 +64,7 @@ use App\Http\Controllers\GiftCardController;
 use App\Http\Controllers\GiftingController;
 use App\Http\Controllers\GymController;
 use App\Http\Controllers\GymPlanController;
+use App\Http\Controllers\CommunityController;
 use App\Http\Controllers\ComplaintController;
 use App\Http\Controllers\HelpCenterController;
 use App\Http\Controllers\HelpPanelController;
@@ -304,6 +305,27 @@ foreach (['' => 'complaints.', 'en/' => 'complaints.en.'] as $prefix => $as) {
         $en(Route::get('/t/{token}/files/{message}/{n}', 'file')->where(['token' => '[A-Za-z0-9]{48}', 'message' => '\d+', 'n' => '\d'])->name('file'));
     });
 }
+// مجتمع تجار لفين (TAS-3768): القراءة عامة باللغتين، والكتابة لمستخدم مسجل باسم ظاهر يختاره
+foreach (['' => 'community.', 'en/' => 'community.en.'] as $prefix => $as) {
+    Route::prefix($prefix.'community')->name($as)->controller(CommunityController::class)->group(function () use ($prefix) {
+        $en = fn ($r) => $prefix ? $r->defaults('locale', 'en') : $r;
+        $en(Route::get('/', 'home')->name('home'));
+        $en(Route::get('/new', 'create')->middleware('auth')->name('new'));
+        $en(Route::get('/c/{category}', 'category')->where('category', '[a-z0-9-]+')->name('category'));
+        $en(Route::get('/t/{topic}/{slug?}', 'show')->whereNumber('topic')->where('slug', '[^/]+')->name('topic'));
+    });
+}
+Route::get('/community/sitemap.xml', [CommunityController::class, 'sitemap'])->name('community.sitemap');
+Route::get('/community/images/{topic}/{n}', [CommunityController::class, 'image'])->whereNumber('topic')->where('n', '[0-3]')->name('community.image');
+Route::middleware('auth')->prefix('community')->name('community.')->controller(CommunityController::class)->group(function () {
+    Route::post('/topics', 'store')->middleware('throttle:10,10')->name('store');
+    Route::post('/t/{topic}/replies', 'reply')->whereNumber('topic')->middleware('throttle:10,1')->name('reply');
+    Route::post('/t/{topic}/follow', 'follow')->whereNumber('topic')->middleware('throttle:30,1')->name('follow');
+    Route::post('/t/{topic}/best', 'best')->whereNumber('topic')->middleware('throttle:30,1')->name('best');
+    Route::post('/like/{type}/{id}', 'like')->whereIn('type', ['topic', 'reply'])->whereNumber('id')->middleware('throttle:60,1')->name('like');
+    Route::post('/report', 'report')->middleware('throttle:10,10')->name('report');
+    Route::post('/profile', 'profile')->middleware('throttle:10,1')->name('profile');
+});
 Route::post('/help-feedback/{article}', [HelpCenterController::class, 'feedback'])->where('article', '[a-z0-9-]+')->middleware('throttle:20,1')->name('help.feedback');
 // سياسة الخصوصية والكوكيز وطلب حذف البيانات
 Route::get('/privacy', [PrivacyController::class, 'privacy'])->name('privacy');
@@ -492,6 +514,26 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::delete('/searches/{search}', 'dismissSearch')->name('searches.destroy');
         });
         // أخبار المنصة في صندوق دعم التجار (TAS-3767)
+        // مجتمع التجار (TAS-3768): الأقسام والإشراف على المواضيع والبلاغات والأعضاء
+        Route::controller(Admin\CommunityController::class)->prefix('community')->name('community.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/categories', 'storeCategory')->name('categories.store');
+            Route::put('/categories/{category:id}', 'updateCategory')->name('categories.update');
+            Route::delete('/categories/{category:id}', 'destroyCategory')->name('categories.destroy');
+            Route::get('/topics/{topic}', 'show')->whereNumber('topic')->name('topics.show');
+            Route::post('/topics/{topic}/pin', 'pin')->whereNumber('topic')->name('topics.pin');
+            Route::post('/topics/{topic}/close', 'close')->whereNumber('topic')->name('topics.close');
+            Route::put('/topics/{topic}/move', 'move')->whereNumber('topic')->name('topics.move');
+            Route::delete('/topics/{topic}', 'destroy')->whereNumber('topic')->name('topics.destroy');
+            Route::post('/topics/{topic}/replies', 'reply')->whereNumber('topic')->name('topics.reply');
+            Route::post('/topics/{topic}/best', 'best')->whereNumber('topic')->name('topics.best');
+            Route::post('/topics/{topic}/article', 'toArticle')->whereNumber('topic')->name('topics.article');
+            Route::delete('/replies/{reply}', 'destroyReply')->whereNumber('reply')->name('replies.destroy');
+            Route::post('/reports/{report}/dismiss', 'dismissReport')->whereNumber('report')->name('reports.dismiss');
+            Route::post('/reports/{report}/remove', 'removeReported')->whereNumber('report')->name('reports.remove');
+            Route::post('/members/{member}/ban', 'ban')->whereNumber('member')->name('members.ban');
+            Route::delete('/members/{member}/ban', 'unban')->whereNumber('member')->name('members.unban');
+        });
         Route::controller(Admin\PlatformNewsController::class)->prefix('help/news')->name('help.news.')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::post('/', 'store')->name('store');
@@ -1372,6 +1414,8 @@ Route::middleware('auth')->group(function () {
             'conversation' => ($cv = Conversation::find($n->data['ref_id'])) && $cv->establishment_id === $request->user()->establishment_id ? route('inbox.show', $cv) : route('inbox.index'),
             'support' => ($cv = Conversation::find($n->data['ref_id'])) && $cv->establishment_id === $request->user()->establishment_id ? route('support.show', $cv) : route('support.index'),
             'shipping' => route('shipping.index'),
+            // رد جديد على موضوع يتابعه في مجتمع التجار (TAS-3768)
+            'community_reply' => ($tp = \App\Models\CommunityTopic::find($n->data['ref_id'])) ? \App\Services\Community::topicUrl($tp) : route('community.home'),
             'store_payments' => ($st = OnlineStore::find($n->data['ref_id'])) && $st->establishment_id === $request->user()->establishment_id ? route('online-stores.payments', $st) : route('dashboard'),
             // طلب المنيو و«الطلب جاهز» (BUG-3557): نقطة البيع على صندوق فرع الطلب (المفتوح أولًا) ونافذة الطاولات والطلبات مفتوحة
             'table_request', 'restaurant_order' => PosController::restaurantUrl($request->user(), $n->data['ref_type'], (int) ($n->data['ref_id'] ?? 0)),

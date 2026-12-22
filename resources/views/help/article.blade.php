@@ -89,6 +89,11 @@
                 </form>
             </section>
 
+            <a href="{{ \App\Services\Community::url('home') }}" class="mt-4 flex items-center gap-3 rounded-2xl border border-dashed border-slate-300 p-4 text-sm hover:border-slate-900 print:hidden dark:border-slate-700 dark:hover:border-white" data-help-community>
+                <span class="min-w-0 flex-1"><span class="block font-bold">{{ __('لم تجد إجابة؟ اسأل المجتمع') }}</span><span class="block text-xs text-slate-500">{{ __('تجار مثلك وفريق لفين يجيبون عن الأسئلة في مجتمع التجار.') }}</span></span>
+                <span aria-hidden="true">{{ app()->getLocale() === 'en' ? '→' : '←' }}</span>
+            </a>
+
             @if ($related->isNotEmpty())
                 <section class="mt-12 print:hidden">
                     <h2 class="text-lg font-extrabold">{{ __('مقالات ذات صلة') }}</h2>

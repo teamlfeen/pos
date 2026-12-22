@@ -12,6 +12,7 @@
         'spark' => 'M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3zM18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8L18 15z',
         'chat' => 'M4 5h16v11H9l-5 4V5zM8 9.5h8M8 12.5h5',
         'book' => 'M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zM4 5v16M8 7h7M8 11h5',
+        'users' => 'M17 20h5v-2a3 3 0 00-5.4-1.8M9 20H2v-2a3 3 0 015.4-1.8M15 7a3 3 0 11-6 0 3 3 0 016 0zM7 20v-2a5 5 0 0110 0v2',
         'ticket' => 'M4 7a2 2 0 012-2h12a2 2 0 012 2v2a2 2 0 000 4v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2a2 2 0 000-4zM10 5v12',
     ];
     $svg = fn ($k, $c = 'size-5') => '<svg class="'.$c.'" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="'.$icons[$k].'"/></svg>';
@@ -49,6 +50,11 @@
             <span class="grid size-9 place-items-center rounded-xl bg-slate-100 dark:bg-slate-800">{!! $svg('book') !!}</span>
             <span class="text-sm font-bold">{{ __('مركز المساعدة') }}</span>
             <span class="text-xs leading-5 text-slate-500">{{ __('مقالات وأسئلة شائعة خطوة بخطوة') }}</span>
+        </a>
+        <a href="{{ \App\Services\Community::url('home') }}" target="_blank" rel="noopener" class="flex flex-col items-start gap-2 rounded-2xl border border-slate-200 p-3.5 transition hover:border-slate-900 dark:border-slate-800 dark:hover:border-white" data-help-community-link>
+            <span class="grid size-9 place-items-center rounded-xl bg-slate-100 dark:bg-slate-800">{!! $svg('users') !!}</span>
+            <span class="text-sm font-bold">{{ __('مجتمع التجار') }}</span>
+            <span class="text-xs leading-5 text-slate-500">{{ __('اسأل تجارًا مثلك وشارك تجربتك') }}</span>
         </a>
         @if ($box['canTicket'])
             <button type="button" class="flex flex-col items-start gap-2 rounded-2xl border border-slate-200 p-3.5 text-start transition hover:border-slate-900 dark:border-slate-800 dark:hover:border-white" data-box-go="ticket">

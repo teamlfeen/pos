@@ -41,16 +41,16 @@
                 <input id="hh-q" type="search" name="q" value="{{ $q }}" autocomplete="off" class="input !rounded-full !py-2 !ps-9 text-sm" placeholder="{{ __('ابحث عن سؤالك…') }}">
             </form>
         @endif
-        <nav class="ms-auto flex items-center gap-1" aria-label="{{ __('روابط') }}">
-            <a href="{{ $switch }}" hreflang="{{ $en ? 'ar' : 'en' }}" lang="{{ $en ? 'ar' : 'en' }}" class="rounded-full px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800" data-help-lang>{{ $en ? 'العربية' : 'English' }}</a>
+        <nav class="ms-auto flex shrink-0 items-center gap-0.5 sm:gap-1" aria-label="{{ __('روابط') }}">
+            <a href="{{ $switch }}" hreflang="{{ $en ? 'ar' : 'en' }}" lang="{{ $en ? 'ar' : 'en' }}" class="rounded-full px-2 py-1.5 text-sm text-slate-600 hover:bg-slate-100 sm:px-3 dark:text-slate-300 dark:hover:bg-slate-800" data-help-lang>{{ $en ? 'العربية' : 'English' }}</a>
             <button type="button" class="grid size-9 place-items-center rounded-full text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800" data-help-theme aria-label="{{ __('الوضع الداكن') }}">
                 <svg class="size-5 dark:hidden" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/></svg>
                 <svg class="hidden size-5 dark:block" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path stroke-linecap="round" d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
             </button>
             @auth
-                <a href="{{ route('dashboard') }}" class="btn btn-primary whitespace-nowrap !rounded-full !px-4 !py-1.5 text-sm">{{ __('لوحة التحكم') }}</a>
+                <a href="{{ route('dashboard') }}" class="btn btn-primary whitespace-nowrap !rounded-full !px-3 !py-1.5 text-sm sm:!px-4">{{ __('لوحة التحكم') }}</a>
             @else
-                <a href="{{ route('login') }}" class="btn btn-ghost whitespace-nowrap !rounded-full !px-4 !py-1.5 text-sm">{{ __('تسجيل الدخول') }}</a>
+                <a href="{{ route('login') }}" class="btn btn-ghost whitespace-nowrap !rounded-full !px-3 !py-1.5 text-sm sm:!px-4">{{ __('تسجيل الدخول') }}</a>
             @endauth
         </nav>
     </div>

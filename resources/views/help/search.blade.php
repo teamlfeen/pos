@@ -15,12 +15,27 @@
                     <div class="rounded-2xl border border-dashed border-slate-300 p-8 text-center dark:border-slate-700" data-help-empty>
                         <p class="font-bold">{{ __('لم نجد مقالة بهذه الكلمات.') }}</p>
                         <p class="mt-1 text-sm text-slate-500">{{ __('جرّب كلمة أخرى أو أقصر، أو تصفح الأقسام. وسجّلنا بحثك لنضيف شرحه.') }}</p>
-                        <a href="{{ $H::url('home') }}" class="btn btn-ghost mt-4">{{ __('تصفح الأقسام') }}</a>
+                        <div class="mt-4 flex flex-wrap justify-center gap-2">
+                            <a href="{{ $H::url('home') }}" class="btn btn-ghost">{{ __('تصفح الأقسام') }}</a>
+                        </div>
                     </div>
                 @else
                     @include('help._list', ['articles' => $results, 'showCategory' => true])
                 @endif
             </div>
+            @if ($results->count() < 3)
+                @php $CM = \App\Services\Community::class; @endphp
+                <div class="mt-6 flex flex-col items-start gap-3 rounded-2xl bg-slate-50 p-5 sm:flex-row sm:items-center dark:bg-slate-900" data-help-community>
+                    <div class="min-w-0 flex-1">
+                        <p class="font-bold">{{ __('لم تجد إجابة؟ اسأل المجتمع') }}</p>
+                        <p class="mt-0.5 text-sm text-slate-500">{{ __('اطرح سؤالك في مجتمع التجار، فيجيبك تجار آخرون أو فريق لفين.') }}</p>
+                    </div>
+                    <div class="flex shrink-0 flex-wrap gap-2">
+                        <a href="{{ $CM::url('home', ['q' => $q]) }}" class="btn btn-ghost !rounded-full">{{ __('ابحث في المجتمع') }}</a>
+                        <a href="{{ $CM::url('new', ['title' => $q]) }}" class="btn btn-primary !rounded-full">{{ __('اسأل المجتمع') }}</a>
+                    </div>
+                </div>
+            @endif
         @endif
     </div>
 </x-layouts.help>
