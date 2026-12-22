@@ -17,7 +17,7 @@
     @if ($co['trust'])
         <ul class="co-trust mt-4 grid gap-2 border-t border-slate-100 pt-4 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-300" data-trust>
             <li class="flex items-center gap-2">{!! $ic($I['lock'], 'h-4 w-4 text-emerald-600') !!}{{ __('دفع آمن ومشفّر، ولا يحفظ المتجر بيانات بطاقتك') }}</li>
-            <li class="flex items-center gap-2">{!! $ic($I['shield'], 'h-4 w-4 text-emerald-600') !!}{{ __('فاتورة ضريبية إلكترونية لكل طلب') }}</li>
+            <li class="flex items-center gap-2">{!! $ic($I['shield'], 'h-4 w-4 text-emerald-600') !!}{{-- غير المسجل في الضريبة يصدر «فاتورة» لا «فاتورة ضريبية» (BUG-4628) --}}{{ filled($store->establishment->vat_number) ? __('فاتورة ضريبية إلكترونية لكل طلب') : __('فاتورة إلكترونية لكل طلب') }}</li>
             @if ($policyOn)<li class="flex items-center gap-2">{!! $ic($I['return'], 'h-4 w-4 text-emerald-600') !!}<a class="underline" href="{{ \App\Support\StoreDomain::route('store.policies', $store->slug) }}" target="_blank">{{ __('سياسة الاستبدال والاسترجاع') }}</a></li>@endif
         </ul>
         @if ($payIcons)<div class="co-pay-logos mt-3 flex justify-center">@include('store.pay-icons', ['only' => $payIcons])</div>@endif

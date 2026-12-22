@@ -84,7 +84,7 @@
                 @endforeach
             </ul>
             <dl class="space-y-1.5 border-t border-slate-100 px-5 py-4 text-sm dark:border-slate-800">
-                <div class="flex justify-between"><dt class="text-slate-500">{{ __('المنتجات (شامل الضريبة)') }}</dt><dd class="tabular-nums">{{ $f($order->subtotal) }}</dd></div>
+                <div class="flex justify-between"><dt class="text-slate-500">{{ filled($store->establishment->vat_number) ? __('المنتجات (شامل الضريبة)') : __('المنتجات') }}</dt><dd class="tabular-nums">{{ $f($order->subtotal) }}</dd></div>
                 @if ($order->fulfilment === 'delivery')<div class="flex justify-between" data-shipping><dt class="text-slate-500">{{ $order->carrier_name ? __('الشحن — :carrier', ['carrier' => $order->carrier_name]) : __('التوصيل') }}</dt><dd class="tabular-nums">{{ $delivery > 0 ? $f($delivery) : __('مجاني') }}</dd></div>@endif
                 <div class="flex justify-between text-base font-bold"><dt>{{ __('الإجمالي') }}</dt><dd class="tabular-nums">{{ $f($order->total) }} {{ $cur }}</dd></div>
             </dl>

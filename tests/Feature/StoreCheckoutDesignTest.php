@@ -135,4 +135,16 @@ class StoreCheckoutDesignTest extends TestCase
         $this->assertStringContainsString('data-carrier="test"', $html);
         $this->assertStringContainsString('التوصيل خلال 2-3 أيام', $html);
     }
+
+    public function test_trust_line_and_cart_follow_the_vat_registration(): void
+    {
+        // BUG-4628 (بلاغ حسن 22/12): المتجر غير المسجل في الضريبة لا يعد بفاتورة ضريبية ولا يكتب «شامل الضريبة»
+        $this->assertStringContainsString(__('فاتورة ضريبية إلكترونية لكل طلب'), $this->get('/s/co-shop/checkout')->assertOk()->getContent());
+        $this->store->establishment->forceFill(['vat_number' => null])->save();
+        $html = $this->get('/s/co-shop/checkout')->assertOk()->getContent();
+        $this->assertStringNotContainsString(__('فاتورة ضريبية إلكترونية لكل طلب'), $html);
+        $this->assertStringContainsString(__('فاتورة إلكترونية لكل طلب'), $html);
+        $this->assertStringNotContainsString(__('شامل الضريبة'), $this->get('/s/co-shop/cart')->assertOk()->getContent());
+    }
 }
+

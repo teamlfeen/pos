@@ -13,7 +13,7 @@
             <p class="text-3xl font-extrabold leading-tight sm:text-5xl">{{ $name }}</p>
             @if ($sc['tagline'] !== '')<p class="max-w-2xl text-lg text-white/90 sm:text-xl">{{ $sc['tagline'] }}</p>@endif
             @if ($sc['from'])
-                <p class="text-sm text-white/80">{{ __('يبدأ السعر من') }} <span class="text-2xl font-bold tabular-nums text-white sm:text-3xl" data-veh-from>{{ $money($sc['from']) }}</span> <span class="whitespace-nowrap">{{ __('شامل الضريبة') }}</span></p>
+                <p class="text-sm text-white/80">{{ __('يبدأ السعر من') }} <span class="text-2xl font-bold tabular-nums text-white sm:text-3xl" data-veh-from>{{ $money($sc['from']) }}</span> <span class="whitespace-nowrap">@if (filled($store->establishment->vat_number)){{ __('شامل الضريبة') }}@endif</span></p>
             @endif
             <div class="mt-2 flex flex-wrap gap-2">
                 <a href="#veh-config" class="btn bg-white !text-slate-900 hover:bg-white/90">{{ __('اختر سيارتك') }}</a>

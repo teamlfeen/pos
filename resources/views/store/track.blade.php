@@ -259,7 +259,7 @@
                 </dl>
                 <div class="mt-4 flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2.5 text-sm dark:bg-slate-800/60"><span class="text-slate-500">{{ __('الدفع') }}</span><span data-pay-method>{{ ! $order->payment_method && $order->settledUpfront() ? __('مدفوع من الرصيد') : $order->paymentLabel() }}@if ($order->paid_online && $order->payment_method)@php $refunded = $payment ? (float) $payment->refunded_amount : 0; @endphp · @if ($refunded > 0)<span class="font-semibold" data-pay-state="refunded">{{ $refunded + 0.005 >= (float) $payment->amount ? __('مسترد') : __('مسترد جزئيًا') }}</span>@else<span class="font-semibold text-emerald-700 dark:text-emerald-400">{{ __('مدفوع') }}</span>@endif @endif</span></div>
                 @if ($order->invoice)
-                    <a href="{{ \App\Support\StoreDomain::route('invoices.public', $order->invoice->public_token) }}" class="btn btn-primary mt-4 w-full">{{ __('عرض الفاتورة الضريبية') }}</a>
+                    <a href="{{ \App\Support\StoreDomain::route('invoices.public', $order->invoice->public_token) }}" class="btn btn-primary mt-4 w-full">{{ \App\Support\InvoiceView::taxFree($order->invoice) ? __('عرض الفاتورة') : __('عرض الفاتورة الضريبية') }}</a>
                 @endif
             </section>
 

@@ -46,7 +46,7 @@
                 <div class="flex justify-between"><dt class="text-slate-500">{{ __('المنتجات') }} (<span id="tCount" class="tabular-nums">0</span>)</dt><dd id="tSub" class="tabular-nums">0.00</dd></div>
                 <div id="tSaveRow" class="hidden justify-between text-emerald-700 dark:text-emerald-400"><dt>{{ __('الخصم') }}</dt><dd id="tSave" class="tabular-nums"></dd></div>
                 <div class="flex justify-between text-slate-500"><dt>{{ __('التوصيل') }}</dt><dd>{{ __('يُحدد عند إتمام الطلب') }}</dd></div>
-                <div class="flex justify-between border-t border-slate-200 pt-3 text-lg font-bold dark:border-slate-800"><dt>{{ __('الإجمالي') }}</dt><dd><span id="tTotal" class="tabular-nums">0.00</span> <span class="text-xs font-normal text-slate-500">{{ $cur }} {{ __('شامل الضريبة') }}</span></dd></div>
+                <div class="flex justify-between border-t border-slate-200 pt-3 text-lg font-bold dark:border-slate-800"><dt>{{ __('الإجمالي') }}</dt><dd><span id="tTotal" class="tabular-nums">0.00</span> <span class="text-xs font-normal text-slate-500">{{ $cur }}@if (filled($store->establishment->vat_number)) {{ __('شامل الضريبة') }}@endif</span></dd></div>
                 <div id="tHint" class="hidden text-xs text-amber-700 dark:text-amber-400"></div>
             </dl>
             {{-- ودجت تابي للسلة تحت الإجمالي لكل المبالغ، ويتحدث مع كل تغيير في السلة (TAS-3071) --}}
