@@ -12,7 +12,7 @@ use RuntimeException;
  * واجهة سلة للتجار (docs.salla.dev): OAuth بـ Custom Mode على accounts.salla.sa، وكل طلب يحمل
  * Authorization: Bearer <access_token>. التوكن يعيش 14 يومًا، وrefresh token يُستخدم مرة واحدة فقط.
  */
-class SallaClient implements StoreProvider
+class SallaClient implements ProductSource, StoreProvider
 {
     public function configured(): bool
     {
@@ -138,6 +138,44 @@ class SallaClient implements StoreProvider
                 ];
             }, $o['items'] ?? []),
         ];
+    }
+
+    /**
+     * منتجات سلة (GET /products، 50 في الصفحة) بحقول قالب الاستيراد: السعر الحالي (المخفّض إن وُجد) والسعر قبل الخصم،
+     * والكمية أو «بلا إدارة مخزون» للكمية غير المحدودة، وروابط الصور، وأول تصنيف والباقي إضافية. المخفي في سلة يُستورد موقوفًا.
+     */
+    public function products(StoreIntegration $integration, int $page): array
+    {
+        $res = $this->api($integration->credentials)->get('/products', ['page' => $page, 'per_page' => 50])->throw()->json();
+        $amount = fn ($v) => is_array($v) ? (float) ($v['amount'] ?? 0) : (float) $v;
+        $num = fn (float $v) => $v > 0 ? rtrim(rtrim(number_format($v, 2, '.', ''), '0'), '.') : '';
+        $items = [];
+        foreach ($res['data'] ?? [] as $p) {
+            $regular = $amount($p['regular_price'] ?? ($p['price'] ?? 0));
+            $sale = $amount($p['sale_price'] ?? 0);
+            $price = $sale > 0 && ($regular <= 0 || $sale < $regular) ? $sale : ($amount($p['price'] ?? 0) ?: $regular);
+            $cats = collect($p['categories'] ?? [])->pluck('name')->filter()->values();
+            $images = collect($p['images'] ?? [])->pluck('url')->prepend($p['main_image'] ?? null)->filter(fn ($u) => is_string($u) && str_starts_with($u, 'https://'))->unique()->take(8);
+            $unlimited = (bool) ($p['unlimited_quantity'] ?? false);
+            $items[] = [
+                'name' => trim((string) ($p['name'] ?? '')),
+                'sku' => trim((string) ($p['sku'] ?? '')),
+                'barcode' => trim((string) ($p['gtin'] ?? ($p['mpn'] ?? ''))),
+                'price' => $num($price),
+                'compare_price' => $regular > $price ? $num($regular) : '',
+                'cost' => $num($amount($p['cost_price'] ?? 0)),
+                'quantity' => $unlimited ? '' : (string) max(0, (int) ($p['quantity'] ?? 0)),
+                'stock_managed' => $unlimited ? 'لا' : 'نعم',
+                'category' => (string) ($cats->first() ?? ''),
+                'extra_categories' => $cats->slice(1)->implode(' | '),
+                'images' => $images->implode(' | '),
+                'description' => trim(html_entity_decode(strip_tags(str_replace(['<br>', '<br/>', '<br />', '</p>'], "\n", (string) ($p['description'] ?? ''))))),
+                'weight' => ($w = (float) ($p['weight'] ?? 0)) > 0 ? $num(($p['weight_type'] ?? 'kg') === 'g' ? $w / 1000 : $w) : '',
+                'is_active' => ($p['status'] ?? 'sale') === 'hidden' ? 'لا' : 'نعم',
+            ];
+        }
+
+        return ['items' => $items, 'pages' => max(1, (int) ($res['pagination']['totalPages'] ?? 1))];
     }
 
     private function token(array $data): array

@@ -2400,6 +2400,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/{provider}', 'save')->whereIn('provider', ['zid', 'salla'])->name('save');
             Route::get('/{provider}/callback', 'callback')->whereIn('provider', ['zid', 'salla'])->name('callback');
             Route::post('/{provider}/sync', 'syncStock')->whereIn('provider', ['zid', 'salla'])->middleware('throttle:10,1')->name('sync');
+            Route::post('/{provider}/products', 'importProducts')->whereIn('provider', ['zid', 'salla'])->middleware(['throttle:5,1', 'can:stock'])->name('products');
             Route::post('/{provider}/disconnect', 'disconnect')->whereIn('provider', ['zid', 'salla'])->name('disconnect');
         });
         // الواجهة البرمجية العامة (TAS-3371): مفاتيح المنشأة وسجل الطلبات

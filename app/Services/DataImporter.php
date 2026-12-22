@@ -215,17 +215,24 @@ class DataImporter
     {
         self::fields($type);
         $sheet = Spreadsheet::read($file->getRealPath(), $file->getClientOriginalName());
+
+        return $this->fromRows($user, $type, $file->getClientOriginalName(), $sheet['headers'], $sheet['rows']);
+    }
+
+    /** استيراد من صفوف جاهزة (ملف، أو منتجات متجر خارجي مثل سلة، TAS-3771) بالمعاينة والتنفيذ نفسيهما */
+    public function fromRows(User $user, string $type, string $name, array $headers, array $rows, string $mode = 'create'): DataImport
+    {
         $estId = $user->establishment_id;
         $locations = $type === 'products' ? Location::whereIn('branch_id', $user->branchIds())->orderBy('branch_id')->orderBy('id')->get() : collect();
         $location = $locations->first()?->id;
-        $groups = $type === 'products' ? self::locationGroups($sheet['headers']) : [];
+        $groups = $type === 'products' ? self::locationGroups($headers) : [];
 
         return DataImport::create([
-            'establishment_id' => $estId, 'user_id' => $user->id, 'type' => $type,
+            'establishment_id' => $estId, 'user_id' => $user->id, 'type' => $type, 'mode' => $mode,
             'number' => 'IMP-'.str_pad((string) (DataImport::where('establishment_id', $estId)->count() + 1), 5, '0', STR_PAD_LEFT),
-            'file_name' => mb_substr($file->getClientOriginalName(), 0, 190),
-            'headers' => $sheet['headers'], 'rows' => $sheet['rows'], 'total_rows' => count($sheet['rows']),
-            'options' => ['mapping' => self::autoMap($type, $sheet['headers'], $estId, $sheet['rows']), 'location_id' => $location]
+            'file_name' => mb_substr($name, 0, 190),
+            'headers' => $headers, 'rows' => $rows, 'total_rows' => count($rows),
+            'options' => ['mapping' => self::autoMap($type, $headers, $estId, $rows), 'location_id' => $location]
                 + ($groups ? ['locations' => self::autoGroupLocations($groups, $locations)] : []),
         ]);
     }
@@ -546,7 +553,9 @@ class DataImporter
         $estId = $import->establishment_id;
         if ($import->type === 'products') {
             return [
-                'products' => Product::withTemplates()->where('establishment_id', $estId)->get(['id', 'public_id', 'sku', 'name', 'has_variants'])->keyBy(fn ($p) => mb_strtolower($p->sku)),
+                'products' => $all = Product::withTemplates()->where('establishment_id', $estId)->get(['id', 'public_id', 'sku', 'name', 'has_variants'])->keyBy(fn ($p) => mb_strtolower($p->sku)),
+                // المطابقة بالاسم حين لا رمز في الملف (TAS-3771، منتجات سلة بلا SKU): الاسم الفريد فقط، والمكرر لا يُخمَّن
+                'names' => $all->groupBy(fn ($p) => self::norm($p->name))->filter(fn ($g) => $g->count() === 1)->map->first(),
                 'barcodes' => DB::table('product_barcodes')->where('establishment_id', $estId)->pluck('product_id', 'barcode')
                     ->union(DB::table('product_units')->join('products', 'products.id', '=', 'product_units.product_id')->where('products.establishment_id', $estId)->whereNotNull('product_units.barcode')->pluck('product_units.product_id', 'product_units.barcode')),
                 'categories' => Category::where('establishment_id', $estId)->get(['id', 'public_id', 'name'])->keyBy(fn ($c) => mb_strtolower(trim($c->name))),
@@ -598,6 +607,10 @@ class DataImporter
                     break;
                 }
             }
+        }
+        $byName = false;
+        if (! $existing && $sku === '' && $name !== '' && ($existing = $ctx['names'][self::norm($name)] ?? null)) {
+            $byName = true;
         }
         $isUpdate = (bool) $existing;
         $base = ['label' => $name ?: ($existing->name ?? ''), 'key' => $sku ?: ($codes->first() ?? null), 'id' => $existing?->id];
@@ -782,6 +795,10 @@ class DataImporter
             }
         }
         $unique = array_merge($sku !== '' ? ['sku:'.mb_strtolower($sku)] : [], $codes->map(fn ($b) => 'bc:'.$b)->all());
+
+        if ($byName) {
+            $warn[] = 'طوبق بالاسم مع الصنف الموجود ('.$existing->sku.') لأن الصف بلا رمز.';
+        }
 
         return $base + ['action' => $msg ? 'error' : ($isUpdate ? 'update' : 'create'), 'messages' => $msg, 'warnings' => $warn, 'data' => $data, 'unique' => $unique];
     }
