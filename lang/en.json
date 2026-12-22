@@ -23482,5 +23482,10 @@
     "لوجستيك": "Logistiq",
     "برودنس": "Prudence",
     "آي دبليو إكسبريس": "IW Express",
-    "الشركة التي لا تخدم هذا المسار يُؤخذ سعرها من أول مسار رئيسي تخدمه، ويُكتب تحت سعرها.": "A carrier that does not serve this route takes its rate from the first main route it serves, shown under its price."
+    "الشركة التي لا تخدم هذا المسار يُؤخذ سعرها من أول مسار رئيسي تخدمه، ويُكتب تحت سعرها.": "A carrier that does not serve this route takes its rate from the first main route it serves, shown under its price.",
+    "Birth day": "Day",
+    "Birth month": "Month",
+    "Birth year": "Year",
+    "اختر يوم ميلادك وشهره وسنته، بتاريخ صحيح.": "Choose your birth day, month and year as a valid date.",
+    "أكمل التسجيل": "Complete sign-up"
 }
