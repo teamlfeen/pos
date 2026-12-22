@@ -97,7 +97,7 @@ class SaleService
             // بأساس سطر «الخصم» في الإجماليات (قبل الضريبة): السعر الشامل يُقسم على نسبة سطره
             $off = round(array_sum(array_map(fn ($l) => $l['promotion_id'] === $oc['promotion']->id
                 ? $l['promotion_discount'] / ($est->prices_include_vat && ! $l['tourist_free'] ? 1 + (float) $l['vat_rate'] / 100 : 1) : 0, $lines)), 2);
-            $extra['meta'] = array_merge($extra['meta'] ?? [], ['promo_code' => ['code' => $oc['promotion']->code, 'name' => $oc['promotion']->name, 'discount' => $off]]);
+            $extra['meta'] = array_merge($extra['meta'] ?? [], ['promo_code' => ['id' => $oc['promotion']->id, 'code' => $oc['promotion']->code, 'name' => $oc['promotion']->name, 'discount' => $off]]);
         }
         $free = array_filter(array_map(fn ($i) => $i['goal_reward_id'] ?? null, $data['items']));
         foreach ($free as $k => $id) {

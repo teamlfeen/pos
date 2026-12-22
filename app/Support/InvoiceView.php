@@ -195,6 +195,25 @@ class InvoiceView
     }
 
     /**
+     * سطر «منه كود الخصم» (TAS-3702): جزء من «الخصم» فلا يزيد عنه، ويساويه إن كان الكود هو الخصم الوحيد
+     * (المخزَّن مجموع قبل التقريب، و«الخصم» من السطور بعد تقريب كل سطر، فقد يختلفان بهللة).
+     *
+     * @return array{code: string, discount: float}|null
+     */
+    public static function promoCodeLine(Invoice $invoice, ?array $split): ?array
+    {
+        $pc = $invoice->meta['promo_code'] ?? null;
+        if (! $pc || ! $split) {
+            return null;
+        }
+        $isCode = fn ($i) => isset($pc['id']) ? (int) $i->promotion_id === (int) $pc['id'] : $i->promotion_name === ($pc['name'] ?? null);
+        $sole = $invoice->items->every(fn ($i) => (float) $i->discount < 0.005
+            || ($isCode($i) && abs((float) $i->discount - (float) $i->promotion_discount) < 0.005));
+
+        return ['code' => (string) $pc['code'], 'discount' => $sole ? $split['discount'] : min((float) $pc['discount'], $split['discount'])];
+    }
+
+    /**
      * دفعات الفاتورة لصفحتها (TAS-3017): لكل دفعة اسم طريقتها الفعلية وتفاصيلها. الآجل الذي سُدّد بعد الإصدار يظهر بطريقة سداده:
      * رابط الدفع بتفاصيل العملية (الروابط قبل TAS-3017)، أو سند قبض، والباقي آجل على العميل.
      *

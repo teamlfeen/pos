@@ -49,7 +49,7 @@
                         @if ($split)
                         <tr><td class="k" style="padding-top:9px">الإجمالي قبل الخصم <span class="en">Total before discount</span></td><td class="num" style="padding-top:9px">{!! V::sar(10) !!} {{ V::money($split['before']) }}</td></tr>
                         <tr><td class="k">الخصم <span class="en">Discount</span></td><td class="num">({{ V::money($split['discount']) }})</td></tr>
-                        @if ($pc = $invoice->meta['promo_code'] ?? null)<tr><td class="k">منه كود الخصم {{ $pc['code'] }} <span class="en">Incl. code {{ $pc['code'] }}</span></td><td class="num">({{ V::money($pc['discount']) }})</td></tr>@endif
+                        @if ($pc = V::promoCodeLine($invoice, $split))<tr><td class="k">منه كود الخصم {{ $pc['code'] }} <span class="en">Incl. code {{ $pc['code'] }}</span></td><td class="num">({{ V::money($pc['discount']) }})</td></tr>@endif
                         @endif
                         @unless ($taxFree)
                         <tr><td class="k" style="padding-top:{{ $split ? 0 : 9 }}px">{{ $split ? 'الإجمالي بعد الخصم قبل الضريبة' : 'الإجمالي قبل الضريبة' }} <span class="en">{{ $split ? 'Total after discount excl. VAT' : 'Total excl. VAT' }}</span></td><td class="num" style="padding-top:{{ $split ? 0 : 9 }}px">{!! V::sar(10) !!} {{ V::money($invoice->subtotal) }}</td></tr>

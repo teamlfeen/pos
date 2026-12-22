@@ -80,7 +80,7 @@ class InvoiceDiscountCodeTest extends TestCase
         $this->assertSame('خصم 10% على الفاتورة', $promo->summary());
         // سطر واحد للكود في الإيصال، بأساس سطر «الخصم» (قبل الضريبة)
         $net = $inv->establishment->prices_include_vat ? round(20 / (1 + (float) $inv->items->first()->vat_rate / 100), 2) : 20.0;
-        $this->assertSame(['code' => 'BILL10', 'name' => 'خصم الفاتورة', 'discount' => $net], $inv->meta['promo_code']);
+        $this->assertSame(['id' => $promo->id, 'code' => 'BILL10', 'name' => 'خصم الفاتورة', 'discount' => $net], $inv->meta['promo_code']);
         $this->actingAs($this->owner)->get(route('invoices.print', $inv))->assertOk()->assertSee('منه كود الخصم BILL10');
     }
 
@@ -99,6 +99,31 @@ class InvoiceDiscountCodeTest extends TestCase
         $this->code(['code' => 'HALF', 'type' => 'order_percent', 'value' => 50, 'max_discount' => 25]);
         $this->sale('HALF', [['product_id' => $this->a->id, 'quantity' => 1], ['product_id' => $this->b->id, 'quantity' => 1]])->assertCreated();
         $this->assertEquals([16.67, 8.33], $this->last()->items->pluck('promotion_discount')->map(fn ($v) => (float) $v)->all());
+    }
+
+    public function test_the_receipt_code_line_never_exceeds_the_discount_line(): void
+    {
+        // حالة المراجع (INV-MAIN-000017): 10% على 19 + 10 + 12، فالمجموع قبل التقريب 3.565 والسطور بعد التقريب 3.56
+        $this->owner->establishment->update(['prices_include_vat' => true]);
+        $c = Product::where('establishment_id', $this->owner->establishment_id)->where('type', 'stock')->whereKeyNot([$this->a->id, $this->b->id])->whereDoesntHave('units')->whereDoesntHave('branchPrices')
+            ->where('track_serials', false)->where('track_batches', false)->where('has_variants', false)->first();
+        $this->a->update(['price' => 19]);
+        $this->b->update(['price' => 10]);
+        $c->update(['price' => 12, 'no_discount' => false, 'min_price' => null]);
+        $this->code();
+        $this->sale('BILL10', [['product_id' => $this->a->id, 'quantity' => 1], ['product_id' => $this->b->id, 'quantity' => 1], ['product_id' => $c->id, 'quantity' => 1]])->assertCreated();
+        $inv = $this->last();
+        $split = \App\Support\InvoiceView::discountSplit($inv);
+        $line = \App\Support\InvoiceView::promoCodeLine($inv, $split);
+        $this->assertSame($split['discount'], $line['discount']); // الكود هو الخصم الوحيد: يساوي «الخصم»
+
+        // مع خصم يدوي على سطر آخر: جزء من «الخصم» لا يزيد عنه
+        $this->sale('BILL10', [['product_id' => $this->a->id, 'quantity' => 1, 'discount' => 1], ['product_id' => $this->b->id, 'quantity' => 1], ['product_id' => $c->id, 'quantity' => 1]])->assertCreated();
+        $inv = $this->last();
+        $split = \App\Support\InvoiceView::discountSplit($inv);
+        $line = \App\Support\InvoiceView::promoCodeLine($inv, $split);
+        $this->assertLessThan($split['discount'], $line['discount']);
+        $this->actingAs($this->owner)->get(route('invoices.print', $inv))->assertOk()->assertSee('منه كود الخصم BILL10');
     }
 
     public function test_items_with_their_own_offer_or_a_final_price_are_not_part_of_the_invoice_code(): void
