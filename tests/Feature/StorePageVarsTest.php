@@ -94,4 +94,15 @@ class StorePageVarsTest extends TestCase
         $this->get(route('online-stores.pages.edit', [$this->store, $page]))->assertOk()->assertSee('data-page-vars', false)
             ->assertSee('data-var-ar="{طرق_الدفع}"', false)->assertSee('data-var-en="{payment_methods}"', false);
     }
+
+    public function test_store_home_has_structured_data_for_the_store_and_its_search(): void
+    {
+        $html = $this->get('/s/vars-shop')->assertOk()->getContent();
+        preg_match('~<script type="application/ld\+json">(.+?)</script>~s', $html, $m);
+        $data = json_decode($m[1] ?? '', true);
+        $this->assertSame('OnlineStore', $data['@graph'][0]['@type']);
+        $this->assertSame('متجر المتغيرات', $data['@graph'][0]['name']);
+        $this->assertStringContainsString('?q={search_term_string}', $data['@graph'][1]['potentialAction']['target']);
+        $this->get('/s/vars-shop/products')->assertOk()->assertDontSee('"OnlineStore"', false);
+    }
 }

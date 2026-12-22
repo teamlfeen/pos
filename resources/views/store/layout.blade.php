@@ -50,6 +50,17 @@
         @if ($store->gym_portal)<meta property="og:description" content="{{ $gymText }}">@endif
         @if ($store->gym_portal && $gymImage)<meta property="og:image" content="{{ $gymImage }}"><meta name="twitter:card" content="summary_large_image">@elseif ($logo)<meta property="og:image" content="{{ $logo }}">@endif
     @endif
+    @if (request()->routeIs('store.show') && ! $embed)
+        {{-- بيانات منظمة للرئيسية (TAS-3771): المتجر وشعاره وحساباته، والبحث داخله لمحركات البحث --}}
+        @php $ft = $store->designed()['footer'] ?? []; @endphp
+        <script type="application/ld+json">{!! json_encode(['@'.'context' => 'https://schema.org', '@graph' => [
+            array_filter(['@type' => 'OnlineStore', '@id' => $home.'#store', 'name' => $store->title(), 'url' => $home, 'logo' => $logo ?: null, 'description' => $store->tagline ?: null,
+                'telephone' => ($ft['contact']['phone'] ?? null) ?: null, 'email' => ($ft['contact']['email'] ?? null) ?: null,
+                'sameAs' => array_values(array_filter((array) ($ft['social'] ?? []), fn ($v) => is_string($v) && str_starts_with($v, 'https://'))) ?: null]),
+            ['@type' => 'WebSite', 'name' => $store->title(), 'url' => $home, 'publisher' => ['@id' => $home.'#store'],
+                'potentialAction' => ['@type' => 'SearchAction', 'target' => \App\Support\StoreDomain::route('store.products', [$store->slug]).'?q={search_term_string}', 'query-input' => 'required name=search_term_string']],
+        ]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) !!}</script>
+    @endif
     @include('partials.tab-icon', ['est' => $est, 'branch' => $storeBranch])
     @include('partials.domain-verify-meta', ['est' => $est])
     @unless ($embed || \App\Services\StoreCustomers::sandbox($store))@include('store.tracking')@else<script>window.storeTrack = () => {};</script>@endunless
