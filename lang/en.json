@@ -22921,5 +22921,8 @@
     "الرسوم:": "Fees:",
     "ينقص: :list": "Missing: :list",
     "العنوان الوطني لفرع «:name»": "National address of “:name” branch",
-    "جوال فرع «:name» وواتسابه": "Mobile and WhatsApp of “:name” branch"
+    "جوال فرع «:name» وواتسابه": "Mobile and WhatsApp of “:name” branch",
+    " أو ": " or ",
+    "توصيل عبر :carriers، ورسومه تظهر عند إتمام الطلب": "Delivery via :carriers; fees are shown at checkout",
+    "التوصيل عبر :carriers، ورسومه ومدته تظهر عند إتمام الطلب.": "Delivery via :carriers; fees and timing are shown at checkout."
 }

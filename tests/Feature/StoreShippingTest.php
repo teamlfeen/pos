@@ -175,11 +175,27 @@ class StoreShippingTest extends TestCase
 
         // التوصيل بشركات الشحن وحدها بلا مندوب المتجر (TAS-3091): رسومه من الشركة عند إتمام الطلب، لا «توصيل مجاني»
         $this->enableShipping();
-        $this->carrier('test');
+        $c = $this->carrier('test');
+        $this->carrier('barq');
         $this->store->update(['own_delivery' => false]);
         auth()->logout();
-        $this->get($url)->assertOk()->assertDontSee('توصيل مجاني')->assertSee('توصيل بشركة شحن، ورسومه تظهر عند إتمام الطلب')
-            ->assertSee('التوصيل بشركة شحن، ورسومه ومدته تظهر عند إتمام الطلب.');
+        // يذكر الشركات المفعّلة بأسمائها، لا سطرًا عامًا (TAS-3771)
+        $this->get($url)->assertOk()->assertDontSee('توصيل مجاني')->assertSee('توصيل عبر شركة شحن تجريبية أو برق، ورسومه تظهر عند إتمام الطلب')
+            ->assertSee('التوصيل عبر شركة شحن تجريبية أو برق، ورسومه ومدته تظهر عند إتمام الطلب.')->assertDontSee('توصيل بشركة شحن');
+
+        // الربط السابق بحساب المتجر لدى مجمِّع لا يظهر باسمه: يبقى السطر العام
+        $this->store->shippingCarriers()->update(['is_active' => false]);
+        $this->carrier('torod', ['settings' => []]);
+        $this->get($url)->assertOk()->assertSee('توصيل بشركة شحن، ورسومه تظهر عند إتمام الطلب')->assertDontSee('توصيل عبر');
+    }
+
+    public function test_product_page_has_no_carrier_line_before_shipping_is_enabled(): void
+    {
+        // مستوردة من نظام سابق أو أُعدّت قبل تفعيل الشحن (TAS-3771): لا سطر شركة شحن ما دامت إضافة الشحن موقوفة
+        $this->carrier('test');
+        $this->store->update(['own_delivery' => false]);
+        $this->get(route('store.product', [$this->store->slug, $this->product->public_id]))->assertOk()
+            ->assertDontSee('توصيل عبر')->assertDontSee('توصيل بشركة شحن');
     }
 
     public function test_carrier_is_rejected_when_shipping_addon_is_off(): void

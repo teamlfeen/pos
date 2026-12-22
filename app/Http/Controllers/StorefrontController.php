@@ -361,6 +361,8 @@ class StorefrontController extends Controller
             // كما في إتمام الطلب (TAS-3091): الدفع عند الاستلام إن كان متاحًا، والتوصيل بشركات الشحن وحدها رسومه عند الإتمام
             'cod' => app(StorePayments::class)->cod($store),
             'ownDelivery' => $store->ownDelivery(),
+            // سطر التوصيل يذكر الشركات المفعّلة فعلًا بأسمائها، لا عبارة عامة (TAS-3771)
+            'carrierNames' => $store->carriers()->map->publicName()->unique()->reject(fn ($n) => $n === __('شركة شحن'))->values(),
             // خدمة تُنفَّذ عن بُعد (BUG-4387): كما في الإتمام، بلا استلام ولا توصيل ولا دفع عند الاستلام
             'remote' => OnlineOrderService::remote($model, $store),
             // المنتج الرقمي (TAS-3561): كيف يصل العميل بدل الشحن والاستلام، بالطرق التي تعمل فعلًا
