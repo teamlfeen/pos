@@ -249,7 +249,7 @@
                 <legend class="px-1 text-sm font-medium">{{ __($l) }}</legend>
                 <div class="grid grid-cols-3 gap-2">
                     <div><label class="text-xs text-slate-500" for="num-{{ $t }}-p">{{ __('البادئة') }}</label><input id="num-{{ $t }}-p" name="numbering[{{ $t }}][prefix]" class="input uppercase" dir="ltr" required maxlength="6" pattern="[A-Za-z0-9]{1,6}" aria-label="{{ __('بادئة :doc', ['doc' => __($l)]) }}"></div>
-                    <div><label class="text-xs text-slate-500" for="num-{{ $t }}-d">{{ __('الخانات') }}</label><select id="num-{{ $t }}-d" name="numbering[{{ $t }}][digits]" class="input" dir="ltr" aria-label="{{ __('خانات :doc', ['doc' => __($l)]) }}">@foreach (\App\Support\DocumentNumber::DIGITS as $d)<option value="{{ $d }}">{{ $d }}</option>@endforeach</select></div>
+                    <div><label class="text-xs text-slate-500" for="num-{{ $t }}-d">{{ __('الخانات') }}</label><select id="num-{{ $t }}-d" name="numbering[{{ $t }}][digits]" class="input" dir="ltr" required aria-label="{{ __('خانات :doc', ['doc' => __($l)]) }}">@foreach (\App\Support\DocumentNumber::DIGITS as $d)<option value="{{ $d }}">{{ $d }}</option>@endforeach</select></div>
                     <div><label class="text-xs text-slate-500" for="num-{{ $t }}-s">{{ __('ابدأ من') }}</label><input id="num-{{ $t }}-s" name="numbering[{{ $t }}][start]" type="number" class="input" dir="ltr" min="1" max="999999999" inputmode="numeric" placeholder="{{ $numbering[$t]['next'] }}" aria-label="{{ __('بداية :doc', ['doc' => __($l)]) }}"></div>
                 </div>
             </fieldset>
@@ -274,7 +274,7 @@
     </x-form-dialog>
 
     <x-form-dialog id="dlg-day" :label="__('اليوم التجاري')" :action="route('sales-policies.update', 'day')">
-        <div class="sm:col-span-2"><label class="label" for="day-start">{{ __('بداية اليوم التجاري') }}</label><select id="day-start" name="start" class="input" dir="ltr">@foreach (\App\Support\BusinessDay::HOURS as $h)<option value="{{ $h }}">{{ $h ? sprintf('%02d:00', $h) : __('منتصف الليل (00:00)') }}</option>@endforeach</select><p class="mt-1 text-xs text-slate-500">{{ __('مثال: إن بدأ اليوم 04:00 فالفاتورة الصادرة 02:30 فجرًا تُحسب على مبيعات أمس.') }}</p></div>
+        <div class="sm:col-span-2"><label class="label" for="day-start">{{ __('بداية اليوم التجاري') }}</label><select id="day-start" name="start" class="input" dir="ltr" required>@foreach (\App\Support\BusinessDay::HOURS as $h)<option value="{{ $h }}">{{ $h ? sprintf('%02d:00', $h) : __('منتصف الليل (00:00)') }}</option>@endforeach</select><p class="mt-1 text-xs text-slate-500">{{ __('مثال: إن بدأ اليوم 04:00 فالفاتورة الصادرة 02:30 فجرًا تُحسب على مبيعات أمس.') }}</p></div>
     </x-form-dialog>
 
     <x-form-dialog id="dlg-rounding" :label="__('التقريب')" :action="route('sales-policies.update', 'rounding')">
