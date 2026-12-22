@@ -230,6 +230,9 @@ Route::middleware('guest')->group(function () {
         Route::post('/', 'verify')->defaults('guard', 'web')->middleware('throttle:10,1,login-2fa')->name('.submit');
         Route::post('/resend', 'resend')->defaults('guard', 'web')->middleware('throttle:6,1,login-2fa-send')->name('.resend');
     });
+    // الدخول بمفتاح المرور (TAS-3783)
+    Route::post('/login/passkey/options', [\App\Http\Controllers\Auth\PasskeyController::class, 'loginOptions'])->middleware('throttle:20,1,passkey-options')->name('login.passkey.options');
+    Route::post('/login/passkey', [\App\Http\Controllers\Auth\PasskeyController::class, 'login'])->middleware('throttle:10,1,passkey-login')->name('login.passkey');
     Route::get('/forgot-password', [PasswordResetController::class, 'request'])->name('password.request');
     Route::post('/forgot-password', [PasswordResetController::class, 'email'])->middleware('throttle:5,1')->name('password.email');
     Route::get('/reset-password/{token}', [PasswordResetController::class, 'show'])->name('password.reset');
@@ -936,6 +939,13 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
         Route::post('/profile', [StoreAccountController::class, 'profile'])->middleware('throttle:10,1')->name('profile');
         // أجهزة الحساب (TAS-3761): إزالة جهاز، والخروج من كل الأجهزة الأخرى
         Route::post('/devices/others/end', [StoreAccountController::class, 'endOtherDevices'])->middleware('throttle:10,1')->name('devices.end-others');
+        // مفاتيح المرور (TAS-3783): الدخول بها من نافذة الدخول، وإدارتها من «بياناتي». مربوطة بنطاق المتجر ومنشأته
+        Route::post('/login/passkey/options', [\App\Http\Controllers\StorePasskeyController::class, 'loginOptions'])->middleware('throttle:20,1,store-passkey-options')->name('login.passkey.options');
+        Route::post('/login/passkey', [\App\Http\Controllers\StorePasskeyController::class, 'login'])->middleware('throttle:10,1,store-passkey-login')->name('login.passkey');
+        Route::post('/passkeys/options', [\App\Http\Controllers\StorePasskeyController::class, 'options'])->middleware('throttle:20,1,store-passkey-options')->name('passkeys.options');
+        Route::post('/passkeys', [\App\Http\Controllers\StorePasskeyController::class, 'store'])->middleware('throttle:10,1,store-passkey-register')->name('passkeys.store');
+        Route::put('/passkeys/{passkey}', [\App\Http\Controllers\StorePasskeyController::class, 'update'])->wherePublicId('passkey')->middleware('throttle:20,1')->name('passkeys.update');
+        Route::post('/passkeys/{passkey}/remove', [\App\Http\Controllers\StorePasskeyController::class, 'destroy'])->wherePublicId('passkey')->middleware('throttle:20,1')->name('passkeys.destroy');
         Route::post('/devices/{device}/end', [StoreAccountController::class, 'endDevice'])->where('device', '[A-Za-z0-9]{20}')->middleware('throttle:20,1')->name('devices.end');
         // تحويل نقاط الإحالة إلى رصيد شراء أو طلب سحب (TAS-2974)
         Route::post('/cashout', [StoreAccountController::class, 'cashout'])->middleware('throttle:10,1')->name('cashout');
@@ -1201,6 +1211,13 @@ Route::middleware('auth')->group(function () {
         Route::post('/{field}/resend', 'resend')->whereIn('field', ['email', 'phone'])->middleware('throttle:6,1,account-code')->name('.resend');
         Route::post('/{field}/confirm', 'confirm')->whereIn('field', ['email', 'phone'])->middleware('throttle:10,1,account-confirm')->name('.confirm');
         Route::post('/{field}/cancel', 'cancel')->whereIn('field', ['email', 'phone'])->name('.cancel');
+    });
+    // مفاتيح المرور (TAS-3783): الإضافة والتسمية، والحذف بكلمة المرور الحالية
+    Route::controller(\App\Http\Controllers\Auth\PasskeyController::class)->prefix('me/account/passkeys')->name('me.passkeys')->group(function () {
+        Route::post('/options', 'options')->middleware('throttle:20,1,passkey-options')->name('.options');
+        Route::post('/', 'store')->middleware('throttle:10,1,passkey-register')->name('.store');
+        Route::put('/{passkey}', 'update')->wherePublicId('passkey')->middleware('throttle:20,1')->name('.update');
+        Route::post('/{passkey}/remove', 'destroy')->wherePublicId('passkey')->middleware('throttle:10,1,account-pass')->name('.destroy');
     });
     // التحقق بخطوتين (TAS-3101)
     Route::controller(TwoFactorSettingsController::class)->prefix('me/account/two-factor')->name('me.two-factor')->group(function () {

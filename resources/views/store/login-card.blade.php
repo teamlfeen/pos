@@ -24,7 +24,18 @@
 <form id="stepPhone" @class(['mt-6 space-y-3', 'hidden' => $acct]) onsubmit="StoreLogin.send(event)">
     <div><label class="label" for="l-phone">{{ __('رقم الجوال') }}</label>@include('store.phone-input', ['id' => 'l-phone', 'class' => 'text-lg tracking-wide', 'required' => true])</div>
     <button class="btn btn-primary w-full !py-3 text-base" id="sendBtn">{{ __('إرسال رمز التحقق') }}</button>
+    @if ($store && ! \App\Services\StoreCustomers::sandbox($store))
+        {{-- مفتاح مرور سجّله العميل في هذا المتجر (TAS-3783): يظهر فقط إن دعم المتصفح مفاتيح المرور --}}
+        <div class="hidden space-y-3" data-passkey-only>
+            <div class="flex items-center gap-3 text-xs text-slate-400" aria-hidden="true"><span class="h-px flex-1 bg-slate-200 dark:bg-slate-700"></span>{{ __('أو') }}<span class="h-px flex-1 bg-slate-200 dark:bg-slate-700"></span></div>
+            <button type="button" class="btn btn-ghost w-full gap-2 border border-slate-300 !py-3 text-base dark:border-slate-700" id="passkeyBtn" onclick="StoreLogin.passkey()">
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 12a4 4 0 100-8 4 4 0 000 8zM3 20a6 6 0 019.5-4.9M17 11a3 3 0 110 6 3 3 0 010-6zM17 17v4M17 19h2"/></svg>
+                {{ __('الدخول بمفتاح المرور') }}
+            </button>
+        </div>
+    @endif
 </form>
+@if ($store && ! \App\Services\StoreCustomers::sandbox($store))@include('partials.passkey-js')@endif
 <form id="stepCode" class="mt-6 hidden space-y-3" onsubmit="StoreLogin.verify(event)">
     <p class="text-sm"><span id="sentLine">{{ __('أرسلنا رمزًا من 4 أرقام إلى') }}</span> <b dir="ltr" id="sentTo"></b> <button type="button" class="text-xs underline" onclick="StoreLogin.back()">{{ __('تغيير الرقم') }}</button></p>
     <div><label class="label" for="l-code">{{ __('رمز التحقق') }}</label><input id="l-code" class="input text-center text-2xl tracking-[0.6em]" required inputmode="numeric" pattern="[0-9]{4}" maxlength="4" dir="ltr" autocomplete="one-time-code"></div>
@@ -110,6 +121,15 @@ window.StoreLogin = (() => {
     }
     async function name(e) { e.preventDefault(); const data = await post('/name', {name: $('l-name').value, email: $('l-email').value}); if (data) done(data); }
     function back() { step('stepPhone'); $('l-phone').focus(); }
+    // مفتاح المرور (TAS-3783): بلا رمز تحقق، والإلغاء بصمت
+    async function passkey() {
+        $('err').classList.add('hidden'); $('passkeyBtn').disabled = true;
+        try {
+            const data = await Passkey.login(base + '/passkey/options', base + '/passkey');
+            if (data) { done(data); return; }
+        } catch (x) { $('err').textContent = x.message; $('err').classList.remove('hidden'); }
+        $('passkeyBtn').disabled = false;
+    }
     function open(to = '', checkout = false) {
         if (!dlg) { location.href = base + (checkout ? '?next=checkout' : ''); return; }
         next = to || ''; step(acct ? 'stepContinue' : phone ? 'stepCode' : 'stepPhone'); $('err').classList.add('hidden');
@@ -154,7 +174,7 @@ window.StoreLogin = (() => {
         dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
     }
     @endif
-    return {send, resend, verify, name, back, open, proceed, other, confirm};
+    return {send, resend, verify, name, back, open, proceed, other, confirm, passkey};
 })();
 </script>
 @endpush

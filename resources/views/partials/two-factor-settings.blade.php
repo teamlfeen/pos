@@ -5,7 +5,7 @@
 @php
     $tz = config('app.display_timezone');
     $labels = ['sms' => __('رمز على الجوال'), 'email' => __('رمز على البريد'), 'totp' => __('تطبيق المصادقة')];
-    $events = ['login' => __('دخول ناجح'), 'failed' => __('كلمة مرور خاطئة'), 'code_failed' => __('رمز تحقق خاطئ'), 'logout' => __('تسجيل خروج'), 'remember_rejected' => __('انتهى «تذكرني» على جهاز')];
+    $events = ['login' => __('دخول ناجح'), 'failed' => __('كلمة مرور خاطئة'), 'code_failed' => __('رمز تحقق خاطئ'), 'logout' => __('تسجيل خروج'), 'remember_rejected' => __('انتهى «تذكرني» على جهاز'), 'passkey_failed' => __('مفتاح مرور مرفوض')];
 @endphp
 @php $embedded ??= false; @endphp
 {{-- $embedded: داخل صف «التحقق بخطوتين» في صفحة «حسابي» (TAS-3761)، فالعنوان والحالة في الصف نفسه --}}
@@ -113,7 +113,7 @@
                 @forelse ($tf['history'] as $e)
                     <tr>
                         <td class="whitespace-nowrap py-1.5"><bdi>{{ \Illuminate\Support\Carbon::parse($e->created_at)->timezone($tz)->format('Y-m-d H:i') }}</bdi></td>
-                        <td class="whitespace-nowrap px-3 py-1.5">{{ $events[$e->event] ?? $e->event }}@if ($e->channel === 'api') · {{ __('التطبيق') }}@endif @if ($e->new_device)<span class="badge ms-1">{{ __('جهاز جديد') }}</span>@endif</td>
+                        <td class="whitespace-nowrap px-3 py-1.5">{{ $events[$e->event] ?? $e->event }}@if ($e->method === 'passkey' && $e->event === 'login') · {{ __('مفتاح المرور') }}@endif @if ($e->channel === 'api') · {{ __('التطبيق') }}@endif @if ($e->new_device)<span class="badge ms-1">{{ __('جهاز جديد') }}</span>@endif</td>
                         <td class="whitespace-nowrap px-3 py-1.5">{{ \App\Services\AccountSecurity::device((string) $e->user_agent) }}</td>
                         <td class="whitespace-nowrap px-3 py-1.5"><bdi dir="ltr">{{ $e->ip }}</bdi></td>
                     </tr>

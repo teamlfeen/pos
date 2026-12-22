@@ -22,6 +22,9 @@
         @php
             $acct = \App\Services\StoreCustomers::sandbox($store) ? null : \App\Services\CustomerAccounts::current();
             $devices = $acct ? \App\Services\CustomerDevices::list($acct) : [];
+            // مفاتيح المرور (TAS-3783): لهذا المتجر وحده
+            $passkeys = $acct ? \App\Security\Passkeys::list(\App\Security\Passkeys::CUSTOMERS, ['customer_account_id' => $acct->id, 'establishment_id' => $store->establishment_id, 'online_store_id' => $store->id]) : collect();
+            $pkPath = 'M9 12a4 4 0 100-8 4 4 0 000 8zM3 20a6 6 0 019.5-4.9M17 11a3 3 0 110 6 3 3 0 010-6zM17 17v4M17 19h2';
             $row = 'flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4';
             $ib = 'grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200';
             $sv = fn ($d) => '<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'.$d.'</svg>';
@@ -72,6 +75,36 @@
                             @endforeach
                         </ul>
                     </details>
+                    <details class="group" data-customer-passkeys>
+                        <summary class="{{ $row }} cursor-pointer list-none hover:bg-slate-50 dark:hover:bg-slate-800/40 [&::-webkit-details-marker]:hidden">
+                            <span class="{{ $ib }}">{!! $sv('<path d="'.$pkPath.'"/>') !!}</span>
+                            <span class="min-w-0 flex-1 basis-40"><span class="block font-semibold">{{ __('مفاتيح المرور') }}</span><span class="mt-0.5 block text-sm text-slate-500">{{ __('ادخل إلى هذا المتجر ببصمة الإصبع أو الوجه أو رمز قفل الجهاز بدل رمز التحقق.') }}</span></span>
+                            <span class="badge">{{ $passkeys->count() }}</span>
+                            <svg class="h-5 w-5 shrink-0 text-slate-400 transition group-open:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+                        </summary>
+                        <div class="border-t border-slate-100 px-5 dark:border-slate-800">
+                            <ul class="divide-y divide-slate-100 dark:divide-slate-800">
+                                @forelse ($passkeys as $k)
+                                    <li class="flex flex-wrap items-center gap-x-3 gap-y-2 py-3" data-customer-passkey="{{ $k->public_id }}">
+                                        <div class="min-w-0 flex-1 basis-40">
+                                            <div class="flex flex-wrap items-center gap-2 text-sm font-medium"><span class="break-all">{{ $k->name }}</span>@if ($k->flagged_at)<span class="badge">{{ __('موقوف') }}</span>@endif</div>
+                                            <div class="text-xs text-slate-500">{{ __('أُضيف :date', ['date' => \Illuminate\Support\Carbon::parse($k->created_at)->timezone(config('app.display_timezone'))->format('Y-m-d')]) }} · {{ $k->last_used_at ? __('آخر استخدام :at', ['at' => \Illuminate\Support\Carbon::parse($k->last_used_at)->diffForHumans()]) : __('لم يُستخدم بعد') }}</div>
+                                        </div>
+                                        <div class="flex gap-1">
+                                            <button type="button" class="btn btn-ghost !px-2 !py-1 text-xs" onclick="StorePasskeys.rename(@js(\App\Support\StoreDomain::route('store.passkeys.update', [$store->slug, $k->public_id])), @js($k->name))">{{ __('تسمية') }}</button>
+                                            <form method="post" action="{{ \App\Support\StoreDomain::route('store.passkeys.destroy', [$store->slug, $k->public_id]) }}" onsubmit="return confirm(@js(__('حذف مفتاح المرور؟ لن يُقبل للدخول بعد الآن.')))">@csrf
+                                                <button class="btn btn-ghost !px-2 !py-1 text-xs text-rose-600">{{ __('حذف') }}</button></form>
+                                        </div>
+                                    </li>
+                                @empty
+                                    <li class="py-3 text-sm text-slate-500">{{ __('لا مفاتيح مرور بعد. أضف مفتاحًا لهذا الجهاز لتدخل به بلا رمز تحقق.') }}</li>
+                                @endforelse
+                            </ul>
+                            <div class="hidden pb-4 pt-1" data-passkey-only>
+                                <button type="button" class="{{ $btn }}" onclick="StorePasskeys.add()" data-customer-passkey-add>+ {{ __('إضافة مفتاح مرور لهذا الجهاز') }}</button>
+                            </div>
+                        </div>
+                    </details>
                     <div class="{{ $row }}" data-customer-logout-all>
                         <span class="{{ $ib }}">{!! $sv('<path d="M15 4h3a2 2 0 012 2v12a2 2 0 01-2 2h-3M10 17l5-5-5-5M15 12H3"/>') !!}</span>
                         <span class="min-w-0 flex-1 basis-40"><span class="block font-semibold">{{ __('تسجيل الخروج من جميع الأجهزة') }}</span><span class="mt-0.5 block text-sm text-slate-500">{{ __('يُسجَّل خروجك من كل أجهزتك الأخرى، ويبقى هذا الجهاز.') }}</span></span>
@@ -118,6 +151,48 @@
             <div class="flex justify-end gap-2 sm:col-span-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('إلغاء') }}</button><button class="btn btn-primary">{{ __('حفظ البيانات') }}</button></div>
         </form>
         </dialog>
+        @if ($acct)
+            {{-- اسم مفتاح المرور: عند الإضافة (ثم يطلب الجهاز البصمة) وعند التسمية --}}
+            <dialog id="passkeyDlg" aria-labelledby="passkeyDlgTitle" class="m-auto w-[min(28rem,calc(100%-1.5rem))] overflow-hidden rounded-2xl bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-black/50 dark:bg-slate-900 dark:text-slate-100">
+                <div class="flex items-center justify-between border-b border-slate-100 px-5 py-3 dark:border-slate-800"><h2 id="passkeyDlgTitle" class="font-bold" data-add="{{ __('إضافة مفتاح مرور') }}" data-edit="{{ __('تسمية مفتاح المرور') }}"></h2>
+                    <button type="button" class="icon-btn" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
+                <form method="post" class="space-y-4 p-5">@csrf
+                    <input type="hidden" name="_method" value="PUT" disabled>
+                    <div><label class="label" for="pk-name">{{ __('اسم المفتاح') }}</label><input id="pk-name" name="name" class="input" required maxlength="{{ \App\Security\Passkeys::NAME_MAX }}" data-default="{{ \App\Security\Passkeys::defaultName(request()) }}">
+                        <p class="mt-1 text-xs text-slate-500" data-add-hint>{{ __('بعد «متابعة» يطلب جهازك بصمة الإصبع أو الوجه أو رمز القفل.') }}</p></div>
+                    <p class="hidden rounded-lg bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300" role="alert" data-pk-error></p>
+                    <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('إلغاء') }}</button><button class="btn btn-primary" data-add="{{ __('متابعة') }}" data-edit="{{ __('حفظ') }}"></button></div>
+                </form>
+            </dialog>
+            @include('partials.passkey-js')
+            <script>
+            window.StorePasskeys = (() => {
+                const dlg = document.getElementById('passkeyDlg'), form = dlg.querySelector('form'), err = dlg.querySelector('[data-pk-error]');
+                let mode = 'add';
+                function show(m, value) {
+                    mode = m; err.classList.add('hidden');
+                    dlg.querySelectorAll('[data-add]').forEach(el => { el.textContent = el.dataset[m]; });
+                    dlg.querySelector('[data-add-hint]').classList.toggle('hidden', m !== 'add');
+                    form.elements._method.disabled = m !== 'edit';
+                    form.elements.name.value = value; dlg.showModal(); form.elements.name.focus();
+                }
+                form.addEventListener('submit', async (e) => {
+                    if (mode === 'edit') return; // التسمية: إرسال عادي إلى رابط المفتاح
+                    e.preventDefault();
+                    const btn = form.querySelector('button:not([type=button])'); btn.disabled = true; err.classList.add('hidden');
+                    try {
+                        const r = await Passkey.register(@js(route('store.passkeys.options', $store->slug, false)), @js(route('store.passkeys.store', $store->slug, false)), form.elements.name.value);
+                        if (r && r.ok) { location.hash = 'profile'; location.reload(); return; }
+                    } catch (x) { err.textContent = x.message; err.classList.remove('hidden'); }
+                    btn.disabled = false;
+                });
+                return {
+                    add: () => { form.removeAttribute('action'); show('add', form.elements.name.dataset.default); },
+                    rename: (url, name) => { form.action = url; show('edit', name); },
+                };
+            })();
+            </script>
+        @endif
         <script>document.querySelector('#profileDlg[data-open]')?.showModal();</script>
     </section>
 

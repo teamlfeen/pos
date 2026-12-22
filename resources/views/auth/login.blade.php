@@ -41,6 +41,28 @@
             <button data-only-via="phone" @class(['btn btn-primary w-full py-3 text-base', 'hidden' => $loginVia !== 'phone'])>{{ __('إرسال رمز الدخول') }}</button>
         </div>
     </form>
+    {{-- الدخول بمفتاح المرور (TAS-3783): بلا كلمة مرور وبلا رمز تحقق، ويظهر فقط إن دعم المتصفح مفاتيح المرور --}}
+    <div class="hidden" data-passkey-only>
+        <div class="my-5 flex items-center gap-3 text-xs text-slate-400" aria-hidden="true"><span class="h-px flex-1 bg-slate-200 dark:bg-slate-800"></span>{{ __('أو') }}<span class="h-px flex-1 bg-slate-200 dark:bg-slate-800"></span></div>
+        <button type="button" class="btn btn-ghost w-full gap-2 border border-slate-300 py-3 text-base dark:border-slate-700" data-passkey-login>
+            <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M3 20a6 6 0 0 1 9.5-4.9M17 11a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM17 17v4M17 19h2"/></svg>
+            {{ __('الدخول بمفتاح المرور') }}
+        </button>
+    </div>
+    @include('partials.passkey-js')
+    <script>
+        document.querySelector('[data-passkey-login]')?.addEventListener('click', async (e) => {
+            const b = e.currentTarget;
+            b.disabled = true;
+            try {
+                const r = await Passkey.login(@js(route('login.passkey.options', [], false)), @js(route('login.passkey', [], false)), {remember: !!document.querySelector('input[name=remember]')?.checked});
+                if (r && r.redirect) { location.href = r.redirect; return; }
+            } catch (err) {
+                window.toast ? window.toast(err.message, 'error') : alert(err.message);
+            }
+            b.disabled = false;
+        });
+    </script>
     {{-- على نطاق متجر خاص لا تسجيل متاجر جديدة (TAS-2727) --}}
     @if (config('platform.signup_enabled') && ! \App\Support\StoreDomain::current())
         <div class="mt-8 rounded-2xl border border-slate-200 p-4 text-center text-sm dark:border-slate-800">

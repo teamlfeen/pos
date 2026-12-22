@@ -15,6 +15,7 @@ class AccountChange extends Model
         'sessions' => 'الخروج من الأجهزة الأخرى', 'password_link' => 'رابط تعيين كلمة المرور', 'verification' => 'رابط توثيق البريد',
         'email_verified' => 'توثيق البريد', 'app_session' => 'إنهاء جلسة التطبيق', 'session' => 'إزالة جهاز',
         'two_factor' => 'التحقق بخطوتين', 'recovery_codes' => 'رموز الاسترداد',
+        'passkey' => 'مفتاح مرور جديد', 'passkey_renamed' => 'تسمية مفتاح مرور', 'passkey_removed' => 'حذف مفتاح مرور',
     ];
 
     protected $guarded = ['id'];

@@ -1933,5 +1933,9 @@
     "قائمة التجهيز": "Pick list",
     "البوليصة": "Waybill",
     "الصورة كاملة بلا قص": "Whole image, no crop",
-    "تعذّر تحديث البطاقة، حاول مرة أخرى": "Could not refresh the card, please try again."
+    "تعذّر تحديث البطاقة، حاول مرة أخرى": "Could not refresh the card, please try again.",
+    "تعذّر التحقق من مفتاح المرور.": "The passkey could not be verified.",
+    "مفتاح المرور لهذا الجهاز مضاف من قبل.": "A passkey for this device is already added.",
+    "لا يدعم هذا النطاق مفاتيح المرور.": "This domain does not support passkeys.",
+    "تعذّر استعمال مفتاح المرور على هذا الجهاز.": "The passkey could not be used on this device."
 }

@@ -27,6 +27,7 @@ class AccountController extends Controller
             'sessions' => AccountSecurity::sessions($u, $request->session()->getId()),
             'apps' => ApiSessions::list($u),
             'legacyApps' => ApiSessions::legacyCount($u),
+            'passkeys' => \App\Security\Passkeys::list(\App\Security\Passkeys::USERS, ['user_id' => $u->id]), // TAS-3783
             'log' => AccountChange::query()->where('user_id', $u->id)->latest('id')->limit(15)->get(),
         ] + \App\Http\Controllers\Auth\TwoFactorSettingsController::data($u, $request));
     }

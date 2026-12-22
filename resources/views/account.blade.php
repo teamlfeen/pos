@@ -12,7 +12,9 @@
         'logout' => 'M15 4h3a2 2 0 012 2v12a2 2 0 01-2 2h-3M10 17l5-5-5-5M15 12H3',
         'lang' => 'M4 5h8M8 3v2m2 0c-.6 3.6-2.8 6.6-6 8.5M6.5 9c1 1.8 2.6 3.3 4.5 4.3M12.5 21l4-9 4 9m-6.8-3h5.6',
         'moon' => 'M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z',
+        'passkey' => 'M9 12a4 4 0 100-8 4 4 0 000 8zM3 20a6 6 0 019.5-4.9M17 11a3 3 0 110 6 3 3 0 010-6zM17 17v4M17 19h2',
     ];
+    $pkOpen = old('_fd') && str_starts_with((string) old('_fd'), 'dlg-passkey');
     $tfLabels = ['sms' => __('رمز على الجوال'), 'email' => __('رمز على البريد'), 'totp' => __('تطبيق المصادقة')];
     $deviceCount = count($sessions) + $apps->count() + $legacyApps;
     $tfOpen = session('recovery_codes') || $tf['setup'] || $errors->has('totp_code') || $errors->has('method');
@@ -102,6 +104,34 @@
                             'method' => 'me.two-factor', 'totp' => 'me.two-factor.totp', 'confirm' => 'me.two-factor.totp.confirm',
                             'cancel' => 'me.two-factor.totp.cancel', 'recovery' => 'me.two-factor.recovery', 'devices' => 'me.two-factor.devices',
                         ]])
+                    </div>
+                </details>
+                {{-- مفاتيح المرور (TAS-3783): الدخول ببصمة الإصبع أو الوجه أو رمز قفل الجهاز بلا كلمة مرور ولا رمز تحقق --}}
+                <details class="group" @if ($pkOpen) open @endif data-account-passkeys>
+                    <x-setting-row tag="summary" :icon="$ico['passkey']" :title="__('مفاتيح المرور')" :desc="__('ادخل ببصمة الإصبع أو الوجه أو رمز قفل الجهاز بدل كلمة المرور ورمز التحقق.')">
+                        <span class="badge" data-passkey-count>{{ $passkeys->count() }}</span>
+                    </x-setting-row>
+                    <div class="border-t border-slate-100 px-5 py-2 dark:border-slate-800">
+                        <ul class="divide-y divide-slate-100 dark:divide-slate-800">
+                            @forelse ($passkeys as $k)
+                                <li class="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5" data-passkey="{{ $k->public_id }}">
+                                    <svg class="size-5 shrink-0 text-slate-400" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ $ico['passkey'] }}"/></svg>
+                                    <div class="min-w-0 flex-1 basis-40">
+                                        <div class="flex flex-wrap items-center gap-2 text-sm font-medium"><span class="break-all">{{ $k->name }}</span>@if ($k->flagged_at)<span class="badge badge-warn" data-passkey-flagged>{{ __('موقوف') }}</span>@endif</div>
+                                        <div class="text-xs text-slate-500">{{ __('أُضيف :date', ['date' => $when(\Illuminate\Support\Carbon::parse($k->created_at))]) }} · {{ $k->last_used_at ? __('آخر استخدام :at', ['at' => \Illuminate\Support\Carbon::parse($k->last_used_at)->diffForHumans()]) : __('لم يُستخدم بعد') }}</div>
+                                    </div>
+                                    <div class="flex gap-1 max-sm:ms-8">
+                                        <button type="button" class="btn btn-ghost px-2 py-1 text-xs" onclick="openForm('dlg-passkey-name', {name: @js($k->name)}, @js(route('me.passkeys.update', $k->public_id)))" data-passkey-rename>{{ __('تسمية') }}</button>
+                                        <button type="button" class="btn btn-ghost px-2 py-1 text-xs text-rose-600" onclick="openForm('dlg-passkey-remove', null, @js(route('me.passkeys.destroy', $k->public_id)), 'POST')" data-passkey-remove>{{ __('حذف') }}</button>
+                                    </div>
+                                </li>
+                            @empty
+                                <li class="py-2.5 text-sm text-slate-500" data-passkey-empty>{{ __('لا مفاتيح مرور بعد. أضف مفتاحًا لهذا الجهاز لتدخل به بلا كلمة مرور.') }}</li>
+                            @endforelse
+                        </ul>
+                        <div class="hidden py-3" data-passkey-only>
+                            <button type="button" class="btn btn-ghost border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700" onclick="openForm('dlg-passkey-add')" data-passkey-add>+ {{ __('إضافة مفتاح مرور لهذا الجهاز') }}</button>
+                        </div>
                     </div>
                 </details>
                 <details class="group" data-account-sessions>
@@ -231,4 +261,29 @@
     <x-form-dialog id="dlg-sessions" :label="__('الأجهزة')" :title="__('الخروج من الأجهزة الأخرى')" :action="route('me.account.logout-others')" :submit="__('تسجيل الخروج')" :hint="__('يُسجَّل خروجك من كل المتصفحات الأخرى ومن تطبيق الموظف، ويبقى هذا الجهاز.')">
         <div class="sm:col-span-2"><label class="label">{{ __('كلمة المرور الحالية') }}</label><input type="password" name="current_password" required class="input" dir="ltr" autocomplete="current-password"></div>
     </x-form-dialog>
+    {{-- مفاتيح المرور (TAS-3783) --}}
+    <x-form-dialog id="dlg-passkey-add" :label="__('مفتاح المرور')" :title="__('إضافة مفتاح مرور')" :action="route('me.passkeys.store')" :submit="__('متابعة')" :hint="__('بعد «متابعة» يطلب جهازك بصمة الإصبع أو الوجه أو رمز القفل.')">
+        <div class="sm:col-span-2"><label class="label" for="pk-name">{{ __('اسم المفتاح') }}</label><input id="pk-name" name="name" maxlength="{{ \App\Security\Passkeys::NAME_MAX }}" class="input" value="{{ \App\Security\Passkeys::defaultName(request()) }}"><p class="mt-1 text-xs text-slate-500">{{ __('اسم يميّز الجهاز في القائمة، مثل «جوالي».') }}</p></div>
+    </x-form-dialog>
+    <x-form-dialog id="dlg-passkey-name" :label="__('مفتاح المرور')" :title="__('تسمية مفتاح المرور')" :action="route('me.account')">
+        <div class="sm:col-span-2"><label class="label" for="pk-rename">{{ __('اسم المفتاح') }}</label><input id="pk-rename" name="name" required maxlength="{{ \App\Security\Passkeys::NAME_MAX }}" class="input"></div>
+    </x-form-dialog>
+    <x-form-dialog id="dlg-passkey-remove" :label="__('مفتاح المرور')" :title="__('حذف مفتاح المرور')" :action="route('me.account')" :submit="__('حذف')" :hint="__('لن يُقبل هذا المفتاح للدخول بعد الحذف. اكتب كلمة المرور للتأكيد.')">
+        <div class="sm:col-span-2"><label class="label" for="pk-pass">{{ __('كلمة المرور الحالية') }}</label><input id="pk-pass" type="password" name="current_password" required class="input" dir="ltr" autocomplete="current-password"></div>
+    </x-form-dialog>
+    @include('partials.passkey-js')
+    <script>
+        document.querySelector('#dlg-passkey-add form')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const f = e.currentTarget, btn = f.querySelector('button:not([type=button])');
+            btn.disabled = true;
+            try {
+                const r = await Passkey.register(@js(route('me.passkeys.options')), @js(route('me.passkeys.store')), f.elements.name.value);
+                if (r && r.redirect) { location.href = r.redirect; return; }
+            } catch (err) {
+                window.toast(err.message, 'error');
+            }
+            btn.disabled = false;
+        });
+    </script>
 </x-layouts.app>
