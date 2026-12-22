@@ -127,4 +127,8 @@
             if (url) window.peek.open(url);
         });
     </script>
+    {{-- ?edit=<فرع> يفتح نافذة تعديله مباشرة (روابط «جاهزية المتجر»، TAS-3771) --}}
+    @if ($isOwner && filled(request('edit')) && ($editB = $branches->firstWhere('public_id', (string) request('edit'))))
+        <script>document.addEventListener('DOMContentLoaded', () => openForm('dlg-branch', {{ Illuminate\Support\Js::from($editB->formValues()) }}, @json(route('manage.update', ['branch', $editB->id]))));</script>
+    @endif
 </x-layouts.app>

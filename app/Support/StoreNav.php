@@ -141,6 +141,32 @@ class StoreNav
      *
      * @return list<array{key:string,label:string,hint:string,done:bool,required:bool,url:string}>
      */
+    /**
+     * بيانات المنشأة والفرع الناقصة في قائمة واحدة (TAS-3771): العنوان الوطني للفرع (لشركات الشحن والفاتورة)، وجواله وواتسابه،
+     * والسجل التجاري أو وثيقة العمل الحر للدفع بحساب المنصة. التلميح يذكر الناقص بعينه، والرابط يفتح نافذة الفرع نفسه
+     */
+    private static function dataGaps(OnlineStore $s, bool $platformPay, \Closure $item): array
+    {
+        $b = $s->branch;
+        if (! $b) {
+            return [];
+        }
+        $edit = route('branches.index', ['edit' => $b->public_id]);
+        $addr = $b->sellerAddress();
+        $labels = ['city' => __('المدينة'), 'district' => __('الحي'), 'street' => __('الشارع'), 'building_number' => __('رقم المبنى'), 'postal_code' => __('الرمز البريدي')];
+        $noAddr = array_values(array_intersect_key($labels, array_filter($labels, fn ($l, $k) => blank($addr[$k] ?? null), ARRAY_FILTER_USE_BOTH)));
+        $noContact = array_values(array_filter([blank($b->phone) ? __('الجوال') : null, blank($b->whatsapp) ? __('واتساب') : null]));
+        $legal = collect(StoreApproval::missing($s))->first(fn ($m) => $m[1] === route('structure'));
+        $missing = fn (array $l) => __('ينقص: :list', ['list' => implode(__('، '), $l)]);
+
+        return array_values(array_filter([
+            // الشحن يحتاج عنوان المرسل كاملًا، فهو أساسي مع التوصيل
+            $item('branch_address', __('العنوان الوطني لفرع «:name»', ['name' => $b->name]), $noAddr ? $missing($noAddr) : '', $noAddr === [], (bool) $s->delivery, $edit),
+            $item('branch_contact', __('جوال فرع «:name» وواتسابه', ['name' => $b->name]), $noContact ? $missing($noContact) : '', $noContact === [], false, $edit),
+            $platformPay ? $item('legal', __('السجل التجاري أو وثيقة العمل الحر'), $legal[0] ?? '', $legal === null, true, route('structure')) : null,
+        ]));
+    }
+
     public static function readiness(OnlineStore $s): array
     {
         $est = $s->establishment;
@@ -153,6 +179,7 @@ class StoreNav
             $item('fulfil', 'طريقة استلام أو توصيل', 'استلام من الفرع، أو توصيل بمناطقه أو بشركة شحن', $s->pickup || $s->delivery, true, route('shipping.zones', ['store' => $s->public_id])),
             // واتساب المتجر أو هاتفه في التذييل يكفي (TAS-3778)، والرابط يفتح نافذة المتجر على حقل الجوال مباشرة
             $item('contact', 'رقم تواصل للعملاء', 'يظهر في المتجر وفي رسائل الطلب', filled($s->phone) || filled(array_filter(array_intersect_key((array) ($s->designed()['footer']['contact'] ?? []), ['whatsapp' => 1, 'phone' => 1]))), true, route('online-stores.index', ['edit' => $s->public_id, 'focus' => 'phone'])),
+            ...self::dataGaps($s, $platformPay, $item),
             $item('logo', 'شعار المنشأة', 'يظهر في رأس المتجر وفي الفاتورة', (bool) $est?->logoUrl(), false, route('structure')),
             $item('design', 'تصميم المتجر', 'رتّب الرئيسية والرأس والبطاقات بهويتك', ! empty($s->design), false, route('online-stores.design', $s)),
             $item('pages', 'صفحات التعريف والسياسات', 'من نحن، والاسترجاع، والخصوصية', $s->pages()->exists(), false, route('online-stores.design', [$s, 'device' => 'general', 'tab' => 'pages'])),

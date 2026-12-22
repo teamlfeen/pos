@@ -22918,5 +22918,8 @@
     ":p% + :x ر.س للعملية": ":p% + SAR :x per transaction",
     ":p% للعملية": ":p% per transaction",
     "الرسوم: :fee": "Fees: :fee",
-    "الرسوم:": "Fees:"
+    "الرسوم:": "Fees:",
+    "ينقص: :list": "Missing: :list",
+    "العنوان الوطني لفرع «:name»": "National address of “:name” branch",
+    "جوال فرع «:name» وواتسابه": "Mobile and WhatsApp of “:name” branch"
 }
