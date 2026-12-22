@@ -195,6 +195,37 @@ class LfeenPaymentsCheckoutTest extends TestCase
         $this->get(route('store.lfeen', [$req->token, 'choose' => 1]))->assertOk()->assertSee('data-hosted="1"', false);
     }
 
+    /** رابط LFEEN Pay لطلب المتجر يفتح صفحة لفين مباشرة كرابط نقطة البيع (TAS-3813)، ويرجع الدافع إلى صفحته عند الإلغاء */
+    public function test_a_shared_lfeen_pay_order_link_opens_the_lfeen_page_directly(): void
+    {
+        $this->store->update(['addons' => ['store_online_payment', 'store_bnpl', 'store_lfeen_pay']]);
+        DB::table('addon_prices')->where('addon_key', 'store_lfeen_pay')->delete();
+        $this->postJson(route('store.order', $this->store->slug), ['name' => 'سارة', 'phone' => '0551112233', 'fulfilment' => 'pickup', 'consent' => 1,
+            'items' => [['product_id' => $this->product->id, 'quantity' => 1]], 'payment' => 'lfeen_pay'])->assertCreated();
+        $order = OnlineOrder::latest('id')->firstOrFail();
+        $req = PayRequest::where('online_order_id', $order->id)->sole();
+
+        $this->get(route('store.lfeen.short', $req->short_code))->assertRedirect(route('store.lfeen', $req->token));
+        $to = $this->get(route('store.lfeen', $req->token))->assertRedirect()->headers->get('Location');
+        $p = OnlinePayment::where('online_order_id', $order->id)->sole();
+        $this->assertSame(['lfeen', 'initiated'], [$p->gateway, $p->status]);
+        $this->assertSame($p->redirect_url.'?lang=ar', $to);
+        $this->assertNotNull($req->fresh()->opened_at);
+
+        // فتحه مرة أخرى (أو معاينة واتساب) يعيد صفحة لفين نفسها بلا دفعة جديدة
+        $this->get(route('store.lfeen', $req->token))->assertRedirect($p->redirect_url.'?lang=ar');
+        $this->assertSame(1, OnlinePayment::where('online_order_id', $order->id)->count());
+
+        // يلغي في صفحة لفين: يرجع إلى صفحة الدافع برسالة وطرق الدفع، لا إلى لفين مرة أخرى
+        $back = $this->post(route('store.lfp.mock.decide', $p->gateway_id), ['action' => 'cancel'])->assertRedirect()->headers->get('Location');
+        $this->followingRedirects()->get($back)->assertOk()->assertSee('data-lfeen-pay="open"', false)->assertSee('data-pay-methods', false);
+
+        // ‎?choose=1 يعرض صفحة الاختيار، والرابط المدفوع أو الملغى يعرض حالته
+        $this->get(route('store.lfeen', [$req->token, 'choose' => 1]))->assertOk()->assertSee('data-pay-methods', false);
+        $req->update(['status' => 'cancelled', 'cancelled_at' => now()]);
+        $this->get(route('store.lfeen', $req->token))->assertOk()->assertSee('data-lfeen-pay="cancelled"', false);
+    }
+
     public function test_a_declined_payment_on_the_lfeen_page_reaches_the_cashier_and_the_link_shows_why(): void
     {
         config(['lfeenpay.mock.max_attempts' => 1]); // الرفض الأخير ينهي الدفعة (والرفض قبله في test_a_declined_card_keeps_the_payment_open_for_another_card)

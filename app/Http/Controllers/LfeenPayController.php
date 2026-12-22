@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\OnlineOrder;
+use App\Models\OnlinePayment;
 use App\Models\PayRequest;
 use App\Payments\GatewayException;
 use App\Payments\HyperPay;
+use App\Payments\LfeenPayments\Payments;
 use App\Services\LfeenPay;
 use App\Services\StorePayments;
 use App\Support\Currency;
@@ -42,6 +44,9 @@ class LfeenPayController extends Controller
         if (! $req->opened_at) {
             $req->forceFill(['opened_at' => now()])->save();
         }
+        if ($url = $this->direct($req)) {
+            return redirect()->away($url);
+        }
         $order = $req->order;
         $store = $order->store;
         $open = $req->state() === 'open';
@@ -53,6 +58,44 @@ class LfeenPayController extends Controller
             'closed' => $open ? null : $this->lfeen->closedMessage($req),
             'simulator' => ($gw = app(StorePayments::class)->gateway($store))->mode() === 'simulator', 'live' => $gw->isLive(),
         ]);
+    }
+
+    /**
+     * رابط المشاركة يفتح بوابة لفين مباشرة (TAS-3813، كرابط فاتورة نقطة البيع في TAS-3362) حين تكون طرقه كلها بطاقات تمر عبر لفين،
+     * فيختار الدافع البطاقة أو Apple Pay هناك مرة واحدة. تبقى صفحتنا عند الرجوع برسالة (إلغاء أو فشل)، وعند ‎?choose=1، وحين يتيح التاجر التقسيط.
+     */
+    private function direct(PayRequest $req): ?string
+    {
+        if ($req->state() !== 'open' || request()->boolean('choose') || session()->has('error') || session()->has('status')) {
+            return null;
+        }
+        $store = $req->order->store;
+        $payments = app(StorePayments::class);
+        $keys = array_merge([], ...array_map(fn ($g) => array_map(fn ($c) => $c['brand'] ?? $c['method'], $g['children']), $this->lfeen->tree($store)));
+        if (! $keys || array_diff($keys, array_keys(HyperPay::BRANDS)) || array_filter($keys, fn ($k) => ! $payments->viaLfeen($store, $k))) {
+            return null;
+        }
+        // دفعة لفين لم تنتهِ مهلتها تُفتح كما هي، فلا يُنشأ طلب دفع جديد عند كل فتح للرابط (ومعاينة الروابط في واتساب)
+        $open = OnlinePayment::where('online_order_id', $req->online_order_id)->where('gateway', 'lfeen')->where('status', 'initiated')->whereNotNull('redirect_url')
+            ->where('link_expires_at', '>', now()->addMinutes(5))->latest('id')->first();
+        if ($open && ($open = $payments->verify($open))->status === 'initiated') {
+            session()->put('lfeen_pay.'.$req->online_order_id, $req->token);
+
+            return Payments::checkoutUrl($open);
+        }
+        if ($open && $req->refresh()->state() !== 'open') {
+            return null; // دُفع للتو: صفحتنا تعرض النتيجة
+        }
+        try {
+            $p = $this->lfeen->start($req, 'card', in_array('card', $keys, true) ? 'card' : $keys[0], request()->ip());
+        } catch (ValidationException|GatewayException) {
+            return null; // صفحتنا تعرض الطرق، ورسالة الخطأ عند اختيار إحداها
+        }
+        // نتيجة الدفع تعود إلى صفحة الدافع لا إلى صفحة طلب المرسل
+        session()->put('lfeen_pay.'.$req->online_order_id, $req->token);
+        Log::info('LFEEN Pay: payer sent straight to the gateway page', ['request' => $req->id, 'payment' => $p->id]);
+
+        return $p->gateway === 'lfeen' ? Payments::checkoutUrl($p) : null;
     }
 
     /** الدافع يختار الطريقة: البطاقة إلى رابط الدفع الموحّد، ومزود التقسيط إلى صفحته */
