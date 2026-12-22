@@ -119,7 +119,7 @@ class GoogleWallet
         $body = ['id' => self::classId($pass), 'issuerName' => $c['brand'] ?? $c['store'], 'reviewStatus' => 'UNDER_REVIEW', 'hexBackgroundColor' => $pass->colors()['bg'], 'programLogo' => $logo];
         // الشريط (نقش أو صورة التاجر) صورة عريضة أسفل البطاقة، والرابط يتغير مع التصميم فيُجلب من جديد
         if ($pass->kind === 'member' && ($pass->design()['strip'] ?? 'none') !== 'none') {
-            $body['heroImage'] = ['sourceUri' => ['uri' => route('wallet.strip', [$pass->serial, 'v' => $pass->designVersion()])],
+            $body['heroImage'] = ['sourceUri' => ['uri' => route('wallet.strip', [$pass->serial, 'v' => $pass->designVersion().(isset($c['stamps']) ? '-'.$c['stamps']['have'] : '')])],
                 'contentDescription' => ['defaultValue' => ['language' => 'ar', 'value' => $c['title']]]];
         }
 

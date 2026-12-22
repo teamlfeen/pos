@@ -63,7 +63,9 @@ class WalletApplePosterTest extends TestCase
         $this->assertArrayHasKey('storeCard', $json);
         $poster = $json['posterGeneric'];
         $this->assertSame(1, count($poster['headerFields']));
-        $this->assertSame($json['storeCard']['headerFields'][0], $poster['headerFields'][0]);
+        // رأس Poster بلا تسمية (TAS-3805: تباعد حروف التسمية يفصل العربية)
+        $this->assertSame(['label' => ''] + $json['storeCard']['headerFields'][0], ['label' => $poster['headerFields'][0]['label']] + $poster['headerFields'][0]);
+        $this->assertSame('', $poster['headerFields'][0]['label']);
         $this->assertNotEmpty($poster['primaryFields']);
         $this->assertLessThanOrEqual(4, count($poster['primaryFields']));
         $this->assertLessThanOrEqual(2, count($poster['footerFields']));

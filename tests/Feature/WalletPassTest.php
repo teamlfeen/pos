@@ -19,6 +19,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -397,4 +398,49 @@ class WalletPassTest extends TestCase
         $this->assertStringContainsString((string) $total, $back->firstWhere('key', 'branches')['value']);
         $this->assertLessThanOrEqual(StoreInfo::MAX_LOCATIONS, count($json['locations'] ?? []));
     }
+
+    public function test_stamp_card_draws_stamps_and_the_logo_on_the_ios27_poster_even_without_points(): void
+    {
+        // بلاغ حسن 22/12 (كوفي رشا V60): بطاقة أختام والنقاط موقوفة، فظهرت البطاقة سوداء بلا شعار ولا أختام
+        Storage::fake('local');
+        $est = $this->owner->establishment;
+        $logo = imagecreatetruecolor(400, 200);
+        imagefill($logo, 0, 0, imagecolorallocate($logo, 120, 20, 40));
+        ob_start();
+        imagepng($logo);
+        Storage::disk('local')->put('logos/t3805.png', (string) ob_get_clean());
+        $settings = $est->settings ?? [];
+        $settings['invoice']['logo'] = 'logos/t3805.png';
+        $settings['loyalty'] = ['enabled' => false, 'goals' => [['key' => 'g1', 'name' => 'بطاقة القهوة', 'metric' => 'visits', 'amount' => 6, 'period' => 'lifetime', 'type' => 'voucher', 'reward' => 10, 'active' => true]]] + ($settings['loyalty'] ?? []);
+        $est->forceFill(['settings' => $settings])->save();
+        $this->assertFalse(Loyalty::enabled($est->fresh()));
+        $pass = WalletPass::for($this->customer->fresh());
+
+        $files = $this->unzip(ApplePass::build($pass->fresh()));
+        foreach (['artwork.png', 'artwork@2x.png', 'artwork@3x.png', 'primaryLogo.png', 'primaryLogo@2x.png', 'primaryLogo@3x.png', 'strip@3x.png'] as $f) {
+            $this->assertArrayHasKey($f, $files, $f);
+        }
+        $this->assertSame([1074, 1344], array_slice(getimagesizefromstring($files['artwork@3x.png']), 0, 2));
+        [$lw, $lh] = getimagesizefromstring($files['primaryLogo@3x.png']);
+        $this->assertSame(90, $lh);
+        $this->assertTrue($lw >= 90 && $lw <= 378);
+        $json = json_decode($files['pass.json'], true);
+        // الأختام مرسومة في الشريط فلا حقل رئيسي فوقها، وعددها أول حقل في وجه Poster
+        $this->assertSame([], $json['storeCard']['primaryFields']);
+        $this->assertSame('visits', $json['posterGeneric']['primaryFields'][0]['key']);
+        $this->assertStringContainsString('من 6', $json['posterGeneric']['primaryFields'][0]['value']);
+        $this->assertSame(['have' => 0, 'of' => 6], array_intersect_key($pass->fresh()->content()['stamps'], ['have' => 1, 'of' => 1]));
+
+        // بلا بطاقة أختام: الشعار كبيرًا بدل الأختام، فيختلف الرسم
+        $settings['loyalty']['goals'] = [];
+        $est->forceFill(['settings' => $settings])->save();
+        $plain = $this->unzip(ApplePass::build($pass->fresh()));
+        $this->assertNull($pass->fresh()->content()['stamps']);
+        $this->assertNotSame(md5($files['artwork@3x.png']), md5($plain['artwork@3x.png']));
+        // بلا شعار مرفوع: لا primaryLogo (لا يظهر شعار المنصة)
+        unset($settings['invoice']['logo']);
+        $est->forceFill(['settings' => $settings])->save();
+        $this->assertArrayNotHasKey('primaryLogo.png', $this->unzip(ApplePass::build($pass->fresh())));
+    }
 }
+

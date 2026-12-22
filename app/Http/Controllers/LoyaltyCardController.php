@@ -49,6 +49,9 @@ class LoyaltyCardController extends Controller
                 // الكاش باك (TAS-3373): لا يظهر في المعاينة ما لم يفعّله المتجر
                 'cashback' => \App\Services\Cashback::enabled($est) ? (($party ? round((float) $party->cashback_balance, 2) : 0.0) ?: 12.5) : null,
                 // بطاقة الزيارات (TAS-3407): تظهر حين للمتجر بطاقة زيارات فعّالة
+                // أختام أول بطاقة أختام فعّالة (TAS-3805): أختام العميل نفسه، وإلا مثال بختمين
+                'stamps' => ($party ? \App\Services\CustomerGoals::stampCard($party) : null) ?? (($g = collect(\App\Services\CustomerGoals::active($est))->first(fn ($g) => $g['metric'] !== 'spend' && $g['amount'] <= 30))
+                    ? ['have' => min(2, (int) $g['amount'] - 1), 'of' => (int) $g['amount'], 'name' => $g['name'], 'reward' => \App\Services\CustomerGoals::rewardLabel($g)] : null),
                 'visits' => collect(\App\Services\CustomerGoals::active($est))->contains('metric', 'visits') ? (($party ? \App\Services\CustomerGoals::visitsText($party) : null) ?? __(':n من :of', ['n' => 3, 'of' => 10])) : null,
             ],
         ]);
@@ -70,6 +73,7 @@ class LoyaltyCardController extends Controller
             'remove_bg' => ['nullable', 'boolean'],
             'strip' => ['required', Rule::in(array_keys(CardDesign::STRIPS))],
             'strip_text' => ['nullable', 'string', 'max:40'],
+            'stamp' => ['nullable', Rule::in(array_keys(\App\Wallet\Stamps::SHAPES))],
             'logo_file' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:4096'],
             'strip_file' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:6144'],
             'remove_logo' => ['nullable', 'boolean'],
@@ -120,7 +124,7 @@ class LoyaltyCardController extends Controller
         $fields = array_values(array_intersect($order, $data['fields'] ?? []));
         $new = ['template' => $data['template'], 'bg' => $data['bg'] ?? null, 'fg' => $data['fg'] ?? null, 'label' => $data['label'] ?? null,
             'title_color' => $data['title_color'] ?? null, 'bg_style' => $data['bg_style'] ?? 'solid', 'bg2' => $data['bg2'] ?? null,
-            'strip' => $data['strip'], 'strip_text' => $data['strip_text'] ?? null, 'fields' => $fields, 'fields_v' => CardDesign::FIELDS_VERSION, 'title' => $data['title'] ?? null, 'footer' => $data['footer'] ?? null,
+            'strip' => $data['strip'], 'strip_text' => $data['strip_text'] ?? null, 'stamp' => $data['stamp'] ?? $old['stamp'], 'fields' => $fields, 'fields_v' => CardDesign::FIELDS_VERSION, 'title' => $data['title'] ?? null, 'footer' => $data['footer'] ?? null,
             'logo_place' => $data['logo_place'] ?? 'end', 'logo_size' => $data['logo_size'] ?? 'md',
             'brand' => $request->has('brand') ? $request->boolean('brand') : $old['brand'], 'brand_text' => $data['brand_text'] ?? null, 'branch' => $data['branch'] ?? null, 'font' => $data['font'] ?? 'cairo',
             'places' => $data['places'] ?? [], 'labels' => $data['labels'] ?? [],

@@ -76,7 +76,8 @@ class WalletController extends Controller
     public function strip(string $serial): Response
     {
         $pass = $this->find($serial);
-        $png = Strip::png($pass->content(), $pass->design(), $pass->colors());
+        $d = $pass->design();
+        $png = Strip::png($pass->content(), $d, $pass->colors(), ($d['stamp'] ?? null) === 'logo' ? \App\Wallet\Images::onDark($pass->establishment, $pass->logoPath())[0] ?? null : null);
         abort_unless($png, 404);
 
         return response($png, 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=3600']);

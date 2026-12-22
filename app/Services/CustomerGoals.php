@@ -9,6 +9,7 @@ use App\Models\InvoiceItem;
 use App\Models\Party;
 use App\Models\Product;
 use App\Models\User;
+use App\Support\Addons;
 use App\Support\StoreDomain;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -62,15 +63,19 @@ class CustomerGoals
         ], $goals));
     }
 
-    /** الأهداف الفعّالة الآن (أو في تاريخ $at): مفعّلة وبمبلغ ومكافأة، والمحددة بفترة داخل فترتها */
+    /**
+     * الأهداف الفعّالة الآن (أو في تاريخ $at): مفعّلة وبمبلغ ومكافأة، والمحددة بفترة داخل فترتها.
+     * تعمل بإضافة الولاء ولو كان برنامج النقاط موقوفًا (TAS-3805: بطاقة أختام بلا نقاط)، إلا الهدف الذي مكافأته نقاط.
+     */
     public static function active(Establishment $est, ?Carbon $at = null): array
     {
-        if (! Loyalty::enabled($est)) {
+        if (! Addons::on($est, 'loyalty')) {
             return [];
         }
+        $points = Loyalty::enabled($est);
         $day = ($at ?? now())->copy()->timezone(self::tz())->toDateString();
 
-        return array_values(array_filter(self::all($est), fn ($g) => $g['active'] && $g['amount'] > 0 && $g['reward'] > 0 && ($g['type'] !== 'item' || $g['product_id'])
+        return array_values(array_filter(self::all($est), fn ($g) => $g['active'] && $g['amount'] > 0 && $g['reward'] > 0 && ($g['type'] !== 'item' || $g['product_id']) && ($g['type'] !== 'points' || $points)
             && ($g['period'] !== 'range' || ($g['from'] && $g['to'] && $day >= $g['from'] && $day <= $g['to']))));
     }
 
@@ -229,6 +234,18 @@ class CustomerGoals
         $text = $g ? __(':n من :of', ['n' => (int) $g['into'], 'of' => (int) $g['goal']]).($g['name'] ? ' · '.$g['name'] : '') : null;
 
         return collect([$text, $free->isNotEmpty() ? '🎁 '.$free->join('، ') : null])->filter()->join(' — ') ?: null;
+    }
+
+    /**
+     * أول بطاقة أختام فعّالة للعميل لرسم أختامها في بطاقة المحفظة (TAS-3805): الأختام المجمعة في الدورة الحالية وعددها والمكافأة.
+     *
+     * @return array{have: int, of: int, name: ?string, reward: string}|null
+     */
+    public static function stampCard(Party $party): ?array
+    {
+        $g = collect(self::progressAll($party))->first(fn ($g) => $g['stamps'] !== null);
+
+        return $g ? ['have' => (int) floor($g['into'] + 1e-9), 'of' => (int) $g['stamps'], 'name' => $g['name'], 'reward' => $g['reward']] : null;
     }
 
     /** مكافآت «صنف مجاني» المعلّقة للعميل (لم تُستبدل ولم تُلغَ)، لنقطة البيع وبطاقته */

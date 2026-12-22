@@ -174,6 +174,8 @@ class CardDesign
             'branch' => isset($d['branch']) && (int) $d['branch'] > 0 ? (int) $d['branch'] : null,
             'font' => $pick(CustomTheme::FONTS, $d['font'] ?? null, 'cairo'),
             'strip_text' => $text($d['strip_text'] ?? null, 40),
+            // شكل الختم في بطاقة الأختام (TAS-3805)
+            'stamp' => $pick(Stamps::SHAPES, $d['stamp'] ?? null, 'check'),
             'places' => $places,
             'labels' => $labels,
             'barcode' => $pick(self::BARCODES, $d['barcode'] ?? null, 'qr'),
@@ -291,6 +293,11 @@ class CardDesign
     {
         $r = CustomTheme::resolve(CustomTheme::settingsFor($est, 'store')['light'], 'light');
         $bg = CustomTheme::contrast($r['primary'], '#ffffff') >= 4.5 ? $r['primary'] : '#09090b';
+        // بلا هوية ألوان للمتجر: لون الشعار الغالب إن كان داكنًا يُقرأ عليه الأبيض (TAS-3805)، وإلا الأسود
+        if ($r['primary'] === CustomTheme::DEFAULTS['light']['primary'] && ($logo = $est->settings['invoice']['logo'] ?? null) && Storage::disk('local')->exists($logo)) {
+            $bg = Cache::rememberForever('card-logo-bg:'.md5($logo), fn () => collect(LogoBackground::palette(Storage::disk('local')->get($logo)))
+                ->first(fn ($c) => CustomTheme::contrast($c, '#ffffff') >= 4.5)) ?? $bg;
+        }
         // بلا هوية مخصصة تبقى التسميات رمادية كما كانت
         $label = $r['secondary'] !== CustomTheme::DEFAULTS['light']['secondary'] && CustomTheme::contrast($r['secondary'], $bg) >= 3 ? $r['secondary'] : ($bg === '#09090b' ? '#a1a1aa' : CustomTheme::mix($bg, '#ffffff', 0.62));
 

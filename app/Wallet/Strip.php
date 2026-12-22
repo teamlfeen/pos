@@ -23,11 +23,16 @@ class Strip
      * @param  array|null  $colors  ألوان البطاقة، فيُرسم النقش من خلفيتها
      * @return array<string, string> strip.png وstrip@2x.png وstrip@3x.png (لا شيء بلا شريط)
      */
-    public static function apple(array $c, ?array $design = null, ?array $colors = null): array
+    public static function apple(array $c, ?array $design = null, ?array $colors = null, ?\GdImage $stampLogo = null): array
     {
         $big = self::image($c, $design, $colors);
         if (! $big) {
             return [];
+        }
+        // أختام بطاقة الأختام فوق الشريط (TAS-3805)
+        if (! empty($c['stamps']) && $colors) {
+            [$bw, $bh] = [imagesx($big), imagesy($big)];
+            Stamps::draw($big, (int) ($bw * 0.05), (int) ($bh * 0.1), (int) ($bw * 0.9), (int) ($bh * 0.8), $c['stamps'], $colors['fg'], $colors['bg'], $design['stamp'] ?? 'check', $stampLogo);
         }
         $out = [];
         foreach (['strip.png' => 1, 'strip@2x.png' => 2, 'strip@3x.png' => 3] as $name => $scale) {
@@ -42,15 +47,15 @@ class Strip
     }
 
     /** الشريط بأكبر مقاس (@3x) لصورة Google Wallet العريضة وصفحة البطاقة، أو null بلا شريط */
-    public static function png(array $c, ?array $design = null, ?array $colors = null): ?string
+    public static function png(array $c, ?array $design = null, ?array $colors = null, ?\GdImage $stampLogo = null): ?string
     {
-        return self::apple($c, $design, $colors)['strip@3x.png'] ?? null;
+        return self::apple($c, $design, $colors, $stampLogo)['strip@3x.png'] ?? null;
     }
 
     private static function image(array $c, ?array $design, ?array $colors): ?\GdImage
     {
         $mode = $design['strip'] ?? 'pattern';
-        if ($mode === 'none') {
+        if ($mode === 'none' && empty($c['stamps'])) {
             return null;
         }
         if ($mode === 'image' && ($img = @imagecreatefromstring((string) Storage::disk('local')->get($design['strip_image'])))) {

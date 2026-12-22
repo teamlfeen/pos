@@ -15,7 +15,7 @@
     $val = fn (string $k) => old($k, $design[$k]);
     $money = fn ($v) => number_format((float) $v, 2);
     $locale = app()->getLocale();
-    $jsText = ['title' => __('بطاقة العميل'), 'back' => __('خلف البطاقة'), 'show' => __('اعرض الرمز عند الدفع لتُحتسب لك النقاط أو تستبدلها.')];
+    $jsText = ['title' => __('بطاقة العميل'), 'back' => __('خلف البطاقة'), 'show' => __('اعرض الرمز عند الدفع لتُحتسب لك النقاط أو تستبدلها.'), 'poster' => __('شكل البطاقة في آيفون بنظام iOS 27 وما بعده.')];
     $radio = fn (string $name, string $value, string $text, $current, bool $required = false) => '<label class="chip cursor-pointer"><input type="radio" name="'.$name.'" value="'.e($value).'" class="sr-only"'.($current === $value ? ' checked' : '').($required ? ' required' : '').'>'.e($text).'</label>';
 @endphp
 <x-layouts.app :title="__('تصميم بطاقة العميل')">
@@ -151,6 +151,13 @@
                 </div>
             </section>
 
+            {{-- أختام بطاقة الأختام (TAS-3805): تُرسم على وجه البطاقة بشكل يختاره التاجر --}}
+            <section class="card space-y-3">
+                <div class="font-bold">{{ __('الأختام') }}</div>
+                <div class="flex flex-wrap gap-2">@foreach (\App\Wallet\Stamps::SHAPES as $k => $l){!! $radio('stamp', $k, __($l), $val('stamp')) !!}@endforeach</div>
+                <p class="text-xs text-slate-500">{{ $sample['stamps'] ? __('تظهر أختام العميل على وجه البطاقة، وخانة الهدية بعدها، وتتحدث بعد كل زيارة.') : __('تظهر حين تضيف بطاقة أختام فعّالة من «برنامج الولاء ← أهداف الشراء وبطاقات الأختام».') }}</p>
+            </section>
+
             {{-- الحقول: الظهور والترتيب والمكان والتسمية --}}
             <section class="card space-y-3">
                 <div>
@@ -254,11 +261,12 @@
         {{-- المعاينة الحية: يبنيها السكربت من النموذج بالقواعد نفسها التي تبني بها الخادم البطاقة --}}
         <aside class="min-w-0 space-y-4 lg:sticky lg:top-4 lg:col-span-2" id="cardPreview">
             <div class="flex gap-1 rounded-full bg-slate-100 p-1 text-sm dark:bg-slate-800" role="tablist">
-                @foreach (['apple' => 'Apple Wallet', 'google' => 'Google Wallet', 'page' => __('الصفحة العامة')] as $k => $l)
+                @foreach (['poster' => 'Apple Wallet', 'apple' => __('آيفون أقدم'), 'google' => 'Google Wallet', 'page' => __('الصفحة العامة')] as $k => $l)
                     <button type="button" data-pv-tab="{{ $k }}" @class(['flex-1 rounded-full px-3 py-1.5 font-medium', 'bg-white shadow-sm dark:bg-slate-950' => $loop->first])>{{ $l }}</button>
                 @endforeach
             </div>
-            <div data-pv="apple"></div>
+            <div data-pv="poster"></div>
+            <div data-pv="apple" class="hidden"></div>
             <div data-pv="google" class="hidden"></div>
             <div data-pv="page" class="hidden"></div>
             <p class="text-center text-xs text-slate-500">{!! __('معاينة تقريبية ببيانات :name. الشكل النهائي يحدده تطبيق المحفظة في الجوال.', ['name' => '<bdi>'.e($sample['name']).'</bdi>']) !!}</p>
@@ -350,20 +358,69 @@
                 const lbl = s => `<div class="text-[10px] font-semibold" style="color:${c.label}">${esc(s)}</div>`;
                 const logoImg = cls => logo ? `<img src="${logo}" alt="" class="${cls} object-contain">` : '';
                 const primary = e.primary[0];
+                // الأختام بالقاعدة نفسها في الخادم (Stamps::draw): من اليمين، والممتلئ بلون النص، وخانة الهدية أخيرًا
+                const st = sample.stamps, shape = val('stamp') || 'check';
+                // أشكال الختم بالمسارات نفسها تقريبًا (مركزها 50،50 في مربع 100)
+                const svg = {
+                    check: '<path d="M30 51 44 66 72 34" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>',
+                    star: '<path d="M50 18 59 40 83 41 64 56 71 79 50 66 29 79 36 56 17 41 41 40Z" fill="currentColor"/>',
+                    heart: '<path d="M50 80 21 51A16 16 0 0 1 50 30 16 16 0 0 1 79 51Z" fill="currentColor"/>',
+                    cup: '<path d="M26 40h42l-4 32H30Z" fill="currentColor"/><path d="M68 46a10 10 0 0 1 0 20M20 79h54M38 22c-4 4 4 8 0 12M52 22c-4 4 4 8 0 12" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>',
+                    gift: '<path d="M28 46h44v28H28ZM24 36h52v10H24ZM50 36v38M50 36c-6-12-20-10-16-2 3 4 16 2 16 2Zm0 0c6-12 20-10 16-2-3 4-16 2-16 2Z" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round"/>',
+                };
+                // الأختام بالقاعدة نفسها في الخادم (Stamps::draw): من اليمين، والممتلئ بلون النص، وعدد الصفوف الذي يعطي أكبر ختم، وخانة الهدية أخيرًا
+                const stamps = (w, h) => {
+                    if (!st) return '';
+                    const slots = st.of + 1;
+                    let rows = 1, per = slots, cellPx = 0;
+                    for (let r = 1; r <= Math.min(4, slots); r++) { const p = Math.ceil(slots / r), size = Math.min(w / p, h / r); if (size > cellPx) [rows, per, cellPx] = [r, p, size]; }
+                    const d = Math.floor(cellPx * .8);
+                    const cell = (i) => {
+                        const gift = i === st.of, on = gift ? st.have >= st.of : i < st.have;
+                        const tone = on ? c.bg : (gift ? c.fg : rgba(c.fg, .4));
+                        const inner = !gift && shape === 'logo' && logo
+                            ? `<span class="h-3/5 w-3/5" style="background:${tone};-webkit-mask:url('${logo}') center/contain no-repeat;mask:url('${logo}') center/contain no-repeat"></span>`
+                            : `<svg viewBox="0 0 100 100" class="h-full w-full" style="color:${tone}">${svg[gift ? 'gift' : (svg[shape] ? shape : 'check')]}</svg>`;
+                        return `<span class="flex items-center justify-center rounded-full" style="width:${d}px;height:${d}px;${on ? `background:${c.fg}` : `border:2px solid ${gift ? c.fg : rgba(c.fg, .35)}`}">${inner}</span>`;
+                    };
+                    const cells = Array.from({length: slots}, (_, i) => cell(i));
+                    const lines = Array.from({length: rows}, (_, r) => `<div class="flex justify-center" style="gap:${Math.floor(cellPx * .2)}px">${cells.slice(r * per, (r + 1) * per).join('')}</div>`);
+                    return `<div class="flex flex-col" dir="rtl" style="gap:${Math.floor(cellPx * .2)}px">${lines.join('')}</div>`;
+                };
 
                 // Apple Wallet: الشعار يسار الرأس، والعنوان والعلامة وحقول الرأس يمينه، ثم الشريط وعليه الرئيسي، ثم الحقول، ثم الرمز
                 const head = [`<span class="min-w-0 text-right" dir="auto">${lbl(brand ? title : '')}<span class="block truncate text-sm">${esc(brand || title)}</span></span>`,
                     ...e.header.map(x => `<span class="min-w-0 text-right">${lbl(x.label)}<span class="block truncate text-sm"><bdi>${esc(shown(x))}</bdi></span></span>`)].join('');
-                const rest = e.secondary.slice(0, 4);
+                const rest = (st ? [...e.primary, ...e.secondary] : e.secondary).slice(0, 4);
                 pv.querySelector('[data-pv="apple"]').innerHTML = `
                     <div class="mx-auto w-full max-w-[340px] overflow-hidden rounded-2xl shadow-xl ring-1 ring-black/10" style="background:${c.bg};color:${c.fg}" dir="ltr">
                         <div class="flex items-center justify-between gap-3 px-3 py-2.5"><span class="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden">${logoImg('max-h-8 max-w-8')}</span><span class="flex min-w-0 gap-3">${head}</span></div>
                         <div class="relative w-full ${strip === 'none' ? '' : 'aspect-[375/144]'}" style="background:${strip === 'none' ? 'none' : stripBg}">
-                            ${primary || stripText ? `<div class="${strip === 'none' ? 'px-3 pb-1' : 'absolute inset-x-3 bottom-2'} text-start" dir="${dir}">${primary ? lbl(stripText || primary.label) + `<div class="text-3xl font-light tabular-nums"><bdi>${esc(shown(primary))}</bdi></div>` : `<div class="text-2xl font-light" dir="auto">${esc(stripText)}</div>`}</div>` : ''}
+                            ${st ? `<div class="absolute inset-0 flex items-center justify-center">${stamps(300, 104)}</div>` : primary || stripText ? `<div class="${strip === 'none' ? 'px-3 pb-1' : 'absolute inset-x-3 bottom-2'} text-start" dir="${dir}">${primary ? lbl(stripText || primary.label) + `<div class="text-3xl font-light tabular-nums"><bdi>${esc(shown(primary))}</bdi></div>` : `<div class="text-2xl font-light" dir="auto">${esc(stripText)}</div>`}</div>` : ''}
                         </div>
                         ${rest.length ? `<div class="grid grid-cols-2 gap-x-3 gap-y-2 px-3 py-3 text-start" dir="${dir}">${rest.map(x => `<div class="min-w-0">${lbl(x.label)}<div class="truncate text-sm ${x.field === 'code' ? 'font-mono' : ''}"><bdi>${esc(shown(x))}</bdi></div></div>`).join('')}</div>` : ''}
                         <div class="flex justify-center pb-4 pt-1">${code('')}</div>
                     </div>
+                    ${backPanel(e, footer, title)}`;
+
+                // Apple Wallet في iOS 27 (Poster): وجه كامل بخلفية البطاقة، والشعار يسار الرأس والعلامة يمينه، والأختام أو الشعار كبيرًا في الأعلى،
+                // والرمز في الوسط، وشريط معتم أسفلها فيه أول حقل (عدد الأختام إن وُجدت) ثم التذييل
+                const pMain = [...(st ? [...e.primary, ...e.secondary].filter(x => x.field === 'visits') : []), ...e.primary, ...e.secondary].filter((x, i, a) => a.indexOf(x) === i);
+                const posterBg = bgStyle === 'image' && bgImage ? `center/cover no-repeat url("${bgImage}") ${c.bg}` : bgStyle === 'gradient' ? `linear-gradient(180deg, ${c.bg}, ${bg2})` : c.bg;
+                pv.querySelector('[data-pv="poster"]').innerHTML = `
+                    <div class="relative mx-auto aspect-[358/448] w-full max-w-[300px] overflow-hidden rounded-3xl shadow-xl ring-1 ring-black/10" style="background:${posterBg};color:#fff" dir="ltr">
+                        <div class="absolute inset-x-0 top-0 flex items-start justify-between gap-2 bg-gradient-to-b from-black/45 to-transparent px-4 pb-6 pt-3">
+                            <span class="flex h-7 max-w-[42%] items-center">${logo ? `<img src="${logo}" alt="" class="max-h-7 max-w-full object-contain">` : ''}</span>
+                            <span class="min-w-0 text-right" dir="auto"><span class="block text-[10px] opacity-80">${esc(brand ? title : '')}</span><span class="block truncate text-sm font-semibold">${esc(brand || title)}</span></span>
+                        </div>
+                        <div class="absolute inset-x-[10%] top-[13%] flex h-[33%] items-center justify-center">${st ? stamps(240, 124) : (logo ? `<img src="${logo}" alt="" class="max-h-[80%] max-w-[70%] object-contain">` : '')}</div>
+                        ${val('barcode') !== 'none' ? `<div class="absolute left-1/2 top-[49%] w-[34%] -translate-x-1/2 rounded-xl bg-white p-1.5">${qr}</div>` : ''}
+                        <div class="absolute inset-x-0 bottom-0 h-1/4 bg-black/35 px-4 pt-2 text-start backdrop-blur" dir="${dir}">
+                            ${pMain[0] ? `<div class="text-[10px] opacity-80">${esc(pMain[0].label)}</div><div class="truncate text-lg font-semibold"><bdi>${esc(shown(pMain[0]))}</bdi></div>` : ''}
+                            ${pMain[1] ? `<div class="truncate text-xs opacity-80"><bdi>${esc(shown(pMain[1]))}</bdi></div>` : ''}
+                        </div>
+                    </div>
+                    <p class="mt-2 text-center text-xs text-slate-500">${esc(T.poster)}</p>
                     ${backPanel(e, footer, title)}`;
 
                 // Google Wallet: الشعار والعلامة، ثم العنوان، ثم الرئيسي وحقل الرأس، ثم الحقول، ثم الرمز، والشريط صورة عريضة أسفلها
@@ -378,7 +435,7 @@
                         <div class="flex justify-center py-3">${code('rounded-xl')}</div>
                         ${footer ? `<div class="px-4 pb-3 text-xs opacity-90" dir="auto">${esc(footer)}</div>` : ''}
                         ${contacts().length ? `<div class="space-y-1 px-4 pb-3 text-xs">${contacts().map(x => `<div class="truncate underline decoration-dotted">${esc(x.label)} — <bdi>${esc(x.v)}</bdi></div>`).join('')}</div>` : ''}
-                        ${strip === 'none' ? '' : `<div class="aspect-[1032/336] w-full" style="background:${stripBg}"></div>`}
+                        ${strip === 'none' && !st ? '' : `<div class="relative aspect-[1032/336] w-full" style="background:${stripBg}">${st ? `<div class="absolute inset-0 flex items-center justify-center">${stamps(300, 80)}</div>` : ''}</div>`}
                     </div>`;
 
                 // الصفحة العامة: الخلفية بلونها أو تدرجها أو صورتها، والشعار في مكانه وبحجمه، والخط

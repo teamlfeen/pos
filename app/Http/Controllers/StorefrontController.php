@@ -788,7 +788,7 @@ class StorefrontController extends Controller
 
         return view('store.balance', $this->shared($store, null) + [
             'mine' => CustomerWallet::card($customer, $store),
-            'goals' => $loyalty ? array_values(array_filter(CustomerGoals::progressAll($customer, $est), fn ($g) => $g['stamps'] === null && $g['period'] !== 'invoice')) : [],
+            'goals' => array_values(array_filter(CustomerGoals::progressAll($customer, $est), fn ($g) => $g['stamps'] === null && $g['period'] !== 'invoice')),
             'moves' => $loyalty ? LoyaltyTransaction::where('party_id', $customer->id)->latest()->latest('id')->limit(10)->get(['id', 'type', 'points', 'note', 'created_at']) : collect(),
             'invoices' => Invoice::where('establishment_id', $est->id)->where('party_id', $customer->id)->where('kind', 'sale')->where('status', 'issued')
                 ->whereNotNull('public_token')->latest()->latest('id')->limit(5)->get(['id', 'number', 'total', 'created_at', 'public_token']),

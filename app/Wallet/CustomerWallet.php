@@ -96,7 +96,7 @@ class CustomerWallet
         $rewards = $balances->where('type', 'promo')->map(fn ($c) => ['type' => 'voucher', 'label' => __('قسيمة شرائية'),
             'amount' => round((float) $c->balance, 2), 'expires' => $c->expires_on, 'url' => \App\Support\StoreDomain::route('gift-cards.public', $c->public_token, true, $est)])->values()->all();
         // مكافآت «صنف مجاني» المعلّقة من بطاقة الزيارات (TAS-3407): تُستبدل عند الكاشير
-        foreach ($loyalty ? CustomerGoals::pendingItems($party) : [] as $it) {
+        foreach (CustomerGoals::pendingItems($party) as $it) {
             $rewards[] = ['type' => 'item', 'label' => $it['label'], 'amount' => null, 'expires' => null, 'url' => null];
         }
         if ($loyalty && $points > 0 && $points >= max(1, $loyalty['min_redeem'])) {
@@ -110,7 +110,7 @@ class CustomerWallet
             'points' => $points > 0 ? $points : null,
             'points_value' => $points > 0 ? round($points * $loyalty['point_value'], 2) : null,
             'tier' => $loyalty ? self::tier($party) : null,
-            'stamps' => $loyalty ? self::stamps($party) : [],
+            'stamps' => self::stamps($party),
             // رصيد بطاقات الهدية والاسترجاع (القسائم في المكافآت)، والمدفوع مسبقًا منفصلًا (TAS-3372)، والرصيد الدائن في حساب العميل
             'balance' => ($b = round((float) $balances->whereNotIn('type', ['promo', 'prepaid'])->sum('balance'), 2)) > 0 ? $b : null,
             'prepaid' => ($pp = round((float) $balances->where('type', 'prepaid')->sum('balance'), 2)) > 0 ? $pp : null,

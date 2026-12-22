@@ -23490,5 +23490,12 @@
     "أكمل التسجيل": "Complete sign-up",
     "رمز عرض الفاتورة": "Invoice view QR",
     "أساس كل فاتورة": "Core part of every invoice",
-    "اسحب القسم أو انقله بالسهمين، واضغط على الحقل لإخفائه أو إظهاره. الأقسام الأساسية لا تُخفى.": "Drag a section or move it with the arrows, and tap a field to hide or show it. Core sections cannot be hidden."
+    "اسحب القسم أو انقله بالسهمين، واضغط على الحقل لإخفائه أو إظهاره. الأقسام الأساسية لا تُخفى.": "Drag a section or move it with the arrows, and tap a field to hide or show it. Core sections cannot be hidden.",
+    "الأختام": "Stamps",
+    "علامة صح": "Check mark",
+    "كوب": "Cup",
+    "آيفون أقدم": "Older iPhone",
+    "تظهر أختام العميل على وجه البطاقة، وخانة الهدية بعدها، وتتحدث بعد كل زيارة.": "Customer stamps appear on the card front with the gift slot after them, and update after every visit.",
+    "تظهر حين تضيف بطاقة أختام فعّالة من «برنامج الولاء ← أهداف الشراء وبطاقات الأختام».": "Shown once you add an active stamp card under «Loyalty program ← Purchase goals and stamp cards».",
+    "شكل البطاقة في آيفون بنظام iOS 27 وما بعده.": "How the card looks on iPhone with iOS 27 and later."
 }

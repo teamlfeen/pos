@@ -224,12 +224,14 @@ class WalletPass extends Model
             'entries' => CardDesign::entries($d, ['points' => $points, 'value' => $pointsValue, 'tier' => $tier, 'balance' => $credit, 'name' => $party->name, 'code' => $party->code,
                 'order' => $orderText, 'cards' => $cardsTotal,
                 'cashback' => $show('cashback') && Cashback::enabled($est) && (float) $party->cashback_balance > 0 ? round((float) $party->cashback_balance, 2) : null,
-                'visits' => $show('visits') && $loyalty ? CustomerGoals::visitsText($party) : null]),
+                'visits' => $show('visits') ? CustomerGoals::visitsText($party) : null]),
             'order' => $order ? ['number' => $order['number'], 'label' => $order['label'], 'status' => $order['status'], 'open' => $order['open'], 'url' => $order['url'], 'text' => CustomerHub::orderText($order)] : null,
             'notify' => $d['notify'],
             'links' => $d['links'] && ! $party->trashed() ? CustomerHub::links($party, $order, $cards) : [],
             'brand' => $d['brand'] ? ($d['brand_text'] ?? $store) : null,
             'strip_text' => $d['strip_text'],
+            // أول بطاقة أختام فعّالة (TAS-3805): تُرسم أختامها في الشريط ووجه Poster
+            'stamps' => $party->trashed() ? null : CustomerGoals::stampCard($party),
             'barcode' => $d['barcode'], 'barcode_text' => CardDesign::barcodeText($d, $party->code),
             'contacts' => CardDesign::contactLinks($d),
             // شحن الرصيد المدفوع مسبقًا (TAS-3372): يُظهر زر addToBalance في Apple Wallet

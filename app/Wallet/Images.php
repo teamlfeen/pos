@@ -43,6 +43,77 @@ class Images
         return (string) ob_get_clean();
     }
 
+    /**
+     * الشعار للخلفيات الداكنة بلا لوحة، بخلفية شفافة ومقصوصًا إلى حدوده (GdImage): الخطّي الفاتح كما هو، والأحادي الداكن أبيض،
+     * والملوّن كما هو مع light=false ليوضع على لوحة بيضاء. null بلا شعار مرفوع.
+     *
+     * @return array{0: \GdImage, 1: bool}|null [الصورة، فاتح يُقرأ على الداكن]
+     */
+    public static function onDark(Establishment $est, ?string $override = null): ?array
+    {
+        if (! ($path = self::storeLogo($est, $override))) {
+            return null;
+        }
+        $src = Storage::disk('local')->get($path);
+        $light = LogoBackground::ink($src) === 'light';
+        if (! $light && (($path === $override ? CardDesign::logoIsMono($override) : $est->logoMono())) && ($white = LogoBackground::invert($src))) {
+            [$src, $light] = [$white, true];
+        }
+        $img = @imagecreatefromstring($src);
+        if (! $img) {
+            return null;
+        }
+        imagepalettetotruecolor($img);
+        imagealphablending($img, false);
+        imagesavealpha($img, true);
+
+        return [LogoBackground::trim($img), $light];
+    }
+
+    /**
+     * شعار رأس البطاقة في نمط Poster (iOS 27، TAS-3805): primaryLogo بارتفاع 30 نقطة وعرض بين 30 و126 حسب نسبة الشعار،
+     * يظهر أعلى يمين البطاقة فوق تظليل الرأس الداكن. الفاتح والأحادي أبيض بلا لوحة، والملوّن على لوحة بيضاء مستديرة.
+     *
+     * @return array<string, string> primaryLogo.png و@2x و@3x، ولا شيء بلا شعار مرفوع
+     */
+    public static function primaryLogo(Establishment $est, ?string $override = null): array
+    {
+        if (! ($logo = self::onDark($est, $override))) {
+            return [];
+        }
+        [$src, $light] = $logo;
+        [$sw, $sh] = [imagesx($src), imagesy($src)];
+        $pad = $light ? 0.0 : 0.16;
+        $out = [];
+        foreach (['primaryLogo.png' => 1, 'primaryLogo@2x.png' => 2, 'primaryLogo@3x.png' => 3] as $name => $s) {
+            $h = 30 * $s;
+            $inner = $h * (1 - 2 * $pad);
+            $w = (int) round(max(30 * $s, min(126 * $s, $inner * $sw / $sh + 2 * $pad * $h)));
+            $canvas = imagecreatetruecolor($w, $h);
+            imagesavealpha($canvas, true);
+            imagealphablending($canvas, false);
+            imagefill($canvas, 0, 0, imagecolorallocatealpha($canvas, 0, 0, 0, 127));
+            imagealphablending($canvas, true);
+            if (! $light) {
+                $white = imagecolorallocate($canvas, 255, 255, 255);
+                $r = (int) round($h * 0.24);
+                imagefilledrectangle($canvas, $r, 0, $w - $r - 1, $h - 1, $white);
+                imagefilledrectangle($canvas, 0, $r, $w - 1, $h - $r - 1, $white);
+                foreach ([[$r, $r], [$w - $r - 1, $r], [$r, $h - $r - 1], [$w - $r - 1, $h - $r - 1]] as [$cx, $cy]) {
+                    imagefilledellipse($canvas, $cx, $cy, 2 * $r, 2 * $r, $white);
+                }
+            }
+            $k = min(($w - 2 * $pad * $h) / $sw, $inner / $sh);
+            [$dw, $dh] = [max(1, (int) round($sw * $k)), max(1, (int) round($sh * $k))];
+            imagecopyresampled($canvas, $src, intdiv($w - $dw, 2), intdiv($h - $dh, 2), 0, 0, $dw, $dh, $sw, $sh);
+            ob_start();
+            imagepng($canvas);
+            $out[$name] = (string) ob_get_clean();
+        }
+
+        return $out;
+    }
+
     /** شعار مربع لصفحة Google Wallet (رابط عام) */
     public static function square(Establishment $est, int $size = 660, ?string $logo = null): string
     {

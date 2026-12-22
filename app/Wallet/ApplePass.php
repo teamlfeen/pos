@@ -128,10 +128,15 @@ class ApplePass
             ...($c['kind'] === 'gift' ? [['key' => 'p_balance', 'label' => __('الرصيد'), ...$money($c['balance'])]] : []),
             ...$primary, ...$secondary, ...($member ? $auxiliary : []),
         ];
+        // بطاقة الأختام: عدد الأختام أول حقل، فيظهر في شريط الوجه تحت الأختام المرسومة
+        if (! empty($c['stamps'])) {
+            usort($main, fn ($a, $b) => ($b['key'] === 'visits') <=> ($a['key'] === 'visits'));
+        }
         $foot = $member ? [] : [...array_filter($auxiliary, fn ($f) => $f['key'] === 'status'), ...array_filter($auxiliary, fn ($f) => $f['key'] !== 'status')];
 
         return [
-            'headerFields' => array_slice($header, 0, 1),
+            // الرأس بلا تسمية: Wallet يكتب التسميات بتباعد بين الحروف يفصل حروف العربية (بلاغ حسن 22/12)، والشعار والعلامة يكفيان
+            'headerFields' => array_map(fn ($f) => array_merge($f, ['label' => '']), array_slice($header, 0, 1)),
             'primaryFields' => array_slice($main, 0, 4),
             'footerFields' => array_values(array_slice([...array_slice($header, 1), ...$foot, ...array_slice($main, 4)], 0, 2)),
             'backFields' => $back,
@@ -194,6 +199,10 @@ class ApplePass
             $primary = $primary ? [['label' => $c['strip_text']] + $primary[0]] : [['key' => 'strip', 'label' => '', 'value' => $c['strip_text']]];
         }
         $rest = [...($c['status'] ? [['key' => 'status', 'label' => __('الحالة'), 'value' => $c['status']]] : []), ...array_map(fn ($x) => $field($x, 'secondary'), $e['secondary'])];
+        // بطاقة الأختام (TAS-3805): الأختام مرسومة في الشريط، فلا حقل رئيسي يكتب فوقها
+        if (! empty($c['stamps'])) {
+            [$rest, $primary] = [[...$primary, ...$rest], []];
+        }
         $rest = array_slice($rest, 0, 4);
 
         return [$header, $primary, array_slice($rest, 0, 2), array_slice($rest, 2)];
@@ -297,7 +306,11 @@ class ApplePass
         if (! self::enabled()) {
             throw new RuntimeException('Apple Wallet is not configured.');
         }
-        $files = ['pass.json' => json_encode(self::json($pass), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)] + Images::apple($pass->establishment, $pass->logoPath()) + Strip::apple($pass->content(), $pass->design(), $pass->colors());
+        [$c, $design, $colors, $logo] = [$pass->content(), $pass->design(), $pass->colors(), $pass->logoPath()];
+        $files = ['pass.json' => json_encode(self::json($pass), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]
+            + Images::apple($pass->establishment, $logo) + Strip::apple($c, $design, $colors, ($design['stamp'] ?? null) === 'logo' ? Images::onDark($pass->establishment, $logo)[0] ?? null : null)
+            // نمط Poster في iOS 27 (TAS-3805): الشعار في primaryLogo ووجه البطاقة في artwork، ولا يرسم فيه logo ولا strip
+            + Images::primaryLogo($pass->establishment, $logo) + Poster::apple($pass->establishment, $c, $design, $colors, $logo);
         $manifest = json_encode(array_map('sha1', $files), JSON_UNESCAPED_SLASHES);
         $files['manifest.json'] = $manifest;
         $files['signature'] = self::sign($manifest);

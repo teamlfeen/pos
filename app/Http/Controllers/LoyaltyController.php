@@ -364,6 +364,8 @@ class LoyaltyController extends Controller
         $loyalty = $est->settings['loyalty'] ?? [];
         unset($loyalty['goal_amount'], $loyalty['goal_period'], $loyalty['goal_reward_type'], $loyalty['goal_reward']);
         $est->update(['settings' => array_merge($est->settings ?? [], ['loyalty' => ['goals' => array_values($goals)] + $loyalty])]);
+        // بطاقات العملاء في المحفظة تعرض الأختام وعددها (TAS-3805)، فتتحدث مع كل تعديل في بطاقة الأختام
+        \App\Jobs\RefreshLoyaltyCards::dispatch($est->id)->afterCommit();
     }
 
     public function adjust(Request $request, Party $party, Loyalty $loyalty): RedirectResponse

@@ -37,7 +37,7 @@
         <div class="text-center text-sm font-semibold">{{ $est->name }}</div>
         <div class="relative flex aspect-[1.586] flex-col rounded-2xl p-5 shadow-xl ring-1 ring-black/10" style="background: {{ $bg }}; color: {{ $col['fg'] }}; font-family: {!! $font !!}">
             @if ($d['strip'] !== 'none' && $d['bg_style'] !== 'image')
-                <img src="{{ route('wallet.strip', [$pass->serial, 'v' => $v]) }}" alt="" class="pointer-events-none absolute inset-0 h-full w-full rounded-2xl object-cover opacity-40">
+                <img src="{{ route('wallet.strip', [$pass->serial, 'v' => $v.(isset($c['stamps']) ? '-'.$c['stamps']['have'] : '')]) }}" alt="" class="pointer-events-none absolute inset-0 h-full w-full rounded-2xl object-cover opacity-40">
             @endif
             {{-- الرأس: الشعار في مكانه، والعنوان واسم العلامة، وحقول الرأس --}}
             <div @class(['relative flex gap-2', 'flex-col items-center text-center' => $d['logo_place'] === 'center', 'items-start justify-between' => $d['logo_place'] !== 'center', 'flex-row-reverse' => $d['logo_place'] === 'start'])>
