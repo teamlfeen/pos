@@ -163,7 +163,7 @@ class PlatformShippingTest extends TestCase
 
         // قائمة واحدة: الشعار والسعر الأساسي في صف الشركة، ولا بطاقات مكررة، والشركة غير المعروفة في ملاحظة
         $page = $this->get(route('admin.shipping.edit'))->assertOk()->assertDontSee('data-platform-partners', false)->assertSee('من الرياض إلى جدة');
-        $page->assertSee('CarrierLogo/SMSA.png', false)->assertSee('data-unknown-partners', false)->assertSee('ناجز إكسبرس');
+        $page->assertSee('images/carriers/smsa.png', false)->assertSee('data-unknown-partners', false)->assertSee('ناجز إكسبرس');
         $this->assertMatchesRegularExpression('/data-catalog-row="smsa".*?data-base-rate>\s*<bdi>18\.00<\/bdi>.*?3\.00/su', $page->getContent());
 
         // سعرنا 20 على أساس 18: ربح المنصة 2، وسعر أقل من الأساسي يظهر بالأحمر
@@ -232,8 +232,8 @@ class PlatformShippingTest extends TestCase
         $this->assertSame(['برق', 'ناقل إكسبرس'], array_column($opts, 'name'));
         $this->assertEquals([26, 27], array_column($opts, 'fee'));
         $this->assertEquals([21, 22], array_column($opts, 'cost'));
-        $this->assertStringEndsWith('/images/carriers/naqel.svg', $opts[1]['logo']); // بلا شعار من المزود: الشعار المحلي (TAS-3774)
-        $this->assertStringStartsWith('https://', $opts[0]['logo']);
+        $this->assertStringEndsWith('/images/carriers/naqel.png', $opts[1]['logo']); // بلا شعار من المزود: الشعار المحلي (TAS-3774)
+        $this->assertStringEndsWith('/images/carriers/barq.png', $opts[0]['logo']); // الشعار الرسمي من موقعنا يتقدم على رابط المزود (TAS-3791)
         Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/courier/partners/list') && (int) $r['customer_city_id'] === 14 && $r['payment'] === 'COD'
             && $r['warehouse'] === 'WH-PLAT' && (int) $r['weight'] === 1 && (int) $r['order_total'] === 100 && $r->header('Authorization')[0] === 'Bearer tok-p');
 

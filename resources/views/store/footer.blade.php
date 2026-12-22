@@ -125,7 +125,7 @@
                             {{-- الأيقونة (TAS-3776): صورة التاجر، أو شعار شركة الشحن أو نقطة الاستلام، أو أيقونة من المكتبة --}}
                             @php $mv = \App\Support\StoreMarks::visual($store, $mb); @endphp
                             @if ($mv['kind'] === 'image')<img src="{{ $mv['src'] }}" alt="" class="h-8 w-auto max-w-16 shrink-0 object-contain" loading="lazy" data-badge-icon="image">
-                            @elseif ($mv['kind'] === 'logo')<img src="{{ $mv['src'] }}" alt="" class="h-8 w-12 shrink-0 rounded-md bg-white object-contain p-0.5 ring-1 ring-slate-200 dark:ring-slate-700" loading="lazy" data-badge-icon="{{ isset($mv['carrier']) ? 'carrier' : 'pickup' }}">
+                            @elseif ($mv['kind'] === 'logo')<img src="{{ $mv['src'] }}" alt="" @class(['shrink-0 object-contain', 'h-9 w-auto max-w-[6rem]' => isset($mv['carrier']), 'h-8 w-12 rounded-md' => ! isset($mv['carrier'])]) loading="lazy" data-badge-icon="{{ isset($mv['carrier']) ? 'carrier' : 'pickup' }}">
                             @elseif ($mv['kind'] === 'svg')<span class="shrink-0 text-slate-700 dark:text-slate-200" data-badge-icon="svg">{{ $mv['svg'] }}</span>@endif
                             <span class="leading-tight"><span class="flex items-center gap-1 text-xs font-bold">{{ $mb->label() }}@if ($mb->link)<svg class="size-3 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>@endif</span>@if ($mb->caption())<span class="block text-[11px] text-slate-500">{{ $mb->caption() }}</span>@endif</span>
                         </{{ $tag }}></li>

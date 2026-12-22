@@ -136,6 +136,14 @@ class PlatformTorod extends Torod
         return $code;
     }
 
+    /** شعار الشركة للعميل (TAS-3791): شعارها الرسمي من موقعنا أولًا، ثم رابط طرود، ثم اسمها المكتوب */
+    public static function logoFor(array $rate): ?string
+    {
+        $code = BaseRates::codeFor((string) $rate['name']);
+
+        return ($code ? Carriers::localLogo($code, true) : null) ?: (($rate['logo'] ?? null) ?: ($code ? Carriers::localLogo($code) : null));
+    }
+
     /** فحص المنصة: تُحفظ قائمة الشركات في إعدادها لتظهر للمشرف وللمتاجر */
     public function check(): array
     {
@@ -193,7 +201,7 @@ class PlatformTorod extends Torod
         $margin = (float) ($carrier->settings['margin'] ?? 0);
 
         return ['options' => array_map(fn ($r) => [
-            'id' => $r['id'], 'name' => $r['name'], 'logo' => $r['logo'] ?: (($k = BaseRates::codeFor((string) $r['name'])) ? Carriers::localLogo($k) : null), 'eta' => $r['eta'],
+            'id' => $r['id'], 'name' => $r['name'], 'logo' => self::logoFor($r), 'eta' => $r['eta'],
             'cost' => round($r['rate'] + $r['cod_fee'], 2), 'fee' => $free ? 0.0 : round(max(0, $r['rate'] + $r['cod_fee'] + $margin), 2),
         ], $rates), 'error' => $rates ? null : __('لا توجد شركة شحن تصل إلى «:city» لهذا الطلب.', ['city' => $city])];
     }

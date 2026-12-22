@@ -64,6 +64,16 @@ class StoreBadgeIconsTest extends TestCase
         $this->branch->refresh();
     }
 
+    public function test_carriers_show_their_official_logo_and_a_written_name_only_without_one(): void
+    {
+        // الشعار الرسمي (png) لكل شركة له شعار، والاسم المكتوب (svg) لمن لا شعار له، والرسمي وحده عند الطلب (TAS-3791)
+        $this->assertStringEndsWith('/images/carriers/smsa.png', \App\Shipping\Carriers::localLogo('smsa'));
+        $this->assertStringEndsWith('/images/carriers/spl.svg', \App\Shipping\Carriers::localLogo('spl'));
+        $this->assertNull(\App\Shipping\Carriers::localLogo('spl', true));
+        $this->assertNull(\App\Shipping\Carriers::localLogo('../x'));
+        $this->assertStringEndsWith('/images/carriers/redbox.png', \App\Shipping\BaseRates::logos()['redbox']);
+    }
+
     public function test_badges_get_their_icon_automatically_from_their_text(): void
     {
         $this->badge(['title' => 'شحن سمسا إكسبريس', 'subtitle' => 'شحن اعتيادي'])->assertSessionHasNoErrors();
@@ -73,9 +83,11 @@ class StoreBadgeIconsTest extends TestCase
         $this->assertSame([null, null, null, null], StoreBadge::where('online_store_id', $this->store->id)->orderBy('sort')->pluck('icon')->all());
 
         // شركات الشحن بشعارها، والاستلام بأيقونة متجر ما دامت النقطة بلا شعار، وغيرهما أقرب أيقونة لنصها
-        $this->assertStringContainsString('images/carriers/smsa.svg', $this->footerIcon('شحن سمسا إكسبريس'));
+        $this->assertStringContainsString('images/carriers/smsa.png', $this->footerIcon('شحن سمسا إكسبريس'));
         $this->assertStringContainsString('data-badge-icon="carrier"', $this->footerIcon('شحن سمسا إكسبريس'));
-        $this->assertStringContainsString('images/carriers/redbox.svg', $this->footerIcon('شحن ريد بوكس'));
+        $this->assertStringContainsString('images/carriers/redbox.png', $this->footerIcon('شحن ريد بوكس'));
+        // الشعار الرسمي واضح بلا إطار ولا خلفية بيضاء حوله (TAS-3791)
+        $this->assertDoesNotMatchRegularExpression('/ring-1|bg-white|p-0\.5/', $this->footerIcon('شحن سمسا إكسبريس'));
         $this->assertStringContainsString('data-badge-icon="svg"', $this->footerIcon('استلام من مطعم سباجيتي دجاج'));
         $this->assertStringContainsString('data-badge-icon="svg"', $this->footerIcon('هدية مع كل طلب'));
 
@@ -109,7 +121,7 @@ class StoreBadgeIconsTest extends TestCase
         // شعار شركة اختارها التاجر ولو لم يذكرها النص
         $this->actingAs($this->owner)->put(route('online-stores.badges.update', [$this->store, $b->id]), ['title' => 'ضمان سنتين', 'icon_mode' => 'carrier', 'carrier' => 'aramex', 'is_visible' => 1])->assertSessionHasNoErrors();
         $this->assertSame('carrier:aramex', $b->fresh()->icon);
-        $this->assertStringContainsString('images/carriers/aramex.svg', $this->footerIcon('ضمان سنتين'));
+        $this->assertStringContainsString('images/carriers/aramex.png', $this->footerIcon('ضمان سنتين'));
 
         // صورة مرفوعة، ثم التحويل إلى أيقونة يحذفها
         $this->actingAs($this->owner)->put(route('online-stores.badges.update', [$this->store, $b->id]), ['title' => 'ضمان سنتين', 'icon_mode' => 'image', 'image' => UploadedFile::fake()->image('w.png', 120, 120), 'is_visible' => 1])->assertSessionHasNoErrors();

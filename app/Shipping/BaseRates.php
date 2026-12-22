@@ -35,6 +35,9 @@ final class BaseRates
     public static function logos(): array
     {
         $logos = [];
+        foreach (array_keys(Carriers::MATCH) as $code) {
+            ($own = Carriers::localLogo($code, true)) && $logos[$code] = $own;
+        }
         foreach (PlatformTorod::settings()['partners'] ?? [] as $p) {
             if (($p['logo'] ?? null) && ($code = self::codeFor($p['name'].' '.($p['name_ar'] ?? '')))) {
                 $logos[$code] ??= $p['logo'];
