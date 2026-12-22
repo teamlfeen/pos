@@ -28,7 +28,7 @@ class ProductSections
 
     public static function for(Establishment $est): array
     {
-        $acts = Activity::where(['establishment_id' => $est->id, 'is_active' => true])->get(['mode', 'kind']);
+        $acts = Activity::active($est);
         if ($acts->isEmpty() && $est->business_mode) {
             $acts = collect([(object) ['mode' => $est->business_mode, 'kind' => $est->business_kind]]);
         }
@@ -53,7 +53,7 @@ class ProductSections
     /** المنشأة تبيع أدوية: نشاط صيدلية أو مستلزمات طبية أو مجمع طبي */
     public static function drugOn(Establishment $est, $acts = null): bool
     {
-        $acts ??= Activity::where(['establishment_id' => $est->id, 'is_active' => true])->get(['kind']);
+        $acts ??= Activity::active($est);
         $kinds = $acts->pluck('kind')->push($est->business_kind)->filter()->all();
 
         return array_intersect($kinds, self::DRUG_KINDS) !== [];

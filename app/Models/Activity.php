@@ -18,15 +18,27 @@ class Activity extends Model
      */
     public static function activeModes(?Establishment $est): array
     {
-        if (! $est) {
-            return [];
-        }
-        static $memo;
-        $memo ??= new \WeakMap;
-        $perRequest = $memo[request()] ??= new \WeakMap;
-
-        return $perRequest[$est] ??= static::query()->where(['establishment_id' => $est->id, 'is_active' => true])->distinct()->pluck('mode')->all();
+        return self::active($est)->pluck('mode')->unique()->values()->all();
     }
+
+    /**
+     * الأنشطة الفعّالة للمنشأة (mode وkind وis_primary)، مقروءة مرة واحدة للطلب ولنسخة المنشأة (TAS-3771): الصفحة الواحدة
+     * كانت تسأل عنها خمس مرات بأشكال مختلفة (الأقسام، والنوع الافتراضي، وملاءمة الإضافات، والهدايا، والتفصيل)
+     *
+     * @return \Illuminate\Support\Collection<int, self>
+     */
+    public static function active(?Establishment $est): \Illuminate\Support\Collection
+    {
+        if (! $est) {
+            return collect();
+        }
+        self::$memo ??= new \WeakMap;
+        $perRequest = self::$memo[request()] ??= new \WeakMap;
+
+        return $perRequest[$est] ??= static::query()->where(['establishment_id' => $est->id, 'is_active' => true])->orderBy('id')->get(['id', 'mode', 'kind', 'is_primary']);
+    }
+
+    private static ?\WeakMap $memo = null;
 
     /** الأنشطة الفعلية حسب طريقة البيع (من دليل الأنشطة App\Support\ActivityCatalog): [mode => [kind => label]] */
     public static function kinds(?string $mode = null): array
@@ -46,6 +58,9 @@ class Activity extends Model
 
     protected static function booted(): void
     {
+        // حفظ نشاط أو حذفه في الطلب نفسه يعيد قراءة Activity::active (التحديث الجماعي بلا أحداث يحتاج نسخة منشأة جديدة)
+        static::saved(fn () => self::$memo = null);
+        static::deleted(fn () => self::$memo = null);
         // كل نشاط له نوع فعلي تحت فئته (الإنشاء القديم بلا نوع يأخذ النوع الافتراضي)
         static::saving(function (self $a) {
             if (! isset(self::kinds($a->mode)[$a->kind ?? ''])) {

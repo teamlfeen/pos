@@ -300,6 +300,17 @@
         <div class="fd-sec">{{ __('البيع والمخزون') }}</div>
         <label class="fd-check"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked><span><span class="block font-medium">{{ __('مفعّل للبيع') }}</span><span class="text-xs text-slate-500">{{ __('يظهر في نقطة البيع والمتجر') }}</span></span></label>
         <label class="fd-check"><input type="hidden" name="is_sellable" value="0"><input type="checkbox" name="is_sellable" value="1" checked><span><span class="block font-medium">{{ __('يُباع') }}</span><span class="text-xs text-slate-500">{{ __('يظهر في نقطة البيع وعروض الأسعار') }}</span></span></label>
+        {{-- قنوات العرض (TAS-3771): إلغاء «المتجر الإلكتروني» يبقي الصنف في نقطة البيع ويخفيه من المتجر --}}
+        <fieldset class="min-w-0 sm:col-span-2" data-product-channels>
+            <legend class="label">{{ __('يظهر في') }}</legend>
+            <input type="hidden" name="channels_form" value="1">
+            <div class="flex flex-wrap gap-2">
+                @foreach ($channels as $key => [$cLabel, $cHint])
+                    <label class="flex cursor-pointer items-center gap-2 rounded-full border border-slate-300 px-3 py-1.5 text-sm has-[:checked]:border-slate-900 has-[:checked]:bg-slate-900 has-[:checked]:text-white dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:bg-white dark:has-[:checked]:text-slate-900" title="{{ __($cHint) }}"><input type="checkbox" name="channels[]" value="{{ $key }}" class="sr-only" checked>{{ __($cLabel) }}</label>
+                @endforeach
+            </div>
+            <p class="mt-1 text-xs text-slate-500">{{ __('ألغِ قناة ليختفي منها الصنف ويبقى في غيرها، مثل إخفائه من المتجر الإلكتروني مع بقائه في نقطة البيع.') }}</p>
+        </fieldset>
         <label class="fd-check [form:has([name=type][value=made]:checked)_&]:hidden"><input type="hidden" name="is_purchasable" value="0"><input type="checkbox" name="is_purchasable" value="1" checked><span><span class="block font-medium">{{ __('يُشترى') }}</span><span class="text-xs text-slate-500">{{ __('يظهر في فواتير الشراء وأوامره') }}</span></span></label>
         {{-- ما تحضّره المنشأة لا مورّد له (TAS-3602): الحقل مخفي ويُفرَّغ عند اختيار النوع --}}
         <div class="sm:col-span-2 [form:has([name=type][value=made]:checked)_&]:hidden" data-supplier-field><label class="label">{{ __('المورد') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><select name="preferred_supplier_id" class="input" data-picker="supplier"><option value="">{{ __('بدون — آخر مورد اشتُري منه') }}</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" data-phone="{{ $s->phone }}">{{ $s->name }}</option>@endforeach</select><p class="mt-1 text-xs text-slate-500">{{ __('تطلب منه الطلبيات الذكية عند نقص الصنف') }}</p></div>

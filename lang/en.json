@@ -22947,5 +22947,7 @@
     "تعذّرت قراءة المنتجات من :provider: :error": "Could not read products from :provider: :error",
     "قُرئ :count منتجًا من :provider. راجعها ثم نفّذ الاستيراد.": "Read :count products from :provider. Review them, then run the import.",
     "لا توجد منتجات في متجر :provider.": "There are no products in the :provider store.",
-    "منتجات :provider": ":provider products"
+    "منتجات :provider": ":provider products",
+    "يظهر في": "Shown in",
+    "ألغِ قناة ليختفي منها الصنف ويبقى في غيرها، مثل إخفائه من المتجر الإلكتروني مع بقائه في نقطة البيع.": "Untick a channel to hide the item there and keep it in the others, such as hiding it from the online store while keeping it at the POS."
 }

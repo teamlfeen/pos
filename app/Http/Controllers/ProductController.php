@@ -172,7 +172,7 @@ class ProductController extends Controller
             'libraryHits' => $request->user()->can('stock') && $search !== '' ? app(ProductLibrary::class)->search($est, $search, 12) : collect(),
             'agents' => WarrantyAgent::where('establishment_id', $est->id)->where('is_active', true)->orderBy('name')->get(['id', 'public_id', 'name', 'brand']),
             // المطعم (بلا نشاط تجزئة فعّال): الصنف الجديد «يُحضَّر عند البيع» افتراضيًا
-            'defaultType' => Activity::where(['establishment_id' => $est->id, 'is_active' => true])->pluck('mode')->unique()->values()->all() === ['restaurant'] ? 'made' : 'stock',
+            'defaultType' => Activity::activeModes($est) === ['restaurant'] ? 'made' : 'stock',
             'storeOn' => $storeOn = Addons::on($est, 'online_store'),
             'modifierGroups' => $storeOn || $sections['menu'] ? ModifierGroup::with('options')->where('establishment_id', $est->id)->orderBy('sort')->orderBy('id')->get() : collect(),
             // أقسام النافذة حسب النشاط (TAS-3048): قائمة الطعام للمطعم، وتفاصيل الأغذية لأنشطة الأغذية، ومكان المسببات والفيديو
@@ -333,6 +333,10 @@ class ProductController extends Controller
         }
         DB::transaction(function () use ($request, $data, $product) {
             $product->update($this->attributes($request, $data, $product));
+            if ($product->has_variants && $product->wasChanged('hidden_channels')) {
+                // المتغيرات تتبع قنوات الصنف الأب كما في «قنوات العرض» (TAS-3771)
+                Product::where('parent_id', $product->id)->get()->each(fn (Product $v) => $v->update(['hidden_channels' => $product->hidden_channels]));
+            }
             $this->syncSizes($request, $product, $data);
             $this->syncWholesale($request, $product, $data);
             $this->syncModifierGroups($request, $product, $data);
@@ -677,6 +681,8 @@ class ProductController extends Controller
             'description' => ['nullable', 'string', 'max:5000'],
             'description_en' => ['nullable', 'string', 'max:5000'],
             'menu_tags' => ['nullable', 'array'],
+            // قنوات العرض من نافذة الصنف (TAS-3771): مثل «المتجر الإلكتروني» وحده يُلغى فيبقى الصنف في نقطة البيع
+            'channels' => ['nullable', 'array'], 'channels.*' => [Rule::in(array_keys(Product::CHANNELS))],
             'unavailable' => ['boolean'], 'back_at' => ['nullable', 'date'],
             'menu_tags.*' => [Rule::in(array_keys(Product::MENU_TAGS))],
             'calories' => ['nullable', 'integer', 'min:0', 'max:9999'],
@@ -886,10 +892,19 @@ class ProductController extends Controller
         ];
     }
 
+    /** المخفي عنه من قنوات النافذة، مع ما كان مخفيًا من قنوات لا تظهر فيها؛ null = يظهر في كل القنوات */
+    private function hiddenChannels(Request $request, array $data, ?Product $product): ?array
+    {
+        $offered = array_keys(ProductToolsController::availableChannels($request->user()->establishment));
+        $kept = array_diff((array) ($product?->hidden_channels ?? []), $offered);
+
+        return array_values(array_unique([...$kept, ...array_diff($offered, (array) ($data['channels'] ?? []))])) ?: null;
+    }
+
     private function attributes(Request $request, array $data, ?Product $product = null): array
     {
         return [
-            ...collect($data)->except(['extra_category_ids', 'barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price', 'online_price', 'opening_qty', 'opening_location_id', 'components', 'specs', 'storage', 'storage_public', 'fulfilments', 'store_note', 'store_gift', 'seo_title', 'seo_description', 'menu_note', 'preorder', 'preorder_eta', 'preorder_pay', 'preorder_deposit', 'preorder_limit', 'modifier_groups', 'sizes', 'size_option', 'digital_max_downloads', 'digital_link_days', 'digital_low_at', 'digital_pattern', 'digital_instructions', 'digital_send', 'allergens', 'net_amount', 'net_unit', 'pack_count', 'order_step', 'order_min', 'order_max', ...array_map(fn ($k) => 'nutrition_'.$k, array_keys(Product::NUTRIENTS)), 'relations', ...self::DRUG_FIELDS])->all(),
+            ...collect($data)->except(['channels', 'extra_category_ids', 'barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price', 'online_price', 'opening_qty', 'opening_location_id', 'components', 'specs', 'storage', 'storage_public', 'fulfilments', 'store_note', 'store_gift', 'seo_title', 'seo_description', 'menu_note', 'preorder', 'preorder_eta', 'preorder_pay', 'preorder_deposit', 'preorder_limit', 'modifier_groups', 'sizes', 'size_option', 'digital_max_downloads', 'digital_link_days', 'digital_low_at', 'digital_pattern', 'digital_instructions', 'digital_send', 'allergens', 'net_amount', 'net_unit', 'pack_count', 'order_step', 'order_min', 'order_max', ...array_map(fn ($k) => 'nutrition_'.$k, array_keys(Product::NUTRIENTS)), 'relations', ...self::DRUG_FIELDS])->all(),
             ...$this->digitalAttributes($data, $product),
             // بيانات الدواء من قسمها في النافذة (نشاط الصيدلية)، وإلا تبقى كما هي
             ...($request->has('drug_section') ? collect(self::DRUG_FIELDS)->mapWithKeys(fn ($k) => [$k => $k === 'rx_required' ? $request->boolean('rx_required') : (trim((string) ($data[$k] ?? '')) ?: null)])->all() : []),
@@ -917,6 +932,8 @@ class ProductController extends Controller
             ...($request->has('menu_form') ? ['menu_tags' => array_values(array_intersect(array_keys(Product::MENU_TAGS), $data['menu_tags'] ?? [])) ?: null, 'menu_icon' => $data['menu_icon'] ?? null] : []),
             // الإضافة السريعة لا ترسلهما: يبقى الصنف قابلًا للبيع والشراء
             'is_sellable' => $request->has('is_sellable') ? $request->boolean('is_sellable') : ($product?->is_sellable ?? true),
+            // القنوات المعروضة في النافذة فقط تتغير، والمخفية عنها (إضافة غير مفعّلة) تبقى كما كانت
+            ...($request->has('channels_form') ? ['hidden_channels' => $this->hiddenChannels($request, $data, $product)] : []),
             'no_discount' => $request->has('no_discount') ? $request->boolean('no_discount') : ($product?->no_discount ?? false),
             // «كمية غير محدودة» للجاهز فقط (TAS-3771)، والإضافة السريعة لا ترسله فيبقى كما هو
             ...($request->has('unlimited_stock') || $data['type'] !== 'stock' || $request->boolean('in_house') ? ['unlimited_stock' => $data['type'] === 'stock' && ! $request->boolean('in_house') && $request->boolean('unlimited_stock')] : []),

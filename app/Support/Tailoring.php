@@ -76,7 +76,7 @@ class Tailoring
         }
 
         return in_array($est->business_kind, self::KINDS, true)
-            || Activity::where('establishment_id', $est->id)->where('is_active', true)->whereIn('kind', self::KINDS)->exists()
+            || Activity::active($est)->whereIn('kind', self::KINDS)->isNotEmpty()
             || Location::where('type', 'service_center')->where('service_kind', 'tailoring')->whereHas('branch', fn ($b) => $b->where('establishment_id', $est->id))->exists();
     }
 

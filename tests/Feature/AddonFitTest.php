@@ -130,6 +130,7 @@ class AddonFitTest extends TestCase
         Activity::where(['establishment_id' => $est->id, 'is_active' => true])->update(['mode' => 'retail']);
         $this->assertTrue(AddonFit::allowed($est, 'digital_menu'));
         Activity::where(['establishment_id' => $est->id, 'is_active' => true])->update(['mode' => 'restaurant']);
+        $est = $est->fresh(); // الأنشطة تُقرأ مرة لكل نسخة منشأة في الطلب (Activity::active)، والتحديث الجماعي بلا أحداث
         $this->assertFalse(AddonFit::allowed($est, 'digital_menu'));
         $this->assertContains('digital_menu', AddonFit::split($est)['other']);
         $this->assertNotContains('digital_menu', AddonFit::suggestions($est));

@@ -439,6 +439,7 @@ class Product extends Model
             'barcodes' => $this->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? '×'.(float) $b->quantity : ''))->join("\n"),
             'has_units' => $this->units->isNotEmpty(),
             'menu_tags' => $this->menu_tags ?? [],
+            'channels' => array_values(array_filter(array_keys(self::CHANNELS), fn ($c) => $this->showsIn($c))), // قنوات العرض (TAS-3771)
             'extra_category_ids' => $this->id ? $this->extraCategories->pluck('id')->map(fn ($id) => (int) $id)->all() : [],
             // «غير متاح حاليًا» وموعد عودته بتوقيت العرض (TAS-3409)
             'unavailable' => $this->unavailable_at !== null, 'back_at' => $this->back_at?->tz(config('app.display_timezone'))->format('Y-m-d\TH:i'),

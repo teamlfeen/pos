@@ -138,6 +138,30 @@ class ProductToolsTest extends TestCase
         $this->assertTrue(ProductLog::where('product_id', $p->id)->where('action', 'updated')->get()->contains(fn ($l) => isset($l->changes['hidden_channels'])));
     }
 
+    public function test_product_window_sets_channels_and_keeps_hidden_ones_it_does_not_offer(): void
+    {
+        $p = $this->product('CH-W', ['hidden_channels' => ['menu']]);
+        $offered = array_keys(\App\Http\Controllers\ProductToolsController::availableChannels($this->owner->establishment));
+        $this->actingAs($this->owner)->get(route('products'))->assertOk()->assertSee('data-product-channels', false)->assertSee('name="channels_form"', false);
+        $form = fn (array $extra) => $extra + ['name' => $p->name, 'sku' => $p->sku, 'type' => 'stock', 'unit' => 'pcs', 'price' => 20, 'cost' => 8, 'is_active' => 1, 'channels_form' => 1];
+
+        // نافذة الصنف (TAS-3771): إلغاء المتجر وحده يبقيه في نقطة البيع
+        $this->put(route('products.update', $p), $form(['channels' => array_values(array_diff($offered, ['store']))]))->assertSessionHasNoErrors();
+        $hidden = $p->fresh()->hidden_channels;
+        $this->assertContains('store', $hidden);
+        $this->assertNotContains('pos', $hidden);
+        // قناة لا تعرضها النافذة (منيو بلا إضافة المطعم) تبقى مخفية كما كانت
+        if (! in_array('menu', $offered, true)) {
+            $this->assertContains('menu', $hidden);
+        }
+        $this->assertSame(array_values(array_diff(array_keys(Product::CHANNELS), $hidden)), $p->fresh()->formValues()['channels']);
+
+        // بلا channels_form (الإضافة السريعة والنوافذ القديمة) لا تتغير القنوات
+        $this->put(route('products.update', $p), array_diff_key($form([]), ['channels_form' => 1]))->assertSessionHasNoErrors();
+        $this->assertSame($hidden, $p->fresh()->hidden_channels);
+        $this->put(route('products.update', $p), $form(['channels' => ['tiktok']]))->assertSessionHasErrors('channels.0');
+    }
+
     public function test_bulk_actions_update_only_own_selected_products(): void
     {
         $a = $this->product('BK-1');

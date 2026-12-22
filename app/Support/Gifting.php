@@ -63,7 +63,7 @@ class Gifting
     public static function isGiftKind(?Establishment $est): bool
     {
         return $est && (in_array($est->business_kind, self::KINDS, true)
-            || Activity::where('establishment_id', $est->id)->where('is_active', true)->whereIn('kind', self::KINDS)->exists());
+            || Activity::active($est)->whereIn('kind', self::KINDS)->isNotEmpty());
     }
 
     /**

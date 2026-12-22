@@ -87,7 +87,7 @@ final class AddonFit
         if (! $est) {
             return [];
         }
-        $kinds = Activity::where('establishment_id', $est->id)->where('is_active', true)->pluck('kind')->filter()->all();
+        $kinds = Activity::active($est)->pluck('kind')->filter()->all();
 
         return array_values(array_unique($kinds ?: array_filter([$est->business_kind])));
     }
@@ -127,7 +127,7 @@ final class AddonFit
     public static function fitsFor(?Establishment $est, string $key, array $kinds): bool
     {
         if ($key === 'digital_menu' && $est) {
-            $acts = Activity::where('establishment_id', $est->id)->where('is_active', true)->get(['kind', 'mode']);
+            $acts = Activity::active($est);
             if ($acts->isNotEmpty()) {
                 $retail = $acts->where('mode', 'retail')->pluck('kind')->filter()->values()->all();
 
