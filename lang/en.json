@@ -23566,5 +23566,21 @@
     "أدخل رمزك الحالي.": "Enter your current PIN.",
     "الرمز الحالي غير صحيح.": "The current PIN is incorrect.",
     "هذا الرمز غير متاح — اختر رمزًا آخر.": "This PIN is not available — choose another one.",
-    "عُيّن رمزك السري.": "Your PIN has been set."
+    "عُيّن رمزك السري.": "Your PIN has been set.",
+    "ترقيم المستندات": "Document numbering",
+    "فاتورة المبيعات": "Sales invoice",
+    "إشعار دائن (مرتجع المبيعات)": "Credit note (sales return)",
+    "فاتورة المشتريات": "Purchase invoice",
+    "مردود المشتريات": "Purchase return",
+    "تحويل مخزني": "Stock transfer",
+    "أمر العمل": "Work order",
+    "بادئة :doc": ":doc prefix",
+    "خانات :doc": ":doc digits",
+    "بداية :doc": ":doc start",
+    "البادئة من 1 إلى 6 أحرف إنجليزية أو أرقام، بلا مسافات ولا شرطات.": "The prefix is 1 to 6 English letters or digits, with no spaces or dashes.",
+    "هذه البادئة لمستند آخر الآن أو سابقًا، فاختر غيرها حتى لا يتكرر رقم.": "This prefix belongs, or once belonged, to another document. Choose another one so no number repeats.",
+    "لكل مستند بادئة مختلفة.": "Each document needs a different prefix.",
+    "تم حفظ ترقيم المستندات.": "Document numbering saved.",
+    "الرقم المعروض هو الذي سيصدر للمستند التالي. ويُضاف رمز الفرع بعد البادئة، فلكل فرع تسلسله. ولا ينزل الرقم التالي عن آخر رقم صدر، حتى لا يتكرر رقم.": "The number shown is the one the next document will get. The branch code follows the prefix, so each branch has its own sequence. The next number never goes below the last one issued, so no number repeats.",
+    "البادئة أحرف إنجليزية أو أرقام (حتى 6). واترك «ابدأ من» فارغًا ليكمل الترقيم من حيث وصل.": "The prefix is English letters or digits (up to 6). Leave “Start from” empty to continue from where numbering is now."
 }

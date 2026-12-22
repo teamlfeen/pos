@@ -2387,7 +2387,7 @@ Route::middleware('auth')->group(function () {
         Route::put('/establishment/domain/{domain}/redirect', [DomainController::class, 'redirect'])->name('manage.domain.redirect');
         Route::delete('/establishment/domain/{domain}', [DomainController::class, 'destroy'])->name('manage.domain.destroy');
         Route::get('/sales-policies', [SalesPolicyController::class, 'index'])->middleware('can:settings')->name('sales-policies.index');
-        Route::put('/sales-policies/{section}', [SalesPolicyController::class, 'update'])->whereIn('section', ['discount', 'returns', 'rounding', 'pos', 'warranty', 'preorder', 'store'])->name('sales-policies.update');
+        Route::put('/sales-policies/{section}', [SalesPolicyController::class, 'update'])->whereIn('section', ['discount', 'returns', 'rounding', 'pos', 'warranty', 'preorder', 'store', 'numbering'])->name('sales-policies.update');
         Route::put('/activities/{mode}', [ManageController::class, 'activityMode'])->whereIn('mode', ['retail', 'restaurant'])->name('manage.activity-mode');
         Route::post('/activity-access/requests', [ActivityAccessController::class, 'request'])->middleware('throttle:10,1')->name('activity-access.request');
         Route::post('/activity-access/changes', [ActivityAccessController::class, 'change'])->middleware('throttle:10,1')->name('activity-access.change');

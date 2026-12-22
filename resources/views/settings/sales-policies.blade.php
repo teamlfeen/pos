@@ -11,7 +11,7 @@
     $edit = fn (string $dlg, array $values, string $url) => $isOwner ? '<button type="button" class="btn btn-ghost shrink-0 whitespace-nowrap !px-3 !py-1 text-sm" onclick=\'openForm('.e(json_encode($dlg)).', '.e(json_encode($values)).', '.e(json_encode($url)).')\'>'.e(__('تعديل')).'</button>' : '';
     $sections = array_filter([
         'rules' => __('قواعد البيع'), 'scale' => $scaleOn ? __('الميزان') : null, 'discount' => __('الخصم'), 'returns' => __('المرتجع والاستبدال'),
-        'rounding' => __('التقريب'), 'pos' => __('الدفع في نقطة البيع'), 'warranty' => __('الضمان'), 'preorder' => __('الطلب المسبق'), 'terms' => __('شروط الفاتورة'), 'store' => __('سياسات المتجر'),
+        'rounding' => __('التقريب'), 'pos' => __('الدفع في نقطة البيع'), 'warranty' => __('الضمان'), 'preorder' => __('الطلب المسبق'), 'numbering' => __('ترقيم المستندات'), 'terms' => __('شروط الفاتورة'), 'store' => __('سياسات المتجر'),
     ]);
 @endphp
 <x-layouts.app :title="__('البيع والسياسات')">
@@ -124,6 +124,18 @@
                 <p class="mt-1 text-xs text-slate-500">{{ __('على الحساب دين على العميل بتاريخ استحقاق يُتابَع في «أعمار الديون». أما تابي وتمارا فتحوّلان المبلغ إليك، فالذمة عليهما لا على العميل.') }}</p>
             </section>
 
+            {{-- ترقيم المستندات (TAS-3280): بادئة كل نوع وخاناته ورقمه التالي --}}
+            @php $numForm = collect($numbering)->flatMap(fn ($n, $t) => ["numbering[$t][prefix]" => $n['prefix'], "numbering[$t][digits]" => $n['digits']])->all(); @endphp
+            <section id="numbering" class="card scroll-mt-20" data-policy="numbering">
+                <div class="mb-3 flex items-center justify-between gap-2"><h2 class="text-lg font-bold">{{ __('ترقيم المستندات') }}</h2>{!! $edit('dlg-numbering', $numForm, route('sales-policies.update', 'numbering')) !!}</div>
+                <dl class="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+                    @foreach ($numbering as $t => $n)
+                        <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __(\App\Support\DocumentNumber::CONFIGURABLE[$t]) }}</dt><dd class="text-end font-medium" dir="ltr" data-next="{{ $t }}">{{ $n['example'] }}</dd></div>
+                    @endforeach
+                </dl>
+                <p class="mt-2 text-xs text-slate-500">{{ __('الرقم المعروض هو الذي سيصدر للمستند التالي. ويُضاف رمز الفرع بعد البادئة، فلكل فرع تسلسله. ولا ينزل الرقم التالي عن آخر رقم صدر، حتى لا يتكرر رقم.') }}</p>
+            </section>
+
             {{-- الطلب المسبق من نقطة البيع (TAS-3661) --}}
             <section id="preorder" class="card scroll-mt-20" data-policy="preorder">
                 <div class="mb-3 flex items-center justify-between gap-2"><h2 class="text-lg font-bold">{{ __('الطلب المسبق') }}</h2><div class="flex shrink-0 gap-2"><a href="{{ route('purchase-requests.index', ['tab' => 'customer']) }}" class="btn btn-ghost shrink-0 whitespace-nowrap !px-3 !py-1 text-sm">{{ __('طلبات العملاء') }}</a>{!! $edit('dlg-preorder', $policy['preorder'], route('sales-policies.update', 'preorder')) !!}</div></div>
@@ -219,6 +231,19 @@
         <div><label class="label" for="ret-refund">{{ __('رد المبلغ خلال (أيام)') }}</label><input id="ret-refund" name="refund_days" type="number" class="input" min="1" max="90" inputmode="numeric" placeholder="{{ __('لا يُذكر') }}"></div>
         <div class="sm:col-span-2"><label class="label">{{ __('الشروط') }}</label><textarea name="conditions" class="input" rows="3" maxlength="600" placeholder="{{ __('مثل: أن يكون المنتج بحالته الأصلية وبتغليفه مع الفاتورة. ولا تُسترجع العطور المفتوحة.') }}"></textarea></div>
         <label class="fd-check sm:col-span-2"><input type="hidden" name="print" value="0"><input type="checkbox" name="print" value="1"><span><span class="block font-medium">{{ __('طباعة السياسة على الفاتورة') }}</span><span class="text-xs text-slate-500">{{ __('تُضاف بندًا في آخر شروط الفاتورة') }}</span></span></label>
+    </x-form-dialog>
+
+    <x-form-dialog id="dlg-numbering" :label="__('ترقيم المستندات')" :action="route('sales-policies.update', 'numbering')" wide :hint="__('البادئة أحرف إنجليزية أو أرقام (حتى 6). واترك «ابدأ من» فارغًا ليكمل الترقيم من حيث وصل.')">
+        @foreach (\App\Support\DocumentNumber::CONFIGURABLE as $t => $l)
+            <fieldset class="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                <legend class="px-1 text-sm font-medium">{{ __($l) }}</legend>
+                <div class="grid grid-cols-3 gap-2">
+                    <div><label class="text-xs text-slate-500" for="num-{{ $t }}-p">{{ __('البادئة') }}</label><input id="num-{{ $t }}-p" name="numbering[{{ $t }}][prefix]" class="input uppercase" dir="ltr" required maxlength="6" pattern="[A-Za-z0-9]{1,6}" aria-label="{{ __('بادئة :doc', ['doc' => __($l)]) }}"></div>
+                    <div><label class="text-xs text-slate-500" for="num-{{ $t }}-d">{{ __('الخانات') }}</label><select id="num-{{ $t }}-d" name="numbering[{{ $t }}][digits]" class="input" dir="ltr" aria-label="{{ __('خانات :doc', ['doc' => __($l)]) }}">@foreach (\App\Support\DocumentNumber::DIGITS as $d)<option value="{{ $d }}">{{ $d }}</option>@endforeach</select></div>
+                    <div><label class="text-xs text-slate-500" for="num-{{ $t }}-s">{{ __('ابدأ من') }}</label><input id="num-{{ $t }}-s" name="numbering[{{ $t }}][start]" type="number" class="input" dir="ltr" min="1" max="999999999" inputmode="numeric" placeholder="{{ $numbering[$t]['next'] }}" aria-label="{{ __('بداية :doc', ['doc' => __($l)]) }}"></div>
+                </div>
+            </fieldset>
+        @endforeach
     </x-form-dialog>
 
     <x-form-dialog id="dlg-preorder" :label="__('الطلب المسبق')" :action="route('sales-policies.update', 'preorder')" :hint="__('من أين يُوفَّر الصنف الذي يطلبه الكاشير لعميل أو للمستودع.')">

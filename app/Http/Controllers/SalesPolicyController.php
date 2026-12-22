@@ -6,6 +6,7 @@ use App\Models\Product;
 use App\Models\Role;
 use App\Platform\PosControls;
 use App\Support\Addons;
+use App\Support\DocumentNumber;
 use App\Support\InvoiceTerms;
 use App\Support\SalesPolicy;
 use App\Support\ScaleBarcode;
@@ -37,6 +38,7 @@ class SalesPolicyController extends Controller
             'warrantyProducts' => Product::query()->where('establishment_id', $est->id)->where('warranty_months', '>', 0)->count(),
             'storeOn' => Addons::on($est, 'online_store'),
             'locks' => PosControls::locks($est),
+            'numbering' => DocumentNumber::overview($est),
         ]);
     }
 
@@ -45,6 +47,10 @@ class SalesPolicyController extends Controller
         abort_unless($request->user()->isOwner(), 403);
         $est = $request->user()->establishment;
         $policies = $est->settings['policies'] ?? [];
+
+        if ($section === 'numbering') {
+            return $this->numbering($request, $est);
+        }
 
         switch ($section) {
             case 'discount':
@@ -129,5 +135,38 @@ class SalesPolicyController extends Controller
         $est->update(['settings' => array_merge($est->settings ?? [], ['policies' => $policies])]);
 
         return redirect(route('sales-policies.index').'#'.$section)->with('status', $msg);
+    }
+
+    /** ترقيم المستندات (TAS-3280): بادئة كل نوع وعدد خانات الرقم ورقم البداية، ويُطبَّق على كل الفروع */
+    private function numbering(Request $request, $est): RedirectResponse
+    {
+        $types = array_keys(DocumentNumber::CONFIGURABLE);
+        $input = collect((array) $request->input('numbering'))->only($types)
+            ->map(fn ($c) => ['prefix' => strtoupper(trim((string) ($c['prefix'] ?? '')))] + (array) $c)->all();
+        $request->merge(['numbering' => $input]);
+        $rules = [];
+        foreach ($types as $t) {
+            $rules["numbering.$t.prefix"] = ['required', 'regex:/^[A-Z0-9]{1,6}$/', Rule::notIn(DocumentNumber::reserved($est, $t))];
+            $rules["numbering.$t.digits"] = ['required', 'integer', Rule::in(DocumentNumber::DIGITS)];
+            $rules["numbering.$t.start"] = ['nullable', 'integer', 'min:1', 'max:999999999'];
+        }
+        $names = collect(DocumentNumber::CONFIGURABLE)->flatMap(fn ($l, $t) => [
+            "numbering.$t.prefix" => __('بادئة :doc', ['doc' => __($l)]), "numbering.$t.digits" => __('خانات :doc', ['doc' => __($l)]), "numbering.$t.start" => __('بداية :doc', ['doc' => __($l)]),
+        ])->all();
+        $data = $request->validate($rules, [
+            'numbering.*.prefix.regex' => __('البادئة من 1 إلى 6 أحرف إنجليزية أو أرقام، بلا مسافات ولا شرطات.'),
+            'numbering.*.prefix.not_in' => __('هذه البادئة لمستند آخر الآن أو سابقًا، فاختر غيرها حتى لا يتكرر رقم.'),
+        ], $names)['numbering'];
+
+        $prefixes = array_column($data, 'prefix');
+        if (count($prefixes) !== count(array_unique($prefixes))) {
+            return back()->withErrors(['numbering' => __('لكل مستند بادئة مختلفة.')])->withInput();
+        }
+
+        DocumentNumber::configure($est, collect($data)->map(fn ($c) => [
+            'prefix' => $c['prefix'], 'digits' => (int) $c['digits'], 'start' => isset($c['start']) ? (int) $c['start'] : null,
+        ])->all());
+
+        return redirect(route('sales-policies.index').'#numbering')->with('status', __('تم حفظ ترقيم المستندات.'));
     }
 }
