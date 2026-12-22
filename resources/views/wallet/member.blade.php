@@ -25,7 +25,7 @@
     <meta name="robots" content="noindex">
     <title>{{ $c['title'] }} — {{ $est->name }}</title>
     <script>
-        if (localStorage.theme === 'dark') {
+        if ((localStorage.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : '')) === 'dark') {
             document.documentElement.classList.add('dark');
         }
     </script>

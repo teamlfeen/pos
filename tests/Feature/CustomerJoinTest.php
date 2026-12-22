@@ -65,7 +65,10 @@ class CustomerJoinTest extends TestCase
         $this->get($url)->assertOk()->assertDontSee('/logo?v=', false)->assertSee('name="gender"', false)->assertSee('name="birth_year"', false);
         $settings['invoice']['logo'] = 'logos/test.png';
         $est->forceFill(['settings' => $settings])->save();
-        $this->get($url)->assertOk()->assertSee(e($est->fresh()->logoUrl()), false);
+        $this->get($url)->assertOk()->assertSee(e($est->fresh()->logoUrl()), false)
+            // الوضع الداكن يتبع الجهاز ما لم يختر الزائر وضعًا، وأيقونة الجوال لا تغطي النص (الحقل ltr فالحشوة فعلية لا منطقية)
+            ->assertSee("matchMedia('(prefers-color-scheme: dark)')", false)
+            ->assertSee('pl-3 pr-10 text-right" dir="ltr"', false);
 
         // تاريخ ناقص أو غير موجود مرفوض، وجنس غير معروف مرفوض
         $this->post($url, ['name' => 'سارة', 'phone' => '0551112233', 'birth_day' => 10, 'birth_year' => 1990, 'consent' => 1])->assertSessionHasErrors('birth_date');

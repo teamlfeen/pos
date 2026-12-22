@@ -12,7 +12,7 @@
     <meta name="robots" content="noindex">
     <title>{{ __('رصيد :type', ['type' => __(GiftCard::TYPES[$card->type])]) }} — {{ $est->displayBrand() }}</title>
     <script>
-        if (localStorage.theme === 'dark') {
+        if ((localStorage.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : '')) === 'dark') {
             document.documentElement.classList.add('dark');
         }
     </script>

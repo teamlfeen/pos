@@ -12,7 +12,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
     <title>{{ __('أمر الشغل :number', ['number' => $order->number]) }} — {{ $h['name'] }}</title>
-    <script>if (localStorage.theme === 'dark') document.documentElement.classList.add('dark');</script>
+    <script>if ((localStorage.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : '')) === 'dark') document.documentElement.classList.add('dark');</script>
     <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
     @vite(['resources/css/app.css'])
     <style>:root { --wo: {{ $h['color'] }}; --wo-on: {{ $h['on'] }}; } :root.dark { --wo: #fafafa; --wo-on: #09090b; } .wo-bg { background: var(--wo); color: var(--wo-on); }</style>

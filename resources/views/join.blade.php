@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
     <title>{{ __('سجّل لدى :store', ['store' => \App\Support\BranchBrand::name($register->branch, $est)]) }}</title>
-    <script>if (localStorage.theme === 'dark') document.documentElement.classList.add('dark');</script>
+    <script>if ((localStorage.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : '')) === 'dark') document.documentElement.classList.add('dark');</script>
     <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
     @vite(['resources/css/app.css'])
 </head>
@@ -62,7 +62,7 @@
                 <div class="relative"><x-icon name="user" :class="$field"/><input id="j-name" name="name" class="input ps-10 text-base" value="{{ old('name') }}" required minlength="2" maxlength="120" autocomplete="name" autofocus></div>
                 @error('name')<p class="mt-1 text-sm text-rose-600">{{ $message }}</p>@enderror</div>
             <div><label class="label" for="j-phone">{{ __('الجوال') }}</label>
-                <div class="relative"><x-icon name="phone" :class="$field"/><input id="j-phone" name="phone" class="input ps-10 text-base rtl:ps-3 rtl:pe-10 rtl:text-right" dir="ltr" inputmode="tel" value="{{ old('phone') }}" required placeholder="05xxxxxxxx" autocomplete="tel"></div>
+                <div class="relative"><x-icon name="phone" :class="$field"/><input id="j-phone" name="phone" class="input text-base {{ \App\Support\Locales::dir() === 'rtl' ? 'pl-3 pr-10 text-right' : 'pl-10 pr-3' }}" dir="ltr" inputmode="tel" value="{{ old('phone') }}" required placeholder="05xxxxxxxx" autocomplete="tel"></div>
                 @error('phone')<p class="mt-1 text-sm text-rose-600">{{ $message }}</p>@enderror</div>
             {{-- الجنس: بطاقتان بأيقونة (اختياري) --}}
             <fieldset><legend class="label">{{ __('الجنس') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></legend>
