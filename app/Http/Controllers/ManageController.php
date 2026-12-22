@@ -296,6 +296,7 @@ class ManageController extends Controller
             'position' => ['required', Rule::in(array_keys(InvoiceTerms::POSITIONS))],
             'thermal' => ['boolean'],
             'accounting_copy' => ['boolean'],
+            'share_text' => ['nullable', 'string', 'max:500'],
             'terms' => ['nullable', 'array', 'max:20'],
             'terms.*.title' => ['nullable', 'string', 'max:80'],
             'terms.*.text' => ['nullable', 'string', 'max:600'],
@@ -312,6 +313,8 @@ class ManageController extends Controller
             // ظهور الشروط في الحراري صار خيارًا في كل قالب؛ القيمة القديمة تبقى للقالب القياسي
             'thermal' => array_key_exists('thermal', $data) ? (bool) $data['thermal'] : (bool) ($est->settings['invoice']['thermal'] ?? true),
             'accounting_copy' => (bool) ($data['accounting_copy'] ?? false),
+            // نص مشاركة الفاتورة بواتساب (TAS-3280): فارغ = النص الافتراضي، ومن لا يرسله يبقى كما هو
+            'share_text' => $request->has('share_text') ? (trim((string) ($data['share_text'] ?? '')) ?: null) : ($est->settings['invoice']['share_text'] ?? null),
         ])])]);
 
         return redirect(route('print-templates.index').'#tab-content')->with('status', __('تم حفظ إعدادات الفاتورة المطبوعة.'));

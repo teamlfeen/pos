@@ -44,6 +44,14 @@ class InvoiceShareTest extends TestCase
         // صفحة الفاتورة: زر الإرسال بالملف، والرسالة نفسها
         $this->get(route('invoices.show', $invoice))->assertOk()->assertSee('data-wa-pdf', false)->assertSee('إرسال PDF عبر واتساب');
 
+        // نص التاجر (TAS-3280): متغيراته، وسطر الاسم يُحذف حين لا عميل، وحفظ صفحة لا ترسله لا يمسحه
+        $this->put(route('manage.invoice-settings'), ['position' => 'front', 'share_text' => "أهلًا {name}\nفاتورة {number} من {store} بمبلغ {total}"])->assertSessionHasNoErrors();
+        $this->assertSame('فاتورة '.$invoice->number.' من في آي بي – '.$register->branch->name.' بمبلغ '.number_format((float) $invoice->total, 2).' ر.س',
+            \App\Http\Controllers\PosController::shareText($invoice->fresh()));
+        $this->put(route('manage.invoice-settings'), ['position' => 'front'])->assertSessionHasNoErrors();
+        $this->assertStringStartsWith('فاتورة ', \App\Http\Controllers\PosController::shareText($invoice->fresh()));
+        $this->get(route('print-templates.index'))->assertOk()->assertSee('نص مشاركة الفاتورة بواتساب');
+
         // نقطة البيع تطوي السايد بار تلقائيًا، وباقي الصفحات حسب اختيار المستخدم
         $this->get(route('pos'))->assertOk()->assertSee('class="nav-rail"', false);
         $this->get(route('dashboard'))->assertOk()->assertDontSee('class="nav-rail', false);

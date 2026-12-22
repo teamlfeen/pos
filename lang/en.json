@@ -23594,5 +23594,10 @@
     "رسائل حالة الطلب": "Order status messages",
     "رسالة SMS لجوال العميل حين تتغير حالة طلبه، من رصيد الرسائل. المتغيرات: :vars": "An SMS to the customer's mobile when their order status changes, from your message balance. Variables: :vars",
     "نص رسالة «:status»": "“:status” message text",
-    "حالة طلب المتجر للعميل": "Store order status to the customer"
+    "حالة طلب المتجر للعميل": "Store order status to the customer",
+    "نص مشاركة الفاتورة بواتساب": "Invoice WhatsApp share text",
+    "مرحبًا {name}،": "Hi {name},",
+    "شكرًا لتسوقك من {store}.": "Thank you for shopping at {store}.",
+    "مرفق فاتورتك رقم {number} بمبلغ {total}.": "Attached is your invoice {number} for {total}.",
+    "يُرسل مع ملف الفاتورة من نقطة البيع وصفحة الفاتورة. المتغيرات: :vars. وسطر {name} يُحذف حين لا عميل للفاتورة. فارغ = النص الافتراضي.": "Sent with the invoice file from the POS and the invoice page. Variables: :vars. The {name} line is dropped when the invoice has no customer. Empty = the default text."
 }

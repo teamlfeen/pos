@@ -145,6 +145,11 @@
                         <label class="flex items-center gap-2 text-sm font-bold"><input type="hidden" name="accounting_copy" value="0"><input type="checkbox" name="accounting_copy" value="1" @checked($terms['accounting_copy'])> {{ __('نسخة المحاسبة') }}</label>
                         <p class="mt-1 text-xs text-slate-500">{{ __('نسخة ثالثة من الفاتورة تحمل علامة «نسخة المحاسبة» وفي آخرها أوامر الفسح وحالة تسليمها، تُطبع من نافذة «تم» في نقطة البيع ومن صفحة الفاتورة.') }}</p>
                     </div>
+                    {{-- نص مشاركة الفاتورة بواتساب (TAS-3280) --}}
+                    <div class="md:col-span-2"><label class="label" for="inv-share">{{ __('نص مشاركة الفاتورة بواتساب') }}</label>
+                        <textarea id="inv-share" name="share_text" class="input" rows="3" maxlength="500" placeholder="{{ __('مرحبًا {name}،') }}&#10;{{ __('شكرًا لتسوقك من {store}.') }}&#10;{{ __('مرفق فاتورتك رقم {number} بمبلغ {total}.') }}">{{ $est->settings['invoice']['share_text'] ?? '' }}</textarea>
+                        <p class="mt-1 text-xs text-slate-500">{{ __('يُرسل مع ملف الفاتورة من نقطة البيع وصفحة الفاتورة. المتغيرات: :vars. وسطر {name} يُحذف حين لا عميل للفاتورة. فارغ = النص الافتراضي.', ['vars' => implode(' ', \App\Http\Controllers\PosController::SHARE_VARIABLES)]) }}</p>
+                    </div>
                 </div>
                 <div>
                     <div class="mb-2 flex items-center justify-between gap-2"><span class="font-bold">{{ __('بنود الشروط') }}</span><span class="text-xs text-slate-500">{{ __('مثل شروط الاستبدال والاسترجاع والضمان. تُرقَّم بالترتيب.') }}</span></div>

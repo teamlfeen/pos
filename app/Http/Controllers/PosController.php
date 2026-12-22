@@ -1124,11 +1124,22 @@ class PosController extends Controller
         ];
     }
 
+    /** متغيرات نص المشاركة الذي يكتبه التاجر (TAS-3280) */
+    public const SHARE_VARIABLES = ['{name}', '{store}', '{number}', '{total}'];
+
     public static function shareText(Invoice $invoice): string
     {
         $est = $invoice->establishment;
         $store = trim(($est?->brand_name ?: $est?->name).($invoice->branch?->name ? ' – '.$invoice->branch->name : ''));
         $name = $invoice->party?->name;
+        $custom = trim((string) ($est?->settings['invoice']['share_text'] ?? ''));
+        if ($custom !== '') {
+            // السطر الذي فيه اسم العميل يُحذف حين لا عميل للفاتورة
+            $lines = array_filter(preg_split('/\R/u', $custom), fn ($l) => $name || ! str_contains($l, '{name}'));
+
+            return trim(strtr(implode("\n", $lines), ['{name}' => (string) $name, '{store}' => $store, '{number}' => (string) $invoice->number,
+                '{total}' => number_format((float) $invoice->total, 2).' '.\App\Support\Currency::text($est?->currency)]));
+        }
 
         return implode("\n", array_filter([
             $name ? __('مرحبًا :name،', ['name' => $name]) : null,
