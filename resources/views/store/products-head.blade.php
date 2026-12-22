@@ -1,7 +1,7 @@
 {{-- رأس صفحة المنتجات: المسار (part=nav) ورأس القسم (part=head). مع العمود الجانبي يظهر على الشاشات الكبيرة فوق التصفية بعرض الصفحة (طلب حسن 03/12)،
      وعلى الأصغر داخل عمود المنتجات كما كان (الرأس مثبت مع البحث على الجوال) --}}
 @if ($part === 'nav')
-<nav class="mb-3 hidden text-xs text-slate-500 sm:block" aria-label="{{ __('مسار التنقل') }}"><a href="{{ $store->url() }}" class="hover:underline">{{ __('الرئيسية') }}</a> /@foreach ($trail->slice(0, $q ? null : -1) as $t) <a href="{{ \App\Support\StoreDomain::route('store.products', [$store->slug, 'c' => $t['cat']]) }}" class="hover:underline">{{ $t['name'] }}</a> /@endforeach <span>{{ $q ? __('نتائج البحث عن «:q»', ['q' => $q]) : $heading }}</span></nav>
+<nav class="mb-3 hidden text-xs text-slate-500 sm:block" aria-label="{{ __('مسار التنقل') }}" data-crumbs><a href="{{ $store->url() }}" class="hover:underline">{{ __('الرئيسية') }}</a> /@foreach ($trail->slice(0, $q ? null : -1) as $t) <a href="{{ \App\Support\StoreDomain::route('store.products', [$store->slug, 'c' => $t['cat']]) }}" class="hover:underline">{{ $t['name'] }}</a> /@endforeach <span>{{ $q ? __('نتائج البحث عن «:q»', ['q' => $q]) : $heading }}</span></nav>
 @else
 {{-- رأس صفحة القسم (TAS-2821): رجوع إلى القسم الأب أو الرئيسية، واسم القسم وعدد منتجاته --}}
 <header class="mb-4 flex items-center gap-2" data-cat-head>

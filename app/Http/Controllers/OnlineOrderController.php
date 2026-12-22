@@ -40,6 +40,7 @@ use App\Services\StoreLanding;
 use App\Services\StoreLook;
 use App\Services\StoreOpenAlerts;
 use App\Services\StorePageBlocks;
+use App\Services\StoreThemes;
 use App\Services\StorePopups;
 use App\Shipping\Carrier;
 use App\Shipping\Carriers;
@@ -647,8 +648,10 @@ class OnlineOrderController extends Controller
         }
         $data = $request->validate([
             'sections' => ['nullable', 'array'],
-            'sections.*.key' => ['required', Rule::in(array_keys(OnlineStore::SECTIONS))],
+            // وأقسام المحرر المرئي المضافة (TAS-3757) بمفتاح b:<id>: تُرتَّب هنا ويبقى محتواها كما حُفظ
+            'sections.*.key' => ['required', 'string', function ($attr, $v, $fail) { if (! isset(OnlineStore::SECTIONS[$v]) && ! preg_match('/^b:[a-z0-9]{6,12}$/', (string) $v)) { $fail(__('validation.in', ['attribute' => $attr])); } }],
             'sections.*.on' => ['nullable', 'boolean'],
+            'sections.*.removed' => ['nullable', 'boolean'],
             'sections.*.title' => ['nullable', 'string', 'max:60'], 'sections.*.title_en' => ['nullable', 'string', 'max:60'],
             'sections.*.subtitle' => ['nullable', 'string', 'max:120'], 'sections.*.subtitle_en' => ['nullable', 'string', 'max:120'],
             'announcement_text' => ['nullable', 'string', 'max:160'],
@@ -720,7 +723,7 @@ class OnlineOrderController extends Controller
 
         $ids = OnlineOrderService::catalogQuery($store)->whereIn('id', $data['featured'] ?? [])->pluck('id')->all();
         $design = [
-            'sections' => ! isset($data['sections']) ? ($store->design['sections'] ?? []) : collect($data['sections'])->unique('key')->map(fn ($s) => ['key' => $s['key'], 'on' => (bool) ($s['on'] ?? false)] + collect(['title', 'title_en', 'subtitle', 'subtitle_en'])->mapWithKeys(fn ($f) => [$f => filled($s[$f] ?? null) ? trim($s[$f]) : null])->all())->values()->all(),
+            'sections' => ! isset($data['sections']) ? ($store->design['sections'] ?? []) : $this->sectionsFrom($data['sections'], (array) ($store->design['sections'] ?? [])),
             'announcement' => $request->has('announcement_text') ? ['text' => $data['announcement_text'] ?? null, 'link' => $data['announcement_link'] ?? null] : ($store->design['announcement'] ?? null),
             // أشرطة الإعلان (TAS-2802): من النموذج الجديد، أو الحقل القديم الواحد، وإلا تبقى كما هي
             'announcements' => $request->has('an_form') ? $this->announcementsFrom($data['announcements'] ?? [])
@@ -781,6 +784,21 @@ class OnlineOrderController extends Controller
         return redirect()->route('online-stores.design', array_filter([$live, 'device' => $device ?? 'general', 'tab' => $tab]))->with('status', __('تم حفظ تصميم المتجر.'));
     }
 
+    /** ترتيب أقسام الرئيسية من النموذج: الأساسية بعناوينها، والمضافة من المحرر (b:) بمحتواها المحفوظ، وما لا محتوى له يسقط */
+    private function sectionsFrom(array $sent, array $saved): array
+    {
+        $blocks = collect($saved)->filter(fn ($s) => isset($s['block']))->keyBy('key');
+
+        return collect($sent)->unique('key')->map(function ($s) use ($blocks) {
+            if (str_starts_with($s['key'], 'b:')) {
+                return isset($blocks[$s['key']]) ? ['key' => $s['key'], 'on' => (bool) ($s['on'] ?? false), 'block' => $blocks[$s['key']]['block']] : null;
+            }
+
+            return ['key' => $s['key'], 'on' => (bool) ($s['on'] ?? false)] + (! empty($s['removed']) && empty($s['on']) ? ['removed' => true] : [])
+                + collect(['title', 'title_en', 'subtitle', 'subtitle_en'])->mapWithKeys(fn ($f) => [$f => filled($s[$f] ?? null) ? trim($s[$f]) : null])->all();
+        })->filter()->values()->all();
+    }
+
     /** ما يحفظه الجهاز لنفسه: شريط التنقل السفلي للجوال وحده */
     private function deviceKeys(string $device): array
     {
@@ -791,7 +809,8 @@ class OnlineOrderController extends Controller
     private function storeDesign(OnlineStore $store, array $before, array $after): void
     {
         $store->update(['design' => $after]);
-        Storage::disk('local')->delete(array_values(array_diff($store->designImages($before), $store->designImages($after))));
+        // صور يستعملها ثيم أو نسخة منشورة (TAS-3757) تبقى
+        Storage::disk('local')->delete(array_values(array_diff($store->designImages($before), $store->designImages($after), StoreThemes::keptImages($store))));
     }
 
     /** نسخ إعدادات جهاز من الآخر، أو إعادته إلى المشتركة (TAS-2862) */
@@ -1110,7 +1129,7 @@ class OnlineOrderController extends Controller
         ];
     }
 
-    private function footerRules(): array
+    public static function footerRules(): array
     {
         $https = ['nullable', 'string', 'max:300', 'regex:#^https?://#i'];
 
@@ -1372,7 +1391,7 @@ class OnlineOrderController extends Controller
             'shadow' => $n['shadow'] ?? null, 'border' => (bool) ($n['border'] ?? true), 'inset' => isset($n['inset']) ? (int) $n['inset'] : null];
     }
 
-    private function footerFrom(array $f): array
+    public static function footerFrom(array $f): array
     {
         $groups = [];
         foreach ($f['groups'] ?? [] as $gi => $g) {

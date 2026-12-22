@@ -28,14 +28,17 @@
     $fit = ! $embed && (bool) $store->gym_portal;
     $bare = ! $embed && ($__env->hasSection('bare') || $fit);
     $pdpOpen = $embed ? 'page' : $store->designed()['pdp']['open'];
+    // محرر المتجر المرئي (TAS-3757): خيارات التصميم، ومعاينة المحرر (لا فهرسة ولا تتبع)
+    $themeOpts = $store->designed()['options'];
+    $themeEdit = \App\Services\StoreThemes::editing();
 @endphp
 <!DOCTYPE html>
-<html lang="{{ $lang }}" dir="{{ $lang === 'ar' ? 'rtl' : 'ltr' }}"@if ($storeState !== 'open' && ! $embed) style="--closed-h:2rem"@endif{!! $embed ? ' class="store-embed"' : '' !!}>
+<html lang="{{ $lang }}" dir="{{ $lang === 'ar' ? 'rtl' : 'ltr' }}"@if ($storeState !== 'open' && ! $embed) style="--closed-h:2rem"@endif{!! $embed ? ' class="store-embed"' : '' !!}{!! ($themeOpts['arabic_digits'] && $lang === 'ar' ? ' data-opt-digits' : '').($themeOpts['protect'] ? ' data-opt-protect' : '') !!}>
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    @if ($embed)<meta name="robots" content="noindex">@endif
+    @if ($embed)<meta name="robots" content="noindex">@elseif ($themeEdit)<meta name="robots" content="noindex, nofollow">@endif
     <title>@yield('title', $store->title())</title>
     <meta name="description" content="@yield('description', $store->gym_portal ? $gymText : ($store->tagline ?: ($store->delivery ? __('اطلب من :store واستلم من الفرع أو بالتوصيل', ['store' => $store->title()]) : __('اطلب من :store واستلم من الفرع', ['store' => $store->title()]))))">
     <link rel="alternate" hreflang="{{ $other }}" href="{{ $switch }}">
@@ -63,7 +66,7 @@
     @endif
     @include('partials.tab-icon', ['est' => $est, 'branch' => $storeBranch])
     @include('partials.domain-verify-meta', ['est' => $est])
-    @unless ($embed || \App\Services\StoreCustomers::sandbox($store))@include('store.tracking')@else<script>window.storeTrack = () => {};</script>@endunless
+    @unless ($embed || $themeEdit || \App\Services\StoreCustomers::sandbox($store))@include('store.tracking')@else<script>window.storeTrack = () => {};</script>@endunless
     @php
         // وضع العرض الذي اختاره التاجر (#76): الزر لا يظهر إلا مع «زر للتبديل»، وبدونه لا يُقرأ اختيار العميل السابق
         $look = $store->designed();
@@ -83,7 +86,17 @@
     @include('partials.surface-theme', ['surface' => 'store'])
     {{-- خلفية المتجر والخط والأحجام وألوان الرأس والبطاقات من «تصميم المتجر» (TAS-2923)، بعد مظهر المنشأة ليغلبه --}}
     @php $lookCss = \App\Services\StoreLook::css($store->designed(), $store); @endphp
-    @if ($lookCss !== '')<style id="store-look">{!! $lookCss !!}</style>@endif
+    @if ($lookCss !== '' || $themeEdit)<style id="store-look">{!! $lookCss !!}</style>@endif
+    {{-- ألوان الهوية الخاصة بالمتجر وخيارات التصميم (TAS-3757)، ثم CSS الخاص بالمتجر آخرًا ليغلب. ?nocss=1 يعطّل الكود الخاص للجلسة --}}
+    @php
+        $themeDesign = $store->designed();
+        $brandCss = \App\Services\StoreThemes::brandCss($themeDesign, $est);
+        $optsCss = \App\Services\StoreThemes::optionsCss($themeDesign);
+        $ownCss = \App\Support\CustomTheme::off(request()) ? '' : $themeDesign['code']['css'];
+    @endphp
+    @if ($brandCss !== '' || $themeEdit)<style id="store-brand">{!! $brandCss !!}</style>@endif
+    @if ($optsCss !== '' || $themeEdit)<style id="store-options">{!! $optsCss !!}</style>@endif
+    @if (trim($ownCss) !== '' || $themeEdit)<style id="store-custom-css">{!! str_ireplace('</style', '', $ownCss) !!}</style>@endif
     @if ($gpTheme)<style id="gym-portal-theme">{!! \App\Services\GymMemberships::themeCss($gpTheme) !!}body[data-store-body]{overflow-x:clip}.gp-bg{background-color:var(--gp-a)!important;color:var(--gp-on)!important}.gp-text{color:var(--gp-a)}.gp-border{border-color:var(--gp-a)!important}.gp-ring{box-shadow:0 0 0 2px var(--gp-a)}.gp-soft{background-color:color-mix(in srgb,var(--gp-a) 14%,transparent);color:var(--gp-a)}.gp-card{border-radius:var(--gp-r)!important}.gp-btn{border-radius:var(--gp-rb)!important}.gp-inv{background-color:var(--gp-on)!important;color:var(--gp-a)!important}.gp-glow{background:radial-gradient(60% 50% at 50% 0%,color-mix(in srgb,var(--gp-a) 22%,transparent),transparent)}</style>@endif
 </head>
 <body class="flex min-h-screen flex-col bg-slate-50 font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100" data-store-body>
@@ -908,6 +921,12 @@
         </script>
     @endif
     @stack('scripts')
+    @include('store.theme-options')
+    @if (\App\Services\StoreThemes::jsAllowed($themeDesign))
+        {{-- كود JavaScript الخاص بالمتجر (TAS-3757): في صفحات التصفح فقط، لا في إتمام الطلب والدفع والحساب --}}
+        <script id="store-custom-js">{!! \App\Services\StoreThemes::jsOut($themeDesign['code']['js']) !!}</script>
+    @endif
+    @if ($themeEdit)@include('store.theme-editor')@endif
     @if (isset($store) && ($tmw = \App\Services\StorePayments::tamaraWidget($store)))
         {{-- ودجت تمارا (TAS-3070): بلغة الموقع والمفتاح العام لبيئة الحساب --}}
         <script>window.tamaraWidgetConfig = {lang: @json(app()->getLocale() === 'en' ? 'en' : 'ar'), country: 'SA', publicKey: @json($tmw['key']), style: {fontSize: '13px', badgeRatio: 0.9}};</script>

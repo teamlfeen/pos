@@ -1,6 +1,10 @@
 @extends('store.layout')
 @php
     $sections = collect($design['sections'])->where('on', true);
+    // أقسام المحرر المرئي المضافة (TAS-3757): تظهر في مكانها من الترتيب، وفي المحرر يُعرَّف كل قسم بعنصر يحيط به
+    $tbHome = $themeBlocks['blocks'] ?? [];
+    $tsEdit = (bool) \App\Services\StoreThemes::editing();
+    $sections = $sections->filter(fn ($s) => ! isset($s['block']) || isset($tbHome[$s['key']]));
     // أشرطة الإعلان والبنرات الظاهرة الآن فقط (TAS-2802: لكل منها مدة بتوقيت الرياض)
     $bars = $sections->contains('key', 'announcement') ? $store->liveAnnouncements($design) : [];
     $rotate = $design['announce_mode'] === 'rotate' && count($bars) > 1;
@@ -46,6 +50,7 @@
 @section('content')
     <div class="space-y-10">
     @foreach ($sections as $s)
+        @if ($tsEdit)<div data-ts="{{ $s['key'] }}" style="display:contents">@endif
         @switch($s['key'])
             @case('banners')
                 <section data-section="banners">
@@ -292,7 +297,12 @@
                     </div>
                 </section>
                 @break
+            @default
+                @isset($tbHome[$s['key']])
+                    @include('store.block', ['b' => $tbHome[$s['key']], 'h' => 'h2', 'preview' => $tsEdit, 'loyalty' => $themeBlocks['loyalty'] ?? null])
+                @endisset
         @endswitch
+        @if ($tsEdit)</div>@endif
         {{-- مناسبات محل الهدايا الجارية (TAS-2934) بعد أول قسم --}}
         @if ($loop->first && ! empty($occasions))@include('store.occasions')@endif
     @endforeach

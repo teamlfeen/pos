@@ -72,10 +72,14 @@ class Role extends Model
             'reports-parties' => 'تقارير العملاء والموردين',
             'reports-finance' => 'التقارير المالية والضريبية',
         ],
+        'settings' => [
+            // الكود الخاص في المتجر الإلكتروني (CSS أو JavaScript) (TAS-3757): يُمنح صراحة لأن JavaScript يعمل في متصفح العميل
+            'store-code' => 'الكود الخاص في المتجر الإلكتروني (CSS أو JavaScript)',
+        ],
     ];
 
     /** صلاحيات فرعية لا تُمنح تلقائيًا مع القسم */
-    public const RESTRICTED = ['advance-special'];
+    public const RESTRICTED = ['advance-special', 'store-code'];
 
     /** أدوار جاهزة تنشأ مع كل منشأة */
     public const DEFAULTS = [

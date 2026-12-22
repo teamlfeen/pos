@@ -60,7 +60,8 @@ class StoreGate
         }
         $until = $request->hasSession() ? ($request->session()->get('store_preview', [])[$store->id] ?? 0) : 0;
 
-        return $until > now()->getTimestamp();
+        // أو معاينة المحرر المرئي برمز موقّع (TAS-3757)، ولو على نطاق المتجر الخاص بلا جلسة
+        return $until > now()->getTimestamp() || ($request->query->has('editor') && \App\Services\StoreThemes::verify($store, $request->query('editor')));
     }
 
     /** يفتح المعاينة في هذه الجلسة (بعد التحقق من توقيع الرابط) */

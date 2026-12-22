@@ -195,7 +195,9 @@ class Permissions
             'service-wallet' => ['رصيد الخدمات', ['service-wallet'], ['settings']],
             'platform-services' => ['خدمات المنصة (الإعلان والترويج)', ['platform-services'], ['settings']],
             'support' => ['دعم المنصة (تذاكر الدعم)', ['support'], ['settings']],
-            'online-stores' => ['المتجر الإلكتروني', ['online-stores'], ['settings']],
+            'online-stores' => ['المتجر الإلكتروني', ['online-stores'], ['settings'], [
+                'store-code' => 'الكود الخاص في المتجر: CSS أو JavaScript (المحرر المرئي ← تخصيص متقدم)',
+            ]],
             'shipping' => ['الشحن والتوصيل', ['shipping'], ['settings']],
             'online-payments' => ['الدفع الإلكتروني', ['online-payments'], ['settings']],
             'integrations' => ['ربط زد وسلة', ['integrations'], ['settings']],

@@ -2,6 +2,7 @@
 @section('title', __('السلة').' — '.$store->title())
 
 @section('content')
+@include('store.theme-blocks', ['at' => 'before']){{-- أقسام المحرر المرئي قبل محتوى الصفحة (TAS-3757) --}}
     @php
         // تصميم صفحة السلة (TAS-2756): الافتراضي هو الصفحة كما كانت
         $cd = $cartDesign ?? $store->designed()['cart'];
@@ -64,6 +65,7 @@
             </div>
         </section>
     @endif
+@include('store.theme-blocks', ['at' => 'after']){{-- أقسام المحرر المرئي بعد محتوى الصفحة (TAS-3757) --}}
 @endsection
 
 @push('scripts')

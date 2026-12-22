@@ -1,23 +1,7 @@
 {{-- محرر صفحة المتجر بالأقسام (TAS-2837): الأقسام على اليمين، والمعاينة الفورية على الجوال أو سطح المكتب على اليسار --}}
 @php
     $B = \App\Services\StorePageBlocks::class;
-    $L = [
-        'title' => __('العنوان'), 'text' => __('النص'), 'layout' => __('شكل الخط الزمني'), 'marker' => __('داخل الدائرة'), 'shape' => __('الشكل'), 'size' => __('الحجم'), 'line' => __('الخط بين الخطوات'), 'tone' => __('اللون'), 'tone_hex' => __('لون تختاره'), 'tag' => __('وسم فوق العنوان'), 'button' => __('نص الزر'), 'link' => __('رابط الزر'), 'image' => __('الصورة'), 'height' => __('الارتفاع'),
-        'side' => __('مكان الصورة'), 'cols' => __('الأعمدة'), 'items' => __('العناصر'), 'icon' => __('الأيقونة'), 'q' => __('السؤال'), 'a' => __('الجواب'),
-        'value' => __('الرقم'), 'label' => __('الوصف'), 'source' => __('المنتجات'), 'category' => __('القسم'), 'products' => __('اختر المنتجات'), 'limit' => __('العدد'),
-        'tiers' => __('اعرض المستويات'), 'bg' => __('الخلفية'), 'bg_color' => __('لون الخلفية'), 'color' => __('لون النص'), 'align' => __('المحاذاة'), 'pad' => __('المسافات'),
-        'addItem' => __('+ عنصر'), 'remove' => __('حذف'), 'up' => __('أعلى'), 'down' => __('أسفل'), 'copy' => __('نسخ'), 'edit' => __('تعديل'), 'hide' => __('إخفاء'),
-        'upload' => __('اختر صورة'), 'uploading' => __('جارٍ الرفع…'), 'noImage' => __('بلا صورة'), 'cropTitle' => __('صورة القسم في الصفحة'), 'customColor' => __('لون مخصص'), 'search' => __('ابحث…'),
-        'sideStart' => __('الصورة أولًا'), 'sideEnd' => __('الصورة ثانيًا'), 'none' => __('بلا'), 'empty' => __('لا أقسام بعد. أضف قسمًا لتبدأ.'),
-        'richHint' => __('**نص عريض**، وسطر يبدأ بـ - قائمة، وسطر يبدأ بـ ## عنوان.'), 'linkHint' => __('اختر صفحة أو قسمًا، أو الصق رابطًا يبدأ بـ https://'),
-        'loyaltyOff' => __('برنامج الولاء غير مفعّل، فلن يظهر هذا القسم لزوار المتجر.'), 'enHint' => __('تحرر الآن النصوص الإنجليزية، والفارغ منها يظهر بالعربية.'),
-        'confirmRemove' => __('حذف هذا القسم؟'), 'uploadFail' => __('تعذّر رفع الصورة.'), 'unsaved' => __('لديك تعديلات لم تُحفظ.'), 'untitled' => __('بلا عنوان'),
-        'chosen' => __(':n مختارة'),
-        'ends_at' => __('ينتهي في (بتوقيت السعودية)'), 'after' => __('بعد الانتهاء'), 'ended' => __('رسالة الانتهاء'), 'product' => __('المنتج'), 'name' => __('الاسم'),
-        'rating' => __('التقييم'), 'done' => __('رسالة بعد الاشتراك'), 'reviewsHint' => __('تظهر أحدث تقييمات المتجر المنشورة بأربع نجوم فأكثر.'),
-        'stickyHint' => __('يبقى الشريط أسفل الشاشة طوال التمرير، وزره يضيف المنتج إلى السلة (أو يفتح صفحته إن كان له خيارات).'),
-        'subscribeHint' => __('المشتركون يظهرون في «المشتركون» باسم هذه الصفحة.'), 'copied' => __('تم النسخ'),
-    ];
+    $L = $B::editorLabels();
     $shortUrl = \App\Services\StoreLanding::shortUrl($store, $page);
 @endphp
 <x-layouts.app :title="__('تصميم الصفحة').' — '.$page->title" :subtitle="__('رتّب أقسام الصفحة ولوّنها، وكل تعديل يظهر في المعاينة فورًا.')">
@@ -143,6 +127,7 @@
         </div>
     </dialog>
 
+    @include('partials.block-fields')
     <script>
     (() => {
         const O = @json($options), L = @json($L), csrf = document.querySelector('meta[name="csrf-token"]').content;
@@ -150,92 +135,7 @@
         let blocks = @json($blocks), lang = 'ar', device = localStorage.pgDevice || 'mobile', open = blocks.length ? blocks[0].id : null, dirty = false, timer;
         const list = document.getElementById('pgList'), form = document.getElementById('pageForm'), pf = document.getElementById('pgPreviewForm'), frame = document.getElementById('pgPreview');
         const imgUrl = (p) => p ? O.base + '/pg/' + p.split('/').pop() : null;
-        const rid = () => Math.random().toString(36).slice(2, 10).padEnd(8, '0');
-        const T = ['text', 'textarea', 'rich']; // حقول مترجمة
-        const opt = (o) => Object.entries(o);
-        const F = {
-            hero: [['title', 'text'], ['text', 'textarea'], ['button', 'text'], ['link', 'link'], ['image', 'image'], ['height', 'select', O.pads]],
-            rich: [['title', 'text'], ['text', 'rich']],
-            image_text: [['title', 'text'], ['text', 'rich'], ['button', 'text'], ['link', 'link'], ['image', 'image'], ['side', 'select', { start: L.sideStart, end: L.sideEnd }]],
-            features: [['title', 'text'], ['text', 'textarea'], ['cols', 'select', { 2: '2', 3: '3', 4: '4' }], ['items', 'items', [['icon', 'icon'], ['title', 'text'], ['text', 'textarea']]]],
-            steps: [['title', 'text'], ['text', 'textarea'], ['layout', 'select', O.tl.layout], ['marker', 'select', O.tl.marker], ['shape', 'select', O.tl.shape], ['size', 'select', O.tl.size],
-                ['line', 'select', O.tl.line], ['tone', 'select', O.tl.tone], ['tone_hex', 'hex', null, b => b.tone === 'custom'],
-                ['items', 'items', [['icon', 'icon'], ['tag', 'text'], ['title', 'text'], ['text', 'textarea'], ['link', 'link']]]],
-            faq: [['title', 'text'], ['items', 'items', [['q', 'text'], ['a', 'textarea']]]],
-            products: [['title', 'text'], ['source', 'select', O.sources], ['category', 'cat'], ['products', 'picked'], ['limit', 'select', { 4: '4', 8: '8', 12: '12' }], ['button', 'text'], ['link', 'link']],
-            cta: [['title', 'text'], ['text', 'textarea'], ['button', 'text'], ['link', 'link']],
-            stats: [['title', 'text'], ['items', 'items', [['value', 'plain'], ['label', 'text']]]],
-            loyalty: [['title', 'text'], ['text', 'textarea'], ['tiers', 'check']],
-            countdown: [['title', 'text'], ['text', 'textarea'], ['ends_at', 'datetime'], ['after', 'select', O.afterEnd], ['ended', 'text', null, b => b.after !== 'hide'], ['button', 'text'], ['link', 'link']],
-            testimonials: [['title', 'text'], ['source', 'select', O.reviewSources], ['limit', 'select', { 3: '3', 6: '6', 9: '9' }, b => b.source === 'reviews'], ['hint', 'hint', L.reviewsHint, b => b.source === 'reviews'],
-                ['items', 'items', [['text', 'textarea'], ['name', 'text'], ['rating', 'select', { 5: '★★★★★', 4: '★★★★', 3: '★★★' }]], b => b.source !== 'reviews']],
-            sticky_buy: [['product', 'product'], ['text', 'text'], ['button', 'text'], ['hint', 'hint', L.stickyHint]],
-            subscribe: [['title', 'text'], ['text', 'textarea'], ['button', 'text'], ['done', 'text'], ['hint', 'hint', L.subscribeHint]],
-        };
-        const fresh = (type) => {
-            const b = { type, id: rid(), style: { bg: '', align: ['hero', 'cta'].includes(type) ? 'center' : 'start', pad: 'md' } };
-            if (F[type].some(f => f[1] === 'items')) b.items = [{}];
-            if (type === 'products') Object.assign(b, { source: 'best', limit: 4, products: [] });
-            if (type === 'features') b.cols = 3;
-            if (type === 'steps') Object.assign(b, { layout: 'auto', marker: 'icon_number', shape: 'circle', size: 'md', line: 'dashed', tone: 'brand' });
-            if (type === 'hero') Object.assign(b, { height: 'md', style: { ...b.style, bg: 'soft' } });
-            if (type === 'loyalty') b.tiers = true;
-            if (['countdown', 'subscribe', 'testimonials'].includes(type)) b.style.align = 'center';
-            if (type === 'countdown') { const d = new Date(Date.now() + 3 * 864e5); Object.assign(b, { ends_at: d.toISOString().slice(0, 10) + 'T23:59', after: 'message', style: { ...b.style, bg: 'dark' } }); }
-            if (type === 'testimonials') Object.assign(b, { source: 'manual', limit: 3, items: [{ rating: 5 }] });
-            return b;
-        };
-        const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-        const key = (k, kind) => T.includes(kind) && lang === 'en' ? k + '_en' : k;
-        const tx = (o, k) => (lang === 'en' && o?.[k + '_en']) || o?.[k];
-        const summary = (b) => tx(b, 'title') || tx(b.items?.[0], 'title') || tx(b.items?.[0], 'q') || tx(b, 'text')?.slice(0, 40) || L.untitled;
-
-        // حقل واحد: path = مسار القيمة داخل القسم (title، items.0.q…)
-        function field(path, [k, kind, extra, when], obj) {
-            if (when && ! when(obj)) return '';
-            const name = key(k, kind), v = obj[name] ?? '', id = 'f' + path.replace(/\W/g, '_') + name;
-            const label = `<label class="label" for="${id}">${esc(L[k] || k)}${T.includes(kind) && lang === 'en' ? ' (EN)' : ''}</label>`;
-            const dir = lang === 'en' && T.includes(kind) ? 'dir="ltr"' : '';
-            const data = `data-path="${path}" data-key="${name}"`;
-            switch (kind) {
-                case 'text': case 'plain': return `<div>${label}<input id="${id}" class="input" ${dir} ${data} value="${esc(v)}" maxlength="${k === 'button' ? 40 : 200}"></div>`;
-                case 'textarea': return `<div class="sm:col-span-2">${label}<textarea id="${id}" class="input" rows="3" ${dir} ${data}>${esc(v)}</textarea></div>`;
-                case 'rich': return `<div class="sm:col-span-2">${label}<textarea id="${id}" class="input font-mono text-sm" rows="7" ${dir} ${data}>${esc(v)}</textarea><p class="mt-1 text-xs text-slate-500">${esc(L.richHint)}</p></div>`;
-                case 'link': return `<div>${label}<input id="${id}" class="input" dir="ltr" list="pgLinks" ${data} value="${esc(v)}" placeholder="/products"><p class="mt-1 text-xs text-slate-500">${esc(L.linkHint)}</p></div>`;
-                case 'select': return `<div>${label}<select id="${id}" class="input" ${data}>${opt(extra).map(([o, t]) => `<option value="${o}" ${String(v) === String(o) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>`;
-                case 'hex': return `<div>${label}<input id="${id}" type="color" class="h-10 w-full cursor-pointer rounded-lg border border-slate-200 dark:border-slate-700" ${data} value="${esc(v || '#0f766e')}"></div>`;
-                case 'datetime': return `<div>${label}<input id="${id}" type="datetime-local" class="input" dir="ltr" ${data} value="${esc(v)}"></div>`;
-                case 'hint': return `<p class="rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600 sm:col-span-2 dark:bg-slate-800 dark:text-slate-300">${esc(extra)}</p>`;
-                case 'product': return `<div class="sm:col-span-2">${label}<select id="${id}" class="input" ${data}><option value="">—</option>${O.products.map(p => `<option value="${p.id}" ${v === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div>`;
-                case 'check': return `<label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" ${data} ${v ? 'checked' : ''}>${esc(L[k])}</label>`;
-                case 'icon': {
-                    const svg = O.icons.find(i => i.key === v)?.svg;
-                    return `<div>${label}<div class="flex items-center gap-2"><span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-100 dark:bg-slate-800">${svg ? `<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">${svg}</svg>` : ''}</span><select id="${id}" class="input" ${data}><option value="">${esc(L.none)}</option>${O.icons.map(i => `<option value="${i.key}" ${v === i.key ? 'selected' : ''}>${esc(i.label)}</option>`).join('')}</select></div></div>`;
-                }
-                case 'cat': return obj.source !== 'category' ? '' : `<div>${label}<select id="${id}" class="input" ${data}><option value="">—</option>${O.cats.map(c => `<option value="${c.id}" ${v === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>`;
-                case 'picked': {
-                    if (obj.source !== 'picked') return '';
-                    const sel = obj.products || [];
-                    return `<div class="sm:col-span-2">${label}<input type="search" class="input mb-1 h-9 text-sm" placeholder="${esc(L.search)}" data-filter-for="${id}"><select id="${id}" multiple size="6" class="input h-auto" ${data} data-multi>${O.products.map(p => `<option value="${p.id}" ${sel.includes(p.id) ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select><p class="mt-1 text-xs text-slate-500">${esc(L.chosen.replace(':n', sel.length))} · Ctrl/⌘</p></div>`;
-                }
-                case 'image': {
-                    const u = imgUrl(v);
-                    return `<div class="sm:col-span-2">${label}<div class="flex items-center gap-3"><span class="flex h-16 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100 text-xs text-slate-400 dark:bg-slate-800">${u ? `<img src="${u}" alt="" class="h-full w-full object-cover">` : esc(L.noImage)}</span><label class="btn btn-ghost h-9 cursor-pointer px-3 text-xs">${esc(L.upload)}<input type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" ${data} data-upload data-crop="1600x900,1200x1200,1600x600,900x1200" data-crop-clear data-crop-title="${esc(L.cropTitle)}"></label>${u ? `<button type="button" class="text-xs text-rose-600 underline" data-clear="${path}" data-clear-key="${name}">${esc(L.remove)}</button>` : ''}</div></div>`;
-                }
-            }
-            return '';
-        }
-
-        function styleFields(b, i) {
-            const s = b.style, p = i + '.style';
-            return `<div class="grid gap-3 rounded-xl bg-slate-50 p-3 sm:col-span-2 sm:grid-cols-2 dark:bg-slate-800/50">
-                ${field(p, ['bg', 'select', O.bgs], s)}
-                ${s.bg === 'custom' ? `<div><label class="label">${esc(L.bg_color)}</label><input type="color" class="h-10 w-full cursor-pointer rounded-lg border border-slate-200 dark:border-slate-700" data-path="${p}" data-key="bg_color" value="${s.bg_color || '#f1f5f9'}"></div>` : ''}
-                <div><label class="label">${esc(L.color)}</label><div class="flex items-center gap-2"><label class="flex items-center gap-1.5 text-xs"><input type="checkbox" data-color-toggle="${i}" ${s.color ? 'checked' : ''}>${esc(L.customColor)}</label>${s.color ? `<input type="color" class="h-9 w-16 cursor-pointer rounded-lg border border-slate-200 dark:border-slate-700" data-path="${p}" data-key="color" value="${s.color}">` : ''}</div></div>
-                ${field(p, ['align', 'select', O.aligns], s)}
-                ${field(p, ['pad', 'select', O.pads], s)}
-            </div>`;
-        }
+        const {F, T, opt, rid, fresh, esc, key, tx, summary, field, styleFields} = blockFields({O, L, lang: () => lang, imgUrl});
 
         function render() {
             list.innerHTML = blocks.length ? '' : `<li class="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700">${esc(L.empty)}</li>`;

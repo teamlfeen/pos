@@ -34,7 +34,7 @@ class HelpCenterSeed
             $ids[$slug] = HelpCategory::create(['slug' => $slug, 'name' => $name, 'name_en' => $nameEn, 'description' => $desc,
                 'description_en' => $descEn, 'icon' => $icon, 'sort' => $i + 1])->id;
         }
-        foreach ([...self::articles(), self::intlArticle()] as $i => $a) {
+        foreach ([...self::articles(), self::intlArticle(), self::codeArticle()] as $i => $a) {
             self::addArticle($a, $ids[$a['help_category_id']], $i + 1);
         }
     }
@@ -112,6 +112,89 @@ MD,
                     'q_en' => 'Do I need this data for shipping within Saudi Arabia?', 'a_en' => 'No, domestic shipping does not need it, but the weight makes shipping prices more accurate either way.'],
                 ['q' => 'رمز منتجي غير موجود في القائمة، فماذا أفعل؟', 'a' => 'اكتبه كما هو: يُقبل أي رمز من 6 إلى 12 رقمًا.',
                     'q_en' => 'My product\'s code is not in the list. What should I do?', 'a_en' => 'Type it as it is: any code of 6 to 12 digits is accepted.'],
+            ],
+        ];
+    }
+
+    /** مقالة «الكود الخاص في المتجر» (TAS-3757)، ورابط «اطلع على الدليل» في المحرر المرئي */
+    public const CODE_SLUG = 'store-custom-css-js';
+
+    public static function codeArticle(): array
+    {
+        return [
+            'help_category_id' => 'online-store', 'slug' => self::CODE_SLUG, 'screens' => ['online-stores.editor', 'online-stores.themes.index'],
+            'title' => 'تخصيص متجرك بكود خاص (CSS أو JavaScript)', 'title_en' => 'Customizing your store with CSS and JavaScript',
+            'summary' => 'متى تحتاج إلى الكود الخاص، وكيف تكتبه وتعاينه قبل النشر، وما الذي يُحذف منه للأمان، وكيف توقفه إن عطّل متجرك.',
+            'summary_en' => 'When you need custom code, how to write and preview it before publishing, what is removed for safety, and how to switch it off if it breaks your store.',
+            'body' => <<<'MD'
+المحرر المرئي يكفي أغلب المتاجر: الألوان والخط وترتيب الأقسام وخيارات التصميم كلها بلا كود. والكود الخاص لما لا يغطيه المحرر، مثل تعديل دقيق في شكل عنصر، أو أداة من جهة أخرى تحتاج سكربتًا.
+
+## من يستطيع تعديل الكود
+
+- مالك الحساب دائمًا.
+- أي مستخدم آخر يحتاج صلاحية **الكود الخاص في المتجر** من **المستخدمون والصلاحيات ← الأدوار**. لا تُمنح تلقائيًا مع صلاحية المتجر، لأن JavaScript يعمل في متصفح عميلك.
+
+## كتابة CSS
+
+1. افتح **المتجر الإلكتروني ← تصميم المتجر ← المحرر المرئي**، ثم اضغط أيقونة **تخصيص متقدم**.
+2. اكتب الكود في خانة CSS، فيظهر أثره في المعاينة فورًا.
+3. اضغط **حفظ التغييرات**، ثم **نشر** ليظهر لعملائك.
+
+يعمل كود CSS في صفحات المتجر فقط، ولا يصل إلى لوحة التحكم ولا إلى المحرر نفسه. وحده الأقصى 50 كيلوبايت.
+
+**ما يُحذف تلقائيًا للأمان:** الرمز `<` ووسم `</style>`، و`@import` من مصدر غير https، و`expression()`، والخاصيتان `behavior` و`-moz-binding`، وروابط `javascript:` و`data:text` داخل `url()`. وتظهر لك رسالة بما حُذف.
+
+> **نصيحة:** استهدف العناصر بخصائص ثابتة مثل `[data-store-header]` و`.store-card`، فأسماء الكلاسات الأخرى قد تتغير مع تحديثات النظام.
+
+## كتابة JavaScript
+
+- فعّل **تشغيل كود JavaScript** ثم اكتب الكود. حده الأقصى 50 كيلوبايت.
+- يعمل في صفحات التصفح فقط: الرئيسية والأقسام والمنتج والسلة والصفحات. ولا يعمل في صفحة إتمام الطلب ولا في صفحات الدفع ولا في حساب العميل، حمايةً لبيانات الدفع.
+- أنت مسؤول عن الكود الذي تضيفه: سكربت من مصدر غير موثوق قد يسرق بيانات عملائك أو يبطئ متجرك أو يعطّله. لا تلصق كودًا لا تعرف مصدره.
+
+## إن تعطّل المتجر بعد الكود
+
+- أطفئ **تشغيل كود JavaScript** واحفظ وانشر، فيتوقف السكربت فورًا ويبقى محفوظًا لتصلحه.
+- أو افتح المتجر بإضافة `?nocss=1` إلى رابطه، فيظهر في جلستك بلا الكود الخاص لتتأكد أن العطل منه.
+- أو استعد نسخة سابقة من **الإصدارات** في المحرر.
+MD,
+            'body_en' => <<<'MD'
+The visual editor covers most stores: colors, font, section order and design options need no code. Custom code is for what the editor does not cover, such as a precise tweak to an element, or a third-party tool that needs a script.
+
+## Who can edit the code
+
+- The account owner, always.
+- Any other user needs the **Custom store CSS and JavaScript** permission from **Users & permissions › Roles**. It is not granted with the store permission, because JavaScript runs in your customer's browser.
+
+## Writing CSS
+
+1. Open **Online store › Store design › Visual editor**, then click the **Advanced** icon.
+2. Type your code in the CSS box; the preview updates immediately.
+3. Press **Save changes**, then **Publish** so your customers see it.
+
+CSS runs on store pages only. It never reaches the dashboard or the editor itself. The limit is 50 KB.
+
+**Removed automatically for safety:** the `<` character and the `</style>` tag, `@import` from a non-https source, `expression()`, the `behavior` and `-moz-binding` properties, and `javascript:` and `data:text` addresses inside `url()`. You see a message listing what was removed.
+
+> **Tip:** Target elements by stable attributes such as `[data-store-header]` and `.store-card`; other class names may change with system updates.
+
+## Writing JavaScript
+
+- Turn on **Run JavaScript code**, then write your code. The limit is 50 KB.
+- It runs on browsing pages only: home, categories, product, cart and pages. It never runs on checkout, payment pages or the customer account, to protect payment data.
+- You are responsible for the code you add: a script from an untrusted source can steal your customers' data, slow down your store or break it. Never paste code you do not know.
+
+## If your store breaks after adding code
+
+- Turn off **Run JavaScript code**, save and publish. The script stops immediately and stays saved so you can fix it.
+- Or open your store with `?nocss=1` added to its address: your session shows it without custom code, so you can confirm the code is the cause.
+- Or restore an earlier version from **Versions** in the editor.
+MD,
+            'faqs' => [
+                ['q' => 'هل يظهر الكود لعملائي قبل النشر؟', 'a' => 'لا. الحفظ يبقيه في مسودة الثيم، ويظهر لك وحدك في المعاينة حتى تضغط «نشر».',
+                    'q_en' => 'Do my customers see the code before I publish?', 'a_en' => 'No. Saving keeps it in the theme draft, visible only to you in the preview until you press Publish.'],
+                ['q' => 'هل لكل ثيم كوده الخاص؟', 'a' => 'نعم. الكود جزء من الثيم، فينتقل معه عند النسخ ويُستعاد مع نسخه السابقة.',
+                    'q_en' => 'Does each theme have its own code?', 'a_en' => 'Yes. The code is part of the theme, so it is copied with it and restored with its earlier versions.'],
             ],
         ];
     }

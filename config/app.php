@@ -129,4 +129,7 @@ return [
         'store' => env('APP_MAINTENANCE_STORE', 'database'),
     ],
 
+    // مفتاح إيقاف كود JavaScript الخاص في كل المتاجر (TAS-3757): false يوقفه فورًا دون المساس بما حفظه التجار
+    'store_custom_js' => (bool) env('STORE_CUSTOM_JS', true),
+
 ];

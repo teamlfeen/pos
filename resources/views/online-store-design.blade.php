@@ -1,6 +1,8 @@
 <x-layouts.app :title="__('تصميم المتجر').' — '.$store->name" :subtitle="__('شكّل واجهة متجرك وصفحاته، والألوان والخط من «الألوان والخط».')">
     <x-slot:actions>
         <a href="{{ route('online-stores.index') }}" class="btn btn-ghost">{{ __('المتاجر') }}</a>
+        <a href="{{ route('online-stores.themes.index', $store) }}" class="btn btn-ghost" data-themes-link>{{ __('الثيمات') }}</a>
+        <a href="{{ route('online-stores.editor', $store) }}" class="btn btn-primary" data-editor-link>{{ __('المحرر المرئي') }}</a>
         <a href="{{ route('online-stores.banners', $store) }}" class="btn btn-ghost">{{ __('البنرات الإعلانية') }}</a>
         @if (\App\Support\Addons::on(auth()->user()->establishment, 'online_store'))<a href="{{ route('appearance.index', ['surface' => 'store']) }}" class="btn btn-ghost">{{ __('الألوان والخط') }}</a>@endif
         <a href="{{ $store->url() }}" target="_blank" class="btn btn-ghost">{{ __('فتح المتجر') }} ↗</a>
@@ -102,8 +104,12 @@
                     @foreach ($design['sections'] as $i => $s)
                         <li class="flex flex-wrap items-center gap-3 p-3" data-key="{{ $s['key'] }}">
                             <input type="hidden" data-name="key" value="{{ $s['key'] }}">
+                            @if (! empty($s['removed']))<input type="hidden" data-name="removed" value="1">@endif
                             <label class="flex min-w-36 items-center gap-2 text-sm font-medium"><input type="hidden" data-name="on" value="0"><input type="checkbox" data-name="on" value="1" @checked($s['on'])> {{ $s['key'] === 'steps' ? __('الخط الزمني') : $s['default_title'] }}</label>
-                            @if (! in_array($s['key'], ['announcement', 'banners'], true))
+                            @if (isset($s['block']))
+                                {{-- قسم أُضيف من المحرر المرئي (TAS-3757): يُرتَّب ويُظهر هنا، ويُحرَّر محتواه في المحرر --}}
+                                <a href="{{ route('online-stores.editor', $store) }}" class="flex-1 truncate text-xs text-slate-500 underline-offset-4 hover:underline" data-editor-block>{{ $s['title'] !== $s['default_title'] ? $s['title'].' · ' : '' }}{{ __('يُحرَّر في المحرر المرئي') }}</a>
+                            @elseif (! in_array($s['key'], ['announcement', 'banners'], true))
                                 <input data-name="title" value="{{ $s['title_ar'] }}" class="input !w-auto flex-1 !py-1.5 text-sm" maxlength="60" dir="rtl" placeholder="{{ $s['default_title'] }}" aria-label="{{ __('عنوان القسم') }}">
                             @else
                                 <span class="flex-1"></span>
@@ -113,7 +119,7 @@
                                 <button type="button" class="btn btn-ghost !px-2 !py-1" data-move="1" aria-label="{{ __('أسفل') }}">↓</button>
                             </span>
                             {{-- العنوان بالإنجليزية والعنوان الفرعي تحت العنوان (TAS-2976) --}}
-                            @unless (in_array($s['key'], ['announcement', 'banners', 'promos'], true))
+                            @unless (in_array($s['key'], ['announcement', 'banners', 'promos'], true) || isset($s['block']))
                                 <div class="grid basis-full gap-2 sm:grid-cols-3">
                                     <input data-name="title_en" value="{{ $s['title_en'] }}" class="input !py-1.5 text-sm" maxlength="60" dir="ltr" placeholder="{{ __('العنوان بالإنجليزية') }}" aria-label="{{ __('العنوان بالإنجليزية') }}">
                                     <input data-name="subtitle" value="{{ $s['subtitle_ar'] }}" class="input !py-1.5 text-sm" maxlength="120" dir="rtl" placeholder="{{ __('عنوان فرعي (اختياري)') }}" aria-label="{{ __('العنوان الفرعي') }}">

@@ -173,6 +173,7 @@ use App\Http\Controllers\StoreMarkController;
 use App\Http\Controllers\StoreMessageController;
 use App\Http\Controllers\StoreOverviewController;
 use App\Http\Controllers\StorePaymentController;
+use App\Http\Controllers\StoreThemeController;
 use App\Http\Controllers\StorePromoController;
 use App\Http\Controllers\StoreReviewController;
 use App\Http\Controllers\StoreWalletController;
@@ -2588,6 +2589,19 @@ Route::middleware('auth')->group(function () {
             Route::delete('/online-stores/{store}/zones/{zone}', 'deleteZone')->name('online-stores.zones.destroy');
         });
         // متجر إضافات المتجر الإلكتروني وشركات الشحن (TAS-2741)
+        // المحرر المرئي للمتجر والثيمات (TAS-3757): نسخ مسمّاة من التصميم، تُحرَّر مسودتها وتُعايَن ثم تُنشر
+        Route::middleware('can:settings')->controller(StoreThemeController::class)->prefix('online-stores/{store}')->name('online-stores.')->group(function () {
+            Route::get('/editor/{theme?}', 'editor')->wherePublicId('theme')->name('editor');
+            Route::get('/themes', 'index')->name('themes.index');
+            Route::post('/themes', 'store')->name('themes.store');
+            Route::put('/themes/{theme}', 'update')->wherePublicId('theme')->name('themes.update');
+            Route::delete('/themes/{theme}', 'destroy')->wherePublicId('theme')->name('themes.destroy');
+            Route::post('/themes/{theme}/duplicate', 'duplicate')->wherePublicId('theme')->name('themes.duplicate');
+            Route::post('/themes/{theme}/publish', 'publish')->wherePublicId('theme')->name('themes.publish');
+            Route::put('/themes/{theme}/settings', 'save')->wherePublicId('theme')->middleware('throttle:60,1')->name('themes.save');
+            Route::post('/themes/{theme}/draft', 'draft')->wherePublicId('theme')->middleware('throttle:240,1')->name('themes.draft');
+            Route::post('/themes/{theme}/versions/{version}/restore', 'restore')->wherePublicId('theme')->whereNumber('version')->name('themes.restore');
+        });
         Route::middleware('can:settings')->controller(StoreAddonController::class)->prefix('online-stores/{store}')->name('online-stores.')->group(function () {
             Route::get('/addons', 'index')->name('addons');
             Route::get('/payments', 'payments')->name('payments');

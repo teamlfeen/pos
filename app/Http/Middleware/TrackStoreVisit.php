@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\OnlineStore;
 use App\Services\StoreStats;
+use App\Services\StoreThemes;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -21,6 +22,13 @@ class TrackStoreVisit
     public function handle(Request $request, Closure $next): Response
     {
         $response = $next($request);
+        // معاينة المحرر المرئي (TAS-3757): لا تُعد زيارة، ولا تُفهرس، ولا تُحفظ في ذاكرة أي وسيط
+        if (StoreThemes::editing($request) || $request->query->has('editor')) {
+            $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
+            $response->headers->set('Cache-Control', 'no-store, private');
+
+            return $response;
+        }
         $name = (string) $request->route()?->getName();
         $quick = $name === 'store.quick'; // العرض السريع: مشاهدة منتج دون صفحة جديدة
         if ($response->getStatusCode() !== 200 || ! $request->isMethod('GET') || (! $quick && ! array_key_exists($name, self::PAGES))

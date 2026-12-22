@@ -39,6 +39,13 @@ class OnlineStore extends Model
     {
         // متجر جديد لمنشأة موثّقة يبدأ بالدفع بمدى والبطاقات وApple Pay مفعّلًا (TAS-3772)
         static::created(fn (self $store) => \App\Services\StoreApproval::autoEnableStore($store));
+        // تعديل التصميم الحي من أي مكان يُنسخ إلى الثيم المنشور (TAS-3757)، فلا يضيع بالنشر القادم من المحرر
+        static::updated(function (self $store) {
+            if ($store->wasChanged('design')) {
+                $before = $store->getOriginal('design');
+                \App\Services\StoreThemes::mirror($store, is_array($before) ? $before : (array) json_decode((string) $before, true), (array) ($store->design ?? []));
+            }
+        });
     }
 
     protected function casts(): array
@@ -432,6 +439,9 @@ class OnlineStore extends Model
         'steps' => 'كيف نعمل؟', // خطوات العمل في خط زمني (TAS-3301)، مطفأ افتراضيًا
     ];
 
+    /** الأقسام المطفأة حتى يظهرها التاجر */
+    public const SECTIONS_OFF = ['announcement', 'featured', 'payments', 'steps'];
+
     public const MAX_BANNERS = 5;
 
     /** مقاس البنر وشكله (TAS-2802): الارتفاع لكل شاشة، و«auto» = النسبة القديمة (16:9 للجوال و21:8 لسطح المكتب) */
@@ -780,7 +790,8 @@ class OnlineStore extends Model
     public function designed(?string $device = null): array
     {
         $d = $this->rawDesign($device ?? self::viewDevice());
-        $saved = collect($d['sections'] ?? [])->filter(fn ($s) => isset(self::SECTIONS[$s['key'] ?? '']))->keyBy('key');
+        // وأقسام محرر المتجر المضافة (TAS-3757) بمفتاح b:<id> ومحتواها في block
+        $saved = collect($d['sections'] ?? [])->filter(fn ($s) => isset(self::SECTIONS[$s['key'] ?? '']) || (str_starts_with((string) ($s['key'] ?? ''), 'b:') && \App\Services\StoreThemes::block($s['block'] ?? null)))->keyBy('key');
         $order = $saved->keys()->merge(array_keys(self::SECTIONS))->unique()->values();
         // البنرات الإعلانية (TAS-2838) تأتي بعد البنرات في الترتيب المحفوظ قبلها
         if ($saved->isNotEmpty() && ! $saved->has('promos')) {
@@ -795,10 +806,19 @@ class OnlineStore extends Model
                 $s = $saved[$k] ?? [];
                 $raw = fn ($f) => filled($s[$f] ?? null) ? trim($s[$f]) : null;
                 $en = app()->isLocale('en');
+                if (str_starts_with($k, 'b:')) {
+                    $block = \App\Services\StoreThemes::block($s['block']);
+                    $label = __(\App\Services\StorePageBlocks::TYPES[$block['type']][0]);
+                    $title = \App\Services\StorePageBlocks::t($block, 'title');
+
+                    return ['key' => $k, 'on' => (bool) ($s['on'] ?? true), 'title' => $title ?? $label, 'default_title' => $label, 'title_ar' => $block['title'] ?? null, 'title_en' => $block['title_en'] ?? null,
+                        'subtitle' => null, 'subtitle_ar' => null, 'subtitle_en' => null, 'block' => $block];
+                }
 
                 return [
                     'key' => $k,
-                    'on' => (bool) ($s['on'] ?? ! in_array($k, ['announcement', 'featured', 'payments', 'steps'], true)),
+                    'on' => ! ($s['removed'] ?? false) && (bool) ($s['on'] ?? ! in_array($k, self::SECTIONS_OFF, true)),
+                    'removed' => (bool) ($s['removed'] ?? false),
                     'title' => ($en ? $raw('title_en') : null) ?? $raw('title') ?? __(self::SECTIONS[$k]),
                     'default_title' => __(self::SECTIONS[$k]),
                     'title_ar' => $raw('title'), 'title_en' => $raw('title_en'),
@@ -834,6 +854,11 @@ class OnlineStore extends Model
             'pdp' => self::pdpDesign((array) ($d['pdp'] ?? [])),
             'icons' => self::iconSet((array) ($d['icons'] ?? [])),
             'toplinks' => array_values(array_filter(array_map(fn ($l) => self::topLink((array) $l), (array) ($d['toplinks'] ?? [])))),
+            // محرر المتجر (TAS-3757): أقسام صفحات المنتج والقسم والسلة، وخيارات التصميم، وألوان الهوية، والكود الخاص
+            'layouts' => \App\Services\StoreThemes::layouts($d),
+            'options' => \App\Services\StoreThemes::options($d),
+            'brand' => \App\Services\StoreThemes::brand($d),
+            'code' => \App\Services\StoreThemes::code($d),
         ];
     }
 

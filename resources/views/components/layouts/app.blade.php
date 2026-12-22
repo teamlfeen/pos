@@ -83,7 +83,7 @@
     // الرابط النشط = أدق تطابق (hr.eos.voucher → «نهاية الخدمة» مو «الموظفين» hr.*)
     $current = (string) request()->route()?->getName();
     // صفحات بلا عنصر خاص تتبع أقرب عنصر: محرر صفحات المتجر يتبع «تصميم المتجر»
-    $current = ['online-stores.pages.edit' => 'online-stores.design'][$current] ?? $current;
+    $current = ['online-stores.pages.edit' => 'online-stores.design', 'online-stores.themes.index' => 'online-stores.design'][$current] ?? $current;
     $activeRoute = collect($groups)->flatten(1)->pluck(0)->filter()->map(fn ($r) => [$r, $current === $r ? 1000 : (str_starts_with($current, ($base = str_replace('.index', '', $r)).'.') || $current === $base ? strlen($base) : -1)])
         ->filter(fn ($x) => $x[1] >= 0)->sortByDesc(1)->first()[0] ?? null;
     $isActive = fn ($route) => $route !== null && $route === $activeRoute;

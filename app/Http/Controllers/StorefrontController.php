@@ -62,6 +62,7 @@ use App\Services\StorePageBlocks;
 use App\Services\StorePayments;
 use App\Services\StorePopups;
 use App\Services\StoreStats;
+use App\Services\StoreThemes;
 use App\Services\Tax;
 use App\Shipping\Carriers;
 use App\Shipping\Load;
@@ -338,7 +339,10 @@ class StorefrontController extends Controller
 
     private function goneToProducts($store): RedirectResponse
     {
-        return redirect(StoreDomain::route('store.products', $store->slug))->with('status', __('هذا المنتج لم يعد متاحًا في المتجر — تصفّح المنتجات المتاحة.'));
+        // في معاينة المحرر المرئي (TAS-3757) يبقى رمز المحرر في الرابط
+        $keep = StoreThemes::editing() ? '?'.http_build_query(array_filter(['editor' => request()->query('editor'), 'device' => request()->query('device')])) : '';
+
+        return redirect(StoreDomain::route('store.products', $store->slug).$keep)->with('status', __('هذا المنتج لم يعد متاحًا في المتجر — تصفّح المنتجات المتاحة.'));
     }
 
     /** صفحة المنتج: المعرض والسعر والخيارات والكمية والوصف والمواصفات والتوفر في الفروع وأصناف مشابهة */
@@ -1206,8 +1210,28 @@ class StorefrontController extends Controller
             $blocks = array_values(array_filter($blocks, fn ($b) => $b['type'] !== 'countdown' || $b['after'] !== 'hide' || ! ($end = StorePageBlocks::endsAt($b)) || $end > time()));
         }
         $products = array_intersect(['products', 'sticky_buy'], $types) ? $this->catalog($store) : null;
+        $blocks = $this->hydrate($store, $blocks, $products);
+        // أقسام الهبوط الناقصة (بلا منتج أو آراء أو موعد) لا تظهر للزوار، وتبقى في المعاينة بتنبيه
+        if (! $preview) {
+            $blocks = array_values(array_filter($blocks, fn ($b) => match ($b['type']) {
+                'sticky_buy' => (bool) $b['tile'],
+                'testimonials' => (bool) $b['items'],
+                'countdown' => $b['ends_at'] !== null,
+                default => true,
+            }));
+        }
+
+        return view('store.page', $this->shared($store, $products) + [
+            'page' => $page, 'blocks' => $blocks, 'preview' => $preview,
+            'loyalty' => in_array('loyalty', $types, true) ? StorePageBlocks::loyalty($store) : null,
+        ]);
+    }
+
+    /** تجهيز الأقسام للعرض: منتجات قسم «منتجات»، ومنتج زر الشراء الثابت، وآراء العملاء من التقييمات */
+    private function hydrate(OnlineStore $store, array $blocks, ?array $products): array
+    {
         $tiles = $products !== null ? $this->tiles($products) : collect();
-        $best = $products !== null ? $this->bestSellers($store) : [];
+        $best = $products !== null && collect($blocks)->contains(fn ($b) => $b['type'] === 'products' && $b['source'] === 'best') ? $this->bestSellers($store) : [];
         foreach ($blocks as &$b) {
             if ($b['type'] === 'products') {
                 $b['tiles'] = (match ($b['source']) {
@@ -1228,20 +1252,57 @@ class StorefrontController extends Controller
             }
         }
         unset($b);
-        // أقسام الهبوط الناقصة (بلا منتج أو آراء أو موعد) لا تظهر للزوار، وتبقى في المعاينة بتنبيه
-        if (! $preview) {
-            $blocks = array_values(array_filter($blocks, fn ($b) => match ($b['type']) {
-                'sticky_buy' => (bool) $b['tile'],
-                'testimonials' => (bool) $b['items'],
-                'countdown' => $b['ends_at'] !== null,
-                default => true,
-            }));
+
+        return $blocks;
+    }
+
+    /** صفحات المتجر بالمحرر المرئي (TAS-3757) */
+    private const THEME_PAGES = ['store.show' => 'home', 'store.product' => 'product', 'store.products' => 'category', 'store.category' => 'category', 'store.cart' => 'cart'];
+
+    /**
+     * أقسام المحرر المرئي المضافة لصفحة الطلب، مجهّزة للعرض: في الرئيسية بمفتاحها في ترتيب الأقسام،
+     * وفي الصفحات الأخرى قبل محتوى الصفحة وبعده. الأقسام المخفية لا تظهر، والناقصة تظهر بتنبيه في المحرر فقط.
+     */
+    private function themeBlocks(OnlineStore $store, ?array $products): array
+    {
+        $page = self::THEME_PAGES[(string) request()->route()?->getName()] ?? null;
+        if (! $page || OnlineStore::embedded()) {
+            return [];
+        }
+        $design = $store->designed();
+        $entries = $page === 'home' ? collect($design['sections'])->filter(fn ($s) => isset($s['block']))->values()->all() : $design['layouts'][$page];
+        $blocks = array_values(array_filter($entries, fn ($e) => isset($e['block']) && $e['on']));
+        if (! $blocks) {
+            return $page === 'home' ? [] : ['before' => [], 'after' => [], 'loyalty' => null];
+        }
+        $list = array_values(StorePageVars::fill(array_column($blocks, 'block'), $store));
+        $needs = collect($list)->contains(fn ($b) => $b['type'] === 'products');
+        $list = $this->hydrate($store, $list, $needs ? ($products ?: $this->catalog($store)) : null);
+        $editing = (bool) StoreThemes::editing();
+        $keyed = [];
+        foreach ($blocks as $i => $e) {
+            $b = $list[$i];
+            // قسم ناقص (منتجات أو آراء أو صور بلا عناصر) لا يظهر للزوار
+            if (! $editing && (($b['type'] === 'products' && $b['tiles']->isEmpty()) || (in_array($b['type'], ['testimonials', 'gallery'], true) && ! $b['items']))) {
+                continue;
+            }
+            $keyed[$e['key']] = $b;
+        }
+        $loyalty = collect($keyed)->contains('type', 'loyalty') ? StorePageBlocks::loyalty($store) : null;
+        if ($page === 'home') {
+            return ['blocks' => $keyed, 'loyalty' => $loyalty];
+        }
+        $at = 'before';
+        $out = ['before' => [], 'after' => [], 'loyalty' => $loyalty];
+        foreach ($design['layouts'][$page] as $e) {
+            if ($e['key'] === 'main') {
+                $at = 'after';
+            } elseif (isset($keyed[$e['key']])) {
+                $out[$at][$e['key']] = $keyed[$e['key']];
+            }
         }
 
-        return view('store.page', $this->shared($store, $products) + [
-            'page' => $page, 'blocks' => $blocks, 'preview' => $preview,
-            'loyalty' => in_array('loyalty', $types, true) ? StorePageBlocks::loyalty($store) : null,
-        ]);
+        return $out;
     }
 
     /** صورة في صفحة بالأقسام: من مجلد صفحات منشأة المتجر فقط */
@@ -1736,6 +1797,8 @@ class StorefrontController extends Controller
             $store->design = $this->previewDesign[1];
             $store->syncOriginalAttribute('design');
         }
+        // معاينة المحرر المرئي (TAS-3757): مسودة الثيم لمن يحمل رمز المحرر الموقّع، في الذاكرة فقط
+        StoreThemes::startPreview($store, request());
         // المتجر على فرع سحابي بلا محل يُستلم منه (TAS-2866): لا يُعرض الاستلام في أي صفحة (للعرض فقط، لا يُحفظ)
         if ($store->pickup && ! $store->offersPickup()) {
             $store->pickup = false;
@@ -1873,7 +1936,8 @@ class StorefrontController extends Controller
             // مصمم بطاقة المنتج (TAS-2841): الإعدادات، والتقييمات مفعّلة، وحد الشحن المجاني
             'card' => $store->designed()['listing']['card'], 'grid' => $store->designed()['listing'], 'reviewsOn' => ProductReviews::on($store), 'freeOver' => $store->freeShippingOver(),
             // المقارنة و«شوهدت مؤخرًا» (TAS-2936): null حين لا يقارن المتجر شيئًا
-            'compare' => ($cs = StoreCompare::settings($store))['on'] && $cs['cats'] ? $cs : null, 'recentOn' => $cs['recent']];
+            'compare' => ($cs = StoreCompare::settings($store))['on'] && $cs['cats'] ? $cs : null, 'recentOn' => $cs['recent'],
+            'themeBlocks' => $this->themeBlocks($store, $products)];
     }
 
     /** عمق ما يشترك فيه مساران من الجذر (0 = لا شيء، وبلا تصنيف يتشابه مع بلا تصنيف) */

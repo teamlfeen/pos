@@ -53,6 +53,7 @@
                             (float) $s->min_order ? __('أقل طلب').' '.$f($s->min_order) : null])->filter()->join(' · ') ?: __('لا استلام ولا توصيل'), []],
                     ['design', __('تصميم المتجر'), route('online-stores.design', $s), 'M12 3a9 9 0 000 18c1 0 1.5-.7 1.5-1.5 0-.4-.2-.8-.4-1.1-.3-.3-.4-.6-.4-1 0-.8.7-1.4 1.5-1.4H16a5 5 0 005-5c0-4.4-4-8-9-8zM7.5 12h.01M9.5 8h.01M14.5 8h.01',
                         __('الواجهة والصفحات والقوائم'), [
+                            ['editor', __('المحرر المرئي والثيمات'), route('online-stores.themes.index', $s), null],
                             ['banners', __('البنرات الإعلانية'), route('online-stores.banners', $s), null],
                             ['compare', __('المقارنة'), route('online-stores.compare', $s), \App\Services\StoreCompare::settings($s)['on'] ? '✓' : null],
                             ['maintenance', __('صفحة الصيانة'), route('online-stores.maintenance', $s), $waitingOpen ?: null],

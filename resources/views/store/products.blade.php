@@ -28,6 +28,7 @@
 @section('own_head', '1')
 
 @section('content')
+@include('store.theme-blocks', ['at' => 'before']){{-- أقسام المحرر المرئي قبل محتوى الصفحة (TAS-3757) --}}
 @if ($aside)
 <div class="hidden lg:block">@include('store.products-head', ['part' => 'nav']) @include('store.products-head', ['part' => 'head'])</div>
 @endif
@@ -322,4 +323,5 @@
         document.querySelectorAll('[data-filter-form]').forEach((f) => f.addEventListener('submit', () => f.querySelectorAll('input[type=number]').forEach((i) => { i.disabled = i.value === ''; })));
     })();
 </script>
+@include('store.theme-blocks', ['at' => 'after']){{-- أقسام المحرر المرئي بعد محتوى الصفحة (TAS-3757) --}}
 @endsection

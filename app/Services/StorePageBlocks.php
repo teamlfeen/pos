@@ -40,6 +40,9 @@ class StorePageBlocks
         'testimonials' => ['آراء العملاء', 'آراء تكتبها أو أحدث تقييمات متجرك'],
         'sticky_buy' => ['زر شراء ثابت', 'المنتج وسعره وزر الإضافة للسلة ثابتة أسفل الشاشة'],
         'subscribe' => ['اشتراك بالجوال', 'نموذج يجمع أرقام العملاء لعروضك على واتساب'],
+        // محرر المتجر (TAS-3757)
+        'gallery' => ['صور', 'صور مربعة أو عريضة، ولكل صورة رابط'],
+        'divider' => ['فاصل', 'خط أو مسافة بين الأقسام'],
     ];
 
     /** النصوص المترجمة في كل نوع (الحقل وحقله _en)، وحقول العناصر */
@@ -58,6 +61,8 @@ class StorePageBlocks
         'testimonials' => ['title' => 200],
         'sticky_buy' => ['text' => 120, 'button' => 40],
         'subscribe' => ['title' => 200, 'text' => 600, 'button' => 40, 'done' => 200],
+        'gallery' => ['title' => 200],
+        'divider' => [],
     ];
 
     public const ITEM_TEXTS = [
@@ -66,7 +71,13 @@ class StorePageBlocks
         'faq' => ['q' => 300, 'a' => 3000],
         'stats' => ['value' => 20, 'label' => 80],
         'testimonials' => ['text' => 600, 'name' => 80],
+        'gallery' => ['caption' => 120],
     ];
+
+    /** شكل الفاصل وصور قسم «صور» (TAS-3757) */
+    public const DIVIDER_LINES = ['line' => 'خط', 'dots' => 'نقاط', 'space' => 'مسافة فقط'];
+
+    public const GALLERY_SHAPES = ['square' => 'مربعة', 'wide' => 'عريضة', 'tall' => 'طولية'];
 
     public const BGS = ['' => 'بلا خلفية', 'soft' => 'رمادي فاتح', 'dark' => 'داكن', 'brand' => 'لون المتجر', 'accent' => 'اللون الثانوي', 'custom' => 'لون تختاره'];
 
@@ -145,11 +156,14 @@ class StorePageBlocks
                 if ($type === 'features' || $type === 'steps') {
                     $row['icon'] = StoreIcons::has($it['icon'] ?? null) ? $it['icon'] : null;
                 }
-                if ($type === 'steps') {
+                if ($type === 'steps' || $type === 'gallery') {
                     $row['link'] = self::link($it['link'] ?? null); // الخط الزمني (TAS-3301)
                 }
-                // عنصر بلا أي نص عربي يسقط (والرأي بلا نصه يسقط وإن كان له اسم)
-                if ($type === 'testimonials' ? $row['text'] : array_filter(array_intersect_key($row, self::ITEM_TEXTS[$type]))) {
+                if ($type === 'gallery') {
+                    $row['image'] = self::image($it['image'] ?? null);
+                }
+                // عنصر بلا أي نص عربي يسقط (والرأي بلا نصه يسقط وإن كان له اسم، والصورة بلا ملفها)
+                if (match ($type) { 'testimonials' => $row['text'], 'gallery' => $row['image'], default => array_filter(array_intersect_key($row, self::ITEM_TEXTS[$type])) }) {
                     $items[] = $row;
                 }
             }
@@ -193,6 +207,15 @@ class StorePageBlocks
             $out['source'] = isset(self::REVIEW_SOURCES[$b['source'] ?? '']) ? $b['source'] : 'manual';
             $limit = (int) ($b['limit'] ?? 3);
             $out['limit'] = in_array($limit, [3, 6, 9], true) ? $limit : 3;
+        }
+        if ($type === 'gallery') {
+            $cols = (int) ($b['cols'] ?? 3);
+            $out['cols'] = in_array($cols, [1, 2, 3, 4], true) ? $cols : 3;
+            $out['shape'] = isset(self::GALLERY_SHAPES[$b['shape'] ?? '']) ? $b['shape'] : 'square';
+        }
+        if ($type === 'divider') {
+            $out['rule'] = isset(self::DIVIDER_LINES[$b['rule'] ?? '']) ? $b['rule'] : 'line';
+            $out['height'] = isset(self::PADS[$b['height'] ?? '']) ? $b['height'] : 'sm';
         }
         if ($type === 'sticky_buy') {
             $out['product'] = preg_match('/^[A-Za-z0-9]{6,40}$/', (string) ($b['product'] ?? '')) ? $b['product'] : null;
@@ -262,8 +285,24 @@ class StorePageBlocks
     /** صور الصفحات المحفوظة لكل متاجر المنشأة: لحذف ما لم يعد مستخدمًا */
     public static function usedImages(int $establishmentId): array
     {
-        return StorePage::whereIn('online_store_id', OnlineStore::where('establishment_id', $establishmentId)->select('id'))->whereNotNull('blocks')->pluck('blocks')
-            ->flatMap(fn ($blocks) => collect((array) $blocks)->pluck('image')->filter())->unique()->values()->all();
+        $pages = StorePage::whereIn('online_store_id', OnlineStore::where('establishment_id', $establishmentId)->select('id'))->whereNotNull('blocks')->pluck('blocks')
+            ->flatMap(fn ($blocks) => self::imagesIn((array) $blocks));
+
+        // وأقسام محرر المتجر (TAS-3757) في التصميم الحي والثيمات ونسخها
+        return $pages->merge(StoreThemes::blockImages($establishmentId))->unique()->values()->all();
+    }
+
+    /** صور أقسام (صورة القسم وصور عناصره، مثل قسم «صور») */
+    public static function imagesIn(array $blocks): array
+    {
+        $out = [];
+        array_walk_recursive($blocks, function ($v, $k) use (&$out) {
+            if ($k === 'image' && is_string($v) && str_starts_with($v, 'store-pages/')) {
+                $out[] = $v;
+            }
+        });
+
+        return $out;
     }
 
     /** يحذف صور المجلد غير المستخدمة الأقدم من يوم (ما رُفع للتو قد يكون في مسودة لم تُحفظ بعد) */
@@ -298,6 +337,30 @@ class StorePageBlocks
         ];
     }
 
+    /** تسميات حقول محرر الأقسام (محرر الصفحات والمحرر المرئي للمتجر) */
+    public static function editorLabels(): array
+    {
+        return [
+            'title' => __('العنوان'), 'text' => __('النص'), 'layout' => __('شكل الخط الزمني'), 'marker' => __('داخل الدائرة'), 'shape' => __('الشكل'), 'size' => __('الحجم'), 'line' => __('الخط بين الخطوات'), 'tone' => __('اللون'), 'tone_hex' => __('لون تختاره'), 'tag' => __('وسم فوق العنوان'), 'button' => __('نص الزر'), 'link' => __('رابط الزر'), 'image' => __('الصورة'), 'height' => __('الارتفاع'),
+            'side' => __('مكان الصورة'), 'cols' => __('الأعمدة'), 'items' => __('العناصر'), 'icon' => __('الأيقونة'), 'q' => __('السؤال'), 'a' => __('الجواب'),
+            'value' => __('الرقم'), 'label' => __('الوصف'), 'source' => __('المنتجات'), 'category' => __('القسم'), 'products' => __('اختر المنتجات'), 'limit' => __('العدد'),
+            'tiers' => __('اعرض المستويات'), 'bg' => __('الخلفية'), 'bg_color' => __('لون الخلفية'), 'color' => __('لون النص'), 'align' => __('المحاذاة'), 'pad' => __('المسافات'),
+            'addItem' => __('+ عنصر'), 'remove' => __('حذف'), 'up' => __('أعلى'), 'down' => __('أسفل'), 'copy' => __('نسخ'), 'edit' => __('تعديل'), 'hide' => __('إخفاء'),
+            'upload' => __('اختر صورة'), 'uploading' => __('جارٍ الرفع…'), 'noImage' => __('بلا صورة'), 'cropTitle' => __('صورة القسم في الصفحة'), 'customColor' => __('لون مخصص'), 'search' => __('ابحث…'),
+            'sideStart' => __('الصورة أولًا'), 'sideEnd' => __('الصورة ثانيًا'), 'none' => __('بلا'), 'empty' => __('لا أقسام بعد. أضف قسمًا لتبدأ.'),
+            'richHint' => __('**نص عريض**، وسطر يبدأ بـ - قائمة، وسطر يبدأ بـ ## عنوان.'), 'linkHint' => __('اختر صفحة أو قسمًا، أو الصق رابطًا يبدأ بـ https://'),
+            'loyaltyOff' => __('برنامج الولاء غير مفعّل، فلن يظهر هذا القسم لزوار المتجر.'), 'enHint' => __('تحرر الآن النصوص الإنجليزية، والفارغ منها يظهر بالعربية.'),
+            'confirmRemove' => __('حذف هذا القسم؟'), 'uploadFail' => __('تعذّر رفع الصورة.'), 'unsaved' => __('لديك تعديلات لم تُحفظ.'), 'untitled' => __('بلا عنوان'),
+            'chosen' => __(':n مختارة'),
+            'ends_at' => __('ينتهي في (بتوقيت السعودية)'), 'after' => __('بعد الانتهاء'), 'ended' => __('رسالة الانتهاء'), 'product' => __('المنتج'), 'name' => __('الاسم'),
+            'rating' => __('التقييم'), 'done' => __('رسالة بعد الاشتراك'), 'reviewsHint' => __('تظهر أحدث تقييمات المتجر المنشورة بأربع نجوم فأكثر.'),
+            'stickyHint' => __('يبقى الشريط أسفل الشاشة طوال التمرير، وزره يضيف المنتج إلى السلة (أو يفتح صفحته إن كان له خيارات).'),
+            'subscribeHint' => __('المشتركون يظهرون في «المشتركون» باسم هذه الصفحة.'), 'copied' => __('تم النسخ'),
+            // قسما «صور» و«فاصل» (TAS-3757)
+            'caption' => __('نص تحت الصورة'), 'rule' => __('شكل الفاصل'),
+        ];
+    }
+
     /** خيارات المحرر: الأقسام وقيم الحقول وأيقونات المزايا ووجهات الروابط */
     public static function editorOptions(OnlineStore $store): array
     {
@@ -315,6 +378,7 @@ class StorePageBlocks
         }
 
         return [
+            'lines' => $tr(self::DIVIDER_LINES), 'shapes' => $tr(self::GALLERY_SHAPES),
             'types' => $tr(self::TYPES), 'bgs' => $tr(self::BGS), 'aligns' => $tr(self::ALIGNS), 'pads' => $tr(self::PADS), 'sources' => $tr(self::SOURCES), 'reviewSources' => $tr(self::REVIEW_SOURCES), 'afterEnd' => $tr(self::AFTER_END),
             // خيارات الخط الزمني في قسم «خطوات مرقمة» (TAS-3301)
             'tl' => ['layout' => $tr(StoreLook::STEP_LAYOUTS), 'marker' => $tr(StoreLook::STEP_MARKERS), 'shape' => $tr(StoreLook::STEP_SHAPES), 'size' => $tr(StoreLook::STEP_SIZES), 'line' => $tr(StoreLook::STEP_LINES), 'tone' => $tr(StoreLook::STEP_COLORS)],

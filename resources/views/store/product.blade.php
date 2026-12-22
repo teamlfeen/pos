@@ -36,8 +36,9 @@
 @endsection
 
 @section('content')
+@include('store.theme-blocks', ['at' => 'before']){{-- أقسام المحرر المرئي قبل محتوى الصفحة (TAS-3757) --}}
     @unless (\App\Models\OnlineStore::embedded())
-    <nav class="mb-4 text-xs text-slate-500" aria-label="{{ __('مسار التنقل') }}">
+    <nav class="mb-4 text-xs text-slate-500" aria-label="{{ __('مسار التنقل') }}" data-crumbs>
         <a href="{{ $store->url() }}" class="hover:underline">{{ __('الرئيسية') }}</a> /
         @forelse ($sel['crumbs'] as $c)
             <a href="{{ \App\Support\StoreDomain::route('store.products', [$store->slug, 'c' => $c['cat']]) }}" class="hover:underline">{{ $c['name'] }}</a> /
@@ -362,6 +363,7 @@
         @media (max-width: 1023.98px) { .rate-float { bottom: calc(var(--bnav-h, 0px) + var(--buybar-h, 0px) + 1rem); } }
         [data-group].is-invalid { outline: 2px solid rgb(225 29 72); outline-offset: 6px; border-radius: .75rem; }
     </style>
+@include('store.theme-blocks', ['at' => 'after']){{-- أقسام المحرر المرئي بعد محتوى الصفحة (TAS-3757) --}}
 @endsection
 
 @push('scripts')
