@@ -308,7 +308,9 @@ class AuthController extends Controller
                 // إضافة الورشة: يظهر «استلام السيارات» لموظف المعاينة في التطبيق (TAS-3285)
                 'workshop' => Addons::on($est, 'workshop'),
                 // شركة الشحن: تظهر «الشحنات» في التطبيق (TAS-3370)
-                'courier' => Addons::chosen($est, 'courier') && Addons::on($est, 'courier')],
+                'courier' => Addons::chosen($est, 'courier') && Addons::on($est, 'courier'),
+                // المتجر الإلكتروني: تبويب «طلبات المتجر» في «طلباتي» بالتطبيق (TAS-3840)
+                'online_store' => Addons::on($est, 'online_store')],
             'branches' => Branch::whereIn('id', $user->branchIds())->orderBy('code')->get(['id', 'public_id', 'code', 'name'])->toArray(),
         ];
     }
