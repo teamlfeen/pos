@@ -49,6 +49,15 @@ class PurchasePaymentModeTest extends TestCase
         $this->get(route('purchases.index'))->assertOk()->assertSee('name="pay_mode"', false)->assertSee('ادفع لاحقًا');
     }
 
+    /** منشأة بلا أصناف مخزنية قابلة للشراء (مطعم جديد): الصفحة تفتح وسطر الشراء لا يقرأ صنفًا غير موجود */
+    public function test_page_opens_without_purchasable_products(): void
+    {
+        Product::where('establishment_id', $this->owner->establishment_id)->update(['is_purchasable' => false]);
+        $this->get(route('purchases.index'))->assertOk()
+            ->assertSee('const pProducts = []', false)
+            ->assertSee("if (!p) { us.innerHTML = ''; cost.value = ''; return; }", false);
+    }
+
     public function test_pay_later_ignores_any_amounts_and_keeps_everything_on_credit(): void
     {
         $register = CashRegister::whereIn('branch_id', $this->owner->branchIds())->first();
