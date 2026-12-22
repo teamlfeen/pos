@@ -154,14 +154,14 @@
         @if ($acct)
             {{-- اسم مفتاح المرور: عند الإضافة (ثم يطلب الجهاز البصمة) وعند التسمية --}}
             <dialog id="passkeyDlg" aria-labelledby="passkeyDlgTitle" class="m-auto w-[min(28rem,calc(100%-1.5rem))] overflow-hidden rounded-2xl bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-black/50 dark:bg-slate-900 dark:text-slate-100">
-                <div class="flex items-center justify-between border-b border-slate-100 px-5 py-3 dark:border-slate-800"><h2 id="passkeyDlgTitle" class="font-bold" data-add="{{ __('إضافة مفتاح مرور') }}" data-edit="{{ __('تسمية مفتاح المرور') }}"></h2>
+                <div class="flex items-center justify-between border-b border-slate-100 px-5 py-3 dark:border-slate-800"><h2 id="passkeyDlgTitle" class="font-bold" data-pk-add="{{ __('إضافة مفتاح مرور') }}" data-pk-edit="{{ __('تسمية مفتاح المرور') }}"></h2>
                     <button type="button" class="icon-btn" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
                 <form method="post" class="space-y-4 p-5">@csrf
                     <input type="hidden" name="_method" value="PUT" disabled>
                     <div><label class="label" for="pk-name">{{ __('اسم المفتاح') }}</label><input id="pk-name" name="name" class="input" required maxlength="{{ \App\Security\Passkeys::NAME_MAX }}" data-default="{{ \App\Security\Passkeys::defaultName(request()) }}">
                         <p class="mt-1 text-xs text-slate-500" data-add-hint>{{ __('بعد «متابعة» يطلب جهازك بصمة الإصبع أو الوجه أو رمز القفل.') }}</p></div>
                     <p class="hidden rounded-lg bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300" role="alert" data-pk-error></p>
-                    <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('إلغاء') }}</button><button class="btn btn-primary" data-add="{{ __('متابعة') }}" data-edit="{{ __('حفظ') }}"></button></div>
+                    <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('إلغاء') }}</button><button class="btn btn-primary" data-pk-add="{{ __('متابعة') }}" data-pk-edit="{{ __('حفظ') }}"></button></div>
                 </form>
             </dialog>
             @include('partials.passkey-js')
@@ -171,7 +171,7 @@
                 let mode = 'add';
                 function show(m, value) {
                     mode = m; err.classList.add('hidden');
-                    dlg.querySelectorAll('[data-add]').forEach(el => { el.textContent = el.dataset[m]; });
+                    dlg.querySelectorAll('[data-pk-add]').forEach(el => { el.textContent = el.dataset[m === 'add' ? 'pkAdd' : 'pkEdit']; });
                     dlg.querySelector('[data-add-hint]').classList.toggle('hidden', m !== 'add');
                     form.elements._method.disabled = m !== 'edit';
                     form.elements.name.value = value; dlg.showModal(); form.elements.name.focus();

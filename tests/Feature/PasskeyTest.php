@@ -403,7 +403,11 @@ class PasskeyTest extends TestCase
         $row = DB::table('customer_passkeys')->where('customer_account_id', $account->id)->first();
         $this->assertSame($shop->id, (int) $row->online_store_id);
         $this->assertSame($shop->establishment_id, (int) $row->establishment_id);
-        $this->get($this->storeUrl($shop, 'orders'))->assertOk()->assertSee('data-customer-passkeys', false)->assertSee('iPhone · Safari');
+        $page = $this->get($this->storeUrl($shop, 'orders'))->assertOk()->assertSee('data-customer-passkeys', false)->assertSee('iPhone · Safari')->getContent();
+        // زر «متابعة» لا يحمل data-add، فسكربت السلة في المتجر يلتقط كل [data-add] زرَّ «أضف للسلة»
+        preg_match('~<dialog id="passkeyDlg".*?</dialog>~s', $page, $dlg);
+        $this->assertNotEmpty($dlg);
+        $this->assertStringNotContainsString('data-add=', $dlg[0]);
 
         $this->post($this->storeUrl($shop, 'logout'));
         $this->assertNull(session(CustomerAccounts::SESSION));
