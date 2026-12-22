@@ -90,6 +90,16 @@
                     </div>
                 </div>
                 <p class="mb-3 hidden rounded-lg bg-slate-100 px-3 py-2 text-xs dark:bg-slate-800" data-en-hint>{{ $L['enHint'] }}</p>
+                {{-- متغيرات تتحدث مع إعداد المتجر (TAS-3771): بدل كتابة طرق الدفع والشحن نصًا ثابتًا --}}
+                <details class="mb-3 rounded-lg border border-slate-200 px-3 py-2 text-xs dark:border-slate-700" data-page-vars>
+                    <summary class="cursor-pointer font-semibold">{{ __('متغيرات تتحدث وحدها') }}</summary>
+                    <p class="mt-1.5 text-slate-500">{{ __('اكتبها في أي نص، فتُملأ عند العرض من إعداد متجرك الحالي. اضغط المتغير ليُدرج في الحقل الذي فيه المؤشر.') }}</p>
+                    <div class="mt-2 flex flex-wrap gap-1.5">
+                        @foreach (\App\Support\StorePageVars::editorList() as $v)
+                            <button type="button" class="rounded-full border border-slate-200 px-2.5 py-1 font-mono hover:border-slate-900 dark:border-slate-700 dark:hover:border-slate-300" title="{{ $v['label'] }}" data-var-ar="{{ $v['ar'] }}" data-var-en="{{ $v['en'] }}">{{ $v['ar'] }}</button>
+                        @endforeach
+                    </div>
+                </details>
                 <ol class="flex flex-col gap-2" id="pgList" aria-live="polite"></ol>
                 <button type="button" class="btn btn-ghost mt-3 w-full border border-dashed border-slate-300 dark:border-slate-700" onclick="document.getElementById('pgAdd').showModal()" data-add-block>+ {{ __('إضافة قسم') }}</button>
             </section>
@@ -277,6 +287,20 @@
             else if (['title', 'title_en', 'q', 'q_en'].includes(el.dataset.key)) { const s = list.querySelector(`[data-block-row="${blocks[+path.split('.')[0]].id}"] [data-toggle] span span:last-child`); if (s) s.textContent = summary(blocks[+path.split('.')[0]]); }
             changed();
         });
+        // إدراج متغير في آخر حقل نص كان فيه المؤشر، وإلا نسخه (TAS-3771)
+        let lastField = null;
+        list.addEventListener('focusin', (e) => { if (e.target.matches('input.input:not([type]), textarea') && e.target.dataset.path !== undefined) lastField = e.target; });
+        const varsBox = document.querySelector('[data-page-vars]');
+        const varLabels = () => varsBox.querySelectorAll('[data-var-ar]').forEach(b => b.textContent = lang === 'en' ? b.dataset.varEn : b.dataset.varAr);
+        varsBox.addEventListener('click', (e) => {
+            const b = e.target.closest('[data-var-ar]'); if (! b) return;
+            const token = lang === 'en' ? b.dataset.varEn : b.dataset.varAr;
+            if (! lastField || ! lastField.isConnected) { navigator.clipboard?.writeText(token); window.toast?.(L.copied, 'success'); return; }
+            const el = lastField, at = el.selectionStart ?? el.value.length, end = el.selectionEnd ?? at;
+            el.value = el.value.slice(0, at) + token + el.value.slice(end);
+            el.focus(); el.setSelectionRange(at + token.length, at + token.length);
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+        });
         list.addEventListener('change', async (e) => {
             const el = e.target;
             if (el.dataset.colorToggle !== undefined) { const s = blocks[+el.dataset.colorToggle].style; s.color = el.checked ? (s.color || '#111827') : null; render(); changed(); return; }
@@ -329,7 +353,7 @@
         };
         addEventListener('resize', fit);
         const setDevice = (d) => { device = d; localStorage.pgDevice = d; fit(); seg('[data-device-switch]', 'data-device', d); };
-        const setLang = (l) => { lang = l; seg('[data-lang-switch]', 'data-lang', l); document.querySelector('[data-en-hint]').classList.toggle('hidden', l !== 'en'); render(); preview(); };
+        const setLang = (l) => { lang = l; seg('[data-lang-switch]', 'data-lang', l); document.querySelector('[data-en-hint]').classList.toggle('hidden', l !== 'en'); varLabels(); render(); preview(); };
         document.querySelectorAll('[data-device]').forEach(b => b.addEventListener('click', () => setDevice(b.dataset.device)));
         document.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => setLang(b.dataset.lang)));
         form.elements.title.addEventListener('input', () => changed()); form.elements.title_en.addEventListener('input', () => changed());

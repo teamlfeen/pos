@@ -1,5 +1,6 @@
 {{-- تصميم المتجر ← الصفحات (TAS-2785، TAS-2837): صفحات يبنيها التاجر بالأقسام من قالب جاهز أو صفحة فارغة --}}
 @php($B = \App\Services\StorePageBlocks::class)
+@php($livePay = $pages->isNotEmpty() ? $store->livePaymentLogos() : [])
 <section class="card" id="panel-pages" data-panel="pages">
     <div class="flex flex-wrap items-center gap-2">
         <div class="min-w-0 flex-1">
@@ -22,6 +23,10 @@
                             @if ($p->hide_chrome)<span class="rounded-full border border-slate-200 px-2 py-0.5 dark:border-slate-700">{{ __('صفحة هبوط') }}</span>@endif
                             <a href="{{ \App\Services\StoreLanding::shortUrl($store, $p) ?? $p->url($store) }}" target="_blank" class="truncate hover:underline" dir="ltr">{{ \App\Services\StoreLanding::shortUrl($store, $p) ?? $p->url($store) }}</a>
                         </div>
+                        {{-- نص يذكر طريقة دفع لم تعد مفعّلة (TAS-3771): المتغير يتحدث وحده --}}
+                        @if ($stale = \App\Support\StorePageVars::stale($p->sections(), $livePay))
+                            <p class="mt-1 text-xs font-medium text-slate-800 dark:text-slate-100" data-page-stale>⚠ {{ __('تذكر الصفحة «:names» وهي غير مفعّلة الآن. اكتب {طرق_الدفع} بدلها ليتحدث النص وحده.', ['names' => implode(__('، '), array_map('__', $stale))]) }}</p>
+                        @endif
                         @if ($st = $pageStats[$p->id] ?? null)
                             <div class="mt-1 flex flex-wrap gap-x-3 text-xs tabular-nums text-slate-500" data-page-row-stats title="{{ __('آخر 30 يومًا') }}">
                                 <span>{{ __(':n زيارة', ['n' => number_format($st['views'])]) }}</span><span>{{ __(':n نقرة', ['n' => number_format($st['clicks'])]) }}</span><span>{{ __(':n طلب', ['n' => number_format($st['orders'])]) }}</span>@if ($st['converts'])<span>{{ __(':n اشتراك', ['n' => number_format($st['converts'])]) }}</span>@endif

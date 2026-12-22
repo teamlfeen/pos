@@ -146,7 +146,7 @@ class Tools
                     'design' => ['type' => 'object', 'description' => 'المفاتيح الجديدة وقيمها'], 'summary' => ['type' => 'string', 'description' => 'وصف قصير للتعديل يراه التاجر'], 'dry_run' => ['type' => 'boolean']], ['design']],
             'set_brand_colors' => ['store.design', false, 'لونا الهوية (الأساسي والثانوي) بصيغة #RRGGBB، للوضع الفاتح أو الداكن أو كليهما. الثانوي اختياري (يُشتق تلقائيًا).',
                 ['primary' => ['type' => 'string'], 'secondary' => ['type' => 'string'], 'mode' => ['type' => 'string', 'enum' => ['light', 'dark', 'both']]], ['primary']],
-            'save_page' => ['store.design', false, 'ينشئ صفحة في المتجر أو يعدّلها بأقسام: '.implode('، ', array_keys(StorePageBlocks::TYPES)).'. كل قسم {type, ...حقوله، style}.',
+            'save_page' => ['store.design', false, 'ينشئ صفحة في المتجر أو يعدّلها بأقسام: '.implode('، ', array_keys(StorePageBlocks::TYPES)).'. كل قسم {type, ...حقوله، style}. وفي النصوص متغيرات تُملأ من الإعداد الفعلي، فاستعملها بدل كتابة طرق الدفع والشحن نصًا: '.implode('، ', array_map(fn ($v) => '{'.$v[0].'}', \App\Support\StorePageVars::VARS)).'.',
                 ['store' => $store, 'page' => $id('رقم الصفحة للتعديل (يُترك للجديدة)'), 'title' => ['type' => 'string'], 'title_en' => ['type' => 'string'],
                     'blocks' => ['type' => 'array', 'items' => ['type' => 'object']], 'show_in' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => array_keys(StorePageBlocks::SHOW_IN)]],
                     'is_active' => ['type' => 'boolean'], 'hide_chrome' => ['type' => 'boolean', 'description' => 'صفحة هبوط بلا رأس المتجر وتذييله']], ['title', 'blocks']],

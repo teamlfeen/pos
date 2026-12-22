@@ -43,7 +43,7 @@ class StorePageBlocks
     ];
 
     /** النصوص المترجمة في كل نوع (الحقل وحقله _en)، وحقول العناصر */
-    private const TEXTS = [
+    public const TEXTS = [
         'hero' => ['title' => 200, 'text' => 600, 'button' => 40],
         'rich' => ['title' => 200, 'text' => 8000],
         'image_text' => ['title' => 200, 'text' => 2000, 'button' => 40],
@@ -60,7 +60,7 @@ class StorePageBlocks
         'subscribe' => ['title' => 200, 'text' => 600, 'button' => 40, 'done' => 200],
     ];
 
-    private const ITEM_TEXTS = [
+    public const ITEM_TEXTS = [
         'features' => ['title' => 120, 'text' => 400],
         'steps' => ['title' => 120, 'text' => 400, 'tag' => 30],
         'faq' => ['q' => 300, 'a' => 3000],
@@ -337,7 +337,8 @@ class StorePageBlocks
         $at = fn (int $days) => now('Asia/Riyadh')->addDays($days)->setTime(23, 59)->format('Y-m-d\TH:i');
         $offers = ['type' => 'products', 'id' => 'offers', 'title' => 'منتجات العرض', 'title_en' => 'On offer', 'source' => 'offers', 'limit' => 8];
         $faq = ['type' => 'faq', 'title' => 'أسئلة شائعة', 'title_en' => 'FAQ', 'items' => [
-            ['q' => 'كم يستغرق التوصيل؟', 'q_en' => 'How long does delivery take?', 'a' => 'من يوم إلى ثلاثة أيام عمل حسب مدينتك.', 'a_en' => 'One to three working days depending on your city.'],
+            ['q' => 'كيف أدفع؟', 'q_en' => 'How can I pay?', 'a' => 'طرق الدفع المتاحة: {طرق_الدفع}.', 'a_en' => 'Available payment methods: {payment_methods}.'], // تتحدث مع الإعداد (TAS-3771)
+            ['q' => 'كيف يصلني طلبي؟', 'q_en' => 'How do I get my order?', 'a' => '{طرق_الاستلام}.', 'a_en' => '{fulfilment}.'],
             ['q' => 'هل يمكنني الإرجاع؟', 'q_en' => 'Can I return my order?', 'a' => 'نعم، حسب سياسة الإرجاع في المتجر.', 'a_en' => "Yes, according to the store's return policy."],
         ]];
         $first = in_array($key, ['launch'], true) ? OnlineOrderService::catalogQuery($store)->whereNull('parent_id')->where('price', '>', 0)->latest('id')->value('public_id') : null;
@@ -366,7 +367,7 @@ class StorePageBlocks
                 ['type' => 'image_text', 'title' => 'قصتنا', 'title_en' => 'Our story', 'text' => 'اكتب هنا كيف بدأ متجرك، وما الذي يميز منتجاتك.', 'text_en' => 'Tell your customers how your store started and what makes your products special.'],
                 ['type' => 'stats', 'items' => [
                     ['value' => '+1000', 'label' => 'عميل سعيد', 'label_en' => 'Happy customers'],
-                    ['value' => '+200', 'label' => 'منتج', 'label_en' => 'Products'],
+                    ['value' => '{عدد_المنتجات}', 'value_en' => '{product_count}', 'label' => 'منتج', 'label_en' => 'Products'],
                     ['value' => '24/7', 'label' => 'دعم', 'label_en' => 'Support'],
                 ], 'style' => ['bg' => 'dark', 'align' => 'center']],
                 ['type' => 'features', 'title' => 'لماذا نحن؟', 'title_en' => 'Why us?', 'cols' => 3, 'items' => [
@@ -386,7 +387,8 @@ class StorePageBlocks
                     ['icon' => 'clock', 'title' => 'أوقات العمل', 'title_en' => 'Working hours', 'text' => 'من الأحد إلى الخميس، 9 صباحًا إلى 10 مساءً', 'text_en' => 'Sunday to Thursday, 9 am to 10 pm'],
                 ]))],
                 ['type' => 'faq', 'title' => 'أسئلة شائعة', 'title_en' => 'FAQ', 'items' => [
-                    ['q' => 'كم يستغرق التوصيل؟', 'q_en' => 'How long does delivery take?', 'a' => 'من يوم إلى ثلاثة أيام عمل حسب مدينتك.', 'a_en' => 'One to three working days depending on your city.'],
+                    ['q' => 'كيف أدفع؟', 'q_en' => 'How can I pay?', 'a' => 'طرق الدفع المتاحة: {طرق_الدفع}.', 'a_en' => 'Available payment methods: {payment_methods}.'], // تتحدث مع الإعداد (TAS-3771)
+                    ['q' => 'كيف يصلني طلبي؟', 'q_en' => 'How do I get my order?', 'a' => '{طرق_الاستلام}.', 'a_en' => '{fulfilment}.'],
                     ['q' => 'كيف أتابع طلبي؟', 'q_en' => 'How do I track my order?', 'a' => 'يصلك رابط المتابعة برسالة بعد تأكيد الطلب.', 'a_en' => 'You receive a tracking link by message once the order is confirmed.'],
                 ]],
                 $wa ? ['type' => 'cta', 'title' => 'نرد عليك خلال دقائق', 'title_en' => 'We reply within minutes', 'button' => 'راسلنا على واتساب', 'button_en' => 'Message us on WhatsApp', 'link' => $wa, 'style' => ['bg' => 'brand']] : null,

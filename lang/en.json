@@ -22924,5 +22924,21 @@
     "جوال فرع «:name» وواتسابه": "Mobile and WhatsApp of “:name” branch",
     " أو ": " or ",
     "توصيل عبر :carriers، ورسومه تظهر عند إتمام الطلب": "Delivery via :carriers; fees are shown at checkout",
-    "التوصيل عبر :carriers، ورسومه ومدته تظهر عند إتمام الطلب.": "Delivery via :carriers; fees and timing are shown at checkout."
+    "التوصيل عبر :carriers، ورسومه ومدته تظهر عند إتمام الطلب.": "Delivery via :carriers; fees and timing are shown at checkout.",
+    "طرق الدفع المفعّلة (مدى، Visa، تمارا…)": "Enabled payment methods (mada, Visa, Tamara…)",
+    "التوصيل وشركاته، والاستلام من الفرع": "Delivery and its carriers, and branch pickup",
+    "شركات الشحن المفعّلة": "Enabled shipping companies",
+    "حد التوصيل المجاني إن وُجد": "Free delivery threshold, if any",
+    "مدة تجهيز الطلب للاستلام": "Order preparation time for pickup",
+    "عدد المنتجات المعروضة في المتجر": "Number of products shown in the store",
+    "عدد التصنيفات التي فيها منتجات": "Number of categories with products",
+    "رقم واتساب في التذييل": "WhatsApp number in the footer",
+    "البريد الإلكتروني في التذييل": "Email in the footer",
+    "رقم الجوال في التذييل": "Mobile number in the footer",
+    "التوصيل عبر :carriers": "Delivery via :carriers",
+    "التوصيل بشركة شحن": "Delivery by a shipping company",
+    "التوصيل مجاني للطلبات فوق :amount": "Free delivery on orders over :amount",
+    "متغيرات تتحدث وحدها": "Self-updating variables",
+    "اكتبها في أي نص، فتُملأ عند العرض من إعداد متجرك الحالي. اضغط المتغير ليُدرج في الحقل الذي فيه المؤشر.": "Type them in any text and they are filled from your current store settings when shown. Click a variable to insert it where the cursor is.",
+    "تذكر الصفحة «:names» وهي غير مفعّلة الآن. اكتب {طرق_الدفع} بدلها ليتحدث النص وحده.": "This page mentions “:names”, which is not enabled now. Write {payment_methods} instead so the text updates itself."
 }

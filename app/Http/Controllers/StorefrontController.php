@@ -76,6 +76,7 @@ use App\Support\SalesPolicy;
 use App\Support\SearchMatch;
 use App\Support\StoreDomain;
 use App\Support\StoreMarks;
+use App\Support\StorePageVars;
 use App\Support\Vehicles;
 use App\Wallet\CustomerWallet;
 use App\Wallet\Prepaid;
@@ -1197,7 +1198,8 @@ class StorefrontController extends Controller
      */
     public function pageView(OnlineStore $store, StorePage $page, bool $preview = false): View
     {
-        $blocks = $page->sections();
+        // متغيرات النصوص ({طرق_الدفع}…) من الإعداد الفعلي (TAS-3771)
+        $blocks = StorePageVars::fill($page->sections(), $store);
         $types = array_column($blocks, 'type');
         // العدّاد المنتهي الذي اختار التاجر إخفاءه لا يظهر للزوار (ويبقى في المعاينة بعلامة)
         if (! $preview) {

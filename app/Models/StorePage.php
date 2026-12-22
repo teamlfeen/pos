@@ -49,7 +49,9 @@ class StorePage extends Model
     /** وصف الصفحة لمحركات البحث: أول نص فيها */
     public function summary(): string
     {
-        foreach ($this->sections() as $b) {
+        // بمتغيرات النصوص بعد ملئها (TAS-3771)؛ صفحة المعاينة غير المحفوظة بلا متجر
+        $blocks = $this->store ? \App\Support\StorePageVars::fill($this->sections(), $this->store) : $this->sections();
+        foreach ($blocks as $b) {
             foreach (['text', 'title'] as $k) {
                 if ($t = \App\Services\StorePageBlocks::t($b, $k)) {
                     return \Illuminate\Support\Str::limit(preg_replace('/\s+/', ' ', strip_tags(\Illuminate\Support\Str::markdown($t, ['html_input' => 'strip']))), 155);
