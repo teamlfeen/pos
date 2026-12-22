@@ -32,6 +32,7 @@
                 <p class="mt-1 text-xs text-slate-500" data-base-rates-info>
                     @if (! empty($rates['checked_at']))
                         {{ __('آخر تحديث للأسعار: :t — شحنة :w كجم مدفوعة مسبقًا من :from إلى :to.', ['t' => $at($rates['checked_at']), 'w' => 1, 'from' => $rates['from'], 'to' => $rates['to']]) }}
+                        {{ __('الشركة التي لا تخدم هذا المسار يُؤخذ سعرها من أول مسار رئيسي تخدمه، ويُكتب تحت سعرها.') }}
                     @else
                         {{ __('لم تُجلب الأسعار الأساسية بعد: اختر المدينتين واضغط «تحديث الأسعار».') }}
                     @endif
@@ -66,14 +67,14 @@
                         <tr @class(['opacity-60' => ! $c->is_active]) data-catalog-row="{{ $c->code }}">
                             <td>
                                 <div class="flex items-center gap-3">
-                                    <span class="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100 ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700" data-carrier-logo><span class="text-xs font-bold uppercase text-slate-500" aria-hidden="true">{{ mb_substr($c->name(), 0, 2) }}</span>@if ($logo)<img src="{{ $logo }}" alt="" class="absolute inset-0 size-full bg-white object-contain p-1" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">@endif</span>
+                                    <span class="group relative flex h-9 w-[5.4rem] shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100 has-[img]:bg-transparent dark:bg-slate-800 dark:has-[img]:bg-transparent" data-carrier-logo><span class="text-xs font-bold uppercase text-slate-500 group-has-[img]:invisible" aria-hidden="true">{{ mb_substr($c->name(), 0, 2) }}</span>@if ($logo)<img src="{{ $logo }}" alt="" class="absolute inset-0 size-full object-contain" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">@endif</span>
                                     <span class="min-w-0"><span class="block whitespace-nowrap font-semibold">{{ $c->name() }}</span>@if ($eta = \App\Shipping\BaseRates::etaHtml($c->eta ?: ($b['eta'] ?? null)))<span class="block whitespace-nowrap text-xs text-slate-500" data-carrier-eta>{{ $eta }}</span>@endif
                                         {{-- طريقة الاستلام من طرود (pickup_status): يأتي المندوب إلى الفرع، أو يسلّم التاجر في فرع الشركة --}}
                                         @isset($pickups[$c->code])<span class="mt-0.5 block whitespace-nowrap text-xs {{ $pickups[$c->code] ? 'text-slate-700 dark:text-slate-200' : 'text-slate-500' }}" data-carrier-pickup="{{ $pickups[$c->code] ? 'branch' : 'dropoff' }}">{{ $pickups[$c->code] ? __('يستلم من الفرع') : __('تسليم في فرع الشركة') }}</span>@endisset</span>
                                 </div>
                             </td>
                             <td><span class="badge {{ $c->is_active ? 'badge-good' : '' }}">{{ $c->is_active ? __('متاحة للتجار') : __('موقوفة') }}</span></td>
-                            <td class="whitespace-nowrap tabular-nums" data-base-rate>@if ($b)<bdi>{{ $f($b['cost']) }}</bdi>@if ((float) $b['per_kg'])<span class="block text-xs text-slate-500">+ <bdi>{{ $f($b['per_kg']) }}</bdi> / {{ __('كجم') }}</span>@endif @else<span class="text-slate-400" title="{{ __('لا تصل الشركة لهذا المسار، أو لم تُجلب الأسعار بعد') }}">—</span>@endif</td>
+                            <td class="whitespace-nowrap tabular-nums" data-base-rate>@if ($b)<bdi>{{ $f($b['cost']) }}</bdi>@if ((float) $b['per_kg'])<span class="block text-xs text-slate-500">+ <bdi>{{ $f($b['per_kg']) }}</bdi> / {{ __('كجم') }}</span>@endif @if (! empty($b['route']))<span class="block text-xs text-slate-500" data-base-route>{{ __('من :from إلى :to', ['from' => $b['route'][0], 'to' => $b['route'][1]]) }}</span>@endif @else<span class="text-slate-400" title="{{ __('لا تصل الشركة لهذا المسار، أو لم تُجلب الأسعار بعد') }}">—</span>@endif</td>
                             <td class="whitespace-nowrap font-semibold tabular-nums">@if ($c->exists)<bdi>{{ $f($c->cost) }}</bdi>@if ((float) $c->cost_per_kg)<span class="block text-xs font-normal text-slate-500">+ <bdi>{{ $f($c->cost_per_kg) }}</bdi> / {{ __('كجم') }}</span>@endif @else<span class="text-slate-400">—</span>@endif</td>
                             <td class="whitespace-nowrap tabular-nums" data-platform-margin>@if ($c->exists && $b)<bdi @class(['text-rose-600 dark:text-rose-400' => (float) $c->cost < $b['cost']])>{{ $f((float) $c->cost - $b['cost']) }}</bdi>@else<span class="text-slate-400">—</span>@endif</td>
                             <td class="whitespace-nowrap tabular-nums">@if ($c->exists)<bdi>{{ $f($c->price) }}</bdi>@if ((float) $c->price_per_kg)<span class="block text-xs text-slate-500">+ <bdi>{{ $f($c->price_per_kg) }}</bdi> / {{ __('كجم') }}</span>@endif @else<span class="text-slate-400">—</span>@endif</td>

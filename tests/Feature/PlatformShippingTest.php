@@ -136,6 +136,36 @@ class PlatformShippingTest extends TestCase
     }
 
     /** الأسعار الأساسية (طلب حسن 21/12): سعر كل شركة في حساب المنصة لشحنة مرجعية، بشعارها، وعليه تضع المنصة سعرها */
+    public function test_carriers_missing_from_the_chosen_route_take_their_rate_from_a_main_route_they_serve(): void
+    {
+        // طلب حسن 22/12 (TAS-3791): على الرياض ← جدة لا ترجع طرود إلا قليلًا من الشركات، فالبقية من أول مسار رئيسي تخدمه
+        $admin = PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
+        config(['platform.support_phone' => '0500000001']);
+        $this->platformKeys();
+        $ok = fn (array $data = []) => Http::response(['status' => true, 'code' => 200, 'message' => 'ok', 'data' => $data]);
+        $row = fn ($id, $title, $rate) => ['id' => $id, 'title' => $title, 'title_arabic' => $title, 'carrier_logo' => null, 'approximate_delivery_time_arabic' => 'يومان', 'rate' => $rate, 'cod_fee' => 0, 'is_own' => 0];
+        $this->fakeTorod([
+            '*/api/get-all/cities*' => $ok([['id' => 14, 'cities_id' => 14, 'city_name' => 'Jeddah', 'city_name_ar' => 'جدة'], ['id' => 3, 'cities_id' => 3, 'city_name' => 'Riyadh', 'city_name_ar' => 'الرياض']]),
+            '*/courier/partners/list' => fn (HttpRequest $r) => $ok((int) $r['customer_city_id'] === 14
+                ? [$row(1, 'SMSA', (int) $r['weight'] === 1 ? 26 : 29)]
+                : [$row(1, 'SMSA', 20), $row(5, 'RedBox', (int) $r['weight'] === 1 ? 19 : 21), $row(7, 'Torod Point', 18), $row(8, 'Wepik', 21.25)]),
+            '*/get-all/courier/partners' => $ok([$row(1, 'SMSA', 0), $row(5, 'RedBox', 0), $row(7, 'Torod Point', 0), $row(8, 'Wepik', 0)]),
+        ]);
+        $this->actingAs($admin, 'platform')->post(route('admin.shipping.check'))->assertSessionHas('status');
+        $this->post(route('admin.shipping.rates'), ['from' => 'الرياض', 'to' => 'جدة'])->assertSessionHas('status');
+
+        $rows = \App\Shipping\BaseRates::get()['rows'];
+        $this->assertEquals(['cost' => 26, 'route' => null], array_intersect_key($rows['smsa'], array_flip(['cost', 'route']))); // سعر المسار المختار لا يتغير
+        $this->assertEquals(['cost' => 19, 'per_kg' => 2, 'route' => ['الرياض', 'الرياض']], array_intersect_key($rows['redbox'], array_flip(['cost', 'per_kg', 'route'])));
+        $this->assertEquals(21.25, $rows['wepik']['cost']); // شركة كانت خارج قائمتنا صارت فيها بشعارها
+        $this->assertSame([], \App\Shipping\BaseRates::unknownPartners()); // نقاط طرود منصة وسيطة: لا تُعرض ولا تُطلب إضافتها
+
+        $page = $this->get(route('admin.shipping.edit'))->assertOk();
+        $this->assertMatchesRegularExpression('/data-catalog-row="redbox".*?data-base-rate>\s*<bdi>19\.00<\/bdi>.*?data-base-route>من الرياض إلى الرياض/su', $page->getContent());
+        $this->assertMatchesRegularExpression('/data-catalog-row="wepik".*?images\/carriers\/wepik\.png/su', $page->getContent());
+        $this->assertDoesNotMatchRegularExpression('/data-catalog-row="smsa"(?:(?!<\/tr>).)*data-base-route/su', $page->getContent());
+    }
+
     public function test_platform_admin_fetches_base_rates_and_prices_each_carrier_in_one_list(): void
     {
         $admin = PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();

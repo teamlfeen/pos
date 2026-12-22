@@ -71,11 +71,17 @@ final class BaseRates
         return $out;
     }
 
+    /** خدمة المزود الوسيط نفسه (نقاط طرود): منصة لا شركة شحن، فلا تُعرض ولا تُطلب إضافتها (TAS-3791) */
+    public static function isProviderOwn(string $name): bool
+    {
+        return str_starts_with(preg_replace('/[^a-z]+/', '', mb_strtolower($name)), 'torod');
+    }
+
     /** شركات في حساب المنصة ليست في قائمتنا بعد (تظهر للمشرف ليطلب إضافتها) */
     public static function unknownPartners(): array
     {
         return collect(PlatformTorod::settings()['partners'] ?? [])
-            ->reject(fn ($p) => self::codeFor($p['name'].' '.($p['name_ar'] ?? '')))
+            ->reject(fn ($p) => self::codeFor($p['name'].' '.($p['name_ar'] ?? '')) || self::isProviderOwn($p['name']))
             ->map(fn ($p) => ($p['name_ar'] ?? '') ?: $p['name'])->values()->all();
     }
 
@@ -98,39 +104,60 @@ final class BaseRates
     }
 
     /**
-     * يجلب الأسعار من كل مزود مفعّل ويحفظها.
+     * مسارات احتياطية لشركات لا تخدم المسار المختار (TAS-3791): كثير من شركات طرود محلية أو إقليمية،
+     * فبلا سعر على مسار المشرف يُؤخذ سعرها من أول مسار تخدمه هنا، ويُكتب المسار بجانبه.
+     */
+    public const FALLBACK_ROUTES = [['الرياض', 'الرياض'], ['الرياض', 'الدمام'], ['الدمام', 'الدمام'], ['جدة', 'الرياض'], ['الرياض', 'مكة المكرمة']];
+
+    /**
+     * يجلب الأسعار من كل مزود مفعّل ويحفظها: المسار المختار أولًا، ثم المسارات الاحتياطية للشركات الغائبة عنه.
      *
-     * @return array{rows: array<string, array{cost:float, per_kg:float, eta:?string, logo:?string, provider:string}>, errors: array<string, string>}
+     * @return array{rows: array<string, array{cost:float, per_kg:float, eta:?string, logo:?string, provider:string, route:?array}>, errors: array<string, string>}
      */
     public static function refresh(string $from, string $to): array
     {
         $rows = $errors = [];
         foreach (Carriers::providers() as $name => $cls) {
-            try {
-                if ($name === 'torod') {
-                    $wh = PlatformTorod::referenceWarehouse($from);
-                    $p = PlatformTorod::platform();
-                    [$one, $two] = [$p->ratesFrom($wh, $to, 1, 100, false), $p->ratesFrom($wh, $to, 2, 100, false)];
-                } else {
-                    $p = $cls::platform();
-                    [$one, $two] = [$p->ratesBetween($from, $to, 1, 100, false), $p->ratesBetween($from, $to, 2, 100, false)];
+            $routes = [[$from, $to], ...array_values(array_filter(self::FALLBACK_ROUTES, fn ($r) => $r !== [$from, $to]))];
+            foreach ($routes as $i => [$a, $b]) {
+                if ($i && ! array_diff(array_keys(Carriers::MATCH), array_keys($rows))) {
+                    break; // كل الشركات لها سعر
                 }
-            } catch (ShippingException|ConnectionException $e) {
-                $errors[$name] = $e instanceof ShippingException ? $e->getMessage() : __('تعذّر الاتصال بالمزود — حاول بعد قليل.');
+                try {
+                    if ($name === 'torod') {
+                        $p = PlatformTorod::platform();
+                        if ($i && $p->cityId($b) === null) {
+                            continue; // مسار احتياطي لا يصل إليه المزود: لا يُنشأ له عنوان مرجعي
+                        }
+                        $wh = PlatformTorod::referenceWarehouse($a);
+                        [$one, $two] = [$p->ratesFrom($wh, $b, 1, 100, false), $p->ratesFrom($wh, $b, 2, 100, false)];
+                    } else {
+                        $p = $cls::platform();
+                        [$one, $two] = [$p->ratesBetween($a, $b, 1, 100, false), $p->ratesBetween($a, $b, 2, 100, false)];
+                    }
+                } catch (ShippingException|ConnectionException $e) {
+                    if (! $i) { // خطأ المسار المختار يُعرض للمشرف، وخطأ مسار احتياطي يُتجاوز
+                        $errors[$name] = $e instanceof ShippingException ? $e->getMessage() : __('تعذّر الاتصال بالمزود — حاول بعد قليل.');
 
-                continue;
-            }
-            $two = collect($two)->keyBy('id');
-            foreach ($one as $r) {
-                $code = self::codeFor(($r['key'] ?? '').' '.$r['name']);
-                if (! $code) {
+                        continue 2;
+                    }
+
                     continue;
                 }
-                $cost = round($r['rate'] + $r['cod_fee'], 2);
-                $next = $two[$r['id']] ?? null;
-                if (! isset($rows[$code]) || $cost < $rows[$code]['cost']) {
-                    $rows[$code] = ['cost' => $cost, 'per_kg' => $next ? max(0, round($next['rate'] - $r['rate'], 2)) : 0.0,
-                        'eta' => $r['eta'] ?? null, 'logo' => $r['logo'] ?? null, 'provider' => $name];
+                $two = collect($two)->keyBy('id');
+                $missing = array_diff(array_keys(Carriers::MATCH), array_keys($rows));
+                foreach ($one as $r) {
+                    $code = self::codeFor(($r['key'] ?? '').' '.$r['name']);
+                    if (! $code || ($i && ! in_array($code, $missing, true))) {
+                        continue; // المسار الاحتياطي يملأ الشركات الغائبة فقط
+                    }
+                    $cost = round($r['rate'] + $r['cod_fee'], 2);
+                    $next = $two[$r['id']] ?? null;
+                    // الأرخص بين المزودين على المسار نفسه، وسعر المسار المختار يتقدم على سعر احتياطي من مزود آخر
+                    if (! isset($rows[$code]) || $cost < $rows[$code]['cost'] || (! $i && ($rows[$code]['route'] ?? null))) {
+                        $rows[$code] = ['cost' => $cost, 'per_kg' => $next ? max(0, round($next['rate'] - $r['rate'], 2)) : 0.0,
+                            'eta' => $r['eta'] ?? null, 'logo' => $r['logo'] ?? null, 'provider' => $name, 'route' => $i ? [$a, $b] : null];
+                    }
                 }
             }
         }

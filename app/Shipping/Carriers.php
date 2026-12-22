@@ -42,6 +42,13 @@ final class Carriers
         'prolo' => ['برولو', Manual::class, [], null],
         'massuul' => ['مسؤول', Manual::class, [], null],
         'alkhaled' => ['الخالد للنقل', Manual::class, [], null],
+        // بقية حساب المنصة لدى طرود (TAS-3791). و«Torod Point» نقاط طرود نفسها، أي منصة وسيطة، فلا تُضاف
+        'wepik' => ['ويبك', Manual::class, [], null],
+        'pieship' => ['باي شب', Manual::class, [], null],
+        'roz' => ['روز إكسبريس', Manual::class, [], null],
+        'logistiq' => ['لوجستيك', Manual::class, [], null],
+        'prudence' => ['برودنس', Manual::class, [], null],
+        'iwexpress' => ['آي دبليو إكسبريس', Manual::class, [], null],
         // ربط سابق (قبل TAS-3388) يبقى يعمل ولا يُضاف جديدًا: المنصات الوسيطة لا تظهر شركاتٍ للتاجر ولا للعميل
         PlatformTorod::CODE => ['كل شركات الشحن المتاحة', PlatformTorod::class, [], null],
         'torod' => ['شركات شحن متعددة بحسابك', Torod::class, ['client_id' => 'معرّف العميل (Client ID)', 'client_secret' => 'المفتاح السري (Client Secret)'], null],
@@ -65,6 +72,8 @@ final class Carriers
         'gulfpalm' => ['gulfpalm', 'نخلهالخليج'], 'roadlink' => ['roadlink', 'رودلينك'], 'karva' => ['karva', 'كارفا'], 'sama' => ['samalogistics', 'سمااللوجستيه'],
         'edex' => ['edexexpress', 'ايديكس'], 'safwa' => ['safwatalwala', 'صفوهالولاء'], 'marsal' => ['marsal', 'مرسال'], 'td' => ['tdlogistics', 'تيدي'],
         'judhur' => ['judhur', 'جذورالاتقان'], 'fastlo' => ['fastlo', 'فاستلو'], 'prolo' => ['prolo', 'برولو'], 'massuul' => ['massuul', 'مسؤول'], 'alkhaled' => ['alkhaled', 'الخالد'],
+        'wepik' => ['wepik', 'ويبك'], 'pieship' => ['pieship', 'بايشب'], 'roz' => ['rozexpress', 'روزاكسبرس'], 'logistiq' => ['logistiq', 'لوجستيك'],
+        'prudence' => ['prudence', 'برودنس'], 'iwexpress' => ['iwexpress', 'ايدبليواكسبرس'],
     ];
 
     /** شركات تسلّم في خزائن أو نقاط استلام لا إلى باب العميل (TAS-3774) */

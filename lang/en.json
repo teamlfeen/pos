@@ -23475,5 +23475,12 @@
     "حُذف مفتاح المرور «:name»، ولن يُقبل للدخول بعد الآن.": "Passkey “:name” deleted. It will no longer be accepted for sign-in.",
     "تسمية مفتاح مرور": "Passkey renamed",
     "حذف مفتاح مرور": "Passkey deleted",
-    "مفتاح مرور جديد": "New passkey"
+    "مفتاح مرور جديد": "New passkey",
+    "ويبك": "Wepik",
+    "باي شب": "PieShip",
+    "روز إكسبريس": "Roz Express",
+    "لوجستيك": "Logistiq",
+    "برودنس": "Prudence",
+    "آي دبليو إكسبريس": "IW Express",
+    "الشركة التي لا تخدم هذا المسار يُؤخذ سعرها من أول مسار رئيسي تخدمه، ويُكتب تحت سعرها.": "A carrier that does not serve this route takes its rate from the first main route it serves, shown under its price."
 }
