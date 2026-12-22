@@ -6,6 +6,7 @@ use App\Models\Establishment;
 use App\Models\LfeenPayMerchant;
 use App\Models\User;
 use App\Services\PayoutAccounts;
+use App\Services\StoreApproval;
 use App\Support\CustomTheme;
 use App\Support\Iban;
 use Illuminate\Support\Facades\Storage;
@@ -168,6 +169,7 @@ class Merchants
     public function enrollQuietly(Establishment $est): void
     {
         rescue(fn () => $this->enroll($est), null, false);
+        StoreApproval::wake($est); // ما اكتمل يعمل فورًا ويُشعَر التاجر (TAS-3772)
     }
 
     /**
@@ -181,6 +183,7 @@ class Merchants
             return false;
         }
         $this->sync($link->establishment);
+        StoreApproval::wake($link->establishment); // فعّلت لفين المنشأة: يُسجَّل التفعيل ويُشعَر التاجر فورًا (TAS-3772)
 
         return true;
     }

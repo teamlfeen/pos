@@ -109,6 +109,13 @@ class StoreAddonController extends Controller
     public static function setAddon(OnlineStore $store, string $key, bool $on): void
     {
         $list = $store->addons ?? Addons::STORE_DEFAULT;
+        if ($key === StoreApproval::CARD_ADDON) {
+            // إيقاف التاجر للبطاقات يبقى بعد أي تفعيل تلقائي باعتماد التوثيق (TAS-3772)، وتشغيله يرفع العلامة
+            $card = (array) (((array) ($store->payment_settings ?? []))['card'] ?? []);
+            if ($on === ! empty($card['merchant_off'])) {
+                $store->update(['payment_settings' => ['card' => $on ? array_diff_key($card, ['merchant_off' => 1]) : ['merchant_off' => true] + $card] + (array) ($store->payment_settings ?? [])]);
+            }
+        }
         if (in_array($key, $list, true) === $on) {
             return;
         }
@@ -223,6 +230,24 @@ class StoreAddonController extends Controller
      * إعداد طريقة دفع إلكتروني في المتجر (TAS-2771): تشغيلها، ووضعها (حساب المنصة أو حساب المتجر الخاص)، ومفاتيح الحساب الخاص.
      * الحقول السرية الفارغة تُبقي القيمة المحفوظة.
      */
+    /** تشغيل وسيلة من البطاقات (مدى، فيزا وماستركارد، Apple Pay) أو إيقافها وحدها (TAS-3772)، ويبقى الإيقاف بعد أي تفعيل تلقائي */
+    public function saveBrand(Request $request, OnlineStore $store, string $brand): RedirectResponse
+    {
+        $this->own($request, $store);
+        abort_unless(isset(StorePayments::CARD_BRANDS[$brand]), 404);
+        $on = $request->boolean('on');
+        $off = StorePayments::brandsOff($store);
+        $off = $on ? array_values(array_diff($off, [$brand])) : array_values(array_unique([...$off, $brand]));
+        if (count($off) === count(StorePayments::CARD_BRANDS)) {
+            return back()->with('error', __('أبقِ وسيلة واحدة على الأقل، أو أوقف البطاقات كلها.'));
+        }
+        $card = (array) (((array) ($store->payment_settings ?? []))['card'] ?? []);
+        $store->update(['payment_settings' => ['card' => ['brands_off' => $off] + $card] + (array) ($store->payment_settings ?? [])]);
+        $name = __(StorePayments::CARD_BRANDS[$brand]);
+
+        return back()->with('status', $on ? __('شُغّلت «:name».', ['name' => $name]) : __('أُوقفت «:name».', ['name' => $name]));
+    }
+
     public function savePayment(Request $request, OnlineStore $store, string $method): RedirectResponse
     {
         $this->own($request, $store);
@@ -259,6 +284,8 @@ class StoreAddonController extends Controller
                 return back()->withErrors(['mode' => __('أكمل بيانات حسابك لدى :provider، أو اختر «حساب المنصة».', ['provider' => __(StorePayments::METHODS[$method][0])])])->withInput();
             }
         }
+        // التفعيل التلقائي والوسائل الموقوفة لا يمسها حفظ الإعداد (TAS-3772)
+        $new += array_intersect_key($old, array_flip(['auto_at', 'brands_off', 'merchant_off']));
         $store->update(['payment_settings' => [$method => $new] + (array) ($store->payment_settings ?? [])]);
 
         return redirect()->to($this->payPage($store))->with('status', __('تم حفظ إعداد «:name».', ['name' => __(StorePayments::METHODS[$method][0])]));

@@ -309,6 +309,8 @@ class LegalVerification
         ])->save();
         // اكتمل الرقم الموحد أو وثيقة العمل الحر: تُسجَّل المنشأة لدى بوابة لفين إن كان حساب تسويتها معتمدًا (TAS-3546)
         $est->legal_status === 'approved' && app(Merchants::class)->enrollQuietly($est);
+        // والاعتماد يفعّل الدفع بمدى والبطاقات وApple Pay في متاجرها تلقائيًا (TAS-3772)
+        $est->legal_status === 'approved' && StoreApproval::autoEnable($est);
 
         $owners = User::query()->where('establishment_id', $est->id)->where('role', 'owner')->where('is_active', true)->get();
         $owners->isNotEmpty() && rescue(fn () => Notification::send($owners, new LegalDecision($est, $est->legal_status, $est->legal_note)));

@@ -2521,6 +2521,7 @@ Route::middleware('auth')->group(function () {
             Route::put('/payments/cod', 'saveCod')->name('payments.cod');
             Route::put('/payments/rules', 'saveRules')->name('payments.rules');
             Route::post('/payments/{method}/check', 'checkPayment')->whereIn('method', Bnpl::keys())->middleware('throttle:10,1')->name('payments.check');
+            Route::put('/payments/card/brands/{brand}', 'saveBrand')->whereIn('brand', array_keys(\App\Services\StorePayments::CARD_BRANDS))->name('payments.brand');
             Route::put('/payments/{method}', 'savePayment')->whereIn('method', ['card', ...Bnpl::keys()])->name('payments.update');
             Route::post('/payments/approval', 'requestApproval')->name('payments.approval');
             Route::put('/lfeen-pay', 'saveLfeenPay')->name('lfeen-pay.update');

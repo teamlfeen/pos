@@ -35,6 +35,12 @@ class OnlineStore extends Model
 
     private ?Collection $navPagesCache = null;
 
+    protected static function booted(): void
+    {
+        // متجر جديد لمنشأة موثّقة يبدأ بالدفع بمدى والبطاقات وApple Pay مفعّلًا (TAS-3772)
+        static::created(fn (self $store) => \App\Services\StoreApproval::autoEnableStore($store));
+    }
+
     protected function casts(): array
     {
         return [

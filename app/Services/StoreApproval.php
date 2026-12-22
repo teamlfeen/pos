@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Http\Controllers\StoreAddonController;
+use App\Models\Establishment;
 use App\Models\OnlineStore;
 use App\Models\Product;
 use App\Models\StorePaymentReview;
@@ -115,6 +117,7 @@ class StoreApproval
         });
         $store->refresh();
         if ($done) {
+            self::notifyOwners($store, 'live'); // يُشعَر التاجر حين يبدأ الدفع يعمل لعملائه (TAS-3772)
             $admins = AdminAccess::recipients('store_payments');
             $admins->isNotEmpty() && rescue(fn () => Notification::send($admins, new PlatformEvent($store->establishment, 'دفع إلكتروني بحساب المنصة يعمل', [
                 'المتجر: '.$store->name.'.',
@@ -124,6 +127,60 @@ class StoreApproval
         }
 
         return $store->payments_status === 'active';
+    }
+
+    /** الإضافة التي تتيح مدى وفيزا وماستركارد وApple Pay في المتجر */
+    public const CARD_ADDON = 'store_online_payment';
+
+    /**
+     * اعتماد توثيق المنشأة يفعّل الدفع بالبطاقات بحساب المنصة في متاجرها تلقائيًا (TAS-3772): الإضافة وروابط LFEEN Pay،
+     * مرة واحدة لكل متجر (card.auto_at). لا يُفعَّل شيء قبل الاعتماد، ولا يُعاد ما أوقفه التاجر (الإضافة أو «متاحة للعميل»)،
+     * ولا يُمس متجر بحساب التاجر الخاص. يُشعَر المالك: «يعمل» إن اكتملت الخطوات، وإلا «فُعّل» وما بقي في صفحة الدفع.
+     *
+     * @return list<OnlineStore> المتاجر التي فُعّلت فيها الآن
+     */
+    public static function autoEnable(Establishment $est): array
+    {
+        if ($est->legal_status !== 'approved' || \App\Platform\DemoStores::is($est)) {
+            return [];
+        }
+        $done = [];
+        foreach (OnlineStore::query()->where('establishment_id', $est->id)->get() as $store) {
+            if (self::autoEnableStore($store)) {
+                $done[] = $store;
+            }
+        }
+
+        return $done;
+    }
+
+    /** autoEnable لمتجر واحد، ومنه المتجر الذي يُنشأ بعد الاعتماد */
+    public static function autoEnableStore(OnlineStore $store): bool
+    {
+        $est = $store->establishment;
+        $raw = (array) (((array) ($store->payment_settings ?? []))['card'] ?? []);
+        if (! $est || $est->legal_status !== 'approved' || \App\Platform\DemoStores::is($est) || ! empty($raw['auto_at']) || ! empty($raw['merchant_off'])
+            || (array_key_exists('on', $raw) && ! $raw['on']) || ($raw['mode'] ?? 'platform') === 'own' || StoreAddonController::cannotEnable($store, self::CARD_ADDON)) {
+            return false;
+        }
+        $store->update(['payment_settings' => ['card' => ['auto_at' => now()->toIso8601String()] + $raw + ['on' => true, 'mode' => 'platform']] + (array) ($store->payment_settings ?? [])]);
+        $already = in_array(self::CARD_ADDON, Addons::storeEnabled($store), true);
+        StoreAddonController::setAddon($store, self::CARD_ADDON, true);
+        // روابط LFEEN Pay تتبع البطاقات (كما في تشغيلها من «الدفع الإلكتروني») إن أتاحتها المنصة
+        StoreAddonController::cannotEnable($store, LfeenPay::ADDON) || StoreAddonController::setAddon($store, LfeenPay::ADDON, true);
+        $store->refresh();
+        // approved() يسجّل التفعيل ويُشعر بـ live إن اكتملت الخطوات، وإلا فإشعار بما فُعّل وما بقي
+        if (! $already && ! self::approved($store)) {
+            self::notifyOwners($store, 'enabled');
+        }
+
+        return ! $already;
+    }
+
+    private static function notifyOwners(OnlineStore $store, string $action): void
+    {
+        $owners = User::query()->where('establishment_id', $store->establishment_id)->where('role', 'owner')->where('is_active', true)->get();
+        $owners->isNotEmpty() && rescue(fn () => Notification::send($owners, new StorePaymentDecision($store, $action)));
     }
 
     /** طرق مفعّلة في المتجر بحساب المنصة (هي التي تحتاج الاعتماد) @return list<string> */
@@ -194,5 +251,12 @@ class StoreApproval
         if ($owners->isNotEmpty()) {
             rescue(fn () => Notification::send($owners, new StorePaymentDecision($store, $action, $reason)));
         }
+    }
+
+    /** بعد تغيّر حالة المنشأة لدى لفين أو اعتماد حساب تسويتها: يُسجَّل تفعيل ما اكتمل في متاجرها ويُشعَر المالك فورًا (TAS-3772) */
+    public static function wake(Establishment $est): void
+    {
+        OnlineStore::query()->where('establishment_id', $est->id)->whereNull('payments_status')->get()
+            ->each(fn (OnlineStore $s) => self::platformMethods($s) !== [] && rescue(fn () => self::approved($s), null, false));
     }
 }

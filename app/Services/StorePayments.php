@@ -324,10 +324,59 @@ class StorePayments
         return $this->gateway($store)->mode() === 'simulator' || filled(PlatformSetting::get('apple_pay')['domain_file'] ?? null);
     }
 
-    /** وسائل البطاقات (مدى، فيزا وماستركارد، Apple Pay) في بوابة المتجر @return list<string> */
+    /** وسائل البطاقات (مدى، فيزا وماستركارد، Apple Pay) في بوابة المتجر، عدا ما أوقفه التاجر @return list<string> */
     public function cardBrands(OnlineStore $store): array
     {
-        return $this->lfeenBrands($store) ?: $this->gateway($store)->methods();
+        return array_values(array_diff($this->lfeenBrands($store) ?: $this->gateway($store)->methods(), self::brandsOff($store)));
+    }
+
+    /** وسائل البطاقات بترتيب العرض => اسمها (TAS-3772) */
+    public const CARD_BRANDS = ['mada' => 'مدى', 'card' => 'فيزا وماستركارد', 'applepay' => 'Apple Pay'];
+
+    /** الوسائل التي أوقفها التاجر من البطاقات، ويبقى إيقافه بعد أي تفعيل تلقائي (TAS-3772) @return list<string> */
+    public static function brandsOff(OnlineStore $store): array
+    {
+        return array_values(array_intersect(array_keys(self::CARD_BRANDS), (array) (self::setting($store, 'card')['brands_off'] ?? [])));
+    }
+
+    /**
+     * حالة كل وسيلة من البطاقات كما يراها التاجر (TAS-3772): on تظهر للعميل، وoff أوقفها التاجر، وwait بانتظار خطوة مع سببها.
+     *
+     * @return array<string, array{state: string, reason: ?string}>
+     */
+    public function brandStates(OnlineStore $store): array
+    {
+        $off = self::brandsOff($store);
+        $s = self::setting($store, 'card');
+        $live = in_array('card', $this->methods($store), true);
+        $available = $live ? array_merge($this->cardBrands($store), $off) : [];
+        // سبب عام قبل أن تعمل الطريقة كلها: الإضافة، أو إيقاف التاجر، أو ما ينقص للدفع بحساب المنصة
+        $general = match (true) {
+            $live => null,
+            ! Addons::storeOn($store, self::METHODS['card'][1]) || ! ($s['on'] ?? true) => __('البطاقات موقوفة'),
+            ($s['mode'] ?? 'platform') === 'own' => __('بيانات حسابك لدى البوابة ناقصة'),
+            in_array($store->payments_status, ['rejected', 'suspended'], true) => __('أوقفتها المنصة: :reason', ['reason' => $store->payments_reason]),
+            $store->payments_status === 'pending' => __('بانتظار قرار المنصة'),
+            default => collect([...StoreApproval::missing($store), ...StoreApproval::lfeenSteps($store)])->pluck(0)->first() ?? __('لم تفعّلها المنصة بعد'),
+        };
+        $record = ($s['mode'] ?? 'platform') === 'own' ? null : $this->lfeen()->record($store->establishment_id);
+        $caps = ['mada' => 'mada', 'card' => 'card', 'applepay' => 'apple_pay'];
+
+        return collect(self::CARD_BRANDS)->map(function ($name, $b) use ($off, $live, $available, $general, $record, $caps, $store) {
+            if (in_array($b, $off, true)) {
+                return ['state' => 'off', 'reason' => null];
+            }
+            if ($live && in_array($b, $available, true)) {
+                return $b === 'applepay' && ! $this->viaLfeen($store, 'applepay') && ! $this->applePayDomainReady($store)
+                    ? ['state' => 'wait', 'reason' => __('بانتظار توثيق نطاق Apple Pay لدى المنصة')] : ['state' => 'on', 'reason' => null];
+            }
+            if ($general) {
+                return ['state' => 'wait', 'reason' => $general];
+            }
+            $cap = $record?->registered() ? $record->capabilityStatus($caps[$b]) : null;
+
+            return ['state' => 'wait', 'reason' => $cap && $cap !== 'active' ? __('بانتظار تفعيلها لدى لفين') : __('لم تفعّلها المنصة بعد')];
+        })->all();
     }
 
     /**

@@ -56,6 +56,15 @@
                     </div>
                 </div>
                 <p class="flex-1 text-sm text-slate-600 dark:text-slate-300">{{ __($desc) }}</p>
+                @if ($key === \App\Services\StoreApproval::CARD_ADDON)
+                    {{-- حالة مدى وفيزا وماستركارد وApple Pay، والتفعيل التلقائي باعتماد التوثيق (TAS-3772) --}}
+                    @if ($on)
+                        <div data-addon-brands>@include('partials.card-brands', ['compact' => true])
+                            <a href="{{ route('online-stores.payments', $store) }}#payments" class="mt-2 inline-block text-xs underline">{{ __('إعداد الدفع الإلكتروني') }}</a></div>
+                    @elseif ($est->legal_status !== 'approved' && empty(StorePayments::setting($store, 'card')['merchant_off']))
+                        <p class="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800/60 dark:text-slate-300" data-auto-hint>{{ __('تُفعَّل تلقائيًا بحساب المنصة حين تعتمد المنصة توثيق منشأتك (السجل التجاري أو وثيقة العمل الحر).') }} <a href="{{ route('structure') }}#legal" class="underline">{{ __('طلب التوثيق') }}</a></p>
+                    @endif
+                @endif
                 @if ($ready)
                     @include('partials.addon-billing')
                     @if (! $paid || $active)
@@ -220,7 +229,8 @@
                                 $ready = $payments->ready($store, $m);
                                 $vals = ['on' => $ps['on'] ?? true, 'mode' => $ps['mode'] ?? 'platform', 'live' => $ps['live'] ?? true, 'merchant_code' => $ps['merchant_code'] ?? '', 'public_key' => $ps['public_key'] ?? '', 'entities[mada]' => $ps['entities']['mada'] ?? '', 'entities[card]' => $ps['entities']['card'] ?? '', 'entities[applepay]' => $ps['entities']['applepay'] ?? '', 'app_id' => $ps['app_id'] ?? '', 'pay_method' => $m];
                             @endphp
-                            <tr data-pay-row="{{ $m }}">
+                            @php $brandRow = $m === 'card' && $addonOn && ($ps['on'] ?? true); @endphp
+                            <tr data-pay-row="{{ $m }}" @class(['max-sm:border-b-0!' => $brandRow])>
                                 <td class="whitespace-nowrap"><div class="flex flex-wrap items-center gap-2 font-semibold">@if ($standalone && $m === 'card')<bdi dir="ltr" class="whitespace-nowrap">LFEEN Pay</bdi>@else{{ __(StorePayments::METHODS[$m][0]) }}@endif @include('store.pay-icons', ['only' => $m === 'card' ? ['mada', 'visa', 'mastercard', 'applepay'] : [$m], 'wrap' => false])</div>@if ($standalone)<div class="text-xs text-slate-500">{{ $payHints[$m] }}</div>@endif</td>
                                 <td class="whitespace-nowrap text-sm">{{ ($ps['mode'] ?? 'platform') === 'own' ? __('حسابي الخاص') : __('حساب المنصة') }}@if (($ps['mode'] ?? 'platform') !== 'own' && ($fee = StorePayments::feeLabel($m)))<span class="block text-xs text-slate-500" data-pay-fee>{{ __('الرسوم: :fee', ['fee' => $fee]) }}</span>@endif @if (($ps['mode'] ?? '') === 'own' && \App\Services\StorePayments::sandbox($store, $m)) <span class="badge badge-warn" data-sandbox>{{ __('بيئة التجربة') }}</span>@endif
                                     @if (($ps['mode'] ?? '') === 'own' && $m !== 'card')
@@ -258,6 +268,10 @@
                                     @endif
                                 </div></td>
                             </tr>
+                            @if ($brandRow)
+                                {{-- كل وسيلة بحالتها وإيقافها (TAS-3772) --}}
+                                <tr data-card-brands-row><td colspan="4" class="border-t-0! pt-0!">@include('partials.card-brands', ['switch' => $canSwitch ?? $isOwner])</td></tr>
+                            @endif
                         @endforeach
                     </tbody>
                 </table>

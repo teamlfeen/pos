@@ -22962,5 +22962,17 @@
     "ارفع الصورة أو اختر نوعًا آخر للأيقونة.": "Upload the image or choose another icon type.",
     "شعار نقطة الاستلام (اختياري)": "Pickup point logo (optional)",
     "مثل شعار المطعم أو المحل الذي يستلم منه الزبون. بدونه تظهر أيقونة متجر.": "Such as the logo of the restaurant or shop the customer picks up from. Without it, a store icon is shown.",
-    "شارات تضيفها بنفسك بجانب شارات التوثيق، مثل «معروف» و«شريك معتمد» وشهادات الجودة وشركات الشحن ونقطة الاستلام: أيقونة أو صورة، ونص، ورابط اختياري.": "Badges you add yourself next to the verification badges, such as «Maroof», «Certified partner», quality certificates, shipping companies and your pickup point: an icon or image, text, and an optional link."
+    "شارات تضيفها بنفسك بجانب شارات التوثيق، مثل «معروف» و«شريك معتمد» وشهادات الجودة وشركات الشحن ونقطة الاستلام: أيقونة أو صورة، ونص، ورابط اختياري.": "Badges you add yourself next to the verification badges, such as «Maroof», «Certified partner», quality certificates, shipping companies and your pickup point: an icon or image, text, and an optional link.",
+    "البطاقات موقوفة": "Cards are switched off",
+    "بيانات حسابك لدى البوابة ناقصة": "Your gateway account details are incomplete",
+    "أوقفتها المنصة: :reason": "Stopped by the platform: :reason",
+    "بانتظار توثيق نطاق Apple Pay لدى المنصة": "Awaiting Apple Pay domain verification by the platform",
+    "بانتظار تفعيلها لدى لفين": "Awaiting activation at Lfeen",
+    "أوقفتها": "Switched off",
+    "أبقِ وسيلة واحدة على الأقل، أو أوقف البطاقات كلها.": "Keep at least one option on, or switch off cards entirely.",
+    "إعداد الدفع الإلكتروني": "Online payment settings",
+    "تُفعَّل تلقائيًا بحساب المنصة حين تعتمد المنصة توثيق منشأتك (السجل التجاري أو وثيقة العمل الحر).": "Switched on automatically with the platform account once the platform approves your business verification (commercial registration or freelance certificate).",
+    "يعمل الدفع الإلكتروني في متجر «:store»": "Online payment is live in “:store”",
+    "فُعّل الدفع الإلكتروني (مدى والبطاقات، Apple Pay) في متجر «:store»": "Online payment (mada, cards, Apple Pay) enabled in “:store”",
+    "اعتُمد توثيق منشأتك ففعّلنا الدفع الإلكتروني بحساب المنصة. يظهر لعملائك حين تكتمل الخطوات المتبقية في صفحة الدفع الإلكتروني، ولك إيقاف أي وسيلة منها.": "Your business verification was approved, so we enabled online payment with the platform account. It appears to your customers once the remaining steps on the online payment page are complete, and you can switch off any option."
 }
