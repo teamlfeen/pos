@@ -48,6 +48,20 @@ class PosScreenModeTest extends TestCase
         $this->put(route('manage.update', ['register', $this->register->id]), $this->registerData(['pos_mode' => 'tablet']))->assertSessionHasErrors('pos_mode');
     }
 
+    /** TAS-3280: طريقة الدفع التي تبدأ بها نافذة الدفع لكل صندوق */
+    public function test_register_default_payment_method_reaches_the_pos(): void
+    {
+        $this->actingAs($this->owner)->get(route('pos', ['register' => $this->register->id]))->assertOk()->assertSee('x.k === "cash"', false);
+        $this->put(route('manage.update', ['register', $this->register->id]), $this->registerData(['default_pay' => 'card']))->assertSessionHasNoErrors();
+        $this->assertSame('card', $this->register->fresh()->default_pay);
+        $this->get(route('pos', ['register' => $this->register->id]))->assertOk()->assertSee('x.k === "card"', false);
+        // تعديل الصندوق بلا الحقل يبقيه، والقيمة غير المعروفة تُرفض
+        $this->put(route('manage.update', ['register', $this->register->id]), $this->registerData(['name' => 'صندوق 1']))->assertSessionHasNoErrors();
+        $this->assertSame('card', $this->register->fresh()->default_pay);
+        $this->put(route('manage.update', ['register', $this->register->id]), $this->registerData(['default_pay' => 'credit']))->assertSessionHasErrors('default_pay');
+        $this->get(route('registers'))->assertOk()->assertSee('name="default_pay"', false);
+    }
+
     public function test_registers_page_shows_the_screen_mode_field(): void
     {
         $this->actingAs($this->owner)->get(route('registers'))->assertOk()

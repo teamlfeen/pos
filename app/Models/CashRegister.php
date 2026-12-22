@@ -29,6 +29,9 @@ class CashRegister extends Model
 
     protected $guarded = ['id'];
 
+    /** طرق الدفع التي يبدأ بها الصندوق (TAS-3280): المفتاح كما في نافذة الدفع بنقطة البيع */
+    public const DEFAULT_PAYS = ['cash' => 'نقد', 'card' => 'شبكة', 'bank' => 'تحويل بنكي', 'wallet' => 'محفظة إلكترونية'];
+
     protected function casts(): array
     {
         return ['is_active' => 'boolean', 'is_locked' => 'boolean', 'auto_print' => 'boolean', 'locked_at' => 'datetime', 'print_settings' => 'array'];

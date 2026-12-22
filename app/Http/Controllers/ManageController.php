@@ -547,6 +547,7 @@ class ManageController extends Controller
                 'pos_mode' => ['sometimes', 'required', Rule::in(['keys', 'touch'])],
                 'cat_layout' => ['sometimes', 'required', Rule::in(['side', 'top'])], // تصنيفات المطعم (TAS-3112)
                 'auto_print' => ['sometimes', 'boolean'],
+                'default_pay' => ['sometimes', 'nullable', Rule::in(array_keys(CashRegister::DEFAULT_PAYS))],
             ],
             'terminal' => [
                 'branch_id' => ['required', $branch],

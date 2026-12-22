@@ -2465,7 +2465,7 @@
             render();
         }
 
-        function clear() { preLink = null; if ($('rxNo')) { $('rxNo').value = ''; $('rxDoc').value = ''; } custOk = false; invDisc = null; codePromo = null; tourist = null; approval = null; $('note').value = ''; cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; acceptUrl = null; hold = {}; draft = null; $('reqBadge').classList.add('hidden'); $('party').value = ''; $('type').value = 'simplified'; if ($('plSel')) $('plSel').value = ''; $('err').classList.add('hidden'); RST?.reset(); syncDeposit(); render(); }
+        function clear() { qm = QM_START(); preLink = null; if ($('rxNo')) { $('rxNo').value = ''; $('rxDoc').value = ''; } custOk = false; invDisc = null; codePromo = null; tourist = null; approval = null; $('note').value = ''; cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; acceptUrl = null; hold = {}; draft = null; $('reqBadge').classList.add('hidden'); $('party').value = ''; $('type').value = 'simplified'; if ($('plSel')) $('plSel').value = ''; $('err').classList.add('hidden'); RST?.reset(); syncDeposit(); render(); }
 
         // ===== الإصدار (ومع انقطاع الشبكة: طابور على الجهاز يتزامن تلقائيًا) =====
         // كل محاولة لها معرّف ثابت client_uuid، فلو الرد ضاع والخادم سجّلها ما تتكرر عند المزامنة
@@ -3188,7 +3188,9 @@
         ];
         const qmList = () => QM_ALL.filter(x => !x.party || $('party').value);
         const QMx = k => QM_ALL.find(x => x.k === k) || QM_ALL[0];
-        let qm = 'cash', qTouched = false, qDraft = {details: {}, attachments: {}}, qDraftKey = null; // qDraft = حقول الطريقة ومرفقاتها في النافذة // qTouched = كتب الكاشير المبلغ المستلم نقدًا (يظهر للعميل)
+        // طريقة البدء في الصندوق (TAS-3280): تعود إليها النافذة في كل بيع جديد، والنقد إن لم تكن متاحة
+        const QM_START = () => QM_ALL.some(x => x.k === @json($register->default_pay ?: 'cash')) ? @json($register->default_pay ?: 'cash') : 'cash';
+        let qm = QM_START(), qTouched = false, qDraft = {details: {}, attachments: {}}, qDraftKey = null; // qDraft = حقول الطريقة ومرفقاتها في النافذة // qTouched = كتب الكاشير المبلغ المستلم نقدًا (يظهر للعميل)
         const preSum = () => pays.filter(isPre).reduce((s, p) => s + (+p.amount || 0), 0);
         const qDue = () => Math.max(0, Math.round((totals().total - preSum()) * 100) / 100);
         // حرف أو نص غير رقمي يُعامل كصفر (لا «NaN» في الباقي أو المجموع)
@@ -3346,7 +3348,7 @@
             $('qNote').value = $('note').value; $('qNoteRow').classList.toggle('hidden', !$('note').value.trim()); $('qNoteBtn').classList.toggle('hidden', !!$('note').value.trim());
             if (DLV) { if (!shipOn() && cart.some(l => l.dfee)) { cart.splice(cart.findIndex(l => l.dfee), 1); render(); qRefresh(); } $('qFee').value = cart.find(l => l.dfee) ? money(cart.find(l => l.dfee).price) : ''; shipLoad(); }
             $('payDlg').showModal();
-            qMethod(qDue() <= 0 ? 'cash' : qm === 'credit' && !$('party').value ? 'cash' : draft && QMx(qm).m === 'link' ? 'cash' : qm); qChange(); // المسودة لم يكتمل دفعها بالرابط: تبدأ بالنقد
+            qMethod(qDue() <= 0 ? 'cash' : qm === 'credit' && !$('party').value ? QM_START() : draft && QMx(qm).m === 'link' ? QM_START() : qm); qChange(); // المسودة لم يكتمل دفعها بالرابط: تبدأ بالنقد
         }
         // المطلوب بعد الدفعات المسبقة (عربون/نقاط/بطاقة) وأزرار الفئات
         function qRefresh() {

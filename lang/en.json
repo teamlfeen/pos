@@ -23605,5 +23605,6 @@
     "إلى أقرب 0.25": "To the nearest 0.25",
     "إلى أقرب 0.10": "To the nearest 0.10",
     "إلى أقرب 0.05": "To the nearest 0.05",
-    "مثال لإجمالي 47.80: إلى أقرب 1 يصير 47، وإلى أقرب 0.50 يصير 47.50، وإلى أقرب 0.25 يصير 47.75.": "Example for a 47.80 total: to the nearest 1 it becomes 47, to the nearest 0.50 it becomes 47.50, and to the nearest 0.25 it becomes 47.75."
+    "مثال لإجمالي 47.80: إلى أقرب 1 يصير 47، وإلى أقرب 0.50 يصير 47.50، وإلى أقرب 0.25 يصير 47.75.": "Example for a 47.80 total: to the nearest 1 it becomes 47, to the nearest 0.50 it becomes 47.50, and to the nearest 0.25 it becomes 47.75.",
+    "تبدأ بها نافذة الدفع في كل بيع، مثل «شبكة» لصندوق أغلب دفعه بالبطاقة. وإن لم تكن متاحة في الصندوق تبدأ بالنقد.": "The payment window starts with it on every sale, such as “Card” for a register where most customers pay by card. If it is not available at the register, it starts with cash."
 }
