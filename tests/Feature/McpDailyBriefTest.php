@@ -78,12 +78,13 @@ class McpDailyBriefTest extends TestCase
         auth()->logout();
     }
 
-    /** صنف نفد (الكمية صفر وحد إعادة الطلب 5) في أول موقع للمنشأة */
+    /** صنف نفد (حد إعادة الطلب 5) في أول موقع للمنشأة، وكميته أقل من كل كميات المنشأة فيبقى ضمن أول 10 نواقص مهما كانت البيانات التجريبية */
     private function outOfStock(int $establishmentId, string $name): Product
     {
-        $row = DB::table('stock_levels as s')->join('products as p', 'p.id', '=', 's.product_id')->where('p.establishment_id', $establishmentId)
-            ->whereNull('p.deleted_at')->where('p.type', 'stock')->where('p.is_active', true)->where('p.name', 'not like', 'صنف %')->select('s.location_id', 's.product_id')->first();
-        DB::table('stock_levels')->where(['location_id' => $row->location_id, 'product_id' => $row->product_id])->update(['quantity' => 0, 'reorder_level' => 5]);
+        $levels = DB::table('stock_levels as s')->join('products as p', 'p.id', '=', 's.product_id')->where('p.establishment_id', $establishmentId);
+        $row = (clone $levels)->whereNull('p.deleted_at')->where('p.type', 'stock')->where('p.is_active', true)->where('p.name', 'not like', 'صنف %')->select('s.location_id', 's.product_id')->first();
+        $quantity = min(0, (float) (clone $levels)->min('s.quantity') - 1);
+        DB::table('stock_levels')->where(['location_id' => $row->location_id, 'product_id' => $row->product_id])->update(['quantity' => $quantity, 'reorder_level' => 5]);
         Product::withTemplates()->whereKey($row->product_id)->update(['name' => $name]);
 
         return Product::withTemplates()->find($row->product_id);
