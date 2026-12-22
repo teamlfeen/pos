@@ -23606,5 +23606,13 @@
     "إلى أقرب 0.10": "To the nearest 0.10",
     "إلى أقرب 0.05": "To the nearest 0.05",
     "مثال لإجمالي 47.80: إلى أقرب 1 يصير 47، وإلى أقرب 0.50 يصير 47.50، وإلى أقرب 0.25 يصير 47.75.": "Example for a 47.80 total: to the nearest 1 it becomes 47, to the nearest 0.50 it becomes 47.50, and to the nearest 0.25 it becomes 47.75.",
-    "تبدأ بها نافذة الدفع في كل بيع، مثل «شبكة» لصندوق أغلب دفعه بالبطاقة. وإن لم تكن متاحة في الصندوق تبدأ بالنقد.": "The payment window starts with it on every sale, such as “Card” for a register where most customers pay by card. If it is not available at the register, it starts with cash."
+    "تبدأ بها نافذة الدفع في كل بيع، مثل «شبكة» لصندوق أغلب دفعه بالبطاقة. وإن لم تكن متاحة في الصندوق تبدأ بالنقد.": "The payment window starts with it on every sale, such as “Card” for a register where most customers pay by card. If it is not available at the register, it starts with cash.",
+    "القفل التلقائي بعد الخمول": "Auto-lock when idle",
+    "لا يُقفل": "Never",
+    "تُقفل نقطة البيع على الويب إن لم يلمسها أحد هذه المدة، ويفتحها المستخدم نفسه برمزه السري (أو كلمة مروره إن لم يكن له رمز). السلة تبقى كما هي.": "The web POS locks when nobody touches it for this long. The same user unlocks it with their PIN (or their password if they have no PIN). The cart stays as it was.",
+    "نقطة البيع مقفلة": "The POS is locked",
+    ":name، أدخل :secret للمتابعة. السلة كما تركتها.": ":name, enter :secret to continue. The cart is as you left it.",
+    "رمزك السري": "your PIN",
+    "كلمة مرورك": "your password",
+    "كلمة المرور غير صحيحة.": "The password is incorrect."
 }

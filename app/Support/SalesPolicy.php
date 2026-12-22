@@ -23,6 +23,9 @@ class SalesPolicy
     /** خطوة «تجاهل الكسور» في نقطة البيع (TAS-3280): الإجمالي يُنزَّل إلى أقرب مضاعف لها */
     public const ROUNDING_STEPS = ['1' => 'إلى أقرب 1 (بلا كسور)', '0.5' => 'إلى أقرب 0.50', '0.25' => 'إلى أقرب 0.25', '0.1' => 'إلى أقرب 0.10', '0.05' => 'إلى أقرب 0.05'];
 
+    /** القفل التلقائي لنقطة البيع بعد الخمول بالدقائق (TAS-3280)، و0 = لا يُقفل */
+    public const LOCK_MINUTES = [0, 2, 5, 10, 15, 30, 60];
+
     public const RETURN_SHIPPING = [
         'customer' => ['على العميل', 'وتكلفة شحن المرتجع على العميل، إلا إذا كان المنتج معيبًا أو مخالفًا للطلب.'],
         'store' => ['على المتجر', 'وتكلفة شحن المرتجع على المتجر.'],
@@ -123,6 +126,7 @@ class SalesPolicy
             'customer_prompt_min' => isset($p['customer_prompt_min']) && $p['customer_prompt_min'] !== '' ? (float) $p['customer_prompt_min'] : null,
             'credit_days' => isset($p['credit_days']) && $p['credit_days'] !== '' ? max(0, min(365, (int) $p['credit_days'])) : null,
             'shift_denominations' => (bool) ($p['shift_denominations'] ?? false),
+            'lock_minutes' => in_array((int) ($p['lock_minutes'] ?? 0), self::LOCK_MINUTES, true) ? (int) ($p['lock_minutes'] ?? 0) : 0,
         ];
     }
 

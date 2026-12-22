@@ -112,6 +112,7 @@ class SalesPolicyController extends Controller
                     'customer_prompt_min' => ['nullable', 'required_if:customer_prompt,above', 'numeric', 'min:0', 'max:9999999'],
                     'credit_days' => ['nullable', 'integer', 'min:0', 'max:365'],
                     'shift_denominations' => ['boolean'],
+                    'lock_minutes' => ['nullable', 'integer', Rule::in(SalesPolicy::LOCK_MINUTES)],
                 ], ['customer_prompt_min.required_if' => __('اكتب المبلغ الذي يبدأ عنده التنبيه.')], ['credit_days' => __('مدة السداد الافتراضية')]);
                 $saved = SalesPolicy::for($est, raw: true)['pos'];
                 $policies['pos'] = [
@@ -121,6 +122,7 @@ class SalesPolicyController extends Controller
                     'customer_prompt_min' => $data['customer_prompt'] === 'above' ? round((float) $data['customer_prompt_min'], 2) : null,
                     'credit_days' => isset($data['credit_days']) ? (int) $data['credit_days'] : null,
                     'shift_denominations' => (bool) ($data['shift_denominations'] ?? false),
+                    'lock_minutes' => (int) ($data['lock_minutes'] ?? 0),
                 ];
                 $msg = __('تم حفظ إعدادات الدفع في نقطة البيع.');
                 break;

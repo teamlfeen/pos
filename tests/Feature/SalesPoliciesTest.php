@@ -221,6 +221,35 @@ class SalesPoliciesTest extends TestCase
         $this->actingAs($this->owner->fresh())->get(route('sales-policies.index'))->assertSee(__('إلى أقرب 0.25'));
     }
 
+    /** TAS-3280: القفل التلقائي لنقطة البيع: المدة من السياسات، والقفل في الجلسة، ويفتحه المستخدم برمزه أو بكلمة مروره */
+    public function test_pos_auto_lock_survives_reload_and_unlocks_with_the_users_own_secret(): void
+    {
+        $pos = SalesPolicy::for($this->owner->establishment)['pos'];
+        $this->actingAs($this->owner)->put(route('sales-policies.update', 'pos'), ['customer_prompt' => $pos['customer_prompt'], 'lock_minutes' => 5] + \Illuminate\Support\Arr::only($pos, ['credit', 'bnpl', 'shift_denominations']))->assertSessionHasNoErrors();
+        $this->assertSame(5, SalesPolicy::for($this->owner->establishment->fresh())['pos']['lock_minutes']);
+        $this->actingAs($this->owner)->put(route('sales-policies.update', 'pos'), ['customer_prompt' => 'always', 'lock_minutes' => 7])->assertSessionHasErrors('lock_minutes');
+
+        $this->cashier->forceFill(['pos_pin' => '4821'])->save();
+        $this->actingAs($this->cashier)->postJson(route('pos.lock'))->assertOk();
+        $page = $this->get(route('pos', ['register' => $this->register->id]))->assertOk()->assertSee('id="lockDlg"', false);
+        $this->assertStringContainsString('if (true) show();', $page->getContent()); // التحديث لا يفتح القفل
+
+        $this->postJson(route('pos.unlock'), ['secret' => '0000'])->assertUnprocessable()->assertJsonValidationErrors('secret');
+        $this->postJson(route('pos.unlock'), ['secret' => 'password'])->assertUnprocessable(); // له رمز: كلمة المرور لا تفتح
+        $this->postJson(route('pos.unlock'), ['secret' => '4821'])->assertOk();
+        $this->assertStringContainsString('if (false) show();', $this->get(route('pos', ['register' => $this->register->id]))->getContent());
+
+        // بلا رمز سري: كلمة المرور، ومحاولات كثيرة تُوقف
+        $this->cashier->forceFill(['pos_pin' => null, 'password' => 'Secret#123'])->save();
+        $this->postJson(route('pos.lock'))->assertOk();
+        foreach (range(1, 5) as $i) {
+            $this->postJson(route('pos.unlock'), ['secret' => 'wrong'.$i])->assertUnprocessable();
+        }
+        $this->assertStringContainsString('محاولات كثيرة', $this->postJson(route('pos.unlock'), ['secret' => 'Secret#123'])->assertUnprocessable()->json('errors.secret.0'));
+        $this->travel(61)->seconds();
+        $this->postJson(route('pos.unlock'), ['secret' => 'Secret#123'])->assertOk();
+    }
+
     public function test_domains_page_tracks_ssl_and_redirects_platform_links(): void
     {
         config(['platform.domain_ip' => '203.0.113.10', 'platform.domain_cname' => null, 'platform.reserved_suffix' => 'platform.test']);

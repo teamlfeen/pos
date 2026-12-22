@@ -777,6 +777,19 @@
     </dialog>
 
     {{-- الدفع بلا عميل (TAS-2889): خطوة قصيرة قبل نافذة الدفع حسب «الدفع في نقطة البيع». Enter يتابع، وA يفتح البحث عن عميل أو إضافته --}}
+    {{-- القفل التلقائي بعد الخمول (TAS-3280): يفتحه المستخدم نفسه برمزه السري، أو كلمة مروره إن لم يكن له رمز --}}
+    <dialog id="lockDlg" class="m-auto w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/80 backdrop:backdrop-blur dark:bg-slate-900 dark:text-slate-100" aria-labelledby="lkTitle">
+        <form id="lkForm" class="grid gap-3">
+            <div class="flex items-start gap-3">
+                <span class="grid size-11 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200"><svg class="size-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>
+                <div class="min-w-0"><h3 id="lkTitle" class="text-lg font-bold">{{ __('نقطة البيع مقفلة') }}</h3><p class="mt-1 text-sm text-slate-500">{{ __(':name، أدخل :secret للمتابعة. السلة كما تركتها.', ['name' => auth()->user()->name, 'secret' => auth()->user()->pos_pin ? __('رمزك السري') : __('كلمة مرورك')]) }}</p></div>
+            </div>
+            <input id="lkSecret" type="password" class="input text-center text-lg tracking-widest" dir="ltr" autocomplete="off" @if (auth()->user()->pos_pin) inputmode="numeric" maxlength="6" @endif required aria-label="{{ auth()->user()->pos_pin ? __('رمزك السري') : __('كلمة مرورك') }}">
+            <p id="lkErr" class="hidden text-sm text-red-600" role="alert"></p>
+            <button class="btn btn-primary w-full py-3">{{ __('فتح') }}</button>
+        </form>
+    </dialog>
+
     <dialog id="custAsk" class="m-auto w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="caTitle" aria-describedby="caText">
         <div class="mb-4 flex items-start gap-3">
             <span class="grid size-11 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200"><svg class="size-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="8" r="4"/><path stroke-linecap="round" d="M3 20a7 7 0 0 1 12.5-4.3M19 14v6M16 17h6"/></svg></span>
@@ -4453,6 +4466,24 @@
         }
 @endif
         clear(); renderHits(); saveParked(parkedList()); renderNet(); syncNow(); flushVoids();
+        // القفل التلقائي بعد الخمول (TAS-3280): المدة من «البيع والسياسات»، والقفل في الجلسة فلا يفتحه تحديث الصفحة
+        (() => {
+            const minutes = PAY_POL.lock_minutes || 0, dlg = $('lockDlg');
+            let last = Date.now();
+            const show = () => { if (!dlg.open) { $('lkErr').classList.add('hidden'); $('lkSecret').value = ''; dlg.showModal(); $('lkSecret').focus(); } };
+            const lock = () => { show(); post(@json(route('pos.lock')), {}).catch(() => {}); };
+            ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(ev => addEventListener(ev, () => { if (!dlg.open) last = Date.now(); }, {capture: true, passive: true}));
+            dlg.addEventListener('cancel', e => e.preventDefault()); // Esc لا يفتح القفل
+            $('lkForm').addEventListener('submit', async e => {
+                e.preventDefault();
+                const r = await post(@json(route('pos.unlock')), {secret: $('lkSecret').value}).catch(() => null), x = r ? await r.json().catch(() => ({})) : {};
+                if (r?.ok) { dlg.close(); last = Date.now(); return focusScan(); }
+                $('lkErr').textContent = x.errors?.secret?.[0] || x.message || __('تعذّر الاتصال، حاول مرة أخرى.'); $('lkErr').classList.remove('hidden'); $('lkSecret').select();
+            });
+            if (@json((bool) session('pos_locked'))) show();
+            if (minutes) setInterval(() => { if (!dlg.open && Date.now() - last >= minutes * 60000) lock(); }, 15000);
+        })();
+
         // طلبات المتجر الإلكتروني: قائمة تتحدث مع ping، وصوت + تنبيه لما يوصل طلب جديد
         let onlineSeen = null;
         let onlineNow = [];

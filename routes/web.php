@@ -121,6 +121,7 @@ use App\Http\Controllers\PayoutAccountController;
 use App\Http\Controllers\PlatformController;
 use App\Http\Controllers\PlatformServiceController;
 use App\Http\Controllers\PosController;
+use App\Http\Controllers\PosLockController;
 use App\Http\Controllers\PosOrderController;
 use App\Http\Controllers\PosReturnController;
 use App\Http\Controllers\PrepaymentController;
@@ -1283,6 +1284,9 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/pos', [PosController::class, 'index'])->name('pos');
     Route::post('/pos/sale', [PosController::class, 'store'])->name('pos.store');
+    // القفل التلقائي بعد الخمول (TAS-3280)
+    Route::post('/pos/lock', [PosLockController::class, 'lock'])->name('pos.lock');
+    Route::post('/pos/unlock', [PosLockController::class, 'unlock'])->middleware('throttle:20,1')->name('pos.unlock');
     // الأصناف المثبتة في شريط «الأكثر استخدامًا» (TAS-3111)
     Route::put('/pos/favorites', [PosController::class, 'favorites'])->middleware(['can:settings', 'throttle:30,1'])->name('pos-favorites.update');
     Route::get('/pos/pay-links', [PosController::class, 'payLinks'])->name('pos.pay-links.index');

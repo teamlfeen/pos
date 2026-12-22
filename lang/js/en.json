@@ -1939,5 +1939,6 @@
     "لا يدعم هذا النطاق مفاتيح المرور.": "This domain does not support passkeys.",
     "تعذّر استعمال مفتاح المرور على هذا الجهاز.": "The passkey could not be used on this device.",
     "بعد وصول المنتج": "After the product arrives",
-    "بعد وصول المنتج (المتوقع :date)": "After the product arrives (expected :date)"
+    "بعد وصول المنتج (المتوقع :date)": "After the product arrives (expected :date)",
+    "تعذّر الاتصال، حاول مرة أخرى.": "Could not connect. Try again."
 }
