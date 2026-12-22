@@ -1133,7 +1133,7 @@ class PosController extends Controller
         return implode("\n", array_filter([
             $name ? __('مرحبًا :name،', ['name' => $name]) : null,
             __('شكرًا لتسوقك من :store.', ['store' => $store]),
-            __('مرفق فاتورتك رقم :number بمبلغ :amount ر.س.', ['number' => $invoice->number, 'amount' => number_format((float) $invoice->total, 2)]),
+            __('مرفق فاتورتك رقم :number بمبلغ :amount :cur.', ['cur' => \App\Support\Currency::text($est?->currency), 'number' => $invoice->number, 'amount' => number_format((float) $invoice->total, 2)]),
         ]));
     }
 

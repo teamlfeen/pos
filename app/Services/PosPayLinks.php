@@ -655,12 +655,13 @@ class PosPayLinks
     public static function message(PayRequest $req, string $url): string
     {
         $party = $req->invoice?->party ?? $req->party;
+        $cur = \App\Support\Currency::text(\App\Models\Establishment::whereKey($req->establishment_id)->value('currency'));
 
         return implode("\n", array_filter([
             $party && $party->name !== $party->phone ? __('مرحبًا :name،', ['name' => $party->name]) : null,
             $req->invoice
-                ? __('رابط دفع فاتورتك رقم :number من :store بمبلغ :amount ر.س:', ['number' => $req->invoice->number, 'store' => $req->sender_name, 'amount' => number_format((float) $req->amount, 2)])
-                : __('رابط دفع طلبك رقم :number من :store بمبلغ :amount ر.س، وتصلك الفاتورة بعد الدفع:', ['number' => $req->reference(), 'store' => $req->sender_name, 'amount' => number_format((float) $req->amount, 2)]),
+                ? __('رابط دفع فاتورتك رقم :number من :store بمبلغ :amount :cur:', ['cur' => $cur, 'number' => $req->invoice->number, 'store' => $req->sender_name, 'amount' => number_format((float) $req->amount, 2)])
+                : __('رابط دفع طلبك رقم :number من :store بمبلغ :amount :cur، وتصلك الفاتورة بعد الدفع:', ['cur' => $cur, 'number' => $req->reference(), 'store' => $req->sender_name, 'amount' => number_format((float) $req->amount, 2)]),
             $url,
         ]));
     }

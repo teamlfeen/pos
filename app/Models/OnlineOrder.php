@@ -159,7 +159,8 @@ class OnlineOrder extends Model
     /** رسالة واتساب جاهزة من المندوب للعميل لما يوصل */
     public function arrivalWhatsappUrl(?string $driverName = null): string
     {
-        $msg = __('مرحبًا :customer، معك :driver من :store. وصلت إلى موقعك ومعي طلبك :number. المبلغ المطلوب :amount ر.س (نقد أو شبكة).', [
+        $msg = __('مرحبًا :customer، معك :driver من :store. وصلت إلى موقعك ومعي طلبك :number. المبلغ المطلوب :amount :cur (نقد أو شبكة).', [
+            'cur' => \App\Support\Currency::text($this->store?->establishment?->currency),
             'customer' => $this->customer_name, 'driver' => $driverName ?: __('المندوب'), 'store' => $this->store?->name ?? __('المتجر'),
             'number' => $this->number, 'amount' => number_format((float) $this->total, 2),
         ]);

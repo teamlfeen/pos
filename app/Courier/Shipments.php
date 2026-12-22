@@ -279,7 +279,7 @@ final class Shipments
     public static function message(Shipment $s, string $status): string
     {
         $company = $s->establishment->displayName();
-        $cod = $s->cod_amount > 0 ? ' '.__('المبلغ المطلوب عند الاستلام: :amount ر.س.', ['amount' => number_format($s->cod_amount, 2)]) : '';
+        $cod = $s->cod_amount > 0 ? ' '.__('المبلغ المطلوب عند الاستلام: :amount :cur.', ['amount' => number_format($s->cod_amount, 2), 'cur' => \App\Support\Currency::text($s->establishment->currency)]) : '';
         $code = $s->delivery_code ? ' '.__('رمز التسليم: :code، لا تعطه إلا لمن يسلّمك الشحنة.', ['code' => $s->delivery_code]) : '';
         $text = match ($status) {
             'created' => __('شحنتك من :sender لدى :company برقم :number.', ['sender' => $s->sender_name, 'company' => $company, 'number' => $s->number]),

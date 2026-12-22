@@ -169,7 +169,7 @@ class OnlineOrderService
         $subtotal = round(array_sum(array_column($lines, 'line_total')), 2);
         $min = $store->minOrderFor($zone);
         if ($subtotal + 0.004 < $min) {
-            throw ValidationException::withMessages(['items' => ($zone ? __('أقل قيمة للطلب في :zone :min ر.س.', ['zone' => $zone->name, 'min' => number_format($min, 2)]) : __('أقل قيمة للطلب :min ر.س.', ['min' => number_format($min, 2)]))]);
+            throw ValidationException::withMessages(['items' => ($zone ? __('أقل قيمة للطلب في :zone :min :cur.', ['cur' => \App\Support\Currency::text($store->establishment?->currency), 'zone' => $zone->name, 'min' => number_format($min, 2)]) : __('أقل قيمة للطلب :min :cur.', ['cur' => \App\Support\Currency::text($store->establishment?->currency), 'min' => number_format($min, 2)]))]);
         }
         $weight = $carrier?->weightFor($load = Load::of($items));
         $fee = $fulfilment === 'delivery' ? ($carrier ? $carrier->rateFor($subtotal, $weight) : $store->deliveryFeeFor($subtotal, $zone)) : 0.0;

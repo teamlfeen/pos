@@ -62,10 +62,11 @@ class CustomerCollection
         if (! $phone) {
             return null;
         }
+        $cur = \App\Support\Currency::text($party->establishment?->currency);
         $bal = (float) $party->balance;
-        $text = 'السلام عليكم '.$party->name."،\nاستلمنا منكم ".number_format((float) $m->amount, 2).' ر.س ('.CashMovement::VOUCHER_METHODS[$m->method].')'.($m->voucher_number ? ' بسند قبض '.$m->voucher_number : '').' بتاريخ '
+        $text = 'السلام عليكم '.$party->name."،\nاستلمنا منكم ".number_format((float) $m->amount, 2).' '.$cur.' ('.CashMovement::VOUCHER_METHODS[$m->method].')'.($m->voucher_number ? ' بسند قبض '.$m->voucher_number : '').' بتاريخ '
             .$m->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i').".\n"
-            .($bal > 0 ? 'الرصيد المتبقي: '.number_format($bal, 2).' ر.س.' : ($bal < 0 ? 'رصيدكم الدائن: '.number_format(-$bal, 2).' ر.س.' : 'تم سداد الحساب بالكامل.'))
+            .($bal > 0 ? 'الرصيد المتبقي: '.number_format($bal, 2).' '.$cur.'.' : ($bal < 0 ? 'رصيدكم الدائن: '.number_format(-$bal, 2).' '.$cur.'.' : 'تم سداد الحساب بالكامل.'))
             .($m->voucher_token ? "\nالسند: ".$m->voucherPublicUrl() : '')
             .($party->statement_token ? "\nكشف الحساب: ".$party->statementUrl() : '')."\nشكرًا لكم — ".$party->establishment->displayBrand('ar');
 

@@ -32,7 +32,7 @@ class MerchantController extends Controller
         $est = $user->establishment;
 
         return response()->json([
-            'establishment' => ['name' => $est->displayBrand(), 'logo_url' => $est->logoUrl(), 'currency' => __('ر.س')],
+            'establishment' => ['name' => $est->displayBrand(), 'logo_url' => $est->logoUrl(), 'currency' => \App\Support\Currency::text($est->currency)],
             'user' => ['name' => $user->name, 'owner' => $user->isOwner()],
             'branches' => $this->branches($user),
             'periods' => collect(DashboardFigures::PRESETS)->map(fn ($l, $k) => ['key' => $k, 'label' => __($l)])->values(),

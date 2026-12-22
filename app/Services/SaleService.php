@@ -90,7 +90,7 @@ class SaleService
         if ($code && ($oc = $this->orderCode) && ! in_array($oc['promotion']->id, array_column($lines, 'promotion_id'), true)) {
             $p = $oc['promotion'];
             throw ValidationException::withMessages(['promo_code' => $oc['base'] > 0 && $p->min_total
-                ? __('كود الخصم «:code» لفاتورة من :min ر.س، والمشمول في السلة :total ر.س.', ['code' => $p->code, 'min' => number_format($p->min_total, 2), 'total' => number_format($oc['base'], 2)])
+                ? __('كود الخصم «:code» لفاتورة من :min :cur، والمشمول في السلة :total :cur.', ['cur' => \App\Support\Currency::text($est->currency), 'code' => $p->code, 'min' => number_format($p->min_total, 2), 'total' => number_format($oc['base'], 2)])
                 : __('كود الخصم «:code» لا يشمل أصناف السلة.', ['code' => $p->code])]);
         }
         if ($code && ($oc = $this->orderCode)) { // سطر الكود في الإيصال وA4 (TAS-3702)

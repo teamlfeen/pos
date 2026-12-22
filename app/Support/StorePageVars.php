@@ -33,7 +33,7 @@ class StorePageVars
         $join = fn ($items) => collect($items)->filter()->unique()->values()->join(__('، '), __(' أو '));
         $c = $store->designed()['footer']['contact'] ?? [];
         $f = fn ($v) => rtrim(rtrim(number_format((float) $v, 2, '.', ''), '0'), '.');
-        $cur = __('ر.س');
+        $cur = \App\Support\Currency::text($store->establishment?->currency);
 
         $pay = $join(array_map(fn ($k) => __(OnlineStore::PAY_LOGOS[$k]), $store->livePaymentLogos()));
         $carriers = $join($store->carriers()->map->publicName()->reject(fn ($n) => $n === __('شركة شحن')));

@@ -24,6 +24,14 @@ class Currency
         return self::SYMBOLS[$code] ?? $code;
     }
 
+    /** العملة في نص الرسائل (SMS وواتساب والتنبيهات): «ر.س» للريال لأن رمزه الجديد لا يظهر في كل الأجهزة، وغيره برمزه الدولي */
+    public static function text(?string $code): string
+    {
+        $code = self::code($code);
+
+        return $code === 'SAR' ? __('ر.س') : $code;
+    }
+
     public static function name(?string $code): string
     {
         $code = self::code($code);
