@@ -15,18 +15,20 @@ jobs:
   tests:
     name: PHP ${{ matrix.php }} · ${{ matrix.db }}${{ matrix.shards > 1 && format(' {0}/{1}', matrix.shard, matrix.shards) || '' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
         # MySQL أبطأ بكثير من SQLite في الذاكرة (لقطة البذر لا تعمل عليه) وتجاوز الساعة كاملًا،
-        # فيُقسم على أربع وظائف متوازية بملفات متوازنة (.github/shard-tests.sh)
+        # فيُقسم على ست وظائف متوازية بملفات متوازنة (.github/shard-tests.sh)؛ الأربع صارت تقترب من 30 دقيقة
         include:
           - { php: '8.3', db: sqlite, shard: 1, shards: 1 }
-          - { php: '8.3', db: mysql, shard: 1, shards: 4 }
-          - { php: '8.3', db: mysql, shard: 2, shards: 4 }
-          - { php: '8.3', db: mysql, shard: 3, shards: 4 }
-          - { php: '8.3', db: mysql, shard: 4, shards: 4 }
+          - { php: '8.3', db: mysql, shard: 1, shards: 6 }
+          - { php: '8.3', db: mysql, shard: 2, shards: 6 }
+          - { php: '8.3', db: mysql, shard: 3, shards: 6 }
+          - { php: '8.3', db: mysql, shard: 4, shards: 6 }
+          - { php: '8.3', db: mysql, shard: 5, shards: 6 }
+          - { php: '8.3', db: mysql, shard: 6, shards: 6 }
 
     services:
       mysql:
