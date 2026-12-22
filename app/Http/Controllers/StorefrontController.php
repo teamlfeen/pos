@@ -1680,7 +1680,7 @@ class StorefrontController extends Controller
 
     public function track(string $token): View|RedirectResponse
     {
-        $order = OnlineOrder::with('items.product.parent', 'deliverables.item', 'branch', 'store.establishment', 'store.branch', 'store.location', 'invoice:id,public_id,public_token,number')->where('public_token', $token)->firstOrFail();
+        $order = OnlineOrder::with('items.product.parent', 'deliverables.item', 'branch', 'store.establishment', 'store.branch', 'store.location', 'invoice:id,public_id,public_token,number,vat,establishment_id')->where('public_token', $token)->firstOrFail();
         // اشتراك من بوابة النادي (TAS-3618): بعد الدفع يعود المشترك إلى عضويته لا إلى صفحة طلب
         if ($order->store->gym_portal && ! in_array($order->status, ['pending_payment', 'cancelled'], true)) {
             return redirect(StoreDomain::route('store.membership', $order->store->slug))->with('status', __('تم الاشتراك، وعضويتك جاهزة.'));
