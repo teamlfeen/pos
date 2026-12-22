@@ -10,6 +10,7 @@ use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 /** TAS-2788: قائمة الأقسام بالشجرة والصور، والتنقل إلى الفروع، والبحث المتقدم، ومكان الزر، وقوالب قسم الأقسام وألوانه */
@@ -155,14 +156,14 @@ class StoreCategoryMenuTest extends TestCase
     /** TAS-2922: صورة القسم تملأ الشكل أو تظهر كاملة بهامش، وبلا صورة يملؤه الشعار مقصوصًا بلا خلفية (لا شعار صغير في دائرة) */
     public function test_category_images_fill_the_shape_and_the_logo_fallback_is_trimmed(): void
     {
-        \Illuminate\Support\Facades\Storage::fake('local');
+        Storage::fake('local');
         // شعار JPG: دائرة على خلفية بيضاء بهامش واسع
         $img = imagecreatetruecolor(300, 300);
         imagefill($img, 0, 0, imagecolorallocate($img, 255, 255, 255));
         imagefilledellipse($img, 150, 150, 120, 120, imagecolorallocate($img, 20, 110, 60));
         ob_start();
         imagejpeg($img, null, 95);
-        \Illuminate\Support\Facades\Storage::disk('local')->put('logos/haa.jpg', (string) ob_get_clean());
+        Storage::disk('local')->put('logos/haa.jpg', (string) ob_get_clean());
         $est = $this->owner->establishment;
         $est->update(['settings' => array_replace_recursive($est->settings ?? [], ['invoice' => ['logo' => 'logos/haa.jpg']])]);
 
@@ -199,5 +200,23 @@ class StoreCategoryMenuTest extends TestCase
     public function test_english_store_translates_the_menu(): void
     {
         $this->followingRedirects()->get('/s/oil-shop?lang=en')->assertOk()->assertSee('Advanced category search')->assertSee('Search categories…');
+    }
+
+    /** مراجعة TAS-3764: شكل الجوال لزائر الجوال، والجهاز من تلميح Sec-CH-UA-Mobile حين يُرسل وإلا من معرّف المتصفح */
+    public function test_mobile_category_shape_follows_the_visitor_device(): void
+    {
+        $this->saveDesign(['catrow_layout' => 'row', 'catrow_shape' => 'circle'])->assertSessionHasNoErrors();
+        $design = $this->store->fresh()->design;
+        $design['devices']['mobile']['catrow'] = ['shape' => 'wide'] + ($design['catrow'] ?? []);
+        $this->store->forceFill(['design' => $design])->save();
+        $shape = fn (array $headers) => $this->withHeaders($headers)->get('/s/oil-shop')->assertOk()->viewData('design')['catrow']['shape'];
+
+        $desktop = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36';
+        $android = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36';
+        $this->assertSame('wide', $shape(['User-Agent' => 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1']));
+        $this->assertSame('wide', $shape(['User-Agent' => $android]));
+        $this->assertSame('circle', $shape(['User-Agent' => $desktop]));
+        $this->assertSame('wide', $shape(['User-Agent' => $desktop, 'Sec-CH-UA-Mobile' => '?1']));
+        $this->assertSame('circle', $shape(['User-Agent' => $android, 'Sec-CH-UA-Mobile' => '?0'])); // «عرض سطح المكتب» في متصفح الجوال
     }
 }

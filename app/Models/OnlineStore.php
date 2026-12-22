@@ -9,10 +9,14 @@ use App\Services\BranchesPage;
 use App\Services\MenuOrdering;
 use App\Services\OnlineOrderService;
 use App\Services\Reservations;
+use App\Services\StoreApproval;
 use App\Services\StoreLook;
+use App\Services\StorePageBlocks;
 use App\Services\StorePayments;
 use App\Services\StorePopups;
+use App\Services\StoreThemes;
 use App\Support\Addons;
+use App\Support\FulfilmentWays;
 use App\Support\SalesPolicy;
 use App\Support\SocialBrand;
 use App\Support\StoreDomain;
@@ -38,12 +42,12 @@ class OnlineStore extends Model
     protected static function booted(): void
     {
         // متجر جديد لمنشأة موثّقة يبدأ بالدفع بمدى والبطاقات وApple Pay مفعّلًا (TAS-3772)
-        static::created(fn (self $store) => \App\Services\StoreApproval::autoEnableStore($store));
+        static::created(fn (self $store) => StoreApproval::autoEnableStore($store));
         // تعديل التصميم الحي من أي مكان يُنسخ إلى الثيم المنشور (TAS-3757)، فلا يضيع بالنشر القادم من المحرر
         static::updated(function (self $store) {
             if ($store->wasChanged('design')) {
                 $before = $store->getOriginal('design');
-                \App\Services\StoreThemes::mirror($store, is_array($before) ? $before : (array) json_decode((string) $before, true), (array) ($store->design ?? []));
+                StoreThemes::mirror($store, is_array($before) ? $before : (array) json_decode((string) $before, true), (array) ($store->design ?? []));
             }
         });
     }
@@ -741,7 +745,16 @@ class OnlineStore extends Model
         }
         $q = $r->query('device');
 
-        return isset(self::DESIGN_DEVICES[$q]) ? $q : (preg_match('/Mobi|Android|iPhone|iPod|Opera Mini|IEMobile/i', (string) $r->userAgent()) ? 'mobile' : 'desktop');
+        if (isset(self::DESIGN_DEVICES[$q])) {
+            return $q;
+        }
+        // مراجعة TAS-3764: تلميح Chromium القياسي Sec-CH-UA-Mobile يحسم الجهاز حين يُرسل، وإلا معرّف المتصفح
+        $hint = $r->header('Sec-CH-UA-Mobile');
+        if ($hint === '?1' || $hint === '?0') {
+            return $hint === '?1' ? 'mobile' : 'desktop';
+        }
+
+        return preg_match('/Mobi|Android|iPhone|iPod|Opera Mini|IEMobile/i', (string) $r->userAgent()) ? 'mobile' : 'desktop';
     }
 
     /** التصميم الخام لجهاز: إعداداته الخاصة فوق المشتركة، ومن لم يغيّر جهازه يأخذ المشتركة (المتاجر القديمة) */
@@ -791,7 +804,7 @@ class OnlineStore extends Model
     {
         $d = $this->rawDesign($device ?? self::viewDevice());
         // وأقسام محرر المتجر المضافة (TAS-3757) بمفتاح b:<id> ومحتواها في block
-        $saved = collect($d['sections'] ?? [])->filter(fn ($s) => isset(self::SECTIONS[$s['key'] ?? '']) || (str_starts_with((string) ($s['key'] ?? ''), 'b:') && \App\Services\StoreThemes::block($s['block'] ?? null)))->keyBy('key');
+        $saved = collect($d['sections'] ?? [])->filter(fn ($s) => isset(self::SECTIONS[$s['key'] ?? '']) || (str_starts_with((string) ($s['key'] ?? ''), 'b:') && StoreThemes::block($s['block'] ?? null)))->keyBy('key');
         $order = $saved->keys()->merge(array_keys(self::SECTIONS))->unique()->values();
         // البنرات الإعلانية (TAS-2838) تأتي بعد البنرات في الترتيب المحفوظ قبلها
         if ($saved->isNotEmpty() && ! $saved->has('promos')) {
@@ -807,9 +820,9 @@ class OnlineStore extends Model
                 $raw = fn ($f) => filled($s[$f] ?? null) ? trim($s[$f]) : null;
                 $en = app()->isLocale('en');
                 if (str_starts_with($k, 'b:')) {
-                    $block = \App\Services\StoreThemes::block($s['block']);
-                    $label = __(\App\Services\StorePageBlocks::TYPES[$block['type']][0]);
-                    $title = \App\Services\StorePageBlocks::t($block, 'title');
+                    $block = StoreThemes::block($s['block']);
+                    $label = __(StorePageBlocks::TYPES[$block['type']][0]);
+                    $title = StorePageBlocks::t($block, 'title');
 
                     return ['key' => $k, 'on' => (bool) ($s['on'] ?? true), 'title' => $title ?? $label, 'default_title' => $label, 'title_ar' => $block['title'] ?? null, 'title_en' => $block['title_en'] ?? null,
                         'subtitle' => null, 'subtitle_ar' => null, 'subtitle_en' => null, 'block' => $block];
@@ -856,10 +869,10 @@ class OnlineStore extends Model
             'icons' => self::iconSet((array) ($d['icons'] ?? [])),
             'toplinks' => array_values(array_filter(array_map(fn ($l) => self::topLink((array) $l), (array) ($d['toplinks'] ?? [])))),
             // محرر المتجر (TAS-3757): أقسام صفحات المنتج والقسم والسلة، وخيارات التصميم، وألوان الهوية، والكود الخاص
-            'layouts' => \App\Services\StoreThemes::layouts($d),
-            'options' => \App\Services\StoreThemes::options($d),
-            'brand' => \App\Services\StoreThemes::brand($d),
-            'code' => \App\Services\StoreThemes::code($d),
+            'layouts' => StoreThemes::layouts($d),
+            'options' => StoreThemes::options($d),
+            'brand' => StoreThemes::brand($d),
+            'code' => StoreThemes::code($d),
         ];
     }
 
@@ -1102,7 +1115,7 @@ class OnlineStore extends Model
             'notice' => $text('notice'), 'notice_en' => $text('notice_en'),
             'tone' => isset(self::CO_TONES[$c['tone'] ?? '']) ? $c['tone'] : 'info',
             'footnote' => $text('footnote'), 'footnote_en' => $text('footnote_en'), // تحت زر التأكيد
-            'ways' => \App\Support\FulfilmentWays::clean((array) ($c['ways'] ?? [])), // أيقونات طرق الاستلام ونصوصها (TAS-3810)
+            'ways' => FulfilmentWays::clean((array) ($c['ways'] ?? [])), // أيقونات طرق الاستلام ونصوصها (TAS-3810)
         ];
     }
 
