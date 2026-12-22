@@ -218,6 +218,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/pos/total', [PosController::class, 'total'])->middleware('throttle:120,1');
         Route::post('/pos/sales', [PosController::class, 'sell'])->middleware('throttle:60,1');
         Route::get('/pos/invoices', [PosController::class, 'invoices']);
+        Route::get('/pos/store-orders', [PosController::class, 'storeOrders']);
         // رابط الدفع من الجهاز (TAS-3306): يُنشأ بالبيع نفسه (payments[].method=link وpay_link)، ثم حالته وإرساله وإلغاؤه
         Route::get('/pos/pay-links/{payRequest}', [PosController::class, 'payLink'])->whereNumber('payRequest');
         Route::post('/pos/pay-links/{payRequest}/send', [PosController::class, 'payLinkSend'])->whereNumber('payRequest')->middleware('throttle:20,1');

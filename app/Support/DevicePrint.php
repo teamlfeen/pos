@@ -41,7 +41,10 @@ class DevicePrint
      * مقاسات الطباعة من التطبيق (TAS-3385): 58 لطابعة الجهاز وطابعات الشبكة الصغيرة، و80 لطابعات الإيصالات على الشبكة
      * (المنطقة المطبوعة 72 ملم = 576 نقطة)، وa4 لـ AirPrint وطباعة النظام. المقاس ← [النقاط، عرض المنطقة المطبوعة بالملم]
      */
-    public const SIZES = ['58' => [self::DOTS, self::MM], '80' => [576, 72], 'a4' => [0, 210]];
+    public const SIZES = ['58' => [self::DOTS, self::MM], '80' => [576, 72], 'a4' => [0, 210], '100' => [800, 100]];
+
+    /** طابعة الملصقات 100 ملم (طابعة البوليصات في التطبيق، TAS-3840): للبوليصة وقائمة التجهيز فقط، وغيرهما بعرض 80 */
+    public const LABEL_KINDS = ['waybill', 'pick-list'];
 
     /** القوالب التي لها A4؛ الباقي (تذكرة المطبخ، وتقرير الوردية، والورقة التجريبية) يُطبع بعرض 80 */
     public const A4_KINDS = ['invoice', 'gift-card', 'pick-list'];
@@ -51,7 +54,7 @@ class DevicePrint
     {
         $size = isset(self::SIZES[(string) $size]) ? (string) $size : '58';
 
-        return $size === 'a4' && ! in_array($kind, self::A4_KINDS, true) ? '80' : $size;
+        return ($size === 'a4' && ! in_array($kind, self::A4_KINDS, true)) || ($size === '100' && ! in_array($kind, self::LABEL_KINDS, true)) ? '80' : $size;
     }
 
     /** خيارات صفحة الطباعة للنوع بالمقاس */

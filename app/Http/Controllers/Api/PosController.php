@@ -14,6 +14,7 @@ use App\Models\PayRequest;
 use App\Models\Printer;
 use App\Models\Promotion;
 use App\Models\RegisterSession;
+use App\Services\OnlineOrderService;
 use App\Services\PosDiagnostics;
 use App\Services\PosPayLinks;
 use App\Services\Promotions;
@@ -114,6 +115,67 @@ class PosController extends Controller
     public function invoices(Request $request): JsonResponse
     {
         return app(WebPos::class)->invoices($request);
+    }
+
+    /** تبويبات «طلبات المتجر» في وضع البيع بالتطبيق (TAS-3840)، بترتيب صفحة طلبات المتجر في الموقع */
+    public const STORE_TABS = ['active' => 'المفتوحة', 'completed' => 'مكتملة', 'cancelled' => 'ملغاة'];
+
+    /**
+     * طلبات المتجر الإلكتروني في «طلباتي» بالتطبيق (TAS-3840): طلبات فروع الموظف كما في صفحتها بالموقع (بلا ما لم يكتمل دفعه)،
+     * ولكل طلب مفتاح الطباعة على الجهاز (الفاتورة بعد إصدارها، وقائمة التجهيز، والبوليصة بعد إنشائها) ورابط صفحته
+     */
+    public function storeOrders(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->can('sell'), 403);
+        $data = $request->validate([
+            'tab' => ['nullable', 'in:'.implode(',', array_keys(self::STORE_TABS))],
+            'q' => ['nullable', 'string', 'max:100'],
+            'page' => ['nullable', 'integer', 'min:1', 'max:500'],
+        ]);
+        $tab = $data['tab'] ?? 'active';
+        $base = OnlineOrder::where('establishment_id', $user->establishment_id)->whereIn('branch_id', $user->branchIds())->whereNotIn('status', OnlineOrder::UNPAID);
+        $counts = (clone $base)->selectRaw('status, COUNT(*) c')->groupBy('status')->pluck('c', 'status');
+        $query = (clone $base)->with('items:id,online_order_id,quantity', 'invoice:id,public_id,number', 'carrier:id,name')
+            ->when($tab === 'active', fn ($q) => $q->whereIn('status', ['new', ...OnlineOrder::HOLDING]), fn ($q) => $q->where('status', $tab));
+        if ($q = trim((string) ($data['q'] ?? ''))) {
+            $query->where(fn ($w) => $w->where('number', 'like', "%{$q}%")->orWhere('customer_name', 'like', "%{$q}%")
+                ->orWhere('customer_phone', 'like', '%'.(OnlineOrderService::phone($q) ?? $q).'%'));
+        }
+        // المفتوحة: الجديد أولًا ثم الأقدم، والمنتهية: الأحدث
+        $tab === 'active'
+            ? $query->orderByRaw("CASE status WHEN 'new' THEN 0 WHEN 'accepted' THEN 1 WHEN 'ready' THEN 2 ELSE 3 END")->oldest('id')
+            : $query->latest('updated_at')->latest('id');
+        $per = 25;
+        $page = (int) ($data['page'] ?? 1);
+        $rows = $query->skip(($page - 1) * $per)->take($per + 1)->get();
+        $tz = config('app.display_timezone');
+
+        return response()->json([
+            'tabs' => collect(self::STORE_TABS)->map(fn ($label, $key) => [
+                'key' => $key, 'label' => __($label),
+                'count' => (int) ($key === 'active' ? $counts->only(['new', ...OnlineOrder::HOLDING])->sum() : ($counts[$key] ?? 0)),
+            ])->values(),
+            'items' => $rows->take($per)->map(fn (OnlineOrder $o) => [
+                'key' => $o->public_id,
+                'number' => $o->number,
+                'status' => $o->status,
+                'status_label' => $o->statusLabel(),
+                'fulfilment' => __(OnlineOrder::FULFILMENTS[$o->fulfilment] ?? $o->fulfilment),
+                'customer' => $o->customer_name,
+                'phone' => $o->customer_phone,
+                'items' => (float) $o->items->sum('quantity'),
+                'total' => round((float) $o->total, 2),
+                'date' => $o->created_at->timezone($tz)->format('Y-m-d'),
+                'time' => $o->created_at->timezone($tz)->format('H:i'),
+                'invoice' => $o->invoice ? ['key' => $o->invoice->public_id, 'number' => $o->invoice->number] : null,
+                'awb' => $o->awb,
+                'carrier' => $o->carrier?->name,
+                'url' => route('online-orders.show', $o),
+            ])->values(),
+            'more' => $rows->count() > $per,
+            'page' => $page,
+        ]);
     }
 
     /** رابط طباعة على الجهاز: invoice (وcopy=reprint لإعادة الطباعة)، وgift-card، وkitchen، وsession، وtest (الصندوق) */

@@ -368,6 +368,41 @@ class StoreShippingTest extends TestCase
         $this->get(route('online-orders.shipping-label', $order))->assertRedirect('https://pages.carrier.test/html');
     }
 
+    public function test_staff_app_lists_store_orders_by_tab_with_their_print_keys(): void
+    {
+        // TAS-3840: «طلباتي» في وضع البيع تعرض طلبات المتجر بجانب الفواتير، ومنها طباعة قائمة التجهيز والبوليصة
+        $this->enableShipping();
+        $c = $this->carrier('spl');
+        $this->placeOrder($c)->assertCreated();
+        $fresh = OnlineOrder::latest('id')->first();
+        $order = $this->acceptedOrder($c);
+        $this->actingAs($this->owner)->post(route('online-orders.action', [$order, 'ship']), ['awb' => 'SPL-3840'])->assertSessionHasNoErrors();
+        $api = fn (array $q = []) => $this->actingAs($this->owner, 'sanctum')->getJson('/api/v1/pos/store-orders?'.http_build_query($q));
+
+        $res = $api()->assertOk()->json();
+        $this->assertSame(['active', 'completed', 'cancelled'], array_column($res['tabs'], 'key'));
+        $this->assertSame(2, $res['tabs'][0]['count']);
+        // الجديد أولًا ثم قيد التجهيز
+        $this->assertSame([$fresh->number, $order->number], array_column($res['items'], 'number'));
+        $row = $res['items'][1];
+        $this->assertSame([$order->public_id, 'SPL-3840', 'سارة'], [$row['key'], $row['awb'], $row['customer']]);
+        $this->assertEqualsWithDelta((float) $order->total, $row['total'], 0.001);
+        $this->assertSame(route('online-orders.show', $order), $row['url']);
+        $this->assertNull($row['invoice']);
+        $api(['tab' => 'completed'])->assertOk()->assertJsonCount(0, 'items');
+        $this->assertSame([$order->number], array_column($api(['q' => $order->number])->json('items'), 'number'));
+        $api(['tab' => 'nope'])->assertUnprocessable();
+
+        // ما لم يكتمل دفعه لا يظهر، ومنشأة أخرى لا ترى الطلبات
+        $fresh->forceFill(['status' => 'pending_payment'])->save();
+        $this->assertSame([$order->number], array_column($api()->json('items'), 'number'));
+        $other = User::where('establishment_id', '!=', $this->owner->establishment_id)->first();
+        if ($other) {
+            $res = $this->actingAs($other, 'sanctum')->getJson('/api/v1/pos/store-orders');
+            $this->assertTrue($res->status() === 403 || $res->json('items') === [], 'other establishment sees no orders');
+        }
+    }
+
     public function test_staff_app_prints_pick_list_and_waybill_on_its_own_printer(): void
     {
         // TAS-3779: صفحة الطلب داخل التطبيق ترسل المستند إليه، فيطلب رابط الطباعة ويطبعه على طابعته المحفوظة
@@ -388,6 +423,12 @@ class StoreShippingTest extends TestCase
         $job = $api('waybill', '58')->assertOk()->json('data');
         $this->assertFalse($job['pdf']);
         $this->get($job['url'])->assertOk()->assertSee('SPL-APP1')->assertSee('.l { zoom: 0.48; }', false);
+        // طابعة البوليصات 100 ملم (TAS-3840): الملصق بمقاسه، والفاتورة على المقاس 80
+        $job = $api('waybill', '100')->assertOk()->json('data');
+        $this->assertSame([800, 100, '100'], [$job['dots'], $job['mm'], $job['size']]);
+        $this->get($job['url'])->assertOk()->assertSee('.l { zoom: 1; }', false);
+        $this->assertSame('100', $api('pick-list', '100')->json('data.size'));
+        $this->assertSame('80', \App\Support\DevicePrint::size('invoice', '100'));
 
         // ملف الشركة PDF: يُرسل كما هو ليرسمه التطبيق
         Storage::disk('local')->put('shipping-labels/'.$order->public_id.'.pdf', '%PDF-1.4 app label');
