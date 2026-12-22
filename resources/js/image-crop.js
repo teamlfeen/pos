@@ -6,6 +6,8 @@
 // وdata-crop-clear يعرض «خلفية شفافة» (لون الزوايا يُزال كما في محرر الشعار، والناتج PNG).
 // TAS-3123: data-crop-clear="auto" يجعل الإزالة مختارة من البداية مع معاينة «قبل» للرجوع إلى الأصل،
 // وdata-crop-contain يسمح بتصغير الصورة داخل الإطار (شعار عريض في مربع) فتبقى الأطراف شفافة والناتج PNG.
+// TAS-3771: data-crop-original يضيف «الصورة كاملة» بنسبتها الأصلية بلا قص (بنر مصمَّم بنصوصه، يُعرض بنسبة الصورة)،
+// وهو المختار أولًا لأنه يطابق نسبة الصورة تمامًا.
 
 import { clearBackground } from './logo-editor.js';
 
@@ -246,17 +248,20 @@ function open(input, file) {
     const list = sizes(input);
     const el = new Image();
     el.onload = () => {
+        // الصورة كاملة: إطار بنسبتها نفسها (حتى 2400 بكسل عرضًا)، فلا يُقص منها شيء
+        const orig = 'cropOriginal' in input.dataset ? list.length : -1;
+        if (orig >= 0) { const k = Math.min(1, 2400 / el.naturalWidth); list.push([Math.round(el.naturalWidth * k), Math.round(el.naturalHeight * k)]); }
         state = { input, file, el, iw: el.naturalWidth, ih: el.naturalHeight, sizes: list, z: 1, x: 0, y: 0, done: false, contain: 'cropContain' in input.dataset };
         img.src = el.src;
         dlg.querySelector('[data-title]').textContent = input.dataset.cropTitle || t('اقتصاص الصورة');
         dlg.querySelector('[data-clear-wrap]').hidden = !('cropClear' in input.dataset);
         dlg.querySelector('[data-clear]').checked = input.dataset.cropClear === 'auto';
         const box = dlg.querySelector('[data-sizes]');
-        box.innerHTML = list.length > 1 ? list.map(([w, h], i) => `<button type="button" data-size="${i}" class="btn btn-ghost !px-3 !py-1 text-xs tabular-nums aria-pressed:!border-slate-900 aria-pressed:!bg-slate-900 aria-pressed:!text-white dark:aria-pressed:!bg-white dark:aria-pressed:!text-slate-900" dir="ltr">${w}×${h}</button>`).join('') : '';
+        box.innerHTML = list.length > 1 ? list.map(([w, h], i) => `<button type="button" data-size="${i}" ${i === orig ? 'data-size-original' : ''} class="btn btn-ghost !px-3 !py-1 text-xs tabular-nums aria-pressed:!border-slate-900 aria-pressed:!bg-slate-900 aria-pressed:!text-white dark:aria-pressed:!bg-white dark:aria-pressed:!text-slate-900" dir="${i === orig ? 'auto' : 'ltr'}">${i === orig ? t('الصورة كاملة بلا قص') : `${w}×${h}`}</button>`).join('') : '';
         box.querySelectorAll('[data-size]').forEach((b) => b.addEventListener('click', () => pickSize(+b.dataset.size)));
         dlg.showModal();
         // الجوال: الأقرب إلى نسبة الصورة
-        const best = list.reduce((bi, [w, h], i) => Math.abs(w / h - el.naturalWidth / el.naturalHeight) < Math.abs(list[bi][0] / list[bi][1] - el.naturalWidth / el.naturalHeight) ? i : bi, 0);
+        const best = orig >= 0 ? orig : list.reduce((bi, [w, h], i) => Math.abs(w / h - el.naturalWidth / el.naturalHeight) < Math.abs(list[bi][0] / list[bi][1] - el.naturalWidth / el.naturalHeight) ? i : bi, 0);
         requestAnimationFrame(() => pickSize(best));
     };
     el.onerror = () => { input.value = ''; (window.toast || alert)(t('تعذّرت قراءة الصورة.'), 'error'); };

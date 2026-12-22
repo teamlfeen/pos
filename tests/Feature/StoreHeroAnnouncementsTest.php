@@ -191,7 +191,9 @@ class StoreHeroAnnouncementsTest extends TestCase
     {
         $this->actingAs($this->owner)->get(route('online-stores.design', $this->store))->assertOk()
             ->assertSee('مقاس البنر وشكله')->assertSee('data-hp-frame', false)->assertSee('name="hero_desktop"', false)->assertSee('name="hero_mobile_px"', false)
-            ->assertSee('id="announceTpl"', false)->assertSee('name="announce_mode"', false);
+            ->assertSee('id="announceTpl"', false)->assertSee('name="announce_mode"', false)
+            // البنر المصمَّم يُرفع كاملًا بلا قص (TAS-3771)
+            ->assertSee('data-crop="1920x1080,1600x600,1080x1350" data-crop-original', false)->assertSee('الصورة كاملة بلا قص');
     }
 
     public function test_slider_dots_arrows_and_interval_follow_the_merchant_choice(): void

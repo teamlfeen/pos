@@ -22940,5 +22940,6 @@
     "التوصيل مجاني للطلبات فوق :amount": "Free delivery on orders over :amount",
     "متغيرات تتحدث وحدها": "Self-updating variables",
     "اكتبها في أي نص، فتُملأ عند العرض من إعداد متجرك الحالي. اضغط المتغير ليُدرج في الحقل الذي فيه المؤشر.": "Type them in any text and they are filled from your current store settings when shown. Click a variable to insert it where the cursor is.",
-    "تذكر الصفحة «:names» وهي غير مفعّلة الآن. اكتب {طرق_الدفع} بدلها ليتحدث النص وحده.": "This page mentions “:names”, which is not enabled now. Write {payment_methods} instead so the text updates itself."
+    "تذكر الصفحة «:names» وهي غير مفعّلة الآن. اكتب {طرق_الدفع} بدلها ليتحدث النص وحده.": "This page mentions “:names”, which is not enabled now. Write {payment_methods} instead so the text updates itself.",
+    "حتى :n بنرات تتبدّل تلقائيًا. المقاس المناسب 1600×600 بكسل، أو اختر «الصورة كاملة بلا قص» عند الرفع مع الارتفاع «تلقائي» فيظهر تصميمك كما هو.": "Up to :n banners rotate automatically. The suitable size is 1600×600 px, or choose “Whole image, no crop” when uploading with “Auto” height to show your design as is."
 }

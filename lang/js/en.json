@@ -1931,5 +1931,6 @@
     ":label — الربط والتسعير": ":label — connection & pricing",
     "استلام من خزانة أو نقطة قريبة": "Pick up from a nearby locker or point",
     "قائمة التجهيز": "Pick list",
-    "البوليصة": "Waybill"
+    "البوليصة": "Waybill",
+    "الصورة كاملة بلا قص": "Whole image, no crop"
 }
