@@ -35,6 +35,8 @@
 
 `POST /device-info` (الحد 10 بالدقيقة) — `{manufacturer?, brand?, model?, device?, android?, app_version?, sunmi_service?, printer_packages[]?, print_services[]?, webview?, webview_package?, bluetooth_log[]?}` ← `{ok}`. ‏`bluetooth_log` آخر 40 سطرًا من سجل اتصال طابعة البلوتوث (كل سطر حتى 300 حرف)، ويُحفظ في سجل الخادم للدعم فقط (BUG-4551). يرسله التطبيق مرة لكل نسخة من التطبيق أو من محرك الويب. يُحفظ الطراز والأندرويد ونسخة التطبيق ونسخة محرك الويب (Android System WebView، مثل `97.0.4692.98`) في جلسة الجهاز (`api_sessions.device`)، فيظهر الجهاز في «حسابي»، ونسخة المحرك للدعم في سجل المتجر بلوحة المنصة (مع إشارة «محرك قديم: النسخة المتوافقة» إن كان أقدم من Chrome 111). التطبيق لا يطلب من المستخدم تحديث المحرك، والصفحات تتكيف معه (TAS-3482).
 
+`GET /device-settings?model=` ← `{data: {model, printer?, printer_on?, auto_print?, sell_mode?, tables?}|null}` و`PUT /device-settings` — `{model, printer?: {kind: device|os|network|bluetooth, id?, name?, host?, port?, paper?, address?, mode?}, printer_on?, auto_print?, sell_mode?, tables?}`: إعدادات جهاز التطبيق على حساب المستخدم بطراز الجهاز (الشركة والطراز، بلا فرق في الحروف والمسافات)، لآخر عشرة أجهزة (BUG-4671). يحفظها التطبيق كلما تغيّرت، ويسترجعها بعد الدخول إن لم يكن في الجهاز إعداد (حذف التطبيق وتثبيته يمسحه ويغيّر `device_id`).
+
 الصلاحيات المهمة للتطبيق: `request-invoice` (إرسال طلب فاتورة)، `discount` (بدونها أي خصم يتصفّر).
 
 ## بيانات البيع

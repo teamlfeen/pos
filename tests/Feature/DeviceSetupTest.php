@@ -107,6 +107,7 @@ class DeviceSetupTest extends TestCase
         $html = $this->actingAs($this->owner)->get(route('pos', ['register' => $this->register->id]))->assertOk()->getContent();
         $this->assertStringContainsString("localStorage.getItem('lfeen.devices.setup')", $html);
         $this->assertStringContainsString('devices?register='.$this->register->id, $html); // التحويل إلى شاشة الإعداد عند أول فتح
+        $this->assertStringContainsString('!window.LfeenApp && !window.LfeenPrint', $html); // لا تظهر داخل التطبيق (BUG-4671)
         $this->assertStringContainsString('href="'.e(route('pos.devices', ['register' => $this->register->id])).'"', $html);
         $this->assertStringContainsString('function cashDrawer()', $html);
         $this->assertStringContainsString(__('فتح الدرج'), $html); // المالك له صلاحية الحركات النقدية

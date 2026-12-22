@@ -1151,7 +1151,8 @@
         // إعداد الطباعة لهذا الصندوق (TAS-2886): الطابعة والنسخ والمقاس والطريقة لكل مستند، وطابور الفرع
         window.PRINT_CFG = {{ \Illuminate\Support\Js::from(\App\Services\Printing::client($register, auth()->user())) }};
         // أول فتح لنقطة البيع على هذا الجهاز (TAS-3383): شاشة إعداد الأجهزة مرة واحدة حتى «إنهاء» أو «لاحقًا»، والجوال أيضًا (أجهزة سونمي اليدوية بعرض 360). لا دون اتصال
-        if (!localStorage.getItem('lfeen.devices.setup') && navigator.onLine && !new URLSearchParams(location.search).has('order')) {
+        // داخل تطبيق «لفين plus» لا تظهر (BUG-4671): أجهزته من إعدادات التطبيق، وأول فتح بعد إعادة تثبيته كان يحوّل إلى إعداد أجهزة المتصفح
+        if (!localStorage.getItem('lfeen.devices.setup') && navigator.onLine && !new URLSearchParams(location.search).has('order') && !window.LfeenApp && !window.LfeenPrint) {
             window.POS_LEAVING = true; // لا يُحمَّل ?rx الآن، فهو يُحمَّل بعد العودة من next (TAS-2980)
             location.replace({{ \Illuminate\Support\Js::from(route('pos.devices', ['register' => $register->id, 'first' => 1])) }} + '&next=' + encodeURIComponent(location.pathname + location.search));
         }

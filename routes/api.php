@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AttendanceController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\DeviceSettingsController;
 use App\Http\Controllers\Api\CatalogController;
 use App\Http\Controllers\Api\CourierController;
 use App\Http\Controllers\Api\CustomerAccountController;
@@ -103,6 +104,9 @@ Route::prefix('v1')->group(function () {
     Route::middleware(['auth:sanctum', 'subscribed', 'throttle:120,1'])->group(function () {
         Route::get('/me', [AuthController::class, 'me']);
         Route::post('/device-info', [AuthController::class, 'deviceInfo'])->middleware('throttle:10,1');
+        // إعدادات جهاز التطبيق على حساب الموظف، تعود بعد إعادة التثبيت (BUG-4671)
+        Route::get('/device-settings', [DeviceSettingsController::class, 'show']);
+        Route::put('/device-settings', [DeviceSettingsController::class, 'update'])->middleware('throttle:30,1');
 
         Route::get('/registers', [CatalogController::class, 'registers']);
         Route::get('/categories', [CatalogController::class, 'categories']);
