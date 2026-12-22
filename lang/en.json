@@ -22687,6 +22687,7 @@
     "لا يُستخدم تلقائيًا": "Not used automatically",
     "التجديد القادم": "Next renewal",
     "خلال :n أيام": "Within :n days",
+    "لا تجديد تلقائي خلال :n أيام": "No auto-renewal within :n days",
     "تحويل من محفظة المدفوعات": "Transfer from the payments wallet",
     "الباقة والفوترة": "Plan & billing",
     "طريقة التجديد التلقائي": "Auto-renewal method",

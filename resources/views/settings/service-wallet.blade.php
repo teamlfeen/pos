@@ -22,7 +22,8 @@
     <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <x-stat :label="__('الرصيد')" :value="$money($balance)" :money="true" :tone="$low ? 'bad' : null" data-balance="{{ $balance }}" />
         <x-stat :label="__('المتاح في محفظة المدفوعات')" :value="$money($storeAvailable)" :money="true" :hint="$wallet->use_store_wallet ? __('يكمل النقص تلقائيًا') : __('لا يُستخدم تلقائيًا')" data-store-available="{{ $storeAvailable }}" />
-        <x-stat :label="__('التجديد القادم')" :value="$money($upcoming)" :money="true" :hint="__('خلال :n أيام', ['n' => \App\Platform\Reminders::DAYS_BEFORE])" :tone="$short ? 'warn' : null" />
+        {{-- لا تجديد تلقائي قريب (اشتراك بلا نهاية أو تجديده متوقف): لا يُعرض 0.00 كأنه مبلغ مستحق --}}
+        <x-stat :label="__('التجديد القادم')" :value="$upcoming > 0 ? $money($upcoming) : '—'" :money="$upcoming > 0" :hint="$upcoming > 0 ? __('خلال :n أيام', ['n' => \App\Platform\Reminders::DAYS_BEFORE]) : __('لا تجديد تلقائي خلال :n أيام', ['n' => \App\Platform\Reminders::DAYS_BEFORE])" :tone="$short ? 'warn' : null" data-upcoming="{{ $upcoming }}" />
         <x-stat :label="__('المخصوم هذا الشهر')" :value="$money($spentMonth)" :money="true" />
     </div>
 

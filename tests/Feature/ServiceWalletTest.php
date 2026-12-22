@@ -111,7 +111,9 @@ class ServiceWalletTest extends TestCase
         $this->assertEqualsWithDelta(200, (float) $je->total, 0.01);
         $this->assertEqualsWithDelta(200, (float) $je->lines()->sum('debit'), 0.01);
 
-        $this->get('/settings/service-wallet')->assertOk()->assertSee('data-balance="200"', false)->assertSee('شحن')->assertSee('الفاتورة');
+        $this->get('/settings/service-wallet')->assertOk()->assertSee('data-balance="200"', false)->assertSee('شحن')->assertSee('الفاتورة')
+            // لا تجديد تلقائي قريب: «—» لا 0.00 مع «خلال 3 أيام»
+            ->assertSee('data-upcoming="0"', false)->assertSee(__('لا تجديد تلقائي خلال :n أيام', ['n' => \App\Platform\Reminders::DAYS_BEFORE]));
         $this->get("/settings/subscription/invoices/{$p->public_id}")->assertOk()->assertSee('شحن رصيد الخدمات');
     }
 
