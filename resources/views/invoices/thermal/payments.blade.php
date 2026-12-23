@@ -2,6 +2,7 @@
         @foreach ($invoice->payments as $p)
             @php $slip = $p->cardSlip(); @endphp
             <tr><td>{{ $p->methodLabel($methods) }}@if ($p->terminal) <span dir="ltr">TID {{ $p->terminal->terminal_id }}</span>@endif @if ($p->giftCard)<br><span dir="ltr" style="font-size:.9em">{{ $p->giftLabel() }}</span>@endif
+                @if ($refs = $p->onlineRefs())<br><span style="font-size:.9em">{{ $refs }}</span>@endif
                 {{-- رقم الموافقة والبطاقة تلقائيًا من نتيجة جهاز الشبكة أو مما أدخله الكاشير (TAS-3113) --}}
                 @if ($slip && ($slip['approval'] || $slip['pan']))<br><span style="font-size:.9em">@if ($slip['approval'])رقم الموافقة <b dir="ltr">{{ $slip['approval'] }}</b>@endif @if ($slip['pan'])<span dir="ltr">{{ trim($slip['scheme'].' '.$slip['pan']) }}</span>@endif</span>@endif</td><td class="n">{!! $amt($invoice->tendered($p)) !!}</td></tr>
         @endforeach

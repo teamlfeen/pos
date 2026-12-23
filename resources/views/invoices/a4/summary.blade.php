@@ -17,6 +17,7 @@
                                     @if ($p->financialAccount)<div class="en" style="text-align:right">{{ $p->financialAccount->name }}</div>@endif
                                     @if ($p->giftCard)<div class="en" style="text-align:right">{{ $p->giftLabel() }}</div>@endif
                                     @if ($p->reference)<div class="en" style="text-align:right">مرجع {{ $p->reference }}</div>@endif
+                                    @if ($refs = $p->onlineRefs())<div class="en" style="text-align:right">{{ $refs }}</div>@endif
                                 </td>
                                 <td class="v num">{{ V::money($invoice->tendered($p)) }}</td>
                             </tr>

@@ -1154,7 +1154,9 @@ class StorePayments
             return null;
         }
 
-        return ['method' => 'transfer', 'amount' => $order->prepaid(), 'financial_account_id' => self::account($p)->id, 'reference' => Str::limit(self::label($p).' '.$p->merchant_reference, 100, '')];
+        // البطاقة وآخر أرقامها ورقما العملية والموافقة على سطر الدفع (TAS-2851)، والقيد كما هو على الحساب الوسيط
+        return ['method' => 'transfer', 'amount' => $order->prepaid(), 'financial_account_id' => self::account($p)->id, 'reference' => Str::limit(self::label($p).' '.$p->merchant_reference, 100, ''),
+            'meta' => ['channel' => 'store'] + PosPayLinks::paymentMeta($p)];
     }
 
     /** إلغاء طلب مدفوع: يُسترد المبلغ من المزود، وتُعكس حركته في المحفظة */

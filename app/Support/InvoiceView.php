@@ -229,7 +229,7 @@ class InvoiceView
 
                 continue;
             }
-            $rows[] = ['label' => $p->methodLabel($methods), 'amount' => (float) $p->amount, 'details' => $p->details(), 'movement' => $p->movement, 'kind' => $p->isLink() ? 'link' : 'paid'];
+            $rows[] = ['label' => $p->methodLabel($methods), 'amount' => (float) $p->amount, 'details' => $p->details(), 'movement' => $p->movement, 'kind' => $p->isOnline() ? 'link' : 'paid'];
         }
         if ($credit <= 0.004) {
             return $rows;

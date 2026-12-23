@@ -36,11 +36,11 @@ class InvoicePayment extends Model
     /** اسم طريقة الدفع، والبطاقة باسم نوعها الصحيح: بطاقة هدية، أو رصيد استرجاع، أو قسيمة ترويجية */
     public function methodLabel(array $methods): string
     {
-        if ($this->isLink()) { // رابط الدفع من نقطة البيع (TAS-3017): الطريقة الفعلية التي دفع بها العميل
+        if ($this->isOnline()) { // رابط الدفع من نقطة البيع (TAS-3017) أو الدفع في المتجر والمنيو (TAS-2851): الطريقة الفعلية التي دفع بها العميل
             $m = $this->meta ?? [];
             $label = ! empty($m['provider']) ? StorePayments::labelFor($m['provider'], $m['brand'] ?? null) : __((string) ($m['label'] ?? ''));
 
-            return __('رابط الدفع').' — '.$label.(! empty($this->meta['last4']) ? ' •••• '.$this->meta['last4'] : '');
+            return ($this->isLink() ? __('رابط الدفع') : __('الدفع الإلكتروني')).' — '.$label.(! empty($this->meta['last4']) ? ' •••• '.$this->meta['last4'] : '');
         }
         if (! empty($this->meta['card_of'])) { // رد مرتجع إلى البطاقة عبر بوابة الدفع (TAS-3358)
             return __('رد إلى البطاقة').' — '.StorePayments::labelFor($this->meta['provider'] ?? null, $this->meta['brand'] ?? null).(! empty($this->meta['last4']) ? ' •••• '.$this->meta['last4'] : '');
@@ -65,6 +65,26 @@ class InvoicePayment extends Model
         return ($this->meta['channel'] ?? null) === 'link';
     }
 
+    /** رقما العملية والموافقة للدفعة الإلكترونية في الطباعة (TAS-2851)، وnull لغيرها */
+    public function onlineRefs(): ?string
+    {
+        if (! $this->isOnline()) {
+            return null;
+        }
+        $m = $this->meta;
+
+        return collect([
+            ! empty($m['transaction']) ? __('رقم العملية').' '.$m['transaction'] : null,
+            ! empty($m['approval']) ? __('رقم الموافقة').' '.$m['approval'] : null,
+        ])->filter()->implode(' · ') ?: null;
+    }
+
+    /** دفعة إلكترونية بتفاصيلها: رابط الدفع، أو الدفع في المتجر الإلكتروني أو المنيو (TAS-2851) */
+    public function isOnline(): bool
+    {
+        return in_array($this->meta['channel'] ?? null, ['link', 'store', 'menu'], true) && ! empty($this->meta['online_payment_id']);
+    }
+
     /**
      * تفاصيل الدفعة لصفحة الفاتورة: الوقت، والجهاز أو الحساب، وأرقام العملية والموافقة والمرجع.
      *
@@ -74,7 +94,7 @@ class InvoicePayment extends Model
     {
         $tz = config('app.display_timezone');
         $m = $this->meta ?? [];
-        if ($this->isLink()) {
+        if ($this->isOnline()) {
             return array_values(array_filter([
                 ! empty($m['paid_at']) ? [__('وقت الدفع'), Carbon::parse($m['paid_at'])->timezone($tz)->format('Y-m-d H:i'), true] : null,
                 ! empty($m['transaction']) ? [__('رقم العملية'), $m['transaction'], true] : null,
@@ -105,7 +125,7 @@ class InvoicePayment extends Model
      */
     public function cardSlip(): ?array
     {
-        if ($this->method !== 'card' || $this->isLink()) {
+        if ($this->method !== 'card' || $this->isOnline()) {
             return null;
         }
         $tx = $this->cash_movement_id ? TerminalTransaction::where('cash_movement_id', $this->cash_movement_id)->where('status', 'approved')->first() : null;

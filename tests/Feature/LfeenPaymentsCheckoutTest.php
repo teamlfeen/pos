@@ -401,6 +401,31 @@ class LfeenPaymentsCheckoutTest extends TestCase
         $this->assertEqualsWithDelta((float) $p->amount, (float) $p->fresh()->refunded_amount, 0.001);
     }
 
+    /** TAS-2851: فاتورة طلب المتجر المدفوع بالبطاقة تعرض البطاقة وآخر أرقامها ورقمي العملية والموافقة، في الصفحة والطباعة الحرارية وA4 */
+    public function test_the_invoice_of_a_store_order_paid_by_card_shows_the_card_transaction_and_approval(): void
+    {
+        $this->postJson(route('store.order', $this->store->slug), ['name' => 'نورة', 'phone' => '0551112298', 'fulfilment' => 'pickup', 'consent' => 1,
+            'items' => [['product_id' => $this->product->id, 'quantity' => 1]], 'payment' => 'card'])->assertCreated();
+        $order = OnlineOrder::latest('id')->firstOrFail();
+        $p = OnlinePayment::where('online_order_id', $order->id)->sole();
+        $this->get($this->payAtLfeen($p))->assertOk();
+        $this->travel(5)->seconds();
+        $this->get(route('store.lfp.return', $p->public_id));
+        $p->refresh();
+        $this->assertSame(['VISA', '1111'], [$p->brand, $p->last4]);
+
+        $invoice = app(\App\Services\OnlineOrderService::class)->invoice($order->fresh(), $this->register, [], $this->owner);
+        $pay = InvoicePayment::where('invoice_id', $invoice->id)->sole();
+        $this->assertSame('transfer', $pay->method); // القيد كما هو على الحساب الوسيط
+        $this->assertSame('store', $pay->meta['channel']);
+        $this->assertStringContainsString('الدفع الإلكتروني — ', $pay->methodLabel([]));
+        $this->assertStringContainsString('(VISA) •••• 1111', $pay->methodLabel([]));
+        $this->actingAs($this->owner)->get(route('invoices.show', $invoice))->assertOk()->assertSee('•••• 1111')->assertSee($p->gateway_id)->assertSee($p->merchant_reference)
+            ->assertSee($p->approval_code ?? '•••• 1111');
+        $this->actingAs($this->owner)->get(route('invoices.print', $invoice))->assertOk()->assertSee('(VISA) •••• 1111')->assertSee($p->gateway_id);
+        $this->actingAs($this->owner)->get(route('invoices.print', [$invoice, 'format' => 'a4']))->assertOk()->assertSee('(VISA) •••• 1111')->assertSee($p->gateway_id);
+    }
+
     public function test_card_and_apple_pay_go_straight_to_the_lfeen_pay_page_and_only_the_server_closes_the_order(): void
     {
         $this->postJson(route('store.order', $this->store->slug), ['name' => 'نورة', 'phone' => '0551112299', 'fulfilment' => 'pickup', 'consent' => 1,
