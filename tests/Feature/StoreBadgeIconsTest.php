@@ -8,6 +8,8 @@ use App\Models\OnlineStore;
 use App\Models\StoreBadge;
 use App\Models\User;
 use App\Services\MenuOrdering;
+use App\Shipping\BaseRates;
+use App\Shipping\Carriers;
 use App\Support\StoreMarks;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -57,7 +59,7 @@ class StoreBadgeIconsTest extends TestCase
     /** نقطة استلام الفرع من نافذته، بشعار أو بدونه */
     private function point(array $extra = []): void
     {
-        $values = array_filter($this->branch->formValues(), fn ($v) => $v !== '' && $v !== null);
+        $values = array_filter($this->branch->refresh()->formValues(), fn ($v) => $v !== '' && $v !== null); // بقنواته بعد المتجر (TAS-3866)
         unset($values['point_logo_url']);
         $this->actingAs($this->owner)->put(route('manage.update', ['branch', $this->branch->id]), $values
             + ['point' => ['on' => 1, 'name' => 'مطعم سباجيتي دجاج', 'address' => 'جيزان'] + $extra])->assertSessionHasNoErrors();
@@ -67,11 +69,11 @@ class StoreBadgeIconsTest extends TestCase
     public function test_carriers_show_their_official_logo_and_a_written_name_only_without_one(): void
     {
         // الشعار الرسمي (png) لكل شركة له شعار، والاسم المكتوب (svg) لمن لا شعار له، والرسمي وحده عند الطلب (TAS-3791)
-        $this->assertStringEndsWith('/images/carriers/smsa.png', \App\Shipping\Carriers::localLogo('smsa'));
-        $this->assertStringEndsWith('/images/carriers/spl.svg', \App\Shipping\Carriers::localLogo('spl'));
-        $this->assertNull(\App\Shipping\Carriers::localLogo('spl', true));
-        $this->assertNull(\App\Shipping\Carriers::localLogo('../x'));
-        $this->assertStringEndsWith('/images/carriers/redbox.png', \App\Shipping\BaseRates::logos()['redbox']);
+        $this->assertStringEndsWith('/images/carriers/smsa.png', Carriers::localLogo('smsa'));
+        $this->assertStringEndsWith('/images/carriers/spl.svg', Carriers::localLogo('spl'));
+        $this->assertNull(Carriers::localLogo('spl', true));
+        $this->assertNull(Carriers::localLogo('../x'));
+        $this->assertStringEndsWith('/images/carriers/redbox.png', BaseRates::logos()['redbox']);
     }
 
     public function test_badges_get_their_icon_automatically_from_their_text(): void

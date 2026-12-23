@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\Establishment;
 use App\Models\Product;
 use App\Models\ProductBranchPrice;
+use App\Support\Addons;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 
@@ -25,16 +26,19 @@ class BranchMenu
     /** أقصى عدد فترات الدوام في اليوم (صباحية ومسائية…) */
     public const MAX_PERIODS = 4;
 
-    /** المنيو مفتوح للفرع: فرع مطعم (RestaurantOrders::branchOn)، أو فرع تجزئة بإضافة digital_menu (TAS-2970) */
+    /**
+     * المنيو مفتوح للفرع: فرع مطعم (RestaurantOrders::branchOn)، أو فرع تجزئة بإضافة digital_menu (TAS-2970)،
+     * وقناة «المنيو الإلكتروني» مفعّلة على الفرع (TAS-3866)
+     */
     public static function enabled(Branch $branch): bool
     {
-        return RestaurantOrders::branchOn($branch) || self::retail($branch);
+        return $branch->hasChannel('menu') && (RestaurantOrders::branchOn($branch) || self::retail($branch));
     }
 
     /** منيو التجزئة (بقالة، ميني ماركت، سوبرماركت): الطلب استلام أو توصيل فقط، ويصير طلبًا إلكترونيًا على متجر الفرع */
     public static function retail(Branch $branch): bool
     {
-        return $branch->activity?->mode === 'retail' && \App\Support\Addons::on($branch->establishment, 'digital_menu');
+        return $branch->activity?->mode === 'retail' && Addons::on($branch->establishment, 'digital_menu');
     }
 
     /** المنيو الافتراضي للمنشأة */

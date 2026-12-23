@@ -15,9 +15,11 @@ use App\Support\Addons;
 use App\Support\CustomTheme;
 use App\Support\MenuArt;
 use App\Support\MenuDesign;
+use App\Support\QrLogo;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -33,12 +35,14 @@ class MenuSettingsController extends Controller
         $user = $request->user();
         $est = $user->establishment;
         $branches = Branch::with('activity:id,mode')->where(['establishment_id' => $est->id, 'is_active' => true])->whereIn('id', $user->branchIds())->orderBy('name')->get();
-        $food = $branches->filter(fn ($b) => self::menuMode($b, $est))->values();
+        // فروع قناة «المنيو الإلكتروني» (TAS-3866)، والفرع المناسب بلا هذه القناة يُذكر ليفعّلها من نافذة الفرع
+        [$food, $noMenu] = $branches->filter(fn ($b) => self::menuMode($b, $est))->partition(fn ($b) => $b->hasChannel('menu'));
+        $food = $food->values();
         $branchId = $request->integer('branch') ?: $food->first()?->id;
         $branch = $food->firstWhere('id', $branchId) ?? $food->first();
 
         return view('settings.menu', [
-            'addon' => Addons::on($est, 'restaurant') || Addons::on($est, 'digital_menu'), 'branches' => $food, 'branch' => $branch,
+            'addon' => Addons::on($est, 'restaurant') || Addons::on($est, 'digital_menu'), 'branches' => $food, 'branch' => $branch, 'noMenu' => $noMenu->pluck('name'),
             'settings' => $branch ? MenuOrdering::settings($branch) : null,
             // الطرق الإلكترونية الجاهزة في حساب الدفع (TAS-3389)
             'payReady' => $branch ? app(MenuPayments::class)->ready(app(MenuPayments::class)->store($branch)) : [],
@@ -83,15 +87,15 @@ class MenuSettingsController extends Controller
         $est = $request->user()->establishment;
         $data = $request->validate([
             'on' => ['nullable', 'boolean'],
-            'shape' => ['required', \Illuminate\Validation\Rule::in(array_keys(\App\Support\QrLogo::SHAPES))],
+            'shape' => ['required', Rule::in(array_keys(QrLogo::SHAPES))],
             'image' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
             'remove_image' => ['nullable', 'boolean'],
         ], [], ['image' => __('شعار الرمز'), 'shape' => __('شكل الشعار')]);
-        $old = \App\Support\QrLogo::settings($est);
+        $old = QrLogo::settings($est);
         $image = $old['image'];
         if ($request->boolean('remove_image') || $request->hasFile('image')) {
             if ($image) {
-                \Illuminate\Support\Facades\Storage::disk('local')->delete($image);
+                Storage::disk('local')->delete($image);
             }
             $image = $request->hasFile('image') ? $request->file('image')->storeAs('qr-logos', 'est-'.$est->id.'-'.time().'.'.$request->file('image')->extension(), 'local') : null;
         }

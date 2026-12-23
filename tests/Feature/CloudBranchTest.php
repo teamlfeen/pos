@@ -8,11 +8,14 @@ use App\Models\Invoice;
 use App\Models\Location;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
+use App\Models\PlatformSetting;
 use App\Models\Product;
 use App\Models\User;
+use App\Support\Addons;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
@@ -92,10 +95,10 @@ class CloudBranchTest extends TestCase
         $this->assertSame('مكة', $web->fresh()->sellerAddress()['city']);
         $this->assertSame('store', $this->shop->fresh()->site_type);
 
-        $this->get(route('branches.index'))->assertOk()->assertSee('سحابي');
+        $this->get(route('branches.index'))->assertOk()->assertSee('data-branch-channels="menu"', false); // المحل الذي صار بلا مقر يبقى بمنيوه (TAS-3866)
 
         // الأنواع الفعلية (#108): مستودع ومركز صيانة لهما عنوان، وليسا سحابيين، ويظهر النوع في القائمة (مركز الصيانة لسوبر ماركت يحتاج الورشة مختارة)
-        $this->owner->establishment->update(['addons' => array_keys(\App\Support\Addons::ALL)]);
+        $this->owner->establishment->update(['addons' => array_keys(Addons::ALL)]);
         foreach (['warehouse' => 'مستودع', 'service_center' => 'مركز صيانة'] as $type => $label) {
             $this->post(route('manage.store', 'branch'), ['code' => strtoupper(substr($type, 0, 3)), 'name' => 'فرع '.$label, 'site_type' => $type, 'is_active' => 1, 'address' => ['city' => 'جدة']])->assertSessionHasNoErrors();
             $b = Branch::where('name', 'فرع '.$label)->firstOrFail();
@@ -103,7 +106,7 @@ class CloudBranchTest extends TestCase
         }
         $this->get(route('branches.index'))->assertOk()->assertSee('data-site-type="service_center"', false)->assertSee('مركز صيانة');
         $this->get(route('branches.index'))->assertSee('<option value="showroom">معرض</option>', false)->assertSee('data-when="site_type!=cloud"', false);
-        $this->withHeader('X-Peek', '1')->get(route('branches.show', $this->cloud))->assertOk()->assertSee('فرع سحابي: عنوان المنشأة')->assertDontSee('data-btab="property"', false);
+        $this->withHeader('X-Peek', '1')->get(route('branches.show', $this->cloud))->assertOk()->assertSee('فرع بلا محل: عنوان المنشأة')->assertDontSee('data-btab="property"', false);
     }
 
     public function test_store_on_a_cloud_branch_with_its_own_stock_offers_no_pickup(): void
@@ -162,7 +165,7 @@ class CloudBranchTest extends TestCase
     /** طلب حسن #72: متجر سحابي بلا استلام لا يعرض «مواقع الفروع» ولا صفحتها، ومع الاستلام من محل أو بفرع له محل تظهر */
     public function test_cloud_store_hides_branch_locations(): void
     {
-        \App\Models\PlatformSetting::put('maps', ['key' => \Illuminate\Support\Facades\Crypt::encryptString('test-key')]);
+        PlatformSetting::put('maps', ['key' => Crypt::encryptString('test-key')]);
         $store = $this->store('location');
         $store->update(['pickup' => false]);
         $this->get(route('store.show', $store->slug))->assertOk()->assertDontSee('data-branches-link', false);

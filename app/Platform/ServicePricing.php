@@ -25,7 +25,8 @@ class ServicePricing
 {
     public const CYCLES = ['monthly', 'yearly'];
 
-    public const SELLS = ['shop' => 'في محل', 'online' => 'عبر الإنترنت', 'both' => 'في محل وعبر الإنترنت'];
+    /** «من البيت» (TAS-3866): أسرة منتجة أو مشروع منزلي بلا محل، يبيع بالمنيو الإلكتروني */
+    public const SELLS = ['shop' => 'في محل', 'online' => 'عبر الإنترنت', 'both' => 'في محل وعبر الإنترنت', 'home' => 'من البيت'];
 
     /** الخدمات عند الترحيل الأول (تُعدّل بعدها من لوحة المنصة) */
     public const DEFAULT_SERVICES = [
@@ -67,9 +68,9 @@ class ServicePricing
         'users' => ['pack' => 5, 'monthly' => 12.5, 'yearly' => 150],
         // الخدمات المقترحة في التسجيل لكل فئة نشاط ومكان بيع
         'suggest' => [
-            'retail' => ['shop' => ['pos'], 'online' => ['store'], 'both' => ['pos', 'store']],
-            'restaurant' => ['shop' => ['pos', 'menu'], 'online' => ['menu'], 'both' => ['pos', 'menu']],
-            'courier' => ['shop' => ['pos'], 'online' => ['pos'], 'both' => ['pos']],
+            'retail' => ['shop' => ['pos'], 'online' => ['store'], 'both' => ['pos', 'store'], 'home' => ['menu']],
+            'restaurant' => ['shop' => ['pos', 'menu'], 'online' => ['menu'], 'both' => ['pos', 'menu'], 'home' => ['menu']],
+            'courier' => ['shop' => ['pos'], 'online' => ['pos'], 'both' => ['pos'], 'home' => ['pos']],
         ],
     ];
 

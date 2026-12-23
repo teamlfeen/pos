@@ -309,7 +309,7 @@ class SignupController extends Controller
         ], ['business_mode' => __('فئة النشاط'), 'business_kind' => __('النشاط'), 'plan' => __('الباقة'), 'cycle' => __('دورة الدفع')]);
         $plan = Plan::query()->where('code', $data['plan'])->firstOrFail();
         if (isset($data['sells_at'])) {
-            $data['site_type'] = $data['sells_at'] === 'online' ? 'cloud' : 'store';
+            $data['site_type'] = in_array($data['sells_at'], ['online', 'home'], true) ? 'cloud' : 'store';
         }
         // الخدمات: ما اختاره المالك، وإلا المقترح لفئته ومكان بيعه. والاشتراك بالخدمات شهري أو سنوي
         if (ServicePricing::activeKeys()) {

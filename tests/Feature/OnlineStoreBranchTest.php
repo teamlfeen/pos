@@ -49,7 +49,7 @@ class OnlineStoreBranchTest extends TestCase
 
         // نافذة المتجر: فرع جديد للمتجر، وموقع التجهيز من أي فرع. ونافذة الفرع: محل بأنواع مقره أو متجر إلكتروني
         $this->get(route('online-stores.index'))->assertOk()->assertSee('<option value="new">فرع جديد للمتجر</option>', false)->assertSee('data-store-branch-note', false);
-        $this->get(route('branches.index'))->assertOk()->assertSee('<optgroup label="بلا مقر"><option value="cloud">متجر إلكتروني</option></optgroup>', false);
+        $this->get(route('branches.index'))->assertOk()->assertSee('name="channels[]" value="store"', false)->assertSee('<option value="cloud" hidden>بلا مقر</option>', false);
 
         $data = $this->storeData($owner, ['stock_source' => 'branch']);
         $this->post(route('online-stores.store'), $data)->assertSessionHasNoErrors()->assertRedirect(route('online-stores.index'));

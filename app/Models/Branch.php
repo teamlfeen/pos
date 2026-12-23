@@ -6,6 +6,7 @@ use App\Casts\DateOnly;
 use App\Jobs\LocateBranch;
 use App\Jobs\RefreshLoyaltyCards;
 use App\Models\Concerns\HasPublicId;
+use App\Services\BranchChannels;
 use App\Services\MenuOrdering;
 use App\Support\Letterhead;
 use App\Support\MapLink;
@@ -32,6 +33,8 @@ class Branch extends Model
         static::replicating(fn (self $m) => [$m->menu_token, $m->menu_slug] = [null, null]); // النسخة تأخذ رمزًا جديدًا بلا امتداد
         // الإحداثيات من رابط الخريطة عند تغييره أو تغيّر العنوان (TAS-2777)، والرابط المختصر أو العنوان وحده في الطابور
         static::saving(function (self $b) {
+            // قنوات الفرع (TAS-3866) تطابق نوع مقره: بلا مقر لا يكون «محلًا»
+            BranchChannels::sync($b);
             // الفرع السحابي (TAS-2866) بلا عنوان ولا موقع: فواتيره بعنوان المنشأة، ولا يظهر للعملاء موقعًا
             if ($b->isCloud()) {
                 $b->address = null;
@@ -91,7 +94,7 @@ class Branch extends Model
 
     protected function casts(): array
     {
-        return ['address' => 'array', 'contact_info' => 'array', 'menu_ordering' => 'array', 'pos_services' => 'array', 'pos_seating' => 'array', 'pos_customer_off' => 'array', 'menu_layout' => 'array', 'menu_design' => 'array', 'customer_screen' => 'array', 'brand' => 'array', 'is_active' => 'boolean', 'lat' => 'float', 'lng' => 'float', 'owned_since' => DateOnly::class, 'property_value' => 'decimal:2'];
+        return ['address' => 'array', 'contact_info' => 'array', 'menu_ordering' => 'array', 'channels' => 'array', 'pos_services' => 'array', 'pos_seating' => 'array', 'pos_customer_off' => 'array', 'menu_layout' => 'array', 'menu_design' => 'array', 'customer_screen' => 'array', 'brand' => 'array', 'is_active' => 'boolean', 'lat' => 'float', 'lng' => 'float', 'owned_since' => DateOnly::class, 'property_value' => 'decimal:2'];
     }
 
     /**
@@ -117,6 +120,17 @@ class Branch extends Model
     public function kindLabel(): string
     {
         return __(self::KINDS[$this->kind()]);
+    }
+
+    /** قنوات بيع الفرع (TAS-3866): shop وstore وmenu، وللفرع غير المحفوظ قنواته الأولى من نوع مقره */
+    public function salesChannels(): array
+    {
+        return BranchChannels::clean((array) ($this->channels ?? BranchChannels::initial($this)));
+    }
+
+    public function hasChannel(string $channel): bool
+    {
+        return in_array($channel, $this->salesChannels(), true);
     }
 
     /** نشاط الفرع الفعلي: نشاطه، وإلا أنشطة المنشأة كلها (للأنواع المناسبة، ActivityCatalog::SITE_FOR) */
@@ -242,7 +256,7 @@ class Branch extends Model
         $a = $withSellerAddress ? $this->sellerAddress() : (array) ($this->address ?? []);
         $p = (array) (($this->menu_ordering ?? [])['point'] ?? []);
 
-        return $this->only(['activity_id', 'code', 'name', 'phone', 'whatsapp', 'is_active', 'map_url', 'ownership', 'property_value', 'deed_number']) + ['club_gender' => $this->club_gender ?? '', 'club_tier' => $this->club_tier ?? '', 'site_type' => $this->site_type ?? 'store', 'owned_since' => $this->owned_since?->toDateString(), 'lat' => $this->lat ?? '', 'lng' => $this->lng ?? ''] // الخريطة تفتح على موقع الفرع (TAS-3390)
+        return $this->only(['activity_id', 'code', 'name', 'phone', 'whatsapp', 'is_active', 'map_url', 'ownership', 'property_value', 'deed_number']) + ['club_gender' => $this->club_gender ?? '', 'club_tier' => $this->club_tier ?? '', 'site_type' => $this->site_type ?? 'store', 'channels' => $this->salesChannels(), 'owned_since' => $this->owned_since?->toDateString(), 'lat' => $this->lat ?? '', 'lng' => $this->lng ?? ''] // الخريطة تفتح على موقع الفرع (TAS-3390)
             + collect(self::ADDRESS_KEYS)->mapWithKeys(fn ($k) => ['address['.$k.']' => $a[$k] ?? ''])->all()
             + collect(Letterhead::BRANCH_KEYS)->mapWithKeys(fn ($m, $k) => ['contact_info['.$k.']' => ($this->contact_info ?? [])[$k] ?? ''])->all()
             + collect(['on', 'name', 'address', 'note', 'lat', 'lng'])->mapWithKeys(fn ($k) => ['point['.$k.']' => $k === 'on' ? (int) (bool) ($p[$k] ?? false) : ($p[$k] ?? '')])->all()

@@ -561,6 +561,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/store-settings', [Admin\StoreSettingsController::class, 'edit'])->name('store-settings.edit');
         Route::put('/store-settings', [Admin\StoreSettingsController::class, 'update'])->name('store-settings.update');
         Route::put('/store-settings/activity-access', [Admin\StoreSettingsController::class, 'activityAccess'])->name('store-settings.activity-access');
+        Route::put('/store-settings/branch-channels', [Admin\StoreSettingsController::class, 'branchChannels'])->name('store-settings.branch-channels');
         // نفاذ والتحقق من الآيبان في «التكاملات» (TAS-3050)
         Route::get('/nafath', [Admin\NafathSettingsController::class, 'edit'])->name('nafath.edit');
         Route::put('/nafath', [Admin\NafathSettingsController::class, 'update'])->name('nafath.update');

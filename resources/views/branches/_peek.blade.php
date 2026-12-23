@@ -41,8 +41,10 @@
             {!! $cell(__('الهاتف'), $branch->phone ? '<span dir="ltr">'.e($branch->phone).'</span>' : '<span class="font-normal text-slate-400">—</span>') !!}
             {!! $cell(__('فئة النشاط'), e($act?->categoryLabel() ?? '—')) !!}
             {!! $cell(__('النشاط'), $act ? e($act->name) : '<span class="font-normal text-slate-400">'.e(__('بدون نشاط')).'</span>') !!}
+            {{-- قنوات البيع (TAS-3866) --}}
+            {!! $cell(__('قنوات البيع'), e(implode('، ', \App\Services\BranchChannels::labels($branch))), true) !!}
             {!! $cell(__('العنوان الوطني'), ($address !== '' ? e($address) : '<span class="font-normal text-slate-400">'.e(__('لم يُكتب بعد')).'</span>')
-                .($ownAddress ? '' : '<span class="ms-1 text-xs font-normal text-slate-500">('.e($branch->isCloud() ? __('فرع سحابي: عنوان المنشأة') : __('عنوان المنشأة')).')</span>')
+                .($ownAddress ? '' : '<span class="ms-1 text-xs font-normal text-slate-500">('.e($branch->isCloud() ? __('فرع بلا محل: عنوان المنشأة') : __('عنوان المنشأة')).')</span>')
                 .(filled($branch->address['note'] ?? null) ? '<span class="mt-0.5 block text-xs font-normal text-slate-500">'.e($branch->address['note']).'</span>' : ''), true) !!}
         </dl>
     </section>

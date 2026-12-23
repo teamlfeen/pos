@@ -566,7 +566,7 @@ class OnlineOrderController extends Controller
         // المتجر الإلكتروني فرع مستقل في المنشأة (TAS-3866): فرع جديد باسمه، أو فرع «متجر إلكتروني» لا متجر عليه.
         // المتجر القائم يبقى على فرعه، ولو كان محلًا
         if ($data['branch_id'] !== 'new' && (int) $data['branch_id'] !== (int) $store?->branch_id && ! StoreBranch::isFree(Branch::findOrFail($data['branch_id']), $store)) {
-            return back()->withErrors(['branch_id' => __('كل متجر إلكتروني فرع مستقل: اختر «فرع جديد للمتجر» أو فرعًا من نوع «متجر إلكتروني» لا متجر عليه.')])->withInput();
+            return back()->withErrors(['branch_id' => __('كل متجر إلكتروني فرع: اختر «فرع جديد للمتجر»، أو فرعًا فيه قناة «متجر إلكتروني» لا متجر عليه.')])->withInput();
         }
         DB::transaction(function () use (&$store, &$data, $est) {
             $data['branch_id'] === 'new' && $data['branch_id'] = StoreBranch::create($est, $data['name'])->id;

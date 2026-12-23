@@ -18,6 +18,7 @@ use App\Platform\ActivityAccess;
 use App\Platform\PlanLimits;
 use App\Platform\PosControls;
 use App\Services\BelowCost;
+use App\Services\BranchChannels;
 use App\Services\LegalVerification;
 use App\Services\MenuOrdering;
 use App\Services\PaymentMethods;
@@ -491,6 +492,9 @@ class ManageController extends Controller
                 'contact_info.email' => ['nullable', 'email', 'max:120'],
                 'contact_info.website' => ['nullable', 'string', 'max:120', 'regex:/^(https?:\/\/)?[^\s\/]+\.[^\s]+$/i'],
                 'contact_info.cr_number' => ['nullable', 'digits_between:7,10'],
+                // قنوات البيع (TAS-3866): محل فعلي، ومتجر إلكتروني، ومنيو إلكتروني
+                'channels' => ['sometimes', 'array'],
+                'channels.*' => [Rule::in(array_keys(BranchChannels::CHANNELS))],
                 'site_type' => ['sometimes', 'required', Rule::in(array_keys(Branch::SITE_TYPES)), $this->fitsActivity($request, $estId, $model, (int) $request->input('activity_id', $model?->activity_id))], // محل أو سحابي (TAS-2866)
                 // العنوان الوطني للفرع (اختياري): يظهر في فواتيره ويُرسل للهيئة بدل عنوان المنشأة
                 'address.street' => ['nullable', 'string', 'max:150'],
@@ -616,6 +620,12 @@ class ManageController extends Controller
             unset($data['pos_mode']); // شاشة البيع مثبّتة من المنصة (TAS-3020)
         }
         if ($type === 'branch') {
+            // القنوات من النافذة (وبلا خانة مؤشَّرة تُرسل channels_sent وحدها)، ونوع المقر يتبعها: بلا محل = cloud
+            if ($request->boolean('channels_sent') || array_key_exists('channels', $data)) {
+                $data['channels'] = BranchChannels::clean((array) ($data['channels'] ?? []));
+                BranchChannels::assertValid($request->user()->establishment, $data['channels'], $model);
+                $data['site_type'] = BranchChannels::siteType($data['channels'], $data['site_type'] ?? $model?->site_type);
+            }
             $address = array_filter($data['address'] ?? [], fn ($v) => filled($v));
             if (! empty($address['short_address'])) {
                 $address['short_address'] = strtoupper($address['short_address']);

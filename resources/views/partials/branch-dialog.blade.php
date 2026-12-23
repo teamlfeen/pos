@@ -1,11 +1,22 @@
 {{-- نافذة الفرع (يحتاج \$est): openForm('dlg-branch', \$branch->formValues(), route('manage.update', ['branch', \$branch->id])) --}}
 <x-form-dialog id="dlg-branch" :label="__('فرع')" :action="route('manage.store', 'branch')" wide :tabs="true" multipart>
     <div class="fd-sec">{{ __('البيانات') }}</div>
-    <div><label class="label">{{ __('النشاط') }}</label><select name="activity_id" class="input" data-on-open onchange="const s = (this.selectedOptions[0]?.dataset.sites || '').split(','), t = this.form.elements.site_type; [...t.options].forEach((o) => { o.hidden = o.disabled = !s.includes(o.value) && o.value !== t.value; });">@foreach ($est->activities->where('is_active', true)->groupBy('mode') as $mode => $acts)<optgroup label="{{ __(\App\Models\Activity::MODES[$mode] ?? $mode) }}">@foreach ($acts as $a)<option value="{{ $a->id }}" data-sites="{{ implode(',', array_unique([...\App\Support\ActivityCatalog::siteTypes(\App\Models\Branch::SITE_TYPES, [$a->kind]), ...(\App\Support\Addons::chosen($est, 'workshop') ? ['service_center'] : [])])) }}">{{ $a->name }}</option>@endforeach</optgroup>@endforeach</select></div>
+    <div><label class="label">{{ __('النشاط') }}</label><select name="activity_id" class="input" data-on-open onchange="const s = (this.selectedOptions[0]?.dataset.sites || '').split(','), t = this.form.elements.site_type; [...t.options].forEach((o) => { o.hidden = o.disabled = (o.value === 'cloud' || !s.includes(o.value)) && o.value !== t.value; });">@foreach ($est->activities->where('is_active', true)->groupBy('mode') as $mode => $acts)<optgroup label="{{ __(\App\Models\Activity::MODES[$mode] ?? $mode) }}">@foreach ($acts as $a)<option value="{{ $a->id }}" data-sites="{{ implode(',', array_unique([...\App\Support\ActivityCatalog::siteTypes(\App\Models\Branch::SITE_TYPES, [$a->kind]), ...(\App\Support\Addons::chosen($est, 'workshop') ? ['service_center'] : [])])) }}">{{ $a->name }}</option>@endforeach</optgroup>@endforeach</select></div>
     <div><label class="label">{{ __('رمز الفرع') }}</label><input name="code" class="input" required dir="ltr" placeholder="DMM"></div>
     <div class="sm:col-span-2"><label class="label">{{ __('الاسم') }}</label><input name="name" class="input" required></div>
-    {{-- نوع الفرع (TAS-3866): محل بنوع مقره، أو متجر إلكتروني بلا مقر. وكل فرع يُحسب في الاشتراك --}}
-    <div class="sm:col-span-2"><label class="label">{{ __('نوع الفرع') }}</label><select name="site_type" class="input" required><optgroup label="{{ __('محل') }}">@foreach (\Illuminate\Support\Arr::except(\App\Models\Branch::SITE_TYPES, 'cloud') as $k => $label)<option value="{{ $k }}">{{ __($label) }}</option>@endforeach</optgroup><optgroup label="{{ __('بلا مقر') }}"><option value="cloud">{{ __('متجر إلكتروني') }}</option></optgroup></select><p class="mt-1 text-xs text-slate-500">{{ __('المحل فرع له مقر يزوره العملاء، واختر نوع مقره: محل أو معرض أو مستودع أو غيرها. والمتجر الإلكتروني فرع بلا مقر يبيع عبر الإنترنت، مثل المتجر أو المطعم السحابي: فواتيره بعنوان المنشأة، ولا يظهر في «مواقع الفروع». وإن كان للزبائن مكان يستلمون منه فحدده في تبويب «نقطة الاستلام». وكل فرع، محلًا كان أو متجرًا إلكترونيًا، يُحسب في اشتراكك.') }}</p></div>
+    {{-- قنوات الفرع (TAS-3866): محل فعلي، ومتجر إلكتروني، ومنيو إلكتروني، قناة أو أكثر (أو قناة واحدة إن قصرتها المنصة).
+         بلا «محل» يكون الفرع بلا مقر (site_type = cloud)، ومعه نوع المقر. والخادم يتحقق (BranchChannels::assertValid) --}}
+    @php $chSingle = \App\Services\BranchChannels::single($est); $chLock = \App\Platform\PosControls::lock($est, 'branch_channels'); @endphp
+    <fieldset class="sm:col-span-2" data-br-channels data-single="{{ $chSingle ? 1 : 0 }}"><legend class="label">{{ __('قنوات البيع') }}</legend>
+        <input type="hidden" name="channels_sent" value="1">
+        <div class="grid gap-2 sm:grid-cols-3">
+            @foreach (\App\Services\BranchChannels::CHANNELS as $k => $label)
+                <label class="fd-check"><input type="checkbox" name="channels[]" value="{{ $k }}" @checked($k === 'shop' || (! $chSingle && $k === 'menu'))><span><span class="block font-medium">{{ __($label) }}</span><span class="text-xs text-slate-500">{{ __(\App\Services\BranchChannels::HINTS[$k]) }}</span></span></label>
+            @endforeach
+        </div>
+        <p class="mt-1 text-xs text-slate-500">{{ $chSingle ? __('المنصة تسمح بقناة واحدة لكل فرع، فللقناة الأخرى أضف فرعًا مستقلًا. وكل فرع يُحسب في اشتراكك.') : __('اختر قناة أو أكثر للفرع نفسه. والأسرة المنتجة التي تبيع من البيت تختار «منيو إلكتروني» وحده بلا محل. وكل فرع يُحسب في اشتراكك أيًّا كانت قنواته.') }}@if ($chLock && filled($chLock['reason'] ?? null)) <span data-channels-lock>{{ __('سبب المنصة: :reason', ['reason' => $chLock['reason']]) }}</span>@endif</p>
+    </fieldset>
+    <div class="sm:col-span-2" data-br-site><label class="label" for="br-site">{{ __('نوع المقر') }}</label><select id="br-site" name="site_type" class="input" required>@foreach (\Illuminate\Support\Arr::except(\App\Models\Branch::SITE_TYPES, 'cloud') as $k => $label)<option value="{{ $k }}">{{ __($label) }}</option>@endforeach<option value="cloud" hidden>{{ __('بلا مقر') }}</option></select><p class="mt-1 text-xs text-slate-500">{{ __('الفرع بلا محل فواتيره بعنوان المنشأة، ولا يظهر في «مواقع الفروع». وإن كان للزبائن مكان يستلمون منه فحدده في تبويب «نقطة الاستلام».') }}</p></div>
     <div><label class="label">{{ __('الجوال') }}</label><input name="phone" class="input" dir="ltr" inputmode="tel" placeholder="05XXXXXXXX"></div>
     <div><label class="label">{{ __('واتساب') }}</label><input name="whatsapp" class="input" dir="ltr" inputmode="tel" maxlength="20" placeholder="05XXXXXXXX"><p class="mt-1 text-xs text-slate-500">{{ __('يظهر للعملاء زر «واتساب» برسالة جاهزة في صفحة مواقع الفروع بالمتجر.') }}</p></div>
     <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('مفعّل') }}</label>
@@ -83,6 +94,17 @@
         // معاينة الشعار الحالي (القيمة من formValues في حقل مخفي معطّل لا يُرسل)
         const syncLogo = () => { const url = dlg.querySelector('[data-pt-logo-url]').value, img = dlg.querySelector('[data-pt-logo-img]'), rm = dlg.querySelector('[data-pt-logo-rm]');
             img.hidden = !url; url ? img.src = url : img.removeAttribute('src'); rm.classList.toggle('hidden', !url); rm.classList.toggle('flex', !!url); };
-        new MutationObserver(() => dlg.open && setTimeout(() => { sync(); syncPt(); syncLogo(); })).observe(dlg, { attributes: true, attributeFilter: ['open'] });
+        // القنوات: «محل» يُظهر نوع المقر، وبدونه الفرع بلا مقر (cloud). وقناة واحدة إن قصرتها المنصة
+        const chs = [...dlg.querySelectorAll('[name="channels[]"]')], site = document.getElementById('br-site'), single = dlg.querySelector('[data-br-channels]').dataset.single === '1';
+        const syncCh = (e) => {
+            if (single && e?.target.checked) chs.forEach((c) => { if (c !== e.target) c.checked = false; });
+            const shop = chs.find((c) => c.value === 'shop').checked;
+            dlg.querySelector('[data-br-site]').hidden = !shop;
+            if (!shop) site.value = 'cloud'; else if (site.value === 'cloud') site.value = 'store';
+            [...site.options].forEach((o) => { if (o.value === 'cloud') o.hidden = true; o.disabled = o.value === 'cloud' ? shop : o.disabled; });
+            chs[0].setCustomValidity(chs.some((c) => c.checked) ? '' : @js(__('اختر قناة بيع واحدة على الأقل للفرع.')));
+        };
+        chs.forEach((c) => c.addEventListener('change', syncCh));
+        new MutationObserver(() => dlg.open && setTimeout(() => { sync(); syncPt(); syncLogo(); syncCh(); site.dispatchEvent(new Event('change', { bubbles: true })); })).observe(dlg, { attributes: true, attributeFilter: ['open'] });
     })();
 </script>

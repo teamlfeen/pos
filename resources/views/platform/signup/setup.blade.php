@@ -2,7 +2,7 @@
     $ai = $req->setup_method === 'ai';
     $mode = old('business_mode', $suggestion['mode'] ?? $req->business_mode);
     $kind = old('business_kind', $suggestion['kind'] ?? null);
-    $sells = old('sells_at', ($suggestion['site'] ?? null) === 'cloud' ? 'online' : 'shop');
+    $sells = old('sells_at', $suggestion['sells'] ?? (($suggestion['site'] ?? null) === 'cloud' ? 'online' : 'shop'));
 @endphp
 <x-signup-shell step="setup" :req="$req" :heading="__('إعداد المتجر')" :subheading="$ai ? __('صف نشاطك ونقترح الإعداد المناسب، ثم راجعه وأكمل.') : __('اختر نوع نشاطك وطريقة عملك، ثم أكمل لتجهيز متجرك.')">
     <form method="POST" action="{{ route('signup.complete') }}" class="grid gap-x-4 gap-y-6 sm:grid-cols-2" novalidate data-signup-setup>
@@ -48,11 +48,13 @@
         {{-- «أين تبيع؟» (TAS-3498): يحدد نوع الفرع ويقترح الخدمات --}}
         <fieldset class="sm:col-span-2" data-sells-at>
             <legend class="label">{{ __('أين تبيع؟') }}</legend>
-            <div class="grid gap-2 sm:grid-cols-3">
+            <div class="grid gap-2 sm:grid-cols-2">
                 @foreach ([
                     'shop' => ['في محل', 'محل أو معرض أو مطعم يزوره العملاء.', 'M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6'],
                     'online' => ['عبر الإنترنت', 'بلا محل: متجر إلكتروني، أو مطعم سحابي للتوصيل.', 'M7 18a4 4 0 01-.5-7.97A6 6 0 0118 9a4.5 4.5 0 01-1 9H7z'],
                     'both' => ['الاثنان', 'محل، وتبيع عبر الإنترنت أيضًا.', 'M3 21h18M5 21V10l5-4 5 4v11M15 13h6v8M9 21v-4h2v4'],
+                    // الأسرة المنتجة (TAS-3866): بلا محل، بمنيو إلكتروني برابط ورمز QR
+                    'home' => ['من البيت', 'أسرة منتجة أو مشروع منزلي: منيو إلكتروني يطلب منه زبائنك، بالتوصيل أو الاستلام من البيت.', 'M3 11l9-7 9 7M5 10v10h14V10M10 20v-5h4v5'],
                 ] as $value => [$name, $desc, $icon])
                     <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:ring-white">
                         <input type="radio" name="sells_at" value="{{ $value }}" class="mt-1" @checked($sells === $value)>
@@ -233,7 +235,7 @@
                     if (!res.ok) throw new Error();
                     const s = await res.json();
                     pick(s.mode, s.kind);
-                    const site = form.querySelector(`[name="sells_at"][value="${s.site === 'cloud' ? 'online' : 'shop'}"]`); if (site) { site.checked = true; site.dispatchEvent(new Event('change', { bubbles: true })); }
+                    const site = form.querySelector(`[name="sells_at"][value="${s.sells || (s.site === 'cloud' ? 'online' : 'shop')}"]`); if (site) { site.checked = true; site.dispatchEvent(new Event('change', { bubbles: true })); }
                     out.innerHTML = s.html; status.textContent = '';
                 } catch { status.textContent = t.fail; }
                 btn.disabled = false;

@@ -16,10 +16,10 @@ use App\Platform\PlanLimits;
  */
 class StoreBranch
 {
-    /** هل الفرع «متجر إلكتروني» لا متجر عليه (غير المتجر المستثنى) */
+    /** هل الفرع فيه قناة «متجر إلكتروني» (BranchChannels) ولا متجر عليه (غير المتجر المستثنى) */
     public static function isFree(Branch $branch, ?OnlineStore $except = null): bool
     {
-        return $branch->isCloud() && ! OnlineStore::query()->shops()->where('branch_id', $branch->id)
+        return $branch->hasChannel('store') && ! OnlineStore::query()->shops()->where('branch_id', $branch->id)
             ->when($except, fn ($q) => $q->whereKeyNot($except->id))->exists();
     }
 
@@ -30,7 +30,7 @@ class StoreBranch
         $main = Branch::where('establishment_id', $est->id)->orderBy('id')->first();
         $branch = Branch::create([
             'establishment_id' => $est->id, 'activity_id' => $main?->activity_id, 'code' => self::code($est->id),
-            'name' => mb_substr($name, 0, 120), 'site_type' => 'cloud', 'is_active' => true,
+            'name' => mb_substr($name, 0, 120), 'site_type' => 'cloud', 'channels' => ['store'], 'is_active' => true,
         ]);
         $owners = User::where('establishment_id', $est->id)->where('role', 'owner')->pluck('id');
         $branch->users()->attach($owners->mapWithKeys(fn ($id) => [$id => ['role' => 'owner']])->all());

@@ -43,6 +43,16 @@ class OnlineStore extends Model
     {
         // متجر جديد لمنشأة موثّقة يبدأ بالدفع بمدى والبطاقات وApple Pay مفعّلًا (TAS-3772)
         static::created(fn (self $store) => StoreApproval::autoEnableStore($store));
+        // المتجر على فرع يجعل «المتجر الإلكتروني» من قنوات الفرع (TAS-3866)، أيًّا كان من أنشأه أو نقله
+        static::saved(function (self $store) {
+            if ($store->payment_only || $store->gym_portal || ! ($store->wasRecentlyCreated || $store->wasChanged(['branch_id', 'payment_only']))) {
+                return;
+            }
+            $branch = $store->branch;
+            if ($branch && ! $branch->hasChannel('store')) {
+                $branch->update(['channels' => [...$branch->salesChannels(), 'store']]);
+            }
+        });
         // تعديل التصميم الحي من أي مكان يُنسخ إلى الثيم المنشور (TAS-3757)، فلا يضيع بالنشر القادم من المحرر
         static::updated(function (self $store) {
             if ($store->wasChanged('design')) {

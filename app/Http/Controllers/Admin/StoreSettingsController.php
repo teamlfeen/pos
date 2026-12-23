@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\OnlineStore;
 use App\Models\PlatformSetting;
 use App\Platform\ActivityAccess;
+use App\Services\BranchChannels;
 use App\Support\ActivityCatalog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -21,6 +22,7 @@ class StoreSettingsController extends Controller
             'lock' => OnlineStore::reserveLock(),
             'counts' => OnlineStore::query()->selectRaw('reserve_on, COUNT(*) c')->groupBy('reserve_on')->pluck('c', 'reserve_on'),
             'access' => ActivityAccess::defaults(),
+            'channelsMode' => BranchChannels::platformMode(),
         ]);
     }
 
@@ -45,5 +47,18 @@ class StoreSettingsController extends Controller
 
         return redirect()->to(route('admin.store-settings.edit').'#activity-access')->with('status', $data['locked']
             ? __('المنشآت الجديدة تبدأ مقفلة على فئة نشاطها المختار والفئات المحددة، حتى تضبطها المنصة بعد التوثيق.') : __('المنشآت الجديدة تبدأ بكل فئات النشاط مفتوحة.'));
+    }
+
+    /**
+     * قنوات الفرع لكل المنشآت (TAS-3866): يجمع الفرع المحل والمتجر والمنيو، أو قناة واحدة لكل فرع.
+     * يسري على ما يُضاف أو يُعدَّل من قنوات بعده، والمنشأة المثبّت لها غيره من ضوابطها تبقى عليه.
+     */
+    public function branchChannels(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['mode' => ['required', Rule::in(array_keys(BranchChannels::MODES))]]);
+        BranchChannels::savePlatformMode($data['mode']);
+
+        return redirect()->to(route('admin.store-settings.edit').'#branch-channels')->with('status', $data['mode'] === 'single'
+            ? __('كل فرع جديد أو معدَّل بقناة بيع واحدة، والقناة الأخرى فرع مستقل.') : __('يجمع الفرع أكثر من قناة بيع: محل ومتجر إلكتروني ومنيو إلكتروني.'));
     }
 }

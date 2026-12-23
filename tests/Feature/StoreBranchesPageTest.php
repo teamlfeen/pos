@@ -40,7 +40,7 @@ class StoreBranchesPageTest extends TestCase
     public function test_branch_dialog_saves_whatsapp_and_rejects_bad_numbers(): void
     {
         $this->actingAs($this->owner)->get(route('branches.index'))->assertOk()->assertSee('name="whatsapp"', false);
-        $base = $this->branch->formValues();
+        $base = $this->branch->fresh()->formValues(); // المتجر أضاف قناته إلى الفرع (TAS-3866)
         $this->put(route('manage.update', ['branch', $this->branch->id]), ['whatsapp' => '0551234567'] + $base)->assertSessionHasNoErrors();
         $this->assertSame('0551234567', $this->branch->fresh()->whatsapp);
         $this->assertSame('0551234567', $this->branch->fresh()->formValues()['whatsapp']);

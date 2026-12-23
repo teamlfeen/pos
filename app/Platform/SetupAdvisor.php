@@ -173,6 +173,8 @@ class SetupAdvisor
             'kind' => $kind,
             'kinds' => array_map(fn ($k) => ['kind' => $k, 'mode' => ActivityCatalog::modeOf($k), 'label' => __(Activity::kindLabel($k))], array_keys($kinds)),
             'site' => $cloud ? 'cloud' : 'store',
+            // «أين تبيع؟» (TAS-3866): المشروع المنزلي «من البيت» بمنيو إلكتروني، وغيره بلا محل «عبر الإنترنت»
+            'sells' => isset($traits['home']) ? 'home' : ($cloud ? 'online' : 'shop'),
             'matched' => $top !== null,
             'traits' => $traits,
             'categories' => array_values($categories),

@@ -9,6 +9,7 @@ use App\Models\Invoice;
 use App\Models\OnlineStore;
 use App\Models\PlatformAdmin;
 use App\Models\PlatformControlChange;
+use App\Services\BranchChannels;
 use App\Services\PosPayLinks;
 use App\Services\Rentals;
 use App\Services\StorePayments;
@@ -42,6 +43,8 @@ class PosControls
         'card_methods' => ['label' => 'عرض البطاقات (مدى، فيزا، ماستركارد، Apple Pay)', 'type' => 'choice', 'options' => PosPayLinks::CARD_MODES, 'scope' => 'pos'],
         // حجز الكمية لمتجر هذه المنشأة وحده (TAS-2879)، ويتقدم على التثبيت العام في «إعدادات المتاجر»
         'online_reserve' => ['label' => 'حجز كمية طلبات المتجر الإلكتروني', 'type' => 'choice', 'options' => OnlineStore::RESERVE_ON, 'scope' => 'online'],
+        // قنوات الفرع (TAS-3866): يجمع الفرع المحل والمتجر والمنيو، أو قناة واحدة لكل فرع. يخص كل منشأة (scope branch)
+        'branch_channels' => ['label' => 'قنوات البيع في الفرع', 'type' => 'choice', 'options' => BranchChannels::MODES, 'scope' => 'branch'],
     ];
 
     public const BOOL_OPTIONS = ['1' => 'مسموح', '0' => 'ممنوع'];
@@ -85,7 +88,7 @@ class PosControls
         $scopes = self::scopes($est);
         $locked = self::locks($est);
 
-        return array_filter(self::CONTROLS, fn ($c, $k) => in_array($c['scope'], $scopes, true) || isset($locked[$k]), ARRAY_FILTER_USE_BOTH);
+        return array_filter(self::CONTROLS, fn ($c, $k) => in_array($c['scope'], [...$scopes, 'branch'], true) || isset($locked[$k]), ARRAY_FILTER_USE_BOTH);
     }
 
     /** عنوان القسم من قنوات الضوابط المعروضة */
@@ -177,6 +180,7 @@ class PosControls
             'online_reserve' => ($g = OnlineStore::reserveLock()) ? __('مثبّت لكل المتاجر: :v', ['v' => self::valueLabel($key, $g)])
                 : (($s = OnlineStore::where('establishment_id', $est->id)->first()) ? self::valueLabel($key, $s->reserveOn()) : __('لا متجر إلكتروني')),
             'card_methods' => __('حسب إعداد المنصة العام: :v', ['v' => self::valueLabel($key, StorePayments::platform()['card_mode'] ?? 'all')]),
+            'branch_channels' => __('حسب إعداد المنصة العام: :v', ['v' => self::valueLabel($key, BranchChannels::platformMode())]),
             default => '—',
         };
     }

@@ -51,12 +51,15 @@
                     <div class="min-w-0 flex-1">
                         <div class="font-semibold">{{ __('اجعل نشاط الفرع «مطاعم»') }}</div>
                         <p class="text-sm text-slate-500">{{ __('من صفحة الفروع، اختر للفرع نشاطًا من فئة المطاعم والمقاهي.') }}</p>
+                        {{-- قناة المنيو مطفأة على الفرع (TAS-3866) --}}
+                        @if ($noMenu->isNotEmpty())<p class="mt-1 text-sm text-slate-500" data-no-menu-channel>{{ __('وفعّل قناة «منيو إلكتروني» في نافذة الفرع: :names.', ['names' => $noMenu->implode('، ')]) }}</p>@endif
                     </div>
                     @unless ($branch)<a href="{{ route('branches.index') }}" class="btn btn-ghost shrink-0">{{ __('الفروع') }}</a>@endunless
                 </li>
             </ol>
         </section>
     @else
+        @if ($noMenu->isNotEmpty())<p class="mb-3 text-sm text-slate-500" data-no-menu-channel>{{ __('فروع بلا قناة «منيو إلكتروني» فلا منيو لها: :names. فعّلها من نافذة الفرع.', ['names' => $noMenu->implode('، ')]) }}</p>@endif
         @php $on = collect($settings)->filter(fn ($m) => $m['on'])->keys(); @endphp
         <div class="grid gap-6 xl:grid-cols-[1fr_22rem]">
             <form method="POST" action="{{ route('menu-settings.update', $branch) }}" class="min-w-0 space-y-4" id="menuForm" enctype="multipart/form-data">

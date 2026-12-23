@@ -14,6 +14,7 @@ use App\Models\Plan;
 use App\Models\SignupRequest;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Services\BranchChannels;
 use App\Services\Outbox;
 use App\Support\Brand;
 use App\Support\Sms;
@@ -250,6 +251,24 @@ class Signup
         return $req;
     }
 
+    /**
+     * قنوات الفرع الأول (TAS-3866): المحل لمن يبيع في محل، والمتجر والمنيو بخدمتيهما (والمنيو دائمًا لمن يبيع من البيت).
+     * وقناة واحدة إن قصرتها المنصة، والقنوات الأخرى فروع يضيفها لاحقًا.
+     */
+    public static function channels(array $setup, Establishment $est): array
+    {
+        $sells = $setup['sells_at'] ?? (($setup['site_type'] ?? 'store') === 'cloud' ? 'online' : 'shop');
+        $services = (array) ($setup['services'] ?? []);
+        $channels = BranchChannels::clean(array_keys(array_filter([
+            'shop' => in_array($sells, ['shop', 'both'], true),
+            'store' => $sells !== 'home' && in_array('store', $services, true) && $sells !== 'shop',
+            'menu' => $sells === 'home' || in_array('menu', $services, true),
+        ])));
+        $channels = $channels ?: [$sells === 'shop' || $sells === 'both' ? 'shop' : ($sells === 'home' ? 'menu' : 'store')];
+
+        return BranchChannels::single($est) ? [$channels[0]] : $channels;
+    }
+
     /** الإعداد بالذكاء الاصطناعي: خطة الإعداد من وصف المالك (SetupAdvisor) */
     public static function suggest(string $text): array
     {
@@ -277,6 +296,8 @@ class Signup
                 Subscription::query()->where('establishment_id', $owner->establishment_id)->update(['services' => json_encode(array_values($setup['services']))]);
                 ServicePricing::enableAddons($owner->establishment->refresh(), $setup['services']);
             }
+            // قنوات الفرع الأول (TAS-3866) من مكان البيع والخدمات: من البيت = منيو إلكتروني بلا محل (الأسرة المنتجة)
+            Branch::query()->where('establishment_id', $owner->establishment_id)->update(['channels' => json_encode(self::channels($setup, $owner->establishment))]);
             if (($setup['site_type'] ?? 'store') === 'cloud') {
                 Branch::query()->where('establishment_id', $owner->establishment_id)->update(['site_type' => 'cloud']);
                 // المطبخ السحابي بلا صالة: لا طاولات ولا طوابق (TAS-3616)

@@ -7,8 +7,9 @@
     $sellLocs = $branches->flatMap(fn ($b) => $b->locations->where('type', '!=', 'service_center')->pluck('id'))->map(fn ($id) => (int) $id)->values()->all();
     // كل متجر إلكتروني فرع مستقل (TAS-3866): فروع «متجر إلكتروني» وفروع المتاجر القائمة، والمتجر الجديد على فرع إلكتروني لا متجر عليه أو فرع جديد
     $storeBranchIds = $stores->pluck('branch_id')->map(fn ($id) => (int) $id)->all();
-    $storeBranches = $branches->filter(fn ($b) => $b->isCloud() || in_array($b->id, $storeBranchIds, true));
-    $newStoreBranch = $storeBranches->first(fn ($b) => $b->isCloud() && ! in_array($b->id, $storeBranchIds, true))?->id ?? 'new';
+    // وفروع قناة «متجر إلكتروني» (BranchChannels، محلًا كانت أو بلا مقر)
+    $storeBranches = $branches->filter(fn ($b) => $b->hasChannel('store') || in_array($b->id, $storeBranchIds, true));
+    $newStoreBranch = $storeBranches->first(fn ($b) => $b->hasChannel('store') && ! in_array($b->id, $storeBranchIds, true))?->id ?? 'new';
     $branchCharge = \App\Platform\ExtraCharges::preview(auth()->user()->establishment_id, 'branches');
 @endphp
 <x-layouts.app :title="__('المتجر الإلكتروني')" :subtitle="__('متجر عام لكل فرع: يطلب العميل من جواله استلامًا أو توصيلًا، ويحجز الطلب الكمية من الموقع الذي تختاره، ثم يتحول إلى فاتورة عند التسليم.')">
