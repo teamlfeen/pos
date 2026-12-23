@@ -471,7 +471,7 @@ class PlatformTest extends TestCase
             ->assertSessionHasNoErrors();
         $sub = $est->subscription->fresh();
         $this->assertTrue($sub->ends_at->isSameDay(now()->addDays(3)->addMonthsNoOverflow(24))); // تبدأ بعد التجربة المجانية (TAS-3386)
-        $this->get('/admin')->assertOk()->assertSee('في مهلة السداد'); // الإيراد الشهري يحسب السنتين بـ 90 للشهر والسنة بـ 125
+        $this->get('/admin')->assertOk()->assertSee('الإيراد الشهري المتكرر'); // الإيراد الشهري يحسب السنتين بـ 90 للشهر والسنة بـ 125
         $this->assertEqualsWithDelta(90 + 125, Subscription::with('plan')->where('status', 'active')->whereNotNull('ends_at')->get()->sum(fn ($s) => $s->plan->perMonth($s->cycle)), 0.01);
 
         // المشرف يوقف مدة السنتين فلا تُعرض ولا تُقبل
