@@ -118,10 +118,10 @@ class AbsherVerificationTest extends TestCase
         config(['absher.max_attempts' => 3]);
         $this->sendCode()->assertOk();
         $otp = AbsherOtp::sole();
-        $wrong = $this->sentCode === '000000' ? '111111' : '000000';
-        $this->enter($otp, $wrong)->assertUnprocessable();
-        $this->enter($otp, $wrong)->assertUnprocessable();
-        $this->enter($otp, $wrong)->assertUnprocessable()->assertJsonValidationErrors(['code' => __('أُقفل التحقق لهذه الهوية بعد محاولات خاطئة. حاول بعد :min دقيقة.', ['min' => 15])]);
+        $wrong = array_values(array_diff(['000000', '111111', '222222', '333333'], [(string) $this->sentCode]));
+        $this->enter($otp, $wrong[0])->assertUnprocessable();
+        $this->enter($otp, $wrong[1])->assertUnprocessable();
+        $this->enter($otp, $wrong[2])->assertUnprocessable()->assertJsonValidationErrors(['code' => __('أُقفل التحقق لهذه الهوية بعد محاولات خاطئة. حاول بعد :min دقيقة.', ['min' => 15])]);
         $this->assertSame(['failed', 3], [$otp->fresh()->status, $otp->fresh()->attempts]);
         // الرمز الصحيح بعد القفل مرفوض، وطلب رمز جديد مرفوض حتى ينتهي القفل
         $this->enter($otp, (string) $this->sentCode)->assertUnprocessable();
@@ -132,6 +132,22 @@ class AbsherVerificationTest extends TestCase
         $this->travel(16)->minutes();
         $this->sendCode()->assertOk();
         $this->assertSame(2, AbsherOtp::count());
+    }
+
+    public function test_the_same_wrong_code_sent_twice_counts_as_one_attempt(): void
+    {
+        // الإرسال التلقائي عند الرقم السادس ثم زر «تحقق» يرسلان الرمز نفسه: محاولة واحدة لا اثنتان
+        $this->sendCode()->assertOk();
+        $otp = AbsherOtp::sole();
+        [$wrong, $other] = array_values(array_diff(['000000', '111111', '222222'], [(string) $this->sentCode]));
+        $left = fn (int $n) => ['code' => __('الرمز غير صحيح. المحاولات الباقية: :count.', ['count' => $n])];
+        $this->enter($otp, $wrong)->assertUnprocessable()->assertJsonValidationErrors($left(4));
+        $this->enter($otp, $wrong)->assertUnprocessable()->assertJsonValidationErrors($left(4));
+        $this->assertSame(1, $otp->fresh()->attempts);
+        // رمز خاطئ مختلف يُحسب، والصحيح بعده ما زال مقبولًا
+        $this->enter($otp, $other)->assertUnprocessable()->assertJsonValidationErrors($left(3));
+        $this->enter($otp, (string) $this->sentCode)->assertOk();
+        $this->assertSame([3, 'verified'], [$otp->fresh()->attempts, $otp->fresh()->status]);
     }
 
     public function test_resend_waits_and_grows_the_old_code_dies_and_expired_codes_are_refused(): void

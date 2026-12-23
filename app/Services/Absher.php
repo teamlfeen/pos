@@ -127,13 +127,21 @@ class Absher
             throw ValidationException::withMessages(['code' => __('انتهت صلاحية الرمز. اطلب رمزًا جديدًا.')]);
         }
         $max = max(1, (int) config('absher.max_attempts', 5));
+        // الرمز الخاطئ نفسه إذا أُعيد للرسالة نفسها (إرسال تلقائي ثم زر «تحقق»، أو ضغطتان) لا يُحسب محاولة جديدة،
+        // فتكراره لا يكشف شيئًا. والحجز ذري، فالطلبان المتزامنان بالرمز نفسه يُحسبان مرة واحدة
+        $hash = self::hash($otp, $code);
+        if (! hash_equals((string) $otp->code_hash, $hash)
+            && ! Cache::add('absher:tried:'.$otp->id.':'.$hash, 1, $otp->expires_at ?? now()->addMinutes(15))) {
+            $left = max(0, $max - (int) $otp->fresh()->attempts);
+            throw ValidationException::withMessages(['code' => __('الرمز غير صحيح. المحاولات الباقية: :count.', ['count' => $left])]);
+        }
         // المحاولة تُحجز قبل المقارنة، فلا تتجاوز المحاولات المتزامنة الحد
         $attempts = AbsherOtp::whereKey($otp->id)->where('status', 'sent')->where('attempts', '<', $max)->increment('attempts');
         $otp->refresh();
         if (! $attempts) {
             throw ValidationException::withMessages(['code' => __('انتهت صلاحية الرمز. اطلب رمزًا جديدًا.')]);
         }
-        if (! hash_equals((string) $otp->code_hash, self::hash($otp, $code))) {
+        if (! hash_equals((string) $otp->code_hash, $hash)) {
             $left = $max - $otp->attempts;
             if ($left <= 0) {
                 $otp->update(['status' => 'failed', 'code_hash' => null]);

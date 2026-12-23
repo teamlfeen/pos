@@ -360,23 +360,29 @@
                     };
                     const send = async () => {
                         check();
-                        if (input.validationMessage && input.validationMessage !== need) { input.reportValidity(); return; }
+                        // الرقم الذي لا يجتاز الفحص: الرسالة في الخطوة وفي تنبيه، لا في فقاعة المتصفح وحدها (قد لا تظهر داخل النافذة)
+                        if (input.validationMessage && input.validationMessage !== need) {
+                            const m = input.validationMessage; q('[data-absher-text]').textContent = m; window.toast?.(m, 'error'); input.reportValidity(); return;
+                        }
                         sendBtn.disabled = resend.disabled = true;
                         try {
                             const r = await post(ab.dataset.send, { id_number: digits(input.value) });
-                            otpId = r.id; ab.dataset.sentId = digits(input.value);
+                            otpId = r.id; rejected = null; ab.dataset.sentId = digits(input.value);
                             set('sent', r.message); codeIn.value = ''; codeIn.focus(); countdown(r.resend || 30);
                             const dbg = q('[data-absher-debug]'); dbg.hidden = !r.debug_code; dbg.textContent = r.debug_code ? `${__('الوضع التجريبي: الرمز')} ${r.debug_code}` : '';
                         } catch (e) { set(ab.dataset.state === 'sent' ? 'sent' : 'error', e.message); window.toast?.(e.message, 'error'); resend.disabled = false; } finally { sendBtn.disabled = false; }
                     };
+                    // طلب واحد في كل مرة، والرمز الذي رُفض لا يُرسل ثانية (الإرسال التلقائي عند الرقم السادس ثم زر «تحقق»)
+                    let checking = false, rejected = null;
                     const verify = async () => {
                         const code = digits(codeIn.value);
                         if (code.length < 4) { codeIn.focus(); return; }
-                        q('[data-absher-verify]').disabled = true;
+                        if (checking || code === rejected) { codeIn.select(); return; }
+                        checking = true; q('[data-absher-verify]').disabled = true;
                         try {
                             const r = await post(`${ab.dataset.send}/${otpId}`, { code });
                             verified = r.national_id; clearInterval(wait); sync(); window.toast?.(r.message, 'success');
-                        } catch (e) { q('[data-absher-text]').textContent = e.message; window.toast?.(e.message, 'error'); } finally { q('[data-absher-verify]').disabled = false; }
+                        } catch (e) { rejected = code; q('[data-absher-text]').textContent = e.message; window.toast?.(e.message, 'error'); codeIn.select(); } finally { checking = false; q('[data-absher-verify]').disabled = false; }
                     };
                     sendBtn.addEventListener('click', send);
                     resend.addEventListener('click', send);
