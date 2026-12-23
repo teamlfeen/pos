@@ -15,8 +15,9 @@
             @endforeach
         </div>
         <p class="mt-1 text-xs text-slate-500">{{ $chSingle ? __('المنصة تسمح بقناة واحدة لكل فرع، فللقناة الأخرى أضف فرعًا مستقلًا. وكل فرع يُحسب في اشتراكك.') : __('اختر قناة أو أكثر للفرع نفسه. والأسرة المنتجة التي تبيع من البيت تختار «منيو إلكتروني» وحده بلا محل. وكل فرع يُحسب في اشتراكك أيًّا كانت قنواته.') }}@if ($chLock && filled($chLock['reason'] ?? null)) <span data-channels-lock>{{ __('سبب المنصة: :reason', ['reason' => $chLock['reason']]) }}</span>@endif</p>
+        <p class="mt-1 text-xs text-slate-500" data-br-noshop hidden>{{ __('الفرع بلا محل فواتيره بعنوان المنشأة، ولا يظهر في «مواقع الفروع». وإن كان للزبائن مكان يستلمون منه فحدده في تبويب «نقطة الاستلام».') }}</p>
     </fieldset>
-    <div class="sm:col-span-2" data-br-site><label class="label" for="br-site">{{ __('نوع المقر') }}</label><select id="br-site" name="site_type" class="input" required>@foreach (\Illuminate\Support\Arr::except(\App\Models\Branch::SITE_TYPES, 'cloud') as $k => $label)<option value="{{ $k }}">{{ __($label) }}</option>@endforeach<option value="cloud" hidden>{{ __('بلا مقر') }}</option></select><p class="mt-1 text-xs text-slate-500">{{ __('الفرع بلا محل فواتيره بعنوان المنشأة، ولا يظهر في «مواقع الفروع». وإن كان للزبائن مكان يستلمون منه فحدده في تبويب «نقطة الاستلام».') }}</p></div>
+    <div class="sm:col-span-2" data-br-site><label class="label" for="br-site">{{ __('نوع المقر') }}</label><select id="br-site" name="site_type" class="input" required>@foreach (\Illuminate\Support\Arr::except(\App\Models\Branch::SITE_TYPES, 'cloud') as $k => $label)<option value="{{ $k }}">{{ __($label) }}</option>@endforeach<option value="cloud" hidden>{{ __('بلا مقر') }}</option></select></div>
     <div><label class="label">{{ __('الجوال') }}</label><input name="phone" class="input" dir="ltr" inputmode="tel" placeholder="05XXXXXXXX"></div>
     <div><label class="label">{{ __('واتساب') }}</label><input name="whatsapp" class="input" dir="ltr" inputmode="tel" maxlength="20" placeholder="05XXXXXXXX"><p class="mt-1 text-xs text-slate-500">{{ __('يظهر للعملاء زر «واتساب» برسالة جاهزة في صفحة مواقع الفروع بالمتجر.') }}</p></div>
     <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('مفعّل') }}</label>
@@ -100,6 +101,7 @@
             if (single && e?.target.checked) chs.forEach((c) => { if (c !== e.target) c.checked = false; });
             const shop = chs.find((c) => c.value === 'shop').checked;
             dlg.querySelector('[data-br-site]').hidden = !shop;
+            dlg.querySelector('[data-br-noshop]').hidden = shop;
             if (!shop) site.value = 'cloud'; else if (site.value === 'cloud') site.value = 'store';
             [...site.options].forEach((o) => { if (o.value === 'cloud') o.hidden = true; o.disabled = o.value === 'cloud' ? shop : o.disabled; });
             chs[0].setCustomValidity(chs.some((c) => c.checked) ? '' : @js(__('اختر قناة بيع واحدة على الأقل للفرع.')));
