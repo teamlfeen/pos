@@ -28,7 +28,7 @@
             <div class="min-w-0"><dt class="text-xs text-slate-500">{{ __('الآيبان') }}</dt><dd><bdi dir="ltr" class="font-mono break-all">{{ $payAcc->ibanFormatted() }}</bdi></dd></div>
             <div><dt class="text-xs text-slate-500">{{ __('البنك') }}</dt><dd><x-bank :iban="$payAcc->iban" :name="$payAcc->bank_name" fallback="—" /></dd></div>
             <div class="min-w-0"><dt class="text-xs text-slate-500">{{ __('صاحب الحساب') }}</dt><dd class="break-words">{{ $payAcc->holder }}</dd></div>
-            <div><dt class="text-xs text-slate-500">{{ __('شهادة الآيبان') }}</dt><dd>@if ($payAcc->certificate_path)<a data-preview data-preview-title="{{ __('شهادة الآيبان') }}" class="underline" href="{{ route('payout-account.certificate') }}" target="_blank" rel="noopener">{{ __('عرض الشهادة') }}</a>@else—@endif</dd></div>
+            <div><dt class="text-xs text-slate-500">{{ __('شهادة الآيبان') }}</dt><dd>@if ($payAcc->hasCertificate())<a data-preview data-preview-title="{{ __('شهادة الآيبان') }}" class="underline" href="{{ route('payout-account.certificate') }}" target="_blank" rel="noopener">{{ __('عرض الشهادة') }}</a>@elseif ($payAcc->certificateMissing())<span class="badge badge-bad" data-certificate-missing>{{ __('الملف غير متوفر') }}</span>@else—@endif</dd></div>
         </dl>
         @if ($payAcc->verify_status || $payVerify)
             <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-payout-verify="{{ $payAcc->verify_status ?? 'none' }}">
@@ -92,8 +92,8 @@
             </div>
             <div class="sm:col-span-2">
                 <label class="label" for="pa-cert">{{ __('شهادة الآيبان') }}</label>
-                <input id="pa-cert" type="file" name="certificate" class="input" accept=".pdf,.jpg,.jpeg,.png,.webp" @if (! $payAcc?->certificate_path) required @endif>
-                <p class="mt-1 text-xs text-slate-500">{{ $payAcc?->certificate_path ? __('اتركها فارغة لإبقاء الشهادة الحالية. PDF أو صورة حتى 5 ميجابايت.') : __('من تطبيق البنك أو موقعه. PDF أو صورة حتى 5 ميجابايت.') }}</p>
+                <input id="pa-cert" type="file" name="certificate" class="input" accept=".pdf,.jpg,.jpeg,.png,.webp" @if (! $payAcc?->hasCertificate()) required @endif>
+                <p class="mt-1 text-xs text-slate-500">{{ $payAcc?->hasCertificate() ? __('اتركها فارغة لإبقاء الشهادة الحالية. PDF أو صورة حتى 5 ميجابايت.') : __('من تطبيق البنك أو موقعه. PDF أو صورة حتى 5 ميجابايت.') }}</p>
             </div>
         </x-form-dialog>
         @include('partials.iban-hint')

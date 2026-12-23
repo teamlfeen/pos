@@ -20,7 +20,7 @@ class PayoutAccountController extends Controller
         $data = $request->validate([
             'iban' => ['required', 'string', 'max:40'],
             'holder' => ['required', 'string', 'min:3', 'max:150'],
-            'certificate' => [Rule::requiredIf(! $current?->certificate_path), 'nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:5120'],
+            'certificate' => [Rule::requiredIf(! $current?->hasCertificate()), 'nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:5120'],
         ], [], ['iban' => __('الآيبان'), 'holder' => __('اسم صاحب الحساب'), 'certificate' => __('شهادة الآيبان')]);
 
         $before = $current ? [$current->status, $current->updated_at?->toJSON()] : null;

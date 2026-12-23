@@ -12339,6 +12339,7 @@
     "لم تحدد حساب التسوية بعد، فلا تُنشأ لك تسوية حتى تحدده وتعتمده المنصة.": "You have not set a settlement account yet, so no payout is created until you set it and the platform approves it.",
     "لم تعتمد المنصة الحساب. السبب: :reason": "The platform did not approve the account. Reason: :reason",
     "لم تُرفق": "Not attached",
+    "الملف غير متوفر": "File unavailable",
     "لم يُعتمد حساب التسوية :iban": "Settlement account :iban not approved",
     "مراجعة حساب تسوية": "Settlement account review",
     "مصرف الإنماء": "Alinma Bank",

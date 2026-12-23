@@ -6,6 +6,7 @@ use App\Payments\IbanVerification;
 use App\Support\Iban;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * حساب التسوية للمدفوعات الإلكترونية (TAS-2953): حساب واحد لكل منشأة، تراجعه المنصة (pending → approved | rejected)
@@ -45,6 +46,18 @@ class StorePayoutAccount extends Model
     public function isApproved(): bool
     {
         return $this->status === 'approved';
+    }
+
+    /** الشهادة مرفقة وملفها موجود في التخزين: بلا ملف لا يظهر رابط يرد 404، ويُطلب من التاجر رفعها من جديد */
+    public function hasCertificate(): bool
+    {
+        return $this->certificate_path && Storage::disk('local')->exists($this->certificate_path);
+    }
+
+    /** مسار الشهادة مسجّل لكن ملفها غير موجود */
+    public function certificateMissing(): bool
+    {
+        return $this->certificate_path && ! $this->hasCertificate();
     }
 
     public function statusLabel(): string

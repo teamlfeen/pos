@@ -175,4 +175,23 @@ class PayoutAccountTest extends TestCase
         $this->actingAs($this->admin, 'platform')->get(route('admin.store-payments.account.certificate', $this->owner->establishment))->assertOk();
         $this->actingAs($this->admin, 'platform')->get(route('admin.dashboard'))->assertOk()->assertSee('حسابات تسوية تنتظر المراجعة');
     }
+    /** شهادة مسجّلة وملفها غير موجود في التخزين: لا يظهر رابط يرد 404، وتظهر «الملف غير متوفر»، ويُطلب من التاجر رفعها من جديد */
+    public function test_missing_certificate_file_shows_no_broken_link_and_asks_for_a_new_one(): void
+    {
+        $this->submit();
+        $acc = StorePayoutAccount::where('establishment_id', $this->owner->establishment_id)->firstOrFail();
+        Storage::disk('local')->delete($acc->certificate_path);
+
+        $this->actingAs($this->admin, 'platform')->get(route('admin.store-payments.index'))->assertOk()
+            ->assertSee('data-certificate-missing', false)->assertSee('الملف غير متوفر')
+            ->assertDontSee(route('admin.store-payments.account.certificate', $this->owner->establishment), false);
+        $this->actingAs($this->owner)->get(route('online-stores.payouts'))->assertOk()
+            ->assertSee('data-certificate-missing', false)->assertDontSee(route('payout-account.certificate'), false);
+
+        // الحفظ بلا شهادة جديدة يُرفض، ومعها يُقبل ويعود الرابط
+        $this->submit(['holder' => 'مؤسسة أخرى', 'certificate' => null])->assertSessionHasErrors('certificate');
+        $this->submit(['holder' => 'مؤسسة أخرى'])->assertSessionHasNoErrors();
+        $this->assertTrue($acc->refresh()->hasCertificate());
+        $this->actingAs($this->admin, 'platform')->get(route('admin.store-payments.account.certificate', $this->owner->establishment))->assertOk();
+    }
 }

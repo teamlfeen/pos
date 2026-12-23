@@ -55,7 +55,7 @@ class PayoutAccounts
         if (! $unchanged && LegalVerification::identityRequired() && ! LegalVerification::identityMethod($est)) {
             throw ValidationException::withMessages(['iban' => __('تحقق أولًا من هوية المالك أو المفوض في «توثيق المنشأة» (نفاذ أو رمز أبشر)، ثم أضف حساب التسوية.')]);
         }
-        if (! $unchanged && ! $certificate && ! $current?->certificate_path) {
+        if (! $unchanged && ! $certificate && ! $current?->hasCertificate()) {
             throw ValidationException::withMessages(['certificate' => __('أرفق شهادة الآيبان من البنك.')]);
         }
 
