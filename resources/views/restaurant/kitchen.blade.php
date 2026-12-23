@@ -75,13 +75,28 @@
             try { const a = new (window.AudioContext || window.webkitAudioContext)(); [0, .25].forEach(t => { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = 988; g.gain.setValueAtTime(.2, a.currentTime + t); g.gain.exponentialRampToValueAtTime(.001, a.currentTime + t + .2); o.connect(g).connect(a.destination); o.start(a.currentTime + t); o.stop(a.currentTime + t + .2); }); } catch {}
         }
         const mins = iso => Math.max(0, Math.floor((Date.now() - skew - new Date(iso)) / 60000));
+        // مدة الانتظار (BUG-4956): ثوانٍ قبل الدقيقة، ثم دقائق، ثم ساعات ودقائق بعد الساعة، ثم أيام وساعات بعد اليوم («ساعة و5 دقائق»، «17 يومًا و5 ساعات»)
+        const secs = iso => Math.max(0, Math.floor((Date.now() - skew - new Date(iso)) / 1000));
+        const AR = document.documentElement.lang === 'ar';
+        const count = (n, f) => {
+            if (!AR) return `${n} ${n === 1 ? f[4] : f[5]}`;
+            const r = n % 100;
+            return n === 1 ? f[0] : n === 2 ? f[1] : `${n} ${r >= 3 && r <= 10 ? f[2] : r >= 11 ? f[3] : f[0]}`;
+        };
+        const SEC = ['ثانية', 'ثانيتان', 'ثوانٍ', 'ثانية', 'sec', 'sec'], MIN = ['دقيقة', 'دقيقتان', 'دقائق', 'دقيقة', 'min', 'min'], HR = ['ساعة', 'ساعتان', 'ساعات', 'ساعة', 'hr', 'hr'], DAY = ['يوم', 'يومان', 'أيام', 'يومًا', 'day', 'days'];
+        const duration = s => {
+            const m = Math.floor(s / 60);
+            const [big, bigUnit, small, smallUnit] = s < 60 ? [s, SEC, 0, null] : m < 60 ? [m, MIN, 0, null] : m < 1440 ? [Math.floor(m / 60), HR, m % 60, MIN] : [Math.floor(m / 1440), DAY, Math.floor(m % 1440 / 60), HR];
+            if (!big) return __('الآن');
+            return small ? `${count(big, bigUnit)}${AR ? ' و' : ' '}${count(small, smallUnit)}` : count(big, bigUnit);
+        };
         const card = t => {
             const m = mins(t.at), late = t.status !== 'served' && m >= 15;
             return `<article class="card !p-0 overflow-hidden ${late ? 'ring-2 ring-slate-900 dark:ring-white' : ''}" data-id="${t.id}">
                 <header class="flex items-start justify-between gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
                     <div class="min-w-0"><div class="text-2xl font-extrabold leading-none tabular-nums">#${t.number}</div>
                         <div class="mt-1 truncate font-semibold">${esc(t.place)}${t.guests ? ` · ${__(':n أشخاص').replace(':n', t.guests)}` : ''}${ALL && t.station ? ` <span class="badge">${esc(t.station)}</span>` : ''}${t.seq > 1 ? ` <span class="badge">${__('إضافة :n').replace(':n', t.seq - 1)}</span>` : ''}${t.order_status === 'cancelled' ? ` <span class="badge badge-bad">${__('الطلب ملغى')}</span>` : ''}</div></div>
-                    <div class="shrink-0 text-end"><div class="text-lg font-bold tabular-nums ${late ? 'underline decoration-2 underline-offset-4' : ''}" data-at="${esc(t.at)}">${m} ${__('د')}</div><div class="text-xs text-slate-500">${esc(t.by || '')}</div></div>
+                    <div class="shrink-0 text-end"><div class="text-lg font-bold tabular-nums ${late ? 'underline decoration-2 underline-offset-4' : ''}" data-at="${esc(t.at)}">${duration(secs(t.at))}</div><div class="text-xs text-slate-500">${esc(t.by || '')}</div></div>
                 </header>
                 <ul class="space-y-1.5 px-4 py-3 text-base">${t.items.map((i, n) => `${'station' in i && (n === 0 || t.items[n - 1].station !== i.station) ? `<li class="pt-1 text-xs font-bold uppercase tracking-wide text-slate-500 ${n ? 'border-t border-dashed border-slate-200 pt-2 dark:border-slate-700' : ''}">${esc(i.station || __('المطبخ العام'))}</li>` : ''}<li class="flex gap-2 ${i.void ? 'text-slate-400 line-through' : ''}"><b class="w-10 shrink-0 tabular-nums" dir="ltr">${qty(i.qty)}×</b><span class="min-w-0"><span class="font-semibold">${esc(i.name)}</span>${i.void ? ` <span class="badge badge-bad no-underline">${__('ملغى')}</span>` : ''}${i.mods ? `<span class="block text-sm font-semibold">+ ${esc(i.mods)}</span>` : ''}${i.note ? `<span class="block text-sm font-medium text-slate-600 dark:text-slate-300">← ${esc(i.note)}</span>` : ''}</span></li>`).join('')}</ul>
                 ${t.notes ? `<p class="border-t border-dashed border-slate-200 px-4 py-2 text-sm dark:border-slate-700"><b>${__('ملاحظة:')}</b> ${esc(t.notes)}</p>` : ''}
@@ -157,7 +172,7 @@
         });
 
         load(); setInterval(() => document.hidden || load(), 7000);
-        setInterval(() => document.querySelectorAll('[data-at]').forEach(el => el.textContent = mins(el.dataset.at) + ' ' + __('د')), 30000);
+        setInterval(() => document.querySelectorAll('[data-at]').forEach(el => el.textContent = duration(secs(el.dataset.at))), 1000);
     })();
     </script>
 </x-layouts.app>

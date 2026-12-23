@@ -111,7 +111,9 @@ class KitchenStationsTest extends TestCase
         $this->assertSame(['سلطة'], $feed('main')->flatMap(fn ($t) => array_column($t['items'], 'name'))->all());
         $this->assertCount(3, $feed(''));
         $this->assertSame('المشروبات', $feed('')->firstWhere('kitchen_station_id', $bar->id)['station']);
-        $this->actingAs($this->owner)->get(route('kitchen.index', ['station' => $bar->id]))->assertOk()->assertSee('kStation', false);
+        // مدة الانتظار بالساعات والأيام بعد الساعة لا بالدقائق فقط (BUG-4956)
+        $this->actingAs($this->owner)->get(route('kitchen.index', ['station' => $bar->id]))->assertOk()->assertSee('kStation', false)
+            ->assertSee('${duration(secs(t.at))}', false)->assertSee("['ثانية', 'ثانيتان', 'ثوانٍ', 'ثانية', 'sec', 'sec']", false)->assertSee("['يوم', 'يومان', 'أيام', 'يومًا', 'day', 'days']", false)->assertDontSee("\${m} \${__('د')}", false);
         $this->actingAs($this->owner)->get(route('restaurant.tickets.print', $tickets[1]))->assertOk()->assertSee('المشروبات');
     }
 
