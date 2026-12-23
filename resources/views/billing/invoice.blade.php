@@ -6,6 +6,9 @@
     $vatRate = filled($co['vat'] ?? null) ? 15 : 0; // الأسعار شاملة الضريبة، وتُفصَّل حين يُضبط رقم المنصة الضريبي
     $vat = $vatRate ? round($p->amount * $vatRate / (100 + $vatRate), 2) : 0;
     $est = $p->establishment;
+    // المسترد (TAS-3147): الفاتورة «مستردة» أو «مستردة جزئيًا»، ومعها إشعار دائن يشير إليها
+    $refunded = min((float) $p->refunded_amount, (float) $p->amount);
+    $refundVat = $vatRate ? round($refunded * $vatRate / (100 + $vatRate), 2) : 0;
     $period = match (true) {
         $p->purpose === 'service' && $p->serviceOrder => $p->serviceOrder->service->quantityLabel($p->serviceOrder->quantity),
         $p->cycle === 'once' => __('دائمة — لا تتجدد'),
@@ -30,6 +33,8 @@
     .brand { font-size: 18px; font-weight: bold; }
     .muted { color: #71717a; }
     .title { font-size: 20px; font-weight: bold; border: 2px solid #09090b; display: inline-block; padding: 4px 18px; border-radius: 6px; white-space: nowrap; }
+    .refunded { color: #3f3f46 !important; border-color: #3f3f46 !important; }
+    .credit { margin-top: 18px; border: 2px dashed #3f3f46; border-radius: 8px; padding: 10px 12px; }
     .paid { color: #15803d; border: 2px solid #15803d; border-radius: 6px; padding: 2px 10px; font-weight: bold; display: inline-block; margin-top: 6px; }
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0; }
     .box { border: 1px solid #e4e4e7; border-radius: 6px; padding: 8px 10px; }
@@ -70,7 +75,11 @@
         </td>
         <td style="text-align:end">
             <div class="title">{{ $vatRate ? __('فاتورة ضريبية مبسطة') : __('فاتورة') }}</div><br>
-            <span class="paid">{{ __('مدفوعة') }}</span>
+            @if ($refunded > 0.004)
+                <span class="paid refunded" data-refunded>{{ $refunded >= (float) $p->amount - 0.004 ? __('مستردة') : __('مستردة جزئيًا') }}</span>
+            @else
+                <span class="paid">{{ __('مدفوعة') }}</span>
+            @endif
         </td>
     </tr></table>
 
@@ -125,6 +134,21 @@
         @endif
         <tr><td>{{ __('الإجمالي') }} ({{ $p->currency }})</td><td class="num"><bdi>{{ $f($p->amount) }}</bdi></td></tr>
     </table>
+
+    @if ($refunded > 0.004)
+    <div class="credit" data-credit-note>
+        <div style="font-weight:bold;font-size:14px">{{ __('إشعار دائن') }} <bdi dir="ltr">CN-{{ $p->merchant_reference }}</bdi></div>
+        <div class="muted">{{ __('مقابل الفاتورة :number', ['number' => $p->merchant_reference]) }}@if ($p->refunded_at) · {{ __('تاريخ الاسترداد') }}: <bdi>{{ $p->refunded_at->timezone($tz)->format('Y-m-d H:i') }}</bdi>@endif</div>
+        <table class="totals" style="margin-top:6px">
+            @if ($vatRate)
+                <tr><td>{{ __('المسترد قبل الضريبة') }}</td><td class="num"><bdi>−{{ $f($refunded - $refundVat) }}</bdi></td></tr>
+                <tr><td>{{ __('ضريبة القيمة المضافة :rate%', ['rate' => $vatRate]) }}</td><td class="num"><bdi>−{{ $f($refundVat) }}</bdi></td></tr>
+            @endif
+            <tr><td>{{ __('المبلغ المسترد') }} ({{ $p->currency }})</td><td class="num"><bdi>−{{ $f($refunded) }}</bdi></td></tr>
+            <tr><td>{{ __('الصافي بعد الاسترداد') }}</td><td class="num"><bdi>{{ $f((float) $p->amount - $refunded) }}</bdi></td></tr>
+        </table>
+    </div>
+    @endif
 
     <div class="foot">{{ __('مرجع العملية') }}: <bdi dir="ltr">{{ $p->gateway_id ?: '—' }}</bdi> · {{ __('صدرت إلكترونيًا ولا تحتاج توقيعًا.') }}</div>
 </div>

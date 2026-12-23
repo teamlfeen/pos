@@ -99,14 +99,26 @@ class ServiceOrders
             if ($was === 'rejected') { // تسجيل مرجع استرداد يدوي لاحقًا
                 $order->update(['admin_note' => $adminNote, 'refund_reference' => $refundReference ?: $order->refund_reference,
                     'refund_status' => filled($refundReference) ? 'refunded' : 'manual', 'refunded_amount' => filled($refundReference) ? $order->price : 0]);
+                self::syncPaymentRefund($order);
 
                 return null;
             }
             $fields += self::refund($order, $refundReference);
         }
         $order->update($fields);
+        self::syncPaymentRefund($order);
 
         return null;
+    }
+
+    /** الاسترداد اليدوي بمرجع يُسجَّل على الدفعة أيضًا، فتظهر فاتورتها «مستردة» ومعها إشعار دائن (TAS-3147) */
+    private static function syncPaymentRefund(ServiceOrder $order): void
+    {
+        $p = $order->payment;
+        if ($order->refund_status !== 'refunded' || ! $p || (float) $p->refunded_amount >= (float) $p->amount - 0.004) {
+            return;
+        }
+        $p->update(['refunded_amount' => $p->amount, 'refunded_at' => $p->refunded_at ?? now()]);
     }
 
     /** يسترد المبلغ كاملًا من دفعة الطلب */

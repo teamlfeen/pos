@@ -190,6 +190,13 @@ class PlatformServicesTest extends TestCase
         $order->refresh();
         $this->assertSame(['refunded', 'TRX-889', '199.00'], [$order->refund_status, $order->refund_reference, (string) $order->refunded_amount]);
         $this->assertSame(0.0, \App\Platform\ServiceOrders::summary()['revenue']);
+
+        // TAS-3147: الدفعة مستردة، وفاتورتها «مستردة» ومعها إشعار دائن يشير إليها
+        $p = OnlinePayment::where('service_order_id', $order->id)->sole();
+        $this->assertSame('199.00', (string) $p->refunded_amount);
+        $this->assertNotNull($p->refunded_at);
+        $this->get(route('admin.payments.invoice', $p))->assertOk()->assertSee('data-refunded', false)->assertSee('مستردة')
+            ->assertSee('data-credit-note', false)->assertSee('CN-'.$p->merchant_reference)->assertSee('مقابل الفاتورة '.$p->merchant_reference)->assertSee('−199.00');
     }
 
     public function test_platform_edits_services_and_package_prices_without_touching_past_orders(): void

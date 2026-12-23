@@ -23645,5 +23645,11 @@
     "اكتب نص كل رسالة تصل إلى عملائك بأسلوب متجرك. المتغيرات بين القوسين تُستبدل عند الإرسال، والحقل الفارغ يعيد النص الافتراضي. رموز التحقق ورسائل الشحنات ثابتة لحماية عملائك.": "Write each message your customers receive in your store’s own voice. Variables in braces are filled in when sending, and an empty field restores the default text. Verification codes and shipment messages are fixed to protect your customers.",
     "الطلبات المحلية المفتوحة": "Open dine-in orders",
     "هذا الإجراء غير متاح لحالة الطلب الآن.": "This action is not available for the order right now.",
-    "تحصيل وإصدار الفاتورة": "Collect and issue the invoice"
+    "تحصيل وإصدار الفاتورة": "Collect and issue the invoice",
+    "مستردة": "Refunded",
+    "مستردة جزئيًا": "Partly refunded",
+    "مقابل الفاتورة :number": "Against invoice :number",
+    "تاريخ الاسترداد": "Refund date",
+    "المسترد قبل الضريبة": "Refunded before VAT",
+    "الصافي بعد الاسترداد": "Net after refund"
 }
