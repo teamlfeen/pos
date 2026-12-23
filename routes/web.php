@@ -388,6 +388,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::post('/devices/forget', 'forgetDevices')->defaults('guard', 'platform')->name('.devices');
         });
         Route::get('/', Admin\DashboardController::class)->name('dashboard');
+        // نطاق المتاجر: الإنتاج أو التجربة أو الكل (TAS-3877)
+        Route::post('/store-scope', Admin\StoreScopeController::class)->name('store-scope');
         // الصفحة الرئيسية لمساحة الإعدادات (TAS-3421)
         Route::get('/settings', Admin\SettingsController::class)->name('settings');
         Route::get('/stores', [Admin\StoreController::class, 'index'])->name('stores.index');

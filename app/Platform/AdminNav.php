@@ -163,17 +163,19 @@ class AdminNav
         if ($attrs->has('admin_nav_counts')) {
             return $attrs->get('admin_nav_counts');
         }
+        // ما يخص المتاجر يتبع نطاق المتاجر المختار (TAS-3877)، والدعم والشكاوى وطلبات البيانات للكل
+        $scoped = fn ($query) => StoreScope::apply($query, 'establishment');
         $detail = [
-            'subscription_requests' => Subscription::whereNotNull('requested_plan_id')->count(),
-            'cancellations' => Subscription::whereNotNull('cancel_requested_at')->where('status', '!=', 'cancelled')->count(),
-            'legal' => Establishment::where('legal_status', 'pending')->count(),
-            'sector_requests' => SectorRequest::where('status', 'pending')->count(),
-            'payments_review' => OnlineStore::where('payments_status', 'pending')->count(),
-            'payouts_due' => StorePayout::where('status', 'pending')->count(),
-            'payout_accounts' => StorePayoutAccount::where('status', 'pending')->count(),
+            'subscription_requests' => $scoped(Subscription::whereNotNull('requested_plan_id'))->count(),
+            'cancellations' => $scoped(Subscription::whereNotNull('cancel_requested_at')->where('status', '!=', 'cancelled'))->count(),
+            'legal' => StoreScope::apply(Establishment::where('legal_status', 'pending'))->count(),
+            'sector_requests' => $scoped(SectorRequest::where('status', 'pending'))->count(),
+            'payments_review' => $scoped(OnlineStore::where('payments_status', 'pending'))->count(),
+            'payouts_due' => $scoped(StorePayout::where('status', 'pending'))->count(),
+            'payout_accounts' => $scoped(StorePayoutAccount::where('status', 'pending'))->count(),
             'data_requests' => DataRequest::where('status', 'new')->count(),
             'marketer_payouts' => MarketerPayout::where('status', 'pending')->count(),
-            'service_orders' => \App\Models\ServiceOrder::where('status', 'new')->count(),
+            'service_orders' => $scoped(\App\Models\ServiceOrder::where('status', 'new'))->count(),
             'community_reports' => \App\Models\CommunityReport::where('status', 'open')->count(),
             'support' => Conversation::where('channel', 'support')->where('status', 'open')->where('last_sender', 'merchant')->count(),
         ];

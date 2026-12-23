@@ -1,4 +1,5 @@
 <x-layouts.admin title="نظرة عامة" subtitle="حالة المتاجر والاشتراكات والمدفوعات في المنصة.">
+    <x-slot:beside><x-admin.store-scope /></x-slot:beside>
     @php
         $fmt = fn ($d) => $d?->timezone(config('app.display_timezone'))->format('Y-m-d');
         $d = $counts['detail'];
@@ -80,16 +81,40 @@
     </div>
 
     @if ($sees('stores'))
-    <div class="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <x-stat :label="__('كل المتاجر')" :value="$total" />
-        <x-stat :label="__('فعالة')" :value="$states['active'] ?? 0" tone="good" />
-        <x-stat :label="__('منتهية')" :value="$states['expired'] ?? 0" tone="warn" :hint="__('في مهلة السداد: :n', ['n' => $states['grace'] ?? 0])" />
-        <x-stat :label="__('موقوفة')" :value="$states['suspended'] ?? 0" tone="bad" />
-    </div>
+    {{-- توزيع المتاجر على حالات الاشتراك (TAS-3877): شريط واحد بدل صف أرقام يكرر البطاقات العلوية، وكل حالة رابط لقائمتها --}}
+    @php
+        $dist = collect(\App\Models\Subscription::STATES)->map(fn ($v, $k) => [__($v[0]), (int) ($states[$k] ?? 0)])->put('none', [__('بلا اشتراك'), max(0, $total - $states->sum())])->filter(fn ($x) => $x[1] > 0);
+        $shade = ['active' => 'bg-slate-900 dark:bg-white', 'trial' => 'bg-slate-600 dark:bg-slate-300', 'pending' => 'bg-slate-400', 'grace' => 'bg-slate-300 dark:bg-slate-500', 'expired' => 'bg-slate-200 dark:bg-slate-600', 'suspended' => 'bg-slate-500 dark:bg-slate-400', 'cancelled' => 'bg-slate-100 dark:bg-slate-700', 'none' => 'bg-slate-100 dark:bg-slate-800'];
+    @endphp
+    <section class="card mt-4" data-admin-states>
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 class="font-bold">{{ __('المتاجر حسب حالة الاشتراك') }}</h2>
+            <a href="{{ route('admin.stores.index') }}" class="text-sm text-slate-500 hover:underline">{{ __('كل المتاجر') }} ({{ $total }})</a>
+        </div>
+        @if ($total)
+            <div class="mt-4 flex h-3 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" aria-hidden="true">
+                @foreach ($dist as $k => [$label, $n])<span class="{{ $shade[$k] ?? 'bg-slate-300' }} border-e border-white last:border-0 dark:border-slate-900" style="width: {{ round($n / $total * 100, 2) }}%"></span>@endforeach
+            </div>
+            <ul class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                @foreach ($dist as $k => [$label, $n])
+                    <li><a href="{{ route('admin.stores.index', ['state' => $k]) }}" class="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm hover:border-slate-400 dark:border-slate-800 dark:hover:border-slate-600" data-state-link="{{ $k }}">
+                        <span class="size-2.5 shrink-0 rounded-full {{ $shade[$k] ?? 'bg-slate-300' }}" aria-hidden="true"></span>
+                        <span class="min-w-0 flex-1 truncate">{{ $label }}</span>
+                        <span class="font-bold tabular-nums">{{ $n }}</span>
+                    </a></li>
+                @endforeach
+            </ul>
+        @else
+            <p class="mt-3 text-sm text-slate-500">{{ __('لا توجد متاجر في هذا النطاق.') }}</p>
+        @endif
+    </section>
 
     <div class="mt-4 grid items-start gap-4 lg:grid-cols-3">
         <section class="card lg:col-span-2" data-admin-activity>
-            <h2 class="font-bold">{{ __('آخر النشاط') }}</h2>
+            <div class="flex items-baseline justify-between gap-2">
+                <h2 class="font-bold">{{ __('آخر النشاط') }}</h2>
+                <a href="{{ route('admin.stores.index') }}" class="text-sm text-slate-500 hover:underline">{{ __('كل المتاجر') }}</a>
+            </div>
             <ol class="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
                 @forelse ($activity as $a)
                     <li>
@@ -138,26 +163,5 @@
         </div>
     </div>
 
-    <section class="card mt-4 overflow-x-auto p-0">
-        <div class="flex items-center justify-between gap-3 px-5 pt-4">
-            <h2 class="font-bold">{{ __('أحدث المتاجر') }}</h2>
-            <a href="{{ route('admin.stores.index') }}" class="text-sm text-slate-500 hover:underline">{{ __('كل المتاجر') }}</a>
-        </div>
-        <div class="mt-2 overflow-x-auto">
-        <table class="table">
-            <thead><tr><th>{{ __('المتجر') }}</th><th class="hidden sm:table-cell">{{ __('الباقة') }}</th><th>{{ __('الحالة') }}</th><th>{{ __('تاريخ التسجيل') }}</th></tr></thead>
-            <tbody>
-            @foreach ($recent as $e)
-                <tr>
-                    <td><a href="{{ route('admin.stores.show', $e) }}" class="font-medium hover:underline">{{ $e->name }}</a></td>
-                    <td class="hidden sm:table-cell">{{ $e->subscription?->plan?->label() ?? '—' }}</td>
-                    <td class="sm:whitespace-nowrap">@if ($e->subscription)<span class="badge whitespace-normal sm:whitespace-nowrap {{ $e->subscription->stateBadge() }}">{{ $e->subscription->stateLabel() }}</span>@else — @endif</td>
-                    <td class="whitespace-nowrap"><bdi dir="ltr">{{ $fmt($e->created_at) }}</bdi></td>
-                </tr>
-            @endforeach
-            </tbody>
-        </table>
-        </div>
-    </section>
     @endif
 </x-layouts.admin>

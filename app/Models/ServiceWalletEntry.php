@@ -28,6 +28,11 @@ class ServiceWalletEntry extends Model
         return ['amount' => 'decimal:2', 'balance_after' => 'decimal:2', 'refunded' => 'decimal:2'];
     }
 
+    public function establishment(): BelongsTo
+    {
+        return $this->belongsTo(Establishment::class);
+    }
+
     public function payment(): BelongsTo
     {
         return $this->belongsTo(OnlinePayment::class, 'online_payment_id');

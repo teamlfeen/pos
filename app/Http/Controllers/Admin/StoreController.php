@@ -25,6 +25,7 @@ use App\Platform\PaymentEnv;
 use App\Platform\PlanLimits;
 use App\Platform\PosControls;
 use App\Platform\StoreProvisioner;
+use App\Platform\StoreScope;
 use App\Platform\SubscriptionBilling;
 use App\Services\AccountSecurity;
 use App\Services\LegalVerification;
@@ -55,12 +56,15 @@ class StoreController extends Controller
             ->when($request->query('legal') === 'pending', fn ($b) => $b->where('legal_status', 'pending'))
             ->when($request->query('legal') === 'sectors', fn ($b) => $b->whereHas('sectorRequests', fn ($r) => $r->where('status', 'pending')))
             ->when($request->filled('plan'), fn ($b) => $b->whereHas('subscription', fn ($s) => $s->where('plan_id', $request->integer('plan'))))
+            ->tap(fn ($b) => StoreScope::apply($b)) // الإنتاج أو التجربة أو الكل من القائمة بجوار العنوان (TAS-3877)
             ->latest('id')->get();
+        // عدد كل حالة قبل تصفيتها، لتبويبات الحالة فوق الجدول
+        $stateCounts = $stores->countBy(fn ($e) => $e->subscription?->state() ?? 'none');
         if ($state) {
             $stores = $stores->filter(fn ($e) => ($e->subscription?->state() ?? 'none') === $state)->values();
         }
 
-        return view('admin.stores', ['stores' => $stores, 'plans' => Plan::orderBy('sort')->get(), 'q' => $q, 'state' => $state]);
+        return view('admin.stores', ['stores' => $stores, 'plans' => Plan::orderBy('sort')->get(), 'q' => $q, 'state' => $state, 'stateCounts' => $stateCounts]);
     }
 
     public function show(Establishment $store, PlanLimits $limits): View

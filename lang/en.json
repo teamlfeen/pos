@@ -23725,5 +23725,21 @@
     "عند تعذّر الإرسال من مزوّدي تُرسل عبر المنصة": "If my provider fails, send through the platform",
     "بحدود المنصة ورصيدك، فلا يتوقف رمز الدخول لعملائك إن نفد رصيدك لدى المزوّد.": "Within the platform limits and your balance, so your customers' login codes keep arriving if your provider balance runs out.",
     "بعد الحفظ أرسل رسالة تجريبية، فإن وصلت بدأ الإرسال من مزوّدك. وتغيير المزوّد أو المفتاح أو اسم المرسل يحتاج رسالة تجريبية جديدة.": "After saving, send a test message; once it arrives, sending starts through your provider. Changing the provider, key or sender name needs a new test message.",
-    "من مزوّدك": "Your provider"
+    "من مزوّدك": "Your provider",
+    "المتاجر الحقيقية": "Real stores",
+    "المنشآت التجريبية وروابط المعاينة": "Demo stores and preview links",
+    "الإنتاج والتجربة معًا": "Production and testing together",
+    "نطاق المتاجر": "Stores scope",
+    "اعرض متاجر": "Show stores",
+    "يُطبّق على قائمة المتاجر والنظرة العامة والمدفوعات وطلبات الخدمات، ويُحفظ في جهازك.": "Applies to the stores list, overview, payments and service orders, and is saved on this device.",
+    "تعرض اللوحة الآن: :s": "The dashboard now shows: :s",
+    "تعرض اللوحة الآن متاجر التجربة والمعاينة فقط، لا المتاجر الحقيقية.": "The dashboard now shows demo and preview stores only, not real stores.",
+    "تعرض اللوحة الآن متاجر الإنتاج والتجربة معًا.": "The dashboard now shows production and demo stores together.",
+    "اعرض الإنتاج فقط": "Show production only",
+    "حالة الاشتراك": "Subscription status",
+    "المتاجر حسب حالة الاشتراك": "Stores by subscription status",
+    "لا توجد متاجر في هذا النطاق.": "No stores in this scope.",
+    "لا توجد متاجر تجريبية. أنشئ متجرًا تجريبيًا أو رابط معاينة لتظهر هنا.": "No demo stores. Create a demo store or a preview link to see it here.",
+    "لا توجد متاجر بعد. تظهر هنا المتاجر بعد تسجيلها أو إضافتها.": "No stores yet. Stores appear here once they sign up or are added.",
+    "المزايا الجديدة والتحديثات والعروض التي تصل التجار في صندوق الدعم داخل لوحتهم، مع عدد من قرأ كل خبر.": "New features, updates and offers that reach merchants in the support inbox of their dashboard, with how many read each one."
 }

@@ -34,6 +34,7 @@
     $badge = fn (?string $key, ?int $sum = null) => ($n = $sum ?? (int) ($key ? $counts[$key] ?? 0 : 0))
         ? '<span class="nav-count" aria-label="'.e(__('بانتظار الإجراء: :n', ['n' => $n])).'">'.($n > 99 ? '99+' : $n).'</span>' : '';
     $other = app()->getLocale() === 'ar' ? 'en' : 'ar';
+    $storeScope = \App\Platform\StoreScope::current();
 @endphp
 <div class="flex min-h-screen">
     <div id="adminScrim" class="fixed inset-0 z-40 hidden bg-slate-950/50 lg:hidden" onclick="adminNav(false)" aria-hidden="true"></div>
@@ -63,6 +64,7 @@
                         <a href="{{ route($route) }}" @class(['nav-link py-2', 'active' => $active === $route]) data-admin-link data-terms="{{ $label }} {{ __($label) }} {{ $group }} {{ __($group) }}" @if ($active === $route) aria-current="page" @endif>
                             <svg class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $icon }}"/></svg>
                             <span class="flex-1 truncate">{{ __($label) }}</span>
+                            @if ($route === 'admin.stores.index' && $storeScope !== 'live')<span class="rounded-full border border-dashed border-current px-1.5 text-[10px] font-bold" data-nav-scope>{{ __(\App\Platform\StoreScope::label($storeScope)) }}</span>@endif
                             {!! $badge($countKey) !!}
                         </a>
                     @endforeach
@@ -161,10 +163,17 @@
                 @endif
             </div>
         </header>
+        @if ($storeScope !== 'live')
+            {{-- تنبيه دائم حين لا تعرض اللوحة الإنتاج وحده (TAS-3877) --}}
+            <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-dashed border-slate-400 bg-slate-100 px-4 py-2 text-center text-xs font-semibold text-slate-700 dark:border-slate-600 dark:bg-slate-800/70 dark:text-slate-200 print:hidden" data-scope-banner>
+                <span>{{ $storeScope === 'demo' ? __('تعرض اللوحة الآن متاجر التجربة والمعاينة فقط، لا المتاجر الحقيقية.') : __('تعرض اللوحة الآن متاجر الإنتاج والتجربة معًا.') }}</span>
+                <form method="POST" action="{{ route('admin.store-scope') }}">@csrf<input type="hidden" name="scope" value="live"><button class="underline underline-offset-2 hover:no-underline">{{ __('اعرض الإنتاج فقط') }}</button></form>
+            </div>
+        @endif
         <main class="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 lg:p-8">
             <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
-                <div class="min-w-0">
-                    <h1 class="flex flex-wrap items-center gap-2 text-2xl font-extrabold tracking-tight sm:text-3xl">{{ isset($title) ? __($title) : __('لوحة المنصة') }}@if ($viewOnly)<span class="badge text-xs font-semibold" title="{{ __('تفتح هذه الصفحة ولا تعدّل فيها. اطلب صلاحية الإدارة من مدير المنصة.') }}" data-admin-view-only>{{ __('عرض فقط') }}</span>@endif</h1>
+                <div class="relative min-w-0 max-sm:w-full">
+                    <h1 class="flex flex-wrap items-center gap-2 text-2xl font-extrabold tracking-tight sm:text-3xl">{{ isset($title) ? __($title) : __('لوحة المنصة') }}@isset($beside){{ $beside }}@endisset @if ($viewOnly)<span class="badge text-xs font-semibold" title="{{ __('تفتح هذه الصفحة ولا تعدّل فيها. اطلب صلاحية الإدارة من مدير المنصة.') }}" data-admin-view-only>{{ __('عرض فقط') }}</span>@endif</h1>
                     @isset($subtitle)<p class="mt-1 max-w-3xl text-sm text-slate-500">{{ __((string) $subtitle) }}</p>@endisset
                 </div>
                 @isset($actions)<div class="flex flex-wrap gap-2">{{ $actions }}</div>@endisset
@@ -208,10 +217,10 @@
         document.addEventListener('keydown', (e) => {
             if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) && !document.activeElement?.isContentEditable) { e.preventDefault(); if (innerWidth < 1024) adminNav(true); else input.focus(); }
             if (e.key === 'Escape' && !document.getElementById('adminScrim').classList.contains('hidden')) adminNav(false);
-            if (e.key === 'Escape') document.querySelectorAll('[data-admin-profile][open]').forEach((d) => { d.open = false; d.querySelector('summary').focus(); });
+            if (e.key === 'Escape') document.querySelectorAll('[data-admin-profile][open], [data-admin-pop][open]').forEach((d) => { d.open = false; d.querySelector('summary').focus(); });
         });
-        // قائمة الملف تُغلق بالنقر خارجها
-        document.addEventListener('click', (e) => document.querySelectorAll('[data-admin-profile][open]').forEach((d) => d.contains(e.target) || (d.open = false)));
+        // قائمة الملف والقوائم المنسدلة تُغلق بالنقر خارجها
+        document.addEventListener('click', (e) => document.querySelectorAll('[data-admin-profile][open], [data-admin-pop][open]').forEach((d) => d.contains(e.target) || (d.open = false)));
     })();
 </script>
 @include('partials.open-form')

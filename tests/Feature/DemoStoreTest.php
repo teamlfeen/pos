@@ -88,7 +88,9 @@ class DemoStoreTest extends TestCase
         $this->assertSame('simulator', $payments->gateway($store)->mode());
         $this->assertTrue($payments->bnpl($store, 'tamara')->simulated());
 
-        $this->get(route('admin.stores.index'))->assertOk()->assertSee('data-demo-badge', false);
+        // يظهر في نطاق «التجربة» بشارته، ولا يظهر في «الإنتاج» الافتراضي (TAS-3877)
+        $this->get(route('admin.stores.index'))->assertOk()->assertDontSee('data-demo-badge', false);
+        $this->withCookie(\App\Platform\StoreScope::COOKIE, 'demo')->get(route('admin.stores.index'))->assertOk()->assertSee('data-demo-badge', false);
         $this->get(route('admin.stores.show', $est))->assertOk()->assertSee('data-demo-store', false)->assertSee('data-pe-demo', false)->assertDontSee('data-pe-form', false);
         $this->put(route('admin.stores.payment-env', $est), ['kind' => 'live'])->assertNotFound();
         $owner = User::where('establishment_id', $est->id)->where('role', 'owner')->sole();

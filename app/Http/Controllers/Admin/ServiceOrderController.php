@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Platform\StoreScope;
 use App\Models\PlatformService;
 use App\Models\PlatformServicePackage;
 use App\Models\ServiceOrder;
@@ -19,7 +20,7 @@ class ServiceOrderController extends Controller
     public function index(Request $request): View
     {
         $status = (string) $request->query('status', 'open');
-        $q = ServiceOrder::query()->with('service', 'package', 'establishment', 'payment', 'handler')->where('status', '!=', 'awaiting_payment');
+        $q = StoreScope::apply(ServiceOrder::query(), 'establishment')->with('service', 'package', 'establishment', 'payment', 'handler')->where('status', '!=', 'awaiting_payment');
         match ($status) {
             'open' => $q->whereIn('status', ['new', 'in_progress'])->reorder()->orderBy('paid_at'),
             'refund' => $q->where('status', 'rejected')->where('refund_status', 'manual'),
@@ -29,7 +30,7 @@ class ServiceOrderController extends Controller
 
         return view('admin.services', [
             'status' => $status,
-            'counts' => ServiceOrder::query()->selectRaw('status, COUNT(*) AS c')->groupBy('status')->pluck('c', 'status'),
+            'counts' => StoreScope::apply(ServiceOrder::query(), 'establishment')->selectRaw('status, COUNT(*) AS c')->groupBy('status')->pluck('c', 'status'),
             'summary' => ServiceOrders::summary(),
             'orders' => $q->when($status !== 'open', fn ($q) => $q->latest('id'))->paginate(30)->withQueryString(),
             'services' => PlatformService::query()->orderBy('sort')->orderBy('id')->with('packages')->get(),

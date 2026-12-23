@@ -83,7 +83,7 @@ class AdminAccess
     ];
 
     /** مسارات كل مشرف نشط: النظرة العامة وأمان حسابه والخروج (والدخول والدعوة خارج الحارس) */
-    public const OPEN = ['admin.', 'admin.dashboard', 'admin.security', 'admin.security.', 'admin.logout', 'admin.login', 'admin.login.', 'admin.invite.'];
+    public const OPEN = ['admin.', 'admin.dashboard', 'admin.store-scope', 'admin.security', 'admin.security.', 'admin.logout', 'admin.login', 'admin.login.', 'admin.invite.'];
 
     /** الأقسام والأدوار الافتراضية: [القسم، الوصف، [[الدور، الوصف، الصلاحيات أو '*']]] */
     public const DEFAULTS = [

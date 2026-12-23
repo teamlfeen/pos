@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Platform\StoreScope;
 use App\Models\OnlinePayment;
 use App\Payments\Billing;
 use App\Payments\Bnpl;
@@ -18,7 +19,7 @@ class OnlinePaymentController extends Controller
     {
         $status = $request->query('status');
         $q = trim((string) $request->query('q'));
-        $payments = OnlinePayment::query()->where('purpose', '!=', 'store_order')->with('establishment', 'plan')
+        $payments = StoreScope::apply(OnlinePayment::query(), 'establishment')->where('purpose', '!=', 'store_order')->with('establishment', 'plan')
             ->when(isset(OnlinePayment::STATUSES[$status]), fn ($b) => $b->where('status', $status))
             ->when($request->query('source') === 'renewal', fn ($b) => $b->where('recurring', true))
             ->when($q !== '', fn ($b) => $b->where(fn ($w) => $w->where('merchant_reference', 'like', "%{$q}%")->orWhere('gateway_id', 'like', "%{$q}%")
@@ -30,9 +31,9 @@ class OnlinePaymentController extends Controller
             'payments' => $payments, 'status' => $status, 'q' => $q, 'canRefund' => (bool) $request->user('platform')?->allows('billing', 'manage'),
             'gateway' => ['mode' => $gateway->mode(), 'enabled' => $gateway->enabled(), 'methods' => $gateway->methods(), 'webhook' => filled(\App\Payments\HyperPaySettings::value('webhook_secret'))],
             'month' => [
-                'paid' => (float) OnlinePayment::query()->where('purpose', '!=', 'store_order')->where('status', 'paid')->where('paid_at', '>=', $today)->sum('amount'),
-                'count' => OnlinePayment::query()->where('purpose', '!=', 'store_order')->where('status', 'paid')->where('paid_at', '>=', $today)->count(),
-                'failed' => OnlinePayment::query()->where('purpose', '!=', 'store_order')->where('status', 'failed')->where('created_at', '>=', $today)->count(),
+                'paid' => (float) StoreScope::apply(OnlinePayment::query(), 'establishment')->where('purpose', '!=', 'store_order')->where('status', 'paid')->where('paid_at', '>=', $today)->sum('amount'),
+                'count' => StoreScope::apply(OnlinePayment::query(), 'establishment')->where('purpose', '!=', 'store_order')->where('status', 'paid')->where('paid_at', '>=', $today)->count(),
+                'failed' => StoreScope::apply(OnlinePayment::query(), 'establishment')->where('purpose', '!=', 'store_order')->where('status', 'failed')->where('created_at', '>=', $today)->count(),
             ],
         ]);
     }

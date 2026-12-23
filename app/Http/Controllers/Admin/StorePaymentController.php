@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Platform\StoreScope;
 use App\Models\Establishment;
 use App\Models\EstablishmentDomain;
 use App\Models\IbanManualReview;
@@ -54,8 +55,8 @@ class StorePaymentController extends Controller
 
     public function index(Request $request): View
     {
-        $pendingCount = OnlineStore::whereIn('payments_status', ['pending', 'active'])->count(); // إعادة تشغيل، ومراجعة لاحقة لما يعمل تلقائيًا
-        $accountsPending = StorePayoutAccount::where('status', 'pending')->count();
+        $pendingCount = StoreScope::apply(OnlineStore::query(), 'establishment')->whereIn('payments_status', ['pending', 'active'])->count(); // إعادة تشغيل، ومراجعة لاحقة لما يعمل تلقائيًا
+        $accountsPending = StoreScope::apply(StorePayoutAccount::where('status', 'pending'), 'establishment')->count();
         $manualPending = IbanManualReview::where('status', 'pending')->count();
         // تفتح على طلبات الاعتماد حين يوجد طلب ينتظر، ثم حسابات التسوية بانتظار المراجعة، وإلا على التسويات
         $tab = array_key_exists((string) $request->query('tab'), self::TABS) ? $request->query('tab') : ($pendingCount ? 'approvals' : ($manualPending ? 'manual' : ($accountsPending ? 'accounts' : 'payouts')));
@@ -81,19 +82,19 @@ class StorePaymentController extends Controller
             // طلبات التحقق اليدوي من الآيبان (TAS-3629): المفتوحة أولًا، ومعها المحاولات والقرار
             'reviews' => $tab === 'manual' ? IbanManualReview::with('establishment:id,public_id,name,cr_number', 'attempts.user:id,name', 'decider:id,name')
                 ->orderByRaw("CASE status WHEN 'pending' THEN 0 ELSE 1 END")->latest('id')->paginate(30)->withQueryString() : null,
-            'accounts' => $tab === 'accounts' ? StorePayoutAccount::with('establishment:id,public_id,name,name_en,cr_number,legal_id_number,legal_nafath_id,legal_nafath_at,legal_absher_id,legal_absher_at')
+            'accounts' => $tab === 'accounts' ? StoreScope::apply(StorePayoutAccount::query(), 'establishment')->with('establishment:id,public_id,name,name_en,cr_number,legal_id_number,legal_nafath_id,legal_nafath_at,legal_absher_id,legal_absher_at')
                 ->when($status && isset(StorePayoutAccount::STATUSES[$status]), fn ($q) => $q->where('status', $status))
                 ->orderByRaw("CASE status WHEN 'pending' THEN 0 WHEN 'rejected' THEN 1 ELSE 2 END")->latest('submitted_at')->paginate(30)->withQueryString() : null,
             'status' => $status,
-            'stores' => $tab === 'approvals' ? OnlineStore::with(['establishment:id,public_id,name,cr_number,vat_number,settings', 'paymentReviews' => fn ($q) => $q->with('user:id,name', 'admin:id,name')->latest('id')])
+            'stores' => $tab === 'approvals' ? StoreScope::apply(OnlineStore::query(), 'establishment')->with(['establishment:id,public_id,name,cr_number,vat_number,settings', 'paymentReviews' => fn ($q) => $q->with('user:id,name', 'admin:id,name')->latest('id')])
                 ->whereNotNull('payments_status')->when($status, fn ($q) => $q->where('payments_status', $status))
                 ->orderByRaw("CASE payments_status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 ELSE 2 END")->orderByDesc('payments_requested_at')->paginate(30)->withQueryString() : null,
-            'payouts' => $tab === 'payouts' ? StorePayout::with('establishment:id,public_id,name')->orderByRaw("CASE status WHEN 'pending' THEN 0 ELSE 1 END")->latest('id')->paginate(30)->withQueryString() : null,
+            'payouts' => $tab === 'payouts' ? StoreScope::apply(StorePayout::query(), 'establishment')->with('establishment:id,public_id,name')->orderByRaw("CASE status WHEN 'pending' THEN 0 ELSE 1 END")->latest('id')->paginate(30)->withQueryString() : null,
             'wallets' => $tab === 'wallets' ? Establishment::whereIn('id', StoreWalletEntry::distinct()->pluck('establishment_id'))->orderBy('name')->get(['id', 'public_id', 'name', 'settings'])
                 ->map(fn ($e) => ['est' => $e, 'b' => StorePayments::balances($e->id), 'account' => PayoutAccounts::for($e->id)]) : null,
             'settlements' => $tab === 'settlements' ? ProviderSettlement::latest('id')->paginate(30)->withQueryString() : null,
             'awaiting' => $tab === 'settlements' ? ProviderSettlements::awaitingSummary() : null,
-            'payments' => $tab === 'payments' ? OnlinePayment::with('establishment:id,public_id,name', 'order:id,public_id,number', 'invoice:id,public_id,number')->where('purpose', 'store_order')->latest('id')->paginate(40)->withQueryString() : null,
+            'payments' => $tab === 'payments' ? StoreScope::apply(OnlinePayment::query(), 'establishment')->with('establishment:id,public_id,name', 'order:id,public_id,number', 'invoice:id,public_id,number')->where('purpose', 'store_order')->latest('id')->paginate(40)->withQueryString() : null,
         ]);
     }
 

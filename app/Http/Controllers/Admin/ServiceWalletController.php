@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Platform\StoreScope;
 use App\Models\Establishment;
 use App\Models\ServiceWallet;
 use App\Models\ServiceWalletEntry;
@@ -19,15 +20,15 @@ class ServiceWalletController extends Controller
     {
         $q = trim((string) $request->query('q'));
         $month = now(config('app.display_timezone'))->startOfMonth()->setTimezone(config('app.timezone'));
-        $sum = fn ($types, bool $credit) => round(abs((float) ServiceWalletEntry::query()->whereIn('type', $types)->where('amount', $credit ? '>' : '<', 0)->where('created_at', '>=', $month)->sum('amount')), 2);
+        $sum = fn ($types, bool $credit) => round(abs((float) StoreScope::apply(ServiceWalletEntry::query(), 'establishment')->whereIn('type', $types)->where('amount', $credit ? '>' : '<', 0)->where('created_at', '>=', $month)->sum('amount')), 2);
 
         return view('admin.service-wallets', [
-            'wallets' => ServiceWallet::query()->with('establishment:id,name,public_id')
+            'wallets' => StoreScope::apply(ServiceWallet::query(), 'establishment')->with('establishment:id,name,public_id')
                 ->when($q !== '', fn ($b) => $b->whereHas('establishment', fn ($e) => $e->where('name', 'like', "%{$q}%")))
                 ->orderByDesc('balance')->orderBy('id')->paginate(25)->withQueryString(),
             'stats' => [
-                'balance' => round((float) ServiceWallet::query()->sum('balance'), 2),
-                'wallets' => ServiceWallet::query()->where('balance', '>', 0)->count(),
+                'balance' => round((float) StoreScope::apply(ServiceWallet::query(), 'establishment')->sum('balance'), 2),
+                'wallets' => StoreScope::apply(ServiceWallet::query(), 'establishment')->where('balance', '>', 0)->count(),
                 'topups' => $sum(['topup', 'transfer'], true),
                 'spent' => $sum(['subscription', 'addon', 'shipment', 'messages', 'ai', 'service'], false),
             ],
