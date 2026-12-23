@@ -119,8 +119,12 @@ const APP_DOCS = {
     pick_list: ['pick-list', /^\/online-orders\/([a-z0-9]{20})\/pick-list$/],
     waybill: ['waybill', /^\/online-orders\/([a-z0-9]{20})\/shipping-label$/],
 };
+// المستندات التي اختير لها طابعة في التطبيق (window.LfeenPrintKinds، طابعة البوليصات وحدها تكفي للبوليصة)؛ النسخ الأقدم لا ترسلها
+const appTakes = (doc) => !Array.isArray(window.LfeenPrintKinds) || window.LfeenPrintKinds.includes(APP_DOCS[doc]?.[0]);
+// داخل التطبيق بلا طابعة للبوليصة: ملفها PDF لا يُعرض في إطار WebView (يعيد طلبه بلا توقف، بلاغ حسن 23/12)، فيُطلب اختيار الطابعة
+const appNeedsPrinter = (doc) => Boolean(window.LfeenApp) && doc === 'waybill' && !(window.LfeenPrint && appTakes(doc));
 const appPrint = (doc, url) => {
-    if (!window.LfeenPrint || !APP_DOCS[doc]) return false;
+    if (!window.LfeenPrint || !APP_DOCS[doc] || !appTakes(doc)) return false;
     const u = new URL(abs(url)), m = u.pathname.match(APP_DOCS[doc][1]);
     if (!m) return false;
     window.LfeenPrint.postMessage(JSON.stringify({ kind: APP_DOCS[doc][0], key: m[1], copy: u.searchParams.get('copy') || null }));
@@ -136,6 +140,10 @@ const DOC_NAMES = { invoice: 'الفاتورة', refund: 'المرتجع', vouch
  */
 window.lfeenPrint = async (doc, url, opts = {}) => {
     if (appPrint(doc, url)) return 'sent';
+    if (appNeedsPrinter(doc)) {
+        window.toast?.(__('اختر طابعة البوليصات في التطبيق من «الطابعات»، ثم اطبع البوليصة من «طلباتي».'), 'warning');
+        return 'blocked';
+    }
     const cfg = await config();
     const s = cfg?.docs?.[doc] || {};
     const printer = opts.printer || (s.printer_id ? cfg?.printers?.[s.printer_id] : null);
@@ -227,7 +235,7 @@ window.lfeenPrint.docOf = (href) => {
 // يُستدعى من معالج روابط الطباعة: true = تولّاها (مستند معروف وجهاز له صندوق)
 window.lfeenPrint.route = (href) => {
     const doc = window.lfeenPrint.docOf(href);
-    if (!doc || !(window.PRINT_CFG || localStorage.getItem(REG_KEY) || (window.LfeenPrint && APP_DOCS[doc]))) return false;
+    if (!doc || !(window.PRINT_CFG || localStorage.getItem(REG_KEY) || (window.LfeenPrint && APP_DOCS[doc]) || appNeedsPrinter(doc))) return false;
     window.lfeenPrint(doc, href);
     return true;
 };

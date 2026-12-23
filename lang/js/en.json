@@ -1940,5 +1940,6 @@
     "تعذّر استعمال مفتاح المرور على هذا الجهاز.": "The passkey could not be used on this device.",
     "بعد وصول المنتج": "After the product arrives",
     "بعد وصول المنتج (المتوقع :date)": "After the product arrives (expected :date)",
-    "تعذّر الاتصال، حاول مرة أخرى.": "Could not connect. Try again."
+    "تعذّر الاتصال، حاول مرة أخرى.": "Could not connect. Try again.",
+    "اختر طابعة البوليصات في التطبيق من «الطابعات»، ثم اطبع البوليصة من «طلباتي».": "Choose the waybill printer in the app under «Printers», then print the waybill from «My orders»."
 }
