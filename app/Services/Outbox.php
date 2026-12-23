@@ -56,6 +56,10 @@ class Outbox
     /** هل تُرسل رسالة من هذا النوع الآن: مزوّد متاح، والأساسية في حدها اليومي أو الرصيد يكفي */
     public static function canSend(Establishment|int|null $est, string $kind, string $channel = 'sms'): bool
     {
+        // مزوّد التاجر الخاص (TAS-3868): يرسل بلا رصيد المنصة ولو لم يكن للمنصة مزوّد
+        if ($channel === 'sms' && $est && OwnSms::active($est)) {
+            return true;
+        }
         if (! self::transportOn($channel)) {
             return false;
         }
@@ -84,11 +88,11 @@ class Outbox
         $estId = $est instanceof Establishment ? $est->id : $est;
         $tier = self::tier($kind);
         $s = MessageCredits::settings();
-        $log = function (string $status, float $cost = 0, ?string $reason = null) use ($estId, $kind, $tier, $channel, $phone, $s): void {
+        $log = function (string $status, float $cost = 0, ?string $reason = null, ?string $provider = null) use ($estId, $kind, $tier, $channel, $phone, $s): void {
             self::$lastReason = $reason;
             MessageLog::create([
-                'establishment_id' => $estId, 'kind' => $kind, 'tier' => $tier, 'channel' => $channel, 'phone' => mb_substr($phone, 0, 20),
-                'cost' => $cost, 'platform_cost' => $status === 'sent' ? $s['cost'][$channel] ?? 0 : 0, 'status' => $status, 'reason' => $reason, 'created_at' => now(),
+                'establishment_id' => $estId, 'kind' => $kind, 'tier' => $tier, 'channel' => $channel, 'provider' => $provider, 'phone' => mb_substr($phone, 0, 20),
+                'cost' => $cost, 'platform_cost' => $status === 'sent' && ! $provider ? $s['cost'][$channel] ?? 0 : 0, 'status' => $status, 'reason' => $reason, 'created_at' => now(),
             ]);
         };
 
@@ -104,6 +108,19 @@ class Outbox
             $log('blocked', 0, 'phone_limit');
 
             return false;
+        }
+
+        // مزوّد التاجر الخاص (TAS-3868): من حسابه بلا خصم ولا حد يومي. إن تعذّر فعبر المنصة بقواعدها، ما لم يمنع التاجر ذلك
+        if ($channel === 'sms' && $estId && ($own = OwnSms::active($est)) !== null) {
+            if (Sms::attempt($phone, $text, $own)['ok']) {
+                $log('sent', 0, null, 'own');
+
+                return true;
+            }
+            $log('failed', 0, 'send_failed', 'own');
+            if (! OwnSms::fallback($est instanceof Establishment ? $est : Establishment::find($estId))) {
+                return false;
+            }
         }
 
         // على المنصة: رسائلها، والأساسية حتى حد المنشأة اليومي والشهري (حسب خدماتها وفروعها)

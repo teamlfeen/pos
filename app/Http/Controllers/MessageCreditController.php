@@ -8,9 +8,12 @@ use App\Models\MessageLog;
 use App\Payments\Billing;
 use App\Services\AutoReminders;
 use App\Services\MessageCredits;
+use App\Platform\PosControls;
+use App\Services\OwnSms;
 use App\Services\Outbox;
 use App\Support\Calls;
 use App\Support\MessageTexts;
+use App\Support\Sms;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -47,6 +50,11 @@ class MessageCreditController extends Controller
             'callsOn' => Calls::available(),
             'textKinds' => MessageTexts::kindsFor($est),
             'texts' => MessageTexts::saved($est),
+            'own' => [
+                'state' => OwnSms::state($est), 'saved' => OwnSms::saved($est), 'allowed' => OwnSms::allowed($est), 'lock' => PosControls::lock($est, 'own_sms'),
+                'balance' => OwnSms::state($est) === 'active' ? OwnSms::balance($est) : null,
+                'sent' => MessageLog::query()->where('establishment_id', $est->id)->where('provider', 'own')->where('status', 'sent')->where('created_at', '>=', $monthFrom)->count(),
+            ],
         ]);
     }
 
@@ -58,6 +66,50 @@ class MessageCreditController extends Controller
         MessageBalance::query()->updateOrCreate(['establishment_id' => $request->user()->establishment_id], ['low_alert' => $data['low_alert'] ?? null]);
 
         return back()->with('status', __('حُفظ حد التنبيه.'));
+    }
+
+    /** يحفظ ربط مزوّد الرسائل الخاص (TAS-3868). المفتاح الفارغ يُبقي المحفوظ، ولا يعمل الربط إلا بعد رسالة تجريبية ناجحة */
+    public function provider(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->isOwner(), 403);
+        $est = $request->user()->establishment;
+        abort_unless(OwnSms::allowed($est), 403, __('أوقفت إدارة المنصة المزوّد الخاص لمنشأتك.'));
+        $saved = OwnSms::saved($est);
+        $data = $request->validate([
+            'driver' => ['required', Rule::in(array_keys(Sms::DRIVERS))],
+            'key' => [Rule::requiredIf(fn () => blank($saved['key'] ?? null) || $request->input('driver') !== ($saved['driver'] ?? null)), 'nullable', 'string', 'max:500'],
+            // اسم المرسل كما اعتمده المزوّد: حروف لاتينية وأرقام ومسافة وشرطة ونقطة (11 حرفًا عند أغلب المزودين)
+            'sender' => ['required', 'string', 'max:11', 'regex:/^[A-Za-z0-9][A-Za-z0-9 .\-]*$/'],
+            'url' => ['nullable', 'url:https', 'max:255'],
+            'fallback' => ['nullable', 'boolean'],
+        ], ['sender.regex' => __('اسم المرسل بحروف لاتينية وأرقام، كما اعتمده المزوّد.')],
+            ['driver' => __('المزوّد'), 'key' => __('مفتاح الربط (API Key)'), 'sender' => __('اسم المرسل'), 'url' => __('رابط الإرسال')]);
+        OwnSms::save($est, $data + ['fallback' => $request->boolean('fallback')]);
+
+        return redirect()->to(route('message-credits.show').'#own-sms')->with('status', OwnSms::state($est) === 'active'
+            ? __('حُفظ مزوّد الرسائل.') : __('حُفظ مزوّد الرسائل. أرسل رسالة تجريبية ليبدأ الإرسال منه.'));
+    }
+
+    /** رسالة تجريبية من حساب التاجر، ونجاحها يفعّل الربط */
+    public function providerTest(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->isOwner(), 403);
+        $est = $request->user()->establishment;
+        abort_unless(OwnSms::allowed($est), 403, __('أوقفت إدارة المنصة المزوّد الخاص لمنشأتك.'));
+        $data = $request->validate(['phone' => ['required', 'regex:/^05\d{8}$/']], ['phone.regex' => __('اكتب جوالًا سعوديًا بصيغة 05xxxxxxxx.')], ['phone' => __('الجوال')]);
+        $r = OwnSms::test($est, $data['phone']);
+
+        return redirect()->to(route('message-credits.show').'#own-sms')->with($r['ok'] ? 'status' : 'error', $r['ok']
+            ? __('أُرسلت الرسالة التجريبية إلى :phone، وصارت رسائل منشأتك تُرسل من مزوّدك.', ['phone' => $data['phone']])
+            : __('تعذّر الإرسال: :error', ['error' => (string) $r['error']]));
+    }
+
+    public function providerRemove(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->isOwner(), 403);
+        OwnSms::remove($request->user()->establishment);
+
+        return redirect()->to(route('message-credits.show').'#own-sms')->with('status', __('أُلغي ربط مزوّد الرسائل، ورسائلك عبر المنصة.'));
     }
 
     /** قواعد التذكير الآلي: لكل قاعدة التشغيل، والقناة، والمدة قبل الموعد، ومحاولات الاتصال */

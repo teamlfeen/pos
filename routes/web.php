@@ -489,6 +489,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::put('/sms', [Admin\SmsSettingsController::class, 'update'])->name('sms.update');
         Route::post('/sms/test', [Admin\SmsSettingsController::class, 'test'])->middleware('throttle:5,1')->name('sms.test');
         Route::put('/sms/countries', [Admin\SmsSettingsController::class, 'countries'])->name('sms.countries');
+        Route::put('/sms/own', [Admin\SmsSettingsController::class, 'own'])->name('sms.own');
         // سجل الشحنات في لوحة التحكم (طلب حسن 21/12)
         Route::get('/shipments', [Admin\ShipmentsController::class, 'index'])->name('shipments.index');
         // رصيد الخدمات للمنشآت (TAS-3762): الأرصدة والحركات، والتعديل بسبب، والشحن بتحويل بنكي، والاسترداد
@@ -2202,6 +2203,10 @@ Route::middleware('auth')->group(function () {
         Route::put('/message-credits/alert', [MessageCreditController::class, 'alert'])->middleware('can:settings')->name('message-credits.alert');
         Route::put('/message-credits/reminders', [MessageCreditController::class, 'reminders'])->middleware('can:settings')->name('message-credits.reminders');
         Route::put('/message-credits/texts', [MessageCreditController::class, 'texts'])->middleware('can:settings')->name('message-credits.texts');
+        // مزوّد الرسائل الخاص بالتاجر (TAS-3868)
+        Route::put('/message-credits/provider', [MessageCreditController::class, 'provider'])->middleware('can:settings')->name('message-credits.provider');
+        Route::post('/message-credits/provider/test', [MessageCreditController::class, 'providerTest'])->middleware(['can:settings', 'throttle:5,1'])->name('message-credits.provider.test');
+        Route::delete('/message-credits/provider', [MessageCreditController::class, 'providerRemove'])->middleware('can:settings')->name('message-credits.provider.remove');
         // وضع المطعم: الطاولات لكل فرع
         // طوابق الصالة وأقسامها والإنشاء الجماعي (TAS-3616)، للفروع التي فيها صالة فقط
         Route::middleware('can:settings')->controller(DiningLayoutController::class)->prefix('tables')->name('restaurant.tables.')->group(function () {

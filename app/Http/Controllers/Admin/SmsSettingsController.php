@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Establishment;
 use App\Models\PlatformSetting;
+use App\Services\OwnSms;
 use App\Support\Sms;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,6 +25,9 @@ class SmsSettingsController extends Controller
             'saved' => $saved, 'hasKey' => filled($saved['key'] ?? null),
             'active' => ['driver' => Sms::driver(), 'source' => $active['source'], 'sender' => $active['sender']],
             'balance' => Sms::balance(),
+            // مزوّدات التجار الخاصة (TAS-3868)
+            'ownAllowed' => OwnSms::platformAllowed(),
+            'ownCount' => Establishment::query()->whereNotNull('settings->sms->driver')->count(),
         ]);
     }
 
@@ -45,6 +50,15 @@ class SmsSettingsController extends Controller
         ]);
 
         return back()->with('status', blank($data['driver'] ?? null) ? __('أُوقف مزوّد الرسائل.') : __('حُفظت إعدادات الرسائل.'));
+    }
+
+    /** السماح للتجار بمزوّد رسائل خاص (TAS-3868). المنع يُرجع رسائلهم إلى مزوّد المنصة، ويبقى ربطهم محفوظًا */
+    public function own(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['allowed' => ['required', 'boolean']]);
+        PlatformSetting::put('sms_own', ['allowed' => (bool) $data['allowed']]);
+
+        return redirect()->to(route('admin.sms.edit').'#own-sms')->with('status', $data['allowed'] ? __('يستطيع التجار ربط مزوّد رسائل خاص.') : __('أُوقفت مزوّدات التجار الخاصة، ورسائلهم عبر مزوّد المنصة.'));
     }
 
     /** دول أرقام الجوال في المتاجر (TAS-2831): السعودية دائمًا، والباقي من القائمة */

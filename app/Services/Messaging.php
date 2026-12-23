@@ -238,9 +238,9 @@ class Messaging
         match (true) {
             $how === 'none' => null,
             $how === 'email' => $email && $mail(),
-            $how === 'sms' => $phone && Sms::available() && $sms(),
+            $how === 'sms' => $phone && OwnSms::available($c->establishment) && $sms(),
             $email !== null => $mail(), // التلقائي: لا نصية ولا واتساب ما دام للعميل بريد
-            default => $phone && Sms::driver() !== 'log' && $sms(),
+            default => $phone && (Sms::driver() !== 'log' || OwnSms::active($c->establishment)) && $sms(),
         };
     }
 

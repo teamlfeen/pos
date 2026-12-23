@@ -381,7 +381,7 @@ class OnlineOrderController extends Controller
             ->paginate(25)->withQueryString();
 
         return view('online-stores-carts', ['all' => $all, 'stores' => $stores, 'store' => $store, 'tab' => $tab, 'days' => $days, 'stats' => $stats, 'counts' => $counts, 'carts' => $carts,
-            'codes' => StoreCarts::codes($est), 'smsOn' => Sms::available(),
+            'codes' => StoreCarts::codes($est), 'smsOn' => \App\Services\OwnSms::available($est),
             // رصيد الرسائل وحد رموز التحقق المجاني ظاهران هنا (TAS-3778)، مع حال الرموز حين ينفد الرصيد
             'sms' => ['balance' => MessageCredits::balance($est), 'price' => MessageCredits::price('sms'), 'today' => MessageCredits::basicToday($est),
                 'limits' => MessageCredits::basicLimits($est), 'blocked' => $stores->first() && StoreCustomers::codesBlocked($stores->first())]]);

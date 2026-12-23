@@ -194,10 +194,10 @@ class PosControlsTest extends TestCase
         // BUG-4209: متجر منتجات رقمية ظهرت له «نقطة البيع والتأجير»
         $est = $this->storeWith(['online_store', 'promotions', 'messages']);
         $this->assertSame(['online'], PosControls::scopes($est));
-        // وقنوات الفرع (TAS-3866) تخص كل منشأة
-        $this->assertSame(['online_reserve', 'branch_channels'], array_keys(PosControls::applicable($est)));
+        // وقنوات الفرع (TAS-3866) ومزوّد الرسائل الخاص (TAS-3868) تخص كل منشأة
+        $this->assertSame(['online_reserve', 'branch_channels', 'own_sms'], array_keys(PosControls::applicable($est)));
 
-        $this->settingsPage($est)->assertSee('data-pc-keys="online_reserve,branch_channels"', false)->assertSee('ضوابط المتجر الإلكتروني')
+        $this->settingsPage($est)->assertSee('data-pc-keys="online_reserve,branch_channels,own_sms"', false)->assertSee('ضوابط المتجر الإلكتروني')
             ->assertDontSee('نقطة البيع والتأجير')->assertDontSee('name="c[credit]"', false)->assertDontSee('name="c[contract_payment]"', false);
 
         // ما لا يخص المنشأة لا يُثبَّت ولو أُرسل
@@ -242,11 +242,11 @@ class PosControlsTest extends TestCase
         $this->actingAs($this->admin(), 'platform')->put(route('admin.stores.pos-controls', $est), ['c' => ['credit' => '0'], 'reason' => 'قرار الإدارة'])->assertSessionHasNoErrors();
         $est->forceFill(['addons' => ['online_store']])->save();
 
-        $this->assertSame(['credit', 'online_reserve', 'branch_channels'], array_keys(PosControls::applicable($est->refresh())));
+        $this->assertSame(['credit', 'online_reserve', 'branch_channels', 'own_sms'], array_keys(PosControls::applicable($est->refresh())));
         $this->settingsPage($est)->assertSee('name="c[credit]"', false);
         $this->actingAs($this->admin(), 'platform')->put(route('admin.stores.pos-controls', $est), ['c' => ['credit' => ''], 'reason' => 'فتح القفل'])->assertSessionHasNoErrors();
         $this->assertNull(PosControls::lock($est->refresh(), 'credit'));
-        $this->assertSame(['online_reserve', 'branch_channels'], array_keys(PosControls::applicable($est)));
+        $this->assertSame(['online_reserve', 'branch_channels', 'own_sms'], array_keys(PosControls::applicable($est)));
     }
 
     public function test_channels_tab_shows_only_the_store_channels(): void

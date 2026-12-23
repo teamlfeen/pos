@@ -54,6 +54,21 @@
         </div>
     </div>
 
+    {{-- مزوّدات التجار الخاصة (TAS-3868): يربط التاجر حسابه واسم مرسله من «رصيد الرسائل»، والمنصة تسمح أو تمنع للكل، ولمنشأة من ضوابطها --}}
+    <form method="POST" action="{{ route('admin.sms.own') }}" class="card mt-5 flex flex-wrap items-center gap-4" id="own-sms" data-own-sms="{{ $ownAllowed ? 'on' : 'off' }}">
+        @csrf @method('PUT')
+        <input type="hidden" name="allowed" value="{{ $ownAllowed ? 0 : 1 }}">
+        <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-2">
+                <h2 class="font-bold">{{ __('مزوّد رسائل خاص بالتاجر') }}</h2>
+                <span class="badge {{ $ownAllowed ? 'badge-good' : 'badge-bad' }}">{{ $ownAllowed ? __('مسموح') : __('ممنوع') }}</span>
+                <span class="text-xs text-slate-500">{{ __(':n منشأة ربطت مزوّدها', ['n' => $ownCount]) }}</span>
+            </div>
+            <p class="mt-1 text-sm leading-6 text-slate-500">{{ __('يربط التاجر حسابه لدى مزوّد رسائل واسم المرسل الخاص به من «رصيد الرسائل»، فتُرسل رسائل منشأته من حسابه بلا خصم من رصيدها، ولا يعمل إلا بعد رسالة تجريبية ناجحة. المنع يُرجع رسائل الكل إلى مزوّد المنصة وحدودها، ولمنشأة بعينها من ضوابطها في صفحتها.') }}</p>
+        </div>
+        <button class="btn {{ $ownAllowed ? 'btn-ghost text-rose-600 dark:text-rose-400' : 'btn-primary' }}" @if ($ownAllowed) onclick="return confirm(@js(__('منع مزوّدات التجار الخاصة؟ تُرسل رسائلهم عبر مزوّد المنصة.')))" @endif>{{ $ownAllowed ? __('منعه للجميع') : __('السماح للتجار') }}</button>
+    </form>
+
     {{-- دول أرقام الجوال في المتاجر (TAS-2831): السعودية دائمًا، والباقي اختياري --}}
     @php $phoneOn = \App\Support\Countries::enabled(); @endphp
     <form method="POST" action="{{ route('admin.sms.countries') }}" class="card mt-5 space-y-4" id="countries" data-phone-countries>

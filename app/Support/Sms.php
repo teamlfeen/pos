@@ -36,11 +36,12 @@ class Sms
         return ['driver' => (string) config('services.sms.driver', 'log'), 'key' => config('services.sms.key'), 'sender' => config('services.sms.sender'), 'url' => null, 'source' => 'env'];
     }
 
-    public static function driver(): string
+    /** المزوّد الفعّال لإعداد (المنصة افتراضيًا، أو مزوّد التاجر الخاص TAS-3868)، وlog إن نقص المفتاح أو اسم المرسل */
+    public static function driver(?array $s = null): string
     {
-        $s = self::settings();
+        $s ??= self::settings();
 
-        return $s['driver'] !== 'log' && filled($s['key']) && filled($s['sender']) ? $s['driver'] : 'log';
+        return ($s['driver'] ?? 'log') !== 'log' && isset(self::DRIVERS[$s['driver']]) && filled($s['key'] ?? null) && filled($s['sender'] ?? null) ? $s['driver'] : 'log';
     }
 
     /** يمكن إرسال رمز فعلي (مزوّد مضبوط)، أو بيئة تطوير تعرض الرمز */
@@ -61,14 +62,14 @@ class Sms
         return self::attempt($phone, $text)['ok'];
     }
 
-    /** الإرسال مع سبب الفشل (لرسالة التجربة في لوحة المنصة): ['ok' => bool, 'error' => ?string] */
-    public static function attempt(string $phone, string $text): array
+    /** الإرسال مع سبب الفشل (لرسالة التجربة): ['ok' => bool, 'error' => ?string]. $s إعداد غير المنصة (مزوّد التاجر) */
+    public static function attempt(string $phone, string $text, ?array $s = null): array
     {
-        $s = self::settings();
+        $s ??= self::settings();
         $intl = Countries::intl($phone);
 
         try {
-            $res = match (self::driver()) {
+            $res = match (self::driver($s)) {
                 // مثل SmsProviderClient في إقامتك: Bearer، والرقم ‎+9665…، والإرسال الآن
                 'madar' => Http::withToken($s['key'])->acceptJson()->timeout(10)->post($s['url'] ?: self::MADAR_URL, [
                     'number' => '+'.$intl, 'senderName' => $s['sender'], 'sendAtOption' => 'NOW', 'messageBody' => $text, 'allow_duplicate' => true,
@@ -97,10 +98,10 @@ class Sms
     }
 
     /** رصيد الرسائل لدى المدار (null لغيره أو عند التعذر) */
-    public static function balance(): ?float
+    public static function balance(?array $s = null): ?float
     {
-        $s = self::settings();
-        if (self::driver() !== 'madar') {
+        $s ??= self::settings();
+        if (self::driver($s) !== 'madar') {
             return null;
         }
         $url = $s['url'] ?: self::MADAR_URL;

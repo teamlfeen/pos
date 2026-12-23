@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Models\OnlineStore;
 use App\Models\StoreOpenAlert;
-use App\Support\Sms;
 use App\Support\StoreDomain;
 use Illuminate\Validation\ValidationException;
 
@@ -28,7 +27,7 @@ class StoreOpenAlerts
     /** يرسل لمن ينتظر افتتاح المتجر (حين يصير مفتوحًا فقط). يُرجع عدد من أُرسل إليهم */
     public static function notify(OnlineStore $store): int
     {
-        if ($store->state() !== 'open' || ! Sms::available()) {
+        if ($store->state() !== 'open' || ! OwnSms::available($store->establishment_id)) {
             return 0;
         }
         $sent = 0;

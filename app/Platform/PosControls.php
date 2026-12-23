@@ -45,6 +45,8 @@ class PosControls
         'online_reserve' => ['label' => 'حجز كمية طلبات المتجر الإلكتروني', 'type' => 'choice', 'options' => OnlineStore::RESERVE_ON, 'scope' => 'online'],
         // قنوات الفرع (TAS-3866): يجمع الفرع المحل والمتجر والمنيو، أو قناة واحدة لكل فرع. يخص كل منشأة (scope branch)
         'branch_channels' => ['label' => 'قنوات البيع في الفرع', 'type' => 'choice', 'options' => BranchChannels::MODES, 'scope' => 'branch'],
+        // مزوّد الرسائل الخاص بالتاجر (TAS-3868): ممنوع يُرجع رسائل المنشأة إلى مزوّد المنصة وحدودها
+        'own_sms' => ['label' => 'مزوّد رسائل خاص بالتاجر', 'type' => 'bool', 'scope' => 'branch'],
     ];
 
     public const BOOL_OPTIONS = ['1' => 'مسموح', '0' => 'ممنوع'];
@@ -181,6 +183,7 @@ class PosControls
                 : (($s = OnlineStore::where('establishment_id', $est->id)->first()) ? self::valueLabel($key, $s->reserveOn()) : __('لا متجر إلكتروني')),
             'card_methods' => __('حسب إعداد المنصة العام: :v', ['v' => self::valueLabel($key, StorePayments::platform()['card_mode'] ?? 'all')]),
             'branch_channels' => __('حسب إعداد المنصة العام: :v', ['v' => self::valueLabel($key, BranchChannels::platformMode())]),
+            'own_sms' => __('حسب إعداد المنصة العام: :v', ['v' => self::valueLabel($key, \App\Services\OwnSms::platformAllowed())]).' · '.__(\App\Services\OwnSms::STATES[\App\Services\OwnSms::state($est)]),
             default => '—',
         };
     }

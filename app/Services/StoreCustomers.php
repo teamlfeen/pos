@@ -189,7 +189,7 @@ class StoreCustomers
     /** الطلب يحتاج حساب عميل: مفعّل في المتجر ويمكن إرسال الرمز */
     public static function required(OnlineStore $store): bool
     {
-        return $store->require_login && Sms::available() && ! self::codesBlocked($store);
+        return $store->require_login && OwnSms::available($store->establishment_id) && ! self::codesBlocked($store);
     }
 
     /**
@@ -198,7 +198,8 @@ class StoreCustomers
      */
     public static function codesBlocked(OnlineStore $store): bool
     {
-        return ! self::sandbox($store) && ! MessageCredits::basicFree($store->establishment_id)
+        // مزوّد التاجر الخاص (TAS-3868) لا يمر بحد المنصة ولا رصيدها
+        return ! self::sandbox($store) && ! OwnSms::active($store->establishment_id) && ! MessageCredits::basicFree($store->establishment_id)
             && MessageCredits::balance($store->establishment_id) < MessageCredits::price('sms');
     }
 

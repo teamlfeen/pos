@@ -75,6 +75,79 @@
         </form>
     </div>
 
+    {{-- مزوّد الرسائل الخاص (TAS-3868): حساب التاجر لدى مزوّد رسائل واسم مرسله، يعمل بعد رسالة تجريبية ناجحة --}}
+    @php
+        $o = $own; $os = $o['saved']; $ost = $o['state'];
+        $ownData = ['driver' => $os['driver'] ?? 'madar', 'sender' => $os['sender'] ?? '', 'url' => $os['url'] ?? '', 'fallback' => $os['fallback'] ?? true, 'key' => ''];
+    @endphp
+    <section class="card mt-4" id="own-sms" data-own-sms="{{ $ost }}">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="min-w-[16rem] flex-1">
+                <div class="flex flex-wrap items-center gap-2">
+                    <h2 class="font-bold">{{ __('مزوّد رسائل خاص') }}</h2>
+                    <span @class(['badge', 'badge-good' => $ost === 'active', 'badge-warn' => $ost === 'pending', 'badge-bad' => $ost === 'blocked'])>{{ __(\App\Services\OwnSms::STATES[$ost]) }}</span>
+                </div>
+                <p class="mt-1 max-w-3xl text-sm leading-6 text-slate-500">{{ __('اربط حسابك لدى مزوّد رسائل باسم المرسل الخاص بك، فتصل رسائل عملائك باسمك وتُرسل من حسابك بلا خصم من هذا الرصيد ولا حد يومي. بلا ربط تبقى رسائل المنصة كما هي.') }}</p>
+                <x-platform-lock :lock="$o['lock']" control="own_sms" class="mt-2" />
+                @if (! $o['allowed'] && ! $o['lock'])<p class="mt-2 text-xs text-slate-600 dark:text-slate-300" data-own-blocked>{{ __('أوقفت إدارة المنصة المزوّدات الخاصة، ورسائلك تُرسل عبر المنصة.') }}</p>@endif
+            </div>
+            @if ($isOwner && $o['allowed'])
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" class="btn {{ $ost === 'none' ? 'btn-primary' : 'btn-ghost' }}" onclick="openForm('dlg-own-sms', {{ Js::from($ownData) }}, '{{ route('message-credits.provider') }}')" data-own-edit>{{ $ost === 'none' ? __('ربط مزوّد') : __('تعديل') }}</button>
+                    @if ($ost !== 'none')
+                        <form method="POST" action="{{ route('message-credits.provider.remove') }}" onsubmit="return confirm(@js(__('إلغاء ربط مزوّد الرسائل؟ تُرسل رسائلك عبر المنصة من رصيدك وحدودها.')))">@csrf @method('DELETE')<button class="btn btn-ghost text-rose-600 dark:text-rose-400">{{ __('إلغاء الربط') }}</button></form>
+                    @endif
+                </div>
+            @endif
+        </div>
+
+        @if ($ost !== 'none')
+            <div class="mt-4 grid gap-4 border-t border-slate-100 pt-4 lg:grid-cols-3 dark:border-slate-800">
+                <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm lg:col-span-2 sm:grid-cols-4">
+                    <div><dt class="text-xs text-slate-500">{{ __('المزوّد') }}</dt><dd class="font-semibold">{{ __(\App\Support\Sms::DRIVERS[$os['driver']] ?? $os['driver']) }}</dd></div>
+                    <div><dt class="text-xs text-slate-500">{{ __('اسم المرسل') }}</dt><dd class="font-semibold" dir="ltr">{{ $os['sender'] ?? '—' }}</dd></div>
+                    <div><dt class="text-xs text-slate-500">{{ __('أُرسلت منه هذا الشهر') }}</dt><dd class="font-semibold tabular-nums">{{ number_format($o['sent']) }}</dd></div>
+                    <div><dt class="text-xs text-slate-500">{{ $o['balance'] !== null ? __('رصيدك لدى المزوّد') : __('عند تعذّر الإرسال') }}</dt><dd class="font-semibold">{{ $o['balance'] !== null ? __(':n رسالة', ['n' => number_format($o['balance'])]) : (($os['fallback'] ?? true) ? __('عبر المنصة') : __('لا تُرسل')) }}</dd></div>
+                </dl>
+                @if ($isOwner && $o['allowed'])
+                    <form method="POST" action="{{ route('message-credits.provider.test') }}" class="flex items-end gap-2" data-own-test>
+                        @csrf
+                        <div class="min-w-0 flex-1">
+                            <label class="label" for="own-test">{{ $ost === 'pending' ? __('رسالة تجريبية للتفعيل') : __('رسالة تجريبية') }}</label>
+                            <input id="own-test" name="phone" class="input" dir="ltr" inputmode="numeric" maxlength="10" placeholder="05xxxxxxxx" value="{{ old('phone') }}" required>
+                        </div>
+                        <button class="btn {{ $ost === 'pending' ? 'btn-primary' : 'btn-ghost' }}">{{ __('إرسال') }}</button>
+                    </form>
+                @endif
+            </div>
+        @endif
+    </section>
+    @if ($isOwner && $o['allowed'])
+        <x-form-dialog id="dlg-own-sms" :label="__('مزوّد الرسائل')" :title="__('مزوّد الرسائل الخاص')" :hint="__('بيانات حسابك لدى المزوّد. المفتاح يُحفظ مشفّرًا ولا يُعرض بعد الحفظ.')" action="#">
+            <div class="sm:col-span-2">
+                <label class="label" for="os-driver">{{ __('المزوّد') }}</label>
+                <select id="os-driver" name="driver" class="input" required onchange="document.getElementById('os-url-box').hidden = this.value !== 'madar'">
+                    @foreach (\App\Support\Sms::DRIVERS as $k => $name)<option value="{{ $k }}">{{ __($name) }}</option>@endforeach
+                </select>
+            </div>
+            <div>
+                <label class="label" for="os-key">{{ __('مفتاح الربط (API Key)') }}</label>
+                <input id="os-key" name="key" type="password" class="input font-mono" dir="ltr" autocomplete="new-password" @required(empty($os['key'])) placeholder="{{ ! empty($os['key']) ? __('•••••••• محفوظ — اتركه فارغًا لإبقائه') : '' }}">
+            </div>
+            <div>
+                <label class="label" for="os-sender">{{ __('اسم المرسل') }}</label>
+                <input id="os-sender" name="sender" class="input" dir="ltr" maxlength="11" required placeholder="MyStore">
+                <p class="mt-1 text-xs text-slate-500">{{ __('كما اعتمده المزوّد لحسابك بالضبط، بحروف لاتينية.') }}</p>
+            </div>
+            <div class="sm:col-span-2" id="os-url-box" @if (($os['driver'] ?? 'madar') !== 'madar') hidden @endif>
+                <label class="label" for="os-url">{{ __('رابط الإرسال') }} <span class="font-normal text-slate-400">{{ __('(اختياري)') }}</span></label>
+                <input id="os-url" name="url" class="input font-mono" dir="ltr" placeholder="{{ \App\Support\Sms::MADAR_URL }}">
+            </div>
+            <label class="flex items-start gap-2 text-sm sm:col-span-2"><input type="hidden" name="fallback" value="0"><input type="checkbox" name="fallback" value="1" class="mt-1"> <span>{{ __('عند تعذّر الإرسال من مزوّدي تُرسل عبر المنصة') }}<span class="block text-xs text-slate-500">{{ __('بحدود المنصة ورصيدك، فلا يتوقف رمز الدخول لعملائك إن نفد رصيدك لدى المزوّد.') }}</span></span></label>
+            <p class="text-xs text-slate-500 sm:col-span-2">{{ __('بعد الحفظ أرسل رسالة تجريبية، فإن وصلت بدأ الإرسال من مزوّدك. وتغيير المزوّد أو المفتاح أو اسم المرسل يحتاج رسالة تجريبية جديدة.') }}</p>
+        </x-form-dialog>
+    @endif
+
     @if ($reminders !== null)
         {{-- التذكير الآلي للمؤجَّرات: برسالة أو اتصال آلي من هذا الرصيد --}}
         <form method="POST" action="{{ route('message-credits.reminders') }}" class="card mt-4 space-y-4" id="reminders" data-reminders>
@@ -149,7 +222,7 @@
             @forelse ($logs as $m)
                 <tr class="whitespace-nowrap">
                     <td><bdi>{{ $m->created_at->timezone($tz)->format('Y-m-d H:i') }}</bdi></td>
-                    <td>{{ __(\App\Services\Outbox::KINDS[$m->kind][1] ?? $m->kind) }} <span class="text-xs text-slate-500">· {{ __(\App\Services\Outbox::TIERS[$m->tier] ?? $m->tier) }}</span></td>
+                    <td>{{ __(\App\Services\Outbox::KINDS[$m->kind][1] ?? $m->kind) }} <span class="text-xs text-slate-500">· {{ __(\App\Services\Outbox::TIERS[$m->tier] ?? $m->tier) }}</span>@if ($m->provider === 'own') <span class="badge" data-log-own>{{ __('من مزوّدك') }}</span>@endif</td>
                     <td><bdi dir="ltr">{{ $mask($m->phone) }}</bdi></td>
                     <td>@if ((float) $m->cost > 0)<bdi>{{ rtrim(rtrim(number_format($m->cost, 3), '0'), '.') }}</bdi> <x-sar />@else<span class="text-slate-500">{{ __('مجانية') }}</span>@endif</td>
                     <td>
