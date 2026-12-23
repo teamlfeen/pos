@@ -131,6 +131,8 @@ class BranchesPage
             ->get(['id', 'public_id', 'establishment_id', 'activity_id', 'name', 'site_type', 'phone', 'whatsapp', 'map_url', 'address', 'lat', 'lng', 'menu_layout', 'menu_token', 'menu_slug', 'menu_ordering'])
             ->sortBy(fn (Branch $b) => [$b->id === (int) $first ? 0 : 1, $b->name])->values();
         $waLink = fn (Branch $b) => ($n = OnlineStore::waNumber($b->whatsapp)) ? 'https://wa.me/'.$n.'?text='.rawurlencode(strtr($wa, ['{store}' => $title, '{branch}' => $b->name])) : null;
+        // الفرع الرئيسي (أول فرع غير سحابي) يرث عنوان المنشأة إن لم يُكتب له عنوان، فلا يظهر بلا عنوان ولا اتجاهات (TAS-3218)
+        $main = $all->reject(fn (Branch $b) => $b->isCloud())->min('id');
 
         return $all->flatMap(function (Branch $b) use ($waLink, $first) {
             if (! $b->isCloud()) {
@@ -143,11 +145,11 @@ class BranchesPage
                 'phone' => $b->phone, 'map' => $pt['map'], 'whatsapp' => $waLink($b), 'open' => null, 'hours' => $pt['hours'] ?: null, 'hours_raw' => null, 'menu' => null,
                 'lat' => $pt['lat'], 'lng' => $pt['lng'], 'store' => $b->id === (int) $first, 'kind' => $b->activity?->kind, 'point' => true, 'logo' => $pt['logo'],
             ])->all();
-        })->map(function (Branch|array $b) use ($waLink, $first) {
+        })->map(function (Branch|array $b) use ($waLink, $first, $main) {
             if (is_array($b)) {
                 return $b;
             }
-            $own = $b->hasOwnAddress() || $b->id === (int) $first;
+            $own = $b->hasOwnAddress() || $b->id === (int) $first || $b->id === $main;
             $addr = $own ? $b->sellerAddress() : [];
             // حالة الدوام من ساعات الفرع إن حُددت (TAS-2917)
             $hours = BranchMenu::for($b)['hours'];

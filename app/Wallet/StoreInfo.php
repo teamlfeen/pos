@@ -5,6 +5,7 @@ namespace App\Wallet;
 use App\Models\Establishment;
 use App\Models\OnlineStore;
 use App\Services\BranchesPage;
+use App\Support\StoreDomain;
 
 /**
  * بيانات المتجر في ظهر بطاقة المحفظة (TAS-3218): الفروع (العنوان والهاتف والدوام والاتجاهات)، وصفحة الفروع والمتجر الإلكتروني،
@@ -34,7 +35,8 @@ class StoreInfo
         return [
             'branches' => array_slice($branches, 0, self::MAX_BRANCHES),
             'total' => count($branches),
-            'branches_url' => BranchesPage::enabled($est) ? BranchesPage::url($est) : null,
+            // صفحة الفروع العامة، وإلا صفحة فروع المتجر الإلكتروني (TAS-3218)
+            'branches_url' => BranchesPage::enabled($est) ? BranchesPage::url($est) : ($store?->showsBranches() ? StoreDomain::route('store.branches', $store->slug) : null),
             'store_url' => $store?->url(),
             'contacts' => self::contacts($design, $page, $store),
         ];

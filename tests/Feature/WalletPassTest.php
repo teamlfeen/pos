@@ -382,6 +382,29 @@ class WalletPassTest extends TestCase
         Queue::assertPushed(RefreshLoyaltyCards::class, fn ($job) => $job->establishmentId === $est->id && $job->kind === null);
     }
 
+    /** TAS-3218: الفرع الرئيسي بلا عنوان خاص يرث عنوان المنشأة واتجاهاتها (لا غيره)، ورابط «كل الفروع» صفحة فروع المتجر إن لم تُفعّل الصفحة العامة */
+    public function test_main_branch_inherits_the_establishment_address_and_the_store_branches_page_is_the_fallback_link(): void
+    {
+        $est = $this->owner->establishment;
+        $keep = Branch::where('establishment_id', $est->id)->where('site_type', '!=', 'cloud')->orderBy('id')->limit(2)->pluck('id');
+        Branch::where('establishment_id', $est->id)->whereNotIn('id', $keep)->update(['is_active' => false]);
+        Branch::whereIn('id', $keep)->update(['address' => null, 'map_url' => null, 'lat' => null, 'lng' => null, 'phone' => '0110000000']);
+        [$main, $other] = Branch::whereIn('id', $keep)->orderBy('id')->get()->all();
+        $est->forceFill(['branches_slug' => null, 'address' => ['building_number' => '2322', 'street' => 'طريق الملك فهد', 'district' => 'العليا', 'city' => 'الرياض']])->save();
+        $register = \App\Models\CashRegister::where('branch_id', $main->id)->first();
+        \App\Models\OnlineStore::create(['require_login' => false, 'establishment_id' => $est->id, 'branch_id' => $main->id, 'location_id' => $register?->location_id,
+            'slug' => 'wallet-shop', 'name' => 'متجر البطاقة', 'is_active' => true, 'pickup' => true, 'delivery' => false]);
+        $card = app(GiftCardService::class)->issuePromo($est, null, ['amount' => 20, 'quantity' => 1], $this->owner)->first();
+
+        $back = collect(ApplePass::json(WalletPass::for($card))['storeCard']['backFields'])->keyBy('key');
+        $this->assertStringContainsString('طريق الملك فهد', $back['br_'.$main->id]['value']);
+        $this->assertStringContainsString('الاتجاهات على الخريطة</a>', $back['br_'.$main->id]['attributedValue']);
+        // الفرع الآخر لا يُنسب إليه عنوان المنشأة
+        $this->assertStringNotContainsString('طريق الملك فهد', $back['br_'.$other->id]['value']);
+        $this->assertStringContainsString('wallet-shop', $back['branches']['value']);
+        $this->assertStringContainsString('كل الفروع على الخريطة', $back['branches']['attributedValue']);
+    }
+
     /** المنشأة بفروع كثيرة: عشرة مفصّلة، والبقية عدد في الملخص */
     public function test_many_branches_are_capped_on_the_back(): void
     {
