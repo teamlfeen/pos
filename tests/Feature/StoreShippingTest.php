@@ -425,6 +425,13 @@ class StoreShippingTest extends TestCase
         $this->assertSame(['ready', 'ship', 'collect', 'cancel'], array_column($d['actions'], 'key'));
         $this->assertSame('awb', collect($d['actions'])->firstWhere('key', 'ship')['input']);
         $this->assertSame([$this->register->id], array_column($d['registers'], 'id'));
+        // الباقي على العميل يُحصَّل بمبلغه، والمدفوع في المتجر لا «تحصيل» فيه: فاتورة التوصيل تصدر وتُطبع (حسن 23/12)
+        $collect = collect($d['actions'])->firstWhere('key', 'collect');
+        $this->assertSame([__('تحصيل :amount وإصدار الفاتورة', ['amount' => number_format($order->dueOnDelivery(), 2)]), false], [$collect['label'], $collect['paid']]);
+        $order->forceFill(['paid_online' => true])->saveQuietly();
+        $collect = collect($show()->json('data.actions'))->firstWhere('key', 'collect');
+        $this->assertSame(['إصدار فاتورة التوصيل وطباعتها', true], [$collect['label'], $collect['paid']]);
+        $order->forceFill(['paid_online' => false])->saveQuietly();
         $this->assertNull($d['shipping']['awb']);
 
         // إجراء غير متاح لحالته يُرفض، والبوليصة اليدوية تُحفظ ويطلب الرد طباعتها على الجهاز

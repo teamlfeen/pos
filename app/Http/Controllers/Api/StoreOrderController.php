@@ -12,6 +12,7 @@ use App\Shipping\Carriers;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Validation\Rule;
 
 /**
  * طلب المتجر الإلكتروني شاشةً أصلية في وضع البيع بالتطبيق (طلب حسن 23/12: «صفحة أصلية في التطبيق، لا صفحة متصفح»):
@@ -56,7 +57,8 @@ class StoreOrderController extends Controller
     {
         $data = $request->validate([
             'cash_register_id' => ['required', 'integer'],
-            'method' => ['required', 'in:cash,card'],
+            // المدفوع كاملًا في المتجر بلا طريقة تحصيل
+            'method' => [Rule::requiredIf($order->dueOnDelivery() > 0.004), 'nullable', 'in:cash,card'],
             'payment_terminal_id' => ['nullable', 'integer', 'required_if:method,card'],
         ]);
         $register = CashRegister::forUser($request->user())->where('branch_id', $order->branch_id)->findOrFail($data['cash_register_id']);
@@ -105,7 +107,11 @@ class StoreOrderController extends Controller
             $add('cancel-shipment', __('إلغاء الشحنة'), 'danger', ['confirm' => __('إلغاء الشحنة :awb لدى شركة الشحن؟ يعود الطلب «جاهزًا» لتشحنه من جديد.', ['awb' => $order->awb])]);
         }
         if ($order->status !== 'pending_payment' && ! ($order->status === 'out_for_delivery' && $order->driver_id)) {
-            $add('collect', __('تحصيل وإصدار الفاتورة'), 'primary', ['input' => 'payment']);
+            // المدفوع في المتجر لا يُحصَّل: فاتورة التوصيل تصدر وتُطبع للعميل مع الشحنة (حسن 23/12)، والباقي على العميل يُحصَّل بمبلغه
+            $due = $order->dueOnDelivery();
+            $add('collect', $due > 0.004 ? __('تحصيل :amount وإصدار الفاتورة', ['amount' => number_format($due, 2)])
+                : ($order->fulfilment === 'delivery' ? __('إصدار فاتورة التوصيل وطباعتها') : __('تسليم الطلب وإصدار الفاتورة')),
+                'primary', ['input' => 'payment', 'paid' => $due <= 0.004]);
         }
         $add('cancel', __('إلغاء الطلب'), 'danger', ['input' => 'reason']);
 

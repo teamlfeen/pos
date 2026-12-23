@@ -23651,5 +23651,8 @@
     "مقابل الفاتورة :number": "Against invoice :number",
     "تاريخ الاسترداد": "Refund date",
     "المسترد قبل الضريبة": "Refunded before VAT",
-    "الصافي بعد الاسترداد": "Net after refund"
+    "الصافي بعد الاسترداد": "Net after refund",
+    "تحصيل :amount وإصدار الفاتورة": "Collect :amount and issue the invoice",
+    "إصدار فاتورة التوصيل وطباعتها": "Issue and print the delivery invoice",
+    "تسليم الطلب وإصدار الفاتورة": "Hand over the order and issue the invoice"
 }
