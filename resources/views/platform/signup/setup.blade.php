@@ -106,6 +106,7 @@
                 @error('cycle')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
                 @if ($u)
                     <p class="mt-2 text-xs text-slate-500" data-unified-note>{{ __('سعر واحد لكل الأنشطة، يشمل كل الخدمات لفرع واحد فيه :registers و:users. السنوي :yearly ريال للسنة الأولى (:month ريال شهريًا بدل :monthly)، ثم :renewal ريال لكل تجديد. وما يزيد يُضاف تلقائيًا إلى فاتورتك القادمة.', ['registers' => trans_choice(\App\Models\CoreService::REGISTERS, $u['registers'], ['count' => $u['registers']]), 'users' => trans_choice(\App\Models\CoreService::USERS, $u['users'], ['count' => $u['users']]), 'yearly' => $fmtN($u['yearly']), 'month' => $fmtN($u['yearly'] / 12), 'monthly' => $fmtN($u['monthly']), 'renewal' => $fmtN($u['renewal'])]) }}</p>
+                    <p class="mt-1 text-xs text-slate-500" data-branch-note>{{ __('وكل فرع إضافي، محلًا كان أو متجرًا إلكترونيًا، بـ :yearly ريال سنويًا (:monthly ريال شهريًا). فمن يبيع في محل وعبر الإنترنت معًا فمتجره الإلكتروني فرع ثانٍ.', ['yearly' => $fmtN($u['branch_yearly']), 'monthly' => $fmtN($u['branch_monthly'])]) }}</p>
                 @else
                 <p class="mt-2 text-xs text-slate-500">{{ __('السعر لفرع واحد. نقطة البيع تشمل صندوقين و5 مستخدمين لكل فرع، وما يزيد يُضاف تلقائيًا إلى فاتورتك القادمة.') }}</p>
                 @endif

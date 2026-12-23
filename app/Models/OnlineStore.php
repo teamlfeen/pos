@@ -139,7 +139,8 @@ class OnlineStore extends Model
             return [(int) $this->location_id];
         }
         $others = Location::query()->where('is_active', true)->where('type', '!=', 'service_center')
-            ->when($source === 'branch', fn ($q) => $q->where('branch_id', $this->branch_id))
+            // فرع موقع التجهيز: هو فرع المتجر، إلا المتجر الإلكتروني بلا مقر فيُجهَّز من محل (TAS-3866)
+            ->when($source === 'branch', fn ($q) => $q->where('branch_id', Location::whereKey($this->location_id)->value('branch_id') ?? $this->branch_id))
             ->when($source === 'all', fn ($q) => $q->whereIn('branch_id', Branch::where('establishment_id', $this->establishment_id)->where('is_active', true)->select('id')))
             ->whereNotIn('id', array_map('intval', $this->stock_excluded ?? []))
             ->orderBy('branch_id')->orderBy('id')->pluck('id')->map(fn ($id) => (int) $id)->all();

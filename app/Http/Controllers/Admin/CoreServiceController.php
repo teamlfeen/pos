@@ -109,6 +109,7 @@ class CoreServiceController extends Controller
             }
         }
         $wasOn = ServicePricing::unified() !== null;
+        $oldBranch = ['monthly' => ServicePricing::settings()['unified']['branch_monthly'], 'yearly' => ServicePricing::settings()['unified']['branch_yearly']];
         PlatformSetting::put('service_pricing', [
             'bundle' => ['2' => (float) $data['bundle'][2], '3' => (float) $data['bundle'][3]],
             'branch_tiers' => collect($data['branch_tiers'] ?? [])->filter(fn ($t) => filled($t['from'] ?? null) && filled($t['pct'] ?? null))
@@ -123,6 +124,9 @@ class CoreServiceController extends Controller
 
         // تفعيل السعر الموحد بعد إيقافه: من يرتفع سعره يبقى على سعره حتى نهاية فترته ويُشعر
         $n = ! $wasOn ? ServicePricing::announceUnified() : 0;
+        // رفع سعر الفرع الإضافي (TAS-3866): من يرتفع سعره بفروعه الحالية يبقى على السعر القديم حتى موعد التغيير ويُشعر
+        $u = ServicePricing::settings()['unified'];
+        $wasOn && ($u['branch_monthly'] > $oldBranch['monthly'] || $u['branch_yearly'] > $oldBranch['yearly']) && $n += ServicePricing::announceBranchPrice($oldBranch);
 
         return back()->with('status', __('حُفظت الأسعار والخصومات وجدول الاقتراح.').($n ? ' '.__('أُشعر :n مشتركًا بتغيّر سعرهم.', ['n' => $n]) : ''));
     }

@@ -118,12 +118,13 @@ class OnlinePaymentsSectionTest extends TestCase
         $acc = PaymentAccount::store($this->est);
         $this->est->update(['addons' => [...($this->est->fresh()->addons ?? []), 'online_store']]);
         $this->get(route('online-stores.index'))->assertOk()->assertDontSee($acc->slug);
-        $this->post(route('online-stores.store'), ['name' => 'متجري', 'slug' => 'my-shop-3233', 'branch_id' => $acc->branch_id, 'location_id' => $acc->location_id, 'pickup' => 1, 'is_active' => 1])
+        $this->post(route('online-stores.store'), ['name' => 'متجري', 'slug' => 'my-shop-3233', 'branch_id' => 'new', 'location_id' => $acc->location_id, 'pickup' => 1, 'is_active' => 1])
             ->assertSessionHasNoErrors();
         $this->assertSame(1, OnlineStore::where('establishment_id', $this->est->id)->count());
         $acc->refresh();
         $this->assertFalse($acc->payment_only);
         $this->assertSame('my-shop-3233', $acc->slug);
+        $this->assertTrue($acc->branch->isCloud()); // المتجر فرع مستقل (TAS-3866)
     }
 
     public function test_store_menu_group_stays_hidden_without_the_addon(): void

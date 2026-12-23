@@ -23654,5 +23654,14 @@
     "الصافي بعد الاسترداد": "Net after refund",
     "تحصيل :amount وإصدار الفاتورة": "Collect :amount and issue the invoice",
     "إصدار فاتورة التوصيل وطباعتها": "Issue and print the delivery invoice",
-    "تسليم الطلب وإصدار الفاتورة": "Hand over the order and issue the invoice"
+    "تسليم الطلب وإصدار الفاتورة": "Hand over the order and issue the invoice",
+    "بلا مقر": "No premises",
+    "المحل فرع له مقر يزوره العملاء، واختر نوع مقره: محل أو معرض أو مستودع أو غيرها. والمتجر الإلكتروني فرع بلا مقر يبيع عبر الإنترنت، مثل المتجر أو المطعم السحابي: فواتيره بعنوان المنشأة، ولا يظهر في «مواقع الفروع». وإن كان للزبائن مكان يستلمون منه فحدده في تبويب «نقطة الاستلام». وكل فرع، محلًا كان أو متجرًا إلكترونيًا، يُحسب في اشتراكك.": "A shop is a branch with premises customers visit; choose its premises type: shop, showroom, warehouse or another. An online store is a branch without premises that sells online, like an online shop or a cloud restaurant: its invoices carry the business address and it does not appear in “Branch locations”. If customers collect from a place, set it in the “Pickup point” tab. Every branch, shop or online store, counts in your subscription.",
+    "فرع جديد للمتجر": "New branch for this store",
+    "كل متجر إلكتروني فرع في منشأتك من نوع «متجر إلكتروني»، يُنشأ باسم المتجر ويُحسب في اشتراكك كأي فرع.": "Every online store is a branch of your business of type “Online store”. It is created with the store’s name and counts in your subscription like any branch.",
+    "سيُضاف :amount ريال إلى فاتورتك القادمة عن المدة المتبقية من اشتراكك.": "SAR :amount will be added to your next invoice for the rest of your subscription period.",
+    "المعرض أو المستودع الذي تُجهَّز منه الطلبات، في أي فرع من فروعك.": "The showroom or warehouse orders are prepared from, in any of your branches.",
+    "كل متجر إلكتروني فرع مستقل: اختر «فرع جديد للمتجر» أو فرعًا من نوع «متجر إلكتروني» لا متجر عليه.": "Every online store is a branch of its own: choose “New branch for this store” or an “Online store” branch that has no store.",
+    "وكل فرع إضافي، محلًا كان أو متجرًا إلكترونيًا، بـ :yearly ريال سنويًا (:monthly ريال شهريًا). فمن يبيع في محل وعبر الإنترنت معًا فمتجره الإلكتروني فرع ثانٍ.": "Each extra branch, shop or online store, is SAR :yearly a year (SAR :monthly a month). If you sell both in a shop and online, your online store is a second branch.",
+    "فرع إضافي (محل أو متجر إلكتروني)": "Extra branch (shop or online store)"
 }

@@ -100,8 +100,24 @@ class Branch extends Model
      */
     public const SITE_TYPES = [
         'store' => 'محل', 'showroom' => 'معرض', 'warehouse' => 'مستودع', 'service_center' => 'مركز صيانة',
-        'office' => 'مكتب إداري', 'factory' => 'مصنع أو مطبخ مركزي', 'cloud' => 'سحابي',
+        'office' => 'مكتب إداري', 'factory' => 'مصنع أو مطبخ مركزي', 'cloud' => 'متجر إلكتروني',
     ];
+
+    /**
+     * نوعا الفرع (طلب حسن 23/12، TAS-3866): محل له مقر فعلي (بأنواع مقره أعلاه)، أو متجر إلكتروني بلا مقر (site_type = cloud).
+     * كل متجر إلكتروني جديد فرع مستقل في المنشأة، ويُحسب في الاشتراك كأي فرع.
+     */
+    public const KINDS = ['shop' => 'محل', 'online' => 'متجر إلكتروني'];
+
+    public function kind(): string
+    {
+        return $this->isCloud() ? 'online' : 'shop';
+    }
+
+    public function kindLabel(): string
+    {
+        return __(self::KINDS[$this->kind()]);
+    }
 
     /** نشاط الفرع الفعلي: نشاطه، وإلا أنشطة المنشأة كلها (للأنواع المناسبة، ActivityCatalog::SITE_FOR) */
     public function activityKinds(): array

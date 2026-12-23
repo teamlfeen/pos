@@ -4,15 +4,20 @@ namespace Tests\Feature;
 
 use App\Models\CashRegister;
 use App\Models\Invoice;
+use App\Models\MessageLog;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
 use App\Models\Party;
+use App\Models\PlatformAdmin;
+use App\Models\PlatformSetting;
 use App\Models\Product;
 use App\Models\User;
+use App\Services\MessageCredits;
 use App\Services\OnlineOrderService;
 use App\Services\PriceLists;
 use App\Services\Reservations;
 use App\Support\Alerts;
+use App\Support\OrderUpdates;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
@@ -142,8 +147,8 @@ class OnlineOrdersTest extends TestCase
     /** TAS-3280: رسائل حالة الطلب للعميل تُرسل للحالة المفعّلة فقط، بنص التاجر ومتغيراته */
     public function test_order_status_messages_follow_the_store_settings(): void
     {
-        \App\Services\MessageCredits::move($this->owner->establishment, 'grant', 5);
-        $sent = fn () => \App\Models\MessageLog::where(['establishment_id' => $this->owner->establishment_id, 'kind' => 'order_status'])->count();
+        MessageCredits::move($this->owner->establishment, 'grant', 5);
+        $sent = fn () => MessageLog::where(['establishment_id' => $this->owner->establishment_id, 'kind' => 'order_status'])->count();
 
         // الافتراضي مطفأ: القبول لا يرسل شيئًا
         $order = OnlineOrder::where('number', $this->order(1)->json('number'))->first();
@@ -154,21 +159,21 @@ class OnlineOrdersTest extends TestCase
         $this->actingAs($this->owner)->put(route('online-stores.update', $this->store), $this->store->only(['name', 'slug', 'branch_id', 'location_id', 'stock_source']) + ['pickup' => 1, 'delivery' => 1, 'is_active' => 1,
             'order_updates' => ['accepted' => ['on' => 0, 'text' => ''], 'ready' => ['on' => 1, 'text' => 'أهلًا {name}، طلبك {number} جاهز في {store} بمبلغ {total}: {url}'], 'out_for_delivery' => ['on' => 1, 'text' => '']]])
             ->assertSessionHasNoErrors();
-        $conf = \App\Support\OrderUpdates::settings($this->store->fresh());
+        $conf = OrderUpdates::settings($this->store->fresh());
         $this->assertTrue($conf['ready']['on']);
         $this->assertFalse($conf['accepted']['on']);
-        $this->assertSame(__(\App\Support\OrderUpdates::STATUSES['out_for_delivery'][2]), $conf['out_for_delivery']['text']); // الفارغ = النص الافتراضي
+        $this->assertSame(__(OrderUpdates::STATUSES['out_for_delivery'][2]), $conf['out_for_delivery']['text']); // الفارغ = النص الافتراضي
 
         $this->actingAs($this->owner)->post(route('online-orders.action', [$order, 'ready']))->assertRedirect();
         $this->assertSame('ready', $order->fresh()->status);
         $this->assertSame(1, $sent());
-        $text = \App\Support\OrderUpdates::render($order->fresh(), $conf['ready']['text']);
+        $text = OrderUpdates::render($order->fresh(), $conf['ready']['text']);
         $this->assertStringStartsWith('أهلًا سارة، طلبك '.$order->number.' جاهز في متجر التجربة بمبلغ 40.00 ر.س: http', $text);
         $this->assertStringContainsString($order->public_token, $text);
 
         // حفظ المتجر من مكان لا يرسل الرسائل لا يمسحها
         $this->actingAs($this->owner)->put(route('online-stores.update', $this->store), $this->store->only(['name', 'slug', 'branch_id', 'location_id', 'stock_source']) + ['pickup' => 1, 'delivery' => 1, 'is_active' => 1])->assertSessionHasNoErrors();
-        $this->assertTrue(\App\Support\OrderUpdates::settings($this->store->fresh())['ready']['on']);
+        $this->assertTrue(OrderUpdates::settings($this->store->fresh())['ready']['on']);
     }
 
     public function test_accepting_reserves_stock_and_cancelling_releases_it(): void
@@ -226,7 +231,7 @@ class OnlineOrdersTest extends TestCase
     public function test_platform_can_lock_the_reservation_and_hide_it_from_merchants(): void
     {
         $this->store->update(['reserve_on' => 'accept']);
-        $admin = \App\Models\PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
+        $admin = PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
         $this->actingAs($admin, 'platform')->get(route('admin.store-settings.edit'))->assertOk()->assertSee('حجز الكمية لطلبات المتجر');
         $this->put(route('admin.store-settings.update'), ['reserve' => 'order'])->assertSessionHasNoErrors();
         $this->assertSame('order', OnlineStore::reserveLock());
@@ -246,7 +251,7 @@ class OnlineOrdersTest extends TestCase
     {
         // TAS-2879: التثبيت لمتجر منشأة بعينها من صفحتها في لوحة المنصة (ضوابط المنشأة)، ويتقدم على العام
         $this->store->update(['reserve_on' => 'order']);
-        $admin = \App\Models\PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
+        $admin = PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
         $est = $this->store->establishment;
         $this->actingAs($admin, 'platform')->get(route('admin.stores.show', $est))->assertOk()->assertSee('حجز كمية طلبات المتجر الإلكتروني');
         $this->put(route('admin.stores.pos-controls', $est), ['c' => ['online_reserve' => 'accept'], 'reason' => 'متجر مرتجعات كثيرة'])->assertSessionHasNoErrors();
@@ -258,11 +263,11 @@ class OnlineOrdersTest extends TestCase
         $this->assertFalse(OnlineOrder::where('number', $this->order(2)->json('number'))->first()->holds_stock);
 
         // يتقدم على التثبيت العام، وفتحه يعيد اختيار التاجر
-        \App\Models\PlatformSetting::put('online_reserve', ['lock' => 'order']);
+        PlatformSetting::put('online_reserve', ['lock' => 'order']);
         $this->assertSame('accept', $this->store->fresh()->reserveOn());
         $this->actingAs($admin, 'platform')->put(route('admin.stores.pos-controls', $est), ['c' => ['online_reserve' => ''], 'reason' => 'إلغاء التثبيت'])->assertSessionHasNoErrors();
         $this->assertSame('order', $this->store->fresh()->reserveOn());
-        \App\Models\PlatformSetting::put('online_reserve', null);
+        PlatformSetting::put('online_reserve', null);
         $this->assertSame('order', $this->store->fresh()->reserveOn());
     }
 
@@ -342,7 +347,7 @@ class OnlineOrdersTest extends TestCase
         $this->actingAs($this->owner)->get(route('online-orders.index'))->assertOk()->assertSee($order->number);
         $this->actingAs($this->owner)->get(route('online-orders.show', $order))->assertOk()->assertSee('قبول وبدء التجهيز')
             ->assertDontSee('list="cn-reasons"', false)->assertSee('العنوان خارج نطاق التوصيل'); // أسباب الإلغاء أزرار لا قائمة datalist
-            // BUG-4254: جدول الأصناف بحشوة أضيق على الجوال فلا يُقص عمود الإجمالي
+        // BUG-4254: جدول الأصناف بحشوة أضيق على الجوال فلا يُقص عمود الإجمالي
         $this->actingAs($this->owner)->get(route('online-orders.show', $order))->assertSee('<table class="table max-sm:[&_:is(th,td)]:px-1.5" data-order-items>', false);
         $this->actingAs($this->owner)->get(route('dashboard'))->assertOk();
         $this->assertContains('online_new', array_column(Alerts::for($this->owner), 'key'));
@@ -356,7 +361,9 @@ class OnlineOrdersTest extends TestCase
         $this->actingAs($this->owner)->post(route('online-stores.store'), $data)->assertSessionHasErrors('slug');
         $this->actingAs($this->owner)->post(route('online-stores.store'), ['slug' => $this->store->slug] + $data)->assertSessionHasErrors('slug');
         $this->actingAs($this->owner)->post(route('online-stores.store'), ['slug' => 'new-shop', 'pickup' => 0] + $data)->assertSessionHasErrors('pickup');
-        $this->actingAs($this->owner)->post(route('online-stores.store'), ['slug' => 'new-shop', 'is_active' => 1] + $data)->assertRedirect(route('online-stores.index'));
+        // كل متجر إلكتروني فرع مستقل (TAS-3866): لا يُنشأ على فرع محل، بل على فرع جديد باسمه
+        $this->actingAs($this->owner)->post(route('online-stores.store'), ['slug' => 'new-shop', 'is_active' => 1] + $data)->assertSessionHasErrors('branch_id');
+        $this->actingAs($this->owner)->post(route('online-stores.store'), ['slug' => 'new-shop', 'is_active' => 1, 'branch_id' => 'new'] + $data)->assertRedirect(route('online-stores.index'));
         $this->get('/s/new-shop')->assertOk();
 
         // موظف بدون صلاحية البيع

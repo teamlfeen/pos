@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\CashRegister;
 use App\Models\OnlinePayment;
 use App\Models\Plan;
+use App\Models\PlatformAdmin;
 use App\Models\PlatformSetting;
 use App\Models\Subscription;
 use App\Models\SubscriptionCharge;
@@ -96,14 +97,15 @@ class UnifiedPricingTest extends TestCase
         }
         // التجديد لا يمس الشهري
         $this->assertSame(90.0, ServicePricing::quote(['pos'], 'monthly', [], ['renewal' => true])['total']);
-        // الفرع الإضافي 300 سنويًا، ويشمل كل فرع صندوقين و5 مستخدمين
+        // الفرع الإضافي 750 سنويًا، محلًا أو متجرًا إلكترونيًا (TAS-3866)، ويشمل كل فرع صندوقين و5 مستخدمين
         $q = ServicePricing::quote(['pos', 'menu'], 'yearly', ['branches' => 3, 'registers' => 7, 'users' => 16]);
-        $this->assertSame([2, 600.0], [$q['lines'][0]['extra_branches'], $q['lines'][0]['branches_amount']]);
+        $this->assertSame([2, 1500.0], [$q['lines'][0]['extra_branches'], $q['lines'][0]['branches_amount']]);
         $this->assertSame(['registers' => 6, 'users' => 15], $q['included']);
         $this->assertSame([1, 150.0, 1, 150.0], [$q['extra_registers'], $q['registers_amount'], $q['user_packs'], $q['users_amount']]);
-        $this->assertSame(750 + 600 + 150 + 150.0, $q['total']);
+        $this->assertSame(750 + 1500 + 150 + 150.0, $q['total']);
+        $this->assertSame(90.0 * 2, ServicePricing::quote(['pos'], 'monthly', ['branches' => 2])['total']);
         // خصم الفروع يبقى على الفروع: من السادس 20%
-        $this->assertSame(750 + 300 * 4 + 240.0, ServicePricing::quote(['pos'], 'yearly', ['branches' => 6])['total']);
+        $this->assertSame(750 + 750 * 4 + 600.0, ServicePricing::quote(['pos'], 'yearly', ['branches' => 6])['total']);
         // الإيقاف يعيد التسعير حسب الخدمة
         PlatformSetting::put('service_pricing', ['unified' => ['on' => false]]);
         $this->assertSame(1080.0, ServicePricing::quote(['pos', 'menu'], 'yearly')['total']);
@@ -188,7 +190,7 @@ class UnifiedPricingTest extends TestCase
         $this->get(route('terms'))->assertOk()->assertSee('سعر أساسي واحد لكل الأنشطة');
 
         // لوحة المنصة: حفظ السعر الموحد
-        $admin = \App\Models\PlatformAdmin::query()->firstOrFail();
+        $admin = PlatformAdmin::query()->firstOrFail();
         $this->actingAs($admin, 'platform')->get(route('admin.plans.services'))->assertOk()->assertSee('data-unified', false)->assertSee('ضمن السعر الأساسي الموحد');
         $this->get(route('admin.plans.index'))->assertOk()->assertSee('data-unified-note', false)->assertDontSee('data-sector-prices', false);
         $s = ServicePricing::settings();

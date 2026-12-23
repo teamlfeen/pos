@@ -47,7 +47,7 @@
             <h3 class="font-bold">{{ __('حين يكبر عملك') }}</h3>
             <dl class="mt-3 grid gap-2 text-sm">
                 @foreach ([
-                    [__('فرع إضافي'), $u['branch_yearly'], $u['branch_monthly']],
+                    [__('فرع إضافي (محل أو متجر إلكتروني)'), $u['branch_yearly'], $u['branch_monthly']],
                     [__('صندوق إضافي'), $sp['register']['yearly'], $sp['register']['monthly']],
                     [__(':n مستخدمين إضافيين', ['n' => $sp['users']['pack']]), $sp['users']['yearly'], $sp['users']['monthly']],
                 ] as [$label, $yearly, $monthly])

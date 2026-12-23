@@ -5,6 +5,11 @@
     // مواقع البيع أونلاين تُعرض بالإيجاب (المؤشَّر يُباع منه)، وتُحفظ مستثناةً في stock_excluded
     $storePay = app(\App\Services\StorePayments::class);
     $sellLocs = $branches->flatMap(fn ($b) => $b->locations->where('type', '!=', 'service_center')->pluck('id'))->map(fn ($id) => (int) $id)->values()->all();
+    // كل متجر إلكتروني فرع مستقل (TAS-3866): فروع «متجر إلكتروني» وفروع المتاجر القائمة، والمتجر الجديد على فرع إلكتروني لا متجر عليه أو فرع جديد
+    $storeBranchIds = $stores->pluck('branch_id')->map(fn ($id) => (int) $id)->all();
+    $storeBranches = $branches->filter(fn ($b) => $b->isCloud() || in_array($b->id, $storeBranchIds, true));
+    $newStoreBranch = $storeBranches->first(fn ($b) => $b->isCloud() && ! in_array($b->id, $storeBranchIds, true))?->id ?? 'new';
+    $branchCharge = \App\Platform\ExtraCharges::preview(auth()->user()->establishment_id, 'branches');
 @endphp
 <x-layouts.app :title="__('المتجر الإلكتروني')" :subtitle="__('متجر عام لكل فرع: يطلب العميل من جواله استلامًا أو توصيلًا، ويحجز الطلب الكمية من الموقع الذي تختاره، ثم يتحول إلى فاتورة عند التسليم.')">
     <x-slot:actions>
@@ -25,7 +30,7 @@
         @if (\App\Models\StoreSubscriber::whereIn('online_store_id', $stores->pluck('id'))->exists() || $stores->contains(fn ($s) => $s->designed()['popups']))
             <a href="{{ route('online-stores.subscribers') }}" class="btn btn-ghost" data-subscribers-link>{{ __('مشتركو العروض') }}</a>
         @endif
-        <button type="button" class="btn btn-primary" onclick="openForm('dlg-store', {state: 'open', pickup: 1, require_login: 1, customer_cancel_items: 1, customer_cancel_order: 1, customer_notes: 1, stock_source: 'location', reserve_on: 'order', stock_included: {{ json_encode($sellLocs) }}, ...{{ json_encode(collect(\App\Support\OrderUpdates::STATUSES)->mapWithKeys(fn ($v, $k) => ["order_updates[$k][text]" => __($v[2])])) }}})">+ {{ __('متجر') }}</button>
+        <button type="button" class="btn btn-primary" onclick="openForm('dlg-store', {state: 'open', pickup: 1, require_login: 1, customer_cancel_items: 1, customer_cancel_order: 1, customer_notes: 1, branch_id: {{ Js::from($newStoreBranch) }}, stock_source: 'location', reserve_on: 'order', stock_included: {{ json_encode($sellLocs) }}, ...{{ json_encode(collect(\App\Support\OrderUpdates::STATUSES)->mapWithKeys(fn ($v, $k) => ["order_updates[$k][text]" => __($v[2])])) }}})">+ {{ __('متجر') }}</button>
     </x-slot:actions>
 
     @if ($errors->any())<div class="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">{{ $errors->first() }}</div>@endif
@@ -141,7 +146,8 @@
         <div><label class="label" for="st-name">{{ __('اسم المتجر') }}</label><input id="st-name" name="name" class="input" required maxlength="120"></div>
         <div><label class="label" for="st-name-en">{{ __('اسم المتجر بالإنجليزية') }}</label><input id="st-name-en" name="name_en" class="input" dir="ltr" maxlength="120" placeholder="{{ __('يظهر في الواجهة الإنجليزية — اختياري') }}"></div>
         <div><label class="label" for="st-slug">{{ __('الرابط') }}</label><div class="flex items-center gap-1" dir="ltr"><span class="text-xs text-slate-500">{{ url('/s') }}/</span><input id="st-slug" name="slug" class="input" required minlength="3" maxlength="40" pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="riyadh"></div></div>
-        <div><label class="label" for="st-branch">{{ __('الفرع') }}</label><select id="st-branch" name="branch_id" class="input" required data-on-open onchange="const f = this.form; [...f.location_id.options].forEach(o => o.hidden = o.value && o.dataset.branch !== this.value); if (f.location_id.selectedOptions[0]?.hidden) f.location_id.value = ''; stockSourceUi(f);"><option value="">{{ __('اختر') }}</option>@foreach ($branches as $b)<option value="{{ $b->id }}">{{ $b->code }} · {{ $b->name }}@if ($b->isCloud()) ({{ __('سحابي') }})@endif</option>@endforeach</select></div>
+        <div><label class="label" for="st-branch">{{ __('فرع المتجر') }}</label><select id="st-branch" name="branch_id" class="input" required data-on-open onchange="document.getElementById('st-branch-note').hidden = this.value !== 'new'; stockSourceUi(this.form);"><option value="new">{{ __('فرع جديد للمتجر') }}</option>@foreach ($storeBranches as $b)<option value="{{ $b->id }}">{{ $b->code }} · {{ $b->name }} ({{ $b->siteTypeLabel() }})</option>@endforeach</select>
+            <p id="st-branch-note" class="mt-1 text-xs text-slate-500" data-store-branch-note>{{ __('كل متجر إلكتروني فرع في منشأتك من نوع «متجر إلكتروني»، يُنشأ باسم المتجر ويُحسب في اشتراكك كأي فرع.') }}@if ($branchCharge > 0) {{ __('سيُضاف :amount ريال إلى فاتورتك القادمة عن المدة المتبقية من اشتراكك.', ['amount' => number_format($branchCharge, 2)]) }}@endif</p></div>
         <div class="sm:col-span-2"><label class="label" for="st-tag">{{ __('العبارة الترحيبية') }}</label><input id="st-tag" name="tagline" class="input" maxlength="255" placeholder="{{ __('مثال: كل احتياجات بيتك — استلم خلال 30 دقيقة') }}"></div>
         <div class="sm:col-span-2"><label class="label" for="st-notice">{{ __('رسالة أعلى المتجر') }}</label><input id="st-notice" name="notice" class="input" maxlength="500" placeholder="{{ __('ساعات العمل، مناطق التوصيل…') }}"></div>
         <div><label class="label" for="st-phone">{{ __('جوال التواصل') }}</label><input id="st-phone" name="phone" class="input" dir="ltr" maxlength="20" placeholder="05xxxxxxxx"></div>
@@ -152,7 +158,7 @@
             <div><label class="label" for="st-reserve">{{ __('حجز الكمية') }}</label><select id="st-reserve" name="reserve_on" class="input">@foreach (\App\Models\OnlineStore::RESERVE_ON as $k => $label)<option value="{{ $k }}">{{ __($label) }}</option>@endforeach</select>
                 <p class="mt-1 text-xs text-slate-500">{{ __('عند وصول الطلب: لا تُباع الكمية نفسها لعميل آخر قبل قبوله، ويُفك الحجز إذا رُفض الطلب أو أُلغي.') }}</p></div>
         @endunless
-        <div><label class="label" for="st-loc">{{ __('موقع التجهيز') }}</label><select id="st-loc" name="location_id" class="input" required onchange="stockSourceUi(this.form)"><option value="">{{ __('اختر') }}</option>@foreach ($branches as $b)@foreach ($b->locations as $l)<option value="{{ $l->id }}" data-branch="{{ $b->id }}">{{ $l->name }} ({{ __(Location::TYPES[$l->type] ?? $l->type) }})</option>@endforeach @endforeach</select><div class="mt-1 text-xs text-slate-500">{{ __('المعرض أو المستودع الأساسي للطلبات في الفرع المختار.') }}</div></div>
+        <div><label class="label" for="st-loc">{{ __('موقع التجهيز') }}</label><select id="st-loc" name="location_id" class="input" required onchange="stockSourceUi(this.form)"><option value="">{{ __('اختر') }}</option>@foreach ($branches as $b)@if ($b->locations->isNotEmpty())<optgroup label="{{ $b->name }}">@foreach ($b->locations as $l)<option value="{{ $l->id }}" data-branch="{{ $b->id }}">{{ $l->name }} ({{ __(Location::TYPES[$l->type] ?? $l->type) }})</option>@endforeach</optgroup>@endif @endforeach</select><div class="mt-1 text-xs text-slate-500">{{ __('المعرض أو المستودع الذي تُجهَّز منه الطلبات، في أي فرع من فروعك.') }}</div></div>
         <fieldset id="st-excl" class="sm:col-span-2" hidden>
             <legend class="label">{{ __('المواقع التي يُباع منها أونلاين') }}</legend><input type="hidden" name="stock_included_sent" value="1">
             <div class="grid gap-x-4 gap-y-1 sm:grid-cols-2">
@@ -219,7 +225,7 @@
             document.getElementById('st-src-help').textContent = f.stock_source.selectedOptions[0]?.dataset.help ?? '';
             box.hidden = src === 'location';
             box.querySelectorAll('[data-loc]').forEach(l => {
-                const off = l.dataset.loc === f.location_id.value || (src === 'branch' && l.dataset.branch !== f.branch_id.value);
+                const off = l.dataset.loc === f.location_id.value || (src === 'branch' && l.dataset.branch !== f.location_id.selectedOptions[0]?.dataset.branch);
                 l.hidden = off;
                 if (off) l.querySelector('input').checked = true; // موقع التجهيز يُباع منه دائمًا، ومواقع الفروع الأخرى خارج المصدر لا تُستثنى
             });

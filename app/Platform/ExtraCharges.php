@@ -54,7 +54,7 @@ class ExtraCharges
             }
             $sub = $ctx['sub'];
             $q = ServicePricing::quote((array) $sub->services, $sub->cycle, ServicePricing::counts($estId), $ctx['opts']);
-            $now = (float) $q['state_total'];
+            $now = self::effective($ctx, (float) $q['state_total']);
             $state = ['services' => $q['services'], ...$q['counts']];
             if ($now > $ctx['covered'] + 0.004) {
                 if ($ctx['fraction'] <= 0) {
@@ -93,9 +93,9 @@ class ExtraCharges
         }
         $sub = $ctx['sub'];
         $counts = ServicePricing::counts($estId);
-        $now = ServicePricing::quote((array) $sub->services, $sub->cycle, $counts, $ctx['opts'])['state_total'];
+        $now = self::effective($ctx, ServicePricing::quote((array) $sub->services, $sub->cycle, $counts, $ctx['opts'])['state_total']);
         $counts[$kind] = ($counts[$kind] ?? 0) + 1;
-        $next = ServicePricing::quote((array) $sub->services, $sub->cycle, $counts, $ctx['opts'])['state_total'];
+        $next = self::effective($ctx, ServicePricing::quote((array) $sub->services, $sub->cycle, $counts, $ctx['opts'])['state_total']);
 
         return round(max(0, $next - max($ctx['covered'], $now)) * $ctx['fraction'], 2);
     }
@@ -106,9 +106,21 @@ class ExtraCharges
         if (! $ctx = self::context($estId)) {
             return null;
         }
-        $next = ServicePricing::quote($keys, $ctx['sub']->cycle, ServicePricing::counts($estId), $ctx['opts'])['state_total'];
+        $next = self::effective($ctx, ServicePricing::quote($keys, $ctx['sub']->cycle, ServicePricing::counts($estId), $ctx['opts'])['state_total']);
 
         return round(max(0, $next - $ctx['covered']) * $ctx['fraction'], 2);
+    }
+
+    /**
+     * سعر الحالة الآن مقابل ما دُفع: المدفوع وفرق الحالتين بالأسعار الحالية (TAS-3866). فتغيّر الأسعار أثناء الفترة
+     * (مثل سعر الفرع) لا يُحمّل على ما دُفع من قبل، وما يُضاف بعده يُحسب بسعره الحالي.
+     */
+    private static function effective(array $ctx, float $total): float
+    {
+        $state = $ctx['state'];
+        $paid = ServicePricing::quote((array) ($state['services'] ?? []), $ctx['sub']->cycle, $state, $ctx['opts'])['state_total'];
+
+        return round($ctx['covered'] + $total - $paid, 2);
     }
 
     /** ما زاد بين حالتين: الخدمات المضافة وزيادة الفروع والصناديق والمستخدمين */

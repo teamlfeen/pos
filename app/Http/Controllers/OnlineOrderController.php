@@ -34,18 +34,20 @@ use App\Services\PaymentAccount;
 use App\Services\Preorders;
 use App\Services\SaleService;
 use App\Services\StockAlerts;
+use App\Services\StoreBranch;
 use App\Services\StoreCarts;
 use App\Services\StoreCustomers;
 use App\Services\StoreLanding;
 use App\Services\StoreLook;
 use App\Services\StoreOpenAlerts;
 use App\Services\StorePageBlocks;
-use App\Services\StoreThemes;
 use App\Services\StorePopups;
+use App\Services\StoreThemes;
 use App\Shipping\Carrier;
 use App\Shipping\Carriers;
 use App\Support\Barcode;
 use App\Support\CustomTheme;
+use App\Support\FulfilmentWays;
 use App\Support\OrderUpdates;
 use App\Support\ProductImage;
 use App\Support\SaudiCities;
@@ -60,6 +62,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -496,8 +499,10 @@ class OnlineOrderController extends Controller
             'name' => ['required', 'string', 'max:120'],
             'name_en' => ['nullable', 'string', 'max:120'],
             'slug' => ['required', 'string', 'min:3', 'max:40', 'regex:/^[a-z0-9]+(-[a-z0-9]+)*$/', Rule::unique('online_stores', 'slug')->ignore($store?->id)],
-            'branch_id' => ['required', 'integer', Rule::exists('branches', 'id')->where('establishment_id', $est->id)],
-            'location_id' => ['required', 'integer', Rule::exists('locations', 'id')->where('branch_id', $request->integer('branch_id'))],
+            // المتجر فرع «متجر إلكتروني» (TAS-3866): فرع جديد باسمه (new)، أو فرع إلكتروني لا متجر عليه، أو فرعه الحالي
+            'branch_id' => ['required', $request->input('branch_id') === 'new' ? 'in:new' : 'integer', Rule::when($request->input('branch_id') !== 'new', [Rule::exists('branches', 'id')->where('establishment_id', $est->id)->whereNull('deleted_at')])],
+            // موقع التجهيز من مخزون أي فرع للمنشأة: المتجر بلا مقر يُجهَّز من المحل
+            'location_id' => ['required', 'integer', Rule::exists('locations', 'id')->whereIn('branch_id', $est->branches()->pluck('id')->all())],
             'stock_source' => ['nullable', Rule::in(array_keys(OnlineStore::STOCK_SOURCES))],
             'reserve_on' => ['nullable', Rule::in(array_keys(OnlineStore::RESERVE_ON))],
             'stock_excluded' => ['nullable', 'array'],
@@ -558,9 +563,17 @@ class OnlineOrderController extends Controller
         if (filled($data['phone'] ?? null)) {
             $data['phone'] = OnlineOrderService::phone($data['phone']) ?? $data['phone'];
         }
-        // أول متجر لمنشأة لها «حساب دفع» داخلي (TAS-3233) يأخذ سجله، فتبقى إعدادات الدفع والمحفظة كما هي
-        $store ??= PaymentAccount::hidden($est);
-        $store ? $store->update($data + ['payment_only' => false]) : OnlineStore::create($data + ['establishment_id' => $est->id]);
+        // المتجر الإلكتروني فرع مستقل في المنشأة (TAS-3866): فرع جديد باسمه، أو فرع «متجر إلكتروني» لا متجر عليه.
+        // المتجر القائم يبقى على فرعه، ولو كان محلًا
+        if ($data['branch_id'] !== 'new' && (int) $data['branch_id'] !== (int) $store?->branch_id && ! StoreBranch::isFree(Branch::findOrFail($data['branch_id']), $store)) {
+            return back()->withErrors(['branch_id' => __('كل متجر إلكتروني فرع مستقل: اختر «فرع جديد للمتجر» أو فرعًا من نوع «متجر إلكتروني» لا متجر عليه.')])->withInput();
+        }
+        DB::transaction(function () use (&$store, &$data, $est) {
+            $data['branch_id'] === 'new' && $data['branch_id'] = StoreBranch::create($est, $data['name'])->id;
+            // أول متجر لمنشأة لها «حساب دفع» داخلي (TAS-3233) يأخذ سجله، فتبقى إعدادات الدفع والمحفظة كما هي
+            $store ??= PaymentAccount::hidden($est);
+            $store ? $store->update($data + ['payment_only' => false]) : OnlineStore::create($data + ['establishment_id' => $est->id]);
+        });
         $sent = $store && ! $wasOpen ? StoreOpenAlerts::notify($store) : 0;
 
         return redirect()->route('online-stores.index')->with('status', $sent ? __('تم حفظ المتجر، وأُبلغ :n ممن طلبوا التنبيه بالافتتاح.', ['n' => $sent]) : __('تم حفظ المتجر.'));
@@ -659,7 +672,11 @@ class OnlineOrderController extends Controller
         $data = $request->validate([
             'sections' => ['nullable', 'array'],
             // وأقسام المحرر المرئي المضافة (TAS-3757) بمفتاح b:<id>: تُرتَّب هنا ويبقى محتواها كما حُفظ
-            'sections.*.key' => ['required', 'string', function ($attr, $v, $fail) { if (! isset(OnlineStore::SECTIONS[$v]) && ! preg_match('/^b:[a-z0-9]{6,12}$/', (string) $v)) { $fail(__('validation.in', ['attribute' => $attr])); } }],
+            'sections.*.key' => ['required', 'string', function ($attr, $v, $fail) {
+                if (! isset(OnlineStore::SECTIONS[$v]) && ! preg_match('/^b:[a-z0-9]{6,12}$/', (string) $v)) {
+                    $fail(__('validation.in', ['attribute' => $attr]));
+                }
+            }],
             'sections.*.on' => ['nullable', 'boolean'],
             'sections.*.removed' => ['nullable', 'boolean'],
             'sections.*.title' => ['nullable', 'string', 'max:60'], 'sections.*.title_en' => ['nullable', 'string', 'max:60'],
@@ -1395,7 +1412,7 @@ class OnlineOrderController extends Controller
             'co.notes' => ['nullable', 'boolean'], 'co.trust' => ['nullable', 'boolean'], 'co.thumbs' => ['nullable', 'boolean'],
             'co.notice' => $text, 'co.notice_en' => $text, 'co.footnote' => $text, 'co.footnote_en' => $text,
             'co.ways' => ['nullable', 'array'],
-            'co.ways.*.icon' => ['nullable', Rule::in(['auto', 'none', 'logo', ...array_keys(\App\Support\FulfilmentWays::ICONS)])],
+            'co.ways.*.icon' => ['nullable', Rule::in(['auto', 'none', 'logo', ...array_keys(FulfilmentWays::ICONS)])],
             'co.ways.*.title' => ['nullable', 'string', 'max:40'], 'co.ways.*.title_en' => ['nullable', 'string', 'max:40'],
             'co.ways.*.sub' => ['nullable', 'string', 'max:90'], 'co.ways.*.sub_en' => ['nullable', 'string', 'max:90'],
         ];
@@ -1409,7 +1426,7 @@ class OnlineOrderController extends Controller
             'layout' => $c['layout'] ?? 'split', 'summary' => $c['summary'] ?? 'end', 'flow' => $c['flow'] ?? 'guided', 'tone' => $c['tone'] ?? 'info',
             'notes' => (bool) ($c['notes'] ?? false), 'trust' => (bool) ($c['trust'] ?? false), 'thumbs' => (bool) ($c['thumbs'] ?? false),
             'notice' => $text('notice'), 'notice_en' => $text('notice_en'), 'footnote' => $text('footnote'), 'footnote_en' => $text('footnote_en'),
-            'ways' => \App\Support\FulfilmentWays::clean((array) ($c['ways'] ?? [])),
+            'ways' => FulfilmentWays::clean((array) ($c['ways'] ?? [])),
         ];
     }
 

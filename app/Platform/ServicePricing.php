@@ -55,8 +55,9 @@ class ServicePricing
     public const DEFAULTS = [
         // السعر الأساسي الموحد (TAS-3635، قرار حسن 19/12): سعر واحد لكل الأنشطة يشمل كل الخدمات لفرع واحد،
         // والفرق في الفروع والصناديق والمستخدمين والإضافات المدفوعة. السنة الأولى yearly، وكل تجديد سنوي بعدها renewal.
-        // on = false يعيد التسعير حسب الخدمة (أسعار core_services وخصم الجمع)
-        'unified' => ['on' => true, 'monthly' => 90, 'yearly' => 750, 'renewal' => 600, 'branch_monthly' => 30, 'branch_yearly' => 300, 'registers' => 2, 'users' => 5],
+        // on = false يعيد التسعير حسب الخدمة (أسعار core_services وخصم الجمع).
+        // كل فرع إضافي، محلًا كان أو متجرًا إلكترونيًا، بـ 750 ريال سنويًا (طلب حسن 23/12، TAS-3866)
+        'unified' => ['on' => true, 'monthly' => 90, 'yearly' => 750, 'renewal' => 600, 'branch_monthly' => 90, 'branch_yearly' => 750, 'registers' => 2, 'users' => 5],
         // خصم الجمع حسب عدد الخدمات (%)
         'bundle' => ['2' => 10, '3' => 20],
         // خصم الفروع في الخدمات التي عليها خصم الفروع: من الفرع رقم from بنسبة pct
@@ -173,7 +174,8 @@ class ServicePricing
      * سعر المدة لخدمات وعدد فروع وصناديق ومستخدمين.
      *
      * @param  array{branches?:int, registers?:int, users?:int}  $counts
-     * @param  array{renewal?:bool, legacy?:bool}  $opts  renewal = السنة القادمة تجديد، legacy = التسعير القديم حسب الخدمة (لمن بقي على سعره)
+     * @param  array{renewal?:bool, legacy?:bool, branch?:array}  $opts  renewal = السنة القادمة تجديد، legacy = التسعير القديم حسب الخدمة (لمن بقي على سعره)،
+     *                                                                   branch = سعر الفرع القديم {monthly, yearly} لمن بقي عليه حتى موعد التغيير
      */
     public static function quote(array $keys, string $cycle, array $counts = [], array $opts = []): array
     {
@@ -193,7 +195,7 @@ class ServicePricing
             $base = self::basePrice($cycle, $renewal);
             $branchesAmount = 0.0;
             for ($i = 2; $i <= $branches; $i++) {
-                $branchesAmount += $u['branch_'.$cycle] * (1 - self::branchPct($i) / 100);
+                $branchesAmount += (float) ($opts['branch'][$cycle] ?? $u['branch_'.$cycle]) * (1 - self::branchPct($i) / 100);
             }
             $incRegisters = $u['registers'] * $branches;
             $incUsers = $u['users'] * $branches;
@@ -262,7 +264,7 @@ class ServicePricing
     public static function forSubscription(Subscription $sub, string $cycle): array
     {
         $counts = self::counts($sub->establishment_id);
-        $q = self::quote((array) $sub->services, $cycle, $counts, ['renewal' => self::isRenewal($sub->establishment_id)]);
+        $q = self::quote((array) $sub->services, $cycle, $counts, ['renewal' => self::isRenewal($sub->establishment_id)] + self::keptBranch($sub));
         if ($q['unified'] && ($sub->price_terms['legacy'] ?? false) && $sub->cycle === $cycle && $sub->price_change_at?->isFuture()) {
             $old = self::quote((array) $sub->services, $cycle, $counts, ['legacy' => true]);
             $old['state_total'] < $q['state_total'] && $q = $old + ['kept' => true];
@@ -304,6 +306,52 @@ class ServicePricing
                 }
                 $owners = User::query()->where('establishment_id', $sub->establishment_id)->where('role', 'owner')->where('is_active', true)->get();
                 $owners->isNotEmpty() && rescue(fn () => Notification::send($owners, new PriceChangeNotice($sub, $old, $new, $at)));
+                $n++;
+            });
+
+        return $n;
+    }
+
+    /** سعر الفرع القديم لمن أُشعر برفعه ولم يحن موعد التغيير (TAS-3866)، خيارًا لـ quote */
+    public static function keptBranch(Subscription $sub): array
+    {
+        $old = $sub->price_terms['branch'] ?? null;
+
+        return is_array($old) && $sub->price_change_at?->isFuture() ? ['branch' => array_map('floatval', $old)] : [];
+    }
+
+    /**
+     * عند رفع سعر الفرع الإضافي (TAS-3866): المشترك الساري الذي يرتفع سعره بفروعه الحالية يبقى على سعر الفرع القديم
+     * حتى نهاية فترته وما لا يقل عن NOTICE_DAYS يومًا من الآن، ويُشعر. ومن لم يدفع بعد يُشعر فقط. الفرع الذي يُضاف
+     * بعد الرفع يُحسب بالسعر الجديد (ExtraCharges). يُرجع عدد من أُشعروا.
+     *
+     * @param  array{monthly: float, yearly: float}  $old
+     */
+    public static function announceBranchPrice(array $old): int
+    {
+        if (! self::unified()) {
+            return 0;
+        }
+        $n = 0;
+        Subscription::query()->with('establishment')->whereNotNull('services')->whereIn('status', ['active', 'trial', 'pending'])->orderBy('id')
+            ->each(function (Subscription $sub) use (&$n, $old) {
+                if (! $sub->establishment || ! in_array($sub->cycle, self::CYCLES, true) || isset(self::keptBranch($sub)['branch'])) {
+                    return;
+                }
+                $counts = self::counts($sub->establishment_id);
+                $opts = ['renewal' => self::isRenewal($sub->establishment_id)];
+                $was = self::quote((array) $sub->services, $sub->cycle, $counts, $opts + ['branch' => $old])['state_total'];
+                $new = self::quote((array) $sub->services, $sub->cycle, $counts, $opts)['state_total'];
+                if ($new <= $was + 0.005) {
+                    return;
+                }
+                $at = null;
+                if ($sub->status === 'active') {
+                    $at = max($sub->ends_at ?? now(), $sub->price_change_at?->isFuture() ? $sub->price_change_at : now(), now()->addDays(PlanPricing::NOTICE_DAYS));
+                    $sub->forceFill(['price_terms' => ['branch' => $old] + (array) $sub->price_terms, 'price_change_at' => $at])->save();
+                }
+                $owners = User::query()->where('establishment_id', $sub->establishment_id)->where('role', 'owner')->where('is_active', true)->get();
+                $owners->isNotEmpty() && rescue(fn () => Notification::send($owners, new PriceChangeNotice($sub, $was, $new, $at)));
                 $n++;
             });
 

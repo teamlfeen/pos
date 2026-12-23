@@ -4,6 +4,7 @@ namespace App\Platform;
 
 use App\Models\Plan;
 use App\Models\Subscription;
+use App\Models\SubscriptionCharge;
 use App\Models\SubscriptionPayment;
 use Illuminate\Support\Facades\DB;
 
@@ -41,7 +42,7 @@ class SubscriptionBilling
             Marketing::recordCommission($payment);
             // بنود الفاتورة القادمة (TAS-3498) حُصّلت بهذه الدفعة
             if (! empty($q['charges'])) {
-                \App\Models\SubscriptionCharge::query()->whereIn('id', $q['charges'])->where('subscription_id', $sub->id)->pending()->update(['subscription_payment_id' => $payment->id]);
+                SubscriptionCharge::query()->whereIn('id', $q['charges'])->where('subscription_id', $sub->id)->pending()->update(['subscription_payment_id' => $payment->id]);
             }
             $sub->update([
                 'plan_id' => $data['plan_id'], 'cycle' => $data['cycle'], 'status' => 'active', 'ends_at' => $to, 'pay_by' => null,
@@ -51,7 +52,9 @@ class SubscriptionBilling
                 // الشروط المحفوظة تبقى حتى موعد التغيير المعلن، وبعده (أو بتغيير الباقة أو المدة) تصير شروط هذه الدفعة
                 ...(isset($q['base']) && ! (! empty($q['kept']) && $sub->price_change_at?->isFuture()) ? ['price_terms' => PlanPricing::terms($q), 'price_change_at' => null] : []),
                 // السعر الموحد (TAS-3635): من دفع بالسعر الجديد انتهت شروطه القديمة
-                ...(($q['pricing'] ?? null) === 'services' && empty($q['kept']) && ($sub->price_terms['legacy'] ?? false) ? ['price_terms' => null, 'price_change_at' => null] : []),
+                // ويبقى سعر الفرع القديم (TAS-3866) إلى موعده
+                ...(($q['pricing'] ?? null) === 'services' && empty($q['kept']) && ($sub->price_terms['legacy'] ?? false)
+                    ? (ServicePricing::keptBranch($sub) ? ['price_terms' => ['branch' => $sub->price_terms['branch']]] : ['price_terms' => null, 'price_change_at' => null]) : []),
             ] + ($sub->status === 'cancelled' ? ['cancel_requested_at' => null, 'cancel_reason' => null, 'cancel_refund' => false, 'cancelled_at' => null] : []));
 
             return $payment;
