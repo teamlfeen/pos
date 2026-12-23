@@ -2,11 +2,11 @@
 
 use App\Http\Controllers\Api\AttendanceController;
 use App\Http\Controllers\Api\AuthController;
-use App\Http\Controllers\Api\DeviceSettingsController;
 use App\Http\Controllers\Api\CatalogController;
 use App\Http\Controllers\Api\CourierController;
 use App\Http\Controllers\Api\CustomerAccountController;
 use App\Http\Controllers\Api\DeliveryController;
+use App\Http\Controllers\Api\DeviceSettingsController;
 use App\Http\Controllers\Api\InvoiceRequestController;
 use App\Http\Controllers\Api\LockerDeviceController;
 use App\Http\Controllers\Api\MerchantController;
@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\PosController;
 use App\Http\Controllers\Api\PurchaseRequestController;
 use App\Http\Controllers\Api\QuotationController;
 use App\Http\Controllers\Api\RestaurantController;
+use App\Http\Controllers\Api\StoreOrderController;
 use App\Http\Controllers\Api\TransferRequestController;
 use App\Http\Controllers\Api\WorkOrderController;
 use App\Http\Controllers\CustomerScreenController;
@@ -219,6 +220,10 @@ Route::prefix('v1')->group(function () {
         Route::post('/pos/sales', [PosController::class, 'sell'])->middleware('throttle:60,1');
         Route::get('/pos/invoices', [PosController::class, 'invoices']);
         Route::get('/pos/store-orders', [PosController::class, 'storeOrders']);
+        // طلب المتجر شاشةً أصلية في التطبيق (TAS-3840): التفاصيل والإجراء التالي (القبول، والجاهزية، والبوليصة، والشحنة، والتحصيل، والإلغاء)
+        Route::get('/pos/store-orders/{key}', [StoreOrderController::class, 'show'])->where('key', '[a-z0-9]{20}');
+        Route::post('/pos/store-orders/{key}/{action}', [StoreOrderController::class, 'action'])->where('key', '[a-z0-9]{20}')
+            ->whereIn('action', ['accept', 'ready', 'ship', 'track', 'cancel-shipment', 'cancel', 'collect'])->middleware('throttle:30,1');
         // رابط الدفع من الجهاز (TAS-3306): يُنشأ بالبيع نفسه (payments[].method=link وpay_link)، ثم حالته وإرساله وإلغاؤه
         Route::get('/pos/pay-links/{payRequest}', [PosController::class, 'payLink'])->whereNumber('payRequest');
         Route::post('/pos/pay-links/{payRequest}/send', [PosController::class, 'payLinkSend'])->whereNumber('payRequest')->middleware('throttle:20,1');

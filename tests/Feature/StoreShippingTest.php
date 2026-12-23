@@ -2,12 +2,18 @@
 
 namespace Tests\Feature;
 
+use App\Models\AddonPrice;
 use App\Models\CashRegister;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
+use App\Models\Printer;
 use App\Models\Product;
+use App\Models\Promotion;
 use App\Models\ShippingCarrier;
 use App\Models\User;
+use App\Services\Printing;
+use App\Support\Addons;
+use App\Support\DevicePrint;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
@@ -15,6 +21,7 @@ use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Once;
 use Tests\TestCase;
 
 /** متجر إضافات المتجر الإلكتروني وشركات الشحن (TAS-2741) */
@@ -81,18 +88,18 @@ class StoreShippingTest extends TestCase
     {
         $this->actingAs($this->owner)->get(route('online-stores.addons', $this->store))->assertOk()
             ->assertSee('شركات الشحن')->assertSee('كوبونات الخصم')->assertDontSee('قريبًا');
-        $this->assertSame(['store_coupons'], \App\Support\Addons::storeEnabled($this->store));
+        $this->assertSame(['store_coupons'], Addons::storeEnabled($this->store));
 
         $this->enableShipping();
-        $this->assertTrue(\App\Support\Addons::storeOn($this->store, 'store_shipping'));
+        $this->assertTrue(Addons::storeOn($this->store, 'store_shipping'));
         $this->get(route('online-stores.shipping', $this->store))->assertRedirect(route('shipping.index', ['store' => $this->store->public_id]));
 
         // المدفوعة تحتاج اشتراكًا
-        \App\Models\AddonPrice::create(['addon_key' => 'store_coupons', 'model' => 'recurring', 'price_monthly' => 30, 'price_yearly' => 0]);
-        \Illuminate\Support\Once::flush();
+        AddonPrice::create(['addon_key' => 'store_coupons', 'model' => 'recurring', 'price_monthly' => 30, 'price_yearly' => 0]);
+        Once::flush();
         $this->put(route('online-stores.addons.update', [$this->store, 'store_coupons']), ['on' => 0]);
         $this->put(route('online-stores.addons.update', [$this->store, 'store_coupons']), ['on' => 1])->assertSessionHas('error');
-        $this->assertFalse(\App\Support\Addons::storeOn($this->store->fresh(), 'store_coupons'));
+        $this->assertFalse(Addons::storeOn($this->store->fresh(), 'store_coupons'));
     }
 
     public function test_carrier_credentials_are_encrypted_and_kept_when_blank(): void
@@ -334,14 +341,14 @@ class StoreShippingTest extends TestCase
 
     public function test_pick_list_and_waybill_have_print_settings_per_register(): void
     {
-        $docs = \App\Services\Printing::settings($this->register);
+        $docs = Printing::settings($this->register);
         $this->assertSame(['preview', 'direct'], [$docs['pick_list']['mode'], $docs['waybill']['mode']]);
-        $printer = \App\Models\Printer::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'حرارية التجهيز', 'connection' => 'network', 'host' => '192.168.1.50', 'port' => 9100, 'paper' => 'thermal80']);
+        $printer = Printer::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'حرارية التجهيز', 'connection' => 'network', 'host' => '192.168.1.50', 'port' => 9100, 'paper' => 'thermal80']);
         $this->actingAs($this->owner)->put(route('printers.register', $this->register), ['docs' => [
             'pick_list' => ['printer_id' => $printer->id, 'format' => '58', 'copies' => 2, 'mode' => 'direct'],
             'waybill' => ['printer_id' => $printer->id, 'format' => 'auto', 'copies' => 1, 'mode' => 'direct'],
         ]])->assertRedirect();
-        $docs = \App\Services\Printing::settings($this->register->fresh());
+        $docs = Printing::settings($this->register->fresh());
         $this->assertSame([$printer->id, '58', 2, 'direct'], array_values($docs['pick_list']));
         $this->assertSame($printer->id, $docs['waybill']['printer_id']);
         $this->get(route('printers.index'))->assertOk()->assertSee('قائمة تجهيز طلب المتجر')->assertSee('بوليصة الشحن');
@@ -404,6 +411,38 @@ class StoreShippingTest extends TestCase
         }
     }
 
+    public function test_staff_app_store_order_screen_shows_the_order_and_runs_its_next_actions(): void
+    {
+        // طلب حسن 23/12: طلب المتجر شاشة أصلية في التطبيق بإجراءات صفحته في الموقع، لا صفحة متصفح
+        $this->enableShipping();
+        $order = $this->acceptedOrder($this->carrier('spl'));
+        $show = fn () => $this->actingAs($this->owner, 'sanctum')->getJson("/api/v1/pos/store-orders/{$order->public_id}");
+        $act = fn (string $a, array $body = []) => $this->actingAs($this->owner, 'sanctum')->postJson("/api/v1/pos/store-orders/{$order->public_id}/$a", $body);
+
+        $d = $show()->assertOk()->json('data');
+        $this->assertSame([$order->number, 'سارة', '0551112233'], [$d['number'], $d['customer']['name'], $d['customer']['phone']]);
+        $this->assertCount(1, $d['items']);
+        $this->assertSame(['ready', 'ship', 'collect', 'cancel'], array_column($d['actions'], 'key'));
+        $this->assertSame('awb', collect($d['actions'])->firstWhere('key', 'ship')['input']);
+        $this->assertSame([$this->register->id], array_column($d['registers'], 'id'));
+        $this->assertNull($d['shipping']['awb']);
+
+        // إجراء غير متاح لحالته يُرفض، والبوليصة اليدوية تُحفظ ويطلب الرد طباعتها على الجهاز
+        $act('cancel-shipment')->assertUnprocessable();
+        $r = $act('ship', ['awb' => 'SPL-NATIVE1'])->assertOk();
+        $this->assertSame(['waybill', 'SPL-NATIVE1'], [$r->json('print'), $r->json('data.shipping.awb')]);
+
+        // التحصيل نقدًا في صندوق الفرع يصدر الفاتورة ويطلب طباعتها
+        $r = $act('collect', ['cash_register_id' => $this->register->id, 'method' => 'cash'])->assertOk();
+        $this->assertSame('invoice', $r->json('print'));
+        $this->assertSame('completed', $order->fresh()->status);
+        $this->assertNotNull($r->json('data.invoice.key'));
+        $this->assertSame([], $r->json('data.actions'));
+
+        // طلب منشأة أخرى أو مفتاح غير موجود
+        $this->actingAs($this->owner, 'sanctum')->getJson('/api/v1/pos/store-orders/aaaaaaaaaaaaaaaaaaaa')->assertNotFound();
+    }
+
     public function test_staff_app_prints_pick_list_and_waybill_on_its_own_printer(): void
     {
         // TAS-3779: صفحة الطلب داخل التطبيق ترسل المستند إليه، فيطلب رابط الطباعة ويطبعه على طابعته المحفوظة
@@ -429,7 +468,7 @@ class StoreShippingTest extends TestCase
         $this->assertSame([800, 100, '100'], [$job['dots'], $job['mm'], $job['size']]);
         $this->get($job['url'])->assertOk()->assertSee('.l { zoom: 1; }', false);
         $this->assertSame('100', $api('pick-list', '100')->json('data.size'));
-        $this->assertSame('80', \App\Support\DevicePrint::size('invoice', '100'));
+        $this->assertSame('80', DevicePrint::size('invoice', '100'));
 
         // ملف الشركة PDF: يُرسل كما هو ليرسمه التطبيق
         Storage::disk('local')->put('shipping-labels/'.$order->public_id.'.pdf', '%PDF-1.4 app label');
@@ -547,7 +586,7 @@ class StoreShippingTest extends TestCase
 
     public function test_coupons_addon_off_hides_and_ignores_promo_code(): void
     {
-        \App\Models\Promotion::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'كود الشتاء', 'type' => 'percent', 'value' => 10, 'code' => 'WIN10', 'is_active' => true]);
+        Promotion::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'كود الشتاء', 'type' => 'percent', 'value' => 10, 'code' => 'WIN10', 'is_active' => true]);
         $this->get(route('store.checkout', $this->store->slug))->assertSee('كود الخصم');
         $this->store->update(['addons' => []]);
         $this->get(route('store.checkout', $this->store->slug))->assertDontSee('كود الخصم');
