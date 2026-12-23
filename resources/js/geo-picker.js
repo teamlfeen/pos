@@ -2,12 +2,13 @@
 // زر «جلب الموقع» [data-geo-fetch] بجوار العنوان المختصر يحدد الموقع منه، وزر «من الخريطة» [data-geo-map] يفتح خريطة Google
 // بدبوس ثابت في المنتصف وبحث بقائمة نتائج و«موقعي الحالي» و«تأكيد الموقع». النتيجة تعبّئ حقول العنوان الوطني في النموذج نفسه.
 // data-geo="<البادئة>": الحقول primary[city] أو address[city]، وبلا بادئة city. بلا مفتاح خرائط (meta maps-key) لا تُعرض الأزرار.
+import { parseNational as parse, toLatin } from './national-address.js';
+
 const KEY = document.querySelector('meta[name=maps-key]')?.content || null;
 const LOOKUP = '/parties/address-lookup';
 const SHORT = /^[A-Za-z]{4}\d{4}$/, HOME = { lat: 24.7136, lng: 46.6753 };
 // ما يخص المبنى: موقع جديد يستبدله أو يفرّغه، فلا يبقى من الموقع السابق (كما في المتجر #99)
 const PLACE = ['short_address', 'additional_number', 'building', 'street', 'postal_code', 'district'];
-const toLatin = (t) => String(t || '').replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 let ready = null, geocoder = null;
@@ -20,20 +21,6 @@ const load = () => ready ??= new Promise((resolve, reject) => {
     document.head.appendChild(s);
 });
 
-// نتائج Google إلى حقول العنوان الوطني. العنوان المختصر والرقم الإضافي يأتيان في النص المنسّق فقط:
-// «GAUA2384، 2384 فراس ابن نضر، 6805 حي الاراك، جيزان 82635، السعودية»
-function parse(results) {
-    const get = (...types) => { for (const r of results) for (const c of r.address_components || []) if (types.some((t) => c.types.includes(t))) return c.long_name; return ''; };
-    const v = { region: get('administrative_area_level_1').replace(/^منطقة\s+/, '').replace(/\s+(Province|Region)$/i, ''), city: get('locality', 'administrative_area_level_2'),
-        district: get('sublocality_level_1', 'sublocality', 'neighborhood').replace(/^حي\s+/, ''), street: get('route'), building: toLatin(get('street_number')), postal_code: toLatin(get('postal_code')) };
-    const texts = results.map((r) => r.formatted_address || '').filter(Boolean);
-    const text = texts.find((t) => /(^|[،,]\s*)[A-Za-z]{4}\s?\d{4}\s*([،,]|$)/.test(toLatin(t))) || texts[0] || '';
-    const segs = toLatin(text).split(/[،,]/).map((x) => x.trim());
-    const short = segs.map((x) => x.match(/^([A-Za-z]{4})\s?(\d{4})$/)).find(Boolean);
-    v.short_address = short ? (short[1] + short[2]).toUpperCase() : '';
-    v.additional_number = segs.map((x) => x.match(/^(\d{4})\s+\D/)?.[1]).find((n) => n && n !== v.building && n !== v.postal_code) || '';
-    return v;
-}
 // العنوان الوطني من سُبل على الخادم: ما يعرفه أدق من Google في المختصر والإضافي والمبنى والبريدي، والباقي يملأ الفارغ
 async function national(v) {
     try {
@@ -83,7 +70,7 @@ async function fetchShort(btn) {
         const v = parse([hit]);
         v.short_address ||= code; v.lat = hit.geometry.location.lat(); v.lng = hit.geometry.location.lng();
         await national(v);
-        v.short_address = code; // ما كتبه المستخدم هو المرجع
+        v.short_address = code; v.building ||= code.slice(4); // ما كتبه المستخدم هو المرجع، وأرقامه الأربعة رقم المبنى
         fill(form, p, v);
         window.toast?.(__('حُدّد الموقع من العنوان المختصر — راجع الحقول.'), 'success');
     } catch { window.toast?.(__('تعذّر الاتصال بخرائط Google — حاول مرة أخرى أو اكتب العنوان يدويًا.'), 'error'); }

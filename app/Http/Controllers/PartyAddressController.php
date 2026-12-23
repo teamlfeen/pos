@@ -17,7 +17,7 @@ class PartyAddressController extends Controller
     public function store(Request $request, Party $party): RedirectResponse
     {
         abort_unless($party->establishment_id === $request->user()->establishment_id, 404);
-        $data = $request->validate(['kind' => ['required', Rule::in(array_keys(PartyAddress::KINDS))]] + PartyAddressService::rules(), PartyAddressService::MESSAGES);
+        $data = $request->validate(['kind' => ['required', Rule::in(array_keys(PartyAddress::KINDS))]] + PartyAddressService::rules(), PartyAddressService::MESSAGES, PartyAddressService::attributes());
         $a = $this->service->save($party, $data['kind'], $data);
 
         return redirect()->to(route('parties.show', $party).'#tab-'.($a->kind === 'branch' ? 'branches' : 'addresses'))
@@ -27,7 +27,7 @@ class PartyAddressController extends Controller
     public function update(Request $request, Party $party, PartyAddress $address): RedirectResponse
     {
         abort_unless($party->establishment_id === $request->user()->establishment_id && $address->party_id === $party->id, 404);
-        $data = $request->validate(PartyAddressService::rules(), PartyAddressService::MESSAGES);
+        $data = $request->validate(PartyAddressService::rules(), PartyAddressService::MESSAGES, PartyAddressService::attributes());
         $data['is_default'] = $request->boolean('is_default');
         $this->service->save($party, $address->kind, $data, $address);
 

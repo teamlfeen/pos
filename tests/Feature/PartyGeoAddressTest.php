@@ -57,6 +57,14 @@ class PartyGeoAddressTest extends TestCase
         $this->assertNotNull($a->lng);
     }
 
+    // المراجعة 23/12: الخطأ يظهر باسم الحقل «رقم المبنى» لا primary.building
+    public function test_address_errors_use_field_names(): void
+    {
+        $this->actingAs($this->owner)->postJson(route('parties.quick'), ['type' => 'customer', 'kind' => 'individual', 'name' => 'عميل رقم مبنى طويل',
+            'primary' => ['building' => '7277 King Fahd Rd, Al Olaya, Riyadh 12212 3333'] + self::ADDR])
+            ->assertUnprocessable()->assertJsonPath('errors', fn ($e) => str_contains($e['primary.building'][0], 'رقم المبنى') && ! str_contains($e['primary.building'][0], 'primary'));
+    }
+
     public function test_geo_buttons_show_only_with_maps_key_and_lookup_reads_national_address(): void
     {
         $this->actingAs($this->owner);

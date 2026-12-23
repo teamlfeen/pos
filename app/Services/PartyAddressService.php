@@ -30,6 +30,15 @@ class PartyAddressService
         ];
     }
 
+    /** أسماء الحقول في رسائل التحقق («رقم المبنى» لا building ولا primary.building)، والبادئة لعنوان نافذة العميل (primary) */
+    public static function attributes(string $prefix = ''): array
+    {
+        $names = ['label' => 'اسم العنوان', 'short_address' => 'العنوان المختصر', 'region' => 'المنطقة', 'city' => 'المدينة', 'district' => 'الحي', 'street' => 'الشارع',
+            'building' => 'رقم المبنى', 'additional_number' => 'الرقم الإضافي', 'postal_code' => 'الرمز البريدي', 'details' => 'وصف المبنى', 'phone' => 'رقم الجوال', 'contact_name' => 'اسم المستلم'];
+
+        return collect($names)->mapWithKeys(fn ($n, $k) => [($prefix ? "$prefix.$k" : $k) => __($n)])->all();
+    }
+
     public const MESSAGES = ['phone.regex' => 'يجب أن يكون رقم الجوال سعوديًا (05xxxxxxxx).', 'short_address.regex' => 'العنوان المختصر 4 أحرف متبوعة بـ 4 أرقام، مثل ABCD1234.'];
 
     public function save(Party $party, string $kind, array $data, ?PartyAddress $address = null): PartyAddress

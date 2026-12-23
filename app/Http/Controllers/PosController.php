@@ -369,7 +369,7 @@ class PosController extends Controller
     public function addressStore(Request $request, Party $party, PartyAddressService $service): JsonResponse
     {
         abort_unless($request->user()->can('sell') && $party->establishment_id === $request->user()->establishment_id, 404);
-        $data = $request->validate(PartyAddressService::rules(), PartyAddressService::MESSAGES);
+        $data = $request->validate(PartyAddressService::rules(), PartyAddressService::MESSAGES, PartyAddressService::attributes());
         $data['is_default'] = $request->boolean('is_default') || ! $party->deliveryAddresses()->exists();
         $a = $service->save($party, 'address', $data);
 

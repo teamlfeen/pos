@@ -79,6 +79,7 @@
 </dialog>
 
 @push('scripts')
+@vite(['resources/js/national-address.js'])
 <script>
 window.AddrDlg = (() => {
     const dlg = document.getElementById('addrDlg'), form = dlg.querySelector('form'), q = s => dlg.querySelector(s), el = n => form.elements[n];
@@ -134,22 +135,9 @@ window.AddrDlg = (() => {
         });
     }
 
-    // مكوّنات عنوان Google إلى حقول العنوان الوطني (الحقول التي لم تُعرف تبقى كما كتبها العميل)
+    // مكوّنات عنوان Google إلى حقول العنوان الوطني (resources/js/national-address.js المشترك مع الكاشير)؛ المدينة والمنطقة تبقيان كما كتبهما العميل إن لم تُعرفا
     function apply(results) {
-        const get = (...types) => { for (const r of results) for (const c of r.address_components || []) if (types.some(t => c.types.includes(t))) return c.long_name; return ''; };
-        const v = {region: get('administrative_area_level_1').replace(/^منطقة\s+/, '').replace(/\s+(Province|Region)$/i, ''), city: get('locality', 'administrative_area_level_2'),
-            district: get('sublocality_level_1', 'sublocality', 'neighborhood').replace(/^حي\s+/, ''), street: get('route'), building: get('street_number'), postal_code: get('postal_code')};
-        // Google تكتب العنوان الوطني في النص المنسّق: «GAUA2384، 2384 فراس ابن نضر، 6805 حي الاراك، جيزان 82635، السعودية»:
-        // العنوان المختصر 4 أحرف و4 أرقام، والرقم الإضافي 4 أرقام في أول مقطع الحي (ليست رقم المبنى ولا الرمز البريدي) — #91/#92
-        const toLatin = t => t.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
-        // نتائج القراءة العكسية متعددة (معلم، طريق، حي…): يُقدَّم النص الذي فيه العنوان المختصر
-        const texts = results.map(r => r.formatted_address || '').filter(Boolean);
-        const text = texts.find(t => /(^|[،,]\s*)[A-Za-z]{4}\s?\d{4}\s*([،,]|$)/.test(toLatin(t))) || texts[0] || '';
-        const segs = toLatin(text).split(/[،,]/).map(x => x.trim());
-        const short = segs.map(x => x.match(/^([A-Za-z]{4})\s?(\d{4})$/)).find(Boolean);
-        if (short) v.short_address = (short[1] + short[2]).toUpperCase();
-        const extra = segs.map(x => x.match(/^(\d{4})\s+\D/)?.[1]).find(n => n && n !== toLatin(v.building || '') && n !== toLatin(v.postal_code || ''));
-        if (extra) v.additional_number = extra;
+        const v = window.parseNationalAddress ? window.parseNationalAddress(results) : {};
         // موقع جديد = عنوان وطني جديد: ما يخص المبنى يُستبدل أو يُفرَّغ ولا يبقى من الموقع السابق (#99)، والمدينة والمنطقة تبقى إن لم تُعرف
         ['short_address', 'additional_number', 'building', 'street', 'postal_code', 'district'].forEach(k => { v[k] ??= ''; });
         Object.entries(v).forEach(([k, val]) => { if (val || ['short_address', 'additional_number', 'building', 'street', 'postal_code', 'district'].includes(k)) el(k).value = val || ''; });
