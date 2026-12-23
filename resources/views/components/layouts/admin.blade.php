@@ -78,19 +78,6 @@
                 <svg class="size-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
             </button>
             <a href="{{ route('admin.dashboard') }}" class="hidden shrink-0 sm:block lg:hidden" aria-label="{{ __('لوحة منصة لفين') }}"><x-lfeen-logo class="h-5 w-auto" /></a>
-            @if (count($spaces) > 1)
-                <nav class="flex shrink-0 rounded-full border border-slate-200 bg-slate-100/70 p-0.5 dark:border-slate-700 dark:bg-slate-800/70" aria-label="{{ __('مساحات لوحة المنصة') }}" data-admin-spaces>
-                    @foreach ($spaces as $key => [$label, $icon, $home])
-                        <a href="{{ route($home) }}" @class(['flex h-8 items-center gap-1.5 rounded-full px-3 text-sm font-semibold transition sm:px-3.5',
-                            'bg-slate-900 text-white shadow-sm dark:bg-white dark:text-slate-900' => $space === $key,
-                            'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white' => $space !== $key]) data-admin-space="{{ $key }}" @if ($space === $key) aria-current="true" @endif>
-                            <svg class="hidden size-4 shrink-0 min-[400px]:block" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $icon }}"/></svg>
-                            <span class="whitespace-nowrap">{{ __($label) }}</span>
-                            @if ($space !== $key){!! $badge(null, collect(\App\Platform\AdminNav::visible($admin, $key))->flatten(1)->sum(fn ($i) => $i[3] ? (int) ($counts[$i[3]] ?? 0) : 0)) !!}@endif
-                        </a>
-                    @endforeach
-                </nav>
-            @endif
             <nav class="ms-2 hidden min-w-0 items-center gap-1.5 text-sm text-slate-500 xl:flex" aria-label="{{ __('موقعك') }}">
                 @if ($space && isset($spaces[$space]))
                     <a href="{{ route($spaces[$space][2]) }}" class="whitespace-nowrap hover:text-slate-900 dark:hover:text-white">{{ __($spaces[$space][0]) }}</a>
@@ -103,6 +90,19 @@
                 @endif
             </nav>
             <div class="ms-auto flex items-center gap-1">
+                {{-- زر واحد يعرض المساحة الأخرى (TAS-3867، كما في نظام لفين): من لوحة التحكم إلى الإعدادات، ومن الإعدادات إلى لوحة التحكم --}}
+                @if (count($spaces) > 1)
+                    <nav class="flex shrink-0 items-center gap-1" aria-label="{{ __('مساحات لوحة المنصة') }}" data-admin-spaces>
+                        @foreach ($spaces as $key => [$label, $icon, $home])
+                            @continue($key === $space)
+                            <a href="{{ route($home) }}" class="flex h-9 items-center gap-1.5 rounded-full border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800" title="{{ __($label) }}" data-admin-space="{{ $key }}">
+                                <svg class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $icon }}"/></svg>
+                                <span class="hidden whitespace-nowrap min-[400px]:inline">{{ __($label) }}</span>
+                                {!! $badge(null, collect(\App\Platform\AdminNav::visible($admin, $key))->flatten(1)->sum(fn ($i) => $i[3] ? (int) ($counts[$i[3]] ?? 0) : 0)) !!}
+                            </a>
+                        @endforeach
+                    </nav>
+                @endif
                 <a href="{{ route('welcome') }}" class="hidden h-9 items-center gap-1.5 rounded-full px-3 text-sm text-slate-600 hover:bg-slate-100 md:flex dark:text-slate-300 dark:hover:bg-slate-800" target="_blank" rel="noopener">
                     {{ __('الموقع الإلكتروني') }}
                     <svg class="size-3.5 rtl:-scale-x-100" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg>

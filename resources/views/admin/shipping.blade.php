@@ -45,47 +45,43 @@
                 <button class="btn btn-primary">{{ __('تحديث الأسعار') }}</button>
             </form>
         </div>
-        <div class="overflow-x-auto">
-            <table class="table">
-                <thead><tr><th>{{ __('الشركة') }}</th><th>{{ __('الحالة') }}</th><th>{{ __('السعر الأساسي') }}</th><th>{{ __('سعرنا للتاجر') }}</th><th>{{ __('ربح المنصة') }}</th><th>{{ __('سعر البيع المقترح') }}</th><th>{{ __('المتاجر') }}</th><th>{{ __('حسابات التجار') }}</th><th></th></tr></thead>
-                {{-- الشركات مجمّعة حسب نوع الخدمة بترتيب الأنواع (طلب حسن #31)، وداخل كل نوع: المفعّلة ثم الأرخص --}}
-                @foreach (collect(\App\Models\PlatformCarrier::SERVICES)->map(fn ($sv, $k) => $catalog->filter(fn ($c) => $c->serviceKey() === $k))->filter->isNotEmpty() as $k => $list)
-                @php $sv = \App\Models\PlatformCarrier::SERVICES[$k]; @endphp
-                <tbody data-service-group="{{ $k }}">
-                    <tr class="bg-slate-50 dark:bg-slate-900/60">
-                        <th colspan="9" class="!py-2.5 text-start">
-                            <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                                <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-white ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700"><x-icon :name="$sv[2]" class="size-4" /></span>
-                                <span class="font-bold">{{ __($sv[0]) }}</span>
-                                <span class="badge">{{ __('مفعّل :n من :total', ['n' => $list->where('is_active', true)->count(), 'total' => $list->count()]) }}</span>
-                                <span class="text-xs font-normal text-slate-500">{{ __($sv[1]) }}</span>
-                            </div>
-                        </th>
-                    </tr>
-                    @foreach ($list as $c)
-                        @php $b = $base[$c->code] ?? null; $logo = $logos[$c->code] ?? null; @endphp
-                        <tr @class(['opacity-60' => ! $c->is_active]) data-catalog-row="{{ $c->code }}">
-                            <td>
-                                <div class="flex items-center gap-3">
-                                    <span class="group relative flex h-9 w-[5.4rem] shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100 has-[img]:bg-transparent dark:bg-slate-800 dark:has-[img]:bg-transparent" data-carrier-logo><span class="text-xs font-bold uppercase text-slate-500 group-has-[img]:invisible" aria-hidden="true">{{ mb_substr($c->name(), 0, 2) }}</span>@if ($logo)<img src="{{ $logo }}" alt="" class="absolute inset-0 size-full object-contain" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">@endif</span>
-                                    <span class="min-w-0"><span class="block whitespace-nowrap font-semibold">{{ $c->name() }}</span>@if ($eta = \App\Shipping\BaseRates::etaHtml($c->eta ?: ($b['eta'] ?? null)))<span class="block whitespace-nowrap text-xs text-slate-500" data-carrier-eta>{{ $eta }}</span>@endif
-                                        {{-- طريقة الاستلام من طرود (pickup_status): يأتي المندوب إلى الفرع، أو يسلّم التاجر في فرع الشركة --}}
-                                        @isset($pickups[$c->code])<span class="mt-0.5 block whitespace-nowrap text-xs {{ $pickups[$c->code] ? 'text-slate-700 dark:text-slate-200' : 'text-slate-500' }}" data-carrier-pickup="{{ $pickups[$c->code] ? 'branch' : 'dropoff' }}">{{ $pickups[$c->code] ? __('يستلم من الفرع') : __('تسليم في فرع الشركة') }}</span>@endisset</span>
-                                </div>
-                            </td>
-                            <td><span class="badge {{ $c->is_active ? 'badge-good' : '' }}">{{ $c->is_active ? __('متاحة للتجار') : __('موقوفة') }}</span></td>
-                            <td class="whitespace-nowrap tabular-nums" data-base-rate>@if ($b)<bdi>{{ $f($b['cost']) }}</bdi>@if ((float) $b['per_kg'])<span class="block text-xs text-slate-500">+ <bdi>{{ $f($b['per_kg']) }}</bdi> / {{ __('كجم') }}</span>@endif @if (! empty($b['route']))<span class="block text-xs text-slate-500" data-base-route>{{ __('من :from إلى :to', ['from' => $b['route'][0], 'to' => $b['route'][1]]) }}</span>@endif @else<span class="text-slate-400" title="{{ __('لا تصل الشركة لهذا المسار، أو لم تُجلب الأسعار بعد') }}">—</span>@endif</td>
-                            <td class="whitespace-nowrap font-semibold tabular-nums">@if ($c->exists)<bdi>{{ $f($c->cost) }}</bdi>@if ((float) $c->cost_per_kg)<span class="block text-xs font-normal text-slate-500">+ <bdi>{{ $f($c->cost_per_kg) }}</bdi> / {{ __('كجم') }}</span>@endif @else<span class="text-slate-400">—</span>@endif</td>
-                            <td class="whitespace-nowrap tabular-nums" data-platform-margin>@if ($c->exists && $b)<bdi @class(['text-rose-600 dark:text-rose-400' => (float) $c->cost < $b['cost']])>{{ $f((float) $c->cost - $b['cost']) }}</bdi>@else<span class="text-slate-400">—</span>@endif</td>
-                            <td class="whitespace-nowrap tabular-nums">@if ($c->exists)<bdi>{{ $f($c->price) }}</bdi>@if ((float) $c->price_per_kg)<span class="block text-xs text-slate-500">+ <bdi>{{ $f($c->price_per_kg) }}</bdi> / {{ __('كجم') }}</span>@endif @else<span class="text-slate-400">—</span>@endif</td>
-                            <td class="tabular-nums">{{ $usage[$c->code] ?? 0 }}</td>
-                            <td class="whitespace-nowrap text-sm" data-contracts="{{ $c->code }}">@if (in_array($c->code, \App\Models\PlatformCarrier::contractCodes(), true))<span class="tabular-nums">{{ $contracts[$c->code] ?? 0 }}</span>@if ($c->exists && ! $c->own_allowed) <span class="badge badge-bad">{{ __('الربط الخاص موقوف') }}</span>@endif @else<span class="text-slate-400" title="{{ __('لا ربط آلي بحساب التاجر لهذه الشركة') }}">—</span>@endif</td>
-                            <td class="text-end"><button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm" onclick="document.getElementById('dlg-catalog').dataset.label = {{ Js::from($c->name()) }}; openForm('dlg-catalog', {{ Js::from(['base_info' => $b ? $f($b['cost']).((float) $b['per_kg'] ? ' + '.$f($b['per_kg']).' / '.__('كجم') : '') : '—', 'cost' => $c->exists ? (float) $c->cost : ($b['cost'] ?? null), 'cost_per_kg' => $c->exists ? (float) $c->cost_per_kg : ($b['per_kg'] ?? 0), 'price' => $c->exists ? (float) $c->price : null, 'price_per_kg' => (float) $c->price_per_kg, 'base_weight' => (float) ($c->base_weight ?? 1), 'eta' => $c->eta, 'sort' => $c->sort, 'service' => $c->serviceKey(), 'free_packaging' => (bool) $c->free_packaging, 'own_allowed' => ! $c->exists || $c->own_allowed, 'is_active' => $c->exists ? $c->is_active : true]) }}, '{{ route('admin.shipping.catalog', $c->code) }}')">{{ $c->exists ? __('تعديل') : __('تسعير') }}</button></td>
-                        </tr>
-                    @endforeach
-                </tbody>
+        {{-- تبويب لكل نوع خدمة بترتيب الأنواع (طلب حسن #31)، وداخله بطاقة لكل شركة: المفعّلة ثم الأرخص (TAS-3867) --}}
+        @php $byService = collect(\App\Models\PlatformCarrier::SERVICES)->map(fn ($sv, $k) => $catalog->filter(fn ($c) => $c->serviceKey() === $k))->filter->isNotEmpty(); @endphp
+        <div class="p-4" data-tabs="carriers" data-remember>
+            <div class="tabs mb-4" role="tablist" aria-label="{{ __('أنواع الشحن') }}">
+                @foreach ($byService as $k => $list)
+                    <button type="button" role="tab" class="tab" data-tab="{{ $k }}"><x-icon :name="\App\Models\PlatformCarrier::SERVICES[$k][2]" class="size-4" /> {{ __(\App\Models\PlatformCarrier::SERVICES[$k][0]) }} <span class="tab-count">{{ $list->where('is_active', true)->count() }}/{{ $list->count() }}</span></button>
                 @endforeach
-            </table>
+            </div>
+            @foreach ($byService as $k => $list)
+                @php $sv = \App\Models\PlatformCarrier::SERVICES[$k]; @endphp
+                <section data-panel="{{ $k }}" data-service-group="{{ $k }}" role="tabpanel" hidden>
+                    <p class="mb-3 flex flex-wrap items-center gap-2 text-sm text-slate-500"><span class="badge">{{ __('مفعّل :n من :total', ['n' => $list->where('is_active', true)->count(), 'total' => $list->count()]) }}</span> {{ __($sv[1]) }}</p>
+                    <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                        @foreach ($list as $c)
+                            @php $b = $base[$c->code] ?? null; $logo = $logos[$c->code] ?? null; @endphp
+                            <article @class(['flex flex-col gap-3 rounded-2xl border border-slate-200 p-4 dark:border-slate-800', 'bg-slate-50/60 dark:bg-slate-900/40' => ! $c->is_active]) data-catalog-row="{{ $c->code }}">
+                                <div class="flex items-start gap-3">
+                                    <span @class(['group relative flex h-10 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100 has-[img]:bg-transparent dark:bg-slate-800 dark:has-[img]:bg-transparent', 'opacity-60' => ! $c->is_active]) data-carrier-logo><span class="text-xs font-bold uppercase text-slate-500 group-has-[img]:invisible" aria-hidden="true">{{ mb_substr($c->name(), 0, 2) }}</span>@if ($logo)<img src="{{ $logo }}" alt="" class="absolute inset-0 size-full object-contain" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">@endif</span>
+                                    <span class="min-w-0 flex-1"><span class="block truncate font-semibold">{{ $c->name() }}</span>@if ($eta = \App\Shipping\BaseRates::etaHtml($c->eta ?: ($b['eta'] ?? null)))<span class="block text-xs text-slate-500" data-carrier-eta>{{ $eta }}</span>@endif
+                                        {{-- طريقة الاستلام من طرود (pickup_status): يأتي المندوب إلى الفرع، أو يسلّم التاجر في فرع الشركة --}}
+                                        @isset($pickups[$c->code])<span class="mt-0.5 block text-xs {{ $pickups[$c->code] ? 'text-slate-700 dark:text-slate-200' : 'text-slate-500' }}" data-carrier-pickup="{{ $pickups[$c->code] ? 'branch' : 'dropoff' }}">{{ $pickups[$c->code] ? __('يستلم من الفرع') : __('تسليم في فرع الشركة') }}</span>@endisset</span>
+                                    <span class="badge shrink-0 {{ $c->is_active ? 'badge-good' : '' }}">{{ $c->is_active ? __('متاحة للتجار') : __('موقوفة') }}</span>
+                                </div>
+                                <dl class="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-slate-100 pt-3 text-sm dark:border-slate-800">
+                                    <div><dt class="text-xs text-slate-500">{{ __('السعر الأساسي') }}</dt><dd class="tabular-nums" data-base-rate>@if ($b)<bdi>{{ $f($b['cost']) }}</bdi>@if ((float) $b['per_kg'])<span class="block text-xs text-slate-500">+ <bdi>{{ $f($b['per_kg']) }}</bdi> / {{ __('كجم') }}</span>@endif @if (! empty($b['route']))<span class="block text-xs text-slate-500" data-base-route>{{ __('من :from إلى :to', ['from' => $b['route'][0], 'to' => $b['route'][1]]) }}</span>@endif @else<span class="text-slate-400" title="{{ __('لا تصل الشركة لهذا المسار، أو لم تُجلب الأسعار بعد') }}">—</span>@endif</dd></div>
+                                    <div><dt class="text-xs text-slate-500">{{ __('سعرنا للتاجر') }}</dt><dd class="font-semibold tabular-nums">@if ($c->exists)<bdi>{{ $f($c->cost) }}</bdi>@if ((float) $c->cost_per_kg)<span class="block text-xs font-normal text-slate-500">+ <bdi>{{ $f($c->cost_per_kg) }}</bdi> / {{ __('كجم') }}</span>@endif @else<span class="text-slate-400">—</span>@endif</dd></div>
+                                    <div><dt class="text-xs text-slate-500">{{ __('ربح المنصة') }}</dt><dd class="tabular-nums" data-platform-margin>@if ($c->exists && $b)<bdi @class(['text-rose-600 dark:text-rose-400' => (float) $c->cost < $b['cost']])>{{ $f((float) $c->cost - $b['cost']) }}</bdi>@else<span class="text-slate-400">—</span>@endif</dd></div>
+                                    <div><dt class="text-xs text-slate-500">{{ __('سعر البيع المقترح') }}</dt><dd class="tabular-nums">@if ($c->exists)<bdi>{{ $f($c->price) }}</bdi>@if ((float) $c->price_per_kg)<span class="block text-xs text-slate-500">+ <bdi>{{ $f($c->price_per_kg) }}</bdi> / {{ __('كجم') }}</span>@endif @else<span class="text-slate-400">—</span>@endif</dd></div>
+                                    <div><dt class="text-xs text-slate-500">{{ __('المتاجر') }}</dt><dd class="tabular-nums">{{ $usage[$c->code] ?? 0 }}</dd></div>
+                                    <div><dt class="text-xs text-slate-500">{{ __('حسابات التجار') }}</dt><dd data-contracts="{{ $c->code }}">@if (in_array($c->code, \App\Models\PlatformCarrier::contractCodes(), true))<span class="tabular-nums">{{ $contracts[$c->code] ?? 0 }}</span>@if ($c->exists && ! $c->own_allowed) <span class="badge badge-bad">{{ __('الربط الخاص موقوف') }}</span>@endif @else<span class="text-slate-400" title="{{ __('لا ربط آلي بحساب التاجر لهذه الشركة') }}">—</span>@endif</dd></div>
+                                </dl>
+                                <button type="button" class="btn btn-ghost mt-auto w-full border border-slate-200 dark:border-slate-700 !py-1.5 text-sm" onclick="document.getElementById('dlg-catalog').dataset.label = {{ Js::from($c->name()) }}; openForm('dlg-catalog', {{ Js::from(['base_info' => $b ? $f($b['cost']).((float) $b['per_kg'] ? ' + '.$f($b['per_kg']).' / '.__('كجم') : '') : '—', 'cost' => $c->exists ? (float) $c->cost : ($b['cost'] ?? null), 'cost_per_kg' => $c->exists ? (float) $c->cost_per_kg : ($b['per_kg'] ?? 0), 'price' => $c->exists ? (float) $c->price : null, 'price_per_kg' => (float) $c->price_per_kg, 'base_weight' => (float) ($c->base_weight ?? 1), 'eta' => $c->eta, 'sort' => $c->sort, 'service' => $c->serviceKey(), 'free_packaging' => (bool) $c->free_packaging, 'own_allowed' => ! $c->exists || $c->own_allowed, 'is_active' => $c->exists ? $c->is_active : true]) }}, '{{ route('admin.shipping.catalog', $c->code) }}')">{{ $c->exists ? __('تعديل') : __('تسعير') }}</button>
+                            </article>
+                        @endforeach
+                    </div>
+                </section>
+            @endforeach
         </div>
         @if ($unknown)
             <p class="border-t border-slate-200 p-4 text-xs leading-5 text-slate-500 dark:border-slate-800" data-unknown-partners>{{ __('شركات في حساب المنصة لم تُضف إلى القائمة بعد: :names.', ['names' => implode(__('، '), $unknown)]) }}</p>

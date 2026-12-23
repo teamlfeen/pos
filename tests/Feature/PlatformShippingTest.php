@@ -163,7 +163,7 @@ class PlatformShippingTest extends TestCase
         $page = $this->get(route('admin.shipping.edit'))->assertOk();
         $this->assertMatchesRegularExpression('/data-catalog-row="redbox".*?data-base-rate>\s*<bdi>19\.00<\/bdi>.*?data-base-route>من الرياض إلى الرياض/su', $page->getContent());
         $this->assertMatchesRegularExpression('/data-catalog-row="wepik".*?images\/carriers\/wepik\.png/su', $page->getContent());
-        $this->assertDoesNotMatchRegularExpression('/data-catalog-row="smsa"(?:(?!<\/tr>).)*data-base-route/su', $page->getContent());
+        $this->assertDoesNotMatchRegularExpression('/data-catalog-row="smsa"(?:(?!<\/article>).)*data-base-route/su', $page->getContent());
     }
 
     public function test_platform_admin_fetches_base_rates_and_prices_each_carrier_in_one_list(): void
@@ -203,9 +203,10 @@ class PlatformShippingTest extends TestCase
         $this->assertMatchesRegularExpression('/data-catalog-row="smsa".*?data-platform-margin><bdi class="text-rose-600[^>]*>-2\.00/su', $this->get(route('admin.shipping.edit'))->getContent());
 
         // مجمّعة حسب نوع الخدمة بترتيب الأنواع (طلب حسن #31): سمسا تحت «اعتيادي»، وريد بوكس تحت «اقتصادي»، والنوع لا يتكرر تحت اسم الشركة
-        $html = $this->get(route('admin.shipping.edit'))->assertSee('شحن اقتصادي')->assertDontSee('data-carrier-service', false)->getContent();
+        $html = $this->get(route('admin.shipping.edit'))->assertSee('شحن اقتصادي')->assertSee('data-tab="economy"', false)->assertDontSee('data-carrier-service', false)->getContent();
         $this->assertMatchesRegularExpression('/data-service-group="standard".*?data-catalog-row="smsa".*?data-service-group="economy".*?data-catalog-row="redbox"/su', $html);
-        $this->assertStringNotContainsString('data-service-group="cold"></tbody>', $html);
+        // لا تبويب فارغ: كل لوحة نوع فيها بطاقة شركة واحدة على الأقل (TAS-3867)
+        $this->assertDoesNotMatchRegularExpression('/data-service-group="\w+"(?:(?!data-catalog-row)(?!<\/section>).)*<\/section>/su', $html);
     }
 
     public function test_provider_eta_reads_in_the_interface_language(): void

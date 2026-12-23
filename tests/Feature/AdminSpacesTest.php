@@ -49,13 +49,14 @@ class AdminSpacesTest extends TestCase
 
         $this->get(route('admin.stores.index'))->assertOk()
             ->assertSee('data-admin-spaces', false)
-            ->assertSee('data-admin-space="control"  aria-current="true"', false)
+            // زر واحد يعرض المساحة الأخرى فقط (TAS-3867)
+            ->assertSee('data-admin-space="settings"', false)->assertDontSee('data-admin-space="control"', false)
             ->assertSee('data-admin-space-nav="control"', false)
             ->assertSee(route('admin.settings'))
             ->assertSee('تذاكر الدعم')->assertDontSee('>الرسائل النصية<', false)->assertDontSee('>الفريق والصلاحيات<', false);
 
         $this->get(route('admin.sms.edit'))->assertOk()
-            ->assertSee('data-admin-space="settings"  aria-current="true"', false)
+            ->assertSee('data-admin-space="control"', false)->assertDontSee('data-admin-space="settings"', false)
             ->assertSee('data-admin-space-nav="settings"', false)
             ->assertSee('>الرسائل النصية<', false)->assertSee('>الفريق والصلاحيات<', false)->assertSee('كل الإعدادات')
             ->assertDontSee('>تذاكر الدعم<', false);
