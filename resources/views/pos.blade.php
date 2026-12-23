@@ -4506,14 +4506,14 @@
                 <div class="mb-3 flex flex-wrap items-center gap-2 text-sm"><span class="${o.tone}">${esc(o.status_label)}</span><span class="badge">${esc(o.fulfilment_label)}</span><span class="text-slate-500">${esc(o.customer)}${o.phone ? ' · <span dir="ltr">' + esc(o.phone) + '</span>' : ''}</span></div>
                 <div class="max-h-[40vh] overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700"><table class="table text-sm"><tbody>${o.lines.map(i => `<tr><td>${esc(i.name)}</td><td class="tabular-nums">× ${+i.quantity}</td><td class="text-end tabular-nums">${money(i.total)}</td></tr>`).join('')}${o.delivery_fee ? `<tr><td>${__('رسوم التوصيل')}</td><td></td><td class="text-end tabular-nums">${money(o.delivery_fee)}</td></tr>` : ''}</tbody></table></div>
                 <div class="mt-3 flex items-center justify-between font-bold"><span>${__('الإجمالي')}</span><span class="tabular-nums">${money(o.total)}</span></div>
-                <p class="mt-2 text-xs text-slate-500">${o.paid ? __('مدفوع إلكترونيًا.') : __('لم يُدفع بعد: يُحصَّل عند التسليم.')} ${__('لا تصدر الفاتورة إلا عند التسليم.')}</p>
+                <p class="mt-2 text-xs text-slate-500">${o.paid ? __('مدفوع إلكترونيًا.') : __('لم يُدفع بعد: يُحصَّل عند التسليم.')} ${o.awaits_shipment ? (o.paid ? __('تصدر الفاتورة آليًا عند تسليم الشحنة للعميل.') : __('يظهر التحصيل بعد تسليم الشحنة للعميل.')) : __('لا تصدر الفاتورة إلا عند التسليم.')}</p>
                 <div class="mt-4 flex flex-wrap gap-2">
                     ${step ? `<form method="POST" action="${o.action_url.replace('__A__', step[0])}"><input type="hidden" name="_token" value="${csrf}"><button class="btn btn-primary">${step[1]}</button></form>` : ''}
-                    <button type="button" class="btn ${step ? 'btn-ghost' : 'btn-primary'}" data-deliver>${__('تسليم وإصدار الفاتورة')}</button>
+                    ${o.awaits_shipment ? '' : `<button type="button" class="btn ${step ? 'btn-ghost' : 'btn-primary'}" data-deliver>${__('تسليم وإصدار الفاتورة')}</button>`}
                     <a href="${o.show_url}" class="btn btn-ghost">${__('صفحة الطلب')}</a>
                     <button type="button" class="btn btn-ghost" data-back>${__('رجوع للقائمة')}</button>
                 </div>`;
-            $('onlineCard').querySelector('[data-deliver]').addEventListener('click', () => { $('onlineDlg').close(); loadRequest(o); });
+            $('onlineCard').querySelector('[data-deliver]')?.addEventListener('click', () => { $('onlineDlg').close(); loadRequest(o); });
             $('onlineCard').querySelector('[data-back]').addEventListener('click', onlineOrders);
             $('onlineList').classList.add('hidden'); $('onlineCard').classList.remove('hidden');
         }
@@ -4588,7 +4588,7 @@
 
         // فتح من لوحة الطلبات: ?online=<id> يحمّل الطلب مباشرة
         @if ($autoOnline)
-            (o => o && loadRequest(o))(onlineNow.find(o => o.key === 'w{{ (int) $autoOnline }}'));
+            (o => o && !o.awaits_shipment && loadRequest(o))(onlineNow.find(o => o.key === 'w{{ (int) $autoOnline }}'));
         @endif
         // «تحصيل» من طلبات الفواتير: ?request=<id> يحمّل أصناف طلب الموظف مباشرة
         @if ($autoRequest)

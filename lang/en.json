@@ -23741,5 +23741,13 @@
     "لا توجد متاجر في هذا النطاق.": "No stores in this scope.",
     "لا توجد متاجر تجريبية. أنشئ متجرًا تجريبيًا أو رابط معاينة لتظهر هنا.": "No demo stores. Create a demo store or a preview link to see it here.",
     "لا توجد متاجر بعد. تظهر هنا المتاجر بعد تسجيلها أو إضافتها.": "No stores yet. Stores appear here once they sign up or are added.",
-    "المزايا الجديدة والتحديثات والعروض التي تصل التجار في صندوق الدعم داخل لوحتهم، مع عدد من قرأ كل خبر.": "New features, updates and offers that reach merchants in the support inbox of their dashboard, with how many read each one."
+    "المزايا الجديدة والتحديثات والعروض التي تصل التجار في صندوق الدعم داخل لوحتهم، مع عدد من قرأ كل خبر.": "New features, updates and offers that reach merchants in the support inbox of their dashboard, with how many read each one.",
+    "تصدر فاتورة الطلب المشحون بعد تسليم الشحنة للعميل.": "A shipped order is invoiced after the shipment is delivered to the customer.",
+    "لم تصدر الفاتورة آليًا: :reason": "The invoice was not issued automatically: :reason",
+    "أُعيدت الشحنة :awb إلى المتجر": "Shipment :awb was returned to the store",
+    "تصدر الفاتورة آليًا عند تسليم الشحنة للعميل، ويُطبع مع الشحنة بيان الشحنة.": "The invoice is issued automatically when the shipment is delivered. Print the shipment slip to go with the parcel.",
+    "يظهر التحصيل وإصدار الفاتورة بعد تسليم الشحنة للعميل، ويُطبع مع الشحنة بيان الشحنة.": "Collection and invoicing become available once the shipment is delivered. Print the shipment slip to go with the parcel.",
+    "طباعة بيان الشحنة": "Print shipment slip",
+    "بيان الشحنة": "Shipment slip",
+    "خطأ غير متوقع": "Unexpected error"
 }

@@ -10,6 +10,8 @@
         return array_values(array_filter([$p?->sku, $unit?->barcode ?? $p?->barcodes->first()?->barcode]));
     };
     $total = $order->items->sum(fn ($i) => (float) $i->quantity);
+    // طلب شركة الشحن (BUG-4955): الورقة «بيان الشحنة» ترافق الشحنة بدل الفاتورة، والفاتورة الضريبية تصدر بعد التسليم
+    $slip = (bool) $order->shipping_carrier_id;
 @endphp
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
@@ -17,7 +19,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 @include('partials.print-fonts')
-<title>{{ __('قائمة التجهيز') }} {{ $order->number }}</title>
+<title>{{ $slip ? __('بيان الشحنة') : __('قائمة التجهيز') }} {{ $order->number }}</title>
 <style>
     * { box-sizing: border-box; }
     body { margin: 0; background: #e4e4e7; color: #000; font-family: "Cairo", system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; }
@@ -62,8 +64,8 @@
 </div>
 {{-- الورقة عربية كبقية المستندات المطبوعة مهما كانت لغة الواجهة، والشريط أعلاه بلغتها --}}
 @php $uiLocale = app()->getLocale(); app()->setLocale('ar'); @endphp
-<div class="r" data-pick-list>
-    <div class="c h1">قائمة التجهيز</div>
+<div class="r" data-pick-list @if ($slip) data-shipment-slip @endif>
+    <div class="c h1">{{ $slip ? 'بيان الشحنة' : 'قائمة التجهيز' }}</div>
     @php $shop = $order->store?->name ?: $est->displayName(); $br = $order->branch?->name; @endphp
     <div class="c muted">{{ $shop }}@if ($br && ! str_contains($shop, $br)) — {{ $br }}@endif</div>
     <div class="bc">{!! \App\Support\Barcode::code128Svg($order->number, 50, $width == 58 && ! $a4 ? 1.2 : 1.6) !!}<div class="mono" style="font-weight:800">{{ $order->number }}</div></div>
@@ -72,6 +74,11 @@
         <span>العميل</span><b>{{ $order->customer_name }}</b>
         <span>الاستلام</span><b>{{ \App\Models\OnlineOrder::FULFILMENTS[$order->fulfilment] ?? $order->fulfilment }}@if ($order->carrier_name) — {{ $order->carrier_name }}@endif</b>
         @if ($order->location)<span>موقع التجهيز</span><b>{{ $order->location->name }}</b>@endif
+        @if ($slip)
+            @if ($order->customer_phone)<span>الجوال</span><b class="mono" style="text-align:right">{{ $order->customer_phone }}</b>@endif
+            @if ($order->city || $order->address)<span>العنوان</span><b>{{ trim(($order->city ? $order->city.' — ' : '').$order->address, ' —') }}</b>@endif
+            @if ($order->awb)<span>البوليصة</span><b class="mono" style="text-align:right">{{ $order->awb }}</b>@endif
+        @endif
     </div>
     @if ($order->notes)<div class="note">ملاحظة العميل: {{ $order->notes }}</div>@endif
     <hr>
@@ -95,6 +102,7 @@
     </table>
     <div class="sum"><span>عدد الأصناف: {{ $order->items->count() }}</span><span>إجمالي القطع: {{ $qty($total) }}</span></div>
     <div class="sign"><div>جهّزه</div><div>راجعه</div></div>
+    @if ($slip)<div class="c muted" style="margin-top:3mm">هذا البيان ليس فاتورة ضريبية، وتصدر الفاتورة بعد تسليم الشحنة.</div>@endif
 </div>
 @php app()->setLocale($uiLocale); @endphp
 @unless ($a4)@include('partials.thermal-page', ['mm' => $mm])@endunless

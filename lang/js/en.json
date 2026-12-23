@@ -1941,5 +1941,7 @@
     "بعد وصول المنتج": "After the product arrives",
     "بعد وصول المنتج (المتوقع :date)": "After the product arrives (expected :date)",
     "تعذّر الاتصال، حاول مرة أخرى.": "Could not connect. Try again.",
-    "اختر طابعة البوليصات في التطبيق من «الطابعات»، ثم اطبع البوليصة من «طلباتي».": "Choose the waybill printer in the app under «Printers», then print the waybill from «My orders»."
+    "اختر طابعة البوليصات في التطبيق من «الطابعات»، ثم اطبع البوليصة من «طلباتي».": "Choose the waybill printer in the app under «Printers», then print the waybill from «My orders».",
+    "تصدر الفاتورة آليًا عند تسليم الشحنة للعميل.": "The invoice is issued automatically when the shipment is delivered.",
+    "يظهر التحصيل بعد تسليم الشحنة للعميل.": "Collection becomes available once the shipment is delivered."
 }

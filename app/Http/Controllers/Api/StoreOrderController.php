@@ -106,11 +106,11 @@ class StoreOrderController extends Controller
         if ($order->status === 'out_for_delivery' && $driver?->cancellable() && in_array($order->shipment_status, [null, 'created'], true)) {
             $add('cancel-shipment', __('إلغاء الشحنة'), 'danger', ['confirm' => __('إلغاء الشحنة :awb لدى شركة الشحن؟ يعود الطلب «جاهزًا» لتشحنه من جديد.', ['awb' => $order->awb])]);
         }
-        if ($order->status !== 'pending_payment' && ! ($order->status === 'out_for_delivery' && $order->driver_id)) {
-            // المدفوع في المتجر لا يُحصَّل: فاتورة التوصيل تصدر وتُطبع للعميل مع الشحنة (حسن 23/12)، والباقي على العميل يُحصَّل بمبلغه
+        // طلب شركة الشحن (BUG-4955): لا فاتورة قبل التسليم، فالمدفوع تصدر فاتورته آليًا عند وصول الشحنة، والمستحق يُحصَّل بعده
+        if ($order->status !== 'pending_payment' && ! ($order->status === 'out_for_delivery' && $order->driver_id) && ! $order->awaitsShipment()) {
             $due = $order->dueOnDelivery();
             $add('collect', $due > 0.004 ? __('تحصيل :amount وإصدار الفاتورة', ['amount' => number_format($due, 2)])
-                : ($order->fulfilment === 'delivery' ? __('إصدار فاتورة التوصيل وطباعتها') : __('تسليم الطلب وإصدار الفاتورة')),
+                : ($order->shipping_carrier_id ? __('إصدار الفاتورة') : ($order->fulfilment === 'delivery' ? __('إصدار فاتورة التوصيل وطباعتها') : __('تسليم الطلب وإصدار الفاتورة'))),
                 'primary', ['input' => 'payment', 'paid' => $due <= 0.004]);
         }
         $add('cancel', __('إلغاء الطلب'), 'danger', ['input' => 'reason']);

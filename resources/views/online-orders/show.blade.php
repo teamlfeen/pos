@@ -17,7 +17,7 @@
         @endif
         <a href="{{ $track }}" target="_blank" class="btn btn-ghost">{{ __('صفحة التتبع') }} ↗</a>
         {{-- حسب إعداد «قائمة تجهيز طلب المتجر» في صندوق الجهاز: مباشرة على طابعة، أو معاينة يُختار فيها المقاس (TAS-3779) --}}
-        <a href="{{ route('online-orders.pick-list', $order) }}" target="_blank" class="btn btn-ghost print:hidden" data-pick-list-print>{{ __('طباعة قائمة التجهيز') }}</a>
+        <a href="{{ route('online-orders.pick-list', $order) }}" target="_blank" class="btn btn-ghost print:hidden" data-pick-list-print>{{ $order->shipping_carrier_id ? __('طباعة بيان الشحنة') : __('طباعة قائمة التجهيز') }}</a>
         <a href="{{ route('online-orders.index') }}" class="btn btn-ghost">{{ __('كل الطلبات') }}</a>
     </x-slot:actions>
 
@@ -405,7 +405,11 @@
                         {{-- ينتظر دافع LFEEN Pay (مراجعة TAS-2824): لا تحصيل في الصندوق حتى يُدفع الرابط أو يُلغى الطلب، فلا يُدفع مرتين --}}
                         <div class="border-t border-slate-200 pt-2 text-sm text-slate-500 dark:border-slate-800" data-await-pay>{{ __('ينتظر الطلب الدفع برابط LFEEN Pay. يصير جديدًا بعد الدفع، أو ألغِه من هنا.') }}</div>
                     @endif
-                    @unless ($order->status === 'pending_payment')
+                    @if ($order->awaitsShipment() && $order->status !== 'pending_payment')
+                        {{-- طلب شركة الشحن (BUG-4955): الفاتورة بعد التسليم، فالمدفوع تصدر فاتورته آليًا والمستحق يُحصَّل بعد وصول الشحنة --}}
+                        <div class="border-t border-slate-200 pt-2 text-sm text-slate-500 dark:border-slate-800" data-invoice-after-delivery>{{ $order->settledUpfront() ? __('تصدر الفاتورة آليًا عند تسليم الشحنة للعميل، ويُطبع مع الشحنة بيان الشحنة.') : __('يظهر التحصيل وإصدار الفاتورة بعد تسليم الشحنة للعميل، ويُطبع مع الشحنة بيان الشحنة.') }}</div>
+                    @endif
+                    @unless ($order->status === 'pending_payment' || $order->awaitsShipment())
                     <div @class(['border-t border-slate-200 pt-2 dark:border-slate-800', 'hidden' => $order->status === 'preorder'])>
                         <div class="mb-1 text-xs text-slate-500">{{ __('التسليم والتحصيل يصدر فاتورة بالأسعار نفسها من صندوق الفرع:') }}</div>
                         @forelse ($registers as $r)

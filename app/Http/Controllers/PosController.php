@@ -941,6 +941,7 @@ class PosController extends Controller
             'fulfilment_label' => OnlineOrder::FULFILMENTS[$o->fulfilment] ?? $o->fulfilment, 'phone' => $o->customer_phone, 'paid' => $o->settledUpfront(), 'prepaid' => (StorePayments::invoicePayment($o) ? $o->prepaid() : 0) + (float) $o->balance_used, 'items_count' => $o->items->count(),
             'lines' => $o->items->map(fn ($i) => ['name' => $i->name, 'quantity' => (float) $i->quantity, 'total' => round((float) $i->price * (float) $i->quantity - (float) $i->discount, 2)])->all(),
             'delivery_fee' => (float) $o->delivery_fee,
+            'awaits_shipment' => $o->awaitsShipment(), // طلب شركة الشحن قبل التسليم (BUG-4955): لا فاتورة ولا تحصيل بعد
             'show_url' => route('online-orders.show', $o), 'action_url' => route('online-orders.action', [$o, '__A__']),
             'hold' => in_array($o->status, OnlineOrder::HOLDING, true) ? $o->items->groupBy('product_id')->map(fn ($g) => round($g->sum(fn ($i) => (float) $i->quantity * (float) $i->unit_factor), 3))->all() : (object) [],
         ];

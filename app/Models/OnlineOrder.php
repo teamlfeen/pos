@@ -3,9 +3,11 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
+use App\Services\OnlineOrderService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /** طلب من المتجر الإلكتروني: الدفع عند الاستلام، يحجز المخزون بعد القبول، ويتحول فاتورة عند التسليم */
@@ -62,6 +64,18 @@ class OnlineOrder extends Model
                     }
                 })->filter(fn ($at) => $at && ! $at->isFuture())->max();
                 $order->delivered_at = $last ?? now();
+            }
+        });
+        // فاتورة الطلب المشحون بعد التسليم لا قبله (BUG-4955): عند وصول الشحنة تصدر فاتورة المدفوع آليًا،
+        // والمرتجعة تعيد الطلب «جاهزًا» بلا فاتورة. بعد حفظ المعاملة، فلا يُفسد خطأُ الفاتورة تحديثَ الشحنة
+        static::saved(function (OnlineOrder $order) {
+            if (! $order->shipping_carrier_id || $order->status !== 'out_for_delivery' || $order->invoice_id) {
+                return;
+            }
+            if ($order->wasChanged('delivered_at') && $order->delivered_at) {
+                DB::afterCommit(fn () => app(OnlineOrderService::class)->autoInvoice($order));
+            } elseif ($order->wasChanged('shipment_status') && $order->shipment_status === 'returned' && ! $order->delivered_at) {
+                DB::afterCommit(fn () => app(OnlineOrderService::class)->shipmentReturned($order));
             }
         });
     }
@@ -268,6 +282,12 @@ class OnlineOrder extends Model
     public function settledUpfront(): bool
     {
         return ($this->paid_online || (float) $this->balance_used > 0) && $this->dueOnDelivery() <= 0;
+    }
+
+    /** طلب شركة الشحن قبل وصول شحنته (BUG-4955): لا تصدر فاتورته ولا يُحصَّل حتى التسليم */
+    public function awaitsShipment(): bool
+    {
+        return $this->shipping_carrier_id && ! $this->delivered_at && $this->isOpen();
     }
 
     public function isOpen(): bool

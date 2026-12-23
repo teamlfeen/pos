@@ -325,7 +325,7 @@ class StoreShippingTest extends TestCase
             ->assertSee('data-pick-list-print', false)->assertSee(route('online-orders.pick-list', $order), false);
 
         $url = route('online-orders.pick-list', $order);
-        $this->get($url)->assertOk()->assertSee('قائمة التجهيز')->assertSee($order->number)->assertSee('SKU-3779')->assertSee($this->product->name)
+        $this->get($url)->assertOk()->assertSee('بيان الشحنة')->assertSee($order->number)->assertSee('SKU-3779')->assertSee($this->product->name)
             ->assertSee('<svg', false)->assertSee('data-pd-toolbar', false)->assertSee('width=58', false)->assertSee('format=a4', false)
             ->assertDontSee('50.00')->assertDontSee('ر.س')->assertDontSee('print()));', false);
         $this->get($url.'?format=a4')->assertOk()->assertSee('size: A4', false);
@@ -422,22 +422,25 @@ class StoreShippingTest extends TestCase
         $d = $show()->assertOk()->json('data');
         $this->assertSame([$order->number, 'سارة', '0551112233'], [$d['number'], $d['customer']['name'], $d['customer']['phone']]);
         $this->assertCount(1, $d['items']);
-        $this->assertSame(['ready', 'ship', 'collect', 'cancel'], array_column($d['actions'], 'key'));
+        // طلب شركة الشحن لا فاتورة له ولا تحصيل قبل التسليم (BUG-4955)
+        $this->assertSame(['ready', 'ship', 'cancel'], array_column($d['actions'], 'key'));
         $this->assertSame('awb', collect($d['actions'])->firstWhere('key', 'ship')['input']);
-        $this->assertSame([$this->register->id], array_column($d['registers'], 'id'));
-        // الباقي على العميل يُحصَّل بمبلغه، والمدفوع في المتجر لا «تحصيل» فيه: فاتورة التوصيل تصدر وتُطبع (حسن 23/12)
-        $collect = collect($d['actions'])->firstWhere('key', 'collect');
-        $this->assertSame([__('تحصيل :amount وإصدار الفاتورة', ['amount' => number_format($order->dueOnDelivery(), 2)]), false], [$collect['label'], $collect['paid']]);
-        $order->forceFill(['paid_online' => true])->saveQuietly();
-        $collect = collect($show()->json('data.actions'))->firstWhere('key', 'collect');
-        $this->assertSame(['إصدار فاتورة التوصيل وطباعتها', true], [$collect['label'], $collect['paid']]);
-        $order->forceFill(['paid_online' => false])->saveQuietly();
+        $this->assertSame([], $d['registers']);
         $this->assertNull($d['shipping']['awb']);
 
         // إجراء غير متاح لحالته يُرفض، والبوليصة اليدوية تُحفظ ويطلب الرد طباعتها على الجهاز
         $act('cancel-shipment')->assertUnprocessable();
         $r = $act('ship', ['awb' => 'SPL-NATIVE1'])->assertOk();
         $this->assertSame(['waybill', 'SPL-NATIVE1'], [$r->json('print'), $r->json('data.shipping.awb')]);
+        $this->assertNotContains('collect', array_column($r->json('data.actions'), 'key'));
+        $act('collect', ['cash_register_id' => $this->register->id, 'method' => 'cash'])->assertUnprocessable();
+
+        // بعد التسليم: الباقي على العميل يُحصَّل بمبلغه في صندوق الفرع
+        $this->actingAs($this->owner)->post(route('online-orders.action', [$order, 'track']), ['status' => 'delivered'])->assertSessionHasNoErrors();
+        $d = $show()->json('data');
+        $collect = collect($d['actions'])->firstWhere('key', 'collect');
+        $this->assertSame([__('تحصيل :amount وإصدار الفاتورة', ['amount' => number_format($order->dueOnDelivery(), 2)]), false], [$collect['label'], $collect['paid']]);
+        $this->assertSame([$this->register->id], array_column($d['registers'], 'id'));
 
         // التحصيل نقدًا في صندوق الفرع يصدر الفاتورة ويطلب طباعتها
         $r = $act('collect', ['cash_register_id' => $this->register->id, 'method' => 'cash'])->assertOk();
@@ -598,5 +601,115 @@ class StoreShippingTest extends TestCase
         $this->store->update(['addons' => []]);
         $this->get(route('store.checkout', $this->store->slug))->assertDontSee('كود الخصم');
         $this->assertNull($this->postJson(route('store.quote', $this->store->slug), ['promo_code' => 'WIN10', 'items' => [['product_id' => $this->product->id, 'quantity' => 1]]])->json('code'));
+    }
+
+    /** دفعة مكتملة في المتجر للطلب (وضع التجربة) */
+    private function payInStore(OnlineOrder $order): OnlineOrder
+    {
+        $p = \App\Models\OnlinePayment::forceCreate(['establishment_id' => $order->establishment_id, 'purpose' => 'store', 'cycle' => 'once', 'amount' => $order->total,
+            'method' => 'card', 'merchant_reference' => 'T'.$order->id.'-'.uniqid(), 'status' => 'paid', 'mode' => 'test', 'provider' => 'hyperpay', 'paid_at' => now()]);
+        $order->forceFill(['paid_online' => true, 'online_payment_id' => $p->id])->saveQuietly();
+
+        return $order->fresh();
+    }
+
+    public function test_paid_shipped_order_has_no_invoice_before_delivery_and_is_invoiced_automatically_on_delivery(): void
+    {
+        // BUG-4955: الفاتورة بعد التسليم لا قبله، والمدفوع تصدر فاتورته آليًا عند وصول الشحنة
+        $this->enableShipping();
+        $order = $this->payInStore($this->acceptedOrder($this->carrier('spl')));
+        $this->assertTrue($order->settledUpfront());
+        $actions = fn () => array_column($this->actingAs($this->owner, 'sanctum')->getJson("/api/v1/pos/store-orders/{$order->public_id}")->json('data.actions'), 'key');
+
+        $this->assertNotContains('collect', $actions());
+        $this->actingAs($this->owner)->get(route('online-orders.show', $order))->assertOk()->assertDontSee(__('تحصيل في :name', ['name' => $this->register->name]))
+            ->assertSee('data-invoice-after-delivery', false)->assertSee('تصدر الفاتورة آليًا عند تسليم الشحنة للعميل')->assertSee('طباعة بيان الشحنة');
+        $this->assertTrue(\App\Http\Controllers\PosController::onlinePayload($order)['awaits_shipment']);
+        $this->postJson(route('online-orders.invoice', $order), ['cash_register_id' => $this->register->id, 'payments' => [['method' => 'cash', 'amount' => (float) $order->total]]])->assertUnprocessable();
+
+        $this->post(route('online-orders.action', [$order, 'ship']), ['awb' => 'SPL-4955'])->assertSessionHasNoErrors();
+        $this->assertNotContains('collect', $actions());
+        $this->assertNull($order->fresh()->invoice_id);
+        $this->postJson(route('online-orders.invoice', $order), ['cash_register_id' => $this->register->id, 'payments' => [['method' => 'cash', 'amount' => (float) $order->total]]])->assertUnprocessable()
+            ->assertJsonValidationErrors(['order' => 'تصدر فاتورة الطلب المشحون بعد تسليم الشحنة للعميل.']);
+
+        // التسليم (هنا يدويًا، ويسري على التتبع الآلي وإشعار الشركة لأنه عند حفظ الحالة)
+        $this->post(route('online-orders.action', [$order, 'track']), ['status' => 'picked_up'])->assertSessionHasNoErrors();
+        $this->assertNull($order->fresh()->invoice_id);
+        $this->post(route('online-orders.action', [$order, 'track']), ['status' => 'delivered'])->assertSessionHasNoErrors();
+        $order->refresh();
+        $this->assertSame('completed', $order->status);
+        $this->assertNotNull($order->delivered_at);
+        $this->assertNotNull($order->invoice_id);
+        $this->assertEqualsWithDelta((float) $order->total, (float) $order->invoice->total, 0.01);
+        $this->assertSame([], $actions());
+    }
+
+    public function test_cash_on_delivery_shipment_is_collected_only_after_delivery(): void
+    {
+        $this->enableShipping();
+        $order = $this->acceptedOrder($this->carrier('spl'));
+        $this->post(route('online-orders.action', [$order, 'ship']), ['awb' => 'SPL-COD'])->assertSessionHasNoErrors();
+        $this->get(route('online-orders.show', $order))->assertOk()->assertSee('يظهر التحصيل وإصدار الفاتورة بعد تسليم الشحنة للعميل')
+            ->assertDontSee(__('تحصيل في :name', ['name' => $this->register->name]));
+        $this->postJson(route('online-orders.invoice', $order), ['cash_register_id' => $this->register->id, 'payments' => [['method' => 'cash', 'amount' => (float) $order->total]]])->assertUnprocessable();
+
+        // الوصول لا يصدر فاتورة لطلب لم يُدفع: يبقى «تم التوصيل» ويظهر التحصيل
+        $this->post(route('online-orders.action', [$order, 'track']), ['status' => 'delivered'])->assertSessionHasNoErrors();
+        $order->refresh();
+        $this->assertSame(['out_for_delivery', 'delivered', null], [$order->status, $order->stage(), $order->invoice_id]);
+        $this->assertFalse(\App\Http\Controllers\PosController::onlinePayload($order)['awaits_shipment']);
+        $this->get(route('online-orders.show', $order))->assertOk()->assertSee(__('تحصيل في :name', ['name' => $this->register->name]))->assertDontSee('data-invoice-after-delivery', false);
+        $this->postJson(route('online-orders.invoice', $order), ['cash_register_id' => $this->register->id, 'payments' => [['method' => 'cash', 'amount' => (float) $order->total]]])->assertCreated();
+        $this->assertSame('completed', $order->fresh()->status);
+    }
+
+    public function test_returned_shipment_issues_no_invoice_and_the_order_is_ready_to_ship_again(): void
+    {
+        $this->enableShipping();
+        $order = $this->payInStore($this->acceptedOrder($this->carrier('spl')));
+        $this->post(route('online-orders.action', [$order, 'ship']), ['awb' => 'SPL-RET'])->assertSessionHasNoErrors();
+        $this->post(route('online-orders.action', [$order, 'track']), ['status' => 'failed'])->assertSessionHasNoErrors();
+        $this->post(route('online-orders.action', [$order, 'track']), ['status' => 'returned'])->assertSessionHasNoErrors();
+        $order->refresh();
+        $this->assertSame(['ready', null, null, null], [$order->status, $order->awb, $order->shipment_status, $order->invoice_id]);
+        $this->assertSame('أُعيدت الشحنة SPL-RET إلى المتجر', collect($order->shipment_events)->last()['text']);
+        $this->assertContains('ship', array_column($this->actingAs($this->owner, 'sanctum')->getJson("/api/v1/pos/store-orders/{$order->public_id}")->json('data.actions'), 'key'));
+    }
+
+    public function test_paid_shipment_delivered_without_an_open_shift_is_invoiced_by_the_hourly_job(): void
+    {
+        $this->enableShipping();
+        $order = $this->payInStore($this->acceptedOrder($this->carrier('spl')));
+        $this->post(route('online-orders.action', [$order, 'ship']), ['awb' => 'SPL-NOSHIFT'])->assertSessionHasNoErrors();
+        $active = CashRegister::where('branch_id', $order->branch_id)->where('is_active', true)->pluck('id');
+        CashRegister::whereIn('id', $active)->update(['is_active' => false]);
+        $this->post(route('online-orders.action', [$order, 'track']), ['status' => 'delivered'])->assertSessionHasNoErrors();
+        $order->refresh();
+        $this->assertSame(['out_for_delivery', null], [$order->status, $order->invoice_id]);
+        $this->assertStringStartsWith('لم تصدر الفاتورة آليًا', collect($order->shipment_events)->last()['text']);
+
+        CashRegister::whereIn('id', $active)->update(['is_active' => true]);
+        $this->artisan('shipping:track')->assertSuccessful();
+        $this->assertSame('completed', $order->fresh()->status);
+        $this->assertNotNull($order->fresh()->invoice_id);
+    }
+
+    public function test_pickup_order_keeps_invoice_on_handover_and_its_sheet_is_a_pick_list(): void
+    {
+        // الاستلام من الفرع كما هو: التحصيل متاح، والورقة «قائمة التجهيز»
+        $this->postJson(route('store.order', $this->store->slug), ['name' => 'سارة', 'phone' => '0551112233', 'fulfilment' => 'pickup', 'consent' => 1,
+            'items' => [['product_id' => $this->product->id, 'quantity' => 1]]])->assertCreated();
+        $pickup = OnlineOrder::latest('id')->first();
+        $this->assertFalse($pickup->awaitsShipment());
+        $this->assertContains('collect', array_column($this->actingAs($this->owner, 'sanctum')->getJson("/api/v1/pos/store-orders/{$pickup->public_id}")->json('data.actions'), 'key'));
+        $this->actingAs($this->owner)->get(route('online-orders.pick-list', $pickup))->assertOk()->assertSee('قائمة التجهيز')->assertDontSee('data-shipment-slip', false);
+
+        // طلب الشحن: «بيان الشحنة» بالعنوان والبوليصة، وليس فاتورة ضريبية
+        $this->enableShipping();
+        $order = $this->acceptedOrder($this->carrier('spl'));
+        $this->post(route('online-orders.action', [$order, 'ship']), ['awb' => 'SPL-SLIP'])->assertSessionHasNoErrors();
+        $this->get(route('online-orders.pick-list', $order))->assertOk()->assertSee('data-shipment-slip', false)->assertSee('بيان الشحنة')
+            ->assertSee('SPL-SLIP')->assertSee('حي الروضة')->assertSee('هذا البيان ليس فاتورة ضريبية');
     }
 }

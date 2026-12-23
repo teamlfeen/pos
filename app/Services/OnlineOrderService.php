@@ -370,9 +370,49 @@ class OnlineOrderService
         return $this->move($order, ['out_for_delivery'], 'ready', $user, fn (OnlineOrder $o) => $o->out_at = null);
     }
 
-    private function clearShipment(OnlineOrder $order, string $note): void
+    /**
+     * وصلت الشحنة (BUG-4955): الطلب المدفوع في المتجر تصدر فاتورته الآن من صندوق الفرع ويُغلق، والمستحق عند الاستلام
+     * يبقى «تم التوصيل» حتى يُحصَّل. ولو لم تُفتح وردية يُكتب السبب في سجل الشحنة ويُعاد المحاولة مع التتبع الدوري.
+     */
+    public function autoInvoice(OnlineOrder $order): ?Invoice
     {
-        if (Carriers::billed($order->carrier)) {
+        $order = $order->fresh(['store', 'branch']);
+        if (! $order || $order->status !== 'out_for_delivery' || $order->invoice_id || ! $order->delivered_at || ! $order->settledUpfront()) {
+            return null;
+        }
+        try {
+            $register = $this->deliveryRegister($order);
+            $by = User::find($order->processed_by) ?? User::where('establishment_id', $order->establishment_id)->where('role', 'owner')->orderBy('id')->firstOrFail();
+
+            return $this->invoice($order, $register, [], $by);
+        } catch (\Throwable $e) {
+            // لا يُفسد خطأُ الفاتورة تحديثَ الشحنة (إشعار الشركة أو التتبع): يُسجَّل السبب ويُعاد مع التتبع الدوري
+            if (! $e instanceof ValidationException) {
+                report($e);
+            }
+            $note = __('لم تصدر الفاتورة آليًا: :reason', ['reason' => $e instanceof ValidationException ? collect($e->errors())->flatten()->first() : __('خطأ غير متوقع')]);
+            if ((collect($order->shipment_events ?? [])->last()['text'] ?? null) !== $note) {
+                $order->forceFill(['shipment_events' => [...($order->shipment_events ?? []), ['at' => now()->toIso8601String(), 'text' => $note]]])->saveQuietly();
+            }
+
+            return null;
+        }
+    }
+
+    /** أُعيدت الشحنة إلى المتجر (BUG-4955): لا فاتورة، ويعود الطلب «جاهزًا» لشحنه من جديد. أجرة الشحنة المرتجعة لا تُسترد */
+    public function shipmentReturned(OnlineOrder $order): void
+    {
+        $order = $order->fresh('carrier');
+        if (! $order || $order->status !== 'out_for_delivery' || $order->invoice_id || $order->delivered_at || $order->shipment_status !== 'returned') {
+            return;
+        }
+        $this->clearShipment($order, __('أُعيدت الشحنة :awb إلى المتجر', ['awb' => $order->awb]), false);
+        $this->move($order, ['out_for_delivery'], 'ready', null, fn (OnlineOrder $o) => $o->out_at = null);
+    }
+
+    private function clearShipment(OnlineOrder $order, string $note, bool $refund = true): void
+    {
+        if ($refund && Carriers::billed($order->carrier)) {
             PlatformTorod::refund($order);
         }
         if ($order->label_path && ! str_starts_with($order->label_path, 'https://')) {
@@ -745,6 +785,9 @@ class OnlineOrderService
             $locked = OnlineOrder::with('items', 'store', 'branch.establishment')->whereKey($order->id)->lockForUpdate()->first();
             if (! in_array($locked->status, ['new', ...OnlineOrder::HOLDING], true) || $locked->invoice_id) {
                 throw ValidationException::withMessages(['order' => __('الطلب :status — لا يمكن إصدار فاتورته.', ['status' => __(OnlineOrder::STATUSES[$locked->status])])]);
+            }
+            if ($locked->awaitsShipment()) {
+                throw ValidationException::withMessages(['order' => __('تصدر فاتورة الطلب المشحون بعد تسليم الشحنة للعميل.')]);
             }
             // أرقام الهيكل المحجوزة بعربون (TAS-2931) هي المباعة ما لم يختر الكاشير غيرها
             $overrides['serials'] = ($overrides['serials'] ?? []) + Vehicles::reservedSerials($locked);

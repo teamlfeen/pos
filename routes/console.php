@@ -171,6 +171,9 @@ Artisan::command('shipping:track', function (App\Services\OnlineOrderService $or
                 $this->warn($o->number.': '.collect($e->errors())->flatten()->first());
             }
         });
+    // فاتورة الطلب المدفوع الذي وصلت شحنته ولم تصدر فاتورته آليًا لعدم وجود وردية مفتوحة وقتها (BUG-4955)
+    App\Models\OnlineOrder::query()->whereNotNull('shipping_carrier_id')->where('status', 'out_for_delivery')->whereNotNull('delivered_at')->whereNull('invoice_id')
+        ->limit(200)->get()->each(fn ($o) => $orders->autoInvoice($o));
 })->purpose('تحديث حالة الشحنات من شركات الشحن');
 Schedule::command('shipping:track')->hourly()->withoutOverlapping();
 
