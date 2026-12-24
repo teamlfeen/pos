@@ -68,6 +68,7 @@ class Permissions
             'online-orders' => ['طلبات المتجر الإلكتروني', ['online-orders'], ['sell', 'manage-cash'], [
                 'deliver' => 'توصيل الطلبات (مندوب: التسليم والتحصيل)',
             ]],
+            'menu-orders' => ['طلبات المنيو', ['menu-orders'], ['sell']],
             'invoice-requests' => ['طلبات الفواتير', ['invoice-requests'], ['request-invoice', 'sell']],
             'transfer-requests' => ['طلبات التحويل', ['transfer-requests'], ['stock', 'request-purchase']],
             'purchase-requests' => ['طلبات الشراء الداخلية', ['purchase-requests'], ['request-purchase', 'purchase'], [], ['approve' => 'purchase']],

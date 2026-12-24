@@ -41,8 +41,8 @@
                 <div><label class="label" for="mo-phone">{{ __('الجوال') }}</label><input id="mo-phone" name="phone" maxlength="30" dir="ltr" inputmode="tel" placeholder="05xxxxxxxx" class="input" value="{{ old('phone') }}"></div>
             </div>
             <div class="grid auto-cols-fr grid-flow-col gap-1 rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800" role="radiogroup" aria-label="{{ __('طريقة الاستلام') }}">
-                <label class="pk-seg" data-mo-ful="pickup"><input type="radio" name="fulfilment" value="pickup" class="sr-only" @checked(old('fulfilment', 'pickup') === 'pickup')><span>{{ __('استلام من الفرع') }}</span></label>
-                <label class="pk-seg" data-mo-ful="delivery"><input type="radio" name="fulfilment" value="delivery" class="sr-only" @checked(old('fulfilment') === 'delivery')><span>{{ __('توصيل') }}</span></label>
+                <label class="pk-seg" data-mo-ful="pickup"><input type="radio" name="fulfilment" value="pickup" class="sr-only" required @checked(old('fulfilment', 'pickup') === 'pickup')><span>{{ __('استلام من الفرع') }}</span></label>
+                <label class="pk-seg" data-mo-ful="delivery"><input type="radio" name="fulfilment" value="delivery" class="sr-only" required @checked(old('fulfilment') === 'delivery')><span>{{ __('توصيل') }}</span></label>
             </div>
             <div class="grid gap-3 sm:grid-cols-2" data-mo-delivery hidden>
                 <div class="sm:col-span-2"><label class="label" for="mo-address">{{ __('عنوان التوصيل') }}</label><input id="mo-address" name="address" maxlength="500" class="input" value="{{ old('address') }}"></div>
@@ -52,9 +52,9 @@
 
             <div class="fd-sec">{{ __('الدفع') }}</div>
             <div class="grid auto-cols-fr grid-flow-col gap-1 rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800" role="radiogroup" aria-label="{{ __('الدفع') }}">
-                <label class="pk-seg"><input type="radio" name="payment" value="later" class="sr-only" @checked(old('payment', 'later') === 'later')><span>{{ __('عند التسليم') }}</span></label>
-                <label class="pk-seg"><input type="radio" name="payment" value="now" class="sr-only" @checked(old('payment') === 'now')><span>{{ __('الآن') }}</span></label>
-                <label class="pk-seg" data-mo-link><input type="radio" name="payment" value="link" class="sr-only" @checked(old('payment') === 'link')><span>{{ __('رابط دفع') }}</span></label>
+                <label class="pk-seg"><input type="radio" name="payment" value="later" class="sr-only" required @checked(old('payment', 'later') === 'later')><span>{{ __('عند التسليم') }}</span></label>
+                <label class="pk-seg"><input type="radio" name="payment" value="now" class="sr-only" required @checked(old('payment') === 'now')><span>{{ __('الآن') }}</span></label>
+                <label class="pk-seg" data-mo-link><input type="radio" name="payment" value="link" class="sr-only" required @checked(old('payment') === 'link')><span>{{ __('رابط دفع') }}</span></label>
             </div>
             <div class="space-y-2" data-mo-now hidden>
                 <div id="mo-pays" class="space-y-2"></div>
