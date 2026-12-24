@@ -17,6 +17,13 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(\App\Accounting\Ledger::class);
+        // اسم قسم التجهيز حسب النشاط في النصوص المترجمة (TAS-3925)
+        $this->app->extend('translator', function ($t, $app) {
+            $p = new \App\Support\PrepTranslator($app['translation.loader'], $t->getLocale());
+            $p->setFallback($t->getFallback());
+
+            return $p;
+        });
         $this->app->scoped(\App\PublicApi\Webhooks::class);
         // throttle:N,M بعدّاد لكل مسار (BUG-3999). ربط بالحاوية لا alias، فيبقى withoutMiddleware(ThrottleRequests::class) في الاختبارات يعطّله
         $this->app->bind(\Illuminate\Routing\Middleware\ThrottleRequests::class, \App\Http\Middleware\ThrottlePerRoute::class);
@@ -26,6 +33,7 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        \App\Support\PrepStation::set(null); // لا يبقى سياق قسم التجهيز من طلب سابق في العملية نفسها
         // الروابط المولَّدة على نطاق منصة (لوحة المنصة، المتجر…) لصفحة لا يخدمها تُبنى بنطاق غرضها (BUG-3857)
         \Illuminate\Support\Facades\URL::formatHostUsing(\App\Http\Middleware\PlatformHosts::linkRoot(...));
         // ترقيم الصفحات بأزرار مستديرة بالأبيض والأسود في اللوحة ولوحة المنصة (طلب حسن 21/12)، والمتجر يبقى على ترقيمه بألوان قالبه

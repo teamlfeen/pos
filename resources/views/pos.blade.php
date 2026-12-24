@@ -315,7 +315,7 @@
                     <button type="button" @class(['btn btn-ghost', '!py-1.5' => $restaurant]) onclick="POS.park()" title="F6 · Alt+H">{{ __('تعليق') }} <kbd class="kbd">F6</kbd></button>
                     <button type="button" @class(['btn btn-ghost', '!py-1.5' => $restaurant]) onclick="POS.parked()" title="F7 · Alt+L">{{ __('المعلقة') }} <span class="badge !px-1.5 tabular-nums" data-park-count>0</span></button>
                     @if ($restaurant)
-                    <button type="button" id="rSend" class="btn btn-ghost !col-span-3 border-2 !border-current py-3 text-base font-bold" onclick="POS.rSend()" title="Alt+K"><span id="rSendTxt">{{ __('إرسال للمطبخ') }}</span> <kbd class="kbd max-xl:hidden">Alt+K</kbd></button>
+                    <button type="button" id="rSend" @class(['btn btn-ghost !col-span-3 border-2 !border-current py-3 font-bold whitespace-nowrap', mb_strlen(__('إرسال للمطبخ')) > 14 ? '!px-2 text-sm' : 'text-base']) onclick="POS.rSend()" title="Alt+K"><span id="rSendTxt">{{ __('إرسال للمطبخ') }}</span> <kbd class="kbd max-xl:hidden">Alt+K</kbd></button>
                     @endif
                     <button type="button" id="payBtn" @class(['btn btn-primary', 'col-span-3' => ! $restaurant, '!col-span-3' => $restaurant, 'py-3 text-base']) onclick="POS.quickPay()" @disabled(! $register->openSession)>{{ __('الدفع') }} <kbd class="kbd !border-current/40 !bg-transparent !text-current">F4</kbd></button>
                 </div>

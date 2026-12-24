@@ -287,6 +287,8 @@ class RestaurantController extends Controller
         abort_unless($request->user()->canAccessBranch($ticket->branch_id), 404);
         $ticket->load('order.diningTable', 'order.party', 'user:id,public_id,name', 'order.branch', 'station:id,public_id,name');
 
+        \App\Support\PrepStation::useBranch(\App\Models\Branch::with('activity')->find($ticket->branch_id)); // «تذكرة المطبخ» باسم قسم الفرع (TAS-3925)
+
         return view('restaurant.ticket', ['ticket' => $ticket, 'order' => $ticket->order, 'width' => in_array($request->integer('width'), [58, 80], true) ? $request->integer('width') : 80]);
     }
 

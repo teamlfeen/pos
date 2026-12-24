@@ -21,10 +21,13 @@ class KitchenController extends Controller
         $branches = $this->branches($request);
 
         $stations = KitchenStation::query()->where(['establishment_id' => $request->user()->establishment_id, 'is_active' => true])->orderBy('sort')->orderBy('id')->get(['id', 'public_id', 'name']);
+        $branchId = $this->branchId($request, $branches);
+        // اسم الشاشة وكلماتها من نشاط الفرع: مطبخ، أو ركن تحضير، أو معمل، أو قسم تجهيز (TAS-3925)
+        \App\Support\PrepStation::useBranch($branches->firstWhere('id', $branchId));
 
         return view('restaurant.kitchen', [
             'branches' => $branches,
-            'branchId' => $branchId = $this->branchId($request, $branches),
+            'branchId' => $branchId,
             // طريقة وصول الطلب للمطبخ (TAS-2969): «مباشر للطابعة» يشغّل الطباعة التلقائية افتراضيًا على جهاز القسم
             'flow' => ($b = $branches->firstWhere('id', $branchId)) ? \App\Services\RestaurantOrders::flow($b) : 'screen',
             'stations' => $stations,
@@ -87,7 +90,7 @@ class KitchenController extends Controller
     {
         abort_unless($request->user()->can('kitchen'), 403);
 
-        return Branch::with('activity:id,mode')->where('establishment_id', $request->user()->establishment_id)
+        return Branch::with('activity:id,mode,kind')->where('establishment_id', $request->user()->establishment_id)
             ->whereIn('id', $request->user()->branchIds())->orderBy('name')->get(['id', 'public_id', 'name', 'activity_id', 'establishment_id', 'kitchen_flow']);
     }
 

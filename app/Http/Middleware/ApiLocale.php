@@ -18,6 +18,8 @@ class ApiLocale
         if ($request->is('api/v1/*')) {
             $locale = $request->header('X-Locale', $request->query('lang')) ?: $request->user('sanctum')?->ui_prefs['locale'] ?? null;
             app()->setLocale(in_array($locale, Locales::BASE, true) ? $locale : 'ar');
+            // رسائل «المطبخ» في التطبيق باسم قسم التجهيز للمنشأة (TAS-3925)
+            \App\Support\PrepStation::useEstablishment($request->user('sanctum')?->establishment);
         }
         $response = $next($request);
         $response->headers->set('Content-Language', app()->getLocale());

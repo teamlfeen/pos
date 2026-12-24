@@ -246,6 +246,7 @@ class TableMenuController extends Controller
     public function render(Branch $branch, ?DiningTable $table, ?array $layout = null, ?array $design = null): View
     {
         $est = $branch->establishment;
+        \App\Support\PrepStation::useBranch($branch); // «وصل طلبك إلى المطبخ» باسم قسم الفرع (TAS-3925)
         $preview = $layout !== null || $design !== null;
         $design = MenuDesign::clean($design ?? MenuDesign::for($branch));
         $menu = $this->requests->menu($branch, $layout);

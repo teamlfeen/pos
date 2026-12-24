@@ -50,6 +50,8 @@ class CatalogController extends Controller
             'cat_layout' => $r->cat_layout === 'top' ? 'top' : 'side',
             // تلميح ملاحظة المطبخ واقتراحاتها حسب نشاط الفرع كما في الويب (TAS-3700): للمقهى «سكر خفيف، ثلج قليل» لا «بدون بصل»
             'note_hint' => RestaurantOrders::on($r) ? Arr::only(NoteHints::forBranch($r->branch), ['kitchen', 'chips']) : null,
+            // اسم قسم التجهيز من نشاط الفرع (TAS-3925): المطبخ، أو ركن التحضير، أو المعمل، أو قسم التجهيز
+            'prep_name' => RestaurantOrders::on($r) ? \App\Support\PrepStation::name($r->branch->activity?->kind) : null,
             // شريط «الأكثر استخدامًا» كما في الويب (TAS-3111، TAS-3700): المثبتة بترتيب التاجر ثم الأكثر مبيعًا في فرع الصندوق
             // أزرار الخصم الظاهرة في نقطة البيع من سياسات البيع (TAS-3702): خصم السطر وخصم الفاتورة وكود الخصم
             'discounts' => SalesPolicy::for($r->branch->establishment)['discounts'],

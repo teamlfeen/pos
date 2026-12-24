@@ -20,6 +20,9 @@ class SetLocale
             Cookie::queue('locale', app()->getLocale(), 60 * 24 * 365);
         }
 
+        // اسم قسم التجهيز في النصوص من نشاط المنشأة (TAS-3925)، والشاشات المرتبطة بفرع تضبطه بفرعها
+        \App\Support\PrepStation::useEstablishment($request->user()?->establishment);
+
         return $next($request);
     }
 }

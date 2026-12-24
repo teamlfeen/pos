@@ -227,6 +227,9 @@ class PosController extends Controller
         $partyTiers = $tiers ? collect(Loyalty::yearSpend($user->establishment_id))->map(fn ($spend) => Loyalty::tierOf($tiers, $spend))->filter()->all() : [];
 
         $libraryNames = $register && $user->can('stock') && app(ProductLibrary::class)->enabledIds($user->establishment) !== [];
+        if ($register) {
+            \App\Support\PrepStation::useBranch($register->branch); // «إرسال للمطبخ» باسم قسم فرع الصندوق (TAS-3925)
+        }
 
         return view('pos', [
             // مكتبة المنتجات المفعّلة (TAS-2978): نتائجها تظهر بعد أصناف المتجر
