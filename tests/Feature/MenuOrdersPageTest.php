@@ -138,4 +138,16 @@ class MenuOrdersPageTest extends TestCase
         $this->channels(['shop', 'store']);
         $this->get(route('dashboard'))->assertDontSee(route('menu-orders.index'), false)->assertSee(route('online-orders.index'), false);
     }
+
+    public function test_the_dashboard_leads_to_menu_orders_and_delivery_app_orders_need_a_connected_app(): void
+    {
+        TableRequest::create(['establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'kind' => 'order', 'service' => 'pickup',
+            'items' => [['product_id' => $this->burger->id, 'name' => $this->burger->name, 'quantity' => 1, 'price' => 30]], 'total' => 30, 'contact' => ['name' => 'فهد', 'phone' => '0559998877']]);
+        $page = $this->actingAs($this->owner)->get(route('dashboard'))->assertOk()
+            ->assertSee('طلبات منيو بانتظار القبول')->assertSee(route('menu-orders.index', ['tab' => 'pending']), false)->assertSee(route('menu-orders.index'), false);
+        // طلبات تطبيقات التوصيل لا تظهر في القائمة قبل ربط تطبيق (طلب حسن 25/12)
+        $page->assertDontSee(route('restaurant.delivery.index'), false);
+        \App\Models\DeliveryChannel::forceCreate(['establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'platform' => 'hungerstation', 'connector' => 'direct', 'webhook_token' => str_repeat('t', 40), 'is_active' => true]);
+        $this->get(route('dashboard'))->assertOk()->assertSee(route('restaurant.delivery.index'), false);
+    }
 }

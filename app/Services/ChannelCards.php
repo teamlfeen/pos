@@ -12,6 +12,7 @@ use App\Models\OnlineOrder;
 use App\Models\RegisterSession;
 use App\Models\RestaurantOrder;
 use App\Models\StorePayout;
+use App\Models\TableRequest;
 use App\Models\User;
 use App\Support\BusinessDay;
 use Illuminate\Support\Collection;
@@ -88,8 +89,12 @@ class ChannelCards
         $tickets = KitchenTicket::query()->where('establishment_id', $user->establishment_id)->whereIn('branch_id', $branchIds)
             ->whereIn('status', ['new', 'preparing'])->count();
         $tables = DiningTable::query()->where('establishment_id', $user->establishment_id)->whereIn('branch_id', $branchIds)->where('is_active', true)->count();
+        // الطلبات تُفتح من صفحة طلبات المنيو (TAS-3924)، وطلبات المنيو التي تنتظر القبول بطاقة مستقلة
+        $desk = $user->can('sell') && \Illuminate\Support\Facades\Route::has('menu-orders.index');
+        $pending = TableRequest::query()->whereIn('branch_id', $branchIds)->where(['kind' => 'order', 'status' => 'pending'])->count();
         $cards = [
-            ['label' => __('طلبات مفتوحة'), 'value' => $orders, 'hint' => __('من المنيو والطاولات والسفري')],
+            ...($pending ? [['label' => __('طلبات منيو بانتظار القبول'), 'value' => $pending, 'tone' => 'warn', 'href' => $desk ? route('menu-orders.index', ['tab' => 'pending']) : null]] : []),
+            ['label' => __('طلبات مفتوحة'), 'value' => $orders, 'hint' => __('من المنيو والطاولات والسفري'), 'href' => $desk ? route('menu-orders.index') : null],
             ['label' => __('بانتظار التجهيز'), 'value' => $tickets, 'tone' => $tickets ? 'warn' : null, 'href' => $user->can('kitchen') ? route('kitchen.index') : null],
         ];
         if ($tables) {
