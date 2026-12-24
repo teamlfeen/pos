@@ -8,6 +8,7 @@ use App\Models\PlatformAdmin;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Platform\PosControls;
+use App\Services\BranchChannels;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
@@ -26,10 +27,13 @@ class StoreTypeRecordTest extends TestCase
         $this->withoutMiddleware(ThrottleRequests::class);
     }
 
-    private function store(array $addons, ?array $services = null): Establishment
+    /** منشأة التجربة بإضافاتها وخدماتها وقنوات فروعها (TAS-3920)، والافتراضي متجر إلكتروني وحده بلا محل */
+    private function store(array $addons, ?array $services = null, array $channels = ['store']): Establishment
     {
         $est = User::where('email', 'trial@lfeen.test')->first()->establishment()->first();
         $est->forceFill(['addons' => $addons])->save();
+        DB::table('branches')->where('establishment_id', $est->id)->update(['channels' => json_encode($channels), 'site_type' => in_array('shop', $channels, true) ? 'store' : 'cloud']);
+        BranchChannels::forget();
         Subscription::query()->where('establishment_id', $est->id)->update(['services' => $services === null ? null : json_encode($services)]);
         $this->assertFalse(DB::table('invoices')->where('establishment_id', $est->id)->exists());
 
@@ -55,11 +59,11 @@ class StoreTypeRecordTest extends TestCase
             ->assertSee('data-sub-services', false);
     }
 
-    public function test_store_with_a_register_addon_keeps_the_register_before_its_first_sale(): void
+    public function test_the_register_follows_the_shop_channel_not_the_addons(): void
     {
-        // المنشأة القديمة تصير إضافاتها قائمة كاملة حين توقف إحداها، وفيها المتجر الإلكتروني
-        $est = $this->store(['online_store', 'promotions', 'loyalty']);
-        $this->assertSame(['pos', 'online'], PosControls::scopes($est));
+        // TAS-3920: إضافة تعمل في نقطة البيع (الولاء) لا تجعل المتجر الإلكتروني وحده نقطة بيع، والفرع «المحل» يجعله
+        $this->assertSame(['online'], PosControls::scopes($this->store(['online_store', 'promotions', 'loyalty'])));
+        $this->assertSame(['pos', 'online'], PosControls::scopes($this->store(['online_store', 'promotions', 'loyalty'], null, ['shop', 'store'])));
 
         // والرقمي الذي يفعّل العروض والرسائل يبقى بلا نقطة بيع
         $this->assertSame(['online'], PosControls::scopes($this->store(['online_store', 'promotions', 'messages'])));
@@ -111,7 +115,8 @@ class StoreTypeRecordTest extends TestCase
             ->assertDontSee('href="'.route('pos').'"', false)->assertDontSee('href="'.route('desktop-app').'"', false)
             ->assertDontSee('أداء الكاشير')->assertDontSee('الورديات المفتوحة')->assertDontSee('طلبات فواتير بانتظار الصندوق')
             ->assertDontSee('href="'.route('sessions.index').'"', false)->assertDontSee('href="'.route('invoice-requests.index').'"', false)
-            ->assertSee('href="'.route('cash.index').'"', false);
+            // حركة الصندوق تتبع المحل (TAS-3920)، والسندات تبقى
+            ->assertDontSee('href="'.route('cash.index').'"', false)->assertSee('href="'.route('vouchers.index').'"', false);
         $this->actingAs($owner)->get(route('settings.home'))->assertOk()
             ->assertDontSee('href="'.route('registers').'"', false)->assertDontSee('href="'.route('customer-screen.edit').'"', false)
             ->assertDontSee('href="'.route('menu-settings.index').'"', false);

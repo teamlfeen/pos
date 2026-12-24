@@ -11,6 +11,7 @@ use App\Models\PlatformControlChange;
 use App\Models\Product;
 use App\Models\User;
 use App\Platform\PosControls;
+use App\Services\BranchChannels;
 use App\Services\Rentals;
 use App\Support\SalesPolicy;
 use Database\Seeders\DatabaseSeeder;
@@ -175,10 +176,13 @@ class PosControlsTest extends TestCase
     }
 
     /** منشأة بلا فواتير (بقالة التجربة) بإضافات محددة */
-    private function storeWith(array $addons): Establishment
+    /** منشأة التجربة بإضافاتها وقنوات فروعها (TAS-3920: نقطة البيع من قناة «المحل»)، والافتراضي متجر إلكتروني وحده */
+    private function storeWith(array $addons, array $channels = ['store']): Establishment
     {
         $est = User::where('email', 'trial@lfeen.test')->first()->establishment()->first();
         $est->forceFill(['addons' => $addons])->save();
+        DB::table('branches')->where('establishment_id', $est->id)->update(['channels' => json_encode($channels), 'site_type' => in_array('shop', $channels, true) ? 'store' : 'cloud']);
+        BranchChannels::forget();
         $this->assertFalse(DB::table('invoices')->where('establishment_id', $est->id)->exists());
 
         return $est->refresh();
@@ -209,7 +213,7 @@ class PosControlsTest extends TestCase
 
     public function test_controls_follow_the_channels_the_store_sells_on(): void
     {
-        $est = $this->storeWith([]);
+        $est = $this->storeWith([], ['shop', 'menu']);
         $this->assertSame(['pos'], PosControls::scopes($est));
         $this->settingsPage($est)->assertSee('ضوابط نقطة البيع')->assertDontSee('name="c[contract_payment]"', false)->assertDontSee('name="c[online_reserve]"', false);
 
@@ -217,10 +221,10 @@ class PosControlsTest extends TestCase
         $this->assertSame(['rental', 'online'], PosControls::scopes($est));
         $this->assertSame('ضوابط التأجير والمتجر الإلكتروني', PosControls::title(PosControls::applicable($est)));
 
-        // المنشأة القديمة (الإضافات null) كما كانت، والمطعم يبيع من الصندوق دائمًا
+        // المنشأة القديمة (الإضافات null، وفروعها محلات) كما كانت، والمطعم بلا محل لا يبيع من الصندوق: المنيو وحده ليس محلًا (TAS-3920)
         $this->assertSame(['pos', 'rental', 'online'], PosControls::scopes($this->est()));
         Activity::query()->where('establishment_id', $est->id)->update(['mode' => 'restaurant']);
-        $this->assertSame(['pos', 'rental', 'online'], PosControls::scopes($est));
+        $this->assertSame(['rental', 'online'], PosControls::scopes($est));
     }
 
     public function test_an_online_store_that_sells_from_the_register_gets_the_pos_controls(): void
@@ -238,9 +242,9 @@ class PosControlsTest extends TestCase
 
     public function test_a_lock_outside_the_store_channels_stays_visible_until_it_is_released(): void
     {
-        $est = $this->storeWith([]);
+        $est = $this->storeWith([], ['shop']);
         $this->actingAs($this->admin(), 'platform')->put(route('admin.stores.pos-controls', $est), ['c' => ['credit' => '0'], 'reason' => 'قرار الإدارة'])->assertSessionHasNoErrors();
-        $est->forceFill(['addons' => ['online_store']])->save();
+        $est = $this->storeWith(['online_store']);
 
         $this->assertSame(['credit', 'online_reserve', 'branch_channels', 'own_sms'], array_keys(PosControls::applicable($est->refresh())));
         $this->settingsPage($est)->assertSee('name="c[credit]"', false);

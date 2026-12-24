@@ -329,21 +329,22 @@
 
     <div class="grid gap-6 xl:grid-cols-3">
         <div class="card overflow-x-auto xl:col-span-2">
-            <div class="mb-3 flex items-center justify-between"><h2 class="font-bold">{{ __('آخر حركات الصندوق') }}</h2><a href="{{ route('cash.index') }}" class="text-sm text-slate-500 hover:underline">{{ __('عرض الكل') }}</a></div>
+            {{-- بلا محل (TAS-3920): الحركات المالية وسنداتها، لا الصندوق --}}
+            <div class="mb-3 flex items-center justify-between"><h2 class="font-bold">{{ $dashPos ? __('آخر حركات الصندوق') : __('آخر الحركات المالية') }}</h2><a href="{{ route($dashPos ? 'cash.index' : 'vouchers.index') }}" class="text-sm text-slate-500 hover:underline">{{ __('عرض الكل') }}</a></div>
             <table class="table">
-                <thead><tr><th>{{ __('الوقت') }}</th><th>{{ __('الصندوق') }}</th><th>{{ __('الطريقة') }}</th><th>{{ __('الحساب') }}</th><th>{{ __('البيان') }}</th><th class="text-end">{{ __('المبلغ') }}</th></tr></thead>
+                <thead><tr><th>{{ __('الوقت') }}</th>@if ($dashPos)<th>{{ __('الصندوق') }}</th>@endif<th>{{ __('الطريقة') }}</th><th>{{ __('الحساب') }}</th><th>{{ __('البيان') }}</th><th class="text-end">{{ __('المبلغ') }}</th></tr></thead>
                 <tbody>
                 @forelse ($recent as $m)
                     <tr>
                         <td class="whitespace-nowrap tabular-nums text-slate-500">{{ $m->created_at->format('m-d H:i') }}</td>
-                        <td>{{ $m->cashRegister?->name ?? '—' }}</td>
+                        @if ($dashPos)<td>{{ $m->cashRegister?->name ?? '—' }}</td>@endif
                         <td>{{ __(\App\Models\CashMovement::VOUCHER_METHODS[$m->method]) }}@if ($m->terminal)<div class="text-xs text-slate-500" dir="ltr">{{ $m->terminal->terminal_id }}</div>@endif</td>
                         <td class="text-slate-500">{{ $m->financialAccount->name }}</td>
                         <td>{{ $m->description ?? __(\App\Models\CashMovement::CATEGORIES[$m->category]) }}</td>
                         <td @class(['whitespace-nowrap text-end font-semibold tabular-nums', 'text-emerald-600 dark:text-emerald-400' => $m->direction === 'in', 'text-rose-600 dark:text-rose-400' => $m->direction === 'out'])>{{ $m->direction === 'in' ? '+' : '−' }}{{ $f($m->amount) }}</td>
                     </tr>
                 @empty
-                    <x-empty-row cols="6">{{ __('لا توجد حركات.') }}</x-empty-row>
+                    <x-empty-row :cols="$dashPos ? 6 : 5">{{ __('لا توجد حركات.') }}</x-empty-row>
                 @endforelse
                 </tbody>
             </table>

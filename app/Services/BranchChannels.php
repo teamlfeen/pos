@@ -106,6 +106,33 @@ class BranchChannels
         return $siteType && $siteType !== 'cloud' ? $siteType : 'store';
     }
 
+    /** @var \WeakMap<Establishment, list<string>>|null قنوات المنشأة لكل نسخة محمّلة، فلا تتكرر الاستعلامات في الصفحة الواحدة */
+    private static ?\WeakMap $memo = null;
+
+    /**
+     * قنوات المنشأة (TAS-3920): اتحاد قنوات فروعها الفعّالة بالترتيب الثابت. المصدر الواحد لما تبيع به المنشأة،
+     * فتتبعه القائمة ولوحة التحكم والإعدادات بدل التخمين من الإضافات.
+     *
+     * @return list<string>
+     */
+    public static function forEstablishment(Establishment $est): array
+    {
+        self::$memo ??= new \WeakMap;
+
+        return self::$memo[$est] ??= self::clean(Branch::query()->where('establishment_id', $est->id)->where('is_active', true)->get()
+            ->flatMap(fn (Branch $b) => $b->salesChannels())->all());
+    }
+
+    /** يمسح الذاكرة بعد تغيير قنوات فرع أو حالته */
+    public static function forget(?Establishment $est = null): void
+    {
+        if ($est && self::$memo) {
+            unset(self::$memo[$est]);
+        } else {
+            self::$memo = null;
+        }
+    }
+
     /** أسماء القنوات للعرض */
     public static function labels(Branch $branch): array
     {

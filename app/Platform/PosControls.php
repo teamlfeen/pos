@@ -2,7 +2,6 @@
 
 namespace App\Platform;
 
-use App\Models\Activity;
 use App\Models\CashRegister;
 use App\Models\Establishment;
 use App\Models\Invoice;
@@ -27,9 +26,6 @@ class PosControls
 {
     /** أقصى عدد للفواتير المفتوحة (تبويبات) في نقطة البيع حين لا تثبّت المنصة غيره */
     public const MAX_TABS = 8;
-
-    /** إضافات لا تعمل إلا في نقطة البيع: من فعّل إحداها يبيع من الصندوق */
-    public const POS_ADDONS = ['restaurant', 'loyalty', 'gift_cards', 'price_lists'];
 
     /** type: bool | choice | number (نسبة 0–100) | int (min–max)، وscope قناة البيع التي يخصها: pos | rental | online */
     public const CONTROLS = [
@@ -63,25 +59,20 @@ class PosControls
     ];
 
     /**
-     * قنوات البيع التي تخص المنشأة فعلًا (BUG-4209، متجر منتجات رقمية ظهرت له ضوابط نقطة البيع والتأجير): التأجير والمتجر
-     * بإضافتيهما، ونقطة البيع ما لم تكن المنشأة اختارت المتجر الإلكتروني ولم تبع من صندوق قط. الصندوق الافتراضي يُنشأ مع كل منشأة
-     * وقد تُفتح ورديته تجربةً، فالبيع هو الدليل. والمطعم يبيع من الصندوق دائمًا، والمنشأة القديمة (الإضافات null = الكل) كما كانت،
-     * ومن اشترك في خدمة نقطة البيع يبيع منها ولو لم يبع بعد.
+     * قنوات البيع التي تخص المنشأة فعلًا (BUG-4209): التأجير والمتجر بإضافتيهما، ونقطة البيع من قنوات الفروع (TAS-3920):
+     * فرع فعّال فيه «محل»، أو اشتراك في خدمة نقطة البيع، أو بيع سابق من الصندوق (فلا تختفي شاشة يستعملها التاجر فعلًا).
+     * الإضافات ونشاط المطعم لا تجعل المنشأة نقطة بيع، فالمنيو وحده ليس محلًا.
      *
      * @return list<string>
      */
     public static function scopes(Establishment $est): array
     {
-        $online = Addons::on($est, 'online_store');
-        // خدمات الاشتراك (TAS-3498) هي ما اختاره التاجر عند التسجيل: «في محل وعبر الإنترنت» يبيع من الصندوق قبل أول فاتورة (TAS-3558)
-        // ومن فعّل إضافة تعمل في نقطة البيع يبيع منها، ومنها المنشأة القديمة التي صارت إضافاتها قائمة حين أوقفت إحداها
-        // الفحوص التي بلا استعلام أولًا، فلا تكلف المنشأة القديمة شيئًا في كل صفحة
-        $pos = ! $online || ! is_array($est->addons) || array_intersect(self::POS_ADDONS, $est->addons)
+        // الفحوص الأرخص أولًا: قنوات الفروع محفوظة لكل صفحة، والفواتير آخرًا
+        $pos = in_array('shop', BranchChannels::forEstablishment($est), true)
             || in_array('pos', (array) $est->subscription?->services, true)
-            || Activity::query()->where('establishment_id', $est->id)->where('mode', 'restaurant')->where('is_active', true)->exists()
             || Invoice::query()->where('establishment_id', $est->id)->whereNull('online_order_id')->exists();
 
-        return array_keys(array_filter(['pos' => $pos, 'rental' => Addons::on($est, 'rental'), 'online' => $online]));
+        return array_keys(array_filter(['pos' => $pos, 'rental' => Addons::on($est, 'rental'), 'online' => Addons::on($est, 'online_store')]));
     }
 
     /** الضوابط التي تُعرض للمنشأة: ما يخص قنواتها، والمثبّت من قبل دائمًا حتى يُفتح @return array<string, array> */

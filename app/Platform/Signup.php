@@ -298,6 +298,7 @@ class Signup
             }
             // قنوات الفرع الأول (TAS-3866) من مكان البيع والخدمات: من البيت = منيو إلكتروني بلا محل (الأسرة المنتجة)
             Branch::query()->where('establishment_id', $owner->establishment_id)->update(['channels' => json_encode(self::channels($setup, $owner->establishment))]);
+            BranchChannels::forget();
             if (($setup['site_type'] ?? 'store') === 'cloud') {
                 Branch::query()->where('establishment_id', $owner->establishment_id)->update(['site_type' => 'cloud']);
                 // المطبخ السحابي بلا صالة: لا طاولات ولا طوابق (TAS-3616)

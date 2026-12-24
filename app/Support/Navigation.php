@@ -217,9 +217,10 @@ class Navigation
                 ['smart-reorder.index', 'الطلبيات الذكية', 'M13 2L4 14h7l-1 8 9-12h-7z', $u->can('purchase')],
                 ['seasonality.index', 'موسمية المبيعات', 'M3 3v18h18M7 15l4-4 3 3 5-6', $u->can('purchase') || $u->can('stock')],
             ],
-            'الصندوق' => [
+            // الصندوق وحركته لمن يبيع من المحل، والسندات والشيكات والتحويلات للجميع باسم «المالية» (TAS-3920)
+            ($pos ? 'الصندوق' : 'المالية') => [
                 ['sessions.index', 'الورديات', 'M12 8v4l3 2M12 21a9 9 0 110-18 9 9 0 010 18z', $pos && $u->can('manage-cash')],
-                ['cash.index', 'حركة الصندوق', 'M12 4v16m-6-6l6 6 6-6', $u->can('manage-cash')],
+                ['cash.index', 'حركة الصندوق', 'M12 4v16m-6-6l6 6 6-6', $pos && $u->can('manage-cash')],
                 ['vouchers.index', 'سندات القبض والصرف', 'M7 3h10l2 2v16H5V5zM9 9h6M9 13h6M9 17h3', $u->can('manage-cash') || $u->can('reports')],
                 ['cheques.index', 'الشيكات', 'M3 6h18v12H3zM7 10h6M7 14h3M15 14h3', $u->can('manage-cash') || $u->can('reports')],
                 ['account-transfers.index', 'التحويل بين الحسابات', 'M4 7h14l-3-3M20 17H6l3 3', $u->can('manage-cash')],

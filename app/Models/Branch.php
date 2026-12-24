@@ -59,6 +59,9 @@ class Branch extends Model
         // عدد الفروع الفعلية يحدد ظهور التحويل (TAS-3532)
         static::saved(fn (self $b) => StockSites::forget($b->establishment_id));
         static::deleted(fn (self $b) => StockSites::forget($b->establishment_id));
+        // قنوات المنشأة (TAS-3920) تُحسب من جديد بعد أي تغيير في فروعها
+        static::saved(fn () => BranchChannels::forget());
+        static::deleted(fn () => BranchChannels::forget());
     }
 
     /** حقول الفرع الظاهرة في ظهر بطاقات المحفظة */
