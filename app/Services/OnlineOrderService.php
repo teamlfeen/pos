@@ -89,7 +89,7 @@ class OnlineOrderService
         }
         $phone = self::phone($data['phone']) ?? throw ValidationException::withMessages(['phone' => Countries::invalidMessage()]);
         // طريقة استلام المنتجات الرقمية يختارها العميل من الطرق التي يتيحها المتجر (BUG-5113)
-        [$digitalSend, $digitalEmail] = $fulfilment === 'digital' ? self::digitalSend($store, $data) : [null, null];
+        [$digitalSend, $digitalEmail] = $fulfilment === 'digital' ? self::digitalSend($store, $data, (bool) $customer?->email) : [null, null];
         // محل الهدايا والورد (TAS-2934): موعد التسليم من نوافذ التاجر، وإجباري لطلب الهدية حسب الإعداد
         $gift = self::gift($data['gift'] ?? null, $est);
         [$deliverOn, $deliverWindow] = $fulfilment !== 'digital' && Gifting::on($est)
@@ -984,8 +984,11 @@ class OnlineOrderService
         return array_values(array_intersect(['page', 'email', 'whatsapp'], $ways));
     }
 
-    /** [الطريقة، البريد] من اختيار العميل: البريد يحتاج عنوانًا صحيحًا، والطريقة غير المتاحة تُرفض */
-    private static function digitalSend(OnlineStore $store, array $data): array
+    /**
+     * [الطريقة، البريد] من اختيار العميل: البريد يحتاج عنوانًا صحيحًا، والطريقة غير المتاحة تُرفض.
+     * والعميل الذي ليس له بريد يكتبه إجباريًا في صفحة الدفع أيًّا كانت الطريقة، فيُحفظ في ملفه (BUG-5113)
+     */
+    private static function digitalSend(OnlineStore $store, array $data, bool $hasEmail = false): array
     {
         $ways = self::digitalWays($store, $data['items'] ?? []);
         if (! $ways) {
@@ -999,15 +1002,12 @@ class OnlineOrderService
         if (! in_array($send, $ways, true)) {
             throw ValidationException::withMessages(['digital_send' => __('طريقة الاستلام هذه غير متاحة لمنتجات سلتك.')]);
         }
-        if ($send !== 'email') {
-            return [$send, null];
-        }
         $email = mb_strtolower(trim((string) ($data['digital_email'] ?? '')));
-        if (! filter_var($email, FILTER_VALIDATE_EMAIL) || mb_strlen($email) > 150) {
+        if (($send === 'email' || ! $hasEmail || $email !== '') && (! filter_var($email, FILTER_VALIDATE_EMAIL) || mb_strlen($email) > 150)) {
             throw ValidationException::withMessages(['digital_email' => __('اكتب بريدًا إلكترونيًا صحيحًا لتصلك عليه مشترياتك.')]);
         }
 
-        return ['email', $email];
+        return [$send, $email !== '' ? $email : null];
     }
 
     /** السلة كلها لا تحتاج استلامًا ولا توصيلًا: منتجات رقمية أو خدمات تُنفَّذ عن بُعد (remote) */

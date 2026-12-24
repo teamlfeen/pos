@@ -15,7 +15,8 @@
             @if (! $inline)
                 <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                     <span>{{ $d->created_at->timezone($tz)->format('Y-m-d') }}@if ($d->order) · {{ __('طلب :n', ['n' => $d->order->number]) }}@elseif ($d->invoice) · {{ __('فاتورة :n', ['n' => $d->invoice->number]) }}@endif</span>
-                    @unless ($d->isRevoked())<a href="{{ $d->url() }}" class="btn btn-primary !py-1.5 text-sm" data-open>{{ $d->kind === 'file' ? __('تحميل') : __('عرض الرمز') }}</a>@endunless
+                    {{-- BUG-5113: الملف يُحمَّل مباشرة (صفحة التسليم تحوّل إلى الرابط الموقّع على نطاقها)، والرمز يُعرض في صفحته --}}
+                    @unless ($d->isRevoked())<a href="{{ $d->url() }}{{ $d->kind === 'file' && $d->canDownload() ? '?download=1' : '' }}" class="btn btn-primary !py-1.5 text-sm" data-open>{{ $d->kind === 'file' ? __('تحميل') : __('عرض الرمز') }}</a>@endunless
                 </div>
             @elseif ($d->isRevoked())
                 <p class="mt-3 text-sm text-slate-500">{{ __('أُلغي هذا التسليم') }}@if ($d->revoke_reason) — {{ $d->revoke_reason }}@endif</p>

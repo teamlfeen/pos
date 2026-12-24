@@ -1600,6 +1600,10 @@ class StorefrontController extends Controller
         $data['ref_page_id'] = StoreLanding::fromCookie($request, $store);
         $data['referral_code'] = Referrals::normalize($data['referral_code'] ?? null) ?? Referrals::fromCookie($request, $store);
         $order = $this->orders->place($store, $data, $customer);
+        // BUG-5113: بريد كتبه للمنتجات الرقمية يُحفظ في حسابه الموحّد إن لم يكن له بريد
+        if ($order->digital_email && ! StoreCustomers::sandbox($store) && ($account = CustomerAccounts::current()) && ! $account->email) {
+            $account->update(['email' => $order->digital_email]);
+        }
         StoreCarts::converted($store, $customer, $order);
         rescue(fn () => StoreStats::ordered($request, $store)); // آخر خطوة في قمع الشراء (TAS-2885)
         if ($order->status !== 'pending_payment') {

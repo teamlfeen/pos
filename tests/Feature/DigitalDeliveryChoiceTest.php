@@ -118,10 +118,12 @@ class DigitalDeliveryChoiceTest extends TestCase
         $p = $this->file();
         RegisterSession::query()->update(['closed_at' => now()]);
         $this->assertFalse(CashRegister::whereHas('openSession')->exists());
-        $this->order($p, ['digital_send' => 'page'], '0551113355')->assertCreated();
+        // العميل بلا بريد يكتبه إجباريًا وإن اختار صفحة الطلب (طلب حسن)
+        $this->order($p, ['digital_send' => 'page'], '0551113355')->assertUnprocessable()->assertJsonValidationErrors('digital_email');
+        $this->order($p, ['digital_send' => 'page', 'digital_email' => 'hind5@example.com'], '0551113355')->assertCreated();
         $order = OnlineOrder::latest('id')->first();
-        // العميل له بريد في ملفه لكنه اختار صفحة الطلب: لا بريد
-        $order->party->update(['email' => 'old@example.com']);
+        // يُحفظ في ملفه، لكنه اختار صفحة الطلب: لا بريد
+        $this->assertSame(['page', 'hind5@example.com'], [$order->digital_send, $order->party->email]);
         $this->pay($order);
 
         $order->refresh();
@@ -139,7 +141,7 @@ class DigitalDeliveryChoiceTest extends TestCase
     {
         $p = $this->file('both');
         Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'individual', 'is_customer' => true, 'name' => 'هند', 'phone' => '0551113366', 'email' => 'hind@example.com']);
-        $this->order($p, ['digital_send' => 'whatsapp'], '0551113366')->assertCreated();
+        $this->order($p, ['digital_send' => 'whatsapp', 'digital_email' => 'hind@example.com'], '0551113366')->assertCreated();
         $order = OnlineOrder::latest('id')->first();
         $this->pay($order);
         $this->assertSame(0, MailMessage::where('kind', 'digital')->count()); // اختار واتساب لا البريد
@@ -179,16 +181,33 @@ class DigitalDeliveryChoiceTest extends TestCase
 
         // منتج جاهز، لكن العميل كتب ملاحظة: لا يُعد جاهزًا
         $ready = $this->file();
-        $this->order($ready, ['digital_send' => 'page', 'notes' => 'أضيفوا اسم المدرسة في الغلاف'], '0551113388')->assertCreated();
+        $this->order($ready, ['digital_send' => 'page', 'digital_email' => 'hind8@example.com', 'notes' => 'أضيفوا اسم المدرسة في الغلاف'], '0551113388')->assertCreated();
         $noted = OnlineOrder::latest('id')->first();
         $this->pay($noted);
         $this->assertSame(['new', 0], [$noted->fresh()->status, DigitalDelivery::where('online_order_id', $noted->id)->count()]);
 
         // ملف لم يُرفع بعد: لا يُسلَّم فورًا
         $empty = $this->file('default', 'ready', false);
-        $this->order($empty, ['digital_send' => 'page'], '0551113399')->assertCreated();
+        $this->order($empty, ['digital_send' => 'page', 'digital_email' => 'hind9@example.com'], '0551113399')->assertCreated();
         $pending = OnlineOrder::latest('id')->first();
         $this->pay($pending);
         $this->assertSame(['new', 0], [$pending->fresh()->status, DigitalDelivery::where('online_order_id', $pending->id)->count()]);
+    }
+
+    public function test_the_store_download_button_downloads_the_file_directly(): void
+    {
+        $p = $this->file();
+        $this->order($p, ['digital_send' => 'page', 'digital_email' => 'hind@example.com'], '0551113300')->assertCreated();
+        $order = OnlineOrder::latest('id')->first();
+        $this->pay($order);
+        $d = DigitalDelivery::where('online_order_id', $order->id)->sole();
+        // زر «تحميل» في صفحات المتجر يحوّل إلى الرابط الموقّع فيبدأ التحميل بلا صفحة وسيطة (طلب حسن)
+        $this->get(route('store.track', $order->public_token))->assertOk()->assertSee($d->url().'?download=1', false);
+        $to = $this->get(route('digital.show', $d->token).'?download=1')->assertRedirect()->headers->get('Location');
+        $this->assertStringContainsString('/dl/'.$d->token.'/file?', $to);
+        $this->get($to)->assertOk()->assertDownload();
+        $this->assertSame(1, $d->fresh()->downloads);
+        // بلا ?download=1 تبقى صفحة التسليم كما هي
+        $this->get(route('digital.show', $d->token))->assertOk()->assertSee('data-download', false);
     }
 }

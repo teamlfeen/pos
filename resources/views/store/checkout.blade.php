@@ -344,6 +344,8 @@ const CO = (() => {
     // طرق استلام المنتجات الرقمية التي يتيحها المتجر لمنتجات السلة (BUG-5113): يختار العميل منها، والصفحة دائمًا
     const DWAYS = DIGITAL && !SERVICES ? ['page', 'email', 'whatsapp'].filter(w => w === 'page' || Cart.lines().some(r => products.find(p => p.id === r.id)?.dways?.includes(w))) : [];
     const DPICK = DWAYS.length > 1;
+    // العميل الذي ليس له بريد يكتبه إجباريًا للمنتجات الرقمية، ويُحفظ في حسابه (طلب حسن، BUG-5113)
+    const NEED_MAIL = DIGITAL && !SERVICES && !ME_EMAIL;
     const DPREP = DIGITAL && !SERVICES && Cart.lines().some(r => products.find(p => p.id === r.id)?.dprep);
     // الهدية من صفحة المنتج، والشراء المباشر بـ Apple Pay يختار البطاقة وApple Pay هنا
     const APPLE = sessionStorage.getItem('store.applepay.' + @json($store->slug)) === '1';
@@ -395,11 +397,14 @@ const CO = (() => {
         const wayHint = {page: __('تحمّلها من صفحة الطلب ومن «مشترياتي الرقمية».'), email: DPREP ? __('نرسلها إلى بريدك حين تُسلَّم، وتبقى في صفحة الطلب.') : __('نرسلها إلى بريدك فور تأكيد الدفع، وتبقى في صفحة الطلب.'), whatsapp: __('يرسلها المتجر إلى واتساب على رقم جوالك، وتبقى في صفحة الطلب.')};
         const radio = w => `<label class="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white" data-dway="${w}">
                 <input type="radio" name="digital_send" value="${w}" class="mt-1" ${w === 'email' && ME_EMAIL ? 'checked' : ''}><span class="min-w-0 flex-1"><b class="block text-sm">${wayLabel[w]}</b><span class="block text-xs text-slate-500">${wayHint[w]}</span>
-                ${w === 'email' ? `<input type="email" name="digital_email" id="c-dmail" class="input mt-2 hidden" dir="ltr" maxlength="150" autocomplete="email" placeholder="name@example.com" aria-label="${__('البريد الإلكتروني')}" value="${esc(ME_EMAIL)}">` : ''}</span></label>`;
+                ${w === 'email' && !NEED_MAIL ? `<input type="email" name="digital_email" id="c-dmail" class="input mt-2 hidden" dir="ltr" maxlength="150" autocomplete="email" placeholder="name@example.com" aria-label="${__('البريد الإلكتروني')}" value="${esc(ME_EMAIL)}">` : ''}</span></label>`;
+        const mailBox = NEED_MAIL ? `<div class="mt-3" data-digital-mail><label for="c-dmail" class="label">${__('بريدك الإلكتروني')}</label>
+                <input type="email" name="digital_email" id="c-dmail" class="input" dir="ltr" maxlength="150" autocomplete="email" placeholder="name@example.com" required>
+                <span class="mt-1 block text-xs text-slate-500">${__('مطلوب للمنتجات الرقمية: يُحفظ في حسابك لتصلك عليه فواتيرك ومشترياتك.')}</span></div>` : '';
         body.innerHTML = SERVICES ? `<p class="text-sm text-slate-600 dark:text-slate-300" data-digital-note>${__('طلبك خدمات تُنفَّذ عن بُعد بلا استلام ولا توصيل: يتابعه المتجر معك بعد تأكيد الدفع، ويسلّمك العمل في صفحة الطلب.')}</p>`
-            : DPICK ? `<p class="mb-3 text-sm text-slate-600 dark:text-slate-300" data-digital-note>${DPREP ? __('سلتك منتجات رقمية بلا شحن، يجهّز المتجر بعضها بعد طلبك ثم يسلّمها. كيف تريد أن تصلك؟') : __('سلتك منتجات رقمية بلا شحن: تصلك فور تأكيد الدفع. كيف تريد أن تصلك؟')}</p><div class="grid gap-2" data-digital-ways>${DWAYS.map(radio).join('')}</div>`
-            : `<p class="text-sm text-slate-600 dark:text-slate-300" data-digital-note>${DPREP ? __('سلتك منتجات رقمية يجهّز المتجر بعضها بعد طلبك، ثم تصلك في صفحة الطلب وفي «مشترياتي الرقمية»') : __('سلتك منتجات رقمية: تصلك بعد تأكيد الدفع في صفحة الطلب وفي «مشترياتي الرقمية»')}.</p>`;
-        const syncWay = () => { const m = $('c-dmail'), on = document.querySelector('[name=digital_send]:checked')?.value === 'email'; if (m) { m.classList.toggle('hidden', !on); m.required = on; m.disabled = !on; } };
+            : DPICK ? `<p class="mb-3 text-sm text-slate-600 dark:text-slate-300" data-digital-note>${DPREP ? __('سلتك منتجات رقمية بلا شحن، يجهّز المتجر بعضها بعد طلبك ثم يسلّمها. كيف تريد أن تصلك؟') : __('سلتك منتجات رقمية بلا شحن: تصلك فور تأكيد الدفع. كيف تريد أن تصلك؟')}</p><div class="grid gap-2" data-digital-ways>${DWAYS.map(radio).join('')}</div>${mailBox}`
+            : `<p class="text-sm text-slate-600 dark:text-slate-300" data-digital-note>${DPREP ? __('سلتك منتجات رقمية يجهّز المتجر بعضها بعد طلبك، ثم تصلك في صفحة الطلب وفي «مشترياتي الرقمية»') : __('سلتك منتجات رقمية: تصلك بعد تأكيد الدفع في صفحة الطلب وفي «مشترياتي الرقمية»')}.</p>${NEED_MAIL ? mailBox + '<input type="hidden" name="digital_send" value="page">' : ''}`;
+        const syncWay = () => { const m = $('c-dmail'), on = document.querySelector('[name=digital_send]:checked')?.value === 'email'; if (m && !NEED_MAIL) { m.classList.toggle('hidden', !on); m.required = on; m.disabled = !on; } };
         body.querySelectorAll('[name=digital_send]').forEach(r => r.addEventListener('change', () => { syncWay(); if (r.value === 'email' && r.checked) $('c-dmail')?.focus(); }));
         syncWay();
         const title = SERVICES ? __('التسليم عن بُعد') : __('التسليم الرقمي');
@@ -620,6 +625,7 @@ const CO = (() => {
         }
         if (k === 'fulfilment') {
             if (DIGITAL) {
+                if (NEED_MAIL && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(($('c-dmail')?.value || '').trim())) return __('اكتب بريدك الإلكتروني لتصلك عليه مشترياتك.');
                 if (!DPICK) return '';
                 const w = document.querySelector('[name=digital_send]:checked')?.value;
                 if (!w) return __('اختر كيف تصلك منتجاتك الرقمية.');

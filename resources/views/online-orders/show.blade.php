@@ -150,7 +150,7 @@
                         @endif
                     </div>
                     @if ($order->digital_send)
-                        <p class="mb-2 text-slate-600 dark:text-slate-300" data-digital-choice>{{ __('اختار العميل:') }} <b>{{ match ($order->digital_send) { 'email' => __('البريد الإلكتروني'), 'whatsapp' => __('واتساب — أرسلها إليه من الزر أعلاه'), default => __('صفحة الطلب فقط') } }}</b>@if ($order->digital_email) <bdi dir="ltr">{{ $order->digital_email }}</bdi>@endif</p>
+                        <p class="mb-2 text-slate-600 dark:text-slate-300" data-digital-choice>{{ __('اختار العميل:') }} <b>{{ match ($order->digital_send) { 'email' => __('البريد الإلكتروني'), 'whatsapp' => __('واتساب — أرسلها إليه من الزر أعلاه'), default => __('صفحة الطلب فقط') } }}</b>@if ($order->digital_send === 'email' && $order->digital_email) <bdi dir="ltr">{{ $order->digital_email }}</bdi>@endif</p>
                     @endif
                     <ul class="divide-y divide-slate-200 dark:divide-slate-800">
                         @foreach ($digital as $d)
