@@ -608,7 +608,7 @@ class OnlineOrderService
     public function settle(User $driver, CashRegister $register, array $orderIds, User $user, array $paymentIds = []): AccountTransfer
     {
         $register->loadMissing('openSession');
-        if (! $register->openSession) {
+        if (! $register->is_channel && ! $register->openSession) { // صندوق القناة (فرع بلا محل) بلا وردية: النقد إلى نقدية الفرع
             throw ValidationException::withMessages(['cash_register_id' => __('افتح وردية على الصندوق أولًا.')]);
         }
 

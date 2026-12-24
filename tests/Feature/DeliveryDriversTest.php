@@ -164,6 +164,28 @@ class DeliveryDriversTest extends TestCase
         $this->actingAs(User::where('email', 'employee@lfeen.test')->first())->get(route('online-orders.drivers'))->assertForbidden();
     }
 
+    /** فرع بلا محل (TAS-3923): التسليم على صندوق القناة، والعهدة تُستلم إلى نقدية الفرع بلا وردية ولا ذكر للصندوق */
+    public function test_store_only_branch_settles_custody_into_the_branch_cash_without_a_shift(): void
+    {
+        $order = $this->outOrder();
+        DB::table('branches')->where('establishment_id', $this->owner->establishment_id)->update(['channels' => json_encode(['store']), 'site_type' => 'cloud']);
+        \App\Services\BranchChannels::forget();
+        \App\Models\RegisterSession::whereNull('closed_at')->update(['closed_at' => now()]);
+
+        $this->actingAs($this->owner)->post(route('online-orders.action', [$order, 'deliver']), ['method' => 'cash'])->assertSessionHasNoErrors();
+        $channel = CashRegister::channel($order->branch);
+        $cash = FinancialAccount::find($channel->cash_account_id);
+        $this->get(route('online-orders.drivers'))->assertOk()->assertSee('110.00')->assertSee('value="'.$channel->id.'"', false)->assertSee($cash->name)
+            ->assertDontSee('افتح وردية على صندوق')->assertDontSee('نقدية الصندوق');
+        $this->post(route('online-orders.drivers.settle', $this->driver), ['cash_register_id' => $this->register->id, 'orders' => [$order->id]])->assertNotFound();
+        $this->post(route('online-orders.drivers.settle', $this->driver), ['cash_register_id' => $channel->id, 'orders' => [$order->id]])->assertSessionHasNoErrors();
+
+        $transfer = \App\Models\AccountTransfer::find($order->fresh()->driver_settlement_id);
+        $this->assertSame($cash->id, $transfer->to_account_id);
+        $this->assertEquals(110.0, (float) $transfer->amount);
+        $this->assertSame(0, \Illuminate\Support\Facades\Artisan::call('accounting:check'), \Illuminate\Support\Facades\Artisan::output());
+    }
+
     public function test_driver_app_lists_picks_up_and_delivers(): void
     {
         $o = $this->svc->place($this->store, ['name' => 'هند', 'phone' => '0551234567', 'fulfilment' => 'delivery', 'address' => 'حي الورود', 'items' => [['product_id' => $this->product->id, 'quantity' => 1]]]);

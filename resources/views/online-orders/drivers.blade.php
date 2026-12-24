@@ -2,7 +2,7 @@
     $f = fn ($v) => number_format((float) $v, 2);
     $totalCustody = $drivers->sum(fn ($d) => $d['custody']->sum('collected_amount') + $d['payments']->sum('amount'));
 @endphp
-<x-layouts.app :title="__('عهدة المندوبين')" :subtitle="__('نقد طلبات التوصيل وتحصيلات العملاء من التطبيق التي لم تُسلَّم إلى الصندوق بعد، وطلبات المندوبين في الطريق. الاستلام يصدر سند تحويل من حساب العهدة إلى نقدية الصندوق ويُسجَّل في الوردية.')">
+<x-layouts.app :title="__('عهدة المندوبين')" :subtitle="\App\Platform\PosControls::words(__('نقد طلبات التوصيل وتحصيلات العملاء من التطبيق التي لم تُسلَّم إلى الصندوق بعد، وطلبات المندوبين في الطريق. الاستلام يصدر سند تحويل من حساب العهدة إلى نقدية الصندوق ويُسجَّل في الوردية.'), __('نقد طلبات التوصيل وتحصيلات العملاء من التطبيق الذي لم يُسلَّم بعد، وطلبات المندوبين في الطريق. الاستلام يصدر سند تحويل من حساب العهدة إلى نقدية الفرع.'))">
     <x-slot:actions>
         @can('reports')<a href="{{ route('reports.show', 'driver-deliveries') }}" class="btn btn-ghost">{{ __('أداء المندوبين') }}</a><a href="{{ route('reports.show', 'collector-collections') }}" class="btn btn-ghost">{{ __('تحصيلات المحصّلين') }}</a>@endcan
         <a href="{{ route('online-orders.index', ['tab' => 'out_for_delivery']) }}" class="btn btn-ghost">{{ __('طلبات مع المندوب') }}</a>
@@ -69,7 +69,7 @@
                                 @if ($registers->isEmpty())
                                     <div class="text-sm text-amber-700 dark:text-amber-300">{{ __('افتح وردية على صندوق لاستلام العهدة.') }}</div>
                                 @else
-                                    <select name="cash_register_id" class="input !w-auto min-w-0 flex-1" required aria-label="{{ __('الصندوق') }}">@foreach ($registers as $r)<option value="{{ $r->id }}">{{ $r->name }} · {{ $r->branch->name }}</option>@endforeach</select>
+                                    <select name="cash_register_id" class="input !w-auto min-w-0 flex-1" required aria-label="{{ \App\Platform\PosControls::words(__('الصندوق'), __('الحساب')) }}">@foreach ($registers as $r)<option value="{{ $r->id }}">{{ $r->is_channel ? ($r->cashAccount?->name ?? __('النقدية')) : $r->name.' · '.$r->branch->name }}</option>@endforeach</select>
                                     <button class="btn btn-primary whitespace-nowrap">{{ __('استلام') }} <span class="tabular-nums" data-total>{{ $f($sum) }}</span></button>
                                 @endif
                             </div>

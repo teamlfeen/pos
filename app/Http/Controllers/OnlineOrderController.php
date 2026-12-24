@@ -278,11 +278,25 @@ class OnlineOrderController extends Controller
                 'account' => $accounts[$d->id] ?? null,
                 'today' => OnlineOrder::where('driver_id', $d->id)->where('delivered_at', '>=', $today)->count(),
             ]),
-            'registers' => CashRegister::whereIn('branch_id', $branchIds)->where('is_active', true)->whereHas('openSession')->with('branch:id,public_id,name')->get(),
+            'registers' => $this->settleRegisters($branchIds),
             'settlements' => AccountTransfer::whereIn('id', OnlineOrder::whereIn('branch_id', $branchIds)->whereNotNull('driver_settlement_id')->distinct()->pluck('driver_settlement_id')
                 ->merge(CashMovement::whereIn('branch_id', $branchIds)->whereNotNull('custody_transfer_id')->distinct()->pluck('custody_transfer_id')))
                 ->with('from.custodian:id,public_id,name', 'to:id,name', 'user:id,public_id,name')->latest()->take(15)->get(),
         ]);
+    }
+
+    /**
+     * أين تُستلم العهدة: صناديق المحل بوردية مفتوحة، وفي فرع بلا محل نقدية الفرع عبر صندوق القناة بلا وردية (TAS-3923)
+     *
+     * @return \Illuminate\Support\Collection<int, CashRegister>
+     */
+    private function settleRegisters($branchIds, bool $open = true)
+    {
+        $branches = Branch::whereIn('id', $branchIds)->get();
+        $shops = CashRegister::whereIn('branch_id', $branches->filter->hasChannel('shop')->pluck('id'))->where('is_active', true)
+            ->when($open, fn ($q) => $q->whereHas('openSession'))->with('branch:id,public_id,name')->get();
+
+        return $shops->concat($branches->filter(fn (Branch $b) => ! $b->hasChannel('shop') && ($b->hasChannel('store') || $b->hasChannel('menu')))->map(fn (Branch $b) => CashRegister::forOrders($b)->setRelation('branch', $b)->load('cashAccount:id,name')));
     }
 
     public function settle(Request $request, User $driver): RedirectResponse
@@ -291,7 +305,7 @@ class OnlineOrderController extends Controller
         abort_unless($driver->establishment_id === $user->establishment_id, 404);
         $data = $request->validate(['cash_register_id' => ['required', 'integer'], 'orders' => ['array', 'required_without:payments'], 'orders.*' => ['integer'], 'payments' => ['array'], 'payments.*' => ['integer']],
             ['orders.required_without' => __('اختر الطلبات أو التحصيلات التي استلمت نقدها.')]);
-        $register = CashRegister::forUser($user)->findOrFail($data['cash_register_id']);
+        $register = $this->settleRegisters($user->branchIds(), false)->firstWhere('id', (int) $data['cash_register_id']) ?? abort(404);
         $transfer = $this->service->settle($driver, $register, array_map('intval', $data['orders'] ?? []), $user, array_map('intval', $data['payments'] ?? []));
 
         return redirect()->route('online-orders.drivers')->with('status', __('استلمت :amount من :driver في :register — سند :number.', ['amount' => number_format((float) $transfer->amount, 2), 'driver' => $driver->name, 'register' => $register->name, 'number' => $transfer->number]));

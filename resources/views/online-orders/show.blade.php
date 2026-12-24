@@ -298,7 +298,7 @@
             @elseif ($order->fulfilment === 'delivery')
                 <div class="card space-y-2 text-sm">
                     <div class="flex items-center gap-2"><div class="font-bold">{{ __('المندوب') }}</div>
-                        @if ($order->collected_method)<span class="{{ $order->inCustody() ? 'badge badge-warn' : 'badge badge-good' }} ms-auto">{{ $order->collected_method === 'card' ? __('حُصّل بالشبكة') : ($order->inCustody() ? __('نقد في عهدته') : __('سُلّم للصندوق')) }}</span>@endif
+                        @if ($order->collected_method)<span class="{{ $order->inCustody() ? 'badge badge-warn' : 'badge badge-good' }} ms-auto">{{ $order->collected_method === 'card' ? __('حُصّل بالشبكة') : ($order->inCustody() ? __('نقد في عهدته') : \App\Platform\PosControls::words(__('سُلّم للصندوق'), __('سُلّم النقد'))) }}</span>@endif
                     </div>
                     @if ($order->driver)
                         <div>{{ $order->driver->name }}@if ($order->driver->phone) · <a href="tel:{{ $order->driver->phone }}" class="tabular-nums underline" dir="ltr">{{ $order->driver->phone }}</a>@endif</div>
