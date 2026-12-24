@@ -91,7 +91,7 @@ class MailAccountController extends Controller
             'kind' => 'test',
             'to' => [$to],
             'subject' => __('رسالة تجربة من :name', ['name' => $account->from_name]),
-            'body' => __("هذه رسالة تجربة من نظام الكاشير للتأكد من ربط البريد :address.\nإذا وصلتك فالإرسال يعمل، ويمكنك الآن إرسال الفواتير وعروض الأسعار وأوامر الشراء وكشوف الحساب منه.", ['address' => $account->from_address]),
+            'body' => __("هذه رسالة تجربة من نظام لفين للتأكد من ربط البريد :address.\nإذا وصلتك فالإرسال يعمل، ويمكنك الآن إرسال الفواتير وعروض الأسعار وأوامر الشراء وكشوف الحساب منه.", ['address' => $account->from_address]),
         ], $request->user());
         $m->refresh();
 

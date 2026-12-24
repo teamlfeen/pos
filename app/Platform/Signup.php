@@ -359,7 +359,7 @@ class Signup
         $en = app()->getLocale() === 'en';
         $cats = Category::query()->where('establishment_id', $est->id)->orderBy('sort')->get()->map(fn ($c) => $en ? ($c->name_en ?: $c->name) : $c->name)->implode($en ? ', ' : '، ');
         $lines = [
-            __('متجري في نظام الكاشير: «:store». نشاطي: «:desc».', ['store' => $est->name, 'desc' => trim($description)]),
+            __('متجري في نظام لفين: «:store». نشاطي: «:desc».', ['store' => $est->name, 'desc' => trim($description)]),
             __('المجهّز الآن: :plan.', ['plan' => implode($en ? '; ' : '، ', array_column(array_filter($advice['plan'], fn ($p) => ($p['key'] ?? null) !== 'categories'), 'title'))]),
             __('أكمل الإعداد معي عبر أدوات المتجر، واعرض عليّ كل خطوة قبل الحفظ:'),
             '1. '.__('اقترح 10 أصناف أولى مناسبة لوصفي في التصنيفات (:cats)، بأسماء عربية وإنجليزية وأسعار واقعية للسوق السعودي ووصف قصير لكل صنف.', ['cats' => $cats]),

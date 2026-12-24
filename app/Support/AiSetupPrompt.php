@@ -58,8 +58,8 @@ class AiSetupPrompt
         $this->lang = $lang === 'en' ? 'en' : 'ar';
         $profile = $this->profile();
         $out = [$this->t(
-            'أنت مساعدي في إعداد منشأتي «:name» على نظام الكاشير، ومتصل بأدواته عبر الموصل. نفّذ الخطوات أدناه بالترتيب، وابدأ كل خطوة بقراءة الوضع الحالي بأداة القراءة، واعرض عليّ ما ستفعله وانتظر موافقتي قبل الحفظ، وجرّب التعديلات الكبيرة بـ dry_run أولًا.',
-            'You are my assistant for setting up my business “:name” on the cashier system, connected to its tools through the connector. Follow the steps below in order, start each step by reading the current state with the read tool, show me what you will do and wait for my approval before saving, and try big changes with dry_run first.',
+            'أنت مساعدي في إعداد منشأتي «:name» على نظام لفين، ومتصل بأدواته عبر الموصل. نفّذ الخطوات أدناه بالترتيب، وابدأ كل خطوة بقراءة الوضع الحالي بأداة القراءة، واعرض عليّ ما ستفعله وانتظر موافقتي قبل الحفظ، وجرّب التعديلات الكبيرة بـ dry_run أولًا.',
+            'You are my assistant for setting up my business “:name” on the LFEEN System, connected to its tools through the connector. Follow the steps below in order, start each step by reading the current state with the read tool, show me what you will do and wait for my approval before saving, and try big changes with dry_run first.',
             ['name' => $this->name()],
         ), '', '## '.$this->t('بيانات منشأتي', 'My business'), ...$this->facts(), '', '## '.$this->t('الخطوات', 'Steps')];
 
