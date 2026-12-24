@@ -17,6 +17,7 @@ use App\Models\McpUpload;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
 use App\Models\OnlineStoreZone;
+use App\Models\Party;
 use App\Models\PaymentTerminal;
 use App\Models\Product;
 use App\Models\StockAlert;
@@ -32,6 +33,7 @@ use App\Services\OnlineOrderService;
 use App\Services\OrderDeliverables;
 use App\Services\Outbox;
 use App\Services\PaymentAccount;
+use App\Services\PosApprovalService;
 use App\Services\Preorders;
 use App\Services\SaleService;
 use App\Services\StockAlerts;
@@ -103,7 +105,8 @@ class OnlineOrderController extends Controller
                 ->orderByRaw("CASE status WHEN 'new' THEN 0 WHEN 'accepted' THEN 1 WHEN 'ready' THEN 2 WHEN 'out_for_delivery' THEN 3 ELSE 4 END")
                 ->when(in_array($tab, ['completed', 'cancelled'], true), fn ($q) => $q->latest('updated_at'), fn ($q) => $q->oldest())
                 ->paginate(30)->withQueryString(),
-            'stores' => OnlineStore::where('establishment_id', $user->establishment_id)->whereIn('branch_id', $user->branchIds())->get(),
+            'stores' => $stores = OnlineStore::with('branch:id,name')->where('establishment_id', $user->establishment_id)->whereIn('branch_id', $user->branchIds())->get(),
+            'manual' => $this->manualForm($user, $stores->where('is_active', true)),
             // الشراء المسبق (TAS-2878): المنتجات المسبقة وطلباتها المنتظرة، و«وصل المنتج»
             'preorders' => $tab === 'preorder' ? Preorders::summary($user->establishment_id) : collect(),
             'today' => [
@@ -111,6 +114,98 @@ class OnlineOrderController extends Controller
                 'sales' => (float) (clone $scoped)->where('completed_at', '>=', $today)->where('status', 'completed')->sum('total'),
             ],
         ]);
+    }
+
+    /** بيانات نافذة «طلب جديد» (TAS-3924): المتاجر المفعّلة، والأصناف، والعملاء، وأجهزة الشبكة والحسابات البنكية لفروعها */
+    private function manualForm(User $user, $stores): ?array
+    {
+        if ($stores->isEmpty()) {
+            return null;
+        }
+        $est = $user->establishment_id;
+        $lfeen = app(LfeenPay::class);
+
+        return [
+            'stores' => $stores->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'branch_id' => $s->branch_id, 'pickup' => (bool) $s->pickup, 'delivery' => (bool) $s->delivery, 'link' => $lfeen->on($s),
+                'zones' => $s->delivery ? $s->activeZones()->get(['id', 'name'])->map(fn ($z) => ['id' => $z->id, 'name' => $z->name])->values() : []])->values(),
+            'products' => Product::with('units')->where('establishment_id', $est)->where('is_active', true)->where('is_sellable', true)->where('has_variants', false)
+                ->where('track_serials', false)->where('track_batches', false)->orderBy('name')->get()
+                ->map(fn ($p) => ['id' => $p->id, 'name' => $p->label(), 'sku' => $p->sku, 'barcode' => $p->barcode ?? null, 'price' => (float) $p->price, 'unit' => Product::unitLabel($p->unit), 'nod' => (bool) $p->no_discount,
+                    'units' => $p->units->map(fn ($x) => ['id' => $x->id, 'name' => $x->name, 'factor' => (float) $x->factor])->values()])->values(),
+            'parties' => Party::where('establishment_id', $est)->where('is_customer', true)->orderBy('name')->get(['id', 'name', 'phone']),
+            'terminals' => PaymentTerminal::whereIn('branch_id', $stores->pluck('branch_id'))->where('is_active', true)->where('integration', '!=', 'integrated')->get(['id', 'branch_id', 'name']),
+            'banks' => FinancialAccount::where('establishment_id', $est)->where('is_active', true)->where('type', 'bank')->get(['id', 'name']),
+            'canPrice' => $user->can('price-override'),
+            'canDiscount' => PosApprovalService::limit($user) !== 0.0,
+        ];
+    }
+
+    /** قواعد «طلب جديد» اليدوي (TAS-3924) */
+    private function manualRules(Request $request, bool $preview = false): array
+    {
+        $u = $request->user();
+
+        return [
+            'online_store_id' => ['required', 'integer', Rule::exists('online_stores', 'id')->where('establishment_id', $u->establishment_id)->whereIn('branch_id', $u->branchIds()->all())],
+            'party_id' => ['nullable', 'integer'],
+            'items' => [$preview ? 'array' : 'required', 'array', 'max:'.OnlineOrderService::MAX_LINES],
+            'items.*.product_id' => ['required', 'integer'],
+            'items.*.unit_id' => ['nullable', 'integer'],
+            'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:100000'],
+            'items.*.price' => ['nullable', 'numeric', 'min:0'],
+            'items.*.discount' => ['nullable', 'numeric', 'min:0'],
+            'order_discount' => ['nullable', 'numeric', 'min:0'],
+            'fulfilment' => ['required', 'in:pickup,delivery'],
+            'delivery_fee' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+        ] + ($preview ? [] : [
+            'name' => ['nullable', 'string', 'max:120'],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'address' => ['nullable', 'string', 'max:500', 'required_if:fulfilment,delivery'],
+            'zone_id' => ['nullable', 'integer'],
+            'notes' => ['nullable', 'string', 'max:500'],
+            'payment' => ['required', 'in:later,now,link'],
+            'payments' => ['array', 'max:6', 'required_if:payment,now'],
+            'payments.*.method' => ['required', 'in:cash,card,transfer'],
+            'payments.*.amount' => ['required', 'numeric', 'gt:0'],
+            'payments.*.payment_terminal_id' => ['nullable', 'integer', 'required_if:payments.*.method,card'],
+            'payments.*.financial_account_id' => ['nullable', 'integer', 'required_if:payments.*.method,transfer'],
+            'payments.*.reference' => ['nullable', 'string', 'max:60', 'required_if:payments.*.method,transfer'],
+        ]);
+    }
+
+    /** معاينة الطلب اليدوي: الأسطر والإجماليات بتسعير البيع نفسه وخصم الطلب ورسوم التوصيل */
+    public function manualPreview(Request $request): JsonResponse
+    {
+        $data = $request->validate($this->manualRules($request, true));
+        $store = OnlineStore::with('establishment', 'branch')->findOrFail($data['online_store_id']);
+        if (empty($data['items'])) {
+            return response()->json(['lines' => [], 'totals' => ['subtotal' => 0, 'discount' => 0, 'vat' => 0, 'fee' => 0, 'total' => 0]]);
+        }
+        $party = filled($data['party_id'] ?? null) ? Party::where('establishment_id', $store->establishment_id)->find($data['party_id']) : null;
+        try {
+            [, $lines] = $this->service->manualLines($store, $request->user(), $data, $party);
+        } catch (ValidationException $e) {
+            return response()->json(['error' => collect($e->errors())->flatten()->first()], 422);
+        }
+        $sub = round(array_sum(array_column($lines, 'line_total')), 2);
+        $fee = $data['fulfilment'] !== 'delivery' ? 0.0 : (isset($data['delivery_fee']) ? (float) $data['delivery_fee'] : $store->deliveryFeeFor($sub));
+
+        return response()->json([
+            'lines' => array_map(fn ($l) => ['list_price' => round($l['list_price'], 4), 'discount' => $l['discount'], 'promotion_name' => $l['promotion_name'], 'line_total' => $l['line_total']], $lines),
+            'totals' => ['subtotal' => round(array_sum(array_map(fn ($l) => $l['quantity'] * $l['list_price'], $lines)), 2), 'discount' => round(array_sum(array_column($lines, 'discount')), 2),
+                'vat' => round(array_sum(array_column($lines, 'vat')), 2), 'fee' => round($fee, 2), 'total' => round($sub + $fee, 2)],
+        ]);
+    }
+
+    /** حفظ الطلب اليدوي: يدخل مراحل المتجر، ومع «رابط دفع» يفتح صفحة الطلب على الرابط ليرسله للعميل */
+    public function manualStore(Request $request): RedirectResponse
+    {
+        $data = $request->validate($this->manualRules($request));
+        $store = OnlineStore::with('establishment', 'branch')->findOrFail($data['online_store_id']);
+        $order = $this->service->placeManual($store, $request->user(), $data);
+
+        return redirect()->to(route('online-orders.show', $order).($data['payment'] === 'link' ? '#lfeen-pay' : ''))
+            ->with('status', $data['payment'] === 'link' ? __('أُنشئ الطلب :number ورابط الدفع جاهز. أرسله للعميل.', ['number' => $order->number]) : __('أُنشئ الطلب :number.', ['number' => $order->number]));
     }
 
     /** وصل المنتج المسبق: تتحوّل طلباته المنتظرة إلى طلبات جديدة ويصل العملاء تنبيه */
@@ -125,7 +220,7 @@ class OnlineOrderController extends Controller
     public function show(Request $request, OnlineOrder $order): View
     {
         $this->authorizeOrder($request, $order);
-        $order->load('items.product:id,public_id,sku,storage', 'deliverables.item', 'deliverables.grant.client', 'deliverables.user:id,name', 'carrier', 'store', 'branch', 'location', 'party', 'invoice', 'processor:id,public_id,name', 'driver:id,public_id,name,phone', 'settlement:id,public_id,number');
+        $order->load('items.product:id,public_id,sku,storage', 'deliverables.item', 'deliverables.grant.client', 'deliverables.user:id,name', 'carrier', 'store', 'branch', 'location', 'party', 'invoice', 'processor:id,public_id,name', 'creator:id,public_id,name', 'driver:id,public_id,name,phone', 'settlement:id,public_id,number');
 
         return view('online-orders.show', [
             'order' => $order,

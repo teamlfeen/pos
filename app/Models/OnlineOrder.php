@@ -87,7 +87,7 @@ class OnlineOrder extends Model
             'assigned_at' => 'datetime', 'delivered_at' => 'datetime', 'settled_at' => 'datetime', 'collected_amount' => 'decimal:2',
             'pickup_split' => 'boolean', 'lat' => 'float', 'lng' => 'float', 'weight' => 'float', 'shipment_events' => 'array', 'address_meta' => 'array', 'shipped_at' => 'datetime', 'tracked_at' => 'datetime',
             'accepted_at' => 'datetime', 'ready_at' => 'datetime', 'out_at' => 'datetime', 'picked_at' => 'datetime', 'arrived_at' => 'datetime', 'completed_at' => 'datetime', 'cancelled_at' => 'datetime', 'removed_items' => 'array', 'customer_notes' => 'array', 'gift' => 'array', 'deliver_on' => 'date',
-            'preorder' => 'boolean', 'preorder_eta' => 'date', 'pay_amount' => 'decimal:2', 'balance_used' => 'decimal:2', 'preorder_arrived_at' => 'datetime',
+            'preorder' => 'boolean', 'preorder_eta' => 'date', 'pay_amount' => 'decimal:2', 'balance_used' => 'decimal:2', 'deposit_paid' => 'decimal:2', 'preorder_arrived_at' => 'datetime',
         ];
     }
 
@@ -245,6 +245,12 @@ class OnlineOrder extends Model
         return $this->belongsTo(User::class, 'processed_by');
     }
 
+    /** الموظف الذي أدخل الطلب يدويًا (TAS-3924) */
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
     /** روابط LFEEN Pay للطلب (TAS-2824) */
     public function payRequests(): HasMany
     {
@@ -274,16 +280,16 @@ class OnlineOrder extends Model
         return $this->paid_online ? min((float) $this->total, $this->payNow()) : 0.0;
     }
 
-    /** ما يُحصَّل عند الاستلام: بعد المدفوع إلكترونيًا والمحجوز من الرصيد المدفوع مسبقًا (TAS-3372) */
+    /** ما يُحصَّل عند الاستلام: بعد المدفوع إلكترونيًا والمحجوز من الرصيد المدفوع مسبقًا (TAS-3372) وعربون الطلب اليدوي (TAS-3924) */
     public function dueOnDelivery(): float
     {
-        return round(max(0, (float) $this->total - $this->prepaid() - (float) $this->balance_used), 2);
+        return round(max(0, (float) $this->total - $this->prepaid() - (float) $this->balance_used - (float) $this->deposit_paid), 2);
     }
 
     /** دُفع كله قبل التسليم: إلكترونيًا أو من الرصيد أو بهما */
     public function settledUpfront(): bool
     {
-        return ($this->paid_online || (float) $this->balance_used > 0) && $this->dueOnDelivery() <= 0;
+        return ($this->paid_online || (float) $this->balance_used > 0 || (float) $this->deposit_paid > 0) && $this->dueOnDelivery() <= 0;
     }
 
     /** طلب شركة الشحن قبل وصول شحنته (BUG-4955): لا تصدر فاتورته ولا يُحصَّل حتى التسليم */

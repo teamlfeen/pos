@@ -6,6 +6,7 @@
 @endphp
 <x-layouts.app :title="__('طلبات المتجر الإلكتروني')" :subtitle="\App\Platform\PosControls::sellsPos(auth()->user()->establishment) ? __('طلبات العملاء من رابط المتجر: اقبلها لحجز الكمية، جهّزها، وسلّمها من نقطة البيع لتصبح فاتورة.') : __('طلبات العملاء من رابط المتجر: اقبلها لحجز الكمية، وجهّزها، وسلّمها لتصدر فاتورتها.')">
     <x-slot:actions>
+        @if ($manual)<button type="button" class="btn btn-primary" onclick="openForm('manual-order')" data-manual-order>+ {{ __('طلب جديد') }}</button>@endif
         <a href="{{ route('online-orders.drivers') }}" class="btn btn-ghost">{{ __('عهدة المندوبين') }}</a>
         @can('reports')<a href="{{ route('reports.show', 'online-orders') }}" class="btn btn-ghost">{{ __('التقرير') }}</a>@endcan
         @can('settings')<a href="{{ route('online-stores.index') }}" class="btn btn-ghost">{{ __('إعدادات المتجر') }}</a>@endcan
@@ -73,7 +74,7 @@
             <tbody>
             @forelse ($orders as $o)
                 <tr>
-                    <td class="whitespace-nowrap"><a href="{{ route('online-orders.show', $o) }}" class="font-semibold tabular-nums hover:underline" dir="ltr">{{ $o->number }}</a>@if ($o->source) <span class="badge">{{ __(\App\Models\StoreIntegration::PROVIDERS[$o->source] ?? $o->source) }}</span>@endif
+                    <td class="whitespace-nowrap"><a href="{{ route('online-orders.show', $o) }}" class="font-semibold tabular-nums hover:underline" dir="ltr">{{ $o->number }}</a>@if ($o->source) <span class="badge">{{ __(\App\Models\StoreIntegration::PROVIDERS[$o->source] ?? $o->source) }}</span>@endif @if ($o->created_by) <span class="badge" title="{{ __('أدخله موظف') }}">{{ __('يدوي') }}</span>@endif
                         <div class="text-xs text-slate-500 tabular-nums">{{ $o->created_at->timezone($tz)->format('Y-m-d H:i') }} · {{ $o->created_at->locale(app()->getLocale())->diffForHumans(short: true) }}</div></td>
                     <td class="text-sm">{{ $o->customer_name }}<div class="text-xs text-slate-500" dir="ltr" style="text-align:right">{{ $o->customer_phone }}</div></td>
                     <td class="text-sm">{{ __(OnlineOrder::FULFILMENTS[$o->fulfilment]) }}@if ($o->zone_name) · {{ $o->zone_name }}@endif @if ($o->driver)<div class="text-xs">🛵 {{ $o->driver->name }}</div>@endif @if ($o->address)<div class="max-w-56 truncate text-xs text-slate-500" title="{{ $o->address }}"><x-na-pin /> {{ $o->address }}</div>@endif</td>
@@ -96,5 +97,8 @@
         </table>
         <div class="mt-4">{{ $orders->links() }}</div>
     </div>
+    @if ($manual)
+        @include('online-orders.manual-dialog')
+    @endif
     @if ($tab === 'active' || $tab === 'new')<script>setTimeout(() => { if (!document.querySelector('dialog[open]')) location.reload(); }, 60000);</script>@endif
 </x-layouts.app>

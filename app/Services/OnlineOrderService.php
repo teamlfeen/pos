@@ -289,6 +289,177 @@ class OnlineOrderService
     }
 
     /**
+     * «طلب جديد» من الموظف في طلبات المتجر (TAS-3924): بمستوى نقطة البيع، الأصناف بأسعار الفرع وقوائم الأسعار والعروض،
+     * والخصم اليدوي على السطر والطلب كله في حدود صلاحية المستخدم، والاستلام أو التوصيل برسوم يحددها. لا يُفرض ظهور الصنف
+     * في المتجر ولا الحد الأدنى للطلب. والدفع: عند التسليم (كأي طلب)، أو الآن بطريقة أو أكثر (عربون العميل يُخصم من فاتورته)،
+     * أو رابط LFEEN Pay يرسله للعميل فينتظر الطلب الدفع. ويدخل الطلب مراحل المتجر وتصدر فاتورته عند التسليم.
+     *
+     * @param  array{party_id?:?int, name?:?string, phone?:?string, fulfilment:string, address?:?string, zone_id?:?int, delivery_fee?:?float, notes?:?string,
+     *     items:list<array{product_id:int, unit_id?:?int, quantity:float, price?:?float, discount?:?float}>, order_discount?:?float,
+     *     payment:string, payments?:list<array{method:string, amount:float, payment_terminal_id?:?int, financial_account_id?:?int, reference?:?string}>}  $data
+     */
+    public function placeManual(OnlineStore $store, User $user, array $data): OnlineOrder
+    {
+        $store->loadMissing('establishment', 'branch');
+        $est = $store->establishment;
+        $branchId = (int) $store->branch_id;
+        $fulfilment = $data['fulfilment'] === 'delivery' ? 'delivery' : 'pickup';
+        if ($fulfilment === 'delivery' && blank($data['address'] ?? null)) {
+            throw ValidationException::withMessages(['address' => __('اكتب عنوان التوصيل.')]);
+        }
+        $party = filled($data['party_id'] ?? null) ? Party::where('establishment_id', $est->id)->where('is_customer', true)->find($data['party_id']) : null;
+        if (filled($data['party_id'] ?? null) && ! $party) {
+            throw ValidationException::withMessages(['party_id' => __('اختر العميل.')]);
+        }
+        $name = trim((string) ($party?->name ?? $data['name'] ?? ''));
+        $phone = $party?->phone ? (self::phone($party->phone) ?? $party->phone) : (filled($data['phone'] ?? null) ? (self::phone($data['phone']) ?? throw ValidationException::withMessages(['phone' => Countries::invalidMessage()])) : null);
+        if ($name === '' || ! $phone) {
+            throw ValidationException::withMessages([$name === '' ? 'name' : 'phone' => __('اكتب اسم العميل وجواله، أو اختر عميلًا مسجلًا.')]);
+        }
+        $party ??= Party::where('establishment_id', $est->id)->where('is_customer', true)->where('phone', $phone)->first();
+
+        [$items, $lines] = $this->manualLines($store, $user, $data, $party);
+        $stockLines = array_values(array_filter($lines, fn ($l) => ! Preorders::on($l['product'])));
+        if ($stockLines) {
+            $this->assertStock($store, $stockLines);
+        }
+
+        $subtotal = round(array_sum(array_column($lines, 'line_total')), 2);
+        $zone = $fulfilment === 'delivery' && filled($data['zone_id'] ?? null) ? $store->activeZones()->find($data['zone_id']) : null;
+        $fee = $fulfilment !== 'delivery' ? 0.0 : (isset($data['delivery_fee']) && $data['delivery_fee'] !== '' && $data['delivery_fee'] !== null ? round(max(0, (float) $data['delivery_fee']), 2) : $store->deliveryFeeFor($subtotal, $zone));
+        $total = round($subtotal + ($fee > 0 ? $this->deliveryLine($est, $branchId, $fee)['line_total'] : 0.0), 2);
+
+        // الدفع الآن: عربون للعميل بطريقة أو أكثر على صندوق القناة (فرع بلا محل) أو صندوق بوردية مفتوحة في الفرع
+        $payment = in_array($data['payment'] ?? null, ['later', 'now', 'link'], true) ? $data['payment'] : 'later';
+        $payments = [];
+        $register = null;
+        if ($payment === 'now') {
+            foreach ($data['payments'] ?? [] as $p) {
+                if (in_array($p['method'] ?? null, ['cash', 'card', 'transfer'], true) && round((float) ($p['amount'] ?? 0), 2) > 0) {
+                    if ($p['method'] === 'transfer' && blank($p['reference'] ?? null)) {
+                        throw ValidationException::withMessages(['payments' => __('اكتب رقم التحويل.')]);
+                    }
+                    $payments[] = array_intersect_key($p, array_flip(['method', 'payment_terminal_id', 'financial_account_id', 'reference'])) + ['amount' => round((float) $p['amount'], 2)];
+                }
+            }
+            $paid = round(array_sum(array_column($payments, 'amount')), 2);
+            if (! $payments) {
+                throw ValidationException::withMessages(['payments' => __('اكتب مبلغ الدفع.')]);
+            }
+            if ($paid - $total > 0.004) {
+                throw ValidationException::withMessages(['payments' => __('المدفوع :paid أكبر من إجمالي الطلب :total.', ['paid' => number_format($paid, 2), 'total' => number_format($total, 2)])]);
+            }
+            $register = CashRegister::forOrders($store->branch) ?? CashRegister::with('openSession')->where('branch_id', $branchId)->where('is_active', true)->whereHas('openSession')
+                ->orderByRaw('CASE WHEN id = ? THEN 0 ELSE 1 END', [(int) $store->cash_register_id])->orderBy('id')->first()
+                ?? throw ValidationException::withMessages(['payments' => __('لا توجد وردية مفتوحة في :branch لقبض الدفعة — افتح الوردية أو اختر «عند التسليم».', ['branch' => $store->branch->name])]);
+        }
+        if ($payment === 'link' && ! app(LfeenPay::class)->on($store)) {
+            throw ValidationException::withMessages(['payment' => __('روابط الدفع غير مفعّلة في هذا المتجر — فعّل LFEEN Pay من إعدادات الدفع.')]);
+        }
+
+        return DB::transaction(function () use ($store, $est, $user, $data, $party, $name, $phone, $fulfilment, $zone, $lines, $stockLines, $subtotal, $fee, $total, $payment, $payments, $register) {
+            $holds = $store->reserveOn() === 'order';
+            if ($holds && $stockLines) {
+                OnlineStore::whereKey($store->id)->lockForUpdate()->first();
+                $this->assertStock($store, $stockLines);
+            }
+            $loc = $this->fulfilmentLocation($store, $lines);
+            Promotions::consume(array_column($lines, 'promotion_id'));
+            $party ??= Party::create([
+                'establishment_id' => $est->id, 'kind' => 'individual', 'is_customer' => true,
+                'name' => $name, 'phone' => $phone, 'notes' => 'من طلبات المتجر',
+            ]);
+            $order = OnlineOrder::create([
+                'establishment_id' => $est->id,
+                'online_store_id' => $store->id,
+                'branch_id' => $loc->branch_id,
+                'location_id' => $loc->id,
+                'party_id' => $party->id,
+                'created_by' => $user->id,
+                'number' => DocumentNumber::next($est->id, $store->branch_id, 'online_order', $store->branch->code),
+                'holds_stock' => $holds,
+                'customer_name' => mb_substr($name, 0, 120),
+                'customer_phone' => $phone,
+                'fulfilment' => $fulfilment,
+                'address' => $fulfilment === 'delivery' ? mb_substr(trim((string) $data['address']), 0, 500) : null,
+                'zone_id' => $zone?->id,
+                'zone_name' => $zone?->name,
+                'eta_minutes' => $zone?->eta_minutes,
+                'notes' => filled($data['notes'] ?? null) ? mb_substr(trim($data['notes']), 0, 500) : null,
+                'subtotal' => $subtotal,
+                'delivery_fee' => $fee,
+                'total' => $total,
+                'status' => $payment === 'link' ? 'pending_payment' : 'new',
+                'payment_method' => $payment === 'link' ? 'lfeen_pay' : null,
+            ]);
+            $this->saveItems($order, $lines, []);
+            if ($payments) {
+                $deposits = app(PrepaymentService::class);
+                foreach ($payments as $p) {
+                    $deposits->receiveDeposit($register, $p + ['party_id' => $party->id, 'purpose' => 'طلب إلكتروني '.$order->number], $user);
+                }
+                $order->update(['deposit_paid' => round(array_sum(array_column($payments, 'amount')), 2)]);
+            }
+            if ($payment === 'link') {
+                app(LfeenPay::class)->create($order->setRelation('store', $store), 'merchant', $user);
+            }
+
+            return $order;
+        });
+    }
+
+    /**
+     * أسطر الطلب اليدوي (TAS-3924) بتسعير البيع نفسه، وخصم الطلب موزّعًا على الأسطر، مع فحوص نقطة البيع: السعر النهائي،
+     * وأزرار الخصم الظاهرة، وحد خصم المستخدم، وأقل سعر بيع. — [items, lines]
+     */
+    public function manualLines(OnlineStore $store, User $user, array $data, ?Party $party): array
+    {
+        // الأسطر كما في نقطة البيع: السعر اليدوي بصلاحية «تعديل سعر البيع»، والخصم مبلغ على السطر
+        $canPrice = $user->can('price-override');
+        $items = [];
+        foreach ($data['items'] ?? [] as $i) {
+            if ((int) ($i['product_id'] ?? 0) && (float) ($i['quantity'] ?? 0) > 0) {
+                $items[] = ['product_id' => (int) $i['product_id'], 'unit_id' => ($i['unit_id'] ?? null) ? (int) $i['unit_id'] : null, 'quantity' => round((float) $i['quantity'], 3),
+                    'price' => $canPrice && isset($i['price']) && $i['price'] !== '' && $i['price'] !== null ? round((float) $i['price'], 4) : null, 'discount' => round(max(0, (float) ($i['discount'] ?? 0)), 2)];
+            }
+        }
+        if (! $items) {
+            throw ValidationException::withMessages(['items' => __('أضف صنفًا واحدًا على الأقل.')]);
+        }
+        if (count($items) > self::MAX_LINES) {
+            throw ValidationException::withMessages(['items' => __('الحد :max صنف في الطلب.', ['max' => self::MAX_LINES])]);
+        }
+        $list = PriceLists::resolve($store->establishment_id, $party, (int) $store->branch_id) ?? PriceLists::forStore($store->establishment_id, (int) $store->branch_id);
+        $lines = $this->sales->priceLines($store->establishment, $items, (int) $store->branch_id, $list);
+        // خصم الطلب كله: يتوزع على الأسطر التي تقبل الخصم بنسبة صافيها، والباقي من التقريب على آخرها
+        $orderDiscount = round(max(0, (float) ($data['order_discount'] ?? 0)), 2);
+        if ($orderDiscount > 0) {
+            $open = array_keys(array_filter($lines, fn ($l) => ! ($l['product']->no_discount ?? false) && $l['line_total'] > 0));
+            $base = array_sum(array_map(fn ($k) => $lines[$k]['line_total'], $open));
+            if ($orderDiscount - $base > 0.004) {
+                throw ValidationException::withMessages(['order_discount' => __('خصم الطلب أكبر من قيمة الأصناف التي تقبل الخصم.')]);
+            }
+            $left = $orderDiscount;
+            foreach ($open as $n => $k) {
+                $share = $n === array_key_last($open) ? $left : round($orderDiscount * $lines[$k]['line_total'] / $base, 2);
+                $items[$k]['discount'] = round($items[$k]['discount'] + $share, 2);
+                $left = round($left - $share, 2);
+            }
+            $lines = $this->sales->priceLines($store->establishment, $items, (int) $store->branch_id, $list);
+        }
+        SaleService::assertNoDiscount($items, $lines);
+        SaleService::assertDiscountsShown($store->establishment, $items);
+        $limit = PosApprovalService::limit($user);
+        $max = collect(PosApprovalService::percents($items, $lines))->max('percent') ?? 0;
+        if ($limit !== null && $max > $limit + 0.005) {
+            throw ValidationException::withMessages(['items' => __('الخصم :max% أعلى من حدك (:limit%).', ['max' => round($max, 2), 'limit' => round($limit, 2)])]);
+        }
+        SaleService::assertMinPrices($items, $lines);
+
+        return [$items, $lines];
+    }
+
+    /**
      * شحن الطلب بشركته: البوليصة من واجهة الشركة (أو رقمها يكتبه الموظف للشركات بلا ربط)، وملصقها يُحفظ،
      * والطلب يصير «مع شركة الشحن». التحصيل والفاتورة بعد ذلك من نقطة البيع كباقي الطلبات.
      */
@@ -848,6 +1019,10 @@ class OnlineOrderService
             }
             // الرصيد المدفوع مسبقًا المحجوز عند الطلب (TAS-3372): دفعة بطاقة تُخصم بقيدها على التزام 2109
             $balance = (float) $locked->balance_used > 0 && $locked->gift_card_id ? [['method' => 'gift_card', 'amount' => (float) $locked->balance_used, 'gift_card_id' => $locked->gift_card_id]] : [];
+            // ما دفعه العميل عند الطلب اليدوي (TAS-3924): عربونه يُخصم من الفاتورة
+            if ((float) $locked->deposit_paid > 0 && $locked->party_id) {
+                $balance[] = ['method' => 'deposit', 'amount' => (float) $locked->deposit_paid];
+            }
             if (($online = StorePayments::invoicePayment($locked)) || $balance) {
                 // دفعه العميل في المتجر (TAS-2771): على الحساب الوسيط لمدفوعات المنصة أو مستحقات المزود حتى يُحوَّل
                 // والعربون (TAS-2878): الباقي بما حصّله الكاشير أو المندوب. والدفعة «online» من الشاشة تحل محلها الدفعات الفعلية

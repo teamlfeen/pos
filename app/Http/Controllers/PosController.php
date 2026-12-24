@@ -938,7 +938,7 @@ class PosController extends Controller
             'key' => 'w'.$o->id, 'id' => $o->id, 'number' => $o->number, 'party_id' => $o->party_id, 'items' => $items,
             'accept' => route('online-orders.invoice', $o), 'status' => $o->status, 'status_label' => OnlineOrder::STATUSES[$o->status], 'tone' => OnlineOrder::TONES[$o->status], 'customer' => $o->customer_name, 'total' => (float) $o->total, 'fulfilment' => $o->fulfilment,
             // بطاقة الطلب في نقطة البيع (يبقى طلبًا حتى التسليم)
-            'fulfilment_label' => OnlineOrder::FULFILMENTS[$o->fulfilment] ?? $o->fulfilment, 'phone' => $o->customer_phone, 'paid' => $o->settledUpfront(), 'prepaid' => (StorePayments::invoicePayment($o) ? $o->prepaid() : 0) + (float) $o->balance_used, 'items_count' => $o->items->count(),
+            'fulfilment_label' => OnlineOrder::FULFILMENTS[$o->fulfilment] ?? $o->fulfilment, 'phone' => $o->customer_phone, 'paid' => $o->settledUpfront(), 'prepaid' => (StorePayments::invoicePayment($o) ? $o->prepaid() : 0) + (float) $o->balance_used + (float) $o->deposit_paid, 'items_count' => $o->items->count(),
             'lines' => $o->items->map(fn ($i) => ['name' => $i->name, 'quantity' => (float) $i->quantity, 'total' => round((float) $i->price * (float) $i->quantity - (float) $i->discount, 2)])->all(),
             'delivery_fee' => (float) $o->delivery_fee,
             'awaits_shipment' => $o->awaitsShipment(), // طلب شركة الشحن قبل التسليم (BUG-4955): لا فاتورة ولا تحصيل بعد
