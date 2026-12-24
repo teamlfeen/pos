@@ -308,7 +308,7 @@ class OnlineOrderController extends Controller
         $register = $this->settleRegisters($user->branchIds(), false)->firstWhere('id', (int) $data['cash_register_id']) ?? abort(404);
         $transfer = $this->service->settle($driver, $register, array_map('intval', $data['orders'] ?? []), $user, array_map('intval', $data['payments'] ?? []));
 
-        return redirect()->route('online-orders.drivers')->with('status', __('استلمت :amount من :driver في :register — سند :number.', ['amount' => number_format((float) $transfer->amount, 2), 'driver' => $driver->name, 'register' => $register->name, 'number' => $transfer->number]));
+        return redirect()->route('online-orders.drivers')->with('status', __('استلمت :amount من :driver في :register — سند :number.', ['amount' => number_format((float) $transfer->amount, 2), 'driver' => $driver->name, 'register' => $register->is_channel ? ($register->cashAccount?->name ?? __('النقدية')) : $register->name, 'number' => $transfer->number]));
     }
 
     /** التحصيل من نقطة البيع (نفس شكل تحصيل طلبات الموظفين) */

@@ -178,7 +178,8 @@ class DeliveryDriversTest extends TestCase
         $this->get(route('online-orders.drivers'))->assertOk()->assertSee('110.00')->assertSee('value="'.$channel->id.'"', false)->assertSee($cash->name)
             ->assertDontSee('افتح وردية على صندوق')->assertDontSee('نقدية الصندوق');
         $this->post(route('online-orders.drivers.settle', $this->driver), ['cash_register_id' => $this->register->id, 'orders' => [$order->id]])->assertNotFound();
-        $this->post(route('online-orders.drivers.settle', $this->driver), ['cash_register_id' => $channel->id, 'orders' => [$order->id]])->assertSessionHasNoErrors();
+        $this->post(route('online-orders.drivers.settle', $this->driver), ['cash_register_id' => $channel->id, 'orders' => [$order->id]])->assertSessionHasNoErrors()
+            ->assertSessionHas('status', fn ($m) => str_contains($m, $cash->name) && ! str_contains($m, $channel->name));
 
         $transfer = \App\Models\AccountTransfer::find($order->fresh()->driver_settlement_id);
         $this->assertSame($cash->id, $transfer->to_account_id);
