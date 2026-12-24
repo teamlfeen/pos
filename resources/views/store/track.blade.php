@@ -10,6 +10,8 @@
     $mine = $customer && $customer->id === $order->party_id;
     $digital = \App\Models\DigitalDelivery::with('product', 'order:id,number', 'invoice:id,number')->where('online_order_id', $order->id)->orderBy('id')->get();
     $deliveredIds = $digital->whereNull('revoked_at')->pluck('product_id')->all();
+    // المنتجات الرقمية المسلَّمة كلها (BUG-5113): «تم التسليم» ولو بقيت الفاتورة للمتجر
+    $digitalDone = $order->status === 'new' && $order->digitalDelivered();
     // إلغاء بعض المنتجات (TAS-2783): قبل بدء التجهيز، ولطلبات متجرنا، وفيه أكثر من قطعة
     $editable = $store->customer_cancel_items && $order->status === 'new' && ! $order->source && ! $order->invoice_id && $order->items->sum(fn ($i) => (float) $i->quantity) > 1;
     // ملاحظة العميل وإلغاء الطلب كله حسب سياسة المتجر
@@ -42,9 +44,11 @@
                         <h1 class="text-2xl font-bold tabular-nums" dir="ltr">{{ $order->number }}</h1>
                         <div class="mt-1 text-sm text-slate-500"><time datetime="{{ $order->created_at->toIso8601String() }}">{{ $order->created_at->timezone($tz)->format('Y-m-d H:i') }}</time></div>
                     </div>
-                    <span class="{{ OnlineOrder::TONES[$order->status] }} !px-3 !py-1 !text-sm">{{ $order->statusLabel() }}</span>
+                    @if ($digitalDone)<span class="badge badge-good !px-3 !py-1 !text-sm" data-digital-done>{{ __('تم التسليم') }}</span>@else<span class="{{ OnlineOrder::TONES[$order->status] }} !px-3 !py-1 !text-sm">{{ $order->statusLabel() }}</span>@endif
                 </div>
                     @if ($order->status === 'preorder')<p class="mt-3 text-sm text-slate-500">{{ __('استلمنا طلبك المسبق، وسنبلغك حين يصل المنتج.') }}@if ($order->preorder_eta) {{ __('الوصول المتوقع: :date.', ['date' => $order->preorder_eta->format('Y-m-d')]) }}@endif</p>
+                    @elseif ($digitalDone)<p class="mt-3 text-sm font-semibold">{{ __('سُلِّمت مشترياتك الرقمية، وتجدها أدناه.') }}</p>
+                    @elseif ($order->status === 'new' && $order->digitalGoods())<p class="mt-3 text-sm text-slate-500">{{ __('استلمنا طلبك، ويسلّمك المتجر منتجاتك الرقمية في هذه الصفحة قريبًا.') }}</p>
                     @elseif ($order->status === 'new')<p class="mt-3 text-sm text-slate-500">{{ __('استلمنا طلبك، وسنؤكده خلال دقائق.') }}</p>
                     @elseif ($order->status === 'accepted')<p class="mt-3 text-sm text-slate-500">{{ $store->prep_minutes !== null ? __('نجهّز طلبك الآن — حوالي :n دقيقة.', ['n' => $store->prep_minutes]) : __('نجهّز طلبك الآن.') }}</p>
                     @elseif ($order->status === 'ready' && $order->shipping_carrier_id)<p class="mt-3 text-sm font-semibold">{{ __('طلبك جاهز وسيُسلَّم إلى :carrier قريبًا.', ['carrier' => $order->carrier_name]) }}</p>
@@ -85,6 +89,17 @@
                     </div>
                 @endif
             </section>
+
+            {{-- التحميل أول ما يراه العميل بعد الحالة (BUG-5113) --}}
+            @if ($digital->isNotEmpty())
+                <section class="card" data-track-digital>
+                    <h2 class="mb-1 font-bold">{{ __('منتجاتك الرقمية') }}</h2>
+                    <p class="mb-3 text-sm text-slate-500">{{ __('سُلِّمت بعد تأكيد الدفع. احتفظ بها ولا تشاركها مع أحد.') }}</p>
+                    @include('digital._items', ['rows' => $digital, 'inline' => false])
+                </section>
+            @elseif ($order->fulfilment === 'digital' && in_array($order->status, OnlineOrder::UNPAID, true))
+                <section class="card text-sm text-slate-500">{{ __('تصلك منتجاتك الرقمية هنا فور تأكيد الدفع.') }}</section>
+            @endif
 
             {{-- المنتجات بصورها، وإلغاء بعضها قبل التجهيز --}}
             <section class="card !p-0" data-track-items>
@@ -199,22 +214,13 @@
                     @endforeach
                     @if ($canNote)
                         <form method="POST" action="{{ route('store.note', $order->public_token) }}" class="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end" data-note-form>@csrf
-                            <div class="flex-1"><label class="label" for="tr-note">{{ __('أضف ملاحظة للمتجر') }}</label><textarea id="tr-note" name="note" rows="2" class="input" required minlength="2" maxlength="500" placeholder="{{ __('مثال: اتصل قبل الوصول، أو غلّف المنتج هدية') }}"></textarea></div>
+                            <div class="flex-1"><label class="label" for="tr-note">{{ __('أضف ملاحظة للمتجر') }}</label><textarea id="tr-note" name="note" rows="2" class="input" required minlength="2" maxlength="500" placeholder="{{ $order->fulfilment === 'digital' ? __('مثال: سؤال عن المنتج، أو مشكلة في التحميل') : __('مثال: اتصل قبل الوصول، أو غلّف المنتج هدية') }}"></textarea></div>
                             <button class="btn btn-primary shrink-0">{{ __('إرسال الملاحظة') }}</button>
                         </form>
                     @endif
                 </section>
             @endif
 
-            @if ($digital->isNotEmpty())
-                <section class="card" data-track-digital>
-                    <h2 class="mb-1 font-bold">{{ __('منتجاتك الرقمية') }}</h2>
-                    <p class="mb-3 text-sm text-slate-500">{{ __('سُلِّمت بعد تأكيد الدفع. احتفظ بها ولا تشاركها مع أحد.') }}</p>
-                    @include('digital._items', ['rows' => $digital, 'inline' => false])
-                </section>
-            @elseif ($order->fulfilment === 'digital' && in_array($order->status, OnlineOrder::UNPAID, true))
-                <section class="card text-sm text-slate-500">{{ __('تصلك منتجاتك الرقمية هنا فور تأكيد الدفع.') }}</section>
-            @endif
 
             @if ($order->deliverables->isNotEmpty())
                 {{-- TAS-2928: ملفات وروابط سلّمها المتجر لطلبك --}}
@@ -266,7 +272,11 @@
             {{-- الاستلام أو التوصيل --}}
             <section class="card text-sm" data-track-fulfilment>
                 <h2 class="mb-2 font-bold">{{ __(OnlineOrder::FULFILMENTS[$order->fulfilment]) }}@if ($order->carrier_name) — {{ $order->carrier_name }}@endif</h2>
-                @if ($order->fulfilment === 'digital')<div class="mb-2 text-slate-500">{{ $order->items->every(fn ($i) => $i->product?->type === 'service') ? __('بلا استلام ولا توصيل: يتابع المتجر طلبك معك، ويسلّمك العمل في هذه الصفحة.') : ($digital->whereNotNull('emailed_at')->isNotEmpty() ? __('بلا شحن: تُسلَّم المنتجات الرقمية في هذه الصفحة، وأُرسلت إلى بريدك.') : __('بلا شحن: تُسلَّم المنتجات الرقمية في هذه الصفحة.')) }}</div>
+                @if ($order->fulfilment === 'digital')<div class="mb-2 text-slate-500">{{ $order->items->every(fn ($i) => $i->product?->type === 'service') ? __('بلا استلام ولا توصيل: يتابع المتجر طلبك معك، ويسلّمك العمل في هذه الصفحة.') : ($digital->whereNotNull('emailed_at')->isNotEmpty() ? __('بلا شحن: تُسلَّم المنتجات الرقمية في هذه الصفحة، وأُرسلت إلى بريدك.') : match ($order->digital_send) {
+                    'email' => __('بلا شحن: تُسلَّم المنتجات الرقمية في هذه الصفحة، وتُرسل إلى بريدك :email.', ['email' => $order->digital_email]),
+                    'whatsapp' => __('بلا شحن: تُسلَّم المنتجات الرقمية في هذه الصفحة، ويرسلها المتجر إلى واتساب على رقم جوالك.'),
+                    default => __('بلا شحن: تُسلَّم المنتجات الرقمية في هذه الصفحة.'),
+                }) }}</div>
                 @elseif ($order->address)<div class="mb-2 text-slate-500"><x-na-pin /> @if ($order->zone_name)<b>{{ $order->zone_name }}</b> — @endif @if ($order->city)<b>{{ $order->city }}</b> — @endif{{ $order->address }}@if ($order->hasPin()) · <a class="underline" target="_blank" rel="noopener" href="{{ $order->mapUrl() }}"><x-pin /> {{ __('موقعك المحدد') }}</a>@endif</div>@else<div class="mb-2 flex items-center gap-3 text-slate-500">@if ($pkLogo = \App\Services\MenuOrdering::pointLogo($pickBranch))<img src="{{ $pkLogo }}" alt="" class="size-10 shrink-0 rounded-lg bg-white object-contain p-0.5 ring-1 ring-slate-200 dark:ring-slate-700" data-pickup-logo>@endif<span>{{ $pickBranch->name }}@if ($line = \App\Models\Branch::addressLine($pickBranch->sellerAddress())) — {{ $line }}@endif</span></div>
                     @if ($order->pickup_split)<div class="mb-2 text-xs text-amber-700 dark:text-amber-400" data-pickup-split>{{ __('نجهّز طلبك من أكثر من فرع، ثم تستلمه من :branch — قد يتأخر التجهيز قليلًا.', ['branch' => $pickBranch->name]) }}</div>@endif
                     <div class="mb-2 flex flex-wrap gap-2 text-sm">@include('partials.branch-location', ['url' => $pickBranch->directionsUrl(), 'title' => $store->title().' — '.$pickBranch->name, 'class' => 'btn btn-ghost !px-3 !py-1.5 text-sm'])</div>@endif

@@ -265,7 +265,7 @@ class DigitalGoodsTest extends TestCase
         $this->postJson('/payments/simulator/'.$pay->checkout_id, ['number' => '4111 1111 1111 1111', 'month' => '12', 'year' => '2031'])->assertOk();
         $this->get(route('store.pay.result', [$order->public_token, $pay->public_id]));
         $d = DigitalDelivery::where('online_order_id', $order->id)->sole();
-        $this->assertSame('reserved', $d->code->status);
+        $this->assertSame('sold', $d->code->status); // BUG-5113: صدرت فاتورته آليًا فور الدفع (الوردية مفتوحة)
         // TAS-3561: البريد من بريد المتجر المربوط، فيه رابط صفحة التسليم لا الرمز نفسه
         $m = MailMessage::where('kind', 'digital')->sole();
         $this->assertSame(['noura@example.com'], $m->recipients);
@@ -283,10 +283,9 @@ class DigitalGoodsTest extends TestCase
         // صفحة «مشترياتي الرقمية» للعميل المسجّل
         $this->get(route('store.digital', $store->slug))->assertRedirect();
         $this->withSession(['store_customer.'.$store->establishment_id.'.id' => $customer->id])->get(route('store.digital', $store->slug))->assertOk()->assertSee($p->name)->assertSee($d->url(), false);
-        // الفاتورة تنقل الرمز نفسه إلى «مباع» بلا رمز جديد
-        $this->actingAs($this->owner)->post(route('online-orders.action', [$order, 'accept']))->assertSessionHasNoErrors();
-        $this->actingAs($this->owner)->postJson(route('online-orders.invoice', $order), ['cash_register_id' => $this->register->id, 'payments' => [['method' => 'cash', 'amount' => (float) $order->total]]])->assertCreated();
+        // BUG-5113: لا تجهيز ينتظره، فيكتمل بفاتورته آليًا من صندوق الفرع المفتوح، والفاتورة تنقل الرمز نفسه إلى «مباع» بلا رمز جديد
         $inv = Invoice::where('online_order_id', $order->id)->sole();
+        $this->assertSame(['completed', $inv->id], [$order->fresh()->status, $order->fresh()->invoice_id]);
         $this->assertSame([$inv->id, 'sold'], [$d->fresh()->invoice_id, $d->fresh()->code->status]);
         $this->assertSame(1, DigitalDelivery::where('product_id', $p->id)->count());
         $this->assertSame(1, DigitalGoods::stockOf($p));

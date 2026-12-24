@@ -997,6 +997,8 @@ class StorePayments
             Vehicles::extend($order);
             // المنتجات الرقمية تُسلَّم فور تأكيد الدفع (TAS-2775)
             app(DigitalGoods::class)->deliverOrder($order);
+            // ولا تجهيز ينتظره الطلب الرقمي كله (BUG-5113): يكتمل بفاتورته بعد حفظ الدفعة
+            DB::afterCommit(fn () => app(OnlineOrderService::class)->digitalInvoice($order));
             // بطاقات الخصم (TAS-2984) تصدر فور الدفع
             app(DiscountCards::class)->fromOrder($order);
             // اشتراكات النادي الرياضي وتمديدها من بوابة المشتركين (TAS-3615)

@@ -88,6 +88,8 @@ class OnlineOrderService
             }
         }
         $phone = self::phone($data['phone']) ?? throw ValidationException::withMessages(['phone' => Countries::invalidMessage()]);
+        // طريقة استلام المنتجات الرقمية يختارها العميل من الطرق التي يتيحها المتجر (BUG-5113)
+        [$digitalSend, $digitalEmail] = $fulfilment === 'digital' ? self::digitalSend($store, $data) : [null, null];
         // محل الهدايا والورد (TAS-2934): موعد التسليم من نوافذ التاجر، وإجباري لطلب الهدية حسب الإعداد
         $gift = self::gift($data['gift'] ?? null, $est);
         [$deliverOn, $deliverWindow] = $fulfilment !== 'digital' && Gifting::on($est)
@@ -199,7 +201,7 @@ class OnlineOrderService
                 : __('الدفع عند الاستلام متاح :limit. اختر طريقة أخرى.', ['limit' => MenuPayments::limitText($limit)])]);
         }
 
-        return DB::transaction(function () use ($customer, $total, $balanceUsed, $store, $est, $party, $phone, $data, $fulfilment, $zone, $carrier, $courier, $weight, $pin, $items, $lines, $subtotal, $fee, $code, $pickupBranch, $split, $pay, $pre, $stockLines, $carDeposit, $gift, $deliverOn, $deliverWindow) {
+        return DB::transaction(function () use ($customer, $total, $balanceUsed, $store, $est, $party, $phone, $data, $fulfilment, $zone, $carrier, $courier, $weight, $pin, $items, $lines, $subtotal, $fee, $code, $pickupBranch, $split, $pay, $pre, $stockLines, $carDeposit, $gift, $deliverOn, $deliverWindow, $digitalSend, $digitalEmail) {
             // الحجز عند الطلب: طلب واحد في كل مرة للمتجر نفسه، ويُعاد فحص المتوفر داخل القفل حتى لا تُباع الكمية نفسها مرتين
             $holds = $store->reserveOn() === 'order' && ! $pre['preorder'];
             if ($holds || $pre['preorder']) {
@@ -225,6 +227,9 @@ class OnlineOrderService
                 'establishment_id' => $est->id, 'kind' => 'individual', 'is_customer' => true,
                 'name' => trim($data['name']), 'phone' => $phone, 'notes' => 'من المتجر الإلكتروني',
             ]);
+            if ($digitalEmail && ! $party->email) {
+                $party->update(['email' => $digitalEmail]); // يبقى في ملفه لفواتيره ومشترياته القادمة
+            }
             $order = OnlineOrder::create([
                 'establishment_id' => $est->id,
                 'online_store_id' => $store->id,
@@ -236,6 +241,8 @@ class OnlineOrderService
                 'customer_name' => trim($data['name']),
                 'customer_phone' => $phone,
                 'fulfilment' => $fulfilment,
+                'digital_send' => $digitalSend,
+                'digital_email' => $digitalEmail,
                 'pickup_split' => $split,
                 'address' => $fulfilment === 'delivery' ? (trim((string) ($data['address'] ?? '')) ?: 'الموقع المحدد على الخريطة') : null,
                 'address_meta' => $fulfilment === 'delivery' && ! empty($data['address_meta']) ? $data['address_meta'] : null,
@@ -393,6 +400,29 @@ class OnlineOrderService
             $note = __('لم تصدر الفاتورة آليًا: :reason', ['reason' => $e instanceof ValidationException ? collect($e->errors())->flatten()->first() : __('خطأ غير متوقع')]);
             if ((collect($order->shipment_events ?? [])->last()['text'] ?? null) !== $note) {
                 $order->forceFill(['shipment_events' => [...($order->shipment_events ?? []), ['at' => now()->toIso8601String(), 'text' => $note]]])->saveQuietly();
+            }
+
+            return null;
+        }
+    }
+
+    /**
+     * طلب المنتجات الرقمية المدفوع والمسلَّم كله (BUG-5113): لا تجهيز ينتظره، فيكتمل بفاتورته آليًا من صندوق الفرع
+     * ذي الوردية المفتوحة. وإن لم تُفتح وردية يبقى «جديدًا» ليفوتره المتجر، والعميل يراه مسلَّمًا في الحالتين
+     */
+    public function digitalInvoice(OnlineOrder $order): ?Invoice
+    {
+        $order = $order->fresh(['store', 'branch', 'items.product']);
+        if (! $order || $order->status !== 'new' || $order->invoice_id || ! $order->settledUpfront() || ! $order->digitalDelivered()) {
+            return null;
+        }
+        try {
+            $by = User::find($order->processed_by) ?? User::where('establishment_id', $order->establishment_id)->where('role', 'owner')->orderBy('id')->firstOrFail();
+
+            return $this->invoice($order, $this->deliveryRegister($order), [], $by);
+        } catch (\Throwable $e) {
+            if (! $e instanceof ValidationException) {
+                report($e);
             }
 
             return null;
@@ -812,7 +842,7 @@ class OnlineOrderService
                 'location_id' => $locked->location_id,
                 'items' => $items,
                 'payments' => $payments,
-                'notes' => trim('طلب إلكتروني '.$locked->number.($locked->fulfilment === 'delivery' ? ' — توصيل'.($locked->zone_name ? ' ('.$locked->zone_name.')' : '').': '.$locked->address : ' — استلام من الفرع').($locked->notes ? ' — '.$locked->notes : '')),
+                'notes' => trim('طلب إلكتروني '.$locked->number.($locked->fulfilment === 'delivery' ? ' — توصيل'.($locked->zone_name ? ' ('.$locked->zone_name.')' : '').': '.$locked->address : ($locked->fulfilment === 'digital' ? ' — تسليم رقمي' : ' — استلام من الفرع')).($locked->notes ? ' — '.$locked->notes : '')),
             ], $cashier, ['online_order_id' => $locked->id] + array_filter(['influencer_id' => $locked->influencer_id]) + array_intersect_key($overrides, ['custody_account_id' => 1]));
 
             $locked->update(['status' => 'completed', 'invoice_id' => $invoice->id, 'completed_at' => now(), 'processed_by' => $cashier->id,
@@ -931,6 +961,49 @@ class OnlineOrderService
         }
 
         return array_filter(['name' => mb_substr($name, 0, 120), 'phone' => $phone, 'message' => mb_substr(trim(strip_tags((string) ($gift['message'] ?? ''))), 0, 300) ?: null, 'hide_price' => ! empty($gift['hide_price'])] + $card, fn ($v) => $v !== null && $v !== false);
+    }
+
+    /**
+     * طرق استلام المنتجات الرقمية في السلة (BUG-5113): صفحة الطلب دائمًا، والبريد وواتساب حين يتيحهما المتجر لأحد منتجاتها.
+     * سلة خدمات عن بُعد بلا منتج رقمي: [] (يسلّم المتجر العمل في صفحة الطلب)
+     */
+    public static function digitalWays(OnlineStore $store, array $items): array
+    {
+        $ids = array_unique(array_filter(array_map(fn ($i) => (int) ($i['product_id'] ?? 0), $items)));
+        $digital = $ids ? Product::where('establishment_id', $store->establishment_id)->whereIn('id', $ids)->where('type', 'digital')->get() : collect();
+        if ($digital->isEmpty()) {
+            return [];
+        }
+        $mailReady = DigitalGoods::mailReady($store->establishment_id, $store->branch_id);
+        $ways = $digital->flatMap(fn (Product $p) => DigitalGoods::ways($p, $store->branch_id, $mailReady, $store->establishment))->unique()->all();
+
+        return array_values(array_intersect(['page', 'email', 'whatsapp'], $ways));
+    }
+
+    /** [الطريقة، البريد] من اختيار العميل: البريد يحتاج عنوانًا صحيحًا، والطريقة غير المتاحة تُرفض */
+    private static function digitalSend(OnlineStore $store, array $data): array
+    {
+        $ways = self::digitalWays($store, $data['items'] ?? []);
+        if (! $ways) {
+            return [null, null];
+        }
+        $send = $data['digital_send'] ?? null;
+        if ($send === null && blank($data['digital_email'] ?? null)) {
+            return [null, null]; // واجهة لا تسأل (التطبيق، والمساعد): كما يضبطه المتجر، وبريد العميل إن كان في ملفه
+        }
+        $send ??= 'email';
+        if (! in_array($send, $ways, true)) {
+            throw ValidationException::withMessages(['digital_send' => __('طريقة الاستلام هذه غير متاحة لمنتجات سلتك.')]);
+        }
+        if ($send !== 'email') {
+            return [$send, null];
+        }
+        $email = mb_strtolower(trim((string) ($data['digital_email'] ?? '')));
+        if (! filter_var($email, FILTER_VALIDATE_EMAIL) || mb_strlen($email) > 150) {
+            throw ValidationException::withMessages(['digital_email' => __('اكتب بريدًا إلكترونيًا صحيحًا لتصلك عليه مشترياتك.')]);
+        }
+
+        return ['email', $email];
     }
 
     /** السلة كلها لا تحتاج استلامًا ولا توصيلًا: منتجات رقمية أو خدمات تُنفَّذ عن بُعد (remote) */

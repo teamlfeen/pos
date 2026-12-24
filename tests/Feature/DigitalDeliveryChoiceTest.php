@@ -1,0 +1,149 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Jobs\SendMailMessage;
+use App\Models\CashRegister;
+use App\Models\DigitalDelivery;
+use App\Models\MailAccount;
+use App\Models\MailMessage;
+use App\Models\OnlineOrder;
+use App\Models\OnlinePayment;
+use App\Models\OnlineStore;
+use App\Models\Party;
+use App\Models\Product;
+use App\Models\RegisterSession;
+use App\Models\User;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+/** الطلب الرقمي (BUG-5113): يختار العميل طريقة الاستلام، ويصل فور الدفع بلا مراحل تجهيز، ويكتمل بفاتورته */
+class DigitalDeliveryChoiceTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    private CashRegister $register;
+
+    private OnlineStore $store;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        $this->withoutMiddleware(ThrottleRequests::class);
+        Mail::fake();
+        Bus::fake([SendMailMessage::class]);
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
+        $this->register = CashRegister::with('openSession')->whereHas('openSession')->first();
+        config(['hyperpay.mode' => 'simulator', 'hyperpay.token' => null, 'hyperpay.entities' => ['mada' => null, 'card' => null, 'applepay' => null]]);
+        $this->store = OnlineStore::create(['require_login' => false, 'establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id,
+            'slug' => 'digi-choice', 'name' => 'متجر رقمي', 'is_active' => true, 'pickup' => true, 'delivery' => false, 'addons' => ['store_online_payment'], 'payments_status' => 'approved']);
+        DB::table('addon_prices')->where('addon_key', 'store_online_payment')->delete();
+        MailAccount::create(['establishment_id' => $this->owner->establishment_id, 'provider' => 'gmail', 'from_name' => 'المتجر', 'from_address' => 'sales@lfeen.test',
+            'username' => 'sales@lfeen.test', 'secret' => 'x', 'smtp_host' => 'smtp.gmail.com', 'smtp_port' => 587, 'smtp_encryption' => 'tls', 'is_active' => true]);
+    }
+
+    private function file(string $send = 'default'): Product
+    {
+        $sku = 'DF-'.Str::upper(Str::random(5));
+        $this->actingAs($this->owner)->post(route('products.store'), [
+            'name' => 'ملف '.$sku, 'sku' => $sku, 'type' => 'digital', 'digital_kind' => 'file', 'unit' => 'حبة', 'price' => 10, 'cost' => 0, 'is_active' => 1, 'digital_send' => $send,
+        ])->assertSessionHasNoErrors();
+        auth()->logout();
+
+        return Product::where('sku', $sku)->firstOrFail();
+    }
+
+    private function order(Product $p, array $extra = [], string $phone = '0551113344')
+    {
+        return $this->postJson(route('store.order', $this->store->slug), $extra + ['name' => 'هند', 'phone' => $phone, 'fulfilment' => 'pickup', 'consent' => 1,
+            'items' => [['product_id' => $p->id, 'quantity' => 1]], 'payment' => 'card']);
+    }
+
+    private function pay(OnlineOrder $order): void
+    {
+        $this->confirmCard($order);
+        $pay = OnlinePayment::where('online_order_id', $order->id)->sole();
+        $this->postJson('/payments/simulator/'.$pay->checkout_id, ['number' => '4111 1111 1111 1111', 'month' => '12', 'year' => '2031'])->assertOk();
+        $this->get(route('store.pay.result', [$order->public_token, $pay->public_id]));
+    }
+
+    public function test_customer_chooses_email_and_the_paid_order_is_delivered_and_completed_without_preparation_steps(): void
+    {
+        $p = $this->file();
+        // الطرق المتاحة تصل إلى صفحة الدفع ليختار العميل منها
+        $this->get(route('store.checkout', $this->store->slug))->assertOk()->assertSee('\u0022dways\u0022:[\u0022page\u0022,\u0022email\u0022]', false)->assertSee('data-digital-ways', false);
+        // البريد يحتاج عنوانًا صحيحًا
+        $this->order($p, ['digital_send' => 'email', 'digital_email' => 'not-an-email'])->assertUnprocessable()->assertJsonValidationErrors('digital_email');
+        // واتساب لم يتحه المتجر لهذا المنتج
+        $this->order($p, ['digital_send' => 'whatsapp'])->assertUnprocessable()->assertJsonValidationErrors('digital_send');
+        $this->order($p, ['digital_send' => 'email', 'digital_email' => 'Hind@Example.com'])->assertCreated();
+        $order = OnlineOrder::latest('id')->first();
+        $this->assertSame(['digital', 'email', 'hind@example.com'], [$order->fulfilment, $order->digital_send, $order->digital_email]);
+        $this->assertSame('hind@example.com', $order->party->email); // العميل بلا بريد في ملفه: يُحفظ له
+        $this->pay($order);
+
+        $d = DigitalDelivery::where('online_order_id', $order->id)->sole();
+        $this->assertSame(['hind@example.com'], MailMessage::where('kind', 'digital')->sole()->recipients);
+        $this->assertNotNull($d->fresh()->emailed_at);
+        // لا تجهيز: الفاتورة آليًا من صندوق الفرع المفتوح والطلب مكتمل
+        $order->refresh();
+        $this->assertSame('completed', $order->status);
+        $this->assertNotNull($order->invoice_id);
+        $this->assertStringContainsString('تسليم رقمي', $order->invoice->notes);
+        $this->assertSame(['new', 'completed'], array_column($order->timeline(), 0));
+        $this->get(route('store.track', $order->public_token))->assertOk()->assertSee('شكرًا لك! تم التسليم.')->assertSee($d->url(), false)
+            ->assertDontSee('قيد التنفيذ')->assertDontSee('جاهز للتسليم')->assertDontSee('سنؤكده خلال دقائق')->assertDontSee('غلّف المنتج هدية')
+            ->assertSeeInOrder(['data-track-digital', 'data-track-items'], false);
+    }
+
+    public function test_without_an_open_shift_the_order_waits_for_its_invoice_but_the_customer_sees_it_delivered(): void
+    {
+        $p = $this->file();
+        RegisterSession::query()->update(['closed_at' => now()]);
+        $this->assertFalse(CashRegister::whereHas('openSession')->exists());
+        $this->order($p, ['digital_send' => 'page'], '0551113355')->assertCreated();
+        $order = OnlineOrder::latest('id')->first();
+        // العميل له بريد في ملفه لكنه اختار صفحة الطلب: لا بريد
+        $order->party->update(['email' => 'old@example.com']);
+        $this->pay($order);
+
+        $order->refresh();
+        $this->assertSame(['new', null], [$order->status, $order->invoice_id]);
+        $this->assertSame(0, MailMessage::where('kind', 'digital')->count());
+        $this->assertNotNull($order->digitalDelivered());
+        $this->assertSame('completed', $order->stage());
+        $this->get(route('store.track', $order->public_token))->assertOk()->assertSee('data-digital-done', false)->assertSee('سُلِّمت مشترياتك الرقمية، وتجدها أدناه.')
+            ->assertDontSee('سنؤكده خلال دقائق')->assertDontSee('قيد التنفيذ')->assertSee('سؤال عن المنتج، أو مشكلة في التحميل');
+        // التاجر يرى اختيار العميل ويفوتره حين يفتح الوردية
+        $this->actingAs($this->owner)->get(route('online-orders.show', $order))->assertOk()->assertSee('data-digital-choice', false)->assertSee('صفحة الطلب فقط');
+    }
+
+    public function test_whatsapp_choice_is_shown_to_the_merchant_and_orders_without_a_choice_keep_the_profile_email(): void
+    {
+        $p = $this->file('both');
+        Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'individual', 'is_customer' => true, 'name' => 'هند', 'phone' => '0551113366', 'email' => 'hind@example.com']);
+        $this->order($p, ['digital_send' => 'whatsapp'], '0551113366')->assertCreated();
+        $order = OnlineOrder::latest('id')->first();
+        $this->pay($order);
+        $this->assertSame(0, MailMessage::where('kind', 'digital')->count()); // اختار واتساب لا البريد
+        $this->get(route('store.track', $order->public_token))->assertOk()->assertSee('ويرسلها المتجر إلى واتساب على رقم جوالك');
+        $this->actingAs($this->owner)->get(route('online-orders.show', $order))->assertOk()->assertSee('واتساب — أرسلها إليه من الزر أعلاه')->assertSee('wa.me/966551113366', false);
+        auth()->logout();
+
+        // واجهة لا تسأل (التطبيق): كما ضبطه المتجر، إلى بريد ملف العميل
+        $this->order($p, [], '0551113366')->assertCreated();
+        $legacy = OnlineOrder::latest('id')->first();
+        $this->assertNull($legacy->digital_send);
+        $this->pay($legacy);
+        $this->assertSame(['hind@example.com'], MailMessage::where('kind', 'digital')->sole()->recipients);
+    }
+}

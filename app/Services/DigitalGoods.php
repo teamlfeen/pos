@@ -223,9 +223,11 @@ class DigitalGoods
                 // نفدت الرموز بعد الطلب: يُسلَّم عند الفوترة بعد الاستيراد
             }
         }
-        // البريد لما اختار له التاجر البريد فقط، ومن بريد المتجر المربوط
+        // البريد لما اختار له التاجر البريد فقط، ومن بريد المتجر المربوط. واختيار العميل عند الطلب (BUG-5113) هو الحكم:
+        // البريد إلى ما كتبه، ولا بريد لمن اختار صفحة الطلب أو واتساب. والطلب بلا اختيار (التطبيق) إلى بريد ملفه
         $byMail = $out->filter(fn ($d) => in_array('email', self::ways($d->product, $order->branch_id), true));
-        if ($byMail->isNotEmpty() && ($email = $order->party?->email)) {
+        $email = $order->digital_send === null ? $order->party?->email : ($order->digital_send === 'email' ? $order->digital_email : null);
+        if ($byMail->isNotEmpty() && $email) {
             DB::afterCommit(fn () => rescue(fn () => $this->email($byMail, $email, $order->store?->name ?? $order->establishment?->name, $order->branch_id)));
         }
 

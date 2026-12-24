@@ -1943,5 +1943,14 @@
     "تعذّر الاتصال، حاول مرة أخرى.": "Could not connect. Try again.",
     "اختر طابعة البوليصات في التطبيق من «الطابعات»، ثم اطبع البوليصة من «طلباتي».": "Choose the waybill printer in the app under «Printers», then print the waybill from «My orders».",
     "تصدر الفاتورة آليًا عند تسليم الشحنة للعميل.": "The invoice is issued automatically when the shipment is delivered.",
-    "يظهر التحصيل بعد تسليم الشحنة للعميل.": "Collection becomes available once the shipment is delivered."
+    "يظهر التحصيل بعد تسليم الشحنة للعميل.": "Collection becomes available once the shipment is delivered.",
+    "صفحة الطلب فقط": "Order page only",
+    "البريد الإلكتروني": "Email",
+    "تحمّلها من صفحة الطلب ومن «مشترياتي الرقمية».": "Download them from the order page and from \"My digital purchases\".",
+    "نرسلها إلى بريدك فور تأكيد الدفع، وتبقى في صفحة الطلب.": "We email them to you as soon as payment is confirmed; they also stay on the order page.",
+    "يرسلها المتجر إلى واتساب على رقم جوالك، وتبقى في صفحة الطلب.": "The store sends them to WhatsApp on your mobile number; they also stay on the order page.",
+    "سلتك منتجات رقمية بلا شحن: تصلك فور تأكيد الدفع. كيف تريد أن تصلك؟": "Your cart has digital products, no shipping: they reach you as soon as payment is confirmed. How would you like to receive them?",
+    "اختر كيف تصلك منتجاتك الرقمية.": "Choose how to receive your digital products.",
+    "اكتب بريدك الإلكتروني لتصلك عليه مشترياتك.": "Enter your email address to receive your purchases.",
+    "واتساب على رقم جوالك": "WhatsApp on your mobile number"
 }

@@ -330,7 +330,7 @@
 const CO = (() => {
     const products = {{ Illuminate\Support\Js::from(collect($products)->map(fn ($p) => \Illuminate\Support\Arr::only($p, ['id', 'name', 'group', 'variant', 'thumb', 'price', 'stock', 'digital', 'remote', 'dways', 'pre']))) }};
     const ZONES = {{ Illuminate\Support\Js::from($zones->map->payload()->values()) }};
-    const PROMO = 'store.promo.' + @json($store->slug), CART = 'store.cart.' + @json($store->slug), LEFT = 'store.left.' + @json($store->slug), PAY_ERROR = @json(session('pay_error')), ME = 'store.me', LOGGED = @json((bool) $customer), BALANCE = @json((float) ($balance ?? 0)), GUIDED = @json($guided);
+    const PROMO = 'store.promo.' + @json($store->slug), CART = 'store.cart.' + @json($store->slug), LEFT = 'store.left.' + @json($store->slug), PAY_ERROR = @json(session('pay_error')), ME = 'store.me', LOGGED = @json((bool) $customer), ME_EMAIL = @json($customer?->email ?? \App\Services\CustomerAccounts::current()?->email ?? ''), BALANCE = @json((float) ($balance ?? 0)), GUIDED = @json($guided);
     const $ = id => document.getElementById(id), money = v => (+v).toLocaleString('en', {minimumFractionDigits: 2, maximumFractionDigits: 2});
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
     const csrf = () => document.querySelector('meta[name=csrf-token]').content;
@@ -341,6 +341,9 @@ const CO = (() => {
     // السلة كلها منتجات رقمية (TAS-2775) أو خدمات تُنفَّذ عن بُعد: لا استلام ولا توصيل، والتسليم بعد الدفع في صفحة الطلب
     const DIGITAL = (() => { const rows = Cart.lines(); return rows.length > 0 && rows.every(r => products.find(p => p.id === r.id)?.remote); })();
     const SERVICES = DIGITAL && Cart.lines().some(r => !products.find(p => p.id === r.id)?.digital);
+    // طرق استلام المنتجات الرقمية التي يتيحها المتجر لمنتجات السلة (BUG-5113): يختار العميل منها، والصفحة دائمًا
+    const DWAYS = DIGITAL && !SERVICES ? ['page', 'email', 'whatsapp'].filter(w => w === 'page' || Cart.lines().some(r => products.find(p => p.id === r.id)?.dways?.includes(w))) : [];
+    const DPICK = DWAYS.length > 1;
     // الهدية من صفحة المنتج، والشراء المباشر بـ Apple Pay يختار البطاقة وApple Pay هنا
     const APPLE = sessionStorage.getItem('store.applepay.' + @json($store->slug)) === '1';
     let GIFT = Cart.gift();
@@ -386,11 +389,18 @@ const CO = (() => {
     const fulfilment = () => DIGITAL ? 'digital' : (document.querySelector('[name=fulfilment]:checked')?.value || 'pickup');
     if (DIGITAL) {
         const body = document.querySelector('[data-step=fulfilment] [data-step-body]');
-        // TAS-3561: الطرق التي تعمل فعلًا لمنتجات السلة (البريد إن ربطه المتجر، وواتساب إن اختاره)
-        const ways = new Set(Cart.lines().flatMap(r => products.find(p => p.id === r.id)?.dways || []));
-        const extra = (ways.has('email') ? __('، وعلى بريدك إن كان مسجلًا في حسابك') : '') + (ways.has('whatsapp') ? __('، ويرسلها المتجر إلى واتساب على رقم جوالك') : '');
+        // TAS-3561 وBUG-5113: الطرق التي تعمل فعلًا لمنتجات السلة (البريد إن ربطه المتجر، وواتساب إن اختاره)، ويختار العميل منها
+        const wayLabel = {page: __('صفحة الطلب فقط'), email: __('البريد الإلكتروني'), whatsapp: __('واتساب')};
+        const wayHint = {page: __('تحمّلها من صفحة الطلب ومن «مشترياتي الرقمية».'), email: __('نرسلها إلى بريدك فور تأكيد الدفع، وتبقى في صفحة الطلب.'), whatsapp: __('يرسلها المتجر إلى واتساب على رقم جوالك، وتبقى في صفحة الطلب.')};
+        const radio = w => `<label class="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white" data-dway="${w}">
+                <input type="radio" name="digital_send" value="${w}" class="mt-1" ${w === 'email' && ME_EMAIL ? 'checked' : ''}><span class="min-w-0 flex-1"><b class="block text-sm">${wayLabel[w]}</b><span class="block text-xs text-slate-500">${wayHint[w]}</span>
+                ${w === 'email' ? `<input type="email" name="digital_email" id="c-dmail" class="input mt-2 hidden" dir="ltr" maxlength="150" autocomplete="email" placeholder="name@example.com" aria-label="${__('البريد الإلكتروني')}" value="${esc(ME_EMAIL)}">` : ''}</span></label>`;
         body.innerHTML = SERVICES ? `<p class="text-sm text-slate-600 dark:text-slate-300" data-digital-note>${__('طلبك خدمات تُنفَّذ عن بُعد بلا استلام ولا توصيل: يتابعه المتجر معك بعد تأكيد الدفع، ويسلّمك العمل في صفحة الطلب.')}</p>`
-            : `<p class="text-sm text-slate-600 dark:text-slate-300" data-digital-note>${__('سلتك منتجات رقمية: تصلك بعد تأكيد الدفع في صفحة الطلب وفي «مشترياتي الرقمية»') + extra}.</p>`;
+            : DPICK ? `<p class="mb-3 text-sm text-slate-600 dark:text-slate-300" data-digital-note>${__('سلتك منتجات رقمية بلا شحن: تصلك فور تأكيد الدفع. كيف تريد أن تصلك؟')}</p><div class="grid gap-2" data-digital-ways>${DWAYS.map(radio).join('')}</div>`
+            : `<p class="text-sm text-slate-600 dark:text-slate-300" data-digital-note>${__('سلتك منتجات رقمية: تصلك بعد تأكيد الدفع في صفحة الطلب وفي «مشترياتي الرقمية»')}.</p>`;
+        const syncWay = () => { const m = $('c-dmail'), on = document.querySelector('[name=digital_send]:checked')?.value === 'email'; if (m) { m.classList.toggle('hidden', !on); m.required = on; m.disabled = !on; } };
+        body.querySelectorAll('[name=digital_send]').forEach(r => r.addEventListener('change', () => { syncWay(); if (r.value === 'email' && r.checked) $('c-dmail')?.focus(); }));
+        syncWay();
         const title = SERVICES ? __('التسليم عن بُعد') : __('التسليم الرقمي');
         document.querySelector('[data-step=fulfilment] .co-step-title').lastChild.textContent = title;
         const pt = document.querySelector('[data-progress=fulfilment] [data-progress-title]'); if (pt) pt.textContent = title;
@@ -597,7 +607,7 @@ const CO = (() => {
     // الخطوات (TAS-2789): «خطوة بعد خطوة» تفتح كل خطوة بعد تأكيد التي قبلها، و«كل الخطوات ظاهرة» تعرضها معًا ويتابع المؤشر اكتمالها
     const ORDER = ['customer', 'fulfilment', 'payment'], sec = k => document.querySelector(`[data-step=${k}]`);
     const confirmed = new Set(LOGGED ? ['customer'] : []);
-    if (DIGITAL) confirmed.add('fulfilment');
+    if (DIGITAL && !DPICK) confirmed.add('fulfilment');
     const phoneOk = v => String(v || '').replace(/\D/g, '').length >= 7;
     // سبب تعذّر إكمال الخطوة (فارغ = جاهزة)
     function why(k) {
@@ -608,7 +618,13 @@ const CO = (() => {
             return '';
         }
         if (k === 'fulfilment') {
-            if (DIGITAL) return '';
+            if (DIGITAL) {
+                if (!DPICK) return '';
+                const w = document.querySelector('[name=digital_send]:checked')?.value;
+                if (!w) return __('اختر كيف تصلك منتجاتك الرقمية.');
+                if (w === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(($('c-dmail')?.value || '').trim())) return __('اكتب بريدك الإلكتروني لتصلك عليه مشترياتك.');
+                return '';
+            }
             if (!document.querySelector('[name=fulfilment]:checked')) return __('اختر طريقة الاستلام.');
             if (fulfilment() === 'delivery') {
                 if (!addrs.find(x => x.id === pick)) return __('أضف عنوان التوصيل.');
@@ -624,6 +640,7 @@ const CO = (() => {
     }
     function summaryOf(k) {
         if (k === 'customer') return LOGGED ? @json($customer ? $customer->name.' · '.$customer->phone : '') : [$('c-name').value.trim(), $('c-phone').value.trim()].filter(Boolean).join(' · ');
+        if (DIGITAL && DPICK) { const w = document.querySelector('[name=digital_send]:checked')?.value; return w === 'email' ? __('البريد الإلكتروني') + ' · ' + ($('c-dmail')?.value.trim() || '') : w === 'whatsapp' ? __('واتساب على رقم جوالك') : __('في صفحة الطلب وفي «مشترياتي الرقمية»'); }
         if (DIGITAL) return SERVICES ? __('بلا استلام ولا توصيل') : __('في صفحة الطلب وفي «مشترياتي الرقمية»');
         if (slotLabel()) return (fulfilment() === 'pickup' ? __('استلام من الفرع') : __('توصيل')) + ' · ' + slotLabel();
         if (fulfilment() === 'pickup') return __('استلام من الفرع') + (pk?.branch?.name ? ' · ' + pk.branch.name : '');
@@ -650,7 +667,7 @@ const CO = (() => {
         document.querySelectorAll('[data-bar-btn]').forEach(b => { b.disabled = blocked; b.textContent = ready ? sendLabel() : __('متابعة'); });
     }
     function go(k, scroll = true) {
-        ORDER.slice(ORDER.indexOf(k)).forEach(x => (x !== 'customer' || !LOGGED) && !(x === 'fulfilment' && DIGITAL) && confirmed.delete(x));
+        ORDER.slice(ORDER.indexOf(k)).forEach(x => (x !== 'customer' || !LOGGED) && !(x === 'fulfilment' && DIGITAL && !DPICK) && confirmed.delete(x));
         steps();
         if (scroll) sec(current()).scrollIntoView({block: 'start', behavior: 'smooth'});
     }

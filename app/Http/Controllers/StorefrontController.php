@@ -1549,6 +1549,8 @@ class StorefrontController extends Controller
             'name' => ['required', 'string', 'min:2', 'max:120'],
             'phone' => ['required', 'string', 'max:20'],
             'fulfilment' => ['required', 'in:pickup,delivery,digital'],
+            'digital_send' => ['nullable', 'in:page,email,whatsapp'],
+            'digital_email' => ['nullable', 'string', 'max:150'],
             'address' => ['nullable', 'string', 'max:500'],
             'zone_id' => ['nullable', 'integer'],
             'carrier_id' => ['nullable', 'integer'],

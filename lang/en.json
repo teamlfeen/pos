@@ -23749,5 +23749,14 @@
     "يظهر التحصيل وإصدار الفاتورة بعد تسليم الشحنة للعميل، ويُطبع مع الشحنة بيان الشحنة.": "Collection and invoicing become available once the shipment is delivered. Print the shipment slip to go with the parcel.",
     "طباعة بيان الشحنة": "Print shipment slip",
     "بيان الشحنة": "Shipment slip",
-    "خطأ غير متوقع": "Unexpected error"
+    "خطأ غير متوقع": "Unexpected error",
+    "طريقة الاستلام هذه غير متاحة لمنتجات سلتك.": "This delivery method is not available for the products in your cart.",
+    "اكتب بريدًا إلكترونيًا صحيحًا لتصلك عليه مشترياتك.": "Enter a valid email address to receive your purchases.",
+    "سُلِّمت مشترياتك الرقمية، وتجدها أدناه.": "Your digital purchases have been delivered. You will find them below.",
+    "استلمنا طلبك، ويسلّمك المتجر منتجاتك الرقمية في هذه الصفحة قريبًا.": "We received your order. The store will deliver your digital products on this page shortly.",
+    "مثال: سؤال عن المنتج، أو مشكلة في التحميل": "E.g. a question about the product, or a download problem",
+    "بلا شحن: تُسلَّم المنتجات الرقمية في هذه الصفحة، وتُرسل إلى بريدك :email.": "No shipping: digital products are delivered on this page and sent to your email :email.",
+    "بلا شحن: تُسلَّم المنتجات الرقمية في هذه الصفحة، ويرسلها المتجر إلى واتساب على رقم جوالك.": "No shipping: digital products are delivered on this page, and the store sends them to WhatsApp on your mobile number.",
+    "اختار العميل:": "Customer chose:",
+    "واتساب — أرسلها إليه من الزر أعلاه": "WhatsApp — send them with the button above"
 }

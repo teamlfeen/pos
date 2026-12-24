@@ -115,6 +115,8 @@ class OnlineOrder extends Model
         return match (true) {
             $this->status === 'out_for_delivery' && $this->shipping_carrier_id && $this->delivered_at => 'delivered',
             $this->status === 'out_for_delivery' && $this->shipping_carrier_id && $this->picked_at => 'with_carrier',
+            // المنتجات الرقمية المسلَّمة كلها بعد الدفع (BUG-5113): وصلت العميل، والفاتورة وحدها تبقى للمتجر
+            $this->status === 'new' && $this->digitalDelivered() => 'completed',
             default => (string) $this->status,
         };
     }
@@ -295,9 +297,39 @@ class OnlineOrder extends Model
         return ! in_array($this->status, ['completed', 'cancelled'], true);
     }
 
+    /**
+     * طلب منتجات رقمية جاهزة (لا خدمات): لا عمل ينتظره من المتجر. ومن عبّأ نموذج الطلب (إهداء، أو شعار يُضاف) ينتظر عملًا
+     * يسلّمه المتجر، فيبقى بمراحل التنفيذ
+     */
+    public function digitalGoods(): bool
+    {
+        $filled = fn (OnlineOrderItem $i) => collect($i->form['fields'] ?? [])->contains(fn ($f) => filled($f['value'] ?? null) || ! empty($f['files']));
+
+        return $this->fulfilment === 'digital' && $this->items->isNotEmpty() && $this->items->every(fn (OnlineOrderItem $i) => $i->product?->type === 'digital' && ! $filled($i));
+    }
+
+    private ?\Illuminate\Support\Carbon $digitalAt = null;
+
+    /** وقت تسليم المنتجات الرقمية إن سُلِّم كل بند في الطلب ولم يُلغَ تسليمه (BUG-5113)، وإلا null */
+    public function digitalDelivered(): ?\Illuminate\Support\Carbon
+    {
+        if ($this->digitalAt || ! $this->id || ! $this->digitalGoods()) {
+            return $this->digitalAt;
+        }
+        $rows = DigitalDelivery::where('online_order_id', $this->id)->whereNull('revoked_at')->get(['online_order_item_id', 'created_at']);
+        $all = $this->items->every(fn (OnlineOrderItem $i) => $rows->contains('online_order_item_id', $i->id));
+
+        return $this->digitalAt = $all ? $rows->max('created_at') : null;
+    }
+
     /** خطوات التتبع للعميل: [المفتاح، العنوان، الوقت] حسب طريقة الاستلام */
     public function timeline(): array
     {
+        // المنتج الرقمي لا يُجهَّز ولا يُشحن (BUG-5113): يصل فور تأكيد الدفع
+        if ($this->digitalGoods()) {
+            return [['new', __('استلمنا طلبك'), $this->created_at], ['completed', __('تم التسليم'), $this->digitalDelivered() ?? $this->completed_at]];
+        }
+
         // التسليم الرقمي أو عن بُعد (BUG-4238): لا استلام ولا توصيل، فالخطوات تنفيذ ثم تسليم في صفحة الطلب
         $remote = $this->fulfilment === 'digital';
         $steps = [['new', __('استلمنا طلبك'), $this->created_at], ['accepted', $remote ? __('قيد التنفيذ') : __('قيد التجهيز'), $this->accepted_at],

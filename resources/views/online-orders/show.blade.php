@@ -139,14 +139,19 @@
                     $live = $digital->reject->isRevoked();
                     $dWays = $digital->flatMap(fn ($d) => \App\Services\DigitalGoods::ways($d->product, $order->branch_id))->unique();
                     $dMailMissing = $digital->contains(fn ($d) => \App\Services\DigitalGoods::mailMissing($d->product, $order->branch_id));
+                    // ما اختاره العميل عند الطلب (BUG-5113) يقدّم زر واتساب، وإلا ما ضبطه المتجر
+                    $waFirst = $order->digital_send ? $order->digital_send === 'whatsapp' : $dWays->contains('whatsapp');
                 @endphp
                 <div class="card text-sm" data-order-digital>
                     <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
                         <h2 class="font-bold">{{ __('المشتريات الرقمية') }}</h2>
                         @if ($live->isNotEmpty() && $order->party?->phone)
-                            <a href="{{ \App\Services\DigitalGoods::whatsappUrl($order->party->phone, \App\Services\DigitalGoods::whatsappText($live, $order->store?->name ?? $order->establishment->name)) }}" target="_blank" rel="noopener" @class(['btn !py-1.5', 'btn-primary' => $dWays->contains('whatsapp'), 'btn-ghost' => ! $dWays->contains('whatsapp')]) data-digital-wa>{{ __('إرسال عبر واتساب') }}</a>
+                            <a href="{{ \App\Services\DigitalGoods::whatsappUrl($order->party->phone, \App\Services\DigitalGoods::whatsappText($live, $order->store?->name ?? $order->establishment->name)) }}" target="_blank" rel="noopener" @class(['btn !py-1.5', 'btn-primary' => $waFirst, 'btn-ghost' => ! $waFirst]) data-digital-wa>{{ __('إرسال عبر واتساب') }}</a>
                         @endif
                     </div>
+                    @if ($order->digital_send)
+                        <p class="mb-2 text-slate-600 dark:text-slate-300" data-digital-choice>{{ __('اختار العميل:') }} <b>{{ match ($order->digital_send) { 'email' => __('البريد الإلكتروني'), 'whatsapp' => __('واتساب — أرسلها إليه من الزر أعلاه'), default => __('صفحة الطلب فقط') } }}</b>@if ($order->digital_email) <bdi dir="ltr">{{ $order->digital_email }}</bdi>@endif</p>
+                    @endif
                     <ul class="divide-y divide-slate-200 dark:divide-slate-800">
                         @foreach ($digital as $d)
                             <li class="flex flex-wrap items-center gap-2 py-2">

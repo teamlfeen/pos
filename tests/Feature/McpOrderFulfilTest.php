@@ -99,12 +99,7 @@ class McpOrderFulfilTest extends TestCase
         Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'individual', 'is_customer' => true, 'name' => 'نورة القحطاني', 'phone' => '0551112299', 'email' => 'noura@example.com']);
         $res = $this->postJson(route('store.order', $store->slug), ['name' => 'نورة القحطاني', 'phone' => '0551112299', 'fulfilment' => 'pickup', 'consent' => 1, 'items' => [['product_id' => $p->id, 'quantity' => 1]], 'payment' => 'card'])->assertCreated();
         $order = OnlineOrder::latest('id')->first();
-        $this->confirmCard($order);
-        $pay = OnlinePayment::where('online_order_id', $order->id)->sole();
-        $this->get($res->json('url'))->assertOk();
-        $this->postJson('/payments/simulator/'.$pay->checkout_id, ['number' => '4111 1111 1111 1111', 'month' => '12', 'year' => '2031'])->assertOk();
-        $this->get(route('store.pay.result', [$order->public_token, $pay->public_id]));
-
+        // نموذج الطلب كما عبّأه العميل عند الطلب (BUG-5113: ينتظر عملًا من المتجر فلا يكتمل وحده بعد الدفع)
         $upload = OrderUpload::create(['token' => OrderUpload::newToken(), 'establishment_id' => $store->establishment_id, 'online_store_id' => $store->id, 'product_id' => $p->id, 'field_key' => 'f2',
             'owner' => 's:test', 'online_order_id' => $order->id, 'path' => 'order-uploads/x.jpg', 'name' => 'noura-id.jpg', 'mime' => 'image/jpeg', 'size' => 10]);
         $order->update(['notes' => 'اتصلوا على 0559998877 أو noura@example.com', 'address' => 'حي الملقا شارع 12']);
@@ -112,6 +107,11 @@ class McpOrderFulfilTest extends TestCase
             ['key' => 'f1', 'type' => 'text', 'label' => 'الإهداء', 'value' => 'إلى نورة القحطاني 0551112299'],
             ['key' => 'f2', 'type' => 'file', 'label' => 'صورة', 'files' => [['token' => $upload->token, 'name' => 'noura-id.jpg', 'size' => 10]]],
         ]]]);
+        $this->confirmCard($order);
+        $pay = OnlinePayment::where('online_order_id', $order->id)->sole();
+        $this->get($res->json('url'))->assertOk();
+        $this->postJson('/payments/simulator/'.$pay->checkout_id, ['number' => '4111 1111 1111 1111', 'month' => '12', 'year' => '2031'])->assertOk();
+        $this->get(route('store.pay.result', [$order->public_token, $pay->public_id]));
 
         return $order->fresh();
     }
