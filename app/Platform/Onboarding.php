@@ -39,7 +39,23 @@ class Onboarding
         'sale' => ['أول طلب', 'شارك رابط متجرك واستقبل أول طلب من عملائك.', 'receipt'],
     ];
 
+    /**
+     * خطوات كل قناة (TAS-3921): المتجر وحده يفتح متجره، والمنيو وحده يصمّم منيوه، ولا تُعرض قناة لم يخترها التاجر.
+     * وأول بيع من نقطة البيع لمن له محل فقط.
+     */
+    private const CHANNEL = [
+        'store' => ['متجرك الإلكتروني', 'افتح متجرك برابطك الخاص، وحدد طرق الشحن والتوصيل.', 'cart'],
+        'menu' => ['المنيو الإلكتروني', 'صمّم منيوك وحدد طرق الطلب: المحلي والاستلام والتوصيل.', 'cart'],
+    ];
+
+    private const FIRST = [
+        'store' => ['أول طلب', 'شارك رابط متجرك واستقبل أول طلب من عملائك.', 'receipt'],
+        'menu' => ['أول طلب', 'شارك رابط منيوك واستقبل أول طلب من عملائك.', 'receipt'],
+    ];
+
     private ?bool $cloud = null;
+
+    private ?array $channels = null;
 
     public function __construct(private Establishment $est) {}
 
@@ -50,17 +66,57 @@ class Onboarding
             && $types->every(fn ($t) => $t === 'cloud');
     }
 
-    /** الخطوات المناسبة للمنشأة: السحابية بلا خطوة الفرع والصندوق، وبعناوين الدفع الإلكتروني والمتجر وأول طلب */
+    /** قنوات البيع المعتمدة للخطوات (TAS-3921): من فروع المنشأة، ونقطة البيع تتبع المحل (TAS-3920) */
+    public function channels(): array
+    {
+        if ($this->channels !== null) {
+            return $this->channels;
+        }
+        $channels = array_values(array_diff(\App\Services\BranchChannels::forEstablishment($this->est), ['shop']));
+        if (in_array('pos', PosControls::scopes($this->est), true)) {
+            array_unshift($channels, 'shop');
+        }
+
+        return $this->channels = $channels;
+    }
+
+    /** من أين يأتي أول بيع: نقطة البيع لمن له محل، وإلا المنيو للمطعم (أو لمن لا متجر له) والمتجر لغيره */
+    public function firstSale(): string
+    {
+        $ch = $this->channels();
+        if (in_array('shop', $ch, true) || $ch === []) {
+            return 'pos';
+        }
+        if (in_array('menu', $ch, true) && (! in_array('store', $ch, true) || $this->restaurant())) {
+            return 'menu';
+        }
+
+        return 'store';
+    }
+
+    /** الخطوات المناسبة للمنشأة حسب قنواتها: بلا محل لا فرع ولا صندوق، ولا خطوة لقناة لم تُفعَّل */
     public function definitions(): array
     {
-        if (! $this->cloud()) {
-            return self::STEPS;
+        $ch = $this->channels();
+        $shop = in_array('shop', $ch, true);
+        $steps = self::STEPS;
+        if (! $shop) {
+            $steps['activity'][1] = 'اخترته عند التسجيل، وجهّزنا لك حسبه التصنيفات والإضافات المناسبة.';
         }
-        $steps = array_replace(array_diff_key(self::STEPS, ['branch' => 1]), self::CLOUD);
-        // المطعم السحابي يستقبل طلباته من المنيو الإلكتروني لا من المتجر (طلب حسن 06/12)
-        if ($this->restaurant()) {
-            $steps['channel'] = ['المنيو الإلكتروني', 'صمّم منيوك وحدد طرق الطلب: التوصيل والاستلام من نقطة.', 'cart'];
-            $steps['sale'] = ['أول طلب', 'شارك رابط منيوك واستقبل أول طلب من عملائك.', 'receipt'];
+        if ($this->cloud() || ! $shop) {
+            $steps = array_replace(array_diff_key($steps, $this->cloud() ? ['branch' => 1] : []), self::CLOUD);
+            if (isset($steps['branch'])) {
+                $steps['branch'] = ['الفرع', 'اسم فرعك وعنوانه وموقعه على الخريطة.', $steps['branch'][2]];
+            }
+        }
+        $online = array_values(array_intersect(['store', 'menu'], $ch));
+        if ($online === [] && $ch !== []) {
+            unset($steps['channel']); // محل فقط: لا يُدعى إلى متجر أو منيو لم يختره
+        } elseif (count($online) === 1) {
+            $steps['channel'] = self::CHANNEL[$online[0]];
+        }
+        if (($first = $this->firstSale()) !== 'pos') {
+            $steps['sale'] = self::FIRST[$first];
         }
 
         return $steps;
@@ -153,7 +209,7 @@ class Onboarding
                 || filled($est->settings['menu_design'] ?? null)
                 || Branch::where('establishment_id', $est->id)->whereNotNull('menu_design')->get()->contains(fn ($b) => BranchMenu::enabled($b)),
             'sale' => Invoice::where('establishment_id', $est->id)->where('kind', 'sale')->exists()
-                || ($this->cloud() && \App\Models\OnlineOrder::where('establishment_id', $est->id)->exists()),
+                || ($this->firstSale() !== 'pos' && \App\Models\OnlineOrder::where('establishment_id', $est->id)->exists()),
         };
     }
 

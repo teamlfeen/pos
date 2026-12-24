@@ -3,6 +3,8 @@
     $mode = old('business_mode', $suggestion['mode'] ?? $req->business_mode);
     $kind = old('business_kind', $suggestion['kind'] ?? null);
     $sells = old('sells_at', $suggestion['sells'] ?? (($suggestion['site'] ?? null) === 'cloud' ? 'online' : 'shop'));
+    // «أين تبيع؟» باختيار متعدد (TAS-3921)، والمقترح من المساعد أو من مكان البيع القديم
+    $chosen = (array) old('channels', \App\Platform\ServicePricing::channelsFromSells($sells, $mode));
 @endphp
 <x-signup-shell step="setup" :req="$req" :heading="__('إعداد المتجر')" :subheading="$ai ? __('صف نشاطك ونقترح الإعداد المناسب، ثم راجعه وأكمل.') : __('اختر نوع نشاطك وطريقة عملك، ثم أكمل لتجهيز متجرك.')">
     <form method="POST" action="{{ route('signup.complete') }}" class="grid gap-x-4 gap-y-6 sm:grid-cols-2" novalidate data-signup-setup>
@@ -23,6 +25,27 @@
                 <div class="mt-4 border-t border-slate-200 pt-4 empty:hidden dark:border-slate-700" data-ai-result aria-live="polite">@if ($suggestion)@include('platform.signup.advice', ['s' => $suggestion])@endif</div>
             </div>
         @endif
+
+        {{-- «أين تبيع؟» أول سؤال (TAS-3921، القرار أ في TAS-3919): قناة أو أكثر، ومنها الفروع والقائمة ولوحة التحكم والخدمات --}}
+        <fieldset class="sm:col-span-2" data-channels>
+            <legend class="label">{{ __('أين تبيع؟') }}</legend>
+            <p class="-mt-1 mb-2 text-xs text-slate-500">{{ __('اختر كل ما ينطبق عليك، ونجهّز لك النظام بحسبه. تُضاف قناة أخرى لاحقًا من الفروع.') }}</p>
+            <div class="grid gap-2 sm:grid-cols-3">
+                @foreach ([
+                    'shop' => ['محل (نقطة بيع)', 'محل أو معرض أو مطعم يزوره العملاء، تبيع فيه من الكاشير.', 'M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6'],
+                    'store' => ['متجر إلكتروني', 'متجر برابطك الخاص، بالشحن والتوصيل والدفع الإلكتروني.', 'M3 9l1.5-5h15L21 9M3 9h18M3 9a3 3 0 006 0 3 3 0 006 0 3 3 0 006 0M5 12v8h14v-8M10 20v-5h4v5'],
+                    'menu' => ['منيو إلكتروني', 'منيو برابط ورمز QR يطلب منه زبائنك: محليًا أو استلامًا أو توصيلًا.', 'M4 5h16M4 12h16M4 19h10'],
+                ] as $value => [$name, $desc, $icon])
+                    <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:ring-white">
+                        <input type="checkbox" name="channels[]" value="{{ $value }}" class="mt-1" @checked(in_array($value, $chosen, true))>
+                        <svg class="mt-0.5 size-6 shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ $icon }}"/></svg>
+                        <span class="min-w-0"><span class="block font-bold">{{ __($name) }}</span><span class="mt-0.5 block text-xs text-slate-500">{{ __($desc) }}</span></span>
+                    </label>
+                @endforeach
+            </div>
+            @error('site_type')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+            @error('channels')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+        </fieldset>
 
         <fieldset class="sm:col-span-2" data-business-mode>
             <legend class="label">{{ __('فئة النشاط') }}</legend>
@@ -45,35 +68,15 @@
                 @error('business_kind')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror</div>
         </fieldset>
 
-        {{-- «أين تبيع؟» (TAS-3498): يحدد نوع الفرع ويقترح الخدمات --}}
-        <fieldset class="sm:col-span-2" data-sells-at>
-            <legend class="label">{{ __('أين تبيع؟') }}</legend>
-            <div class="grid gap-2 sm:grid-cols-2">
-                @foreach ([
-                    'shop' => ['في محل', 'محل أو معرض أو مطعم يزوره العملاء.', 'M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6'],
-                    'online' => ['عبر الإنترنت', 'بلا محل: متجر إلكتروني، أو مطعم سحابي للتوصيل.', 'M7 18a4 4 0 01-.5-7.97A6 6 0 0118 9a4.5 4.5 0 01-1 9H7z'],
-                    'both' => ['الاثنان', 'محل، وتبيع عبر الإنترنت أيضًا.', 'M3 21h18M5 21V10l5-4 5 4v11M15 13h6v8M9 21v-4h2v4'],
-                    // الأسرة المنتجة (TAS-3866): بلا محل، بمنيو إلكتروني برابط ورمز QR
-                    'home' => ['من البيت', 'أسرة منتجة أو مشروع منزلي: منيو إلكتروني يطلب منه زبائنك، بالتوصيل أو الاستلام من البيت.', 'M3 11l9-7 9 7M5 10v10h14V10M10 20v-5h4v5'],
-                ] as $value => [$name, $desc, $icon])
-                    <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:ring-white">
-                        <input type="radio" name="sells_at" value="{{ $value }}" class="mt-1" @checked($sells === $value)>
-                        <svg class="mt-0.5 size-6 shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ $icon }}"/></svg>
-                        <span class="min-w-0"><span class="block font-bold">{{ __($name) }}</span><span class="mt-0.5 block text-xs text-slate-500">{{ __($desc) }}</span></span>
-                    </label>
-                @endforeach
-            </div>
-            @error('site_type')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
-        </fieldset>
 
         @if ($coreServices->isNotEmpty() && $plan)
             {{-- الخدمات (TAS-3498): تُختار مسبقًا حسب الفئة ومكان البيع، ويعدّلها المالك ويرى السعر يتحدث --}}
             <input type="hidden" name="plan" value="{{ $plan->code }}">
             @php
                 $fmtN = fn ($v) => number_format($v, fmod((float) $v, 1) ? 2 : 0);
-                $picked = old('services', \App\Platform\ServicePricing::suggest($mode, $sells));
+                $picked = old('services', \App\Platform\ServicePricing::forChannels($mode, $chosen));
                 $svcCycle = in_array(old('cycle', $cycle), \App\Platform\ServicePricing::CYCLES, true) ? old('cycle', $cycle) : 'yearly';
-                $calc = ['services' => $coreServices->mapWithKeys(fn ($s) => [$s->key => ['monthly' => $s->price('monthly'), 'yearly' => $s->price('yearly')]]), 'bundle' => $servicePricing['bundle'], 'suggest' => $servicePricing['suggest'],
+                $calc = ['services' => $coreServices->mapWithKeys(fn ($s) => [$s->key => ['monthly' => $s->price('monthly'), 'yearly' => $s->price('yearly')]]), 'bundle' => $servicePricing['bundle'], 'suggest' => $servicePricing['suggest'], 'channelServices' => \App\Platform\ServicePricing::CHANNEL_SERVICES,
                     // السعر الموحد (TAS-3635): سعر واحد مهما كانت الخدمات
                     'unified' => $servicePricing['unified']['on'] ? ['monthly' => $servicePricing['unified']['monthly'], 'yearly' => $servicePricing['unified']['yearly']] : null];
                 $u = $servicePricing['unified']['on'] ? $servicePricing['unified'] : null;
@@ -185,13 +188,14 @@
                 box.querySelector('[data-v="pct"]').textContent = off;
             };
             const suggest = () => {
-                const mode = form.querySelector('[name="business_mode"]:checked')?.value || 'retail', sells = form.querySelector('[name="sells_at"]:checked')?.value || 'shop';
-                const keys = calc.suggest[mode]?.[sells] || [];
+                // خدمة لكل قناة مختارة (TAS-3921)، والشحن والتوصيل على جدوله
+                const mode = form.querySelector('[name="business_mode"]:checked')?.value || 'retail', channels = [...form.querySelectorAll('[name="channels[]"]:checked')].map(i => i.value);
+                const keys = mode === 'courier' ? (calc.suggest.courier?.shop || []) : channels.map(c => calc.channelServices[c]);
                 box.querySelectorAll('[name="services[]"]').forEach(i => i.checked = keys.includes(i.value));
                 update();
             };
-            form.addEventListener('change', (e) => { if (e.target.matches('[name="business_mode"], [name="sells_at"]')) suggest(); else if (e.target.closest('[data-services]')) update(); });
-            form.addEventListener('submit', (e) => { if (!picked().length) { e.preventDefault(); box.querySelector('[name="services[]"]').focus(); box.scrollIntoView({block: 'center'}); } });
+            form.addEventListener('change', (e) => { if (e.target.matches('[name="business_mode"], [name="channels[]"]')) suggest(); else if (e.target.closest('[data-services]')) update(); });
+            form.addEventListener('submit', (e) => { const ch = form.querySelector('[name="channels[]"]'); if (ch && !form.querySelector('[name="channels[]"]:checked')) { e.preventDefault(); ch.focus(); ch.closest('fieldset').scrollIntoView({block: 'center'}); return; } if (!picked().length) { e.preventDefault(); box.querySelector('[name="services[]"]').focus(); box.scrollIntoView({block: 'center'}); } });
             update();
         })();
     </script>
@@ -235,7 +239,7 @@
                     if (!res.ok) throw new Error();
                     const s = await res.json();
                     pick(s.mode, s.kind);
-                    const site = form.querySelector(`[name="sells_at"][value="${s.sells || (s.site === 'cloud' ? 'online' : 'shop')}"]`); if (site) { site.checked = true; site.dispatchEvent(new Event('change', { bubbles: true })); }
+                    const chs = form.querySelectorAll('[name="channels[]"]'); chs.forEach(i => i.checked = (s.channels || []).includes(i.value)); chs[0]?.dispatchEvent(new Event('change', { bubbles: true }));
                     out.innerHTML = s.html; status.textContent = '';
                 } catch { status.textContent = t.fail; }
                 btn.disabled = false;

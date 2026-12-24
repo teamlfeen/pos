@@ -136,6 +136,47 @@ class ServicePricing
         return self::catalog(true)->pluck('key')->all();
     }
 
+    /** خدمة كل قناة بيع (TAS-3921): المحل = نقطة البيع */
+    public const CHANNEL_SERVICES = ['shop' => 'pos', 'store' => 'store', 'menu' => 'menu'];
+
+    /** مكان البيع القديم (sells_at) من القنوات المختارة، لما بقي يقرؤه (نوع الفرع وجدول الاقتراح) */
+    public static function sellsFrom(array $channels, ?string $mode): string
+    {
+        $shop = in_array('shop', $channels, true);
+        $online = array_intersect(['store', 'menu'], $channels) !== [];
+
+        return match (true) {
+            $shop && $online => 'both',
+            $shop || ! $online => 'shop',
+            ! in_array('store', $channels, true) && $mode !== 'restaurant' => 'home',
+            default => 'online',
+        };
+    }
+
+    /** القنوات من مكان البيع القديم (اقتراح المساعد والطلبات القديمة): المطعم يبيع عبر الإنترنت بالمنيو، وغيره بالمتجر */
+    public static function channelsFromSells(?string $sells, ?string $mode): array
+    {
+        $online = $mode === 'restaurant' ? 'menu' : 'store';
+
+        return match ($sells) {
+            'online' => [$online],
+            'both' => ['shop', $online],
+            'home' => ['menu'],
+            default => ['shop'],
+        };
+    }
+
+    /** الخدمات المقترحة للقنوات المختارة: خدمة لكل قناة (الشحن والتوصيل على جدوله) */
+    public static function forChannels(?string $mode, array $channels): array
+    {
+        if ($mode === 'courier') {
+            return self::suggest($mode, self::sellsFrom($channels, $mode));
+        }
+        $keys = array_values(array_intersect(array_map(fn ($c) => self::CHANNEL_SERVICES[$c], array_values(array_intersect(array_keys(self::CHANNEL_SERVICES), $channels))), self::activeKeys()));
+
+        return $keys ?: self::suggest($mode, self::sellsFrom($channels, $mode));
+    }
+
     /** الخدمات المقترحة لفئة نشاط ومكان بيع (المفعّلة منها فقط) */
     public static function suggest(?string $mode, ?string $sells): array
     {

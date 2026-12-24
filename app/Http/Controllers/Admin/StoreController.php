@@ -24,10 +24,12 @@ use App\Platform\MerchantRecord;
 use App\Platform\PaymentEnv;
 use App\Platform\PlanLimits;
 use App\Platform\PosControls;
+use App\Platform\Signup;
 use App\Platform\StoreProvisioner;
 use App\Platform\StoreScope;
 use App\Platform\SubscriptionBilling;
 use App\Services\AccountSecurity;
+use App\Services\BranchChannels;
 use App\Services\LegalVerification;
 use App\Services\UserInvitation;
 use App\Support\ActivityCatalog;
@@ -109,8 +111,14 @@ class StoreController extends Controller
             'business_mode' => ['nullable', Rule::in(array_keys(Activity::MODES))],
             'business_kind' => ['nullable', Rule::in(array_keys(Activity::kinds((string) ($request->input('business_mode') ?: 'retail'))))],
             'demo' => ['boolean'],
+            'channels' => ['nullable', 'array'],
+            'channels.*' => [Rule::in(array_keys(BranchChannels::CHANNELS))],
         ], ['phone.regex' => __('اكتب رقم الجوال بالصيغة 05XXXXXXXX.')]);
         $owner = $provisioner->create($data, Plan::findOrFail($data['plan_id']), $data['cycle'], $data['trial_days']);
+        // قنوات الفرع الأول كما في التسجيل (TAS-3921)، وبلا اختيار يبقى المحل كما كان
+        if ($channels = BranchChannels::clean($data['channels'] ?? [])) {
+            Signup::applyChannels($owner->establishment, BranchChannels::single($owner->establishment) ? [$channels[0]] : $channels);
+        }
         $status = __('تم إنشاء المتجر «:name».', ['name' => $data['store_name']]);
         if ($request->boolean('demo')) {
             DemoStores::make($owner->establishment, auth('platform')->user());

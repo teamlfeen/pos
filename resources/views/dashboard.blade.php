@@ -16,10 +16,13 @@
     <form method="GET" class="flex flex-wrap items-center gap-2">
         {{-- صف واحد: الفترة (باختصاراتها) والفرع، والتطبيق يعرض مباشرة --}}
         <x-date-range :from="$filters['from']" :to="$filters['to']" submit class="w-64" />
+        {{-- المتجر الإلكتروني وحده بلا «فروع» (TAS-3921): لا فلتر لمتجر واحد، و«كل المتاجر» لأكثر --}}
+        @if (! $storeOnly || $branches->count() > 1)
         <select name="branch_id" class="input w-52" onchange="this.form.submit()">
-            <option value="">{{ __('كل الفروع') }}</option>
+            <option value="">{{ $storeOnly ? __('كل المتاجر') : __('كل الفروع') }}</option>
             @foreach ($branches as $b)<option value="{{ $b->id }}" @selected($filters['branch_id'] == $b->id)>{{ $b->name }}</option>@endforeach
         </select>
+        @endif
     </form>
     </x-slot:actions>
 
@@ -54,6 +57,18 @@
             </ol>
         </section>
     @endif
+
+    {{-- القنوات (TAS-3921): قسم لكل قناة بيع فعّلتها المنشأة بأرقامها الحية --}}
+    @foreach ($channelCards as $channel => $cards)
+        <section class="mb-6" aria-labelledby="dash-ch-{{ $channel }}" data-channel-cards="{{ $channel }}">
+            <h2 id="dash-ch-{{ $channel }}" class="mb-3 font-bold">{{ __(\App\Services\ChannelCards::TITLES[$channel]) }}</h2>
+            <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                @foreach ($cards as $c)
+                    <x-stat :label="$c['label']" :value="$c['value']" :money="$c['money'] ?? false" :tone="$c['tone'] ?? null" :href="$c['href'] ?? null" :hint="$c['hint'] ?? null" />
+                @endforeach
+            </div>
+        </section>
+    @endforeach
 
     {{-- المؤشرات: كل بطاقة مقارنة بالفترة السابقة بنفس الطول --}}
     @php
@@ -119,7 +134,7 @@
                     @if ($target)
                         <div class="mt-2 flex flex-wrap items-baseline gap-x-2"><span class="text-3xl font-bold tabular-nums tracking-tight">{{ number_format($target['percent'], 1) }}%</span><span class="text-sm text-slate-500 tabular-nums">{{ __(':done من :total', ['done' => $f($target['achieved']), 'total' => $f($target['amount'])]) }}</span></div>
                     @else
-                        <div class="mt-2 text-sm text-slate-500">{{ $filters['branch_id'] ? __('لم يحدد هدف لهذا الشهر لهذا الفرع.') : __('لم يحدد هدف لهذا الشهر.') }}</div>
+                        <div class="mt-2 text-sm text-slate-500">{{ $filters['branch_id'] ? ($storeOnly ? __('لم يحدد هدف لهذا الشهر لهذا المتجر.') : __('لم يحدد هدف لهذا الشهر لهذا الفرع.')) : __('لم يحدد هدف لهذا الشهر.') }}</div>
                     @endif
                 </div>
                 @can('settings')
@@ -287,7 +302,8 @@
                     </div>
                 @endforeach
             </div>
-            @if ($dashPos || $openSessions->isNotEmpty())
+            {{-- قائمة الورديات تحل محلها بطاقة «الورديات المفتوحة» في قسم المحل (TAS-3921)، فلا يتكرر الرقم --}}
+            @if (! isset($channelCards['shop']) && ($dashPos || $openSessions->isNotEmpty()))
             <div class="mt-6 border-t border-slate-200 pt-4 dark:border-slate-800">
                 <div class="mb-2 text-sm font-semibold">{{ __('الورديات المفتوحة (:count)', ['count' => $openSessions->count()]) }}</div>
                 @forelse ($openSessions as $s)
@@ -303,7 +319,7 @@
     @php $dashCashier = $dashPos || $byCashier->isNotEmpty(); @endphp
     <div @class(['mb-6 grid gap-6', 'lg:grid-cols-3' => $dashCashier, 'lg:grid-cols-2' => ! $dashCashier])>
         <div class="card">
-            <h2 class="mb-3 font-bold">{{ __('المبيعات حسب الفرع') }}</h2>
+            <h2 class="mb-3 font-bold">{{ $storeOnly ? __('المبيعات حسب المتجر') : __('المبيعات حسب الفرع') }}</h2>
             <table class="table"><tbody>
                 @forelse ($byBranch as $r)<tr><td>{{ $r->n }}</td><td class="text-slate-500">{{ __(':count فاتورة', ['count' => $r->c]) }}</td><td class="text-end font-semibold tabular-nums">{{ $f($r->t) }}</td></tr>
                 @empty<tr><td class="py-4 text-center text-slate-500">{{ __('لا توجد مبيعات في الفترة.') }}</td></tr>@endforelse
@@ -394,7 +410,7 @@
             @foreach ($branches as $b)
                 <div><label class="label">{{ $b->name }}</label><input name="targets[{{ $b->id }}]" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="0.00" value="{{ isset($targetsByBranch[$b->id]) ? (float) $targetsByBranch[$b->id] : '' }}"></div>
             @endforeach
-            <p class="sm:col-span-2 text-xs text-slate-500">{{ __('الهدف = صافي المبيعات شامل الضريبة (المبيعات − المرتجعات). هدف المنشأة مجموع الفروع، واترك الحقل فارغًا لحذف هدف الفرع.') }}</p>
+            <p class="sm:col-span-2 text-xs text-slate-500">{{ $storeOnly ? __('الهدف = صافي المبيعات شامل الضريبة (المبيعات − المرتجعات). اترك الحقل فارغًا لحذف الهدف.') : __('الهدف = صافي المبيعات شامل الضريبة (المبيعات − المرتجعات). هدف المنشأة مجموع الفروع، واترك الحقل فارغًا لحذف هدف الفرع.') }}</p>
         </x-form-dialog>
     @endcan
 </x-layouts.app>

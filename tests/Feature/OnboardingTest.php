@@ -164,7 +164,7 @@ class OnboardingTest extends TestCase
     /** المتجر السحابي (طلب حسن #24): بلا خطوة الفرع والصندوق، والدفع إلكتروني، وأول بيع طلب من المتجر */
     public function test_cloud_store_steps_skip_branch_and_register_and_count_the_first_online_order(): void
     {
-        Branch::where('establishment_id', $this->est->id)->update(['site_type' => 'cloud']);
+        Branch::where('establishment_id', $this->est->id)->update(['site_type' => 'cloud', 'channels' => json_encode(['store'])]);
         $flow = Onboarding::for($this->est->fresh());
         $steps = $flow->steps();
         $this->assertArrayNotHasKey('branch', $steps);

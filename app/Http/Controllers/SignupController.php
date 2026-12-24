@@ -282,7 +282,7 @@ class SignupController extends Controller
 
         $s = Signup::suggest($data['description']);
 
-        return response()->json($s + ['html' => view('platform.signup.advice', ['s' => $s])->render()]);
+        return response()->json($s + ['channels' => ServicePricing::channelsFromSells($s['sells'] ?? (($s['site'] ?? null) === 'cloud' ? 'online' : 'shop'), $s['mode'] ?? null), 'html' => view('platform.signup.advice', ['s' => $s])->render()]);
     }
 
     public function complete(Request $request, StoreProvisioner $provisioner): RedirectResponse
@@ -296,7 +296,10 @@ class SignupController extends Controller
             'business_kind' => ['nullable', Rule::in(array_keys(Activity::kinds((string) $request->input('business_mode'))))],
             // «أين تبيع؟» (TAS-3498) يحدد نوع الفرع: عبر الإنترنت فقط = متجر سحابي
             'sells_at' => ['nullable', Rule::in(array_keys(ServicePricing::SELLS))],
-            'site_type' => ['required_without:sells_at', 'nullable', Rule::in(['store', 'cloud'])],
+            // باختيار متعدد (TAS-3921): محل، ومتجر إلكتروني، ومنيو إلكتروني، ومنها الفروع والقنوات والخدمات
+            'channels' => ['nullable', 'array'],
+            'channels.*' => [Rule::in(array_keys(ServicePricing::CHANNEL_SERVICES))],
+            'site_type' => ['required_without_all:sells_at,channels', 'nullable', Rule::in(['store', 'cloud'])],
             'services' => ['nullable', 'array'],
             'services.*' => [Rule::in(ServicePricing::activeKeys())],
             'plan' => ['required', Rule::exists('plans', 'code')->where('is_active', true)],
@@ -305,15 +308,18 @@ class SignupController extends Controller
         ], [
             'business_mode.required' => __('اختر فئة النشاط: التجزئة، أو المطاعم والمقاهي، أو الشحن والتوصيل.'),
             'business_kind.in' => __('اختر نشاطًا من أنواع الفئة المختارة.'),
-            'site_type.required_without' => __('اختر أين تبيع: في محل، أو عبر الإنترنت، أو الاثنان.'),
+            'site_type.required_without_all' => __('اختر أين تبيع: في محل، أو متجر إلكتروني، أو منيو إلكتروني.'),
         ], ['business_mode' => __('فئة النشاط'), 'business_kind' => __('النشاط'), 'plan' => __('الباقة'), 'cycle' => __('دورة الدفع')]);
         $plan = Plan::query()->where('code', $data['plan'])->firstOrFail();
+        if (! empty($data['channels'])) {
+            $data['sells_at'] = ServicePricing::sellsFrom($data['channels'], $data['business_mode']);
+        }
         if (isset($data['sells_at'])) {
             $data['site_type'] = in_array($data['sells_at'], ['online', 'home'], true) ? 'cloud' : 'store';
         }
         // الخدمات: ما اختاره المالك، وإلا المقترح لفئته ومكان بيعه. والاشتراك بالخدمات شهري أو سنوي
         if (ServicePricing::activeKeys()) {
-            $data['services'] = ServicePricing::clean($data['services'] ?? []) ?: ServicePricing::suggest($data['business_mode'], $data['sells_at'] ?? ($data['site_type'] === 'cloud' ? 'online' : 'shop'));
+            $data['services'] = ServicePricing::clean($data['services'] ?? []) ?: (! empty($data['channels']) ? ServicePricing::forChannels($data['business_mode'], $data['channels']) : null) ?: ServicePricing::suggest($data['business_mode'], $data['sells_at'] ?? ($data['site_type'] === 'cloud' ? 'online' : 'shop'));
             if (! in_array($data['cycle'], ServicePricing::CYCLES, true)) {
                 throw ValidationException::withMessages(['cycle' => __('هذه المدة غير متاحة لهذا الاشتراك.')]);
             }

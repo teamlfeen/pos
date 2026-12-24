@@ -257,6 +257,10 @@ class Signup
      */
     public static function channels(array $setup, Establishment $est): array
     {
+        // «أين تبيع؟» باختيار متعدد (TAS-3921): القنوات كما اختارها المالك
+        if ($chosen = BranchChannels::clean((array) ($setup['channels'] ?? []))) {
+            return BranchChannels::single($est) ? [$chosen[0]] : $chosen;
+        }
         $sells = $setup['sells_at'] ?? (($setup['site_type'] ?? 'store') === 'cloud' ? 'online' : 'shop');
         $services = (array) ($setup['services'] ?? []);
         $channels = BranchChannels::clean(array_keys(array_filter([
@@ -267,6 +271,21 @@ class Signup
         $channels = $channels ?: [$sells === 'shop' || $sells === 'both' ? 'shop' : ($sells === 'home' ? 'menu' : 'store')];
 
         return BranchChannels::single($est) ? [$channels[0]] : $channels;
+    }
+
+    /**
+     * قنوات الفرع الأول للمنشأة الجديدة (التسجيل ولوحة المنصة، TAS-3921): بلا محل = فرع سحابي بلا مقر،
+     * والمطبخ السحابي بلا صالة: لا طاولات ولا طوابق (TAS-3616).
+     */
+    public static function applyChannels(Establishment $est, array $channels, bool $cloud = false): void
+    {
+        $cloud = $cloud || ! in_array('shop', $channels, true);
+        Branch::query()->where('establishment_id', $est->id)->update(['channels' => json_encode(array_values($channels))] + ($cloud ? ['site_type' => 'cloud'] : []));
+        BranchChannels::forget();
+        if ($cloud) {
+            DiningTable::query()->where('establishment_id', $est->id)->delete();
+            DiningFloor::query()->where('establishment_id', $est->id)->delete();
+        }
     }
 
     /** الإعداد بالذكاء الاصطناعي: خطة الإعداد من وصف المالك (SetupAdvisor) */
@@ -297,14 +316,7 @@ class Signup
                 ServicePricing::enableAddons($owner->establishment->refresh(), $setup['services']);
             }
             // قنوات الفرع الأول (TAS-3866) من مكان البيع والخدمات: من البيت = منيو إلكتروني بلا محل (الأسرة المنتجة)
-            Branch::query()->where('establishment_id', $owner->establishment_id)->update(['channels' => json_encode(self::channels($setup, $owner->establishment))]);
-            BranchChannels::forget();
-            if (($setup['site_type'] ?? 'store') === 'cloud') {
-                Branch::query()->where('establishment_id', $owner->establishment_id)->update(['site_type' => 'cloud']);
-                // المطبخ السحابي بلا صالة: لا طاولات ولا طوابق (TAS-3616)
-                DiningTable::query()->where('establishment_id', $owner->establishment_id)->delete();
-                DiningFloor::query()->where('establishment_id', $owner->establishment_id)->delete();
-            }
+            self::applyChannels($owner->establishment, self::channels($setup, $owner->establishment), ($setup['site_type'] ?? 'store') === 'cloud');
             if ($req->setup_method === 'ai' && filled($req->description)) {
                 self::applyAdvice($owner->establishment, SetupAdvisor::analyze($req->description), $setup, $req);
             }

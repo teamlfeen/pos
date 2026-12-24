@@ -12,6 +12,9 @@ use App\Models\RegisterSession;
 use App\Models\SalesTarget;
 use App\Models\User;
 use App\Platform\Onboarding;
+use App\Platform\PosControls;
+use App\Services\BranchChannels;
+use App\Services\ChannelCards;
 use App\Services\DashboardFigures;
 use App\Services\GymMemberships;
 use App\Services\SalesAnalytics;
@@ -133,6 +136,9 @@ class DashboardController extends Controller
             'stores' => $stores,
             'onboarding' => $flow && $flow->visible($steps) ? ['steps' => $steps, 'progress' => $flow->progress($steps), 'next' => $flow->next(null, $steps)] : null,
             'stockHealth' => $stockHealth,
+            // بطاقات القنوات (TAS-3921): لكل قناة فعّلتها المنشأة أرقامها، ولا تُذكر «الفروع» لمتجر إلكتروني وحده
+            'channelCards' => ChannelCards::for($user, $branchIds),
+            'storeOnly' => BranchChannels::forEstablishment($est) === ['store'] && ! in_array('pos', PosControls::scopes($est), true),
             // البطاقات الحية للمتجر الإلكتروني (TAS-3769)
             'live' => $live ? collect(StoreLiveCards::CARDS)->mapWithKeys(fn ($c) => [$c => $live->card($c)]) : null,
             // النادي الرياضي (TAS-3615): أرقام اليوم لمنشأة لها باقات

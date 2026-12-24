@@ -73,7 +73,7 @@
                         </div>
                         <ul class="mt-4 grid gap-2 text-sm sm:grid-cols-2">
                             <li class="flex items-center gap-2"><x-icon name="check" class="size-4 shrink-0" />{{ trans_choice('{0} لا تصنيفات بعد|{1} تصنيف واحد جاهز|{2} تصنيفان جاهزان|[3,10] :count تصنيفات جاهزة|[11,*] :count تصنيفًا جاهزًا', $categories->count(), ['count' => $categories->count()]) }}</li>
-                            @if ($register)<li class="flex items-center gap-2"><x-icon name="check" class="size-4 shrink-0" />{{ __('الصندوق «:name» في «:branch»', ['name' => $register->name, 'branch' => $branch->name]) }}</li>@endif
+                            @if ($register && $firstSale === 'pos')<li class="flex items-center gap-2"><x-icon name="check" class="size-4 shrink-0" />{{ __('الصندوق «:name» في «:branch»', ['name' => $register->name, 'branch' => $branch->name]) }}</li>@endif
                             @if ($restaurant)<li class="flex items-center gap-2"><x-icon name="check" class="size-4 shrink-0" />{{ __('الطاولات وشاشة المطبخ جاهزة') }}</li>@endif
                             <li class="flex items-center gap-2"><x-icon name="check" class="size-4 shrink-0" />{{ __('الضريبة 15% ودليل الحسابات') }}</li>
                         </ul>
@@ -150,7 +150,7 @@
                                 <div><label class="label" for="ob-map">{{ __('الموقع على الخريطة') }}</label><input id="ob-map" name="map_url" class="input" dir="ltr" maxlength="500" placeholder="https://maps.app.goo.gl/…" value="{{ old('map_url', $branch->map_url) }}">@error('map_url')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror</div>
                                 <div class="sm:col-span-2 flex flex-wrap items-center gap-2">
                                     <button class="btn btn-primary">{{ __('حفظ الفرع') }}</button>
-                                    @if ($register && ($u = $link('registers')))<a href="{{ $u }}" class="btn btn-ghost">{{ __('الصندوق: :name', ['name' => $register->name]) }}</a>@endif
+                                    @if ($register && $firstSale === 'pos' && ($u = $link('registers')))<a href="{{ $u }}" class="btn btn-ghost">{{ __('الصندوق: :name', ['name' => $register->name]) }}</a>@endif
                                     @if ($u = $link('branches.index'))<a href="{{ $u }}" class="btn btn-ghost">{{ __('كل الفروع') }}</a>@endif
                                 </div>
                             </form>
@@ -251,28 +251,32 @@
                         @break
 
                     @case('channel')
-                        <div class="grid gap-3 sm:grid-cols-2">
-                            @if ($restaurant)
+                        {{-- بطاقة لكل قناة اختارها التاجر (TAS-3921)، والقديمة بلا قنوات ترى الاثنتين كما كانت --}}
+                        @php $showMenu = in_array('menu', $channels, true) || ($restaurant && $channels === []); $showStore = in_array('store', $channels, true) || ! $showMenu; @endphp
+                        <div @class(['grid gap-3', 'sm:grid-cols-2' => $showMenu && $showStore])>
+                            @if ($showMenu)
                                 <div class="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
                                     <div class="font-bold">{{ __('المنيو الإلكتروني') }}</div>
                                     <p class="mt-1 text-sm text-slate-500">{{ __('منيو برمز QR على كل طاولة، يطلب منه الضيف ويصل الطلب إلى الكاشير والمطبخ.') }}</p>
                                     @if ($u = $link('menu-settings.design'))<a href="{{ $u }}" class="btn btn-primary mt-3">{{ __('تصميم المنيو') }}</a>@endif
                                 </div>
                             @endif
+                            @if ($showStore)
                             <div class="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
                                 <div class="font-bold">{{ __('المتجر الإلكتروني') }}</div>
                                 <p class="mt-1 text-sm text-slate-500">{{ $cloud ? __('متجر برابطك الخاص يتصل بمخزونك، وفيه الشحن والتوصيل والدفع الإلكتروني.') : __('متجر برابطك الخاص، يتصل بمخزونك وصندوقك، وفيه التوصيل والاستلام والدفع الإلكتروني.') }}</p>
                                 @if ($u = $link('online-stores.index'))
-                                    <a href="{{ $u }}" @class(['btn mt-3', 'btn-primary' => ! $restaurant, 'btn-ghost' => $restaurant])>{{ __('فتح المتجر') }}</a>
+                                    <a href="{{ $u }}" @class(['btn mt-3', 'btn-primary' => ! $showMenu, 'btn-ghost' => $showMenu])>{{ __('فتح المتجر') }}</a>
                                 @elseif ($u = $link('addons.index'))
                                     <a href="{{ $u }}" class="btn btn-ghost mt-3">{{ __('فعّل إضافة المتجر الإلكتروني') }}</a>
                                 @endif
                             </div>
+                            @endif
                         </div>
                         @break
 
                     @case('sale')
-                        @if ($cloud && $restaurant && $branch)
+                        @if ($firstSale === 'menu' && $branch)
                             {{-- المطعم السحابي: أول طلب من المنيو الإلكتروني، يصل إلى نقطة البيع وشاشة المطبخ (طلب حسن 06/12) --}}
                             <p class="text-sm">{{ __('شارك رابط منيوك في حساباتك وواتساب. كل طلب يصلك في نقطة البيع وشاشة المطبخ لتؤكده، وتُصدر فاتورته عند تسليمه.') }}</p>
                             <div class="mt-4 flex flex-wrap gap-2">
@@ -281,7 +285,7 @@
                             </div>
                             @break
                         @endif
-                        @if ($cloud)
+                        @if ($firstSale !== 'pos')
                             {{-- المتجر السحابي: أول بيع طلب من المتجر، يصل إلى «الطلبات الإلكترونية» --}}
                             <p class="text-sm">{{ __('شارك رابط متجرك في حساباتك وواتساب. كل طلب يصلك في «الطلبات الإلكترونية»، وتُصدر فاتورته عند تسليمه.') }}</p>
                             <div class="mt-4 flex flex-wrap gap-2">
