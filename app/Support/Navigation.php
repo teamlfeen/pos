@@ -6,6 +6,7 @@ use App\Models\Activity;
 use App\Models\Product;
 use App\Models\User;
 use App\Platform\PosControls;
+use App\Services\BranchChannels;
 use App\Services\DiningLayout;
 
 /**
@@ -37,6 +38,8 @@ class Navigation
         $pos = ! $u->establishment || in_array('pos', PosControls::scopes($u->establishment), true);
         // المنيو للمطعم أو لمن فعّل المنيو الرقمي للتجزئة
         $menu = $food || Addons::on($u->establishment, 'digital_menu');
+        // قنوات المنشأة (TAS-3920): null لحساب بلا منشأة
+        $channels = $u->establishment ? BranchChannels::forEstablishment($u->establishment) : null;
         $groups = $inSettings ? [
             '' => [
                 ['settings.home', 'نظرة عامة', 'M4 5h7v7H4zM13 5h7v4h-7zM13 11h7v8h-7zM4 14h7v5H4z', true],
@@ -122,7 +125,9 @@ class Navigation
                 ['gift-cards.index', 'بطاقات الهدايا والقسائم', 'M3 8h18v4H3zM5 12v8h14v-8M12 8v12M12 8c-1.5-3-5-3.5-5-1s3.5 1 5 1c1.5 0 5 1.5 5-1s-3.5-2-5 1', $u->can('sell') || $u->can('manage-cash')],
             ],
             'الطلبات' => [
-                ['online-orders.index', 'طلبات المتجر الإلكتروني', 'M3 9l1.5-5h15L21 9M3 9h18M3 9a3 3 0 006 0 3 3 0 006 0 3 3 0 006 0M5 12v8h14v-8M10 20v-5h4v5', $u->can('sell')],
+                // صفحة طلبات لكل قناة (TAS-3924): المتجر لمن يبيع به (وطلبات المنيو للتجزئة تصل إليها)، والمنيو للمطعم الذي يبيع به
+                ['online-orders.index', 'طلبات المتجر الإلكتروني', 'M3 9l1.5-5h15L21 9M3 9h18M3 9a3 3 0 006 0 3 3 0 006 0 3 3 0 006 0M5 12v8h14v-8M10 20v-5h4v5', $u->can('sell') && (! $channels || in_array('store', $channels, true) || (in_array('menu', $channels, true) && ! $food))],
+                ['menu-orders.index', 'طلبات المنيو', 'M6 3h12v18H6zM9 7h6M9 11h6M9 15h3', $u->can('sell') && $food && in_array('menu', $channels ?? [], true)],
                 // طلب الفاتورة يُدفع على الصندوق، والورديات للصناديق، فلا تظهران لمتجر إلكتروني وحده (TAS-3558)
                 ['invoice-requests.index', 'طلبات الفواتير', 'M8 10h8M8 14h5M5 4h14v16H5z', $pos && $u->can('request-invoice')],
                 ['transfer-requests.index', 'طلبات التحويل', 'M4 7h12l-3-3M20 17H8l3 3M9 12h6', $transfers && ($u->can('stock') || $u->can('request-purchase'))],

@@ -1,0 +1,154 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Branch;
+use App\Models\DiningTable;
+use App\Models\FinancialAccount;
+use App\Models\Party;
+use App\Models\Product;
+use App\Models\RestaurantOrder;
+use App\Models\TableRequest;
+use App\Services\MenuOrdersDesk;
+use App\Services\RestaurantOrders;
+use App\Services\TableRequests;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+
+/**
+ * طلبات المنيو (TAS-3924): صفحة مستقلة بطلبات المطعم (محلي، وسفري، واستلام، وتوصيل) بتصميم طلبات المتجر نفسه:
+ * فلاتر المراحل والنوع، والبحث، والإجراء التالي ظاهر (قبول طلب المنيو، أو التسليم، أو التحصيل)، و«طلب جديد» على طاولة أو بالهاتف.
+ */
+class MenuOrderController extends Controller
+{
+    public const TABS = ['pending' => 'بانتظار القبول', 'open' => 'المفتوحة', 'paid' => 'المكتملة', 'cancelled' => 'الملغاة'];
+
+    public function __construct(private readonly MenuOrdersDesk $desk) {}
+
+    /** فروع المستخدم التي تعمل بوضع المطعم */
+    private function branches(Request $request): Collection
+    {
+        return Branch::with('establishment', 'activity')->whereIn('id', $request->user()->branchIds())->where('is_active', true)->orderBy('id')->get()
+            ->filter(fn (Branch $b) => RestaurantOrders::branchOn($b))->values();
+    }
+
+    public function index(Request $request): View
+    {
+        $branches = $this->branches($request);
+        abort_if($branches->isEmpty(), 404);
+        $ids = $branches->pluck('id');
+        $tab = array_key_exists((string) $request->query('tab'), self::TABS) ? $request->query('tab') : 'open';
+        $service = array_key_exists((string) $request->query('service'), RestaurantOrder::SERVICES) ? $request->query('service') : null;
+        $q = trim((string) $request->query('q'));
+        $base = RestaurantOrder::whereIn('branch_id', $ids)->whereNull('delivery_order_id')
+            ->when($service, fn ($w) => $w->where('service', $service))
+            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('number', ctype_digit($q) ? (int) $q : -1)->orWhere('delivery', 'like', '%'.(preg_replace('/\D+/', '', $q) ?: $q).'%')));
+        $pending = TableRequest::with('diningTable:id,name', 'branch:id,name')->whereIn('branch_id', $ids)->where(['kind' => 'order', 'status' => 'pending']);
+        $today = now(config('app.display_timezone'))->startOfDay()->tz(config('app.timezone'));
+        $counts = (clone $base)->where(fn ($w) => $w->where('status', 'open')->orWhere('closed_at', '>=', $today))->selectRaw('status, COUNT(*) c')->groupBy('status')->pluck('c', 'status');
+        $counts['pending'] = (clone $pending)->count();
+
+        return view('menu-orders.index', [
+            'tab' => $tab, 'service' => $service, 'counts' => $counts, 'branches' => $branches,
+            'requests' => $tab === 'pending' ? $pending->orderBy('id')->limit(100)->get() : collect(),
+            'orders' => $tab === 'pending' ? null : (clone $base)->with('diningTable:id,name', 'party:id,public_id,name,phone', 'user:id,name', 'invoice:id,public_id,number', 'branch:id,name', 'prepaidRequest')
+                ->where('status', $tab)->when($tab !== 'open', fn ($w) => $w->where('closed_at', '>=', now()->subDays(30))->latest('closed_at'), fn ($w) => $w->oldest())
+                ->paginate(30)->withQueryString(),
+            'today' => ['count' => (clone $base)->where('created_at', '>=', $today)->where('status', '!=', 'cancelled')->count(),
+                'sales' => (float) (clone $base)->where('closed_at', '>=', $today)->where('status', 'paid')->sum('total')],
+            'form' => $this->form($request, $branches),
+        ]);
+    }
+
+    /** بيانات «طلب جديد»: الفروع بأنواع طلبها وطاولاتها، والأصناف، والعملاء */
+    private function form(Request $request, Collection $branches): array
+    {
+        $est = $request->user()->establishment_id;
+        $busy = RestaurantOrder::whereIn('branch_id', $branches->pluck('id'))->where('status', 'open')->whereNotNull('dining_table_id')->pluck('dining_table_id')->all();
+
+        return [
+            'branches' => $branches->map(fn (Branch $b) => ['id' => $b->id, 'name' => $b->name, 'services' => collect(RestaurantOrders::services($b))->map(fn ($s) => ['key' => $s, 'name' => __(RestaurantOrder::serviceName($s))])->values(),
+                'tables' => DiningTable::where(['branch_id' => $b->id, 'is_active' => true])->orderBy('id')->get(['id', 'name'])->map(fn ($t) => ['id' => $t->id, 'name' => $t->name, 'busy' => in_array($t->id, $busy, true)])->values()])->values(),
+            'products' => Product::with('units')->where('establishment_id', $est)->where('is_active', true)->where('is_sellable', true)->where('has_variants', false)
+                ->where('track_serials', false)->where('track_batches', false)->orderBy('name')->get()
+                ->map(fn ($p) => ['id' => $p->id, 'name' => $p->label(), 'sku' => $p->sku, 'barcode' => $p->barcode ?? null, 'price' => (float) $p->price, 'unit' => Product::unitLabel($p->unit),
+                    'units' => $p->units->map(fn ($x) => ['id' => $x->id, 'name' => $x->name, 'factor' => (float) $x->factor])->values()])->values(),
+            'parties' => Party::where('establishment_id', $est)->where('is_customer', true)->orderBy('name')->get(['id', 'name', 'phone']),
+        ];
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $branches = $this->branches($request);
+        $data = $request->validate([
+            'branch_id' => ['required', 'integer', Rule::in($branches->pluck('id')->all())],
+            'service' => ['required', Rule::in(array_keys(RestaurantOrder::SERVICES))],
+            'table_id' => ['nullable', 'integer'],
+            'guests' => ['nullable', 'integer', 'min:1', 'max:500'],
+            'party_id' => ['nullable', 'integer'],
+            'name' => ['nullable', 'string', 'max:120'],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'address' => ['nullable', 'string', 'max:300', 'required_if:service,delivery'],
+            'time' => ['nullable', 'string', 'max:40'],
+            'delivery_fee' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'notes' => ['nullable', 'string', 'max:500'],
+            'items' => ['required', 'array', 'max:100'],
+            'items.*.product_id' => ['required', 'integer'],
+            'items.*.unit_id' => ['nullable', 'integer'],
+            'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:10000'],
+            'items.*.note' => ['nullable', 'string', 'max:200'],
+        ]);
+        [$order] = $this->desk->place($request->user(), $branches->firstWhere('id', (int) $data['branch_id']), $data);
+
+        return redirect()->route('menu-orders.index', ['tab' => 'open'])->with('status', $order->held
+            ? __('حُفظ الطلب رقم :n، ويصل المطبخ بعد الدفع.', ['n' => $order->number]) : __('أُرسل الطلب رقم :n إلى المطبخ.', ['n' => $order->number]));
+    }
+
+    private function authorizeOrder(Request $request, int $branchId): Branch
+    {
+        return $this->branches($request)->firstWhere('id', $branchId) ?? abort(403);
+    }
+
+    /** قبول طلب المنيو أو رفضه من الصفحة (الصندوق: صندوق القناة لفرع بلا محل، وإلا صندوق الفرع) */
+    public function request(Request $request, TableRequest $tableRequest, string $action, TableRequests $service): RedirectResponse
+    {
+        $branch = $this->authorizeOrder($request, (int) $tableRequest->branch_id);
+        $register = MenuOrdersDesk::register($branch);
+        if ($action === 'accept') {
+            [$order] = $service->accept($tableRequest, $request->user(), $register);
+
+            return back()->with('status', $order ? __('قُبل الطلب رقم :n.', ['n' => $order->number]) : __('تم.'));
+        }
+        $service->reject($tableRequest, $request->user(), $register, $request->validate(['reason' => ['nullable', 'string', 'max:200']])['reason'] ?? null);
+
+        return back()->with('status', __('رُفض الطلب.'));
+    }
+
+    /** الإجراء التالي للطلب المفتوح: تسليم المدفوع مسبقًا، أو التحصيل في فرع بلا محل، أو الإلغاء */
+    public function action(Request $request, RestaurantOrder $order, string $action, RestaurantOrders $orders): RedirectResponse
+    {
+        $this->authorizeOrder($request, (int) $order->branch_id);
+        $user = $request->user();
+        if ($action === 'deliver') {
+            $orders->deliver($order, $user);
+        } elseif ($action === 'complete') {
+            $d = $request->validate(['method' => ['required', 'in:cash,transfer'], 'financial_account_id' => ['nullable', 'integer', 'required_if:method,transfer',
+                Rule::exists('financial_accounts', 'id')->where('establishment_id', $user->establishment_id)->where('type', 'bank')], 'reference' => ['nullable', 'string', 'max:60', 'required_if:method,transfer']]);
+            $this->desk->complete($order, $user, $d['method'], isset($d['financial_account_id']) ? (int) $d['financial_account_id'] : null, $d['reference'] ?? null);
+        } else {
+            abort_unless(! $order->tickets()->exists() || $user->can('approve'), 403, __('إلغاء طلب وصل المطبخ يحتاج صلاحية الاعتماد.'));
+            $orders->cancel($order, $user);
+        }
+
+        return back()->with('status', __('الطلب رقم :n', ['n' => $order->number]).': '.['deliver' => __('سُلّم وصدرت فاتورته.'), 'complete' => __('حُصّل وصدرت فاتورته.'), 'cancel' => __('أُلغي.')][$action]);
+    }
+
+    /** الحسابات البنكية لتحصيل التحويل في فرع بلا محل */
+    public static function banks(int $establishmentId): Collection
+    {
+        return FinancialAccount::where('establishment_id', $establishmentId)->where('is_active', true)->where('type', 'bank')->get(['id', 'name']);
+    }
+}

@@ -1,0 +1,141 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CashRegister;
+use App\Models\DiningTable;
+use App\Models\Invoice;
+use App\Models\KitchenTicket;
+use App\Models\Party;
+use App\Models\Plan;
+use App\Models\Product;
+use App\Models\RegisterSession;
+use App\Models\RestaurantOrder;
+use App\Models\TableRequest;
+use App\Models\User;
+use App\Platform\ActivityAccess;
+use App\Services\BranchChannels;
+use App\Services\RegisterSessionService;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+/** صفحة طلبات المنيو (TAS-3924): طلبات المطعم بأنواعها، والإجراء التالي، و«طلب جديد» على طاولة أو بالهاتف */
+class MenuOrdersPageTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    private CashRegister $register;
+
+    private Product $burger;
+
+    private Product $juice;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        ActivityAccess::saveDefaults(false, [], false);
+        $this->signupStore([
+            'store_name' => 'مطعم الاختبار', 'owner_name' => 'سالم', 'email' => 'chef@food.test', 'phone' => '0501112244',
+            'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'plan' => Plan::SINGLE, 'cycle' => 'monthly', 'terms' => '1', 'business_mode' => 'restaurant',
+        ])->assertRedirect();
+        auth()->logout();
+        $this->owner = User::where('email', 'chef@food.test')->first();
+        $this->register = CashRegister::whereHas('branch', fn ($q) => $q->where('establishment_id', $this->owner->establishment_id))->first();
+        app(RegisterSessionService::class)->open($this->register, 0, $this->owner);
+        foreach ([['B1', 'برجر لحم', 30], ['J1', 'عصير برتقال', 10]] as [$sku, $name, $price]) {
+            $this->actingAs($this->owner)->post(route('products.store'), ['name' => $name, 'sku' => $sku, 'type' => 'service', 'unit' => 'حبة', 'price' => $price, 'is_active' => 1])->assertSessionHasNoErrors();
+        }
+        [$this->burger, $this->juice] = [Product::where(['establishment_id' => $this->owner->establishment_id, 'sku' => 'B1'])->first(), Product::where(['establishment_id' => $this->owner->establishment_id, 'sku' => 'J1'])->first()];
+        $this->channels(['shop', 'menu']);
+    }
+
+    private function channels(array $channels, ?string $site = null): void
+    {
+        DB::table('branches')->where('establishment_id', $this->owner->establishment_id)->update(['channels' => json_encode($channels)] + ($site ? ['site_type' => $site] : []));
+        BranchChannels::forget();
+    }
+
+    private function items(): array
+    {
+        return [['product_id' => $this->burger->id, 'quantity' => 2, 'note' => 'بدون بصل'], ['product_id' => $this->juice->id, 'quantity' => 1]];
+    }
+
+    public function test_staff_order_on_a_table_reaches_the_kitchen_with_the_server_total(): void
+    {
+        $table = DiningTable::where('branch_id', $this->register->branch_id)->orderBy('id')->firstOrFail();
+        $this->actingAs($this->owner)->get(route('menu-orders.index'))->assertOk()->assertSee('data-menu-new', false)
+            ->assertViewHas('form', fn ($f) => collect($f['branches'][0]['tables'])->contains('id', $table->id));
+
+        $this->post(route('menu-orders.store'), ['branch_id' => $this->register->branch_id, 'service' => 'dine_in', 'table_id' => $table->id, 'guests' => 3, 'items' => $this->items()])
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $order = RestaurantOrder::latest('id')->firstOrFail();
+        $this->assertSame('open', $order->status);
+        $this->assertSame($table->id, $order->dining_table_id);
+        $this->assertSame(3, $order->guests);
+        $this->assertEquals(70, $order->total); // 2 × 30 + 10 بتسعير الخادم لا المتصفح
+        $this->assertSame($this->owner->id, $order->user_id);
+        $this->assertSame('بدون بصل', collect($order->items)->firstWhere('product_id', $this->burger->id)['note']);
+        $this->assertTrue(KitchenTicket::where('restaurant_order_id', $order->id)->exists());
+        $this->get(route('menu-orders.index'))->assertSee('data-menu-order="'.$order->public_id.'"', false);
+
+        // الطاولة مشغولة الآن
+        $this->post(route('menu-orders.store'), ['branch_id' => $this->register->branch_id, 'service' => 'dine_in', 'table_id' => $table->id, 'items' => $this->items()])->assertSessionHasErrors('table_id');
+    }
+
+    public function test_phone_order_for_pickup_or_delivery_keeps_the_customer_and_needs_a_phone_and_address(): void
+    {
+        $this->actingAs($this->owner)->post(route('menu-orders.store'), ['branch_id' => $this->register->branch_id, 'service' => 'pickup', 'items' => $this->items()])->assertSessionHasErrors('phone');
+        $this->post(route('menu-orders.store'), ['branch_id' => $this->register->branch_id, 'service' => 'delivery', 'phone' => '0551112233', 'items' => $this->items()])->assertSessionHasErrors('address');
+
+        $this->post(route('menu-orders.store'), ['branch_id' => $this->register->branch_id, 'service' => 'delivery', 'name' => 'منى', 'phone' => '0551112233', 'address' => 'حي الياسمين',
+            'delivery_fee' => 12, 'time' => 'بعد 30 دقيقة', 'items' => $this->items()])->assertSessionHasNoErrors();
+        $order = RestaurantOrder::latest('id')->firstOrFail();
+        $this->assertSame('delivery', $order->service);
+        $this->assertSame('منى', $order->delivery['name']);
+        $this->assertSame('حي الياسمين', $order->delivery['address']);
+        $this->assertEquals(82, $order->total);
+        $this->assertSame('منى', Party::find($order->party_id)->name);
+    }
+
+    public function test_menu_request_is_accepted_from_the_page(): void
+    {
+        $req = TableRequest::create(['establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'kind' => 'order', 'service' => 'pickup',
+            'items' => [['product_id' => $this->burger->id, 'name' => $this->burger->name, 'quantity' => 1, 'price' => 30]], 'total' => 30, 'contact' => ['name' => 'فهد', 'phone' => '0559998877']]);
+        $this->actingAs($this->owner)->get(route('menu-orders.index', ['tab' => 'pending']))->assertOk()->assertSee('فهد');
+
+        $this->post(route('menu-orders.requests', [$req, 'accept']))->assertSessionHas('status');
+        $this->assertSame('accepted', $req->fresh()->status);
+        $this->assertSame('pickup', RestaurantOrder::find($req->fresh()->restaurant_order_id)->service);
+    }
+
+    public function test_order_in_a_menu_only_branch_is_collected_on_the_channel_register_without_a_shift(): void
+    {
+        $this->channels(['menu'], 'cloud');
+        RegisterSession::whereNull('closed_at')->update(['closed_at' => now()]);
+        DB::table('branches')->where('id', $this->register->branch_id)->update(['menu_ordering' => json_encode(['pickup' => ['on' => true]])]);
+
+        $this->actingAs($this->owner)->post(route('menu-orders.store'), ['branch_id' => $this->register->branch_id, 'service' => 'pickup', 'name' => 'منى', 'phone' => '0551112233', 'items' => $this->items()])
+            ->assertSessionHasNoErrors();
+        $order = RestaurantOrder::latest('id')->firstOrFail();
+        $this->get(route('menu-orders.index'))->assertSee('data-menu-collect', false);
+
+        $this->post(route('menu-orders.action', [$order, 'complete']), ['method' => 'cash'])->assertSessionHas('status');
+        $order->refresh();
+        $this->assertSame('paid', $order->status);
+        $invoice = Invoice::findOrFail($order->invoice_id);
+        $this->assertEquals(70, $invoice->total);
+        $this->assertTrue((bool) CashRegister::withoutGlobalScope(CashRegister::CHANNEL)->find($invoice->cash_register_id)->is_channel);
+    }
+
+    public function test_menu_and_store_order_pages_follow_the_sales_channels_in_the_menu(): void
+    {
+        $this->actingAs($this->owner)->get(route('menu-orders.index'))->assertSee(route('menu-orders.index'), false)->assertDontSee(route('online-orders.index'), false);
+        $this->channels(['shop', 'store']);
+        $this->get(route('dashboard'))->assertDontSee(route('menu-orders.index'), false)->assertSee(route('online-orders.index'), false);
+    }
+}

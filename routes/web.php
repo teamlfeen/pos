@@ -99,6 +99,7 @@ use App\Http\Controllers\McpUploadController;
 use App\Http\Controllers\MedicalController;
 use App\Http\Controllers\MedicalSetupController;
 use App\Http\Controllers\MenuAccountController;
+use App\Http\Controllers\MenuOrderController;
 use App\Http\Controllers\MenuSettingsController;
 use App\Http\Controllers\MerchantWebController;
 use App\Http\Controllers\MessageCreditController;
@@ -1473,6 +1474,13 @@ Route::middleware('auth')->group(function () {
         Route::get('/drivers', 'drivers')->name('drivers');
         Route::post('/preorders/{product}/arrive', 'arrive')->wherePublicId('product')->name('preorders.arrive');
         Route::post('/drivers/{driver}/settle', 'settle')->wherePublicId('driver')->middleware('can:manage-cash')->name('drivers.settle');
+    });
+    // طلبات المنيو (TAS-3924): طلبات المطعم بأنواعها، والإجراء التالي، و«طلب جديد» على طاولة أو بالهاتف
+    Route::prefix('menu-orders')->name('menu-orders.')->middleware('can:sell')->controller(MenuOrderController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
+        Route::post('/requests/{tableRequest}/{action}', 'request')->wherePublicId('tableRequest')->whereIn('action', ['accept', 'reject'])->name('requests');
+        Route::post('/{order}/{action}', 'action')->wherePublicId('order')->whereIn('action', ['deliver', 'complete', 'cancel'])->name('action');
     });
     // أوامر الشغل للورش (إضافة workshop)
     Route::controller(WorkOrderController::class)->prefix('work-orders')->name('work-orders.')->group(function () {
