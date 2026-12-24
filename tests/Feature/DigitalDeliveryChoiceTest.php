@@ -16,10 +16,12 @@ use App\Models\RegisterSession;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -40,6 +42,7 @@ class DigitalDeliveryChoiceTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
         Mail::fake();
+        Storage::fake('local');
         Bus::fake([SendMailMessage::class]);
         $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::with('openSession')->whereHas('openSession')->first();
@@ -51,15 +54,20 @@ class DigitalDeliveryChoiceTest extends TestCase
             'username' => 'sales@lfeen.test', 'secret' => 'x', 'smtp_host' => 'smtp.gmail.com', 'smtp_port' => 587, 'smtp_encryption' => 'tls', 'is_active' => true]);
     }
 
-    private function file(string $send = 'default'): Product
+    /** منتج ملف، ومرفوع ملفه ما لم يُطلب غير ذلك */
+    private function file(string $send = 'default', string $prep = 'ready', bool $upload = true): Product
     {
         $sku = 'DF-'.Str::upper(Str::random(5));
         $this->actingAs($this->owner)->post(route('products.store'), [
-            'name' => 'ملف '.$sku, 'sku' => $sku, 'type' => 'digital', 'digital_kind' => 'file', 'unit' => 'حبة', 'price' => 10, 'cost' => 0, 'is_active' => 1, 'digital_send' => $send,
+            'name' => 'ملف '.$sku, 'sku' => $sku, 'type' => 'digital', 'digital_kind' => 'file', 'unit' => 'حبة', 'price' => 10, 'cost' => 0, 'is_active' => 1, 'digital_send' => $send, 'digital_prep' => $prep,
         ])->assertSessionHasNoErrors();
+        $p = Product::where('sku', $sku)->firstOrFail();
+        if ($upload) {
+            $this->post(route('digital.upload', $p), ['file' => UploadedFile::fake()->createWithContent('kwl.pdf', '%PDF-1.4 KWL')])->assertSessionHasNoErrors();
+        }
         auth()->logout();
 
-        return Product::where('sku', $sku)->firstOrFail();
+        return $p->fresh();
     }
 
     private function order(Product $p, array $extra = [], string $phone = '0551113344')
@@ -145,5 +153,42 @@ class DigitalDeliveryChoiceTest extends TestCase
         $this->assertNull($legacy->digital_send);
         $this->pay($legacy);
         $this->assertSame(['hind@example.com'], MailMessage::where('kind', 'digital')->sole()->recipients);
+    }
+
+    public function test_a_product_set_to_be_prepared_or_an_order_with_a_note_waits_for_the_store_and_its_invoice_delivers_and_emails(): void
+    {
+        // التاجر يحدد الجاهزية من نافذة المنتج
+        $p = $this->file('default', 'prepare');
+        $this->assertSame('prepare', $p->digital['prep']);
+        $this->assertSame('prepare', $p->formValues()['digital_prep']);
+        $this->get(route('store.product', [$this->store->slug, $p->public_id]))->assertOk()->assertSee('يجهّزه المتجر بعد طلبك')->assertDontSee('ملف يصلك فور تأكيد الدفع');
+        $this->order($p, ['digital_send' => 'email', 'digital_email' => 'hind@example.com'], '0551113377')->assertCreated();
+        $order = OnlineOrder::latest('id')->first();
+        $this->pay($order);
+        $order->refresh();
+        // لا تسليم ولا بريد ولا فاتورة: يمر بمراحل التنفيذ
+        $this->assertSame(['new', null, 0, 0], [$order->status, $order->invoice_id, DigitalDelivery::where('online_order_id', $order->id)->count(), MailMessage::where('kind', 'digital')->count()]);
+        $this->assertSame(['new', 'accepted', 'ready', 'completed'], array_column($order->timeline(), 0));
+        $this->get(route('store.track', $order->public_token))->assertOk()->assertSee('ويجهّزه المتجر ثم يسلّمك منتجاتك الرقمية')->assertSee('قيد التنفيذ')->assertDontSee('data-digital-done', false);
+        // التاجر يكمله بالفاتورة: يُسلَّم الملف ويُرسل إلى البريد الذي اختاره العميل
+        $this->actingAs($this->owner)->postJson(route('online-orders.invoice', $order), ['cash_register_id' => $this->register->id, 'payments' => [['method' => 'cash', 'amount' => (float) $order->total]]])->assertCreated();
+        $this->assertSame('completed', $order->fresh()->status);
+        $this->assertSame(1, DigitalDelivery::where('online_order_id', $order->id)->count());
+        $this->assertSame(['hind@example.com'], MailMessage::where('kind', 'digital')->sole()->recipients);
+        auth()->logout();
+
+        // منتج جاهز، لكن العميل كتب ملاحظة: لا يُعد جاهزًا
+        $ready = $this->file();
+        $this->order($ready, ['digital_send' => 'page', 'notes' => 'أضيفوا اسم المدرسة في الغلاف'], '0551113388')->assertCreated();
+        $noted = OnlineOrder::latest('id')->first();
+        $this->pay($noted);
+        $this->assertSame(['new', 0], [$noted->fresh()->status, DigitalDelivery::where('online_order_id', $noted->id)->count()]);
+
+        // ملف لم يُرفع بعد: لا يُسلَّم فورًا
+        $empty = $this->file('default', 'ready', false);
+        $this->order($empty, ['digital_send' => 'page'], '0551113399')->assertCreated();
+        $pending = OnlineOrder::latest('id')->first();
+        $this->pay($pending);
+        $this->assertSame(['new', 0], [$pending->fresh()->status, DigitalDelivery::where('online_order_id', $pending->id)->count()]);
     }
 }

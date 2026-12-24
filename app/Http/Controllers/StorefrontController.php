@@ -374,6 +374,7 @@ class StorefrontController extends Controller
             'digital' => $model->isDigital() ? [
                 'kind' => $model->digital_kind, 'ways' => DigitalGoods::ways($model, $store->branch_id),
                 'downloads' => (int) DigitalGoods::setting($model, 'max_downloads'), 'days' => (int) DigitalGoods::setting($model, 'link_days'),
+                'prep' => DigitalGoods::prepares($model), // يُجهَّز بعد الطلب (BUG-5113)
             ] : null,
             'name' => $source->label(),
             'variants' => $variants,
@@ -1867,6 +1868,7 @@ class StorefrontController extends Controller
                 'digital' => $p->isDigital(),
                 'remote' => OnlineOrderService::remote($p, $store), // بلا استلام ولا توصيل: رقمي أو خدمة عن بُعد
                 'dways' => $p->isDigital() ? DigitalGoods::ways($p, $store->branch_id, $mailReady, $est) : null,
+                'dprep' => DigitalGoods::prepares($p), // يُجهَّز بعد الطلب (BUG-5113)
                 // خيار إجباري (مقاس، نوع تغليف…) يُختار من صفحة المنتج، فلا يُضاف من البطاقة مباشرة
                 'choose' => $p->modifierGroups->contains(fn ($g) => $g->min_select > 0 && $g->options->isNotEmpty()) || OrderForms::needsInput(OrderForms::of($p)),
                 // للبطاقة (TAS-2841): الصورة الثانية، وتقييم المنتج (على الأب للمتغير)، والمبيعات، والسعر بعد العرض التلقائي

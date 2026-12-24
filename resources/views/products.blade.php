@@ -256,6 +256,9 @@
             <legend class="px-1 text-sm font-semibold">{{ __('المنتج الرقمي') }}</legend>
             <div class="grid gap-3 sm:grid-cols-2">
                 <div class="sm:col-span-2"><label class="label">{{ __('الشكل') }}</label><select name="digital_kind" class="input" data-dkind>@foreach (\App\Services\DigitalGoods::KINDS as $k => $label)<option value="{{ $k }}">{{ __($label) }}</option>@endforeach</select></div>
+                {{-- الجاهزية (BUG-5113): الجاهز يُسلَّم ويكتمل فور الدفع، وما يُجهَّز يمر بمراحل التنفيذ حتى يسلّمه المتجر --}}
+                <div class="sm:col-span-2"><label class="label">{{ __('الجاهزية') }}</label><select name="digital_prep" class="input" data-dprep>@foreach (\App\Services\DigitalGoods::PREPS as $k => $label)<option value="{{ $k }}">{{ __($label) }}</option>@endforeach</select>
+                    <p class="mt-1 text-xs text-slate-500">{{ __('الجاهز يحتاج ملفه مرفوعًا. وإذا كتب العميل ملاحظة أو أرفق ملفًا في الطلب فلا يُسلَّم فورًا، ويجهّزه المتجر ثم يسلّمه.') }}</p></div>
                 <div class="hidden [form:has([data-dkind]>[value=codes]:checked)_&]:block"><label class="label">{{ __('تنبيه عند بقاء') }}</label><input name="digital_low_at" type="number" min="0" class="input" dir="ltr" placeholder="5"><p class="mt-1 text-xs text-slate-500">{{ __('رموز أو أقل، والرصيد = الرموز المتاحة.') }}</p></div>
                 <div class="hidden [form:has([data-dkind]>[value=file]:checked)_&]:block"><label class="label">{{ __('حد التحميل') }}</label><input name="digital_max_downloads" type="number" min="1" max="100" class="input" dir="ltr" placeholder="5"></div>
                 <div class="hidden [form:has([data-dkind]>[value=file]:checked)_&]:block"><label class="label">{{ __('صلاحية الرابط (أيام)') }}</label><input name="digital_link_days" type="number" min="1" max="3650" class="input" dir="ltr" placeholder="7"></div>

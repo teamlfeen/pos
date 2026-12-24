@@ -740,6 +740,7 @@ class ProductController extends Controller
             'digital_pattern' => ['nullable', 'string', 'max:60', 'regex:/^[A-Z0-9X9\-\.]*[X9][A-Z0-9X9\-\.]*$/'],
             'digital_instructions' => ['nullable', 'string', 'max:1000'],
             'digital_send' => ['nullable', Rule::in(['default', ...array_keys(DigitalGoods::SENDS)])],
+            'digital_prep' => ['nullable', Rule::in(array_keys(DigitalGoods::PREPS))],
             // مكونات الطقم من نافذة الصنف نفسها
             'components' => ['nullable', 'array', 'max:50'],
             'components.*.component_id' => ['nullable', 'integer'],
@@ -987,6 +988,7 @@ class ProductController extends Controller
             'low_at' => $data['digital_low_at'] ?? null, 'pattern' => $data['digital_pattern'] ?? null,
             'instructions' => filled($data['digital_instructions'] ?? null) ? trim($data['digital_instructions']) : null,
             'send' => isset(DigitalGoods::SENDS[$data['digital_send'] ?? null]) ? $data['digital_send'] : null,
+            'prep' => ($data['digital_prep'] ?? null) === 'prepare' ? 'prepare' : null, // الافتراضي جاهز
         ], fn ($v) => $v !== null)];
     }
 

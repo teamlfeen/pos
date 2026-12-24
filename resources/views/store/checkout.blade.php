@@ -328,7 +328,7 @@
 @include('partials.na-pin-js')
 <script>
 const CO = (() => {
-    const products = {{ Illuminate\Support\Js::from(collect($products)->map(fn ($p) => \Illuminate\Support\Arr::only($p, ['id', 'name', 'group', 'variant', 'thumb', 'price', 'stock', 'digital', 'remote', 'dways', 'pre']))) }};
+    const products = {{ Illuminate\Support\Js::from(collect($products)->map(fn ($p) => \Illuminate\Support\Arr::only($p, ['id', 'name', 'group', 'variant', 'thumb', 'price', 'stock', 'digital', 'remote', 'dways', 'dprep', 'pre']))) }};
     const ZONES = {{ Illuminate\Support\Js::from($zones->map->payload()->values()) }};
     const PROMO = 'store.promo.' + @json($store->slug), CART = 'store.cart.' + @json($store->slug), LEFT = 'store.left.' + @json($store->slug), PAY_ERROR = @json(session('pay_error')), ME = 'store.me', LOGGED = @json((bool) $customer), ME_EMAIL = @json($customer?->email ?? \App\Services\CustomerAccounts::current()?->email ?? ''), BALANCE = @json((float) ($balance ?? 0)), GUIDED = @json($guided);
     const $ = id => document.getElementById(id), money = v => (+v).toLocaleString('en', {minimumFractionDigits: 2, maximumFractionDigits: 2});
@@ -344,6 +344,7 @@ const CO = (() => {
     // طرق استلام المنتجات الرقمية التي يتيحها المتجر لمنتجات السلة (BUG-5113): يختار العميل منها، والصفحة دائمًا
     const DWAYS = DIGITAL && !SERVICES ? ['page', 'email', 'whatsapp'].filter(w => w === 'page' || Cart.lines().some(r => products.find(p => p.id === r.id)?.dways?.includes(w))) : [];
     const DPICK = DWAYS.length > 1;
+    const DPREP = DIGITAL && !SERVICES && Cart.lines().some(r => products.find(p => p.id === r.id)?.dprep);
     // الهدية من صفحة المنتج، والشراء المباشر بـ Apple Pay يختار البطاقة وApple Pay هنا
     const APPLE = sessionStorage.getItem('store.applepay.' + @json($store->slug)) === '1';
     let GIFT = Cart.gift();
@@ -391,13 +392,13 @@ const CO = (() => {
         const body = document.querySelector('[data-step=fulfilment] [data-step-body]');
         // TAS-3561 وBUG-5113: الطرق التي تعمل فعلًا لمنتجات السلة (البريد إن ربطه المتجر، وواتساب إن اختاره)، ويختار العميل منها
         const wayLabel = {page: __('صفحة الطلب فقط'), email: __('البريد الإلكتروني'), whatsapp: __('واتساب')};
-        const wayHint = {page: __('تحمّلها من صفحة الطلب ومن «مشترياتي الرقمية».'), email: __('نرسلها إلى بريدك فور تأكيد الدفع، وتبقى في صفحة الطلب.'), whatsapp: __('يرسلها المتجر إلى واتساب على رقم جوالك، وتبقى في صفحة الطلب.')};
+        const wayHint = {page: __('تحمّلها من صفحة الطلب ومن «مشترياتي الرقمية».'), email: DPREP ? __('نرسلها إلى بريدك حين تُسلَّم، وتبقى في صفحة الطلب.') : __('نرسلها إلى بريدك فور تأكيد الدفع، وتبقى في صفحة الطلب.'), whatsapp: __('يرسلها المتجر إلى واتساب على رقم جوالك، وتبقى في صفحة الطلب.')};
         const radio = w => `<label class="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white" data-dway="${w}">
                 <input type="radio" name="digital_send" value="${w}" class="mt-1" ${w === 'email' && ME_EMAIL ? 'checked' : ''}><span class="min-w-0 flex-1"><b class="block text-sm">${wayLabel[w]}</b><span class="block text-xs text-slate-500">${wayHint[w]}</span>
                 ${w === 'email' ? `<input type="email" name="digital_email" id="c-dmail" class="input mt-2 hidden" dir="ltr" maxlength="150" autocomplete="email" placeholder="name@example.com" aria-label="${__('البريد الإلكتروني')}" value="${esc(ME_EMAIL)}">` : ''}</span></label>`;
         body.innerHTML = SERVICES ? `<p class="text-sm text-slate-600 dark:text-slate-300" data-digital-note>${__('طلبك خدمات تُنفَّذ عن بُعد بلا استلام ولا توصيل: يتابعه المتجر معك بعد تأكيد الدفع، ويسلّمك العمل في صفحة الطلب.')}</p>`
-            : DPICK ? `<p class="mb-3 text-sm text-slate-600 dark:text-slate-300" data-digital-note>${__('سلتك منتجات رقمية بلا شحن: تصلك فور تأكيد الدفع. كيف تريد أن تصلك؟')}</p><div class="grid gap-2" data-digital-ways>${DWAYS.map(radio).join('')}</div>`
-            : `<p class="text-sm text-slate-600 dark:text-slate-300" data-digital-note>${__('سلتك منتجات رقمية: تصلك بعد تأكيد الدفع في صفحة الطلب وفي «مشترياتي الرقمية»')}.</p>`;
+            : DPICK ? `<p class="mb-3 text-sm text-slate-600 dark:text-slate-300" data-digital-note>${DPREP ? __('سلتك منتجات رقمية بلا شحن، يجهّز المتجر بعضها بعد طلبك ثم يسلّمها. كيف تريد أن تصلك؟') : __('سلتك منتجات رقمية بلا شحن: تصلك فور تأكيد الدفع. كيف تريد أن تصلك؟')}</p><div class="grid gap-2" data-digital-ways>${DWAYS.map(radio).join('')}</div>`
+            : `<p class="text-sm text-slate-600 dark:text-slate-300" data-digital-note>${DPREP ? __('سلتك منتجات رقمية يجهّز المتجر بعضها بعد طلبك، ثم تصلك في صفحة الطلب وفي «مشترياتي الرقمية»') : __('سلتك منتجات رقمية: تصلك بعد تأكيد الدفع في صفحة الطلب وفي «مشترياتي الرقمية»')}.</p>`;
         const syncWay = () => { const m = $('c-dmail'), on = document.querySelector('[name=digital_send]:checked')?.value === 'email'; if (m) { m.classList.toggle('hidden', !on); m.required = on; m.disabled = !on; } };
         body.querySelectorAll('[name=digital_send]').forEach(r => r.addEventListener('change', () => { syncWay(); if (r.value === 'email' && r.checked) $('c-dmail')?.focus(); }));
         syncWay();

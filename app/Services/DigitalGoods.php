@@ -11,6 +11,7 @@ use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\MailAccount;
 use App\Models\OnlineOrder;
+use App\Models\OnlineOrderItem;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Support\Collection;
@@ -43,6 +44,33 @@ class DigitalGoods
     public const SENDS = ['email' => 'البريد الإلكتروني', 'whatsapp' => 'واتساب', 'both' => 'البريد الإلكتروني وواتساب', 'page' => 'صفحة الطلب فقط'];
 
     public const DEFAULT_SEND = 'email';
+
+    /** جاهزية المنتج (BUG-5113): جاهز يُسلَّم فور الدفع، أو يجهّزه المتجر بعد الطلب (ملف يُعدّ للعميل) ثم يسلّمه */
+    public const PREPS = ['ready' => 'جاهز: يُسلَّم فور تأكيد الدفع', 'prepare' => 'يُجهَّز بعد الطلب: يسلّمه المتجر بعد التنفيذ'];
+
+    /** ضبطه التاجر «يُجهَّز بعد الطلب» (ما يُعرض للعميل) */
+    public static function prepares(?Product $p): bool
+    {
+        return (bool) $p?->isDigital() && ($p->digital['prep'] ?? null) === 'prepare';
+    }
+
+    /** يُسلَّم فور الدفع: جاهز في إعداده، وملفه مرفوع إن كان ملفًا */
+    public static function readyProduct(?Product $p): bool
+    {
+        return $p?->isDigital() && ! self::prepares($p) && ($p->digital_kind !== 'file' || filled($p->digital['file'] ?? null));
+    }
+
+    /** بند جاهز للتسليم الفوري: منتجه جاهز، ولم يكتب العميل في نموذجه شيئًا ولم يرفق ملفًا (يعني عملًا يُطلب من المتجر) */
+    public static function readyItem(OnlineOrderItem $i): bool
+    {
+        return self::readyProduct($i->product) && ! collect($i->form['fields'] ?? [])->contains(fn ($f) => filled($f['value'] ?? null) || ! empty($f['files']));
+    }
+
+    /** الطلب كله يُسلَّم فور الدفع بلا تجهيز: كل بنوده جاهزة، ولا ملاحظة من العميل */
+    public static function instant(OnlineOrder $order): bool
+    {
+        return $order->fulfilment === 'digital' && blank($order->notes) && $order->items->isNotEmpty() && $order->items->every(fn (OnlineOrderItem $i) => self::readyItem($i));
+    }
 
     /** طريقة التوصيل الافتراضية للمنشأة */
     public static function storeSend(?Establishment $est): string
@@ -211,9 +239,13 @@ class DigitalGoods
     {
         $order->loadMissing('items.product', 'party');
         $out = collect();
+        // ملاحظة العميل تعني طلبًا يُنفَّذ له (BUG-5113): لا يُسلَّم شيء آليًا، ويسلّمه المتجر بعد التجهيز (يصدر مع الفاتورة)
+        if (filled($order->notes)) {
+            return $out;
+        }
         foreach ($order->items as $item) {
             $p = $item->product;
-            if (! $p?->isDigital() || DigitalDelivery::where('online_order_item_id', $item->id)->exists()) {
+            if (! self::readyItem($item) || DigitalDelivery::where('online_order_item_id', $item->id)->exists()) {
                 continue;
             }
             $qty = $this->units($p, (float) $item->quantity * (float) ($item->unit_factor ?: 1));
@@ -223,15 +255,23 @@ class DigitalGoods
                 // نفدت الرموز بعد الطلب: يُسلَّم عند الفوترة بعد الاستيراد
             }
         }
-        // البريد لما اختار له التاجر البريد فقط، ومن بريد المتجر المربوط. واختيار العميل عند الطلب (BUG-5113) هو الحكم:
-        // البريد إلى ما كتبه، ولا بريد لمن اختار صفحة الطلب أو واتساب. والطلب بلا اختيار (التطبيق) إلى بريد ملفه
-        $byMail = $out->filter(fn ($d) => in_array('email', self::ways($d->product, $order->branch_id), true));
+        $this->mailOrder($order, $out);
+
+        return $out;
+    }
+
+    /**
+     * بريد ما سُلِّم لطلب المتجر، فور الدفع أو مع فاتورة الطلب المجهَّز: لما اختار له التاجر البريد فقط، ومن بريد المتجر المربوط.
+     * واختيار العميل عند الطلب (BUG-5113) هو الحكم: البريد إلى ما كتبه، ولا بريد لمن اختار صفحة الطلب أو واتساب،
+     * والطلب بلا اختيار (التطبيق) إلى بريد ملفه
+     */
+    public function mailOrder(OnlineOrder $order, Collection $deliveries): void
+    {
+        $byMail = $deliveries->filter(fn ($d) => ! $d->emailed_at && in_array('email', self::ways($d->product, $order->branch_id), true));
         $email = $order->digital_send === null ? $order->party?->email : ($order->digital_send === 'email' ? $order->digital_email : null);
         if ($byMail->isNotEmpty() && $email) {
             DB::afterCommit(fn () => rescue(fn () => $this->email($byMail, $email, $order->store?->name ?? $order->establishment?->name, $order->branch_id)));
         }
-
-        return $out;
     }
 
     /** المرتجع: يُلغى التسليم، والرمز لا يعود إلى المخزون إلا بقرار ($restock). الملف المحمَّل لا يُرتجع */

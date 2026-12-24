@@ -49,6 +49,7 @@
                     @if ($order->status === 'preorder')<p class="mt-3 text-sm text-slate-500">{{ __('استلمنا طلبك المسبق، وسنبلغك حين يصل المنتج.') }}@if ($order->preorder_eta) {{ __('الوصول المتوقع: :date.', ['date' => $order->preorder_eta->format('Y-m-d')]) }}@endif</p>
                     @elseif ($digitalDone)<p class="mt-3 text-sm font-semibold">{{ __('سُلِّمت مشترياتك الرقمية، وتجدها أدناه.') }}</p>
                     @elseif ($order->status === 'new' && $order->digitalGoods())<p class="mt-3 text-sm text-slate-500">{{ __('استلمنا طلبك، ويسلّمك المتجر منتجاتك الرقمية في هذه الصفحة قريبًا.') }}</p>
+                    @elseif ($order->status === 'new' && $order->fulfilment === 'digital' && $order->items->every(fn ($i) => $i->product?->isDigital()))<p class="mt-3 text-sm text-slate-500">{{ __('استلمنا طلبك، ويجهّزه المتجر ثم يسلّمك منتجاتك الرقمية في هذه الصفحة.') }}</p>
                     @elseif ($order->status === 'new')<p class="mt-3 text-sm text-slate-500">{{ __('استلمنا طلبك، وسنؤكده خلال دقائق.') }}</p>
                     @elseif ($order->status === 'accepted')<p class="mt-3 text-sm text-slate-500">{{ $store->prep_minutes !== null ? __('نجهّز طلبك الآن — حوالي :n دقيقة.', ['n' => $store->prep_minutes]) : __('نجهّز طلبك الآن.') }}</p>
                     @elseif ($order->status === 'ready' && $order->shipping_carrier_id)<p class="mt-3 text-sm font-semibold">{{ __('طلبك جاهز وسيُسلَّم إلى :carrier قريبًا.', ['carrier' => $order->carrier_name]) }}</p>

@@ -845,6 +845,10 @@ class OnlineOrderService
                 'notes' => trim('طلب إلكتروني '.$locked->number.($locked->fulfilment === 'delivery' ? ' — توصيل'.($locked->zone_name ? ' ('.$locked->zone_name.')' : '').': '.$locked->address : ($locked->fulfilment === 'digital' ? ' — تسليم رقمي' : ' — استلام من الفرع')).($locked->notes ? ' — '.$locked->notes : '')),
             ], $cashier, ['online_order_id' => $locked->id] + array_filter(['influencer_id' => $locked->influencer_id]) + array_intersect_key($overrides, ['custody_account_id' => 1]));
 
+            if ($locked->fulfilment === 'digital') {
+                // ما سلّمته الفاتورة لطلب جُهِّز بعد الدفع (BUG-5113) يُرسل بالطريقة التي اختارها العميل
+                app(DigitalGoods::class)->mailOrder($locked, DigitalDelivery::with('product')->where('invoice_id', $invoice->id)->get());
+            }
             $locked->update(['status' => 'completed', 'invoice_id' => $invoice->id, 'completed_at' => now(), 'processed_by' => $cashier->id,
                 'accepted_at' => $locked->accepted_at ?? now()]);
             app(RestaurantOrders::class)->closeOnline($locked, $invoice, $cashier);

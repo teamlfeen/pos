@@ -204,6 +204,7 @@ class Tools
             'configure_digital_delivery' => [['digital.write', 'orders.fulfil'], false, 'يجعل المنتج رقميًا ويضبط تسليمه بعد الدفع: kind (codes رموز، file ملف، license ترخيص يُولَّد)، وعدد مرات التحميل ومدة الرابط بالأيام وتعليمات الاستخدام وقالب الترخيص وحد تنبيه الرموز.',
                 ['product' => $id('معرّف المنتج'), 'kind' => ['type' => 'string', 'enum' => array_keys(DigitalGoods::KINDS)], 'max_downloads' => ['type' => 'integer', 'minimum' => 1], 'link_days' => ['type' => 'integer', 'minimum' => 1],
                     'instructions' => ['type' => 'string'], 'pattern' => ['type' => 'string', 'description' => 'قالب الترخيص مثل XXXX-XXXX'], 'low_at' => ['type' => 'integer', 'minimum' => 0],
+                    'prep' => ['type' => 'string', 'enum' => array_keys(DigitalGoods::PREPS), 'description' => 'ready جاهز يُسلَّم ويكتمل فور الدفع (يحتاج الملف مرفوعًا)، prepare يُجهَّز بعد الطلب ويسلّمه المتجر. وملاحظة العميل أو ما يرفقه في الطلب تجعله يُجهَّز دائمًا'],
                     'send' => ['type' => 'string', 'enum' => ['default', ...array_keys(DigitalGoods::SENDS)], 'description' => 'طريقة التوصيل مع صفحة الطلب: email البريد (من بريد المتجر المربوط)، whatsapp يرسله الموظف، both، page صفحة الطلب فقط، default إعداد المتجر']], ['product', 'kind']],
             // TAS-2907: قراءة الإعدادات والوسائط والمعاينة والدفع والطلبات
             'get_store_settings' => ['store.read', true, 'إعدادات المتجر كاملة: الاسم والرابط والتواصل والاستلام والتوصيل ورسومه والحد الأدنى ومدة التجهيز والحالة والفرع وموقع التجهيز.', ['store' => $store], []],
@@ -1453,7 +1454,7 @@ class Tools
         }
         $d = $this->validate($a, ['kind' => ['required', Rule::in(array_keys(DigitalGoods::KINDS))], 'max_downloads' => ['nullable', 'integer', 'min:1', 'max:100'],
             'link_days' => ['nullable', 'integer', 'min:1', 'max:365'], 'instructions' => ['nullable', 'string', 'max:2000'], 'pattern' => ['nullable', 'string', 'max:60', 'regex:/^[X0-9A-Z-]+$/'],
-            'low_at' => ['nullable', 'integer', 'min:0', 'max:100000'], 'send' => ['nullable', Rule::in(['default', ...array_keys(DigitalGoods::SENDS)])]]);
+            'low_at' => ['nullable', 'integer', 'min:0', 'max:100000'], 'send' => ['nullable', Rule::in(['default', ...array_keys(DigitalGoods::SENDS)])], 'prep' => ['nullable', Rule::in(array_keys(DigitalGoods::PREPS))]]);
         if ($p->isDigital() && $p->digital_kind !== $d['kind'] && DigitalDelivery::where('product_id', $p->id)->exists()) {
             throw new RuntimeException(__('بيع هذا المنتج من قبل، فلا يتغير شكله — أنشئ صنفًا جديدًا.'));
         }
@@ -1463,6 +1464,7 @@ class Tools
             'low_at' => $d['low_at'] ?? $p->digital['low_at'] ?? null, 'pattern' => $d['pattern'] ?? $p->digital['pattern'] ?? null,
             'instructions' => filled($d['instructions'] ?? null) ? trim($d['instructions']) : ($p->digital['instructions'] ?? null),
             'send' => ($d['send'] ?? null) === 'default' ? null : ($d['send'] ?? $p->digital['send'] ?? null),
+            'prep' => (isset($d['prep']) ? $d['prep'] : ($p->digital['prep'] ?? null)) === 'prepare' ? 'prepare' : null,
         ], fn ($v) => $v !== null)];
         $change = Changes::record($this->grant, 'configure_digital_delivery', __('تسليم رقمي للمنتج «:name»: :kind', ['name' => $p->name, 'kind' => __(DigitalGoods::KINDS[$d['kind']])]), 'product', $p->id,
             array_intersect_key($p->attributesToArray(), $after), $after);

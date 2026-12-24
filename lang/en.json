@@ -23758,5 +23758,12 @@
     "بلا شحن: تُسلَّم المنتجات الرقمية في هذه الصفحة، وتُرسل إلى بريدك :email.": "No shipping: digital products are delivered on this page and sent to your email :email.",
     "بلا شحن: تُسلَّم المنتجات الرقمية في هذه الصفحة، ويرسلها المتجر إلى واتساب على رقم جوالك.": "No shipping: digital products are delivered on this page, and the store sends them to WhatsApp on your mobile number.",
     "اختار العميل:": "Customer chose:",
-    "واتساب — أرسلها إليه من الزر أعلاه": "WhatsApp — send them with the button above"
+    "واتساب — أرسلها إليه من الزر أعلاه": "WhatsApp — send them with the button above",
+    "جاهز: يُسلَّم فور تأكيد الدفع": "Ready: delivered as soon as payment is confirmed",
+    "يُجهَّز بعد الطلب: يسلّمه المتجر بعد التنفيذ": "Prepared after ordering: the store delivers it when done",
+    "الجاهز يحتاج ملفه مرفوعًا. وإذا كتب العميل ملاحظة أو أرفق ملفًا في الطلب فلا يُسلَّم فورًا، ويجهّزه المتجر ثم يسلّمه.": "A ready product needs its file uploaded. If the customer writes a note or attaches a file with the order, it is not delivered instantly: the store prepares it, then delivers it.",
+    "يجهّزه المتجر بعد طلبك، ثم يسلّمه في صفحة الطلب وفي «مشترياتي الرقمية»": "The store prepares it after you order, then delivers it on the order page and in \"My digital purchases\"",
+    "استلمنا طلبك، ويجهّزه المتجر ثم يسلّمك منتجاتك الرقمية في هذه الصفحة.": "We received your order. The store will prepare it, then deliver your digital products on this page.",
+    "يصل كذلك إلى بريدك الإلكتروني إن اخترته عند الطلب": "Also sent to your email if you choose it when ordering",
+    "يرسله المتجر كذلك إلى واتساب على رقم جوالك إن اخترته عند الطلب": "The store also sends it to WhatsApp on your mobile number if you choose it when ordering"
 }

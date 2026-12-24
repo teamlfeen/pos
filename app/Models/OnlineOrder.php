@@ -298,14 +298,12 @@ class OnlineOrder extends Model
     }
 
     /**
-     * طلب منتجات رقمية جاهزة (لا خدمات): لا عمل ينتظره من المتجر. ومن عبّأ نموذج الطلب (إهداء، أو شعار يُضاف) ينتظر عملًا
-     * يسلّمه المتجر، فيبقى بمراحل التنفيذ
+     * طلب منتجات رقمية جاهزة يُسلَّم فور الدفع بلا تجهيز (BUG-5113). والمنتج «يُجهَّز بعد الطلب»، أو ملاحظة العميل
+     * أو ما عبّأه في نموذج الطلب، طلبٌ ينتظر عملًا من المتجر فيمر بمراحل التنفيذ
      */
     public function digitalGoods(): bool
     {
-        $filled = fn (OnlineOrderItem $i) => collect($i->form['fields'] ?? [])->contains(fn ($f) => filled($f['value'] ?? null) || ! empty($f['files']));
-
-        return $this->fulfilment === 'digital' && $this->items->isNotEmpty() && $this->items->every(fn (OnlineOrderItem $i) => $i->product?->type === 'digital' && ! $filled($i));
+        return \App\Services\DigitalGoods::instant($this);
     }
 
     private ?\Illuminate\Support\Carbon $digitalAt = null;

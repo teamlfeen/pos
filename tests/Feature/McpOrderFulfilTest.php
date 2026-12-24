@@ -143,6 +143,11 @@ class McpOrderFulfilTest extends TestCase
         $this->ok($token, 'upload_digital_product', ['product' => $id, 'content_base64' => base64_encode('%PDF-1.4 guide'), 'filename' => 'guide.pdf']);
         $this->assertEquals(59, (float) $p->fresh()->price);
         $this->assertSame('guide.pdf', $p->fresh()->digital['file_name']);
+        // الجاهزية (BUG-5113): «يُجهَّز بعد الطلب» ثم العودة إلى جاهز، والملف المرفوع باقٍ
+        $this->ok($token, 'configure_digital_delivery', ['product' => $id, 'kind' => 'file', 'prep' => 'prepare']);
+        $this->assertSame(['prepare', 'guide.pdf'], [$p->fresh()->digital['prep'], $p->fresh()->digital['file_name']]);
+        $this->ok($token, 'configure_digital_delivery', ['product' => $id, 'kind' => 'file', 'prep' => 'ready']);
+        $this->assertArrayNotHasKey('prep', $p->fresh()->digital);
     }
 
     public function test_masked_orders_never_show_customer_details_and_the_whole_digital_order_completes(): void

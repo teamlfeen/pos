@@ -435,7 +435,7 @@ class Product extends Model
             'type' => $this->in_house && $this->type === 'stock' ? 'made' : $this->type, 'track_stock' => $this->type === 'stock' && $this->in_house,
             'preorder_eta' => $this->preorder_eta?->toDateString(),
             'digital_max_downloads' => $this->digital['max_downloads'] ?? null, 'digital_link_days' => $this->digital['link_days'] ?? null,
-            'digital_low_at' => $this->digital['low_at'] ?? null, 'digital_pattern' => $this->digital['pattern'] ?? null, 'digital_instructions' => $this->digital['instructions'] ?? null, 'digital_send' => $this->digital['send'] ?? 'default',
+            'digital_low_at' => $this->digital['low_at'] ?? null, 'digital_pattern' => $this->digital['pattern'] ?? null, 'digital_instructions' => $this->digital['instructions'] ?? null, 'digital_send' => $this->digital['send'] ?? 'default', 'digital_prep' => $this->digital['prep'] ?? 'ready',
             'barcodes' => $this->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? '×'.(float) $b->quantity : ''))->join("\n"),
             'has_units' => $this->units->isNotEmpty(),
             'menu_tags' => $this->menu_tags ?? [],
