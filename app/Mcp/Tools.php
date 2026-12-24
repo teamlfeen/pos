@@ -1944,7 +1944,7 @@ class Tools
         if (! $o->settledUpfront()) {
             throw new RuntimeException(__('الطلب غير مدفوع بالكامل في المتجر، فيُكمله التاجر من لوحة التحكم بعد التحصيل.'));
         }
-        $register = CashRegister::where('branch_id', $o->branch_id)->where('is_active', true)->whereHas('openSession')->orderBy('id')->first()
+        $register = CashRegister::forOrders($o->branch) ?? CashRegister::where('branch_id', $o->branch_id)->where('is_active', true)->whereHas('openSession')->orderBy('id')->first()
             ?? throw new RuntimeException(__('لا يوجد صندوق مفتوح في فرع الطلب لإصدار الفاتورة. يفتح التاجر وردية، أو يُكمل الطلب من لوحة التحكم.'));
         try {
             $invoice = app(OnlineOrderService::class)->invoice($o, $register, [], $this->grant->user);

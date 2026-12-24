@@ -201,7 +201,7 @@ class PartyVoucherService
             if ($m->direction === 'in' && $account->type === 'cash' && (float) $m->amount - (float) $account->balance > 0.004) {
                 throw ValidationException::withMessages(['voucher' => __('رصيد «:account» غير كافٍ لعكس السند.', ['account' => $account->name])]);
             }
-            $register = CashRegister::with('branch', 'openSession')->findOrFail($m->cash_register_id);
+            $register = CashRegister::withoutGlobalScope(CashRegister::CHANNEL)->with('branch', 'openSession')->findOrFail($m->cash_register_id);
             $payment = ['method' => $m->method, 'amount' => $m->amount, 'payment_terminal_id' => $m->payment_terminal_id,
                 'financial_account_id' => $m->financial_account_id, 'reference' => $m->voucher_number];
             if ($m->method === 'cheque') {

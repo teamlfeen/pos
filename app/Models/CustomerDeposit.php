@@ -47,7 +47,7 @@ class CustomerDeposit extends Model
 
     public function register(): BelongsTo
     {
-        return $this->belongsTo(CashRegister::class, 'cash_register_id');
+        return $this->belongsTo(CashRegister::class, 'cash_register_id')->withoutGlobalScope(CashRegister::CHANNEL);
     }
 
     public function user(): BelongsTo

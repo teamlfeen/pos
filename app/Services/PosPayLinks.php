@@ -391,7 +391,7 @@ class PosPayLinks
             return false;
         }
         $sale = $req->sale;
-        $register = CashRegister::with('branch.establishment', 'openSession')->find($req->cash_register_id);
+        $register = CashRegister::withoutGlobalScope(CashRegister::CHANNEL)->with('branch.establishment', 'openSession')->find($req->cash_register_id);
         $user = User::find($req->user_id);
         if (! $register || ! $user || abs((float) $p->amount - (float) $req->amount) > 0.005) {
             return false;
@@ -514,7 +514,7 @@ class PosPayLinks
         }
         // الدفعة بدأت من رابط صالح، فتُقبل ولو انتهت صلاحيته أو ألغاه الكاشير قبل تأكيدها
         $req = $req ?? self::latest($invoice);
-        $register = CashRegister::with('branch.establishment')->findOrFail($invoice->cash_register_id);
+        $register = CashRegister::withoutGlobalScope(CashRegister::CHANNEL)->with('branch.establishment')->findOrFail($invoice->cash_register_id);
         $user = User::find($req?->user_id ?? $invoice->user_id) ?? throw new \RuntimeException('POS pay link without a user');
         app(PartyVoucherService::class)->create($invoice->party, $register, 'in', [
             'method' => 'transfer', 'amount' => (float) $p->amount, 'system' => true,

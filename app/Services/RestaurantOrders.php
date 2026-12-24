@@ -244,7 +244,7 @@ class RestaurantOrders
         if (! $order->held) {
             throw ValidationException::withMessages(['change' => __('وصل الطلب إلى المطبخ، فلا يُعدَّل.')]);
         }
-        $register = CashRegister::with('branch.establishment')->find($order->cash_register_id)
+        $register = CashRegister::withoutGlobalScope(CashRegister::CHANNEL)->with('branch.establishment')->find($order->cash_register_id)
             ?? CashRegister::with('branch.establishment')->where('branch_id', $order->branch_id)->orderBy('id')->firstOrFail();
         $this->fill($order, $register, $data);
         [$items] = $this->diff($order->establishment_id, [], $data['items']);
@@ -418,8 +418,8 @@ class RestaurantOrders
             if ($order->held) {
                 throw ValidationException::withMessages(['order' => __('الطلب رقم :n مجدول ولم يصل المطبخ بعد.', ['n' => $order->number])]);
             }
-            // بلا صندوق (من شاشة المطبخ): صندوق الطلب إن كانت ورديته مفتوحة، وإلا أي صندوق في الفرع بوردية مفتوحة
-            $register ??= CashRegister::query()->where('branch_id', $order->branch_id)->whereHas('openSession')
+            // بلا صندوق (من شاشة المطبخ): صندوق القناة لفرع بلا محل (TAS-3923)، وإلا صندوق الطلب إن كانت ورديته مفتوحة، وإلا أي صندوق في الفرع بوردية مفتوحة
+            $register ??= CashRegister::forOrders($order->prepaidRequest?->branch ?? Branch::find($order->branch_id)) ?? CashRegister::query()->where('branch_id', $order->branch_id)->whereHas('openSession')
                 ->orderByRaw('CASE WHEN id = ? THEN 0 ELSE 1 END', [(int) $order->cash_register_id])->orderBy('id')->first()
                 ?? throw ValidationException::withMessages(['order' => __('افتح وردية على صندوق في الفرع لتصدر فاتورة الطلب رقم :n.', ['n' => $order->number])]);
 

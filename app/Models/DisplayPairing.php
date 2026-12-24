@@ -24,7 +24,7 @@ class DisplayPairing extends Model
 
     public function register(): BelongsTo
     {
-        return $this->belongsTo(CashRegister::class, 'cash_register_id');
+        return $this->belongsTo(CashRegister::class, 'cash_register_id')->withoutGlobalScope(CashRegister::CHANNEL);
     }
 
     /** رمز الربط ما زال قابلًا للمسح أو الاختيار */

@@ -10,6 +10,7 @@ use App\Models\Category;
 use App\Models\Cheque;
 use App\Models\DigitalDelivery;
 use App\Models\FinancialAccount;
+use App\Models\Invoice;
 use App\Models\Influencer;
 use App\Models\Location;
 use App\Models\McpUpload;
@@ -131,6 +132,9 @@ class OnlineOrderController extends Controller
             'drivers' => $order->fulfilment === 'delivery' && ! $order->shipping_carrier_id ? OnlineOrderService::drivers($order->establishment_id, (int) $order->branch_id) : collect(),
             'terminals' => PaymentTerminal::where('branch_id', $order->branch_id)->where('is_active', true)->where('integration', '!=', 'integrated')->get(['id', 'public_id', 'name', 'terminal_id']),
             'registers' => CashRegister::where('branch_id', $order->branch_id)->where('is_active', true)->whereHas('openSession')->get(['id', 'public_id', 'name']),
+            // فرع بلا محل (TAS-3923): تصدر الفاتورة من هنا على صندوق القناة، بلا نقطة بيع ولا وردية
+            'channelInvoice' => $channel = ! $order->branch->hasChannel('shop'),
+            'bankAccounts' => $channel ? FinancialAccount::where('establishment_id', $order->establishment_id)->where('is_active', true)->where('type', 'bank')->get(['id', 'name']) : collect(),
             'trackQr' => Barcode::qrDataUri(StoreDomain::route('store.track', $order->public_token), 140),
             'sources' => $this->service->sourceOptions($order),
             // LFEEN Pay (TAS-2824): روابط الدفع للطلب وحالتها
@@ -214,6 +218,7 @@ class OnlineOrderController extends Controller
             'ready' => $this->service->ready($order, $user),
             'dispatch' => $this->service->dispatch($order, $user, $request->validate(['driver_id' => ['nullable', 'integer']])['driver_id'] ?? null),
             'assign' => $this->service->assign($order, $user, (int) $request->validate(['driver_id' => ['required', 'integer']])['driver_id']),
+            'complete' => $this->complete($request, $order, $user),
             'deliver' => $this->service->deliver($order, $user, ...array_values($request->validate(['method' => ['required', 'in:cash,card'], 'payment_terminal_id' => ['nullable', 'integer', 'required_if:method,card']]) + ['payment_terminal_id' => null])),
             'cancel' => $this->service->cancel($order, $request->validate(['reason' => ['required', 'string', 'max:255']])['reason'], $user),
             'relocate' => $this->service->relocate($order, $user, (int) $request->validate(['location_id' => ['required', 'integer']])['location_id']),
@@ -221,7 +226,7 @@ class OnlineOrderController extends Controller
             'cancel-shipment' => $this->service->cancelShipment($order, $user),
             'track' => $this->service->track($order, $request->validate(['status' => ['nullable', Rule::in(array_keys(Carrier::STATUSES))]])['status'] ?? null),
         };
-        $done = ['accept' => __('تم قبول الطلب وحجز الكمية.'), 'ready' => __('الطلب جاهز.'), 'dispatch' => __('الطلب مع المندوب.'), 'assign' => __('تم تعيين المندوب وإشعاره.'), 'deliver' => __('تم التسليم وصدرت الفاتورة.'), 'cancel' => __('تم إلغاء الطلب وفك الحجز.'), 'relocate' => __('حُوّل الطلب إلى موقع التجهيز الجديد.'), 'ship' => __('أُنشئت البوليصة، والطلب مع شركة الشحن.'), 'track' => __('حُدّثت حالة الشحنة.'), 'cancel-shipment' => __('أُلغيت الشحنة، والطلب جاهز للشحن من جديد.')];
+        $done = ['accept' => __('تم قبول الطلب وحجز الكمية.'), 'ready' => __('الطلب جاهز.'), 'dispatch' => __('الطلب مع المندوب.'), 'assign' => __('تم تعيين المندوب وإشعاره.'), 'deliver' => __('تم التسليم وصدرت الفاتورة.'), 'complete' => __('تم التسليم وصدرت الفاتورة.'), 'cancel' => __('تم إلغاء الطلب وفك الحجز.'), 'relocate' => __('حُوّل الطلب إلى موقع التجهيز الجديد.'), 'ship' => __('أُنشئت البوليصة، والطلب مع شركة الشحن.'), 'track' => __('حُدّثت حالة الشحنة.'), 'cancel-shipment' => __('أُلغيت الشحنة، والطلب جاهز للشحن من جديد.')];
 
         if ($action === 'relocate' && ! $user->canAccessBranch($order->fresh()->branch_id)) {
             return redirect()->route('online-orders.index')->with('status', $order->number.': '.$done[$action]);
@@ -229,6 +234,15 @@ class OnlineOrderController extends Controller
 
         // البوليصة تُطبع فور إصدارها على طابعة التطبيق أو طابعة الصندوق (TAS-3834)
         return back()->with('status', $order->number.': '.$done[$action])->with('print_label', $action === 'ship');
+    }
+
+    /** تسليم طلب فرع بلا محل وإصدار فاتورته على صندوق القناة (TAS-3923) */
+    private function complete(Request $request, OnlineOrder $order, User $user): Invoice
+    {
+        $data = $request->validate(['method' => ['nullable', 'in:cash,transfer'], 'financial_account_id' => ['nullable', 'integer', 'required_if:method,transfer'],
+            'reference' => ['nullable', 'string', 'max:60', 'required_if:method,transfer']]);
+
+        return $this->service->complete($order, $user, $data['method'] ?? null, isset($data['financial_account_id']) ? (int) $data['financial_account_id'] : null, $data['reference'] ?? null);
     }
 
     /** عهدة المندوبين: نقد حصّلوه من طلبات التوصيل ولسه ما سلّموه، وطلباتهم الحالية */

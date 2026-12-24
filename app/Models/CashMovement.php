@@ -90,7 +90,7 @@ class CashMovement extends Model
 
     public function cashRegister(): BelongsTo
     {
-        return $this->belongsTo(CashRegister::class);
+        return $this->belongsTo(CashRegister::class)->withoutGlobalScope(CashRegister::CHANNEL);
     }
 
     public function session(): BelongsTo

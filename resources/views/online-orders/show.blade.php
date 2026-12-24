@@ -415,6 +415,25 @@
                         <div class="border-t border-slate-200 pt-2 text-sm text-slate-500 dark:border-slate-800" data-invoice-after-delivery>{{ $order->settledUpfront() ? __('تصدر الفاتورة آليًا عند تسليم الشحنة للعميل، ويُطبع مع الشحنة بيان الشحنة.') : __('يظهر التحصيل وإصدار الفاتورة بعد تسليم الشحنة للعميل، ويُطبع مع الشحنة بيان الشحنة.') }}</div>
                     @endif
                     @unless ($order->status === 'pending_payment' || $order->awaitsShipment())
+                    @if ($channelInvoice)
+                    {{-- فرع بلا محل (TAS-3923): الفاتورة من هنا على صندوق القناة، بلا نقطة بيع ولا وردية --}}
+                    <form method="POST" action="{{ route('online-orders.action', [$order, 'complete']) }}" @class(['space-y-2 border-t border-slate-200 pt-2 dark:border-slate-800', 'hidden' => $order->status === 'preorder']) data-channel-invoice onsubmit="return confirm(@js(__('تأكيد تسليم الطلب وإصدار الفاتورة؟')))">@csrf
+                        @if (($due = $order->dueOnDelivery()) > 0)
+                            <div class="text-sm font-semibold">{{ __('المستحق عند الاستلام') }} <span class="tabular-nums">{{ number_format($due, 2) }}</span></div>
+                            <div class="flex gap-4 text-sm">
+                                <label class="flex items-center gap-1.5"><input type="radio" name="method" value="cash" checked onchange="this.form.querySelector('[data-transfer]').hidden = true"> {{ __('نقد') }}</label>
+                                @if ($bankAccounts->isNotEmpty())<label class="flex items-center gap-1.5"><input type="radio" name="method" value="transfer" onchange="this.form.querySelector('[data-transfer]').hidden = false"> {{ __('تحويل بنكي') }}</label>@endif
+                            </div>
+                            <div class="grid gap-2" data-transfer hidden>
+                                <select name="financial_account_id" class="input" aria-label="{{ __('الحساب المحوَّل إليه') }}">@foreach ($bankAccounts as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach</select>
+                                <input name="reference" class="input" placeholder="{{ __('رقم التحويل') }}" aria-label="{{ __('رقم التحويل') }}">
+                            </div>
+                        @else
+                            <div class="text-xs text-slate-500">{{ __('الطلب مدفوع في المتجر، فتصدر فاتورته بالأسعار نفسها ويُرحَّل المبلغ إلى حساب بوابة الدفع.') }}</div>
+                        @endif
+                        <button class="btn btn-primary w-full">{{ __('تم التسليم وإصدار الفاتورة') }}</button>
+                    </form>
+                    @else
                     <div @class(['border-t border-slate-200 pt-2 dark:border-slate-800', 'hidden' => $order->status === 'preorder'])>
                         <div class="mb-1 text-xs text-slate-500">{{ __('التسليم والتحصيل يصدر فاتورة بالأسعار نفسها من صندوق الفرع:') }}</div>
                         @forelse ($registers as $r)
@@ -423,6 +442,7 @@
                             <div class="text-sm text-amber-700 dark:text-amber-300">{{ __('افتح وردية على صندوق في :branch للتحصيل.', ['branch' => $order->branch->name]) }}</div>
                         @endforelse
                     </div>
+                    @endif
                     @endunless
                     <button type="button" class="btn btn-ghost w-full text-rose-600" onclick="document.getElementById('dlg-cancel').showModal()">{{ __('إلغاء الطلب') }}</button>
                 </div>

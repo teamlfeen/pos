@@ -54,7 +54,8 @@ class SaleService
         unset($extra['register_session_id']);
         $preview = (bool) ($extra['preview'] ?? false);
         unset($extra['preview']);
-        if (! $sessionId) {
+        // صندوق القناة (TAS-3923) بلا وردية: فواتير طلبات المتجر والمنيو في فرع بلا محل
+        if (! $sessionId && ! $register->is_channel) {
             throw ValidationException::withMessages(['cash_register_id' => __('افتح وردية على الصندوق أولًا.')]);
         }
 

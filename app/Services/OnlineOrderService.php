@@ -647,9 +647,30 @@ class OnlineOrderService
         });
     }
 
-    /** صندوق فواتير التوصيل: صندوق المتجر لو وردّيته مفتوحة، وإلا أول صندوق مفتوح في الفرع */
+    /**
+     * تسليم طلب فرع بلا محل (TAS-3923): فاتورته على صندوق القناة من صفحة الطلب، بلا نقطة بيع ولا وردية. المدفوع في المتجر
+     * يُرحَّل إلى حساب بوابته، والباقي عند الاستلام نقدًا في نقدية الفرع أو تحويلًا إلى حسابه البنكي.
+     */
+    public function complete(OnlineOrder $order, User $user, ?string $method = null, ?int $accountId = null, ?string $reference = null): Invoice
+    {
+        $order->loadMissing('branch');
+        $register = CashRegister::forOrders($order->branch)
+            ?? throw ValidationException::withMessages(['order' => __('حصّل الطلب من نقطة البيع في :branch.', ['branch' => $order->branch->name])]);
+        $due = $order->dueOnDelivery();
+        if ($due > 0 && ! $method) {
+            throw ValidationException::withMessages(['method' => __('اختر طريقة تحصيل الباقي.')]);
+        }
+        $payments = $due > 0 ? [['method' => $method, 'amount' => $due] + ($method === 'transfer' ? ['financial_account_id' => $accountId, 'reference' => $reference] : [])] : [];
+
+        return $this->invoice($order, $register, $payments, $user);
+    }
+
+    /** صندوق فواتير الطلب: صندوق القناة لفرع بلا محل (TAS-3923)، وإلا صندوق المتجر لو وردّيته مفتوحة، وإلا أول صندوق مفتوح في الفرع */
     private function deliveryRegister(OnlineOrder $order): CashRegister
     {
+        if ($channel = CashRegister::forOrders($order->branch)) {
+            return $channel;
+        }
         $store = $order->store;
         $registers = CashRegister::with('openSession', 'branch')->where('branch_id', $order->branch_id)->where('is_active', true)->orderBy('id')->get();
         $register = $registers->firstWhere('id', $store->cash_register_id);

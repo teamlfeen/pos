@@ -34,7 +34,7 @@ class CashRegister extends Model
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean', 'is_locked' => 'boolean', 'auto_print' => 'boolean', 'locked_at' => 'datetime', 'print_settings' => 'array'];
+        return ['is_active' => 'boolean', 'is_channel' => 'boolean', 'is_locked' => 'boolean', 'auto_print' => 'boolean', 'locked_at' => 'datetime', 'print_settings' => 'array'];
     }
 
     public function locker(): BelongsTo
@@ -93,5 +93,35 @@ class CashRegister extends Model
     public function openSession(): HasOne
     {
         return $this->hasOne(RegisterSession::class)->whereNull('closed_at')->latestOfMany();
+    }
+
+    /** صندوق القناة (TAS-3923) لا يظهر للتاجر: كل استعلام عن الصناديق يستثنيه، وعلاقات المستندات تصل إليه (CHANNEL) */
+    public const CHANNEL = 'channel';
+
+    protected static function booted(): void
+    {
+        static::addGlobalScope(self::CHANNEL, fn (Builder $q) => $q->where($q->qualifyColumn('is_channel'), false));
+    }
+
+    /**
+     * صندوق قناة الفرع: تصدر عليه فواتير طلبات المتجر الإلكتروني والمنيو في فرع بلا محل، بلا وردية، ويُنشأ عند أول طلب.
+     * نقده (نادر بلا محل) في نقدية الفرع.
+     */
+    public static function channel(Branch $branch): self
+    {
+        return self::withoutGlobalScope(self::CHANNEL)->where(['branch_id' => $branch->id, 'is_channel' => true])->first()
+            ?? self::withoutGlobalScope(self::CHANNEL)->create([
+                'branch_id' => $branch->id, 'is_channel' => true, 'is_active' => true, 'code' => 'CH', 'name' => 'البيع الإلكتروني',
+                'location_id' => Location::where('branch_id', $branch->id)->orderBy('id')->value('id'),
+                'cash_account_id' => FinancialAccount::where(['establishment_id' => $branch->establishment_id, 'branch_id' => $branch->id, 'type' => 'cash'])
+                    ->whereNull('custodian_id')->orderBy('id')->value('id')
+                    ?? FinancialAccount::create(['establishment_id' => $branch->establishment_id, 'branch_id' => $branch->id, 'type' => 'cash', 'name' => 'نقدية '.$branch->name])->id,
+            ]);
+    }
+
+    /** صندوق فواتير الطلبات في فرع بلا محل (صندوق القناة)، وnull لفرع فيه محل فتصدر من صناديقه بوردية كما كانت */
+    public static function forOrders(?Branch $branch): ?self
+    {
+        return $branch && ! $branch->hasChannel('shop') ? self::channel($branch) : null;
     }
 }

@@ -336,4 +336,28 @@ class MenuPaymentsTest extends TestCase
         $this->assertNotNull($order->fresh()->invoice_id);
         $this->artisan('accounting:check')->assertSuccessful();
     }
+
+    /** مطعم المنيو وحده بلا محل (TAS-3923): «قُدّم» في شاشة المطبخ يصدر فاتورة المدفوع على صندوق القناة، بلا وردية مفتوحة */
+    public function test_a_menu_only_branch_invoices_the_served_paid_order_without_a_shift(): void
+    {
+        $this->account();
+        $this->enable(['pickup' => ['on' => 1, 'minutes' => 15]]);
+        $this->order(['method' => 'pickup', 'name' => 'ريم', 'phone' => '0551237777', 'pay' => 'cards'])->assertCreated();
+        $req = TableRequest::sole();
+        $this->payByCard(PayRequest::sole());
+        $this->actingAs($this->owner)->postJson(route('restaurant.requests.accept', $req), ['register' => $this->register->id])->assertOk();
+        $order = RestaurantOrder::findOrFail($req->fresh()->restaurant_order_id);
+
+        DB::table('branches')->where('id', $this->register->branch_id)->update(['channels' => json_encode(['menu']), 'site_type' => 'cloud']);
+        \App\Services\BranchChannels::forget();
+        \App\Models\RegisterSession::whereNull('closed_at')->update(['closed_at' => now()]);
+
+        $ticket = \App\Models\KitchenTicket::where('restaurant_order_id', $order->id)->sole();
+        $this->postJson(route('kitchen.tickets.update', $ticket), ['status' => 'served'])->assertOk();
+        $order->refresh();
+        $this->assertSame('paid', $order->status);
+        $this->assertTrue($order->invoice->cashRegister->is_channel);
+        $this->assertNull($order->invoice->register_session_id);
+        $this->artisan('accounting:check')->assertSuccessful();
+    }
 }

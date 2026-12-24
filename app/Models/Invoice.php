@@ -124,7 +124,7 @@ class Invoice extends Model
 
     public function cashRegister(): BelongsTo
     {
-        return $this->belongsTo(CashRegister::class);
+        return $this->belongsTo(CashRegister::class)->withoutGlobalScope(CashRegister::CHANNEL);
     }
 
     public function party(): BelongsTo

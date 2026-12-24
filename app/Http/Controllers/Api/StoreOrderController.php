@@ -61,7 +61,9 @@ class StoreOrderController extends Controller
             'method' => [Rule::requiredIf($order->dueOnDelivery() > 0.004), 'nullable', 'in:cash,card'],
             'payment_terminal_id' => ['nullable', 'integer', 'required_if:method,card'],
         ]);
-        $register = CashRegister::forUser($request->user())->where('branch_id', $order->branch_id)->findOrFail($data['cash_register_id']);
+        // فرع بلا محل (TAS-3923): صندوق القناة وحده، بلا وردية
+        $channel = CashRegister::forOrders($order->branch);
+        $register = $channel ?? CashRegister::forUser($request->user())->where('branch_id', $order->branch_id)->findOrFail($data['cash_register_id']);
         $due = $order->dueOnDelivery();
         $payments = $due > 0 ? [array_filter(['method' => $data['method'], 'amount' => $due, 'payment_terminal_id' => $data['method'] === 'card' ? (int) $data['payment_terminal_id'] : null])] : [];
         $this->service->invoice($order, $register, $payments, $request->user());
@@ -120,7 +122,7 @@ class StoreOrderController extends Controller
 
     private function payload(Request $request, OnlineOrder $order): array
     {
-        $order->load('items', 'carrier', 'invoice:id,public_id,number', 'branch:id,name');
+        $order->load('items', 'carrier', 'invoice:id,public_id,number', 'branch');
         $tz = config('app.display_timezone');
         $at = fn ($v) => $v ? Carbon::parse($v)->timezone($tz)->format('Y-m-d H:i') : null;
         $actions = $this->actions($order);
@@ -158,7 +160,7 @@ class StoreOrderController extends Controller
             ] : null,
             'actions' => $actions,
             // التحصيل: صناديق الفرع المفتوحة، وأجهزة الشبكة غير المربوطة آليًا (كما في نافذة التحصيل بالموقع)
-            'registers' => $collect ? CashRegister::forUser($request->user())->where('branch_id', $order->branch_id)->where('is_active', true)->whereHas('openSession')->get(['id', 'name'])->map(fn ($r) => ['id' => $r->id, 'name' => $r->name])->values() : [],
+            'registers' => $collect && ($channel = CashRegister::forOrders($order->branch)) ? [['id' => $channel->id, 'name' => __('البيع الإلكتروني')]] : ($collect ? CashRegister::forUser($request->user())->where('branch_id', $order->branch_id)->where('is_active', true)->whereHas('openSession')->get(['id', 'name'])->map(fn ($r) => ['id' => $r->id, 'name' => $r->name])->values() : []),
             'terminals' => $collect ? PaymentTerminal::where('branch_id', $order->branch_id)->where('is_active', true)->get()->reject(fn (PaymentTerminal $t) => $t->isIntegrated())->map(fn ($t) => ['id' => $t->id, 'name' => $t->name])->values() : [],
             'url' => route('online-orders.show', $order),
         ];
