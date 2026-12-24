@@ -80,10 +80,13 @@ class Onboarding
         return $this->channels = $channels;
     }
 
-    /** من أين يأتي أول بيع: نقطة البيع لمن له محل، وإلا المنيو للمطعم (أو لمن لا متجر له) والمتجر لغيره */
+    /**
+     * من أين يأتي أول بيع: نقطة البيع لمن في فروعه محل، وإلا المنيو للمطعم (أو لمن لا متجر له) والمتجر لغيره.
+     * يتبع قنوات الفروع نفسها لا خدمة الاشتراك: المطعم السحابي يستقبل أول طلب من منيوه (طلب حسن 06/12).
+     */
     public function firstSale(): string
     {
-        $ch = $this->channels();
+        $ch = \App\Services\BranchChannels::forEstablishment($this->est);
         if (in_array('shop', $ch, true) || $ch === []) {
             return 'pos';
         }
