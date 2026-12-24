@@ -23940,5 +23940,16 @@
     "وكل قناة بيع إضافية (محل، أو متجر إلكتروني، أو منيو) بالسعر الأساسي نفسه بخصم :pct%، وكل فرع إضافي بـ :yearly ريال سنويًا (:monthly ريال شهريًا).": "Each extra sales channel (shop, online store or menu) is the same base price at :pct% off, and each extra branch is SAR :yearly a year (SAR :monthly a month).",
     "قناة بيع تختارها: :list": "One sales channel of your choice: :list",
     "قناة بيع إضافية (خصم :pct%)": "Extra sales channel (:pct% off)",
-    "مثال: محل ومتجر إلكتروني معًا = :total ريال للسنة الأولى (:first للقناة الأولى، و:second للثانية).": "Example: a shop and an online store together = SAR :total for the first year (:first for the first channel, :second for the second)."
+    "مثال: محل ومتجر إلكتروني معًا = :total ريال للسنة الأولى (:first للقناة الأولى، و:second للثانية).": "Example: a shop and an online store together = SAR :total for the first year (:first for the first channel, :second for the second).",
+    "تصل الطلبات فور إرسالها، وتتحدث الشاشة تلقائيًا. المس الزر لنقل الطلب إلى الخطوة التالية.": "Orders arrive as soon as they are sent, and the screen refreshes by itself. Tap the button to move an order to its next step.",
+    "إيداع النقدية في البنك، أو التحويل بين البنوك والمحافظ — بسند مرقّم قابل للطباعة.": "Deposit cash in the bank, or transfer between banks and wallets — with a numbered, printable voucher.",
+    "من الموظفين": "From staff",
+    "الصنف الموزون: اكتب وزن العبوة ليُطبع ملصق بباركود الميزان (يُقرأ منه الوزن والسعر)": "Weighed item: enter the package weight to print a scale-barcode label (it carries the weight and price)",
+    "ألوان النظام وخطه في الوضعين الفاتح والداكن، وكود CSS متقدم اختياري، في لوحة التحكم لمنشأتك.": "System colors and font in light and dark modes, plus optional advanced CSS, in your business's dashboard.",
+    "نقاط للعميل على كل طلب تُستبدل عند الدفع: نسبة الكسب، قيمة النقطة، حد الاستبدال، والصلاحية.": "Customer points on every order, redeemable at checkout: earn rate, point value, redemption threshold, and expiry.",
+    "الصنف النافد يظهر معطّلًا في المنيو والمتجر، ولا يُطلب في هذا الفرع حتى نهاية اليوم، ثم يعود متاحًا تلقائيًا.": "A sold-out item is disabled in the menu and the store and cannot be ordered in this branch until the end of the day, then it becomes available again automatically.",
+    "يُسجَّل التحويل حركتين بنفس رقم السند (صادرة من المصدر وواردة إلى المستلم).": "The transfer is recorded as two movements under the same voucher number (out of the source, into the recipient).",
+    "الفروع وأقسامها ووثائقها ومواقعها وموظفوها، في معاينة واحدة لكل فرع.": "Branches with their departments, documents, locations and staff, in one preview per branch.",
+    "اضغط على الفرع لمعاينة بياناته وأقسامه ووثائقه ومواقعه وموظفيه.": "Click a branch to preview its details, departments, documents, locations and staff.",
+    "القسم الموقوف لا يظهر في التقارير الجديدة": "An inactive department is hidden from new reports"
 }

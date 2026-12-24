@@ -12,7 +12,7 @@
         <x-stat :label="__('بانتظار الاعتماد')" :value="$counts['pending'] ?? 0" :tone="($counts['pending'] ?? 0) ? 'warn' : null" :hint="$urgent ? __(':n عاجل', ['n' => $urgent]) : __('لا يوجد عاجل')" />
         <x-stat :label="__('معتمدة لم تُطلب')" :value="$counts['approved'] ?? 0" :hint="__('حوّلها لأمر شراء')" />
         <x-stat :label="__('تم طلبها من المورد')" :value="$counts['ordered'] ?? 0" />
-        <x-stat :label="__('طلبات العملاء')" :value="$customers" :tone="$waiting ? 'warn' : null" :hint="$waiting ? __(':n وصلت بانتظار التسليم', ['n' => $waiting]) : __('من نقطة البيع')" />
+        <x-stat :label="__('طلبات العملاء')" :value="$customers" :tone="$waiting ? 'warn' : null" :hint="$waiting ? __(':n وصلت بانتظار التسليم', ['n' => $waiting]) : \App\Platform\PosControls::words(__('من نقطة البيع'), __('من الموظفين'))" />
     </div>
 
     <div class="mb-3 flex flex-wrap items-center justify-between gap-2">

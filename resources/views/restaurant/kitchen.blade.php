@@ -1,5 +1,5 @@
 <x-layouts.app :title="__('شاشة المطبخ')">
-    <x-slot:subtitle>{{ __('تصل الطلبات من نقطة البيع فور إرسالها، وتتحدث الشاشة تلقائيًا. المس الزر لنقل الطلب إلى الخطوة التالية.') }}</x-slot:subtitle>
+    <x-slot:subtitle>{{ \App\Platform\PosControls::words(__('تصل الطلبات من نقطة البيع فور إرسالها، وتتحدث الشاشة تلقائيًا. المس الزر لنقل الطلب إلى الخطوة التالية.'), __('تصل الطلبات فور إرسالها، وتتحدث الشاشة تلقائيًا. المس الزر لنقل الطلب إلى الخطوة التالية.')) }}</x-slot:subtitle>
     <x-slot:actions>
         @if ($branches->count() > 1)
             <form method="GET" class="flex items-center gap-2">
@@ -48,7 +48,7 @@
         <div class="px-5 py-4">
             <label class="sr-only" for="kOutQ">{{ __('بحث') }}</label>
             <input id="kOutQ" type="search" class="input w-full" placeholder="{{ __('ابحث عن صنف…') }}" autocomplete="off">
-            <p class="mt-2 text-xs text-slate-500">{{ __('الصنف النافد يظهر معطّلًا في نقطة البيع وتطبيق النادل، ولا يُطلب في هذا الفرع حتى نهاية اليوم، ثم يعود متاحًا تلقائيًا.') }}</p>
+            <p class="mt-2 text-xs text-slate-500">{{ \App\Platform\PosControls::words(__('الصنف النافد يظهر معطّلًا في نقطة البيع وتطبيق النادل، ولا يُطلب في هذا الفرع حتى نهاية اليوم، ثم يعود متاحًا تلقائيًا.'), __('الصنف النافد يظهر معطّلًا في المنيو والمتجر، ولا يُطلب في هذا الفرع حتى نهاية اليوم، ثم يعود متاحًا تلقائيًا.')) }}</p>
             <ul id="kOutList" class="mt-2 max-h-[55vh] divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800"></ul>
         </div>
     </dialog>

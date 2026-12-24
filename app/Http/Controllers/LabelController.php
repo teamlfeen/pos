@@ -37,6 +37,8 @@ class LabelController extends Controller
         $est = $user->establishment;
         $registers = CashRegister::with('branch:id,public_id,name', 'labelTemplate:id,public_id', 'openSession:id,cash_register_id,opened_by')
             ->whereIn('branch_id', $user->branchIds())->orderBy('branch_id')->orderBy('name')->get();
+        // بلا محل لا صناديق يختار منها الطابعة (TAS-3927): القالب الافتراضي للمنشأة
+        \App\Platform\PosControls::sellsPos($est) || $registers = $registers->take(0);
 
         return view('labels', [
             'branches' => $branches,

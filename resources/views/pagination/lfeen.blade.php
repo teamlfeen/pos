@@ -29,9 +29,9 @@
                 @if (is_array($element))
                     @foreach ($element as $page => $url)
                         @if ($page == $paginator->currentPage())
-                            <span class="{{ $btn }} hidden bg-slate-950 text-white sm:inline-grid dark:bg-white dark:text-slate-950" aria-current="page">{{ $page }}</span>
+                            <span class="{{ str_replace('inline-grid', 'hidden sm:inline-grid', $btn) }} bg-slate-950 text-white dark:bg-white dark:text-slate-950" aria-current="page">{{ $page }}</span>
                         @else
-                            <a href="{{ $url }}" class="{{ $idle }} hidden sm:inline-grid" aria-label="{{ __('الصفحة :n', ['n' => $page]) }}">{{ $page }}</a>
+                            <a href="{{ $url }}" class="{{ str_replace('inline-grid', 'hidden sm:inline-grid', $idle) }}" aria-label="{{ __('الصفحة :n', ['n' => $page]) }}">{{ $page }}</a>
                         @endif
                     @endforeach
                 @endif

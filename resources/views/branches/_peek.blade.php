@@ -2,12 +2,13 @@
     use App\Models\Location;
     $isOwner = auth()->user()->isOwner();
     $act = $branch->activity;
+    $sellsPos = \App\Platform\PosControls::sellsPos(auth()->user()->establishment); // بلا محل لا صناديق ولا أجهزة شبكة (TAS-3927)
     $tabs = [
         'departments' => [__('الأقسام'), $branch->departments->count()],
         'property' => [__('الملكية والإيجار'), null],
         'utilities' => [__('الخدمات'), $branch->utilities->count()],
         'documents' => [__('الوثائق'), $documents->count()],
-        'registers' => [__('الصناديق والأجهزة'), $branch->cashRegisters->count() + $branch->paymentTerminals->count()],
+        ...($sellsPos ? ['registers' => [__('الصناديق والأجهزة'), $branch->cashRegisters->count() + $branch->paymentTerminals->count()]] : []),
         'locations' => [__('المواقع والمخازن'), $branch->locations->count()],
         'staff' => [__('الموظفون'), $staff->count()],
     ];
@@ -127,6 +128,7 @@
             @endif
         </section>
 
+        @if ($sellsPos)
         <section class="min-w-0 md:flex-1" data-bpanel="registers" role="tabpanel" hidden>
             <div class="mb-3 flex items-center justify-between gap-2">
                 <span class="text-sm font-semibold">{{ __('الصناديق') }}</span>
@@ -160,6 +162,7 @@
                 </ul>
             @endif
         </section>
+        @endif
 
         <section class="min-w-0 md:flex-1" data-bpanel="locations" role="tabpanel" hidden>
             <div class="mb-3 flex items-center justify-between gap-2">

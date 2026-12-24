@@ -19,15 +19,17 @@ class ChannelWordsTest extends TestCase
     use RefreshDatabase;
 
     /** كلمات المحل التي لا يراها من لا يبيع من نقطة البيع */
-    private const POS_WORDS = ['نقطة البيع', 'الصندوق', 'صندوق', 'الوردية', 'الورديات', 'وردية', 'الكاشير', 'كاشير'];
+    private const POS_WORDS = ['نقطة البيع', 'الصندوق', 'صندوق', 'صناديق', 'الوردية', 'الورديات', 'وردية', 'الكاشير', 'كاشير'];
 
     /** نصوص تشرح قناة «المحل» نفسها عند اختيار قنوات الفرع، و«صندوق الرسائل» ليس صندوق نقد، فتبقى */
-    private const ALLOWED = ['مقر يزوره العملاء ويبيع من نقطة البيع.', 'صندوق رسائل'];
+    private const ALLOWED = ['مقر يزوره العملاء ويبيع من نقطة البيع.', 'صندوق رسائل', 'صناديق بلاستيكية', 'صناديق خشبية'];
 
     /** صفحات لوحة التحكم التي يراها التاجر في يومه */
     private const PAGES = [
         '/', '/invoices', '/reports', '/reports/sales-summary', '/online-orders', '/settings/sales-policies', '/customers', '/promotions', '/gift-cards', '/products', '/getting-started',
         '/quotations', '/vouchers', '/accounting', '/settings', '/settings/accounts', '/settings/branches', '/settings/loyalty', '/settings/online-stores', '/settings/menu', '/settings/online-payments', '/digital', '/price-lists', '/settings/addons',
+        // من مسح المنشآت الأربع (TAS-3927)
+        '/kitchen', '/purchase-requests', '/labels', '/account-transfers',
     ];
 
     private User $trial;

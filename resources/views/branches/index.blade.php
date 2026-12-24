@@ -3,6 +3,7 @@
     use App\Models\Location;
     $isOwner = auth()->user()->isOwner();
     $est = $establishment;
+    $sellsPos = \App\Platform\PosControls::sellsPos($est); // بلا محل لا عمود ولا بطاقة للصناديق (TAS-3927)
     $branchesAll = $branches; // نافذة القسم تختار الفرع منها
     // نافذة القسم: مواقع كل فرع (معارض ثم مستودعات) لبناء قائمة «المكان» حسب الفرع المختار
     $deptLocs = $branches->mapWithKeys(fn ($b) => [$b->id => $b->locations->sortBy('type')->map(fn ($l) => ['id' => $l->id, 'name' => $l->name, 'type' => $l->type, 'active' => (bool) $l->is_active])->values()]);
@@ -22,6 +23,7 @@
         && (! $fAct || ($fAct === 'none' ? ! $r['activity'] : (string) $r['b']->activity_id === (string) $fAct))
         && (! $fStatus || ($fStatus === 'active') === $r['b']->is_active));
     $sortable = ['name' => 'الفرع', 'code' => 'الرمز', 'city' => 'المدينة', 'registers' => 'الصناديق', 'employees' => 'الموظفون'];
+    $sellsPos || $sortable = array_diff_key($sortable, ['registers' => 1]);
     $sort = array_key_exists(request('sort'), $sortable) ? request('sort') : 'code';
     $dir = request('dir') === 'desc' ? 'desc' : 'asc';
     $rows = $rows->sortBy(fn ($r) => $r[$sort], in_array($sort, ['registers', 'employees'], true) ? SORT_NUMERIC : SORT_NATURAL | SORT_FLAG_CASE, $dir === 'desc')->values();
@@ -31,13 +33,13 @@
 @endphp
 <x-layouts.app :title="__('الفروع')">
     <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <p class="max-w-2xl text-sm text-slate-500">{{ __('اضغط على الفرع لمعاينة بياناته وأقسامه ووثائقه وصناديقه ومواقعه وموظفيه.') }}</p>
+        <p class="max-w-2xl text-sm text-slate-500">{{ \App\Platform\PosControls::words(__('اضغط على الفرع لمعاينة بياناته وأقسامه ووثائقه وصناديقه ومواقعه وموظفيه.'), __('اضغط على الفرع لمعاينة بياناته وأقسامه ووثائقه ومواقعه وموظفيه.')) }}</p>
         @if ($isOwner)<button type="button" class="btn btn-primary" onclick='openForm("dlg-branch", {is_active: 1, site_type: "store"})'>+ {{ __('فرع') }}</button>@endif
     </div>
 
-    <div class="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div @class(["mb-6 grid grid-cols-2 gap-3", "lg:grid-cols-4" => $sellsPos, "lg:grid-cols-3" => ! $sellsPos])>
         <x-stat :label="__('الفروع')" :value="$branches->count()" :hint="__(':n يعمل', ['n' => $branches->where('is_active', true)->count()])" />
-        <x-stat :label="__('الصناديق')" :value="$branches->sum(fn ($b) => $b->cashRegisters->count())" :href="route('registers')" />
+        @if ($sellsPos)<x-stat :label="__('الصناديق')" :value="$branches->sum(fn ($b) => $b->cashRegisters->count())" :href="route('registers')" />@endif
         <x-stat :label="__('الموظفون')" :value="$employeeCounts->sum()" :hint="__('النشطون في الفروع')" />
         <x-stat :label="__('الوثائق')" :value="$docCounts->sum()" :href="route('structure').'#documents'" />
     </div>
@@ -62,7 +64,7 @@
                         <th data-col-label="{{ __($sortable[$k]) }}"><a href="{{ $sortUrl($k) }}" class="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white" @if ($sort === $k) aria-sort="{{ $dir === 'asc' ? 'ascending' : 'descending' }}" @endif>{{ __($sortable[$k]) }}<span class="text-[10px] {{ $sort === $k ? '' : 'opacity-0' }}" aria-hidden="true">{{ $sort === $k && $dir === 'desc' ? '▼' : '▲' }}</span></a></th>
                     @endforeach
                     <th>{{ __('النشاط') }}</th>
-                    @foreach (['registers', 'employees'] as $k)
+                    @foreach (array_intersect(['registers', 'employees'], array_keys($sortable)) as $k)
                         <th class="text-center" data-col-label="{{ __($sortable[$k]) }}"><a href="{{ $sortUrl($k) }}" class="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white" @if ($sort === $k) aria-sort="{{ $dir === 'asc' ? 'ascending' : 'descending' }}" @endif>{{ __($sortable[$k]) }}<span class="text-[10px] {{ $sort === $k ? '' : 'opacity-0' }}" aria-hidden="true">{{ $sort === $k && $dir === 'desc' ? '▼' : '▲' }}</span></a></th>
                     @endforeach
                     <th class="text-center" data-col-hidden>{{ __('المواقع') }}</th>
@@ -81,7 +83,7 @@
                             <td class="font-mono text-sm" dir="ltr" style="text-align:start">{{ $b->code }}</td>
                             <td>{{ $r['city'] ?: '—' }}@if ($r['city'] && ! $r['own_city'])<div class="text-xs text-slate-500">{{ __('عنوان المنشأة') }}</div>@endif</td>
                             <td>@if ($r['activity'])<div class="whitespace-nowrap font-medium">{{ $r['activity']->name }}</div><div class="text-xs text-slate-500">{{ $r['activity']->categoryLabel() }}</div>@else<span class="badge badge-warn">{{ __('بدون نشاط') }}</span>@endif</td>
-                            <td class="text-center tabular-nums">{{ $r['registers'] }}</td>
+                            @if ($sellsPos)<td class="text-center tabular-nums">{{ $r['registers'] }}</td>@endif
                             <td class="text-center tabular-nums">{{ $r['employees'] }}</td>
                             <td class="text-center tabular-nums">{{ $r['locations'] }}</td>
                             <td class="text-center tabular-nums">{{ $r['departments'] }}</td>
