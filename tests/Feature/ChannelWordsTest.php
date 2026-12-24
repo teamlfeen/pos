@@ -21,13 +21,13 @@ class ChannelWordsTest extends TestCase
     /** كلمات المحل التي لا يراها من لا يبيع من نقطة البيع */
     private const POS_WORDS = ['نقطة البيع', 'الصندوق', 'صندوق', 'الوردية', 'الورديات', 'وردية', 'الكاشير', 'كاشير'];
 
-    /** نصوص تشرح قناة «المحل» نفسها عند اختيار قنوات الفرع، فتبقى */
-    private const ALLOWED = ['مقر يزوره العملاء ويبيع من نقطة البيع.'];
+    /** نصوص تشرح قناة «المحل» نفسها عند اختيار قنوات الفرع، و«صندوق الرسائل» ليس صندوق نقد، فتبقى */
+    private const ALLOWED = ['مقر يزوره العملاء ويبيع من نقطة البيع.', 'صندوق رسائل'];
 
     /** صفحات لوحة التحكم التي يراها التاجر في يومه */
     private const PAGES = [
         '/', '/invoices', '/reports', '/reports/sales-summary', '/online-orders', '/settings/sales-policies', '/customers', '/promotions', '/gift-cards', '/products', '/getting-started',
-        '/quotations', '/vouchers', '/accounting', '/settings', '/settings/accounts', '/settings/branches', '/settings/loyalty', '/settings/online-stores', '/settings/menu', '/settings/online-payments', '/digital', '/price-lists',
+        '/quotations', '/vouchers', '/accounting', '/settings', '/settings/accounts', '/settings/branches', '/settings/loyalty', '/settings/online-stores', '/settings/menu', '/settings/online-payments', '/digital', '/price-lists', '/settings/addons',
     ];
 
     private User $trial;

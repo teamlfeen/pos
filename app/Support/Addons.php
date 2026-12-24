@@ -6,6 +6,7 @@ use App\Models\AddonPrice;
 use App\Models\AddonSubscription;
 use App\Models\Establishment;
 use App\Models\OnlineStore;
+use App\Platform\PosControls;
 use Illuminate\Support\Once;
 use Illuminate\Support\Str;
 
@@ -111,6 +112,28 @@ final class Addons
     public const STORE_DEFAULT = ['store_coupons']; // تقييمات المنتجات ليست إضافة: أساسية في كل متجر ولا تُوقف (TAS-3031)
 
     /** كل الإضافات (للأسماء والأسعار والاشتراك) */
+    /** وصف بديل وتصنيف بديل لمنشأة لا تبيع من نقطة البيع (TAS-3922): لا ذكر للنقطة ولا للصندوق */
+    public const NO_POS = [
+        'loyalty' => 'نقاط على كل شراء يستبدلها العميل خصمًا في مشترياته التالية.',
+        'gift_cards' => 'بيع بطاقات هدايا برصيد، وقسائم خصم يدفع بها العميل.',
+        'promotions' => 'اشترِ واحصل، وخصومات بالوقت واليوم والكمية، تُطبَّق تلقائيًا على الطلبات.',
+        'digital_goods' => 'بيع الرموز والقسائم والملفات والتراخيص في المتجر الإلكتروني، مع مخزون للرموز وتسليمها للعميل بالبريد أو واتساب وصفحة «مشترياتي الرقمية».',
+        'scale' => 'الأصناف الموزونة برقم الميزان، وقراءة ملصقات الميزان (الوزن أو السعر).',
+        'discount_cards' => 'شبكة شركاء (محلات، ومطاعم، وعيادات، وصيدليات…) بفئات وفروع على الخريطة ومزايا لكل شريك، ودليل عام بالبحث والفلترة و«الأقرب مني»، وخطط عضوية تُباع من المتجر، وبطاقة رقمية برمز QR تُضاف إلى Apple Wallet أو Google Wallet، والتحقق وتسجيل الاستخدام عند الشريك برابط خاص، وتقارير المبيعات والاستخدام والتوفير.',
+        'gym' => 'للأندية والاستوديوهات الرياضية: باقات اشتراك بفئات (رجال، ونساء، وذهبي…) ومدد وحد زيارات وأيام تجميد وفروع، تُباع من بوابة المشتركين، والتمديد يضيف المدة بعد نهاية العضوية، والتجميد وفكّه، وأيام التعويض، والدخول الإلكتروني برمز QR متجدد وشاشة استقبال، وسجل الزيارات.',
+    ];
+
+    /** الإضافات الأساسية لصفحة الإضافات بحسب قنوات المنشأة: بلا نقطة بيع يُستبدل وصف ما يذكرها، وتصنيف «الصندوق» يصير «المالية» */
+    public static function forEstablishment(?Establishment $est): array
+    {
+        if (PosControls::sellsPos($est)) {
+            return self::ALL;
+        }
+
+        return array_map(fn ($a) => [$a[0], $a[1], $a[2] === 'الصندوق' ? 'المالية' : $a[2], ...array_slice($a, 3)],
+            array_replace_recursive(self::ALL, array_map(fn ($d) => [1 => $d], array_intersect_key(self::NO_POS, self::ALL))));
+    }
+
     public static function catalog(): array
     {
         return self::ALL + self::STORE;

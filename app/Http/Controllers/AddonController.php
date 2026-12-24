@@ -20,7 +20,7 @@ class AddonController extends Controller
         $est = $request->user()->establishment;
 
         return view('addons', [
-            'addons' => Addons::ALL,
+            'addons' => Addons::forEstablishment($est),
             'enabled' => Addons::enabled($est),
             // المناسبة لأنشطة المنشأة والمفعّلة فقط، وما لا يخصها لا يظهر (TAS-2951، طلب حسن 05/12)
             'split' => AddonFit::split($est),
