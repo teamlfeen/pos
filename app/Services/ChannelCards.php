@@ -13,7 +13,6 @@ use App\Models\RegisterSession;
 use App\Models\RestaurantOrder;
 use App\Models\StorePayout;
 use App\Models\User;
-use App\Platform\PosControls;
 use App\Support\BusinessDay;
 use Illuminate\Support\Collection;
 
@@ -38,10 +37,6 @@ class ChannelCards
             return [];
         }
         $channels = BranchChannels::forEstablishment($est);
-        // نقطة البيع تتبع مصدر القنوات نفسه (TAS-3920): فرع بقناة المحل أو خدمة نقطة البيع
-        if (in_array('pos', PosControls::scopes($est), true) && ! in_array('shop', $channels, true)) {
-            $channels[] = 'shop';
-        }
         $cards = [];
         foreach (array_keys(self::TITLES) as $channel) {
             if (! in_array($channel, $channels, true)) {

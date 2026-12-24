@@ -99,7 +99,7 @@ class EstablishmentChannelsTest extends TestCase
         $this->assertNotContains('pos', $this->routes());
     }
 
-    public function test_a_shop_branch_or_the_pos_service_shows_the_point_of_sale(): void
+    public function test_only_a_shop_branch_shows_the_point_of_sale(): void
     {
         $est = $this->channels($this->trial->establishment, ['shop', 'store']);
         $this->assertSame(['pos', 'online'], PosControls::scopes($est));
@@ -108,20 +108,21 @@ class EstablishmentChannelsTest extends TestCase
         $this->assertArrayHasKey('الصندوق', Navigation::groups($this->trial->fresh(), false));
         $this->assertContains('registers', $this->routes(true));
 
-        // اشترك في خدمة نقطة البيع ولم يضف محلًا بعد
+        // خدمة نقطة البيع في الاشتراك لا تُظهرها بلا فرع بقناة المحل (طلب حسن 24/12)
         $est = $this->channels($est, ['store']);
         Subscription::query()->where('establishment_id', $est->id)->update(['services' => json_encode(['pos', 'store'])]);
-        $this->assertSame(['pos', 'online'], PosControls::scopes($est->refresh()));
+        $this->assertSame(['online'], PosControls::scopes($est->refresh()));
     }
 
-    public function test_an_establishment_that_sold_from_the_register_keeps_it_without_a_shop(): void
+    public function test_a_past_register_sale_does_not_keep_the_point_of_sale_without_a_shop(): void
     {
-        // مثل مطبخ سحابي بلا محل يبيع من الصندوق: لا تختفي شاشة يستعملها فعلًا
+        // كل المتاجر القائمة على القاعدة نفسها، ومنها مطبخ سحابي باع من الصندوق مثل Cookie Me (طلب حسن 24/12)
         $owner = User::where('email', 'admin@lfeen.test')->first();
         $est = $owner->establishment;
         $this->sellFromRegister($owner);
         $est = $this->channels($est, ['store', 'menu']);
-        $this->assertContains('pos', PosControls::scopes($est));
+        $this->assertNotContains('pos', PosControls::scopes($est));
+        $this->assertFalse(PosControls::sellsPos($est->refresh()));
     }
 
     public function test_migration_moves_store_only_subscribers_off_the_shop_channel(): void

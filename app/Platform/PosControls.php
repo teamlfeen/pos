@@ -4,7 +4,6 @@ namespace App\Platform;
 
 use App\Models\CashRegister;
 use App\Models\Establishment;
-use App\Models\Invoice;
 use App\Models\OnlineStore;
 use App\Models\PlatformAdmin;
 use App\Models\PlatformControlChange;
@@ -60,18 +59,15 @@ class PosControls
     ];
 
     /**
-     * قنوات البيع التي تخص المنشأة فعلًا (BUG-4209): التأجير والمتجر بإضافتيهما، ونقطة البيع من قنوات الفروع (TAS-3920):
-     * فرع فعّال فيه «محل»، أو اشتراك في خدمة نقطة البيع، أو بيع سابق من الصندوق (فلا تختفي شاشة يستعملها التاجر فعلًا).
+     * قنوات البيع التي تخص المنشأة فعلًا (BUG-4209): التأجير والمتجر بإضافتيهما، ونقطة البيع من قنوات الفروع وحدها (TAS-3920):
+     * فرع فعّال فيه «محل». ولا يبقيها بيع سابق من الصندوق ولا خدمة في الاشتراك، فكل المتاجر القائمة على القاعدة نفسها (طلب حسن 24/12).
      * الإضافات ونشاط المطعم لا تجعل المنشأة نقطة بيع، فالمنيو وحده ليس محلًا.
      *
      * @return list<string>
      */
     public static function scopes(Establishment $est): array
     {
-        // الفحوص الأرخص أولًا: قنوات الفروع محفوظة لكل صفحة، والفواتير آخرًا
-        $pos = in_array('shop', BranchChannels::forEstablishment($est), true)
-            || in_array('pos', (array) $est->subscription?->services, true)
-            || Invoice::query()->where('establishment_id', $est->id)->whereNull('online_order_id')->exists();
+        $pos = in_array('shop', BranchChannels::forEstablishment($est), true);
 
         return array_keys(array_filter(['pos' => $pos, 'rental' => Addons::on($est, 'rental'), 'online' => Addons::on($est, 'online_store')]));
     }

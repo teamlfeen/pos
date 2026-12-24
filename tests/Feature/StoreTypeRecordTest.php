@@ -28,8 +28,10 @@ class StoreTypeRecordTest extends TestCase
     }
 
     /** منشأة التجربة بإضافاتها وخدماتها وقنوات فروعها (TAS-3920)، والافتراضي متجر إلكتروني وحده بلا محل */
-    private function store(array $addons, ?array $services = null, array $channels = ['store']): Establishment
+    private function store(array $addons, ?array $services = null, ?array $channels = null): Establishment
     {
+        // قنوات الفروع كما يكتبها التسجيل من الخدمات (نقطة البيع = محل)، فهي وحدها تقرر ظهور نقطة البيع (TAS-3920)
+        $channels ??= $services ? array_values(array_intersect(['shop', 'store', 'menu'], array_map(fn ($s) => $s === 'pos' ? 'shop' : $s, $services))) ?: ['store'] : ['store'];
         $est = User::where('email', 'trial@lfeen.test')->first()->establishment()->first();
         $est->forceFill(['addons' => $addons])->save();
         DB::table('branches')->where('establishment_id', $est->id)->update(['channels' => json_encode($channels), 'site_type' => in_array('shop', $channels, true) ? 'store' : 'cloud']);

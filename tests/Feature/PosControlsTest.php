@@ -227,7 +227,7 @@ class PosControlsTest extends TestCase
         $this->assertSame(['rental', 'online'], PosControls::scopes($est));
     }
 
-    public function test_an_online_store_that_sells_from_the_register_gets_the_pos_controls(): void
+    public function test_an_online_store_that_sold_from_the_register_still_follows_its_channels(): void
     {
         $est = $this->storeWith(['online_store']);
         $product = Product::where('type', 'stock')->where('track_serials', false)->where('track_batches', false)->where('has_variants', false)->first();
@@ -236,6 +236,7 @@ class PosControlsTest extends TestCase
             'cash_register_id' => $this->register->id, 'items' => [['product_id' => $product->id, 'quantity' => 1, 'price' => (float) $product->price]],
             'payments' => [['method' => 'cash', 'amount' => 100000]],
         ])->assertCreated();
+        // فرع هذه المنشأة محل فتبقى نقطة البيع، أما المتجر الإلكتروني فلا يجعله بيع سابق من الصندوق نقطة بيع (طلب حسن 24/12)
         $this->assertSame(['pos', 'online'], PosControls::scopes($this->est()->forceFill(['addons' => ['online_store']])));
         $this->assertSame(['online'], PosControls::scopes($est));
     }
