@@ -88,6 +88,7 @@ class CoreServiceController extends Controller
             'unified.renewal' => ['required', 'numeric', 'min:0', 'max:1000000'],
             'unified.branch_monthly' => ['required', 'numeric', 'min:0', 'max:100000'],
             'unified.branch_yearly' => ['required', 'numeric', 'min:0', 'max:1000000'],
+            'unified.channel_pct' => ['required', 'numeric', 'min:0', 'max:100'],
             'unified.registers' => ['required', 'integer', 'min:0', 'max:1000'],
             'unified.users' => ['required', 'integer', 'min:0', 'max:1000'],
             'suggest' => ['required', 'array'],
@@ -100,7 +101,7 @@ class CoreServiceController extends Controller
             'users.monthly' => __('سعر حزمة المستخدمين'), 'users.yearly' => __('سعر حزمة المستخدمين'),
             'unified.monthly' => __('السعر الشهري'), 'unified.yearly' => __('سعر السنة الأولى'), 'unified.renewal' => __('سعر التجديد السنوي'),
             'unified.branch_monthly' => __('سعر الفرع الإضافي'), 'unified.branch_yearly' => __('سعر الفرع الإضافي'),
-            'unified.registers' => __('الصناديق المشمولة'), 'unified.users' => __('المستخدمون المشمولون'),
+            'unified.channel_pct' => __('خصم القناة الإضافية'), 'unified.registers' => __('الصناديق المشمولة'), 'unified.users' => __('المستخدمون المشمولون'),
         ]);
         $suggest = [];
         foreach (array_keys(Activity::MODES) as $mode) {
@@ -110,6 +111,7 @@ class CoreServiceController extends Controller
         }
         $wasOn = ServicePricing::unified() !== null;
         $oldBranch = ['monthly' => ServicePricing::settings()['unified']['branch_monthly'], 'yearly' => ServicePricing::settings()['unified']['branch_yearly']];
+        $oldChannelPct = ServicePricing::settings()['unified']['channel_pct'];
         PlatformSetting::put('service_pricing', [
             'bundle' => ['2' => (float) $data['bundle'][2], '3' => (float) $data['bundle'][3]],
             'branch_tiers' => collect($data['branch_tiers'] ?? [])->filter(fn ($t) => filled($t['from'] ?? null) && filled($t['pct'] ?? null))
@@ -127,6 +129,8 @@ class CoreServiceController extends Controller
         // رفع سعر الفرع الإضافي (TAS-3866): من يرتفع سعره بفروعه الحالية يبقى على السعر القديم حتى موعد التغيير ويُشعر
         $u = ServicePricing::settings()['unified'];
         $wasOn && ($u['branch_monthly'] > $oldBranch['monthly'] || $u['branch_yearly'] > $oldBranch['yearly']) && $n += ServicePricing::announceBranchPrice($oldBranch);
+        // تقليل خصم القناة الإضافية (TAS-3926): من له أكثر من قناة يبقى على سعره حتى التجديد ويُشعر
+        $wasOn && $u['channel_pct'] < $oldChannelPct && $n += ServicePricing::announceChannels();
 
         return back()->with('status', __('حُفظت الأسعار والخصومات وجدول الاقتراح.').($n ? ' '.__('أُشعر :n مشتركًا بتغيّر سعرهم.', ['n' => $n]) : ''));
     }

@@ -22,8 +22,12 @@
         {{-- السعر الموحد (TAS-3635): باقٍ على سعره القديم حتى موعد التغيير المعلن --}}
         <p class="text-xs text-slate-500" data-kept-price>{{ __('باقٍ على سعرك الحالي حتى :date، ثم السعر الأساسي الموحد.', ['date' => $sub->price_change_at->timezone(config('app.display_timezone'))->format('Y-m-d')]) }}</p>
     @elseif (! empty($q['unified']) && $sub->cycle === 'yearly' && ! $q['renewal'])
-        <p class="text-xs text-slate-500" data-renewal-price>{{ __('سعر السنة الأولى. وكل تجديد سنوي بعدها :amount ريال.', ['amount' => $fmtN(\App\Platform\ServicePricing::basePrice('yearly', true))]) }}</p>
+        <p class="text-xs text-slate-500" data-renewal-price>{{ __('سعر السنة الأولى. وكل تجديد سنوي بعدها :amount ريال.', ['amount' => $fmtN(\App\Platform\ServicePricing::quote((array) $sub->services, 'yearly', [], ['renewal' => true])['state_total'])]) }}</p>
     @endif
+    {{-- السعر بالقناة (TAS-3926): سطر خصم لكل قناة إضافية --}}
+    @foreach ($q['channel_discounts'] ?? [] as $d)
+        <div class="flex justify-between gap-3 text-slate-500" data-channel-discount><dt>{{ $d['name'] }}</dt><dd><bdi>−{{ $fmtN($d['amount']) }}</bdi></dd></div>
+    @endforeach
     @if ($q['bundle'] > 0)
         <div class="flex justify-between gap-3 text-slate-500"><dt>{{ __('خصم الجمع :pct%', ['pct' => rtrim(rtrim(number_format($q['bundle_pct'], 1), '0'), '.')]) }}</dt><dd><bdi>−{{ $fmtN($q['bundle']) }}</bdi></dd></div>
     @endif

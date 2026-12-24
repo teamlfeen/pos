@@ -23930,5 +23930,15 @@
     "مدفوع — بانتظار التسليم": "Paid — awaiting delivery",
     "وقت الاستلام أو التوصيل": "Pickup or delivery time",
     "يُحسب الإجمالي النهائي بأسعار الفرع والعروض عند الحفظ.": "The final total is calculated with branch prices and promotions when saved.",
-    "طلبات منيو بانتظار القبول": "Menu orders awaiting acceptance"
+    "طلبات منيو بانتظار القبول": "Menu orders awaiting acceptance",
+    ":name (قناة إضافية)": ":name (extra channel)",
+    "خصم القناة الإضافية :pct%": "Extra channel discount :pct%",
+    "خصم القناة الإضافية": "Extra channel discount",
+    "خصم كل قناة إضافية": "Discount per extra channel",
+    "قناة بيع: الأولى بالسعر الأساسي، والإضافية بخصم :pct%": "Sales channel: the first at the base price, each extra one :pct% off",
+    "سعر واحد لكل الأنشطة لقناة بيع واحدة وفرع واحد فيه :registers و:users. السنوي :yearly ريال للسنة الأولى (:month ريال شهريًا بدل :monthly)، ثم :renewal ريال لكل تجديد. وما يزيد يُضاف تلقائيًا إلى فاتورتك القادمة.": "One price for every business, for one sales channel and one branch with :registers and :users. Yearly is SAR :yearly for the first year (SAR :month a month instead of :monthly), then SAR :renewal for each renewal. Anything more is added to your next invoice automatically.",
+    "وكل قناة بيع إضافية (محل، أو متجر إلكتروني، أو منيو) بالسعر الأساسي نفسه بخصم :pct%، وكل فرع إضافي بـ :yearly ريال سنويًا (:monthly ريال شهريًا).": "Each extra sales channel (shop, online store or menu) is the same base price at :pct% off, and each extra branch is SAR :yearly a year (SAR :monthly a month).",
+    "قناة بيع تختارها: :list": "One sales channel of your choice: :list",
+    "قناة بيع إضافية (خصم :pct%)": "Extra sales channel (:pct% off)",
+    "مثال: محل ومتجر إلكتروني معًا = :total ريال للسنة الأولى (:first للقناة الأولى، و:second للثانية).": "Example: a shop and an online store together = SAR :total for the first year (:first for the first channel, :second for the second)."
 }

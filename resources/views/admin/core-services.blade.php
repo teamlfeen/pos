@@ -50,6 +50,7 @@
                 @foreach (['monthly' => __('شهريًا'), 'yearly' => __('السنة الأولى'), 'renewal' => __('التجديد السنوي'), 'branch_monthly' => __('فرع إضافي شهريًا'), 'branch_yearly' => __('فرع إضافي سنويًا')] as $k => $label)
                     <div><label class="label" for="u-{{ $k }}">{{ $label }}</label><input id="u-{{ $k }}" name="unified[{{ $k }}]" type="number" step="0.01" min="0" class="input" value="{{ old('unified.'.$k, $uv[$k]) }}" required></div>
                 @endforeach
+                <div><label class="label" for="u-channel_pct">{{ __('خصم كل قناة إضافية') }}</label><div class="flex items-center gap-1"><input id="u-channel_pct" name="unified[channel_pct]" type="number" step="0.01" min="0" max="100" class="input" value="{{ old('unified.channel_pct', $uv['channel_pct']) }}" required><span>%</span></div></div>
                 <div><label class="label" for="u-registers">{{ __('صناديق لكل فرع') }}</label><input id="u-registers" name="unified[registers]" type="number" min="0" class="input" value="{{ old('unified.registers', $uv['registers']) }}" required></div>
                 <div><label class="label" for="u-users">{{ __('مستخدمون لكل فرع') }}</label><input id="u-users" name="unified[users]" type="number" min="0" class="input" value="{{ old('unified.users', $uv['users']) }}" required></div>
             </div>

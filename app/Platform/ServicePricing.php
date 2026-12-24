@@ -58,7 +58,9 @@ class ServicePricing
         // والفرق في الفروع والصناديق والمستخدمين والإضافات المدفوعة. السنة الأولى yearly، وكل تجديد سنوي بعدها renewal.
         // on = false يعيد التسعير حسب الخدمة (أسعار core_services وخصم الجمع).
         // كل فرع إضافي، محلًا كان أو متجرًا إلكترونيًا، بـ 750 ريال سنويًا (طلب حسن 23/12، TAS-3866)
-        'unified' => ['on' => true, 'monthly' => 90, 'yearly' => 750, 'renewal' => 600, 'branch_monthly' => 90, 'branch_yearly' => 750, 'registers' => 2, 'users' => 5],
+        // السعر بالقناة (TAS-3926، قرار حسن 24/12): القناة الأولى (محل، أو متجر إلكتروني، أو منيو) بالسعر الأساسي كاملًا،
+        // وكل قناة إضافية بالسعر نفسه بخصم channel_pct%. ولا تتغير أسعار الفروع والصناديق والمستخدمين والإضافات
+        'unified' => ['on' => true, 'monthly' => 90, 'yearly' => 750, 'renewal' => 600, 'branch_monthly' => 90, 'branch_yearly' => 750, 'channel_pct' => 50, 'registers' => 2, 'users' => 5],
         // خصم الجمع حسب عدد الخدمات (%)
         'bundle' => ['2' => 10, '3' => 20],
         // خصم الفروع في الخدمات التي عليها خصم الفروع: من الفرع رقم from بنسبة pct
@@ -212,12 +214,23 @@ class ServicePricing
         return $pct;
     }
 
+    /** خدمات القنوات (نقطة البيع، والمتجر، والمنيو) من خدمات الاشتراك بترتيبها: كل واحدة قناة (TAS-3926) */
+    public static function channelServices(Collection $services): array
+    {
+        return $services->filter(fn ($svc) => in_array($svc->key, self::CHANNEL_SERVICES, true))->values()->all();
+    }
+
+    public static function pctLabel(float $pct): string
+    {
+        return rtrim(rtrim(number_format($pct, 1), '0'), '.');
+    }
+
     /**
      * سعر المدة لخدمات وعدد فروع وصناديق ومستخدمين.
      *
      * @param  array{branches?:int, registers?:int, users?:int}  $counts
-     * @param  array{renewal?:bool, legacy?:bool, branch?:array}  $opts  renewal = السنة القادمة تجديد، legacy = التسعير القديم حسب الخدمة (لمن بقي على سعره)،
-     *                                                                   branch = سعر الفرع القديم {monthly, yearly} لمن بقي عليه حتى موعد التغيير
+     * @param  array{renewal?:bool, legacy?:bool, branch?:array, single?:bool}  $opts  renewal = السنة القادمة تجديد، legacy = التسعير القديم حسب الخدمة (لمن بقي على سعره)،
+     *                                                                   branch = سعر الفرع القديم {monthly, yearly} لمن بقي عليه حتى موعد التغيير، single = سعر قناة واحدة لكل القنوات (لمن بقي عليه حتى التجديد)
      */
     public static function quote(array $keys, string $cycle, array $counts = [], array $opts = []): array
     {
@@ -226,10 +239,12 @@ class ServicePricing
         $branches = max(1, (int) ($counts['branches'] ?? 1));
         $services = self::catalog()->whereIn('key', $keys)->values();
         $lines = [];
+        $channelDiscounts = [];
         $subtotal = 0.0;
         $incRegisters = 0;
         $incUsers = 0;
         $unified = empty($opts['legacy']) && $s['unified']['on'];
+        $channelPct = max(0.0, min(100.0, (float) $s['unified']['channel_pct']));
         $renewal = $unified && $cycle === 'yearly' && ! empty($opts['renewal']);
         if ($unified) {
             // سعر واحد يشمل كل الخدمات المختارة لفرع واحد، وكل فرع بعده بسعر الفرع (وعليه خصم الفروع)
@@ -243,6 +258,13 @@ class ServicePricing
             $incUsers = $u['users'] * $branches;
             $subtotal = round($base + $branchesAmount, 2);
             $lines[] = ['key' => 'base', 'name' => __('الاشتراك الأساسي'), 'base' => round($base, 2), 'extra_branches' => $branches - 1, 'branches_amount' => round($branchesAmount, 2), 'amount' => $subtotal];
+            // كل قناة بعد الأولى بالسعر الأساسي نفسه، وعليها سطر خصم (TAS-3926). single = سعر قناة واحدة لمن بقي على سعره حتى التجديد
+            $extra = empty($opts['single']) ? array_slice(self::channelServices($services), 1) : [];
+            foreach ($extra as $svc) {
+                $lines[] = ['key' => 'channel', 'service' => $svc->key, 'name' => __(':name (قناة إضافية)', ['name' => $svc->label()]), 'base' => round($base, 2), 'extra_branches' => 0, 'branches_amount' => 0.0, 'amount' => round($base, 2)];
+                $channelDiscounts[] = ['service' => $svc->key, 'name' => __('خصم القناة الإضافية :pct%', ['pct' => self::pctLabel($channelPct)]), 'amount' => round($base * $channelPct / 100, 2)];
+                $subtotal = round($subtotal + $base, 2);
+            }
         }
         foreach ($unified ? [] : $services as $svc) {
             $base = $svc->price($cycle);
@@ -262,14 +284,16 @@ class ServicePricing
             $lines[] = ['key' => $svc->key, 'name' => $svc->label(), 'base' => round($base, 2), 'extra_branches' => $extraBranches, 'branches_amount' => round($branchesAmount, 2), 'amount' => $amount];
             $subtotal += $amount;
         }
-        $pct = self::bundlePct(count($lines));
+        // خصم الجمع للتسعير حسب الخدمة فقط، والسعر الموحد خصمه للقنوات الإضافية
+        $pct = $unified ? 0.0 : self::bundlePct(count($lines));
         $bundle = round($subtotal * $pct / 100, 2);
+        $channelsDiscount = round(array_sum(array_column($channelDiscounts, 'amount')), 2);
         $extraRegisters = max(0, (int) ($counts['registers'] ?? 0) - $incRegisters);
         $extraUsers = max(0, (int) ($counts['users'] ?? 0) - $incUsers);
         $packs = (int) ceil($extraUsers / $s['users']['pack']);
         $registersAmount = round($extraRegisters * $s['register'][$cycle], 2);
         $usersAmount = round($packs * $s['users'][$cycle], 2);
-        $total = round($subtotal - $bundle + $registersAmount + $usersAmount, 2);
+        $total = round($subtotal - $bundle - $channelsDiscount + $registersAmount + $usersAmount, 2);
 
         return [
             'pricing' => 'services', 'cycle' => $cycle, 'services' => $services->pluck('key')->all(), 'lines' => $lines,
@@ -277,6 +301,7 @@ class ServicePricing
             'counts' => ['branches' => $branches, 'registers' => (int) ($counts['registers'] ?? 0), 'users' => (int) ($counts['users'] ?? 0)],
             'included' => ['registers' => $incRegisters, 'users' => $incUsers],
             'subtotal' => round($subtotal, 2), 'bundle_pct' => $pct, 'bundle' => $bundle,
+            'channels' => $unified ? 1 + count($channelDiscounts) : count($lines), 'channel_pct' => $unified ? $channelPct : 0.0, 'channel_discounts' => $channelDiscounts, 'channels_discount' => $channelsDiscount,
             'extra_registers' => $extraRegisters, 'registers_amount' => $registersAmount,
             'extra_users' => $extraUsers, 'user_packs' => $packs, 'users_amount' => $usersAmount,
             'state_total' => $total, 'charges' => [], 'charges_total' => 0.0, 'total' => $total,
@@ -306,7 +331,7 @@ class ServicePricing
     public static function forSubscription(Subscription $sub, string $cycle): array
     {
         $counts = self::counts($sub->establishment_id);
-        $q = self::quote((array) $sub->services, $cycle, $counts, ['renewal' => self::isRenewal($sub->establishment_id)] + self::keptBranch($sub));
+        $q = self::quote((array) $sub->services, $cycle, $counts, ['renewal' => self::isRenewal($sub->establishment_id)] + self::keptBranch($sub) + self::keptSingle($sub));
         if ($q['unified'] && ($sub->price_terms['legacy'] ?? false) && $sub->cycle === $cycle && $sub->price_change_at?->isFuture()) {
             $old = self::quote((array) $sub->services, $cycle, $counts, ['legacy' => true]);
             $old['state_total'] < $q['state_total'] && $q = $old + ['kept' => true];
@@ -360,6 +385,47 @@ class ServicePricing
         $old = $sub->price_terms['branch'] ?? null;
 
         return is_array($old) && $sub->price_change_at?->isFuture() ? ['branch' => array_map('floatval', $old)] : [];
+    }
+
+    /** سعر القناة الواحدة لمن أُشعر بالسعر بالقناة ولم يحن موعد تجديده (TAS-3926)، خيارًا لـ quote */
+    public static function keptSingle(Subscription $sub): array
+    {
+        return ($sub->price_terms['single'] ?? false) && $sub->price_change_at?->isFuture() ? ['single' => true] : [];
+    }
+
+    /**
+     * عند تطبيق السعر بالقناة (TAS-3926): المشترك الساري الذي يزيد سعره لأن له أكثر من قناة يبقى على سعر القناة الواحدة
+     * حتى نهاية فترته وما لا يقل عن NOTICE_DAYS يومًا من الآن، ويُشعر. ومن لم يدفع بعد يُشعر فقط. يُرجع عدد من أُشعروا.
+     */
+    public static function announceChannels(): int
+    {
+        if (! self::unified()) {
+            return 0;
+        }
+        $n = 0;
+        Subscription::query()->with('establishment')->whereNotNull('services')->whereIn('status', ['active', 'trial', 'pending'])->orderBy('id')
+            ->each(function (Subscription $sub) use (&$n) {
+                if (! $sub->establishment || ! in_array($sub->cycle, self::CYCLES, true) || self::keptSingle($sub)) {
+                    return;
+                }
+                $counts = self::counts($sub->establishment_id);
+                $opts = ['renewal' => self::isRenewal($sub->establishment_id)] + self::keptBranch($sub);
+                $was = self::quote((array) $sub->services, $sub->cycle, $counts, $opts + ['single' => true])['state_total'];
+                $new = self::quote((array) $sub->services, $sub->cycle, $counts, $opts)['state_total'];
+                if ($new <= $was + 0.005) {
+                    return;
+                }
+                $at = null;
+                if ($sub->status === 'active') {
+                    $at = max($sub->ends_at ?? now(), $sub->price_change_at?->isFuture() ? $sub->price_change_at : now(), now()->addDays(PlanPricing::NOTICE_DAYS));
+                    $sub->forceFill(['price_terms' => ['single' => true] + (array) $sub->price_terms, 'price_change_at' => $at])->save();
+                }
+                $owners = User::query()->where('establishment_id', $sub->establishment_id)->where('role', 'owner')->where('is_active', true)->get();
+                $owners->isNotEmpty() && rescue(fn () => Notification::send($owners, new PriceChangeNotice($sub, $was, $new, $at)));
+                $n++;
+            });
+
+        return $n;
     }
 
     /**

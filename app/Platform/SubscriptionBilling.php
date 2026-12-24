@@ -54,7 +54,7 @@ class SubscriptionBilling
                 // السعر الموحد (TAS-3635): من دفع بالسعر الجديد انتهت شروطه القديمة
                 // ويبقى سعر الفرع القديم (TAS-3866) إلى موعده
                 ...(($q['pricing'] ?? null) === 'services' && empty($q['kept']) && ($sub->price_terms['legacy'] ?? false)
-                    ? (ServicePricing::keptBranch($sub) ? ['price_terms' => ['branch' => $sub->price_terms['branch']]] : ['price_terms' => null, 'price_change_at' => null]) : []),
+                    ? (ServicePricing::keptBranch($sub) || ServicePricing::keptSingle($sub) ? ['price_terms' => array_intersect_key((array) $sub->price_terms, ['branch' => 1, 'single' => 1])] : ['price_terms' => null, 'price_change_at' => null]) : []),
             ] + ($sub->status === 'cancelled' ? ['cancel_requested_at' => null, 'cancel_reason' => null, 'cancel_refund' => false, 'cancelled_at' => null] : []));
 
             return $payment;

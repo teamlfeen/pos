@@ -35,7 +35,7 @@
             <p class="mt-2 text-sm text-slate-500">{{ __('ادفع شهرًا بشهر وألغِ متى شئت. وبالاشتراك السنوي يصير الشهر :now ريال.', ['now' => $num($perMonth)]) }}</p>
         </div>
         <ul class="mt-5 flex-1 space-y-2 text-sm">
-            @if ($homeServices->isNotEmpty())<li class="flex gap-2"><span aria-hidden="true">✓</span>{{ __('كل الخدمات: :list', ['list' => $homeServices->map(fn ($s) => $s->label())->implode($sep)]) }}</li>@endif
+            @if ($homeServices->isNotEmpty())<li class="flex gap-2"><span aria-hidden="true">✓</span>{{ __('قناة بيع تختارها: :list', ['list' => $homeServices->map(fn ($s) => $s->label())->implode(__(' أو '))]) }}</li>@endif
             <li class="flex gap-2"><span aria-hidden="true">✓</span>{{ __('فرع واحد فيه :registers و:users', ['registers' => trans_choice(\App\Models\CoreService::REGISTERS, $u['registers'], ['count' => $u['registers']]), 'users' => trans_choice(\App\Models\CoreService::USERS, $u['users'], ['count' => $u['users']])]) }}</li>
             <li class="flex gap-2"><span aria-hidden="true">✓</span>{{ __('الفواتير الضريبية، والمخزون، والتقارير') }}</li>
             <li class="flex gap-2"><span aria-hidden="true">✓</span>{{ __('الطلبات الإلكترونية بلا حد') }}</li>
@@ -47,7 +47,9 @@
             <h3 class="font-bold">{{ __('حين يكبر عملك') }}</h3>
             <dl class="mt-3 grid gap-2 text-sm">
                 @foreach ([
-                    [__('فرع إضافي (محل أو متجر إلكتروني)'), $u['branch_yearly'], $u['branch_monthly']],
+                    // السعر بالقناة (TAS-3926): كل قناة بعد الأولى بالسعر الأساسي بخصم channel_pct%
+                    [__('قناة بيع إضافية (خصم :pct%)', ['pct' => \App\Platform\ServicePricing::pctLabel($u['channel_pct'])]), $u['yearly'] * (1 - $u['channel_pct'] / 100), $u['monthly'] * (1 - $u['channel_pct'] / 100)],
+                    [__('فرع إضافي'), $u['branch_yearly'], $u['branch_monthly']],
                     [__('صندوق إضافي'), $sp['register']['yearly'], $sp['register']['monthly']],
                     [__(':n مستخدمين إضافيين', ['n' => $sp['users']['pack']]), $sp['users']['yearly'], $sp['users']['monthly']],
                 ] as [$label, $yearly, $monthly])
@@ -57,6 +59,7 @@
                     </div>
                 @endforeach
             </dl>
+            <p class="mt-3 text-sm" data-channel-example>{{ __('مثال: محل ومتجر إلكتروني معًا = :total ريال للسنة الأولى (:first للقناة الأولى، و:second للثانية).', ['total' => $num($u['yearly'] * (2 - $u['channel_pct'] / 100)), 'first' => $num($u['yearly']), 'second' => $num($u['yearly'] * (1 - $u['channel_pct'] / 100))]) }}</p>
             <p class="mt-3 text-xs text-slate-500">{{ __('لا يتوقف عملك عند الحد: ما تضيفه يُحسب تلقائيًا في فاتورتك القادمة بنسبة المدة المتبقية.') }}@if ($tiers->isNotEmpty()) {{ $tiers->map(fn ($t) => __('من الفرع :n خصم :pct%', ['n' => $t['from'], 'pct' => $pct($t['pct'])]))->implode($sep) }}.@endif</p>
         </div>
         @if ($addons->isNotEmpty())

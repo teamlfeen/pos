@@ -200,7 +200,7 @@ class ServicePricingTest extends TestCase
         $suggest['retail']['online'] = ['store', 'menu'];
         $base = ['bundle' => [2 => '15', 3 => '25'], 'branch_tiers' => [['from' => '4', 'pct' => '10'], ['from' => '', 'pct' => '']],
             'register' => ['monthly' => '10', 'yearly' => '100'], 'users' => ['pack' => '3', 'monthly' => '10', 'yearly' => '90'], 'suggest' => $suggest,
-            'unified' => ['on' => '0', 'monthly' => '90', 'yearly' => '750', 'renewal' => '600', 'branch_monthly' => '30', 'branch_yearly' => '300', 'registers' => '2', 'users' => '5']];
+            'unified' => ['on' => '0', 'monthly' => '90', 'yearly' => '750', 'renewal' => '600', 'branch_monthly' => '30', 'branch_yearly' => '300', 'channel_pct' => '50', 'registers' => '2', 'users' => '5']];
         $this->put(route('admin.plans.services.settings'), $base)->assertSessionHasNoErrors();
         $s = ServicePricing::settings();
         $this->assertSame([15.0, [['from' => 4, 'pct' => 10.0]], 100.0, 3], [$s['bundle']['2'], $s['branch_tiers'], $s['register']['yearly'], $s['users']['pack']]);

@@ -78,7 +78,7 @@
                 $svcCycle = in_array(old('cycle', $cycle), \App\Platform\ServicePricing::CYCLES, true) ? old('cycle', $cycle) : 'yearly';
                 $calc = ['services' => $coreServices->mapWithKeys(fn ($s) => [$s->key => ['monthly' => $s->price('monthly'), 'yearly' => $s->price('yearly')]]), 'bundle' => $servicePricing['bundle'], 'suggest' => $servicePricing['suggest'], 'channelServices' => \App\Platform\ServicePricing::CHANNEL_SERVICES,
                     // السعر الموحد (TAS-3635): سعر واحد مهما كانت الخدمات
-                    'unified' => $servicePricing['unified']['on'] ? ['monthly' => $servicePricing['unified']['monthly'], 'yearly' => $servicePricing['unified']['yearly']] : null];
+                    'unified' => $servicePricing['unified']['on'] ? ['monthly' => $servicePricing['unified']['monthly'], 'yearly' => $servicePricing['unified']['yearly'], 'channel_pct' => $servicePricing['unified']['channel_pct']] : null];
                 $u = $servicePricing['unified']['on'] ? $servicePricing['unified'] : null;
             @endphp
             <fieldset class="sm:col-span-2" data-services data-calc="{{ json_encode($calc) }}">
@@ -90,7 +90,8 @@
                             <span class="flex items-center gap-2 font-bold"><input type="checkbox" name="services[]" value="{{ $svc->key }}" @checked(in_array($svc->key, (array) $picked, true))> {{ $svc->label() }}</span>
                             <span class="mt-1 text-xs text-slate-500">{{ $svc->label('description') }}</span>
                             @if ($u)
-                                <span class="mt-2 text-xs text-slate-500">{{ __('ضمن السعر الأساسي') }}</span>
+                                {{-- السعر بالقناة (TAS-3926) --}}
+                                <span class="mt-2 text-xs text-slate-500">{{ in_array($svc->key, \App\Platform\ServicePricing::CHANNEL_SERVICES, true) ? __('قناة بيع: الأولى بالسعر الأساسي، والإضافية بخصم :pct%', ['pct' => \App\Platform\ServicePricing::pctLabel($u['channel_pct'])]) : __('ضمن السعر الأساسي') }}</span>
                             @else
                             <span class="mt-2 text-sm"><bdi class="font-bold">{{ $fmtN($svc->price('yearly')) }}</bdi> <x-sar /> {{ __('سنويًا') }}</span>
                             <span class="text-xs text-slate-500">{{ $svc->priceNote('yearly') }}</span>
@@ -110,8 +111,8 @@
                 <p class="mt-2 hidden text-xs text-slate-500" data-bundle-note>{!! str_replace(':pct', '<span data-v="pct"></span>', e(__('يشمل خصم الجمع :pct%.'))) !!}</p>
                 @error('cycle')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
                 @if ($u)
-                    <p class="mt-2 text-xs text-slate-500" data-unified-note>{{ __('سعر واحد لكل الأنشطة، يشمل كل الخدمات لفرع واحد فيه :registers و:users. السنوي :yearly ريال للسنة الأولى (:month ريال شهريًا بدل :monthly)، ثم :renewal ريال لكل تجديد. وما يزيد يُضاف تلقائيًا إلى فاتورتك القادمة.', ['registers' => trans_choice(\App\Models\CoreService::REGISTERS, $u['registers'], ['count' => $u['registers']]), 'users' => trans_choice(\App\Models\CoreService::USERS, $u['users'], ['count' => $u['users']]), 'yearly' => $fmtN($u['yearly']), 'month' => $fmtN($u['yearly'] / 12), 'monthly' => $fmtN($u['monthly']), 'renewal' => $fmtN($u['renewal'])]) }}</p>
-                    <p class="mt-1 text-xs text-slate-500" data-branch-note>{{ __('وكل فرع إضافي، محلًا كان أو متجرًا إلكترونيًا، بـ :yearly ريال سنويًا (:monthly ريال شهريًا). فمن يبيع في محل وعبر الإنترنت معًا فمتجره الإلكتروني فرع ثانٍ.', ['yearly' => $fmtN($u['branch_yearly']), 'monthly' => $fmtN($u['branch_monthly'])]) }}</p>
+                    <p class="mt-2 text-xs text-slate-500" data-unified-note>{{ __('سعر واحد لكل الأنشطة لقناة بيع واحدة وفرع واحد فيه :registers و:users. السنوي :yearly ريال للسنة الأولى (:month ريال شهريًا بدل :monthly)، ثم :renewal ريال لكل تجديد. وما يزيد يُضاف تلقائيًا إلى فاتورتك القادمة.', ['registers' => trans_choice(\App\Models\CoreService::REGISTERS, $u['registers'], ['count' => $u['registers']]), 'users' => trans_choice(\App\Models\CoreService::USERS, $u['users'], ['count' => $u['users']]), 'yearly' => $fmtN($u['yearly']), 'month' => $fmtN($u['yearly'] / 12), 'monthly' => $fmtN($u['monthly']), 'renewal' => $fmtN($u['renewal'])]) }}</p>
+                    <p class="mt-1 text-xs text-slate-500" data-branch-note>{{ __('وكل قناة بيع إضافية (محل، أو متجر إلكتروني، أو منيو) بالسعر الأساسي نفسه بخصم :pct%، وكل فرع إضافي بـ :yearly ريال سنويًا (:monthly ريال شهريًا).', ['pct' => \App\Platform\ServicePricing::pctLabel($u['channel_pct']), 'yearly' => $fmtN($u['branch_yearly']), 'monthly' => $fmtN($u['branch_monthly'])]) }}</p>
                 @else
                 <p class="mt-2 text-xs text-slate-500">{{ __('السعر لفرع واحد. نقطة البيع تشمل صندوقين و5 مستخدمين لكل فرع، وما يزيد يُضاف تلقائيًا إلى فاتورتك القادمة.') }}</p>
                 @endif
@@ -181,7 +182,9 @@
             const update = () => {
                 const keys = picked(), off = calc.unified ? 0 : pct(keys.length);
                 box.querySelectorAll('[data-cycle-card]').forEach(card => {
-                    const sum = calc.unified ? calc.unified[card.dataset.cycleCard] : keys.reduce((t, k) => t + (calc.services[k]?.[card.dataset.cycleCard] || 0), 0);
+                    // السعر بالقناة (TAS-3926): القناة الأولى كاملة، وكل قناة إضافية بخصم channel_pct%
+                    const extra = Math.max(0, keys.filter(k => Object.values(calc.channelServices).includes(k)).length - 1);
+                    const sum = calc.unified ? calc.unified[card.dataset.cycleCard] * (1 + extra * (100 - calc.unified.channel_pct) / 100) : keys.reduce((t, k) => t + (calc.services[k]?.[card.dataset.cycleCard] || 0), 0);
                     card.querySelector('[data-v="total"]').textContent = keys.length ? fmt(Math.round(sum * (100 - off)) / 100) : '—';
                 });
                 box.querySelector('[data-bundle-note]').classList.toggle('hidden', off <= 0);
