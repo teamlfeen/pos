@@ -9,6 +9,7 @@ use App\Models\DeliveryOrder;
 use App\Models\DiningTable;
 use App\Models\Invoice;
 use App\Models\KitchenTicket;
+use App\Models\OrderEvent;
 use App\Models\OnlineOrder;
 use App\Models\Party;
 use App\Models\Product;
@@ -178,11 +179,11 @@ class RestaurantOrders
     }
 
     /** إلغاء الطلب الإلكتروني يُلغي طلب المطعم المربوط به، وما وصل المطبخ يُلغى بتذكرة */
-    public function cancelOnline(OnlineOrder $online, ?User $user): void
+    public function cancelOnline(OnlineOrder $online, ?User $user, ?string $reason = null): void
     {
         $order = RestaurantOrder::query()->where(['online_order_id' => $online->id, 'status' => 'open'])->first();
         if ($order) {
-            $this->cancel($order, $user);
+            $this->cancel($order, $user, null, $reason);
         }
     }
 
@@ -387,14 +388,17 @@ class RestaurantOrders
 
     /** إلغاء الطلب المفتوح: ما وصل المطبخ يُلغى بتذكرة، والطاولة تفرغ */
     /** @return list<KitchenTicket> */
-    public function cancel(RestaurantOrder $order, ?User $user, ?int $revision = null): array
+    public function cancel(RestaurantOrder $order, ?User $user, ?int $revision = null, ?string $reason = null): array
     {
-        return DB::transaction(function () use ($order, $user, $revision) {
+        return DB::transaction(function () use ($order, $user, $revision, $reason) {
             $order = RestaurantOrder::query()->lockForUpdate()->findOrFail($order->id);
             $this->assertOpen($order, $revision);
             $prepaid = $order->awaitsDelivery() ? $order->prepaidRequest : null;
             [, $ticketLines] = $this->diff($order->establishment_id, $order->items, []);
             $order->update(['status' => 'cancelled', 'closed_at' => now(), 'revision' => $order->revision + 1]);
+            // تذاكره المفتوحة تخرج من المطبخ فلا تُحضَّر، وتبقى تذكرة الإلغاء وحدها حتى يقرّ بها المطبخ (TAS-3928)
+            KitchenTicket::query()->where('restaurant_order_id', $order->id)->whereIn('status', ['new', 'preparing', 'ready'])->update(['status' => KitchenTicket::CANCELLED]);
+            OrderEvent::log($order, 'cancelled', $user, $reason);
             if ($prepaid) { // المدفوع من المنيو قبل تسليمه (TAS-3398): يُرد المبلغ إلى الوسيلة نفسها، بلا فاتورة ولا مرتجع
                 app(MenuPayments::class)->refund($prepaid, __('أُلغي طلب المنيو :ref قبل تسليمه', ['ref' => MenuReceipt::ref($prepaid)]));
             }
@@ -441,6 +445,9 @@ class RestaurantOrders
             $ticket->{$stamp} = now();
         }
         $ticket->save();
+        if ($to !== $was && $ticket->order) { // من نقل التذكرة ومتى، للخط الزمني (TAS-3928)
+            OrderEvent::log($ticket->order, $ticket->isVoidSlip() ? 'kitchen_ack' : 'kitchen_'.$to, $actor, $ticket->seq > 1 ? __('إضافة :n', ['n' => $ticket->seq - 1]) : null);
+        }
         if ($to === 'ready' && $was !== 'ready') {
             $this->notifyReady($ticket, $actor);
             // طلب منصة توصيل: «جاهز للاستلام» يصل المنصة حين تجهز كل تذاكره

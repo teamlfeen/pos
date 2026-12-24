@@ -63,7 +63,7 @@ class MenuOrderingTest extends TestCase
         $branch = $this->register->branch;
         $this->actingAs($this->owner)->get(route('menu-settings.index'))->assertOk()
             ->assertSee('طرق الطلب')->assertSee('استلام من السيارة')->assertSee('للعرض فقط')->assertSee($branch->menuUrl());
-        $this->get(route('dashboard'))->assertSee(route('menu-settings.index'));
+        $this->get(route('sales-policies.index'))->assertSee(route('menu-settings.index')); // في قائمة الإعدادات، لا تحت المبيعات (TAS-3928)
         $this->get(route('domains.index'))->assertSee('إعدادات المنيو وطرق الطلب')->assertSee($branch->menuUrl());
 
         $this->put(route('menu-settings.update', $branch), ['ordering' => [

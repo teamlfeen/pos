@@ -37,7 +37,7 @@
                     @if ($order->preorder)<span class="badge" data-order-preorder>{{ __('طلب مسبق') }}@if ($order->preorder_eta) · {{ __('المتوقع :date', ['date' => \App\Services\Preorders::etaLabel($order->preorder_eta)]) }}@endif</span>@endif
                     @if ((float) $order->balance_used > 0)<span class="badge badge-good" data-order-balance>{{ $order->dueOnDelivery() > 0 ? __('من الرصيد المدفوع مسبقًا :x، والباقي :y عند الاستلام', ['x' => number_format((float) $order->balance_used, 2), 'y' => number_format($order->dueOnDelivery(), 2)]) : __('من الرصيد المدفوع مسبقًا :x', ['x' => number_format((float) $order->balance_used, 2)]) }}</span>
                     @elseif ($order->pay_amount !== null && $order->paid_online)<span class="badge">{{ __('عربون :x، والباقي :y عند الاستلام', ['x' => number_format((float) $order->pay_amount, 2), 'y' => number_format($order->dueOnDelivery(), 2)]) }}</span>@endif
-                    @if ($order->invoice)<a href="{{ route('invoices.show', $order->invoice) }}" class="badge badge-good" dir="ltr">{{ $order->invoice->number }}</a>@endif
+                    @if ($order->invoice)<a href="{{ route('invoices.show', $order->invoice) }}" class="badge badge-good" dir="ltr">{{ $order->invoice->number }}</a>@can('return')<a href="{{ route('invoices.show', [$order->invoice, 'return' => 1]) }}" class="btn btn-ghost btn-sm" data-order-return>{{ __('استرجاع') }}</a>@endcan @endif
                     <span class="ms-auto text-sm text-slate-500 tabular-nums">{{ $order->created_at->timezone($tz)->format('Y-m-d H:i') }}</span>
                 </div>
                 <ol @class(['grid gap-2', 'sm:grid-cols-8' => count($order->timeline()) === 8, 'sm:grid-cols-7' => count($order->timeline()) === 7, 'sm:grid-cols-6' => count($order->timeline()) === 6, 'sm:grid-cols-5' => count($order->timeline()) === 5, 'sm:grid-cols-4' => count($order->timeline()) === 4])>
@@ -49,6 +49,18 @@
                 </ol>
                 @if ($order->status === 'cancelled')<div class="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">{{ $order->cancelled_by === 'customer' ? __('ألغاه العميل') : __('ألغاه الفرع') }} — {{ $order->cancel_reason }}</div>@endif
             </div>
+
+            {{-- سجل الطلب (TAS-3928): كل ما جرى عليه بالوقت ومن قام به --}}
+            <details class="card" data-order-history>
+                <summary class="cursor-pointer font-bold">{{ __('سجل الطلب') }} <span class="badge">{{ count($history) }}</span></summary>
+                <ol class="mt-3 space-y-3 border-s-2 border-slate-200 ps-4 dark:border-slate-700">
+                    @foreach ($history as $h)
+                        <li class="relative text-sm"><span class="absolute -start-[1.4rem] top-1.5 size-2.5 rounded-full bg-slate-900 dark:bg-white"></span>
+                            <div class="flex flex-wrap items-baseline justify-between gap-x-3"><b>{{ $h['title'] }}</b><span class="text-xs tabular-nums text-slate-500" dir="ltr">{{ \Illuminate\Support\Carbon::parse($h['at'])->timezone($tz)->format('Y-m-d H:i') }}</span></div>
+                            @if ($h['by'] || $h['note'])<div class="text-xs text-slate-500">{{ $h['by'] }}@if ($h['by'] && $h['note']) — @endif{{ $h['note'] }}</div>@endif</li>
+                    @endforeach
+                </ol>
+            </details>
 
             <div class="card overflow-x-auto">
                 {{-- حشوة أضيق على الجوال ليظهر عمود الإجمالي كاملًا بلا تمرير (BUG-4254) --}}

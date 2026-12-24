@@ -185,7 +185,7 @@
             <div class="card mt-4 flex flex-wrap items-center justify-between gap-3" data-sub-request>
                 <p class="text-sm">{{ __('طلبك قيد المراجعة: باقة «:plan» (:cycle) بمبلغ', ['plan' => $sub->requestedPlan->name, 'cycle' => __(\App\Models\Subscription::CYCLES[$sub->requested_cycle] ?? '')]) }} <bdi>{{ number_format($priceOf($sub->requestedPlan, $sub->requested_cycle ?? 'monthly')['total'], 2) }}</bdi> <x-sar />. {{ __('يُفعَّل بعد تأكيد التحويل.') }}</p>
                 @if ($canManage)
-                    <form method="POST" action="{{ route('subscription.cancel-request') }}">@csrf @method('DELETE')<button class="btn btn-ghost">{{ __('إلغاء الطلب') }}</button></form>
+                    <form method="POST" action="{{ route('subscription.cancel-request') }}">@csrf @method('DELETE')<button class="btn btn-ghost">{{ __('سحب الطلب') }}</button></form>
                 @endif
             </div>
         @endif

@@ -1,4 +1,4 @@
-@props(['id', 'label', 'action', 'wide' => false, 'hint' => null, 'tabs' => false, 'multipart' => false, 'size' => null, 'title' => null, 'submit' => null, 'target' => null, 'steps' => false, 'side' => false])
+@props(['id', 'label', 'action', 'wide' => false, 'hint' => null, 'tabs' => false, 'multipart' => false, 'size' => null, 'title' => null, 'submit' => null, 'target' => null, 'steps' => false, 'side' => false, 'close' => null])
 {{-- نافذة إضافة/تعديل: openForm('id') للإضافة، openForm('id', {...}, url) للتعديل.
      رأس وتذييل ثابتين والمحتوى يتمرر، وداخلها <div class="fd-sec">عنوان القسم</div> يقسمها أقسامًا، ومع :tabs="true" تصير الأقسام تابات،
      ومع side (مع tabs) تصير التابات شريطًا جانبيًا على الشاشة الواسعة (TAS-3404)، ومع :steps="true" خطوات بالترتيب: «التالي» يتحقق من الخطوة، وزر الحفظ في آخرها فقط --}}
@@ -19,7 +19,7 @@
         <div class="flex items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-6 py-3 dark:border-slate-800 dark:bg-slate-900/60">
             <span class="hidden text-xs text-slate-400 sm:inline"><span class="text-rose-500">*</span> {{ __('حقول مطلوبة ·') }} <span class="kbd">Esc</span> {{ __('إغلاق') }}</span>
             <div class="flex gap-2 ms-auto">
-                <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('إلغاء') }}</button>
+                <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ $close ?? __('إلغاء') }}</button>
                 <button class="btn btn-primary min-w-24">{{ $submit ?? __('حفظ') }}</button>
             </div>
         </div>

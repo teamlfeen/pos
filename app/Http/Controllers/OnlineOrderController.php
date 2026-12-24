@@ -223,7 +223,7 @@ class OnlineOrderController extends Controller
         $order->load('items.product:id,public_id,sku,storage', 'deliverables.item', 'deliverables.grant.client', 'deliverables.user:id,name', 'carrier', 'store', 'branch', 'location', 'party', 'invoice', 'processor:id,public_id,name', 'creator:id,public_id,name', 'driver:id,public_id,name,phone', 'settlement:id,public_id,number');
 
         return view('online-orders.show', [
-            'order' => $order,
+            'order' => $order, 'history' => \App\Services\OrderTimeline::online($order),
             'drivers' => $order->fulfilment === 'delivery' && ! $order->shipping_carrier_id ? OnlineOrderService::drivers($order->establishment_id, (int) $order->branch_id) : collect(),
             'terminals' => PaymentTerminal::where('branch_id', $order->branch_id)->where('is_active', true)->where('integration', '!=', 'integrated')->get(['id', 'public_id', 'name', 'terminal_id']),
             'registers' => CashRegister::where('branch_id', $order->branch_id)->where('is_active', true)->whereHas('openSession')->get(['id', 'public_id', 'name']),

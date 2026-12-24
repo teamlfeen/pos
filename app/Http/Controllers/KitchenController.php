@@ -5,12 +5,15 @@ namespace App\Http\Controllers;
 use App\Models\Branch;
 use App\Models\KitchenStation;
 use App\Models\KitchenTicket;
+use App\Models\OnlineOrder;
 use App\Models\Product;
 use App\Models\SoldOutItem;
+use App\Services\OnlineOrderService;
 use App\Services\RestaurantOrders;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /** شاشة المطبخ: تذاكر الفرع بأعمدة (جديد، قيد التحضير، جاهز)، تتحدث تلقائيًا، وكل تذكرة تتقدم بلمسة */
@@ -56,11 +59,16 @@ class KitchenController extends Controller
             ->where(fn ($q) => $q->whereIn('status', ['new', 'preparing', 'ready'])->orWhere('served_at', '>=', now()->subMinutes(10)))
             ->orderBy('created_at')->limit(200)->get();
 
+        $canCancel = $request->user()->can('approve');
+
         return response()->json(['now' => now()->toIso8601String(), 'sold_out' => SoldOutItem::ids($branchId), 'tickets' => $tickets->map(fn (KitchenTicket $t) => [
             'id' => $t->id, 'status' => $t->status, 'seq' => $t->seq, 'items' => $t->items, 'kitchen_station_id' => $t->kitchen_station_id, 'station' => $t->station?->name, 'queued' => (bool) $t->print_jobs_exists,
             'number' => $t->order->number, 'service' => $t->order->service, 'place' => $t->order->place(), 'guests' => $t->order->guests,
             'notes' => $t->order->notes, 'party' => $t->order->party?->name, 'by' => $t->user?->name,
-            'order_status' => $t->order->status,
+            'order_status' => $t->order->status, 'void_slip' => $t->isVoidSlip(),
+            // طلب تطبيق التوصيل يُلغى من التطبيق نفسه، فلا زر له هنا
+            'can_cancel' => $canCancel && $t->order->status === 'open' && ! $t->order->delivery_order_id && ! $t->isVoidSlip() && $t->status !== 'served',
+            'cancel_url' => route('kitchen.tickets.cancel', $t),
             'at' => $t->created_at->toIso8601String(), 'ready_at' => $t->ready_at?->toIso8601String(),
             'update_url' => route('kitchen.tickets.update', $t), 'print_url' => route('restaurant.tickets.print', [$t, 'autoprint' => 1]),
         ])]);
@@ -73,6 +81,32 @@ class KitchenController extends Controller
         $ticket = $service->advance($ticket, $data['status'] ?? null, $request->user());
 
         return response()->json(['id' => $ticket->id, 'status' => $ticket->status]);
+    }
+
+    /**
+     * إلغاء الطلب من شاشة المطبخ (TAS-3928): بصلاحية الاعتماد وسبب. طلب المتجر الإلكتروني يُلغى من مصدره (فك الحجز والرد وإشعار العميل)،
+     * وطلب المنيو أو نقطة البيع يُلغى كما يُلغى من صفحة الطلبات (رد المدفوع مسبقًا، وتذكرة إلغاء للمطبخ).
+     */
+    public function cancelOrder(Request $request, KitchenTicket $ticket, RestaurantOrders $service, OnlineOrderService $online): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->can('kitchen') && $user->canAccessBranch($ticket->branch_id), 404);
+        abort_unless($user->can('approve'), 403, __('إلغاء طلب وصل المطبخ يحتاج صلاحية الاعتماد.'));
+        $reason = $request->validate(['reason' => ['required', 'string', 'max:200']])['reason'];
+        $order = $ticket->order;
+        if ($order->status !== 'open') {
+            throw ValidationException::withMessages(['order' => __('الطلب رقم :n ليس مفتوحًا.', ['n' => $order->number])]);
+        }
+        if ($order->delivery_order_id) {
+            throw ValidationException::withMessages(['order' => __('طلب تطبيق التوصيل يُلغى من صفحة طلبات التطبيقات.')]);
+        }
+        if ($order->online_order_id && ($source = OnlineOrder::find($order->online_order_id))) {
+            $online->cancel($source, $reason, $user); // يلغي طلب المطعم المربوط به ويُرسل تذكرة الإلغاء ويسجّل السبب
+        } else {
+            $service->cancel($order, $user, null, $reason);
+        }
+
+        return response()->json(['message' => __('أُلغي الطلب رقم :n.', ['n' => $order->number])]);
     }
 
     /** «نفد» / «متاح» من شاشة المطبخ لفرعها (حتى نهاية اليوم) */

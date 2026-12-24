@@ -16,6 +16,17 @@ class KitchenTicket extends Model
     /** الخطوة التالية لكل حالة */
     public const NEXT = ['new' => 'preparing', 'preparing' => 'ready', 'ready' => 'served'];
 
+    /** تذكرة طلب أُلغي قبل تقديمها: تخرج من شاشة المطبخ، ولا تُنقل يدويًا إلى هذه الحالة (TAS-3928) */
+    public const CANCELLED = 'cancelled';
+
+    /** تذكرة الإلغاء: كل بنودها ملغاة، فيُقرّ بها المطبخ ولا يحضّرها */
+    public function isVoidSlip(): bool
+    {
+        $items = $this->items ?? [];
+
+        return $items !== [] && collect($items)->every(fn ($i) => ! empty($i['void']));
+    }
+
     protected $guarded = ['id'];
 
     protected function casts(): array

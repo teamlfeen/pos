@@ -1961,5 +1961,12 @@
     "المبلغ": "Amount",
     "بدون بصل، حار…": "No onion, spicy…",
     "بدون طاولة": "No table",
-    "مشغولة": "Occupied"
+    "مشغولة": "Occupied",
+    "أُلغي الطلب — أوقف تحضيره": "Order cancelled — stop preparing it",
+    "أصناف أُلغيت — أوقف تحضيرها": "Items cancelled — stop preparing them",
+    "تم الاطلاع": "Acknowledge",
+    "الطلب رقم :n — :p. تخرج تذاكره من المطبخ، ويُرد المبلغ إن كان مدفوعًا، ويُسجَّل السبب في سجل الطلب.": "Order #:n — :p. Its tickets leave the kitchen, any payment is refunded, and the reason is kept in the order history.",
+    "تعذّر الإلغاء. أعد المحاولة.": "Could not cancel. Try again.",
+    "سجل الطلب": "Order history",
+    "تعذّر تحميل السجل. أعد المحاولة.": "Could not load the history. Try again."
 }

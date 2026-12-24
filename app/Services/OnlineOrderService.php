@@ -13,6 +13,7 @@ use App\Models\Invoice;
 use App\Models\Location;
 use App\Models\OnlineOrder;
 use App\Models\OnlinePayment;
+use App\Models\OrderEvent;
 use App\Models\OnlineStore;
 use App\Models\OnlineStoreZone;
 use App\Models\OrderUpload;
@@ -884,11 +885,14 @@ class OnlineOrderService
         $order = $this->move($order, $from, 'cancelled', $user, function (OnlineOrder $o) use ($reason, $user) {
             Promotions::release($o->items()->pluck('promotion_id')->all());
             Vehicles::release($o);
-            app(RestaurantOrders::class)->cancelOnline($o, $user);
+            app(RestaurantOrders::class)->cancelOnline($o, $user, $reason);
             app(DigitalGoods::class)->cancelOrder($o, $user);
             $o->cancel_reason = $reason;
             $o->cancelled_by = $user ? 'store' : 'customer';
             $o->cancelled_at = now();
+            if ($user) { // من ألغى ولماذا في الخط الزمني (TAS-3928)
+                OrderEvent::log($o, 'cancelled', $user, $reason);
+            }
             LfeenPay::closed($o);
         });
         // شحنة لم تستلمها الشركة بعد تُلغى لديها آليًا (طرود)؛ إن تعذّر يبقى ظاهرًا للتاجر

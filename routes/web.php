@@ -1363,6 +1363,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/feed', 'feed')->name('feed');
         Route::post('/tickets/{ticket}', 'update')->name('tickets.update');
+        Route::post('/tickets/{ticket}/cancel', 'cancelOrder')->name('tickets.cancel');
         Route::post('/sold-out', 'soldOut')->name('sold-out');
     });
     Route::get('/pos/invoices', [PosController::class, 'invoices'])->name('pos.invoices');
@@ -1480,6 +1481,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/', 'store')->name('store');
         Route::post('/requests/{tableRequest}/{action}', 'request')->wherePublicId('tableRequest')->whereIn('action', ['accept', 'reject'])->name('requests');
+        Route::get('/{order}/timeline', 'timeline')->wherePublicId('order')->name('timeline');
         Route::post('/{order}/{action}', 'action')->wherePublicId('order')->whereIn('action', ['deliver', 'complete', 'cancel'])->name('action');
     });
     // أوامر الشغل للورش (إضافة workshop)

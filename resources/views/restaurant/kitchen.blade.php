@@ -40,6 +40,28 @@
         <div class="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4" data-col="served"></div>
     </details>
 
+    <dialog id="kCxDlg" class="m-auto w-full max-w-md rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="kCxTitle">
+        <form id="kCxForm" method="dialog">
+            <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
+                <h3 id="kCxTitle" class="text-lg font-bold">{{ __('إلغاء الطلب') }}</h3>
+                <button type="button" class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
+            </div>
+            <div class="space-y-3 px-5 py-4">
+                <p id="kCxInfo" class="text-sm text-slate-600 dark:text-slate-300"></p>
+                <div><label class="label" for="kCxReason">{{ __('سبب الإلغاء') }}</label>
+                    <select id="kCxReason" class="input w-full" required>
+                        <option value="">{{ __('اختر السبب') }}</option>
+                        @foreach (['نفد أحد الأصناف', 'طلب العميل الإلغاء', 'تأخر التحضير', 'طلب مكرر', 'خطأ في الطلب'] as $r)<option>{{ __($r) }}</option>@endforeach
+                        <option value="other">{{ __('سبب آخر') }}</option>
+                    </select></div>
+                <div id="kCxOtherWrap" hidden><label class="label" for="kCxOther">{{ __('اكتب السبب') }}</label><input id="kCxOther" class="input w-full" maxlength="200"></div>
+            </div>
+            <div class="flex justify-end gap-2 border-t border-slate-200 px-5 py-3 dark:border-slate-800">
+                <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('رجوع') }}</button>
+                <button type="submit" class="btn btn-primary" id="kCxGo">{{ __('إلغاء الطلب') }}</button>
+            </div>
+        </form>
+    </dialog>
     <dialog id="kOutDlg" class="m-auto w-full max-w-md rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="kOutTitle">
         <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
             <h3 id="kOutTitle" class="text-lg font-bold">{{ __('الأصناف النافدة') }}</h3>
@@ -91,18 +113,19 @@
             return small ? `${count(big, bigUnit)}${AR ? ' و' : ' '}${count(small, smallUnit)}` : count(big, bigUnit);
         };
         const card = t => {
-            const m = mins(t.at), late = t.status !== 'served' && m >= 15;
-            return `<article class="card !p-0 overflow-hidden ${late ? 'ring-2 ring-slate-900 dark:ring-white' : ''}" data-id="${t.id}">
+            const m = mins(t.at), late = t.status !== 'served' && !t.void_slip && m >= 15;
+            return `<article class="card !p-0 overflow-hidden ${late ? 'ring-2 ring-slate-900 dark:ring-white' : ''} ${t.void_slip ? 'border-2 border-dashed !border-slate-900 dark:!border-white' : ''}" data-id="${t.id}">
                 <header class="flex items-start justify-between gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
                     <div class="min-w-0"><div class="text-2xl font-extrabold leading-none tabular-nums">#${t.number}</div>
-                        <div class="mt-1 truncate font-semibold">${esc(t.place)}${t.guests ? ` · ${__(':n أشخاص').replace(':n', t.guests)}` : ''}${ALL && t.station ? ` <span class="badge">${esc(t.station)}</span>` : ''}${t.seq > 1 ? ` <span class="badge">${__('إضافة :n').replace(':n', t.seq - 1)}</span>` : ''}${t.order_status === 'cancelled' ? ` <span class="badge badge-bad">${__('الطلب ملغى')}</span>` : ''}</div></div>
+                        <div class="mt-1 truncate font-semibold">${esc(t.place)}${t.guests ? ` · ${__(':n أشخاص').replace(':n', t.guests)}` : ''}${ALL && t.station ? ` <span class="badge">${esc(t.station)}</span>` : ''}${t.seq > 1 && !t.void_slip ? ` <span class="badge">${__('إضافة :n').replace(':n', t.seq - 1)}</span>` : ''}${t.void_slip ? ` <span class="badge badge-bad">${t.order_status === 'cancelled' ? __('أُلغي الطلب — أوقف تحضيره') : __('أصناف أُلغيت — أوقف تحضيرها')}</span>` : ''}</div></div>
                     <div class="shrink-0 text-end"><div class="text-lg font-bold tabular-nums ${late ? 'underline decoration-2 underline-offset-4' : ''}" data-at="${esc(t.at)}">${duration(secs(t.at))}</div><div class="text-xs text-slate-500">${esc(t.by || '')}</div></div>
                 </header>
                 <ul class="space-y-1.5 px-4 py-3 text-base">${t.items.map((i, n) => `${'station' in i && (n === 0 || t.items[n - 1].station !== i.station) ? `<li class="pt-1 text-xs font-bold uppercase tracking-wide text-slate-500 ${n ? 'border-t border-dashed border-slate-200 pt-2 dark:border-slate-700' : ''}">${esc(i.station || __('المطبخ العام'))}</li>` : ''}<li class="flex gap-2 ${i.void ? 'text-slate-400 line-through' : ''}"><b class="w-10 shrink-0 tabular-nums" dir="ltr">${qty(i.qty)}×</b><span class="min-w-0"><span class="font-semibold">${esc(i.name)}</span>${i.void ? ` <span class="badge badge-bad no-underline">${__('ملغى')}</span>` : ''}${i.mods ? `<span class="block text-sm font-semibold">+ ${esc(i.mods)}</span>` : ''}${i.note ? `<span class="block text-sm font-medium text-slate-600 dark:text-slate-300">← ${esc(i.note)}</span>` : ''}</span></li>`).join('')}</ul>
                 ${t.notes ? `<p class="border-t border-dashed border-slate-200 px-4 py-2 text-sm dark:border-slate-700"><b>${__('ملاحظة:')}</b> ${esc(t.notes)}</p>` : ''}
                 <footer class="flex gap-2 border-t border-slate-200 px-4 py-3 dark:border-slate-800">
-                    ${LABEL[t.status] ? `<button type="button" class="btn btn-primary flex-1 py-2.5" data-go="${t.id}">${LABEL[t.status]}</button>` : ''}
-                    ${BACK[t.status] ? `<button type="button" class="btn btn-ghost" data-back="${t.id}" title="${__('رجوع خطوة')}">${__('تراجع')}</button>` : ''}
+                    ${t.void_slip ? (t.status !== 'served' ? `<button type="button" class="btn btn-primary flex-1 py-2.5" data-ack="${t.id}">${__('تم الاطلاع')}</button>` : '') : LABEL[t.status] ? `<button type="button" class="btn btn-primary flex-1 py-2.5" data-go="${t.id}">${LABEL[t.status]}</button>` : ''}
+                    ${t.can_cancel ? `<button type="button" class="btn btn-ghost" data-cancel="${t.id}">${__('إلغاء الطلب')}</button>` : ''}
+                    ${BACK[t.status] && !t.void_slip ? `<button type="button" class="btn btn-ghost" data-back="${t.id}" title="${__('رجوع خطوة')}">${__('تراجع')}</button>` : ''}
                     <button type="button" class="btn btn-ghost" data-print="${esc(t.print_url)}" title="${__('طباعة التذكرة')}">${__('طباعة')}</button>
                 </footer>
             </article>`;
@@ -136,8 +159,10 @@
             load();
         }
         document.addEventListener('click', e => {
-            const go = e.target.closest('[data-go]'), back = e.target.closest('[data-back]'), pr = e.target.closest('[data-print]');
+            const go = e.target.closest('[data-go]'), back = e.target.closest('[data-back]'), pr = e.target.closest('[data-print]'), ack = e.target.closest('[data-ack]'), cx = e.target.closest('[data-cancel]');
             if (go) move(+go.dataset.go);
+            if (ack) move(+ack.dataset.ack, 'served');
+            if (cx) askCancel(list.find(x => x.id === +cx.dataset.cancel));
             if (back) move(+back.dataset.back, BACK[list.find(x => x.id === +back.dataset.back)?.status]);
             if (pr) window.printFrame ? printFrame(pr.dataset.print) : open(pr.dataset.print, '_blank');
         });
@@ -169,6 +194,26 @@
                 if (!r.ok) throw 0;
                 setOut((await r.json()).sold_out);
             } catch { window.toast ? toast(__('تعذّر الحفظ. أعد المحاولة.'), 'error') : alert(__('تعذّر الحفظ. أعد المحاولة.')); b.disabled = false; }
+        });
+
+        // إلغاء الطلب من المطبخ (TAS-3928): بصلاحية الاعتماد وسبب، ويُلغى من مصدره (المنيو أو المتجر أو نقطة البيع) كأنه أُلغي هناك
+        let cxTicket = null;
+        function askCancel(t) {
+            if (!t) return; cxTicket = t;
+            $k('kCxInfo').textContent = __('الطلب رقم :n — :p. تخرج تذاكره من المطبخ، ويُرد المبلغ إن كان مدفوعًا، ويُسجَّل السبب في سجل الطلب.').replace(':n', t.number).replace(':p', t.place || '');
+            $k('kCxReason').value = ''; $k('kCxOther').value = ''; $k('kCxOtherWrap').hidden = true; $k('kCxDlg').showModal();
+        }
+        $k('kCxReason').addEventListener('change', () => { const o = $k('kCxReason').value === 'other'; $k('kCxOtherWrap').hidden = !o; $k('kCxOther').required = o; });
+        $k('kCxForm').addEventListener('submit', async e => {
+            e.preventDefault(); if (!cxTicket) return;
+            const reason = $k('kCxReason').value === 'other' ? $k('kCxOther').value.trim() : $k('kCxReason').value;
+            $k('kCxGo').disabled = true;
+            try {
+                const r = await fetch(cxTicket.cancel_url, {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf}, body: JSON.stringify({reason})});
+                const d = await r.json().catch(() => ({}));
+                if (!r.ok) throw d.message || __('تعذّر الإلغاء. أعد المحاولة.');
+                $k('kCxDlg').close(); window.toast && toast(d.message, 'success'); load();
+            } catch (m) { window.toast ? toast(String(m), 'error') : alert(m); } finally { $k('kCxGo').disabled = false; }
         });
 
         load(); setInterval(() => document.hidden || load(), 7000);

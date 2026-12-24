@@ -10,8 +10,10 @@ use App\Models\Product;
 use App\Models\RestaurantOrder;
 use App\Models\TableRequest;
 use App\Services\MenuOrdersDesk;
+use App\Services\OrderTimeline;
 use App\Services\RestaurantOrders;
 use App\Services\TableRequests;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -140,10 +142,18 @@ class MenuOrderController extends Controller
             $this->desk->complete($order, $user, $d['method'], isset($d['financial_account_id']) ? (int) $d['financial_account_id'] : null, $d['reference'] ?? null);
         } else {
             abort_unless(! $order->tickets()->exists() || $user->can('approve'), 403, __('إلغاء طلب وصل المطبخ يحتاج صلاحية الاعتماد.'));
-            $orders->cancel($order, $user);
+            $orders->cancel($order, $user, null, $request->validate(['reason' => ['required', 'string', 'max:200']])['reason']);
         }
 
         return back()->with('status', __('الطلب رقم :n', ['n' => $order->number]).': '.['deliver' => __('سُلّم وصدرت فاتورته.'), 'complete' => __('حُصّل وصدرت فاتورته.'), 'cancel' => __('أُلغي.')][$action]);
+    }
+
+    /** الخط الزمني للطلب (TAS-3928) */
+    public function timeline(Request $request, RestaurantOrder $order): JsonResponse
+    {
+        $this->authorizeOrder($request, (int) $order->branch_id);
+
+        return response()->json(['title' => __('الطلب رقم :n', ['n' => $order->number]), 'rows' => OrderTimeline::restaurant($order)]);
     }
 
     /** الحسابات البنكية لتحصيل التحويل في فرع بلا محل */

@@ -450,7 +450,8 @@
                     <button class="btn btn-primary w-full" onclick="return confirm(@js(__('تأكيد إصدار إشعار دائن؟')))">{{ __('إصدار المرتجع') }}</button>
             </form>
         </dialog>
-        @if ($recallContact && ! $errors->any())<script>addEventListener('DOMContentLoaded', () => document.getElementById('dlg-return').showModal())</script>@endif
+        {{-- «استرجاع» من صفحة الطلب يفتح المرتجع مباشرة: صنف أو بعض الأصناف أو كلها (TAS-3928) --}}
+        @if (($recallContact || request()->boolean('return')) && ! $errors->any())<script>addEventListener('DOMContentLoaded', () => document.getElementById('dlg-return').showModal())</script>@endif
         @if ($errors->any() && old('items') !== null)<script>addEventListener('DOMContentLoaded', () => document.getElementById('dlg-return').showModal())</script>@endif
     @endif
 
