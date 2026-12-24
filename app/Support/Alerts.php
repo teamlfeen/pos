@@ -10,9 +10,13 @@ use App\Models\EmployeeLeave;
 use App\Models\FinancialAccount;
 use App\Models\Invoice;
 use App\Models\InvoiceRequest;
+use App\Models\McpCall;
+use App\Models\McpChange;
+use App\Models\McpGrant;
 use App\Models\MessageLog;
 use App\Models\OnlineOrder;
 use App\Models\OrgDocument;
+use App\Models\PointCashout;
 use App\Models\PrepaidExpense;
 use App\Models\Product;
 use App\Models\ProductRecallContact;
@@ -20,14 +24,21 @@ use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequest;
 use App\Models\Quotation;
 use App\Models\RegisterSession;
+use App\Models\ServiceWallet;
+use App\Models\ServiceWalletEntry;
 use App\Models\StockBatch;
 use App\Models\TransferRequest;
 use App\Models\User;
+use App\Models\VehicleLead;
+use App\Platform\PosControls;
+use App\Platform\ServiceBalance;
 use App\Services\Aging;
 use App\Services\Birthdays;
 use App\Services\BranchCosts;
 use App\Services\DigitalGoods;
 use App\Services\MessageCredits;
+use App\Services\Printing;
+use App\Services\SlowStock;
 use App\Services\StockPlanning;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -87,13 +98,17 @@ class Alerts
             $add('quotes_expiring', 'info', __('عروض تنتهي خلال 3 أيام بدون رد'), __('تابع العميل أو مدّد الصلاحية'), $expiring->count(), route('quotations.index'));
         }
 
+        // بلا نقطة بيع (TAS-3922): لا طلبات فواتير للصندوق، ولا ذكر للنقطة أو الصندوق في الإرشاد
+        $pos = PosControls::sellsPos($u->establishment);
         if ($u->can('sell')) {
-            $add('requests', 'warn', __('طلبات فواتير بانتظار الصندوق'), __('من تطبيق الموظفين'), InvoiceRequest::whereIn('branch_id', $branches)->where('status', 'pending')->count(), route('invoice-requests.index'));
+            if ($pos) {
+                $add('requests', 'warn', __('طلبات فواتير بانتظار الصندوق'), __('من تطبيق الموظفين'), InvoiceRequest::whereIn('branch_id', $branches)->where('status', 'pending')->count(), route('invoice-requests.index'));
+            }
             $online = OnlineOrder::where('establishment_id', $est)->whereIn('branch_id', $branches);
             // الطلب الذي حجز كميته من وصوله لا يحتاج القبول لحجزها
             $held = (clone $online)->where('status', 'new')->where(fn ($w) => $w->where('holds_stock', true)->orWhereNotNull('source'))->exists();
             $add('online_new', 'bad', __('طلبات إلكترونية جديدة بانتظار القبول'), $held ? __('كميتها محجوزة، فاقبلها وابدأ التجهيز') : __('اقبلها لحجز الكمية وبدء التجهيز'), (clone $online)->where('status', 'new')->count(), route('online-orders.index', ['tab' => 'new']));
-            $add('online_ready', 'info', __('طلبات إلكترونية جاهزة للتسليم'), __('حصّلها من نقطة البيع عند الاستلام'), (clone $online)->where('status', 'ready')->whereNull('invoice_id')->count(), route('online-orders.index', ['tab' => 'ready']));
+            $add('online_ready', 'info', __('طلبات إلكترونية جاهزة للتسليم'), $pos ? __('حصّلها من نقطة البيع عند الاستلام') : __('سلّمها للعميل وأصدر فاتورتها من صفحة الطلب'), (clone $online)->where('status', 'ready')->whereNull('invoice_id')->count(), route('online-orders.index', ['tab' => 'ready']));
             $bd = Birthdays::upcoming($est, 0)->where('greeted', false)->count();
             $add('birthdays', 'info', __('أعياد ميلاد عملاء اليوم'), __('هنّئهم برسالة واتساب جاهزة'), $bd, route('customers', ['tab' => 'birthdays']));
             $rejected = Invoice::where('establishment_id', $est)->whereIn('branch_id', $branches)->where('zatca_status', 'rejected');
@@ -102,7 +117,7 @@ class Alerts
 
         if ($u->can('stock') && Vehicles::on($u->establishment)) {
             // طلبات العملاء من صفحة السيارة (TAS-2931): تجربة قيادة وتمويل ونقل
-            $leads = \App\Models\VehicleLead::where('establishment_id', $est)->where('status', 'new')->where(fn ($w) => $w->whereNull('branch_id')->orWhereIn('branch_id', $branches));
+            $leads = VehicleLead::where('establishment_id', $est)->where('status', 'new')->where(fn ($w) => $w->whereNull('branch_id')->orWhereIn('branch_id', $branches));
             $add('vehicle_leads', 'warn', __('طلبات سيارات جديدة'), __('تجربة قيادة أو تمويل أو نقل — تواصل مع العميل'), $leads->count(), route('vehicles.leads'));
         }
 
@@ -113,13 +128,13 @@ class Alerts
 
         // طابعات متعطلة (TAS-2886): آخر طباعة عليها فشلت، وتذاكر المطبخ في الطابور تنتظر
         if ($u->can('settings') || $u->can('sell') || $u->can('kitchen')) {
-            $bad = \App\Services\Printing::failing($u);
+            $bad = Printing::failing($u);
             $add('printers_failing', 'bad', __('طابعة متعطلة'), $bad->pluck('name')->take(3)->implode('، '), $bad->count(), route($u->can('settings') ? 'printers.index' : 'dashboard'));
         }
 
         if ($u->can('settings')) {
             // طلبات صرف نقاط الإحالة نقدًا (TAS-2974) تنتظر اعتماد التاجر
-            $add('cashouts_pending', 'warn', __('طلبات صرف نقاط إحالة بانتظار الاعتماد'), __('ادفعها من الصندوق أو ارفضها بسبب'), \App\Models\PointCashout::where('establishment_id', $est)->where('status', 'pending')->count(), route('loyalty.index').'#cashouts');
+            $add('cashouts_pending', 'warn', __('طلبات صرف نقاط إحالة بانتظار الاعتماد'), $pos ? __('ادفعها من الصندوق أو ارفضها بسبب') : __('اعتمدها وادفعها أو ارفضها بسبب'), PointCashout::where('establishment_id', $est)->where('status', 'pending')->count(), route('loyalty.index').'#cashouts');
         }
 
         if ($u->can('sell') || $u->can('stock')) {
@@ -176,8 +191,8 @@ class Alerts
             $trq = TransferRequest::whereIn('from_branch_id', $branches)->where('status', 'pending');
             $add('trq_pending', (clone $trq)->where('priority', 'urgent')->exists() ? 'warn' : 'info', __('طلبات تحويل مخزون مطلوب منك صرفها'), __('من فروع/مواقع أخرى — اصرفها أو ارفضها'), $trq->count(), route('transfer-requests.index', ['tab' => 'pending']));
             // المخزون الراكد بلا عرض بعد (TAS-3181): ملخص محفوظ ساعة لكل منشأة
-            if ($u->can('settings') && \App\Support\Addons::on($u->establishment, 'promotions')) {
-                $slow = \App\Services\SlowStock::summary($u->establishment);
+            if ($u->can('settings') && Addons::on($u->establishment, 'promotions')) {
+                $slow = SlowStock::summary($u->establishment);
                 $add('slow_stock', 'info', __('أصناف راكدة لها عرض مقترح'), __('قيمتها المجمّدة :amount — أنشئ العرض المقترح بضغطة', ['amount' => number_format($slow['value'], 2)]), $slow['open'], route('promotions.slow-stock'));
             }
             $add('low_stock', 'info', __('أصناف وصلت حد الطلب'), __('اطلبها من المورد أو حوّلها من مستودع آخر'), $low, route('products', ['low' => 1]));
@@ -194,11 +209,11 @@ class Alerts
             $add('stock_alerts', 'info', __('أصناف نافدة يطلبها عملاء المتجر'), __('عملاء طلبوا تنبيهًا حين تتوفر — اطلبها من المورد'), $wanted, route('online-stores.stock-alerts'));
         }
         // المساعد الذكي (TAS-2967): تعديلات تنتظر الموافقة، ومحاولات مرفوضة على أقسام أو بيانات مقفلة، وما عدّله اليوم
-        if ($u->can('settings') && \App\Models\McpGrant::where('establishment_id', $u->establishment_id)->whereNull('revoked_at')->exists()) {
+        if ($u->can('settings') && McpGrant::where('establishment_id', $u->establishment_id)->whereNull('revoked_at')->exists()) {
             $est = $u->establishment_id;
-            $add('mcp_pending', 'warn', __('تعديلات المساعد الذكي بانتظار موافقتك'), __('راجعها وانشرها أو ارفضها'), \App\Models\McpChange::where('establishment_id', $est)->where('status', 'pending')->count(), route('ai-assistants.index', ['tab' => 'history']));
-            $add('mcp_refused', 'bad', __('حاول المساعد الذكي الوصول إلى ما أقفلته'), __('خلال 24 ساعة — راجع سجل النشاط'), \App\Models\McpCall::where('establishment_id', $est)->where('created_at', '>=', now()->subDay())->whereIn('outcome', ['denied', 'locked'])->count(), route('ai-assistants.index', ['tab' => 'activity', 'outcome' => 'refused']));
-            $add('mcp_writes', 'info', __('عدّل المساعد الذكي في منشأتك اليوم'), __('كل تعديل مسجل ويمكن التراجع عنه'), \App\Models\McpCall::where('establishment_id', $est)->where('created_at', '>=', now(config('app.display_timezone'))->startOfDay())->where('writes', true)->where('outcome', 'ok')->count(), route('ai-assistants.index', ['tab' => 'activity', 'kind' => 'writes']));
+            $add('mcp_pending', 'warn', __('تعديلات المساعد الذكي بانتظار موافقتك'), __('راجعها وانشرها أو ارفضها'), McpChange::where('establishment_id', $est)->where('status', 'pending')->count(), route('ai-assistants.index', ['tab' => 'history']));
+            $add('mcp_refused', 'bad', __('حاول المساعد الذكي الوصول إلى ما أقفلته'), __('خلال 24 ساعة — راجع سجل النشاط'), McpCall::where('establishment_id', $est)->where('created_at', '>=', now()->subDay())->whereIn('outcome', ['denied', 'locked'])->count(), route('ai-assistants.index', ['tab' => 'activity', 'outcome' => 'refused']));
+            $add('mcp_writes', 'info', __('عدّل المساعد الذكي في منشأتك اليوم'), __('كل تعديل مسجل ويمكن التراجع عنه'), McpCall::where('establishment_id', $est)->where('created_at', '>=', now(config('app.display_timezone'))->startOfDay())->where('writes', true)->where('outcome', 'ok')->count(), route('ai-assistants.index', ['tab' => 'activity', 'kind' => 'writes']));
         }
 
         if ($u->can('purchase')) {
@@ -238,10 +253,10 @@ class Alerts
             $add('messages_blocked', 'bad', __('رسائل لعملائك لم تُرسل لنفاد رصيد الرسائل'), __('خلال 7 أيام — اشحن الرصيد لتعود'), $blocked, route('message-credits.show', ['status' => 'blocked']));
             $usesPaid = ! $blocked && MessageLog::where('establishment_id', $est)->where('tier', 'secondary')->where('created_at', '>=', now()->subDays(30))->exists();
             // رصيد الخدمات (TAS-3762): لا يكفي تجديدًا قريبًا يُدفع منه، لمنشأة استعملت الرصيد
-            $sw = \App\Models\ServiceWallet::query()->where('establishment_id', $est)->first();
-            $swNeed = $sw && $sw->renew_source === 'wallet' && \App\Models\ServiceWalletEntry::query()->where('establishment_id', $est)->exists() ? \App\Platform\ServiceBalance::upcoming($est) : 0;
+            $sw = ServiceWallet::query()->where('establishment_id', $est)->first();
+            $swNeed = $sw && $sw->renew_source === 'wallet' && ServiceWalletEntry::query()->where('establishment_id', $est)->exists() ? ServiceBalance::upcoming($est) : 0;
             $add('service_balance_short', 'warn', __('رصيد الخدمات لا يكفي للتجديد القادم'), __('التجديد :amount ريال — اشحن الرصيد حتى لا يتوقف اشتراكك', ['amount' => number_format($swNeed, 2)]),
-                (int) ($swNeed > 0 && \App\Platform\ServiceBalance::spendable($est) + 0.004 < $swNeed), route('service-wallet.show'));
+                (int) ($swNeed > 0 && ServiceBalance::spendable($est) + 0.004 < $swNeed), route('service-wallet.show'));
             $add('messages_low', 'warn', __('رصيد الرسائل منخفض'), __('المتبقي :amount ريال — اشحنه قبل أن تتوقف رسائل التذكير والتنبيه', ['amount' => number_format(MessageCredits::balance($est), 2)]), (int) ($usesPaid && MessageCredits::isLow($est)), route('message-credits.show'));
         }
         if ($u->can('hr')) {

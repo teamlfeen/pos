@@ -1,4 +1,4 @@
-@php $canStock = auth()->user()->can('stock'); $u = auth()->user(); $canCreate = $u->canRoute('products.store', 'POST'); $canImport = $u->canRoute('imports.index'); $canLabels = $u->canRoute('labels.index'); $canCount = auth()->user()->can('stock-count'); $canCost = auth()->user()->can('stock-cost'); $types = \App\Models\Product::digitalFits($u->establishment) ? \App\Models\Product::TYPES : \Illuminate\Support\Arr::except(\App\Models\Product::TYPES, 'digital'); @endphp
+@php $sellsPos = \App\Platform\PosControls::sellsPos(auth()->user()->establishment); $canStock = auth()->user()->can('stock'); $u = auth()->user(); $canCreate = $u->canRoute('products.store', 'POST'); $canImport = $u->canRoute('imports.index'); $canLabels = $u->canRoute('labels.index'); $canCount = auth()->user()->can('stock-count'); $canCost = auth()->user()->can('stock-cost'); $types = \App\Models\Product::digitalFits($u->establishment) ? \App\Models\Product::TYPES : \Illuminate\Support\Arr::except(\App\Models\Product::TYPES, 'digital'); @endphp
 <x-layouts.app :title="__('الأصناف والمخزون')">
     {{-- الأزرار الثانوية في قائمة «الإجراءات» و«+ صنف» وحده ظاهرًا (طلب حسن 02/12) --}}
     <x-slot:actions>
@@ -229,7 +229,7 @@
         {{-- «تفعيل المخزون» لما يُحضَّر عندنا (TAS-3602): يُحضَّر مسبقًا بدفعات ويُخزَّن، وبدونه يُحضَّر عند الطلب بلا رصيد --}}
         <label class="fd-check hidden sm:col-span-2 [form:has([name=type][value=made]:checked)_&]:flex" data-track-stock><input type="hidden" name="track_stock" value="0"><input type="checkbox" name="track_stock" value="1" data-stock-on><span><span class="block font-medium">{{ __('تفعيل المخزون') }}</span><span class="text-xs text-slate-500">{{ __('يُحضَّر مسبقًا ويُخزَّن (كوكيز، حلى، عجين مفرزن): أمر الإنتاج يخصم الخامات ويضيف إلى رصيده. بدونه يُحضَّر عند الطلب بلا رصيد.') }}</span></span></label>
         {{-- «كمية غير محدودة» للجاهز (TAS-3771): منتج يوفّره المورد عند الطلب، يُباع بلا رصيد بدل تحويله إلى «يُحضَّر عندنا» --}}
-        <label class="fd-check hidden sm:col-span-2 [form:has([name=type][value=stock]:checked)_&]:flex" data-unlimited-stock><input type="hidden" name="unlimited_stock" value="0"><input type="checkbox" name="unlimited_stock" value="1"><span><span class="block font-medium">{{ __('كمية غير محدودة') }}</span><span class="text-xs text-slate-500">{{ __('لا يُتابَع رصيده: يُباع في نقطة البيع والمتجر دون فحص الكمية، ولا يظهر «نفدت الكمية». مناسب لما يوفّره المورد عند الطلب.') }}</span></span></label>
+        <label class="fd-check hidden sm:col-span-2 [form:has([name=type][value=stock]:checked)_&]:flex" data-unlimited-stock><input type="hidden" name="unlimited_stock" value="0"><input type="checkbox" name="unlimited_stock" value="1"><span><span class="block font-medium">{{ __('كمية غير محدودة') }}</span><span class="text-xs text-slate-500">{{ \App\Platform\PosControls::words(__('لا يُتابَع رصيده: يُباع في نقطة البيع والمتجر دون فحص الكمية، ولا يظهر «نفدت الكمية». مناسب لما يوفّره المورد عند الطلب.'), __('لا يُتابَع رصيده: يُباع دون فحص الكمية، ولا يظهر «نفدت الكمية». مناسب لما يوفّره المورد عند الطلب.')) }}</span></span></label>
         <div><label class="label">{{ __('اسم الصنف') }}</label><input name="name" class="input" required></div>
         <div><label class="label">{{ __('الاسم بالإنجليزي') }}</label><input name="name_en" class="input" dir="ltr"></div>
         <div><label class="label">{{ __('رقم الصنف (SKU)') }}</label><input name="sku" class="input" required dir="ltr"></div>
@@ -239,7 +239,7 @@
             <div class="sm:col-span-2" data-extra-cats><input type="hidden" name="categories_form" value="1">
                 <div class="flex flex-wrap items-center justify-between gap-2"><label class="label mb-0">{{ __('تصنيفات إضافية') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label>
                     <input type="search" class="input w-48 py-1 text-sm" placeholder="{{ __('ابحث عن تصنيف') }}" aria-label="{{ __('ابحث عن تصنيف') }}" data-extra-cats-q></div>
-                <p class="mt-1 text-xs text-slate-500">{{ __('يظهر الصنف أيضًا في هذه التصنيفات في المتجر والمنيو ونقطة البيع. التصنيف الأساسي يبقى للتقارير والمطبخ.') }}</p>
+                <p class="mt-1 text-xs text-slate-500">{{ \App\Platform\PosControls::words(__('يظهر الصنف أيضًا في هذه التصنيفات في المتجر والمنيو ونقطة البيع. التصنيف الأساسي يبقى للتقارير والمطبخ.'), __('يظهر الصنف أيضًا في هذه التصنيفات في المتجر والمنيو. التصنيف الأساسي يبقى للتقارير والمطبخ.')) }}</p>
                 <div class="mt-2 flex max-h-32 flex-wrap gap-1.5 overflow-y-auto">
                     @foreach ($categories as $c)
                         <label class="flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-300 px-2.5 py-1 text-xs has-[:checked]:border-slate-900 has-[:checked]:bg-slate-900 has-[:checked]:text-white dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:bg-white dark:has-[:checked]:text-slate-900" title="{{ $c->path_label }}" data-cat-name="{{ mb_strtolower($c->path_label.' '.$c->name_en) }}"><input type="checkbox" name="extra_category_ids[]" value="{{ $c->id }}" class="sr-only"><bdi>{{ $c->path_label }}</bdi></label>
@@ -249,7 +249,7 @@
         @endif
         <div><label class="label">{{ __('الماركة') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input name="brand" class="input" list="brandList" maxlength="100" autocomplete="off" placeholder="{{ __('اكتب أو اختر — تُضاف الجديدة تلقائيًا') }}"><datalist id="brandList">@foreach ($brands as $b)<option value="{{ $b->name }}">@endforeach</datalist></div>
         <div><label class="label">{{ __('الوحدة') }}</label><input name="unit" class="input" required placeholder="{{ __('حبة / كرتون / كجم') }}"></div>
-        <div class="sm:col-span-2"><label class="label">{{ __('الوصف') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><textarea name="description" rows="2" class="input" maxlength="5000" dir="auto" placeholder="{{ __('مواصفات الصنف أو ملاحظات عنه') }}"></textarea><p class="mt-1 text-xs text-slate-500">{{ __('يظهر تحت اسم الصنف في نقطة البيع والفاتورة') }}</p></div>
+        <div class="sm:col-span-2"><label class="label">{{ __('الوصف') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><textarea name="description" rows="2" class="input" maxlength="5000" dir="auto" placeholder="{{ __('مواصفات الصنف أو ملاحظات عنه') }}"></textarea><p class="mt-1 text-xs text-slate-500">{{ \App\Platform\PosControls::words(__('يظهر تحت اسم الصنف في نقطة البيع والفاتورة'), __('يظهر تحت اسم الصنف في الفاتورة')) }}</p></div>
         <div class="sm:col-span-2" data-simple-only><label class="label">{{ __('باركودات الوحدة الأساسية') }} <span class="text-xs font-normal text-slate-400">({{ __('كل سطر باركود') }})</span></label><div class="relative"><textarea name="barcodes" rows="2" class="input" dir="ltr" data-cam-scan="lines"></textarea></div></div>
         {{-- المنتج الرقمي (TAS-2775): شكله وإعداداته، والرموز والملف من صفحة «المنتجات الرقمية» بعد الحفظ --}}
         <fieldset class="hidden rounded-xl border border-slate-200 p-3 sm:col-span-2 dark:border-slate-700 [form:has([name=type][value=digital]:checked)_&]:block" data-digital>
@@ -277,7 +277,7 @@
                 </div>
                 <div class="sm:col-span-2"><label class="label">{{ __('تعليمات الاستخدام للعميل') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><textarea name="digital_instructions" rows="2" maxlength="1000" class="input" placeholder="{{ __('مثل: ادخل إلى المتجر ← استرداد الرمز') }}"></textarea></div>
             </div>
-            <p class="mt-2 text-xs text-slate-500">{{ __('بعد الحفظ: استورد الرموز أو ارفع الملف من «المخزون ← المنتجات الرقمية». يُسلَّم المنتج في نقطة البيع بفاتورة قسيمة، وفي المتجر بعد تأكيد الدفع.') }}</p>
+            <p class="mt-2 text-xs text-slate-500">{{ \App\Platform\PosControls::words(__('بعد الحفظ: استورد الرموز أو ارفع الملف من «المخزون ← المنتجات الرقمية». يُسلَّم المنتج في نقطة البيع بفاتورة قسيمة، وفي المتجر بعد تأكيد الدفع.'), __('بعد الحفظ: استورد الرموز أو ارفع الملف من «المخزون ← المنتجات الرقمية». يُسلَّم المنتج في المتجر بعد تأكيد الدفع.')) }}</p>
         </fieldset>
         {{-- مكونات الطقم في النافذة نفسها: تظهر عند اختيار «طقم» --}}
         <fieldset class="hidden rounded-xl border border-slate-200 p-3 sm:col-span-2 dark:border-slate-700 [form:has([name=type][value=bundle]:checked)_&]:block [form:has([name=type][value=made]:checked)_&]:block" data-bundle>
@@ -293,16 +293,16 @@
         </fieldset>
         <div class="fd-sec">{{ __('السعر والضريبة') }}</div>
         <div><label class="label">{{ __('سعر البيع') }}{{ auth()->user()->establishment->prices_include_vat ? ' ('.__('شامل الضريبة').')' : '' }}</label><input name="price" type="number" step="0.01" min="0" class="input" required dir="ltr"></div>
-        <div><label class="label">{{ __('أقل سعر بيع') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input name="min_price" type="number" step="0.01" min="0" class="input" dir="ltr"><p class="mt-1 text-xs text-slate-500">{{ __('لا يقبل البيع بسعر أقل منه عند تعديل السعر أو الخصم في نقطة البيع') }}</p></div>
-        <label class="fd-check sm:col-span-2"><input type="hidden" name="no_discount" value="0"><input type="checkbox" name="no_discount" value="1"><span><span class="block font-medium">{{ __('سعر نهائي لا يقبل الخصم') }}</span><span class="text-xs text-slate-500">{{ __('لا يظهر زر الخصم لهذا الصنف في نقطة البيع، ولا يدخل في خصم الفاتورة') }}</span></span></label>
-        <div><label class="label">{{ __('سعر الجملة') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input name="wholesale_price" type="number" step="0.01" min="0" class="input" dir="ltr"><p class="mt-1 text-xs text-slate-500">{{ __('يُطبَّق عند اختيار قائمة «سعر الجملة» في نقطة البيع، أو للعملاء المرتبطين بها') }}</p></div>
+        <div><label class="label">{{ __('أقل سعر بيع') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input name="min_price" type="number" step="0.01" min="0" class="input" dir="ltr"><p class="mt-1 text-xs text-slate-500">{{ \App\Platform\PosControls::words(__('لا يقبل البيع بسعر أقل منه عند تعديل السعر أو الخصم في نقطة البيع'), __('لا يقبل البيع بسعر أقل منه عند تعديل السعر أو الخصم')) }}</p></div>
+        <label class="fd-check sm:col-span-2"><input type="hidden" name="no_discount" value="0"><input type="checkbox" name="no_discount" value="1"><span><span class="block font-medium">{{ __('سعر نهائي لا يقبل الخصم') }}</span><span class="text-xs text-slate-500">{{ \App\Platform\PosControls::words(__('لا يظهر زر الخصم لهذا الصنف في نقطة البيع، ولا يدخل في خصم الفاتورة'), __('لا يُطبَّق عليه خصم، ولا يدخل في خصم الفاتورة')) }}</span></span></label>
+        <div><label class="label">{{ __('سعر الجملة') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input name="wholesale_price" type="number" step="0.01" min="0" class="input" dir="ltr"><p class="mt-1 text-xs text-slate-500">{{ \App\Platform\PosControls::words(__('يُطبَّق عند اختيار قائمة «سعر الجملة» في نقطة البيع، أو للعملاء المرتبطين بها'), __('يُطبَّق على العملاء المرتبطين بقائمة «سعر الجملة»')) }}</p></div>
         <div><label class="label">{{ __('سعر الأونلاين') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input name="online_price" type="number" step="0.01" min="0" class="input" dir="ltr"><p class="mt-1 text-xs text-slate-500">{{ __('سعره في المتجر الإلكتروني — فارغ = نفس سعر المحل') }}</p></div>
         <div><label class="label">{{ __('السعر قبل الخصم') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input name="compare_price" type="number" step="0.01" min="0" class="input" dir="ltr"><p class="mt-1 text-xs text-slate-500">{{ __('يظهر مشطوبًا بجانب السعر في المتجر الإلكتروني إذا كان أكبر منه') }}</p></div>
         <div><label class="label">{{ __('التكلفة') }}</label><input name="cost" type="number" step="0.0001" min="0" class="input" dir="ltr"></div>
         <div><label class="label">{{ __('نوع الضريبة') }}</label><select name="tax_rate_id" class="input"><option value="">{{ __('الافتراضي للمنشأة') }}</option>@foreach ($taxRates as $t)<option value="{{ $t->id }}">{{ $t->label() }}@if ($t->category !== 'S') — {{ __(\App\Models\TaxRate::CATEGORIES[$t->category]) }}@endif</option>@endforeach</select></div>
         <div class="fd-sec">{{ __('البيع والمخزون') }}</div>
-        <label class="fd-check"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked><span><span class="block font-medium">{{ __('مفعّل للبيع') }}</span><span class="text-xs text-slate-500">{{ __('يظهر في نقطة البيع والمتجر') }}</span></span></label>
-        <label class="fd-check"><input type="hidden" name="is_sellable" value="0"><input type="checkbox" name="is_sellable" value="1" checked><span><span class="block font-medium">{{ __('يُباع') }}</span><span class="text-xs text-slate-500">{{ __('يظهر في نقطة البيع وعروض الأسعار') }}</span></span></label>
+        <label class="fd-check"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked><span><span class="block font-medium">{{ __('مفعّل للبيع') }}</span><span class="text-xs text-slate-500">{{ \App\Platform\PosControls::words(__('يظهر في نقطة البيع والمتجر'), __('يظهر في قنوات البيع')) }}</span></span></label>
+        <label class="fd-check"><input type="hidden" name="is_sellable" value="0"><input type="checkbox" name="is_sellable" value="1" checked><span><span class="block font-medium">{{ __('يُباع') }}</span><span class="text-xs text-slate-500">{{ \App\Platform\PosControls::words(__('يظهر في نقطة البيع وعروض الأسعار'), __('يظهر في قنوات البيع وعروض الأسعار')) }}</span></span></label>
         {{-- قنوات العرض (TAS-3771): إلغاء «المتجر الإلكتروني» يبقي الصنف في نقطة البيع ويخفيه من المتجر --}}
         <fieldset class="min-w-0 sm:col-span-2" data-product-channels>
             <legend class="label">{{ __('يظهر في') }}</legend>
@@ -312,7 +312,7 @@
                     <label class="flex cursor-pointer items-center gap-2 rounded-full border border-slate-300 px-3 py-1.5 text-sm has-[:checked]:border-slate-900 has-[:checked]:bg-slate-900 has-[:checked]:text-white dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:bg-white dark:has-[:checked]:text-slate-900" title="{{ __($cHint) }}"><input type="checkbox" name="channels[]" value="{{ $key }}" class="sr-only" checked>{{ __($cLabel) }}</label>
                 @endforeach
             </div>
-            <p class="mt-1 text-xs text-slate-500">{{ __('ألغِ قناة ليختفي منها الصنف ويبقى في غيرها، مثل إخفائه من المتجر الإلكتروني مع بقائه في نقطة البيع.') }}</p>
+            <p class="mt-1 text-xs text-slate-500">{{ \App\Platform\PosControls::words(__('ألغِ قناة ليختفي منها الصنف ويبقى في غيرها، مثل إخفائه من المتجر الإلكتروني مع بقائه في نقطة البيع.'), __('ألغِ قناة ليختفي منها الصنف ويبقى في غيرها.')) }}</p>
         </fieldset>
         <label class="fd-check [form:has([name=type][value=made]:checked)_&]:hidden"><input type="hidden" name="is_purchasable" value="0"><input type="checkbox" name="is_purchasable" value="1" checked><span><span class="block font-medium">{{ __('يُشترى') }}</span><span class="text-xs text-slate-500">{{ __('يظهر في فواتير الشراء وأوامره') }}</span></span></label>
         {{-- ما تحضّره المنشأة لا مورّد له (TAS-3602): الحقل مخفي ويُفرَّغ عند اختيار النوع --}}
@@ -330,6 +330,7 @@
             @endif
         </fieldset>
         {{-- طرق الاستلام في نقطة البيع (TAS-2903): للأصناف الكبيرة أو المبردة أو التي لا تُعرض في المعرض --}}
+        @if ($sellsPos)
         <fieldset class="hidden min-w-0 sm:col-span-2 [form:has([name=type][value=stock]:checked,[name=type][value=bundle]:checked)_&]:block">
             <legend class="label">{{ __('طرق الاستلام') }}</legend>
             <input type="hidden" name="fulfilment_form" value="1">
@@ -340,6 +341,7 @@
             </div>
             <p class="mt-1 text-xs text-slate-500">{{ __('ما تختاره هنا يظهر للكاشير في سطر الصنف بنقطة البيع.') }}</p>
         </fieldset>
+        @endif
         {{-- وزن الشحن (TAS-3774): يُحسب منه وزن الشحنة، وبدونه تقدير ثابت لكل قطعة --}}
         <div class="hidden [form:has([name=type][value=stock]:checked,[name=type][value=bundle]:checked)_&]:block"><label class="label">{{ __('الوزن (كجم)') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input name="weight" type="number" step="0.001" min="0.001" max="1000" class="input" dir="ltr" placeholder="{{ __('مثال: 0.75') }}"><p class="mt-1 text-xs text-slate-500">{{ __('يُحسب منه وزن الشحنة وسعرها: الكمية × الوزن') }}</p></div>
         {{-- الشحن الدولي (TAS-3759): رمز التنسيق الجمركي وبلد المنشأ، وللمخزني والأطقم فقط كالوزن --}}
@@ -528,7 +530,7 @@
                     @else
                         <p class="text-xs text-slate-500">{{ __('لا معدات أخرى بعد.') }}</p>
                     @endif
-                    <p class="mt-1 text-xs text-slate-500">{{ __('مثل سلك التوصيل مع الدرل: الملحق معدة تُؤجَّر وحدها أيضًا، ويُقترح على العميل والكاشير عند اختيار هذه المعدة.') }}</p>
+                    <p class="mt-1 text-xs text-slate-500">{{ \App\Platform\PosControls::words(__('مثل سلك التوصيل مع الدرل: الملحق معدة تُؤجَّر وحدها أيضًا، ويُقترح على العميل والكاشير عند اختيار هذه المعدة.'), __('مثل سلك التوصيل مع الدرل: الملحق معدة تُؤجَّر وحدها أيضًا، ويُقترح على العميل عند اختيار هذه المعدة.')) }}</p>
                 </fieldset>
                 <div class="sm:col-span-2"><label class="label" for="pr-notes">{{ __('ملاحظات داخلية') }}</label><textarea id="pr-notes" name="rental_notes" rows="2" class="input" maxlength="2000"></textarea></div>
                 <p class="sm:col-span-2 text-xs text-slate-500"><a href="{{ route('rentals.items') }}" class="underline">{{ __('المعدات وإعدادات الإيجار') }}</a></p>
@@ -554,7 +556,7 @@
                 <div class="grid grid-cols-12 gap-2 px-1 text-xs text-slate-500"><span class="col-span-2">{{ __('الوحدة') }}</span><span class="col-span-2">{!! __('كم :unit فيها', ['unit' => '<b data-base-name></b>']) !!}</span><span class="col-span-2">{{ __('سعر البيع') }}</span><span class="col-span-2">{{ __('تكلفة الشراء') }}</span><span class="col-span-3">{{ __('الباركود') }}</span><span title="{{ __('الوحدة الافتراضية في فاتورة الشراء') }}">{{ __('شراء') }}</span></div>
                 <div id="unitRows" class="mt-1 space-y-2"></div>
                 <button type="button" class="btn btn-ghost mt-2" onclick="addUnitRow()">+ {{ __('وحدة') }}</button>
-                <p class="mt-1 text-xs text-slate-500">{{ __('السعر الفارغ = المعامل × سعر الوحدة الأساسية. مسح باركود الوحدة في نقطة البيع يضيفها مباشرة.') }}</p>
+                <p class="mt-1 text-xs text-slate-500">{{ \App\Platform\PosControls::words(__('السعر الفارغ = المعامل × سعر الوحدة الأساسية. مسح باركود الوحدة في نقطة البيع يضيفها مباشرة.'), __('السعر الفارغ = المعامل × سعر الوحدة الأساسية.')) }}</p>
             </div>
         </fieldset>
         <fieldset class="sm:col-span-2 min-w-0 space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
@@ -882,7 +884,7 @@
                         <span class="min-w-0 truncate text-xs text-slate-500" data-cat-file></span>
                         <input id="c-image" name="image" type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" data-crop="480x480" data-crop-shape="circle" data-crop-clear data-crop-title="{{ __('صورة التصنيف') }}">
                     </div>
-                    <p class="text-xs text-slate-500">{{ __('تُصغَّر وتُحفظ بصيغة WebP. تظهر في نقطة البيع والمتجر الإلكتروني وقائمة الطعام.') }}</p>
+                    <p class="text-xs text-slate-500">{{ \App\Platform\PosControls::words(__('تُصغَّر وتُحفظ بصيغة WebP. تظهر في نقطة البيع والمتجر الإلكتروني وقائمة الطعام.'), __('تُصغَّر وتُحفظ بصيغة WebP. تظهر في المتجر الإلكتروني وقائمة الطعام.')) }}</p>
                     <label class="hidden items-center gap-2 text-sm" data-cat-remove><input type="checkbox" name="remove_image" value="1"> {{ __('حذف الصورة الحالية') }}</label>
                 </div>
                 <p class="hidden text-xs text-slate-500" data-visual="icon">{{ __('اختر أيقونة من المكتبة. تظهر بلون النص في الوضعين الفاتح والداكن، وتحل محل الصورة إن وُجدت.') }}</p>

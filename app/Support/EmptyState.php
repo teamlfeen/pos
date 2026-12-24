@@ -83,8 +83,17 @@ class EmptyState
         'admin' => ['inbox', 'ستظهر السجلات هنا فور إضافتها.'],
     ];
 
-    /** [الأيقونة، الإرشاد] لاسم مسار، وأطول بادئة مطابقة تفوز (online-orders قبل online) */
-    public static function kind(?string $route): array
+    /** إرشاد بديل لمنشأة لا تبيع من نقطة البيع (TAS-3922): لا ذكر للنقطة ولا للصندوق */
+    public const NO_POS = [
+        'invoices' => 'تظهر هنا فواتير البيع والمرتجعات فور إصدارها لطلبات العملاء.',
+        'promotions' => 'أنشئ عرضًا يطبَّق تلقائيًا على طلبات العملاء.',
+        'gift-cards' => 'أصدر بطاقة هدية من هنا.',
+        'customers' => 'أضف عملاءك أو استوردهم، أو يُسجَّلون تلقائيًا مع طلباتهم.',
+        'cash' => 'تظهر هنا حركات النقد في حساباتك.',
+    ];
+
+    /** [الأيقونة، الإرشاد] لاسم مسار، وأطول بادئة مطابقة تفوز (online-orders قبل online)، وبلا نقطة بيع يُستبدل ما يذكرها */
+    public static function kind(?string $route, bool $pos = true): array
     {
         $route = (string) $route;
         $best = null;
@@ -95,7 +104,11 @@ class EmptyState
             }
         }
 
-        return $best ? self::KINDS[$best] : ['inbox', 'ستظهر السجلات هنا فور إضافتها.'];
+        if (! $best) {
+            return ['inbox', 'ستظهر السجلات هنا فور إضافتها.'];
+        }
+
+        return ! $pos && isset(self::NO_POS[$best]) ? [self::KINDS[$best][0], self::NO_POS[$best]] : self::KINDS[$best];
     }
 
     /** الفراغ نتيجة بحث أو فلاتر: أي معامل في الرابط غير الترقيم والترتيب وتحديد الصفحة */

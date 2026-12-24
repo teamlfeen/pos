@@ -4,7 +4,7 @@
     $f = fn ($v) => number_format((float) $v, 2);
     $tz = config('app.display_timezone');
 @endphp
-<x-layouts.app :title="__('طلبات المتجر الإلكتروني')" :subtitle="__('طلبات العملاء من رابط المتجر: اقبلها لحجز الكمية، جهّزها، وسلّمها من نقطة البيع لتصبح فاتورة.')">
+<x-layouts.app :title="__('طلبات المتجر الإلكتروني')" :subtitle="\App\Platform\PosControls::sellsPos(auth()->user()->establishment) ? __('طلبات العملاء من رابط المتجر: اقبلها لحجز الكمية، جهّزها، وسلّمها من نقطة البيع لتصبح فاتورة.') : __('طلبات العملاء من رابط المتجر: اقبلها لحجز الكمية، وجهّزها، وسلّمها لتصدر فاتورتها.')">
     <x-slot:actions>
         <a href="{{ route('online-orders.drivers') }}" class="btn btn-ghost">{{ __('عهدة المندوبين') }}</a>
         @can('reports')<a href="{{ route('reports.show', 'online-orders') }}" class="btn btn-ghost">{{ __('التقرير') }}</a>@endcan

@@ -8,7 +8,7 @@
 <x-layouts.app :title="__('العروض الترويجية')">
     <x-slot:actions><button type="button" class="btn btn-primary" onclick="openForm('dlg-promo', {is_active: 1, scope: 'products', type: 'percent', get_percent: 100})">+ {{ __('عرض جديد') }}</button></x-slot:actions>
     <div class="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <x-stat :label="__('سارية الآن')" :value="$counts['active'] ?? 0" tone="good" :hint="__('تلقائية أو بكود في نقطة البيع والمتجر')" />
+        <x-stat :label="__('سارية الآن')" :value="$counts['active'] ?? 0" tone="good" :hint="\App\Platform\PosControls::words(__('تلقائية أو بكود في نقطة البيع والمتجر'), __('تلقائية أو بكود خصم'))" />
         <x-stat :label="__('مجدولة')" :value="$counts['scheduled'] ?? 0" :hint="__('تبدأ لاحقًا')" />
         <x-stat :label="__('خصومات العروض')" :value="$usage->sum('discount')" money :hint="__(':count فاتورة', ['count' => $usage->sum('invoices')])" />
         <x-stat :label="__('مبيعات بعروض')" :value="$usage->sum('sales')" money :hint="__('صافي السطور بعد الخصم')" />
@@ -72,8 +72,8 @@
 
     <x-form-dialog id="dlg-promo" :label="__('عرض')" :action="route('promotions.store')" wide :tabs="true">
         <div class="fd-sec">{{ __('العرض') }}</div>
-        <div class="sm:col-span-2"><label class="label">{{ __('اسم العرض (يظهر للكاشير وفي الفاتورة)') }}</label><input name="name" class="input" required maxlength="120" placeholder="{{ __('مثال: خصم الشتاء على الإلكترونيات') }}"></div>
-        <div><label class="label">{{ __('طريقة التطبيق') }}</label><select name="apply" class="input" data-on-open onchange="promoApply(this.value)"><option value="auto">{{ __('تلقائي على كل بيع') }}</option><option value="code">{{ __('بكود خصم يُدخله الكاشير أو العميل') }}</option></select></div>
+        <div class="sm:col-span-2"><label class="label">{{ \App\Platform\PosControls::words(__('اسم العرض (يظهر للكاشير وفي الفاتورة)'), __('اسم العرض (يظهر للعميل وفي الفاتورة)')) }}</label><input name="name" class="input" required maxlength="120" placeholder="{{ __('مثال: خصم الشتاء على الإلكترونيات') }}"></div>
+        <div><label class="label">{{ __('طريقة التطبيق') }}</label><select name="apply" class="input" data-on-open onchange="promoApply(this.value)"><option value="auto">{{ __('تلقائي على كل بيع') }}</option><option value="code">{{ \App\Platform\PosControls::words(__('بكود خصم يُدخله الكاشير أو العميل'), __('بكود خصم يُدخله العميل')) }}</option></select></div>
         <div data-a="code" class="hidden"><label class="label">{{ __('كود الخصم') }}</label><div class="flex gap-2"><input name="code" class="input font-mono uppercase tracking-wider" dir="ltr" maxlength="40" pattern="[A-Za-z0-9_\-]+" placeholder="WINTER25" title="{{ __('حروف إنجليزية وأرقام و - و _ فقط') }}"><button type="button" class="btn btn-ghost shrink-0" onclick="promoCodeGen()">{{ __('توليد') }}</button></div></div>
         <div><label class="label">{{ __('حد الاستخدام (اختياري)') }}</label><input name="max_uses" type="number" min="1" step="1" class="input" dir="ltr" placeholder="{{ __('بلا حد') }}"><p class="mt-1 text-xs text-slate-500">{{ __('عدد الفواتير والطلبات التي يُطبَّق عليها العرض، ثم يتوقف.') }}</p></div>
         <div><label class="label">{{ __('نوع العرض') }}</label><select required name="type" class="input" data-on-open onchange="promoType(this.value)">@foreach (Promotion::TYPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
@@ -103,7 +103,7 @@
         <div><label class="label">{{ __('إلى الساعة') }}</label><input name="time_to" type="time" class="input" dir="ltr"></div>
         <div class="sm:col-span-2"><label class="label">{{ __('الفروع') }}</label><div class="flex flex-wrap gap-2">@foreach ($branches as $b)<label class="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1 text-sm dark:border-slate-700"><input type="checkbox" name="branch_ids[]" value="{{ $b->id }}" checked> {{ $b->name }}</label>@endforeach</div></div>
         <label class="sm:col-span-2 flex items-center gap-2 text-sm"><input type="checkbox" name="is_active" value="1" checked> {{ __('مفعّل') }}</label>
-        <p class="sm:col-span-2 text-xs text-slate-500">{{ __('العرض التلقائي يُطبَّق على كل سطر في نقطة البيع والمتجر الإلكتروني وطلبات الفواتير، وعرض الكود لا يُطبَّق إلا بعد إدخال كوده. إذا انطبق أكثر من عرض يُختار الأفضل للعميل بلا تراكم. السعر المعدّل يدويًا لا يأخذ عرضًا.') }} {{ __('وخصم الفاتورة بكود يتوزع على الأصناف المشمولة التي ليس عليها عرض آخر، ولا يشمل الصنف بسعر نهائي.') }}</p>
+        <p class="sm:col-span-2 text-xs text-slate-500">{{ \App\Platform\PosControls::words(__('العرض التلقائي يُطبَّق على كل سطر في نقطة البيع والمتجر الإلكتروني وطلبات الفواتير، وعرض الكود لا يُطبَّق إلا بعد إدخال كوده. إذا انطبق أكثر من عرض يُختار الأفضل للعميل بلا تراكم. السعر المعدّل يدويًا لا يأخذ عرضًا.'), __('العرض التلقائي يُطبَّق على كل سطر في المتجر الإلكتروني وطلبات الفواتير، وعرض الكود لا يُطبَّق إلا بعد إدخال كوده. إذا انطبق أكثر من عرض يُختار الأفضل للعميل بلا تراكم. السعر المعدّل يدويًا لا يأخذ عرضًا.')) }} {{ __('وخصم الفاتورة بكود يتوزع على الأصناف المشمولة التي ليس عليها عرض آخر، ولا يشمل الصنف بسعر نهائي.') }}</p>
     </x-form-dialog>
     <script>
         function promoType(t) {

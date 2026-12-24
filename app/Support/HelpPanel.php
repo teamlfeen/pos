@@ -48,7 +48,7 @@ class HelpPanel
         $menu = collect(Navigation::groups($u, false))->when($u->can('settings-area'), fn ($c) => $c->merge(Navigation::groups($u, true)))
             ->flatten(1)->pluck(0)->filter()->flip();
         $hidden = collect(Navigation::allRoutes($u))->diffKeys($menu);
-        $topics = collect(Explain::TOPICS)->reject(fn ($t) => $hidden->has($t[1]))->map(function ($t, $key) use ($u, $menu) {
+        $topics = collect(Explain::topics($u->establishment))->reject(fn ($t) => $hidden->has($t[1]))->map(function ($t, $key) use ($u, $menu) {
             [$title, $route, $text] = $t;
             $url = $menu->has($route) || (Route::has($route) && $u->canRoute($route) && Addons::routeOn($u->establishment, $route)) ? route($route) : null;
 

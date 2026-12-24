@@ -9,13 +9,17 @@
     $days = fn (?int $n, string $none) => $n === null ? __($none) : SalesPolicy::days($n);
     $row = fn (string $label, string $value) => '<div class="flex justify-between gap-3"><dt class="text-slate-500">'.e($label).'</dt><dd class="text-end font-medium">'.e($value).'</dd></div>';
     $edit = fn (string $dlg, array $values, string $url) => $isOwner ? '<button type="button" class="btn btn-ghost shrink-0 whitespace-nowrap !px-3 !py-1 text-sm" onclick=\'openForm('.e(json_encode($dlg)).', '.e(json_encode($values)).', '.e(json_encode($url)).')\'>'.e(__('تعديل')).'</button>' : '';
+    // بلا نقطة بيع (TAS-3922): لا قسم «الدفع في نقطة البيع» ولا الطلب المسبق ولا أزرار الخصم و«تجاهل الكسور»، والكاشير «الموظف»
+    $sellsPos = \App\Platform\PosControls::sellsPos(auth()->user()->establishment);
+    $bnplRefund = fn (string $k) => ! $sellsPos && $k === 'any' ? __('أي طريقة رد يختارها الموظف') : __(SalesPolicy::BNPL_REFUNDS[$k]);
+    $belowCostHint = fn (string $k, string $hint) => $sellsPos ? __($hint) : __(['allow' => 'يبيع الموظف بأي سعر دون تنبيه.', 'warn' => 'تظهر للموظف الخسارة قبل إصدار الفاتورة، ويتابع بعد تأكيدها.', 'block' => 'لا يبيع الموظف بخسارة، والمالك والمدير بلا حد خصم يتجاوزانه.'][$k] ?? $hint);
     $sections = array_filter([
         'rules' => __('قواعد البيع'), 'scale' => $scaleOn ? __('الميزان') : null, 'discount' => __('الخصم'), 'returns' => __('المرتجع والاستبدال'),
-        'rounding' => __('التقريب'), 'pos' => __('الدفع في نقطة البيع'), 'warranty' => __('الضمان'), 'preorder' => __('الطلب المسبق'), 'numbering' => __('ترقيم المستندات'), 'day' => __('اليوم التجاري'), 'terms' => __('شروط الفاتورة'), 'store' => __('سياسات المتجر'),
+        'rounding' => __('التقريب'), 'pos' => $sellsPos ? __('الدفع في نقطة البيع') : null, 'warranty' => __('الضمان'), 'preorder' => $sellsPos ? __('الطلب المسبق') : null, 'numbering' => __('ترقيم المستندات'), 'day' => __('اليوم التجاري'), 'terms' => __('شروط الفاتورة'), 'store' => __('سياسات المتجر'),
     ]);
 @endphp
 <x-layouts.app :title="__('البيع والسياسات')">
-    <x-slot:subtitle>{{ __('القواعد التي تطبقها نقطة البيع والخادم على كل فاتورة ومرتجع، والسياسات التي يراها العميل في الفاتورة والمتجر الإلكتروني.') }}</x-slot:subtitle>
+    <x-slot:subtitle>{{ $sellsPos ? __('القواعد التي تطبقها نقطة البيع والخادم على كل فاتورة ومرتجع، والسياسات التي يراها العميل في الفاتورة والمتجر الإلكتروني.') : __('القواعد التي يطبقها النظام على كل فاتورة ومرتجع، والسياسات التي يراها العميل في الفاتورة والمتجر الإلكتروني.') }}</x-slot:subtitle>
 
     <div class="grid gap-6 lg:grid-cols-[13rem_1fr]">
         {{-- فهرس الأقسام --}}
@@ -44,7 +48,7 @@
                         {!! $row(__('خانات رقم الصنف'), (string) $scale['plu_digits']) !!}
                         {!! $row(__('الملصق يحمل'), __(\App\Support\ScaleBarcode::MODES[$scale['mode']] ?? $scale['mode'])) !!}
                     </dl>
-                    <p class="mt-3 text-xs text-slate-500">{{ __('اربط الصنف الموزون برقمه في الميزان من نافذة الصنف («منتج موزون»)، فيُقرأ وزنه أو سعره من ملصق الميزان في نقطة البيع.') }}</p>
+                    <p class="mt-3 text-xs text-slate-500">{{ \App\Platform\PosControls::words(__('اربط الصنف الموزون برقمه في الميزان من نافذة الصنف («منتج موزون»)، فيُقرأ وزنه أو سعره من ملصق الميزان في نقطة البيع.'), __('اربط الصنف الموزون برقمه في الميزان من نافذة الصنف («منتج موزون»)، فيُقرأ وزنه أو سعره من ملصق الميزان عند البيع.')) }}</p>
                 </section>
             @endif
 
@@ -56,12 +60,14 @@
                 </dl>
                 <x-platform-lock :lock="$locks['discount_cap'] ?? null" control="discount_cap" class="mt-2" />
                 {{-- أزرار الخصم في نقطة البيع (TAS-3702) --}}
+                @if ($sellsPos)
                 <dl class="mt-3 space-y-2 text-sm" data-pos-discounts>
                     {!! $row(__('خصم السطر في نقطة البيع'), $policy['discounts']['line'] ? __('ظاهر') : __('مخفي')) !!}
                     {!! $row(__('خصم الفاتورة في نقطة البيع'), $policy['discounts']['invoice'] ? __('ظاهر') : __('مخفي')) !!}
                     {!! $row(__('كود الخصم في نقطة البيع'), $policy['discounts']['codes'] ? __('ظاهر') : __('مخفي')) !!}
                 </dl>
                 <p class="mt-2 text-xs text-slate-500">{{ __('يُطبَّق في الويب وتطبيق الموظف، ويرفض الخادم المخفي. أكواد الخصم تُنشأ من') }} <a href="{{ route('promotions.index') }}" class="font-semibold underline underline-offset-4">{{ __('العروض') }}</a>.</p>
+                @endif
                 <div class="mt-4 overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
                     <table class="w-full text-sm">
                         <thead><tr class="bg-slate-50 text-xs text-slate-500 dark:bg-slate-900"><th class="px-3 py-2 text-start font-medium">{{ __('الدور') }}</th><th class="px-3 py-2 text-start font-medium">{{ __('حد الدور') }}</th><th class="px-3 py-2 text-start font-medium">{{ __('الحد الفعلي') }}</th></tr></thead>
@@ -73,7 +79,7 @@
                                     $eff = ! $canDiscount ? 0.0 : ($policy['discount_cap'] === null ? $own : ($own === null ? $policy['discount_cap'] : min($own, $policy['discount_cap'])));
                                     $pct = fn (?float $v) => $v === null ? __('بلا حد') : rtrim(rtrim(number_format($v, 2), '0'), '.').'%';
                                 @endphp
-                                <tr data-role-limit="{{ $role->id }}"><td class="px-3 py-2 font-medium">{{ __($role->name) }}</td><td class="px-3 py-2 tabular-nums">{{ $canDiscount ? $pct($own) : __('لا يخصم') }}</td><td class="px-3 py-2 font-semibold tabular-nums">{{ $pct($eff) }}</td></tr>
+                                <tr data-role-limit="{{ $role->id }}"><td class="px-3 py-2 font-medium">{{ ! $sellsPos && $role->name === 'كاشير' ? __('موظف المبيعات') : __($role->name) }}</td><td class="px-3 py-2 tabular-nums">{{ $canDiscount ? $pct($own) : __('لا يخصم') }}</td><td class="px-3 py-2 font-semibold tabular-nums">{{ $pct($eff) }}</td></tr>
                             @endforeach
                         </tbody>
                     </table>
@@ -90,23 +96,26 @@
                         {!! $row(__('مدة الاسترجاع'), $days($ret['days'], 'بلا حد')) !!}
                         {!! $row(__('مدة الاستبدال'), $days($ret['exchange_days'] ?? $ret['days'], 'بلا حد')) !!}
                     @endif
-                    {!! $row(__('رد فواتير تابي وتمارا'), __(SalesPolicy::BNPL_REFUNDS[$ret['bnpl_refund']])) !!}
+                    {!! $row(__('رد فواتير تابي وتمارا'), $bnplRefund($ret['bnpl_refund'])) !!}
                     {!! $row(__('الطباعة على الفاتورة'), $ret['print'] ? __('تُطبع ضمن شروط الفاتورة') : __('لا تُطبع')) !!}
                 </dl>
                 <p class="mt-3 rounded-xl bg-slate-50 p-3 text-sm leading-6 dark:bg-slate-900" data-returns-text>{{ SalesPolicy::returnsText($est) }}</p>
-                <p class="mt-2 text-xs text-slate-500">{{ __('تُطبَّق المدة في نقطة البيع وصفحة الفاتورة: بعد انتهائها يحتاج المرتجع مستخدمًا له صلاحية الموافقة.') }}</p>
+                <p class="mt-2 text-xs text-slate-500">{{ \App\Platform\PosControls::words(__('تُطبَّق المدة في نقطة البيع وصفحة الفاتورة: بعد انتهائها يحتاج المرتجع مستخدمًا له صلاحية الموافقة.'), __('تُطبَّق المدة في صفحة الفاتورة: بعد انتهائها يحتاج المرتجع مستخدمًا له صلاحية الموافقة.')) }}</p>
             </section>
 
             {{-- التقريب --}}
             <section id="rounding" class="card scroll-mt-20" data-policy="rounding">
-                <div class="mb-3 flex items-center justify-between gap-2"><h2 class="text-lg font-bold">{{ __('التقريب') }}</h2>{!! $edit('dlg-rounding', $policy['rounding'], route('sales-policies.update', 'rounding')) !!}</div>
+                <div class="mb-3 flex items-center justify-between gap-2"><h2 class="text-lg font-bold">{{ __('التقريب') }}</h2>@if ($sellsPos){!! $edit('dlg-rounding', $policy['rounding'], route('sales-policies.update', 'rounding')) !!}@endif</div>
                 <dl class="space-y-2 text-sm">
+                    @if ($sellsPos)
                     {!! $row(__('زر «تجاهل الكسور» في نقطة البيع'), $policy['rounding']['fraction'] ? __('ظاهر').' · '.__(SalesPolicy::ROUNDING_STEPS[$policy['rounding']['step']]) : __('مخفي')) !!}
+                    @endif
                     {!! $row(__('تقريب الأسطر والضريبة'), __('إلى هللتين لكل سطر (ثابت)')) !!}
                 </dl>
-                <p class="mt-2 text-xs text-slate-500">{{ __('تجاهل الكسور يحذف الهللات من إجمالي الفاتورة بخصم مسجَّل عليها، فتبقى الفاتورة والضريبة صحيحتين.') }}</p>
+                @if ($sellsPos)<p class="mt-2 text-xs text-slate-500">{{ __('تجاهل الكسور يحذف الهللات من إجمالي الفاتورة بخصم مسجَّل عليها، فتبقى الفاتورة والضريبة صحيحتين.') }}</p>@endif
             </section>
 
+            @if ($sellsPos)
             {{-- الدفع في نقطة البيع (TAS-2900، TAS-2889): الطرق التي تظهر للكاشير، وتنبيه الدفع بلا عميل --}}
             @php $pos = $policy['pos']; @endphp
             <section id="pos" class="card scroll-mt-20" data-policy="pos">
@@ -124,6 +133,7 @@
                 <p class="mt-2 text-xs text-slate-500">{{ __('الطريقة المخفية لا تظهر في نافذة الدفع، ويرفضها الخادم كذلك. ويبقى العميل إجباريًا حين يلزم: على الحساب، ورصيد العميل، ونقاط الولاء.') }}</p>
                 <p class="mt-1 text-xs text-slate-500">{{ __('على الحساب دين على العميل بتاريخ استحقاق يُتابَع في «أعمار الديون». أما تابي وتمارا فتحوّلان المبلغ إليك، فالذمة عليهما لا على العميل.') }}</p>
             </section>
+            @endif
 
             {{-- ترقيم المستندات (TAS-3280): بادئة كل نوع وخاناته ورقمه التالي --}}
             @php $numForm = collect($numbering)->flatMap(fn ($n, $t) => ["numbering[$t][prefix]" => $n['prefix'], "numbering[$t][digits]" => $n['digits']])->all(); @endphp
@@ -147,6 +157,7 @@
             </section>
 
             {{-- الطلب المسبق من نقطة البيع (TAS-3661) --}}
+            @if ($sellsPos)
             <section id="preorder" class="card scroll-mt-20" data-policy="preorder">
                 <div class="mb-3 flex items-center justify-between gap-2"><h2 class="text-lg font-bold">{{ __('الطلب المسبق') }}</h2><div class="flex shrink-0 gap-2"><a href="{{ route('purchase-requests.index', ['tab' => 'customer']) }}" class="btn btn-ghost shrink-0 whitespace-nowrap !px-3 !py-1 text-sm">{{ __('طلبات العملاء') }}</a>{!! $edit('dlg-preorder', $policy['preorder'], route('sales-policies.update', 'preorder')) !!}</div></div>
                 <dl class="space-y-2 text-sm">
@@ -154,6 +165,7 @@
                 </dl>
                 <p class="mt-2 text-xs text-slate-500">{{ __('حين لا يتوفر الصنف يسجّل الكاشير طلبًا مسبقًا للعميل أو لتغذية المستودع، ويعطي العميل إيصالًا برقم الطلب. والعربون يقبضه من يملك صلاحية القبض من صفحة الطلب، ويُخصم عند الاستلام في نقطة البيع.') }}</p>
             </section>
+            @endif
 
             {{-- الضمان --}}
             <section id="warranty" class="card scroll-mt-20" data-policy="warranty">
@@ -203,11 +215,11 @@
             <p class="-mt-1 mb-1 text-xs text-slate-500">{{ __('يُقارن سعر الصنف بعد الخصم وبدون الضريبة بتكلفته. البيع بسعر التكلفة نفسه ليس خسارة ولا يُنبَّه عليه.') }}</p>
             <div class="grid gap-2 sm:grid-cols-3">
                 @foreach (\App\Services\BelowCost::MODES as $k => [$label, $hint])
-                    <label class="fd-check"><input type="radio" name="below_cost" value="{{ $k }}"><span><span class="block font-medium">{{ __($label) }}</span><span class="text-xs text-slate-500">{{ __($hint) }}</span></span></label>
+                    <label class="fd-check"><input type="radio" name="below_cost" value="{{ $k }}"><span><span class="block font-medium">{{ __($label) }}</span><span class="text-xs text-slate-500">{{ $belowCostHint($k, $hint) }}</span></span></label>
                 @endforeach
             </div>
         </fieldset>
-        <label class="fd-check sm:col-span-2"><input type="hidden" name="cross_branch_payments" value="0"><input type="checkbox" name="cross_branch_payments" value="1"><span><span class="block font-medium">{{ __('السماح بتسديد ديون الفروع من الفروع') }}</span><span class="text-xs text-slate-500">{{ __('سند القبض أو الصرف في فرع يسدد فواتير الطرف في الفروع الأخرى. بدونه يسدد فواتير فرع الصندوق فقط، والباقي دفعة على الحساب.') }}</span></span></label>
+        <label class="fd-check sm:col-span-2"><input type="hidden" name="cross_branch_payments" value="0"><input type="checkbox" name="cross_branch_payments" value="1"><span><span class="block font-medium">{{ __('السماح بتسديد ديون الفروع من الفروع') }}</span><span class="text-xs text-slate-500">{{ \App\Platform\PosControls::words(__('سند القبض أو الصرف في فرع يسدد فواتير الطرف في الفروع الأخرى. بدونه يسدد فواتير فرع الصندوق فقط، والباقي دفعة على الحساب.'), __('سند القبض أو الصرف في فرع يسدد فواتير الطرف في الفروع الأخرى. بدونه يسدد فواتير فرع السند فقط، والباقي دفعة على الحساب.')) }}</span></span></label>
     </x-form-dialog>
 
     @if ($scaleOn)
@@ -219,19 +231,22 @@
         </x-form-dialog>
     @endif
 
-    <x-form-dialog id="dlg-discount" :label="__('الخصم')" :action="route('sales-policies.update', 'discount')" :hint="__('سقف واحد لكل المستخدمين فوق حد أدوارهم. اتركه فارغًا ليبقى حد كل دور وحده. وتحته أزرار الخصم الظاهرة في نقطة البيع.')">
+    <x-form-dialog id="dlg-discount" :label="__('الخصم')" :action="route('sales-policies.update', 'discount')" :hint="\App\Platform\PosControls::words(__('سقف واحد لكل المستخدمين فوق حد أدوارهم. اتركه فارغًا ليبقى حد كل دور وحده. وتحته أزرار الخصم الظاهرة في نقطة البيع.'), __('سقف واحد لكل المستخدمين فوق حد أدوارهم. اتركه فارغًا ليبقى حد كل دور وحده.'))">
         <div class="sm:col-span-2"><label class="label">{{ __('الحد الأعلى للخصم اليدوي (%)') }}</label><input name="discount_cap" type="number" class="input" min="0" max="100" step="0.01" inputmode="decimal" placeholder="{{ __('بلا حد') }}" @disabled($locks['discount_cap'] ?? null)>
             <x-platform-lock :lock="$locks['discount_cap'] ?? null" control="discount_cap" class="mt-1" /></div>
+        {{-- أزرار نقطة البيع: بلا نقطة بيع لا تُرسل فيبقى المحفوظ --}}
+        @if ($sellsPos)
         <label class="fd-check sm:col-span-2"><input type="hidden" name="line" value="0"><input type="checkbox" name="line" value="1"><span><span class="block font-medium">{{ __('خصم السطر') }}</span><span class="text-xs text-slate-500">{{ __('زر «+ خصم» على كل صنف في السلة') }}</span></span></label>
         <label class="fd-check sm:col-span-2"><input type="hidden" name="invoice" value="0"><input type="checkbox" name="invoice" value="1"><span><span class="block font-medium">{{ __('خصم الفاتورة') }}</span><span class="text-xs text-slate-500">{{ __('نسبة أو مبلغ على الفاتورة كاملة يتوزع على أصنافها') }}</span></span></label>
         <label class="fd-check sm:col-span-2"><input type="hidden" name="codes" value="0"><input type="checkbox" name="codes" value="1"><span><span class="block font-medium">{{ __('كود الخصم') }}</span><span class="text-xs text-slate-500">{{ __('يُدخله الكاشير من السلة أو نافذة الدفع، ويتحقق منه الخادم') }}</span></span></label>
+        @endif
     </x-form-dialog>
 
     <x-form-dialog id="dlg-returns" :label="__('المرتجع والاستبدال')" :action="route('sales-policies.update', 'returns')" wide :hint="__('اترك المدة فارغة لتكون بلا حد. ومدة الاستبدال الفارغة تساوي مدة الاسترجاع.')">
         <label class="fd-check sm:col-span-2"><input type="hidden" name="enabled" value="0"><input type="checkbox" name="enabled" value="1"><span><span class="block font-medium">{{ __('قبول المرتجع') }}</span><span class="text-xs text-slate-500">{{ __('بدونه يحتاج كل مرتجع موافقة مدير') }}</span></span></label>
         <div><label class="label">{{ __('مدة الاسترجاع (أيام)') }}</label><input name="days" type="number" class="input" min="0" max="365" inputmode="numeric" placeholder="{{ __('بلا حد') }}"></div>
         <div><label class="label">{{ __('مدة الاستبدال (أيام)') }}</label><input name="exchange_days" type="number" class="input" min="0" max="365" inputmode="numeric" placeholder="{{ __('مثل مدة الاسترجاع') }}"></div>
-        <div class="sm:col-span-2"><label class="label" for="ret-bnpl">{{ __('رد فواتير تابي وتمارا') }}</label><select id="ret-bnpl" name="bnpl_refund" class="input">@foreach (SalesPolicy::BNPL_REFUNDS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select>
+        <div class="sm:col-span-2"><label class="label" for="ret-bnpl">{{ __('رد فواتير تابي وتمارا') }}</label><select id="ret-bnpl" name="bnpl_refund" class="input">@foreach (SalesPolicy::BNPL_REFUNDS as $k => $l)<option value="{{ $k }}">{{ $bnplRefund($k) }}</option>@endforeach</select>
             <p class="mt-1 text-xs text-slate-500">{{ __('العميل يقسّط المبلغ عند المزود، ورده عبر المزود يخفّض أقساطه. ورابط الدفع يُسترد آليًا، والدفعة المسجَّلة يدويًا تستردها من بوابة المزود.') }}</p></div>
         {{-- تفاصيل سياسة المتجر (TAS-3778): تدخل في نص السياسة على صفحة المتجر والفاتورة --}}
         <div><label class="label" for="ret-fee">{{ __('رسوم الاسترجاع') }}</label>
@@ -256,6 +271,7 @@
         @endforeach
     </x-form-dialog>
 
+    @if ($sellsPos)
     <x-form-dialog id="dlg-preorder" :label="__('الطلب المسبق')" :action="route('sales-policies.update', 'preorder')" :hint="__('من أين يُوفَّر الصنف الذي يطلبه الكاشير لعميل أو للمستودع.')">
         <fieldset class="grid gap-2 sm:col-span-2">
             <legend class="label">{{ __('مصدر الصنف') }}</legend>
@@ -264,6 +280,7 @@
             @endforeach
         </fieldset>
     </x-form-dialog>
+    @endif
     <x-form-dialog id="dlg-warranty" :label="__('الضمان')" :action="route('sales-policies.update', 'warranty')" :hint="__('حين يرجع العميل بجهاز تعطل وضمانه سارٍ، فيُصلَح أو يُستبدل.')">
         <fieldset class="grid gap-2 sm:col-span-2">
             <legend class="label">{{ __('مدة الضمان بعد المطالبة') }}</legend>
@@ -277,11 +294,14 @@
         <div class="sm:col-span-2"><label class="label" for="day-start">{{ __('بداية اليوم التجاري') }}</label><select id="day-start" name="start" class="input" dir="ltr" required>@foreach (\App\Support\BusinessDay::HOURS as $h)<option value="{{ $h }}">{{ $h ? sprintf('%02d:00', $h) : __('منتصف الليل (00:00)') }}</option>@endforeach</select><p class="mt-1 text-xs text-slate-500">{{ __('مثال: إن بدأ اليوم 04:00 فالفاتورة الصادرة 02:30 فجرًا تُحسب على مبيعات أمس.') }}</p></div>
     </x-form-dialog>
 
+    @if ($sellsPos)
     <x-form-dialog id="dlg-rounding" :label="__('التقريب')" :action="route('sales-policies.update', 'rounding')">
         <label class="fd-check sm:col-span-2"><input type="hidden" name="fraction" value="0"><input type="checkbox" name="fraction" value="1"><span><span class="block font-medium">{{ __('إظهار زر «تجاهل الكسور» في نقطة البيع') }}</span><span class="text-xs text-slate-500">{{ __('يحذف الهللات من الإجمالي بخصم مسجَّل') }}</span></span></label>
         <div class="sm:col-span-2"><label class="label" for="rnd-step">{{ __('التقريب') }}</label><select id="rnd-step" name="step" class="input">@foreach (SalesPolicy::ROUNDING_STEPS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select><p class="mt-1 text-xs text-slate-500">{{ __('مثال لإجمالي 47.80: إلى أقرب 1 يصير 47، وإلى أقرب 0.50 يصير 47.50، وإلى أقرب 0.25 يصير 47.75.') }}</p></div>
     </x-form-dialog>
+    @endif
 
+    @if ($sellsPos)
     <x-form-dialog id="dlg-pos" :label="__('الدفع في نقطة البيع')" :action="route('sales-policies.update', 'pos')">
         <label class="fd-check sm:col-span-2"><input type="hidden" name="credit" value="0"><input type="checkbox" name="credit" value="1" @disabled($locks['credit'] ?? null)><span><span class="block font-medium">{{ __('إظهار «على الحساب»') }}</span><span class="text-xs text-slate-500">{{ __('يُسجَّل المبلغ دينًا على العميل المختار') }}</span><x-platform-lock :lock="$locks['credit'] ?? null" control="credit" class="mt-1" /></span></label>
         <div class="sm:col-span-2"><label class="label" for="pos-credit-days">{{ __('مدة السداد الافتراضية للبيع على الحساب (أيام)') }}</label><input id="pos-credit-days" name="credit_days" type="number" class="input" min="0" max="365" inputmode="numeric" placeholder="{{ __('مثل 30') }}"><p class="mt-1 text-xs text-slate-500">{{ __('للعميل الذي ليس في ملفه مدة سداد. يظهر تاريخ الاستحقاق في نافذة الدفع ويعدّله الكاشير. فارغ = يوم الفاتورة.') }}</p></div>
@@ -291,6 +311,7 @@
         <div><label class="label">{{ __('تنبيه الدفع بلا عميل') }}</label><select name="customer_prompt" class="input" required>@foreach (SalesPolicy::CUSTOMER_PROMPTS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('من مبلغ') }}</label><input name="customer_prompt_min" type="number" class="input" min="0" step="0.01" inputmode="decimal" placeholder="{{ __('مثل 1000') }}"></div>
     </x-form-dialog>
+    @endif
 
     <x-form-dialog id="dlg-store-policies" :label="__('سياسات المتجر')" :action="route('sales-policies.update', 'store')" wide :hint="__('تظهر في صفحة «السياسات» بالمتجر الإلكتروني، ومعها سياسة المرتجع والاستبدال.')">
         <label class="fd-check sm:col-span-2"><input type="hidden" name="show" value="0"><input type="checkbox" name="show" value="1"><span><span class="block font-medium">{{ __('إظهار صفحة «السياسات» في المتجر') }}</span></span></label>

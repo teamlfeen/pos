@@ -243,7 +243,10 @@ class SetupAdvisor
         $plan = [];
         if ($matched) {
             $plan[] = ['title' => __('النشاط: :kind', ['kind' => __(Activity::kindLabel($kind))]),
-                'detail' => $mode === 'restaurant' ? __('شاشة بيع باللمس بالتصنيفات، وتذاكر المطبخ.') : __('نقطة بيع بالباركود والمخزون.')];
+                'detail' => match (true) { // بلا محل لا ذكر لشاشة البيع ونقطة البيع (TAS-3922)
+                    $mode === 'restaurant' => $cloud ? __('أصناف بالتصنيفات، وتذاكر المطبخ.') : __('شاشة بيع باللمس بالتصنيفات، وتذاكر المطبخ.'),
+                    default => $cloud ? __('أصناف بالباركود والمخزون.') : __('نقطة بيع بالباركود والمخزون.'),
+                }];
         }
         if ($cloud) {
             $why = $traits['home'] ?? $traits['no_shop'] ?? $traits['online'] ?? null;

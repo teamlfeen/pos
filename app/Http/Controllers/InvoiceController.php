@@ -10,6 +10,8 @@ use App\Models\InvoiceItem;
 use App\Models\PayRequest;
 use App\Models\ProductRecall;
 use App\Models\ProductRecallContact;
+use App\Platform\PosControls;
+use App\Services\BranchChannels;
 use App\Services\ReleaseSlips;
 use App\Services\ReturnService;
 use App\Support\Barcode;
@@ -18,8 +20,8 @@ use App\Support\InvoiceView;
 use App\Support\Spreadsheet;
 use App\Support\StoreDomain;
 use Carbon\Carbon;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
@@ -30,14 +32,18 @@ class InvoiceController extends Controller
     public function index(Request $request): View|\Symfony\Component\HttpFoundation\Response
     {
         $user = $request->user();
-        $filters = $request->only(['q', 'kind', 'branch_id', 'payment_status', 'zatca_status', 'receipt', 'from', 'to']);
-        $query = Invoice::with('branch', 'cashRegister', 'user')
+        $filters = $request->only(['q', 'kind', 'channel', 'branch_id', 'payment_status', 'zatca_status', 'receipt', 'from', 'to']);
+        // قنوات المنشأة (TAS-3922): عمود «المصدر» وفلتر «القناة» لمن يبيع بأكثر من قناة، والصندوق والكاشير لمن يبيع من نقطة البيع
+        $channels = BranchChannels::forEstablishment($user->establishment);
+        $pos = PosControls::sellsPos($user->establishment);
+        $query = Invoice::with(array_merge(['branch', 'cashRegister', 'user'], count($channels) > 1 ? ['restaurantOrder.menuRequest'] : []))
             ->where('establishment_id', $user->establishment_id)
             ->whereIn('branch_id', $user->branchIds())
             ->when($filters['q'] ?? null, fn ($q, $v) => $q->where(fn ($w) => $w->where('number', 'like', "%{$v}%")->orWhere('buyer_name', 'like', "%{$v}%")))
             ->when($filters['kind'] ?? null, fn ($q, $v) => match ($v) {
                 'prepayment' => $q->whereIn('kind', Invoice::PREPAYMENT_KINDS), 'offline' => $q->whereNotNull('offline_at'), default => $q->where('kind', $v)
             })
+            ->when(isset(Invoice::CHANNELS[$filters['channel'] ?? '']), fn ($q) => $q->channel($filters['channel']))
             ->when($filters['branch_id'] ?? null, fn ($q, $v) => $q->where('branch_id', $v))
             ->when($filters['payment_status'] ?? null, fn ($q, $v) => $q->where('payment_status', $v))
             ->when($filters['zatca_status'] ?? null, fn ($q, $v) => $q->where('zatca_status', $v))
@@ -50,14 +56,20 @@ class InvoiceController extends Controller
             $kinds = ['sale' => __('بيع'), 'credit_note' => __('مرتجع'), 'prepayment' => __('دفعة مقدمة'), 'prepayment_refund' => __('رد دفعة مقدمة')];
             $pay = ['paid' => __('مدفوعة'), 'partial' => __('جزئي'), 'unpaid' => __('آجل')];
 
+            // بلا نقطة بيع: لا عمود للصندوق، و«الكاشير» هو الموظف الذي أصدرها. وعمود «المصدر» لمن يبيع بأكثر من قناة
+            $multi = count($channels) > 1;
+            $cols = [[__('الرقم'), true], [__('التاريخ'), true], [__('النوع'), true], [__('المصدر'), $multi], [__('العميل'), true], [__('الرقم الضريبي للعميل'), true], [__('الفرع'), true], [__('الصندوق'), $pos], [$pos ? __('الكاشير') : __('الموظف'), true],
+                [__('الخصم'), true], [__('قبل الضريبة'), true], [__('الضريبة'), true], [__('الإجمالي'), true], [__('المدفوع'), true], [__('حالة الدفع'), true], [__('الهيئة'), true], [__('ملاحظة'), true]];
+            $keep = array_column($cols, 1);
+
             return Spreadsheet::download('invoices-'.now(config('app.display_timezone'))->format('Y-m-d'),
-                [__('الرقم'), __('التاريخ'), __('النوع'), __('العميل'), __('الرقم الضريبي للعميل'), __('الفرع'), __('الصندوق'), __('الكاشير'), __('الخصم'), __('قبل الضريبة'), __('الضريبة'), __('الإجمالي'), __('المدفوع'), __('حالة الدفع'), __('الهيئة'), __('ملاحظة')],
-                $query->latest('issued_at')->latest('id')->limit(Spreadsheet::MAX_ROWS * 4)->get()->map(fn ($i) => [
-                    $i->number, $i->issued_at?->timezone(config('app.display_timezone'))->format('Y-m-d H:i'), $kinds[$i->kind] ?? $i->kind,
+                array_values(array_column(array_filter($cols, fn ($c) => $c[1]), 0)),
+                $query->latest('issued_at')->latest('id')->limit(Spreadsheet::MAX_ROWS * 4)->get()->map(fn ($i) => array_values(array_filter([
+                    $i->number, $i->issued_at?->timezone(config('app.display_timezone'))->format('Y-m-d H:i'), $kinds[$i->kind] ?? $i->kind, $multi ? __(Invoice::CHANNELS[$i->channel()]) : null,
                     $i->buyer_name ?? __('عميل نقدي'), $i->buyer_vat_number, $i->branch->name, $i->cashRegister?->name, $i->user->name,
                     (float) $i->discount, round((float) $i->total - (float) $i->vat, 2), (float) $i->vat, (float) $i->total, (float) $i->paid,
                     $pay[$i->payment_status] ?? $i->payment_status, $i->zatcaBadge()[0], $i->notes,
-                ]), $format, __('الفواتير'));
+                ], fn ($v, $k) => $keep[$k], ARRAY_FILTER_USE_BOTH))), $format, __('الفواتير'));
         }
 
         $totals = (clone $query)->selectRaw('kind, COUNT(*) c, SUM(total) t, SUM(vat) v')->groupBy('kind')->get()->keyBy('kind');
@@ -78,6 +90,8 @@ class InvoiceController extends Controller
             'totals' => $totals,
             'filters' => $filters,
             'branches' => $user->establishment->branches()->whereIn('id', $user->branchIds())->get(),
+            'channels' => $channels,
+            'pos' => $pos,
         ]);
     }
 

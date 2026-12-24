@@ -14,7 +14,7 @@
 
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <x-stat :label="__('الأرصدة القائمة (التزام 2109)')" :value="$summary['outstanding']" money :hint="__(':count بطاقة سارية', ['count' => $summary['active']])" />
-        <x-stat :label="__('المبيع والمشحون هذا الشهر')" :value="$summary['sold_month']" money :hint="__('دخل الصندوق بدون ضريبة — الضريبة على فاتورة الاستخدام')" />
+        <x-stat :label="__('المبيع والمشحون هذا الشهر')" :value="$summary['sold_month']" money :hint="\App\Platform\PosControls::words(__('دخل الصندوق بدون ضريبة — الضريبة على فاتورة الاستخدام'), __('مقبوض بدون ضريبة — الضريبة على فاتورة الاستخدام'))" />
         <x-stat :label="__('المستخدم في الفواتير هذا الشهر')" :value="$summary['redeemed_month']" money />
         <x-stat :label="__('تنتهي خلال 30 يومًا')" :value="$summary['expiring']" :tone="$summary['expiring'] ? 'warn' : null" :hint="__('أرصدة منتهية هذه السنة :amount', ['amount' => $f($summary['breakage_year'])])" />
     </div>
@@ -74,7 +74,7 @@
         @include('gift-cards.holder', ['px' => 'sl'])
         <div class="fd-sec">{{ __('الدفع') }}</div>
         @include('partials.pay-fields', ['prefix' => 'sl'])
-        <p class="text-xs text-slate-500 sm:col-span-2">{{ __('يدخل المبلغ الصندوق كالتزام (2109) بدون فاتورة ضريبية — البطاقة قسيمة متعددة الأغراض، والضريبة تُحسب على فاتورة المشتريات عند استخدامها.') }}</p>
+        <p class="text-xs text-slate-500 sm:col-span-2">{{ \App\Platform\PosControls::words(__('يدخل المبلغ الصندوق كالتزام (2109) بدون فاتورة ضريبية — البطاقة قسيمة متعددة الأغراض، والضريبة تُحسب على فاتورة المشتريات عند استخدامها.'), __('يُقيَّد المبلغ التزامًا (2109) بدون فاتورة ضريبية — البطاقة قسيمة متعددة الأغراض، والضريبة تُحسب على فاتورة المشتريات عند استخدامها.')) }}</p>
     </x-form-dialog>
 
     @can('price-override')

@@ -45,7 +45,9 @@
                 @foreach ($customers as $c)<a href="{{ route('parties.show', $c) }}" class="badge badge-good">{{ $c->name }}</a>@endforeach
                 @if ($groups->isEmpty() && $customers->isEmpty())<p class="text-slate-500">{{ __('لا أحد بعد — اربط عملاء هنا، أو حدد القائمة لمجموعة من') }} <a href="{{ route('price-lists.index', ['tab' => 'groups']) }}" class="underline">{{ __('مجموعات العملاء') }}</a>.</p>@endif
             </div>
+            @if (\App\Platform\PosControls::sellsPos(auth()->user()->establishment))
             <p class="mt-3 text-xs text-slate-500">{{ __('في نقطة البيع، يمكن لمن لديه صلاحية «تعديل سعر البيع» اختيار القائمة يدويًا لعميل نقدي.') }}</p>
+            @endif
         </div>
     </div>
 

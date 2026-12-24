@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\Party;
 use App\Models\ReportDefinition;
 use App\Models\User;
+use App\Platform\PosControls;
 use App\Reports\Custom\CustomReport;
 use App\Reports\Custom\Sources;
 use Illuminate\Http\RedirectResponse;
@@ -29,7 +30,9 @@ class CustomReportController extends Controller
         return [
             'mine' => ReportDefinition::where('establishment_id', $estId)->with('user:id,name')->orderBy('name')->get()->filter(fn ($d) => $d->visibleTo($user))->values(),
             'catalog' => Sources::catalog($can),
-            'presets' => collect(Sources::PRESETS)->filter(fn ($p, $key) => isset(Sources::catalog($can)[$p['source']]) && collect(ReportController::REPORTS)->contains(fn ($c) => $c::key() === $key))
+            // تقارير نقطة البيع (الكاشير والصندوق) لا تُعرض بدايةً لمنشأة بلا محل (TAS-3922)
+            'presets' => collect(Sources::PRESETS)->filter(fn ($p, $key) => isset(Sources::catalog($can)[$p['source']]) && collect(ReportController::REPORTS)->contains(fn ($c) => $c::key() === $key
+                && (! in_array($c, ReportController::POS_REPORTS, true) || PosControls::sellsPos($user->establishment))))
                 ->map(fn ($p, $key) => $p + ['title' => collect(ReportController::REPORTS)->first(fn ($c) => $c::key() === $key)::title()])->all(),
             'filterOptions' => [
                 'branch' => Branch::whereIn('id', $branchIds)->orderBy('name')->pluck('name', 'id'),

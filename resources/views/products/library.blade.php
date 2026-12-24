@@ -10,7 +10,7 @@
             <span class="grid size-11 shrink-0 place-items-center rounded-xl bg-slate-100 dark:bg-slate-800"><svg class="size-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 19.5V5a2 2 0 012-2h3v18H6a2 2 0 01-2-1.5zM9 3h4v18H9zM14.5 4.2l3.8-1 3.6 16.6-3.8 1z"/></svg></span>
             <div class="min-w-0 flex-1 basis-60">
                 <h2 class="font-bold">{{ $chosen ? __('مكتبتك: :name', ['name' => $chosen->label()]) : __('اختر مكتبة نشاطك') }}</h2>
-                <p class="mt-0.5 text-sm text-slate-500">{{ $chosen ? __('ابحث هنا أو في نقطة البيع عن أي منتج فيها ليُضاف إلى أصنافك فورًا. الأصناف التي أضفتها تبقى عندك لو غيّرت المكتبة.') : __('مكتبة واحدة لكل منشأة، والمقترحة لنشاطك أولًا.') }}</p>
+                <p class="mt-0.5 text-sm text-slate-500">{{ $chosen ? \App\Platform\PosControls::words(__('ابحث هنا أو في نقطة البيع عن أي منتج فيها ليُضاف إلى أصنافك فورًا. الأصناف التي أضفتها تبقى عندك لو غيّرت المكتبة.'), __('ابحث هنا عن أي منتج فيها ليُضاف إلى أصنافك فورًا. الأصناف التي أضفتها تبقى عندك لو غيّرت المكتبة.')) : __('مكتبة واحدة لكل منشأة، والمقترحة لنشاطك أولًا.') }}</p>
             </div>
         </div>
         <div class="mt-4 flex flex-wrap gap-2">

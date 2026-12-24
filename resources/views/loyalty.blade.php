@@ -33,7 +33,7 @@
             <div class="rounded-xl bg-slate-50 p-3 text-sm leading-6 text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
                 {{ __('فاتورة') }} <b>{{ __('100 ريال') }}</b> {{ __('تعطي') }} <b class="tabular-nums">{{ $n(floor(100 * $settings['earn_rate'])) }}</b> {{ __('نقطة =') }} <b class="tabular-nums">{{ number_format($back, 2) }}</b> {{ __('ريال') }}
                 (<span dir="ltr">{{ rtrim(rtrim(number_format($back, 2), '0'), '.') }}%</span> {{ __('استرداد نقدي') }}).
-                {{ __('النقاط تُكسب على المدفوع بغير النقاط، وتُستبدل في نقطة البيع كطريقة دفع والضريبة تبقى على كامل الفاتورة.') }}
+                {{ \App\Platform\PosControls::words(__('النقاط تُكسب على المدفوع بغير النقاط، وتُستبدل في نقطة البيع كطريقة دفع والضريبة تبقى على كامل الفاتورة.'), __('النقاط تُكسب على المدفوع بغير النقاط، وتُستبدل كطريقة دفع والضريبة تبقى على كامل الفاتورة.')) }}
                 {{ __('المرتجع يلغي نقاطه ويعيد النقاط المستبدلة.') }}
             </div>
         </div>
@@ -48,7 +48,7 @@
                 <div class="font-bold">{{ __('الكاش باك') }} @unless ($cashback['enabled'])<span class="badge">{{ __('موقوف') }}</span>@endunless</div>
                 <button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm" onclick='openForm("dlg-cashback", {{ json_encode($cbForm) }}, "{{ route('loyalty.cashback') }}")'>{{ __('الإعداد') }}</button>
             </div>
-            <p class="text-sm text-slate-500">{{ __('نسبة من مشتريات العميل تعود إليه رصيدًا ماليًا يستعمله في نقطة البيع، منفصلًا عن النقاط والقسائم، وفي هذا المتجر فقط.') }}</p>
+            <p class="text-sm text-slate-500">{{ \App\Platform\PosControls::words(__('نسبة من مشتريات العميل تعود إليه رصيدًا ماليًا يستعمله في نقطة البيع، منفصلًا عن النقاط والقسائم، وفي هذا المتجر فقط.'), __('نسبة من مشتريات العميل تعود إليه رصيدًا ماليًا يستعمله في مشترياته التالية، منفصلًا عن النقاط والقسائم، وفي هذا المتجر فقط.')) }}</p>
             <dl class="space-y-2 text-sm">
                 <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('النسبة العامة') }}</dt><dd class="font-medium tabular-nums" dir="ltr">{{ $pctOf($cashback['rate']) }}</dd></div>
                 <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('نسب خاصة') }}</dt><dd class="font-medium">{{ __(':c تصنيف · :p صنف', ['c' => count($cashback['categories']), 'p' => count($cashback['products'])]) }}</dd></div>
@@ -84,7 +84,7 @@
                     </div>
                 </div>
             @empty
-                <p class="text-sm text-slate-500">{{ __('لا توجد مستويات. أضف مستويات مثل «فضي» و«ذهبي» يبلغها العميل بمشترياته في آخر 12 شهرًا، فيحصل على خصم تلقائي في نقطة البيع أو نقاط مضاعفة.') }}</p>
+                <p class="text-sm text-slate-500">{{ \App\Platform\PosControls::words(__('لا توجد مستويات. أضف مستويات مثل «فضي» و«ذهبي» يبلغها العميل بمشترياته في آخر 12 شهرًا، فيحصل على خصم تلقائي في نقطة البيع أو نقاط مضاعفة.'), __('لا توجد مستويات. أضف مستويات مثل «فضي» و«ذهبي» يبلغها العميل بمشترياته في آخر 12 شهرًا، فيحصل على خصم تلقائي أو نقاط مضاعفة.')) }}</p>
             @endforelse
         </div>
 
@@ -293,7 +293,7 @@
         <label class="fd-check sm:col-span-2"><input type="hidden" name="cashout" value="0"><input type="checkbox" name="cashout" value="1"><span><span class="block font-medium">{{ __('يحوّل العميل نقاط الإحالة إلى مال') }}</span><span class="text-xs text-slate-500">{{ __('من حسابه في المتجر الإلكتروني. نقاط المشتريات لا تتحول.') }}</span></span></label>
         <div class="sm:col-span-2"><label class="label">{{ __('التحويل إلى') }}</label>
             <select name="cashout_to" class="input">@foreach (\App\Services\Referrals::CASHOUT_TO as $k => $label)<option value="{{ $k }}">{{ __($label) }}</option>@endforeach</select>
-            <p class="mt-1 text-xs text-slate-500">{{ __('رصيد الشراء فوري في بطاقة رصيد باسم العميل. والسحب النقدي طلب تعتمده هنا وتدفعه من الصندوق.') }}</p></div>
+            <p class="mt-1 text-xs text-slate-500">{{ \App\Platform\PosControls::words(__('رصيد الشراء فوري في بطاقة رصيد باسم العميل. والسحب النقدي طلب تعتمده هنا وتدفعه من الصندوق.'), __('رصيد الشراء فوري في بطاقة رصيد باسم العميل. والسحب النقدي طلب تعتمده هنا وتدفعه للعميل.')) }}</p></div>
         <div><label class="label">{{ __('قيمة النقطة عند التحويل (ر.س)') }}</label><input name="cashout_value" type="number" min="0" max="1000" step="0.0001" class="input tabular-nums" placeholder="{{ number_format($settings['point_value'], 2) }}">
             <p class="mt-1 text-xs text-slate-500">{{ __('اتركها فارغة لتكون قيمة النقطة في البرنامج') }}</p></div>
         <div><label class="label">{{ __('أقل عدد نقاط للتحويل') }}</label><input name="cashout_min" type="number" min="1" step="1" class="input tabular-nums"></div>
@@ -311,7 +311,7 @@
     </x-form-dialog>
 
     <x-form-dialog id="dlg-rules" :label="__('قواعد البرنامج')" :action="route('loyalty.update')">
-        <label class="fd-check sm:col-span-2"><input type="hidden" name="enabled" value="0"><input type="checkbox" name="enabled" value="1"><span><span class="block font-medium">{{ __('البرنامج مفعّل') }}</span><span class="text-xs text-slate-500">{{ __('يكسب العملاء النقاط ويستبدلونها في نقطة البيع') }}</span></span></label>
+        <label class="fd-check sm:col-span-2"><input type="hidden" name="enabled" value="0"><input type="checkbox" name="enabled" value="1"><span><span class="block font-medium">{{ __('البرنامج مفعّل') }}</span><span class="text-xs text-slate-500">{{ \App\Platform\PosControls::words(__('يكسب العملاء النقاط ويستبدلونها في نقطة البيع'), __('يكسب العملاء النقاط ويستبدلونها في مشترياتهم')) }}</span></span></label>
         <div><label class="label">{{ __('نقاط لكل ريال') }}</label><input name="earn_rate" type="number" step="0.01" min="0" class="input tabular-nums" required></div>
         <div><label class="label">{{ __('قيمة النقطة (ريال)') }}</label><input name="point_value" type="number" step="0.0001" min="0.0001" class="input tabular-nums" required></div>
         <div><label class="label">{{ __('أقل رصيد للاستبدال') }}</label><input name="min_redeem" type="number" min="0" class="input tabular-nums" required></div>
@@ -341,7 +341,7 @@
                 @endforeach
             </div>
         </div>
-        <p class="text-xs text-slate-500 sm:col-span-2">{{ __('نقاط الصنف إن حُددت، وإلا نقاط تصنيفه، وإلا النسبة العامة. اكتب 0 لصنف لا يكسب نقاطًا. الحساب نفسه في نقطة البيع والمتجر الإلكتروني، ويُضرب في مضاعف المستوى والفترة.') }}</p>
+        <p class="text-xs text-slate-500 sm:col-span-2">{{ \App\Platform\PosControls::words(__('نقاط الصنف إن حُددت، وإلا نقاط تصنيفه، وإلا النسبة العامة. اكتب 0 لصنف لا يكسب نقاطًا. الحساب نفسه في نقطة البيع والمتجر الإلكتروني، ويُضرب في مضاعف المستوى والفترة.'), __('نقاط الصنف إن حُددت، وإلا نقاط تصنيفه، وإلا النسبة العامة. اكتب 0 لصنف لا يكسب نقاطًا. ويُضرب الحساب في مضاعف المستوى والفترة.')) }}</p>
     </x-form-dialog>
 
     <x-form-dialog id="dlg-boost" :label="__('فترة مضاعفة النقاط')" :action="route('loyalty.boosts.store')">
@@ -355,7 +355,7 @@
     </x-form-dialog>
 
     <x-form-dialog id="dlg-cashback" :label="__('الكاش باك')" :action="route('loyalty.cashback')">
-        <label class="fd-check sm:col-span-2"><input type="hidden" name="enabled" value="0"><input type="checkbox" name="enabled" value="1"><span><span class="block font-medium">{{ __('الكاش باك مفعّل') }}</span><span class="text-xs text-slate-500">{{ __('يكسبه العملاء المسجلون من مشترياتهم ويستعملونه في نقطة البيع') }}</span></span></label>
+        <label class="fd-check sm:col-span-2"><input type="hidden" name="enabled" value="0"><input type="checkbox" name="enabled" value="1"><span><span class="block font-medium">{{ __('الكاش باك مفعّل') }}</span><span class="text-xs text-slate-500">{{ \App\Platform\PosControls::words(__('يكسبه العملاء المسجلون من مشترياتهم ويستعملونه في نقطة البيع'), __('يكسبه العملاء المسجلون من مشترياتهم ويستعملونه في مشترياتهم التالية')) }}</span></span></label>
         <div><label class="label">{{ __('النسبة العامة %') }}</label><input name="rate" type="number" step="0.01" min="0" max="100" class="input tabular-nums" required></div>
         <div><label class="label">{{ __('الحد الأعلى للفاتورة (ريال، 0 = بلا حد)') }}</label><input name="max_per_invoice" type="number" step="0.01" min="0" class="input tabular-nums"></div>
         <div><label class="label">{{ __('أقصى % من الفاتورة') }}</label><input name="max_redeem_pct" type="number" min="1" max="100" class="input tabular-nums" required></div>
@@ -379,7 +379,7 @@
         <div class="sm:col-span-2"><label class="label">{{ __('مشتريات آخر 12 شهرًا (ر.س) فأكثر') }}</label><input name="min" type="number" min="1" step="1" class="input tabular-nums" required></div>
         <div><label class="label">{{ __('نسبة الخصم % (اختياري)') }}</label><input name="discount" type="number" min="0" max="50" step="0.5" class="input tabular-nums" placeholder="0"></div>
         <div><label class="label">{{ __('مضاعف النقاط') }}</label><input name="multiplier" type="number" min="1" max="10" step="0.25" class="input tabular-nums" placeholder="1"></div>
-        <p class="text-xs text-slate-500 sm:col-span-2">{{ __('يُحسب المستوى تلقائيًا من صافي مشتريات العميل (المبيعات ناقص المرتجعات) في آخر 12 شهرًا. الخصم يُطبَّق في نقطة البيع مثل العروض الترويجية: يُختار الأفضل للعميل بلا تراكم، ولا يُطبَّق على السعر المعدّل يدويًا. ومضاعف النقاط يضرب نقاط كل فاتورة.') }}</p>
+        <p class="text-xs text-slate-500 sm:col-span-2">{{ \App\Platform\PosControls::words(__('يُحسب المستوى تلقائيًا من صافي مشتريات العميل (المبيعات ناقص المرتجعات) في آخر 12 شهرًا. الخصم يُطبَّق في نقطة البيع مثل العروض الترويجية: يُختار الأفضل للعميل بلا تراكم، ولا يُطبَّق على السعر المعدّل يدويًا. ومضاعف النقاط يضرب نقاط كل فاتورة.'), __('يُحسب المستوى تلقائيًا من صافي مشتريات العميل (المبيعات ناقص المرتجعات) في آخر 12 شهرًا. الخصم يُطبَّق مثل العروض الترويجية: يُختار الأفضل للعميل بلا تراكم، ولا يُطبَّق على السعر المعدّل يدويًا. ومضاعف النقاط يضرب نقاط كل فاتورة.')) }}</p>
     </x-form-dialog>
 
     <x-form-dialog id="dlg-goal" :label="__('هدف أو بطاقة أختام')" :action="route('loyalty.goals.store')">
@@ -402,7 +402,7 @@
         <div><label class="label"><span class="[form:has(select[name=type]_option[value=item]:checked)_&]:hidden">{{ __('قيمة المكافأة') }}</span><span class="hidden [form:has(select[name=type]_option[value=item]:checked)_&]:inline">{{ __('الكمية المجانية') }}</span></label><input name="reward" type="number" min="1" step="1" class="input tabular-nums" required></div>
         {{-- صنف مجاني (TAS-3407): يبقى للعميل حتى يستبدله في نقطة البيع --}}
         <div class="hidden sm:col-span-2 [form:has(select[name=type]_option[value=item]:checked)_&]:block"><label class="label">{{ __('الصنف المجاني') }} <span class="text-rose-500">*</span></label><select name="reward_product_id" class="input"><option value="">{{ __('اختر الصنف') }}</option>@foreach ($products as $pr)<option value="{{ $pr->id }}">{{ $pr->name }}</option>@endforeach</select>
-            <p class="mt-1 text-xs text-slate-500">{{ __('عند اكتمال البطاقة تُحفظ المكافأة للعميل، ويضيفها الكاشير من «مكافآت العميل» في نقطة البيع سطرًا بلا سعر.') }}</p></div>
+            <p class="mt-1 text-xs text-slate-500">{{ \App\Platform\PosControls::words(__('عند اكتمال البطاقة تُحفظ المكافأة للعميل، ويضيفها الكاشير من «مكافآت العميل» في نقطة البيع سطرًا بلا سعر.'), __('عند اكتمال البطاقة تُحفظ المكافأة في حساب العميل صنفًا بلا سعر.')) }}</p></div>
         <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="hidden" name="active" value="0"><input type="checkbox" name="active" value="1" checked> {{ __('مفعّل') }}</label>
         <p class="text-xs text-slate-500 sm:col-span-2" data-m="spend">{{ __('شهريًا أو سنويًا أو تراكمي: كلما بلغت مشتريات العميل المبلغ في الفترة يُكافأ مرة. فترة محددة: المشتريات بين التاريخين فقط. على الفاتورة الواحدة: كل فاتورة تبلغ المبلغ تُكافأ مرة. المكافأة تلقائية بعد الفاتورة، والمرتجع يُنقص المشتريات.') }}</p>
         <p class="text-xs text-slate-500 sm:col-span-2" data-m="visits" hidden>{{ __('يُحسب للعميل ختم واحد في اليوم مهما تعددت فواتيره إذا بلغ الحد الأدنى (أو كل فاتورة ختم إن ألغيت الخيار)، والمرتجع يلغي الزيارة إن نزل بها تحت الحد. عند اكتمال العدد تُصرف المكافأة تلقائيًا وتبدأ بطاقة جديدة. «تراكمي» يعني أن الأختام لا تنتهي.') }}</p>

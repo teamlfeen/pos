@@ -9,6 +9,7 @@ use App\Models\PlatformAdmin;
 use App\Models\PlatformNews;
 use App\Models\PlatformNewsRead;
 use App\Models\User;
+use App\Services\Messaging;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -43,9 +44,9 @@ class SupportBox
     {
         $c = self::chat($u);
         if ($c) {
-            \App\Services\Messaging::post($c, 'merchant', $body, $files, $u);
+            Messaging::post($c, 'merchant', $body, $files, $u);
         } else {
-            $c = \App\Services\Messaging::start([
+            $c = Messaging::start([
                 'establishment_id' => $u->establishment_id, 'channel' => 'support', 'kind' => 'chat',
                 'subject' => __('محادثة مع دعم لفين'), 'category' => 'other', 'priority' => 'normal',
             ], 'merchant', $body, $files, $u);
@@ -87,7 +88,7 @@ class SupportBox
         HelpCenter::record($q, $articles->count());
         // شرح الشاشات (مراجعة TAS-3767) بالمطابقة نفسها، ويُرتَّب مع المقالات بالدرجة، ولكل شرح رابط شاشته
         $terms = HelpCenter::terms($q);
-        $topics = collect(Explain::TOPICS)->map(fn ($t) => ['t' => $t, 'score' => HelpCenter::score($terms, [[__($t[0]).' '.$t[0], 6], [__($t[2]).' '.$t[2], 1]])])
+        $topics = collect(Explain::topics($u->establishment))->map(fn ($t) => ['t' => $t, 'score' => HelpCenter::score($terms, [[__($t[0]).' '.$t[0], 6], [__($t[2]).' '.$t[2], 1]])])
             ->filter(fn ($x) => $x['score'] !== null);
         $links = $articles->map(fn ($a) => ['title' => $a->label(), 'text' => (string) $a->intro(), 'url' => HelpCenter::url('article', [$a->category, $a]), 'kind' => 'article', 'score' => $a->score])
             ->merge($topics->map(fn ($x) => ['title' => __($x['t'][0]), 'text' => Str::limit(__($x['t'][2]), 220), 'url' => Route::has($x['t'][1]) ? route($x['t'][1]) : null, 'kind' => 'topic', 'score' => $x['score']]))

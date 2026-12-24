@@ -7,7 +7,7 @@
     <div class="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <x-stat :label="__('منتجات رقمية')" :value="number_format($products->count())" :hint="__('رموز وقسائم، وملفات، وتراخيص')" />
         <x-stat :label="__('رموز متاحة للبيع')" :value="number_format(array_sum($available))" :hint="__('غير مباعة وغير منتهية')" />
-        <x-stat :label="__('وحدات سُلِّمت')" :value="number_format($sold->sum())" :hint="__('من نقطة البيع والمتجر الإلكتروني')" />
+        <x-stat :label="__('وحدات سُلِّمت')" :value="number_format($sold->sum())" :hint="\App\Platform\PosControls::words(__('من نقطة البيع والمتجر الإلكتروني'), __('من المتجر الإلكتروني'))" />
         <x-stat :label="__('قاربت على النفاد')" :value="number_format($low->count())" :tone="$low->isNotEmpty() ? 'bad' : null" :hint="__('رموزها عند حد التنبيه أو أقل')" />
     </div>
 

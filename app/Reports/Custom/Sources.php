@@ -4,6 +4,7 @@ namespace App\Reports\Custom;
 
 use App\Models\CashMovement;
 use App\Models\OnlineOrder;
+use App\Platform\PosControls;
 use App\Reports\ReportContext;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -278,13 +279,26 @@ final class Sources
         };
     }
 
+    /** اسم مترجم، وبديل كلمات المحل لمنشأة بلا نقطة بيع (TAS-3922) */
+    public static function label(string $ar): string
+    {
+        return match ($ar) {
+            'حركات الصندوق' => PosControls::words(__('حركات الصندوق'), __('المقبوضات والمصروفات')),
+            'الكاشير' => PosControls::words(__('الكاشير'), __('الموظف')),
+            default => __($ar),
+        };
+    }
+
     /** وصف المصادر للنافذة (JS): الأبعاد والمقاييس المسموحة لكل مصدر بأسماء مترجمة */
     public static function catalog(callable $can): array
     {
+        // بلا نقطة بيع (TAS-3922): لا عمود «الصندوق»، والكاشير والصندوق بأسماء عامة
+        $pos = PosControls::sellsPos(auth()->user()?->establishment);
+
         return collect(self::all())->filter(fn ($src) => $can($src['permission']))->map(fn ($src) => [
-            'label' => __($src['label']),
+            'label' => self::label($src['label']),
             'filters' => $src['filters'],
-            'dims' => collect($src['dims'])->map(fn ($d) => __($d[0]))->all(),
+            'dims' => collect($src['dims'])->when(! $pos, fn ($d) => $d->except('register'))->map(fn ($d) => self::label($d[0]))->all(),
             'measures' => collect($src['measures'])->map(fn ($m) => ['label' => __($m[0]), 'count' => (bool) ($m[3] ?? false)])->all(),
         ])->all();
     }

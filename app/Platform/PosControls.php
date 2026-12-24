@@ -9,6 +9,7 @@ use App\Models\OnlineStore;
 use App\Models\PlatformAdmin;
 use App\Models\PlatformControlChange;
 use App\Services\BranchChannels;
+use App\Services\OwnSms;
 use App\Services\PosPayLinks;
 use App\Services\Rentals;
 use App\Services\StorePayments;
@@ -73,6 +74,29 @@ class PosControls
             || Invoice::query()->where('establishment_id', $est->id)->whereNull('online_order_id')->exists();
 
         return array_keys(array_filter(['pos' => $pos, 'rental' => Addons::on($est, 'rental'), 'online' => Addons::on($est, 'online_store')]));
+    }
+
+    /**
+     * المنشأة تبيع من نقطة البيع (TAS-3922): فتظهر لها كلمات الصندوق والوردية والكاشير وتقاريرها.
+     * بلا منشأة (لوحة المنصة) = نعم، فلا يختفي شيء عن المنصة.
+     */
+    public static function sellsPos(?Establishment $est): bool
+    {
+        if (! $est) {
+            return true;
+        }
+        self::$posMemo ??= new \WeakMap;
+
+        return self::$posMemo[$est] ??= in_array('pos', self::scopes($est), true);
+    }
+
+    /** @var \WeakMap<Establishment, bool>|null تُحفظ لكل نسخة محمّلة، وتُمسح مع قنوات الفروع (BranchChannels::forget) */
+    public static ?\WeakMap $posMemo = null;
+
+    /** نص المحل أو بديله لمنشأة المستخدم الحالي: بلا نقطة بيع لا ذكر للصندوق ولا الوردية ولا الكاشير (TAS-3922) */
+    public static function words(string $pos, string $other): string
+    {
+        return self::sellsPos(auth()->user()?->establishment) ? $pos : $other;
     }
 
     /** الضوابط التي تُعرض للمنشأة: ما يخص قنواتها، والمثبّت من قبل دائمًا حتى يُفتح @return array<string, array> */
@@ -174,7 +198,7 @@ class PosControls
                 : (($s = OnlineStore::where('establishment_id', $est->id)->first()) ? self::valueLabel($key, $s->reserveOn()) : __('لا متجر إلكتروني')),
             'card_methods' => __('حسب إعداد المنصة العام: :v', ['v' => self::valueLabel($key, StorePayments::platform()['card_mode'] ?? 'all')]),
             'branch_channels' => __('حسب إعداد المنصة العام: :v', ['v' => self::valueLabel($key, BranchChannels::platformMode())]),
-            'own_sms' => __('حسب إعداد المنصة العام: :v', ['v' => self::valueLabel($key, \App\Services\OwnSms::platformAllowed())]).' · '.__(\App\Services\OwnSms::STATES[\App\Services\OwnSms::state($est)]),
+            'own_sms' => __('حسب إعداد المنصة العام: :v', ['v' => self::valueLabel($key, OwnSms::platformAllowed())]).' · '.__(OwnSms::STATES[OwnSms::state($est)]),
             default => '—',
         };
     }

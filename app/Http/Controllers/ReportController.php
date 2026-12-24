@@ -13,7 +13,9 @@ use App\Models\OnlineOrder;
 use App\Models\Party;
 use App\Models\PosVoid;
 use App\Models\Product;
+use App\Models\Role;
 use App\Models\User;
+use App\Platform\PosControls;
 use App\Reports;
 use App\Reports\Custom\CustomReport;
 use App\Reports\Report;
@@ -22,8 +24,10 @@ use App\Services\SalesAnalytics;
 use App\Services\StockPlanning;
 use App\Support\Addons;
 use App\Support\DateRange;
+use App\Support\InvoicePdf;
 use App\Support\Spreadsheet;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
 use Mpdf\Mpdf;
@@ -61,13 +65,19 @@ class ReportController extends Controller
     {
         $folder = explode('\\', $class)[2] ?? '';
 
-        return match ($folder) { 'Sales' => 'reports-sales', 'Stock' => 'reports-stock', 'Purchases' => 'reports-purchases', 'Parties' => 'reports-parties', default => 'reports-finance' };
+        return match ($folder) {
+            'Sales' => 'reports-sales', 'Stock' => 'reports-stock', 'Purchases' => 'reports-purchases', 'Parties' => 'reports-parties', default => 'reports-finance'
+        };
     }
 
-    /** تقرير إضافة معطّلة لا يظهر ولا يُفتح */
+    /** تقارير الكاشير والصندوق: لا تظهر لمنشأة لا تبيع من نقطة البيع (TAS-3922) */
+    public const POS_REPORTS = [Reports\Sales\SalesByCashier::class, Reports\Sales\SalesByRegister::class, Reports\Sales\PosVoids::class];
+
+    /** تقرير إضافة معطّلة، أو تقرير نقطة بيع لمنشأة بلا محل، لا يظهر ولا يُفتح */
     private static function addonOn(string $class, User $user): bool
     {
-        return ! $class::addon() || Addons::on($user->establishment, $class::addon());
+        return (! $class::addon() || Addons::on($user->establishment, $class::addon()))
+            && (! in_array($class, self::POS_REPORTS, true) || PosControls::sellsPos($user->establishment));
     }
 
     public function index(Request $request): View
@@ -92,6 +102,8 @@ class ReportController extends Controller
         $estId = $user->establishment_id;
         $branchIds = $user->branchIds();
         $f = $report->filters();
+        // فلترا الكاشير والصندوق لمن يبيع من نقطة البيع فقط
+        $f = PosControls::sellsPos($user->establishment) ? $f : array_diff($f, ['cashier', 'register']);
         $need = fn ($k) => in_array($k, $f, true);
 
         return view('reports.show', [
@@ -113,7 +125,7 @@ class ReportController extends Controller
                 'pricing_view' => $need('pricing_view') ? Reports\Sales\SalesByPriceList::VIEWS : null,
                 'view' => $need('stock_view') ? ['product' => __('حسب الصنف'), 'location' => __('حسب الموقع')] : null,
                 'card_type' => $need('card_type') ? GiftCard::TYPES : null,
-                'order_status' => $need('order_status') ? \Illuminate\Support\Arr::except(OnlineOrder::STATUSES, OnlineOrder::UNPAID) : null,
+                'order_status' => $need('order_status') ? Arr::except(OnlineOrder::STATUSES, OnlineOrder::UNPAID) : null,
                 'collector' => $need('collector') ? User::where('establishment_id', $estId)->whereIn('id', CashMovement::where('establishment_id', $estId)->where('category', 'customer_payment')->distinct()->pluck('user_id'))->orderBy('name')->pluck('name', 'id') : null,
                 'collection_channel' => $need('collection_channel') ? Reports\Finance\CollectorCollections::CHANNELS : null,
                 'collection_view' => $need('collection_view') ? Reports\Finance\CollectorCollections::VIEWS : null,
@@ -167,7 +179,7 @@ class ReportController extends Controller
         is_dir($dir) || mkdir($dir, 0775, true);
         $level = error_reporting(E_ALL & ~E_WARNING & ~E_NOTICE & ~E_DEPRECATED);
         try {
-            $mpdf = new Mpdf(['tempDir' => $dir, 'format' => count($columns) > 7 ? 'A4-L' : 'A4', 'margin_left' => 10, 'margin_right' => 10, 'margin_top' => 10, 'margin_bottom' => 12] + \App\Support\InvoicePdf::config());
+            $mpdf = new Mpdf(['tempDir' => $dir, 'format' => count($columns) > 7 ? 'A4-L' : 'A4', 'margin_left' => 10, 'margin_right' => 10, 'margin_top' => 10, 'margin_bottom' => 12] + InvoicePdf::config());
             $mpdf->SetTitle($report->name());
             $mpdf->SetFooter('{PAGENO} / {nbpg}');
             $mpdf->WriteHTML($html);
@@ -184,7 +196,7 @@ class ReportController extends Controller
     {
         abort_unless($request->user()->can('reports'), 403);
         $class = collect(self::REPORTS)->first(fn ($c) => $c::key() === $key) ?? abort(404);
-        abort_unless($request->user()->can(self::permission($class)), 403, __('هذا التقرير يحتاج صلاحية «:p».', ['p' => __(\App\Models\Role::CHILDREN['reports'][self::permission($class)])]));
+        abort_unless($request->user()->can(self::permission($class)), 403, __('هذا التقرير يحتاج صلاحية «:p».', ['p' => __(Role::CHILDREN['reports'][self::permission($class)])]));
         abort_unless(self::addonOn($class, $request->user()), 404);
 
         return new $class;

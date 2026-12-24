@@ -5,7 +5,7 @@
     $canCash = auth()->user()->can('manage-cash');
     $tabs = ['' => 'الكل', 'in' => 'سندات القبض', 'out' => 'سندات الصرف'];
 @endphp
-<x-layouts.app :title="__('سندات القبض والصرف')" :subtitle="__('مدفوعات العملاء ومدفوعات الموردين على الحساب: كل سند برقم وطريقة وصندوق، يتوزع على أقدم الفواتير المفتوحة، ويُطبع A4 أو حراري أو يُرسل برابط.')">
+<x-layouts.app :title="__('سندات القبض والصرف')" :subtitle="\App\Platform\PosControls::words(__('مدفوعات العملاء ومدفوعات الموردين على الحساب: كل سند برقم وطريقة وصندوق، يتوزع على أقدم الفواتير المفتوحة، ويُطبع A4 أو حراري أو يُرسل برابط.'), __('مدفوعات العملاء ومدفوعات الموردين على الحساب: كل سند برقم وطريقة دفع، يتوزع على أقدم الفواتير المفتوحة، ويُطبع A4 أو حراري أو يُرسل برابط.'))">
     @if ($canCash)
         <x-slot:actions>
             <button type="button" class="btn btn-ghost" onclick="openForm('dlg-pv')">+ {{ __('سند صرف لمورد') }}</button>
@@ -43,7 +43,7 @@
             <option value="">{{ __('الكل') }}</option>@foreach (CashMovement::VOUCHER_METHODS as $k => $l)<option value="{{ $k }}" @selected(request('method') === $k)>{{ __($l) }}</option>@endforeach
         </select></div>
         <div><label class="label !text-xs" for="vf-channel">{{ __('المصدر') }}</label><select id="vf-channel" name="channel" class="input !w-36">
-            @foreach (['' => 'الكل', 'office' => 'الصندوق/المكتب', 'app' => 'تحصيل ميداني'] as $k => $l)<option value="{{ $k }}" @selected(request('channel', '') === $k)>{{ __($l) }}</option>@endforeach
+            @foreach (['' => __('الكل'), 'office' => \App\Platform\PosControls::words(__('الصندوق/المكتب'), __('المكتب')), 'app' => __('تحصيل ميداني')] as $k => $l)<option value="{{ $k }}" @selected(request('channel', '') === $k)>{{ $l }}</option>@endforeach
         </select></div>
     </x-filter-bar>
 
@@ -156,7 +156,7 @@
         <x-form-dialog id="dlg-cancel" :label="__('إلغاء سند')" :action="'#'">
             <div class="sm:col-span-2 text-sm">{{ __('السند:') }} <b id="cvNo"></b></div>
             <div class="sm:col-span-2"><label class="label" for="cv-reason">{{ __('سبب الإلغاء') }}</label><input id="cv-reason" name="reason" class="input" required maxlength="255" placeholder="{{ __('مثال: الشيك ارتد / تسجيل مكرر') }}"></div>
-            <p class="text-xs text-slate-500 sm:col-span-2">{{ __('يُسجل حركة عكسية بالطريقة والحساب نفسيهما (يخرج النقد من الصندوق أو العهدة)، ويعود رصيد الطرف كما كان. السند يبقى بالرقم نفسه مختومًا «ملغي».') }}</p>
+            <p class="text-xs text-slate-500 sm:col-span-2">{{ \App\Platform\PosControls::words(__('يُسجل حركة عكسية بالطريقة والحساب نفسيهما (يخرج النقد من الصندوق أو العهدة)، ويعود رصيد الطرف كما كان. السند يبقى بالرقم نفسه مختومًا «ملغي».'), __('يُسجل حركة عكسية بالطريقة والحساب نفسيهما (يخرج النقد من الحساب أو العهدة)، ويعود رصيد الطرف كما كان. السند يبقى بالرقم نفسه مختومًا «ملغي».')) }}</p>
         </x-form-dialog>
         @if ($errors->any() && old('direction'))<script>addEventListener('DOMContentLoaded', () => document.getElementById(@js(old('direction') === 'in' ? 'dlg-rv' : 'dlg-pv')).showModal())</script>@endif
     @endif

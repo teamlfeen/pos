@@ -66,7 +66,7 @@ class CustomReport extends Report
         if ($p[0] === 'd' && count($p) === 2 && isset($src['dims'][$p[1]])) {
             $d = $src['dims'][$p[1]];
 
-            return ['token' => $token, 'label' => __($d[0]), 'type' => $d[2], 'sql' => $d[1], 'dim' => true, 'agg' => null, 'labels' => $d[3] ?? null];
+            return ['token' => $token, 'label' => Sources::label($d[0]), 'type' => $d[2], 'sql' => $d[1], 'dim' => true, 'agg' => null, 'labels' => $d[3] ?? null];
         }
         if ($p[0] === 'm' && isset($src['measures'][$p[1] ?? ''])) {
             $m = $src['measures'][$p[1]];

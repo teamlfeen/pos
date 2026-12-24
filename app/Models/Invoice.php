@@ -28,6 +28,9 @@ class Invoice extends Model
         'cleared_warnings' => ['معتمدة بملاحظات', 'good'], 'rejected' => ['مرفوضة — تحتاج مراجعة', 'bad'],
     ];
 
+    /** قناة البيع التي صدرت منها الفاتورة (TAS-3922): نقطة البيع، أو طلب المتجر الإلكتروني، أو طلب المنيو */
+    public const CHANNELS = ['shop' => 'نقطة البيع', 'store' => 'المتجر الإلكتروني', 'menu' => 'المنيو الإلكتروني'];
+
     public const TONE_CLASSES = [
         'good' => 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
         'warn' => 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
@@ -184,6 +187,32 @@ class Invoice extends Model
     public function zatcaEgsUnit(): BelongsTo
     {
         return $this->belongsTo(ZatcaEgsUnit::class);
+    }
+
+    public function restaurantOrder(): BelongsTo
+    {
+        return $this->belongsTo(RestaurantOrder::class);
+    }
+
+    /** قناة الفاتورة (CHANNELS): طلب متجر، أو طلب مطعم أنشأه المنيو، وإلا نقطة البيع */
+    public function channel(): string
+    {
+        return match (true) {
+            $this->online_order_id !== null => 'store',
+            $this->restaurant_order_id !== null && $this->restaurantOrder?->menuRequest !== null => 'menu',
+            default => 'shop',
+        };
+    }
+
+    /** يصفّي الفواتير بقناتها */
+    public function scopeChannel($query, string $channel)
+    {
+        return match ($channel) {
+            'store' => $query->whereNotNull('online_order_id'),
+            'menu' => $query->whereNull('online_order_id')->whereHas('restaurantOrder.menuRequest'),
+            'shop' => $query->whereNull('online_order_id')->whereDoesntHave('restaurantOrder.menuRequest'),
+            default => $query,
+        };
     }
 
     public function quotation(): BelongsTo

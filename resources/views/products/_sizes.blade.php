@@ -4,7 +4,7 @@
 <input type="hidden" name="sizes_form" value="1">
 <input type="hidden" name="mods_form" value="1">
 <input type="hidden" name="size_option" value="">
-<label class="fd-check sm:col-span-2" data-sizes-switch><input type="hidden" name="has_sizes" value="0"><input type="checkbox" name="has_sizes" value="1" data-has-sizes><span><span class="block font-medium">{{ __('له أحجام متغيرة') }}</span><span class="text-xs text-slate-500">{{ __('عادي، وسط، كبير… لكل حجم سعره ورمزه، ويختار الزبون الحجم في المنيو، ويختاره الكاشير في نقطة البيع وتطبيق الموظف') }}</span></span></label>
+<label class="fd-check sm:col-span-2" data-sizes-switch><input type="hidden" name="has_sizes" value="0"><input type="checkbox" name="has_sizes" value="1" data-has-sizes><span><span class="block font-medium">{{ __('له أحجام متغيرة') }}</span><span class="text-xs text-slate-500">{{ \App\Platform\PosControls::words(__('عادي، وسط، كبير… لكل حجم سعره ورمزه، ويختار الزبون الحجم في المنيو، ويختاره الكاشير في نقطة البيع وتطبيق الموظف'), __('عادي، وسط، كبير… لكل حجم سعره ورمزه، ويختار الزبون الحجم في المنيو، ويختاره الموظف في تطبيق الموظف')) }}</span></span></label>
 <p class="hidden text-xs text-slate-500 sm:col-span-2" data-multi-variants>{{ __('لهذا الصنف أكثر من خيار (مثل اللون والمقاس)، فمتغيراته تُدار من صفحة المتغيرات.') }} <a href="#" class="underline" data-variants-link>{{ __('المتغيرات') }}</a></p>
 <div class="hidden min-w-0 sm:col-span-2 [form:has([data-has-sizes]:checked)_&]:block" data-sizes-box>
     <div class="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700">

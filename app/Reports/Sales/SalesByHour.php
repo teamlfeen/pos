@@ -2,6 +2,7 @@
 
 namespace App\Reports\Sales;
 
+use App\Platform\PosControls;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -11,7 +12,7 @@ class SalesByHour extends SalesBreakdown
 
     public static function title(): string { return __('المبيعات حسب الساعة'); }
 
-    public static function description(): string { return __('أوقات الذروة خلال اليوم لترتيب الورديات والموظفين.'); }
+    public static function description(): string { return PosControls::words(__('أوقات الذروة خلال اليوم لترتيب الورديات والموظفين.'), __('أوقات الذروة خلال اليوم لتنظيم مواعيد الموظفين.')); }
 
     protected function dimensionLabel(): string { return __('الساعة'); }
 

@@ -2,10 +2,12 @@
      cheque = true (السندات): طريقة «شيك» برقم الشيك والبنك وتاريخ الاستحقاق --}}
 @php $px = $prefix ?? 'pf';
     // branch: فرع العملية (عقد إيجار…) ← الافتراضي صندوق مفتوح من فرعها، ثم أي صندوق منه (TAS-2755)
-    $defReg = old('cash_register_id') ?? (isset($branch) ? ($registers->first(fn ($r) => $r->branch_id == $branch && $r->openSession) ?? $registers->firstWhere('branch_id', $branch))?->id : null); $methods = ($cheque ?? false) ? \App\Models\CashMovement::VOUCHER_METHODS : \App\Models\CashMovement::METHODS; @endphp
-<div><label class="label" for="{{ $px }}-reg">{{ __('الصندوق') }}</label>
+    $defReg = old('cash_register_id') ?? (isset($branch) ? ($registers->first(fn ($r) => $r->branch_id == $branch && $r->openSession) ?? $registers->firstWhere('branch_id', $branch))?->id : null); $methods = ($cheque ?? false) ? \App\Models\CashMovement::VOUCHER_METHODS : \App\Models\CashMovement::METHODS;
+    // بلا نقطة بيع (TAS-3922): الصندوق حساب نقد الفرع، فيُعرض الفرع وحده بلا كلمة الصندوق ولا الوردية
+    $payPos = \App\Platform\PosControls::sellsPos(auth()->user()?->establishment); @endphp
+<div><label class="label" for="{{ $px }}-reg">{{ $payPos ? __('الصندوق') : __('الفرع') }}</label>
     <select id="{{ $px }}-reg" name="cash_register_id" class="input" required data-pay-reg>
-        @foreach ($registers as $r)<option value="{{ $r->id }}" data-branch="{{ $r->branch_id }}" @selected($defReg == $r->id)>{{ $r->branch->code }} · {{ $r->name }}{{ $r->openSession ? '' : ' ('.__('بدون وردية').')' }}</option>@endforeach
+        @foreach ($registers as $r)<option value="{{ $r->id }}" data-branch="{{ $r->branch_id }}" @selected($defReg == $r->id)>@if ($payPos){{ $r->branch->code }} · {{ $r->name }}{{ $r->openSession ? '' : ' ('.__('بدون وردية').')' }}@else{{ $r->branch->code }} · {{ $r->branch->name }}@endif</option>@endforeach
     </select></div>
 <div><label class="label" for="{{ $px }}-method">{{ __('الطريقة') }}</label>
     <select id="{{ $px }}-method" name="method" class="input" required data-pay-method data-on-open>

@@ -2,6 +2,8 @@
 
 namespace App\Mcp;
 
+use App\Models\Establishment;
+use App\Platform\PosControls;
 use Illuminate\Support\Facades\Route;
 
 /**
@@ -85,13 +87,37 @@ class Explain
             ['list_changes', 'undo_change', 'daily_brief']],
     ];
 
+    /** مواضيع نقطة البيع والصندوق: لا يشرحها المساعد لمنشأة لا تبيع من نقطة البيع (TAS-3922) */
+    public const POS_TOPICS = ['pos', 'cash'];
+
+    /** شرح بديل بلا ذكر لنقطة البيع أو الصندوق لمنشأة لا تبيع منها */
+    public const NO_POS_TEXTS = [
+        'quotations' => 'عرض السعر مستند للعميل بأسعار قائمته وعروضه وصلاحية محددة، يُرسل برابط يقبله العميل أو يرفضه منه. والمقبول يتحول إلى أمر بيع يحجز الكميات ثم يُفوتر كله أو بعضه.',
+        'accounting' => 'البيع والشراء والمرتجعات والمقبوضات والمصروفات والرواتب والجرد تُرحَّل قيودًا تلقائيًا في دليل الحسابات، ويُضاف القيد اليدوي بسطور متوازنة. ومنها ميزان المراجعة وقائمة الدخل والميزانية وكشف الحساب لكل طرف، وإقفال السنة المالية.',
+        'gift_cards' => 'بطاقة برصيد يُدفع به في المتجر حتى ينفد، وتُباع أو تُهدى. والرصيد المسبق يشحنه العميل بنفسه ليشتري به لاحقًا.',
+    ];
+
+    /** المواضيع التي تخص المنشأة @return array<string, array> */
+    public static function topics(?Establishment $est): array
+    {
+        if (PosControls::sellsPos($est)) {
+            return self::TOPICS;
+        }
+        $topics = array_diff_key(self::TOPICS, array_flip(self::POS_TOPICS));
+        foreach (self::NO_POS_TEXTS as $k => $text) {
+            $topics[$k][2] = $text;
+        }
+
+        return $topics;
+    }
+
     /** قائمة المواضيع، أو شرح موضوع مع رابط شاشته والأدوات المتاحة منه لهذا الربط */
-    public static function topic(?string $key, array $available): array
+    public static function topic(?string $key, array $available, ?Establishment $est = null): array
     {
         if (! $key) {
-            return ['topics' => collect(self::TOPICS)->map(fn ($t, $k) => ['topic' => $k, 'title' => __($t[0])])->values()->all()];
+            return ['topics' => collect(self::topics($est))->map(fn ($t, $k) => ['topic' => $k, 'title' => __($t[0])])->values()->all()];
         }
-        [$title, $route, $text, $tools] = self::TOPICS[$key];
+        [$title, $route, $text, $tools] = self::topics($est)[$key];
 
         return ['topic' => $key, 'title' => __($title), 'text' => __($text), 'screen' => Route::has($route) ? route($route) : null,
             'tools' => array_values(array_filter($tools, fn ($t) => isset($available[$t])))];

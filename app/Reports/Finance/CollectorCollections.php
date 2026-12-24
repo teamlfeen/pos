@@ -5,6 +5,7 @@ namespace App\Reports\Finance;
 use App\Models\CashMovement;
 use App\Models\FinancialAccount;
 use App\Models\User;
+use App\Platform\PosControls;
 use App\Reports\Report;
 use App\Reports\ReportContext;
 use Illuminate\Support\Collection;
@@ -25,7 +26,7 @@ class CollectorCollections extends Report
 
     public static function group(): string { return 'finance'; }
 
-    public static function description(): string { return __('سندات القبض من العملاء لكل محصّل: نقد وشبكة وتحويل وشيكات، والنقد الميداني المسلّم للصندوق والذي ما زال في عهدته (العهدة القائمة الآن مهما كان تاريخها).'); }
+    public static function description(): string { return PosControls::words(__('سندات القبض من العملاء لكل محصّل: نقد وشبكة وتحويل وشيكات، والنقد الميداني المسلّم للصندوق والذي ما زال في عهدته (العهدة القائمة الآن مهما كان تاريخها).'), __('سندات القبض من العملاء لكل محصّل: نقد وشبكة وتحويل وشيكات، والنقد الميداني: ما سلّمه منه وما بقي في عهدته (العهدة القائمة الآن مهما كان تاريخها).')); }
 
     public function filters(): array { return ['range', 'branch', 'collector', 'collection_channel', 'collection_view']; }
 

@@ -2,7 +2,7 @@
 {{-- الحالة الفارغة الموحّدة (TAS-2844): أيقونة حسب نوع الصفحة، وعنوان (المحتوى)، وسطر إرشاد، وزر الإجراء ($action) حين يناسب.
      وحين يكون الفراغ نتيجة بحث أو فلاتر: أيقونة بحث ورسالة «لا توجد نتائج مطابقة» وزر «مسح الفلاتر». --}}
 @php
-    [$kindIcon, $kindHint] = \App\Support\EmptyState::kind(request()->route()?->getName());
+    [$kindIcon, $kindHint] = \App\Support\EmptyState::kind(request()->route()?->getName(), \App\Platform\PosControls::sellsPos(auth()->user()?->establishment));
     $filtered ??= \App\Support\EmptyState::filtered(request());
     $title = trim((string) $slot);
     // نص من جملتين («لا توجد حركات بعد. تظهر هنا…»): الأولى عنوان والباقي إرشاد

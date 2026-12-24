@@ -126,6 +126,7 @@ class BranchChannels
     /** يمسح الذاكرة بعد تغيير قنوات فرع أو حالته */
     public static function forget(?Establishment $est = null): void
     {
+        PosControls::$posMemo = null;
         if ($est && self::$memo) {
             unset(self::$memo[$est]);
         } else {

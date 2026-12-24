@@ -5,15 +5,18 @@ namespace App\Http\Controllers;
 use App\Models\Category;
 use App\Models\Invoice;
 use App\Models\Location;
-use App\Models\OnlineOrder;
+use App\Models\OnlineStore;
 use App\Models\Product;
 use App\Models\ProductLog;
+use App\Platform\PosControls;
 use App\Reports\ReportContext;
 use App\Reports\Stock\StockMovements;
+use App\Services\Preorders;
 use App\Services\ProductDuplicator;
 use App\Services\StockService;
 use App\Support\Addons;
 use App\Support\ProductSections;
+use App\Support\StoreDomain;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -128,7 +131,7 @@ class ProductToolsController extends Controller
             'price_value' => ['required_if:action,price', 'nullable', 'numeric', 'between:-100000,1000000'],
             'preorder' => ['required_if:action,preorder', 'nullable', 'boolean'],
             'preorder_eta' => ['nullable', 'date'],
-            'preorder_pay' => ['nullable', Rule::in(array_keys(\App\Services\Preorders::PAY))],
+            'preorder_pay' => ['nullable', Rule::in(array_keys(Preorders::PAY))],
             'preorder_deposit' => ['nullable', Rule::requiredIf(fn () => $request->input('action') === 'preorder' && $request->boolean('preorder') && $request->input('preorder_pay') === 'deposit'), 'integer', 'min:1', 'max:99'],
         ], ['ids.required' => __('حدد صنفًا واحدًا على الأقل.')]);
         $products = Product::withTemplates()->where('establishment_id', $u->establishment_id)->whereNull('parent_id')->whereIn('public_id', $data['ids'])->get();
@@ -168,7 +171,9 @@ class ProductToolsController extends Controller
                 continue;
             }
             $current = (float) DB::table('stock_levels')->where(['location_id' => $locationId, 'product_id' => $p->id])->lockForUpdate()->value('quantity');
-            $target = match ($mode) { 'set' => $value, 'add' => max(0, $current + $value), default => 0.0 };
+            $target = match ($mode) {
+                'set' => $value, 'add' => max(0, $current + $value), default => 0.0
+            };
             if (abs($target - $current) > 0.0001) {
                 $stock->move($locationId, $p, $target - $current, 'adjustment', null, $user, null, true);
                 $n++;
@@ -193,8 +198,12 @@ class ProductToolsController extends Controller
     /** القنوات المعروضة ← المخفية؛ الأب ومتغيراته معًا */
     private function setChannels($products, array $shown, string $action): int
     {
-        $hidden = array_values(array_diff(array_keys(Product::CHANNELS), $shown)) ?: null;
+        // قناة نقطة البيع لا تُعرض لمنشأة بلا نقطة بيع (TAS-3922)، فتبقى حالتها في كل صنف كما هي
+        $keepPos = ! PosControls::sellsPos(auth()->user()?->establishment);
+        $base = array_values(array_diff(array_keys(Product::CHANNELS), $shown, $keepPos ? ['pos'] : []));
         foreach ($products as $p) {
+            $hidden = $keepPos && in_array('pos', (array) $p->hidden_channels, true) ? ['pos', ...$base] : $base;
+            $hidden = $hidden ?: null;
             $p->update(['hidden_channels' => $hidden]);
             if ($p->has_variants) {
                 Product::where('parent_id', $p->id)->get()->each(fn (Product $v) => $v->update(['hidden_channels' => $hidden]));
@@ -225,7 +234,9 @@ class ProductToolsController extends Controller
     /** percent: زيادة أو نقص بنسبة، وamount: بمبلغ، وset: سعر واحد. الأب بمتغيراته، ولا سعر سالب */
     private function setPrices($products, string $mode, float $value): int
     {
-        $next = fn (float $old) => round(max(0, match ($mode) { 'percent' => $old * (1 + $value / 100), 'amount' => $old + $value, default => $value }), 2);
+        $next = fn (float $old) => round(max(0, match ($mode) {
+            'percent' => $old * (1 + $value / 100), 'amount' => $old + $value, default => $value
+        }), 2);
         foreach ($products as $p) {
             $p->update(['price' => $next((float) $p->price)]);
             if ($p->has_variants) {
@@ -247,6 +258,7 @@ class ProductToolsController extends Controller
         return array_filter(Product::CHANNELS, fn ($c, $k) => match ($k) {
             'store' => Addons::on($est, 'online_store'),
             'menu' => ($sections ?? ProductSections::for($est))['menu'],
+            'pos' => PosControls::sellsPos($est),
             default => true,
         }, ARRAY_FILTER_USE_BOTH);
     }
@@ -254,10 +266,11 @@ class ProductToolsController extends Controller
     /** رابط الصنف في المتجر الإلكتروني (نسخ الرابط من القائمة)، أو null */
     public static function storeUrl(Product $product): ?string
     {
-        $store = \App\Models\OnlineStore::where('establishment_id', $product->establishment_id)->where('is_active', true)->orderBy('id')->first();
+        $store = OnlineStore::where('establishment_id', $product->establishment_id)->where('is_active', true)->orderBy('id')->first();
         if (! $store || ! $product->is_active || ! $product->showsIn('store')) {
             return null;
         }
-        return \App\Support\StoreDomain::route('store.product', [$store->slug, $product->public_id]);
+
+        return StoreDomain::route('store.product', [$store->slug, $product->public_id]);
     }
 }
