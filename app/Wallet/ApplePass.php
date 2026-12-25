@@ -38,7 +38,7 @@ class ApplePass
         $money = fn (float $v) => ['value' => $v, 'currencyCode' => 'SAR'];
         if ($c['kind'] === 'gift') {
             // بطاقة الهدية: الرصيد مرسوم في الشريط العلوي برمز الريال (Strip)، فلا حقل رئيسي فوقه
-            [$header, $primary] = [[['key' => 'brand', 'label' => '', 'value' => $c['store'], 'textAlignment' => 'PKTextAlignmentRight']], []];
+            [$header, $primary] = [[['key' => 'brand', 'value' => $c['store'], 'textAlignment' => 'PKTextAlignmentRight']], []];
             $secondary = array_values(array_filter([
                 ['key' => 'title', 'label' => __('البطاقة'), 'value' => $c['title']],
                 $c['holder'] ? ['key' => 'holder', 'label' => __('المستلم'), 'value' => $c['holder']] : null,
@@ -51,7 +51,7 @@ class ApplePass
             ]));
         } elseif ($c['kind'] === 'gym') {
             // عضوية النادي (TAS-3615): اسم النادي في الرأس، والباقة والمشترك، والرقم والنهاية والحالة
-            [$header, $primary] = [[['key' => 'brand', 'label' => '', 'value' => $c['store'], 'textAlignment' => 'PKTextAlignmentRight']], []];
+            [$header, $primary] = [[['key' => 'brand', 'value' => $c['store'], 'textAlignment' => 'PKTextAlignmentRight']], []];
             $secondary = array_values(array_filter([
                 ['key' => 'title', 'label' => __('العضوية'), 'value' => $c['title']],
                 $c['holder'] ? ['key' => 'holder', 'label' => __('المشترك'), 'value' => $c['holder']] : null,
@@ -63,7 +63,7 @@ class ApplePass
             ]));
         } elseif ($c['kind'] === 'discount') {
             // بطاقة الخصم (TAS-2984): اسم الشبكة في الرأس، والخطة والحامل، والرقم والصلاحية والحالة
-            [$header, $primary] = [[['key' => 'brand', 'label' => '', 'value' => $c['store'], 'textAlignment' => 'PKTextAlignmentRight']], []];
+            [$header, $primary] = [[['key' => 'brand', 'value' => $c['store'], 'textAlignment' => 'PKTextAlignmentRight']], []];
             $secondary = array_values(array_filter([
                 ['key' => 'title', 'label' => __('العضوية'), 'value' => $c['title']],
                 $c['holder'] ? ['key' => 'holder', 'label' => __('حامل البطاقة'), 'value' => $c['holder']] : null,
@@ -212,8 +212,9 @@ class ApplePass
         $foot = $member ? [] : [...array_filter($auxiliary, fn ($f) => $f['key'] === 'status'), ...array_filter($auxiliary, fn ($f) => $f['key'] !== 'status')];
 
         return [
-            // الرأس بلا تسمية: Wallet يكتب التسميات بتباعد بين الحروف يفصل حروف العربية (بلاغ حسن 22/12)، والشعار والعلامة يكفيان
-            'headerFields' => array_map(fn ($f) => array_merge($f, ['label' => '']), array_slice($header, 0, 1)),
+            // الرأس بلا تسمية: Wallet يكتب التسميات بتباعد بين الحروف يفصل حروف العربية (بلاغ حسن 22/12)، والشعار والعلامة يكفيان.
+            // والمفتاح محذوف لا فارغ: التسمية الفارغة تحجز سطرًا فينزل الاسم عن مستوى الشعار (بلاغ حسن 25/12)
+            'headerFields' => array_map(fn ($f) => array_diff_key($f, ['label' => true]), array_slice($header, 0, 1)),
             'primaryFields' => array_slice($main, 0, 4),
             'footerFields' => array_values(array_slice([...array_slice($header, 1), ...$foot, ...array_slice($main, 4)], 0, 2)),
             'backFields' => $back,
@@ -271,7 +272,7 @@ class ApplePass
         };
         $header = [$c['brand'] !== null
             ? ['key' => 'brand', 'label' => $c['title'], 'value' => $c['brand'], 'textAlignment' => 'PKTextAlignmentRight']
-            : ['key' => 'brand', 'label' => '', 'value' => $c['title'], 'textAlignment' => 'PKTextAlignmentRight']];
+            : ['key' => 'brand', 'value' => $c['title'], 'textAlignment' => 'PKTextAlignmentRight']];
         foreach ($e['header'] as $x) {
             $header[] = $field($x, 'header');
         }

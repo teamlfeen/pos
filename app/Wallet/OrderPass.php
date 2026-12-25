@@ -182,7 +182,7 @@ class OrderPass
             'changeMessage' => $c['number'] ? __('طلبك رقم :n: %@', ['n' => $c['number']]) : '%@'];
 
         return [
-            [['key' => 'brand', 'label' => '', 'value' => $c['store'], 'textAlignment' => 'PKTextAlignmentRight']],
+            [['key' => 'brand', 'value' => $c['store'], 'textAlignment' => 'PKTextAlignmentRight']],
             [['key' => 'number', 'label' => $c['number'] ? __('رقم الطلب') : __('مرجع الطلب'), 'value' => $c['display_code']]],
             [$status, ['key' => 'service', 'label' => __('نوع الطلب'), 'value' => $c['place'] ?: $c['service']]],
             array_values(array_filter([

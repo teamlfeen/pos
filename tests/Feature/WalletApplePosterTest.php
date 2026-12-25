@@ -64,8 +64,9 @@ class WalletApplePosterTest extends TestCase
         $poster = $json['posterGeneric'];
         $this->assertSame(1, count($poster['headerFields']));
         // رأس Poster بلا تسمية (TAS-3805: تباعد حروف التسمية يفصل العربية)
-        $this->assertSame(['label' => ''] + $json['storeCard']['headerFields'][0], ['label' => $poster['headerFields'][0]['label']] + $poster['headerFields'][0]);
-        $this->assertSame('', $poster['headerFields'][0]['label']);
+        // والمفتاح محذوف لا فارغ: التسمية الفارغة تحجز سطرًا فينزل الاسم عن مستوى الشعار (بلاغ حسن 25/12)
+        $this->assertSame(array_diff_key($json['storeCard']['headerFields'][0], ['label' => true]), $poster['headerFields'][0]);
+        $this->assertArrayNotHasKey('label', $poster['headerFields'][0]);
         $this->assertNotEmpty($poster['primaryFields']);
         $this->assertLessThanOrEqual(4, count($poster['primaryFields']));
         $this->assertLessThanOrEqual(2, count($poster['footerFields']));

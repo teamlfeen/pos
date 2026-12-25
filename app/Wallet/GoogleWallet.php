@@ -161,6 +161,7 @@ class GoogleWallet
             return $body + array_filter(['accountId' => (string) $c['holder'], 'accountName' => $c['branch'] ?: $c['role'],
                 'loyaltyPoints' => ['label' => __('طلبات بانتظارك'), 'balance' => $c['voided'] ? ['string' => $c['status']] : ['int' => $c['waiting']]],
                 'textModulesData' => [['id' => 'latest', 'header' => __('آخر طلب'), 'body' => $c['latest'] ?: '—'],
+                    ...($c['recent'] ? [['id' => 'recent', 'header' => __('آخر الطلبات'), 'body' => implode("\n", $c['recent'])]] : []),
                     ['id' => 'channels', 'header' => __('تُشعرك بـ'), 'body' => $c['channels'] ?: __('لم تختر أي نوع')]]]);
         }
         if ($pass->kind === 'order') {

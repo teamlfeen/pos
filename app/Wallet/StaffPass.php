@@ -119,8 +119,53 @@ class StaffPass
             'branch' => $branches->count() > 2 ? $branches->first().' (+'.($branches->count() - 1).')' : $branches->implode('، '),
             'waiting' => array_sum($counts), 'counts' => $counts,
             'channels' => implode('، ', array_map(fn ($c) => __(self::SOURCES[$c]), array_keys($counts))),
-            'latest' => $pass->notice, 'url' => self::url($user), 'barcode' => 'none',
+            'latest' => $pass->notice, 'recent' => $live ? self::recent($user) : [], 'url' => self::url($user), 'barcode' => 'none',
         ];
+    }
+
+    /** عدد آخر الطلبات في البطاقة: ثلاثة على الوجه، والقائمة كلها في الخلف */
+    public const RECENT = 5;
+
+    /**
+     * آخر طلبات المنيو والمتجر الإلكتروني في فروع الموظف، من القنوات التي اختارها (طلب حسن 25/12): «#رقم — العميل — المبلغ».
+     * غير المدفوع بعد لا يظهر لأنه لم يصل المطعم، وتذاكر المطبخ بلا مبلغ ولا عميل فلا تدخلها.
+     *
+     * @return list<string>
+     */
+    public static function recent(User $user): array
+    {
+        $chosen = self::chosen($user);
+        $branches = $user->branchIds();
+        $rows = collect();
+        if (in_array('menu', $chosen, true)) {
+            $rows = $rows->concat(TableRequest::query()->with('restaurantOrder')->whereIn('branch_id', $branches)->where('kind', 'order')
+                ->where('status', '!=', MenuPayments::UNPAID)->latest('id')->limit(self::RECENT)->get()
+                ->map(fn (TableRequest $r) => [$r->created_at, self::line(self::requestRef($r), $r->contact['name'] ?? null, $r->total), 'menu']));
+        }
+        if (in_array('online', $chosen, true)) {
+            $rows = $rows->concat(OnlineOrder::query()->where('establishment_id', $user->establishment_id)->whereIn('branch_id', $branches)
+                ->whereNotIn('status', OnlineOrder::UNPAID)->latest('id')->limit(self::RECENT)->get()
+                ->map(fn (OnlineOrder $o) => [$o->created_at, self::line('#'.$o->number, $o->customer_name, $o->total), 'online']));
+        }
+        // المصدر يظهر حين يختار الموظف أكثر من قناة للطلبات
+        $both = $rows->pluck(2)->unique()->count() > 1;
+
+        return $rows->sortByDesc(fn ($r) => $r[0]?->getTimestamp() ?? 0)->take(self::RECENT)
+            ->map(fn ($r) => $r[1].($both ? ' ('.__(self::SOURCES[$r[2]]).')' : ''))->values()->all();
+    }
+
+    /** «#12 — شهد — 25 ر.س» */
+    public static function line(string $ref, ?string $customer, $total): string
+    {
+        $amount = $total !== null ? rtrim(rtrim(number_format((float) $total, 2), '0'), '.').' '.__('ر.س') : null;
+
+        return implode(' — ', array_filter([$ref, filled($customer) ? trim($customer) : null, $amount]));
+    }
+
+    /** رقم طلب المنيو: رقمه الداخلي بعد القبول، وإلا مرجعه */
+    private static function requestRef(TableRequest $r): string
+    {
+        return $r->restaurantOrder?->number ? '#'.$r->restaurantOrder->number : '#'.MenuReceipt::ref($r);
     }
 
     /** نص الإشعار: «طلب جديد #12 — المنيو» */
@@ -149,7 +194,9 @@ class StaffPass
             if (! $new && $pass->state === (string) $waiting) {
                 continue;
             }
-            $pass->forceFill(['state' => (string) $waiting] + ($new ? ['notice' => $ref.' — '.__(self::SOURCES[$channel])] : []))->saveQuietly();
+            // طلب المنيو والمتجر: «#12 — العميل — المبلغ»، وتذكرة المطبخ: «#12 — المطبخ»
+            $notice = $channel === 'kitchen' || ! str_contains((string) $ref, ' — ') ? $ref.' — '.__(self::SOURCES[$channel]) : $ref;
+            $pass->forceFill(['state' => (string) $waiting] + ($new ? ['notice' => $notice] : []))->saveQuietly();
             self::refresh($pass, $new);
         }
     }
@@ -162,14 +209,14 @@ class StaffPass
         }
         // يصل الطلب حين يبدأ انتظار القبول: عند إنشائه، أو بعد دفعه إلكترونيًا (unpaid ← pending)
         $arrived = ($r->status ?? 'pending') === 'pending' && ($created || ($r->wasChanged('status') && $r->getOriginal('status') === MenuPayments::UNPAID));
-        self::ping($r->establishment_id, $r->branch_id, 'menu', $arrived ? ($r->restaurantOrder?->number ? '#'.$r->restaurantOrder->number : '#'.MenuReceipt::ref($r)) : null);
+        self::ping($r->establishment_id, $r->branch_id, 'menu', $arrived ? self::line(self::requestRef($r), $r->contact['name'] ?? null, $r->total) : null);
     }
 
     public static function fromOnline(OnlineOrder $o, bool $created): void
     {
         // كالمنيو: الطلب المدفوع إلكترونيًا يصل حين يتأكد دفعه (pending_payment ← new)
         $arrived = ($o->status ?? 'new') === 'new' && ($created || ($o->wasChanged('status') && in_array($o->getOriginal('status'), OnlineOrder::UNPAID, true)));
-        self::ping($o->establishment_id, $o->branch_id, 'online', $arrived ? '#'.$o->number : null);
+        self::ping($o->establishment_id, $o->branch_id, 'online', $arrived ? self::line('#'.$o->number, $o->customer_name, $o->total) : null);
     }
 
     public static function fromTicket(KitchenTicket $t, bool $created): void
@@ -201,18 +248,27 @@ class StaffPass
         }
     }
 
-    /** وجه بطاقة Apple: عدد ما ينتظرك كبيرًا، وآخر طلب (تغيّره يُظهر الإشعار)، والاسم والفرع، وفي الخلف القنوات ورابط الطلبات */
+    /**
+     * وجه بطاقة Apple: عدد ما ينتظرك، وآخر طلب بعميله ومبلغه (تغيّره يُظهر الإشعار)، وآخر الطلبات، والاسم والفرع، وفي الخلف القائمة كاملة والقنوات ورابط الطلبات.
+     * اسم المتجر في الرأس بلا مفتاح label: التسمية الفارغة تحجز سطرًا فوقه فينزل عن مستوى الشعار (بلاغ حسن 25/12).
+     */
     public static function appleFields(array $c): array
     {
+        $recent = $c['recent'] ?? [];
+
         return [
-            [['key' => 'brand', 'label' => '', 'value' => $c['store'], 'textAlignment' => 'PKTextAlignmentRight']],
+            [['key' => 'brand', 'value' => $c['store'], 'textAlignment' => 'PKTextAlignmentRight']],
             [['key' => 'waiting', 'label' => __('طلبات بانتظارك'), 'value' => $c['voided'] ? $c['status'] : $c['waiting']]],
-            [['key' => 'latest', 'label' => __('آخر طلب'), 'value' => $c['latest'] ?: '—', 'changeMessage' => __('طلب جديد %@')]],
+            array_values(array_filter([
+                ['key' => 'latest', 'label' => __('آخر طلب'), 'value' => $c['latest'] ?: '—', 'changeMessage' => __('طلب جديد %@')],
+                $recent ? ['key' => 'recent', 'label' => __('آخر الطلبات'), 'value' => implode("\n", array_slice($recent, 0, 3))] : null,
+            ])),
             array_values(array_filter([
                 ['key' => 'holder', 'label' => __('الموظف'), 'value' => (string) $c['holder']],
                 $c['branch'] ? ['key' => 'branch', 'label' => __('الفرع'), 'value' => $c['branch']] : null,
             ])),
             [
+                ...($recent ? [['key' => 'recent_all', 'label' => __('آخر الطلبات'), 'value' => implode("\n", $recent)]] : []),
                 ['key' => 'channels', 'label' => __('تُشعرك بـ'), 'value' => $c['channels'] ?: __('لم تختر أي نوع')],
                 ['key' => 'how', 'label' => __('طريقة الاستخدام'), 'value' => __('أبقِ البطاقة في محفظتك، وسيصلك إشعار على شاشة القفل حين يصل طلب جديد. تختار أنواع الطلبات من «حسابي».')],
                 ['key' => 'link', 'label' => __('الطلبات'), 'value' => $c['url'], 'attributedValue' => '<a href="'.e($c['url']).'">'.e(__('فتح الطلبات')).'</a>'],
