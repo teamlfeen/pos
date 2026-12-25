@@ -131,7 +131,7 @@
                 @if (\App\Services\OrderAlarm::on(auth()->user()))
                     {{-- منبّه الطلب الجديد (TAS-3945) --}}
                     {!! $toggle('order_alarm', __('نغمة الطلب الجديد'), __('تتكرر في أي صفحة مفتوحة من النظام حتى تفتح الطلبات أو تقبلها، لطلبات المنيو والمتجر الإلكتروني وتذاكر المطبخ في فروعك.')) !!}
-                    <div class="flex flex-wrap items-center gap-2">{!! $choice('order_tone', collect(\App\Services\OrderAlarm::TONES)->map(fn ($l) => __($l))->all()) !!}
+                    <div class="flex flex-wrap items-center gap-2">{{-- اختياري في الخادم (sometimes)، فلا required على الخيارات --}}{!! str_replace(' required ', ' ', $choice('order_tone', collect(\App\Services\OrderAlarm::TONES)->map(fn ($l) => __($l))->all())) !!}
                         <button type="button" class="btn btn-sm" data-tone-try>{{ __('جرّب النغمة') }}</button></div>
                 @endif
                 {!! $toggle('help_fab', __('زر «تحتاج مساعدة؟» العائم'), __('في زاوية الشاشة: شرح الشاشة الحالية، والمساعد الذكي، ومحادثة الدعم. لا يظهر في نقطة البيع.')) !!}
