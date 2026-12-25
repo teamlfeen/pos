@@ -142,6 +142,19 @@ class WalletStaffPassTest extends TestCase
         $this->assertSame('طلب جديد %@', $this->field($pass, 'latest')['changeMessage']);
         $this->assertArrayNotHasKey('barcodes', $json);
         $this->assertArrayNotHasKey('expirationDate', $json);
+        // البطاقة الذكية في iOS 27 (TAS-3940): نمط Poster بالحقول نفسها، وزر «الطلبات» يفتح الطلبات المنتظرة، وصور Poster في الملف
+        $this->assertSame('waiting', ApplePass::json($pass)['posterGeneric']['primaryFields'][0]['key']);
+        $this->assertSame('طلب جديد %@', collect(ApplePass::json($pass)['posterGeneric']['primaryFields'])->firstWhere('key', 'latest')['changeMessage']);
+        config(['wallet.apple.featured_actions' => true]);
+        $this->assertSame([['identifier' => 'order', 'type' => 'order', 'url' => route('menu-orders.index', ['tab' => 'pending'])]], ApplePass::json($pass)['featuredActions']);
+        $zip = tempnam(sys_get_temp_dir(), 'pk');
+        file_put_contents($zip, ApplePass::build($pass->fresh()));
+        $files = new \ZipArchive;
+        $files->open($zip);
+        $this->assertNotFalse($files->locateName('artwork@2x.png'));
+        $this->assertNotFalse($files->locateName('icon.png'));
+        $files->close();
+        unlink($zip);
         // الرابط العام لا يعرض شيئًا بلا دخول: يحوّل إلى صفحة الطلبات
         $this->get(route('wallet.member', $pass->serial))->assertRedirect(route('menu-orders.index', ['tab' => 'pending']));
         // Google: الفئة والكائن
@@ -234,6 +247,8 @@ class WalletStaffPassTest extends TestCase
         $chef->delete();
         $this->assertNull($pass->fresh()->user_id);
         $this->assertTrue(ApplePass::json($pass->fresh())['voided']);
+        config(['wallet.apple.featured_actions' => true]);
+        $this->assertArrayNotHasKey('featuredActions', ApplePass::json($pass->fresh())); // الموقوفة بلا أزرار
     }
 
     public function test_the_staff_app_gets_the_wallet_link_for_its_device_and_saves_the_choice(): void

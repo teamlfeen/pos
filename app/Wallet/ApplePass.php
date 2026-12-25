@@ -148,7 +148,7 @@ class ApplePass
             'relevantDate' => $c['state'] === 'ready' ? $pass->updated_at->toIso8601String() : null,
             'locations' => $b?->lat !== null && $b?->lng !== null ? [['latitude' => $b->lat, 'longitude' => $b->lng, 'relevantText' => $c['status']]] : null,
             'storeCard' => ['headerFields' => $header, 'primaryFields' => $primary, 'secondaryFields' => $secondary, 'auxiliaryFields' => $auxiliary, 'backFields' => $back],
-        ], fn ($v) => $v !== null);
+        ] + self::smart($pass, $c, [$header, $primary, $secondary, $auxiliary, $back]), fn ($v) => $v !== null);
     }
 
     /** بطاقة الموظف (TAS-3938): storeCard بلا رمز ولا شريط ولا انتهاء، وتغيّر «آخر طلب» يُظهر الإشعار على شاشة القفل */
@@ -170,7 +170,22 @@ class ApplePass
             'authenticationToken' => $pass->auth_token,
             'voided' => $c['voided'] ?: null,
             'storeCard' => ['headerFields' => $header, 'primaryFields' => $primary, 'secondaryFields' => $secondary, 'auxiliaryFields' => $auxiliary, 'backFields' => $back],
-        ], fn ($v) => $v !== null);
+        ] + self::smart($pass, $c, [$header, $primary, $secondary, $auxiliary, $back]), fn ($v) => $v !== null);
+    }
+
+    /**
+     * البطاقة الذكية في iOS 27 لبطاقة الطلب وبطاقة الموظف (TAS-3940): نمط Poster Generic من حقول storeCard نفسها
+     * (والأجهزة الأقدم تعرض storeCard)، وزر الوجه order. وتغيّر الحقل ذي changeMessage يُظهر الإشعار في النمطين.
+     */
+    private static function smart(WalletPass $pass, array $c, array $fields): array
+    {
+        [$header, $primary, $secondary, $auxiliary, $back] = $fields;
+        $money = fn (float $v) => ['value' => $v, 'currencyCode' => 'SAR'];
+
+        return [
+            'posterGeneric' => self::poster($c, $money, $header, $primary, $secondary, $auxiliary, $back),
+            'featuredActions' => config('wallet.apple.featured_actions') ? (self::featuredActions($pass, $c) ?: null) : null,
+        ];
     }
 
     /**
@@ -214,6 +229,10 @@ class ApplePass
     {
         if ($c['voided']) {
             return [];
+        }
+        // بطاقة الطلب: «تتبّع الطلب» يفتح صفحة متابعته، وبطاقة الموظف: يفتح طلباته المنتظرة فيقبلها أو يجهزها (TAS-3940)
+        if (in_array($c['kind'], ['order', 'staff'], true)) {
+            return [['identifier' => 'order', 'type' => 'order', 'url' => $c['url']]];
         }
         $info ??= StoreInfo::for($pass->establishment, $pass->design());
         $order = $c['order'] ?? null;
@@ -365,8 +384,8 @@ class ApplePass
         }
         [$c, $design, $colors, $logo] = [$pass->content(), $pass->design(), $pass->colors(), $pass->logoPath()];
         $files = ['pass.json' => json_encode(self::json($pass), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)];
-        // بطاقة الطلب (TAS-3936) وبطاقة الموظف (TAS-3938): الشعار والأيقونة فقط
-        $files += in_array($c['kind'], ['order', 'staff'], true) ? Images::apple($pass->establishment, $logo) : Images::apple($pass->establishment, $logo) + Strip::apple($c, $design, $colors, ($design['stamp'] ?? null) === 'logo' ? Images::onDark($pass->establishment, $logo)[0] ?? null : null)
+        // بطاقة الطلب (TAS-3936) وبطاقة الموظف (TAS-3938): الشعار والأيقونة بلا شريط، وصور Poster (TAS-3940)
+        $files += in_array($c['kind'], ['order', 'staff'], true) ? Images::apple($pass->establishment, $logo) + Images::primaryLogo($pass->establishment, $logo) + Poster::apple($pass->establishment, $c, null, $colors, $logo) : Images::apple($pass->establishment, $logo) + Strip::apple($c, $design, $colors, ($design['stamp'] ?? null) === 'logo' ? Images::onDark($pass->establishment, $logo)[0] ?? null : null)
             // نمط Poster في iOS 27 (TAS-3805): الشعار في primaryLogo ووجه البطاقة في artwork، ولا يرسم فيه logo ولا strip
             + Images::primaryLogo($pass->establishment, $logo) + Poster::apple($pass->establishment, $c, $design, $colors, $logo);
         $manifest = json_encode(array_map('sha1', $files), JSON_UNESCAPED_SLASHES);

@@ -119,6 +119,10 @@ class WalletOrderPassTest extends TestCase
         $this->assertSame(['قيد التحضير', 'طلبك رقم '.$order->number.': %@'], [$this->stateField($json)['value'], $this->stateField($json)['changeMessage']]);
         $this->assertArrayNotHasKey('barcodes', $json);
         $this->assertArrayNotHasKey('relevantDate', $json);
+        // البطاقة الذكية في iOS 27 (TAS-3940): نمط Poster وزر «تتبّع الطلب»
+        $this->assertSame('#'.$order->number, $json['posterGeneric']['primaryFields'][0]['value']);
+        config(['wallet.apple.featured_actions' => true]);
+        $this->assertSame([['identifier' => 'order', 'type' => 'order', 'url' => $pass->publicUrl()]], $this->passJson($pass)['featuredActions']);
         $files = $this->get(route('wallet.apple', $pass->serial))->assertOk()->assertHeader('Content-Type', 'application/vnd.apple.pkpass');
         $this->assertNotEmpty($files->getContent());
 
