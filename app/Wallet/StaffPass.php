@@ -249,25 +249,24 @@ class StaffPass
     }
 
     /**
-     * وجه بطاقة Apple: عدد ما ينتظرك، وآخر طلب بعميله ومبلغه (تغيّره يُظهر الإشعار)، وآخر الطلبات، والاسم والفرع، وفي الخلف القائمة كاملة والقنوات ورابط الطلبات.
-     * اسم المتجر في الرأس بلا مفتاح label: التسمية الفارغة تحجز سطرًا فوقه فينزل عن مستوى الشعار (بلاغ حسن 25/12).
+     * وجه بطاقة Apple كبطاقات المحفظة المعروفة (بلاغ حسن 25/12، IMG_6723): الشعار واسم المتجر في سطر (مرسومان في logo.png)،
+     * وعدد ما ينتظرك مقابلهما، ثم آخر الطلبات بعملائها ومبالغها، والموظف وفرعه في الأسفل. و«آخر طلب» في الخلف: تغيّره يُظهر
+     * الإشعار على شاشة القفل، ولا يتكرر على الوجه مع أول سطر في آخر الطلبات. وفي الخلف القائمة كاملة والقنوات ورابط الطلبات.
      */
     public static function appleFields(array $c): array
     {
         $recent = $c['recent'] ?? [];
 
         return [
-            [['key' => 'brand', 'value' => $c['store'], 'textAlignment' => 'PKTextAlignmentRight']],
-            [['key' => 'waiting', 'label' => __('طلبات بانتظارك'), 'value' => $c['voided'] ? $c['status'] : $c['waiting']]],
-            array_values(array_filter([
-                ['key' => 'latest', 'label' => __('آخر طلب'), 'value' => $c['latest'] ?: '—', 'changeMessage' => __('طلب جديد %@')],
-                $recent ? ['key' => 'recent', 'label' => __('آخر الطلبات'), 'value' => implode("\n", array_slice($recent, 0, 3))] : null,
-            ])),
+            [['key' => 'waiting', 'label' => __('طلبات بانتظارك'), 'value' => $c['voided'] ? $c['status'] : $c['waiting'], 'textAlignment' => 'PKTextAlignmentRight']],
+            [],
+            [['key' => 'recent', 'label' => __('آخر الطلبات'), 'value' => $recent ? implode("\n", array_slice($recent, 0, 3)) : '—']],
             array_values(array_filter([
                 ['key' => 'holder', 'label' => __('الموظف'), 'value' => (string) $c['holder']],
                 $c['branch'] ? ['key' => 'branch', 'label' => __('الفرع'), 'value' => $c['branch']] : null,
             ])),
             [
+                ['key' => 'latest', 'label' => __('آخر طلب'), 'value' => $c['latest'] ?: '—', 'changeMessage' => __('طلب جديد %@')],
                 ...($recent ? [['key' => 'recent_all', 'label' => __('آخر الطلبات'), 'value' => implode("\n", $recent)]] : []),
                 ['key' => 'channels', 'label' => __('تُشعرك بـ'), 'value' => $c['channels'] ?: __('لم تختر أي نوع')],
                 ['key' => 'how', 'label' => __('طريقة الاستخدام'), 'value' => __('أبقِ البطاقة في محفظتك، وسيصلك إشعار على شاشة القفل حين يصل طلب جديد. تختار أنواع الطلبات من «حسابي».')],

@@ -3,6 +3,7 @@
 namespace App\Wallet;
 
 use App\Models\Establishment;
+use App\Support\ArabicGlyphs;
 use App\Support\LogoBackground;
 use Illuminate\Support\Facades\Storage;
 
@@ -10,16 +11,96 @@ use Illuminate\Support\Facades\Storage;
 class Images
 {
     /** @return array<string, string> اسم الملف في البطاقة => محتوى PNG. بلا شعار مرفوع: أيقونة داكنة سادة، ولا شعار في رأس البطاقة (لا يظهر شعار المنصة) */
-    public static function apple(Establishment $est, ?string $logo = null): array
+    public static function apple(Establishment $est, ?string $logo = null, ?string $name = null, string $fg = '#ffffff'): array
     {
-        if (! self::storeLogo($est, $logo)) {
-            return ['icon.png' => self::plainIcon(29), 'icon@2x.png' => self::plainIcon(58), 'icon@3x.png' => self::plainIcon(87)];
+        $has = (bool) self::storeLogo($est, $logo);
+        $files = $has
+            ? ['icon.png' => self::fit($est, 29, 29, true, $logo), 'icon@2x.png' => self::fit($est, 58, 58, true, $logo), 'icon@3x.png' => self::fit($est, 87, 87, true, $logo)]
+            : ['icon.png' => self::plainIcon(29), 'icon@2x.png' => self::plainIcon(58), 'icon@3x.png' => self::plainIcon(87)];
+        if ($name !== null && trim($name) !== '') {
+            foreach (['logo.png' => 1, 'logo@2x.png' => 2, 'logo@3x.png' => 3] as $file => $s) {
+                $files[$file] = self::wordmark($has ? self::tile($est, 50 * $s * self::WORD_SS, $logo) : null, $name, $fg, $s);
+            }
+
+            return $files;
         }
 
-        return [
-            'icon.png' => self::fit($est, 29, 29, true, $logo), 'icon@2x.png' => self::fit($est, 58, 58, true, $logo), 'icon@3x.png' => self::fit($est, 87, 87, true, $logo),
-            'logo.png' => self::tile($est, 50, $logo), 'logo@2x.png' => self::tile($est, 100, $logo), 'logo@3x.png' => self::tile($est, 150, $logo),
-        ];
+        return $has ? $files + ['logo.png' => self::tile($est, 50, $logo), 'logo@2x.png' => self::tile($est, 100, $logo), 'logo@3x.png' => self::tile($est, 150, $logo)] : $files;
+    }
+
+    /** دقة الرسم المضاعفة لصورة الشعار مع الاسم قبل تصغيرها (حواف ناعمة للنص على الخلفية الشفافة) */
+    private const WORD_SS = 3;
+
+    /**
+     * رأس بطاقة Apple Wallet (logo.png، حتى 160×50 نقطة): الشعار ثم اسم المتجر بجانبه بخط Cairo Bold في سطر واحد على مستواه
+     * (بلاغ حسن 25/12): حقل الرأس ينزل تحت مستوى الشعار، وWallet لا يقبل خطًا مخصصًا في الحقول. الاسم بلون نص البطاقة،
+     * والطويل يصغر حتى 13 نقطة ثم يُختصر بـ «…». بلا شعار مرفوع: الاسم وحده.
+     */
+    private static function wordmark(?string $tile, string $name, string $fg, int $s): string
+    {
+        $font = resource_path('fonts/cairo/Cairo-Bold.ttf');
+        $k = $s * self::WORD_SS;
+        [$h, $logoW] = [50 * $k, $tile ? 50 * $k : 0];
+        $gap = $tile ? 8 * $k : 0;
+        // وهامش 0.3 من حجم الخط بعد النص: حد GD لا يحسب امتداد بعض الحروف خارج عرضها (كالكاف في أول الكلمة)
+        $avail = 160 * $k - $logoW - $gap - 6 * $k;
+        // حجم GD بالنقاط على 96 نقطة في البوصة: الحجم 0.75 من ارتفاع الحرف المطلوب بالبكسل
+        $box = fn (string $t, int $pt) => imagettfbbox($pt * $k * 0.75, 0, $font, ArabicGlyphs::visual($t));
+        $width = fn (array $b) => $b[2] - $b[0];
+        $text = trim($name);
+        // سطر واحد من 20 إلى 15 نقطة، ثم سطران متوازنان عند مسافة من 15 إلى 12، ثم سطر 13 مختصرًا بـ «…»
+        [$lines, $words] = [null, preg_split('/\s+/u', $text)];
+        foreach (range(20, 15) as $pt) {
+            if ($width($box($text, $pt)) <= $avail) {
+                $lines = [$text];
+                break;
+            }
+        }
+        $splits = array_map(fn ($i) => [implode(' ', array_slice($words, 0, $i)), implode(' ', array_slice($words, $i))], range(1, max(1, count($words) - 1)));
+        foreach (count($words) > 1 && ! $lines ? range(15, 12) : [] as $pt) {
+            $widest = fn ($pair) => max($width($box($pair[0], $pt)), $width($box($pair[1], $pt)));
+            usort($splits, fn ($x, $y) => $widest($x) <=> $widest($y));
+            if ($widest($splits[0]) <= $avail) {
+                $lines = $splits[0];
+                break;
+            }
+        }
+        if (! $lines) {
+            $pt = 13;
+            while (mb_strlen($text) > 1 && $width($box($text, $pt)) > $avail) {
+                $text = rtrim(mb_substr(rtrim($text, '…'), 0, -1)).'…';
+            }
+            $lines = [$text];
+        }
+        $w = min(160 * $k, $logoW + $gap + max(array_map(fn ($l) => $width($box($l, $pt)), $lines)) + (int) ceil($pt * $k * 0.3));
+        $canvas = imagecreatetruecolor($w, $h);
+        imagesavealpha($canvas, true);
+        imagealphablending($canvas, false);
+        imagefill($canvas, 0, 0, imagecolorallocatealpha($canvas, 0, 0, 0, 127));
+        imagealphablending($canvas, true);
+        if ($tile) {
+            $logo = imagecreatefromstring($tile);
+            imagecopy($canvas, $logo, 0, intdiv($h - imagesy($logo), 2), 0, 0, imagesx($logo), imagesy($logo));
+        }
+        // خط القاعدة يضع منتصف ارتفاع الحرف القائم (H وا) في منتصف الشعار، فلا يغيّر ما تحت السطر مستوى الاسم،
+        // والسطران بينهما قرابة ضعف ارتفاع الحرف (لما فوق الحروف العربية وتحتها) حول المنتصف نفسه. والاسم العربي يبدأ من اليمين بجانب الشعار مثل اللاتيني
+        $cap = -imagettfbbox($pt * $k * 0.75, 0, $font, 'H'.mb_chr(0xFE8D))[7];
+        $step = count($lines) > 1 ? $cap * 1.9 : 0;
+        [$r, $g, $bl] = array_map(fn ($i) => hexdec(substr($fg, $i, 2)), [1, 3, 5]);
+        $color = imagecolorallocate($canvas, $r, $g, $bl);
+        foreach ($lines as $i => $line) {
+            $b = $box($line, $pt);
+            $x = $logoW + $gap - $b[0];
+            imagettftext($canvas, $pt * $k * 0.75, 0, (int) $x, (int) round(($h + $cap) / 2 + ($i - (count($lines) - 1) / 2) * $step), $color, $font, ArabicGlyphs::visual($line));
+        }
+        $out = imagecreatetruecolor(intdiv($w, self::WORD_SS), 50 * $s);
+        imagesavealpha($out, true);
+        imagealphablending($out, false);
+        imagecopyresampled($out, $canvas, 0, 0, 0, 0, imagesx($out), imagesy($out), $w, $h);
+        ob_start();
+        imagepng($out);
+
+        return (string) ob_get_clean();
     }
 
     /** شعار البطاقة الخاص (تصميم بطاقة العميل) أو شعار المنشأة المرفوع (نافذة بيانات المنشأة) إن وُجد */

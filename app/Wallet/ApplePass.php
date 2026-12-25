@@ -38,7 +38,7 @@ class ApplePass
         $money = fn (float $v) => ['value' => $v, 'currencyCode' => 'SAR'];
         if ($c['kind'] === 'gift') {
             // بطاقة الهدية: الرصيد مرسوم في الشريط العلوي برمز الريال (Strip)، فلا حقل رئيسي فوقه
-            [$header, $primary] = [[['key' => 'brand', 'value' => $c['store'], 'textAlignment' => 'PKTextAlignmentRight']], []];
+            [$header, $primary] = [[], []];
             $secondary = array_values(array_filter([
                 ['key' => 'title', 'label' => __('البطاقة'), 'value' => $c['title']],
                 $c['holder'] ? ['key' => 'holder', 'label' => __('المستلم'), 'value' => $c['holder']] : null,
@@ -51,7 +51,7 @@ class ApplePass
             ]));
         } elseif ($c['kind'] === 'gym') {
             // عضوية النادي (TAS-3615): اسم النادي في الرأس، والباقة والمشترك، والرقم والنهاية والحالة
-            [$header, $primary] = [[['key' => 'brand', 'value' => $c['store'], 'textAlignment' => 'PKTextAlignmentRight']], []];
+            [$header, $primary] = [[], []];
             $secondary = array_values(array_filter([
                 ['key' => 'title', 'label' => __('العضوية'), 'value' => $c['title']],
                 $c['holder'] ? ['key' => 'holder', 'label' => __('المشترك'), 'value' => $c['holder']] : null,
@@ -63,7 +63,7 @@ class ApplePass
             ]));
         } elseif ($c['kind'] === 'discount') {
             // بطاقة الخصم (TAS-2984): اسم الشبكة في الرأس، والخطة والحامل، والرقم والصلاحية والحالة
-            [$header, $primary] = [[['key' => 'brand', 'value' => $c['store'], 'textAlignment' => 'PKTextAlignmentRight']], []];
+            [$header, $primary] = [[], []];
             $secondary = array_values(array_filter([
                 ['key' => 'title', 'label' => __('العضوية'), 'value' => $c['title']],
                 $c['holder'] ? ['key' => 'holder', 'label' => __('حامل البطاقة'), 'value' => $c['holder']] : null,
@@ -101,7 +101,7 @@ class ApplePass
             'serialNumber' => $pass->serial,
             'organizationName' => $c['store'],
             'description' => $c['title'].' — '.$c['store'],
-            // اسم البراند حقل في رأس البطاقة (يمينها) لا logoText (يسارها بجانب الشعار)
+            // اسم المتجر مرسوم بخط Cairo Bold بجانب الشعار في logo.png (Images::apple)، والرأس في الجهة المقابلة لقيمة البطاقة
             'backgroundColor' => self::rgb($colors['bg']),
             'foregroundColor' => self::rgb($colors['fg']),
             'labelColor' => self::rgb($colors['label']),
@@ -116,7 +116,7 @@ class ApplePass
                 'relevantText' => __(':branch قريب منك، اعرض البطاقة عند الدفع.', ['branch' => $l['name']])], StoreInfo::locations($info['branches'])) ?: null,
             'storeCard' => ['headerFields' => $header, 'primaryFields' => $primary, 'secondaryFields' => $secondary, 'auxiliaryFields' => $auxiliary, 'backFields' => $back],
             // iOS 27 (TAS-3368): يفضّل Wallet نمط Poster Generic عند وجوده، والأجهزة الأقدم تعرض storeCard كما هو
-            'posterGeneric' => self::poster($c, $money, $header, $primary, $secondary, $auxiliary, $back),
+            'posterGeneric' => self::posterOn() ? self::poster($c, $money, $header, $primary, $secondary, $auxiliary, $back) : null,
             // أزرار وجه البطاقة في iOS 27 بصيغة Apple {identifier,type,url}، وتُوقف بالإعداد عند الحاجة (docs/WALLET.md)
             'featuredActions' => config('wallet.apple.featured_actions') ? (self::featuredActions($pass, $c, $info) ?: null) : null,
         ], fn ($v) => $v !== null);
@@ -188,9 +188,25 @@ class ApplePass
         $money = fn (float $v) => ['value' => $v, 'currencyCode' => 'SAR'];
 
         return [
-            'posterGeneric' => self::poster($c, $money, $header, $primary, $secondary, $auxiliary, $back),
+            'posterGeneric' => self::posterOn() ? self::poster($c, $money, $header, $primary, $secondary, $auxiliary, $back) : null,
             'featuredActions' => config('wallet.apple.featured_actions') ? (self::featuredActions($pass, $c) ?: null) : null,
         ];
+    }
+
+    /**
+     * نمط Poster في iOS 27 موقوف افتراضيًا (بلاغ حسن 25/12، IMG_6722): يضع الرأس تحت مستوى الشعار، ويكتب الحقول بخط أحادي
+     * يباعد بين الحروف فتنفصل العربية، ولا يقبل الاسم بجانب الشعار. وstoreCard على iOS 27 نفسه يعرض الشعار والاسم في سطر،
+     * والقيمة مقابلهما، والحقول ثم الرمز (مرجعه IMG_6723). يعود بـ WALLET_APPLE_POSTER=true.
+     */
+    public static function posterOn(): bool
+    {
+        return (bool) config('wallet.apple.poster');
+    }
+
+    /** اسم المتجر المرسوم بجانب الشعار (Images::apple): اسم العلامة في بطاقة العميل إن كان ظاهرًا، واسم المتجر في غيرها */
+    public static function brandName(array $c): ?string
+    {
+        return $c['kind'] === 'member' ? $c['brand'] : $c['store'];
     }
 
     /**
@@ -205,6 +221,12 @@ class ApplePass
             ...($c['kind'] === 'gift' ? [['key' => 'p_balance', 'label' => __('الرصيد'), ...$money($c['balance'])]] : []),
             ...$primary, ...$secondary, ...($member ? $auxiliary : []),
         ];
+        // اسم المتجر رأس Poster (لا يُرسم بجانب primaryLogo)، وبقية الرأس في التذييل، وعدد الأختام رئيسي
+        $name = self::brandName($c);
+        $visits = array_values(array_filter($header, fn ($f) => $f['key'] === 'visits'));
+        $header = array_values(array_filter($header, fn ($f) => $f['key'] !== 'visits'));
+        $header = $name !== null ? [['key' => 'brand', 'value' => $name, 'textAlignment' => 'PKTextAlignmentRight'], ...$header] : $header;
+        $main = [...$visits, ...$main];
         // بطاقة الأختام: عدد الأختام أول حقل، فيظهر في شريط الوجه تحت الأختام المرسومة
         if (! empty($c['stamps'])) {
             usort($main, fn ($a, $b) => ($b['key'] === 'visits') <=> ($a['key'] === 'visits'));
@@ -270,9 +292,8 @@ class ApplePass
 
             return $change ? $f + ['changeMessage' => $change] : $f;
         };
-        $header = [$c['brand'] !== null
-            ? ['key' => 'brand', 'label' => $c['title'], 'value' => $c['brand'], 'textAlignment' => 'PKTextAlignmentRight']
-            : ['key' => 'brand', 'value' => $c['title'], 'textAlignment' => 'PKTextAlignmentRight']];
+        // العلامة مرسومة بجانب الشعار، فالرأس لحقول الرأس في التصميم. وإن أخفى التاجر العلامة: عنوان البطاقة في الرأس
+        $header = $c['brand'] !== null ? [] : [['key' => 'brand', 'value' => $c['title'], 'textAlignment' => 'PKTextAlignmentRight']];
         foreach ($e['header'] as $x) {
             $header[] = $field($x, 'header');
         }
@@ -284,6 +305,11 @@ class ApplePass
         // بطاقة الأختام (TAS-3805): الأختام مرسومة في الشريط، فلا حقل رئيسي يكتب فوقها
         if (! empty($c['stamps'])) {
             [$rest, $primary] = [[...$primary, ...$rest], []];
+            // عدد الأختام في الرأس مقابل الشعار والاسم، كبطاقات الأختام المعروفة (مرجع حسن IMG_6723)
+            // مختصرًا «الأختام 4/6» ليتسع بجانب الاسم، ورسالة التغيّر نفسها
+            $visits = array_map(fn ($f) => ['label' => __('الأختام'), 'value' => min($c['stamps']['have'], $c['stamps']['of']).'/'.$c['stamps']['of'], 'textAlignment' => 'PKTextAlignmentRight'] + $f,
+                array_values(array_filter($rest, fn ($f) => $f['key'] === 'visits')));
+            [$header, $rest] = [[...$visits, ...$header], array_values(array_filter($rest, fn ($f) => $f['key'] !== 'visits'))];
         }
         $rest = array_slice($rest, 0, 4);
 
@@ -293,7 +319,8 @@ class ApplePass
     /** حقول خلف بطاقة العميل المنقولة إليه من تصميمها */
     private static function memberBack(array $c, \Closure $money): array
     {
-        $back = [];
+        // اسم البطاقة (البرنامج) في الخلف: الوجه للعلامة بجانب الشعار وقيمة البطاقة مقابلها
+        $back = $c['brand'] !== null ? [['key' => 'title', 'label' => __('البطاقة'), 'value' => $c['title']]] : [];
         foreach ($c['entries']['back'] as $x) {
             $back[] = ['key' => 'b_'.$x['field'], 'label' => $x['label']] + ($x['type'] === 'money' ? $money((float) $x['value']) : ['value' => $x['value']]);
         }
@@ -391,9 +418,11 @@ class ApplePass
         [$c, $design, $colors, $logo] = [$pass->content(), $pass->design(), $pass->colors(), $pass->logoPath()];
         $files = ['pass.json' => json_encode(self::json($pass), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)];
         // بطاقة الطلب (TAS-3936) وبطاقة الموظف (TAS-3938): الشعار والأيقونة بلا شريط، وصور Poster (TAS-3940)
-        $files += in_array($c['kind'], ['order', 'staff'], true) ? Images::apple($pass->establishment, $logo) + Images::primaryLogo($pass->establishment, $logo) + Poster::apple($pass->establishment, $c, null, $colors, $logo) : Images::apple($pass->establishment, $logo) + Strip::apple($c, $design, $colors, Stamps::usesLogo(Stamps::shapeOf($design)) ? Images::onDark($pass->establishment, $logo)[0] ?? null : null)
-            // نمط Poster في iOS 27 (TAS-3805): الشعار في primaryLogo ووجه البطاقة في artwork، ولا يرسم فيه logo ولا strip
-            + Images::primaryLogo($pass->establishment, $logo) + Poster::apple($pass->establishment, $c, $design, $colors, $logo);
+        $smart = in_array($c['kind'], ['order', 'staff'], true);
+        $files += Images::apple($pass->establishment, $logo, self::brandName($c), $colors['fg'])
+            + ($smart ? [] : Strip::apple($c, $design, $colors, Stamps::usesLogo(Stamps::shapeOf($design)) ? Images::onDark($pass->establishment, $logo)[0] ?? null : null))
+            // نمط Poster في iOS 27 إن فُعّل (TAS-3805): الشعار في primaryLogo ووجه البطاقة في artwork، ولا يرسم فيه logo ولا strip
+            + (self::posterOn() ? Images::primaryLogo($pass->establishment, $logo) + Poster::apple($pass->establishment, $c, $smart ? null : $design, $colors, $logo) : []);
         $manifest = json_encode(array_map('sha1', $files), JSON_UNESCAPED_SLASHES);
         $files['manifest.json'] = $manifest;
         $files['signature'] = self::sign($manifest);

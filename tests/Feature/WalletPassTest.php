@@ -300,13 +300,15 @@ class WalletPassTest extends TestCase
         $balance = collect($json['storeCard']['backFields'])->firstWhere('key', 'balance');
         $this->assertSame([75.0, 'SAR'], [(float) $balance['value'], $balance['currencyCode']]);
         $this->assertSame('rgb(9,9,11)', $json['backgroundColor']);
-        // اسم البراند في رأس البطاقة يمينًا، ولا شعار للمنصة إن لم ترفع المنشأة شعارها
+        // اسم البراند مرسوم بخط Cairo Bold في logo.png بجانب الشعار (بلاغ حسن 25/12)، لا حقل رأس ينزل تحته،
+        // وبلا شعار مرفوع: الاسم وحده (لا شعار للمنصة)
         $est->update(['brand_name' => 'براند ريم']);
         $files = $this->unzip($this->get(route('wallet.apple', $pass->serial))->getContent());
-        $header = json_decode($files['pass.json'], true)['storeCard']['headerFields'][0];
-        $this->assertSame(['براند ريم', 'PKTextAlignmentRight'], [$header['value'], $header['textAlignment']]);
+        $this->assertSame([], json_decode($files['pass.json'], true)['storeCard']['headerFields']);
+        [$lw, $lh] = getimagesizefromstring($files['logo@3x.png']);
+        $this->assertSame(150, $lh);
+        $this->assertTrue($lw > 150 && $lw <= 480);
         $this->assertArrayNotHasKey('logoText', json_decode($files['pass.json'], true));
-        $this->assertArrayNotHasKey('logo.png', $files);
         $this->assertSame($card->code, $json['barcodes'][0]['message']);
         $this->assertArrayNotHasKey('voided', $json);
         // الآيفون يرفض البطاقة إذا كان حقل التاريخ بلا وقت
@@ -429,6 +431,7 @@ class WalletPassTest extends TestCase
     public function test_stamp_card_draws_stamps_and_the_logo_on_the_ios27_poster_even_without_points(): void
     {
         // بلاغ حسن 22/12 (كوفي رشا V60): بطاقة أختام والنقاط موقوفة، فظهرت البطاقة سوداء بلا شعار ولا أختام
+        config(['wallet.apple.poster' => true]);
         Storage::fake('local');
         $est = $this->owner->establishment;
         $logo = imagecreatetruecolor(400, 200);
@@ -454,8 +457,10 @@ class WalletPassTest extends TestCase
         $json = json_decode($files['pass.json'], true);
         // الأختام مرسومة في الشريط فلا حقل رئيسي فوقها، وعددها أول حقل في وجه Poster
         $this->assertSame([], $json['storeCard']['primaryFields']);
+        // وعددها في الرأس مقابل الشعار والاسم (مرجع حسن IMG_6723)
+        $this->assertSame('visits', $json['storeCard']['headerFields'][0]['key']);
         $this->assertSame('visits', $json['posterGeneric']['primaryFields'][0]['key']);
-        $this->assertStringContainsString('من 6', $json['posterGeneric']['primaryFields'][0]['value']);
+        $this->assertSame(['الأختام', '0/6'], [$json['storeCard']['headerFields'][0]['label'], $json['posterGeneric']['primaryFields'][0]['value']]);
         $this->assertSame(['have' => 0, 'of' => 6], array_intersect_key($pass->fresh()->content()['stamps'], ['have' => 1, 'of' => 1]));
 
         // بلا بطاقة أختام: الشعار كبيرًا بدل الأختام، فيختلف الرسم

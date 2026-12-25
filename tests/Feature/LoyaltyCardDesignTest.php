@@ -132,7 +132,7 @@ class LoyaltyCardDesignTest extends TestCase
         $json = ApplePass::json($pass->fresh());
 
         $this->assertSame(['rgb(6,78,59)', 'rgb(255,255,255)', 'rgb(110,231,183)'], [$json['backgroundColor'], $json['foregroundColor'], $json['labelColor']]);
-        $this->assertSame('نادي القهوة', $json['storeCard']['headerFields'][0]['label']);
+        $this->assertSame('نادي القهوة', collect($json['storeCard']['backFields'])->firstWhere('key', 'title')['value']);
         $this->assertSame([300], array_column($json['storeCard']['primaryFields'], 'value'));
         $keys = array_column([...$json['storeCard']['secondaryFields'], ...$json['storeCard']['auxiliaryFields']], 'key');
         $this->assertSame(['credit', 'number'], $keys);
@@ -233,8 +233,9 @@ class LoyaltyCardDesignTest extends TestCase
 
         $json = ApplePass::json($pass->fresh());
         $card = $json['storeCard'];
-        $this->assertSame(['نادي الهيل', 'هيل وزعفران'], [$card['headerFields'][0]['label'], $card['headerFields'][0]['value']]);
-        $this->assertSame(['holder', 'العضو', $this->customer->name], [$card['headerFields'][1]['key'], $card['headerFields'][1]['label'], $card['headerFields'][1]['value']]);
+        // العلامة مرسومة بجانب الشعار (logo.png)، واسم البطاقة في الخلف، والرأس لحقول التصميم (بلاغ حسن 25/12)
+        $this->assertSame(['هيل وزعفران', 'نادي الهيل'], [ApplePass::brandName($pass->fresh()->content()), collect($card['backFields'])->firstWhere('key', 'title')['value']]);
+        $this->assertSame(['holder', 'العضو', $this->customer->name], [$card['headerFields'][0]['key'], $card['headerFields'][0]['label'], $card['headerFields'][0]['value']]);
         $this->assertSame(['points', 'رصيدك من الحبات', 640], [$card['primaryFields'][0]['key'], $card['primaryFields'][0]['label'], $card['primaryFields'][0]['value']]);
         $keys = array_column([...$card['secondaryFields'], ...$card['auxiliaryFields']], 'key');
         $this->assertSame('number', end($keys));

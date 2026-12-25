@@ -175,18 +175,23 @@ class OrderPass
         return ['number' => $order->number, 'qr' => Barcode::qrDataUri($pass->publicUrl(), 160)];
     }
 
-    /** وجه بطاقة Apple: رقم الطلب كبيرًا، والحالة (تغيّرها يُظهر الإشعار)، ونوع الطلب والفرع، وفي الخلف رابط المتابعة */
+    /**
+     * وجه بطاقة Apple: الشعار واسم المتجر في سطر (logo.png)، ورقم الطلب مقابلهما، والحالة كبيرة (تغيّرها يُظهر الإشعار)،
+     * ونوع الطلب والفرع ووقت الطلب، وفي الخلف رابط المتابعة
+     */
     public static function appleFields(array $c): array
     {
         $status = ['key' => 'status', 'label' => __('الحالة'), 'value' => $c['status'],
             'changeMessage' => $c['number'] ? __('طلبك رقم :n: %@', ['n' => $c['number']]) : '%@'];
 
         return [
-            [['key' => 'brand', 'value' => $c['store'], 'textAlignment' => 'PKTextAlignmentRight']],
-            [['key' => 'number', 'label' => $c['number'] ? __('رقم الطلب') : __('مرجع الطلب'), 'value' => $c['display_code']]],
-            [$status, ['key' => 'service', 'label' => __('نوع الطلب'), 'value' => $c['place'] ?: $c['service']]],
+            [['key' => 'number', 'label' => $c['number'] ? __('رقم الطلب') : __('مرجع الطلب'), 'value' => $c['display_code'], 'textAlignment' => 'PKTextAlignmentRight']],
+            [$status],
             array_values(array_filter([
+                ['key' => 'service', 'label' => __('نوع الطلب'), 'value' => $c['place'] ?: $c['service']],
                 $c['branch'] ? ['key' => 'branch', 'label' => __('الفرع'), 'value' => $c['branch']] : null,
+            ])),
+            array_values(array_filter([
                 $c['placed'] ? ['key' => 'placed', 'label' => __('وقت الطلب'), 'value' => $c['placed']->toIso8601String(), 'dateStyle' => 'PKDateStyleNone', 'timeStyle' => 'PKDateStyleShort'] : null,
             ])),
             [

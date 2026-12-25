@@ -135,20 +135,22 @@ class WalletStaffPassTest extends TestCase
         $this->assertSame(['staff', '0'], [$pass->kind, $pass->state]);
         $this->get(route('wallet.apple', $pass->serial))->assertOk()->assertHeader('Content-Type', 'application/vnd.apple.pkpass');
         $json = ApplePass::json($pass);
-        $this->assertSame(0, $json['storeCard']['primaryFields'][0]['value']);
+        $this->assertSame(['waiting', 0], [$json['storeCard']['headerFields'][0]['key'], $json['storeCard']['headerFields'][0]['value']]);
         $this->assertSame('ريم', $this->field($pass, 'holder')['value']);
         $this->assertSame($this->register->branch->name, $this->field($pass, 'branch')['value']);
         $this->assertSame('مطعم البطاقة', $json['organizationName']);
         $this->assertSame('طلب جديد %@', $this->field($pass, 'latest')['changeMessage']);
-        // اسم المتجر في الرأس بلا تسمية، فيبقى على مستوى الشعار (بلاغ حسن 25/12)
-        $this->assertSame(['key' => 'brand', 'value' => 'مطعم البطاقة', 'textAlignment' => 'PKTextAlignmentRight'], $json['storeCard']['headerFields'][0]);
-        $this->assertArrayNotHasKey('label', $json['posterGeneric']['headerFields'][0]);
-        $this->assertNull($this->field($pass, 'recent'));
+        // اسم المتجر مرسوم بجانب الشعار في logo.png، والعدد مقابله، و«آخر طلب» في الخلف لا يتكرر على الوجه (بلاغ حسن 25/12)
+        $this->assertSame('مطعم البطاقة', ApplePass::brandName($pass->content()));
+        $this->assertSame('—', $this->field($pass, 'recent')['value']);
+        $this->assertNotNull(collect($json['storeCard']['backFields'])->firstWhere('key', 'latest'));
+        $this->assertArrayNotHasKey('posterGeneric', $json);
         $this->assertArrayNotHasKey('barcodes', $json);
         $this->assertArrayNotHasKey('expirationDate', $json);
         // البطاقة الذكية في iOS 27 (TAS-3940): نمط Poster بالحقول نفسها، وزر «الطلبات» يفتح الطلبات المنتظرة، وصور Poster في الملف
-        $this->assertSame('waiting', ApplePass::json($pass)['posterGeneric']['primaryFields'][0]['key']);
-        $this->assertSame('طلب جديد %@', collect(ApplePass::json($pass)['posterGeneric']['primaryFields'])->firstWhere('key', 'latest')['changeMessage']);
+        config(['wallet.apple.poster' => true]);
+        $this->assertSame(['brand', 'waiting'], [ApplePass::json($pass)['posterGeneric']['headerFields'][0]['key'], ApplePass::json($pass)['posterGeneric']['footerFields'][0]['key']]);
+        $this->assertSame('طلب جديد %@', collect(ApplePass::json($pass)['posterGeneric']['backFields'])->firstWhere('key', 'latest')['changeMessage']);
         config(['wallet.apple.featured_actions' => true]);
         $this->assertSame([['identifier' => 'order', 'type' => 'order', 'url' => route('menu-orders.index', ['tab' => 'pending'])]], ApplePass::json($pass)['featuredActions']);
         $zip = tempnam(sys_get_temp_dir(), 'pk');
@@ -174,11 +176,10 @@ class WalletStaffPassTest extends TestCase
         $ref = '#'.\App\Support\MenuReceipt::ref($req).' — شهد — '.rtrim(rtrim(number_format((float) $req->total, 2), '0'), '.').' ر.س';
         $pass->refresh();
         $this->assertSame(['1', $ref], [$pass->state, $pass->notice]);
-        $this->assertSame(1, ApplePass::json($pass)['storeCard']['primaryFields'][0]['value']);
+        $this->assertSame(1, ApplePass::json($pass)['storeCard']['headerFields'][0]['value']);
         $this->assertSame($ref, $this->field($pass, 'latest')['value']);
         $this->assertSame($ref, $this->field($pass, 'recent')['value']);
         $this->assertSame($ref, $this->field($pass, 'recent_all')['value']);
-        $this->assertContains('recent', array_column(ApplePass::json($pass)['posterGeneric']['primaryFields'], 'key'));
         $this->assertSame($ref, collect(GoogleWallet::objectBody($pass->fresh())['textModulesData'])->firstWhere('id', 'recent')['body']);
         Http::assertSent(fn (HttpRequest $r) => $r->url() === 'https://apns.test/3/device/tok'.$this->owner->id);
         Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), 'loyaltyObject/') && $r->method() === 'PATCH'
@@ -211,7 +212,7 @@ class WalletStaffPassTest extends TestCase
         Http::fake(['*' => Http::response(['id' => 'x'])]);
         Cache::flush();
 
-        $this->assertNull($this->field($pass, 'recent')); // غير المدفوع لم يصل المطعم
+        $this->assertSame('—', $this->field($pass, 'recent')['value']); // غير المدفوع لم يصل المطعم
         $req->update(['status' => 'pending', 'paid_at' => now()]);
         $ref = \App\Wallet\StaffPass::line('#'.\App\Support\MenuReceipt::ref($req), 'شهد', $req->total);
         $pass->refresh();
@@ -241,7 +242,7 @@ class WalletStaffPassTest extends TestCase
         Cache::flush();
         $this->actingAs($this->owner)->post(route('me.account.wallet.channels'), ['channels' => ['kitchen']])->assertRedirect()->assertSessionHas('status', 'حُفظت إشعارات بطاقة المحفظة.');
         $this->assertSame(['kitchen'], StaffPass::chosen($this->owner->fresh()));
-        $this->assertSame(0, ApplePass::json($pass->fresh())['storeCard']['primaryFields'][0]['value']);
+        $this->assertSame(0, ApplePass::json($pass->fresh())['storeCard']['headerFields'][0]['value']);
         Http::fake(['*' => Http::response(['id' => 'x'])]);
         Cache::flush();
         $this->menuOrder();

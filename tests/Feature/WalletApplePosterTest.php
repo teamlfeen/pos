@@ -33,6 +33,7 @@ class WalletApplePosterTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['wallet.apple.poster' => true]);
         $this->seed(DatabaseSeeder::class);
         $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $est = $this->owner->establishment;
@@ -65,7 +66,7 @@ class WalletApplePosterTest extends TestCase
         $this->assertSame(1, count($poster['headerFields']));
         // رأس Poster بلا تسمية (TAS-3805: تباعد حروف التسمية يفصل العربية)
         // والمفتاح محذوف لا فارغ: التسمية الفارغة تحجز سطرًا فينزل الاسم عن مستوى الشعار (بلاغ حسن 25/12)
-        $this->assertSame(array_diff_key($json['storeCard']['headerFields'][0], ['label' => true]), $poster['headerFields'][0]);
+        $this->assertSame(['brand', ApplePass::brandName($pass->content())], [$poster['headerFields'][0]['key'], $poster['headerFields'][0]['value']]);
         $this->assertArrayNotHasKey('label', $poster['headerFields'][0]);
         $this->assertNotEmpty($poster['primaryFields']);
         $this->assertLessThanOrEqual(4, count($poster['primaryFields']));
