@@ -26,7 +26,8 @@ use Illuminate\View\View;
  */
 class MenuOrderController extends Controller
 {
-    public const TABS = ['pending' => 'بانتظار القبول', 'open' => 'المفتوحة', 'paid' => 'المكتملة', 'cancelled' => 'الملغاة'];
+    /** المرتجعة: مدفوع رُد مبلغه كاملًا أو رفضه المطبخ، فلا يظهر في «المكتملة» (TAS-3930) */
+    public const TABS = ['pending' => 'بانتظار القبول', 'open' => 'المفتوحة', 'paid' => 'المكتملة', 'returned' => 'المرتجعة', 'cancelled' => 'الملغاة'];
 
     public function __construct(private readonly MenuOrdersDesk $desk) {}
 
@@ -51,16 +52,21 @@ class MenuOrderController extends Controller
         $pending = TableRequest::with('diningTable:id,name', 'branch:id,name')->whereIn('branch_id', $ids)->where(['kind' => 'order', 'status' => 'pending']);
         $today = now(config('app.display_timezone'))->startOfDay()->tz(config('app.timezone'));
         $counts = (clone $base)->where(fn ($w) => $w->where('status', 'open')->orWhere('closed_at', '>=', $today))->selectRaw('status, COUNT(*) c')->groupBy('status')->pluck('c', 'status');
+        $closedToday = fn () => (clone $base)->where('closed_at', '>=', $today);
+        $counts['returned'] = $closedToday()->returned()->count();
+        $counts['paid'] = ($counts['paid'] ?? 0) - $counts['returned'];
         $counts['pending'] = (clone $pending)->count();
 
         return view('menu-orders.index', [
             'tab' => $tab, 'service' => $service, 'counts' => $counts, 'branches' => $branches,
             'requests' => $tab === 'pending' ? $pending->orderBy('id')->limit(100)->get() : collect(),
-            'orders' => $tab === 'pending' ? null : (clone $base)->with('diningTable:id,name', 'party:id,public_id,name,phone', 'user:id,name', 'invoice:id,public_id,number', 'branch:id,name', 'prepaidRequest')
-                ->where('status', $tab)->when($tab !== 'open', fn ($w) => $w->where('closed_at', '>=', now()->subDays(30))->latest('closed_at'), fn ($w) => $w->oldest())
+            'orders' => $tab === 'pending' ? null : (clone $base)->with('diningTable:id,name', 'party:id,public_id,name,phone', 'user:id,name', 'branch:id,name', 'prepaidRequest')
+                ->with(['invoice' => fn ($w) => $w->select('id', 'public_id', 'number', 'kind', 'status', 'total')->withSum('creditNotes as returned_total', 'total')])
+                ->withExists(['events as kitchen_rejected' => fn ($w) => $w->whereIn('event', ['rejected', 'cancelled'])])
+                ->when(in_array($tab, ['paid', 'returned'], true), fn ($w) => $w->returned($tab === 'returned'), fn ($w) => $w->where('status', $tab))->when($tab !== 'open', fn ($w) => $w->where('closed_at', '>=', now()->subDays(30))->latest('closed_at'), fn ($w) => $w->oldest())
                 ->paginate(30)->withQueryString(),
             'today' => ['count' => (clone $base)->where('created_at', '>=', $today)->where('status', '!=', 'cancelled')->count(),
-                'sales' => (float) (clone $base)->where('closed_at', '>=', $today)->where('status', 'paid')->sum('total')],
+                'sales' => (float) $closedToday()->returned(false)->sum('total')],
             'form' => $this->form($request, $branches),
         ]);
     }

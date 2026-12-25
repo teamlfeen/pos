@@ -6,8 +6,10 @@
     $shopless = $branches->contains(fn ($b) => ! $b->hasChannel('shop'));
     $banks = $shopless ? MenuOrderController::banks(auth()->user()->establishment_id) : collect();
     $pos = \App\Platform\PosControls::sellsPos(auth()->user()->establishment);
+    // حالة الطلب المغلق (TAS-3930): المرتجع كاملًا والمرفوض لا يظهران «مكتملين»
+    $states = ['returned' => ['bad', __('مرتجع بالكامل')], 'rejected' => ['warn', __('مرفوض — بانتظار المرتجع')], 'partial' => ['warn', __('مكتمل — مرتجع جزئيًا')], 'paid' => ['good', __('مكتمل')], 'cancelled' => ['', __('ملغى')]];
 @endphp
-<x-layouts.app :title="__('طلبات المنيو')" :subtitle="__('طلبات المنيو والهاتف والطاولات: اقبل طلب المنيو ليصل المطبخ، وتابع المفتوح حتى تسليمه وتحصيله.')">
+<x-layouts.app :title="__('الطلبات')" :subtitle="__('طلبات المنيو والهاتف والطاولات: اقبل طلب المنيو ليصل المطبخ، وتابع المفتوح حتى تسليمه وتحصيله.')">
     <x-slot:actions>
         <button type="button" class="btn btn-primary" onclick="openForm('menu-order')" data-menu-new>+ {{ __('طلب جديد') }}</button>
         @can('kitchen')<a href="{{ route('kitchen.index') }}" class="btn btn-ghost">{{ __('شاشة المطبخ') }}</a>@endcan
@@ -65,7 +67,9 @@
                     @php $b = $branches->firstWhere('id', $o->branch_id); $contact = $o->contact(); @endphp
                     <tr data-menu-order="{{ $o->public_id }}">
                         <td class="whitespace-nowrap"><span class="font-semibold tabular-nums">#{{ $o->number }}</span>@if ($o->user) <span class="badge" title="{{ __('أدخله :name', ['name' => $o->user->name]) }}">{{ $o->user->name }}</span>@endif
-                            <div class="text-xs text-slate-500 tabular-nums">{{ $o->created_at->timezone($tz)->format('Y-m-d H:i') }}@if ($branches->count() > 1) · {{ $b?->name }}@endif</div></td>
+                            <div class="text-xs text-slate-500 tabular-nums">{{ $o->created_at->timezone($tz)->format('Y-m-d H:i') }}@if ($branches->count() > 1) · {{ $b?->name }}@endif</div>
+                            {{-- الحالة تحت الرقم على الجوال، فعمود الحالة خارج العرض --}}
+                            @if ($o->status !== 'open')@php [$tone, $label] = $states[$st = $o->closedState()]; @endphp<div class="mt-1 sm:hidden"><span class="badge {{ $tone ? 'badge-'.$tone : '' }}">{{ $label }}</span></div>@endif</td>
                         <td class="text-sm">{{ $o->serviceLabel() }}@if ($o->place())<div class="text-xs text-slate-500">{{ $o->place() }}</div>@endif</td>
                         <td class="text-sm">{{ $contact['name'] ?? $o->party?->name ?? '—' }}@if ($contact['phone'] ?? $o->party?->phone)<div class="text-xs text-slate-500" dir="ltr" style="text-align:right">{{ $contact['phone'] ?? $o->party?->phone }}</div>@endif @if ($o->deliveryLine())<div class="max-w-56 truncate text-xs text-slate-500">{{ $o->deliveryLine() }}</div>@endif</td>
                         <td class="max-w-72 text-sm">{{ collect($o->items)->take(3)->map(fn ($i) => (float) $i['quantity'].' × '.($i['name'] ?? ''))->implode('، ') }}@if (count($o->items ?? []) > 3)<span class="text-slate-500"> +{{ count($o->items) - 3 }}</span>@endif</td>
@@ -73,9 +77,10 @@
                         <td class="whitespace-nowrap text-sm">
                             @if ($o->status === 'open')
                                 <span class="badge {{ $o->held ? 'badge-warn' : '' }}">{{ $o->held ? ($o->release_at?->isFuture() ? __('مجدول') : __('بانتظار الدفع')) : ($o->awaitsDelivery() ? __('مدفوع — بانتظار التسليم') : __('في المطبخ')) }}</span>
-                            @elseif ($o->status === 'paid')
-                                @if ($o->invoice)<a href="{{ route('invoices.show', $o->invoice) }}" class="badge badge-good" dir="ltr">{{ $o->invoice->number }}</a>@else<span class="badge badge-good">{{ __('مكتمل') }}</span>@endif
-                            @else<span class="badge">{{ __('ملغى') }}</span>@endif
+                            @else
+                                <span class="badge {{ $tone ? 'badge-'.$tone : '' }}" data-order-state="{{ $st }}">{{ $label }}</span>
+                                @if ($o->invoice)<a href="{{ route('invoices.show', $o->invoice) }}" class="ms-1 text-xs text-slate-500 underline tabular-nums" dir="ltr">{{ $o->invoice->number }}</a>@endif
+                            @endif
                         </td>
                         <td class="whitespace-nowrap text-end">
                             @if ($o->status === 'open')
@@ -87,9 +92,12 @@
                                     <a href="{{ route('pos') }}" class="btn btn-ghost !py-1 text-sm">{{ __('التحصيل في نقطة البيع') }}</a>
                                 @endif
                                 <button type="button" class="btn btn-ghost !py-1 text-sm text-rose-600" onclick="openForm('menu-cancel', {}, @js(route('menu-orders.action', [$o, 'cancel'])))" data-menu-cancel>{{ __('إلغاء') }}</button>
-                            @elseif ($o->status === 'paid' && $o->invoice && auth()->user()->can('return'))
+                            @elseif ($st === 'rejected' && $o->invoice && auth()->user()->can('return'))
+                                {{-- رفضه المطبخ وهو مدفوع: يُرد المبلغ بمرتجع كامل من فاتورته (TAS-3929) --}}
+                                <a href="{{ route('invoices.show', [$o->invoice, 'return' => 1, 'all' => 1]) }}" class="btn btn-primary !py-1 text-sm" data-menu-return>{{ __('إصدار المرتجع') }}</a>
+                            @elseif (in_array($st, ['paid', 'partial'], true) && $o->invoice && auth()->user()->can('return'))
                                 {{-- استرجاع صنف أو بعض الأصناف أو كلها بإشعار دائن، كمرتجع نقطة البيع (TAS-3928) --}}
-                                <a href="{{ route('invoices.show', [$o->invoice, 'return' => 1]) }}" class="btn btn-ghost !py-1 text-sm" data-menu-return>{{ __('استرجاع') }}</a>
+                                <a href="{{ route('invoices.show', [$o->invoice, 'return' => 1]) }}" class="btn btn-ghost !py-1 text-sm" data-menu-return>{{ __('مرتجع') }}</a>
                             @endif
                             <button type="button" class="btn btn-ghost !py-1 text-sm" data-history="{{ route('menu-orders.timeline', $o) }}">{{ __('السجل') }}</button>
                         </td>

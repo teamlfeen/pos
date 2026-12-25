@@ -119,18 +119,18 @@ class Navigation
                 ['kitchen.index', 'شاشة المطبخ', 'M7 3v8a2 2 0 002 2v8M5 3v5a2 2 0 002 2M9 3v5a2 2 0 01-2 2M17 21V3c-2 0-4 2-4 6v5h4', $food && $u->can('kitchen')],
                 // طلبات تطبيقات التوصيل لمن ربط تطبيقًا (هنقرستيشن، جاهز…) لا لكل مطعم (طلب حسن 25/12)، والربط نفسه في الإعدادات
                 ['restaurant.delivery.index', 'طلبات التطبيقات', 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 100-4 2 2 0 000 4zM17 19a2 2 0 100-4 2 2 0 000 4z', $food && $u->can('sell') && \App\Models\DeliveryChannel::query()->where('establishment_id', $u->establishment_id)->exists()],
-                // إعدادات المنيو في الإعدادات وحدها، وطلباته في «الطلبات ← طلبات المنيو» (طلب حسن 25/12، TAS-3928)
+                // «الطلبات» تحت المبيعات (طلب حسن 25/12، TAS-3930): صفحة طلبات القناة، ويُسمّى المتجر باسمه فقط إن ظهرت معه صفحة المنيو
+                ['menu-orders.index', 'الطلبات', 'M6 3h12v18H6zM9 7h6M9 11h6M9 15h3', $menuOrders = $u->can('sell') && $food && in_array('menu', $channels ?? [], true)],
+                ['online-orders.index', $menuOrders ? 'طلبات المتجر الإلكتروني' : 'الطلبات', 'M3 9l1.5-5h15L21 9M3 9h18M3 9a3 3 0 006 0 3 3 0 006 0 3 3 0 006 0M5 12v8h14v-8M10 20v-5h4v5', $u->can('sell') && (! $channels || in_array('store', $channels, true) || (in_array('menu', $channels, true) && ! $food))],
+                // طلب الفاتورة يُدفع على الصندوق، والورديات للصناديق، فلا تظهران لمتجر إلكتروني وحده (TAS-3558)
+                ['invoice-requests.index', 'طلبات الفواتير', 'M8 10h8M8 14h5M5 4h14v16H5z', $pos && $u->can('request-invoice')],
+                // إعدادات المنيو في الإعدادات وحدها، وطلباته في «المبيعات ← الطلبات» (طلب حسن 25/12، TAS-3928 وTAS-3930)
                 ['invoices.index', 'الفواتير والمرتجعات', 'M7 3h10l2 2v16l-3-2-2 2-2-2-2 2-2-2-3 2V5z', $u->can('sell') || $u->can('reports')],
                 ['quotations.index', 'عروض الأسعار والطلبات', 'M9 5h6M9 3h6v4H9zM6 5H5v16h14V5h-1M8 12h8M8 16h5', $u->can('quote')],
                 ['deposits.index', 'العربون والدفعات المقدمة', 'M12 8c-2 0-3 .9-3 2s1 2 3 2 3 .9 3 2-1 2-3 2m0-8V6m0 10v2M3 6h18v12H3z', $u->can('sell') || $u->can('manage-cash')],
                 ['gift-cards.index', 'بطاقات الهدايا والقسائم', 'M3 8h18v4H3zM5 12v8h14v-8M12 8v12M12 8c-1.5-3-5-3.5-5-1s3.5 1 5 1c1.5 0 5 1.5 5-1s-3.5-2-5 1', $u->can('sell') || $u->can('manage-cash')],
             ],
-            'الطلبات' => [
-                // صفحة طلبات لكل قناة (TAS-3924): المتجر لمن يبيع به (وطلبات المنيو للتجزئة تصل إليها)، والمنيو للمطعم الذي يبيع به
-                ['online-orders.index', 'طلبات المتجر الإلكتروني', 'M3 9l1.5-5h15L21 9M3 9h18M3 9a3 3 0 006 0 3 3 0 006 0 3 3 0 006 0M5 12v8h14v-8M10 20v-5h4v5', $u->can('sell') && (! $channels || in_array('store', $channels, true) || (in_array('menu', $channels, true) && ! $food))],
-                ['menu-orders.index', 'طلبات المنيو', 'M6 3h12v18H6zM9 7h6M9 11h6M9 15h3', $u->can('sell') && $food && in_array('menu', $channels ?? [], true)],
-                // طلب الفاتورة يُدفع على الصندوق، والورديات للصناديق، فلا تظهران لمتجر إلكتروني وحده (TAS-3558)
-                ['invoice-requests.index', 'طلبات الفواتير', 'M8 10h8M8 14h5M5 4h14v16H5z', $pos && $u->can('request-invoice')],
+            'الطلبات الداخلية' => [
                 ['transfer-requests.index', 'طلبات التحويل', 'M4 7h12l-3-3M20 17H8l3 3M9 12h6', $transfers && ($u->can('stock') || $u->can('request-purchase'))],
                 ['purchase-requests.index', 'طلبات الشراء الداخلية', 'M9 5h6M9 3h6v4H9zM6 5H5v16h14V5h-1M12 11v6M9 14h6', $u->can('purchase') || $u->can('request-purchase')],
             ],

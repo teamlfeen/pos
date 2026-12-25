@@ -5,10 +5,12 @@ namespace App\Models;
 use App\Models\Concerns\HasPublicId;
 use App\Services\MenuOrdering;
 use App\Services\Seating;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\DB;
 
 /**
  * طلب المطعم: يُفتح من نقطة البيع (طاولة أو سفري أو توصيل)، ويُرسل إلى المطبخ على دفعات،
@@ -60,6 +62,11 @@ class RestaurantOrder extends Model
         return $this->hasOne(TableRequest::class)->whereNotNull('service');
     }
 
+    public function events(): HasMany
+    {
+        return $this->hasMany(OrderEvent::class);
+    }
+
     public function prepaidRequest(): HasOne
     {
         return $this->hasOne(TableRequest::class)->whereNotNull('paid_at');
@@ -69,6 +76,39 @@ class RestaurantOrder extends Model
     public function awaitsDelivery(): bool
     {
         return $this->status === 'open' && ! $this->invoice_id && $this->prepaidRequest !== null;
+    }
+
+    /**
+     * المدفوع الذي لم يكتمل فعلًا (TAS-3930): رُد مبلغ فاتورته كاملًا بإشعارات دائن، أو رفضه المطبخ أو ألغاه وينتظر المرتجع.
+     * لا يُعد «مكتملًا»، فله تبويب «المرتجعة» (و$yes = false للمكتمل حقًّا).
+     */
+    public function scopeReturned(Builder $q, bool $yes = true): Builder
+    {
+        $refunded = fn ($w) => $w->select(DB::raw(1))->from('invoices as ri')->whereColumn('ri.id', 'restaurant_orders.invoice_id')
+            ->whereRaw("(SELECT COALESCE(SUM(cn.total), 0) FROM invoices cn WHERE cn.original_invoice_id = ri.id AND cn.kind = 'credit_note' AND cn.status = 'issued') + 0.01 >= ri.total");
+        $rejected = fn ($w) => $w->select(DB::raw(1))->from('order_events as oe')->whereColumn('oe.restaurant_order_id', 'restaurant_orders.id')->whereIn('oe.event', ['rejected', 'cancelled']);
+        $match = fn ($w) => $w->whereExists($refunded)->orWhereExists($rejected);
+
+        return $q->where('status', 'paid')->when($yes, fn ($w) => $w->where($match), fn ($w) => $w->whereNot($match));
+    }
+
+    /** حالة الطلب المغلق كما تظهر في صفحة الطلبات: cancelled أو returned (رُد كاملًا) أو rejected (ينتظر المرتجع) أو partial أو paid */
+    public function closedState(): ?string
+    {
+        if ($this->status === 'cancelled') {
+            return 'cancelled';
+        }
+        if ($this->status !== 'paid') {
+            return null;
+        }
+        $returns = $this->invoice?->returnState();
+
+        return match (true) {
+            $returns === 'full' => 'returned',
+            (bool) ($this->kitchen_rejected ?? OrderEvent::query()->where('restaurant_order_id', $this->id)->whereIn('event', ['rejected', 'cancelled'])->exists()) => 'rejected',
+            $returns === 'partial' => 'partial',
+            default => 'paid',
+        };
     }
 
     public function branch(): BelongsTo

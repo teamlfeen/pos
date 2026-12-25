@@ -23977,5 +23977,9 @@
     "أُلغي الطلب رقم :n. أصدر مرتجع الفاتورة :inv لرد المبلغ.": "Order #:n cancelled. Issue a return on invoice :inv to refund the amount.",
     "من المطبخ: :reason": "From the kitchen: :reason",
     "رفضه المطبخ: :reason": "Rejected by the kitchen: :reason",
-    "الطلب رقم :n لم يعد في المطبخ.": "Order #:n is no longer in the kitchen."
+    "الطلب رقم :n لم يعد في المطبخ.": "Order #:n is no longer in the kitchen.",
+    "الطلبات الداخلية": "Internal requests",
+    "مرتجع بالكامل": "Fully returned",
+    "مرفوض — بانتظار المرتجع": "Rejected — return pending",
+    "مكتمل — مرتجع جزئيًا": "Completed — partly returned"
 }
