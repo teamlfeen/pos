@@ -41,8 +41,9 @@ class MenuOrdersDesk
         $service = $data['service'];
         $party = filled($data['party_id'] ?? null) ? Party::where('establishment_id', $est->id)->where('is_customer', true)->find($data['party_id']) : null;
         $phone = filled($data['phone'] ?? null) ? (OnlineOrderService::phone($data['phone']) ?? throw ValidationException::withMessages(['phone' => \App\Support\Countries::invalidMessage()])) : null;
-        if (in_array($service, RestaurantOrder::CONTACT, true) && ! $party && ! $phone) {
-            throw ValidationException::withMessages(['phone' => __('اكتب جوال العميل للاستلام والتوصيل.')]);
+        // العميل حقل واحد في النافذة (TAS-3932): الاستلام والتوصيل يحتاجان عميلًا بجواله (name/phone تبقى مقبولة للتوافق)
+        if (in_array($service, RestaurantOrder::CONTACT, true) && ! $phone && blank($party?->phone)) {
+            throw ValidationException::withMessages(['party_id' => $party ? __('أضف جوال العميل من «تعديل البيانات» في حقل العميل.') : __('اختر العميل أو أضفه بجواله للاستلام والتوصيل.')]);
         }
         if ($service === 'delivery' && blank($data['address'] ?? null) && ! $party) {
             throw ValidationException::withMessages(['address' => __('اكتب عنوان التوصيل.')]);

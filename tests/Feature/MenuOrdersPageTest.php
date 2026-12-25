@@ -89,7 +89,7 @@ class MenuOrdersPageTest extends TestCase
 
     public function test_phone_order_for_pickup_or_delivery_keeps_the_customer_and_needs_a_phone_and_address(): void
     {
-        $this->actingAs($this->owner)->post(route('menu-orders.store'), ['branch_id' => $this->register->branch_id, 'service' => 'pickup', 'items' => $this->items()])->assertSessionHasErrors('phone');
+        $this->actingAs($this->owner)->post(route('menu-orders.store'), ['branch_id' => $this->register->branch_id, 'service' => 'pickup', 'items' => $this->items()])->assertSessionHasErrors('party_id');
         $this->post(route('menu-orders.store'), ['branch_id' => $this->register->branch_id, 'service' => 'delivery', 'phone' => '0551112233', 'items' => $this->items()])->assertSessionHasErrors('address');
 
         $this->post(route('menu-orders.store'), ['branch_id' => $this->register->branch_id, 'service' => 'delivery', 'name' => 'منى', 'phone' => '0551112233', 'address' => 'حي الياسمين',
@@ -149,5 +149,26 @@ class MenuOrdersPageTest extends TestCase
         $page->assertDontSee(route('restaurant.delivery.index'), false);
         \App\Models\DeliveryChannel::forceCreate(['establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'platform' => 'hungerstation', 'connector' => 'direct', 'webhook_token' => str_repeat('t', 40), 'is_active' => true]);
         $this->get(route('dashboard'))->assertOk()->assertSee(route('restaurant.delivery.index'), false);
+    }
+
+    /** TAS-3932: العميل حقل واحد كنقطة البيع (بحث وإضافة من الحقل)، بلا حقلي الاسم والجوال، وزر الكاميرا داخل حقل البحث */
+    public function test_the_new_order_dialog_has_one_customer_field_like_the_pos(): void
+    {
+        $html = $this->actingAs($this->owner)->get(route('menu-orders.index'))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('#<label class="label" for="mn-party">'.preg_quote(__('العميل'), '#').'</label>\s*<select id="mn-party" name="party_id" class="input" data-picker="customer">#u', $html);
+        $this->assertStringNotContainsString('id="mn-name"', $html);
+        $this->assertStringNotContainsString('id="mn-phone"', $html);
+        $this->assertDoesNotMatchRegularExpression('#id="mn-search"[^>]*data-cam-scan#', $html);
+
+        $noPhone = Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'individual', 'name' => 'بلا جوال', 'is_customer' => true]);
+        $this->post(route('menu-orders.store'), ['branch_id' => $this->register->branch_id, 'service' => 'pickup', 'party_id' => $noPhone->id, 'items' => $this->items()])
+            ->assertSessionHasErrors(['party_id' => __('أضف جوال العميل من «تعديل البيانات» في حقل العميل.')]);
+
+        $party = Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'individual', 'name' => 'ريم', 'phone' => '0551234567', 'is_customer' => true]);
+        $this->assertStringContainsString('data-phone="0551234567"', $this->get(route('menu-orders.index'))->getContent());
+        $this->post(route('menu-orders.store'), ['branch_id' => $this->register->branch_id, 'service' => 'pickup', 'party_id' => $party->id, 'items' => $this->items()])->assertSessionHasNoErrors();
+        $order = RestaurantOrder::latest('id')->firstOrFail();
+        $this->assertSame($party->id, $order->party_id);
+        $this->assertSame('0551234567', $order->contact()['phone'] ?? null);
     }
 }

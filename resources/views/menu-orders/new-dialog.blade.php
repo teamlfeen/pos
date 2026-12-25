@@ -1,12 +1,14 @@
-{{-- «طلب جديد» في طلبات المنيو (TAS-3924): على طاولة أو بالهاتف (استلام، وسفري، وتوصيل)، والأصناف بالبحث والباركود وملاحظة المطبخ لكل سطر.
-     يُحفظ طلبَ مطعم ويصل المطبخ كطلب نقطة البيع، والإجمالي بتسعير البيع على الخادم --}}
+{{-- «طلب جديد» في الطلبات (TAS-3924): على طاولة أو بالهاتف (استلام، وسفري، وتوصيل)، والأصناف بالبحث والباركود وملاحظة المطبخ لكل سطر.
+     يُحفظ طلبَ مطعم ويصل المطبخ كطلب نقطة البيع، والإجمالي بتسعير البيع على الخادم.
+     العميل حقل واحد كنقطة البيع (TAS-3932): البحث أثناء الكتابة بالاسم أو الجوال، وإضافة عميل جديد بجواله من الحقل نفسه --}}
 @php $mf = $form; $mOld = ['items' => old('items', [])]; @endphp
 <x-form-dialog id="menu-order" :label="__('طلب')" :title="__('طلب جديد')" :action="route('menu-orders.store')" size="max-w-5xl" :submit="__('إرسال إلى المطبخ')"
     :hint="__('طلب على طاولة أو بالهاتف. يصل المطبخ مباشرة، ويُحصَّل عند التسليم أو بعد الأكل.')">
     <div class="grid gap-5 sm:col-span-2 lg:grid-cols-5" data-mn>
         <div class="min-w-0 space-y-3 lg:col-span-3">
             <div class="fd-sec">{{ __('الأصناف') }}</div>
-            <input id="mn-search" class="input" placeholder="{{ __('اسم الصنف أو الرمز أو الباركود ثم Enter') }}" autocomplete="off" data-cam-scan="fill">
+            {{-- زر الكاميرا يضيفه productFinder.attach داخل غلاف الحقل، فلا data-cam-scan هنا (كان الزر يظهر خارج الحقل) --}}
+            <input id="mn-search" class="input" placeholder="{{ __('اسم الصنف أو الرمز أو الباركود ثم Enter') }}" autocomplete="off">
             <div class="overflow-x-auto">
                 <table class="table min-w-[30rem] text-sm">
                     <thead><tr><th>{{ __('الصنف') }}</th><th class="w-20">{{ __('الكمية') }}</th><th>{{ __('ملاحظة للمطبخ') }}</th><th class="w-20 text-end">{{ __('السعر') }}</th><th class="w-8"></th></tr></thead>
@@ -26,23 +28,18 @@
                 <input type="hidden" id="mn-branch" name="branch_id" value="{{ $mf['branches'][0]['id'] }}">
             @endif
             <div class="grid auto-cols-fr grid-flow-col gap-1 rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800" role="radiogroup" aria-label="{{ __('نوع الطلب') }}" id="mn-services"></div>
+            <div><label class="label" for="mn-party">{{ __('العميل') }}</label>
+                <select id="mn-party" name="party_id" class="input" data-picker="customer"><option value="">{{ __('بلا عميل') }}</option>@foreach ($mf['parties'] as $p)<option value="{{ $p->id }}" data-phone="{{ $p->phone }}" @selected(old('party_id') == $p->id)>{{ $p->name }}</option>@endforeach</select>
+                <p class="mt-1 text-xs text-slate-500" data-mn-party-hint hidden>{{ __('للاستلام والتوصيل: اختر العميل أو أضفه بجواله من الحقل.') }}</p></div>
             <div class="grid gap-3 sm:grid-cols-2" data-mn-dine>
                 <div data-mn-tables><label class="label" for="mn-table">{{ __('الطاولة') }}</label><select id="mn-table" name="table_id" class="input"></select></div>
                 <div><label class="label" for="mn-guests">{{ __('عدد الأشخاص') }}</label><input id="mn-guests" name="guests" type="number" min="1" max="500" inputmode="numeric" dir="ltr" class="input" value="{{ old('guests') }}"></div>
             </div>
-            <div class="space-y-3" data-mn-contact hidden>
-                <div><label class="label" for="mn-party">{{ __('عميل مسجل') }}</label>
-                    <select id="mn-party" name="party_id" class="input" data-picker="customer"><option value="">— {{ __('عميل جديد (اكتب الاسم والجوال)') }} —</option>@foreach ($mf['parties'] as $p)<option value="{{ $p->id }}" @selected(old('party_id') == $p->id)>{{ $p->name }}{{ $p->phone ? ' · '.$p->phone : '' }}</option>@endforeach</select></div>
-                <div class="grid gap-3 sm:grid-cols-2" data-mn-new>
-                    <div><label class="label" for="mn-name">{{ __('اسم العميل') }}</label><input id="mn-name" name="name" maxlength="120" class="input" value="{{ old('name') }}"></div>
-                    <div><label class="label" for="mn-phone">{{ __('الجوال') }}</label><input id="mn-phone" name="phone" maxlength="30" dir="ltr" inputmode="tel" placeholder="05xxxxxxxx" class="input" value="{{ old('phone') }}"></div>
-                </div>
-                <div data-mn-delivery hidden class="grid gap-3 sm:grid-cols-2">
-                    <div class="sm:col-span-2"><label class="label" for="mn-address">{{ __('عنوان التوصيل') }}</label><input id="mn-address" name="address" maxlength="300" class="input" value="{{ old('address') }}"></div>
-                    <div><label class="label" for="mn-fee">{{ __('رسوم التوصيل') }}</label><input id="mn-fee" name="delivery_fee" type="number" min="0" step="0.01" inputmode="decimal" dir="ltr" class="input" value="{{ old('delivery_fee') }}"></div>
-                </div>
-                <div><label class="label" for="mn-time">{{ __('وقت الاستلام أو التوصيل') }}</label><input id="mn-time" name="time" maxlength="40" class="input" placeholder="{{ __('مثل: بعد 30 دقيقة') }}" value="{{ old('time') }}"></div>
+            <div data-mn-delivery hidden class="grid gap-3 sm:grid-cols-3">
+                <div class="sm:col-span-2"><label class="label" for="mn-address">{{ __('عنوان التوصيل') }}</label><input id="mn-address" name="address" maxlength="300" class="input" value="{{ old('address') }}"></div>
+                <div><label class="label" for="mn-fee">{{ __('رسوم التوصيل') }}</label><input id="mn-fee" name="delivery_fee" type="number" min="0" step="0.01" inputmode="decimal" dir="ltr" class="input" value="{{ old('delivery_fee') }}"></div>
             </div>
+            <div data-mn-contact hidden><label class="label" for="mn-time">{{ __('وقت الاستلام أو التوصيل') }}</label><input id="mn-time" name="time" maxlength="40" class="input" placeholder="{{ __('مثل: بعد 30 دقيقة') }}" value="{{ old('time') }}"></div>
             <div><label class="label" for="mn-notes">{{ __('ملاحظات الطلب') }}</label><input id="mn-notes" name="notes" maxlength="500" class="input" value="{{ old('notes') }}"></div>
         </div>
     </div>
@@ -91,7 +88,8 @@
             const b = branch(), cur = form.service?.value || oldService;
             $('#mn-services').innerHTML = b.services.map((s) => `<label class="pk-seg"><input type="radio" name="service" value="${s.key}" class="sr-only"><span>${esc(s.name)}</span></label>`).join('');
             const pickS = b.services.some((s) => s.key === cur) ? cur : b.services[0]?.key;
-            if (pickS) form.querySelector(`input[name=service][value="${pickS}"]`).checked = true;
+            // defaultChecked أيضًا: النافذة تُفرَّغ (reset) عند فتحها، فيبقى النوع مختارًا ولا يُرسل الطلب بلا نوع
+            if (pickS) { const r = form.querySelector(`input[name=service][value="${pickS}"]`); r.checked = r.defaultChecked = true; }
             $('#mn-table').innerHTML = `<option value="">— ${esc(__('بدون طاولة'))} —</option>` + b.tables.map((t) => `<option value="${t.id}" ${t.busy ? 'disabled' : ''}>${esc(t.name)}${t.busy ? ' · ' + esc(__('مشغولة')) : ''}</option>`).join('');
             if (oldTable) $('#mn-table').value = oldTable;
             $('[data-mn-tables]').hidden = !b.tables.length;
@@ -103,9 +101,9 @@
             $('[data-mn-contact]').hidden = !(contact || s === 'takeaway');
             $('[data-mn-delivery]').hidden = s !== 'delivery';
             $('#mn-address').required = s === 'delivery' && !$('#mn-party').value;
-            const party = $('#mn-party').value;
-            $('[data-mn-new]').hidden = !!party;
-            $('#mn-phone').required = contact && !party;
+            // الاستلام والتوصيل يحتاجان عميلًا بجواله، فالحقل إجباري لهما (الـselect تحت زر الاختيار يحمل required ورسالة المتصفح)
+            $('#mn-party').required = contact;
+            $('[data-mn-party-hint]').hidden = !contact || !!$('#mn-party').value;
             renumber();
         }
 

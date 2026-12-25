@@ -23906,7 +23906,6 @@
     "إعدادات المنيو": "Menu settings",
     "إلغاء الطلب رقم :n؟": "Cancel order :n?",
     "إلغاء طلب وصل المطبخ يحتاج صلاحية الاعتماد.": "Cancelling an order that reached the kitchen needs the approval permission.",
-    "اكتب جوال العميل للاستلام والتوصيل.": "Enter the customer's mobile for pickup and delivery.",
     "التحصيل في نقطة البيع": "Collect at the point of sale",
     "الطلب رقم :n": "Order :n",
     "الطلب رقم :n لا ينتظر التحصيل.": "Order :n is not awaiting collection.",
@@ -23983,5 +23982,9 @@
     "مرفوض — بانتظار المرتجع": "Rejected — return pending",
     "مكتمل — مرتجع جزئيًا": "Completed — partly returned",
     "طلب المتجر": "Store order",
-    "طلب المنيو": "Menu order"
+    "طلب المنيو": "Menu order",
+    "بلا عميل": "No customer",
+    "للاستلام والتوصيل: اختر العميل أو أضفه بجواله من الحقل.": "For pickup and delivery: choose the customer or add them with their mobile from the field.",
+    "اختر العميل أو أضفه بجواله للاستلام والتوصيل.": "Choose the customer or add them with their mobile for pickup and delivery.",
+    "أضف جوال العميل من «تعديل البيانات» في حقل العميل.": "Add the customer's mobile from «Edit details» in the customer field."
 }
