@@ -45,6 +45,9 @@ class OnlineStore extends Model
         static::created(fn (self $store) => StoreApproval::autoEnableStore($store));
         // المتجر على فرع يجعل «المتجر الإلكتروني» من قنوات الفرع (TAS-3866)، أيًّا كان من أنشأه أو نقله
         static::saved(function (self $store) {
+            if ($store->wasRecentlyCreated || $store->wasChanged('payments_status')) {
+                \App\Services\StorePayments::forgetWallet($store->establishment_id); // رابط المحفظة في القائمة الجانبية
+            }
             if ($store->payment_only || $store->gym_portal || ! ($store->wasRecentlyCreated || $store->wasChanged(['branch_id', 'payment_only']))) {
                 return;
             }

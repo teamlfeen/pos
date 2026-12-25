@@ -31,6 +31,7 @@ use App\Support\Iban;
 use App\Support\StoreDomain;
 use App\Support\Vehicles;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -1257,6 +1258,17 @@ class StorePayments
     {
         return $estId && (StoreWalletEntry::where('establishment_id', $estId)->exists()
             || \App\Models\OnlineStore::where(['establishment_id' => $estId, 'payments_status' => 'approved'])->exists());
+    }
+
+    /** hasWallet للقائمة الجانبية، مخزّن دقيقة لأنه يعمل في كل صفحة، ويُمسح حين تتغير حالة الدفع في متجر المنشأة */
+    public static function hasWalletCached(?int $estId): bool
+    {
+        return $estId && Cache::remember('nav-wallet:'.$estId, 60, fn () => self::hasWallet($estId));
+    }
+
+    public static function forgetWallet(?int $estId): void
+    {
+        Cache::forget('nav-wallet:'.$estId);
     }
 
     /** الحساب المالي الذي تُسجَّل فيه دفعة الفاتورة: الوسيط لمدفوعات المنصة، أو حساب مستحقات المزود للحساب الخاص */

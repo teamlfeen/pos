@@ -38,7 +38,7 @@ class Navigation
         $pos = ! $u->establishment || in_array('pos', PosControls::scopes($u->establishment), true);
         // المنيو للمطعم أو لمن فعّل المنيو الرقمي للتجزئة
         $menu = $food || Addons::on($u->establishment, 'digital_menu');
-        $wallet = ! $inSettings && $u->can('settings') && \App\Services\StorePayments::hasWallet($u->establishment_id);
+        $wallet = ! $inSettings && $u->can('settings') && \App\Services\StorePayments::hasWalletCached($u->establishment_id);
         // قنوات المنشأة (TAS-3920): null لحساب بلا منشأة
         $channels = $u->establishment ? BranchChannels::forEstablishment($u->establishment) : null;
         $groups = $inSettings ? [
