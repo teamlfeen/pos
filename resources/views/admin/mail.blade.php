@@ -142,7 +142,7 @@
                 <h2 class="font-bold">{{ __('رسالة تجربة') }}</h2>
                 <div>
                     <label class="label" for="mail-test-purpose">{{ __('من عنوان') }}</label>
-                    <select id="mail-test-purpose" name="purpose" class="input">
+                    <select id="mail-test-purpose" name="purpose" class="input" required>
                         @foreach ($senders as $p => [$address])
                             <option value="{{ $p }}" @selected(old('purpose') === $p)>{{ __(\App\Support\MailSenders::PURPOSES[$p][1]) }} — {{ $address }}</option>
                         @endforeach
