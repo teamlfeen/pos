@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Branch;
 use App\Models\Category;
 use App\Models\DisplayScreen;
+use App\Models\DisplayScreenPairing;
 use App\Models\DisplaySlide;
 use App\Services\DisplayScreens;
 use App\Support\Barcode;
@@ -13,6 +14,8 @@ use App\Support\MenuDesign;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -38,9 +41,20 @@ class DisplayScreenController extends Controller
     {
         $est = $request->user()->establishment;
         $data = $this->screenData($request, true);
-        $screen = DisplayScreens::create($est, Branch::findOrFail($data['branch_id']), $data);
+        // رمز الربط اختياري: يُتحقق منه قبل الإنشاء، فالرمز الخاطئ لا يترك شاشة بلا جهاز
+        $pairing = filled($request->input('code')) ? DisplayScreens::findPairing($est, $request->input('code')) : null;
+        $screen = DB::transaction(function () use ($est, $data, $pairing) {
+            $screen = DisplayScreens::create($est, Branch::findOrFail($data['branch_id']), $data);
+            if ($pairing) {
+                DisplayScreens::pair($pairing, $screen);
+            }
 
-        return redirect()->route('display-screens.show', $screen)->with('status', __('أُضيفت الشاشة «:name». أضف شرائحها ثم افتح رابطها على الشاشة.', ['name' => $screen->name]));
+            return $screen;
+        });
+
+        return redirect()->route('display-screens.show', $screen)->with('status', $pairing
+            ? __('أُضيفت الشاشة «:name» ورُبطت بالجهاز، فاسمها ظاهر عليه الآن. أضف شرائحها.', ['name' => $screen->name])
+            : __('أُضيفت الشاشة «:name». أضف شرائحها ثم افتح رابطها على الشاشة.', ['name' => $screen->name]));
     }
 
     public function show(Request $request, DisplayScreen $screen): View
@@ -75,6 +89,30 @@ class DisplayScreenController extends Controller
         return back()->with('status', __('جُدّد الرابط وتوقف الرابط القديم. افتح الرابط الجديد على الشاشة.'));
     }
 
+    /** ربط جهاز (تلفزيون) بالشاشة بالرمز الظاهر عليه على /tv (TAS-3939) */
+    public function pairDevice(Request $request, DisplayScreen $screen): RedirectResponse
+    {
+        $this->own($request, $screen);
+        $request->validate(['code' => ['required', 'string', 'max:20']], [], ['code' => __('رمز الربط')]);
+        DisplayScreens::pair(DisplayScreens::findPairing($screen->establishment, $request->input('code')), $screen);
+
+        return back()->with('status', __('رُبط الجهاز بالشاشة «:name»، فاسمها ظاهر عليه الآن.', ['name' => $screen->name]));
+    }
+
+    /** «تعريف الشاشة»: اسمها كبير على الجهاز نفسه لثوانٍ، لتعرف أي شاشة هي */
+    public function identify(Request $request, DisplayScreen $screen): RedirectResponse
+    {
+        $this->own($request, $screen);
+        if (! $screen->is_active) {
+            return back()->with('warning', __('الشاشة موقوفة. فعّلها أولًا.'));
+        }
+        DisplayScreens::identify($screen);
+
+        return back()->with($screen->isOnline() ? 'status' : 'warning', $screen->isOnline()
+            ? __('يظهر الآن اسم «:name» كبيرًا على الشاشة المقصودة.', ['name' => $screen->name])
+            : __('الشاشة «:name» غير متصلة الآن. سيظهر اسمها عليها إن اتصلت خلال :n ثانية.', ['name' => $screen->name, 'n' => DisplayScreen::IDENTIFY_SECONDS]));
+    }
+
     public function destroy(Request $request, DisplayScreen $screen): RedirectResponse
     {
         $this->own($request, $screen);
@@ -95,17 +133,22 @@ class DisplayScreenController extends Controller
             return back()->with('error', __('وصلت الشاشة إلى الحد الأقصى (:n شريحة).', ['n' => DisplayScreens::MAX_SLIDES]));
         }
         $type = $request->validate(['type' => ['required', Rule::in(array_keys(DisplaySlide::TYPES))]])['type'];
-        [$seconds, $config, $active] = $this->slideData($request, $screen, $type, null);
-        $screen->slides()->create(['type' => $type, 'seconds' => $seconds, 'config' => $config, 'is_active' => $active, 'sort' => (int) $screen->slides()->max('sort') + 1]);
+        // البنر: عدة صور دفعة واحدة = صور متتابعة، شريحة لكل ملف بالإعدادات نفسها (TAS-3939)
+        $files = $type === 'media' ? $this->mediaFiles($request, $screen) : [null];
+        $sort = (int) $screen->slides()->max('sort');
+        foreach ($files as $file) {
+            [$seconds, $config, $active] = $this->slideData($request, $screen, $type, null, $file);
+            $screen->slides()->create(['type' => $type, 'seconds' => $seconds, 'config' => $config, 'is_active' => $active, 'sort' => ++$sort]);
+        }
 
-        return back()->with('status', __('أُضيفت الشريحة.'));
+        return back()->with('status', count($files) > 1 ? __('أُضيفت :n شرائح متتابعة.', ['n' => count($files)]) : __('أُضيفت الشريحة.'));
     }
 
     public function updateSlide(Request $request, DisplayScreen $screen, DisplaySlide $slide): RedirectResponse
     {
         $this->ownSlide($request, $screen, $slide);
         $old = $slide->conf('path');
-        [$seconds, $config, $active] = $this->slideData($request, $screen, $slide->type, $slide);
+        [$seconds, $config, $active] = $this->slideData($request, $screen, $slide->type, $slide, $slide->type === 'media' ? ($this->mediaFiles($request, $screen, true)[0] ?? null) : null);
         $slide->update(['seconds' => $seconds, 'config' => $config, 'is_active' => $active]);
         if ($old && $old !== ($config['path'] ?? null)) {
             DisplayScreens::deleteMedia($screen->establishment, $old);
@@ -183,6 +226,51 @@ class DisplayScreenController extends Controller
         return response()->json(DisplayScreens::feed($screen))->header('Cache-Control', 'no-store');
     }
 
+    /**
+     * سؤال الشاشة كل 5 ثوانٍ (TAS-3939): نسخة المحتوى (تغيّرها يجعل الشاشة تطلب بياناتها فورًا دون إعادة تشغيل)،
+     * و«تعريف الشاشة» إن طُلب، ويسجّل اتصالها لتظهر «متصلة» في لوحة التحكم
+     */
+    public function ping(Request $request, string $token): JsonResponse
+    {
+        $screen = DisplayScreens::byToken($token);
+        if (! $screen) {
+            return response()->json(['status' => 'stopped'], 410);
+        }
+        if (! $request->boolean('preview')) {
+            DisplayScreens::seen($screen, $request->userAgent());
+        }
+        $identify = $screen->identify_until?->isFuture() ? (int) ceil(now()->diffInSeconds($screen->identify_until, true)) : 0;
+
+        return response()->json(['v' => DisplayScreens::version($screen), 'identify' => $identify, 'name' => $screen->name])->header('Cache-Control', 'no-store');
+    }
+
+    /** صفحة الربط على التلفزيون: رمز من 6 أرقام يكتبه التاجر في «شاشات العرض»، ثم تتحول وحدها إلى رابط الشاشة */
+    public function pairPage(Request $request): View|BaseResponse
+    {
+        $p = DisplayScreenPairing::with('screen')->where('secret', (string) $request->cookie('tv_wait'))->first();
+        if ($p?->screen && ($target = DisplayScreens::byToken($p->screen->token))) {
+            return redirect()->to($target->url());
+        }
+        if (! $p || ! $p->isOpen()) {
+            $p = DisplayScreens::openPairing($request->userAgent());
+        }
+
+        return response()->view('display.pair', ['p' => $p])
+            ->withCookie(Cookie::make('tv_wait', $p->secret, 60 * 24 * 365, null, null, null, true, false, 'lax'));
+    }
+
+    /** حالة الرمز: مربوط (مع رابط الشاشة) أو ينتظر أو انتهى (فتطلب الصفحة رمزًا جديدًا) */
+    public function pairStatus(string $secret): JsonResponse
+    {
+        $p = DisplayScreenPairing::with('screen')->where('secret', $secret)->first();
+        $screen = $p?->screen ? DisplayScreens::byToken($p->screen->token) : null;
+        if ($screen) {
+            return response()->json(['status' => 'paired', 'url' => $screen->url()]);
+        }
+
+        return response()->json(['status' => $p && $p->isOpen() ? 'waiting' : 'expired'])->header('Cache-Control', 'no-store');
+    }
+
     /** عامل الخدمة: يحفظ الصفحة والبيانات والصور لتستمر الشاشة في العرض دون إنترنت (نطاقه رابط الشاشة وحده) */
     public function worker(string $token): BaseResponse
     {
@@ -210,29 +298,34 @@ class DisplayScreenController extends Controller
             'orientation' => ['required', Rule::in(array_keys(DisplayScreen::ORIENTATIONS))],
             'lang' => ['required', Rule::in(array_keys(DisplayScreen::LANGS))],
             'theme' => ['required', Rule::in(array_keys(DisplayScreen::THEMES))],
+            'mode' => ['nullable', Rule::in(array_keys(DisplayScreen::MODES))],
             'hide_out_of_stock' => ['boolean'],
             'show_header' => ['boolean'],
             'is_active' => ['boolean'],
-        ], [], ['name' => __('اسم الشاشة'), 'branch_id' => __('الفرع'), 'orientation' => __('الاتجاه'), 'lang' => __('اللغة'), 'theme' => __('المظهر')]);
+        ], [], ['name' => __('اسم الشاشة'), 'branch_id' => __('الفرع'), 'orientation' => __('الاتجاه'), 'lang' => __('اللغة'), 'theme' => __('المظهر'), 'mode' => __('نوع الشاشة')]);
 
-        return ['name' => trim($data['name']), 'branch_id' => (int) $data['branch_id'], 'orientation' => $data['orientation'], 'lang' => $data['lang'], 'theme' => $data['theme'],
+        return ['name' => trim($data['name']), 'branch_id' => (int) $data['branch_id'], 'orientation' => $data['orientation'], 'lang' => $data['lang'], 'theme' => $data['theme'], 'mode' => $data['mode'] ?? 'display',
             'hide_out_of_stock' => (bool) ($data['hide_out_of_stock'] ?? false), 'show_header' => (bool) ($data['show_header'] ?? false),
             'is_active' => $creating ? true : (bool) ($data['is_active'] ?? false)];
     }
 
     /** @return array{0: int, 1: array, 2: bool} */
-    private function slideData(Request $request, DisplayScreen $screen, string $type, ?DisplaySlide $slide): array
+    private function slideData(Request $request, DisplayScreen $screen, string $type, ?DisplaySlide $slide, ?UploadedFile $file = null): array
     {
         $est = $request->user()->establishment;
         $rules = [
             'seconds' => ['required', 'integer', 'min:'.DisplaySlide::MIN_SECONDS, 'max:'.DisplaySlide::MAX_SECONDS],
             'is_active' => ['boolean'],
+            // الجدولة اختيارية (TAS-3939): الأيام، وساعة البداية والنهاية، وأول يوم وآخر يوم
+            'days' => ['nullable', 'array'],
+            'days.*' => ['integer', 'between:0,6'],
+            'from' => ['nullable', 'date_format:H:i'],
+            'to' => ['nullable', 'date_format:H:i', 'different:from'],
+            'start_date' => ['nullable', 'date_format:Y-m-d'],
+            'end_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:start_date'],
         ];
         $rules += match ($type) {
-            'media' => [
-                'file' => [$slide ? 'nullable' : 'required', 'file', 'mimetypes:image/jpeg,image/png,image/webp,video/mp4,video/webm', 'max:'.MenuDesign::VIDEO_KB],
-                'fit' => ['required', Rule::in(['cover', 'contain'])],
-            ],
+            'media' => ['fit' => ['required', Rule::in(['cover', 'contain'])]], // الملفات في mediaFiles()
             'promotion' => ['promotion_id' => ['required', Rule::exists('promotions', 'id')->where('establishment_id', $est->id)->whereNull('code')]],
             'category' => [
                 'category_id' => ['required', Rule::exists('categories', 'id')->where('establishment_id', $est->id)],
@@ -252,14 +345,11 @@ class DisplayScreenController extends Controller
             'seconds' => __('مدة الشريحة'), 'file' => __('الصورة أو الفيديو'), 'fit' => __('ملاءمة الصورة'), 'promotion_id' => __('العرض'),
             'category_id' => __('التصنيف'), 'layout' => __('الشكل'), 'per_page' => __('عدد الأصناف في الصفحة'),
             'title' => __('العنوان'), 'title_en' => __('العنوان بالإنجليزية'), 'body' => __('النص'), 'body_en' => __('النص بالإنجليزية'), 'bg' => __('لون الخلفية'),
+            'days' => __('الأيام'), 'from' => __('من الساعة'), 'to' => __('إلى الساعة'), 'start_date' => __('أول يوم'), 'end_date' => __('آخر يوم'),
         ]);
-        // صورة الفيديو تتجاوز حد الصور: الصورة حتى 6 ميغابايت والفيديو حتى 12
-        if (($file = $request->file('file')) && ! str_starts_with((string) $file->getMimeType(), 'video/') && $file->getSize() > MenuDesign::IMAGE_KB * 1024) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['file' => __('حجم الصورة أكبر من :n ميغابايت.', ['n' => MenuDesign::IMAGE_KB / 1024])]);
-        }
         $config = match ($type) {
-            'media' => (function () use ($request, $screen, $slide, $data) {
-                [$path, $kind] = ($file = $request->file('file')) ? DisplayScreens::storeMedia($screen->establishment, $file) : [$slide?->conf('path'), $slide?->conf('kind')];
+            'media' => (function () use ($screen, $slide, $data, $file) {
+                [$path, $kind] = $file ? DisplayScreens::storeMedia($screen->establishment, $file) : [$slide?->conf('path'), $slide?->conf('kind')];
 
                 return ['path' => $path, 'kind' => $kind, 'fit' => $data['fit']];
             })(),
@@ -271,8 +361,41 @@ class DisplayScreenController extends Controller
                 'bg' => ($data['brand_bg'] ?? false) || blank($data['bg'] ?? null) ? null : strtolower($data['bg']),
             ],
         };
+        $schedule = array_filter(['days' => array_values(array_map('intval', $data['days'] ?? [])), 'from' => $data['from'] ?? null, 'to' => $data['to'] ?? null,
+            'start' => $data['start_date'] ?? null, 'end' => $data['end_date'] ?? null]);
+        if ($schedule) {
+            $config['schedule'] = $schedule;
+        }
 
         return [(int) $data['seconds'], $config, (bool) ($data['is_active'] ?? true)];
+    }
+
+    /**
+     * ملفات البنر: files[] (عدة صور متتابعة عند الإضافة) أو file (ملف واحد). الصورة حتى 6 ميغابايت والفيديو حتى 12.
+     *
+     * @return list<UploadedFile>
+     */
+    private function mediaFiles(Request $request, DisplayScreen $screen, bool $editing = false): array
+    {
+        $files = array_values(array_filter([...(array) $request->file('files', []), $request->file('file')]));
+        $room = DisplayScreens::MAX_SLIDES - $screen->slides()->count();
+        $request->validate([
+            'seconds' => ['required', 'integer', 'min:'.DisplaySlide::MIN_SECONDS, 'max:'.DisplaySlide::MAX_SECONDS],
+            'fit' => ['required', Rule::in(['cover', 'contain'])],
+            'files' => [$editing ? 'nullable' : 'required_without:file', 'array', 'max:'.($editing ? 1 : max(1, min(20, $room)))],
+            'files.*' => ['file', 'mimetypes:image/jpeg,image/png,image/webp,video/mp4,video/webm', 'max:'.MenuDesign::VIDEO_KB],
+            'file' => ['nullable', 'file', 'mimetypes:image/jpeg,image/png,image/webp,video/mp4,video/webm', 'max:'.MenuDesign::VIDEO_KB],
+        ], ['files.max' => __('يمكن إضافة :max ملفات على الأكثر هذه المرة.')], ['seconds' => __('مدة الشريحة'), 'fit' => __('ملاءمة الصورة'), 'files' => __('الصور أو الفيديو'), 'files.*' => __('الصورة أو الفيديو'), 'file' => __('الصورة أو الفيديو')]);
+        if (! $files && ! $editing) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['files' => __('اختر صورة أو فيديو.')]);
+        }
+        foreach ($files as $file) {
+            if (! str_starts_with((string) $file->getMimeType(), 'video/') && $file->getSize() > MenuDesign::IMAGE_KB * 1024) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['files' => __('حجم الصورة أكبر من :n ميغابايت.', ['n' => MenuDesign::IMAGE_KB / 1024])]);
+            }
+        }
+
+        return $files;
     }
 
     private function own(Request $request, DisplayScreen $screen): void

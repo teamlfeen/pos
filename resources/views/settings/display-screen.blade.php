@@ -10,7 +10,8 @@
 <x-layouts.app :title="$screen->name" :subtitle="__('شاشة عرض في :branch', ['branch' => $screen->branch?->name])">
     <x-slot:actions>
         <a href="{{ route('display-screens.index') }}" class="btn btn-ghost">{{ __('كل الشاشات') }}</a>
-        <button type="button" class="btn btn-ghost" onclick='openForm("dlg-ds", {{ json_encode($screen->only(["name", "branch_id", "orientation", "lang", "theme"]) + ["hide_out_of_stock" => (int) $screen->hide_out_of_stock, "show_header" => (int) $screen->show_header, "is_active" => (int) $screen->is_active], $J) }}, "{{ route('display-screens.update', $screen) }}")'>{{ __('تعديل الشاشة') }}</button>
+        @if ($screen->is_active)<form method="POST" action="{{ route('display-screens.identify', $screen) }}">@csrf<button class="btn btn-ghost" title="{{ __('يظهر اسم الشاشة كبيرًا عليها لثوانٍ') }}">{{ __('تعريف الشاشة') }}</button></form>@endif
+        <button type="button" class="btn btn-ghost" onclick='openForm("dlg-ds", {{ json_encode($screen->only(["name", "branch_id", "orientation", "lang", "theme", "mode"]) + ["hide_out_of_stock" => (int) $screen->hide_out_of_stock, "show_header" => (int) $screen->show_header, "is_active" => (int) $screen->is_active], $J) }}, "{{ route('display-screens.update', $screen) }}")'>{{ __('تعديل الشاشة') }}</button>
     </x-slot:actions>
 
     <div class="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -20,7 +21,8 @@
             <div class="min-w-0 flex-1 basis-60">
                 <div class="flex flex-wrap items-center gap-2">
                     <h2 class="font-bold">{{ __('رابط الشاشة') }}</h2>
-                    @if (! $screen->is_active)<span class="badge badge-warn">{{ __('موقوفة') }}</span>@elseif ($screen->isOnline())<span class="badge badge-good">{{ __('تعرض الآن') }}</span>@else<span class="badge">{{ __('غير متصلة') }}</span>@endif
+                    <span class="badge">{{ __(DisplayScreen::MODES[$screen->mode] ?? '') }}</span>
+                    @if (! $screen->is_active)<span class="badge badge-warn">{{ __('موقوفة') }}</span>@elseif ($screen->isOnline())<span class="badge badge-good">{{ __('متصلة') }}</span>@else<span class="badge">{{ __('غير متصلة') }}</span>@endif
                 </div>
                 <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">{{ __('افتحه على التلفزيون الذكي أو جهاز العرض أو أي متصفح، ثم اضغط على الشاشة مرة لملء الشاشة. لا يحتاج دخولًا.') }}</p>
                 <div class="mt-3 flex items-center gap-2">
@@ -32,6 +34,16 @@
                     <form method="POST" action="{{ route('display-screens.renew', $screen) }}" onsubmit="return confirm(@js(__('تجديد الرابط؟ يتوقف الرابط الحالي فورًا على كل الشاشات المفتوحة به.')))">@csrf<button class="underline">{{ __('تجديد الرابط') }}</button></form>
                     <form method="POST" action="{{ route('display-screens.destroy', $screen) }}" onsubmit="return confirm(@js(__('حذف الشاشة وشرائحها؟ يتوقف رابطها فورًا.')))">@csrf @method('DELETE')<button class="text-rose-600 underline">{{ __('حذف الشاشة') }}</button></form>
                 </div>
+                {{-- ربط تلفزيون بالرمز الظاهر على /tv (TAS-3939) --}}
+                <form method="POST" action="{{ route('display-screens.pair', $screen) }}" class="mt-4 border-t border-slate-200 pt-3 dark:border-slate-800" data-ds-pair>@csrf
+                    <label class="text-sm font-semibold" for="ds-pair-code">{{ __('ربط جهاز بالرمز') }}</label>
+                    <p class="text-xs text-slate-500">{{ __('افتح :url على التلفزيون واكتب الرمز الظاهر عليه.', ['url' => "\u{2066}".preg_replace('#^https?://#', '', route('display.pair'))."\u{2069}"]) }}</p>
+                    <div class="mt-2 flex gap-2">
+                        <input id="ds-pair-code" name="code" class="input min-w-0 flex-1 text-center text-lg font-bold tabular-nums tracking-widest" inputmode="numeric" autocomplete="off" maxlength="9" dir="ltr" placeholder="000 000" required value="{{ old('code') }}">
+                        <button class="btn btn-primary shrink-0">{{ __('ربط') }}</button>
+                    </div>
+                    @error('code')<p class="mt-1 text-xs text-rose-600 dark:text-rose-400" role="alert">{{ $message }}</p>@enderror
+                </form>
                 <p class="mt-2 text-xs text-slate-500">{{ __('آخر اتصال') }}: <bdi dir="ltr">{{ $screen->last_seen_at?->timezone(config('app.display_timezone'))->format('Y-m-d H:i') ?? '—' }}</bdi></p>
             </div>
         </section>
@@ -67,7 +79,9 @@
             @forelse ($slides as $i => $sl)
                 @php
                     $c = (array) $sl->config;
-                    $edit = ['seconds' => $sl->seconds, 'is_active' => (int) $sl->is_active] + match ($sl->type) {
+                    $sched = \App\Services\DisplayScreens::schedule($sl);
+                    $edit = ['seconds' => $sl->seconds, 'is_active' => (int) $sl->is_active, 'days' => $sched['days'] ?? [], 'from' => $sched['from'] ?? '', 'to' => $sched['to'] ?? '',
+                        'start_date' => $sched['start'] ?? '', 'end_date' => $sched['end'] ?? '', 'scheduled' => $sched ? 1 : 0] + match ($sl->type) {
                         'media' => ['fit' => $c['fit'] ?? 'cover'],
                         'promotion' => ['promotion_id' => $c['promotion_id'] ?? null],
                         'category' => ['category_id' => $c['category_id'] ?? null, 'layout' => $c['layout'] ?? 'list', 'per_page' => $c['per_page'] ?? 12],
@@ -86,6 +100,7 @@
                     </div>
                     <div class="min-w-0 flex-1 basis-48">
                         <div class="text-xs text-slate-500">{{ __(DisplaySlide::TYPES[$sl->type] ?? $sl->type) }} · {{ __(':n ث', ['n' => $sl->seconds]) }}</div>
+                        @if ($sched)<div class="text-xs text-slate-500" data-ds-schedule>{{ __('مجدولة') }}: <bdi>{{ \App\Services\DisplayScreens::scheduleLabel($sched) }}</bdi>@if ($sl->is_active && ! \App\Services\DisplayScreens::onAir($sched)) <span class="badge badge-warn ms-1">{{ __('خارج وقتها الآن') }}</span>@endif</div>@endif
                         <div class="truncate font-semibold">
                             @switch($sl->type)
                                 @case('media'){{ ($c['kind'] ?? '') === 'video' ? __('فيديو') : __('صورة') }} · {{ ($c['fit'] ?? '') === 'contain' ? __('كاملة داخل الشاشة') : __('تملأ الشاشة') }}@break
@@ -113,7 +128,7 @@
 
     <x-form-dialog id="dlg-sl-media" :label="__('بنر')" :action="route('display-screens.slides.store', $screen)" :multipart="true" :hint="__('صورة (JPG أو PNG أو WebP حتى 6 ميغابايت) أو فيديو (MP4 أو WebM حتى 12 ميغابايت). المقاس الأمثل :size.', ['size' => $portrait ? '1080×1920' : '1920×1080'])">
         <input type="hidden" name="type" value="media">
-        <div class="sm:col-span-2"><label class="label" for="sl-file">{{ __('الصورة أو الفيديو') }}</label><input id="sl-file" name="file" type="file" class="input" required data-required-new accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"><p class="mt-1 text-xs text-slate-500">{{ __('عند التعديل اتركه فارغًا ليبقى الملف الحالي.') }}</p></div>
+        <div class="sm:col-span-2"><label class="label" for="sl-file">{{ __('الصورة أو الفيديو') }}</label><input id="sl-file" name="files[]" type="file" class="input" multiple required data-required-new accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"><p class="mt-1 text-xs text-slate-500">{{ __('صورة واحدة تبقى ثابتة. واختر عدة صور معًا لتصير صورًا متتابعة، كل صورة بالمدة نفسها. وعند التعديل اتركه فارغًا ليبقى الملف الحالي.') }}</p></div>
         <div class="sm:col-span-2"><label class="label" for="sl-fit">{{ __('ملاءمة الصورة') }}</label><select id="sl-fit" name="fit" class="input" required><option value="cover">{{ __('تملأ الشاشة (قد يُقص طرفها)') }}</option><option value="contain">{{ __('كاملة داخل الشاشة') }}</option></select></div>
         @include('settings.partials.display-slide-common', ['key' => 'media', 'hint' => __('الفيديو يُعرض حتى نهايته ثم ينتقل، والمدة للصورة.')])
     </x-form-dialog>

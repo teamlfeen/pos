@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Branch;
 use App\Models\Category;
 use App\Models\DisplayScreen;
+use App\Models\DisplayScreenPairing;
 use App\Models\DisplaySlide;
 use App\Models\Establishment;
 use App\Models\Product;
@@ -15,9 +16,12 @@ use App\Support\CustomTheme;
 use App\Support\MenuDesign;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /**
  * شاشات العرض الإعلانية (TAS-3379): رابط عام سري لكل شاشة يُفتح بملء الشاشة بلا دخول، وتبدّل الشرائح فيه وحدها.
@@ -35,6 +39,15 @@ class DisplayScreens
     public const CATEGORY_ITEMS = 60;
 
     public const MAX_SLIDES = 40;
+
+    /** ثوانٍ بين كل سؤال للخادم عن التغييرات و«تعريف الشاشة» (TAS-3939) */
+    public const PING_SECONDS = 5;
+
+    /** تصفح القائمة على شاشة اللمس: أقصى عدد للتصنيفات، وللأصناف في كل تصنيف */
+    public const BROWSE_CATEGORIES = 24;
+
+    /** أيام الأسبوع بترتيب getDay() في المتصفح وdayOfWeek في Carbon (الأحد = 0) */
+    public const DAYS = [0 => 'الأحد', 1 => 'الاثنين', 2 => 'الثلاثاء', 3 => 'الأربعاء', 4 => 'الخميس', 5 => 'الجمعة', 6 => 'السبت'];
 
     public static function newToken(): string
     {
@@ -56,7 +69,9 @@ class DisplayScreens
     public static function seen(DisplayScreen $screen, ?string $userAgent): void
     {
         if (! $screen->last_seen_at || $screen->last_seen_at->lt(now()->subSeconds(20))) {
-            $screen->forceFill(['last_seen_at' => now(), 'user_agent' => Str::limit((string) $userAgent, 200, '')])->saveQuietly();
+            // بلا updated_at: هو جزء من نسخة المحتوى، والاتصال لا يغيّر المحتوى
+            $screen->forceFill(['last_seen_at' => now(), 'user_agent' => Str::limit((string) $userAgent, 200, '')]);
+            DisplayScreen::whereKey($screen->id)->toBase()->update(['last_seen_at' => $screen->last_seen_at, 'user_agent' => $screen->user_agent]);
         }
     }
 
@@ -86,7 +101,12 @@ class DisplayScreens
         $est = $branch->establishment;
         $running = Promotions::running($est->id, $branch->id);
         $slides = [];
+        $today = now(config('app.display_timezone'))->toDateString();
         foreach ($screen->slides()->where('is_active', true)->get() as $slide) {
+            $schedule = self::schedule($slide);
+            if ($schedule && $schedule['end'] && $schedule['end'] < $today) {
+                continue; // انتهت جدولتها: لا تعود أبدًا
+            }
             $data = match ($slide->type) {
                 'media' => self::media($slide),
                 'promotion' => self::promotion($slide, $branch, $est, $running),
@@ -95,15 +115,18 @@ class DisplayScreens
                 default => null,
             };
             if ($data) {
-                $slides[] = ['id' => $slide->public_id, 'type' => $slide->type, 'seconds' => $slide->seconds] + $data;
+                // الجدولة تُطبّق في المتصفح أيضًا لتعمل الشاشة دون اتصال بالمحتوى المحفوظ
+                $slides[] = ['id' => $slide->public_id, 'type' => $slide->type, 'seconds' => $slide->seconds, 'schedule' => $schedule] + $data;
             }
         }
         $feed = [
-            'screen' => ['name' => $screen->name, 'orientation' => $screen->orientation, 'lang' => $screen->lang, 'theme' => $screen->theme, 'header' => $screen->show_header],
+            'screen' => ['name' => $screen->name, 'orientation' => $screen->orientation, 'lang' => $screen->lang, 'theme' => $screen->theme, 'header' => $screen->show_header, 'mode' => $screen->mode === 'touch' ? 'touch' : 'display'],
             'brand' => ['name' => BranchBrand::name($branch, $est, 'ar'), 'name_en' => BranchBrand::name($branch, $est, 'en'), 'branch' => $branch->name,
                 'logo' => BranchBrand::logoPath($branch, $screen->theme === 'dark') || BranchBrand::logoPath($branch, false) ? route('display.logo', [$screen->token, 'dark' => $screen->theme === 'dark' ? 1 : 0]) : null],
             'slides' => $slides,
+            'browse' => $screen->mode === 'touch' ? self::browse($screen, $est, $running) : [],
             'refresh' => self::REFRESH_SECONDS,
+            'ping' => self::PING_SECONDS,
         ];
 
         return ['v' => substr(md5((string) json_encode($feed)), 0, 12)] + $feed;
@@ -230,6 +253,160 @@ class DisplayScreens
         ]]);
 
         return $screen;
+    }
+
+    /**
+     * تصفح القائمة على شاشة اللمس (TAS-3939): التصنيفات الرئيسية التي فيها أصناف متاحة، كل تصنيف بأصنافه وفروعه وأسعارها الحالية.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function browse(DisplayScreen $screen, Establishment $est, Collection $running): array
+    {
+        $out = [];
+        $categories = Category::where('establishment_id', $est->id)->whereNull('parent_id')->orderBy('sort')->orderBy('name')->limit(self::BROWSE_CATEGORIES * 2)->get(['id', 'name', 'name_en']);
+        foreach ($categories as $category) {
+            $products = Product::query()->where('establishment_id', $est->id)->where('is_active', true)->where('is_sellable', true)
+                ->inCategory($category->id)->orderBy('name')->limit(self::CATEGORY_ITEMS)->get();
+            $items = self::items($products, $screen->branch, $est, $running, $screen->hide_out_of_stock)->values()->all();
+            if ($items) {
+                $out[] = ['id' => $category->id, 'name' => $category->name, 'name_en' => $category->name_en, 'items' => $items];
+            }
+            if (count($out) >= self::BROWSE_CATEGORIES) {
+                break;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * جدولة الشريحة (TAS-3939) بصيغة واحدة للخادم والمتصفح، أو null إن لم تُجدول:
+     * days أيام الأسبوع (الأحد = 0، فارغة = كل الأيام)، وfrom/to ساعة البداية والنهاية (تتجاوز منتصف الليل إن كانت النهاية أبكر)، وstart/end أول يوم وآخر يوم.
+     *
+     * @return array{days: list<int>, from: ?string, to: ?string, start: ?string, end: ?string}|null
+     */
+    public static function schedule(DisplaySlide $slide): ?array
+    {
+        $s = (array) $slide->conf('schedule', []);
+        $time = fn ($v) => is_string($v) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $v) ? $v : null;
+        $date = fn ($v) => is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) ? $v : null;
+        $days = array_values(array_unique(array_filter(array_map('intval', (array) ($s['days'] ?? [])), fn ($d) => $d >= 0 && $d <= 6)));
+        sort($days);
+        $out = ['days' => count($days) === 7 ? [] : $days, 'from' => $time($s['from'] ?? null), 'to' => $time($s['to'] ?? null), 'start' => $date($s['start'] ?? null), 'end' => $date($s['end'] ?? null)];
+        if ($out['from'] xor $out['to']) {
+            $out['from'] ??= '00:00';
+            $out['to'] ??= '23:59';
+        }
+
+        return $out['days'] || $out['from'] || $out['start'] || $out['end'] ? $out : null;
+    }
+
+    /** هل تظهر الشريحة الآن حسب جدولتها (بتوقيت المتجر)؟ المنطق نفسه في صفحة الشاشة */
+    public static function onAir(?array $schedule, ?Carbon $at = null): bool
+    {
+        if (! $schedule) {
+            return true;
+        }
+        $at = ($at ?? now())->copy()->timezone(config('app.display_timezone'));
+        $day = $at->toDateString();
+        if (($schedule['start'] && $day < $schedule['start']) || ($schedule['end'] && $day > $schedule['end'])) {
+            return false;
+        }
+        $hm = $at->format('H:i');
+        $from = $schedule['from'];
+        $to = $schedule['to'];
+        $dow = $at->dayOfWeek;
+        if ($from && $to && $from > $to && $hm < $to) {
+            $dow = ($dow + 6) % 7; // بعد منتصف الليل: تتبع الفترة يوم بدايتها
+        }
+        if ($schedule['days'] && ! in_array($dow, $schedule['days'], true)) {
+            return false;
+        }
+        if ($from && $to) {
+            return $from <= $to ? ($hm >= $from && $hm < $to) : ($hm >= $from || $hm < $to);
+        }
+
+        return true;
+    }
+
+    /** وصف الجدولة في صفحة الشاشة: «الأحد، الاثنين · 08:00–12:00 · حتى 2027-01-31» */
+    public static function scheduleLabel(?array $schedule): ?string
+    {
+        if (! $schedule) {
+            return null;
+        }
+        $parts = [];
+        if ($schedule['days']) {
+            $parts[] = implode(__('، '), array_map(fn ($d) => __(self::DAYS[$d]), $schedule['days']));
+        }
+        if ($schedule['from']) {
+            $parts[] = $schedule['from'].'–'.$schedule['to'];
+        }
+        if ($schedule['start'] && $schedule['end']) {
+            $parts[] = __('من :a إلى :b', ['a' => $schedule['start'], 'b' => $schedule['end']]);
+        } elseif ($schedule['start']) {
+            $parts[] = __('من :a', ['a' => $schedule['start']]);
+        } elseif ($schedule['end']) {
+            $parts[] = __('حتى :b', ['b' => $schedule['end']]);
+        }
+
+        return implode(' · ', $parts);
+    }
+
+    /**
+     * نسخة محتوى الشاشة للسؤال كل 5 ثوانٍ (TAS-3939): تتغير مع أي تعديل في الشاشة أو شرائحها، فتطلب الشاشة بياناتها فورًا.
+     * الأسعار والعروض والتوفر تبقى في التحديث الدوري كل 30 ثانية.
+     */
+    public static function version(DisplayScreen $screen): string
+    {
+        $slides = DB::table('display_slides')->where('display_screen_id', $screen->id)->selectRaw('COUNT(*) as n, MAX(updated_at) as at')->first();
+
+        return substr(md5($screen->updated_at?->getTimestamp().'|'.($slides->n ?? 0).'|'.($slides->at ?? '')), 0, 12);
+    }
+
+    /** «تعريف الشاشة»: يظهر اسمها كبيرًا عليها في السؤال التالي (خلال 5 ثوانٍ) لمدة IDENTIFY_SECONDS */
+    public static function identify(DisplayScreen $screen): void
+    {
+        $screen->forceFill(['identify_until' => now()->addSeconds(DisplayScreen::IDENTIFY_SECONDS)]);
+        DisplayScreen::whereKey($screen->id)->toBase()->update(['identify_until' => $screen->identify_until]);
+    }
+
+    /** رمز ربط جديد يظهر على التلفزيون (أرقام فريدة بين الرموز السارية) */
+    public static function openPairing(?string $device): DisplayScreenPairing
+    {
+        if (random_int(1, 20) === 1) {
+            DisplayScreenPairing::where('expires_at', '<', now()->subDay())->delete();
+        }
+        do {
+            $code = (string) random_int(100000, 999999);
+        } while (DisplayScreenPairing::where('code', $code)->whereNull('display_screen_id')->where('expires_at', '>', now())->exists());
+
+        return DisplayScreenPairing::create(['code' => $code, 'secret' => Str::random(48), 'device' => $device ? Str::limit($device, 197) : null,
+            'expires_at' => now()->addMinutes(DisplayScreenPairing::TTL_MINUTES)]);
+    }
+
+    /** الرمز الساري المكتوب في لوحة التحكم، أو خطأ تحقق (والمحاولات الخاطئة محدودة لكل منشأة) */
+    public static function findPairing(Establishment $est, ?string $input): DisplayScreenPairing
+    {
+        $code = preg_replace('/\D/', '', strtr((string) $input, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']));
+        $key = 'tv-pair:'.$est->id;
+        if (RateLimiter::tooManyAttempts($key, 10)) {
+            throw ValidationException::withMessages(['code' => __('محاولات خاطئة كثيرة. أعد المحاولة بعد :m دقائق.', ['m' => (int) ceil(RateLimiter::availableIn($key) / 60)])]);
+        }
+        $p = strlen($code) === 6 ? DisplayScreenPairing::where('code', $code)->whereNull('display_screen_id')->where('expires_at', '>', now())->latest('id')->first() : null;
+        if (! $p) {
+            RateLimiter::hit($key, 600);
+            throw ValidationException::withMessages(['code' => __('رمز الربط غير صحيح أو انتهت صلاحيته. اكتب الرمز الظاهر الآن على الشاشة.')]);
+        }
+
+        return $p;
+    }
+
+    /** يربط التلفزيون صاحب الرمز بالشاشة: يتحول إلى رابطها في سؤاله التالي، وتظهر عليه علامة التعريف */
+    public static function pair(DisplayScreenPairing $p, DisplayScreen $screen): void
+    {
+        $p->update(['display_screen_id' => $screen->id, 'paired_at' => now()]);
+        self::identify($screen);
     }
 
     /** أي مسار ملف بنر في الشاشة (للحذف مع الشاشة) */

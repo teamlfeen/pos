@@ -652,6 +652,12 @@ Route::middleware('throttle:120,1')->where(['token' => '[A-Za-z0-9]{32}'])->cont
     Route::get('/tv/{token}/sw.js', 'worker')->name('worker');
     Route::get('/tv/{token}/logo', 'logo')->name('logo');
 });
+// شاشات العرض (TAS-3939): سؤال كل 5 ثوانٍ (حد أعلى لمتجر فيه شاشات كثيرة خلف عنوان واحد)، وربط التلفزيون برمز
+Route::controller(DisplayScreenController::class)->name('display.')->group(function () {
+    Route::get('/tv/{token}/ping', 'ping')->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:900,1,tvping')->name('ping');
+    Route::get('/tv', 'pairPage')->middleware('throttle:30,1,tvpage')->name('pair');
+    Route::get('/tv/pair/{secret}', 'pairStatus')->where('secret', '[A-Za-z0-9]{48}')->middleware('throttle:120,1,tvpair')->name('pair.status');
+});
 
 // النظام كله تطبيقًا مثبّتًا (TAS-3446): ملف التطبيق عام، فيُثبَّت من صفحة الدخول أيضًا
 Route::get('/app.webmanifest', [AppManifestController::class, 'manifest'])->name('app.manifest');
@@ -2448,6 +2454,8 @@ Route::middleware('auth')->group(function () {
             Route::get('/{screen}', 'show')->name('show');
             Route::put('/{screen}', 'update')->name('update');
             Route::post('/{screen}/renew', 'renew')->name('renew');
+            Route::post('/{screen}/pair', 'pairDevice')->middleware('throttle:20,1')->name('pair');
+            Route::post('/{screen}/identify', 'identify')->middleware('throttle:30,1')->name('identify');
             Route::delete('/{screen}', 'destroy')->name('destroy');
             Route::post('/{screen}/slides', 'storeSlide')->name('slides.store');
             Route::put('/{screen}/slides/{slide}', 'updateSlide')->name('slides.update');

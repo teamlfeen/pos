@@ -61,6 +61,24 @@
         .ds-net { position: absolute; bottom: 1.2em; inset-inline-end: 1.2em; width: 1.4em; height: 1.4em; border-radius: 99em; background: #f59e0b; box-shadow: 0 0 0 .3em rgb(0 0 0 / .35); display: none; z-index: 5; }
         .offline .ds-net { display: block; }
         .ds-tip { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 6; padding: 1.2em 2.4em; border-radius: 1.4em; background: rgb(0 0 0 / .78); color: #fff; font-size: 2.6em; font-weight: 700; transition: opacity .5s; pointer-events: none; }
+        /* تعريف الشاشة (TAS-3939): اسمها كبير فوق كل شيء لثوانٍ */
+        .ds-ident { position: absolute; inset: 0; z-index: 9; display: grid; place-items: center; align-content: center; gap: 1em; background: rgb(0 0 0 / .82); color: #fff; text-align: center; padding: 4em; }
+        .ds-ident b { font-size: 12em; font-weight: 900; line-height: 1.1; unicode-bidi: plaintext; border: .06em solid #fff; border-radius: .2em; padding: .15em .5em; }
+        .ds-ident small { font-size: 3em; opacity: .75; }
+        /* شاشة اللمس (TAS-3939): زر التصفح، ولوحة التصنيفات والأصناف، وتعود إلى العرض بعد دقيقة بلا لمس */
+        .ds-browse-btn { position: absolute; bottom: 2.4em; inset-inline-start: 2.4em; z-index: 6; display: flex; align-items: center; gap: .6em; padding: .8em 1.6em; border: 0; border-radius: 99em; background: var(--color-brand-600); color: var(--color-on-brand); font: inherit; font-size: 3em; font-weight: 800; box-shadow: 0 .3em 1em rgb(0 0 0 / .35); cursor: pointer; }
+        .ds-browse-btn svg { width: 1.1em; height: 1.1em; }
+        .ds-browse { position: absolute; inset: 0; z-index: 8; display: flex; flex-direction: column; background: inherit; }
+        .ds-browse > header { display: flex; align-items: center; gap: 2em; padding: 2em 3em; border-bottom: .1em solid var(--line); }
+        .ds-browse > header h2 { margin: 0; font-size: 3.6em; font-weight: 900; }
+        .ds-browse .ds-back { margin-inline-start: auto; padding: .7em 1.4em; border: .08em solid var(--line); border-radius: 99em; background: var(--card); color: inherit; font: inherit; font-size: 2.6em; font-weight: 700; cursor: pointer; }
+        .ds-tabs { display: flex; gap: 1.2em; padding: 1.6em 3em; overflow-x: auto; border-bottom: .1em solid var(--line); scrollbar-width: none; }
+        .ds-tabs button { flex: none; padding: .6em 1.3em; border: .08em solid var(--line); border-radius: 99em; background: var(--card); color: inherit; font: inherit; font-size: 2.6em; font-weight: 700; cursor: pointer; white-space: nowrap; }
+        .ds-tabs button.on { background: var(--color-brand-600); color: var(--color-on-brand); border-color: transparent; }
+        .ds-tabs .ds-en { display: inline; font-size: .7em; margin-inline-start: .4em; color: inherit; opacity: .75; }
+        .ds-items { flex: 1; min-height: 0; overflow-y: auto; padding: 2.4em 3em 6em; display: grid; gap: 2em; grid-template-columns: repeat(var(--bc, 4), minmax(0, 1fr)); align-content: start; }
+        .ds-items .ds-card { min-height: 22em; }
+        .ds-items .ds-card.flat { min-height: 0; }
         .ds-stopped { position: absolute; inset: 0; z-index: 7; display: grid; place-items: center; text-align: center; background: inherit; font-size: 3.4em; padding: 2em; }
     </style>
 </head>
@@ -75,10 +93,11 @@
 (() => {
     const TOKEN = @js($screen->token), PREVIEW = {{ request()->boolean('preview') ? 'true' : 'false' }};
     const DATA_URL = @js(route('display.data', $screen->token)) + (PREVIEW ? '?preview=1' : '');
+    const PING_URL = @js(route('display.ping', $screen->token)) + (PREVIEW ? '?preview=1' : '');
     const KEY = 'lfeen.display.' + TOKEN, CACHE = 'lfeen-display-v1';
     const T = {
-        ar: {out: 'نفد', until: 'حتى :d', tap: 'اضغط لملء الشاشة', stopped: 'توقف رابط هذه الشاشة. افتح الرابط الجديد من «الإعدادات ← شاشات العرض».', empty: 'لا شرائح للعرض بعد'},
-        en: {out: 'Sold out', until: 'Until :d', tap: 'Tap for full screen', stopped: 'This screen link has stopped. Open the new link from Settings → Display screens.', empty: 'Nothing to show yet'},
+        ar: {out: 'نفد', until: 'حتى :d', tap: 'اضغط لملء الشاشة', browse: 'تصفح القائمة', back: 'رجوع', menu: 'القائمة', ident: 'هذه الشاشة', stopped: 'توقف رابط هذه الشاشة. افتح الرابط الجديد من «الإعدادات ← شاشات العرض».', empty: 'لا شرائح للعرض بعد'},
+        en: {out: 'Sold out', until: 'Until :d', tap: 'Tap for full screen', browse: 'Browse the menu', back: 'Back', menu: 'Menu', ident: 'This screen', stopped: 'This screen link has stopped. Open the new link from Settings → Display screens.', empty: 'Nothing to show yet'},
     };
     const stage = document.getElementById('stage'), box = document.getElementById('slides');
     let feed = {!! json_encode($feed, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS) !!};
@@ -122,9 +141,23 @@
     setInterval(tick, 15000);
 
     // ===== الشرائح إلى إطارات: قائمة الأسعار الطويلة صفحات =====
+    // الجدولة (TAS-3939) بتوقيت الجهاز، والمنطق نفسه في DisplayScreens::onAir: الأيام (الأحد = 0)، والساعات (تتجاوز منتصف الليل)، وأول يوم وآخر يوم
+    const pad = (n) => String(n).padStart(2, '0');
+    function onAir(sc, at = new Date()) {
+        if (!sc) return true;
+        const day = `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`, hm = `${pad(at.getHours())}:${pad(at.getMinutes())}`;
+        if ((sc.start && day < sc.start) || (sc.end && day > sc.end)) return false;
+        let dow = at.getDay();
+        if (sc.from && sc.to && sc.from > sc.to && hm < sc.to) dow = (dow + 6) % 7;
+        if (sc.days && sc.days.length && !sc.days.includes(dow)) return false;
+        if (sc.from && sc.to) return sc.from <= sc.to ? (hm >= sc.from && hm < sc.to) : (hm >= sc.from || hm < sc.to);
+        return true;
+    }
+    const airing = () => feed.slides.filter((s) => onAir(s.schedule)).map((s) => s.id).join(',');
+    let aired = '';
     function build() {
-        frames = [];
-        for (const s of feed.slides) {
+        frames = []; aired = airing();
+        for (const s of feed.slides.filter((x) => onAir(x.schedule))) {
             if (s.type === 'category') {
                 const pages = Math.ceil(s.items.length / s.per_page);
                 for (let p = 0; p < pages; p++) frames.push({s, page: p, pages});
@@ -175,6 +208,11 @@
             pos = Math.max(-1, frames.findIndex((f) => f.s.id === id && f.page === 0));
             if (relayout) { layout(); header(); }
             document.documentElement.classList.toggle('dark', feed.screen.theme === 'dark');
+            browseButton();
+        } else if (airing() !== aired) { // شريحة دخل وقتها أو انتهى
+            const id = frames[pos]?.s.id;
+            build();
+            pos = Math.max(-1, frames.findIndex((f) => f.s.id === id && f.page === 0));
         }
         // إعادة تحميل يومية تقريبًا (عند الاتصال) تنظّف الذاكرة وتأخذ أحدث نسخة من الصفحة
         if (!PREVIEW && navigator.onLine && Date.now() - started > 12 * 3600e3) { location.reload(); return; }
@@ -219,6 +257,7 @@
     function urls(f) {
         const out = [f.brand.logo];
         for (const s of f.slides) { out.push(s.url); (s.items || []).forEach((i) => out.push(i.image)); }
+        for (const c of f.browse || []) c.items.forEach((i) => out.push(i.image));
         return out.filter(Boolean);
     }
     async function precache(f) {
@@ -229,6 +268,70 @@
             for (const req of await c.keys()) if (/\/media\//.test(req.url) && !want.has(req.url)) await c.delete(req);
         } catch (e) {}
     }
+    // ===== السؤال كل 5 ثوانٍ (TAS-3939): أي تعديل من لوحة التحكم يصل فورًا، و«تعريف الشاشة» =====
+    let version = null, identTimer = null;
+    async function ping() {
+        try {
+            const r = await fetch(PING_URL, {cache: 'no-store', headers: {Accept: 'application/json'}});
+            if (r.status === 410) return stop();
+            if (r.ok) {
+                const d = await r.json();
+                if (version !== null && d.v !== version) refresh();
+                version = d.v;
+                if (d.identify > 0) identify(d.name, d.identify);
+            }
+        } catch (e) {}
+        setTimeout(ping, (feed.ping || 5) * 1000);
+    }
+    function identify(name, seconds) {
+        let el = stage.querySelector('.ds-ident');
+        if (!el) {
+            el = document.createElement('div'); el.className = 'ds-ident';
+            el.innerHTML = `<small>${esc(L().ident)}</small><b></b>`;
+            stage.append(el);
+        }
+        el.querySelector('b').textContent = name;
+        clearTimeout(identTimer);
+        identTimer = setTimeout(() => el.remove(), seconds * 1000);
+    }
+
+    // ===== شاشة اللمس (TAS-3939): «تصفح القائمة» يفتح التصنيفات وأصنافها، وتعود إلى العرض بعد دقيقة بلا لمس =====
+    let browseIdle = null, browseCat = 0;
+    function browseButton() {
+        const on = feed.screen.mode === 'touch' && (feed.browse || []).length > 0;
+        let btn = stage.querySelector('.ds-browse-btn');
+        if (!on) { btn?.remove(); stage.querySelector('.ds-browse')?.remove(); return; }
+        if (!btn) {
+            btn = document.createElement('button'); btn.type = 'button'; btn.className = 'ds-browse-btn';
+            btn.addEventListener('click', (e) => { e.stopPropagation(); openBrowse(); });
+            stage.append(btn);
+        }
+        btn.innerHTML = `<svg fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>${esc(L().browse)}`;
+    }
+    function openBrowse() {
+        stage.querySelector('.ds-browse')?.remove();
+        const cats = feed.browse || [];
+        if (!cats.length) return;
+        if (browseCat >= cats.length) browseCat = 0;
+        const el = document.createElement('section'); el.className = 'ds-browse';
+        const cat = cats[browseCat], cols = portrait() ? 2 : 4;
+        el.innerHTML = `<header>${feed.brand.logo ? `<img src="${esc(feed.brand.logo)}" alt="" style="height:5em">` : ''}<h2>${esc(L().menu)}</h2><button type="button" class="ds-back" data-back>${esc(L().back)}</button></header>`
+            + `<nav class="ds-tabs">${cats.map((c, k) => `<button type="button" data-cat="${k}" class="${k === browseCat ? 'on' : ''}">${nm(c.name, c.name_en)}</button>`).join('')}</nav>`
+            + `<div class="ds-items" style="--bc:${cols}">${cat.items.map((i) => `<div class="ds-card${i.out ? ' is-out' : ''}${i.image ? '' : ' flat'}">${img(i)}<div class="nm">${nm(i.name, i.name_en)}</div><div>${price(i)}${i.out ? ` <span class="ds-out">${esc(L().out)}</span>` : ''}</div></div>`).join('')}</div>`;
+        el.addEventListener('click', (e) => {
+            e.stopPropagation(); wakeBrowse();
+            if (e.target.closest('[data-back]')) return closeBrowse();
+            const tab = e.target.closest('[data-cat]');
+            if (tab) { browseCat = Number(tab.dataset.cat); openBrowse(); }
+        });
+        el.addEventListener('scroll', wakeBrowse, {capture: true, passive: true});
+        stage.append(el);
+        el.querySelector('.ds-tabs .on')?.scrollIntoView({inline: 'center', block: 'nearest'});
+        wakeBrowse();
+    }
+    function wakeBrowse() { clearTimeout(browseIdle); browseIdle = setTimeout(closeBrowse, 60000); }
+    function closeBrowse() { clearTimeout(browseIdle); stage.querySelector('.ds-browse')?.remove(); }
+
     function stop() {
         clearTimeout(timer);
         localStorage.removeItem(KEY);
@@ -257,7 +360,7 @@
         if ('serviceWorker' in navigator) navigator.serviceWorker.register(@js(route('display.worker', $screen->token)), {scope: location.pathname}).catch(() => {});
     }
 
-    layout(); header(); build(); next(); precache(feed);
+    layout(); header(); build(); browseButton(); next(); precache(feed); ping();
     setInterval(refresh, (feed.refresh || 30) * 1000);
     addEventListener('online', refresh);
 })();

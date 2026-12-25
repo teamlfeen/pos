@@ -18,8 +18,14 @@ class DisplayScreen extends Model
 
     public const THEMES = ['dark' => 'داكن', 'light' => 'فاتح'];
 
-    /** يُعد متصلًا إن طلب بياناته خلال هذه الدقائق (الشاشة تحدّث كل 30 ثانية) */
-    public const ONLINE_MINUTES = 3;
+    /** نوع الشاشة (TAS-3939): عرض فقط، أو لمس فيه زر «تصفح القائمة» للزبون */
+    public const MODES = ['display' => 'عرض فقط', 'touch' => 'لمس: يتصفح الزبون الأصناف'];
+
+    /** يُعد متصلًا إن اتصل خلال هذه الثواني (الشاشة تسأل الخادم كل 5 ثوانٍ، وتُسجَّل كل 20) */
+    public const ONLINE_SECONDS = 60;
+
+    /** مدة ظهور اسم الشاشة عليها بعد «تعريف الشاشة» */
+    public const IDENTIFY_SECONDS = 15;
 
     protected $guarded = ['id'];
 
@@ -27,7 +33,7 @@ class DisplayScreen extends Model
 
     protected function casts(): array
     {
-        return ['hide_out_of_stock' => 'boolean', 'show_header' => 'boolean', 'is_active' => 'boolean', 'last_seen_at' => 'datetime'];
+        return ['hide_out_of_stock' => 'boolean', 'show_header' => 'boolean', 'is_active' => 'boolean', 'last_seen_at' => 'datetime', 'identify_until' => 'datetime'];
     }
 
     public function establishment(): BelongsTo
@@ -47,7 +53,7 @@ class DisplayScreen extends Model
 
     public function isOnline(): bool
     {
-        return $this->last_seen_at?->gt(now()->subMinutes(self::ONLINE_MINUTES)) ?? false;
+        return $this->last_seen_at?->gt(now()->subSeconds(self::ONLINE_SECONDS)) ?? false;
     }
 
     public function url(): string
