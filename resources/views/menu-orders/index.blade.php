@@ -52,7 +52,7 @@
                         <td class="text-end font-bold tabular-nums">{{ $f($r->total) }}</td>
                         <td class="whitespace-nowrap text-end">
                             <form method="POST" action="{{ route('menu-orders.requests', [$r, 'accept']) }}" class="inline">@csrf<button class="btn btn-primary !py-1 text-sm">{{ __('قبول') }}</button></form>
-                            <button type="button" class="btn btn-ghost !py-1 text-sm text-rose-600" onclick="openForm('menu-reject', {}, @js(route('menu-orders.requests', [$r, 'reject'])))" data-menu-reject>{{ __('رفض') }}</button>
+                            <button type="button" class="btn btn-ghost !py-1 text-sm text-rose-600" onclick="openForm('menu-reject', {}, @js(route('menu-orders.requests', [$r, 'reject'])), 'POST')" data-menu-reject>{{ __('رفض') }}</button>
                         </td>
                     </tr>
                 @empty
@@ -88,11 +88,11 @@
                                 @if ($o->awaitsDelivery())
                                     <form method="POST" action="{{ route('menu-orders.action', [$o, 'deliver']) }}" class="inline">@csrf<button class="btn btn-primary !py-1 text-sm">{{ __('تسليم') }}</button></form>
                                 @elseif ($b && ! $b->hasChannel('shop'))
-                                    <button type="button" class="btn btn-primary !py-1 text-sm" onclick="openForm('menu-collect', {}, @js(route('menu-orders.action', [$o, 'complete'])))" data-menu-collect>{{ __('تحصيل') }} · {{ $f($o->total) }}</button>
+                                    <button type="button" class="btn btn-primary !py-1 text-sm" onclick="openForm('menu-collect', {}, @js(route('menu-orders.action', [$o, 'complete'])), 'POST')" data-menu-collect>{{ __('تحصيل') }} · {{ $f($o->total) }}</button>
                                 @elseif ($pos)
                                     <a href="{{ route('pos') }}" class="btn btn-ghost !py-1 text-sm">{{ __('التحصيل في نقطة البيع') }}</a>
                                 @endif
-                                <button type="button" class="btn btn-ghost !py-1 text-sm text-rose-600" onclick="openForm('menu-cancel', {}, @js(route('menu-orders.action', [$o, 'cancel'])))" data-menu-cancel>{{ __('إلغاء') }}</button>
+                                <button type="button" class="btn btn-ghost !py-1 text-sm text-rose-600" onclick="openForm('menu-cancel', {}, @js(route('menu-orders.action', [$o, 'cancel'])), 'POST')" data-menu-cancel>{{ __('إلغاء') }}</button>
                             @elseif ($st === 'rejected' && $o->invoice && auth()->user()->can('return'))
                                 {{-- رفضه المطبخ وهو مدفوع: يُرد المبلغ بمرتجع كامل من فاتورته (TAS-3929) --}}
                                 <a href="{{ route('invoices.show', [$o->invoice, 'return' => 1, 'all' => 1]) }}" class="btn btn-primary !py-1 text-sm" data-menu-return>{{ __('إصدار المرتجع') }}</a>
@@ -121,19 +121,15 @@
         </x-form-dialog>
     @endif
 
-    {{-- رفض طلب ينتظر القبول بسبب إجباري كما في نقطة البيع (TAS-3657)، فلا يُرفض بضغطة خاطئة ويرى الضيف السبب --}}
+    {{-- رفض طلب ينتظر القبول بسبب إجباري كما في نقطة البيع (TAS-3657)، فلا يُرفض بضغطة خاطئة ويرى الضيف السبب. الأسباب خيارات و«سبب آخر» يُكتب (طلب حسن 25/12) --}}
     <x-form-dialog id="menu-reject" :label="__('رفض')" :title="__('رفض الطلب')" :action="route('menu-orders.index')" :submit="__('رفض الطلب')" :close="__('رجوع')">
         <p class="text-sm text-slate-600 sm:col-span-2 dark:text-slate-300">{{ __('يُرد المبلغ إلى وسيلة الدفع نفسها إن كان مدفوعًا، ويرى الضيف سبب الرفض.') }}</p>
-        <div class="sm:col-span-2"><label class="label" for="mr-reason">{{ __('سبب الرفض') }}</label>
-            <input id="mr-reason" name="reason" class="input" maxlength="200" required list="mr-reasons">
-            <datalist id="mr-reasons">@foreach (['نفدت بعض الأصناف', 'المطعم مشغول الآن', 'خارج منطقة التوصيل', 'خارج ساعات العمل'] as $r)<option value="{{ __($r) }}">@endforeach</datalist></div>
+        @include('menu-orders.reasons', ['key' => 'mr', 'label' => 'سبب الرفض', 'reasons' => ['نفدت بعض الأصناف', 'المطعم مشغول الآن', 'خارج منطقة التوصيل', 'خارج ساعات العمل']])
     </x-form-dialog>
 
     <x-form-dialog id="menu-cancel" :label="__('إلغاء')" :title="__('إلغاء الطلب')" :action="route('menu-orders.index')" :submit="__('إلغاء الطلب')" :close="__('رجوع')">
         <p class="text-sm text-slate-600 sm:col-span-2 dark:text-slate-300">{{ __('تخرج تذاكره من المطبخ، ويُرد المبلغ إن كان مدفوعًا، ويُسجَّل السبب في سجل الطلب.') }}</p>
-        <div class="sm:col-span-2"><label class="label" for="mx-reason">{{ __('سبب الإلغاء') }}</label>
-            <input id="mx-reason" name="reason" class="input" maxlength="200" required list="mx-reasons">
-            <datalist id="mx-reasons">@foreach (['نفد أحد الأصناف', 'طلب العميل الإلغاء', 'تأخر التحضير', 'طلب مكرر', 'خطأ في الطلب'] as $r)<option value="{{ __($r) }}">@endforeach</datalist></div>
+        @include('menu-orders.reasons', ['key' => 'mx', 'label' => 'سبب الإلغاء', 'reasons' => ['نفد أحد الأصناف', 'طلب العميل الإلغاء', 'تأخر التحضير', 'طلب مكرر', 'خطأ في الطلب']])
     </x-form-dialog>
 
     @include('menu-orders.history-dialog')

@@ -79,7 +79,8 @@ class MenuPaymentsTest extends TestCase
         $this->post(route('store.lfeen.start', $pay->token), ['method' => 'card', 'brand' => 'mada'])->assertRedirect();
         $p = OnlinePayment::where('pay_request_id', $pay->id)->latest('id')->firstOrFail();
         $this->postJson('/payments/simulator/'.$p->fresh()->checkout_id, ['number' => '4111 1111 1111 1111', 'month' => '12', 'year' => '2031'])->assertOk();
-        $to = $this->get(route('store.lfeen.result', [$pay->token, $p->public_id]))->assertRedirect()->headers->get('Location');
+        // بلا رسالة في الجلسة: كانت تبقى على نطاق الدفع فتظهر على رابط الدفع التالي وتمنع فتح لفين باي مباشرة (بلاغ حسن 25/12)
+        $to = $this->get(route('store.lfeen.result', [$pay->token, $p->public_id]))->assertRedirect()->assertSessionMissing('status')->headers->get('Location');
         $this->assertStringContainsString('/o/'.$pay->tableRequest->public_id, $to);
 
         return $p->fresh();

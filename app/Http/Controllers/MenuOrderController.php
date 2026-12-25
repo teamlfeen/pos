@@ -151,7 +151,7 @@ class MenuOrderController extends Controller
 
             return back()->with('status', $order ? __('قُبل الطلب رقم :n.', ['n' => $order->number]) : __('تم.'));
         }
-        $service->reject($tableRequest, $request->user(), $register, $request->validate(['reason' => ['required', 'string', 'max:200']], [], ['reason' => __('سبب الرفض')])['reason']);
+        $service->reject($tableRequest, $request->user(), $register, $this->reason($request, __('سبب الرفض')));
 
         return back()->with('status', __('رُفض الطلب.'));
     }
@@ -169,7 +169,7 @@ class MenuOrderController extends Controller
             $this->desk->complete($order, $user, $d['method'], isset($d['financial_account_id']) ? (int) $d['financial_account_id'] : null, $d['reference'] ?? null);
         } else {
             abort_unless(! $order->tickets()->exists() || $user->can('approve'), 403, __('إلغاء طلب وصل المطبخ يحتاج صلاحية الاعتماد.'));
-            $orders->cancel($order, $user, null, $request->validate(['reason' => ['required', 'string', 'max:200']])['reason']);
+            $orders->cancel($order, $user, null, $this->reason($request, __('سبب الإلغاء')));
         }
 
         return back()->with('status', __('الطلب رقم :n', ['n' => $order->number]).': '.['deliver' => __('سُلّم وصدرت فاتورته.'), 'complete' => __('حُصّل وصدرت فاتورته.'), 'cancel' => __('أُلغي.')][$action]);
@@ -187,5 +187,13 @@ class MenuOrderController extends Controller
     public static function banks(int $establishmentId): Collection
     {
         return FinancialAccount::where('establishment_id', $establishmentId)->where('is_active', true)->where('type', 'bank')->get(['id', 'name']);
+    }
+
+    /** سبب الرفض أو الإلغاء: أحد الخيارات، أو «سبب آخر» (__other) بنص يكتبه الموظف */
+    private function reason(Request $request, string $label): string
+    {
+        $d = $request->validate(['reason' => ['required', 'string', 'max:200'], 'reason_other' => ['required_if:reason,__other', 'nullable', 'string', 'max:200']], [], ['reason' => $label, 'reason_other' => $label]);
+
+        return $d['reason'] === '__other' ? trim((string) $d['reason_other']) : $d['reason'];
     }
 }

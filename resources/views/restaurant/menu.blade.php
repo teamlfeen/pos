@@ -1687,6 +1687,12 @@
                 let d;
                 try { const r = await fetch(URL.status + '?ids=' + mine.filter(x => x.id).slice(-20).map(x => x.id).join(','), {headers: {Accept: 'application/json'}, cache: 'no-store'}); if (!r.ok) return; d = await r.json(); } catch { return; }
                 const st = Object.fromEntries(d.requests.map(x => [x.id, x]));
+                // الرجوع من صفحة الدفع بزر المتصفح (طلب حسن 25/12): الطلب لم يُدفع بعد فتعود سلته كما كانت، وإن دُفع أو رُفض أو انتهى تُنسى
+                try {
+                    const held = JSON.parse(localStorage.getItem(CK + '.pay') || 'null');
+                    if (held?.id && st[held.id] && !st[held.id].pay_url) localStorage.removeItem(CK + '.pay');
+                    else if (held?.id && st[held.id] && !cart.length && held.cart?.length) { cart = held.cart.filter(l => MENU[l.id] && !MENU[l.id].out); save(); paintCart(); }
+                } catch {}
                 if (WAYS) { paintOrders(mine.filter(x => x.kind === 'order' && st[x.id]?.state).map(x => st[x.id]).reverse(), tracked); save(); return; }
                 const rows = mine.filter(x => st[x.id] && !(x.kind !== 'order' && st[x.id].status !== 'pending') && !(x.kind === 'order' && st[x.id].status === 'accepted' && Date.now() - x.at > 1800e3)).slice(-3).map(x => {
                     const s = st[x.id].status;
@@ -2085,6 +2091,7 @@
             document.addEventListener('DOMContentLoaded', () => { try { const l = JSON.parse(localStorage.getItem(LK) || 'null'); if (l && WAYS?.delivery?.zones?.length) pickLoc(l.lat, l.lng); } catch {} });
             if (WAYS && !way && !document.querySelector('[data-way-tab], [data-menu-ways]') && @js($d['ways_pos'] === 'page')) $('mWay').showModal(); // «تُختار عند إتمام الطلب»: تُسأل عند الإرسال فقط
             setInterval(() => { if (!document.hidden) status(); }, 15000);
+            addEventListener('pageshow', e => { if (e.persisted) status(); }); // صفحة مستعادة من ذاكرة المتصفح بعد الرجوع
             return {tab, cart: () => { paintCart(); $('mCart').showModal(); }, way: () => $('mWay').showModal(), where: () => { const c = $('mCart')?.open; if (c) $('mCart').close(); where(c ? () => $('mCart').showModal() : null); }};
         })();
         // اقتراح الطاولة في الطلب المحلي (TAS-3616): التي تسع عدد الأشخاص وتناسب نوع الجلوس (المطابقة قبل المختلطة، ثم الأصغر)،

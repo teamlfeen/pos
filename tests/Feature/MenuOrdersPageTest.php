@@ -108,12 +108,21 @@ class MenuOrdersPageTest extends TestCase
         $req = TableRequest::create(['establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'kind' => 'order', 'service' => 'pickup',
             'items' => [['product_id' => $this->burger->id, 'name' => $this->burger->name, 'quantity' => 1, 'price' => 30]], 'total' => 30, 'contact' => ['name' => 'فهد', 'phone' => '0559998877']]);
         $this->actingAs($this->owner)->get(route('menu-orders.index', ['tab' => 'pending']))->assertOk()
-            ->assertSee('data-menu-reject', false)->assertSee('سبب الرفض')->assertDontSee('رفض هذا الطلب؟');
+            ->assertSee('data-menu-reject', false)->assertSee('سبب الرفض')->assertDontSee('رفض هذا الطلب؟')
+            // الزر يرسل POST (كان openForm يرسل PUT فيرد المسار 405)، والأسباب خيارات و«سبب آخر» يُكتب
+            ->assertSee(", 'POST')\" data-menu-reject", false)->assertSee('name="reason" value="المطعم مشغول الآن"', false)->assertSee('value="__other"', false)->assertSee('name="reason_other"', false);
 
         $this->post(route('menu-orders.requests', [$req, 'reject']))->assertSessionHasErrors('reason');
         $this->assertSame('pending', $req->fresh()->status);
         $this->post(route('menu-orders.requests', [$req, 'reject']), ['reason' => 'المطعم مشغول الآن'])->assertSessionHas('status');
         $this->assertSame(['rejected', 'المطعم مشغول الآن'], [$req->fresh()->status, $req->fresh()->contact['reject_reason'] ?? null]);
+
+        $other = $req->replicate();
+        $other->status = 'pending';
+        $other->save();
+        $this->post(route('menu-orders.requests', [$other, 'reject']), ['reason' => '__other'])->assertSessionHasErrors('reason_other');
+        $this->post(route('menu-orders.requests', [$other, 'reject']), ['reason' => '__other', 'reason_other' => ' الفرع مغلق للصيانة '])->assertSessionHas('status');
+        $this->assertSame('الفرع مغلق للصيانة', $other->fresh()->contact['reject_reason'] ?? null);
     }
 
     public function test_menu_request_is_accepted_from_the_page(): void

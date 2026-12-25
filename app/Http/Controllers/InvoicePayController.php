@@ -174,11 +174,10 @@ class InvoicePayController extends Controller
             return redirect(Bookings::manageUrl($req->appointment))->with('status', __('تم الدفع وحُجز موعدك، شكرًا لك.'));
         }
 
-        if ($req->table_request_id && in_array($p->status, ['paid', 'pending'], true) && ($r = $req->tableRequest)) { // طلب المنيو (TAS-3389): إلى صفحة الطلب وإيصاله
-            return redirect(StoreDomain::route('branch.menu.receipt', [$r->branch->menuKey(), $r->public_id]))
-                ->with('status', $req->purpose === 'menu_change' // فرق تعديل الطلب المجدول (TAS-3403)
-                    ? ($p->status === 'paid' ? __('دُفع الفرق وعُدّل طلبك، شكرًا لك.') : __('الدفع قيد التأكيد. يُعدَّل طلبك فور تأكيده.'))
-                    : ($p->status === 'paid' ? __('تم الدفع ووصل طلبك إلى المطعم، شكرًا لك.') : __('الدفع قيد التأكيد. يصل طلبك إلى المطعم فور تأكيده.')));
+        // طلب المنيو (TAS-3389): إلى صفحة الطلب وإيصاله، وحالته فيه. بلا رسالة في الجلسة: الإيصال على نطاق المنيو لا يقرؤها،
+        // فكانت تبقى في جلسة نطاق الدفع وتظهر على رابط الدفع التالي وتمنع فتح لفين باي مباشرة (بلاغ حسن 25/12)
+        if ($req->table_request_id && in_array($p->status, ['paid', 'pending'], true) && ($r = $req->tableRequest)) {
+            return redirect(StoreDomain::route('branch.menu.receipt', [$r->branch->menuKey(), $r->public_id]));
         }
 
         // دفع طلب المنيو لم يكتمل (TAS-3389): إلى سلة المنيو نفسها، لا إلى صفحة LFEEN Pay
