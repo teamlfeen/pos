@@ -78,7 +78,7 @@
         @if ($paid > 0.004)<tr><td class="sm">{{ __('دُفع من الطلب سابقًا') }}</td><td class="n sm">{!! $amt($paid) !!}</td></tr>@endif
         @if ($guests > 1)<tr><td>{{ __('نصيب الشخص (:n)', ['n' => $guests]) }}</td><td class="n">{!! $amt(ceil($due / $guests * 100) / 100) !!}</td></tr>@endif
     </table>
-    @if ($pager)
+    @if ($pager ?? null)
         <hr>
         {{-- بطاقة الطلب بدل البيجر (TAS-3936): يمسح الزبون الرمز ويضيف الطلب إلى محفظته فيصله إشعار حين يجهز --}}
         <div class="c" data-order-pager>
