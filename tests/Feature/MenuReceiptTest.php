@@ -105,6 +105,22 @@ class MenuReceiptTest extends TestCase
         $this->get($menu.'?again=AAAAAAAAAAAAAAAAAAAA')->assertOk()->assertViewHas('again', []);
     }
 
+    /** طلب حسن (25/12): «المطعم» في صفحات الزبون باسم المنشأة حسب نشاطها، فمحل الحلويات «اعتذر محل الحلويات عن الطلب» */
+    public function test_customer_pages_name_the_venue_by_its_activity(): void
+    {
+        $receipt = $this->deliveryOrder()->json('receipt');
+        $req = TableRequest::latest('id')->first();
+        $this->get($receipt)->assertSee('بانتظار تأكيد المطعم');
+        $this->register->branch->activity->update(['kind' => 'sweets']);
+        $this->get($receipt)->assertSee('بانتظار تأكيد محل الحلويات')->assertDontSee('بانتظار تأكيد المطعم');
+
+        $req->update(['status' => 'rejected']);
+        $this->get($receipt)->assertSee('اعتذر محل الحلويات عن الطلب')->assertDontSee('اعتذر المطعم');
+        $this->withHeader('Accept-Language', 'en-US,en;q=0.9')->get($receipt)->assertSee('sweets shop declined')->assertDontSee('restaurant declined');
+        $this->register->branch->activity->update(['kind' => 'cafe']);
+        $this->withHeader('Accept-Language', 'ar-SA,ar;q=0.9')->get($receipt)->assertSee('اعتذر المقهى عن الطلب');
+    }
+
     /** BUG-3559: طلب الاستلام من نقطة يعرض اسمها وعنوانها وإرشاداتها وزر الاتجاهات في خرائط Google */
     public function test_pickup_point_receipt_shows_the_point_and_directions(): void
     {

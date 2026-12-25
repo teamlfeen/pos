@@ -11,6 +11,6 @@ class PrepTranslator extends Translator
     {
         $line = parent::get($key, $replace, $locale, $fallback);
 
-        return is_string($key) && is_string($line) && PrepStation::current() ? PrepStation::apply($key, $line, $locale ?? $this->locale) : $line;
+        return is_string($key) && is_string($line) && (PrepStation::current() || PrepStation::venue()) ? PrepStation::apply($key, $line, $locale ?? $this->locale) : $line;
     }
 }

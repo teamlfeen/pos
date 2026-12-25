@@ -221,6 +221,9 @@ class TableMenuController extends Controller
         self::locale(request());
         $branch = MenuSlug::find($token) ?? abort(404);
         abort_unless(BranchMenu::enabled($branch), 404);
+        // الإيصال والحالة وطلب الزبون: «المطبخ» و«المطعم» باسمي القسم والمنشأة حسب النشاط («اعتذر محل الحلويات عن الطلب»)
+        \App\Support\PrepStation::useBranch($branch);
+        \App\Support\PrepStation::useVenue($branch);
 
         return $branch;
     }
@@ -259,6 +262,7 @@ class TableMenuController extends Controller
     {
         $est = $branch->establishment;
         \App\Support\PrepStation::useBranch($branch); // «وصل طلبك إلى المطبخ» باسم قسم الفرع (TAS-3925)
+        \App\Support\PrepStation::useVenue($branch); // «المطعم» باسم المنشأة حسب نشاطها (طلب حسن 25/12)
         $preview = $layout !== null || $design !== null;
         $design = MenuDesign::clean($design ?? MenuDesign::for($branch));
         $menu = $this->requests->menu($branch, $layout);

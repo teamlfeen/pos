@@ -218,6 +218,8 @@ class MenuAccountController extends Controller
         TableMenuController::locale(request());
         $branch = MenuSlug::find($token) ?? abort(404);
         abort_unless(BranchMenu::enabled($branch), 404);
+        \App\Support\PrepStation::useBranch($branch); // حالات الطلبات باسمي القسم والمنشأة حسب النشاط
+        \App\Support\PrepStation::useVenue($branch);
 
         return $branch;
     }
