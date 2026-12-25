@@ -70,7 +70,7 @@ class Poster
         [$ax, $ay, $aw, $ah] = array_map(fn ($v, $i) => (int) round($v * ($i % 2 ? $h : $w)), self::ART_AREA, array_keys(self::ART_AREA));
         $mark = Images::onDark($est, $logo);
         if (! empty($c['stamps'])) {
-            Stamps::draw($img, $ax, $ay, $aw, $ah, $c['stamps'], $colors['fg'], $colors['bg'], $design['stamp'] ?? 'check', $mark[0] ?? null);
+            Stamps::draw($img, $ax, $ay, $aw, $ah, $c['stamps'], $colors['fg'], $colors['bg'], Stamps::shapeOf($design), $mark[0] ?? null);
         } elseif ($mark && ($mark[1] || $bgImage === null)) {
             // الشعار كبيرًا في الوسط: الفاتح كما هو، والملوّن على لوحة بيضاء مستديرة
             [$src, $light] = $mark;

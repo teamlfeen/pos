@@ -93,7 +93,11 @@ class CardDesign
      */
     public static function for(Establishment $est): array
     {
-        return self::normalize($est->settings['loyalty']['card'] ?? []);
+        $d = self::normalize($est->settings['loyalty']['card'] ?? []);
+        // «بحسب النشاط»: رسم نشاط فرع هوية البطاقة أو المنشأة (كوب للمقهى، وسيارة للمغسلة…)
+        $d['stamp_shape'] = $d['stamp'] === 'auto' ? 'art:'.StampArt::forEstablishment($est, $d['branch']) : $d['stamp'];
+
+        return $d;
     }
 
     /** تطبيع أي مدخل: قالب معروف، وألوان سداسية، وحقول من القائمة فقط بترتيبها، ونصوص مقصوصة، والصورة غير الموجودة تُهمل */
@@ -174,8 +178,8 @@ class CardDesign
             'branch' => isset($d['branch']) && (int) $d['branch'] > 0 ? (int) $d['branch'] : null,
             'font' => $pick(CustomTheme::FONTS, $d['font'] ?? null, 'cairo'),
             'strip_text' => $text($d['strip_text'] ?? null, 40),
-            // شكل الختم في بطاقة الأختام (TAS-3805)
-            'stamp' => $pick(Stamps::SHAPES, $d['stamp'] ?? null, 'check'),
+            // شكل الختم في بطاقة الأختام (TAS-3805)، والافتراضي رسم النشاط (TAS-3944)
+            'stamp' => $pick(Stamps::SHAPES, $d['stamp'] ?? null, 'auto'),
             'places' => $places,
             'labels' => $labels,
             'barcode' => $pick(self::BARCODES, $d['barcode'] ?? null, 'qr'),

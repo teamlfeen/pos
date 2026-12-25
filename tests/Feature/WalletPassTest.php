@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Jobs\RefreshLoyaltyCards;
+use App\Models\Activity;
 use App\Models\Branch;
 use App\Models\GiftCard;
 use App\Models\Party;
@@ -12,7 +13,10 @@ use App\Models\WalletPass;
 use App\Services\GiftCardService;
 use App\Services\Loyalty;
 use App\Wallet\ApplePass;
+use App\Wallet\CardDesign;
 use App\Wallet\GoogleWallet;
+use App\Wallet\StampArt;
+use App\Wallet\Stamps;
 use App\Wallet\StoreInfo;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -465,5 +469,66 @@ class WalletPassTest extends TestCase
         $est->forceFill(['settings' => $settings])->save();
         $this->assertArrayNotHasKey('primaryLogo.png', $this->unzip(ApplePass::build($pass->fresh())));
     }
-}
 
+    public function test_default_stamp_is_the_activity_drawing_with_the_logo_on_earned_stamps(): void
+    {
+        // طلب حسن 25/12 (كوفي رشا V60): علامة الصح الافتراضية غير احترافية؛ الكوب الأبيض للمقهى، والسيارة للمغسلة، وعليه الشعار، وغير المكتسب محجوب
+        $est = $this->owner->establishment;
+        $primary = Activity::where(['establishment_id' => $est->id, 'is_primary' => true])->first()
+            ?? Activity::create(['establishment_id' => $est->id, 'name' => 'رئيسي', 'is_primary' => true]);
+        $shape = function (?string $kind, ?string $stamp = null) use ($est, $primary) {
+            $primary->update(['mode' => in_array($kind, ['cafe', 'sweets'], true) ? 'restaurant' : 'retail', 'kind' => $kind]);
+            $settings = $est->fresh()->settings ?? [];
+            $settings['loyalty']['card'] = array_filter(['stamp' => $stamp]);
+            $est->forceFill(['settings' => $settings])->save();
+
+            return CardDesign::for($est->fresh())['stamp_shape'];
+        };
+        $this->assertSame('art:cup', $shape('cafe'));
+        $this->assertSame('art:car', $shape('car_wash'));
+        $this->assertSame('art:car', $shape('auto_parts'));
+        $this->assertSame('art:cupcake', $shape('sweets'));
+        $this->assertSame('art:bag', $shape('unknown_kind'));
+        // الشكل الذي يختاره التاجر يبقى كما هو
+        $this->assertSame('star', $shape('cafe', 'star'));
+        foreach (array_keys(StampArt::ICONS) as $k) {
+            $this->assertInstanceOf(\GdImage::class, StampArt::png($k), $k);
+        }
+
+        // الرسم: ختم مكتسب أبيض عليه الشعار بلون الخلفية، وغير مكتسب باهت بلا شعار
+        $logo = imagecreatetruecolor(100, 100);
+        imagefill($logo, 0, 0, imagecolorallocate($logo, 200, 30, 30));
+        $img = imagecreatetruecolor(600, 200);
+        imagefill($img, 0, 0, imagecolorallocate($img, 0, 0, 0));
+        Stamps::draw($img, 0, 0, 600, 200, ['have' => 1, 'of' => 2], '#ffffff', '#000000', 'art:cup', $logo);
+        // ثلاث خانات من اليمين: المكتسب، ثم غير المكتسب، ثم الهدية
+        $bright = function (int $x0) use ($img) {
+            [$max, $dark] = [0, 0];
+            for ($x = $x0 - 50; $x < $x0 + 50; $x++) {
+                for ($y = 50; $y < 150; $y++) {
+                    $c = imagecolorsforindex($img, imagecolorat($img, $x, $y));
+                    $max = max($max, $c['red']);
+                    $dark += $c['red'] < 40 && $x > $x0 - 8 && $x < $x0 + 8 && $y > 95 && $y < 110 ? 1 : 0;
+                }
+            }
+
+            return [$max, $dark];
+        };
+        [$on, $logoPixels] = $bright(500);
+        [$off, $offDark] = $bright(300);
+        $this->assertGreaterThan(240, $on);
+        $this->assertGreaterThan(0, $logoPixels, 'الشعار مطبوع على الكوب المكتسب');
+        $this->assertLessThan(160, $off, 'الختم غير المكتسب باهت');
+
+        // صفحة التصميم: «بحسب النشاط» أول الخيارات ومختار افتراضيًا
+        $shape('cafe');
+        $this->actingAs($this->owner)->get(route('loyalty.card'))->assertOk()->assertSee('بحسب النشاط')->assertSee('name="stamp" value="auto" class="sr-only" checked', false);
+
+        // الترحيل: علامة الصح المحفوظة (الافتراضي القديم) تنتقل إلى «بحسب النشاط»
+        $settings = $est->fresh()->settings;
+        $settings['loyalty']['card'] = ['stamp' => 'check'];
+        $est->forceFill(['settings' => $settings])->save();
+        (require database_path('migrations/2027_06_15_000000_loyalty_stamp_by_activity.php'))->up();
+        $this->assertSame('auto', $est->fresh()->settings['loyalty']['card']['stamp']);
+    }
+}

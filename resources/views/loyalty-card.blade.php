@@ -286,7 +286,7 @@
             const limits = @json($D::PLACE_LIMITS);
             const fonts = @json(collect(\App\Support\CustomTheme::FONTS)->map(fn ($f) => $f[1]));
             const sample = @json($sample);
-            const storeLogo = @json($storeLogo), savedLogo = @json($logo);
+            const storeLogo = @json($storeLogo), savedLogo = @json($logo), stampArt = @json($stampArt);
             let logo = savedLogo, stripImage = @json($stripImage), bgImage = @json($bgImage);
             const qr = document.getElementById('qrSample').innerHTML, bar = document.getElementById('barSample').innerHTML;
             const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16) / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
@@ -359,7 +359,7 @@
                 const logoImg = cls => logo ? `<img src="${logo}" alt="" class="${cls} object-contain">` : '';
                 const primary = e.primary[0];
                 // الأختام بالقاعدة نفسها في الخادم (Stamps::draw): من اليمين، والممتلئ بلون النص، وخانة الهدية أخيرًا
-                const st = sample.stamps, shape = val('stamp') || 'check';
+                const st = sample.stamps, shape = val('stamp') || 'auto';
                 // أشكال الختم بالمسارات نفسها تقريبًا (مركزها 50،50 في مربع 100)
                 const svg = {
                     check: '<path d="M30 51 44 66 72 34" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>',
@@ -377,6 +377,11 @@
                     const d = Math.floor(cellPx * .8);
                     const cell = (i) => {
                         const gift = i === st.of, on = gift ? st.have >= st.of : i < st.have;
+                        // رسم النشاط (TAS-3944): المكتسب أبيض بإطار وعليه الشعار بلون الخلفية، وغير المكتسب باهت بلا شعار
+                        if (!gift && shape === 'auto') {
+                            const b = stampArt.box, mark = on && logo && b ? `<span style="position:absolute;left:${b[0]}%;top:${b[1]}%;width:${b[2]}%;height:${b[3]}%;background:${c.bg};-webkit-mask:url('${logo}') center/contain no-repeat;mask:url('${logo}') center/contain no-repeat"></span>` : '';
+                            return `<span class="flex items-center justify-center rounded-full" style="width:${d}px;height:${d}px;border:1px solid ${on ? c.fg : rgba(c.fg, .35)}"><span style="position:relative;width:70%;height:70%;color:${on ? c.fg : rgba(c.fg, .35)}"><svg viewBox="0 0 100 100" class="h-full w-full">${stampArt.svg}</svg>${mark}</span></span>`;
+                        }
                         const tone = on ? c.bg : (gift ? c.fg : rgba(c.fg, .4));
                         const inner = !gift && shape === 'logo' && logo
                             ? `<span class="h-3/5 w-3/5" style="background:${tone};-webkit-mask:url('${logo}') center/contain no-repeat;mask:url('${logo}') center/contain no-repeat"></span>`

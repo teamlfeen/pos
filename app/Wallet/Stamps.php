@@ -11,7 +11,19 @@ namespace App\Wallet;
 class Stamps
 {
     /** أشكال الختم في تصميم البطاقة */
-    public const SHAPES = ['check' => 'علامة صح', 'cup' => 'كوب', 'star' => 'نجمة', 'heart' => 'قلب', 'logo' => 'شعار المتجر'];
+    public const SHAPES = ['auto' => 'بحسب النشاط', 'check' => 'علامة صح', 'cup' => 'كوب', 'star' => 'نجمة', 'heart' => 'قلب', 'logo' => 'شعار المتجر'];
+
+    /** الشكل المرسوم من التصميم: «بحسب النشاط» محلول في CardDesign::for إلى art:<رسم النشاط> (TAS-3944) */
+    public static function shapeOf(?array $design): string
+    {
+        return $design['stamp_shape'] ?? $design['stamp'] ?? 'check';
+    }
+
+    /** الأشكال التي تحتاج شعار المتجر: «شعار المتجر»، ورسوم النشاط (يُطبع الشعار على الختم المكتسب) */
+    public static function usesLogo(string $shape): bool
+    {
+        return $shape === 'logo' || str_starts_with($shape, 'art:');
+    }
 
     /**
      * @param  array{have: int, of: int}  $s
@@ -38,6 +50,8 @@ class Stamps
         $faint = imagecolorallocatealpha($img, $fr, $fgc, $fb, 88);
         $ink = imagecolorallocate($img, $br, $bgc, $bb);
         imagealphablending($img, true);
+        $artKey = str_starts_with($shape, 'art:') ? substr($shape, 4) : null;
+        $art = $artKey ? StampArt::png($artKey) : null;
         $top = $y + (int) round(($h - $rows * $cell) / 2);
         for ($i = 0; $i < $slots; $i++) {
             $row = intdiv($i, $perRow);
@@ -49,6 +63,15 @@ class Stamps
             $cy = (int) round($top + ($row + 0.5) * $cell);
             $gift = $i === $of;
             $filled = ! $gift && $i < $have;
+            if ($art && ! $gift) {
+                // رسم النشاط: المكتسب أبيض واضح بإطار وعليه الشعار، وغير المكتسب باهت بلا شعار
+                imagesetthickness($img, max(2, (int) round($d * 0.04)));
+                imageellipse($img, $cx, $cy, $d, $d, $filled ? $solid : $faint);
+                imagesetthickness($img, 1);
+                self::art($img, $art, $artKey, $cx, $cy, $d, $filled ? $solid : $faint, $filled ? $logo : null, $ink);
+
+                continue;
+            }
             if ($filled || ($gift && $have >= $of)) {
                 imagefilledellipse($img, $cx, $cy, $d, $d, $solid);
                 $gift ? self::gift($img, $cx, $cy, $d, $ink) : self::shape($img, $shape, $cx, $cy, $d, $ink, $logo, false);
@@ -114,6 +137,35 @@ class Stamps
                 imageline($img, (int) round($cx - 6 * $u), (int) round($cy + 16 * $u), (int) round($cx + 22 * $u), (int) round($cy - 16 * $u), $color);
                 imagesetthickness($img, 1);
         }
+    }
+
+    /** رسم النشاط في وسط الختم، وشعار المتجر بلون الخلفية في مكانه على الرسم (جسم الكوب، وباب السيارة…) */
+    private static function art(\GdImage $img, \GdImage $src, string $key, int $cx, int $cy, int $d, int $color, ?\GdImage $logo, int $ink): void
+    {
+        $box = (int) round($d * 0.7);
+        [$ox, $oy] = [$cx - intdiv($box, 2), $cy - intdiv($box, 2)];
+        imagecopy($img, self::tinted($src, $box, $box, imagecolorsforindex($img, $color)), $ox, $oy, 0, 0, $box, $box);
+        if ($logo && ($z = StampArt::logoBox($key))) {
+            [$zw, $zh] = [max(1, (int) round($z[2] * $box / 100)), max(1, (int) round($z[3] * $box / 100))];
+            imagecopy($img, self::tinted($logo, $zw, $zh, imagecolorsforindex($img, $ink)), $ox + (int) round($z[0] * $box / 100), $oy + (int) round($z[1] * $box / 100), 0, 0, $zw, $zh);
+        }
+    }
+
+    /** الصورة مصغّرة داخل w×h بنسبتها في الوسط، بلون واحد مع شفافيتها */
+    private static function tinted(\GdImage $src, int $w, int $h, array $rgba): \GdImage
+    {
+        $tmp = imagecreatetruecolor($w, $h);
+        imagesavealpha($tmp, true);
+        imagealphablending($tmp, false);
+        imagefill($tmp, 0, 0, imagecolorallocatealpha($tmp, 0, 0, 0, 127));
+        [$sw, $sh] = [imagesx($src), imagesy($src)];
+        $k = min($w / $sw, $h / $sh);
+        [$dw, $dh] = [max(1, (int) round($sw * $k)), max(1, (int) round($sh * $k))];
+        imagecopyresampled($tmp, $src, intdiv($w - $dw, 2), intdiv($h - $dh, 2), 0, 0, $dw, $dh, $sw, $sh);
+        imagefilter($tmp, IMG_FILTER_BRIGHTNESS, -255);
+        imagefilter($tmp, IMG_FILTER_COLORIZE, $rgba['red'], $rgba['green'], $rgba['blue'], $rgba['alpha']);
+
+        return $tmp;
     }
 
     /** خانة الهدية: صندوق بشريط وفيونكة */

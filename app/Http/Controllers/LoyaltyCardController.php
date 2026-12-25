@@ -35,6 +35,8 @@ class LoyaltyCardController extends Controller
             'logo' => CardDesign::dataUri($design['logo']) ?? CardDesign::dataUri($bb ? \App\Support\BranchBrand::logoPath($bb) : ($est->settings['invoice']['logo'] ?? null)),
             'storeLogo' => CardDesign::dataUri($bb ? \App\Support\BranchBrand::logoPath($bb) : ($est->settings['invoice']['logo'] ?? null)),
             'brandBranches' => \App\Support\BranchBrand::enabled($est) ? $est->branches()->get()->each->setRelation('establishment', $est)->filter(fn ($b) => \App\Support\BranchBrand::active($b))->values() : collect(),
+            // رسم النشاط لختم «بحسب النشاط» (TAS-3944)
+            'stampArt' => ['svg' => \App\Wallet\StampArt::svg($art = str_starts_with($design['stamp_shape'], 'art:') ? substr($design['stamp_shape'], 4) : \App\Wallet\StampArt::forEstablishment($est, $design['branch'])), 'box' => \App\Wallet\StampArt::logoBox($art)],
             'stripImage' => CardDesign::dataUri($design['strip_image']),
             'bgImage' => CardDesign::dataUri($design['bg_image']),
             'enabled' => Loyalty::enabled($est),

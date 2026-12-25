@@ -390,7 +390,7 @@ class ApplePass
         [$c, $design, $colors, $logo] = [$pass->content(), $pass->design(), $pass->colors(), $pass->logoPath()];
         $files = ['pass.json' => json_encode(self::json($pass), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)];
         // بطاقة الطلب (TAS-3936) وبطاقة الموظف (TAS-3938): الشعار والأيقونة بلا شريط، وصور Poster (TAS-3940)
-        $files += in_array($c['kind'], ['order', 'staff'], true) ? Images::apple($pass->establishment, $logo) + Images::primaryLogo($pass->establishment, $logo) + Poster::apple($pass->establishment, $c, null, $colors, $logo) : Images::apple($pass->establishment, $logo) + Strip::apple($c, $design, $colors, ($design['stamp'] ?? null) === 'logo' ? Images::onDark($pass->establishment, $logo)[0] ?? null : null)
+        $files += in_array($c['kind'], ['order', 'staff'], true) ? Images::apple($pass->establishment, $logo) + Images::primaryLogo($pass->establishment, $logo) + Poster::apple($pass->establishment, $c, null, $colors, $logo) : Images::apple($pass->establishment, $logo) + Strip::apple($c, $design, $colors, Stamps::usesLogo(Stamps::shapeOf($design)) ? Images::onDark($pass->establishment, $logo)[0] ?? null : null)
             // نمط Poster في iOS 27 (TAS-3805): الشعار في primaryLogo ووجه البطاقة في artwork، ولا يرسم فيه logo ولا strip
             + Images::primaryLogo($pass->establishment, $logo) + Poster::apple($pass->establishment, $c, $design, $colors, $logo);
         $manifest = json_encode(array_map('sha1', $files), JSON_UNESCAPED_SLASHES);

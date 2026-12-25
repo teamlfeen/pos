@@ -85,7 +85,7 @@ class WalletController extends Controller
     {
         $pass = $this->find($serial);
         $d = $pass->design();
-        $png = Strip::png($pass->content(), $d, $pass->colors(), ($d['stamp'] ?? null) === 'logo' ? \App\Wallet\Images::onDark($pass->establishment, $pass->logoPath())[0] ?? null : null);
+        $png = Strip::png($pass->content(), $d, $pass->colors(), \App\Wallet\Stamps::usesLogo(\App\Wallet\Stamps::shapeOf($d)) ? \App\Wallet\Images::onDark($pass->establishment, $pass->logoPath())[0] ?? null : null);
         abort_unless($png, 404);
 
         return response($png, 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=3600']);

@@ -32,7 +32,7 @@ class Strip
         // أختام بطاقة الأختام فوق الشريط (TAS-3805)
         if (! empty($c['stamps']) && $colors) {
             [$bw, $bh] = [imagesx($big), imagesy($big)];
-            Stamps::draw($big, (int) ($bw * 0.05), (int) ($bh * 0.1), (int) ($bw * 0.9), (int) ($bh * 0.8), $c['stamps'], $colors['fg'], $colors['bg'], $design['stamp'] ?? 'check', $stampLogo);
+            Stamps::draw($big, (int) ($bw * 0.05), (int) ($bh * 0.1), (int) ($bw * 0.9), (int) ($bh * 0.8), $c['stamps'], $colors['fg'], $colors['bg'], Stamps::shapeOf($design), $stampLogo);
         }
         $out = [];
         foreach (['strip.png' => 1, 'strip@2x.png' => 2, 'strip@3x.png' => 3] as $name => $scale) {
