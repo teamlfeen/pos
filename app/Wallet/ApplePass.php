@@ -76,6 +76,10 @@ class ApplePass
         } else {
             [$header, $primary, $secondary, $auxiliary] = self::memberFields($c, $money);
         }
+        // بلا حقول رأس في تصميم بطاقة العميل: القيمة الرئيسية (كالنقاط) في الجهة المقابلة للشعار والاسم بدل الشريط،
+        // ما لم يكتب التاجر نصًّا للشريط أو كان الرئيسي بيانات العميل (مكانها أسفل البطاقة). وPoster بحقوله كما هي (الرأس فيه للاسم)
+        [$face, $main] = $c['kind'] === 'member' && ! $header && $primary && ! $c['strip_text'] && ! in_array($primary[0]['key'], ['code', 'holder'], true)
+            ? [[['textAlignment' => 'PKTextAlignmentRight'] + $primary[0]], array_slice($primary, 1)] : [$header, $primary];
         // الخلف بترتيب ثابت (TAS-3218): البطاقة، ثم طريقة الاستخدام، ثم المتجر وفروعه، ثم المتجر الإلكتروني والتواصل، ثم رابط التفاصيل
         $info = StoreInfo::for($pass->establishment, $pass->design());
         $back = array_values(array_filter([
@@ -114,7 +118,7 @@ class ApplePass
             // الفروع ذات الإحداثيات: تظهر البطاقة على شاشة القفل قرب الفرع
             'locations' => array_map(fn ($l) => ['latitude' => $l['latitude'], 'longitude' => $l['longitude'],
                 'relevantText' => __(':branch قريب منك، اعرض البطاقة عند الدفع.', ['branch' => $l['name']])], StoreInfo::locations($info['branches'])) ?: null,
-            'storeCard' => ['headerFields' => $header, 'primaryFields' => $primary, 'secondaryFields' => $secondary, 'auxiliaryFields' => $auxiliary, 'backFields' => $back],
+            'storeCard' => ['headerFields' => $face, 'primaryFields' => $main, 'secondaryFields' => $secondary, 'auxiliaryFields' => $auxiliary, 'backFields' => $back],
             // iOS 27 (TAS-3368): يفضّل Wallet نمط Poster Generic عند وجوده، والأجهزة الأقدم تعرض storeCard كما هو
             'posterGeneric' => self::posterOn() ? self::poster($c, $money, $header, $primary, $secondary, $auxiliary, $back) : null,
             // أزرار وجه البطاقة في iOS 27 بصيغة Apple {identifier,type,url}، وتُوقف بالإعداد عند الحاجة (docs/WALLET.md)
@@ -312,8 +316,14 @@ class ApplePass
             [$header, $rest] = [[...$visits, ...$header], array_values(array_filter($rest, fn ($f) => $f['key'] !== 'visits'))];
         }
         $rest = array_slice($rest, 0, 4);
+        // بيانات العميل (الاسم والرقم) في الصف الأخير قبل الرمز، والقيم فوقها (بلاغ حسن IMG_6723)
+        $who = fn ($f) => in_array($f['key'], ['holder', 'number'], true);
+        [$values, $ids] = [array_values(array_filter($rest, fn ($f) => ! $who($f))), array_values(array_filter($rest, $who))];
+        if ($ids && count($values) <= 2) {
+            return [$header, $primary, $values, $ids];
+        }
 
-        return [$header, $primary, array_slice($rest, 0, 2), array_slice($rest, 2)];
+        return [$header, $primary, array_slice([...$values, ...$ids], 0, 2), array_slice([...$values, ...$ids], 2)];
     }
 
     /** حقول خلف بطاقة العميل المنقولة إليه من تصميمها */

@@ -109,7 +109,7 @@ class WalletPassTest extends TestCase
         $json = json_decode($files['pass.json'], true);
         $this->assertSame([$pass->serial, 'pass.test.pos', 'TEAM123456'], [$json['serialNumber'], $json['passTypeIdentifier'], $json['teamIdentifier']]);
         $this->assertSame($this->customer->code, $json['barcodes'][0]['message']);
-        $this->assertSame((int) $this->customer->loyalty_points, $json['storeCard']['primaryFields'][0]['value']);
+        $this->assertSame((int) $this->customer->loyalty_points, $json['storeCard']['headerFields'][0]['value']);
         $this->assertSame(url('/api/wallet/apple'), $json['webServiceURL']);
         // البصمات تطابق الملفات، والتوقيع CMS منفصل يتحقق مع manifest.json
         $manifest = json_decode($files['manifest.json'], true);

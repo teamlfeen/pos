@@ -32,4 +32,34 @@ class ArabicGlyphsTest extends TestCase
         $this->assertStringStartsWith('Kyan Cafe ', ArabicGlyphs::visual('Kyan Cafe بلا شعار'));
         $this->assertStringEndsWith(ArabicGlyphs::visual('بلا'), ArabicGlyphs::visual('Kyan Cafe بلا شعار'));
     }
+
+    /** ارتفاع نص الاسم في صورة الشعار نسبةً إلى ارتفاعها بجانب الشعار: السطر قرابة النصف، والسطران أكثر */
+    private function inkHeight(string $name): float
+    {
+        // شعار مربع 50 نقطة (150 بكسل في @3x)، والاسم بعده
+        $tile = imagecreatetruecolor(450, 450);
+        ob_start();
+        imagepng($tile);
+        $png = (new \ReflectionMethod(\App\Wallet\Images::class, 'wordmark'))->invoke(null, (string) ob_get_clean(), $name, '#ffffff', 3);
+        $im = imagecreatefromstring($png);
+        $rows = [];
+        for ($y = 0; $y < imagesy($im); $y++) {
+            for ($x = 160; $x < imagesx($im); $x++) {
+                if ((imagecolorat($im, $x, $y) >> 24 & 0x7F) < 64) {
+                    $rows[] = $y;
+                    break;
+                }
+            }
+        }
+
+        return (max($rows) - min($rows) + 1) / imagesy($im);
+    }
+
+    public function test_the_name_stays_on_one_line_before_it_breaks_at_its_separator(): void
+    {
+        // يصغر حتى 13 نقطة في سطر واحد قبل أن ينقسم (كان ينقسم «في اي» / «بي | VIP»)
+        $this->assertLessThan(0.55, $this->inkHeight('في اي بي | VIP'));
+        // والطويل ينقسم عند الفاصل، والفاصل لا يُرسم: سطران
+        $this->assertGreaterThan(0.65, $this->inkHeight('مطعم السعادة - فرع الرياض'));
+    }
 }

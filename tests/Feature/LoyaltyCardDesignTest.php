@@ -133,9 +133,13 @@ class LoyaltyCardDesignTest extends TestCase
 
         $this->assertSame(['rgb(6,78,59)', 'rgb(255,255,255)', 'rgb(110,231,183)'], [$json['backgroundColor'], $json['foregroundColor'], $json['labelColor']]);
         $this->assertSame('نادي القهوة', collect($json['storeCard']['backFields'])->firstWhere('key', 'title')['value']);
-        $this->assertSame([300], array_column($json['storeCard']['primaryFields'], 'value'));
+        // بلا حقول رأس في التصميم: النقاط في الجهة المقابلة للشعار والاسم (بلاغ حسن IMG_6723)، ولا حقل فوق الشريط
+        $this->assertSame([['points', 300]], array_map(fn ($f) => [$f['key'], $f['value']], $json['storeCard']['headerFields']));
+        $this->assertSame([], $json['storeCard']['primaryFields']);
         $keys = array_column([...$json['storeCard']['secondaryFields'], ...$json['storeCard']['auxiliaryFields']], 'key');
         $this->assertSame(['credit', 'number'], $keys);
+        // رقم العميل في الصف الأخير قبل الرمز ولو قلّت الحقول، والقيم فوقه (بلاغ حسن IMG_6723)
+        $this->assertSame(['number'], array_column($json['storeCard']['auxiliaryFields'], 'key'));
         $this->assertSame(45.5, collect($json['storeCard']['secondaryFields'])->firstWhere('key', 'credit')['value']);
         $this->assertSame('اشرب عشرة والحادي عشر علينا', collect($json['storeCard']['backFields'])->firstWhere('key', 'footer')['value']);
 

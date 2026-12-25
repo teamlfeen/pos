@@ -34,34 +34,47 @@ class Images
     /**
      * رأس بطاقة Apple Wallet (logo.png، حتى 160×50 نقطة): الشعار ثم اسم المتجر بجانبه بخط Cairo Bold في سطر واحد على مستواه
      * (بلاغ حسن 25/12): حقل الرأس ينزل تحت مستوى الشعار، وWallet لا يقبل خطًا مخصصًا في الحقول. الاسم بلون نص البطاقة،
-     * والطويل يصغر حتى 13 نقطة ثم يُختصر بـ «…». بلا شعار مرفوع: الاسم وحده.
+     * والطويل يصغر حتى 13 نقطة ثم يصير سطرين ثم يُختصر بـ «…». بلا شعار مرفوع: الاسم وحده.
      */
     private static function wordmark(?string $tile, string $name, string $fg, int $s): string
     {
         $font = resource_path('fonts/cairo/Cairo-Bold.ttf');
         $k = $s * self::WORD_SS;
         [$h, $logoW] = [50 * $k, $tile ? 50 * $k : 0];
-        $gap = $tile ? 8 * $k : 0;
+        // بلا شعار: هامش صغير قبل الاسم، فلا يلمس أول حرف لاتيني (كالكاف) حافة الصورة
+        $gap = $tile ? 8 * $k : 2 * $k;
         // وهامش 0.3 من حجم الخط بعد النص: حد GD لا يحسب امتداد بعض الحروف خارج عرضها (كالكاف في أول الكلمة)
         $avail = 160 * $k - $logoW - $gap - 6 * $k;
         // حجم GD بالنقاط على 96 نقطة في البوصة: الحجم 0.75 من ارتفاع الحرف المطلوب بالبكسل
         $box = fn (string $t, int $pt) => imagettfbbox($pt * $k * 0.75, 0, $font, ArabicGlyphs::visual($t));
         $width = fn (array $b) => $b[2] - $b[0];
         $text = trim($name);
-        // سطر واحد من 20 إلى 15 نقطة، ثم سطران متوازنان عند مسافة من 15 إلى 12، ثم سطر 13 مختصرًا بـ «…»
+        // سطر واحد من 20 إلى 13 نقطة، ثم سطران من 15 إلى 12، ثم سطر 13 مختصرًا بـ «…». والسطران عند فاصل الاسم إن وُجد
+        // («في اي بي | VIP» ← «في اي بي» و«VIP» بلا الفاصل)، وإلا عند المسافة الأكثر توازنًا
         [$lines, $words] = [null, preg_split('/\s+/u', $text)];
-        foreach (range(20, 15) as $pt) {
+        foreach (range(20, 13) as $pt) {
             if ($width($box($text, $pt)) <= $avail) {
                 $lines = [$text];
                 break;
             }
         }
-        $splits = array_map(fn ($i) => [implode(' ', array_slice($words, 0, $i)), implode(' ', array_slice($words, $i))], range(1, max(1, count($words) - 1)));
-        foreach (count($words) > 1 && ! $lines ? range(15, 12) : [] as $pt) {
+        $sep = fn (string $w) => in_array($w, ['|', '-', '–', '—', '·', '•', '/'], true);
+        $splits = [];
+        foreach (range(1, max(1, count($words) - 1)) as $i) {
+            [$a, $b] = [array_slice($words, 0, $i), array_slice($words, $i)];
+            if ($sep(end($a) ?: '')) {
+                continue;
+            }
+            $cut = $b && $sep($b[0]);
+            $splits[] = [implode(' ', $a), implode(' ', $cut ? array_slice($b, 1) : $b), $cut];
+        }
+        $splits = array_values(array_filter($splits, fn ($p) => $p[0] !== '' && $p[1] !== ''));
+        foreach (count($splits) && ! $lines ? range(15, 12) : [] as $pt) {
             $widest = fn ($pair) => max($width($box($pair[0], $pt)), $width($box($pair[1], $pt)));
-            usort($splits, fn ($x, $y) => $widest($x) <=> $widest($y));
-            if ($widest($splits[0]) <= $avail) {
-                $lines = $splits[0];
+            $fit = array_values(array_filter($splits, fn ($p) => $widest($p) <= $avail));
+            usort($fit, fn ($x, $y) => [! $x[2], $widest($x)] <=> [! $y[2], $widest($y)]);
+            if ($fit) {
+                $lines = [$fit[0][0], $fit[0][1]];
                 break;
             }
         }
