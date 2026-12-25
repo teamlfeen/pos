@@ -39,6 +39,8 @@
 
 `GET /wallet-pass` ← `{data: {available: [{key, name}], channels: [menu|online|kitchen], waiting, apple_url, google_url}}` و`PUT /wallet-pass` — `{channels: [...]}`: بطاقة الموظف في المحفظة (TAS-3938). الرابط لمحفظة الجهاز وحدها (Apple على iPhone، وGoogle على أندرويد)، يفتحه التطبيق في المتصفح، فتصل إلى الموظف إشعارات الطلبات الجديدة على شاشة القفل. `available` فارغ إن لم تُضبط مفاتيح المحفظة أو لا قناة له.
 
+`GET /order-alarm` ← `{data: {available, on, tone, tones: [{key, name}], poll, count, last: {menu?, online?, kitchen?}, lines[], url}}` و`PUT /order-alarm` — `{on?, tone?: pager|message|bell}`: منبّه الطلب الجديد (TAS-3945) بتفضيل الموظف نفسه في الموقع. يسأل التطبيق كل `poll` ثانية، و`last` أعلى رقم منتظر في كل قناة من قنوات بطاقة الموظف: يرن التطبيق ما دام فيه رقم أعلى مما أسكته الموظف، ويتوقف حين يُقبل الطلب أو يُفتح. `available` = false لمن لا قناة له (لا رنين).
+
 الصلاحيات المهمة للتطبيق: `request-invoice` (إرسال طلب فاتورة)، `discount` (بدونها أي خصم يتصفّر).
 
 ## بيانات البيع

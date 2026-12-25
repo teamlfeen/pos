@@ -111,6 +111,9 @@ Route::prefix('v1')->group(function () {
         // بطاقة الموظف في المحفظة: إشعار الطلبات الجديدة (TAS-3938)
         Route::get('/wallet-pass', [\App\Http\Controllers\Api\StaffPassController::class, 'show'])->middleware('throttle:20,1');
         Route::put('/wallet-pass', [\App\Http\Controllers\Api\StaffPassController::class, 'update'])->middleware('throttle:20,1');
+        // منبّه الطلب الجديد في التطبيق: ما ينتظر الموظف وتفضيله (TAS-3945)
+        Route::get('/order-alarm', [\App\Http\Controllers\Api\OrderAlarmController::class, 'show']);
+        Route::put('/order-alarm', [\App\Http\Controllers\Api\OrderAlarmController::class, 'update'])->middleware('throttle:20,1');
 
         Route::get('/registers', [CatalogController::class, 'registers']);
         Route::get('/categories', [CatalogController::class, 'categories']);

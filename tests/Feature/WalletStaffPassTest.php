@@ -377,4 +377,26 @@ class WalletStaffPassTest extends TestCase
         $this->getJson(route('me.order-alarm'))->assertNotFound();
         $this->get(route('preferences'))->assertDontSee('نغمة الطلب الجديد');
     }
+
+    public function test_the_staff_app_reads_the_order_alarm_and_saves_its_preference(): void
+    {
+        \Laravel\Sanctum\Sanctum::actingAs($this->owner);
+        $this->getJson('/api/v1/order-alarm')->assertOk()
+            ->assertJson(['data' => ['available' => true, 'on' => true, 'tone' => 'pager', 'poll' => 10, 'count' => 0, 'lines' => []]])
+            ->assertJsonPath('data.tones.0', ['key' => 'pager', 'name' => 'البيجر']);
+
+        $this->app['auth']->shouldUse('web');
+        $req = $this->menuOrder();
+        \Laravel\Sanctum\Sanctum::actingAs($this->owner);
+        $this->getJson('/api/v1/order-alarm')->assertJson(['data' => ['count' => 1, 'last' => ['menu' => $req->id], 'lines' => ['طلبات المنيو: 1']]]);
+
+        $this->putJson('/api/v1/order-alarm', ['on' => false, 'tone' => 'bell'])->assertOk()->assertJson(['data' => ['on' => false, 'tone' => 'bell', 'count' => 1]]);
+        $prefs = \App\Support\UserPrefs::get($this->owner->fresh());
+        $this->assertSame([false, 'bell'], [$prefs['order_alarm'], $prefs['order_tone']]);
+        $this->putJson('/api/v1/order-alarm', ['tone' => 'siren'])->assertJsonValidationErrors('tone');
+
+        // من أوقف كل قنوات بطاقته: لا منبّه له ولا أرقام
+        $this->putJson('/api/v1/wallet-pass', ['channels' => []])->assertOk();
+        $this->getJson('/api/v1/order-alarm')->assertOk()->assertJson(['data' => ['available' => false, 'count' => 0, 'lines' => [], 'url' => null]]);
+    }
 }
