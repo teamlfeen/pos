@@ -88,7 +88,7 @@ class ChannelCards
         $orders = (clone $open)->count();
         $tickets = KitchenTicket::query()->where('establishment_id', $user->establishment_id)->whereIn('branch_id', $branchIds)
             ->whereIn('status', ['new', 'preparing'])->count();
-        $tables = DiningTable::query()->where('establishment_id', $user->establishment_id)->whereIn('branch_id', $branchIds)->where('is_active', true)->count();
+        $tables = DiningTable::query()->where('establishment_id', $user->establishment_id)->whereIn('branch_id', $branchIds)->where('is_active', true)->where('open_seating', false)->count(); // المناطق بلا ترقيم لا تُشغل (TAS-3937)
         // الطلبات تُفتح من صفحة طلبات المنيو (TAS-3924)، وطلبات المنيو التي تنتظر القبول بطاقة مستقلة
         $desk = $user->can('sell') && \Illuminate\Support\Facades\Route::has('menu-orders.index');
         $pending = TableRequest::query()->whereIn('branch_id', $branchIds)->where(['kind' => 'order', 'status' => 'pending'])->count();
@@ -98,7 +98,7 @@ class ChannelCards
             ['label' => __('بانتظار التجهيز'), 'value' => $tickets, 'tone' => $tickets ? 'warn' : null, 'href' => $user->can('kitchen') ? route('kitchen.index') : null],
         ];
         if ($tables) {
-            $busy = (clone $open)->whereNotNull('dining_table_id')->distinct()->count('dining_table_id');
+            $busy = (clone $open)->whereIn('dining_table_id', DiningTable::query()->select('id')->where('open_seating', false))->distinct()->count('dining_table_id');
             $cards[] = ['label' => __('الطاولات المشغولة'), 'value' => $busy.' / '.$tables, 'href' => $user->can('settings') ? route('restaurant.tables.index') : null];
         }
 

@@ -81,18 +81,21 @@
                             <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 2xl:grid-cols-6">
                                 @foreach ($list as $t)
                                     @php $kind = $t->kind ?: $sec->kind; $cap = $t->min_seats && $t->min_seats < $t->seats ? $t->min_seats.'–'.$t->seats : $t->seats; @endphp
+                                    {{-- منطقة جلوس بلا ترقيم (TAS-3937): لا تُشغل، وعدد طلباتها المفتوحة شارة --}}
+                                    @php $areaOrders = $t->open_seating ? $t->open_orders_count : 0; @endphp
                                     <div @class(['rounded-xl border border-slate-200 p-3 dark:border-slate-700', 'opacity-60' => ! $t->is_active])>
                                         <div class="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
                                             <div class="min-w-0">
                                                 <div class="truncate font-bold">{{ $t->name }}</div>
                                                 @if (count($seating) > 1)<div class="text-xs font-semibold text-slate-600 dark:text-slate-300" data-unit="{{ $t->unit_type }}">{{ \App\Services\Seating::unit($branch, $t->unit_type) }}@unless (isset($unitTypes[$t->unit_type])) · {{ __('غير مفعّلة') }}@endunless</div>@endif
-                                                <div class="text-xs text-slate-500">{!! __('السعة :n', ['n' => '<bdi dir="ltr">'.e($cap).'</bdi>']) !!}@if ($t->shape) · {{ __($shapes[$t->shape] ?? '') }}@endif</div>
+                                                @if ($t->open_seating)<div class="text-xs font-semibold text-slate-600 dark:text-slate-300">{{ __('منطقة بلا ترقيم') }}</div>@endif
+                                                <div class="text-xs text-slate-500">@if ($t->open_seating && ! $t->seats){{ __('بلا حد للسعة') }}@else{!! __('السعة :n', ['n' => '<bdi dir="ltr">'.e($cap).'</bdi>']) !!}@endif @if ($t->shape) · {{ __($shapes[$t->shape] ?? '') }}@endif</div>
                                             </div>
-                                            @if ($t->openOrder)<span class="badge badge-warn shrink-0">{{ __('مشغولة #:n', ['n' => $t->openOrder->number]) }}</span>@elseif (! $t->is_active)<span class="badge shrink-0">{{ __('موقوفة') }}</span>@endif
+                                            @if ($areaOrders)<span class="badge badge-warn shrink-0">{{ trans_choice('{1} طلب مفتوح|{2} طلبان مفتوحان|[3,10] :count طلبات مفتوحة|[11,*] :count طلبًا مفتوحًا', $areaOrders) }}</span>@elseif ($t->openOrder && ! $t->open_seating)<span class="badge badge-warn shrink-0">{{ __('مشغولة #:n', ['n' => $t->openOrder->number]) }}</span>@elseif (! $t->is_active)<span class="badge shrink-0">{{ __('موقوفة') }}</span>@endif
                                         </div>
                                         @if ($t->kind && $t->kind !== $sec->kind)<div class="mt-1.5"><span class="badge" title="{{ __('نوع الطاولة يختلف عن نوع القسم') }}">{{ __($kinds[$kind]) }}</span></div>@endif
                                         <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-100 pt-2 text-sm dark:border-slate-800">
-                                            <button type="button" class="text-slate-600 underline-offset-4 hover:underline dark:text-slate-300" onclick='openForm("dlg-table", {{ json_encode(['name' => $t->name, 'dining_section_id' => $t->dining_section_id, 'min_seats' => $t->min_seats, 'seats' => $t->seats, 'kind' => $t->kind, 'shape' => $t->shape, 'unit_type' => $t->unit_type, 'sort' => $t->sort, 'is_active' => $t->is_active ? '1' : '0']) }}, "{{ route('restaurant.tables.update', $t) }}")'>{{ __('تعديل') }}</button>
+                                            <button type="button" class="text-slate-600 underline-offset-4 hover:underline dark:text-slate-300" onclick='openForm("dlg-table", {{ json_encode(['name' => $t->name, 'dining_section_id' => $t->dining_section_id, 'min_seats' => $t->min_seats, 'seats' => $t->seats ?: null, 'kind' => $t->kind, 'shape' => $t->shape, 'unit_type' => $t->unit_type, 'open_seating' => $t->open_seating ? '1' : '0', 'sort' => $t->sort, 'is_active' => $t->is_active ? '1' : '0']) }}, "{{ route('restaurant.tables.update', $t) }}")'>{{ __('تعديل') }}</button>
                                             @if ($t->is_active)
                                                 <a href="{{ route('restaurant.tables.qr', ['branch' => $branch->id, 'table' => $t->id]) }}" target="_blank" class="font-semibold underline-offset-4 hover:underline">{{ __('رمز QR') }}</a>
                                             @endif
@@ -255,6 +258,9 @@
         <x-form-dialog id="dlg-table" :label="$unitLabel" :action="route('restaurant.tables.store')">
             <div><label class="label" for="t-name">{{ __('الاسم أو الرقم') }}</label><input id="t-name" name="name" class="input" required maxlength="50" placeholder="T1"></div>
             <div><label class="label" for="t-section">{{ __('القسم') }}</label><select id="t-section" name="dining_section_id" class="input" required>{!! $sectionOptions() !!}</select></div>
+            {{-- المرقمة يختارها الكاشير من المخطط وتُشغل بطلب واحد، والمنطقة بلا ترقيم تأخذ طلبات كثيرة بوصف مكان كل طلب (TAS-3937) --}}
+            <label class="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-200 p-3 text-sm sm:col-span-2 dark:border-slate-700"><input type="checkbox" name="open_seating" value="1" class="mt-0.5" id="t-open">
+                <span><b>{{ __('منطقة جلوس بلا ترقيم') }}</b><span class="block text-xs text-slate-500">{{ __('مثل «الجلسات الخارجية»: يُفتح عليها أكثر من طلب معًا، ولكل طلب وصف مكانه (اسم الزبون، «قرب النافذة»، رقم بطاقة الطلب). ولها رمز QR واحد، والزبون يكتب مكانه عند الطلب. والسعة اختيارية.') }}</span></span></label>
             {!! $capacity('t') !!}
             <div data-edit-only class="hidden"><label class="label" for="t-sort">{{ __('الترتيب') }}</label><input id="t-sort" name="sort" type="number" min="0" class="input" dir="ltr"></div>
             <div data-edit-only class="hidden"><label class="label" for="t-active">{{ __('الحالة') }}</label><select id="t-active" name="is_active" class="input"><option value="1">{{ __('متاحة') }}</option><option value="0">{{ __('موقوفة (لا تظهر في نقطة البيع)') }}</option></select></div>
@@ -277,6 +283,16 @@
                 const edit = dlg.querySelector('input[name=_method]').value !== 'POST';
                 dlg.querySelectorAll('[data-edit-only]').forEach(el => el.classList.toggle('hidden', !edit));
             }).observe(dlg, {attributes: true, attributeFilter: ['open']}));
+            // المنطقة بلا ترقيم: السعة اختيارية، ولا أقل عدد ولا شكل
+            (() => {
+                const f = document.querySelector('#dlg-table form'), cb = f.open_seating;
+                const sync = () => {
+                    f.seats.required = !cb.checked; f.seats.placeholder = cb.checked ? __('بلا حد') : '';
+                    [f.min_seats, f.shape].forEach(el => el.closest('div').classList.toggle('hidden', cb.checked));
+                };
+                cb.addEventListener('change', sync);
+                new MutationObserver(() => document.getElementById('dlg-table').open && sync()).observe(document.getElementById('dlg-table'), {attributes: true, attributeFilter: ['open']});
+            })();
             // معاينة أسماء الإنشاء الجماعي: «T11، T12 … T20 (10 طاولات)»
             (() => {
                 const f = document.querySelector('#dlg-bulk form'), out = document.getElementById('b-preview');

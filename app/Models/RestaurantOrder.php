@@ -229,8 +229,8 @@ class RestaurantOrder extends Model
         if ($this->service !== 'dine_in') {
             return null;
         }
-        if ($this->diningTable) {
-            return $this->diningTable->name;
+        if ($this->diningTable) { // المنطقة بلا ترقيم: «الجلسات الخارجية · قرب النافذة» (TAS-3937)
+            return implode(' · ', array_filter([$this->diningTable->name, $this->diningTable->open_seating ? $this->seat_label : null]));
         }
 
         return $this->seat_label ? Seating::freeName($this->branch, $this->seat_type, $this->seat_label) : null;

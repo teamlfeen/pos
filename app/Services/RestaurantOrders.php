@@ -539,7 +539,8 @@ class RestaurantOrders
         if ($tableId) {
             $table = DiningTable::query()->where(['branch_id' => $register->branch_id, 'is_active' => true])->find($tableId)
                 ?? throw ValidationException::withMessages(['table_id' => __('الطاولة غير موجودة في هذا الفرع.')]);
-            $busy = RestaurantOrder::query()->where(['dining_table_id' => $table->id, 'status' => 'open'])->whereKeyNot($order->id ?? 0)->value('number');
+            // منطقة الجلوس بلا ترقيم (TAS-3937) تأخذ طلبات كثيرة معًا، فلا تُحجز
+            $busy = $table->open_seating ? null : RestaurantOrder::query()->where(['dining_table_id' => $table->id, 'status' => 'open'])->whereKeyNot($order->id ?? 0)->value('number');
             if ($busy) {
                 throw ValidationException::withMessages(['table_id' => __('«:table» مشغولة بالطلب رقم :n. افتحه من «الطاولات» أو اختر طاولة أخرى.', ['table' => $table->name, 'n' => $busy])]);
             }
@@ -552,6 +553,11 @@ class RestaurantOrders
             $seatType = $table->unit_type ?: 'table';
             if (! in_array($seatType, Seating::listTypes($branch), true) && $tableId !== $order->dining_table_id) {
                 throw ValidationException::withMessages(['table_id' => __('«:unit» غير متاحة في هذا الفرع.', ['unit' => Seating::plural($seatType)])]);
+            }
+            // وصف المكان في المنطقة اختياري (اسم الزبون، «قرب النافذة»، رقم بطاقة الطلب)، ويبقى كما هو إن لم يُرسل والمنطقة نفسها
+            if ($table->open_seating) {
+                $seatLabel = array_key_exists('seat_label', $data) ? (mb_substr(trim((string) $data['seat_label']), 0, 50) ?: null)
+                    : ($tableId === $order->dining_table_id ? $order->seat_label : null);
             }
         } elseif ($service === 'dine_in' && trim((string) ($data['seat_label'] ?? '')) !== '') {
             $seatType = $data['seat_type'] ?? null;

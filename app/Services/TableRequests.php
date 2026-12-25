@@ -31,6 +31,9 @@ class TableRequests
     /** أقصى عدد لطلبات الأصناف المعلّقة على الطاولة الواحدة (يمنع الإغراق من رابط مكشوف) */
     public const MAX_PENDING = 3;
 
+    /** حد الطلبات المنتظرة على رمز منطقة الجلوس بلا ترقيم (TAS-3937) */
+    public const MAX_PENDING_AREA = 15;
+
     public function __construct(private readonly RestaurantOrders $orders) {}
 
     /**
@@ -190,12 +193,14 @@ class TableRequests
         $branch = $table->branch;
         $est = $branch->establishment;
         BranchMenu::assertOpen($branch);
-        if (TableRequest::query()->where(['dining_table_id' => $table->id, 'kind' => 'order', 'status' => 'pending'])->count() >= self::MAX_PENDING) {
+        // المنطقة بلا ترقيم (TAS-3937): زبائن كثيرون على رمز واحد، فحدها أكبر، وكل طلب بمكان كاتبه
+        $place = $table->open_seating ? (mb_substr(trim((string) ($data['place'] ?? '')), 0, 50) ?: null) : null;
+        if (TableRequest::query()->where(['dining_table_id' => $table->id, 'kind' => 'order', 'status' => 'pending'])->count() >= ($table->open_seating ? self::MAX_PENDING_AREA : self::MAX_PENDING)) {
             throw ValidationException::withMessages(['items' => __('لديك طلبات بانتظار التأكيد. انتظر قليلًا أو اطلب النادل.')]);
         }
         [$items, $total] = $this->lines($branch, $data['items']);
         $req = TableRequest::create([
-            'establishment_id' => $est->id, 'branch_id' => $branch->id, 'dining_table_id' => $table->id, 'kind' => 'order',
+            'establishment_id' => $est->id, 'branch_id' => $branch->id, 'dining_table_id' => $table->id, 'place' => $place, 'kind' => 'order',
             'items' => $items, 'total' => round($total, 2), 'guests' => $data['guests'] ?? null, 'notes' => trim((string) ($data['notes'] ?? '')) ?: null,
         ]);
         $what = implode(__('، '), array_map(fn ($i) => $i['quantity'].' × '.$i['name'], array_slice($items, 0, 4))).(count($items) > 4 ? '…' : '');
@@ -204,11 +209,11 @@ class TableRequests
         $register = self::mode($branch) === 'auto' && ! RestaurantOrders::cashierSends($branch) ? (CashRegister::forOrders($branch) ?? CashRegister::query()->where('branch_id', $branch->id)->orderBy('id')->first()) : null;
         if ($register) {
             [$order] = $this->accept($req, null, $register);
-            $this->notify($req->refresh(), __('«:t» طلبت، ووصل الطلب إلى المطبخ (رقم :n)', ['t' => $table->name, 'n' => $order->number]), $what);
+            $this->notify($req->refresh(), __('«:t» طلبت، ووصل الطلب إلى المطبخ (رقم :n)', ['t' => self::where($req), 'n' => $order->number]), $what);
 
             return $req;
         }
-        $this->notify($req, __('طلب جديد من «:t»', ['t' => $table->name]), $what);
+        $this->notify($req, __('طلب جديد من «:t»', ['t' => self::where($req)]), $what);
 
         return $req;
     }
@@ -252,14 +257,16 @@ class TableRequests
     }
 
     /** استدعاء النادل أو طلب الحساب: الطلب المعلّق من النوع نفسه لا يتكرر */
-    public function call(DiningTable $table, string $kind): TableRequest
+    public function call(DiningTable $table, string $kind, ?string $place = null): TableRequest
     {
-        $pending = TableRequest::query()->where(['dining_table_id' => $table->id, 'kind' => $kind, 'status' => 'pending'])->first();
+        // في المنطقة بلا ترقيم يُستدعى النادل إلى مكان الزبون، فالاستدعاء المكرر لكل مكان على حدة
+        $place = $table->open_seating ? (mb_substr(trim((string) $place), 0, 50) ?: null) : null;
+        $pending = TableRequest::query()->where(['dining_table_id' => $table->id, 'kind' => $kind, 'status' => 'pending', 'place' => $place])->first();
         if ($pending) {
             return $pending;
         }
-        $req = TableRequest::create(['establishment_id' => $table->establishment_id, 'branch_id' => $table->branch_id, 'dining_table_id' => $table->id, 'kind' => $kind]);
-        $this->notify($req, $kind === 'bill' ? __('«:t» تطلب الحساب', ['t' => $table->name]) : __('«:t» تستدعي النادل', ['t' => $table->name]), '');
+        $req = TableRequest::create(['establishment_id' => $table->establishment_id, 'branch_id' => $table->branch_id, 'dining_table_id' => $table->id, 'place' => $place, 'kind' => $kind]);
+        $this->notify($req, $kind === 'bill' ? __('«:t» تطلب الحساب', ['t' => self::where($req)]) : __('«:t» تستدعي النادل', ['t' => self::where($req)]), '');
 
         return $req;
     }
@@ -283,7 +290,11 @@ class TableRequests
             if ($req->service && (! $req->dining_table_id || $req->paid_at)) {
                 return $this->acceptMenu($req, $user, $register, $cashier);
             }
-            $order = RestaurantOrder::query()->where(['dining_table_id' => $req->dining_table_id, 'status' => 'open'])->lockForUpdate()->first();
+            // المنطقة بلا ترقيم (TAS-3937): يُضاف إلى طلب المكان نفسه إن كان مفتوحًا، وإلا طلب جديد بوصف المكان (أو اسم الزبون)
+            $area = $req->diningTable?->open_seating;
+            $place = $area ? ($req->place ?: (mb_substr((string) ($req->contact['name'] ?? ''), 0, 50) ?: null)) : null;
+            $order = RestaurantOrder::query()->where(['dining_table_id' => $req->dining_table_id, 'status' => 'open'])
+                ->when($area, fn ($q) => $place ? $q->where('seat_label', $place) : $q->whereRaw('1 = 0'))->lockForUpdate()->first();
             $lines = array_map(fn ($i) => array_filter([
                 'product_id' => $i['product_id'], 'unit_id' => $i['unit_id'] ?? null, 'quantity' => $i['quantity'], 'price' => $i['price'] ?? null, 'discount' => $i['discount'] ?? null,
                 'note' => $i['note'] ?? null, 'modifiers' => isset($i['modifiers']) ? Modifiers::ids($i['modifiers']) : null,
@@ -294,6 +305,7 @@ class TableRequests
             $note = implode(' — ', array_filter([$req->service ? __('من المنيو: :c', ['c' => MenuOrdering::line($req)]) : null, $req->notes ? __('ملاحظة الطاولة: :n', ['n' => $req->notes]) : null])) ?: null;
             $data = [
                 'service' => 'dine_in', 'table_id' => $req->dining_table_id, 'guests' => $order?->guests ?? $req->guests, 'items' => $lines,
+            ] + ($area ? ['seat_label' => $place] : []) + [
                 'total' => round((float) ($order?->total ?? 0) + (float) $req->total, 2), 'revision' => $order?->revision,
             ] + ($note ? ['notes' => mb_substr(implode(' — ', array_filter([$order?->notes, $note])), 0, 500)] : []);
             [$order, $tickets] = $this->orders->save($user, $register, $data, $order, $cashier);
@@ -338,7 +350,7 @@ class TableRequests
             $data['release_at'] = Carbon::createFromFormat('Y-m-d H:i', $c['at'], config('app.display_timezone'))->subMinutes($minutes)->tz(config('app.timezone'));
         }
         if ($req->dining_table_id && $req->diningTable) { // المدفوع إلكترونيًا لطاولة: يُقدَّم إليها ويبقى حسابها مستقلًا
-            $data['notes'] = mb_substr(__('الطاولة: :t', ['t' => $req->diningTable->name]).' — '.$data['notes'], 0, 500);
+            $data['notes'] = mb_substr(__('الطاولة: :t', ['t' => self::where($req)]).' — '.$data['notes'], 0, 500);
         }
         if ($req->paid_at) {
             // TAS-3398: المدفوع لا يُحجز بقاعدة «الدفع قبل التحضير»، وفاتورته تصدر عند تسليمه لا عند قبوله
@@ -374,7 +386,7 @@ class TableRequests
     {
         return [
             'id' => $r->id, 'key' => $r->public_id, 'kind' => $r->kind, 'kind_label' => $r->kindLabel(), 'table_id' => $r->dining_table_id,
-            'table' => $r->diningTable?->name ?? MenuOrdering::requestLabel($r),
+            'table' => $r->diningTable ? self::where($r) : MenuOrdering::requestLabel($r), 'place' => $r->place,
             'service' => $r->service, 'service_label' => MenuOrdering::requestLabel($r),
             'contact' => $r->service ? MenuOrdering::line($r) : null, 'scheduled' => $r->contact['at'] ?? null, 'map' => $r->contact['map'] ?? null,
             // بطاقة الطلب بأسطر منفصلة (BUG-3557): الاسم والجوال، والموعد محسوبًا الآن وهل فات، وبقية التفاصيل
@@ -393,6 +405,12 @@ class TableRequests
         }
 
         return $req;
+    }
+
+    /** اسم الطاولة، أو «المنطقة · مكان الزبون» للمنطقة بلا ترقيم (TAS-3937) */
+    public static function where(TableRequest $r): string
+    {
+        return implode(' · ', array_filter([$r->diningTable?->name, $r->place]));
     }
 
     private function close(TableRequest $req, string $status, ?User $user, ?int $orderId = null): void

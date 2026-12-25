@@ -57,7 +57,9 @@ class Restaurant
             'min_seats' => $t->min_seats ? (int) $t->min_seats : null, 'kind' => $t->effectiveKind(), 'shape' => $t->shape,
             'floor' => $t->floor ? ['id' => $t->floor->public_id, 'name' => $t->floor->name, 'name_en' => $t->floor->name_en] : null,
             'section' => $t->section ? ['id' => $t->section->public_id, 'name' => $t->section->name, 'name_en' => $t->section->name_en, 'kind' => $t->section->kind] : null,
-            'branch' => $t->branch?->public_id, 'active' => (bool) $t->is_active, 'occupied' => $openOrder !== null, 'open_order' => $openOrder];
+            'branch' => $t->branch?->public_id, 'active' => (bool) $t->is_active,
+            // منطقة الجلوس بلا ترقيم (TAS-3937) تأخذ طلبات كثيرة معًا فلا تُشغل
+            'open_seating' => (bool) $t->open_seating, 'occupied' => ! $t->open_seating && $openOrder !== null, 'open_order' => $t->open_seating ? null : $openOrder];
     }
 
     /** الطلب المفتوح على كل طاولة: [dining_table_id => public_id] */
@@ -73,7 +75,7 @@ class Restaurant
 
         return [
             'id' => $o->public_id, 'object' => 'restaurant_order', 'number' => (int) $o->number, 'service' => $o->service, 'status' => $o->status,
-            'branch' => $o->branch?->public_id, 'table' => $o->diningTable?->public_id, 'guests' => $o->guests !== null ? (int) $o->guests : null,
+            'branch' => $o->branch?->public_id, 'table' => $o->diningTable?->public_id, 'seat_label' => $o->seat_label, 'guests' => $o->guests !== null ? (int) $o->guests : null,
             'customer' => $o->party?->public_id, 'order' => $o->onlineOrder?->public_id, 'invoice' => $o->invoice?->public_id,
             'items' => array_map(fn ($i) => ['product' => $products[$i['product_id']] ?? null, 'name' => $i['name'] ?? null, 'unit' => $i['unit'] ?? null,
                 'quantity' => (float) $i['quantity'], 'sent' => (float) ($i['sent'] ?? $i['quantity']), 'price' => isset($i['price']) ? Catalog::money($i['price']) : null,

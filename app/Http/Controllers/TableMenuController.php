@@ -7,6 +7,7 @@ use App\Models\DiningTable;
 use App\Models\MenuOrderChange;
 use App\Models\OnlineStore;
 use App\Models\Product;
+use App\Models\RestaurantOrder;
 use App\Models\TableRequest;
 use App\Services\BranchMenu;
 use App\Services\Loyalty;
@@ -340,7 +341,9 @@ class TableMenuController extends Controller
             'items.*.note' => ['nullable', 'string', 'max:120'],
             'guests' => ['nullable', 'integer', 'min:1', 'max:50'],
             'notes' => ['nullable', 'string', 'max:300'],
-        ], [], ['items' => __('الأصناف'), 'guests' => __('عدد الأشخاص'), 'notes' => __('الملاحظة')]);
+            // رمز منطقة الجلوس بلا ترقيم (TAS-3937): الزبون يكتب مكانه ليصل إليه النادل
+            'place' => [$table->open_seating ? 'required' : 'nullable', 'string', 'max:50'],
+        ], [], ['items' => __('الأصناف'), 'guests' => __('عدد الأشخاص'), 'notes' => __('الملاحظة'), 'place' => __('مكانك')]);
 
         return response()->json(['id' => $this->requests->order($table, $data)->id], 201);
     }
@@ -348,9 +351,9 @@ class TableMenuController extends Controller
     public function call(Request $request, string $token): JsonResponse
     {
         $table = $this->table($token);
-        $kind = $request->validate(['kind' => ['required', Rule::in(['waiter', 'bill'])]])['kind'];
+        $data = $request->validate(['kind' => ['required', Rule::in(['waiter', 'bill'])], 'place' => [$table->open_seating ? 'required' : 'nullable', 'string', 'max:50']], [], ['place' => __('مكانك')]);
 
-        return response()->json(['id' => $this->requests->call($table, $kind)->id], 201);
+        return response()->json(['id' => $this->requests->call($table, $data['kind'], $data['place'] ?? null)->id], 201);
     }
 
     /** حالة طلبات هذا الجهاز (أرقامها محفوظة فيه)، وأصناف طلب الطاولة المفتوح وإجماليه */
@@ -358,7 +361,11 @@ class TableMenuController extends Controller
     {
         $table = $this->table($token);
         $ids = array_slice(array_filter(array_map('intval', explode(',', (string) $request->query('ids')))), 0, 30);
-        $order = $table->openOrder;
+        // المنطقة بلا ترقيم (TAS-3937): طلب هذا الجهاز فقط (من طلباته المقبولة)، لا طلب زبون آخر في المنطقة
+        $order = $table->open_seating
+            ? ($ids ? RestaurantOrder::query()->where(['dining_table_id' => $table->id, 'status' => 'open'])
+                ->whereIn('id', TableRequest::query()->where('dining_table_id', $table->id)->whereIn('id', $ids)->whereNotNull('restaurant_order_id')->select('restaurant_order_id'))->latest('id')->first() : null)
+            : $table->openOrder;
 
         return response()->json([
             'requests' => $ids ? TableRequest::query()->where('dining_table_id', $table->id)->whereIn('id', $ids)->get(['id', 'public_id', 'kind', 'status'])->map->only('id', 'kind', 'status')->values() : [],

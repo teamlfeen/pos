@@ -255,7 +255,10 @@
             // طريقة الجلوس (TAS-3703): الطرق المفعّلة، والحرة يكتب الكاشير رقمها، والمنظمة وحداتها في المخطط
             const SEAT = Object.fromEntries((CFG.seating || []).map(x => [x.key, x]));
             const freeSeat = (type, label) => ({id: null, free: true, seat_type: type, seat_label: label, name: /^[\p{N}A-Za-z#\-\s]{1,8}$/u.test(label) ? `${SEAT[type]?.unit || ''} ${label}`.trim() : label});
-            const seatOf = o => o.table_id ? data.tables.find(t => t.id === o.table_id) || {id: o.table_id, name: o.place} : o.seat_label ? freeSeat(o.seat_type, o.seat_label) : null;
+            // منطقة الجلوس بلا ترقيم (TAS-3937): لا تُشغل بطلب، وكل طلب عليها بوصف مكانه («الجلسات الخارجية · قرب النافذة»)
+            const areaSeat = (t, label) => ({...t, seat_label: label || null, name: label ? `${t.name} · ${label}` : t.name});
+            let mapArea = null;
+            const seatOf = o => { const t = o.table_id && data.tables.find(x => x.id === o.table_id); return o.table_id ? (t?.open ? areaSeat(t, o.seat_label) : t || {id: o.table_id, name: o.place}) : o.seat_label ? freeSeat(o.seat_type, o.seat_label) : null; };
             const needSeat = () => data.tables.length > 0 || (CFG.seating || []).some(x => x.mode === 'free');
             document.querySelectorAll('[data-rfree]').forEach(f => f.addEventListener('submit', e => {
                 e.preventDefault();
@@ -266,6 +269,22 @@
                 if (st.order) flash(__('نُقل الطلب إلى «:t». اضغط «إرسال للمطبخ» ليُحفظ النقل.').replace(':t', st.table.name));
                 focusScan();
             }));
+            // «طلب جديد هنا» في المنطقة بلا ترقيم: الوصف اختياري
+            $('rTablesDlg').addEventListener('submit', e => {
+                const f = e.target.closest('[data-rarea]'); if (!f) return;
+                e.preventDefault();
+                const t = data.tables.find(x => x.id === +f.dataset.rarea); if (!t) return;
+                st.service = 'dine_in'; st.table = areaSeat(t, f.elements.label.value.trim()); mapArea = null; paint(); $('rTablesDlg').close();
+                if (st.order) flash(__('نُقل الطلب إلى «:t». اضغط «إرسال للمطبخ» ليُحفظ النقل.').replace(':t', st.table.name));
+                focusScan();
+            });
+            function areaPanel(t, byId) {
+                const list = (t.orders || []).map(id => byId[id]).filter(Boolean);
+                return `<div class="col-span-full rounded-xl border border-slate-900 p-3 dark:border-white" data-rarea-panel="${t.id}">
+                    <div class="mb-2 flex flex-wrap items-center justify-between gap-2"><b>${esc(t.name)}</b><span class="text-xs text-slate-500">${__('منطقة بلا ترقيم: لكل طلب وصف مكانه')}</span></div>
+                    ${list.length ? `<div class="mb-3 grid gap-2 sm:grid-cols-2">${list.map(o => `<button type="button" data-ro="${o.id}" class="flex items-center justify-between gap-3 rounded-lg border border-slate-200 p-2 text-start hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800 ${st.order?.id === o.id ? 'ring-2 ring-slate-900 dark:ring-white' : ''}"><span class="min-w-0"><span class="block truncate font-semibold">#${o.number} · ${esc(o.seat_label || __('بلا وصف'))}</span><span class="block text-xs text-slate-500">${o.items.length} ${__('صنف')} · ${ago(o.minutes)}${o.waiting ? ' · ' + __('لم يُرسل') : ''}</span></span><b class="shrink-0 tabular-nums">${money(o.total)}</b></button>`).join('')}</div>` : `<p class="mb-3 text-sm text-slate-500">${__('لا طلبات مفتوحة في هذه المنطقة.')}</p>`}
+                    <form data-rarea="${t.id}" class="flex flex-wrap items-end gap-2"><label class="min-w-0 flex-1"><span class="label">${__('وصف المكان (اختياري)')}</span><input name="label" class="input" maxlength="50" placeholder="${esc(__('اسم الزبون، أو «قرب النافذة»، أو رقم بطاقة الطلب'))}"></label><button class="btn btn-primary">${__('طلب جديد هنا')}</button></form></div>`;
+            }
             function paintMap(byId, asked) {
                 const floors = [...new Map(data.tables.map(t => [t.floor_id, t.floor])).entries()];
                 if (!floors.some(([id]) => id === mapFloor)) mapFloor = (st.table && floors.some(([id]) => id === st.table.floor_id) ? st.table.floor_id : floors[0]?.[0]) ?? null;
@@ -291,6 +310,12 @@
                     : sections.map(([, s]) => `
                     <h4 class="mb-2 mt-4 flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-500 first:mt-0">${esc(s.name || '')} <span class="badge">${KINDS[s.kind]}</span> <span class="text-xs font-normal tabular-nums">${__(':n متاحة من :m').replace(':n', s.list.filter(t => !t.order_id).length).replace(':m', s.list.length)}</span></h4>
                     <div class="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">${s.list.map(t => {
+                        if (t.open) { // المنطقة بلا ترقيم: عدد طلباتها، والضغط يفتح لوحتها تحت المجموعة
+                            const n = (t.orders || []).length, on = mapArea === t.id;
+                            return `<button type="button" data-rt="${t.id}" aria-expanded="${on}" class="flex min-h-20 flex-col items-start justify-between gap-1 rounded-xl border border-dashed p-2.5 text-start ${on || st.table?.id === t.id ? 'border-slate-900 ring-2 ring-offset-2 ring-slate-900 dark:border-white dark:ring-white dark:ring-offset-slate-900' : 'border-slate-400 hover:border-slate-600 dark:border-slate-500'}">
+                                <span class="flex w-full items-start gap-1"><span class="min-w-0 flex-1 break-words font-bold leading-snug">${asked[t.id] ? '● ' : ''}${esc(t.name)}</span>${t.seats ? `<span class="shrink-0 text-xs tabular-nums text-slate-500" title="${esc(__('السعة'))}" dir="ltr">${t.seats}</span>` : ''}</span>
+                                <span class="text-xs text-slate-500">${__('بلا ترقيم')}</span><span class="text-xs font-semibold">${n ? (n === 1 ? __('طلب مفتوح') : n === 2 ? __('طلبان مفتوحان') : (n <= 10 ? __(':n طلبات مفتوحة') : __(':n طلبًا مفتوحًا')).replace(':n', n)) : __('متاحة')}</span></button>`;
+                        }
                         const o = t.order_id ? byId[t.order_id] : null, mine = st.table?.id === t.id;
                         const off = !o && st.guests && (st.guests > t.seats || st.guests < (t.min_seats || 1));
                         return `<button type="button" data-rt="${t.id}" class="flex min-h-20 flex-col items-start justify-between gap-1 rounded-xl border p-2.5 text-start ${o ? 'border-brand-600 bg-brand-600 text-on-brand' : 'border-slate-300 hover:border-slate-500 dark:border-slate-600'} ${off ? 'opacity-50' : ''} ${mine ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white dark:ring-offset-slate-900' : ''}" ${off ? `title="${esc(__('لا تناسب عدد الأشخاص'))}"` : ''}>
@@ -298,7 +323,7 @@
                             ${o ? `<span class="text-xs tabular-nums opacity-90">#${o.number} · ${money(o.total)}${o.prepaid ? ' · ' + __('مدفوع — بانتظار التسليم') : ''}${o.scheduled ? ' · ' + __('مجدول: :t').replace(':t', o.scheduled) : o.held ? ' · ' + __('غير مدفوع') : ''}${o.waiting ? ' · ' + __('لم يُرسل') : ''}</span><span class="text-xs opacity-80">${ago(o.minutes)}</span>`
                                 : `<span class="flex flex-wrap items-center gap-1 text-xs text-slate-500">${types.length > 1 && t.unit && !t.name.includes(t.unit) ? `<span class="badge !px-1.5 !py-0" data-unit>${esc(t.unit)}</span>` : ''}${t.kind !== s.kind ? `<span class="badge !px-1.5 !py-0">${KINDS[t.kind]}</span>` : ''}${__('متاحة')}</span>`}
                         </button>`;
-                    }).join('')}</div>`).join('');
+                    }).join('')}${s.list.some(t => t.open && t.id === mapArea) ? areaPanel(s.list.find(t => t.id === mapArea), byId) : ''}</div>`).join('');
             }
             function paintTables() {
                 paintReqs();
@@ -436,6 +461,7 @@
                 const t = e.target.closest('[data-rt]'), o = e.target.closest('[data-ro]');
                 if (t) {
                     const table = data.tables.find(x => x.id === +t.dataset.rt), order = table?.order_id && data.orders.find(x => x.id === table.order_id);
+                    if (table?.open) { mapArea = mapArea === table.id ? null : table.id; paintTables(); return document.querySelector(`[data-rarea="${table.id}"] input`)?.focus(); }
                     if (order) return order.prepaid ? deliver(order) : open(order);
                     st.service = 'dine_in'; st.table = table; paint(); $('rTablesDlg').close();
                     if (st.order) flash(__('نُقل الطلب إلى «:t». اضغط «إرسال للمطبخ» ليُحفظ النقل.').replace(':t', table.name));
@@ -469,12 +495,13 @@
                 if (lost.length) flash(__('أصناف لم تعد متاحة للبيع: ') + lost.join(__('، ')));
             }
 
-            const seatBody = () => st.service === 'dine_in' && st.table?.free ? {seat_type: st.table.seat_type, seat_label: st.table.seat_label} : {};
+            const seatBody = () => st.service === 'dine_in' && st.table?.free ? {seat_type: st.table.seat_type, seat_label: st.table.seat_label} : st.service === 'dine_in' && st.table?.open ? {seat_label: st.table.seat_label || null} : {};
             // مسح رمز QR الوحدة في خانة البحث يختارها للطلب (TAS-3703)، والمشغولة يُفتح طلبها
             function scanSeat(v) {
                 const m = /\/t\/([A-Za-z0-9]{32})(?:[/?#]|$)/.exec(v || ''); if (!m) return false;
                 const t = data.tables.find(x => x.qr === m[1]);
                 if (!t) { flash(__('رمز الطاولة لا يخص هذا الفرع أو أُوقف.')); return true; }
+                if (t.open) { mapArea = t.id; tables(); return true; } // رمز المنطقة: لوحتها بطلباتها و«طلب جديد هنا»
                 const order = t.order_id && data.orders.find(x => x.id === t.order_id);
                 if (order) { order.prepaid ? deliver(order) : open(order); return true; }
                 st.service = 'dine_in'; st.table = t; paint();

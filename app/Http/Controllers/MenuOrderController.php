@@ -49,7 +49,7 @@ class MenuOrderController extends Controller
         $base = RestaurantOrder::whereIn('branch_id', $ids)->whereNull('delivery_order_id')
             ->when($service, fn ($w) => $w->where('service', $service))
             ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('number', ctype_digit($q) ? (int) $q : -1)->orWhere('delivery', 'like', '%'.(preg_replace('/\D+/', '', $q) ?: $q).'%')));
-        $pending = TableRequest::with('diningTable:id,name', 'branch:id,name')->whereIn('branch_id', $ids)->where(['kind' => 'order', 'status' => 'pending']);
+        $pending = TableRequest::with('diningTable:id,name,open_seating', 'branch:id,name')->whereIn('branch_id', $ids)->where(['kind' => 'order', 'status' => 'pending']);
         $today = now(config('app.display_timezone'))->startOfDay()->tz(config('app.timezone'));
         $counts = (clone $base)->where(fn ($w) => $w->where('status', 'open')->orWhere('closed_at', '>=', $today))->selectRaw('status, COUNT(*) c')->groupBy('status')->pluck('c', 'status');
         $closedToday = fn () => (clone $base)->where('closed_at', '>=', $today);
@@ -61,7 +61,7 @@ class MenuOrderController extends Controller
         return view('menu-orders.index', [
             'tab' => $tab, 'service' => $service, 'counts' => $counts, 'branches' => $branches,
             'requests' => $tab === 'pending' ? $pending->orderBy('id')->limit(100)->get() : collect(),
-            'orders' => in_array($tab, ['pending', 'board'], true) ? null : (clone $base)->with('diningTable:id,name', 'party:id,public_id,name,phone', 'user:id,name', 'branch:id,name', 'prepaidRequest', 'menuRequest')
+            'orders' => in_array($tab, ['pending', 'board'], true) ? null : (clone $base)->with('diningTable:id,name,open_seating', 'party:id,public_id,name,phone', 'user:id,name', 'branch:id,name', 'prepaidRequest', 'menuRequest')
                 ->with(['invoice' => fn ($w) => $w->select('id', 'public_id', 'number', 'kind', 'status', 'total')->withSum('creditNotes as returned_total', 'total')])
                 ->withExists(['events as kitchen_rejected' => fn ($w) => $w->whereIn('event', ['rejected', 'cancelled'])])
                 ->when(in_array($tab, ['paid', 'returned'], true), fn ($w) => $w->returned($tab === 'returned'), fn ($w) => $w->where('status', $tab))->when($tab !== 'open', fn ($w) => $w->where('closed_at', '>=', now()->subDays(30))->latest('closed_at'), fn ($w) => $w->oldest())
@@ -89,7 +89,7 @@ class MenuOrderController extends Controller
 
         return [
             'branches' => $branches->map(fn (Branch $b) => ['id' => $b->id, 'name' => $b->name, 'services' => collect(RestaurantOrders::services($b))->map(fn ($s) => ['key' => $s, 'name' => __(RestaurantOrder::serviceName($s))])->values(),
-                'tables' => DiningTable::where(['branch_id' => $b->id, 'is_active' => true])->orderBy('id')->get(['id', 'name'])->map(fn ($t) => ['id' => $t->id, 'name' => $t->name, 'busy' => in_array($t->id, $busy, true)])->values()])->values(),
+                'tables' => DiningTable::where(['branch_id' => $b->id, 'is_active' => true])->orderBy('id')->get(['id', 'name', 'open_seating'])->map(fn ($t) => ['id' => $t->id, 'name' => $t->name, 'busy' => ! $t->open_seating && in_array($t->id, $busy, true)])->values()])->values(),
             'products' => Product::with('units')->where('establishment_id', $est)->where('is_active', true)->where('is_sellable', true)->where('has_variants', false)
                 ->where('track_serials', false)->where('track_batches', false)->orderBy('name')->get()
                 ->map(fn ($p) => ['id' => $p->id, 'name' => $p->label(), 'sku' => $p->sku, 'barcode' => $p->barcode ?? null, 'price' => (float) $p->price, 'unit' => Product::unitLabel($p->unit),

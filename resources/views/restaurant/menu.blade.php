@@ -813,6 +813,10 @@
                     <p class="mt-3 text-xs text-slate-500">{{ $retail ? __('يصل طلبك إلى المتجر فيجهّزه، وتتابع حالته من رابط الطلب.') : __('يصل طلبك إلى المطعم ويؤكده الموظف، ثم يُحضَّر.') }} <span id="mPayNote"></span></p>
                 @else
                 <div class="mt-3 grid grid-cols-3 gap-3">
+                    @if ($table?->open_seating)
+                        {{-- رمز منطقة الجلوس بلا ترقيم (TAS-3937): مكان الزبون ليصل إليه النادل --}}
+                        <div class="col-span-3"><label class="label" for="mPlace">{{ __('مكانك') }}</label><input id="mPlace" class="input" maxlength="50" required placeholder="{{ __('اسمك، أو «قرب النافذة»، أو رقم بطاقة الطلب') }}"></div>
+                    @endif
                     <div><label class="label" for="mGuests">{{ __('عدد الأشخاص') }}</label><input id="mGuests" type="number" min="1" max="50" class="input" dir="ltr" inputmode="numeric"></div>
                     <div class="col-span-2"><label class="label" for="mNotes">{{ __('ملاحظة (اختياري)') }}</label><input id="mNotes" class="input" maxlength="300"></div>
                 </div>
@@ -998,7 +1002,7 @@
             const T = @js([
                 'note_add' => __('إضافة ملاحظة'), 'note_edit' => __('ملاحظتك على الصنف'),
                 'pending' => __('طلبك بانتظار تأكيد الموظف'), 'accepted' => __('وصل طلبك إلى المطبخ ويُحضَّر الآن'), 'rejected' => __('اعتذر المطعم عن طلبك. اسأل النادل.'),
-                'waiter' => __('أُبلغ النادل، وسيأتيك قريبًا'), 'bill' => __('طلبت الحساب، وسيحضره النادل'), 'sent' => $direct ? __('وصل طلبك إلى المطبخ') : __('أُرسل طلبك'), 'called' => __('وصل طلبك إلى الموظفين'),
+                'waiter' => __('أُبلغ النادل، وسيأتيك قريبًا'), 'bill' => __('طلبت الحساب، وسيحضره النادل'), 'sent' => $direct ? __('وصل طلبك إلى المطبخ') : __('أُرسل طلبك'), 'called' => __('وصل طلبك إلى الموظفين'), 'place' => __('اكتب مكانك ليصل إليك النادل (اسمك، أو «قرب النافذة»)'),
                 'opt_title' => __('اختر الخيار'), 'reset' => __('إعادة تعيين'), 'done' => __('مكتمل'), 'with' => __('يُطلب معه'), 'add_x' => __('أضف «:x»'), 'pick' => __('اختر «:g».'), 'max' => __('«:g»: :n على الأكثر.'), 'one' => __('اختر واحدًا'), 'picked_of' => __('اخترت :n من :max'), 'picked_n' => __('اخترت :n'), 'pick_n' => __('«:g»: اختر :min (اخترت :n).'), 'inc' => __('زيادة'), 'dec' => __('إنقاص'), 'upto' => __('حتى :n'), 'req' => __('إجباري'), 'opt' => __('اختياري'),
                 'table' => __('طلب الطاولة رقم :n'), 'total' => __('الإجمالي حتى الآن'), 'remove' => __('حذف'), 'net' => __('تعذّر الاتصال. أعد المحاولة.'),
                 'empty' => __('السلة فارغة.'), 'cal' => __(':n سعرة'), 'out' => __('نفد اليوم'), 'na' => __('غير متاح حاليًا'), 'na_back' => __('غير متاح حاليًا · يعود :d'), 'na_phone' => __('اكتب رقم جوالك لنرسل لك التنبيه.'), 'ask' => $table ? __('اطلبه من النادل') : (empty($contact['store']) ? __('اطلبه عند الصندوق') : __('اطلبه أونلاين أو عند الصندوق')), 'held' => __('سُجّل طلبك على الطاولة، ويصل المطبخ بعد الدفع عند الصندوق.'),
@@ -1017,6 +1021,8 @@
             const modsText = (m, sep) => Object.values(m.reduce((a, o) => ((a[o.id] ??= {name: o.name, n: 0}).n++, a), {})).map(x => x.name + (x.n > 1 ? ' ×' + x.n : '')).join(sep);
             const money = v => (+v).toFixed(2) + ' ⃁';
             let cart = JSON.parse(localStorage.getItem(CK) || '[]').filter(l => MENU[l.id] && !MENU[l.id].out);
+            const AREA = @js((bool) $table?->open_seating);
+            if ($('mPlace')) $('mPlace').value = localStorage.getItem(SK + '.place') || '';
             let mine = JSON.parse(localStorage.getItem(SK) || '[]'); // [{id, kind, at}] طلبات هذا الجهاز
             let cur = null, qty = 1;
             // خطوة الكمية وحدّاها لكل صنف (الموزون بالكيلو بكسوره)، وعرضها بلا أصفار زائدة
@@ -1618,6 +1624,7 @@
                 try {
                     const items = cart.map(l => ({product_id: l.id, quantity: l.qty, modifiers: l.mods.map(o => o.id), note: l.note || undefined}));
                     let body = {items, guests: +$('mGuests')?.value || undefined, notes: $('mNotes').value.trim() || undefined};
+                    if ($('mPlace')) { const p = $('mPlace').value.trim(); if (!p) { $('mPlace').focus(); throw new Error(T.place); } body.place = p; localStorage.setItem(SK + '.place', p); }
                     if (WAYS) {
                         const v = id => ($(id)?.value || '').trim();
                         const sub = cart.reduce((s, l) => s + lineSum(l), 0);
@@ -1661,7 +1668,10 @@
             });
             document.querySelectorAll('[data-call]').forEach(b => b.addEventListener('click', async () => {
                 b.disabled = true;
-                try { const d = await post(URL.call, {kind: b.dataset.call}); if (!mine.some(x => x.id === d.id)) mine.push({id: d.id, kind: b.dataset.call, at: Date.now()}); save(); toast(T.called); status(); }
+                // في المنطقة بلا ترقيم يُرسل مكان الزبون مع الاستدعاء (المحفوظ من طلبه، وإلا يُسأل عنه)
+                let place;
+                if (AREA) { place = localStorage.getItem(SK + '.place') || (prompt(T.place) || '').trim(); if (!place) { b.disabled = false; return; } localStorage.setItem(SK + '.place', place); }
+                try { const d = await post(URL.call, {kind: b.dataset.call, place}); if (!mine.some(x => x.id === d.id)) mine.push({id: d.id, kind: b.dataset.call, at: Date.now()}); save(); toast(T.called); status(); }
                 catch (err) { toast(err.message); }
                 finally { setTimeout(() => b.disabled = false, 4000); }
             }));

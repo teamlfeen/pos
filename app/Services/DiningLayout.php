@@ -103,14 +103,15 @@ class DiningLayout
     public static function payload(DiningTable $t): array
     {
         return ['id' => $t->id, 'name' => $t->name, 'unit_type' => $t->unit_type ?: 'table', 'unit' => Seating::unit($t->branch, $t->unit_type), 'area' => $t->section?->label(), 'seats' => (int) $t->seats, 'min_seats' => $t->min_seats ? (int) $t->min_seats : null,
-            'kind' => $t->effectiveKind(), 'shape' => $t->shape,
+            'kind' => $t->effectiveKind(), 'shape' => $t->shape, 'open' => (bool) $t->open_seating,
             'floor_id' => $t->dining_floor_id, 'floor' => $t->floor?->label(), 'section_id' => $t->dining_section_id, 'section' => $t->section?->label(), 'section_kind' => $t->section?->kind ?: 'mixed'];
     }
 
     /** الطاولة تناسب العدد والنوع: السعة تتسع للعدد، والنوع مطابق أو مختلط */
     public static function fits(array $t, ?int $guests, ?string $kind): bool
     {
-        return (! $guests || ($guests <= $t['seats'] && $guests >= ($t['min_seats'] ?? 1)))
+        // المنطقة بلا ترقيم بلا سعة (0) تسع أي عدد (TAS-3937)
+        return (! $guests || (! empty($t['open']) && ! $t['seats']) || ($guests <= $t['seats'] && $guests >= ($t['min_seats'] ?? 1)))
             && (! $kind || $t['kind'] === 'mixed' || $t['kind'] === $kind);
     }
 

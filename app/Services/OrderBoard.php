@@ -26,15 +26,15 @@ class OrderBoard
         $minutesOf = fn (RestaurantOrder $o) => (int) ((MenuOrdering::settings($branches->firstWhere('id', $o->branch_id))[MenuOrdering::SERVICE[$o->menuRequest?->service ?? ''] ?? $o->service] ?? [])['minutes'] ?? 0) ?: self::LATE['kitchen'];
         $now = now();
         $rows = collect();
-        foreach (TableRequest::with('diningTable:id,name', 'branch:id,name')->whereIn('branch_id', $ids)->where(['kind' => 'order', 'status' => 'pending'])->orderBy('id')->limit(200)->get() as $r) {
+        foreach (TableRequest::with('diningTable:id,name,open_seating', 'branch:id,name')->whereIn('branch_id', $ids)->where(['kind' => 'order', 'status' => 'pending'])->orderBy('id')->limit(200)->get() as $r) {
             $rows->push(self::row('pending', $r->created_at, $r->created_at->diffInMinutes($now) >= self::LATE['pending'], [
-                'ref' => \App\Support\MenuReceipt::ref($r), 'service' => $r->service ? __(MenuOrdering::requestLabel($r)) : __('محلي'), 'place' => $r->diningTable?->name,
+                'ref' => \App\Support\MenuReceipt::ref($r), 'service' => $r->service ? __(MenuOrdering::requestLabel($r)) : __('محلي'), 'place' => $r->diningTable ? TableRequests::where($r) : null,
                 'customer' => $r->contact['name'] ?? null, 'channel' => __('المنيو'), 'total' => (float) $r->total, 'paid' => (bool) $r->paid_at, 'branch' => $r->branch?->name,
                 'scheduled' => $r->contact['time'] ?? null,
             ]));
         }
         // الطلبات الحية: المفتوحة، والمدفوعة اليوم التي لم تكتمل تذاكرها
-        $orders = RestaurantOrder::with('tickets', 'party:id,name', 'diningTable:id,name', 'branch:id,name', 'menuRequest', 'prepaidRequest')->whereIn('branch_id', $ids)
+        $orders = RestaurantOrder::with('tickets', 'party:id,name', 'diningTable:id,name,open_seating', 'branch:id,name', 'menuRequest', 'prepaidRequest')->whereIn('branch_id', $ids)
             ->where(fn ($q) => $q->where('status', 'open')->orWhere(fn ($w) => $w->where('status', 'paid')->where('closed_at', '>=', $now->copy()->subDay())
                 ->whereHas('tickets', fn ($t) => $t->whereIn('status', ['new', 'preparing', 'ready']))))
             ->orderBy('created_at')->limit(300)->get();

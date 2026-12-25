@@ -41,19 +41,21 @@ class RestaurantController extends Controller
     {
         abort_unless($request->user()->can('sell'), 403);
         $register = $this->register($request, $request->integer('register'));
-        $orders = RestaurantOrder::with('diningTable:id,public_id,name', 'user:id,public_id,name', 'party:id,public_id,name', 'prepaidRequest', 'menuRequest')
+        $orders = RestaurantOrder::with('diningTable:id,public_id,name,open_seating', 'user:id,public_id,name', 'party:id,public_id,name', 'prepaidRequest', 'menuRequest')
             ->where(['branch_id' => $register->branch_id, 'status' => 'open'])->whereNull('online_order_id')->whereNull('delivery_order_id')->orderBy('created_at')->get();
 
         return response()->json([
             // الطابق والقسم والسعة والنوع لمخطط الطاولات (TAS-3616)، والفرع السحابي بلا صالة فبلا طاولات
             'tables' => (DiningLayout::hasDining($register->branch) ? DiningLayout::tables($register->branch) : collect())
-                ->map(fn ($t) => DiningLayout::payload($t) + ['order_id' => ($o = $orders->firstWhere('dining_table_id', $t->id))?->id, 'order_key' => $o?->public_id,
+                // المنطقة بلا ترقيم (TAS-3937) لا تُشغل بطلب: طلباتها المفتوحة كلها في orders
+                ->map(fn ($t) => DiningLayout::payload($t) + ['order_id' => $t->open_seating ? null : ($o = $orders->firstWhere('dining_table_id', $t->id))?->id, 'order_key' => $t->open_seating ? null : $o?->public_id,
+                    'orders' => $t->open_seating ? $orders->where('dining_table_id', $t->id)->pluck('id')->values() : null,
                     'qr' => Seating::qr($register->branch, $t->unit_type) ? $t->qr_token : null])->values(), // المسح في نقطة البيع يختار الوحدة (TAS-3703)
             'seating' => DiningLayout::hasDining($register->branch) ? Seating::payload($register->branch) : [],
             'orders' => $orders->map(fn ($o) => self::payload($o)),
             'sold_out' => SoldOutItem::ids($register->branch_id),
             // طلبات الضيوف من رمز QR الطاولة بانتظار التأكيد، والاستدعاءات
-            'requests' => TableRequest::with('diningTable:id,public_id,name')->where(['branch_id' => $register->branch_id, 'status' => 'pending'])->orderBy('id')->limit(100)->get()
+            'requests' => TableRequest::with('diningTable:id,public_id,name,open_seating')->where(['branch_id' => $register->branch_id, 'status' => 'pending'])->orderBy('id')->limit(100)->get()
                 ->map(fn ($r) => TableRequests::payload($r) + ['accept_url' => route('restaurant.requests.accept', $r), 'reject_url' => route('restaurant.requests.reject', $r)]),
         ]);
     }
@@ -64,7 +66,7 @@ class RestaurantController extends Controller
         abort_unless($request->user()->can('sell'), 403);
         $register = $this->register($request, (int) $request->validate(['register' => ['required', 'integer']])['register']);
         [$order, $tickets] = $service->accept($tableRequest, $request->user(), $register, $this->cashier);
-        $order?->load('diningTable:id,public_id,name', 'user:id,public_id,name', 'party:id,public_id,name');
+        $order?->load('diningTable:id,public_id,name,open_seating', 'user:id,public_id,name', 'party:id,public_id,name');
 
         return response()->json(['ok' => true, 'order' => $order ? self::payload($order) : null] + self::ticketUrls($tickets));
     }
@@ -401,7 +403,7 @@ class RestaurantController extends Controller
 
     private function saved(RestaurantOrder $order, array $tickets, int $status = 200): JsonResponse
     {
-        $order->load('diningTable:id,public_id,name', 'user:id,public_id,name', 'party:id,public_id,name');
+        $order->load('diningTable:id,public_id,name,open_seating', 'user:id,public_id,name', 'party:id,public_id,name');
 
         return response()->json(['order' => self::payload($order)] + self::ticketUrls($tickets), $status);
     }

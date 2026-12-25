@@ -25,7 +25,7 @@ class DiningLayoutController extends Controller
     {
         $user = $request->user();
         $branches = DiningLayout::branches($user->establishment_id)->whereIn('id', $user->branchIds())
-            ->with(['activity:id,mode', 'diningFloors.sections', 'diningTables' => fn ($q) => $q->with('openOrder:id,public_id,dining_table_id,number,total,created_at')->orderBy('sort')->orderBy('id')])
+            ->with(['activity:id,mode', 'diningFloors.sections', 'diningTables' => fn ($q) => $q->with('openOrder:id,public_id,dining_table_id,number,total,created_at')->withCount('openOrders')->orderBy('sort')->orderBy('id')])
             ->orderBy('name')->get();
         $branch = $branches->firstWhere('id', $request->integer('branch')) ?? $branches->first();
         // فرع فيه طاولات بلا مكان (لم يمر بالترحيل، مثل نسخة قديمة): تُجمع في القسم الافتراضي
@@ -199,7 +199,8 @@ class DiningLayoutController extends Controller
     {
         return [
             'min_seats' => ['nullable', 'integer', 'min:1', 'max:100', 'lte:seats'],
-            'seats' => ['required', 'integer', 'min:1', 'max:100'],
+            'seats' => ['nullable', 'required_unless:open_seating,1', 'integer', 'min:1', 'max:100'], // سعة المنطقة بلا ترقيم اختيارية (TAS-3937)
+            'open_seating' => ['nullable', 'boolean'],
             'kind' => ['nullable', Rule::in(array_keys(DiningLayout::KINDS))],
             'shape' => ['nullable', Rule::in(array_keys(DiningLayout::SHAPES))],
             'unit_type' => ['nullable', Rule::in(array_keys(Seating::TYPES))], // طاولة أو جلسة أو غرفة (TAS-3703)
@@ -208,13 +209,16 @@ class DiningLayoutController extends Controller
 
     private function names(): array
     {
-        return ['dining_section_id' => __('القسم'), 'min_seats' => __('أقل عدد'), 'seats' => __('أكثر عدد'), 'kind' => __('النوع'), 'shape' => __('الشكل'), 'unit_type' => __('طريقة الجلوس')];
+        return ['dining_section_id' => __('القسم'), 'min_seats' => __('أقل عدد'), 'seats' => __('أكثر عدد'), 'open_seating' => __('منطقة جلوس بلا ترقيم'), 'kind' => __('النوع'), 'shape' => __('الشكل'), 'unit_type' => __('طريقة الجلوس')];
     }
 
-    /** النوع الفارغ = يُورث من القسم */
+    /** النوع الفارغ = يُورث من القسم، والمنطقة بلا ترقيم بلا سعة = 0 (بلا حد) */
     private function tableAttrs(array $data): array
     {
-        return collect($data)->only('name', 'seats')->all() + ['unit_type' => $data['unit_type'] ?? 'table', 'min_seats' => $data['min_seats'] ?? null, 'kind' => $data['kind'] ?? null, 'shape' => $data['shape'] ?? null];
+        $open = ! empty($data['open_seating']);
+
+        return collect($data)->only('name')->all() + ['seats' => (int) ($data['seats'] ?? 0), 'open_seating' => $open, 'unit_type' => $data['unit_type'] ?? 'table',
+            'min_seats' => $open ? null : ($data['min_seats'] ?? null), 'kind' => $data['kind'] ?? null, 'shape' => $open ? null : ($data['shape'] ?? null)];
     }
 
     private function branch(Request $request, int $id): Branch

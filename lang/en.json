@@ -24077,5 +24077,13 @@
     "طلب جديد :ref": "New order :ref",
     "طلبات بانتظارك": "Orders waiting",
     "فتح الطلبات": "Open orders",
-    "لم تختر أي نوع": "No type selected"
+    "لم تختر أي نوع": "No type selected",
+    "منطقة جلوس بلا ترقيم": "Open seating area (no numbers)",
+    "مثل «الجلسات الخارجية»: يُفتح عليها أكثر من طلب معًا، ولكل طلب وصف مكانه (اسم الزبون، «قرب النافذة»، رقم بطاقة الطلب). ولها رمز QR واحد، والزبون يكتب مكانه عند الطلب. والسعة اختيارية.": "Like \"Outdoor seating\": several orders can be open on it at once, each with a description of its place (the guest's name, \"by the window\", the order card number). It has one QR code, and the guest writes where they sit when ordering. The capacity is optional.",
+    "منطقة بلا ترقيم": "Open area (no numbers)",
+    "بلا حد للسعة": "No capacity limit",
+    "{1} طلب مفتوح|{2} طلبان مفتوحان|[3,10] :count طلبات مفتوحة|[11,*] :count طلبًا مفتوحًا": "{1} 1 open order|[2,*] :count open orders",
+    "مكانك": "Where you sit",
+    "اسمك، أو «قرب النافذة»، أو رقم بطاقة الطلب": "Your name, \"by the window\", or the order card number",
+    "اكتب مكانك ليصل إليك النادل (اسمك، أو «قرب النافذة»)": "Write where you sit so the waiter can find you (your name, or \"by the window\")"
 }

@@ -53,7 +53,7 @@ class KitchenController extends Controller
     {
         $branchId = $this->branchId($request, $this->branches($request));
         $station = $request->query('station');
-        $tickets = KitchenTicket::with('order.diningTable:id,public_id,name', 'order.party:id,public_id,name', 'user:id,public_id,name', 'station:id,public_id,name',
+        $tickets = KitchenTicket::with('order.diningTable:id,public_id,name,open_seating', 'order.party:id,public_id,name', 'user:id,public_id,name', 'station:id,public_id,name',
             'order.invoice:id,public_id,number', 'order.onlineOrder:id,public_id,number', 'order.menuRequest:id,public_id,restaurant_order_id,service', 'order.deliveryOrder.channel')
             ->withExists('printJobs')->where('branch_id', $branchId)
             ->when($station === 'main', fn ($q) => $q->whereNull('kitchen_station_id'))

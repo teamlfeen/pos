@@ -1979,5 +1979,17 @@
     "مجدول": "Scheduled",
     "قبول أو رفض": "Accept or reject",
     "السجل": "History",
-    "رمز التنبيه للطلب رقم :n": "Ready alert code for order #:n"
+    "رمز التنبيه للطلب رقم :n": "Ready alert code for order #:n",
+    "بلا حد": "No limit",
+    "منطقة بلا ترقيم: لكل طلب وصف مكانه": "Open area: each order has its place description",
+    "بلا وصف": "No description",
+    "لا طلبات مفتوحة في هذه المنطقة.": "No open orders in this area.",
+    "وصف المكان (اختياري)": "Place description (optional)",
+    "اسم الزبون، أو «قرب النافذة»، أو رقم بطاقة الطلب": "Guest name, \"by the window\", or the order card number",
+    "طلب جديد هنا": "New order here",
+    "بلا ترقيم": "No numbers",
+    "طلب مفتوح": "1 open order",
+    "طلبان مفتوحان": "2 open orders",
+    ":n طلبات مفتوحة": ":n open orders",
+    ":n طلبًا مفتوحًا": ":n open orders"
 }
