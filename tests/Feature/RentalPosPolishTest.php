@@ -175,6 +175,8 @@ class RentalPosPolishTest extends TestCase
 
     public function test_partial_return_keeps_the_contract_on_the_rest_and_bills_each_line_to_its_own_return(): void
     {
+        // منتصف النهار بتوقيت العرض: العقد يبدأ قبل 5 دقائق، فبعد منتصف الليل مباشرة ينتهي اليوم لا غدًا فيخلو تقويم الغد
+        $this->travelTo(now(config('app.display_timezone'))->setTime(12, 0));
         $from = now()->subMinutes(5)->startOfMinute();
         $pv = $this->postJson(route('rentals.pos.preview', $this->register), $this->cart([], 5, 'now', $from))->assertOk()->json();
         $this->postJson(route('rentals.pos.checkout', $this->register), $this->cart(['mode' => 'invoice', 'pickup_now' => 1, 'with_security' => 1,
