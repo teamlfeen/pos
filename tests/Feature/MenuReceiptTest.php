@@ -96,7 +96,7 @@ class MenuReceiptTest extends TestCase
 
         $this->actingAs($this->owner)->postJson(route('restaurant.requests.reject', $req), ['register' => $this->register->id, 'reason' => 'نفدت بعض الأصناف'])->assertOk();
         auth()->logout();
-        $page = $this->get($receipt)->assertOk()->assertSee('لم يُقبل طلبك')->assertSee('اعتذر المطعم عن الطلب: نفدت بعض الأصناف')
+        $page = $this->get($receipt)->assertOk()->assertSee('لم يُقبل طلبك')->assertDontSee('تم إرسال طلبك')->assertSee('اعتذر المطعم عن الطلب: نفدت بعض الأصناف')
             ->assertSee('?again='.$req->public_id, false)->assertDontSee('امسح الرمز لمتابعة الطلب.')->assertDontSee('onclick="print()"', false)->assertDontSee('تحميل PDF');
 
         // المنيو بالرابط يحمل أصناف الطلب لتعود إلى السلة، ورمز غير موجود لا يحمل شيئًا

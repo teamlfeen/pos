@@ -1,6 +1,6 @@
 @php
     $f = fn ($v) => number_format((float) $v, 2);
-    $title = $number ? __('طلب رقم :n', ['n' => $number]) : __('تم إرسال طلبك');
+    $title = $number ? __('طلب رقم :n', ['n' => $number]) : ($state === 'rejected' ? __('لم يُقبل طلبك') : __('تم إرسال طلبك'));
     $tone = match ($state) {
         'rejected' => 'border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300',
         'pending', 'unpaid', 'expired' => 'border-slate-300 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200',
