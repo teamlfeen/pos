@@ -48,7 +48,7 @@
             </div>
             <div class="space-y-3 px-5 py-4">
                 <p id="kCxInfo" class="text-sm text-slate-600 dark:text-slate-300"></p>
-                <div><label class="label" for="kCxReason">{{ __('سبب الإلغاء') }}</label>
+                <div><label class="label" for="kCxReason" id="kCxReasonLabel">{{ __('سبب الإلغاء') }}</label>
                     <select id="kCxReason" class="input w-full" required>
                         <option value="">{{ __('اختر السبب') }}</option>
                         @foreach (['نفد أحد الأصناف', 'طلب العميل الإلغاء', 'تأخر التحضير', 'طلب مكرر', 'خطأ في الطلب'] as $r)<option>{{ __($r) }}</option>@endforeach
@@ -112,19 +112,27 @@
             if (!big) return __('الآن');
             return small ? `${count(big, bigUnit)}${AR ? ' و' : ' '}${count(small, smallUnit)}` : count(big, bigUnit);
         };
+        // بعد يوم كامل (TAS-3929): وقت الطلب نفسه ثابتًا بالتاريخ والثواني بدل مدة تكبر («09/12/2026 23:15:01»)
+        const p2 = n => String(n).padStart(2, '0');
+        const age = iso => {
+            const s = secs(iso);
+            if (s < 86400) return duration(s);
+            const d = new Date(iso);
+            return `\u2066${p2(d.getDate())}/${p2(d.getMonth() + 1)}/${d.getFullYear()} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}\u2069`;
+        };
         const card = t => {
             const m = mins(t.at), late = t.status !== 'served' && !t.void_slip && m >= 15;
             return `<article class="card !p-0 overflow-hidden ${late ? 'ring-2 ring-slate-900 dark:ring-white' : ''} ${t.void_slip ? 'border-2 border-dashed !border-slate-900 dark:!border-white' : ''}" data-id="${t.id}">
                 <header class="flex items-start justify-between gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
                     <div class="min-w-0"><div class="text-2xl font-extrabold leading-none tabular-nums">#${t.number}</div>
                         <div class="mt-1 truncate font-semibold">${esc(t.place)}${t.guests ? ` · ${__(':n أشخاص').replace(':n', t.guests)}` : ''}${ALL && t.station ? ` <span class="badge">${esc(t.station)}</span>` : ''}${t.seq > 1 && !t.void_slip ? ` <span class="badge">${__('إضافة :n').replace(':n', t.seq - 1)}</span>` : ''}${t.void_slip ? ` <span class="badge badge-bad">${t.order_status === 'cancelled' ? __('أُلغي الطلب — أوقف تحضيره') : __('أصناف أُلغيت — أوقف تحضيرها')}</span>` : ''}</div></div>
-                    <div class="shrink-0 text-end"><div class="text-lg font-bold tabular-nums ${late ? 'underline decoration-2 underline-offset-4' : ''}" data-at="${esc(t.at)}">${duration(secs(t.at))}</div><div class="text-xs text-slate-500">${esc(t.by || '')}</div></div>
+                    <div class="shrink-0 text-end"><div class="text-lg font-bold tabular-nums ${late ? 'underline decoration-2 underline-offset-4' : ''}" data-at="${esc(t.at)}">${age(t.at)}</div><div class="text-xs text-slate-500">${esc(t.by || '')}</div></div>
                 </header>
                 <ul class="space-y-1.5 px-4 py-3 text-base">${t.items.map((i, n) => `${'station' in i && (n === 0 || t.items[n - 1].station !== i.station) ? `<li class="pt-1 text-xs font-bold uppercase tracking-wide text-slate-500 ${n ? 'border-t border-dashed border-slate-200 pt-2 dark:border-slate-700' : ''}">${esc(i.station || __('المطبخ العام'))}</li>` : ''}<li class="flex gap-2 ${i.void ? 'text-slate-400 line-through' : ''}"><b class="w-10 shrink-0 tabular-nums" dir="ltr">${qty(i.qty)}×</b><span class="min-w-0"><span class="font-semibold">${esc(i.name)}</span>${i.void ? ` <span class="badge badge-bad no-underline">${__('ملغى')}</span>` : ''}${i.mods ? `<span class="block text-sm font-semibold">+ ${esc(i.mods)}</span>` : ''}${i.note ? `<span class="block text-sm font-medium text-slate-600 dark:text-slate-300">← ${esc(i.note)}</span>` : ''}</span></li>`).join('')}</ul>
                 ${t.notes ? `<p class="border-t border-dashed border-slate-200 px-4 py-2 text-sm dark:border-slate-700"><b>${__('ملاحظة:')}</b> ${esc(t.notes)}</p>` : ''}
                 <footer class="flex gap-2 border-t border-slate-200 px-4 py-3 dark:border-slate-800">
                     ${t.void_slip ? (t.status !== 'served' ? `<button type="button" class="btn btn-primary flex-1 py-2.5" data-ack="${t.id}">${__('تم الاطلاع')}</button>` : '') : LABEL[t.status] ? `<button type="button" class="btn btn-primary flex-1 py-2.5" data-go="${t.id}">${LABEL[t.status]}</button>` : ''}
-                    ${t.can_cancel ? `<button type="button" class="btn btn-ghost" data-cancel="${t.id}">${__('إلغاء الطلب')}</button>` : ''}
+                    ${t.can_cancel ? `<button type="button" class="btn btn-ghost" data-cancel="${t.id}">${t.status === 'new' ? __('رفض') : __('إلغاء الطلب')}</button>` : ''}
                     ${BACK[t.status] && !t.void_slip ? `<button type="button" class="btn btn-ghost" data-back="${t.id}" title="${__('رجوع خطوة')}">${__('تراجع')}</button>` : ''}
                     <button type="button" class="btn btn-ghost" data-print="${esc(t.print_url)}" title="${__('طباعة التذكرة')}">${__('طباعة')}</button>
                 </footer>
@@ -200,7 +208,12 @@
         let cxTicket = null;
         function askCancel(t) {
             if (!t) return; cxTicket = t;
-            $k('kCxInfo').textContent = __('الطلب رقم :n — :p. تخرج تذاكره من المطبخ، ويُرد المبلغ إن كان مدفوعًا، ويُسجَّل السبب في سجل الطلب.').replace(':n', t.number).replace(':p', t.place || '');
+            const reject = t.status === 'new';
+            $k('kCxTitle').textContent = $k('kCxGo').textContent = reject ? __('رفض الطلب') : __('إلغاء الطلب');
+            $k('kCxReasonLabel').textContent = reject ? __('سبب الرفض') : __('سبب الإلغاء');
+            $k('kCxInfo').textContent = (t.paid
+                ? __('الطلب رقم :n — :p مدفوع وفاتورته صادرة. تخرج تذاكره من المطبخ ويُسجَّل السبب في سجل الطلب، ثم تُفتح الفاتورة لإصدار المرتجع ورد المبلغ.')
+                : __('الطلب رقم :n — :p. تخرج تذاكره من المطبخ، ويُرد المبلغ إن كان مدفوعًا، ويُسجَّل السبب في سجل الطلب.')).replace(':n', t.number).replace(':p', t.place || '');
             $k('kCxReason').value = ''; $k('kCxOther').value = ''; $k('kCxOtherWrap').hidden = true; $k('kCxDlg').showModal();
         }
         $k('kCxReason').addEventListener('change', () => { const o = $k('kCxReason').value === 'other'; $k('kCxOtherWrap').hidden = !o; $k('kCxOther').required = o; });
@@ -208,16 +221,18 @@
             e.preventDefault(); if (!cxTicket) return;
             const reason = $k('kCxReason').value === 'other' ? $k('kCxOther').value.trim() : $k('kCxReason').value;
             $k('kCxGo').disabled = true;
+            const win = cxTicket.paid ? window.open('', '_blank') : null; // يُفتح الآن مع اللمسة، فلا يحجبه المتصفح بعد انتظار الرد
             try {
                 const r = await fetch(cxTicket.cancel_url, {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf}, body: JSON.stringify({reason})});
                 const d = await r.json().catch(() => ({}));
                 if (!r.ok) throw d.message || __('تعذّر الإلغاء. أعد المحاولة.');
-                $k('kCxDlg').close(); window.toast && toast(d.message, 'success'); load();
-            } catch (m) { window.toast ? toast(String(m), 'error') : alert(m); } finally { $k('kCxGo').disabled = false; }
+                $k('kCxDlg').close(); window.toast && toast(d.message, d.return_url ? 'warning' : 'success'); load();
+                if (win) d.return_url ? (win.location = d.return_url) : win.close(); // ردّ مبلغ المدفوع بمرتجع كامل من فاتورته
+            } catch (m) { win?.close(); window.toast ? toast(String(m), 'error') : alert(m); } finally { $k('kCxGo').disabled = false; }
         });
 
         load(); setInterval(() => document.hidden || load(), 7000);
-        setInterval(() => document.querySelectorAll('[data-at]').forEach(el => el.textContent = duration(secs(el.dataset.at))), 1000);
+        setInterval(() => document.querySelectorAll('[data-at]').forEach(el => el.textContent = age(el.dataset.at)), 1000);
     })();
     </script>
 </x-layouts.app>

@@ -110,7 +110,9 @@ class InvoiceController extends Controller
             'returned' => $returned,
             'creditNotes' => Invoice::where('original_invoice_id', $invoice->id)->get(),
             'releaseGroups' => ReleaseSlips::for($invoice),
-            'registers' => CashRegister::with('openSession', 'terminals')->where('branch_id', $invoice->branch_id)->where('is_active', true)->get(),
+            // وصندوق القناة لفرع بلا محل (بلا وردية)، فيُرد مبلغ طلب المنيو أو المتجر هناك (TAS-3929)
+            'registers' => CashRegister::with('openSession', 'terminals')->where('branch_id', $invoice->branch_id)->where('is_active', true)->get()
+                ->when(CashRegister::forOrders($invoice->branch), fn ($c, $ch) => $c->push($ch->load('openSession', 'terminals'))),
             'accounts' => FinancialAccount::where('establishment_id', $invoice->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->get(),
             // قادم من استدعاء منتج: نافذة المرتجع تُفتح بسطر القطعة وسبب الاستدعاء
             'recallContact' => $request->filled('recall') ? ProductRecallContact::with('recall')->where('invoice_id', $invoice->id)
@@ -295,7 +297,7 @@ class InvoiceController extends Controller
             'items.*.serials' => ['nullable', 'string', 'max:2000'],
             'recall_id' => ['nullable', 'integer'],
         ]);
-        $register = CashRegister::where('branch_id', $invoice->branch_id)->findOrFail($data['cash_register_id']);
+        $register = CashRegister::withoutGlobalScope(CashRegister::CHANNEL)->where('branch_id', $invoice->branch_id)->findOrFail($data['cash_register_id']);
         $note = $returns->create($invoice, $register, $data, $request->user());
         $recall = ! empty($data['recall_id']) ? ProductRecall::where('establishment_id', $invoice->establishment_id)->find($data['recall_id']) : null;
         if ($recall) {

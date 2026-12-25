@@ -99,7 +99,7 @@ class OrderCancelTimelineTest extends TestCase
         $this->postJson($feed[0]['cancel_url'], ['reason' => 'تأخر التحضير'])->assertForbidden();
 
         $this->actingAs($this->owner)->postJson($feed[0]['cancel_url'], [])->assertStatus(422)->assertJsonValidationErrors('reason');
-        $this->postJson($feed[0]['cancel_url'], ['reason' => 'نفد أحد الأصناف'])->assertOk()->assertJsonPath('message', __('أُلغي الطلب رقم :n.', ['n' => $order->number]));
+        $this->postJson($feed[0]['cancel_url'], ['reason' => 'نفد أحد الأصناف'])->assertOk()->assertJsonPath('message', __('رُفض الطلب رقم :n.', ['n' => $order->number])); // تذكرة جديدة = «رفض» (TAS-3929)
 
         $this->assertSame('cancelled', $order->fresh()->status);
         $event = OrderEvent::where(['restaurant_order_id' => $order->id, 'event' => 'cancelled'])->firstOrFail();

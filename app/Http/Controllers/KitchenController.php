@@ -6,12 +6,14 @@ use App\Models\Branch;
 use App\Models\KitchenStation;
 use App\Models\KitchenTicket;
 use App\Models\OnlineOrder;
+use App\Models\OrderEvent;
 use App\Models\Product;
 use App\Models\SoldOutItem;
 use App\Services\OnlineOrderService;
 use App\Services\RestaurantOrders;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -67,7 +69,9 @@ class KitchenController extends Controller
             'notes' => $t->order->notes, 'party' => $t->order->party?->name, 'by' => $t->user?->name,
             'order_status' => $t->order->status, 'void_slip' => $t->isVoidSlip(),
             // طلب تطبيق التوصيل يُلغى من التطبيق نفسه، فلا زر له هنا
-            'can_cancel' => $canCancel && $t->order->status === 'open' && ! $t->order->delivery_order_id && ! $t->isVoidSlip() && $t->status !== 'served',
+            // والمدفوع (فاتورته صادرة) يُرفض أيضًا، ثم يُرد مبلغه بمرتجع من فاتورته (TAS-3929)
+            'can_cancel' => $canCancel && in_array($t->order->status, ['open', 'paid'], true) && ! $t->order->delivery_order_id && ! $t->isVoidSlip() && ! in_array($t->status, ['served', KitchenTicket::CANCELLED], true),
+            'paid' => $t->order->status === 'paid',
             'cancel_url' => route('kitchen.tickets.cancel', $t),
             'at' => $t->created_at->toIso8601String(), 'ready_at' => $t->ready_at?->toIso8601String(),
             'update_url' => route('kitchen.tickets.update', $t), 'print_url' => route('restaurant.tickets.print', [$t, 'autoprint' => 1]),
@@ -94,6 +98,9 @@ class KitchenController extends Controller
         abort_unless($user->can('approve'), 403, __('إلغاء طلب وصل المطبخ يحتاج صلاحية الاعتماد.'));
         $reason = $request->validate(['reason' => ['required', 'string', 'max:200']])['reason'];
         $order = $ticket->order;
+        if ($order->status === 'paid' && ! $order->delivery_order_id) {
+            return $this->rejectPaid($ticket, $reason, $user);
+        }
         if ($order->status !== 'open') {
             throw ValidationException::withMessages(['order' => __('الطلب رقم :n ليس مفتوحًا.', ['n' => $order->number])]);
         }
@@ -106,7 +113,37 @@ class KitchenController extends Controller
             $service->cancel($order, $user, null, $reason);
         }
 
-        return response()->json(['message' => __('أُلغي الطلب رقم :n.', ['n' => $order->number])]);
+        return response()->json(['message' => __($ticket->status === 'new' ? 'رُفض الطلب رقم :n.' : 'أُلغي الطلب رقم :n.', ['n' => $order->number])]);
+    }
+
+    /**
+     * رفض طلب مدفوع من المطبخ (TAS-3929): فاتورته صادرة، فلا يُلغى الطلب نفسه، بل تخرج تذاكره من المطبخ ويُسجَّل الرفض وسببه،
+     * ثم يُرد المبلغ بمرتجع كامل من صفحة الفاتورة (تُفتح بكل الأصناف والسبب) بطريقة الدفع المناسبة وصلاحية المرتجع.
+     */
+    private function rejectPaid(KitchenTicket $ticket, string $reason, $user): JsonResponse
+    {
+        $order = $ticket->order;
+        $closed = DB::transaction(function () use ($order, $reason, $user, $ticket) {
+            $n = KitchenTicket::query()->where('restaurant_order_id', $order->id)->whereIn('status', ['new', 'preparing', 'ready'])->lockForUpdate()->update(['status' => KitchenTicket::CANCELLED]);
+            if ($n) {
+                OrderEvent::log($order, $ticket->status === 'new' ? 'rejected' : 'cancelled', $user, __('من المطبخ: :reason', ['reason' => $reason]));
+            }
+
+            return $n;
+        });
+        if (! $closed) {
+            throw ValidationException::withMessages(['order' => __('الطلب رقم :n لم يعد في المطبخ.', ['n' => $order->number])]);
+        }
+        $invoice = $order->invoice;
+        $returnUrl = $invoice && $invoice->kind === 'sale' && $invoice->status === 'issued' && $user->can('return')
+            ? route('invoices.show', [$invoice, 'return' => 1, 'all' => 1, 'reason' => mb_substr(__('رفضه المطبخ: :reason', ['reason' => $reason]), 0, 255)]) : null;
+
+        return response()->json([
+            'message' => $invoice
+                ? __($ticket->status === 'new' ? 'رُفض الطلب رقم :n. أصدر مرتجع الفاتورة :inv لرد المبلغ.' : 'أُلغي الطلب رقم :n. أصدر مرتجع الفاتورة :inv لرد المبلغ.', ['n' => $order->number, 'inv' => $invoice->number])
+                : __($ticket->status === 'new' ? 'رُفض الطلب رقم :n.' : 'أُلغي الطلب رقم :n.', ['n' => $order->number]),
+            'return_url' => $returnUrl,
+        ]);
     }
 
     /** «نفد» / «متاح» من شاشة المطبخ لفرعها (حتى نهاية اليوم) */

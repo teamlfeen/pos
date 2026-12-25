@@ -52,7 +52,7 @@ class ReturnService
         if ($register->branch->establishment_id !== $original->establishment_id) {
             abort(404);
         }
-        if (! $register->openSession) {
+        if (! $register->openSession && ! $register->is_channel) { // صندوق القناة (فرع بلا محل) بلا وردية كما في البيع (TAS-3929)
             throw ValidationException::withMessages(['cash_register_id' => __('افتح وردية على الصندوق أولًا.')]);
         }
 
@@ -116,7 +116,7 @@ class ReturnService
                 'branch_id' => $register->branch_id,
                 'location_id' => $data['location_id'] ?? $original->location_id,
                 'cash_register_id' => $register->id,
-                'register_session_id' => $register->openSession->id,
+                'register_session_id' => $register->openSession?->id,
                 'party_id' => $original->party_id,
                 'buyer_name' => $original->buyer_name,
                 'buyer_vat_number' => $original->buyer_vat_number,

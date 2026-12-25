@@ -423,14 +423,14 @@
                             <input type="hidden" name="items[{{ $i }}][invoice_item_id]" value="{{ $item->id }}">
                             @if ($fromRecall && $recallContact->serial)<input type="hidden" name="items[{{ $i }}][serials]" value="{{ $recallContact->serial }}">@endif
                             <span class="flex-1">{{ $item->name }} <span class="text-slate-500">({{ __('متاح') }} {{ V::qty($left) }}{{ $item->unitSuffix() }})</span>@if ($fromRecall && $recallContact->serial)<span class="block text-xs text-slate-500" dir="ltr">S/N {{ $recallContact->serial }}</span>@endif</span>
-                            <input type="number" name="items[{{ $i }}][quantity]" min="0" max="{{ $left }}" step="any" value="{{ $fromRecall ? min((float) $recallContact->quantity, max($left, 0)) + 0 : 0 }}" class="input w-24" @disabled($left <= 0)>
+                            <input type="number" name="items[{{ $i }}][quantity]" min="0" max="{{ $left }}" step="any" value="{{ $fromRecall ? min((float) $recallContact->quantity, max($left, 0)) + 0 : (request()->boolean('all') ? max($left, 0) + 0 : 0) }}" class="input w-24" @disabled($left <= 0)>
                         </div>
                     @endforeach
-                    @php $openReg = $registers->first(fn ($r) => $r->openSession); @endphp
+                    @php $openReg = $registers->first(fn ($r) => $r->openSession || $r->is_channel); @endphp
                     <div><label class="label">{{ __('صندوق الاسترداد') }}</label>
                     <select name="cash_register_id" class="input" required>
                         <option value="" disabled @selected(! $openReg)>{{ $openReg ? __('اختر الصندوق…') : __('لا يوجد صندوق بوردية مفتوحة في الفرع') }}</option>
-                        @foreach ($registers as $r)<option value="{{ $r->id }}" @disabled(! $r->openSession) @selected($openReg?->id === $r->id)>{{ $r->name }}{{ $r->openSession ? '' : ' ('.__('مغلق').')' }}</option>@endforeach
+                        @foreach ($registers as $r)<option value="{{ $r->id }}" @disabled(! $r->openSession && ! $r->is_channel) @selected($openReg?->id === $r->id)>{{ $r->is_channel ? __($r->name) : $r->name }}{{ $r->openSession || $r->is_channel ? '' : ' ('.__('مغلق').')' }}</option>@endforeach
                     </select></div>
                     @php $bnplPaid = \App\Services\ReturnService::bnplPayments($invoice); $bnplName = implode(__(' و'), array_unique(array_column($bnplPaid, 'name'))); @endphp
                     <select name="refund[method]" class="input" required onchange="document.getElementById('rT').hidden=this.value!=='card';document.getElementById('rA').hidden=this.value!=='transfer'">
@@ -446,7 +446,7 @@
                     <input name="refund[reference]" class="input" placeholder="{{ __('مرجع العملية (اختياري)') }}">
                     @if ($digital->whereNull('revoked_at')->where('kind', 'codes')->isNotEmpty())<label class="flex items-start gap-2 text-sm"><input type="checkbox" name="restock_codes" value="1" class="mt-1"><span>{{ __('إعادة رموز المنتجات الرقمية المرتجعة إلى المخزون') }}<span class="block text-xs text-slate-500">{{ __('بدونها يُلغى الرمز. لا يعود الرمز الذي عرضه العميل في صفحة التسليم.') }}</span></span></label>@endif
                     @if ($digital->where('kind', 'file')->where('downloads', '>', 0)->isNotEmpty())<p class="text-xs text-amber-700 dark:text-amber-400">{{ __('ملف رقمي في الفاتورة حُمِّل، والمنتج الرقمي لا يُسترد بعد استعماله.') }}</p>@endif
-                    <input name="reason" class="input" placeholder="{{ __('سبب الإرجاع') }}" maxlength="255" value="{{ $recallContact ? mb_substr(__('استدعاء').' '.$recallContact->recall->number.': '.__(\App\Models\ProductRecall::REASONS[$recallContact->recall->reason] ?? $recallContact->recall->reason), 0, 255) : '' }}">
+                    <input name="reason" class="input" placeholder="{{ __('سبب الإرجاع') }}" maxlength="255" value="{{ $recallContact ? mb_substr(__('استدعاء').' '.$recallContact->recall->number.': '.__(\App\Models\ProductRecall::REASONS[$recallContact->recall->reason] ?? $recallContact->recall->reason), 0, 255) : mb_substr((string) request('reason'), 0, 255) }}">
                     <button class="btn btn-primary w-full" onclick="return confirm(@js(__('تأكيد إصدار إشعار دائن؟')))">{{ __('إصدار المرتجع') }}</button>
             </form>
         </dialog>

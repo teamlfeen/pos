@@ -1,0 +1,125 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CashRegister;
+use App\Models\DiningTable;
+use App\Models\KitchenTicket;
+use App\Models\OrderEvent;
+use App\Models\Plan;
+use App\Models\Product;
+use App\Models\RestaurantOrder;
+use App\Models\Role;
+use App\Models\User;
+use App\Platform\ActivityAccess;
+use App\Services\BranchChannels;
+use App\Services\RegisterSessionService;
+use App\Services\RestaurantOrders;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+/** TAS-3929: رفض الطلب الجديد من شاشة المطبخ، والمدفوع منه يُرد بمرتجع كامل من فاتورته */
+class KitchenRejectTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    private CashRegister $register;
+
+    private Product $burger;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        ActivityAccess::saveDefaults(false, [], false);
+        $this->signupStore([
+            'store_name' => 'مطعم الرفض', 'owner_name' => 'سالم', 'email' => 'reject@food.test', 'phone' => '0501112266',
+            'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'plan' => Plan::SINGLE, 'cycle' => 'monthly', 'terms' => '1', 'business_mode' => 'restaurant',
+        ])->assertRedirect();
+        auth()->logout();
+        $this->owner = User::where('email', 'reject@food.test')->first();
+        $this->register = CashRegister::whereHas('branch', fn ($q) => $q->where('establishment_id', $this->owner->establishment_id))->first();
+        app(RegisterSessionService::class)->open($this->register, 0, $this->owner);
+        $this->actingAs($this->owner)->post(route('products.store'), ['name' => 'برجر لحم', 'sku' => 'B1', 'type' => 'service', 'unit' => 'حبة', 'price' => 30, 'is_active' => 1])->assertSessionHasNoErrors();
+        $this->burger = Product::where(['establishment_id' => $this->owner->establishment_id, 'sku' => 'B1'])->first();
+        DB::table('branches')->where('establishment_id', $this->owner->establishment_id)->update(['channels' => json_encode(['shop', 'menu'])]);
+        BranchChannels::forget();
+    }
+
+    private function order(): RestaurantOrder
+    {
+        $table = DiningTable::where('branch_id', $this->register->branch_id)->orderBy('id')->firstOrFail();
+        $this->actingAs($this->owner)->post(route('menu-orders.store'), ['branch_id' => $this->register->branch_id, 'service' => 'dine_in', 'table_id' => $table->id, 'guests' => 2,
+            'items' => [['product_id' => $this->burger->id, 'quantity' => 2]]])->assertSessionHasNoErrors();
+
+        return RestaurantOrder::latest('id')->firstOrFail();
+    }
+
+    private function feed(): array
+    {
+        return $this->actingAs($this->owner)->getJson(route('kitchen.feed', ['branch' => $this->register->branch_id]))->assertOk()->json('tickets');
+    }
+
+    public function test_the_kitchen_rejects_a_new_open_order(): void
+    {
+        $order = $this->order();
+        $feed = $this->feed();
+        $this->assertSame('new', $feed[0]['status']);
+        $this->assertFalse($feed[0]['paid']);
+        $this->postJson($feed[0]['cancel_url'], ['reason' => 'نفد أحد الأصناف'])->assertOk()->assertJsonPath('message', __('رُفض الطلب رقم :n.', ['n' => $order->number]))->assertJsonPath('return_url', null);
+        $this->assertSame('cancelled', $order->fresh()->status);
+    }
+
+    public function test_the_kitchen_rejects_a_paid_order_and_opens_a_full_return_of_its_invoice(): void
+    {
+        DB::table('branches')->where('establishment_id', $this->owner->establishment_id)->update(['channels' => json_encode(['menu']), 'site_type' => 'cloud',
+            'menu_ordering' => json_encode(['pickup' => ['on' => true]])]);
+        BranchChannels::forget();
+        $this->actingAs($this->owner)->post(route('menu-orders.store'), ['branch_id' => $this->register->branch_id, 'service' => 'pickup', 'name' => 'منى', 'phone' => '0551112233',
+            'items' => [['product_id' => $this->burger->id, 'quantity' => 2]]])->assertSessionHasNoErrors();
+        $order = RestaurantOrder::latest('id')->firstOrFail();
+        $this->post(route('menu-orders.action', [$order, 'complete']), ['method' => 'cash'])->assertSessionHas('status');
+        $order->refresh();
+        $this->assertSame('paid', $order->status);
+        $invoice = $order->invoice;
+
+        $feed = $this->feed();
+        $this->assertCount(1, $feed);
+        $this->assertTrue($feed[0]['paid']);
+        $this->assertTrue($feed[0]['can_cancel']); // المدفوع يُرفض أيضًا (كان الزر مخفيًا عنه)
+
+        $res = $this->postJson($feed[0]['cancel_url'], ['reason' => 'خطأ في الطلب'])->assertOk()
+            ->assertJsonPath('message', __('رُفض الطلب رقم :n. أصدر مرتجع الفاتورة :inv لرد المبلغ.', ['n' => $order->number, 'inv' => $invoice->number]));
+        $url = $res->json('return_url');
+        $this->assertStringContainsString('all=1', $url);
+
+        $this->assertSame('paid', $order->fresh()->status); // الفاتورة صادرة: يُرد المبلغ بالمرتجع لا بإلغاء الطلب
+        $this->assertSame([], $this->feed()); // خرج من المطبخ
+        $this->assertSame(__('من المطبخ: :reason', ['reason' => 'خطأ في الطلب']), OrderEvent::where(['restaurant_order_id' => $order->id, 'event' => 'rejected'])->value('note'));
+
+        // صفحة الفاتورة تفتح المرتجع بكل الكمية وبالسبب
+        $this->get($url)->assertOk()->assertSee("getElementById('dlg-return').showModal()", false)
+            ->assertSee('max="2" step="any" value="2"', false)->assertSee(__('رفضه المطبخ: :reason', ['reason' => 'خطأ في الطلب']), false);
+
+        $this->postJson($feed[0]['cancel_url'], ['reason' => 'مرة ثانية'])->assertStatus(422); // لم يعد في المطبخ
+
+        // فرع بلا محل: المرتجع من صندوق القناة بلا وردية، كما صدرت الفاتورة منه
+        \App\Models\RegisterSession::whereNull('closed_at')->update(['closed_at' => now()]);
+        $channel = CashRegister::channel($this->register->branch);
+        $this->get($url)->assertSee('value="'.$channel->id.'"', false)->assertDontSee(__('لا يوجد صندوق بوردية مفتوحة في الفرع'));
+        $this->post(route('invoices.returns', $invoice), ['cash_register_id' => $channel->id, 'items' => [['invoice_item_id' => $invoice->items->first()->id, 'quantity' => 2]],
+            'refund' => ['method' => 'cash'], 'reason' => 'رفضه المطبخ'])->assertSessionHasNoErrors();
+        $note = \App\Models\Invoice::where(['original_invoice_id' => $invoice->id, 'kind' => 'credit_note'])->firstOrFail();
+        $this->assertEquals((float) $invoice->total, (float) $note->total);
+        $this->assertNull($note->register_session_id);
+    }
+
+    public function test_a_ticket_older_than_a_day_shows_its_fixed_time_not_a_growing_duration(): void
+    {
+        $this->actingAs($this->owner)->get(route('kitchen.index'))->assertOk()->assertSee('if (s < 86400) return duration(s);', false)->assertSee('el.textContent = age(el.dataset.at)', false);
+    }
+}

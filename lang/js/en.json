@@ -1968,5 +1968,8 @@
     "الطلب رقم :n — :p. تخرج تذاكره من المطبخ، ويُرد المبلغ إن كان مدفوعًا، ويُسجَّل السبب في سجل الطلب.": "Order #:n — :p. Its tickets leave the kitchen, any payment is refunded, and the reason is kept in the order history.",
     "تعذّر الإلغاء. أعد المحاولة.": "Could not cancel. Try again.",
     "سجل الطلب": "Order history",
-    "تعذّر تحميل السجل. أعد المحاولة.": "Could not load the history. Try again."
+    "تعذّر تحميل السجل. أعد المحاولة.": "Could not load the history. Try again.",
+    "رفض الطلب": "Reject order",
+    "سبب الإلغاء": "Cancellation reason",
+    "الطلب رقم :n — :p مدفوع وفاتورته صادرة. تخرج تذاكره من المطبخ ويُسجَّل السبب في سجل الطلب، ثم تُفتح الفاتورة لإصدار المرتجع ورد المبلغ.": "Order #:n — :p is paid and invoiced. Its tickets leave the kitchen and the reason is logged in the order history, then the invoice opens to issue the return and refund the amount."
 }
