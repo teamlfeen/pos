@@ -44,6 +44,15 @@ class AppServiceProvider extends ServiceProvider
         \Illuminate\Support\Facades\Event::listen(\Illuminate\Notifications\Events\NotificationSending::class,
             fn ($e) => $e->channel === 'database' || ! ($e->notifiable instanceof User && \App\Platform\Sandbox::user($e->notifiable)) ? null : false);
 
+        // عناوين الإرسال من لوحة المنصة (TAS-3942): المستمع يضبط From وReply-To حسب الغرض، والناقل يختار دخول SMTP حسب المرسل
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Mail\Events\MessageSending::class, function ($e): void {
+            \App\Support\MailSenders::apply($e->message, $e->data);
+        });
+        \Illuminate\Support\Facades\Mail::extend('lfeen', fn () => new \App\Mail\PlatformTransport((string) config('mail.lfeen_fallback')));
+        if (! in_array(config('mail.default'), ['array', 'lfeen'], true)) {
+            config(['mail.lfeen_fallback' => config('mail.default'), 'mail.mailers.lfeen' => ['transport' => 'lfeen'], 'mail.default' => 'lfeen']);
+        }
+
         // التسعير حسب الخدمة (TAS-3498): إضافة صندوق أو مستخدم أو فرع أو إزالته أثناء الفترة المدفوعة تُطابق بنود الفاتورة القادمة
         // جسم بلا قيمة مُرجعة: المستمع الذي يُرجع false يوقف بقية مستمعي الحدث (كإخراج المستخدم الموقوف من التطبيق وبطاقة المحفظة في User::booted)
         $charges = function (?int $estId): void {

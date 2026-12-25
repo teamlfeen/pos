@@ -73,6 +73,7 @@ class AdminAccess
         'admin.shipping.' => 'integrations',
         'admin.shipments.' => 'integrations',
         'admin.sms.' => 'integrations',
+        'admin.mail.' => 'integrations',
         'admin.maps.' => 'integrations',
         'admin.nafath.' => 'integrations',
         'admin.iban-verification.' => 'integrations',

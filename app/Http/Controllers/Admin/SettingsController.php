@@ -33,6 +33,7 @@ class SettingsController extends Controller
         return [
             'admin.shipping.edit' => fn () => [PlatformTorod::enabled() || PlatformOto::enabled(), __('شحن طلبات المتاجر بحساب المنصة لدى شركات الشحن')],
             'admin.sms.edit' => fn () => [Sms::driver() !== 'log', __('رموز التحقق والتنبيهات برسائل نصية')],
+            'admin.mail.edit' => fn () => [\App\Support\MailSenders::on(), __('عناوين بريد الإرسال لكل غرض ودخول خادم البريد')],
             'admin.maps.edit' => fn () => [GoogleMaps::enabled(), __('خرائط Google ومواقع الفروع والعنوان الوطني')],
             'admin.nafath.edit' => fn () => [Nafath::enabled(), __('توثيق هوية التاجر عبر نفاذ')],
             'admin.absher.edit' => fn () => [Absher::enabled(), __('التحقق من جوال التاجر عبر أبشر')],

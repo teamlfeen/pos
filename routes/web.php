@@ -493,6 +493,10 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/sms/test', [Admin\SmsSettingsController::class, 'test'])->middleware('throttle:5,1')->name('sms.test');
         Route::put('/sms/countries', [Admin\SmsSettingsController::class, 'countries'])->name('sms.countries');
         Route::put('/sms/own', [Admin\SmsSettingsController::class, 'own'])->name('sms.own');
+        // عناوين بريد الإرسال ودخول خادم البريد (TAS-3942)
+        Route::get('/mail', [Admin\MailSettingsController::class, 'edit'])->name('mail.edit');
+        Route::put('/mail', [Admin\MailSettingsController::class, 'update'])->name('mail.update');
+        Route::post('/mail/test', [Admin\MailSettingsController::class, 'test'])->middleware('throttle:10,1')->name('mail.test');
         // سجل الشحنات في لوحة التحكم (طلب حسن 21/12)
         Route::get('/shipments', [Admin\ShipmentsController::class, 'index'])->name('shipments.index');
         // رصيد الخدمات للمنشآت (TAS-3762): الأرصدة والحركات، والتعديل بسبب، والشحن بتحويل بنكي، والاسترداد

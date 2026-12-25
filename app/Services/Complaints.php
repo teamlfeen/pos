@@ -98,7 +98,7 @@ class Complaints
         $code = (string) random_int(100000, 999999);
         $text = __('رمز التحقق لشكواك في :app: :code', ['app' => Brand::name(), 'code' => $code]);
         $sent = $c->channel === 'phone' ? Outbox::send(null, $c->contact, $text, 'complaint')
-            : rescue(fn () => Mail::raw($text, fn ($m) => $m->to($c->contact)->subject(__('رمز التحقق — :app', ['app' => Brand::name()]))) || true, false);
+            : rescue(fn () => Mail::raw($text, fn ($m) => \App\Support\MailSenders::tag($m->to($c->contact)->subject(__('رمز التحقق — :app', ['app' => Brand::name()])), 'support')) || true, false);
         if (! $sent) {
             throw ValidationException::withMessages(['code' => __('تعذر إرسال الرمز — حاول بعد قليل.')]);
         }
@@ -240,7 +240,8 @@ class Complaints
 
                     public function toMail(object $n): MailMessage
                     {
-                        return (new MailMessage)->subject(__('شكواك :ref — :app', ['ref' => $this->ref, 'app' => Brand::name()]))->line($this->text);
+                        return (new MailMessage)->subject(__('شكواك :ref — :app', ['ref' => $this->ref, 'app' => Brand::name()]))->line($this->text)
+                            ->withSymfonyMessage(fn ($m) => \App\Support\MailSenders::tag($m, 'support'));
                     }
                 });
             }

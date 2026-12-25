@@ -58,7 +58,7 @@ class PrivacyController extends Controller
         $to = \App\Platform\AdminAccess::recipients('data_requests')->pluck('email')->push(config('platform.support_email'))->filter()->unique()->all();
         rescue(fn () => Mail::raw(
             "طلب بيانات جديد #{$req->id}: ".DataRequest::TYPES[$req->type]."\nالاسم: {$req->name}\nالبريد: {$req->email}\nالجوال: {$req->phone}\nالمتجر: {$req->store_name}\n\n{$req->message}\n\nيُرد عليه خلال ".DataRequest::REPLY_DAYS.' يومًا من لوحة المنصة.',
-            fn ($m) => $m->to($to)->subject('طلب بيانات جديد #'.$req->id)
+            fn ($m) => \App\Support\MailSenders::tag($m->to($to)->subject('طلب بيانات جديد #'.$req->id), 'support')
         ), report: false);
 
         return redirect()->route(app()->getLocale() === 'en' ? 'data-request.en' : 'data-request')

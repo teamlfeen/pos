@@ -228,9 +228,9 @@ class Messaging
         $how = self::settings($c->establishment)['notify'];
         $name = $c->store?->title() ?? $c->establishment->name;
         $url = self::customerUrl($c);
-        $mail = fn () => rescue(fn () => Mail::to($email)->send(new AccountNotice(
+        $mail = fn () => rescue(fn () => Mail::to($email)->send((new AccountNotice(
             __('رد جديد من :store', ['store' => $name]), $c->counterpart(), [__('موضوع المحادثة: :subject', ['subject' => $c->subject]), $preview], url: $url, button: __('عرض المحادثة والرد'),
-        )), null, false);
+        ))->withSymfonyMessage(fn ($m) => \App\Support\MailSenders::tag($m, 'orders', $name, \App\Support\MailSenders::storeReplyTo($c->store)))), null, false);
         $vars = ['store' => $name, 'text' => Str::limit($preview, 60), 'url' => $url];
         $smsText = \App\Support\MessageTexts::apply($c->establishment, 'chat_reply', __('رد :store على رسالتك: :text', $vars)."\n".$url, $vars);
         $sms = fn () => rescue(fn () => Outbox::send($c->establishment_id, $phone, $smsText, 'chat_reply'), false, false);

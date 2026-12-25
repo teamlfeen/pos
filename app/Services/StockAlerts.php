@@ -160,7 +160,8 @@ class StockAlerts
                 $text = \App\Support\MessageTexts::apply($alert->store->establishment, 'back_in_stock', __('عاد «:product» متوفرًا في :store: :url', $vars), $vars);
                 rescue(fn () => Outbox::send($alert->store->establishment_id, $alert->phone, $text, 'back_in_stock'));
             } elseif ($alert->email && ! \App\Platform\Sandbox::on($alert->store->establishment_id)) {
-                rescue(fn () => Mail::to($alert->email)->send(new BackInStock($alert->store->name, $name, $url, $alert->store->establishment)));
+                rescue(fn () => Mail::to($alert->email)->send((new BackInStock($alert->store->name, $name, $url, $alert->store->establishment))
+                    ->withSymfonyMessage(fn ($m) => \App\Support\MailSenders::tag($m, 'orders', $alert->store->title(), \App\Support\MailSenders::storeReplyTo($alert->store)))));
             }
         } finally {
             app()->setLocale($before);
