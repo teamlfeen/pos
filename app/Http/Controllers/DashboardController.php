@@ -156,13 +156,13 @@ class DashboardController extends Controller
             'chart' => $chart,
             'chartFilters' => ['range' => $cRange, 'from' => $cFrom->toDateString(), 'to' => $cTo->toDateString(), 'group' => $cGroup, 'metric' => $cMetric],
             'chartPresets' => $chartPresets,
-            'methods' => collect(CashMovement::METHODS)->map(fn ($label, $m) => [
+            'methods' => collect(CashMovement::REPORT_METHODS)->map(fn ($label, $m) => [
                 'label' => $label,
                 'in' => (float) $methodsNow->where('method', $m)->where('direction', 'in')->sum('t'),
                 'count' => (int) $methodsNow->where('method', $m)->where('direction', 'in')->sum('c'),
                 'out' => (float) $methodsNow->where('method', $m)->where('direction', 'out')->sum('t'),
                 'prev_in' => (float) $methodsPrev->where('method', $m)->where('direction', 'in')->sum('t'),
-            ]),
+            ])->reject(fn ($r, $m) => $m === 'online' && ! $r['in'] && ! $r['out'] && ! $r['prev_in']), // «دفع إلكتروني» لمن له دفع إلكتروني (BUG-5123)
             'byBranch' => $figures->byBranch($from, $to),
             'byCashier' => $invoices($from, $to)->join('users', 'users.id', '=', 'invoices.user_id')->where('kind', 'sale')
                 ->selectRaw('users.name n, SUM(total) t, COUNT(*) c')->groupBy('users.name')->orderByDesc('t')->limit(6)->get(),

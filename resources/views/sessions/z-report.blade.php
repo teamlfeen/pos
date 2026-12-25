@@ -3,7 +3,7 @@
     $f = fn ($v) => number_format((float) $v, 2);
     $q = fn ($v) => rtrim(rtrim(number_format((float) $v, 2), '0'), '.');
     $tz = config('app.display_timezone');
-    $m = App\Models\CashMovement::METHODS;
+    $m = App\Models\CashMovement::REPORT_METHODS;
     $closed = ! $session->isOpen();
     $diff = $summary['difference'] ?? null;
 @endphp

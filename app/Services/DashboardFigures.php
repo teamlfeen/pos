@@ -97,8 +97,11 @@ class DashboardFigures
     /** التحصيل والصرف حسب طريقة الدفع */
     public function byMethod($a, $b): Collection
     {
-        return CashMovement::where('establishment_id', $this->establishmentId)->whereIn('branch_id', $this->branchIds)->whereBetween('created_at', $this->w($a, $b))
-            ->selectRaw('method, direction, SUM(amount) t, COUNT(*) c')->groupBy('method', 'direction')->get();
+        $method = CashMovement::reportMethodSql('cash_movements.method', 'fa.system_key'); // الدفع الإلكتروني طريقة مستقلة (BUG-5123)
+
+        return CashMovement::leftJoin('financial_accounts as fa', 'fa.id', '=', 'cash_movements.financial_account_id')
+            ->where('cash_movements.establishment_id', $this->establishmentId)->whereIn('cash_movements.branch_id', $this->branchIds)->whereBetween('cash_movements.created_at', $this->w($a, $b))
+            ->selectRaw("{$method} as method, cash_movements.direction, SUM(cash_movements.amount) t, COUNT(*) c")->groupByRaw("{$method}, cash_movements.direction")->get();
     }
 
     /** قيمة المخزون الحالية بالتكلفة وبسعر البيع في مواقع الفروع */

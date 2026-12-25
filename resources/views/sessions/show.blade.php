@@ -1,4 +1,4 @@
-@php $m = \App\Models\CashMovement::METHODS; $f = fn ($v) => number_format((float) $v, 2); @endphp
+@php $m = \App\Models\CashMovement::REPORT_METHODS; $f = fn ($v) => number_format((float) $v, 2); @endphp
 <x-layouts.app :title="__('وردية :name', ['name' => $session->cashRegister->name])">
     <div class="mb-4 text-sm text-slate-500">{{ $session->cashRegister->branch->name }} · {{ __('فتحها') }} {{ $session->opener->name }} {{ $session->opened_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}
         @if ($session->closed_at) · {{ __('أغلقها') }} {{ $session->closer?->name }} {{ $session->closed_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}@endif</div>

@@ -77,7 +77,7 @@ class MerchantController extends Controller
             'previous' => self::round($figures->figures($prevFrom, $prevTo)),
             'target' => $target ? self::round($target) : null,
             'stock' => self::round($figures->stock()),
-            'methods' => collect(CashMovement::METHODS)->map(fn ($label, $m) => [
+            'methods' => collect(CashMovement::REPORT_METHODS)->map(fn ($label, $m) => [
                 'method' => $m, 'label' => __($label),
                 'in' => round((float) $methodsNow->where('method', $m)->where('direction', 'in')->sum('t'), 2),
                 'count' => (int) $methodsNow->where('method', $m)->where('direction', 'in')->sum('c'),

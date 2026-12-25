@@ -46,15 +46,19 @@ class RegisterSessionService
     /** ملخص الوردية: النقد المتوقع، وكل طريقة، وكل جهاز شبكة، والمبيعات والمرتجعات */
     public function summary(RegisterSession $session): array
     {
+        $method = CashMovement::reportMethodSql('cash_movements.method', 'fa.system_key');
         $rows = CashMovement::with('terminal:id,public_id,name,terminal_id')
-            ->where('register_session_id', $session->id)
-            ->selectRaw('method, direction, payment_terminal_id, SUM(amount) as total, COUNT(*) as count')
-            ->groupBy('method', 'direction', 'payment_terminal_id')->get();
+            ->leftJoin('financial_accounts as fa', 'fa.id', '=', 'cash_movements.financial_account_id')
+            ->where('cash_movements.register_session_id', $session->id)
+            ->selectRaw("{$method} as method, cash_movements.direction, cash_movements.payment_terminal_id, SUM(cash_movements.amount) as total, COUNT(*) as count")
+            ->groupByRaw("{$method}, cash_movements.direction, cash_movements.payment_terminal_id")->get();
 
+        // الطرق الثلاث دائمًا، و«دفع إلكتروني» إن وُجد (BUG-5123)
         $byMethod = [];
-        foreach (array_keys(CashMovement::METHODS) as $m) {
+        foreach (array_keys(CashMovement::REPORT_METHODS) as $m) {
             $in = (float) $rows->where('method', $m)->where('direction', 'in')->sum('total');
             $out = (float) $rows->where('method', $m)->where('direction', 'out')->sum('total');
+            if ($m === 'online' && ! $in && ! $out) continue;
             $byMethod[$m] = ['in' => round($in, 2), 'out' => round($out, 2), 'net' => round($in - $out, 2)];
         }
 
@@ -99,7 +103,10 @@ class RegisterSessionService
             ->where('invoices.register_session_id', $session->id)->where('invoices.status', 'issued')
             ->selectRaw('invoice_payments.method as pay_method, invoice_payments.financial_account_id as account_id, invoices.kind as doc_kind, SUM(invoice_payments.amount) as amount, COUNT(*) as n, MIN(invoice_payments.id) as first_id')
             ->groupBy('invoice_payments.method', 'invoice_payments.financial_account_id', 'invoices.kind')->get();
-        $names = FinancialAccount::whereIn('id', $rows->pluck('account_id')->filter()->unique())->pluck('name', 'id');
+        // حساب الدفع الإلكتروني باسم «دفع إلكتروني» (BUG-5123)، وتابي وتمارا وغيرهما باسم حسابهما
+        $names = FinancialAccount::whereIn('id', $rows->pluck('account_id')->filter()->unique())->get(['id', 'name', 'type', 'system_key'])
+            ->mapWithKeys(fn ($a) => [$a->id => $a->type === 'wallet' && CashMovement::isOnlineAccount($a->system_key)
+                ? __(CashMovement::REPORT_METHODS['online']).($a->system_key === 'store_test' ? ' — '.__('تجربة') : '') : $a->name]);
 
         // النقد والشبكة طريقة واحدة لكل منهما (أجهزة الشبكة لها قسمها)، وغيرهما باسم حسابه كأزرار نافذة الدفع (بنك، تابي، تمارا، محفظة)
         $byAccount = fn ($r) => $r->account_id && ! in_array($r->pay_method, ['cash', 'card'], true);

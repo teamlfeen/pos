@@ -17,6 +17,21 @@ class CashMovement extends Model
     /** طرق سندات القبض والصرف (الشيك للسندات فقط — ما يدخل الدرج ولا نقطة البيع) */
     public const VOUCHER_METHODS = self::METHODS + ['cheque' => 'شيك'];
 
+    /** طرق العرض في الوردية ولوحة التحكم والتقارير (BUG-5123): التحويل إلى حساب مدفوعات إلكترونية «دفع إلكتروني» لا «تحويل» */
+    public const REPORT_METHODS = self::METHODS + ['online' => 'دفع إلكتروني'];
+
+    /** حسابات الدفع الإلكتروني من StorePayments::account (بوابة المتجر والمنيو وروابط الدفع والحجوزات): system_key يبدأ بـ store */
+    public static function isOnlineAccount(?string $systemKey): bool
+    {
+        return str_starts_with((string) $systemKey, 'store');
+    }
+
+    /** عمود طريقة العرض في استعلام مجمّع: $method عمود الطريقة، و$key عمود financial_accounts.system_key */
+    public static function reportMethodSql(string $method, string $key): string
+    {
+        return "CASE WHEN {$method} = 'transfer' AND {$key} LIKE 'store%' THEN 'online' ELSE {$method} END";
+    }
+
     public const CATEGORIES = [
         'sale' => 'مبيعات',
         'sale_return' => 'مرتجع مبيعات',
