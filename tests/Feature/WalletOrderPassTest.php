@@ -101,7 +101,7 @@ class WalletOrderPassTest extends TestCase
 
     private function stateField(array $json): array
     {
-        return collect($json['storeCard']['secondaryFields'])->firstWhere('key', 'status');
+        return collect($json['generic']['secondaryFields'])->firstWhere('key', 'status');
     }
 
     public function test_the_receipt_of_an_unserved_order_carries_the_pager_code_and_the_pass_calls_the_customer_when_ready(): void
@@ -115,10 +115,14 @@ class WalletOrderPassTest extends TestCase
         // صفحة الطلب من الرمز: الرقم والحالة وزر المحفظة
         $this->get(route('wallet.member', $pass->serial))->assertOk()->assertSee('#'.$order->number)->assertSee('قيد التحضير')->assertSee('data-wallet-buttons', false);
         $json = $this->passJson($pass);
-        $this->assertSame('#'.$order->number, $json['storeCard']['primaryFields'][0]['value']);
+        $this->assertSame('#'.$order->number, $json['generic']['primaryFields'][0]['value']);
         $this->assertSame(['قيد التحضير', 'طلبك رقم '.$order->number.': %@'], [$this->stateField($json)['value'], $this->stateField($json)['changeMessage']]);
         $this->assertArrayNotHasKey('barcodes', $json);
-        $this->assertArrayNotHasKey('relevantDate', $json);
+        // تبقى على شاشة القفل من الطلب حتى التسليم: generic (لا storeCard الذي لا يأخذ بتاريخ الصلة) بفترة الطلب كلها
+        $this->assertArrayNotHasKey('storeCard', $json);
+        $placed = $order->created_at;
+        $this->assertSame([['startDate' => $placed->toIso8601String(), 'endDate' => $placed->copy()->addDay()->toIso8601String()]], $json['relevantDates']);
+        $this->assertSame($placed->toIso8601String(), $json['relevantDate']);
         // البطاقة الذكية في iOS 27 (TAS-3940): نمط Poster وزر «تتبّع الطلب»
         $this->assertSame('#'.$order->number, $json['posterGeneric']['primaryFields'][0]['value']);
         config(['wallet.apple.featured_actions' => true]);
@@ -146,6 +150,7 @@ class WalletOrderPassTest extends TestCase
         $this->postJson(route('kitchen.tickets.update', $ticket), ['status' => 'served'])->assertOk();
         $this->assertSame('done', $pass->fresh()->state);
         $this->assertTrue($this->passJson($pass)['voided']);
+        $this->assertArrayNotHasKey('relevantDates', $this->passJson($pass)); // تختفي من شاشة القفل
         $this->get(route('invoices.print', [$invoice, 'format' => '80']))->assertOk()->assertDontSee('data-order-pager', false);
         $this->assertSame(1, WalletDevice::count());
     }
@@ -165,13 +170,13 @@ class WalletOrderPassTest extends TestCase
         $go->assertRedirect(route('wallet.apple', $pass->serial));
         $this->assertSame('pending', $pass->state);
         $this->assertSame('بانتظار تأكيد المطعم', $this->stateField($this->passJson($pass))['value']);
-        $this->assertSame($res->json('receipt'), parse_url(collect($this->passJson($pass)['storeCard']['backFields'])->firstWhere('key', 'link')['value'], PHP_URL_PATH));
+        $this->assertSame($res->json('receipt'), parse_url(collect($this->passJson($pass)['generic']['backFields'])->firstWhere('key', 'link')['value'], PHP_URL_PATH));
 
         // القبول يعطيها رقم الطلب، والمطبخ يجهزها
         $this->actingAs($this->owner)->postJson(route('restaurant.requests.accept', $req), ['register' => $this->register->id])->assertOk();
         $order = RestaurantOrder::findOrFail($req->fresh()->restaurant_order_id);
         $this->assertSame('accepted', $pass->fresh()->state);
-        $this->assertSame('#'.$order->number, $this->passJson($pass)['storeCard']['primaryFields'][0]['value']);
+        $this->assertSame('#'.$order->number, $this->passJson($pass)['generic']['primaryFields'][0]['value']);
         $ticket = KitchenTicket::where('restaurant_order_id', $order->id)->sole();
         $this->postJson(route('kitchen.tickets.update', $ticket), ['status' => 'ready'])->assertOk();
         $this->assertSame('ready', $pass->fresh()->state);

@@ -123,13 +123,17 @@ class ApplePass
     }
 
     /**
-     * بطاقة الطلب بدل البيجر (TAS-3936): storeCard بلا رمز ولا شريط، تنتهي بعد يوم من الطلب أو عند تسليمه،
-     * وحين يجهز تصير ذات صلة الآن (relevantDate) فتظهر على شاشة القفل مع الإشعار، وقرب الفرع إن كانت له إحداثيات.
+     * بطاقة الطلب بدل البيجر (TAS-3936): بلا رمز ولا شريط، تنتهي بعد يوم من الطلب أو عند تسليمه.
+     * وتبقى على شاشة القفل من الطلب حتى التسليم (طلب حسن، TAS-3940): نمط generic لأن Wallet لا يأخذ بتاريخ الصلة
+     * في storeCard، وrelevantDates من وقت الطلب إلى انتهائه (iOS 18+، وrelevantDate للأقدم). والتسليم يلغي البطاقة فتختفي،
+     * وتغيّر الحالة يصل إشعارًا بـ changeMessage. وقرب الفرع أيضًا إن كانت له إحداثيات.
      */
     private static function orderJson(WalletPass $pass, array $c, array $colors): array
     {
         [$header, $primary, $secondary, $auxiliary, $back] = OrderPass::appleFields($c);
         $b = $c['branch_model'];
+        $placed = ($c['placed'] ?? $pass->created_at)->copy();
+        $until = $placed->copy()->addDay();
 
         return array_filter([
             'formatVersion' => 1,
@@ -143,11 +147,12 @@ class ApplePass
             'labelColor' => self::rgb($colors['label']),
             'webServiceURL' => url('/api/wallet/apple'),
             'authenticationToken' => $pass->auth_token,
-            'expirationDate' => ($c['placed'] ?? $pass->created_at)->copy()->addDay()->toIso8601String(),
+            'expirationDate' => $until->toIso8601String(),
             'voided' => $c['voided'] ?: null,
-            'relevantDate' => $c['state'] === 'ready' ? $pass->updated_at->toIso8601String() : null,
+            'relevantDate' => $c['voided'] ? null : $placed->toIso8601String(),
+            'relevantDates' => $c['voided'] ? null : [['startDate' => $placed->toIso8601String(), 'endDate' => $until->toIso8601String()]],
             'locations' => $b?->lat !== null && $b?->lng !== null ? [['latitude' => $b->lat, 'longitude' => $b->lng, 'relevantText' => $c['status']]] : null,
-            'storeCard' => ['headerFields' => $header, 'primaryFields' => $primary, 'secondaryFields' => $secondary, 'auxiliaryFields' => $auxiliary, 'backFields' => $back],
+            'generic' => ['headerFields' => $header, 'primaryFields' => $primary, 'secondaryFields' => $secondary, 'auxiliaryFields' => $auxiliary, 'backFields' => $back],
         ] + self::smart($pass, $c, [$header, $primary, $secondary, $auxiliary, $back]), fn ($v) => $v !== null);
     }
 
