@@ -152,6 +152,12 @@ class CardNetworkFeesTest extends TestCase
         $this->assertSame([2.5, 1.0], StorePayments::cardRate('mada'));
         $this->assertSame('البطاقات 2.5% + 1 ر.س للعملية، والتقسيط 7%', StorePayments::feeSummary());
         $this->actingAs($admin, 'platform')->put(route('admin.store-payments.update'), $base + ['mada_fee_percent' => 25])->assertSessionHasErrors('mada_fee_percent');
+
+        // نسب حسن (25/12): مدى 1.15% بلا مبلغ ثابت، وفيزا وماستركارد 2.5% + 1 ر.س
+        $this->actingAs($admin, 'platform')->put(route('admin.store-payments.update'), $base + ['mada_fee_percent' => 1.15, 'mada_fee_fixed' => 0])->assertSessionHasNoErrors();
+        $this->assertSame([1.15, 0.0], StorePayments::cardRate('mada'));
+        $this->assertSame([1.51, 4.28, 4.28], [StorePayments::feeFor('hyperpay', 131, 'mada'), StorePayments::feeFor('hyperpay', 131, 'visa'), StorePayments::feeFor('hyperpay', 131, 'mastercard')]);
+        $this->assertSame('مدى 1.15% للعملية، وفيزا وماستركارد 2.5% + 1 ر.س للعملية، والتقسيط 7%', StorePayments::feeSummary());
     }
 
     public function test_shift_and_sales_by_payment_break_online_payments_down_by_card_type(): void
