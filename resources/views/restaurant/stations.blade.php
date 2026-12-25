@@ -128,9 +128,16 @@
         @if ($categories->isEmpty())
             <p class="mt-3 text-sm text-slate-500">{{ __('لا توجد تصنيفات بعد.') }}</p>
         @else
+            @php
+                // تصنيفات تبدو أصنافها جاهزة (TAS-3934): «مفرزن»، و«جاهز»، و«معلّب»… فتُقترح لـ«لا تُرسل إلى المطبخ» حتى لا تُنشئ تذكرة تحضير
+                $ready = $categories->where('skip_kitchen', false)->filter(fn ($c) => preg_match('/مفرز|مجمد|مجمّد|جاهز|معلب|معلّب|frozen|ready|canned|packaged/iu', $c->name))->pluck('id')->all();
+            @endphp
+            @if ($ready)
+                <p class="mt-2 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-600" data-ready-hint>{{ __('تصنيفات تبدو أصنافها جاهزة (:list): اختر «لا تُرسل إلى المطبخ» لها إن كانت تُسلَّم كما هي، حتى لا تُنشئ تذكرة تحضير.', ['list' => $categories->whereIn('id', $ready)->pluck('name')->join('، ')]) }}</p>
+            @endif
             <div class="mt-3 grid gap-1.5 sm:grid-cols-2 lg:grid-cols-4">
                 @foreach ($categories as $c)
-                    <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-slate-100"><input type="checkbox" name="categories[]" value="{{ $c->id }}" class="rounded" @checked($c->skip_kitchen)><span class="min-w-0 truncate">{{ $c->name }}</span></label>
+                    <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-slate-100"><input type="checkbox" name="categories[]" value="{{ $c->id }}" class="rounded" @checked($c->skip_kitchen)><span class="min-w-0 truncate">{{ $c->name }}</span>@if (in_array($c->id, $ready, true))<span class="badge ms-auto shrink-0">{{ __('مقترح') }}</span>@endif</label>
                 @endforeach
             </div>
             <div class="mt-3 flex justify-end"><button class="btn btn-primary">{{ __('حفظ') }}</button></div>

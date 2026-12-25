@@ -113,6 +113,22 @@ class RestaurantOrder extends Model
         return $refs;
     }
 
+    /** جهة الطلب على تذكرة المطبخ بتسميتها (TAS-3934): «الكاشير: الاسم»، أو المتجر الإلكتروني، أو المنيو، أو تطبيق التوصيل */
+    public function sender(?string $by): ?string
+    {
+        if ($this->delivery_order_id && $this->deliveryOrder) {
+            return $this->deliveryOrder->channel?->label() ?? $this->deliveryOrder->platform;
+        }
+        if ($this->online_order_id) {
+            return __('المتجر الإلكتروني');
+        }
+        if ($this->menuRequest) {
+            return __('المنيو');
+        }
+
+        return $by ? __('الكاشير: :name', ['name' => $by]) : null;
+    }
+
     /** آخر تحديث للطلب أو لتذكرته (TAS-3931) */
     public function lastUpdate(?KitchenTicket $ticket = null): \Illuminate\Support\Carbon
     {

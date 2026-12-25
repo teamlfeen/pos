@@ -27,6 +27,17 @@
     </x-slot:actions>
 
     <div id="kStatus" class="mb-3 flex flex-wrap items-center gap-2 text-sm text-slate-500" aria-live="polite"></div>
+    {{-- طلبات مدفوعة من أيام سابقة لم تُحرَّك تذاكرها (TAS-3934): منفصلة عن طابور اليوم، وتُغلق «قُدّم» دفعة واحدة --}}
+    <section id="kStale" class="card mb-4 !p-4" aria-labelledby="kStaleTitle" hidden>
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="min-w-0">
+                <h2 id="kStaleTitle" class="flex items-center gap-2 text-base font-bold">{{ __('من أيام سابقة') }} <span class="badge badge-warn tabular-nums" data-count="stale">0</span></h2>
+                <p class="mt-1 text-sm text-slate-500">{{ __('طلبات مدفوعة من أيام سابقة لم تُحرَّك تذاكرها، والغالب أنها سُلّمت. أغلقها «قُدّم» إن كانت سُلّمت، ولا ترفضها إلا إن لم تُسلَّم.') }}</p>
+            </div>
+            <button type="button" class="btn btn-primary shrink-0" id="kStaleClose">{{ __('قُدّمت كلها') }}</button>
+        </div>
+        <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-col="stale"></div>
+    </section>
     <div class="grid gap-4 lg:grid-cols-3">
         @foreach (['new' => 'جديد', 'preparing' => 'قيد التحضير', 'ready' => 'جاهز للتقديم'] as $st => $label)
             <section class="min-w-0" aria-labelledby="col-{{ $st }}">
@@ -48,6 +59,7 @@
             </div>
             <div class="space-y-3 px-5 py-4">
                 <p id="kCxInfo" class="text-sm text-slate-600 dark:text-slate-300"></p>
+                <p id="kCxWarn" class="rounded-lg border-2 border-slate-900 px-3 py-2 text-sm font-semibold dark:border-white" role="alert" hidden></p>
                 <div><label class="label" for="kCxReason" id="kCxReasonLabel">{{ __('سبب الإلغاء') }}</label>
                     <select id="kCxReason" class="input w-full" required>
                         <option value="">{{ __('اختر السبب') }}</option>
@@ -78,7 +90,7 @@
     <script>window.PRINT_CFG = {{ \Illuminate\Support\Js::from($printCfg) }};</script>
     <script>
     (() => {
-        const FEED = @json(route('kitchen.feed', ['branch' => $branchId, 'station' => $station])), ALL = @json($station === ''), csrf = document.querySelector('meta[name=csrf-token]').content;
+        const FEED = @json(route('kitchen.feed', ['branch' => $branchId, 'station' => $station])), STALE_URL = @json(route('kitchen.stale.close')), ALL = @json($station === ''), csrf = document.querySelector('meta[name=csrf-token]').content;
         const LABEL = {new: __('بدء التحضير'), preparing: __('جاهز'), ready: __('تم التقديم')}, BACK = {preparing: 'new', ready: 'preparing', served: 'ready'};
         const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
         const qty = n => String(Math.round(n * 1000) / 1000);
@@ -141,8 +153,12 @@
             </article>`;
         };
         function paint() {
+            const stale = list.filter(t => t.stale);
+            $k('kStale').hidden = !stale.length;
+            document.querySelector('[data-col="stale"]').innerHTML = stale.map(card).join('');
+            document.querySelector('[data-count="stale"]').textContent = stale.length;
             for (const st of ['new', 'preparing', 'ready', 'served']) {
-                const rows = list.filter(t => t.status === st);
+                const rows = list.filter(t => t.status === st && !t.stale);
                 document.querySelector(`[data-col="${st}"]`).innerHTML = rows.length ? rows.map(card).join('') : `<p class="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500 dark:border-slate-700">${st === 'new' ? __('لا توجد طلبات جديدة.') : __('لا شيء هنا.')}</p>`;
                 document.querySelector(`[data-count="${st}"]`).textContent = rows.length;
             }
@@ -216,6 +232,9 @@
             $k('kCxInfo').textContent = (t.paid
                 ? __('الطلب رقم :n — :p مدفوع وفاتورته صادرة. تخرج تذاكره من المطبخ ويُسجَّل السبب في سجل الطلب، ثم تُفتح الفاتورة لإصدار المرتجع ورد المبلغ.')
                 : __('الطلب رقم :n — :p. تخرج تذاكره من المطبخ، ويُرد المبلغ إن كان مدفوعًا، ويُسجَّل السبب في سجل الطلب.')).replace(':n', t.number).replace(':p', t.place || '');
+            // المدفوع من يوم سابق (TAS-3934): الغالب أنه سُلّم، فرفضه يضعه بانتظار مرتجع لا داعي له
+            $k('kCxWarn').hidden = !t.stale;
+            if (t.stale) $k('kCxWarn').textContent = __('تنبيه: هذا الطلب من :d، وقد يكون سُلّم للعميل. إن كان سُلّم فاختر «تم التقديم» بدل الرفض، فالرفض ينقله إلى المرتجعة بانتظار رد المبلغ.').replace(':d', stamp(t.ordered_at));
             $k('kCxReason').value = ''; $k('kCxOther').value = ''; $k('kCxOtherWrap').hidden = true; $k('kCxDlg').showModal();
         }
         $k('kCxReason').addEventListener('change', () => { const o = $k('kCxReason').value === 'other'; $k('kCxOtherWrap').hidden = !o; $k('kCxOther').required = o; });
@@ -231,6 +250,19 @@
                 $k('kCxDlg').close(); window.toast && toast(d.message, d.return_url ? 'warning' : 'success'); load();
                 if (win) d.return_url ? (win.location = d.return_url) : win.close(); // ردّ مبلغ المدفوع بمرتجع كامل من فاتورته
             } catch (m) { win?.close(); window.toast ? toast(String(m), 'error') : alert(m); } finally { $k('kCxGo').disabled = false; }
+        });
+
+        // «قُدّمت كلها» لتذاكر الأيام السابقة (TAS-3934)
+        $k('kStaleClose').addEventListener('click', async e => {
+            const n = list.filter(t => t.stale).length;
+            if (!n || !confirm(__('إغلاق :n تذكرة من أيام سابقة «قُدّم»؟ اختر هذا إن كانت الطلبات سُلّمت.').replace(':n', n))) return;
+            e.currentTarget.disabled = true;
+            try {
+                const r = await fetch(STALE_URL, {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf}, body: JSON.stringify({branch: BRANCH, station: @json($station)})});
+                const d = await r.json().catch(() => ({}));
+                if (!r.ok) throw d.message || __('تعذّر الحفظ. أعد المحاولة.');
+                window.toast && toast(d.message, 'success'); load();
+            } catch (m) { window.toast ? toast(String(m), 'error') : alert(m); } finally { $k('kStaleClose').disabled = false; }
         });
 
         load(); setInterval(() => document.hidden || load(), 7000);

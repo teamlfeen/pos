@@ -1973,5 +1973,7 @@
     "سبب الإلغاء": "Cancellation reason",
     "الطلب رقم :n — :p مدفوع وفاتورته صادرة. تخرج تذاكره من المطبخ ويُسجَّل السبب في سجل الطلب، ثم تُفتح الفاتورة لإصدار المرتجع ورد المبلغ.": "Order #:n — :p is paid and invoiced. Its tickets leave the kitchen and the reason is logged in the order history, then the invoice opens to issue the return and refund the amount.",
     "تاريخ الطلب": "Order date",
-    "آخر تحديث": "Last updated"
+    "آخر تحديث": "Last updated",
+    "تنبيه: هذا الطلب من :d، وقد يكون سُلّم للعميل. إن كان سُلّم فاختر «تم التقديم» بدل الرفض، فالرفض ينقله إلى المرتجعة بانتظار رد المبلغ.": "Note: this order is from :d and may already have been handed to the customer. If it was, choose “Served” instead of rejecting it; rejecting moves it to Returns, awaiting a refund.",
+    "إغلاق :n تذكرة من أيام سابقة «قُدّم»؟ اختر هذا إن كانت الطلبات سُلّمت.": "Close :n ticket(s) from previous days as served? Choose this if the orders were handed over."
 }

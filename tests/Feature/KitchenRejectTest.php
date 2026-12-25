@@ -151,4 +151,67 @@ class KitchenRejectTest extends TestCase
         $this->get(route('restaurant.tickets.print', $ticket))->assertOk()->assertSee($ref)->assertSee(__('تاريخ الطلب'))
             ->assertSee($order->created_at->timezone($tz)->format('d/m/Y H:i:s'))->assertSee($order->lastUpdate($ticket)->timezone($tz)->format('d/m/Y H:i:s'));
     }
+
+    /** TAS-3934: جهة الطلب بتسميتها على التذكرة */
+    public function test_the_ticket_names_who_sent_the_order(): void
+    {
+        $order = $this->order();
+        $this->assertSame(__('الكاشير: :name', ['name' => 'سالم']), $this->feed()[0]['by']);
+
+        \App\Models\TableRequest::create(['establishment_id' => $order->establishment_id, 'branch_id' => $order->branch_id, 'dining_table_id' => $order->dining_table_id,
+            'kind' => 'order', 'service' => 'dine_in', 'status' => 'accepted', 'restaurant_order_id' => $order->id, 'items' => []]);
+        $this->assertSame(__('المنيو'), $this->feed()[0]['by']);
+
+        $order->online_order_id = 999999; // بلا حفظ: يكفي لمعرفة الجهة
+        $this->assertSame(__('المتجر الإلكتروني'), $order->sender('سالم'));
+    }
+
+    /** TAS-3934: تذاكر الطلبات المدفوعة من يوم سابق تُفصل في «من أيام سابقة» وتُغلق «قُدّم» دفعة واحدة، ورفضها ينبّه إلى أنها قد تكون سُلّمت */
+    public function test_paid_tickets_from_a_previous_day_are_set_apart_and_closed_together(): void
+    {
+        DB::table('branches')->where('establishment_id', $this->owner->establishment_id)->update(['channels' => json_encode(['menu']), 'site_type' => 'cloud',
+            'menu_ordering' => json_encode(['pickup' => ['on' => true]])]);
+        BranchChannels::forget();
+        $place = function () {
+            $this->actingAs($this->owner)->post(route('menu-orders.store'), ['branch_id' => $this->register->branch_id, 'service' => 'pickup', 'name' => 'منى', 'phone' => '0551112233',
+                'items' => [['product_id' => $this->burger->id, 'quantity' => 1]]])->assertSessionHasNoErrors();
+
+            return RestaurantOrder::latest('id')->firstOrFail();
+        };
+        $old = $place();
+        $this->post(route('menu-orders.action', [$old, 'complete']), ['method' => 'cash'])->assertSessionHasNoErrors();
+        $old->refresh();
+        $this->assertSame('paid', $old->status);
+        $this->assertFalse($this->feed()[0]['stale']); // اليوم نفسه: في طابور اليوم
+
+        $this->travel(1)->days();
+        $open = $place(); // طلب مفتوح جديد لا يُفصل
+        $feed = collect($this->feed())->keyBy(fn ($t) => $t['paid'] ? 'old' : 'open'); // الرقم اليومي يبدأ من جديد
+        $this->assertTrue($feed['old']['stale']);
+        $this->assertFalse($feed['open']['stale']);
+        $this->get(route('kitchen.index'))->assertOk()->assertSee('id="kStale"', false)->assertSee(__('من أيام سابقة'))->assertSee('id="kCxWarn"', false);
+
+        $this->postJson(route('kitchen.stale.close'), ['branch' => $this->register->branch_id])->assertOk()->assertJsonPath('closed', 1);
+        $this->assertSame('served', KitchenTicket::where('restaurant_order_id', $old->id)->value('status'));
+        $this->assertSame('new', KitchenTicket::where('restaurant_order_id', $open->id)->value('status')); // طابور اليوم كما هو
+        $this->assertTrue(OrderEvent::where(['restaurant_order_id' => $old->id, 'event' => 'kitchen_served', 'user_id' => $this->owner->id])->exists());
+        $this->assertSame('paid', $old->fresh()->status); // لا مرتجع ولا إلغاء
+        $this->postJson(route('kitchen.stale.close'), ['branch' => $this->register->branch_id])->assertOk()->assertJsonPath('closed', 0);
+
+        // موظف بلا صلاحية المطبخ لا يغلقها
+        $cashier = User::factory()->create(['establishment_id' => $this->owner->establishment_id]);
+        $this->actingAs($cashier)->postJson(route('kitchen.stale.close'), ['branch' => $this->register->branch_id])->assertForbidden();
+    }
+
+    /** TAS-3934: تلميح بأن التصنيفات الجاهزة («مفرزن»، «جاهز») تُضبط على «لا تُرسل إلى المطبخ» */
+    public function test_ready_made_categories_are_suggested_to_skip_the_kitchen(): void
+    {
+        $est = $this->owner->establishment_id;
+        $frozen = \App\Models\Category::create(['establishment_id' => $est, 'name' => 'بكجات مفرزن']);
+        \App\Models\Category::create(['establishment_id' => $est, 'name' => 'وجبات اليوم']);
+        $this->actingAs($this->owner)->get(route('restaurant.stations.index'))->assertOk()->assertSee('data-ready-hint', false)->assertSee(__('مقترح'))->assertSee('بكجات مفرزن');
+
+        $frozen->forceFill(['skip_kitchen' => true])->save();
+        $this->get(route('restaurant.stations.index'))->assertOk()->assertDontSee('data-ready-hint', false);
+    }
 }

@@ -24012,5 +24012,11 @@
     "تُضاف ضريبة القيمة المضافة (:v%) إلى رسوم الدفع": "Add VAT (:v%) to payment fees",
     "تُحسب كما في كشف البنك: الرسم أولًا، ثم ضريبته عليه، ويظهر الاثنان في محفظة التاجر. ونسبة الضريبة من «رسوم تحويل التسوية» أدناه.": "Calculated like the bank statement: the fee first, then its VAT, and the merchant wallet shows both. The VAT rate is set under “Payout transfer fee” below.",
     "نسبة مدى الفارغة تعني رسوم فيزا وماستركارد. ونسبة كل مزود تقسيط يمكن تخصيصها في «وصول المبالغ من المزودين».": "An empty mada rate means the Visa and Mastercard fee. Each BNPL provider’s rate can be customised under “Money arrival from providers”.",
-    "مثال: 100 ر.س": "Example: SAR 100"
+    "مثال: 100 ر.س": "Example: SAR 100",
+    "الكاشير: :name": "Cashier: :name",
+    "أُغلقت :n تذكرة من أيام سابقة «قُدّم».": "Closed :n ticket(s) from previous days as served.",
+    "من أيام سابقة": "From previous days",
+    "طلبات مدفوعة من أيام سابقة لم تُحرَّك تذاكرها، والغالب أنها سُلّمت. أغلقها «قُدّم» إن كانت سُلّمت، ولا ترفضها إلا إن لم تُسلَّم.": "Paid orders from previous days whose tickets were never moved; most likely they were handed over. Close them as served if they were, and reject them only if they were not.",
+    "قُدّمت كلها": "All served",
+    "تصنيفات تبدو أصنافها جاهزة (:list): اختر «لا تُرسل إلى المطبخ» لها إن كانت تُسلَّم كما هي، حتى لا تُنشئ تذكرة تحضير.": "These categories look ready-made (:list): mark them “Do not send to the kitchen” if they are handed over as they are, so they do not create a preparation ticket."
 }

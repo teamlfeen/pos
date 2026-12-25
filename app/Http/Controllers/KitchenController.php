@@ -63,16 +63,19 @@ class KitchenController extends Controller
             ->orderBy('created_at')->limit(200)->get();
 
         $canCancel = $request->user()->can('approve');
+        $today = now(config('app.display_timezone'))->startOfDay(); // يوم العمل بتوقيت المنشأة
 
         return response()->json(['now' => now()->toIso8601String(), 'sold_out' => SoldOutItem::ids($branchId), 'tickets' => $tickets->map(fn (KitchenTicket $t) => [
             'id' => $t->id, 'status' => $t->status, 'seq' => $t->seq, 'items' => $t->items, 'kitchen_station_id' => $t->kitchen_station_id, 'station' => $t->station?->name, 'queued' => (bool) $t->print_jobs_exists,
             'number' => $t->order->number, 'service' => $t->order->service, 'place' => $t->order->place(), 'guests' => $t->order->guests,
-            'notes' => $t->order->notes, 'party' => $t->order->party?->name, 'by' => $t->user?->name,
+            'notes' => $t->order->notes, 'party' => $t->order->party?->name, 'by' => $t->order->sender($t->user?->name),
             'order_status' => $t->order->status, 'void_slip' => $t->isVoidSlip(),
             // طلب تطبيق التوصيل يُلغى من التطبيق نفسه، فلا زر له هنا
             // والمدفوع (فاتورته صادرة) يُرفض أيضًا، ثم يُرد مبلغه بمرتجع من فاتورته (TAS-3929)
             'can_cancel' => $canCancel && in_array($t->order->status, ['open', 'paid'], true) && ! $t->order->delivery_order_id && ! $t->isVoidSlip() && ! in_array($t->status, ['served', KitchenTicket::CANCELLED], true),
             'paid' => $t->order->status === 'paid',
+            // طلب مدفوع من يوم سابق ولم تكتمل تذكرته (TAS-3934): يُفصل في «من أيام سابقة»، فالغالب أنه سُلّم ولم تُحرَّك تذكرته
+            'stale' => self::stale($t, $today),
             'cancel_url' => route('kitchen.tickets.cancel', $t),
             // رقم الفاتورة أو طلب القناة، وتاريخ الطلب وآخر تحديث (TAS-3931)
             'refs' => $t->order->refs(), 'ordered_at' => $t->order->created_at->toIso8601String(), 'updated_at' => $t->order->lastUpdate($t)->toIso8601String(),
@@ -147,6 +150,32 @@ class KitchenController extends Controller
                 : __($ticket->status === 'new' ? 'رُفض الطلب رقم :n.' : 'أُلغي الطلب رقم :n.', ['n' => $order->number]),
             'return_url' => $returnUrl,
         ]);
+    }
+
+    /**
+     * «قُدّمت كلها» لتذاكر الأيام السابقة (TAS-3934): تذاكر الطلبات المدفوعة التي لم تُحرَّك من يوم سابق تُغلق «قُدّم» دفعة واحدة،
+     * ويُسجَّل في سجل كل طلب من أغلقها. لا تُغلق تلقائيًا، فقد يكون الطلب لم يُسلَّم فعلًا، ويقرر ذلك من في المطبخ.
+     */
+    public function closeStale(Request $request, RestaurantOrders $service): JsonResponse
+    {
+        abort_unless($request->user()->can('kitchen'), 403);
+        $branchId = $this->branchId($request, $this->branches($request));
+        $station = $request->input('station');
+        $today = now(config('app.display_timezone'))->startOfDay(); // يوم العمل بتوقيت المنشأة
+        $tickets = KitchenTicket::with('order')->where('branch_id', $branchId)->whereIn('status', ['new', 'preparing', 'ready'])->where('created_at', '<', $today)
+            ->when($station === 'main', fn ($q) => $q->whereNull('kitchen_station_id'))
+            ->when($station && $station !== 'main', fn ($q) => $q->where('kitchen_station_id', (int) $station))
+            ->orderBy('id')->limit(500)->get()->filter(fn (KitchenTicket $t) => self::stale($t, $today));
+        foreach ($tickets as $t) {
+            $service->advance($t, 'served', $request->user());
+        }
+
+        return response()->json(['closed' => $tickets->count(), 'message' => __('أُغلقت :n تذكرة من أيام سابقة «قُدّم».', ['n' => $tickets->count()])]);
+    }
+
+    private static function stale(KitchenTicket $t, $today): bool
+    {
+        return $t->order->status === 'paid' && ! $t->isVoidSlip() && in_array($t->status, ['new', 'preparing', 'ready'], true) && $t->created_at->lt($today);
     }
 
     /** «نفد» / «متاح» من شاشة المطبخ لفرعها (حتى نهاية اليوم) */

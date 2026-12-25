@@ -1364,6 +1364,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/feed', 'feed')->name('feed');
         Route::post('/tickets/{ticket}', 'update')->name('tickets.update');
         Route::post('/tickets/{ticket}/cancel', 'cancelOrder')->name('tickets.cancel');
+        Route::post('/stale/close', 'closeStale')->name('stale.close');
         Route::post('/sold-out', 'soldOut')->name('sold-out');
     });
     Route::get('/pos/invoices', [PosController::class, 'invoices'])->name('pos.invoices');
