@@ -15,6 +15,7 @@ use App\Wallet\CardDesign;
 use App\Wallet\CustomerHub;
 use App\Wallet\OrderPass;
 use App\Wallet\Prepaid;
+use App\Wallet\StaffPass;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -71,15 +72,22 @@ class WalletPass extends Model
         return $this->belongsTo(TableRequest::class);
     }
 
+    /** صاحب بطاقة الموظف (TAS-3938) */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
     public function devices(): HasMany
     {
         return $this->hasMany(WalletDevice::class);
     }
 
     /** بطاقة المحفظة لبطاقة هدية أو عميل (تُنشأ أول مرة) */
-    public static function for(GiftCard|Party|DiscountCard|GymMembership|RestaurantOrder|TableRequest $source): self
+    public static function for(GiftCard|Party|DiscountCard|GymMembership|RestaurantOrder|TableRequest|User $source): self
     {
         [$key, $kind] = match (true) {
+            $source instanceof User => [['user_id' => $source->id], 'staff'], // بطاقة الموظف (TAS-3938)
             $source instanceof RestaurantOrder => [['restaurant_order_id' => $source->id], 'order'], // بطاقة الطلب بدل البيجر (TAS-3936)
             $source instanceof TableRequest => [['table_request_id' => $source->id], 'order'],
             $source instanceof GiftCard => [['gift_card_id' => $source->id], 'gift'],
@@ -119,6 +127,7 @@ class WalletPass extends Model
             'gift' => StoreDomain::route('gift-cards.public', $this->giftCard->public_token, true, $this->establishment),
             'discount' => $this->discountCard->publicUrl(),
             'order' => OrderPass::url($this),
+            'staff' => StaffPass::url($this->user),
             'gym' => GymMemberships::portalUrl($this->establishment) ?? StoreDomain::route('wallet.member', $this->serial, true, $this->establishment),
             default => StoreDomain::route('wallet.member', $this->serial, true, $this->establishment),
         };
@@ -172,6 +181,9 @@ class WalletPass extends Model
         $est = $this->establishment;
         if ($this->kind === 'order') {
             return OrderPass::content($this);
+        }
+        if ($this->kind === 'staff') {
+            return StaffPass::content($this);
         }
         if ($this->kind === 'gift') {
             $card = $this->giftCard;

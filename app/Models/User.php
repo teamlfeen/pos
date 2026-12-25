@@ -78,7 +78,13 @@ class User extends Authenticatable
             if ($user->wasChanged('is_active') && ! $user->is_active) {
                 \App\Services\ApiSessions::revokeAll($user, 'deactivated');
             }
+            // بطاقة الموظف في المحفظة (TAS-3938): تظهر موقوفة عند الإيقاف، وتتبع تغيّر الدور
+            if ($user->wasChanged(['is_active', 'role', 'role_id', 'establishment_id'])) {
+                \App\Wallet\StaffPass::forUser($user);
+            }
         });
+        // وعند الحذف تبقى البطاقة بلا صاحب (user_id = null) فتظهر موقوفة
+        static::deleting(fn (User $user) => \App\Wallet\StaffPass::forUser($user));
     }
 
     public function apiSessions(): \Illuminate\Database\Eloquent\Relations\HasMany

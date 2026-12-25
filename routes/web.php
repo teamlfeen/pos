@@ -1215,6 +1215,9 @@ Route::middleware('auth')->group(function () {
         Route::post('/sessions/{key}/end', 'endSession')->middleware('throttle:20,1')->name('.end-session');
         Route::post('/apps/{session}/end', 'endApp')->wherePublicId('session')->middleware('throttle:20,1')->name('.end-app');
         Route::post('/verify-email', 'sendVerification')->middleware('throttle:3,1,account-verify')->name('.verification');
+        // بطاقة الموظف في المحفظة (TAS-3938)
+        Route::get('/wallet/{platform}', 'wallet')->whereIn('platform', ['apple', 'google'])->middleware('throttle:10,1')->name('.wallet');
+        Route::post('/wallet/channels', 'walletChannels')->middleware('throttle:20,1')->name('.wallet.channels');
         Route::post('/{field}', 'request')->whereIn('field', ['email', 'phone'])->middleware('throttle:6,1,account-code')->name('.request');
         Route::post('/{field}/resend', 'resend')->whereIn('field', ['email', 'phone'])->middleware('throttle:6,1,account-code')->name('.resend');
         Route::post('/{field}/confirm', 'confirm')->whereIn('field', ['email', 'phone'])->middleware('throttle:10,1,account-confirm')->name('.confirm');

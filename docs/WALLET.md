@@ -81,6 +81,14 @@
 - الإشعار: في Apple يظهر من `changeMessage` لحقل الحالة («طلبك رقم 12: جاهز للاستلام»)، مع `relevantDate` عند الجهوزية. وفي Google رسالة `TEXT_AND_NOTIFY` عند «جاهز» فقط. وتنتهي البطاقة بعد يوم من الطلب أو عند تسليمه أو إلغائه.
 - يوقفها التاجر من صفحة الطاولات («تنبيه جاهزية الطلب في محفظة الجوال»، `establishments.settings.order_pager`، وهو مفعّل افتراضيًا). ولا يظهر شيء بلا مفاتيح محفظة.
 
+## بطاقة الموظف (TAS-3938)
+- نوع `staff` في `wallet_passes` بعمود `user_id` (فريد، ويصير null عند حذف المستخدم فتظهر موقوفة)، والمنطق في `App\Wallet\StaffPass`.
+- يضيفها الموظف من «حسابي» (`/me/account/wallet/{apple|google}` تُصدرها ثم تفتح ملفها) أو من تطبيق الموظف (`GET /api/v1/wallet-pass`). وتعرض اسمه والمنشأة وفروعه وعدد ما ينتظره وآخر طلب.
+- القنوات حسب نشاط المنشأة وصلاحياته (`StaffPass::available`): طلبات المنيو بانتظار القبول (`sell`، للمطعم)، وطلبات المتجر الجديدة (`sell`)، وتذاكر المطبخ الجديدة (`kitchen`)، في فروعه فقط. ويختار منها في `users.ui_prefs.staff_pass`.
+- الإطلاق: إنشاء `TableRequest` أو `OnlineOrder` أو `KitchenTicket` منتظر (`StaffPass::ping` بمرجع الطلب) يرسل إشعارًا «طلب جديد #12 — المنيو» (Apple: `changeMessage` لحقل «آخر طلب»، Google: `TEXT_AND_NOTIFY`، وGoogle تحدّها بثلاثة في اليوم لكل بطاقة). وتغيّر الحالة يحدّث العدد بصمت (`wallet_passes.state`) إن تغيّر.
+- الحد: تحديث واحد لكل بطاقة كل 30 ثانية (`StaffPass::THROTTLE`)، وما يصل داخل المدة تحديث مؤجل واحد يحمل آخر طلب (`StaffPass::LATEST` في `RefreshWalletPass`).
+- إيقاف المستخدم أو تغيير دوره أو حذفه يحدّث البطاقة (`User::booted`)، والموقوفة `voided` في Apple و`INACTIVE` في Google.
+
 ## الملفات
 - `app/Wallet/ApplePass.php` (pass.json، والتوقيع CMS، والإشعار)، و`GoogleWallet.php` (JWT الحفظ، والتحديث)، و`Images.php` (الأيقونة والشعار من شعار الفاتورة أو شعار المنصة).
 - `app/Models/WalletPass.php` (`for`، و`content`، و`refreshFor`) و`WalletDevice`، والجدولان `wallet_passes` و`wallet_devices`.

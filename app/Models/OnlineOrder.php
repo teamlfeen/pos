@@ -66,6 +66,13 @@ class OnlineOrder extends Model
                 $order->delivered_at = $last ?? now();
             }
         });
+        // طلب متجر جديد أو تغيّر حالته: بطاقة الموظف في المحفظة (TAS-3938)
+        static::created(fn (OnlineOrder $order) => \App\Wallet\StaffPass::fromOnline($order, true));
+        static::updated(function (OnlineOrder $order) {
+            if ($order->wasChanged('status')) {
+                \App\Wallet\StaffPass::fromOnline($order, false);
+            }
+        });
         // فاتورة الطلب المشحون بعد التسليم لا قبله (BUG-4955): عند وصول الشحنة تصدر فاتورة المدفوع آليًا،
         // والمرتجعة تعيد الطلب «جاهزًا» بلا فاتورة. بعد حفظ المعاملة، فلا يُفسد خطأُ الفاتورة تحديثَ الشحنة
         static::saved(function (OnlineOrder $order) {

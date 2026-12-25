@@ -108,6 +108,9 @@ Route::prefix('v1')->group(function () {
         // إعدادات جهاز التطبيق على حساب الموظف، تعود بعد إعادة التثبيت (BUG-4671)
         Route::get('/device-settings', [DeviceSettingsController::class, 'show']);
         Route::put('/device-settings', [DeviceSettingsController::class, 'update'])->middleware('throttle:30,1');
+        // بطاقة الموظف في المحفظة: إشعار الطلبات الجديدة (TAS-3938)
+        Route::get('/wallet-pass', [\App\Http\Controllers\Api\StaffPassController::class, 'show'])->middleware('throttle:20,1');
+        Route::put('/wallet-pass', [\App\Http\Controllers\Api\StaffPassController::class, 'update'])->middleware('throttle:20,1');
 
         Route::get('/registers', [CatalogController::class, 'registers']);
         Route::get('/categories', [CatalogController::class, 'categories']);

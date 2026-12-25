@@ -4,8 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Models\AccountChange;
 use App\Models\User;
+use App\Models\WalletPass;
 use App\Services\AccountSecurity;
 use App\Services\ApiSessions;
+use App\Wallet\ApplePass;
+use App\Wallet\GoogleWallet;
+use App\Wallet\StaffPass;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -29,7 +33,28 @@ class AccountController extends Controller
             'legacyApps' => ApiSessions::legacyCount($u),
             'passkeys' => \App\Security\Passkeys::list(\App\Security\Passkeys::USERS, ['user_id' => $u->id]), // TAS-3783
             'log' => AccountChange::query()->where('user_id', $u->id)->latest('id')->limit(15)->get(),
+            'staffPass' => \App\Wallet\OrderPass::configured() ? ['available' => StaffPass::available($u), 'chosen' => StaffPass::chosen($u), 'added' => WalletPass::where('user_id', $u->id)->exists()] : null, // TAS-3938
         ] + \App\Http\Controllers\Auth\TwoFactorSettingsController::data($u, $request));
+    }
+
+    /** «أضف بطاقتي إلى المحفظة» (TAS-3938): تُصدر بطاقة الموظف أول مرة، ثم تُفتح في Apple Wallet أو Google Wallet */
+    public function wallet(Request $request, string $platform): RedirectResponse
+    {
+        $u = $request->user();
+        abort_unless(StaffPass::available($u) && ($platform === 'apple' ? ApplePass::enabled() : GoogleWallet::enabled()), 404);
+        $pass = WalletPass::for($u);
+        $pass->forceFill(['state' => (string) array_sum(StaffPass::counts($u))])->saveQuietly();
+
+        return redirect()->to(route('wallet.'.$platform, $pass->serial));
+    }
+
+    /** أنواع الطلبات التي تُشعر الموظف في بطاقته */
+    public function walletChannels(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['channels' => ['array'], 'channels.*' => ['string', 'in:'.implode(',', array_keys(StaffPass::CHANNELS))]]);
+        StaffPass::choose($request->user(), $data['channels'] ?? []);
+
+        return back()->with('status', __('حُفظت إشعارات بطاقة المحفظة.'));
     }
 
     /** بريد أو جوال جديد: بكلمة المرور الحالية، ثم رمز يصل إليه */

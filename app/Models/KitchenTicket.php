@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
 use App\Wallet\OrderPass;
+use App\Wallet\StaffPass;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -36,10 +37,10 @@ class KitchenTicket extends Model
         static::saved(function (self $t) {
             if ($t->wasRecentlyCreated || $t->wasChanged('status')) {
                 OrderPass::sync($t->restaurant_order_id);
+                StaffPass::fromTicket($t, $t->wasRecentlyCreated); // بطاقة موظفي المطبخ (TAS-3938)
             }
         });
     }
-
 
     protected function casts(): array
     {

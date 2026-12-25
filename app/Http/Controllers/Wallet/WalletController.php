@@ -18,9 +18,12 @@ use Illuminate\View\View;
 /** صفحة بطاقة العميل العامة، وتنزيل البطاقة لـ Apple Wallet، ورابط الحفظ في Google Wallet، وشعار البطاقة */
 class WalletController extends Controller
 {
-    public function member(string $serial): View
+    public function member(string $serial): View|RedirectResponse
     {
         $pass = $this->find($serial);
+        if ($pass->kind === 'staff') { // بطاقة الموظف (TAS-3938): رابطها يفتح طلباته بعد الدخول، فلا صفحة عامة لها
+            return redirect()->to($pass->publicUrl());
+        }
         if ($pass->kind === 'order') { // بطاقة الطلب بدل البيجر (TAS-3936): رقم الطلب وحالته وأزرار المحفظة، بلغة جوال الزبون كالمنيو
             \App\Http\Controllers\TableMenuController::locale(request());
 

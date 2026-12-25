@@ -128,6 +128,9 @@ class GoogleWallet
             $body['merchantLocations'] = array_map(fn ($l) => ['latitude' => $l['latitude'], 'longitude' => $l['longitude']], $points);
         }
 
+        if ($pass->kind === 'staff') { // بطاقة الموظف (TAS-3938)
+            return $body + ['programName' => __('بطاقة الموظف'), 'accountIdLabel' => __('الموظف'), 'accountNameLabel' => __('الفرع')];
+        }
         if ($pass->kind === 'order') { // بطاقة الطلب بدل البيجر (TAS-3936)
             return $body + ['programName' => __('طلبك'), 'accountIdLabel' => __('رقم الطلب'), 'accountNameLabel' => __('نوع الطلب')];
         }
@@ -151,6 +154,15 @@ class GoogleWallet
             'state' => self::state($pass, $c),
             'linksModuleData' => ['uris' => [['uri' => $pass->publicUrl(), 'description' => __('تفاصيل البطاقة'), 'id' => 'details']]],
         ];
+        if ($pass->kind === 'staff') {
+            // بطاقة الموظف (TAS-3938): عدد ما ينتظره في مكان النقاط، وآخر طلب والقنوات، ورابط الطلبات
+            $body['linksModuleData']['uris'][0]['description'] = __('فتح الطلبات');
+
+            return $body + array_filter(['accountId' => (string) $c['holder'], 'accountName' => $c['branch'] ?: $c['role'],
+                'loyaltyPoints' => ['label' => __('طلبات بانتظارك'), 'balance' => $c['voided'] ? ['string' => $c['status']] : ['int' => $c['waiting']]],
+                'textModulesData' => [['id' => 'latest', 'header' => __('آخر طلب'), 'body' => $c['latest'] ?: '—'],
+                    ['id' => 'channels', 'header' => __('تُشعرك بـ'), 'body' => $c['channels'] ?: __('لم تختر أي نوع')]]]);
+        }
         if ($pass->kind === 'order') {
             // بطاقة الطلب (TAS-3936): الحالة في مكان النقاط، والرقم ونوع الطلب، ورابط المتابعة، وتنتهي بعد يوم من الطلب
             $body['linksModuleData']['uris'][0]['description'] = __('عرض حالة الطلب');

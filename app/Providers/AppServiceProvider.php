@@ -44,7 +44,12 @@ class AppServiceProvider extends ServiceProvider
             fn ($e) => $e->channel === 'database' || ! ($e->notifiable instanceof User && \App\Platform\Sandbox::user($e->notifiable)) ? null : false);
 
         // التسعير حسب الخدمة (TAS-3498): إضافة صندوق أو مستخدم أو فرع أو إزالته أثناء الفترة المدفوعة تُطابق بنود الفاتورة القادمة
-        $charges = fn (?int $estId) => $estId && \Illuminate\Support\Facades\DB::afterCommit(fn () => rescue(fn () => \App\Platform\ExtraCharges::sync($estId)));
+        // جسم بلا قيمة مُرجعة: المستمع الذي يُرجع false يوقف بقية مستمعي الحدث (كإخراج المستخدم الموقوف من التطبيق وبطاقة المحفظة في User::booted)
+        $charges = function (?int $estId): void {
+            if ($estId) {
+                \Illuminate\Support\Facades\DB::afterCommit(fn () => rescue(fn () => \App\Platform\ExtraCharges::sync($estId)));
+            }
+        };
         foreach (['created', 'deleted', 'restored'] as $event) {
             \App\Models\CashRegister::{$event}(fn ($r) => $charges(\App\Models\Branch::withTrashed()->whereKey($r->branch_id)->value('establishment_id')));
             \App\Models\Branch::{$event}(fn ($b) => $charges($b->establishment_id));

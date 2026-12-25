@@ -1,0 +1,216 @@
+<?php
+
+namespace App\Wallet;
+
+use App\Jobs\RefreshWalletPass;
+use App\Models\Activity;
+use App\Models\Branch;
+use App\Models\KitchenTicket;
+use App\Models\OnlineOrder;
+use App\Models\TableRequest;
+use App\Models\User;
+use App\Models\WalletPass;
+use App\Services\BranchChannels;
+use App\Support\MenuReceipt;
+use Illuminate\Support\Facades\Cache;
+
+/**
+ * بطاقة الموظف في محفظة الجوال (TAS-3938): يضيفها من «حسابي» أو من تطبيق الموظف، فتعرض اسمه والمنشأة والفرع وعدد ما ينتظره،
+ * وحين يصل طلب جديد يخصه (طلب المنيو، أو طلب المتجر الإلكتروني، أو تذكرة المطبخ في فروعه وحسب صلاحياته) يصله إشعار على شاشة القفل
+ * «طلب جديد #N — المنيو» (Apple: changeMessage لحقل آخر طلب، Google: رسالة TEXT_AND_NOTIFY).
+ * الإشعار لوصول طلب منتظر جديد فقط، وwallet_passes.state عدد ما ينتظره آخر مرة وصلت الأجهزة، فتغيّر الحالات يحدّث العدد بصمت إن تغيّر.
+ * وتحديثات البطاقة الواحدة محدودة بواحد كل THROTTLE ثانية، فالطلبات المتلاحقة تصل بإشعار واحد بآخرها.
+ */
+class StaffPass
+{
+    /** القنوات: [الاسم في الإعداد، اسمها في الإشعار] */
+    public const CHANNELS = ['menu' => 'طلبات المنيو', 'online' => 'طلبات المتجر الإلكتروني', 'kitchen' => 'تذاكر المطبخ'];
+
+    public const SOURCES = ['menu' => 'المنيو', 'online' => 'المتجر الإلكتروني', 'kitchen' => 'المطبخ'];
+
+    /** أقل مدة بين تحديثين للبطاقة نفسها (ثانية): الطلبات المتلاحقة تصل في تحديث واحد بآخرها */
+    public const THROTTLE = 30;
+
+    /** علامة لـ RefreshWalletPass: نص الإشعار من آخر طلب في البطاقة وقت التنفيذ */
+    public const LATEST = '@staff-latest';
+
+    /** القنوات المتاحة للموظف: ما تعمل به المنشأة، وما تسمح به صلاحياته (المنيو والمطبخ للمطعم، والمتجر لمن له متجر أو منيو تجزئة) */
+    public static function available(User $user): array
+    {
+        $est = $user->establishment;
+        if (! $est || ! $user->is_active) {
+            return [];
+        }
+        $restaurant = in_array('restaurant', Activity::activeModes($est), true);
+        $channels = BranchChannels::forEstablishment($est);
+        $sell = $user->hasPermission('sell');
+
+        return array_values(array_filter([
+            $restaurant && $sell ? 'menu' : null,
+            $sell && (in_array('store', $channels, true) || (! $restaurant && in_array('menu', $channels, true))) ? 'online' : null,
+            $restaurant && $user->hasPermission('kitchen') ? 'kitchen' : null,
+        ]));
+    }
+
+    /** ما اختاره الموظف من المتاح (users.ui_prefs.staff_pass، والافتراضي كل المتاح) */
+    public static function chosen(User $user): array
+    {
+        $available = self::available($user);
+        $saved = $user->ui_prefs['staff_pass'] ?? null;
+
+        return is_array($saved) ? array_values(array_intersect($available, $saved)) : $available;
+    }
+
+    public static function choose(User $user, array $channels): void
+    {
+        $prefs = $user->ui_prefs ?? [];
+        $prefs['staff_pass'] = array_values(array_intersect(array_keys(self::CHANNELS), $channels));
+        $user->forceFill(['ui_prefs' => $prefs])->save();
+        if ($pass = WalletPass::where('user_id', $user->id)->first()) {
+            self::refresh($pass, false);
+        }
+    }
+
+    /** عدد ما ينتظر الموظف في كل قناة اختارها: طلبات المنيو بانتظار القبول، وطلبات المتجر الجديدة، وتذاكر المطبخ الجديدة @return array<string,int> */
+    public static function counts(User $user): array
+    {
+        $branches = $user->branchIds();
+        $out = [];
+        foreach (self::chosen($user) as $ch) {
+            $out[$ch] = match ($ch) {
+                'menu' => TableRequest::query()->whereIn('branch_id', $branches)->where(['kind' => 'order', 'status' => 'pending'])->count(),
+                'online' => OnlineOrder::query()->where('establishment_id', $user->establishment_id)->whereIn('branch_id', $branches)->where('status', 'new')->count(),
+                'kitchen' => KitchenTicket::query()->where('establishment_id', $user->establishment_id)->whereIn('branch_id', $branches)->where('status', 'new')->count(),
+            };
+        }
+
+        return $out;
+    }
+
+    /** صفحة الطلبات المناسبة للقناة الأولى (تفتح بعد الدخول) */
+    public static function url(?User $user): string
+    {
+        $first = $user ? (self::chosen($user)[0] ?? null) : null;
+
+        return match ($first) {
+            'menu' => route('menu-orders.index', ['tab' => 'pending']),
+            'online' => route('online-orders.index', ['tab' => 'new']),
+            'kitchen' => route('kitchen.index'),
+            default => route('me.account'),
+        };
+    }
+
+    /** محتوى البطاقة (WalletPass::content) */
+    public static function content(WalletPass $pass): array
+    {
+        $user = $pass->user;
+        $est = $pass->establishment;
+        $live = $user && $user->is_active && $user->establishment_id === $pass->establishment_id;
+        $counts = $live ? self::counts($user) : [];
+        $branches = $live ? Branch::query()->whereIn('id', $user->branchIds())->where('is_active', true)->orderBy('id')->pluck('name') : collect();
+
+        return [
+            'kind' => 'staff', 'title' => __('بطاقة الموظف'), 'store' => $est->brand_name ?: $est->name,
+            'holder' => $user?->name, 'code' => (string) ($user?->public_id ?? $pass->serial), 'display_code' => (string) $user?->name,
+            'balance' => null, 'points' => null, 'points_value' => null, 'expires' => null,
+            'voided' => ! $live, 'status' => $live ? null : __('موقوفة'), 'message' => null,
+            'role' => $user ? $user->roleName() : null,
+            'branch' => $branches->count() > 2 ? $branches->first().' (+'.($branches->count() - 1).')' : $branches->implode('، '),
+            'waiting' => array_sum($counts), 'counts' => $counts,
+            'channels' => implode('، ', array_map(fn ($c) => __(self::SOURCES[$c]), array_keys($counts))),
+            'latest' => $pass->notice, 'url' => self::url($user), 'barcode' => 'none',
+        ];
+    }
+
+    /** نص الإشعار: «طلب جديد #12 — المنيو» */
+    public static function notice(string $latest): string
+    {
+        return __('طلب جديد :ref', ['ref' => $latest]);
+    }
+
+    /**
+     * وصل طلب جديد أو تغيّرت حالة طلب في الفرع: تُحدَّث بطاقات موظفي المنشأة الذين يخصهم الفرع.
+     * $ref مرجع الطلب الجديد المنتظر في قناته («#12») فيصل إشعار، وnull لتغيّر الحالة (تحديث صامت للعدد إن تغيّر).
+     */
+    public static function ping(int $establishmentId, int $branchId, string $channel, ?string $ref = null): void
+    {
+        if (! OrderPass::configured()) {
+            return;
+        }
+        $passes = WalletPass::query()->where(['establishment_id' => $establishmentId, 'kind' => 'staff'])->whereNotNull('user_id')->with('user')->get();
+        foreach ($passes as $pass) {
+            $user = $pass->user;
+            if (! $user?->is_active || ! in_array($channel, self::chosen($user), true) || ! $user->canAccessBranch($branchId)) {
+                continue;
+            }
+            $waiting = array_sum(self::counts($user));
+            $new = $ref !== null;
+            if (! $new && $pass->state === (string) $waiting) {
+                continue;
+            }
+            $pass->forceFill(['state' => (string) $waiting] + ($new ? ['notice' => $ref.' — '.__(self::SOURCES[$channel])] : []))->saveQuietly();
+            self::refresh($pass, $new);
+        }
+    }
+
+    /** طلب المنيو الجديد أو تغيّر حالته */
+    public static function fromRequest(TableRequest $r, bool $created): void
+    {
+        if ($r->kind === 'order') {
+            self::ping($r->establishment_id, $r->branch_id, 'menu', $created && ($r->status ?? 'pending') === 'pending' ? ($r->restaurantOrder?->number ? '#'.$r->restaurantOrder->number : '#'.MenuReceipt::ref($r)) : null);
+        }
+    }
+
+    public static function fromOnline(OnlineOrder $o, bool $created): void
+    {
+        self::ping($o->establishment_id, $o->branch_id, 'online', $created && ($o->status ?? 'new') === 'new' ? '#'.$o->number : null);
+    }
+
+    public static function fromTicket(KitchenTicket $t, bool $created): void
+    {
+        $new = $created && ($t->status ?? 'new') === 'new' && ! $t->isVoidSlip();
+        self::ping($t->establishment_id, $t->branch_id, 'kitchen', $new ? '#'.($t->order?->number ?? $t->seq) : null);
+    }
+
+    /** إيقاف الموظف أو حذفه أو تغيّر صلاحياته: تُحدَّث بطاقته فتظهر موقوفة */
+    public static function forUser(User $user): void
+    {
+        if (OrderPass::configured() && ($pass = WalletPass::where('user_id', $user->id)->first())) {
+            self::refresh($pass, false);
+        }
+    }
+
+    /**
+     * يرسل التحديث بعد إتمام المعاملة، بحد تحديث واحد للبطاقة كل THROTTLE ثانية: ما يصل داخل المدة يُجمع في تحديث مؤجل واحد
+     * يقرأ المحتوى وقت تنفيذه، فيصل آخر طلب وعدد الطلبات الحالي بإشعار واحد.
+     */
+    public static function refresh(WalletPass $pass, bool $notify): void
+    {
+        // يقرأ RefreshWalletPass آخر طلب وقت التنفيذ، فيحمل التحديث المؤجل آخر ما وصل لا أوله
+        $notice = $notify ? self::LATEST : null;
+        if (Cache::add('wallet-staff:'.$pass->id, 1, self::THROTTLE)) {
+            RefreshWalletPass::dispatch($pass->id, $notice)->afterCommit();
+        } elseif (Cache::add('wallet-staff-later:'.$pass->id, 1, self::THROTTLE)) {
+            RefreshWalletPass::dispatch($pass->id, $notice)->delay(now()->addSeconds(self::THROTTLE))->afterCommit();
+        }
+    }
+
+    /** وجه بطاقة Apple: عدد ما ينتظرك كبيرًا، وآخر طلب (تغيّره يُظهر الإشعار)، والاسم والفرع، وفي الخلف القنوات ورابط الطلبات */
+    public static function appleFields(array $c): array
+    {
+        return [
+            [['key' => 'brand', 'label' => '', 'value' => $c['store'], 'textAlignment' => 'PKTextAlignmentRight']],
+            [['key' => 'waiting', 'label' => __('طلبات بانتظارك'), 'value' => $c['voided'] ? $c['status'] : $c['waiting']]],
+            [['key' => 'latest', 'label' => __('آخر طلب'), 'value' => $c['latest'] ?: '—', 'changeMessage' => __('طلب جديد %@')]],
+            array_values(array_filter([
+                ['key' => 'holder', 'label' => __('الموظف'), 'value' => (string) $c['holder']],
+                $c['branch'] ? ['key' => 'branch', 'label' => __('الفرع'), 'value' => $c['branch']] : null,
+            ])),
+            [
+                ['key' => 'channels', 'label' => __('تُشعرك بـ'), 'value' => $c['channels'] ?: __('لم تختر أي نوع')],
+                ['key' => 'how', 'label' => __('طريقة الاستخدام'), 'value' => __('أبقِ البطاقة في محفظتك، وسيصلك إشعار على شاشة القفل حين يصل طلب جديد. تختار أنواع الطلبات من «حسابي».')],
+                ['key' => 'link', 'label' => __('الطلبات'), 'value' => $c['url'], 'attributedValue' => '<a href="'.e($c['url']).'">'.e(__('فتح الطلبات')).'</a>'],
+            ],
+        ];
+    }
+}

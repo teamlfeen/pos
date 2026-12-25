@@ -37,6 +37,8 @@
 
 `GET /device-settings?model=` ← `{data: {model, printer?, printer_on?, auto_print?, sell_mode?, tables?}|null}` و`PUT /device-settings` — `{model, printer?: {kind: device|os|network|bluetooth, id?, name?, host?, port?, paper?, address?, mode?}, printer_on?, auto_print?, sell_mode?, tables?}`: إعدادات جهاز التطبيق على حساب المستخدم بطراز الجهاز (الشركة والطراز، بلا فرق في الحروف والمسافات)، لآخر عشرة أجهزة (BUG-4671). يحفظها التطبيق كلما تغيّرت، ويسترجعها بعد الدخول إن لم يكن في الجهاز إعداد (حذف التطبيق وتثبيته يمسحه ويغيّر `device_id`).
 
+`GET /wallet-pass` ← `{data: {available: [{key, name}], channels: [menu|online|kitchen], waiting, apple_url, google_url}}` و`PUT /wallet-pass` — `{channels: [...]}`: بطاقة الموظف في المحفظة (TAS-3938). الرابط لمحفظة الجهاز وحدها (Apple على iPhone، وGoogle على أندرويد)، يفتحه التطبيق في المتصفح، فتصل إلى الموظف إشعارات الطلبات الجديدة على شاشة القفل. `available` فارغ إن لم تُضبط مفاتيح المحفظة أو لا قناة له.
+
 الصلاحيات المهمة للتطبيق: `request-invoice` (إرسال طلب فاتورة)، `discount` (بدونها أي خصم يتصفّر).
 
 ## بيانات البيع

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
 use App\Wallet\OrderPass;
+use App\Wallet\StaffPass;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -22,10 +23,12 @@ class TableRequest extends Model
         static::updated(function (self $r) {
             if ($r->kind === 'order' && $r->wasChanged(['status', 'restaurant_order_id'])) {
                 OrderPass::sync(null, $r->id);
+                StaffPass::fromRequest($r, false);
             }
         });
+        // طلب منيو جديد: إشعار في بطاقة الموظف (TAS-3938)
+        static::created(fn (self $r) => StaffPass::fromRequest($r, true));
     }
-
 
     protected function casts(): array
     {

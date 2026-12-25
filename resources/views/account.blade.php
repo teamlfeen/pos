@@ -189,6 +189,32 @@
             </div>
         </section>
 
+        {{-- بطاقة الموظف في المحفظة (TAS-3938): إشعار على شاشة القفل حين يصل طلب جديد --}}
+        @if ($staffPass && $staffPass['available'])
+            <section data-account-wallet>
+                <h2 class="mb-2 px-1 text-sm font-semibold text-slate-500">{{ __('بطاقة المحفظة') }}</h2>
+                <div class="card divide-y divide-slate-100 p-0 dark:divide-slate-800">
+                    <x-setting-row icon="M3 7a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2zM3 10h18M16 14h2" :title="__('أضف بطاقتي إلى المحفظة')" :desc="__('بطاقة في محفظة جوالك تعرض عدد الطلبات التي تنتظرك، ويصلك منها إشعار على شاشة القفل حين يصل طلب جديد.')">
+                        @if ($staffPass['added'])<span class="badge">{{ __('أُضيفت') }}</span>@endif
+                    </x-setting-row>
+                    <div class="grid gap-4 px-5 py-4 sm:grid-cols-2">
+                        <form method="POST" action="{{ route('me.account.wallet.channels') }}" class="space-y-2" data-wallet-channels>
+                            @csrf
+                            <div class="text-sm font-semibold">{{ __('تُشعرني بـ') }}</div>
+                            @foreach ($staffPass['available'] as $ch)
+                                <label class="flex cursor-pointer items-center gap-2 text-sm"><input type="checkbox" name="channels[]" value="{{ $ch }}" class="rounded" @checked(in_array($ch, $staffPass['chosen'], true))>{{ __(\App\Wallet\StaffPass::CHANNELS[$ch]) }}</label>
+                            @endforeach
+                            <button class="btn btn-ghost border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700">{{ __('حفظ') }}</button>
+                        </form>
+                        <div class="space-y-2">
+                            @include('wallet.buttons', ['pass' => null, 'appleUrl' => route('me.account.wallet', 'apple'), 'googleUrl' => route('me.account.wallet', 'google')])
+                            <p class="text-xs text-slate-500">{{ __('إشعار واحد عند كل طلب جديد، والطلبات المتلاحقة تصل في إشعار واحد. وتتوقف البطاقة إن أُوقف حسابك.') }}</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        @endif
+
         {{-- التفضيلات --}}
         <section data-account-prefs>
             <h2 class="mb-2 px-1 text-sm font-semibold text-slate-500">{{ __('التفضيلات') }}</h2>

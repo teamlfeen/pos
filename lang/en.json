@@ -24061,5 +24061,21 @@
     "رمز التنبيه": "Ready alert code",
     "قسيمة برقم الطلب ورمز يضيفه الزبون إلى محفظة جواله، فيصله تنبيه حين يجهز (بدل جهاز النداء)": "A slip with the order number and a code the customer adds to their phone wallet to get an alert when it is ready (instead of a pager)",
     "الطلب المحلي يستلمه الزبون بنفسه حين يجهز.": "Customers now collect dine-in orders themselves when ready.",
-    "الطلب المحلي يُقدَّم إلى الطاولة.": "Dine-in orders are now served at the table."
+    "الطلب المحلي يُقدَّم إلى الطاولة.": "Dine-in orders are now served at the table.",
+    "أبقِ البطاقة في محفظتك، وسيصلك إشعار على شاشة القفل حين يصل طلب جديد. تختار أنواع الطلبات من «حسابي».": "Keep the card in your wallet and you will get a lock-screen notification when a new order arrives. Choose the order types from «My account».",
+    "أضف بطاقتي إلى المحفظة": "Add my card to the wallet",
+    "أُضيفت": "Added",
+    "إشعار واحد عند كل طلب جديد، والطلبات المتلاحقة تصل في إشعار واحد. وتتوقف البطاقة إن أُوقف حسابك.": "One notification per new order, and orders arriving together come in a single notification. The card stops if your account is deactivated.",
+    "بطاقة المحفظة": "Wallet card",
+    "بطاقة الموظف": "Staff card",
+    "بطاقة الموظف لدى :store": "Staff card at :store",
+    "بطاقة في محفظة جوالك تعرض عدد الطلبات التي تنتظرك، ويصلك منها إشعار على شاشة القفل حين يصل طلب جديد.": "A card in your phone wallet that shows how many orders are waiting for you and notifies you on the lock screen when a new order arrives.",
+    "تُشعرك بـ": "Notifies you of",
+    "تُشعرني بـ": "Notify me of",
+    "حُفظت إشعارات بطاقة المحفظة.": "Wallet card notifications saved.",
+    "طلب جديد %@": "New order %@",
+    "طلب جديد :ref": "New order :ref",
+    "طلبات بانتظارك": "Orders waiting",
+    "فتح الطلبات": "Open orders",
+    "لم تختر أي نوع": "No type selected"
 }

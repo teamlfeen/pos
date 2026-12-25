@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Models\WalletPass;
 use App\Wallet\ApplePass;
 use App\Wallet\GoogleWallet;
+use App\Wallet\StaffPass;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
@@ -27,6 +28,8 @@ class RefreshWalletPass implements ShouldQueue
         }
         $pass->touch();
         ApplePass::push($pass);
-        GoogleWallet::update($pass, $this->notice);
+        // بطاقة الموظف (TAS-3938): الإشعار بآخر طلب وصل حتى وقت التنفيذ
+        $notice = $this->notice === StaffPass::LATEST ? ($pass->notice ? StaffPass::notice($pass->notice) : null) : $this->notice;
+        GoogleWallet::update($pass, $notice);
     }
 }
