@@ -23992,6 +23992,6 @@
     "مدى :mada، وفيزا وماستركارد :card، والتقسيط :b%": "mada :mada, Visa and Mastercard :card, instalments :b%",
     "الرسوم: :fees": "Fees: :fees",
     "مدى (%)": "mada (%)",
-    "لبطاقات مدى ولو دُفعت بـ Apple Pay. الفارغ = نسبة البطاقات.": "For mada cards, including those paid with Apple Pay. Empty = the card rate.",
-    "+ لكل عملية مدى (ر.س)": "+ per mada transaction (SAR)"
+    "+ لكل عملية مدى (ر.س)": "+ per mada transaction (SAR)",
+    "رسوم مدى لبطاقات مدى ولو دُفعت بـ Apple Pay، والحقل الفارغ يعني رسوم البطاقات.": "The mada fee applies to mada cards, including those paid with Apple Pay; leave it empty to use the card fee."
 }
