@@ -46,6 +46,56 @@ class Strip
         return $out;
     }
 
+    /**
+     * شريط بطاقة الموظف (طلب حسن BUG-5124، كالشكل الأول IMG_6722): شعار المتجر كبيرًا في الوسط على لون البطاقة نفسه بلا تدرج ولا نقش.
+     * الشعار الفاتح أو الأحادي بلا لوحة، والملوّن الداكن على بطاقة داكنة فوق لوحة بيضاء مستديرة مصمتة وإلا لا يُقرأ.
+     *
+     * @return array<string, string> strip.png و@2x و@3x، ولا شيء بلا شعار مرفوع
+     */
+    public static function staff(\App\Models\Establishment $est, ?string $logo, array $colors): array
+    {
+        if (! ($mark = Images::onDark($est, $logo))) {
+            return [];
+        }
+        [$src, $light] = $mark;
+        $rgb = fn (string $hex) => array_map(fn ($i) => hexdec(substr($hex, $i, 2)), [1, 3, 5]);
+        [$r, $g, $b] = $rgb($colors['bg']);
+        $plate = ! $light && (0.299 * $r + 0.587 * $g + 0.114 * $b) < 140;
+        [$w, $h] = [self::W * self::SS, self::H * self::SS];
+        $img = imagecreatetruecolor($w, $h);
+        imagefill($img, 0, 0, imagecolorallocate($img, $r, $g, $b));
+        imagealphablending($img, true);
+        [$sw, $sh] = [imagesx($src), imagesy($src)];
+        // ارتفاع الشعار ثلاثة أرباع الشريط، وعرضه حتى ثلثي البطاقة
+        $boxH = (int) round($h * 0.76);
+        $pad = $plate ? (int) round($boxH * 0.12) : 0;
+        $k = min(($w * 0.66 - 2 * $pad) / $sw, ($boxH - 2 * $pad) / $sh);
+        [$dw, $dh] = [max(1, (int) round($sw * $k)), max(1, (int) round($sh * $k))];
+        [$cx, $cy] = [intdiv($w, 2), intdiv($h, 2)];
+        if ($plate) {
+            $pw = max($dw + 2 * $pad, $boxH);
+            [$x0, $y0, $x1, $y1] = [$cx - intdiv($pw, 2), $cy - intdiv($boxH, 2), $cx + intdiv($pw, 2), $cy + intdiv($boxH, 2)];
+            $white = imagecolorallocate($img, 255, 255, 255);
+            $rr = (int) round($boxH * 0.22);
+            imagefilledrectangle($img, $x0 + $rr, $y0, $x1 - $rr, $y1, $white);
+            imagefilledrectangle($img, $x0, $y0 + $rr, $x1, $y1 - $rr, $white);
+            foreach ([[$x0 + $rr, $y0 + $rr], [$x1 - $rr, $y0 + $rr], [$x0 + $rr, $y1 - $rr], [$x1 - $rr, $y1 - $rr]] as [$ex, $ey]) {
+                imagefilledellipse($img, $ex, $ey, 2 * $rr, 2 * $rr, $white);
+            }
+        }
+        imagecopyresampled($img, $src, $cx - intdiv($dw, 2), $cy - intdiv($dh, 2), 0, 0, $dw, $dh, $sw, $sh);
+        $out = [];
+        foreach (['strip.png' => 1, 'strip@2x.png' => 2, 'strip@3x.png' => 3] as $name => $scale) {
+            $small = imagecreatetruecolor(self::W * $scale, self::H * $scale);
+            imagecopyresampled($small, $img, 0, 0, 0, 0, self::W * $scale, self::H * $scale, $w, $h);
+            ob_start();
+            imagepng($small, null, 9);
+            $out[$name] = (string) ob_get_clean();
+        }
+
+        return $out;
+    }
+
     /** الشريط بأكبر مقاس (@3x) لصورة Google Wallet العريضة وصفحة البطاقة، أو null بلا شريط */
     public static function png(array $c, ?array $design = null, ?array $colors = null, ?\GdImage $stampLogo = null): ?string
     {
@@ -80,7 +130,11 @@ class Strip
         // خلفية البطاقة المتدرجة (TAS-2966): المحفظة تقبل لونًا واحدًا، فيظهر التدرج في الشريط
         if ($colors && ($design['bg_style'] ?? null) === 'gradient') {
             [$from, $to] = [$rgb($colors['bg']), $rgb(CardDesign::gradientEnd($design, $colors))];
+        } elseif ($colors && ! empty($c['stamps'])) {
+            // بطاقة الأختام: الأختام على لون البطاقة نفسه بلا نقش ولا علامة مائية، فتبدو منظمة واضحة (طلب حسن BUG-5124)
+            [$from, $to] = [$rgb($colors['bg']), $rgb($colors['bg'])];
         }
+        $plain = $colors && ! empty($c['stamps']);
         for ($y = 0; $y < $h; $y++) {
             $t = $y / $h;
             imageline($img, 0, $y, $w, $y, imagecolorallocate($img, ...array_map(fn ($a, $b) => (int) round($a + ($b - $a) * $t), $from, $to)));
@@ -91,7 +145,7 @@ class Strip
             // تصميم بطاقة الهدية حسب النشاط (TAS-3283): نقش ورسم أبيض شفاف في اليسار، والرصيد يبقى في اليمين
             imagealphablending($img, true);
             imagecopyresampled($img, $png, 0, 0, 0, 0, $w, $h, imagesx($png), imagesy($png));
-        } else {
+        } elseif (! $plain) {
             $line = imagecolorallocatealpha($img, $fr, $fgc, $fb, 122);
             imagesetthickness($img, 2 * self::SS);
             for ($x = -$h; $x < $w; $x += 26 * self::SS) {

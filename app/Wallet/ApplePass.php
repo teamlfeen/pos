@@ -160,7 +160,7 @@ class ApplePass
         ] + self::smart($pass, $c, [$header, $primary, $secondary, $auxiliary, $back]), fn ($v) => $v !== null);
     }
 
-    /** بطاقة الموظف (TAS-3938): storeCard بلا رمز ولا شريط ولا انتهاء، وتغيّر «آخر طلب» يُظهر الإشعار على شاشة القفل */
+    /** بطاقة الموظف (TAS-3938): storeCard بلا رمز ولا انتهاء، وشريطها الشعار كبيرًا في الوسط (BUG-5124)، وتغيّر «آخر طلب» يُظهر الإشعار على شاشة القفل */
     private static function staffJson(WalletPass $pass, array $c, array $colors): array
     {
         [$header, $primary, $secondary, $auxiliary, $back] = StaffPass::appleFields($c);
@@ -314,6 +314,9 @@ class ApplePass
             $visits = array_map(fn ($f) => ['label' => __('الأختام'), 'value' => min($c['stamps']['have'], $c['stamps']['of']).'/'.$c['stamps']['of'], 'textAlignment' => 'PKTextAlignmentRight'] + $f,
                 array_values(array_filter($rest, fn ($f) => $f['key'] === 'visits')));
             [$header, $rest] = [[...$visits, ...$header], array_values(array_filter($rest, fn ($f) => $f['key'] !== 'visits'))];
+            // القسائم المجانية المكتسبة أول الحقول بدل خانة الهدية في الرسم (مرجع حسن IMG_6727)
+            array_unshift($rest, ['key' => 'free', 'label' => __('قسائم مجانية'), 'value' => (int) ($c['stamps']['free'] ?? 0)]
+                + (($c['notify'] ?? true) ? ['changeMessage' => __('قسائمك المجانية الآن %@')] : []));
         }
         $rest = array_slice($rest, 0, 4);
         // بيانات العميل (الاسم والرقم) في الصف الأخير قبل الرمز، والقيم فوقها (بلاغ حسن IMG_6723)
@@ -430,6 +433,8 @@ class ApplePass
         // بطاقة الطلب (TAS-3936) وبطاقة الموظف (TAS-3938): الشعار والأيقونة بلا شريط، وصور Poster (TAS-3940)
         $smart = in_array($c['kind'], ['order', 'staff'], true);
         $files += Images::apple($pass->establishment, $logo, self::brandName($c), $colors['fg'])
+            // بطاقة الموظف: شعار المتجر كبيرًا في الوسط (BUG-5124)
+            + ($c['kind'] === 'staff' ? Strip::staff($pass->establishment, $logo, $colors) : [])
             + ($smart ? [] : Strip::apple($c, $design, $colors, Stamps::usesLogo(Stamps::shapeOf($design)) ? Images::onDark($pass->establishment, $logo)[0] ?? null : null))
             // نمط Poster في iOS 27 إن فُعّل (TAS-3805): الشعار في primaryLogo ووجه البطاقة في artwork، ولا يرسم فيه logo ولا strip
             + (self::posterOn() ? Images::primaryLogo($pass->establishment, $logo) + Poster::apple($pass->establishment, $c, $smart ? null : $design, $colors, $logo) : []);

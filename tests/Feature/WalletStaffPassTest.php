@@ -158,6 +158,8 @@ class WalletStaffPassTest extends TestCase
         $files = new \ZipArchive;
         $files->open($zip);
         $this->assertNotFalse($files->locateName('artwork@2x.png'));
+        // بلا شعار مرفوع: لا شريط (BUG-5124)
+        $this->assertFalse($files->locateName('strip@3x.png'));
         $this->assertNotFalse($files->locateName('icon.png'));
         $files->close();
         unlink($zip);
@@ -298,5 +300,41 @@ class WalletStaffPassTest extends TestCase
         $this->assertNull($res->json('data.apple_url'));
         $this->putJson('/api/v1/wallet-pass', ['channels' => ['menu']], $android)->assertOk()->assertJsonPath('data.channels', ['menu']);
         $this->putJson('/api/v1/wallet-pass', ['channels' => ['bad']], $android)->assertUnprocessable();
+    }
+
+    public function test_the_staff_pass_shows_the_store_logo_large_in_the_middle_of_the_strip(): void
+    {
+        // طلب حسن (BUG-5124، IMG_6722): الشعار كبير في الوسط على لون البطاقة بلا تدرج ولا نقش
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $logo = imagecreatetruecolor(300, 300);
+        imagesavealpha($logo, true);
+        imagealphablending($logo, false);
+        imagefill($logo, 0, 0, imagecolorallocatealpha($logo, 0, 0, 0, 127));
+        imagefilledellipse($logo, 150, 150, 260, 260, imagecolorallocate($logo, 220, 30, 40));
+        ob_start();
+        imagepng($logo);
+        \Illuminate\Support\Facades\Storage::disk('local')->put('logos/b5124.png', (string) ob_get_clean());
+        $est = $this->owner->establishment;
+        $settings = $est->settings ?? [];
+        $settings['invoice']['logo'] = 'logos/b5124.png';
+        $est->forceFill(['settings' => $settings])->save();
+        $this->actingAs($this->owner)->get(route('me.account.wallet', 'apple'));
+        $pass = WalletPass::where('user_id', $this->owner->id)->sole();
+        $zip = tempnam(sys_get_temp_dir(), 'pk');
+        file_put_contents($zip, ApplePass::build($pass->fresh()));
+        $files = new \ZipArchive;
+        $files->open($zip);
+        $strip = imagecreatefromstring((string) $files->getFromName('strip@3x.png'));
+        $files->close();
+        unlink($zip);
+        $this->assertSame([1125, 432], [imagesx($strip), imagesy($strip)]);
+        $rgb = fn (int $x, int $y) => array_values(array_slice(imagecolorsforindex($strip, imagecolorat($strip, $x, $y)), 0, 3));
+        // الشعار الملوّن في الوسط على لوحة بيضاء (البطاقة داكنة)، والأطراف لون البطاقة نفسه في الأعلى والأسفل (بلا تدرج)
+        [$r, $g] = $rgb(562, 216);
+        $this->assertTrue($r > 200 && $g < 80);
+        $this->assertSame([255, 255, 255], $rgb(562, 70));
+        $bg = array_map(fn ($i) => hexdec(substr($pass->colors()['bg'], $i, 2)), [1, 3, 5]);
+        $this->assertSame($bg, $rgb(20, 10));
+        $this->assertSame($bg, $rgb(20, 420));
     }
 }

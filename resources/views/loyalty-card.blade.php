@@ -15,7 +15,7 @@
     $val = fn (string $k) => old($k, $design[$k]);
     $money = fn ($v) => number_format((float) $v, 2);
     $locale = app()->getLocale();
-    $jsText = ['title' => __('بطاقة العميل'), 'back' => __('خلف البطاقة'), 'show' => __('اعرض الرمز عند الدفع لتُحتسب لك النقاط أو تستبدلها.'), 'poster' => __('شكل البطاقة في آيفون بنظام iOS 27 وما بعده.')];
+    $jsText = ['title' => __('بطاقة العميل'), 'back' => __('خلف البطاقة'), 'show' => __('اعرض الرمز عند الدفع لتُحتسب لك النقاط أو تستبدلها.'), 'poster' => __('شكل البطاقة في آيفون بنظام iOS 27 وما بعده.'), 'free' => __('قسائم مجانية')];
     $radio = fn (string $name, string $value, string $text, $current, bool $required = false) => '<label class="chip cursor-pointer"><input type="radio" name="'.$name.'" value="'.e($value).'" class="sr-only"'.($current === $value ? ' checked' : '').($required ? ' required' : '').'>'.e($text).'</label>';
 @endphp
 <x-layouts.app :title="__('تصميم بطاقة العميل')">
@@ -354,11 +354,12 @@
 
                 // الشريط: نقش من لون البطاقة (أو بتدرج الخلفية)، أو صورة التاجر، أو لا شيء
                 const stripBg = strip === 'image' && stripImage ? `center/cover no-repeat url("${stripImage}")`
+                    : sample.stamps && bgStyle !== 'gradient' ? c.bg
                     : `repeating-linear-gradient(135deg, transparent 0 24px, ${rgba(c.fg, .05)} 24px 26px), linear-gradient(180deg, ${bgStyle === 'gradient' ? c.bg : mix(c.bg, c.fg, .12)}, ${bgStyle === 'gradient' ? bg2 : mix(c.bg, '#000000', .18)})`;
                 const lbl = s => `<div class="text-[10px] font-semibold" style="color:${c.label}">${esc(s)}</div>`;
                 const logoImg = cls => logo ? `<img src="${logo}" alt="" class="${cls} object-contain">` : '';
                 const primary = e.primary[0];
-                // الأختام بالقاعدة نفسها في الخادم (Stamps::draw): من اليمين، والممتلئ بلون النص، وخانة الهدية أخيرًا
+                // الأختام بالقاعدة نفسها في الخادم (Stamps::draw): من اليمين، والممتلئ بلون النص، بلا خانة هدية
                 const st = sample.stamps, shape = val('stamp') || 'auto';
                 // أشكال الختم بالمسارات نفسها تقريبًا (مركزها 50،50 في مربع 100)
                 const svg = {
@@ -366,27 +367,27 @@
                     star: '<path d="M50 18 59 40 83 41 64 56 71 79 50 66 29 79 36 56 17 41 41 40Z" fill="currentColor"/>',
                     heart: '<path d="M50 80 21 51A16 16 0 0 1 50 30 16 16 0 0 1 79 51Z" fill="currentColor"/>',
                     cup: '<path d="M26 40h42l-4 32H30Z" fill="currentColor"/><path d="M68 46a10 10 0 0 1 0 20M20 79h54M38 22c-4 4 4 8 0 12M52 22c-4 4 4 8 0 12" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>',
-                    gift: '<path d="M28 46h44v28H28ZM24 36h52v10H24ZM50 36v38M50 36c-6-12-20-10-16-2 3 4 16 2 16 2Zm0 0c6-12 20-10 16-2-3 4-16 2-16 2Z" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round"/>',
                 };
-                // الأختام بالقاعدة نفسها في الخادم (Stamps::draw): من اليمين، والممتلئ بلون النص، وعدد الصفوف الذي يعطي أكبر ختم، وخانة الهدية أخيرًا
+                // الأختام بالقاعدة نفسها في الخادم (Stamps::draw): من اليمين، والممتلئ بلون النص، وعدد الصفوف الذي يعطي أكبر ختم
                 const stamps = (w, h) => {
                     if (!st) return '';
-                    const slots = st.of + 1;
+                    const slots = st.of;
                     let rows = 1, per = slots, cellPx = 0;
                     for (let r = 1; r <= Math.min(4, slots); r++) { const p = Math.ceil(slots / r), size = Math.min(w / p, h / r); if (size > cellPx) [rows, per, cellPx] = [r, p, size]; }
                     const d = Math.floor(cellPx * .8);
                     const cell = (i) => {
-                        const gift = i === st.of, on = gift ? st.have >= st.of : i < st.have;
-                        // رسم النشاط (TAS-3944): المكتسب أبيض بإطار وعليه الشعار بلون الخلفية، وغير المكتسب باهت بلا شعار
-                        if (!gift && shape === 'auto') {
-                            const b = stampArt.box, mark = on && logo && b ? `<span style="position:absolute;left:${b[0]}%;top:${b[1]}%;width:${b[2]}%;height:${b[3]}%;background:${c.bg};-webkit-mask:url('${logo}') center/contain no-repeat;mask:url('${logo}') center/contain no-repeat"></span>` : '';
-                            return `<span class="flex items-center justify-center rounded-full" style="width:${d}px;height:${d}px;border:1px solid ${on ? c.fg : rgba(c.fg, .35)}"><span style="position:relative;width:70%;height:70%;color:${on ? c.fg : rgba(c.fg, .35)}"><svg viewBox="0 0 100 100" class="h-full w-full">${stampArt.svg}</svg>${mark}</span></span>`;
+                        const on = i < st.have;
+                        // رسم النشاط (TAS-3944، BUG-5124): كبير بلا دائرة وعليه الشعار، والمكتسب بلون النص كاملًا وغير المكتسب باهت
+                        if (shape === 'auto') {
+                            const b = stampArt.box, mark = logo && b ? `<span style="position:absolute;left:${b[0]}%;top:${b[1]}%;width:${b[2]}%;height:${b[3]}%;background:${on ? c.bg : mix(c.bg, c.fg, .18)};-webkit-mask:url('${logo}') center/contain no-repeat;mask:url('${logo}') center/contain no-repeat"></span>` : '';
+                            const s = Math.floor(cellPx * .94);
+                            return `<span style="position:relative;display:block;width:${s}px;height:${s}px;color:${on ? c.fg : rgba(c.fg, .35)}"><svg viewBox="0 0 100 100" class="h-full w-full">${stampArt.svg}</svg>${mark}</span>`;
                         }
-                        const tone = on ? c.bg : (gift ? c.fg : rgba(c.fg, .4));
-                        const inner = !gift && shape === 'logo' && logo
+                        const tone = on ? c.bg : rgba(c.fg, .4);
+                        const inner = shape === 'logo' && logo
                             ? `<span class="h-3/5 w-3/5" style="background:${tone};-webkit-mask:url('${logo}') center/contain no-repeat;mask:url('${logo}') center/contain no-repeat"></span>`
-                            : `<svg viewBox="0 0 100 100" class="h-full w-full" style="color:${tone}">${svg[gift ? 'gift' : (svg[shape] ? shape : 'check')]}</svg>`;
-                        return `<span class="flex items-center justify-center rounded-full" style="width:${d}px;height:${d}px;${on ? `background:${c.fg}` : `border:2px solid ${gift ? c.fg : rgba(c.fg, .35)}`}">${inner}</span>`;
+                            : `<svg viewBox="0 0 100 100" class="h-full w-full" style="color:${tone}">${svg[svg[shape] ? shape : 'check']}</svg>`;
+                        return `<span class="flex items-center justify-center rounded-full" style="width:${d}px;height:${d}px;${on ? `background:${c.fg}` : `border:2px solid ${rgba(c.fg, .35)}`}">${inner}</span>`;
                     };
                     const cells = Array.from({length: slots}, (_, i) => cell(i));
                     const lines = Array.from({length: rows}, (_, r) => `<div class="flex justify-center" style="gap:${Math.floor(cellPx * .2)}px">${cells.slice(r * per, (r + 1) * per).join('')}</div>`);
@@ -396,7 +397,7 @@
                 // Apple Wallet: الشعار يسار الرأس، والعنوان والعلامة وحقول الرأس يمينه، ثم الشريط وعليه الرئيسي، ثم الحقول، ثم الرمز
                 const head = [`<span class="min-w-0 text-right" dir="auto">${lbl(brand ? title : '')}<span class="block truncate text-sm">${esc(brand || title)}</span></span>`,
                     ...e.header.map(x => `<span class="min-w-0 text-right">${lbl(x.label)}<span class="block truncate text-sm"><bdi>${esc(shown(x))}</bdi></span></span>`)].join('');
-                const rest = (st ? [...e.primary, ...e.secondary] : e.secondary).slice(0, 4);
+                const rest = (st ? [{label: T.free, value: st.free ?? 0, type: 'int'}, ...e.primary, ...e.secondary] : e.secondary).slice(0, 4);
                 pv.querySelector('[data-pv="apple"]').innerHTML = `
                     <div class="mx-auto w-full max-w-[340px] overflow-hidden rounded-2xl shadow-xl ring-1 ring-black/10" style="background:${c.bg};color:${c.fg}" dir="ltr">
                         <div class="flex items-center justify-between gap-3 px-3 py-2.5"><span class="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden">${logoImg('max-h-8 max-w-8')}</span><span class="flex min-w-0 gap-3">${head}</span></div>

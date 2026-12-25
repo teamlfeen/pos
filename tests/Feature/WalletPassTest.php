@@ -462,6 +462,15 @@ class WalletPassTest extends TestCase
         $this->assertSame('visits', $json['posterGeneric']['primaryFields'][0]['key']);
         $this->assertSame(['الأختام', '0/6'], [$json['storeCard']['headerFields'][0]['label'], $json['posterGeneric']['primaryFields'][0]['value']]);
         $this->assertSame(['have' => 0, 'of' => 6], array_intersect_key($pass->fresh()->content()['stamps'], ['have' => 1, 'of' => 1]));
+        // القسائم المجانية أول الحقول بدل خانة الهدية (طلب حسن BUG-5124): قسائم «صنف مجاني» المعلّقة فقط
+        $this->assertSame(['free', 'قسائم مجانية', 0], [$json['storeCard']['secondaryFields'][0]['key'], $json['storeCard']['secondaryFields'][0]['label'], $json['storeCard']['secondaryFields'][0]['value']]);
+        $reward = fn (int $cycle, array $extra = []) => \App\Models\CustomerGoalReward::create(['establishment_id' => $est->id, 'party_id' => $this->customer->id, 'period_key' => 'life', 'cycle' => $cycle,
+            'goal_amount' => 6, 'reward_type' => 'item', 'product_id' => \App\Models\Product::where('establishment_id', $est->id)->value('id'), 'quantity' => 1] + $extra);
+        $reward(1);
+        $reward(2);
+        $reward(3, ['cancelled_at' => now()]);
+        $this->assertSame(2, ApplePass::json($pass->fresh())['storeCard']['secondaryFields'][0]['value']);
+        $this->assertSame(['free', '2'], [GoogleWallet::objectBody($pass->fresh())['textModulesData'][0]['id'], GoogleWallet::objectBody($pass->fresh())['textModulesData'][0]['body']]);
 
         // بلا بطاقة أختام: الشعار كبيرًا بدل الأختام، فيختلف الرسم
         $settings['loyalty']['goals'] = [];
@@ -500,30 +509,33 @@ class WalletPassTest extends TestCase
             $this->assertInstanceOf(\GdImage::class, StampArt::png($k), $k);
         }
 
-        // الرسم: ختم مكتسب أبيض عليه الشعار بلون الخلفية، وغير مكتسب باهت بلا شعار
+        // الرسم: ختم مكتسب أبيض عليه الشعار بلون الخلفية، وغير مكتسب باهت، بلا دائرة ولا خانة هدية (BUG-5124)
         $logo = imagecreatetruecolor(100, 100);
         imagefill($logo, 0, 0, imagecolorallocate($logo, 200, 30, 30));
         $img = imagecreatetruecolor(600, 200);
         imagefill($img, 0, 0, imagecolorallocate($img, 0, 0, 0));
         Stamps::draw($img, 0, 0, 600, 200, ['have' => 1, 'of' => 2], '#ffffff', '#000000', 'art:cup', $logo);
-        // ثلاث خانات من اليمين: المكتسب، ثم غير المكتسب، ثم الهدية
+        // خانتان من اليمين: المكتسب، ثم غير المكتسب
         $bright = function (int $x0) use ($img) {
             [$max, $dark] = [0, 0];
             for ($x = $x0 - 50; $x < $x0 + 50; $x++) {
                 for ($y = 50; $y < 150; $y++) {
                     $c = imagecolorsforindex($img, imagecolorat($img, $x, $y));
                     $max = max($max, $c['red']);
-                    $dark += $c['red'] < 40 && $x > $x0 - 8 && $x < $x0 + 8 && $y > 95 && $y < 110 ? 1 : 0;
+                    // الشعار المصمت (مربع أحمر) يُطبع بألوانه على الكوب
+                    $dark += $c['red'] > 150 && $c['green'] < 90 && $x > $x0 - 8 && $x < $x0 + 8 && $y > 95 && $y < 120 ? 1 : 0;
                 }
             }
 
             return [$max, $dark];
         };
-        [$on, $logoPixels] = $bright(500);
-        [$off, $offDark] = $bright(300);
+        [$on, $logoPixels] = $bright(400);
+        [$off, $offDark] = $bright(200);
         $this->assertGreaterThan(240, $on);
         $this->assertGreaterThan(0, $logoPixels, 'الشعار مطبوع على الكوب المكتسب');
         $this->assertLessThan(160, $off, 'الختم غير المكتسب باهت');
+        // لا خانة هدية بعد الأختام: يسار الخانتين فارغ
+        $this->assertSame(0, imagecolorat($img, 40, 100) & 0xFFFFFF);
 
         // صفحة التصميم: «بحسب النشاط» أول الخيارات ومختار افتراضيًا
         $shape('cafe');

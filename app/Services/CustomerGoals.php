@@ -245,7 +245,9 @@ class CustomerGoals
     {
         $g = collect(self::progressAll($party))->first(fn ($g) => $g['stamps'] !== null);
 
-        return $g ? ['have' => (int) floor($g['into'] + 1e-9), 'of' => (int) $g['stamps'], 'name' => $g['name'], 'reward' => $g['reward']] : null;
+        // free: قسائم «صنف مجاني» المعلّقة للعميل، تظهر في حقل «قسائم مجانية» بدل خانة الهدية (طلب حسن BUG-5124)
+        return $g ? ['have' => (int) floor($g['into'] + 1e-9), 'of' => (int) $g['stamps'], 'name' => $g['name'], 'reward' => $g['reward'],
+            'free' => CustomerGoalReward::where('party_id', $party->id)->where('reward_type', 'item')->whereNull('redeemed_invoice_id')->whereNull('cancelled_at')->count()] : null;
     }
 
     /** مكافآت «صنف مجاني» المعلّقة للعميل (لم تُستبدل ولم تُلغَ)، لنقطة البيع وبطاقته */

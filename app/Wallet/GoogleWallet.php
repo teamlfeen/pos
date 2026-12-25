@@ -213,7 +213,8 @@ class GoogleWallet
             'money' => ['money' => ['micros' => (int) round($x['value'] * 1_000_000), 'currencyCode' => 'SAR']],
             default => ['string' => (string) $x['value']],
         };
-        $modules = [];
+        // بطاقة الأختام: القسائم المجانية المكتسبة أول الوحدات (BUG-5124)
+        $modules = ! empty($c['stamps']) ? [['id' => 'free', 'header' => __('قسائم مجانية'), 'body' => (string) (int) ($c['stamps']['free'] ?? 0)]] : [];
         $text = fn (array $x) => ['id' => ['balance' => 'credit'][$x['field']] ?? $x['field'], 'header' => $x['label'],
             'body' => $x['type'] === 'money' ? number_format($x['value'], 2).' '.__('ر.س') : (string) $x['value']];
         if ($p = $e['primary'][0] ?? null) {
