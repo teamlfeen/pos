@@ -37,6 +37,7 @@ class OnlinePayment extends Model
             'paid_at' => 'datetime',
             'link_expires_at' => 'datetime',
             'fee' => 'decimal:2',
+            'fee_vat' => 'decimal:2',
             'refunded_amount' => 'decimal:2',
             'refunded_at' => 'datetime',
             'released_at' => 'datetime',

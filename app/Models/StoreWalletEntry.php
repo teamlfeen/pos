@@ -81,8 +81,16 @@ class StoreWalletEntry extends Model
             return (string) $this->description;
         }
         $ref = str_contains((string) $this->description, ' — ') ? ' — '.\Illuminate\Support\Str::after((string) $this->description, ' — ') : '';
-        $rate = $this->kind === 'fee' && $p->provider === 'hyperpay' && abs(StorePayments::feeFor('hyperpay', (float) $p->amount, $p->card_network) - (float) $p->fee) < 0.005
-            ? ' · '.StorePayments::cardRateLabel($p->card_network) : '';
+        $rate = '';
+        if ($this->kind === 'fee') {
+            // نسبة الرسم إن طابقت المبلغ المخصوم، ثم تفصيل الرسم وضريبته كما في كشف البنك
+            $rate = abs(StorePayments::feeFor($p->provider, (float) $p->amount, $p->card_network) - (float) $p->fee) < 0.005
+                ? ' · '.($p->provider === 'hyperpay' ? StorePayments::cardRateLabel($p->card_network) : StorePayments::feeLabel($p->provider)) : '';
+            if ((float) $p->fee_vat > 0) {
+                $n = fn ($v) => number_format((float) $v, 2);
+                $rate .= ' · '.__('الرسم :fee + الضريبة :vat', ['fee' => $n((float) $p->fee - (float) $p->fee_vat), 'vat' => $n($p->fee_vat)]);
+            }
+        }
 
         return $p->methodLabel().($p->last4 ? ' •••• '.$p->last4 : '').$ref.$rate;
     }

@@ -153,13 +153,46 @@ class CardNetworkFeesTest extends TestCase
         $this->assertSame('البطاقات 2.5% + 1 ر.س للعملية، والتقسيط 7%', StorePayments::feeSummary());
         $this->actingAs($admin, 'platform')->put(route('admin.store-payments.update'), $base + ['mada_fee_percent' => 25])->assertSessionHasErrors('mada_fee_percent');
 
-        // نسب حسن (25/12): مدى 1.15% بلا مبلغ ثابت، وفيزا وماستركارد 2.875% + 1 ر.س (النسبة بثلاث خانات)
-        $this->actingAs($admin, 'platform')->put(route('admin.store-payments.update'), ['card_fee_percent' => 2.875, 'mada_fee_percent' => 1.15, 'mada_fee_fixed' => 0] + $base)->assertSessionHasNoErrors();
-        $this->assertSame([1.15, 0.0], StorePayments::cardRate('mada'));
-        $this->assertSame([2.875, 1.0], StorePayments::cardRate('visa'));
-        $this->assertSame([1.51, 4.77, 4.77], [StorePayments::feeFor('hyperpay', 131, 'mada'), StorePayments::feeFor('hyperpay', 131, 'visa'), StorePayments::feeFor('hyperpay', 131, 'mastercard')]);
-        $this->assertSame('مدى 1.15% للعملية، وفيزا وماستركارد 2.875% + 1 ر.س للعملية، والتقسيط 7%', StorePayments::feeSummary());
+        // النسب الثلاث بثلاث خانات (step 0.001)
+        $this->actingAs($admin, 'platform')->put(route('admin.store-payments.update'), ['card_fee_percent' => 2.875] + $base)->assertSessionHasNoErrors();
+        $this->assertSame('البطاقات 2.875% + 1 ر.س للعملية، والتقسيط 7%', StorePayments::feeSummary());
         $this->actingAs($admin, 'platform')->get(route('admin.store-payments.index', ['tab' => 'settings']))->assertOk()->assertSee('step="0.001"', false)->assertSee('value="2.875"', false);
+    }
+
+    public function test_hassans_rates_with_a_fixed_bnpl_fee_and_vat_added_like_the_bank(): void
+    {
+        // نسب حسن (25/12 12:39): مدى 1%، وفيزا وماستركارد 2.5% + 1 ر.س، والتقسيط 6.99% + 1.5 ر.س، وكلها تُضاف إليها الضريبة
+        $admin = PlatformAdmin::query()->firstOrFail();
+        $this->actingAs($admin, 'platform')->put(route('admin.store-payments.update'), ['card_fee_percent' => 2.5, 'card_fee_fixed' => 1, 'mada_fee_percent' => 1, 'mada_fee_fixed' => 0,
+            'bnpl_fee_percent' => 6.99, 'bnpl_fee_fixed' => 1.5, 'fee_vat' => '1', 'vat_rate' => 15, 'hold_days' => 3, 'payout_weekday' => 0])->assertSessionHasNoErrors();
+
+        // كشف البنك الأهلي لدفعة Cookie Me ‏131 مدى: 1.31 + ضريبة 0.20 = 1.51
+        $this->assertSame(['fee' => 1.31, 'vat' => 0.2, 'total' => 1.51], StorePayments::feeParts('hyperpay', 131, 'mada'));
+        $this->assertSame(['fee' => 6.0, 'vat' => 0.9, 'total' => 6.9], StorePayments::feeParts('hyperpay', 200, 'visa'));
+        $this->assertSame(6.9, StorePayments::feeFor('hyperpay', 200, 'master'));
+        $this->assertSame(['fee' => 15.48, 'vat' => 2.32, 'total' => 17.8], StorePayments::feeParts('tabby', 200));
+        $this->assertSame(17.8, StorePayments::feeFor('tamara', 200));
+        $this->assertSame('1% للعملية + ضريبة 15%', StorePayments::cardRateLabel('mada'));
+        $this->assertSame('6.99% + 1.5 ر.س للعملية + ضريبة 15%', StorePayments::feeLabel('tabby'));
+        $this->assertSame('مدى 1% للعملية، وفيزا وماستركارد 2.5% + 1 ر.س للعملية، والتقسيط 6.99% + 1.5 ر.س، وتُضاف إليها ضريبة القيمة المضافة 15%', StorePayments::feeSummary());
+
+        // الدفعة تحفظ المخصوم شاملًا ضريبته وجزء الضريبة، والمحفظة تعرض الاثنين
+        $mada = $this->payCard('4464 0400 0000 0007');
+        $this->assertSame(['mada', '2.30', '0.30'], [$mada->card_network, $mada->fee, $mada->fee_vat]);
+        $this->assertSame(-2.3, (float) StoreWalletEntry::where('online_payment_id', $mada->id)->where('kind', 'fee')->value('amount'));
+        $visa = $this->payCard('4111 1111 1111 1111');
+        $this->assertSame(['visa', '6.90', '0.90'], [$visa->card_network, $visa->fee, $visa->fee_vat]);
+        $this->actingAs($this->owner)->get(route('online-stores.wallet'))->assertOk()
+            ->assertSee('1% للعملية + ضريبة 15% · الرسم 2.00 + الضريبة 0.30')->assertSee('2.5% + 1 ر.س للعملية + ضريبة 15% · الرسم 6.00 + الضريبة 0.90');
+
+        // شاشة الإعداد: جدول الرسوم بمثال دفعة 100 ر.س وخيار الضريبة
+        $this->actingAs($admin, 'platform')->get(route('admin.store-payments.index', ['tab' => 'settings']))->assertOk()
+            ->assertSee('data-fee-table', false)->assertSee('name="bnpl_fee_fixed"', false)->assertSee('name="fee_vat" value="1" class="mt-0.5" checked', false)
+            ->assertSee('1.00 + ضريبة 0.15')->assertSee('3.50 + ضريبة 0.53')->assertSee('8.49 + ضريبة 1.27');
+
+        // إيقاف الضريبة يعيد الرسوم بلا ضريبة
+        $this->actingAs($admin, 'platform')->put(route('admin.store-payments.update'), ['card_fee_percent' => 2.5, 'card_fee_fixed' => 1, 'bnpl_fee_percent' => 6.99, 'bnpl_fee_fixed' => 1.5, 'vat_rate' => 15, 'hold_days' => 3, 'payout_weekday' => 0])->assertSessionHasNoErrors();
+        $this->assertSame(['fee' => 6.0, 'vat' => 0.0, 'total' => 6.0], StorePayments::feeParts('hyperpay', 200, 'visa'));
     }
 
     public function test_shift_and_sales_by_payment_break_online_payments_down_by_card_type(): void

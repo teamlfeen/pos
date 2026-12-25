@@ -62,7 +62,7 @@ class StorePayments
      * التي فيها الدفعة (ProviderSettlements). عمولة تابي/تمارا الفارغة = bnpl_fee_percent.
      * mada_fee_*: رسوم بطاقات مدى ولو دُفعت بـ Apple Pay (TAS-3933)، والفارغة = رسوم البطاقات.
      */
-    public const DEFAULTS = ['card_fee_percent' => 2.5, 'card_fee_fixed' => 1.0, 'mada_fee_percent' => null, 'mada_fee_fixed' => null, 'bnpl_fee_percent' => 7.0, 'tabby_fee_percent' => null, 'tamara_fee_percent' => null, 'mispay_fee_percent' => null, 'neo_fee_percent' => null, 'hold_days' => 3, 'payout_weekday' => 0,
+    public const DEFAULTS = ['card_fee_percent' => 2.5, 'card_fee_fixed' => 1.0, 'mada_fee_percent' => null, 'mada_fee_fixed' => null, 'bnpl_fee_percent' => 7.0, 'bnpl_fee_fixed' => 0.0, 'fee_vat' => false, 'tabby_fee_percent' => null, 'tamara_fee_percent' => null, 'mispay_fee_percent' => null, 'neo_fee_percent' => null, 'hold_days' => 3, 'payout_weekday' => 0,
         'settle_days_card' => 2, 'settle_days_tabby' => 9, 'settle_days_tamara' => 7, 'settle_days_mispay' => 7, 'settle_days_neo' => 7, 'await_tabby' => true, 'await_tamara' => true,
         'transfer_fee_small' => 25.0, 'transfer_fee_large' => 6.0, 'transfer_fee_threshold' => 2500.0, 'vat_number' => null, 'vat_rate' => 15.0,
         'card_mode' => 'all']; // عرض البطاقات للتاجر (TAS-3098): all = «البطاقات» طريقة واحدة، each = كل نوع بخيار
@@ -986,7 +986,8 @@ class StorePayments
             }
             $p->paid_at = now();
             if ($p->mode === 'platform') {
-                $p->fee = self::feeFor($p->provider, (float) $p->amount, $p->card_network);
+                $f = self::feeParts($p->provider, (float) $p->amount, $p->card_network);
+                [$p->fee, $p->fee_vat] = [$f['total'], $f['vat']]; // المخصوم شاملًا ضريبته، وجزء الضريبة منه
             }
             $p->save();
             if ($p->forPos()) {
@@ -995,7 +996,7 @@ class StorePayments
             $order = OnlineOrder::whereKey($p->online_order_id)->lockForUpdate()->first();
             if (! in_array($order->status, OnlineOrder::UNPAID, true)) {
                 // دُفع مرتين (صفحتان مفتوحتان) أو بعد إلغاء الطلب: تُسترد هذه الدفعة
-                $p->update(['fee' => 0]);
+                $p->update(['fee' => 0, 'fee_vat' => 0]);
                 DB::afterCommit(fn () => $this->refundPayment($p, (float) $p->amount, 'دفعة لطلب '.$order->number.' '.__(OnlineOrder::STATUSES[$order->status]), 'duplicate'));
 
                 return $p;
@@ -1031,7 +1032,7 @@ class StorePayments
         $invoice = $p->invoice_id ? Invoice::whereKey($p->invoice_id)->lockForUpdate()->first() : null;
         if (! app(PosPayLinks::class)->settle($p)) {
             // سُددت الفاتورة بطريقة أخرى أو أُلغيت، أو تعذّر إصدار الطلب، قبل تأكيد الدفع: تُسترد هذه الدفعة
-            $p->update(['fee' => 0]);
+            $p->update(['fee' => 0, 'fee_vat' => 0]);
             $ref = $invoice?->number ?? PosPayLinks::requestOf($p)?->reference() ?? '';
             DB::afterCommit(fn () => $this->refundPayment($p, (float) $p->amount, 'دفعة لفاتورة '.$ref.' لم تعد تنتظر الدفع', 'duplicate'));
 
@@ -1050,15 +1051,48 @@ class StorePayments
         return $p;
     }
 
-    /** رسوم المنصة على الدفعة: البطاقات بنسبة شبكتها (مدى أو غيرها، TAS-3933)، والتقسيط بنسبة مزوده */
+    /** رسوم المنصة على الدفعة شاملة ضريبتها: البطاقات بنسبة شبكتها (مدى أو غيرها، TAS-3933)، والتقسيط بنسبة مزوده */
     public static function feeFor(string $provider, float $amount, ?string $network = null): float
     {
-        if ($provider !== 'hyperpay') {
-            return round($amount * self::bnplFeePercent($provider) / 100, 2);
-        }
-        [$pct, $fixed] = self::cardRate($network);
+        return self::feeParts($provider, $amount, $network)['total'];
+    }
 
-        return round($amount * $pct / 100 + $fixed, 2);
+    /**
+     * الرسوم وضريبتها كما يحسبها البنك: النسبة والمبلغ الثابت مقرّبين، ثم الضريبة عليهما إن كانت المنصة تضيفها (fee_vat).
+     *
+     * @return array{fee: float, vat: float, total: float}
+     */
+    public static function feeParts(string $provider, float $amount, ?string $network = null): array
+    {
+        [$pct, $fixed] = $provider === 'hyperpay' ? self::cardRate($network) : self::bnplRate($provider);
+        $fee = round($amount * $pct / 100 + $fixed, 2);
+        $vat = round($fee * self::feeVatRate() / 100, 2);
+
+        return ['fee' => $fee, 'vat' => $vat, 'total' => round($fee + $vat, 2)];
+    }
+
+    /** نسبة الضريبة المضافة إلى رسوم الدفع (0 إن لم تفعّلها المنصة) */
+    public static function feeVatRate(): float
+    {
+        $s = self::platform();
+
+        return ! empty($s['fee_vat']) ? (float) $s['vat_rate'] : 0.0;
+    }
+
+    /** نص نسبة ومبلغ ثابت «2.5% + 1 ر.س» */
+    private static function rateText(float $p, float $x): string
+    {
+        $n = fn (float $v) => rtrim(rtrim(number_format($v, 3), '0'), '.');
+
+        return $x > 0 ? __(':p% + :x ر.س', ['p' => $n($p), 'x' => $n($x)]) : $n($p).'%';
+    }
+
+    /** « + ضريبة 15%» بعد نص الرسوم إن كانت الضريبة تُضاف إليها */
+    private static function vatSuffix(): string
+    {
+        $v = self::feeVatRate();
+
+        return $v > 0 ? __(' + ضريبة :v%', ['v' => rtrim(rtrim(number_format($v, 2), '0'), '.')]) : '';
     }
 
     /** [النسبة، والمبلغ الثابت] لبطاقة على هذه الشبكة: مدى بنسبتها إن حددتها المنصة، وإلا نسبة البطاقات */
@@ -1070,24 +1104,23 @@ class StorePayments
         return [(float) $s[$mada ? 'mada_fee_percent' : 'card_fee_percent'], (float) ($mada ? ($s['mada_fee_fixed'] ?? $s['card_fee_fixed']) : $s['card_fee_fixed'])];
     }
 
-    /** نص الرسوم «2.5% + 1 ر.س للعملية» لشبكة بطاقة */
+    /** نص الرسوم «2.5% + 1 ر.س للعملية + ضريبة 15%» لشبكة بطاقة */
     public static function cardRateLabel(?string $network): string
     {
-        $pct = fn (float $v) => rtrim(rtrim(number_format($v, 3), '0'), '.');
-        [$p, $x] = self::cardRate($network);
-
-        return $x > 0 ? __(':p% + :x ر.س للعملية', ['p' => $pct($p), 'x' => $pct($x)]) : __(':p% للعملية', ['p' => $pct($p)]);
+        return __(':rate للعملية', ['rate' => self::rateText(...self::cardRate($network))]).self::vatSuffix();
     }
 
-    /** ملخص رسوم المنصة للتاجر والأدمن: مدى منفصلة إن اختلفت نسبتها عن البطاقات */
+    /** ملخص رسوم المنصة للتاجر والأدمن: مدى منفصلة إن اختلفت نسبتها عن البطاقات، والتقسيط، ثم الضريبة مرة واحدة */
     public static function feeSummary(): string
     {
-        $pct = fn (float $v) => rtrim(rtrim(number_format($v, 3), '0'), '.');
-        $bnpl = $pct((float) self::platform()['bnpl_fee_percent']);
+        $card = __(':rate للعملية', ['rate' => self::rateText(...self::cardRate(null))]);
+        $bnpl = self::rateText((float) self::platform()['bnpl_fee_percent'], (float) self::platform()['bnpl_fee_fixed']);
+        $out = self::cardRate('mada') === self::cardRate(null)
+            ? __('البطاقات :card، والتقسيط :b', ['card' => $card, 'b' => $bnpl])
+            : __('مدى :mada، وفيزا وماستركارد :card، والتقسيط :b', ['mada' => __(':rate للعملية', ['rate' => self::rateText(...self::cardRate('mada'))]), 'card' => $card, 'b' => $bnpl]);
+        $v = self::feeVatRate();
 
-        return self::cardRate('mada') === self::cardRate(null)
-            ? __('البطاقات :card، والتقسيط :b%', ['card' => self::cardRateLabel(null), 'b' => $bnpl])
-            : __('مدى :mada، وفيزا وماستركارد :card، والتقسيط :b%', ['mada' => self::cardRateLabel('mada'), 'card' => self::cardRateLabel(null), 'b' => $bnpl]);
+        return $v > 0 ? $out.__('، وتُضاف إليها ضريبة القيمة المضافة :v%', ['v' => rtrim(rtrim(number_format($v, 2), '0'), '.')]) : $out;
     }
 
     /**
@@ -1135,12 +1168,11 @@ class StorePayments
      */
     public static function feeLabel(string $method): ?string
     {
-        $pct = fn (float $v) => rtrim(rtrim(number_format($v, 3), '0'), '.');
         if (in_array($method, ['card', 'applepay', 'mada', 'visa', 'master', 'stc_pay'], true)) {
             return self::cardRateLabel($method === 'mada' ? 'mada' : null);
         }
 
-        return in_array($method, Bnpl::keys(), true) ? __(':p% للعملية', ['p' => $pct(self::bnplFeePercent($method))]) : null;
+        return in_array($method, Bnpl::keys(), true) ? __(':rate للعملية', ['rate' => self::rateText(...self::bnplRate($method))]).self::vatSuffix() : null;
     }
 
     /** عمولة المنصة على تابي أو تمارا (لكلٍّ نسبته، وإلا نسبة التقسيط العامة) */
@@ -1149,6 +1181,12 @@ class StorePayments
         $s = self::platform();
 
         return (float) ($s[$provider.'_fee_percent'] ?? null ?: $s['bnpl_fee_percent']);
+    }
+
+    /** [النسبة، والمبلغ الثابت] للتقسيط: نسبة المزود والمبلغ الثابت العام للتقسيط (TAS-3933) */
+    public static function bnplRate(string $provider): array
+    {
+        return [self::bnplFeePercent($provider), (float) self::platform()['bnpl_fee_fixed']];
     }
 
     /** مبالغ هذا المزود بحساب المنصة لا تُتاح للتاجر قبل استيراد تسويته (TAS-3089) */

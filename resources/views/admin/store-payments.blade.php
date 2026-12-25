@@ -330,16 +330,28 @@
             @csrf @method('PUT')
             <section class="card space-y-4">
                 <h2 class="font-bold">{{ __('العمولات والتسوية') }}</h2>
+                @php $ex = fn ($provider, $network = null) => \App\Services\StorePayments::feeParts($provider, 100, $network); @endphp
+                <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700" data-fee-table>
+                    <table class="table [&_td]:px-2 [&_th]:px-2">
+                        <thead><tr><th>{{ __('نوع الدفع') }}</th><th>{{ __('النسبة (%)') }}</th><th>{{ __('مبلغ ثابت (ر.س)') }}</th><th class="text-end">{{ __('مثال: 100 ر.س') }}</th></tr></thead>
+                        <tbody>
+                        @foreach ([['mada', __('مدى'), __('ولو دُفعت بـ Apple Pay'), 'mada_fee_percent', 'mada_fee_fixed', false, $ex('hyperpay', 'mada')], ['card', __('فيزا وماستركارد'), __('وأمريكان إكسبريس'), 'card_fee_percent', 'card_fee_fixed', true, $ex('hyperpay')], ['bnpl', __('التقسيط'), __('تابي وتمارا وغيرهما'), 'bnpl_fee_percent', 'bnpl_fee_fixed', true, $ex('bnpl')]] as [$k, $name, $hint, $pk, $fk, $req, $e])
+                            <tr data-fee-row="{{ $k }}">
+                                <td class="whitespace-nowrap"><span class="font-semibold">{{ $name }}</span><span class="block text-xs text-slate-500">{{ $hint }}</span></td>
+                                <td><input aria-label="{{ $name }} — {{ __('النسبة (%)') }}" name="{{ $pk }}" type="number" step="0.001" min="0" max="{{ $k === 'bnpl' ? 30 : 20 }}" class="input w-20 px-2" dir="ltr" value="{{ $settings[$pk] }}" @if ($req) required @else placeholder="{{ $settings['card_fee_percent'] }}" @endif></td>
+                                <td><input aria-label="{{ $name }} — {{ __('مبلغ ثابت لكل عملية (ر.س)') }}" name="{{ $fk }}" type="number" step="0.01" min="0" max="100" class="input w-20 px-2" dir="ltr" value="{{ $settings[$fk] }}" @if ($k === 'card') required @elseif ($k === 'mada') placeholder="{{ $settings['card_fee_fixed'] }}" @else placeholder="0" @endif></td>
+                                <td class="whitespace-nowrap text-end" data-fee-example><bdi class="font-semibold">{{ number_format($e['total'], 2) }}</bdi>@if ($e['vat'] > 0)<span class="block text-xs text-slate-500"><bdi>{{ __(':fee + ضريبة :vat', ['fee' => number_format($e['fee'], 2), 'vat' => number_format($e['vat'], 2)]) }}</bdi></span>@endif</td>
+                            </tr>
+                        @endforeach
+                        </tbody>
+                    </table>
+                </div>
+                <label class="flex items-start gap-2 text-sm" data-fee-vat><input type="checkbox" name="fee_vat" value="1" class="mt-0.5" @checked(! empty($settings['fee_vat']))><span>{{ __('تُضاف ضريبة القيمة المضافة (:v%) إلى رسوم الدفع', ['v' => rtrim(rtrim(number_format((float) $settings['vat_rate'], 2), '0'), '.')]) }}<span class="block text-xs text-slate-500">{{ __('تُحسب كما في كشف البنك: الرسم أولًا، ثم ضريبته عليه، ويظهر الاثنان في محفظة التاجر. ونسبة الضريبة من «رسوم تحويل التسوية» أدناه.') }}</span></span></label>
                 <div class="grid gap-3 sm:grid-cols-3">
-                    <div><label class="label" for="sp-cp">{{ __('البطاقات (%)') }}</label><input id="sp-cp" name="card_fee_percent" type="number" step="0.001" min="0" max="20" class="input" dir="ltr" value="{{ $settings['card_fee_percent'] }}" required></div>
-                    <div><label class="label" for="sp-cf">{{ __('+ لكل عملية (ر.س)') }}</label><input id="sp-cf" name="card_fee_fixed" type="number" step="0.01" min="0" max="100" class="input" dir="ltr" value="{{ $settings['card_fee_fixed'] }}" required></div>
-                    <div><label class="label" for="sp-mp">{{ __('مدى (%)') }}</label><input id="sp-mp" name="mada_fee_percent" type="number" step="0.001" min="0" max="20" class="input" dir="ltr" value="{{ $settings['mada_fee_percent'] }}" placeholder="{{ $settings['card_fee_percent'] }}"></div>
-                    <div><label class="label" for="sp-mf">{{ __('+ لكل عملية مدى (ر.س)') }}</label><input id="sp-mf" name="mada_fee_fixed" type="number" step="0.01" min="0" max="100" class="input" dir="ltr" value="{{ $settings['mada_fee_fixed'] }}" placeholder="{{ $settings['card_fee_fixed'] }}"></div>
-                    <div><label class="label" for="sp-bp">{{ __('التقسيط (%)') }}</label><input id="sp-bp" name="bnpl_fee_percent" type="number" step="0.01" min="0" max="30" class="input" dir="ltr" value="{{ $settings['bnpl_fee_percent'] }}" required></div>
                     <div><label class="label" for="sp-hd">{{ __('مدة الحجز (أيام)') }}</label><input id="sp-hd" name="hold_days" type="number" min="0" max="60" class="input" dir="ltr" value="{{ $settings['hold_days'] }}" required></div>
                     <div class="sm:col-span-2"><label class="label" for="sp-wd">{{ __('يوم التسوية الأسبوعي') }}</label><select id="sp-wd" name="payout_weekday" class="input">@foreach ($days as $i => $d)<option value="{{ $i }}" @selected((int) $settings['payout_weekday'] === $i)>{{ $d }}</option>@endforeach</select></div>
                 </div>
-                <p class="text-xs leading-5 text-slate-500">{{ __('رسوم مدى لبطاقات مدى ولو دُفعت بـ Apple Pay، والحقل الفارغ يعني رسوم البطاقات.') }} {{ __('الرسوم تُخصم من محفظة المنشأة مع كل دفعة عبر حساب المنصة، وتُرد إن استُرد الطلب. المبلغ يصير متاحًا بعد اكتمال الطلب ومرور مدة الحجز، وتُنشأ التسويات في موعد الدورة التي تختارها كل منشأة (اليوم الأسبوعي أعلاه للدورة الأسبوعية).') }}</p>
+                <p class="text-xs leading-5 text-slate-500">{{ __('نسبة مدى الفارغة تعني رسوم فيزا وماستركارد. ونسبة كل مزود تقسيط يمكن تخصيصها في «وصول المبالغ من المزودين».') }} {{ __('الرسوم تُخصم من محفظة المنشأة مع كل دفعة عبر حساب المنصة، وتُرد إن استُرد الطلب. المبلغ يصير متاحًا بعد اكتمال الطلب ومرور مدة الحجز، وتُنشأ التسويات في موعد الدورة التي تختارها كل منشأة (اليوم الأسبوعي أعلاه للدورة الأسبوعية).') }}</p>
                 <div data-card-mode><label class="label" for="sp-cm">{{ __('عرض البطاقات للتجار (مدى، فيزا، ماستركارد، Apple Pay)') }}</label>
                     <select id="sp-cm" name="card_mode" class="input">@foreach (\App\Services\PosPayLinks::CARD_MODES as $v => $l)<option value="{{ $v }}" @selected(($settings['card_mode'] ?? 'all') === $v)>{{ __($l) }}</option>@endforeach</select>
                     <p class="mt-1 text-xs text-slate-500">{{ __('«البطاقات طريقة واحدة» يعرضها خيارًا واحدًا في إعداد التاجر ونافذة الكاشير، والعميل يختار نوع بطاقته عند الدفع. ويمكن تخصيصه لمنشأة من ضوابطها.') }}</p></div>

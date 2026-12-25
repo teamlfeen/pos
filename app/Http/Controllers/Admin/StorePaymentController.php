@@ -106,6 +106,8 @@ class StorePaymentController extends Controller
             'mada_fee_percent' => ['nullable', 'numeric', 'min:0', 'max:20'],
             'mada_fee_fixed' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'bnpl_fee_percent' => ['required', 'numeric', 'min:0', 'max:30'],
+            'bnpl_fee_fixed' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'fee_vat' => ['nullable', 'boolean'],
             'hold_days' => ['required', 'integer', 'min:0', 'max:60'],
             'settle_days_card' => ['nullable', 'integer', 'min:0', 'max:60'],
             'payout_weekday' => ['required', 'integer', Rule::in(range(0, 6))],
@@ -120,6 +122,8 @@ class StorePaymentController extends Controller
         $out = array_map('floatval', array_intersect_key($data, array_flip(['card_fee_percent', 'card_fee_fixed', 'bnpl_fee_percent'])))
             + ['hold_days' => (int) $data['hold_days'], 'payout_weekday' => (int) $data['payout_weekday'], 'vat_number' => $data['vat_number'] ?? null,
                 'card_mode' => $data['card_mode'] ?? $old['card_mode'] ?? StorePayments::DEFAULTS['card_mode']];
+        $out['bnpl_fee_fixed'] = (float) ($data['bnpl_fee_fixed'] ?? 0); // المبلغ الثابت للتقسيط، والضريبة على الرسوم (TAS-3933)
+        $out['fee_vat'] = $request->boolean('fee_vat');
         foreach (['mada_fee_percent', 'mada_fee_fixed'] as $k) {
             $out[$k] = filled($data[$k] ?? null) ? (float) $data[$k] : null; // رسوم مدى (TAS-3933)، والفارغة = البطاقات
         }
