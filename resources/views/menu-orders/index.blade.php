@@ -124,7 +124,7 @@
     {{-- رفض طلب ينتظر القبول بسبب إجباري كما في نقطة البيع (TAS-3657)، فلا يُرفض بضغطة خاطئة ويرى الضيف السبب. الأسباب خيارات و«سبب آخر» يُكتب (طلب حسن 25/12) --}}
     <x-form-dialog id="menu-reject" :label="__('رفض')" :title="__('رفض الطلب')" :action="route('menu-orders.index')" :submit="__('رفض الطلب')" :close="__('رجوع')">
         <p class="text-sm text-slate-600 sm:col-span-2 dark:text-slate-300">{{ __('يُرد المبلغ إلى وسيلة الدفع نفسها إن كان مدفوعًا، ويرى الضيف سبب الرفض.') }}</p>
-        @include('menu-orders.reasons', ['key' => 'mr', 'label' => 'سبب الرفض', 'reasons' => ['نفدت بعض الأصناف', 'المطعم مشغول الآن', 'خارج منطقة التوصيل', 'خارج ساعات العمل']])
+        @include('menu-orders.reasons', ['key' => 'mr', 'label' => 'سبب الرفض', 'reasons' => ['نفدت بعض الأصناف', 'الطلبات كثيرة الآن', 'خارج منطقة التوصيل', 'خارج ساعات العمل']])
     </x-form-dialog>
 
     <x-form-dialog id="menu-cancel" :label="__('إلغاء')" :title="__('إلغاء الطلب')" :action="route('menu-orders.index')" :submit="__('إلغاء الطلب')" :close="__('رجوع')">

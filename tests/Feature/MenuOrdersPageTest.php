@@ -110,12 +110,12 @@ class MenuOrdersPageTest extends TestCase
         $this->actingAs($this->owner)->get(route('menu-orders.index', ['tab' => 'pending']))->assertOk()
             ->assertSee('data-menu-reject', false)->assertSee('سبب الرفض')->assertDontSee('رفض هذا الطلب؟')
             // الزر يرسل POST (كان openForm يرسل PUT فيرد المسار 405)، والأسباب خيارات و«سبب آخر» يُكتب
-            ->assertSee(", 'POST')\" data-menu-reject", false)->assertSee('name="reason" value="المطعم مشغول الآن"', false)->assertSee('value="__other"', false)->assertSee('name="reason_other"', false);
+            ->assertSee(", 'POST')\" data-menu-reject", false)->assertSee('name="reason" value="الطلبات كثيرة الآن"', false)->assertSee('value="__other"', false)->assertSee('name="reason_other"', false);
 
         $this->post(route('menu-orders.requests', [$req, 'reject']))->assertSessionHasErrors('reason');
         $this->assertSame('pending', $req->fresh()->status);
-        $this->post(route('menu-orders.requests', [$req, 'reject']), ['reason' => 'المطعم مشغول الآن'])->assertSessionHas('status');
-        $this->assertSame(['rejected', 'المطعم مشغول الآن'], [$req->fresh()->status, $req->fresh()->contact['reject_reason'] ?? null]);
+        $this->post(route('menu-orders.requests', [$req, 'reject']), ['reason' => 'الطلبات كثيرة الآن'])->assertSessionHas('status');
+        $this->assertSame(['rejected', 'الطلبات كثيرة الآن'], [$req->fresh()->status, $req->fresh()->contact['reject_reason'] ?? null]);
 
         $other = $req->replicate();
         $other->status = 'pending';
