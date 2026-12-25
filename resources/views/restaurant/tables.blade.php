@@ -201,20 +201,31 @@
             </div>
         </form>
 
-        {{-- بطاقة الطلب في محفظة الجوال بدل البيجر (TAS-3936) --}}
-        @if (\App\Wallet\OrderPass::configured())
-            <form method="POST" action="{{ route('restaurant.tables.order-pager') }}" class="card mt-4 !p-4" data-order-pager-setting>
+        {{-- تقديم الطلب المحلي، وبطاقة الطلب في محفظة الجوال بدل البيجر (TAS-3936) --}}
+        <div class="card mt-4 grid gap-4 !p-4 lg:grid-cols-2">
+            <form method="POST" action="{{ route('restaurant.tables.order-pager') }}" data-dine-in-pickup-setting>
                 @csrf
-                <label class="flex items-start gap-3">
-                    <input type="hidden" name="order_pager" value="0">
-                    <input type="checkbox" name="order_pager" value="1" class="mt-1 rounded" @checked($branch->establishment->settings['order_pager'] ?? true) onchange="this.form.requestSubmit()">
-                    <span>
-                        <span class="block font-semibold">{{ __('تنبيه جاهزية الطلب في محفظة الجوال (بدل جهاز النداء)') }}</span>
-                        <span class="block text-sm text-slate-500">{{ __('يُطبع في فاتورة الطلب الذي لم يُسلَّم رمز يمسحه الزبون، ويظهر زر في إيصال المنيو، فيضيف طلبه إلى Apple Wallet أو Google Wallet، ويصله إشعار على شاشة القفل حين يحوّله المطبخ إلى «جاهز».') }}</span>
-                    </span>
-                </label>
+                <label class="label" for="dine-in-pickup">{{ __('تقديم الطلب المحلي') }}</label>
+                <select id="dine-in-pickup" name="dine_in_pickup" class="input" onchange="this.form.requestSubmit()">
+                    <option value="0" @selected(! \App\Wallet\OrderPass::selfPickup($branch->establishment))>{{ __('يقدّمه الموظف إلى الطاولة') }}</option>
+                    <option value="1" @selected(\App\Wallet\OrderPass::selfPickup($branch->establishment))>{{ __('يستلمه الزبون بنفسه من الكاونتر (خدمة ذاتية)') }}</option>
+                </select>
+                <p class="mt-1 text-sm text-slate-500">{{ __('في الخدمة الذاتية يجلس الزبون على الطاولة، وحين يجهز طلبه يُبلَّغ بأنه «جاهز للاستلام» بدل «يُقدَّم إليك».') }}</p>
             </form>
-        @endif
+            @if (\App\Wallet\OrderPass::configured())
+                <form method="POST" action="{{ route('restaurant.tables.order-pager') }}" data-order-pager-setting>
+                    @csrf
+                    <label class="flex items-start gap-3">
+                        <input type="hidden" name="order_pager" value="0">
+                        <input type="checkbox" name="order_pager" value="1" class="mt-1 rounded" @checked($branch->establishment->settings['order_pager'] ?? true) onchange="this.form.requestSubmit()">
+                        <span>
+                            <span class="block font-semibold">{{ __('تنبيه جاهزية الطلب في محفظة الجوال (بدل جهاز النداء)') }}</span>
+                            <span class="block text-sm text-slate-500">{{ __('يُطبع رمز يمسحه الزبون في فاتورة الطلب الذي لم يُسلَّم، وفي الحساب، وفي قسيمة «رمز التنبيه» للطلب الذي يُدفع عند الاستلام، ويظهر زر في إيصال المنيو، فيضيف طلبه إلى Apple Wallet أو Google Wallet، ويصله إشعار على شاشة القفل حين يحوّله المطبخ إلى «جاهز».') }}</span>
+                        </span>
+                    </label>
+                </form>
+            @endif
+        </div>
 
         <x-form-dialog id="dlg-floor" :label="__('طابق')" :action="route('restaurant.tables.floors.store')" :hint="__('مثل: الأرضي، الأول، السطح، الميزانين.')">
             <input type="hidden" name="branch_id" value="{{ $branch->id }}">

@@ -60,7 +60,7 @@
                 $('rSend').title = hold ? __('الدفع قبل التحضير: يصل المطبخ بعد الدفع') + ' (Alt+K)' : 'Alt+K';
                 $('rOrder').classList.toggle('hidden', !o); $('rOrder').classList.toggle('flex', !!o);
                 if (o) { $('rOrderNo').textContent = __('طلب رقم :n').replace(':n', o.number); $('rOrderMeta').textContent = [o.place, o.user, ago(o.minutes), o.paid > 0 ? __('دُفع منه :x').replace(':x', money(o.paid)) : '', o.scheduled ? __('مجدول: :t').replace(':t', o.scheduled) : o.held ? __('يصل المطبخ بعد الدفع') : '', o.waiting ? __('فيه أصناف لم تُرسل للمطبخ') : ''].filter(Boolean).join(' · '); }
-                $('rSplitBtn').classList.toggle('hidden', !o || !!split); $('rBillBtn').classList.toggle('hidden', !o || !!split);
+                $('rSplitBtn').classList.toggle('hidden', !o || !!split); $('rBillBtn').classList.toggle('hidden', !o || !!split); $('rPagerBtn').classList.toggle('hidden', !o?.pager_url || !!split);
                 $('rSplitBar').classList.toggle('hidden', !split); $('rSplitBar').classList.toggle('flex', !!split);
                 if (split) $('rSplitTxt').textContent = split.mode === 'equal' ? __('حصة واحدة من :n من الطلب رقم :o').replace(':n', split.n).replace(':o', o?.number) : __('أصناف مختارة من الطلب رقم :o').replace(':o', o?.number);
                 const reqs = (data.requests || []).length;
@@ -703,6 +703,11 @@
                 if (dirty()) return flash(__('أرسل تعديلات الطلب إلى المطبخ أولًا، ثم اطبع الحساب.'));
                 lfeenPrint('restaurant_bill', o.bill_url, {fallback: 'frame', title: __('فاتورة الطاولة :n').replace(':n', o.number)});
             }
+            // قسيمة رمز بطاقة الطلب في المحفظة بدل البيجر (TAS-3936): للطلب الذي يُدفع عند الاستلام أو بعد الأكل
+            function pager() {
+                const o = st.order; if (!o?.pager_url) return;
+                lfeenPrint('restaurant_bill', o.pager_url, {fallback: 'frame', title: __('رمز التنبيه للطلب رقم :n').replace(':n', o.number)});
+            }
             function splitOff() { if (!split) return; cart = split.full; split = null; render(); paint(); }
             document.querySelectorAll('[data-sm]').forEach(b => b.addEventListener('click', () => { sm = b.dataset.sm; splitPaint(); }));
             $('rSplitList').addEventListener('click', e => {
@@ -726,7 +731,7 @@
             setInterval(() => { if (!document.hidden) refresh(); }, 20000);
             queueMicrotask(refresh);
             return {
-                send, tables, cancel, row, bill, outDlg, split: splitOpen, splitOff, map: openMap, scanSeat,
+                send, tables, cancel, row, bill, pager, outDlg, split: splitOpen, splitOff, map: openMap, scanSeat,
                 contact: () => custOn(), // حقل العميل ظاهر في اللوحة: لا سطر له في الملخص
                 // الاستلام بلا جوال يرفضه الخادم: يُطلب العميل أو جواله قبل الدفع، لا «متابعة بلا عميل» ثم رفض
                 needPhone: () => {

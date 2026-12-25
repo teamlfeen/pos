@@ -23,6 +23,7 @@ use App\Services\Seating;
 use App\Services\TableRequests;
 use App\Support\Barcode;
 use App\Support\InvoiceTerms;
+use App\Wallet\OrderPass;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -168,15 +169,35 @@ class RestaurantController extends Controller
         return back()->with('status', __('حُفظ وقت الدفع لكل نوع طلب.'));
     }
 
-    /** بطاقة الطلب في محفظة الجوال بدل البيجر (TAS-3936): رمز في الفاتورة وزر في إيصال المنيو، وإشعار حين يجهز الطلب */
+    /**
+     * بطاقة الطلب في محفظة الجوال بدل البيجر (TAS-3936): رمز في الفاتورة وزر في إيصال المنيو، وإشعار حين يجهز الطلب.
+     * وتقديم الطلب المحلي (dine_in_pickup): إلى الطاولة، أو يستلمه الزبون بنفسه فتقول البطاقة والإيصال «جاهز للاستلام».
+     */
     public function orderPager(Request $request): RedirectResponse
     {
         abort_unless($request->user()->can('settings'), 403);
+        $request->validate(['order_pager' => ['sometimes', 'boolean'], 'dine_in_pickup' => ['sometimes', 'boolean']]);
         $est = $request->user()->establishment;
-        $est->settings = ['order_pager' => $request->boolean('order_pager')] + ($est->settings ?? []);
+        $set = collect($request->only('order_pager', 'dine_in_pickup'))->map(fn ($v, $k) => $request->boolean($k))->all(); // ما لم يُرسل يبقى كما هو
+        $est->settings = $set + ($est->settings ?? []);
         $est->save();
 
-        return back()->with('status', $request->boolean('order_pager') ? __('فُعّل تنبيه جاهزية الطلب في محفظة الجوال.') : __('أُوقف تنبيه جاهزية الطلب في محفظة الجوال.'));
+        return back()->with('status', match (true) {
+            $request->has('dine_in_pickup') => $set['dine_in_pickup'] ? __('الطلب المحلي يستلمه الزبون بنفسه حين يجهز.') : __('الطلب المحلي يُقدَّم إلى الطاولة.'),
+            $set['order_pager'] ?? false => __('فُعّل تنبيه جاهزية الطلب في محفظة الجوال.'),
+            default => __('أُوقف تنبيه جاهزية الطلب في محفظة الجوال.'),
+        });
+    }
+
+    /** قسيمة «رمز التنبيه» لطلب لم يُدفع بعد (السفري يدفع عند الاستلام، والمحلي بلا خدمة طاولات): رقم الطلب ورمز بطاقة المحفظة */
+    public function pager(Request $request, RestaurantOrder $order): View
+    {
+        abort_unless($request->user()->can('sell') && $request->user()->canAccessBranch($order->branch_id), 404);
+        $pager = OrderPass::slip($order);
+        abort_unless($pager, 404);
+
+        return view('restaurant.pager', ['order' => $order, 'pager' => $pager, 'est' => $order->branch->establishment,
+            'width' => in_array($request->integer('width'), [58, 80], true) ? $request->integer('width') : 80]);
     }
 
     /** طريقة الجلوس في «محلي» (TAS-3703): طاولات أو جلسات أو غرف، ولكل طريقة قائمة منظمة أو إدخال حر، واسمها، ورمز QR */
@@ -322,7 +343,7 @@ class RestaurantController extends Controller
             'order' => $order, 'est' => $est, 'lines' => $lines, 'total' => $total,
             'net' => round(array_sum(array_column($lines, 'net')), 2), 'vat' => round(array_sum(array_column($lines, 'vat')), 2),
             'saving' => round(array_sum(array_map(fn ($l) => (float) $l['discount'], $lines)), 2),
-            'terms' => InvoiceTerms::for($est), 'width' => in_array($request->integer('width'), [58, 80], true) ? $request->integer('width') : 80,
+            'terms' => InvoiceTerms::for($est), 'pager' => OrderPass::slip($order), 'width' => in_array($request->integer('width'), [58, 80], true) ? $request->integer('width') : 80,
         ]);
     }
 
@@ -338,6 +359,8 @@ class RestaurantController extends Controller
             'user' => $o->user?->name, 'minutes' => (int) $o->created_at->diffInMinutes(now()),
             'update_url' => route('restaurant.orders.update', $o), 'cancel_url' => route('restaurant.orders.cancel', $o),
             'bill_url' => route('restaurant.orders.bill', $o),
+            // رمز بطاقة الطلب في المحفظة بدل البيجر (TAS-3936) لطلب لم يُدفع بعد
+            'pager_url' => OrderPass::on(auth()->user()?->establishment ?? $o->branch->establishment) ? route('restaurant.orders.pager', $o) : null,
             // مدفوع من المنيو بانتظار التسليم (TAS-3398): لا يُفتح في السلة، ويُسلَّم فتصدر فاتورته
             'prepaid' => $o->awaitsDelivery() ? MenuPayments::paidLabel($o->prepaidRequest) : null,
             'deliver_url' => route('restaurant.orders.deliver', $o),

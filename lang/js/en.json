@@ -1978,5 +1978,6 @@
     "إغلاق :n تذكرة من أيام سابقة «قُدّم»؟ اختر هذا إن كانت الطلبات سُلّمت.": "Close :n ticket(s) from previous days as served? Choose this if the orders were handed over.",
     "مجدول": "Scheduled",
     "قبول أو رفض": "Accept or reject",
-    "السجل": "History"
+    "السجل": "History",
+    "رمز التنبيه للطلب رقم :n": "Ready alert code for order #:n"
 }

@@ -9,6 +9,7 @@ use App\Models\TableRequest;
 use App\Services\MenuOrderChanges;
 use App\Services\MenuOrdering;
 use App\Services\MenuPayments;
+use App\Wallet\OrderPass;
 use Illuminate\Support\Carbon;
 
 /**
@@ -31,9 +32,7 @@ class MenuReceipt
             $r->status === 'rejected' && filled($r->contact['reject_reason'] ?? null) => ['rejected', __('اعتذر المطعم عن الطلب: :reason', ['reason' => $r->contact['reject_reason']])],
             $r->status === 'rejected' || $o?->status === 'cancelled' => ['rejected', __('اعتذر المطعم عن الطلب')],
             $o?->status === 'paid' => ['paid', __('مدفوع ومكتمل')],
-            $ready => ['ready', match ($r->service) {
-                'delivery' => __('جاهز وفي الطريق إليك'), 'dine_in' => __('جاهز ويُقدَّم إليك'), default => __('جاهز للاستلام'),
-            }],
+            $ready => ['ready', OrderPass::readyLabel($r->service, OrderPass::selfPickup($r->branch?->establishment))],
             $r->status === 'pending' => ['pending', __('بانتظار تأكيد المطعم')],
             $o?->held => ['held', __('مؤكد ومجدول')],
             default => ['accepted', __('مؤكد وقيد التحضير')],

@@ -78,6 +78,16 @@
         @if ($paid > 0.004)<tr><td class="sm">{{ __('دُفع من الطلب سابقًا') }}</td><td class="n sm">{!! $amt($paid) !!}</td></tr>@endif
         @if ($guests > 1)<tr><td>{{ __('نصيب الشخص (:n)', ['n' => $guests]) }}</td><td class="n">{!! $amt(ceil($due / $guests * 100) / 100) !!}</td></tr>@endif
     </table>
+    @if ($pager)
+        <hr>
+        {{-- بطاقة الطلب بدل البيجر (TAS-3936): يمسح الزبون الرمز ويضيف الطلب إلى محفظته فيصله إشعار حين يجهز --}}
+        <div class="c" data-order-pager>
+            <div class="b">{{ __('طلبك رقم') }}</div>
+            <div class="b" style="font-size:2.4em;line-height:1.1" dir="ltr">#{{ $pager['number'] }}</div>
+            <img src="{{ $pager['qr'] }}" style="width:{{ $w == 58 ? 26 : 30 }}mm;height:{{ $w == 58 ? 26 : 30 }}mm;margin-top:2px" alt="QR">
+            <div class="sm">{{ __('امسح الرمز وأضف الطلب إلى محفظة جوالك، ليصلك تنبيه حين يجهز') }}</div>
+        </div>
+    @endif
     <hr>
     <div class="c sm">{{ $est->vat_number ? __('تُصدر الفاتورة الضريبية عند الدفع.') : __('تُصدر الفاتورة عند الدفع.') }}</div>
     <div class="c b" style="margin-top:4px">{{ $terms['closing'] }}</div>

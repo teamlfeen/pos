@@ -1339,6 +1339,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/orders/{order}/cancel', 'cancel')->name('orders.cancel');
         Route::post('/orders/{order}/deliver', 'deliver')->name('orders.deliver');
         Route::get('/orders/{order}/bill', 'bill')->name('orders.bill');
+        Route::get('/orders/{order}/pager', 'pager')->name('orders.pager');
         Route::post('/sold-out', 'soldOut')->name('sold-out');
         Route::post('/requests/{tableRequest}/accept', 'acceptRequest')->wherePublicId('tableRequest')->name('requests.accept');
         Route::post('/requests/{tableRequest}/reject', 'rejectRequest')->wherePublicId('tableRequest')->name('requests.reject');

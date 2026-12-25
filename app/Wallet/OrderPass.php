@@ -37,6 +37,12 @@ class OrderPass
         return self::configured() && ($est->settings['order_pager'] ?? true);
     }
 
+    /** الطلب المحلي بلا خدمة طاولات: يجلس الزبون ويستلم طلبه بنفسه من الكاونتر (establishments.settings.dine_in_pickup) */
+    public static function selfPickup(?Establishment $est): bool
+    {
+        return (bool) ($est?->settings['dine_in_pickup'] ?? false);
+    }
+
     /** حالة طلب نقطة البيع كما يراها الزبون: [المفتاح، العنوان] */
     public static function orderState(RestaurantOrder $o): array
     {
@@ -48,16 +54,17 @@ class OrderPass
             return ['done', __('سُلّم الطلب')];
         }
         if ($statuses->isNotEmpty() && $statuses->every(fn ($s) => in_array($s, ['ready', 'served'], true))) {
-            return ['ready', self::readyLabel($o->service)];
+            return ['ready', self::readyLabel($o->service, self::selfPickup($o->branch?->establishment))];
         }
 
         return $o->held && $o->release_at?->isFuture() ? ['held', __('مؤكد ومجدول')] : ['accepted', __('قيد التحضير')];
     }
 
-    public static function readyLabel(?string $service): string
+    /** نص «جاهز» حسب نوع الطلب، والمحلي بلا خدمة طاولات يستلمه الزبون بنفسه */
+    public static function readyLabel(?string $service, bool $selfPickup = false): string
     {
-        return match ($service) {
-            'delivery' => __('جاهز وفي الطريق إليك'), 'dine_in' => __('جاهز ويُقدَّم إليك'), default => __('جاهز للاستلام'),
+        return match (true) {
+            $service === 'delivery' => __('جاهز وفي الطريق إليك'), $service === 'dine_in' && ! $selfPickup => __('جاهز ويُقدَّم إليك'), default => __('جاهز للاستلام'),
         };
     }
 
@@ -78,7 +85,7 @@ class OrderPass
             [$order, $branch, $service] = [$r->restaurantOrder, $r->branch, $r->service ?: 'dine_in'];
             $ref = MenuReceipt::ref($r);
         } else {
-            $order = $pass->restaurantOrder->loadMissing('tickets', 'branch');
+            $order = $pass->restaurantOrder->loadMissing('tickets', 'branch.establishment');
             [$state, $label] = self::orderState($order);
             [$branch, $service, $ref] = [$order->branch, $order->service, null];
         }
@@ -143,11 +150,24 @@ class OrderPass
      */
     public static function receipt(Invoice $invoice): ?array
     {
-        if (! $invoice->restaurant_order_id || $invoice->kind !== 'sale' || ! self::configured() || ! self::on($invoice->establishment)) {
+        if (! $invoice->restaurant_order_id || $invoice->kind !== 'sale' || ! self::configured()) {
             return null;
         }
-        $order = $invoice->restaurantOrder?->loadMissing('tickets');
-        if (! $order || in_array(self::orderState($order)[0], self::DONE, true)) {
+
+        return $invoice->restaurantOrder ? self::slip($invoice->restaurantOrder) : null;
+    }
+
+    /**
+     * رمز بطاقة الطلب لطلب نقطة البيع ما دام لم يُسلَّم: في الفاتورة، وفي «الحساب» قبل الدفع، وفي قسيمة «رمز التنبيه»
+     * للطلب الذي يُدفع عند الاستلام أو بعد الأكل (السفري والمحلي بلا خدمة طاولات). null = لا يُطبع.
+     *
+     * @return array{number: int, qr: string}|null
+     */
+    public static function slip(RestaurantOrder $order): ?array
+    {
+        $order->loadMissing('tickets', 'branch.establishment');
+        $est = $order->branch?->establishment;
+        if (! $est || ! self::on($est) || in_array(self::orderState($order)[0], self::DONE, true)) {
             return null;
         }
         $pass = self::issue($order);

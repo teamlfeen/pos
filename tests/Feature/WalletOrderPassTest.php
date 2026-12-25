@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\CashRegister;
+use App\Models\DiningTable;
 use App\Models\Invoice;
 use App\Models\KitchenTicket;
 use App\Models\Plan;
@@ -188,5 +189,49 @@ class WalletOrderPassTest extends TestCase
         // بلا مفاتيح محفظة: لا إعداد ولا رمز
         config(['wallet.apple.certificate' => null, 'wallet.google.issuer_id' => null]);
         $this->get(route('restaurant.tables.index'))->assertOk()->assertDontSee('data-order-pager-setting', false);
+    }
+
+    public function test_self_service_dine_in_and_pay_on_pickup_orders_get_the_pager_slip_and_are_called_to_collect(): void
+    {
+        // طاولات بلا خدمة تقديم: يجلس الزبون ويستلم طلبه بنفسه
+        $this->actingAs($this->owner)->get(route('restaurant.tables.index'))->assertOk()->assertSee('data-dine-in-pickup-setting', false);
+        $this->post(route('restaurant.tables.order-pager'), ['dine_in_pickup' => '1'])->assertRedirect()->assertSessionHas('status', 'الطلب المحلي يستلمه الزبون بنفسه حين يجهز.');
+        $est = $this->owner->establishment->fresh();
+        $this->assertTrue($est->settings['dine_in_pickup']);
+        $this->assertTrue($est->settings['order_pager'] ?? true); // الإعداد الآخر لم يتغير
+
+        // طلب محلي يُدفع بعد الأكل: يصل المطبخ بلا فاتورة، فيُطبع الرمز في قسيمة «رمز التنبيه» وفي الحساب
+        $table = DiningTable::whereHas('branch', fn ($q) => $q->where('establishment_id', $this->owner->establishment_id))->first();
+        $items = [['product_id' => $this->burger->id, 'quantity' => 1]];
+        $res = $this->postJson(route('restaurant.orders.store'), ['cash_register_id' => $this->register->id, 'service' => 'dine_in', 'table_id' => $table->id, 'items' => $items, 'total' => 0])->assertSuccessful();
+        $order = RestaurantOrder::findOrFail($res->json('order.id'));
+        $this->assertSame(route('restaurant.orders.pager', $order), $res->json('order.pager_url'));
+        $this->assertFalse(Invoice::where('restaurant_order_id', $order->id)->exists());
+        $this->get($res->json('order.pager_url'))->assertOk()->assertSee('data-order-pager', false)->assertSee('#'.$order->number)->assertSee($table->name);
+        $this->get(route('restaurant.orders.bill', $order))->assertOk()->assertSee('data-order-pager', false);
+        $pass = WalletPass::where('restaurant_order_id', $order->id)->sole();
+        $this->assertSame('accepted', $pass->state);
+        $pass->forceFill(['google_issued_at' => now()])->save();
+
+        // جاهز: «جاهز للاستلام» لا «يُقدَّم إليك»
+        $ticket = KitchenTicket::where('restaurant_order_id', $order->id)->sole();
+        $this->postJson(route('kitchen.tickets.update', $ticket), ['status' => 'ready'])->assertOk();
+        Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), 'loyaltyObject/') && ($r['messages'][0]['body'] ?? null) === 'طلبك رقم '.$order->number.': جاهز للاستلام');
+        $this->assertSame('جاهز للاستلام', $this->stateField($this->passJson($pass))['value']);
+
+        // مع خدمة الطاولات يقدّمه الموظف
+        $this->post(route('restaurant.tables.order-pager'), ['dine_in_pickup' => '0'])->assertSessionHas('status', 'الطلب المحلي يُقدَّم إلى الطاولة.');
+        $this->assertSame('جاهز ويُقدَّم إليك', $this->stateField($this->passJson($pass))['value']);
+
+        // استلام يُدفع عند الاستلام (بلا طاولات): القسيمة نفسها
+        $pickup = $this->postJson(route('restaurant.orders.store'), ['cash_register_id' => $this->register->id, 'service' => 'pickup', 'delivery' => ['phone' => '0530731034'], 'items' => $items, 'total' => 0])->assertSuccessful();
+        $this->get($pickup->json('order.pager_url'))->assertOk()->assertSee('data-order-pager', false);
+
+        // التاجر أوقف التنبيه: لا زر ولا قسيمة
+        $this->post(route('restaurant.tables.order-pager'), ['order_pager' => '0']);
+        $off = $this->postJson(route('restaurant.orders.store'), ['cash_register_id' => $this->register->id, 'service' => 'pickup', 'delivery' => ['phone' => '0530731034'], 'items' => $items, 'total' => 0])->assertSuccessful();
+        $this->assertNull($off->json('order.pager_url'));
+        $this->get(route('restaurant.orders.pager', $off->json('order.key')))->assertNotFound();
+        $this->get(route('restaurant.orders.bill', $off->json('order.key')))->assertOk()->assertDontSee('data-order-pager', false);
     }
 }

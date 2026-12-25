@@ -39,6 +39,7 @@
         <span class="min-w-0"><b id="rOrderNo" class="block"></b><span id="rOrderMeta" class="block truncate text-xs text-slate-500"></span></span>
         <span class="grid w-full grid-cols-2 justify-items-start gap-x-3 gap-y-1 border-t border-slate-200 pt-1.5 dark:border-slate-700">
             <button type="button" id="rBillBtn" class="text-xs font-semibold underline-offset-4 hover:underline" onclick="POS.rBill()" title="{{ __('حساب الطاولة قبل الدفع (ليس فاتورة)') }}">{{ __('طباعة الحساب') }}</button>
+            <button type="button" id="rPagerBtn" class="hidden text-xs font-semibold underline-offset-4 hover:underline" onclick="POS.rPager()" title="{{ __('قسيمة برقم الطلب ورمز يضيفه الزبون إلى محفظة جواله، فيصله تنبيه حين يجهز (بدل جهاز النداء)') }}">{{ __('رمز التنبيه') }}</button>
             <button type="button" id="rSplitBtn" class="text-xs font-semibold underline-offset-4 hover:underline" onclick="POS.rSplit()" title="{{ __('دفع جزء من الطلب بفاتورة مستقلة') }}">{{ __('تقسيم الحساب') }}</button>
             <button type="button" class="text-xs text-slate-500 underline-offset-4 hover:underline" onclick="POS.rDetach()" title="{{ __('يبقى الطلب مفتوحًا على طاولته') }}">{{ __('طلب جديد') }}</button>
             <button type="button" class="text-xs text-rose-600 underline-offset-4 hover:underline" onclick="POS.rCancel()">{{ __('إلغاء الطلب') }}</button>

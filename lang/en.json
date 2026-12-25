@@ -24049,5 +24049,17 @@
     "نُنبّهك حين يجهز طلبك": "We will alert you when your order is ready",
     "أضف الطلب إلى محفظة جوالك، وسيصلك إشعار على شاشة القفل حين يجهز.": "Add the order to your phone wallet and you will get a lock-screen notification when it is ready.",
     "تنبيه جاهزية الطلب في محفظة الجوال (بدل جهاز النداء)": "Order-ready alert in the phone wallet (instead of a pager)",
-    "يُطبع في فاتورة الطلب الذي لم يُسلَّم رمز يمسحه الزبون، ويظهر زر في إيصال المنيو، فيضيف طلبه إلى Apple Wallet أو Google Wallet، ويصله إشعار على شاشة القفل حين يحوّله المطبخ إلى «جاهز».": "Receipts of orders not yet handed over carry a code the customer scans, and the menu receipt shows a button, to add the order to Apple Wallet or Google Wallet. The customer gets a lock-screen notification when the kitchen marks it «Ready»."
+    "رمز التنبيه للطلب رقم :n": "Ready alert code for order #:n",
+    "طلبك رقم": "Your order number",
+    "امسح الرمز وأضف الطلب إلى محفظة جوالك، ليصلك تنبيه حين يجهز": "Scan the code and add the order to your phone wallet to get an alert when it is ready",
+    "أبقِ هذه القسيمة معك حتى تستلم طلبك.": "Keep this slip until you collect your order.",
+    "تقديم الطلب المحلي": "Serving dine-in orders",
+    "يقدّمه الموظف إلى الطاولة": "Staff serve it at the table",
+    "يستلمه الزبون بنفسه من الكاونتر (خدمة ذاتية)": "Customer picks it up (self-service)",
+    "في الخدمة الذاتية يجلس الزبون على الطاولة، وحين يجهز طلبه يُبلَّغ بأنه «جاهز للاستلام» بدل «يُقدَّم إليك».": "With self-service the customer sits at a table, and when the order is ready they are told it is “Ready for pickup” instead of “Being served to you”.",
+    "يُطبع رمز يمسحه الزبون في فاتورة الطلب الذي لم يُسلَّم، وفي الحساب، وفي قسيمة «رمز التنبيه» للطلب الذي يُدفع عند الاستلام، ويظهر زر في إيصال المنيو، فيضيف طلبه إلى Apple Wallet أو Google Wallet، ويصله إشعار على شاشة القفل حين يحوّله المطبخ إلى «جاهز».": "A code the customer scans is printed on the invoice of an order not yet handed over, on the bill, and on a “Ready alert code” slip for orders paid on pickup, and the menu receipt shows a button, so they add the order to Apple Wallet or Google Wallet and get a lock-screen notification when the kitchen marks it “Ready”.",
+    "رمز التنبيه": "Ready alert code",
+    "قسيمة برقم الطلب ورمز يضيفه الزبون إلى محفظة جواله، فيصله تنبيه حين يجهز (بدل جهاز النداء)": "A slip with the order number and a code the customer adds to their phone wallet to get an alert when it is ready (instead of a pager)",
+    "الطلب المحلي يستلمه الزبون بنفسه حين يجهز.": "Customers now collect dine-in orders themselves when ready.",
+    "الطلب المحلي يُقدَّم إلى الطاولة.": "Dine-in orders are now served at the table."
 }
