@@ -120,6 +120,35 @@ class KitchenRejectTest extends TestCase
 
     public function test_a_ticket_older_than_a_day_shows_its_fixed_time_not_a_growing_duration(): void
     {
-        $this->actingAs($this->owner)->get(route('kitchen.index'))->assertOk()->assertSee('if (s < 86400) return duration(s);', false)->assertSee('el.textContent = age(el.dataset.at)', false);
+        $this->actingAs($this->owner)->get(route('kitchen.index'))->assertOk()->assertSee('return s < 86400 ? duration(s) : stamp(iso);', false)->assertSee('el.textContent = age(el.dataset.at)', false);
+    }
+
+    public function test_every_ticket_carries_its_invoice_or_menu_number_and_its_order_and_update_dates(): void
+    {
+        $order = $this->order();
+        \App\Models\TableRequest::create(['establishment_id' => $order->establishment_id, 'branch_id' => $order->branch_id, 'dining_table_id' => $order->dining_table_id,
+            'kind' => 'order', 'service' => 'dine_in', 'status' => 'accepted', 'restaurant_order_id' => $order->id, 'items' => []]);
+        $ref = \App\Support\MenuReceipt::ref($order->menuRequest()->firstOrFail());
+        $t = $this->feed()[0];
+        $this->assertSame([[__('طلب المنيو'), $ref]], $t['refs']);
+        $this->assertSame($order->created_at->toIso8601String(), $t['ordered_at']);
+        $this->assertNotEmpty($t['updated_at']);
+        $this->get(route('kitchen.index'))->assertSee('data-ticket-meta', false);
+
+        // بعد الدفع: رقم الفاتورة مع رقم طلب المنيو، وآخر تحديث يتقدّم
+        $this->travel(5)->minutes();
+        DB::table('branches')->where('establishment_id', $this->owner->establishment_id)->update(['channels' => json_encode(['menu']), 'site_type' => 'cloud']);
+        BranchChannels::forget();
+        \App\Models\RegisterSession::whereNull('closed_at')->update(['closed_at' => now()]);
+        $this->post(route('menu-orders.action', [$order, 'complete']), ['method' => 'cash'])->assertSessionHasNoErrors();
+        $order->refresh();
+        $this->assertNotNull($order->invoice_id);
+        $t = $this->feed()[0];
+        $this->assertSame([[__('الفاتورة'), $order->invoice->number], [__('طلب المنيو'), $ref]], $t['refs']);
+        $this->assertGreaterThan($t['ordered_at'], $t['updated_at']);
+        $ticket = KitchenTicket::where('restaurant_order_id', $order->id)->firstOrFail();
+        $tz = config('app.display_timezone');
+        $this->get(route('restaurant.tickets.print', $ticket))->assertOk()->assertSee($ref)->assertSee(__('تاريخ الطلب'))
+            ->assertSee($order->created_at->timezone($tz)->format('d/m/Y H:i:s'))->assertSee($order->lastUpdate($ticket)->timezone($tz)->format('d/m/Y H:i:s'));
     }
 }

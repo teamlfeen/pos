@@ -48,6 +48,10 @@
     @if ($order->status === 'cancelled')<div class="c" style="margin-top:4px"><span class="tag">{{ __('الطلب ملغى') }}</span></div>@endif
     <hr>
     <div class="meta"><span>{{ $ticket->created_at->timezone($tz)->format('H:i') }}</span><span>{{ $ticket->user?->name }}</span></div>
+    {{-- رقم الفاتورة أو طلب القناة، وتاريخ الطلب وآخر تحديث (TAS-3931) --}}
+    @foreach ($order->refs() as [$l, $v])<div class="meta"><span>{{ $l }}</span><b dir="ltr">{{ $v }}</b></div>@endforeach
+    <div class="meta"><span>{{ __('تاريخ الطلب') }}</span><span dir="ltr">{{ $order->created_at->timezone($tz)->format('d/m/Y H:i:s') }}</span></div>
+    <div class="meta"><span>{{ __('آخر تحديث') }}</span><span dir="ltr">{{ $order->lastUpdate($ticket)->timezone($tz)->format('d/m/Y H:i:s') }}</span></div>
     @if ($order->party && empty($order->delivery['name']))<div class="meta"><span>{{ __('العميل') }}</span><span>{{ $order->party->name }}</span></div>@endif
     @if ($order->contact())
         <hr>

@@ -53,7 +53,8 @@ class KitchenController extends Controller
     {
         $branchId = $this->branchId($request, $this->branches($request));
         $station = $request->query('station');
-        $tickets = KitchenTicket::with('order.diningTable:id,public_id,name', 'order.party:id,public_id,name', 'user:id,public_id,name', 'station:id,public_id,name')
+        $tickets = KitchenTicket::with('order.diningTable:id,public_id,name', 'order.party:id,public_id,name', 'user:id,public_id,name', 'station:id,public_id,name',
+            'order.invoice:id,public_id,number', 'order.onlineOrder:id,public_id,number', 'order.menuRequest:id,public_id,restaurant_order_id,service', 'order.deliveryOrder.channel')
             ->withExists('printJobs')->where('branch_id', $branchId)
             ->when($station === 'main', fn ($q) => $q->whereNull('kitchen_station_id'))
             ->when($station && $station !== 'main', fn ($q) => $q->where('kitchen_station_id', (int) $station))
@@ -73,6 +74,8 @@ class KitchenController extends Controller
             'can_cancel' => $canCancel && in_array($t->order->status, ['open', 'paid'], true) && ! $t->order->delivery_order_id && ! $t->isVoidSlip() && ! in_array($t->status, ['served', KitchenTicket::CANCELLED], true),
             'paid' => $t->order->status === 'paid',
             'cancel_url' => route('kitchen.tickets.cancel', $t),
+            // رقم الفاتورة أو طلب القناة، وتاريخ الطلب وآخر تحديث (TAS-3931)
+            'refs' => $t->order->refs(), 'ordered_at' => $t->order->created_at->toIso8601String(), 'updated_at' => $t->order->lastUpdate($t)->toIso8601String(),
             'at' => $t->created_at->toIso8601String(), 'ready_at' => $t->ready_at?->toIso8601String(),
             'update_url' => route('kitchen.tickets.update', $t), 'print_url' => route('restaurant.tickets.print', [$t, 'autoprint' => 1]),
         ])]);

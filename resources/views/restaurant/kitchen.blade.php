@@ -114,12 +114,8 @@
         };
         // بعد يوم كامل (TAS-3929): وقت الطلب نفسه ثابتًا بالتاريخ والثواني بدل مدة تكبر («09/12/2026 23:15:01»)
         const p2 = n => String(n).padStart(2, '0');
-        const age = iso => {
-            const s = secs(iso);
-            if (s < 86400) return duration(s);
-            const d = new Date(iso);
-            return `\u2066${p2(d.getDate())}/${p2(d.getMonth() + 1)}/${d.getFullYear()} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}\u2069`;
-        };
+        const stamp = iso => { const d = new Date(iso); return `\u2066${p2(d.getDate())}/${p2(d.getMonth() + 1)}/${d.getFullYear()} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}\u2069`; };
+        const age = iso => { const s = secs(iso); return s < 86400 ? duration(s) : stamp(iso); };
         const card = t => {
             const m = mins(t.at), late = t.status !== 'served' && !t.void_slip && m >= 15;
             return `<article class="card !p-0 overflow-hidden ${late ? 'ring-2 ring-slate-900 dark:ring-white' : ''} ${t.void_slip ? 'border-2 border-dashed !border-slate-900 dark:!border-white' : ''}" data-id="${t.id}">
@@ -128,6 +124,12 @@
                         <div class="mt-1 truncate font-semibold">${esc(t.place)}${t.guests ? ` · ${__(':n أشخاص').replace(':n', t.guests)}` : ''}${ALL && t.station ? ` <span class="badge">${esc(t.station)}</span>` : ''}${t.seq > 1 && !t.void_slip ? ` <span class="badge">${__('إضافة :n').replace(':n', t.seq - 1)}</span>` : ''}${t.void_slip ? ` <span class="badge badge-bad">${t.order_status === 'cancelled' ? __('أُلغي الطلب — أوقف تحضيره') : __('أصناف أُلغيت — أوقف تحضيرها')}</span>` : ''}</div></div>
                     <div class="shrink-0 text-end"><div class="text-lg font-bold tabular-nums ${late ? 'underline decoration-2 underline-offset-4' : ''}" data-at="${esc(t.at)}">${age(t.at)}</div><div class="text-xs text-slate-500">${esc(t.by || '')}</div></div>
                 </header>
+                ${/* رقم الفاتورة أو طلب القناة، وتاريخ الطلب وآخر تحديث (TAS-3931) */''}
+                <dl class="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 border-b border-slate-200 px-4 py-2 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400" data-ticket-meta>
+                    ${(t.refs || []).map(([l, v]) => `<dt>${esc(l)}</dt><dd class="font-semibold text-slate-900 tabular-nums dark:text-white" dir="ltr" style="text-align:start">${esc(v)}</dd>`).join('')}
+                    <dt>${__('تاريخ الطلب')}</dt><dd class="tabular-nums">${stamp(t.ordered_at)}</dd>
+                    <dt>${__('آخر تحديث')}</dt><dd class="tabular-nums">${stamp(t.updated_at)}</dd>
+                </dl>
                 <ul class="space-y-1.5 px-4 py-3 text-base">${t.items.map((i, n) => `${'station' in i && (n === 0 || t.items[n - 1].station !== i.station) ? `<li class="pt-1 text-xs font-bold uppercase tracking-wide text-slate-500 ${n ? 'border-t border-dashed border-slate-200 pt-2 dark:border-slate-700' : ''}">${esc(i.station || __('المطبخ العام'))}</li>` : ''}<li class="flex gap-2 ${i.void ? 'text-slate-400 line-through' : ''}"><b class="w-10 shrink-0 tabular-nums" dir="ltr">${qty(i.qty)}×</b><span class="min-w-0"><span class="font-semibold">${esc(i.name)}</span>${i.void ? ` <span class="badge badge-bad no-underline">${__('ملغى')}</span>` : ''}${i.mods ? `<span class="block text-sm font-semibold">+ ${esc(i.mods)}</span>` : ''}${i.note ? `<span class="block text-sm font-medium text-slate-600 dark:text-slate-300">← ${esc(i.note)}</span>` : ''}</span></li>`).join('')}</ul>
                 ${t.notes ? `<p class="border-t border-dashed border-slate-200 px-4 py-2 text-sm dark:border-slate-700"><b>${__('ملاحظة:')}</b> ${esc(t.notes)}</p>` : ''}
                 <footer class="flex gap-2 border-t border-slate-200 px-4 py-3 dark:border-slate-800">

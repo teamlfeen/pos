@@ -92,6 +92,33 @@ class RestaurantOrder extends Model
         return $q->where('status', 'paid')->when($yes, fn ($w) => $w->where($match), fn ($w) => $w->whereNot($match));
     }
 
+    /**
+     * أرقام الطلب الأخرى على التذكرة (TAS-3931): الفاتورة إن صدرت، ورقم طلب القناة الذي يعرفه الزبون (المنيو أو المتجر أو تطبيق التوصيل).
+     * @return list<array{0: string, 1: string}> [التسمية مترجمة، الرقم]
+     */
+    public function refs(): array
+    {
+        $refs = [];
+        if ($this->invoice_id && $this->invoice) {
+            $refs[] = [__('الفاتورة'), (string) $this->invoice->number];
+        }
+        if ($this->delivery_order_id && $this->deliveryOrder) {
+            $refs[] = [$this->deliveryOrder->channel?->label() ?? $this->deliveryOrder->platform, (string) $this->deliveryOrder->display_id];
+        } elseif ($this->online_order_id && $this->onlineOrder) {
+            $refs[] = [__('طلب المتجر'), (string) $this->onlineOrder->number];
+        } elseif ($this->menuRequest) {
+            $refs[] = [__('طلب المنيو'), \App\Support\MenuReceipt::ref($this->menuRequest)];
+        }
+
+        return $refs;
+    }
+
+    /** آخر تحديث للطلب أو لتذكرته (TAS-3931) */
+    public function lastUpdate(?KitchenTicket $ticket = null): \Illuminate\Support\Carbon
+    {
+        return collect([$this->updated_at, $ticket?->updated_at])->filter()->max();
+    }
+
     /** حالة الطلب المغلق كما تظهر في صفحة الطلبات: cancelled أو returned (رُد كاملًا) أو rejected (ينتظر المرتجع) أو partial أو paid */
     public function closedState(): ?string
     {

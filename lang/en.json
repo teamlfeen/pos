@@ -23981,5 +23981,7 @@
     "الطلبات الداخلية": "Internal requests",
     "مرتجع بالكامل": "Fully returned",
     "مرفوض — بانتظار المرتجع": "Rejected — return pending",
-    "مكتمل — مرتجع جزئيًا": "Completed — partly returned"
+    "مكتمل — مرتجع جزئيًا": "Completed — partly returned",
+    "طلب المتجر": "Store order",
+    "طلب المنيو": "Menu order"
 }
