@@ -141,7 +141,8 @@ class WalletPass extends Model
     public function colors(): array
     {
         // ألوان القالب الذي اختاره التاجر لكل بطاقات المحفظة (العميل والهدية والخصم)، و«هوية المتجر» قالب منها (بلاغ حسن 11/12: اختار الأسود فظهرت بطاقة الهدية بلون المتجر)
-        return CardDesign::colors($this->establishment);
+        // بطاقة الموظف بتصميمها المستقل إن اختاره التاجر (TAS-3946)
+        return $this->kind === 'staff' ? CardDesign::staffColors($this->establishment) : CardDesign::colors($this->establishment);
     }
 
     /** تصميم بطاقة العميل (null لبطاقة الهدية) */
@@ -155,17 +156,31 @@ class WalletPass extends Model
     {
         $bb = ($d = $this->design()) ? BranchBrand::cardBranch($this->establishment, $d) : null;
 
-        return substr(md5(json_encode([$d, $this->colors(), $this->establishment->settings['invoice']['logo'] ?? null, $bb?->brand])), 0, 8);
+        return substr(md5(json_encode([$d, $this->colors(), $this->establishment->settings['invoice']['logo'] ?? null, $bb?->brand, $this->logoPath(), $this->logoPlate()])), 0, 8);
     }
 
     /** شعار البطاقة الخاص بها إن رُفع (وإلا شعار المنشأة) */
     public function logoPath(): ?string
     {
+        // بطاقة الموظف: شعارها المستقل، وإلا شعار بطاقة العميل، وإلا المنشأة (TAS-3946)
+        if ($this->kind === 'staff') {
+            $s = CardDesign::staff($this->establishment);
+
+            return (! $s['follow'] ? $s['logo'] : null) ?? CardDesign::for($this->establishment)['logo'];
+        }
         $d = $this->design();
         // وإلا شعار هوية الفرع المختار للبطاقة (TAS-2971)
         $bb = $d ? BranchBrand::cardBranch($this->establishment, $d) : null;
 
         return $d['logo'] ?? ($bb && BranchBrand::ownLogo($bb) ? BranchBrand::logoPath($bb) : null);
+    }
+
+    /** لوحة بيضاء خلف الشعار الملوّن على البطاقة الداكنة (TAS-3946): من تصميم بطاقة الموظف المستقل، وإلا من تصميم بطاقة العميل */
+    public function logoPlate(): bool
+    {
+        $s = $this->kind === 'staff' ? CardDesign::staff($this->establishment) : null;
+
+        return $s && ! $s['follow'] ? $s['logo_plate'] : CardDesign::for($this->establishment)['logo_plate'];
     }
 
     /**

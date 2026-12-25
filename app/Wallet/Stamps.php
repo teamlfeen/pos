@@ -12,7 +12,7 @@ namespace App\Wallet;
 class Stamps
 {
     /** أشكال الختم في تصميم البطاقة */
-    public const SHAPES = ['auto' => 'بحسب النشاط', 'check' => 'علامة صح', 'cup' => 'كوب', 'star' => 'نجمة', 'heart' => 'قلب', 'logo' => 'شعار المتجر'];
+    public const SHAPES = ['auto' => 'بحسب النشاط', 'check' => 'علامة صح', 'cup' => 'كوب', 'star' => 'نجمة', 'heart' => 'قلب', 'logo' => 'شعار المتجر', 'image' => 'صورة من اختيارك'];
 
     /** الشكل المرسوم من التصميم: «بحسب النشاط» محلول في CardDesign::for إلى art:<رسم النشاط> (TAS-3944) */
     public static function shapeOf(?array $design): string
@@ -54,6 +54,8 @@ class Stamps
         $faintInk = imagecolorallocate($img, ...array_map(fn ($a, $b) => (int) round($a + ($b - $a) * 0.18), [$br, $bgc, $bb], [$fr, $fgc, $fb]));
         imagealphablending($img, true);
         $artKey = str_starts_with($shape, 'art:') ? substr($shape, 4) : null;
+        // ختم التاجر (TAS-3946): صورة المكتمل، وصورة غير المكتمل أو المكتمل باهتًا
+        $own = str_starts_with($shape, 'img:') ? self::ownImages(substr($shape, 4)) : null;
         $art = $artKey ? StampArt::png($artKey) : null;
         $top = $y + (int) round(($h - $rows * $cell) / 2);
         for ($i = 0; $i < $slots; $i++) {
@@ -65,6 +67,11 @@ class Stamps
             $cx = (int) round($left + ($col + 0.5) * $cell);
             $cy = (int) round($top + ($row + 0.5) * $cell);
             $filled = $i < $have;
+            if ($own) {
+                self::paste($img, $filled ? $own[0] : $own[1], $cx, $cy, (int) round($cell * 0.9));
+
+                continue;
+            }
             if ($art) {
                 // رسم النشاط بلا دائرة يملأ الخانة، وعليه الشعار: المكتسب بلون النص كاملًا، وغير المكتسب باهت (مرجع حسن IMG_6727)
                 self::art($img, $art, $artKey, $cx, $cy, (int) round($cell * 0.94), $filled ? $solid : $faint, $logo, $filled ? $ink : $faintInk, $filled);
@@ -81,6 +88,51 @@ class Stamps
                 self::shape($img, $shape, $cx, $cy, $d, $faint, $logo, true);
             }
         }
+    }
+
+    /** @return array{0: \GdImage, 1: \GdImage}|null صورتا الختم من «المكتمل|غير المكتمل»، وبلا الثانية تُصنع من الأولى باهتة */
+    private static function ownImages(string $paths): ?array
+    {
+        [$on, $off] = array_pad(explode('|', $paths, 2), 2, '');
+        $load = function (string $p): ?\GdImage {
+            $img = $p !== '' && \Illuminate\Support\Facades\Storage::disk('local')->exists($p) ? @imagecreatefromstring(\Illuminate\Support\Facades\Storage::disk('local')->get($p)) : false;
+            if (! $img) {
+                return null;
+            }
+            imagepalettetotruecolor($img);
+            imagesavealpha($img, true);
+
+            return $img;
+        };
+        if (! ($a = $load($on))) {
+            return null;
+        }
+        if (! ($b = $load($off))) {
+            $b = imagecreatetruecolor(imagesx($a), imagesy($a));
+            imagesavealpha($b, true);
+            imagealphablending($b, false);
+            imagecopy($b, $a, 0, 0, 0, 0, imagesx($a), imagesy($a));
+            // الشفافية 0–127: الباهت نحو 30% من الظهور
+            for ($x = 0; $x < imagesx($b); $x++) {
+                for ($y = 0; $y < imagesy($b); $y++) {
+                    $c = imagecolorat($b, $x, $y);
+                    $alpha = 127 - (int) round((127 - (($c >> 24) & 0x7F)) * 0.3);
+                    imagesetpixel($b, $x, $y, ($alpha << 24) | ($c & 0xFFFFFF));
+                }
+            }
+        }
+
+        return [$a, $b];
+    }
+
+    /** يضع الصورة في وسط خانة مربعة بنسبة أبعادها */
+    private static function paste(\GdImage $img, \GdImage $src, int $cx, int $cy, int $box): void
+    {
+        [$sw, $sh] = [imagesx($src), imagesy($src)];
+        $k = $box / max($sw, $sh);
+        [$dw, $dh] = [max(1, (int) round($sw * $k)), max(1, (int) round($sh * $k))];
+        imagealphablending($img, true);
+        imagecopyresampled($img, $src, $cx - intdiv($dw, 2), $cy - intdiv($dh, 2), 0, 0, $dw, $dh, $sw, $sh);
     }
 
     private static function shape(\GdImage $img, string $shape, int $cx, int $cy, int $d, int $color, ?\GdImage $logo, bool $empty): void

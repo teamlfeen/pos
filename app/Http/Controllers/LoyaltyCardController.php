@@ -38,6 +38,13 @@ class LoyaltyCardController extends Controller
             // رسم النشاط لختم «بحسب النشاط» (TAS-3944)
             'stampArt' => ['svg' => \App\Wallet\StampArt::svg($art = str_starts_with($design['stamp_shape'], 'art:') ? substr($design['stamp_shape'], 4) : \App\Wallet\StampArt::forEstablishment($est, $design['branch'])), 'box' => \App\Wallet\StampArt::logoBox($art)],
             'stripImage' => CardDesign::dataUri($design['strip_image']),
+            // التصميم الحر (TAS-3946): صورتا الختم، وبطاقة الموظف، وتبويب Poster فقط إن كان مفعّلًا
+            'stampOn' => CardDesign::dataUri($design['stamp_on']),
+            'stampOff' => CardDesign::dataUri($design['stamp_off']),
+            'staff' => $staff = CardDesign::staff($est),
+            'staffLogo' => CardDesign::dataUri($staff['logo']),
+            'staffColors' => CardDesign::staffColors($est, ['follow' => false] + $staff),
+            'posterOn' => \App\Wallet\ApplePass::posterOn(),
             'bgImage' => CardDesign::dataUri($design['bg_image']),
             'enabled' => Loyalty::enabled($est),
             'sample' => [
@@ -77,6 +84,17 @@ class LoyaltyCardController extends Controller
             'strip_text' => ['nullable', 'string', 'max:40'],
             'stamp' => ['nullable', Rule::in(array_keys(\App\Wallet\Stamps::SHAPES))],
             'logo_file' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:4096'],
+            // التصميم الحر (TAS-3946): صورتا الختم، والشعار بلا خلفية، وبطاقة الموظف
+            'stamp_on_file' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:4096'],
+            'stamp_off_file' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:4096'],
+            'remove_stamp_off' => ['nullable', 'boolean'],
+            'logo_plate' => ['nullable', 'boolean'],
+            'staff_follow' => ['nullable', 'boolean'],
+            'staff_template' => ['nullable', Rule::in(array_keys(CardDesign::TEMPLATES))],
+            'staff_bg' => $hex, 'staff_fg' => $hex, 'staff_label' => $hex,
+            'staff_logo_file' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:4096'],
+            'remove_staff_logo' => ['nullable', 'boolean'],
+            'staff_logo_plate' => ['nullable', 'boolean'],
             'strip_file' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:6144'],
             'remove_logo' => ['nullable', 'boolean'],
             'logo_place' => ['nullable', Rule::in(array_keys(CardDesign::LOGO_PLACES))],
@@ -112,7 +130,8 @@ class LoyaltyCardController extends Controller
         ], [], [
             'template' => __('القالب'), 'bg' => __('لون الخلفية'), 'fg' => __('لون النص'), 'label' => __('لون التسميات'), 'title_color' => __('لون العنوان'),
             'bg_style' => __('الخلفية'), 'bg2' => __('اللون الثاني للتدرج'), 'bg_file' => __('صورة الخلفية'),
-            'strip' => __('الشريط'), 'strip_text' => __('النص على الشريط'), 'logo_file' => __('شعار البطاقة'), 'strip_file' => __('صورة الشريط'),
+            'strip' => __('الشريط'), 'strip_text' => __('النص على الشريط'), 'stamp_on_file' => __('صورة الختم المكتمل'), 'stamp_off_file' => __('صورة الختم غير المكتمل'),
+            'staff_template' => __('قالب بطاقة الموظف'), 'staff_bg' => __('لون الخلفية'), 'staff_fg' => __('لون النص'), 'staff_label' => __('لون التسميات'), 'staff_logo_file' => __('شعار بطاقة الموظف'), 'logo_file' => __('شعار البطاقة'), 'strip_file' => __('صورة الشريط'),
             'logo_place' => __('مكان الشعار'), 'logo_size' => __('حجم الشعار'), 'brand_text' => __('اسم العلامة'), 'font' => __('الخط'),
             'fields' => __('الحقول الظاهرة'), 'places.*' => __('مكان الحقل'), 'labels.*.ar' => __('التسمية بالعربية'), 'labels.*.en' => __('التسمية بالإنجليزية'),
             'barcode' => __('الرمز'), 'barcode_text' => __('النص تحت الرمز'), 'barcode_custom' => __('النص تحت الرمز'),
@@ -135,7 +154,14 @@ class LoyaltyCardController extends Controller
             'links' => $request->has('links_set') ? $request->boolean('links') : $old['links'], 'notify' => $request->has('links_set') ? $request->boolean('notify') : $old['notify'],
             'offer' => $request->has('links_set') ? $request->boolean('offer') : $old['offer'],
             'logo' => $request->boolean('remove_logo') ? null : $old['logo'], 'strip_image' => $old['strip_image'],
-            'bg_image' => $request->boolean('remove_bg') ? null : $old['bg_image']];
+            'bg_image' => $request->boolean('remove_bg') ? null : $old['bg_image'],
+            'stamp_on' => $old['stamp_on'], 'stamp_off' => $request->boolean('remove_stamp_off') ? null : $old['stamp_off'],
+            'logo_plate' => $request->has('logo_plate') ? $request->boolean('logo_plate') : $old['logo_plate']];
+        foreach (['stamp_on', 'stamp_off'] as $k) {
+            if ($request->hasFile($k.'_file')) {
+                $new[$k] = CardDesign::storeImage($est, $request->file($k.'_file'), 'stamp') ?? $new[$k];
+            }
+        }
         if ($request->hasFile('logo_file')) {
             $new['logo'] = CardDesign::storeImage($est, $request->file('logo_file'), 'logo') ?? $new['logo'];
         }
@@ -151,15 +177,33 @@ class LoyaltyCardController extends Controller
         if ($new['bg_style'] === 'image' && ! $new['bg_image']) {
             return back()->withInput()->withErrors(['bg_file' => __('ارفع صورة الخلفية أو اختر نوعًا آخر.')]);
         }
+        if ($new['stamp'] === 'image' && ! $new['stamp_on']) {
+            return back()->withInput()->withErrors(['stamp_on_file' => __('ارفع صورة الختم المكتمل أو اختر شكلًا آخر.')]);
+        }
+        // بطاقة الموظف: تتبع تصميم بطاقة العميل، أو قالب وألوان وشعار مستقلة (TAS-3946)
+        $oldStaff = CardDesign::staff($est);
+        $staff = $request->has('staff_follow') ? [
+            'follow' => $request->boolean('staff_follow'), 'template' => $data['staff_template'] ?? $oldStaff['template'],
+            'bg' => $data['staff_bg'] ?? null, 'fg' => $data['staff_fg'] ?? null, 'label' => $data['staff_label'] ?? null,
+            'logo' => $request->boolean('remove_staff_logo') ? null : $oldStaff['logo'],
+            'logo_plate' => $request->has('staff_logo_plate') ? $request->boolean('staff_logo_plate') : $oldStaff['logo_plate'],
+        ] : $oldStaff;
+        if ($request->hasFile('staff_logo_file')) {
+            $staff['logo'] = CardDesign::storeImage($est, $request->file('staff_logo_file'), 'logo') ?? $staff['logo'];
+        }
         // الصورة المستبدلة أو المحذوفة لا تبقى في التخزين
-        foreach (['logo', 'strip_image', 'bg_image'] as $k) {
+        foreach (['logo', 'strip_image', 'bg_image', 'stamp_on', 'stamp_off'] as $k) {
             if ($old[$k] && $old[$k] !== $new[$k]) {
                 Storage::disk('local')->delete($old[$k]);
             }
         }
+        if ($oldStaff['logo'] && $oldStaff['logo'] !== $staff['logo']) {
+            Storage::disk('local')->delete($oldStaff['logo']);
+        }
         $design = CardDesign::normalize($new);
         $loyalty = $est->settings['loyalty'] ?? [];
         $loyalty['card'] = $design;
+        $loyalty['staff_card'] = CardDesign::normalizeStaff($staff);
         $est->update(['settings' => array_merge($est->settings ?? [], ['loyalty' => $loyalty])]);
         // البطاقات المضافة إلى المحافظ تتحدث بالتصميم الجديد، وبطاقات الهدية والخصم بألوانه
         RefreshLoyaltyCards::dispatch($est->id, null)->afterCommit();

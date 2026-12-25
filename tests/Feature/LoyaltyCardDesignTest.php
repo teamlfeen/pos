@@ -123,6 +123,53 @@ class LoyaltyCardDesignTest extends TestCase
         $this->get(route('wallet.strip', $pass->serial))->assertNotFound();
     }
 
+    /** TAS-3946: ختم من صورة التاجر (المكتمل، وغير المكتمل أو المكتمل باهتًا)، والشعار بلا لوحة، وقسم بطاقة الموظف ومعاينتها */
+    public function test_own_stamp_images_logo_plate_and_staff_section(): void
+    {
+        Queue::fake();
+        $this->actingAs($this->owner)->get(route('loyalty.card'))->assertOk()
+            ->assertSee('صورة من اختيارك')->assertSee('name="stamp_on_file"', false)->assertSee('name="logo_plate"', false)
+            ->assertSee('بطاقة الموظف')->assertSee('name="staff_follow"', false)->assertSee('data-pv="staff"', false);
+        // «صورة من اختيارك» بلا صورة مرفوضة
+        $this->save(['stamp' => 'image'])->assertSessionHasErrors('stamp_on_file');
+
+        $green = imagecreatetruecolor(200, 200);
+        imagefill($green, 0, 0, imagecolorallocate($green, 20, 200, 60));
+        ob_start();
+        imagepng($green);
+        $this->save(['stamp' => 'image', 'stamp_on_file' => UploadedFile::fake()->createWithContent('on.png', (string) ob_get_clean()), 'logo_plate' => '0'])->assertSessionHasNoErrors();
+        $d = $this->design();
+        $this->assertSame(['image', false, null], [$d['stamp'], $d['logo_plate'], $d['stamp_off']]);
+        Storage::disk('local')->assertExists($d['stamp_on']);
+        $this->assertSame('img:'.$d['stamp_on'].'|', $d['stamp_shape']);
+
+        // تُملأ من اليمين: الختم المكتسب بالصورة كما هي، وغير المكتسب باهت على الخلفية
+        $img = imagecreatetruecolor(600, 200);
+        \App\Wallet\Stamps::draw($img, 0, 0, 600, 200, ['have' => 1, 'of' => 2], '#ffffff', '#000000', $d['stamp_shape']);
+        $rgb = fn (int $x, int $y) => array_values(array_slice(imagecolorsforindex($img, imagecolorat($img, $x, $y)), 0, 3));
+        $this->assertSame([20, 200, 60], $rgb(450, 100));
+        [, $g] = $rgb(150, 100);
+        $this->assertTrue($g > 20 && $g < 100);
+
+        // صورة غير المكتمل تُستخدم كما هي، وحذفها يرجع إلى الباهت، والشكل الآخر يحذف الصورتين من التخزين
+        $red = imagecreatetruecolor(200, 200);
+        imagefill($red, 0, 0, imagecolorallocate($red, 210, 20, 20));
+        ob_start();
+        imagepng($red);
+        $this->save(['stamp' => 'image', 'stamp_off_file' => UploadedFile::fake()->createWithContent('off.png', (string) ob_get_clean())])->assertSessionHasNoErrors();
+        $d2 = $this->design();
+        $this->assertSame($d['stamp_on'], $d2['stamp_on']);
+        $img = imagecreatetruecolor(600, 200);
+        \App\Wallet\Stamps::draw($img, 0, 0, 600, 200, ['have' => 1, 'of' => 2], '#ffffff', '#000000', $d2['stamp_shape']);
+        $this->assertSame([210, 20, 20], array_values(array_slice(imagecolorsforindex($img, imagecolorat($img, 150, 100)), 0, 3)));
+        $this->save(['stamp' => 'image', 'remove_stamp_off' => 1]);
+        $this->assertNull($this->design()['stamp_off']);
+        Storage::disk('local')->assertMissing($d2['stamp_off']);
+
+        // الشعار بلا لوحة يصل إلى بطاقة العميل
+        $this->assertFalse(WalletPass::for($this->customer)->logoPlate());
+    }
+
     public function test_pkpass_fields_follow_the_design(): void
     {
         Queue::fake();

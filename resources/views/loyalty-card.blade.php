@@ -15,7 +15,7 @@
     $val = fn (string $k) => old($k, $design[$k]);
     $money = fn ($v) => number_format((float) $v, 2);
     $locale = app()->getLocale();
-    $jsText = ['title' => __('بطاقة العميل'), 'back' => __('خلف البطاقة'), 'show' => __('اعرض الرمز عند الدفع لتُحتسب لك النقاط أو تستبدلها.'), 'poster' => __('شكل البطاقة في آيفون بنظام iOS 27 وما بعده.'), 'free' => __('قسائم مجانية')];
+    $jsText = ['title' => __('بطاقة العميل'), 'back' => __('خلف البطاقة'), 'show' => __('اعرض الرمز عند الدفع لتُحتسب لك النقاط أو تستبدلها.'), 'poster' => __('شكل البطاقة في آيفون بنظام iOS 27 وما بعده.'), 'free' => __('قسائم مجانية'), 'stamps' => __('الأختام'), 'waiting' => __('طلبات بانتظارك'), 'employee' => __('الموظف'), 'employeeName' => auth()->user()->name, 'branch' => __('الفرع'), 'branchName' => __('الفرع الرئيسي')];
     $radio = fn (string $name, string $value, string $text, $current, bool $required = false) => '<label class="chip cursor-pointer"><input type="radio" name="'.$name.'" value="'.e($value).'" class="sr-only"'.($current === $value ? ' checked' : '').($required ? ' required' : '').'>'.e($text).'</label>';
 @endphp
 <x-layouts.app :title="__('تصميم بطاقة العميل')">
@@ -98,6 +98,11 @@
                         <label class="mt-2 inline-flex items-center gap-2 text-sm"><input type="checkbox" name="remove_logo" value="1"> {{ __('حذف الشعار الخاص والرجوع إلى شعار المنشأة') }}</label>
                     @endif
                 </div>
+                <div>
+                    <input type="hidden" name="logo_plate" value="0">
+                    <label class="inline-flex items-start gap-2 text-sm"><input type="checkbox" name="logo_plate" value="1" class="mt-1" @checked(old('logo_plate', $design['logo_plate']))>
+                        <span><span class="font-medium">{{ __('لوحة بيضاء خلف الشعار الملوّن') }}</span><span class="block text-xs text-slate-500">{{ __('تُظهر الشعار الملوّن على البطاقة الداكنة. ألغها ليظهر الشعار كما رفعته بلا خلفية.') }}</span></span></label>
+                </div>
                 <div class="grid gap-4 sm:grid-cols-2">
                     <div>
                         <div class="label">{{ __('مكان الشعار') }}</div>
@@ -155,6 +160,22 @@
             <section class="card space-y-3">
                 <div class="font-bold">{{ __('الأختام') }}</div>
                 <div class="flex flex-wrap gap-2">@foreach (\App\Wallet\Stamps::SHAPES as $k => $l){!! $radio('stamp', $k, __($l), $val('stamp')) !!}@endforeach</div>
+                {{-- ختم من تصميم التاجر (TAS-3946): صورة للمكتمل، وأخرى اختيارية لغير المكتمل --}}
+                <div data-when-stamp="image" class="grid gap-3 sm:grid-cols-2">
+                    <div>
+                        <label class="label" for="stamp_on_file">{{ __('صورة الختم المكتمل') }}</label>
+                        <input type="file" id="stamp_on_file" name="stamp_on_file" accept="image/png,image/jpeg,image/webp" class="input">
+                        <p class="mt-1 text-xs text-slate-500">{{ $design['stamp_on'] ? __('رُفعت صورة، وصورة جديدة تستبدلها.') : __('PNG مربعة بخلفية شفافة أفضل.') }}</p>
+                    </div>
+                    <div>
+                        <label class="label" for="stamp_off_file">{{ __('صورة الختم غير المكتمل') }}</label>
+                        <input type="file" id="stamp_off_file" name="stamp_off_file" accept="image/png,image/jpeg,image/webp" class="input">
+                        <p class="mt-1 text-xs text-slate-500">{{ __('اختيارية، وبدونها تظهر صورة المكتمل باهتة.') }}</p>
+                        @if ($design['stamp_off'])
+                            <label class="mt-2 inline-flex items-center gap-2 text-sm"><input type="checkbox" name="remove_stamp_off" value="1"> {{ __('حذف صورة غير المكتمل') }}</label>
+                        @endif
+                    </div>
+                </div>
                 <p class="text-xs text-slate-500">{{ $sample['stamps'] ? __('تظهر أختام العميل على وجه البطاقة، وخانة الهدية بعدها، وتتحدث بعد كل زيارة.') : __('تظهر حين تضيف بطاقة أختام فعّالة من «برنامج الولاء ← أهداف الشراء وبطاقات الأختام».') }}</p>
             </section>
 
@@ -255,20 +276,61 @@
                 </div>
             </section>
 
+            {{-- بطاقة الموظف (TAS-3946): تتبع تصميم بطاقة العميل أو تصميمًا مستقلًا --}}
+            @php $sv = fn (string $k) => old('staff_'.$k, $staff[$k]); $staffFollow = (string) (int) old('staff_follow', $staff['follow']); @endphp
+            <section class="card space-y-3" id="staffCard">
+                <div>
+                    <div class="font-bold">{{ __('بطاقة الموظف') }}</div>
+                    <p class="text-xs text-slate-500">{{ __('بطاقة طلبات الموظف في محفظته. شعار المتجر كبير في وسطها، والاسم بجانب الشعار.') }}</p>
+                </div>
+                <div class="flex flex-wrap gap-2">{!! $radio('staff_follow', '1', __('مثل بطاقة العميل'), $staffFollow) !!}{!! $radio('staff_follow', '0', __('تصميم مستقل'), $staffFollow) !!}</div>
+                <div data-when-staff class="space-y-3 border-t border-slate-200 pt-3 dark:border-slate-800">
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <div>
+                            <label class="label" for="staff_template">{{ __('القالب') }}</label>
+                            <select id="staff_template" name="staff_template" class="input">
+                                @foreach ($D::TEMPLATES as $key => $t)<option value="{{ $key }}" @selected($sv('template') === $key)>{{ __($t['name']) }}</option>@endforeach
+                            </select>
+                        </div>
+                        <div>
+                            <label class="label" for="staff_logo_file">{{ __('شعار بطاقة الموظف') }}</label>
+                            <input type="file" id="staff_logo_file" name="staff_logo_file" accept="image/png,image/jpeg,image/webp" class="input">
+                            <p class="mt-1 text-xs text-slate-500">{{ $staff['logo'] ? __('للبطاقة شعار خاص بها.') : __('بلا شعار خاص يُستخدم شعار بطاقة العميل.') }}</p>
+                            @if ($staff['logo'])
+                                <label class="mt-2 inline-flex items-center gap-2 text-sm"><input type="checkbox" name="remove_staff_logo" value="1"> {{ __('حذف الشعار الخاص') }}</label>
+                            @endif
+                        </div>
+                    </div>
+                    <div class="grid gap-3 sm:grid-cols-3">
+                        @foreach (['bg' => __('لون الخلفية'), 'fg' => __('لون النص'), 'label' => __('لون التسميات')] as $k => $l)
+                            <label class="flex items-center gap-2 text-sm">
+                                <input type="color" name="staff_{{ $k }}" value="{{ $sv($k) ?? $staffColors[$k] }}" data-staff-color class="h-9 w-12 shrink-0 cursor-pointer rounded-lg border border-slate-300 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-950">
+                                <span class="font-medium">{{ $l }}</span>
+                            </label>
+                        @endforeach
+                    </div>
+                    <div>
+                        <input type="hidden" name="staff_logo_plate" value="0">
+                        <label class="inline-flex items-center gap-2 text-sm"><input type="checkbox" name="staff_logo_plate" value="1" @checked($sv('logo_plate'))> {{ __('لوحة بيضاء خلف الشعار الملوّن') }}</label>
+                    </div>
+                </div>
+            </section>
+
             <div class="flex justify-end"><button class="btn btn-primary">{{ __('حفظ التصميم') }}</button></div>
         </div>
 
         {{-- المعاينة الحية: يبنيها السكربت من النموذج بالقواعد نفسها التي تبني بها الخادم البطاقة --}}
         <aside class="min-w-0 space-y-4 lg:sticky lg:top-4 lg:col-span-2" id="cardPreview">
-            <div class="flex gap-1 rounded-full bg-slate-100 p-1 text-sm dark:bg-slate-800" role="tablist">
-                @foreach (['poster' => 'Apple Wallet', 'apple' => __('آيفون أقدم'), 'google' => 'Google Wallet', 'page' => __('الصفحة العامة')] as $k => $l)
-                    <button type="button" data-pv-tab="{{ $k }}" @class(['flex-1 rounded-full px-3 py-1.5 font-medium', 'bg-white shadow-sm dark:bg-slate-950' => $loop->first])>{{ $l }}</button>
+            <div class="flex flex-wrap gap-1 rounded-2xl bg-slate-100 p-1 text-sm dark:bg-slate-800" role="tablist">
+                @foreach (['apple' => 'Apple Wallet', ...($posterOn ? ['poster' => 'iOS 27'] : []), 'google' => 'Google Wallet', 'page' => __('الصفحة العامة'), 'staff' => __('بطاقة الموظف')] as $k => $l)
+                    <button type="button" data-pv-tab="{{ $k }}" @class(['flex-1 whitespace-nowrap rounded-full px-3 py-1.5 font-medium', 'bg-white shadow-sm dark:bg-slate-950' => $loop->first])>{{ $l }}</button>
                 @endforeach
             </div>
-            <div data-pv="poster"></div>
-            <div data-pv="apple" class="hidden"></div>
+            <div data-pv="apple"></div>
+            <div data-pv="poster" class="hidden"></div>
             <div data-pv="google" class="hidden"></div>
             <div data-pv="page" class="hidden"></div>
+            <div data-pv="staff" class="hidden"></div>
             <p class="text-center text-xs text-slate-500">{!! __('معاينة تقريبية ببيانات :name. الشكل النهائي يحدده تطبيق المحفظة في الجوال.', ['name' => '<bdi>'.e($sample['name']).'</bdi>']) !!}</p>
         </aside>
     </form>
@@ -288,6 +350,9 @@
             const sample = @json($sample);
             const storeLogo = @json($storeLogo), savedLogo = @json($logo), stampArt = @json($stampArt);
             let logo = savedLogo, stripImage = @json($stripImage), bgImage = @json($bgImage);
+            // التصميم الحر (TAS-3946): صورتا الختم، وشعار بطاقة الموظف
+            let stampOn = @json($stampOn), stampOff = @json($stampOff), staffLogo = @json($staffLogo);
+            const savedStaffLogo = staffLogo;
             const qr = document.getElementById('qrSample').innerHTML, bar = document.getElementById('barSample').innerHTML;
             const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16) / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
             const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)]; return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
@@ -306,6 +371,16 @@
                 const bg = el('bg').value, best = contrast('#ffffff', bg) >= contrast('#09090b', bg) ? '#ffffff' : '#09090b';
                 const fg = contrast(el('fg').value, bg) >= 4.5 ? el('fg').value : best;
                 const label = contrast(el('label').value, bg) >= 3 ? el('label').value : mix(fg, bg, .35);
+                return {bg, fg, label};
+            }
+
+            // ألوان بطاقة الموظف المستقلة بالقاعدة نفسها (CardDesign::staffColors)
+            function staffColors() {
+                const t = el('staff_template').value;
+                if (t !== 'custom') return palettes[t];
+                const bg = el('staff_bg').value, best = contrast('#ffffff', bg) >= contrast('#09090b', bg) ? '#ffffff' : '#09090b';
+                const fg = contrast(el('staff_fg').value, bg) >= 4.5 ? el('staff_fg').value : best;
+                const label = contrast(el('staff_label').value, bg) >= 3 ? el('staff_label').value : mix(fg, bg, .35);
                 return {bg, fg, label};
             }
 
@@ -347,6 +422,8 @@
                 document.getElementById('stripUpload').classList.toggle('hidden', strip !== 'image');
                 form.querySelectorAll('[data-when-bg]').forEach(x => x.classList.toggle('hidden', x.dataset.whenBg !== bgStyle));
                 form.querySelector('[data-when-code]').classList.toggle('hidden', val('barcode') === 'none');
+                form.querySelectorAll('[data-when-stamp]').forEach(x => x.classList.toggle('hidden', x.dataset.whenStamp !== val('stamp')));
+                form.querySelector('[data-when-staff]').classList.toggle('hidden', val('staff_follow') !== '0');
                 form.querySelector('[data-when-custom]').classList.toggle('hidden', val('barcode_text') !== 'custom');
                 el('title_color').disabled = !document.getElementById('titleColorOn').checked;
                 const sw = form.querySelector('[data-swatch="custom"]');
@@ -377,6 +454,11 @@
                     const d = Math.floor(cellPx * .8);
                     const cell = (i) => {
                         const on = i < st.have;
+                        // صورة التاجر (TAS-3946): المكتمل، وغير المكتمل أو المكتمل باهتًا
+                        if (shape === 'image' && stampOn) {
+                            const s = Math.floor(cellPx * .9), src = on ? stampOn : (stampOff || stampOn);
+                            return `<img src="${src}" alt="" style="width:${s}px;height:${s}px;object-fit:contain;${!on && !stampOff ? 'opacity:.3' : ''}">`;
+                        }
                         // رسم النشاط (TAS-3944، BUG-5124): كبير بلا دائرة وعليه الشعار، والمكتسب بلون النص كاملًا وغير المكتسب باهت
                         if (shape === 'auto') {
                             const b = stampArt.box, mark = logo && b ? `<span style="position:absolute;left:${b[0]}%;top:${b[1]}%;width:${b[2]}%;height:${b[3]}%;background:${on ? c.bg : mix(c.bg, c.fg, .18)};-webkit-mask:url('${logo}') center/contain no-repeat;mask:url('${logo}') center/contain no-repeat"></span>` : '';
@@ -394,20 +476,55 @@
                     return `<div class="flex flex-col" dir="rtl" style="gap:${Math.floor(cellPx * .2)}px">${lines.join('')}</div>`;
                 };
 
-                // Apple Wallet: الشعار يسار الرأس، والعنوان والعلامة وحقول الرأس يمينه، ثم الشريط وعليه الرئيسي، ثم الحقول، ثم الرمز
-                const head = [`<span class="min-w-0 text-right" dir="auto">${lbl(brand ? title : '')}<span class="block truncate text-sm">${esc(brand || title)}</span></span>`,
-                    ...e.header.map(x => `<span class="min-w-0 text-right">${lbl(x.label)}<span class="block truncate text-sm"><bdi>${esc(shown(x))}</bdi></span></span>`)].join('');
-                const rest = (st ? [{label: T.free, value: st.free ?? 0, type: 'int'}, ...e.primary, ...e.secondary] : e.secondary).slice(0, 4);
+                // Apple Wallet (storeCard كما يبنيه ApplePass بعد BUG-5124): الشعار والاسم بخط Cairo Bold في سطر واحد يسار الرأس،
+                // والقيمة مقابلهما (حقول الرأس، أو الرئيسي إن لم يكن للرأس حقول، أو «الأختام 4/6»)، ثم الشريط، ثم الحقول، وبيانات العميل في الصف الأخير قبل الرمز
+                const who = x => ['name', 'code'].includes(x.field);
+                let aHead = [...e.header], aMain = [...e.primary], aRest = [...e.secondary];
+                if (st) {
+                    const visits = [...aMain, ...aRest].filter(x => x.field === 'visits').map(x => ({...x, label: T.stamps, value: `${Math.min(st.have, st.of)}/${st.of}`, type: 'text'}));
+                    aHead = [...visits, ...aHead];
+                    aRest = [{label: T.free, value: st.free ?? 0, type: 'int'}, ...[...aMain, ...aRest].filter(x => x.field !== 'visits')];
+                    aMain = [];
+                } else if (!aHead.length && aMain[0] && !stripText && !who(aMain[0])) {
+                    aHead = [aMain.shift()];
+                }
+                aRest = aRest.slice(0, 4);
+                const aVals = aRest.filter(x => !who(x)), aIds = aRest.filter(who);
+                const rows = aIds.length && aVals.length <= 2 ? [aVals, aIds] : [aRest];
+                const aMainOne = aMain[0];
+                const plateOn = form.querySelector('[name="logo_plate"][type="checkbox"]').checked;
+                const mark = (src, cls, bgc) => src ? `<span class="inline-flex shrink-0 items-center justify-center overflow-hidden ${plateOn && lum(bgc) < .3 ? 'rounded-md bg-white p-0.5' : ''}"><img src="${src}" alt="" class="${cls} object-contain"></span>` : '';
+                const field = (x, cls = '') => `<div class="min-w-0 ${cls}">${lbl(x.label)}<div class="truncate text-sm"><bdi>${esc(shown(x))}</bdi></div></div>`;
                 pv.querySelector('[data-pv="apple"]').innerHTML = `
                     <div class="mx-auto w-full max-w-[340px] overflow-hidden rounded-2xl shadow-xl ring-1 ring-black/10" style="background:${c.bg};color:${c.fg}" dir="ltr">
-                        <div class="flex items-center justify-between gap-3 px-3 py-2.5"><span class="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden">${logoImg('max-h-8 max-w-8')}</span><span class="flex min-w-0 gap-3">${head}</span></div>
-                        <div class="relative w-full ${strip === 'none' ? '' : 'aspect-[375/144]'}" style="background:${strip === 'none' ? 'none' : stripBg}">
-                            ${st ? `<div class="absolute inset-0 flex items-center justify-center">${stamps(300, 104)}</div>` : primary || stripText ? `<div class="${strip === 'none' ? 'px-3 pb-1' : 'absolute inset-x-3 bottom-2'} text-start" dir="${dir}">${primary ? lbl(stripText || primary.label) + `<div class="text-3xl font-light tabular-nums"><bdi>${esc(shown(primary))}</bdi></div>` : `<div class="text-2xl font-light" dir="auto">${esc(stripText)}</div>`}</div>` : ''}
+                        <div class="flex items-center justify-between gap-3 px-3 py-2.5">
+                            <span class="flex min-w-0 items-center gap-2">${mark(logo, 'max-h-7 max-w-9', c.bg)}<span class="truncate text-[15px] font-bold" style="font-family:${fonts.cairo}" dir="auto">${esc(brand || '')}</span></span>
+                            <span class="flex shrink-0 gap-3 text-right">${(brand ? [] : [{label: '', value: title, type: 'text'}]).concat(aHead).map(x => field(x, 'text-right')).join('')}</span>
                         </div>
-                        ${rest.length ? `<div class="grid grid-cols-2 gap-x-3 gap-y-2 px-3 py-3 text-start" dir="${dir}">${rest.map(x => `<div class="min-w-0">${lbl(x.label)}<div class="truncate text-sm ${x.field === 'code' ? 'font-mono' : ''}"><bdi>${esc(shown(x))}</bdi></div></div>`).join('')}</div>` : ''}
-                        <div class="flex justify-center pb-4 pt-1">${code('')}</div>
+                        <div class="relative w-full ${strip === 'none' && !st ? '' : 'aspect-[375/144]'}" style="background:${strip === 'none' && !st ? 'none' : stripBg}">
+                            ${st ? `<div class="absolute inset-0 flex items-center justify-center">${stamps(300, 104)}</div>` : aMainOne || stripText ? `<div class="${strip === 'none' ? 'px-3 pb-1' : 'absolute inset-x-3 bottom-2'} text-start" dir="${dir}">${aMainOne ? lbl(stripText || aMainOne.label) + `<div class="text-3xl font-light tabular-nums"><bdi>${esc(shown(aMainOne))}</bdi></div>` : `<div class="text-2xl font-light" dir="auto">${esc(stripText)}</div>`}</div>` : ''}
+                        </div>
+                        ${rows.filter(r => r.length).map(r => `<div class="flex justify-between gap-3 px-3 pt-3 text-start" dir="${dir}">${r.map(x => field(x)).join('')}</div>`).join('')}
+                        <div class="flex justify-center pb-4 pt-3">${code('')}</div>
                     </div>
                     ${backPanel(e, footer, title)}`;
+
+                // بطاقة الموظف (TAS-3946): ألوان بطاقة العميل أو قالبها المستقل، والشعار والاسم في الرأس، و«طلبات بانتظارك» مقابلهما، والشعار كبير في الشريط
+                const own = val('staff_follow') === '0';
+                const sc = own ? staffColors() : c, sLogo = (own && staffLogo) || logo;
+                const sPlate = own ? form.querySelector('[name="staff_logo_plate"][type="checkbox"]').checked : plateOn;
+                pv.querySelector('[data-pv="staff"]').innerHTML = `
+                    <div class="mx-auto w-full max-w-[340px] overflow-hidden rounded-2xl shadow-xl ring-1 ring-black/10" style="background:${sc.bg};color:${sc.fg}" dir="ltr">
+                        <div class="flex items-center justify-between gap-3 px-3 py-2.5">
+                            <span class="flex min-w-0 items-center gap-2">${sLogo ? `<span class="inline-flex shrink-0 ${sPlate && lum(sc.bg) < .3 ? 'rounded-md bg-white p-0.5' : ''}"><img src="${sLogo}" alt="" class="max-h-7 max-w-9 object-contain"></span>` : ''}<span class="truncate text-[15px] font-bold" style="font-family:${fonts.cairo}" dir="auto">${esc(store)}</span></span>
+                            <span class="shrink-0 text-right"><div class="text-[10px] font-semibold" style="color:${sc.label}">${esc(T.waiting)}</div><div class="text-sm">2</div></span>
+                        </div>
+                        ${sLogo ? `<div class="flex aspect-[375/144] w-full items-center justify-center"><span class="inline-flex h-[76%] items-center justify-center ${sPlate && lum(sc.bg) < .3 ? 'rounded-2xl bg-white px-4' : ''}"><img src="${sLogo}" alt="" class="max-h-full max-w-[220px] object-contain"></span></div>` : ''}
+                        <div class="flex justify-between gap-3 px-3 py-3 text-start" dir="${dir}">
+                            <div><div class="text-[10px] font-semibold" style="color:${sc.label}">${esc(T.employee)}</div><div class="text-sm">${esc(T.employeeName)}</div></div>
+                            <div><div class="text-[10px] font-semibold" style="color:${sc.label}">${esc(T.branch)}</div><div class="text-sm">${esc(T.branchName)}</div></div>
+                        </div>
+                    </div>`;
 
                 // Apple Wallet في iOS 27 (Poster): وجه كامل بخلفية البطاقة، والشعار يسار الرأس والعلامة يمينه، والأختام أو الشعار كبيرًا في الأعلى،
                 // والرمز في الوسط، وشريط معتم أسفلها فيه أول حقل (عدد الأختام إن وُجدت) ثم التذييل
@@ -481,6 +598,13 @@
             preview(el('strip_file'), u => { stripImage = u; form.querySelector('[name="strip"][value="image"]').checked = true; });
             preview(el('bg_file'), u => { bgImage = u; form.querySelector('[name="bg_style"][value="image"]').checked = true; });
             el('remove_logo')?.addEventListener('change', e => { logo = e.target.checked ? storeLogo : savedLogo; });
+            preview(el('stamp_on_file'), u => { stampOn = u; form.querySelector('[name="stamp"][value="image"]').checked = true; });
+            preview(el('stamp_off_file'), u => stampOff = u);
+            el('remove_stamp_off')?.addEventListener('change', e => { stampOff = e.target.checked ? null : @json($stampOff); });
+            preview(el('staff_logo_file'), u => staffLogo = u);
+            el('remove_staff_logo')?.addEventListener('change', e => { staffLogo = e.target.checked ? null : savedStaffLogo; });
+            el('staff_template').addEventListener('change', e => { const p = palettes[e.target.value]; if (p) ['bg', 'fg', 'label'].forEach(k => el('staff_' + k).value = p[k]); });
+            form.querySelectorAll('[data-staff-color]').forEach(i => i.addEventListener('input', () => { el('staff_template').value = 'custom'; }));
             // اختيار قالب يملأ الألوان به، وتعديل أي لون يحوّل البطاقة إلى ألوانك
             form.querySelectorAll('[name="template"]').forEach(r => r.addEventListener('change', () => {
                 const p = palettes[r.value];

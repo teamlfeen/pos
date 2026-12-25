@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Storage;
 class Images
 {
     /** @return array<string, string> اسم الملف في البطاقة => محتوى PNG. بلا شعار مرفوع: أيقونة داكنة سادة، ولا شعار في رأس البطاقة (لا يظهر شعار المنصة) */
-    public static function apple(Establishment $est, ?string $logo = null, ?string $name = null, string $fg = '#ffffff'): array
+    public static function apple(Establishment $est, ?string $logo = null, ?string $name = null, string $fg = '#ffffff', bool $plate = true): array
     {
         $has = (bool) self::storeLogo($est, $logo);
         $files = $has
@@ -19,13 +19,13 @@ class Images
             : ['icon.png' => self::plainIcon(29), 'icon@2x.png' => self::plainIcon(58), 'icon@3x.png' => self::plainIcon(87)];
         if ($name !== null && trim($name) !== '') {
             foreach (['logo.png' => 1, 'logo@2x.png' => 2, 'logo@3x.png' => 3] as $file => $s) {
-                $files[$file] = self::wordmark($has ? self::tile($est, 50 * $s * self::WORD_SS, $logo) : null, $name, $fg, $s);
+                $files[$file] = self::wordmark($has ? self::tile($est, 50 * $s * self::WORD_SS, $logo, $plate) : null, $name, $fg, $s);
             }
 
             return $files;
         }
 
-        return $has ? $files + ['logo.png' => self::tile($est, 50, $logo), 'logo@2x.png' => self::tile($est, 100, $logo), 'logo@3x.png' => self::tile($est, 150, $logo)] : $files;
+        return $has ? $files + ['logo.png' => self::tile($est, 50, $logo, $plate), 'logo@2x.png' => self::tile($est, 100, $logo, $plate), 'logo@3x.png' => self::tile($est, 150, $logo, $plate)] : $files;
     }
 
     /** دقة الرسم المضاعفة لصورة الشعار مع الاسم قبل تصغيرها (حواف ناعمة للنص على الخلفية الشفافة) */
@@ -170,12 +170,14 @@ class Images
      *
      * @return array<string, string> primaryLogo.png و@2x و@3x، ولا شيء بلا شعار مرفوع
      */
-    public static function primaryLogo(Establishment $est, ?string $override = null): array
+    public static function primaryLogo(Establishment $est, ?string $override = null, bool $plate = true): array
     {
         if (! ($logo = self::onDark($est, $override))) {
             return [];
         }
         [$src, $light] = $logo;
+        // «الشعار بلا خلفية» (TAS-3946): كما رُفع بلا لوحة
+        $light = $light || ! $plate;
         [$sw, $sh] = [imagesx($src), imagesy($src)];
         $pad = $light ? 0.0 : 0.16;
         $out = [];
@@ -227,12 +229,13 @@ class Images
      * شعار البطاقة الداكنة: الشعار أحادي اللون يظهر أبيض بلا خلفية ولا إطار (طلب حسن)،
      * والملوّن داخل مربع أبيض بزوايا مستديرة وخارجه شفاف (حتى لا يضيع على الخلفية السوداء).
      */
-    private static function tile(Establishment $est, int $size, ?string $override = null): string
+    private static function tile(Establishment $est, int $size, ?string $override = null, bool $plate = true): string
     {
         $custom = self::storeLogo($est, $override) === $override && $override;
-        // الشعار الخطّي الفاتح (كريمي أو أبيض على شفاف) يظهر كما هو على البطاقة الداكنة: لا يُعكس ولا يوضع على مربع أبيض يخفيه
+        // الشعار الخطّي الفاتح (كريمي أو أبيض على شفاف) يظهر كما هو على البطاقة الداكنة: لا يُعكس ولا يوضع على مربع أبيض يخفيه،
+        // وكذلك أي شعار اختار له التاجر «بلا خلفية» (TAS-3946)
         $src = self::source($est, true, $override);
-        if (LogoBackground::ink($src) === 'light') {
+        if (! $plate || LogoBackground::ink($src) === 'light') {
             return self::transparentFit($src, $size);
         }
         if (($custom ? CardDesign::logoIsMono($override) : $est->logoMono()) && ($white = LogoBackground::invert($src))) {

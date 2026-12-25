@@ -95,7 +95,12 @@ class CardDesign
     {
         $d = self::normalize($est->settings['loyalty']['card'] ?? []);
         // «بحسب النشاط»: رسم نشاط فرع هوية البطاقة أو المنشأة (كوب للمقهى، وسيارة للمغسلة…)
-        $d['stamp_shape'] = $d['stamp'] === 'auto' ? 'art:'.StampArt::forEstablishment($est, $d['branch']) : $d['stamp'];
+        // وختم التاجر المرفوع (TAS-3946): img:<المكتمل>|<غير المكتمل أو فارغ>
+        $d['stamp_shape'] = match ($d['stamp']) {
+            'auto' => 'art:'.StampArt::forEstablishment($est, $d['branch']),
+            'image' => 'img:'.$d['stamp_on'].'|'.($d['stamp_off'] ?? ''),
+            default => $d['stamp'],
+        };
 
         return $d;
     }
@@ -179,7 +184,12 @@ class CardDesign
             'font' => $pick(CustomTheme::FONTS, $d['font'] ?? null, 'cairo'),
             'strip_text' => $text($d['strip_text'] ?? null, 40),
             // شكل الختم في بطاقة الأختام (TAS-3805)، والافتراضي رسم النشاط (TAS-3944)
-            'stamp' => $pick(Stamps::SHAPES, $d['stamp'] ?? null, 'auto'),
+            'stamp' => ($stamp = $pick(Stamps::SHAPES, $d['stamp'] ?? null, 'auto')) === 'image' && ! $file($d['stamp_on'] ?? null) ? 'auto' : $stamp,
+            // صورتا الختم من التاجر (TAS-3946): المكتمل، وغير المكتمل (بلاها يظهر المكتمل باهتًا)
+            'stamp_on' => $file($d['stamp_on'] ?? null),
+            'stamp_off' => $file($d['stamp_off'] ?? null),
+            // لوحة بيضاء خلف الشعار الملوّن على البطاقة الداكنة (TAS-3946): true = عند الحاجة، وfalse = الشعار كما هو بلا خلفية
+            'logo_plate' => (bool) ($d['logo_plate'] ?? true),
             'places' => $places,
             'labels' => $labels,
             'barcode' => $pick(self::BARCODES, $d['barcode'] ?? null, 'qr'),
@@ -189,7 +199,40 @@ class CardDesign
         ];
     }
 
-    /** تسمية الحقل بلغة العرض: تسمية التاجر بهذه اللغة، ثم العربية في الواجهة العربية، ثم الافتراضية */
+    /**
+     * تصميم بطاقة الموظف (TAS-3946) في establishment.settings.loyalty.staff_card: يتبع تصميم بطاقة العميل (follow)،
+     * أو قالب وألوان وشعار مستقلة لها. والشعار الخاص بلا رفع = شعار بطاقة العميل أو المنشأة.
+     *
+     * @return array{follow: bool, template: string, bg: ?string, fg: ?string, label: ?string, logo: ?string, logo_plate: bool}
+     */
+    public static function staff(Establishment $est): array
+    {
+        return self::normalizeStaff($est->settings['loyalty']['staff_card'] ?? []);
+    }
+
+    public static function normalizeStaff(array $d): array
+    {
+        $hex = fn ($v) => is_string($v) && preg_match('/^#[0-9a-f]{6}$/i', $v) ? strtolower($v) : null;
+        $logo = is_string($d['logo'] ?? null) && $d['logo'] !== '' && Storage::disk('local')->exists($d['logo']) ? $d['logo'] : null;
+
+        return [
+            'follow' => (bool) ($d['follow'] ?? true),
+            'template' => isset(self::TEMPLATES[$d['template'] ?? null]) ? $d['template'] : 'brand',
+            'bg' => $hex($d['bg'] ?? null), 'fg' => $hex($d['fg'] ?? null), 'label' => $hex($d['label'] ?? null),
+            'logo' => $logo,
+            'logo_plate' => (bool) ($d['logo_plate'] ?? true),
+        ];
+    }
+
+    /** ألوان بطاقة الموظف: ألوان بطاقة العميل إن كانت تتبعها، وإلا قالبها المستقل بقواعد colors() نفسها */
+    public static function staffColors(Establishment $est, ?array $staff = null): array
+    {
+        $s = $staff ?? self::staff($est);
+
+        return $s['follow'] ? self::colors($est) : self::colors($est, ['template' => $s['template'], 'bg' => $s['bg'], 'fg' => $s['fg'], 'label' => $s['label']]);
+    }
+
+    /** تسمية الحقل بلغة العرض:تسمية التاجر بهذه اللغة، ثم العربية في الواجهة العربية، ثم الافتراضية */
     public static function label(array $d, string $field, ?string $locale = null): string
     {
         $locale ??= app()->getLocale();
@@ -342,7 +385,7 @@ class CardDesign
         return Cache::rememberForever('logo-mono:'.md5($path), fn () => LogoBackground::isMonochrome(Storage::disk('local')->get($path)));
     }
 
-    /** يحفظ صورة مرفوعة بصيغة PNG بعد تصغيرها: الشعار داخل 660 بكسل، والشريط مقصوص إلى 1125×432 (نسبة شريط Apple)، والخلفية إلى 1012×638 (نسبة البطاقة) */
+    /** يحفظ صورة مرفوعة بصيغة PNG بعد تصغيرها: الشعار داخل 660 بكسل والختم داخل 300، والشريط مقصوص إلى 1125×432 (نسبة شريط Apple)، والخلفية إلى 1012×638 (نسبة البطاقة) */
     public static function storeImage(Establishment $est, UploadedFile $file, string $kind): ?string
     {
         $src = @imagecreatefromstring((string) file_get_contents($file->getRealPath()));
@@ -357,7 +400,8 @@ class CardDesign
             $out = imagecreatetruecolor($w, $h);
             imagecopyresampled($out, $src, 0, 0, intdiv($sw - $cw, 2), intdiv($sh - $ch, 2), $w, $h, $cw, $ch);
         } else {
-            $scale = min(1, 660 / max($sw, $sh));
+            // صورة الختم (TAS-3946) داخل 300 بكسل تكفي خانة الختم
+            $scale = min(1, ($kind === 'stamp' ? 300 : 660) / max($sw, $sh));
             [$w, $h] = [max(1, (int) round($sw * $scale)), max(1, (int) round($sh * $scale))];
             $out = imagecreatetruecolor($w, $h);
             imagesavealpha($out, true);

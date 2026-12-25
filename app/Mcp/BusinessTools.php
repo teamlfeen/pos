@@ -91,7 +91,7 @@ trait BusinessTools
             'get_discount_cards_report' => ['dashboard.read', true, 'تقرير بطاقات الخصم لفترة (from وto بصيغة YYYY-MM-DD، والافتراضي هذا الشهر): المباعة والإيراد، والسارية والتي تنتهي خلال 30 يومًا، ومرات الاستخدام وقيمة الفواتير والتوفير، وحسب الخطة والشريك والشهر.',
                 ['from' => ['type' => 'string'], 'to' => ['type' => 'string']], []],
             'get_loyalty_card_design' => ['customers.read', true, 'تصميم بطاقة العميل في Apple Wallet وGoogle Wallet وصفحتها العامة (TAS-2966): design بكل مفاتيحه، وoptions بالقيم المسموحة، وcolors الألوان الفعلية، وsettings_url. fields الحقول الظاهرة بترتيبها، وplaces مكان كل حقل، وlabels تسمياته {ar, en}.', [], []],
-            'update_loyalty_card_design' => ['customers.write', false, 'يعدّل تصميم بطاقة العميل (المرسل فقط يُدمج فوق الحالي) بالمفاتيح التي تعيدها get_loyalty_card_design: template، وbg وfg وlabel وtitle_color وbg2 بصيغة #rrggbb (الألوان المخصصة تعمل مع template=custom)، وbg_style، وstrip، وstrip_text، وlogo_place، وlogo_size، وbrand، وbrand_text، وfont، وfields (بالترتيب)، وplaces {field: place}، وlabels {field: {ar, en}}، وbarcode، وbarcode_text، وbarcode_custom، وcontacts {website, phone, whatsapp, email, instagram, x, tiktok, snapchat, address}، وtitle، وfooter. الصور (logo وstrip_image وbg_image) تُحذف فقط بـ null، والرفع من صفحة التصميم. يصل التعديل إلى البطاقات المضافة إلى المحافظ تلقائيًا. dry_run متاح.',
+            'update_loyalty_card_design' => ['customers.write', false, 'يعدّل تصميم بطاقة العميل (المرسل فقط يُدمج فوق الحالي) بالمفاتيح التي تعيدها get_loyalty_card_design: template، وbg وfg وlabel وtitle_color وbg2 بصيغة #rrggbb (الألوان المخصصة تعمل مع template=custom)، وbg_style، وstrip، وstrip_text، وlogo_place، وlogo_size، وbrand، وbrand_text، وfont، وfields (بالترتيب)، وplaces {field: place}، وlabels {field: {ar, en}}، وbarcode، وbarcode_text، وbarcode_custom، وcontacts {website, phone, whatsapp, email, instagram, x, tiktok, snapchat, address}، وtitle، وfooter، وstamp (شكل الختم، وimage لصورة التاجر)، وlogo_plate (false = الشعار بلا لوحة بيضاء). الصور (logo وstrip_image وbg_image وstamp_on وstamp_off) تُحذف فقط بـ null، والرفع من صفحة التصميم. يصل التعديل إلى البطاقات المضافة إلى المحافظ تلقائيًا. dry_run متاح.',
                 ['design' => ['type' => 'object'], 'dry_run' => $dry, 'summary' => $summary], ['design']],
             // الفروع والصناديق ونقطة البيع
             'list_branches' => ['branches.read', true, 'الفروع (الرمز والاسم والهاتف والعنوان والنوع والحالة) ومواقعها وصناديقها (الرمز والاسم ونوع الشاشة والطابعة والطباعة التلقائية والحالة).', [], []],
@@ -560,8 +560,9 @@ trait BusinessTools
             'labels' => ['sometimes', 'array'], 'labels.*.ar' => ['nullable', 'string', 'max:24'], 'labels.*.en' => ['nullable', 'string', 'max:24'],
             'barcode' => ['sometimes', $keys(CardDesign::BARCODES)], 'barcode_text' => ['sometimes', $keys(CardDesign::BARCODE_TEXTS)], 'barcode_custom' => ['nullable', 'string', 'max:40'],
             'contacts' => ['sometimes', 'array'], 'contacts.email' => ['nullable', 'email'], 'title' => ['nullable', 'string', 'max:40'], 'footer' => ['nullable', 'string', 'max:160'],
+            'stamp' => ['sometimes', $keys(\App\Wallet\Stamps::SHAPES)], 'logo_plate' => ['sometimes', 'boolean'],
         ]);
-        foreach (['logo', 'strip_image', 'bg_image'] as $k) {
+        foreach (['logo', 'strip_image', 'bg_image', 'stamp_on', 'stamp_off'] as $k) {
             if (($in[$k] ?? null) !== null) {
                 throw new RuntimeException(__('الصور تُرفع من صفحة التصميم، ومن هنا تُحذف فقط بالقيمة null.'));
             }

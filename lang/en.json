@@ -24185,5 +24185,22 @@
     "الجرس": "Bell",
     "نغمة الطلب الجديد": "New order ringtone",
     "تتكرر في أي صفحة مفتوحة من النظام حتى تفتح الطلبات أو تقبلها، لطلبات المنيو والمتجر الإلكتروني وتذاكر المطبخ في فروعك.": "Repeats on any open page of the system until you open or accept the orders, for menu orders, online store orders and kitchen tickets in your branches.",
-    "جرّب النغمة": "Try the tone"
+    "جرّب النغمة": "Try the tone",
+    "صورة من اختيارك": "Your own image",
+    "لوحة بيضاء خلف الشعار الملوّن": "White plate behind a coloured logo",
+    "تُظهر الشعار الملوّن على البطاقة الداكنة. ألغها ليظهر الشعار كما رفعته بلا خلفية.": "Keeps a coloured logo visible on a dark card. Turn it off to show the logo as uploaded, with no background.",
+    "صورة الختم المكتمل": "Earned stamp image",
+    "صورة الختم غير المكتمل": "Unearned stamp image",
+    "رُفعت صورة، وصورة جديدة تستبدلها.": "An image is uploaded; a new one replaces it.",
+    "PNG مربعة بخلفية شفافة أفضل.": "A square PNG with a transparent background works best.",
+    "اختيارية، وبدونها تظهر صورة المكتمل باهتة.": "Optional; without it the earned image appears faded.",
+    "حذف صورة غير المكتمل": "Remove the unearned image",
+    "بطاقة طلبات الموظف في محفظته. شعار المتجر كبير في وسطها، والاسم بجانب الشعار.": "The employee's orders card in their wallet: the store logo large in the middle, and the name beside the logo.",
+    "مثل بطاقة العميل": "Same as the customer card",
+    "تصميم مستقل": "Its own design",
+    "شعار بطاقة الموظف": "Staff card logo",
+    "بلا شعار خاص يُستخدم شعار بطاقة العميل.": "Without its own logo, the customer card logo is used.",
+    "حذف الشعار الخاص": "Remove its own logo",
+    "قالب بطاقة الموظف": "Staff card template",
+    "ارفع صورة الختم المكتمل أو اختر شكلًا آخر.": "Upload the earned stamp image or choose another shape."
 }

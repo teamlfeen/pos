@@ -338,6 +338,49 @@ class WalletStaffPassTest extends TestCase
         $this->assertSame($bg, $rgb(20, 420));
     }
 
+    /** TAS-3946: بطاقة الموظف تتبع تصميم بطاقة العميل، أو قالبًا وشعارًا مستقلين، والشعار بلا لوحة إن اختار التاجر ذلك */
+    public function test_the_staff_pass_follows_the_customer_card_or_its_own_design(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+        \Illuminate\Support\Facades\Queue::fake();
+        $this->actingAs($this->owner)->get(route('me.account.wallet', 'apple'));
+        $pass = WalletPass::where('user_id', $this->owner->id)->sole();
+        $save = fn (array $d) => $this->actingAs($this->owner)->put(route('loyalty.card.update'), $d + ['template' => 'gold', 'strip' => 'pattern'])->assertSessionHasNoErrors();
+
+        // يتبع بطاقة العميل افتراضيًا: ألوانها
+        $save([]);
+        $this->assertSame(['bg' => '#1c1917', 'fg' => '#fef3c7', 'label' => '#d4a017'], $pass->fresh()->colors());
+        $version = $pass->fresh()->designVersion();
+
+        // تصميم مستقل بألوان مخصصة وشعار خاص بلا لوحة
+        $logo = imagecreatetruecolor(300, 300);
+        imagefill($logo, 0, 0, imagecolorallocate($logo, 220, 30, 40));
+        ob_start();
+        imagepng($logo);
+        $file = \Illuminate\Http\UploadedFile::fake()->createWithContent('staff.png', (string) ob_get_clean());
+        $save(['staff_follow' => '0', 'staff_template' => 'custom', 'staff_bg' => '#0b3d2e', 'staff_fg' => '#ffffff', 'staff_label' => '#9ae6b4', 'staff_logo_file' => $file, 'staff_logo_plate' => '0']);
+        $staff = \App\Wallet\CardDesign::staff($this->owner->establishment->fresh());
+        $this->assertSame([false, 'custom', false], [$staff['follow'], $staff['template'], $staff['logo_plate']]);
+        $fresh = $pass->fresh();
+        $this->assertSame(['bg' => '#0b3d2e', 'fg' => '#ffffff', 'label' => '#9ae6b4'], $fresh->colors());
+        $this->assertSame($staff['logo'], $fresh->logoPath());
+        $this->assertNotSame($version, $fresh->designVersion());
+        // بطاقة العميل لا تتأثر
+        $this->assertSame('#1c1917', \App\Wallet\CardDesign::colors($this->owner->establishment->fresh())['bg']);
+
+        // الشريط: الشعار الأحمر في الوسط بلا لوحة بيضاء حوله، على لون البطاقة المستقل
+        $strip = imagecreatefromstring(\App\Wallet\Strip::staff($fresh->establishment, $fresh->logoPath(), $fresh->colors(), $fresh->logoPlate())['strip@3x.png']);
+        $rgb = fn (int $x, int $y) => array_values(array_slice(imagecolorsforindex($strip, imagecolorat($strip, $x, $y)), 0, 3));
+        [$r, $g] = $rgb(562, 216);
+        $this->assertTrue($r > 200 && $g < 80);
+        $this->assertSame([11, 61, 46], $rgb(20, 10));
+        $this->assertSame([11, 61, 46], $rgb(762, 216));
+
+        // الرجوع إلى «مثل بطاقة العميل» يعيد ألوانها
+        $save(['staff_follow' => '1']);
+        $this->assertSame('#1c1917', $pass->fresh()->colors()['bg']);
+    }
+
     /** TAS-3945: منبّه الطلب الجديد في المتصفح — ما ينتظر الموظف في قنوات بطاقته، وأعلى رقم في كل قناة ليرن المتصفح حتى يُسكت أو يُقبل الطلب */
     public function test_the_order_alarm_reports_waiting_orders_until_they_are_accepted(): void
     {

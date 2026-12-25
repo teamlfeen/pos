@@ -432,12 +432,13 @@ class ApplePass
         $files = ['pass.json' => json_encode(self::json($pass), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)];
         // بطاقة الطلب (TAS-3936) وبطاقة الموظف (TAS-3938): الشعار والأيقونة بلا شريط، وصور Poster (TAS-3940)
         $smart = in_array($c['kind'], ['order', 'staff'], true);
-        $files += Images::apple($pass->establishment, $logo, self::brandName($c), $colors['fg'])
+        $plate = $pass->logoPlate();
+        $files += Images::apple($pass->establishment, $logo, self::brandName($c), $colors['fg'], $plate)
             // بطاقة الموظف: شعار المتجر كبيرًا في الوسط (BUG-5124)
-            + ($c['kind'] === 'staff' ? Strip::staff($pass->establishment, $logo, $colors) : [])
+            + ($c['kind'] === 'staff' ? Strip::staff($pass->establishment, $logo, $colors, $plate) : [])
             + ($smart ? [] : Strip::apple($c, $design, $colors, Stamps::usesLogo(Stamps::shapeOf($design)) ? Images::onDark($pass->establishment, $logo)[0] ?? null : null))
             // نمط Poster في iOS 27 إن فُعّل (TAS-3805): الشعار في primaryLogo ووجه البطاقة في artwork، ولا يرسم فيه logo ولا strip
-            + (self::posterOn() ? Images::primaryLogo($pass->establishment, $logo) + Poster::apple($pass->establishment, $c, $smart ? null : $design, $colors, $logo) : []);
+            + (self::posterOn() ? Images::primaryLogo($pass->establishment, $logo, $plate) + Poster::apple($pass->establishment, $c, $smart ? null : $design, $colors, $logo) : []);
         $manifest = json_encode(array_map('sha1', $files), JSON_UNESCAPED_SLASHES);
         $files['manifest.json'] = $manifest;
         $files['signature'] = self::sign($manifest);

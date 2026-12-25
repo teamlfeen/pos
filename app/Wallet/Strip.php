@@ -52,7 +52,7 @@ class Strip
      *
      * @return array<string, string> strip.png و@2x و@3x، ولا شيء بلا شعار مرفوع
      */
-    public static function staff(\App\Models\Establishment $est, ?string $logo, array $colors): array
+    public static function staff(\App\Models\Establishment $est, ?string $logo, array $colors, bool $plate = true): array
     {
         if (! ($mark = Images::onDark($est, $logo))) {
             return [];
@@ -60,7 +60,7 @@ class Strip
         [$src, $light] = $mark;
         $rgb = fn (string $hex) => array_map(fn ($i) => hexdec(substr($hex, $i, 2)), [1, 3, 5]);
         [$r, $g, $b] = $rgb($colors['bg']);
-        $plate = ! $light && (0.299 * $r + 0.587 * $g + 0.114 * $b) < 140;
+        $plate = $plate && ! $light && (0.299 * $r + 0.587 * $g + 0.114 * $b) < 140;
         [$w, $h] = [self::W * self::SS, self::H * self::SS];
         $img = imagecreatetruecolor($w, $h);
         imagefill($img, 0, 0, imagecolorallocate($img, $r, $g, $b));
