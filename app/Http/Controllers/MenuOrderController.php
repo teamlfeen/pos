@@ -13,6 +13,7 @@ use App\Services\MenuOrdersDesk;
 use App\Services\OrderTimeline;
 use App\Services\RestaurantOrders;
 use App\Services\TableRequests;
+use App\Support\MenuReceipt;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -50,10 +51,19 @@ class MenuOrderController extends Controller
         $tab = array_key_exists((string) $request->query('tab'), self::TABS) ? $request->query('tab') : 'open';
         $service = array_key_exists((string) $request->query('service'), RestaurantOrder::SERVICES) ? $request->query('service') : null;
         $q = trim((string) $request->query('q'));
+        // رقم طلب المنيو (8 أرقام، أو رمزه القديم) يجد الطلب في تبويبه: المنتظر بين طلبات القبول، والمقبول برقمه الداخلي (TAS-3943)
+        $found = $q !== '' ? MenuReceipt::findRef($q) : null;
+        $found = $found && $found->kind === 'order' && $ids->contains($found->branch_id) ? $found : null;
+        if ($found?->status === 'pending') {
+            $tab = 'pending';
+        }
+        $digits = preg_replace('/\D+/', '', $q) ?: $q;
         $base = RestaurantOrder::whereIn('branch_id', $ids)->whereNull('delivery_order_id')
             ->when($service, fn ($w) => $w->where('service', $service))
-            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('number', ctype_digit($q) ? (int) $q : -1)->orWhere('delivery', 'like', '%'.(preg_replace('/\D+/', '', $q) ?: $q).'%')));
-        $pending = TableRequest::with('diningTable:id,name,open_seating', 'branch:id,name')->whereIn('branch_id', $ids)->where(['kind' => 'order', 'status' => 'pending']);
+            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('number', ctype_digit($q) ? (int) $q : -1)->orWhere('delivery', 'like', '%'.$digits.'%')
+                ->when($found?->restaurant_order_id, fn ($y) => $y->orWhere('id', $found->restaurant_order_id))));
+        $pending = TableRequest::with('diningTable:id,name,open_seating', 'branch:id,name')->whereIn('branch_id', $ids)->where(['kind' => 'order', 'status' => 'pending'])
+            ->when($q !== '', fn ($w) => $found ? $w->whereKey($found->id) : $w->where('contact->phone', 'like', '%'.$digits.'%'));
         $today = now(config('app.display_timezone'))->startOfDay()->tz(config('app.timezone'));
         $counts = (clone $base)->where(fn ($w) => $w->where('status', 'open')->orWhere('closed_at', '>=', $today))->selectRaw('status, COUNT(*) c')->groupBy('status')->pluck('c', 'status');
         $closedToday = fn () => (clone $base)->where('closed_at', '>=', $today);
@@ -64,7 +74,7 @@ class MenuOrderController extends Controller
         return view('menu-orders.index', [
             'tab' => $tab, 'service' => $service, 'counts' => $counts, 'branches' => $branches,
             'requests' => $tab === 'pending' ? $pending->orderBy('id')->limit(100)->get() : collect(),
-            'orders' => $tab === 'pending' ? null : (clone $base)->with('diningTable:id,name,open_seating', 'party:id,public_id,name,phone', 'user:id,name', 'branch:id,name', 'prepaidRequest', 'menuRequest')
+            'orders' => $tab === 'pending' ? null : (clone $base)->with('diningTable:id,name,open_seating', 'party:id,public_id,name,phone', 'user:id,name', 'branch:id,name', 'prepaidRequest', 'menuRequest', 'onlineOrder:id,number')
                 ->with(['invoice' => fn ($w) => $w->select('id', 'public_id', 'number', 'kind', 'status', 'total')->withSum('creditNotes as returned_total', 'total')])
                 ->withExists(['events as kitchen_rejected' => fn ($w) => $w->whereIn('event', ['rejected', 'cancelled'])])
                 ->when(in_array($tab, ['paid', 'returned'], true), fn ($w) => $w->returned($tab === 'returned'), fn ($w) => $w->where('status', $tab))->when($tab !== 'open', fn ($w) => $w->where('closed_at', '>=', now()->subDays(30))->latest('closed_at'), fn ($w) => $w->oldest())

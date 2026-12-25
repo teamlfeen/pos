@@ -88,10 +88,31 @@ class MenuReceipt
         return ($pay = PayRequest::find($r->pay_request_id)) && $pay->state() === 'open';
     }
 
-    /** مرجع قصير يذكره الزبون قبل أن يصدر رقم الطلب */
+    /** ضارب رقم الطلب وعكسه بباقي REF_SPAN: كل معرّف له رقم واحد من 8 أرقام، والأرقام المتتالية لا تكشف عدد الطلبات ولا تُخمَّن منها روابط */
+    private const REF_MUL = 15485863;
+
+    private const REF_INV = 63835927;
+
+    private const REF_SPAN = 90000000;
+
+    /**
+     * رقم الطلب الذي يعرفه العميل والموظف (طلب حسن 25/12، TAS-3943): رقم من 8 أرقام بدل رمز الحروف، في المنيو والإيصال والمتابعة والبحث والدفع.
+     * والروابط باقية بالمعرّف العام (public_id) فلا تُخمَّن، والرقم الداخلي اليومي يُعطى عند القبول (restaurant_orders.number).
+     */
     public static function ref(TableRequest $r): string
     {
-        return strtoupper(substr((string) $r->public_id, -8));
+        return (string) (10000000 + ($r->id * self::REF_MUL) % self::REF_SPAN);
+    }
+
+    /** طلب المنيو من رقمه (8 أرقام) أو من رمزه القديم بالحروف (آخر 8 من المعرّف العام) لمن احتفظ به قبل التغيير */
+    public static function findRef(string $q): ?TableRequest
+    {
+        $q = strtoupper(trim(ltrim(trim($q), '#')));
+        if (preg_match('/^[1-9]\d{7}$/', $q)) {
+            return TableRequest::find((((int) $q - 10000000) * self::REF_INV) % self::REF_SPAN);
+        }
+
+        return preg_match('/^[0-9A-Z]{8}$/', $q) ? TableRequest::where('public_id', 'like', '%'.strtolower($q))->first() : null;
     }
 
     /**

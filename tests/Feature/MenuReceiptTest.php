@@ -62,11 +62,11 @@ class MenuReceiptTest extends TestCase
         $res = $this->deliveryOrder();
         $req = TableRequest::findOrFail($res->json('id'));
         $receipt = route('branch.menu.receipt', [$this->token(), $req->public_id], false);
-        $res->assertJsonPath('receipt', $receipt)->assertJsonPath('number', strtoupper(substr($req->public_id, -8)));
+        $res->assertJsonPath('receipt', $receipt)->assertJsonPath('number', \App\Support\MenuReceipt::ref($req));
         $this->assertGreaterThan(0, $req->items[0]['vat']);
 
         $this->get($receipt)->assertOk()
-            ->assertSee('تم إرسال طلبك')->assertSee('بانتظار تأكيد المطعم')->assertSee(strtoupper(substr($req->public_id, -8)))
+            ->assertSee('تم إرسال طلبك')->assertSee('بانتظار تأكيد المطعم')->assertSee(\App\Support\MenuReceipt::ref($req))
             ->assertSee('برجر لحم')->assertSee('مستوي جيدًا')->assertSee('بدون بصل')->assertSee('توصيل')->assertSee('حي النرجس، شارع 12')
             ->assertSee('رسوم التوصيل')->assertSee('70.00')->assertSee('ضريبة القيمة المضافة (مشمولة)')->assertSee(number_format($req->items[0]['vat'], 2))
             // صفحة عامة (BUG-3559): العلامة التجارية والرقم الضريبي، بلا السجل التجاري
@@ -205,7 +205,7 @@ class MenuReceiptTest extends TestCase
         $status = fn () => $this->getJson(route('branch.menu.status', ['token' => $this->token(), 'ids' => $req->id]))->assertOk()->json('requests.0');
 
         $row = $status();
-        $this->assertSame([strtoupper(substr($req->public_id, -8)), 'pending', 'بانتظار تأكيد المطعم', 70.0, $receipt, null, null],
+        $this->assertSame([\App\Support\MenuReceipt::ref($req), 'pending', 'بانتظار تأكيد المطعم', 70.0, $receipt, null, null],
             [$row['ref'], $row['state'], $row['state_label'], (float) $row['total'], $row['receipt'], $row['pay_url'], $row['number']]);
         $this->assertSame($req->created_at->toIso8601String(), $row['placed']);
 

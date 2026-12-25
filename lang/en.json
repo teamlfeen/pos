@@ -24170,5 +24170,13 @@
     "عناوين إرسال رسائل النظام لكل غرض، ودخول خادم البريد. بلا نطاق تخرج الرسائل من عنوان ملف البيئة.": "System sender addresses per purpose, and the mail server login. Without a domain, messages use the environment file address.",
     "تعذّر فحص بعض السجلات الآن، فأعد الفحص بعد قليل.": "Some records could not be checked right now; check again shortly.",
     "نطاق البريد": "Mail domain",
-    "آخر الطلبات": "Recent orders"
+    "آخر الطلبات": "Recent orders",
+    "الرقم الداخلي": "Internal no.",
+    "يُعطى عند القبول": "Assigned on acceptance",
+    "الطلب :ref": "Order :ref",
+    "طلب :ref": "Order :ref",
+    "مدفوع — فاتورة :n": "Paid — invoice :n",
+    "غير مدفوع بعد": "Not paid yet",
+    "ملاحظة: :note": "Note: :note",
+    "عرض الفاتورة :n": "View invoice :n"
 }

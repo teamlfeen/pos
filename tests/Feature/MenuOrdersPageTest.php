@@ -194,4 +194,51 @@ class MenuOrdersPageTest extends TestCase
         $this->assertSame($party->id, $order->party_id);
         $this->assertSame('0551234567', $order->contact()['phone'] ?? null);
     }
+
+    /** طلب حسن (25/12، TAS-3943): رقم طلب رقمي من 8 أرقام، ونافذة الطلب عند الضغط على صفه، والرقم الداخلي بعد القبول */
+    public function test_the_order_number_is_numeric_and_the_row_opens_the_order_dialog_with_the_internal_number_after_acceptance(): void
+    {
+        $req = TableRequest::create(['establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'kind' => 'order', 'service' => 'pickup',
+            'items' => [['product_id' => $this->burger->id, 'name' => $this->burger->name, 'quantity' => 2, 'total' => 60, 'mods' => 'جبن إضافي', 'note' => 'بدون بصل']],
+            'total' => 60, 'contact' => ['name' => 'فهد', 'phone' => '0559998877'], 'notes' => 'اتصل عند الوصول']);
+        $ref = \App\Support\MenuReceipt::ref($req);
+        $this->assertMatchesRegularExpression('/^[1-9]\d{7}$/', $ref);
+        $next = new TableRequest;
+        $next->id = $req->id + 1;
+        $this->assertNotSame((string) ((int) $ref + 1), \App\Support\MenuReceipt::ref($next)); // المتتالي لا يُخمَّن
+        $this->assertSame($req->id, \App\Support\MenuReceipt::findRef('#'.$ref)?->id);
+        $this->assertSame($req->id, \App\Support\MenuReceipt::findRef(strtoupper(substr($req->public_id, -8)))?->id); // الرمز القديم بالحروف
+
+        // الصف يحمل رقم الطلب ويفتح نافذته: الأصناف وإضافاتها وملاحظاتها، والعميل وجواله، والدفع، وأزرار القبول والرفض نفسها
+        $page = $this->actingAs($this->owner)->get(route('menu-orders.index', ['tab' => 'pending']))->assertOk()
+            ->assertSee('data-mo-open="r'.$req->public_id.'"', false)->assertSee('data-mo-detail="r'.$req->public_id.'"', false)->assertSee('id="mo-detail"', false);
+        $tpl = $this->template($page->getContent(), 'r'.$req->public_id);
+        foreach ([$ref, 'برجر لحم', 'جبن إضافي', 'ملاحظة: بدون بصل', 'فهد', '0559998877', 'اتصل عند الوصول', 'يُدفع عند الاستلام', 'يُعطى عند القبول', route('menu-orders.requests', [$req, 'accept'])] as $text) {
+            $this->assertStringContainsString(e($text), $tpl, $text);
+        }
+        // البحث برقم الطلب من أي تبويب يجده بين طلبات القبول
+        $this->get(route('menu-orders.index', ['q' => $ref]))->assertOk()->assertViewHas('tab', 'pending')->assertViewHas('requests', fn ($r) => $r->pluck('id')->all() === [$req->id]);
+        $this->get(route('menu-orders.index', ['tab' => 'pending', 'q' => '0559998877']))->assertViewHas('requests', fn ($r) => $r->contains('id', $req->id));
+        $this->get(route('menu-orders.index', ['tab' => 'pending', 'q' => '0500000000']))->assertViewHas('requests', fn ($r) => $r->isEmpty());
+
+        // القبول يعطيه الرقم الداخلي: في الصف «#رقم» وتحته «طلب <الرقم>»، وفي النافذة الرقمان
+        $this->post(route('menu-orders.requests', [$req, 'accept']))->assertSessionHas('status');
+        $order = RestaurantOrder::findOrFail($req->fresh()->restaurant_order_id);
+        $page = $this->get(route('menu-orders.index', ['tab' => 'open']))->assertOk()->assertSee('طلب '.$ref);
+        $tpl = $this->template($page->getContent(), 'o'.$order->public_id);
+        $this->assertStringContainsString('#'.$order->number, $tpl);
+        $this->assertStringContainsString($ref, $tpl);
+        $this->assertStringContainsString(route('menu-orders.action', [$order, 'cancel']), $tpl);
+        $this->assertStringContainsString(route('menu-orders.timeline', $order), $tpl);
+        $this->get(route('menu-orders.index', ['tab' => 'open', 'q' => $ref]))->assertViewHas('orders', fn ($o) => $o->pluck('id')->all() === [$order->id]);
+        // الروابط باقية بالمعرّف العام لا بالرقم
+        $this->assertStringNotContainsString('/'.$ref, route('menu-orders.timeline', $order));
+    }
+
+    private function template(string $html, string $key): string
+    {
+        $this->assertSame(1, preg_match('#<template data-mo-detail="'.preg_quote($key, '#').'">(.*?)</template>#s', $html, $m), $key);
+
+        return str_replace('\\/', '/', $m[1]); // روابط @js في onclick
+    }
 }

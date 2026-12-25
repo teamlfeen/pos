@@ -44,15 +44,14 @@
                 <thead><tr><th>{{ __('الطلب') }}</th><th>{{ __('النوع') }}</th><th>{{ __('العميل') }}</th><th>{{ __('الأصناف') }}</th><th class="text-end">{{ __('الإجمالي') }}</th><th></th></tr></thead>
                 <tbody>
                 @forelse ($requests as $r)
-                    <tr data-menu-request>
-                        <td class="whitespace-nowrap text-sm">{{ $r->created_at->timezone($tz)->format('H:i') }}<div class="text-xs text-slate-500">{{ $r->created_at->locale(app()->getLocale())->diffForHumans(short: true) }}@if ($branches->count() > 1) · {{ $r->branch?->name }}@endif</div></td>
+                    <tr data-menu-request data-mo-open="r{{ $r->public_id }}" tabindex="0" class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                        <td class="whitespace-nowrap text-sm"><span class="font-semibold tabular-nums" data-menu-ref>{{ \App\Support\MenuReceipt::ref($r) }}</span><div class="text-xs text-slate-500">{{ $r->created_at->timezone($tz)->format('H:i') }} · {{ $r->created_at->locale(app()->getLocale())->diffForHumans(short: true) }}@if ($branches->count() > 1) · {{ $r->branch?->name }}@endif</div></td>
                         <td class="text-sm">{{ $r->service ? __(\App\Services\MenuOrdering::requestLabel($r)) : __('محلي') }}@if ($r->diningTable)<div class="text-xs text-slate-500">{{ $r->diningTable->name }}</div>@endif @if ($r->paid_at)<span class="badge badge-good">{{ __('مدفوع') }}</span>@endif</td>
                         <td class="text-sm">{{ $r->contact['name'] ?? '—' }}@if ($r->contact['phone'] ?? null)<div class="text-xs text-slate-500" dir="ltr" style="text-align:right">{{ $r->contact['phone'] }}</div>@endif</td>
                         <td class="max-w-72 text-sm">{{ collect($r->items)->take(3)->map(fn ($i) => (float) $i['quantity'].' × '.($i['name'] ?? ''))->implode('، ') }}@if (count($r->items ?? []) > 3)<span class="text-slate-500"> +{{ count($r->items) - 3 }}</span>@endif</td>
                         <td class="text-end font-bold tabular-nums">{{ $f($r->total) }}</td>
                         <td class="whitespace-nowrap text-end">
-                            <form method="POST" action="{{ route('menu-orders.requests', [$r, 'accept']) }}" class="inline">@csrf<button class="btn btn-primary !py-1 text-sm">{{ __('قبول') }}</button></form>
-                            <button type="button" class="btn btn-ghost !py-1 text-sm text-rose-600" onclick="openForm('menu-reject', {}, @js(route('menu-orders.requests', [$r, 'reject'])), 'POST')" data-menu-reject>{{ __('رفض') }}</button>
+                            @include('menu-orders.actions', ['r' => $r])
                         </td>
                     </tr>
                 @empty
@@ -60,14 +59,17 @@
                 @endforelse
                 </tbody>
             </table>
+            @foreach ($requests as $r)<template data-mo-detail="r{{ $r->public_id }}">@include('menu-orders.detail', ['d' => \App\Support\MenuOrderDetail::forRequest($r), 'act' => ['r' => $r]])</template>@endforeach
         @else
             <table class="table">
                 <thead><tr><th>{{ __('الطلب') }}</th><th>{{ __('النوع') }}</th><th>{{ __('العميل') }}</th><th>{{ __('الأصناف') }}</th><th class="text-end">{{ __('الإجمالي') }}</th><th>{{ __('الحالة') }}</th><th></th></tr></thead>
                 <tbody>
                 @forelse ($orders as $o)
                     @php $b = $branches->firstWhere('id', $o->branch_id); $contact = $o->contact(); @endphp
-                    <tr data-menu-order="{{ $o->public_id }}">
+                    <tr data-menu-order="{{ $o->public_id }}" data-mo-open="o{{ $o->public_id }}" tabindex="0" class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                        {{-- الرقم الداخلي (اليومي) بعد القبول، وتحته رقم الطلب الذي يعرفه العميل (TAS-3943) --}}
                         <td class="whitespace-nowrap"><span class="font-semibold tabular-nums">#{{ $o->number }}</span>@if ($o->menuRequest || $o->online_order_id){{-- طلبه العميل من القناة، ومن قبِله ليس منشئه (TAS-3935) --}} <span class="badge" title="{{ $o->user ? __('طلبه العميل، وقبله :name', ['name' => $o->user->name]) : __('طلبه العميل، وقُبل تلقائيًا') }}">{{ $o->menuRequest ? __('المنيو') : __('المتجر الإلكتروني') }}</span>@elseif ($o->user) <span class="badge" title="{{ __('أدخله :name', ['name' => $o->user->name]) }}">{{ $o->user->name }}</span>@endif
+                            @if ($o->menuRequest)<div class="text-xs tabular-nums" data-menu-ref>{{ __('طلب :ref', ['ref' => \App\Support\MenuReceipt::ref($o->menuRequest)]) }}</div>@endif
                             <div class="text-xs text-slate-500 tabular-nums">{{ $o->created_at->timezone($tz)->format('Y-m-d H:i') }}@if ($branches->count() > 1) · {{ $b?->name }}@endif</div>
                             {{-- الحالة تحت الرقم على الجوال، فعمود الحالة خارج العرض --}}
                             @if ($o->status !== 'open')@php [$tone, $label] = $states[$st = $o->closedState()]; @endphp<div class="mt-1 sm:hidden"><span class="badge {{ $tone ? 'badge-'.$tone : '' }}">{{ $label }}</span></div>@endif</td>
@@ -84,23 +86,7 @@
                             @endif
                         </td>
                         <td class="whitespace-nowrap text-end">
-                            @if ($o->status === 'open')
-                                @if ($o->awaitsDelivery())
-                                    <form method="POST" action="{{ route('menu-orders.action', [$o, 'deliver']) }}" class="inline">@csrf<button class="btn btn-primary !py-1 text-sm">{{ __('تسليم') }}</button></form>
-                                @elseif ($b && ! $b->hasChannel('shop'))
-                                    <button type="button" class="btn btn-primary !py-1 text-sm" onclick="openForm('menu-collect', {}, @js(route('menu-orders.action', [$o, 'complete'])), 'POST')" data-menu-collect>{{ __('تحصيل') }} · {{ $f($o->total) }}</button>
-                                @elseif ($pos)
-                                    <a href="{{ route('pos') }}" class="btn btn-ghost !py-1 text-sm">{{ __('التحصيل في نقطة البيع') }}</a>
-                                @endif
-                                <button type="button" class="btn btn-ghost !py-1 text-sm text-rose-600" onclick="openForm('menu-cancel', {}, @js(route('menu-orders.action', [$o, 'cancel'])), 'POST')" data-menu-cancel>{{ __('إلغاء') }}</button>
-                            @elseif ($st === 'rejected' && $o->invoice && auth()->user()->can('return'))
-                                {{-- رفضه المطبخ وهو مدفوع: يُرد المبلغ بمرتجع كامل من فاتورته (TAS-3929) --}}
-                                <a href="{{ route('invoices.show', [$o->invoice, 'return' => 1, 'all' => 1]) }}" class="btn btn-primary !py-1 text-sm" data-menu-return>{{ __('إصدار المرتجع') }}</a>
-                            @elseif (in_array($st, ['paid', 'partial'], true) && $o->invoice && auth()->user()->can('return'))
-                                {{-- استرجاع صنف أو بعض الأصناف أو كلها بإشعار دائن، كمرتجع نقطة البيع (TAS-3928) --}}
-                                <a href="{{ route('invoices.show', [$o->invoice, 'return' => 1]) }}" class="btn btn-ghost !py-1 text-sm" data-menu-return>{{ __('مرتجع') }}</a>
-                            @endif
-                            <button type="button" class="btn btn-ghost !py-1 text-sm" data-history="{{ route('menu-orders.timeline', $o) }}">{{ __('السجل') }}</button>
+                            @include('menu-orders.actions', ['o' => $o, 'b' => $b, 'st' => $st ?? null])
                         </td>
                     </tr>
                 @empty
@@ -108,6 +94,10 @@
                 @endforelse
                 </tbody>
             </table>
+            @foreach ($orders as $o)
+                @php $b = $branches->firstWhere('id', $o->branch_id); $st = $o->status === 'open' ? null : $o->closedState(); @endphp
+                <template data-mo-detail="o{{ $o->public_id }}">@include('menu-orders.detail', ['d' => \App\Support\MenuOrderDetail::forOrder($o, $st ? $states[$st] : ['', $o->held ? ($o->release_at?->isFuture() ? __('مجدول') : __('بانتظار الدفع')) : ($o->awaitsDelivery() ? __('مدفوع — بانتظار التسليم') : __('في المطبخ'))]), 'act' => ['o' => $o, 'b' => $b, 'st' => $st]])</template>
+            @endforeach
             <div class="mt-4">{{ $orders->links() }}</div>
         @endif
     </div>
@@ -132,6 +122,7 @@
         @include('menu-orders.reasons', ['key' => 'mx', 'label' => 'سبب الإلغاء', 'reasons' => ['نفد أحد الأصناف', 'طلب العميل الإلغاء', 'تأخر التحضير', 'طلب مكرر', 'خطأ في الطلب']])
     </x-form-dialog>
 
+    @include('menu-orders.detail-dialog')
     @include('menu-orders.history-dialog')
 
     @include('menu-orders.new-dialog')

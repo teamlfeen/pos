@@ -75,7 +75,7 @@ class OrderStatesPageTest extends TestCase
 
     private function row(string $html, RestaurantOrder $order): ?string
     {
-        return preg_match('/<tr data-menu-order="'.$order->public_id.'">(.*?)<\/tr>/s', $html, $m) ? $m[1] : null;
+        return preg_match('/<tr data-menu-order="'.$order->public_id.'"[^>]*>(.*?)<\/tr>/s', $html, $m) ? $m[1] : null;
     }
 
     public function test_each_closed_order_shows_its_real_state_in_the_right_tab(): void
