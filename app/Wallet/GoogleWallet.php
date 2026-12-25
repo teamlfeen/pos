@@ -128,6 +128,9 @@ class GoogleWallet
             $body['merchantLocations'] = array_map(fn ($l) => ['latitude' => $l['latitude'], 'longitude' => $l['longitude']], $points);
         }
 
+        if ($pass->kind === 'order') { // بطاقة الطلب بدل البيجر (TAS-3936)
+            return $body + ['programName' => __('طلبك'), 'accountIdLabel' => __('رقم الطلب'), 'accountNameLabel' => __('نوع الطلب')];
+        }
         if ($pass->kind === 'discount') {
             return $body + ['programName' => $c['store'], 'accountIdLabel' => __('رقم البطاقة'), 'accountNameLabel' => __('حامل البطاقة')];
         }
@@ -148,6 +151,16 @@ class GoogleWallet
             'state' => self::state($pass, $c),
             'linksModuleData' => ['uris' => [['uri' => $pass->publicUrl(), 'description' => __('تفاصيل البطاقة'), 'id' => 'details']]],
         ];
+        if ($pass->kind === 'order') {
+            // بطاقة الطلب (TAS-3936): الحالة في مكان النقاط، والرقم ونوع الطلب، ورابط المتابعة، وتنتهي بعد يوم من الطلب
+            $body['linksModuleData']['uris'][0]['description'] = __('عرض حالة الطلب');
+            $body['validTimeInterval'] = ['end' => ['date' => ($c['placed'] ?? $pass->created_at)->copy()->addDay()->toIso8601String()]];
+
+            return $body + array_filter(['accountId' => $c['display_code'], 'accountName' => $c['place'] ?: $c['service'],
+                'loyaltyPoints' => ['label' => __('الحالة'), 'balance' => ['string' => $c['status']]],
+                'textModulesData' => array_values(array_filter([$c['branch'] ? ['id' => 'branch', 'header' => __('الفرع'), 'body' => $c['branch']] : null,
+                    ['id' => 'how', 'header' => __('طريقة الاستخدام'), 'body' => __('أبقِ البطاقة في محفظتك، وسيصلك إشعار على شاشة القفل حين يجهز طلبك. لا حاجة لجهاز النداء.')]]))]);
+        }
         // الرمز من تصميم بطاقة العميل: QR أو Code 128 أو بلا رمز، ونص تحته
         $kind = ($c['barcode'] ?? 'qr') === 'code39' && ! CardDesign::code39Ok($c['code']) ? 'code128' : ($c['barcode'] ?? 'qr');
         $type = ['qr' => 'QR_CODE', 'code128' => 'CODE_128', 'code39' => 'CODE_39'][$kind] ?? null;
@@ -219,6 +232,9 @@ class GoogleWallet
     {
         if (! $c['voided']) {
             return 'ACTIVE';
+        }
+        if ($pass->kind === 'order') {
+            return $c['state'] === 'rejected' ? 'INACTIVE' : 'COMPLETED';
         }
         if ($c['expires']?->isPast()) {
             return 'EXPIRED';

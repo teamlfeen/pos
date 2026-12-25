@@ -766,6 +766,7 @@ Route::get('/device-print/{kind}/{key}', DevicePrintController::class)
     ->whereIn('kind', array_keys(DevicePrint::KINDS))->where('key', '[a-z0-9]{20}')
     ->middleware(['signed', 'throttle:60,1'])->name('device-print');
 Route::get('/m/{token}/o/{order}', [TableMenuController::class, 'branchReceipt'])->where(['token' => '[A-Za-z0-9][A-Za-z0-9-]{2,31}', 'order' => '[A-Za-z0-9]{20}'])->middleware('throttle:60,1')->name('branch.menu.receipt');
+Route::get('/m/{token}/o/{order}/wallet/{platform}', [TableMenuController::class, 'branchWallet'])->where(['token' => '[A-Za-z0-9][A-Za-z0-9-]{2,31}', 'order' => '[A-Za-z0-9]{20}', 'platform' => 'apple|google'])->middleware('throttle:20,1')->name('branch.menu.wallet');
 Route::get('/m/{token}/o/{order}/pdf', [TableMenuController::class, 'branchReceiptPdf'])->where(['token' => '[A-Za-z0-9][A-Za-z0-9-]{2,31}', 'order' => '[A-Za-z0-9]{20}'])->middleware('throttle:20,1')->name('branch.menu.receipt.pdf');
 // تعديل الطلب المجدول من إيصاله (TAS-3403): طلب العميل، وقراره على عرض المطعم
 Route::post('/m/{token}/o/{order}/change', [TableMenuController::class, 'branchChange'])->where(['token' => '[A-Za-z0-9][A-Za-z0-9-]{2,31}', 'order' => '[A-Za-z0-9]{20}'])->middleware('throttle:10,1')->name('branch.menu.change');
@@ -2244,6 +2245,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/qr-mode', 'qrMode')->name('qr-mode');
             Route::post('/menu-qr', 'renewMenuQr')->name('menu-qr.renew');
             Route::post('/pay-rules', 'payRules')->name('pay-rules');
+            Route::post('/order-pager', 'orderPager')->name('order-pager');
             Route::post('/pos-services', 'posServices')->name('pos-services');
             Route::post('/pos-seating', 'posSeating')->name('pos-seating');
         });

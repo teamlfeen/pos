@@ -70,6 +70,15 @@
         @if ($payUrl && ! ($embed ?? false))<a href="{{ $payUrl }}" class="btn btn-primary mt-3 w-full justify-center" data-pay-now>{{ __('أكمل الدفع') }}</a>@endif
     </section>
 
+    {{-- بطاقة الطلب في محفظة الجوال بدل البيجر (TAS-3936): تُصدر عند الضغط، وتنادي الزبون بإشعار حين يجهز طلبه --}}
+    @if (in_array($state, ['pending', 'accepted', 'held'], true) && \App\Wallet\OrderPass::on($est))
+        <section class="rounded-2xl border border-slate-200 bg-white p-4 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900" data-order-wallet>
+            <div class="font-semibold">{{ __('نُنبّهك حين يجهز طلبك') }}</div>
+            <p class="mt-1 mb-3 text-sm text-slate-500 dark:text-slate-400">{{ __('أضف الطلب إلى محفظة جوالك، وسيصلك إشعار على شاشة القفل حين يجهز.') }}</p>
+            @include('wallet.buttons', ['appleUrl' => route('branch.menu.wallet', [$branch->menuKey(), $request->public_id, 'apple']), 'googleUrl' => route('branch.menu.wallet', [$branch->menuKey(), $request->public_id, 'google']), 'target' => ($embed ?? false) ? '_top' : null])
+        </section>
+    @endif
+
     @isset($changes)@include('restaurant.partials.menu-order-change')@endisset
 
     {{-- الإيصال --}}

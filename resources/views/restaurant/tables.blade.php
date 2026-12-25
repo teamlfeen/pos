@@ -201,6 +201,21 @@
             </div>
         </form>
 
+        {{-- بطاقة الطلب في محفظة الجوال بدل البيجر (TAS-3936) --}}
+        @if (\App\Wallet\OrderPass::configured())
+            <form method="POST" action="{{ route('restaurant.tables.order-pager') }}" class="card mt-4 !p-4" data-order-pager-setting>
+                @csrf
+                <label class="flex items-start gap-3">
+                    <input type="hidden" name="order_pager" value="0">
+                    <input type="checkbox" name="order_pager" value="1" class="mt-1 rounded" @checked($branch->establishment->settings['order_pager'] ?? true) onchange="this.form.requestSubmit()">
+                    <span>
+                        <span class="block font-semibold">{{ __('تنبيه جاهزية الطلب في محفظة الجوال (بدل جهاز النداء)') }}</span>
+                        <span class="block text-sm text-slate-500">{{ __('يُطبع في فاتورة الطلب الذي لم يُسلَّم رمز يمسحه الزبون، ويظهر زر في إيصال المنيو، فيضيف طلبه إلى Apple Wallet أو Google Wallet، ويصله إشعار على شاشة القفل حين يحوّله المطبخ إلى «جاهز».') }}</span>
+                    </span>
+                </label>
+            </form>
+        @endif
+
         <x-form-dialog id="dlg-floor" :label="__('طابق')" :action="route('restaurant.tables.floors.store')" :hint="__('مثل: الأرضي، الأول، السطح، الميزانين.')">
             <input type="hidden" name="branch_id" value="{{ $branch->id }}">
             <div><label class="label" for="fl-name">{{ __('اسم الطابق') }}</label><input id="fl-name" name="name" class="input" required maxlength="60" placeholder="{{ __('الطابق الأول') }}"></div>

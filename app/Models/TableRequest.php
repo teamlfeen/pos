@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
+use App\Wallet\OrderPass;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -14,6 +15,17 @@ class TableRequest extends Model
     public const KINDS = ['order' => 'طلب أصناف', 'waiter' => 'استدعاء النادل', 'bill' => 'طلب الحساب'];
 
     protected $guarded = ['id'];
+
+    /** قبول طلب المنيو أو رفضه أو دفعه: تُحدَّث بطاقة الطلب في محفظة الزبون (TAS-3936) */
+    protected static function booted(): void
+    {
+        static::updated(function (self $r) {
+            if ($r->kind === 'order' && $r->wasChanged(['status', 'restaurant_order_id'])) {
+                OrderPass::sync(null, $r->id);
+            }
+        });
+    }
+
 
     protected function casts(): array
     {

@@ -24034,5 +24034,20 @@
     "محفظة المدفوعات الإلكترونية": "Online payments wallet",
     "مستحقات بوابة الدفع": "Payment gateway receivables",
     "المدفوعات الإلكترونية لعملائك عبر حساب المنصة، من المتجر والمنيو وروابط الدفع ونقطة البيع. المبلغ يبقى معلّقًا حتى يكتمل الطلب وتمضي مدة الحجز ويصل من مزود الدفع، ثم يُحوَّل المتاح إلى بنكك في دورة التسوية.": "Your customers' online payments through the platform account, from the store, the menu, payment links and the POS. Each amount stays pending until the order is completed, the holding period ends and it arrives from the payment provider; the available balance is then transferred to your bank in the settlement cycle.",
-    "طرق الدفع وإتمام الطلب.": "Payment methods and checkout."
+    "طرق الدفع وإتمام الطلب.": "Payment methods and checkout.",
+    "سُلّم الطلب": "Order handed over",
+    "طلبك رقم :n: :state": "Your order #:n: :state",
+    "طلبك رقم :n: %@": "Your order #:n: %@",
+    "أبقِ البطاقة في محفظتك، وسيصلك إشعار على شاشة القفل حين يجهز طلبك. لا حاجة لجهاز النداء.": "Keep the pass in your wallet and you will get a lock-screen notification when your order is ready. No pager needed.",
+    "عرض حالة الطلب": "View order status",
+    "طلبك لدى :store": "Your order at :store",
+    "فُعّل تنبيه جاهزية الطلب في محفظة الجوال.": "Order-ready alerts in the phone wallet are on.",
+    "أُوقف تنبيه جاهزية الطلب في محفظة الجوال.": "Order-ready alerts in the phone wallet are off.",
+    "لا تنتظر عند الكاشير": "No need to wait at the counter",
+    "أضف الطلب إلى محفظة جوالك، وسيصلك إشعار على شاشة القفل حين يجهز طلبك.": "Add the order to your phone wallet and you will get a lock-screen notification when it is ready.",
+    "وتتحدث هذه الصفحة تلقائيًا إن أبقيتها مفتوحة.": "This page also updates automatically while it stays open.",
+    "نُنبّهك حين يجهز طلبك": "We will alert you when your order is ready",
+    "أضف الطلب إلى محفظة جوالك، وسيصلك إشعار على شاشة القفل حين يجهز.": "Add the order to your phone wallet and you will get a lock-screen notification when it is ready.",
+    "تنبيه جاهزية الطلب في محفظة الجوال (بدل جهاز النداء)": "Order-ready alert in the phone wallet (instead of a pager)",
+    "يُطبع في فاتورة الطلب الذي لم يُسلَّم رمز يمسحه الزبون، ويظهر زر في إيصال المنيو، فيضيف طلبه إلى Apple Wallet أو Google Wallet، ويصله إشعار على شاشة القفل حين يحوّله المطبخ إلى «جاهز».": "Receipts of orders not yet handed over carry a code the customer scans, and the menu receipt shows a button, to add the order to Apple Wallet or Google Wallet. The customer gets a lock-screen notification when the kitchen marks it «Ready»."
 }

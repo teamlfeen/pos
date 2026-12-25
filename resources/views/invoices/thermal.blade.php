@@ -77,6 +77,16 @@
         @php $prevBlock = $block; @endphp
     @endforeach
     @isset($headEnd)@else<i data-print-head></i>@endisset
+    {{-- بطاقة الطلب بدل البيجر (TAS-3936): لطلب مطعم لم يُسلَّم بعد، يمسح الزبون الرمز ويضيف الطلب إلى محفظته فيصله إشعار حين يجهز --}}
+    @if (isset($invoice) && ! $forPdf && request()->query('copy') !== 'accounting' && ($pager = \App\Wallet\OrderPass::receipt($invoice)))
+        <hr>
+        <div class="c" data-order-pager>
+            <div class="b">طلبك رقم</div>
+            <div class="b" style="font-size:2.4em;line-height:1.1" dir="ltr">#{{ $pager['number'] }}</div>
+            <img src="{{ $pager['qr'] }}" style="width:{{ $w == 58 ? 26 : 30 }}mm;height:{{ $w == 58 ? 26 : 30 }}mm;margin-top:2px" alt="QR">
+            <div style="font-size:.9em">امسح الرمز وأضف الطلب إلى محفظة جوالك، ليصلك تنبيه حين يجهز</div>
+        </div>
+    @endif
     @if ($banner === 'bottom')@include('invoices.thermal.banner')@endif
     @isset($releaseGroups)@include('invoices.partials.accounting-release', ['thermal' => true])@endisset
     {{-- القسائم الصادرة مع الفاتورة: كل قسيمة في صفحة مستقلة بعد الفاتورة، فتقصّها الطابعة الحرارية تلقائيًا (ضبط القص بعد كل صفحة)، وخط القص للطابعات التي لا تقص --}}

@@ -29,6 +29,9 @@ class ApplePass
     {
         $c = $pass->content();
         $colors = $pass->colors();
+        if ($c['kind'] === 'order') {
+            return self::orderJson($pass, $c, $colors);
+        }
         $money = fn (float $v) => ['value' => $v, 'currencyCode' => 'SAR'];
         if ($c['kind'] === 'gift') {
             // بطاقة الهدية: الرصيد مرسوم في الشريط العلوي برمز الريال (Strip)، فلا حقل رئيسي فوقه
@@ -113,6 +116,35 @@ class ApplePass
             'posterGeneric' => self::poster($c, $money, $header, $primary, $secondary, $auxiliary, $back),
             // أزرار وجه البطاقة في iOS 27 بصيغة Apple {identifier,type,url}، وتُوقف بالإعداد عند الحاجة (docs/WALLET.md)
             'featuredActions' => config('wallet.apple.featured_actions') ? (self::featuredActions($pass, $c, $info) ?: null) : null,
+        ], fn ($v) => $v !== null);
+    }
+
+    /**
+     * بطاقة الطلب بدل البيجر (TAS-3936): storeCard بلا رمز ولا شريط، تنتهي بعد يوم من الطلب أو عند تسليمه،
+     * وحين يجهز تصير ذات صلة الآن (relevantDate) فتظهر على شاشة القفل مع الإشعار، وقرب الفرع إن كانت له إحداثيات.
+     */
+    private static function orderJson(WalletPass $pass, array $c, array $colors): array
+    {
+        [$header, $primary, $secondary, $auxiliary, $back] = OrderPass::appleFields($c);
+        $b = $c['branch_model'];
+
+        return array_filter([
+            'formatVersion' => 1,
+            'passTypeIdentifier' => config('wallet.apple.pass_type_id'),
+            'teamIdentifier' => config('wallet.apple.team_id'),
+            'serialNumber' => $pass->serial,
+            'organizationName' => $c['store'],
+            'description' => __('طلبك لدى :store', ['store' => $c['store']]),
+            'backgroundColor' => self::rgb($colors['bg']),
+            'foregroundColor' => self::rgb($colors['fg']),
+            'labelColor' => self::rgb($colors['label']),
+            'webServiceURL' => url('/api/wallet/apple'),
+            'authenticationToken' => $pass->auth_token,
+            'expirationDate' => ($c['placed'] ?? $pass->created_at)->copy()->addDay()->toIso8601String(),
+            'voided' => $c['voided'] ?: null,
+            'relevantDate' => $c['state'] === 'ready' ? $pass->updated_at->toIso8601String() : null,
+            'locations' => $b?->lat !== null && $b?->lng !== null ? [['latitude' => $b->lat, 'longitude' => $b->lng, 'relevantText' => $c['status']]] : null,
+            'storeCard' => ['headerFields' => $header, 'primaryFields' => $primary, 'secondaryFields' => $secondary, 'auxiliaryFields' => $auxiliary, 'backFields' => $back],
         ], fn ($v) => $v !== null);
     }
 
@@ -307,8 +339,9 @@ class ApplePass
             throw new RuntimeException('Apple Wallet is not configured.');
         }
         [$c, $design, $colors, $logo] = [$pass->content(), $pass->design(), $pass->colors(), $pass->logoPath()];
-        $files = ['pass.json' => json_encode(self::json($pass), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]
-            + Images::apple($pass->establishment, $logo) + Strip::apple($c, $design, $colors, ($design['stamp'] ?? null) === 'logo' ? Images::onDark($pass->establishment, $logo)[0] ?? null : null)
+        $files = ['pass.json' => json_encode(self::json($pass), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)];
+        // بطاقة الطلب (TAS-3936): الشعار والأيقونة فقط
+        $files += $c['kind'] === 'order' ? Images::apple($pass->establishment, $logo) : Images::apple($pass->establishment, $logo) + Strip::apple($c, $design, $colors, ($design['stamp'] ?? null) === 'logo' ? Images::onDark($pass->establishment, $logo)[0] ?? null : null)
             // نمط Poster في iOS 27 (TAS-3805): الشعار في primaryLogo ووجه البطاقة في artwork، ولا يرسم فيه logo ولا strip
             + Images::primaryLogo($pass->establishment, $logo) + Poster::apple($pass->establishment, $c, $design, $colors, $logo);
         $manifest = json_encode(array_map('sha1', $files), JSON_UNESCAPED_SLASHES);

@@ -27,6 +27,7 @@ use App\Support\MenuReceipt;
 use App\Support\SalesPolicy;
 use App\Support\StoreDomain;
 use App\Wallet\Images;
+use App\Wallet\OrderPass;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -114,6 +115,16 @@ class TableMenuController extends Controller
             // داخل المنيو يتبع مظهره الحالي (?theme=light|dark)، والصفحة المستقلة تتبع إعداد تصميم المنيو
             'theme' => $embed && in_array($request->query('theme'), ['light', 'dark'], true) ? $request->query('theme') : MenuDesign::for($branch)['mode'],
         ]);
+    }
+
+    /** «أضف إلى المحفظة» من إيصال طلب المنيو (TAS-3936): تُصدر بطاقة الطلب عند أول طلب، ثم ملف Apple أو رابط Google */
+    public function branchWallet(string $token, string $order, string $platform): RedirectResponse
+    {
+        [, $req] = $this->receiptRequest($token, $order);
+        abort_unless(OrderPass::on($req->branch->establishment), 404);
+        $pass = OrderPass::issue($req);
+
+        return redirect(StoreDomain::route('wallet.'.$platform, $pass->serial, true, $req->branch->establishment));
     }
 
     /** الإيصال ملف PDF بعرض الورق الحراري (80 ملم)، و?dl=1 للتحميل */

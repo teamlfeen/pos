@@ -168,6 +168,17 @@ class RestaurantController extends Controller
         return back()->with('status', __('حُفظ وقت الدفع لكل نوع طلب.'));
     }
 
+    /** بطاقة الطلب في محفظة الجوال بدل البيجر (TAS-3936): رمز في الفاتورة وزر في إيصال المنيو، وإشعار حين يجهز الطلب */
+    public function orderPager(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->can('settings'), 403);
+        $est = $request->user()->establishment;
+        $est->settings = ['order_pager' => $request->boolean('order_pager')] + ($est->settings ?? []);
+        $est->save();
+
+        return back()->with('status', $request->boolean('order_pager') ? __('فُعّل تنبيه جاهزية الطلب في محفظة الجوال.') : __('أُوقف تنبيه جاهزية الطلب في محفظة الجوال.'));
+    }
+
     /** طريقة الجلوس في «محلي» (TAS-3703): طاولات أو جلسات أو غرف، ولكل طريقة قائمة منظمة أو إدخال حر، واسمها، ورمز QR */
     public function posSeating(Request $request): RedirectResponse
     {

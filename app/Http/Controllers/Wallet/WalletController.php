@@ -21,6 +21,11 @@ class WalletController extends Controller
     public function member(string $serial): View
     {
         $pass = $this->find($serial);
+        if ($pass->kind === 'order') { // بطاقة الطلب بدل البيجر (TAS-3936): رقم الطلب وحالته وأزرار المحفظة، بلغة جوال الزبون كالمنيو
+            \App\Http\Controllers\TableMenuController::locale(request());
+
+            return view('wallet.order', ['pass' => $pass, 'c' => $pass->content(), 'est' => $pass->establishment]);
+        }
         abort_unless($pass->kind === 'member', 404);
 
         return view('wallet.member', ['pass' => $pass, 'c' => $pass->content(), 'est' => $pass->establishment]);

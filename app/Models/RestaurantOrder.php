@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\HasPublicId;
 use App\Services\MenuOrdering;
 use App\Services\Seating;
+use App\Wallet\OrderPass;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -30,6 +31,17 @@ class RestaurantOrder extends Model
     public const PAY_DEFAULTS = ['dine_in' => 'after', 'takeaway' => 'before', 'pickup' => 'after', 'delivery' => 'after'];
 
     protected $guarded = ['id'];
+
+    /** إغلاق الطلب أو إلغاؤه أو جدولته: تُحدَّث بطاقة الطلب في محفظة الزبون (TAS-3936) */
+    protected static function booted(): void
+    {
+        static::updated(function (self $o) {
+            if ($o->wasChanged(['status', 'held'])) {
+                OrderPass::sync($o->id);
+            }
+        });
+    }
+
 
     protected function casts(): array
     {

@@ -13,6 +13,7 @@ use App\Support\GiftCardArt;
 use App\Support\StoreDomain;
 use App\Wallet\CardDesign;
 use App\Wallet\CustomerHub;
+use App\Wallet\OrderPass;
 use App\Wallet\Prepaid;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
@@ -60,15 +61,27 @@ class WalletPass extends Model
         return $this->belongsTo(GymMembership::class);
     }
 
+    public function restaurantOrder(): BelongsTo
+    {
+        return $this->belongsTo(RestaurantOrder::class);
+    }
+
+    public function tableRequest(): BelongsTo
+    {
+        return $this->belongsTo(TableRequest::class);
+    }
+
     public function devices(): HasMany
     {
         return $this->hasMany(WalletDevice::class);
     }
 
     /** بطاقة المحفظة لبطاقة هدية أو عميل (تُنشأ أول مرة) */
-    public static function for(GiftCard|Party|DiscountCard|GymMembership $source): self
+    public static function for(GiftCard|Party|DiscountCard|GymMembership|RestaurantOrder|TableRequest $source): self
     {
         [$key, $kind] = match (true) {
+            $source instanceof RestaurantOrder => [['restaurant_order_id' => $source->id], 'order'], // بطاقة الطلب بدل البيجر (TAS-3936)
+            $source instanceof TableRequest => [['table_request_id' => $source->id], 'order'],
             $source instanceof GiftCard => [['gift_card_id' => $source->id], 'gift'],
             $source instanceof DiscountCard => [['discount_card_id' => $source->id], 'discount'],
             $source instanceof GymMembership => [['gym_membership_id' => $source->id], 'gym'],
@@ -105,6 +118,7 @@ class WalletPass extends Model
         return match ($this->kind) {
             'gift' => StoreDomain::route('gift-cards.public', $this->giftCard->public_token, true, $this->establishment),
             'discount' => $this->discountCard->publicUrl(),
+            'order' => OrderPass::url($this),
             'gym' => GymMemberships::portalUrl($this->establishment) ?? StoreDomain::route('wallet.member', $this->serial, true, $this->establishment),
             default => StoreDomain::route('wallet.member', $this->serial, true, $this->establishment),
         };
@@ -156,6 +170,9 @@ class WalletPass extends Model
     public function content(): array
     {
         $est = $this->establishment;
+        if ($this->kind === 'order') {
+            return OrderPass::content($this);
+        }
         if ($this->kind === 'gift') {
             $card = $this->giftCard;
 

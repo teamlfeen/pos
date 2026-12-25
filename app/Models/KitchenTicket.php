@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
+use App\Wallet\OrderPass;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -28,6 +29,17 @@ class KitchenTicket extends Model
     }
 
     protected $guarded = ['id'];
+
+    /** تذكرة جديدة أو تغيّر حالتها: تُحدَّث بطاقة الطلب في محفظة الزبون (TAS-3936) */
+    protected static function booted(): void
+    {
+        static::saved(function (self $t) {
+            if ($t->wasRecentlyCreated || $t->wasChanged('status')) {
+                OrderPass::sync($t->restaurant_order_id);
+            }
+        });
+    }
+
 
     protected function casts(): array
     {
