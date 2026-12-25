@@ -373,7 +373,7 @@ class PosPayLinks
     public static function paymentMeta(OnlinePayment $p): array
     {
         return array_filter([
-            'channel' => 'link', 'provider' => $p->provider, 'method' => $p->method, 'label' => StorePayments::label($p), 'brand' => $p->brand, 'last4' => $p->last4,
+            'channel' => 'link', 'provider' => $p->provider, 'method' => $p->method, 'label' => StorePayments::label($p), 'brand' => $p->brand, 'network' => $p->card_network, 'last4' => $p->last4,
             'paid_at' => ($p->paid_at ?? now())->toIso8601String(), 'reference' => $p->merchant_reference, 'transaction' => $p->gateway_id,
             'approval' => $p->approval_code, 'online_payment_id' => $p->id,
         ], fn ($v) => $v !== null && $v !== '');

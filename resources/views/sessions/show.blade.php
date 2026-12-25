@@ -23,7 +23,9 @@
             <div class="mb-2 font-bold">{{ __('حسب طريقة الدفع') }}</div>
             <div class="overflow-x-auto"><table class="table">
                 <thead><tr><th>{{ __('الطريقة') }}</th><th>{{ __('داخل') }}</th><th>{{ __('خارج') }}</th><th class="text-end">{{ __('الصافي') }}</th></tr></thead>
-                <tbody>@foreach ($summary['methods'] as $k => $row)<tr><td>{{ __($m[$k]) }}</td><td class="tabular-nums text-emerald-600">{{ $f($row['in']) }}</td><td class="tabular-nums text-rose-600">{{ $f($row['out']) }}</td><td class="text-end font-semibold tabular-nums">{{ $f($row['net']) }}</td></tr>@endforeach</tbody>
+                <tbody>@foreach ($summary['methods'] as $k => $row)<tr><td>{{ __($m[$k]) }}</td><td class="tabular-nums text-emerald-600">{{ $f($row['in']) }}</td><td class="tabular-nums text-rose-600">{{ $f($row['out']) }}</td><td class="text-end font-semibold tabular-nums">{{ $f($row['net']) }}</td></tr>
+                    @if ($k === 'online')@foreach ($summary['online_cards'] ?? [] as $c)<tr class="text-xs text-slate-500" data-online-card><td class="ps-6">{{ $c['label'] }} ({{ $c['count'] }})</td><td></td><td></td><td class="text-end tabular-nums">{{ $f($c['net']) }}</td></tr>@endforeach @endif
+                @endforeach</tbody>
             </table></div>
             <div class="mb-2 mt-6 font-bold">{{ __('أجهزة الشبكة') }}</div>
             <div class="overflow-x-auto"><table class="table">

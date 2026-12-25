@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\StorePayments;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -67,6 +68,23 @@ class StoreWalletEntry extends Model
         $sub = $invoice && $invoice->number !== $label ? $invoice->number : null;
 
         return ['label' => $label, 'sub' => $sub, 'invoice' => $invoice, 'order' => $this->order, 'returned' => $returned];
+    }
+
+    /**
+     * وصف الحركة بلغة العرض (TAS-3933): دفعة البطاقة ورسومها بنوع البطاقة وآخر أرقامها ثم المرجع، والرسوم بنسبة شبكتها
+     * إن طابقت المبلغ المخصوم، والباقي بالوصف المحفوظ.
+     */
+    public function label(): string
+    {
+        $p = $this->payment;
+        if (! $p || ! in_array($this->kind, ['payment', 'fee'], true)) {
+            return (string) $this->description;
+        }
+        $ref = str_contains((string) $this->description, ' — ') ? ' — '.\Illuminate\Support\Str::after((string) $this->description, ' — ') : '';
+        $rate = $this->kind === 'fee' && $p->provider === 'hyperpay' && abs(StorePayments::feeFor('hyperpay', (float) $p->amount, $p->card_network) - (float) $p->fee) < 0.005
+            ? ' · '.StorePayments::cardRateLabel($p->card_network) : '';
+
+        return $p->methodLabel().($p->last4 ? ' •••• '.$p->last4 : '').$ref.$rate;
     }
 
     public function payout(): BelongsTo

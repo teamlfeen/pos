@@ -186,14 +186,18 @@ class Payments
         }
         $pm = (array) ($r['payment_method_details'] ?? $r['payment_method'] ?? []);
         $auth = $pm['authorization_code'] ?? $r['authorization_code'] ?? null;
-        $brand = ($pm['wallet'] ?? null) === 'apple_pay' ? 'APPLEPAY' : (self::BRANDS[strtolower((string) ($pm['brand'] ?? ''))] ?? null);
+        $card = self::BRANDS[strtolower((string) ($pm['brand'] ?? ''))] ?? null;
+        $brand = ($pm['wallet'] ?? null) === 'apple_pay' ? 'APPLEPAY' : $card;
+        $bin = preg_replace('/\D/', '', (string) ($pm['bin'] ?? $pm['first6'] ?? '')) ?: null;
 
         return [
             'status' => $status, 'canceled' => ($r['status'] ?? null) === 'canceled',
             // المحاولات الباقية بعد رفض لم يُنهِ الدفعة، وnull = لا رفض
             'retries_left' => $retry ? max(0, (int) ($r['attempts_remaining'] ?? 0)) : null,
             'fields' => array_filter([
-                'brand' => $brand, 'last4' => isset($pm['last4']) && preg_match('/^\d{4}$/', (string) $pm['last4']) ? $pm['last4'] : null,
+                // شبكة البطاقة ولو دُفعت بـ Apple Pay (TAS-3933): من علامة البطاقة، وإلا من BIN
+                'brand' => $brand, 'card_bin' => $bin ? substr($bin, 0, 8) : null, 'card_network' => \App\Services\StorePayments::network($card, $bin),
+                'last4' => isset($pm['last4']) && preg_match('/^\d{4}$/', (string) $pm['last4']) ? $pm['last4'] : null,
                 'approval_code' => $auth !== null ? Str::limit((string) $auth, 30, '') : null,
                 'result_code' => isset($r['failure_code']) ? Str::limit((string) $r['failure_code'], 20, '') : null,
                 'result_message' => isset($r['failure_message']) ? Str::limit((string) $r['failure_message'], 250) : (($r['status'] ?? null) === 'canceled' ? 'cancelled' : null),

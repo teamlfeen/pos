@@ -60,11 +60,18 @@ class StorePayments
      * hold_days: حجز بعد اكتمال الطلب (للمرتجعات). settle_days_*: أقل مدة بين التحصيل ووصول المبلغ إلى حساب المنصة لدى كل مزود
      * (تابي تحوّل كل اثنين ويصل خلال يومي عمل؛ TAS-3089). await_*: مبالغ التقسيط لا تُتاح للتاجر إلا بعد استيراد تسوية المزود
      * التي فيها الدفعة (ProviderSettlements). عمولة تابي/تمارا الفارغة = bnpl_fee_percent.
+     * mada_fee_*: رسوم بطاقات مدى ولو دُفعت بـ Apple Pay (TAS-3933)، والفارغة = رسوم البطاقات.
      */
-    public const DEFAULTS = ['card_fee_percent' => 2.5, 'card_fee_fixed' => 1.0, 'bnpl_fee_percent' => 7.0, 'tabby_fee_percent' => null, 'tamara_fee_percent' => null, 'mispay_fee_percent' => null, 'neo_fee_percent' => null, 'hold_days' => 3, 'payout_weekday' => 0,
+    public const DEFAULTS = ['card_fee_percent' => 2.5, 'card_fee_fixed' => 1.0, 'mada_fee_percent' => null, 'mada_fee_fixed' => null, 'bnpl_fee_percent' => 7.0, 'tabby_fee_percent' => null, 'tamara_fee_percent' => null, 'mispay_fee_percent' => null, 'neo_fee_percent' => null, 'hold_days' => 3, 'payout_weekday' => 0,
         'settle_days_card' => 2, 'settle_days_tabby' => 9, 'settle_days_tamara' => 7, 'settle_days_mispay' => 7, 'settle_days_neo' => 7, 'await_tabby' => true, 'await_tamara' => true,
         'transfer_fee_small' => 25.0, 'transfer_fee_large' => 6.0, 'transfer_fee_threshold' => 2500.0, 'vat_number' => null, 'vat_rate' => 15.0,
         'card_mode' => 'all']; // عرض البطاقات للتاجر (TAS-3098): all = «البطاقات» طريقة واحدة، each = كل نوع بخيار
+
+    /** شبكات البطاقات كما تُحفظ في online_payments.card_network (TAS-3933) */
+    public const NETWORKS = ['mada' => 'مدى', 'visa' => 'فيزا', 'master' => 'ماستركارد', 'amex' => 'أمريكان إكسبريس'];
+
+    /** محافظ الدفع في paymentBrand، والشبكة تحتها من BIN البطاقة */
+    private const WALLETS = ['APPLEPAY' => 'Apple Pay', 'GOOGLEPAY' => 'Google Pay', 'STC_PAY' => 'STC Pay'];
 
     /** دورات التسوية التي يختارها التاجر (TAS-3012)، والأسبوعية في يوم المنصة */
     public const CYCLES = ['daily' => 'يومية', 'weekly' => 'أسبوعية', 'monthly' => 'شهرية', 'manual' => 'عند الطلب'];
@@ -952,6 +959,9 @@ class StorePayments
             'result_code' => Str::limit($code, 20, ''), 'result_message' => Str::limit((string) data_get($data, 'result.description', ''), 250),
             'gateway_id' => data_get($data, 'id', $payment->gateway_id), 'brand' => data_get($data, 'paymentBrand', $payment->brand),
             'last4' => data_get($data, 'card.last4Digits', $payment->last4),
+            // شبكة البطاقة (TAS-3933): من العلامة، وتحت Apple Pay من BIN البطاقة
+            'card_bin' => ($bin = preg_replace('/\D/', '', (string) data_get($data, 'card.bin', '')) ?: null) ? substr($bin, 0, 8) : $payment->card_bin,
+            'card_network' => self::network(data_get($data, 'paymentBrand', $payment->brand), $bin ?? $payment->card_bin) ?? $payment->card_network,
             'approval_code' => Str::limit((string) (data_get($data, 'resultDetails.AuthCode') ?? data_get($data, 'resultDetails.authCode') ?? data_get($data, 'resultDetails.ApprovalCode') ?? ''), 30, '') ?: null,
         ]);
     }
@@ -976,7 +986,7 @@ class StorePayments
             }
             $p->paid_at = now();
             if ($p->mode === 'platform') {
-                $p->fee = self::feeFor($p->provider, (float) $p->amount);
+                $p->fee = self::feeFor($p->provider, (float) $p->amount, $p->card_network);
             }
             $p->save();
             if ($p->forPos()) {
@@ -1040,13 +1050,83 @@ class StorePayments
         return $p;
     }
 
-    public static function feeFor(string $provider, float $amount): float
+    /** رسوم المنصة على الدفعة: البطاقات بنسبة شبكتها (مدى أو غيرها، TAS-3933)، والتقسيط بنسبة مزوده */
+    public static function feeFor(string $provider, float $amount, ?string $network = null): float
+    {
+        if ($provider !== 'hyperpay') {
+            return round($amount * self::bnplFeePercent($provider) / 100, 2);
+        }
+        [$pct, $fixed] = self::cardRate($network);
+
+        return round($amount * $pct / 100 + $fixed, 2);
+    }
+
+    /** [النسبة، والمبلغ الثابت] لبطاقة على هذه الشبكة: مدى بنسبتها إن حددتها المنصة، وإلا نسبة البطاقات */
+    public static function cardRate(?string $network): array
     {
         $s = self::platform();
+        $mada = $network === 'mada' && filled($s['mada_fee_percent'] ?? null);
 
-        return $provider === 'hyperpay'
-            ? round($amount * (float) $s['card_fee_percent'] / 100 + (float) $s['card_fee_fixed'], 2)
-            : round($amount * self::bnplFeePercent($provider) / 100, 2);
+        return [(float) $s[$mada ? 'mada_fee_percent' : 'card_fee_percent'], (float) ($mada ? ($s['mada_fee_fixed'] ?? $s['card_fee_fixed']) : $s['card_fee_fixed'])];
+    }
+
+    /** نص الرسوم «2.5% + 1 ر.س للعملية» لشبكة بطاقة */
+    public static function cardRateLabel(?string $network): string
+    {
+        $pct = fn (float $v) => rtrim(rtrim(number_format($v, 2), '0'), '.');
+        [$p, $x] = self::cardRate($network);
+
+        return $x > 0 ? __(':p% + :x ر.س للعملية', ['p' => $pct($p), 'x' => $pct($x)]) : __(':p% للعملية', ['p' => $pct($p)]);
+    }
+
+    /** ملخص رسوم المنصة للتاجر والأدمن: مدى منفصلة إن اختلفت نسبتها عن البطاقات */
+    public static function feeSummary(): string
+    {
+        $pct = fn (float $v) => rtrim(rtrim(number_format($v, 2), '0'), '.');
+        $bnpl = $pct((float) self::platform()['bnpl_fee_percent']);
+
+        return self::cardRate('mada') === self::cardRate(null)
+            ? __('البطاقات :card، والتقسيط :b%', ['card' => self::cardRateLabel(null), 'b' => $bnpl])
+            : __('مدى :mada، وفيزا وماستركارد :card، والتقسيط :b%', ['mada' => self::cardRateLabel('mada'), 'card' => self::cardRateLabel(null), 'b' => $bnpl]);
+    }
+
+    /**
+     * شبكة البطاقة من علامة HyperPay (paymentBrand)، وتحت المحافظ (Apple Pay) من BIN البطاقة:
+     * قائمة BIN مدى أولًا (بطاقات مدى المشتركة تبدأ بـ 4 أو 5)، ثم 4 فيزا، و51–55 و2221–2720 ماستركارد، و34 و37 أمريكان إكسبريس.
+     */
+    public static function network(?string $brand, ?string $bin): ?string
+    {
+        $byBrand = ['MADA' => 'mada', 'VISA' => 'visa', 'MASTER' => 'master', 'AMEX' => 'amex'][strtoupper((string) $brand)] ?? null;
+        if ($byBrand || strlen((string) $bin) < 6) {
+            return $byBrand;
+        }
+        $six = substr($bin, 0, 6);
+        $four = (int) substr($bin, 0, 4);
+
+        return match (true) {
+            in_array($six, HyperPay::madaBins(), true) => 'mada',
+            $bin[0] === '4' => 'visa',
+            in_array(substr($bin, 0, 2), ['51', '52', '53', '54', '55'], true) || ($four >= 2221 && $four <= 2720) => 'master',
+            in_array(substr($bin, 0, 2), ['34', '37'], true) => 'amex',
+            default => null,
+        };
+    }
+
+    /**
+     * نوع البطاقة كما يراه التاجر والعميل (TAS-3933): «مدى»، أو «فيزا»، أو «Apple Pay (مدى)»، أو «Apple Pay» إن لم تصل الشبكة.
+     * null = لا علامة ولا شبكة. $translate = false للنص العربي المحفوظ في المراجع.
+     */
+    public static function cardType(?string $brand, ?string $network, bool $translate = true): ?string
+    {
+        $t = fn (string $s) => $translate ? __($s) : $s;
+        $network ??= self::network($brand, null); // دفعة قديمة بلا شبكة محفوظة: من العلامة
+        $net = isset(self::NETWORKS[$network]) ? $t(self::NETWORKS[$network]) : null;
+        $brand = strtoupper((string) $brand);
+        if (isset(self::WALLETS[$brand])) {
+            return self::WALLETS[$brand].($net ? ' ('.$net.')' : '');
+        }
+
+        return $net ?? ($brand !== '' ? $brand : null);
     }
 
     /**
@@ -1057,11 +1137,7 @@ class StorePayments
     {
         $pct = fn (float $v) => rtrim(rtrim(number_format($v, 2), '0'), '.');
         if (in_array($method, ['card', 'applepay', 'mada', 'visa', 'master', 'stc_pay'], true)) {
-            $s = self::platform();
-
-            return (float) $s['card_fee_fixed'] > 0
-                ? __(':p% + :x ر.س للعملية', ['p' => $pct((float) $s['card_fee_percent']), 'x' => $pct((float) $s['card_fee_fixed'])])
-                : __(':p% للعملية', ['p' => $pct((float) $s['card_fee_percent'])]);
+            return self::cardRateLabel($method === 'mada' ? 'mada' : null);
         }
 
         return in_array($method, Bnpl::keys(), true) ? __(':p% للعملية', ['p' => $pct(self::bnplFeePercent($method))]) : null;
@@ -1116,13 +1192,13 @@ class StorePayments
     /** الاسم بالعربية كما يُحفظ في المراجع والقيود (للعرض: labelFor) */
     public static function label(OnlinePayment $p): string
     {
-        return $p->provider === 'hyperpay' ? 'البطاقات البنكية'.($p->brand ? ' ('.$p->brand.')' : '') : (Bnpl::NAMES[$p->provider] ?? $p->provider);
+        return $p->provider === 'hyperpay' ? (self::cardType($p->brand, $p->card_network, false) ?? 'البطاقات البنكية') : (Bnpl::NAMES[$p->provider] ?? $p->provider);
     }
 
     /** اسم الطريقة بلغة العرض من المزود والعلامة (لا من نص مخزَّن بلغة وقت الدفع، TAS-3017) */
-    public static function labelFor(?string $provider, ?string $brand): string
+    public static function labelFor(?string $provider, ?string $brand, ?string $network = null): string
     {
-        return $provider === 'hyperpay' ? __('البطاقات البنكية').($brand ? ' ('.$brand.')' : '') : __(Bnpl::NAMES[$provider] ?? (string) $provider);
+        return $provider === 'hyperpay' ? (self::cardType($brand, $network) ?? __('البطاقات البنكية')) : __(Bnpl::NAMES[$provider] ?? (string) $provider);
     }
 
     /** الطلب اكتمل وفوتر: تبدأ مدة الحجز، ويُتاح مبلغه بعدها متى وصل من المزود (availableAt) */

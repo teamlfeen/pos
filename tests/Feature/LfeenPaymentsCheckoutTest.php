@@ -153,8 +153,8 @@ class LfeenPaymentsCheckoutTest extends TestCase
         $pay = InvoicePayment::where('invoice_id', $invoice->id)->sole();
         $this->assertSame(['VISA', '1111', $p->approval_code, $p->merchant_reference, $p->gateway_id], [$pay->meta['brand'], $pay->meta['last4'], $pay->meta['approval'], $pay->meta['reference'], $pay->meta['transaction']]);
         // كما كانت مع HyperPay: الحراري الطريقة والعلامة وآخر الأرقام، وA4 ومعها المرجع، وصفحة الفاتورة ومعها رقم الموافقة
-        $this->actingAs($this->owner)->get(route('invoices.print', $invoice))->assertOk()->assertSee('(VISA) •••• 1111');
-        $this->actingAs($this->owner)->get(route('invoices.print', [$invoice, 'format' => 'a4']))->assertOk()->assertSee('(VISA) •••• 1111')->assertSee($p->merchant_reference);
+        $this->actingAs($this->owner)->get(route('invoices.print', $invoice))->assertOk()->assertSee('فيزا •••• 1111');
+        $this->actingAs($this->owner)->get(route('invoices.print', [$invoice, 'format' => 'a4']))->assertOk()->assertSee('فيزا •••• 1111')->assertSee($p->merchant_reference);
         $this->actingAs($this->owner)->get(route('invoices.show', $invoice))->assertOk()->assertSee('•••• 1111')->assertSee($p->approval_code)->assertSee($p->merchant_reference);
     }
 
@@ -419,11 +419,11 @@ class LfeenPaymentsCheckoutTest extends TestCase
         $this->assertSame('transfer', $pay->method); // القيد كما هو على الحساب الوسيط
         $this->assertSame('store', $pay->meta['channel']);
         $this->assertStringContainsString('الدفع الإلكتروني — ', $pay->methodLabel([]));
-        $this->assertStringContainsString('(VISA) •••• 1111', $pay->methodLabel([]));
+        $this->assertStringContainsString('فيزا •••• 1111', $pay->methodLabel([]));
         $this->actingAs($this->owner)->get(route('invoices.show', $invoice))->assertOk()->assertSee('•••• 1111')->assertSee($p->gateway_id)->assertSee($p->merchant_reference)
             ->assertSee($p->approval_code ?? '•••• 1111');
-        $this->actingAs($this->owner)->get(route('invoices.print', $invoice))->assertOk()->assertSee('(VISA) •••• 1111')->assertSee($p->gateway_id);
-        $this->actingAs($this->owner)->get(route('invoices.print', [$invoice, 'format' => 'a4']))->assertOk()->assertSee('(VISA) •••• 1111')->assertSee($p->gateway_id);
+        $this->actingAs($this->owner)->get(route('invoices.print', $invoice))->assertOk()->assertSee('فيزا •••• 1111')->assertSee($p->gateway_id);
+        $this->actingAs($this->owner)->get(route('invoices.print', [$invoice, 'format' => 'a4']))->assertOk()->assertSee('فيزا •••• 1111')->assertSee($p->gateway_id);
     }
 
     public function test_card_and_apple_pay_go_straight_to_the_lfeen_pay_page_and_only_the_server_closes_the_order(): void

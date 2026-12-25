@@ -127,7 +127,7 @@ class OnlinePayment extends Model
     public function methodLabel(): string
     {
         if ($this->purpose === 'store_order') {
-            return StorePayments::labelFor($this->provider, $this->brand);
+            return StorePayments::labelFor($this->provider, $this->brand, $this->card_network);
         }
 
         if (isset(\App\Payments\Bnpl::NAMES[$this->provider])) {

@@ -23986,5 +23986,12 @@
     "بلا عميل": "No customer",
     "للاستلام والتوصيل: اختر العميل أو أضفه بجواله من الحقل.": "For pickup and delivery: choose the customer or add them with their mobile from the field.",
     "اختر العميل أو أضفه بجواله للاستلام والتوصيل.": "Choose the customer or add them with their mobile for pickup and delivery.",
-    "أضف جوال العميل من «تعديل البيانات» في حقل العميل.": "Add the customer's mobile from «Edit details» in the customer field."
+    "أضف جوال العميل من «تعديل البيانات» في حقل العميل.": "Add the customer's mobile from «Edit details» in the customer field.",
+    "أمريكان إكسبريس": "American Express",
+    "البطاقات :card، والتقسيط :b%": "Cards :card, instalments :b%",
+    "مدى :mada، وفيزا وماستركارد :card، والتقسيط :b%": "mada :mada, Visa and Mastercard :card, instalments :b%",
+    "الرسوم: :fees": "Fees: :fees",
+    "مدى (%)": "mada (%)",
+    "لبطاقات مدى ولو دُفعت بـ Apple Pay. الفارغ = نسبة البطاقات.": "For mada cards, including those paid with Apple Pay. Empty = the card rate.",
+    "+ لكل عملية مدى (ر.س)": "+ per mada transaction (SAR)"
 }

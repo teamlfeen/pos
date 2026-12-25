@@ -141,7 +141,7 @@ class PosPayLinkTest extends TestCase
         $this->assertTrue($pay->isLink());
         $this->assertSame('store_wallet', FinancialAccount::find($pay->financial_account_id)?->system_key);
         $this->assertSame([$p->merchant_reference, $p->fresh()->gateway_id, 'mada'], [$pay->meta['reference'], $pay->meta['transaction'], $pay->meta['method']]);
-        $this->assertStringStartsWith('رابط الدفع — البطاقات البنكية', $pay->methodLabel([]));
+        $this->assertStringStartsWith('رابط الدفع — فيزا', $pay->methodLabel([]));
         $entries = StoreWalletEntry::where('online_payment_id', $p->id)->get();
         $this->assertSame(['fee', 'payment'], $entries->pluck('kind')->sort()->values()->all());
         $this->assertStringContainsString($invoice->number, $entries->first()->description);
@@ -149,7 +149,7 @@ class PosPayLinkTest extends TestCase
         // نقطة البيع تعرف بالإصدار، وصفحة الفاتورة تعرض الطريقة الفعلية بتفاصيلها لا «آجل»
         $this->actingAs($this->owner)->getJson(route('pos.pay-links.show', $req))->assertOk()->assertJsonPath('pending', false)->assertJsonPath('invoice.number', $invoice->number);
         $this->actingAs($this->owner)->get(route('invoices.show', $invoice))->assertOk()
-            ->assertSee('data-pay-row="link"', false)->assertSee('رابط الدفع — البطاقات البنكية')->assertSee('رقم العملية')->assertSee($p->merchant_reference)
+            ->assertSee('data-pay-row="link"', false)->assertSee('رابط الدفع — فيزا')->assertSee('رقم العملية')->assertSee($p->merchant_reference)
             ->assertDontSee('data-pay-row="credit"', false)->assertSee('مدفوعة');
         // مرة واحدة
         $this->get(route('store.lfeen', $req->token))->assertOk()->assertSee('data-invoice-pay="paid"', false)->assertDontSee('data-pay="bank"', false);
@@ -314,7 +314,7 @@ class PosPayLinkTest extends TestCase
         $this->assertEqualsWithDelta(0, PosPayLinks::open($invoice->fresh()), 0.001);
         $this->assertSame('link', CashMovement::where('party_id', $party->id)->where('category', 'customer_payment')->sole()->channel);
         $this->actingAs($this->owner)->get(route('invoices.show', $invoice))->assertOk()
-            ->assertSee('data-pay-row="link"', false)->assertSee('رابط الدفع — البطاقات البنكية')->assertSee($p->merchant_reference)->assertDontSee('data-pay-row="credit"', false)->assertSee('مسدّدة');
+            ->assertSee('data-pay-row="link"', false)->assertSee('رابط الدفع — فيزا')->assertSee($p->merchant_reference)->assertDontSee('data-pay-row="credit"', false)->assertSee('مسدّدة');
     }
 
     public function test_link_needs_methods_and_a_phone(): void

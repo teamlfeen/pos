@@ -18,7 +18,7 @@
         <x-stat :label="__('حُوّل إلى بنكك')" :value="$balances['paid']" money :hint="__('مجموع التسويات المنفّذة')" />
     </div>
 
-    <p class="mb-4 text-xs text-slate-500" data-wallet-fees>{{ __('الرسوم: البطاقات :p% + :x ر.س للعملية، والتقسيط :b%', ['p' => rtrim(rtrim(number_format((float) $platform['card_fee_percent'], 2), '0'), '.'), 'x' => $f($platform['card_fee_fixed']), 'b' => rtrim(rtrim(number_format((float) $platform['bnpl_fee_percent'], 2), '0'), '.')]) }}</p>
+    <p class="mb-4 text-xs text-slate-500" data-wallet-fees>{{ __('الرسوم: :fees', ['fees' => StorePayments::feeSummary()]) }}</p>
 
         <div class="card overflow-x-auto p-0">
             <table class="table">
@@ -28,7 +28,7 @@
                         @php [$sl, $st] = $states[$e->state()]; @endphp
                         <tr>
                             <td class="whitespace-nowrap text-sm"><bdi dir="ltr">{{ $e->created_at->tz($tz)->format('Y-m-d H:i') }}</bdi></td>
-                            <td class="whitespace-nowrap text-sm"><div class="font-semibold">{{ __(StoreWalletEntry::KINDS[$e->kind] ?? $e->kind) }}</div><div class="text-xs text-slate-500">{{ $e->description }}</div></td>
+                            <td class="whitespace-nowrap text-sm"><div class="font-semibold">{{ __(StoreWalletEntry::KINDS[$e->kind] ?? $e->kind) }}</div><div class="text-xs text-slate-500" data-entry-label>{{ $e->label() }}</div></td>
                             <td class="whitespace-nowrap text-sm"><x-wallet-ref :entry="$e" :link="fn ($inv) => route('invoices.show', $inv)" :order-link="fn ($o) => route('online-orders.show', $o)" /></td>
                             <td class="whitespace-nowrap text-end tabular-nums" dir="ltr"><span @class(['font-semibold', 'text-rose-600 dark:text-rose-400' => $e->amount < 0])>{{ $f($e->amount) }}</span></td>
                             <td class="whitespace-nowrap"><span class="badge {{ $st }}">{{ $sl }}</span>@if ($e->payout) <a class="text-xs underline" href="{{ route('online-stores.wallet.payout', $e->payout) }}">{{ $e->payout->number }}</a>@elseif ($e->state() === 'pending' && $e->available_at)<div class="text-xs text-slate-500">{{ __('متاح في :d', ['d' => $e->available_at->tz($tz)->format('Y-m-d')]) }}</div>@elseif ($e->state() === 'pending')<div class="text-xs text-slate-500" data-waiting="{{ $e->waitingFor() }}">{{ in_array($e->waitingFor(), ['tabby', 'tamara'], true) ? __('حتى يصل المبلغ من :name', ['name' => __(\App\Payments\Bnpl::NAMES[$e->waitingFor()])]) : __('حتى يكتمل الطلب') }}</div>@endif</td>

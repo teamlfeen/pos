@@ -38,12 +38,12 @@ class InvoicePayment extends Model
     {
         if ($this->isOnline()) { // رابط الدفع من نقطة البيع (TAS-3017) أو الدفع في المتجر والمنيو (TAS-2851): الطريقة الفعلية التي دفع بها العميل
             $m = $this->meta ?? [];
-            $label = ! empty($m['provider']) ? StorePayments::labelFor($m['provider'], $m['brand'] ?? null) : __((string) ($m['label'] ?? ''));
+            $label = ! empty($m['provider']) ? StorePayments::labelFor($m['provider'], $m['brand'] ?? null, $m['network'] ?? null) : __((string) ($m['label'] ?? ''));
 
             return ($this->isLink() ? __('رابط الدفع') : __('الدفع الإلكتروني')).' — '.$label.(! empty($this->meta['last4']) ? ' •••• '.$this->meta['last4'] : '');
         }
         if (! empty($this->meta['card_of'])) { // رد مرتجع إلى البطاقة عبر بوابة الدفع (TAS-3358)
-            return __('رد إلى البطاقة').' — '.StorePayments::labelFor($this->meta['provider'] ?? null, $this->meta['brand'] ?? null).(! empty($this->meta['last4']) ? ' •••• '.$this->meta['last4'] : '');
+            return __('رد إلى البطاقة').' — '.StorePayments::labelFor($this->meta['provider'] ?? null, $this->meta['brand'] ?? null, $this->meta['network'] ?? null).(! empty($this->meta['last4']) ? ' •••• '.$this->meta['last4'] : '');
         }
         if (! empty($this->meta['bnpl_of'])) { // رد مرتجع إلى تابي أو تمارا (TAS-3200)
             return __('استرداد عبر :provider', ['provider' => __((string) ($this->meta['label'] ?? ''))]);

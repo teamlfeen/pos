@@ -79,6 +79,7 @@ class RegisterSessionService
 
         return [
             'payments' => $this->payments($session),
+            'online_cards' => $this->onlineCards($session),
             'movements' => $this->movements($session),
             'voids' => ['count' => (int) $voids->sum('count'), 'amount' => round((float) $voids->sum('amount'), 2),
                 'cleared' => (int) ($voids['sale_cleared']->count ?? 0)],
@@ -97,6 +98,20 @@ class RegisterSessionService
      *
      * @return list<array{key: string, method: string, label: string, sales: float, refunds: float, net: float, count: int}>
      */
+    /** الدفع الإلكتروني في الوردية حسب نوع البطاقة (TAS-3933): مدى، فيزا، Apple Pay (مدى)…، وتابي وتمارا بأسمائهما */
+    public function onlineCards(RegisterSession $session): array
+    {
+        return InvoicePayment::query()->join('invoices', 'invoices.id', '=', 'invoice_payments.invoice_id')
+            ->join('financial_accounts as fa', 'fa.id', '=', 'invoice_payments.financial_account_id')
+            ->where('invoices.register_session_id', $session->id)->where('invoices.status', 'issued')->where('invoice_payments.method', 'transfer')
+            ->get(['invoice_payments.amount', 'invoice_payments.meta', 'invoices.kind as doc_kind', 'fa.system_key'])
+            ->filter(fn ($p) => CashMovement::isOnlineAccount($p->system_key) && ! empty($p->meta['provider']))
+            ->groupBy(fn ($p) => StorePayments::labelFor($p->meta['provider'], $p->meta['brand'] ?? null, $p->meta['network'] ?? null))
+            ->map(fn ($g, $label) => ['label' => $label, 'count' => $g->count(),
+                'net' => round((float) $g->sum(fn ($p) => $p->doc_kind === 'credit_note' ? -$p->amount : $p->amount), 2)])
+            ->sortByDesc('net')->values()->all();
+    }
+
     public function payments(RegisterSession $session): array
     {
         $rows = InvoicePayment::query()->join('invoices', 'invoices.id', '=', 'invoice_payments.invoice_id')

@@ -24,7 +24,7 @@ class StoreWalletController extends Controller
         return view('store-wallet', [
             'balances' => StorePayments::balances($estId),
             'platform' => StorePayments::platform(),
-            'entries' => StoreWalletEntry::with('order:id,public_id,number,invoice_id', 'order.invoice.creditNotes', 'payout:id,public_id,number', 'payment:id,provider,mode,invoice_id,pay_request_id,released_at,provider_settled_at,amount,refunded_amount', 'payment.invoice.creditNotes')->where('establishment_id', $estId)->latest('id')->paginate(30)->withQueryString(),
+            'entries' => StoreWalletEntry::with('order:id,public_id,number,invoice_id', 'order.invoice.creditNotes', 'payout:id,public_id,number', 'payment:id,provider,mode,invoice_id,pay_request_id,released_at,provider_settled_at,amount,refunded_amount,brand,card_network,last4,fee,purpose', 'payment.invoice.creditNotes')->where('establishment_id', $estId)->latest('id')->paginate(30)->withQueryString(),
             'online' => OnlinePayment::where('establishment_id', $estId)->where('purpose', 'store_order')->where('status', 'paid')
                 ->selectRaw('provider, mode, COUNT(*) c, SUM(amount) s')->groupBy('provider', 'mode')->get(),
         ]);

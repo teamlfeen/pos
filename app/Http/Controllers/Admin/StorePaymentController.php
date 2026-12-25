@@ -103,6 +103,8 @@ class StorePaymentController extends Controller
         $data = $request->validate([
             'card_fee_percent' => ['required', 'numeric', 'min:0', 'max:20'],
             'card_fee_fixed' => ['required', 'numeric', 'min:0', 'max:100'],
+            'mada_fee_percent' => ['nullable', 'numeric', 'min:0', 'max:20'],
+            'mada_fee_fixed' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'bnpl_fee_percent' => ['required', 'numeric', 'min:0', 'max:30'],
             'hold_days' => ['required', 'integer', 'min:0', 'max:60'],
             'settle_days_card' => ['nullable', 'integer', 'min:0', 'max:60'],
@@ -118,6 +120,9 @@ class StorePaymentController extends Controller
         $out = array_map('floatval', array_intersect_key($data, array_flip(['card_fee_percent', 'card_fee_fixed', 'bnpl_fee_percent'])))
             + ['hold_days' => (int) $data['hold_days'], 'payout_weekday' => (int) $data['payout_weekday'], 'vat_number' => $data['vat_number'] ?? null,
                 'card_mode' => $data['card_mode'] ?? $old['card_mode'] ?? StorePayments::DEFAULTS['card_mode']];
+        foreach (['mada_fee_percent', 'mada_fee_fixed'] as $k) {
+            $out[$k] = filled($data[$k] ?? null) ? (float) $data[$k] : null; // رسوم مدى (TAS-3933)، والفارغة = البطاقات
+        }
         foreach (['transfer_fee_small', 'transfer_fee_large', 'transfer_fee_threshold', 'vat_rate'] as $k) {
             $out[$k] = (float) ($data[$k] ?? $old[$k] ?? StorePayments::DEFAULTS[$k]); // رسوم تحويل التسوية (TAS-3012)
         }
