@@ -11,6 +11,7 @@ use App\Models\TableRequest;
 use App\Models\User;
 use App\Models\WalletPass;
 use App\Services\BranchChannels;
+use App\Services\MenuPayments;
 use App\Support\MenuReceipt;
 use Illuminate\Support\Facades\Cache;
 
@@ -156,14 +157,19 @@ class StaffPass
     /** طلب المنيو الجديد أو تغيّر حالته */
     public static function fromRequest(TableRequest $r, bool $created): void
     {
-        if ($r->kind === 'order') {
-            self::ping($r->establishment_id, $r->branch_id, 'menu', $created && ($r->status ?? 'pending') === 'pending' ? ($r->restaurantOrder?->number ? '#'.$r->restaurantOrder->number : '#'.MenuReceipt::ref($r)) : null);
+        if ($r->kind !== 'order') {
+            return;
         }
+        // يصل الطلب حين يبدأ انتظار القبول: عند إنشائه، أو بعد دفعه إلكترونيًا (unpaid ← pending)
+        $arrived = ($r->status ?? 'pending') === 'pending' && ($created || ($r->wasChanged('status') && $r->getOriginal('status') === MenuPayments::UNPAID));
+        self::ping($r->establishment_id, $r->branch_id, 'menu', $arrived ? ($r->restaurantOrder?->number ? '#'.$r->restaurantOrder->number : '#'.MenuReceipt::ref($r)) : null);
     }
 
     public static function fromOnline(OnlineOrder $o, bool $created): void
     {
-        self::ping($o->establishment_id, $o->branch_id, 'online', $created && ($o->status ?? 'new') === 'new' ? '#'.$o->number : null);
+        // كالمنيو: الطلب المدفوع إلكترونيًا يصل حين يتأكد دفعه (pending_payment ← new)
+        $arrived = ($o->status ?? 'new') === 'new' && ($created || ($o->wasChanged('status') && in_array($o->getOriginal('status'), OnlineOrder::UNPAID, true)));
+        self::ping($o->establishment_id, $o->branch_id, 'online', $arrived ? '#'.$o->number : null);
     }
 
     public static function fromTicket(KitchenTicket $t, bool $created): void

@@ -151,7 +151,7 @@ class MenuOrderController extends Controller
 
             return back()->with('status', $order ? __('قُبل الطلب رقم :n.', ['n' => $order->number]) : __('تم.'));
         }
-        $service->reject($tableRequest, $request->user(), $register, $request->validate(['reason' => ['nullable', 'string', 'max:200']])['reason'] ?? null);
+        $service->reject($tableRequest, $request->user(), $register, $request->validate(['reason' => ['required', 'string', 'max:200']], [], ['reason' => __('سبب الرفض')])['reason']);
 
         return back()->with('status', __('رُفض الطلب.'));
     }

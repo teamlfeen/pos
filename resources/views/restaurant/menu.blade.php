@@ -2040,19 +2040,28 @@
                 else if (t.dataset.aStep) { aStep = t.dataset.aStep; paintAcct(); }
                 else if (t.hasAttribute('data-a-resend')) { try { const d = await post(aurl('code'), {phone: aPhone}); toast(AT.sent.replace(':p', aPhone)); if (d.debug_code) $('aDebug').textContent = 'DEV: ' + d.debug_code; } catch (err) { toast(err.message); } }
                 else if (t.dataset.again !== undefined) {
-                    // أعد الطلب: الأصناف المتاحة بإضافاتها وملاحظاتها، والنافد أو المحذوف يُتجاوز
-                    const o = (acc?.orders || []).find(x => (x.kind || 'order') + x.id === t.dataset.again); if (!o) return; let added = 0;
-                    o.items.forEach(i => {
-                        const p = MENU[i.product_id]; if (!p || p.out) return;
-                        const all = (p.mods || []).flatMap(g => g.options), mods = (i.modifiers || []).map(id => all.find(x => x.id === id)).filter(Boolean).map(x => ({id: x.id, name: x.name, price: x.price}));
-                        const key = p.id + '|' + mods.map(x => x.id).sort().join(',') + '|' + (i.note || ''), same = cart.find(l => l.key === key), q = clampQ(p.id, +i.quantity);
-                        same ? same.qty = clampQ(p.id, same.qty + q) : cart.push({key, id: p.id, qty: q, mods, note: i.note || ''}); added++;
-                    });
-                    save(); paintCart(); $('mAcct')?.close(); $('mOrd')?.close();
-                    toast(!added ? AT.again_none : added < o.items.length ? AT.again_some : AT.again_done);
-                    if (added) { paintCart(); $('mCart').showModal(); }
+                    const o = (acc?.orders || []).find(x => (x.kind || 'order') + x.id === t.dataset.again); if (o) again(o.items);
                 }
             });
+            // أعد الطلب: الأصناف المتاحة بإضافاتها وملاحظاتها، والنافد أو المحذوف يُتجاوز
+            function again(items) {
+                let added = 0;
+                items.forEach(i => {
+                    const p = MENU[i.product_id]; if (!p || p.out) return;
+                    const all = (p.mods || []).flatMap(g => g.options), mods = (i.modifiers || []).map(id => all.find(x => x.id === id)).filter(Boolean).map(x => ({id: x.id, name: x.name, price: x.price}));
+                    const key = p.id + '|' + mods.map(x => x.id).sort().join(',') + '|' + (i.note || ''), same = cart.find(l => l.key === key), q = clampQ(p.id, +i.quantity);
+                    same ? same.qty = clampQ(p.id, same.qty + q) : cart.push({key, id: p.id, qty: q, mods, note: i.note || ''}); added++;
+                });
+                save(); paintCart(); $('mAcct')?.close(); $('mOrd')?.close();
+                toast(!added ? AT.again_none : added < items.length ? AT.again_some : AT.again_done);
+                if (added) { paintCart(); $('mCart').showModal(); }
+            }
+            // من إيصال طلب لم يُقبل (?again=): أصنافه في السلة مرة واحدة، ويُحذف الرمز من الرابط فلا تتكرر عند التحديث
+            const AGAIN = @js($again ?? []);
+            if (AGAIN.length && $('mCartBtn')) {
+                history.replaceState(null, '', location.pathname + location.search.replace(/[?&]again=[^&]*/, '').replace(/^&/, '?') + location.hash);
+                document.addEventListener('DOMContentLoaded', () => again(AGAIN));
+            }
 
             // طريقة واحدة تُختار تلقائيًا، والطرق ظاهرة أعلى القائمة فلا نافذة عند الفتح إلا إن أخفاها الترتيب
             if (WAYS && !way && Object.keys(WAYS).length === 1) way = Object.keys(WAYS)[0];

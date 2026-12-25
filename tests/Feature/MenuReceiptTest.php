@@ -87,6 +87,24 @@ class MenuReceiptTest extends TestCase
         $this->get($receipt)->assertSee('اعتذر المطعم عن الطلب');
     }
 
+    /** طلب حسن (25/12): إيصال الطلب المرفوض لا يعرض متابعة ولا طباعة، بل «أعد الطلب» الذي يعيد أصنافه إلى سلة المنيو */
+    public function test_a_rejected_order_offers_to_order_again_instead_of_tracking(): void
+    {
+        $receipt = $this->deliveryOrder()->json('receipt');
+        $req = TableRequest::latest('id')->first();
+        $this->get($receipt)->assertSee('امسح الرمز لمتابعة الطلب.')->assertDontSee('data-order-again', false);
+
+        $this->actingAs($this->owner)->postJson(route('restaurant.requests.reject', $req), ['register' => $this->register->id, 'reason' => 'نفدت بعض الأصناف'])->assertOk();
+        auth()->logout();
+        $page = $this->get($receipt)->assertOk()->assertSee('لم يُقبل طلبك')->assertSee('اعتذر المطعم عن الطلب: نفدت بعض الأصناف')
+            ->assertSee('?again='.$req->public_id, false)->assertDontSee('امسح الرمز لمتابعة الطلب.')->assertDontSee('onclick="print()"', false)->assertDontSee('تحميل PDF');
+
+        // المنيو بالرابط يحمل أصناف الطلب لتعود إلى السلة، ورمز غير موجود لا يحمل شيئًا
+        $menu = $this->register->branch->fresh()->menuUrl();
+        $this->get($menu.'?again='.$req->public_id)->assertOk()->assertViewHas('again', [['product_id' => $this->burger->id, 'quantity' => 2, 'modifiers' => [], 'note' => 'مستوي جيدًا']]);
+        $this->get($menu.'?again=AAAAAAAAAAAAAAAAAAAA')->assertOk()->assertViewHas('again', []);
+    }
+
     /** BUG-3559: طلب الاستلام من نقطة يعرض اسمها وعنوانها وإرشاداتها وزر الاتجاهات في خرائط Google */
     public function test_pickup_point_receipt_shows_the_point_and_directions(): void
     {

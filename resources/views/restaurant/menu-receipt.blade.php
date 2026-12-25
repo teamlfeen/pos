@@ -7,6 +7,8 @@
         default => 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900',
     };
     $live = in_array($state, ['unpaid', 'pending', 'accepted', 'held'], true);
+    // طلب لم يُقبل أو انتهت مهلة دفعه (طلب حسن 25/12): لا متابعة ولا طباعة، بل «أعد الطلب» بأصنافه في سلة المنيو
+    $closed = in_array($state, ['rejected', 'expired'], true);
 @endphp
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
@@ -60,13 +62,14 @@
                 <svg class="size-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>
             @endif
         </div>
-        <h1 class="text-xl font-bold">{{ match ($state) { 'pending' => __('تم إرسال طلبك'), 'unpaid' => __('أكمل الدفع لإرسال طلبك'), 'expired' => __('لم يُرسل طلبك'), default => $title } }}</h1>
+        <h1 class="text-xl font-bold">{{ match ($state) { 'pending' => __('تم إرسال طلبك'), 'unpaid' => __('أكمل الدفع لإرسال طلبك'), 'expired' => __('لم يُرسل طلبك'), 'rejected' => __('لم يُقبل طلبك'), default => $title } }}</h1>
         <p id="rcState" class="mt-1 inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 text-sm font-semibold {{ $tone }}">
             @if ($state === 'pending')<span class="size-2 animate-pulse rounded-full bg-current"></span>@endif{{ $stateLabel }}
         </p>
         @if ($state === 'pending')<p class="mt-2 text-sm text-slate-500 dark:text-slate-400">{{ __('يصدر رقم الطلب بعد تأكيد المطعم، وتتحدث هذه الصفحة تلقائيًا.') }}</p>@endif
         @if ($state === 'unpaid')<p class="mt-2 text-sm text-slate-500 dark:text-slate-400">{{ __('يصل طلبك إلى المطعم بعد إتمام الدفع.') }}</p>@endif
         @if ($state === 'expired')<p class="mt-2 text-sm text-slate-500 dark:text-slate-400">{{ __('انتهت مهلة الدفع. أرسل الطلب من المنيو من جديد.') }}</p>@endif
+        @if ($closed && ! empty($lines))<a href="{{ $menuUrl }}?again={{ $request->public_id }}" @if ($embed ?? false) target="_top" @endif class="btn btn-primary mt-3 w-full justify-center" data-order-again>{{ __('أعد الطلب') }}</a>@endif
         @if ($payUrl && ! ($embed ?? false))<a href="{{ $payUrl }}" class="btn btn-primary mt-3 w-full justify-center" data-pay-now>{{ __('أكمل الدفع') }}</a>@endif
     </section>
 
@@ -120,7 +123,7 @@
                         @if ($point['note'])<span class="block text-xs text-slate-500 dark:text-slate-400">{{ $point['note'] }}</span>@endif
                     </div>
                 </div>
-                @if ($point['map'])<a href="{{ $point['map'] }}" target="_blank" rel="noopener" class="btn btn-primary w-full justify-center print:hidden" data-point-map>{{ __('الاتجاهات في خرائط Google') }}</a>@endif
+                @if ($point['map'] && ! $closed)<a href="{{ $point['map'] }}" target="_blank" rel="noopener" class="btn btn-primary w-full justify-center print:hidden" data-point-map>{{ __('الاتجاهات في خرائط Google') }}</a>@endif
             </section>
         @endif
 
@@ -154,31 +157,33 @@
         @endif
 
         <footer class="flex items-center gap-4 pt-3">
-            <div class="shrink-0 rounded-lg bg-white p-1.5">{!! \App\Support\Barcode::qrSvg($selfUrl, 104) !!}</div>
+            @unless ($closed)<div class="shrink-0 rounded-lg bg-white p-1.5">{!! \App\Support\Barcode::qrSvg($selfUrl, 104) !!}</div>@endunless
             <div class="min-w-0 space-y-0.5 text-xs text-slate-500 dark:text-slate-400">
                 <p class="font-semibold text-slate-700 dark:text-slate-200">{{ $brand }}</p>
                 @if ($vatNumber)<p>{{ __('الرقم الضريبي') }}: <span dir="ltr">{{ $vatNumber }}</span></p>@endif
                 @if ($address)<p>{{ $address }}</p>@endif
                 @if ($phone)<p dir="ltr" class="text-start">{{ $phone }}</p>@endif
-                <p>{{ __('امسح الرمز لمتابعة الطلب.') }}</p>
+                @unless ($closed)<p>{{ __('امسح الرمز لمتابعة الطلب.') }}</p>@endunless
             </div>
         </footer>
-        <p class="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500 dark:bg-slate-800 dark:text-slate-400">{{ \App\Support\MenuReceipt::invoiceNote($taxed, $paidLabel, (bool) $invoiceUrl) }}</p>
+        @unless ($closed)<p class="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500 dark:bg-slate-800 dark:text-slate-400">{{ \App\Support\MenuReceipt::invoiceNote($taxed, $paidLabel, (bool) $invoiceUrl) }}</p>@endunless
     </article>
 
     <nav class="mt-4 grid grid-cols-2 gap-2 print:hidden">
         @if ($invoiceUrl)<a href="{{ $invoiceUrl }}" class="btn btn-primary col-span-2 justify-center">{{ $taxed ? __('الفاتورة الضريبية') : __('الفاتورة') }}</a>@endif
-        <button type="button" onclick="print()" class="btn btn-ghost justify-center bg-white dark:bg-slate-900">{{ __('طباعة') }}</button>
-        <a href="{{ $pdfUrl }}?dl=1" download class="btn btn-ghost justify-center bg-white dark:bg-slate-900">{{ __('تحميل PDF') }}</a>
-        <button type="button" id="rcShare" class="btn btn-ghost justify-center bg-white dark:bg-slate-900 {{ ($embed ?? false) ? 'col-span-2' : '' }}">{{ __('مشاركة الرابط') }}</button>
-        @unless ($embed ?? false)<a href="{{ $menuUrl }}" class="btn btn-ghost justify-center bg-white dark:bg-slate-900">{{ __('العودة إلى القائمة') }}</a>@endunless
+        @unless ($closed)
+            <button type="button" onclick="print()" class="btn btn-ghost justify-center bg-white dark:bg-slate-900">{{ __('طباعة') }}</button>
+            <a href="{{ $pdfUrl }}?dl=1" download class="btn btn-ghost justify-center bg-white dark:bg-slate-900">{{ __('تحميل PDF') }}</a>
+            <button type="button" id="rcShare" class="btn btn-ghost justify-center bg-white dark:bg-slate-900 {{ ($embed ?? false) ? 'col-span-2' : '' }}">{{ __('مشاركة الرابط') }}</button>
+        @endunless
+        @unless ($embed ?? false)<a href="{{ $menuUrl }}" class="btn btn-ghost justify-center bg-white dark:bg-slate-900 {{ $closed ? 'col-span-2' : '' }}">{{ __('العودة إلى القائمة') }}</a>@endunless
     </nav>
-    <p class="mt-3 text-center text-xs text-slate-500 dark:text-slate-400 print:hidden">{{ __('احفظ هذا الرابط لتعود إلى الطلب في أي وقت.') }}</p>
+    @unless ($closed)<p class="mt-3 text-center text-xs text-slate-500 dark:text-slate-400 print:hidden">{{ __('احفظ هذا الرابط لتعود إلى الطلب في أي وقت.') }}</p>@endunless
 </main>
 <script>
     (() => {
         const url = @js($selfUrl), copied = @js(__('نُسخ الرابط.'));
-        document.getElementById('rcShare').addEventListener('click', async (e) => {
+        document.getElementById('rcShare')?.addEventListener('click', async (e) => {
             if (navigator.share) { try { await navigator.share({title: document.title, url}); } catch {} return; }
             try { await navigator.clipboard.writeText(url); e.target.textContent = copied; } catch { prompt('', url); }
         });

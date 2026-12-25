@@ -192,6 +192,31 @@ class WalletStaffPassTest extends TestCase
         Http::assertNotSent(fn (HttpRequest $r) => isset($r['messages']));
     }
 
+    /** طلب حسن (25/12): طلب المنيو المدفوع إلكترونيًا يُنشأ «unpaid» ولا يصل المطعم إلا بعد الدفع، فالإشعار عند الدفع لا عند الإنشاء */
+    public function test_a_paid_menu_order_notifies_when_its_payment_arrives(): void
+    {
+        $pass = $this->addPass($this->owner);
+        $req = $this->menuOrder();
+        $req->forceFill(['status' => \App\Services\MenuPayments::UNPAID])->saveQuietly();
+        $pass->forceFill(['state' => '0', 'notice' => null])->saveQuietly();
+        Http::fake(['*' => Http::response(['id' => 'x'])]);
+        Cache::flush();
+
+        $req->update(['status' => 'pending', 'paid_at' => now()]);
+        $ref = '#'.\App\Support\MenuReceipt::ref($req);
+        $pass->refresh();
+        $this->assertSame(['1', $ref.' — المنيو'], [$pass->state, $pass->notice]);
+        $this->assertSame($ref.' — المنيو', $this->field($pass, 'latest')['value']);
+        Http::assertSent(fn (HttpRequest $r) => ($r['messages'][0]['body'] ?? null) === 'طلب جديد '.$ref.' — المنيو');
+
+        // الرفض بعدها تغيّر حالة: يصفر العدد بلا إشعار
+        Http::fake(['*' => Http::response(['id' => 'x'])]);
+        Cache::flush();
+        $req->update(['status' => 'rejected']);
+        $this->assertSame(['0', $ref.' — المنيو'], [$pass->fresh()->state, $pass->fresh()->notice]);
+        Http::assertNotSent(fn (HttpRequest $r) => isset($r['messages']));
+    }
+
     public function test_updates_are_throttled_and_the_employee_chooses_the_order_types(): void
     {
         $pass = $this->addPass($this->owner);

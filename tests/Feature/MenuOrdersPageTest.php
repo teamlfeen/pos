@@ -102,6 +102,20 @@ class MenuOrdersPageTest extends TestCase
         $this->assertSame('منى', Party::find($order->party_id)->name);
     }
 
+    /** طلب حسن (25/12): الرفض من صفحة الطلبات يسأل عن السبب كنقطة البيع، ويرى الضيف السبب في إيصاله */
+    public function test_rejecting_from_the_page_needs_a_reason(): void
+    {
+        $req = TableRequest::create(['establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'kind' => 'order', 'service' => 'pickup',
+            'items' => [['product_id' => $this->burger->id, 'name' => $this->burger->name, 'quantity' => 1, 'price' => 30]], 'total' => 30, 'contact' => ['name' => 'فهد', 'phone' => '0559998877']]);
+        $this->actingAs($this->owner)->get(route('menu-orders.index', ['tab' => 'pending']))->assertOk()
+            ->assertSee('data-menu-reject', false)->assertSee('سبب الرفض')->assertDontSee('رفض هذا الطلب؟');
+
+        $this->post(route('menu-orders.requests', [$req, 'reject']))->assertSessionHasErrors('reason');
+        $this->assertSame('pending', $req->fresh()->status);
+        $this->post(route('menu-orders.requests', [$req, 'reject']), ['reason' => 'المطعم مشغول الآن'])->assertSessionHas('status');
+        $this->assertSame(['rejected', 'المطعم مشغول الآن'], [$req->fresh()->status, $req->fresh()->contact['reject_reason'] ?? null]);
+    }
+
     public function test_menu_request_is_accepted_from_the_page(): void
     {
         $req = TableRequest::create(['establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'kind' => 'order', 'service' => 'pickup',

@@ -313,6 +313,11 @@ class TableMenuController extends Controller
                 'hours' => BranchMenu::for($branch)['hours']['on'] ? BranchMenu::hoursText($branch) : null,
                 'policies' => $store && SalesPolicy::for($est)['store']['show'] ? StoreDomain::route('store.policies', [$store->slug], true, $est) : null,
             ]),
+            // «أعد الطلب» من إيصال طلب مرفوض أو منتهٍ (?again=<رمز الطلب>): أصنافه تعود إلى السلة
+            'again' => ! $table && ! $preview && is_string($a = request()->query('again')) && preg_match('/^[A-Za-z0-9]{20}$/', $a)
+                ? array_map(fn ($i) => ['product_id' => $i['product_id'] ?? null, 'quantity' => $i['quantity'] ?? 1, 'modifiers' => $i['modifiers'] ?? [], 'note' => $i['note'] ?? null],
+                    TableRequest::where(['branch_id' => $branch->id, 'public_id' => $a, 'kind' => 'order'])->value('items') ?? [])
+                : [],
         ]);
     }
 

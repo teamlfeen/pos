@@ -52,7 +52,7 @@
                         <td class="text-end font-bold tabular-nums">{{ $f($r->total) }}</td>
                         <td class="whitespace-nowrap text-end">
                             <form method="POST" action="{{ route('menu-orders.requests', [$r, 'accept']) }}" class="inline">@csrf<button class="btn btn-primary !py-1 text-sm">{{ __('قبول') }}</button></form>
-                            <form method="POST" action="{{ route('menu-orders.requests', [$r, 'reject']) }}" class="inline" onsubmit="return confirm(@js(__('رفض هذا الطلب؟')))">@csrf<button class="btn btn-ghost !py-1 text-sm text-rose-600">{{ __('رفض') }}</button></form>
+                            <button type="button" class="btn btn-ghost !py-1 text-sm text-rose-600" onclick="openForm('menu-reject', {}, @js(route('menu-orders.requests', [$r, 'reject'])))" data-menu-reject>{{ __('رفض') }}</button>
                         </td>
                     </tr>
                 @empty
@@ -120,6 +120,14 @@
             <div data-mc-transfer hidden><label class="label" for="mc-ref">{{ __('رقم التحويل') }}</label><input id="mc-ref" name="reference" maxlength="60" dir="ltr" class="input"></div>
         </x-form-dialog>
     @endif
+
+    {{-- رفض طلب ينتظر القبول بسبب إجباري كما في نقطة البيع (TAS-3657)، فلا يُرفض بضغطة خاطئة ويرى الضيف السبب --}}
+    <x-form-dialog id="menu-reject" :label="__('رفض')" :title="__('رفض الطلب')" :action="route('menu-orders.index')" :submit="__('رفض الطلب')" :close="__('رجوع')">
+        <p class="text-sm text-slate-600 sm:col-span-2 dark:text-slate-300">{{ __('يُرد المبلغ إلى وسيلة الدفع نفسها إن كان مدفوعًا، ويرى الضيف سبب الرفض.') }}</p>
+        <div class="sm:col-span-2"><label class="label" for="mr-reason">{{ __('سبب الرفض') }}</label>
+            <input id="mr-reason" name="reason" class="input" maxlength="200" required list="mr-reasons">
+            <datalist id="mr-reasons">@foreach (['نفدت بعض الأصناف', 'المطعم مشغول الآن', 'خارج منطقة التوصيل', 'خارج ساعات العمل'] as $r)<option value="{{ __($r) }}">@endforeach</datalist></div>
+    </x-form-dialog>
 
     <x-form-dialog id="menu-cancel" :label="__('إلغاء')" :title="__('إلغاء الطلب')" :action="route('menu-orders.index')" :submit="__('إلغاء الطلب')" :close="__('رجوع')">
         <p class="text-sm text-slate-600 sm:col-span-2 dark:text-slate-300">{{ __('تخرج تذاكره من المطبخ، ويُرد المبلغ إن كان مدفوعًا، ويُسجَّل السبب في سجل الطلب.') }}</p>
