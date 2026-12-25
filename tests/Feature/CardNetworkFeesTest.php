@@ -14,6 +14,7 @@ use App\Models\Product;
 use App\Models\StoreWalletEntry;
 use App\Models\User;
 use App\Payments\HyperPay;
+use App\Payments\LfeenPayments\Client as LfeenClient;
 use App\Services\RegisterSessionService;
 use App\Services\StorePayments;
 use Database\Seeders\DatabaseSeeder;
@@ -175,5 +176,28 @@ class CardNetworkFeesTest extends TestCase
         $this->actingAs($this->owner)->get(route('sessions.report', $session))->assertOk()->assertSee('Apple Pay (مدى) (2)');
         $this->actingAs($this->owner)->get(route('reports.show', ['key' => 'sales-by-payment']))->assertOk()
             ->assertSee('Apple Pay (مدى) · محفظة مدفوعات المتجر الإلكتروني')->assertSee('فيزا · محفظة مدفوعات المتجر الإلكتروني');
+    }
+
+    public function test_lfeen_payments_apple_pay_with_mada_is_saved_and_old_payments_are_backfilled(): void
+    {
+        $p = $this->pending();
+        $p->update(['gateway_id' => 'pi_T3933', 'status' => 'paid', 'paid_at' => now(), 'brand' => 'APPLEPAY', 'last4' => '0448', 'fee' => 6]);
+        $total = (float) $this->actingAs($this->owner, 'sanctum')->postJson('/api/v1/pos/total', ['cash_register_id' => $this->register->id, 'items' => [['product_id' => $this->product->id, 'quantity' => 1]]])->json('data.total');
+        $this->actingAs($this->owner, 'sanctum')->postJson('/api/v1/pos/sales', ['cash_register_id' => $this->register->id, 'client_uuid' => (string) Str::uuid(),
+            'items' => [['product_id' => $this->product->id, 'quantity' => 1]], 'payments' => [['method' => 'cash', 'amount' => $total]]])->assertCreated();
+        $ip = InvoicePayment::latest('id')->first();
+        $ip->update(['method' => 'transfer', 'meta' => ['channel' => 'link', 'provider' => 'hyperpay', 'brand' => 'APPLEPAY', 'last4' => '0448', 'online_payment_id' => $p->id]]);
+        // ردّ لفين كما على الإنتاج لدفعات Cookie Me: العلامة MADA والمحفظة apple_pay
+        $this->mock(LfeenClient::class)->shouldReceive('get')->with('payment_intents/pi_T3933')->andReturn(['status' => 'succeeded', 'amount' => 20000, 'currency' => 'SAR',
+            'merchant_reference' => $p->merchant_reference, 'payment_method_details' => ['type' => 'card', 'brand' => 'MADA', 'last4' => '0448', 'wallet' => 'apple_pay']]);
+        $fields = app(\App\Payments\LfeenPayments\Payments::class)->status($p)['fields'];
+        $this->assertSame(['APPLEPAY', 'mada'], [$fields['brand'], $fields['card_network']]);
+
+        $this->artisan('payments:card-networks', ['--dry' => true])->expectsOutputToContain('→ mada')->assertSuccessful();
+        $this->assertNull($p->fresh()->card_network);
+        $this->artisan('payments:card-networks')->expectsOutputToContain('updated 1')->assertSuccessful();
+        $this->assertSame(['mada', 6.0], [$p->fresh()->card_network, (float) $p->fresh()->fee], 'الرسوم المخصومة سابقًا لا تتغير');
+        $this->assertSame('mada', $ip->fresh()->meta['network']);
+        $this->assertStringContainsString('Apple Pay (مدى) •••• 0448', $ip->fresh()->methodLabel([]));
     }
 }
