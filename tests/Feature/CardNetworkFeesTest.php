@@ -153,11 +153,13 @@ class CardNetworkFeesTest extends TestCase
         $this->assertSame('البطاقات 2.5% + 1 ر.س للعملية، والتقسيط 7%', StorePayments::feeSummary());
         $this->actingAs($admin, 'platform')->put(route('admin.store-payments.update'), $base + ['mada_fee_percent' => 25])->assertSessionHasErrors('mada_fee_percent');
 
-        // نسب حسن (25/12): مدى 1.15% بلا مبلغ ثابت، وفيزا وماستركارد 2.5% + 1 ر.س
-        $this->actingAs($admin, 'platform')->put(route('admin.store-payments.update'), $base + ['mada_fee_percent' => 1.15, 'mada_fee_fixed' => 0])->assertSessionHasNoErrors();
+        // نسب حسن (25/12): مدى 1.15% بلا مبلغ ثابت، وفيزا وماستركارد 2.875% + 1 ر.س (النسبة بثلاث خانات)
+        $this->actingAs($admin, 'platform')->put(route('admin.store-payments.update'), ['card_fee_percent' => 2.875, 'mada_fee_percent' => 1.15, 'mada_fee_fixed' => 0] + $base)->assertSessionHasNoErrors();
         $this->assertSame([1.15, 0.0], StorePayments::cardRate('mada'));
-        $this->assertSame([1.51, 4.28, 4.28], [StorePayments::feeFor('hyperpay', 131, 'mada'), StorePayments::feeFor('hyperpay', 131, 'visa'), StorePayments::feeFor('hyperpay', 131, 'mastercard')]);
-        $this->assertSame('مدى 1.15% للعملية، وفيزا وماستركارد 2.5% + 1 ر.س للعملية، والتقسيط 7%', StorePayments::feeSummary());
+        $this->assertSame([2.875, 1.0], StorePayments::cardRate('visa'));
+        $this->assertSame([1.51, 4.77, 4.77], [StorePayments::feeFor('hyperpay', 131, 'mada'), StorePayments::feeFor('hyperpay', 131, 'visa'), StorePayments::feeFor('hyperpay', 131, 'mastercard')]);
+        $this->assertSame('مدى 1.15% للعملية، وفيزا وماستركارد 2.875% + 1 ر.س للعملية، والتقسيط 7%', StorePayments::feeSummary());
+        $this->actingAs($admin, 'platform')->get(route('admin.store-payments.index', ['tab' => 'settings']))->assertOk()->assertSee('step="0.001"', false)->assertSee('value="2.875"', false);
     }
 
     public function test_shift_and_sales_by_payment_break_online_payments_down_by_card_type(): void

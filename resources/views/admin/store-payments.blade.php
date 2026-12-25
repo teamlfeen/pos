@@ -331,9 +331,9 @@
             <section class="card space-y-4">
                 <h2 class="font-bold">{{ __('العمولات والتسوية') }}</h2>
                 <div class="grid gap-3 sm:grid-cols-3">
-                    <div><label class="label" for="sp-cp">{{ __('البطاقات (%)') }}</label><input id="sp-cp" name="card_fee_percent" type="number" step="0.01" min="0" max="20" class="input" dir="ltr" value="{{ $settings['card_fee_percent'] }}" required></div>
+                    <div><label class="label" for="sp-cp">{{ __('البطاقات (%)') }}</label><input id="sp-cp" name="card_fee_percent" type="number" step="0.001" min="0" max="20" class="input" dir="ltr" value="{{ $settings['card_fee_percent'] }}" required></div>
                     <div><label class="label" for="sp-cf">{{ __('+ لكل عملية (ر.س)') }}</label><input id="sp-cf" name="card_fee_fixed" type="number" step="0.01" min="0" max="100" class="input" dir="ltr" value="{{ $settings['card_fee_fixed'] }}" required></div>
-                    <div><label class="label" for="sp-mp">{{ __('مدى (%)') }}</label><input id="sp-mp" name="mada_fee_percent" type="number" step="0.01" min="0" max="20" class="input" dir="ltr" value="{{ $settings['mada_fee_percent'] }}" placeholder="{{ $settings['card_fee_percent'] }}"></div>
+                    <div><label class="label" for="sp-mp">{{ __('مدى (%)') }}</label><input id="sp-mp" name="mada_fee_percent" type="number" step="0.001" min="0" max="20" class="input" dir="ltr" value="{{ $settings['mada_fee_percent'] }}" placeholder="{{ $settings['card_fee_percent'] }}"></div>
                     <div><label class="label" for="sp-mf">{{ __('+ لكل عملية مدى (ر.س)') }}</label><input id="sp-mf" name="mada_fee_fixed" type="number" step="0.01" min="0" max="100" class="input" dir="ltr" value="{{ $settings['mada_fee_fixed'] }}" placeholder="{{ $settings['card_fee_fixed'] }}"></div>
                     <div><label class="label" for="sp-bp">{{ __('التقسيط (%)') }}</label><input id="sp-bp" name="bnpl_fee_percent" type="number" step="0.01" min="0" max="30" class="input" dir="ltr" value="{{ $settings['bnpl_fee_percent'] }}" required></div>
                     <div><label class="label" for="sp-hd">{{ __('مدة الحجز (أيام)') }}</label><input id="sp-hd" name="hold_days" type="number" min="0" max="60" class="input" dir="ltr" value="{{ $settings['hold_days'] }}" required></div>

@@ -1073,7 +1073,7 @@ class StorePayments
     /** نص الرسوم «2.5% + 1 ر.س للعملية» لشبكة بطاقة */
     public static function cardRateLabel(?string $network): string
     {
-        $pct = fn (float $v) => rtrim(rtrim(number_format($v, 2), '0'), '.');
+        $pct = fn (float $v) => rtrim(rtrim(number_format($v, 3), '0'), '.');
         [$p, $x] = self::cardRate($network);
 
         return $x > 0 ? __(':p% + :x ر.س للعملية', ['p' => $pct($p), 'x' => $pct($x)]) : __(':p% للعملية', ['p' => $pct($p)]);
@@ -1082,7 +1082,7 @@ class StorePayments
     /** ملخص رسوم المنصة للتاجر والأدمن: مدى منفصلة إن اختلفت نسبتها عن البطاقات */
     public static function feeSummary(): string
     {
-        $pct = fn (float $v) => rtrim(rtrim(number_format($v, 2), '0'), '.');
+        $pct = fn (float $v) => rtrim(rtrim(number_format($v, 3), '0'), '.');
         $bnpl = $pct((float) self::platform()['bnpl_fee_percent']);
 
         return self::cardRate('mada') === self::cardRate(null)
@@ -1135,7 +1135,7 @@ class StorePayments
      */
     public static function feeLabel(string $method): ?string
     {
-        $pct = fn (float $v) => rtrim(rtrim(number_format($v, 2), '0'), '.');
+        $pct = fn (float $v) => rtrim(rtrim(number_format($v, 3), '0'), '.');
         if (in_array($method, ['card', 'applepay', 'mada', 'visa', 'master', 'stc_pay'], true)) {
             return self::cardRateLabel($method === 'mada' ? 'mada' : null);
         }
